@@ -130,8 +130,14 @@ const TArray<FS47Mail::FLine>& FS47Mail::Catalog()
   {TEXT("foil"),TEXT("Shielding foil, 25-foot roll"),2},
   {TEXT("film"),TEXT("Film, 36 exposures"),7},
   {TEXT("drive_motor"),TEXT("Antenna drive motor, reconditioned"),27},
+  // TOWN-SHOPS-20261114: the special orders (every "kit:" line): instruments and the operator's own field gear, which OPS no longer
+  // issues (FS47Openings::ByMail). They ship from the maker, a round later than the rest (SpecialRounds). Room for more: a better
+  // tube, a long lens, night film or a trail camera go here as "kit:" lines with their offer in FS47Openings.
   {TEXT("kit:geiger_tube"),TEXT("Geiger-Muller tube and a meter movement"),20},
   {TEXT("kit:film"),TEXT("Fast film and a better lens"),24},
+  {TEXT("kit:magnetometer"),TEXT("Survey magnetometer, used, with case"),34},
+  {TEXT("kit:field_recorder"),TEXT("Field recorder with a gun microphone"),52},
+  {TEXT("kit:night_camera"),TEXT("Image intensifier, surplus, with camera adapter"),74},
  };
  return Table;
 }
@@ -392,7 +398,10 @@ void FS47Mail::Round(int32 OnDay)
  for(FOrder& Ord:Orders)if(Ord.Picked==0)
  {
   Ord.Picked=OnDay;int32 Due=OnDay;
-  for(int32 K=0,Tries=0;K<ShipRounds(Ses.Seed(),Ord.Serial)&&Tries<20;++Tries){++Due;if(RoundOn(Ses.DateOfDay(Due)))++K;}
+  // TOWN-SHOPS-20261114: a special order (a "kit:" line) ships from the maker, a round later
+  const bool bSpecial=[&Ord]{for(const auto& G:Ord.Goods)if(!S47MailLocal::KitOf(G.Key).IsEmpty())return true;return false;}();
+  const int32 Ship=ShipRounds(Ses.Seed(),Ord.Serial)+(bSpecial?SpecialRounds:0);
+  for(int32 K=0,Tries=0;K<Ship&&Tries<20;++Tries){++Due;if(RoundOn(Ses.DateOfDay(Due)))++K;}
   Ord.Due=Due;++Picked;
   UE_LOG(LogTemp,Display,TEXT("S47: mail: the carrier took order %d, due day %d"),Ord.Serial,Due);
  }
@@ -1252,14 +1261,17 @@ void FS47Mail::OpenCatalog()
  TArray<S47Kit::FW> Panel;
  Panel.Add(S47Kit::Paper(TEXT("WESTERN SURPLUS & RADIO SUPPLY\nP.O. BOX 2090, ALBUQUERQUE, NEW MEXICO\nSPRING 1986\n\nParts for radio, instrument and field work, tested where it says so. Send the order form with a money order; we ship the day it comes in. $2 postage on any order. Rural routes, allow one to three days.")));
  const bool bWaiting=Orders.ContainsByPredicate([](const FOrder& O){return O.Picked==0;});
+ bool bSpecialHead=false;
  for(const FLine& Line:Catalog())
  {
   if(!Offered(Line))continue;
   const FString Id=Line.Id,Kit=S47MailLocal::KitOf(Id);
+  if(!Kit.IsEmpty()&&!bSpecialHead){bSpecialHead=true;Panel.Add(S47Kit::Section(TEXT("SPECIAL ORDER / INSTRUMENTS AND FIELD GEAR"),TEXT("ships from the maker")));}
   const int32 Here=LinePrice(Line);
   const int32 There=Kit.IsEmpty()?FS47FreeformWorld::ShopPrice(Id):Ses.KitPrice(Kit);
   const int32 Qty=Cart.FindRef(Id);
-  const FString Detail=Kit.IsEmpty()?FString::Printf(TEXT("$%d in Caliche"),There):FString::Printf(TEXT("$%d at OPS, SUPPLIES"),There);
+  // TOWN-SHOPS-20261114: the special orders say so; the personal field gear is not at OPS any more
+  const FString Detail=Kit.IsEmpty()?FString::Printf(TEXT("$%d in Caliche"),There):FS47Openings::ByMail(Kit)?FString(TEXT("special order / about a round longer")):FString::Printf(TEXT("special order / $%d at OPS, SUPPLIES"),There);
   Panel.Add(S47Kit::Status(Line.Title,Qty>0?FString::Printf(TEXT("%d x $%d"),Qty,Here):FString::Printf(TEXT("$%d"),Here),Qty>0?1:0,Detail));
   const int32 Most=Kit.IsEmpty()?MostPerLine:1;
   Panel.Add(S47Kit::Row({
@@ -1463,6 +1475,11 @@ bool FS47Mail::SelfTest(TArray<FString>& Lines)
  }
  Check(bKnown,TEXT("every line in the catalog is a supply of the counter or gear of OPS"));
  Check(bCheaper,TEXT("by mail every line is cheaper than in Caliche or at OPS, before postage"));
+ {
+  // TOWN-SHOPS-20261114: every piece of personal field gear OPS no longer issues is a special order here
+  bool bAll=true;for(const FS47KitOffer& O:FS47Openings::Defs())if(FS47Openings::ByMail(O.Id))bAll&=Catalog().ContainsByPredicate([&O](const FLine& L){return S47MailLocal::KitOf(L.Id)==O.Id;});
+  Check(bAll,TEXT("TOWN-SHOPS: the magnetometer, the fast film and lens, the better recorder and the image intensifier are special orders in the catalog, a round longer"));
+ }
  bool bCoupons=true;
  for(const S47Ledger::FCoupon& Cp:S47Ledger::Coupons())
  {

@@ -50,6 +50,8 @@ namespace S47Samples
  // The kit's own words (taking, full, nothing here; the bench's toast).
  SIGNAL47_API FString TookToast(int32 Jar,EKind Kind,ETrace Trace);
  SIGNAL47_API FString FullToast();
+ // TOWN-SHOPS-20261114: no empty jar left in the case (a jar taken goes on to Dr. Ward); Caliche Feed & Hardware sells a carton of six.
+ SIGNAL47_API FString NoJarToast();
  SIGNAL47_API FString NothingToast();
  SIGNAL47_API FString AllTakenToast();
  SIGNAL47_API FString NoneToReadToast();
