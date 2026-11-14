@@ -238,9 +238,12 @@ TArray<FGroup> Gather(const FInput& In)
  if(const int32 N=Stock(TEXT("gloves")))Add(TEXT("gloves"),Plural(N,TEXT("pair"),TEXT("pairs")),false);
  // The truck's own load, what it has: the tools behind the seat always ride in it.
  {
+  // (the reader: what is missing of what it should carry is said on the line itself, not only in the note)
   TArray<FString> Load;
   if(const int32 N=Stock(TEXT("spare")))Load.Add(N==1?FString(TEXT("spare wheel")):Plural(N,TEXT("spare wheel"),TEXT("spare wheels")));
+  else Load.Add(TEXT("no spare wheel"));
   if(const int32 N=Stock(TEXT("water")))Load.Add(Plural(N,TEXT("can of water"),TEXT("cans of water")));
+  else Load.Add(TEXT("no water"));
   if(const int32 N=Stock(TEXT("rope")))Load.Add(N==1?FString(TEXT("tow rope")):Plural(N,TEXT("tow rope"),TEXT("tow ropes")));
   if(const int32 N=Stock(TEXT("wire")))Load.Add(Plural(N,TEXT("roll of fence wire"),TEXT("rolls of fence wire")));
   Load.Add(TEXT("spade, jack and wheel brace"));
@@ -252,7 +255,12 @@ TArray<FGroup> Gather(const FInput& In)
  {
   if(!OwnLine(R.Id)||R.Where!=EWhere::Saro)continue;
   const int32 N=Stock(R.Id);
-  if(N<=0)continue;
+  if(N<=0)
+  {
+   // none of it, but a repair or the kit wants it: the missing part is said («Compatible relays: none»)
+   if(In.Wanted.Contains(R.Id))Add(R.Id,TEXT("none"),false);
+   continue;
+  }
   const bool bNow=(FCString::Strcmp(R.Id,TEXT("cell"))==0&&In.bLampLow)||(FCString::Strcmp(R.Id,TEXT("fuel"))==0&&In.bTankLow);
   Add(R.Id,FString::FromInt(N),bNow);
  }
@@ -295,10 +303,15 @@ bool SelfTest(TArray<FString>& Lines)
  { // nothing owned: no group at all but the truck's tools; no counter for what is not there
   FInput In;
   const TArray<FGroup> Gs=Gather(In);
-  Check(Gs.Num()==1&&Gs[0].Where==EWhere::Truck&&Gs[0].Lines.Num()==1&&Gs[0].Lines[0].Line==TEXT("spade, jack and wheel brace"),TEXT("empty lists: only the tools behind the seat"),FString::FromInt(Gs.Num()));
+  Check(Gs.Num()==1&&Gs[0].Where==EWhere::Truck&&Gs[0].Lines.Num()==1&&Gs[0].Lines[0].Line==TEXT("no spare wheel, no water, spade, jack and wheel brace"),TEXT("empty lists: the truck's tools, and the wheel and water it lacks said on the line"),Gs.Num()?Gs[0].Lines[0].Line:FString());
   In.Stock.Add(TEXT("fuse"),0);In.Stock.Add(TEXT("jar"),0);In.Stock.Add(TEXT("plaster"),0);
   const TArray<FGroup> Zero=Gather(In);
   Check(!Group(Zero,EWhere::Saro)&&!Group(Zero,EWhere::FieldCase),TEXT("a stock of nought is not a line"));
+  In.Wanted={TEXT("relay"),TEXT("fuse")};
+  const TArray<FGroup> Want=Gather(In);
+  const FLine* Relay=LineOf(Group(Want,EWhere::Saro),TEXT("relay"));
+  Check(Relay&&Relay->Name==TEXT("Compatible relays")&&Relay->Line==TEXT("none")&&LineOf(Group(Want,EWhere::Saro),TEXT("fuse"))&&!LineOf(Group(Want,EWhere::Saro),TEXT("donor")),
+   TEXT("what a repair wants and there is none of is said: «Compatible relays: none»"));
  }
  { // the case and the stores, full
   using namespace S47Samples;

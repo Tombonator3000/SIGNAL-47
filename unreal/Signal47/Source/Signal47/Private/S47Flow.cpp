@@ -2936,6 +2936,12 @@ TArray<FS47KitItem> US47Flow::KitItems() const
 	if (Ses.Gear) for (const FS47LeftGear::FLeft& L : Ses.Gear->Items()) In.Left.Add(FString::Printf(TEXT("the %s (%s)"), *FS47LeftGear::NameOf(L.Item), *L.Title));
 	In.bLampLow = M->Night && M->Night->Flashlight && M->Night->Flashlight->bHave && M->Night->Flashlight->BatteryLevel() < 0.25;
 	In.bTankLow = bTankLow;
+	// (the reader) what a repair under way or the kit's state wants, said under AT SARO even when there is none: the next branch's
+	// parts short of what it needs, a fuse while the feeder is isolated, fuel cans for a low tank
+	if (const FS47ArrayWear::FBranch* Next = F->ArrayWear().NextBranch())
+		for (const FS47ArrayWear::FNeed& Need : Next->Needs) if (F->InventoryCount(Need.Item) < Need.Count) In.Wanted.AddUnique(Need.Item);
+	if (F->FeederIsolated()) In.Wanted.AddUnique(TEXT("fuse"));
+	if (bTankLow) In.Wanted.AddUnique(TEXT("fuel"));
 	// the drawings and tags stay with their things; the rest is the table's
 	TMap<FString, FS47KitItem> Drawn;
 	for (int32 I = 0; I < Kit.Num(); ++I) Drawn.Add(Meta[I].Id, Kit[I]);

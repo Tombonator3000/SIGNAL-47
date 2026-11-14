@@ -41,6 +41,8 @@ namespace S47Holdings
   TArray<FString> Left;       // what lies where the player was taken (FS47LeftGear: "the field radio (the dry wash)")
   bool bLampLow=false;        // the lamp carried and low: the dry cells are usable now
   bool bTankLow=false;        // the truck's tank low: the fuel cans are usable now
+  TArray<FString> Wanted;     // stock ids a repair under way or the kit's state wants (the next branch's relay, the feeder's fuse,
+                              // fuel for a low tank): said under AT SARO even when there are none («Compatible relays: none»)
  };
  SIGNAL47_API TArray<FGroup> Gather(const FInput& In);
  // The jar line, «6 jars: 2 full (ring soil, the windmill, night 4; hair, the dry wash, night 5), 4 empty»; empty when no jar.
