@@ -287,6 +287,7 @@ void FS47NightLife::Build(US47Main* InM)
 		Drops.Group = 6; Drops.Step = 0.055;
 		MotesBuild(Drops, 3000, 64, FVector(14, 9, 14), false);
 	}
+	SwarmsBuild(W);
 	UE_LOG(LogS47Life2, Display, TEXT("S47: the life in the night: %d areas, moths %s, dust %s"), Areas.Num(), MothBase ? TEXT("yes") : TEXT("no"), MoteBase ? TEXT("yes") : TEXT("no"));
 }
 
@@ -322,6 +323,13 @@ bool FS47NightLife::SelfTest(TArray<FString>& Lines)
 	Check(FMath::IsNearlyEqual(S47LifeActivity(2.25 * 3600, 0).Moth, 1.0) && S47LifeActivity(5 * 3600, 0).Moth < 0.5 && S47LifeActivity(2 * 3600, 1).Moth == 0,
 		TEXT("the moths by the hour and the dawn"));
 	Check(S47LifeActivity(2 * 3600, 0).Bat == 1 && S47LifeActivity(4 * 3600, 0).Bat == 0 && S47LifeActivity(4.85 * 3600, 0).Bat > 0.5, TEXT("the bats by the hour"));
+	// MOTHS-SAME-20261115: the pool's lamps: the nearest lit ones within the reach, no more than the pool
+	{
+		const TArray<FVector> At = { FVector(50, 0, 0), FVector(5, 0, 0), FVector(20, 0, 0), FVector(2, 0, 0), FVector(30, 0, 0), FVector(10, 0, 0) };
+		const TArray<float> Kl = { 1.f, 1.f, 1.f, 0.f, 1.f, 1.f };
+		const TArray<int32> Two = SwarmPick(At, Kl, FVector::ZeroVector, 2, SwarmM), All = SwarmPick(At, Kl, FVector::ZeroVector, SwarmMax, SwarmM);
+		Check(Two == TArray<int32>({ 1, 5 }) && All == TArray<int32>({ 1, 5, 2, 4 }), TEXT("the lamp swarms go to the nearest lit lamps within 45 m, no more than the pool"));
+	}
 	return bOk;
 }
 
@@ -455,82 +463,108 @@ void FS47NightLife::MothsUpdate(FMoths& Mo, double InT, bool bOn, bool bLow, con
 int32 FS47NightLife::SwarmsOn() const
 {
 	int32 N = 0;
-	for (const FSwarm& S : Swarms) N += S.Lamp >= 0 && S.C.IsValid();
+	for (const FSwarm& S : Swarms) N += S.Lamp >= 0 && S.bOn && S.C.IsValid();
 	return N;
+}
+
+TArray<int32> FS47NightLife::SwarmPick(const TArray<FVector>& At, const TArray<float>& K, const FVector& Cam, int32 N, double Radius)
+{
+	// the lamps lit (a ceded lamp's K is 0) within Radius of the camera, the nearest N, nearest first
+	TArray<TPair<double, int32>> Near;
+	for (int32 i = 0; i < At.Num(); ++i)
+	{
+		const double D = FVector::Dist(At[i], Cam);
+		if (K.IsValidIndex(i) && K[i] > .02f && D < Radius) Near.Emplace(D, i);
+	}
+	Near.Sort([](const TPair<double, int32>& X, const TPair<double, int32>& Y) { return X.Key < Y.Key; });
+	TArray<int32> Out;
+	for (int32 i = 0; i < Near.Num() && i < N; ++i) Out.Add(Near[i].Value);
+	return Out;
+}
+
+void FS47NightLife::SwarmsBuild(AS47Web* W)
+{
+	// MOTHS-SAME-20261115: the pool is made here, behind the loading screen (S47Fx::Make loads, warms and precaches), all inactive;
+	// in the game the swarms are only moved. Without the system or with -S47FxOff none is made, and the cloud's own moths stay.
+	bool bLamps = false;
+	for (const FArea& A : Areas) bLamps |= A.Moths && A.Moths->Lamps.Num() > 0;
+	for (int32 i = 0; bLamps && W && i < SwarmMax; ++i)
+	{
+		UNiagaraComponent* C = S47Moths::Attach(W, W->GetRootComponent(), FVector::ZeroVector, S47Moths::LampExtent(true), *FString::Printf(TEXT("LampMothsFx%d"), i));
+		if (!C) break; // (Make has said why)
+		Swarms.AddDefaulted_GetRef().C = C;
+	}
+	bNoSwarm = Swarms.Num() == 0;
+	UE_LOG(LogS47Life2, Display, TEXT("S47: lamp swarms: %d in the pool%s"), Swarms.Num(), bNoSwarm ? TEXT("; the night life's own moths stay") : TEXT(""));
 }
 
 void FS47NightLife::SwarmsUpdate(double Dt, const FVector& Cam, bool bLow)
 {
-	// MOTHS-SAME-20261115: the canopy's swarm (S47Moths) at the nearest lit lamps of the area shown, a pool moved from lamp to lamp.
-	AS47Web* W = Web.Get();
-	if (!W || bNoSwarm) return;
-	Swarms.RemoveAll([](const FSwarm& S) { return !S.C.IsValid(); });
+	// MOTHS-SAME-20261115: the canopy's swarm (S47Moths) at the nearest lit lamps of the area shown, the pool moved from lamp to lamp.
+	if (bNoSwarm) return;
 	// the night's hush as under the canopy: no more come within a second and a half; after, they come back over ten
 	const bool bHush = M && M->Soundscape && M->Soundscape->Hushed();
 	if (FMath::IsFinite(Dt) && Dt > 0) SwarmQuiet = bHush ? FMath::Min(1., SwarmQuiet + Dt / 1.5) : FMath::Max(0., SwarmQuiet - Dt / 10.);
 	const bool bLowFx = bLow || (M && M->Flow && M->Flow->Graphics.Effects == 0);
-
-	// which lamps: lit, not ceded to the canopy, within SwarmM, nearest first
 	FArea* A = Find(Here);
 	FMoths* Mo = A && A->Moths && A->Moths->bSeen ? &A->Moths.GetValue() : nullptr;
-	TArray<TPair<double, int32>> Near;
-	if (Mo)
-		for (int32 i = 0; i < Mo->Lamps.Num(); ++i)
-		{
-			const double D = FVector::Dist(Mo->Lamps[i].W, Cam);
-			if (!Mo->Lamps[i].bCeded && Mo->K.IsValidIndex(i) && Mo->K[i] > .02f && D < SwarmM) Near.Emplace(D, i);
-		}
-	Near.Sort([](const TPair<double, int32>& X, const TPair<double, int32>& Y) { return X.Key < Y.Key; });
-	TArray<int32> Want;
-	for (const TPair<double, int32>& P : Near) if (Want.Num() < (bLowFx ? SwarmMaxLow : SwarmMax)) Want.Add(P.Value);
 
-	// those already at a wanted lamp stay; the others go off and are free
-	for (FSwarm& S : Swarms)
+	// which lamps: about four times a second, or at once when the area or its being seen changes
+	if (FMath::IsFinite(Dt) && Dt > 0) SwarmPickT -= Dt;
+	const bool bSeenNow = Mo != nullptr;
+	if (SwarmPickT <= 0 || SwarmArea != Here || bSeenNow != bSwarmSeen)
 	{
-		if (S.Lamp >= 0 && S.Area == Here && Want.Remove(S.Lamp) > 0) continue;
-		if (S.Lamp >= 0) if (UNiagaraComponent* Off = S.C.Get()) Off->DeactivateImmediate();
-		S.Lamp = -1;
-	}
-	for (const int32 Li : Want)
-	{
-		FSwarm* S = Swarms.FindByPredicate([](const FSwarm& X) { return X.Lamp < 0 && X.C.IsValid(); });
-		const FLamp& L = Mo->Lamps[Li];
-		const FVector Ext = S47Moths::LampExtent(L.bBig);
-		// the box hangs from just under a street lamp's bowl; round a porch light's bulb, a little above it
-		const FVector At = S47Three::ToUE(L.W) + FVector(0, 0, L.bBig ? 0. : Ext.Z * .45);
-		if (!S)
+		SwarmPickT = .25; SwarmArea = Here; bSwarmSeen = bSeenNow;
+		TArray<int32> Want;
+		if (Mo)
 		{
-			UNiagaraComponent* New = S47Moths::Attach(W, W->GetRootComponent(), At, Ext, *FString::Printf(TEXT("LampMothsFx%d"), Swarms.Num()));
-			if (!New)
-			{
-				// (Make has said why) the cloud's own moths stay, as before
-				if (Swarms.Num() == 0) { bNoSwarm = true; UE_LOG(LogS47Life2, Display, TEXT("S47: no lamp swarms; the night life's own moths stay")); }
-				break;
-			}
-			S = &Swarms.AddDefaulted_GetRef();
-			S->C = New;
+			TArray<FVector> At;
+			for (const FLamp& L : Mo->Lamps) At.Add(L.W);
+			Want = SwarmPick(At, Mo->K, Cam, bLowFx ? SwarmMaxLow : SwarmMax, SwarmM);
 		}
-		UNiagaraComponent* C = S->C.Get();
-		C->SetWorldLocation(At);
-		C->SetVariableVec3(TEXT("User.Extent"), Ext);
-		C->Activate(true);
-		S->Lamp = Li; S->Area = Here;
+		// those already at a wanted lamp stay; the others fade out and are free
+		for (FSwarm& S : Swarms)
+		{
+			if (S.Lamp >= 0 && S.Area == Here && Want.Remove(S.Lamp) > 0) continue;
+			if (S.bOn) if (UNiagaraComponent* Off = S.C.Get()) Off->Deactivate();
+			S.Lamp = -1; S.bOn = false;
+		}
+		for (const int32 Li : Want)
+		{
+			FSwarm* S = Swarms.FindByPredicate([](const FSwarm& X) { return X.Lamp < 0 && X.C.IsValid(); });
+			if (!S) break;
+			const FLamp& L = Mo->Lamps[Li];
+			const FVector Ext = S47Moths::LampExtent(L.bBig);
+			UNiagaraComponent* C = S->C.Get();
+			// (any still fading at its old lamp go at once: they would jump with it)
+			C->DeactivateImmediate();
+			// the box hangs from just under a street lamp's bowl; round a porch light's bulb, a little above it
+			C->SetWorldLocation(S47Three::ToUE(L.W) + FVector(0, 0, L.bBig ? 0. : Ext.Z * .45));
+			C->SetVariableVec3(TEXT("User.Extent"), Ext);
+			S->Lamp = Li; S->Area = Here; S->bOn = false;
+		}
 	}
-
-	// each one by the canopy's rule, its lamp's glow for the tubes' light
 	if (!Mo) return;
+
+	// each one by the canopy's rule, its lamp's glow for the tubes' light; on only while any come (SetOn under the canopy)
 	const S47Weather::FLive& Live = S47Weather::Live();
 	for (FSwarm& S : Swarms)
 	{
 		UNiagaraComponent* C = S.C.Get();
-		if (!C || S.Lamp < 0 || !Mo->Lamps.IsValidIndex(S.Lamp)) continue;
+		if (!C || S.Lamp < 0 || !Mo->Lamps.IsValidIndex(S.Lamp) || !Mo->K.IsValidIndex(S.Lamp)) continue;
 		FS47StationInsects::FIn In;
 		In.Lit = Mo->K[S.Lamp];
 		In.Moth = Act.Moth;
 		In.Quiet = SwarmQuiet;
 		In.bLow = bLowFx;
 		if (Live.bOn) { In.Wind = Live.Wind; In.Rain = Live.Rain; In.Dust = Live.Dust; }
-		S47Moths::Drive(C, In, S47Moths::LampShare(Mo->Lamps[S.Lamp].bBig));
+		const bool bNow = FS47StationInsects::InsectRate(In) > 0;
+		if (bNow != S.bOn)
+		{
+			S.bOn = bNow;
+			if (bNow) C->Activate(true); else C->Deactivate();
+		}
+		if (bNow) S47Moths::Drive(C, In, S47Moths::LampShare(Mo->Lamps[S.Lamp].bBig));
 	}
 }
 

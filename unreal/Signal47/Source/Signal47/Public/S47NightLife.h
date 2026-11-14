@@ -78,12 +78,18 @@ private:
 		bool bSeen = false;
 	};
 	// MOTHS-SAME-20261115: one of the pool of lamp swarms, and the lamp of which area it hangs at (-1: free)
-	struct FSwarm { TWeakObjectPtr<UNiagaraComponent> C; FString Area; int32 Lamp = -1; };
+	struct FSwarm { TWeakObjectPtr<UNiagaraComponent> C; FString Area; int32 Lamp = -1; bool bOn = false; };
 	TArray<FSwarm> Swarms;
-	bool bNoSwarm = false;
-	double SwarmQuiet = 0;
+	bool bNoSwarm = true, bSwarmSeen = false;
+	double SwarmQuiet = 0, SwarmPickT = 0;
+	FString SwarmArea;
 	int32 SwarmsOn() const;
+	void SwarmsBuild(AS47Web* W);
 	void SwarmsUpdate(double Dt, const FVector& Cam, bool bLow);
+public:
+	/** MOTHS-SAME-20261115: which lamps get the pool's swarms: lit (K above 0.02), within Radius of Cam, the nearest N, nearest first. */
+	static TArray<int32> SwarmPick(const TArray<FVector>& At, const TArray<float>& K, const FVector& Cam, int32 N, double Radius);
+private:
 	struct FWin { int32 I = -1; double Ph = 0; FVector P; double X = 0, Z = 0, Y = 0, Size = 1; FLinearColor Col; double On0 = 0, On1 = 0, K = 1; bool bTv = false; };
 	struct FFar { int32 Node = -1; TArray<FWin> Win; int32 Car[3] = { -1, -1, -1 }; bool bGone = false; };
 	struct FWeed
