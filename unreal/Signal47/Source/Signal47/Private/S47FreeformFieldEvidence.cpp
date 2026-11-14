@@ -313,6 +313,12 @@ FString FS47FreeformSession::SourceEntry(const FString& SourceId) const
   const FString Stage=J->WardAt>=0?TEXT("DR. WARD'S REPLY IN"):J->ReadAt>=0?TEXT("READ AT SARO, WITH DR. WARD"):J->bIn?TEXT("AT SARO"):TEXT("CARRIED");
   Add(ERow::Sample,FString::Printf(TEXT("JAR %d / %s / %s"),J->Jar,*S47Samples::Label(J->Kind,J->Trace).ToUpper(),*Stage));
  }
+ // PLASTER-CAST-20261114: its casts and where each is
+ for(const FS47PlasterCasts::FCast* C:Casts.OfSource(SourceId))
+ {
+  const TCHAR* Stage=C->Stage==S47Cast::EStage::Shelved?TEXT("ON THE SHELF AT SARO"):C->Stage==S47Cast::EStage::AtSaro?TEXT("AT SARO"):C->Stage==S47Cast::EStage::Carried?TEXT("CARRIED"):TEXT("SETTING IN THE GROUND");
+  Add(ERow::Cast,FString::Printf(TEXT("CAST %d / %s / %s"),C->N,*S47Cast::Label(C->Shape).ToUpper(),Stage));
+ }
  if(Rows.IsEmpty())return FString();
  return S47Dossier::EntryHead(S->Night,SourcePlaceTitle(*S))+TEXT("\n")+FString::Join(Rows,TEXT("\n"));
 }
@@ -362,15 +368,17 @@ void FS47FreeformSession::SaveFieldEvidence(const S47J::FObj& Record) const
 {
  if(const S47J::FObj Pay=FieldPay.Save();Pay.IsValid())S47J::Set(Record,TEXT("fieldPay"),Pay);
  if(const S47J::FObj Jars=Samples.Save();Jars.IsValid())S47J::Set(Record,TEXT("samples"),Jars);
+ if(const S47J::FObj Cs=Casts.Save();Cs.IsValid())S47J::Set(Record,TEXT("casts"),Cs); // PLASTER-CAST-20261114
  if(!FoggedShots.IsEmpty()){TArray<FString> Ids=FoggedShots.Array();Ids.Sort();S47J::Set(Record,TEXT("fogged"),Ids);}
 }
 void FS47FreeformSession::LoadFieldEvidence(const S47J::FObj& Saved)
 {
- FieldPay.Reset();Samples.Reset();FoggedShots.Reset();
+ FieldPay.Reset();Samples.Reset();FoggedShots.Reset();Casts.Reset();
  FieldWeekLogged=0;FieldFramesSeen=-1;FieldFuelSeen=-1;FieldEvidenceLast=-1e9;bFogDone=false;
  if(!Saved.IsValid())return;
  FieldPay.Load(S47J::Obj(Saved,TEXT("fieldPay")));
  Samples.Load(S47J::Obj(Saved,TEXT("samples")));
+ Casts.Load(S47J::Obj(Saved,TEXT("casts"))); // PLASTER-CAST-20261114
  for(const FString& Id:S47J::Strs(Saved,TEXT("fogged")))if(!Id.IsEmpty()&&FoggedShots.Num()<512)FoggedShots.Add(Id.Left(64));
 }
 
@@ -378,7 +386,7 @@ void FS47FreeformSession::LoadFieldEvidence(const S47J::FObj& Saved)
 bool FS47FreeformSession::FieldEvidenceSelfTest(TArray<FString>& Lines)
 {
  using namespace S47Samples;
- bool bOk=FS47FieldPay::SelfTest(Lines)&FS47FieldSamples::SelfTest(Lines);
+ bool bOk=FS47FieldPay::SelfTest(Lines)&FS47FieldSamples::SelfTest(Lines)&PlasterCastSelfTest(Lines); // PLASTER-CAST-20261114
  const auto Check=[&bOk,&Lines](bool bGood,const TCHAR* Name){bOk&=bGood;Lines.Add(FString(bGood?TEXT("PASS "):TEXT("FAIL "))+TEXT("FIELD-SOURCES trinn 3: ")+Name);};
  const double Night3=2*86400.;
  { // field money once a source and a kind, under the week's cap; outside the rules as before; over a Continue
