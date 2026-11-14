@@ -1,5 +1,6 @@
 #include "S47Main.h"
 #include "S47LandWindmill.h"
+#include "S47LandMine.h"
 #include "S47DirectorCam.h"
 #include "S47DevWaves.h"
 #include "S47CarPaint.h"
@@ -324,6 +325,8 @@ void US47Main::Step(double Dt)
 		S47FarmLights::Update(this, Dt);
 		// LAND-PLACES-WINDMILL-20261114: the windmill's model on the Baca lease and at the farm: its seat, its wheel, head, rod and lid.
 		S47LandWindmill::Update(this, Dt);
+		// LAND-PLACES-MINE-20261114: the Esperanza mine's model: its seat, its walk boxes and the truck's obstacles.
+		S47LandMine::Update(this, Dt);
 		if (Web && Web->IsLoaded()) S47SaroLegacyCleanup::Build(Web.Get());
 		FS47Rx3Detail::Update(this, Dt);
 		FS47SaroPeriodProps::Update(this, Dt);

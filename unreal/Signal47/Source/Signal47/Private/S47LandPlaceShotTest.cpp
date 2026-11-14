@@ -3,6 +3,7 @@
 #include "S47Freeform.h"
 #include "S47Flow.h"
 #include "S47LandWindmill.h"
+#include "S47LandMine.h"
 #include "S47Inter.h"
 #include "S47Legs.h"
 #include "S47OpenLand.h"
@@ -44,6 +45,22 @@ namespace S47LandPlaceShotLocal
  };
  constexpr int32 ViewCount=UE_ARRAY_COUNT(Views);
  // -S47LandPlaceShotTest=farmmill: the farm's windmill (road 146, 214; its tank 4.7 m east and 3.8 m north of it), the same way.
+ // LAND-PLACES-MINE-20261114, -S47LandPlaceShotTest=mine: the Esperanza mine, its portal facing east (the place's middle is in the cut,
+ // 0.8 m in front of the portal; the adit runs west). Its line comes from the east-north-east, the way the player comes (-S47LandPlaceAz
+ // and -S47LandPlaceFarAz still win).
+ const FView MineViews[]={
+  {TEXT("mine-d0006"),6,0,0,-.8,1.4,0,70,0,0},
+  {TEXT("mine-d0040"),40,0,0,-1.5,2.2,0,70,0,0},
+  {TEXT("mine-d0300"),300,0,0,-2,2.5,0,70,0,0},
+  {TEXT("mine-d1000"),1000,0,0,-2,2.5,0,70,0,0},
+  {TEXT("mine-c1-portal-sign"),0,4.2,.6,-.8,1.7,0,58,0,0},
+  {TEXT("mine-c2-into-the-mouth"),0,.4,.1,-4.2,.2,0,70,0,0},
+  {TEXT("mine-c3-down-the-winze"),0,-1.9,.05,-3.2,-.25,0,75,0,0},
+  {TEXT("mine-c4-stack"),0,3.4,3.6,.7,.3,1.85,55,0,1},
+  {TEXT("mine-c5-car-shed"),0,7.5,1.2,3.4,.7,-2.6,62,0,1},
+  {TEXT("mine-c6-hill-from-the-south"),0,-2.5,10,-3.,1.8,0,70,0,1},
+  {TEXT("mine-c7-from-reyes-tag"),0,-3.5,-4.5,-.8,1.2,0,70,0,0},
+ };
  const FView FarmViews[]={
   {TEXT("farm-d0006"),6,0,0,1.5,1.6,-1,70,0,0},
   {TEXT("farm-d0040"),40,0,0,2,4.9,-1,70,0,0},
@@ -66,13 +83,15 @@ void FS47FreeformTest::StepLandPlaceShots(double Dt)
   IFileManager::Get().MakeDirectory(*Dir,true);
   FString List;if(!FParse::Value(FCommandLine::Get(),TEXT("S47LandPlaceHours="),List,false))List=TEXT("13,18.6,25");
   TArray<FString> Bits;List.ParseIntoArray(Bits,TEXT(","));for(const FString& B:Bits)Hours.Add(FCString::Atod(*B));
+  {FString Is;if(FParse::Value(FCommandLine::Get(),TEXT("S47LandPlaceShotTest="),Is)&&Is==TEXT("mine")){LineAz=70;FarAz=60;}}   // (the mine: from the highway's side)
   FParse::Value(FCommandLine::Get(),TEXT("S47LandPlaceAz="),LineAz);
   FParse::Value(FCommandLine::Get(),TEXT("S47LandPlaceFarAz="),FarAz);
  }
  static FString Which;if(Which.IsEmpty())FParse::Value(FCommandLine::Get(),TEXT("S47LandPlaceShotTest="),Which);
- const bool bFarm=Which==TEXT("farmmill");
- double Mx=146,Mz=214;if(!bFarm&&!F.Places->Spot(TEXT("windmill"),Mx,Mz))return;
- const FView* const Set=bFarm?FarmViews:Views;const int32 SetCount=bFarm?int32(UE_ARRAY_COUNT(FarmViews)):ViewCount;
+ const bool bFarm=Which==TEXT("farmmill"),bMine=Which==TEXT("mine");
+ const TCHAR* const PlaceId=bMine?TEXT("mine"):TEXT("windmill");
+ double Mx=146,Mz=214;if(!bFarm&&!F.Places->Spot(PlaceId,Mx,Mz))return;
+ const FView* const Set=bMine?MineViews:bFarm?FarmViews:Views;const int32 SetCount=bMine?int32(UE_ARRAY_COUNT(MineViews)):bFarm?int32(UE_ARRAY_COUNT(FarmViews)):ViewCount;
  auto ToHour=[&](double Hour){const double Want=FMath::Fmod(Hour*3600.,86400.),Now=FMath::Fmod(F.Clock(),86400.);F.TestAdvance(FMath::Fmod(Want-Now+86400.,86400.));};
  auto Pose=[&](const FView& V)
  {
@@ -95,10 +114,10 @@ void FS47FreeformTest::StepLandPlaceShots(double Dt)
   const FVector Spot=S47OpenLand::FromRoad(Leg,Mx+EX,Mz+EZ);
   AS47Walker& P=*M->Player;
   P.bHeadMotion=false;P.Place(Spot.X,Spot.Z,0);P.SettleOnFloor();
-  FVector Stand;bool bOnGround=false;const double PlaceY=!bFarm&&F.Places->Stand(TEXT("windmill"),Stand,bOnGround)?Stand.Y:P.FloorY;
+  FVector Stand;bool bOnGround=false;const double PlaceY=!bFarm&&F.Places->Stand(PlaceId,Stand,bOnGround)?Stand.Y:P.FloorY;
   const double DX=TX-EX,DZ=TZ-EZ,DY=PlaceY+V.TY-(P.FloorY+P.Eye);
   P.Yaw=S47OpenLand::Turned(TEXT("road"),Leg,FMath::Atan2(-DX,-DZ));P.Pitch=FMath::Clamp(FMath::Atan2(DY,FVector2D(DX,DZ).Size()),-1.3,1.3);P.Fov=V.Fov;
-  S47LandWindmill::DevPose(V.Pose==1||V.Pose==2,V.Pose==1,V.Pose==1,V.Pose==2);
+  if(!bMine)S47LandWindmill::DevPose(V.Pose==1||V.Pose==2,V.Pose==1,V.Pose==1,V.Pose==2);
  };
  // what the eye's ray finds to use, as the game picks it
  auto Picked=[&]
@@ -113,9 +132,36 @@ void FS47FreeformTest::StepLandPlaceShots(double Dt)
   const auto Done=[&]
   {
    FS47Sky::DevMoon=FS47Sky::FDevMoon();S47LandWindmill::DevPose(false,false,false,false);
-   if(!Check(bSeatGood,TEXT("the windmill's model is placed and seated on the drawn ground (or the old shapes are shown)")))return;
+   if(!Check(bSeatGood,bMine?TEXT("the mine's model is placed and seated on the drawn ground (or the old shapes are shown)"):TEXT("the windmill's model is placed and seated on the drawn ground (or the old shapes are shown)")))return;
    Finish(true,FString::Printf(TEXT("land place %s: %d views at %d hours in %s"),*Which,SetCount,Hours.Num(),*Dir));
   };
+  if(bMine)
+  {
+   // the mine used as a player uses it: E at the portal is the place's own look; walked into the mouth, the plank stops the walker
+   // before the winze (S47LandMine's walk boxes)
+   if(!S47LandMine::Available()){Done();return;}
+   if(Stage==9000){Pose(MineViews[4]);Go(9001,2.5);return;}
+   if(Stage==9001)
+   {
+    const FString Id=Picked();
+    UE_LOG(LogTemp,Display,TEXT("S47 land place shots: at the portal the eye finds %s: %s"),*Id,*M->Inter->LabelOf(Id));
+    if(!Check(Id==FS47Places::UseId(TEXT("mine"))&&!M->Inter->LabelOf(Id).IsEmpty(),TEXT("aimed at the portal, E is the place's own look (ff:place:mine)")))return;
+    Pose(MineViews[5]);Go(9002,2.5);return;
+   }
+   if(Stage==9002)
+   {
+    // walk straight in (west) as far as the walker goes, from the cut in front of the portal
+    AS47Walker& P=*M->Player;
+    const double FromX=P.Pos.X;
+    for(int32 K=0;K<400;++K)P.MoveBy(-.025,0);   // (10 m asked for, in small steps through the walk boxes)
+    const double In=FromX-P.Pos.X;
+    UE_LOG(LogTemp,Display,TEXT("S47 land place shots: walked into the mouth %.2f m (from %.2f to %.2f)"),In,FromX,P.Pos.X);
+    if(!Check(In>1.2&&In<S47LandMine::PlankY-S47LandMine::P0+.4+.6,FString::Printf(TEXT("a walker goes in under the cap and is stopped at the plank before the winze (%.2f m in)"),In)))return;
+    FScreenshotRequest::RequestScreenshot(Dir/TEXT("mine-f1-at-the-plank.png"),false,false);
+    Go(9003,1.);return;
+   }
+   Done();return;
+  }
   if(bFarm||!S47LandWindmill::Available()){Done();return;}
   if(Stage==9000){S47LandWindmill::DevPose(false,false,false,false);Pose(Views[9]);S47LandWindmill::DevPose(false,false,false,false);Go(9001,2.5);return;}
   if(Stage==9001)
@@ -176,7 +222,7 @@ void FS47FreeformTest::StepLandPlaceShots(double Dt)
  {
   // the player stands at it: the place has measured its ground, and the model has followed
   bSeatHeld=true;
-  TArray<FString> Lines;const bool bGood=bFarm||S47LandWindmill::Audit(M,Lines,true);
+  TArray<FString> Lines;const bool bGood=bFarm||(bMine?S47LandMine::Audit(M,Lines,true):S47LandWindmill::Audit(M,Lines,true));
   for(const FString& L:Lines)UE_LOG(LogTemp,Display,TEXT("S47 land place shots: %s"),*L);
   bSeatGood=bGood;   // (held at the end: the pictures are taken either way)
  }

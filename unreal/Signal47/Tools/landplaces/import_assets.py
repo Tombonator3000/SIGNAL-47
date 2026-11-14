@@ -25,7 +25,7 @@ PLACE = os.environ.get('S47_LP_PLACE', 'windmill')
 WORK = Path(os.path.expanduser(os.environ.get('S47_LP_WORK', '~/scratch-bm/land-places-20261114/%s/work' % PLACE))).resolve()
 LABELS = WORK.parent / 'tex'
 FOLDER = {'windmill': 'Windmill', 'line_shack': 'LineShack', 'mine': 'Mine', 'cairn': 'Cairn'}[PLACE]
-PREFIX = {'windmill': 'SM_LP_Mill_'}[PLACE]
+PREFIX = {'windmill': 'SM_LP_Mill_', 'mine': 'SM_LP_Mine_'}[PLACE]
 DEST = '/Game/LandPlaces/' + FOLDER
 sys.path.insert(0, str(HERE.parent / 'fieldintegration'))
 import import_recipe as R
@@ -194,9 +194,79 @@ def windmill():
         unreal.log('S47: LP mesh %s %s tris %s' % (name, triangles, slots))
 
 
+# ---------------------------------------------------------------- LAND-PLACES-MINE-20261114: the Esperanza mine (Tools/landplaces/mine)
+MINE_DIST_M = (40.0, 120.0, 350.0)     # where the mine's LOD1, 2 and 3 begin
+MINE_TRACE_LOD = {'Hill': 2, 'HeapN': 1, 'HeapS': 1, 'Portal': 1, 'Adit': 1, 'Car': 1, 'Shed': 1, 'Stack': 1}   # traces against a lower level's triangles
+
+
+def mine():
+    contract = json.loads((WORK / 'contract.json').read_text())
+    mats = {'M_LP_MineHill': atlas_material('M_LP_MineHill', 'MineHill', 2048), 'M_LP_MineTimber': atlas_material('M_LP_MineTimber', 'MineTimber', 2048),
+            'M_LP_MineIron': atlas_material('M_LP_MineIron', 'MineIron', 1024)}
+    mats['M_LP_MineVoid'] = R.material({'name': 'M_LP_MineVoid', 'base_color': [0.003, 0.003, 0.003, 1], 'metallic': 0.0, 'roughness': 1.0, 'specular': 0.0}, DEST + '/Materials', WORK)
+    mats['M_LP_MineSign'] = R.material({'name': 'M_LP_MineSign', 'base_color': [1, 1, 1, 1], 'metallic': 0.0, 'roughness': 0.85, 'specular': 0.2,
+                                        'opacity_from_base_color': True, 'alpha_mode': 'dithered_masked', 'textures': {'base_color': str(LABELS / 'T_LP_MineSign.png')}}, DEST + '/Materials', WORK)
+    for part, row in contract['parts'].items():
+        name = PREFIX + part
+        src = WORK / 'Export' / (name + '.fbx')
+        R.check(name + ' source', src.is_file(), str(src))
+        asset = DEST + '/' + name
+        if E.does_asset_exist(asset):
+            R.check(name + ' replace', E.delete_asset(asset))
+        mesh = R.import_mesh(src, DEST)
+        slots = []
+        for index, slot in enumerate(mesh.get_editor_property('static_materials')):
+            material = str(slot.material_slot_name)
+            R.check(name + ' slot ' + material, material in mats, list(mats))
+            mesh.set_material(index, mats[material])
+            slots.append(material)
+        R.check(name + ' one slot', len(slots) == 1, slots)
+        lods = contract['lods'][part]
+        for lod in range(1, lods):
+            R.check(name + ' LOD' + str(lod), R.import_lod_same_frame(mesh, lod, WORK / 'Export' / ('%s_LOD%d.fbx' % (name, lod)), DEST) == lod)
+        for index, slot in enumerate(mesh.get_editor_property('static_materials')):
+            material = str(slot.get_editor_property('material_slot_name'))
+            if material in mats and slot.get_editor_property('material_interface') != mats[material]:
+                mesh.set_material(index, mats[material])
+        if lods > 1:
+            base = R.lod_box(mesh, 0)
+            for lod in range(1, mesh.get_num_lods()):
+                box = R.lod_box(mesh, lod)
+                out = max(max(base[0][k] - box[0][k], box[1][k] - base[1][k]) for k in range(3))
+                gone = max(max(box[0][k] - base[0][k], base[1][k] - box[1][k]) for k in range(3))
+                R.check('%s LOD%d in LOD0 frame' % (name, lod), out <= 3.0 and gone <= 120.0, {'lod0': base, 'lod': box, 'outside_cm': out, 'left_out_cm': gone})
+            radius = mesh.get_bounds().sphere_radius / 100.0
+            sizes = [1.0] + [SCREEN * radius / d for d in MINE_DIST_M[:lods - 1]]
+            R.check(name + ' screen sizes', S.set_lod_screen_sizes(mesh, sizes), sizes)
+        settings = mesh.get_editor_property('nanite_settings')
+        settings.enabled = False
+        mesh.set_editor_property('nanite_settings', settings)
+        mesh.set_editor_property('support_ray_tracing', True)
+        mesh.set_editor_property('lod_for_collision', min(MINE_TRACE_LOD.get(part, 0), lods - 1))
+        body = mesh.get_editor_property('body_setup')
+        if body:
+            body.set_editor_property('collision_trace_flag', unreal.CollisionTraceFlag.CTF_USE_COMPLEX_AS_SIMPLE)
+        for lod in range(S.get_lod_count(mesh)):
+            build = S.get_lod_build_settings(mesh, lod)
+            build.set_editor_property('use_full_precision_u_vs', True)
+            S.set_lod_build_settings(mesh, lod, build)
+        R.check(name + ' saved', E.save_loaded_asset(mesh, only_if_is_dirty=False))
+        triangles = [mesh.get_num_triangles(lod) for lod in range(S.get_lod_count(mesh))]
+        R.check(name + ' levels', len(triangles) == lods and triangles == row['triangles'][:lods], {'engine': triangles, 'source': row['triangles']})
+        box = mesh.get_bounding_box()
+        pv = row['pivot_m']
+        lo = [(row['min_m'][0] - pv[0]) * 100, -(row['max_m'][1] - pv[1]) * 100, (row['min_m'][2] - pv[2]) * 100]
+        hi = [(row['max_m'][0] - pv[0]) * 100, -(row['min_m'][1] - pv[1]) * 100, (row['max_m'][2] - pv[2]) * 100]
+        got = [box.min.x, box.min.y, box.min.z, box.max.x, box.max.y, box.max.z]
+        worst = max(abs(a - b) for a, b in zip(got, lo + hi))
+        R.check(name + ' bounds as built (cm)', worst < 0.6, {'engine': [round(v, 2) for v in got], 'source': [round(v, 2) for v in lo + hi]})
+        R.report['meshes'].append({'name': name, 'triangles': triangles, 'slots': slots, 'min_cm': [round(v, 2) for v in got[:3]], 'max_cm': [round(v, 2) for v in got[3:]]})
+        unreal.log('S47: LP mesh %s %s tris %s' % (name, triangles, slots))
+# ---------------------------------------------------------------- (end of the mine)
+
 try:
     R.flush()
-    {'windmill': windmill}[PLACE]()
+    {'windmill': windmill, 'mine': mine}[PLACE]()
     R.report['status'] = 'PASS'
     R.flush()
     unreal.log('S47: LP IMPORT PASS ' + PLACE)
