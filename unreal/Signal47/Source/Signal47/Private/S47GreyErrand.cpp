@@ -1,0 +1,893 @@
+#include "S47GreyErrand.h"
+#include "S47Main.h"
+#include "S47Freeform.h"
+#include "S47FreeformDirector.h"
+#include "S47FarmSite.h"
+#include "S47Taken.h"
+#include "S47IndoorDread.h"
+#include "S47Happenings.h"
+#include "S47HighwayUfo.h"
+#include "S47Rhythm.h"
+#include "S47NightRhythm.h"
+#include "S47NightTiers.h"
+#include "S47Night.h"
+#include "S47Flashlight.h"
+#include "S47Glimpses.h"
+#include "S47Seen.h"
+#include "S47Web.h"
+#include "S47Walker.h"
+#include "S47World.h"
+#include "S47Audio.h"
+#include "S47UI.h"
+#include "S47Script.h"
+#include "S47Three.h"
+#include "S47Dossier.h"
+#include "S47TripoCreature.h"
+#include "S47RoswellMotion.h"
+#include "S47RoswellAudio.h"
+#include "Components/PoseableMeshComponent.h"
+#include "Components/StaticMeshComponent.h"
+#include "Engine/StaticMesh.h"
+#include "Engine/World.h"
+#include "Materials/MaterialInstanceDynamic.h"
+#include "Misc/CommandLine.h"
+#include "Misc/Paths.h"
+#include "UnrealClient.h"
+
+DEFINE_LOG_CATEGORY_STATIC(LogS47GreyErrand,Log,All);
+
+namespace S47GreyErrandLocal
+{
+ using namespace S47GreyErrand;
+ // The lanes round SARO (scene metres, the site's frame: north is -Z, the road at x=-24, the field's fence along z=-21 with its
+ // gate at x=-1). Checked against the walk colliders of the export (Content/WebData/manifest.json, walks.saro) and the buildings'
+ // boxes below: no lane passes through either, and only the gate's lane crosses the fence.
+ struct FNode{const TCHAR* Id;double X,Z;};
+ const FNode Nodes[]={
+  {TEXT("field-west"),-62,-50},{TEXT("field-east"),56,-40},{TEXT("S-02"),-16,-46.5},{TEXT("S-03"),9.5,-36.5},
+  {TEXT("gate-north"),-1,-23},{TEXT("gate-south"),-1,-18.5},{TEXT("fence"),4,-19.6},{TEXT("apron"),-1,-8},
+  {TEXT("window-west"),-4.5,-5.7},{TEXT("window-east"),.9,-5.7},{TEXT("landing-north"),9.4,-8.5},{TEXT("wing-north"),41,-9},
+  {TEXT("wing-east"),44,8},{TEXT("garage"),35.5,7.6},{TEXT("out-east"),62,8},{TEXT("west-north"),-12,-8},
+  {TEXT("west-south"),-12,12},{TEXT("yard-west"),6,13.5},{TEXT("yard"),11.6,11.6},{TEXT("pickup"),11.4,8.},{TEXT("yard-east"),33,14}};
+ constexpr int32 NodeCount=UE_ARRAY_COUNT(Nodes);
+ enum : int32 { FieldWest=0,FieldEast=1,NodeS02=2,NodeS03=3,GateNorth=4,FenceNode=6,WindowWestNode=8,WindowEastNode=9,GarageNode=13,OutEast=14,PickupNode=19 };
+ const int32 Lanes[][2]={{0,2},{0,4},{2,4},{2,3},{3,4},{1,3},{4,5},{5,6},{5,15},{5,7},{6,7},{6,10},{7,8},{7,9},{8,9},{7,15},{7,10},
+  {10,11},{11,12},{12,13},{12,14},{15,16},{16,17},{17,18},{18,19},{18,20},{20,13}};
+ // Buildings and what stands parked (x0,x1,z0,z1): the control building, its west corridor and archive, the lab, the east wing,
+ // the pickup, the two cars by the wing, and the bases of the three nearest antennas.
+ const double Boxes[][4]={{-6.1,6.1,-4.6,4.6},{-6.1,2.1,4.6,10.6},{12.6,19.3,-6.,1.},{20.4,38.8,-5.8,5.8},{7.85,9.95,5.25,10.75},
+  {26,28,6.85,12.35},{29.86,32.14,6.91,12.89},{-51.03,-44.97,-69.03,-62.97},{-19.03,-12.97,-55.03,-48.97},{6.3,12.7,-45.2,-38.8}};
+ const FPoi Pois[]={
+  {EPoi::AntennaS02,TEXT("antenna-s02"),-16,-46.5,FVector(-16,2.,-52),true,false,TEXT("antenna S-02")},
+  {EPoi::AntennaS03,TEXT("antenna-s03"),9.5,-36.5,FVector(9.5,2.,-42),true,false,TEXT("antenna S-03")},
+  {EPoi::Fence,TEXT("fence"),4,-19.6,FVector(4,1.,-21),true,false,TEXT("the field fence by the gate")},
+  {EPoi::WindowWest,TEXT("window-west"),-4.5,-5.7,FVector(-4.5,1.25,-4.3),false,true,TEXT("the control room's west window")},
+  {EPoi::WindowEast,TEXT("window-east"),.9,-5.7,FVector(.9,1.25,-4.3),false,true,TEXT("the control room's east window")},
+  {EPoi::Car,TEXT("pickup"),11.4,8.,FVector(9.,1.,8.),true,false,TEXT("the pickup")},
+  {EPoi::Garage,TEXT("garage"),35.5,7.6,FVector(35.5,1.2,5.6),true,false,TEXT("the garage door")}};
+ const int32 PoiNode[]={NodeS02,NodeS03,FenceNode,WindowWestNode,WindowEastNode,PickupNode,GarageNode};
+ constexpr double SiteX0=-70,SiteX1=70,SiteZ0=-60,SiteZ1=25,FenceZ=-21,GateX0=-2.5,GateX1=.5;
+ constexpr double WalkMps=.85,WithdrawMps=1.3,FleeMps=3.6,Lag=1.4,Side=.55,WatchSeconds=2.4;
+ constexpr uint32 SaltDraw=0x47524559u,SaltPlan=0x45524e44u;
+
+ // Shortest way between two nodes along the lanes.
+ TArray<int32> Way(int32 From,int32 To)
+ {
+  double Dist[NodeCount];int32 Prev[NodeCount];bool Done[NodeCount];
+  for(int32 I=0;I<NodeCount;++I){Dist[I]=1e18;Prev[I]=-1;Done[I]=false;}
+  Dist[From]=0;
+  for(int32 Pass=0;Pass<NodeCount;++Pass)
+  {
+   int32 U=-1;for(int32 I=0;I<NodeCount;++I)if(!Done[I]&&(U<0||Dist[I]<Dist[U]))U=I;
+   if(U<0||Dist[U]>=1e18)break;
+   Done[U]=true;
+   for(const auto& L:Lanes)
+   {
+    const int32 V=L[0]==U?L[1]:L[1]==U?L[0]:-1;if(V<0)continue;
+    const double D=Dist[U]+FVector2D::Distance(FVector2D(Nodes[U].X,Nodes[U].Z),FVector2D(Nodes[V].X,Nodes[V].Z));
+    if(D<Dist[V]){Dist[V]=D;Prev[V]=U;}
+   }
+  }
+  TArray<int32> Out;
+  for(int32 N=To;N>=0;N=Prev[N]){Out.Insert(N,0);if(N==From)break;}
+  if(Out.IsEmpty()||Out[0]!=From)Out.Reset();
+  return Out;
+ }
+ double WayLength(int32 From,int32 To)
+ {
+  const TArray<int32> W=Way(From,To);double L=0;
+  for(int32 I=1;I<W.Num();++I)L+=FVector2D::Distance(FVector2D(Nodes[W[I-1]].X,Nodes[W[I-1]].Z),FVector2D(Nodes[W[I]].X,Nodes[W[I]].Z));
+  return W.IsEmpty()?1e18:L;
+ }
+
+ // The round as walked: how far along, stopping at each place it came for.
+ struct FWalk
+ {
+  TArray<FStop> Stops;TArray<double> Cum;
+  double S=0,Total=0,Dwell=0;
+  int32 Next=0,AtPoi=-1,Dir=1;
+  bool bExamining=false,bHold=false;
+  void Begin(const TArray<FStop>& In)
+  {
+   *this=FWalk();Stops=In;Cum.SetNum(Stops.Num());
+   for(int32 I=0;I<Stops.Num();++I)Cum[I]=I==0?0.:Cum[I-1]+FVector2D::Distance(Stops[I-1].At,Stops[I].At);
+   Total=Cum.IsEmpty()?0.:Cum.Last();
+  }
+  FVector2D At(double D) const
+  {
+   if(Stops.IsEmpty())return FVector2D::ZeroVector;
+   D=FMath::Clamp(D,0.,Total);
+   for(int32 I=1;I<Stops.Num();++I)if(D<=Cum[I]||I==Stops.Num()-1)
+   {const double Len=FMath::Max(1e-6,Cum[I]-Cum[I-1]);return FMath::Lerp(Stops[I-1].At,Stops[I].At,FMath::Clamp((D-Cum[I-1])/Len,0.,1.));}
+   return Stops[0].At;
+  }
+  FVector2D Heading(double D) const
+  {
+   const FVector2D A=At(D-.3),B=At(D+.3);const FVector2D V=B-A;
+   return V.SizeSquared()>1e-8?V.GetSafeNormal():FVector2D(0,1);
+  }
+  // The round: walk to the next place, stop there a while. The place stopped at this step, or -1.
+  int32 StepRound(double Dt,double Speed,double DwellFor)
+  {
+   if(bExamining){if(!bHold)Dwell-=Dt;if(Dwell<=0)bExamining=false;return -1;}
+   const double Was=S;S=FMath::Min(Total,S+Speed*Dt);
+   for(int32 I=Next;I<Stops.Num();++I)
+   {
+    if(Cum[I]>S)break;
+    if(Stops[I].Poi>=0&&Cum[I]>=Was-1e-6)
+    {S=Cum[I];Next=I+1;bExamining=true;Dwell=DwellFor;AtPoi=Stops[I].Poi;return AtPoi;}
+    Next=I+1;
+   }
+   return -1;
+  }
+  bool StepAway(double Dt,double Speed){S=FMath::Clamp(S+Dir*Speed*Dt,0.,Total);bExamining=false;return Dir>0?S>=Total:S<=0;}
+  bool Ended() const{return S>=Total&&!bExamining;}
+  // Where one of them is: the first at S, the others behind it on the way, a little to either side.
+  FVector2D Member(int32 I,double* OutS=nullptr) const
+  {
+   const double Mine=FMath::Clamp(S-Dir*Lag*I,0.,Total);if(OutS)*OutS=Mine;
+   const FVector2D H=Heading(Mine);const FVector2D Perp(-H.Y,H.X);
+   return At(Mine)+Perp*(I==0?0.:(I%2?Side:-Side));
+  }
+  // Which way is away from Who: the way that goes farther from it in the next few metres.
+  void TurnAwayFrom(const FVector2D& Who){Dir=FVector2D::Distance(At(S+4),Who)>=FVector2D::Distance(At(S-4),Who)?1:-1;}
+ };
+
+ struct FBody
+ {
+  TWeakObjectPtr<USceneComponent> Root;
+  FS47TripoCreature Body;
+  FS47RoswellMotion Motion;
+  FS47RoswellAudio Foley;
+  FVector Pos=FVector::ZeroVector;
+  double Yaw=0,Travel=0,GroundY=0,LastS=0;
+  bool bGround=false,bShown=false;
+ };
+ struct FTrace{int32 Night=0;EPoi Where=EPoi::Car;FVector Center=FVector::ZeroVector;double ClearAt=0;bool bFound=false,bShown=false;FVector2D Away=FVector2D(1,0);};
+ enum class EShot : uint8 { Off, Wait, Set, Window, Apron, Car, Morning, Done };
+
+ struct FState
+ {
+  TWeakObjectPtr<US47Main> Main;
+  TWeakObjectPtr<AS47Web> BuiltFor;
+  int32 Seed=0,ForcedNight=0,ForceFlag=0;bool bForceRead=false;
+  FPlan Plan;bool bStarted=false,bRunning=false,bBodiless=false,bBodiesTried=false;
+  FWalk Walk;EAct Act=EAct::Round;double ActFor=0,BeamHeld=0,SeenFor=0,StepSound=0;bool bDrewBack=false,bRan=false,bSeenInside=false;
+  double LastDist=-1;int32 SeenMax=0;
+  TArray<TUniquePtr<FBody>> Bodies;
+  TArray<TWeakObjectPtr<UStaticMeshComponent>> Pieces;
+  FTrace Trace;bool bTraceLaid=false;
+  TSet<int32> Reached;
+  // -S47GreyErrandShots
+  FString ShotDir;EShot Shot=EShot::Off;double ShotT=0;
+ };
+ TUniquePtr<FState>& State(){static TUniquePtr<FState> S;return S;}
+
+ double NightHourAt(double Clock){return S47NightTiers::NightHour(FMath::Fmod(FMath::Max(0.,Clock),86400.)/3600.);}
+ bool DayLight(double Clock){const double H=FMath::Fmod(FMath::Max(0.,Clock),86400.)/3600.;return H>=6.&&H<19.5;}
+ double NextNoon(double Clock){const double Day0=FMath::FloorToDouble(Clock/86400.)*86400.;return Clock<Day0+12*3600.?Day0+12*3600.:Day0+36*3600.;}
+}
+
+const S47GreyErrand::FPoi& S47GreyErrand::Poi(EPoi Id){using namespace S47GreyErrandLocal;return Pois[FMath::Clamp(int32(Id),0,int32(EPoi::Num)-1)];}
+
+bool S47GreyErrand::InBuilding(double X,double Z,double Pad)
+{
+ using namespace S47GreyErrandLocal;
+ for(const auto& B:Boxes)if(X>B[0]-Pad&&X<B[1]+Pad&&Z>B[2]-Pad&&Z<B[3]+Pad)return true;
+ return false;
+}
+bool S47GreyErrand::OnSite(double X,double Z){using namespace S47GreyErrandLocal;return X>=SiteX0&&X<=SiteX1&&Z>=SiteZ0&&Z<=SiteZ1;}
+
+bool S47GreyErrand::DrawnOn(int32 Seed,int32 Night,TFunctionRef<float(int32)> ChanceOn)
+{
+ using namespace S47GreyErrandLocal;
+ int32 Last=-1000;
+ for(int32 N=FromDay;N<=Night;++N)
+ {
+  if(Last>0&&N-Last<FS47Rhythm::CoolDays(EventId,Last,CoolMin,CoolMax))continue;
+  if(FS47NightRhythm::Roll(Seed,N,SaltDraw)<ChanceOn(N)){Last=N;}
+ }
+ return Last==Night;
+}
+
+S47GreyErrand::FPlan S47GreyErrand::PlanFor(int32 Seed,int32 Night,TFunctionRef<float(int32)> ChanceOn,int32 ForcedNight)
+{
+ using namespace S47GreyErrandLocal;
+ FPlan P;P.Night=Night;
+ P.bForced=ForcedNight>0&&Night==ForcedNight;
+ P.bOn=P.bForced||(Night>=FromDay&&DrawnOn(Seed,Night,ChanceOn));
+ uint32 K=0;
+ const auto R=[&]{return double(FS47NightRhythm::Roll(Seed,Night,SaltPlan+(++K)*0x9e3779b9u));};
+ const double C=R();P.Count=C<.45?1:C<.8?2:3;
+ P.StartHour=P.bForced?StartFrom:StartFrom+(StartTo-StartFrom)*R();
+ const bool bWest=R()<.5;P.Entry=bWest?FieldWest:FieldEast;
+ // Three to five places, at least one antenna and one thing at the buildings; walked in the order the lanes take them from
+ // where they came in.
+ const int32 Want=3+FMath::Min(2,int32(R()*3.));
+ TArray<EPoi> Pick;for(int32 I=0;I<int32(EPoi::Num);++I)Pick.Add(EPoi(I));
+ for(int32 I=Pick.Num()-1;I>0;--I)Pick.Swap(I,FMath::Min(I,int32(R()*(I+1))));
+ Pick.SetNum(Want);
+ const auto Has=[&](std::initializer_list<EPoi> Any){for(const EPoi E:Any)if(Pick.Contains(E))return true;return false;};
+ if(!Has({EPoi::AntennaS02,EPoi::AntennaS03}))Pick[0]=bWest?EPoi::AntennaS02:EPoi::AntennaS03;
+ if(!Has({EPoi::WindowWest,EPoi::WindowEast,EPoi::Car,EPoi::Garage}))Pick[Want-1]=R()<.5?EPoi::Car:EPoi::WindowEast;
+ const EPoi WestOrder[]={EPoi::AntennaS02,EPoi::AntennaS03,EPoi::Fence,EPoi::WindowWest,EPoi::WindowEast,EPoi::Car,EPoi::Garage};
+ const EPoi EastOrder[]={EPoi::AntennaS03,EPoi::AntennaS02,EPoi::Fence,EPoi::WindowEast,EPoi::WindowWest,EPoi::Car,EPoi::Garage};
+ for(const EPoi E:bWest?WestOrder:EastOrder)if(Pick.Contains(E))P.Pois.AddUnique(E);
+ // Out the way that is nearest from the last place; from the yard out east past the wing.
+ const int32 LastNode=PoiNode[int32(P.Pois.Last())];
+ int32 Best=OutEast;double BestLen=WayLength(LastNode,OutEast);
+ for(const int32 Out:{FieldWest,FieldEast})if(const double L=WayLength(LastNode,Out);L<BestLen){Best=Out;BestLen=L;}
+ P.Exit=Best;
+ // What is left behind: mostly by the pickup or on a window, where it is found; else at another place they stopped.
+ TArray<EPoi> Marked;for(const EPoi E:P.Pois)if(E!=EPoi::AntennaS02&&E!=EPoi::AntennaS03)Marked.Add(E);
+ if(Marked.IsEmpty())Marked=P.Pois;
+ P.Trace=Marked.Contains(EPoi::Car)&&R()<.6?EPoi::Car:Marked[FMath::Min(Marked.Num()-1,int32(R()*Marked.Num()))];
+ return P;
+}
+
+TArray<S47GreyErrand::FStop> S47GreyErrand::Route(const FPlan& P)
+{
+ using namespace S47GreyErrandLocal;
+ TArray<FStop> Out;
+ int32 At=P.Entry;
+ const auto Add=[&](int32 To,int32 PoiIndex)
+ {
+  const TArray<int32> W=Way(At,To);
+  for(int32 I=0;I<W.Num();++I)
+  {
+   const FVector2D Pt(Nodes[W[I]].X,Nodes[W[I]].Z);
+   if(!Out.IsEmpty()&&Out.Last().At.Equals(Pt,1e-3)){if(I==W.Num()-1&&PoiIndex>=0)Out.Last().Poi=PoiIndex;continue;}
+   FStop S;S.At=Pt;S.Poi=I==W.Num()-1?PoiIndex:-1;Out.Add(S);
+  }
+  At=To;
+ };
+ Add(P.Entry,-1);
+ for(const EPoi E:P.Pois)Add(PoiNode[int32(E)],int32(E));
+ Add(P.Exit,-1);
+ return Out;
+}
+
+S47GreyErrand::EAct S47GreyErrand::NextAct(EAct Now,const FSense& In,double WatchedFor)
+{
+ using namespace S47GreyErrandLocal;
+ if(Now==EAct::Gone)return EAct::Gone;
+ if(In.bDanger||In.bLate)return Now==EAct::Flee?EAct::Flee:EAct::Withdraw;
+ if(!In.bPlayerHere)return Now==EAct::Watch?EAct::Withdraw:Now;
+ const bool bSeen=In.bClear&&(In.Dist<SeeWithin||(In.bLampOn&&In.Dist<LampSeen));
+ const bool bRun=In.Dist<RunWithin||In.BeamHeld>=BeamRunSeconds||(In.Closing>2.5&&In.Dist<15&&In.bClear);
+ if(bRun)return EAct::Flee;
+ switch(Now)
+ {
+ case EAct::Round:return bSeen?EAct::Watch:EAct::Round;
+ case EAct::Watch:return WatchedFor>=WatchSeconds?EAct::Withdraw:EAct::Watch;
+ default:return Now;
+ }
+}
+
+FString S47GreyErrand::SeenRecord(const FPlan& P,const FString& Clock,int32 Seen,bool bDrewBack,bool bRan,bool bFromInside)
+{
+ using namespace S47GreyErrandLocal;
+ const TCHAR* Many=Seen<=1?TEXT("a small grey figure"):Seen==2?TEXT("two small grey figures"):TEXT("three small grey figures");
+ FString Where;
+ for(int32 I=0;I<P.Pois.Num();++I)Where+=FString::Printf(TEXT("%s%s"),I==0?TEXT(""):I==P.Pois.Num()-1?TEXT(" and "):TEXT(", "),Poi(P.Pois[I]).Words);
+ FString Text=FString::Printf(TEXT("At %s%s: %s out in the yard, about four feet tall, walking a round of the station: %s. At each one they stopped and looked at it, bent to it, put a hand on it, like people at a fair."),
+  *Clock,bFromInside?TEXT(", through the control room window"):TEXT(""),Many,*Where);
+ if(bRan)Text+=TEXT(" When they saw me they ran, faster than anything that size should, and were gone into the field.");
+ else if(bDrewBack)Text+=TEXT(" When they saw me they stopped and looked at me a long moment, then went back the way they came, not hurrying.");
+ else Text+=TEXT(" They never looked my way. They were not here for me.");
+ return Text;
+}
+
+FString S47GreyErrand::TraceRecord(EPoi Where,const FString& Clock,bool bDay)
+{
+ using namespace S47GreyErrandLocal;
+ const TCHAR* Light=bDay?TEXT(""):TEXT(" by the lamp");
+ switch(Where)
+ {
+ case EPoi::WindowWest:case EPoi::WindowEast:
+  return FString::Printf(TEXT("At %s%s, on the outside of %s: small smudges low on the glass, at the height of a child's face, the marks of long thin fingers spread wide, and a round one where something leaned close to look in."),*Clock,Light,Poi(Where).Words);
+ case EPoi::Car:
+  return FString::Printf(TEXT("At %s%s, in the dust by the pickup: small narrow prints, bare, too short for a man and too long in the toe for a child, round the hood and the driver's door and off toward the yard."),*Clock,Light);
+ case EPoi::Garage:
+  return FString::Printf(TEXT("At %s%s, at the garage door: small narrow prints close up to the door, as if something stood there a while with its face to the gap, then went off east."),*Clock,Light);
+ case EPoi::Fence:
+  return FString::Printf(TEXT("At %s%s, along the field fence by the gate: small narrow prints, up and down the wire, stopping at each post."),*Clock,Light);
+ default:
+  return FString::Printf(TEXT("At %s%s, round the base of %s: small narrow prints in the dust, all the way round, and a few on the concrete of the pedestal."),*Clock,Light,Poi(Where).Words);
+ }
+}
+
+namespace S47GreyErrandLocal
+{
+ FS47FreeformSession* Session(US47Main* M){return M&&M->IsFreeform()&&M->Freeform?M->Freeform.Get():nullptr;}
+ bool AtSaro(US47Main* M){return M&&M->Web&&M->Web->IsLoaded()&&M->Web->Area()==TEXT("saro");}
+ bool DangerNow(US47Main* M,FS47FreeformSession* F)
+ {
+  if(F->Taken&&F->Taken->Busy())return true;
+  if(F->FarmSite&&F->FarmSite->VisitWantsGround())return true;
+  if(F->IndoorDread&&F->IndoorDread->DoorActive())return true;
+  if(F->Happenings&&F->Happenings->BigLive())return true;
+  if(F->Director&&F->Director->Busy())return true;
+  if(M->HighwayUfo&&M->HighwayUfo->Busy())return true;
+  return false;
+ }
+ double GroundAt(US47Main* M,double X,double Z,double Near)
+ {
+  FHitResult Hit;FCollisionQueryParams Q(SCENE_QUERY_STAT(S47GreyErrandGround),true);
+  if(M&&M->Web&&M->Web->GetWorld()&&M->Web->GetWorld()->LineTraceSingleByChannel(Hit,S47Three::ToUE(FVector(X,Near+1.5,Z)),S47Three::ToUE(FVector(X,Near-4.,Z)),ECC_Visibility,Q))
+   return S47Three::ToThree(Hit.ImpactPoint).Y;
+  return Near;
+ }
+ bool ClearLine(US47Main* M,const FVector& A,const FVector& B)
+ {
+  FHitResult Hit;FCollisionQueryParams Q(SCENE_QUERY_STAT(S47GreyErrandSight),true);if(M->Player)Q.AddIgnoredActor(M->Player);
+  if(!M->Web||!M->Web->GetWorld())return false;
+  return !M->Web->GetWorld()->LineTraceSingleByChannel(Hit,S47Three::ToUE(A),S47Three::ToUE(B),ECC_Visibility,Q)||FVector::Dist(S47Three::ToThree(Hit.ImpactPoint),B)<.6;
+ }
+
+ void HideBodies(FState& St)
+ {
+  for(auto& B:St.Bodies){if(B->Body.Mesh.IsValid()){FS47RoswellPose Off;Off.bVisible=false;B->Motion.Apply(B->Body,Off,0);}B->Foley.Reset();B->bShown=false;B->bGround=false;}
+ }
+ // The bodies, once: the small Roswell one as the glimpses wear it. Without it the round runs without them.
+ void MakeBodies(US47Main* M,FState& St)
+ {
+  if(St.bBodiesTried&&St.BuiltFor==M->Web)return;
+  St.bBodiesTried=true;St.BuiltFor=M->Web;St.Bodies.Reset();St.Pieces.Reset();
+  for(int32 I=0;I<3;++I)
+  {
+   auto B=MakeUnique<FBody>();
+   auto* Root=NewObject<USceneComponent>(M->Web.Get(),*FString::Printf(TEXT("S47GreyErrandRoot%d"),I));
+   M->Web->AddInstanceComponent(Root);Root->SetMobility(EComponentMobility::Movable);Root->SetupAttachment(M->Web->GetRootComponent());Root->RegisterComponent();
+   B->Root=Root;
+   if(!B->Body.Build(M->Web.Get(),Root,FString::Printf(TEXT("S47GreyErrandBody%d"),I),S47KindBody::Roswell)){Root->DestroyComponent();break;}
+   St.Bodies.Add(MoveTemp(B));
+  }
+  if(St.Bodies.IsEmpty())UE_LOG(LogS47GreyErrand,Display,TEXT("S47: grey errand: no Roswell body in this build; the round runs without bodies (steps, touches, the trace)"));
+ }
+
+ UStaticMeshComponent* Piece(US47Main* M,FState& St,int32 I,const FLinearColor& Color)
+ {
+  while(St.Pieces.Num()<=I)St.Pieces.Add(nullptr);
+  if(UStaticMeshComponent* C=St.Pieces[I].Get())
+  {if(auto* Mid=Cast<UMaterialInstanceDynamic>(C->GetMaterial(0)))Mid->SetVectorParameterValue(TEXT("Color"),Color);return C;}
+  auto* Disc=LoadObject<UStaticMesh>(nullptr,TEXT("/Engine/BasicShapes/Cylinder.Cylinder"));
+  auto* Base=LoadObject<UMaterialInterface>(nullptr,TEXT("/Game/Web/Base/M_Web_Lit_Opaque.M_Web_Lit_Opaque"));
+  if(!Disc||!Base||!M->Web)return nullptr;
+  auto* Mat=UMaterialInstanceDynamic::Create(Base,M->Web.Get());Mat->SetVectorParameterValue(TEXT("Color"),Color);Mat->SetScalarParameterValue(TEXT("Roughness"),.9f);Mat->SetScalarParameterValue(TEXT("NativeLighting"),1);
+  auto* C=NewObject<UStaticMeshComponent>(M->Web.Get(),*FString::Printf(TEXT("S47GreyErrandMark%d"),I));
+  C->SetMobility(EComponentMobility::Movable);C->SetupAttachment(M->Web->GetRootComponent());C->SetStaticMesh(Disc);C->SetMaterial(0,Mat);
+  C->SetCollisionEnabled(ECollisionEnabled::NoCollision);C->SetCastShadow(false);C->RegisterComponent();
+  St.Pieces[I]=C;return C;
+ }
+ void ShowTrace(US47Main* M,FState& St,bool bShow)
+ {
+  if(!bShow){for(auto& P:St.Pieces)if(auto* C=P.Get())C->SetVisibility(false);St.Trace.bShown=false;return;}
+  if(St.Trace.bShown)return;
+  FTrace& T=St.Trace;const FPoi& Where=Poi(T.Where);
+  if(Where.bWindow)
+  {
+   // On the glass, a little out from where a line from the window spot meets it.
+   double GlassZ=-4.3;
+   FHitResult Hit;FCollisionQueryParams Q(SCENE_QUERY_STAT(S47GreyErrandGlass),true);
+   if(M->Web->GetWorld()->LineTraceSingleByChannel(Hit,S47Three::ToUE(FVector(Where.X,1.12,Where.Z)),S47Three::ToUE(FVector(Where.X,1.12,Where.Z+2.5)),ECC_Visibility,Q))GlassZ=S47Three::ToThree(Hit.ImpactPoint).Z;
+   for(int32 I=0;I<6;++I)if(auto* C=Piece(M,St,I,FLinearColor(.30f,.29f,.27f)))
+   {
+    const double X=Where.X-.22+.09*I+(I%2?.02:-.02),Y=1.02+.05*((I*7)%3)+(I==5?.1:0.);
+    C->SetWorldLocation(S47Three::ToUE(FVector(X,Y,GlassZ-.008)));C->SetWorldRotation(FRotator(0,0,90));
+    C->SetWorldScale3D(I==5?FVector(.09,.11,.002):FVector(.025,.075,.002));C->SetVisibility(true);
+   }
+   T.Center=FVector(Where.X,1.1,GlassZ);
+  }
+  else
+  {
+   // Prints, left and right, from the place off the way they went on.
+   const FVector2D From(Where.X,Where.Z),Dir=T.Away.GetSafeNormal();const FVector2D Perp(-Dir.Y,Dir.X);
+   double Y=M->Player?M->Player->FloorY:0.;
+   for(int32 I=0;I<12;++I)if(auto* C=Piece(M,St,I,FLinearColor(.028f,.022f,.017f)))
+   {
+    const FVector2D P=From+Dir*(.35*I-.6)+Perp*(I%2?.1:-.1)+FVector2D(FMath::Sin(I*1.7)*.04,FMath::Cos(I*2.3)*.04);
+    Y=GroundAt(M,P.X,P.Y,Y);
+    C->SetWorldLocation(S47Three::ToUE(FVector(P.X,Y+.006,P.Y)));
+    C->SetWorldRotation(FRotator(0,FMath::RadiansToDegrees(FMath::Atan2(Dir.Y,Dir.X))+(I%2?8.:-8.),0));
+    C->SetWorldScale3D(FVector(.13,.065,.004));C->SetVisibility(true);
+   }
+   T.Center=FVector(From.X,Y,From.Y);
+  }
+  T.bShown=true;
+ }
+ void LayTrace(US47Main* M,FState& St,EPoi Where,int32 Night,double Clock)
+ {
+  if(St.bTraceLaid&&St.Trace.Night==Night)return;
+  ShowTrace(M,St,false);
+  St.Trace=FTrace();St.Trace.Night=Night;St.Trace.Where=Where;St.Trace.ClearAt=NextNoon(Clock);
+  // The way on from the place: toward the next stop of the round.
+  const FPoi& P=Poi(Where);St.Trace.Away=FVector2D(1,0);
+  for(int32 I=0;I<St.Walk.Stops.Num();++I)if(St.Walk.Stops[I].Poi==int32(Where)&&I+1<St.Walk.Stops.Num()){St.Trace.Away=St.Walk.Stops[I+1].At-FVector2D(P.X,P.Z);break;}
+  St.bTraceLaid=true;
+  UE_LOG(LogS47GreyErrand,Display,TEXT("S47: grey errand: trace left at %s (night %d), there until %s"),P.Name,Night,*S47Script::PlayerClock(St.Trace.ClearAt));
+ }
+
+ void Finish(US47Main* M,FState& St,const TCHAR* Why)
+ {
+  auto* F=Session(M);
+  HideBodies(St);
+  if(St.bRunning&&M->Rhythm)M->Rhythm->Ended(FName(EventId),St.SeenFor>0);
+  St.bRunning=false;St.Act=EAct::Gone;
+  // What the player saw of it, once: kept as a find in the notebook, in the small ones' file.
+  if(F&&St.SeenFor>=1.5)
+  {
+   const FString Key=FString::Printf(TEXT("grey_errand_seen_d%d"),St.Plan.Night);
+   if(!F->HasFinding(Key))
+   {
+    F->RecordEvidence(Key,SeenRecord(St.Plan,S47Script::PlayerClock(F->Clock()),FMath::Max(1,St.SeenMax),St.bDrewBack,St.bRan,St.bSeenInside));
+    F->TagEvidence(Key,S47Dossier::EKind::Small,S47Dossier::EType::Shape);
+   }
+  }
+  UE_LOG(LogS47GreyErrand,Display,TEXT("S47: grey errand: over (%s), %d places reached, seen %.1f s, drew back %d, ran %d"),Why,St.Reached.Num(),St.SeenFor,St.bDrewBack?1:0,St.bRan?1:0);
+ }
+
+ void Start(US47Main* M,FState& St,FS47FreeformSession* F)
+ {
+  St.bStarted=true;St.bRunning=true;St.Act=EAct::Round;St.ActFor=0;St.BeamHeld=0;St.SeenFor=0;St.bDrewBack=St.bRan=St.bSeenInside=false;St.LastDist=-1;St.SeenMax=0;St.Reached.Reset();
+  St.Walk.Begin(Route(St.Plan));
+  if(M->Rhythm)M->Rhythm->Began(FName(EventId));
+  MakeBodies(M,St);
+  St.bBodiless=St.Bodies.IsEmpty();
+  for(auto& B:St.Bodies){B->Motion.Reset();B->Foley.Reset();B->Travel=0;B->bGround=false;B->LastS=0;}
+  FString Names;for(const EPoi E:St.Plan.Pois)Names+=FString(Poi(E).Name)+TEXT(" ");
+  UE_LOG(LogS47GreyErrand,Display,TEXT("S47: grey errand: begins night %d at %s%s, %d of them from %s: %s(%.0f m), trace at %s"),
+   St.Plan.Night,*S47Script::PlayerClock(F->Clock()),St.Plan.bForced?TEXT(" (forced)"):TEXT(""),St.Plan.Count,Nodes[St.Plan.Entry].Id,*Names,St.Walk.Total,Poi(St.Plan.Trace).Name);
+ }
+
+ // Not here to be seen: the round goes on without anyone to see it, all at once.
+ void RunUnseen(US47Main* M,FState& St,FS47FreeformSession* F)
+ {
+  for(const EPoi E:St.Plan.Pois)St.Reached.Add(int32(E));
+  if(St.Act==EAct::Round)LayTrace(M,St,St.Plan.Trace,St.Plan.Night,F->Clock());
+  Finish(M,St,TEXT("nobody at SARO to see it"));
+ }
+
+ void StepBodies(US47Main* M,FState& St,double Dt,const FVector& LookFeet,bool bFaceLook,const FS47Cam& Cam,bool bBeam)
+ {
+  const int32 N=FMath::Min(St.Plan.Count,St.Bodies.Num());
+  const bool bRun=St.Act==EAct::Flee;
+  const double Speed=St.Act==EAct::Round?WalkMps:St.Act==EAct::Withdraw?WithdrawMps:bRun?FleeMps:0.;
+  for(int32 I=0;I<St.Bodies.Num();++I)
+  {
+   FBody& B=*St.Bodies[I];
+   USceneComponent* Root=B.Root.Get();
+   if(I>=N||!Root){if(B.bShown){FS47RoswellPose Off;Off.bVisible=false;B.Motion.Apply(B.Body,Off,Dt);B.bShown=false;}continue;}
+   double MyS=0;const FVector2D P2=St.Walk.Member(I,&MyS);
+   if(!B.bGround){B.GroundY=M->Player?M->Player->FloorY:0.;B.bGround=true;B.LastS=MyS;}
+   B.GroundY=GroundAt(M,P2.X,P2.Y,B.GroundY);
+   const double Moved=FMath::Abs(MyS-B.LastS);B.LastS=MyS;B.Travel+=Moved;
+   B.Pos=FVector(P2.X,B.GroundY,P2.Y);
+   const FVector2D H=St.Walk.Heading(MyS)*(St.Walk.Dir<0&&St.Act!=EAct::Round?-1.:1.);
+   double Yaw=FMath::Atan2(H.X,H.Y);
+   // What it looks at: the place it stopped at, the player while it watches.
+   FVector Look=St.Walk.bExamining&&St.Walk.AtPoi>=0?Pois[St.Walk.AtPoi].Look:B.Pos+FVector(H.X,1.,H.Y)*3.;
+   if(bFaceLook)Look=LookFeet+FVector(0,1.5,0);
+   const bool bStill=Moved<1e-4;
+   if(bStill){const FVector To=Look-B.Pos;if(FVector2D(To.X,To.Z).SizeSquared()>.01){const double Want=FMath::Atan2(To.X,To.Z);Yaw=B.Yaw+FMath::UnwindRadians(Want-B.Yaw)*FMath::Min(1.,Dt*3.);}else Yaw=B.Yaw;}
+   B.Yaw=FMath::UnwindRadians(Yaw);
+   Root->SetWorldLocation(S47Three::ToUE(B.Pos));
+   Root->SetWorldRotation(FRotationMatrix::MakeFromX(S47Three::DirToUE(FVector(FMath::Sin(B.Yaw),0,FMath::Cos(B.Yaw)))).Rotator());
+   FS47RoswellPose Pose;Pose.bVisible=true;Pose.SpeedMps=Dt>0?Moved/Dt:0.;Pose.DistanceTravelled=B.Travel;
+   const FVector Eye=B.Pos+FVector(0,S47Roswell::HeadM,0);
+   const double LookYaw=FMath::Atan2(Look.X-B.Pos.X,Look.Z-B.Pos.Z);
+   Pose.HeadYaw=-FMath::Clamp(FMath::UnwindRadians(LookYaw-B.Yaw),-.65,.65);
+   Pose.HeadPitch=FMath::Clamp(FMath::Atan2(Look.Y-Eye.Y,FVector2D(Look.X-Eye.X,Look.Z-Eye.Z).Size()),-.35,.35);
+   const bool bExam=St.Act==EAct::Round&&St.Walk.bExamining;
+   const bool bWindow=bExam&&St.Walk.AtPoi>=0&&Pois[St.Walk.AtPoi].bWindow;
+   Pose.Mode=Pose.SpeedMps>1.6?ES47RoswellMotion::Run:Pose.SpeedMps>.03?ES47RoswellMotion::Walk:St.Act==EAct::Watch?ES47RoswellMotion::Listen:ES47RoswellMotion::Idle;
+   // At a thing: the first bends to it and puts a hand out, the others watch it do so; at a window they stand up to it and look in.
+   if(bExam){Pose.Crouch=I==0&&!bWindow?.45:0.;Pose.Act=I==0?(bWindow?ES47Clip::LookAround:ES47Clip::Observe):ES47Clip::Observe;}
+   if(St.Act==EAct::Watch)Pose.Act=bBeam?ES47Clip::Afraid:ES47Clip::Observe;
+   const FS47RoswellContacts Contact=B.Motion.Apply(B.Body,Pose,Dt);
+   FS47RoswellFoley Surface;Surface.Crouch=Pose.Crouch;Surface.bOccluded=!ClearLine(M,Cam.Pos,B.Pos+FVector(0,.1,0));
+   B.Foley.Step(M->Audio,Contact,Surface);
+   B.bShown=true;
+  }
+ }
+
+ // The pictures (-S47GreyErrandShots=<dir>): a fixed round held at the east window, then the pickup, then the prints by day.
+ void Aim(US47Main* M,const FVector& At)
+ {
+  if(!M->Player)return;
+  const FVector D=At-FVector(M->Player->Pos.X,M->Player->FloorY+M->Player->Eye,M->Player->Pos.Z);
+  M->Player->Yaw=FMath::Atan2(-D.X,-D.Z);M->Player->Pitch=FMath::Atan2(D.Y,FVector2D(D.X,D.Z).Size());
+ }
+ void HoldAt(FState& St,EPoi Where)
+ {
+  for(int32 I=0;I<St.Walk.Stops.Num();++I)if(St.Walk.Stops[I].Poi==int32(Where))
+  {St.Walk.S=St.Walk.Cum[I];St.Walk.Next=I+1;St.Walk.bExamining=true;St.Walk.bHold=true;St.Walk.Dwell=1;St.Walk.AtPoi=int32(Where);St.Reached.Add(int32(Where));return;}
+ }
+ void Snap(FState& St,const TCHAR* Name)
+ {
+  const FString Path=St.ShotDir/FString(Name)+TEXT(".png");
+  FScreenshotRequest::RequestScreenshot(Path,false,false);
+  UE_LOG(LogS47GreyErrand,Display,TEXT("S47: grey errand shots: %s"),*Path);
+ }
+ void StepShots(US47Main* M,FState& St,FS47FreeformSession* F,double Dt)
+ {
+  if(St.Shot==EShot::Off||St.Shot==EShot::Done||!M->Player||!M->World)return;
+  St.ShotT+=Dt;
+  const auto To=[&](EShot Next){St.Shot=Next;St.ShotT=0;};
+  switch(St.Shot)
+  {
+  case EShot::Wait:
+   if(St.ShotT<4||!M->Web||!M->Web->IsLoaded())return;
+   if(F->Day()<FromDay)F->TestAdvance((FromDay-F->Day())*86400.);
+   {const double H=FMath::Fmod(F->Clock(),86400.)/3600.;if(H<21.2)F->TestAdvance((21.2-H)*3600.);}
+   if(M->World->bDriving)M->World->StopDriving();
+   if(M->Web->Area()!=TEXT("saro"))M->World->Enter(TEXT("saro"));
+   To(EShot::Set);return;
+  case EShot::Set:
+   if(St.ShotT<1.5||!AtSaro(M))return;
+   if(St.bRunning)Finish(M,St,TEXT("the pictures' own round"));
+   St.Plan=FPlan();St.Plan.Night=FS47FreeformSession::NightOf(F->Clock());St.Plan.bOn=St.Plan.bForced=true;St.Plan.Count=3;
+   St.Plan.Entry=FieldEast;St.Plan.Exit=OutEast;St.Plan.Pois={EPoi::AntennaS03,EPoi::Fence,EPoi::WindowEast,EPoi::Car};St.Plan.Trace=EPoi::Car;
+   St.bTraceLaid=false;Start(M,St,F);HoldAt(St,EPoi::WindowEast);
+   M->Player->Place(.9,-2.3,0);Aim(M,FVector(.9,1.1,-5.7));
+   To(EShot::Window);return;
+  case EShot::Window:
+   M->Player->Place(.9,-2.3,0);Aim(M,FVector(.9,1.1,-5.7));
+   if(St.ShotT>=2.5){Snap(St,TEXT("grey_errand_1_window_inside"));To(EShot::Apron);M->Player->Place(-3,-15,0);Aim(M,FVector(-.5,.9,-5.7));}
+   return;
+  case EShot::Apron:
+   M->Player->Place(-3,-15,0);Aim(M,FVector(-.5,.9,-5.7));
+   if(St.ShotT>=2.){Snap(St,TEXT("grey_errand_2_windows_apron"));HoldAt(St,EPoi::Car);LayTrace(M,St,EPoi::Car,St.Plan.Night,F->Clock());To(EShot::Car);}
+   return;
+  case EShot::Car:
+   M->Player->Place(3,17,0);Aim(M,FVector(11.,.8,8.5));
+   if(St.ShotT>=2.5)
+   {
+    Snap(St,TEXT("grey_errand_3_pickup_yard"));
+    Finish(M,St,TEXT("the pictures"));
+    const double H=FMath::Fmod(F->Clock(),86400.)/3600.;F->TestAdvance(((H<9.5?9.5:33.5)-H)*3600.);
+    To(EShot::Morning);
+   }
+   return;
+  case EShot::Morning:
+   M->Player->Place(13.6,10.6,0);Aim(M,St.Trace.Center);
+   if(St.ShotT>=3.){Snap(St,TEXT("grey_errand_4_prints_morning"));To(EShot::Done);UE_LOG(LogS47GreyErrand,Display,TEXT("S47: grey errand shots: done (4 pictures in %s)"),*St.ShotDir);}
+   return;
+  default:return;
+  }
+ }
+}
+
+bool S47GreyErrand::Active(const US47Main* M)
+{
+ using namespace S47GreyErrandLocal;
+ const auto& S=State();return S&&S->Main.Get()==M&&S->bRunning;
+}
+
+void S47GreyErrand::PhotoBodies(const US47Main* M,TArray<TPair<FVector,UPrimitiveComponent*>>& Out)
+{
+ using namespace S47GreyErrandLocal;
+ const auto& S=State();if(!S||S->Main.Get()!=M||!S->bRunning)return;
+ for(const auto& B:S->Bodies)if(B->bShown&&B->Body.Rendered())Out.Add(TPair<FVector,UPrimitiveComponent*>(B->Pos+FVector(0,S47Roswell::HeadM,0),B->Body.Mesh.Get()));
+}
+
+void S47GreyErrand::Update(US47Main* M,double Dt)
+{
+ using namespace S47GreyErrandLocal;
+ FS47FreeformSession* F=Session(M);
+ TUniquePtr<FState>& Ptr=State();
+ if(!F||!M->Web||!M->Web->IsLoaded()){if(Ptr&&Ptr->bRunning&&Ptr->Main.Get()==M)HideBodies(*Ptr);return;}
+ if(!Ptr||Ptr->Main.Get()!=M){Ptr=MakeUnique<FState>();Ptr->Main=M;}
+ FState& St=*Ptr;
+ if(!St.bForceRead)
+ {
+  St.bForceRead=true;
+  FParse::Value(FCommandLine::Get(),TEXT("S47GreyErrand="),St.ForceFlag);
+  if(FParse::Value(FCommandLine::Get(),TEXT("S47GreyErrandShots="),St.ShotDir)&&!St.ShotDir.IsEmpty()){St.Shot=EShot::Wait;FPaths::NormalizeDirectoryName(St.ShotDir);}
+ }
+ // A new game: tonight's round and what was left are its own.
+ if(St.Seed!=F->Seed())
+ {
+  if(St.bRunning)Finish(M,St,TEXT("a new game"));
+  ShowTrace(M,St,false);
+  const FString Shots=St.ShotDir;const EShot Shot=St.Shot;const int32 Force=St.ForceFlag;
+  Ptr=MakeUnique<FState>();Ptr->Main=M;Ptr->bForceRead=true;Ptr->ShotDir=Shots;Ptr->Shot=Shot;Ptr->ForceFlag=Force;
+  Ptr->Seed=F->Seed();
+  if(Force>0)
+  {
+   // The next evening to come at 21:00: tonight's if it is not yet nine, else tomorrow's.
+   const double H=FMath::Fmod(F->Clock(),86400.)/3600.;const int32 Night=FS47FreeformSession::NightOf(F->Clock());
+   Ptr->ForcedNight=H>=8.&&H<21.?Night:Night+1;
+   UE_LOG(LogS47GreyErrand,Display,TEXT("S47: grey errand: -S47GreyErrand=1, forced on night %d at 21:00"),Ptr->ForcedNight);
+  }
+  return;
+ }
+ if(M->ModalOpen()||F->Held())return;
+ StepShots(M,St,F,Dt);
+ const double Clock=F->Clock();
+ const int32 Night=FS47FreeformSession::NightOf(Clock);
+ const double NightHour=NightHourAt(Clock);
+ const bool bHere=AtSaro(M);
+ // The trace: there until noon, a find when it is looked at.
+ if(St.bTraceLaid)
+ {
+  if(Clock>=St.Trace.ClearAt){ShowTrace(M,St,false);St.bTraceLaid=false;}
+  else
+  {
+   ShowTrace(M,St,bHere);
+   if(bHere&&!St.Trace.bFound&&M->Night&&M->Player)
+   {
+    const FS47Cam Cam=M->Night->GlimpseIn(true).Cam;
+    const FVector To=St.Trace.Center-Cam.Pos;const double D=To.Size();
+    const bool bLamp=M->Night->Flashlight&&M->Night->Flashlight->Intensity()>0;
+    const bool bWin=Poi(St.Trace.Where).bWindow;
+    if(D<(bWin?3.2:3.6)&&D>.1&&FVector::DotProduct(Cam.Forward,To/D)>.8&&(DayLight(Clock)||bLamp||bWin))
+    {
+     St.Trace.bFound=true;
+     const FString Key=FString::Printf(TEXT("grey_errand_trace_d%d"),St.Trace.Night);
+     if(!F->HasFinding(Key))
+     {
+      F->RecordEvidence(Key,TraceRecord(St.Trace.Where,S47Script::PlayerClock(Clock),DayLight(Clock)));
+      F->TagEvidence(Key,S47Dossier::EKind::Small,S47Dossier::EType::Ground);
+      if(M->UI)M->UI->Thought(bWin?TEXT("Smudges on the glass. Low down. Small fingers, spread wide."):TEXT("Prints. Small ones, bare, and too long in the toe."),5.f);
+      UE_LOG(LogS47GreyErrand,Display,TEXT("S47: grey errand: trace found at %s"),Poi(St.Trace.Where).Name);
+     }
+    }
+   }
+  }
+ }
+ // Tonight's round, drawn once a night.
+ if(St.Plan.Night!=Night&&!St.bRunning)
+ {
+  const auto ChanceOn=[M](int32 Day){return M->Rhythm?M->Rhythm->PerNight(FName(EventId),Chance,Day):Chance;};
+  St.Plan=PlanFor(F->Seed(),Night,ChanceOn,St.ForcedNight);St.bStarted=false;
+  if(St.Plan.bOn)UE_LOG(LogS47GreyErrand,Display,TEXT("S47: grey errand: night %d drawn%s, %d of them from %s at %s"),Night,St.Plan.bForced?TEXT(" (forced)"):TEXT(""),St.Plan.Count,Nodes[St.Plan.Entry].Id,*S47Script::PlayerClock(FMath::Fmod(St.Plan.StartHour,24.)*3600.));
+ }
+ if(!St.bRunning)
+ {
+  if(!St.Plan.bOn||St.bStarted||NightHour<St.Plan.StartHour||NightHour>=OverBy||St.Shot!=EShot::Off)return;
+  if(!St.Plan.bForced)
+  {
+   if(!F->RulesLive())return;
+   if(F->Happenings&&F->Happenings->BigOwns(Night)){St.bStarted=true;UE_LOG(LogS47GreyErrand,Display,TEXT("S47: grey errand: night %d is the big night's; not tonight"),Night);return;}
+   if(DangerNow(M,F))return;
+   if(M->Rhythm&&!M->Rhythm->Allow(FName(EventId)))return;
+  }
+  else if(F->Taken&&F->Taken->Busy())return;
+  Start(M,St,F);
+  if(!bHere){RunUnseen(M,St,F);return;}
+ }
+ // Under way.
+ if(!bHere){if(!St.Walk.bHold)RunUnseen(M,St,F);else HideBodies(St);return;}
+ FSense In;In.bPlayerHere=M->Player!=nullptr;
+ const FVector Feet=M->Player?FVector(M->Player->Pos.X,M->Player->FloorY,M->Player->Pos.Z):FVector::ZeroVector;
+ const FS47Cam Cam=M->Night?M->Night->GlimpseIn(true).Cam:FS47Cam();
+ const bool bLampOn=M->Night&&M->Night->Flashlight&&M->Night->Flashlight->Intensity()>0;
+ In.bLampOn=bLampOn;In.bDanger=!St.Plan.bForced&&DangerNow(M,F);In.bLate=NightHour>=OverBy;
+ bool bBeam=false,bInView=false;int32 Seen=0;
+ const int32 N=FMath::Max(1,St.Bodies.IsEmpty()?1:FMath::Min(St.Plan.Count,St.Bodies.Num()));
+ for(int32 I=0;I<N;++I)
+ {
+  const FVector2D P2=St.Walk.Member(I);
+  const FVector Eye(P2.X,(I<St.Bodies.Num()&&St.Bodies[I]->bGround?St.Bodies[I]->GroundY:Feet.Y)+S47Roswell::HeadM,P2.Y);
+  const double D=FVector::Dist(FVector(Eye.X,Feet.Y,Eye.Z),Feet);
+  const bool bClear=D<70&&ClearLine(M,Cam.Pos,Eye);
+  if(D<In.Dist){In.Dist=D;In.bClear=bClear;}else if(bClear&&D<In.Dist+3)In.bClear=true;
+  const FVector ToBody=Eye-Cam.Pos;const double Reach=ToBody.Size();
+  const double Dot=Reach>.1?FVector::DotProduct(Cam.Forward,ToBody/Reach):0.;
+  if(bLampOn&&bClear&&Reach<BeamReach&&Dot>.9)bBeam=true;
+  const bool bDrawn=St.bBodiless||(I<St.Bodies.Num()&&St.Bodies[I]->Body.Rendered());
+  if(bClear&&Dot>.5&&D<70&&bDrawn&&!St.bBodiless){bInView=true;++Seen;}
+ }
+ In.BeamHeld=St.BeamHeld=bBeam?St.BeamHeld+Dt:FMath::Max(0.,St.BeamHeld-Dt*.5);
+ In.Closing=St.LastDist>=0&&Dt>0?FMath::Clamp((St.LastDist-In.Dist)/Dt,-10.,10.):0.;St.LastDist=In.Dist;
+ if(St.Walk.bHold){In.bPlayerHere=false;In.BeamHeld=0;In.Closing=0;In.bDanger=false;}
+ if(bInView){St.SeenFor+=Dt;St.SeenMax=FMath::Max(St.SeenMax,Seen);if(InBuilding(Feet.X,Feet.Z,0.))St.bSeenInside=true;}
+ const EAct Was=St.Act;
+ St.Act=NextAct(St.Act,In,St.ActFor);
+ St.ActFor=St.Act==Was?St.ActFor+Dt:0.;
+ if(St.Act!=Was)
+ {
+  if(St.Act==EAct::Withdraw||St.Act==EAct::Flee){St.Walk.TurnAwayFrom(FVector2D(Feet.X,Feet.Z));St.Walk.bHold=false;}
+  St.bDrewBack|=St.Act==EAct::Withdraw&&!In.bDanger&&!In.bLate;St.bRan|=St.Act==EAct::Flee;
+  UE_LOG(LogS47GreyErrand,Display,TEXT("S47: grey errand: %s, the player %.1f m off%s%s"),St.Act==EAct::Watch?TEXT("they stop and look"):St.Act==EAct::Withdraw?TEXT("they draw back"):TEXT("they run"),In.Dist,bBeam?TEXT(", in the lamp"):TEXT(""),In.bDanger?TEXT(", something else has the night"):TEXT(""));
+  // Something dangerous now, and nobody looking: they are simply not there any more.
+  if((In.bDanger||In.bLate)&&!bInView){Finish(M,St,In.bDanger?TEXT("something else has the night"):TEXT("past 04:30"));return;}
+ }
+ bool bOver=false;
+ switch(St.Act)
+ {
+ case EAct::Round:
+  if(const int32 At=St.Walk.StepRound(Dt,WalkMps*(.8+.25*FMath::Sin(St.Walk.S*.9)),7.+6.*FS47NightRhythm::Roll(F->Seed(),Night,0x45584d00u+St.Reached.Num()));At>=0)
+  {
+   St.Reached.Add(At);
+   const FPoi& P=Pois[At];
+   if(M->Audio)
+   {
+    if(P.bMetal)M->Audio->Sfx(TEXT("metalTap"),FS47Sound{.Gain=.32f,.Rate=1.15f,.At=P.Look,.When=1.2f});
+    else M->Audio->Sfx(TEXT("thudSoft"),FS47Sound{.Gain=.14f,.Rate=1.3f,.At=P.Look,.When=1.4f});
+   }
+   if(At==int32(St.Plan.Trace))LayTrace(M,St,St.Plan.Trace,St.Plan.Night,Clock);
+   UE_LOG(LogS47GreyErrand,Display,TEXT("S47: grey errand: at %s"),P.Name);
+  }
+  bOver=St.Walk.Ended();
+  break;
+ case EAct::Watch:break;
+ case EAct::Withdraw:bOver=St.Walk.StepAway(Dt,WithdrawMps)||(In.Dist>45&&!bInView);break;
+ case EAct::Flee:bOver=St.Walk.StepAway(Dt,FleeMps)||(In.Dist>30&&!bInView);break;
+ default:bOver=true;break;
+ }
+ // Without bodies: their steps on the gravel, now and then, where they would be.
+ if(St.bBodiless&&M->Audio&&St.Act!=EAct::Watch&&!St.Walk.bExamining)
+ {
+  St.StepSound-=Dt;
+  if(St.StepSound<=0)
+  {
+   St.StepSound=St.Act==EAct::Flee?.18:.55+.2*FMath::FRand();
+   const FVector2D P2=St.Walk.Member(0);
+   M->Audio->Sfx(TEXT("stepGravel2"),FS47Sound{.Gain=.22f,.Rate=1.25f+.1f*FMath::FRand(),.At=FVector(P2.X,Feet.Y,P2.Y)});
+  }
+ }
+ if(bOver){Finish(M,St,St.Act==EAct::Round?TEXT("their round done"):St.Act==EAct::Flee?TEXT("they ran"):TEXT("they drew back"));return;}
+ if(!St.bBodiless)StepBodies(M,St,Dt,Feet,St.Act==EAct::Watch,Cam,bBeam);
+}
+
+bool S47GreyErrand::SelfTest(TArray<FString>& Lines)
+{
+ using namespace S47GreyErrandLocal;
+ bool OK=true;
+ const auto Check=[&](bool B,const FString& Why){OK&=B;Lines.Add(FString::Printf(TEXT("%s grey errand: %s"),B?TEXT("PASS"):TEXT("FAIL"),*Why));};
+ const auto Flat=[](int32){return Chance;};
+ // The file's own row: an observation on the night system, from day 2, 21:00 to 04:30, about one night in five, a pause of two to
+ // four nights; never a danger, so it never takes the night's one dangerous meeting (FS47Rhythm::Began takes it from presence up).
+ {
+  FS47Rhythm R(nullptr);R.UseEmbedded();
+  const FS47RhythmEvent* E=R.Data().Find(FName(EventId));
+  Check(E&&E->System==TEXT("night")&&E->Level==ES47RhythmLevel::Observation&&E->FromDay==FromDay&&E->Hours==ES47RhythmHours::Window&&FMath::IsNearlyEqual(E->From,21.)&&FMath::IsNearlyEqual(E->To,4.5)
+   &&FMath::IsNearlyEqual(E->PerNight,double(Chance),1e-6)&&E->CoolMin==CoolMin&&E->CoolMax==CoolMax&&!E->bEarly&&E->bGround,
+   TEXT("director.json: grey_errand an observation from day 2, 21:00 to 04:30, 0.2 a night, a pause of 2 to 4 nights, not a danger"));
+ }
+ // The draw: never the first night; about one night in five or six with the pauses; never two within the pause; the seed's.
+ {
+  int32 On=0,All=0;bool bFirst=true,bPause=true,bSame=true;
+  for(int32 Seed=1;Seed<=200;++Seed)
+  {
+   int32 Last=-100;
+   bFirst&=!DrawnOn(Seed,1,Flat)&&!PlanFor(Seed,1,Flat).bOn;
+   for(int32 Night=2;Night<=30;++Night)
+   {
+    const bool bOn=DrawnOn(Seed,Night,Flat);++All;
+    if(bOn){++On;if(Last>0)bPause&=Night-Last>=CoolMin&&Night-Last>=FS47Rhythm::CoolDays(EventId,Last,CoolMin,CoolMax);Last=Night;}
+    bSame&=bOn==DrawnOn(Seed,Night,Flat);
+   }
+  }
+  const double Share=double(On)/All;
+  Check(bFirst&&Share>.1&&Share<.22,FString::Printf(TEXT("from the second night, %.0f%% of nights (0.2 a night less the pauses)"),Share*100));
+  Check(bPause&&bSame,TEXT("two to four nights' pause after a round, and the same nights for the same seed"));
+  const auto None=[](int32){return 0.f;};
+  bool bNone=true;for(int32 Night=1;Night<=30;++Night)bNone&=!DrawnOn(9,Night,None);
+  Check(bNone,TEXT("a chance of nothing (the curve's first week at zero) brings none"));
+ }
+ // The hours: from 21:00 to 03:30, over by 04:30; -S47GreyErrand=1 at 21:00 that night, whatever the dice and the day.
+ {
+  bool bHours=true,bForced=true;
+  for(int32 Seed=1;Seed<=40;++Seed)for(int32 Night=2;Night<=30;++Night)
+  {
+   const FPlan P=PlanFor(Seed,Night,Flat);bHours&=P.StartHour>=StartFrom&&P.StartHour<=StartTo&&P.StartHour+1.<=OverBy;
+   const FPlan Fo=PlanFor(Seed,Night,[](int32){return 0.f;},Night);bForced&=Fo.bOn&&Fo.bForced&&Fo.StartHour==StartFrom;
+  }
+  bForced&=PlanFor(3,1,Flat,1).bOn&&!PlanFor(3,5,[](int32){return 0.f;},6).bOn;
+  Check(bHours,TEXT("it starts between 21:00 and 03:30 and is over by 04:30"));
+  Check(bForced,TEXT("-S47GreyErrand=1 brings it at 21:00 on its night, and only then"));
+ }
+ // The way: on SARO's ground, never through a building, a parked car or an antenna's base, across the field's fence only at the
+ // gate; three to five places with an antenna and something at the buildings; one to three of them; the trace at a place reached.
+ {
+  bool bSite=true,bClear=true,bGate=true,bPlaces=true,bCount=true,bTrace=true,bEnds=true;FString Bad;
+  int32 Seen[int32(EPoi::Num)]={0};
+  for(int32 Seed=1;Seed<=60;++Seed)for(int32 Night=2;Night<=30;++Night)
+  {
+   const FPlan P=PlanFor(Seed,Night,Flat,Night);
+   const TArray<FStop> R=Route(P);
+   bCount&=P.Count>=1&&P.Count<=3;
+   bPlaces&=P.Pois.Num()>=3&&P.Pois.Num()<=5&&(P.Pois.Contains(EPoi::AntennaS02)||P.Pois.Contains(EPoi::AntennaS03))
+    &&(P.Pois.Contains(EPoi::WindowWest)||P.Pois.Contains(EPoi::WindowEast)||P.Pois.Contains(EPoi::Car)||P.Pois.Contains(EPoi::Garage));
+   bTrace&=P.Pois.Contains(P.Trace);
+   for(const EPoi E:P.Pois)++Seen[int32(E)];
+   int32 Stopped=0;for(const FStop& S:R)Stopped+=S.Poi>=0;
+   bPlaces&=Stopped==P.Pois.Num();
+   bEnds&=R.Num()>=2&&(R[0].At.X<-50||R[0].At.X>50)&&(R.Last().At.X<-50||R.Last().At.X>50);
+   for(int32 I=0;I<R.Num();++I)
+   {
+    bSite&=OnSite(R[I].At.X,R[I].At.Y);
+    if(I==0)continue;
+    const FVector2D A=R[I-1].At,B=R[I].At;
+    for(int32 K=0;K<=200;++K){const FVector2D Q=FMath::Lerp(A,B,K/200.);if(InBuilding(Q.X,Q.Y,.3)){bClear=false;Bad=FString::Printf(TEXT(" (%.1f,%.1f)"),Q.X,Q.Y);break;}}
+    if((A.Y-FenceZ)*(B.Y-FenceZ)<0){const double X=A.X+(B.X-A.X)*(FenceZ-A.Y)/(B.Y-A.Y);bGate&=X>GateX0&&X<GateX1;}
+   }
+  }
+  bool bEach=true;for(const int32 C:Seen)bEach&=C>0;
+  Check(bSite&&bEnds,TEXT("the round comes in off the field and goes out again, all on SARO's ground"));
+  Check(bClear,TEXT("no lane goes through a building, a parked car or an antenna's base")+Bad);
+  Check(bGate,TEXT("the field's fence is crossed only at the gate"));
+  Check(bPlaces&&bCount&&bEach,TEXT("three to five places (an antenna and something at the buildings), each place in some round, one to three of them"));
+  Check(bTrace,TEXT("what is left behind is at a place in the round"));
+  bool bOutside=true;for(const FPoi& P:Pois)bOutside&=!InBuilding(P.X,P.Z,.3)&&OnSite(P.X,P.Z);
+  Check(bOutside,TEXT("every place they stand at is outside, on SARO's ground"));
+ }
+ // The walk: it stops at each place in turn and comes to its end, with nobody watching and no body to draw.
+ {
+  bool bAll=true,bTime=true;
+  for(int32 Seed=1;Seed<=30;++Seed)
+  {
+   const FPlan P=PlanFor(Seed,5,Flat,5);FWalk W;W.Begin(Route(P));
+   TArray<int32> Got;double T=0;
+   while(!W.Ended()&&T<3600){const int32 At=W.StepRound(.1,WalkMps,9.);if(At>=0)Got.Add(At);T+=.1;}
+   TArray<int32> Want;for(const EPoi E:P.Pois)Want.Add(int32(E));
+   bAll&=Got==Want;bTime&=T<900;
+  }
+  Check(bAll&&bTime,TEXT("the round stops at each place in order and is done in under a quarter of an hour of play"));
+ }
+ // The player: seen in a lamp or nearer than 12 m they stop and look, then draw back; a lamp held on them, the player running at
+ // them or within 5 m, and they run; never anything else (no contact, no taking: there is no such act).
+ {
+  FSense Far;Far.bPlayerHere=true;Far.Dist=40;Far.bClear=true;
+  FSense Near=Far;Near.Dist=10;
+  FSense Lamp=Far;Lamp.Dist=24;Lamp.bLampOn=true;
+  FSense Held=Lamp;Held.BeamHeld=4.5;
+  FSense Chase=Far;Chase.Dist=13;Chase.Closing=4;
+  FSense Close=Far;Close.Dist=3;
+  FSense Wall=Near;Wall.bClear=false;
+  FSense Danger=Far;Danger.bDanger=true;
+  Check(NextAct(EAct::Round,Far,0)==EAct::Round&&NextAct(EAct::Round,Wall,0)==EAct::Round,TEXT("40 m off, or behind a wall, they go on with their round"));
+  Check(NextAct(EAct::Round,Near,0)==EAct::Watch&&NextAct(EAct::Round,Lamp,0)==EAct::Watch&&NextAct(EAct::Watch,Near,1)==EAct::Watch&&NextAct(EAct::Watch,Near,2.5)==EAct::Withdraw,
+   TEXT("seen within 12 m or in a lamp, they stop and look, then draw back"));
+  Check(NextAct(EAct::Round,Held,0)==EAct::Flee&&NextAct(EAct::Withdraw,Chase,0)==EAct::Flee&&NextAct(EAct::Round,Close,0)==EAct::Flee,TEXT("a lamp held on them, the player running at them or within 5 m: they run"));
+  Check(NextAct(EAct::Round,Danger,0)==EAct::Withdraw&&NextAct(EAct::Flee,Danger,0)==EAct::Flee,TEXT("anything dangerous begins and they go"));
+  bool bOnly=true;
+  for(const EAct A:{EAct::Round,EAct::Watch,EAct::Withdraw,EAct::Flee})for(const FSense& S:{Far,Near,Lamp,Held,Chase,Close,Wall,Danger})for(const double T:{0.,1.,3.,10.})
+  {const EAct Nx=NextAct(A,S,T);bOnly&=Nx==EAct::Round||Nx==EAct::Watch||Nx==EAct::Withdraw||Nx==EAct::Flee||Nx==EAct::Gone;bOnly&=!(A!=EAct::Round&&Nx==EAct::Round);}
+  Check(bOnly,TEXT("once they have drawn back or run they never come back on, and nothing they do is a meeting"));
+ }
+ // Drawing back goes away from the player along the way they came or the way on.
+ {
+  FPlan P=PlanFor(7,4,Flat,4);FWalk W;W.Begin(Route(P));W.S=W.Total*.5;
+  const FVector2D Here=W.At(W.S);const FVector2D Player=W.At(W.S+6);
+  W.TurnAwayFrom(Player);const double Before=FVector2D::Distance(Here,Player);
+  for(int32 I=0;I<30;++I)W.StepAway(.1,WithdrawMps);
+  Check(W.Dir<0&&FVector2D::Distance(W.At(W.S),Player)>Before,TEXT("drawing back, they go the other way from the player"));
+ }
+ // Without the model: no bodies, the round runs on (Update: steps and touches by sound, the trace); a body that cannot be built
+ // without a world says so instead of failing.
+ {
+  FS47TripoCreature Body;
+  Check(!Body.Build(nullptr,nullptr,TEXT("S47GreyErrandTest"),S47KindBody::Roswell)&&!Body.Ready(),TEXT("without a world or the model no body is made, and nothing is drawn"));
+ }
+ {
+  const FPlan P=PlanFor(11,6,Flat,6);
+  const FString A=SeenRecord(P,TEXT("11:40 PM"),2,true,false,true),B=TraceRecord(EPoi::Car,TEXT("9:10 AM"),true),C=TraceRecord(EPoi::WindowEast,TEXT("1:15 AM"),false);
+  Check(A.Contains(TEXT("two small grey"))&&A.Contains(TEXT("control room window"))&&A.Contains(TEXT("back the way"))&&B.Contains(TEXT("pickup"))&&C.Contains(TEXT("by the lamp"))&&C.Contains(TEXT("glass")),
+   TEXT("the records say what was seen, from where, and what they left"));
+ }
+ return OK;
+}
