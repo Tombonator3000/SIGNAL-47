@@ -18,7 +18,9 @@ class SIGNAL47_API FS47FieldPay
 {
 public:
  struct FPaid{FString Ref,Type,Kind;int32 Offered=0,Paid=0,Week=0;double At=-1;};
- struct FWeek{int32 Week=0,Paid=0,Offered=0,Refused=0,Frames=0;double FilmCost=0,Fuel=0,FuelCost=0;};
+ // TOWN-SHOPS-20261114: Used, SupplyCost: the field supplies used up that week (a jar, a cast's plaster, ...: id to units) at the price
+ // of one unit in town. Saved as "su" { id: units } and "sc" on the week's row, only when there are any.
+ struct FWeek{int32 Week=0,Paid=0,Offered=0,Refused=0,Frames=0;double FilmCost=0,Fuel=0,FuelCost=0,SupplyCost=0;TMap<FString,int32> Used;};
  static constexpr int32 MaxPaid=512,MaxWeeks=12,MaxRef=64,MaxType=24;
  static int32 WeekOf(int32 Day){return FMath::Max(1,(Day-1)/7+1);}
  static bool Sound(const FString& Ref,const FString& Type){return !Ref.IsEmpty()&&Ref.Len()<=MaxRef&&!Type.IsEmpty()&&Type.Len()<=MaxType;}
@@ -33,6 +35,8 @@ public:
  // What the week cost: frames exposed and their dollars, fuel units burned and their dollars.
  void Film(int32 Week,int32 Frames,double Dollars);
  void Fuel(int32 Week,double Units,double Dollars);
+ // TOWN-SHOPS-20261114: a field supply used up (FS47FreeformWorld::UseFieldSupply): Units of it, Dollars what they cost in town.
+ void Supply(int32 Week,const FString& Id,int32 Units,double Dollars);
  const FWeek* WeekRow(int32 Week) const;
  const TArray<FPaid>& All() const{return Paid;}
  int32 PaidFor(const FString& Ref) const;

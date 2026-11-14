@@ -123,6 +123,10 @@ int32 FS47FreeformSession::TakeSampleAt(double X,double Z,FString& Words)
  Words.Reset();
  if(!SourcesLive()||!FMath::IsFinite(X)||!FMath::IsFinite(Z))return 0;
  if(Samples.Free()<=0){Words=FullToast();return 0;}
+ // TOWN-SHOPS-20261114: a jar taken is one used (it goes on to Dr. Ward): the case is refilled from the station's stock of empty jars
+ // A bag does instead for plants, hair and fluid where there are bags (it saves a jar); without gloves a wet one is a thought, not a stop.
+ const bool bStock=Field&&Field->StockLive();
+ bool bNoJar=false;
  const double Now=WorldClock;const int32 Night=NightOf(Now);
  struct FCand{ETrace Trace;FString Ref,Source,Place;double Away=0;};
  TArray<FCand> Cands;
@@ -164,15 +168,21 @@ int32 FS47FreeformSession::TakeSampleAt(double X,double Z,FString& Words)
  for(const FCand& C:Cands)for(const EKind K:KindsAt(C.Trace))
  {
   if(Samples.Has(C.Ref,K))continue;
+  const bool bBag=bStock&&Baggable(K)&&Field->InventoryCount(TEXT("bags"))>0;
+  if(bStock&&!bBag&&Field->InventoryCount(TEXT("jar"))<=0){bNoJar=true;continue;}
   const int32 Jar=Samples.Take(K,C.Trace,C.Ref,C.Source,C.Place,X,Z,Now,Night);
   if(Jar<=0)continue;
+  if(bStock)Field->UseFieldSupply(bBag?TEXT("bags"):TEXT("jar"));
   RecordEvidence(FString::Printf(TEXT("sample.jar%d"),Jar),JarLine(Jar,K,C.Trace,C.Place,Now));
   UE_LOG(LogTemp,Display,TEXT("S47: sample kit: jar %d, %s (%s) at %.0f %.0f, source %s"),Jar,KindId(K),TraceId(C.Trace),X,Z,C.Source.IsEmpty()?TEXT("none"):*C.Source);
   Words=TookToast(Jar,K,C.Trace);
+  if(bBag)Words+=BagNote();
+  if(bStock&&(K==EKind::Fluid||K==EKind::Blood)&&Field->InventoryCount(TEXT("gloves"))<=0)Words+=BareHandsNote();
+  if(bStock&&!C.Source.IsEmpty())Words+=Field->TieFlagging(X,Z,C.Place); // a strip of flagging at the place, onto the map, once a place
   Changed();
   return Jar;
  }
- Words=Cands.IsEmpty()?NothingToast():AllTakenToast();
+ Words=bNoJar?NoJarToast():Cands.IsEmpty()?NothingToast():AllTakenToast();
  return 0;
 }
 int32 FS47FreeformSession::JarsForBench()

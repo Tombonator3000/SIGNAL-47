@@ -139,7 +139,8 @@ public:
  // what it is, and its price by mail.
  struct FLine{const TCHAR* Id;const TCHAR* Title;int32 Price;};
  static const TArray<FLine>& Catalog();
- static constexpr int32 Postage=2,MostPerLine=6,MostPerOrder=12;
+ // SpecialRounds (TOWN-SHOPS-20261114): an order with a special-order ("kit:") line comes this many rounds later.
+ static constexpr int32 Postage=2,MostPerLine=6,MostPerOrder=12,SpecialRounds=1;
 private:
  US47Main* M=nullptr;
  TSharedPtr<uint8> Life;

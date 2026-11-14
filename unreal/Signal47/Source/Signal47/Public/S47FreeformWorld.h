@@ -31,6 +31,18 @@ public:
  int32 InventoryCount(const FString& Item) const;
  void AddItem(const FString& Item, int32 Count = 1);
  bool Consume(const FString& Item);
+ // TOWN-SHOPS-20261114: a field supply used up out on the land (an empty sample jar, a cast's worth of plaster, flagging, a bag, a
+ // pair of gloves): one stock unit taken, and what it cost goes in the week's field cost line (FS47FieldPay::Supply). False: none.
+ bool UseFieldSupply(const FString& Item);
+ // Whether the station's stock is the live game's (a session in play), not a fixture's.
+ bool StockLive() const;
+ // TOWN-SHOPS-20261114: a strip of flagging tied at a field source's place (with a sample taken there): one roll's strip a place,
+ // pencilled on the survey sheet (FS47TownUse::FillMap). Road-local metres. The words for it, empty when none was tied (no
+ // flagging, the place flagged already within FlagReach, or no session). Saved as optional "flagged".
+ struct FFlag{double X=0,Z=0;FString Label;};
+ static constexpr double FlagReach=40;
+ FString TieFlagging(double X,double Z,const FString& Label);
+ const TArray<FFlag>& Flagged() const{return Flags;}
  bool Purchase(const FString& Item, bool bEmergency = false);
  bool RequestEmergencyFuse();
  bool EmergencyFuseAvailable() const;
@@ -111,6 +123,10 @@ public:
  // What the Caliche counter asks for a supply without a coupon; 0 for what it does not sell.
  static int32 ShopPrice(const FString& Supply);
  static FString SupplyTitle(const FString& Supply); // "spare wheel", as the parcel and the receiving table name it
+ // TOWN-SHOPS-20261114: stock units one bought item gives when it is unpacked (a carton of jars six, a bag of plaster two casts; else 1),
+ // and what one stock unit cost at the counter that sells it (the week's field cost line).
+ static int32 SupplyUnits(const FString& Supply);
+ static double UnitCost(const FString& Supply);
  void OpenCarryMenu();
  FVector ParcelPosition() const;
  bool ParcelSimulating() const;
@@ -194,6 +210,7 @@ private:
  TSharedPtr<FS47FreeformCarry> Carry;
  FString Item, BenchJob;
  TMap<FString,int32> Stock;
+ TArray<FFlag> Flags;
  double GeneratorSeconds = 0, Fuel = 3, LastClock = -1, BenchSeconds = 0, FeederSeconds = 0, Settle = 0, ServiceAz = 0, ServiceEl = 0;
  FVector Dropped = FVector::ZeroVector;
  FS47Obj Bench, SampleBench, Delivery, Depot, BenchMeter, BenchLamp, BenchSample, Shop, Panel, Lid, Relay, Selector, Generator, FeederPanel, FeederLever, FeederLamp;
