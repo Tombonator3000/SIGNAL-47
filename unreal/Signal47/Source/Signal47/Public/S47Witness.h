@@ -16,6 +16,8 @@ public:
 		FString Id, Who, PlaceId, Text;
 		double Clock = 0;
 		bool bPaid = false;
+		/** FIELD-SOURCES-20261114 trinn 1: the field source at the record's place that night; saved as "src", optional. */
+		FString SourceId;
 	};
 	static constexpr int32 MaxKept = 24, MaxText = 220;
 	/** A small bonus, inside the week's field allowance. */

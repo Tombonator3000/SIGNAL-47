@@ -6,6 +6,7 @@
 struct FS47FreeformObservation
 {
  FString Id,Event,Place,Bearing,PhotoId;
+ FString SourceId; // FIELD-SOURCES-20261114 trinn 1: the field source got at the same place and night; "src", optional
  int32 Day=0;
  double Clock=0; // absolute Freeform seconds, not wall time or completion time
  bool bHeard=false;
@@ -24,12 +25,12 @@ struct FS47FreeformObservation
  }
  S47J::FObj Save() const
  {
-  auto O=S47J::New();S47J::Set(O,TEXT("id"),Id);S47J::Set(O,TEXT("event"),Event);S47J::Set(O,TEXT("place"),Place);S47J::Set(O,TEXT("bearing"),Bearing);S47J::Set(O,TEXT("photo"),PhotoId);S47J::Set(O,TEXT("day"),Day);S47J::Set(O,TEXT("clock"),Clock);S47J::Set(O,TEXT("heard"),bHeard);return O;
+  auto O=S47J::New();S47J::Set(O,TEXT("id"),Id);S47J::Set(O,TEXT("event"),Event);S47J::Set(O,TEXT("place"),Place);S47J::Set(O,TEXT("bearing"),Bearing);S47J::Set(O,TEXT("photo"),PhotoId);S47J::Set(O,TEXT("day"),Day);S47J::Set(O,TEXT("clock"),Clock);S47J::Set(O,TEXT("heard"),bHeard);if(!SourceId.IsEmpty())S47J::Set(O,TEXT("src"),SourceId);return O;
  }
  static bool Read(const S47J::FObj& O,FS47FreeformObservation& Out)
  {
   if(!O)return false;
-  FS47FreeformObservation V;V.Id=S47J::Str(O,TEXT("id"));V.Event=S47J::Str(O,TEXT("event"));V.Place=S47J::Str(O,TEXT("place"));V.Bearing=S47J::Str(O,TEXT("bearing"));V.PhotoId=S47J::Str(O,TEXT("photo"));V.Day=S47J::Int(O,TEXT("day"));V.Clock=S47J::Num(O,TEXT("clock"),-1);V.bHeard=S47J::Bool(O,TEXT("heard"));if(!V.Valid())return false;Out=V;return true;
+  FS47FreeformObservation V;V.Id=S47J::Str(O,TEXT("id"));V.Event=S47J::Str(O,TEXT("event"));V.Place=S47J::Str(O,TEXT("place"));V.Bearing=S47J::Str(O,TEXT("bearing"));V.PhotoId=S47J::Str(O,TEXT("photo"));V.Day=S47J::Int(O,TEXT("day"));V.Clock=S47J::Num(O,TEXT("clock"),-1);V.bHeard=S47J::Bool(O,TEXT("heard"));V.SourceId=S47J::Str(O,TEXT("src")).Left(40);if(!V.Valid())return false;Out=V;return true;
  }
  FString Text() const
  {

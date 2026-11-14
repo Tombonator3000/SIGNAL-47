@@ -16,7 +16,7 @@ bool FS47Witness::Add(const FRec& In)
 		Kept.RemoveAt(Old);
 	}
 	FRec R = In;
-	R.Id = R.Id.Left(32); R.Who = R.Who.Left(48); R.PlaceId = R.PlaceId.Left(64); R.Text = R.Text.Left(MaxText);
+	R.Id = R.Id.Left(32); R.Who = R.Who.Left(48); R.SourceId = R.SourceId.Left(40); R.PlaceId = R.PlaceId.Left(64); R.Text = R.Text.Left(MaxText);
 	Kept.Add(R);
 	return true;
 }
@@ -59,6 +59,7 @@ S47J::FObj FS47Witness::Save() const
 		S47J::Set(X, TEXT("id"), R.Id); S47J::Set(X, TEXT("who"), R.Who); S47J::Set(X, TEXT("place"), R.PlaceId);
 		S47J::Set(X, TEXT("text"), R.Text); S47J::Set(X, TEXT("clock"), R.Clock);
 		if (R.bPaid) S47J::Set(X, TEXT("paid"), 1);
+		if (!R.SourceId.IsEmpty()) S47J::Set(X, TEXT("src"), R.SourceId); // FIELD-SOURCES-20261114 trinn 1 (optional)
 		List.Add(MakeShared<FJsonValueObject>(X));
 	}
 	O->SetArrayField(TEXT("list"), List);
@@ -76,6 +77,7 @@ void FS47Witness::Load(const S47J::FObj& Saved)
 		FRec R;
 		R.Id = S47J::Str(O, TEXT("id")); R.Who = S47J::Str(O, TEXT("who")); R.PlaceId = S47J::Str(O, TEXT("place"));
 		R.Text = S47J::Str(O, TEXT("text")); R.Clock = S47J::Num(O, TEXT("clock")); R.bPaid = S47J::Int(O, TEXT("paid")) != 0;
+		R.SourceId = S47J::Str(O, TEXT("src")); // absent: none
 		const bool bPaid = R.bPaid;
 		if (Add(R) && bPaid) Kept.Last().bPaid = true;
 	}
