@@ -79,6 +79,9 @@ public:
  bool Has(const FString& Ref,S47Samples::EKind Kind) const;
  // Taken: the jar's number; 0 when no jar is free, it is had already, or what is given is not sound.
  int32 Take(S47Samples::EKind Kind,S47Samples::ETrace Trace,const FString& Ref,const FString& SourceId,const FString& Place,double X,double Z,double At,int32 Night);
+ // GEIGER-USE-20261114: the dust off the sleeve the counter read over background after coming to (S47GeigerSurvey.h), a swab in a
+ // jar: kind Fluid, trace Taken (the one kind the kit's KindsAt does not take of itself). Ref: the counter's record of the sleeve.
+ int32 TakeSleeve(const FString& Ref,const FString& SourceId,const FString& Place,double X,double Z,double At,int32 Night);
  int32 BringIn();                       // every carried jar is at SARO now; how many
  FSample* NextToRead();                 // the first jar at SARO not yet read
  TArray<int32> WardDueBy(double Clock) const; // jars whose reply is due and not printed

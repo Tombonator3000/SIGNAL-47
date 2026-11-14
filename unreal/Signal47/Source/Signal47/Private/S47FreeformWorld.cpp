@@ -1384,7 +1384,32 @@ void FS47FreeformWorld::OpenSampleLab()
   BenchJob==TEXT("fragment")||JarOfJob(BenchJob)>0?TEXT("REFERENCE COMPARISON RUNNING"):TEXT("Each original keeps the note of where it was found."))));
  R.Add(S47Kit::Button(TEXT("Analyze field fragment and retain sealed original"),[this]{AnalyzeSample();},true,InventoryCount(TEXT("fragment"))>0&&BenchJob.IsEmpty()&&!M->Freeform->HasFinding(TEXT("sample-analysis"))));
  if(NextJar>0||JarOfJob(BenchJob)>0)R.Add(S47Kit::Button(FString::Printf(TEXT("Put jar %d in the sample holder; it goes on to Dr. Ward after"),NextJar>0?NextJar:JarOfJob(BenchJob)),[this]{AnalyzeJar();},true,NextJar>0&&BenchJob.IsEmpty()));
+ AddCounterRows(R); // GEIGER-USE-20261114
  M->UI->Open(S47Kit::Shell(M->UI,TEXT("SARO / TEST LAB"),S47Kit::Col(R),880));
+}
+// GEIGER-USE-20261114: the counter held to a jar or the fragment at the bench (FS47Happenings does the reading; S47GeigerSurvey.h).
+bool FS47FreeformWorld::CounterTo(int32 Jar)
+{
+ if(!Ready()||!Near(SampleAt,2.6)||!M->Freeform||!M->Freeform->Happenings)return false;
+ FString Said;
+ const bool bRead=Jar>0?M->Freeform->Happenings->GeigerToJar(Jar,Said):M->Freeform->Happenings->GeigerToFragment(Said);
+ if(bRead)Change(Said);
+ return bRead;
+}
+void FS47FreeformWorld::AddCounterRows(TArray<TSharedRef<SWidget>>& Rows)
+{
+ if(!M||!M->Freeform||!M->Freeform->Happenings||!M->Freeform->Happenings->GeigerBuilt())return;
+ // The jars at SARO, the latest six, and the fragment when there is one.
+ TArray<int32> Jars;
+ for(const FS47FieldSamples::FSample& S:M->Freeform->Samples.All())if(S.bIn)Jars.Add(S.Jar);
+ if(Jars.Num()>6)Jars.RemoveAt(0,Jars.Num()-6);
+ for(const int32 Jar:Jars)
+ {
+  const FS47FieldSamples::FSample* S=M->Freeform->Samples.Find(Jar);
+  Rows.Add(S47Kit::Button(FString::Printf(TEXT("Hold the counter to jar %d (%s)"),Jar,S?*S47Samples::Label(S->Kind,S->Trace):TEXT("field jar")),[this,Jar]{if(CounterTo(Jar))OpenSampleLab();},false,BenchJob.IsEmpty()));
+ }
+ if(InventoryCount(TEXT("fragment"))+InventoryCount(TEXT("archived_fragment"))>0)
+  Rows.Add(S47Kit::Button(TEXT("Hold the counter to the field fragment"),[this]{if(CounterTo(0))OpenSampleLab();},false,BenchJob.IsEmpty()));
 }
 bool FS47FreeformWorld::LoadFilmAtPhotoLab()
 {
@@ -1700,7 +1725,12 @@ void FS47FreeformWorld::Step(double Dt)
   {
    const FString Finished=BenchJob;BenchJob.Empty();BenchSeconds=0;
    if(Finished.StartsWith(TEXT("ws:")))FinishWorkshopJob(Finished);
-   else if(const int32 Jar=JarOfJob(Finished);Jar>0){FString Said;M->Freeform->ReadJar(Jar,Said);Change(Said);} // trinn 3: the bench's reading
+   else if(const int32 Jar=JarOfJob(Finished);Jar>0) // trinn 3: the bench's reading; GEIGER-USE-20261114: plainer from a hot spot
+   {
+    FString Said;
+    if(M->Freeform->ReadJar(Jar,Said)&&M->Freeform->Happenings){const FString Hot=M->Freeform->Happenings->GeigerJarNote(Jar);if(!Hot.IsEmpty())Said+=TEXT(" ")+Hot;}
+    Change(Said);
+   }
    else if(Finished==TEXT("fragment"))
    {
     AddItem(TEXT("archived_fragment"));
