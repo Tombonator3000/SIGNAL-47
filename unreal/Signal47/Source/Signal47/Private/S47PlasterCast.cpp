@@ -51,9 +51,7 @@ namespace S47PlasterCastLocal
    TEXT("Dead level across the floor, the edge square. Three short grooves run across it, evenly spaced. The crust it lifted is lighter than the sand round it.")},
   {TEXT("A cloven hoof, a cow's, the ordinary size and weight. That is a result as well: it closes one explanation."),
    TEXT("A cow's hoof, pressed deep at the toe where she turned. Ordinary. It closes one explanation.")}};
- const TCHAR* const Poured=TEXT("PLASTER / Mixed with water from the can and poured into the %s. About twenty minutes to set. Leave it be.");
- const TCHAR* const Lifted=TEXT("CAST %d / Lifted with the ground under it, brushed off and wrapped in newspaper. Into the field case: %s.");
- const TCHAR* const NoPlaster=TEXT("No casting plaster left. The counters in town sell it by the bag.");
+ const TCHAR* const NoPlaster=TEXT("No plaster left. Caliche Feed & Hardware sells plaster, 7 AM to 6 PM.");
  const TCHAR* const Concrete=TEXT("Dust on concrete. Plaster would only lift the dust.");
  const TCHAR* const Washed=TEXT("The rain has been at it since. Nothing left sharp enough to cast.");
  const TCHAR* const Gone=TEXT("Gone over. Nothing left sharp enough to cast.");
@@ -114,8 +112,8 @@ FString SetPrompt(){return TEXT("The plaster has set / lift the cast");}
 FString SpoiltPrompt(){return TEXT("Spoilt plaster / nothing in it");}
 FString ShelfPrompt(int32 N){return FString::Printf(TEXT("Shelving / put cast %d on the shelf"),N);}
 FString ShelfLook(int32 OnShelf){return OnShelf==1?FString(TEXT("Shelving / one cast on the shelf")):FString::Printf(TEXT("Shelving / %d casts on the shelf"),OnShelf);}
-FString PouredToast(EShape Shape){return FString::Printf(S47PlasterCastLocal::Poured,*Label(Shape));}
-FString LiftedToast(int32 N,EShape Shape){return FString::Printf(S47PlasterCastLocal::Lifted,N,*Label(Shape));}
+FString PouredToast(EShape Shape){return FString::Printf(TEXT("PLASTER / Mixed with water from the can and poured into the %s. About twenty minutes to set. Leave it be."),*Label(Shape));}
+FString LiftedToast(int32 N,EShape Shape){return FString::Printf(TEXT("CAST %d / Lifted with the ground under it, brushed off and wrapped in newspaper. Into the field case: %s."),N,*Label(Shape));}
 FString ShelvedToast(int32 N,EShape Shape,int32 Paid){return FString::Printf(TEXT("CAST %d / %s on the shelf."),N,*Label(Shape))+S47PlasterCastLocal::PayWords(Paid);}
 FString NoPlasterToast(){return S47PlasterCastLocal::NoPlaster;}
 FString ConcreteToast(){return S47PlasterCastLocal::Concrete;}
@@ -225,7 +223,6 @@ S47J::FObj FS47PlasterCasts::Save() const
 {
  if(IsEmpty())return nullptr;
  const S47J::FObj O=S47J::New();
- if(KitLeft!=S47Cast::KitPours)S47J::Set(O,TEXT("kit"),KitLeft);
  if(RainSeen>=0)S47J::Set(O,TEXT("rain"),RainSeen);
  TArray<TSharedPtr<FJsonValue>> Rows;
  for(const FCast& C:List)
@@ -252,7 +249,6 @@ void FS47PlasterCasts::Load(const S47J::FObj& Saved)
 {
  Reset();
  if(!Saved.IsValid())return;
- KitLeft=FMath::Clamp(S47J::Int(Saved,TEXT("kit"),S47Cast::KitPours),0,S47Cast::KitPours);
  RainSeen=S47J::Num(Saved,TEXT("rain"),-1);if(!FMath::IsFinite(RainSeen))RainSeen=-1;
  for(const TSharedPtr<FJsonValue>& V:S47J::Arr(Saved,TEXT("list")))
  {
@@ -311,22 +307,22 @@ bool FS47PlasterCasts::SelfTest(TArray<FString>& Lines)
  // at SARO: brought in, on the shelf, a slot each
  const bool bShelf=K.NextToShelve()==nullptr&&K.BringIn()==1&&K.NextToShelve()&&K.NextToShelve()->N==A&&K.Shelve(A,At+3600)&&K.Find(A)->Slot==0&&K.OnShelf()==1&&!K.Shelve(A,At+3600)&&K.FreeSlot()==1
   &&ShelfSlot(0).Y<ShelfSlot(4).Y&&FMath::IsNearlyEqual(ShelfSlot(3).Z-ShelfSlot(0).Z,.84);
- K.Find(A)->Paid=6;K.KitLeft=1;K.RainSeen=At+240;
+ K.Find(A)->Paid=6;K.RainSeen=At+240;
  FS47PlasterCasts Back;Back.Load(S47J::Read(S47J::Write(K.Save())));
  const FCast* R=Back.Find(A);
  Check(bShelf&&R&&R->Stage==EStage::Shelved&&R->Slot==0&&R->SourceId==TEXT("src.n3.2")&&R->Place==TEXT("SARO, by the pickup")&&R->TagKey==TEXT("grey_errand_trace_d3")&&R->Who==S47Dossier::EKind::Small
-  &&R->Paid==6&&FMath::IsNearlyEqual(R->PouredAt,At)&&FMath::IsNearlyEqual(R->LiftedAt,At+CureSeconds)&&R->At.Equals(G.At,1e-6)&&Back.All().Num()==4&&Back.Find(B)->Stage==EStage::Spoilt&&Back.KitLeft==1&&FMath::IsNearlyEqual(Back.RainSeen,At+240)
+  &&R->Paid==6&&FMath::IsNearlyEqual(R->PouredAt,At)&&FMath::IsNearlyEqual(R->LiftedAt,At+CureSeconds)&&R->At.Equals(G.At,1e-6)&&Back.All().Num()==4&&Back.Find(B)->Stage==EStage::Spoilt&&FMath::IsNearlyEqual(Back.RainSeen,At+240)
   &&Back.OfSource(TEXT("src.n3.2")).Num()==1,
   TEXT("brought in, a cast goes on the shelf in parts storage, a slot each; the casts, where, when and of what, survive a save"));
  FS47PlasterCasts None;None.Load(nullptr);
- Check(!None.Save().IsValid()&&None.IsEmpty()&&None.KitLeft==KitPours,TEXT("no cast writes nothing (an older save reads as none, with the sample case's bag full)"));
+ Check(!None.Save().IsValid()&&None.IsEmpty(),TEXT("no cast writes nothing (an older save reads as none)"));
  return bOk;
 }
 
 // ---------- the session's part ----------
 int32 FS47FreeformSession::PlasterInStock() const
 {
- return (Field?Field->InventoryCount(S47Cast::PlasterId):0)+FMath::Max(0,Casts.KitLeft);
+ return Field?Field->InventoryCount(S47Cast::PlasterId):FMath::Max(0,Casts.TestPlaster);
 }
 double FS47FreeformSession::RainIn(double From,double To) const
 {
@@ -354,8 +350,9 @@ int32 FS47FreeformSession::PourCast(const S47Cast::FGround& G,const FString& Are
  // its source: the one at that place that night (trinn 1), or one made for it now
  FString Src=SourceNear(RoadX,RoadZ,S47Cast::MadeAt(G.Night));
  if(Src.IsEmpty())Src=SourceFor(G.Night,G.Kind,G.Place,RoadX,RoadZ);
- // the plaster: the stock's first, then the sample case's own bag
- if(!(Field&&Field->Consume(S47Cast::PlasterId)))--Casts.KitLeft;
+ // the plaster: one cast's worth from the stock (TOWN-SHOPS: logged with the week's supplies)
+ if(Field){if(!Field->UseFieldSupply(S47Cast::PlasterId)){Words=S47Cast::NoPlasterToast();return 0;}}
+ else --Casts.TestPlaster;
  const int32 N=Casts.Pour(G,Src,Area,RoadX,RoadZ,WorldClock);
  if(N<=0){Words=S47Cast::FullToast();return 0;}
  if(!Src.IsEmpty())SourceLink(Src,TEXT("trace"),FString::Printf(TEXT("cast.%d"),N));
@@ -430,7 +427,7 @@ bool FS47FreeformSession::PlasterCastSelfTest(TArray<FString>& Lines)
  bool bOk=FS47PlasterCasts::SelfTest(Lines);
  const auto Check=[&bOk,&Lines](bool bGood,const TCHAR* Name){bOk&=bGood;Lines.Add(FString(bGood?TEXT("PASS "):TEXT("FAIL "))+TEXT("PLASTER-CAST session: ")+Name);};
  const double Night3=2*86400.;
- FS47FreeformSession S(nullptr);S.Begin(nullptr);S.TestLiveRules();S.Casts.bSky=false;
+ FS47FreeformSession S(nullptr);S.Begin(nullptr);S.TestLiveRules();S.Casts.bSky=false;S.Casts.TestPlaster=2;
  S.WorldClock=Night3+23*3600.;S.DayNumber=3;
  const double From=Night3+22*3600.;
  const FString Lead=S.FieldSources.Ensure(3,TEXT("landing"),TEXT("the dry wash"),812,-1440,From,From+3600);
@@ -443,8 +440,8 @@ bool FS47FreeformSession::PlasterCastSelfTest(TArray<FString>& Lines)
  const bool bGone=S.PourCast(Old,TEXT("road"),812,-1440,Words)==0&&Words==GoneToast();
  const int32 N=S.PourCast(Pad,TEXT("road"),820,-1440,Words);
  const FS47PlasterCasts::FCast* C=S.Casts.Find(N);
- Check(bHard&&bGone&&N==1&&C&&C->SourceId==Lead&&Words==PouredToast(EShape::Pad)&&S.Casts.KitLeft==KitPours-1&&S.FieldSources.Find(Lead)->Links.ContainsByPredicate([](const FS47FieldSources::FLink& L){return L.What==TEXT("trace")&&L.Ref==TEXT("cast.1");}),
-  TEXT("not on concrete, not when the print is gone; poured with plaster from the case at a source's place, it carries the source and the source a link to it"));
+ Check(bHard&&bGone&&N==1&&C&&C->SourceId==Lead&&Words==PouredToast(EShape::Pad)&&S.Casts.TestPlaster==1&&S.FieldSources.Find(Lead)->Links.ContainsByPredicate([](const FS47FieldSources::FLink& L){return L.What==TEXT("trace")&&L.Ref==TEXT("cast.1");}),
+  TEXT("not on concrete, not when the print is gone; poured with plaster from the stock at a source's place, it carries the source and the source a link to it"));
  const bool bSoft=!S.LiftCast(N,Words)&&Words.StartsWith(TEXT("Still soft. About 20 minutes"));
  S.WorldClock+=CureSeconds;
  const bool bLift=S.LiftCast(N,Words)&&Words==LiftedToast(1,EShape::Pad)&&S.HasFinding(TEXT("cast.1"))
@@ -458,7 +455,7 @@ bool FS47FreeformSession::PlasterCastSelfTest(TArray<FString>& Lines)
  const bool bNone=S.PourCast(Print,TEXT("road"),816,-1438,Words)==0&&Words==HadToast()&&S.PourCast(Old,TEXT("road"),812,-1440,Words)==0;
  FGround Third=Pad;Third.Ref=TEXT("cattle_ring_d3");Third.Shape=EShape::Hoof;
  const bool bEmpty=S.PlasterInStock()==0&&S.PourCast(Third,TEXT("road"),816,-1438,Words)==0&&Words==NoPlasterToast();
- Check(bTwo&&bNone&&bEmpty,TEXT("the print's find goes in its file with the source; a print is cast once; with no plaster in the stock or the case, none"));
+ Check(bTwo&&bNone&&bEmpty,TEXT("the print's find goes in its file with the source; a print is cast once; with no plaster in stock, none"));
  // at SARO: on the shelf, paid once a source and the kind "cast"
  const bool bShelf1=S.ShelveCast(Words)&&Words.EndsWith(FString::Printf(TEXT("Field allowance: $%d."),Pay))&&S.Casts.Find(1)->Slot==0;
  const bool bShelf2=S.ShelveCast(Words)&&Words.Contains(TEXT("already paid"))&&S.Casts.Find(2)->Paid==0&&!S.ShelveCast(Words)&&Words==NoneToShelveToast();
@@ -469,7 +466,7 @@ bool FS47FreeformSession::PlasterCastSelfTest(TArray<FString>& Lines)
   TEXT("the source's entry in the file lists its casts and where each is"));
  // rain: before it set it is spoilt; since the night, the print is washed out
  {
-  FS47FreeformSession W(nullptr);W.Begin(nullptr);W.TestLiveRules();W.Casts.bSky=false;
+  FS47FreeformSession W(nullptr);W.Begin(nullptr);W.TestLiveRules();W.Casts.bSky=false;W.Casts.TestPlaster=2;
   W.WorldClock=Night3+23*3600.;W.DayNumber=3;
   W.FieldSources.Ensure(3,TEXT("landing"),TEXT("the dry wash"),812,-1440,From,From+3600);
   const int32 Wet=W.PourCast(Pad,TEXT("road"),812,-1440,Words);
@@ -479,7 +476,7 @@ bool FS47FreeformSession::PlasterCastSelfTest(TArray<FString>& Lines)
   // a Continue keeps the casts, the case and the rain; an older save has none
   FS47FreeformSession Back(nullptr);Back.Begin(S47J::Read(S47J::Write(S.Save())));
   FS47FreeformSession Fresh(nullptr);Fresh.Begin(nullptr);
-  Check(bSpoilt&&bWashed&&Back.Casts.OnShelf()==2&&Back.Casts.Find(1)->Slot==0&&Back.Casts.KitLeft==0&&Back.FieldPaidFor(Lead,PayType)&&Fresh.Casts.IsEmpty()&&!Fresh.Save()->HasField(TEXT("casts")),
+  Check(bSpoilt&&bWashed&&Back.Casts.OnShelf()==2&&Back.Casts.Find(1)->Slot==0&&Back.FieldPaidFor(Lead,PayType)&&Fresh.Casts.IsEmpty()&&!Fresh.Save()->HasField(TEXT("casts")),
    TEXT("rain before the plaster set spoils it, rain since the night washes the print out; the shelf survives a Continue, a new game has none"));
   W.Stop();Back.Stop();Fresh.Stop();
  }
@@ -629,5 +626,157 @@ void S47PlasterCast::GroundHere(US47Main* M,TArray<S47Cast::FGround>& Out)
  Out.Reset();
  FS47FreeformSession* F=S47PlasterCastLocal::Session(M);
  if(!F||!M->Web||!M->Web->IsLoaded()||!M->Player)return;
- if(InSaroArea:=false){}
+ if(S47PlasterCastLocal::InSaro(M))S47GreyErrand::CastGround(M,Out);
+ if(F->Happenings)F->Happenings->CastGround(Out);
+ if(F->FarmSite)F->FarmSite->CastGround(Out);
+ const FVector Me(M->Player->Pos.X,M->Player->FloorY,M->Player->Pos.Z);
+ Out.RemoveAll([&Me](const S47Cast::FGround& G){return G.Ref.IsEmpty()||G.Shape==S47Cast::EShape::None||G.At.ContainsNaN()||FMath::Abs(G.At.Y-Me.Y)>2.;});
+ Out.Sort([&Me](const S47Cast::FGround& A,const S47Cast::FGround& B){return FVector2D::DistSquared(FVector2D(A.At.X,A.At.Z),FVector2D(Me.X,Me.Z))<FVector2D::DistSquared(FVector2D(B.At.X,B.At.Z),FVector2D(Me.X,Me.Z));});
+}
+
+void S47PlasterCast::Update(US47Main* M)
+{
+ using namespace S47PlasterCastLocal;
+ TUniquePtr<FState>& Ptr=State();
+ if(Ptr&&Ptr->Main.Get()!=M)Ptr.Reset();
+ FS47FreeformSession* F=Session(M);
+ const bool bLive=F&&F->SourcesLive()&&M->Web&&M->Web->IsLoaded()&&M->Player&&M->Inter;
+ if(!bLive){if(Ptr)HideAll(*Ptr);return;}
+ if(!Ptr){Ptr=MakeUnique<FState>();Ptr->Main=M;}
+ FState& St=*Ptr;
+ BuildPicks(M,St);
+ const double Clock=F->Clock();
+ const FString Area=M->Web->Area();
+ // rain on the world now (a shower, F10's too) is noted for the prints and the plaster
+ if(S47Weather::Live().bOn&&S47Weather::Live().Rain>=S47Cast::RainWash)F->Casts.RainSeen=Clock;
+ if(FMath::Abs(Clock-St.StepLast)>=10.){St.StepLast=Clock;F->StepCasts();}
+ if(S47SaroSave::InStation(M))F->Casts.BringIn();
+ // what is here: a cast of the player's in the ground first, then the nearest print or mark
+ const FVector Me(M->Player->Pos.X,M->Player->FloorY,M->Player->Pos.Z);
+ const bool bOnFoot=!(M->World&&M->World->bDriving);
+ St.HereCast=0;St.bHere=false;
+ FVector PickAt=FVector::ZeroVector;
+ if(bOnFoot)
+ {
+  if(FS47PlasterCasts::FCast* C=F->Casts.SettingNear(Area,Me,S47Cast::ReachM+1.5)){St.HereCast=C->N;PickAt=C->At;}
+  else
+  {
+   TArray<S47Cast::FGround> Here;GroundHere(M,Here);
+   if(!Here.IsEmpty()&&FVector2D::Distance(FVector2D(Here[0].At.X,Here[0].At.Z),FVector2D(Me.X,Me.Z))<=S47Cast::ReachM+1.5){St.bHere=true;St.Here=Here[0];PickAt=Here[0].At;}
+  }
+ }
+ if(UStaticMeshComponent* P=St.Ground.C.Get())
+ {
+  const bool bOn=St.HereCast>0||St.bHere;
+  P->SetCollisionEnabled(bOn?ECollisionEnabled::QueryOnly:ECollisionEnabled::NoCollision);
+  if(bOn){P->SetWorldLocation(S47Three::ToUE(PickAt+FVector(0,.1,0)));P->SetWorldScale3D(FVector(1.,1.,.3));}
+ }
+ const bool bSaro=InSaro(M);
+ if(UStaticMeshComponent* P=St.Shelf.C.Get())
+ {
+  P->SetCollisionEnabled(bSaro?ECollisionEnabled::QueryOnly:ECollisionEnabled::NoCollision);
+  if(bSaro)
+  {
+   P->SetWorldLocation(S47Three::ToUE(S47Cast::ShelfFront()));
+   const FVector U=S47Three::DirToUE(FVector(.55,.75,1.25));P->SetWorldScale3D(FVector(FMath::Abs(U.X),FMath::Abs(U.Y),FMath::Abs(U.Z)));
+  }
+ }
+ // the plaster: white in the print while it sets (paler as it does), a puddle when spoilt (until the print would have gone), on the
+ // shelf once it is put there
+ TSet<int32> Shown;
+ for(const FS47PlasterCasts::FCast& C:F->Casts.All())
+ {
+  bool bShow=false;FVector At=C.At;double Thick=.03,Yaw=FMath::Fmod(C.N*67.,360.);uint32 Hex=0xeeeae2;
+  if(C.Stage==S47Cast::EStage::Setting&&C.Area==Area)
+  {
+   bShow=true;const double K=FMath::Clamp((Clock-C.PouredAt)/S47Cast::CureSeconds,0.,1.);
+   Hex=K>=1?0xf2efe8:K>.5?0xe2ded5:0xcfcac0;Thick=.02;
+  }
+  else if(C.Stage==S47Cast::EStage::Spoilt&&C.Area==Area&&Clock<(C.Until>=0?C.Until:C.PouredAt+12*3600.)){bShow=true;Hex=0xb9b4aa;Thick=.008;}
+  else if(C.Stage==S47Cast::EStage::Shelved&&bSaro){bShow=true;At=OnShelf(M,C.Slot);Thick=.045;Yaw=90;}
+  if(!bShow)continue;
+  if(UStaticMeshComponent* P=PlasterOf(M,St,C)){Colour(P,Hex);PoseCast(P,At,C.Shape,Thick,Yaw);P->SetVisibility(true);Shown.Add(C.N);}
+ }
+ for(auto& P:St.Plaster)if(!Shown.Contains(P.Key))if(UStaticMeshComponent* C=P.Value.Get())C->SetVisibility(false);
+ StepTest(M,St,F,FApp::GetDeltaTime());
+}
+
+// ---------- -S47PlasterCastTest ----------
+void S47PlasterCastLocal::StepTest(US47Main* M,FState& St,FS47FreeformSession* F,double Dt)
+{
+ if(St.Test==-2)St.Test=FParse::Param(FCommandLine::Get(),TEXT("S47PlasterCastTest"))?0:-1;
+ if(St.Test<0||St.Test>=9)return;
+ St.TestT+=FMath::Max(0.,Dt);
+ const auto Say=[&St](bool bGood,const TCHAR* What){St.bTestOk&=bGood;UE_LOG(LogS47PlasterCast,Display,TEXT("S47: plaster cast test %s: %s"),bGood?TEXT("PASS"):TEXT("FAIL"),What);};
+ const auto End=[&St]{St.Test=9;UE_LOG(LogS47PlasterCast,Display,TEXT("S47: plaster cast test %s"),St.bTestOk?TEXT("PASS"):TEXT("FAIL"));FPlatformMisc::RequestExitWithStatus(false,St.bTestOk?0:1);};
+ FString Words;
+ FVector2D Road(0,0);
+ if(F->EventPlaces)F->EventPlaces->PlayerRoad(Road);
+ switch(St.Test)
+ {
+  case 0:
+  {
+   // a Freeform game on foot, its world built: a print at the player's feet (the test's own, as a hook would give it)
+   if(St.TestT<3.)return;
+   F->Casts.bSky=false; // the day's weather is not this test's: a shower would spoil it at random
+   if(F->Field&&F->PlasterInStock()<2)F->Field->AddItem(S47Cast::PlasterId,2);
+   const int32 Have=F->PlasterInStock();
+   S47Cast::FGround G;G.Night=FS47FreeformSession::NightOf(F->Clock());G.Ref=FString::Printf(TEXT("devtest_d%d"),G.Night);G.Kind=TEXT("grey_errand");G.Place=TEXT("the test print");
+   G.Shape=S47Cast::EShape::Small;G.Until=F->Clock()+6*3600.;
+   G.At=FVector(M->Player->Pos.X-FMath::Sin(M->Player->Yaw)*1.2,M->Player->FloorY,M->Player->Pos.Z-FMath::Cos(M->Player->Yaw)*1.2);
+   St.TestRef=G.Ref;
+   St.TestN=F->PourCast(G,M->Web->Area(),Road.X,Road.Y,Words);
+   const FS47PlasterCasts::FCast* C=F->Casts.Find(St.TestN);
+   Say(St.TestN>0&&C&&C->Stage==S47Cast::EStage::Setting&&F->PlasterInStock()==Have-1&&!C->SourceId.IsEmpty(),TEXT("poured at the player's feet with one cast of plaster from the stock, with a field source"));
+   if(St.TestN<=0){UE_LOG(LogS47PlasterCast,Display,TEXT("S47: plaster cast test: %s"),*Words);End();return;}
+   St.Test=1;St.TestSince=St.TestT;return;
+  }
+  case 1:
+  {
+   if(St.TestT-St.TestSince<2.)return;
+   const UStaticMeshComponent* P=St.Plaster.FindRef(St.TestN).Get();
+   Say(P&&P->IsVisible(),TEXT("the white plaster lies in the print while it sets"));
+   const bool bSoft=!F->LiftCast(St.TestN,Words)&&Words.StartsWith(TEXT("Still soft"));
+   F->TestAdvance(S47Cast::CureSeconds-60.);
+   const bool bStill=!F->LiftCast(St.TestN,Words);
+   F->TestAdvance(90.);
+   Say(bSoft&&bStill&&F->LiftCast(St.TestN,Words),TEXT("not liftable before twenty minutes on the clock, then lifted"));
+   const FString Key=FString::Printf(TEXT("cast.%d"),St.TestN);
+   const FS47PlasterCasts::FCast* C=F->Casts.Find(St.TestN);
+   const FS47FieldSources::FSource* Src=C?F->FieldSources.Find(C->SourceId):nullptr;
+   Say(F->HasFinding(Key)&&F->FindingText(Key).Contains(TEXT("THE TEST PRINT"))&&Src&&Src->Links.ContainsByPredicate([&Key](const FS47FieldSources::FLink& L){return L.Ref==Key;}),
+    TEXT("the notebook has the cast with its place and clocks; its source links to it"));
+   St.Test=2;St.TestSince=St.TestT;return;
+  }
+  case 2:
+  {
+   // a second print of the same place and night, then both to the shelf: paid once
+   const FS47PlasterCasts::FCast* First=F->Casts.Find(St.TestN);
+   if(!First){Say(false,TEXT("the first cast is kept"));End();return;}
+   S47Cast::FGround G;G.Night=First->Night;G.Ref=St.TestRef+TEXT("b");G.Kind=TEXT("grey_errand");G.Place=TEXT("the test print");
+   G.Shape=S47Cast::EShape::Pad;G.At=First->At+FVector(.6,0,0);
+   const FString FirstSrc=First->SourceId;
+   St.TestN2=F->PourCast(G,M->Web->Area(),Road.X,Road.Y,Words);
+   F->TestAdvance(S47Cast::CureSeconds+30.);
+   const bool bTwo=St.TestN2>0&&F->LiftCast(St.TestN2,Words)&&F->Casts.Find(St.TestN2)->SourceId==FirstSrc;
+   F->Casts.BringIn();
+   const int32 Cash=F->Budget();
+   const bool bFirst=F->ShelveCast(Words);const int32 Paid1=F->Casts.Find(St.TestN)->Paid;
+   const bool bSecond=bTwo&&F->ShelveCast(Words);const int32 Paid2=bTwo?F->Casts.Find(St.TestN2)->Paid:-1;
+   UE_LOG(LogS47PlasterCast,Display,TEXT("S47: plaster cast test: shelf pay %d then %d (budget %d -> %d)"),Paid1,Paid2,Cash,F->Budget());
+   Say(bTwo&&bFirst&&bSecond&&Paid1>=0&&Paid2==0&&F->Budget()==Cash+Paid1&&F->FieldPaidFor(FirstSrc,S47Cast::PayType),TEXT("both on the shelf; the source and the kind cast paid once"));
+   St.Test=3;St.TestSince=St.TestT;return;
+  }
+  case 3:
+  {
+   if(St.TestT-St.TestSince<1.)return;
+   FS47PlasterCasts Back;Back.Load(S47J::Read(S47J::Write(F->Casts.Save())));
+   const FS47PlasterCasts::FCast* A=Back.Find(St.TestN);const FS47PlasterCasts::FCast* B=Back.Find(St.TestN2);
+   Say(A&&B&&A->Stage==S47Cast::EStage::Shelved&&B->Stage==S47Cast::EStage::Shelved&&A->Slot!=B->Slot,TEXT("the shelf survives a save round trip"));
+   const FString Entry=A?F->SourceEntry(A->SourceId):FString();
+   Say(Entry.Contains(FString::Printf(TEXT("CAST %d"),St.TestN))&&S47Dossier::LintWords(TArray<FString>{Entry}).IsEmpty(),TEXT("the source's entry lists the casts"));
+   End();return;
+  }
+  default:return;
+ }
 }

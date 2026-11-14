@@ -23,10 +23,10 @@ class FS47FreeformWorld;
 // S47Weather::Now, and any shower on the world now), not after the print is gone (its own clock); rain on the plaster before it has
 // set spoils the cast, and so does the print going (raked, cleared) before it has set.
 //
-// Plaster: the stock id "plaster" (FS47FreeformWorld::InventoryCount / Consume), which the town's counters sell in another branch;
-// until a save has bought some, the station's sample case holds a bag of its own for KitPours casts (saved as "kit").
+// Plaster: the stock id "plaster" (TOWN-SHOPS-20261114: Caliche Feed & Hardware sells a bag for two casts), one unit a cast:
+// FS47FreeformWorld::InventoryCount counts the casts in stock and UseFieldSupply takes one (and logs its cost in the week's line).
 //
-// Saved as "casts": { "kit"?, "rain"?, "list": [ { "n", "shape", "ref", "src"?, "kind", "place", "tag"?, "who"?, "area", "x", "y", "z",
+// Saved as "casts": { "rain"?, "list": [ { "n", "shape", "ref", "src"?, "kind", "place", "tag"?, "who"?, "area", "x", "y", "z",
 // "rx", "rz", "night", "at", "until", "stage", "lift"?, "shelf"?, "slot"?, "paid"? } ] }. Optional: a save without it has none.
 namespace S47Cast
 {
@@ -51,7 +51,7 @@ namespace S47Cast
  inline constexpr double ReachM=2.6;          // how near the print the player pours and lifts
  inline constexpr double RainWash=.2;         // rain this hard takes a print, and spoils plaster that has not set
  inline constexpr double MadeFrom=20*3600.;   // a night's prints are made from 20:00 of it (for the rain since)
- inline constexpr int32 Pay=6,Carry=4,ShelfSlots=8,KitPours=2;
+ inline constexpr int32 Pay=6,Carry=4,ShelfSlots=8;
  inline const TCHAR* const PayType=TEXT("cast");
  inline const TCHAR* const PlasterId=TEXT("plaster");
  // Stage: setting in the print, spoilt there, lifted into the field case, brought in to SARO, on the shelf.
@@ -114,11 +114,12 @@ public:
   double PouredAt=-1,Until=-1,LiftedAt=-1,ShelvedAt=-1;int32 Slot=-1,Paid=-1;
  };
  static constexpr int32 MaxCasts=64;
- // The sample case's own bag (casts left in it) and the last clock rain was seen on the world (-1 never).
- int32 KitLeft=S47Cast::KitPours;
+ // The last clock rain was seen on the world (-1 never).
  double RainSeen=-1;
- // Tests: the day's weather is not asked, only RainSeen (a pure session's seed is any).
+ // Tests: the day's weather is not asked, only RainSeen (a pure session's seed is any); TestPlaster: the casts' plaster in stock
+ // for a session with no world (-1: the world's stock). Neither is saved.
  bool bSky=true;
+ int32 TestPlaster=-1;
 
  bool Has(const FString& Ref) const;
  int32 InHand() const;                   // setting out there, or lifted and not yet at SARO (what the field case is busy with)
@@ -140,8 +141,8 @@ public:
  const TArray<FCast>& All() const{return List;}
  TArray<FCast>& Mutable(){return List;}
  TArray<const FCast*> OfSource(const FString& SourceId) const;
- bool IsEmpty() const{return List.IsEmpty()&&KitLeft==S47Cast::KitPours&&RainSeen<0;}
- void Reset(){List.Reset();KitLeft=S47Cast::KitPours;RainSeen=-1;}
+ bool IsEmpty() const{return List.IsEmpty()&&RainSeen<0;}
+ void Reset(){List.Reset();RainSeen=-1;}
  S47J::FObj Save() const; // null when there is nothing
  void Load(const S47J::FObj& Saved);
  static bool SelfTest(TArray<FString>& Lines);
