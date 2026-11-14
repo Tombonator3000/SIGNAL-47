@@ -78,7 +78,7 @@ void FS47Glimpses::Attach(US47Main* Main)
 }
 int32 FS47Glimpses::DevSpawn(int32 Number,FS47RoswellBrain::EMode Mode,bool bRoof)
 { return Group?Group->Spawn(Number,Mode,bRoof):0; }
-void FS47Glimpses::DevMode(FS47RoswellBrain::EMode Mode) { if (Group) Group->SetMode(Mode); }
+void FS47Glimpses::DevMode(FS47RoswellBrain::EMode Mode,double SearchFor,double SearchRadius) { if (Group) Group->SetMode(Mode,SearchFor,SearchRadius); }
 void FS47Glimpses::DevClear() { if (Group) Group->Clear(); Hide(); }
 void FS47Glimpses::HoldAttention(const TOptional<FVector>& Look, double Back, bool bHeard, int32 OnlyId) { if (Group) Group->SetAttention(Look, Back, bHeard, OnlyId); }
 void FS47Glimpses::SyncGroup()

@@ -88,6 +88,12 @@ public:
  // The body's sneak is a clip with its own rhythm of steps, set by the owner every tick: it goes steadily at the same
  // pace as the steps and stops, and stops now and then to listen, in place of StalkPulse.
  bool bSteadySneak = false;
+ // FIELD-CHASE-20261114 (S47FieldChase.h): a hunt that has lost the player looks round the last place it saw or heard them, in a
+ // ring of SearchRadius, for SearchFor seconds, and then lets them go (GaveUps counts it; it is the owner's to end the hunt). 0: as
+ // before, a short look at the last place and back to stalking. Set by the owner with the mode; not saved, as a visit is not.
+ double SearchFor = 0, SearchRadius = 3.5;
+ int32 GaveUps = 0;
+ bool Searching() const { return SearchLeft >= 0; }
 private:
  FRandomStream Random;
  TArray<FVector> Path;
@@ -106,6 +112,9 @@ private:
  // ChoiceCursor is: the group grants one route a tick, so a spot with no route (a stone by a wall) has to give way to the next one
  // on the following tick, not be asked for again each tick until the sound is too old.
  int32 LookTry = 0;
+ // FIELD-CHASE-20261114: the ring round the last place, while it lasts (SearchLeft under 0: not searching).
+ double SearchLeft = -1, SearchTurn = 0;
+ FVector SearchCentre = FVector::ZeroVector;
 
  void Step(double Dt, const FInput& In, const FWorld& World);
  void Enter(EState NewState);

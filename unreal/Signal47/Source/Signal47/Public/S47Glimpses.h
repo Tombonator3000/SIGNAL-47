@@ -78,7 +78,7 @@ public:
 	void ControlledRelease();
 	S47J::FObj SaveControlled() const;
 	bool RestoreControlled(const S47J::FObj& Saved);
-	void DevMode(FS47RoswellBrain::EMode Mode);
+	void DevMode(FS47RoswellBrain::EMode Mode, double SearchFor = 0, double SearchRadius = 3.5); // FIELD-CHASE-20261114: FS47RoswellGroup::SetMode
 	void DevClear();
 	// A visit's attention on the small ones: stop and face this, easing back. Unset lets go.
 	void HoldAttention(const TOptional<FVector>& Look, double Back, bool bHeard, int32 OnlyId = INDEX_NONE);
