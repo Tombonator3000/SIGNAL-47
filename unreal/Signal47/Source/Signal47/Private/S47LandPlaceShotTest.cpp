@@ -3,6 +3,7 @@
 #include "S47Freeform.h"
 #include "S47Flow.h"
 #include "S47LandWindmill.h"
+#include "S47LandLineShack.h"
 #include "S47Inter.h"
 #include "S47Legs.h"
 #include "S47OpenLand.h"
@@ -25,6 +26,9 @@
 // moon is put up for the picture if the date's own is down). -S47ShotDir=<dir> takes the PNGs, named <view>-<hhmm>.png. With
 // -S47LandMillOff the same views show the place as it was before its model. The run also holds the model's seat: its pieces against
 // the drawn ground under them (S47LandWindmill::Audit). Pictures for a look; the seat is a check.
+// LAND-PLACES-LINESHACK-20261114, -S47LandPlaceShotTest=line_shack: the line shack the same way (its own views, the line from the
+// west-south-west, 250, unless -S47LandPlaceAz= says otherwise; -S47LandShackOff for the before pictures), its seat
+// (S47LandLineShack::Audit), then its door pushed open and pulled to by E as a player does, and the lamp lit and let go out.
 namespace S47LandPlaceShotLocal
 {
  // Eye and target from the place's middle, metres (x east, z south; the target's y over its ground). Along: metres out on the line.
@@ -50,6 +54,22 @@ namespace S47LandPlaceShotLocal
   {TEXT("farm-tank"),0,2.2,1.2,4.7,.5,-3.8,70,0,0},
   {TEXT("farm-head"),0,-2.4,7.2,0,9.6,-.2,22,0,0},
  };
+ // -S47LandPlaceShotTest=line_shack (the place "shack", road 440, 930; its front, the door and the window, faces west). Pose: 0 as the
+ // game has it, 1 the door open and the page behind the calendar, 2 the door open and the lamp lit, 3 the door ajar as it is found.
+ const FView ShackViews[]={
+  {TEXT("shack-d0006"),6,0,0,-.6,1.4,0,70,3,0},
+  {TEXT("shack-d0040"),40,0,0,0,1.5,0,70,3,0},
+  {TEXT("shack-d0300"),300,0,0,0,1.4,0,70,0,0},
+  {TEXT("shack-d1000"),1000,0,0,0,1.4,0,70,0,0},
+  {TEXT("shack-c1-door-ajar"),0,-5.0,-2.6,-2.4,1.3,-.85,55,3,0},
+  {TEXT("shack-c2-tally"),0,-2.35,-1.15,-2.35,1.62,-.45,45,1,0},
+  {TEXT("shack-c3-inside"),0,-3.6,-.85,1.0,.9,.3,75,1,0},
+  {TEXT("shack-c4-calendar"),0,-1.4,-.55,-1.4,1.55,-1.69,50,1,0},
+  {TEXT("shack-c5-back-door"),0,1.1,5.5,1.1,1.1,1.8,60,0,0},
+  {TEXT("shack-c6-stones"),0,-4.2,3.6,-2.4,.3,1.8,45,0,1},
+  {TEXT("shack-c7-lamp-window"),0,-16,.75,-2.4,1.375,.75,35,2,2},
+ };
+ const FView ShackUseDoor={TEXT("shack-use-door"),0,-3.9,-.4,-2.685,1.2,-.91,60,0,0};
 }
 
 void FS47FreeformTest::StepLandPlaceShots(double Dt)
@@ -60,26 +80,29 @@ void FS47FreeformTest::StepLandPlaceShots(double Dt)
  if(!M||!M->Flow||M->Flow->bStarting||S47Startup::Blocking()||!M->Freeform||!M->Freeform->Active()||!M->Web||!M->Web->IsLoaded()||!M->Player||!M->UI||!M->World||!M->Freeform->Places)return;
  auto& F=*M->Freeform;US47World& W=*M->World;
  static FString Dir;static TArray<double> Hours;static double LineAz=195,FarAz=285;static bool bSeatHeld=false,bSeatGood=true;
+ static FString Which;if(Which.IsEmpty())FParse::Value(FCommandLine::Get(),TEXT("S47LandPlaceShotTest="),Which);
+ const bool bFarm=Which==TEXT("farmmill"),bShack=Which==TEXT("line_shack");
+ const TCHAR* const PlaceId=bShack?TEXT("shack"):TEXT("windmill");
  if(Dir.IsEmpty())
  {
   if(!FParse::Value(FCommandLine::Get(),TEXT("S47ShotDir="),Dir))Dir=Root/TEXT("landplace");
   IFileManager::Get().MakeDirectory(*Dir,true);
   FString List;if(!FParse::Value(FCommandLine::Get(),TEXT("S47LandPlaceHours="),List,false))List=TEXT("13,18.6,25");
   TArray<FString> Bits;List.ParseIntoArray(Bits,TEXT(","));for(const FString& B:Bits)Hours.Add(FCString::Atod(*B));
+  if(bShack)LineAz=250;
   FParse::Value(FCommandLine::Get(),TEXT("S47LandPlaceAz="),LineAz);
   FParse::Value(FCommandLine::Get(),TEXT("S47LandPlaceFarAz="),FarAz);
  }
- static FString Which;if(Which.IsEmpty())FParse::Value(FCommandLine::Get(),TEXT("S47LandPlaceShotTest="),Which);
- const bool bFarm=Which==TEXT("farmmill");
- double Mx=146,Mz=214;if(!bFarm&&!F.Places->Spot(TEXT("windmill"),Mx,Mz))return;
- const FView* const Set=bFarm?FarmViews:Views;const int32 SetCount=bFarm?int32(UE_ARRAY_COUNT(FarmViews)):ViewCount;
+ double Mx=146,Mz=214;if(!bFarm&&!F.Places->Spot(PlaceId,Mx,Mz))return;
+ const FView* const Set=bShack?ShackViews:bFarm?FarmViews:Views;
+ const int32 SetCount=bShack?int32(UE_ARRAY_COUNT(ShackViews)):bFarm?int32(UE_ARRAY_COUNT(FarmViews)):ViewCount;
  auto ToHour=[&](double Hour){const double Want=FMath::Fmod(Hour*3600.,86400.),Now=FMath::Fmod(F.Clock(),86400.);F.TestAdvance(FMath::Fmod(Want-Now+86400.,86400.));};
  auto Pose=[&](const FView& V)
  {
   if(W.bDriving)W.StopDriving();
   const double Rad=FMath::DegreesToRadians(V.Along>=300?FarAz:LineAz);   // (the far ones from where the land lets it stand against the sky)
   double EX=V.Along>0?FMath::Sin(Rad)*V.Along:V.EX,EZ=V.Along>0?-FMath::Cos(Rad)*V.Along:V.EZ,TX=V.TX,TZ=V.TZ;
-  if(V.Pose==3)
+  if(!bShack&&V.Pose==3)
   {
    // across the tank's water toward the moon, from where its light comes off the water into the eye
    const S47Weather::FMoon Mo=S47Weather::Moon(F.Date(),FMath::Fmod(F.Clock(),86400.));
@@ -95,10 +118,11 @@ void FS47FreeformTest::StepLandPlaceShots(double Dt)
   const FVector Spot=S47OpenLand::FromRoad(Leg,Mx+EX,Mz+EZ);
   AS47Walker& P=*M->Player;
   P.bHeadMotion=false;P.Place(Spot.X,Spot.Z,0);P.SettleOnFloor();
-  FVector Stand;bool bOnGround=false;const double PlaceY=!bFarm&&F.Places->Stand(TEXT("windmill"),Stand,bOnGround)?Stand.Y:P.FloorY;
+  FVector Stand;bool bOnGround=false;const double PlaceY=!bFarm&&F.Places->Stand(PlaceId,Stand,bOnGround)?Stand.Y:P.FloorY;
   const double DX=TX-EX,DZ=TZ-EZ,DY=PlaceY+V.TY-(P.FloorY+P.Eye);
   P.Yaw=S47OpenLand::Turned(TEXT("road"),Leg,FMath::Atan2(-DX,-DZ));P.Pitch=FMath::Clamp(FMath::Atan2(DY,FVector2D(DX,DZ).Size()),-1.3,1.3);P.Fov=V.Fov;
-  S47LandWindmill::DevPose(V.Pose==1||V.Pose==2,V.Pose==1,V.Pose==1,V.Pose==2);
+  if(bShack)S47LandLineShack::DevPose(V.Pose!=0,V.Pose==3?S47LandLineShack::DoorAjar:S47LandLineShack::DoorOpen,V.Pose==2?1.f:0.f,V.Pose==1);
+  else S47LandWindmill::DevPose(V.Pose==1||V.Pose==2,V.Pose==1,V.Pose==1,V.Pose==2);
  };
  // what the eye's ray finds to use, as the game picks it
  auto Picked=[&]
@@ -112,10 +136,34 @@ void FS47FreeformTest::StepLandPlaceShots(double Dt)
  {
   const auto Done=[&]
   {
-   FS47Sky::DevMoon=FS47Sky::FDevMoon();S47LandWindmill::DevPose(false,false,false,false);
-   if(!Check(bSeatGood,TEXT("the windmill's model is placed and seated on the drawn ground (or the old shapes are shown)")))return;
+   FS47Sky::DevMoon=FS47Sky::FDevMoon();S47LandWindmill::DevPose(false,false,false,false);S47LandLineShack::DevPose(false,0,0.f,false);
+   if(!Check(bSeatGood,bShack?TEXT("the line shack's model is placed and seated on the drawn ground (or the old shapes are shown)"):TEXT("the windmill's model is placed and seated on the drawn ground (or the old shapes are shown)")))return;
    Finish(true,FString::Printf(TEXT("land place %s: %d views at %d hours in %s"),*Which,SetCount,Hours.Num(),*Dir));
   };
+  if(bShack)
+  {
+   // the line shack used as a player uses it: E on the ajar door pushes it open and pulls it to; the lamp lit, then let go out
+   if(!S47LandLineShack::Available()){Done();return;}
+   if(Stage==9000){S47LandLineShack::DevPose(false,0,0.f,false);Pose(ShackUseDoor);Go(9001,2.5);return;}
+   if(Stage==9001)
+   {
+    const FString Id=Picked();
+    UE_LOG(LogTemp,Display,TEXT("S47 land place shots: at the shack's door the eye finds %s: %s"),*Id,*M->Inter->LabelOf(Id));
+    if(!Check(Id==TEXT("ff:shack:door")&&M->Inter->LabelOf(Id).Contains(TEXT("push it open")),TEXT("aimed at the ajar door, E offers to push it open")))return;
+    M->Inter->UseId(Id);Go(9002,1.6);return;
+   }
+   if(Stage==9002)
+   {
+    if(!Check(S47LandLineShack::DoorOpenK()>.95&&M->Inter->LabelOf(TEXT("ff:shack:door")).Contains(TEXT("pull it to")),TEXT("used, the door stands open and E offers to pull it to")))return;
+    FScreenshotRequest::RequestScreenshot(Dir/TEXT("shack-f1-door-pushed-open.png"),false,false);
+    Go(9003,.8);return;
+   }
+   if(Stage==9003){M->Inter->UseId(TEXT("ff:shack:door"));Go(9004,1.6);return;}
+   if(Stage==9004){if(!Check(S47LandLineShack::DoorOpenK()<.05,TEXT("used again, the door is pulled to")))return;S47LandLineShack::Lamp(1.f);Go(9005,.2);return;}
+   if(Stage==9005){if(!Check(S47LandLineShack::LampNow()>.9,TEXT("shack_lamp's step lights the lantern")))return;Go(9006,1.5);return;}
+   if(!Check(S47LandLineShack::LampNow()<.05,TEXT("with no more steps from shack_lamp the lantern goes out by itself")))return;
+   Done();return;
+  }
   if(bFarm||!S47LandWindmill::Available()){Done();return;}
   if(Stage==9000){S47LandWindmill::DevPose(false,false,false,false);Pose(Views[9]);S47LandWindmill::DevPose(false,false,false,false);Go(9001,2.5);return;}
   if(Stage==9001)
@@ -176,7 +224,7 @@ void FS47FreeformTest::StepLandPlaceShots(double Dt)
  {
   // the player stands at it: the place has measured its ground, and the model has followed
   bSeatHeld=true;
-  TArray<FString> Lines;const bool bGood=bFarm||S47LandWindmill::Audit(M,Lines,true);
+  TArray<FString> Lines;const bool bGood=bFarm||(bShack?S47LandLineShack::Audit(M,Lines,true):S47LandWindmill::Audit(M,Lines,true));
   for(const FString& L:Lines)UE_LOG(LogTemp,Display,TEXT("S47 land place shots: %s"),*L);
   bSeatGood=bGood;   // (held at the end: the pictures are taken either way)
  }
