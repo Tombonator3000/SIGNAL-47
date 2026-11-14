@@ -140,7 +140,7 @@ def stone(key, cx, cy, rx, ry, top, rnd, mat='stone', deep=0.42, dens=1.0):
     sec = []
     for i in range(n):
         a = TAU * i / n + rnd.uniform(-0.15, 0.15)
-        k = rnd.uniform(0.82, 1.08)
+        k = rnd.uniform(0.82, 1.08) * (1.0 if K.LOD < 2 else 0.94)  # (a 4-gon's corners must stay inside LOD0's outline: import check)
         sec.append((rx * k * math.cos(a), ry * k * math.sin(a)))
     x, y = (1, 0, 0), (0, 1, 0)
     rings = [ring((cx, cy, top - deep), x, y, 1.12), ring((cx, cy, top - 0.05), x, y, 1.0), ring((cx + 0.004, cy, top - 0.01), x, y, 0.92), ring((cx, cy, top), x, y, 0.70)]
