@@ -1209,6 +1209,8 @@ int32 FS47Mail::LinePrice(const FLine& Line) const
 {
  const int32 Today=M&&M->Freeform?M->Freeform->Day():1;int32 Best=Line.Price;
  for(const FClip& Cp:Coupons)if(Cp.What==FString(TEXT("mail:"))+Line.Id&&Cp.Until>=Today)Best=FMath::Min(Best,Cp.Price);
+ // TOWN-SHOPS-20261114: a price the station is let have at OPS (THE LOST HOURS' $25 magnetometer, KitPrice) holds by mail too
+ if(M&&M->Freeform){const FString Kit=S47MailLocal::KitOf(Line.Id);const FS47KitOffer* O=Kit.IsEmpty()?nullptr:FS47Openings::Def(Kit);if(O&&M->Freeform->KitPrice(Kit)<O->Price)Best=FMath::Min(Best,M->Freeform->KitPrice(Kit));}
  return Best;
 }
 int32 FS47Mail::OrderTotal(const TMap<FString,int32>& Lines,int32& OutPostage) const

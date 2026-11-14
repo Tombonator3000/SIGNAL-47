@@ -52,6 +52,11 @@ namespace S47Samples
  SIGNAL47_API FString FullToast();
  // TOWN-SHOPS-20261114: no empty jar left in the case (a jar taken goes on to Dr. Ward); Caliche Feed & Hardware sells a carton of six.
  SIGNAL47_API FString NoJarToast();
+ // TOWN-SHOPS-20261114: what can go in a sample bag instead of a jar (plants, hair, fluid), so a bag saves a jar; the line when it does;
+ // and the thought when a wet sample (fluid, blood) is taken without work gloves (it is still taken).
+ SIGNAL47_API bool Baggable(EKind Kind);
+ SIGNAL47_API FString BagNote();
+ SIGNAL47_API FString BareHandsNote();
  SIGNAL47_API FString NothingToast();
  SIGNAL47_API FString AllTakenToast();
  SIGNAL47_API FString NoneToReadToast();

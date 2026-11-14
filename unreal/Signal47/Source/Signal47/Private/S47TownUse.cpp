@@ -61,8 +61,8 @@ namespace S47TownUseLocal
 			{ TEXT("jar"), 3, TEXT("Six pint jars with screw lids, washed: the sample case takes six. A jar you fill goes on to Dr. Ward.") },
 			{ TEXT("plaster"), 3, TEXT("Plaster of Paris, a ten-pound bag. Mixed with water from a can it sets in a track in half an hour: two casts.") },
 			{ TEXT("flagging"), 2, TEXT("Orange surveyor's flagging on a roll. Tie it to brush to find a spot again, or to mark where something was.") },
-			{ TEXT("bags"), 2, TEXT("Sample bags with a white strip to write on, twenty-five to the box.") },
-			{ TEXT("gloves"), 4, TEXT("Leather work gloves. For what you would rather not touch, and the fence wire.") },
+			{ TEXT("bags"), 2, TEXT("Sample bags with a white strip to write on, twenty-five to the box. Plants, hair and the wet stuff go in a bag and save a jar.") },
+			{ TEXT("gloves"), 4, TEXT("Leather work gloves. They last. For what you would rather not touch, and the fence wire.") },
 			{ TEXT("fuse"), 5, TEXT("Control fuses off the card, the same the gas station keeps for SARO.") },
 			{ TEXT("foil"), 3, TEXT("Aluminum flashing off the roll: the bench shields a lead with it.") },
 			{ TEXT("tubes"), 4, TEXT("Fluorescent tubes, a pair, four-foot. The control room ceiling takes them.") },
@@ -564,7 +564,7 @@ void FS47TownUse::BasketRows(const FString& Counter, const TArray<FWare>& Wares,
 		const int32 Count = Basket.FindRef(Id), Have = M->Freeform->InventoryCount(Id), Units = FS47FreeformWorld::SupplyUnits(Id);
 		Total += Count * Ware.Price;
 		// TOWN-SHOPS-20261114: a carton of jars is six jars in the stock, a bag of plaster two casts
-		const FString HaveWords = Id == TEXT("jar") ? FString::Printf(TEXT("At SARO: %d empty jars."), Have) : Id == TEXT("plaster") ? FString::Printf(TEXT("At SARO: plaster for %d casts."), Have) : FString::Printf(TEXT("At SARO: %d."), Have);
+		const FString HaveWords = Id == TEXT("jar") ? FString::Printf(TEXT("At SARO: %d empty jars."), Have) : Id == TEXT("plaster") ? FString::Printf(TEXT("At SARO: plaster for %d casts."), Have) : Id == TEXT("bags") ? FString::Printf(TEXT("At SARO: %d bags."), Have) : FString::Printf(TEXT("At SARO: %d."), Have);
 		Rows.Add(S47Kit::Two(
 			S47Kit::Col({ S47Kit::Text(FString::Printf(TEXT("%s / $%d"), *FS47FreeformWorld::SupplyTitle(Id), Ware.Price)), S47Kit::Small(FString::Printf(TEXT("%s %s"), Ware.For, *HaveWords)) }, 2.f),
 			S47Kit::Row({ S47Kit::Button(TEXT("-"), [this, Id, Reopen] { if (int32* N = Basket.Find(Id)) { if (--*N <= 0) Basket.Remove(Id); } Reopen(); }, false, Count > 0),
@@ -874,6 +874,12 @@ void FS47TownUse::FillMap(FS47MapView& V) const
 			double X = 0, Z = 0;
 			if (!M->Freeform->Places->Spot(L.Place, X, Z)) continue;
 			FS47MapPin P; P.East = X; P.South = Z - SaroZ; P.Label = L.Kind == TEXT("salt") ? TEXT("salt") : TEXT("cubes"); P.bHeard = false; V.Pins.Add(P);
+		}
+	// TOWN-SHOPS-20261114: where the player tied flagging at a field source (FS47FreeformWorld::TieFlagging), in pencil like the lures
+	if (M && M->Freeform && M->Freeform->Field)
+		for (const FS47FreeformWorld::FFlag& Fl : M->Freeform->Field->Flagged())
+		{
+			FS47MapPin P; P.East = Fl.X; P.South = Fl.Z - SaroZ; P.Label = TEXT("flagged"); P.bHeard = false; V.Pins.Add(P);
 		}
 }
 

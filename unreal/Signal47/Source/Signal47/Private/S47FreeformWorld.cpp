@@ -91,12 +91,13 @@ namespace
  // at a place on the land, they say in the morning what came to them (FS47TownUse).
  // TOWN-SHOPS-20261114 (Tom: "kjøpe mest mulig i byen"; the feed store and the hardware merged): the field supplies of CALICHE FEED &
  // HARDWARE. jar: a carton of six screw-top jars that refills the sample case (FS47FieldSamples; a jar taken is one used, it goes on to
- // Dr. Ward); plaster: a bag of plaster of Paris, two casts (FS47PlasterCast); flagging: a roll of surveyor's flagging; bags: sample bags,
- // a box of 25; gloves: a pair of leather work gloves. Each is about a week's use. Unpacked, jar and plaster count what they hold.
+ // Dr. Ward); plaster: a bag of plaster of Paris, two casts (FS47PlasterCast); flagging: a roll of surveyor's flagging, a strip a place
+ // (TieFlagging); bags: sample bags, a box of 25, for plants, hair and fluid instead of a jar; gloves: a pair of leather work gloves, kept,
+ // not used up (without them a wet sample is a thought). Unpacked, jar, plaster and bags count what they hold.
  const TCHAR* TownItems[] = { TEXT("rope"), TEXT("wire"), TEXT("salt"), TEXT("feed"), TEXT("jar"), TEXT("plaster"), TEXT("flagging"), TEXT("bags"), TEXT("gloves") };
  TArray<const TCHAR*> AllItems() { TArray<const TCHAR*> A; for(const TCHAR* I:Items)A.Add(I); for(const TCHAR* I:TownItems)A.Add(I); return A; }
  int32 Price(const FString& Id) { return Id==TEXT("water")?1:Id==TEXT("spare")?15:Id==TEXT("fuse")?5:Id==TEXT("relay")?25:Id==TEXT("donor")?15:(Id==TEXT("fuel")||Id==TEXT("film"))?10:Id==TEXT("recorder_donor")?20:Id==TEXT("cell")?4:Id==TEXT("foil")?3:Id==TEXT("drive_motor")?35:Id==TEXT("rope")?12:Id==TEXT("wire")?4:Id==TEXT("salt")?3:Id==TEXT("feed")?6:Id==TEXT("tubes")?4:Id==TEXT("jar")?3:Id==TEXT("plaster")?3:Id==TEXT("flagging")?2:Id==TEXT("bags")?2:Id==TEXT("gloves")?4:0; }
- int32 UnitsPer(const FString& Id) { return Id==TEXT("jar")?6:Id==TEXT("plaster")?2:1; }
+ int32 UnitsPer(const FString& Id) { return Id==TEXT("jar")?6:Id==TEXT("plaster")?2:Id==TEXT("bags")?25:1; }
  // D46-20261110 (D46-10): the stores list is where a new operator first reads that a trip camera can be built from a donor at the bench.
  FString ItemTitle(const FString& Id) { return Id==TEXT("water")?TEXT("can of radiator water"):Id==TEXT("spare")?TEXT("spare wheel"):Id==TEXT("drive_motor")?TEXT("reconditioned antenna drive motor"):Id==TEXT("splice_kit")?TEXT("feed-cable splice"):Id==TEXT("recorder_donor")?TEXT("used field recorder, untested / strip at bench for a logger or a trip camera"):Id==TEXT("cell")?TEXT("dry cell"):Id==TEXT("foil")?TEXT("shielding foil"):Id==TEXT("fuse")?TEXT("control fuse"):Id==TEXT("relay")?TEXT("drive relay"):Id==TEXT("donor")?TEXT("used controller / relay donor"):Id==TEXT("film")?TEXT("photographic film / 36 exposures"):Id==TEXT("fieldlogger")?TEXT("SARO loan field logger / fieldlogger01"):Id==TEXT("service_case")?TEXT("reusable SARO service case"):Id==TEXT("rope")?TEXT("tow rope and come-along"):Id==TEXT("wire")?TEXT("roll of smooth fence wire"):Id==TEXT("salt")?TEXT("salt lick block"):Id==TEXT("feed")?TEXT("sack of range cubes"):Id==TEXT("tubes")?TEXT("fluorescent tubes, pair / for the control room ceiling"):Id==TEXT("jar")?TEXT("sample jars, carton of six / refills the sample case"):Id==TEXT("plaster")?TEXT("plaster of Paris, bag / two casts"):Id==TEXT("flagging")?TEXT("surveyor's flagging tape, roll"):Id==TEXT("bags")?TEXT("sample bags, box of 25"):Id==TEXT("gloves")?TEXT("leather work gloves, pair"):TEXT("six-hour fuel can"); }
  bool ValidItem(const FString& Id) { return Price(Id)>0 || Id==TEXT("splice_kit") || Id==TEXT("battery") || Id==TEXT("fragment") || Id==TEXT("archived_fragment"); }
@@ -210,6 +211,13 @@ bLoggerCalibrating=false;LoggerJob.Empty();LoggerJobElapsed=0; bActive=true;Serv
   const auto P=S47J::Nums(O,TEXT("dropped"));if(P.Num()==3 && FMath::IsFinite(P[0])&&FMath::IsFinite(P[1])&&FMath::IsFinite(P[2]))Dropped=FVector(P[0],P[1],P[2]);else if(Payload==4){Payload=1;}
   const auto S=S47J::Obj(O,TEXT("stock"));if(S)for(const TCHAR* Id:{TEXT("fuse"),TEXT("relay"),TEXT("donor"),TEXT("fuel"),TEXT("battery"),TEXT("film"),TEXT("fragment"),TEXT("archived_fragment"),TEXT("recorder_donor"),TEXT("cell"),TEXT("foil"),TEXT("drive_motor"),TEXT("water"),TEXT("spare"),TEXT("splice_kit"),TEXT("rope"),TEXT("wire"),TEXT("salt"),TEXT("feed"),TEXT("tubes"),TEXT("jar"),TEXT("plaster"),TEXT("flagging"),TEXT("bags"),TEXT("gloves")})if(FCString::Strcmp(Id,TEXT("jar"))!=0||S->HasField(Id))Stock.FindOrAdd(Id)=FMath::Clamp(S47J::Int(S,Id),0,99);
  }
+ Flags.Reset();
+ if(O)for(const TSharedPtr<FJsonValue>& V:S47J::Arr(O,TEXT("flagged")))
+ {
+  const S47J::FObj FO=V.IsValid()&&V->Type==EJson::Object?V->AsObject():nullptr;if(!FO.IsValid())continue;
+  FFlag F;F.X=S47J::Num(FO,TEXT("x"),NAN);F.Z=S47J::Num(FO,TEXT("z"),NAN);F.Label=S47J::Str(FO,TEXT("l")).Left(40);
+  if(FMath::IsFinite(F.X)&&FMath::IsFinite(F.Z)&&Flags.Num()<64)Flags.Add(F);
+ }
  if(Logger.Site>=0&&Item==TEXT("fieldlogger")){Item.Empty();Payload=0;}
  // Old saves already carrying the device retain their physical loan. New loans
  // may carry an unassembled kit from parts storage to the workbench.
@@ -266,7 +274,8 @@ void FS47FreeformWorld::Stop()
 
 S47J::FObj FS47FreeformWorld::Save() const
 {
- auto O=S47J::New();S47J::Set(O,TEXT("eastWingAnchors"),1);S47J::Set(O,TEXT("fieldlogger"),Logger.Save());S47J::Set(O,TEXT("workshop"),Crafting.Save());S47J::Set(O,TEXT("arrayWear"),Wear.Save());S47J::Set(O,TEXT("v"),1);S47J::Set(O,TEXT("service"),Service);S47J::Set(O,TEXT("feeder"),Feeder);
+ auto O=S47J::New();S47J::Set(O,TEXT("eastWingAnchors"),1);
+ if(!Flags.IsEmpty()){TArray<TSharedPtr<FJsonValue>> A;for(const FFlag& F:Flags){auto FO=S47J::New();S47J::Set(FO,TEXT("x"),F.X);S47J::Set(FO,TEXT("z"),F.Z);S47J::Set(FO,TEXT("l"),F.Label);A.Add(MakeShared<FJsonValueObject>(FO));}O->SetArrayField(TEXT("flagged"),A);}S47J::Set(O,TEXT("fieldlogger"),Logger.Save());S47J::Set(O,TEXT("workshop"),Crafting.Save());S47J::Set(O,TEXT("arrayWear"),Wear.Save());S47J::Set(O,TEXT("v"),1);S47J::Set(O,TEXT("service"),Service);S47J::Set(O,TEXT("feeder"),Feeder);
  S47J::Set(O,TEXT("faultDay"),LastFaultDay);S47J::Set(O,TEXT("emergencyDay"),EmergencyDay);S47J::Set(O,TEXT("payload"),Payload);S47J::Set(O,TEXT("item"),Item);
  auto C=S47J::New();if(Payload>0&&Price(Item)>0)for(const auto& Pair:Contents)S47J::Set(C,*Pair.Key,Pair.Value);S47J::Set(O,TEXT("contents"),C);
  S47J::Set(O,TEXT("powerFaultSerial"),PowerFaultSerial);S47J::Set(O,TEXT("emergencyFuseFault"),EmergencyFuseFault);S47J::Set(O,TEXT("trackedPowerFault"),bTrackedPowerFault);
@@ -916,6 +925,15 @@ int32 FS47FreeformWorld::ShopPrice(const FString& Supply){return Price(Supply);}
 int32 FS47FreeformWorld::SupplyUnits(const FString& Supply){return UnitsPer(Supply);}
 double FS47FreeformWorld::UnitCost(const FString& Supply){return Price(Supply)>0?double(Price(Supply))/UnitsPer(Supply):0.;}
 bool FS47FreeformWorld::StockLive() const{return Ready();}
+FString FS47FreeformWorld::TieFlagging(double X,double Z,const FString& Label)
+{
+ if(!Ready()||!FMath::IsFinite(X)||!FMath::IsFinite(Z))return FString();
+ for(const FFlag& F:Flags)if(FVector2D::Distance(FVector2D(F.X,F.Z),FVector2D(X,Z))<FlagReach)return FString();
+ if(!UseFieldSupply(TEXT("flagging")))return FString();
+ if(Flags.Num()>=64)Flags.RemoveAt(0);
+ FFlag F;F.X=X;F.Z=Z;F.Label=Label.IsEmpty()?FString(TEXT("flagged")):Label.Left(40);Flags.Add(F);
+ return TEXT(" I tie a strip of orange flagging to the brush, and pencil it on the map.");
+}
 bool FS47FreeformWorld::UseFieldSupply(const FString& Id)
 {
  if(!Consume(Id))return false;
@@ -1444,7 +1462,7 @@ void FS47FreeformWorld::OpenDepot()
   },false,Out>0&&Pairs>0));
  }
  // TOWN-SHOPS-20261114: the field supplies from the Feed & Hardware, as they stand
- R.Add(S47Kit::Small(FString::Printf(TEXT("FIELD SUPPLIES / EMPTY SAMPLE JARS %d / PLASTER, CASTS %d / FLAGGING ROLLS %d / SAMPLE BAG BOXES %d / GLOVES %d. Caliche Feed & Hardware sells them, 7 AM to 6 PM."),
+ R.Add(S47Kit::Small(FString::Printf(TEXT("FIELD SUPPLIES / EMPTY SAMPLE JARS %d / PLASTER, CASTS %d / FLAGGING ROLLS %d / SAMPLE BAGS %d / GLOVES %d. Caliche Feed & Hardware sells them, 7 AM to 6 PM."),
   InventoryCount(TEXT("jar")),InventoryCount(TEXT("plaster")),InventoryCount(TEXT("flagging")),InventoryCount(TEXT("bags")),InventoryCount(TEXT("gloves")))));
  R.Add(S47Kit::Small(TEXT("Small spares travel in your service pouch. GARAGE RECEIVING: Unpack purchased parcels. PHOTO LAB: Load the stocked 36-exposure photographic film at the dry bench.")));
  M->UI->Open(S47Kit::Shell(M->UI,TEXT("SARO / PARTS STORAGE"),S47Kit::Col(R),880));
@@ -1830,15 +1848,15 @@ bool FS47FreeformWorld::SelfTest(TArray<FString>& Lines)
  { // TOWN-SHOPS-20261114: the sample case starts full, a carton refills six, plaster comes two casts a bag; an older save finds the case full
   FS47FreeformWorld Fresh(nullptr);Fresh.Begin();
   const bool bStart=Fresh.InventoryCount(TEXT("jar"))==S47Samples::Jars&&Fresh.InventoryCount(TEXT("plaster"))==0;
-  Fresh.Stock.FindOrAdd(TEXT("jar"))=2;Fresh.Stock.FindOrAdd(TEXT("plaster"))=3;Fresh.Stock.FindOrAdd(TEXT("gloves"))=1;
+  Fresh.Stock.FindOrAdd(TEXT("jar"))=2;Fresh.Stock.FindOrAdd(TEXT("plaster"))=3;Fresh.Stock.FindOrAdd(TEXT("gloves"))=1;{FFlag Fl;Fl.X=812;Fl.Z=-1440;Fl.Label=TEXT("the dry wash");Fresh.Flags.Add(Fl);}
   const bool bUsed=Fresh.UseFieldSupply(TEXT("jar"))&&Fresh.InventoryCount(TEXT("jar"))==1&&!Fresh.UseFieldSupply(TEXT("flagging"));
   FS47FreeformWorld Kept(nullptr);Kept.Begin(S47J::Read(S47J::Write(Fresh.Save())));
   auto Older=Fresh.Save();if(auto St=S47J::Obj(Older,TEXT("stock")))for(const TCHAR* Gone:{TEXT("jar"),TEXT("plaster"),TEXT("flagging"),TEXT("bags"),TEXT("gloves")})St->RemoveField(Gone);
   FS47FreeformWorld Old(nullptr);Old.Begin(Older);
   bool bPriced=true;for(const TCHAR* New:{TEXT("jar"),TEXT("plaster"),TEXT("flagging"),TEXT("bags"),TEXT("gloves")})bPriced&=ShopPrice(New)>0&&ShopPrice(New)<=5&&ValidItem(New);
-  C(bStart&&bUsed&&Kept.InventoryCount(TEXT("jar"))==1&&Kept.InventoryCount(TEXT("plaster"))==3&&Kept.InventoryCount(TEXT("gloves"))==1&&Old.InventoryCount(TEXT("jar"))==S47Samples::Jars&&Old.InventoryCount(TEXT("plaster"))==0,
+  C(bStart&&bUsed&&Kept.InventoryCount(TEXT("jar"))==1&&Kept.InventoryCount(TEXT("plaster"))==3&&Kept.InventoryCount(TEXT("gloves"))==1&&Old.InventoryCount(TEXT("jar"))==S47Samples::Jars&&Old.InventoryCount(TEXT("plaster"))==0&&Kept.Flagged().Num()==1&&Kept.Flagged()[0].Label==TEXT("the dry wash")&&FMath::IsNearlyEqual(Kept.Flagged()[0].Z,-1440.)&&Old.Flagged().Num()==1&&!Fresh.TieFlagging(812,-1440,TEXT("x")).Len(),
    TEXT("TOWN-SHOPS: the sample case starts with six empty jars, a jar used is gone, field supplies survive a save; an older save finds the case full and no plaster"));
-  C(bPriced&&SupplyUnits(TEXT("jar"))==6&&SupplyUnits(TEXT("plaster"))==2&&SupplyUnits(TEXT("fuse"))==1&&FMath::IsNearlyEqual(UnitCost(TEXT("jar")),.5)&&FMath::IsNearlyEqual(UnitCost(TEXT("plaster")),1.5)
+  C(bPriced&&SupplyUnits(TEXT("jar"))==6&&SupplyUnits(TEXT("plaster"))==2&&SupplyUnits(TEXT("bags"))==25&&SupplyUnits(TEXT("fuse"))==1&&FMath::IsNearlyEqual(UnitCost(TEXT("jar")),.5)&&FMath::IsNearlyEqual(UnitCost(TEXT("plaster")),1.5)
    &&SupplyTitle(TEXT("plaster")).Contains(TEXT("two casts"))&&SupplyTitle(TEXT("jar")).Contains(TEXT("six")),TEXT("TOWN-SHOPS: the field supplies are priced in 1986 dollars ($2 to $4), a carton is six jars and a bag of plaster two casts"));
   Fresh.Stop();Kept.Stop();Old.Stop();
  }

@@ -36,6 +36,13 @@ public:
  bool UseFieldSupply(const FString& Item);
  // Whether the station's stock is the live game's (a session in play), not a fixture's.
  bool StockLive() const;
+ // TOWN-SHOPS-20261114: a strip of flagging tied at a field source's place (with a sample taken there): one roll's strip a place,
+ // pencilled on the survey sheet (FS47TownUse::FillMap). Road-local metres. The words for it, empty when none was tied (no
+ // flagging, the place flagged already within FlagReach, or no session). Saved as optional "flagged".
+ struct FFlag{double X=0,Z=0;FString Label;};
+ static constexpr double FlagReach=40;
+ FString TieFlagging(double X,double Z,const FString& Label);
+ const TArray<FFlag>& Flagged() const{return Flags;}
  bool Purchase(const FString& Item, bool bEmergency = false);
  bool RequestEmergencyFuse();
  bool EmergencyFuseAvailable() const;
@@ -203,6 +210,7 @@ private:
  TSharedPtr<FS47FreeformCarry> Carry;
  FString Item, BenchJob;
  TMap<FString,int32> Stock;
+ TArray<FFlag> Flags;
  double GeneratorSeconds = 0, Fuel = 3, LastClock = -1, BenchSeconds = 0, FeederSeconds = 0, Settle = 0, ServiceAz = 0, ServiceEl = 0;
  FVector Dropped = FVector::ZeroVector;
  FS47Obj Bench, SampleBench, Delivery, Depot, BenchMeter, BenchLamp, BenchSample, Shop, Panel, Lid, Relay, Selector, Generator, FeederPanel, FeederLever, FeederLamp;
