@@ -216,6 +216,7 @@ bool FS47Places::ReadFix(const S47J::FObj& O,FBearing& B)
  if(!FMath::IsFinite(B.Clock)||B.Clock<0)B.Clock=-1;
  if(!FMath::IsFinite(B.Until)||B.Until<0||(B.Clock>=0&&B.Until<=B.Clock))B.Until=-1;
  B.bCar=S47J::Bool(O,TEXT("car"));SaroRoad(B.FromX,B.FromZ);
+ B.SourceId=S47J::Str(O,TEXT("src")).Left(FS47FieldSources::MaxIdLen); // FIELD-SOURCES-20261114 trinn 1 (absent: none)
  if(B.bCar)
  {
   const TArray<double> From=S47J::Nums(O,TEXT("from"));
@@ -237,6 +238,7 @@ S47J::FObj FS47Places::WriteFix(const FBearing& B)
  auto X=S47J::New();S47J::Set(X,TEXT("day"),B.Day);S47J::Set(X,TEXT("az"),B.Az);S47J::Set(X,TEXT("spread"),B.Spread);S47J::Set(X,TEXT("target"),B.Target);
  if(B.Clock>=0)S47J::Set(X,TEXT("clock"),B.Clock);
  if(B.Until>=0)S47J::Set(X,TEXT("until"),B.Until);
+ if(!B.SourceId.IsEmpty())S47J::Set(X,TEXT("src"),B.SourceId); // FIELD-SOURCES-20261114 trinn 1 (optional)
  if(B.bCar){S47J::Set(X,TEXT("car"),true);S47J::Set(X,TEXT("from"),TArray<double>{FMath::RoundToDouble(B.FromX*10)/10,FMath::RoundToDouble(B.FromZ*10)/10});}
  // D45-20261110: new keys, written only when there is something (an older save reads as before)
  if(B.bTo)S47J::Set(X,TEXT("to"),TArray<double>{FMath::RoundToDouble(B.ToX*10)/10,FMath::RoundToDouble(B.ToZ*10)/10});
@@ -1115,13 +1117,14 @@ bool FS47Places::AfterRegistered(bool bAnomaly,const FTake* Packet)
  // CHAIN-1-20261109: then what is really out there tonight (FS47Happenings::OutTonight): what has come and nobody has been out to,
  // or the night's lead at the place drawn for it at dusk, which may be any place on the list of event places. Its tier is asked
  // the same way. Only with neither, as before: a place on the land nobody has looked at. Nothing is made up for a quiet night.
- const bool bMarks=bHave;bool bTonight=false,bAhead=false;
+ const bool bMarks=bHave;bool bTonight=false,bAhead=false;FString TonightEvent;double TonightX=0,TonightZ=0;
  if(!bHave&&F.Happenings)
  {
   FString Event,Title;double X=0,Z=0;
   if(F.Happenings->OutTonight(Night,Event,Title,X,Z,bAhead)&&(!F.Director||F.Director->MayPointAt(Event,Now,Night))&&Fresh((Title.IsEmpty()?Event:Title).Left(64)))
   {
    Target=(Title.IsEmpty()?Event:Title).Left(64);ToX=X;ToZ=Z;bHave=bTonight=true;
+   TonightEvent=Event;TonightX=X;TonightZ=Z; // FIELD-SOURCES-20261114 trinn 1
   }
   else bAhead=false;
  }
@@ -1141,6 +1144,9 @@ bool FS47Places::AfterRegistered(bool bAnomaly,const FTake* Packet)
  const int32 Steps=bPacket?StepsTaken(Branches,CarefulSteps(Packet->bHandFix,Packet->bTightMarks)):0;
  const double Spread=SpreadFor(Branches+Steps);
  FBearing B=StationFix(F.Day(),Now,Branches+Steps,SaroX,SaroZ,ToX,ToZ,FS47NightRhythm::Roll(F.Seed(),F.Day(),bExtra?0x4245415bu:0x4245415au),Target,FS47NightRhythm::Roll(F.Seed(),F.Day(),bExtra?0x52494e48u:0x52494e47u));
+ // FIELD-SOURCES-20261114 trinn 1: a slip at what is out there tonight names its source (the take's, when it was odd because of it)
+ if(bTonight){B.SourceId=F.SourceFor(Night,TonightEvent,Target,TonightX,TonightZ);F.SourceLink(B.SourceId,TEXT("bearing"),Target);
+  if(bPacket&&Packet->bOut&&!Packet->SourceId.IsEmpty()&&Packet->SourceId!=B.SourceId)UE_LOG(LogTemp,Display,TEXT("S47: bearing toward %s names source %s, the take of %s had %s"),*Target,*B.SourceId,*Packet->Job,*Packet->SourceId);}
  if(bArc){B.Az=ArcBearing(F.Seed(),SaroX,SaroZ,ToX,ToZ,Spread);RingOf(B,FS47NightRhythm::Roll(F.Seed(),F.Day(),0x52494e47u));ArcRing(B);} // the line's own number; D48-20261110: a small circle on the place
  // The night's pointing-out is spent here, at the registration, as ever (LOOP-SLIP-IN-PACKET-20261113: a slip held for its packet too).
  LastFixDay=F.Day();
@@ -1413,6 +1419,12 @@ bool FS47Places::SelfTest(TArray<FString>& Lines)
    TEXT("a bearing's clock, its noon and the truck's place survive a Continue"));
  }
  FS47Places None(nullptr);None.Begin(nullptr);Check(None.Save()->Values.Num()==0&&None.Bearings().IsEmpty(),TEXT("an older save has none of it and writes nothing"));
+ { // FIELD-SOURCES-20261114 trinn 1: a slip's source id is an optional key of its own
+  FBearing Src;Src.Day=3;Src.Az=120;Src.Spread=20;Src.Target=TEXT("The dry wash");Src.Clock=3*86400.;Src.Until=Src.Clock+3600;FBearing Plain=Src;Src.SourceId=TEXT("src.n3.1");
+  FBearing SrcBack,PlainBack;
+  Check(ReadFix(S47J::Read(S47J::Write(WriteFix(Src))),SrcBack)&&SrcBack.SourceId==Src.SourceId&&ReadFix(WriteFix(Plain),PlainBack)&&PlainBack.SourceId.IsEmpty()&&!WriteFix(Plain)->HasField(TEXT("src")),
+   TEXT("FIELD-SOURCES: a bearing keeps its SourceId over a save; one without reads and writes as before"));
+ }
  auto O=S47J::New();S47J::Set(O,TEXT("heard"),TArray<FString>{TEXT("mine"),TEXT("nowhere")});
  auto Fix=S47J::New();S47J::Set(Fix,TEXT("day"),3);S47J::Set(Fix,TEXT("az"),31.);S47J::Set(Fix,TEXT("spread"),12.);S47J::Set(Fix,TEXT("target"),TEXT("mine"));
  TArray<TSharedPtr<FJsonValue>> List;List.Add(MakeShared<FJsonValueObject>(Fix));O->SetArrayField(TEXT("fixes"),List);

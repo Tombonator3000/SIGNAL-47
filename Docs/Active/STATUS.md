@@ -4,7 +4,14 @@
 
 Dette er den samlede statusinngangen. [TODO](TODO.md) fører åpne oppgaver; [DECISIONS](DECISIONS.md) fører beslutningene som styrer dem. Leveringsrapporter og testbevis dokumenterer et bestemt bygg, ikke automatisk dagens installasjon eller alle senere feil.
 
-## Installert 14. november kl. 12:51 (d72): versjon 0.9.72, `7071222a` på `claude/freeform-20261112`
+## Installert 14. november kl. 16:57 (d73): versjon 0.9.73, `79eea403` på `claude/freeform-20261112`
+
+Pakket, røyktestet som kandidat og installert (selvtest og røyktest OK, Saved urørt). Editorprøvene på landstedene før pakkingen: selvtest OK (5681 kontroller), bildeprøvene for linjehytta, gruva og varden uten materialfeil. Tilbakerulling: d72 (`7071222a`). Ledig disk etterpå: 108 GB (arkivene fra Linux-utgaven 11. november slettet etter Toms valg; d70 og d71 sine pakkefiler pensjonert). Ikke spilt av Tom.
+
+- **Landstedene (LAND-PLACES, → M1, M6):** linjehytta, Esperanza-gruva inne i fjellet (Cosmos-hulen lastes hvis den finnes, `-S47MineCaveOff` som reserve) og varden. Gruva r5 og varden r2 er ikke vurdert av kritikere i spillet.
+- **Kjent:** ingen regresjon (`-S47FreeformTest`) kjørt på akkurat denne kilden etter at gruva ble lagt i fjellet; neste flettebygg kjører den.
+
+## Tidligere: installert 14. november kl. 12:51 (d72): versjon 0.9.72, `7071222a` på `claude/freeform-20261112`
 
 Editor BUILD 0, selvtest OK (5651 kontroller), mottakerprøven PASS 847, bevisprøven PASS 102, regresjon PASS 252 (i editoren på samme kilde), pakket, røyktestet som kandidat og installert (selvtest og røyktest OK, Saved urørt: 158 filer). Tilbakerulling: d71 (`27755a47`). Ledig disk etterpå: 105 GB (d69s pakkefiler pensjonert før pakkingen). Ikke spilt av Tom.
 
