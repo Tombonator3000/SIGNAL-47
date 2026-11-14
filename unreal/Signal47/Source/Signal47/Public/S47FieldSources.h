@@ -85,9 +85,11 @@ public:
  // Looked at out there: a photograph, an observation or a trace got at it.
  static bool Looked(const FSource& S);
  // LATE-CARD (Tom 14 November, point 3): whether S, a source of Night, is a field investigation under way: the player out at it
- // (bNear), or fresh and not looked into, with its bearing in hand and the player away from SARO (bAway). Never the equipment's (it is
+ // (within HoldAtM, road-local metres; Metres under 0: not known), or on the way to it: away from SARO (bAway), within HoldWayM, with
+ // its bearing in hand and it not yet looked into. Not merely out somewhere with a slip in the pocket. Never the equipment's (it is
  // inside) or a settled one. Pure.
- static bool HoldsFieldWork(const FSource& S,int32 Night,bool bNear,bool bAway);
+ static constexpr double HoldAtM=2*NearM,HoldWayM=1500;
+ static bool HoldsFieldWork(const FSource& S,int32 Night,double Metres,bool bAway);
  static bool CauseSelfTest(TArray<FString>& Lines);
 
 private:

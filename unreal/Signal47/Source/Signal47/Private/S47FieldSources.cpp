@@ -26,7 +26,14 @@ FS47FieldSources::ECause FS47FieldSources::ParseForced(const TCHAR* CommandLine)
  if(!CommandLine||!FParse::Value(CommandLine,TEXT("S47PulseCause="),Word))return ECause::None;
  return CauseOf(Word.TrimStartAndEnd());
 }
-FS47FieldSources::ECause FS47FieldSources::ForcedCause(){return ParseForced(FCommandLine::Get());}
+FS47FieldSources::ECause FS47FieldSources::ForcedCause()
+{
+#if !UE_BUILD_SHIPPING
+ return ParseForced(FCommandLine::Get()); // a developer's and a playtest's flag (the Development package has it)
+#else
+ return ECause::None;
+#endif
+}
 bool FS47FieldSources::Stands(const FSource& S,int32 Night)
 {
  return S.Kind==PulseKind&&Local(CauseOf(S.Cause))&&S.Settled<0&&Night>=S.Night&&Night<=S.Night+StandNights;
@@ -50,12 +57,12 @@ bool FS47FieldSources::Looked(const FSource& S)
 {
  return S.Links.ContainsByPredicate([](const FLink& L){return L.What==TEXT("photo")||L.What==TEXT("observation")||L.What==TEXT("trace");});
 }
-bool FS47FieldSources::HoldsFieldWork(const FSource& S,int32 Night,bool bNear,bool bAway)
+bool FS47FieldSources::HoldsFieldWork(const FSource& S,int32 Night,double Metres,bool bAway)
 {
- if(S.Night!=Night||S.Settled>=0||CauseOf(S.Cause)==ECause::Equipment)return false;
- if(bNear)return true;
+ if(S.Night!=Night||S.Settled>=0||CauseOf(S.Cause)==ECause::Equipment||!FMath::IsFinite(Metres)||Metres<0)return false;
+ if(Metres<=HoldAtM)return true;
  const bool bPointed=S.Links.ContainsByPredicate([](const FLink& L){return L.What==TEXT("bearing");});
- return bPointed&&bAway&&!Looked(S);
+ return bPointed&&bAway&&Metres<=HoldWayM&&!Looked(S);
 }
 
 bool FS47FieldSources::LinkKind(const FString& What)
@@ -276,16 +283,16 @@ bool FS47FieldSources::CauseSelfTest(TArray<FString>& Lines)
   FS47FieldSources A;
   const FString Tx=A.Ensure(5,PulseKind,TEXT("shack"),440,930,5*86400.);A.SetCause(Tx,ECause::Transmitter);
   const FString Eq=A.Ensure(5,TEXT("extra_pulse_rack"),TEXT("saro_rack"),0,0);A.SetCause(Eq,ECause::Equipment);
-  const bool bNear=HoldsFieldWork(*A.Find(Tx),5,true,true)&&HoldsFieldWork(*A.Find(Tx),5,true,false);
-  const bool bNotPointed=!HoldsFieldWork(*A.Find(Tx),5,false,true);
+  const bool bNear=HoldsFieldWork(*A.Find(Tx),5,100,true)&&HoldsFieldWork(*A.Find(Tx),5,100,false)&&!HoldsFieldWork(*A.Find(Tx),5,-1,true);
+  const bool bNotPointed=!HoldsFieldWork(*A.Find(Tx),5,1000,true);
   A.Link(Tx,TEXT("bearing"),TEXT("the line shack"),5*86400.);
-  const bool bPointedAway=HoldsFieldWork(*A.Find(Tx),5,false,true)&&!HoldsFieldWork(*A.Find(Tx),5,false,false)&&!HoldsFieldWork(*A.Find(Tx),6,true,true);
-  const bool bEquip=!HoldsFieldWork(*A.Find(Eq),5,true,true);
+  const bool bPointedAway=HoldsFieldWork(*A.Find(Tx),5,1000,true)&&!HoldsFieldWork(*A.Find(Tx),5,1000,false)&&!HoldsFieldWork(*A.Find(Tx),5,3000,true)&&!HoldsFieldWork(*A.Find(Tx),6,100,true);
+  const bool bEquip=!HoldsFieldWork(*A.Find(Eq),5,10,true);
   A.Link(Tx,TEXT("trace"),TEXT("rig"),5*86400.+60);
-  const bool bLooked=!HoldsFieldWork(*A.Find(Tx),5,false,true)&&HoldsFieldWork(*A.Find(Tx),5,true,true);
+  const bool bLooked=!HoldsFieldWork(*A.Find(Tx),5,1000,true)&&HoldsFieldWork(*A.Find(Tx),5,100,true);
   A.Settle(Tx,5*86400.+120);
-  const bool bDone=!HoldsFieldWork(*A.Find(Tx),5,true,true);
-  Check(bNear&&bNotPointed&&bPointedAway&&bEquip&&bLooked&&bDone,TEXT("field work holds the late card when the player is out at a fresh source, or has its bearing and is away while it is not looked into; never the equipment's, another night's, or a settled one"));
+  const bool bDone=!HoldsFieldWork(*A.Find(Tx),5,100,true);
+  Check(bNear&&bNotPointed&&bPointedAway&&bEquip&&bLooked&&bDone,TEXT("field work holds the late card when the player is out at a fresh source (500 m), or on the way to it (away, within 1.5 km, its bearing in hand, not looked into); never far off with a slip in the pocket, the equipment's, another night's, or a settled one"));
  }
  return bOk;
 }

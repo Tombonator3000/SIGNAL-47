@@ -129,7 +129,7 @@ namespace S47PulseLocal
  constexpr double RadioReach=900,RadioNear=150,RadioMid=450;
  FString RadioLine(double Metres)
  {
-  return Metres<RadioNear?FString(TEXT("the ticks are loud and clean now, one a second, with a hum under them. Something close by is keying."))
+  return Metres<RadioNear?FString(TEXT("the ticks are loud and clean now, one a second, and a hum under them that comes and goes."))
    :Metres<RadioMid?FString(TEXT("the ticks come through the hiss, one a second, steady as a clock."))
    :FString(TEXT("under the hiss, a dry tick, then another. About a second apart."));
  }
@@ -208,11 +208,12 @@ bool FS47FreeformSession::PulsePatchLoose() const
  const int32 Night=NightOf(WorldClock);
  return FieldSources.All().ContainsByPredicate([Night](const FS47FieldSources::FSource& S){return FS47FieldSources::CauseOf(S.Cause)==FS47FieldSources::ECause::Equipment&&FS47FieldSources::Stands(S,Night);});
 }
-bool FS47FreeformSession::SettlePulse(FS47FieldSources::ECause Cause,const FString& Words)
+bool FS47FreeformSession::SettlePulse(FS47FieldSources::ECause Cause,const FString& Words,const FString& PlaceId)
 {
  if(!SourcesLive())return false;
  const int32 Night=NightOf(WorldClock);
- const FS47FieldSources::FSource* S=FieldSources.All().FindByPredicate([&](const FS47FieldSources::FSource& X){return FS47FieldSources::CauseOf(X.Cause)==Cause&&FS47FieldSources::Stands(X,Night);});
+ // the one the player has in hand: its place (the rig's), or for the cable the one at the rack
+ const FS47FieldSources::FSource* S=FieldSources.All().FindByPredicate([&](const FS47FieldSources::FSource& X){return FS47FieldSources::CauseOf(X.Cause)==Cause&&FS47FieldSources::Stands(X,Night)&&(PlaceId.IsEmpty()||X.Place==PlaceId);});
  if(!S)return false;
  const FString Id=S->Id;
  if(!FieldSources.Settle(Id,WorldClock))return false;
@@ -235,16 +236,18 @@ FString FS47FreeformSession::PulsePacketLine(const FJob& J) const
   default:return FString();
  }
 }
+bool FS47FreeformSession::AtSaroNow() const{return M&&M->Web&&M->Web->Area()==TEXT("saro");}
 bool FS47FreeformSession::FieldWorkHolds() const
 {
  if(!SourcesLive())return false;
  const int32 Night=NightOf(WorldClock);
+ // TestPlace: 0 at SARO, 1 away 1 km off the source, 2 out at it, 3 away 3 km off
  bool bAway=TestPlace>=1;FVector2D At(0,0);bool bAt=false;
- if(TestPlace<0){bAway=M&&M->Web&&M->Web->Area()!=TEXT("saro");bAt=EventPlaces&&EventPlaces->PlayerRoad(At);}
+ if(TestPlace<0){bAway=!AtSaroNow();bAt=EventPlaces&&EventPlaces->PlayerRoad(At);}
  for(const FS47FieldSources::FSource& S:FieldSources.All())
  {
-  const bool bNear=TestPlace>=0?TestPlace==2:bAt&&FVector2D::Distance(At,FVector2D(S.X,S.Z))<=2*FS47FieldSources::NearM;
-  if(FS47FieldSources::HoldsFieldWork(S,Night,bNear,bAway))return true;
+  const double Metres=TestPlace>=0?(TestPlace==2?100.:TestPlace==1?1000.:TestPlace==3?3000.:-1.):bAt?FVector2D::Distance(At,FVector2D(S.X,S.Z)):-1.;
+  if(FS47FieldSources::HoldsFieldWork(S,Night,Metres,bAway))return true;
  }
  return false;
 }
@@ -257,8 +260,11 @@ void FS47FreeformSession::StepPulse(double Dt)
  // LATE-CARD (Tom 14 November, point 3): tonight's night watch, not begun, held once field work is under way in its window
  {
   const double Shift=FS47FreeformJobs::ShiftClock(FMath::Fmod(WorldClock,SecondsInDay));
+  // back at SARO before it would have shut: the hold is let go, the card is there to be done as ever
+  if(Shift<NightWatchCloses&&(TestPlace>=0?TestPlace==0:AtSaroNow()))
+   for(FJob& J:Work)if(J.bHeldLate&&J.Stage==EJobStage::New){J.bHeldLate=false;UE_LOG(LogTemp,Display,TEXT("S47: night watch %s: back at SARO before 04:00, no longer held"),*J.Id);Changed();}
   FJob* Card=Work.FindByPredicate([&](const FJob& J){return NightWatch(J)&&J.Stage==EJobStage::New&&!J.bHeldLate&&J.Day>=DayNumber-1&&Shift>=EveningUp(J)&&Shift<NightWatchCloses;});
-  if(Card&&FieldWorkHolds())
+  if(Card&&!(TestPlace>=0?TestPlace==0:AtSaroNow())&&FieldWorkHolds())
   {
    Card->bHeldLate=true;
    UE_LOG(LogTemp,Display,TEXT("S47: night watch %s held for field work until 06:30 (night %d)"),*Card->Id,Night);
@@ -314,11 +320,20 @@ void FS47FreeformSession::StepPulse(double Dt)
 void FS47FreeformSession::StepPulseCauseTest(double Dt)
 {
  using ECause=FS47FieldSources::ECause;
- if(PulseTestStage==-1){PulseTestStage=FParse::Param(FCommandLine::Get(),TEXT("S47PulseCauseTest"))?0:-2;}
+ if(PulseTestStage==-1)
+ {
+#if !UE_BUILD_SHIPPING
+  PulseTestStage=FParse::Param(FCommandLine::Get(),TEXT("S47PulseCauseTest"))?0:-2;
+#else
+  PulseTestStage=-2;
+#endif
+ }
  if(PulseTestStage<0||PulseTestStage>=9)return;
  PulseTestAge+=Dt;
  if(PulseTestStage==0)
  {
+  if(PulseTestAge>120&&(!M||!M->Web||!M->Web->IsLoaded()||!Places||!Director))
+  {UE_LOG(LogTemp,Display,TEXT("S47: pulse cause test FAIL: no loaded world, places or director after 120 seconds (needs a Freeform game)"));PulseTestStage=9;FPlatformMisc::RequestExitWithStatus(false,1);return;}
   if(PulseTestAge<4||!M||!M->Web||!M->Web->IsLoaded()||!Places||!Director)return;
   if(!SourcesLive()){UE_LOG(LogTemp,Display,TEXT("S47: pulse cause test FAIL: needs a Freeform game with its own rules (not Story, not a developer fixture)"));PulseTestStage=9;FPlatformMisc::RequestExitWithStatus(false,1);return;}
   TestAdvance(4*86400.); // past the first nights' authored line and the first big night
@@ -376,7 +391,7 @@ void FS47FreeformSession::StepPulseCauseTest(double Dt)
    if(M->Inter&&M->Inter->Get(TEXT("ff:pulse-patch")))M->Inter->UseId(TEXT("ff:pulse-patch"));else SettlePulse(Cause,TEXT("(the cause test: the cable seated by hand)"));
    Need(!PulsePatchLoose(),TEXT("seated, the cable is no longer loose"));
   }
-  if(Cause==ECause::Transmitter&&S){const FString Place=S->Place;Places->Use(Place);if(M->UI)M->UI->Close(true);Places->Step(.02);Need(!PulseRigAt(Place)&&!Places->RigShown(Place),TEXT("unclipped, the rig is gone"));}
+  if(Cause==ECause::Transmitter&&S){const FString Place=S->Place;Places->UseRig(Place);Places->Step(.02);Need(!PulseRigAt(Place)&&!Places->RigShown(Place),TEXT("unclipped, the rig is gone"));}
   if(FS47FieldSources::Local(Cause))Need(PulseStanding(Next)==nullptr,TEXT("settled, the next take is clean"));
   J->Stage=EJobStage::Filed;J->bPaid=true;
   TestCause=ECause::None;
@@ -480,9 +495,25 @@ bool FS47FreeformSession::PulseCauseSelfTest(TArray<FString>& Lines)
   const bool bAwayOk=bHeld&&bUp;
   Run(0,true,bHeld,bUp,bShut,Pay,OnTime);
   const bool bHomeOk=!bHeld&&!bUp;
+  Run(3,true,bHeld,bUp,bShut,Pay,OnTime);
+  const bool bFarOk=!bHeld&&!bUp;
   Run(2,false,bHeld,bUp,bShut,Pay,OnTime);
   const bool bNoneOk=!bHeld&&!bUp;
-  Check(bNearOk&&bAwayOk&&bHomeOk&&bNoneOk,TEXT("LATE-CARD: the night watch is held past 04:00 (to 06:30, kept over a save, paid as on time) when field work holds it, and only then: not at SARO, not with no source"));
+  bool bLetGo=false;
+  { // held out at the source, back at SARO by 03:00: let go, and shut at 04:00 as ever
+   FS47FreeformSession S(nullptr);S.Begin(nullptr);S.TestLiveRules();S.TestEveningGate();S.Tutorial=0;S.TestAdvance(86400.);
+   S.WorldClock=86400.+26*3600.;
+   const FString Id=S.FieldSources.Ensure(2,FS47FieldSources::PulseKind,TEXT("shack"),440,930,S.WorldClock-1800);S.FieldSources.SetCause(Id,ECause::Transmitter);
+   S.TestFieldPlace(2);S.StepPulse(.05);
+   FJob* W=S.Work.FindByPredicate([](const FJob& J){return J.Day==2&&NightWatch(J);});
+   const bool bWas=W&&W->bHeldLate;
+   S.WorldClock=86400.+27*3600.;S.TestFieldPlace(0);S.StepPulse(.05);
+   const bool bGone=W&&!W->bHeldLate;
+   S.WorldClock=86400.+28.5*3600.;
+   bLetGo=bWas&&bGone&&W&&S.EveningGated(*W);
+   S.Stop();
+  }
+  Check(bNearOk&&bAwayOk&&bHomeOk&&bFarOk&&bNoneOk&&bLetGo,TEXT("LATE-CARD: the night watch is held past 04:00 (to 06:30, kept over a save, paid as on time) when field work holds it, and only then: out at the source or on the way (1 km), not 3 km off, not at SARO, not with no source; back at SARO before 04:00 the hold is let go"));
  }
  return bOk;
 }

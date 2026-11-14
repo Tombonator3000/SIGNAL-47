@@ -192,7 +192,7 @@ public:
  FS47FieldSources::ECause PulseCauseFor(int32 Night,bool bFirst) const;
  bool PulseRigAt(const FString& PlaceId) const;
  bool PulsePatchLoose() const;
- bool SettlePulse(FS47FieldSources::ECause Cause,const FString& Words);
+ bool SettlePulse(FS47FieldSources::ECause Cause,const FString& Words,const FString& PlaceId=FString());
  FString PulsePacketLine(const FJob& J) const;
  // Each frame: the walkie near the rig, the click under the printer, the late card held for field work.
  void StepPulse(double Dt);
@@ -203,8 +203,9 @@ public:
  // card's own shut, held or not.
  static constexpr double NightWatchHeldCloses=30.5*3600.;
  bool FieldWorkHolds() const;
+ bool AtSaroNow() const; // on SARO's grounds (its area), what lets a hold go before 04:00
  double ShutFor(const FJob& J) const{return NightWatch(J)&&J.bHeldLate?NightWatchHeldCloses:EveningShut(J);}
- // Tests (pure): where the player is for FieldWorkHolds, -1 the world's, 0 at SARO, 1 away, 2 out at a source.
+ // Tests (pure): where the player is for FieldWorkHolds, -1 the world's, 0 at SARO, 1 away 1 km off a source, 2 out at it, 3 away 3 km off.
  void TestFieldPlace(int32 Where){TestPlace=Where;}
  static bool PulseCauseSelfTest(TArray<FString>& Lines);
  // -S47PulseCauseTest: the same extra pulse with each of the three causes in one run, PASS or FAIL per cause, then the game exits

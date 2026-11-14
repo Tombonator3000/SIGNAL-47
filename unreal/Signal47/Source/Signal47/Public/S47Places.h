@@ -209,6 +209,10 @@ public:
  static FString RigFound();
  static FString RigRecord(const FString& Title);
  static FString PatchFound();
+ // The rig's own thing to use (its parts, not the place's): "ff:place:<id>:rig". UseRig unclips it, only there.
+ static FString RigUseId(const FString& Id){return UseId(Id)+TEXT(":rig");}
+ bool UseRig(const FString& Id);
+ static FString RigNearby();
  // Whether the rig's parts are drawn at a place now (the cause test).
  bool RigShown(const FString& Id) const{const FBuilt* B=Built.FindByPredicate([&Id](const FBuilt& X){return X.Id==Id;});return B&&B->RigFrom>=0&&B->bRigOn;}
 private:

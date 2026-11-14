@@ -418,7 +418,7 @@ bool FS47Places::Build()
    }
    UE_LOG(LogTemp,Display,TEXT("S47: place %s stands at road %.0f %.0f%s"),D.Id,B.X,B.Z,bClear?TEXT(""):TEXT(" (no clear ground found: as planned)"));
   }
-  bool bFirst=true;
+  bool bFirst=true;FS47Obj RigObj;
   TArray<FPart> Shapes=PartsOf(D.Kind);
   // D48-20261110: on the first days the windmill shows what was done to it, its head turned toward the bearing from SARO
   if(M->Freeform&&Traced(D.Id,M->Freeform->Seed(),M->Freeform->Day()))
@@ -465,7 +465,8 @@ bool FS47Places::Build()
    {
     // The whole thing can be pointed at, not just its first leg.
     C->SetCollisionEnabled(ECollisionEnabled::QueryOnly);C->SetCollisionResponseToAllChannels(ECR_Ignore);C->SetCollisionResponseToChannel(ECC_Visibility,ECR_Block);C->SetCollisionResponseToChannel(ECC_GameTraceChannel1,ECR_Block);
-    const FS47Obj More=M->Web->ObjAt(M->Web->AdoptNode(C,bSaro?SaroRoot:RoadRoot,Name));if(More)M->Web->MarkUsable(More.I,UseId(D.Id));
+    const FS47Obj More=M->Web->ObjAt(M->Web->AdoptNode(C,bSaro?SaroRoot:RoadRoot,Name));if(More)M->Web->MarkUsable(More.I,bRig?RigUseId(D.Id):UseId(D.Id));
+    if(bRig&&More&&!RigObj)RigObj=More; // trinn 2: the rig's own thing to use
    }
    if(!bRig&&((bMillModel&&(Index<8||(B.TraceFrom>=0&&Index>=B.TraceFrom&&Index<B.TraceFrom+5)))||bShackModel)){C->SetHiddenInGame(true);C->SetCastShadow(false);C->SetCollisionEnabled(ECollisionEnabled::NoCollision);}
    if(!bRig&&bMineModel){C->SetHiddenInGame(true);C->SetCastShadow(false);C->SetCollisionEnabled(ECollisionEnabled::NoCollision);}
@@ -490,6 +491,15 @@ bool FS47Places::Build()
     return FString::Printf(TEXT("%s / look closer"),Def(Id)->Title);};
    I.Use=[this,Guard,Id]{if(Guard.IsValid())Use(Id);};
    I.Examine=I.Label;M->Inter->Add(I);M->Web->MarkUsable(B.Hit.I,I.Id);
+  }
+  if(RigObj)
+  {
+   // FIELD-SOURCES-20261114 trinn 2: the rig is used by itself, never through the place's middle some metres off
+   const FString Id=D.Id;
+   FS47Interactable R;R.Id=RigUseId(D.Id);R.Object=RigObj;R.Range=3;
+   R.Label=[this,Guard,Id]{return Guard.IsValid()&&M&&M->Freeform&&M->Freeform->PulseRigAt(Id)?FString(TEXT("The mast and the box in the brush / look closer")):FString();};
+   R.Use=[this,Guard,Id]{if(Guard.IsValid())UseRig(Id);};
+   R.Examine=R.Label;M->Inter->Add(R);
   }
   Seat(B);Built.Add(B);
  }
@@ -519,7 +529,19 @@ void FS47Places::Seat(FBuilt& B)
   if(FMath::IsFinite(Floor)){Y=Floor;B.bSeated=true;}
  }
  B.Y=Y;
- for(int32 I=0;I<B.Parts.Num();++I)if(auto* C=B.Parts[I].Get())C->SetWorldLocation(S47Three::ToUE(FVector(World.X,Y,World.Z)+B.Local[I]));
+ for(int32 I=0;I<B.Parts.Num();++I)if(auto* C=B.Parts[I].Get())
+ {
+  // FIELD-SOURCES-20261114 trinn 2: the rig stands some metres off the place's middle, each part on its own ground (the player's own
+  // floor where it is measured, as above, otherwise the road's surface; not a line trace, which finds the top of a bush)
+  double PartY=Y;
+  if(B.RigFrom>=0&&I>=B.RigFrom&&!bMotel)
+  {
+   const double Px=World.X+B.Local[I].X,Pz=World.Z+B.Local[I].Z;
+   const double Floor=bSameLand?M->Player->Floor(Px,Pz):0.;
+   PartY=bSameLand&&FMath::IsFinite(Floor)?Floor:Road.Y+S47RoadTerrain::SurfaceY(B.X+B.Local[I].X,B.Z+B.Local[I].Z);
+  }
+  C->SetWorldLocation(S47Three::ToUE(FVector(World.X,PartY,World.Z)+B.Local[I]));
+ }
 }
 bool FS47Places::Drifts(const FString& Id){return Id==TEXT("stake")||Id==TEXT("cairn")||Id==TEXT("trough");}
 bool FS47Places::PartOf(const FString& Kind,int32 Index,FVector& OutAt,FVector& OutSize){const TArray<FPart> P=PartsOf(Kind);if(!P.IsValidIndex(Index))return false;OutAt=P[Index].At;OutSize=P[Index].Size;return true;} // LAND-PLACES-FIXES-20261114
@@ -690,9 +712,8 @@ bool FS47Places::Use(const FString& Id)
   Extra=TEXT("It is not where you noted it. Your record puts it some paces from here, and nothing shows it was dragged.");
   F.RecordEvidence(Moved,FString::Printf(TEXT("Not where I recorded it: %s, some paces off. No drag marks that I can see."),D->Title));
  }
-// FIELD-SOURCES-20261114 trinn 2: the rig, while it stands here: what it is in plain words, and the player unclips it
- if(F.PulseRigAt(Id)&&F.SettlePulse(FS47FieldSources::ECause::Transmitter,RigRecord(D->Title)))
-  Extra+=(Extra.IsEmpty()?FString():TEXT("\n"))+RigFound();
+// FIELD-SOURCES-20261114 trinn 2: the rig, while it stands here, is seen from the place (it is used by itself: UseRig)
+ if(F.PulseRigAt(Id))Extra+=(Extra.IsEmpty()?FString():TEXT("\n"))+RigNearby();
 // N1110 (rhythm, item 12): by day, the place may carry the night's one unexplained trace; said once a day, kept once.
  bool bNews=!Extra.IsEmpty();
  {
@@ -1284,6 +1305,19 @@ FString FS47Places::RigRecord(const FString& Title)
 {
  return FString::Printf(TEXT("At %s, off in the brush: a pipe mast with a wire across the top, coax, an unmarked grey box clicking about once a second, run off a car battery. Nobody about, and no tracks I could follow. I unclipped the battery and the clicking stopped."),*Title);
 }
+FString FS47Places::RigNearby()
+{
+ return TEXT("Off in the brush to the north-west, some way from here, something thin stands up against the sky that was not there before.");
+}
+bool FS47Places::UseRig(const FString& Id)
+{
+ const FDef* D=Def(Id);if(!D||!M||!M->Freeform||!M->Freeform->PulseRigAt(Id))return false;
+ if(!M->Freeform->SettlePulse(FS47FieldSources::ECause::Transmitter,RigRecord(D->Title),Id))return false;
+ if(M->Audio){M->Audio->Beep(2100.f,.012f,.05f);M->Audio->Play(TEXT("small_switch"),.5f);}
+ if(M->UI)M->UI->Toast(RigFound(),9);
+ M->RequestAutosave();
+ return true;
+}
 FString FS47Places::PatchFound()
 {
  return TEXT("Under the printer the feed cable's connector turns in your fingers: loose, the shield ticking against the chassis whenever it shifts. You seat it and screw the collar down tight. The clicking stops.");
@@ -1296,7 +1330,6 @@ void FS47Places::StepPatch()
  // built once, the first time SARO's room is there with the printer in it, and only for a loose cable
  if(bPatchTried||!bLoose||M->Web->Area()!=TEXT("saro")||!M->Web->IsLoaded())return;
  const FVector Printer=M->Web->PropLocation(TEXT("printer"));if(Printer.IsNearlyZero())return;
- bPatchTried=true;
  const int32 SaroRoot=M->Web->Handle(TEXT("ext.group"));if(SaroRoot<0)return;
  auto* Mesh=LoadObject<UStaticMesh>(nullptr,TEXT("/Engine/BasicShapes/Cylinder.Cylinder"));
  auto* Base=LoadObject<UMaterialInterface>(nullptr,TEXT("/Game/Web/Base/M_Web_Lit_Opaque.M_Web_Lit_Opaque"));if(!Mesh||!Base)return;
@@ -1318,7 +1351,7 @@ void FS47Places::StepPatch()
   if(M->UI)M->UI->Toast(PatchFound(),8);
  };
  I.Examine=I.Label;M->Inter->Add(I);if(Obj)M->Web->MarkUsable(Obj.I,I.Id);
- Patch=C;
+ Patch=C;bPatchTried=true; // built: only now, so that a room not ready yet is tried again
  UE_LOG(LogTemp,Display,TEXT("S47: the loose feed cable is under the printer (%.0f %.0f %.0f)"),At.X,At.Y,At.Z);
 }
 bool FS47Places::SelfTest(TArray<FString>& Lines)

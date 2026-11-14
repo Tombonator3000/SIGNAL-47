@@ -584,7 +584,7 @@ bool FS47Happenings::BeginBig(const FString& Variant,bool bForced,FString& Why)
  // are, a record to find, but nothing more comes to them and no second call sends the player there; and it is the night's one
  // pointing-out (FS47FreeformDirector::MayPointOut), so no bearing slip sends the player anywhere else after it.
  if(F->FarmSite)F->FarmSite->YieldTo(TEXT("big_night"));
- if(!bForced&&F->Director&&F->Director->MayPointOut(Night))F->Director->NotePointOut(Night);
+ if(!bForced&&F->Director)F->Director->FillPointOuts(Night); // FIELD-SOURCES-20261114 trinn 2: the whole cap, not one of it
  UE_LOG(LogS47BigNight,Display,TEXT("S47: big night begins day %d %s, %s, in %s%s"),Night,*S47Hap::ClockText(F->Clock()),BigVariantName(BigVar),*M->Web->Area(),bForced?TEXT(", F10"):TEXT(""));
  return true;
 }

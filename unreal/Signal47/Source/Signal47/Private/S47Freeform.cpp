@@ -4133,7 +4133,7 @@ FString FS47FreeformSession::TakenCosts(double SafeClock)
   if(J.Stage==EJobStage::Pointed){J.Stage=EJobStage::New;J.Elapsed=0;++Unpointed;}
   if(J.bGenerated&&J.Day>=2&&J.Stage==EJobStage::New)for(int32 Offset=-1;Offset<=1;++Offset)
   {
-   const double Open=Base+Offset*SecondsPerDay+EveningUp(J),Shut=Base+Offset*SecondsPerDay+EveningShut(J);
+   const double Open=Base+Offset*SecondsPerDay+EveningUp(J),Shut=Base+Offset*SecondsPerDay+ShutFor(J); // trinn 2: a held night watch shuts later
    if(Open<WorldClock&&Shut>SafeClock){++Missed;break;}
   }
  }
@@ -4290,7 +4290,9 @@ bool FS47FreeformSession::RestSuggestedAt(double AtClock,int32 ShiftDay,bool bLi
 bool FS47FreeformSession::NightBeforeGoal()const
 {
  const double Now=FS47FreeformJobs::ShiftClock(FMath::Fmod(FMath::Max(0.,WorldClock),SecondsPerDay));
- if(Now<EveningOpens||Now>=NightWatchCloses)return false;
+ // FIELD-SOURCES-20261114 trinn 2: a night watch held for field work keeps the night ahead of the goal until it shuts
+ const bool bHeld=Work.ContainsByPredicate([](const FJob& J){return J.bHeldLate&&J.Stage==EJobStage::New;});
+ if(Now<EveningOpens||Now>=(bHeld?NightWatchHeldCloses:NightWatchCloses))return false;
  return Work.ContainsByPredicate([](const FJob& J){return J.bGenerated&&J.CaseTest<0&&J.Day>=2&&J.Stage!=EJobStage::Filed&&!J.bDuplicateRejected;});
 }
 bool FS47FreeformSession::NightWatchOpen(double& UpHours,double& SuggestedHours)const

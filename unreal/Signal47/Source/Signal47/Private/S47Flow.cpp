@@ -1583,7 +1583,7 @@ namespace S47FlowNotebook
 					double At = Base + FS47FreeformSession::EveningUp(J);
 					if (At <= Now) At += 86400.;
 					if (At >= Base + 32 * 3600.) continue; // not before 08:00: not tonight's
-					C.Up = At; C.Shut = At - FS47FreeformSession::EveningUp(J) + FS47FreeformSession::EveningShut(J);
+					C.Up = At; C.Shut = At - FS47FreeformSession::EveningUp(J) + F.ShutFor(J);
 					In.Cards.Add(C);
 				}
 			}
