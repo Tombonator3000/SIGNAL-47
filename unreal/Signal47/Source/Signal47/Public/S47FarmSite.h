@@ -15,6 +15,7 @@ class ULocalFogVolumeComponent;
 struct FS47EventPlace;
 struct FS47Truck;
 enum class ES47Clip : uint8;
+namespace S47Cast{struct FGround;}
 
 // Freeform only: what the lights leave behind until the next morning, at the farm or a place in town. Pressed
 // ground, a low local haze and an occasional sound from that spot; looking closer keeps a field record.
@@ -110,6 +111,9 @@ public:
  // The second look the note asks for: what the marks are by daylight, the morning after. 0 ordinary, 1 undecided, 2 strange;
  // fixed by the game, the place and the day, so looking again never changes it.
  FString DaylightId() const;
+ // PLASTER-CAST-20261114 (S47PlasterCast.h): while the marks stand and are drawn (not raked, not a field visit's open ground), one of
+ // the nine pressed marks, and the prints of what came to them (MarksBy) in the middle, as ground a cast can be poured in.
+ void CastGround(TArray<S47Cast::FGround>& Out) const;
  static int32 DaylightRead(int32 Seed,const FString& InPlace,int32 Day);
  static FString DaylightText(int32 Read,bool bFarm);
  static bool ByDaylight(double Clock);

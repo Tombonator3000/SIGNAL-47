@@ -12,6 +12,7 @@ class FS47Calm;
 class UStaticMeshComponent;
 class UPointLightComponent;
 class UPrimitiveComponent;
+namespace S47Cast{struct FGround;}
 struct FS47MapView;
 struct FS47RhythmNow;
 struct FS47EventPlace;
@@ -339,6 +340,10 @@ public:
  // D48-20261110: what the camera may find among the drawn props of this area: its kind, the box round its drawn parts (UE) and those parts.
  struct FPhotoSubject{FString Kind;FBox Box=FBox(ForceInit);TArray<const UPrimitiveComponent*> Parts;};
  void PhotoSubjects(TArray<FPhotoSubject>& Out) const;
+ // PLASTER-CAST-20261114 (S47PlasterCast.h): what out on the land here a cast can be poured in, while the site stands: the prints
+ // off the shoulder (one of the fours, or a long narrow one), the pressed feet of a landing's ring (not one the military raked),
+ // the cattle's hoof prints running out of their ring. In this area's scene; the clock each is gone by is the site's own.
+ void CastGround(TArray<S47Cast::FGround>& Out) const;
 private:
  US47Main* M=nullptr;
  TSharedPtr<uint8> Life;
