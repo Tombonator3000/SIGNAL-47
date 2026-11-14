@@ -82,15 +82,21 @@ void SS47Title::Construct(const FArguments& InArgs)
 	Items.Add({ TEXT("SETTINGS"), true, [this] { if (O.OnSettings) O.OnSettings(); } });
 	if (O.OnDev) Items.Add({ TEXT("DEVELOPER"), true, [this] { if (O.OnDev) O.OnDev(); } });
 	if (O.OnQuit) Items.Add({ TEXT("QUIT"), true, [this] { if (O.OnQuit) O.OnQuit(); } });
+	BackSel = Items.Num() - 1;
+	// DEV TOY (Tom 15 Nov): the F10 wave shooter, set apart below the ordinary lines. It saves nothing.
+	const int32 DevWavesAt = O.OnDevWaves ? Items.Num() : -1;
+	if (O.OnDevWaves) Items.Add({ TEXT("WAVES (DEV)"), true, [this] { if (O.OnDevWaves) O.OnDevWaves(); } });
 	Sel = Items[0].bUsable ? 0 : 1;
 
 	TSharedRef<SVerticalBox> Menu = SNew(SVerticalBox);
 	for (int32 i = 0; i < Items.Num(); ++i)
 	{
-		Menu->AddSlot().AutoHeight().Padding(0, 0, 0, 6 * U)
+		const bool bDevLine = i == DevWavesAt;
+		Menu->AddSlot().AutoHeight().Padding(0, bDevLine ? 26 * U : 0.f, 0, 6 * U)
 		[
-			SNew(SS47MenuItem).Label(Items[i].Label).Px(42).Spacing(2).Pad(FMargin(15, 4, 18, 4)).bArrow(true)
-			.Meta(i == 0 ? O.Cont.ToUpper() : FString())
+			SNew(SS47MenuItem).Label(Items[i].Label).Px(bDevLine ? 30 : 42).Spacing(2).Pad(FMargin(15, 4, 18, 4)).bArrow(true)
+			.Color(bDevLine ? TOptional<FLinearColor>(Amber()) : TOptional<FLinearColor>())
+			.Meta(i == 0 ? O.Cont.ToUpper() : bDevLine ? FString(TEXT("DEV TOY · NOTHING IS SAVED")) : FString())
 			.Selected_Lambda([this, i] { return Sel == i && !bGated; })
 			.Usable(Items[i].bUsable)
 			.OnHover([this, i] { Sel = i; })
@@ -163,8 +169,8 @@ void SS47Title::Construct(const FArguments& InArgs)
 			SNew(SBox).Visibility_Lambda(MenuVis)
 			[
 				S47MenusLocal::InputHints(
-					{ { TEXT("UP DOWN"), TEXT("SELECT"), nullptr }, { TEXT("ENTER"), TEXT("CONFIRM"), [this] { Choose(); } }, { TEXT("ESC"), TEXT("BACK"), [this] { Sel = Items.Num() - 1; } } },
-					{ { TEXT("D-PAD"), TEXT("SELECT"), nullptr }, { TEXT("A"), TEXT("CONFIRM"), [this] { Choose(); } }, { TEXT("B"), TEXT("BACK"), [this] { Sel = Items.Num() - 1; } } })
+					{ { TEXT("UP DOWN"), TEXT("SELECT"), nullptr }, { TEXT("ENTER"), TEXT("CONFIRM"), [this] { Choose(); } }, { TEXT("ESC"), TEXT("BACK"), [this] { Sel = BackSel; } } },
+					{ { TEXT("D-PAD"), TEXT("SELECT"), nullptr }, { TEXT("A"), TEXT("CONFIRM"), [this] { Choose(); } }, { TEXT("B"), TEXT("BACK"), [this] { Sel = BackSel; } } })
 			]
 		]
 		+ SOverlay::Slot().HAlign(HAlign_Right).VAlign(VAlign_Bottom).Padding(Pad(0, 0, 40, 28))
@@ -308,7 +314,7 @@ FReply SS47Title::OnKeyDown(const FGeometry& G, const FKeyEvent& E)
 	if (K == EKeys::Down || K == EKeys::S || K == EKeys::Gamepad_DPad_Down) { Move(1); return FReply::Handled(); }
 	if (K == EKeys::Enter || K == EKeys::SpaceBar || K == EKeys::Gamepad_FaceButton_Bottom) { Choose(); return FReply::Handled(); }
 	// Escape: to Quit (a second Escape does not quit by itself)
-	if (K == EKeys::Escape || K == EKeys::Gamepad_FaceButton_Right) { Sel = Items.Num() - 1; return FReply::Handled(); }
+	if (K == EKeys::Escape || K == EKeys::Gamepad_FaceButton_Right) { Sel = BackSel; return FReply::Handled(); }
 	return FReply::Unhandled();
 }
 

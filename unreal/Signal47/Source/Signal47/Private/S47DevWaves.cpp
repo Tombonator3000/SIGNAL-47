@@ -142,6 +142,19 @@ namespace S47DevWavesLocal
  inline double Rnd(){return double(FMath::FRand());}
  inline double Rnd(double A,double B){return A+(B-A)*double(FMath::FRand());}
 
+ // -S47DevWaves=play: a person plays (no bot): the title's WAVES (DEV) line relaunches a Freeform test run with this, and the shooter
+ // starts as soon as the night is in the player's hands. Never in a self-test.
+ bool PlayFlag()
+ {
+  static const bool bPlay=[]
+  {
+   const TCHAR* Cmd=FCommandLine::Get();
+   FString V;
+   return FParse::Value(Cmd,TEXT("S47DevWaves="),V)&&V.Equals(TEXT("play"),ESearchCase::IgnoreCase)&&!FParse::Param(Cmd,TEXT("S47SelfTest"));
+  }();
+  return bPlay;
+ }
+
  bool AutoFlag()
  {
   // (the command line does not change: read once, not every frame)
@@ -161,7 +174,7 @@ namespace S47DevWavesLocal
   const TCHAR* Cmd=FCommandLine::Get();
   FString Dir;
   if(FParse::Param(Cmd,TEXT("S47SelfTest"))||FParse::Value(Cmd,TEXT("S47DevSweep="),Dir)||FParse::Value(Cmd,TEXT("S47DevEventsContract="),Dir)||FParse::Value(Cmd,TEXT("S47DevProof="),Dir)||FParse::Value(Cmd,TEXT("S47ShotStills="),Dir))return true;
-  if(AutoFlag())return false;
+  if(AutoFlag()||PlayFlag())return false;
   return FApp::IsUnattended()||FParse::Param(Cmd,TEXT("unattended"))||FParse::Param(Cmd,TEXT("S47SmokeTest"));
  }
 
@@ -1982,11 +1995,12 @@ void FS47DevWaves::StepAuto(double Dt)
 {
  static bool bDone=false;
  static double Waited=0,Told=0;
- if(bDone||!S47DevWavesLocal::AutoFlag()||!M)return;
+ const bool bPlay=S47DevWavesLocal::PlayFlag();
+ if(bDone||!(S47DevWavesLocal::AutoFlag()||bPlay)||!M)return;
  if(Running()){bDone=true;return;}
  Waited+=FMath::Clamp(Dt,0.,.1);
  if(Waited<4.)return;
- if(Waited>70.){bDone=true;UE_LOG(LogS47DevWaves,Warning,TEXT("S47: dev wave shooter: -S47DevWaves=auto gave up: %s"),*WhyNot());return;}
+ if(Waited>(bPlay?600.:70.)){bDone=true;UE_LOG(LogS47DevWaves,Warning,TEXT("S47: dev wave shooter: -S47DevWaves=auto gave up: %s"),*WhyNot());return;}
  // (a sheet the night put in front of the player is put down: nobody is there to read it)
  if(M->Mode==US47Main::EMode::Play&&M->ModalOpen()&&M->UI){M->UI->Close();return;}
  const FString Why=WhyNot();
