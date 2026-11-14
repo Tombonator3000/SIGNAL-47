@@ -207,7 +207,7 @@ def cmd_merge(a):
     if frozen:
         return refuse('låst leveranse (freeze.json uten installed.json): ' + ', '.join(frozen))
     try:
-        if git(repo, 'status', '--porcelain'):
+        if git(repo, 'status', '--porcelain', '--untracked-files=no'):
             return refuse('hovedkopien er ikke ren')
         cur = git(repo, 'rev-parse', '--abbrev-ref', 'HEAD')
         if cur != a.into:
@@ -224,14 +224,14 @@ def cmd_merge(a):
         print('  budsjett %s: %s' % (task, budget_state(task) or 'ikke satt'))
         print('  ved FAIL: reset --hard %s ; rapport i %s ; push: %s' % (head[:10], d, a.push))
         return 0
-    if budget_state(task):
-        budget_tick(task)
     r = subprocess.run(['git', '-C', repo, 'merge', '--no-ff', '-m', 'Flett %s (flettegate)' % a.branch, a.branch],
                        capture_output=True, text=True)
     if r.returncode:
         subprocess.run(['git', '-C', repo, 'merge', '--abort'], capture_output=True)
         return refuse('flettekonflikt: ' + (r.stdout + r.stderr).strip()[:300])
     merge_commit = git(repo, 'rev-parse', 'HEAD')
+    if budget_state(task):
+        budget_tick(task)  # a round is a real build and test run, not a refusal
     rep['merge_commit'] = merge_commit
     os.makedirs(os.path.join(d, 'logs'), exist_ok=True)
     stop = time.time() + a.budget_min * 60 if a.budget_min else None
