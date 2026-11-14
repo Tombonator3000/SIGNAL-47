@@ -5,6 +5,7 @@
 #include "S47LandWindmill.h"
 #include "S47LandLineShack.h"
 #include "S47LandMine.h"
+#include "S47LandCairn.h"
 #include "S47Inter.h"
 #include "S47Legs.h"
 #include "S47OpenLand.h"
@@ -86,6 +87,22 @@ namespace S47LandPlaceShotLocal
   {TEXT("shack-c6-stones"),0,-4.2,3.6,-2.4,.3,1.8,45,0,1},
   {TEXT("shack-c7-lamp-window"),0,-16,.75,-2.4,1.375,.75,35,2,2},
  };
+ // LAND-PLACES-CAIRN-20261114, -S47LandPlaceShotTest=cairn: the cairn on the rise (where it stands today: it drifts), its front facing
+ // the array (az 26). Its line comes from the array's side, the far ones from the farm's (az 64) unless -S47LandPlaceAz/-FarAz say
+ // otherwise. Pose: 0 as the game has it, 1 the top stone off and the can shown, 2 the loose stones gone (the ring is out).
+ const FView CairnViews[]={
+  {TEXT("cairn-d0006"),6,0,0,0,.9,0,70,0,0},
+  {TEXT("cairn-d0040"),40,0,0,0,1.,0,70,0,0},
+  {TEXT("cairn-d0300"),300,0,0,0,1.,0,70,0,0},
+  {TEXT("cairn-d1000"),1000,0,0,0,1.,0,70,0,0},
+  {TEXT("cairn-c1-front"),0,.96,-1.98,0,.75,0,62,0,0},
+  {TEXT("cairn-c2-top-off-can"),0,.53,-1.08,-.02,1.05,.04,55,1,0},
+  {TEXT("cairn-c3-stones-gaps"),0,1.65,.55,0,.6,0,45,0,1},
+  {TEXT("cairn-c4-post-tag"),0,.96,-1.98,-.19,1.62,.18,28,0,1},
+  {TEXT("cairn-c5-from-reyes-tag"),0,4,3,0,.8,0,60,0,0},
+  {TEXT("cairn-c6-foot-ring-out"),0,-1.6,1.9,0,.3,0,55,2,1},
+ };
+ const FView CairnUseTop={TEXT("cairn-use-top"),0,.88,-1.8,0,1.28,0,55,0,0};
  const FView ShackUseDoor={TEXT("shack-use-door"),0,-3.9,-.4,-2.685,1.2,-.91,60,0,0};
 }
 
@@ -98,8 +115,8 @@ void FS47FreeformTest::StepLandPlaceShots(double Dt)
  auto& F=*M->Freeform;US47World& W=*M->World;
  static FString Dir;static TArray<double> Hours;static double LineAz=195,FarAz=285;static bool bSeatHeld=false,bSeatGood=true;
  static FString Which;if(Which.IsEmpty())FParse::Value(FCommandLine::Get(),TEXT("S47LandPlaceShotTest="),Which);
- const bool bFarm=Which==TEXT("farmmill"),bShack=Which==TEXT("line_shack"),bMine=Which==TEXT("mine");
- const TCHAR* const PlaceId=bShack?TEXT("shack"):bMine?TEXT("mine"):TEXT("windmill");
+ const bool bFarm=Which==TEXT("farmmill"),bShack=Which==TEXT("line_shack"),bMine=Which==TEXT("mine"),bCairn=Which==TEXT("cairn");
+ const TCHAR* const PlaceId=bShack?TEXT("shack"):bMine?TEXT("mine"):bCairn?TEXT("cairn"):TEXT("windmill");
  if(Dir.IsEmpty())
  {
   if(!FParse::Value(FCommandLine::Get(),TEXT("S47ShotDir="),Dir))Dir=Root/TEXT("landplace");
@@ -108,12 +125,13 @@ void FS47FreeformTest::StepLandPlaceShots(double Dt)
   TArray<FString> Bits;List.ParseIntoArray(Bits,TEXT(","));for(const FString& B:Bits)Hours.Add(FCString::Atod(*B));
   if(bShack)LineAz=250;
   if(bMine){LineAz=70;FarAz=60;}   // (the mine: from the highway's side)
+  if(bCairn){LineAz=S47LandCairn::FaceAz;FarAz=64;}   // (the cairn: its front from the array's side; far off from the farm's)
   FParse::Value(FCommandLine::Get(),TEXT("S47LandPlaceAz="),LineAz);
   FParse::Value(FCommandLine::Get(),TEXT("S47LandPlaceFarAz="),FarAz);
  }
  double Mx=146,Mz=214;if(!bFarm&&!F.Places->Spot(PlaceId,Mx,Mz))return;
- const FView* const Set=bShack?ShackViews:bMine?MineViews:bFarm?FarmViews:Views;
- const int32 SetCount=bShack?int32(UE_ARRAY_COUNT(ShackViews)):bMine?int32(UE_ARRAY_COUNT(MineViews)):bFarm?int32(UE_ARRAY_COUNT(FarmViews)):ViewCount;
+ const FView* const Set=bShack?ShackViews:bMine?MineViews:bCairn?CairnViews:bFarm?FarmViews:Views;
+ const int32 SetCount=bShack?int32(UE_ARRAY_COUNT(ShackViews)):bMine?int32(UE_ARRAY_COUNT(MineViews)):bCairn?int32(UE_ARRAY_COUNT(CairnViews)):bFarm?int32(UE_ARRAY_COUNT(FarmViews)):ViewCount;
  auto ToHour=[&](double Hour){const double Want=FMath::Fmod(Hour*3600.,86400.),Now=FMath::Fmod(F.Clock(),86400.);F.TestAdvance(FMath::Fmod(Want-Now+86400.,86400.));};
  auto Pose=[&](const FView& V)
  {
@@ -140,6 +158,7 @@ void FS47FreeformTest::StepLandPlaceShots(double Dt)
   const double DX=TX-EX,DZ=TZ-EZ,DY=PlaceY+V.TY-(P.FloorY+P.Eye);
   P.Yaw=S47OpenLand::Turned(TEXT("road"),Leg,FMath::Atan2(-DX,-DZ));P.Pitch=FMath::Clamp(FMath::Atan2(DY,FVector2D(DX,DZ).Size()),-1.3,1.3);P.Fov=V.Fov;
   if(bShack)S47LandLineShack::DevPose(V.Pose!=0,V.Pose==3?S47LandLineShack::DoorAjar:S47LandLineShack::DoorOpen,V.Pose==2?1.f:0.f,V.Pose==1);
+  else if(bCairn)S47LandCairn::DevPose(V.Pose!=0,V.Pose==1,V.Pose==1,V.Pose!=2);
   else if(!bMine)S47LandWindmill::DevPose(V.Pose==1||V.Pose==2,V.Pose==1,V.Pose==1,V.Pose==2);
  };
  // what the eye's ray finds to use, as the game picks it
@@ -154,8 +173,8 @@ void FS47FreeformTest::StepLandPlaceShots(double Dt)
  {
   const auto Done=[&]
   {
-   FS47Sky::DevMoon=FS47Sky::FDevMoon();S47LandWindmill::DevPose(false,false,false,false);S47LandLineShack::DevPose(false,0,0.f,false);
-   if(!Check(bSeatGood,bShack?TEXT("the line shack's model is placed and seated on the drawn ground (or the old shapes are shown)"):bMine?TEXT("the mine's model is placed and seated on the drawn ground (or the old shapes are shown)"):TEXT("the windmill's model is placed and seated on the drawn ground (or the old shapes are shown)")))return;
+   FS47Sky::DevMoon=FS47Sky::FDevMoon();S47LandWindmill::DevPose(false,false,false,false);S47LandLineShack::DevPose(false,0,0.f,false);S47LandCairn::DevPose(false,false,false,true);
+   if(!Check(bSeatGood,bCairn?TEXT("the cairn's model is placed and seated on the drawn ground (or the old shapes are shown)"):bShack?TEXT("the line shack's model is placed and seated on the drawn ground (or the old shapes are shown)"):bMine?TEXT("the mine's model is placed and seated on the drawn ground (or the old shapes are shown)"):TEXT("the windmill's model is placed and seated on the drawn ground (or the old shapes are shown)")))return;
    Finish(true,FString::Printf(TEXT("land place %s: %d views at %d hours in %s"),*Which,SetCount,Hours.Num(),*Dir));
   };
   if(bShack)
@@ -180,6 +199,28 @@ void FS47FreeformTest::StepLandPlaceShots(double Dt)
    if(Stage==9004){if(!Check(S47LandLineShack::DoorOpenK()<.05,TEXT("used again, the door is pulled to")))return;S47LandLineShack::Lamp(1.f);Go(9005,.2);return;}
    if(Stage==9005){if(!Check(S47LandLineShack::LampNow()>.9,TEXT("shack_lamp's step lights the lantern")))return;Go(9006,1.5);return;}
    if(!Check(S47LandLineShack::LampNow()<.05,TEXT("with no more steps from shack_lamp the lantern goes out by itself")))return;
+   Done();return;
+  }
+  if(bCairn)
+  {
+   // the cairn used as a player uses it: E on the top stone lifts it off and sets it down beside the cairn, and E sets it back
+   if(!S47LandCairn::Available()){Done();return;}
+   if(Stage==9000){S47LandCairn::DevPose(false,false,false,true);Pose(CairnUseTop);S47LandCairn::DevPose(false,false,false,true);Go(9001,2.5);return;}
+   if(Stage==9001)
+   {
+    const FString Id=Picked();
+    UE_LOG(LogTemp,Display,TEXT("S47 land place shots: at the cairn's top the eye finds %s: %s"),*Id,*M->Inter->LabelOf(Id));
+    if(!Check(Id==TEXT("ff:cairn:top")&&M->Inter->LabelOf(Id).Contains(TEXT("lift it off")),TEXT("aimed at the top stone, E offers to lift it off")))return;
+    M->Inter->UseId(Id);Go(9002,1.6);return;
+   }
+   if(Stage==9002)
+   {
+    if(!Check(S47LandCairn::CapOff()>.95&&M->Inter->LabelOf(TEXT("ff:cairn:top")).Contains(TEXT("set it back")),TEXT("used, the top stone is off beside the cairn and E offers to set it back")))return;
+    FScreenshotRequest::RequestScreenshot(Dir/TEXT("cairn-f1-top-stone-lifted.png"),false,false);
+    Go(9003,.8);return;
+   }
+   if(Stage==9003){M->Inter->UseId(TEXT("ff:cairn:top"));Go(9004,1.6);return;}
+   if(!Check(S47LandCairn::CapOff()<.05,TEXT("used again, the top stone is set back")))return;
    Done();return;
   }
   if(bMine)
@@ -269,7 +310,7 @@ void FS47FreeformTest::StepLandPlaceShots(double Dt)
  {
   // the player stands at it: the place has measured its ground, and the model has followed
   bSeatHeld=true;
-  TArray<FString> Lines;const bool bGood=bFarm||(bShack?S47LandLineShack::Audit(M,Lines,true):bMine?S47LandMine::Audit(M,Lines,true):S47LandWindmill::Audit(M,Lines,true));
+  TArray<FString> Lines;const bool bGood=bFarm||(bShack?S47LandLineShack::Audit(M,Lines,true):bCairn?S47LandCairn::Audit(M,Lines,true):bMine?S47LandMine::Audit(M,Lines,true):S47LandWindmill::Audit(M,Lines,true));
   for(const FString& L:Lines)UE_LOG(LogTemp,Display,TEXT("S47 land place shots: %s"),*L);
   bSeatGood=bGood;   // (held at the end: the pictures are taken either way)
  }
