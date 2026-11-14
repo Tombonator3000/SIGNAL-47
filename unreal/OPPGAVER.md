@@ -2,6 +2,18 @@
 
 **Status: Gjeldende** · Denne filen fører eierskap, filansvar og tunge kjørevinduer. Samlet [status](../Docs/Active/STATUS.md), [TODO](../Docs/Active/TODO.md) og [beslutninger](../Docs/Active/DECISIONS.md) oppdateres i Docs/Active.
 
+## Agentskift 14. november fra ca. 16:45, Claude Code (FIELD-SOURCES og feltet)
+
+Tom ca. 16:40: «Sett agenter Harness på oppgavene, samme type instruksjoner som nattarbeid planen.» Kopier: `~/SIGNAL-47` (Claude, `claude/freeform-20261112`, koordinator, fletting, bygg, prøver, installasjon) og høyst tre agent-worktrees. Motoren og Blender på omgang via `q.py`; ingen commit i hovedkopien mens en leveranse er låst (freeze til install). Sperre mot hvile aktiv. Disk 108 GB.
+
+| Agent | Oppgave | Eier (filer) |
+| --- | --- | --- |
+| A | FIELD-SOURCES trinn 1: kilderegister uten endret oppførsel | Ny `S47FieldSources.*`; `SourceId`-felt i S47Freeform, S47Places, S47Happenings, S47FreeformDirector, S47FreeformObservation, S47Witness |
+| B | De små grå på egne ærend på SARO | Ny `S47GreyErrand.*`; krok i S47Main/S47HUD; egen hendelse i begge director-filene (bare egen oppføring) |
+| C | Jakt i feltet: søk der spilleren sist ble sett, mister sporet ved brutt sikt | S47FarmSite, S47RoswellBrain og vesenenes hjerne-/jaktkode; ikke filene til A |
+
+Rekkefølge: d73 (landstedene og gruva i fjellet) installeres først; så flettes A, B og C én om gangen med bygg, selvtest, regresjon og leser; deretter trinn 2 og 3.
+
 ## TODO-skift 14. november fra ca. 13:00, Claude Code
 
 Tom ca. 12:50: «Kjør igjennom resten av todo når du er ferdig.» Kopier: `~/SIGNAL-47` (Claude, `claude/freeform-20261112`, koordinator, bygg, prøver og installasjon); høyst to agent-worktrees om gangen (grensen på fire). Motoren og Blender på omgang via `q.py`, aldri mens Toms spill kjører. Sperre mot hvile aktiv. Disk 121 GB etter at d69s pakkefiler ble pensjonert (d72, d71 og d70 beholdes). Rekkefølge: d72 installeres først, så TODO etter milepæl (sortert av en leser), med landstedene etter [planen](../Docs/Active/Guides/ART_HARNESS_PLAN_20261114.md).
