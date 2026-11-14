@@ -335,6 +335,7 @@ void FS47FreeformSession::StepPulseCauseTest(double Dt)
   if(PulseTestAge>120&&(!M||!M->Web||!M->Web->IsLoaded()||!Places||!Director))
   {UE_LOG(LogTemp,Display,TEXT("S47: pulse cause test FAIL: no loaded world, places or director after 120 seconds (needs a Freeform game)"));PulseTestStage=9;FPlatformMisc::RequestExitWithStatus(false,1);return;}
   if(PulseTestAge<4||!M||!M->Web||!M->Web->IsLoaded()||!Places||!Director)return;
+  if(!SourcesLive()&&!(M->Flow&&M->Flow->StoryNight()))TestLiveRules(); // a command-line run is a developer run: the test asks for the real rules itself
   if(!SourcesLive()){UE_LOG(LogTemp,Display,TEXT("S47: pulse cause test FAIL: needs a Freeform game with its own rules (not Story, not a developer fixture)"));PulseTestStage=9;FPlatformMisc::RequestExitWithStatus(false,1);return;}
   TestAdvance(4*86400.); // past the first nights' authored line and the first big night
   PulseTestStage=1;return;
