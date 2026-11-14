@@ -78,6 +78,16 @@ Det er en reell fare for at et vesen oppdager spilleren under undersøkelsen. Av
 
 Ved spillprøving skal minst to ulike typer kunne fotograferes gjennom vanlige feltmøter. Prøven skal dekke både dokumentasjon med vellykket retrett og et møte der spilleren kan bli oppdaget og bortført. Bildene som leveres, skal stamme fra faktiske observasjoner.
 
+## Jakt i feltet og nattlige besøk på SARO
+
+Et vesen som oppdager spilleren ute i feltet, kan begynne å jakte. Det skal kunne følge det vesenet faktisk så eller hørte, søke der spilleren sist ble oppdaget og miste sporet når spilleren kommer seg unna. Tilgjengelig skjul og retrett skal gi reelle valg. Forfølgelsen kan ende i bortføring og tapt tid.
+
+Gjentatte aktive skanninger eller undersøkelser av samme kilde eller fenomen kan øke sjansen for et senere besøk på SARO. Besøket kan ende i sabotasje av utstyr eller bortføring. Sabotasje skal kunne merkes på det berørte utstyret og gi spilleren noe konkret å undersøke og utbedre. Sjansen og reaksjonen følger fenomenet og situasjonen. Terskler og hyppighet må prøves i spill.
+
+Små grå Roswell-aliens kan også dukke opp på SARO enkelte netter uavhengig av skanningene. De kan være nysgjerrige, bevege seg rundt bygget og undersøke det de finner. Spilleren kan observere eller dokumentere besøket. Tidspunkt og forløp kan variere mellom gjennomspillinger.
+
+Spillprøven skal dekke en faktisk feltjakt med mulighet for retrett, et besøk på SARO som kan spores tilbake til gjentatte aktive undersøkelser, og et uavhengig besøk fra de små grå. Prøv både sabotasje og bortføring som mulige utfall av et besøk utløst av undersøkelser.
+
 ## Signalene må åpne feltet
 
 | Avvik | Mulige årsaker | Nyttig feltarbeid |
