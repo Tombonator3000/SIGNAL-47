@@ -1,0 +1,33 @@
+{
+  "version": 1,
+  "id": "attention_visit_tall",
+  "name": "Something tall comes to the station, meaning harm",
+  "notes": "ATTENTION-KINDS-20261114. Played by FS47Attention (S47Attention.cpp) when the visit at SARO is the tall one's: it has been provoked over and over (its own number at ProvokedAt or more, and the highest), from three in the morning. Its signs come first, as the code times them: slow heavy steps on the roof (RoofAt, 4 s), something tall at the window (WindowAt, 14 s), then the mains go (ScaryCutAt, 24 s; the code cuts them). The code looks for the player when the mains are out, as for any visit: inside with power it holds and goes. Words: {clock} {day}.",
+  "enabled": true,
+  "gates": {
+    "tier": "full",
+    "areas": [
+      "saro"
+    ]
+  },
+  "beats": [
+    { "at": 0, "do": "silence", "secs": 16, "level": 0.02 },
+    { "at": 0.5, "do": "tone", "hz": 38, "secs": 10, "gain": 0.03, "wave": "sine" },
+    { "at": 0, "do": "light", "kind": "gear", "strength": 0.5, "secs": 12 },
+    { "at": 2, "do": "line", "who": "dale", "text": "Station, Dale. Every light on my place just dimmed at once. Get inside and keep yours on. Stay off the windows. Over." },
+    { "at": 4, "do": "sound", "sound": "thudSoft", "pos": [ -5, 4.4, 3 ], "gain": 0.65, "rate": 0.5 },
+    { "at": 6.3, "do": "sound", "sound": "thudSoft", "pos": [ -3.5, 4.4, 2 ], "gain": 0.7, "rate": 0.48 },
+    { "at": 8.6, "do": "sound", "sound": "thudSoft", "pos": [ -2, 4.4, 1 ], "gain": 0.7, "rate": 0.45 },
+    { "at": 9.5, "do": "thought", "text": "Something heavy on the roof. Slow. It's walking up there.", "if": [ "indoors" ] },
+    { "at": 9.5, "do": "thought", "text": "Something heavy is walking on the roof. Slowly.", "if": [ "outdoors" ] },
+    { "at": 14, "do": "sound", "sound": "thudSoft", "gain": 0.4, "rate": 0.35 },
+    { "at": 16, "do": "thought", "text": "Something is standing at the window. Tall. The top of it is past the frame.", "if": [ "indoors" ] },
+    { "at": 16, "do": "thought", "text": "Something tall by the window. Taller than the door. Don't look at it.", "if": [ "outdoors" ] },
+    { "at": 21, "do": "thought", "text": "The lights are humming. It's going for the power." },
+    { "at": 24, "do": "light", "kind": "gear", "strength": 1.0, "secs": 45 },
+    { "at": 24, "do": "tv", "strength": 0.9, "secs": 30 },
+    { "at": 25, "do": "evidence", "key": "attention_visit_tall_d{day}", "text": "At {clock} something walked slowly over the station roof and then stood at the window, taller than the frame. Then the mains went." },
+    { "at": 32, "do": "thought", "text": "Keep the lights on. Stay inside.", "if": [ "in_saro" ] },
+    { "at": 32, "do": "thought", "text": "I need to get inside. Now.", "if": [ "outdoors" ] }
+  ]
+}

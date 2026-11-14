@@ -44,7 +44,25 @@ class US47Main;
 //   the generator  loud: while it runs in the warning hours it adds GenPerSec, heard out there as a long look is, and says so once a
 //                  night at SARO. Until the county crew comes (SkyFaultMinutes) that nears a visit from the sabotage's level, not past it.
 //   neither        the county crew restores the feeder as before.
-// Saved under "attention" (all keys optional; an older save starts at nothing). Nothing of a visit under way is saved.
+// ATTENTION-KINDS-20261114 (TODO FIELD-SOURCES «Senere: oppmerksomhet per fenomen med skumlere besøk ved provokasjon»; Tom 14 November:
+// «Andre aliens kan komme med skumlere hensikt ved gjentatte provokasjoner mot dem»). Beside the one number, a small one for each kind
+// the game already tells apart (S47Dossier's kinds, S47AlienKinds' tempers): the small ones, the low one, the tall one, and the lights
+// (the far two and every light out there no body is known for). The same deeds raise it when they are aimed at that kind, by the same
+// points (the one number rises as before): the stare and the lamp on a body of it (FS47Omen's ids, S47Dossier::KindOfOmen), closing on
+// it, going back into its marks (the site's visitor, FS47FarmSite::VisitKind; a landing ring is the lights'), a new photograph of it
+// (S47Dossier::ClaimKind), an anomalous card (the take carries the night's lean, S47AlienKinds::NightLean) and the same card again. A deed
+// with no known kind (the generator, an instrument card) raises only the one number. Each falls as the one does; none above it.
+//   the visit   who comes is the one most bothered (LeadOf; below LeadMin, nobody in particular: as before). The small ones come curious,
+//               as before. The low one or the tall one, at ProvokedAt or more, comes meaning harm (VisitorFor): its own signs first
+//               (attention_visit_low / _tall: the steps on the roof, something at the window, ScaryCutAt seconds before the mains go),
+//               then the existing way, the taker its own (FS47Taken: ES47Taker::Crab, ES47Taker::Tall). Never over the night's one
+//               danger (FS47FreeformDirector::DangerTonight, BigThingToday; FS47Taken's own rhythm gate stays): then the small ones come
+//               instead, who come besides it. The tall one waits for three in the morning (its hour, S47AlienKinds). The way out is
+//               the same: inside with power it holds and goes.
+//   sabotage    follows the one most bothered (PickSabFor): the small ones tamper with the lamp or the truck, the tall one takes the
+//               mains; otherwise the draw. Never the kind before, never what cannot be done.
+// Saved under "attention" (all keys optional; an older save starts at nothing; "kinds": {"small", "low", "tall", "lights"}, optional, an
+// older save's are 0). Nothing of a visit under way is saved.
 class SIGNAL47_API FS47Attention
 {
 public:
@@ -102,6 +120,30 @@ public:
  // The warning scripts, in turn; the last is a thought and plays anywhere.
  static const TArray<FString>& WarnScripts();
 
+ // ---- ATTENTION-KINDS-20261114: the number per kind (pure) ----
+ enum class EKind : uint8 { Small, Low, Tall, Lights, Num };
+ static constexpr int32 KindN=int32(EKind::Num);
+ // Below LeadMin nobody in particular leads; the low one and the tall one come meaning harm from ProvokedAt (of theirs).
+ static constexpr double LeadMin=5,ProvokedAt=30;
+ // A visit meaning harm: its signs, then the mains this many seconds in (the visit's own sag and outage after).
+ static constexpr double ScaryCutAt=24,ScaryLook=ScaryCutAt+VisitLook;
+ static const TCHAR* KindName(EKind K); // "small", "low", "tall", "lights"; "" for none
+ static EKind KindFrom(const FString& Name);
+ static EKind KindOfDossier(int32 DossierKind); // S47Dossier::EKind as an int: Small, Low, Tall; Silver and Shining are the lights
+ static EKind KindOfAlien(int32 AlienKind);     // ES47AlienKind as an int
+ // The kind a sign out there is (FS47Omen's id): a body the dossier knows, the site's marks (VisitWho), a light; Num: not known.
+ static EKind KindOfSource(const FString& SourceId,int32 VisitWho);
+ // The one most bothered: the highest at LeadMin or more; a tie goes to the milder (small, lights, low, tall). Num: nobody.
+ static EKind LeadOf(const double* Of);
+ // Who comes to SARO, as ES47Taker (0 the small ones, 1 the low one, 2 the tall one), and whether meaning harm. bMay: the night's one
+ // danger is still to be had; NightHour: S47NightTiers::NightHour. Who -1: the tall one waits for three. Nobody leading: as before
+ // (the tall one's light past 95 of the one number, else the small ones).
+ struct FVisitor{int32 Who=0;bool bScary=false;EKind Lead=EKind::Num;};
+ static FVisitor VisitorFor(const double* Of,double Score,bool bMay,double NightHour);
+ static FString VisitScript(const FVisitor& V); // attention_visit, or attention_visit_low / _tall
+ // The sabotage by who leads (Small: the lamp or the truck; Tall: the mains at SARO), else PickSab; never Last, only what Can allows.
+ static ESab PickSabFor(EKind Lead,bool bAtSaro,int32 Seed,int32 Turn,ESab Last,TFunctionRef<bool(ESab)> Can);
+
  // ---- read, and the developer's ----
  double Score() const{return Value;}
  int32 Tier() const{return TierOf(Value);}
@@ -113,11 +155,15 @@ public:
  int32 Sabotages() const{return SabCount;}
  int32 Visits() const{return VisitCount;}
  FString Status() const;
- void Add(double Points,const TCHAR* Why);
+ // Points to the one number, and to Kind's (Num: none known).
+ void Add(double Points,const TCHAR* Why,EKind Kind=EKind::Num);
+ double KindScore(EKind K) const{return K<EKind::Num?Kinds[int32(K)]:0.;}
+ EKind Lead() const{return LeadOf(Kinds);}
+ bool VisitScary() const{return Visit!=EVisit::None&&bScary;}
  // STORY steg 6, the morning act (SC11): a visit at SARO now, for the story (FS47StoryDirector's start beat "attention_visit"), past the
  // score, its hours and the draw; a Story night only, at SARO on foot, no visit or taking under way. False with why.
  bool StartForStory(FString& Why);
- void TestSet(double Score){Value=FMath::Clamp(Score,0.,Top);}
+ void TestSet(double Score){Value=FMath::Clamp(Score,0.,Top);CapKinds();}
  static bool SelfTest(TArray<FString>& Lines);
 private:
  enum class EVisit : uint8 { None, Coming, Taking };
@@ -138,7 +184,14 @@ private:
  void StepFeeder(int32 Night);
  bool ArmFeeder();
  EVisit Visit=EVisit::None;
- int32 Who=0;
+ int32 Who=0; // ES47Taker of the visit under way
+ // ATTENTION-KINDS-20261114: the number per kind (saved "kinds"), the visit's meaning harm and its lead, the signs posted.
+ double Kinds[KindN]={0,0,0,0};
+ bool bScary=false;EKind VisitLead=EKind::Num;int32 SignsDone=0;
+ void CapKinds(){for(double& K:Kinds)K=FMath::Clamp(K,0.,Value);}
+ void FallBy(double GameSeconds){Value=Fall(Value,GameSeconds);for(double& K:Kinds)K=Fall(K,GameSeconds);CapKinds();}
+ bool DangerFree() const;
+ void StepScarySigns();
  // What has been counted already: anomalous cards recorded, photo claims. Saved, so a Continue does not count them again.
  TSet<FString> Tracked,Claims;
  // This night's fresh marks walked into, by where they lie (not saved: a night).
@@ -158,7 +211,8 @@ private:
  bool DoSabotage(bool bForced,ESab Want=ESab::None);
  bool CanSab(ESab K) const;
  bool SabOver() const;
- void BeginVisit();
+ // bChoose: who comes by the kinds (VisitorFor); false (the story's): the small ones' visit as before.
+ void BeginVisit(bool bChoose=true);
  void EndVisit(EOutcome O,bool bTaken);
  bool AtSaro() const;
  void AddDevLines();
