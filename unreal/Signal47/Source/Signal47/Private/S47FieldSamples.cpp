@@ -14,7 +14,7 @@ namespace S47SamplesLocal
   {TEXT("soil"),TEXT("soil from inside the ring"),TEXT("soil from under the carcass"),TEXT("soil from the marked ground"),TEXT("soil")},
   {TEXT("plant matter"),TEXT("scorched plant matter from the ring"),TEXT("plant matter by the carcass"),TEXT("bent plant matter from the marked ground"),TEXT("plant matter")},
   {TEXT("hair"),TEXT("hair"),TEXT("hair from the edge of the open place on the hide"),TEXT("hair"),TEXT("hair")},
-  {TEXT("residue"),TEXT("residue off the stones in the ring"),TEXT("fluid from the carcass"),TEXT("residue"),TEXT("residue")},
+  {TEXT("residue"),TEXT("residue off the stones in the ring"),TEXT("fluid from the carcass"),TEXT("residue"),TEXT("dust swabbed from my sleeve")}, // (the last: GEIGER-USE-20261114)
   {TEXT("blood"),TEXT("blood"),TEXT("blood"),TEXT("blood"),TEXT("dried blood from under my nose, on the handkerchief")}};
  // The bench: two wordings each where the ground holds something, one where it does not ([kind][trace][variant]; empty: the
  // ordinary reading)
@@ -37,7 +37,8 @@ namespace S47SamplesLocal
   {{TEXT("Dew and dust. It dries on the slide to nothing."),nullptr},
    {TEXT("A clear film, a little oily. It has not dried in the jar. It does not burn on the spatula."),TEXT("Clear and thin. It beads on the glass and will not wet it.")},
    {TEXT("Pale and thin, nearly clear. Not blood, or not any more. It does not clot on the slide."),TEXT("Clear, with no smell of what it came out of.")},
-   {nullptr,nullptr},{nullptr,nullptr}},
+   {nullptr,nullptr},
+   {TEXT("Fine pale dust, finer than the road's. It clings to the swab and will not tap off. The counter over the jar: over background."),TEXT("A pinch of dust, almost white, that sticks to the glass where it touches it.")}},
   {{nullptr,nullptr},{nullptr,nullptr},{nullptr,nullptr},{nullptr,nullptr},
    {TEXT("Clotted right through. Nothing the bench can say about it. I do not remember it bleeding."),TEXT("Darker at the edge than in the middle. A hospital could type it. The bench cannot.")}}};
  // Dr. Ward's middle line: [kind][trace]
@@ -47,7 +48,7 @@ namespace S47SamplesLocal
   {TEXT("Ordinary range grass. That is a result as well: it closes one explanation."),TEXT("Burnt from one side, by something hotter and quicker than a grass fire. The cell walls failed from the inside."),
    TEXT("Ordinary range grass. That is a result as well."),TEXT("Bent at the joints, the way plants bend toward light, but in a night."),TEXT("")},
   {TEXT("Cattle hair. Nothing on it."),TEXT(""),TEXT("The ends are sealed by heat. No blade does that, and no animal I know of."),TEXT(""),TEXT("")},
-  {TEXT("Water and road dust."),TEXT("A light oil, nothing we stock or use. It did not come from your truck."),TEXT("Plasma, without the cells. I cannot tell you where the rest went."),TEXT(""),TEXT("")},
+  {TEXT("Water and road dust."),TEXT("A light oil, nothing we stock or use. It did not come from your truck."),TEXT("Plasma, without the cells. I cannot tell you where the rest went."),TEXT(""),TEXT("Mineral dust, very fine, not the kind on the roads out there. I cannot say where you walked through it, or what put it on you.")},
   {TEXT(""),TEXT(""),TEXT(""),TEXT(""),TEXT("Your own type, as your medical card has it. A little low in iron. Eat something, and do not go out there alone at that hour.")}};
  const TCHAR* const WardTail=TEXT(" I will not put a cause to it from one jar. Keep the next one sealed, and note the hour.");
  const TCHAR* const WardBefore=TEXT(" A jar of this kind from that place and night is already paid for.");
@@ -200,6 +201,21 @@ int32 FS47FieldSamples::Take(S47Samples::EKind Kind,S47Samples::ETrace Trace,con
  }
  int32 Last=0;for(const FSample& S:List)Last=FMath::Max(Last,S.Jar);
  FSample S;S.Jar=S47Samples::NextJar(Last);S.Kind=Kind;S.Trace=Trace;S.Ref=Ref;S.SourceId=SourceId;S.Place=Place.Left(80);S.X=X;S.Z=Z;S.At=At;S.Night=FMath::Max(1,Night);
+ List.Add(S);
+ return S.Jar;
+}
+int32 FS47FieldSamples::TakeSleeve(const FString& Ref,const FString& SourceId,const FString& Place,double X,double Z,double At,int32 Night)
+{
+ using namespace S47Samples;
+ if(Ref.IsEmpty()||Ref.Len()>64||SourceId.Len()>40||!FMath::IsFinite(X)||!FMath::IsFinite(Z)||!FMath::IsFinite(At)||Free()<=0||Has(Ref,EKind::Fluid))return 0;
+ if(List.Num()>=MaxSamples)
+ {
+  const int32 Old=List.IndexOfByPredicate([](const FSample& S){return S.WardAt>=0;});
+  if(Old==INDEX_NONE)return 0;
+  List.RemoveAt(Old);
+ }
+ int32 Last=0;for(const FSample& S:List)Last=FMath::Max(Last,S.Jar);
+ FSample S;S.Jar=NextJar(Last);S.Kind=EKind::Fluid;S.Trace=ETrace::Taken;S.Ref=Ref;S.SourceId=SourceId;S.Place=Place.Left(80);S.X=X;S.Z=Z;S.At=At;S.Night=FMath::Max(1,Night);
  List.Add(S);
  return S.Jar;
 }
