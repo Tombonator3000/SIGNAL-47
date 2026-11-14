@@ -96,9 +96,12 @@ namespace S47FieldChaseTest
 			S.Mound = S.Start + FVector(0, 0, 9); S.Mound.Y = GroundY(W, S.Mound.X, S.Start.Y, S.Mound.Z);
 			S.Box = PutMound(M, S.Mound);
 			if (!S.Box.IsValid()) { Finish(false, TEXT("no cube mesh for the mound")); return; }
-			// Round the right side of the mound, behind it, and on away from it, out of the line of the place it last sees the player.
-			S.Route = { S.Mound + FVector(6, 0, -6), S.Mound + FVector(6, 0, 2), S.Mound + FVector(5.5, 0, 6), S.Mound + FVector(-14, 0, 16) };
-			P.Place(S.Start.X, S.Start.Z, 0); P.Pitch = 0; LampOff();
+			// The route is laid once the body is out (stage 1): round the mound away from it, and on in the mound's shadow.
+			S.Route.Reset();
+			// Yaw 0 looks down -Z (AS47Walker); the mound is at +Z, so PI faces it. The body comes out of the view (FS47FarmSite::PutBody),
+			// so it comes from behind the player, with the mound ahead of them to run for. (Was 0: the mound behind the player hid the
+			// place straight behind, the body came out 20 m off to one side, and the fixed route ran on into the open towards it.)
+			P.Place(S.Start.X, S.Start.Z, PI); P.Pitch = 0; LampOff();
 			S.Night = FS47FreeformSession::NightOf(M->Freeform->Clock());
 			Site.TestChase(1);
 			UE_LOG(LogTemp, Display, TEXT("S47: field chase test: player at %s facing the mound at %s, night %d; the low one comes"), *Where(S.Start), *Where(S.Mound), S.Night);
@@ -111,7 +114,15 @@ namespace S47FieldChaseTest
 			if (S.StageAge > 40) { Finish(false, TEXT("the low one never came out (no clear ground behind the player?)")); return; }
 			if (Site.VisitStage() < 2) return;
 			if (C.Phase() != EPhase::Hunt || !C.Hunted()) { Finish(false, TEXT("spotted as it came out, it must hunt")); return; }
-			UE_LOG(LogTemp, Display, TEXT("S47: field chase test: it hunts from %s, %.1f m off; the player runs"), Body ? *Where(*Body) : TEXT("?"), Site.VisitBodyDistance());
+			if (!Body) { Finish(false, TEXT("the low one hunts but has no eye to lay the run from")); return; }
+			// The run, from where the body is: U from it through the mound, V across. Round the mound's side (the side the player is
+			// already on), behind its far corner, and on 26 m behind it in its shadow: well out of the low one's reach of a player
+			// crouched, still and dark (about 13 to 18 m) from anywhere on its search ring round the place it lost them.
+			FVector U = S.Mound - *Body; U.Y = 0; U = U.GetSafeNormal(); if (U.IsNearlyZero()) U = FVector(0, 0, 1);
+			const FVector V(-U.Z, 0, U.X);
+			const double Side = FVector::DotProduct(S.Start - S.Mound, V) < 0 ? -1. : 1.;
+			S.Route = { S.Mound - U * 2 + V * (Side * 6.5), S.Mound + U * 5 + V * (Side * 5.5), S.Mound + U * 9 + V * (Side * 1.5), S.Mound + U * 26 };
+			UE_LOG(LogTemp, Display, TEXT("S47: field chase test: it hunts from %s, %.1f m off; the player runs round the mound to %s"), *Where(*Body), Site.VisitBodyDistance(), *Where(S.Route.Last()));
 			S.Leg = 0; Go(2); return;
 		}
 		if (S.Stage == 2)
@@ -127,13 +138,23 @@ namespace S47FieldChaseTest
 				if (++S.Leg >= S.Route.Num())
 				{
 					P.bCrouch = true; P.CrouchK = 1;
-					UE_LOG(LogTemp, Display, TEXT("S47: field chase test: behind the mound and away at %s, crouched, lamp off, still; phase %s, last known %s"), *Where(S.Route.Last()), FS47FieldChase::PhaseName(C.Phase()), *Where(C.LastKnown()));
+					// Measured, not assumed: the mound (ECC_Visibility) between the body's eye and the player, and how far from the last place.
+					bool bHidden = false;
+					if (Body && S.Box.IsValid())
+					{
+						FHitResult Hit; FCollisionQueryParams Q(SCENE_QUERY_STAT(S47FieldChaseTestMound), true);
+						const FVector Eye(P.Pos.X, P.FloorY + 1.0, P.Pos.Z);
+						bHidden = M->Web->GetWorld()->LineTraceSingleByChannel(Hit, S47Three::ToUE(*Body), S47Three::ToUE(Eye), ECC_Visibility, Q) && Hit.GetComponent() == S.Box.Get();
+					}
+					const double FromLast = FVector2D::Distance(FVector2D(P.Pos.X, P.Pos.Z), FVector2D(C.LastKnown().X, C.LastKnown().Z));
+					UE_LOG(LogTemp, Display, TEXT("S47: field chase test: behind the mound and away at %s, crouched, lamp off, still; phase %s, last known %s (%.1f m off), body %s, mound in between %d"), *Where(S.Route.Last()), FS47FieldChase::PhaseName(C.Phase()), *Where(C.LastKnown()), FromLast, Body ? *Where(*Body) : TEXT("?"), bHidden);
+					if (FromLast < 12) { Finish(false, FString::Printf(TEXT("the run ended %.1f m from the last place it saw the player: it saw them on the way (the mound did not hide the run)"), FromLast)); return; }
 					Go(3);
 				}
 				return;
 			}
 			const FVector Dir = D.GetSafeNormal();
-			P.Place(Feet.X + Dir.X * Step, Feet.Z + Dir.Z * Step, FMath::Atan2(Dir.X, Dir.Z));
+			P.Place(Feet.X + Dir.X * Step, Feet.Z + Dir.Z * Step, FMath::Atan2(-Dir.X, -Dir.Z)); // facing the way they run (yaw 0 looks down -Z)
 			if (S.StageAge > 30) Finish(false, TEXT("the run did not end"));
 			return;
 		}
