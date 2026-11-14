@@ -64,7 +64,8 @@ bool FS47FreeformSession::FieldSourcesSelfTest(TArray<FString>& Lines)
    TEXT("a save without \"sources\" reads as an empty register, writes none, and outside Freeform's rules nothing is named"));
   Old.Stop();Back.Stop();
  }
- { // the take and the bearing of one night's discrepancy: the same source as the lead drawn for it
+ { // the session's lookups (pure: no world, so not DecideTake, AfterRegistered, LeadSource or the Story-night gate; those need the
+   // engine and are for the Freeform regressions): SourceFor finds a night's source by its kind, whatever title it is asked under
   FS47FreeformSession S(nullptr);S.Begin(nullptr);S.TestLiveRules();
   const double From=(3-1)*86400.+25.4*3600.;
   bool bNew=false;
@@ -73,9 +74,9 @@ bool FS47FreeformSession::FieldSourcesSelfTest(TArray<FString>& Lines)
   const FString Bearing=S.SourceFor(3,TEXT("landing"),TEXT("The dry wash"),812.5,-1440);// as FS47Places::AfterRegistered asks it
   S.SourceLink(Take,TEXT("signal"),TEXT("FF-D0003-J2"),From-900);S.SourceLink(Bearing,TEXT("bearing"),TEXT("The dry wash"),From-600);
   Check(bNew&&Lead==TEXT("src.n3.1")&&Take==Lead&&Bearing==Lead&&S.FieldSources.All().Num()==1&&S.FieldSources.Find(Lead)->Place==TEXT("wash_north")&&S.FieldSources.Find(Lead)->Links.Num()==2,
-   TEXT("the take and the bearing of the same night's discrepancy from what is out there carry the lead's source id"));
+   TEXT("SourceFor (what the take and the bearing ask) finds the night's source of a kind by its kind, under any title, and links to it"));
   const FString Here=S.SourceNear(900,-1380,From+600),Far=S.SourceNear(900+800,-1380,From+600),Next=S.SourceNear(900,-1380,From+86400.);
-  Check(Here==Lead&&Far.IsEmpty()&&Next.IsEmpty(),TEXT("a photograph, observation or statement got at the place the same night is about it; elsewhere or the next night not"));
+  Check(Here==Lead&&Far.IsEmpty()&&Next.IsEmpty(),TEXT("SourceNear (what photographs, observations and statements ask): within reach the same night; elsewhere or the next night not"));
   FS47FreeformSession Back(nullptr);Back.Begin(S47J::Read(S47J::Write(S.Save())));Back.TestLiveRules();
   bool bAgain=true;
   Check(Back.FieldSources.All().Num()==1&&Back.FieldSources.Find(Lead)&&Back.FieldSources.Find(Lead)->Links.Num()==2&&Back.FieldSources.Ensure(3,TEXT("landing"),TEXT("elsewhere"),0,0,-1,-1,&bAgain)==Lead&&!bAgain

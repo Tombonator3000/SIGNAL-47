@@ -13,16 +13,19 @@ FString FS47FieldSources::Ensure(int32 Night,const FString& Kind,const FString& 
  if(bOutNew)*bOutNew=false;
  if(Night<=0||Night>=100000||Kind.IsEmpty())return FString();
  if(const FSource* Had=FindFor(Night,Kind.Left(32)))return Had->Id;
- int32 K=1;for(const FSource& S:List)if(S.Night==Night)++K;
+ // Full: the oldest night goes whole (a month holds far fewer than MaxSources; this only bounds a broken save's growth), so that no
+ // night is left with a gap a new id could fall into.
+ if(List.Num()>=MaxSources)
+ {
+  int32 Oldest=List[0].Night;for(const FSource& Each:List)Oldest=FMath::Min(Oldest,Each.Night);
+  List.RemoveAll([Oldest](const FSource& Each){return Each.Night==Oldest;});
+ }
+ // k: one past the night's highest, never one an earlier source of the night had
+ int32 K=1;const FString Prefix=FString::Printf(TEXT("src.n%d."),Night);
+ for(const FSource& Each:List)if(Each.Night==Night&&Each.Id.StartsWith(Prefix))K=FMath::Max(K,FCString::Atoi(*Each.Id.Mid(Prefix.Len()))+1);
  FSource S;S.Id=IdFor(Night,K);S.Night=Night;S.Kind=Kind.Left(32);S.Place=Place.Left(64);
  S.X=FMath::IsFinite(X)?X:0;S.Z=FMath::IsFinite(Z)?Z:0;
  S.From=FMath::IsFinite(From)&&From>=0?From:-1;S.Until=FMath::IsFinite(Until)&&Until>=0&&(S.From<0||Until>=S.From)?Until:-1;
- // Full: the oldest night's first goes (a month holds far fewer than MaxSources; this only bounds a broken save's growth)
- while(List.Num()>=MaxSources)
- {
-  int32 Oldest=0;for(int32 I=1;I<List.Num();++I)if(List[I].Night<List[Oldest].Night)Oldest=I;
-  List.RemoveAt(Oldest);
- }
  List.Add(S);
  if(bOutNew)*bOutNew=true;
  return S.Id;
@@ -131,7 +134,7 @@ bool FS47FieldSources::SelfTest(TArray<FString>& Lines)
   const FString Other=A.Ensure(5,TEXT("landing"),TEXT("wash_north"),812.5,-1440);
   Check(Ia==TEXT("src.n4.1")&&Ia==Ib&&bNewA&&bNewB&&Again==Ia&&!bAgain&&A.Find(Ia)->Place==TEXT("wash_north")&&A.Find(Ia)->X==812.5
    &&Second==TEXT("src.n4.2")&&Other==TEXT("src.n5.1")&&A.All().Num()==3,
-   TEXT("the id is src.n<night>.<k>, the same for the same seed and night; Ensure finds a night's kind again and changes nothing about it"));
+   TEXT("the id is src.n<night>.<k>, the same for the same night and order of Ensure calls; Ensure finds a night's kind again and changes nothing about it"));
   Check(A.Ensure(0,TEXT("landing"),TEXT("x"),0,0).IsEmpty()&&A.Ensure(3,FString(),TEXT("x"),0,0).IsEmpty()&&A.All().Num()==3,TEXT("no source without a night or a kind"));
   Check(A.Near(4,850,-1400)==Ia&&A.Near(4,812.5+FS47FieldSources::NearM+5,-1440).IsEmpty()&&A.Near(6,812.5,-1440).IsEmpty()&&A.Near(4,110,90)==Second,
    TEXT("Near: the night's nearest within reach, nothing from another night or too far off"));
@@ -158,6 +161,24 @@ bool FS47FieldSources::SelfTest(TArray<FString>& Lines)
   }
   FS47FieldSources Read;Read.Begin(Bad);
   Check(Read.All().Num()==1,TEXT("a source twice, or with an id of another night, is not read"));
+ }
+ { // ids are never reused: k one past the night's highest, a full register drops its oldest night whole
+  FS47FieldSources Gap;
+  {
+   auto O=S47J::New();TArray<TSharedPtr<FJsonValue>> L;
+   auto Two=S47J::New();S47J::Set(Two,TEXT("id"),TEXT("src.n4.2"));S47J::Set(Two,TEXT("night"),4);S47J::Set(Two,TEXT("kind"),TEXT("carcass"));S47J::Set(Two,TEXT("place"),TEXT("farm_east"));
+   L.Add(MakeShared<FJsonValueObject>(Two));O->SetArrayField(TEXT("list"),L);Gap.Begin(O);
+  }
+  const bool bPast=Gap.Ensure(4,TEXT("landing"),TEXT("wash_north"),0,0)==TEXT("src.n4.3");
+  FS47FieldSources Full;
+  for(int32 K=0;K<3;++K)Full.Ensure(1,FString::Printf(TEXT("kind%d"),K),TEXT("p"),0,0);
+  for(int32 N=2;Full.All().Num()<FS47FieldSources::MaxSources;++N)Full.Ensure(N,TEXT("landing"),TEXT("p"),0,0);
+  const int32 LastNight=Full.All().Last().Night;
+  const FString Kept2=Full.All()[3].Id;
+  const FString New=Full.Ensure(LastNight,TEXT("carcass"),TEXT("p"),0,0);
+  TSet<FString> Ids;for(const FSource& Each:Full.All())Ids.Add(Each.Id);
+  Check(bPast&&New==FS47FieldSources::IdFor(LastNight,2)&&!Full.FindFor(1,TEXT("kind0"))&&!Full.FindFor(1,TEXT("kind2"))&&Full.Find(Kept2)&&Full.All().Num()==FS47FieldSources::MaxSources-2&&Ids.Num()==Full.All().Num(),
+   TEXT("an id is never given twice: k is one past the night's highest, and a full register lets its oldest night go whole"));
  }
  return bOk;
 }
