@@ -1,10 +1,10 @@
 """LAND-PLACES-CAIRN-20261114: the cairn's printed pieces as a picture of their own (the important-objects rule: labels are their own
-texture). Invented names only, and no number with 4 and 7 in it (the tag's stamping has rusted past reading: no number at all).
+texture). Invented names only, and no number with 4 and 7 in it (the tag: 1961).
   python3 make_labels.py <out dir>         (Pillow; the project's own fonts)
 T_LP_CairnLabel.png  1024 x 1024 RGBA
   top band (UV v 0.70..1)        the coffee can's paper label, all the way round: WINDROW / COFFEE, an invented roaster; sun-faded,
                                  water-stained, torn at the foot (alpha: the paper left)
-  small rect (UV v 0.45..0.62)   the rusted tin tag on the post: stamped once, the stamping gone (opaque)
+  small rect (UV v 0.36..0.60)   the tin tag on the post (round 2): SURVEY STA. / DO NOT DISTURB / 1961, punched, still read (opaque)
 The rectangles are build_cairn.py's CANLABEL_RECT and TAG_RECT (UV, v up; the picture's rows run down). The can's label starts at
 the can's front (-y) at u 0.5.
 """
@@ -26,7 +26,7 @@ def font(name):
 
 PRINT = font('Oswald-Medium.ttf')
 S = 1024
-CANLABEL_RECT, TAG_RECT = (0.0, 0.70, 1.0, 1.0), (0.0, 0.45, 0.25, 0.62)
+CANLABEL_RECT, TAG_RECT = (0.0, 0.70, 1.0, 1.0), (0.0, 0.36, 0.36, 0.60)
 
 
 def px(rect):
@@ -79,24 +79,40 @@ def can_label(out):
 
 
 def tag(out, rect, seed):
+    """Round 2 (the critique: a rusted blank): a tin tag 0.12 x 0.08 m, its letters punched up from the back so they stand proud and
+    still read: SURVEY STA. / DO NOT DISTURB / 1961 (no 47). Dull grey zinc, rust come through at the edges, round the nail holes
+    (TAG_NAIL in build_cairn.py: 0.034 and 0.028 m off its middle) and in the low ground between the letters."""
     x0, y0, x1, y1 = px(rect)
     W, H = x1 - x0, y1 - y0
-    rng = random.Random(seed)
-    t = Image.new('RGB', (W, H), (120, 70, 42))
-    t = Image.composite(Image.new('RGB', (W, H), (156, 94, 50)), t, cloud((W, H), seed, 12, 4))
-    t = Image.composite(Image.new('RGB', (W, H), (62, 36, 24)), t, cloud((W, H), seed + 3, 70, 1).point(lambda v: 255 if v > 172 else 0))
+    zinc = Image.new('RGB', (W, H), (150, 150, 144))
+    zinc = Image.composite(Image.new('RGB', (W, H), (118, 118, 112)), zinc, cloud((W, H), seed, 16, 5))
+    edge = Image.new('L', (W, H), 0)
+    ImageDraw.Draw(edge).rectangle((10, 10, W - 11, H - 11), fill=255)
+    edge = edge.filter(ImageFilter.GaussianBlur(9))
+    rustm = ImageChops.multiply(ImageChops.invert(edge), cloud((W, H), seed + 5, 40, 2).point(lambda v: 255 if v > 95 else 0))
+    rustm = ImageChops.lighter(rustm, cloud((W, H), seed + 9, 60, 1).point(lambda v: 210 if v > 205 else 0))
+    holes = [(W // 2 + sx * round(0.034 / 0.12 * W), H // 2 + sy * round(0.028 / 0.08 * H)) for sx in (-1, 1) for sy in (-1, 1)]
+    hd = ImageDraw.Draw(rustm)
+    for cx, cy in holes:
+        hd.ellipse((cx - 16, cy - 16, cx + 16, cy + 16), fill=200)
+    rustm = rustm.filter(ImageFilter.GaussianBlur(1.5))
+    t = Image.composite(Image.new('RGB', (W, H), (122, 66, 34)), zinc, rustm)
+    lines = (('SURVEY STA.', 40, 0.30), ('DO NOT DISTURB', 31, 0.52), ('1961', 40, 0.74))
+    hi, lo = Image.new('L', (W, H), 0), Image.new('L', (W, H), 0)
+    for txt, size, fy in lines:
+        f = ImageFont.truetype(str(PRINT), size)
+        ImageDraw.Draw(hi).text((W // 2 - 2, int(H * fy) - 2), txt, font=f, fill=255, anchor='mm')
+        ImageDraw.Draw(lo).text((W // 2 + 2, int(H * fy) + 2), txt, font=f, fill=255, anchor='mm')
+        face = Image.new('L', (W, H), 0)
+        ImageDraw.Draw(face).text((W // 2, int(H * fy)), txt, font=f, fill=255, anchor='mm')
+        t = Image.composite(Image.new('RGB', (W, H), (176, 176, 168)), t, face.point(lambda v: v * 150 // 255))   # the raised faces rubbed bright
+    t = Image.composite(Image.new('RGB', (W, H), (48, 44, 40)), t, ImageChops.subtract(lo, hi).point(lambda v: v * 200 // 255))   # their shadow side
+    t = Image.composite(Image.new('RGB', (W, H), (205, 205, 196)), t, ImageChops.subtract(hi, lo).point(lambda v: v * 160 // 255))  # their lit side
     d = ImageDraw.Draw(t)
-    d.rectangle((2, 2, W - 3, H - 3), outline=(84, 52, 34), width=3)
-    for cx, cy in ((14, 14), (W - 15, 14), (14, H - 15), (W - 15, H - 15)):
-        d.ellipse((cx - 6, cy - 6, cx + 6, cy + 6), fill=(46, 30, 22))       # the nail holes (the nails are the model's)
-    for row in range(2):                                                    # the stamping, rusted past reading
-        y = 52 + row * 46
-        x = 34
-        while x < W - 40:
-            if rng.random() < 0.6:
-                d.rectangle((x, y, x + rng.randrange(8, 16), y + 22), fill=(92, 56, 36))
-            x += rng.randrange(18, 28)
-    out.paste(t.filter(ImageFilter.GaussianBlur(0.6)).convert('RGBA'), (x0, y0))
+    d.rectangle((3, 3, W - 4, H - 4), outline=(92, 88, 82), width=4)                       # the rolled edge
+    for cx, cy in holes:
+        d.ellipse((cx - 6, cy - 6, cx + 6, cy + 6), fill=(40, 28, 20))                     # the nail holes (the nails are the model's)
+    out.paste(t.filter(ImageFilter.GaussianBlur(0.5)).convert('RGBA'), (x0, y0))
 
 
 img = Image.new('RGBA', (S, S), (90, 70, 50, 0))

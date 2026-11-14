@@ -81,7 +81,8 @@ namespace S47LandCairnLocal
  FS47Predecessor* Trail(US47Main* M){return M&&M->Freeform?M->Freeform->Predecessor.Get():nullptr;}
  bool PageRead(US47Main* M){const FS47Predecessor* P=Trail(M);return P&&P->Found(PageDoc);}
  bool PageDue(US47Main* M){const FS47Predecessor* P=Trail(M);return P&&P->BookDue(PageDoc);}
- bool CanThere(US47Main* M){return Dev.bOn?Dev.bCan:(PageRead(M)||PageDue(M));}
+ // (a picture may ask for the can while the capstone is left to the player: bCan without bOn)
+ bool CanThere(US47Main* M){return Dev.bOn?Dev.bCan:(Dev.bCan||PageRead(M)||PageDue(M));}
  bool RingOut(US47Main* M)
  {
   if(Dev.bOn)return !Dev.bLoose;
