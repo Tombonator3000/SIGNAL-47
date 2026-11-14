@@ -28,7 +28,7 @@ from pathlib import Path
 HERE = Path(__file__).resolve().parent
 sys.path.insert(0, str(HERE.parent))
 import lpkit as K
-from lpkit import N, add, sub, mul, unit, place, ring, TAU
+from lpkit import N, add, sub, mul, unit, place, ring, cross, rot_about, TAU
 
 DRY = '--dry' in sys.argv
 argv = sys.argv[sys.argv.index('--') + 1:] if '--' in sys.argv else []
@@ -134,17 +134,31 @@ def blk(key, lo, hi, mat, cham=0.004, caps=True, **kw):
     K.bar(key, tuple(a), tuple(b), sec, mat, ref=ref, cap0=on, cap1=on, **kw)
 
 
-def stone(key, cx, cy, rx, ry, top, rnd, mat='stone', deep=0.42, dens=1.0):
-    """A flat field stone: an uneven outline, its top a little domed, going deep into the ground (the seat may lift the shack)."""
-    n = N(7, 6, 4)
-    sec = []
-    for i in range(n):
-        a = TAU * i / n + rnd.uniform(-0.15, 0.15)
-        k = rnd.uniform(0.82, 1.08) * (1.0 if K.LOD < 2 else 0.94)  # (a 4-gon's corners must stay inside LOD0's outline: import check)
-        sec.append((rx * k * math.cos(a), ry * k * math.sin(a)))
-    x, y = (1, 0, 0), (0, 1, 0)
-    rings = [ring((cx, cy, top - deep), x, y, 1.12), ring((cx, cy, top - 0.05), x, y, 1.0), ring((cx + 0.004, cy, top - 0.01), x, y, 0.92), ring((cx, cy, top), x, y, 0.70)]
-    K.sweep(key, sec, rings if K.LOD < 1 else [rings[0], rings[1], rings[3]], mat, cap0=False, dens=dens, sharp=55, tone=rnd.random())
+def rock_outline(rnd, rx, ry):
+    """An angular outline of five to seven corners (LOD0's), counter-clockwise, its corners at uneven distances."""
+    m = rnd.choice((5, 6, 6, 7))
+    out = []
+    for i in range(m):
+        a = TAU * (i + rnd.uniform(-0.28, 0.28)) / m
+        k = rnd.uniform(0.86, 1.08)
+        out.append((rx * k * math.cos(a), ry * k * math.sin(a)))
+    return out
+
+
+def stone(key, cx, cy, sec, top, tilt=(0.0, 0.0), mat='stone', deep=0.42, dens=1.0, tone=0.5):
+    """A broken block of limestone: flat-faced, its top a tilted plane with a narrow bevel, going deep into the ground (the seat may
+    lift the shack). sec: its outline (LOD0's corners; a coarser level keeps a subset of them, so it never stands outside)."""
+    if K.LOD >= 2 and len(sec) >= 6:
+        sec = sec[::2]
+    ax = (math.cos(tilt[0]), math.sin(tilt[0]), 0.0)
+    x, y = rot_about((1, 0, 0), ax, tilt[1]), rot_about((0, 1, 0), ax, tilt[1])
+    z = cross(x, y)
+    c = (cx, cy, top)
+    rings = [ring((cx, cy, top - deep), (1, 0, 0), (0, 1, 0), 1.04), ring(sub(c, mul(z, 0.07)), x, y, 1.0)]
+    if K.LOD < 1:
+        rings.append(ring(sub(c, mul(z, 0.018)), x, y, 0.95))
+    rings.append(ring(c, x, y, 0.84))
+    K.sweep(key, sec, rings, mat, cap0=False, dens=dens, sharp=28, tone=tone)
 
 
 def corrugated(key, o, eu, ew, en, lu, lw, mat, pitch=0.076, amp=0.010, dens=1.0, tone=0.0, thick=0.0018, sag=None):
@@ -201,10 +215,10 @@ def wall(side, rnd):
     pre = 'wall%s' % side
     if K.LOD >= 3:
         # far off: one slab per wall, the openings dark holes left out
-        lo, hi = P3(a, 0, SILL0), P3(b, WALL_IN, max(top(a), top(b)))
+        lo, hi = P3(a, 0, SILL0), P3(b, WALL_IN, max(top(a), top(b)) if side in 'NS' else roof_at(sx * HX) - 0.009)
         blk('%s_b0' % pre, tuple(min(lo[i], hi[i]) for i in range(3)), tuple(max(lo[i], hi[i]) for i in range(3)), 'board', 0.0, dens=0.5)   # (on a board's own texels)
         return
-    boards = spans(a, b, holes, 0.27, rnd)
+    boards = spans(a, b, holes, 0.23, rnd)
 
     def board(key, s0, s1, z0, z1, d0, d1, mat='board', cham=0.003, tone=None, dens=1.0):
         p0, p1 = P3(s0, d0, z0), P3(s1, d1, z1)
@@ -252,6 +266,14 @@ def wall(side, rnd):
         K.bar('%s_plate' % pre, pa, pb, K.sec_rect(STUD, 0.10, 0.004 if K.LOD == 0 else 0.0), 'wood', ref=UP, dens=0.6, tone=0.4, cap0=K.LOD < 2, cap1=K.LOD < 2)
     else:
         board('%s_plate' % pre, a + 0.02, b - 0.02, zt0, zt0 + 0.10, BOARD_T, WALL_IN, mat='wood', dens=0.6, tone=0.4)
+    # blocking between the rafters over the top plate (west and east): the roof sheet closed down onto the wall, no light through
+    if side in 'WE':
+        ys = [-HY + 0.04 + (2 * HY - 0.08) * i / 6 for i in range(7)]
+        zt = roof_at(sx * HX) - 0.009                       # just under the sheet's troughs
+        for j in range(6):
+            board('%s_blk%d' % (pre, j), ys[j] + 0.025, ys[j + 1] - 0.025, top(0) - 0.012, zt, -BATTEN_T, BOARD_T + 0.02, dens=0.8)
+        for j, (s0, s1) in enumerate(((-HY - BATTEN_T, ys[0] - 0.025), (ys[6] + 0.025, HY + BATTEN_T))):
+            board('%s_blke%d' % (pre, j), s0, s1, top(0) - 0.012, zt, -BATTEN_T, BOARD_T + 0.02, dens=0.8)
     # the sill beam on the stones
     board('%s_sill' % pre, a + 0.01, b - 0.01, SILL0, FLOOR - 0.025, BOARD_T, BOARD_T + 0.12, mat='wood', dens=0.7, tone=0.9)
 
@@ -378,33 +400,59 @@ def build_roof():
                 K.bolt('nail', (x, y, z), en, 0.008, 0.004, 'cast', segs=4, tone=1.0)
 
 
+STONE_RND = random.Random(17)
+
+
+def _stone_course():
+    """The foundation course, laid once (every level builds the same stones): broken limestone 15 to 35 cm across, of uneven
+    sizes, a few tilted; the ones the sill rests on reach up to it, smaller ones between them sit lower, a few loose ones lie about."""
+    rnd = STONE_RND
+    out = []
+    sides = (((-HX + 0.06, -HY + 0.06), (HX - 0.06, -HY + 0.06)), ((HX - 0.06, -HY + 0.06), (HX - 0.06, HY - 0.06)),
+             ((HX - 0.06, HY - 0.06), (-HX + 0.06, HY - 0.06)), ((-HX + 0.06, HY - 0.06), (-HX + 0.06, -HY + 0.06)))
+    for (x0, y0), (x1, y1) in sides:
+        L = math.hypot(x1 - x0, y1 - y0)
+        along = abs(x1 - x0) > abs(y1 - y0)
+        ux, uy = (x1 - x0) / L, (y1 - y0) / L
+        t = 0.0
+        first = True
+        while t < L - 0.12:
+            size = rnd.uniform(0.30, 0.36) if first else rnd.choice((rnd.uniform(0.15, 0.22), rnd.uniform(0.22, 0.30), rnd.uniform(0.26, 0.35)))
+            across = min(0.30, size * rnd.uniform(0.70, 1.0)) if size > 0.2 else size * rnd.uniform(0.8, 1.1)
+            c = t + size / 2 if not first else 0.0
+            x, y = x0 + ux * c, y0 + uy * c
+            off = rnd.uniform(-0.01, 0.07)                                  # in and out of the wall line (+ out)
+            x, y = x + uy * off, y - ux * off
+            bear = size >= 0.22 or first
+            top = SILL0 + 0.004 - (rnd.uniform(0.0, 0.015) if bear else rnd.uniform(0.03, 0.06))
+            tilt = (rnd.uniform(0, TAU), math.radians(rnd.uniform(0, 4) if bear else rnd.uniform(6, 17)))
+            rx, ry = (size / 2, across / 2) if along else (across / 2, size / 2)
+            out.append((x, y, rock_outline(rnd, rx, ry), top, tilt, 0.42, rnd.random()))
+            t = c + size / 2 + rnd.uniform(-0.03, 0.03) if not first else size / 2 + rnd.uniform(0.0, 0.03)
+            first = False
+    # a few broken off and lying about, half sunk
+    for x, y, size in ((-2.95, -0.55, 0.22), (2.85, 1.25, 0.26), (1.9, -2.30, 0.18), (-1.6, 2.32, 0.20), (2.75, -0.9, 0.15)):
+        out.append((x, y, rock_outline(rnd, size / 2, size * rnd.uniform(0.32, 0.45)), rnd.uniform(0.03, 0.07),
+                    (rnd.uniform(0, TAU), math.radians(rnd.uniform(5, 20))), 0.14, rnd.random()))
+    return out
+
+
+STONE_COURSE = _stone_course()
+BARREL_STONE = rock_outline(random.Random(19), 0.36, 0.33)
+STEP_STONE = rock_outline(random.Random(23), 0.30, 0.46)
+
+
 def build_stones():
     K.target(P['Stones'])
-    rnd = random.Random(17)
-    # a course of flat field stones the whole way round under the sill beams (the reference's "full perimeter"), set close, of
-    # uneven sizes; the corners the biggest
-    spots = []
-    for (x0, y0), (x1, y1) in (((-HX + 0.07, -HY + 0.07), (HX - 0.07, -HY + 0.07)), ((HX - 0.07, -HY + 0.07), (HX - 0.07, HY - 0.07)),
-                               ((HX - 0.07, HY - 0.07), (-HX + 0.07, HY - 0.07)), ((-HX + 0.07, HY - 0.07), (-HX + 0.07, -HY + 0.07))):
-        L = math.hypot(x1 - x0, y1 - y0)
-        n = max(2, int(round(L / 0.46)))
-        along = abs(x1 - x0) > abs(y1 - y0)
-        for i in range(n):
-            t = i / n
-            x, y = x0 + (x1 - x0) * t, y0 + (y1 - y0) * t
-            big = i == 0
-            r1, r2 = (rnd.uniform(0.24, 0.30), rnd.uniform(0.19, 0.24)) if big else (rnd.uniform(0.21, 0.27), rnd.uniform(0.13, 0.18))
-            spots.append((x, y, r1 if along else r2, r2 if along else r1, SILL0 + 0.004 - (0.0 if big else rnd.uniform(0.0, 0.025))))
-    for i, (x, y, rx, ry, top) in enumerate(spots):
-        stone('st%d' % i, x + rnd.uniform(-0.03, 0.03), y + rnd.uniform(-0.03, 0.03), rx, ry, top, rnd, dens=0.9)
+    for i, (x, y, sec, top, tilt, deep, tone) in enumerate(STONE_COURSE):
+        stone('st%d' % i, x, y, sec, top, tilt, deep=deep, dens=0.9, tone=tone)
     # the flat stone the barrel stands on
-    stone('stb', BARREL[0], BARREL[1], 0.36, 0.33, 0.045, rnd, deep=0.30, dens=0.8)
+    stone('stb', BARREL[0], BARREL[1], BARREL_STONE, 0.045, (0.6, math.radians(2.5)), deep=0.30, dens=0.8, tone=0.3)
 
 
 def build_step():
     K.target(P['Step'])
-    rnd = random.Random(23)
-    stone('step', STEP[0], STEP[1], 0.30, 0.46, STEP_TOP, rnd, deep=0.50, dens=1.2)
+    stone('step', STEP[0], STEP[1], STEP_STONE, STEP_TOP, (0.0, 0.0), deep=0.50, dens=1.2, tone=0.6)
 
 
 def leaf(key0, hinge, along, width, z0, height, out, rnd, ledges=2):
@@ -612,6 +660,25 @@ def build_can():
     K.revolve('can', prof, place((cx, cy, 0), (1, 0, 0), (0, 1, 0), UP), N(14, 10), 'galv', dens=2.0, tone=0.7)
 
 
+def _dented(bx, by, dents):
+    """The point mapper of a revolve about (bx, by): the wall pushed in at each dent (angle, height, depth, size)."""
+    def M(p):
+        r = math.hypot(p[0], p[1])
+        if r > 1e-6:
+            th = math.atan2(p[1], p[0])
+            k = 0.0
+            for a0, z0, d, w in dents:
+                da = math.atan2(math.sin(th - a0), math.cos(th - a0)) * r
+                k += d * math.exp(-(da * da + (p[2] - z0) ** 2) / (w * w))
+            s = max(0.0, r - k) / r
+            return (bx + p[0] * s, by + p[1] * s, p[2])
+        return (bx + p[0], by + p[1], p[2])
+    return M
+
+
+BARREL_DENTS = ((math.radians(160), 0.62, 0.022, 0.09), (math.radians(215), 0.25, 0.014, 0.07), (math.radians(95), 0.80, 0.010, 0.06))
+
+
 def build_barrel():
     K.target(P['Barrel'])
     bx, by, r, h = BARREL
@@ -619,38 +686,66 @@ def build_barrel():
     if K.LOD >= 3:
         K.revolve('drum', [(0.0, z0), (r, z0), (r, z0 + h), (0.0, z0 + h)], place((bx, by, 0), (1, 0, 0), (0, 1, 0), UP), 8, 'galv', dens=0.5)
         return
-    # a steel drum, open at the top: its two rolling hoops, the chimes, rust low down, a tap
-    prof = [(r - 0.004, z0 + 0.02), (r, z0 + 0.012), (r + 0.006, z0), (r + 0.008, z0 + 0.015), (r, z0 + 0.03)]
+    # a closed galvanized drum: the two rolling hoops, the chimes, the head with its two bungs, dents, rust low down and at the
+    # chimes (the rust from its tone and the bake's crevices; no lime: it is not a trough), a tap low on the side
+    M = _dented(bx, by, BARREL_DENTS if K.LOD < 2 else ())
+    prof = [(0.0, z0 + 0.012), (r - 0.010, z0 + 0.012), (r - 0.004, z0 + 0.004), (r + 0.006, z0), (r + 0.008, z0 + 0.015), (r, z0 + 0.03)]
     for zz in (h * 0.33, h * 0.67):
         prof += [(r, z0 + zz - 0.02), (r + 0.012, z0 + zz - 0.008), (r + 0.012, z0 + zz + 0.008), (r, z0 + zz + 0.02)]
-    prof += [(r, z0 + h - 0.02), (r + 0.008, z0 + h - 0.008), (r + 0.006, z0 + h), (r - 0.006, z0 + h), (r - 0.006, z0 + h - 0.06), (r - 0.006, z0 + 0.06)]
+    prof += [(r, z0 + h - 0.03), (r + 0.008, z0 + h - 0.012), (r + 0.006, z0 + h), (r - 0.010, z0 + h), (r - 0.012, z0 + h - 0.014), (0.0, z0 + h - 0.014)]
     if K.LOD >= 2:
-        prof = [(r, z0), (r, z0 + h), (r - 0.006, z0 + h), (r - 0.006, z0 + 0.06)]
-    K.revolve('drum', prof, place((bx, by, 0), (1, 0, 0), (0, 1, 0), UP), N(28, 20, 12), 'galv', charts=2, dens=1.0, tone=0.6, attr=lambda p: max(0.0, 1.0 - (p[2] - z0) / 0.35) * 0.8)
-    K.revolve('water', [(r - 0.007, z0 + h - 0.22), (0.0, z0 + h - 0.22)], place((bx, by, 0), (1, 0, 0), (0, 1, 0), UP), N(24, 12, 8), 'cast', dens=0.6, tone=1.0)
+        prof = [(0.0, z0), (r, z0), (r, z0 + h), (r - 0.012, z0 + h), (0.0, z0 + h - 0.014)]
+    K.revolve('drum', prof, M, N(28, 20, 12), 'galv', charts=4, dens=1.0, tone=0.75)
     if K.LOD < 2:
+        # the bungs in the head
+        for k, (a, rb) in enumerate(((0.5, 0.030), (0.5 + math.pi, 0.017))):
+            q = (bx + (r - 0.11) * math.cos(a), by + (r - 0.11) * math.sin(a))
+            K.revolve('bung%d' % k, [(rb, z0 + h - 0.014), (rb, z0 + h - 0.002), (rb * 0.8, z0 + h + 0.002), (0.0, z0 + h + 0.002)],
+                      place((q[0], q[1], 0), (1, 0, 0), (0, 1, 0), UP), N(10, 6), 'cast', dens=1.2, tone=1.0)
         a = math.radians(-35)
-        p = (bx + (r + 0.005) * math.cos(a), by + (r + 0.005) * math.sin(a), z0 + 0.12)
+        p = (bx + (r - 0.002) * math.cos(a), by + (r - 0.002) * math.sin(a), z0 + 0.12)
         e = (math.cos(a), math.sin(a), 0)
-        K.tube('tap', [p, add(p, mul(e, 0.06)), add(add(p, mul(e, 0.06)), (0, 0, -0.04))], 0.011, 8, 'cast', fillet=0.015, arc=2, dens=1.2, cap0=False, tone=1.0)
+        K.revolve('tapnut', [(0.024, -0.003), (0.024, 0.016), (0.016, 0.022), (0.0, 0.022)], place(p, (0, 0, 1), cross(e, (0, 0, 1)), e), 6, 'cast', dens=1.2, tone=1.0)
+        K.tube('tap', [add(p, mul(e, 0.02)), add(p, mul(e, 0.07)), add(add(p, mul(e, 0.07)), (0, 0, -0.045))], 0.010, 8, 'cast', fillet=0.015, arc=2, dens=1.2, cap0=False, tone=1.0)
+        K.tube('tapkey', [add(add(p, mul(e, 0.05)), (0, 0, 0.0)), add(add(p, mul(e, 0.05)), (0, 0, 0.04))], 0.005, 5, 'cast', dens=1.2, tone=1.0)
+        K.bar('tapbar', add(add(p, mul(e, 0.05)), add((0, 0, 0.045), mul(cross(e, (0, 0, 1)), -0.03))), add(add(p, mul(e, 0.05)), add((0, 0, 0.045), mul(cross(e, (0, 0, 1)), 0.03))),
+              K.sec_rect(0.012, 0.006), 'cast', ref=UP, dens=1.2, tone=1.0)
 
 
 def build_rail():
     K.target(P['Rail'])
     rnd = random.Random(29)
     x, y0, y1, zr = RAIL
-    n = N(8, 6, 5)
+    n = N(12, 8, 6)
+    # two round posts, out of true, and a round pole (12 cm, knotty and not straight) lashed across their tops, its south end low
+    lean = ((0.05, -0.03), (-0.035, 0.05))
+    tops = []
     for i, y in enumerate((y0, y1)):
-        sec = [(0.065 * (1 + rnd.uniform(-0.1, 0.1)) * math.cos(TAU * k / n), 0.065 * (1 + rnd.uniform(-0.1, 0.1)) * math.sin(TAU * k / n)) for k in range(n)]
-        K.sweep('post%d' % i, sec, [ring((x, y, -0.50), (1, 0, 0), (0, 1, 0)), ring((x + rnd.uniform(-0.02, 0.02), y, zr + 0.14), (1, 0, 0), (0, 1, 0), 0.9)], 'wood', cap0=False, dens=0.9, tone=0.8, vmax=1.0)
-    sec = [(0.055 * (1 + rnd.uniform(-0.08, 0.08)) * math.cos(TAU * k / n), 0.055 * math.sin(TAU * k / n)) for k in range(n)]
-    K.sweep('pole', sec, [ring((x, y0 - 0.10, zr), (1, 0, 0), UP), ring((x, (y0 + y1) / 2, zr + 0.012), (1, 0, 0), UP), ring((x, y1 + 0.10, zr), (1, 0, 0), UP)], 'wood', dens=0.9, tone=0.4, vmax=1.0)
+        sec = [(0.065 * (1 + rnd.uniform(-0.08, 0.08)) * math.cos(TAU * k / n), 0.065 * (1 + rnd.uniform(-0.08, 0.08)) * math.sin(TAU * k / n)) for k in range(n)]
+        t = (x + lean[i][0], y + lean[i][1], zr + 0.14 - 0.03 * i)
+        tops.append(t)
+        K.sweep('post%d' % i, sec, [ring((x, y, -0.50), (1, 0, 0), (0, 1, 0)), ring(lerp3((x, y, -0.50), t, 0.55), (1, 0, 0), (0, 1, 0), 0.97), ring(t, (1, 0, 0), (0, 1, 0), 0.9)],
+                 'wood', cap0=False, dens=0.9, tone=0.8, vmax=1.0, sharp=50)
+    m = N(14, 10, 6)
+    sec = [(0.060 * (1 + rnd.uniform(-0.05, 0.05)) * math.cos(TAU * k / m), 0.060 * (1 + rnd.uniform(-0.05, 0.05)) * math.sin(TAU * k / m)) for k in range(m)]
+    za, zb = tops[0][2] - 0.19, tops[1][2] - 0.17
+    xa, xb = tops[0][0] + 0.07, tops[1][0] + 0.07
+    pts = [(xa - 0.01, y0 - 0.16, za - 0.012), (xa, y0, za), (0.5 * (xa + xb) + 0.035, 0.5 * (y0 + y1), 0.5 * (za + zb) - 0.03), (xb, y1, zb), (xb + 0.012, y1 + 0.14, zb + 0.01)]
+    if K.LOD >= 2:
+        pts = [pts[0], pts[2], pts[4]]
+    rs = K.rings_path(pts, UP)
+    rs = [(o, xx, yy, (sc[0] * (1.06 - 0.12 * k / (len(rs) - 1)), sc[1] * (1.06 - 0.12 * k / (len(rs) - 1)))) for k, (o, xx, yy, sc) in enumerate(rs)]
+    K.sweep('pole', sec, rs, 'wood', dens=0.9, tone=0.4, vmax=1.0, sharp=50)
     if K.LOD < 2:
-        # the tie ring on its staple
-        c = (x, (y0 + y1) / 2 - 0.25, zr - 0.13)
-        m = N(16, 10)
-        K.tube('ring', [(c[0] + 0.065 * math.sin(TAU * k / m), c[1], c[2] + 0.065 * math.cos(TAU * k / m)) for k in range(m + 1)], 0.007, 6, 'cast', ref=(0, 1, 0), cap0=False, cap1=False, dens=1.0, tone=1.0)
-        K.tube('staple', [(c[0] - 0.03, c[1], zr - 0.05), (c[0], c[1], zr - 0.07), (c[0] + 0.03, c[1], zr - 0.05)], 0.006, 5, 'cast', ref=(0, 1, 0), dens=1.0, tone=1.0)
+        # the tie ring on its staple, on the pole's west side
+        c = (pts[2][0] - 0.07, (y0 + y1) / 2 - 0.25, 0.5 * (za + zb) - 0.10)
+        mm = N(16, 10)
+        K.tube('ring', [(c[0], c[1] + 0.065 * math.sin(TAU * k / mm), c[2] - 0.065 * math.cos(TAU * k / mm)) for k in range(mm + 1)], 0.007, 6, 'cast', ref=(1, 0, 0), cap0=False, cap1=False, dens=1.0, tone=1.0)
+        K.tube('staple', [(c[0] + 0.005, c[1] - 0.03, c[2] + 0.07), (c[0] - 0.01, c[1], c[2] + 0.06), (c[0] + 0.005, c[1] + 0.03, c[2] + 0.07)], 0.006, 5, 'cast', ref=(1, 0, 0), dens=1.0, tone=1.0)
+
+
+def lerp3(a, b, t):
+    return (a[0] + (b[0] - a[0]) * t, a[1] + (b[1] - a[1]) * t, a[2] + (b[2] - a[2]) * t)
 
 
 def build_lamp():
@@ -764,10 +859,10 @@ B.reset()
 
 
 def surfaces():
-    return {'board': B.surface('board', 'board', tint=(1.10, 1.0, 0.88), ground=0.6, dust=0.5), 'wood': B.surface('wood', 'wood', tint=(1.0, 0.92, 0.82), dust=0.3),
-            'tin': B.surface('tin', 'tin', rust=0.85, dust=0.15),
-            'stone': B.surface('stone', 'conc', tint=(1.30, 1.15, 0.92), ground=0.08, dust=0.6), 'cast': B.surface('cast', 'cast', rust=1.0, ground=0.3),
-            'galv': B.surface('galv', 'galv', rust=0.75, ground=0.3)}
+    return {'board': B.surface('board', 'board', ground=0.6, dust=0.5, splash=0.30), 'wood': B.surface('wood', 'wood', tint=(0.92, 0.86, 0.78), dust=0.3),
+            'tin': B.surface('tin', 'tin', rust=0.70, dust=0.12),
+            'stone': B.surface('stone', 'rock', ground=0.05, dust=0.5, splash=0.07), 'cast': B.surface('cast', 'cast', rust=1.0, ground=0.3),
+            'galv': B.surface('galv', 'galv', rust=0.85, ground=0.3, splash=0.12)}
 
 
 def plains():

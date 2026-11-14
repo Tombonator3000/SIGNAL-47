@@ -113,15 +113,26 @@ def tally():
     d = ImageDraw.Draw(a)
     y = 30
     groups = [5] * GROUPS + [3]
+    # not a ruler's work: each group leans its own way, the strokes of uneven length, pressure and slant, some gone over twice, the
+    # crossing stroke at its own angle and not always all the way across; the gaps between groups uneven
     for g, n in enumerate(groups):
-        x0 = 54 + rng.randrange(-8, 9)
-        h = rng.randrange(62, 74)
+        x0 = 50 + rng.randrange(-14, 15)
+        h = rng.randrange(52, 82)
+        lean = rng.uniform(-14, 12)
+        dx = rng.randrange(19, 31)
         for k in range(min(n, 4)):
-            x = x0 + k * 26 + rng.randrange(-3, 4)
-            d.line([(x, y + rng.randrange(0, 5)), (x + rng.randrange(-4, 5), y + h - rng.randrange(0, 5))], fill=rng.randrange(170, 230), width=rng.choice((4, 5)))
+            x = x0 + k * dx + rng.randrange(-5, 6)
+            top, bot = y + rng.randrange(-6, 9), y + h + rng.randrange(-10, 7)
+            sl = lean + rng.uniform(-6, 6)
+            ink = rng.randrange(110, 245)
+            wd = rng.choice((3, 4, 4, 5, 6))
+            d.line([(x + sl / 2, top), (x - sl / 2, bot)], fill=ink, width=wd)
+            if rng.random() < 0.3:
+                d.line([(x + sl / 2 + 2, top + 3), (x - sl / 2 + 1, bot - 4)], fill=min(255, ink + 10), width=max(2, wd - 2))
         if n == 5:
-            d.line([(x0 - 14, y + h - 10), (x0 + 4 * 26 + 6, y + 10)], fill=rng.randrange(160, 220), width=4)
-        y += h + rng.randrange(22, 32)
+            xa, xb = x0 - rng.randrange(6, 20), x0 + 3 * dx + rng.randrange(8, 26)
+            d.line([(xa, y + h - rng.randrange(2, 22)), (xb, y + rng.randrange(0, 26))], fill=rng.randrange(130, 230), width=rng.choice((3, 4, 5)))
+        y += h + rng.randrange(14, 40)
     # graphite: grainy, a little smudged, lighter where a thumb has gone over the oldest
     grain = cloud((W, H), 3, 300, 0.5).point(lambda v: 255 if v > 90 else 120)
     a = ImageChops.multiply(a.filter(ImageFilter.GaussianBlur(0.9)), grain)
