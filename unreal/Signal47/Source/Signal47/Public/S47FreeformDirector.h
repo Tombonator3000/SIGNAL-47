@@ -153,6 +153,15 @@ public:
  static FString StrangeGroupOf(const FString& PropKind);
  static int32 StrangeBase(const FString& Group);
  static int32 PhotoReward(const FString& ClaimId,double Quality);
+ // FIELD-SOURCES-20261114 trinn 3: what a claim pays: at a field source (SourceId) its group's base, distance giving no bonus; else PhotoReward.
+ static int32 ClaimReward(const FPhotoClaim& Claim);
+ // Review (trinn 3): a print is secured when it is out of the camera (in the tank or further, or an instant print) and not fogged.
+ // A claim's print secured is never swapped for one that is not (MaySwap); a fogged one gives way to any secured print of the same
+ // claim (SecureClaims, from SyncFog: the claims changed). ShotCounts: whether OPS may register that print (RegisterPhotoClaim).
+ static bool Secured(const FS47AlbumShot& Shot,bool bFogged);
+ static bool MaySwap(const FS47AlbumShot* Current,bool bCurrentFogged,double CurrentQuality,double NewQuality);
+ static bool ShotCounts(const FS47AlbumShot& Shot,bool bFogged);
+ int32 SecureClaims(const TArray<FS47AlbumShot>& Shots,const TSet<FString>& Fogged);
  const TArray<FPhotoClaim>& PhotoClaims() const { return Claims; }
  bool RegisterPhotoClaim(const FString& Id);
  // LOOP-3-20261109 (HELHETLIG_LOKKE step 3): OPS's one way to register what came back from the field. A claim (one of the Director's
