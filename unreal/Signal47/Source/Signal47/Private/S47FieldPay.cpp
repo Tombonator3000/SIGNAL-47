@@ -41,6 +41,11 @@ void FS47FieldPay::Fuel(int32 Week,double Units,double Dollars)
  if(!FMath::IsFinite(Units)||!FMath::IsFinite(Dollars)||Units<=0)return;
  FWeek& W=WeekMut(Week);W.Fuel+=Units;W.FuelCost+=FMath::Max(0.,Dollars);
 }
+void FS47FieldPay::Supply(int32 Week,const FString& Id,int32 Units,double Dollars)
+{
+ if(Id.IsEmpty()||Id.Len()>MaxType||Units<=0||!FMath::IsFinite(Dollars))return;
+ FWeek& W=WeekMut(Week);W.Used.FindOrAdd(Id)+=Units;W.SupplyCost+=FMath::Max(0.,Dollars);
+}
 const FS47FieldPay::FWeek* FS47FieldPay::WeekRow(int32 Week) const
 {
  return Weeks.FindByPredicate([Week](const FWeek& W){return W.Week==Week;});
@@ -66,8 +71,16 @@ FString FS47FieldPay::WeekLine(int32 Week,int32 Cap,int32 SidePaid) const
  // review: the whole week's field money as EarnSide counted it (the geiger jar, the tips, rewards), where it is known
  const int32 All=SidePaid>=0?FMath::Max(SidePaid,R.Paid):R.Paid;
  const FString Whole=SidePaid>=0?FString::Printf(TEXT(" ($%d field money in all, the rest from records with no source)"),All):FString();
- return FString::Printf(TEXT("field week %d: $%d paid of the $%d cap%s ($%d offered by source and record, %d refused as paid before); film %d frames $%.2f, fuel %.2f units $%.2f; cost $%.2f against $%d paid; by source: %s"),
-  Week,All,Cap,*Whole,R.Offered,R.Refused,R.Frames,R.FilmCost,R.Fuel,R.FuelCost,R.FilmCost+R.FuelCost,All,Lines.IsEmpty()?TEXT("none"):*FString::Join(Lines,TEXT("; ")));
+ // TOWN-SHOPS-20261114: the field supplies used, where there were any ("supplies 2 jar, 1 plaster $2.50"); a week without them reads as before
+ FString Supplies;
+ if(!R.Used.IsEmpty())
+ {
+  TArray<FString> Ids;R.Used.GetKeys(Ids);Ids.Sort();
+  TArray<FString> Parts;for(const FString& Id:Ids)Parts.Add(FString::Printf(TEXT("%d %s"),R.Used.FindRef(Id),*Id));
+  Supplies=FString::Printf(TEXT(", supplies %s $%.2f"),*FString::Join(Parts,TEXT(", ")),R.SupplyCost);
+ }
+ return FString::Printf(TEXT("field week %d: $%d paid of the $%d cap%s ($%d offered by source and record, %d refused as paid before); film %d frames $%.2f, fuel %.2f units $%.2f%s; cost $%.2f against $%d paid; by source: %s"),
+  Week,All,Cap,*Whole,R.Offered,R.Refused,R.Frames,R.FilmCost,R.Fuel,R.FuelCost,*Supplies,R.FilmCost+R.FuelCost+R.SupplyCost,All,Lines.IsEmpty()?TEXT("none"):*FString::Join(Lines,TEXT("; ")));
 }
 S47J::FObj FS47FieldPay::Save() const
 {
@@ -88,6 +101,7 @@ S47J::FObj FS47FieldPay::Save() const
   const S47J::FObj R=S47J::New();
   S47J::Set(R,TEXT("w"),W.Week);S47J::Set(R,TEXT("p"),W.Paid);S47J::Set(R,TEXT("o"),W.Offered);S47J::Set(R,TEXT("x"),W.Refused);
   S47J::Set(R,TEXT("f"),W.Frames);S47J::Set(R,TEXT("fc"),W.FilmCost);S47J::Set(R,TEXT("u"),W.Fuel);S47J::Set(R,TEXT("uc"),W.FuelCost);
+  if(!W.Used.IsEmpty()){const S47J::FObj U=S47J::New();for(const auto& Pair:W.Used)S47J::Set(U,*Pair.Key,Pair.Value);S47J::Set(R,TEXT("su"),U);S47J::Set(R,TEXT("sc"),W.SupplyCost);}
   WeekRows.Add(MakeShared<FJsonValueObject>(R));
  }
  O->SetArrayField(TEXT("weeks"),WeekRows);
@@ -116,6 +130,12 @@ void FS47FieldPay::Load(const S47J::FObj& Saved)
   FWeek& W=WeekMut(int32(Wk));
   W.Paid=int32(Fin(S47J::Num(R,TEXT("p")),0,1e6));W.Offered=int32(Fin(S47J::Num(R,TEXT("o")),0,1e6));W.Refused=int32(Fin(S47J::Num(R,TEXT("x")),0,1e6));
   W.Frames=int32(Fin(S47J::Num(R,TEXT("f")),0,1e6));W.FilmCost=Fin(S47J::Num(R,TEXT("fc")),0,1e6);W.Fuel=Fin(S47J::Num(R,TEXT("u")),0,1e6);W.FuelCost=Fin(S47J::Num(R,TEXT("uc")),0,1e6);
+  W.SupplyCost=Fin(S47J::Num(R,TEXT("sc")),0,1e6);W.Used.Reset();
+  if(const S47J::FObj U=S47J::Obj(R,TEXT("su")))for(const auto& Pair:U->Values)
+  {
+   double N=0;const FString Id(Pair.Key);
+   if(!Id.IsEmpty()&&Id.Len()<=MaxType&&Pair.Value.IsValid()&&Pair.Value->TryGetNumber(N)&&FMath::IsFinite(N)&&N>=1&&N<=1e6)W.Used.Add(Id,int32(N));
+  }
  }
 }
 bool FS47FieldPay::SelfTest(TArray<FString>& Lines)
@@ -137,6 +157,14 @@ bool FS47FieldPay::SelfTest(TArray<FString>& Lines)
  FS47FieldPay Back;Back.Load(Kept);
  Check(Back.Has(TEXT("src.n3.1"),TEXT("sample-ground"))&&!Back.Note(TEXT("src.n3.1"),TEXT("photo"),TEXT("x"),5,5,2,0)&&Back.WeekLine(1,35)==Line&&Back.WeekRow(2)&&Back.WeekRow(2)->Refused==1,
   TEXT("what was paid by source and the weeks survive a save; a paid source stays paid"));
+ { // TOWN-SHOPS-20261114: the field supplies used go in the week's line and its cost, and survive a save; a week without reads as before
+  FS47FieldPay S;S.Fuel(2,1,2);const FString Before=S.WeekLine(2,35);
+  S.Supply(2,TEXT("jar"),1,.5);S.Supply(2,TEXT("jar"),1,.5);S.Supply(2,TEXT("plaster"),1,1.5);S.Supply(2,FString(),1,9);S.Supply(2,TEXT("bags"),0,9);
+  const FString After=S.WeekLine(2,35);
+  FS47FieldPay SB;SB.Load(S47J::Read(S47J::Write(S.Save())));
+  Check(!Before.Contains(TEXT("supplies"))&&Before.Contains(TEXT("cost $2.00"))&&After.Contains(TEXT("fuel 1.00 units $2.00, supplies 2 jar, 1 plaster $2.50; cost $4.50"))&&SB.WeekLine(2,35)==After&&SB.WeekRow(2)->Used.FindRef(TEXT("jar"))==2,
+   TEXT("TOWN-SHOPS: field supplies used (jars, plaster) are in the week's line and its cost, and survive a save"));
+ }
  FS47FieldPay Empty;Empty.Load(nullptr);
  Check(!Empty.Save().IsValid()&&Empty.IsEmpty()&&!FS47FieldPay().Save().IsValid(),TEXT("nothing paid writes nothing, and an older save without it reads as nothing paid"));
  for(int32 Wk=1;Wk<=MaxWeeks+3;++Wk)Empty.Fuel(Wk,1,1);

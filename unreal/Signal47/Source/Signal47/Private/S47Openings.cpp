@@ -56,6 +56,10 @@ const TCHAR* FS47Openings::Kind(const FString& Id)
  if(Id==TEXT("alarm")||Id==TEXT("transfer")||Id==TEXT("array_alarm"))return TEXT("STATION");
  return Def(Id)?TEXT("FIELD"):TEXT("");
 }
+bool FS47Openings::ByMail(const FString& Id)
+{
+ return Id==TEXT("magnetometer")||Id==TEXT("film")||Id==TEXT("field_recorder")||Id==TEXT("night_camera");
+}
 namespace S47OpeningsLocal
 {
  // The late, dear ones (from day 15): what a full budget in weeks 3 and 4 can go on.
@@ -89,6 +93,11 @@ bool FS47Openings::SelfTest(TArray<FString>& Lines)
  Check(LateCount==3&&Cheapest>=90&&LateTotal>=300&&LateTotal<=360,TEXT("M7: three dear late ones from day 15, $90 and up"));
  Check(MidCount==6&&MidCheapest>=40&&MidDearest<=Cheapest&&MidDearest>EarlyDearest&&MidTotal>=300&&MidTotal<=400,TEXT("M7: six from week 2 (the truck and the better field gear), dearer together than the early ones and each cheaper than the late"));
  Check(FirstDay(TEXT("truck_engine"))==8&&FirstDay(TEXT("rdf"))==15&&FirstDay(TEXT("cot"))==1,TEXT("M7: week 2 opens on day 8, week 3 on day 15"));
+ {
+  // TOWN-SHOPS-20261114: the operator's own field gear by mail; the station's parts (the Geiger tube), the truck and the station stay at OPS
+  int32 Mail=0;bool bOwn=true;for(const auto& O:Defs())if(ByMail(O.Id)){++Mail;bOwn&=FString(Kind(O.Id))==TEXT("FIELD");}
+  Check(Mail==4&&bOwn&&!ByMail(TEXT("geiger_tube"))&&!ByMail(TEXT("logger2"))&&!ByMail(TEXT("truck_rack"))&&!ByMail(TEXT("alarm")),TEXT("TOWN-SHOPS: four pieces of personal field gear come by mail, not from OPS; the Geiger tube, the logger, the truck and the station stay"));
+ }
  bool bTruck=true;for(const TCHAR* Truck:{TEXT("truck_tires"),TEXT("truck_rack"),TEXT("truck_tank"),TEXT("truck_engine")})bTruck&=Def(Truck)!=nullptr;
  Check(bTruck,TEXT("M7: the truck's own upgrades are on the stores list"));
  return OK;
