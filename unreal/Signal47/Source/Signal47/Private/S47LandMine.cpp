@@ -67,7 +67,7 @@ namespace S47LandMineLocal
   {TEXT("the hill's core"),-2.3,2.3,1.4,6.4,2.1,false,true,false},
   {TEXT("the board stack"),-2.185,-1.515,-1.8,.4,.54,true,true,false},
   {TEXT("the shed's wall"),3.1,5.7,-3.83,-3.55,2.2,true,true,false},
-  {TEXT("the ore car"),.66,2.01,-3.76,-2.77,.81,true,true,false},
+  {TEXT("the ore car"),.66,2.01,-3.76,-2.77,.68,true,true,false},   // round 2: sunk 0.16 into the dirt
   {TEXT("the north spoil heap's core"),3.0,1.25,-.5,0,1.65,false,true,true},
   {TEXT("the south spoil heap's core"),-3.5,.9,-2.7,0,1.2,false,true,true},
  };

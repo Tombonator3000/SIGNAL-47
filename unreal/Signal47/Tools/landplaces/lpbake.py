@@ -35,7 +35,7 @@ def only(ob):
 # ---------------------------------------------------------------- meshes
 def mesh_object(name, geos, mats, offset_of=None):
     """One object from several (geo, atlas, pivot, group) rows: points less the pivot, plus offset_of(group) for a bake."""
-    V, T, UV, MI, A, REST, sharp = [], [], [], [], [], [], []
+    V, T, UV, MI, A, REST, GR, sharp = [], [], [], [], [], [], [], []
     names = []
     for geo, atlas, pivot, group in geos:
         base = len(V)
@@ -44,6 +44,7 @@ def mesh_object(name, geos, mats, offset_of=None):
             V.append((v[0] - pivot[0] + off[0], v[1] - pivot[1] + off[1], v[2] - pivot[2] + off[2]))
             REST.append(v)
         A.extend(geo.A)
+        GR.extend(geo.G if len(getattr(geo, 'G', ())) == len(geo.V) else geo.V)
         for t, uv, m in zip(geo.T, geo.UV, geo.M):
             T.append((t[0] + base, t[1] + base, t[2] + base))
             for ch, s, tt in uv:
@@ -69,6 +70,7 @@ def mesh_object(name, geos, mats, offset_of=None):
     flags = np.isin(keys, want)
     me.attributes.new('sharp_edge', 'BOOLEAN', 'EDGE').data.foreach_set('value', flags.tolist())
     me.attributes.new('rest', 'FLOAT_VECTOR', 'POINT').data.foreach_set('vector', [c for v in REST for c in v])
+    me.attributes.new('grain', 'FLOAT_VECTOR', 'POINT').data.foreach_set('vector', [c for v in GR for c in v])
     me.attributes.new('stain', 'FLOAT', 'POINT').data.foreach_set('value', [a[0] for a in A])
     me.attributes.new('tone', 'FLOAT', 'POINT').data.foreach_set('value', [a[1] for a in A])
     me.validate()
