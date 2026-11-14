@@ -76,6 +76,9 @@ public:
 	 *  as fast (Advance's Ease); 1 otherwise. Nothing on the screen: the breathing and the view come back sooner. No health in it. */
 	static double PauseEase(const FS47StressIn& In, double Target);
 	static constexpr double PauseFactor = 2, PauseAfter = 20, PauseCalm = 0.3;
+	/** DISCOVER-20261114: this step's fall, under the pause (Ease over 1), took the strain from at or over the narrower view's mark
+	 *  (0.35) to under it: the pause has done something the player can feel (FS47FreeformSession::PauseEased says it). */
+	static bool PauseEased(double Was, double Now, double Ease);
 	static double VignetteAlpha(double Strain);
 	static double VignetteReachOf(double Strain);
 	static double FovScaleOf(double Strain);

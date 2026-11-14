@@ -183,11 +183,8 @@ int32 FS47FreeformSession::TakeSampleAt(double X,double Z,FString& Words)
   Changed();
   return Jar;
  }
- // GEIGER-USE-20261114: the sleeve the counter read; with the town stock live it takes a bought jar like the rest (merge 20261114)
- if(!bStock||Field->InventoryCount(TEXT("jar"))>0)
- {
-  if(const int32 Sleeve=TakeSleeveSample(X,Z,Words);Sleeve>0){if(bStock)Field->UseFieldSupply(TEXT("jar"));return Sleeve;}
- }
+ if(const int32 Sleeve=TakeSleeveSample(X,Z,Words);Sleeve>0)return Sleeve; // GEIGER-USE-20261114: the sleeve the counter read
+ if(Words.Equals(NoJarToast()))bNoJar=true; // the sleeve wanted a jar the station has none of
  Words=bNoJar?NoJarToast():Cands.IsEmpty()?NothingToast():AllTakenToast();
  return 0;
 }
@@ -201,11 +198,18 @@ int32 FS47FreeformSession::TakeSleeveSample(double X,double Z,FString& Words)
  if(Ref.IsEmpty()||Samples.Has(Ref,EKind::Fluid))return 0;
  const FString Src=SourceNear(X,Z,WorldClock);const FS47FieldSources::FSource* S=FieldSources.Find(Src);
  const FString Place=S?SourcePlaceTitle(*S):FString(TEXT("where I came to"));
+ // TOWN-SHOPS-20261114 (merge): the swab goes in a bag where there are bags, else in an empty jar from the station's stock.
+ const bool bStock=Field&&Field->StockLive();
+ const bool bBag=bStock&&Baggable(EKind::Fluid)&&Field->InventoryCount(TEXT("bags"))>0;
+ if(bStock&&!bBag&&Field->InventoryCount(TEXT("jar"))<=0){Words=NoJarToast();return 0;}
  const int32 Jar=Samples.TakeSleeve(Ref,Src,Place,X,Z,WorldClock,NightOf(WorldClock));
  if(Jar<=0)return 0;
+ if(bStock)Field->UseFieldSupply(bBag?TEXT("bags"):TEXT("jar"));
  RecordEvidence(FString::Printf(TEXT("sample.jar%d"),Jar),JarLine(Jar,EKind::Fluid,ETrace::Taken,Place,WorldClock));
  UE_LOG(LogTemp,Display,TEXT("S47: sample kit: jar %d, the sleeve (%s), source %s"),Jar,*Ref,Src.IsEmpty()?TEXT("none"):*Src);
  Words=TookToast(Jar,EKind::Fluid,ETrace::Taken);
+ if(bBag)Words+=BagNote();
+ if(bStock&&Field->InventoryCount(TEXT("gloves"))<=0)Words+=BareHandsNote();
  Changed();
  return Jar;
 }
@@ -386,7 +390,7 @@ void FS47FreeformSession::LoadFieldEvidence(const S47J::FObj& Saved)
 bool FS47FreeformSession::FieldEvidenceSelfTest(TArray<FString>& Lines)
 {
  using namespace S47Samples;
- bool bOk=FS47FieldPay::SelfTest(Lines)&FS47FieldSamples::SelfTest(Lines)&PlasterCastSelfTest(Lines); // PLASTER-CAST-20261114
+ bool bOk=FS47FieldPay::SelfTest(Lines)&FS47FieldSamples::SelfTest(Lines)&PlasterCastSelfTest(Lines)&DiscoverSelfTest(Lines); // PLASTER-CAST-20261114, DISCOVER-20261114
  const auto Check=[&bOk,&Lines](bool bGood,const TCHAR* Name){bOk&=bGood;Lines.Add(FString(bGood?TEXT("PASS "):TEXT("FAIL "))+TEXT("FIELD-SOURCES trinn 3: ")+Name);};
  const double Night3=2*86400.;
  { // field money once a source and a kind, under the week's cap; outside the rules as before; over a Continue

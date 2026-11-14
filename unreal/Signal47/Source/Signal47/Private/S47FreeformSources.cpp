@@ -210,6 +210,7 @@ bool FS47FreeformSession::PulsePatchLoose() const
 }
 bool FS47FreeformSession::SettlePulse(FS47FieldSources::ECause Cause,const FString& Words,const FString& PlaceId)
 {
+ SettledSaid.Reset(); // DISCOVER-20261114: no line left over from an earlier call
  if(!SourcesLive())return false;
  const int32 Night=NightOf(WorldClock);
  // the one the player has in hand: its place (the rig's), or for the cable the one at the rack
@@ -218,8 +219,13 @@ bool FS47FreeformSession::SettlePulse(FS47FieldSources::ECause Cause,const FStri
  const FString Id=S->Id;
  if(!FieldSources.Settle(Id,WorldClock))return false;
  SourceLink(Id,TEXT("trace"),Cause==FS47FieldSources::ECause::Equipment?TEXT("the feed cable"):TEXT("the rig"));
+ // DISCOVER-20261114: a cause put right pays once a source, as the kind "settled" (EarnFieldFor: under the week's cap), and OPS's line
+ // goes on the record and, through TakeSettledLine, on the finder's toast (FS47Places::UseRig, the lead under the printer)
+ EFieldPay Why=EFieldPay::Paid;
+ const int32 Paid=EarnFieldFor(SettledPay,TEXT("cause settled"),Id,TEXT("settled"),&Why);
+ SettledSaid=SettledLine(Cause,Paid>0?Paid:Why==EFieldPay::Before?-1:-2);
  // a record of the station's own: what was found, in plain words (never what it was), and when (never "pulse-review", which opens line 0)
- RecordEvidence(FString::Printf(TEXT("pulse-%s-d%d"),Cause==FS47FieldSources::ECause::Equipment?TEXT("cable"):TEXT("rig"),DayNumber),Words);
+ RecordEvidence(FString::Printf(TEXT("pulse-%s-d%d"),Cause==FS47FieldSources::ECause::Equipment?TEXT("cable"):TEXT("rig"),DayNumber),Words+TEXT(" ")+SettledSaid);
  UE_LOG(LogTemp,Display,TEXT("S47: extra pulse source %s (%s) settled by the player"),*Id,FS47FieldSources::CauseName(Cause));
  Changed();
  return true;
@@ -389,7 +395,7 @@ void FS47FreeformSession::StepPulseCauseTest(double Dt)
   if(Cause==ECause::Equipment)
   {
    Places->Step(.02);
-   if(M->Inter&&M->Inter->Get(TEXT("ff:pulse-patch")))M->Inter->UseId(TEXT("ff:pulse-patch"));else SettlePulse(Cause,TEXT("(the cause test: the cable seated by hand)"));
+   if(M->Inter&&M->Inter->Get(TEXT("ff:pulse-patch")))M->Inter->UseId(TEXT("ff:pulse-patch"));else{SettlePulse(Cause,TEXT("(the cause test: the cable seated by hand)"));TakeSettledLine();} // (no toast: OPS's line is dropped)
    Need(!PulsePatchLoose(),TEXT("seated, the cable is no longer loose"));
   }
   if(Cause==ECause::Transmitter&&S){const FString Place=S->Place;Places->UseRig(Place);Places->Step(.02);Need(!PulseRigAt(Place)&&!Places->RigShown(Place),TEXT("unclipped, the rig is gone"));}
@@ -447,7 +453,7 @@ bool FS47FreeformSession::PulseCauseSelfTest(TArray<FString>& Lines)
     Next->Stage=EJobStage::Pointed;S.DecideTake(*Next);
     FJob Other=*Next;Other.Id=TEXT("FF-OTHER");Other.SourceId.Empty();Other.TakeDecided=-1;
     bSecond=Next->SourceId==First.SourceId&&!Next->bTakeOut&&S.PulseStanding(Other)==nullptr;
-    S.SettlePulse(C,TEXT("(self-test)"));Next->SourceId.Empty();Next->TakeDecided=-1;Next->Stage=EJobStage::New;
+    S.SettlePulse(C,TEXT("(self-test)"));S.TakeSettledLine();Next->SourceId.Empty();Next->TakeDecided=-1;Next->Stage=EJobStage::New;
    }
    const bool bClean=!Next||S.PulseStanding(*Next)==nullptr;
    const FString Line=Next?S.PulsePacketLine(First):FString();

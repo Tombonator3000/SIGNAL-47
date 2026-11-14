@@ -117,6 +117,9 @@
 #include "SS47FieldMap.h"
 #include "S47Places.h"
 #include "S47Tape.h"
+#include "S47Holdings.h"
+#include "S47LeftGear.h"
+#include "S47Openings.h"
 #include "S47Happenings.h"
 #include "S47Predecessor.h"
 #include "S47WardReport.h"
@@ -2789,7 +2792,10 @@ TArray<FString> US47Flow::TownSeen() const
 
 TArray<FS47KitItem> US47Flow::KitItems() const
 {
-	// main.ts kitItems
+	// main.ts kitItems. INVENTORY-VIEW-20261114 (S47Holdings.h): each thing is put with its id; in Freeform the page is then sorted
+	// into ON ME, FIELD CASE, IN THE TRUCK and AT SARO with the sample case, the casts and the stores read from their owners. Story's
+	// page is the drawings as before (no group, no Freeform thing).
+	using S47Holdings::EWhere;
 	const AS47Story* S = M->Story;
 	const TArray<FS47Doc> Docs = S ? S->Docs() : TArray<FS47Doc>();
 	int32 Photos = 0, Frames = 0;
@@ -2800,22 +2806,32 @@ TArray<FS47KitItem> US47Flow::KitItems() const
 	}
 	const int32 Papers = Docs.Num() - Photos;
 	const auto Truck = M->World ? M->World->TruckSave() : S47J::FObj();
-	const FString TruckAt = M->World && M->World->bDriving ? TEXT("Driving") : Truck ? TEXT("Parked / ") + S47J::Str(Truck, TEXT("area")) : TEXT("No retained vehicle position");
+	const bool bDriving = M->World && M->World->bDriving;
+	const FString TruckAt = bDriving ? TEXT("Driving") : Truck ? TEXT("Parked / ") + S47J::Str(Truck, TEXT("area")) : TEXT("No retained vehicle position");
 	const TArray<FString> Town = TownSeen();
+	const bool bFree = M->IsFreeform() && M->Freeform;
 	const bool bCh1 = M->IsFreeform() || ChapterNo(S) >= 1;
+	const bool bOut = bFree && !M->Freeform->AtSaroNow();
 	TArray<FS47KitItem> Kit;
-	Kit.Add({ TEXT("Notebook"), FString::Printf(TEXT("%s opens it. Now, Knowledge, Documents, Kit, Map and Field Guide."), *S47Keys::Said(TEXT("notebook"))), FString(), TEXT("notebook"), FString() });
-	if (bCh1 && !M->IsFreeform()) Kit.Add({ TEXT("SARO jacket"), TEXT("From the hook by the east door. The reflective band across the back."), TEXT("On"), TEXT("jacket"), FString() });
+	TArray<S47Holdings::FLine> Meta; // (Freeform) each one's id, whether it is usable now, and where it is when it says so itself
+	auto Put = [&Kit, &Meta](const TCHAR* Id, FS47KitItem&& Item, bool bNow = false, EWhere At = EWhere::None)
+	{
+		S47Holdings::FLine L; L.Id = Id; L.bNow = bNow; L.At = At;
+		Meta.Add(L); Kit.Add(MoveTemp(Item));
+	};
+	Put(TEXT("notebook"), { TEXT("Notebook"), FString::Printf(TEXT("%s opens it. Now, Knowledge, Documents, Kit, Map and Field Guide."), *S47Keys::Said(TEXT("notebook"))), FString(), TEXT("notebook"), FString() });
+	if (bCh1 && !M->IsFreeform()) Put(TEXT("jacket"), { TEXT("SARO jacket"), TEXT("From the hook by the east door. The reflective band across the back."), TEXT("On"), TEXT("jacket"), FString() });
 	if (HaveCamera && HaveCamera())
 	{
-		Kit.Add({ TEXT("Field camera"), FString::Printf(TEXT("The SARO field camera. %s raises it, %s takes the picture: the case frames on sheet film, anything else out of the instant back, into the album."), *S47Keys::Said(TEXT("camera")), *S47Keys::Said(TEXT("shutter"))),
-			FString::Printf(TEXT("%d case frames%s"), Frames, RollText ? *(TEXT(", ") + RollText()) : TEXT("")), TEXT("camera"), FString() });
+		Put(TEXT("camera"), { TEXT("Field camera"), FString::Printf(TEXT("The SARO field camera. %s raises it, %s takes the picture: the case frames on sheet film, anything else out of the instant back, into the album."), *S47Keys::Said(TEXT("camera")), *S47Keys::Said(TEXT("shutter"))),
+			FString::Printf(TEXT("%d case frames%s"), Frames, RollText ? *(TEXT(", ") + RollText()) : TEXT("")), TEXT("camera"), FString() }, !bDriving);
 	}
 	if (M->Night && M->Night->Flashlight && M->Night->Flashlight->bHave)
 	{
 		// D45-20261110 (Tom: where is the charger?): in Freeform its battery, whether it is charging, the dry cells, and where it charges
 		const FS47Flashlight& Lamp = *M->Night->Flashlight;
 		const TSharedPtr<FS47FreeformWorld> Field = M->IsFreeform() && M->Freeform ? M->Freeform->Field : nullptr;
+		const bool bLit = Lamp.BatteryLevel() > 0.01;
 		if (Field.IsValid())
 		{
 			const int32 Cells = Field->InventoryCount(TEXT("cell"));
@@ -2823,68 +2839,123 @@ TArray<FS47KitItem> US47Flow::KitItems() const
 				*S47Keys::Said(TEXT("light")), FMath::RoundToInt32(100 * Lamp.BatteryLevel()), Cells, *Field->FlashlightHelp());
 			const FString State = Lamp.bOn ? FString::Printf(TEXT("On / %d%%"), FMath::RoundToInt32(100 * Lamp.BatteryLevel())) : Field->LampCharging() ? FString::Printf(TEXT("Charging / %d%%"), FMath::RoundToInt32(100 * Lamp.BatteryLevel()))
 				: FString::Printf(TEXT("Off / %d%%"), FMath::RoundToInt32(100 * Lamp.BatteryLevel()));
-			Kit.Add({ TEXT("Flashlight"), Help, State, TEXT("flashlight"), FString() });
+			Put(TEXT("flashlight"), { TEXT("Flashlight"), Help, State, TEXT("flashlight"), FString() }, bLit);
 		}
-		else Kit.Add({ TEXT("Flashlight"), FString::Printf(TEXT("From the passenger seat of the truck. %s switches it."), *S47Keys::Said(TEXT("light"))), M->Night->Flashlight->bOn ? TEXT("On") : TEXT("Off"), TEXT("flashlight"), FString() });
+		else Put(TEXT("flashlight"), { TEXT("Flashlight"), FString::Printf(TEXT("From the passenger seat of the truck. %s switches it."), *S47Keys::Said(TEXT("light"))), M->Night->Flashlight->bOn ? TEXT("On") : TEXT("Off"), TEXT("flashlight"), FString() }, bLit);
 	}
-	if (bCh1) Kit.Add({ TEXT("Truck keys"), M->IsFreeform() ? TEXT("The service truck starts on the pad outside the SERVICE YARD exit. The keys stay in it. Its current area is recorded below.") : TEXT("The service truck. The keys stay in it."), TruckAt, TEXT("keys"), TEXT("SERVICE") });
-	if (Papers) Kit.Add({ TEXT("Papers"), TEXT("Folded into the notebook. Documents keeps the originals; Knowledge links retained evidence."), FString::FromInt(Papers), TEXT("papers"), FString() });
+	if (bCh1) Put(TEXT("truck_keys"), { TEXT("Truck keys"), M->IsFreeform() ? TEXT("The service truck starts on the pad outside the SERVICE YARD exit. The keys stay in it. Its current area is recorded below.") : TEXT("The service truck. The keys stay in it."), TruckAt, TEXT("keys"), TEXT("SERVICE") });
+	if (Papers) Put(TEXT("papers"), { TEXT("Papers"), TEXT("Folded into the notebook. Documents keeps the originals; Knowledge links retained evidence."), FString::FromInt(Papers), TEXT("papers"), FString() });
 	// PT-NOTEBOOK-20261109: Freeform's town calls never ring the payphone (its events wait for Story's chapters), but a key kept over from
 	// a Story run in the same session would bring the nickel along: there it shows no year, and not the drawing with the date on it.
-	if (Town.Contains(TEXT("nickel"))) Kit.Add({ TEXT("A nickel"), TEXT("From the coin return of the payphone in Caliche. Bright as the day it was struck."), M->IsFreeform() ? FString() : FString(TEXT("1947")), M->IsFreeform() ? FString() : FString(TEXT("nickel")), FString() });
+	if (Town.Contains(TEXT("nickel"))) Put(TEXT("nickel"), { TEXT("A nickel"), TEXT("From the coin return of the payphone in Caliche. Bright as the day it was struck."), M->IsFreeform() ? FString() : FString(TEXT("1947")), M->IsFreeform() ? FString() : FString(TEXT("nickel")), FString() });
 	// (story/archivePhone.ts: from the fire drawer behind the STATION 01 box)
 	if (Town.Contains(TEXT("arc:reel")))
 	{
-		Kit.Add({ TEXT("Reel 047"), TEXT("A reel of tape in a gray box, from the fire drawer behind the STATION 01 box. NOT FOR CATALOGUE, in pencil. It fits the deck on the signal processor."),
+		Put(TEXT("reel"), { TEXT("Reel 047"), TEXT("A reel of tape in a gray box, from the fire drawer behind the STATION 01 box. NOT FOR CATALOGUE, in pencil. It fits the deck on the signal processor."),
 			Town.Contains(TEXT("arc:heard")) ? TEXT("Heard") : TEXT("10-AUG-79"), FString(), FString() });
 	}
 	// WALKIE-USE-20261108: the set in the player's own hand, and its channel
-	if (M->FieldRadio && M->FieldRadio->Owned()) Kit.Add({ TEXT("Field radio"), FString::Printf(TEXT("Portable SARO field set. Channel 1 is Dale's. %s talks on it or answers him, %s turns the channel. Something you only heard on it doesn't count as a filed observation."), *S47Keys::Label(TEXT("walkie")), *S47Keys::Label(TEXT("channel"))), FString::Printf(TEXT("Carried / channel %d"), M->FieldRadio->Channel()), FString(), FString() });
+	if (M->FieldRadio && M->FieldRadio->Owned()) Put(TEXT("walkie"), { TEXT("Field radio"), FString::Printf(TEXT("Portable SARO field set. Channel 1 is Dale's. %s talks on it or answers him, %s turns the channel. Something you only heard on it doesn't count as a filed observation."), *S47Keys::Label(TEXT("walkie")), *S47Keys::Label(TEXT("channel"))), FString::Printf(TEXT("Carried / channel %d"), M->FieldRadio->Channel()), FString(), FString() }, true);
 	// TAPE-20261108: the field recorder, while it is carried; its cassettes either way, once there are any.
-	if (M->IsFreeform() && M->Freeform && M->Freeform->Tape && (M->Freeform->Tape->Carried() || M->Freeform->Tape->Takes().Num()))
+	if (bFree && M->Freeform->Tape && (M->Freeform->Tape->Carried() || M->Freeform->Tape->Takes().Num()))
 	{
 		const FS47Tape& Tp = *M->Freeform->Tape;
-		Kit.Add({ TEXT("Field recorder"), Tp.Carried()
+		Put(TEXT("recorder"), { TEXT("Field recorder"), Tp.Carried()
 			? FString::Printf(TEXT("A portable cassette recorder, SARO's field set, a C-60 in it. %s starts and stops it. Its place is %s; play the cassettes back there."), *S47Keys::Said(TEXT("tape")), Tp.Where())
 			: FString::Printf(TEXT("It is %s. Its cassettes play back there."), Tp.Where()),
 			Tp.Recording() ? FString(TEXT("Recording")) : Tp.Carried() ? FString::Printf(TEXT("Carried / %d %s"), Tp.Takes().Num(), Tp.Takes().Num() == 1 ? TEXT("tape") : TEXT("tapes")) : FString::Printf(TEXT("On the %s / %d %s"), Tp.Top(), Tp.Takes().Num(), Tp.Takes().Num() == 1 ? TEXT("tape") : TEXT("tapes")),
-			FString(), FString() });
+			FString(), FString() }, Tp.Carried(), Tp.Carried() ? EWhere::OnMe : EWhere::Saro);
 	}
 	// STONE-POCKET-20261109: the stones in the jacket pocket, said in words, not as a number
-	if (M->IsFreeform() && M->Freeform && M->Freeform->Handling && M->Freeform->Handling->PocketCount() > 0)
+	if (bFree && M->Freeform->Handling && M->Freeform->Handling->PocketCount() > 0)
 	{
-		Kit.Add({ TEXT("Stones"), FS47Handling::PocketLine(M->Freeform->Handling->PocketCount()) + FString::Printf(TEXT(" Off bare ground, each about the size of a fist. %s with an empty hand brings one out; a tap with a stone in your hand puts it in. Three fit. They knock together when you run."), *S47Keys::Said(TEXT("throw"))),
-			TEXT("Jacket pocket"), FString(), FString() });
+		Put(TEXT("stones"), { TEXT("Stones"), FS47Handling::PocketLine(M->Freeform->Handling->PocketCount()) + FString::Printf(TEXT(" Off bare ground, each about the size of a fist. %s with an empty hand brings one out; a tap with a stone in your hand puts it in. Three fit. They knock together when you run."), *S47Keys::Said(TEXT("throw"))),
+			TEXT("Jacket pocket"), FString(), FString() }, !bDriving);
 	}
-	if (M->IsFreeform() && M->Freeform && M->Freeform->Predecessor && M->Freeform->Predecessor->Live()) Kit.Add({ TEXT("Station keys"), TEXT("Your set, on a plain ring. The board by the lockers in the east wing takes them, if you are done here."), FString(), TEXT("keys"), TEXT("SARO") });
-	if (M->IsFreeform() && M->Freeform && M->Freeform->Field)
+	if (bFree && M->Freeform->Predecessor && M->Freeform->Predecessor->Live()) Put(TEXT("station_keys"), { TEXT("Station keys"), TEXT("Your set, on a plain ring. The board by the lockers in the east wing takes them, if you are done here."), FString(), TEXT("keys"), TEXT("SARO") });
+	if (!bFree || !M->Freeform->Field) return Kit;
+
+	// ---- Freeform: the rest from the owners, then the groups (S47Holdings)
+	FS47FreeformSession& Ses = *M->Freeform;
+	const auto F = Ses.Field;
+	Put(TEXT("budget"), { TEXT("Operating budget"), TEXT("Available funds and outstanding station advance. Register completed work and eligible photographs at OPS; repayments are deducted from earnings."), FString::Printf(TEXT("$%d available / $%d advance"), Ses.Budget(), Ses.Debt()), FString(), FString() });
+	// GEIGER-USE-20261114: the counter once it is built at the bench (its tube offer is parts, kept at SARO until then)
+	const bool bCounter = F->Workshop().IsBuilt(TEXT("geiger"));
+	if (bCounter) Put(TEXT("geiger"), { TEXT("Geiger counter"), TEXT("Built at the CALIBRATION / REPAIR bench: the tube, a recorder housing, a lead and a dry cell. Held up out on the land it ticks; over burned or pressed ground it ticks faster. A reading, never an answer."), FString(), FString(), FString() }, bOut);
+	// M7: the gear bought for the truck, the field and the station (FS47Openings), each where it is kept
+	for (const FS47KitOffer& O : FS47Openings::Defs())
 	{
-		const auto F = M->Freeform->Field;
-		Kit.Add({ TEXT("Operating budget"), TEXT("Available funds and outstanding station advance. Register completed work and eligible photographs at OPS; repayments are deducted from earnings."), FString::Printf(TEXT("$%d available / $%d advance"), M->Freeform->Budget(), M->Freeform->Debt()), FString(), FString() });
-		for (const auto& Item : TArray<TPair<FString, FString>>{ {TEXT("fuse"), TEXT("Control fuses")}, {TEXT("relay"), TEXT("Compatible relays")}, {TEXT("donor"), TEXT("Donor controllers")}, {TEXT("fuel"), TEXT("Fuel cans")}, {TEXT("film"), TEXT("Film stock")}, {TEXT("recorder_donor"), TEXT("Used field recorders")}, {TEXT("cell"), TEXT("Dry cells")}, {TEXT("foil"), TEXT("Shielding foil")} })
-			if (F->InventoryCount(Item.Key) > 0 || (Item.Key != TEXT("recorder_donor") && Item.Key != TEXT("cell") && Item.Key != TEXT("foil"))
-				|| (Item.Key == TEXT("cell") && M->Night && M->Night->Flashlight && M->Night->Flashlight->bHave)) // D45-20261110: the lamp's cells, always while it is carried
-			Kit.Add({ Item.Value, TEXT("Usable delivered stock. Parcels still in transit are listed separately."), FString::FromInt(F->InventoryCount(Item.Key)), FString(), FString() });
-		if (F->InventoryCount(TEXT("fragment")) > 0) Kit.Add({ TEXT("Field samples"), TEXT("Retained samples for physical workbench comparison."), FString::FromInt(F->InventoryCount(TEXT("fragment"))), FString(), FString() });
-		if (F->InventoryCount(TEXT("archived_fragment")) > 0) Kit.Add({ TEXT("Archived samples"), TEXT("Sealed material retained after comparison."), FString::FromInt(F->InventoryCount(TEXT("archived_fragment"))), FString(), FString() });
-		{
-			// TRUCK-LOAD-20261112: what rides in the truck itself (the spare wheel and water it starts with, the tools behind the seat).
-			TArray<FString> Said;
-			for (const TPair<FString, FString>& Line : FS47TruckCare::LoadLines(F->InventoryCount(TEXT("spare")), F->InventoryCount(TEXT("water")), F->InventoryCount(TEXT("rope")), F->InventoryCount(TEXT("wire"))))
-				Said.Add(Line.Key + TEXT(": ") + Line.Value);
-			Kit.Add({ TEXT("In the truck"), FString::Join(Said, TEXT(". ")) + TEXT(". The cargo rack on the back of the parked truck shows the same, with the fuel and what to do when it is stuck."),
-				FString::Printf(TEXT("Spare %d / water %d"), F->InventoryCount(TEXT("spare")), F->InventoryCount(TEXT("water"))), FString(), FString() });
-		}
-		Kit.Add({ TEXT("Vehicle fuel"), TEXT("Fuel already in the truck tank; spare cans are separate."), FString::Printf(TEXT("%.1f / %.0f"), F->VehicleFuel(), F->TankCap()), FString(), FString() });
-		Kit.Add({ TEXT("Backup generator"), TEXT("Fuel already in the generator; spare cans are separate."), FString::Printf(TEXT("%s / %.1f hours"), F->GeneratorRunning() ? TEXT("Running") : TEXT("Stopped"), F->GeneratorHours()), FString(), FString() });
-		if (F->ParcelStage() > 0)
-		{
-			static const TCHAR* Places[] = { TEXT("None"), TEXT("Shop counter"), TEXT("Carried"), TEXT("Loaded in truck"), TEXT("Set down") };
-			Kit.Add({ TEXT("Paid parcel"), F->ParcelDescription()+TEXT(". One physical parcel, not yet delivered stock. Unpack it at GARAGE RECEIVING."), Places[FMath::Clamp(F->ParcelStage(), 0, 4)], FString(), FString() });
-		}
+		if (!Ses.HasKit(O.Id) || (bCounter && FCString::Strcmp(O.Id, TEXT("geiger_tube")) == 0)) continue;
+		const FString Id = FString(TEXT("kit:")) + O.Id;
+		const FString Name = S47Holdings::Title(Id).IsEmpty() ? FString(O.Title) : S47Holdings::Title(Id);
+		Put(*Id, { Name, FString(O.Title) + TEXT(". ") + O.What, S47Holdings::Where(Id) == EWhere::Truck ? FString(TEXT("Fitted")) : FString(), FString(), FString() });
+	}
+	// TODO(INVENTORY-VIEW, J's branch claude/fatigue-coffee): the thermos, once FS47Fatigue::ThermosCups() (0 to 3) is merged here. Under IN
+	// THE TRUCK (S47Holdings already places "thermos" there), only while there is coffee in it:
+	//   if (Ses.Fatigue) if (const int32 Cups = Ses.Fatigue->ThermosCups(); Cups > 0)
+	//     Put(TEXT("thermos"), { TEXT("Thermos"), TEXT("Coffee from the pot in the control room, in the truck."), FString::Printf(TEXT("%d %s"), Cups, Cups == 1 ? TEXT("cup") : TEXT("cups")), FString(), FString() }, true);
+	// TRUCK-LOAD-20261112: what rides in the truck itself (the spare wheel and water it starts with, the tools behind the seat); the
+	// line is S47Holdings' (only what it has), the note keeps what is missing and where it is bought.
+	{
+		TArray<FString> Said;
+		for (const TPair<FString, FString>& Line : FS47TruckCare::LoadLines(F->InventoryCount(TEXT("spare")), F->InventoryCount(TEXT("water")), F->InventoryCount(TEXT("rope")), F->InventoryCount(TEXT("wire"))))
+			Said.Add(Line.Key + TEXT(": ") + Line.Value);
+		Put(TEXT("load"), { TEXT("In the truck"), FString::Join(Said, TEXT(". ")) + TEXT(". The cargo rack on the back of the parked truck shows the same, with the fuel and what to do when it is stuck."), FString(), FString(), FString() });
+	}
+	const bool bTankLow = F->VehicleFuel() < 1.0;
+	Put(TEXT("vehicle_fuel"), { TEXT("Vehicle fuel"), TEXT("Fuel already in the truck tank; spare cans are separate."), FString::Printf(TEXT("%.1f / %.0f"), F->VehicleFuel(), F->TankCap()), FString(), FString() });
+	Put(TEXT("generator"), { TEXT("Backup generator"), TEXT("Fuel already in the generator; spare cans are separate."), FString::Printf(TEXT("%s / %.1f hours"), F->GeneratorRunning() ? TEXT("Running") : TEXT("Stopped"), F->GeneratorHours()), FString(), FString() });
+	if (F->ParcelStage() > 0)
+	{
+		static const TCHAR* Places[] = { TEXT("None"), TEXT("Shop counter"), TEXT("Carried"), TEXT("Loaded in truck"), TEXT("Set down") };
+		const int32 Stage = FMath::Clamp(F->ParcelStage(), 0, 4);
+		Put(TEXT("parcel"), { TEXT("Paid parcel"), F->ParcelDescription() + TEXT(". One physical parcel, not yet delivered stock. Unpack it at GARAGE RECEIVING."), Places[Stage], FString(), FString() },
+			Stage >= 2 && !bOut, Stage == 3 ? EWhere::Truck : Stage == 4 && !bOut ? EWhere::Saro : EWhere::OnMe);
 	}
 
-	return Kit;
+	S47Holdings::FInput In;
+	In.bOut = bOut;
+	for (int32 I = 0; I < Kit.Num(); ++I)
+	{
+		S47Holdings::FLine L = Meta[I];
+		L.Name = Kit[I].Name; L.Line = Kit[I].State; L.Note = Kit[I].Note;
+		In.Things.Add(MoveTemp(L));
+	}
+	for (const FString& Id : S47Holdings::Ids()) if (const int32 N = F->InventoryCount(Id); N > 0) In.Stock.Add(Id, N);
+	for (const FS47FieldSamples::FSample& Sm : Ses.Samples.All())
+	{
+		S47Holdings::FJar J; J.N = Sm.Jar; J.Kind = Sm.Kind; J.Trace = Sm.Trace; J.Place = Sm.Place; J.Night = Sm.Night; J.bIn = Sm.bIn; J.bRead = Sm.ReadAt >= 0;
+		In.Jars.Add(J);
+	}
+	for (const FS47PlasterCasts::FCast& Ct : Ses.Casts.All())
+	{
+		S47Holdings::FCast C; C.N = Ct.N; C.Shape = Ct.Shape; C.Stage = Ct.Stage; C.Place = Ct.Place; C.Night = Ct.Night; C.MinutesLeft = Ses.Casts.MinutesLeft(Ct, Ses.Clock());
+		In.Casts.Add(C);
+	}
+	In.CastRoom = FMath::Max(0, S47Cast::Carry - Ses.Casts.InHand());
+	if (Ses.Gear) for (const FS47LeftGear::FLeft& L : Ses.Gear->Items()) In.Left.Add(FString::Printf(TEXT("the %s (%s)"), *FS47LeftGear::NameOf(L.Item), *L.Title));
+	In.bLampLow = M->Night && M->Night->Flashlight && M->Night->Flashlight->bHave && M->Night->Flashlight->BatteryLevel() < 0.25;
+	In.bTankLow = bTankLow;
+	// (the reader) what a repair under way or the kit's state wants, said under AT SARO even when there is none: the next branch's
+	// parts short of what it needs, a fuse while the feeder is isolated, fuel cans for a low tank
+	if (const FS47ArrayWear::FBranch* Next = F->ArrayWear().NextBranch())
+		for (const FS47ArrayWear::FNeed& Need : Next->Needs) if (F->InventoryCount(Need.Item) < Need.Count) In.Wanted.AddUnique(Need.Item);
+	if (F->FeederIsolated()) In.Wanted.AddUnique(TEXT("fuse"));
+	if (bTankLow) In.Wanted.AddUnique(TEXT("fuel"));
+	if (F->StockLive()) In.Wanted.AddUnique(TEXT("plaster")); // DISCOVER-20261114: no plaster in the case says where it is sold
+	// the drawings and tags stay with their things; the rest is the table's
+	TMap<FString, FS47KitItem> Drawn;
+	for (int32 I = 0; I < Kit.Num(); ++I) Drawn.Add(Meta[I].Id, Kit[I]);
+	TArray<FS47KitItem> Out;
+	for (const S47Holdings::FGroup& G : S47Holdings::Gather(In))
+		for (const S47Holdings::FLine& L : G.Lines)
+		{
+			FS47KitItem It;
+			if (const FS47KitItem* Had = Drawn.Find(L.Id)) It = *Had;
+			It.Name = L.Name; It.Note = L.Note; It.State = L.Line; It.Group = S47Holdings::Heading(G.Where); It.bNow = L.bNow;
+			Out.Add(MoveTemp(It));
+		}
+	return Out;
 }
 
 TArray<FS47PersonCard> US47Flow::PeopleItems() const

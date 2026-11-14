@@ -1314,7 +1314,7 @@ bool FS47Places::UseRig(const FString& Id)
  const FDef* D=Def(Id);if(!D||!M||!M->Freeform||!M->Freeform->PulseRigAt(Id))return false;
  if(!M->Freeform->SettlePulse(FS47FieldSources::ECause::Transmitter,RigRecord(D->Title),Id))return false;
  if(M->Audio){M->Audio->Beep(2100.f,.012f,.05f);M->Audio->Play(TEXT("small_switch"),.5f);}
- if(M->UI)M->UI->Toast(RigFound(),9);
+ {const FString Pay=M->Freeform->TakeSettledLine();if(M->UI)M->UI->Toast(Pay.IsEmpty()?RigFound():RigFound()+TEXT(" ")+Pay,9);} // DISCOVER-20261114: and OPS logs it
  M->RequestAutosave();
  return true;
 }
@@ -1348,7 +1348,7 @@ void FS47Places::StepPatch()
   if(!Guard.IsValid()||!M||!M->Freeform||!M->Freeform->PulsePatchLoose())return;
   if(!M->Freeform->SettlePulse(FS47FieldSources::ECause::Equipment,TEXT("Under the printer at the rack, the feed cable's connector was loose and its shield ticked against the chassis whenever it shifted. Seated it and screwed the collar down.")))return;
   if(M->Audio)M->Audio->Play(TEXT("small_switch"),.55f,At);
-  if(M->UI)M->UI->Toast(PatchFound(),8);
+  {const FString Pay=M->Freeform->TakeSettledLine();if(M->UI)M->UI->Toast(Pay.IsEmpty()?PatchFound():PatchFound()+TEXT(" ")+Pay,8);} // DISCOVER-20261114: and OPS logs it
  };
  I.Examine=I.Label;M->Inter->Add(I);if(Obj)M->Web->MarkUsable(Obj.I,I.Id);
  Patch=C;bPatchTried=true; // built: only now, so that a room not ready yet is tried again

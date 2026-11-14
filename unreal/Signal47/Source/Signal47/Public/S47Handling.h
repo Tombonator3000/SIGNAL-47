@@ -110,6 +110,8 @@ public:
 	static double Burnt(double LitAt, double Now) { return LitAt < 0 || !FMath::IsFinite(Now) ? 1.0 : FMath::Clamp((Now - LitAt) / SmokeFor, 0.0, 1.0); }
 	/** The coal's glow, 0 to 1: alive while it burns, brighter for a moment at a draw, gone at the end. */
 	static double CoalGlow(double Burn, double DrawLeft);
+	/** DISCOVER-20261114: the ashtray's prompt with no pack, so the cigarette can be found before one is bought (the session's lint). */
+	static const TCHAR* NoPackLabel() { return TEXT("Ashtray / out of cigarettes (the gas station sells them)"); }
 	/** F10 (Visible gear): the mug into the hand, wherever it stands, with whatever coffee FS47Fatigue says it has. */
 	bool DevMugInHand();
 
