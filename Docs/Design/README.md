@@ -21,3 +21,7 @@ Den inneholder også et fullstendig kildekart til bevarte detaljplaner, historis
 ## Director og editor, forslag 7. november 2026
 
 [Oversikt over alle hendelser](Director/HENDELSER.md), [forslag til samlet director](Director/DIRECTOR-FORSLAG.md) og [forslag til visuell editor](Director/EDITOR-FORSLAG.md). Godkjent av Tom 7. november, se [beslutningene](../Active/DECISIONS.md).
+
+## Randomisert Freeform-feltarbeid, forslag 14. november 2026
+
+[Samlet forbedringsforslag](World/FreeformFieldResearch/FORBEDRINGSFORSLAG.md) samler Toms retning for signaler, randomiserte felthendelser, dokumentasjonsbetaling og oppslagsverk. Mekanikk og balanse er foreslått gjennomføring; dokumentet beskriver designarbeid.
