@@ -1,6 +1,8 @@
 #include "S47Attention.h"
+#include "S47AlienKinds.h"
 #include "S47DevEvents.h"
 #include "S47DoorLoop.h"
+#include "S47Dossier.h"
 #include "S47EventPlaces.h"
 #include "S47EventScript.h"
 #include "S47FarmSite.h"
@@ -50,6 +52,12 @@ namespace S47AttentionLocal
  constexpr double MarksIn=15,MarksOut=40;
  FS47FreeformSession* Session(US47Main* M){return M?M->Freeform.Get():nullptr;}
  FS47Flashlight* Lamp(US47Main* M){return M&&M->Night?M->Night->Flashlight.Get():nullptr;}
+ // ATTENTION-KINDS-20261114: the kinds' names in the save, and a visit meaning harm: its scripts, and when its signs come (seconds in;
+ // the steps on the roof, something at the window, then ScaryCutAt the mains). The script's beats are timed to the same seconds.
+ const TCHAR* const KindNames[]={TEXT("small"),TEXT("low"),TEXT("tall"),TEXT("lights")};
+ const TCHAR* const VisitLow=TEXT("attention_visit_low");
+ const TCHAR* const VisitTall=TEXT("attention_visit_tall");
+ constexpr double RoofAt=4,WindowAt=14;
 }
 
 // ---------- the rule ----------
@@ -105,6 +113,89 @@ const TArray<FString>& FS47Attention::WarnScripts()
  return L;
 }
 
+// ---------- ATTENTION-KINDS-20261114: the number per kind ----------
+
+const TCHAR* FS47Attention::KindName(EKind K){return K<EKind::Num?S47AttentionLocal::KindNames[int32(K)]:TEXT("");}
+FS47Attention::EKind FS47Attention::KindFrom(const FString& Name)
+{
+ for(int32 I=0;I<KindN;++I)if(Name==S47AttentionLocal::KindNames[I])return EKind(I);
+ return EKind::Num;
+}
+FS47Attention::EKind FS47Attention::KindOfDossier(int32 DossierKind)
+{
+ switch(S47Dossier::EKind(DossierKind))
+ {
+ case S47Dossier::EKind::Small:return EKind::Small;
+ case S47Dossier::EKind::Low:return EKind::Low;
+ case S47Dossier::EKind::Tall:return EKind::Tall;
+ case S47Dossier::EKind::Silver:case S47Dossier::EKind::Shining:return EKind::Lights;
+ default:return EKind::Num;
+ }
+}
+FS47Attention::EKind FS47Attention::KindOfAlien(int32 AlienKind)
+{
+ switch(ES47AlienKind(AlienKind))
+ {
+ case ES47AlienKind::Roswell:return EKind::Small;
+ case ES47AlienKind::Pale:return EKind::Low;
+ case ES47AlienKind::Tall:return EKind::Tall;
+ case ES47AlienKind::Nordic:case ES47AlienKind::Cosmic:return EKind::Lights;
+ default:return EKind::Num;
+ }
+}
+FS47Attention::EKind FS47Attention::KindOfSource(const FString& SourceId,int32 VisitWho)
+{
+ // The site's marks are its visitor's; a body is what the dossier knows it for; a light out there is the lights'.
+ if(SourceId==TEXT("marks"))return KindOfDossier(int32(S47Dossier::KindOfVisit(VisitWho)));
+ const S47Dossier::EKind D=S47Dossier::KindOfOmen(SourceId,VisitWho);
+ if(D!=S47Dossier::EKind::None)return KindOfDossier(int32(D));
+ static const TCHAR* const Lit[]={TEXT("ring"),TEXT("highway"),TEXT("night:landing"),TEXT("night:car_light"),TEXT("night:car_dies"),TEXT("night:horizon_figure"),
+  TEXT("director:close_pass"),TEXT("director:farm_lights"),TEXT("director:town_lights"),TEXT("director:response_lights"),TEXT("director:flyover")};
+ for(const TCHAR* L:Lit)if(SourceId==L)return EKind::Lights;
+ return SourceId.StartsWith(TEXT("orb:"))?EKind::Lights:EKind::Num;
+}
+FS47Attention::EKind FS47Attention::LeadOf(const double* Of)
+{
+ // In the order a tie goes: the milder first.
+ static const EKind Order[]={EKind::Small,EKind::Lights,EKind::Low,EKind::Tall};
+ EKind Best=EKind::Num;double Most=LeadMin-1e-9;
+ if(!Of)return Best;
+ for(EKind K:Order)if(Of[int32(K)]>Most){Most=Of[int32(K)];Best=K;}
+ return Best;
+}
+FS47Attention::FVisitor FS47Attention::VisitorFor(const double* Of,double Total,bool bMay,double NightHour)
+{
+ FVisitor V;V.Lead=LeadOf(Of);
+ // The low one or the tall one, provoked over and over: it comes meaning harm, if the night's one danger is still to be had.
+ if((V.Lead==EKind::Low||V.Lead==EKind::Tall)&&bMay&&Of[int32(V.Lead)]>=ProvokedAt)
+ {
+  if(V.Lead==EKind::Tall&&NightHour<27){V.Who=-1;return V;} // its hour is three in the morning
+  V.Who=V.Lead==EKind::Low?1:2;V.bScary=true;return V;
+ }
+ // Nobody in particular: as before, whatever the night has had (FS47Taken's own gate holds the light). The small ones come
+ // curious; they come besides the night's danger, and so do the others when it is spent.
+ V.Who=V.Lead==EKind::Num?(Total>=95?2:0):!bMay||V.Lead==EKind::Small?0:Total>=95?2:0;
+ return V;
+}
+FString FS47Attention::VisitScript(const FVisitor& V)
+{
+ using namespace S47AttentionLocal;
+ return !V.bScary?FString(VisitId):V.Who==1?FString(VisitLow):FString(VisitTall);
+}
+FS47Attention::ESab FS47Attention::PickSabFor(EKind Lead,bool bAtSaro,int32 Seed,int32 Turn,ESab Last,TFunctionRef<bool(ESab)> Can)
+{
+ // The small ones tamper with what can be carried or opened (the lamp, the truck), which first by the seed; the tall one the mains.
+ ESab Pref[2]={ESab::None,ESab::None};
+ if(Lead==EKind::Small)
+ {
+  const bool bLampFirst=FS47NightRhythm::Roll(Seed,FMath::Max(0,Turn),0x5341424bu)<.5f;
+  Pref[0]=bLampFirst?ESab::Lamp:ESab::Truck;Pref[1]=bLampFirst?ESab::Truck:ESab::Lamp;
+ }
+ else if(Lead==EKind::Tall&&bAtSaro)Pref[0]=ESab::Mains;
+ for(ESab P:Pref)if(P!=ESab::None&&P!=Last&&Can(P))return P;
+ return PickSab(bAtSaro,Seed,Turn,Last,Can);
+}
+
 // ---------- the session's ----------
 
 void FS47Attention::Begin(const S47J::FObj& Saved)
@@ -113,6 +204,9 @@ void FS47Attention::Begin(const S47J::FObj& Saved)
  WarnNight=S47J::Int(Saved,TEXT("warnNight"));WarnCount=S47J::Int(Saved,TEXT("warns"));
  SabNight=S47J::Int(Saved,TEXT("sabNight"));SabCount=S47J::Int(Saved,TEXT("sabs"));Sab=SabFrom(S47J::Str(Saved,TEXT("sab")));LastSab=SabFrom(S47J::Str(Saved,TEXT("lastSab")));
  VisitNight=S47J::Int(Saved,TEXT("visitNight"));VisitCount=S47J::Int(Saved,TEXT("visits"));
+ // ATTENTION-KINDS-20261114: optional; an older save's are nothing.
+ {const S47J::FObj Kn=S47J::Obj(Saved,TEXT("kinds"));for(int32 I=0;I<KindN;++I)Kinds[I]=FMath::Clamp(S47J::Num(Kn,S47AttentionLocal::KindNames[I]),0.,Top);CapKinds();}
+ bScary=false;VisitLead=EKind::Num;SignsDone=0;
  Tracked.Reset();Claims.Reset();
  for(const FString& Id:S47J::Strs(Saved,TEXT("tracked")))Tracked.Add(Id);
  for(const FString& Id:S47J::Strs(Saved,TEXT("claims")))Claims.Add(Id);
@@ -126,7 +220,7 @@ void FS47Attention::Begin(const S47J::FObj& Saved)
 void FS47Attention::Stop()
 {
  // A visit under way is not kept: its sky cut and its light are the session's and FS47Taken's, which stop with it.
- Visit=EVisit::None;VisitT=0;bTruckArmed=false;SpareIn=-1;
+ Visit=EVisit::None;VisitT=0;bTruckArmed=false;SpareIn=-1;bScary=false;SignsDone=0;
 }
 
 S47J::FObj FS47Attention::Save() const
@@ -139,6 +233,12 @@ S47J::FObj FS47Attention::Save() const
  if(LastSab!=ESab::None)S47J::Set(O,TEXT("lastSab"),SabName(LastSab));
  if(Sab!=ESab::None&&Sab!=ESab::Truck)S47J::Set(O,TEXT("sab"),SabName(Sab)); // the truck's is not saved (S47World's bKeyStall is not)
  if(VisitCount){S47J::Set(O,TEXT("visitNight"),VisitNight);S47J::Set(O,TEXT("visits"),VisitCount);}
+ {
+  // ATTENTION-KINDS-20261114: only the kinds that have any.
+  const S47J::FObj Kn=S47J::New();
+  for(int32 I=0;I<KindN;++I)if(Kinds[I]>0)S47J::Set(Kn,S47AttentionLocal::KindNames[I],FMath::RoundToDouble(Kinds[I]*100.)/100.);
+  if(Kn->Values.Num())S47J::Set(O,TEXT("kinds"),Kn);
+ }
  TArray<FString> T=Tracked.Array();T.Sort();if(T.Num())S47J::Set(O,TEXT("tracked"),T);
  TArray<FString> C=Claims.Array();C.Sort();if(C.Num())S47J::Set(O,TEXT("claims"),C);
  return O;
@@ -155,18 +255,22 @@ bool FS47Attention::AtSaro() const
  return M&&M->Web&&M->Web->Area()==TEXT("saro")&&M->World&&M->World->Area==TEXT("saro")&&!M->World->bDriving;
 }
 
-void FS47Attention::Add(double Points,const TCHAR* Why)
+void FS47Attention::Add(double Points,const TCHAR* Why,EKind Kind)
 {
  if(!(Points>0))return;
  const int32 Was=TierOf(Value);
  Value=FMath::Clamp(Value+Points,0.,Top);
- if(Points>=1||TierOf(Value)!=Was)UE_LOG(LogS47Attention,Display,TEXT("S47: attention +%.1f (%s), now %.1f"),Points,Why,Value);
+ if(Kind<EKind::Num)Kinds[int32(Kind)]=FMath::Clamp(Kinds[int32(Kind)]+Points,0.,Value); // ATTENTION-KINDS-20261114
+ if(Points>=1||TierOf(Value)!=Was)UE_LOG(LogS47Attention,Display,TEXT("S47: attention +%.1f (%s%s%s), now %.1f"),Points,Why,Kind<EKind::Num?TEXT("; "):TEXT(""),KindName(Kind),Value);
 }
 
 FString FS47Attention::Status() const
 {
  static const TCHAR* const Tiers[]={TEXT("calm"),TEXT("warnings"),TEXT("sabotage"),TEXT("a visit")};
- return FString::Printf(TEXT("attention %.0f (%s); sabotage now: %s; %s; warned %d, sabotaged %d, visits %d"),Value,Tiers[TierOf(Value)],SabName(Sab),Visit==EVisit::None?TEXT("no visit under way"):Visit==EVisit::Coming?TEXT("a visit coming"):TEXT("the light is looking"),WarnCount,SabCount,VisitCount);
+ const EKind L=Lead();
+ return FString::Printf(TEXT("attention %.0f (%s); small %.0f, low %.0f, tall %.0f, lights %.0f (%s leads); sabotage now: %s; %s%s; warned %d, sabotaged %d, visits %d"),Value,Tiers[TierOf(Value)],
+  Kinds[0],Kinds[1],Kinds[2],Kinds[3],L<EKind::Num?KindName(L):TEXT("nobody"),SabName(Sab),
+  Visit==EVisit::None?TEXT("no visit under way"):Visit==EVisit::Coming?TEXT("a visit coming"):TEXT("the light is looking"),Visit!=EVisit::None&&bScary?TEXT(" (meaning harm)"):TEXT(""),WarnCount,SabCount,VisitCount);
 }
 
 void FS47Attention::TakeBaseline()
@@ -184,7 +288,7 @@ void FS47Attention::Step(double Dt)
  if(!bLinesAdded)AddDevLines();
  // It falls by the game's clock: a rest or a wait falls it as much as the hours it skips.
  const double Clock=F->Clock();
- if(LastClock>=0&&Clock>LastClock)Value=Fall(Value,Clock-LastClock);
+ if(LastClock>=0&&Clock>LastClock)FallBy(Clock-LastClock);
  LastClock=Clock;
  if(!Live())return;
  if(!bBaseline){bBaseline=true;TakeBaseline();}
@@ -205,15 +309,27 @@ void FS47Attention::Gains(double Dt)
  FS47FreeformSession* F=Session(M);
  if(!F)return;
  // The card and the photographs, wherever the player is.
+ // ATTENTION-KINDS-20261114: an anomalous take carries the night's visitor (S47AlienKinds::NightLean, as the take's sound has it); an
+ // instrument's anomaly (a named phenomenon) or a case test is nobody's.
+ const auto CardKind=[F](const FS47FreeformSession::FJob& J)
+ {
+  if(!J.Phenomenon.IsEmpty()||J.CaseTest>=0)return EKind::Num;
+  return KindOfAlien(int32(S47AlienKinds::NightLean(F->Seed(),J.ReferenceClock>0?FS47FreeformSession::NightOf(J.ReferenceClock):J.Day)));
+ };
  for(const auto& J:F->Jobs())
  {
   if(!J.bAnomaly||uint8(J.Stage)<uint8(FS47FreeformSession::EJobStage::Recorded)||Tracked.Contains(J.Id))continue;
   const bool bAgain=F->Jobs().ContainsByPredicate([&J,this](const FS47FreeformSession::FJob& K){return K.Id!=J.Id&&K.bAnomaly&&K.Source==J.Source&&Tracked.Contains(K.Id)&&FMath::Abs(K.Day-J.Day)<=RepeatDays;});
   Tracked.Add(J.Id);
-  Add(TrackRecorded+(bAgain?TrackAgain:0.),bAgain?TEXT("the same strange source recorded again"):TEXT("a strange source recorded"));
+  Add(TrackRecorded+(bAgain?TrackAgain:0.),bAgain?TEXT("the same strange source recorded again"):TEXT("a strange source recorded"),CardKind(J));
  }
- if(const FS47FreeformSession::FJob* Now=F->CurrentJob())if(Now->bAnomaly&&Now->Stage==FS47FreeformSession::EJobStage::Integrating&&F->HasPowerForReactiveLight())Add(TrackPerSec*Dt,TEXT("the array held on it"));
- if(F->Director)for(const auto& C:F->Director->PhotoClaims())if(!Claims.Contains(C.Id)){Claims.Add(C.Id);Add(PhotoGain(C.Quality),TEXT("a photograph of it"));}
+ if(const FS47FreeformSession::FJob* Now=F->CurrentJob())if(Now->bAnomaly&&Now->Stage==FS47FreeformSession::EJobStage::Integrating&&F->HasPowerForReactiveLight())Add(TrackPerSec*Dt,TEXT("the array held on it"),CardKind(*Now));
+ if(F->Director)for(const auto& C:F->Director->PhotoClaims())if(!Claims.Contains(C.Id))
+ {
+  Claims.Add(C.Id);
+  S47Dossier::EKind DK=S47Dossier::EKind::None;int32 DN=0;
+  Add(PhotoGain(C.Quality),TEXT("a photograph of it"),S47Dossier::ClaimKind(C.Id,DK,DN)?KindOfDossier(int32(DK)):EKind::Num);
+ }
  // POWER-CHOICE-20261112: the standby generator is loud. Run in the dark hours it is heard out there, wherever the player is; said once a night at SARO.
  if(F->Field&&F->Field->GeneratorRunning()&&WarnHours(FMath::Fmod(FMath::Max(0.,F->Clock()),86400.)/3600.))
  {
@@ -238,6 +354,9 @@ void FS47Attention::Gains(double Dt)
  if(ReturnNight!=Night){ReturnNight=Night;Returns.Reset();NearMarks.Reset();}
  const FString Area=M->Web?M->Web->Area():FString();
  bool bStare=false,bLit=false;double Nearest=-1;
+ // ATTENTION-KINDS-20261114: whose it is, the stared at (a known kind over an unknown one), the lit, the nearest body.
+ const int32 SiteWho=F->FarmSite?F->FarmSite->VisitKind():0;
+ EKind StareKind=EKind::Num,LitKind=EKind::Num,NearKind=EKind::Num;
  TSet<FString> NearNow;
  for(const FS47OmenSource& S:M->Omen->Sources())
  {
@@ -250,17 +369,18 @@ void FS47Attention::Gains(double Dt)
    if(Dist<=MarksIn||(Dist<=MarksOut&&NearMarks.Contains(Key)))
    {
     NearNow.Add(Key);
-    if(!NearMarks.Contains(Key)){int32& Times=Returns.FindOrAdd(Key);++Times;Add(ReturnGain(Times),TEXT("back in the same fresh marks"));}
+    if(!NearMarks.Contains(Key)){int32& Times=Returns.FindOrAdd(Key);++Times;Add(ReturnGain(Times),TEXT("back in the same fresh marks"),KindOfSource(S.Id,SiteWho));}
    }
    continue;
   }
   const bool bBody=S.Id==TEXT("visit")||S.Id.StartsWith(TEXT("body:"));
+  const EKind Whose=KindOfSource(S.Id,SiteWho);
   if(bBody)
   {
-   if(bLampOn&&Dist<25&&S47Facing(Cam,S.At+FVector(0,1,0),25,10))bLit=true;
-   if(Dist<40&&(Nearest<0||Dist<Nearest))Nearest=Dist;
+   if(bLampOn&&Dist<25&&S47Facing(Cam,S.At+FVector(0,1,0),25,10)){bLit=true;if(LitKind==EKind::Num)LitKind=Whose;}
+   if(Dist<40&&(Nearest<0||Dist<Nearest)){Nearest=Dist;NearKind=Whose;}
   }
-  if(!S.bComing&&S47Facing(Cam,S.At,3000,bCamera?10:14))bStare=true;
+  if(!S.bComing&&S47Facing(Cam,S.At,3000,bCamera?10:14)){bStare=true;if(StareKind==EKind::Num)StareKind=Whose;}
  }
  NearMarks=MoveTemp(NearNow);
  StareFor=bStare?StareFor+Dt:0;
@@ -272,9 +392,9 @@ void FS47Attention::Gains(double Dt)
   Src.At=Feet;Src.Severity=.15;Src.Reach=FS47Omen::ReachFor(Src.Severity);
   M->Omen->Post(Src,1.5);
  }
- Add(StareGain(StareFor,Dt,bCamera),bCamera?TEXT("a long look through the camera"):TEXT("a long look"));
- if(bLit)Add(LampPerSec*Dt,TEXT("the flashlight on one of them"));
- if(Nearest>=0&&ChaseDist>=0&&(ChaseDist-Nearest)/Dt>ChaseMps)Add(ChasePerSec*Dt,TEXT("closing on one of them"));
+ Add(StareGain(StareFor,Dt,bCamera),bCamera?TEXT("a long look through the camera"):TEXT("a long look"),StareKind);
+ if(bLit)Add(LampPerSec*Dt,TEXT("the flashlight on one of them"),LitKind);
+ if(Nearest>=0&&ChaseDist>=0&&(ChaseDist-Nearest)/Dt>ChaseMps)Add(ChasePerSec*Dt,TEXT("closing on one of them"),NearKind);
  ChaseDist=Nearest;
 }
 
@@ -385,7 +505,7 @@ bool FS47Attention::DoSabotage(bool bForced,ESab Want)
  using namespace S47AttentionLocal;
  FS47FreeformSession* F=Session(M);
  if(!F||Sab!=ESab::None)return false;
- const ESab K=Want!=ESab::None?(CanSab(Want)?Want:ESab::None):PickSab(AtSaro(),F->Seed(),SabCount,LastSab,[this](ESab X){return CanSab(X);});
+ const ESab K=Want!=ESab::None?(CanSab(Want)?Want:ESab::None):PickSabFor(Lead(),AtSaro(),F->Seed(),SabCount,LastSab,[this](ESab X){return CanSab(X);}); // ATTENTION-KINDS-20261114
  bool bDone=false;
  switch(K)
  {
@@ -397,7 +517,7 @@ bool FS47Attention::DoSabotage(bool bForced,ESab Want)
  }
  if(!bDone)return false;
  Sab=LastSab=K;++SabCount;bSabB=SabVariantB(F->Seed(),FS47FreeformSession::NightOf(F->Clock())); // N1110 (critic, sabvar)
- UE_LOG(LogS47Attention,Display,TEXT("S47: attention %.0f: sabotage, %s%s"),Value,SabName(K),bForced?TEXT(" (F10)"):TEXT(""));
+ UE_LOG(LogS47Attention,Display,TEXT("S47: attention %.0f: sabotage, %s%s (%s leads)"),Value,SabName(K),bForced?TEXT(" (F10)"):TEXT(""),Lead()<EKind::Num?KindName(Lead()):TEXT("nobody"));
  // The truck's trace waits for the player to be at the wheel (StepSabotage).
  if(K!=ESab::Truck)Play(SabScript(K,bSabB));
  if(SabCount==1)Play(HintVisit);
@@ -471,28 +591,84 @@ void FS47Attention::StepVisitDraw(double Dt,double Hour,int32 Night,int32 Day)
  if(!VisitHours(Hour,Night,S&&S->Gates.bEarly)){VisitWait=0;return;}
  FString Why;
  if(FS47ScriptPlayer::BigEvent(M,Why)||(F->Taken&&F->Taken->Busy())||F->BigThingToday()||!Gated(VisitId))return; // N1110 (pace, critic 3): one big thing a night
+ // ATTENTION-KINDS-20261114: who would come; the tall one, meaning harm, waits for its hour.
+ const FVisitor Comer=VisitorFor(Kinds,Value,DangerFree(),S47NightTiers::NightHour(Hour));
+ if(Comer.Who<0){VisitWait=0;return;}
  if((VisitWait+=Dt)<VisitDelay)return;
  VisitWait=0;
  // N1110 (N1110-6): inside with the power on, the visit may come as the door loop instead (S47DoorLoop.h); it is spent the same way.
- if(F->DoorLoop&&F->DoorLoop->TakeVisit())
+ // ATTENTION-KINDS-20261114: never one meaning harm: its signs come first, always (BeginVisit, StepScarySigns).
+ if(!Comer.bScary&&F->DoorLoop&&F->DoorLoop->TakeVisit())
  {
   VisitNight=Night;++VisitCount;Value=AfterVisit(EOutcome::Held,false,Value);
+  if(Comer.Lead<EKind::Num)Kinds[int32(Comer.Lead)]=AfterVisit(EOutcome::Held,false,Kinds[int32(Comer.Lead)]);
+  CapKinds();
   UE_LOG(LogS47Attention,Display,TEXT("S47: attention: the visit comes as the door loop, now %.0f"),Value);
   return;
  }
  BeginVisit();
 }
 
-void FS47Attention::BeginVisit()
+bool FS47Attention::DangerFree() const
+{
+ // ATTENTION-KINDS-20261114: the night's one danger (Tom 14 November, point 2) is still to be had: nothing big today, no danger counted
+ // tonight by the rhythm, nobody being taken. FS47Taken keeps its own gate besides.
+ const FS47FreeformSession* F=S47AttentionLocal::Session(M);
+ return F&&!F->BigThingToday()&&!(F->Director&&F->Director->DangerTonight()>0)&&!(F->Taken&&F->Taken->Busy());
+}
+
+void FS47Attention::BeginVisit(bool bChoose)
 {
  using namespace S47AttentionLocal;
  FS47FreeformSession* F=Session(M);
  if(!F||Visit!=EVisit::None)return;
- Visit=EVisit::Coming;VisitT=0;VisitNight=FS47FreeformSession::NightOf(F->Clock());TakenBefore=F->TimesTaken();Who=Value>=95?2:0;
- UE_LOG(LogS47Attention,Display,TEXT("S47: attention %.0f: a visit at SARO"),Value);
+ // ATTENTION-KINDS-20261114: who comes. The draw waits for the tall one's hour; only a developer's start gets here before it.
+ const double Hour=FMath::Fmod(FMath::Max(0.,F->Clock()),86400.)/3600.;
+ FVisitor V;
+ if(bChoose)V=VisitorFor(Kinds,Value,DangerFree(),S47NightTiers::NightHour(Hour));
+ else V.Who=Value>=95?2:0;
+ if(V.Who<0){V.Who=2;V.bScary=true;}
+ Visit=EVisit::Coming;VisitT=0;VisitNight=FS47FreeformSession::NightOf(F->Clock());TakenBefore=F->TimesTaken();Who=V.Who;
+ bScary=V.bScary;VisitLead=V.Lead;SignsDone=0;
+ UE_LOG(LogS47Attention,Display,TEXT("S47: attention %.0f: a visit at SARO, %s%s"),Value,Who==1?TEXT("the low one"):Who==2?TEXT("the tall one"):TEXT("the small ones"),bScary?TEXT(", meaning harm: its signs first"):TEXT(""));
+ if(bScary)
+ {
+  // Its signs first (StepScarySigns): the steps on the roof, something at the window, then the mains.
+  const FString Id=VisitScript(V);
+  if(!(Gated(Id)&&Play(Id))&&!Play(VisitId)&&M->UI)M->UI->Thought(TEXT("Something is on the roof."),4.5f);
+  return;
+ }
  if(!Play(VisitId)&&M->UI)M->UI->Thought(TEXT("Something is right over the station."),4.5f);
  // It comes as the mains go: the sag's own lines point at the standby generator (FS47FreeformSession::StepSky).
  F->SkyCutBegin(VisitSag,VisitOut);
+}
+
+// ATTENTION-KINDS-20261114: a visit meaning harm shows itself before it looks: over the roof, at the window, then the mains. The gear
+// answers each (FS47Omen; "script:" so the stare does not count it), and the script's lines say what it is.
+void FS47Attention::StepScarySigns()
+{
+ using namespace S47AttentionLocal;
+ FS47FreeformSession* F=Session(M);
+ if(!F)return;
+ const auto Sign=[this](const TCHAR* Id,const FVector& At,double Sev,double Secs)
+ {
+  if(!M->Omen)return;
+  FS47OmenSource Src;Src.Id=Id;Src.At=At;Src.Severity=Sev;Src.Reach=FS47Omen::ReachFor(Sev);
+  M->Omen->Post(Src,Secs);
+ };
+ const FVector Feet=M->Player?FVector(M->Player->Pos.X,M->Player->FloorY,M->Player->Pos.Z):FVector::ZeroVector;
+ if(SignsDone==0&&VisitT>=RoofAt){SignsDone=1;if(M->Player)Sign(TEXT("script:attention_roof"),Feet+FVector(-2,3.4,1),.35,8);}
+ if(SignsDone==1&&VisitT>=WindowAt)
+ {
+  SignsDone=2;
+  if(M->Player)Sign(TEXT("script:attention_window"),Feet+FVector(-FMath::Sin(M->Player->Yaw)*4,Who==2?2.2:.8,-FMath::Cos(M->Player->Yaw)*4),.55,6);
+ }
+ if(SignsDone==2&&VisitT>=ScaryCutAt)
+ {
+  SignsDone=3;
+  UE_LOG(LogS47Attention,Display,TEXT("S47: attention: the mains go (%s)"),Who==1?TEXT("the low one"):TEXT("the tall one"));
+  F->SkyCutBegin(VisitSag,VisitOut);
+ }
 }
 
 // STORY steg 6, the morning act (SC11 "SARO is searched"): the visit started by the story director on a Story night, past the score,
@@ -507,7 +683,7 @@ bool FS47Attention::StartForStory(FString& Why)
  if(Visit!=EVisit::None){Why=TEXT("a visit is under way already");return false;}
  if(F->Taken&&F->Taken->Busy()){Why=TEXT("being taken");return false;}
  if(!AtSaro()){Why=TEXT("not at SARO on foot");return false;}
- BeginVisit();
+ BeginVisit(false); // ATTENTION-KINDS-20261114: the story's visit is the one it was written for
  if(Visit==EVisit::None){Why=TEXT("it did not begin");return false;}
  UE_LOG(LogS47Attention,Display,TEXT("S47: attention: the visit at SARO is the story's"));
  return true;
@@ -521,12 +697,13 @@ void FS47Attention::StepVisit(double Dt)
  VisitT+=Dt;
  if(Visit==EVisit::Coming)
  {
-  if(VisitT<VisitLook)return;
+  if(bScary)StepScarySigns();
+  if(VisitT<(bScary?ScaryLook:VisitLook))return;
   const bool bAt=AtSaro();
   const EOutcome O=OutcomeFor(bAt,bAt&&S47SaroSave::InStation(M),F->HasPowerForReactiveLight());
   if(O==EOutcome::Gone){EndVisit(O,false);return;}
   if(O==EOutcome::Held){Play(VisitHeld);EndVisit(O,false);return;}
-  const ES47Taker T=Who==2?ES47Taker::Tall:ES47Taker::Roswell;
+  const ES47Taker T=Who==2?ES47Taker::Tall:Who==1?ES47Taker::Crab:ES47Taker::Roswell; // ATTENTION-KINDS-20261114: the low one is the crab's body
   bool bBegun=false;
   if(F->Taken&&M->Player)
    bBegun=O==EOutcome::Flood?F->Taken->Begin(T,TEXT("the station")):F->Taken->BeginOver(T,TEXT("the yard at SARO"),FVector(M->Player->Pos.X,M->Player->FloorY,M->Player->Pos.Z));
@@ -545,8 +722,11 @@ void FS47Attention::StepVisit(double Dt)
 void FS47Attention::EndVisit(EOutcome O,bool bTaken)
 {
  Value=AfterVisit(O,bTaken,Value);Visit=EVisit::None;VisitT=0;++VisitCount;
+ // ATTENTION-KINDS-20261114: the one who came falls as the one number does; none stays above it.
+ if(VisitLead<EKind::Num)Kinds[int32(VisitLead)]=AfterVisit(O,bTaken,Kinds[int32(VisitLead)]);
+ CapKinds();bScary=false;VisitLead=EKind::Num;SignsDone=0;
  static const TCHAR* const Names[]={TEXT("nobody at the station"),TEXT("held off with the lights on"),TEXT("the light through the windows"),TEXT("the light over the yard")};
- UE_LOG(LogS47Attention,Display,TEXT("S47: attention: the visit is over (%s%s), now %.0f"),Names[int32(O)],bTaken?TEXT(", the player went with it"):TEXT(""),Value);
+ UE_LOG(LogS47Attention,Display,TEXT("S47: attention: the visit is over (%s%s), now %.0f (small %.0f, low %.0f, tall %.0f, lights %.0f)"),Names[int32(O)],bTaken?TEXT(", the player went with it"):TEXT(""),Value,Kinds[0],Kinds[1],Kinds[2],Kinds[3]);
 }
 
 void FS47Attention::AddDevLines()
@@ -573,6 +753,11 @@ void FS47Attention::AddDevLines()
  // POWER-CHOICE-20261112: the transformer's one, with its 20 s sag and 150 s outage before the feeder locks out and the marks go out to it.
  Line(TEXT("Attention: sabotage the mains now (feeder lockout)"),TEXT("at SARO: the sag, the mains out about three minutes, then the feeder locks out with marks at it"),[](FS47Attention& A){A.bDev=true;A.Value=FMath::Max(A.Value,55.);const bool bDone=A.DoSabotage(true,ESab::Mains);if(bDone&&A.M&&A.M->Freeform)A.SabNight=FS47FreeformSession::NightOf(A.M->Freeform->Clock());return bDone?A.Status():FString(TEXT("the mains cannot be taken now (a fault or a cut already, or one still out): "))+A.Status();});
  Line(TEXT("Attention: a visit (80)"),TEXT("a visit at SARO in half a minute once its hours and the rules allow"),[](FS47Attention& A){A.bDev=true;A.Value=FMath::Max(A.Value,80.);A.VisitNight=0;return A.Status();});
+ // ATTENTION-KINDS-20261114: a visit's level with one kind provoked, so the draw picks it (the tall one from three in the morning).
+ const auto Provoke=[](FS47Attention& A,EKind K){A.bDev=true;A.Value=FMath::Max(A.Value,80.);A.Kinds[int32(K)]=FMath::Max(A.Kinds[int32(K)],45.);A.VisitNight=0;return A.Status();};
+ Line(TEXT("Attention: the small ones bothered (80)"),TEXT("a visit at SARO by the small ones, curious; sabotage the lamp or the truck"),[Provoke](FS47Attention& A){return Provoke(A,EKind::Small);});
+ Line(TEXT("Attention: the low one provoked (80)"),TEXT("a visit meaning harm: steps on the roof, something low at the window, the mains, then the light"),[Provoke](FS47Attention& A){return Provoke(A,EKind::Low);});
+ Line(TEXT("Attention: the tall one provoked (80)"),TEXT("as the low one's, from three in the morning; sabotage the mains"),[Provoke](FS47Attention& A){return Provoke(A,EKind::Tall);});
  Line(TEXT("Attention: a visit now (at SARO)"),TEXT("past the hour and the dice; at SARO, not driving"),[](FS47Attention& A){A.bDev=true;A.Value=FMath::Max(A.Value,80.);if(!A.AtSaro())return FString(TEXT("at SARO only"));A.BeginVisit();return A.Status();});
 }
 
@@ -652,6 +837,70 @@ bool FS47Attention::SelfTest(TArray<FString>& Lines)
   bool bNames=true;for(ESab K:{ESab::Relay,ESab::Mains,ESab::Lamp,ESab::Truck})bNames&=SabFrom(SabName(K))==K;
   Check(bNames&&SabFrom(TEXT("printer"))==ESab::None,TEXT("each kind keeps its name in the save"));
  }
+ // ATTENTION-KINDS-20261114: the number per kind.
+ {
+  using namespace S47AttentionLocal;
+  // Whose a deed is: the sources the game knows a kind for, the photographs', the take's.
+  Check(KindOfSource(TEXT("visit"),0)==EKind::Small&&KindOfSource(TEXT("visit"),1)==EKind::Low&&KindOfSource(TEXT("visit"),2)==EKind::Tall&&KindOfSource(TEXT("body:3"),2)==EKind::Small
+   &&KindOfSource(TEXT("marks"),1)==EKind::Low&&KindOfSource(TEXT("ring"),0)==EKind::Lights&&KindOfSource(TEXT("director:farm_lights"),0)==EKind::Lights&&KindOfSource(TEXT("orb:2"),0)==EKind::Lights
+   &&KindOfSource(TEXT("director:observer"),0)==EKind::Num&&KindOfSource(TEXT("night:hitchhiker"),0)==EKind::Num,
+   TEXT("KINDS: a body is the kind the dossier knows, the site's marks its visitor's, a light out there the lights', a figure nobody knows nobody's"));
+  Check(KindOfDossier(int32(S47Dossier::KindOfGroup(TEXT("pale"))))==EKind::Low&&KindOfDossier(int32(S47Dossier::KindOfGroup(TEXT("tall"))))==EKind::Tall&&KindOfDossier(int32(S47Dossier::KindOfGroup(TEXT("roswell"))))==EKind::Small
+   &&KindOfDossier(int32(S47Dossier::KindOfGroup(TEXT("cosmic"))))==EKind::Lights&&KindOfDossier(int32(S47Dossier::EKind::None))==EKind::Num
+   &&KindOfAlien(int32(ES47AlienKind::Pale))==EKind::Low&&KindOfAlien(int32(ES47AlienKind::Tall))==EKind::Tall&&KindOfAlien(int32(ES47AlienKind::Roswell))==EKind::Small&&KindOfAlien(int32(ES47AlienKind::Nordic))==EKind::Lights,
+   TEXT("KINDS: a photograph is its group's kind, a take the night's visitor's (the pale one is the low one, the far two are the lights)"));
+  bool bNames=true;for(int32 I=0;I<KindN;++I)bNames&=KindFrom(KindName(EKind(I)))==EKind(I);
+  Check(bNames&&KindFrom(TEXT("grey"))==EKind::Num&&FString(KindName(EKind::Num)).IsEmpty(),TEXT("KINDS: each kind keeps its name in the save"));
+  // Provoking one kind lifts it only; a deed of nobody's lifts only the one number; all fall as the one does.
+  FS47Attention A(nullptr);A.Begin(S47J::FObj());
+  for(int32 I=0;I<20;++I)A.Add(LampPerSec,TEXT("test: the lamp on the low one"),EKind::Low);
+  A.Add(PhotoGain(1),TEXT("test: a photograph of the low one"),EKind::Low);
+  A.Add(GenPerSec*100,TEXT("test: the generator"));
+  const double Low=LampPerSec*20+PhotoGain(1);
+  Check(FMath::IsNearlyEqual(A.KindScore(EKind::Low),Low)&&A.KindScore(EKind::Small)==0&&A.KindScore(EKind::Tall)==0&&A.KindScore(EKind::Lights)==0&&FMath::IsNearlyEqual(A.Score(),Low+GenPerSec*100)&&A.Lead()==EKind::Low,
+   FString::Printf(TEXT("KINDS: the lamp and a photograph on the low one lift the low one's only (%.1f), the generator only the one number (%.1f)"),A.KindScore(EKind::Low),A.Score()));
+  A.FallBy(86400.);
+  Check(FMath::IsNearlyEqual(A.KindScore(EKind::Low),FMath::Max(0.,Low-FallPerDay))&&FMath::IsNearlyEqual(A.Score(),Fall(Low+GenPerSec*100,86400.))&&A.KindScore(EKind::Low)<=A.Score(),TEXT("KINDS: a kind's number falls as the one number does, never above it"));
+  // Who comes.
+  const auto Of=[](double S,double L,double T,double Li){static double K[KindN];K[0]=S;K[1]=L;K[2]=T;K[3]=Li;return K;};
+  const FVisitor VL=VisitorFor(Of(5,40,10,10),80,true,27.5),VT=VisitorFor(Of(5,10,40,10),80,true,27.5),VS=VisitorFor(Of(40,10,10,5),80,true,27.5);
+  Check(VL.Who==1&&VL.bScary&&VL.Lead==EKind::Low&&VT.Who==2&&VT.bScary&&VS.Who==0&&!VS.bScary&&VS.Lead==EKind::Small&&VisitScript(VL)==VisitLow&&VisitScript(VT)==VisitTall&&VisitScript(VS)==VisitId,
+   TEXT("KINDS: the low one provoked comes meaning harm as the crab's body, the tall one as the tall one, the small ones curious, each with its own script"));
+  const FVisitor VWait=VisitorFor(Of(0,10,40,0),80,true,26.5),VMild=VisitorFor(Of(0,20,5,0),80,true,28),VNone=VisitorFor(Of(0,0,0,0),80,true,28),VOld=VisitorFor(Of(0,0,0,0),96,true,28),VLit=VisitorFor(Of(0,0,0,40),80,true,28);
+  Check(VWait.Who<0&&!VMild.bScary&&VMild.Who==0&&VNone.Who==0&&!VNone.bScary&&VNone.Lead==EKind::Num&&VOld.Who==2&&!VOld.bScary&&VLit.Who==0&&!VLit.bScary,
+   TEXT("KINDS: the tall one waits for three; below ProvokedAt nobody means harm; nobody leading (an older save) comes as before; the lights bring the light as before"));
+  Check(LeadOf(Of(10,10,10,10))==EKind::Small&&LeadOf(Of(0,10,10,10))==EKind::Lights&&LeadOf(Of(0,10,10,0))==EKind::Low&&LeadOf(Of(4,4,4,4))==EKind::Num&&LeadOf(nullptr)==EKind::Num,TEXT("KINDS: a tie goes to the milder, and below LeadMin nobody leads"));
+  // The limit: never over the night's one danger; signs to read, and the way out the same.
+  bool bHeld=true;for(double L=0;L<=Top;L+=5)for(double T=0;T<=Top;T+=5){const FVisitor V=VisitorFor(Of(0,L,T,0),Top,false,28);bHeld&=!V.bScary&&(V.Who==0||V.Lead==EKind::Num);}
+  const FVisitor VOldSpent=VisitorFor(Of(0,0,0,0),96,false,28);bHeld&=VOldSpent.Who==2&&!VOldSpent.bScary;
+  Check(bHeld,TEXT("KINDS: with the night's danger had, nobody comes meaning harm, however provoked: the small ones, who come besides it (nobody leading: as before)"));
+  Check(RoofAt>0&&RoofAt<WindowAt&&WindowAt+6<=ScaryCutAt&&ScaryLook==ScaryCutAt+VisitLook&&ScaryLook<=VisitOut&&OutcomeFor(true,true,true)==EOutcome::Held,
+   TEXT("KINDS: a visit meaning harm shows the roof, then the window, then the mains, and looks only after the sag; inside with power it still holds"));
+  // The visit falls who came; the save keeps the kinds, optional.
+  A.TestSet(90);A.Kinds[1]=60;A.Kinds[0]=20;A.Visit=EVisit::Coming;A.bScary=true;A.VisitLead=EKind::Low;A.EndVisit(EOutcome::Held,false);
+  Check(A.Score()==40&&A.KindScore(EKind::Low)==40&&A.KindScore(EKind::Small)==20&&!A.Visiting()&&!A.bScary,TEXT("KINDS: after a visit the one who came falls with the one number; the others stay, none above it"));
+  A.Kinds[2]=12.5;
+  FS47Attention B(nullptr);B.Begin(S47J::Read(S47J::Write(A.Save())));
+  Check(B.KindScore(EKind::Low)==40&&B.KindScore(EKind::Small)==20&&B.KindScore(EKind::Tall)==12.5&&B.KindScore(EKind::Lights)==0&&S47J::Has(A.Save(),TEXT("kinds"))&&!S47J::Has(S47J::Obj(A.Save(),TEXT("kinds")),TEXT("lights")),TEXT("KINDS: the kinds come back from the save, and only those that have any are written"));
+  const S47J::FObj Old=S47J::New();S47J::Set(Old,TEXT("score"),70.);
+  FS47Attention C(nullptr);C.Begin(Old);
+  bool bZero=true;for(int32 I=0;I<KindN;++I)bZero&=C.KindScore(EKind(I))==0;
+  Check(bZero&&C.Score()==70&&C.Lead()==EKind::Num&&!S47J::Has(C.Save(),TEXT("kinds")),TEXT("KINDS: an older save reads as before: its kinds are nothing, and none is written"));
+  // Sabotage by who leads.
+  {
+   const auto All=[](ESab){return true;};
+   bool bSmall=true,bTall=true,bOther=true,bBoth[2]={false,false};
+   for(int32 Seed=1;Seed<=30;++Seed)for(int32 T=0;T<6;++T)
+   {
+    const ESab Sm=PickSabFor(EKind::Small,true,Seed,T,ESab::None,All);bSmall&=Sm==ESab::Lamp||Sm==ESab::Truck;bBoth[Sm==ESab::Lamp?0:1]=true;
+    bSmall&=PickSabFor(EKind::Small,false,Seed,T,ESab::Lamp,All)==ESab::Truck;
+    bTall&=PickSabFor(EKind::Tall,true,Seed,T,ESab::Relay,All)==ESab::Mains&&PickSabFor(EKind::Tall,true,Seed,T,ESab::Mains,All)!=ESab::Mains;
+    bOther&=PickSabFor(EKind::Low,true,Seed,T,ESab::None,All)==PickSab(true,Seed,T,ESab::None,All)&&PickSabFor(EKind::Num,false,Seed,T,ESab::Truck,All)==PickSab(false,Seed,T,ESab::Truck,All);
+   }
+   const bool bCan=PickSabFor(EKind::Small,true,3,0,ESab::None,[](ESab K){return K==ESab::Relay;})==ESab::Relay&&PickSabFor(EKind::Tall,true,3,0,ESab::None,[](ESab K){return K!=ESab::Mains;})!=ESab::Mains;
+   Check(bSmall&&bBoth[0]&&bBoth[1]&&bTall&&bOther&&bCan,TEXT("KINDS: the small ones tamper with the lamp or the truck, the tall one takes the mains, the rest draw as before; never the kind before, never what cannot be done"));
+  }
+ }
  // The save: optional keys, and the same back.
  {
   FS47Attention A(nullptr);A.Begin(S47J::FObj());
@@ -666,6 +915,7 @@ bool FS47Attention::SelfTest(TArray<FString>& Lines)
  {
   TArray<FString> Ids=WarnScripts();
   Ids.Append({S47AttentionLocal::TellId,S47AttentionLocal::HintRule,S47AttentionLocal::HintNeutral,S47AttentionLocal::HintVisit,S47AttentionLocal::VisitId,S47AttentionLocal::VisitHeld,S47AttentionLocal::VisitEscaped});
+  Ids.Append({S47AttentionLocal::VisitLow,S47AttentionLocal::VisitTall}); // ATTENTION-KINDS-20261114
   for(ESab K:{ESab::Relay,ESab::Mains,ESab::Lamp,ESab::Truck}){Ids.Add(SabScript(K,false));Ids.Add(SabScript(K,true));} // N1110 (sabvar): both wordings
   Ids.Add(S47AttentionLocal::FeederTrace); // POWER-CHOICE-20261112
   int32 Found=0;bool bClean=true;FString First;
@@ -719,6 +969,16 @@ bool FS47Attention::SelfTest(TArray<FString>& Lines)
   }
   const FS47EventScript* V=S47EventScript::Find(S47AttentionLocal::VisitId);
   if(V)Check(V->Gates.bTier&&V->Gates.Tier==ES47Allowed::Full&&!V->Gates.bEarly,TEXT("the visit's script keeps to the full tier (no early escalation as shipped)"));
+  // ATTENTION-KINDS-20261114: a visit meaning harm starts in silence, says the roof before the window and both before the mains go, keeps
+  // to the full tier at SARO, and spends no tube.
+  for(const TCHAR* Id:{S47AttentionLocal::VisitLow,S47AttentionLocal::VisitTall})if(const FS47EventScript* Sc=S47EventScript::Find(Id))
+  {
+   double Roof=-1,Window=-1;
+   for(const FS47Beat& B:Sc->Beats)if(B.Do==ES47Beat::Thought){if(Roof<0&&B.Text.Contains(TEXT("roof")))Roof=B.At;if(Window<0&&B.Text.Contains(TEXT("window")))Window=B.At;}
+   Check(Sc->Beats.Num()>0&&Sc->Beats[0].Do==ES47Beat::Silence&&Roof>=S47AttentionLocal::RoofAt&&Window>=S47AttentionLocal::WindowAt&&Roof<Window&&Window<ScaryCutAt&&Sc->Gates.bTier&&Sc->Gates.Tier==ES47Allowed::Full&&!Sc->Gates.bEarly&&Sc->Gates.Areas.Contains(TEXT("saro"))
+    &&!Sc->Beats.ContainsByPredicate([](const FS47Beat& B){return B.Do==ES47Beat::Tube||B.Do==ES47Beat::CameraSnap;}),
+    FString::Printf(TEXT("KINDS: %s starts in silence, says the roof (%.0f s) before the window (%.0f s) before the mains (%.0f s), in the full tier at SARO"),Id,Roof,Window,ScaryCutAt));
+  }
  }
  return OK;
 }

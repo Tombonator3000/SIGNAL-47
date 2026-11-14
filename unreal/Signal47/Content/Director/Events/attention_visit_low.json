@@ -1,0 +1,36 @@
+{
+  "version": 1,
+  "id": "attention_visit_low",
+  "name": "Something low comes to the station, meaning harm",
+  "notes": "ATTENTION-KINDS-20261114. Played by FS47Attention (S47Attention.cpp) when the visit at SARO is the low one's: it has been provoked over and over (its own number at ProvokedAt or more, and the highest). Its signs come first, as the code times them: quick steps across the roof (RoofAt, 4 s), something low at the window (WindowAt, 14 s), then the mains go (ScaryCutAt, 24 s; the code cuts them). The code looks for the player when the mains are out, as for any visit: inside with power it holds and goes. Words: {clock} {day}.",
+  "enabled": true,
+  "gates": {
+    "tier": "full",
+    "areas": [
+      "saro"
+    ]
+  },
+  "beats": [
+    { "at": 0, "do": "silence", "secs": 14, "level": 0.02 },
+    { "at": 0, "do": "light", "kind": "gear", "strength": 0.45, "secs": 12 },
+    { "at": 2, "do": "line", "who": "dale", "text": "Station, this is Dale. The dog won't come out from under the porch. Whatever it is, it's headed your way. Get inside, lights on, stay off the windows. Over." },
+    { "at": 4, "do": "sound", "sound": "metalTap", "pos": [ -6, 4.2, 3 ], "gain": 0.4, "rate": 1.5 },
+    { "at": 4.3, "do": "sound", "sound": "metalTap", "pos": [ -5, 4.2, 2.5 ], "gain": 0.4, "rate": 1.6 },
+    { "at": 4.55, "do": "sound", "sound": "metalTap", "pos": [ -4, 4.2, 2 ], "gain": 0.42, "rate": 1.45 },
+    { "at": 4.8, "do": "sound", "sound": "metalTap", "pos": [ -3, 4.2, 1.5 ], "gain": 0.42, "rate": 1.55 },
+    { "at": 5.1, "do": "sound", "sound": "metalTap", "pos": [ -2, 4.2, 1 ], "gain": 0.38, "rate": 1.5 },
+    { "at": 6.5, "do": "thought", "text": "Something on the roof. Quick, and close to the tin. Not like before.", "if": [ "indoors" ] },
+    { "at": 6.5, "do": "thought", "text": "Something just ran across the roof. Low and fast.", "if": [ "outdoors" ] },
+    { "at": 14, "do": "sound", "sound": "metalTap", "gain": 0.3, "rate": 0.6 },
+    { "at": 14.7, "do": "sound", "sound": "metalTap", "gain": 0.32, "rate": 0.55 },
+    { "at": 15.3, "do": "sound", "sound": "metalTap", "gain": 0.28, "rate": 0.6 },
+    { "at": 16, "do": "thought", "text": "Tapping on the glass. At the window, down low, under the sill.", "if": [ "indoors" ] },
+    { "at": 16, "do": "thought", "text": "Something by the window, low along the wall. It knows I'm out here.", "if": [ "outdoors" ] },
+    { "at": 21, "do": "thought", "text": "It's at the power. Get the generator ready." },
+    { "at": 24, "do": "light", "kind": "gear", "strength": 0.95, "secs": 40 },
+    { "at": 24, "do": "tv", "strength": 0.8, "secs": 30 },
+    { "at": 25, "do": "evidence", "key": "attention_visit_low_d{day}", "text": "At {clock} something went across the station roof, quick and low, and tapped at the window from under the sill. Then the mains went." },
+    { "at": 32, "do": "thought", "text": "Keep the lights on. Stay inside.", "if": [ "in_saro" ] },
+    { "at": 32, "do": "thought", "text": "I need to get inside. Now.", "if": [ "outdoors" ] }
+  ]
+}
