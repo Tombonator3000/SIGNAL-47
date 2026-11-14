@@ -59,6 +59,7 @@
 #include "Engine/StaticMesh.h"
 #include "Engine/World.h"
 #include "Materials/MaterialInstanceDynamic.h"
+#include "S47PlasterCast.h"
 
 namespace
 {
@@ -1050,6 +1051,28 @@ int32 FS47FarmSite::DaylightRead(int32 Seed,const FString& InPlace,int32 Day)
 {
  const float R=FS47NightRhythm::Roll(Seed,Day,FCrc::StrCrc32(*InPlace));
  return R<.4f?0:R<.75f?1:2;
+}
+void FS47FarmSite::CastGround(TArray<S47Cast::FGround>& Out) const
+{
+ if(!bShown||!Armed()||bField||Raked()||!M||!M->Freeform)return;
+ const int32 Night=SiteNight();
+ S47Cast::FGround G;G.Night=Night;G.Until=ClearAt;G.Place=Title;G.Kind=TEXT("marks");
+ // the mark nearest the player (Layout lays them on the ground)
+ const FVector Me=M->Player?M->Player->Pos:Middle;
+ double Best=1e9;
+ for(const auto& C:Marks)if(const UStaticMeshComponent* P=C.Get())
+ {
+  const FVector At=S47Three::ToThree(P->GetComponentLocation());
+  const double D=FVector2D::Distance(FVector2D(At.X,At.Z),FVector2D(Me.X,Me.Z));
+  if(D<Best){Best=D;G.At=FVector(At.X,At.Y-.015,At.Z);}
+ }
+ if(Best<1e9){G.Ref=FindingId()+FString::Printf(TEXT("_mark_d%d"),Night);G.Shape=S47Cast::EShape::Pad;Out.Add(G);}
+ const int32 Who=MarksBy();
+ if(Who<0)return;
+ G.Ref=FindingId()+FString::Printf(TEXT("_prints_d%d"),Night);G.TagKey=DaylightId()+TEXT("_prints");G.Who=S47Dossier::KindOfVisit(Who);
+ G.Shape=Who==1?S47Cast::EShape::Low:Who==2?S47Cast::EShape::Tall:S47Cast::EShape::Small;
+ G.At=FVector(Middle.X+.9,GroundAt(Middle.X+.9,Middle.Y,Middle.Z),Middle.Z);
+ Out.Add(G);
 }
 FString FS47FarmSite::DaylightId() const{return FString::Printf(TEXT("%s_daylight_d%d"),*FindingId(),M&&M->Freeform?M->Freeform->Day():0);}
 FString FS47FarmSite::DaylightText(int32 Read,bool bFarm)
