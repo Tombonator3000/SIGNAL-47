@@ -433,6 +433,7 @@ void FS47FreeformDirector::Begin(const S47J::FObj& O)
    FPhotoClaim P;P.Id=S47J::Str(*C,TEXT("id"));P.PhotoId=S47J::Str(*C,TEXT("photo"));P.Title=S47J::Str(*C,TEXT("title"));P.bPaid=S47J::Bool(*C,TEXT("paid"));
    P.Quality=S47J::Num(*C,TEXT("quality"));P.Reward=PhotoReward(P.Id,P.Quality);
    P.SourceId=S47J::Str(*C,TEXT("src")).Left(FS47FieldSources::MaxIdLen); // FIELD-SOURCES-20261114 trinn 1 (absent: none)
+   P.Reward=ClaimReward(P); // trinn 3: at a source, flat
    // EVIDENCE-DOSSIER-20261113: a claim from before, titled by what it was ("grey visitor", "Nordic figure"): by what it looked like.
    if(P.Id.StartsWith(TEXT("strange."))&&S47Marginalia::NamesKind(P.Title)){FString Group=P.Id.Mid(8);int32 GroupEnd=INDEX_NONE;if(Group.FindChar(TEXT('.'),GroupEnd))Group.LeftInline(GroupEnd);P.Title=StrangeTitleOf(Group);}
    P.LocalNoiseOriginalId=S47J::Str(*C,TEXT("localNoiseOriginal")).Left(128);P.LocalNoisePlannedAt=S47J::Num(*C,TEXT("localNoisePlannedAt"),-1);
@@ -1810,6 +1811,15 @@ namespace
   return G;
  }
 }
+int32 FS47FreeformDirector::ClaimReward(const FPhotoClaim& Claim)
+{
+ // FIELD-SOURCES-20261114 trinn 3 (Tom, decision 4: distance gives no bonus): a claim at a field source pays its group's base
+ // whatever its size in the frame; one with no source pays by quality as before.
+ if(Claim.SourceId.IsEmpty())return PhotoReward(Claim.Id,Claim.Quality);
+ if(!Claim.Id.StartsWith(TEXT("strange.")))return 20;
+ FString G=Claim.Id.Mid(8);int32 Dot=INDEX_NONE;if(G.FindChar('.',Dot))G.LeftInline(Dot);
+ return StrangeBase(G);
+}
 int32 FS47FreeformDirector::PhotoReward(const FString& ClaimId,double Quality)
 {
  if(!ClaimId.StartsWith(TEXT("strange.")))return 20;
@@ -2051,9 +2061,14 @@ void FS47FreeformDirector::Photo(const FS47AlbumShot& Shot)
  auto* Existing=Claims.FindByPredicate([&](const FPhotoClaim& C){return C.Id==TaggedIncident;});
  if(!Existing){FPhotoClaim C;C.Id=TaggedIncident;C.PhotoId=Shot.Id;C.Title=TaggedTitle;C.Quality=TaggedQuality;C.Reward=PhotoReward(C.Id,C.Quality);
   if(M&&M->Freeform){C.SourceId=M->Freeform->SourceHere();M->Freeform->SourceLink(C.SourceId,TEXT("photo"),C.Id);} // FIELD-SOURCES-20261114 trinn 1: taken at tonight's source
+  C.Reward=ClaimReward(C); // trinn 3: at a source, distance gives no bonus
   Claims.Add(C);Existing=&Claims.Last();}
- else if(!Existing->bPaid&&TaggedQuality>Existing->Quality){Existing->PhotoId=Shot.Id;Existing->Quality=TaggedQuality;Existing->Reward=PhotoReward(Existing->Id,Existing->Quality);}
- Changed();if(M&&M->UI)M->UI->Toast(Existing->bPaid?FString(TEXT("Already registered. The new photograph stays in the album; no extra credit.")):FString::Printf(TEXT("Photograph taken. Develop it in the PHOTO LAB, then register it at OPS for $%d."),Existing->Reward),5);
+ else if(!Existing->bPaid&&TaggedQuality>Existing->Quality){Existing->PhotoId=Shot.Id;Existing->Quality=TaggedQuality;Existing->Reward=ClaimReward(*Existing);}
+ if(M&&M->Freeform)M->Freeform->SyncFog(); // trinn 3: a better frame of a claim whose print was fogged finds it again
+ // trinn 3: a source's photograph pays once; another of the same place and night is kept, and said to be
+ const bool bSourcePaid=M&&M->Freeform&&!Existing->SourceId.IsEmpty()&&M->Freeform->FieldPaidFor(Existing->SourceId,TEXT("photo"));
+ Changed();if(M&&M->UI)M->UI->Toast(Existing->bPaid?FString(TEXT("Already registered. The new photograph stays in the album; no extra credit.")):bSourcePaid?FString(TEXT("Photograph taken. A photograph of this place and night is already paid; this one goes in the file."))
+  :FString::Printf(TEXT("Photograph taken. Develop it in the PHOTO LAB, then register it at OPS for $%d."),Existing->Reward),5);
  // EVIDENCE-DOSSIER-20261113: logged where it was taken, in the file of the one it shows (none for the shade or the sky); once a claim.
  if(M&&M->Freeform)M->Freeform->TagPhotoClaim(Existing->Id);
 }
@@ -2068,8 +2083,11 @@ bool FS47FreeformDirector::RegisterPhotoClaim(const FString& Id)
   if (M->UI) M->UI->Toast(TEXT("PHOTO LAB: Develop the photograph before submitting it"), 5);
   return false;
  }
+ // FIELD-SOURCES-20261114 trinn 3 (Tom's rule): a frame fogged in the light when the player was taken is no original; it counts 0
+ if(M->Freeform->PhotoFogged(Shot->Id)){if(M->UI)M->UI->Toast(TEXT("OPS: The negative of this frame went through the light and is fogged. A print without its original cannot be registered."),5);return false;}
  // M7 (Tom, 9 November): the documentation credit is field-work money: inside the week's cap (FS47FreeformSession::EarnSide)
- C->Reward=PhotoReward(C->Id,C->Quality);C->bPaid=true;const int32 Credit=M->Freeform->EarnSide(C->Reward+(M->Freeform->HasKit(TEXT("film"))?5:0),TEXT("photo credit"));
+ // Trinn 3: at a field source, once a source for photographs (EarnFieldFor), at the group's flat rate
+ C->Reward=ClaimReward(*C);C->bPaid=true;const int32 Credit=M->Freeform->EarnFieldFor(C->Reward+(M->Freeform->HasKit(TEXT("film"))?5:0),TEXT("photo credit"),C->SourceId,TEXT("photo"));
  FS47Witness::PayPhoto(M,*Shot); // N1110 PHOTO-03: a statement of the same place, backed by this photograph, pays a small bonus once
  M->Freeform->RecordEvidence(TEXT("photo-registration.")+C->Id,FString::Printf(TEXT("OPS FIELD PHOTOGRAPH RECEIPT\nIncident: %s\nRetained original: %s\nField allowance: $%d (applied to outstanding supply credit first).\nThe subject is in frame and visible. Paid once per incident."),*C->Title,*C->PhotoId,Credit));Changed();
  if(M->UI)M->UI->Toast(Credit>0?FString::Printf(TEXT("OPS registered the field photograph: $%d field allowance."),Credit):FString(TEXT("OPS registered the field photograph. This week's field allowance is used up: no payment.")),5);
@@ -2082,6 +2100,7 @@ bool FS47FreeformDirector::RegisterFieldRecord(const FString& Id)
  const auto* Shot=M->Night->Album->Shots().FindByPredicate([&](const FS47AlbumShot& P){return P.Id==Id;});
  if(!Shot||Shot->bUnavailable||Shot->Url.IsEmpty()||!Shot->Enlarged.IsEmpty())return false;
  if(!Shot->IsDeveloped()){if(M->UI)M->UI->Toast(TEXT("PHOTO LAB: Develop the photograph before submitting it"),5);return false;}
+ if(M->Freeform->PhotoFogged(Shot->Id)){if(M->UI)M->UI->Toast(TEXT("OPS: The negative of this frame went through the light and is fogged. A print without its original cannot be registered."),5);return false;} // trinn 3
  const int32 Paid=M->Freeform->RegisterNightPhoto(Shot->Id,Shot->Clock,true,Shot->Text);
  if(Paid<0)return false;
  FS47Witness::PayPhoto(M,*Shot); // N1110 PHOTO-03
@@ -2114,7 +2133,7 @@ FString FS47FreeformDirector::EnlargedSubject(const TArray<TPair<FString,FVector
 FString FS47FreeformDirector::EnlargedClaim(const FS47AlbumShot& Source,double U,double V,int32 Power,const TArray<FColor>& Pixels,int32 W,int32 H,FVector2D& OutAt,int32& OutReward)
 {
  OutReward=0;OutAt=FVector2D(.5,.5);
- if(!M||!M->Freeform||Source.bUnavailable||!Source.Enlarged.IsEmpty())return {};
+ if(!M||!M->Freeform||Source.bUnavailable||!Source.Enlarged.IsEmpty()||M->Freeform->PhotoFogged(Source.Id))return {}; // trinn 3: a fogged negative enlarges to nothing
  double Size=0;const FString Key=EnlargedSubject(Source.Targets,U,V,Power,Size,OutAt);
  if(Key.IsEmpty())return {};
  const auto* Have=Claims.FindByPredicate([&](const FPhotoClaim& C){return C.Id==Key;});
@@ -2140,7 +2159,7 @@ void FS47FreeformDirector::ClaimEnlargement(const FString& ClaimId,const FString
  // The bodies' and the ground's own words, as TagPhoto names them; the props' from their table.
  const FString Title=G==TEXT("marks")?FString(TEXT("marks in the ground")):StrangeTitleOf(G);
  if(!Existing){FPhotoClaim C;C.Id=ClaimId;C.Title=Title;Claims.Add(C);Existing=&Claims.Last();}
- Existing->PhotoId=EnlargedId;Existing->Quality=Quality;Existing->Reward=PhotoReward(ClaimId,Quality);
+ Existing->PhotoId=EnlargedId;Existing->Quality=Quality;Existing->Reward=ClaimReward(*Existing);
  UE_LOG(LogS47FreeformDirector,Display,TEXT("S47: enlargement %s is the photograph of %s now ($%d)"),*EnlargedId,*ClaimId,Existing->Reward);
  Changed();
  if(M&&M->Freeform)M->Freeform->TagPhotoClaim(ClaimId,false); // EVIDENCE-DOSSIER-20261113: an enlargement that makes it out is its photograph (LOOP-DOSSIER-GIVES: made at the bench, so no hour or place of its own)

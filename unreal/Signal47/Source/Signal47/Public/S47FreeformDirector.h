@@ -149,6 +149,8 @@ public:
  static FString StrangeGroupOf(const FString& PropKind);
  static int32 StrangeBase(const FString& Group);
  static int32 PhotoReward(const FString& ClaimId,double Quality);
+ // FIELD-SOURCES-20261114 trinn 3: what a claim pays: at a field source (SourceId) its group's base, distance giving no bonus; else PhotoReward.
+ static int32 ClaimReward(const FPhotoClaim& Claim);
  const TArray<FPhotoClaim>& PhotoClaims() const { return Claims; }
  bool RegisterPhotoClaim(const FString& Id);
  // LOOP-3-20261109 (HELHETLIG_LOKKE step 3): OPS's one way to register what came back from the field. A claim (one of the Director's

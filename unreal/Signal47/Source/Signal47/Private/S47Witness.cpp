@@ -97,7 +97,7 @@ int32 FS47Witness::PayPhoto(US47Main* Main, const FS47AlbumShot& Shot)
 	const int32 Index = W.Match(Eye.X, Eye.Z, Fwd.X, Fwd.Z, Shot.Clock);
 	if (Index < 0 || !W.MarkPaid(Index)) return -1;
 	const FRec R = W.Records()[Index];
-	const int32 Paid = Main->Freeform->EarnSide(Bonus, TEXT("witness corroboration"));
+	const int32 Paid = Main->Freeform->EarnFieldFor(Bonus, TEXT("witness corroboration"), R.SourceId, TEXT("witness")); // FIELD-SOURCES-20261114 trinn 3: once a source (no source: as before)
 	const FS47Places::FDef* Def = FS47Places::Def(R.PlaceId);
 	Main->Freeform->RecordEvidence(TEXT("witness-corroboration.") + R.Id,
 		FString::Printf(TEXT("OPS CORROBORATION NOTE\nStatement: %s, %s\nPlace: %s\nPhotograph: %s\nThe statement and your own photograph are of the same place. Field allowance: $%d%s.\nPaid once per statement."),
