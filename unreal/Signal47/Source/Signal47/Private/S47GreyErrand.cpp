@@ -32,8 +32,11 @@
 #include "Components/PoseableMeshComponent.h"
 #include "Components/StaticMeshComponent.h"
 #include "Engine/StaticMesh.h"
+#include "Engine/Texture2D.h"
+#include "Math/RandomStream.h"
 #include "Engine/World.h"
 #include "Materials/MaterialInstanceDynamic.h"
+#include "HAL/PlatformMisc.h"
 #include "Misc/CommandLine.h"
 #include "Misc/Paths.h"
 #include "UnrealClient.h"
@@ -169,7 +172,7 @@ namespace S47GreyErrandLocal
   bool bGround=false,bShown=false,bOccluded=false;
  };
  struct FTrace{int32 Night=0;EPoi Where=EPoi::Car;FVector Center=FVector::ZeroVector;double ClearAt=0;bool bFound=false,bShown=false;FVector2D Away=FVector2D(1,0);};
- enum class EShot : uint8 { Off, Wait, Set, Window, Apron, Car, Morning, Done };
+ enum class EShot : uint8 { Off, Wait, Set, Window, Apron, Car, Morning, Leave, Done };
 
  struct FState
  {
@@ -181,10 +184,11 @@ namespace S47GreyErrandLocal
   double LastDist=-1;int32 SeenMax=0;
   TArray<TUniquePtr<FBody>> Bodies;
   TArray<TWeakObjectPtr<UStaticMeshComponent>> Pieces;
+  TWeakObjectPtr<UTexture2D> PrintTex; // GREY-PRINTS-20261114: the prints' map (held by their materials)
   FTrace Trace;bool bTraceLaid=false;
   TSet<int32> Reached;
   // -S47GreyErrandShots
-  FString ShotDir;EShot Shot=EShot::Off;double ShotT=0;
+  FString ShotDir;EShot Shot=EShot::Off;double ShotT=0;bool bSnapped=false;
  };
  TUniquePtr<FState>& State(){static TUniquePtr<FState> S;return S;}
 
@@ -393,6 +397,88 @@ namespace S47GreyErrandLocal
   C->SetCollisionEnabled(ECollisionEnabled::NoCollision);C->SetCastShadow(false);C->RegisterComponent();
   St.Pieces[I]=C;return C;
  }
+
+ // GREY-PRINTS-20261114 (Tom: the prints were round black ovals in a straight row, like stickers). A print is a flat card just over the
+ // ground in the lit translucent web material, its shape and shading from a small map drawn here once: a narrow sole, a heel, a ball
+ // and three long toes, ragged at the edge, the pressed hollow a shade darker than the ground and the sand pushed up in front of the
+ // toes a shade lighter (no decal material in the project takes a mask, and the web material's normal is fixed, so the depth is in
+ // the shading). The map's rgb is that shade, its alpha the print; the card's Color is the ground's tone.
+ constexpr int32 PrintFirst=16; // (St.Pieces: 0..5 the window's smudges, from here the prints)
+ constexpr int32 PrintW=48,PrintH=96;
+ constexpr double PrintWideM=.10,PrintLongM=.20; // the card; the print itself is about 17 cm by 6
+ FColor PrintTexel(double U,double V)
+ {
+  // In metres across (x) and along (y), the toes toward -y.
+  const double X=(U-.5)*PrintWideM,Y=(V-.5)*PrintLongM;
+  struct FBlob{double Cx,Cy,Rx,Ry,Turn;};
+  static const FBlob Blobs[]={{0,.052,.019,.026,0},{.004,.012,.013,.036,.08},{0,-.026,.022,.015,0},{0,-.064,.0075,.021,0},{-.019,-.054,.007,.017,-.38},{.019,-.054,.007,.017,.38}};
+  double Sd=1e3;
+  for(const FBlob& B:Blobs)
+  {
+   const double C=FMath::Cos(B.Turn),S=FMath::Sin(B.Turn),Dx=X-B.Cx,Dy=Y-B.Cy,Lx=Dx*C+Dy*S,Ly=-Dx*S+Dy*C;
+   const double E=FMath::Sqrt(FMath::Square(Lx/B.Rx)+FMath::Square(Ly/B.Ry));
+   const double D=(E-1.)*FMath::Min(B.Rx,B.Ry);
+   // a soft union, so the toes run into the ball
+   const double K=.006,H=FMath::Clamp(.5+.5*(D-Sd)/K,0.,1.);Sd=FMath::Lerp(D,Sd,H)-K*H*(1.-H);
+  }
+  // Grit at the edge: a cheap hash per texel, not a clean line.
+  const uint32 Hh=uint32(U*7919.)*73856093u^uint32(V*6271.)*19349663u;const double Grit=(double(Hh%1000)/1000.-.5)*.0028;
+  Sd+=Grit;
+  const double In=1.-FMath::SmoothStep(-.003,.003,Sd);
+  // Pushed up just past the toes, where the foot drove the sand forward.
+  const double Rim=Y<-.06?FMath::Clamp(1.-FMath::Abs(Sd-.0055)/.0035,0.,1.)*.55:0.;
+  // The hollow: darkest at its deepest (the ball and heel), its wall lit on one side and in shade on the other.
+  const double Deep=FMath::Clamp(-Sd/.01,0.,1.);
+  double Shade=In>0?.78-.16*Deep+.06*FMath::Clamp(X/.02,-1.,1.):1.;
+  Shade=FMath::Lerp(Shade,1.,Rim*(1.-In));
+  const double A=FMath::Max(In,Rim);
+  const uint8 L=uint8(FMath::Clamp(Shade,0.,1.)*255.);
+  return FColor(L,L,L,uint8(FMath::Clamp(A,0.,1.)*255.));
+ }
+ UTexture2D* PrintMap(FState& St)
+ {
+  if(UTexture2D* T=St.PrintTex.Get())return T;
+  UTexture2D* T=UTexture2D::CreateTransient(PrintW,PrintH,PF_B8G8R8A8);
+  if(!T)return nullptr;
+  T->SRGB=false;T->Filter=TF_Bilinear;T->AddressX=TA_Clamp;T->AddressY=TA_Clamp;
+  TArray<FColor> Px;Px.SetNumUninitialized(PrintW*PrintH);
+  for(int32 Yp=0;Yp<PrintH;++Yp)for(int32 Xp=0;Xp<PrintW;++Xp)Px[Yp*PrintW+Xp]=PrintTexel((Xp+.5)/PrintW,(Yp+.5)/PrintH);
+  void* Data=T->GetPlatformData()->Mips[0].BulkData.Lock(LOCK_READ_WRITE);
+  FMemory::Memcpy(Data,Px.GetData(),Px.Num()*sizeof(FColor));
+  T->GetPlatformData()->Mips[0].BulkData.Unlock();
+  T->UpdateResource();
+  St.PrintTex=T;return T;
+ }
+ UStaticMeshComponent* PrintCard(US47Main* M,FState& St,int32 I)
+ {
+  const int32 Slot=PrintFirst+I;
+  while(St.Pieces.Num()<=Slot)St.Pieces.Add(nullptr);
+  if(UStaticMeshComponent* C=St.Pieces[Slot].Get())return C;
+  auto* Plane=LoadObject<UStaticMesh>(nullptr,TEXT("/Engine/BasicShapes/Plane.Plane"));
+  auto* Base=LoadObject<UMaterialInterface>(nullptr,TEXT("/Game/Web/Base/M_Web_Lit_Trans.M_Web_Lit_Trans"));
+  UTexture2D* Map=PrintMap(St);
+  if(!Plane||!Base||!Map||!M->Web)return nullptr;
+  auto* Mat=UMaterialInstanceDynamic::Create(Base,M->Web.Get());
+  Mat->SetScalarParameterValue(TEXT("NativeLighting"),1);Mat->SetScalarParameterValue(TEXT("Roughness"),.95f);Mat->SetScalarParameterValue(TEXT("Specular"),.2f);
+  // The map is linear (its rgb a shade, not a colour); the engine plane's u runs along +X, v along +Y.
+  Mat->SetScalarParameterValue(TEXT("MapIsLinear"),1);Mat->SetTextureParameterValue(TEXT("MapLinear"),Map);
+  Mat->SetScalarParameterValue(TEXT("UseMap"),1);
+  Mat->SetVectorParameterValue(TEXT("MapU"),FLinearColor(1,0,0,0));Mat->SetVectorParameterValue(TEXT("MapV"),FLinearColor(0,1,0,0));
+  auto* C=NewObject<UStaticMeshComponent>(M->Web.Get(),*FString::Printf(TEXT("S47GreyErrandPrint%d"),I));
+  C->SetMobility(EComponentMobility::Movable);C->SetupAttachment(M->Web->GetRootComponent());C->SetStaticMesh(Plane);C->SetMaterial(0,Mat);
+  C->SetCollisionEnabled(ECollisionEnabled::NoCollision);C->SetCastShadow(false);C->RegisterComponent();
+  St.Pieces[Slot]=C;return C;
+ }
+ /** Lays one print: At on the ground (three), Heading the way the foot pointed (three x/z), Long a length scale, Fade its strength. */
+ void PutPrint(UStaticMeshComponent* C,const FVector& At,const FVector2D& Heading,double Long,double Fade,const FLinearColor& Ground)
+ {
+  const FVector Fw=S47Three::DirToUE(FVector(Heading.X,0,Heading.Y)).GetSafeNormal2D();
+  // The card's local -Y is the toe: its +Y points back along the heading.
+  C->SetWorldLocationAndRotation(S47Three::ToUE(At),FRotationMatrix::MakeFromYZ(-Fw,FVector::UpVector).Rotator());
+  C->SetWorldScale3D(FVector(PrintWideM,PrintLongM*Long,1.));
+  if(auto* Mid=Cast<UMaterialInstanceDynamic>(C->GetMaterial(0))){Mid->SetVectorParameterValue(TEXT("Color"),Ground);Mid->SetScalarParameterValue(TEXT("Opacity"),float(Fade));}
+  C->SetVisibility(true);
+ }
  void ShowTrace(US47Main* M,FState& St,bool bShow)
  {
   if(!bShow){for(auto& P:St.Pieces)if(auto* C=P.Get())C->SetVisibility(false);St.Trace.bShown=false;return;}
@@ -414,18 +500,44 @@ namespace S47GreyErrandLocal
   }
   else
   {
-   // Prints, left and right, from the place off the way they went on.
-   const FVector2D From(Where.X,Where.Z),Dir=T.Away.GetSafeNormal();const FVector2D Perp(-Dir.Y,Dir.X);
-   double Y=M->Player?M->Player->FloorY:0.;
-   for(int32 I=0;I<12;++I)if(auto* C=Piece(M,St,I,FLinearColor(.028f,.022f,.017f)))
+   // GREY-PRINTS-20261114: prints, from the place off the way they went on: two of them, one behind the other and a little apart, at
+   // a short uneven stride that wanders, the feet toed out and turned a little each time, some pressed clear, some half gone where a
+   // foot slid or the wind has been at them. In the yard's sand (below the slab, as US47Night::SurfaceAt has it) they hold; on the
+   // concrete only a few dusty ones are left, faint.
+   const FVector2D From(Where.X,Where.Z),Dir0=T.Away.GetSafeNormal().IsNearlyZero()?FVector2D(1,0):T.Away.GetSafeNormal();
+   FRandomStream R(int32(T.Night*7919+int32(T.Where)*131+17));
+   const FLinearColor Sand(.47f,.34f,.24f),Concrete(.56f,.50f,.43f);
+   double Y=M->Player?M->Player->FloorY:0.;double CentreY=Y;
+   int32 Used=0;
+   const auto Trail=[&](FVector2D P,FVector2D Dir,int32 Steps,double Strength,double Start)
    {
-    const FVector2D P=From+Dir*(.35*I-.6)+Perp*(I%2?.1:-.1)+FVector2D(FMath::Sin(I*1.7)*.04,FMath::Cos(I*2.3)*.04);
-    Y=GroundAt(M,P.X,P.Y,Y);
-    C->SetWorldLocation(S47Three::ToUE(FVector(P.X,Y+.006,P.Y)));
-    C->SetWorldRotation(FRotator(0,FMath::RadiansToDegrees(FMath::Atan2(Dir.Y,Dir.X))+(I%2?8.:-8.),0));
-    C->SetWorldScale3D(FVector(.13,.065,.004));C->SetVisibility(true);
-   }
-   T.Center=FVector(From.X,Y,From.Y);
+    double Wander=0;
+    for(int32 K=0;K<Steps&&Used<20;++K)
+    {
+     const bool bLeft=K%2==0;
+     Wander=FMath::Clamp(Wander+R.FRandRange(-.18f,.18f),-.35,.35);
+     const FVector2D Way=Dir.GetRotated(FMath::RadiansToDegrees(Wander));
+     P+=Way*(K==0?Start:R.FRandRange(.34f,.52f));
+     const FVector2D Foot=P+FVector2D(-Way.Y,Way.X)*((bLeft?1.:-1.)*R.FRandRange(.05f,.10f));
+     Y=GroundAt(M,Foot.X,Foot.Y,Y);
+     const bool bSand=Y< -.3;
+     // On the slab two of three are gone, and what is left is a dusty mark, not a hollow.
+     if(!bSand&&R.FRand()<.66f)continue;
+     double Fade=Strength*(bSand?R.FRandRange(.55f,.85f):R.FRandRange(.16f,.26f));
+     double Long=R.FRandRange(.88f,1.06f);
+     // Some half gone: a slid foot (longer, fainter) or a print half filled in.
+     const float Gone=R.FRand();
+     if(Gone<.22f){Fade*=.45;Long*=R.FRandRange(1.1f,1.3f);}else if(Gone<.36f){Fade*=.3;Long*=.7;}
+     const FVector2D Toe=Way.GetRotated((bLeft?-1.:1.)*R.FRandRange(6.f,16.f));
+     if(auto* C=PrintCard(M,St,Used++))PutPrint(C,FVector(Foot.X,Y+.004,Foot.Y),Toe,Long,Fade,bSand?Sand:Concrete);
+    }
+   };
+   Y=GroundAt(M,From.X,From.Y,Y);CentreY=Y;
+   Trail(From-Dir0*.7,Dir0,12,1.,0.);
+   const FVector2D Off(-Dir0.Y,Dir0.X);
+   Trail(From-Dir0*.2+Off*R.FRandRange(.55f,.8f),Dir0.GetRotated(R.FRandRange(-8.f,8.f)),7,.7,R.FRandRange(.2f,.5f));
+   for(int32 I=PrintFirst+Used;I<St.Pieces.Num();++I)if(auto* C=St.Pieces[I].Get())C->SetVisibility(false);
+   T.Center=FVector(From.X,CentreY,From.Y);
   }
   T.bShown=true;
  }
@@ -558,7 +670,9 @@ namespace S47GreyErrandLocal
  {
   if(St.Shot==EShot::Off||St.Shot==EShot::Done||!M->Player||!M->World)return;
   St.ShotT+=Dt;
-  const auto To=[&](EShot Next){St.Shot=Next;St.ShotT=0;};
+  const auto To=[&](EShot Next){St.Shot=Next;St.ShotT=0;St.bSnapped=false;};
+  // The screenshot is read off a later frame: nothing (the view, the clock, the figures) changes until it has been, a little after.
+  const auto SnapThen=[&](double At,const TCHAR* Name){if(St.ShotT>=At&&!St.bSnapped){Snap(St,Name);St.bSnapped=true;}return St.bSnapped&&St.ShotT>=At+.75;};
   switch(St.Shot)
   {
   case EShot::Wait:
@@ -578,17 +692,17 @@ namespace S47GreyErrandLocal
    To(EShot::Window);return;
   case EShot::Window:
    M->Player->Place(.9,-2.3,0);Aim(M,FVector(.9,1.1,-5.7));
-   if(St.ShotT>=2.5){Snap(St,TEXT("grey_errand_1_window_inside"));To(EShot::Apron);M->Player->Place(-3,-15,0);Aim(M,FVector(-.5,.9,-5.7));}
+   if(SnapThen(2.5,TEXT("grey_errand_1_window_inside"))){To(EShot::Apron);M->Player->Place(-3,-15,0);Aim(M,FVector(-.5,.9,-5.7));}
    return;
   case EShot::Apron:
    M->Player->Place(-3,-15,0);Aim(M,FVector(-.5,.9,-5.7));
-   if(St.ShotT>=2.){Snap(St,TEXT("grey_errand_2_windows_apron"));HoldAt(St,EPoi::Car);LayTrace(M,St,EPoi::Car,St.Plan.Night,F->Clock());To(EShot::Car);}
+   if(SnapThen(2.,TEXT("grey_errand_2_windows_apron"))){HoldAt(St,EPoi::Car);LayTrace(M,St,EPoi::Car,St.Plan.Night,F->Clock());To(EShot::Car);}
    return;
   case EShot::Car:
    M->Player->Place(3,17,0);Aim(M,FVector(11.,.8,8.5));
-   if(St.ShotT>=2.5)
+   // (GREY-SHOTS-20261114: the night and the figures at the pickup stay until the picture is read; the morning only after.)
+   if(SnapThen(2.5,TEXT("grey_errand_3_pickup_yard")))
    {
-    Snap(St,TEXT("grey_errand_3_pickup_yard"));
     Finish(M,St,TEXT("the pictures"));
     const double H=FMath::Fmod(F->Clock(),86400.)/3600.;F->TestAdvance(((H<9.5?9.5:33.5)-H)*3600.);
     To(EShot::Morning);
@@ -596,7 +710,11 @@ namespace S47GreyErrandLocal
    return;
   case EShot::Morning:
    M->Player->Place(13.6,10.6,0);Aim(M,St.Trace.Center);
-   if(St.ShotT>=3.){Snap(St,TEXT("grey_errand_4_prints_morning"));To(EShot::Done);UE_LOG(LogS47GreyErrand,Display,TEXT("S47: grey errand shots: done (4 pictures in %s)"),*St.ShotDir);}
+   if(SnapThen(3.,TEXT("grey_errand_4_prints_morning"))){To(EShot::Leave);UE_LOG(LogS47GreyErrand,Display,TEXT("S47: grey errand shots: done (4 pictures in %s)"),*St.ShotDir);}
+   return;
+  case EShot::Leave:
+   // The last file written (a second more), then out: a picture run is over when its pictures are.
+   if(St.ShotT>=1.5){To(EShot::Done);UE_LOG(LogS47GreyErrand,Display,TEXT("S47: grey errand shots: exit"));FPlatformMisc::RequestExitWithStatus(false,0);}
    return;
   default:return;
   }
@@ -941,6 +1059,16 @@ bool S47GreyErrand::SelfTest(TArray<FString>& Lines)
   const FString A=SeenRecord(P,TEXT("11:40 PM"),2,true,false,true),B=TraceRecord(EPoi::Car,TEXT("9:10 AM"),true),C=TraceRecord(EPoi::WindowEast,TEXT("1:15 AM"),false);
   Check(A.Contains(TEXT("two small grey"))&&A.Contains(TEXT("control room window"))&&A.Contains(TEXT("back the way"))&&B.Contains(TEXT("pickup"))&&C.Contains(TEXT("by the lamp"))&&C.Contains(TEXT("glass")),
    TEXT("the records say what was seen, from where, and what they left"));
+ }
+ // GREY-PRINTS-20261114: the print's map is a narrow three-toed foot, ragged and shaded, not a dark oval.
+ {
+  const auto At=[](double X,double Y){return PrintTexel(X/PrintWideM+.5,Y/PrintLongM+.5);}; // metres across and along, toes at -y
+  const FColor Heel=At(0,.052),Mid=At(0,-.064),LeftToe=At(-.021,-.058),Between=At(-.010,-.075),Off=At(.042,.0);
+  FColor Ahead(0,0,0,0);for(int32 K=0;K<15;++K){const FColor C=At(0,-.085-K*.001);if(C.A>Ahead.A)Ahead=C;}
+  const FColor Ball=At(0,-.026);
+  Check(Heel.A>200&&Mid.A>200&&LeftToe.A>200&&Between.A<120&&Off.A<10&&Heel.R<230&&Heel.R>120&&Ball.R<=Heel.R+40,
+   FString::Printf(TEXT("a print: heel %d, toes %d and %d, none between them (%d) or off the side (%d), a hollow a shade dark (%d), not black"),Heel.A,Mid.A,LeftToe.A,Between.A,Off.A,Heel.R));
+  Check(Ahead.A>20&&Ahead.R>Heel.R,FString::Printf(TEXT("sand pushed up ahead of the toes, lighter than the hollow (alpha %d, shade %d)"),Ahead.A,Ahead.R));
  }
  return OK;
 }
