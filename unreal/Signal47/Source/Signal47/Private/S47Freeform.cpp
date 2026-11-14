@@ -2352,11 +2352,13 @@ void FS47FreeformSession::OpenOperations()
  {
   // What is on offer, what it costs and what it waits for. Everything the station can get hold of stands here, in its band.
   struct FOffer{const FS47KitOffer* Def;int32 Price;FString Waits;};
-  TArray<FOffer> CanBuy,Coming,InHand;
+  TArray<FOffer> CanBuy,Coming,InHand,Posted;
+  // TOWN-SHOPS-20261114: OPS issues the station's parts; the operator's own field gear is on the catalog (FS47Openings::ByMail)
+  const bool bPost=Mail&&Mail->Live();
   for(const auto& Offer:FS47Openings::Defs())
   {
    const FOffer Entry{&Offer,KitPrice(Offer.Id),KitWaits(Offer.Id)};
-   (HasKit(Offer.Id)?InHand:Entry.Waits.IsEmpty()?CanBuy:Coming).Add(Entry);
+   (HasKit(Offer.Id)?InHand:bPost&&FS47Openings::ByMail(Offer.Id)?Posted:Entry.Waits.IsEmpty()?CanBuy:Coming).Add(Entry);
   }
   CanBuy.StableSort([this](const FOffer& A,const FOffer& B){const bool CA=Cash>=A.Price,CB=Cash>=B.Price;return CA!=CB?CA:A.Price<B.Price;});
   Coming.StableSort([](const FOffer& A,const FOffer& B){const int32 DA=FS47Openings::FirstDay(A.Def->Id),DB=FS47Openings::FirstDay(B.Def->Id);return DA!=DB?DA<DB:A.Price<B.Price;});
@@ -2380,6 +2382,11 @@ void FS47FreeformSession::OpenOperations()
     if(I<2)Offers->AddSlot()[Under(TEXT("Then it waits for ")+O.Waits+TEXT("."))];
    }
    else Offers->AddSlot()[T::Small(FString::Printf(TEXT("%s / $%d / WAITS FOR %s"),*Tagged(O),O.Price,*O.Waits.ToUpper()))];
+  }
+  if(!Posted.IsEmpty())
+  {
+   Offers->AddSlot()[T::Text(TEXT("BY MAIL / WESTERN SURPLUS CATALOG, NOT FROM OPS"),1)];
+   for(const FOffer& O:Posted)Offers->AddSlot()[T::Small(FString::Printf(TEXT("%s / %s"),*Tagged(O),O.Waits.IsEmpty()?TEXT("ON THE CATALOG NOW, SPECIAL ORDER"):*(TEXT("ON THE CATALOG WHEN IT HAS ")+O.Waits.ToUpper())))];
   }
   if(!InHand.IsEmpty())
   {
@@ -3901,7 +3908,7 @@ FString FS47FreeformSession::LandTestNeeds(int32 Line,int32 Test)const
 {
  if(Line!=FS47FreeformCases::LandLine)return FString();
  if(Test==FS47FreeformCases::LandCamera&&!(Field&&Field->Workshop().IsBuilt(TEXT("trip_camera"))))return TEXT("the trip camera, built at the workshop on the east wing bench");
- if(Test==FS47FreeformCases::LandNeedle&&!HasKit(TEXT("magnetometer")))return TEXT("the survey magnetometer, bought on OPS / SUPPLIES");
+ if(Test==FS47FreeformCases::LandNeedle&&!HasKit(TEXT("magnetometer")))return TEXT("the survey magnetometer, a special order from the Western Surplus catalog at the mailbox");
  return FString();
 }
 void FS47FreeformSession::LandRecord(const FString& Id)
@@ -4221,6 +4228,8 @@ TArray<FString> FS47FreeformSession::FindingIdsFrom(int32 FromDay)const
 bool FS47FreeformSession::BuyKit(const FString& Id)
 {
  const auto* O=FS47Openings::Def(Id);if(!O||Kit.Contains(Id)||!KitWaits(Id).IsEmpty())return false;
+ // TOWN-SHOPS-20261114: personal field gear is a special order from the catalog where there is post (FS47Openings::ByMail)
+ if(FS47Openings::ByMail(Id)&&Mail&&Mail->Live()){Feedback=FString::Printf(TEXT("%s: OPS no longer issues personal field gear. Order it from the Western Surplus catalog at the mailbox."),O->Title);Changed(Feedback);return false;}
  const int32 Price=KitPrice(Id);
  if(Cash<Price){Feedback=FString::Printf(TEXT("%s costs $%d. The budget has $%d."),O->Title,Price,Cash);Changed(Feedback);return false;}
  Cash-=Price;Kit.Add(Id);

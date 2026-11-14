@@ -41,6 +41,8 @@ public:
 	// When each is open, by the hour of the day (0 to 24).
 	static bool OpenAt(const FString& Counter, double Hour);
 	static FString HoursOf(const FString& Counter);
+	// TOWN-SHOPS-20261114: the name over each counter ("CALICHE FEED & HARDWARE").
+	static FString TitleOf(const FString& Counter);
 
 	// What the town has seen: "lure", "spaceman", "postcard", "sold_odd", "tour", "map". FS47RadioTips' "shop:" lines need these.
 	bool Seen(const FString& What) const { return Flags.Contains(What); }
