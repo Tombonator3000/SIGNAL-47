@@ -3520,7 +3520,7 @@ void FS47Happenings::StepLanding(double Dt)
  const bool bFirstLog=Now.Stage<3;
  if(bFirstLog){Now.Stage=3;if(F)F->NoteArrayMinute(Now.Clock,Now.Clock+FMath::Max(Now.Len,60.),TEXT("landing"));}
  const bool bSeenLater=!bFirstLog&&Now.bSeen&&R&&F&&!F->HasFinding(FString::Printf(TEXT("landing_seen_d%d"),R->Night));
- if(R&&(bSeenLater||(bFirstLog&&(Now.bSeen||Now.bForced||(bLogged&&TakePointOut(F?F->Director.Get():nullptr,FS47FreeformSession::NightOf(Now.Clock)))))))
+ if(R&&(bSeenLater||(bFirstLog&&(Now.bSeen||Now.bForced||(bLogged&&!BigOwns(FS47FreeformSession::NightOf(Now.Clock))&&TakePointOut(F?F->Director.Get():nullptr,FS47FreeformSession::NightOf(Now.Clock)))))))
  {
   R->bKnown=true;
   // N1110-5: the beeps, the printer, the line on the screen and the finding are its script's (landing_seen_log when it was seen,
@@ -4391,6 +4391,7 @@ bool FS47Happenings::BeginMore(const FString& Id,const FString& Variant,bool bFo
   // LOOP-4-20261109: the night's one pointing-out at the land, shared with the bearing slip and a logged landing.
   const int32 PointNight=FS47FreeformSession::NightOf(Clock);
   if(!bForced&&F->Director&&!F->Director->MayPointOut(PointNight))return No(TEXT("the night has pointed out at the land already"));
+  if(!bForced&&BigOwns(PointNight))return No(TEXT("the big night's night is its own")); // FIELD-SOURCES-20261114 trinn 2: with a cap of two
   if(!Ask(TEXT("array_burst")))return No(TEXT("the rhythm says not now"));
   // Off the main beam, toward somewhere nobody has looked at yet: which way, never what.
   FString Target;double ToX=0,ToZ=0;bool bHave=false,bLine=false;

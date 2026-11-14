@@ -1127,13 +1127,22 @@ void FS47FreeformDirector::NoteDanger()
  ++DangerCount;Changed();
 }
 int32 FS47FreeformDirector::DangerTonight() const{return M&&M->Freeform&&DangerNight==FS47FreeformSession::NightOf(M->Freeform->Clock())?DangerCount:0;}
-int32 FS47FreeformDirector::PointOutLimit() const{return M&&M->Rhythm?M->Rhythm->Data().PointOutPerNight:1;}
+// FIELD-SOURCES-20261114 trinn 2: the night's cap from director.json; a Story night keeps the one it had (Story is not touched)
+int32 FS47FreeformDirector::PointOutLimit() const{return M&&M->Flow&&M->Flow->StoryNight()?1:M&&M->Rhythm?M->Rhythm->Data().PointOutPerNight:1;}
 void FS47FreeformDirector::NotePointOut(int32 Night)
 {
  if(Night<=0)return;
  if(PointNight!=Night){PointNight=Night;PointCount=0;}
  ++PointCount;
  UE_LOG(LogS47FreeformDirector,Display,TEXT("S47: director: pointed out at the land, night %d (%d of %d)"),Night,PointCount,PointOutLimit());
+ if(M)Changed();
+}
+void FS47FreeformDirector::FillPointOuts(int32 Night)
+{
+ if(Night<=0)return;
+ if(PointNight!=Night){PointNight=Night;PointCount=0;}
+ PointCount=FMath::Max(PointCount+1,PointOutLimit());
+ UE_LOG(LogS47FreeformDirector,Display,TEXT("S47: director: night %d pointed out at the land whole (%d of %d)"),Night,PointCount,PointOutLimit());
  if(M)Changed();
 }
 bool FS47FreeformDirector::TierAllowsAt(ES47Allowed Need,double Clock,int32 Night){return S47NightTiers::Allows(Need,FMath::Fmod(FMath::Max(0.,Clock),86400.)/3600.,Night);}

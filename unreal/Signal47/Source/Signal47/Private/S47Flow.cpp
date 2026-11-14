@@ -1579,11 +1579,11 @@ namespace S47FlowNotebook
 					if (J.Stage == FS47FreeformSession::EJobStage::Filed || J.bDuplicateRejected || J.CaseTest >= 0) continue;
 					S47TonightNote::FIn::FCard C; C.Id = J.Id; C.Source = FS47Observing::Runs().IsValidIndex(J.Source) ? FString(FS47Observing::Runs()[J.Source].Source) : FString(); C.Pay = F.JobPay(J);
 					C.bNightWatch = FS47FreeformSession::NightWatch(J);
-					if (!F.EveningGated(J)) { C.bUp = true; C.Shut = J.Stage == FS47FreeformSession::EJobStage::New && J.Day >= 2 ? Base + FS47FreeformSession::EveningShut(J) : -1; In.Cards.Add(C); continue; }
+					if (!F.EveningGated(J)) { C.bUp = true; C.Shut = J.Stage == FS47FreeformSession::EJobStage::New && J.Day >= 2 ? Base + F.ShutFor(J) : -1; In.Cards.Add(C); continue; } // FIELD-SOURCES-20261114 trinn 2: a held night watch shuts later
 					double At = Base + FS47FreeformSession::EveningUp(J);
 					if (At <= Now) At += 86400.;
 					if (At >= Base + 32 * 3600.) continue; // not before 08:00: not tonight's
-					C.Up = At; C.Shut = At - FS47FreeformSession::EveningUp(J) + FS47FreeformSession::EveningShut(J);
+					C.Up = At; C.Shut = At - FS47FreeformSession::EveningUp(J) + F.ShutFor(J);
 					In.Cards.Add(C);
 				}
 			}

@@ -69,6 +69,8 @@ public:
   int32 SkyBy=0;
   // LOOP-CAREFUL-PAYS-20261113: both reel-deck marks were the operator's own when the take was confirmed (none filled in). Saved ("ownMarks").
   bool bOwnMarks=false;
+  // FIELD-SOURCES-20261114 trinn 2 (LATE-CARD): the night watch held for field work (FS47FreeformSession::ShutFor). Saved ("heldLate").
+  bool bHeldLate=false;
  };
  explicit FS47FreeformSession(US47Main* Main);
  ~FS47FreeformSession();
@@ -180,6 +182,39 @@ public:
  FString SourceHere() const;
  void SourceLink(const FString& Id,const FString& What,const FString& Ref,double At=-1);
  static bool FieldSourcesSelfTest(TArray<FString>& Lines);
+ // FIELD-SOURCES-20261114 trinn 2 (S47FreeformSources.cpp; the causes in S47FieldSources.h). PulseSourceFor: the source of an
+ // unusual take with no instrument cause (the first pulse, one odd because of what is out tonight, or a local cause still standing),
+ // made with its cause when it is first decided; bInOut goes false unless the cause is the unknown out tonight (then it is the night's
+ // lead, as before). Empty outside SourcesLive (as trinn 1: the lead's when bInOut). PulseStanding: a local cause still on the pulsar
+ // card tonight (TakeAnomalous then makes the take odd). PulseRigAt: the transmitter's rig stands at that place now (FS47Places
+ // draws it); PulsePatchLoose: the equipment's feed cable under the printer is loose now. SettlePulse: the player put an end to it.
+ // PulsePacketLine: what the packet says of it when it gives no bearing of its own (empty: nothing).
+ FString PulseSourceFor(const FJob& J,bool& bInOut);
+ const FS47FieldSources::FSource* PulseStanding(const FJob& J) const;
+ FS47FieldSources::ECause PulseCauseFor(int32 Night,bool bFirst) const;
+ bool PulseRigAt(const FString& PlaceId) const;
+ bool PulsePatchLoose() const;
+ bool SettlePulse(FS47FieldSources::ECause Cause,const FString& Words,const FString& PlaceId=FString());
+ FString PulsePacketLine(const FJob& J) const;
+ // Each frame: the walkie near the rig, the click under the printer, the late card held for field work.
+ void StepPulse(double Dt);
+ // LATE-CARD (Tom 14 November, point 3): the night watch held for field work. FieldWorkHolds: a source of tonight is a field
+ // investigation under way now (FS47FieldSources::HoldsFieldWork, with the player's place). A night watch card not begun, of tonight,
+ // is held (FJob::bHeldLate, saved "heldLate") once that is true while its window is open; held, it shuts at NightWatchHeldCloses
+ // (06:30 on the shift's clock, before the day turns), so it is the same shift's card and pays as one taken on time. ShutFor: the
+ // card's own shut, held or not.
+ static constexpr double NightWatchHeldCloses=30.5*3600.;
+ bool FieldWorkHolds() const;
+ bool AtSaroNow() const; // on SARO's grounds (its area), what lets a hold go before 04:00
+ double ShutFor(const FJob& J) const{return NightWatch(J)&&J.bHeldLate?NightWatchHeldCloses:EveningShut(J);}
+ // Tests (pure): where the player is for FieldWorkHolds, -1 the world's, 0 at SARO, 1 away 1 km off a source, 2 out at it, 3 away 3 km off.
+ void TestFieldPlace(int32 Where){TestPlace=Where;}
+ static bool PulseCauseSelfTest(TArray<FString>& Lines);
+ // -S47PulseCauseTest: the same extra pulse with each of the three causes in one run, PASS or FAIL per cause, then the game exits
+ // (S47FreeformSources.cpp; called from StepPulse). TestCause: forces the cause as -S47PulseCause does (None: not).
+ void StepPulseCauseTest(double Dt);
+ FS47FieldSources::ECause TestCause=FS47FieldSources::ECause::None;
+ int32 PulseTestStage=-1;double PulseTestAge=0;
  // LOOP-DOSSIER-GIVES-20261113: bHere, the find was got where the player stands (its hour and place go in the tag); false for a bench's
  // (an enlargement in the darkroom). What each stage gives: the map's mark (DossierMap), the extra bearing (FS47Places::AfterRegistered
  // asks DossierExtraOpen and DossierSpendExtra), the hours on tonight's note (DossierTasks).
@@ -965,6 +1000,8 @@ private:
  int32 WokenNight=0;
  int32 RousedNight=0; // the last night a rest was really broken: never two running
  bool bTestEvening=false,bTestFirstPulse=false,bTestRules=false;
+ // FIELD-SOURCES-20261114 trinn 2: TestFieldPlace's (-1: the world's), and the next walkie tick and the next click under the printer
+ int32 TestPlace=-1;double PulseRadioIn=0,PulsePatchIn=0;
  int32 ReviewWeek=0,Carried=0,StandbyTotal=0,LastPay=20;
  // M7 (Tom, 9 November): the week the side money was counted for (1-based), what it has paid that week, and repairs for the next sheet.
  int32 SideWeek=0,SidePaid=0,Repairs=0;
