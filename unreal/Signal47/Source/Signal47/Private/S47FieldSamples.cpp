@@ -149,6 +149,7 @@ double WardDue(double ReadAt)
 FString TookToast(int32 Jar,EKind Kind,ETrace Trace){return FString::Printf(TEXT("SAMPLE KIT / Jar %d: %s. Labelled with the place and the time."),Jar,*Label(Kind,Trace));}
 FString FullToast(){return S47SamplesLocal::Full;}
 FString NothingToast(){return S47SamplesLocal::Nothing;}
+FString NoJarToast(){return TEXT("No empty jar left in the case: the ones I filled went on to Dr. Ward. Caliche Feed & Hardware sells them by the carton of six.");}
 FString AllTakenToast(){return S47SamplesLocal::AllTaken;}
 FString NoneToReadToast(){return S47SamplesLocal::NoneToRead;}
 FString BenchToast(int32 Jar){return FString::Printf(TEXT("TEST LAB / Jar %d read. It goes on to Dr. Ward with the morning courier."),Jar);}
@@ -164,7 +165,7 @@ FString BenchShort(EKind Kind,ETrace Trace,int32 Variant)
 }
 TArray<FString> Words()
 {
- TArray<FString> Out={FullToast(),NothingToast(),AllTakenToast(),NoneToReadToast(),BenchToast(12),KeyHelp(),AtBenchToast()};
+ TArray<FString> Out={FullToast(),NoJarToast(),NothingToast(),AllTakenToast(),NoneToReadToast(),BenchToast(12),KeyHelp(),AtBenchToast()};
  for(int32 T=0;T<int32(ETrace::Count);++T)for(const EKind K:KindsAt(ETrace(T)))
  {
   Out.Add(JarLine(48,K,ETrace(T),TEXT("the dry wash"),23*3600.+41*60.));Out.Add(TookToast(3,K,ETrace(T)));

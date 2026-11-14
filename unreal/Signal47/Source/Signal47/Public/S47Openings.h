@@ -23,6 +23,10 @@ struct SIGNAL47_API FS47Openings
  static int32 FirstDay(const FString& Id);
  // D45-20261110 (Tom: the stores list sorted better): what it is for, as OPS SUPPLIES tags it: TRUCK, FIELD or STATION.
  static const TCHAR* Kind(const FString& Id);
+ // TOWN-SHOPS-20261114 (Tom: OPS issues only the station's own spare parts; personal field gear no longer comes from OPS): the
+ // operator's own field gear (the magnetometer, the fast film and lens, the better recorder, the image intensifier) is a special order
+ // from the Western Surplus catalog (FS47Mail), with its wait, at the same gates. OPS shows it, and sells it only where there is no post.
+ static bool ByMail(const FString& Id);
  static bool SelfTest(TArray<FString>& Lines);
 };
 

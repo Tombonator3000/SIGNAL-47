@@ -123,6 +123,9 @@ int32 FS47FreeformSession::TakeSampleAt(double X,double Z,FString& Words)
  Words.Reset();
  if(!SourcesLive()||!FMath::IsFinite(X)||!FMath::IsFinite(Z))return 0;
  if(Samples.Free()<=0){Words=FullToast();return 0;}
+ // TOWN-SHOPS-20261114: a jar taken is one used (it goes on to Dr. Ward): the case is refilled from the station's stock of empty jars
+ const bool bStock=Field&&Field->StockLive();
+ if(bStock&&Field->InventoryCount(TEXT("jar"))<=0){Words=NoJarToast();return 0;}
  const double Now=WorldClock;const int32 Night=NightOf(Now);
  struct FCand{ETrace Trace;FString Ref,Source,Place;double Away=0;};
  TArray<FCand> Cands;
@@ -166,6 +169,7 @@ int32 FS47FreeformSession::TakeSampleAt(double X,double Z,FString& Words)
   if(Samples.Has(C.Ref,K))continue;
   const int32 Jar=Samples.Take(K,C.Trace,C.Ref,C.Source,C.Place,X,Z,Now,Night);
   if(Jar<=0)continue;
+  if(bStock)Field->UseFieldSupply(TEXT("jar"));
   RecordEvidence(FString::Printf(TEXT("sample.jar%d"),Jar),JarLine(Jar,K,C.Trace,C.Place,Now));
   UE_LOG(LogTemp,Display,TEXT("S47: sample kit: jar %d, %s (%s) at %.0f %.0f, source %s"),Jar,KindId(K),TraceId(C.Trace),X,Z,C.Source.IsEmpty()?TEXT("none"):*C.Source);
   Words=TookToast(Jar,K,C.Trace);
