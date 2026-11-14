@@ -4,6 +4,7 @@
 #include "S47Obj.h"
 #include "S47RoswellWorld.h"
 #include "S47RoadGlimpse.h"
+#include "S47GeigerSurvey.h"
 class US47Main;
 class AS47Web;
 class FS47FreeformDirector;
@@ -127,6 +128,17 @@ public:
  bool DevAgeRing(double Hours);
  // The bench's job for the counter (FS47FreeformWorld): empty when the tube is there.
  static FString GeigerBench(const US47Main* M);
+ // GEIGER-USE-20261114 (S47GeigerSurvey.h): the surveys, the station's background, the sleeve, kept hot spots.
+ const FS47GeigerSurvey& GeigerSurvey() const{return Survey;}
+ // At the TEST LAB bench: the counter held to field jar Jar, or to the fragment (sealed or not); the bench's words, and one notebook
+ // line a jar (or the fragment) a day. False: not built, no such jar at SARO, no fragment.
+ bool GeigerToJar(int32 Jar,FString& Words);
+ bool GeigerToFragment(FString& Words);
+ // When the bench has read jar Jar (FS47FreeformSession::ReadJar): a jar from within HotM of a hot spot reads more plainly; its line
+ // (and the notebook's "sample-hot.jar<n>"), empty for any other.
+ FString GeigerJarNote(int32 Jar);
+ // The sleeve read after coming to (its record) while a jar of it can still be taken; empty: none.
+ FString SleeveRecord(double Clock) const;
 
  // Unease (Docs/Design/Director/URO.md, TODO UNEASE-20261108, Tom 8 November): 25 small things with no danger, no reward and no
  // explanation, two or three a night, never two alike in a night, never just before or after a danger. The player is never quite
@@ -399,6 +411,7 @@ private:
  // counts a second through its time constant, and bGmRoar whether the dense loop of counts is playing where it pegs.
  float Dose=0,Needle=0;double GmMeter=0,GeigerUpFor=0,GeigerNoteIn=0,GeigerReadFor=0; /* GeigerReadFor: EVIDENCE-DOSSIER slice 2, seconds out and near what came */ bool bGeigerUp=false,bGeigerHeld=false,bDevGeiger=false,bGeigerAway=false,bGmRoar=false;
  TSet<FString> GeigerNoted;
+ FS47GeigerSurvey Survey;int32 TakenSeen=-1;bool bSleeveSaid=false; // GEIGER-USE-20261114 (bSleeveSaid: the sleeve has lifted the counter once this taking; TakenSeen: FS47FreeformSession::TimesTaken last seen; -1 not yet)
  // ---- the night ----
  void PlanTonight(int32 Night);
  // CHAIN-1-20261109: tonight's lead (above), and its draw at the end of PlanTonight.
@@ -645,6 +658,9 @@ private:
  void StepGeiger(double Dt);
  float DoseAt(const FVector& Foot,FString& Near,double& NearM) const;
  void PoseGeiger(bool bShow);
+ // GEIGER-USE-20261114: held up and walked, the survey; in the SARO yard, the station's background; after coming to, the sleeve.
+ void StepSurvey(double Dt);
+ void EndSurvey();
  // D45-20261110: a landing's coals and their smoke at its ring, Hot and SmokeK from 1 down to 0 over the hours after it came down.
  void StepEmbers(FProp& P,double Hot,double SmokeK);
  // ---- the first day's script (S47FirstDay.cpp, D46-20261110) ----
