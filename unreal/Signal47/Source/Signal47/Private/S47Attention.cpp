@@ -163,7 +163,7 @@ FS47Attention::EKind FS47Attention::LeadOf(const double* Of)
  for(EKind K:Order)if(Of[int32(K)]>Most){Most=Of[int32(K)];Best=K;}
  return Best;
 }
-FS47Attention::FVisitor FS47Attention::VisitorFor(const double* Of,double Score,bool bMay,double NightHour)
+FS47Attention::FVisitor FS47Attention::VisitorFor(const double* Of,double Total,bool bMay,double NightHour)
 {
  FVisitor V;V.Lead=LeadOf(Of);
  // The low one or the tall one, provoked over and over: it comes meaning harm, if the night's one danger is still to be had.
@@ -172,8 +172,9 @@ FS47Attention::FVisitor FS47Attention::VisitorFor(const double* Of,double Score,
   if(V.Lead==EKind::Tall&&NightHour<27){V.Who=-1;return V;} // its hour is three in the morning
   V.Who=V.Lead==EKind::Low?1:2;V.bScary=true;return V;
  }
- // The small ones come curious; they come besides the night's danger. Nobody in particular: as before.
- V.Who=!bMay||V.Lead==EKind::Small?0:Score>=95?2:0;
+ // Nobody in particular: as before, whatever the night has had (FS47Taken's own gate holds the light). The small ones come
+ // curious; they come besides the night's danger, and so do the others when it is spent.
+ V.Who=V.Lead==EKind::Num?(Total>=95?2:0):!bMay||V.Lead==EKind::Small?0:Total>=95?2:0;
  return V;
 }
 FString FS47Attention::VisitScript(const FVisitor& V)
@@ -596,7 +597,8 @@ void FS47Attention::StepVisitDraw(double Dt,double Hour,int32 Night,int32 Day)
  if((VisitWait+=Dt)<VisitDelay)return;
  VisitWait=0;
  // N1110 (N1110-6): inside with the power on, the visit may come as the door loop instead (S47DoorLoop.h); it is spent the same way.
- if(F->DoorLoop&&F->DoorLoop->TakeVisit())
+ // ATTENTION-KINDS-20261114: never one meaning harm: its signs come first, always (BeginVisit, StepScarySigns).
+ if(!Comer.bScary&&F->DoorLoop&&F->DoorLoop->TakeVisit())
  {
   VisitNight=Night;++VisitCount;Value=AfterVisit(EOutcome::Held,false,Value);
   if(Comer.Lead<EKind::Num)Kinds[int32(Comer.Lead)]=AfterVisit(EOutcome::Held,false,Kinds[int32(Comer.Lead)]);
@@ -869,8 +871,9 @@ bool FS47Attention::SelfTest(TArray<FString>& Lines)
    TEXT("KINDS: the tall one waits for three; below ProvokedAt nobody means harm; nobody leading (an older save) comes as before; the lights bring the light as before"));
   Check(LeadOf(Of(10,10,10,10))==EKind::Small&&LeadOf(Of(0,10,10,10))==EKind::Lights&&LeadOf(Of(0,10,10,0))==EKind::Low&&LeadOf(Of(4,4,4,4))==EKind::Num&&LeadOf(nullptr)==EKind::Num,TEXT("KINDS: a tie goes to the milder, and below LeadMin nobody leads"));
   // The limit: never over the night's one danger; signs to read, and the way out the same.
-  bool bHeld=true;for(double L=0;L<=Top;L+=5)for(double T=0;T<=Top;T+=5){const FVisitor V=VisitorFor(Of(0,L,T,0),Top,false,28);bHeld&=!V.bScary&&V.Who==0;}
-  Check(bHeld,TEXT("KINDS: with the night's danger had, nobody comes meaning harm, however provoked: the small ones, who come besides it"));
+  bool bHeld=true;for(double L=0;L<=Top;L+=5)for(double T=0;T<=Top;T+=5){const FVisitor V=VisitorFor(Of(0,L,T,0),Top,false,28);bHeld&=!V.bScary&&(V.Who==0||V.Lead==EKind::Num);}
+  const FVisitor VOldSpent=VisitorFor(Of(0,0,0,0),96,false,28);bHeld&=VOldSpent.Who==2&&!VOldSpent.bScary;
+  Check(bHeld,TEXT("KINDS: with the night's danger had, nobody comes meaning harm, however provoked: the small ones, who come besides it (nobody leading: as before)"));
   Check(RoofAt>0&&RoofAt<WindowAt&&WindowAt+6<=ScaryCutAt&&ScaryLook==ScaryCutAt+VisitLook&&ScaryLook<=VisitOut&&OutcomeFor(true,true,true)==EOutcome::Held,
    TEXT("KINDS: a visit meaning harm shows the roof, then the window, then the mains, and looks only after the sag; inside with power it still holds"));
   // The visit falls who came; the save keeps the kinds, optional.

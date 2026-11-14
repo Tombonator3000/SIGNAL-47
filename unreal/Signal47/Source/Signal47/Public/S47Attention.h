@@ -137,9 +137,10 @@ public:
  static EKind LeadOf(const double* Of);
  // Who comes to SARO, as ES47Taker (0 the small ones, 1 the low one, 2 the tall one), and whether meaning harm. bMay: the night's one
  // danger is still to be had; NightHour: S47NightTiers::NightHour. Who -1: the tall one waits for three. Nobody leading: as before
- // (the tall one's light past 95 of the one number, else the small ones).
+ // (the tall one's light past 95 of the one number, else the small ones), whatever bMay. A visit meaning harm never comes as the door
+ // loop (FS47DoorLoop::TakeVisit): its signs come first, always.
  struct FVisitor{int32 Who=0;bool bScary=false;EKind Lead=EKind::Num;};
- static FVisitor VisitorFor(const double* Of,double Score,bool bMay,double NightHour);
+ static FVisitor VisitorFor(const double* Of,double Total,bool bMay,double NightHour);
  static FString VisitScript(const FVisitor& V); // attention_visit, or attention_visit_low / _tall
  // The sabotage by who leads (Small: the lamp or the truck; Tall: the mains at SARO), else PickSab; never Last, only what Can allows.
  static ESab PickSabFor(EKind Lead,bool bAtSaro,int32 Seed,int32 Turn,ESab Last,TFunctionRef<bool(ESab)> Can);
