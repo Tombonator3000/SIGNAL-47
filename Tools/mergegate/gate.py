@@ -38,17 +38,29 @@ def load_checks(path=None):
 
 
 # ---------- freeze-sperre ----------
-def frozen_deliveries(pattern=FREEZE_GLOB):
-    """freeze.json uten installed.json i samme mappe = låst leveranse.
-    Mapper med 'failed' i navnet er avbrutte forsøk og teller ikke."""
-    out = []
-    for fz in sorted(glob.glob(pattern)):
+def delivery_running():
+    """Kjører en pakking/leveranse nå? Prosessnavn, aldri kommandolinje."""
+    return subprocess.run(['pgrep', '-x', 'AutomationTool'], capture_output=True).returncode == 0
+
+
+def frozen_deliveries(pattern=FREEZE_GLOB, now=None, running=None, max_age_h=6):
+    """Bare NYESTE leveransemappe (høyeste d<N> etter tall, uten 'failed') kan sperre:
+    freeze.json uten installed.json OG (leveranse kjører eller freeze yngre enn max_age_h)."""
+    dirs = []
+    for fz in glob.glob(pattern):
         d = os.path.dirname(fz)
-        if 'failed' in os.path.basename(d):
-            continue
-        if not os.path.exists(os.path.join(d, 'installed.json')):
-            out.append(d)
-    return out
+        m = re.match(r'd(\d+)', os.path.basename(d))
+        if m and 'failed' not in os.path.basename(d):
+            dirs.append((int(m.group(1)), d, fz))
+    if not dirs:
+        return []
+    _, d, fz = max(dirs)
+    if os.path.exists(os.path.join(d, 'installed.json')):
+        return []
+    fresh = ((now or time.time()) - os.path.getmtime(fz)) < max_age_h * 3600
+    if running is None:
+        running = delivery_running()
+    return [d] if (fresh or running) else []
 
 
 # ---------- budsjett ----------

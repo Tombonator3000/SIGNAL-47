@@ -42,17 +42,32 @@ class Logs(unittest.TestCase):
 
 
 class Freeze(unittest.TestCase):
+    def mk(self, t, n, inst, age_h=0):
+        os.makedirs(os.path.join(t, n))
+        p = os.path.join(t, n, 'freeze.json')
+        open(p, 'w').write('{}')
+        os.utime(p, (time.time() - age_h * 3600,) * 2)
+        if inst:
+            open(os.path.join(t, n, 'installed.json'), 'w').write('{}')
+
     def test_freeze(self):
         with tempfile.TemporaryDirectory() as t:
-            for n, inst in [('d1', True), ('d2', False), ('d3-failed-1', False)]:
-                os.makedirs(os.path.join(t, n))
-                open(os.path.join(t, n, 'freeze.json'), 'w').write('{}')
-                if inst:
-                    open(os.path.join(t, n, 'installed.json'), 'w').write('{}')
             pat = t + '/d*/freeze.json'
-            self.assertEqual([os.path.basename(x) for x in gate.frozen_deliveries(pat)], ['d2'])
-            open(os.path.join(t, 'd2', 'installed.json'), 'w').write('{}')
-            self.assertEqual(gate.frozen_deliveries(pat), [])
+            self.mk(t, 'd44', False, age_h=48)
+            self.mk(t, 'd9', True)
+            self.mk(t, 'd73', True)
+            self.assertEqual(gate.frozen_deliveries(pat, running=False), [])
+            self.mk(t, 'd74', False)  # ny, fersk, uten installed
+            self.assertEqual([os.path.basename(x) for x in gate.frozen_deliveries(pat, running=False)], ['d74'])
+            self.mk(t, 'd99-failed-1', False)  # ignoreres
+            self.assertEqual(len(gate.frozen_deliveries(pat, running=False)), 1)
+
+    def test_old_unfinished_not_locked_unless_running(self):
+        with tempfile.TemporaryDirectory() as t:
+            self.mk(t, 'd10', False, age_h=10)
+            pat = t + '/d*/freeze.json'
+            self.assertEqual(gate.frozen_deliveries(pat, running=False), [])
+            self.assertEqual(len(gate.frozen_deliveries(pat, running=True)), 1)
 
 
 class Budget(unittest.TestCase):
