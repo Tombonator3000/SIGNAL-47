@@ -70,6 +70,14 @@ En landing kan observeres på avstand uten jakt. Spilleren kan bli ved bilen, gj
 
 Alvorlige følger kan omfatte flukt, forlatt utstyr og tapt tid. Sikret dokumentasjon bør normalt overleve en avbrutt undersøkelse. Dagens regel om oppsigelse etter tre tidstap bør vurderes opp mot ønsket om aktiv utforsking. En konkret ny grense krever spillprøving.
 
+## Fotografering av aliens og risiko for bortføring
+
+Tom presiserer at feltarbeidet av og til skal innebære å fotografere aliens av flere typer. Bildene skal kunne gi bevis om utseende, kjennetegn og atferd til oppslagsverket. Et møte kan også dokumenteres med andre spor. Flere arter eller typer skal kunne dukke opp på ulike, egnede steder og tider i Freeform.
+
+Det er en reell fare for at et vesen oppdager spilleren under undersøkelsen. Avhengig av type og situasjon kan møtet gå over i søk, forfølgelse eller bortføring med tapt tid. Spilleren skal kunne vurdere tegn i omgivelsene, bruke skjul eller avstand og trekke seg tilbake. Fotografering på avstand skal kunne gi brukbart bevis, og fare skal følge møtet og vesenenes reaksjoner.
+
+Ved spillprøving skal minst to ulike typer kunne fotograferes gjennom vanlige feltmøter. Prøven skal dekke både dokumentasjon med vellykket retrett og et møte der spilleren kan bli oppdaget og bortført. Bildene som leveres, skal stamme fra faktiske observasjoner.
+
 ## Signalene må åpne feltet
 
 | Avvik | Mulige årsaker | Nyttig feltarbeid |
