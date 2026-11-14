@@ -566,7 +566,7 @@ public:
  TSharedPtr<class FS47WeatherLive> Weather;
  // The hours awake, sleep and the coffee pot (FATIGUE-20261108): S47Fatigue.h.
  TSharedPtr<class FS47Fatigue> Fatigue;
- // Loose things in the hand, carried and thrown, and what hears them land (PHYSICS-20261108): S47Handling.h. Nothing of it is saved.
+ // Loose things in the hand, carried and thrown, and what hears them land (PHYSICS-20261108): S47Handling.h. Saved: only the mug's place and the ashtray (VISIBLE-GEAR-20261114).
  TSharedPtr<class FS47Handling> Handling;
  // The cot at SARO, the same rest as OPS (SARO-COT): S47SaroCot.h.
  TSharedPtr<class FS47SaroCot> Cot;

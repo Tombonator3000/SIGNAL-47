@@ -1,6 +1,13 @@
 #include "S47Handling.h"
 #include "S47Audio.h"
+#include "S47Fatigue.h"
+#include "S47FieldCamera.h"
+#include "S47Flashlight.h"
 #include "S47Freeform.h"
+#include "S47Json.h"
+#include "S47Night.h"
+#include "S47Seen.h"
+#include "Dom/JsonObject.h"
 #include "S47FreeformWorld.h"
 #include "S47Inter.h"
 #include "S47Keys.h"
@@ -33,12 +40,24 @@ namespace
 		{ TEXT("can"), TEXT("coffee can"), 0.30, FVector(5.2, 5.2, 6.5), 0x8f908a, .38f, .42, .30, 1.25, false },
 		{ TEXT("box"), TEXT("cardboard box"), 2.2, FVector(20, 15, 14), 0xa3865a, .95f, .12, .65, .6, true },
 		{ TEXT("crate"), TEXT("wooden crate"), 9.0, FVector(30, 22, 21), 0x7a5f3e, .85f, .10, .70, 1.4, true },
+		// VISIBLE-GEAR-20261114: SARO's mug (white, the name in brown), a cigarette, and the glass ashtray on the stoop (never picked up)
+		{ TEXT("mug"), TEXT("mug"), 0.35, FVector(4.2, 4.2, 5.0), 0xe8e2d4, .35f, .20, .45, 1.1, false },
+		{ TEXT("cigarette"), TEXT("cigarette"), 0.001, FVector(.45, .45, 4.2), 0xf2efe6, .8f, .15, .70, .05, false },
+		{ TEXT("ashtray"), TEXT("ashtray"), 1.2, FVector(6.5, 6.5, 1.6), 0x5a4630, .25f, .10, .60, .8, false },
 	};
+	static_assert(UE_ARRAY_COUNT(HandKinds) == int32(FS47Handling::EKind::Count), "a definition for each kind");
 	constexpr double HandGravity = 980.0;   // cm/s^2
 	constexpr double HandMaxLoose = 10;      // stones off the ground kept at once; the oldest is the next one picked up
 	const TCHAR* const HandPutId = TEXT("phys:put");
 	const TCHAR* const HandPocketArea = TEXT("pocket"); // a stone in the pocket is in no area: hidden, and answers nothing
 	constexpr double HandKnockEvery = .9;   // metres run between two knocks of the stones in the pocket
+	// VISIBLE-GEAR-20261114: the ashtray beside the butt can on the fire exit's stoop (three-space floor point); how near the stoop is
+	// a pause there; how far a still player may sway; how long a run spills (seconds); how long after the last run the spilt coffee is
+	// emptied in FS47Fatigue (FS47Fatigue::SpillMug).
+	const FVector HandTrayAt(-7.25, 0, 6.0);
+	constexpr double HandStoopReach = 3.5, HandStillSway = .25, HandSpillRun = .45, HandSpillSettle = 16;
+	// (the coffee lies on the mug's top, inside its rim: a basic cylinder has no hollow to stand in)
+	constexpr int32 HandTrayShown = 6; // ends shown in the ashtray at most
 	bool HandLive(const UObject* O) { return IsValid(O) && !O->HasAnyFlags(RF_BeginDestroyed | RF_FinishDestroyed); }
 	// Unreal: X forward, Y right, Z up. The view's right hand.
 	FVector HandRight(const FVector& Fwd) { return FVector::CrossProduct(FVector::UpVector, Fwd).GetSafeNormal(); }
@@ -115,6 +134,52 @@ bool FS47Handling::Rattles(int32 InPocket, double Mps, double WalkMps, bool bInA
 	return FMath::IsFinite(Mps) && FMath::IsFinite(WalkMps) && WalkMps > 0 && Mps > WalkMps * 1.25;
 }
 
+// ---------- VISIBLE-GEAR-20261114: the rules of the mug, the cigarette and what shows ----------
+
+bool FS47Handling::Spills(double Mps, double WalkMps, bool bInAir)
+{
+	// as the stones knock in the pocket: running or in the air; walking with it is fine
+	return bInAir || (FMath::IsFinite(Mps) && FMath::IsFinite(WalkMps) && WalkMps > 0 && Mps > WalkMps * 1.25);
+}
+
+double FS47Handling::CoalGlow(double Burn, double DrawLeft)
+{
+	if (!FMath::IsFinite(Burn) || Burn >= 1 || Burn < 0) return 0;
+	// a coal that dulls a little as it goes down, and flares at a draw (DrawLeft: seconds of the draw left, 1.5 at its start)
+	const double Base = .45 - .1 * Burn;
+	const double Draw = FMath::IsFinite(DrawLeft) && DrawLeft > 0 ? FMath::Sin(FMath::Clamp(DrawLeft / 1.5, 0.0, 1.0) * UE_DOUBLE_PI) : 0.0;
+	return FMath::Clamp(Base + .55 * Draw, 0.0, 1.0);
+}
+
+S47HeldView::EGear FS47Handling::GearOf(EKind K)
+{
+	using G = S47HeldView::EGear;
+	switch (K)
+	{
+	case EKind::Stone: return G::Stone;
+	case EKind::Can: return G::Can;
+	case EKind::Box: return G::Box;
+	case EKind::Crate: return G::Crate;
+	case EKind::Cup: return G::Cup;
+	case EKind::Cigarette: return G::Cigarette;
+	default: return G::Count;
+	}
+}
+
+S47HeldView::EGear FS47Handling::HeldGear() const { return Items.IsValidIndex(Held) ? GearOf(Items[Held].Kind) : S47HeldView::EGear::Count; }
+
+double FS47Handling::Now() const { return M && M->Freeform ? M->Freeform->Clock() : Clock; }
+
+int32 FS47Handling::Coffee() const { return bSpilled ? 0 : FMath::Max(0, MugSeen); }
+
+bool FS47Handling::AtStoop() const
+{
+	if (!M || !M->Player || !M->Web || M->Web->Area() != TEXT("saro") || M->Space != TEXT("yard") || !Items.IsValidIndex(TrayIndex)) return false;
+	if (M->World && M->World->bDriving) return false;
+	const FVector T = S47Three::ToThree(Items[TrayIndex].Loc);
+	return FVector2D::Distance(FVector2D(T.X, T.Z), FVector2D(M->Player->Pos.X, M->Player->Pos.Z)) < HandStoopReach;
+}
+
 // ---------- the world ----------
 
 bool FS47Handling::Live() const
@@ -128,6 +193,15 @@ FString FS47Handling::PutLabel() const
 {
 	if (!Items.IsValidIndex(Held)) return FString();
 	const FString Key = S47Keys::Label(TEXT("throw"));
+	// VISIBLE-GEAR-20261114: Use drinks the coffee or draws on the cigarette; the throw key's tap sets it down
+	const EKind K = Items[Held].Kind;
+	const TCHAR* First = K == EKind::Cup && Coffee() > 0 ? TEXT("Drink the coffee") : K == EKind::Cigarette && bLit ? TEXT("Take a draw") : nullptr;
+	if (First)
+	{
+		if (Key.IsEmpty()) return First;
+		return FString::Printf(TEXT("%s / tap %s to set the %s down, hold to throw"), First, *Key, *HeldName());
+	}
+	if (K == EKind::Cigarette && !bLit) return Key.IsEmpty() ? FString(TEXT("Drop the cigarette end")) : FString::Printf(TEXT("Drop the cigarette end / hold %s to flick it away"), *Key);
 	if (Key.IsEmpty()) return FString::Printf(TEXT("Set the %s down"), *HeldName());
 	// STONE-POCKET-20261109: a stone, with room in the pocket, goes into it with a tap
 	if (Tapped(Items[Held].Kind, PocketItems.Num()) == ETap::IntoPocket) return FString::Printf(TEXT("Set the %s down / tap %s to pocket it, hold to throw"), *HeldName(), *Key);
@@ -215,7 +289,7 @@ FS47Handling::ESurface FS47Handling::SurfaceOf(const FHitResult* Hit, const FVec
 	if (Part)
 	{
 		// one of these things itself
-		for (const FItem& It : Items) if (It.Comp.Get() == Part) return It.Kind == EKind::Can ? ESurface::Metal : It.Kind == EKind::Stone ? ESurface::Hard : ESurface::Wood;
+		for (const FItem& It : Items) if (It.Comp.Get() == Part) return It.Kind == EKind::Can ? ESurface::Metal : It.Kind == EKind::Stone || It.Kind == EKind::Cup || It.Kind == EKind::Ashtray ? ESurface::Hard : It.Kind == EKind::Cigarette ? ESurface::Soft : ESurface::Wood;
 		FString Name = Part->GetName();
 		if (const AActor* Owner = Part->GetOwner()) Name += TEXT(" ") + Owner->GetName();
 		if (const UMaterialInterface* Mat = Part->GetMaterial(0)) Name += TEXT(" ") + Mat->GetName();
@@ -248,8 +322,10 @@ int32 FS47Handling::Spawn(EKind Kind, const FVector& At, double YawRad, const FS
 	if (!Live()) return -1;
 	AS47Web* W = M->Web.Get();
 	if (!Base) Base = LoadObject<UMaterialInterface>(nullptr, TEXT("/Game/Web/Base/M_Web_Lit_Opaque.M_Web_Lit_Opaque"));
-	static const TCHAR* Shapes[] = { TEXT("/Engine/BasicShapes/Sphere.Sphere"), TEXT("/Engine/BasicShapes/Cylinder.Cylinder"), TEXT("/Engine/BasicShapes/Cube.Cube"), TEXT("/Engine/BasicShapes/Cube.Cube") };
-	UStaticMesh* Mesh = LoadObject<UStaticMesh>(nullptr, Shapes[FMath::Clamp(int32(Kind), 0, 3)]);
+	static const TCHAR* Shapes[] = { TEXT("/Engine/BasicShapes/Sphere.Sphere"), TEXT("/Engine/BasicShapes/Cylinder.Cylinder"), TEXT("/Engine/BasicShapes/Cube.Cube"), TEXT("/Engine/BasicShapes/Cube.Cube"),
+		TEXT("/Engine/BasicShapes/Cylinder.Cylinder"), TEXT("/Engine/BasicShapes/Cylinder.Cylinder"), TEXT("/Engine/BasicShapes/Cylinder.Cylinder") };
+	static_assert(UE_ARRAY_COUNT(Shapes) == int32(EKind::Count), "a shape for each kind");
+	UStaticMesh* Mesh = LoadObject<UStaticMesh>(nullptr, Shapes[FMath::Clamp(int32(Kind), 0, int32(EKind::Count) - 1)]);
 	UStaticMesh* Cube = LoadObject<UStaticMesh>(nullptr, TEXT("/Engine/BasicShapes/Cube.Cube"));
 	UStaticMesh* Cyl = LoadObject<UStaticMesh>(nullptr, TEXT("/Engine/BasicShapes/Cylinder.Cylinder"));
 	if (!Base || !Mesh || !Cube || !Cyl) return -1;
@@ -288,6 +364,7 @@ int32 FS47Handling::Spawn(EKind Kind, const FVector& At, double YawRad, const FS
 	C->RegisterComponent();
 	C->SetWorldScale3D(Scale);
 	It.Half = Scale * 50.0;
+	It.Scale0 = Scale;
 	// the parts that make it read as what it is, riding on it (no collision of their own)
 	auto Part = [&](UStaticMesh* PMesh, const FVector& Rel, const FVector& RelScale, uint32 Hex, float Rough)
 	{
@@ -319,6 +396,42 @@ int32 FS47Handling::Spawn(EKind Kind, const FVector& At, double YawRad, const FS
 	{
 		Part(Cyl, FVector(0, 0, -4), FVector(1.02, 1.02, .55), 0x7d2b22, .7f);    // a plain red paper band, no brand
 		Part(Cyl, FVector(0, 0, 50), FVector(.96, .96, .02), 0x5c5c58, .35f);    // the rim of the open top
+	}
+	else if (Kind == EKind::Cup)
+	{
+		// VISIBLE-GEAR-20261114: SARO's mug, as the web's (ControlRoom.ts): white, SARO in brown round it, the handle on its side,
+		// the shadowed cream inside its rim, and the coffee over it (ShowCoffee: shown while there is coffee in it)
+		Part(Cyl, FVector(0, 0, 8), FVector(1.015, 1.015, .26), 0x6b3f22, .4f);    // the brown band with the name
+		Part(Cube, FVector(0, 62, 0), FVector(.13, .13, .62), 0xe8e2d4, .35f);   // the handle's grip
+		for (const double Z : { -24.0, 24.0 }) Part(Cube, FVector(0, 54, Z), FVector(.13, .2, .12), 0xe8e2d4, .35f);
+		Part(Cyl, FVector(0, 0, 50.3), FVector(.88, .88, .01), 0xbfb6a4, .4f);
+		CoffeePart = It.Parts.Num();
+		Part(Cyl, FVector(0, 0, 50.7), FVector(.88, .88, .01), 0x24140a, .12f);
+	}
+	else if (Kind == EKind::Cigarette)
+	{
+		// the filter at one end, the coal at the other (its glow set by StepSmoke), a little ash on it
+		Part(Cyl, FVector(0, 0, -36), FVector(1.04, 1.04, .28), 0xc8965a, .7f);
+		Part(Cyl, FVector(0, 0, 47), FVector(1.0, 1.0, .05), 0x8a8580, .95f);
+		auto* P = NewObject<UStaticMeshComponent>(W);
+		P->SetMobility(EComponentMobility::Movable); P->SetStaticMesh(Cyl);
+		auto* Glow = Mat(0x2a1a12, .9f);
+		Glow->SetVectorParameterValue(TEXT("Emissive"), S47Three::Hex(0xff5a1e));
+		P->SetMaterial(0, Glow); Coal = Glow;
+		P->SetCollisionEnabled(ECollisionEnabled::NoCollision); P->SetCastShadow(false);
+		P->SetupAttachment(C); P->RegisterComponent();
+		P->SetRelativeLocation(FVector(0, 0, 51)); P->SetRelativeScale3D(FVector(.98, .98, .04));
+		It.Parts.Add(P);
+	}
+	else if (Kind == EKind::Ashtray)
+	{
+		// a heavy amber glass dish: its well darker, and the ends in it (ShowStubs: as many as there are, up to HandTrayShown)
+		Part(Cyl, FVector(0, 0, 46), FVector(.72, .72, .1), 0x2e231a, .2f);
+		for (int32 S = 0; S < HandTrayShown; ++S)
+		{
+			const double A = S * 2.4;
+			Part(Cube, FVector(FMath::Cos(A) * 28, FMath::Sin(A) * 28, 58), FVector(.07, .32, .35), S % 2 ? 0xc8965a : 0xe8e4da, .8f);
+		}
 	}
 	It.Comp = C;
 	It.Node = W->AdoptNode(C, INDEX_NONE, It.Id);
@@ -353,19 +466,48 @@ void FS47Handling::AddUse(int32 Index)
 	I.Range = Items[Index].Kind == EKind::Crate ? 2.0 : 2.2;
 	I.Label = [this, Guard, Index]() -> FString
 	{
+		// VISIBLE-GEAR-20261114: the ashtray on the stoop is for a cigarette, lit there, put out there
+		if (Guard.IsValid() && M && M->IsFreeform() && Items.IsValidIndex(Index) && Items[Index].Kind == EKind::Ashtray)
+		{
+			if (M->World && M->World->bDriving) return FString();
+			if (Items.IsValidIndex(Held) && Items[Held].Kind == EKind::Cigarette) return bLit ? TEXT("Put the cigarette out in the ashtray") : TEXT("Drop the end in the ashtray");
+			const FS47FreeformWorld* Fw = M->Freeform ? M->Freeform->Field.Get() : nullptr;
+			if (!Holding() && Fw && Fw->InventoryCount(TEXT("cigarettes")) > 0) return TEXT("Light a cigarette");
+			return FString();
+		}
 		if (!Guard.IsValid() || !M || !M->IsFreeform() || !Items.IsValidIndex(Index) || Holding() || Items[Index].State != EState::Rest) return FString();
 		// (a stone in the pocket, or one gone back to the ground, is not there to be picked up)
 		if (!M->Web || Items[Index].Area != M->Web->Area()) return FString();
 		if (M->World && M->World->bDriving) return FString();
 		if (M->Freeform && M->Freeform->Field && M->Freeform->Field->ParcelStage() == 2) return FString();
+		if (Items[Index].Kind == EKind::Cup) return Coffee() > 0 ? TEXT("Pick up the mug of coffee") : TEXT("Pick up the SARO mug");
+		if (Items[Index].Kind == EKind::Cigarette) return FString(); // an end on the ground stays there
 		return FString::Printf(TEXT("Pick up the %s"), Def(Items[Index].Kind).Name);
 	};
-	I.Use = [this, Guard, Index] { if (Guard.IsValid()) PickUp(Index); };
+	I.Use = [this, Guard, Index]
+	{
+		if (!Guard.IsValid() || !Items.IsValidIndex(Index)) return;
+		if (Items[Index].Kind != EKind::Ashtray) { PickUp(Index); return; }
+		if (Items.IsValidIndex(Held) && Items[Held].Kind == EKind::Cigarette) StubOut();
+		else if (!Holding()) LightCigarette();
+	};
 	I.Examine = [this, Guard, Index]() -> FString
 	{
 		if (!Guard.IsValid() || !Items.IsValidIndex(Index)) return FString();
 		switch (Items[Index].Kind)
 		{
+		case EKind::Cup:
+			if (Coffee() <= 0) return bSpilled ? TEXT("SARO, in brown on white. Chipped at the handle. Empty: most of it went down my front.") : TEXT("SARO, in brown on white. Chipped at the handle. Empty. The coffee machine is in the corner of the control room.");
+			return ColdNow(MugPoured, Now()) ? TEXT("SARO, in brown on white. The coffee in it has gone cold.") : TEXT("SARO, in brown on white. Still hot.");
+		case EKind::Cigarette: return bLit ? TEXT("A cigarette, burning down.") : TEXT("A cigarette end.");
+		case EKind::Ashtray:
+		{
+			const FS47FreeformWorld* Fw = M && M->Freeform ? M->Freeform->Field.Get() : nullptr;
+			const bool bPack = Fw && Fw->InventoryCount(TEXT("cigarettes")) > 0;
+			const TCHAR* Ends = Stubs <= 0 ? TEXT("Empty, rinsed by somebody on the day shift.") : Stubs == 1 ? TEXT("One end in it, mine.") : Stubs < 8 ? TEXT("A few ends in it, mine.") : TEXT("Full of my ends. Somebody will say something.");
+			return FString::Printf(TEXT("A heavy glass ashtray on the step by the fire exit. %s %s"), Ends,
+				bPack ? TEXT("The pack is in my jacket, the lighter with it.") : TEXT("My pack is empty. The gas station in Caliche sells them."));
+		}
 		case EKind::Can: return TEXT("A coffee can with the label half off, a few cigarette ends in the bottom. Thrown, it would make a racket.");
 		case EKind::Box: return TEXT("A carton of spare chart paper, taped shut. Light enough to carry in both arms.");
 		case EKind::Crate: return TEXT("A slatted crate of spare insulators, heavy. Both arms, and slowly.");
@@ -380,7 +522,7 @@ void FS47Handling::AddUse(int32 Index)
 		P.Id = HandPutId;
 		P.Range = 99;
 		P.Label = [this, Guard]() -> FString { return Guard.IsValid() ? PutLabel() : FString(); };
-		P.Use = [this, Guard] { if (Guard.IsValid()) Put(); };
+		P.Use = [this, Guard] { if (Guard.IsValid()) UseHeld(); };
 		M->Inter->Add(P);
 	}
 }
@@ -416,12 +558,20 @@ void FS47Handling::Apply(FItem& It) const
 	if (UStaticMeshComponent* C = It.Comp.Get()) C->SetWorldLocationAndRotation(It.Loc, It.Q, false, nullptr, ETeleportType::TeleportPhysics);
 }
 
-void FS47Handling::Show(FItem& It) const
+void FS47Handling::Show(FItem& It)
 {
 	UStaticMeshComponent* C = It.Comp.Get();
 	if (!C || !M || !M->Web) return;
 	const bool bHere = It.State == EState::Held || It.Area == M->Web->Area();
-	if (C->IsVisible() != bHere) C->SetVisibility(bHere, true);
+	// VISIBLE-GEAR-20261114: the field camera raised takes what is in the hand out of the picture (S47HeldView); it is still held
+	const bool bDrawn = bHere && !(It.State == EState::Held && (bHideHand || bTooClose));
+	if (C->IsVisible() != bDrawn)
+	{
+		C->SetVisibility(bDrawn, true);
+		// (the parts that come and go with it: the coffee, the ends in the ashtray)
+		if (It.Kind == EKind::Cup) ShowCoffee();
+		if (It.Kind == EKind::Ashtray) ShowStubs();
+	}
 	C->SetCollisionEnabled(bHere ? ECollisionEnabled::QueryOnly : ECollisionEnabled::NoCollision);
 }
 
@@ -439,16 +589,72 @@ void FS47Handling::Build()
 		{ EKind::Crate, 37.7, 1.55, 0 },
 	};
 	for (const FHome& H : Homes) Spawn(H.Kind, FVector(H.X, 0, H.Z), H.Yaw, TEXT("saro"), false);
+	BuildGear();
 	UE_LOG(LogS47Handling, Display, TEXT("S47: handling: %d loose things at SARO"), Items.Num());
 }
 
-void FS47Handling::Begin()
+// VISIBLE-GEAR-20261114: SARO's mug where the web's stood on the control room desk (that one hidden in Freeform from now on), or where
+// it was left; the ashtray on the stoop beside the butt can.
+void FS47Handling::BuildGear()
+{
+	AS47Web* W = M->Web.Get();
+	MugNode = W->Handle(TEXT("room.mug"));
+	if (MugNode >= 0)
+	{
+		const FVector Home = S47Three::ToThree(W->WorldUE(MugNode));
+		HideWebMug(); // first: the new one is set down on the desk, not on top of the old
+		CupIndex = Spawn(EKind::Cup, Home, 2.2, TEXT("saro"), false);
+		if (Items.IsValidIndex(CupIndex) && SavedMug) Place(Items[CupIndex], FVector(SavedMug->X, SavedMug->Y, SavedMug->Z), SavedMug->W);
+	}
+	TrayIndex = Spawn(EKind::Ashtray, HandTrayAt, .3, TEXT("saro"), false);
+	Stubs = SavedStubs;
+	ShowStubs();
+	UE_LOG(LogS47Handling, Display, TEXT("S47: handling: SARO's mug %s, the ashtray on the stoop with %d ends"), Items.IsValidIndex(CupIndex) ? (SavedMug ? TEXT("where it was left") : TEXT("on the desk")) : TEXT("not found (no web mug)"), Stubs);
+}
+
+void FS47Handling::Place(FItem& It, const FVector& Bottom, double YawRad)
+{
+	// its bottom on what is under that point, upright, turned so
+	It.Q = FQuat(FVector::UpVector, -YawRad);
+	FVector L = S47Three::ToUE(Bottom);
+	FHitResult H;
+	if (Trace(H, L + FVector(0, 0, 30), L - FVector(0, 0, 90), Query(&It))) L.Z = H.ImpactPoint.Z;
+	else { const double F = FloorUnder(L); if (FMath::IsFinite(F)) L.Z = FMath::Max(F, L.Z - 90); }
+	L.Z += HalfUp(It) + .15;
+	It.Loc = L; It.State = EState::Rest; It.Vel = It.Spin = FVector::ZeroVector; It.Area = TEXT("saro");
+	Collide(It, true); Apply(It); Show(It);
+}
+
+void FS47Handling::HideWebMug()
+{
+	if (!M || !M->Web || MugNode < 0 || M->Web->MugAway()) return;
+	// hidden with its coffee, and its use gone with it (AS47Web::SetMugAway)
+	M->Web->SetMugAway(true);
+	bHidMug = true;
+}
+
+void FS47Handling::Begin(const TSharedPtr<FJsonObject>& Saved)
 {
 	Release(true);
 	// the pocket is empty when a save is opened (its stones go back below with the rest)
 	PocketItems.Reset(); PocketDay = -1; bPocketPos = false; KnockDist = 0;
+	// VISIBLE-GEAR-20261114: the mug where it was left, the ends in the ashtray; none of the moment's cigarette, spill or pause
+	{
+		const TArray<double> At = S47J::Nums(Saved, TEXT("mugAt"));
+		SavedMug.Reset();
+		if (At.Num() == 4 && FMath::IsFinite(At[0]) && FMath::IsFinite(At[1]) && FMath::IsFinite(At[2]) && FMath::IsFinite(At[3])) SavedMug = FVector4(At[0], At[1], At[2], At[3]);
+		SavedPoured = S47J::Num(Saved, TEXT("mugPoured"), -1);
+		SavedStubs = FMath::Clamp(S47J::Int(Saved, TEXT("ashtray"), 0), 0, 99);
+		MugPoured = SavedPoured; Stubs = SavedStubs; MugSeen = -1; MugPoll = 0;
+		bSpilled = bSpillReset = bLit = bColdSaid = bHideHand = bPauseFeet = bLastFeet = false;
+		LitAt = -1; DrawLeft = FlameLeft = PauseStill = RunFor = 0; SinceRun = 1e9;
+	}
 	// a new world (a save opened after the level came back): the old things went with it, and are made again
-	if (Items.ContainsByPredicate([](const FItem& It) { return !It.Comp.IsValid(); })) { Items.Reset(); bBuilt = false; bPutAdded = false; StoneCount = 0; }
+	if (Items.ContainsByPredicate([](const FItem& It) { return !It.Comp.IsValid(); }))
+	{
+		Items.Reset(); bBuilt = false; bPutAdded = false; StoneCount = 0;
+		CupIndex = CigIndex = TrayIndex = CoffeePart = MugNode = -1; bHidMug = false; Coal.Reset();
+	}
 	Held = -1; bDown = bPressTaken = false; DownFor = 0;
 	// what was moved goes back where it lives; a stone off the ground goes back to being the ground
 	for (FItem& It : Items)
@@ -458,7 +664,37 @@ void FS47Handling::Begin()
 		else { It.Loc = It.HomeLoc; It.Q = It.HomeQ; It.Area = TEXT("saro"); }
 		Collide(It, true); Apply(It); Show(It);
 	}
+	if (Items.IsValidIndex(CupIndex) && SavedMug) Place(Items[CupIndex], FVector(SavedMug->X, SavedMug->Y, SavedMug->Z), SavedMug->W);
+	ShowStubs();
 	S47Noise::Clear();
+}
+
+void FS47Handling::SaveInto(const TSharedPtr<FJsonObject>& O) const
+{
+	if (!O.IsValid()) return;
+	// the mug: where it is now, at SARO only (anywhere else it is back on the desk); in the hand or in the air, where it would come
+	// down (the floor under it); only when it is not on the desk where it lives
+	TOptional<FVector4> At = SavedMug;
+	if (Items.IsValidIndex(CupIndex))
+	{
+		const FItem& It = Items[CupIndex];
+		const bool bAtSaro = It.Area == TEXT("saro") && (It.State == EState::Rest || (M && M->Web && M->Web->Area() == TEXT("saro")));
+		FVector Bottom = It.Loc - FVector(0, 0, HalfUp(It));
+		if (It.State != EState::Rest)
+		{
+			FHitResult H;
+			if (Trace(H, It.Loc, It.Loc - FVector(0, 0, 400), Query(&It))) Bottom = H.ImpactPoint;
+			else { const double F = FloorUnder(It.Loc); if (FMath::IsFinite(F)) Bottom.Z = F; }
+		}
+		const FVector B3 = S47Three::ToThree(Bottom);
+		const FVector Flat = It.Q.GetAxisX();
+		const double Yaw = -FMath::Atan2(Flat.Y, Flat.X);
+		At.Reset();
+		if (bAtSaro && (FVector::Dist(It.Loc, It.HomeLoc) > 2.0 || It.State != EState::Rest)) At = FVector4(B3.X, B3.Y, B3.Z, Yaw);
+	}
+	if (At) S47J::Set(O, TEXT("mugAt"), TArray<double>{ At->X, At->Y, At->Z, At->W });
+	if (MugPoured >= 0 && Coffee() > 0) S47J::Set(O, TEXT("mugPoured"), MugPoured);
+	if (Stubs > 0) S47J::Set(O, TEXT("ashtray"), Stubs);
 }
 
 void FS47Handling::Stop()
@@ -466,8 +702,12 @@ void FS47Handling::Stop()
 	Release(true);
 	Held = -1; bDown = false;
 	PocketItems.Reset(); bPocketPos = false;
-	if (!Live()) return;
+	bLit = false; PauseStill = 0;
+	if (!Live()) { bHidMug = false; return; }
 	for (FItem& It : Items) if (UStaticMeshComponent* C = It.Comp.Get()) { C->SetVisibility(false, true); C->SetCollisionEnabled(ECollisionEnabled::NoCollision); }
+	// a Story night after this has the web's mug on the desk again
+	if (bHidMug && MugNode >= 0) M->Web->SetMugAway(false);
+	bHidMug = false;
 }
 
 void FS47Handling::Release(bool bRestoreSpeed)
@@ -480,6 +720,7 @@ bool FS47Handling::PickUp(int32 Index)
 {
 	if (!Live() || !Items.IsValidIndex(Index) || Holding()) return false;
 	FItem& It = Items[Index];
+	if (It.Kind == EKind::Ashtray) return false; // VISIBLE-GEAR-20261114: it stays on the step
 	if (It.State != EState::Rest || It.Area != M->Web->Area()) return false;
 	if (M->World && M->World->bDriving) return false;
 	if (M->Freeform && M->Freeform->Field && M->Freeform->Field->ParcelStage() == 2) return false;
@@ -497,6 +738,8 @@ bool FS47Handling::PickUp(int32 Index)
 		if (It.Kind == EKind::Stone && bFromPocket) { S.At.Reset(); S.Gain = .06f; S.Rate = 2.3f; M->Audio->Sfx(TEXT("stepConcrete1"), S); } // out of the jacket, close
 		else if (It.Kind == EKind::Stone) { S.Gain = .14f; S.Rate = 1.35f; M->Audio->Sfx(TEXT("stepGravel2"), S); }
 		else if (It.Kind == EKind::Can) { S.Gain = .08f; S.Rate = 2.4f; M->Audio->Sfx(TEXT("doorMetal"), S); }
+		else if (It.Kind == EKind::Cup) { S.Gain = .05f; S.Rate = 2.5f; M->Audio->Sfx(TEXT("stepConcrete1"), S); } // china off the desk
+		else if (It.Kind == EKind::Cigarette) {}
 		else { S.Gain = It.Kind == EKind::Crate ? .22f : .12f; S.Rate = It.Kind == EKind::Crate ? .7f : 1.1f; M->Audio->Sfx(TEXT("thudSoft"), S); }
 	}
 	UE_LOG(LogS47Handling, Display, TEXT("S47: handling: %s %s (%s)"), bFromPocket ? TEXT("out of the pocket:") : TEXT("picked up"), D.Name, *It.Id);
@@ -521,11 +764,11 @@ bool FS47Handling::PickStone()
 	// the oldest stone taken off the ground is the one picked up again, once there are enough of them about
 	// (never one in the pocket)
 	int32 Index = -1, Loose = 0;
-	for (int32 I = 0; I < Items.Num(); ++I) if (Items[I].bLoose && !PocketItems.Contains(I)) ++Loose;
+	for (int32 I = 0; I < Items.Num(); ++I) if (Items[I].bLoose && Items[I].Kind == EKind::Stone && !PocketItems.Contains(I)) ++Loose;
 	if (Loose >= HandMaxLoose)
 	{
 		int32 Seen = 0;
-		for (int32 I = 0; I < Items.Num(); ++I) if (Items[I].bLoose && !PocketItems.Contains(I) && Items[I].State == EState::Rest && Seen++ == StoneCount % Loose) { Index = I; break; }
+		for (int32 I = 0; I < Items.Num(); ++I) if (Items[I].bLoose && Items[I].Kind == EKind::Stone && !PocketItems.Contains(I) && Items[I].State == EState::Rest && Seen++ == StoneCount % Loose) { Index = I; break; }
 	}
 	++StoneCount;
 	if (Index >= 0)
@@ -644,7 +887,7 @@ bool FS47Handling::ThrowNow(double Charge)
 			It.Loc = H.bStartPenetrating ? Eye : H.Location;
 	}
 	const FVector Dir = (Fwd + FVector(0, 0, .1)).GetSafeNormal();
-	const double Speed = ThrowSpeed(D.Mass, Charge) * 100.0;
+	const double Speed = ThrowSpeed(D.Mass, Charge) * 100.0 * (It.Kind == EKind::Cigarette ? .5 : 1.0); // (an end is flicked, not thrown)
 	FRandomStream R(97 + 13 * Hits + 7 * StoneCount + Held);
 	It.Vel = Dir * Speed + It.Vel * .25;
 	const double SpinK = It.Kind == EKind::Stone ? 9 : It.Kind == EKind::Can ? 12 : 2.5;
@@ -652,6 +895,7 @@ bool FS47Handling::ThrowNow(double Charge)
 	It.State = EState::Fly; It.Air = 0; It.bWasWalkable = Walkable(It.Loc);
 	Held = -1; ThrowLoud = -1;
 	Release(true);
+	if (It.Kind == EKind::Cup) Spill(TEXT("thrown")); // VISIBLE-GEAR-20261114: whatever was in it goes with the throw
 	if (M->Audio && Charge > .5) { FS47Sound S; S.At = S47Three::ToThree(Eye); S.Gain = .05f + .05f * float(Charge); S.Rate = 1.8f; S.Lp = 1600; M->Audio->Sfx(TEXT("gust"), S); }
 	UE_LOG(LogS47Handling, Display, TEXT("S47: handling: threw the %s at %.1f m/s (charge %.2f)"), D.Name, Speed / 100.0, Charge);
 	return true;
@@ -660,12 +904,15 @@ bool FS47Handling::ThrowNow(double Charge)
 bool FS47Handling::Put()
 {
 	if (!Live() || !Items.IsValidIndex(Held)) return false;
+	// VISIBLE-GEAR-20261114: a cigarette set down by the ashtray goes in it
+	if (Items[Held].Kind == EKind::Cigarette && Items.IsValidIndex(TrayIndex) && FVector::Dist(Items[TrayIndex].Loc, M->Player->EyeUE()) < 220) return StubOut();
 	FItem& It = Items[Held];
 	const FKindDef& D = Def(It.Kind);
 	UWorld* W = M->Web->GetWorld();
 	const FVector Eye = M->Player->EyeUE(), Fwd = M->Player->ForwardUE(), FlatFwd = HandFlat(Fwd);
 	const FCollisionQueryParams Q = Query(&It);
-	const FQuat Upright(FVector::UpVector, FMath::Atan2(FlatFwd.Y, FlatFwd.X) + (It.Kind == EKind::Crate || It.Kind == EKind::Box ? UE_HALF_PI : 0));
+	FQuat Upright(FVector::UpVector, FMath::Atan2(FlatFwd.Y, FlatFwd.X) + (It.Kind == EKind::Crate || It.Kind == EKind::Box ? UE_HALF_PI : 0));
+	if (It.Kind == EKind::Cigarette) Upright = Upright * FQuat(FVector::RightVector, UE_HALF_PI); // a cigarette lies down
 	FItem Probe = It; Probe.Q = Upright;
 	const double Up = HalfUp(Probe);
 	TArray<FVector> Tries;
@@ -705,7 +952,8 @@ bool FS47Handling::Put()
 		Collide(It, true); Apply(It);
 		const FVector N(0, 0, 1);
 		const ESurface Surf = SurfaceOf(nullptr, L - FVector(0, 0, Up), N);
-		if (M->Audio)
+		if (M->Audio && It.Kind == EKind::Cup) { FS47Sound Snd; Snd.At = S47Three::ToThree(L); Snd.Gain = .07f; Snd.Rate = Surf == ESurface::Dirt ? 1.6f : 2.3f; M->Audio->Sfx(Surf == ESurface::Dirt ? TEXT("stepGravel1") : TEXT("stepConcrete2"), Snd); }
+		else if (M->Audio && It.Kind != EKind::Cigarette)
 		{
 			FS47Sound Snd; Snd.At = S47Three::ToThree(L); Snd.Gain = It.Kind == EKind::Crate ? .3f : .1f;
 			Snd.Rate = It.Kind == EKind::Crate ? .75f : It.Kind == EKind::Can ? 2.2f : 1.3f;
@@ -747,6 +995,13 @@ void FS47Handling::Impact(FItem& It, const FHitResult* Hit, const FVector& Norma
 		case EKind::Box:
 			Play(TEXT("thudSoft"), .7f * Gain, 1.05f);
 			break;
+		case EKind::Cup:
+			// VISIBLE-GEAR-20261114: china: a high clack on anything hard, duller on the ground
+			Play(S == ESurface::Metal ? FString(TEXT("doorMetal")) : Step, .8f * Gain, S == ESurface::Dirt ? 1.7f : 2.6f);
+			if (S != ESurface::Dirt && S != ESurface::Soft) Play(FString::Printf(TEXT("stepConcrete%d"), (V + 2) % 5), .45f * Gain, 3.1f);
+			break;
+		case EKind::Cigarette:
+			break; // nothing anyone hears
 		default:
 			Play(S == ESurface::Metal ? FString(TEXT("doorMetal")) : FString::Printf(TEXT("stepWood%d"), V), .9f * Gain, S == ESurface::Metal ? 1.1f : .7f);
 			Play(TEXT("thudSoft"), Gain, .62f);
@@ -860,9 +1115,10 @@ void FS47Handling::StepHeld(FItem& It, double Dt)
 	const FVector Eye = M->Player->EyeUE(), Fwd = M->Player->ForwardUE(), FlatFwd = HandFlat(Fwd), Right = HandRight(Fwd);
 	const bool bArms = It.Kind == EKind::Box || It.Kind == EKind::Crate;
 	const double Charge = Charging() ? ChargeOf(DownFor) : 0;
-	// a small thing in the right hand, low in the view; a big one in both arms in front of the belly
+	// a small thing in the right hand, low in the view (VISIBLE-GEAR-20261114: where S47HeldView's table has it); a big one in both
+	// arms in front of the belly
 	FVector Target = bArms ? Eye + FlatFwd * (42 + It.Half.Y) - FVector(0, 0, It.Kind == EKind::Crate ? 72 : 58)
-	                       : Eye + Fwd * 52 + Right * 17 - FVector(0, 0, 21);
+	                       : S47Three::ToUE(S47HeldView::At(FS47Cam::Of(M->Player.Get()), GearOf(It.Kind), S47HeldView::ESlot::Right));
 	// the throw drawn back
 	Target += bArms ? -FlatFwd * 14 * Charge : (-Fwd * 20 + Right * 6 + FVector(0, 0, 9)) * Charge;
 	{
@@ -871,6 +1127,8 @@ void FS47Handling::StepHeld(FItem& It, double Dt)
 		if (Sweep(H, Eye, Target, FQuat::Identity, FCollisionShape::MakeSphere(FMath::Max(2.0, It.Half.GetMin() * .8)), Q))
 			Target = H.bStartPenetrating ? Eye : H.Location;
 	}
+	// VISIBLE-GEAR-20261114: pressed that close to the eye it is out of the picture (still held), as S47HeldView::Fit has it
+	bTooClose = !bArms && FVector::Dist(Eye, Target) < S47HeldView::MinRoom * 100.0;
 	const double W0 = FollowRate(D.Mass), Zeta = .72;
 	const FVector Acc = (Target - It.Loc) * W0 * W0 - It.Vel * 2 * Zeta * W0;
 	It.Vel += Acc * Dt;
@@ -892,7 +1150,10 @@ void FS47Handling::StepHeld(FItem& It, double Dt)
 	const double Yaw = FMath::RadiansToDegrees(FMath::Atan2(FlatFwd.Y, FlatFwd.X)) + (bArms ? 90.0 : 0.0);
 	const double Pitch = FMath::Clamp(-FVector::DotProduct(Acc, FlatFwd) * .0016, -14.0, 14.0);
 	const double Roll = FMath::Clamp(FVector::DotProduct(Acc, Right) * .0016, -14.0, 14.0);
-	const FQuat Want = FRotator(bArms ? Roll : Pitch, Yaw, bArms ? -Pitch : Roll).Quaternion();
+	FQuat Want = FRotator(bArms ? Roll : Pitch, Yaw, bArms ? -Pitch : Roll).Quaternion();
+	// VISIBLE-GEAR-20261114: the mug upright with its handle toward the hand; a cigarette pointing out ahead and a little in, its coal away
+	if (It.Kind == EKind::Cup) Want = FRotator(Pitch, Yaw + 30.0, Roll).Quaternion();
+	else if (It.Kind == EKind::Cigarette) Want = FRotator(Pitch - 78.0, Yaw - 18.0, Roll).Quaternion();
 	It.Q = FQuat::Slerp(It.Q, Want, float(FMath::Min(1.0, Dt * W0 * .55))).GetNormalized();
 	It.Area = M->Web->Area();
 	// left behind (a door frame, a corner): it slips out of the hands and falls where it is
@@ -910,6 +1171,20 @@ void FS47Handling::Step(double Dt)
 	if (!Live() || !M->IsFreeform() || !M->Freeform || !M->Freeform->Active()) return;
 	if (!bBuilt) Build();
 	FS47FreeformSession* F = M->Freeform.Get();
+	// VISIBLE-GEAR-20261114: what the picture shows (S47HeldView), and the lamp told where it is held (also while a menu is open)
+	{
+		const S47HeldView::FFrame View = S47HeldView::Resolve(S47HeldView::Gather(M));
+		bHideHand = Holding() && !View.bHand;
+		if (M->Night && M->Night->Flashlight)
+		{
+			// the lamp's place clear of any wall, or its light at the eye (S47HeldView::Fit)
+			const FS47Cam Cam = FS47Cam::Of(M->Player.Get());
+			FVector LampAt = S47HeldView::At(Cam, S47HeldView::EGear::Lamp, S47HeldView::ESlot::Left);
+			bool bPulled = false;
+			const bool bRoom = S47HeldView::Fit(M, Cam, LampAt, &bPulled);
+			M->Night->Flashlight->HoldInView(View.bLamp, bRoom && !bPulled);
+		}
+	}
 	if (F->Held())
 	{
 		// a menu or a paper: nothing moves, and a throw half drawn is not let go when it closes
@@ -924,6 +1199,7 @@ void FS47Handling::Step(double Dt)
 	{
 		FItem& It = Items[Held];
 		Held = -1; Release(true); It.State = EState::Fly; It.Vel = FVector::ZeroVector; It.Air = 0; It.bWasWalkable = Walkable(It.Loc);
+		if (It.Kind == EKind::Cup) Spill(TEXT("dropped"));
 	}
 	APlayerController* PC = M->Web->GetWorld()->GetFirstPlayerController();
 	const bool bKey = PC && S47Keys::Down(PC, TEXT("throw")) && !M->ModalOpen() && !(M->World && M->World->bDriving);
@@ -965,6 +1241,225 @@ void FS47Handling::Step(double Dt)
 		else if (It.State == EState::Fly) StepFly(It, Dt);
 		Show(It);
 	}
+	// VISIBLE-GEAR-20261114
+	if (M->Web->Area() == TEXT("saro")) HideWebMug();
+	PollMug(Dt);
+	StepSmoke(Dt);
+	StepPause(Dt);
+}
+
+// ---------- VISIBLE-GEAR-20261114: the mug, the cigarette, the pause ----------
+
+void FS47Handling::ShowCoffee()
+{
+	if (!Items.IsValidIndex(CupIndex)) return;
+	FItem& It = Items[CupIndex];
+	if (!It.Parts.IsValidIndex(CoffeePart)) return;
+	UStaticMeshComponent* C = It.Comp.Get();
+	UStaticMeshComponent* P = It.Parts[CoffeePart].Get();
+	if (!C || !P) return;
+	const bool bOn = C->IsVisible() && Coffee() > 0;
+	if (P->IsVisible() != bOn) P->SetVisibility(bOn);
+}
+
+void FS47Handling::ShowStubs()
+{
+	if (!Items.IsValidIndex(TrayIndex)) return;
+	FItem& It = Items[TrayIndex];
+	UStaticMeshComponent* C = It.Comp.Get();
+	const bool bShown = C && C->IsVisible();
+	// the parts after the well are the ends, one each, as many as there are
+	for (int32 I = 1; I < It.Parts.Num(); ++I)
+		if (UStaticMeshComponent* P = It.Parts[I].Get()) { const bool bOn = bShown && I <= Stubs; if (P->IsVisible() != bOn) P->SetVisibility(bOn); }
+}
+
+void FS47Handling::PollMug(double Dt)
+{
+	// FS47Fatigue keeps the coffee (its "mug": 0 empty, 1 full, 2 half; filled at the machine, drunk by Use("mug")); it is read here
+	// (MugLevel) four times a second, never changed but for a spill (below)
+	MugPoll -= Dt;
+	if (bSpillReset) MugPoll = 0; // (a spill is settled at once)
+	if (MugPoll > 0 || !M->Freeform || !M->Freeform->Fatigue) return;
+	MugPoll = .25;
+	const int32 Level = FMath::Clamp(M->Freeform->Fatigue->MugLevel(), 0, 2);
+	if (Level > 0 && MugSeen == 0)
+	{
+		// poured at the machine just now: hot, and into the hand (the mug is what it is poured into, wherever it was standing)
+		MugPoured = Now(); bSpilled = bSpillReset = bColdSaid = false;
+		MugInHand();
+	}
+	else if (Level > 0 && MugSeen < 0 && MugPoured < 0) MugPoured = Now(); // an older save: hot from now
+	if (Level == 0 && !bSpillReset) bSpilled = false;
+	MugSeen = Level;
+	ShowCoffee();
+	// a spill empties FS47Fatigue's mug at once (no caffeine from it)
+	if (bSpillReset)
+	{
+		M->Freeform->Fatigue->SpillMug();
+		bSpillReset = false; MugSeen = 0;
+		UE_LOG(LogS47Handling, Display, TEXT("S47: handling: the spilt coffee: the fatigue's mug is empty"));
+	}
+}
+
+void FS47Handling::MugInHand()
+{
+	if (!Live() || !Items.IsValidIndex(CupIndex)) return;
+	FItem& It = Items[CupIndex];
+	if (Held == CupIndex) return;
+	// the hands full (or the parcel in both arms): it stands beside the machine
+	const auto ByThePot = [this, &It]
+	{
+		const FVector Pot = S47Three::ToThree(M->Web->PropLocation(TEXT("coffeePot")));
+		if (!Pot.IsNearlyZero()) Place(It, Pot + FVector(.22, .2, 0), 2.2);
+	};
+	if (Holding() || (M->World && M->World->bDriving) || (M->Freeform && M->Freeform->Field && M->Freeform->Field->ParcelStage() == 2)) { ByThePot(); return; }
+	It.State = EState::Rest; It.Area = M->Web->Area(); It.Vel = It.Spin = FVector::ZeroVector;
+	It.Loc = S47Three::ToUE(S47HeldView::At(FS47Cam::Of(M->Player.Get()), S47HeldView::EGear::Cup, S47HeldView::ESlot::Right));
+	Collide(It, true); Apply(It); Show(It);
+	if (!PickUp(CupIndex)) ByThePot();
+}
+
+bool FS47Handling::DevMugInHand()
+{
+	if (!Items.IsValidIndex(CupIndex) || Holding()) return false;
+	MugInHand();
+	return Held == CupIndex;
+}
+
+void FS47Handling::Spill(const TCHAR* Why)
+{
+	if (Coffee() <= 0) return;
+	bSpilled = bSpillReset = true;
+	ShowCoffee();
+	const bool bHand = Why && FCString::Strcmp(Why, TEXT("running")) == 0;
+	if (M && M->Audio && Items.IsValidIndex(CupIndex)) M->Audio->Pour(Items[CupIndex].Loc);
+	if (bHand && M && M->UI) M->UI->Toast(TEXT("The coffee slops over the rim and down my front. The mug is empty."), 3);
+	UE_LOG(LogS47Handling, Display, TEXT("S47: handling: the coffee spilt (%s)"), Why ? Why : TEXT(""));
+}
+
+bool FS47Handling::Drink()
+{
+	if (!Items.IsValidIndex(Held) || Items[Held].Kind != EKind::Cup || Coffee() <= 0 || !M->Freeform || !M->Freeform->Fatigue) return false;
+	const bool bCold = ColdNow(MugPoured, Now());
+	// FS47Fatigue's own cup: its caffeine, its count of the day's cups and its words (burnt; another one, hands not steady)
+	if (!M->Freeform->Fatigue->Use(TEXT("mug"))) return false;
+	MugPoll = 0; PollMug(0);
+	if (bCold && M->UI) M->UI->Toast(Coffee() > 0 ? TEXT("Gone cold. I drink it anyway.") : TEXT("The last of it, stone cold."), 2.8f);
+	return true;
+}
+
+bool FS47Handling::UseHeld()
+{
+	if (!Items.IsValidIndex(Held)) return false;
+	const EKind K = Items[Held].Kind;
+	if (K == EKind::Cup && Coffee() > 0) return Drink();
+	if (K == EKind::Cigarette && bLit)
+	{
+		// a draw: the coal flares in the picture, a breath of smoke out
+		DrawLeft = 1.5;
+		if (M->Audio) { FS47Sound S; S.Gain = .035f; S.Rate = .7f; S.Lp = 900; M->Audio->Sfx(TEXT("gust"), S); }
+		return true;
+	}
+	return Put();
+}
+
+bool FS47Handling::LightCigarette(bool bFree)
+{
+	if (!Live() || Holding() || !M->IsFreeform() || (M->World && M->World->bDriving)) return false;
+	FS47FreeformWorld* Fw = M->Freeform ? M->Freeform->Field.Get() : nullptr;
+	if (Fw && Fw->ParcelStage() == 2) return false; // the parcel in both arms (and nothing taken out of the pack for it)
+	if (!bFree)
+	{
+		if (!Fw || Fw->InventoryCount(TEXT("cigarettes")) <= 0)
+		{
+			if (M->UI) M->UI->Toast(TEXT("The pack is empty. The gas station in Caliche sells them."), 2.6f);
+			return false;
+		}
+		if (!Fw->Consume(TEXT("cigarettes"))) return false;
+	}
+	const FVector Hand = S47HeldView::At(FS47Cam::Of(M->Player.Get()), S47HeldView::EGear::Cigarette, S47HeldView::ESlot::Right);
+	if (!Items.IsValidIndex(CigIndex) || !Items[CigIndex].Comp.IsValid()) CigIndex = Spawn(EKind::Cigarette, Hand, 0, M->Web->Area(), true);
+	if (!Items.IsValidIndex(CigIndex)) return false;
+	FItem& It = Items[CigIndex];
+	// a whole one again (the last was smoked down to its end)
+	It.Half = It.Scale0 * 50.0;
+	if (UStaticMeshComponent* C = It.Comp.Get()) C->SetWorldScale3D(It.Scale0);
+	It.State = EState::Rest; It.Area = M->Web->Area(); It.Vel = It.Spin = FVector::ZeroVector; It.Loc = S47Three::ToUE(Hand);
+	Collide(It, true); Apply(It); Show(It);
+	if (!PickUp(CigIndex)) return false;
+	bLit = true; LitAt = Clock; DrawLeft = 1.5; FlameLeft = .7; // (real time: Handling's own clock)
+	if (M->Audio)
+	{
+		// the lighter: its wheel, and the flame catching
+		FS47Sound Click; Click.Gain = .13f; Click.Rate = 2.7f; M->Audio->Sfx(TEXT("switch"), Click);
+		FS47Sound Flame; Flame.Gain = .03f; Flame.Rate = 2.2f; Flame.Lp = 1400; M->Audio->Sfx(TEXT("gust"), Flame);
+	}
+	UE_LOG(LogS47Handling, Display, TEXT("S47: handling: a cigarette lit%s (%d left)"), bFree ? TEXT(" (F10)") : TEXT(""), Fw ? Fw->InventoryCount(TEXT("cigarettes")) : 0);
+	return true;
+}
+
+bool FS47Handling::StubOut()
+{
+	if (!Live() || !Items.IsValidIndex(Held) || Items[Held].Kind != EKind::Cigarette) return false;
+	FItem& It = Items[Held];
+	const bool bWasLit = bLit;
+	Held = -1; Release(true); bLit = false;
+	It.State = EState::Rest; It.Area = TEXT("none"); It.Vel = It.Spin = FVector::ZeroVector;
+	Collide(It, true); Show(It);
+	Stubs = FMath::Min(Stubs + 1, 99);
+	ShowStubs();
+	if (M->Audio && Items.IsValidIndex(TrayIndex)) { FS47Sound S; S.At = S47Three::ToThree(Items[TrayIndex].Loc); S.Gain = .05f; S.Rate = 2.4f; M->Audio->Sfx(TEXT("stepConcrete3"), S); }
+	UE_LOG(LogS47Handling, Display, TEXT("S47: handling: the cigarette %s in the ashtray (%d ends)"), bWasLit ? TEXT("put out") : TEXT("end dropped"), Stubs);
+	return true;
+}
+
+void FS47Handling::StepSmoke(double Dt)
+{
+	if (!Items.IsValidIndex(CigIndex)) return;
+	FItem& It = Items[CigIndex];
+	DrawLeft = FMath::Max(0.0, DrawLeft - Dt);
+	FlameLeft = FMath::Max(0.0, FlameLeft - Dt);
+	const double Burn = bLit ? Burnt(LitAt, Clock) : 1.0;
+	if (bLit && Burn >= 1)
+	{
+		// smoked down to the filter: an end, shorter, its coal out
+		bLit = false;
+		const FVector Short = It.Scale0 * FVector(1, 1, .35);
+		It.Half = Short * 50.0;
+		if (UStaticMeshComponent* C = It.Comp.Get()) C->SetWorldScale3D(Short);
+		UE_LOG(LogS47Handling, Display, TEXT("S47: handling: the cigarette is smoked down to its end"));
+	}
+	if (UMaterialInstanceDynamic* Mid = Coal.Get())
+	{
+		const double Glow = bLit ? CoalGlow(Burn, DrawLeft) : 0.0;
+		const bool bFlame = bLit && FlameLeft > 0;
+		Mid->SetVectorParameterValue(TEXT("Emissive"), S47Three::Hex(bFlame ? 0xffc46a : 0xff5a1e));
+		Mid->SetScalarParameterValue(TEXT("EmissivePower"), float(bFlame ? 40.0 * FlameLeft / .7 + 20.0 * Glow : 22.0 * Glow));
+	}
+}
+
+void FS47Handling::StepPause(double Dt)
+{
+	if (M->Mode != US47Main::EMode::Play) { PauseStill = 0; bPauseFeet = bLastFeet = false; return; }
+	const AS47Walker* P = M->Player.Get();
+	const FVector Feet = P->Pos;
+	const bool bDriving = M->World && M->World->bDriving;
+	// running, from how far the feet went this frame: for the coffee, and for when a spill may be settled
+	const double Moved = bLastFeet ? FVector2D(Feet.X - LastFeet.X, Feet.Z - LastFeet.Z).Size() : 0.0;
+	LastFeet = Feet; bLastFeet = true;
+	const bool bRun = !bDriving && Moved < 1.0 && Spills(Moved / FMath::Max(Dt, 1e-3), P->Speed, false);
+	SinceRun = bRun ? 0.0 : SinceRun + Dt;
+	if (Items.IsValidIndex(Held) && Items[Held].Kind == EKind::Cup && Coffee() > 0 && !bDriving && Moved < 1.0 && Spills(Moved / FMath::Max(Dt, 1e-3), P->Speed, P->InAir()))
+	{
+		if ((RunFor += Dt) >= HandSpillRun) { RunFor = 0; Spill(TEXT("running")); }
+	}
+	else RunFor = 0;
+	// the pause: still at the stoop, or still with the mug or a cigarette in the hand
+	const bool bWith = Items.IsValidIndex(Held) && (Items[Held].Kind == EKind::Cup || Items[Held].Kind == EKind::Cigarette);
+	if (!bPauseFeet) { PauseFeet = Feet; bPauseFeet = true; }
+	const double Sway = FVector2D(Feet.X - PauseFeet.X, Feet.Z - PauseFeet.Z).Size();
+	if (bDriving || P->InAir() || !(bWith || AtStoop()) || Sway > HandStillSway) { PauseStill = 0; PauseFeet = Feet; }
+	else PauseStill += Dt;
 }
 
 // ---------- tested without a world ----------
@@ -1049,6 +1544,25 @@ bool FS47Handling::SelfTest(TArray<FString>& Lines)
 		Check(!Rattles(0, 3.5, 1.9, true) && !Rattles(2, 1.9, 1.9, false) && !Rattles(2, 0, 1.9, false) && Rattles(2, 3.0, 1.9, false) && Rattles(1, 0, 1.9, true)
 			&& !Rattles(3, std::numeric_limits<double>::quiet_NaN(), 1.9, false),
 			TEXT("pocket: the stones knock running or jumping, not walking or standing, and not with an empty pocket"));
+	}
+	// VISIBLE-GEAR-20261114: the mug, the cigarette, the ashtray, and what shows in the picture
+	{
+		const double Mug = Def(EKind::Cup).Mass, Cig = Def(EKind::Cigarette).Mass;
+		Check(Cig < Can && Mug < Box && WalkScale(Mug) == 1 && !Def(EKind::Cup).bBlocksSight && !Def(EKind::Ashtray).bBlocksSight && ThrowSpeed(Mug, 1) > 8,
+			TEXT("mug: light, it slows no walk and stands in no line of sight; thrown, it goes as far as a can"));
+		Check(S47Noise::Reach(Loudness(EKind::Cup, ESurface::Hard, 9)) >= S47Noise::Reach(Loudness(EKind::Stone, ESurface::Hard, 9)) && Loudness(EKind::Cigarette, ESurface::Hard, 9) < .1,
+			TEXT("mug: thrown on concrete it is heard as far as a stone or further; a cigarette end is heard by nothing"));
+		Check(GearOf(EKind::Cup) == S47HeldView::EGear::Cup && GearOf(EKind::Cigarette) == S47HeldView::EGear::Cigarette && GearOf(EKind::Stone) == S47HeldView::EGear::Stone && GearOf(EKind::Ashtray) == S47HeldView::EGear::Count,
+			TEXT("each thing in the hand has its place in the table; the ashtray is never in the hand"));
+		Check(!Spills(1.9, 1.9, false) && !Spills(0, 1.9, false) && Spills(3.0, 1.9, false) && Spills(0, 1.9, true) && !Spills(std::numeric_limits<double>::quiet_NaN(), 1.9, false),
+			TEXT("mug: walking with it is fine; running or jumping, the coffee goes"));
+		Check(!ColdNow(100, 100 + 599) && ColdNow(100, 100 + 600) && !ColdNow(-1, 1e6) && ColdAfter == 600, TEXT("mug: the coffee is cold ten minutes of the clock after it was poured"));
+		Check(SmokeFor == 180 && SmokeFor > 4 * PauseAfter && Burnt(0, 0) == 0 && FMath::IsNearlyEqual(Burnt(0, 90), .5) && Burnt(0, 180) == 1 && Burnt(-1, 5) == 1,
+			TEXT("cigarette: some three minutes of real time from lit to its end, long enough for the twenty-second pause while it burns"));
+		Check(CoalGlow(.1, 0) > .2 && CoalGlow(.1, .75) > CoalGlow(.1, 0) + .3 && CoalGlow(1, 0) == 0 && CoalGlow(.9, 0) < CoalGlow(.1, 0) && CoalGlow(.5, 0) <= 1,
+			TEXT("cigarette: the coal glows while it burns, flares at a draw, dulls toward the end and is out at it"));
+		Check(PauseAfter >= 15 && PauseAfter <= 30, TEXT("pause: some twenty seconds standing still"));
+		bOk &= S47HeldView::SelfTest(Lines);
 	}
 	return bOk;
 }

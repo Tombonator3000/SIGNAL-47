@@ -25,6 +25,8 @@
 #include "S47Keys.h"
 #include "S47Predecessor.h"
 #include "S47TripoNew.h"
+#include "S47HeldView.h"
+#include "S47Seen.h"
 #include "S47Props.h"
 #include "S47DaleVoice.h"
 #include "Components/BoxComponent.h"
@@ -38,6 +40,8 @@
 #include "Misc/Paths.h"
 
 namespace { const TCHAR* Pickup=TEXT("saroFieldRadio"); }
+// VISIBLE-GEAR-20261114: the set held up in the picture, antenna included, metres
+namespace S47FieldRadioLocal { constexpr double HandHeightM=.26; }
 
 // WALKIE-USE-20261108 and CB-WALKIE-20261108: the carried set's own sounds, apart from the CB's horn voice and long hiss tails
 // (S47CB.cpp): a two-tone call when Dale hails, a dry key click with a short burst of squelch, and a roger beep at the end of each
@@ -115,6 +119,7 @@ FS47FieldRadio::~FS47FieldRadio()
 {
  Sound.Reset();
  for(auto C:Copies) if(C.IsValid()) C->DestroyComponent();
+ for(auto C:HandParts) if(C.IsValid()) C->DestroyComponent();
  if(Hit.IsValid()) Hit->DestroyComponent();
 }
 void FS47FieldRadio::Begin(const S47J::FObj& Saved)
@@ -189,7 +194,9 @@ bool FS47FieldRadio::Build()
    Copy.SetPosition(FVector(0,-.06,0)); Copy.SetRotation(FVector(0,PI,0)); Copy.SetScale(FVector(Scale));
    Copies.Add(C); bTripoWalkie=true;
    UE_LOG(LogTemp,Display,TEXT("S47: field radio: Tom's Tripo walkie on the desk (%s, %.0f cm as made, scale %.2f)"),Own->Path,TallCm,Scale);
+   BuildHand(W,{},Mesh,FTransform::Identity);
   }
+ if(!bTripoWalkie)BuildHand(W,Parts,nullptr,Original->Comp->GetComponentTransform());
  for(int32 I=0;I<Parts.Num()&&!bTripoWalkie;++I)
  {
   auto* C=NewObject<UStaticMeshComponent>(W,*FString::Printf(TEXT("SaroFieldRadioPart%d"),I));
@@ -647,12 +654,72 @@ bool FS47FieldRadio::Scare(int32 Kind,double Strength,bool bAudition)
 {
  return M && M->Audio && Kind>=0 && Kind<4 && Sound.Scare(M->Audio,FS47EncounterSound::EScare(Kind),Strength,bAudition);
 }
+// VISIBLE-GEAR-20261114: the set in the picture, made with the desk's (the same model, never moved off the desk: copies).
+void FS47FieldRadio::BuildHand(AS47Web* W,const TArray<UStaticMeshComponent*>& WebParts,UStaticMesh* Tripo,const FTransform& SourceFrame)
+{
+ if(!W||!HandParts.IsEmpty())return;
+ auto Make=[&](UStaticMesh* Mesh,const UStaticMeshComponent* From,const FTransform& Rel)
+ {
+  auto* C=NewObject<UStaticMeshComponent>(W,*FString::Printf(TEXT("SaroFieldRadioHand%d"),HandParts.Num()));
+  C->SetupAttachment(W->GetRootComponent()); C->SetMobility(EComponentMobility::Movable); C->SetStaticMesh(Mesh);
+  if(From)for(int32 K=0;K<From->GetNumMaterials();++K)C->SetMaterial(K,From->GetMaterial(K));
+  C->SetCollisionEnabled(ECollisionEnabled::NoCollision); C->SetCollisionResponseToAllChannels(ECR_Ignore);
+  C->SetCanEverAffectNavigation(false); C->SetCastShadow(false); C->SetVisibility(false);
+  W->AddInstanceComponent(C); C->RegisterComponent();
+  HandParts.Add(C); HandRel.Add(Rel);
+ };
+ if(Tripo)
+ {
+  // Tom's walkie, standing, its face toward three +Z of its own (the eye, when the held set's frame is the camera's), sized to a
+  // hand-held set of about a quarter metre with its antenna, its middle at the held set's middle
+  const FBoxSphereBounds B=Tripo->GetBounds();
+  const double S=B.BoxExtent.Z>.5?FMath::Clamp(S47FieldRadioLocal::HandHeightM*100./(B.BoxExtent.Z*2.),.05,2.):1.;
+  Make(Tripo,nullptr,FTransform(FQuat::Identity,-B.Origin*S,FVector(S)));
+ }
+ else
+ {
+  // the web's three parts as they stand against the desk set's own frame
+  for(const UStaticMeshComponent* P:WebParts)if(P&&P->GetStaticMesh())Make(P->GetStaticMesh(),P,P->GetComponentTransform().GetRelativeTransform(SourceFrame));
+ }
+}
+bool FS47FieldRadio::UpInView() const
+{
+ if(!M||!M->IsFreeform()||!bOwned||bLeftOut||bUnsupported)return false;
+ return TxLeft>0||DaleSpeaking()||bCaption||SinceTouch<HeldUpAfterTouch||SinceMessage<HeldUpAfterLine||HoldUp>0;
+}
+void FS47FieldRadio::StepHandView(double Dt)
+{
+ if(HoldUp>0)HoldUp=FMath::Max(0.,HoldUp-Dt);
+ if(HandParts.IsEmpty()||!M)return;
+ const bool bPlay=M->Mode==US47Main::EMode::Play&&M->Player&&!(M->Story&&M->Story->IsCinematic());
+ bool bShow=bPlay&&S47HeldView::Resolve(S47HeldView::Gather(M)).bWalkie;
+ if(bShow)
+ {
+  const FS47Cam Cam=FS47Cam::Of(M->Player);
+  // near a wall it comes back toward the eye, and with no room it is not drawn (S47HeldView::Fit)
+  FVector At=S47HeldView::At(Cam,S47HeldView::EGear::Walkie,S47HeldView::ESlot::Left);
+  if(S47HeldView::Fit(M,Cam,At))
+  {
+   double E[16];
+   S47Three::Compose(At,S47HeldView::Turn(Cam,S47HeldView::EGear::Walkie,S47HeldView::ESlot::Left),FVector(1),E);
+   const FTransform Frame=S47Three::MatToUE(E);
+   for(int32 I=0;I<HandParts.Num();++I)if(UStaticMeshComponent* C=HandParts[I].Get())C->SetWorldTransform(HandRel[I]*Frame);
+  }
+  else bShow=false;
+ }
+ if(bShow!=bHandShown)
+ {
+  bHandShown=bShow;
+  for(const auto& C:HandParts)if(C.IsValid())C->SetVisibility(bShow);
+ }
+}
 void FS47FieldRadio::Step(double Dt)
 {
  if(!M) return;
  SinceMessage+=Dt;
  StepCaption();
  Build();Rest(Dt);
+ StepHandView(Dt);
  const bool Play=bAvailable && !bUnsupported && M->Mode==US47Main::EMode::Play;
  const bool Shown=Play && !bOwned && !bLeftOut && M->Web && M->Web->Area()==TEXT("saro");
  if(Root) Root.SetVisible(Shown);

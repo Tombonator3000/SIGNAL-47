@@ -114,6 +114,13 @@ public:
  // N1110 (pace, critic 2): the game clock when a DALE line was last heard here (-1e9: none this session), for what waits on his quiet.
  double LastDaleAt() const { return LastDale; }
  bool InUse() const { return bOwned && !bLeftOut && (SinceMessage<20. || HailLeft>0 || TxLeft>0 || SinceTouch<8.); }
+ // VISIBLE-GEAR-20261114 (Tom: no hands, the things themselves show): the set held up in the lower left of the picture (S47HeldView),
+ // Freeform only, while it is carried and in use: the player talking on it, Dale's voice or a line coming over it, or the set just
+ // touched (a call, an answer, a turn of the channel). Not while it only hails: it is reached for when it is answered.
+ bool UpInView() const;
+ static constexpr double HeldUpAfterTouch=4.,HeldUpAfterLine=5.;
+ // F10 (Visible gear): held up for this long, as if just touched.
+ void DevHoldUp(double Seconds){HoldUp=FMath::Max(0.,Seconds);}
  // Signal strength for the HUD's wave while the line is up for its own reason, 0 to 1: what the set is hearing, distance from the
  // mast and low ground as much as anything near, and never steady, so that it cannot be read as a meter.
  double Strength() const { return StrengthNow; }
@@ -155,6 +162,14 @@ public:
 private:
  US47Main* M=nullptr;
  FS47Obj Root;
+ // VISIBLE-GEAR-20261114: the set in the picture: copies of the desk's model (Tom's Tripo walkie, or the web's three parts), each at
+ // its own place against the held set's middle (UE terms), moved there each frame; hidden when not in use.
+ TArray<TWeakObjectPtr<class UStaticMeshComponent>> HandParts;
+ TArray<FTransform> HandRel;
+ bool bHandShown=false;
+ double HoldUp=0;
+ void BuildHand(class AS47Web* W,const TArray<class UStaticMeshComponent*>& WebParts,class UStaticMesh* Tripo,const FTransform& SourceFrame);
+ void StepHandView(double Dt);
  TWeakObjectPtr<UBoxComponent> Hit;
  TArray<TWeakObjectPtr<class UStaticMeshComponent>> Copies;
  FS47EncounterSound Sound;

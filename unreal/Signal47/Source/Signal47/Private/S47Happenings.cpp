@@ -1,4 +1,5 @@
 #include "S47Happenings.h"
+#include "S47HeldView.h"
 #include "S47Album.h"
 #include "S47AnimalWarn.h"
 #include "S47Ambience.h"
@@ -5753,7 +5754,9 @@ FString FS47Happenings::SleeveRecord(double Clock) const
 {
  return !Survey.SleeveKey.IsEmpty()&&Clock>=Survey.SleeveAt&&Clock-Survey.SleeveAt<=S47Geiger::SleeveKeep?Survey.SleeveKey:FString();
 }
-// Held up in the lower left of the view while it climbs: a case, a cream dial with a red end and a needle. Nothing on the HUD.
+// Held up low in the view while it climbs: a case, a cream dial with a red end and a needle. Nothing on the HUD. VISIBLE-GEAR-20261114
+// (Tom: no hands, the things themselves show): where S47HeldView's table says, on the right; on the left while the right hand holds
+// something and the left is free; out of the picture while both are taken or the field camera is raised (it still ticks).
 void FS47Happenings::PoseGeiger(bool bShow)
 {
  if(!M||!M->Player||!IsValid(M->Web.Get()))return;
@@ -5761,9 +5764,12 @@ void FS47Happenings::PoseGeiger(bool bShow)
  bGeigerUp=bShow&&P;
  if(!P)return;
  if(!bShow){ShowProp(*P,false);return;}
+ const S47HeldView::ESlot Side=S47HeldView::Resolve(S47HeldView::Gather(M,true)).Geiger;
+ if(Side==S47HeldView::ESlot::None){ShowProp(*P,false);return;}
  const FS47Cam Cam=FS47Cam::Of(M->Player);
- const FVector Base=Cam.Pos+Cam.Forward*.40-Cam.Up*.22-Cam.Right*.17;
- const FQuat Q=Cam.Quaternion()*S47Three::Euler(-.45,.3,0,TEXT("YXZ"));
+ FVector Base=S47HeldView::At(Cam,S47HeldView::EGear::Geiger,Side);
+ if(!S47HeldView::Fit(M,Cam,Base)){ShowProp(*P,false);return;} // against a wall: back toward the eye, or out of the picture
+ const FQuat Q=S47HeldView::Turn(Cam,S47HeldView::EGear::Geiger,Side);
  const int32 Last=P->Parts.Num()-1;
  for(int32 I=0;I<P->Parts.Num();++I)
  {

@@ -13,6 +13,10 @@
 #include "Misc/Parse.h"
 #include "GameFramework/Actor.h"
 #include "S47Three.h"
+#include "S47HeldView.h"
+#include "Components/StaticMeshComponent.h"
+#include "Engine/StaticMesh.h"
+#include "Materials/MaterialInstanceDynamic.h"
 #include "TextureResource.h"
 
 DEFINE_LOG_CATEGORY_STATIC(LogS47Flashlight, Log, All);
@@ -290,11 +294,19 @@ void FS47Flashlight::Update(double Dt, double T, const FS47Cam& Cam, bool bOff, 
 		WarmNow = Warm;
 		L->SetLightColor(FMath::Lerp(S47Three::Hex(0xffe6c0), S47Three::Hex(0xff9a4a), float(Warm)));
 	}
-	// held a little right of and below the eyes, pointing 10 m out where they look
+	// held a little right of and below the eyes, pointing 10 m out where they look. VISIBLE-GEAR-20261114: in Freeform it is held in the
+	// lower left of the picture (S47HeldView) and drawn there while lit, the beam from its lens
+	if (!bHeld) bViewNow = bInView && FPlatformTime::Seconds() - InViewAt < 1.0;
 	FVector P = Cam.Pos + Cam.Right * 0.22; P.Y -= 0.18;
+	// (with a wall between the eye and its place, the light is at the eye and the lamp not drawn: never inside the wall)
+	if (bViewNow) P = bClearInView ? S47HeldView::At(Cam, S47HeldView::EGear::Lamp, S47HeldView::ESlot::Left) : Cam.Pos;
 	FVector Target = Cam.Pos + Cam.Forward * 10;
 	Target.Y -= 10 * FMath::Tan(FMath::DegreesToRadians(FMath::Clamp(double(CvFlashTilt.GetValueOnGameThread()), 0.0, 30.0)));
-	const FVector From = S47Three::ToUE(P), Direction = (S47Three::ToUE(Target) - From).GetSafeNormal();
+	FVector From = S47Three::ToUE(P);
+	const FVector Direction = (S47Three::ToUE(Target) - From).GetSafeNormal();
+	PoseLamp(From, Direction, bViewNow && bClearInView && bShowInView && bHave && bOn && !bOff, Level * K);
+	// (out of the lens, a hair in front of it, so that the lamp's own glass does not shade it)
+	if (bLampShown) From += Direction * 1.0;
 	L->SetWorldLocationAndRotation(From, Direction.Rotation());
 	UPrimitiveComponent* Surface = nullptr;
 	const double HitMetres = ThreeIntensity > 0 ? BeamSurface(L->GetWorld(), From, Direction, L->AttenuationRadius, Surface) : -1;
@@ -314,6 +326,60 @@ void FS47Flashlight::Update(double Dt, double T, const FS47Cam& Cam, bool bOff, 
 				HitMetres, TargetGain, NativeNearGain, L->Intensity, ThreeIntensity, *GetNameSafe(Surface));
 		}
 	}
+}
+
+void FS47Flashlight::HoldInView(bool bShow, bool bClear)
+{
+	bInView = true; bShowInView = bShow; bClearInView = bClear; InViewAt = FPlatformTime::Seconds();
+}
+
+void FS47Flashlight::MakeLamp()
+{
+	USpotLightComponent* L = Spot.Get();
+	AActor* Owner = L ? L->GetOwner() : nullptr;
+	if (!Owner || !Lamp.IsEmpty()) return;
+	UMaterialInterface* Base = LoadObject<UMaterialInterface>(nullptr, TEXT("/Game/Web/Base/M_Web_Lit_Opaque.M_Web_Lit_Opaque"));
+	UStaticMesh* Cyl = LoadObject<UStaticMesh>(nullptr, TEXT("/Engine/BasicShapes/Cylinder.Cylinder"));
+	if (!Base || !Cyl) return;
+	// a two-cell torch of the time: a black ribbed body, a wider chrome head, the lens (lit with the beam)
+	struct FPiece { uint32 Hex; float Rough; double Glow; };
+	const FPiece Pieces[] = { { 0x1a1a1a, .7f, 0 }, { 0x8c8c88, .25f, 0 }, { 0x2a2a24, .1f, 1 } };
+	for (const FPiece& Pc : Pieces)
+	{
+		auto* Mid = UMaterialInstanceDynamic::Create(Base, Owner);
+		Mid->SetVectorParameterValue(TEXT("Color"), S47Three::Hex(Pc.Hex));
+		Mid->SetScalarParameterValue(TEXT("Roughness"), Pc.Rough);
+		Mid->SetScalarParameterValue(TEXT("NativeLighting"), 1);
+		Mid->SetVectorParameterValue(TEXT("Emissive"), S47Three::Hex(0xffe6c0));
+		Mid->SetScalarParameterValue(TEXT("EmissivePower"), 0);
+		if (Pc.Glow > 0) Lens = Mid;
+		auto* C = NewObject<UStaticMeshComponent>(Owner);
+		C->SetMobility(EComponentMobility::Movable); C->SetStaticMesh(Cyl); C->SetMaterial(0, Mid);
+		C->SetCollisionEnabled(ECollisionEnabled::NoCollision); C->SetCollisionResponseToAllChannels(ECR_Ignore);
+		C->SetCastShadow(false); C->SetCanEverAffectNavigation(false);
+		C->SetupAttachment(Owner->GetRootComponent()); C->SetVisibility(false); C->RegisterComponent();
+		Lamp.Add(C);
+	}
+}
+
+void FS47Flashlight::PoseLamp(const FVector& LensUE, const FVector& Dir, bool bShow, double Glow)
+{
+	if (bShow && Lamp.IsEmpty()) MakeLamp();
+	if (bShow != bLampShown)
+	{
+		bLampShown = bShow;
+		for (const auto& C : Lamp) if (C.IsValid()) C->SetVisibility(bShow);
+	}
+	if (!bShow || Lamp.Num() < 3) return;
+	// the basic cylinder is a metre tall along its own Z, half a metre round: body 14 cm long and 3.2 across, head 5 cm and 4.6,
+	// the lens a disc at the front; all along the beam (UE centimetres)
+	const FQuat Q = FQuat::FindBetweenNormals(FVector::UpVector, Dir);
+	struct FAlong { double Back, Across, Long; };
+	const FAlong Along[] = { { 9.5, .032, .14 }, { 2.6, .046, .05 }, { .15, .040, .004 } };
+	for (int32 I = 0; I < 3; ++I)
+		if (UStaticMeshComponent* C = Lamp[I].Get())
+			C->SetWorldTransform(FTransform(Q, LensUE - Dir * Along[I].Back, FVector(Along[I].Across, Along[I].Across, Along[I].Long)));
+	if (UMaterialInstanceDynamic* Glass = Lens.Get()) Glass->SetScalarParameterValue(TEXT("EmissivePower"), float(FMath::Clamp(Glow, 0.0, 2.0) * 6.0));
 }
 
 bool FS47Flashlight::SelfTest(TArray<FString>& Lines)
