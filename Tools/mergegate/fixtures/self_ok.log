@@ -1,0 +1,3 @@
+[2026.11.14-16.02.42:978][  1]LogS47HUD: Display: S47: self test OK (5697 checks)
+[2026.11.14-16.02.57:798][613]LogCore: Engine exit requested (reason: GenericPlatform RequestExit)
+[2026.11.14-16.02.57:798][614]LogCore: Engine exit requested (reason: EngineExit() was called; note: exit was already requested)
