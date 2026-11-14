@@ -26,6 +26,7 @@
 #include "S47Script.h"
 #include "S47Three.h"
 #include "S47Dossier.h"
+#include "S47PlasterCast.h"
 #include "S47TripoCreature.h"
 #include "S47RoswellMotion.h"
 #include "S47RoswellAudio.h"
@@ -171,7 +172,9 @@ namespace S47GreyErrandLocal
   int32 Frame=0;
   bool bGround=false,bShown=false,bOccluded=false;
  };
- struct FTrace{int32 Night=0;EPoi Where=EPoi::Car;FVector Center=FVector::ZeroVector;double ClearAt=0;bool bFound=false,bShown=false;FVector2D Away=FVector2D(1,0);};
+ struct FTrace{int32 Night=0;EPoi Where=EPoi::Car;FVector Center=FVector::ZeroVector;double ClearAt=0;bool bFound=false,bShown=false;FVector2D Away=FVector2D(1,0);
+  // PLASTER-CAST-20261114: the clearest print laid in the sand (not on the slab), where a cast can be poured (S47GreyErrand::CastGround)
+  FVector Sand=FVector::ZeroVector;bool bSand=false;};
  enum class EShot : uint8 { Off, Wait, Set, Window, Apron, Car, Morning, Leave, Done };
 
  struct FState
@@ -530,8 +533,10 @@ namespace S47GreyErrandLocal
      if(Gone<.22f){Fade*=.45;Long*=R.FRandRange(1.1f,1.3f);}else if(Gone<.36f){Fade*=.3;Long*=.7;}
      const FVector2D Toe=Way.GetRotated((bLeft?-1.:1.)*R.FRandRange(6.f,16.f));
      if(auto* C=PrintCard(M,St,Used++))PutPrint(C,FVector(Foot.X,Y+.004,Foot.Y),Toe,Long,Fade,bSand?Sand:Concrete);
+     if(bSand&&Fade>.4&&!T.bSand){T.bSand=true;T.Sand=FVector(Foot.X,Y,Foot.Y);} // PLASTER-CAST-20261114
     }
    };
+   T.bSand=false; // PLASTER-CAST-20261114
    Y=GroundAt(M,From.X,From.Y,Y);CentreY=Y;
    Trail(From-Dir0*.7,Dir0,12,1.,0.);
    const FVector2D Off(-Dir0.Y,Dir0.X);
@@ -721,6 +726,19 @@ namespace S47GreyErrandLocal
  }
 }
 
+void S47GreyErrand::CastGround(const US47Main* M,TArray<S47Cast::FGround>& Out)
+{
+ using namespace S47GreyErrandLocal;
+ const TUniquePtr<FState>& S=State();
+ if(!S||!M||S->Main.Get()!=M||!S->bTraceLaid||!S->Trace.bShown)return;
+ const FTrace& T=S->Trace;const FPoi& Where=Poi(T.Where);
+ if(Where.bWindow)return;
+ S47Cast::FGround G;
+ G.Ref=FString::Printf(TEXT("grey_errand_d%d"),T.Night);G.Kind=EventId;G.Place=FString::Printf(TEXT("SARO, by %s"),Where.Words);
+ G.TagKey=FString::Printf(TEXT("grey_errand_trace_d%d"),T.Night);G.Who=S47Dossier::EKind::Small;G.Shape=S47Cast::EShape::Small;
+ G.At=T.bSand?T.Sand:T.Center;G.Night=T.Night;G.Until=T.ClearAt;G.bHard=!T.bSand;
+ Out.Add(G);
+}
 bool S47GreyErrand::Active(const US47Main* M)
 {
  using namespace S47GreyErrandLocal;

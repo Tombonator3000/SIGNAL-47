@@ -1232,7 +1232,7 @@ FString MergedLine(const TArray<int32>& Numbers)
 namespace Entry
 {
  const TCHAR* const Heading=TEXT("FROM THE SAME PLACE AND NIGHT AS WHAT IS IN THIS FILE");
- const TCHAR* const Rows[int32(ERow::Count)]={TEXT("SIGNAL"),TEXT("BEARING"),TEXT("LIGHTS"),TEXT("ON THE GROUND"),TEXT("PHOTOGRAPH"),TEXT("SAMPLE"),TEXT("STATEMENT"),TEXT("SEEN")};
+ const TCHAR* const Rows[int32(ERow::Count)]={TEXT("SIGNAL"),TEXT("BEARING"),TEXT("LIGHTS"),TEXT("ON THE GROUND"),TEXT("PHOTOGRAPH"),TEXT("SAMPLE"),TEXT("STATEMENT"),TEXT("SEEN"),TEXT("CAST")};
  const TCHAR* const Lost=TEXT("FOGGED IN THE LIGHT, NOT SECURED");
  const int32 Wide=14;
 }
