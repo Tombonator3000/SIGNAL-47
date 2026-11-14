@@ -21,6 +21,8 @@ public:
   bool bRoof=false,bRendered=false; int32 Contacts=0, Sounds=0;
   // Where it believes the player is (what it last saw or heard, PHYSICS-20261108: a thrown stone's landing too), if anywhere.
   FVector Memory=FVector::ZeroVector; bool bMemory=false;
+  // FIELD-CHASE-20261114: times a hunt rang the last place and let the player go since its mode was set (FS47RoswellBrain::GaveUps).
+  int32 GaveUps=0;
  };
  FS47RoswellGroup(US47Main* Main,USceneComponent* FirstRoot,FS47TripoCreature* FirstBody);
  ~FS47RoswellGroup();
@@ -29,7 +31,8 @@ public:
  S47J::FObj Save() const;
  bool Restore(const S47J::FObj& Saved);
  void ReleaseControlled();
- void SetMode(FS47RoswellBrain::EMode Mode);
+ // SearchFor: FIELD-CHASE-20261114, how long a hunt rings the last place before it lets the player go (0: as before).
+ void SetMode(FS47RoswellBrain::EMode Mode,double SearchFor=0,double SearchRadius=3.5);
  // A visit's attention, passed to every brain until changed. Unset lets go.
  // OnlyId: the one this is about; INDEX_NONE: all of them.
  void SetAttention(const TOptional<FVector>& Look,double Back,bool bHeard,int32 OnlyId=INDEX_NONE);

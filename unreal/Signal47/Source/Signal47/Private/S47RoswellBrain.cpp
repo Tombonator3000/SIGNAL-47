@@ -1,6 +1,7 @@
 #include "S47RoswellBrain.h"
 #include "S47TripoCreature.h"
 #include "S47Sneak.h"
+#include "S47FieldChase.h"
 
 namespace
 {
@@ -41,7 +42,7 @@ void FS47RoswellBrain::Start(EMode InMode,const FVector& At,double FacingYaw,int
  LastKnownPlayer=Goal=Pos; LastPlayerEye=LookTarget=Eye()+Forward(Yaw)*3.;
  Path.Reset(); NextPoint=ChoiceCursor=0; bPlanningDeferred=false; TargetId.Reset(); Mode=InMode; State=EState::Idle;
  DecisionAt=Random.FRandRange(1.0f,2.3f); RepathAt=0;
- NoiseAt=Pos; NoiseAge=1e6; bLurePending=bGoLook=false; LookTry=0;
+ NoiseAt=Pos; NoiseAge=1e6; bLurePending=bGoLook=false; LookTry=0; SearchLeft=-1; SearchTurn=0; GaveUps=0;
 }
 
 void FS47RoswellBrain::SetMode(EMode InMode)
@@ -49,7 +50,7 @@ void FS47RoswellBrain::SetMode(EMode InMode)
  if (Mode==InMode) return;
  const bool KeepMemory=InMode==EMode::Hunt && bHasPlayerMemory && MemoryAge<12.;
  Mode=InMode; Path.Reset(); NextPoint=0; bAtGoal=true; Velocity=FVector::ZeroVector;
- bContact=bStandDone=false; bHasPlayerMemory=KeepMemory; if (!KeepMemory) MemoryAge=0; Noticed=0;
+ bContact=bStandDone=false; bHasPlayerMemory=KeepMemory; if (!KeepMemory) MemoryAge=0; Noticed=0; SearchLeft=-1; GaveUps=0;
  bTargetCover=bTargetRoof=bTargetWindow=false; TargetId.Reset();
  LastListenAt=Age-10.; HeardAge=1e6; NoiseAge=1e6; bLurePending=bGoLook=false; LookTry=0;
  State=EState::Idle; StateAge=0; ChoiceCursor=0; bPlanningDeferred=false; DecisionAt=Age+1.; RepathAt=Age;
@@ -72,7 +73,9 @@ bool FS47RoswellBrain::Seen(const FInput& In,const FWorld& World) const
  // 24 m, less for a player keeping low (SNEAK-20261108); the lower eye is also more often behind something. M5: the moon and the
  // sand move it (In.SightScale, 1 the night as tuned).
  const double Sight=FMath::IsFinite(In.SightScale)?FMath::Clamp(In.SightScale,.5,1.35):1.;
- const double SeesFar=S47Sneak::SightReach(In.PlayerQuiet)*Sight;
+ // FIELD-CHASE-20261114: running catches the eye and a lit lamp shows where the player is (S47FieldChase::SightReach).
+ const double Moving=FMath::IsFinite(In.PlayerSpeed)&&In.PlayerSpeed>2.5?1.2:1.;
+ const double SeesFar=FMath::Max(S47Sneak::SightReach(In.PlayerQuiet)*Sight*Moving,In.bFlashlight?24.*1.2:0.);
  if (D.SizeSquared()>SeesFar*SeesFar) return false;
  if (D.SizeSquared()<1e-6) return World.Sight(Eye(),In.PlayerEye);
  // The eyes follow the same limited head turn as the skin, not a 360 degree sensor.
@@ -297,6 +300,7 @@ void FS47RoswellBrain::Step(double Dt,const FInput& In,const FWorld& World)
   bHasPlayerMemory=true; MemoryAge=NoiseAge; bLurePending=false;
  }
  if (NoiseAge>=3.) bLurePending=bGoLook=false;
+ if (SearchLeft>=0) MemoryAge=FMath::Min(MemoryAge,1.); // FIELD-CHASE: the ring round the last place keeps it in mind until it gives up
  if (MemoryAge>(Mode==EMode::Hunt?16.:12.)) bHasPlayerMemory=false;
  if (bHasPlayerMemory) LookTarget=LastPlayerEye;
  else LookTarget=Eye()+Forward(Yaw+.35*FMath::Sin(Age*.63))*4.;
@@ -352,8 +356,26 @@ void FS47RoswellBrain::Step(double Dt,const FInput& In,const FWorld& World)
    Enter(EState::Contact); Path.Reset(); NextPoint=0; bAtGoal=true;
    if (ContactCool<=0) { bContact=true; ContactCool=4.; }
   }
+  else if (bHasPlayerMemory && SearchFor>0 && (SearchLeft>=0 || (!bSeesPlayer && State==EState::Search && ((bAtGoal && TargetId==TEXT("last-perceived-player")) || (Path.IsEmpty() && StateAge>4.)))) && !bSeesPlayer && HeardAge>=.1)
+  {
+   // FIELD-CHASE-20261114: at the last place and nothing there: a ring round it, looking about, then it lets the player go.
+   if (SearchLeft<0) { SearchLeft=SearchFor; SearchCentre=LastKnownPlayer; SearchTurn=Yaw+1.1; Path.Reset(); NextPoint=0; bAtGoal=true; RepathAt=Age; }
+   Enter(EState::Search);
+   SearchLeft-=Dt; DesiredSpeed=HuntSearchSpeed; DesiredCrouch=.24;
+   HeadYaw=Yaw+.6*FMath::Sin(Age*1.9); LookTarget=Eye()+Forward(HeadYaw)*4.;
+   if ((bAtGoal || Path.IsEmpty()) && Age>=RepathAt)
+   {
+    SearchTurn+=2.1;
+    FVector To=SearchCentre+Forward(SearchTurn)*SearchRadius;
+    if (World.GroundedStep) { const auto Grounded=World.GroundedStep(To,To); if (Grounded.IsSet() && Finite(Grounded.GetValue())) To=Grounded.GetValue(); }
+    const bool Planned=Plan(To,TEXT("search-ring"),World);
+    RepathAt=Age+(Planned?3.5:(bPlanningDeferred?.05:.3));
+   }
+   if (SearchLeft<=0) { ++GaveUps; SearchLeft=-1; bHasPlayerMemory=false; Path.Reset(); NextPoint=0; bAtGoal=true; Enter(EState::Listen); DecisionAt=Age+2.; }
+  }
   else if (bHasPlayerMemory)
   {
+   SearchLeft=-1;
    Enter(bSeesPlayer && (!Path.IsEmpty() || Age>=RepathAt)?EState::Hunt:EState::Search);
    DesiredSpeed=bSeesPlayer?HuntSeenSpeed:HuntSearchSpeed; DesiredCrouch=bSeesPlayer?.08:.24;
    if (Age>=RepathAt && (Path.IsEmpty() || FVector::Dist(Goal,LastKnownPlayer)>.55))
@@ -361,12 +383,12 @@ void FS47RoswellBrain::Step(double Dt,const FInput& In,const FWorld& World)
     const bool Planned=Plan(LastKnownPlayer,TEXT("last-perceived-player"),World);
     RepathAt=Age+(Planned?.5:(bPlanningDeferred?.05:.35));
    }
-   if (!bSeesPlayer && bAtGoal && StateAge>2.5)
+   if (SearchFor<=0 && !bSeesPlayer && bAtGoal && StateAge>2.5)
    { bHasPlayerMemory=false; Path.Reset(); Enter(EState::Listen); DecisionAt=Age+2.; }
   }
   else
   {
-   if (State==EState::Hunt || State==EState::Search || State==EState::Contact) Enter(EState::Listen);
+   if (State==EState::Hunt || State==EState::Search || State==EState::Contact) { Enter(EState::Listen); SearchLeft=-1; }
    if (Age>=DecisionAt)
    {
     if (Choose(In,World,false,true)) { Enter(EState::Stalk); DecisionAt=Age+3.; }
@@ -697,6 +719,40 @@ bool FS47RoswellBrain::SelfTest(TArray<FString>& Lines)
   Check(S.bBolted && Stared.TargetId!=TEXT("heard-sound") && Stared.Mode==EMode::Curious && !Stared.bContact,
    TEXT("a stone thrown while the player stands in front of it and watches it draws nothing: it bolts"));
  }
+ {
+  // FIELD-CHASE-20261114: a small one hunting loses the player behind something, goes to the last place it saw them, rings it for
+  // SearchFor seconds and lets them go; seen again during the ring, the hunt goes on.
+  FWorld Yard; Yard.CanStand=[](const FVector& P){return Finite(P);};Yard.CanMove=[](const FVector&,const FVector&){return true;};
+  Yard.FindPath=[](const FVector&,const FVector& To){return TArray<FVector>{To};};
+  bool bWall=false; Yard.Sight=[&bWall](const FVector&,const FVector&){return !bWall;};
+  FInput Seen; Seen.PlayerFeet=FVector(0,0,6); Seen.PlayerEye=FVector(0,1.62,6); Seen.PlayerForward=FVector(0,0,1);
+  const double For=FS47FieldChase::Temper(0).SearchSeconds;
+  const auto Run=[&](FS47RoswellBrain& B,bool bReturn,double& OutSearchAt,double& OutGaveAt,double& OutNearest)
+  {
+   B.Start(EMode::Hunt,FVector::ZeroVector,0,71); B.SearchFor=For; B.SearchRadius=FS47FieldChase::Temper(0).SearchRadius;
+   bWall=false;
+   for (int32 I=0; I<5; ++I) B.Tick(.1,Seen,Yard);
+   bWall=true; FInput Gone=Seen; Gone.PlayerFeet=FVector(14,0,12); Gone.PlayerEye=FVector(14,1.1,12); Gone.PlayerQuiet=1;
+   OutSearchAt=OutGaveAt=-1; OutNearest=1e6; const FVector Last=B.LastKnownPlayer;
+   for (int32 I=0; I<400 && B.GaveUps==0; ++I)
+   {
+    if (bReturn && OutSearchAt>=0 && B.Age>OutSearchAt+3) bWall=false;
+    B.Tick(.1,bWall?Gone:Seen,Yard);
+    OutNearest=FMath::Min(OutNearest,Distance(B.Pos,Last));
+    if (OutSearchAt<0 && B.Searching()) OutSearchAt=B.Age;
+    if (bReturn && !bWall && B.bSeesPlayer) break;
+   }
+   if (B.GaveUps>0) OutGaveAt=B.Age;
+   bWall=false;
+  };
+  FS47RoswellBrain Lost; double SearchAt=0,GaveAt=0,Nearest=0;
+  Run(Lost,false,SearchAt,GaveAt,Nearest);
+  Check(SearchAt>0 && GaveAt>0 && Nearest<.6 && FMath::Abs(GaveAt-SearchAt-For)<.35 && !Lost.bHasPlayerMemory && Lost.Mode==EMode::Hunt && !Lost.bContact,
+   TEXT("field chase: a small one goes to the last place it saw the player, rings it for its time and gives up"));
+  FS47RoswellBrain Again; Run(Again,true,SearchAt,GaveAt,Nearest);
+  Check(SearchAt>0 && GaveAt<0 && Again.GaveUps==0 && Again.bSeesPlayer && Again.bHasPlayerMemory && !Again.Searching(),TEXT("field chase: seen again during the ring, the small one hunts on"));
+ }
+ bOk&=FS47FieldChase::SelfTest(Lines);
  return bOk;
 }
 
@@ -730,5 +786,5 @@ bool FS47RoswellBrain::Restore(const S47J::FObj& O)
  bHasPlayerMemory=S47J::Bool(O,TEXT("memory"));bContact=S47J::Bool(O,TEXT("contact"));bStandDone=S47J::Bool(O,TEXT("standDone"));bAtGoal=S47J::Bool(O,TEXT("atGoal"));
  bTargetCover=S47J::Bool(O,TEXT("targetCover"));bTargetRoof=S47J::Bool(O,TEXT("targetRoof"));bTargetWindow=S47J::Bool(O,TEXT("targetWindow"));
  TargetId=S47J::Str(O,TEXT("target"));Path.Reset();for(int32 I=0;I<R.Num();I+=3)Path.Add(FVector(R[I],R[I+1],R[I+2]));NextPoint=FMath::Clamp(S47J::Int(O,TEXT("next")),0,Path.Num());ChoiceCursor=S47J::Int(O,TEXT("choice"));
- bPlanningDeferred=false;bPlayerSeesMe=bSeesPlayer=false;NoiseAge=1e6;bLurePending=bGoLook=false;LookTry=0;return true;
+ bPlanningDeferred=false;bPlayerSeesMe=bSeesPlayer=false;NoiseAge=1e6;bLurePending=bGoLook=false;LookTry=0;SearchLeft=-1;GaveUps=0;return true;
 }

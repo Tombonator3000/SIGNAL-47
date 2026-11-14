@@ -5,6 +5,7 @@
 #include "S47VisitAttention.h"
 #include "S47RuleBreak.h"
 #include "S47IdleLure.h"
+#include "S47FieldChase.h"
 class US47Main;
 class AS47Web;
 class FS47FreeformSession;
@@ -41,7 +42,7 @@ public:
  // The warning has no body yet: what a radio breaks up on is the place itself.
  TOptional<FVector> VisitWarningAt() const{return Visit==1?TOptional<FVector>(Middle+FVector(0,1,0)):TOptional<FVector>();}
  // Test: a visit now, past the dice. The player counts as noticed whatever they do, for the tests of what happens if it reaches them.
- void TestVisit(int32 Who=0){Visit=1;VisitAge=0;VisitUntil=0;bVisitSeen=false;bVisitTaken=false;VisitWho=Who;bTestNoticed=true;}
+ void TestVisit(int32 Who=0){Visit=1;VisitAge=0;VisitUntil=0;bVisitSeen=false;bVisitTaken=false;VisitWho=Who;bTestNoticed=true;bTestSpotted=false;}
  int32 VisitKind() const{return VisitWho;}
  // EVIDENCE-DOSSIER slice 2 (14 November): who came to these marks, when a visit's body was out at them (0 the small ones, 1 the
  // crab, 2 the tall one; -1 nobody known, or marks laid since). The counter over them reads by it (S47Dossier::GeigerFactor), and by
@@ -159,6 +160,14 @@ public:
  // its next draw (under FS47IdleLure::IrkChance it strikes the hood when left alone) in place of the dice.
  const FS47IdleLure& IdleLure() const{return Lure;}
  void TestLureRoll(float Roll){LureRoll=Roll;}
+ // FIELD-CHASE-20261114 (Tom, 14 November, «Jakt i feltet»; S47FieldChase.h): a body out at a visit knows only what it saw or heard.
+ // The low one and the tall one are FieldChase's here; the small ones' hunt is their brain's (FS47RoswellBrain::SearchFor), with the
+ // same signs. One chase a night (ChaseNight, saved): a second visit the same night may look at the player but does not hunt them.
+ const FS47FieldChase& FieldChase() const{return Chase;}
+ int32 ChaseNightNow() const{return ChaseNight;}
+ // Test: a visit now whose body has the player in sight as it comes out, with the sign shown, and nothing more: from then on it only
+ // knows what it sees and hears (TestVisit's player counts as noticed whatever they do).
+ void TestChase(int32 Who){TestVisit(Who);bTestNoticed=false;bTestSpotted=true;}
 private:
  US47Main* M=nullptr;
  TWeakObjectPtr<AS47Web> Scene;
@@ -248,6 +257,15 @@ private:
  bool bAttentionFeet=false,bWasDriving=false,bWasRunning=false,bTestHoldHunt=false,bTestNoticed=false,bSawTurn=false,bSawSetTurn=false;
  bool bHabitLampWas=false,bHabitLampUp=false; // EVIDENCE-DOSSIER slice 3: the lamp as it was, and raised this frame (LampRaised, every frame)
  int32 RadioSeen=0;
+ // FIELD-CHASE-20261114: the chase, the night it last hunted, and what the attention measured this frame for it.
+ FS47FieldChase Chase;
+ int32 ChaseNight=0;
+ double ChaseSignAge=1e6,ChaseLostFor=0,ChasePace=0,ChaseSaidAt=-1e6;
+ bool bChaseDriveStart=false,bBeamOnBody=false,bSmallHunting=false,bSmallSearchSaid=false,bSmallGaveUp=false,bChaseRefused=false,bTestSpotted=false;
+ TOptional<FVector> ChaseGoal;
+ bool ChaseAllowed() const;
+ void SayChase(FS47FieldChase::ECue Cue,FS47FieldChase::EBy By,const FVector& At);
+ bool ChaseSees(const FVector& Feet,bool& bSeen,TOptional<FVector>& Heard,FS47FieldChase::EBy& By);
  bool PutBody(const FVector& Near);
  void StepBody(double Dt,double Speed);
  void HideBody();

@@ -108,9 +108,9 @@ void FS47RoswellGroup::Clear()
  P->HoldLook.Reset(); P->HoldBack=0; P->bHoldHeard=false; P->HoldId=INDEX_NONE;
 }
 void FS47RoswellGroup::SetAttention(const TOptional<FVector>& Look,double Back,bool bHeard,int32 OnlyId){P->HoldLook=Look;P->HoldBack=Back;P->bHoldHeard=bHeard;P->HoldId=OnlyId;}
-void FS47RoswellGroup::SetMode(FS47RoswellBrain::EMode Mode)
+void FS47RoswellGroup::SetMode(FS47RoswellBrain::EMode Mode,double SearchFor,double SearchRadius)
 {
- for (auto& A:P->Actors) if (A->bActive && !A->bNatural) A->Brain.SetMode(Mode);
+ for (auto& A:P->Actors) if (A->bActive && !A->bNatural) { A->Brain.SetMode(Mode); A->Brain.SearchFor=SearchFor; A->Brain.SearchRadius=SearchRadius; }
 }
 int32 FS47RoswellGroup::Spawn(int32 Count,FS47RoswellBrain::EMode Mode,bool bRoof,bool bNatural,bool bControlled)
 {
@@ -296,7 +296,7 @@ TArray<FS47RoswellGroup::FView> FS47RoswellGroup::Views() const
  for (const auto& A:P->Actors) if (A->bActive)
   Out.Add({A->Id,A->Brain.Mode,A->Brain.State,A->Brain.Pos,A->Brain.Eye(),A->Brain.DistanceTravelled,A->Brain.Age,
    A->Brain.Velocity.Size(),A->Brain.Crouch,A->bRoof,A->Body && A->Body->Rendered(),A->Contacts,A->Foley.Played(),
-   A->Brain.LastKnownPlayer,A->Brain.bHasPlayerMemory});
+   A->Brain.LastKnownPlayer,A->Brain.bHasPlayerMemory,A->Brain.GaveUps});
  return Out;
 }
 
