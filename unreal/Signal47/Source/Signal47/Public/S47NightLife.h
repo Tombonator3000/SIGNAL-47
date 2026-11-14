@@ -8,6 +8,7 @@ class US47Main;
 class FJsonObject;
 class UInstancedStaticMeshComponent;
 class UMaterialInstanceDynamic;
+class UNiagaraComponent;
 class UTexture2D;
 struct FS47GlowPoints;
 
@@ -23,6 +24,11 @@ struct FS47GlowPoints;
 // beam: here instanced quads with those shaders ported (M_WebMoths, M_WebMotes, import_web.py), each
 // copy's attributes as its custom data (the export's: export.js lifeOf). The far lights are a glow
 // points node of the export's (S47Glow), the tumbleweeds the export's meshes.
+//
+// MOTHS-SAME-20261115 (Tom: every light the same moths as the gas station): the moths round the lamps are the canopy's Niagara swarm
+// (S47Moths), a small one at each of the nearest lit lamps of the area shown (a pool of SwarmMax, SwarmM metres round the camera); the
+// cloud's own moths are left out then (MothK 0), its bats and the moths resting on the walls stay. Without the system (absent, or
+// -S47FxOff) the cloud draws its moths as before.
 
 /** activity(clock, dawn): how much is about at this hour: the moths, the bats, the hour. */
 struct FS47LifeActivity { double Moth = 1, Bat = 0, Hour = 2; };
@@ -50,6 +56,9 @@ public:
 	/** GAS-STATION-LIFT-01: the lamps of an area's cloud within Radius metres of At (three-space, world) go dark for the moths here:
 	 *  another system draws the life round them (S47StationInsects under the gas station's canopy). How many lamps were ceded. */
 	int32 Cede(const FString& Area, const FVector& At, double Radius);
+	/** MOTHS-SAME-20261115: the lamp swarms: how many of the pool, how far round the camera (metres). */
+	static constexpr int32 SwarmMax = 8, SwarmMaxLow = 4;
+	static constexpr double SwarmM = 45;
 	/** The lamps' row, the hour's activity (-S47SelfTest). */
 	static bool SelfTest(TArray<FString>& Lines);
 
@@ -66,7 +75,15 @@ private:
 		TArray<float> K;
 		FBox Reach = FBox(ForceInit);
 		int32 DrawnMoths = 0, DrawnBats = 0;
+		bool bSeen = false;
 	};
+	// MOTHS-SAME-20261115: one of the pool of lamp swarms, and the lamp of which area it hangs at (-1: free)
+	struct FSwarm { TWeakObjectPtr<UNiagaraComponent> C; FString Area; int32 Lamp = -1; };
+	TArray<FSwarm> Swarms;
+	bool bNoSwarm = false;
+	double SwarmQuiet = 0;
+	int32 SwarmsOn() const;
+	void SwarmsUpdate(double Dt, const FVector& Cam, bool bLow);
 	struct FWin { int32 I = -1; double Ph = 0; FVector P; double X = 0, Z = 0, Y = 0, Size = 1; FLinearColor Col; double On0 = 0, On1 = 0, K = 1; bool bTv = false; };
 	struct FFar { int32 Node = -1; TArray<FWin> Win; int32 Car[3] = { -1, -1, -1 }; bool bGone = false; };
 	struct FWeed
