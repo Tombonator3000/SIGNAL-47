@@ -137,6 +137,7 @@ class Geo:
     def __init__(self):
         self.V, self.T, self.UV, self.M = [], [], [], []      # points, triangles, their (chart, s, t) corners, material names
         self.A, self.sharp = [], set()                        # per point (stain, tone); sharp edges (a < b)
+        self.G = []                                           # per point: its place in its own piece's frame (a sweep: metres along, across, across)
 
 
 class Part:
@@ -162,10 +163,13 @@ def target(part):
     ATL = part.atlas
 
 
-def emit(verts, faces, uvs, mat, sharp=35.0, tone=0.0, attr=None):
-    """faces: triangles or quads of indices into verts; uvs: for each face, a (chart, s, t) per corner."""
+def emit(verts, faces, uvs, mat, sharp=35.0, tone=0.0, attr=None, grain=None):
+    """faces: triangles or quads of indices into verts; uvs: for each face, a (chart, s, t) per corner. grain: per point, where it is in
+    its piece's own frame (a sweep gives metres along it first: a surface can run the wood's grain along every timber); the point itself
+    when not given."""
     g, base = CUR, len(CUR.V)
     g.V.extend(verts)
+    g.G.extend(grain if grain else verts)
     g.A.extend(((attr(v) if attr else 0.0), tone) for v in verts)
     tris, tuv = [], []
     for f, u in zip(faces, uvs):
@@ -317,10 +321,11 @@ def sweep(key, sec, rings, mat, closed=True, cap0=True, cap1=True, sharp=35.0, d
             cuts.append(i)
     cuts.append(len(R) - 1)
     smax = max(max(r[3]) for r in R)
-    verts = []
-    for o, x, y, s in R:
+    verts, grain = [], []
+    for (o, x, y, s), along in zip(R, vl):
         for px, py in sec:
             verts.append((o[0] + x[0] * px * s[0] + y[0] * py * s[1], o[1] + x[1] * px * s[0] + y[1] * py * s[1], o[2] + x[2] * px * s[0] + y[2] * py * s[1]))
+            grain.append((along, px * s[0], py * s[1]))
     faces, uvs = [], []
     for ci in range(len(cuts) - 1):
         a, b = cuts[ci], cuts[ci + 1]
@@ -346,7 +351,7 @@ def sweep(key, sec, rings, mat, closed=True, cap0=True, cap1=True, sharp=35.0, d
                 f = tuple(end * n + j for j in (t if end else (t[0], t[2], t[1])))
                 faces.append(f)
                 uvs.append(tuple((ch, (sec[j - end * n][0] - x0) / w, (sec[j - end * n][1] - y0) / h) for j in f))
-    emit(verts, faces, uvs, mat, sharp, tone, attr)
+    emit(verts, faces, uvs, mat, sharp, tone, attr, grain)
 
 
 def bar(key, a, b, sec, mat, ref=(0, 0, 1), cham=0.0, **kw):

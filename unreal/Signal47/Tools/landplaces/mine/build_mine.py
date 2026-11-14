@@ -25,7 +25,8 @@ the winze must stay over it); spoil heaps 1.65 and 1.20 m; rail gauge 0.50 m, 3.
 ore car 1.2 x 0.8 x 0.8 m on its side; the shed's one standing wall 2.6 x 2.2 m; the board stack 2.2 x 0.67 x 0.48 m.
 Parts (each a mesh of its own, its origin where the game seats it):
   Hill (the hill, the cut and the apron), Portal (posts, cap, lagging, headboard, the sign's board), Adit (sets, lagging, floor, the
-  winze's collar, the plank across), Void (the black at the winze's bottom and the drift's end), Rail (rails and ties), SignLabel
+  winze's collar, the plank across), Void (round 2: a closed black box behind the lagging, over the caps, across the drift's end, and the
+  winze's bottom), Rail (rails and ties), SignLabel
   (ESPERANZA / KEEP OUT and the two survey tags: their own texture), Boards (hidden), all on the portal's seat; and HeapN, HeapS,
   Car, Stack, Shed, each seated on the ground under itself.
 """
@@ -52,6 +53,7 @@ LAG_Y = P0 + 0.14                          # the lagging and the headboard: thei
 ROOF, HOLE_X = 2.55, 1.75                  # the cut's top over the portal; the lagged face is that wide each side
 HOLE_Y0, HOLE_Y1 = P0 + 0.16, P0 + 0.24    # the hill has no surface between these over |x| < HOLE_X: the lagging closes it
 HT = 4.1
+FOOT, FOOT_SINK = 2.0, 1.1               # round 2: the hill's foot goes 2 m down at its rim (was 1.1: a dark seam where the land fell away)
 AP, AP_DROP = 0.28, 0.03                   # the apron falls 0.28 m a metre from the sill, 3 cm under the drift floor
 ROOT_LIFT = 0.30                           # the sill over the highest ground under the adit (S47LandMine seats it so)
 LIP, WINZE_END, ADIT_END = P0 + 1.9, P0 + 3.0, P0 + 5.0
@@ -60,7 +62,7 @@ WINZE_X, WINZE_FLOOR = 0.90, -0.20
 PLANK_Y, PLANK_Z = LIP - 0.13, 0.95
 GAUGE, RAIL_IN, RAIL_OUT = 0.50, P0 + 1.6, P0 - 3.9
 HEAPS = {'HeapN': (3.0, -0.5, 2.0, 1.65, 3, (1.3, 0.9)), 'HeapS': (-3.5, -2.7, 1.4, 1.20, 7, (1.0, 1.12))}   # x, y, radius, top, seed, stretch
-CAR, CAR_YAW = (1.30, -3.30), 12.0
+CAR, CAR_YAW, CAR_SINK = (1.30, -3.30), 12.0, 0.16
 STACK, STACK_W, STACK_L = (-1.85, -0.70), 0.67, 2.20
 SHED, SHED_LEN, SHED_H = (4.40, -3.80), 2.60, 2.20
 TAG = (4.5, 3.5)                           # Reyes's tag: place (-3.5, -4.5)
@@ -131,17 +133,40 @@ def near_portal(x, y):
     return max(0.0, abs(x) - 2.0, (P0 - 0.6) - y, y - (P0 + 1.6))
 
 
+def ridged(x, y, s):
+    return 1.0 - abs(fbm(x, y, s, 3))
+
+
+def strata(h, x, y):
+    """Round 2 (the critique: a smooth cream igloo): the limestone lies in beds; a slope steps down it in benches and risers, the
+    benches wandering a little, so the hill reads as layered rock and not as a heap."""
+    step = 0.62
+    q = (h + 0.22 * fbm(x * 0.45, y * 0.45, 13)) / step
+    f = q - math.floor(q)
+    return (math.floor(q) + smooth(0.55, 0.95, f)) * step - 0.22 * fbm(x * 0.45, y * 0.45, 13)
+
+
 def hill(x, y):
     behind = y >= HOLE_Y1 - 1e-9
     hh = min(dome(x, y), max(face(x, y), roof(x) if behind else 0.0))
     k = smooth(0.0, 1.2, near_portal(x, y)) * smooth(0.2, 1.2, hh)
     lumps = max(0.0, fbm(x * 0.9, y * 0.9, 4) - 0.1) * 0.55             # limestone breaking out in knobs
-    return hh + k * (0.38 * fbm(x * 0.38, y * 0.38, 1) + 0.12 * fbm(x * 1.7, y * 1.7, 2) + lumps)
+    crags = max(0.0, ridged(x * 0.55, y * 0.55, 6) - 0.55) * 1.5        # ledges standing out along the beds
+    gully = max(0.0, ridged(x * 0.32 + 0.4 * y * 0.1, y * 0.09, 8) - 0.7) * 1.4   # notches cut down the slopes
+    crown = 1 - smooth(HT - 1.6, HT - 0.2, hh)                          # the top stays a rounded crown (no crater of ledges round it)
+    out = hh + k * (0.38 * fbm(x * 0.38, y * 0.38, 1) + 0.12 * fbm(x * 1.7, y * 1.7, 2) + lumps + (crags - gully) * crown)
+    bed = smooth(0.4, 1.4, out) * smooth(0.5, 1.6, near_portal(x, y)) * crown
+    out = out + bed * 0.8 * (strata(out, x, y) - out)
+    if abs(x) < 1.35 and HOLE_Y1 <= y <= ADIT_END + 0.5:                # never thin over the drift (its black box stands under it)
+        out = max(out, ROOF + 0.05)
+    return out
 
 
 def H(x, y):
     hh = hill(x, y)
-    return max(hh + apron(x, y) * (1 - smooth(0.0, 0.4, hh)), -1.1)
+    rim = min(x + 4.4, 4.4 - x, y + 3.0, 9.4 - y)                       # the foot goes on down into the land at the edge
+    sink = FOOT_SINK * (1 - smooth(0.0, 1.6, rim)) * (1 - smooth(0.2, 0.9, hh))
+    return max(hh + apron(x, y) * (1 - smooth(0.0, 0.4, hh)) - sink, -FOOT)
 
 
 def axis(lo, hi, step, must):
@@ -237,7 +262,7 @@ def build_hill():
     def skip(xa, xb, ya, yb, zs):
         if xa >= -HOLE_X - 1e-6 and xb <= HOLE_X + 1e-6 and ya >= HOLE_Y0 - 1e-6 and yb <= HOLE_Y1 + 1e-6:
             return True                                           # the lagged face of the cut, where the portal stands
-        return max(zs) <= -0.75                                   # wholly under the land
+        return max(zs) <= -FOOT + 0.25                            # wholly under the land
     if K.LOD > 0:
         # the coarse levels reach no further than LOD0's kept cells (the import check: a level stays inside LOD0's frame); what is cut
         # off at the rim lies under the land
@@ -249,6 +274,18 @@ def build_hill():
         xs = sorted(set(min(max(x, lo_x), hi_x) for x in xs))
         ys = sorted(set(min(max(y, lo_y), hi_y) for y in ys))
     grid('hill', xs, ys, H, 'soil', skip, dens=1.0, sharp=70.0)
+    if K.LOD < 2:                                                 # round 2: limestone blocks standing out of the slopes, half buried
+        rnd = random.Random(101)
+        n, tries = 0, 0
+        while n < N(16, 9) and tries < 400:
+            tries += 1
+            x, y = rnd.uniform(-3.6, 3.4), rnd.uniform(-0.5, 7.8)
+            z = H(x, y)
+            if z < 0.7 or near_portal(x, y) < 0.6 or (abs(x) < 1.6 and y < P0 + 0.4):
+                continue
+            s = 0.28 + 0.4 * rnd.random()
+            rock('out%d' % n, (x, y, z - 0.25 * s), s, rnd, 'soil', 1.0 if rnd.random() < 0.25 else 0.5, 7)
+            n += 1
 
 
 def heap_profile(r, h):
@@ -257,29 +294,49 @@ def heap_profile(r, h):
     return [(r * 1.3, -1.05), (r * 1.12, -0.3), (r, 0.0), (r * 0.74, h * 0.42), (r * 0.48, h * 0.84), (r * 0.33, h * 0.97), (r * 0.14, h), (0.0, h * 0.98)]
 
 
+def rock(key, c, size, rnd, mat, stain, segs=7, tone=None):
+    """Round 2: a broken stone, not a turned one: a lumpy revolved body, each direction pushed in or out by its own noise, squashed
+    and turned at random, its faces left flat. stain: 0.5 pale limestone, 1.0 rust-brown rock (the soil surfaces read it)."""
+    seed = rnd.randrange(1000)
+    sx, sy, sz = size * rnd.uniform(0.8, 1.2), size * rnd.uniform(0.6, 0.95), size * rnd.uniform(0.45, 0.75)
+    ex, ey, ez = basis((rnd.uniform(-.35, .35), rnd.uniform(-.35, .35), 1.0), (math.cos(seed), math.sin(seed), 0))
+    prof = [(0.0, -0.8), (0.75, -0.7), (1.0, -0.05), (0.8, 0.55), (0.35, 0.95), (0.0, 1.0)] if segs > 5 else [(0.0, -0.8), (0.9, -0.5), (0.9, 0.4), (0.0, 1.0)]
+    prof = [(a * size, b * size) for a, b in prof]                # (in metres: the chart is sized by it)
+    sx, sy, sz = sx / size, sy / size, sz / size
+
+    def M(p):
+        ln = math.sqrt(p[0] * p[0] + p[1] * p[1] + p[2] * p[2]) or 1.0
+        f = 1.0 + 0.32 * fbm(p[0] / ln * 1.7 + seed * 0.37, p[1] / ln * 1.7 + p[2] / ln * 1.3, seed % 97, 2)
+        q = (p[0] * f * sx, p[1] * f * sy, p[2] * f * sz)
+        return (c[0] + ex[0] * q[0] + ey[0] * q[1] + ez[0] * q[2], c[1] + ex[1] * q[0] + ey[1] * q[1] + ez[1] * q[2], c[2] + ex[2] * q[0] + ey[2] * q[1] + ez[2] * q[2])
+    K.revolve(key, prof, M, segs, mat, sharp=25.0, tone=rnd.random() if tone is None else tone, attr=lambda v: stain)
+
+
 def build_heap(name):
+    """Round 2 (the critique: smooth, one colour, the same hexagonal stones): a ragged outline with lobes where loads were tipped, a
+    rougher surface, waste stones in two sizes and two kinds (pale limestone, rust-brown rock); the surface's own two colours are the
+    spoil surface's patches."""
     K.target(P[name])
     hx, hy, r, h, seed, st = HEAPS[name]
 
     def M(p):
         th = math.atan2(p[1], p[0])
         rr = math.hypot(p[0], p[1])
-        f = 1 + 0.17 * fbm(math.cos(th) * 1.9 + seed, math.sin(th) * 1.9 + p[2] * 0.9, seed)
-        z = p[2] + (0.13 * h * fbm(p[0] * 1.3, p[1] * 1.3, seed + 5) * smooth(0, 0.3, p[2]) * smooth(0.0, r * 0.15, rr) if p[2] > 0 else 0.0)
+        f = 1 + 0.26 * fbm(math.cos(th) * 1.4 + seed, math.sin(th) * 1.4 + p[2] * 0.6, seed) + 0.09 * math.cos(3 * th + seed)
+        z = p[2] + (0.2 * h * fbm(p[0] * 1.6, p[1] * 1.6, seed + 5) * smooth(0, 0.3, p[2]) * smooth(0.0, r * 0.15, rr) if p[2] > 0 else 0.0)
         return (hx + p[0] * f * st[0], hy + p[1] * f * st[1], z)
-    K.revolve(name.lower(), heap_profile(r, h), M, N(40, 24, 14, 8), 'spoil', charts=2, sharp=70.0)
-    if K.LOD < 2:                                                 # a few waste blocks lying on it
+    K.revolve(name.lower(), heap_profile(r, h), M, N(36, 18, 12, 6), 'spoil', charts=2, sharp=70.0)
+    if K.LOD < 2:                                                 # waste stones lying on it: big blocks, and (nearest) small ones
         rnd = random.Random(seed)
         prof = heap_profile(r, h)
-        for i in range(N(16, 8)):
-            q, th = 0.25 + 0.7 * rnd.random(), rnd.random() * TAU
-            rr = r * q
+        for i in range(N(30, 8)):
+            big = i < N(10, 8)
+            q, th = (0.3 + 0.75 * rnd.random()) if big else (0.15 + 0.9 * rnd.random()), rnd.random() * TAU
+            rr = min(r * q, r * 1.05)
             z = next((a[1] + (b[1] - a[1]) * (rr - a[0]) / (b[0] - a[0]) for a, b in zip(prof, prof[1:]) if b[0] <= rr <= a[0]), 0.0)
             c = M((rr * math.cos(th), rr * math.sin(th), z))
-            s = 0.10 + 0.16 * rnd.random()
-            x, y, zz = basis((rnd.random() - .5, rnd.random() - .5, 1.0), (1, 0, 0))
-            K.revolve('blk%d' % i, [(s * math.sin(math.pi * k / 4) * (1.0 + 0.25 * (k % 2)), -s * 0.8 * math.cos(math.pi * k / 4)) for k in range(5)],
-                      place(add(c, (0, 0, s * 0.35)), x, y, zz), 6, 'spoil', sharp=30.0, tone=rnd.random())
+            s = (0.13 + 0.15 * rnd.random()) if big else (0.04 + 0.05 * rnd.random())
+            rock('blk%d' % i, add(c, (0, 0, s * 0.15)), s, rnd, 'spoil', 1.0 if rnd.random() < (0.35 if big else 0.5) else 0.5, 7 if big else 5)
 
 
 def build_portal():
@@ -367,10 +424,30 @@ def build_adit():
             nail((s * SET_X, PLANK_Y - 0.018, PLANK_Z - s * 0.035), (0, -1, 0), 0.008)
 
 
+def facing(key, a, b, c, d, n, mat, size):
+    """A quad a-b-c-d turned so its front looks along n (the engine draws one side only)."""
+    if K.dot(cross(sub(b, a), sub(c, a)), n) < 0:
+        a, b, c, d = a, d, c, b
+    quad(key, a, b, c, d, mat, size)
+
+
 def build_void():
+    """Round 2 (the critique: daylight through the drift and through the lagging): the black is a closed box. A plate behind the
+    portal's lagging and headboards (its gaps show black), and the drift lined behind its own lagging, over its caps and across its end,
+    every face looking in; and the winze's bottom. Nothing behind it can be seen from the mouth."""
     K.target(P['Void'])
-    quad('winze', (-WINZE_X, LIP + 0.12, WINZE_FLOOR), (WINZE_X, LIP + 0.12, WINZE_FLOOR), (WINZE_X, WINZE_END - 0.12, WINZE_FLOOR), (-WINZE_X, WINZE_END - 0.12, WINZE_FLOOR), 'void', (1.8, 0.9))
-    quad('end', (ADIT_IN + 0.05, ADIT_END, -0.02), (-ADIT_IN - 0.05, ADIT_END, -0.02), (-ADIT_IN - 0.05, ADIT_END, SET_TOP + 0.3), (ADIT_IN + 0.05, ADIT_END, SET_TOP + 0.3), 'void', (2, 2.3))
+    yb, xl, zl, zr = P0 + 0.215, 1.04, -0.30, SET_TOP + 0.31
+    tn = (0, -1, 0)
+    top = ROOF + 0.04
+    for s in (-1, 1):                                             # behind the wings, the posts' backs and the lagging
+        x0, x1 = s * (OPEN_W / 2 - 0.02), s * (HOLE_X - 0.01)
+        facing('back%d' % s, (x0, yb, -0.25), (x1, yb, -0.25), (x1, yb, top), (x0, yb, top), tn, 'void', (0.9, 2.8))
+    facing('backtop', (-(OPEN_W / 2) + 0.01, yb, OPEN_H - 0.02), (OPEN_W / 2 - 0.01, yb, OPEN_H - 0.02), (OPEN_W / 2 - 0.01, yb, top), (-(OPEN_W / 2) + 0.01, yb, top), tn, 'void', (1.8, 0.6))
+    for s in (-1, 1):                                             # the drift's sides, behind its lagging, looking in
+        facing('side%d' % s, (s * xl, yb, zl), (s * xl, ADIT_END, zl), (s * xl, ADIT_END, zr), (s * xl, yb, zr), (-s, 0, 0), 'void', (5.0, 2.6))
+    facing('roof', (-xl, yb, zr), (xl, yb, zr), (xl, ADIT_END, zr), (-xl, ADIT_END, zr), (0, 0, -1), 'void', (2.1, 5.0))
+    facing('end', (-xl, ADIT_END, zl), (xl, ADIT_END, zl), (xl, ADIT_END, zr), (-xl, ADIT_END, zr), (0, -1, 0), 'void', (2.1, 2.6))
+    facing('winze', (-WINZE_X, LIP + 0.12, WINZE_FLOOR), (WINZE_X, LIP + 0.12, WINZE_FLOOR), (WINZE_X, WINZE_END - 0.12, WINZE_FLOOR), (-WINZE_X, WINZE_END - 0.12, WINZE_FLOOR), (0, 0, 1), 'void', (1.8, 0.9))
 
 
 def rail_ground(y):
@@ -419,33 +496,33 @@ def build_car():
             dent = 0.018 * math.sin(math.pi * u) * math.sin(math.pi * w) if (K.LOD == 0 and key in ('tubS', 'tubE')) else 0.0
             p = K.lerp(lo, hi, w)
             return (p[0], p[1] + (dent if key == 'tubS' else 0.0), p[2])
-        K.sheet(key, pt, nu, nw, 0.006 if K.LOD < 2 else 0.0, 'cast', size, dens=1.2, tone=rnd.random())
+        K.sheet(key, pt, nu, nw, 0.006 if K.LOD < 2 else 0.0, 'rust', size, dens=1.2, tone=rnd.random())
     k = N(3, 2, 1, 1)
     panel('tubS', b[0], b[1], t[0], t[1], (1.1, 0.5), k, k)
     panel('tubN', b[2], b[3], t[2], t[3], (1.1, 0.5), k, k)
     panel('tubW', b[3], b[0], t[3], t[0], (0.7, 0.5))
     panel('tubE', b[1], b[2], t[1], t[2], (0.7, 0.5), k, k)
-    K.sheet('tubB', lambda u, w: (-0.5 + w, -0.31 + 0.62 * u, 0.32), 1, 1, 0.006 if K.LOD < 2 else 0.0, 'cast', (0.62, 1.0), dens=1.2, tone=.4)
+    K.sheet('tubB', lambda u, w: (-0.5 + w, -0.31 + 0.62 * u, 0.32), 1, 1, 0.006 if K.LOD < 2 else 0.0, 'rust', (0.62, 1.0), dens=1.2, tone=.4)
     if K.LOD < 2:
-        K.tube('rim', [t[0], t[1], t[2], t[3], t[0]], 0.014, N(6, 4), 'cast', ref=UP, cap0=False, cap1=False, dens=1.0, tone=.8)
+        K.tube('rim', [t[0], t[1], t[2], t[3], t[0]], 0.014, N(6, 4), 'rust', ref=UP, cap0=False, cap1=False, dens=1.0, tone=.8)
         for s in (-1, 1):
             for xx in (-0.3, 0.3):
-                K.bar('strap', (xx * 0.92, s * 0.322, 0.33), (xx * 1.1, s * 0.412, 0.79), K.sec_rect(0.045, 0.008), 'cast', ref=(0, s, 0), dens=1.0, cap0=False, cap1=False, tone=.9)
+                K.bar('strap', (xx * 0.92, s * 0.322, 0.33), (xx * 1.1, s * 0.412, 0.79), K.sec_rect(0.045, 0.008), 'rust', ref=(0, s, 0), dens=1.0, cap0=False, cap1=False, tone=.9)
     for s in (-1, 1):
-        K.bar('chan%d' % s, (-0.56, s * 0.22, 0.27), (0.56, s * 0.22, 0.27), K.sec_rect(0.05, 0.08, 0.006), 'cast', ref=UP, dens=1.0, tone=.7)
+        K.bar('chan%d' % s, (-0.56, s * 0.22, 0.27), (0.56, s * 0.22, 0.27), K.sec_rect(0.05, 0.08, 0.006), 'rust', ref=UP, dens=1.0, tone=.7)
     for xx in (-0.32, 0.32):
-        K.tube('axle', [(xx, -0.34, 0.15), (xx, 0.34, 0.15)], 0.025, N(8, 6, 4, 4), 'cast', dens=1.0, tone=.8)
+        K.tube('axle', [(xx, -0.34, 0.15), (xx, 0.34, 0.15)], 0.025, N(8, 6, 4, 4), 'rust', dens=1.0, tone=.8)
         for s in (-1, 1):
             e1, e2 = ((1, 0, 0), (0, 0, 1)) if s < 0 else ((0, 0, 1), (1, 0, 0))
             K.revolve('wheel', [(0.0, -0.035), (0.17, -0.035), (0.17, -0.022), (0.15, -0.015), (0.15, 0.035), (0.05, 0.035), (0.04, 0.05), (0.0, 0.05)],
-                      place((xx, s * 0.25, 0.15), e1, e2, (0, s, 0)), N(18, 12, 8, 6), 'cast', dens=1.0, tone=.6)
+                      place((xx, s * 0.25, 0.15), e1, e2, (0, s, 0)), N(18, 12, 8, 6), 'rust', dens=1.0, tone=.6)
     if K.LOD < 2:
-        K.bar('coupler', (0.56, 0, 0.27), (0.70, 0, 0.27), K.sec_rect(0.06, 0.04, 0.006), 'cast', ref=UP, dens=1.0, tone=.9)
-        K.tube('ring', [(0.70 + 0.04 * math.cos(a * TAU / 8), 0.04 * math.sin(a * TAU / 8), 0.27) for a in range(9)], 0.01, 5, 'cast', ref=UP, cap0=False, cap1=False, tone=1.0)
+        K.bar('coupler', (0.56, 0, 0.27), (0.70, 0, 0.27), K.sec_rect(0.06, 0.04, 0.006), 'rust', ref=UP, dens=1.0, tone=.9)
+        K.tube('ring', [(0.70 + 0.04 * math.cos(a * TAU / 8), 0.04 * math.sin(a * TAU / 8), 0.27) for a in range(9)], 0.01, 5, 'rust', ref=UP, cap0=False, cap1=False, tone=1.0)
     if K.LOD == 0:
         for s in (-1, 1):
             for xx in (-0.45, -0.15, 0.15, 0.45):
-                K.bolt('rivet', (xx, s * 0.312, 0.36), (0, s, 0), 0.008, 0.005, 'cast', segs=5, tone=1.0)
+                K.bolt('rivet', (xx, s * 0.312, 0.36), (0, s, 0), 0.008, 0.005, 'rust', segs=5, tone=1.0)
     cy, sy = math.cos(math.radians(CAR_YAW)), math.sin(math.radians(CAR_YAW))
     roll = math.radians(8)
 
@@ -457,7 +534,7 @@ def build_car():
         return (CAR[0] + x * cy - y * sy, CAR[1] + x * sy + y * cy, z)
     xf(P['Car'], onside)
     low = min(v[2] for v in P['Car'].lods[K.LOD].V)
-    xf(P['Car'], lambda v: (v[0], v[1], v[2] - low - 0.03))      # its low side 3 cm into the dirt
+    xf(P['Car'], lambda v: (v[0], v[1], v[2] - low - CAR_SINK))   # round 2: its low side sunk into the dirt (half buried, drifted over)
 
 
 def build_stack():
@@ -488,7 +565,10 @@ def build_stack():
 
 
 def build_shed():
-    """What is left of the tool shed: one wall still standing, leaning; its rafters and boards down behind it."""
+    """What is left of the tool shed. Round 2 (the critique: two flat plates): the standing wall is framed and has body: posts, sill,
+    plate, two girts and a let-in brace behind, boards with battens over their joints in front (one board gone, a few short); the east
+    end wall's stub with its back corner post snapped, a few side boards still on; the roof's boards sagging from the plate down to the
+    ground behind, the rafters fallen, boards lying in the dirt."""
     K.target(P['Shed'])
     rnd = random.Random(77)
     sx, sy = SHED
@@ -498,32 +578,64 @@ def build_shed():
     def L(p):
         x, y, z = p
         return (sx + x, sy + y + z * math.sin(lean), z * math.cos(lean))
+
+    def ref_of(a, d):
+        return unit(sub(L(add(a, d)), L(a)))
+    NRM = (0, -1, 0)                                              # the wall's face looks south (-y), the way the mine looks
     pieces = []
     for s in (-1, 1):
         pieces.append(('spost%d' % s, (s * (hl - 0.06), 0.05, -0.3), (s * (hl - 0.06), 0.05, SHED_H), 0.10, 0.10, (0, 1, 0)))
     pieces.append(('splate', (-hl, 0.05, SHED_H + 0.03), (hl, 0.05, SHED_H + 0.03), 0.10, 0.06, UP))
     pieces.append(('ssill', (-hl, 0.05, 0.02), (hl, 0.05, 0.02), 0.10, 0.08, UP))
-    for key, a, b, w, h, ref in pieces:
-        timber(key, L(a), L(b), w, h, ref=unit(sub(L(add(a, ref)), L(a))) if ref != UP else unit(sub(L(add(a, UP)), L(a))), cham=0.01, tone=rnd.random())
     if K.LOD < 2:
-        x, i = -hl, 0
+        for k, zz in enumerate((0.75, 1.5)):                      # girts between the posts: 0.045 thick (y), 0.09 tall (h along UP)
+            pieces.append(('sgirt%d' % k, (-hl + 0.11, 0.025, zz), (hl - 0.11, 0.025, zz), 0.045, 0.09, UP))
+    for key, a, b, w, h, ref in pieces:
+        timber(key, L(a), L(b), w, h, ref=ref_of(a, ref), cham=0.01, tone=rnd.random())
+    if K.LOD < 2:
+        # the brace, let in behind the girts from the west post's foot to the east post's head: 0.10 wide in the wall, 0.04 thick (h along y)
+        a, b = (-hl + 0.12, 0.07, 0.12), (hl - 0.12, 0.07, SHED_H - 0.1)
+        timber('sbrace', L(a), L(b), 0.10, 0.04, ref=ref_of(a, (0, 1, 0)), cham=0.008, tone=.3)
+        x, i, joints = -hl, 0, []
         while x < hl - 0.05:
             w = 0.17 + 0.06 * rnd.random()
             xb = min(x + w, hl)
             if i != 7:                                            # one board gone
                 top = SHED_H + 0.04 - (0.35 * rnd.random() if rnd.random() < 0.3 else 0.0)
                 m = (x + xb) / 2
-                timber('sb%d' % i, L((m, -0.015, -0.05)), L((m, -0.015, top)), xb - x - 0.01, 0.025, ref=unit(sub(L((m, -1.015, 0)), L((m, -0.015, 0)))), cham=0.004, dens=0.9, tone=rnd.random())
+                timber('sb%d' % i, L((m, -0.015, -0.05)), L((m, -0.015, top)), xb - x - 0.01, 0.03, ref=ref_of((m, -0.015, 0), NRM), cham=0.004, dens=0.9, tone=rnd.random())
                 if K.LOD == 0:
-                    for zz in (0.25, SHED_H - 0.1):
-                        nail(L((m, -0.03, zz)), (0, -1, 0), 0.007)
+                    for zz in (0.25, 0.75, 1.5, SHED_H - 0.1):
+                        nail(L((m, -0.032, zz)), (0, -1, 0), 0.007)
+                if i not in (6, 7) and xb < hl - 0.01:
+                    joints.append((xb, min(top, SHED_H)))
             x, i = xb, i + 1
+        for j, (xj, top) in enumerate(joints):                    # battens over the joints: 0.06 wide, 0.02 proud (h along the face's normal)
+            if j % 3 == 2:
+                continue                                          # a few have fallen
+            timber('sbat%d' % j, L((xj, -0.04, 0.05)), L((xj, -0.04, top - 0.05 - 0.2 * rnd.random())), 0.06, 0.02, ref=ref_of((xj, -0.04, 0), NRM), cham=0.004, dens=0.9, tone=rnd.random())
+        # the east end wall: its back corner post snapped at 1.3 m and leaning out, three side boards still on, one hanging
+        cp = (sx + hl - 0.05, sy + 1.55)
+        timber('scorner', (cp[0], cp[1], -0.3), (cp[0] + 0.12, cp[1] + 0.05, 1.3), 0.10, 0.10, ref=(0, 1, 0), cham=0.01, tone=.5)
+        timber('ssill2', (sx + hl - 0.05, sy + 0.12, 0.03), (cp[0] + 0.01, cp[1] - 0.05, 0.03), 0.08, 0.10, ref=UP, cham=0.008, tone=.6)
+        for k, (yy, top, tilt) in enumerate(((0.35, 1.55, 0.0), (0.56, 1.25, 0.0), (0.98, 0.95, 0.0), (1.22, 1.15, 0.35))):
+            x0 = sx + hl + 0.015
+            timber('sside%d' % k, (x0, sy + yy, -0.04), (x0 + tilt * 0.1, sy + yy + tilt, top), 0.2, 0.03, ref=(1, 0, 0), cham=0.004, dens=0.9, tone=rnd.random())
     else:
-        timber('sb0', L((0, -0.015, -0.05)), L((0, -0.015, SHED_H)), SHED_LEN, 0.025, ref=(0, -1, 0))
-    # down behind it: a rafter from the plate to the ground, a few boards
+        timber('sb0', L((0, -0.015, -0.05)), L((0, -0.015, SHED_H)), SHED_LEN, 0.03, ref=ref_of((0, -0.015, 0), NRM))
+    # down behind it: a rafter from the plate to the ground; the roof's boards sagging from the plate to the dirt; boards lying
     timber('raft0', L((hl - 0.1, 0.1, SHED_H)), (sx + hl + 0.9, sy + 1.9, 0.05), 0.07, 0.14, ref=UP, cham=0.008, tone=.4)
     if K.LOD < 2:
         timber('raft1', L((-hl + 0.3, 0.1, SHED_H)), (sx - hl + 0.6, sy + 2.0, 0.06), 0.07, 0.14, ref=UP, cham=0.008, tone=.6)
+        for k, xx in enumerate((-0.95, -0.72, -0.2, 0.05, 0.3, 0.75)):
+            if k == 2:
+                continue
+            a = L((xx, 0.12, SHED_H + 0.07))
+            end = (sx + xx + rnd.uniform(-0.15, 0.15), sy + 2.2 + rnd.uniform(-0.2, 0.3), 0.02)
+            mid = K.lerp(a, end, 0.45)
+            mid = (mid[0], mid[1], mid[2] - 0.3 - 0.15 * rnd.random())          # sagging between the plate and the dirt
+            pts = [a, mid, end]
+            K.sweep('sroof%d' % k, K.sec_rect(0.2, 0.025, 0.004), K.rings_path(pts, UP, 0.4, 3), 'wood', dens=0.9, tone=rnd.random())
         for j in range(N(6, 3)):
             a = rnd.uniform(-0.5, 0.5)
             cx, cy = sx + rnd.uniform(-1.0, 1.2), sy + 0.6 + rnd.uniform(0, 1.3)
@@ -631,45 +743,18 @@ PH = SRC.parent / 'windmill' / 'dl' / 'polyhaven'          # the windmill's Poly
 TEXR = Path(os.path.expanduser('~/scratch-bm/refs/textures-20261112'))
 B.TEX.update({'galv': TEXR / 'saro' / 'galvanized.png', 'rust': PH / 'rusty_metal_02_diff_2k.jpg', 'rust2': PH / 'rusty_metal_05_diff_2k.jpg',
               'wood': PH / 'wood_planks_grey_diff_2k.jpg', 'conc': PH / 'rough_concrete_diff_2k.jpg', 'conc2': PH / 'dirty_concrete_diff_2k.jpg',
-              'gravel': TEXR / 'substation' / 'gravel.png', 'rock': PH / 'rough_concrete_diff_2k.jpg'})
+              'gravel': TEXR / 'substation' / 'gravel.png', 'rock': PH / 'rough_concrete_diff_2k.jpg', 'barn': TEXR / 'farm' / 'barn_wood.png'})
 ATLAS_OF = {'MineHill': ['Hill', 'HeapN', 'HeapS'], 'MineTimber': ['Portal', 'Adit', 'Stack', 'Shed', 'Boards'], 'MineIron': ['Rail', 'Car']}
-KINDS = ('wood', 'cast', 'soil', 'spoil')
+KINDS = ('wood', 'cast', 'rust', 'soil', 'spoil')
 B.reset()
 
 
-def soil(name, pale):
-    """Desert soil with limestone breaking through where it is steep (the hill), or pale waste rock (the heaps), on the same
-    footing as lpbake's surfaces (registered for the bake)."""
-    mat = bpy.data.materials.new(name)
-    mat.use_nodes = True
-    nt = mat.node_tree
-    nt.nodes.clear()
-    co = B.attr(nt, 'rest', 'Vector')
-    tone = B.attr(nt, 'tone')
-    geo = nt.nodes.new('ShaderNodeNewGeometry')
-    nz = nt.nodes.new('ShaderNodeSeparateXYZ')
-    nt.links.new(geo.outputs['Normal'], nz.inputs[0])
-    g = B.image(nt, co, B.TEX['gravel'], 1.1 if pale else 1.6)
-    rk = B.image(nt, co, B.TEX['rock'], 2.4)
-    glum, rlum = B.bw(nt, g), B.bw(nt, rk)
-    steep = B.ramp(nt, nz.outputs[2], 0.86, 0.5)
-    patch = B.noise(nt, co, 0.55, 4.0, 0.6)
-    rockm = B.fmath(nt, 'ADD', B.fmath(nt, 'MULTIPLY', steep, 0.35 if pale else 1.1), B.fmath(nt, 'MULTIPLY', B.ramp(nt, patch, 0.56, 0.72), 0.25 if pale else 0.7), True)
-    tint = (0.86, 0.78, 0.64) if pale else (0.66, 0.50, 0.34)
-    base = B.mixc(nt, 1.0, B.mixc(nt, 0.45 if pale else 0.3, g, glum), tint, 'MULTIPLY')
-    rock = B.mixc(nt, 1.0, B.mixc(nt, 0.6, rk, rlum), (0.92, 0.84, 0.70) if pale else (0.80, 0.68, 0.52), 'MULTIPLY')
-    col = B.mixc(nt, rockm, base, rock)
-    crev = B.ramp(nt, B.occl(nt, 0.06), 0.92, 0.35)
-    col = B.mixc(nt, B.fmath(nt, 'MULTIPLY', crev, 0.55), col, (0.16, 0.13, 0.10))
-    tv = B.fmath(nt, 'ADD', B.fmath(nt, 'MULTIPLY', B.noise(nt, co, 0.9, 3.0, 0.5), 0.18), B.fmath(nt, 'SUBTRACT', 0.95, B.fmath(nt, 'MULTIPLY', tone, 0.12)))
-    col = B.mixc(nt, 1.0, col, tv, 'MULTIPLY')
-    r = B.fmath(nt, 'SUBTRACT', 0.97, B.fmath(nt, 'MULTIPLY', glum, 0.1))
-    m = B.fmath(nt, 'MULTIPLY', 0.0, 1.0)                     # (a socket: the bake reads it into a colour)
-    height = B.fmath(nt, 'ADD', B.fmath(nt, 'MULTIPLY', glum, 0.8), B.fmath(nt, 'MULTIPLY', B.fmath(nt, 'MULTIPLY', rlum, rockm), 1.4))
+def finish(nt, col, r, m, height, bump_d, strength=0.7):
+    """The common end of the mine's own surfaces: bump, the principled shader, and the sockets the bake reads."""
     ao = B.ramp(nt, B.occl(nt, 0.45, 16), 0.0, 1.0)
     bump = nt.nodes.new('ShaderNodeBump')
-    bump.inputs['Strength'].default_value = 0.8
-    bump.inputs['Distance'].default_value = 0.012
+    bump.inputs['Strength'].default_value = strength
+    bump.inputs['Distance'].default_value = bump_d
     nt.links.new(height, bump.inputs['Height'])
     bsdf = nt.nodes.new('ShaderNodeBsdfPrincipled')
     nt.links.new(col, bsdf.inputs['Base Color'])
@@ -680,12 +765,152 @@ def soil(name, pale):
     out = nt.nodes.new('ShaderNodeOutputMaterial')
     nt.links.new(bsdf.outputs[0], out.inputs['Surface'])
     img = nt.nodes.new('ShaderNodeTexImage')
-    B.SOCK[mat] = {'basecolor': col, 'roughness': r, 'metallic': m, 'ao': ao, 'emit': emit, 'bsdf': bsdf, 'out': out, 'img': img, 'nt': nt}
+    return {'basecolor': col, 'roughness': r, 'metallic': m, 'ao': ao, 'emit': emit, 'bsdf': bsdf, 'out': out, 'img': img, 'nt': nt}
+
+
+def new_mat(name):
+    mat = bpy.data.materials.new(name)
+    mat.use_nodes = True
+    mat.node_tree.nodes.clear()
+    return mat, mat.node_tree
+
+
+def flat_image(nt, vec, path, color=True):
+    t = nt.nodes.new('ShaderNodeTexImage')
+    t.image = bpy.data.images.load(str(path), check_existing=True)
+    t.image.colorspace_settings.name = 'sRGB' if color else 'Non-Color'
+    t.extension = 'REPEAT'
+    nt.links.new(vec, t.inputs['Vector'])
+    return t.outputs['Color']
+
+
+def soil(name, pale):
+    """Round 2. The hill (pale False): ochre desert soil, #b49a78-ish in the game's sun, grey limestone in its beds and on its steep
+    ledges, dark under each ledge, rust-red stain here and there. The heaps (pale True): grey-buff and rust-brown waste in patches.
+    Stones and outcrop blocks carry `stain`: 0.5 pale limestone, 1.0 rust-brown country rock. The colours are set here and the photos
+    give only their grain (round 1 took the bright concrete photo's colour on every steep face and came out cream white)."""
+    mat, nt = new_mat(name)
+    co = B.attr(nt, 'rest', 'Vector')
+    tone = B.attr(nt, 'tone')
+    stain = B.attr(nt, 'stain')
+    geo = nt.nodes.new('ShaderNodeNewGeometry')
+    nz = nt.nodes.new('ShaderNodeSeparateXYZ')
+    nt.links.new(geo.outputs['Normal'], nz.inputs[0])
+    glum = B.bw(nt, B.image(nt, co, B.TEX['gravel'], 0.9 if pale else 1.4))
+    rlum = B.bw(nt, B.image(nt, co, B.TEX['rock'], 1.8))
+    gv = B.fmath(nt, 'ADD', 0.55, B.fmath(nt, 'MULTIPLY', glum, 0.9))          # the gravel's grain, about 1
+    rv = B.fmath(nt, 'ADD', 0.45, B.fmath(nt, 'MULTIPLY', rlum, 0.8))
+    patch = B.noise(nt, co, 0.6, 4.0, 0.6)
+    fine = B.noise(nt, co, 6.0, 4.0, 0.6)
+    steep = B.ramp(nt, nz.outputs[2], 0.80, 0.45)
+    if pale:
+        col = B.mixc(nt, B.ramp(nt, patch, 0.47, 0.62), (0.27, 0.245, 0.20), (0.22, 0.14, 0.09))   # grey-buff waste, rust-brown waste
+        col = B.mixc(nt, 1.0, col, gv, 'MULTIPLY')
+        rockm = B.fmath(nt, 'MULTIPLY', B.ramp(nt, fine, 0.58, 0.70), 0.5)
+        col = B.mixc(nt, rockm, col, B.mixc(nt, 1.0, (0.36, 0.34, 0.30), rv, 'MULTIPLY'))
+    else:
+        dirt = B.mixc(nt, 1.0, (0.235, 0.16, 0.09), gv, 'MULTIPLY')         # ochre soil
+        bands = nt.nodes.new('ShaderNodeTexWave')                            # the beds: bands by height, wandering and broken
+        bands.wave_type, bands.bands_direction = 'BANDS', 'Z'
+        bands.inputs['Scale'].default_value = 0.65
+        bands.inputs['Distortion'].default_value = 7.0
+        bands.inputs['Detail'].default_value = 4.0
+        bands.inputs['Detail Scale'].default_value = 1.5
+        nt.links.new(co, bands.inputs['Vector'])
+        broken = B.ramp(nt, B.noise(nt, co, 1.3, 3.0, 0.6), 0.42, 0.62)
+        bed = B.fmath(nt, 'MULTIPLY', B.ramp(nt, bands.outputs['Fac'], 0.5, 0.8), broken)
+        bare = B.ramp(nt, B.noise(nt, co, 0.9, 5.0, 0.65), 0.56, 0.66)       # limestone in the open in blotches
+        rockm = B.fmath(nt, 'ADD', B.fmath(nt, 'MULTIPLY', steep, 0.35), B.fmath(nt, 'ADD', B.fmath(nt, 'MULTIPLY', bed, 0.4), B.fmath(nt, 'MULTIPLY', bare, 0.75)), True)
+        rockm = B.fmath(nt, 'MULTIPLY', rockm, B.ramp(nt, patch, 0.30, 0.55), True)
+        lime = B.mixc(nt, 1.0, B.mixc(nt, B.ramp(nt, fine, 0.4, 0.6), (0.25, 0.235, 0.20), (0.18, 0.165, 0.14)), rv, 'MULTIPLY')
+        col = B.mixc(nt, rockm, dirt, lime)
+        red = B.fmath(nt, 'MULTIPLY', B.ramp(nt, B.noise(nt, co, 0.35, 3.0, 0.5), 0.6, 0.75), 0.55)
+        col = B.mixc(nt, red, col, B.mixc(nt, 1.0, (0.24, 0.12, 0.065), gv, 'MULTIPLY'))
+        under = B.fmath(nt, 'MULTIPLY', B.ramp(nt, bands.outputs['Fac'], 0.82, 0.96), B.fmath(nt, 'MULTIPLY', steep, B.fmath(nt, 'MULTIPLY', broken, 0.4)))
+        col = B.mixc(nt, under, col, (0.09, 0.07, 0.05))                     # shade and dark grit under a ledge, here and there
+    stone = B.mixc(nt, B.ramp(nt, stain, 0.7, 0.9), B.mixc(nt, 1.0, (0.29, 0.275, 0.24), rv, 'MULTIPLY'), B.mixc(nt, 1.0, (0.20, 0.11, 0.065), rv, 'MULTIPLY'))
+    col = B.mixc(nt, B.ramp(nt, stain, 0.2, 0.4), col, stone)
+    rockm = B.fmath(nt, 'MAXIMUM', rockm, B.ramp(nt, stain, 0.2, 0.4))
+    crev = B.ramp(nt, B.occl(nt, 0.08), 0.92, 0.35)
+    col = B.mixc(nt, B.fmath(nt, 'MULTIPLY', crev, 0.7), col, (0.05, 0.04, 0.03))
+    tv = B.fmath(nt, 'ADD', B.fmath(nt, 'MULTIPLY', B.noise(nt, co, 0.9, 3.0, 0.5), 0.22), B.fmath(nt, 'SUBTRACT', 0.92, B.fmath(nt, 'MULTIPLY', tone, 0.18)))
+    col = B.mixc(nt, 1.0, col, tv, 'MULTIPLY')
+    r = B.fmath(nt, 'SUBTRACT', 0.97, B.fmath(nt, 'MULTIPLY', glum, 0.1))
+    m = B.fmath(nt, 'MULTIPLY', 0.0, 1.0)                     # (a socket: the bake reads it into a colour)
+    height = B.fmath(nt, 'ADD', B.fmath(nt, 'MULTIPLY', glum, 0.8), B.fmath(nt, 'MULTIPLY', B.fmath(nt, 'MULTIPLY', rlum, rockm), 1.4))
+    B.SOCK[mat] = finish(nt, col, r, m, height, 0.014, 0.8)
+    return mat
+
+
+def mwood(name):
+    """Round 2 (the critique: stretched horizontal stripes on posts, cap and lagging): the grain runs ALONG every timber. The barn-wood
+    photo (Tom's set; its grain runs up the picture) is laid by the point's place in its own piece (`grain`: metres along it, across
+    it), not by where it stands, each piece at its own offset. Aged grey-brown pine, #8a7a68-ish in the game."""
+    mat, nt = new_mat(name)
+    co = B.attr(nt, 'rest', 'Vector')
+    tone = B.attr(nt, 'tone')
+    gr = nt.nodes.new('ShaderNodeSeparateXYZ')
+    nt.links.new(B.attr(nt, 'grain', 'Vector'), gr.inputs[0])
+    pz = nt.nodes.new('ShaderNodeSeparateXYZ')
+    nt.links.new(co, pz.inputs[0])
+    size = 1.7                                                     # metres a repeat of the photo (8 boards across: 0.21 m a board)
+    across = B.fmath(nt, 'ADD', gr.outputs[1], gr.outputs[2])
+    vec = nt.nodes.new('ShaderNodeCombineXYZ')
+    nt.links.new(B.fmath(nt, 'ADD', B.fmath(nt, 'MULTIPLY', across, 1.0 / size), B.fmath(nt, 'MULTIPLY', tone, 7.37)), vec.inputs[0])
+    nt.links.new(B.fmath(nt, 'ADD', B.fmath(nt, 'MULTIPLY', gr.outputs[0], 1.0 / size), B.fmath(nt, 'MULTIPLY', tone, 3.11)), vec.inputs[1])
+    w = flat_image(nt, vec.outputs[0], B.TEX['barn'])
+    lum = B.bw(nt, w)
+    col = B.mixc(nt, 1.0, B.mixc(nt, 0.35, w, lum), (0.86, 0.73, 0.57), 'MULTIPLY')
+    col = B.mixc(nt, B.fmath(nt, 'MULTIPLY', tone, 0.45), col, B.mixc(nt, 1.0, w, (0.62, 0.48, 0.33), 'MULTIPLY'))   # each piece its own age
+    gvec = nt.nodes.new('ShaderNodeCombineXYZ')                    # checks: long thin cracks along the grain
+    nt.links.new(gr.outputs[0], gvec.inputs[0])
+    nt.links.new(across, gvec.inputs[1])
+    nt.links.new(B.fmath(nt, 'MULTIPLY', tone, 9.0), gvec.inputs[2])
+    checks = B.ramp(nt, B.noise(nt, gvec.outputs[0], 1.0, 4.0, 0.6, (2.0, 60.0, 1.0)), 0.30, 0.18)
+    col = B.mixc(nt, B.fmath(nt, 'MULTIPLY', checks, 0.6), col, (0.06, 0.05, 0.04))
+    crev = B.ramp(nt, B.occl(nt, 0.03), 0.90, 0.38)
+    col = B.mixc(nt, B.fmath(nt, 'MULTIPLY', crev, 0.7), col, (0.05, 0.04, 0.03))
+    low = B.ramp(nt, pz.outputs[2], 0.35, -0.05)                   # dust and damp at the foot
+    col = B.mixc(nt, B.fmath(nt, 'MULTIPLY', low, 0.55), col, (0.20, 0.15, 0.10))
+    r = B.fmath(nt, 'SUBTRACT', 0.95, B.fmath(nt, 'MULTIPLY', lum, 0.15))
+    m = B.fmath(nt, 'MULTIPLY', 0.0, 1.0)
+    height = B.fmath(nt, 'ADD', B.fmath(nt, 'MULTIPLY', lum, 1.3), B.fmath(nt, 'MULTIPLY', checks, -0.6))
+    B.SOCK[mat] = finish(nt, col, r, m, height, 0.002, 0.6)
+    return mat
+
+
+def mrust(name):
+    """Round 2 (the critique: a smooth brown car): rust through and through, #7a3f22-ish, pitted darker, flaking orange, scraped
+    where it was dragged, dirt banked on its low side."""
+    mat, nt = new_mat(name)
+    co = B.attr(nt, 'rest', 'Vector')
+    tone = B.attr(nt, 'tone')
+    pz = nt.nodes.new('ShaderNodeSeparateXYZ')
+    nt.links.new(co, pz.inputs[0])
+    rl = B.bw(nt, B.image(nt, co, B.TEX['rust2'], 0.6))
+    rp2 = B.bw(nt, B.image(nt, co, B.TEX['rust'], 0.45))
+    col = B.mixc(nt, 1.0, (0.20, 0.068, 0.026), B.fmath(nt, 'ADD', 0.45, B.fmath(nt, 'MULTIPLY', rl, 1.2)), 'MULTIPLY')
+    pits = B.ramp(nt, rp2, 0.35, 0.15)
+    col = B.mixc(nt, B.fmath(nt, 'MULTIPLY', pits, 0.75), col, (0.06, 0.03, 0.02))
+    flake = B.ramp(nt, B.noise(nt, co, 4.0, 5.0, 0.65), 0.62, 0.70)
+    col = B.mixc(nt, B.fmath(nt, 'MULTIPLY', flake, 0.6), col, (0.34, 0.12, 0.04))
+    scr = B.ramp(nt, B.noise(nt, co, 3.0, 2.0, 0.4, (1.0, 1.0, 80.0)), 0.71, 0.75)
+    scr = B.fmath(nt, 'MULTIPLY', scr, B.ramp(nt, B.noise(nt, co, 1.2, 2.0, 0.5), 0.5, 0.6), True)
+    col = B.mixc(nt, B.fmath(nt, 'MULTIPLY', scr, 0.8), col, (0.30, 0.25, 0.21))
+    low = B.ramp(nt, pz.outputs[2], 0.28, 0.02)
+    col = B.mixc(nt, B.fmath(nt, 'MULTIPLY', low, B.fmath(nt, 'ADD', 0.35, B.fmath(nt, 'MULTIPLY', B.noise(nt, co, 5.0, 3.0, 0.6), 0.6))), col, (0.30, 0.22, 0.15))
+    crev = B.ramp(nt, B.occl(nt, 0.03), 0.9, 0.38)
+    col = B.mixc(nt, B.fmath(nt, 'MULTIPLY', crev, 0.65), col, (0.04, 0.025, 0.02))
+    col = B.mixc(nt, 1.0, col, B.fmath(nt, 'SUBTRACT', 1.0, B.fmath(nt, 'MULTIPLY', tone, 0.15)), 'MULTIPLY')
+    r = B.mixf(nt, scr, B.fmath(nt, 'ADD', 0.78, B.fmath(nt, 'MULTIPLY', rl, 0.15)), 0.45)
+    m = B.mixf(nt, scr, 0.05, 0.6)
+    height = B.fmath(nt, 'ADD', B.fmath(nt, 'MULTIPLY', rp2, 0.9), B.fmath(nt, 'MULTIPLY', pits, -0.6))
+    B.SOCK[mat] = finish(nt, col, r, m, height, 0.0012, 0.8)
     return mat
 
 
 def surfaces():
-    return {'wood': B.surface('wood', 'wood', tint=(1.55, 1.42, 1.22)), 'cast': B.surface('cast', 'cast', rust=1.2, ground=0.25), 'soil': soil('soil', False), 'spoil': soil('spoil', True)}
+    return {'wood': mwood('wood'), 'cast': B.surface('cast', 'cast', rust=1.2, ground=0.25), 'rust': mrust('rust'), 'soil': soil('soil', False), 'spoil': soil('spoil', True)}
 
 
 def plains():

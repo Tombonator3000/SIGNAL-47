@@ -18,7 +18,7 @@ class US47Main;
 // The model faces EAST (toward the highway and SARO, the way the player comes); it is built facing south and turned (Yaw).
 // Its frame ("model metres"): x east, y NORTH, as the meshes were built; a model point (x, y) stands at place (x = -y, z = -x).
 // Seat: the portal, the adit, the hill, the rail and the sign on one seat, RootLift over the highest planned ground under the adit
-// (the land is not cut: its floor and the winze's black must stay over it); the hill's foot goes 1.1 m down, the apron in front
+// (the land is not cut: its floor and the winze's black must stay over it); the hill's foot goes HillFoot (2 m) down, the apron in front
 // falls ApronPerM a metre to meet the land. The heaps, the car, the stack and the shed each sit on the ground under themselves.
 // Walking and driving: the posts and their lagging, the adit's walls and everything past the plank are walk boxes of the road's list
 // ("landplace:mine:<n>"): the player walks in under the cap to the plank and looks down the winze, never further (no dead end to
@@ -28,7 +28,7 @@ class US47Main;
 namespace S47LandMine
 {
  // Model metres (Tools/landplaces/mine/build_mine.py, contract.json "placing_m").
- inline constexpr double P0=.8,OpenW=1.8,OpenH=2.,PostX=1.025,RootLift=.3,ApronPerM=.28,ApronDrop=.03,HillFoot=1.1;
+ inline constexpr double P0=.8,OpenW=1.8,OpenH=2.,PostX=1.025,RootLift=.3,ApronPerM=.28,ApronDrop=.03,HillFoot=2.;   // round 2: the foot 2 m down (was 1.1: a seam where the land fell away)
  inline constexpr double Lip=P0+1.9,WinzeEnd=P0+3.,AditEnd=P0+5.,PlankY=Lip-.13;
  inline constexpr double Yaw=-90.;   // Unreal yaw of the model: its front (-y, built) to the east
 
