@@ -235,7 +235,9 @@ void FS47RadioTips::KeepStatement(const FString& Id,const FString& Who,const FSt
 {
  if(!M||!M->Freeform)return;
  FS47Witness::FRec R;R.Id=Id;R.Who=Who;R.PlaceId=Place;R.Text=Text;R.Clock=M->Freeform->Clock();
- if(Wit.Add(R))UE_LOG(LogTemp,Display,TEXT("S47: witness statement %s kept (%s)"),*Id,*Place);
+ // FIELD-SOURCES-20261114 trinn 1: a statement about the place where tonight's source is (nothing said differs)
+ if(const FS47Places::FDef* D=FS47Places::Def(Place))R.SourceId=M->Freeform->SourceNear(D->X,D->Z,R.Clock);
+ if(Wit.Add(R)){M->Freeform->SourceLink(R.SourceId,TEXT("witness"),R.Id.Left(32));UE_LOG(LogTemp,Display,TEXT("S47: witness statement %s kept (%s)"),*Id,*Place);}
 }
 void FS47RadioTips::MarkSaid(const FString& Id)
 {

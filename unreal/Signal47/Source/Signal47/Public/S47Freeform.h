@@ -8,6 +8,7 @@
 #include "S47FreeformCases.h"
 #include "S47RecordsBinder.h"
 #include "S47Dossier.h"
+#include "S47FieldSources.h"
 class US47Main;
 class FS47FreeformDirector;
 class FS47FreeformWorld;
@@ -55,6 +56,8 @@ public:
   // Critic 12 Nov (GAMEPLAY-LOOP-01): what the take will be, decided once as the tuned receiver first shows it (DecideTake), so that
   // ANOMALY DETECTED and the take agree whatever the Director says later. -1 not yet, 0 routine, 1 unusual. Saved while Pointed.
   int32 TakeDecided=-1;bool bTakeOut=false;FString TakePhen;
+  // FIELD-SOURCES-20261114 trinn 1: the source the take was odd because of (bTakeOut); saved as "src" (optional).
+  FString SourceId;
   // RX-ACQUIRE-SKY-20261113: the source found on the receiver's sky chart (ACQUIRE) for this pointing. Saved while Pointed ("sky");
   // a save from before has none, and a job back at the start loses it.
   bool bSky=false;
@@ -163,6 +166,18 @@ public:
  // Night 0: today. TagPhotoClaim: a photograph claim ("strange.<group>.n<night>"), when its group is one of the five. Saved as
  // "dossier" once there is a tag; a save from before is rebuilt from what it kept (FS47Dossier::Rebuild).
  FS47Dossier Unknowns;
+ // FIELD-SOURCES-20261114 trinn 1 (S47FieldSources.h): the field's sources, saved as "sources" (optional). Nothing reads it to decide
+ // anything yet. SourcesLive: Freeform's own rules (RulesLive), never a Story night. SourceFor: Ensure for what is out tonight
+ // (FS47Happenings::OutTonight's Event; tonight's lead keeps its place id). SourceOutTonight: the same, asked now (the take's).
+ // SourceNear: a source of the night of Clock within reach of X, Z (road-local); SourceHere: of the player, now.
+ FS47FieldSources FieldSources;
+ bool SourcesLive() const;
+ FString SourceFor(int32 Night,const FString& Event,const FString& Place,double X,double Z);
+ FString SourceOutTonight();
+ FString SourceNear(double X,double Z,double AtClock) const;
+ FString SourceHere() const;
+ void SourceLink(const FString& Id,const FString& What,const FString& Ref,double At=-1);
+ static bool FieldSourcesSelfTest(TArray<FString>& Lines);
  // LOOP-DOSSIER-GIVES-20261113: bHere, the find was got where the player stands (its hour and place go in the tag); false for a bench's
  // (an enlargement in the darkroom). What each stage gives: the map's mark (DossierMap), the extra bearing (FS47Places::AfterRegistered
  // asks DossierExtraOpen and DossierSpendExtra), the hours on tonight's note (DossierTasks).

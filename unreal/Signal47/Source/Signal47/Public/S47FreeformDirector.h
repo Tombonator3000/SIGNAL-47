@@ -138,7 +138,8 @@ public:
  FString PreviewPlace(const FString& Id) const;
  FVector LightPlacePoint(const FString& Place) const;
  FString LightPlaceTitle(const FString& Place) const;
- struct FPhotoClaim { FString Id,PhotoId,Title,ControlOriginalId,ControlPhotoId,LocalNoiseOriginalId; double ControlPlannedAt=-1,LocalNoisePlannedAt=-1; int32 Reward=20; double Quality=0; bool bPaid=false; };
+ // FIELD-SOURCES-20261114 trinn 1: SourceId, the field source of the place and night the claim was first made at (FS47FreeformSession::SourceHere); saved as "src", optional.
+ struct FPhotoClaim { FString Id,PhotoId,Title,ControlOriginalId,ControlPhotoId,LocalNoiseOriginalId; double ControlPlannedAt=-1,LocalNoisePlannedAt=-1; int32 Reward=20; double Quality=0; bool bPaid=false; FString SourceId; };
  // D48-20261110 (Tom: every photo of aliens, events and strange things pays, if it is good enough). A strange subject outside the
  // Director's own incidents (a visitor's body, a figure on the road, the lights in the high sky, a landing's ring, a dead cow, ...)
  // makes a claim named "strange.<group>.n<night>": one a group a night, the best frame stands, paid once at OPS through the same
