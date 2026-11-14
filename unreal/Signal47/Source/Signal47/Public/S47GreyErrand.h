@@ -3,6 +3,7 @@
 
 class US47Main;
 class UPrimitiveComponent;
+namespace S47Cast{struct FGround;}
 
 // GREY-ERRAND-20261114 (Tom, 14 November, DECISIONS «feltundersøkelser med kilder» 2 and FORBEDRINGSFORSLAG «Jakt i feltet og
 // nattlige besøk på SARO»): the small grey Roswell ones on errands of their own. Some nights, whatever the player has scanned or
@@ -100,5 +101,8 @@ namespace S47GreyErrand
  // On the ground now, for FS47FreeformDirector's photo claims: each body drawn, its eye and its mesh.
  SIGNAL47_API void PhotoBodies(const US47Main* M,TArray<TPair<FVector,UPrimitiveComponent*>>& Out);
  SIGNAL47_API bool Active(const US47Main* M);
+ // PLASTER-CAST-20261114 (S47PlasterCast.h): the prints left this night, while they are on the ground and drawn, as ground a cast can be
+ // poured in: the clearest one in the sand, or (only dusty ones on the slab) the place itself, on concrete. Never the smudges on glass.
+ SIGNAL47_API void CastGround(const US47Main* M,TArray<S47Cast::FGround>& Out);
  SIGNAL47_API bool SelfTest(TArray<FString>& Lines);
 }
