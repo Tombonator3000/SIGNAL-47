@@ -669,7 +669,7 @@ void FS47FarmSite::StepVisit(double Dt,double Dist)
   VisitRounds=0;VisitHunt=0;VisitPatience=120;RuleBreak.Reset();StillHeld=0;LetAttentionGo();Attention.Reset();EndLure();Lure.Reset();LureNoiseIn=0;bAttentionFeet=false;bWasDriving=bDriving;bWasRunning=false;bSawTurn=false;bSawSetTurn=false;
   RadioSeen=M->FieldRadio?M->FieldRadio->MessagesHeard():0;
   // FIELD-CHASE-20261114: nothing known yet; the body, when it comes, was drawn to where the player stands now.
-  Chase.Reset(VisitWho,Feet);ChaseSignAge=1e6;ChaseLostFor=0;ChaseSaidAt=-1e6;ChaseGoal.Reset();bSmallHunting=bSmallSearchSaid=bSmallGaveUp=bChaseRefused=false;
+  Chase.Reset(VisitWho,Feet);ChaseSignAge=-1e6;ChaseLostFor=0;ChaseSaidAt=-1e6;ChaseGoal.Reset();bSmallHunting=bSmallSearchSaid=bSmallGaveUp=bChaseRefused=false;
   // Sometimes the set speaks up while it is out there, whether the player wants it to or not.
   RadioIn=!bTestHoldHunt&&FMath::FRand()<.35f?FMath::FRandRange(10.f,30.f):-1.;
  }
@@ -679,7 +679,10 @@ void FS47FarmSite::StepVisit(double Dt,double Dist)
  // Shut in where no body can be put in sight at all (18 s of the visit and still none out), the light comes over the roof as it did.
  const bool bRoofNear=VisitWho==0||(bBodyOut&&BodyClock>=(VisitWho==2?TallStands:1.6)&&FVector::Dist(BodyAt,Feet)<(VisitWho==2?SitBeyond:14.))
   ||(Visit==1&&!bBodyOut&&VisitAge>=18.);
- if(VisitRounds<2&&!bDriving&&!Tk->Busy()&&bRoofNear&&!RuleBreak.Active()&&FMath::Fmod(VisitAge,1.)<=Dt&&Tk->Indoors()&&Tk->Begin(Who,Title))++VisitRounds; // (N1110-6: not while it is breaking the rule: going inside is the way out)
+ // FIELD-CHASE-20261114 (review): a low or tall body out with its chase on brings the light only in a hunt that may take (the sign
+ // stood three seconds, the player in sight): never after it looked and went, nor while it searches or goes away.
+ const bool bChaseLetsLight=VisitWho==0||!bBodyOut||bTestHoldHunt||bTestNoticed||Chase.MayTake();
+ if(VisitRounds<2&&!bDriving&&!Tk->Busy()&&bRoofNear&&bChaseLetsLight&&!RuleBreak.Active()&&FMath::Fmod(VisitAge,1.)<=Dt&&Tk->Indoors()&&Tk->Begin(Who,Title))++VisitRounds; // (N1110-6: not while it is breaking the rule: going inside is the way out)
  if(Visit==1)
  {
   // The warning: the sound of the place, now close, and any radio breaking up. Time enough to go.
@@ -712,7 +715,7 @@ void FS47FarmSite::StepVisit(double Dt,double Dist)
    if(bTestNoticed||(bTestSpotted&&ChaseAllowed()))
    {
     const auto Cue=Chase.Spot(Feet,bTestNoticed);
-    if(Cue==FS47FieldChase::ECue::Began){Visit=3;ChaseSignAge=0;ChaseNight=FS47FreeformSession::NightOf(M->Freeform->Clock());SayChase(Cue,FS47FieldChase::EBy::Sight,BodyAt);}
+    if(Cue==FS47FieldChase::ECue::Began){Visit=3;ChaseSignAge=0;ChaseNight=FS47FreeformSession::NightOf(M->Freeform->Clock());M->RequestAutosave();SayChase(Cue,FS47FieldChase::EBy::Sight,BodyAt);}
    }
   }
   else if(VisitAge>25){EndVisit(false);}
@@ -852,7 +855,7 @@ void FS47FarmSite::StepVisit(double Dt,double Dist)
   StepBody(Dt,Speed);
   // A lamp reaches 25 m. Held on it for the first time it gets to freeze before their light comes on, not under it.
   const bool bLampFirst=VisitWho==2&&!bFreezeTried&&M->Night&&M->Night->Flashlight&&M->Night->Flashlight->bOn;
-  if(VisitWho==2&&BodyClock>=TallStands&&VisitRounds<2&&!bDriving&&!Tk->Busy()&&!RuleBreak.Active()&&FreezeLeft<=0&&To<(VisitRounds==0?(bLampFirst?14.:26.):10.)&&Tk->Begin(Who,Title))++VisitRounds;
+  if(VisitWho==2&&BodyClock>=TallStands&&VisitRounds<2&&!bDriving&&(!bChaseOn||bTestNoticed||Chase.MayTake())&&!Tk->Busy()&&!RuleBreak.Active()&&FreezeLeft<=0&&To<(VisitRounds==0?(bLampFirst?14.:26.):10.)&&Tk->Begin(Who,Title))++VisitRounds;
   // FIELD-CHASE-20261114: only in a hunt whose start was shown a few seconds ago, with the player in its sight: never out of nowhere.
   if(To<(VisitWho==1?1.9:1.5)&&!bDriving&&(!bChaseOn||bTestNoticed||Chase.MayTake())){HideBody();Tk->TakeNow(Who,Title);bVisitTaken=true;return;}
  }
@@ -903,7 +906,14 @@ bool FS47FarmSite::ChaseSees(const FVector& Feet,bool& bSeen,TOptional<FVector>&
  // Real lines of sight, as the floors and walls answer them (ECC_Visibility): walls, the ground, buildings, the truck. Not its own body.
  FCollisionQueryParams Q(SCENE_QUERY_STAT(S47FieldChaseSight),true);
  if(VisitBody)for(const auto& Part:VisitBody->All)if(auto* C=Part.Get())Q.AddIgnoredComponent(C);
- const auto Clear=[W,&Q](const FVector& A,const FVector& B){FHitResult Hit;return !W->LineTraceSingleByChannel(Hit,S47Three::ToUE(A),S47Three::ToUE(B),ECC_Visibility,Q);};
+ // In the truck the player's eye is inside the cab: the truck itself at the far end of the line is not something in the way.
+ const bool bInCab=M->World&&M->World->bDriving;
+ const auto Clear=[W,&Q,bInCab](const FVector& A,const FVector& B)
+ {
+  FHitResult Hit;
+  if(!W->LineTraceSingleByChannel(Hit,S47Three::ToUE(A),S47Three::ToUE(B),ECC_Visibility,Q))return true;
+  return bInCab&&FVector::Dist(S47Three::ToThree(Hit.ImpactPoint),B)<2.5;
+ };
  FS47FieldChase::FSense S;
  S.BodyEye=*Eye;S.BodyForward=FVector(FMath::Cos(BodyYaw),0,FMath::Sin(BodyYaw));
  const auto In=M->Night->GlimpseIn(true);

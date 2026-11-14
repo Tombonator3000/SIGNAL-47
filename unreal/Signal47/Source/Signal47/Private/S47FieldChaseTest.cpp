@@ -168,7 +168,8 @@ namespace S47FieldChaseTest
 			if (bOver || S.StageAge > 45)
 			{
 				if (S.bHuntedTwice) { Finish(false, TEXT("a second visit the same night hunted: one dangerous meeting a night")); return; }
-				Finish(true, FString::Printf(TEXT("the low one searched the last place it saw the player, gave up and went; the second visit the same night %s and did not hunt"), S.bPassed ? TEXT("looked and went") : TEXT("came")));
+				if (!S.bPassed) { Finish(false, FString::Printf(TEXT("the second visit the same night never looked and went (stage %d, phase %s)"), Site.VisitStage(), FS47FieldChase::PhaseName(C.Phase()))); return; }
+				Finish(true, TEXT("the low one searched the last place it saw the player, gave up and went; the second visit the same night looked and went without hunting"));
 			}
 		}
 	}

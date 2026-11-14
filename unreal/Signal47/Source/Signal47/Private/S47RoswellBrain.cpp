@@ -73,9 +73,11 @@ bool FS47RoswellBrain::Seen(const FInput& In,const FWorld& World) const
  // 24 m, less for a player keeping low (SNEAK-20261108); the lower eye is also more often behind something. M5: the moon and the
  // sand move it (In.SightScale, 1 the night as tuned).
  const double Sight=FMath::IsFinite(In.SightScale)?FMath::Clamp(In.SightScale,.5,1.35):1.;
- // FIELD-CHASE-20261114: running catches the eye and a lit lamp shows where the player is (S47FieldChase::SightReach).
- const double Moving=FMath::IsFinite(In.PlayerSpeed)&&In.PlayerSpeed>2.5?1.2:1.;
- const double SeesFar=FMath::Max(S47Sneak::SightReach(In.PlayerQuiet)*Sight*Moving,In.bFlashlight?24.*1.2:0.);
+ // FIELD-CHASE-20261114: in a visit's field chase only (a hunt given SearchFor by FS47FarmSite), running catches the eye and a lit
+ // lamp shows where the player is (S47FieldChase::SightReach). Everywhere else, curious ones at SARO and Story, sight is as it was.
+ const bool bFieldChase=Mode==EMode::Hunt&&SearchFor>0;
+ const double Moving=bFieldChase&&FMath::IsFinite(In.PlayerSpeed)&&In.PlayerSpeed>2.5?1.2:1.;
+ const double SeesFar=FMath::Max(S47Sneak::SightReach(In.PlayerQuiet)*Sight*Moving,bFieldChase&&In.bFlashlight?24.*1.2:0.);
  if (D.SizeSquared()>SeesFar*SeesFar) return false;
  if (D.SizeSquared()<1e-6) return World.Sight(Eye(),In.PlayerEye);
  // The eyes follow the same limited head turn as the skin, not a 360 degree sensor.

@@ -260,7 +260,7 @@ private:
  // FIELD-CHASE-20261114: the chase, the night it last hunted, and what the attention measured this frame for it.
  FS47FieldChase Chase;
  int32 ChaseNight=0;
- double ChaseSignAge=1e6,ChaseLostFor=0,ChasePace=0,ChaseSaidAt=-1e6;
+ double ChaseSignAge=-1e6,ChaseLostFor=0,ChasePace=0,ChaseSaidAt=-1e6;
  bool bChaseDriveStart=false,bBeamOnBody=false,bSmallHunting=false,bSmallSearchSaid=false,bSmallGaveUp=false,bChaseRefused=false,bTestSpotted=false;
  TOptional<FVector> ChaseGoal;
  bool ChaseAllowed() const;
