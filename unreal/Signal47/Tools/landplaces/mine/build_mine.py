@@ -165,7 +165,10 @@ def grid(key, xs, ys, zfn, mat, skip=None, dens=1.0, tone=0.0, sharp=80.0, attr=
             q = (j * nx + i, j * nx + i + 1, (j + 1) * nx + i + 1, (j + 1) * nx + i)
             faces.append(q)
             uvs.append(tuple((ch, (verts[k][0] - x0) / (x1 - x0), (verts[k][1] - y0) / (y1 - y0)) for k in q))
-    K.emit(verts, faces, uvs, mat, sharp, tone, attr)
+    # only the points a face uses (the skipped rim's would stand in the contract's bounds but not in the engine's)
+    used = sorted({k for q in faces for k in q})
+    at = {k: n for n, k in enumerate(used)}
+    K.emit([verts[k] for k in used], [tuple(at[k] for k in q) for q in faces], uvs, mat, sharp, tone, attr)
 
 
 def quad(key, a, b, c, d, mat, size, tone=0.0):
@@ -235,6 +238,16 @@ def build_hill():
         if xa >= -HOLE_X - 1e-6 and xb <= HOLE_X + 1e-6 and ya >= HOLE_Y0 - 1e-6 and yb <= HOLE_Y1 + 1e-6:
             return True                                           # the lagged face of the cut, where the portal stands
         return max(zs) <= -0.75                                   # wholly under the land
+    if K.LOD > 0:
+        # the coarse levels reach no further than LOD0's kept cells (the import check: a level stays inside LOD0's frame); what is cut
+        # off at the rim lies under the land
+        x0s, y0s = axis(-4.4, 4.4, 0.2, [-HOLE_X, HOLE_X, -1.3, 1.3]), axis(-3.0, 9.4, 0.2, [P0, HOLE_Y0, HOLE_Y1])
+        kept = [(xa, xb, ya, yb) for j in range(len(y0s) - 1) for i in range(len(x0s) - 1)
+                for xa, xb, ya, yb in [(x0s[i], x0s[i + 1], y0s[j], y0s[j + 1])]
+                if not skip(xa, xb, ya, yb, [H(xa, ya), H(xb, ya), H(xa, yb), H(xb, yb)])]
+        lo_x, hi_x, lo_y, hi_y = min(k[0] for k in kept), max(k[1] for k in kept), min(k[2] for k in kept), max(k[3] for k in kept)
+        xs = sorted(set(min(max(x, lo_x), hi_x) for x in xs))
+        ys = sorted(set(min(max(y, lo_y), hi_y) for y in ys))
     grid('hill', xs, ys, H, 'soil', skip, dens=1.0, sharp=70.0)
 
 
@@ -294,12 +307,12 @@ def build_portal():
         z, i = OPEN_H + CAP_H + 0.004, 0
         while z < ROOF:
             hgt = min(0.20 + 0.05 * rnd.random(), ROOF + 0.06 - z)
-            timber('head%d' % i, (-HOLE_X - 0.05 + 0.04 * rnd.random(), lz, z + hgt / 2), (HOLE_X + 0.05 - 0.04 * rnd.random(), lz, z + hgt / 2), 0.05, hgt - 0.008, ref=(0, 1, 0), cham=0.006, dens=0.9, tone=rnd.random())
+            timber('head%d' % i, (-HOLE_X - 0.05 + 0.04 * rnd.random(), lz, z + hgt / 2), (HOLE_X + 0.05 - 0.04 * rnd.random(), lz, z + hgt / 2), hgt - 0.008, 0.05, ref=(0, 1, 0), cham=0.006, dens=0.9, tone=rnd.random())  # (h along ref: the board's thickness)
             z, i = z + hgt, i + 1
     else:
         for s in (-1, 1):
             timber('wing%d_0' % s, (s * (POST_X + POST / 2 + HOLE_X + 0.08) / 2, lz, -0.25), (s * (POST_X + POST / 2 + HOLE_X + 0.08) / 2, lz, ROOF), HOLE_X + 0.08 - POST_X - POST / 2, 0.05, ref=(0, 1, 0))
-        timber('head0', (-HOLE_X - 0.05, lz, (OPEN_H + CAP_H + ROOF + 0.06) / 2), (HOLE_X + 0.05, lz, (OPEN_H + CAP_H + ROOF + 0.06) / 2), 0.05, ROOF + 0.06 - OPEN_H - CAP_H, ref=(0, 1, 0))
+        timber('head0', (-HOLE_X - 0.05, lz, (OPEN_H + CAP_H + ROOF + 0.06) / 2), (HOLE_X + 0.05, lz, (OPEN_H + CAP_H + ROOF + 0.06) / 2), ROOF + 0.06 - OPEN_H - CAP_H, 0.05, ref=(0, 1, 0))
     # the sign's board, nailed over the cap; its words are SignLabel
     timber('sign', (-0.66, LAG_Y - 0.018, 2.47), (0.66, LAG_Y - 0.018, 2.475), 0.035, 0.38, cham=0.008, tone=.3)
     if K.LOD == 0:
@@ -336,7 +349,7 @@ def build_adit():
     m = N(8, 4, 1)
     for k in range(m):
         x0, x1 = -1.02 + 2.04 * k / m, -1.02 + 2.04 * (k + 1) / m
-        timber('lagr%d' % k, ((x0 + x1) / 2, P0 + 0.22, SET_TOP + 0.24), ((x0 + x1) / 2, ADIT_END + 0.05, SET_TOP + 0.24), (x1 - x0) - (0.015 if m > 1 else 0), 0.04, ref=(1, 0, 0),
+        timber('lagr%d' % k, ((x0 + x1) / 2, P0 + 0.22, SET_TOP + 0.24), ((x0 + x1) / 2, ADIT_END + 0.05, SET_TOP + 0.24), 0.04, (x1 - x0) - (0.015 if m > 1 else 0), ref=(1, 0, 0),   # (flat over the caps: h runs along ref; were on edge)
                cham=0.005, dens=0.7, tone=rnd.random())
     # the winze: a collar of timbers round a hole going down into the black, cribbed with boards
     timber('wcollar0', (-1.0, LIP + 0.06, 0.03), (1.0, LIP + 0.06, 0.03), 0.12, 0.14, cham=0.012, dens=0.8, tone=.8)
