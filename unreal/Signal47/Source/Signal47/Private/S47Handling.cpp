@@ -27,6 +27,7 @@
 #include "GameFramework/PlayerController.h"
 #include "Materials/MaterialInstanceDynamic.h"
 #include "Materials/MaterialInterface.h"
+#include "Misc/PackageName.h"
 #include <limits>
 #include "UObject/GarbageCollection.h"
 
@@ -54,10 +55,35 @@ namespace
 	// VISIBLE-GEAR-20261114: the ashtray beside the butt can on the fire exit's stoop (three-space floor point); how near the stoop is
 	// a pause there; how far a still player may sway; how long a run spills (seconds); how long after the last run the spilt coffee is
 	// emptied in FS47Fatigue (FS47Fatigue::SpillMug).
-	const FVector HandTrayAt(-7.25, 0, 6.0);
+	// GEAR-MESHES-20261114: against the wall on the stoop's south side, clear of the fire exit's door (its canopy at z 5.7, S47ExteriorFixtures)
+	// and across the door from the butt can
+	const FVector HandTrayAt(-6.62, 0, 5.08);
 	constexpr double HandStoopReach = 3.5, HandStillSway = .25, HandSpillRun = .45, HandSpillSettle = 16;
 	// (the coffee lies on the mug's top, inside its rim: a basic cylinder has no hollow to stand in)
 	constexpr int32 HandTrayShown = 6; // ends shown in the ashtray at most
+	// GEAR-MESHES-20261114: the free models (Content/Free, CC0/CC-BY, Tools/freemodels; not in Git): loaded when this build has them,
+	// else the basic shapes stand in as before (S47RecordsRoom's AshtrayPackage). Bounds in their own centimetres, pivot at the
+	// middle of the base (Content/Free/free_models.json); their axes are three's mapped as S47Three::ToUE (x, z, y), measured on the
+	// prepared glTFs: the mug's rim centre (-1.17, -1.26) with its handle toward 52.6 degrees, the cigarette lying along
+	// (0.766, -0.643) and its end along (0.346, 0.938).
+	const TCHAR* const HandCupModel = TEXT("/Game/Free/Office/retro_office_props/StaticMeshes/retro_office_props_Cup");
+	const TCHAR* const HandCigModel = TEXT("/Game/Free/Office/office_assets_radio/StaticMeshes/office_assets_radio_Cigarette_Normal_25");
+	const TCHAR* const HandStubModel = TEXT("/Game/Free/Office/office_assets_radio/StaticMeshes/office_assets_radio_Cigarette_Stub_Straight_29");
+	const TCHAR* const HandBentModel = TEXT("/Game/Free/Office/office_assets_radio/StaticMeshes/office_assets_radio_Cigarette_Stub_Bent_28");
+	const TCHAR* const HandTrayModel = TEXT("/Game/Free/Office/office_assets_radio/StaticMeshes/office_assets_radio_Ashtray_27");
+	const TCHAR* const HandAshModel = TEXT("/Game/Free/Office/office_assets_radio/StaticMeshes/office_assets_radio_Ashtray_Ash_30");
+	const TCHAR* const HandPackModel = TEXT("/Game/Free/Office/office_assets_radio/StaticMeshes/office_assets_radio_CigarettePack_Brown_31");
+	UStaticMesh* HandFree(const TCHAR* Package)
+	{
+		if (!FPackageName::DoesPackageExist(Package)) return nullptr;
+		UStaticMesh* Mesh = LoadObject<UStaticMesh>(nullptr, *(FString(Package) + TEXT(".") + FPackageName::GetShortName(Package)), nullptr, LOAD_NoWarn | LOAD_Quiet);
+		return Mesh && !Mesh->IsCompiling() ? Mesh : nullptr;
+	}
+	const FVector HandCupMin(-5.6, -6.2, 0), HandCupMax(4.1, 5.7, 10.5), HandCupRim(-1.17, -1.26, 9.3);
+	constexpr double HandCupHandleDeg = 52.6, HandCupRimCm = 8.2;
+	const FVector HandCigAxis(.766, -.643, 0), HandCigMid(0, 0, .6), HandStubAxis(.346, .938, 0), HandStubMid(0, .1, .9);
+	const FVector HandTrayHalf(5.5, 5.5, 1.25);
+	constexpr double HandEndShort = .6; // an end against a whole cigarette
 	bool HandLive(const UObject* O) { return IsValid(O) && !O->HasAnyFlags(RF_BeginDestroyed | RF_FinishDestroyed); }
 	// Unreal: X forward, Y right, Z up. The view's right hand.
 	FVector HandRight(const FVector& Fwd) { return FVector::CrossProduct(FVector::UpVector, Fwd).GetSafeNormal(); }
@@ -337,6 +363,10 @@ int32 FS47Handling::Spawn(EKind Kind, const FVector& At, double YawRad, const FS
 	FRandomStream R(4701 + 31 * Items.Num());
 	FVector Scale = D.Half / 50.0;
 	uint32 Colour = D.Colour;
+	// GEAR-MESHES-20261114: the free model for the mug, the cigarette and the ashtray when this build has it; its box from its bounds
+	UStaticMesh* Free = Kind == EKind::Cup ? HandFree(HandCupModel) : Kind == EKind::Cigarette ? HandFree(HandCigModel) : Kind == EKind::Ashtray ? HandFree(HandTrayModel) : nullptr;
+	if (Free && Kind == EKind::Cup) Scale = (HandCupMax - HandCupMin) * .5 / 50.0;
+	if (Free && Kind == EKind::Ashtray) Scale = HandTrayHalf / 50.0;
 	if (Kind == EKind::Stone)
 	{
 		Scale *= FVector(R.FRandRange(.8f, 1.2f), R.FRandRange(.8f, 1.2f), R.FRandRange(.75f, 1.1f));
@@ -365,6 +395,8 @@ int32 FS47Handling::Spawn(EKind Kind, const FVector& At, double YawRad, const FS
 	C->SetWorldScale3D(Scale);
 	It.Half = Scale * 50.0;
 	It.Scale0 = Scale;
+	It.bModel = Free != nullptr;
+	if (It.bModel) C->SetHiddenInGame(true); // only its box: for the hand, the throw and the eye's ray
 	// the parts that make it read as what it is, riding on it (no collision of their own)
 	auto Part = [&](UStaticMesh* PMesh, const FVector& Rel, const FVector& RelScale, uint32 Hex, float Rough)
 	{
@@ -378,6 +410,26 @@ int32 FS47Handling::Spawn(EKind Kind, const FVector& At, double YawRad, const FS
 		P->RegisterComponent();
 		P->SetRelativeLocation(Rel);
 		P->SetRelativeScale3D(RelScale);
+		It.Parts.Add(P);
+	};
+	// GEAR-MESHES-20261114: a part placed in the thing's own centimetres (from its middle) and sized in them, whatever its box's scale
+	auto PartCm = [&](UStaticMesh* PMesh, const FVector& OffCm, const FVector& SizeCm, uint32 Hex, float Rough)
+	{
+		Part(PMesh, OffCm / Scale, SizeCm / 100.0 / Scale, Hex, Rough);
+	};
+	// a free model riding on it, turned about its up only (so that the box's uneven scale does not shear it)
+	auto ModelPart = [&](UStaticMesh* PMesh, const FVector& OffCm, double YawRad)
+	{
+		auto* P = NewObject<UStaticMeshComponent>(W);
+		P->SetMobility(EComponentMobility::Movable);
+		P->SetStaticMesh(PMesh);
+		P->SetCollisionEnabled(ECollisionEnabled::NoCollision);
+		P->SetCastShadow(true);
+		P->SetupAttachment(C);
+		P->RegisterComponent();
+		P->SetRelativeLocation(OffCm / Scale);
+		P->SetRelativeRotation(FQuat(FVector::UpVector, YawRad));
+		P->SetRelativeScale3D(FVector::OneVector / Scale);
 		It.Parts.Add(P);
 	};
 	if (Kind == EKind::Crate)
@@ -397,6 +449,14 @@ int32 FS47Handling::Spawn(EKind Kind, const FVector& At, double YawRad, const FS
 		Part(Cyl, FVector(0, 0, -4), FVector(1.02, 1.02, .55), 0x7d2b22, .7f);    // a plain red paper band, no brand
 		Part(Cyl, FVector(0, 0, 50), FVector(.96, .96, .02), 0x5c5c58, .35f);    // the rim of the open top
 	}
+	else if (Kind == EKind::Cup && Free)
+	{
+		// the free model, its base on the box's bottom; the coffee in its rim (ShowCoffee)
+		const FVector Mid = (HandCupMin + HandCupMax) * .5;
+		ModelPart(Free, -Mid, 0);
+		CoffeePart = It.Parts.Num();
+		PartCm(Cyl, HandCupRim - Mid, FVector(HandCupRimCm, HandCupRimCm, .1), 0x24140a, .12f);
+	}
 	else if (Kind == EKind::Cup)
 	{
 		// VISIBLE-GEAR-20261114: SARO's mug, as the web's (ControlRoom.ts): white, SARO in brown round it, the handle on its side,
@@ -410,28 +470,57 @@ int32 FS47Handling::Spawn(EKind Kind, const FVector& At, double YawRad, const FS
 	}
 	else if (Kind == EKind::Cigarette)
 	{
-		// the filter at one end, the coal at the other (its glow set by StepSmoke), a little ash on it
-		Part(Cyl, FVector(0, 0, -36), FVector(1.04, 1.04, .28), 0xc8965a, .7f);
-		Part(Cyl, FVector(0, 0, 47), FVector(1.0, 1.0, .05), 0x8a8580, .95f);
+		// the filter at one end (the basic shape's; the model has its own), the coal at the other: a short glowing piece a little
+		// wider than the paper, so that it is seen from the side as well as end on (its glow set by StepSmoke)
+		if (!Free) Part(Cyl, FVector(0, 0, -36), FVector(1.04, 1.04, .28), 0xc8965a, .7f);
 		auto* P = NewObject<UStaticMeshComponent>(W);
 		P->SetMobility(EComponentMobility::Movable); P->SetStaticMesh(Cyl);
-		auto* Glow = Mat(0x2a1a12, .9f);
-		Glow->SetVectorParameterValue(TEXT("Emissive"), S47Three::Hex(0xff5a1e));
+		auto* Glow = Mat(0x3a1408, .9f);
+		Glow->SetVectorParameterValue(TEXT("Emissive"), S47Three::Hex(0xff4a12));
 		P->SetMaterial(0, Glow); Coal = Glow;
 		P->SetCollisionEnabled(ECollisionEnabled::NoCollision); P->SetCastShadow(false);
 		P->SetupAttachment(C); P->RegisterComponent();
-		P->SetRelativeLocation(FVector(0, 0, 51)); P->SetRelativeScale3D(FVector(.98, .98, .04));
+		P->SetRelativeLocation(FVector(0, 0, 45)); P->SetRelativeScale3D(FVector(1.2, 1.2, .12));
 		It.Parts.Add(P);
+	}
+	else if (Kind == EKind::Ashtray && Free)
+	{
+		// the free ashtray; the ash in it after the first cigarette, the ends (bent and straight), the brown pack beside it while there
+		// are cigarettes in it (ShowStubs)
+		ModelPart(Free, FVector(0, 0, -HandTrayHalf.Z), 0);
+		if (UStaticMesh* Ash = HandFree(HandAshModel)) { TrayAsh = It.Parts.Num(); ModelPart(Ash, FVector(0, 0, -HandTrayHalf.Z + .5), .7); }
+		UStaticMesh* Bent = HandFree(HandBentModel);
+		UStaticMesh* Straight = HandFree(HandStubModel);
+		TrayStub0 = It.Parts.Num();
+		for (int32 S = 0; S < HandTrayShown; ++S)
+		{
+			const double A = S * 2.4;
+			UStaticMesh* End = S % 2 ? (Straight ? Straight : Bent) : (Bent ? Bent : Straight);
+			if (End) ModelPart(End, FVector(FMath::Cos(A) * 2.3, FMath::Sin(A) * 2.3, -HandTrayHalf.Z + .9), A + 1.2);
+			else PartCm(Cube, FVector(FMath::Cos(A) * 2.3, FMath::Sin(A) * 2.3, .2), FVector(.8, 3.2, .8), 0xe8e4da, .8f);
+		}
+		if (UStaticMesh* Pack = HandFree(HandPackModel)) { TrayPack = It.Parts.Num(); ModelPart(Pack, FVector(10.5, 2.5, -HandTrayHalf.Z), .45); }
 	}
 	else if (Kind == EKind::Ashtray)
 	{
 		// a heavy amber glass dish: its well darker, and the ends in it (ShowStubs: as many as there are, up to HandTrayShown)
 		Part(Cyl, FVector(0, 0, 46), FVector(.72, .72, .1), 0x2e231a, .2f);
+		TrayStub0 = It.Parts.Num();
 		for (int32 S = 0; S < HandTrayShown; ++S)
 		{
 			const double A = S * 2.4;
 			Part(Cube, FVector(FMath::Cos(A) * 28, FMath::Sin(A) * 28, 58), FVector(.07, .32, .35), S % 2 ? 0xc8965a : 0xe8e4da, .8f);
 		}
+	}
+	// the cigarette's own model moves with it, turned to lie along its box (Apply): attached to the world, not to the box
+	if (Kind == EKind::Cigarette && Free)
+	{
+		auto* Mdl = NewObject<UStaticMeshComponent>(W);
+		Mdl->SetMobility(EComponentMobility::Movable); Mdl->SetStaticMesh(Free);
+		Mdl->SetCollisionEnabled(ECollisionEnabled::NoCollision); Mdl->SetCastShadow(false);
+		Mdl->SetupAttachment(W->GetRootComponent()); Mdl->RegisterComponent();
+		It.Model = Mdl;
+		CigaretteModel(It, false);
 	}
 	It.Comp = C;
 	It.Node = W->AdoptNode(C, INDEX_NONE, It.Id);
@@ -508,7 +597,7 @@ void FS47Handling::AddUse(int32 Index)
 			const bool bPack = Fw && Fw->InventoryCount(TEXT("cigarettes")) > 0;
 			const TCHAR* Ends = Stubs <= 0 ? TEXT("Empty, rinsed by somebody on the day shift.") : Stubs == 1 ? TEXT("One end in it, mine.") : Stubs < 8 ? TEXT("A few ends in it, mine.") : TEXT("Full of my ends. Somebody will say something.");
 			return FString::Printf(TEXT("A heavy glass ashtray on the step by the fire exit. %s %s"), Ends,
-				bPack ? TEXT("The pack is in my jacket, the lighter with it.") : TEXT("My pack is empty. The gas station in Caliche sells them."));
+				bPack ? TEXT("My pack lies beside it, the lighter on it.") : TEXT("No pack here. The gas station in Caliche sells them."));
 		}
 		case EKind::Can: return TEXT("A coffee can with the label half off, a few cigarette ends in the bottom. Thrown, it would make a racket.");
 		case EKind::Box: return TEXT("A carton of spare chart paper, taped shut. Light enough to carry in both arms.");
@@ -558,6 +647,21 @@ void FS47Handling::Collide(FItem& It, bool bWorld) const
 void FS47Handling::Apply(FItem& It) const
 {
 	if (UStaticMeshComponent* C = It.Comp.Get()) C->SetWorldLocationAndRotation(It.Loc, It.Q, false, nullptr, ETeleportType::TeleportPhysics);
+	if (UStaticMeshComponent* Mdl = It.Model.Get()) Mdl->SetWorldTransform(It.ModelRel * FTransform(It.Q, It.Loc));
+}
+
+// GEAR-MESHES-20261114: the cigarette's model (whole, or its end), lying along the box's up, its middle at the box's middle; the coal
+// at the box's top end
+void FS47Handling::CigaretteModel(FItem& It, bool bEnd)
+{
+	UStaticMeshComponent* Mdl = It.Model.Get();
+	if (!Mdl) return;
+	UStaticMesh* Mesh = bEnd ? HandFree(HandStubModel) : HandFree(HandCigModel);
+	if (Mesh && Mdl->GetStaticMesh() != Mesh) Mdl->SetStaticMesh(Mesh);
+	const bool bStub = bEnd && Mesh;
+	const FQuat Along = FQuat::FindBetweenNormals((bStub ? HandStubAxis : HandCigAxis).GetSafeNormal(), FVector::UpVector);
+	It.ModelRel = FTransform(Along, -Along.RotateVector(bStub ? HandStubMid : HandCigMid));
+	Apply(It);
 }
 
 void FS47Handling::Show(FItem& It)
@@ -567,6 +671,7 @@ void FS47Handling::Show(FItem& It)
 	const bool bHere = It.State == EState::Held || It.Area == M->Web->Area();
 	// VISIBLE-GEAR-20261114: the field camera raised takes what is in the hand out of the picture (S47HeldView); it is still held
 	const bool bDrawn = bHere && !(It.State == EState::Held && (bHideHand || bTooClose));
+	if (UStaticMeshComponent* Mdl = It.Model.Get(); Mdl && Mdl->IsVisible() != bDrawn) Mdl->SetVisibility(bDrawn);
 	if (C->IsVisible() != bDrawn)
 	{
 		C->SetVisibility(bDrawn, true);
@@ -655,7 +760,7 @@ void FS47Handling::Begin(const TSharedPtr<FJsonObject>& Saved)
 	if (Items.ContainsByPredicate([](const FItem& It) { return !It.Comp.IsValid(); }))
 	{
 		Items.Reset(); bBuilt = false; bPutAdded = false; StoneCount = 0;
-		CupIndex = CigIndex = TrayIndex = CoffeePart = MugNode = -1; bHidMug = false; Coal.Reset();
+		CupIndex = CigIndex = TrayIndex = CoffeePart = MugNode = TrayAsh = TrayStub0 = TrayPack = -1; bHidMug = false; Coal.Reset();
 	}
 	Held = -1; bDown = bPressTaken = false; DownFor = 0;
 	// what was moved goes back where it lives; a stone off the ground goes back to being the ground
@@ -706,7 +811,11 @@ void FS47Handling::Stop()
 	PocketItems.Reset(); bPocketPos = false;
 	bLit = false; PauseStill = 0;
 	if (!Live()) { bHidMug = false; return; }
-	for (FItem& It : Items) if (UStaticMeshComponent* C = It.Comp.Get()) { C->SetVisibility(false, true); C->SetCollisionEnabled(ECollisionEnabled::NoCollision); }
+	for (FItem& It : Items)
+	{
+		if (UStaticMeshComponent* C = It.Comp.Get()) { C->SetVisibility(false, true); C->SetCollisionEnabled(ECollisionEnabled::NoCollision); }
+		if (UStaticMeshComponent* Mdl = It.Model.Get()) Mdl->SetVisibility(false);
+	}
 	// a Story night after this has the web's mug on the desk again
 	if (bHidMug && MugNode >= 0) M->Web->SetMugAway(false);
 	bHidMug = false;
@@ -1154,7 +1263,7 @@ void FS47Handling::StepHeld(FItem& It, double Dt)
 	const double Roll = FMath::Clamp(FVector::DotProduct(Acc, Right) * .0016, -14.0, 14.0);
 	FQuat Want = FRotator(bArms ? Roll : Pitch, Yaw, bArms ? -Pitch : Roll).Quaternion();
 	// VISIBLE-GEAR-20261114: the mug upright with its handle toward the hand; a cigarette pointing out ahead and a little in, its coal away
-	if (It.Kind == EKind::Cup) Want = FRotator(Pitch, Yaw + 30.0, Roll).Quaternion();
+	if (It.Kind == EKind::Cup) Want = FRotator(Pitch, Yaw + (It.bModel ? 120.0 - HandCupHandleDeg : 30.0), Roll).Quaternion();
 	else if (It.Kind == EKind::Cigarette) Want = FRotator(Pitch - 78.0, Yaw - 18.0, Roll).Quaternion();
 	It.Q = FQuat::Slerp(It.Q, Want, float(FMath::Min(1.0, Dt * W0 * .55))).GetNormalized();
 	It.Area = M->Web->Area();
@@ -1270,9 +1379,13 @@ void FS47Handling::ShowStubs()
 	FItem& It = Items[TrayIndex];
 	UStaticMeshComponent* C = It.Comp.Get();
 	const bool bShown = C && C->IsVisible();
-	// the parts after the well are the ends, one each, as many as there are
-	for (int32 I = 1; I < It.Parts.Num(); ++I)
-		if (UStaticMeshComponent* P = It.Parts[I].Get()) { const bool bOn = bShown && I <= Stubs; if (P->IsVisible() != bOn) P->SetVisibility(bOn); }
+	// the ends, one each, as many as there are; the ash after the first; the pack beside it while there are cigarettes in SARO's stock
+	const FS47FreeformWorld* Fw = M && M->Freeform ? M->Freeform->Field.Get() : nullptr;
+	const bool bPack = Fw && Fw->InventoryCount(TEXT("cigarettes")) > 0;
+	auto Set = [&It](int32 I, bool bOn) { if (It.Parts.IsValidIndex(I)) if (UStaticMeshComponent* P = It.Parts[I].Get(); P && P->IsVisible() != bOn) P->SetVisibility(bOn); };
+	for (int32 S = 0; S < HandTrayShown && TrayStub0 >= 0; ++S) Set(TrayStub0 + S, bShown && S < Stubs);
+	Set(TrayAsh, bShown && Stubs > 0);
+	Set(TrayPack, bShown && bPack);
 }
 
 void FS47Handling::PollMug(double Dt)
@@ -1386,6 +1499,7 @@ bool FS47Handling::LightCigarette(bool bFree)
 	// a whole one again (the last was smoked down to its end)
 	It.Half = It.Scale0 * 50.0;
 	if (UStaticMeshComponent* C = It.Comp.Get()) C->SetWorldScale3D(It.Scale0);
+	CigaretteModel(It, false);
 	It.State = EState::Rest; It.Area = M->Web->Area(); It.Vel = It.Spin = FVector::ZeroVector; It.Loc = S47Three::ToUE(Hand);
 	Collide(It, true); Apply(It); Show(It);
 	if (!PickUp(CigIndex)) return false;
@@ -1426,17 +1540,19 @@ void FS47Handling::StepSmoke(double Dt)
 	{
 		// smoked down to the filter: an end, shorter, its coal out
 		bLit = false;
-		const FVector Short = It.Scale0 * FVector(1, 1, .35);
+		const FVector Short = It.Scale0 * FVector(1, 1, HandEndShort);
 		It.Half = Short * 50.0;
 		if (UStaticMeshComponent* C = It.Comp.Get()) C->SetWorldScale3D(Short);
+		CigaretteModel(It, true);
 		UE_LOG(LogS47Handling, Display, TEXT("S47: handling: the cigarette is smoked down to its end"));
 	}
 	if (UMaterialInstanceDynamic* Mid = Coal.Get())
 	{
 		const double Glow = bLit ? CoalGlow(Burn, DrawLeft) : 0.0;
 		const bool bFlame = bLit && FlameLeft > 0;
-		Mid->SetVectorParameterValue(TEXT("Emissive"), S47Three::Hex(bFlame ? 0xffc46a : 0xff5a1e));
-		Mid->SetScalarParameterValue(TEXT("EmissivePower"), float(bFlame ? 40.0 * FlameLeft / .7 + 20.0 * Glow : 22.0 * Glow));
+		Mid->SetVectorParameterValue(TEXT("Emissive"), S47Three::Hex(bFlame ? 0xffc46a : 0xff4a12));
+		// (a coal is small: it must be bright to read in the picture, at a draw brighter still)
+		Mid->SetScalarParameterValue(TEXT("EmissivePower"), float(bFlame ? 140.0 * FlameLeft / .7 + 60.0 * Glow : 90.0 * Glow));
 	}
 }
 

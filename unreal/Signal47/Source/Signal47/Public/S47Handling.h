@@ -174,6 +174,10 @@ private:
 	{
 		EKind Kind = EKind::Stone;
 		FVector Scale0 = FVector::OneVector; // as made (a cigarette's end is shorter)
+		// GEAR-MESHES-20261114: a free model drawn for it (the basic shape then only its box, hidden in game): moved with it (Apply)
+		TWeakObjectPtr<UStaticMeshComponent> Model;
+		FTransform ModelRel = FTransform::Identity;
+		bool bModel = false;
 		FString Id, Area;
 		TWeakObjectPtr<UStaticMeshComponent> Comp;
 		TArray<TWeakObjectPtr<UStaticMeshComponent>> Parts;
@@ -206,6 +210,7 @@ private:
 	// VISIBLE-GEAR-20261114
 	int32 CupIndex = -1, CigIndex = -1, TrayIndex = -1, CoffeePart = -1, MugNode = -1, MugSeen = -1, Stubs = 0;
 	int32 SavedStubs = 0;
+	int32 TrayAsh = -1, TrayStub0 = -1, TrayPack = -1; // the ashtray's parts: the ash, the first of the ends, the pack beside it
 	TOptional<FVector4> SavedMug; // three: the bottom's x, y, z and the yaw
 	double SavedPoured = -1, MugPoured = -1, MugPoll = 0, SinceRun = 1e9, RunFor = 0, LitAt = -1, DrawLeft = 0, FlameLeft = 0, PauseStill = 0;
 	bool bTooClose = false;
@@ -225,6 +230,7 @@ private:
 	bool Drink();
 	void MugInHand();
 	void Place(FItem& It, const FVector& BottomThree, double YawRad);
+	void CigaretteModel(FItem& It, bool bEnd);
 
 	bool Live() const;
 	void Build();
