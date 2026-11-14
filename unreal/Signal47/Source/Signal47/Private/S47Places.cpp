@@ -1,6 +1,7 @@
 #include "S47Places.h"
 #include "S47LandWindmill.h"
 #include "S47LandLineShack.h"
+#include "S47LandMine.h"
 #include "S47Audio.h"
 #include "S47Calm.h"
 #include "S47Balloon.h"
@@ -420,6 +421,7 @@ bool FS47Places::Build()
   // LAND-PLACES-LINESHACK-20261114: the same for the line shack's four shapes (S47LandLineShack draws the model and tells
   // S47LandPlaceFixes its box and window, so the lamp, the lights and the walk boxes go by it)
   const bool bShackModel=FString(D.Id)==TEXT("shack")&&S47LandLineShack::Available();
+  const bool bMineModel=FString(D.Id)==TEXT("mine")&&S47LandMine::Available();   // LAND-PLACES-MINE-20261114: the mine's seven shapes, the same way
   for(int32 Index=0;Index<Shapes.Num();++Index)
   {
    const FPart& P=Shapes[Index];
@@ -448,8 +450,10 @@ bool FS47Places::Build()
     const FS47Obj More=M->Web->ObjAt(M->Web->AdoptNode(C,bSaro?SaroRoot:RoadRoot,Name));if(More)M->Web->MarkUsable(More.I,UseId(D.Id));
    }
    if((bMillModel&&(Index<8||(B.TraceFrom>=0&&Index>=B.TraceFrom&&Index<B.TraceFrom+5)))||bShackModel){C->SetHiddenInGame(true);C->SetCastShadow(false);C->SetCollisionEnabled(ECollisionEnabled::NoCollision);}
+   if(bMineModel){C->SetHiddenInGame(true);C->SetCastShadow(false);C->SetCollisionEnabled(ECollisionEnabled::NoCollision);}
    B.Parts.Add(C);B.Local.Add(P.At);
   }
+  if(bMineModel){UE_LOG(LogTemp,Display,TEXT("S47: place mine: its basic shapes are hidden, the model stands there (S47LandMine)"));}
   if(bMillModel){UE_LOG(LogTemp,Display,TEXT("S47: place windmill: its basic shapes are hidden, the model stands there (S47LandWindmill)"));}
   if(bShackModel){UE_LOG(LogTemp,Display,TEXT("S47: place shack: its basic shapes are hidden, the model stands there (S47LandLineShack)"));}
   if(B.Hit)
