@@ -473,6 +473,8 @@ void FS47Handling::AddUse(int32 Index)
 			if (Items.IsValidIndex(Held) && Items[Held].Kind == EKind::Cigarette) return bLit ? TEXT("Put the cigarette out in the ashtray") : TEXT("Drop the end in the ashtray");
 			const FS47FreeformWorld* Fw = M->Freeform ? M->Freeform->Field.Get() : nullptr;
 			if (!Holding() && Fw && Fw->InventoryCount(TEXT("cigarettes")) > 0) return TEXT("Light a cigarette");
+			// DISCOVER-20261114: with no pack the ashtray still says what it is for and where a pack is had (Use: the empty pack's toast)
+			if (!Holding() && Fw) return NoPackLabel();
 			return FString();
 		}
 		if (!Guard.IsValid() || !M || !M->IsFreeform() || !Items.IsValidIndex(Index) || Holding() || Items[Index].State != EState::Rest) return FString();

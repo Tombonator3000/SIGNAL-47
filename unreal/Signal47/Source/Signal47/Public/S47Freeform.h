@@ -199,6 +199,32 @@ public:
  FString PulsePacketLine(const FJob& J) const;
  // Each frame: the walkie near the rig, the click under the printer, the late card held for field work.
  void StepPulse(double Dt);
+ // DISCOVER-20261114 (S47FreeformDiscover.cpp; a reader followed a new player through Freeform and found the new systems could not
+ // be found): each says itself once. StepDiscover: the first time within JarsReach of a field source with an empty jar to fill, one
+ // thought with the kit's key (JarsThought). SettledPay: a cause put right (the lead seated, the rig unclipped) pays once a source as
+ // the kind "settled" (SettlePulse; SettledLine is OPS's line in the notebook). NoteGeigerOpen: the first field record that opens the
+ // Geiger tube on OPS's list says what a counter is built from (RecordEvidence; Dale over the walkie when he hears, a toast always).
+ // PauseEased: the stress the pause brought down through the narrower view's mark, a thought at most once a night (FS47Stress).
+ // Discovered: the ones said ("jars", "geiger"), saved as "discovered"; PauseEasedNight: saved as "pauseEased". Both optional.
+ static constexpr double JarsReach=40;
+ static constexpr int32 SettledPay=6;
+ void StepDiscover(double Dt);
+ void NoteGeigerOpen(const FString& Id);
+ bool PauseEased();
+ bool Discovered(const TCHAR* Key) const{return DiscoveredSaid.Contains(Key);}
+ static FString JarsThought(const FString& KeyLabel);
+ static FString SettledLine(FS47FieldSources::ECause Cause,int32 Code);
+ static FString GeigerPartsLine();
+ static FString GeigerPartsDale();
+ static FString PauseThought();
+ static TArray<FString> DiscoverWords(); // every word of these (the lint), the notebook's sample row and the ashtray's prompt with them
+ static bool DiscoverSelfTest(TArray<FString>& Lines);
+ TSet<FString> DiscoveredSaid;
+ FString SettledSaid; // the last SettledLine, until the finder's toast takes it (TakeSettledLine)
+ FString TakeSettledLine(){FString Out=MoveTemp(SettledSaid);SettledSaid.Reset();return Out;}
+ int32 PauseEasedNight=0;
+ double DiscoverIn=0;
+ bool JarsToFill() const; // an empty jar (or a bag) for the next sample, as TakeSampleAt would find it
  // LATE-CARD (Tom 14 November, point 3): the night watch held for field work. FieldWorkHolds: a source of tonight is a field
  // investigation under way now (FS47FieldSources::HoldsFieldWork, with the player's place). A night watch card not begun, of tonight,
  // is held (FJob::bHeldLate, saved "heldLate") once that is true while its window is open; held, it shuts at NightWatchHeldCloses

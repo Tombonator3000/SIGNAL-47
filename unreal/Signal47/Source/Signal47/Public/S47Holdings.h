@@ -43,7 +43,9 @@ namespace S47Holdings
   bool bTankLow=false;        // the truck's tank low: the fuel cans are usable now
   TArray<FString> Wanted;     // stock ids a repair under way or the kit's state wants (the next branch's relay, the feeder's fuse,
                               // fuel for a low tank): said under AT SARO even when there are none («Compatible relays: none»)
+                              // DISCOVER-20261114: "plaster" here (Freeform's stock live) says under FIELD CASE where it is sold (NoPlasterLine)
  };
+ SIGNAL47_API FString NoPlasterLine(); // «No plaster (Caliche Feed & Hardware, 7 AM to 6 PM)»
  SIGNAL47_API TArray<FGroup> Gather(const FInput& In);
  // The jar line, «6 jars: 2 full (ring soil, the windmill, night 4; hair, the dry wash, night 5), 4 empty»; empty when no jar.
  SIGNAL47_API FString JarsLine(const TArray<FJar>& Carried,int32 Empty);

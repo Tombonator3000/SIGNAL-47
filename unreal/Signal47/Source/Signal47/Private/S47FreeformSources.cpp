@@ -218,8 +218,13 @@ bool FS47FreeformSession::SettlePulse(FS47FieldSources::ECause Cause,const FStri
  const FString Id=S->Id;
  if(!FieldSources.Settle(Id,WorldClock))return false;
  SourceLink(Id,TEXT("trace"),Cause==FS47FieldSources::ECause::Equipment?TEXT("the feed cable"):TEXT("the rig"));
+ // DISCOVER-20261114: a cause put right pays once a source, as the kind "settled" (EarnFieldFor: under the week's cap), and OPS's line
+ // goes on the record and, through TakeSettledLine, on the finder's toast (FS47Places::UseRig, the lead under the printer)
+ EFieldPay Why=EFieldPay::Paid;
+ const int32 Paid=EarnFieldFor(SettledPay,TEXT("cause settled"),Id,TEXT("settled"),&Why);
+ SettledSaid=SettledLine(Cause,Paid>0?Paid:Why==EFieldPay::Before?-1:-2);
  // a record of the station's own: what was found, in plain words (never what it was), and when (never "pulse-review", which opens line 0)
- RecordEvidence(FString::Printf(TEXT("pulse-%s-d%d"),Cause==FS47FieldSources::ECause::Equipment?TEXT("cable"):TEXT("rig"),DayNumber),Words);
+ RecordEvidence(FString::Printf(TEXT("pulse-%s-d%d"),Cause==FS47FieldSources::ECause::Equipment?TEXT("cable"):TEXT("rig"),DayNumber),Words+TEXT(" ")+SettledSaid);
  UE_LOG(LogTemp,Display,TEXT("S47: extra pulse source %s (%s) settled by the player"),*Id,FS47FieldSources::CauseName(Cause));
  Changed();
  return true;

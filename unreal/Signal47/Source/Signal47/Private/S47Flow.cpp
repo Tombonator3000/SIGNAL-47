@@ -2942,6 +2942,7 @@ TArray<FS47KitItem> US47Flow::KitItems() const
 		for (const FS47ArrayWear::FNeed& Need : Next->Needs) if (F->InventoryCount(Need.Item) < Need.Count) In.Wanted.AddUnique(Need.Item);
 	if (F->FeederIsolated()) In.Wanted.AddUnique(TEXT("fuse"));
 	if (bTankLow) In.Wanted.AddUnique(TEXT("fuel"));
+	if (F->StockLive()) In.Wanted.AddUnique(TEXT("plaster")); // DISCOVER-20261114: no plaster in the case says where it is sold
 	// the drawings and tags stay with their things; the rest is the table's
 	TMap<FString, FS47KitItem> Drawn;
 	for (int32 I = 0; I < Kit.Num(); ++I) Drawn.Add(Meta[I].Id, Kit[I]);

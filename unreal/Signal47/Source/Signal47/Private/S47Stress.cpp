@@ -76,6 +76,11 @@ double FS47Stress::PauseEase(const FS47StressIn& In, double To)
 	return bOver && FMath::IsFinite(In.PauseSeconds) && In.PauseSeconds >= PauseAfter ? PauseFactor : 1.0;
 }
 
+bool FS47Stress::PauseEased(double Was, double Now, double Ease)
+{
+	return Ease > 1 && FMath::IsFinite(Was) && FMath::IsFinite(Now) && Was >= S47StressLocal::FovFrom && Now < S47StressLocal::FovFrom;
+}
+
 double FS47Stress::VignetteAlpha(double Strain)
 {
 	return 0.72 * FMath::SmoothStep(S47StressLocal::EdgeFrom, 1.0, Strain);
@@ -181,6 +186,8 @@ void FS47Stress::Step(double Dt)
 		S = FMath::Clamp(Advance(S, To, Dt, Inputs.bSafe && Inputs.Danger <= 0.02 && Inputs.Presence <= 0, Inputs.Tired, Ease), 0.0, 1.0);
 		if (bLog && Ease > 1 && !bPauseLogged) UE_LOG(LogS47Stress, Display, TEXT("S47: stress pause: falling %.0f times as fast (%.2f toward %.2f)"), Ease, S, To);
 		bPauseLogged = Ease > 1;
+		// DISCOVER-20261114: the pause made itself felt (the view widens again): a thought of the player's own, at most once a night
+		if (PauseEased(Was, S, Ease) && M->IsFreeform() && M->Freeform) M->Freeform->PauseEased();
 		if (bLog && (int32(Was * 10) != int32(S * 10)))
 		{
 			UE_LOG(LogS47Stress, Display, TEXT("S47: stress %.2f (danger %.2f, presence %.2f, dark %d, hush %d, taken %d, safe %d)"), S, Inputs.Danger, Inputs.Presence, Inputs.bDark, Inputs.bHush, Inputs.bTaken, Inputs.bSafe);
@@ -293,6 +300,9 @@ bool FS47Stress::SelfTest(TArray<FString>& Lines)
 		while (BreathGap(A) > 0 || FovScaleOf(A) < 1) { A = Advance(A, To, .25, false, 0, PauseFactor); ++Na; if (Na > 10000) break; }
 		while (BreathGap(B) > 0 || FovScaleOf(B) < 1) { B = Advance(B, To, .25, false, 0); ++Nb; if (Nb > 10000) break; }
 		Check(Na * .25 < Nb * .25 * .6 && Na * .25 > 20, TEXT("pause: the breathing and the view settle in about half the time (nothing is done at once)"));
+		// DISCOVER-20261114: the thought comes as the pause takes it down through the narrower view's mark, not otherwise
+		Check(PauseEased(.36, .34, PauseFactor) && !PauseEased(.36, .34, 1) && !PauseEased(.34, .30, PauseFactor) && !PauseEased(.5, .4, PauseFactor) && !PauseEased(.3, .4, PauseFactor),
+			TEXT("DISCOVER: the pause is felt once it brings the strain down through 0.35, with the pause only"));
 	}
 	double Down = 1; int32 Steps = 0;
 	while (Down > 0.05 && Steps < 100000) { Down = Advance(Down, 0.0, 0.5, true); ++Steps; }

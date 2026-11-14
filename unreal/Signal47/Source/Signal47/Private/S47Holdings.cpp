@@ -180,6 +180,7 @@ FString JarsLine(const TArray<FJar>& Carried,int32 Empty)
  if(Empty>0)Out+=FString::Printf(TEXT(", %d empty"),Empty);
  return Out;
 }
+FString NoPlasterLine(){return TEXT("No plaster (Caliche Feed & Hardware, 7 AM to 6 PM)");}
 
 TArray<FGroup> Gather(const FInput& In)
 {
@@ -233,6 +234,7 @@ TArray<FGroup> Gather(const FInput& In)
  }
  // The field case's supplies.
  if(const int32 N=Stock(TEXT("plaster")))Add(TEXT("plaster"),FString::Printf(TEXT("enough for %s"),*Plural(N,TEXT("cast"),TEXT("casts"))),In.bOut&&In.CastRoom>0);
+ else if(In.Wanted.Contains(TEXT("plaster")))Add(TEXT("plaster"),NoPlasterLine(),false); // DISCOVER-20261114: where a bag is had
  if(const int32 N=Stock(TEXT("bags")))Add(TEXT("bags"),Plural(N,TEXT("bag"),TEXT("bags")),In.bOut);
  if(const int32 N=Stock(TEXT("flagging")))Add(TEXT("flagging"),Plural(N,TEXT("roll"),TEXT("rolls")),In.bOut);
  if(const int32 N=Stock(TEXT("gloves")))Add(TEXT("gloves"),Plural(N,TEXT("pair"),TEXT("pairs")),false);
@@ -312,6 +314,16 @@ bool SelfTest(TArray<FString>& Lines)
   const FLine* Relay=LineOf(Group(Want,EWhere::Saro),TEXT("relay"));
   Check(Relay&&Relay->Name==TEXT("Compatible relays")&&Relay->Line==TEXT("none")&&LineOf(Group(Want,EWhere::Saro),TEXT("fuse"))&&!LineOf(Group(Want,EWhere::Saro),TEXT("donor")),
    TEXT("what a repair wants and there is none of is said: «Compatible relays: none»"));
+  // DISCOVER-20261114: with Freeform's stock live, no plaster is said under FIELD CASE with where and when it is sold
+  Check(!LineOf(Group(Want,EWhere::FieldCase),TEXT("plaster")),TEXT("DISCOVER: no plaster line unless the caller asks for it"));
+  In.Wanted.Add(TEXT("plaster"));
+  const TArray<FGroup> NoneGs=Gather(In);
+  const FLine* None=LineOf(Group(NoneGs,EWhere::FieldCase),TEXT("plaster"));
+  Check(None&&None->Line==NoPlasterLine()&&!None->bNow&&!LineOf(Group(NoneGs,EWhere::Saro),TEXT("plaster")),TEXT("DISCOVER: «No plaster (Caliche Feed & Hardware, 7 AM to 6 PM)» under FIELD CASE"),None?None->Line:FString());
+  In.Stock.Add(TEXT("plaster"),1);
+  const TArray<FGroup> SomeGs=Gather(In);
+  const FLine* Some=LineOf(Group(SomeGs,EWhere::FieldCase),TEXT("plaster"));
+  Check(Some&&Some->Line==TEXT("enough for 1 cast"),TEXT("DISCOVER: with plaster in the case its line is as before"),Some?Some->Line:FString());
  }
  { // the case and the stores, full
   using namespace S47Samples;

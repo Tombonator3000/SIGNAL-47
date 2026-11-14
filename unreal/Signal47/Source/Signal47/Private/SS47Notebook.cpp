@@ -12,6 +12,7 @@
 #include "Rendering/SlateRenderer.h"
 #include "S47GameStyle.h"
 #include "S47Freeform.h"
+#include "S47FieldSamples.h"
 #include "S47Holdings.h"
 #include "S47FreeformCases.h"
 #include "S47Script.h"
@@ -270,7 +271,9 @@ namespace
 				{ KeysSaid(TEXT("channel")), TEXT("The walkie's channel: 1 is Dale's, 2 the service band, 3 nobody's.") },
 				// M7-HUD-20261109: the field recorder and the counter, carried as the walkie is (TAPE-20261108, GEIGER-20261108)
 				{ KeysSaid(TEXT("tape")), TEXT("The field recorder, once you carry it: start or stop recording.") },
-				{ KeysSaid(TEXT("counter")), TEXT("The Geiger counter, once you have built it: hold it up, or put it away.") } } };
+				{ KeysSaid(TEXT("counter")), TEXT("The Geiger counter, once you have built it: hold it up, or put it away.") },
+				// DISCOVER-20261114: the sample kit's key was on no page; its row is the kit's own help (S47Samples::KeyHelp)
+				{ KeysSaid(TEXT("sample")), S47Samples::KeyHelp() } } };
 			return { TEXT("Keyboard and mouse"), { Foot, Truck, Low } };
 		}
 		static const FCtlPage Phone = { TEXT("Phone and tablet"), {
