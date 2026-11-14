@@ -245,3 +245,17 @@ Tom: «Heretter kalles den Sideband.» Navnet gjelder det iMUSE-aktige musikksys
 - **FLARES er den tredje delen:** en mørk bunn som bare finnes inne i en hendelse, og høyst ett musikalsk slag per hendelse, valgt etter tidstrinnene (hint, glimt, fullt). Den milde BROKEN gjelder. FLARES tar over bunnen og treffet fra den kjøpte møtelyden når filene finnes: én eier per jobb, aldri to bunner eller to treff for samme hendelse.
 - **Lisens:** Tom bekreftet 13. november at Function Loops-lisensen tillater kommersiell bruk. Råfilene fra pakken legges aldri i Git og følger aldri med spillet; bare bakte og bearbeidede former gjør det.
 - **Grenser:** fargingen skal aldri dekke tale eller signallyder, og det skal finnes en innstilling for å skru den av.
+
+## Tom 14. november: feltundersøkelser med kilder
+
+Tom la fram [forslaget om randomiserte feltundersøkelser](../Design/World/FreeformFieldResearch/FORBEDRINGSFORSLAG.md), tre kritikere vurderte det ([kritikken](../Design/World/FreeformFieldResearch/KRITIKK_20261114.md)), og Tom bestemte dette. Gjelder Freeform; Story beholder sine forfattede hendelser.
+
+1. **Nærkontakt og bortføring før kl. 02: ja, sjelden.** Nærkontakt blir vanligere utover natta. Går spilleren tett på et aktivt fenomen tidlig, kan det oppdage og forfølge, med bortføring som mulig utfall. Alltid lesbare tegn og en mulighet til å trekke seg unna. Dette endrer tidsnivåene fra 9. november for Freeform.
+2. **Høyst ett farlig nærmøte per natt** som startverdi, på tvers av feltet og SARO. Fjerne lys, spor etter en landing og de små grå som nysgjerrig undersøker SARO kommer i tillegg. Går et besøk over i jakt eller bortføring, bruker det samme grense.
+3. **Jobbkortene er grunnlønna.** Det sene nattkortet blir fleksibelt når det kolliderer med en aktiv feltundersøkelse: det kan tas senere uten lønnstrekk. Rutinen består, og et ferskt spor kan følges.
+4. **Feltgrensa på $35 i uka står** i første spillprøve. Mål hva film og drivstoff koster i en vanlig feltuke, og hev grensa hvis et par gode undersøkelser tømmer potten. Betaling én gang per kilde og bevistype; avstand gir ingen bonus.
+5. **Første time:** én vanlig signaljobb, så ekstra puls som første avvik å følge. I første spillprøve er årsaken den lokale senderen ute, så hele turen prøves (bånd og peiling, feltmåling, oppføring, betaling). I vanlig Freeform trekkes årsaken mellom utstyrsfeil, sender og ukjent fenomen. Landing eller bortføring den første timen er mulig, ikke garantert.
+6. **Når et bilde teller som bevis** (erstatter «fotokrav per møte»): et møte kan arkiveres med lyd og observasjon uten bilde; et brukbart bilde fyller ut utseendet i oppslagsverket. Et bilde tatt før en bortføring teller hvis originalen er sikret.
+7. **Bevis er mer enn bilder:** prøver fra bakken, blod, rester og lignende, med opphav (sted, tid, kilde).
+8. **Peilinger:** én peiling per kilde, med et samlet tak (erstatter «høyst én utpeking per natt» fra 9. november).
+9. **Rekkefølge:** kritikkens trinn 1–3 først (kilderegister, ekstra puls med tre årsaker, betaling per kilde og bevis med fenomenoppføring). Samme avvik prøves med alle tre årsakene.
