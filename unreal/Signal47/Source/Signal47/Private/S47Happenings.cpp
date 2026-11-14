@@ -77,6 +77,7 @@
 #include "Misc/Paths.h"
 #include "NiagaraComponent.h"
 #include "S47StoryDirector.h"
+#include "S47PlasterCast.h"
 
 DEFINE_LOG_CATEGORY_STATIC(LogS47Happen,Log,All);
 
@@ -1870,6 +1871,44 @@ void FS47Happenings::PoseProp(FProp& P,const FVector& Foot,double Yaw,const FQua
  {
   const S47Hap::FDevilPuff D=S47Hap::DevilPuff(I,Yaw);
   F->SetWorldLocation(S47Three::ToUE(Foot+Tilt.RotateVector(D.At)));F->SetWorldScale3D(FVector(D.R/5.,D.R/5.,D.H/5.));
+ }
+}
+void FS47Happenings::CastGround(TArray<S47Cast::FGround>& Out) const
+{
+ // PLASTER-CAST-20261114: each site's ground where a print or a mark is laid (RoadTrackParts' prints, RingParts' feet; by the cows
+ // of CattleParts), turned with the site as PoseProp turns it
+ if(!M||!M->Freeform||!M->Web)return;
+ const double Clock=M->Freeform->Clock();
+ for(const FSite& S:Sites)
+ {
+  if(S.bDone||(S.Until>0&&Clock>=S.Until))continue;
+  FVector At;if(!WorldOf(S.X,S.Z,At))continue;
+  const FQuat Turn=S47Three::Euler(0,S.Yaw,0);
+  S47Cast::FGround G;G.Night=S.Night;G.Until=S.Until>0?S.Until:-1;G.Place=S.Title;
+  if(S.Kind==TEXT("roadtracks"))
+  {
+   const bool bLow=S.Variant==TEXT("low");
+   G.Ref=FString::Printf(TEXT("road_tracks_d%d"),S.Night);G.Kind=TEXT("road_glimpse");G.TagKey=G.Ref;
+   G.Who=bLow?S47Dossier::EKind::Low:S47Dossier::EKind::Tall;G.Shape=bLow?S47Cast::EShape::Low:S47Cast::EShape::Tall;
+   G.At=At+Turn.RotateVector(bLow?FVector(-.1,0,1.7):FVector(.13,0,1.45));
+  }
+  else if(S.Kind==TEXT("landing"))
+  {
+   if(S47HapRakedSite(M,S.Place,S.Night))continue;
+   // the nearest of the ring's four pressed feet (RingParts' Feet)
+   const FVector Feet[4]={FVector(-2.1,0,-1.8),FVector(2.1,0,-1.9),FVector(2.2,0,2.0),FVector(-2.0,0,2.1)};
+   const FVector Me=M->Player?M->Player->Pos:At;
+   FVector Best=At+Turn.RotateVector(Feet[0]);
+   for(const FVector& F:Feet){const FVector W=At+Turn.RotateVector(F);if(FVector2D::Distance(FVector2D(W.X,W.Z),FVector2D(Me.X,Me.Z))<FVector2D::Distance(FVector2D(Best.X,Best.Z),FVector2D(Me.X,Me.Z)))Best=W;}
+   G.Ref=FString::Printf(TEXT("landing_d%d"),S.Night);G.Kind=TEXT("landing");G.Shape=S47Cast::EShape::Pad;G.At=Best;
+  }
+  else if(S.Kind==TEXT("cattle"))
+  {
+   // their hoof prints in the trampled ground just outside the ring of cows (CattleParts stand at about 4.6 m; the prints have no prop)
+   G.Ref=FString::Printf(TEXT("cattle_ring_d%d"),S.Night);G.Kind=TEXT("cattle_ring");G.Shape=S47Cast::EShape::Hoof;G.At=At+Turn.RotateVector(FVector(6.2,0,1.3));
+  }
+  else continue;
+  Out.Add(G);
  }
 }
 void FS47Happenings::PhotoSubjects(TArray<FPhotoSubject>& Out) const

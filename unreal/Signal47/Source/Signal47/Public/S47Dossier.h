@@ -227,7 +227,8 @@ namespace S47Dossier
  // ---------- FIELD-SOURCES-20261114 trinn 3: the phenomenon's entry ----------
  // The entry's head ("FROM ONE PLACE AND NIGHT / NIGHT 03 / THE DRY WASH") and a row of it ("SAMPLE      JAR 2 / ..."): What one of
  // EntryWhat's words. A photograph whose original was lost in the light, on the file's sheet.
- enum class ERow : int32 { Signal=0, Bearing, Light, Trace, Photo, Sample, Statement, Seen, Count };
+ // PLASTER-CAST-20261114: Cast, a plaster cast of a print or a mark (S47PlasterCast.h)
+ enum class ERow : int32 { Signal=0, Bearing, Light, Trace, Photo, Sample, Statement, Seen, Cast, Count };
  SIGNAL47_API FString EntryHead(int32 Night,const FString& Place);
  SIGNAL47_API FString EntryRow(ERow What,const FString& Said);
  SIGNAL47_API FString EntryHeading(); // the line over the entries on the sheet
