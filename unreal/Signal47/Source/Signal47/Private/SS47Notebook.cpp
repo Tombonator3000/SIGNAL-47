@@ -12,6 +12,7 @@
 #include "Rendering/SlateRenderer.h"
 #include "S47GameStyle.h"
 #include "S47Freeform.h"
+#include "S47Holdings.h"
 #include "S47FreeformCases.h"
 #include "S47Script.h"
 #include "S47StationFiles.h"
@@ -1123,8 +1124,14 @@ int32 SS47Notebook::Count() const
 	return 0;
 }
 
+bool SS47Notebook::KitGrouped() const
+{
+	return X.Kit && X.Kit->ContainsByPredicate([](const FS47KitItem& K) { return !K.Group.IsEmpty(); });
+}
+
 int32 SS47Notebook::Columns() const
 {
+	if (Tab == TEXT("kit") && KitGrouped()) return 1;
 	if (Tab == TEXT("kit") || (Tab == TEXT("people") && !X.bFreeform)) return 3;
 	if (Tab == TEXT("papers") || Tab == TEXT("photos")) return 2;
 	return 1;
@@ -1540,6 +1547,37 @@ void SS47Notebook::Build()
 		SpreadSlot->SetContent(Spread);
 		Read = X.MapDescription;
 	}
+	else if (Tab == TEXT("kit") && X.Kit && KitGrouped())
+	{
+		// INVENTORY-VIEW-20261114 (Freeform, S47Holdings.h): what is had, under where it is kept (ON ME, FIELD CASE, IN THE TRUCK, AT
+		// SARO), one line each in the hand with its short state typed under it, the NOW pages' red heading over each group and their red
+		// stamp before what can be used now. The drawing stays on the right page.
+		TSharedRef<SVerticalBox> L = SNew(SVerticalBox);
+		const float Px = bLarge ? 29.f : 26.f;
+		FString Group;
+		for (int32 I = 0; I < X.Kit->Num(); ++I)
+		{
+			const FS47KitItem& K = (*X.Kit)[I];
+			if (K.Group != Group)
+			{
+				Group = K.Group;
+				L->AddSlot().AutoHeight().Padding(0, P(I ? 14 : 2), 0, P(3))[SNew(STextBlock).Text(FText::FromString(Group)).Font(Term(19, 2)).ColorAndOpacity(Ph2Red())];
+			}
+			L->AddSlot().AutoHeight().Padding(0, 0, 0, P(5))[Entry(I, SNew(SHorizontalBox)
+				+ SHorizontalBox::Slot().AutoWidth().VAlign(VAlign_Top).Padding(0, P(9), 0, 0)
+				[
+					SNew(SBox).WidthOverride(P(46))[SNew(STextBlock).Visibility(K.bNow ? EVisibility::Visible : EVisibility::Hidden).Text(FText::FromString(TEXT("NOW"))).Font(Term(15, 2)).ColorAndOpacity(Ph2Red())]
+				]
+				+ SHorizontalBox::Slot().FillWidth(1.f)
+				[
+					SNew(SVerticalBox)
+					+ SVerticalBox::Slot().AutoHeight()[SNew(STextBlock).Text(FText::FromString(K.Name)).Font(Hand(Px)).ColorAndOpacity(InkBlue()).AutoWrapText(true).LineHeightPercentage(LinePercent(Hand(Px), 32))]
+					+ SVerticalBox::Slot().AutoHeight()[SNew(STextBlock).Visibility(K.State.IsEmpty() ? EVisibility::Collapsed : EVisibility::Visible).Text(FText::FromString(K.State)).Font(Term(15, 1)).ColorAndOpacity(StampRed()).AutoWrapText(true)]
+				])];
+			Read.Add((K.bNow ? TEXT("Now. ") : TEXT("")) + K.Name + (K.State.IsEmpty() ? FString() : TEXT(". ") + K.State));
+		}
+		LeftSlot->SetContent(Lay(Head(TEXT("Equipment and supplies"), FString::Printf(TEXT("KIT · %d %s"), X.Kit->Num(), X.Kit->Num() == 1 ? TEXT("THING") : TEXT("THINGS"))), L, LeftScroll));
+	}
 	else if (Tab == TEXT("kit") && X.Kit)
 	{
 		// the drawings taped to the page, three to a row, the name in the hand under each (.grid .it)
@@ -1784,6 +1822,8 @@ void SS47Notebook::BuildRight()
 		TSharedRef<SVerticalBox> Rt = SNew(SVerticalBox)
 			+ SVerticalBox::Slot().AutoHeight()[SNew(STextBlock).Text(FText::FromString(K.Name)).Font(Type(30)).ColorAndOpacity(Ink()).AutoWrapText(true).ShadowOffset(FVector2D(P(0.8f), 0)).ShadowColorAndOpacity(Ink())];
 		if (!K.State.IsEmpty()) Rt->AddSlot().AutoHeight().Padding(0, P(6), 0, 0)[SNew(STextBlock).Text(FText::FromString(K.State.ToUpper())).Font(Term(22, 2)).ColorAndOpacity(StampRed()).AutoWrapText(true)];
+		// INVENTORY-VIEW-20261114: where it is kept, and whether it can be used now (Freeform)
+		if (!K.Group.IsEmpty()) Rt->AddSlot().AutoHeight().Padding(0, P(4), 0, 0)[SNew(STextBlock).Text(FText::FromString(K.bNow ? K.Group + TEXT(" · NOW") : K.Group)).Font(Term(17, 2)).ColorAndOpacity(Ph2Red())];
 		Rt->AddSlot().AutoHeight().Padding(0, P(10), 0, 0)[SNew(STextBlock).Text(FText::FromString(Lead)).Font(Hand(30)).ColorAndOpacity(InkBlue()).AutoWrapText(true).LineHeightPercentage(LinePercent(Hand(30), 31))];
 		TSharedRef<SCanvas> Pg = SNew(SCanvas)
 			+ SCanvas::Slot().Position(P2(Tx, 58)).Size(P2(580 - Tx, 270))[Rt]
@@ -2333,6 +2373,7 @@ bool SS47Notebook::SelfTest(TArray<FString>& Lines)
 		Lines.Add(bPass ? FString::Printf(TEXT("ok  notebook: %s"), Name) : FString::Printf(TEXT("FAIL notebook: %s %s"), Name, *Got));
 		bOk &= bPass;
 	};
+	bOk &= S47Holdings::SelfTest(Lines); // INVENTORY-VIEW-20261114: the kit page's groups (pure)
 	if (!FSlateApplication::IsInitialized()) { Check(TEXT("slate"), false); return bOk; }
 	FS47Doc Log; Log.Id = TEXT("log"); Log.Title = TEXT("Dale's shift log"); Log.Kind = TEXT("hand"); Log.Page = TEXT("Kid,");
 	FS47Doc Typed; Typed.Id = TEXT("s03log"); Typed.Title = TEXT("S-03 / No command recorded"); Typed.Kind = TEXT("typed"); Typed.Page = TEXT("SARO ARRAY");
@@ -2366,6 +2407,19 @@ bool SS47Notebook::SelfTest(TArray<FString>& Lines)
 	Check(TEXT("Enter opens the chosen paper"), Opened == TEXT("s03log"), Opened);
 	Nb->Show(TEXT("kit"));
 	Check(TEXT("each tab keeps its choice"), Nb->Chosen() == 3, FString::FromInt(Nb->Chosen()));
+	Check(TEXT("Story's kit is the drawings, three to a row"), !Nb->KitGrouped() && Nb->Columns() == 3);
+	{
+		// INVENTORY-VIEW-20261114: Freeform's kit, a line each under where it is kept; down goes to the next line
+		FS47NbExtras Gx; Gx.bFreeform = true;
+		FS47KitItem Jars{ TEXT("Sample jars"), TEXT("The case."), TEXT("6 jars: 2 full (ring soil, the windmill, night 4), 4 empty"), FString(), FString() }; Jars.Group = TEXT("FIELD CASE"); Jars.bNow = true;
+		FS47KitItem Fuses{ TEXT("Control fuses"), TEXT("Stock."), TEXT("3"), FString(), FString() }; Fuses.Group = TEXT("AT SARO");
+		FS47KitItem Lamp{ TEXT("Flashlight"), TEXT("Lamp."), TEXT("Off / 80%"), TEXT("flashlight"), FString() }; Lamp.Group = TEXT("ON ME");
+		Gx.Kit = TArray<FS47KitItem>{ Lamp, Jars, Fuses };
+		const auto Gk = SNew(SS47Notebook).Tasks(T).Docs({ Log }).Extras(Gx);
+		Gk->Show(TEXT("kit"));
+		Gk->OnKeyDown(FGeometry(), FKeyEvent(EKeys::Down, FModifierKeysState(), 0, false, 0, 0));
+		Check(TEXT("Freeform: the kit in groups, a line to a row"), Gk->KitGrouped() && Gk->Columns() == 1 && Gk->Count() == 3 && Gk->Chosen() == 1, FString::FromInt(Gk->Chosen()));
+	}
 	{
 		int32 Reveals = 0, Reads = 0;
 		FS47NbExtras Journal;

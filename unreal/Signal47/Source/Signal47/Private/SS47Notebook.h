@@ -100,6 +100,7 @@ private:
 	void BuildRight();           // the right page for the chosen entry, and the actions
 	int32 Count() const;         // how many entries the tab has to choose from
 	int32 Columns() const;       // and how many to a row
+	bool KitGrouped() const;     // INVENTORY-VIEW-20261114: the kit page as Freeform's groups (a line each), not the drawings
 	int32 Chosen() const { const int32* S = Sel.Find(Tab); return S ? *S : 0; }
 	void Choose(int32 I);
 	void Activate();             // Enter: what the chosen entry opens
