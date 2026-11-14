@@ -73,6 +73,10 @@ public:
  // bench runs as for the fragment, then FS47FreeformSession::ReadJar prints its reading). False: not at the bench, busy, no jar.
  bool AnalyzeJar();
  static int32 JarOfJob(const FString& Job); // "jar:3" -> 3; 0 for any other job
+ // GEIGER-USE-20261114 (S47GeigerSurvey.h): at the TEST LAB bench, with the counter built, it can be held to a field jar at SARO
+ // or the fragment (Jar 0): FS47Happenings::GeigerToJar / GeigerToFragment. AddCounterRows: the bench's buttons for it.
+ bool CounterTo(int32 Jar);
+ void AddCounterRows(TArray<TSharedRef<class SWidget>>& Rows);
  bool StartDonorTest();
  bool TriggerServiceFault(bool bTraining=false,const FString& RequestedDish=FString());
  const FString& ServiceDishId() const { return ServiceTarget; }
