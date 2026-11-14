@@ -22,6 +22,8 @@ Dette er den samlede aktive listen. Faktisk leveringsstatus står i [STATUS](STA
 - [ ] **PLASTER-CAST-20261114 (→ M3): gipsavstøpning av spor.** Gips fra byen, støpes i ferske fotspor (de små grå, landingsspor, dyr), herder, tas med og blir bevis i mappa; gjenstand på hylla. Kodet i `claude/plaster-cast` (`S47PlasterCast`, se KRITIKK_20261114 «Gipsavstøpning – slik det er kodet»); ikke bygget eller spilt.
 - [ ] **TRAIL-CAM-20261114 (→ M3): viltkamera.** Finnes ikke i koden i dag. Forslag: kjøpes i katalogen eller fôr- og jernvarebutikken, settes opp ved en kilde, gården eller SARO, tar bilder med blits ved bevegelse om natta, film hentes og framkalles. Kan fange de små grå på egne ærend, dyr og noen ganger ingenting forklarlig.
 
+- [ ] **GEAR-MODELS-20261115 (→ M6):** lykta, koppen og sigaretten i bildet er grunnformer; i bildeprøven 23:50 vises lykta ikke, og den frie koppen (retro_office_props_Cup) ble ikke brukt. Ekte modeller fra Codex/Tripo etter `~/scratch-bm/prompts/MODELLER_CODEX_20261114.md`, eller rett lastingen av de frie modellene.
+
 ## Ferdig, venter på Toms test
 
 Bygget, installert og kontrollert i koden; det eneste som gjenstår er at Tom spiller eller lytter. Full tekst for hvert punkt står i [TODO_FERDIG_2026-11-11](../Archive/TODO_FERDIG_2026-11-11.md). Når Tom har testet, meldes punktet ferdig eller flyttes tilbake hit som åpent funn. Bygg d46–d69 er installert; d69 (0.9.69, `8fd3a2fb`, 13. november kl. 19:51) er gjeldende. Punktene fra d66–d69 står først.

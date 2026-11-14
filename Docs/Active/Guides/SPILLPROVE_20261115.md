@@ -1,0 +1,44 @@
+# Første spillprøve av den nye retningen (15. november 2026)
+
+**Gjelder:** d74 (installeres om morgenen 15. november) · **Skrevet:** natt til 15. november, ut fra en kodelesing av spillerreisen og prøvene i editoren. Ingenting her er spilt av et menneske ennå.
+
+## Start
+
+```sh
+~/Games/Signal47/Play.sh -S47PulseCause=transmitter
+```
+
+Velg **Nytt spill**. De gamle lagringene er tatt bort (kopi i `~/scratch-bm/saves-archive-20261114`), og flagget virker bare i et nytt spill. Det gjør at hver ekstra puls i denne kjøringen har en lokal sender ute som årsak. Uten flagget trekkes årsaken mellom utstyrsfeil, sender og ukjent fenomen.
+
+## Turen
+
+1. Postkassa, nøklene, SARO. Første vakt på OPS. Ta walkien fra pulten; den står nede til venstre i bildet når du snakker eller lytter.
+2. Ta opp pulsaren rundt 19:30–20:15. Du skal få ANOMALY DETECTED. Behold opptaket ved spolebåndopptakeren og registrer det. Pakken fra skriveren har peilingen på siste side.
+3. Kjør mot stedet. Innen ca. 900 m gir walkien tikk som tettes jo nærmere du kommer.
+4. Ved riggen («The mast and the box in the brush / look closer»): koble fra batteriet. Klikkingen stopper, og avklaringen betaler $6 én gang.
+5. Trykk **O** for prøvesettet (står nå på kontrollsiden **H** i notatboka). Glass 1 fylles.
+6. Tilbake på SARO: GENERAL TEST LAB i østfløyen, legg glasset i prøveholderen. Benken gir en kort avlesning; Wards telex kommer kl. 08 neste morgen med $8.
+7. Notatboka, kit-siden: alt du eier står nå under ON ME, FIELD CASE, IN THE TRUCK og AT SARO.
+
+## Ellers å prøve
+
+- **Kaffe:** kanna på SARO er gratis og fyller termosen. Termosen i bilen gir tre kopper (Q når bilen står). Kaffe på Mesa Diner koster 35 cent.
+- **Koppen** kan tas opp, settes ned hvor som helst og kastes; den søles om du løper.
+- **Sigaretter:** $1 på bensinstasjonen; askebegeret står på trappa. Står du stille 20 s på trappa (eller med kopp eller sigarett) uten fare i nærheten, roer pusten seg raskere, og en tanke sier fra én gang per natt.
+- **Butikkene:** Caliche Feed & Hardware (07–18): prøveglass, gips, poser, merkebånd, hansker. Bensinstasjonen: bensin, celler, sigaretter, filmdisk. Katalogen: spesialutstyr med ventetid. OPS: bare stasjonens deler.
+- **Geigertelleren:** røret låses opp på OPS etter første feltpost; kasse fra Earl, en celle, og bygging på benken. Hold den oppe og gå for å kartlegge et sted.
+
+## Dette skjer neppe den første natta (og er ikke feil)
+
+De små grå på egne ærend (tidligst natt 2, omtrent hver sjuende natt i uke 1), jakt i feltet (krever et stedsbesøk etter kl. 02), landingsspor (fra dag 3), gips (du starter uten, butikken stenger 18), geigertelleren, nye ekstra pulser hver natt, og skumle besøk på SARO (krever gjentatt provokasjon av samme type).
+
+## Kjent fra prøvene i editoren
+
+- Lykta, koppen og sigaretten i bildet er foreløpig enkle former; ekte modeller står på lista til Codex (`~/scratch-bm/prompts/MODELLER_CODEX_20261114.md`).
+- Walkien bruker Tripo-modellen; geigeren er en stand-in.
+
+## Si gjerne fra om
+
+- Var turen fra puls til betaling forståelig uten hjelp?
+- Merket du pausen på trappa?
+- Var det noe du lette etter i notatboka og ikke fant?
