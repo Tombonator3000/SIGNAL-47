@@ -259,3 +259,15 @@ Tom la fram [forslaget om randomiserte feltundersøkelser](../Design/World/Freef
 7. **Bevis er mer enn bilder:** prøver fra bakken, blod, rester og lignende, med opphav (sted, tid, kilde).
 8. **Peilinger:** én peiling per kilde, med et samlet tak (erstatter «høyst én utpeking per natt» fra 9. november).
 9. **Rekkefølge:** kritikkens trinn 1–3 først (kilderegister, ekstra puls med tre årsaker, betaling per kilde og bevis med fenomenoppføring). Samme avvik prøves med alle tre årsakene.
+
+## Tom 14. november kveld: kaffe, søvn, røyk og gjenstander
+
+Etter tre kritikere på Toms notat om kaffe, røyking og søvn (oppsummert i [kritikken](../Design/World/FreeformFieldResearch/KRITIKK_20261114.md), seksjon «Kaffe, røyk, søvn og gjenstander»). Gjelder Freeform.
+
+1. **Ingen ufrivillige blunder i feltet.** Tretthet varsles med gjesp og tunge øyelokk; spilleren velger selv å sove. Ingenting tar styringen av mottakeren eller bilen.
+2. **Kaffe er gratis på SARO og kjøpes på Mesa Diner.** **Termos i bilen:** fylles gratis på SARO.
+3. **Nattkortet holdes bare av feltarbeid**, ikke av søvn.
+4. **Pause på trappa** (kaffe, røyk eller et stille minutt) gir et stressfall som merkes i pust og syn; uten at det merkes, kuttes det etter spillprøven. **Røykepausen** kommer sammen med koppen; gløden som kan røpe spilleren venter. Aldersgrense og butikkregler for røyking sjekkes før utgivelse.
+5. **Ingen hender:** bare gjenstandene vises i bildet når de er i bruk (walkie eller lykt til venstre, geiger, kopp, sigarett eller stein til høyre). Koppen kan tas opp og settes ned og står der den ble satt.
+6. **Inventaret** vises samlet i notatboka i fire grupper (på meg, feltkofferten, bilen, SARO), uten rutenett og uten ny lagring.
+7. Trinn 1–4 (plassering i bildet, synlige gjenstander, kopp og sigarett, inventarvisning) i nattskiftet 14.–15. november.

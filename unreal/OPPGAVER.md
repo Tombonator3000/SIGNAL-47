@@ -2,6 +2,10 @@
 
 **Status: Gjeldende** · Denne filen fører eierskap, filansvar og tunge kjørevinduer. Samlet [status](../Docs/Active/STATUS.md), [TODO](../Docs/Active/TODO.md) og [beslutninger](../Docs/Active/DECISIONS.md) oppdateres i Docs/Active.
 
+## Nattskift 14.–15. november til kl. 10, Claude Code
+
+Tom ca. 19:50: jobb til 10:00 som nattarbeid med agenter og harness. Sperre mot hvile til 10:15, timessjekk, levering av d74 fra 05:47. Flettet gjennom flettemanuset: chase-grey-fix, trinn 3, trinn 2. Kø: town-shops, geiger-use, plaster-cast. Agenter: J blunder/kaffe/termos (S47Fatigue), K synlige gjenstander/kopp/sigarett/pause (S47Handling, S47FieldRadio, S47Flashlight, geigerens mesh, S47Stress), L inventarvisning (S47Flow KitItems, ny S47Holdings). Disk 120 GB.
+
 ## Agentskift 14. november kveld og natt, Claude Code (ny retning: trinn 2 og 3, flettemanus)
 
 Tom ca. 17:30: «Legg til flettemanus i natt. Nå bruk agenter for å få igjennom nye retningen.» A, B og C fra ettermiddagen er flettet (`85e9ff1f` og to fletter etter) og worktreene avviklet. Nye: D trinn 2 (ekstra puls med tre årsaker, peiling per kilde, fleksibelt nattkort; eier S47Happenings, S47Places, S47RadioTips, jobbkortene i S47Freeform), E trinn 3 (betaling per kilde og bevistype, prøver som bevis, bilderegelen, fenomenoppføring; eier S47Dossier*, S47FieldPay/Ward-betaling, prøvesettet; i S47Freeform bare egne nye funksjoner), F flettemanus og budsjett per oppgave (`Tools/mergegate/`, ingen spillkode). Hovedkopien fletter, bygger og prøver.
