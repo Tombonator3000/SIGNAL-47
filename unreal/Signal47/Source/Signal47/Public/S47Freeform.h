@@ -253,6 +253,11 @@ public:
  bool UseSampleKit();
  int32 TakeSampleAt(double X,double Z,FString& Words);
  bool ReadNextSample(FString& Words);
+ // The TEST LAB bench in the east wing (FS47FreeformWorld::AnalyzeJar, BenchJob "jar:<n>"): the jars carried in, the next one for
+ // the holder (0: none), and the bench's reading when its run is done (once a jar; false: no such jar or read already).
+ int32 JarsForBench();
+ int32 NextJarForBench();
+ bool ReadJar(int32 Jar,FString& Words);
  int32 WardReplies();
  // The phenomenon's entry for one field source on a dossier sheet: what came from that place and night (S47Dossier::EntryHead,
  // EntryRow). Empty when the source has nothing to show.

@@ -54,6 +54,9 @@ namespace S47Samples
  SIGNAL47_API FString AllTakenToast();
  SIGNAL47_API FString NoneToReadToast();
  SIGNAL47_API FString BenchToast(int32 Jar);
+ SIGNAL47_API FString AtBenchToast(); // the key at SARO: the jars go in the holder at the TEST LAB bench
+ // The bench's short printout (the first sentence of BenchText's reading), for the bench's own line.
+ SIGNAL47_API FString BenchShort(EKind Kind,ETrace Trace,int32 Variant);
  SIGNAL47_API FString KeyHelp();
  SIGNAL47_API TArray<FString> Words(); // every word the samples can show (S47Dossier::LintWords checks them)
  inline constexpr int32 WardPay=8;

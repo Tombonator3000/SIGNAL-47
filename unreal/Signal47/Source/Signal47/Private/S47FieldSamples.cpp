@@ -57,7 +57,7 @@ namespace S47SamplesLocal
  const TCHAR* const Nothing=TEXT("Nothing here worth a jar.");
  const TCHAR* const AllTaken=TEXT("I have a jar of everything here already.");
  const TCHAR* const NoneToRead=TEXT("SAMPLE KIT / No jar waiting for the TEST LAB.");
- const TCHAR* const Help=TEXT("The sample kit: six screw-top jars, a trowel and swabs. Out where something left its mark, it takes what is there, one jar each. At SARO it puts the next jar on the TEST LAB bench.");
+ const TCHAR* const Help=TEXT("The sample kit: six screw-top jars, a trowel and swabs. Out where something left its mark, it takes what is there, one jar each. At SARO the jars go in the sample holder on the GENERAL TEST LAB bench in the east wing.");
  FString Clock(double At)
  {
   if(!FMath::IsFinite(At)||At<0)return TEXT("--:--");
@@ -153,13 +153,22 @@ FString AllTakenToast(){return S47SamplesLocal::AllTaken;}
 FString NoneToReadToast(){return S47SamplesLocal::NoneToRead;}
 FString BenchToast(int32 Jar){return FString::Printf(TEXT("TEST LAB / Jar %d read. It goes on to Dr. Ward with the morning courier."),Jar);}
 FString KeyHelp(){return S47SamplesLocal::Help;}
+FString AtBenchToast(){return TEXT("SAMPLE KIT / The jars go in the sample holder on the GENERAL TEST LAB bench in the east wing.");}
+FString BenchShort(EKind Kind,ETrace Trace,int32 Variant)
+{
+ // the reading without its head and tail: its first sentence
+ const FString Full=BenchText(0,Kind,Trace,Variant);
+ int32 Head=Full.Find(TEXT(". "));FString Body=Head==INDEX_NONE?Full:Full.Mid(Head+2);
+ const int32 End=Body.Find(TEXT(". "));
+ return End==INDEX_NONE?Body:Body.Left(End+1);
+}
 TArray<FString> Words()
 {
- TArray<FString> Out={FullToast(),NothingToast(),AllTakenToast(),NoneToReadToast(),BenchToast(12),KeyHelp()};
+ TArray<FString> Out={FullToast(),NothingToast(),AllTakenToast(),NoneToReadToast(),BenchToast(12),KeyHelp(),AtBenchToast()};
  for(int32 T=0;T<int32(ETrace::Count);++T)for(const EKind K:KindsAt(ETrace(T)))
  {
   Out.Add(JarLine(48,K,ETrace(T),TEXT("the dry wash"),23*3600.+41*60.));Out.Add(TookToast(3,K,ETrace(T)));
-  for(int32 V=0;V<4;++V){Out.Add(BenchText(5,K,ETrace(T),V));for(const int32 Paid:{8,3,0,-1,-2})Out.Add(WardText(5,K,ETrace(T),V,Paid));}
+  for(int32 V=0;V<4;++V){Out.Add(BenchText(5,K,ETrace(T),V));Out.Add(BenchShort(K,ETrace(T),V));for(const int32 Paid:{8,3,0,-1,-2})Out.Add(WardText(5,K,ETrace(T),V,Paid));}
  }
  return Out;
 }

@@ -175,16 +175,34 @@ int32 FS47FreeformSession::TakeSampleAt(double X,double Z,FString& Words)
  Words=Cands.IsEmpty()?NothingToast():AllTakenToast();
  return 0;
 }
+int32 FS47FreeformSession::JarsForBench()
+{
+ Samples.BringIn();
+ int32 N=0;for(const FS47FieldSamples::FSample& S:Samples.All())N+=S.bIn&&S.ReadAt<0?1:0;
+ return N;
+}
+int32 FS47FreeformSession::NextJarForBench()
+{
+ Samples.BringIn();
+ const FS47FieldSamples::FSample* S=Samples.NextToRead();
+ return S?S->Jar:0;
+}
 bool FS47FreeformSession::ReadNextSample(FString& Words)
 {
+ const int32 Jar=NextJarForBench();
+ if(Jar<=0){Words=S47Samples::NoneToReadToast();return false;}
+ return ReadJar(Jar,Words);
+}
+bool FS47FreeformSession::ReadJar(int32 Jar,FString& Words)
+{
  using namespace S47Samples;
- Samples.BringIn();
- FS47FieldSamples::FSample* S=Samples.NextToRead();
- if(!S){Words=NoneToReadToast();return false;}
+ FS47FieldSamples::FSample* S=Samples.Find(Jar);
+ if(!S||!S->bIn||S->ReadAt>=0){Words=NoneToReadToast();return false;}
  S->ReadAt=WorldClock;S->WardDue=WardDue(WorldClock);
  RecordEvidence(FString::Printf(TEXT("sample-read.jar%d"),S->Jar),BenchText(S->Jar,S->Kind,S->Trace,S->Jar));
  UE_LOG(LogTemp,Display,TEXT("S47: sample jar %d read at the TEST LAB; Dr. Ward's reply due at %.0f"),S->Jar,S->WardDue);
- Words=BenchToast(S->Jar);
+ // the bench's own short printout, then that it goes on (the whole reading is in the notebook's records)
+ Words=FString::Printf(TEXT("TEST LAB / JAR %d / %s: %s %s"),S->Jar,*S47Samples::Label(S->Kind,S->Trace).ToUpper(),*BenchShort(S->Kind,S->Trace,S->Jar),*BenchToast(S->Jar));
  Changed();
  return true;
 }
@@ -213,7 +231,8 @@ bool FS47FreeformSession::UseSampleKit()
 {
  if(!M||!SourcesLive())return false;
  FString Words;
- if(S47SaroSave::InStation(M))ReadNextSample(Words);
+ // trinn 3 (Tom): the jars are read at the bench in the east wing, in its sample holder, not with the key anywhere at SARO
+ if(S47SaroSave::InStation(M)){const int32 Waiting=JarsForBench();Words=Waiting>0?S47Samples::AtBenchToast():S47Samples::NoneToReadToast();}
  else if(M->World&&M->World->bDriving)Words=TEXT("Not from the cab.");
  else
  {
@@ -369,13 +388,16 @@ bool FS47FreeformSession::FieldEvidenceSelfTest(TArray<FString>& Lines)
   const FS47FieldSamples::FSample* B=S.Samples.Find(Blood);
   Check(Blood==4&&B&&B->Kind==EKind::Blood&&B->Ref.StartsWith(TEXT("taken-3-"))&&B->SourceId==Src,TEXT("after being taken, the dried blood under the nose is a sample of its own, tied to the source where it happened"));
   // at SARO: the bench reads each, Dr. Ward replies the next morning and pays once a source and a kind of sample
-  const bool bRead=S.ReadNextSample(Words)&&Words==BenchToast(1)&&S.HasFinding(TEXT("sample-read.jar1"))&&S.ReadNextSample(Words)&&S.ReadNextSample(Words)&&S.ReadNextSample(Words)&&!S.ReadNextSample(Words)&&Words==NoneToReadToast();
+  // at the TEST LAB bench in the east wing (FS47FreeformWorld::AnalyzeJar runs it; here the session's part): the jars in turn, each read once
+  const bool bBench=S.JarsForBench()==4&&S.NextJarForBench()==1&&S.ReadJar(2,Words);
+  const bool bRead=S.ReadJar(1,Words)&&Words.StartsWith(TEXT("TEST LAB / JAR 1 / SOIL FROM INSIDE THE RING: "))&&Words.EndsWith(BenchToast(1))&&!S.ReadJar(1,Words)&&S.HasFinding(TEXT("sample-read.jar1"))&&S.HasFinding(TEXT("sample-read.jar2"))
+   &&S.NextJarForBench()==3&&S.ReadNextSample(Words)&&S.ReadNextSample(Words)&&!S.ReadNextSample(Words)&&Words==NoneToReadToast()&&S.JarsForBench()==0&&S47Dossier::LintWords(TArray<FString>{AtBenchToast()}).IsEmpty();
   const int32 Cash=S.Budget();
   const bool bEarly=S.WardReplies()==0;
   S.WorldClock=3*86400.+8*3600.+60;S.DayNumber=4;
   const int32 Replies=S.WardReplies();
   const FS47FieldSamples::FSample* Soil=S.Samples.Find(1);const FS47FieldSamples::FSample* Plant=S.Samples.Find(2);const FS47FieldSamples::FSample* Res=S.Samples.Find(3);
-  Check(bRead&&bEarly&&Replies==4&&Soil->Paid==WardPay&&Plant->Paid==0&&Res->Paid==WardPay&&S.Samples.Find(Blood)->Paid==WardPay&&S.Budget()==Cash+3*WardPay
+  Check(bBench&&bRead&&bEarly&&Replies==4&&Soil->Paid==WardPay&&Plant->Paid==0&&Res->Paid==WardPay&&S.Samples.Find(Blood)->Paid==WardPay&&S.Budget()==Cash+3*WardPay
    &&S.FindingText(TEXT("sample-ward.jar2")).Contains(TEXT("already paid"))&&S.TelexQueue().ContainsByPredicate([](const FTelexSheet& T){return T.DocId==TEXT("telex-sample-1");}),
    TEXT("the TEST LAB reads each jar at SARO; Dr. Ward's reply comes on the telex the next morning and pays once for the place's ground, residue and blood"));
   bool bWords=true;
