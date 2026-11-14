@@ -10,7 +10,9 @@
 #include "S47Holdings.h"
 #include "S47Keys.h"
 #include "S47Main.h"
+#include "S47Omen.h"
 #include "S47SaroSave.h"
+#include "S47Taken.h"
 #include "S47Thoughts.h"
 #include "S47UI.h"
 #include "S47World.h"
@@ -37,6 +39,13 @@ void FS47FreeformSession::StepDiscover(double Dt)
  if(DiscoverIn>0)return;
  DiscoverIn=1; // once a second is enough to notice where one stands
  if(Held()||(M->World&&M->World->bDriving)||S47SaroSave::InStation(M))return;
+ // (the reader) not while anything dangerous is going on: the pause's own calm (FS47Stress::PauseEase): no happening on the ground
+ // or danger met that lasts, not taken, nothing dangerous near, no presence. It waits until it is quiet.
+ const bool bEvent=Happenings&&(!Happenings->Ground().IsEmpty()||!Happenings->RestBlock().IsEmpty());
+ const bool bTaken=Taken&&Taken->Busy();
+ const double Danger=M->Omen.IsValid()?M->Omen->Level():0.0;
+ const double Presence=M->FieldRadio?M->FieldRadio->PresenceLevel():0.0;
+ if(bEvent||bTaken||Danger>0.02||Presence>0)return;
  FVector2D At;
  if(!EventPlaces||!EventPlaces->PlayerRoad(At))return;
  const FString Near=FieldSources.Near(NightOf(WorldClock),At.X,At.Y,JarsReach);
