@@ -86,6 +86,11 @@ namespace S47GreyErrand
   bool bLate=false;       // past 04:30
  };
  SIGNAL47_API EAct NextAct(EAct Now,const FSense& In,double WatchedFor);
+ // Whether a round may go on (or be drawn) this frame. Drop: not this game's or not this kind of night (a Story night, no Freeform
+ // session, a new seed): it is put away with no record and no rhythm end. End: its night is over (another night by the clock, or
+ // daylight, as after a rest), and it ends as any round does.
+ enum class EKeep : uint8 { Run, End, Drop };
+ SIGNAL47_API EKeep ShouldRun(bool bStory,bool bSession,bool bSeedChanged,int32 NightNow,int32 PlanNight,bool bDaylight);
 
  SIGNAL47_API FString SeenRecord(const FPlan& P,const FString& Clock,int32 Seen,bool bDrewBack,bool bRan,bool bFromInside);
  SIGNAL47_API FString TraceRecord(EPoi Where,const FString& Clock,bool bDay);

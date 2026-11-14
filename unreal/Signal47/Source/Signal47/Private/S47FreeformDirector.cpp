@@ -7,6 +7,7 @@
 #include "S47Taken.h"
 #include "S47FieldRadio.h"
 #include "S47FarmSite.h"
+#include "S47GreyErrand.h"
 #include "S47EventPlaces.h"
 #include "S47OpenLand.h"
 #include "S47Visitors.h"
@@ -1957,6 +1958,8 @@ void FS47FreeformDirector::TagPhoto(FS47AlbumShot& Shot)
   // The small ones: the glimpses' bodies, wherever they came from (the base, the cabinets, a site's cover, a window).
   if(M->Night&&M->Night->Glimpses)for(const auto& I:M->Night->Glimpses->Individuals())if(I.bRendered)
    Body(TEXT("roswell"),StrangeTitleOf(TEXT("roswell")),I.Eye-FVector(0,.5,0),1.2,M->Night->Glimpses->ControlledPhotoBody(I.Id));
+  // GREY-ERRAND-20261114: the small grey ones on their own round of SARO (S47GreyErrand), the same subject.
+  {TArray<TPair<FVector,UPrimitiveComponent*>> Greys;S47GreyErrand::PhotoBodies(M,Greys);for(const auto& G:Greys)Body(TEXT("roswell"),StrangeTitleOf(TEXT("roswell")),G.Key-FVector(0,.5,0),1.2,G.Value);}
   // The crab and the tall one in the open: their own skinned bodies (S47FarmSite).
   if(M->Freeform->FarmSite)if(const auto Eye=M->Freeform->FarmSite->VisitBodyEye())if(const UPrimitiveComponent* Mesh=M->Freeform->FarmSite->VisitPhotoBody())
   {

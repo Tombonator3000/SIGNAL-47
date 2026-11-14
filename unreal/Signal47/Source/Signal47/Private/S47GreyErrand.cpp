@@ -7,6 +7,10 @@
 #include "S47IndoorDread.h"
 #include "S47Happenings.h"
 #include "S47HighwayUfo.h"
+#include "S47WeekCase.h"
+#include "S47ScriptPlayer.h"
+#include "S47Flow.h"
+#include "Misc/FileHelper.h"
 #include "S47Rhythm.h"
 #include "S47NightRhythm.h"
 #include "S47NightTiers.h"
@@ -161,7 +165,8 @@ namespace S47GreyErrandLocal
   FS47RoswellAudio Foley;
   FVector Pos=FVector::ZeroVector;
   double Yaw=0,Travel=0,GroundY=0,LastS=0;
-  bool bGround=false,bShown=false;
+  int32 Frame=0;
+  bool bGround=false,bShown=false,bOccluded=false;
  };
  struct FTrace{int32 Night=0;EPoi Where=EPoi::Car;FVector Center=FVector::ZeroVector;double ClearAt=0;bool bFound=false,bShown=false;FVector2D Away=FVector2D(1,0);};
  enum class EShot : uint8 { Off, Wait, Set, Window, Apron, Car, Morning, Done };
@@ -274,7 +279,7 @@ S47GreyErrand::EAct S47GreyErrand::NextAct(EAct Now,const FSense& In,double Watc
  if(In.bDanger||In.bLate)return Now==EAct::Flee?EAct::Flee:EAct::Withdraw;
  if(!In.bPlayerHere)return Now==EAct::Watch?EAct::Withdraw:Now;
  const bool bSeen=In.bClear&&(In.Dist<SeeWithin||(In.bLampOn&&In.Dist<LampSeen));
- const bool bRun=In.Dist<RunWithin||In.BeamHeld>=BeamRunSeconds||(In.Closing>2.5&&In.Dist<15&&In.bClear);
+ const bool bRun=(In.Dist<RunWithin&&In.bClear)||In.BeamHeld>=BeamRunSeconds||(In.Closing>2.5&&In.Dist<15&&In.bClear);
  if(bRun)return EAct::Flee;
  switch(Now)
  {
@@ -282,6 +287,13 @@ S47GreyErrand::EAct S47GreyErrand::NextAct(EAct Now,const FSense& In,double Watc
  case EAct::Watch:return WatchedFor>=WatchSeconds?EAct::Withdraw:EAct::Watch;
  default:return Now;
  }
+}
+
+S47GreyErrand::EKeep S47GreyErrand::ShouldRun(bool bStory,bool bSession,bool bSeedChanged,int32 NightNow,int32 PlanNight,bool bDaylight)
+{
+ if(bStory||!bSession||bSeedChanged)return EKeep::Drop;
+ if(NightNow!=PlanNight||bDaylight)return EKeep::End;
+ return EKeep::Run;
 }
 
 FString S47GreyErrand::SeenRecord(const FPlan& P,const FString& Clock,int32 Seen,bool bDrewBack,bool bRan,bool bFromInside)
@@ -325,7 +337,8 @@ namespace S47GreyErrandLocal
  {
   if(F->Taken&&F->Taken->Busy())return true;
   if(F->FarmSite&&F->FarmSite->VisitWantsGround())return true;
-  if(F->IndoorDread&&F->IndoorDread->DoorActive())return true;
+  if(F->IndoorDread&&(F->IndoorDread->DoorActive()||F->IndoorDread->PeekActive()))return true;
+  if(FS47WeekCase::Holds(M)||FS47ScriptPlayer::Busy(M))return true;
   if(F->Happenings&&F->Happenings->BigLive())return true;
   if(F->Director&&F->Director->Busy())return true;
   if(M->HighwayUfo&&M->HighwayUfo->Busy())return true;
@@ -447,6 +460,16 @@ namespace S47GreyErrandLocal
   UE_LOG(LogS47GreyErrand,Display,TEXT("S47: grey errand: over (%s), %d places reached, seen %.1f s, drew back %d, ran %d"),Why,St.Reached.Num(),St.SeenFor,St.bDrewBack?1:0,St.bRan?1:0);
  }
 
+ // Put away with nothing kept: no find, no rhythm end (a Story night, the session gone, another game).
+ void Drop(FState& St,const TCHAR* Why)
+ {
+  if(St.bRunning)UE_LOG(LogS47GreyErrand,Display,TEXT("S47: grey errand: put away (%s)"),Why);
+  HideBodies(St);
+  for(auto& P:St.Pieces)if(auto* C=P.Get())C->SetVisibility(false);
+  St.bRunning=false;St.bStarted=false;St.Act=EAct::Round;St.ActFor=St.BeamHeld=St.SeenFor=0;St.SeenMax=0;St.bDrewBack=St.bRan=St.bSeenInside=false;St.LastDist=-1;
+  St.Plan=FPlan();St.Walk=FWalk();St.Reached.Reset();St.Trace=FTrace();St.bTraceLaid=false;
+ }
+
  void Start(US47Main* M,FState& St,FS47FreeformSession* F)
  {
   St.bStarted=true;St.bRunning=true;St.Act=EAct::Round;St.ActFor=0;St.BeamHeld=0;St.SeenFor=0;St.bDrewBack=St.bRan=St.bSeenInside=false;St.LastDist=-1;St.SeenMax=0;St.Reached.Reset();
@@ -480,7 +503,7 @@ namespace S47GreyErrandLocal
    if(I>=N||!Root){if(B.bShown){FS47RoswellPose Off;Off.bVisible=false;B.Motion.Apply(B.Body,Off,Dt);B.bShown=false;}continue;}
    double MyS=0;const FVector2D P2=St.Walk.Member(I,&MyS);
    if(!B.bGround){B.GroundY=M->Player?M->Player->FloorY:0.;B.bGround=true;B.LastS=MyS;}
-   B.GroundY=GroundAt(M,P2.X,P2.Y,B.GroundY);
+   if((B.Frame++)%3==0)B.GroundY=GroundAt(M,P2.X,P2.Y,B.GroundY);
    const double Moved=FMath::Abs(MyS-B.LastS);B.LastS=MyS;B.Travel+=Moved;
    B.Pos=FVector(P2.X,B.GroundY,P2.Y);
    const FVector2D H=St.Walk.Heading(MyS)*(St.Walk.Dir<0&&St.Act!=EAct::Round?-1.:1.);
@@ -505,7 +528,9 @@ namespace S47GreyErrandLocal
    if(bExam){Pose.Crouch=I==0&&!bWindow?.45:0.;Pose.Act=I==0?(bWindow?ES47Clip::LookAround:ES47Clip::Observe):ES47Clip::Observe;}
    if(St.Act==EAct::Watch)Pose.Act=bBeam?ES47Clip::Afraid:ES47Clip::Observe;
    const FS47RoswellContacts Contact=B.Motion.Apply(B.Body,Pose,Dt);
-   FS47RoswellFoley Surface;Surface.Crouch=Pose.Crouch;Surface.bOccluded=!ClearLine(M,Cam.Pos,B.Pos+FVector(0,.1,0));
+   FS47RoswellFoley Surface;Surface.Crouch=Pose.Crouch;
+   if(B.Frame%3==1)B.bOccluded=!ClearLine(M,Cam.Pos,B.Pos+FVector(0,.1,0));
+   Surface.bOccluded=B.bOccluded;
    B.Foley.Step(M->Audio,Contact,Surface);
    B.bShown=true;
   }
@@ -596,20 +621,25 @@ void S47GreyErrand::Update(US47Main* M,double Dt)
  using namespace S47GreyErrandLocal;
  FS47FreeformSession* F=Session(M);
  TUniquePtr<FState>& Ptr=State();
- if(!F||!M->Web||!M->Web->IsLoaded()){if(Ptr&&Ptr->bRunning&&Ptr->Main.Get()==M)HideBodies(*Ptr);return;}
- if(!Ptr||Ptr->Main.Get()!=M){Ptr=MakeUnique<FState>();Ptr->Main=M;}
+ if(Ptr&&Ptr->Main.Get()!=M)Ptr.Reset();
+ const bool bStory=M&&M->Flow&&M->Flow->StoryNight();
+ // No session, or a Story night: nothing of a round is kept (critic 14 Nov: the next game must not inherit one).
+ if(!F||bStory){if(Ptr)Drop(*Ptr,bStory?TEXT("a Story night"):TEXT("no Freeform session"));if(Ptr&&!F)Ptr->Seed=0;return;}
+ if(!M->Web||!M->Web->IsLoaded()){if(Ptr&&Ptr->bRunning)HideBodies(*Ptr);return;}
+ if(!Ptr){Ptr=MakeUnique<FState>();Ptr->Main=M;}
  FState& St=*Ptr;
  if(!St.bForceRead)
  {
   St.bForceRead=true;
+#if !UE_BUILD_SHIPPING
   FParse::Value(FCommandLine::Get(),TEXT("S47GreyErrand="),St.ForceFlag);
   if(FParse::Value(FCommandLine::Get(),TEXT("S47GreyErrandShots="),St.ShotDir)&&!St.ShotDir.IsEmpty()){St.Shot=EShot::Wait;FPaths::NormalizeDirectoryName(St.ShotDir);}
+#endif
  }
- // A new game: tonight's round and what was left are its own.
+ // A new game: tonight's round and what was left are its own; the old one is put away, nothing written into the new notebook.
  if(St.Seed!=F->Seed())
  {
-  if(St.bRunning)Finish(M,St,TEXT("a new game"));
-  ShowTrace(M,St,false);
+  Drop(St,TEXT("a new game"));
   const FString Shots=St.ShotDir;const EShot Shot=St.Shot;const int32 Force=St.ForceFlag;
   Ptr=MakeUnique<FState>();Ptr->Main=M;Ptr->bForceRead=true;Ptr->ShotDir=Shots;Ptr->Shot=Shot;Ptr->ForceFlag=Force;
   Ptr->Seed=F->Seed();
@@ -628,6 +658,10 @@ void S47GreyErrand::Update(US47Main* M,double Dt)
  const int32 Night=FS47FreeformSession::NightOf(Clock);
  const double NightHour=NightHourAt(Clock);
  const bool bHere=AtSaro(M);
+ // Its night is over (a rest past the morning, or daylight): it ends.
+ if(St.bRunning&&!St.Walk.bHold&&ShouldRun(false,true,false,Night,St.Plan.Night,DayLight(Clock))!=EKeep::Run){Finish(M,St,TEXT("its night is over"));}
+ // Being taken: they are not there any more, at once.
+ if(St.bRunning&&F->Taken&&F->Taken->Busy()){Finish(M,St,TEXT("being taken"));}
  // The trace: there until noon, a find when it is looked at.
  if(St.bTraceLaid)
  {
@@ -868,6 +902,25 @@ bool S47GreyErrand::SelfTest(TArray<FString>& Lines)
   for(const EAct A:{EAct::Round,EAct::Watch,EAct::Withdraw,EAct::Flee})for(const FSense& S:{Far,Near,Lamp,Held,Chase,Close,Wall,Danger})for(const double T:{0.,1.,3.,10.})
   {const EAct Nx=NextAct(A,S,T);bOnly&=Nx==EAct::Round||Nx==EAct::Watch||Nx==EAct::Withdraw||Nx==EAct::Flee||Nx==EAct::Gone;bOnly&=!(A!=EAct::Round&&Nx==EAct::Round);}
   Check(bOnly,TEXT("once they have drawn back or run they never come back on, and nothing they do is a meeting"));
+ }
+ // Critic 14 Nov: no round on a Story night, without a session or into another game (put away, nothing kept); its night over by
+ // the clock or by daylight (a rest from the small hours to noon), it ends; tonight, in the dark, it runs.
+ Check(ShouldRun(true,true,false,5,5,false)==EKeep::Drop&&ShouldRun(false,false,false,5,5,false)==EKeep::Drop&&ShouldRun(false,true,true,5,5,false)==EKeep::Drop
+  &&ShouldRun(false,true,false,6,5,false)==EKeep::End&&ShouldRun(false,true,false,5,5,true)==EKeep::End&&ShouldRun(false,true,false,5,5,false)==EKeep::Run,
+  TEXT("a Story night, no session or a new game puts it away; another night or daylight ends it; only its own dark night runs it"));
+ {
+  FSense Inside;Inside.bPlayerHere=true;Inside.Dist=3;Inside.bClear=false;
+  Check(NextAct(EAct::Round,Inside,0)==EAct::Round,TEXT("3 m off behind the control room's wall and glass, they do not run"));
+ }
+ // The row in Content/Director/director.json is the embedded one (S47RhythmDefaults.inl), field for field.
+ {
+  FS47Rhythm Emb(nullptr);Emb.UseEmbedded();
+  FString Text;FS47RhythmData D;FString Why;
+  const bool bFile=FFileHelper::LoadFileToString(Text,*(FPaths::ProjectContentDir()/TEXT("Director/director.json")))&&FS47Rhythm::Parse(Text,D,Why);
+  const FS47RhythmEvent* A=Emb.Data().Find(FName(EventId));const FS47RhythmEvent* B=bFile?D.Find(FName(EventId)):nullptr;
+  Check(A&&B&&A->System==B->System&&A->Level==B->Level&&A->Tier==B->Tier&&A->FromDay==B->FromDay&&A->From==B->From&&A->To==B->To&&A->PerNight==B->PerNight
+   &&A->DrawFrom==B->DrawFrom&&A->DrawTo==B->DrawTo&&A->CoolMin==B->CoolMin&&A->CoolMax==B->CoolMax&&A->bEnforce==B->bEnforce&&A->bGround==B->bGround,
+   TEXT("director.json's grey_errand is the embedded one"));
  }
  // Drawing back goes away from the player along the way they came or the way on.
  {
