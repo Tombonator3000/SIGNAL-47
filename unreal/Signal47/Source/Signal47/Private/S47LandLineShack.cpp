@@ -148,7 +148,7 @@ namespace S47LandLineShackLocal
   Shack.Calendar->SetRelativeLocation(CalNail);Shack.Page->SetRelativeLocation(PageAt);
   Shack.GlassMat=Glowing(Shack.Glass.Get());Shack.ChimneyMat=Glowing(Shack.LampGlass.Get());
   {
-   auto* L=NewObject<UPointLightComponent>(W,TEXT("S47LandShack_Lamp"));
+   auto* L=NewObject<UPointLightComponent>(W,TEXT("S47LandShack_LampLight"));
    L->SetupAttachment(R);L->SetMobility(EComponentMobility::Movable);
    L->SetIntensityUnits(ELightUnits::Lumens);L->SetIntensity(0.f);L->SetAttenuationRadius(LampRadius);L->SetLightColor(FLinearColor(1.f,.70f,.40f));
    L->SetCastShadows(true);L->SetSourceRadius(4.f);L->SetVisibility(false);

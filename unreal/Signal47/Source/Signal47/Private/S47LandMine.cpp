@@ -171,6 +171,19 @@ namespace S47LandMineLocal
   int32 N=0;
   for(const TCHAR* List:{TEXT("road"),TEXT("diner")})
   {
+   {
+    // the adit is walkable ground: the road's zones end at the portal (found 14 Nov: the walker stopped 0.3 m short of the posts,
+    // clipped at a zone's edge, no box in the way); the plank's and the walls' boxes still hold it
+    TArray<FS47Rect>& Zones=W->ZonesMutable(List);
+    const FString ZoneId=TEXT("landplace:mine:adit");
+    FS47Rect* Z=Zones.FindByPredicate([&ZoneId](const FS47Rect& R){return R.Id==ZoneId;});
+    if(!Z&&bOn){FS47Rect New;New.Id=ZoneId;Z=&Zones[Zones.Add(New)];}
+    if(Z)
+    {
+     const FBox2D A=ToPlace(FBox2D(FVector2D(-OpenW/2-.1,P0-1.2),FVector2D(OpenW/2+.1,AditEnd+.1)));
+     Z->MinX=Mine.Stand.X+A.Min.X;Z->MaxX=Mine.Stand.X+A.Max.X;Z->MinZ=Mine.Stand.Z+A.Min.Y;Z->MaxZ=Mine.Stand.Z+A.Max.Y;Z->bEnabled=bOn;
+    }
+   }
    TArray<FS47Rect>& Rows=W->CollidersMutable(List);
    N=0;
    for(const FBlock& B:BlockTable)
@@ -322,7 +335,8 @@ bool SelfTest(TArray<FString>& Lines)
   TEXT("the model is built facing south and turned to face east (model north is place west, model east is place north)"));
  // 2. a walker goes in between the posts, under the cap, up to the plank, and no further
  const FBlock* PostW=nullptr;const FBlock* PostE=nullptr;const FBlock* Past=nullptr;
- for(const FBlock& B:BlockTable){if(B.X1<0&&B.bWalk&&B.Y0<P0)PostW=&B;if(B.X0>0&&B.bWalk&&B.Y0<P0)PostE=&B;if(B.bWalk&&B.Y0>Lip-1&&B.Y0<Lip&&B.X0<0&&B.X1>0)Past=&B;}
+ for(const FBlock& B:BlockTable){if(B.X1<0&&B.bWalk&&B.Y0<P0&&B.Y0>P0-.1)PostW=&B;if(B.X0>0&&B.bWalk&&B.Y0<P0&&B.Y0>P0-.1)PostE=&B; // (the posts stand at the portal: not the board stack or the ore car out in front)
+ if(B.bWalk&&B.Y0>Lip-1&&B.Y0<Lip&&B.X0<0&&B.X1>0)Past=&B;}
  const double Gap=PostW&&PostE?PostE->X0-PostW->X1:0,Reach=Past?Past->Y0-Walker-P0:0;
  Check(PostW&&PostE&&Past&&Gap>=2*Walker+.3&&Gap<=OpenW&&Reach>=1.2&&Past->Y0<Lip,
   FString::Printf(TEXT("a walker passes between the posts (%.2f m clear of boxes) and walks %.2f m in under the cap, stopped at the plank before the winze"),Gap,Reach));
