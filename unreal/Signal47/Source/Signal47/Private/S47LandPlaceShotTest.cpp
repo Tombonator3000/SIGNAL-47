@@ -205,7 +205,7 @@ void FS47FreeformTest::StepLandPlaceShots(double Dt)
   {
    // the cairn used as a player uses it: E on the top stone lifts it off and sets it down beside the cairn, and E sets it back
    if(!S47LandCairn::Available()){Done();return;}
-   if(Stage==9000){S47LandCairn::DevPose(false,false,false,true);Pose(CairnUseTop);S47LandCairn::DevPose(false,false,false,true);Go(9001,2.5);return;}
+   if(Stage==9000){S47LandCairn::DevPose(false,false,true,true);Pose(CairnUseTop);S47LandCairn::DevPose(false,false,true,true);Go(9001,2.5);return;}   // (the can shown, the top stone the player's: f1 shows the can in its niche)
    if(Stage==9001)
    {
     const FString Id=Picked();

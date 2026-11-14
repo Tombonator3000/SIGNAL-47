@@ -7,9 +7,9 @@ class US47Main;
 // shack and the mine). The cairn on the rise as a model of its own (/Game/LandPlaces/Cairn, made by Tools/landplaces/cairn): a dry-stacked
 // cairn of pale limestone and dark basalt, nine courses with real gaps between the stones (the wind whistles in them after the printed
 // minute), 1.30 m to the top of its flat capstone and 1.12 m across the foot, on a low trampled rise of gravel; a weathered post wedged
-// into its top courses behind the capstone, 2.0 m at its top and leaning, a rusted tin tag nailed on it whose stamping has rusted past
-// reading (the finding's "post in the top", the ledger's sketch; no number, so no 47); eight loose stones of the ring's size at its foot.
-// Under the capstone a recess in the top two courses (0.24 m across, 0.23 m deep) holds Reyes's coffee can, its lid taped down, once
+// into its top courses behind the capstone, 2.0 m at its top and leaning, a tin tag nailed on it stamped SURVEY STA. / DO NOT DISTURB /
+// 1961 (round 2; the finding's "post in the top", the ledger's sketch; no 47); eight loose stones of the ring's size at its foot.
+// Under the capstone (notched round the post) a recess in the top two courses (0.24 m across, 0.23 m deep, open to the front as a niche) holds Reyes's coffee can, its lid taped down, once
 // his last page is due (book_cairn).
 // FS47Places keeps the place, its finding, its panel rows and every hook; its four basic shapes are hidden while the model is drawn
 // (and stay as they were when the assets are not in the build). The model tells S47LandPlaceFixes what it is (its round solid), so the
@@ -32,7 +32,7 @@ namespace S47LandCairn
  inline constexpr double Top=1.23,CapT=.07,CapX=0,CapY=-.05;                    // the top course's top (the capstone rests on it)
  inline constexpr double Floor=1.0,RecessR=.12,CanR=.08,CanH=.2,LidZ=Floor+.196;  // the recess's floor, its clear radius, the can
  inline constexpr double AsideX=.80,AsideY=-.40,AsideZ=.035,AsideYaw=35,AsideTilt=14;   // the capstone set down beside it (Blender: about z, then x)
- inline constexpr double Z0=-.15,FootingR=1.95,StackMidR=.432,RBase=.56;         // the base course's foot; the gravel's reach; the stack's narrowest outer radius
+ inline constexpr double Z0=-.15,FootingR=1.95,StackMidR=.416,RBase=.56;         // the base course's foot; the gravel's reach; the stack's narrowest outer radius
  inline constexpr double WalkHalf=.30,TruckR=.45,Height=1.30;
  inline constexpr double FaceAz=26;                                             // the front faces the SARO array (the finding)
  inline constexpr double Yaw=FaceAz-180;                                        // Unreal yaw of the model (built facing south)
@@ -55,7 +55,8 @@ namespace S47LandCairn
 
  // ---- for the pictures and the tests ----
  SIGNAL47_API bool Audit(US47Main* M,TArray<FString>& Lines,bool bTrace);
- // The capstone held off or on, the can shown and the loose stones shown, whatever the trail and the night say (bOn false: the game's own).
+ // The capstone held off or on, the can shown and the loose stones shown, whatever the trail and the night say (bOn false: the game's own,
+ // except that bCan still shows the can: the picture of the top stone lifted by E).
  SIGNAL47_API void DevPose(bool bOn,bool bLifted,bool bCan,bool bLoose);
  // How far the capstone is off (0 on, 1 set down beside it).
  SIGNAL47_API double CapOff();
