@@ -385,7 +385,7 @@ void FS47DevFreeform::AddPhysics(FS47DevEvents& E)
 	});
 	E.AddFreeform(Gear, TEXT("A cigarette on the stoop"), TEXT("23:30 by the ashtray on the fire exit's stoop: one lit (F10's own, no pack needed), its coal in the picture"), [this, At, Find, Shot, Lamp]
 	{
-		At(23.5, -8.6, 6.4, [this, Find, Shot, Lamp](FS47Handling* H)
+		At(23.5, -8.3, 5.3, [this, Find, Shot, Lamp](FS47Handling* H)
 		{
 			if (FS47Flashlight* L = Lamp()) L->bOn = false;
 			if (M->FieldRadio) M->FieldRadio->DevHoldUp(0);

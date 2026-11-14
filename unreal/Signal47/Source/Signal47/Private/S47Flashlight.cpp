@@ -305,8 +305,8 @@ void FS47Flashlight::Update(double Dt, double T, const FS47Cam& Cam, bool bOff, 
 	FVector From = S47Three::ToUE(P);
 	const FVector Direction = (S47Three::ToUE(Target) - From).GetSafeNormal();
 	PoseLamp(From, Direction, bViewNow && bClearInView && bShowInView && bHave && bOn && !bOff, Level * K);
-	// (out of the lens, a hair in front of it, so that the lamp's own glass does not shade it)
-	if (bLampShown) From += Direction * 1.0;
+	// (out of the lens, a few centimetres in front of it, so that the lamp's own glass neither shades it nor is burnt white by it)
+	if (bLampShown) From += Direction * 4.0;
 	L->SetWorldLocationAndRotation(From, Direction.Rotation());
 	UPrimitiveComponent* Surface = nullptr;
 	const double HitMetres = ThreeIntensity > 0 ? BeamSurface(L->GetWorld(), From, Direction, L->AttenuationRadius, Surface) : -1;
@@ -341,22 +341,24 @@ void FS47Flashlight::MakeLamp()
 	UMaterialInterface* Base = LoadObject<UMaterialInterface>(nullptr, TEXT("/Game/Web/Base/M_Web_Lit_Opaque.M_Web_Lit_Opaque"));
 	UStaticMesh* Cyl = LoadObject<UStaticMesh>(nullptr, TEXT("/Engine/BasicShapes/Cylinder.Cylinder"));
 	if (!Base || !Cyl) return;
-	// a two-cell torch of the time: a black ribbed body, a wider chrome head, the lens (lit with the beam)
+	// GEAR-MESHES-20261114: a dark metal torch (no model of one in the build): the body, a slightly wider head, a pale glass in front
+	// lit with the beam. Out of the beam's own light (its lighting channel), which, a few centimetres off, burnt it white.
 	struct FPiece { uint32 Hex; float Rough; double Glow; };
-	const FPiece Pieces[] = { { 0x1a1a1a, .7f, 0 }, { 0x8c8c88, .25f, 0 }, { 0x2a2a24, .1f, 1 } };
+	const FPiece Pieces[] = { { 0x2b2d30, .38f, 0 }, { 0x3a3c40, .3f, 0 }, { 0xd6dcd8, .06f, 1 } };
 	for (const FPiece& Pc : Pieces)
 	{
 		auto* Mid = UMaterialInstanceDynamic::Create(Base, Owner);
 		Mid->SetVectorParameterValue(TEXT("Color"), S47Three::Hex(Pc.Hex));
 		Mid->SetScalarParameterValue(TEXT("Roughness"), Pc.Rough);
 		Mid->SetScalarParameterValue(TEXT("NativeLighting"), 1);
-		Mid->SetVectorParameterValue(TEXT("Emissive"), S47Three::Hex(0xffe6c0));
+		if (Pc.Glow > 0) Mid->SetVectorParameterValue(TEXT("Emissive"), S47Three::Hex(0xffe6c0));
 		Mid->SetScalarParameterValue(TEXT("EmissivePower"), 0);
 		if (Pc.Glow > 0) Lens = Mid;
 		auto* C = NewObject<UStaticMeshComponent>(Owner);
 		C->SetMobility(EComponentMobility::Movable); C->SetStaticMesh(Cyl); C->SetMaterial(0, Mid);
 		C->SetCollisionEnabled(ECollisionEnabled::NoCollision); C->SetCollisionResponseToAllChannels(ECR_Ignore);
 		C->SetCastShadow(false); C->SetCanEverAffectNavigation(false);
+		C->SetLightingChannels(false, true, false);
 		C->SetupAttachment(Owner->GetRootComponent()); C->SetVisibility(false); C->RegisterComponent();
 		Lamp.Add(C);
 	}
@@ -371,15 +373,15 @@ void FS47Flashlight::PoseLamp(const FVector& LensUE, const FVector& Dir, bool bS
 		for (const auto& C : Lamp) if (C.IsValid()) C->SetVisibility(bShow);
 	}
 	if (!bShow || Lamp.Num() < 3) return;
-	// the basic cylinder is a metre tall along its own Z, half a metre round: body 14 cm long and 3.2 across, head 5 cm and 4.6,
-	// the lens a disc at the front; all along the beam (UE centimetres)
+	// the basic cylinder is a metre tall along its own Z, half a metre round: the body 3 cm across and 14 long, the head 3.6 and 4
+	// (18 cm in all), the glass a disc at the front; all along the beam (UE centimetres)
 	const FQuat Q = FQuat::FindBetweenNormals(FVector::UpVector, Dir);
 	struct FAlong { double Back, Across, Long; };
-	const FAlong Along[] = { { 9.5, .032, .14 }, { 2.6, .046, .05 }, { .15, .040, .004 } };
+	const FAlong Along[] = { { 11.0, .030, .14 }, { 2.1, .036, .04 }, { .12, .032, .003 } };
 	for (int32 I = 0; I < 3; ++I)
 		if (UStaticMeshComponent* C = Lamp[I].Get())
 			C->SetWorldTransform(FTransform(Q, LensUE - Dir * Along[I].Back, FVector(Along[I].Across, Along[I].Across, Along[I].Long)));
-	if (UMaterialInstanceDynamic* Glass = Lens.Get()) Glass->SetScalarParameterValue(TEXT("EmissivePower"), float(FMath::Clamp(Glow, 0.0, 2.0) * 6.0));
+	if (UMaterialInstanceDynamic* Glass = Lens.Get()) Glass->SetScalarParameterValue(TEXT("EmissivePower"), float(FMath::Clamp(Glow, 0.0, 2.0) * 3.0));
 }
 
 bool FS47Flashlight::SelfTest(TArray<FString>& Lines)

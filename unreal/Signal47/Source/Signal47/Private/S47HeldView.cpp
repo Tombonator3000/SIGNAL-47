@@ -23,14 +23,14 @@ namespace S47HeldViewLocal
 	// nearer still and higher, as one holds it; the walkie and the lamp on the left, the lamp pointing where the eyes look.
 	const S47HeldView::FSpot Spots[] = {
 		{ .20, .19, .38, -.25, .35, .10 },  // walkie: upright, its face turned to the eye
-		{ .18, .24, .40, 0, .06, 0 },       // lamp: along the view (Flashlight aims its beam itself)
+		{ .16, .28, .36, 0, .06, 0 },       // lamp: low, along the view (Flashlight aims its beam itself)
 		{ .17, .22, .40, -.45, .30, 0 },    // counter
 		{ .17, .21, .52, 0, 0, 0 },         // stone
 		{ .17, .21, .52, 0, 0, 0 },         // coffee can
 		{ 0, .58, .62, 0, 0, 0 },           // carton (both arms, in front of the belly: S47Handling's own place)
 		{ 0, .72, .72, 0, 0, 0 },           // crate (the same)
 		{ .19, .23, .45, 0, -.5, 0 },       // mug: upright, the handle toward the hand
-		{ .13, .15, .34, 0, 0, 0 },         // cigarette
+		{ .10, .12, .26, 0, 0, 0 },         // cigarette: near, as one holds it up a little
 	};
 	static_assert(UE_ARRAY_COUNT(Spots) == int32(S47HeldView::EGear::Count), "one place for each thing");
 	double SideSign(S47HeldView::ESlot S) { return S == S47HeldView::ESlot::Left ? -1.0 : 1.0; }
@@ -171,7 +171,7 @@ bool S47HeldView::SelfTest(TArray<FString>& Lines)
 	{
 		const FSpot& S = Spot(EGear(G));
 		// low and in front: under the eye, never more than half a metre to the side, inside a 70 degree view's lower half
-		bInView &= S.Forward > .3 && S.Down > .1 && S.Side <= .25 && FMath::Atan2(S.Down, S.Forward) < FMath::DegreesToRadians(52.0);
+		bInView &= S.Forward > .2 && S.Down > .1 && S.Side <= .25 && FMath::Atan2(S.Down, S.Forward) < FMath::DegreesToRadians(52.0);
 	}
 	Check(bInView, TEXT("every place is low in the picture, in front of the eye and inside the view"));
 	return bOk;
