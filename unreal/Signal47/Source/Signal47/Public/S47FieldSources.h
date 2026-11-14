@@ -25,7 +25,8 @@ public:
  struct FLink{FString What,Ref;double At=-1;bool bRealised=false;};
  // Kind: the happening's id (director.json); Cause: empty in trinn 1 (trinn 2: equipment, local transmitter, unknown); Place: the
  // event place's id (S47EventPlaces) or the title it came under; X, Z road-local metres; From, Until clock seconds (-1 not known).
- struct FSource{FString Id;int32 Night=0;FString Kind,Cause,Place;double X=0,Z=0;double From=-1,Until=-1;FString Signature;TArray<FLink> Links;};
+ // Settled (trinn 2): the clock the player put an end to a local cause (the patch seated, the rig's battery unclipped); -1 not.
+ struct FSource{FString Id;int32 Night=0;FString Kind,Cause,Place;double X=0,Z=0;double From=-1,Until=-1;FString Signature;TArray<FLink> Links;double Settled=-1;};
  static constexpr int32 MaxSources=64,MaxLinks=24,MaxIdLen=40;
  // How near a place a photograph, an observation or a statement must be got to be about a source there (road-local metres).
  static constexpr double NearM=250;
@@ -37,7 +38,7 @@ public:
  FString Ensure(int32 Night,const FString& Kind,const FString& Place,double X,double Z,double From=-1,double Until=-1,bool* bOutNew=nullptr);
  const FSource* Find(const FString& Id) const;
  const FSource* FindFor(int32 Night,const FString& Kind) const;
- // The nearest of Night's sources within Reach of X, Z; empty if none.
+ // The nearest of Night's sources within Reach of X, Z; empty if none. Never the equipment's (trinn 2: it is inside, at the rack).
  FString Near(int32 Night,double X,double Z,double Reach=NearM) const;
  // Once a What and Ref: a second link of the same is left as it was. False with no such source, an unknown What or an empty Ref.
  bool Link(const FString& Id,const FString& What,const FString& Ref,double At,bool bRealised=true);
@@ -49,6 +50,45 @@ public:
  // The "sources" object, or null (an older save): an empty register.
  void Begin(const S47J::FObj& Saved);
  static bool SelfTest(TArray<FString>& Lines);
+
+ // ---- FIELD-SOURCES-20261114 trinn 2: the extra pulse and its three causes (Tom 14 November, points 5 and 9) ----
+ // An extra pulse the player is to follow (the first pulsar's, FS47FreeformSession::FirstPulseDue, or the take odd because of what is
+ // out tonight, TakeAnomalous's bOutThere) is a source of its own, kind PulseKind, with one of three causes, never named by the game:
+ // Equipment  a loose feed cable under the printer at the rack (inside): the ticks reach every arm at the same instant, so no bearing;
+ //            they come back on the pulsar card until it is seated (Settle), then a new take is clean.
+ // Transmitter a small rig out at one of the land's places (a pipe mast, a car battery, a grey box that clicks): heard as ticks on the
+ //            walkie near it, louder closer; the packet's bearing points there; unclipped, the ticks stop and the next take is clean.
+ // Unknown    what the ute-avvik does today: the night's lead (its landing traces, marks, lights) or, for the first pulse, the first
+ //            night's line (the windmill's traces). One-off: nothing stays on the card.
+ // Cause drawn from the seed and the night (DrawCause); the first pulse follows THE REPEATED INTERVAL's hidden cause (CauseFromCase),
+ // so the case board's controls agree with what is out there. -S47PulseCause=equipment|transmitter|unknown forces it (ForcedCause).
+ enum class ECause : uint8 { None, Equipment, Transmitter, Unknown };
+ static constexpr const TCHAR* PulseKind=TEXT("extra_pulse");
+ static const TCHAR* CauseName(ECause C);
+ static ECause CauseOf(const FString& Name);
+ static ECause DrawCause(int32 Seed,int32 Night);
+ // THE REPEATED INTERVAL (FS47FreeformCases line 0): Feeder interference 0, Local intermittent transmitter 1, Follows the sky source 2.
+ static ECause CauseFromCase(int32 Truth){return Truth==0?ECause::Equipment:Truth==1?ECause::Transmitter:ECause::Unknown;}
+ static int32 CaseTruthOf(ECause C){return C==ECause::Equipment?0:C==ECause::Transmitter?1:2;}
+ // The flag's value in a command line ("-S47PulseCause=transmitter"); None without it or with a word it does not know.
+ static ECause ParseForced(const TCHAR* CommandLine);
+ static ECause ForcedCause();
+ static bool Local(ECause C){return C==ECause::Equipment||C==ECause::Transmitter;}
+ // A local cause left as it is stays on the pulsar card this many nights after its own, then has gone by itself.
+ static constexpr int32 StandNights=2;
+ // Whether S is a local cause still standing on Night: the pulse's kind, a local cause, not settled, Night its own to StandNights on.
+ static bool Stands(const FSource& S,int32 Night);
+ bool SetCause(const FString& Id,ECause C);
+ bool Settle(const FString& Id,double At);
+ // One bearing per source (Tom 14 November, point 8): a source with a bearing link has had its one.
+ bool Pointed(const FString& Id) const;
+ // Looked at out there: a photograph, an observation or a trace got at it.
+ static bool Looked(const FSource& S);
+ // LATE-CARD (Tom 14 November, point 3): whether S, a source of Night, is a field investigation under way: the player out at it
+ // (bNear), or fresh and not looked into, with its bearing in hand and the player away from SARO (bAway). Never the equipment's (it is
+ // inside) or a settled one. Pure.
+ static bool HoldsFieldWork(const FSource& S,int32 Night,bool bNear,bool bAway);
+ static bool CauseSelfTest(TArray<FString>& Lines);
 
 private:
  TArray<FSource> List;

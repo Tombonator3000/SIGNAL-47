@@ -573,6 +573,14 @@ FS47FreeformCases::EMatch FS47FreeformCases::MarkReference(int32 Line,int32 Feed
  C.RefRuled|=1<<SkyCause;return EMatch::Matched; // the hidden cause (0 or 1) is never the one struck
 }
 int32 FS47FreeformCases::RefTriesLeft(int32 Line) const{const FCase* C=Get(Line);return C&&C->bOpen&&!C->bConcluded&&Line==0?FMath::Max(0,RefTriesMax-C->RefTries):0;}
+bool FS47FreeformCases::FollowCause(int32 Line,int32 Cause)
+{
+ if(!Cases.IsValidIndex(Line)||Cause<0||Cause>=CauseCount||Cases[Line].bConcluded)return false;
+ FCase& C=Cases[Line];
+ if(C.Truth==Cause)return true;
+ for(const FResult& R:C.Results)if(R.bDone)return false;
+ C.Truth=Cause;C.RefRuled&=~(1<<Cause);return true;
+}
 void FS47FreeformCases::RuleOutWind(int32 Line)
 {
  // LOOP-3-20261109: OUT ON THE LAND strikes its first explanation (animals and weather) the same way, when the array had something in

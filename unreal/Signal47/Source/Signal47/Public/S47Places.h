@@ -2,6 +2,7 @@
 #include "CoreMinimal.h"
 #include "S47Json.h"
 #include "S47Obj.h"
+#include "S47FieldSources.h"
 class US47Main;
 class AS47Web;
 class UStaticMeshComponent;
@@ -196,9 +197,24 @@ public:
  static int32 SaucerTier(double Hour);
  static FString SaucerAt(int32 Tier,bool bMap);
  static bool SelfTest(TArray<FString>& Lines);
+ // FIELD-SOURCES-20261114 trinn 2: where an extra pulse's cause is (S47FieldSources.h). Equipment: SARO's own rack (PatchPlace, at
+ // SARO on the road's ground). Transmitter: one of the land's places by the seed and the night (RigPlace: never the motel, the old
+ // house, Saucer Rock, the cairn, the balloon or Avoid). Unknown: the first night's line (ArcPlace). X, Z road-local, from the built
+ // place when In has it (Spot), its planned spot otherwise. Empty: none. Pure but In.
+ static constexpr const TCHAR* PatchPlace=TEXT("saro_rack");
+ static bool RigFits(const FString& Id);
+ static FString RigPlace(int32 Seed,int32 Night,const FString& Avoid);
+ static FString PulsePlace(const FS47Places* In,FS47FieldSources::ECause Cause,int32 Seed,int32 Night,const FString& Avoid,double& OutX,double& OutZ);
+ // The rig's words when it is found, and the record's; the patch's. Pure.
+ static FString RigFound();
+ static FString RigRecord(const FString& Title);
+ static FString PatchFound();
+ // Whether the rig's parts are drawn at a place now (the cause test).
+ bool RigShown(const FString& Id) const{const FBuilt* B=Built.FindByPredicate([&Id](const FBuilt& X){return X.Id==Id;});return B&&B->RigFrom>=0&&B->bRigOn;}
 private:
  US47Main* M=nullptr;
- struct FBuilt{FString Id;double X=0,Z=0,Y=0;bool bSeated=false;FVector2D Shift=FVector2D::ZeroVector;int32 ShiftDay=0;TArray<TWeakObjectPtr<UStaticMeshComponent>> Parts;TArray<FVector> Local;FS47Obj Hit;int32 TraceFrom=-1;bool bTraceOn=true;double HeadAz=0;};
+ // RigFrom (trinn 2): the first of the transmitter rig's parts (hidden until the rig stands there, bRigOn), -1 none.
+ struct FBuilt{FString Id;double X=0,Z=0,Y=0;bool bSeated=false;FVector2D Shift=FVector2D::ZeroVector;int32 ShiftDay=0;TArray<TWeakObjectPtr<UStaticMeshComponent>> Parts;TArray<FVector> Local;FS47Obj Hit;int32 TraceFrom=-1;bool bTraceOn=true;double HeadAz=0;int32 RigFrom=-1;bool bRigOn=false;};
  TArray<FBuilt> Built;
  TSet<FString> HeardOf;
  TArray<FBearing> Fixes;
@@ -215,6 +231,9 @@ private:
  bool bMillThought=false; // D48-20261110
  int32 LastFixDay=0;
  void StepSlips(double Dt); // D45-20261110: the player inside a live slip's circle checks it
+ // FIELD-SOURCES-20261114 trinn 2: the feed cable under the printer (built once SARO's room is there), usable while it is loose
+ void StepPatch();
+ TWeakObjectPtr<UStaticMeshComponent> Patch;bool bPatchTried=false;
  static void SaroRoad(double& X,double& Z);
  bool bHasFound(const FString& Id) const;
  // T16-17 (→ M1): a slip is ticked off once its circle is stood in, or its place found; a slip toward a place already found for the

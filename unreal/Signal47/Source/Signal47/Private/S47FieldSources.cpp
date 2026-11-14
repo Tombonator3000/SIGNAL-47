@@ -1,6 +1,62 @@
 #include "S47FieldSources.h"
+#include "Misc/CommandLine.h"
+#include "Misc/Parse.h"
 
-// FIELD-SOURCES-20261114 trinn 1: the register, its save and its pure tests. See S47FieldSources.h.
+// FIELD-SOURCES-20261114 trinn 1: the register, its save and its pure tests. See S47FieldSources.h. Trinn 2: the extra pulse's causes.
+
+const TCHAR* FS47FieldSources::CauseName(ECause C)
+{
+ switch(C){case ECause::Equipment:return TEXT("equipment");case ECause::Transmitter:return TEXT("transmitter");case ECause::Unknown:return TEXT("unknown");default:return TEXT("");}
+}
+FS47FieldSources::ECause FS47FieldSources::CauseOf(const FString& Name)
+{
+ for(const ECause C:{ECause::Equipment,ECause::Transmitter,ECause::Unknown})if(Name.Equals(CauseName(C),ESearchCase::IgnoreCase))return C;
+ return ECause::None;
+}
+FS47FieldSources::ECause FS47FieldSources::DrawCause(int32 Seed,int32 Night)
+{
+ // explicit integer mixing (no hash implementation dependency): the same seed and night, the same cause, in any Continue
+ uint32 V=uint32(Seed)*0x9E3779B1u^(uint32(Night)+0x50554c53u)*0x85EBCA77u;V^=V>>16;V*=0x7feb352du;V^=V>>15;V*=0x846ca68bu;V^=V>>16;
+ const uint32 K=V%3u;
+ return K==0?ECause::Equipment:K==1?ECause::Transmitter:ECause::Unknown;
+}
+FS47FieldSources::ECause FS47FieldSources::ParseForced(const TCHAR* CommandLine)
+{
+ FString Word;
+ if(!CommandLine||!FParse::Value(CommandLine,TEXT("S47PulseCause="),Word))return ECause::None;
+ return CauseOf(Word.TrimStartAndEnd());
+}
+FS47FieldSources::ECause FS47FieldSources::ForcedCause(){return ParseForced(FCommandLine::Get());}
+bool FS47FieldSources::Stands(const FSource& S,int32 Night)
+{
+ return S.Kind==PulseKind&&Local(CauseOf(S.Cause))&&S.Settled<0&&Night>=S.Night&&Night<=S.Night+StandNights;
+}
+bool FS47FieldSources::SetCause(const FString& Id,ECause C)
+{
+ FSource* S=FindMut(Id);if(!S||C==ECause::None)return false;
+ S->Cause=CauseName(C);return true;
+}
+bool FS47FieldSources::Settle(const FString& Id,double At)
+{
+ FSource* S=FindMut(Id);if(!S||S->Settled>=0)return false;
+ S->Settled=FMath::IsFinite(At)&&At>=0?At:0;return true;
+}
+bool FS47FieldSources::Pointed(const FString& Id) const
+{
+ const FSource* S=Find(Id);
+ return S&&S->Links.ContainsByPredicate([](const FLink& L){return L.What==TEXT("bearing");});
+}
+bool FS47FieldSources::Looked(const FSource& S)
+{
+ return S.Links.ContainsByPredicate([](const FLink& L){return L.What==TEXT("photo")||L.What==TEXT("observation")||L.What==TEXT("trace");});
+}
+bool FS47FieldSources::HoldsFieldWork(const FSource& S,int32 Night,bool bNear,bool bAway)
+{
+ if(S.Night!=Night||S.Settled>=0||CauseOf(S.Cause)==ECause::Equipment)return false;
+ if(bNear)return true;
+ const bool bPointed=S.Links.ContainsByPredicate([](const FLink& L){return L.What==TEXT("bearing");});
+ return bPointed&&bAway&&!Looked(S);
+}
 
 bool FS47FieldSources::LinkKind(const FString& What)
 {
@@ -44,7 +100,7 @@ FString FS47FieldSources::Near(int32 Night,double X,double Z,double Reach) const
  const FSource* Best=nullptr;double BestD=Reach;
  for(const FSource& S:List)
  {
-  if(S.Night!=Night)continue;
+  if(S.Night!=Night||CauseOf(S.Cause)==ECause::Equipment)continue;
   const double D=FVector2D::Distance(FVector2D(S.X,S.Z),FVector2D(X,Z));
   if(D<=BestD){BestD=D;Best=&S;}
  }
@@ -75,6 +131,7 @@ S47J::FObj FS47FieldSources::Save() const
   if(S.Until>=0)S47J::Set(X,TEXT("until"),S.Until);
   if(!S.Cause.IsEmpty())S47J::Set(X,TEXT("cause"),S.Cause);
   if(!S.Signature.IsEmpty())S47J::Set(X,TEXT("sig"),S.Signature);
+  if(S.Settled>=0)S47J::Set(X,TEXT("settled"),S.Settled); // trinn 2 (optional)
   if(!S.Links.IsEmpty())
   {
    TArray<TSharedPtr<FJsonValue>> Ls;
@@ -107,6 +164,8 @@ void FS47FieldSources::Begin(const S47J::FObj& Saved)
   if(!FMath::IsFinite(S.From)||S.From<0)S.From=-1;
   if(!FMath::IsFinite(S.Until)||S.Until<0||(S.From>=0&&S.Until<S.From))S.Until=-1;
   S.Cause=S47J::Str(O,TEXT("cause")).Left(32);S.Signature=S47J::Str(O,TEXT("sig")).Left(64);
+  if(CauseOf(S.Cause)==ECause::None)S.Cause.Empty(); // trinn 2: only the three words
+  S.Settled=S47J::Num(O,TEXT("settled"),-1);if(!FMath::IsFinite(S.Settled)||S.Settled<0)S.Settled=-1;
   for(const auto& LV:S47J::Arr(O,TEXT("links")))
   {
    if(!LV||LV->Type!=EJson::Object||S.Links.Num()>=MaxLinks)continue;
@@ -179,6 +238,54 @@ bool FS47FieldSources::SelfTest(TArray<FString>& Lines)
   TSet<FString> Ids;for(const FSource& Each:Full.All())Ids.Add(Each.Id);
   Check(bPast&&New==FS47FieldSources::IdFor(LastNight,2)&&!Full.FindFor(1,TEXT("kind0"))&&!Full.FindFor(1,TEXT("kind2"))&&Full.Find(Kept2)&&Full.All().Num()==FS47FieldSources::MaxSources-2&&Ids.Num()==Full.All().Num(),
    TEXT("an id is never given twice: k is one past the night's highest, and a full register lets its oldest night go whole"));
+ }
+ return bOk;
+}
+
+bool FS47FieldSources::CauseSelfTest(TArray<FString>& Lines)
+{
+ bool bOk=true;
+ const auto Check=[&bOk,&Lines](bool bGood,const TCHAR* Name){bOk&=bGood;Lines.Add(FString(bGood?TEXT("PASS "):TEXT("FAIL "))+TEXT("FIELD-SOURCES trinn 2: ")+Name);};
+ { // the draw: deterministic, all three come, words both ways
+  bool bSame=true;int32 Seen[4]={0,0,0,0};
+  for(int32 Seed=1;Seed<=60;++Seed)for(int32 Night=1;Night<=20;++Night){const ECause C=DrawCause(Seed,Night);bSame&=C==DrawCause(Seed,Night)&&C!=ECause::None;++Seen[int32(C)];}
+  const bool bWords=CauseOf(TEXT("equipment"))==ECause::Equipment&&CauseOf(TEXT("Transmitter"))==ECause::Transmitter&&CauseOf(TEXT("unknown"))==ECause::Unknown&&CauseOf(TEXT("aliens"))==ECause::None&&CauseOf(FString())==ECause::None;
+  bool bCase=true;for(int32 T=0;T<3;++T)bCase&=CaseTruthOf(CauseFromCase(T))==T;
+  Check(bSame&&Seen[1]>300&&Seen[2]>300&&Seen[3]>300&&bWords&&bCase,TEXT("the cause is drawn from the seed and the night, the same every time, each of the three about a third; the case's hidden cause maps both ways"));
+ }
+ { // the flag
+  Check(ParseForced(TEXT("-game -S47PulseCause=transmitter -log"))==ECause::Transmitter&&ParseForced(TEXT("-S47PulseCause=equipment"))==ECause::Equipment&&ParseForced(TEXT("-S47PulseCause=unknown"))==ECause::Unknown
+   &&ParseForced(TEXT("-S47PulseCause=nonsense"))==ECause::None&&ParseForced(TEXT("-game -log"))==ECause::None&&ParseForced(nullptr)==ECause::None,
+   TEXT("-S47PulseCause=equipment|transmitter|unknown forces the cause; without it, or with another word, nothing is forced"));
+ }
+ { // standing, settled, saved; one bearing per source; Near never the equipment's
+  FS47FieldSources A;
+  const FString Eq=A.Ensure(4,PulseKind,TEXT("saro_rack"),10,10,4*86400.);A.SetCause(Eq,ECause::Equipment);
+  const FString Tx=A.Ensure(5,PulseKind,TEXT("shack"),440,930,5*86400.);A.SetCause(Tx,ECause::Transmitter);
+  const FString Un=A.Ensure(6,PulseKind,TEXT("windmill"),170,720,6*86400.);A.SetCause(Un,ECause::Unknown);
+  const bool bStand=Stands(*A.Find(Eq),4)&&Stands(*A.Find(Eq),6)&&!Stands(*A.Find(Eq),7)&&!Stands(*A.Find(Eq),3)&&Stands(*A.Find(Tx),5)&&!Stands(*A.Find(Un),6);
+  const bool bNear=A.Near(4,10,10).IsEmpty()&&A.Near(5,450,930)==Tx;
+  A.Settle(Tx,5*86400.+600);
+  const bool bSettled=!Stands(*A.Find(Tx),5)&&!A.Settle(Tx,0);
+  const bool bOnce=!A.Pointed(Un)&&A.Link(Un,TEXT("bearing"),TEXT("the windmill"),6*86400.)&&A.Pointed(Un);
+  FS47FieldSources Back;Back.Begin(S47J::Read(S47J::Write(A.Save())));
+  const bool bSave=Back.Find(Tx)&&Back.Find(Tx)->Settled>=0&&Back.Find(Eq)&&Back.Find(Eq)->Cause==TEXT("equipment")&&Back.Find(Eq)->Settled<0&&Back.Pointed(Un)&&!Back.Pointed(Eq);
+  Check(bStand&&bNear&&bSettled&&bOnce&&bSave,TEXT("a local cause stands two nights after its own until settled, the unknown never; Near never names the equipment's; a bearing link is the source's one; all kept over a save"));
+ }
+ { // the late card's collision: when and only when
+  FS47FieldSources A;
+  const FString Tx=A.Ensure(5,PulseKind,TEXT("shack"),440,930,5*86400.);A.SetCause(Tx,ECause::Transmitter);
+  const FString Eq=A.Ensure(5,TEXT("extra_pulse_rack"),TEXT("saro_rack"),0,0);A.SetCause(Eq,ECause::Equipment);
+  const bool bNear=HoldsFieldWork(*A.Find(Tx),5,true,true)&&HoldsFieldWork(*A.Find(Tx),5,true,false);
+  const bool bNotPointed=!HoldsFieldWork(*A.Find(Tx),5,false,true);
+  A.Link(Tx,TEXT("bearing"),TEXT("the line shack"),5*86400.);
+  const bool bPointedAway=HoldsFieldWork(*A.Find(Tx),5,false,true)&&!HoldsFieldWork(*A.Find(Tx),5,false,false)&&!HoldsFieldWork(*A.Find(Tx),6,true,true);
+  const bool bEquip=!HoldsFieldWork(*A.Find(Eq),5,true,true);
+  A.Link(Tx,TEXT("trace"),TEXT("rig"),5*86400.+60);
+  const bool bLooked=!HoldsFieldWork(*A.Find(Tx),5,false,true)&&HoldsFieldWork(*A.Find(Tx),5,true,true);
+  A.Settle(Tx,5*86400.+120);
+  const bool bDone=!HoldsFieldWork(*A.Find(Tx),5,true,true);
+  Check(bNear&&bNotPointed&&bPointedAway&&bEquip&&bLooked&&bDone,TEXT("field work holds the late card when the player is out at a fresh source, or has its bearing and is away while it is not looked into; never the equipment's, another night's, or a settled one"));
  }
  return bOk;
 }

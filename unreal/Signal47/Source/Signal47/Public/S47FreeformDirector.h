@@ -18,12 +18,16 @@ public:
  void NoteDanger();
  int32 DangerTonight() const;
  // LOOP-1-20261109 (HELHETLIG_LOKKE step 1): what at SARO points the player out at the land (the bearing slip a registration gives,
- // FS47Places::AfterRegistered) comes at most PointOutLimit times a night: director.json's globals.point_out_per_night, 1 without
- // it. Nights as FS47FreeformSession::NightOf; saved with the night, so a Continue does not give a second one.
+ // FS47Places::AfterRegistered) comes at most PointOutLimit times a night. Nights as FS47FreeformSession::NightOf; saved with the
+ // night, so a Continue does not give a second one. FIELD-SOURCES-20261114 trinn 2 (Tom 14 November, point 8: «én peiling per kilde,
+ // med et samlet tak»): the limit is the night's cap, director.json's globals.point_out_cap (point_out_per_night in an older file, 1
+ // without either); one bearing per source is FS47Places' (FS47FieldSources::Pointed). FillPointOuts: the night is spent whole (the
+ // week's case, FS47Places::PointAt, keeps its night to itself).
  int32 PointOutLimit() const;
  int32 PointOutsOn(int32 Night) const{return PointNight==Night?PointCount:0;}
  bool MayPointOut(int32 Night) const{return PointOutsOn(Night)<PointOutLimit();}
  void NotePointOut(int32 Night);
+ void FillPointOuts(int32 Night);
  // PT-FEEDER-20261109 (d37): whether lights may come tonight, past their own dice and hours. Neither kind on the big night's night
  // (FS47Happenings::BigOwns): it owns the night. And lights heard of (town_lights) send the player out, so they are the night's one
  // pointing-out: not after a bearing slip, and none after them (Start notes it).

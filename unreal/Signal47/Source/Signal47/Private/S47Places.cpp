@@ -158,6 +158,16 @@ namespace
   P.Add(Along(-8,0,.04,{3.2,.08,.5},Track,float(Az)));
   return From;
  }
+ // FIELD-SOURCES-20261114 trinn 2: a small rig in the brush off to one side of a place: a pipe mast with a wire across its top, an
+ // unmarked grey box at its foot, a car battery with its clip lead, a coil of coax. Drawn only while a transmitter stands there.
+ TArray<FPart> RigParts()
+ {
+  const uint32 Steel=0x8b8e8a,Dark=0x151311,Grey=0x6d706b,Red=0xa8321e,Wire=0xe9e4d2;
+  // north-west of the place's middle, clear of every place's own shapes (the mine's spoil, the windmill's tracks from the SARO side)
+  return {{Cyl,{-7.,1.6,-6.},{.06,3.2,.06},Steel,0,0},{Cube,{-7.,3.22,-6.},{1.1,.025,.025},Wire,25,0},{Cube,{-7.,2.9,-6.},{.12,.12,.12},Grey,0,0},
+   {Cube,{-6.5,.15,-5.7},{.36,.3,.26},Grey,15,0},{Cube,{-7.5,.12,-5.4},{.33,.23,.18},Dark,-10,0},{Cube,{-7.05,.2,-5.55},{.55,.015,.015},Red,30,0},
+   {Cyl,{-6.2,.03,-6.6},{.55,.05,.55},Dark,0,0},{Cube,{-6.6,.04,-6.3},{.9,.02,.02},Dark,60,0}};
+ }
  FLinearColor Tone(uint32 Hex){return S47Three::Hex(Hex);}
  const TCHAR* const Motel=TEXT("motel");
 }
@@ -420,6 +430,9 @@ bool FS47Places::Build()
   // LAND-PLACES-WINDMILL-20261114: the model (S47LandWindmill) stands in for the windmill's eight basic shapes and the first days'
   // wire and plate of bare ground (the model has its own wire, and trampled ground under it always) while its assets are in the build. The shapes are still built (the place's handle, its node and the order of its parts are
   // what the rest goes by) and are hidden, with nothing left to point at where nothing is drawn; without the assets they show as ever.
+  // FIELD-SOURCES-20261114 trinn 2: the transmitter's rig, after every other part (hidden until it stands there)
+  const int32 RigAt=Shapes.Num();
+  if(RigAt>0&&RigFits(D.Id))Shapes.Append(RigParts());
   const bool bMillModel=FString(D.Id)==TEXT("windmill")&&S47LandWindmill::Available();
   // LAND-PLACES-LINESHACK-20261114: the same for the line shack's four shapes (S47LandLineShack draws the model and tells
   // S47LandPlaceFixes its box and window, so the lamp, the lights and the walk boxes go by it)
@@ -429,6 +442,7 @@ bool FS47Places::Build()
   for(int32 Index=0;Index<Shapes.Num();++Index)
   {
    const FPart& P=Shapes[Index];
+   const bool bRig=Index>=RigAt;
    if(!FPackageName::DoesPackageExist(FPackageName::ObjectPathToPackageName(FString(P.Mesh))))continue;
    auto* Mesh=LoadObject<UStaticMesh>(nullptr,P.Mesh);if(!Mesh)continue;
    const FString Name=FString::Printf(TEXT("S47Place_%s_%d"),D.Id,B.Parts.Num());
@@ -453,9 +467,10 @@ bool FS47Places::Build()
     C->SetCollisionEnabled(ECollisionEnabled::QueryOnly);C->SetCollisionResponseToAllChannels(ECR_Ignore);C->SetCollisionResponseToChannel(ECC_Visibility,ECR_Block);C->SetCollisionResponseToChannel(ECC_GameTraceChannel1,ECR_Block);
     const FS47Obj More=M->Web->ObjAt(M->Web->AdoptNode(C,bSaro?SaroRoot:RoadRoot,Name));if(More)M->Web->MarkUsable(More.I,UseId(D.Id));
    }
-   if((bMillModel&&(Index<8||(B.TraceFrom>=0&&Index>=B.TraceFrom&&Index<B.TraceFrom+5)))||bShackModel){C->SetHiddenInGame(true);C->SetCastShadow(false);C->SetCollisionEnabled(ECollisionEnabled::NoCollision);}
-   if(bMineModel){C->SetHiddenInGame(true);C->SetCastShadow(false);C->SetCollisionEnabled(ECollisionEnabled::NoCollision);}
-   if(bCairnModel){C->SetHiddenInGame(true);C->SetCastShadow(false);C->SetCollisionEnabled(ECollisionEnabled::NoCollision);}
+   if(!bRig&&((bMillModel&&(Index<8||(B.TraceFrom>=0&&Index>=B.TraceFrom&&Index<B.TraceFrom+5)))||bShackModel)){C->SetHiddenInGame(true);C->SetCastShadow(false);C->SetCollisionEnabled(ECollisionEnabled::NoCollision);}
+   if(!bRig&&bMineModel){C->SetHiddenInGame(true);C->SetCastShadow(false);C->SetCollisionEnabled(ECollisionEnabled::NoCollision);}
+   if(!bRig&&bCairnModel){C->SetHiddenInGame(true);C->SetCastShadow(false);C->SetCollisionEnabled(ECollisionEnabled::NoCollision);}
+   if(bRig){C->SetVisibility(false);C->SetCollisionEnabled(ECollisionEnabled::NoCollision);if(B.RigFrom<0)B.RigFrom=B.Parts.Num();} // trinn 2
    B.Parts.Add(C);B.Local.Add(P.At);
   }
   if(bCairnModel){UE_LOG(LogTemp,Display,TEXT("S47: place cairn: its basic shapes are hidden, the model stands there (S47LandCairn)"));}
@@ -535,13 +550,24 @@ void FS47Places::Step(double Dt)
   if(B.TraceFrom>=0)
   {
    const bool bOn=M->Freeform->Day()<=2;
-   if(bOn!=B.bTraceOn){B.bTraceOn=bOn;for(int32 I=B.TraceFrom;I<B.Parts.Num();++I)if(auto* C=B.Parts[I].Get())C->SetVisibility(bOn);}
+   if(bOn!=B.bTraceOn){B.bTraceOn=bOn;for(int32 I=B.TraceFrom;I<(B.RigFrom>=0?B.RigFrom:B.Parts.Num());++I)if(auto* C=B.Parts[I].Get())C->SetVisibility(bOn);}
    // arriving at the first one: a thought of the player's own, once (not once found: then the record has it)
    if(bOn&&!bMillThought&&Away<40&&!bHasFound(B.Id)&&M->UI)
    {
     bMillThought=true;
     M->UI->Thought(TEXT("Why would anyone tie it to point there?"),5.f);
     UE_LOG(LogTemp,Display,TEXT("S47: windmill: the first day's traces, the player is near"));
+   }
+  }
+  // FIELD-SOURCES-20261114 trinn 2: the transmitter's rig stands here while its cause does (FS47FreeformSession::PulseRigAt)
+  if(B.RigFrom>=0)
+  {
+   const bool bRig=M->Freeform->PulseRigAt(B.Id);
+   if(bRig!=B.bRigOn)
+   {
+    B.bRigOn=bRig;
+    for(int32 I=B.RigFrom;I<B.Parts.Num();++I)if(auto* C=B.Parts[I].Get()){C->SetVisibility(bRig);C->SetCollisionEnabled(bRig?ECollisionEnabled::QueryOnly:ECollisionEnabled::NoCollision);}
+    UE_LOG(LogTemp,Display,TEXT("S47: place %s: the rig %s"),*B.Id,bRig?TEXT("stands there"):TEXT("is gone"));
    }
   }
   // Not while anyone is near enough to see it go.
@@ -558,6 +584,7 @@ void FS47Places::Step(double Dt)
  }
  StepNeedle(Dt);
  StepSlips(Dt);
+ StepPatch();
 }
 void FS47Places::StepSlips(double Dt)
 {
@@ -663,6 +690,9 @@ bool FS47Places::Use(const FString& Id)
   Extra=TEXT("It is not where you noted it. Your record puts it some paces from here, and nothing shows it was dragged.");
   F.RecordEvidence(Moved,FString::Printf(TEXT("Not where I recorded it: %s, some paces off. No drag marks that I can see."),D->Title));
  }
+// FIELD-SOURCES-20261114 trinn 2: the rig, while it stands here: what it is in plain words, and the player unclips it
+ if(F.PulseRigAt(Id)&&F.SettlePulse(FS47FieldSources::ECause::Transmitter,RigRecord(D->Title)))
+  Extra+=(Extra.IsEmpty()?FString():TEXT("\n"))+RigFound();
 // N1110 (rhythm, item 12): by day, the place may carry the night's one unexplained trace; said once a day, kept once.
  bool bNews=!Extra.IsEmpty();
  {
@@ -1083,7 +1113,19 @@ bool FS47Places::AfterRegistered(bool bAnomaly,const FTake* Packet)
  // LOOP-1-20261109: a discrepancy points out even with no branch mended (wide); routine work only through a mended branch.
  if(!Gives(bAnomaly,Branches))return false;
  const double Now=F.Clock();const int32 Night=FS47FreeformSession::NightOf(Now);
- // At most one thing a night at SARO points out at the land: the Director holds it (director.json point_out_per_night).
+ // FIELD-SOURCES-20261114 trinn 2: the take's own source. Equipment has no direction to give (the ticks reach every arm at once: the
+ // packet says so, FS47FreeformSession::PulsePacketLine) and a source that has had its one bearing gets no other (Tom 14 November,
+ // point 8); neither spends the night's pointing-out. A transmitter's bearing points at its rig, first of all.
+ using ECause=FS47FieldSources::ECause;
+ const FS47FieldSources::FSource* Pulse=Packet&&!Packet->SourceId.IsEmpty()&&F.SourcesLive()?F.FieldSources.Find(Packet->SourceId):nullptr;
+ if(Pulse&&Pulse->Kind!=FS47FieldSources::PulseKind)Pulse=nullptr; // the night's lead (the unknown out tonight) goes the old way
+ const ECause PulseCause=Pulse?FS47FieldSources::CauseOf(Pulse->Cause):ECause::None;
+ if(Pulse&&(PulseCause==ECause::Equipment||F.FieldSources.Pointed(Pulse->Id)))
+ {
+  UE_LOG(LogTemp,Display,TEXT("S47: bearing: none for %s (source %s, %s)"),*Packet->Job,*Pulse->Id,PulseCause==ECause::Equipment?TEXT("no direction to give"):TEXT("it has had its one"));
+  return false;
+ }
+ // At most the night's cap at SARO points out at the land: the Director holds it (director.json point_out_cap, trinn 2; one per source).
  // D45-20261110 (D45-26): on the first day a slip in daylight (FreeSlip), or any slip on the first night while the array's burst is still
  // to come (FS47Happenings::FirstBurstOwed), is once that day and leaves the night's one pointing-out to the burst.
  const bool bFree=FreeSlip(Night,Now)||(F.Happenings&&F.Happenings->FirstBurstOwed(Night));
@@ -1103,7 +1145,13 @@ bool FS47Places::AfterRegistered(bool bAnomaly,const FTake* Packet)
  // What is off the main beam tonight: the marks, if there are any and their tier allows it at this hour (director.json: before
  // midnight only what can be explained away); otherwise something out on the land nobody has looked at.
  FString Target;double ToX=0,ToZ=0;bool bHave=false;
- if(F.FarmSite&&F.FarmSite->Armed())
+ // FIELD-SOURCES-20261114 trinn 2: the transmitter's rig, where it stands (its tier is the land's own: it is a thing on the ground)
+ bool bPulseAim=false;
+ if(Pulse&&PulseCause==ECause::Transmitter)if(const FDef* Rig=Def(Pulse->Place))
+ {
+  Target=Rig->Title;ToX=Pulse->X;ToZ=Pulse->Z;bHave=bPulseAim=Fresh(Target);
+ }
+ if(!bHave&&F.FarmSite&&F.FarmSite->Armed())
  {
   const FString Why=F.FarmSite->FieldVisit()?TEXT("field_visit"):F.FarmSite->PlaceId()==TEXT("farm")?TEXT("farm_lights"):TEXT("town_lights");
   if((!F.Director||F.Director->MayPointAt(Why,Now,Night))&&Fresh(F.FarmSite->PlaceTitle()))
@@ -1121,7 +1169,10 @@ bool FS47Places::AfterRegistered(bool bAnomaly,const FTake* Packet)
  if(!bHave&&F.Happenings)
  {
   FString Event,Title;double X=0,Z=0;
-  if(F.Happenings->OutTonight(Night,Event,Title,X,Z,bAhead)&&(!F.Director||F.Director->MayPointAt(Event,Now,Night))&&Fresh((Title.IsEmpty()?Event:Title).Left(64)))
+  // FIELD-SOURCES-20261114 trinn 2 (point 8): one bearing per source; the lead that has had its own is passed by
+  const bool bFits=F.Happenings->OutTonight(Night,Event,Title,X,Z,bAhead)&&(!F.Director||F.Director->MayPointAt(Event,Now,Night))&&Fresh((Title.IsEmpty()?Event:Title).Left(64));
+  const FS47FieldSources::FSource* Had=bFits&&F.SourcesLive()?F.FieldSources.FindFor(Night,Event):nullptr;
+  if(bFits&&!(Had&&F.FieldSources.Pointed(Had->Id)))
   {
    Target=(Title.IsEmpty()?Event:Title).Left(64);ToX=X;ToZ=Z;bHave=bTonight=true;
    TonightEvent=Event;TonightX=X;TonightZ=Z; // FIELD-SOURCES-20261114 trinn 1
@@ -1148,6 +1199,8 @@ bool FS47Places::AfterRegistered(bool bAnomaly,const FTake* Packet)
  if(bTonight){B.SourceId=F.SourceFor(Night,TonightEvent,Target,TonightX,TonightZ);F.SourceLink(B.SourceId,TEXT("bearing"),Target);
   if(bPacket&&Packet->bOut&&!Packet->SourceId.IsEmpty()&&Packet->SourceId!=B.SourceId)UE_LOG(LogTemp,Display,TEXT("S47: bearing toward %s names source %s, the take of %s had %s"),*Target,*B.SourceId,*Packet->Job,*Packet->SourceId);}
  if(bArc){B.Az=ArcBearing(F.Seed(),SaroX,SaroZ,ToX,ToZ,Spread);RingOf(B,FS47NightRhythm::Roll(F.Seed(),F.Day(),0x52494e47u));ArcRing(B);} // the line's own number; D48-20261110: a small circle on the place
+ // FIELD-SOURCES-20261114 trinn 2: a slip at the pulse's own place (the rig, or the first night's line for the unknown) names its source
+ if(Pulse&&(bPulseAim||(bArc&&Pulse->Place==ArcPlace(F.Seed())))){B.SourceId=Pulse->Id;F.SourceLink(B.SourceId,TEXT("bearing"),Target);}
  // The night's pointing-out is spent here, at the registration, as ever (LOOP-SLIP-IN-PACKET-20261113: a slip held for its packet too).
  LastFixDay=F.Day();
  if(F.Director&&!bFree&&!bExtra)F.Director->NotePointOut(Night);
@@ -1158,7 +1211,7 @@ bool FS47Places::AfterRegistered(bool bAnomaly,const FTake* Packet)
   // LOOP-SLIP-IN-PACKET-20261113 (→ M3): the last page of the job's packet; the map, the record and the toast when it is collected
   FHeldFix H;H.B=B;H.Info.Job=Packet->Job.Left(64);H.Info.Branches=Branches;H.Info.Steps=Steps;H.Info.Why=uint8((Packet->bHandFix?1:0)|(Packet->bTightMarks?2:0)|(Packet->bTicks?4:0));H.Info.bExtra=bExtra;
   // the take was odd because of what is out tonight, and the slip points at that same thing (not at marks standing somewhere else)
-  H.Info.bSame=Packet->bOut&&bTonight;
+  H.Info.bSame=(Packet->bOut&&bTonight)||bPulseAim;
   H.Info.bOwnMarks=Packet->bOwnMarks&&Packet->MarkIn>=0&&Packet->MarkOut>Packet->MarkIn;H.Info.MarkIn=H.Info.bOwnMarks?Packet->MarkIn:-1;H.Info.MarkOut=H.Info.bOwnMarks?Packet->MarkOut:-1;
   Held.RemoveAll([&H](const FHeldFix& X){return X.Info.Job==H.Info.Job;});
   Held.Add(H);while(Held.Num()>MaxHeld)Held.RemoveAt(0);
@@ -1190,13 +1243,83 @@ bool FS47Places::PointAt(const FString& Target,double ToX,double ToZ)
  const FBearing B=StationFix(F.Day(),Now,Branches,SaroX,SaroZ,ToX,ToZ,FS47NightRhythm::Roll(F.Seed(),F.Day(),0x5745454bu),Target,FS47NightRhythm::Roll(F.Seed(),F.Day(),0x52494e47u));
  Fixes.Add(B);while(Fixes.Num()>MaxFixes)Fixes.RemoveAt(0);
  LastFixDay=F.Day();
- if(F.Director)F.Director->NotePointOut(Night);
+ // FIELD-SOURCES-20261114 trinn 2: with a cap of more than one a night, the week's case still has its night to itself (no slip after it)
+ if(F.Director)F.Director->FillPointOuts(Night);
  F.RecordEvidence(FString::Printf(TEXT("bearing_d%d"),F.Day()),FS47PlacesLocalSlipRecord(TEXT("Tonight the array picked up something on its own, away from where the dishes were pointed"),B,Now));
  const bool bSlip=F.QueueBearingSlip(B.Day,SlipLine(B),SlipNote(B,Branches));
  if(M->UI)M->UI->Toast(FS47PlacesLocalSlipToast(B,bSlip),6);
  UE_LOG(LogTemp,Display,TEXT("S47: bearing: %.0f within %.0f toward %s, %d branches, the week's case, night %d; circle %.0f %.0f r%.0f"),B.Az,Spread,*Target,Branches,Night,B.RingX,B.RingZ,B.RingR);
  M->RequestAutosave();
  return true;
+}
+// ---- FIELD-SOURCES-20261114 trinn 2: where the extra pulse's cause is ----
+bool FS47Places::RigFits(const FString& Id)
+{
+ return Def(Id)&&!AtSaro(Id)&&Id!=Motel&&Id!=TEXT("saucer_rock")&&Id!=TEXT("cairn")&&Id!=TEXT("balloon");
+}
+FString FS47Places::RigPlace(int32 Seed,int32 Night,const FString& Avoid)
+{
+ TArray<FString> Fit;
+ for(const FDef& D:Defs())if(RigFits(D.Id)&&Avoid!=D.Id)Fit.Add(D.Id);
+ if(Fit.IsEmpty())return FString();
+ // explicit integer mixing: the same seed and night, the same place, in any Continue
+ uint32 V=uint32(Seed)*0x9E3779B1u^(uint32(Night)+0x52494721u)*0x85EBCA77u;V^=V>>15;V*=0x2C1B3C6Du;V^=V>>12;V*=0x297A2D39u;V^=V>>15;
+ return Fit[int32(V%uint32(Fit.Num()))];
+}
+FString FS47Places::PulsePlace(const FS47Places* In,FS47FieldSources::ECause Cause,int32 Seed,int32 Night,const FString& Avoid,double& OutX,double& OutZ)
+{
+ using ECause=FS47FieldSources::ECause;
+ OutX=OutZ=0;
+ if(Cause==ECause::Equipment){SaroRoad(OutX,OutZ);return PatchPlace;}
+ const FString Id=Cause==ECause::Transmitter?RigPlace(Seed,Night,Avoid):Cause==ECause::Unknown?ArcPlace(Seed):FString();
+ const FDef* D=Def(Id);if(!D)return FString();
+ if(!In||!In->Spot(Id,OutX,OutZ)){OutX=D->X;OutZ=D->Z;}
+ return Id;
+}
+FString FS47Places::RigFound()
+{
+ return TEXT("Off to one side, in the brush: a length of pipe stood up as a mast with a wire across its top, a coil of coax, a grey box with no markings on it, and a car battery feeding the box through a pair of clips. The box clicks, steady, about once a second. Nobody is about. You lift a clip off the battery post. The clicking stops.");
+}
+FString FS47Places::RigRecord(const FString& Title)
+{
+ return FString::Printf(TEXT("At %s, off in the brush: a pipe mast with a wire across the top, coax, an unmarked grey box clicking about once a second, run off a car battery. Nobody about, and no tracks I could follow. I unclipped the battery and the clicking stopped."),*Title);
+}
+FString FS47Places::PatchFound()
+{
+ return TEXT("Under the printer the feed cable's connector turns in your fingers: loose, the shield ticking against the chassis whenever it shifts. You seat it and screw the collar down tight. The clicking stops.");
+}
+void FS47Places::StepPatch()
+{
+ if(!M||!M->Freeform||!IsValid(M->Web.Get())||!IsValid(M->Inter))return;
+ const bool bLoose=M->Freeform->PulsePatchLoose();
+ if(auto* Had=Patch.Get()){if(Had->IsVisible()!=bLoose){Had->SetVisibility(bLoose);Had->SetCollisionEnabled(bLoose?ECollisionEnabled::QueryOnly:ECollisionEnabled::NoCollision);}return;}
+ // built once, the first time SARO's room is there with the printer in it, and only for a loose cable
+ if(bPatchTried||!bLoose||M->Web->Area()!=TEXT("saro")||!M->Web->IsLoaded())return;
+ const FVector Printer=M->Web->PropLocation(TEXT("printer"));if(Printer.IsNearlyZero())return;
+ bPatchTried=true;
+ const int32 SaroRoot=M->Web->Handle(TEXT("ext.group"));if(SaroRoot<0)return;
+ auto* Mesh=LoadObject<UStaticMesh>(nullptr,TEXT("/Engine/BasicShapes/Cylinder.Cylinder"));
+ auto* Base=LoadObject<UMaterialInterface>(nullptr,TEXT("/Game/Web/Base/M_Web_Lit_Opaque.M_Web_Lit_Opaque"));if(!Mesh||!Base)return;
+ auto* C=NewObject<UStaticMeshComponent>(M->Web.Get(),TEXT("S47PulsePatch"));C->SetMobility(EComponentMobility::Movable);C->SetupAttachment(M->Web->GetRootComponent());C->SetStaticMesh(Mesh);C->SetCastShadow(true);
+ auto* Mat=UMaterialInstanceDynamic::Create(Base,M->Web.Get());Mat->SetVectorParameterValue(TEXT("Color"),Tone(0x151311));Mat->SetScalarParameterValue(TEXT("Roughness"),.6f);Mat->SetScalarParameterValue(TEXT("NativeLighting"),1);C->SetMaterial(0,Mat);
+ // a short black cable hanging under the printer's table, its connector at the top (Unreal: z up, the basic cylinder a metre tall)
+ C->SetWorldScale3D(FVector(.04,.04,.32));C->SetWorldLocation(Printer+FVector(0,0,-42));
+ C->SetCollisionEnabled(ECollisionEnabled::QueryOnly);C->SetCollisionResponseToAllChannels(ECR_Ignore);C->SetCollisionResponseToChannel(ECC_Visibility,ECR_Block);C->SetCollisionResponseToChannel(ECC_GameTraceChannel1,ECR_Block);
+ C->RegisterComponent();
+ const FS47Obj Obj=M->Web->ObjAt(M->Web->AdoptNode(C,SaroRoot,TEXT("S47PulsePatch")));
+ const TWeakPtr<uint8> Guard=Life;const FVector At=Printer+FVector(0,0,-30);
+ FS47Interactable I;I.Id=TEXT("ff:pulse-patch");I.Object=Obj;I.Range=2.2;
+ I.Label=[this,Guard]{return Guard.IsValid()&&M&&M->Freeform&&M->Freeform->PulsePatchLoose()?FString(TEXT("The cable under the printer / look closer")):FString();};
+ I.Use=[this,Guard,At]
+ {
+  if(!Guard.IsValid()||!M||!M->Freeform||!M->Freeform->PulsePatchLoose())return;
+  if(!M->Freeform->SettlePulse(FS47FieldSources::ECause::Equipment,TEXT("Under the printer at the rack, the feed cable's connector was loose and its shield ticked against the chassis whenever it shifted. Seated it and screwed the collar down.")))return;
+  if(M->Audio)M->Audio->Play(TEXT("small_switch"),.55f,At);
+  if(M->UI)M->UI->Toast(PatchFound(),8);
+ };
+ I.Examine=I.Label;M->Inter->Add(I);if(Obj)M->Web->MarkUsable(Obj.I,I.Id);
+ Patch=C;
+ UE_LOG(LogTemp,Display,TEXT("S47: the loose feed cable is under the printer (%.0f %.0f %.0f)"),At.X,At.Y,At.Z);
 }
 bool FS47Places::SelfTest(TArray<FString>& Lines)
 {

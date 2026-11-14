@@ -271,7 +271,8 @@ void FS47FreeformSession::Begin(const S47J::FObj& Saved,bool bLethal,bool bOneNi
    if(const auto Take=S47J::Obj(O,TEXT("takeDecided"));Take.IsValid()&&J.Stage==EJobStage::Pointed){J.TakeDecided=FMath::Clamp(SafeInt(Take,TEXT("odd"),-1),-1,1);J.bTakeOut=S47J::Bool(Take,TEXT("out"));J.TakePhen=S47J::Str(Take,TEXT("phen"));}
    J.SkyBy=J.Stage==EJobStage::New?0:FMath::Clamp(SafeInt(O,TEXT("skyBy")),0,2);J.bOwnMarks=S47J::Bool(O,TEXT("ownMarks")); // LOOP-CAREFUL-PAYS-20261113 (absent: not known, no marks of his own)
    if(J.Stage>EJobStage::Pointed)J.bTakeOut=S47J::Bool(O,TEXT("takeOut")); // LOOP-SLIP-IN-PACKET-20261113 (absent: not said to be the same thing)
-   if(J.bTakeOut)J.SourceId=S47J::Str(O,TEXT("src")).Left(FS47FieldSources::MaxIdLen); // FIELD-SOURCES-20261114 trinn 1 (absent: none)
+   J.SourceId=J.Stage==EJobStage::New?FString():S47J::Str(O,TEXT("src")).Left(FS47FieldSources::MaxIdLen); // FIELD-SOURCES-20261114 trinn 1, trinn 2: any pulse's source (absent: none)
+   J.bHeldLate=J.Stage==EJobStage::New&&S47J::Bool(O,TEXT("heldLate")); // trinn 2, LATE-CARD (absent: not held)
    J.ReceiverClock=SafeNum(O,TEXT("receiverClock"));J.ReferenceClock=SafeNum(O,TEXT("referenceClock"));J.ControlReceiverClock=SafeNum(O,TEXT("controlReceiverClock"));J.ControlReferenceClock=SafeNum(O,TEXT("controlReferenceClock"));J.DuplicateClock=SafeNum(O,TEXT("duplicateClock"));J.DuplicateInterval=SafeNum(O,TEXT("duplicateInterval"));
    J.BeamPoint=FMath::Clamp(SafeInt(O,TEXT("beamPoint")),0,2);J.BeamSettle=FMath::Clamp(SafeNum(O,TEXT("beamSettle")),0.,1.);J.BeamSample=FMath::Clamp(SafeNum(O,TEXT("beamSample")),0.,8./3.);J.BeamAz=S47J::Nums(O,TEXT("beamAz"));J.BeamEl=S47J::Nums(O,TEXT("beamEl"));J.BeamAmplitude=S47J::Nums(O,TEXT("beamAmplitude"));
    J.bBeamVerified=S47J::Bool(O,TEXT("beamVerified"));J.bClockMeasured=S47J::Bool(O,TEXT("clockMeasured"));J.bDuplicateCollected=S47J::Bool(O,TEXT("duplicateCollected"));J.bDuplicateRejected=J.Phenomenon==TEXT("duplicate_print")&&!J.bDuplicateCollected&&S47J::Bool(O,TEXT("duplicateRejected"));J.OriginalPage=S47J::Str(O,TEXT("originalPage"));J.OriginalStamp=S47J::Str(O,TEXT("originalStamp"));J.DuplicatePage=S47J::Str(O,TEXT("duplicatePage"));J.DuplicateStamp=S47J::Str(O,TEXT("duplicateStamp"));
@@ -792,6 +793,7 @@ void FS47FreeformSession::Step(double Dt)
  }
  const double D=FMath::Min(Dt,.1);
  if(!Held())StepSky(D);
+ StepPulse(D); // FIELD-SOURCES-20261114 trinn 2
  // PLAY-31-34 (REVIEW 14 Nov): the day shift's new tube, held back at 08:00 while the player was in the control room, once he is out
  if(WornTubeCount()>0&&TubeWornDay<DayNumber&&!TubeWatched())
   if(const int32 Back=DayShiftTubes(DayNumber))UE_LOG(LogTemp,Display,TEXT("S47: day shift replaced %d burned-out ceiling tube%s for day %d, the control room empty"),Back,Back==1?TEXT(""):TEXT("s"),DayNumber);
@@ -1302,8 +1304,11 @@ bool FS47FreeformSession::StartAcquisition()
  const bool bOdd=DecidedTake(*J,TakePhenomenon,bOut);
  J->Stage=EJobStage::Integrating;J->Elapsed=0;J->bAnomaly=bOdd;J->Phenomenon=TakePhenomenon;
  J->bTakeOut=bOdd&&bOut; // LOOP-SLIP-IN-PACKET-20261113: kept past the pointing, so the packet's bearing can say it is the same thing
- // FIELD-SOURCES-20261114 trinn 1: the source of what is out there tonight, named (nothing decided by it)
- if(!J->bTakeOut)J->SourceId.Empty();else{if(J->SourceId.IsEmpty())J->SourceId=SourceOutTonight();SourceLink(J->SourceId,TEXT("signal"),J->Id);}
+ // FIELD-SOURCES-20261114 trinn 1: the source of what is out there tonight, named. Trinn 2: any extra pulse with no instrument cause
+ // has its source and cause (PulseSourceFor; decided already when the take was, DecideTake), and only the unknown stays "out tonight".
+ if(!bOdd||!TakePhenomenon.IsEmpty()||J->CaseTest>=0)J->SourceId.Empty();
+ else if(J->SourceId.IsEmpty()){bool bStillOut=J->bTakeOut;J->SourceId=PulseSourceFor(*J,bStillOut);J->bTakeOut=bStillOut;}
+ SourceLink(J->SourceId,TEXT("signal"),J->Id);
  if(bOut)UE_LOG(LogTemp,Display,TEXT("S47: freeform: card %s (slot %d, source %d) shows a discrepancy from what is out there tonight"),*J->Id,J->Slot+1,J->Source);
  J->TraceTicks.Reset();J->bLegacyTrace=false;if(J->bAnomaly&&!Specialized(J->Phenomenon))for(double At:Ticks)J->TraceTicks.Add(At);
  J->ReferenceClock=WorldClock;J->ReceiverClock=WorldClock+(J->Phenomenon==TEXT("time_disagreement")?3.2:0);
@@ -1331,9 +1336,11 @@ bool FS47FreeformSession::TakeAnomalous(const FJob& J,FString& Phen,bool& bOutTh
  // CHAIN-1-20261109: what is out on the land tonight unsettles the pulsar card (no instrument fault of the Director's needed): the
  // plain discrepancy, extra ticks outside the reference period, with no instrument cause to find.
  // LOOP-ANOMALY-ANY-CARD-20261113 (→ M7): from day AnyCardFrom on the third card too (OddCarries); the instrument faults stay the pulsar's.
- bOutThere=OddCarries(J)&&J.CaseTest<0&&!bAnomaly&&!bFirstPulse&&OutThereTonight();
- const bool bOdd=(J.Slot==1&&bAnomaly&&J.CaseTest<0)||bFirstPulse||bOutThere;
- Phen=bOdd&&!bOutThere&&!(bFirstPulse&&!bAnomaly)?PhenomenonId:FString();
+ // FIELD-SOURCES-20261114 trinn 2: a local cause left as it is (the loose cable, the rig) stays on the pulsar card (PulseStanding)
+ const bool bStands=J.CaseTest<0&&!bAnomaly&&!bFirstPulse&&PulseStanding(J)!=nullptr;
+ bOutThere=!bStands&&OddCarries(J)&&J.CaseTest<0&&!bAnomaly&&!bFirstPulse&&OutThereTonight();
+ const bool bOdd=(J.Slot==1&&bAnomaly&&J.CaseTest<0)||bFirstPulse||bOutThere||bStands;
+ Phen=bOdd&&!bOutThere&&!bStands&&!(bFirstPulse&&!bAnomaly)?PhenomenonId:FString();
  return bOdd;
 }
 int32 FS47FreeformSession::OddCarrier(int32 Seed,int32 Day)
@@ -1371,8 +1378,11 @@ bool FS47FreeformSession::MarksTight(double In,double Out)
 void FS47FreeformSession::DecideTake(FJob& J)
 {
  FString Phen;bool bOutThere=false;
- J.TakeDecided=TakeAnomalous(J,Phen,bOutThere)?1:0;J.TakePhen=Phen;J.bTakeOut=bOutThere;
- J.SourceId=bOutThere?SourceOutTonight():FString(); // FIELD-SOURCES-20261114 trinn 1
+ J.TakeDecided=TakeAnomalous(J,Phen,bOutThere)?1:0;J.TakePhen=Phen;
+ // FIELD-SOURCES-20261114 trinn 1: the source of what is out tonight; trinn 2: of any extra pulse, with its cause (only the unknown
+ // out tonight stays bTakeOut)
+ J.SourceId=J.TakeDecided==1&&Phen.IsEmpty()&&J.CaseTest<0?PulseSourceFor(J,bOutThere):FString();
+ J.bTakeOut=J.TakeDecided==1&&bOutThere;
 }
 bool FS47FreeformSession::DecidedTake(const FJob& J,FString& Phen,bool& bOutThere)const
 {
@@ -1500,6 +1510,8 @@ void FS47FreeformSession::PrintJob(bool bPacket,bool bShow)
    +FString::Printf(TEXT("EXTRA TICKS %s TO %s SECONDS / CONCLUSION: SOURCE UNRESOLVED\nPHYSICAL FILING PENDING."),*S47Script::TapeSeconds(J->MarkStart),*S47Script::TapeSeconds(J->MarkEnd)); // GAMEPLAY-LOOP-01 (REVIEW-20261113: never digits that read 47)
   // LOOP-SLIP-IN-PACKET-20261113 (→ M3): the bearing the registration gave, as the packet's last section (same feed, one collect)
   if(Places)if(const FString Section=Places->PacketSection(J->Id);!Section.IsEmpty())D.Page+=TEXT("\n\n")+Section;
+  // FIELD-SOURCES-20261114 trinn 2: what the take shows of its source when there is no bearing of its own to print (never its name)
+  if(const FString Pulse=PulsePacketLine(*J);!Pulse.IsEmpty()&&!(Places&&Places->HeldFor(J->Id)))D.Page+=TEXT("\n\n")+Pulse;
  }
  D.Transcript=D.Page;M->Story->AddDoc(D);if(bShow&&M->UI)M->UI->Document(D);
 }
@@ -1854,7 +1866,10 @@ bool FS47FreeformSession::OutThereTonight() const
  if(Director&&!Director->MayPointOut(Night))return false;
  if(Happenings->BigOwns(Night))return false;
  FString Event,Title;double X=0,Z=0;bool bAhead=false;
- return Happenings->OutTonight(Night,Event,Title,X,Z,bAhead)&&(!Director||Director->MayPointAt(Event,WorldClock,Night));
+ if(!Happenings->OutTonight(Night,Event,Title,X,Z,bAhead)||(Director&&!Director->MayPointAt(Event,WorldClock,Night)))return false;
+ // FIELD-SOURCES-20261114 trinn 2 (Tom 14 November, point 8): one bearing per source; one that has had its own promises none
+ if(SourcesLive())if(const FS47FieldSources::FSource* S=FieldSources.FindFor(Night,Event);S&&FieldSources.Pointed(S->Id))return false;
+ return true;
 }
 bool FS47FreeformSession::FilePacket()
 {
@@ -3965,7 +3980,7 @@ bool FS47FreeformSession::EveningGated(const FJob& J)const
  if(M&&M->Flow&&M->Flow->bDevRun&&!bTestEvening)return false;
  // LOOP-NIGHT-WATCH-20261113: on the shift's clock, so that the night watch's window (01:15 to 04:00) is one window after midnight
  const double Now=FS47FreeformJobs::ShiftClock(FMath::Fmod(WorldClock,SecondsPerDay));
- return Now<EveningUp(J)||Now>=EveningShut(J);
+ return Now<EveningUp(J)||Now>=ShutFor(J); // FIELD-SOURCES-20261114 trinn 2, LATE-CARD: held for field work, later
 }
 const FS47FreeformSession::FJob* FS47FreeformSession::NextEveningCard(double& Up)const
 {
@@ -4482,7 +4497,7 @@ FString FS47FreeformSession::CloseSoonLine()const
  if(PinKey!=TEXT("cards"))for(const FJob& J:Work)
  {
   if(J.Stage!=EJobStage::New||J.bDuplicateRejected||J.CaseTest>=0||J.Day<2||EveningGated(J))continue;
-  if(const double Shut=Base+EveningShut(J);Within(Shut))return FString::Printf(TEXT("CLOSES %s // A JOB CARD AT OPS."),*FS47FreeformCases::Clock(Shut));
+  if(const double Shut=Base+ShutFor(J);Within(Shut))return FString::Printf(TEXT("CLOSES %s // A JOB CARD AT OPS."),*FS47FreeformCases::Clock(Shut));
  }
  for(int32 Line=0;Line<FS47FreeformCases::CaseCount;++Line)
  {
@@ -5555,7 +5570,8 @@ S47J::FObj FS47FreeformSession::Save()const
   if(J.Stage!=EJobStage::New&&J.SkyBy>0)S47J::Set(A,TEXT("skyBy"),J.SkyBy);
   if(J.bOwnMarks)S47J::Set(A,TEXT("ownMarks"),true);
   if(J.Stage>EJobStage::Pointed&&J.bTakeOut)S47J::Set(A,TEXT("takeOut"),true);
-  if(J.Stage!=EJobStage::New&&J.bTakeOut&&!J.SourceId.IsEmpty())S47J::Set(A,TEXT("src"),J.SourceId); // FIELD-SOURCES-20261114 trinn 1 (optional)
+  if(J.Stage!=EJobStage::New&&!J.SourceId.IsEmpty())S47J::Set(A,TEXT("src"),J.SourceId); // FIELD-SOURCES-20261114 trinn 1 and 2 (optional)
+  if(J.Stage==EJobStage::New&&J.bHeldLate)S47J::Set(A,TEXT("heldLate"),true); // trinn 2, LATE-CARD (optional)
   if(J.CaptureOriginal.Enabled())S47J::Set(A,TEXT("captureOriginal"),J.CaptureOriginal.Save());
   if(J.CaptureControl.Enabled())S47J::Set(A,TEXT("captureControl"),J.CaptureControl.Save());
   if(J.RecordingSoundVersion==1||J.RecordingSoundVersion==2)
