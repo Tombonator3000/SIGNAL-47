@@ -185,9 +185,10 @@ def occl(nt, dist, samples=8, normal=None):
 
 
 # ---------------------------------------------------------------- surfaces
-def surface(name, kind, rust=0.5, tint=(1, 1, 1), ground=0.0, inner=None):
+def surface(name, kind, rust=0.5, tint=(1, 1, 1), ground=0.0, inner=None, dust=1.0):
     """kind: galv (galvanized sheet and angle), cast (cast iron), wood, conc. rust: how far it has gone. ground: the height the
-    dust of the ground reaches. inner: (x, y, radius, waterline) of a tank whose inside wall takes scale at the water."""
+    dust of the ground reaches. inner: (x, y, radius, waterline) of a tank whose inside wall takes scale at the water. dust: how much
+    of the settled dust on top faces and low down it takes (1: the windmill's; a roof or an indoor floor less)."""
     mat = bpy.data.materials.new(name)
     mat.use_nodes = True
     nt = mat.node_tree
@@ -256,6 +257,37 @@ def surface(name, kind, rust=0.5, tint=(1, 1, 1), ground=0.0, inner=None):
             m = mixf(nt, fmath(nt, 'MAXIMUM', band, wet), m, 0.1)
         height = fmath(nt, 'ADD', fmath(nt, 'MULTIPLY', lum, 0.55), fmath(nt, 'MULTIPLY', fmath(nt, 'MULTIPLY', rm, fine), 1.6))
         bump_d = 0.0006
+    elif kind == 'tin':
+        # rusted corrugated roofing (the line shack): the rust picture over what is left of the zinc, the zinc left in sun-faded
+        # patches, the rust darkest where water stands (crevices, under laps) and streaked down the fall
+        g = image(nt, co, TEX['galv'], 0.42)
+        lum = bw(nt, g)
+        rpic = image(nt, co, TEX['tin'], 1.1)
+        rlum = bw(nt, rpic)
+        zinc = fmath(nt, 'MULTIPLY', ramp(nt, patch, 0.58, 0.78), fmath(nt, 'SUBTRACT', 1.0, ramp(nt, streak, 0.35, 0.65)), True)
+        zinc = fmath(nt, 'MULTIPLY', zinc, 1.0 - 0.6 * rust, True)
+        base = mixc(nt, 1.0, rpic, (1.10 * tint[0], 0.70 * tint[1], 0.48 * tint[2]), 'MULTIPLY')          # toward the orange-brown of old rust
+        col = mixc(nt, zinc, base, mixc(nt, 0.4, mixc(nt, 1.0, g, (0.70, 0.70, 0.70), 'MULTIPLY'), lum))
+        wet = fmath(nt, 'ADD', fmath(nt, 'MULTIPLY', crev, 0.8), fmath(nt, 'MULTIPLY', under, 0.35))
+        col = mixc(nt, fmath(nt, 'MULTIPLY', wet, 0.6, True), col, mixc(nt, 1.0, rpic, (0.30, 0.17, 0.10), 'MULTIPLY'))
+        r = mixf(nt, zinc, fmath(nt, 'ADD', 0.78, fmath(nt, 'MULTIPLY', rlum, 0.15)), 0.55)
+        m = mixf(nt, zinc, 0.05, 0.55)
+        height = fmath(nt, 'ADD', fmath(nt, 'MULTIPLY', rlum, 0.8), fmath(nt, 'MULTIPLY', fine, 0.6))
+        bump_d = 0.0008
+    elif kind == 'board':
+        # board-and-batten siding (the line shack): Tom's barn-wood picture as it stands (its grain runs up a wall, as the boards do),
+        # bleached where the sun reaches it, dark and damp-stained toward the ground, a run of rust under each nail line
+        w = image(nt, co, TEX['board'], 2.0)
+        lum = bw(nt, w)
+        col = mixc(nt, 1.0, mixc(nt, 0.30, w, lum), (1.06 * tint[0], 1.02 * tint[1], 0.96 * tint[2]), 'MULTIPLY')
+        col = mixc(nt, fmath(nt, 'MULTIPLY', crev, 0.75), col, (0.06, 0.05, 0.04))
+        low = ramp(nt, pz.outputs[2], 0.75, 0.05) if ground > 0 else 0.0
+        col = mixc(nt, fmath(nt, 'MULTIPLY', low, fmath(nt, 'ADD', fmath(nt, 'MULTIPLY', patch, 0.35), 0.35), True), col, mixc(nt, 1.0, w, (0.42, 0.33, 0.25), 'MULTIPLY'))
+        col = mixc(nt, fmath(nt, 'MULTIPLY', fmath(nt, 'MULTIPLY', under, ramp(nt, streak, 0.40, 0.66)), 0.35), col, (0.32, 0.19, 0.11))
+        col = mixc(nt, fmath(nt, 'MULTIPLY', tone, 0.25), col, mixc(nt, 1.0, w, (0.80, 0.62, 0.46), 'MULTIPLY'))   # a board's own age
+        r, m = fmath(nt, 'SUBTRACT', 0.96, fmath(nt, 'MULTIPLY', lum, 0.14)), 0.0
+        height = fmath(nt, 'ADD', fmath(nt, 'MULTIPLY', lum, 1.5), fmath(nt, 'MULTIPLY', noise(nt, co, 14.0, 4.0, 0.6, (30.0, 30.0, 1.0)), 0.5))
+        bump_d = 0.0022
     elif kind == 'wood':
         w = image(nt, co, TEX['wood'], 0.9, True, (0, 0, math.radians(90)))
         lum = bw(nt, w)
@@ -275,8 +307,8 @@ def surface(name, kind, rust=0.5, tint=(1, 1, 1), ground=0.0, inner=None):
         r, m = fmath(nt, 'SUBTRACT', 0.97, fmath(nt, 'MULTIPLY', lum, 0.12)), 0.0
         height = fmath(nt, 'ADD', fmath(nt, 'MULTIPLY', lum, 1.6), fmath(nt, 'MULTIPLY', fine, 0.5))
         bump_d = 0.0025
-    col = mixc(nt, fmath(nt, 'MULTIPLY', dustk, 0.75), col, dust_col)
-    r = mixf(nt, dustk, r, 0.95)
+    col = mixc(nt, fmath(nt, 'MULTIPLY', dustk, 0.75 * dust), col, dust_col)
+    r = mixf(nt, fmath(nt, 'MULTIPLY', dustk, dust), r, 0.95)
     m = fmath(nt, 'MULTIPLY', m, fmath(nt, 'SUBTRACT', 1.0, fmath(nt, 'MULTIPLY', dustk, 0.85)), True)
     tonev = fmath(nt, 'ADD', fmath(nt, 'MULTIPLY', noise(nt, co, 1.3, 3.0, 0.5), 0.22), fmath(nt, 'SUBTRACT', 0.93, fmath(nt, 'MULTIPLY', tone, 0.12)))
     col = mixc(nt, 1.0, col, tonev, 'MULTIPLY')

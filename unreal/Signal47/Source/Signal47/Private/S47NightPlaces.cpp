@@ -1,5 +1,6 @@
 #include "S47Happenings.h"
 #include "S47LandWindmill.h"
+#include "S47LandLineShack.h"
 #include "S47Ambience.h"
 #include "S47Audio.h"
 #include "S47Drive.h"
@@ -353,10 +354,13 @@ bool FS47Happenings::StepPlace(double Dt)
  else if(!S47LandPlaceFixes::LampPose(M,Now.Id,At,Turn))At.Y+=1.4; // LAND-PLACES-FIXES-20261114: the shack's lamp in its window, outside the wall
  const double Away=AwayFrom(At);
  const bool bBurning=Now.Stage<2||(bFlare&&Now.Age<Now.Dir.Y+3.);
- if(Pp){PoseProp(*Pp,At,Turn);ShowProp(*Pp,bBurning);}
+ // LAND-PLACES-LINESHACK-20261114: where the shack's model stands, its own lantern burns behind its window: the floating plate is not drawn
+ const bool bShackModel=Now.Id==TEXT("shack_lamp")&&S47LandLineShack::DrawsLamp();
+ if(Pp){PoseProp(*Pp,At,Turn);ShowProp(*Pp,bBurning&&!bShackModel);}
  float K=Flicker(Now.Id,Now.Age,M->Flow&&M->Flow->bCalmFlash);
  if(bFlare&&Now.Stage==2)K*=float(FMath::Clamp(1.-(Now.Age-Now.Dir.Y)/3.,0.,1.));
  if(Pp)PropLamps(*Pp,K);
+ if(Now.Id==TEXT("shack_lamp"))S47LandLineShack::Lamp(bBurning?K:0.f);
  if(!Now.bSeen&&Now.Stage<2&&SeenLit(At+FVector(0,.1,0),bFlare?750.:bGraves?480.:1350.,bFlare?30.:PlaceSeenDeg,LitOwn,*Kind))
  {
   Now.bSeen=true;Noticed(Now.Id,Away,TEXT("sight"));
