@@ -49,6 +49,7 @@
 #include "S47TownLayer.h"
 #include "S47TripoNew.h"
 #include "S47Truck.h"
+#include "S47SaroSave.h"
 #include "S47UI.h"
 #include "S47Thoughts.h"
 #include "S47Walker.h"
@@ -424,8 +425,7 @@ bool Concluding(const FString& Text){const FString L=Text.ToLower();for(const TC
  // Counts a second at a dose: under one at background, a few as the dial comes up, about two hundred pegged, more in the middle.
  double GeigerCps(float Dose)
  {
-  const double D=FMath::Max(0.,double(Dose));
-  return FMath::Min(450.,.35+20.*D+260.*D*D);
+  return S47Geiger::Cps(Dose); // GEIGER-USE-20261114: one curve for the sound, the dial and the notebook's counts
  }
  // How many counts fall in a step that expects Lambda of them (U: a uniform draw in [0,1)). Each count of a Poisson process, whatever
  // the rate is, is as likely at any moment as at any other: so many in the step, each at a uniform time within it.
@@ -1034,10 +1034,12 @@ void FS47Happenings::Begin(const S47J::FObj& Saved)
  MetTotal=0;HumorSeen.Reset();GhostNight=0;UneaseLast.Reset();Cues.Reset();LateAt=24.5;bLateHush=false;ReturnedAt=-1e9;ReturnedAway=0;
  Glimpse=S47RoadGlimpse::FPlan();Paced=0;NearK=1;DangerAt=-1;Tally=FTally();NoticedSerials.Reset();RefusedSaid.Reset();LateDrawSaid.Reset();LoopsOn.Reset();SoundNext=0;HeldTips.Reset();FigureSeen.Reset();FigureSeenFor=0;SwapTry=0;RumorTry=0;
  DimLeft=0;bDimmed=false;Dose=0;Needle=0;GmMeter=0;GeigerUpFor=0;GeigerNoteIn=0;bGeigerUp=false;bGeigerHeld=false;bDevGeiger=false;bGeigerAway=false;bGmRoar=false;
+ Survey.Reset();TakenSeen=-1;bSleeveSaid=false; // GEIGER-USE-20261114
  ResetBig();
  FirstDay=FFirstDayNow();FirstDay.bLoaded=Saved.IsValid(); // D46-20261110 (D46-3)
  if(Saved.IsValid())
  {
+  Survey.Load(S47J::Obj(Saved,TEXT("geiger"))); // GEIGER-USE-20261114 (optional)
   LoadBig(S47J::Obj(Saved,TEXT("big")));
   const S47J::FObj Last=S47J::Obj(Saved,TEXT("last"));
   for(const FString& Id:Ids()){const int32 D=S47J::Int(Last,*Id,0);if(D>=1&&D<100000)LastDays.Add(Id,D);}
@@ -1169,6 +1171,7 @@ S47J::FObj FS47Happenings::Save() const
   }
   O->SetArrayField(TEXT("sites"),List);
  }
+ if(const S47J::FObj G=Survey.Save();G.IsValid())S47J::Set(O,TEXT("geiger"),G); // GEIGER-USE-20261114
  return O;
 }
 
@@ -5395,6 +5398,27 @@ float FS47Happenings::DoseAt(const FVector& Foot,FString& Near,double& NearM) co
  float Sum=.015f;Near.Empty();NearM=1e9;
  const FString Area=M&&M->Web?M->Web->Area():FString();
  if(Area.IsEmpty()||Area==TEXT("roswell")||!M->Freeform)return Sum;
+ // GEIGER-USE-20261114 (S47GeigerSurvey.h): the land's own background, seeded and low, in place of one number everywhere; the
+ // clothes the first hour after coming to; and what a source with the unknown cause left, halving every two days. A transmitter's
+ // place reads as the land does, and the station's equipment has nothing outside. Neither of these is ever the nearest thing.
+ {
+  const FS47FreeformSession* G=M->Freeform.Get();
+  double RX=0,RZ=0;
+  if(S47OpenLand::RoadOf(Area,Foot.X,Foot.Z,RX,RZ))Sum=S47Geiger::Background(G->Seed(),RX,RZ);
+  if(G->RulesLive())
+  {
+   if(Survey.SleeveFrom>=0)Sum+=S47Geiger::SleeveDose(G->Clock()-Survey.SleeveFrom);
+   for(const FS47FieldSources::FSource& S:G->FieldSources.All())
+   {
+    if(S.Cause!=TEXT("unknown")||S.From<0||G->Clock()<S.From)continue;
+    const float A=S47Geiger::CauseDose(S.Cause,(G->Clock()-S.From)/3600.);
+    if(A<.002f)continue;
+    const FVector At=S47OpenLand::FromRoad(Area,S.X,S.Z);
+    const double D=FVector2D::Distance(FVector2D(At.X,At.Z),FVector2D(Foot.X,Foot.Z));
+    Sum+=A/float(1.+FMath::Square(D/6.))+.15f*A/float(1.+FMath::Square(D/50.));
+   }
+  }
+ }
  const auto Add=[&](const FVector& At,float Strength,double R0,const FString& What)
  {
   const double D=FVector2D::Distance(FVector2D(At.X,At.Z),FVector2D(Foot.X,Foot.Z));
@@ -5406,7 +5430,9 @@ float FS47Happenings::DoseAt(const FVector& Foot,FString& Near,double& NearM) co
  // Hot in the middle, and faint a long way out, so that walking the right way the ticks come faster: it leads to what nobody saw.
  for(const FSite& S:Sites)if(S.Kind==TEXT("landing")&&!S47HapRakedSite(M,S.Place,S.Night)){const FVector At=Road(S.X,S.Z);Add(At,1.1f,5.,FString::Printf(TEXT("landing:%d"),S.Serial));Add(At,.16f,110.,FString::Printf(TEXT("landing:%d"),S.Serial));}
  // The dead cow's ring, a little and a little further out; the truck's warm hood, a little, the night it was warm.
- for(const FSite& S:Sites)if(S.Kind==TEXT("carcass")){const FVector At=Road(S.X,S.Z);Add(At,.3f,5.,TEXT("carcass"));Add(At,.07f,70.,TEXT("carcass"));}
+ // GEIGER-USE-20261114 (Tom, point 6): a carcass is a little over background, not a climb: beside it still enough (over .07) to lift
+ // the counter by itself as before, never "It's climbing" (.12).
+ for(const FSite& S:Sites)if(S.Kind==TEXT("carcass")){const FVector At=Road(S.X,S.Z);Add(At,.065f,5.,TEXT("carcass"));Add(At,.02f,60.,TEXT("carcass"));}
  auto* F=M->Freeform.Get();
  if(HoodNight==F->Day()&&M->World)if(FS47Truck* T=M->World->TruckHere())Add(T->Position,.3f,3.,TEXT("hood"));
  // Marks left at a site by a visit, as the magnetometer has them (FS47Places::StepNeedle): in the frame the player stands in.
@@ -5440,11 +5466,19 @@ float FS47Happenings::DoseAt(const FVector& Foot,FString& Near,double& NearM) co
 void FS47Happenings::StepGeiger(double Dt)
 {
  if(!M||!M->Freeform||!M->Player)return;
+ // GEIGER-USE-20261114: coming to from being taken (its record is written at the waking: TimesTaken counts them), whatever is open:
+ // the clothes read over background for the hour after (S47Geiger::SleeveDose, in DoseAt). A loaded game only takes the count as it is.
+ if(M->Freeform->RulesLive()&&!(M->Freeform->Taken&&M->Freeform->Taken->Busy()))
+ {
+  if(TakenSeen>=0&&M->Freeform->TimesTaken()>TakenSeen){Survey.SleeveFrom=M->Freeform->Clock();Survey.SleeveHeld=0;Survey.SleeveKey.Empty();Survey.SleeveAt=-1;bSleeveSaid=false;}
+  TakenSeen=M->Freeform->TimesTaken();
+ }
  const bool bCan=GeigerBuilt()&&Dt>0&&!Driving()&&!M->ModalOpen()&&M->Mode==US47Main::EMode::Play&&!M->bPausedByMenu&&!(M->FieldCamera&&M->FieldCamera->bRaised);
  US47Audio* A=M->Audio.Get();
  if(!bCan)
  {
   Dose=0;GeigerUpFor=0;GmMeter=0;GeigerReadFor=0;PoseGeiger(false);
+  EndSurvey(); // GEIGER-USE-20261114: in the cab, a menu open: what was walked is noted
   if(bGmRoar&&A)A->Stop(S47Hap::GmRoarKey,.1f);
   bGmRoar=false;return;
  }
@@ -5483,11 +5517,15 @@ void FS47Happenings::StepGeiger(double Dt)
  const float Want=FMath::Clamp(float(FMath::LogX(10.,1.+GmMeter/1.5)/FMath::LogX(10.,1.+PegCps/1.5)),0.f,1.f);
  Needle+=(Want-Needle)*FMath::Min(1.f,float(Dt)*6.f);
  Needle=FMath::Clamp(Needle,0.f,Dose>.85f?1.f:.97f);
- if((Dose>.07f&&!bGeigerAway)||bGeigerHeld)GeigerUpFor=4;else GeigerUpFor-=Dt;
+ // GEIGER-USE-20261114: the sleeve lifts the counter and says it climbs by itself once a taking; after that only the ground does.
+ const float Sleeve=Survey.SleeveFrom>=0?S47Geiger::SleeveDose(M->Freeform->Clock()-Survey.SleeveFrom):0.f;
+ const float Lifts=bSleeveSaid?Dose-Sleeve:Dose;
+ if((Lifts>.07f&&!bGeigerAway)||bGeigerHeld)GeigerUpFor=4;else GeigerUpFor-=Dt;
  PoseGeiger(GeigerUpFor>0);
  GeigerNoteIn-=Dt;
- if(Dose>.12f&&GeigerNoteIn<=0&&M->UI){M->UI->Toast(Dose>.85f?TEXT("COUNTER / Pegged."):TEXT("COUNTER / It's climbing."),3);GeigerNoteIn=Dose>.85f?20.:40.;}
+ if(Lifts>.12f&&GeigerNoteIn<=0&&M->UI){if(Sleeve>0&&Dose-Sleeve<=.12f)bSleeveSaid=true;M->UI->Toast(Dose>.85f?TEXT("COUNTER / Pegged."):TEXT("COUNTER / It's climbing."),3);GeigerNoteIn=Dose>.85f?20.:40.;}
  auto* F=M->Freeform.Get();
+ StepSurvey(Dt); // GEIGER-USE-20261114
  // EVIDENCE-DOSSIER slice 2: out and ticking (held up, or up on its own as it climbs), close to what came (its marks, or itself) for a
  // few seconds: what the counter made of it is that one's GEIGER, nothing as much as a climb. The marks' night is the visit's.
  {
@@ -5533,6 +5571,148 @@ void FS47Happenings::StepGeiger(double Dt)
  F->RecordEvidence(Key,Page);
  UE_LOG(LogS47Happen,Display,TEXT("S47: counter reads %.2f at %s, %.0f m: kept as %s"),Dose,*What,NearM,*Key);
  M->RequestAutosave();
+}
+// ---------------------------------------------------------------- GEIGER-USE-20261114: the counter as a tool (S47GeigerSurvey.h)
+namespace S47HapGeiger
+{
+ // A fresh draw each time it is asked (the counts are never twice the same), from the seed and the clock.
+ FRandomStream Draw(int32 Seed,double Clock,int32 Salt){return FRandomStream(int32(uint32(Seed)*2654435761U^uint32(FMath::Fmod(FMath::Abs(Clock)*16.,2e9))^uint32(Salt)*40503U));}
+}
+void FS47Happenings::StepSurvey(double Dt)
+{
+ FS47FreeformSession* F=M&&M->Freeform?M->Freeform.Get():nullptr;
+ if(!F||!F->RulesLive()||!M->Web){EndSurvey();return;}
+ const double Clk=F->Clock();
+ FVector2D Road;
+ if(!F->EventPlaces||!F->EventPlaces->PlayerRoad(Road)){EndSurvey();return;}
+ FRandomStream Rng=S47HapGeiger::Draw(F->Seed(),Clk,1114);
+ // Held to the sleeve in that hour, for a few seconds: one record, and a jar of it can be taken (FS47FreeformSession::TakeSleeveSample).
+ if(Survey.SleeveFrom>=0&&Clk-Survey.SleeveFrom>=0&&Clk-Survey.SleeveFrom<S47Geiger::SleeveFor&&Survey.SleeveKey.IsEmpty()&&bGeigerHeld)
+ {
+  Survey.SleeveHeld+=Dt;
+  if(Survey.SleeveHeld>=S47Geiger::SleeveHoldS)
+  {
+   const float Ground=FMath::Max(.005f,Dose-S47Geiger::SleeveDose(Clk-Survey.SleeveFrom));
+   const bool bStation=Survey.StationCpm>0;
+   const int32 Read=S47Geiger::Cpm(Dose,Rng,20),Against=bStation?Survey.StationCpm:S47Geiger::Cpm(Ground,Rng,20);
+   Survey.SleeveKey=FString::Printf(TEXT("geiger-sleeve-%d-%d"),F->Day(),int32(Clk));Survey.SleeveAt=Clk;
+   F->RecordEvidence(Survey.SleeveKey,S47Geiger::SleeveLine(Read,Against,bStation));
+   if(M->UI)M->UI->Toast(TEXT("The counter against my sleeve: noted. The sample kit can swab it."),4.f);
+   UE_LOG(LogS47Happen,Display,TEXT("S47: counter on the sleeve %.0f s after coming to: %d cpm against %d"),Clk-Survey.SleeveFrom,Read,Against);
+   M->RequestAutosave();
+  }
+ }
+ else Survey.SleeveHeld=0;
+ // At SARO: held up out in the yard for a few seconds, the station's background, once a day.
+ if(M->Web->Area()==TEXT("saro"))
+ {
+  EndSurvey();
+  if(bGeigerHeld&&!S47SaroSave::InStation(M))
+  {
+   Survey.StationHeld+=Dt;
+   const FString Key=FString::Printf(TEXT("geiger-station-bg.d%d"),F->Day());
+   if(Survey.StationHeld>=S47Geiger::StationHoldS&&!F->HasFinding(Key))
+   {
+    // the yard's own, not the clothes the first hour after coming to
+    const float Yard=FMath::Max(.005f,Dose-(Survey.SleeveFrom>=0?S47Geiger::SleeveDose(Clk-Survey.SleeveFrom):0.f));
+    const int32 Read=FMath::Max(1,S47Geiger::Cpm(Yard,Rng,60));
+    Survey.StationCpm=Read;Survey.StationAt=Clk;
+    F->RecordEvidence(Key,S47Geiger::StationLine(F->Day(),Clk,Read));
+    if(M->UI)M->UI->Toast(TEXT("Background at the station: noted. Out there the counter reads against it."),4.f);
+    UE_LOG(LogS47Happen,Display,TEXT("S47: station background %d cpm (dose %.3f)"),Read,Dose);
+    M->RequestAutosave();
+   }
+  }
+  else Survey.StationHeld=0;
+  return;
+ }
+ Survey.StationHeld=0;
+ // Out on the land: held up and walked, a reading every few metres at the place it is nearest.
+ if(!bGeigerHeld){EndSurvey();return;}
+ const FS47EventPlace* P=F->EventPlaces->NearestTo(Road,S47Geiger::PlaceM);
+ if(!P){EndSurvey();return;}
+ const int32 Night=FS47FreeformSession::NightOf(Clk);
+ if(Survey.Active()&&(Survey.Place()!=P->Id||Survey.Night()!=Night))EndSurvey();
+ if(!Survey.Active())Survey.Start(P->Id,P->Title,P->X,P->Z,Night);
+ if(Survey.Log(Road.X,Road.Y,S47Geiger::Cpm(Dose,Rng,15),Clk)&&Survey.Full())EndSurvey();
+}
+void FS47Happenings::EndSurvey()
+{
+ if(!Survey.Active())return;
+ FS47FreeformSession* F=M&&M->Freeform?M->Freeform.Get():nullptr;
+ if(!F||!M->Web){Survey.Drop();return;}
+ // What the line may name: the truck, the place's way in, the other places about it.
+ TArray<FS47GeigerSurvey::FMark> Marks;
+ const FString Area=M->Web->Area();
+ if(M->World)if(FS47Truck* T=M->World->TruckHere()){double RX=0,RZ=0;if(S47OpenLand::RoadOf(Area,T->Position.X,T->Position.Z,RX,RZ))Marks.Add({TEXT("the truck"),RX,RZ});}
+ if(F->EventPlaces)if(const FS47EventPlace* P=F->EventPlaces->Find(Survey.Place()))
+ {
+  if(FVector2D::Distance(FVector2D(P->EntryX,P->EntryZ),FVector2D(P->X,P->Z))>3)Marks.Add({TEXT("the way in"),P->EntryX,P->EntryZ});
+  for(const FS47EventPlace& O:F->EventPlaces->All())if(O.Id!=P->Id&&FVector2D::Distance(FVector2D(O.X,O.Z),FVector2D(P->X,P->Z))<700)Marks.Add({O.Title,O.X,O.Z});
+ }
+ const FString Place=Survey.Place();const int32 Night=Survey.Night();const int32 N=Survey.Count();
+ FS47GeigerSurvey::FHot Hot;
+ const FString Line=Survey.Close(Survey.StationCpm,Marks,&Hot);
+ if(Line.IsEmpty())return;
+ FString Key=FString::Printf(TEXT("geiger-survey.%s.n%d"),*Place,Night);
+ for(int32 K=2;K<=5&&F->HasFinding(Key);++K)Key=FString::Printf(TEXT("geiger-survey.%s.n%d.%d"),*Place,Night,K);
+ if(F->HasFinding(Key))return;
+ F->RecordEvidence(Key,Line);
+ if(!Hot.Place.IsEmpty()){Hot.Key=Key;Survey.Keep(Hot);}
+ if(M->UI)M->UI->Toast(TEXT("The counter's readings here: noted."),3.f);
+ UE_LOG(LogS47Happen,Display,TEXT("S47: counter survey at %s, night %d, %d readings%s: %s"),*Place,Night,N,Hot.Place.IsEmpty()?TEXT(""):*FString::Printf(TEXT(", hot spot %.0f %.0f at %d cpm"),Hot.X,Hot.Z,Hot.Cpm),*Line);
+ M->RequestAutosave();
+}
+bool FS47Happenings::GeigerToJar(int32 Jar,FString& Words)
+{
+ Words.Reset();
+ FS47FreeformSession* F=M&&M->Freeform?M->Freeform.Get():nullptr;
+ if(!F||!GeigerBuilt())return false;
+ const FS47FieldSamples::FSample* S=F->Samples.Find(Jar);
+ if(!S||!S->bIn)return false;
+ const double Clk=F->Clock();
+ // From what it came from: the source's start where there is one, the jar's own clock otherwise.
+ double From=S->At;
+ if(const FS47FieldSources::FSource* Src=F->FieldSources.Find(S->SourceId);Src&&Src->From>=0)From=FMath::Min(From,Src->From);
+ const bool bHot=Survey.HotNear(S->X,S->Z,S->Night)!=nullptr;
+ const float Bench=S47Geiger::Background(F->Seed(),0,0);
+ FRandomStream Rng=S47HapGeiger::Draw(F->Seed(),Clk,Jar);
+ const int32 Read=S47Geiger::Cpm(Bench+S47Geiger::JarDose(S->Kind,S->Trace,(Clk-From)/3600.,bHot),Rng,60),Own=S47Geiger::Cpm(Bench,Rng,60);
+ Words=S47Geiger::BenchLine(FString::Printf(TEXT("jar %d, %s"),Jar,*S47Samples::Label(S->Kind,S->Trace)),F->Day(),Clk,Read,Own);
+ F->RecordEvidence(FString::Printf(TEXT("geiger-bench.jar%d.d%d"),Jar,F->Day()),Words);
+ UE_LOG(LogS47Happen,Display,TEXT("S47: counter to jar %d at the bench, %.1f h after: %d cpm, bench %d"),Jar,(Clk-From)/3600.,Read,Own);
+ return true;
+}
+bool FS47Happenings::GeigerToFragment(FString& Words)
+{
+ Words.Reset();
+ FS47FreeformSession* F=M&&M->Freeform?M->Freeform.Get():nullptr;
+ if(!F||!GeigerBuilt()||!F->Field||F->Field->InventoryCount(TEXT("fragment"))+F->Field->InventoryCount(TEXT("archived_fragment"))<=0)return false;
+ const double Clk=F->Clock();
+ // When it came out of the ground is not known: what it reads the first time is its own, and it falls from there as the unknown does.
+ if(Survey.FragFrom<0){FRandomStream First=S47HapGeiger::Draw(F->Seed(),0,4711);Survey.FragA=.10f+.06f*First.FRand();Survey.FragFrom=Clk;}
+ const float Bench=S47Geiger::Background(F->Seed(),0,0);
+ FRandomStream Rng=S47HapGeiger::Draw(F->Seed(),Clk,99);
+ const int32 Read=S47Geiger::Cpm(Bench+Survey.FragA*S47Geiger::Decay((Clk-Survey.FragFrom)/3600.),Rng,60),Own=S47Geiger::Cpm(Bench,Rng,60);
+ Words=S47Geiger::BenchLine(TEXT("the field fragment"),F->Day(),Clk,Read,Own);
+ F->RecordEvidence(FString::Printf(TEXT("geiger-bench.fragment.d%d"),F->Day()),Words);
+ M->RequestAutosave();
+ return true;
+}
+FString FS47Happenings::GeigerJarNote(int32 Jar)
+{
+ FS47FreeformSession* F=M&&M->Freeform?M->Freeform.Get():nullptr;
+ if(!F)return FString();
+ const FS47FieldSamples::FSample* S=F->Samples.Find(Jar);
+ const FS47GeigerSurvey::FHot* H=S?Survey.HotNear(S->X,S->Z,S->Night):nullptr;
+ if(!H)return FString();
+ const FString Line=S47Geiger::HotJarLine(Jar,H->Title,S47Geiger::JarDose(S->Kind,S->Trace,0,false)>0);
+ F->RecordEvidence(FString::Printf(TEXT("sample-hot.jar%d"),Jar),Line);
+ return Line;
+}
+FString FS47Happenings::SleeveRecord(double Clock) const
+{
+ return !Survey.SleeveKey.IsEmpty()&&Clock>=Survey.SleeveAt&&Clock-Survey.SleeveAt<=S47Geiger::SleeveKeep?Survey.SleeveKey:FString();
 }
 // Held up in the lower left of the view while it climbs: a case, a cream dial with a red end and a needle. Nothing on the HUD.
 void FS47Happenings::PoseGeiger(bool bShow)
@@ -5746,6 +5926,8 @@ bool FS47Happenings::SelfTest(TArray<FString>& Lines)
 {
  bool OK=true;
  const auto Check=[&](bool B,const FString& Why){OK&=B;Lines.Add(FString::Printf(TEXT("%s happenings: %s"),B?TEXT("PASS"):TEXT("FAIL"),*Why));};
+ OK&=FS47GeigerSurvey::SelfTest(Lines); // GEIGER-USE-20261114: the counter as a tool (pure)
+ Check(FMath::IsNearlyEqual(S47Hap::GeigerCps(.3f),S47Geiger::Cps(.3f))&&S47Hap::GeigerCps(0)==S47Geiger::Cps(0),TEXT("GEIGER-USE: the sound, the dial and the notebook count by the same curve"));
  // CHAIN-1-20261109: tonight's lead, the rules by themselves.
  {
   TMap<FString,double> Drawn;Drawn.Add(TEXT("dogs_hush"),21.);Drawn.Add(TEXT("cattle_ring"),23.);

@@ -8,6 +8,7 @@
 #include "S47FieldSources.h"
 #include "S47FreeformDirector.h"
 #include "S47FreeformWorld.h"
+#include "S47Happenings.h"
 #include "S47Main.h"
 #include "S47Night.h"
 #include "S47RadioTips.h"
@@ -182,8 +183,31 @@ int32 FS47FreeformSession::TakeSampleAt(double X,double Z,FString& Words)
   Changed();
   return Jar;
  }
+ // GEIGER-USE-20261114: the sleeve the counter read; with the town stock live it takes a bought jar like the rest (merge 20261114)
+ if(!bStock||Field->InventoryCount(TEXT("jar"))>0)
+ {
+  if(const int32 Sleeve=TakeSleeveSample(X,Z,Words);Sleeve>0){if(bStock)Field->UseFieldSupply(TEXT("jar"));return Sleeve;}
+ }
  Words=bNoJar?NoJarToast():Cands.IsEmpty()?NothingToast():AllTakenToast();
  return 0;
+}
+// GEIGER-USE-20261114 (S47GeigerSurvey.h): after coming to, the counter held to the sleeve read over background (FS47Happenings'
+// record of it); for a few hours a swab of it goes in a jar, tied to the source where it happened when there is one.
+int32 FS47FreeformSession::TakeSleeveSample(double X,double Z,FString& Words)
+{
+ using namespace S47Samples;
+ if(!Happenings||!SourcesLive()||Samples.Free()<=0)return 0;
+ const FString Ref=Happenings->SleeveRecord(WorldClock);
+ if(Ref.IsEmpty()||Samples.Has(Ref,EKind::Fluid))return 0;
+ const FString Src=SourceNear(X,Z,WorldClock);const FS47FieldSources::FSource* S=FieldSources.Find(Src);
+ const FString Place=S?SourcePlaceTitle(*S):FString(TEXT("where I came to"));
+ const int32 Jar=Samples.TakeSleeve(Ref,Src,Place,X,Z,WorldClock,NightOf(WorldClock));
+ if(Jar<=0)return 0;
+ RecordEvidence(FString::Printf(TEXT("sample.jar%d"),Jar),JarLine(Jar,EKind::Fluid,ETrace::Taken,Place,WorldClock));
+ UE_LOG(LogTemp,Display,TEXT("S47: sample kit: jar %d, the sleeve (%s), source %s"),Jar,*Ref,Src.IsEmpty()?TEXT("none"):*Src);
+ Words=TookToast(Jar,EKind::Fluid,ETrace::Taken);
+ Changed();
+ return Jar;
 }
 int32 FS47FreeformSession::JarsForBench()
 {
