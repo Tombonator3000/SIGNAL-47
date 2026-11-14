@@ -294,8 +294,12 @@ def rings_path(pts, ref=(0, 0, 1), fillet=0.0, arc=4):
     return out
 
 
-def sweep(key, sec, rings, mat, closed=True, cap0=True, cap1=True, sharp=35.0, dens=1.0, vmax=1.6, tone=0.0, attr=None):
-    """A section carried along rings. Charts: key (the wall, in pieces no longer than vmax metres), key/c0 and key/c1 (the caps)."""
+def sweep(key, sec, rings, mat, closed=True, cap0=True, cap1=True, sharp=35.0, dens=1.0, vmax=1.6, tone=0.0, attr=None, wrap=False):
+    """A section carried along rings. Charts: key (the wall, in pieces no longer than vmax metres), key/c0 and key/c1 (the caps).
+    wrap (mine round 3; off by default, nothing else changes): `grain` across is the distance round the section (metres from its first
+    point; that point is doubled at the seam), so every face, a 45-degree chamfer too, has the grain running across it (across = x + y
+    was the same at both ends of one chamfer of two: the wood stretched over it); the caps get points of their own with the grain
+    laid across the end (along + y, x). The UV charts are the same as without it."""
     n = len(sec)
     cum = [0.0]
     for k in range(n if closed else n - 1):
@@ -321,11 +325,14 @@ def sweep(key, sec, rings, mat, closed=True, cap0=True, cap1=True, sharp=35.0, d
             cuts.append(i)
     cuts.append(len(R) - 1)
     smax = max(max(r[3]) for r in R)
+    wrap = wrap and closed
+    m = n + 1 if wrap else n                              # points per ring (the first again at the seam when wrapping)
     verts, grain = [], []
     for (o, x, y, s), along in zip(R, vl):
-        for px, py in sec:
+        for k in range(m):
+            px, py = sec[k % n]
             verts.append((o[0] + x[0] * px * s[0] + y[0] * py * s[1], o[1] + x[1] * px * s[0] + y[1] * py * s[1], o[2] + x[2] * px * s[0] + y[2] * py * s[1]))
-            grain.append((along, px * s[0], py * s[1]))
+            grain.append((along, cum[k] * (s[0] + s[1]) / 2, 0.0) if wrap else (along, px * s[0], py * s[1]))
     faces, uvs = [], []
     for ci in range(len(cuts) - 1):
         a, b = cuts[ci], cuts[ci + 1]
@@ -333,9 +340,9 @@ def sweep(key, sec, rings, mat, closed=True, cap0=True, cap1=True, sharp=35.0, d
         for i in range(a, b):
             t0, t1 = (vl[i] - vl[a]) / (vl[b] - vl[a]), (vl[i + 1] - vl[a]) / (vl[b] - vl[a])
             for k in range(n if closed else n - 1):
-                k1 = (k + 1) % n
+                k1 = k + 1 if wrap else (k + 1) % n
                 s0, s1 = cum[k] / per, cum[k + 1] / per
-                faces.append((i * n + k, i * n + k1, (i + 1) * n + k1, (i + 1) * n + k))
+                faces.append((i * m + k, i * m + k1, (i + 1) * m + k1, (i + 1) * m + k))
                 uvs.append(((ch, s0, t0), (ch, s1, t0), (ch, s1, t1), (ch, s0, t1)))
     if closed and (cap0 or cap1) and n >= 3:
         tri = earclip(sec)
@@ -347,6 +354,16 @@ def sweep(key, sec, rings, mat, closed=True, cap0=True, cap1=True, sharp=35.0, d
                 continue
             s = R[end][3]
             ch = ATL.chart(key + name, w * s[0], h * s[1], dens)
+            if wrap:                                      # the cap on points of its own, the grain across the end
+                base = len(verts)
+                for j in range(n):
+                    verts.append(verts[end * m + j])
+                    grain.append((vl[end] + sec[j][1] * s[1], sec[j][0] * s[0], 0.0))
+                for t in tri:
+                    tt = t if end else (t[0], t[2], t[1])
+                    faces.append(tuple(base + j for j in tt))
+                    uvs.append(tuple((ch, (sec[j][0] - x0) / w, (sec[j][1] - y0) / h) for j in tt))
+                continue
             for t in tri:
                 f = tuple(end * n + j for j in (t if end else (t[0], t[2], t[1])))
                 faces.append(f)
