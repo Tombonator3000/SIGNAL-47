@@ -273,13 +273,17 @@ bool FS47GeigerSurvey::SelfTest(TArray<FString>& Lines)
  bool OK=true;
  const auto Check=[&](bool B,const FString& Why){OK&=B;Lines.Add(FString::Printf(TEXT("%s GEIGER-USE: %s"),B?TEXT("PASS"):TEXT("FAIL"),*Why));};
  { // the ground's own background: low, seeded, smooth, never the same two seeds over
-  bool bRange=true,bSmooth=true;int32 Differs=0;
-  for(int32 I=0;I<200;++I)
+  // points far apart (more than a cell between them), so that what is asked is the spread over the land, not one cell's slope
+  bool bRange=true,bSmooth=true;double Sum=0,Lo=1,Hi=0,Apart=0;
+  for(int32 I=0;I<60;++I)
   {
-   const double X=-4000+I*41.3,Z=1500-I*23.9;const float B=Background(47,X,Z);
-   bRange&=B>=.010f&&B<=.028f;bSmooth&=FMath::Abs(B-Background(47,X+3,Z))<.001f;Differs+=FMath::Abs(B-Background(48,X,Z))>.0005f?1:0;
+   const double X=-15000+I*1013.7,Z=9000-I*731.3;const float B=Background(47,X,Z);
+   bRange&=B>=.010f&&B<=.028f;bSmooth&=FMath::Abs(B-Background(47,X+3,Z))<.001f;
+   Sum+=B;Lo=FMath::Min(Lo,double(B));Hi=FMath::Max(Hi,double(B));Apart=FMath::Max(Apart,double(FMath::Abs(B-Background(48,X,Z))));
   }
-  Check(bRange&&bSmooth&&Differs>100&&Background(47,820,-1440)==Background(47,820,-1440),TEXT("background per stretch of land is low (.010-.028), smooth step to step, the seed's own"));
+  const double Mean=Sum/60;
+  Check(bRange&&bSmooth&&Mean>.012&&Mean<.026&&Hi-Lo>.002&&Apart>.001&&Background(47,820,-1440)==Background(47,820,-1440),
+   TEXT("background per stretch of land is low (.010-.028), varies over the land, smooth step to step, the seed's own"));
  }
  { // the causes: unknown over and halving in two days; transmitter and equipment nothing
   const float U0=CauseDose(TEXT("unknown"),0),U2=CauseDose(TEXT("unknown"),48),U4=CauseDose(TEXT("unknown"),96);

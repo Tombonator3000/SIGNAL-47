@@ -1034,7 +1034,7 @@ void FS47Happenings::Begin(const S47J::FObj& Saved)
  MetTotal=0;HumorSeen.Reset();GhostNight=0;UneaseLast.Reset();Cues.Reset();LateAt=24.5;bLateHush=false;ReturnedAt=-1e9;ReturnedAway=0;
  Glimpse=S47RoadGlimpse::FPlan();Paced=0;NearK=1;DangerAt=-1;Tally=FTally();NoticedSerials.Reset();RefusedSaid.Reset();LateDrawSaid.Reset();LoopsOn.Reset();SoundNext=0;HeldTips.Reset();FigureSeen.Reset();FigureSeenFor=0;SwapTry=0;RumorTry=0;
  DimLeft=0;bDimmed=false;Dose=0;Needle=0;GmMeter=0;GeigerUpFor=0;GeigerNoteIn=0;bGeigerUp=false;bGeigerHeld=false;bDevGeiger=false;bGeigerAway=false;bGmRoar=false;
- Survey.Reset();TakenSeen=-1; // GEIGER-USE-20261114
+ Survey.Reset();TakenSeen=-1;bSleeveSaid=false; // GEIGER-USE-20261114
  ResetBig();
  FirstDay=FFirstDayNow();FirstDay.bLoaded=Saved.IsValid(); // D46-20261110 (D46-3)
  if(Saved.IsValid())
@@ -5430,8 +5430,9 @@ float FS47Happenings::DoseAt(const FVector& Foot,FString& Near,double& NearM) co
  // Hot in the middle, and faint a long way out, so that walking the right way the ticks come faster: it leads to what nobody saw.
  for(const FSite& S:Sites)if(S.Kind==TEXT("landing")&&!S47HapRakedSite(M,S.Place,S.Night)){const FVector At=Road(S.X,S.Z);Add(At,1.1f,5.,FString::Printf(TEXT("landing:%d"),S.Serial));Add(At,.16f,110.,FString::Printf(TEXT("landing:%d"),S.Serial));}
  // The dead cow's ring, a little and a little further out; the truck's warm hood, a little, the night it was warm.
- // GEIGER-USE-20261114 (Tom, point 6): a carcass is a little over background (three times or so beside it), not a climb.
- for(const FSite& S:Sites)if(S.Kind==TEXT("carcass")){const FVector At=Road(S.X,S.Z);Add(At,.05f,5.,TEXT("carcass"));Add(At,.02f,60.,TEXT("carcass"));}
+ // GEIGER-USE-20261114 (Tom, point 6): a carcass is a little over background, not a climb: beside it still enough (over .07) to lift
+ // the counter by itself as before, never "It's climbing" (.12).
+ for(const FSite& S:Sites)if(S.Kind==TEXT("carcass")){const FVector At=Road(S.X,S.Z);Add(At,.065f,5.,TEXT("carcass"));Add(At,.02f,60.,TEXT("carcass"));}
  auto* F=M->Freeform.Get();
  if(HoodNight==F->Day()&&M->World)if(FS47Truck* T=M->World->TruckHere())Add(T->Position,.3f,3.,TEXT("hood"));
  // Marks left at a site by a visit, as the magnetometer has them (FS47Places::StepNeedle): in the frame the player stands in.
@@ -5465,6 +5466,13 @@ float FS47Happenings::DoseAt(const FVector& Foot,FString& Near,double& NearM) co
 void FS47Happenings::StepGeiger(double Dt)
 {
  if(!M||!M->Freeform||!M->Player)return;
+ // GEIGER-USE-20261114: coming to from being taken (its record is written at the waking: TimesTaken counts them), whatever is open:
+ // the clothes read over background for the hour after (S47Geiger::SleeveDose, in DoseAt). A loaded game only takes the count as it is.
+ if(M->Freeform->RulesLive()&&!(M->Freeform->Taken&&M->Freeform->Taken->Busy()))
+ {
+  if(TakenSeen>=0&&M->Freeform->TimesTaken()>TakenSeen){Survey.SleeveFrom=M->Freeform->Clock();Survey.SleeveHeld=0;Survey.SleeveKey.Empty();Survey.SleeveAt=-1;bSleeveSaid=false;}
+  TakenSeen=M->Freeform->TimesTaken();
+ }
  const bool bCan=GeigerBuilt()&&Dt>0&&!Driving()&&!M->ModalOpen()&&M->Mode==US47Main::EMode::Play&&!M->bPausedByMenu&&!(M->FieldCamera&&M->FieldCamera->bRaised);
  US47Audio* A=M->Audio.Get();
  if(!bCan)
@@ -5509,10 +5517,13 @@ void FS47Happenings::StepGeiger(double Dt)
  const float Want=FMath::Clamp(float(FMath::LogX(10.,1.+GmMeter/1.5)/FMath::LogX(10.,1.+PegCps/1.5)),0.f,1.f);
  Needle+=(Want-Needle)*FMath::Min(1.f,float(Dt)*6.f);
  Needle=FMath::Clamp(Needle,0.f,Dose>.85f?1.f:.97f);
- if((Dose>.07f&&!bGeigerAway)||bGeigerHeld)GeigerUpFor=4;else GeigerUpFor-=Dt;
+ // GEIGER-USE-20261114: the sleeve lifts the counter and says it climbs by itself once a taking; after that only the ground does.
+ const float Sleeve=Survey.SleeveFrom>=0?S47Geiger::SleeveDose(M->Freeform->Clock()-Survey.SleeveFrom):0.f;
+ const float Lifts=bSleeveSaid?Dose-Sleeve:Dose;
+ if((Lifts>.07f&&!bGeigerAway)||bGeigerHeld)GeigerUpFor=4;else GeigerUpFor-=Dt;
  PoseGeiger(GeigerUpFor>0);
  GeigerNoteIn-=Dt;
- if(Dose>.12f&&GeigerNoteIn<=0&&M->UI){M->UI->Toast(Dose>.85f?TEXT("COUNTER / Pegged."):TEXT("COUNTER / It's climbing."),3);GeigerNoteIn=Dose>.85f?20.:40.;}
+ if(Lifts>.12f&&GeigerNoteIn<=0&&M->UI){if(Sleeve>0&&Dose-Sleeve<=.12f)bSleeveSaid=true;M->UI->Toast(Dose>.85f?TEXT("COUNTER / Pegged."):TEXT("COUNTER / It's climbing."),3);GeigerNoteIn=Dose>.85f?20.:40.;}
  auto* F=M->Freeform.Get();
  StepSurvey(Dt); // GEIGER-USE-20261114
  // EVIDENCE-DOSSIER slice 2: out and ticking (held up, or up on its own as it climbs), close to what came (its marks, or itself) for a
@@ -5572,10 +5583,6 @@ void FS47Happenings::StepSurvey(double Dt)
  FS47FreeformSession* F=M&&M->Freeform?M->Freeform.Get():nullptr;
  if(!F||!F->RulesLive()||!M->Web){EndSurvey();return;}
  const double Clk=F->Clock();
- // Coming to from being taken (its record is written at the waking: TimesTaken counts them): the clothes read over background
- // for the hour after (S47Geiger::SleeveDose, in DoseAt). A loaded game only takes the count as it is.
- if(TakenSeen>=0&&F->TimesTaken()>TakenSeen&&!(F->Taken&&F->Taken->Busy())){Survey.SleeveFrom=Clk;Survey.SleeveHeld=0;Survey.SleeveKey.Empty();Survey.SleeveAt=-1;}
- if(!(F->Taken&&F->Taken->Busy()))TakenSeen=F->TimesTaken();
  FVector2D Road;
  if(!F->EventPlaces||!F->EventPlaces->PlayerRoad(Road)){EndSurvey();return;}
  FRandomStream Rng=S47HapGeiger::Draw(F->Seed(),Clk,1114);
@@ -5606,7 +5613,9 @@ void FS47Happenings::StepSurvey(double Dt)
    const FString Key=FString::Printf(TEXT("geiger-station-bg.d%d"),F->Day());
    if(Survey.StationHeld>=S47Geiger::StationHoldS&&!F->HasFinding(Key))
    {
-    const int32 Read=FMath::Max(1,S47Geiger::Cpm(Dose,Rng,60));
+    // the yard's own, not the clothes the first hour after coming to
+    const float Yard=FMath::Max(.005f,Dose-(Survey.SleeveFrom>=0?S47Geiger::SleeveDose(Clk-Survey.SleeveFrom):0.f));
+    const int32 Read=FMath::Max(1,S47Geiger::Cpm(Yard,Rng,60));
     Survey.StationCpm=Read;Survey.StationAt=Clk;
     F->RecordEvidence(Key,S47Geiger::StationLine(F->Day(),Clk,Read));
     if(M->UI)M->UI->Toast(TEXT("Background at the station: noted. Out there the counter reads against it."),4.f);

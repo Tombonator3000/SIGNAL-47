@@ -406,7 +406,7 @@ private:
  // counts a second through its time constant, and bGmRoar whether the dense loop of counts is playing where it pegs.
  float Dose=0,Needle=0;double GmMeter=0,GeigerUpFor=0,GeigerNoteIn=0,GeigerReadFor=0; /* GeigerReadFor: EVIDENCE-DOSSIER slice 2, seconds out and near what came */ bool bGeigerUp=false,bGeigerHeld=false,bDevGeiger=false,bGeigerAway=false,bGmRoar=false;
  TSet<FString> GeigerNoted;
- FS47GeigerSurvey Survey;int32 TakenSeen=-1; // GEIGER-USE-20261114 (TakenSeen: FS47FreeformSession::TimesTaken last seen; -1 not yet)
+ FS47GeigerSurvey Survey;int32 TakenSeen=-1;bool bSleeveSaid=false; // GEIGER-USE-20261114 (bSleeveSaid: the sleeve has lifted the counter once this taking; TakenSeen: FS47FreeformSession::TimesTaken last seen; -1 not yet)
  // ---- the night ----
  void PlanTonight(int32 Night);
  // CHAIN-1-20261109: tonight's lead (above), and its draw at the end of PlanTonight.
