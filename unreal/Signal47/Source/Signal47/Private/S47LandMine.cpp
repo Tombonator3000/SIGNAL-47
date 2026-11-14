@@ -9,6 +9,7 @@
 #include "S47Main.h"
 #include "S47Places.h"
 #include "S47PredecessorText.h"
+#include "S47Props.h"
 #include "S47RoadTerrain.h"
 #include "S47Three.h"
 #include "S47Walker.h"
@@ -21,6 +22,8 @@
 #include "Components/StaticMeshComponent.h"
 #include "Engine/StaticMesh.h"
 #include "Engine/World.h"
+#include "Materials/MaterialInstanceDynamic.h"
+#include "Materials/MaterialInterface.h"
 #include "Misc/CommandLine.h"
 #include "Misc/PackageName.h"
 #include "Misc/Parse.h"
@@ -75,9 +78,42 @@ namespace S47LandMineLocal
  struct FDrawn{const TCHAR* What;double X0,X1,Y0,Y1;};
  const FDrawn DrawnUnder[]={{TEXT("the board stack"),-2.195,-1.504,-1.833,.425},{TEXT("the shed's wall"),3.09,5.71,-3.84,-3.5},{TEXT("the ore car"),.612,2.06,-3.812,-2.724}};
 
+ // ---- runde 4: the mountain and the mine inside it (Tools/landplaces/mine/cave_layout.py writes the table) ----
+ struct FCavePiece{int32 Mesh,Mat,Group,Flags;double X,Y,Z,Pitch,Yaw,Roll,SX,SY,SZ,BX0,BX1,BY0,BY1;};
+ enum ECaveFlag:int32{CaveSolid=1,CaveShadow=2,CaveUse=4,CaveFloor=8};
+ enum ECaveGroup:int32{CaveExt=0,CaveIn=1,CaveRamp=2};
+#include "S47LandMineCave.inl"
+ constexpr int32 CaveCount=UE_ARRAY_COUNT(CavePieces);
+ const TCHAR* const CaveFloorTag=TEXT("landplace:mine:cave");
+ // the mountain's own rock (Cliff_03, _02, _01, Merlin's basalt cliff): its material clips the hollow
+ bool Clipped(int32 Mesh){const FString P(CaveMeshes[Mesh]);return P.Contains(TEXT("SM_Cliff_0"))||P.Contains(TEXT("SM_BasaltCliff01"));}
+ const TCHAR* const HillClip=TEXT("/Game/Rocket/MineCave/S47/M_MineCave_HillClip");
+ bool CaveOff(){static const bool bOff=FParse::Param(FCommandLine::Get(),TEXT("S47MineCaveOff"));return bOff;}
+ template<class T> T* LoadPath(const TCHAR* Path)
+ {
+  const FString Package(Path);
+  if(Package.IsEmpty())return nullptr;
+  if(!Package.StartsWith(TEXT("/Engine/"))&&!FPackageName::DoesPackageExist(Package))return nullptr;
+  return LoadObject<T>(nullptr,*(Package+TEXT(".")+FPackageName::GetShortName(Package)),nullptr,LOAD_NoWarn|LOAD_Quiet);
+ }
+ int32 CavePresent()
+ {
+  int32 N=0;
+  for(const TCHAR* P:CaveMeshes)N+=FString(P).StartsWith(TEXT("/Engine/"))||FPackageName::DoesPackageExist(P)?1:0;
+  for(const TCHAR* P:CaveMats)N+=FString(P).IsEmpty()||FPackageName::DoesPackageExist(P)?1:0;
+  N+=FPackageName::DoesPackageExist(HillClip)?1:0;
+  return N;
+ }
+ constexpr int32 CaveWanted=UE_ARRAY_COUNT(CaveMeshes)+UE_ARRAY_COUNT(CaveMats)+1;
+
  struct FMine
  {
   bool bBuilt=false,bShown=false,bSolidOn=false;
+  bool bCave=false;                       // the mountain and the mine inside it are drawn (round 4)
+  TArray<TWeakObjectPtr<UStaticMeshComponent>> CaveComp;
+  TArray<TWeakObjectPtr<UMaterialInstanceDynamic>> Clips;
+  double Lift=0,CaveUp[CaveCount]={},CaveLand[CaveCount]={};
+  double FloorCheckIn=0;
   TWeakObjectPtr<AS47Web> Web;
   TWeakObjectPtr<USceneComponent> Root;
   TWeakObjectPtr<UStaticMeshComponent> Comp[PieceCount];
@@ -102,6 +138,48 @@ namespace S47LandMineLocal
  // A model point (metres) in the place's three-metre terms, from the place's middle.
  FVector2D PlaceOff(double Mx,double My){return ToPlace(Mx,My);}
 
+ // Round 4: the Cosmos pieces under the same root, after the round-3 ones. All or none: a piece that will not load leaves round 3 as it was.
+ bool BuildCave(AS47Web* W,USceneComponent* R,int32 RoadRoot,const FString& Use)
+ {
+  if(!CaveAvailable())return false;
+  TArray<UStaticMesh*> Meshes;TArray<UMaterialInterface*> Mats;
+  for(const TCHAR* P:CaveMeshes)Meshes.Add(LoadPath<UStaticMesh>(P));
+  for(const TCHAR* P:CaveMats)Mats.Add(LoadPath<UMaterialInterface>(P));
+  UMaterialInterface* Hill=LoadPath<UMaterialInterface>(HillClip);
+  bool bAll=Hill!=nullptr;
+  for(int32 K=0;K<Meshes.Num();++K)if(!Meshes[K]){bAll=false;UE_LOG(LogS47LandMine,Warning,TEXT("S47: land mine: the mountain: %s would not load"),CaveMeshes[K]);}
+  for(int32 K=1;K<Mats.Num();++K)if(!Mats[K]){bAll=false;UE_LOG(LogS47LandMine,Warning,TEXT("S47: land mine: the mountain: %s would not load"),CaveMats[K]);}
+  if(!bAll){UE_LOG(LogS47LandMine,Warning,TEXT("S47: land mine: the mountain is not drawn; the mine stays as round 3"));return false;}
+  Mine.CaveComp.Reset();Mine.Clips.Reset();
+  for(int32 K=0;K<CaveCount;++K)
+  {
+   const FCavePiece& P=CavePieces[K];
+   auto* C=NewObject<UStaticMeshComponent>(W,*FString::Printf(TEXT("S47LandMineCave_%03d"),K));
+   C->SetupAttachment(R);C->SetMobility(EComponentMobility::Movable);C->SetStaticMesh(Meshes[P.Mesh]);
+   C->SetCastShadow((P.Flags&CaveShadow)!=0);C->bCastContactShadow=false;
+   C->SetGenerateOverlapEvents(false);C->SetCanEverAffectNavigation(false);C->SetReceivesDecals(false);
+   if(P.Mat>0)for(int32 Slot=0;Slot<FMath::Max(1,C->GetNumMaterials());++Slot)C->SetMaterial(Slot,Mats[P.Mat]);
+   // the mountain's rock is not drawn inside the hollow: its own material, clipped by boxes set where it is seated
+   if(Clipped(P.Mesh))if(UMaterialInstanceDynamic* D=C->CreateAndSetMaterialInstanceDynamic(0))Mine.Clips.Add(D);
+   if(P.Flags&CaveSolid){C->SetCollisionEnabled(ECollisionEnabled::QueryOnly);C->SetCollisionResponseToAllChannels(ECR_Ignore);C->SetCollisionResponseToChannel(ECC_Visibility,ECR_Block);C->SetCollisionResponseToChannel(ECC_GameTraceChannel1,ECR_Block);}
+   else C->SetCollisionEnabled(ECollisionEnabled::NoCollision);
+   C->RegisterComponent();
+   Mine.CaveComp.Add(C);
+   const FS47Obj O=W->ObjAt(W->AdoptNode(C,RoadRoot,FString::Printf(TEXT("landplace:%s"),*C->GetName())));
+   if(O&&(P.Flags&CaveUse))W->MarkUsable(O.I,Use);
+  }
+  // the round-3 drift's own timbers, winze and black give way to the long drift; the hill's back slope is clipped where it crossed it
+  for(const TCHAR* Gone:{TEXT("Adit"),TEXT("Void")})
+   if(auto* C=Mine.Comp[IndexOf(Gone)].Get()){C->SetHiddenInGame(true);C->SetVisibility(false);C->SetCollisionEnabled(ECollisionEnabled::NoCollision);}
+  if(auto* C=Mine.Comp[IndexOf(TEXT("Hill"))].Get())
+  {
+   C->SetMaterial(0,Hill);
+   if(UMaterialInstanceDynamic* D=C->CreateAndSetMaterialInstanceDynamic(0))Mine.Clips.Add(D);
+  }
+  Mine.bCave=true;
+  UE_LOG(LogS47LandMine,Display,TEXT("S47: land mine: the mountain and the mine inside it drawn from /Game/Rocket/MineCave (%d pieces, %d clipped)"),CaveCount,Mine.Clips.Num());
+  return true;
+ }
  bool Build(US47Main* M)
  {
   AS47Web* W=M->Web.Get();
@@ -134,6 +212,7 @@ namespace S47LandMineLocal
    const FS47Obj O=W->ObjAt(W->AdoptNode(C,RoadRoot,FString::Printf(TEXT("landplace:%s"),*C->GetName())));
    if(O&&P.bSolid)W->MarkUsable(O.I,Use);
   }
+  BuildCave(W,R,RoadRoot,Use);
   // the brief's boarding across the portal: kept, not shown (the boards are off and stacked)
   if(auto* C=Mine.Comp[IndexOf(TEXT("Boards"))].Get()){C->SetHiddenInGame(true);C->SetVisibility(false);}
   UE_LOG(LogS47LandMine,Display,TEXT("S47: land mine: the Esperanza mine drawn from /Game/LandPlaces/Mine (%d of %d meshes)"),Present(),PieceCount);
@@ -164,6 +243,86 @@ namespace S47LandMineLocal
    if(auto* C=Mine.Comp[K].Get())C->SetRelativeLocation(FVector(P.X*100,-P.Y*100,Up*100));
   }
  }
+ // round 3's short drift: its walls' and the plank's boxes, not there when the long drift is drawn
+ bool RoundThreeDrift(const FBlock& B){const FString W(B.What);return W.StartsWith(TEXT("the adit's"))||W.StartsWith(TEXT("the plank"));}
+ double LiftAt(double Y){return Mine.Lift*FMath::Clamp((Y-CaveRampY0)/(CaveRampY1-CaveRampY0),0.,1.);}
+ // Round 4, each piece on its seat: the mountain's blocks on the lowest land under them and CaveSink further down (no foot in the
+ // air on a slope); the drift and the room on the sill, lifted past the ramp as far as the land under the room asks (its floor
+ // 5 cm over the land, the winze's black 10 cm over it); the clip boxes in the world, for the rock's and the hill's materials.
+ void SeatCave(TFunctionRef<double(double,double)> Ground)
+ {
+  if(!Mine.bCave)return;
+  // the lift: the land under the drift past the ramp and under the room, against the floor that the sill gives
+  double Need=-1e9;
+  for(double Y=CaveRampY0;Y<=CaveRoomY1+.35;Y+=.75)
+  {
+   const bool bRoom=Y>=CaveRoomY0-.1;
+   for(double X=bRoom?CaveRoomX0-1.9:-CaveShellX;X<=(bRoom?CaveRoomX1+.35:CaveShellX)+.01;X+=bRoom?.8:CaveShellX)
+   {
+    const FVector2D O=PlaceOff(X,Y);
+    const bool bWinze=X>=CaveWinzeX0-.1&&X<=CaveWinzeX1+.1&&Y>=CaveWinzeY0-.1&&Y<=CaveWinzeY1+.1;
+    Need=FMath::Max(Need,Ground(O.X,O.Y)+(bWinze?-CaveWinzeTop+.1:.05)-Mine.RootUp);
+   }
+  }
+  Mine.Lift=FMath::Max(0.,Need);
+  const double Tilt=FMath::RadiansToDegrees(FMath::Atan2(Mine.Lift,CaveRampY1-CaveRampY0));
+  for(int32 K=0;K<CaveCount&&K<Mine.CaveComp.Num();++K)
+  {
+   const FCavePiece& P=CavePieces[K];
+   double Up=P.Z+LiftAt(P.Y);
+   if(P.Group==CaveExt)
+   {
+    double G=1e9;
+    const double Cx=(P.BX0+P.BX1)/2,Cy=(P.BY0+P.BY1)/2;
+    for(const FVector2D& D:{FVector2D(Cx,Cy),FVector2D(P.BX0,P.BY0),FVector2D(P.BX1,P.BY0),FVector2D(P.BX0,P.BY1),FVector2D(P.BX1,P.BY1),FVector2D(P.X,P.Y)})
+    {const FVector2D O=PlaceOff(D.X,D.Y);G=FMath::Min(G,Ground(O.X,O.Y));}
+    Mine.CaveLand[K]=G;
+    Up=G-CaveSink+P.Z-Mine.RootUp;
+   }
+   Mine.CaveUp[K]=Up;
+   FQuat Q(FRotator(P.Pitch,P.Yaw,P.Roll));
+   if(P.Group==CaveRamp)Q=FQuat(FRotator(0,0,Tilt))*Q;   // (a positive roll lifts model north, into the mountain)
+   if(auto* C=Mine.CaveComp[K].Get())
+   {
+    C->SetRelativeLocationAndRotation(FVector(P.X*100,-P.Y*100,Up*100),Q);
+    C->SetRelativeScale3D(FVector(P.SX,P.SY,P.SZ));
+   }
+  }
+  // the clip boxes, model metres to the world (the root is turned by a quarter: they stay boxes)
+  const USceneComponent* R=Mine.Root.Get();if(!R)return;
+  const FTransform T=R->GetComponentTransform();
+  for(int32 B=0;B<int32(UE_ARRAY_COUNT(CaveClips));++B)
+  {
+   const double* C=CaveClips[B];
+   const double L=C[6]>0?Mine.Lift:0.;
+   FBox Box(ForceInit);
+   for(int32 Corner=0;Corner<8;++Corner)
+    Box+=T.TransformPosition(FVector(C[(Corner&1)?1:0]*100,-C[(Corner&2)?3:2]*100,(C[(Corner&4)?5:4]+((Corner&4)?L:0.))*100));
+   for(const auto& D:Mine.Clips)if(UMaterialInstanceDynamic* Mi=D.Get())
+   {
+    Mi->SetVectorParameterValue(*FString::Printf(TEXT("Clip%d_Min"),B),FLinearColor(Box.Min.X,Box.Min.Y,Box.Min.Z,0));
+    Mi->SetVectorParameterValue(*FString::Printf(TEXT("Clip%d_Max"),B),FLinearColor(Box.Max.X,Box.Max.Y,Box.Max.Z,0));
+   }
+  }
+ }
+ // The floor inside (S47Props' floors: asked before the walker's own trace, so the hill's and the rock's faces that the hollow cuts
+ // through are never stood on): the drift on the sill, its ramp, the drift past it and the room, in the world's three metres.
+ void CaveFloors(bool bOn)
+ {
+  AS47Props::RemoveFloors(CaveFloorTag);
+  if(!bOn||!Mine.bCave)return;
+  const double Y0=Mine.Stand.Y+Mine.RootUp;
+  const auto Add=[&](double X0,double X1,double Ya,double Yb,double La,double Lb)
+  {
+   // model x across, y in: a place box (x = -y, z = -x); the ramp runs along place x, its low end (model ya) at place -ya
+   const FBox2D Pl=ToPlace(FBox2D(FVector2D(X0,Ya),FVector2D(X1,Yb)));
+   AS47Props::AddFloor(Mine.Stand.X+Pl.Min.X,Mine.Stand.X+Pl.Max.X,Mine.Stand.Z+Pl.Min.Y,Mine.Stand.Z+Pl.Max.Y,Y0+Lb,Y0+La,TEXT("x"),true,CaveFloorTag);
+  };
+  Add(-1.,1.,P0+.05,CaveRampY0,0,0);
+  Add(-1.,1.,CaveRampY0,CaveRampY1,0,Mine.Lift);
+  Add(-1.,1.,CaveRampY1,CaveRoomY0+.2,Mine.Lift,Mine.Lift);
+  Add(CaveRoomX0-.5,CaveRoomX1+.5,CaveRoomY0,CaveRoomY1+.4,Mine.Lift,Mine.Lift);
+ }
  // The walk boxes of the road's list and the truck's obstacles, there while the model is drawn.
  void Solid(US47Main* M,bool bOn)
  {
@@ -174,31 +333,44 @@ namespace S47LandMineLocal
    {
     // the adit is walkable ground: the road's zones end at the portal (found 14 Nov: the walker stopped 0.3 m short of the posts,
     // clipped at a zone's edge, no box in the way); the plank's and the walls' boxes still hold it
+    // round 4: the mouth's zone ends just in under the cap; the drift's and the room's take over (overlapping by more than a walker)
     TArray<FS47Rect>& Zones=W->ZonesMutable(List);
-    const FString ZoneId=TEXT("landplace:mine:adit");
-    FS47Rect* Z=Zones.FindByPredicate([&ZoneId](const FS47Rect& R){return R.Id==ZoneId;});
-    if(!Z&&bOn){FS47Rect New;New.Id=ZoneId;Z=&Zones[Zones.Add(New)];}
-    if(Z)
+    const auto Zone=[&](const TCHAR* ZoneId,const FBox2D& Model,bool bWant)
     {
-     const FBox2D A=ToPlace(FBox2D(FVector2D(-OpenW/2-.1,P0-1.2),FVector2D(OpenW/2+.1,AditEnd+.1)));
-     Z->MinX=Mine.Stand.X+A.Min.X;Z->MaxX=Mine.Stand.X+A.Max.X;Z->MinZ=Mine.Stand.Z+A.Min.Y;Z->MaxZ=Mine.Stand.Z+A.Max.Y;Z->bEnabled=bOn;
-    }
+     FS47Rect* Z=Zones.FindByPredicate([ZoneId](const FS47Rect& R){return R.Id==ZoneId;});
+     if(!Z&&bWant){FS47Rect New;New.Id=ZoneId;Z=&Zones[Zones.Add(New)];}
+     if(!Z)return;
+     const FBox2D A=ToPlace(Model);
+     Z->MinX=Mine.Stand.X+A.Min.X;Z->MaxX=Mine.Stand.X+A.Max.X;Z->MinZ=Mine.Stand.Z+A.Min.Y;Z->MaxZ=Mine.Stand.Z+A.Max.Y;Z->bEnabled=bWant;
+    };
+    const bool bCave=bOn&&Mine.bCave;
+    Zone(TEXT("landplace:mine:adit"),FBox2D(FVector2D(-OpenW/2-.1,P0-1.2),FVector2D(OpenW/2+.1,bCave?P0+1.2:AditEnd+.1)),bOn);
+    Zone(TEXT("landplace:mine:drift"),FBox2D(FVector2D(CaveZoneDrift[0],CaveZoneDrift[2]),FVector2D(CaveZoneDrift[1],CaveZoneDrift[3])),bCave);
+    Zone(TEXT("landplace:mine:room"),FBox2D(FVector2D(CaveZoneRoom[0],CaveZoneRoom[2]),FVector2D(CaveZoneRoom[1],CaveZoneRoom[3])),bCave);
    }
    TArray<FS47Rect>& Rows=W->CollidersMutable(List);
+   const auto Box=[&](const FString& Id,const FBlock& B,bool bWant)
+   {
+    FS47Rect* Row=Rows.FindByPredicate([&Id](const FS47Rect& R){return R.Id==Id;});
+    if(!Row){if(!bWant)return;FS47Rect New;New.Id=Id;Row=&Rows[Rows.Add(New)];}
+    const FBox2D P=ToPlace(FBox2D(FVector2D(B.X0,B.Y0),FVector2D(B.X1,B.Y1)));
+    Row->MinX=Mine.Stand.X+P.Min.X;Row->MaxX=Mine.Stand.X+P.Max.X;Row->MinZ=Mine.Stand.Z+P.Min.Y;Row->MaxZ=Mine.Stand.Z+P.Max.Y;Row->bEnabled=bWant;
+   };
    N=0;
    for(const FBlock& B:BlockTable)
    {
     if(!B.bWalk)continue;
-    const FString Id=FString::Printf(TEXT("%s%d"),BoxId,N++);
-    FS47Rect* Row=Rows.FindByPredicate([&Id](const FS47Rect& R){return R.Id==Id;});
-    if(!Row){if(!bOn)continue;FS47Rect New;New.Id=Id;Row=&Rows[Rows.Add(New)];}
-    const FBox2D P=ToPlace(FBox2D(FVector2D(B.X0,B.Y0),FVector2D(B.X1,B.Y1)));
-    Row->MinX=Mine.Stand.X+P.Min.X;Row->MaxX=Mine.Stand.X+P.Max.X;Row->MinZ=Mine.Stand.Z+P.Min.Y;Row->MaxZ=Mine.Stand.Z+P.Max.Y;Row->bEnabled=bOn;
+    Box(FString::Printf(TEXT("%s%d"),BoxId,N++),B,bOn&&!(Mine.bCave&&RoundThreeDrift(B)));
    }
+   int32 C=0;
+   for(const FBlock& B:CaveBlocks)if(B.bWalk)Box(FString::Printf(TEXT("%sc%d"),BoxId,C++),B,bOn&&Mine.bCave);
   }
+  CaveFloors(bOn);
   IS47DriveArea* Leg=M&&M->World?M->World->LegArea(TEXT("road")):nullptr;if(!Leg){Mine.bSolidOn=bOn;return;}
+  TArray<FBlock> Truckish(BlockTable,UE_ARRAY_COUNT(BlockTable));
+  if(Mine.bCave)Truckish.Append(CaveBlocks,UE_ARRAY_COUNT(CaveBlocks));   // (round 4: the mountain's blocks)
   if(Mine.Drive.IsEmpty())
-   for(const FBlock& B:BlockTable)
+   for(const FBlock& B:Truckish)
    {
     if(!B.bTruck)continue;
     if(B.bCircle){const FVector2D C=ToPlace(B.X0,B.Y0);Mine.Drive.Add(FS47Obstacle::Circle(Mine.Stand.X+C.X,Mine.Stand.Z+C.Y,B.X1));}
@@ -227,6 +399,10 @@ namespace S47LandMineLocal
   TArray<FBox> Boxes;
   for(const TCHAR* Name:{TEXT("Hill"),TEXT("HeapN"),TEXT("HeapS"),TEXT("Stack"),TEXT("Car")})
    if(const UStaticMeshComponent* C=Mine.Comp[IndexOf(Name)].Get())Boxes.Add(C->Bounds.GetBox().ExpandBy(FVector(0,0,150)));
+  // round 4: none growing through the mountain's blocks (their footprints, a little inside their bounds)
+  for(int32 K=0;K<Mine.CaveComp.Num();++K)
+   if(CavePieces[K].Group==CaveExt&&(CavePieces[K].Flags&CaveSolid))if(const UStaticMeshComponent* C=Mine.CaveComp[K].Get())
+    Boxes.Add(C->Bounds.GetBox().ExpandBy(FVector(-60,-60,150)));
   TArray<UInstancedStaticMeshComponent*> Comps;W->GetComponents<UInstancedStaticMeshComponent>(Comps);
   int32 Gone=0;
   for(UInstancedStaticMeshComponent* C:Comps)
@@ -261,9 +437,17 @@ namespace S47LandMineLocal
    const auto Ground=[&](double Lx,double Lz){return Road.Y+S47RoadTerrain::SurfaceY(Mine.PlaceX+Lx,Mine.PlaceZ+Lz)-World.Y;};
    if(auto* R=Mine.Root.Get())R->SetWorldLocationAndRotation(S47Three::ToUE(World),FRotator(0,Yaw,0));
    Seat(Ground);
+   SeatCave(Ground);
    Mine.bShown=true;Mine.Drive.Reset();Solid(M,true);
-   UE_LOG(LogS47LandMine,Display,TEXT("S47: land mine: stands at road %.1f %.1f facing east; the portal's sill %.2f m about the place's ground (%.2f over the highest ground under the adit)"),
-    Mine.PlaceX,Mine.PlaceZ,Mine.RootUp,RootLift);
+   UE_LOG(LogS47LandMine,Display,TEXT("S47: land mine: stands at road %.1f %.1f facing east; the portal's sill %.2f m about the place's ground (%.2f over the highest ground under the adit)%s"),
+    Mine.PlaceX,Mine.PlaceZ,Mine.RootUp,RootLift,Mine.bCave?*FString::Printf(TEXT("; in the mountain, the drift's floor rises %.2f m past its ramp"),Mine.Lift):TEXT(""));
+  }
+  // the props' floors are laid down again when the props are (AS47Props::Build): the cave's floor back if it went with them
+  if(Mine.bCave&&Mine.bSolidOn&&(Mine.FloorCheckIn-=Dt)<=0)
+  {
+   Mine.FloorCheckIn=1.;
+   const FVector2D In=PlaceOff(0,CaveRoomY0+2.);
+   if(FMath::IsNaN(AS47Props::FloorAt(Mine.Stand.X+In.X,Mine.Stand.Z+In.Y)))CaveFloors(true);
   }
   ClearPlants(Dt,M->Player&&FVector2D(M->Player->Pos.X-World.X,M->Player->Pos.Z-World.Z).Size()<160);
  }
@@ -271,6 +455,10 @@ namespace S47LandMineLocal
 using namespace S47LandMineLocal;
 
 bool Available(){static const bool bAll=Present()==PieceCount;return bAll&&!Off();}
+bool CaveAvailable(){static const bool bAll=CavePresent()==CaveWanted;return bAll&&Available()&&!CaveOff();}
+bool CaveShown(){return Mine.bCave&&Mine.bShown;}
+double CaveLift(){return Mine.Lift;}
+FCaveMeasures Cave(){return FCaveMeasures{P0,CaveDriftY1,CaveRoomX0,CaveRoomX1,CaveRoomY0,CaveRoomY1,CaveWinzeX0,CaveWinzeX1,CaveWinzeY0,CaveWinzeY1,CavePlankY};}
 void Update(US47Main* M,double Dt){if(M&&M->Web&&Available())Step(M,Dt);}
 
 FBox2D ToPlace(const FBox2D& Model)
@@ -288,7 +476,15 @@ bool Audit(US47Main* M,TArray<FString>& Lines,bool bTrace)
  if(!Available()){Lines.Add(FString::Printf(TEXT("PASS land mine: %d of %d meshes%s: the old shapes are drawn"),Present(),PieceCount,Off()?TEXT(", -S47LandMineOff"):TEXT("")));return true;}
  if(!Mine.bBuilt||!Mine.Root.IsValid()||!Mine.bShown){Lines.Add(TEXT("PASS land mine: not drawn yet (the place is not built, or not in Freeform)"));return true;}
  int32 Seen=0;for(const auto& C:Mine.Comp)if(C.IsValid()&&C->IsVisible()&&!C->bHiddenInGame)++Seen;
- Say(Seen==PieceCount-1,FString::Printf(TEXT("the model is placed at road %.1f %.1f facing east (%d pieces drawn, the boards across hidden)"),Mine.PlaceX,Mine.PlaceZ,Seen));
+ const int32 Hidden=Mine.bCave?3:1;   // the boards across; in the mountain also round 3's short drift and its black
+ Say(Seen==PieceCount-Hidden,FString::Printf(TEXT("the model is placed at road %.1f %.1f facing east (%d pieces drawn, the boards across hidden%s)"),Mine.PlaceX,Mine.PlaceZ,Seen,
+  Mine.bCave?TEXT(", and round 3's drift and black under the mountain"):TEXT("")));
+ if(Mine.bCave)
+ {
+  int32 CaveSeen=0;for(const auto& C:Mine.CaveComp)if(C.IsValid()&&C->IsVisible()&&!C->bHiddenInGame)++CaveSeen;
+  Say(CaveSeen==CaveCount&&Mine.Clips.Num()>=6,FString::Printf(TEXT("the mountain and the mine inside it: %d of %d pieces drawn, %d materials clipping the hollow; the floor rises %.2f m past the ramp"),CaveSeen,CaveCount,Mine.Clips.Num(),Mine.Lift));
+ }
+ else Lines.Add(FString::Printf(TEXT("PASS land mine: round 3 as it was, no mountain (%d of %d of its Cosmos files and materials here%s)"),CavePresent(),CaveWanted,CaveOff()?TEXT(", -S47MineCaveOff"):TEXT("")));
  double Lo=1e9;for(const double G:Mine.SeatLand)Lo=FMath::Min(Lo,G);
  Say(Mine.RootUp-RootLift>=Lo-.001,FString::Printf(TEXT("the land under the adit is at least %.2f m under its floor (%.2f to %.2f m under it): the floor and the winze's black over it"),RootLift,RootLift,Mine.RootUp-Lo));
  double Worst=1e9;for(const double G:Mine.RimLand)Worst=FMath::Min(Worst,G-(Mine.RootUp-HillFoot));
@@ -321,6 +517,49 @@ bool Audit(US47Main* M,TArray<FString>& Lines,bool bTrace)
    if(Diff>Most){Most=Diff;Where=P.Name;}
   }
   Say(Hits==Want&&Most<=.05,FString::Printf(TEXT("each piece on its own ground is on the drawn ground within 5 cm: the most %.3f m (%s), %d of %d found ground"),Most,*Where,Hits,Want));
+  if(Mine.bCave)
+  {
+   // the drawn land (not the mine) under a model point, metres over the place's ground; NaN where none is found
+   for(const auto& C:Mine.CaveComp)if(C.IsValid())Q.AddIgnoredComponent(C.Get());
+   const auto Land=[&](double Mx,double My)
+   {
+    const FVector2D O=PlaceOff(Mx,My);
+    const FVector Top=S47Three::ToUE(Mine.Stand+FVector(O.X,40,O.Y)),Bottom=S47Three::ToUE(Mine.Stand+FVector(O.X,-40,O.Y));
+    FCollisionQueryParams Each=Q;FHitResult Hit;
+    for(int32 Try=0;Try<16;++Try)
+    {
+     if(!M->Web->GetWorld()->LineTraceSingleByChannel(Hit,Top,Bottom,ECC_Visibility,Each))break;
+     UPrimitiveComponent* C=Hit.GetComponent();if(!C)break;
+     if(C->IsVisible()&&!C->bHiddenInGame&&!C->GetName().StartsWith(TEXT("S47Place_")))return Hit.ImpactPoint.Z/100.-Mine.Stand.Y;
+     Each.AddIgnoredComponent(C);
+    }
+    return std::numeric_limits<double>::quiet_NaN();
+   };
+   // the mountain's blocks: their lowest point under the drawn land at each corner and the middle of their footprint (no foot in the air)
+   double Deepest=1e9;FString At;int32 Probed=0;
+   for(int32 K=0;K<CaveCount;++K)
+   {
+    const FCavePiece& P=CavePieces[K];const UStaticMeshComponent* C=Mine.CaveComp[K].Get();
+    if(P.Group!=CaveExt||!(P.Flags&CaveSolid)||!C)continue;
+    const double Low=C->Bounds.GetBox().Min.Z/100.-Mine.Stand.Y;
+    for(const FVector2D& D:{FVector2D(P.X,P.Y),FVector2D(P.BX0,P.BY0),FVector2D(P.BX1,P.BY0),FVector2D(P.BX0,P.BY1),FVector2D(P.BX1,P.BY1)})
+    {
+     const double G=Land(D.X,D.Y);if(FMath::IsNaN(G))continue;
+     ++Probed;if(G-Low<Deepest){Deepest=G-Low;At=FString(CaveMeshes[P.Mesh]);}
+    }
+   }
+   Say(Probed>0&&Deepest>=.3,FString::Printf(TEXT("the mountain's blocks reach at least 0.3 m into the drawn land under every corner (the least %.2f m, %s; %d probes)"),Deepest,*FPackageName::GetShortName(At),Probed));
+   // inside: the drawn land under the floor everywhere, and well under the winze's black
+   double Under=1e9;int32 Found=0;
+   for(double Y=P0+.3;Y<=CaveRoomY1;Y+=.5)for(double X=(Y<CaveRoomY0?-.8:CaveRoomX0);X<=(Y<CaveRoomY0?.8:CaveRoomX1)+.01;X+=.4)
+   {
+    const double G=Land(X,Y);if(FMath::IsNaN(G))continue;
+    const bool bWinze=X>=CaveWinzeX0&&X<=CaveWinzeX1&&Y>=CaveWinzeY0&&Y<=CaveWinzeY1;
+    const double Floor=Mine.RootUp+LiftAt(Y)+(bWinze?CaveWinzeTop-.1:0.);
+    ++Found;Under=FMath::Min(Under,Floor-G);
+   }
+   Say(Found>0&&Under>=.02,FString::Printf(TEXT("the drawn land stays under the drift's and the room's floor and under the winze's black (at least %.2f m, %d probes)"),Under,Found));
+  }
  }
  return bOk;
 }
@@ -372,6 +611,52 @@ bool SelfTest(TArray<FString>& Lines)
  // 8. the apron
  Check(FMath::IsNearlyEqual(Apron(0,P0),-ApronDrop)&&Apron(0,P0-1)<Apron(0,P0)&&FMath::IsNearlyEqual(Apron(0,P0-1)-Apron(0,P0),-ApronPerM,1e-9)&&Apron(0,P0-4)<-RootLift-.5,
   TEXT("the apron falls from just under the drift's floor at the sill and is under the land well before the heaps"));
+ // ---- round 4: the mountain and the mine inside it (the tables hold whether or not the Cosmos pack is here) ----
+ {
+  const auto In=[](const double* Z,double X,double Y,double R){return X>=Z[0]+R&&X<=Z[1]-R&&Y>=Z[2]+R&&Y<=Z[3]-R;};
+  // 9. a walker goes from the mouth's zone into the drift's and on into the room's (each step inside one of them, shrunk by the walker)
+  const double Mouth[4]={-OpenW/2-.1,OpenW/2+.1,P0-1.2,P0+1.2};
+  double Went=0;
+  for(double Y=P0-.5;Y<=CaveRoomY1;Y+=.05)
+  {
+   if(!(In(Mouth,0,Y,Walker)||In(CaveZoneDrift,0,Y,Walker)||In(CaveZoneRoom,0,Y,Walker)))break;
+   Went=Y-P0;
+  }
+  Check(Went>10.,FString::Printf(TEXT("the mountain: a walker goes in from the mouth through the drift into the room, %.1f m past the portal (over 10)"),Went));
+  // 10. the zones stay inside what is drawn: the drift's within its posts and lagging, the room's inside its shell, and every zone
+  //     inside a clip box (no rock drawn where one walks)
+  const double* Clip0=CaveClips[0];const double* Clip1=CaveClips[1];
+  const bool bZonesIn=CaveZoneDrift[0]>=-(0.92-.085)-.001&&CaveZoneDrift[1]<=0.92-.085+.001&&CaveZoneRoom[0]>=Clip1[0]&&CaveZoneRoom[1]<=Clip1[1]&&CaveZoneRoom[3]<=Clip1[3]
+   &&CaveZoneDrift[0]>=Clip0[0]&&CaveZoneDrift[1]<=Clip0[1]&&CaveZoneDrift[3]<=Clip1[3]&&CaveZoneDrift[2]>=P0;
+  Check(bZonesIn,TEXT("the mountain: the drift's walk zone is within its posts, the room's within its shell, and no rock is drawn where one walks (both inside the clip boxes)"));
+  // 11. the winze: its box holds the walker off the hole, the collar and the plank (no fall); the zone never reaches past the room
+  const FBlock* Winze=nullptr;for(const FBlock& B:CaveBlocks)if(FString(B.What).StartsWith(TEXT("the winze")))Winze=&B;
+  Check(Winze&&Winze->bWalk&&Winze->X0<=CaveWinzeX0-.1&&Winze->X1>=CaveWinzeX1+.1&&Winze->Y0<=CavePlankY&&Winze->Y1>=CaveWinzeY1+.1&&CaveWinzeY0>CaveZoneRoom[2]&&CaveWinzeY1<CaveZoneRoom[3],
+   TEXT("the mountain: the winze stands in the room with a walk box round its hole, collar and plank: one looks down it, never falls in"));
+  // 12. the mountain's truck boxes stand for what is drawn (over 0.45 m) and keep Reyes's tag and F10's stand clear (inside the drift and
+  //     the room the walk zones win over them: AS47Walker::Walkable asks the zones first)
+  bool bHigh=true,bOff=true;double Near=1e9;
+  for(const FBlock& B:CaveBlocks)
+  {
+   if(!B.bTruck)continue;
+   bHigh&=B.Height>.45;
+   const FBox2D Bx(FVector2D(B.X0,B.Y0),FVector2D(B.X1,B.Y1));
+   for(const FVector2D& Pt:{FVector2D(4.5,3.5),FVector2D(-5.,0.)})Near=FMath::Min(Near,FMath::Sqrt(Bx.ComputeSquaredDistanceToPoint(Pt)));
+  }
+  for(const FBlock& B:CaveBlocks)if(B.bWalk)bOff&=B.X1>CaveZoneRoom[0]-1.&&B.X0<CaveZoneRoom[1]+.5&&B.Y1>CaveZoneRoom[2]&&B.Y0<CaveZoneRoom[3]+.5;
+  Check(bHigh&&Near>=.6&&bOff,FString::Printf(TEXT("the mountain: its truck boxes stand for rock over 0.45 m, Reyes's tag and F10's stand %.2f m clear of them; the room's walk boxes are in the room"),Near));
+  // 13. the table itself: every piece names a mesh and a material it has; the shell's black and the floors are there
+  int32 Bad=0,Black=0,Floors=0;
+  for(const FCavePiece& P:CavePieces)
+  {
+   Bad+=(P.Mesh<0||P.Mesh>=int32(UE_ARRAY_COUNT(CaveMeshes))||P.Mat<0||P.Mat>=int32(UE_ARRAY_COUNT(CaveMats))||P.SX<=0||P.SY<=0||P.SZ<=0)?1:0;
+   Black+=P.Mat>0&&FString(CaveMats[P.Mat]).EndsWith(TEXT("Black"))?1:0;Floors+=(P.Flags&CaveFloor)?1:0;
+  }
+  Check(Bad==0&&Black>=16&&Floors>=5,FString::Printf(TEXT("the mountain's table: %d pieces, %d black (the light-tight shell and the winze), %d floors, none wrong"),CaveCount,Black,Floors));
+  // 14. without the pack (or -S47MineCaveOff) the mine is round 3: nothing of the mountain is asked for
+  Check(CaveAvailable()==(CavePresent()==CaveWanted&&Available()&&!CaveOff()),FString::Printf(TEXT("the mountain: %d of %d Cosmos files and materials here%s: %s"),CavePresent(),CaveWanted,
+   CaveOff()?TEXT(" (-S47MineCaveOff)"):TEXT(""),CaveAvailable()?TEXT("drawn"):TEXT("round 3 as it was (fallback, no error)")));
+ }
  Check(true,FString::Printf(TEXT("%d of %d meshes of /Game/LandPlaces/Mine are here%s: %s"),Present(),PieceCount,Off()?TEXT(" (-S47LandMineOff)"):TEXT(""),
   Available()?TEXT("the model stands at the mine"):TEXT("the old shapes are shown (fallback)")));
  return bOk;

@@ -7,6 +7,8 @@
 #include "S47LandMine.h"
 #include "S47LandCairn.h"
 #include "S47Inter.h"
+#include "S47Flashlight.h"
+#include "S47Night.h"
 #include "S47Legs.h"
 #include "S47OpenLand.h"
 #include "S47Three.h"
@@ -65,7 +67,18 @@ namespace S47LandPlaceShotLocal
   {TEXT("mine-c5-car-shed"),0,7.5,1.2,3.4,.7,-2.6,62,0,1},
   {TEXT("mine-c6-hill-from-the-south"),0,-2.5,10,-3.,1.8,0,70,0,1},
   {TEXT("mine-c7-from-reyes-tag"),0,-3.5,-4.5,-.8,1.2,0,70,0,0},
+  // runde 4, only with the mountain (When 3; Pose 4: the flashlight on). Model (x, y in) is place (-y, -x): the drift runs west.
+  {TEXT("mine-m0040-mountain"),40,0,0,-12,8,0,70,0,3},
+  {TEXT("mine-m0120-mountain"),120,0,0,-12,7,0,50,0,3},
+  {TEXT("mine-m0300-mountain"),300,0,0,-12,7,0,40,0,3},
+  {TEXT("mine-i1-into-the-drift-lamp"),0,-2,0,-14,1.2,0,70,4,3},
+  {TEXT("mine-i2-drift-out-to-the-mouth"),0,-13,0,0,1.3,0,70,0,3},
+  {TEXT("mine-i3-room-lamp"),0,-15.8,.2,-21.5,1.,-.5,75,4,3},
+  {TEXT("mine-i4-down-the-winze-lamp"),0,-17.6,-1.6,-19.1,-.6,-1.6,70,4,3},
+  {TEXT("mine-i5-car-and-caved-drift-lamp"),0,-19,-.2,-18.2,.8,3,75,4,3},
+  {TEXT("mine-i6-room-no-lamp"),0,-15.8,.2,-21.5,1.,-.5,75,0,3},
  };
+ const FView MineWinzeWalk={TEXT("mine-winze-walk"),0,-16.6,-1.3,-19.1,.2,-1.3,70,4,3};   // (model x 1.3: clear of the stull post at 1.8)
  const FView FarmViews[]={
   {TEXT("farm-d0006"),6,0,0,1.5,1.6,-1,70,0,0},
   {TEXT("farm-d0040"),40,0,0,2,4.9,-1,70,0,0},
@@ -157,6 +170,8 @@ void FS47FreeformTest::StepLandPlaceShots(double Dt)
   FVector Stand;bool bOnGround=false;const double PlaceY=!bFarm&&F.Places->Stand(PlaceId,Stand,bOnGround)?Stand.Y:P.FloorY;
   const double DX=TX-EX,DZ=TZ-EZ,DY=PlaceY+V.TY-(P.FloorY+P.Eye);
   P.Yaw=S47OpenLand::Turned(TEXT("road"),Leg,FMath::Atan2(-DX,-DZ));P.Pitch=FMath::Clamp(FMath::Atan2(DY,FVector2D(DX,DZ).Size()),-1.3,1.3);P.Fov=V.Fov;
+  // the mine's views inside the mountain: the flashlight on (Pose 4) or off, as the player has it
+  if(bMine&&M->Night&&M->Night->Flashlight.IsValid()){FS47Flashlight& L=*M->Night->Flashlight;if(V.Pose==4){L.bHave=true;L.bOn=true;L.Refill();}else L.bOn=false;}
   if(bShack)S47LandLineShack::DevPose(V.Pose!=0,V.Pose==3?S47LandLineShack::DoorAjar:S47LandLineShack::DoorOpen,V.Pose==2?1.f:0.f,V.Pose==1);
   else if(bCairn)S47LandCairn::DevPose(V.Pose!=0,V.Pose==1,V.Pose==1,V.Pose!=2);
   else if(!bMine)S47LandWindmill::DevPose(V.Pose==1||V.Pose==2,V.Pose==1,V.Pose==1,V.Pose==2);
@@ -236,18 +251,44 @@ void FS47FreeformTest::StepLandPlaceShots(double Dt)
     if(!Check(Id==FS47Places::UseId(TEXT("mine"))&&!M->Inter->LabelOf(Id).IsEmpty(),TEXT("aimed at the portal, E is the place's own look (ff:place:mine)")))return;
     Pose(MineViews[5]);Go(9002,2.5);return;
    }
+   const bool bCave=S47LandMine::CaveShown();
+   const S47LandMine::FCaveMeasures Cv=S47LandMine::Cave();
    if(Stage==9002)
    {
     // walk straight in (west) as far as the walker goes, from the cut in front of the portal
     AS47Walker& P=*M->Player;
     const double FromX=P.Pos.X;
-    for(int32 K=0;K<400;++K)P.MoveBy(-.025,0);   // (10 m asked for, in small steps through the walk boxes)
+    for(int32 K=0;K<(bCave?1000:400);++K)P.MoveBy(-.025,0);   // (10 m asked for, 25 m in the mountain, in small steps through the walk boxes)
     const double In=FromX-P.Pos.X;
-    UE_LOG(LogTemp,Display,TEXT("S47 land place shots: walked into the mouth %.2f m (from %.2f to %.2f)"),In,FromX,P.Pos.X);
+    UE_LOG(LogTemp,Display,TEXT("S47 land place shots: walked into the mouth %.2f m (from %.2f to %.2f), floor %.2f"),In,FromX,P.Pos.X,P.FloorY);
+    if(bCave)
+    {
+     // round 4: through the drift into the room, stopped by its back wall (the walk zone's end, a walker's width short of it)
+     const double Want=Cv.RoomY1-.27+.4;   // (from 0.4 m in front of the place's middle, model y -0.4)
+     if(!Check(In>10.&&FMath::Abs(In-Want)<.35,FString::Printf(TEXT("the mountain: a walker goes in through the drift into the room, %.2f m in (over 10), and is stopped at its back wall (%.2f expected)"),In,Want)))return;
+     if(M->Night&&M->Night->Flashlight.IsValid()){M->Night->Flashlight->bHave=true;M->Night->Flashlight->bOn=true;}
+     P.Yaw+=PI;   // (turned round: the room and the way out in the lamp)
+     Go(9003,1.2);return;
+    }
     if(!Check(In>1.2&&In<S47LandMine::PlankY-S47LandMine::P0+.4+.6,FString::Printf(TEXT("a walker goes in under the cap and is stopped at the plank before the winze (%.2f m in)"),In)))return;
     FScreenshotRequest::RequestScreenshot(Dir/TEXT("mine-f1-at-the-plank.png"),false,false);
     Go(9003,1.);return;
    }
+   if(bCave&&Stage==9003){FScreenshotRequest::RequestScreenshot(Dir/TEXT("mine-f1-at-the-back-of-the-room-lamp.png"),false,false);Pose(MineWinzeWalk);Go(9004,2.5);return;}
+   if(bCave&&Stage==9004)
+   {
+    // and up to the winze from the room's middle: the plank's box stops the walker before the hole
+    AS47Walker& P=*M->Player;
+    const double FromX=P.Pos.X;
+    for(int32 K=0;K<200;++K)P.MoveBy(-.025,0);
+    const double In=FromX-P.Pos.X,ModelY=-MineWinzeWalk.EX+In;
+    UE_LOG(LogTemp,Display,TEXT("S47 land place shots: walked to the winze %.2f m, to model y %.2f (its hole from %.2f)"),In,ModelY,Cv.WinzeY0);
+    if(!Check(In>.6&&ModelY<Cv.WinzeY0-.2&&ModelY>Cv.PlankY-.6,FString::Printf(TEXT("the mountain: walking at the winze, the walker stops at the plank (model y %.2f, the hole from %.2f): one looks down it, never falls in"),ModelY,Cv.WinzeY0)))return;
+    P.Pitch=-.75;
+    Go(9005,1.);return;
+   }
+   if(bCave&&Stage==9005){FScreenshotRequest::RequestScreenshot(Dir/TEXT("mine-f2-at-the-winze-lamp.png"),false,false);Go(9006,1.);return;}
+   if(M->Night&&M->Night->Flashlight.IsValid())M->Night->Flashlight->bOn=false;
    Done();return;
   }
   if(bFarm||!S47LandWindmill::Available()){Done();return;}
@@ -302,7 +343,7 @@ void FS47FreeformTest::StepLandPlaceShots(double Dt)
  const int32 View=(Rest-2)/10;
  if(View>=SetCount){Go((H+2)*1000,.2);return;}
  const FView& V=Set[View];
- if((V.When==1&&!bDay)||(V.When==2&&bNoon)){Go(Stage+10,.02);return;}
+ if((V.When==1&&!bDay)||(V.When==2&&bNoon)||(V.When==3&&!(bMine&&S47LandMine::CaveShown()))){Go(Stage+10,.02);return;}
  // posed twice: the first lands in the area as it comes up, the second on its floor
  if(Rest%10==2){Pose(V);Go(Stage+1,1.2);return;}
  if(Rest%10==3){Pose(V);Go(Stage+8,V.Along>=300?3.5:2.5);return;}
