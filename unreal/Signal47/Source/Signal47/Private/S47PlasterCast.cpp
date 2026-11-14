@@ -127,7 +127,7 @@ FString SpoiltGoneToast(){return S47PlasterCastLocal::SpoiltGone;}
 FString ShelfFullToast(){return S47PlasterCastLocal::ShelfFull;}
 FString NoneToShelveToast(){return S47PlasterCastLocal::NoneToShelve;}
 FString DiscardPrompt(){return TEXT("Shelving full / take the oldest cast down and throw it out");}
-FString DiscardToast(int32 N,EShape Shape){return FString::Printf(TEXT("CAST %d / %s taken down off the shelf and thrown out, to make room. Its notes stay in the file."),N,*Label(Shape));}
+FString DiscardToast(int32 N,EShape Shape){return FString::Printf(TEXT("CAST %d / %s lifted down off the shelf and thrown out, to make room. Its notes stay in the file."),N,*Label(Shape));}
 FString LostToast(int32 N){return FString::Printf(TEXT("CAST %d was never lifted. Two days out there and it is broken up or gone."),N);}
 FString RainComing(){return TEXT(" (rain coming; it won't set)");}
 double SpoiltGoneAt(double PouredAt,double Until){return Until>=0?FMath::Min(Until,PouredAt+12*3600.):PouredAt+12*3600.;}
