@@ -544,7 +544,7 @@ void FS47DevFreeform::AddHappenings(FS47DevEvents& E)
  {
   FS47Happenings* H=Haps();if(!H){Tell(false,TEXT("Freeform only"));return;}
   H->DevGeiger(true,true);
-  Tell(H->GeigerBuilt(),TEXT("The counter is yours and held up: lower left. It ticks; near a ring, marks or a place a bearing found, faster."),6);
+  Tell(H->GeigerBuilt(),TEXT("The counter is yours and held up: lower right (lower left while the right hand holds something). It ticks; near a ring, marks or a place a bearing found, faster."),6);
  });
  E.AddFreeform(G,TEXT("Counter: at the scorched ring"),TEXT("on foot in the middle of it, the counter up; it pegs. Makes a ring first if there is none"),[this,Haps]
  {

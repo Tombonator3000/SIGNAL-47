@@ -9,6 +9,8 @@
 #include "S47Flashlight.h"
 #include "S47Freeform.h"
 #include "S47FreeformDirector.h"
+#include "S47Handling.h"
+#include "S47Happenings.h"
 #include "S47Main.h"
 #include "S47Night.h"
 #include "S47Omen.h"
@@ -57,13 +59,21 @@ double FS47Stress::Target(const FS47StressIn& In)
 	return FMath::Max(1.0 - Calm, After);
 }
 
-double FS47Stress::Advance(double Cur, double To, double Dt, bool bSafe, double Tired)
+double FS47Stress::Advance(double Cur, double To, double Dt, bool bSafe, double Tired, double Ease)
 {
 	if (!FMath::IsFinite(Dt) || Dt <= 0) return Cur;
 	// tired, it comes on faster and leaves more slowly (FATIGUE-20261108)
 	const double Rate = FS47Fatigue::StressRateOf(FMath::Clamp(FMath::IsFinite(Tired) ? Tired : 0.0, 0.0, 1.0));
 	if (To > Cur) return FMath::Min(To, Cur + (To - Cur) * (1.0 - FMath::Exp(-Dt * Rate / S47StressLocal::RiseSeconds)));
-	return FMath::Max(To, Cur - Dt / (Rate * (bSafe ? S47StressLocal::FallSafeSeconds : S47StressLocal::FallSeconds)));
+	// VISIBLE-GEAR-20261114: a pause takes it down faster (PauseEase); never up
+	const double K = FMath::Clamp(FMath::IsFinite(Ease) ? Ease : 1.0, 1.0, 4.0);
+	return FMath::Max(To, Cur - Dt * K / (Rate * (bSafe ? S47StressLocal::FallSafeSeconds : S47StressLocal::FallSeconds)));
+}
+
+double FS47Stress::PauseEase(const FS47StressIn& In, double To)
+{
+	const bool bOver = !In.bEvent && !In.bTaken && !In.bHush && In.Danger <= 0.02 && In.Presence <= 0 && FMath::IsFinite(To) && To <= PauseCalm;
+	return bOver && FMath::IsFinite(In.PauseSeconds) && In.PauseSeconds >= PauseAfter ? PauseFactor : 1.0;
 }
 
 double FS47Stress::VignetteAlpha(double Strain)
@@ -138,6 +148,12 @@ FS47StressIn FS47Stress::Read()
 	R.bSafe = M->Space == TEXT("room") && Area == TEXT("saro");
 	R.bHush = M->IsFreeform() && M->Soundscape.IsValid() && M->Soundscape->Hushed();
 	R.Tired = M->IsFreeform() && M->Freeform && M->Freeform->Fatigue ? M->Freeform->Fatigue->Level() : 0.0;
+	// VISIBLE-GEAR-20261114: a pause on the stoop or with the mug or a cigarette (Freeform), and whether anything is going on
+	if (M->IsFreeform() && M->Freeform)
+	{
+		R.PauseSeconds = M->Freeform->Handling ? M->Freeform->Handling->PausedFor() : 0.0;
+		R.bEvent = M->Freeform->Happenings && (!M->Freeform->Happenings->Ground().IsEmpty() || !M->Freeform->Happenings->RestBlock().IsEmpty());
+	}
 	return R;
 }
 
@@ -160,7 +176,11 @@ void FS47Stress::Step(double Dt)
 		if (ReadIn <= 0) { ReadIn = 0.25; Inputs = Read(); }
 		else { Inputs.SinceTaken = SinceTaken; }
 		const double Was = S;
-		S = FMath::Clamp(Advance(S, Target(Inputs), Dt, Inputs.bSafe && Inputs.Danger <= 0.02 && Inputs.Presence <= 0, Inputs.Tired), 0.0, 1.0);
+		const double To = Target(Inputs);
+		const double Ease = PauseEase(Inputs, To);
+		S = FMath::Clamp(Advance(S, To, Dt, Inputs.bSafe && Inputs.Danger <= 0.02 && Inputs.Presence <= 0, Inputs.Tired, Ease), 0.0, 1.0);
+		if (bLog && Ease > 1 && !bPauseLogged) UE_LOG(LogS47Stress, Display, TEXT("S47: stress pause: falling %.0f times as fast (%.2f toward %.2f)"), Ease, S, To);
+		bPauseLogged = Ease > 1;
 		if (bLog && (int32(Was * 10) != int32(S * 10)))
 		{
 			UE_LOG(LogS47Stress, Display, TEXT("S47: stress %.2f (danger %.2f, presence %.2f, dark %d, hush %d, taken %d, safe %d)"), S, Inputs.Danger, Inputs.Presence, Inputs.bDark, Inputs.bHush, Inputs.bTaken, Inputs.bSafe);
@@ -254,6 +274,26 @@ bool FS47Stress::SelfTest(TArray<FString>& Lines)
 	Check(Advance(0.2, 0.5, 0, false) == 0.2 && Advance(0.5, 0.0, -1, true) == 0.5 && Advance(0.5, 0.3, 1000, false) == 0.3, TEXT("no time, no change; it never falls below where it heads"));
 	Check(Advance(0.1, 1.0, 1.0, false, 1) > Advance(0.1, 1.0, 1.0, false, 0) + 0.1 && Advance(0.9, 0.0, 10.0, true, 1) > Advance(0.9, 0.0, 10.0, true, 0) && Advance(0.1, 1.0, 1.0, false, 0) == Advance(0.1, 1.0, 1.0, false),
 		TEXT("tired (FATIGUE-20261108): the strain comes on faster and goes more slowly; rested, as before"));
+	// VISIBLE-GEAR-20261114: the pause on the stoop
+	{
+		FS47StressIn P; P.bDark = true; P.Darkness = 1; P.PauseSeconds = 25;
+		const double To = Target(P);
+		Check(PauseEase(P, To) == PauseFactor && PauseFactor >= 1.9 && PauseFactor <= 2.1, TEXT("pause: still on the stoop in the dark with nothing near, it falls about twice as fast"));
+		FS47StressIn Short = P; Short.PauseSeconds = 12;
+		FS47StressIn Near = P; Near.Presence = .3;
+		FS47StressIn Hap = P; Hap.bEvent = true;
+		FS47StressIn Quiet = P; Quiet.bHush = true;
+		FS47StressIn Danger = P; Danger.Danger = .5;
+		Check(PauseEase(Short, To) == 1 && PauseEase(Near, Target(Near)) == 1 && PauseEase(Hap, To) == 1 && PauseEase(Quiet, Target(Quiet)) == 1 && PauseEase(Danger, Target(Danger)) == 1,
+			TEXT("pause: not before twenty seconds, and not while something is near, going on, or the night has gone quiet"));
+		Check(Advance(.8, .2, 10, false, 0, PauseFactor) < Advance(.8, .2, 10, false, 0) - .01 && Advance(.2, .8, 1, false, 0, PauseFactor) == Advance(.2, .8, 1, false, 0) && Advance(.8, .2, 10, false, 0, 1) == Advance(.8, .2, 10, false),
+			TEXT("pause: it only ever helps the fall, never the rise; without it as before"));
+		// from the edge of hard breathing (0.6) to where the breath and the narrow view are gone (0.35), outside at night
+		double A = .6, B = .6; int32 Na = 0, Nb = 0;
+		while (BreathGap(A) > 0 || FovScaleOf(A) < 1) { A = Advance(A, To, .25, false, 0, PauseFactor); ++Na; if (Na > 10000) break; }
+		while (BreathGap(B) > 0 || FovScaleOf(B) < 1) { B = Advance(B, To, .25, false, 0); ++Nb; if (Nb > 10000) break; }
+		Check(Na * .25 < Nb * .25 * .6 && Na * .25 > 20, TEXT("pause: the breathing and the view settle in about half the time (nothing is done at once)"));
+	}
 	double Down = 1; int32 Steps = 0;
 	while (Down > 0.05 && Steps < 100000) { Down = Advance(Down, 0.0, 0.5, true); ++Steps; }
 	Check(Steps * 0.5 > 60 && Steps * 0.5 < 120, TEXT("from full to calm in about a minute and a half indoors at SARO"));

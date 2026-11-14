@@ -1839,6 +1839,8 @@ void FS47DevFreeform::StepSweep(double Dt)
  if(!bSweepInit)
  {
   bSweepInit=true;FParse::Value(FCommandLine::Get(),TEXT("S47DevSweep="),SweepDir);FParse::Value(FCommandLine::Get(),TEXT("S47DevSweepGroup="),SweepOnly);
+  // VISIBLE-GEAR-20261114: -S47GearShots=/tmp/dir is the sweep of the "Visible gear" group alone (S47PhysicsDev.cpp: gear-<what>.png)
+  if(SweepDir.IsEmpty()&&FParse::Value(FCommandLine::Get(),TEXT("S47GearShots="),SweepDir))SweepOnly=TEXT("Visible gear");
   FString User;FParse::Value(FCommandLine::Get(),TEXT("UserDir="),User);
   if(!SweepDir.IsEmpty()&&(!SweepDir.StartsWith(TEXT("/tmp/"))||!User.StartsWith(TEXT("/tmp/"))||!DevRun())){UE_LOG(LogS47DevFreeform,Error,TEXT("S47: F10 sweep needs a /tmp directory and profile, in a developer run"));SweepDir.Empty();FPlatformMisc::RequestExitWithStatus(false,1);}
  }

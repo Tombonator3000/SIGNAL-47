@@ -33,6 +33,11 @@ struct FS47StressIn
 	bool bHush = false;
 	/** FATIGUE-20261108: how tired, 0 to 1 (FS47Fatigue::Level): the strain comes on faster and goes slower. */
 	double Tired = 0;
+	/** VISIBLE-GEAR-20261114 (the critics agreed, Tom 14 November): seconds the player has stood still on SARO's stoop, or still with
+	 *  the mug or a cigarette in the hand (FS47Handling::PausedFor, Freeform only); and whether something is going on (a happening on
+	 *  the ground, or a danger met that still lasts). */
+	double PauseSeconds = 0;
+	bool bEvent = false;
 };
 
 class SIGNAL47_API FS47Stress
@@ -65,7 +70,12 @@ public:
 	static double Target(const FS47StressIn& In);
 	/** One step of Dt seconds from Cur toward Target: up quickly, down slowly (faster in a safe place). Tired: faster up, slower down
 	 *  (FS47Fatigue::StressRateOf). */
-	static double Advance(double Cur, double Target, double Dt, bool bSafe, double Tired = 0);
+	static double Advance(double Cur, double Target, double Dt, bool bSafe, double Tired = 0, double Ease = 1);
+	/** VISIBLE-GEAR-20261114: a pause. With the danger over (nothing near, nothing going on, the night not gone quiet, where it heads
+	 *  low) and the player standing still on the stoop or with the mug or a cigarette for PauseAfter seconds, it falls this many times
+	 *  as fast (Advance's Ease); 1 otherwise. Nothing on the screen: the breathing and the view come back sooner. No health in it. */
+	static double PauseEase(const FS47StressIn& In, double Target);
+	static constexpr double PauseFactor = 2, PauseAfter = 20, PauseCalm = 0.3;
 	static double VignetteAlpha(double Strain);
 	static double VignetteReachOf(double Strain);
 	static double FovScaleOf(double Strain);
@@ -80,7 +90,7 @@ public:
 private:
 	US47Main* M = nullptr;
 	double S = 0, ReadIn = 0, BreathIn = 2, SinceTaken = 1e9, SinceBreath = 1e9;
-	bool bWasTaken = false, bLog = false, bLogChecked = false;
+	bool bWasTaken = false, bLog = false, bLogChecked = false, bPauseLogged = false;
 	int32 BreathCount = 0;
 	FS47StressIn Inputs;
 	FS47StressIn Read();
