@@ -37,27 +37,41 @@ namespace S47FieldEvidenceLocal
  const TCHAR* const FogRecord=TEXT("The camera came through the light with me. Whatever was on the roll since it last went in the tank is fogged: not an original any more.");
 }
 
-int32 FS47FreeformSession::EarnFieldFor(int32 Amount,const TCHAR* Kind,const FString& Ref,const FString& Type)
+int32 FS47FreeformSession::EarnFieldFor(int32 Amount,const TCHAR* Kind,const FString& Ref,const FString& Type,EFieldPay* OutWhy)
 {
+ if(OutWhy)*OutWhy=EFieldPay::Paid;
  if(Amount<=0)return 0;
  const int32 Week=FS47FieldPay::WeekOf(DayNumber);
+ const auto Said=[OutWhy,Amount](int32 Paid){if(OutWhy&&Paid<Amount)*OutWhy=EFieldPay::Capped;return Paid;};
  if(!SourcesLive()||!FS47FieldPay::Sound(Ref,Type))
  {
   const int32 Paid=EarnSide(Amount,Kind);
   if(SourcesLive())FieldPay.Plain(Week,Amount,Paid);
-  return Paid;
+  return Said(Paid);
  }
  if(FieldPay.Has(Ref,Type))
  {
   FieldPay.Refused(Week);
+  if(OutWhy)*OutWhy=EFieldPay::Before;
   UE_LOG(LogTemp,Display,TEXT("S47: field pay %s for %s / %s: $%d offered, paid before, $0"),Kind?Kind:TEXT("?"),*Ref,*Type,Amount);
   return 0;
  }
  const int32 Paid=EarnSide(Amount,Kind);
  FieldPay.Note(Ref,Type,Kind?Kind:TEXT(""),Amount,Paid,Week,WorldClock);
  UE_LOG(LogTemp,Display,TEXT("S47: field pay %s for %s / %s: $%d of $%d offered; %s"),Kind?Kind:TEXT("?"),*Ref,*Type,Paid,Amount,*FieldPay.SourceLine(Ref));
- UE_LOG(LogTemp,Display,TEXT("S47: %s"),*FieldPay.WeekLine(Week,SideCap));
- return Paid;
+ UE_LOG(LogTemp,Display,TEXT("S47: %s"),*FieldPay.WeekLine(Week,SideCap,SideWeek==Week?SidePaid:-1));
+ return Said(Paid);
+}
+FString FS47FreeformSession::PaidBeforeLine(const TCHAR* What)
+{
+ return FString::Printf(TEXT("A %s from this place and night was paid for before: this one goes in the file, not in the allowance."),What?What:TEXT("record"));
+}
+FString FS47FreeformSession::FogRefusal(){return TEXT("OPS: The negative of this frame went through the light and is fogged. A print without its original cannot be registered.");}
+TArray<FString> FS47FreeformSession::FieldEvidenceWords()
+{
+ return {S47FieldEvidenceLocal::FogRecord,FogRefusal(),PaidBeforeLine(TEXT("photograph")),PaidBeforeLine(TEXT("statement")),
+  TEXT("OPS registered the field photograph. ")+PaidBeforeLine(TEXT("photograph")),TEXT("Your photograph backs up a statement. ")+PaidBeforeLine(TEXT("statement")),
+  TEXT("Photograph taken. A photograph of this place and night is already paid; this one goes in the file."),TEXT("Not from the cab."),TEXT("My papers are as I left them. The back of the camera is warm to the touch.")};
 }
 
 // ---------- the photograph rule ----------
@@ -76,10 +90,23 @@ int32 FS47FreeformSession::FogFrames(const TArray<FString>& ShotIds)
 void FS47FreeformSession::SyncFog()
 {
  if(!Director)return;
+ // review: a claim whose print was fogged falls back to a secured print of the same claim first
+ if(M&&M->Night&&M->Night->Album)Director->SecureClaims(M->Night->Album->Shots(),FoggedShots);
  for(const FS47FreeformDirector::FPhotoClaim& Claim:Director->PhotoClaims())
   if(Unknowns.HasTag(Claim.Id))Unknowns.SetLost(Claim.Id,!Claim.PhotoId.IsEmpty()&&FoggedShots.Contains(Claim.PhotoId));
 }
 
+int32 FS47FreeformSession::FogTheRoll()
+{
+ if(bFogDone)return LastFogCount;
+ bFogDone=true;LastFogCount=0;
+ if(!M||!SourcesLive()||S47SaroSave::InStation(M)||!M->FieldCamera||!M->FieldCamera->bHave||!M->Night||!M->Night->Album)return 0;
+ TArray<FString> OnRoll;
+ for(const FS47AlbumShot& Shot:M->Night->Album->Shots())if(Shot.LabStage==0&&!Shot.bUnavailable)OnRoll.Add(Shot.Id);
+ FogFrames(OnRoll);
+ LastFogCount=OnRoll.Num();
+ return LastFogCount;
+}
 // ---------- samples ----------
 FString FS47FreeformSession::SourcePlaceTitle(const FS47FieldSources::FSource& Source) const
 {
@@ -252,20 +279,8 @@ void FS47FreeformSession::FieldEvidenceStep()
   }
  }
  // the light on the roll: taken from the field with the camera, every frame not yet in the tank is fogged (once a taking)
- if(Taken&&(Taken->Stage()==FS47Taken::EStage::Lift||Taken->Stage()==FS47Taken::EStage::Away))
- {
-  if(!bFogDone)
-  {
-   bFogDone=true;
-   if(!S47SaroSave::InStation(M)&&M->FieldCamera&&M->FieldCamera->bHave&&M->Night&&M->Night->Album)
-   {
-    TArray<FString> OnRoll;
-    for(const FS47AlbumShot& Shot:M->Night->Album->Shots())if(Shot.LabStage==0&&!Shot.bUnavailable)OnRoll.Add(Shot.Id);
-    FogFrames(OnRoll);
-   }
-  }
- }
- else if(!Taken||Taken->Stage()==FS47Taken::EStage::None)bFogDone=false;
+ if(Taken&&(Taken->Stage()==FS47Taken::EStage::Lift||Taken->Stage()==FS47Taken::EStage::Away))FogTheRoll();
+ else if((!Taken||Taken->Stage()==FS47Taken::EStage::None)&&bFogDone){bFogDone=false;LastFogCount=0;}
  if(FMath::Abs(WorldClock-FieldEvidenceLast)<30.)return;
  FieldEvidenceLast=WorldClock;
  const int32 Week=FS47FieldPay::WeekOf(DayNumber);
@@ -285,7 +300,7 @@ void FS47FreeformSession::FieldEvidenceStep()
  if(S47SaroSave::InStation(M))Samples.BringIn();
  WardReplies();
  // the week's line in the log once it is over (Tom measures what a field week costs against what it paid)
- if(FieldWeekLogged>0&&Week!=FieldWeekLogged)UE_LOG(LogTemp,Display,TEXT("S47: week over: %s"),*FieldPay.WeekLine(FieldWeekLogged,SideCap));
+ if(FieldWeekLogged>0&&Week!=FieldWeekLogged)UE_LOG(LogTemp,Display,TEXT("S47: week over: %s"),*FieldPay.WeekLine(FieldWeekLogged,SideCap,SideWeek==FieldWeekLogged?SidePaid:-1));
  FieldWeekLogged=Week;
 }
 
@@ -319,7 +334,11 @@ bool FS47FreeformSession::FieldEvidenceSelfTest(TArray<FString>& Lines)
   const int32 A=S.EarnFieldFor(20,TEXT("photo credit"),TEXT("src.n3.1"),TEXT("photo")),B=S.EarnFieldFor(20,TEXT("photo credit"),TEXT("src.n3.1"),TEXT("photo"));
   const int32 C=S.EarnFieldFor(8,TEXT("sample"),TEXT("src.n3.1"),TEXT("sample-ground")),D=S.EarnFieldFor(20,TEXT("photo credit"),TEXT("src.n4.1"),TEXT("photo"));
   const int32 E=S.EarnFieldFor(5,TEXT("plain"),FString(),TEXT("photo"));
-  Check(A==20&&B==0&&C==8&&D==SideCap-28&&E==0&&S.Budget()==Cash0+SideCap&&S.FieldPay.WeekRow(1)->Refused==1&&S.FieldPay.PaidFor(TEXT("src.n3.1"))==28,
+  EFieldPay WhyB=EFieldPay::Paid,WhyF=EFieldPay::Paid;
+  S.EarnFieldFor(20,TEXT("photo credit"),TEXT("src.n3.1"),TEXT("photo"),&WhyB);S.EarnFieldFor(20,TEXT("photo credit"),TEXT("src.n5.1"),TEXT("photo"),&WhyF);
+  Check(WhyB==EFieldPay::Before&&WhyF==EFieldPay::Capped&&S.FieldPay.WeekLine(1,SideCap,S.SidePaid).Contains(TEXT("$35 field money in all")),
+   TEXT("review: a refusal says why: paid before for that place and night, or the week's cap; the week's line has all field money"));
+  Check(A==20&&B==0&&C==8&&D==SideCap-28&&E==0&&S.Budget()==Cash0+SideCap&&S.FieldPay.WeekRow(1)->Refused==2&&S.FieldPay.PaidFor(TEXT("src.n3.1"))==28,
    TEXT("a source and a kind of evidence pay once, under the week's $35 cap; another source pays; money with no source goes through the cap as before"));
   FS47FreeformSession Back(nullptr);Back.Begin(S47J::Read(S47J::Write(S.Save())));Back.TestLiveRules();
   Back.TestAdvance(7*86400.);
@@ -392,6 +411,41 @@ bool FS47FreeformSession::FieldEvidenceSelfTest(TArray<FString>& Lines)
   Check(bFog&&File.Photos.IsEmpty()&&File.Lost.Num()==1&&File.Boxes[0].How==TEXT("seen")&&Back.PhotoFogged(TEXT("album13"))&&Back.Unknowns.IsLost(TEXT("strange.pale.n3"))&&Sheets.Num()==1&&Sheets[0].Body.Contains(TEXT("SHAPE     SEEN")),
    TEXT("a frame fogged in the light is no original: its claim stays in the file as seen, not on film, also after a Continue"));
   S.Stop();Back.Stop();
+ }
+ { // review: the claim's print against the light: a secured print (in the tank or further) is never swapped for one on the roll; a
+   // fogged print gives way to a secured one of the same claim (SyncFog's SecureClaims); OPS counts a print only developed and not fogged
+  FS47AlbumShot Roll,Tank,Old,Fogged;
+  Roll.Id=TEXT("album20");Roll.LabStage=0;Roll.Clock=Night3+23*3600.;
+  Tank.Id=TEXT("album12");Tank.LabStage=1;Tank.Clock=Night3+22*3600.;
+  Old.Id=TEXT("album11");Old.LabStage=3;Old.Clock=Night3+21*3600.;
+  Fogged.Id=TEXT("album21");Fogged.LabStage=0;
+  for(FS47AlbumShot* Shot:{&Roll,&Tank,&Old,&Fogged})Shot->Targets.Add(TPair<FString,FVector2D>(TEXT("freeform:strange.pale.n3"),FVector2D(.5,.5)));
+  const bool bSwap=!FS47FreeformDirector::MaySwap(&Tank,false,.1,.9)&&!FS47FreeformDirector::MaySwap(&Old,false,.1,.9)&&FS47FreeformDirector::MaySwap(&Roll,false,.1,.2)
+   &&!FS47FreeformDirector::MaySwap(&Roll,false,.3,.2)&&FS47FreeformDirector::MaySwap(&Tank,true,.9,.1)&&FS47FreeformDirector::MaySwap(nullptr,false,.9,.1);
+  const bool bCounts=FS47FreeformDirector::ShotCounts(Old,false)&&!FS47FreeformDirector::ShotCounts(Old,true)&&!FS47FreeformDirector::ShotCounts(Roll,false)
+   &&FS47FreeformDirector::Secured(Tank,false)&&!FS47FreeformDirector::Secured(Roll,false)&&!FS47FreeformDirector::Secured(Tank,true);
+  // a claim on album21 (on the roll when the light came): fogged, then it falls back to the latest secured print of the same claim
+  FS47FreeformSession S(nullptr);S.Begin(nullptr);S.TestLiveRules();
+  {
+   const S47J::FObj Ds=S47J::Read(S47J::Write(S.Director->Save()));
+   TArray<TSharedPtr<FJsonValue>> Cs;auto C=S47J::New();
+   S47J::Set(C,TEXT("id"),TEXT("strange.pale.n3"));S47J::Set(C,TEXT("photo"),TEXT("album21"));S47J::Set(C,TEXT("title"),TEXT("low shape"));S47J::Set(C,TEXT("quality"),.3);S47J::Set(C,TEXT("src"),TEXT("src.n3.1"));
+   Cs.Add(MakeShared<FJsonValueObject>(C));Ds->SetArrayField(TEXT("photoClaims"),Cs);S.Director->Begin(Ds);
+  }
+  S.Unknowns.Tag(TEXT("strange.pale.n3"),S47Dossier::EKind::Low,S47Dossier::EType::Shape,3);
+  S.FogFrames(TArray<FString>{TEXT("album21"),TEXT("album20")});
+  const bool bLostFirst=S.Unknowns.IsLost(TEXT("strange.pale.n3"))&&S.Director->PhotoClaims()[0].PhotoId==TEXT("album21");
+  const int32 Fell=S.Director->SecureClaims(TArray<FS47AlbumShot>{Roll,Tank,Old,Fogged},S.FoggedShots);
+  S.SyncFog();
+  const bool bBack=Fell==1&&S.Director->PhotoClaims()[0].PhotoId==TEXT("album12")&&!S.Unknowns.IsLost(TEXT("strange.pale.n3"))&&S.Director->PhotoClaims()[0].Reward==FS47FreeformDirector::StrangeBase(TEXT("pale"))
+   &&S.Director->SecureClaims(TArray<FS47AlbumShot>{Roll,Tank,Old,Fogged},S.FoggedShots)==0;
+  Check(bSwap&&bCounts&&bLostFirst&&bBack,TEXT("review: a secured print is never swapped for one on the roll; a fogged print falls back to the claim's secured print, and the file has it on film again; OPS counts only a developed, unfogged print"));
+  S.Stop();
+ }
+ { // review: every word of trinn 3's own, by Freeform's checks
+  const FString Why=S47Dossier::LintWords(FieldEvidenceWords());
+  Check(Why.IsEmpty(),TEXT("review: OPS's refusals, the paid-before lines and the fogged roll's record pass Freeform's word checks"));
+  if(!Why.IsEmpty())Lines.Add(TEXT("     ")+Why);
  }
  return bOk;
 }

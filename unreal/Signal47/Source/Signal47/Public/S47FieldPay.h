@@ -39,7 +39,8 @@ public:
  // "src.n3.1 $18 (photo $10, sample-ground $8)"; empty for a Ref nothing was registered for.
  FString SourceLine(const FString& Ref) const;
  // The week as the log has it: paid against the cap, what was refused as paid before, film and fuel, and each source's sum.
- FString WeekLine(int32 Week,int32 Cap) const;
+ // SidePaid (review): the week's whole field money as EarnSide counted it (the geiger jar and the tips too); -1: not known.
+ FString WeekLine(int32 Week,int32 Cap,int32 SidePaid=-1) const;
  bool IsEmpty() const{return Paid.IsEmpty()&&Weeks.IsEmpty();}
  void Reset(){Paid.Reset();Weeks.Reset();}
  S47J::FObj Save() const; // null when there is nothing

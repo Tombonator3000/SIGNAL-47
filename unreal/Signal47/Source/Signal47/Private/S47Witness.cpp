@@ -97,12 +97,15 @@ int32 FS47Witness::PayPhoto(US47Main* Main, const FS47AlbumShot& Shot)
 	const int32 Index = W.Match(Eye.X, Eye.Z, Fwd.X, Fwd.Z, Shot.Clock);
 	if (Index < 0 || !W.MarkPaid(Index)) return -1;
 	const FRec R = W.Records()[Index];
-	const int32 Paid = Main->Freeform->EarnFieldFor(Bonus, TEXT("witness corroboration"), R.SourceId, TEXT("witness")); // FIELD-SOURCES-20261114 trinn 3: once a source (no source: as before)
+	FS47FreeformSession::EFieldPay Why = FS47FreeformSession::EFieldPay::Paid;
+	const int32 Paid = Main->Freeform->EarnFieldFor(Bonus, TEXT("witness corroboration"), R.SourceId, TEXT("witness"), &Why); // FIELD-SOURCES-20261114 trinn 3: once a source (no source: as before)
+	const bool bBefore = Why == FS47FreeformSession::EFieldPay::Before;
 	const FS47Places::FDef* Def = FS47Places::Def(R.PlaceId);
 	Main->Freeform->RecordEvidence(TEXT("witness-corroboration.") + R.Id,
 		FString::Printf(TEXT("OPS CORROBORATION NOTE\nStatement: %s, %s\nPlace: %s\nPhotograph: %s\nThe statement and your own photograph are of the same place. Field allowance: $%d%s.\nPaid once per statement."),
-			*R.Who, *FS47Places::SlipClock(R.Clock), Def ? Def->Title : TEXT("the place named"), *Shot.Id, Paid, Paid < Bonus ? TEXT(" (this week's field allowance is used up)") : TEXT("")));
+			*R.Who, *FS47Places::SlipClock(R.Clock), Def ? Def->Title : TEXT("the place named"), *Shot.Id, Paid, bBefore ? *(FString(TEXT(". ")) + FS47FreeformSession::PaidBeforeLine(TEXT("statement")).LeftChop(1)) : Paid < Bonus ? TEXT(" (this week's field allowance is used up)") : TEXT("")));
 	if (Main->UI) Main->UI->Toast(Paid > 0 ? FString::Printf(TEXT("Your photograph backs up what %s told you: $%d field allowance."), *R.Who, Paid)
+		: bBefore ? FString(TEXT("Your photograph backs up a statement. ")) + FS47FreeformSession::PaidBeforeLine(TEXT("statement"))
 		: FString(TEXT("Your photograph backs up a statement. This week's field allowance is used up: no payment.")), 5);
 	UE_LOG(LogTemp, Display, TEXT("S47: witness %s corroborated by %s, $%d (N1110)"), *R.Id, *Shot.Id, Paid);
 	return Paid;

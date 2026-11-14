@@ -56,15 +56,18 @@ FString FS47FieldPay::SourceLine(const FString& Ref) const
  for(const FPaid& P:Paid)if(P.Ref==Ref)Parts.Add(FString::Printf(TEXT("%s $%d"),*P.Type,P.Paid));
  return Parts.IsEmpty()?FString():FString::Printf(TEXT("%s $%d (%s)"),*Ref,PaidFor(Ref),*FString::Join(Parts,TEXT(", ")));
 }
-FString FS47FieldPay::WeekLine(int32 Week,int32 Cap) const
+FString FS47FieldPay::WeekLine(int32 Week,int32 Cap,int32 SidePaid) const
 {
  const FWeek* W=WeekRow(Week);const FWeek None;
  const FWeek& R=W?*W:None;
  TArray<FString> Refs;
  for(const FPaid& P:Paid)if(P.Week==Week)Refs.AddUnique(P.Ref);
  TArray<FString> Lines;for(const FString& Ref:Refs)Lines.Add(SourceLine(Ref));
- return FString::Printf(TEXT("field week %d: $%d paid of the $%d cap ($%d offered, %d refused as paid before); film %d frames $%.2f, fuel %.2f units $%.2f; cost $%.2f against $%d paid; by source: %s"),
-  Week,R.Paid,Cap,R.Offered,R.Refused,R.Frames,R.FilmCost,R.Fuel,R.FuelCost,R.FilmCost+R.FuelCost,R.Paid,Lines.IsEmpty()?TEXT("none"):*FString::Join(Lines,TEXT("; ")));
+ // review: the whole week's field money as EarnSide counted it (the geiger jar, the tips, rewards), where it is known
+ const int32 All=SidePaid>=0?FMath::Max(SidePaid,R.Paid):R.Paid;
+ const FString Whole=SidePaid>=0?FString::Printf(TEXT(" ($%d field money in all, the rest from records with no source)"),All):FString();
+ return FString::Printf(TEXT("field week %d: $%d paid of the $%d cap%s ($%d offered by source and record, %d refused as paid before); film %d frames $%.2f, fuel %.2f units $%.2f; cost $%.2f against $%d paid; by source: %s"),
+  Week,All,Cap,*Whole,R.Offered,R.Refused,R.Frames,R.FilmCost,R.Fuel,R.FuelCost,R.FilmCost+R.FuelCost,All,Lines.IsEmpty()?TEXT("none"):*FString::Join(Lines,TEXT("; ")));
 }
 S47J::FObj FS47FieldPay::Save() const
 {

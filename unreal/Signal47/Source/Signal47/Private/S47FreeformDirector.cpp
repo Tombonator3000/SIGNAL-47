@@ -1811,6 +1811,34 @@ namespace
   return G;
  }
 }
+bool FS47FreeformDirector::Secured(const FS47AlbumShot& Shot,bool bFogged){return !bFogged&&!Shot.bUnavailable&&Shot.LabStage!=0;}
+bool FS47FreeformDirector::ShotCounts(const FS47AlbumShot& Shot,bool bFogged){return !bFogged&&!Shot.bUnavailable&&Shot.IsDeveloped();}
+bool FS47FreeformDirector::MaySwap(const FS47AlbumShot* Current,bool bCurrentFogged,double CurrentQuality,double NewQuality)
+{
+ // review (trinn 3): the claim's print as it stands: gone or fogged, anything takes its place; out of the camera and sound, nothing
+ // still on the roll does; on the roll like the new one, the better frame stands (as before)
+ if(!Current||bCurrentFogged||Current->bUnavailable)return true;
+ if(Secured(*Current,false))return false;
+ return NewQuality>CurrentQuality;
+}
+int32 FS47FreeformDirector::SecureClaims(const TArray<FS47AlbumShot>& Shots,const TSet<FString>& Fogged)
+{
+ // review (trinn 3): a claim whose print was fogged falls back to a secured print of the same claim, the latest of them
+ int32 Made=0;
+ for(FPhotoClaim& C:Claims)
+ {
+  if(C.bPaid||C.PhotoId.IsEmpty()||!Fogged.Contains(C.PhotoId))continue;
+  const FString Target=TEXT("freeform:")+C.Id;
+  const FS47AlbumShot* Best=nullptr;
+  for(const FS47AlbumShot& Shot:Shots)
+   if(Shot.Id!=C.PhotoId&&Secured(Shot,Fogged.Contains(Shot.Id))&&Shot.Targets.ContainsByPredicate([&Target](const TPair<FString,FVector2D>& P){return P.Key==Target;})&&(!Best||Shot.Clock>Best->Clock))Best=&Shot;
+  if(!Best)continue;
+  UE_LOG(LogS47FreeformDirector,Display,TEXT("S47: photograph rule: claim %s falls back from fogged %s to secured %s"),*C.Id,*C.PhotoId,*Best->Id);
+  C.PhotoId=Best->Id;++Made;
+ }
+ if(Made>0)Changed();
+ return Made;
+}
 int32 FS47FreeformDirector::ClaimReward(const FPhotoClaim& Claim)
 {
  // FIELD-SOURCES-20261114 trinn 3 (Tom, decision 4: distance gives no bonus): a claim at a field source pays its group's base
@@ -2063,7 +2091,13 @@ void FS47FreeformDirector::Photo(const FS47AlbumShot& Shot)
   if(M&&M->Freeform){C.SourceId=M->Freeform->SourceHere();M->Freeform->SourceLink(C.SourceId,TEXT("photo"),C.Id);} // FIELD-SOURCES-20261114 trinn 1: taken at tonight's source
   C.Reward=ClaimReward(C); // trinn 3: at a source, distance gives no bonus
   Claims.Add(C);Existing=&Claims.Last();}
- else if(!Existing->bPaid&&TaggedQuality>Existing->Quality){Existing->PhotoId=Shot.Id;Existing->Quality=TaggedQuality;Existing->Reward=ClaimReward(*Existing);}
+ else if(!Existing->bPaid)
+ {
+  // review (trinn 3): a print already out of the camera is never swapped for this one still on the roll; a fogged one gives way
+  const FS47AlbumShot* Had=M&&M->Night&&M->Night->Album?M->Night->Album->Shots().FindByPredicate([Existing](const FS47AlbumShot& One){return One.Id==Existing->PhotoId;}):nullptr;
+  const bool bHadFogged=M&&M->Freeform&&M->Freeform->PhotoFogged(Existing->PhotoId);
+  if(MaySwap(Had,bHadFogged,Existing->Quality,TaggedQuality)){Existing->PhotoId=Shot.Id;Existing->Quality=TaggedQuality;Existing->Reward=ClaimReward(*Existing);}
+ }
  if(M&&M->Freeform)M->Freeform->SyncFog(); // trinn 3: a better frame of a claim whose print was fogged finds it again
  // trinn 3: a source's photograph pays once; another of the same place and night is kept, and said to be
  const bool bSourcePaid=M&&M->Freeform&&!Existing->SourceId.IsEmpty()&&M->Freeform->FieldPaidFor(Existing->SourceId,TEXT("photo"));
@@ -2084,13 +2118,17 @@ bool FS47FreeformDirector::RegisterPhotoClaim(const FString& Id)
   return false;
  }
  // FIELD-SOURCES-20261114 trinn 3 (Tom's rule): a frame fogged in the light when the player was taken is no original; it counts 0
- if(M->Freeform->PhotoFogged(Shot->Id)){if(M->UI)M->UI->Toast(TEXT("OPS: The negative of this frame went through the light and is fogged. A print without its original cannot be registered."),5);return false;}
+ if(!ShotCounts(*Shot,M->Freeform->PhotoFogged(Shot->Id))){if(M->UI)M->UI->Toast(FS47FreeformSession::FogRefusal(),5);return false;}
  // M7 (Tom, 9 November): the documentation credit is field-work money: inside the week's cap (FS47FreeformSession::EarnSide)
  // Trinn 3: at a field source, once a source for photographs (EarnFieldFor), at the group's flat rate
- C->Reward=ClaimReward(*C);C->bPaid=true;const int32 Credit=M->Freeform->EarnFieldFor(C->Reward+(M->Freeform->HasKit(TEXT("film"))?5:0),TEXT("photo credit"),C->SourceId,TEXT("photo"));
+ FS47FreeformSession::EFieldPay Why=FS47FreeformSession::EFieldPay::Paid;
+ C->Reward=ClaimReward(*C);C->bPaid=true;const int32 Credit=M->Freeform->EarnFieldFor(C->Reward+(M->Freeform->HasKit(TEXT("film"))?5:0),TEXT("photo credit"),C->SourceId,TEXT("photo"),&Why);
+ const bool bBefore=Why==FS47FreeformSession::EFieldPay::Before; // review (trinn 3): paid before for this place and night, not the cap
  FS47Witness::PayPhoto(M,*Shot); // N1110 PHOTO-03: a statement of the same place, backed by this photograph, pays a small bonus once
- M->Freeform->RecordEvidence(TEXT("photo-registration.")+C->Id,FString::Printf(TEXT("OPS FIELD PHOTOGRAPH RECEIPT\nIncident: %s\nRetained original: %s\nField allowance: $%d (applied to outstanding supply credit first).\nThe subject is in frame and visible. Paid once per incident."),*C->Title,*C->PhotoId,Credit));Changed();
- if(M->UI)M->UI->Toast(Credit>0?FString::Printf(TEXT("OPS registered the field photograph: $%d field allowance."),Credit):FString(TEXT("OPS registered the field photograph. This week's field allowance is used up: no payment.")),5);
+ M->Freeform->RecordEvidence(TEXT("photo-registration.")+C->Id,FString::Printf(TEXT("OPS FIELD PHOTOGRAPH RECEIPT\nIncident: %s\nRetained original: %s\nField allowance: $%d%s.\nThe subject is in frame and visible. %s"),*C->Title,*C->PhotoId,Credit,
+  bBefore?TEXT(""):TEXT(" (applied to outstanding supply credit first)"),bBefore?*FS47FreeformSession::PaidBeforeLine(TEXT("photograph")):TEXT("Paid once per incident.")));Changed();
+ if(M->UI)M->UI->Toast(Credit>0?FString::Printf(TEXT("OPS registered the field photograph: $%d field allowance."),Credit):bBefore?FString(TEXT("OPS registered the field photograph. "))+FS47FreeformSession::PaidBeforeLine(TEXT("photograph"))
+  :FString(TEXT("OPS registered the field photograph. This week's field allowance is used up: no payment.")),5);
  return true;
 }
 bool FS47FreeformDirector::RegisterFieldRecord(const FString& Id)
@@ -2100,7 +2138,7 @@ bool FS47FreeformDirector::RegisterFieldRecord(const FString& Id)
  const auto* Shot=M->Night->Album->Shots().FindByPredicate([&](const FS47AlbumShot& P){return P.Id==Id;});
  if(!Shot||Shot->bUnavailable||Shot->Url.IsEmpty()||!Shot->Enlarged.IsEmpty())return false;
  if(!Shot->IsDeveloped()){if(M->UI)M->UI->Toast(TEXT("PHOTO LAB: Develop the photograph before submitting it"),5);return false;}
- if(M->Freeform->PhotoFogged(Shot->Id)){if(M->UI)M->UI->Toast(TEXT("OPS: The negative of this frame went through the light and is fogged. A print without its original cannot be registered."),5);return false;} // trinn 3
+ if(M->Freeform->PhotoFogged(Shot->Id)){if(M->UI)M->UI->Toast(FS47FreeformSession::FogRefusal(),5);return false;} // trinn 3
  const int32 Paid=M->Freeform->RegisterNightPhoto(Shot->Id,Shot->Clock,true,Shot->Text);
  if(Paid<0)return false;
  FS47Witness::PayPhoto(M,*Shot); // N1110 PHOTO-03

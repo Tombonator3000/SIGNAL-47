@@ -396,6 +396,8 @@ void FS47Taken::Apply()
  }
  // A frame on the roll that was not taken: no word about it. It is only there in the album, like the others.
  const bool bFrame=M->FieldCamera&&M->FieldCamera->bHave&&M->Night&&M->Night->Album&&M->Night->Album->AddUnbidden(FMath::FRand()<.5f);
+ // FIELD-SOURCES-20261114 trinn 3 (review): the roll still in the camera went through the light (FS47FreeformSession::FogTheRoll); the note does not say the film is as left
+ const int32 Fogged=M->Freeform?M->Freeform->FogTheRoll():0;
  // After the frame: a frame on the roll is only there if the camera was with them when it was taken. Live games only.
  FString Gone;
  if(M->Freeform->RulesLive()&&M->Freeform->Gear)
@@ -406,7 +408,7 @@ void FS47Taken::Apply()
   // Critic round 5: waking up there was the trace, so any filing on THE LOST HOURS counted as carried through.
   else if(!M->Freeform->HasFinding(TEXT("lost_ground")))M->Freeform->Gear->MarkPlace(WasArea,Before,Place,WakeClock);
  }
- Note=FString::Printf(TEXT("%s. Last time I am sure of: %s. When I next looked: %s, a gap of about %d minutes I cannot account for. I came to %s. %s %s are as I left them.%s%s"),*Place,*ClockText(SafeClock),*ClockText(WakeClock),FMath::RoundToInt((WakeClock-SafeClock)/60.),*Where,Taker==ES47Taker::Crab?TEXT("There is dirt down the front of my jacket and my palms are scraped."):Taker==ES47Taker::Tall?TEXT("My boots are on and tied, tighter than I tie them."):TEXT("There is dried blood under my nose, and it is not sore."),bFrame?TEXT("My papers"):TEXT("My film and papers"),*Gone,*Costs);
+ Note=FString::Printf(TEXT("%s. Last time I am sure of: %s. When I next looked: %s, a gap of about %d minutes I cannot account for. I came to %s. %s %s are as I left them.%s%s"),*Place,*ClockText(SafeClock),*ClockText(WakeClock),FMath::RoundToInt((WakeClock-SafeClock)/60.),*Where,Taker==ES47Taker::Crab?TEXT("There is dirt down the front of my jacket and my palms are scraped."):Taker==ES47Taker::Tall?TEXT("My boots are on and tied, tighter than I tie them."):TEXT("There is dried blood under my nose, and it is not sore."),bFrame||Fogged>0?TEXT("My papers"):TEXT("My film and papers"),*(Gone+(Fogged>0?FString(TEXT(" The back of the camera is warm to the touch.")):FString())),*Costs);
  Note[0]=FChar::ToUpper(Note[0]);
  M->Freeform->RecordEvidence(FString::Printf(TEXT("taken-%d-%d"),M->Freeform->Day(),int32(SafeClock)),Note);
  // The rest after it is the data file's (rest_after.taken), not a number of its own.

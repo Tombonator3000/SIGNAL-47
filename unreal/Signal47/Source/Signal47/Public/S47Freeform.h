@@ -225,7 +225,13 @@ public:
  // week's cap; a second time pays 0 and is counted as refused. No Ref, or outside Freeform's rules: EarnSide as before. Each payment
  // and each week's end is logged with what film and fuel cost that week (FieldPay.WeekLine). Distance gives no bonus.
  FS47FieldPay FieldPay;
- int32 EarnFieldFor(int32 Amount,const TCHAR* Kind,const FString& Ref,const FString& Type);
+ // OutWhy (review): what the player is told: Paid in full, Capped (the week's cap took some or all of it), Before (that source and
+ // kind were paid before: nothing, whatever the cap). PaidBeforeLine: the receipt's and the toast's words for Before.
+ enum class EFieldPay : uint8 { Paid, Capped, Before };
+ int32 EarnFieldFor(int32 Amount,const TCHAR* Kind,const FString& Ref,const FString& Type,EFieldPay* OutWhy=nullptr);
+ static FString PaidBeforeLine(const TCHAR* What);
+ static FString FogRefusal(); // OPS's words for a fogged frame
+ static TArray<FString> FieldEvidenceWords(); // the session's own words for trinn 3 (the lint)
  bool FieldPaidFor(const FString& Ref,const FString& Type) const{return FieldPay.Has(Ref,Type);}
  // Tom's rule for photographs (decision 6): a frame still on the roll in the camera (exposed, not yet in the developing tank) when
  // the player is taken from the field is not secured: it is fogged in the light, counts for nothing at OPS, and its claim stays in
@@ -235,6 +241,10 @@ public:
  bool PhotoFogged(const FString& ShotId) const{return FoggedShots.Contains(ShotId);}
  int32 FogFrames(const TArray<FString>& ShotIds);
  void SyncFog();
+ // The roll at the taking (review): the frames still in the camera fogged, once a taking, whoever asks first (FieldEvidenceStep
+ // at the lift, FS47Taken at the waking); the count for this taking either way (0: none on the roll, or not out in the field).
+ int32 FogTheRoll();
+ int32 LastFogCount=0;
  // Samples (decision 7): the sample kit's key ("sample"): out on the land it takes the next sample the ground here holds
  // (TakeSampleAt: road-local metres; the jar, 0 none, and the words either way); at SARO it puts the next jar on the TEST LAB bench
  // (ReadNextSample), which sends it on to Dr. Ward; her reply comes on the telex the next morning and pays once a source and a
