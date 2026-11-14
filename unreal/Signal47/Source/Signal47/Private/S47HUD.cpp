@@ -302,6 +302,7 @@ void AS47HUD::Start()
 		bOk &= FS47FreeformCases::SelfTest(Lines);
 		bOk &= S47Binder::SelfTest(Lines) & FS47FreeformSession::BinderSelfTest(Lines); // (RECORDS-BINDER: the records-room binder's dividers, order, filing and stamps)
 		bOk &= FS47FieldSources::SelfTest(Lines) & FS47FreeformSession::FieldSourcesSelfTest(Lines); // (FIELD-SOURCES-20261114 trinn 1: the register, its save, an older save, one source for the take and the bearing)
+		bOk &= FS47FieldSources::CauseSelfTest(Lines) & FS47FreeformSession::PulseCauseSelfTest(Lines); // (FIELD-SOURCES-20261114 trinn 2: the three causes, the flag, one bearing per source, the late card held)
 		bOk &= S47Dossier::SelfTest(Lines) & FS47FreeformSession::DossierSelfTest(Lines); // (EVIDENCE-DOSSIER: the files of the unknown, their stages, the save and an older save)
 		bOk &= FS47EastWing::SelfTest(Lines);
 		bOk &= FS47FreeformDirector::SelfTest(Lines);

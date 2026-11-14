@@ -120,6 +120,9 @@ public:
  // CASES-OPS-20261109: the hidden cause moves off the wind only before any result is retained, or later only to a cause every
  // retained result agrees with; with none, it stays the wind, which the retained tests then leave as the one explanation.
  void RuleOutWind(int32 Line);
+ // FIELD-SOURCES-20261114 trinn 2: the first extra pulse's cause forced for a playtest (-S47PulseCause): the line's hidden cause
+ // follows it while no test has a result and it is not concluded, so the case board agrees with what is out there. True if it holds.
+ bool FollowCause(int32 Line,int32 Cause);
  FString QuestionText(int32 Line) const;
  int32 Remaining(int32 Line) const;
  int32 ValidTestsTotal() const;

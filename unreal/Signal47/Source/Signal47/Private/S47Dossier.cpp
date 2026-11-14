@@ -79,7 +79,7 @@ namespace Tables
  const TCHAR* const ExtraTask=TEXT("ARRAY / The station knows what to listen for now: one more bearing slip can come tonight.");
  // Slice 2: a contradicted pencil on the binder's typed sheet (the pair's words are BesideLine and BesideWords).
  const TCHAR* const StruckTyped=TEXT("STRUCK / ");
- const int32 MaxTags=4096,MaxKey=160,MaxDay=36500,MaxFiles=24;
+ const int32 MaxTags=4096,MaxKey=160,MaxDay=36500,MaxFiles=24,MaxSourceId=40;
  const double MaxWhere=1e6;
  bool Valid(EKind Kind){return int32(Kind)>=0&&int32(Kind)<KindN;}
  bool Valid(EType Type){return int32(Type)>=0&&int32(Type)<TypeN;}
@@ -325,6 +325,9 @@ FString Sheet(const FFile& File,const TArray<FString>& PhotoLines,bool bAtBinder
  // slice 3: what was filed in it as one, and on which night
  if(!File.Merged.IsEmpty())Out+=TEXT("\n");
  for(int32 At=0;At<File.Merged.Num();++At)Out+=TEXT("\n")+FString::Printf(TEXT("FILED AS ONE WITH IT: UNKNOWN %d / NIGHT %02d"),File.Merged[At],ShownNight(File.MergedNight.IsValidIndex(At)?File.MergedNight[At]:0));
+ // FIELD-SOURCES-20261114 trinn 3: what came from the same place and night as the finds in it, one entry a source
+ if(!File.Entries.IsEmpty())Out+=TEXT("\n\n")+EntryHeading();
+ for(const FString& Entry:File.Entries)Out+=TEXT("\n\n")+Entry;
  if(!File.Next.IsEmpty())Out+=TEXT("\n\n")+File.Next;
  Out+=TEXT("\n\nKEPT AS THE NOTEBOOK HAS IT.");
  return Out;
@@ -377,6 +380,10 @@ TArray<FString> Words()
   // REVIEW (14 Nov): a long game's nights, every way the sheet prints one (Lint: no number reads 47)
   Filed.Nights=47;Filed.Opened=47;Filed.Latest=147;Filed.MergedNight={470};Filed.Boxes[0].bFilled=true;Filed.Boxes[0].How=HowSeen;Filed.Boxes[0].Day=247;
   Out.Add(Sheet(Filed,TArray<FString>()));
+  // FIELD-SOURCES-20261114 trinn 3: the entry's fixed words, and a sheet with one (a night that reads 47 too)
+  for(const FString& W:EntryWords())Out.Add(W);
+  Filed.Entries={EntryHead(47,TEXT("the dry wash"))+TEXT("\n")+EntryRow(ERow::Sample,TEXT("JAR 2 / SOIL"))};
+  Out.Add(Sheet(Filed,TArray<FString>{LostLine(47,TEXT("album12"))}));
  }
  return Out;
 }
@@ -581,7 +588,9 @@ TArray<S47Dossier::FFile> FS47Dossier::Files() const
     // Slice 2: a later find that is not what the box held: the old pencil is struck through, the new one stands
     if(Sign!=Slot.Sign){Slot.Struck.Remove(Slot.Note);Slot.Struck.Add(Slot.Note);Slot.Struck.Remove(S47Dossier::Note(One.Kind,One.Type));Slot.Sign=Sign;Slot.Note=S47Dossier::Note(One.Kind,One.Type);}
    }
-   if(bShape&&S47Dossier::PhotoKey(One.Key)){Slot.How=Tb::HowFilm;File.Photos.Add(One.Key);}
+   // trinn 3: a photograph whose original was lost in the light is in the file as seen, never on film (and not among its prints)
+   if(bShape&&S47Dossier::PhotoKey(One.Key)){if(Lost.Contains(One.Key))File.Lost.Add(One.Key);else{Slot.How=Tb::HowFilm;File.Photos.Add(One.Key);}}
+   if(!One.SourceId.IsEmpty())File.Sources.AddUnique(One.SourceId);
    File.Opened=File.Opened==0?One.Day:FMath::Min(File.Opened,One.Day);File.Latest=FMath::Max(File.Latest,One.Day);
   }
   File.Nights=Nights.Num();
@@ -678,6 +687,7 @@ S47J::FObj FS47Dossier::Save() const
   if(One.bWhere){S47J::Set(Row,TEXT("x"),FMath::RoundToDouble(One.X*10)/10);S47J::Set(Row,TEXT("z"),FMath::RoundToDouble(One.Z*10)/10);}
   if(One.File!=FirstFileOf(One.Kind))S47J::Set(Row,TEXT("f"),One.File+1); // slice 2: not where a reader of "order" would put it
   S47J::Set(Row,TEXT("n"),int32(&One-Kept.GetData())); // slice 2: the order it was logged in (what a later find struck is by it)
+  if(!One.SourceId.IsEmpty())S47J::Set(Row,TEXT("s"),One.SourceId); // trinn 3: optional
   S47J::Set(TagsOut,*One.Key,Row);
  }
  S47J::Set(Out,TEXT("tags"),TagsOut);
@@ -737,6 +747,12 @@ S47J::FObj FS47Dossier::Save() const
   TArray<double> Numbers;for(const int32 File:PaidFiles)Numbers.Add(File+1);
   Numbers.Sort();S47J::Set(Out,TEXT("paid"),Numbers);
  }
+ // trinn 3: the photographs whose original was lost in the light, only those still tagged; sorted, so a save is the same every time
+ if(!Lost.IsEmpty())
+ {
+  TArray<FString> Keys;for(const FString& Key:Lost)if(HasTag(Key))Keys.Add(Key);
+  Keys.Sort();if(!Keys.IsEmpty())S47J::Set(Out,TEXT("lost"),Keys);
+ }
  return Out;
 }
 void FS47Dossier::Load(const S47J::FObj& Saved)
@@ -774,6 +790,7 @@ void FS47Dossier::Load(const S47J::FObj& Saved)
   // slice 2: its file, when it is not the first of its own kind's; -1: that one
   const double InFile=S47J::Num(*Row,TEXT("f"),0);
   One.File=FMath::IsFinite(InFile)&&InFile>=1&&InFile<=Sequence.Num()?int32(InFile)-1:-1;
+  One.SourceId=S47J::Str(*Row,TEXT("s")).Left(Tb::MaxSourceId); // trinn 3 (absent: none)
   const double Logged=S47J::Num(*Row,TEXT("n"),-1);
   LoggedAt.Add(One.Key,FMath::IsFinite(Logged)&&Logged>=0&&Logged<Tb::MaxTags?int32(Logged):-1);
   Read.Add(MoveTemp(One));
@@ -846,6 +863,35 @@ void FS47Dossier::Load(const S47J::FObj& Saved)
   const S47Dossier::EKind Kind=S47Dossier::KindOfId(Id);
   if(Tb::Valid(Kind)&&Given.Contains(int32(Kind)))Spent.Add(int32(Kind));
  }
+ // trinn 3: the photographs lost in the light (a key no photograph tag has is left out)
+ for(const FString& Key:S47J::Strs(Saved,TEXT("lost")))if(S47Dossier::PhotoKey(Key)&&HasTag(Key))Lost.Add(Key);
+}
+// ---------- FIELD-SOURCES-20261114 trinn 3 ----------
+bool FS47Dossier::SetSource(const FString& Key,const FString& SourceId)
+{
+ if(SourceId.IsEmpty()||SourceId.Len()>S47Dossier::Tables::MaxSourceId)return false;
+ FTag* One=Kept.FindByPredicate([&Key](const FTag& Have){return Have.Key==Key;});
+ if(!One||One->SourceId==SourceId)return false;
+ One->SourceId=SourceId;
+ return true;
+}
+FString FS47Dossier::SourceOf(const FString& Key) const
+{
+ const FTag* One=Kept.FindByPredicate([&Key](const FTag& Have){return Have.Key==Key;});
+ return One?One->SourceId:FString();
+}
+TArray<FString> FS47Dossier::SourcesOfFile(int32 Number) const
+{
+ TArray<FString> Out;
+ if(!IsFile(Number))return Out;
+ for(const FTag& One:Kept)if(IsIn(One,Number-1)&&!One.SourceId.IsEmpty())Out.AddUnique(One.SourceId);
+ return Out;
+}
+bool FS47Dossier::SetLost(const FString& Key,bool bLost)
+{
+ if(!S47Dossier::PhotoKey(Key)||!HasTag(Key)||Lost.Contains(Key)==bLost)return false;
+ if(bLost)Lost.Add(Key);else Lost.Remove(Key);
+ return true;
 }
 int32 FS47Dossier::Rebuild(const TArray<FOld>& Findings,const TArray<FString>& Claims)
 {
@@ -1181,6 +1227,33 @@ FString MergedLine(const TArray<int32>& Numbers)
  TArray<FString> Said;
  for(const int32 N:Numbers)Said.Add(FString::Printf(TEXT("UNKNOWN %d"),N));
  return Said.IsEmpty()?FString():FString(TEXT("Filed in it as one: "))+FString::Join(Said,TEXT(", "))+TEXT(".");
+}
+// ---------- FIELD-SOURCES-20261114 trinn 3: the phenomenon's entry, in the binder's typed words ----------
+namespace Entry
+{
+ const TCHAR* const Heading=TEXT("FROM THE SAME PLACE AND NIGHT AS WHAT IS IN THIS FILE");
+ const TCHAR* const Rows[int32(ERow::Count)]={TEXT("SIGNAL"),TEXT("BEARING"),TEXT("LIGHTS"),TEXT("ON THE GROUND"),TEXT("PHOTOGRAPH"),TEXT("SAMPLE"),TEXT("STATEMENT"),TEXT("SEEN")};
+ const TCHAR* const Lost=TEXT("FOGGED IN THE LIGHT, NOT SECURED");
+ const int32 Wide=14;
+}
+FString EntryHeading(){return Entry::Heading;}
+FString EntryHead(int32 Night,const FString& Place)
+{
+ const FString Where=Place.IsEmpty()?FString(TEXT("OUT ON THE LAND")):Place.ToUpper();
+ return FString::Printf(TEXT("NIGHT %02d / %s"),ShownNight(Night),*Where);
+}
+FString EntryRow(ERow What,const FString& Said)
+{
+ const int32 At=FMath::Clamp(int32(What),0,int32(ERow::Count)-1);
+ const FString Label=Entry::Rows[At];
+ return Label+FString::ChrN(FMath::Max(1,Entry::Wide-Label.Len()),TEXT(' '))+Said;
+}
+FString LostLine(int32 Night,const FString& PhotoId){return FString::Printf(TEXT("DAY %02d / ORIGINAL %s / %s"),ShownNight(Night),*PhotoId,Entry::Lost);}
+TArray<FString> EntryWords()
+{
+ TArray<FString> Out={Entry::Heading,Entry::Lost,EntryHead(3,FString())};
+ for(const TCHAR* Row:Entry::Rows)Out.Add(Row);
+ return Out;
 }
 
 bool SelfTest(TArray<FString>& Lines)
@@ -1675,6 +1748,31 @@ bool SelfTest(TArray<FString>& Lines)
   FS47Dossier Bad;
   Bad.Load(S47J::Read(TEXT("{\"order\":[\"roswell\"],\"files\":[\"roswell\",\"roswell\"],\"tags\":{\"a\":{\"k\":\"roswell\",\"t\":\"tape\",\"d\":3,\"n\":0},\"b\":{\"k\":\"roswell\",\"t\":\"shape\",\"d\":5,\"f\":2,\"n\":1}},\"merged\":[{\"into\":2,\"from\":1,\"night\":5,\"was\":1},{\"into\":1,\"from\":9,\"night\":5,\"was\":1},{\"into\":1,\"from\":2,\"night\":-3,\"was\":1}]}")));
   Check(bAsWas&&Bad.Files().Num()==2&&Bad.IsFile(1)&&Bad.IsFile(2),TEXT("slice 3: a save from slice 1 or slice 2 loads as it was and writes no name, merge or allowance; a merge that is not sound in a save is left out"));
+ }
+ { // FIELD-SOURCES-20261114 trinn 3: a find's source, a file's sources and entries, a photograph lost in the light; older saves as they were
+  FS47Dossier D;const FVector2D Wash(812,-1440);
+  D.Tag(TEXT("strange.pale.n3"),Low,Shape,3,23,&Wash);D.Tag(TEXT("ts-ground"),Low,Ground,3,23,&Wash);D.Tag(TEXT("strange.pale.n5"),Low,Shape,5,1);
+  const bool bSet=D.SetSource(TEXT("strange.pale.n3"),TEXT("src.n3.1"))&&!D.SetSource(TEXT("strange.pale.n3"),TEXT("src.n3.1"))&&D.SetSource(TEXT("ts-ground"),TEXT("src.n3.1"))
+   &&!D.SetSource(TEXT("nothing"),TEXT("src.n3.1"))&&!D.SetSource(TEXT("ts-ground"),FString())&&D.SourceOf(TEXT("ts-ground"))==TEXT("src.n3.1");
+  const bool bSources=D.SourcesOfFile(1)==TArray<FString>{TEXT("src.n3.1")}&&D.SourcesOfFile(2).IsEmpty()&&D.Files()[0].Sources==TArray<FString>{TEXT("src.n3.1")};
+  // lost in the light: in the file as seen, not among its prints; a secured frame of the same claim later finds it again
+  const bool bLost=D.SetLost(TEXT("strange.pale.n3"),true)&&!D.SetLost(TEXT("strange.pale.n3"),true)&&!D.SetLost(TEXT("ts-ground"),true)&&D.IsLost(TEXT("strange.pale.n3"));
+  TArray<FFile> Files=D.Files();
+  const FFile* Pale=Files.FindByPredicate([](const FFile& F){return F.Lost.Contains(TEXT("strange.pale.n3"));});
+  const bool bSeen=Pale&&!Pale->Photos.Contains(TEXT("strange.pale.n3"))&&(Pale->Photos.IsEmpty()?Pale->Boxes[int32(Shape)].How==HowSeen:true);
+  const S47J::FObj Kept=S47J::Read(S47J::Write(D.Save()));
+  FS47Dossier Back;Back.Load(Kept);
+  const bool bBack=Back.IsLost(TEXT("strange.pale.n3"))&&Back.SourceOf(TEXT("ts-ground"))==TEXT("src.n3.1")&&Back.SourceOf(TEXT("strange.pale.n5")).IsEmpty()&&Back.SourcesOfFile(1)==D.SourcesOfFile(1);
+  const bool bAgain=Back.SetLost(TEXT("strange.pale.n3"),false)&&!Back.Save()->HasField(TEXT("lost"))&&Back.Files()[0].Lost.IsEmpty();
+  // the entry on the sheet, and an older save: no "s", no "lost", as it was
+  FFile F=Files[0];F.Entries={EntryHead(3,TEXT("the dry wash"))+TEXT("\n")+EntryRow(ERow::Sample,TEXT("JAR 2 / SOIL FROM INSIDE THE RING"))};
+  const FString Typed=Sheet(F,TArray<FString>{LostLine(3,TEXT("album12"))});
+  const bool bSheet=Typed.Contains(EntryHeading())&&Typed.Contains(TEXT("NIGHT 03 / THE DRY WASH"))&&Typed.Contains(TEXT("SAMPLE        JAR 2"))&&Typed.Contains(TEXT("ORIGINAL album12 / FOGGED IN THE LIGHT"))
+   &&!Sheet(Files[0],TArray<FString>()).Contains(EntryHeading());
+  FS47Dossier Older;Older.Load(S47J::Read(TEXT("{\"order\":[\"pale\"],\"tags\":{\"strange.pale.n2\":{\"k\":\"pale\",\"t\":\"shape\",\"d\":2,\"n\":0}},\"lost\":[\"nothing\",\"strange.pale.n9\"]}")));
+  const S47J::FObj OlderOut=Older.Save();const S47J::FObj OlderTag=S47J::Obj(S47J::Obj(OlderOut,TEXT("tags")),TEXT("strange.pale.n2"));
+  const bool bOlder=Older.Files().Num()==1&&Older.Files()[0].Photos.Num()==1&&!OlderOut->HasField(TEXT("lost"))&&OlderTag.IsValid()&&!OlderTag->HasField(TEXT("s"))&&Older.SourcesOfFile(1).IsEmpty();
+  Check(bSet&&bSources&&bLost&&bSeen&&bBack&&bAgain&&bSheet&&bOlder,TEXT("trinn 3: a find keeps the source it was got at, a file lists its sources and prints one entry each; a photograph lost in the light is seen, not on film; all optional in the save"));
  }
  return bOk;
 }
