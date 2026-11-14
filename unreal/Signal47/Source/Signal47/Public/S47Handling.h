@@ -206,6 +206,7 @@ private:
 	int32 SavedStubs = 0;
 	TOptional<FVector4> SavedMug; // three: the bottom's x, y, z and the yaw
 	double SavedPoured = -1, MugPoured = -1, MugPoll = 0, SinceRun = 1e9, RunFor = 0, LitAt = -1, DrawLeft = 0, FlameLeft = 0, PauseStill = 0;
+	bool bTooClose = false;
 	bool bHidMug = false, bSpilled = false, bSpillReset = false, bLit = false, bHideHand = false, bPauseFeet = false, bColdSaid = false;
 	FVector PauseFeet = FVector::ZeroVector, LastFeet = FVector::ZeroVector;
 	bool bLastFeet = false;

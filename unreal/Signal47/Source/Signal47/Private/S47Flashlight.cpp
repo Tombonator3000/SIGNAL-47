@@ -298,12 +298,13 @@ void FS47Flashlight::Update(double Dt, double T, const FS47Cam& Cam, bool bOff, 
 	// lower left of the picture (S47HeldView) and drawn there while lit, the beam from its lens
 	if (!bHeld) bViewNow = bInView && FPlatformTime::Seconds() - InViewAt < 1.0;
 	FVector P = Cam.Pos + Cam.Right * 0.22; P.Y -= 0.18;
-	if (bViewNow) P = S47HeldView::At(Cam, S47HeldView::EGear::Lamp, S47HeldView::ESlot::Left);
+	// (with a wall between the eye and its place, the light is at the eye and the lamp not drawn: never inside the wall)
+	if (bViewNow) P = bClearInView ? S47HeldView::At(Cam, S47HeldView::EGear::Lamp, S47HeldView::ESlot::Left) : Cam.Pos;
 	FVector Target = Cam.Pos + Cam.Forward * 10;
 	Target.Y -= 10 * FMath::Tan(FMath::DegreesToRadians(FMath::Clamp(double(CvFlashTilt.GetValueOnGameThread()), 0.0, 30.0)));
 	FVector From = S47Three::ToUE(P);
 	const FVector Direction = (S47Three::ToUE(Target) - From).GetSafeNormal();
-	PoseLamp(From, Direction, bViewNow && bShowInView && bHave && bOn && !bOff, Level * K);
+	PoseLamp(From, Direction, bViewNow && bClearInView && bShowInView && bHave && bOn && !bOff, Level * K);
 	// (out of the lens, a hair in front of it, so that the lamp's own glass does not shade it)
 	if (bLampShown) From += Direction * 1.0;
 	L->SetWorldLocationAndRotation(From, Direction.Rotation());
@@ -327,9 +328,9 @@ void FS47Flashlight::Update(double Dt, double T, const FS47Cam& Cam, bool bOff, 
 	}
 }
 
-void FS47Flashlight::HoldInView(bool bShow)
+void FS47Flashlight::HoldInView(bool bShow, bool bClear)
 {
-	bInView = true; bShowInView = bShow; InViewAt = FPlatformTime::Seconds();
+	bInView = true; bShowInView = bShow; bClearInView = bClear; InViewAt = FPlatformTime::Seconds();
 }
 
 void FS47Flashlight::MakeLamp()

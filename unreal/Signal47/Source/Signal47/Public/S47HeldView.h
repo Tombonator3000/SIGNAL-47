@@ -42,6 +42,7 @@ namespace S47HeldView
 		EGear HandGear = EGear::Count;
 		bool bCamera = false, bDriving = false;
 		bool bFreeform = true; // outside Freeform the picture is as it was: only the counter, lower left
+		bool bScene = false;   // a cinematic, being taken, or not in play: nothing held in the picture
 	};
 	/** What is shown this frame, and where the counter is (None: not in the picture). */
 	struct FFrame
@@ -55,5 +56,11 @@ namespace S47HeldView
 	SIGNAL47_API FQuat Turn(const FS47Cam& Cam, EGear G, ESlot Side);
 	/** What the game says the player is using now (Freeform; outside it, nothing). The counter is given by its owner. */
 	SIGNAL47_API FWants Gather(const US47Main* M, bool bGeiger = false);
+	/** Near a wall: At (three) brought back toward the eye so that it stays a few centimetres this side of what is between them.
+	 *  False: too little room left for it (it is not drawn). bPulled: it had to come back. */
+	SIGNAL47_API bool Fit(const US47Main* M, const FS47Cam& Cam, FVector& At, bool* bPulled = nullptr);
+	/** Pure, for the test: how far along the way it may stand, metres, with a hit (Hit < 0: none) this far off; the least room. */
+	SIGNAL47_API double FitDistance(double Want, double Hit);
+	static constexpr double MinRoom = .14, WallGap = .04;
 	SIGNAL47_API bool SelfTest(TArray<FString>& Lines);
 }

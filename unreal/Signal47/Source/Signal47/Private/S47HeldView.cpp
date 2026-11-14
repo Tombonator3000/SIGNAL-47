@@ -8,6 +8,11 @@
 #include "S47Main.h"
 #include "S47Night.h"
 #include "S47Seen.h"
+#include "S47Story.h"
+#include "S47Taken.h"
+#include "S47Walker.h"
+#include "S47Web.h"
+#include "Engine/World.h"
 #include "S47Three.h"
 #include "S47World.h"
 
@@ -38,6 +43,7 @@ S47HeldView::ESlot S47HeldView::Home(EGear G) { return G == EGear::Walkie || G =
 S47HeldView::FFrame S47HeldView::Resolve(const FWants& W)
 {
 	FFrame F;
+	if (W.bScene) return F; // a cinematic or being taken: nothing in the picture, not even the counter
 	if (W.bDriving || !W.bFreeform)
 	{
 		// at the wheel: nothing held in the picture; the counter where it always was in the truck, the lower left (it comes up by itself)
@@ -78,6 +84,7 @@ S47HeldView::FWants S47HeldView::Gather(const US47Main* M, bool bGeiger)
 	W.bGeiger = bGeiger;
 	W.bFreeform = M && M->IsFreeform();
 	if (!W.bFreeform) return W;
+	W.bScene = M->Mode != US47Main::EMode::Play || (M->Story && M->Story->IsCinematic()) || (M->Freeform && M->Freeform->Taken && M->Freeform->Taken->Busy());
 	W.bDriving = M->World && M->World->bDriving;
 	W.bCamera = M->FieldCamera && M->FieldCamera->bRaised;
 	W.bWalkie = M->FieldRadio && M->FieldRadio->UpInView();
@@ -85,6 +92,40 @@ S47HeldView::FWants S47HeldView::Gather(const US47Main* M, bool bGeiger)
 	W.bLamp = L && L->bHave && L->bOn && L->Intensity() > 0;
 	if (M->Freeform && M->Freeform->Handling) W.HandGear = M->Freeform->Handling->HeldGear();
 	return W;
+}
+
+double S47HeldView::FitDistance(double Want, double Hit)
+{
+	if (!FMath::IsFinite(Want) || Want <= 0) return 0;
+	if (!FMath::IsFinite(Hit) || Hit < 0) return Want;
+	return FMath::Clamp(Hit - WallGap, 0.0, Want);
+}
+
+bool S47HeldView::Fit(const US47Main* M, const FS47Cam& Cam, FVector& At, bool* bPulled)
+{
+	if (bPulled) *bPulled = false;
+	UWorld* World = M && M->Web ? M->Web->GetWorld() : nullptr;
+	if (!World) return true;
+	const FVector From = S47Three::ToUE(Cam.Pos), To = S47Three::ToUE(At);
+	const double Want = FVector::Dist(Cam.Pos, At);
+	FCollisionQueryParams Q(SCENE_QUERY_STAT(S47HeldViewFit), true);
+	if (M->Player) Q.AddIgnoredActor(M->Player.Get());
+	double Hit = -1;
+	for (int32 I = 0; I < 6; ++I)
+	{
+		FHitResult H;
+		if (!World->LineTraceSingleByChannel(H, From, To, ECC_Visibility, Q)) break;
+		// a hidden proxy, a see-through shaft, a light's glass: no wall (FS47Handling::Solid)
+		if (FS47Handling::Solid(H.GetComponent())) { Hit = H.Distance / 100.0; break; }
+		Q.AddIgnoredComponent(H.GetComponent());
+	}
+	const double Room = FitDistance(Want, Hit);
+	if (Room < Want - 1e-4)
+	{
+		if (bPulled) *bPulled = true;
+		At = Cam.Pos + (At - Cam.Pos).GetSafeNormal() * Room;
+	}
+	return Room >= MinRoom;
 }
 
 bool S47HeldView::SelfTest(TArray<FString>& Lines)
@@ -114,6 +155,10 @@ bool S47HeldView::SelfTest(TArray<FString>& Lines)
 	Check(!F.bWalkie && !F.bLamp && !F.bHand, TEXT("at the wheel nothing is held in the picture"));
 	W = FWants(); W.bFreeform = false; W.bGeiger = W.bLamp = true; F = Resolve(W);
 	Check(!F.bLamp && F.Geiger == ESlot::Left, TEXT("outside Freeform the picture is as it was: the counter lower left, no lamp drawn"));
+	W = FWants(); W.bScene = true; W.bGeiger = W.bWalkie = true; W.HandGear = EGear::Cup; F = Resolve(W);
+	Check(!F.bWalkie && !F.bHand && F.Geiger == ESlot::None, TEXT("in a cinematic or being taken nothing is held in the picture"));
+	Check(FitDistance(.45, -1) == .45 && FMath::IsNearlyEqual(FitDistance(.45, .30), .26) && FitDistance(.45, .10) < MinRoom && FitDistance(.45, 2) == .45 && FitDistance(.45, .02) == 0,
+		TEXT("near a wall the thing comes back toward the eye, a few centimetres short of it; too close, it is not drawn"));
 	Check(Home(EGear::Walkie) == ESlot::Left && Home(EGear::Lamp) == ESlot::Left && Home(EGear::Geiger) == ESlot::Right && Home(EGear::Cigarette) == ESlot::Right && Home(EGear::Cup) == ESlot::Right,
 		TEXT("the walkie and the lamp are the left's, the counter, the mug and the cigarette the right's"));
 	FS47Cam Cam;

@@ -5767,7 +5767,8 @@ void FS47Happenings::PoseGeiger(bool bShow)
  const S47HeldView::ESlot Side=S47HeldView::Resolve(S47HeldView::Gather(M,true)).Geiger;
  if(Side==S47HeldView::ESlot::None){ShowProp(*P,false);return;}
  const FS47Cam Cam=FS47Cam::Of(M->Player);
- const FVector Base=S47HeldView::At(Cam,S47HeldView::EGear::Geiger,Side);
+ FVector Base=S47HeldView::At(Cam,S47HeldView::EGear::Geiger,Side);
+ if(!S47HeldView::Fit(M,Cam,Base)){ShowProp(*P,false);return;} // against a wall: back toward the eye, or out of the picture
  const FQuat Q=S47HeldView::Turn(Cam,S47HeldView::EGear::Geiger,Side);
  const int32 Last=P->Parts.Num()-1;
  for(int32 I=0;I<P->Parts.Num();++I)

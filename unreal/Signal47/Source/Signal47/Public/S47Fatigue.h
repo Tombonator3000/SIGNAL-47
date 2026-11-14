@@ -45,6 +45,8 @@ public:
 	bool Use(const FString& Id);
 	/** VISIBLE-GEAR-20261114: the SARO mug's coffee gone (spilt: S47Handling, run or thrown with it). No caffeine; the mug is empty. */
 	void SpillMug() { Mug = 0; ShowMug(); }
+	/** VISIBLE-GEAR-20261114: the SARO mug's coffee now: 0 empty, 1 full, 2 half. */
+	int32 MugLevel() const { return Mug; }
 	FString Label(const FString& Id) const;
 	/** The Mesa's waitress pours a cup (FS47FreeformSession::Use, as her table opens): drunk, unless she is away. FATIGUE-COFFEE-20261114:
 	 *  bCharge (Freeform's own counter, rules live) pays DinerCupCents for it; the Story drive's supper (S47StoryScene) has it in the meal. */

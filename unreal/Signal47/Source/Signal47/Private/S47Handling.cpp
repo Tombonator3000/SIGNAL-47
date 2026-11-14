@@ -564,7 +564,7 @@ void FS47Handling::Show(FItem& It)
 	if (!C || !M || !M->Web) return;
 	const bool bHere = It.State == EState::Held || It.Area == M->Web->Area();
 	// VISIBLE-GEAR-20261114: the field camera raised takes what is in the hand out of the picture (S47HeldView); it is still held
-	const bool bDrawn = bHere && !(It.State == EState::Held && bHideHand);
+	const bool bDrawn = bHere && !(It.State == EState::Held && (bHideHand || bTooClose));
 	if (C->IsVisible() != bDrawn)
 	{
 		C->SetVisibility(bDrawn, true);
@@ -627,8 +627,9 @@ void FS47Handling::Place(FItem& It, const FVector& Bottom, double YawRad)
 
 void FS47Handling::HideWebMug()
 {
-	if (!M || !M->Web || MugNode < 0 || !M->Web->IsVisible(MugNode)) return;
-	M->Web->SetVisible(MugNode, false);
+	if (!M || !M->Web || MugNode < 0 || M->Web->MugAway()) return;
+	// hidden with its coffee, and its use gone with it (AS47Web::SetMugAway)
+	M->Web->SetMugAway(true);
 	bHidMug = true;
 }
 
@@ -671,16 +672,25 @@ void FS47Handling::Begin(const TSharedPtr<FJsonObject>& Saved)
 void FS47Handling::SaveInto(const TSharedPtr<FJsonObject>& O) const
 {
 	if (!O.IsValid()) return;
-	// the mug: where it is now (in the hand or in the air: where it would come down), only when it is not on the desk where it lives
+	// the mug: where it is now, at SARO only (anywhere else it is back on the desk); in the hand or in the air, where it would come
+	// down (the floor under it); only when it is not on the desk where it lives
 	TOptional<FVector4> At = SavedMug;
 	if (Items.IsValidIndex(CupIndex))
 	{
 		const FItem& It = Items[CupIndex];
-		const FVector Bottom = S47Three::ToThree(It.Loc - FVector(0, 0, HalfUp(It)));
+		const bool bAtSaro = It.Area == TEXT("saro") && (It.State == EState::Rest || (M && M->Web && M->Web->Area() == TEXT("saro")));
+		FVector Bottom = It.Loc - FVector(0, 0, HalfUp(It));
+		if (It.State != EState::Rest)
+		{
+			FHitResult H;
+			if (Trace(H, It.Loc, It.Loc - FVector(0, 0, 400), Query(&It))) Bottom = H.ImpactPoint;
+			else { const double F = FloorUnder(It.Loc); if (FMath::IsFinite(F)) Bottom.Z = F; }
+		}
+		const FVector B3 = S47Three::ToThree(Bottom);
 		const FVector Flat = It.Q.GetAxisX();
 		const double Yaw = -FMath::Atan2(Flat.Y, Flat.X);
 		At.Reset();
-		if (FVector::Dist(It.Loc, It.HomeLoc) > 2.0 || It.State != EState::Rest) At = FVector4(Bottom.X, Bottom.Y, Bottom.Z, Yaw);
+		if (bAtSaro && (FVector::Dist(It.Loc, It.HomeLoc) > 2.0 || It.State != EState::Rest)) At = FVector4(B3.X, B3.Y, B3.Z, Yaw);
 	}
 	if (At) S47J::Set(O, TEXT("mugAt"), TArray<double>{ At->X, At->Y, At->Z, At->W });
 	if (MugPoured >= 0 && Coffee() > 0) S47J::Set(O, TEXT("mugPoured"), MugPoured);
@@ -696,7 +706,7 @@ void FS47Handling::Stop()
 	if (!Live()) { bHidMug = false; return; }
 	for (FItem& It : Items) if (UStaticMeshComponent* C = It.Comp.Get()) { C->SetVisibility(false, true); C->SetCollisionEnabled(ECollisionEnabled::NoCollision); }
 	// a Story night after this has the web's mug on the desk again
-	if (bHidMug && MugNode >= 0) M->Web->SetVisible(MugNode, true);
+	if (bHidMug && MugNode >= 0) M->Web->SetMugAway(false);
 	bHidMug = false;
 }
 
@@ -1117,6 +1127,8 @@ void FS47Handling::StepHeld(FItem& It, double Dt)
 		if (Sweep(H, Eye, Target, FQuat::Identity, FCollisionShape::MakeSphere(FMath::Max(2.0, It.Half.GetMin() * .8)), Q))
 			Target = H.bStartPenetrating ? Eye : H.Location;
 	}
+	// VISIBLE-GEAR-20261114: pressed that close to the eye it is out of the picture (still held), as S47HeldView::Fit has it
+	bTooClose = !bArms && FVector::Dist(Eye, Target) < S47HeldView::MinRoom * 100.0;
 	const double W0 = FollowRate(D.Mass), Zeta = .72;
 	const FVector Acc = (Target - It.Loc) * W0 * W0 - It.Vel * 2 * Zeta * W0;
 	It.Vel += Acc * Dt;
@@ -1163,7 +1175,15 @@ void FS47Handling::Step(double Dt)
 	{
 		const S47HeldView::FFrame View = S47HeldView::Resolve(S47HeldView::Gather(M));
 		bHideHand = Holding() && !View.bHand;
-		if (M->Night && M->Night->Flashlight) M->Night->Flashlight->HoldInView(View.bLamp);
+		if (M->Night && M->Night->Flashlight)
+		{
+			// the lamp's place clear of any wall, or its light at the eye (S47HeldView::Fit)
+			const FS47Cam Cam = FS47Cam::Of(M->Player.Get());
+			FVector LampAt = S47HeldView::At(Cam, S47HeldView::EGear::Lamp, S47HeldView::ESlot::Left);
+			bool bPulled = false;
+			const bool bRoom = S47HeldView::Fit(M, Cam, LampAt, &bPulled);
+			M->Night->Flashlight->HoldInView(View.bLamp, bRoom && !bPulled);
+		}
 	}
 	if (F->Held())
 	{
@@ -1256,13 +1276,12 @@ void FS47Handling::ShowStubs()
 void FS47Handling::PollMug(double Dt)
 {
 	// FS47Fatigue keeps the coffee (its "mug": 0 empty, 1 full, 2 half; filled at the machine, drunk by Use("mug")); it is read here
-	// twice a second, never changed but for a spill (below)
+	// (MugLevel) four times a second, never changed but for a spill (below)
 	MugPoll -= Dt;
 	if (bSpillReset) MugPoll = 0; // (a spill is settled at once)
 	if (MugPoll > 0 || !M->Freeform || !M->Freeform->Fatigue) return;
-	MugPoll = .5;
-	const S47J::FObj Kept = M->Freeform->Fatigue->Save();
-	const int32 Level = FMath::Clamp(S47J::Int(Kept, TEXT("mug"), 0), 0, 2);
+	MugPoll = .25;
+	const int32 Level = FMath::Clamp(M->Freeform->Fatigue->MugLevel(), 0, 2);
 	if (Level > 0 && MugSeen == 0)
 	{
 		// poured at the machine just now: hot, and into the hand (the mug is what it is poured into, wherever it was standing)
@@ -1421,6 +1440,7 @@ void FS47Handling::StepSmoke(double Dt)
 
 void FS47Handling::StepPause(double Dt)
 {
+	if (M->Mode != US47Main::EMode::Play) { PauseStill = 0; bPauseFeet = bLastFeet = false; return; }
 	const AS47Walker* P = M->Player.Get();
 	const FVector Feet = P->Pos;
 	const bool bDriving = M->World && M->World->bDriving;

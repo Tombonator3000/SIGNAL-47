@@ -89,7 +89,7 @@ public:
 	/** VISIBLE-GEAR-20261114 (Tom: no hands, the things themselves show): Freeform tells the lamp each frame that it is held in the
 	 *  picture's lower left (S47HeldView), and whether it is drawn there (bShow: lit, and the walkie not in that hand). The beam then
 	 *  comes from its lens there. Not told for a second (Story, the title): held a little right of the eyes and not drawn, as before. */
-	void HoldInView(bool bShow);
+	void HoldInView(bool bShow, bool bClear = true);
 	/** The lamp is drawn in the picture now. */
 	bool InView() const { return bLampShown; }
 
@@ -123,7 +123,7 @@ private:
 	TArray<TWeakObjectPtr<class UStaticMeshComponent>> Lamp;
 	TWeakObjectPtr<class UMaterialInstanceDynamic> Lens;
 	double InViewAt = -1e9;
-	bool bInView = false, bShowInView = false, bViewNow = false, bLampShown = false;
+	bool bInView = false, bShowInView = false, bViewNow = false, bLampShown = false, bClearInView = true;
 	void MakeLamp();
 	void PoseLamp(const FVector& LensUE, const FVector& Dir, bool bShow, double Glow);
 };

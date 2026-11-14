@@ -692,14 +692,20 @@ void FS47FieldRadio::StepHandView(double Dt)
  if(HoldUp>0)HoldUp=FMath::Max(0.,HoldUp-Dt);
  if(HandParts.IsEmpty()||!M)return;
  const bool bPlay=M->Mode==US47Main::EMode::Play&&M->Player&&!(M->Story&&M->Story->IsCinematic());
- const bool bShow=bPlay&&S47HeldView::Resolve(S47HeldView::Gather(M)).bWalkie;
+ bool bShow=bPlay&&S47HeldView::Resolve(S47HeldView::Gather(M)).bWalkie;
  if(bShow)
  {
   const FS47Cam Cam=FS47Cam::Of(M->Player);
-  double E[16];
-  S47Three::Compose(S47HeldView::At(Cam,S47HeldView::EGear::Walkie,S47HeldView::ESlot::Left),S47HeldView::Turn(Cam,S47HeldView::EGear::Walkie,S47HeldView::ESlot::Left),FVector(1),E);
-  const FTransform Frame=S47Three::MatToUE(E);
-  for(int32 I=0;I<HandParts.Num();++I)if(UStaticMeshComponent* C=HandParts[I].Get())C->SetWorldTransform(HandRel[I]*Frame);
+  // near a wall it comes back toward the eye, and with no room it is not drawn (S47HeldView::Fit)
+  FVector At=S47HeldView::At(Cam,S47HeldView::EGear::Walkie,S47HeldView::ESlot::Left);
+  if(S47HeldView::Fit(M,Cam,At))
+  {
+   double E[16];
+   S47Three::Compose(At,S47HeldView::Turn(Cam,S47HeldView::EGear::Walkie,S47HeldView::ESlot::Left),FVector(1),E);
+   const FTransform Frame=S47Three::MatToUE(E);
+   for(int32 I=0;I<HandParts.Num();++I)if(UStaticMeshComponent* C=HandParts[I].Get())C->SetWorldTransform(HandRel[I]*Frame);
+  }
+  else bShow=false;
  }
  if(bShow!=bHandShown)
  {

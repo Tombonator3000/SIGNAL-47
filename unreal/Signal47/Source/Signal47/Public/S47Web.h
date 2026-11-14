@@ -277,6 +277,10 @@ public:
 	void SetCoffeeLevel(double Y);
 	void DropMug();
 	void ResetMug();
+	/** VISIBLE-GEAR-20261114: Freeform's own mug (S47Handling) stands in for this one: hidden with its coffee, and its use and its
+	 *  parts answer no ray (so that it neither blocks the new one on the desk nor can be drunk unseen). False: as it was. */
+	void SetMugAway(bool bAway);
+	bool MugAway() const { return bMugAway; }
 	TFunction<void(const FVector&)> OnMugShatter; // Unreal position
 	void SetJacketVisible(bool bOn);
 	void SetClock(double Seconds);
@@ -598,6 +602,8 @@ private:
 	struct FMugFall { float T = 0; FVector V; float Spin = 0; int32 Stage = 0; FVector Rot; };
 	TOptional<FMugFall> MugFall;
 	void ApplyCoffee();
+	bool bMugAway = false;
+	TArray<TPair<TWeakObjectPtr<UPrimitiveComponent>, uint8>> MugAwayCollision; // what each answered before it went away
 
 	// the dishes: pointing and the instanced parts that draw them
 	struct FDish { FString Id; double X = 0, Z = 0, Scale = 1, CurAz = 18, CurEl = 48, TgtAz = 18, TgtEl = 48, Slew = 6; bool bRemoteAvailable = true; };
