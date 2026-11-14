@@ -2,6 +2,7 @@
 #include "S47LandWindmill.h"
 #include "S47LandLineShack.h"
 #include "S47LandMine.h"
+#include "S47LandCairn.h"
 #include "S47DirectorCam.h"
 #include "S47DevWaves.h"
 #include "S47CarPaint.h"
@@ -330,6 +331,8 @@ void US47Main::Step(double Dt)
 		S47LandLineShack::Update(this, Dt);
 		// LAND-PLACES-MINE-20261114: the Esperanza mine's model: its seat, its walk boxes and the truck's obstacles.
 		S47LandMine::Update(this, Dt);
+		// LAND-PLACES-CAIRN-20261114: the cairn's model where it stands today (it drifts): its seat, the top stone, the can, the loose stones.
+		S47LandCairn::Update(this, Dt);
 		if (Web && Web->IsLoaded()) S47SaroLegacyCleanup::Build(Web.Get());
 		FS47Rx3Detail::Update(this, Dt);
 		FS47SaroPeriodProps::Update(this, Dt);

@@ -55,10 +55,23 @@ Fronten (døra og det ene vinduet) vender mot vest, mot riksveien og SARO, der l
 | Tally | | blyanttellingen på dørkarmens innside, egen tekstur |
 | Stove, Cot, Table, Shelf, Can, Barrel, Rail | | står |
 
+## Varden (cairnet): deler og hva som driver dem
+
+Samme løype med `cairn` (`Tools/landplaces/cairn/build_cairn.py`, `make_labels.py`, `contact_sheet.py`; `S47_LP_SRC=~/scratch-bm/land-places-20261114/cairn`), import til `/Game/LandPlaces/Cairn`, bilder med `-S47LandPlaceShotTest=cairn` (`-S47LandCairnOff` gir stedet som før). Tørrmurt varde av lys kalkstein og mørk basalt i sju skift med synlige glipper, 1,30 m til toppen av dekksteinen, 1,2 m over foten, på en lav, nedtråkket grusforhøyning. Fronten vender mot SARO-antennene (az 026); modellen bygges mot sør og dreies (Unreal yaw -154). Varden FLYTTER SEG (`FS47Places::Drifts`): modellen står alltid der `FS47Places::Stand` sier, aldri på en lagret plass.
+
+| Del | Origo | Drives av |
+|---|---|---|
+| Stack, Footing, Loose, Post, Tag | vardens midte på bakken | står; settes på høyeste bakke under foten (grunnskiftet går 0,15 m ned); Loose (de åtte løse steinene ved foten) skjules mens ringen fra `cairn_stones` ligger ute |
+| Cap | dekksteinens underside midt på | E (`ff:cairn:top`) løfter den rett opp og setter den ned ved siden av; «Open the can» i panelet løfter den også |
+| Can, CanLabel, Lid | boksens bunn / lokkets underside | vises fra den dagen Reyes-siden (`book_cairn`) er klar; med steinen av er boksen sidens egen bruk (`ff:cairn:can`); lest: lokket lagt løst og skjevt tilbake |
+
+Stolpen står kilt i de øverste skiftene bak dekksteinen («a post in the top»), med en rusten blikkbrikke der stemplet er rustet bort (ikke noe tall, altså ingen 47). Boksens etikett «WINDROW COFFEE» er oppdiktet.
+
 ## Kilder og lisens
 
 - Toms ChatGPT-tekstur `~/scratch-bm/refs/textures-20261112/saro/galvanized.png` (sinkblomst) er underlag for galvanisert stål. Bildet ligger utenfor Git; de bakte kartene ligger som uasset.
 - Poly Haven, CC0: `rusty_metal_02` (rust), `rusty_metal_05` (støpejern), `wood_planks_grey` (plattform), `rough_concrete` og `dirty_concrete` (pirer og såle). Lastet ned til `<src>/dl/polyhaven`; brukt som underlag i bakte atlas.
 - Linjehytta: Toms ChatGPT-tekstur `~/scratch-bm/refs/textures-20261112/farm/barn_wood.png` (bordkledning) og `saro/galvanized.png`; Poly Haven CC0 `rusty_metal_sheet` (taket), `rusty_metal_02`, `rusty_metal_05`, `wood_planks_grey` (gulv, bord, hylle, stang), `rough_concrete` og `dirty_concrete` (steinene), kopiert fra vindmøllas nedlasting til `<src>/dl/polyhaven`. Etiketter med prosjektets egne skrifter (Liberation Serif, Oswald, Reenie Beanie): «CALICHE FEED & SEED» 1971 (byens egen oppdiktede butikk), blyanttellingen, Reyes-siden.
+- Varden: Poly Haven CC0 `rough_concrete` og `dirty_concrete` (steinflatene under nodene for kalkstein og basalt), `wood_planks_grey` (stolpen), `rusty_metal_02`/`rusty_metal_05` (boksen), fra vindmøllas nedlasting; Toms `substation/gravel.png` (grusen) og `saro/galvanized.png`. Etikett med Oswald.
 - Skrifter: prosjektets egne (Oswald, Reenie Beanie). Ingen ekte merker; vingen sier «BACA LEASE NO. 2», nesten borte.
 - Referansepakken er laget med ChatGPTs bildeverktøy etter Toms brief og er bare brukt som forelegg for form og farge. Ingen Cosmos-deler.
