@@ -139,7 +139,7 @@ Repoets hoveddokumenter og Big Night-koden ble lest gjennom GitHub i denne samta
 
 Big Night-koden har et planlagt natt-/timeforløp. STATUS beskriver ukevis åpning og spredning over 30 døgn. DECISIONS inneholder både tidligere tidsregler og avgrensning til én nattlig utpeking. Disse må avstemmes mot Toms nyere retning ved implementering.
 
-Claude oppgir at katalogene i unreal/Narrative/Freeform/events.json og unreal/Signal47/Content/Director/director.json fortsatt har randomiserte hendelser, men at signalenes feltkobling er begrenset. Han peker på FF-RESEARCH-03 og SIGNAL-EXT-02 til 08 som åpne arbeider. Disse opplysningene er overlevert i samtalen og må kontrolleres mot aktuell kode før endringer.
+Claude oppgir at katalogene i unreal/Narrative/Freeform/events.json og Content/Director/director.json fortsatt har randomiserte hendelser, men at signalenes feltkobling er begrenset. Han peker på FF-RESEARCH-03 og SIGNAL-EXT-02 til 08 som åpne arbeider. Disse opplysningene er overlevert i samtalen og må kontrolleres mot aktuell kode før endringer.
 
 Gjenbruk dagens Director, peilinger, kamera/fotolab, feltlogger, saksmotor, originale bevis og lagring. Utvid koblingen mellom dem. Ingen full omskriving er forutsatt.
 
