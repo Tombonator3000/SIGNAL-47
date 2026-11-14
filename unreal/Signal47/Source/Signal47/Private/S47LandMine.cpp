@@ -176,6 +176,9 @@ namespace S47LandMineLocal
    C->SetMaterial(0,Hill);
    if(UMaterialInstanceDynamic* D=C->CreateAndSetMaterialInstanceDynamic(0))Mine.Clips.Add(D);
   }
+  // round 5: the spoil heaps in the same material as the hill (one atlas, MineHill): the hill's and the mountain's ochre, not round 3's grey
+  for(const TCHAR* Heap:{TEXT("HeapN"),TEXT("HeapS")})
+   if(auto* C=Mine.Comp[IndexOf(Heap)].Get())for(int32 Slot=0;Slot<FMath::Max(1,C->GetNumMaterials());++Slot)C->SetMaterial(Slot,Hill);
   Mine.bCave=true;
   UE_LOG(LogS47LandMine,Display,TEXT("S47: land mine: the mountain and the mine inside it drawn from /Game/Rocket/MineCave (%d pieces, %d clipped)"),CaveCount,Mine.Clips.Num());
   return true;
@@ -218,11 +221,32 @@ namespace S47LandMineLocal
   UE_LOG(LogS47LandMine,Display,TEXT("S47: land mine: the Esperanza mine drawn from /Game/LandPlaces/Mine (%d of %d meshes)"),Present(),PieceCount);
   return true;
  }
+ double RampF(double Y){return FMath::Clamp((Y-CaveRampY0)/(CaveRampY1-CaveRampY0),0.,1.);}
+ double LiftAt(double Y){return Mine.Lift*RampF(Y);}
+ // Round 5: the floor's own points, model metres (every floor piece of the table and the winze's hole, Step apart, edges included):
+ // where the land must stay under the floor (Fn(X, Y, bWinze)). Seat, SeatCave and Audit ask the same points.
+ void ForCaveFloor(double Step,TFunctionRef<void(double,double,bool)> Fn)
+ {
+  const auto Grid=[&](double X0,double X1,double Y0,double Y1,bool bWinze)
+  {
+   if(X1<=X0||Y1<=Y0)return;
+   const int32 Nx=FMath::Max(1,FMath::CeilToInt((X1-X0)/Step)),Ny=FMath::Max(1,FMath::CeilToInt((Y1-Y0)/Step));
+   for(int32 J=0;J<=Ny;++J)for(int32 I=0;I<=Nx;++I)Fn(X0+(X1-X0)*I/Nx,Y0+(Y1-Y0)*J/Ny,bWinze);
+  };
+  for(const FCavePiece& P:CavePieces)if(P.Flags&CaveFloor)Grid(P.BX0+.02,P.BX1-.02,FMath::Max(P.BY0,P0+.3)+.02,P.BY1-.02,false);
+  Grid(CaveWinzeX0,CaveWinzeX1,CaveWinzeY0,CaveWinzeY1,true);
+ }
+ // what the floor (or the winze's black, CaveWinzeTop-.1 under it) must stand over the PLANNED land: the drawn land's triangles stand
+ // up to some 6 cm over it in the hollows (round 4: 1 cm through the floor with 5 cm asked), and the audit asks 2 cm of the drawn
+ inline constexpr double CaveFloorMargin=.12;
+ double CaveUnder(bool bWinze){return CaveFloorMargin+(bWinze?.1-CaveWinzeTop:0.);}
  // Every piece on its ground. Ground: metres over the place's own height at a place offset (x east, z south).
  void Seat(TFunctionRef<double(double,double)> Ground)
  {
   double Hi=-1e9;
   for(int32 K=0;K<int32(UE_ARRAY_COUNT(SeatProbes));++K){const FVector2D O=PlaceOff(SeatProbes[K].X,SeatProbes[K].Y);Mine.SeatLand[K]=Ground(O.X,O.Y);Hi=FMath::Max(Hi,Mine.SeatLand[K]);}
+  // round 5: in the mountain the drift's floor before its ramp lies on the sill too: the land under all of it, not only the adit's
+  if(Mine.bCave)ForCaveFloor(.25,[&](double X,double Y,bool bWinze){if(RampF(Y)>0)return;const FVector2D O=PlaceOff(X,Y);Hi=FMath::Max(Hi,Ground(O.X,O.Y)+CaveUnder(bWinze)-RootLift);});
   Mine.RootUp=Hi+RootLift;
   for(int32 K=0;K<int32(UE_ARRAY_COUNT(RimProbes));++K){const FVector2D O=PlaceOff(RimProbes[K].X,RimProbes[K].Y);Mine.RimLand[K]=Ground(O.X,O.Y);}
   for(int32 K=0;K<PieceCount;++K)
@@ -245,26 +269,24 @@ namespace S47LandMineLocal
  }
  // round 3's short drift: its walls' and the plank's boxes, not there when the long drift is drawn
  bool RoundThreeDrift(const FBlock& B){const FString W(B.What);return W.StartsWith(TEXT("the adit's"))||W.StartsWith(TEXT("the plank"));}
- double LiftAt(double Y){return Mine.Lift*FMath::Clamp((Y-CaveRampY0)/(CaveRampY1-CaveRampY0),0.,1.);}
  // Round 4, each piece on its seat: the mountain's blocks on the lowest land under them and CaveSink further down (no foot in the
  // air on a slope); the drift and the room on the sill, lifted past the ramp as far as the land under the room asks (its floor
  // 5 cm over the land, the winze's black 10 cm over it); the clip boxes in the world, for the rock's and the hill's materials.
  void SeatCave(TFunctionRef<double(double,double)> Ground)
  {
   if(!Mine.bCave)return;
-  // the lift: the land under the drift past the ramp and under the room, against the floor that the sill gives
-  double Need=-1e9;
-  for(double Y=CaveRampY0;Y<=CaveRoomY1+.35;Y+=.75)
+  // the lift: every floor point past the ramp's start, as the ramp lifts it (a point at Y rises RampF(Y) of the whole). Round 4 asked
+  // the full lift at points on the ramp itself (and only every 0.75 m): the land stood 1 cm through the floor there.
+  double Need=0;
+  ForCaveFloor(.25,[&](double X,double Y,bool bWinze)
   {
-   const bool bRoom=Y>=CaveRoomY0-.1;
-   for(double X=bRoom?CaveRoomX0-1.9:-CaveShellX;X<=(bRoom?CaveRoomX1+.35:CaveShellX)+.01;X+=bRoom?.8:CaveShellX)
-   {
-    const FVector2D O=PlaceOff(X,Y);
-    const bool bWinze=X>=CaveWinzeX0-.1&&X<=CaveWinzeX1+.1&&Y>=CaveWinzeY0-.1&&Y<=CaveWinzeY1+.1;
-    Need=FMath::Max(Need,Ground(O.X,O.Y)+(bWinze?-CaveWinzeTop+.1:.05)-Mine.RootUp);
-   }
-  }
-  Mine.Lift=FMath::Max(0.,Need);
+   const double F=RampF(Y);if(F<=0)return;
+   const FVector2D O=PlaceOff(X,Y);
+   const double Want=Ground(O.X,O.Y)+CaveUnder(bWinze)-Mine.RootUp;
+   if(Want>0)Need=FMath::Max(Need,Want/F);
+  });
+  if(Need>3.){UE_LOG(LogS47LandMine,Warning,TEXT("S47: land mine: the land under the drift asks a lift of %.2f m; held at 3 m"),Need);Need=3.;}
+  Mine.Lift=Need;
   const double Tilt=FMath::RadiansToDegrees(FMath::Atan2(Mine.Lift,CaveRampY1-CaveRampY0));
   for(int32 K=0;K<CaveCount&&K<Mine.CaveComp.Num();++K)
   {
@@ -549,15 +571,15 @@ bool Audit(US47Main* M,TArray<FString>& Lines,bool bTrace)
     }
    }
    Say(Probed>0&&Deepest>=.3,FString::Printf(TEXT("the mountain's blocks reach at least 0.3 m into the drawn land under every corner (the least %.2f m, %s; %d probes)"),Deepest,*FPackageName::GetShortName(At),Probed));
-   // inside: the drawn land under the floor everywhere, and well under the winze's black
-   double Under=1e9;int32 Found=0;
-   for(double Y=P0+.3;Y<=CaveRoomY1;Y+=.5)for(double X=(Y<CaveRoomY0?-.8:CaveRoomX0);X<=(Y<CaveRoomY0?.8:CaveRoomX1)+.01;X+=.4)
+   // inside: the drawn land under the floor everywhere (every floor piece, 0.3 m apart), and well under the winze's black
+   double Under=1e9,AtX=0,AtY=0,AtG=0;int32 Found=0;
+   ForCaveFloor(.3,[&](double X,double Y,bool bWinze)
    {
-    const double G=Land(X,Y);if(FMath::IsNaN(G))continue;
-    const bool bWinze=X>=CaveWinzeX0&&X<=CaveWinzeX1&&Y>=CaveWinzeY0&&Y<=CaveWinzeY1;
+    const double G=Land(X,Y);if(FMath::IsNaN(G))return;
     const double Floor=Mine.RootUp+LiftAt(Y)+(bWinze?CaveWinzeTop-.1:0.);
-    ++Found;Under=FMath::Min(Under,Floor-G);
-   }
+    ++Found;if(Floor-G<Under){Under=Floor-G;AtX=X;AtY=Y;AtG=G;}
+   });
+   Lines.Add(FString::Printf(TEXT("     land mine: inside, the drawn land comes nearest the floor at model %.2f %.2f: land %.3f, floor %.3f (sill %.3f, lift %.3f)"),AtX,AtY,AtG,AtG+Under,Mine.RootUp,Mine.Lift));
    Say(Found>0&&Under>=.02,FString::Printf(TEXT("the drawn land stays under the drift's and the room's floor and under the winze's black (at least %.2f m, %d probes)"),Under,Found));
   }
  }

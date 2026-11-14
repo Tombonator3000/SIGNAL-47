@@ -58,14 +58,14 @@ MESHES = {
  'Lantern': '/Game/Rocket/MineCave/AbandonedVillage/SM_Lantern',
  'Post': '/Game/Rocket/MineCave/SpanishCottage/SM_Beam_Round_A', 'Log': '/Game/Rocket/MineCave/SpanishCottage/SM_Beam_Round_B',
  'Beam': '/Game/Rocket/MineCave/SpanishCottage/SM_Beam_A', 'Bar': '/Game/Rocket/MineCave/SpanishCottage/SM_Beam_H',
- 'Tie': '/Game/Rocket/MineCave/SpanishCottage/SM_Beam_C',
+ 'Tie': '/Game/Rocket/MineCave/SpanishCottage/SM_Beam_C', 'Board': '/Game/Rocket/MineCave/SpanishCottage/SM_Beam_D',
  'Car': '/Game/LandPlaces/Mine/SM_LP_Mine_Car', 'Stack': '/Game/LandPlaces/Mine/SM_LP_Mine_Stack',
 }
 SURVEY_NAME = {'Cliff03': 'SM_Cliff_03', 'Cliff02': 'SM_Cliff_02', 'Cliff01': 'SM_Cliff_01', 'Rock': 'SM_Rock', 'Basalt': 'SM_BasaltCliff01',
                'Slab': 'SM_BasaltRock01', 'Pebbles': 'SM_BasaltPebbles01', 'Planks': 'SM_Wood_Planks_01_SetA', 'Shovel': 'SM_Shovel',
-               'Lantern': 'SM_Lantern', 'Post': 'SM_Beam_Round_A', 'Log': 'SM_Beam_Round_B', 'Beam': 'SM_Beam_A', 'Bar': 'SM_Beam_H', 'Tie': 'SM_Beam_C'}
+               'Lantern': 'SM_Lantern', 'Post': 'SM_Beam_Round_A', 'Log': 'SM_Beam_Round_B', 'Beam': 'SM_Beam_A', 'Bar': 'SM_Beam_H', 'Tie': 'SM_Beam_C', 'Board': 'SM_Beam_D'}
 MATS = {'': '', 'floor': '/Game/Rocket/MineCave/S47/M_MineCave_Floor', 'black': '/Game/Rocket/MineCave/S47/M_MineCave_Black',
-        'rust': '/Game/Rocket/MineCave/S47/M_MineCave_Rust'}
+        'rust': '/Game/Rocket/MineCave/S47/M_MineCave_Rust', 'rockin': '/Game/Rocket/MineCave/S47/M_MineCave_RockIn'}
 GROUPS = {'ext': 0, 'in': 1, 'ramp': 2}   # ext: on its own lowest ground, Sink down; in: on the sill (+ Lift past the ramp); ramp: tilted with it
 # Flags
 SOLID, SHADOW, USE, FLOOR = 1, 2, 4, 8
@@ -152,42 +152,82 @@ def segs(y0, y1):
 
 # ---------------------------------------------------------------- the mountain (outside)
 rnd = random.Random(1986)
-put('Cliff03', 0.5, 13.6, 0.0, yaw=0, s=0.62, group='ext', flags=SOLID | SHADOW | USE, note='the mountain: the main face behind the hill')
-put('Cliff02', -14.5, 12.5, 0.0, yaw=24, s=0.85, group='ext', flags=SOLID | SHADOW | USE, note='the west shoulder')
-put('Cliff02', 15.5, 14.0, 0.0, yaw=-160, s=0.8, group='ext', flags=SOLID | SHADOW | USE, note='the east shoulder')
-put('Basalt', -2.0, 30.0, 6.0, yaw=180, s=0.62, group='ext', flags=SOLID | SHADOW | USE, note='the ridge behind')
-put('Basalt', -24.0, 22.0, 3.5, yaw=70, s=0.45, group='ext', flags=SOLID | SHADOW | USE, note='the west end')
-put('Cliff01', -10.5, 6.6, 0.0, yaw=8, s=0.75, group='ext', flags=SOLID | SHADOW | USE, note='a ledge at the foot, west')
-put('Cliff01', 12.5, 7.4, 0.0, yaw=-6, s=0.7, group='ext', flags=SOLID | SHADOW | USE, note='a ledge at the foot, east')
-for i, (x, y, sc, yw) in enumerate(((-6.4, 5.2, 0.24, 30), (8.2, 6.2, 0.2, -50), (-17.5, 6.0, 0.22, 110), (20.0, 8.0, 0.2, 10))):
-    put('Slab', x, y, 0.0, yaw=yw, roll=rnd.uniform(-8, 8), s=sc, group='ext', flags=SOLID | SHADOW | USE, note='a fallen block')
-for i in range(14):
-    x = rnd.choice((-1, 1)) * rnd.uniform(5.5, 22.0)
-    y = 4.6 + rnd.uniform(0.0, 3.5) + max(0.0, abs(x) - 12.0) * 0.25
-    if math.hypot(x - TAG[0], y - TAG[1]) < 3.0:
+# Round 5 (hovedøkten: «fra 120 m en lys kloss på 24 m»): a mesa's edge some 110 m wide and 30-35 m high, in depth: the main face over
+# the portal, a second, higher basalt rim behind it (the top uneven), two lower faces beside the main one, shoulders falling away to
+# both sides, ledges and fallen blocks at the foot and a talus apron. ext pieces: z is over the lowest ground under them minus SINK.
+EXT = SOLID | SHADOW | USE
+lb = bounds('Basalt')
+def basalt(x, y, sc, yaw, note, under=1.0):
+    """The basalt cliff stands on its own z = 0 with 8.3 m (unscaled) of foot below: its foot goes `under` metres under the sink."""
+    put('Basalt', x, y, -lb[0][2] * sc - under, yaw=yaw, s=sc, group='ext', flags=EXT, note=note)
+put('Cliff03', 0.5, 16.5, 0.0, yaw=0, s=0.88, group='ext', flags=EXT, note='the mountain: the main face behind the hill')
+put('Cliff03', -23.0, 24.0, 0.0, yaw=18, s=0.70, group='ext', flags=EXT, note='the west face, set back')
+put('Cliff03', 25.0, 25.0, 0.0, yaw=-24, s=0.62, group='ext', flags=EXT, note='the east face, set back')
+basalt(-12.0, 44.0, 1.15, 180, 'the rim behind, west')
+basalt(24.0, 40.0, 1.0, 160, 'the rim behind, east')
+basalt(-44.0, 30.0, 0.8, 70, 'the west end')
+basalt(46.0, 32.0, 0.7, -110, 'the east end')
+put('Cliff02', -36.0, 13.0, 0.0, yaw=30, s=1.2, group='ext', flags=EXT, note='the west shoulder')
+put('Cliff02', 38.0, 14.0, 0.0, yaw=-150, s=1.1, group='ext', flags=EXT, note='the east shoulder')
+put('Cliff02', -52.0, 11.0, 0.0, yaw=50, s=0.75, group='ext', flags=EXT, note='the west shoulder, falling away')
+put('Cliff02', 54.0, 12.0, 0.0, yaw=-130, s=0.7, group='ext', flags=EXT, note='the east shoulder, falling away')
+for x, y, sc, yw, side in ((-13.0, 8.5, 1.0, 8, 'west'), (13.5, 9.0, 0.95, -6, 'east'), (-28.0, 7.5, 1.15, 15, 'west'), (30.0, 8.0, 1.1, -12, 'east'),
+                           (-45.0, 7.0, 0.9, 30, 'west'), (46.0, 8.0, 0.85, -30, 'east')):
+    put('Cliff01', x, y, 0.0, yaw=yw, s=sc, group='ext', flags=EXT, note='a ledge at the foot, %s %d' % (side, abs(x)))
+for x, y, sc, yw in ((-6.4, 5.2, 0.24, 30), (8.2, 6.2, 0.2, -50), (-19.5, 5.8, 0.22, 110), (21.0, 6.5, 0.2, 10),
+                     (-33.0, 5.5, 0.26, 70), (35.0, 6.0, 0.24, -20), (-48.0, 6.0, 0.2, 140), (50.0, 6.8, 0.22, 35)):
+    put('Slab', x, y, 0.0, yaw=yw, roll=rnd.uniform(-8, 8), s=sc, group='ext', flags=EXT, note='a fallen block')
+n_talus = 0
+while n_talus < 44:
+    x = rnd.choice((-1, 1)) * rnd.uniform(5.5, 56.0)
+    y = 4.4 + rnd.uniform(0.0, 4.0) + max(0.0, abs(x) - 12.0) * 0.06
+    if math.hypot(x - TAG[0], y - TAG[1]) < 3.0 or math.hypot(x - F10[0], y - F10[1]) < 3.0:
         continue
-    put('Rock', x, y, 0.0, yaw=rnd.uniform(0, 360), pitch=rnd.uniform(-12, 12), s=rnd.uniform(0.45, 0.9), group='ext', flags=SOLID | SHADOW, note='talus')
+    put('Rock', x, y, 0.0, yaw=rnd.uniform(0, 360), pitch=rnd.uniform(-12, 12), s=rnd.uniform(0.4, 1.3), group='ext', flags=SOLID | SHADOW, note='talus')
+    n_talus += 1
 
 # ---------------------------------------------------------------- the drift
 for a, b, g in segs(DRIFT_Y0 - 0.3, DRIFT_Y1 + 0.3):
     cube(-SHELL_X, SHELL_X, a, b, -0.30, 0.0, 'floor', g, SOLID | SHADOW | FLOOR, 'the drift floor')
-    cube(-SHELL_X - SHELL_T, -SHELL_X, a, b, -0.35, SHELL_TOP + 0.02, 'black', g, SHADOW, 'shell west')
-    cube(SHELL_X, SHELL_X + SHELL_T, a, b, -0.35, SHELL_TOP + 0.02, 'black', g, SHADOW, 'shell east')
-    cube(-SHELL_X - SHELL_T, SHELL_X + SHELL_T, a, b, SHELL_TOP, SHELL_TOP + SHELL_T, 'black', g, SHADOW, 'shell roof')
-pl = bounds('Planks')
-plank_len = pl[1][0] - pl[0][0]
-for a_, b_, g in segs(DRIFT_Y0, TIMBER_END):   # the lagging in lengths that end at the ramp's ends (flat, tilted, lifted)
-    y = a_
-    while y < b_ - 0.05:
-        ln = min(plank_len * 0.98, b_ - y)
-        sl = ln / plank_len
-        hz = POST_TOP / (pl[1][2] - pl[0][2])
-        # walls: the panel stood on edge, its length (own x) along the drift, its face (own y) across
-        put('Planks', -LAG_X, y, -0.02, axes=((0, 1, 0), (-1, 0, 0), (0, 0, 1)), s=(sl, 0.4, hz), group=g, note='lagging west')
-        put('Planks', LAG_X, y, -0.02, axes=((0, 1, 0), (-1, 0, 0), (0, 0, 1)), s=(sl, 0.4, hz), group=g, note='lagging east')
-        # the roof: laid flat over the caps, its length along the drift, its height (own z) across from west to east, its face down
-        put('Planks', -1.2, y, ROOF_Z, axes=((0, 1, 0), (0, 0, 1), (1, 0, 0)), s=(sl, 0.4, 2.4 / (pl[1][2] - pl[0][2])), group=g, note='roof lagging')
-        y += ln
+    # round 5: the drift's shell is bare rock where the lagging gapes (still opaque and light-tight; only the room's stays black)
+    cube(-SHELL_X - SHELL_T, -SHELL_X, a, b, -0.35, SHELL_TOP + 0.02, 'rockin', g, SHADOW, 'shell west, rock')
+    cube(SHELL_X, SHELL_X + SHELL_T, a, b, -0.35, SHELL_TOP + 0.02, 'rockin', g, SHADOW, 'shell east, rock')
+    cube(-SHELL_X - SHELL_T, SHELL_X + SHELL_T, a, b, SHELL_TOP, SHELL_TOP + SHELL_T, 'rockin', g, SHADOW, 'shell roof, rock')
+# Round 5: the lagging as single rough boards (Spanish Cottage SM_Beam_D, our dark timber) with gaps between them, some gone, two
+# stretches where the lower boards fell out and the rock shows (round 4: one plank panel a wall and one laid flat as the roof).
+bd = bounds('Board')
+BOARD_L, BOARD_W, BOARD_T = bd[1][1] - bd[0][1], bd[1][0] - bd[0][0], bd[1][2] - bd[0][2]
+WALL_IN, ROOF_IN = 1.0, CAP_Z + 0.09              # the boards' inner face on the walls (x), their underside on the caps (z)
+BARE = {(-1, 1): (0.0, 1.15), (1, 3): (0.55, 1.5)}  # (side, stretch): the lower boards gone between these heights, rock behind
+stretches = [(DRIFT_Y0, 3.5), (3.5, RAMP_Y0), (RAMP_Y0, RAMP_Y1), (RAMP_Y1, TIMBER_END)]
+for k, (a_, b_) in enumerate(stretches):
+    g = 'ramp' if (a_, b_) == (RAMP_Y0, RAMP_Y1) else 'in'
+    ln = (b_ - a_) * 0.985
+    ym = (a_ + b_) / 2
+    for side in (-1, 1):
+        z = 0.03
+        bare = BARE.get((side, k))
+        while z < POST_TOP - 0.05:
+            w = rnd.uniform(0.17, 0.24)
+            if not (bare and bare[0] - 0.05 < z + w / 2 < bare[1]) and rnd.random() > 0.08:
+                # on edge: its length along the drift, its width up, its thickness out into the wall
+                ax = ((0, 0, 1), (0, 1, 0), (-1, 0, 0)) if side < 0 else ((0, 0, 1), (0, -1, 0), (1, 0, 0))   # (own z, the thickness, into the rock)
+                put('Board', side * (WALL_IN + rnd.uniform(-0.015, 0.02)), ym + rnd.uniform(-0.04, 0.04), z + w / 2, axes=ax,
+                    s=(w / BOARD_W, ln / BOARD_L * rnd.uniform(0.96, 1.0), 0.065 / BOARD_T), group=g, note='lagging %s' % ('west' if side < 0 else 'east'))
+            z += w + rnd.uniform(0.015, 0.065)
+        if bare:   # the rock that came through, and a board or two fallen to the floor below it
+            put('Rock', side * (SHELL_X + 0.12), ym, -0.2 + bare[0], yaw=rnd.choice((0, 180)) + rnd.uniform(-12, 12), s=(0.42, 0.5, 0.42), note='rock through the lagging')
+            for f in range(2):
+                put('Board', side * rnd.uniform(0.7, 0.85), ym + rnd.uniform(-0.6, 0.6), 0.01 + 0.07 * f, yaw=rnd.uniform(-8, 8), roll=side * rnd.uniform(4, 12),
+                    s=(0.2 / BOARD_W, ln * rnd.uniform(0.5, 0.8) / BOARD_L, 0.065 / BOARD_T), group=g, flags=SHADOW, note='a lagging board fallen')
+    # the roof: boards along the drift over the caps, side by side with gaps, a few gone (the rock roof shows)
+    x = -SHELL_X + 0.03
+    while x < SHELL_X - 0.12:
+        w = rnd.uniform(0.13, 0.2)
+        if rnd.random() > 0.1:
+            put('Board', x + w / 2, ym + rnd.uniform(-0.05, 0.05), ROOF_IN + rnd.uniform(0.0, 0.012), pitch=rnd.uniform(-2.5, 2.5), roll=rnd.uniform(-0.5, 0.5),
+                s=(w / BOARD_W, ln / BOARD_L * rnd.uniform(0.95, 1.0), 0.06 / BOARD_T), group=g, note='roof lagging')
+        x += w + rnd.uniform(0.02, 0.07)
 po, lo_ = bounds('Post'), bounds('Log')
 post_h = po[1][2] - po[0][2]
 log_l = lo_[1][2] - lo_[0][2]

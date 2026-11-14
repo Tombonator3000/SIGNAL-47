@@ -15,6 +15,15 @@ WORK = Path(os.path.expanduser(os.environ.get('S47_CAVE_WORK', '~/scratch-bm/lan
 WORK.mkdir(parents=True, exist_ok=True)
 ue = Path.home() / '.local/opt/UnrealEngine-5.8.4/Engine/Binaries/Linux/UnrealEditor-Cmd'
 log = WORK / ('cave-%s.log' % stage)
+# round 5: the materials stage takes the textures' measured means itself (cave_means.py on the survey's export) unless S47_CAVE_TINTS is
+# given; the target colours are cave_import.py's own (a *_target key in S47_CAVE_TINTS would override them: said out loud)
+if stage == 'materials' and not os.environ.get('S47_CAVE_TINTS'):
+    import subprocess
+    out = subprocess.run([sys.executable, '-I', str(HERE / 'cave_means.py'), str(WORK / 'export')], capture_output=True, text=True, check=True).stdout
+    os.environ['S47_CAVE_TINTS'] = out.strip().splitlines()[-1]
+if stage == 'materials':
+    t = json.loads(os.environ['S47_CAVE_TINTS'])
+    print('tints: means of', sorted(k for k in t if not k.endswith('_target')), '; targets overridden:', sorted(k for k in t if k.endswith('_target')) or 'none')
 with HeavyReservation('Mine cave ' + stage) as l:
     env = os.environ.copy(); env.update(l.environment()); env['S47_CAVE_STAGE'] = stage; env['S47_CAVE_WORK'] = str(WORK); os.environ.update(env)
     r = run_owned([str(ue), str(PROJECT / 'Signal47.uproject'), '-run=pythonscript', '-script=' + str(HERE / 'cave_import.py'), '-unattended', '-nullrhi', '-nosplash', '-NoSound'],

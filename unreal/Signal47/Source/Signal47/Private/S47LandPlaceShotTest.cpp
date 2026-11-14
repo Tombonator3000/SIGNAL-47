@@ -68,9 +68,10 @@ namespace S47LandPlaceShotLocal
   {TEXT("mine-c6-hill-from-the-south"),0,-2.5,10,-3.,1.8,0,70,0,1},
   {TEXT("mine-c7-from-reyes-tag"),0,-3.5,-4.5,-.8,1.2,0,70,0,0},
   // runde 4, only with the mountain (When 3; Pose 4: the flashlight on). Model (x, y in) is place (-y, -x): the drift runs west.
-  {TEXT("mine-m0040-mountain"),40,0,0,-12,8,0,70,0,3},
-  {TEXT("mine-m0120-mountain"),120,0,0,-12,7,0,50,0,3},
-  {TEXT("mine-m0300-mountain"),300,0,0,-12,7,0,40,0,3},
+  // (runde 5: the mountain 110 m wide and 30-35 m high: the targets higher and further in, the near one wider)
+  {TEXT("mine-m0040-mountain"),40,0,0,-16,13,0,80,0,3},
+  {TEXT("mine-m0120-mountain"),120,0,0,-18,10,0,55,0,3},
+  {TEXT("mine-m0300-mountain"),300,0,0,-18,9,0,40,0,3},
   {TEXT("mine-i1-into-the-drift-lamp"),0,-2,0,-14,1.2,0,70,4,3},
   {TEXT("mine-i2-drift-out-to-the-mouth"),0,-13,0,0,1.3,0,70,0,3},
   {TEXT("mine-i3-room-lamp"),0,-15.8,.2,-21.5,1.,-.5,75,4,3},

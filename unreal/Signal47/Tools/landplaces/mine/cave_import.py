@@ -79,7 +79,11 @@ def kind_of(t):
     comp = t.get_editor_property('compression_settings')
     if comp == unreal.TextureCompressionSettings.TC_NORMALMAP:
         return ST.SAMPLERTYPE_NORMAL
-    if comp == unreal.TextureCompressionSettings.TC_MASKS or not t.get_editor_property('srgb'):
+    if comp == unreal.TextureCompressionSettings.TC_MASKS:
+        # round 5: Masks, not Linear Color (round 4: M_MineCave_Timber/Planks/Rust/Shovel/Lantern would not compile in the game,
+        # «Sampler type is Linear Color, should be Masks»: the engine's default checker on every plank, post and rail)
+        return ST.SAMPLERTYPE_MASKS
+    if not t.get_editor_property('srgb'):
         return ST.SAMPLERTYPE_LINEAR_COLOR
     return ST.SAMPLERTYPE_COLOR
 
@@ -203,6 +207,96 @@ def triplanar(mat, t, size_cm, x, y, kind):
     return acc
 
 
+def triplanar_normal(mat, t, size_cm, x, y, strength=1.0):
+    """The same box projection for the normal map, as a WORLD-space normal (the material's tangent_space_normal off): each face's
+    tangent-space xy laid along that face's two world axes, weighted, added to the vertex normal and normalised (a UDN blend). Round 4
+    had no normal on the rock at all: flat faces near to."""
+    wp = expr(mat, unreal.MaterialExpressionWorldPosition, x - 900, y)
+    sc = expr(mat, unreal.MaterialExpressionDivide, x - 750, y, const_b=size_cm)
+    link(mat, wp, '', sc, 'A', 'n world scale')
+    vn = expr(mat, unreal.MaterialExpressionVertexNormalWS, x - 900, y + 500)
+    ab = expr(mat, unreal.MaterialExpressionAbs, x - 750, y + 500)
+    link(mat, vn, '', ab, '', 'n abs')
+    pw = expr(mat, unreal.MaterialExpressionPower, x - 600, y + 500, const_exponent=6.0)
+    link(mat, ab, '', pw, 'Base', 'n sharpen')
+    total = expr(mat, unreal.MaterialExpressionDotProduct, x - 450, y + 560)
+    one3 = expr(mat, unreal.MaterialExpressionConstant3Vector, x - 600, y + 600, constant=unreal.LinearColor(1, 1, 1, 1))
+    link(mat, pw, '', total, 'A', 'n sum a')
+    link(mat, one3, '', total, 'B', 'n sum b')
+    wts = expr(mat, unreal.MaterialExpressionDivide, x - 300, y + 500)
+    link(mat, pw, '', wts, 'A', 'n weights a')
+    link(mat, total, '', wts, 'B', 'n weights b')
+    zero = expr(mat, unreal.MaterialExpressionConstant, x - 400, y + 700, r=0.0)
+    acc = vn
+    for i, mask in enumerate(((False, True, True), (True, False, True), (True, True, False))):   # X face: YZ, Y face: XZ, Z face: XY
+        cm = expr(mat, unreal.MaterialExpressionComponentMask, x - 600, y + i * 160, r=mask[0], g=mask[1], b=mask[2], a=False)
+        link(mat, sc, '', cm, '', 'n mask %d' % i)
+        smp = expr(mat, unreal.MaterialExpressionTextureSample, x - 400, y + i * 160, texture=t, sampler_type=ST.SAMPLERTYPE_NORMAL)
+        link(mat, cm, '', smp, 'UVs', 'n uv %d' % i)
+        if i == 0:      # (0, u, v)
+            v3 = expr(mat, unreal.MaterialExpressionAppendVector, x - 200, y + i * 160)
+            link(mat, zero, '', v3, 'A', 'n x0')
+            rg = expr(mat, unreal.MaterialExpressionComponentMask, x - 300, y + i * 160, r=True, g=True, b=False, a=False)
+            link(mat, smp, 'RGB', rg, '', 'n x rg')
+            link(mat, rg, '', v3, 'B', 'n x1')
+        elif i == 1:    # (u, 0, v)
+            a2 = expr(mat, unreal.MaterialExpressionAppendVector, x - 250, y + i * 160)
+            link(mat, smp, 'R', a2, 'A', 'n y0')
+            link(mat, zero, '', a2, 'B', 'n y1')
+            v3 = expr(mat, unreal.MaterialExpressionAppendVector, x - 150, y + i * 160)
+            link(mat, a2, '', v3, 'A', 'n y2')
+            link(mat, smp, 'G', v3, 'B', 'n y3')
+        else:           # (u, v, 0)
+            rg = expr(mat, unreal.MaterialExpressionComponentMask, x - 300, y + i * 160, r=True, g=True, b=False, a=False)
+            link(mat, smp, 'RGB', rg, '', 'n z rg')
+            v3 = expr(mat, unreal.MaterialExpressionAppendVector, x - 200, y + i * 160)
+            link(mat, rg, '', v3, 'A', 'n z0')
+            link(mat, zero, '', v3, 'B', 'n z1')
+        wi = expr(mat, unreal.MaterialExpressionComponentMask, x - 150, y + 500 + i * 60, r=i == 0, g=i == 1, b=i == 2, a=False)
+        link(mat, wts, '', wi, '', 'n w %d' % i)
+        mul = expr(mat, unreal.MaterialExpressionMultiply, x, y + i * 160)
+        link(mat, v3, '', mul, 'A', 'n part a %d' % i)
+        link(mat, wi, '', mul, 'B', 'n part b %d' % i)
+        st = expr(mat, unreal.MaterialExpressionMultiply, x + 80, y + i * 160, const_b=strength)
+        link(mat, mul, '', st, 'A', 'n strength %d' % i)
+        add = expr(mat, unreal.MaterialExpressionAdd, x + 150, y + i * 160)
+        link(mat, acc, '', add, 'A', 'n add a %d' % i)
+        link(mat, st, '', add, 'B', 'n add b %d' % i)
+        acc = add
+    nrm = expr(mat, unreal.MaterialExpressionNormalize, x + 300, y)
+    link(mat, acc, '', nrm, '', 'n normalise')
+    return nrm
+
+
+def strata(mat, x, y, band_cm=310.0, low=0.84, high=1.06):
+    """Bedding: the colour darker and lighter in bands up the face (world z, wavering slowly along x), the same near and far."""
+    wp = expr(mat, unreal.MaterialExpressionWorldPosition, x - 600, y)
+    z = expr(mat, unreal.MaterialExpressionComponentMask, x - 450, y, r=False, g=False, b=True, a=False)
+    link(mat, wp, '', z, '', 'strata z')
+    xx = expr(mat, unreal.MaterialExpressionComponentMask, x - 450, y + 80, r=True, g=False, b=False, a=False)
+    link(mat, wp, '', xx, '', 'strata x')
+    xs = expr(mat, unreal.MaterialExpressionDivide, x - 300, y + 80, const_b=4000.0)
+    link(mat, xx, '', xs, 'A', 'strata x scale')
+    wav = expr(mat, unreal.MaterialExpressionSine, x - 150, y + 80)
+    link(mat, xs, '', wav, '', 'strata waver')
+    wav2 = expr(mat, unreal.MaterialExpressionMultiply, x, y + 80, const_b=0.35)
+    link(mat, wav, '', wav2, 'A', 'strata waver k')
+    zs = expr(mat, unreal.MaterialExpressionDivide, x - 300, y, const_b=band_cm)
+    link(mat, z, '', zs, 'A', 'strata z scale')
+    ph = expr(mat, unreal.MaterialExpressionAdd, x + 100, y)
+    link(mat, zs, '', ph, 'A', 'strata phase a')
+    link(mat, wav2, '', ph, 'B', 'strata phase b')
+    sn = expr(mat, unreal.MaterialExpressionSine, x + 250, y)
+    link(mat, ph, '', sn, '', 'strata sine')
+    k = expr(mat, unreal.MaterialExpressionMultiply, x + 400, y, const_b=0.5)
+    link(mat, sn, '', k, 'A', 'strata half')
+    k2 = expr(mat, unreal.MaterialExpressionAdd, x + 550, y, const_b=0.5)
+    link(mat, k, '', k2, 'A', 'strata 01')
+    lerp = expr(mat, unreal.MaterialExpressionLinearInterpolate, x + 700, y, const_a=low, const_b=high)
+    link(mat, k2, '', lerp, 'Alpha', 'strata lerp')
+    return lerp
+
+
 CLIPS = 3   # the mine's hollow: boxes (world cm, set per component by S47LandMine) inside which the mountain's rock is not drawn
 
 
@@ -250,7 +344,7 @@ def clip_mask(mat, x=-1400, y=2600):
     check(mat.get_name() + ' opacity mask', M.connect_material_property(out, '', MP.MP_OPACITY_MASK))
 
 
-def hill_clip_material(name):
+def hill_clip_material(name, mean, target, keep):
     """The round-3 hill's own maps (/Game/LandPlaces/Mine), as M_LP_MineHill draws them, with the clip: in the mountain's version its back
     slope stands across the drift (it fell to the land 7-8 m in), and is not drawn there."""
     mat = fresh(name)
@@ -266,8 +360,10 @@ def hill_clip_material(name):
     link(mat, one, '', lerp, 'A', 'ao a')
     link(mat, o, 'R', lerp, 'B', 'ao b')
     link(mat, aoc, '', lerp, 'Alpha', 'ao k')
+    # round 5: recoloured to the mountain's ochre (round 3's baked grey kept as grain and stones: the hill, the heaps and the rock one ground)
+    col = recolour(mat, b, mean, target, keep, x=-700)
     m1 = expr(mat, unreal.MaterialExpressionMultiply, -300, 0)
-    link(mat, b, 'RGB', m1, 'A', 'colour a')
+    link(mat, col, '', m1, 'A', 'colour a')
     link(mat, lerp, '', m1, 'B', 'colour b')
     check(name + ' base colour', M.connect_material_property(m1, '', MP.MP_BASE_COLOR))
     check(name + ' normal', M.connect_material_property(n, 'RGB', MP.MP_NORMAL))
@@ -286,13 +382,16 @@ def rock_material(name, mean, target, clip=False):
     bc = triplanar(mat, tex('MerlinsCave', 'CliffLayered_baseColor'), 600.0, 0, 0, ST.SAMPLERTYPE_COLOR)
     ao = triplanar(mat, tex('MerlinsCave', 'CliffLayered_ambientOcclusion'), 600.0, 0, 900, kind_of(tex('MerlinsCave', 'CliffLayered_ambientOcclusion')))
     ro = triplanar(mat, tex('MerlinsCave', 'CliffLayered_roughness'), 600.0, 0, 1800, kind_of(tex('MerlinsCave', 'CliffLayered_roughness')))
-    col = recolour(mat, bc, mean, target, 0.15, x=400)
+    col = recolour(mat, bc, mean, target, 0.08, x=400)
     aor = expr(mat, unreal.MaterialExpressionComponentMask, 400, 900, r=True, g=False, b=False, a=False)
     link(mat, ao, '', aor, '', 'ao r')
     ror = expr(mat, unreal.MaterialExpressionComponentMask, 400, 1800, r=True, g=False, b=False, a=False)
     link(mat, ro, '', ror, '', 'rough r')
+    banded = expr(mat, unreal.MaterialExpressionMultiply, 800, -200)
+    link(mat, col, '', banded, 'A', 'strata a')
+    link(mat, strata(mat, 0, -600), '', banded, 'B', 'strata b')
     shade = expr(mat, unreal.MaterialExpressionMultiply, 1100, 0)
-    link(mat, col, '', shade, 'A', 'ao in colour a')
+    link(mat, banded, '', shade, 'A', 'ao in colour a')
     lerp = expr(mat, unreal.MaterialExpressionLinearInterpolate, 950, 900, const_a=1.0)
     link(mat, aor, '', lerp, 'B', 'ao lerp b')
     half = expr(mat, unreal.MaterialExpressionConstant, 800, 1000, r=0.6)
@@ -305,6 +404,9 @@ def rock_material(name, mean, target, clip=False):
     check(name + ' roughness', M.connect_material_property(rough, '', MP.MP_ROUGHNESS))
     spec = expr(mat, unreal.MaterialExpressionConstant, 1100, 2000, r=0.3)
     check(name + ' specular', M.connect_material_property(spec, '', MP.MP_SPECULAR))
+    mat.set_editor_property('tangent_space_normal', False)
+    nrm = triplanar_normal(mat, tex('MerlinsCave', 'CliffLayered_normal'), 600.0, 0, 2700, 1.2)
+    check(name + ' normal', M.connect_material_property(nrm, '', MP.MP_NORMAL))
     return done(mat)
 
 
@@ -382,11 +484,13 @@ def settle(n, pack, mat, collision_lod=0):
 def materials():
     tints = json.loads(os.environ.get('S47_CAVE_TINTS', '{}'))
     m = lambda k, d: tuple(tints.get(k, d))
-    rock = rock_material('M_MineCave_Rock', m('CliffLayered_baseColor', (0.2, 0.2, 0.2)), m('rock_target', (0.19, 0.14, 0.095)), clip=True)
-    hill = hill_clip_material('M_MineCave_HillClip')
+    # round 5 colours: Tom's desert stone #b49a78 in the game's sun. Round 4's (0.19, 0.14, 0.095) came out pale cream at 120 m (the sun
+    # lifts BC some 2x in sRGB, measured in round 2/3): half of it, and redder (the ratio of #b49a78 in linear, 1 : 0.71 : 0.41)
+    rock = rock_material('M_MineCave_Rock', m('CliffLayered_baseColor', (0.2, 0.2, 0.2)), m('rock_target', (0.105, 0.075, 0.044)), clip=True)
+    hill = hill_clip_material('M_MineCave_HillClip', m('T_LP_MineHill_BC', (0.097, 0.093, 0.084)), m('hill_target', (0.112, 0.082, 0.050)), 0.2)
     rust = uv_material('M_MineCave_Rust', 'SpanishCottage', 'T_WoodTrim_BC', 'T_WoodTrim_N', 'T_WoodTrim_ORM', m('T_WoodTrim_BC', (0.2, 0.15, 0.1)),
                        m('rust_target', (0.075, 0.035, 0.018)), 0.0, 'G', 'R', None, tiling=4.0)
-    rock_dark = rock_material('M_MineCave_RockIn', m('CliffLayered_baseColor', (0.2, 0.2, 0.2)), m('rock_in_target', (0.12, 0.095, 0.072)))
+    rock_dark = rock_material('M_MineCave_RockIn', m('CliffLayered_baseColor', (0.2, 0.2, 0.2)), m('rock_in_target', (0.09, 0.065, 0.04)))
     floor = floor_material('M_MineCave_Floor', m('T_Dirt01_color', (0.2, 0.2, 0.2)), m('floor_target', (0.12, 0.10, 0.08)))
     black = black_material('M_MineCave_Black')
     timber = uv_material('M_MineCave_Timber', 'SpanishCottage', 'T_WoodTrim_BC', 'T_WoodTrim_N', 'T_WoodTrim_ORM', m('T_WoodTrim_BC', (0.2, 0.15, 0.1)),
