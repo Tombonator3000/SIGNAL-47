@@ -71,7 +71,7 @@ TArray<FString> FS47FreeformSession::FieldEvidenceWords()
 {
  return {S47FieldEvidenceLocal::FogRecord,FogRefusal(),PaidBeforeLine(TEXT("photograph")),PaidBeforeLine(TEXT("statement")),
   TEXT("OPS registered the field photograph. ")+PaidBeforeLine(TEXT("photograph")),TEXT("Your photograph backs up a statement. ")+PaidBeforeLine(TEXT("statement")),
-  TEXT("Photograph taken. A photograph of this place and night is already paid; this one goes in the file."),TEXT("Not from the cab."),TEXT("My papers are as I left them. The back of the camera is warm to the touch.")};
+  TEXT("On the roll. A photograph of this place and night is already paid; this one goes in the file."),TEXT("Not from the cab."),TEXT("My papers are as I left them. The back of the camera is warm to the touch.")};
 }
 
 // ---------- the photograph rule ----------
