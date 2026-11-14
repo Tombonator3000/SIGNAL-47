@@ -309,13 +309,15 @@ public:
  // it can). PourCast: poured at G, with its field source (the one there that night, or one made for it); its number, 0 and Words
  // why not. LiftCast: once set, into the field case, with its notebook line and its find filed with the source. ShelveCast: the next
  // cast brought in onto the shelf in parts storage, paid once a source and the kind "cast". StepCasts: rain or the print going
- // spoils plaster that has not set. RainIn: the first rain in (From, To], -1 none.
+ // spoils plaster that has not set; a set cast never lifted is lost after LostAfter, a spoilt row goes with its puddle. RainIn: the
+ // first rain in (From, To], -1 none.
  FS47PlasterCasts Casts;
  int32 PlasterInStock() const;
  FString CastRefusal(const S47Cast::FGround& G) const;
  int32 PourCast(const S47Cast::FGround& G,const FString& Area,double RoadX,double RoadZ,FString& Words);
  bool LiftCast(int32 N,FString& Words);
  bool ShelveCast(FString& Words);
+ bool DiscardCast(FString& Words); // review: the oldest cast on a full shelf taken down and thrown out
  int32 StepCasts();
  double RainIn(double From,double To) const;
  static bool PlasterCastSelfTest(TArray<FString>& Lines);

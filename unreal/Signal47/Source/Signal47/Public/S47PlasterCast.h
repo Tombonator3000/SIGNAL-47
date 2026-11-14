@@ -52,6 +52,7 @@ namespace S47Cast
  inline constexpr double RainWash=.2;         // rain this hard takes a print, and spoils plaster that has not set
  inline constexpr double MadeFrom=20*3600.;   // a night's prints are made from 20:00 of it (for the rain since)
  inline constexpr int32 Pay=6,Carry=4,ShelfSlots=8;
+ inline constexpr double LostAfter=2*86400.; // a set cast never lifted is lost this long after it set
  inline const TCHAR* const PayType=TEXT("cast");
  inline const TCHAR* const PlasterId=TEXT("plaster");
  // Stage: setting in the print, spoilt there, lifted into the field case, brought in to SARO, on the shelf.
@@ -93,6 +94,12 @@ namespace S47Cast
  SIGNAL47_API FString SpoiltGoneToast();
  SIGNAL47_API FString ShelfFullToast();
  SIGNAL47_API FString NoneToShelveToast();
+ SIGNAL47_API FString DiscardPrompt();
+ SIGNAL47_API FString DiscardToast(int32 N,EShape Shape);
+ SIGNAL47_API FString LostToast(int32 N);
+ SIGNAL47_API FString RainComing(); // after the ground's prompt when rain is due before the plaster would set
+ // When a spoilt cast's puddle is gone (and its row with it): the print's own clock, at most twelve hours after it was poured.
+ SIGNAL47_API double SpoiltGoneAt(double PouredAt,double Until);
  SIGNAL47_API TArray<FString> Words(); // every word the casts can show (S47Dossier::LintWords checks them)
  // Where the shelf is: the galvanised shelving in parts storage (S47EastWingProps: x 30.86, z -0.98, turned 90°, five tiers; its
  // crates on the second and third), the casts on the empty fourth tier and then the top, front to back along it. SARO's frame.
@@ -121,7 +128,7 @@ public:
  bool bSky=true;
  int32 TestPlaster=-1;
 
- bool Has(const FString& Ref) const;
+ bool Has(const FString& Ref) const; // a cast of that print, spoilt ones not counted (the print may be cast again)
  int32 InHand() const;                   // setting out there, or lifted and not yet at SARO (what the field case is busy with)
  bool Cured(const FCast& C,double Clock) const{return C.Stage==S47Cast::EStage::Setting&&Clock>=C.PouredAt+S47Cast::CureSeconds;}
  double MinutesLeft(const FCast& C,double Clock) const{return FMath::Max(0.,(C.PouredAt+S47Cast::CureSeconds-Clock)/60.);}

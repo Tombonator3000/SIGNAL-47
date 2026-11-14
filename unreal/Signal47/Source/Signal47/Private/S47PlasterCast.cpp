@@ -126,16 +126,22 @@ FString SpoiltRainToast(){return S47PlasterCastLocal::SpoiltRain;}
 FString SpoiltGoneToast(){return S47PlasterCastLocal::SpoiltGone;}
 FString ShelfFullToast(){return S47PlasterCastLocal::ShelfFull;}
 FString NoneToShelveToast(){return S47PlasterCastLocal::NoneToShelve;}
+FString DiscardPrompt(){return TEXT("Shelving full / take the oldest cast down and throw it out");}
+FString DiscardToast(int32 N,EShape Shape){return FString::Printf(TEXT("CAST %d / %s taken down off the shelf and thrown out, to make room. Its notes stay in the file."),N,*Label(Shape));}
+FString LostToast(int32 N){return FString::Printf(TEXT("CAST %d was never lifted. Two days out there and it is broken up or gone."),N);}
+FString RainComing(){return TEXT(" (rain coming; it won't set)");}
+double SpoiltGoneAt(double PouredAt,double Until){return Until>=0?FMath::Min(Until,PouredAt+12*3600.):PouredAt+12*3600.;}
 TArray<FString> Words()
 {
  TArray<FString> Out={SetPrompt(),SpoiltPrompt(),ShelfPrompt(12),ShelfLook(1),ShelfLook(5),NoPlasterToast(),ConcreteToast(),WashedToast(),GoneToast(),HadToast(),FullToast(),
-  NotYetToast(1),NotYetToast(12),SpoiltRainToast(),SpoiltGoneToast(),ShelfFullToast(),NoneToShelveToast(),SettingPrompt(.5),SettingPrompt(14)};
+  NotYetToast(1),NotYetToast(12),SpoiltRainToast(),SpoiltGoneToast(),ShelfFullToast(),NoneToShelveToast(),SettingPrompt(.5),SettingPrompt(14),DiscardPrompt(),LostToast(4),GroundPrompt(EShape::Low)+RainComing()};
  for(int32 S=0;S<int32(EShape::Count);++S)
  {
   const EShape Sh=EShape(S);
   Out.Add(GroundPrompt(Sh));Out.Add(PouredToast(Sh));Out.Add(LiftedToast(3,Sh));
   for(int32 V=0;V<2;++V)Out.Add(CastLine(5,Sh,TEXT("SARO, by the pickup"),23*3600.+10*60.,23*3600.+31*60.,V));
   for(const int32 Paid:{6,2,0,-1,-2}){Out.Add(ShelfLine(5,Sh,TEXT("the dry wash"),Paid));Out.Add(ShelvedToast(5,Sh,Paid));}
+  Out.Add(DiscardToast(5,Sh));
  }
  return Out;
 }
@@ -149,7 +155,7 @@ FVector ShelfFront(){return FVector(30.86,1.62,-.98);}
 }
 
 // ---------- the register ----------
-bool FS47PlasterCasts::Has(const FString& Ref) const{return List.ContainsByPredicate([&Ref](const FCast& C){return C.Ref==Ref;});}
+bool FS47PlasterCasts::Has(const FString& Ref) const{return List.ContainsByPredicate([&Ref](const FCast& C){return C.Ref==Ref&&C.Stage!=S47Cast::EStage::Spoilt;});}
 int32 FS47PlasterCasts::InHand() const
 {
  int32 N=0;for(const FCast& C:List)N+=C.Stage==S47Cast::EStage::Setting||C.Stage==S47Cast::EStage::Carried?1:0;
@@ -158,7 +164,11 @@ int32 FS47PlasterCasts::InHand() const
 int32 FS47PlasterCasts::Pour(const S47Cast::FGround& G,const FString& SourceId,const FString& Area,double RoadX,double RoadZ,double Clock)
 {
  if(!S47PlasterCastLocal::Valid(G.Shape)||G.Ref.IsEmpty()||G.Ref.Len()>64||SourceId.Len()>40||!FMath::IsFinite(Clock)||G.At.ContainsNaN()||!FMath::IsFinite(RoadX)||!FMath::IsFinite(RoadZ)
-  ||Has(G.Ref)||InHand()>=S47Cast::Carry||List.Num()>=MaxCasts)return 0;
+  ||Has(G.Ref)||InHand()>=S47Cast::Carry)return 0;
+ // review: a spoilt cast of the same print gives way to the new one; a full register drops its spoilt rows first
+ List.RemoveAll([&G](const FCast& C){return C.Ref==G.Ref&&C.Stage==S47Cast::EStage::Spoilt;});
+ if(List.Num()>=MaxCasts)List.RemoveAll([](const FCast& C){return C.Stage==S47Cast::EStage::Spoilt;});
+ if(List.Num()>=MaxCasts)return 0;
  int32 Last=0;for(const FCast& C:List)Last=FMath::Max(Last,C.N);
  FCast C;C.N=Last+1;while(FString::FromInt(C.N).Contains(TEXT("47")))++C.N;
  C.Shape=G.Shape;C.Stage=S47Cast::EStage::Setting;C.Ref=G.Ref;C.SourceId=SourceId;C.Kind=G.Kind.Left(40);C.Place=G.Place.Left(80);C.TagKey=G.TagKey.Left(64);C.Who=G.Who;
@@ -206,7 +216,7 @@ FS47PlasterCasts::FCast* FS47PlasterCasts::SettingNear(const FString& Area,const
  FCast* Best=nullptr;double BestD=Reach;
  for(FCast& C:List)
  {
-  if((C.Stage!=S47Cast::EStage::Setting&&C.Stage!=S47Cast::EStage::Spoilt)||C.Area!=Area)continue;
+  if(C.Stage!=S47Cast::EStage::Setting||C.Area!=Area)continue;
   const double D=FVector2D::Distance(FVector2D(C.At.X,C.At.Z),FVector2D(At.X,At.Z));
   if(D<=BestD&&FMath::Abs(C.At.Y-At.Y)<2.){Best=&C;BestD=D;}
  }
@@ -262,7 +272,7 @@ void FS47PlasterCasts::Load(const S47J::FObj& Saved)
   C.PouredAt=S47J::Num(R,TEXT("at"),-1);C.Until=S47J::Num(R,TEXT("until"),-1);C.Stage=S47Cast::StageOfId(S47J::Str(R,TEXT("stage")));
   C.LiftedAt=S47J::Num(R,TEXT("lift"),-1);C.ShelvedAt=S47J::Num(R,TEXT("shelf"),-1);C.Slot=S47J::Int(R,TEXT("slot"),-1);C.Paid=S47J::Int(R,TEXT("paid"),-1);
   if(C.N<1||!S47PlasterCastLocal::Valid(C.Shape)||C.Ref.IsEmpty()||C.At.ContainsNaN()||!FMath::IsFinite(C.RoadX)||!FMath::IsFinite(C.RoadZ)||!FMath::IsFinite(C.PouredAt)||C.PouredAt<0
-   ||!FMath::IsFinite(C.Until)||!FMath::IsFinite(C.LiftedAt)||!FMath::IsFinite(C.ShelvedAt)||Find(C.N)||Has(C.Ref))continue;
+   ||!FMath::IsFinite(C.Until)||!FMath::IsFinite(C.LiftedAt)||!FMath::IsFinite(C.ShelvedAt)||Find(C.N)||(C.Stage!=S47Cast::EStage::Spoilt&&Has(C.Ref)))continue;
   // a shelf slot is one cast's; a shelved cast without a sound slot goes back to waiting for the shelf
   if(C.Stage==S47Cast::EStage::Shelved&&(C.Slot<0||C.Slot>=S47Cast::ShelfSlots||List.ContainsByPredicate([&C](const FCast& O){return O.Stage==S47Cast::EStage::Shelved&&O.Slot==C.Slot;})))
   {C.Stage=S47Cast::EStage::AtSaro;C.Slot=-1;}
@@ -322,7 +332,7 @@ bool FS47PlasterCasts::SelfTest(TArray<FString>& Lines)
 // ---------- the session's part ----------
 int32 FS47FreeformSession::PlasterInStock() const
 {
- return Field?Field->InventoryCount(S47Cast::PlasterId):FMath::Max(0,Casts.TestPlaster);
+ return Casts.TestPlaster>=0?Casts.TestPlaster:Field?Field->InventoryCount(S47Cast::PlasterId):0;
 }
 double FS47FreeformSession::RainIn(double From,double To) const
 {
@@ -351,10 +361,15 @@ int32 FS47FreeformSession::PourCast(const S47Cast::FGround& G,const FString& Are
  FString Src=SourceNear(RoadX,RoadZ,S47Cast::MadeAt(G.Night));
  if(Src.IsEmpty())Src=SourceFor(G.Night,G.Kind,G.Place,RoadX,RoadZ);
  // the plaster: one cast's worth from the stock (TOWN-SHOPS: logged with the week's supplies)
- if(Field){if(!Field->UseFieldSupply(S47Cast::PlasterId)){Words=S47Cast::NoPlasterToast();return 0;}}
- else --Casts.TestPlaster;
+ if(Casts.TestPlaster>=0)--Casts.TestPlaster;
+ else if(!Field||!Field->UseFieldSupply(S47Cast::PlasterId)){Words=S47Cast::NoPlasterToast();return 0;}
  const int32 N=Casts.Pour(G,Src,Area,RoadX,RoadZ,WorldClock);
- if(N<=0){Words=S47Cast::FullToast();return 0;}
+ if(N<=0)
+ {
+  // review: nothing poured, the plaster back in the stock
+  if(Casts.TestPlaster>=0)++Casts.TestPlaster;else if(Field)Field->AddItem(S47Cast::PlasterId,1);
+  Words=S47Cast::FullToast();return 0;
+ }
  if(!Src.IsEmpty())SourceLink(Src,TEXT("trace"),FString::Printf(TEXT("cast.%d"),N));
  UE_LOG(LogS47PlasterCast,Display,TEXT("S47: plaster cast %d poured: %s (%s) at %s, source %s, sets at %s"),N,S47Cast::ShapeId(G.Shape),*G.Ref,*G.Place,Src.IsEmpty()?TEXT("none"):*Src,*S47Script::PlayerClock(WorldClock+S47Cast::CureSeconds));
  Words=S47Cast::PouredToast(G.Shape);
@@ -372,10 +387,9 @@ bool FS47FreeformSession::LiftCast(int32 N,FString& Words)
  Casts.Lift(N,WorldClock);
  const FString Key=FString::Printf(TEXT("cast.%d"),N);
  RecordEvidence(Key,CastLine(N,C->Shape,C->Place,C->PouredAt,WorldClock,N+C->Night));
- // the file: the find of these prints (filed now if it was not), with this source
+ // the file: the find of these prints, if the player has found it (looked at it), with this source; never filed for them here
  if(!C->TagKey.IsEmpty())
  {
-  if(!Unknowns.HasTag(C->TagKey)&&C->Who!=S47Dossier::EKind::None)TagEvidence(C->TagKey,C->Who,S47Dossier::EType::Ground,C->Night);
   if(Unknowns.HasTag(C->TagKey)&&!C->SourceId.IsEmpty()&&Unknowns.SourceOf(C->TagKey).IsEmpty())Unknowns.SetSource(C->TagKey,C->SourceId);
  }
  UE_LOG(LogS47PlasterCast,Display,TEXT("S47: plaster cast %d lifted (%s, source %s)"),N,ShapeId(C->Shape),C->SourceId.IsEmpty()?TEXT("none"):*C->SourceId);
@@ -404,10 +418,37 @@ bool FS47FreeformSession::ShelveCast(FString& Words)
  Changed();
  return true;
 }
+bool FS47FreeformSession::DiscardCast(FString& Words)
+{
+ // review: the oldest cast on the shelf taken down and thrown out, to make room (its notebook lines and its pay stay)
+ FS47PlasterCasts::FCast* Old=nullptr;
+ for(FS47PlasterCasts::FCast& C:Casts.Mutable())if(C.Stage==S47Cast::EStage::Shelved&&(!Old||C.ShelvedAt<Old->ShelvedAt))Old=&C;
+ if(!Old){Words=S47Cast::NoneToShelveToast();return false;}
+ const int32 N=Old->N;const S47Cast::EShape Shape=Old->Shape;
+ RecordEvidence(FString::Printf(TEXT("cast-discard.%d"),N),S47Cast::DiscardToast(N,Shape));
+ Casts.Mutable().RemoveAll([N](const FS47PlasterCasts::FCast& C){return C.N==N;});
+ UE_LOG(LogS47PlasterCast,Display,TEXT("S47: plaster cast %d taken down off the shelf and thrown out"),N);
+ Words=S47Cast::DiscardToast(N,Shape);
+ Changed();
+ return true;
+}
 int32 FS47FreeformSession::StepCasts()
 {
  int32 Made=0;
- for(FS47PlasterCasts::FCast& C:Casts.Mutable())
+ // review: a set cast never lifted is lost after two days out there; a spoilt one goes once its puddle would have gone
+ TArray<FS47PlasterCasts::FCast>& All=Casts.Mutable();
+ for(int32 I=All.Num()-1;I>=0;--I)
+ {
+  const FS47PlasterCasts::FCast& C=All[I];
+  if(C.Stage==S47Cast::EStage::Setting&&WorldClock>=C.PouredAt+S47Cast::CureSeconds+S47Cast::LostAfter)
+  {
+   RecordEvidence(FString::Printf(TEXT("cast-lost.%d"),C.N),S47Cast::LostToast(C.N));
+   UE_LOG(LogS47PlasterCast,Display,TEXT("S47: plaster cast %d never lifted, lost"),C.N);
+   All.RemoveAt(I);++Made;
+  }
+  else if(C.Stage==S47Cast::EStage::Spoilt&&WorldClock>=S47Cast::SpoiltGoneAt(C.PouredAt,C.Until)){All.RemoveAt(I);++Made;}
+ }
+ for(FS47PlasterCasts::FCast& C:All)
  {
   if(C.Stage!=S47Cast::EStage::Setting)continue;
   const double To=FMath::Min(WorldClock,C.PouredAt+S47Cast::CureSeconds);
@@ -449,9 +490,12 @@ bool FS47FreeformSession::PlasterCastSelfTest(TArray<FString>& Lines)
  Check(bSoft&&bLift,TEXT("the plaster sets in twenty minutes on the clock; lifted, the notebook has the cast with place, clocks and its form"));
  // a second print of the same place and night: its own cast, paid once
  FGround Print=Pad;Print.Ref=TEXT("road_tracks_d3");Print.Kind=TEXT("road_glimpse");Print.Shape=EShape::Tall;Print.TagKey=TEXT("road_tracks_d3");Print.Who=S47Dossier::EKind::Tall;
+ // review: the cast files no find of its print the player has not looked at (the Pad's mark has none: nothing tagged); the one looked at gets its source
+ const bool bUnseen=!S.Unknowns.HasTag(TEXT("road_tracks_d3"));
+ S.TagEvidence(TEXT("road_tracks_d3"),S47Dossier::EKind::Tall,S47Dossier::EType::Ground,3); // as the look at the prints files it
  const int32 N2=S.PourCast(Print,TEXT("road"),816,-1438,Words);
  S.WorldClock+=CureSeconds;
- const bool bTwo=N2==2&&S.LiftCast(N2,Words)&&S.Unknowns.HasTag(TEXT("road_tracks_d3"))&&S.Unknowns.SourceOf(TEXT("road_tracks_d3"))==Lead;
+ const bool bTwo=bUnseen&&N2==2&&S.LiftCast(N2,Words)&&S.Unknowns.HasTag(TEXT("road_tracks_d3"))&&S.Unknowns.SourceOf(TEXT("road_tracks_d3"))==Lead;
  const bool bNone=S.PourCast(Print,TEXT("road"),816,-1438,Words)==0&&Words==HadToast()&&S.PourCast(Old,TEXT("road"),812,-1440,Words)==0;
  FGround Third=Pad;Third.Ref=TEXT("cattle_ring_d3");Third.Shape=EShape::Hoof;
  const bool bEmpty=S.PlasterInStock()==0&&S.PourCast(Third,TEXT("road"),816,-1438,Words)==0&&Words==NoPlasterToast();
@@ -464,6 +508,18 @@ bool FS47FreeformSession::PlasterCastSelfTest(TArray<FString>& Lines)
  const FString Entry=S.SourceEntry(Lead);
  Check(Entry.Contains(TEXT("CAST 1 / PRESSED MARK / ON THE SHELF AT SARO"))&&Entry.Contains(TEXT("CAST 2 / LONG NARROW PRINT"))&&S47Dossier::LintWords(TArray<FString>{Entry}).IsEmpty(),
   TEXT("the source's entry in the file lists its casts and where each is"));
+ { // review: room. A full shelf gives way (the oldest thrown out); a set cast never lifted is lost after two days; a spoilt one goes
+  FS47FreeformSession R(nullptr);R.Begin(S47J::Read(S47J::Write(S.Save())));R.TestLiveRules();R.Casts.bSky=false;R.Casts.TestPlaster=1;
+  R.WorldClock=S.WorldClock;R.DayNumber=3;
+  const bool bOut=R.DiscardCast(Words)&&R.Casts.OnShelf()==1&&!R.Casts.Find(1)&&R.HasFinding(TEXT("cast-discard.1"))&&R.FieldPaidFor(Lead,PayType);
+  const int32 Left=R.PourCast(Third,TEXT("road"),816,-1438,Words);
+  R.WorldClock+=CureSeconds+LostAfter-60;R.StepCasts();
+  const bool bKept=Left>0&&R.Casts.Find(Left)!=nullptr;
+  R.WorldClock+=120;R.StepCasts();
+  Check(bOut&&bKept&&!R.Casts.Find(Left)&&!R.Casts.Has(Third.Ref)&&R.HasFinding(FString::Printf(TEXT("cast-lost.%d"),Left)),
+   TEXT("review: the oldest cast on the shelf can be thrown out to make room (its pay stays); a set cast never lifted is lost after two days"));
+  R.Stop();
+ }
  // rain: before it set it is spoilt; since the night, the print is washed out
  {
   FS47FreeformSession W(nullptr);W.Begin(nullptr);W.TestLiveRules();W.Casts.bSky=false;W.Casts.TestPlaster=2;
@@ -473,10 +529,14 @@ bool FS47FreeformSession::PlasterCastSelfTest(TArray<FString>& Lines)
   W.Casts.RainSeen=W.WorldClock+300;W.WorldClock+=600;
   const bool bSpoilt=W.StepCasts()==1&&W.Casts.Find(Wet)->Stage==EStage::Spoilt&&!W.LiftCast(Wet,Words)&&W.HasFinding(FString::Printf(TEXT("cast-spoilt.%d"),Wet));
   const bool bWashed=W.PourCast(Print,TEXT("road"),812,-1440,Words)==0&&Words==WashedToast();
+  // review: the spoilt cast does not hold its print (cast again were it still sharp), and its row goes with its puddle
+  const bool bAgain=!W.Casts.Has(Pad.Ref);
+  W.WorldClock=SpoiltGoneAt(W.Casts.Find(Wet)->PouredAt,W.Casts.Find(Wet)->Until)+1;W.StepCasts();
+  const bool bCleared=!W.Casts.Find(Wet);
   // a Continue keeps the casts, the case and the rain; an older save has none
   FS47FreeformSession Back(nullptr);Back.Begin(S47J::Read(S47J::Write(S.Save())));
   FS47FreeformSession Fresh(nullptr);Fresh.Begin(nullptr);
-  Check(bSpoilt&&bWashed&&Back.Casts.OnShelf()==2&&Back.Casts.Find(1)->Slot==0&&Back.FieldPaidFor(Lead,PayType)&&Fresh.Casts.IsEmpty()&&!Fresh.Save()->HasField(TEXT("casts")),
+  Check(bSpoilt&&bWashed&&bAgain&&bCleared&&Back.Casts.OnShelf()==2&&Back.Casts.Find(1)->Slot==0&&Back.FieldPaidFor(Lead,PayType)&&Fresh.Casts.IsEmpty()&&!Fresh.Save()->HasField(TEXT("casts")),
    TEXT("rain before the plaster set spoils it, rain since the night washes the print out; the shelf survives a Continue, a new game has none"));
   W.Stop();Back.Stop();Fresh.Stop();
  }
@@ -566,7 +626,7 @@ namespace S47PlasterCastLocal
     if(bShelf)
     {
      if(!S47SaroSave::InStation(Mm))return FString();
-     for(const FS47PlasterCasts::FCast& C:F->Casts.All())if(C.Stage==S47Cast::EStage::Carried||C.Stage==S47Cast::EStage::AtSaro)return S47Cast::ShelfPrompt(C.N);
+     for(const FS47PlasterCasts::FCast& C:F->Casts.All())if(C.Stage==S47Cast::EStage::Carried||C.Stage==S47Cast::EStage::AtSaro)return F->Casts.FreeSlot()<0?S47Cast::DiscardPrompt():S47Cast::ShelfPrompt(C.N);
      const int32 On=F->Casts.OnShelf();
      return On>0?S47Cast::ShelfLook(On):FString();
     }
@@ -577,14 +637,16 @@ namespace S47PlasterCastLocal
      if(C->Stage==S47Cast::EStage::Spoilt)return S47Cast::SpoiltPrompt();
      return F->Casts.Cured(*C,F->Clock())?S47Cast::SetPrompt():S47Cast::SettingPrompt(F->Casts.MinutesLeft(*C,F->Clock()));
     }
-    return P->bHere?S47Cast::GroundPrompt(P->Here.Shape):FString();
+    if(!P->bHere)return FString();
+    // review: rain due before plaster poured now would set
+    return F->RainIn(F->Clock(),F->Clock()+S47Cast::CureSeconds)>=0?S47Cast::GroundPrompt(P->Here.Shape)+S47Cast::RainComing():S47Cast::GroundPrompt(P->Here.Shape);
    };
    It.Use=[Weak,bShelf]
    {
     US47Main* Mm=Weak.Get();FS47FreeformSession* F=Session(Mm);TUniquePtr<FState>& P=State();
     if(!F||!P||!F->SourcesLive())return;
     FString Words;
-    if(bShelf)F->ShelveCast(Words);
+    if(bShelf){F->Casts.BringIn();if(F->Casts.NextToShelve()&&F->Casts.FreeSlot()<0)F->DiscardCast(Words);else F->ShelveCast(Words);}
     else if(P->HereCast>0)F->LiftCast(P->HereCast,Words);
     else if(P->bHere)
     {
@@ -595,7 +657,7 @@ namespace S47PlasterCastLocal
     if(Mm->UI&&!Words.IsEmpty())Mm->UI->Toast(Words,5.f);
     if(!Words.IsEmpty())Mm->RequestAutosave();
    };
-   It.Examine=It.Label;
+   It.Examine=[]{return FString();}; // review: never a closer look of its own, so it does not take the ring's, the cattle's or the marks'
    M->Inter->Add(It);
   }
   UE_LOG(LogS47PlasterCast,Display,TEXT("S47: plaster cast: the ground's and the shelf's use built in this scene"));
@@ -661,15 +723,15 @@ void S47PlasterCast::Update(US47Main* M)
   if(FS47PlasterCasts::FCast* C=F->Casts.SettingNear(Area,Me,S47Cast::ReachM+1.5)){St.HereCast=C->N;PickAt=C->At;}
   else
   {
-   TArray<S47Cast::FGround> Here;GroundHere(M,Here);
+   TArray<S47Cast::FGround> Here;if(F->PlasterInStock()>0)GroundHere(M,Here);
    if(!Here.IsEmpty()&&FVector2D::Distance(FVector2D(Here[0].At.X,Here[0].At.Z),FVector2D(Me.X,Me.Z))<=S47Cast::ReachM+1.5){St.bHere=true;St.Here=Here[0];PickAt=Here[0].At;}
   }
  }
  if(UStaticMeshComponent* P=St.Ground.C.Get())
  {
-  const bool bOn=St.HereCast>0||St.bHere;
+  const bool bOn=St.HereCast>0||(St.bHere&&F->PlasterInStock()>0);
   P->SetCollisionEnabled(bOn?ECollisionEnabled::QueryOnly:ECollisionEnabled::NoCollision);
-  if(bOn){P->SetWorldLocation(S47Three::ToUE(PickAt+FVector(0,.1,0)));P->SetWorldScale3D(FVector(1.,1.,.3));}
+  if(bOn){P->SetWorldLocation(S47Three::ToUE(PickAt+FVector(0,.1,0)));P->SetWorldScale3D(FVector(.4,.4,.1));}
  }
  const bool bSaro=InSaro(M);
  if(UStaticMeshComponent* P=St.Shelf.C.Get())
@@ -692,7 +754,7 @@ void S47PlasterCast::Update(US47Main* M)
    bShow=true;const double K=FMath::Clamp((Clock-C.PouredAt)/S47Cast::CureSeconds,0.,1.);
    Hex=K>=1?0xf2efe8:K>.5?0xe2ded5:0xcfcac0;Thick=.02;
   }
-  else if(C.Stage==S47Cast::EStage::Spoilt&&C.Area==Area&&Clock<(C.Until>=0?C.Until:C.PouredAt+12*3600.)){bShow=true;Hex=0xb9b4aa;Thick=.008;}
+  else if(C.Stage==S47Cast::EStage::Spoilt&&C.Area==Area&&Clock<S47Cast::SpoiltGoneAt(C.PouredAt,C.Until)){bShow=true;Hex=0xb9b4aa;Thick=.008;}
   else if(C.Stage==S47Cast::EStage::Shelved&&bSaro){bShow=true;At=OnShelf(M,C.Slot);Thick=.045;Yaw=90;}
   if(!bShow)continue;
   if(UStaticMeshComponent* P=PlasterOf(M,St,C)){Colour(P,Hex);PoseCast(P,At,C.Shape,Thick,Yaw);P->SetVisibility(true);Shown.Add(C.N);}
