@@ -2,6 +2,10 @@
 
 **Status: Gjeldende** · Denne filen fører eierskap, filansvar og tunge kjørevinduer. Samlet [status](../Docs/Active/STATUS.md), [TODO](../Docs/Active/TODO.md) og [beslutninger](../Docs/Active/DECISIONS.md) oppdateres i Docs/Active.
 
+## Agentskift 14. november kveld og natt, Claude Code (ny retning: trinn 2 og 3, flettemanus)
+
+Tom ca. 17:30: «Legg til flettemanus i natt. Nå bruk agenter for å få igjennom nye retningen.» A, B og C fra ettermiddagen er flettet (`85e9ff1f` og to fletter etter) og worktreene avviklet. Nye: D trinn 2 (ekstra puls med tre årsaker, peiling per kilde, fleksibelt nattkort; eier S47Happenings, S47Places, S47RadioTips, jobbkortene i S47Freeform), E trinn 3 (betaling per kilde og bevistype, prøver som bevis, bilderegelen, fenomenoppføring; eier S47Dossier*, S47FieldPay/Ward-betaling, prøvesettet; i S47Freeform bare egne nye funksjoner), F flettemanus og budsjett per oppgave (`Tools/mergegate/`, ingen spillkode). Hovedkopien fletter, bygger og prøver.
+
 ## Agentskift 14. november fra ca. 16:45, Claude Code (FIELD-SOURCES og feltet)
 
 Tom ca. 16:40: «Sett agenter Harness på oppgavene, samme type instruksjoner som nattarbeid planen.» Kopier: `~/SIGNAL-47` (Claude, `claude/freeform-20261112`, koordinator, fletting, bygg, prøver, installasjon) og høyst tre agent-worktrees. Motoren og Blender på omgang via `q.py`; ingen commit i hovedkopien mens en leveranse er låst (freeze til install). Sperre mot hvile aktiv. Disk 108 GB.
