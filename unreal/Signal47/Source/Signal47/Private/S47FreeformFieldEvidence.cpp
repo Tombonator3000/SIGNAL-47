@@ -183,12 +183,11 @@ int32 FS47FreeformSession::TakeSampleAt(double X,double Z,FString& Words)
   Changed();
   return Jar;
  }
- if(!bStock||Field->InventoryCount(TEXT("bags"))>0||Field->InventoryCount(TEXT("jar"))>0) // the sleeve swab: a bag or an empty jar
-  if(const int32 Sleeve=TakeSleeveSample(X,Z,Words);Sleeve>0) // GEIGER-USE-20261114: the sleeve the counter read
-  {
-   if(bStock)Field->UseFieldSupply(Field->InventoryCount(TEXT("bags"))>0?TEXT("bags"):TEXT("jar"));
-   return Sleeve;
-  }
+ // GEIGER-USE-20261114: the sleeve the counter read; with the town stock live it takes a bought jar like the rest (merge 20261114)
+ if(!bStock||Field->InventoryCount(TEXT("jar"))>0)
+ {
+  if(const int32 Sleeve=TakeSleeveSample(X,Z,Words);Sleeve>0){if(bStock)Field->UseFieldSupply(TEXT("jar"));return Sleeve;}
+ }
  Words=bNoJar?NoJarToast():Cands.IsEmpty()?NothingToast():AllTakenToast();
  return 0;
 }

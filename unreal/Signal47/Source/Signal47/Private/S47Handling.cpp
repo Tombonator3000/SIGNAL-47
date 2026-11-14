@@ -53,7 +53,7 @@ namespace
 	constexpr double HandKnockEvery = .9;   // metres run between two knocks of the stones in the pocket
 	// VISIBLE-GEAR-20261114: the ashtray beside the butt can on the fire exit's stoop (three-space floor point); how near the stoop is
 	// a pause there; how far a still player may sway; how long a run spills (seconds); how long after the last run the spilt coffee is
-	// settled with FS47Fatigue (its wind is back by then: FS47Fatigue's 15 s).
+	// emptied in FS47Fatigue (FS47Fatigue::SpillMug).
 	const FVector HandTrayAt(-7.25, 0, 6.0);
 	constexpr double HandStoopReach = 3.5, HandStillSway = .25, HandSpillRun = .45, HandSpillSettle = 16;
 	// (the coffee lies on the mug's top, inside its rim: a basic cylinder has no hollow to stand in)
@@ -1258,6 +1258,7 @@ void FS47Handling::PollMug(double Dt)
 	// FS47Fatigue keeps the coffee (its "mug": 0 empty, 1 full, 2 half; filled at the machine, drunk by Use("mug")); it is read here
 	// twice a second, never changed but for a spill (below)
 	MugPoll -= Dt;
+	if (bSpillReset) MugPoll = 0; // (a spill is settled at once)
 	if (MugPoll > 0 || !M->Freeform || !M->Freeform->Fatigue) return;
 	MugPoll = .5;
 	const S47J::FObj Kept = M->Freeform->Fatigue->Save();
@@ -1272,16 +1273,12 @@ void FS47Handling::PollMug(double Dt)
 	if (Level == 0 && !bSpillReset) bSpilled = false;
 	MugSeen = Level;
 	ShowCoffee();
-	// a spill is FS47Fatigue's mug emptied once the player has not run for a while (its wind and its heavy eyes are then as a fresh
-	// start has them, so that starting it again from its own save changes nothing but the mug). FS47Fatigue has no call to empty the
-	// mug by itself (owned by another hand: asked for as FS47Fatigue::SpillMug).
-	if (bSpillReset && SinceRun >= HandSpillSettle && M->Freeform->Fatigue->Lids() <= .001)
+	// a spill empties FS47Fatigue's mug at once (no caffeine from it)
+	if (bSpillReset)
 	{
-		const S47J::FObj Again = M->Freeform->Fatigue->Save();
-		Again->RemoveField(TEXT("mug"));
-		M->Freeform->Fatigue->Begin(Again);
+		M->Freeform->Fatigue->SpillMug();
 		bSpillReset = false; MugSeen = 0;
-		UE_LOG(LogS47Handling, Display, TEXT("S47: handling: the spilt coffee settled with the fatigue (its mug empty)"));
+		UE_LOG(LogS47Handling, Display, TEXT("S47: handling: the spilt coffee: the fatigue's mug is empty"));
 	}
 }
 
@@ -1371,7 +1368,7 @@ bool FS47Handling::LightCigarette(bool bFree)
 	It.State = EState::Rest; It.Area = M->Web->Area(); It.Vel = It.Spin = FVector::ZeroVector; It.Loc = S47Three::ToUE(Hand);
 	Collide(It, true); Apply(It); Show(It);
 	if (!PickUp(CigIndex)) return false;
-	bLit = true; LitAt = Now(); DrawLeft = 1.5; FlameLeft = .7;
+	bLit = true; LitAt = Clock; DrawLeft = 1.5; FlameLeft = .7; // (real time: Handling's own clock)
 	if (M->Audio)
 	{
 		// the lighter: its wheel, and the flame catching
@@ -1403,7 +1400,7 @@ void FS47Handling::StepSmoke(double Dt)
 	FItem& It = Items[CigIndex];
 	DrawLeft = FMath::Max(0.0, DrawLeft - Dt);
 	FlameLeft = FMath::Max(0.0, FlameLeft - Dt);
-	const double Burn = bLit ? Burnt(LitAt, Now()) : 1.0;
+	const double Burn = bLit ? Burnt(LitAt, Clock) : 1.0;
 	if (bLit && Burn >= 1)
 	{
 		// smoked down to the filter: an end, shorter, its coal out
@@ -1540,7 +1537,8 @@ bool FS47Handling::SelfTest(TArray<FString>& Lines)
 		Check(!Spills(1.9, 1.9, false) && !Spills(0, 1.9, false) && Spills(3.0, 1.9, false) && Spills(0, 1.9, true) && !Spills(std::numeric_limits<double>::quiet_NaN(), 1.9, false),
 			TEXT("mug: walking with it is fine; running or jumping, the coffee goes"));
 		Check(!ColdNow(100, 100 + 599) && ColdNow(100, 100 + 600) && !ColdNow(-1, 1e6) && ColdAfter == 600, TEXT("mug: the coffee is cold ten minutes of the clock after it was poured"));
-		Check(SmokeFor == 240 && Burnt(0, 0) == 0 && FMath::IsNearlyEqual(Burnt(0, 120), .5) && Burnt(0, 240) == 1 && Burnt(-1, 5) == 1, TEXT("cigarette: four minutes of the clock from lit to its end"));
+		Check(SmokeFor == 180 && SmokeFor > 4 * PauseAfter && Burnt(0, 0) == 0 && FMath::IsNearlyEqual(Burnt(0, 90), .5) && Burnt(0, 180) == 1 && Burnt(-1, 5) == 1,
+			TEXT("cigarette: some three minutes of real time from lit to its end, long enough for the twenty-second pause while it burns"));
 		Check(CoalGlow(.1, 0) > .2 && CoalGlow(.1, .75) > CoalGlow(.1, 0) + .3 && CoalGlow(1, 0) == 0 && CoalGlow(.9, 0) < CoalGlow(.1, 0) && CoalGlow(.5, 0) <= 1,
 			TEXT("cigarette: the coal glows while it burns, flares at a draw, dulls toward the end and is out at it"));
 		Check(PauseAfter >= 15 && PauseAfter <= 30, TEXT("pause: some twenty seconds standing still"));

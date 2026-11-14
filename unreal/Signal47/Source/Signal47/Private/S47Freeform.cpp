@@ -5247,7 +5247,7 @@ bool FS47FreeformSession::Use(const FString& Id)
  if(!bActive)return false;
  if(RefuseLocked(Id))return true; // FIX-20261110: the station's doors, before the keys are out of the mailbox
  if(DoorLoop&&DoorLoop->Use(Id))return true; // N1110 (N1110-6): an outer door of SARO that lets the player in at the other
- if(Fatigue&&Id==TEXT("diner:waitress"))Fatigue->AtDiner(); // the cup she pours is drunk (M5 critic 3; FS47Fatigue checks she is there)
+ if(Fatigue&&Id==TEXT("diner:waitress"))Fatigue->AtDiner(true); // the cup she pours is drunk (M5 critic 3; FS47Fatigue checks she is there), 35 cents (FATIGUE-COFFEE-20261114)
  if(Townsfolk&&Townsfolk->Use(Id))return true; // the Mesa's waitress (TOWNSFOLK-20261108)
  if(AudioDesk&&AudioDesk->Use(Id))return true;
  if(Field&&Field->Use(Id))return true;

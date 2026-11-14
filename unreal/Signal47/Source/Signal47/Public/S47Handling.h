@@ -41,7 +41,7 @@ class UPrimitiveComponent;
 //   coffee is cold: only its words change.
 // - A cigarette (Cigarette), from the pack bought at the gas station ("cigarettes", twenty to a pack, unpacked at GARAGE RECEIVING
 //   into SARO's stock), lit with the lighter at the glass ashtray on the fire exit's stoop (Ashtray): a click, a flame, then the
-//   coal at its end glowing in the picture, brighter at a draw (Use). It burns four minutes of the clock; the end goes in the
+//   coal at its end glowing in the picture, brighter at a draw (Use). It burns some three minutes of play; the end goes in the
 //   ashtray (it keeps them, saved as "ashtray") or anywhere, set down or flicked away. No glow seen by anything out there yet (Tom:
 //   it waits), no health and no strain taken off by itself.
 // The one thing it does: a pause. Standing still at the stoop, or standing still with the mug or a cigarette in the hand, for
@@ -86,8 +86,9 @@ public:
 	/** What is in the hand, as S47HeldView's table has it (Count: nothing). */
 	S47HeldView::EGear HeldGear() const;
 	static S47HeldView::EGear GearOf(EKind K);
-	/** Game seconds a cup stays hot; a cigarette burns; real seconds standing still before it is a pause. */
-	static constexpr double ColdAfter = 600, SmokeFor = 240, PauseAfter = 20;
+	/** Game seconds a cup stays hot; real seconds a cigarette burns (Tom's coordinator: real time, about three minutes, so that the
+	 *  pause comes while it burns); real seconds standing still before it is a pause. */
+	static constexpr double ColdAfter = 600, SmokeFor = 180, PauseAfter = 20;
 	/** Seconds the player has stood still at the stoop, or with the mug or a cigarette in the hand (0: not now). FS47Stress reads it. */
 	double PausedFor() const { return PauseStill; }
 	/** Out on the fire exit's stoop at SARO, by the ashtray. */
@@ -105,7 +106,7 @@ public:
 	/** Whether the coffee goes over the rim: running (faster than the walk by a quarter) or in the air. */
 	static bool Spills(double Mps, double WalkMps, bool bInAir);
 	static bool ColdNow(double PouredAt, double Now) { return PouredAt >= 0 && FMath::IsFinite(Now) && Now - PouredAt >= ColdAfter; }
-	/** How far the cigarette has burnt, 0 just lit to 1 the end. */
+	/** How far the cigarette has burnt, 0 just lit to 1 the end (seconds of play, the game not held). */
 	static double Burnt(double LitAt, double Now) { return LitAt < 0 || !FMath::IsFinite(Now) ? 1.0 : FMath::Clamp((Now - LitAt) / SmokeFor, 0.0, 1.0); }
 	/** The coal's glow, 0 to 1: alive while it burns, brighter for a moment at a draw, gone at the end. */
 	static double CoalGlow(double Burn, double DrawLeft);
