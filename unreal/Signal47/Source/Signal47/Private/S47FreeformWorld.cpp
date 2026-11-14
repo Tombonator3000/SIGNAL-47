@@ -198,7 +198,7 @@ bLoggerCalibrating=false;LoggerJob.Empty();LoggerJobElapsed=0; bActive=true;Serv
   PumpElapsed=FMath::Clamp(S47J::Num(O,TEXT("pumpElapsed")),0.,2.);PumpVolume=FMath::Clamp(S47J::Num(O,TEXT("pumpVolume")),0.,FS47Outfit::BigTank);PumpPaid=FMath::Clamp(S47J::Int(O,TEXT("pumpPaid")),0,40);
   if(PumpRemaining<.00001||Fuel>=FS47Outfit::BigTank-.00001)bPumping=false;
   ServiceAz=S47J::Num(O,TEXT("serviceAz"));ServiceEl=S47J::Num(O,TEXT("serviceEl"));Settle=FMath::Clamp(S47J::Num(O,TEXT("settle")),0.,1.);
-  BenchJob=S47J::Str(O,TEXT("benchJob"));if(BenchJob!=TEXT("donor")&&BenchJob!=TEXT("fragment")&&!BenchJob.StartsWith(TEXT("ws:")))BenchJob.Empty();BenchSeconds=FMath::Clamp(S47J::Num(O,TEXT("benchSeconds")),0.,3.);
+  BenchJob=S47J::Str(O,TEXT("benchJob"));if(BenchJob!=TEXT("donor")&&BenchJob!=TEXT("fragment")&&!BenchJob.StartsWith(TEXT("ws:"))&&JarOfJob(BenchJob)<=0)BenchJob.Empty();BenchSeconds=FMath::Clamp(S47J::Num(O,TEXT("benchSeconds")),0.,3.);
   FeederSeconds=FMath::Clamp(S47J::Num(O,TEXT("feederSeconds")),0.,3.);
   const auto P=S47J::Nums(O,TEXT("dropped"));if(P.Num()==3 && FMath::IsFinite(P[0])&&FMath::IsFinite(P[1])&&FMath::IsFinite(P[2]))Dropped=FVector(P[0],P[1],P[2]);else if(Payload==4){Payload=1;}
   const auto S=S47J::Obj(O,TEXT("stock"));if(S)for(const TCHAR* Id:{TEXT("fuse"),TEXT("relay"),TEXT("donor"),TEXT("fuel"),TEXT("battery"),TEXT("film"),TEXT("fragment"),TEXT("archived_fragment"),TEXT("recorder_donor"),TEXT("cell"),TEXT("foil"),TEXT("drive_motor"),TEXT("water"),TEXT("spare"),TEXT("splice_kit"),TEXT("rope"),TEXT("wire"),TEXT("salt"),TEXT("feed"),TEXT("tubes")})Stock.FindOrAdd(Id)=FMath::Clamp(S47J::Int(S,Id),0,99);
@@ -796,7 +796,7 @@ void FS47FreeformWorld::Apply()
   if(const auto* N=M->Web->Node(TrayParts[I].I))if(auto* C=Cast<UPrimitiveComponent>(N->Comp.Get()))C->SetCollisionEnabled(Show?ECollisionEnabled::QueryOnly:ECollisionEnabled::NoCollision);
   if(P)TrayParts[I].SetColor(S47Three::Hex(P->bTested&&P->bFaulty?0x8a3b2e:P->Usable()?0x5e8b61:P->Kind==TEXT("housing")?0x6d6f68:P->Kind==TEXT("recorder")?0x3f4a52:P->Kind==TEXT("timer")?0x6b6240:0x4c4238));
  }
- if(BenchSample)BenchSample.SetVisible(bActive&&(InventoryCount(TEXT("fragment"))>0||InventoryCount(TEXT("archived_fragment"))>0||BenchJob==TEXT("fragment")));
+ if(BenchSample)BenchSample.SetVisible(bActive&&(InventoryCount(TEXT("fragment"))>0||InventoryCount(TEXT("archived_fragment"))>0||BenchJob==TEXT("fragment")||JarOfJob(BenchJob)>0));
  if(BenchLamp){const bool Testing=!BenchJob.IsEmpty()||bLoggerCalibrating;BenchLamp.SetColor(S47Three::Hex(Testing?0xc8a046:0x5e8b61));BenchLamp.SetEmissive(S47Three::Hex(Testing?0xc8a046:0x5e8b61),Testing?.2f+float((bLoggerCalibrating?Logger.Calibration:BenchSeconds)/3.)*.8f:.15f);}
  ApplyServiceDoor();
  if(Relay)Relay.SetColor(S47Three::Hex(Service>=5?0x739470:0xb19651));
@@ -1095,10 +1095,26 @@ bool FS47FreeformWorld::AnalyzeSample()
  if(!Consume(TEXT("fragment")))return false;
  BenchJob=TEXT("fragment");BenchSeconds=0;M->UI->Close();Change(TEXT("TEST LAB: Field fragment placed in the sample holder. Reference and conductivity comparison runs automatically."));return true;
 }
+int32 FS47FreeformWorld::JarOfJob(const FString& Job)
+{
+ if(!Job.StartsWith(TEXT("jar:")))return 0;
+ const int32 Jar=FCString::Atoi(*Job.RightChop(4));
+ return Jar>0&&Jar<100000?Jar:0;
+}
+bool FS47FreeformWorld::AnalyzeJar()
+{
+ // FIELD-SOURCES-20261114 trinn 3: a field jar, as the fragment: at the bench, in the holder, the bench runs its three seconds
+ if(!Ready()||!Near(SampleAt,2.6)||!BenchJob.IsEmpty()||!M->Freeform)return false;
+ const int32 Jar=M->Freeform->NextJarForBench();
+ if(Jar<=0)return false;
+ BenchJob=FString::Printf(TEXT("jar:%d"),Jar);BenchSeconds=0;if(M->UI)M->UI->Close();
+ Change(FString::Printf(TEXT("TEST LAB: Jar %d placed in the sample holder. The bench reads it under the lens, on the counter and for conductivity."),Jar));
+ return true;
+}
 void FS47FreeformWorld::OpenWorkbench()
 {
  if(!Ready()||!Near(BenchAt)||!M->UI)return;
- TArray<S47Kit::FW> R;R.Add(S47Kit::Paper(FString::Printf(TEXT("SARO / EAST WING / CALIBRATION BENCH\nFUSES %d / RELAYS %d / DONORS %d / FUEL CANS %d / FILM %d\nGENERATOR %.1f h / TRUCK %.1f / %.0f\n%s"),InventoryCount(TEXT("fuse")),InventoryCount(TEXT("relay")),InventoryCount(TEXT("donor")),InventoryCount(TEXT("fuel")),InventoryCount(TEXT("film")),GeneratorHours(),Fuel,TankCap(),BenchJob.IsEmpty()?TEXT("Bench ready"):BenchJob==TEXT("fragment")?TEXT("Field sample comparison running"):TEXT("Controller relay test running"))));
+ TArray<S47Kit::FW> R;R.Add(S47Kit::Paper(FString::Printf(TEXT("SARO / EAST WING / CALIBRATION BENCH\nFUSES %d / RELAYS %d / DONORS %d / FUEL CANS %d / FILM %d\nGENERATOR %.1f h / TRUCK %.1f / %.0f\n%s"),InventoryCount(TEXT("fuse")),InventoryCount(TEXT("relay")),InventoryCount(TEXT("donor")),InventoryCount(TEXT("fuel")),InventoryCount(TEXT("film")),GeneratorHours(),Fuel,TankCap(),BenchJob.IsEmpty()?TEXT("Bench ready"):BenchJob==TEXT("fragment")||JarOfJob(BenchJob)>0?TEXT("Field sample comparison running"):TEXT("Controller relay test running"))));
  R.Add(S47Kit::Small(Logger.bOwned?FString::Printf(TEXT("FIELD LOGGER / operator-built, two field sites, %.0f-hour battery. Measures local electrical noise only."),Logger.MaxBattery()/3600.):LoggerAccess()?TEXT("FIELD LOGGER AUTHORIZED / loan kit, two field sites, six-hour battery. Measures local electrical noise only."):TEXT("FIELD LOGGER LOCKED / complete a supported conclusion in The repeated interval.")));
  if(LoggerAccess()&&!Logger.bLoanIssued)R.Add(S47Kit::Small(TEXT("PARTS STORAGE: Collect the loan kit once at EQUIPMENT CHECKOUT, then carry it to this bench. All later preparation, collection, return and comparison happen here.")));
  if(LoggerAccess()&&Logger.bLoanIssued)
@@ -1363,8 +1379,11 @@ void FS47FreeformWorld::OpenSampleLab()
 {
  if(!Ready()||!Near(SampleAt,2.6)||!M->UI)return;
  TArray<S47Kit::FW> R;
- R.Add(S47Kit::Paper(FString::Printf(TEXT("GENERAL TEST LAB\nFIELD FRAGMENTS %d / SEALED ARCHIVED ORIGINALS %d\n%s"),InventoryCount(TEXT("fragment")),InventoryCount(TEXT("archived_fragment")),BenchJob==TEXT("fragment")?TEXT("REFERENCE COMPARISON RUNNING"):TEXT("Each original keeps the note of where it was found."))));
+ const int32 NextJar=M->Freeform?M->Freeform->NextJarForBench():0; // trinn 3: the field jars carried in wait here
+ R.Add(S47Kit::Paper(FString::Printf(TEXT("GENERAL TEST LAB\nFIELD FRAGMENTS %d / SEALED ARCHIVED ORIGINALS %d / FIELD JARS WAITING %d\n%s"),InventoryCount(TEXT("fragment")),InventoryCount(TEXT("archived_fragment")),M->Freeform?M->Freeform->JarsForBench():0,
+  BenchJob==TEXT("fragment")||JarOfJob(BenchJob)>0?TEXT("REFERENCE COMPARISON RUNNING"):TEXT("Each original keeps the note of where it was found."))));
  R.Add(S47Kit::Button(TEXT("Analyze field fragment and retain sealed original"),[this]{AnalyzeSample();},true,InventoryCount(TEXT("fragment"))>0&&BenchJob.IsEmpty()&&!M->Freeform->HasFinding(TEXT("sample-analysis"))));
+ if(NextJar>0||JarOfJob(BenchJob)>0)R.Add(S47Kit::Button(FString::Printf(TEXT("Put jar %d in the sample holder; it goes on to Dr. Ward after"),NextJar>0?NextJar:JarOfJob(BenchJob)),[this]{AnalyzeJar();},true,NextJar>0&&BenchJob.IsEmpty()));
  M->UI->Open(S47Kit::Shell(M->UI,TEXT("SARO / TEST LAB"),S47Kit::Col(R),880));
 }
 bool FS47FreeformWorld::LoadFilmAtPhotoLab()
@@ -1681,6 +1700,7 @@ void FS47FreeformWorld::Step(double Dt)
   {
    const FString Finished=BenchJob;BenchJob.Empty();BenchSeconds=0;
    if(Finished.StartsWith(TEXT("ws:")))FinishWorkshopJob(Finished);
+   else if(const int32 Jar=JarOfJob(Finished);Jar>0){FString Said;M->Freeform->ReadJar(Jar,Said);Change(Said);} // trinn 3: the bench's reading
    else if(Finished==TEXT("fragment"))
    {
     AddItem(TEXT("archived_fragment"));
@@ -1775,6 +1795,14 @@ bool FS47FreeformWorld::SelfTest(TArray<FString>& Lines)
  W.AddItem(TEXT("fragment"),1);W.AddItem(TEXT("archived_fragment"),1);W.BenchJob=TEXT("fragment");W.BenchSeconds=1.7;
  FS47FreeformWorld Sample(nullptr);Sample.Begin(S47J::Read(S47J::Write(W.Save())));
  C(Sample.InventoryCount(TEXT("fragment"))==1&&Sample.InventoryCount(TEXT("archived_fragment"))==1&&Sample.BenchJob==TEXT("fragment")&&Sample.BenchSeconds==1.7,TEXT("Freeform field fragments, sealed originals and unfinished analysis persist"));
+ { // FIELD-SOURCES-20261114 trinn 3: a field jar in the holder is a bench job of its own and survives a save; any other job reads as before
+  W.BenchJob=TEXT("jar:3");W.BenchSeconds=.8;
+  FS47FreeformWorld JarW(nullptr);JarW.Begin(S47J::Read(S47J::Write(W.Save())));
+  W.BenchJob=TEXT("jar:x");FS47FreeformWorld BadJar(nullptr);BadJar.Begin(S47J::Read(S47J::Write(W.Save())));
+  C(JarW.BenchJob==TEXT("jar:3")&&JarW.BenchSeconds==.8&&JarOfJob(TEXT("jar:3"))==3&&JarOfJob(TEXT("fragment"))==0&&JarOfJob(TEXT("donor"))==0&&JarOfJob(TEXT("ws:x"))==0&&BadJar.BenchJob.IsEmpty(),
+   TEXT("trinn 3: a field jar on the test-lab bench is its own bench job (jar:<n>), kept over a save; fragment, donor and workshop jobs are untouched"));
+  W.BenchJob=TEXT("fragment");W.BenchSeconds=1.7;JarW.Stop();BadJar.Stop();
+ }
  C(Price(TEXT("fragment"))==0&&Price(TEXT("archived_fragment"))==0,TEXT("Freeform field samples cannot be purchased or loaned as shop stock"));
  W.Item=TEXT("service_case");W.Payload=4;W.Dropped=FVector(24,.45,8);
  auto Legacy=W.Save();Legacy->RemoveField(TEXT("carry"));FS47FreeformWorld Case(nullptr);Case.Begin(S47J::Read(S47J::Write(Legacy)));

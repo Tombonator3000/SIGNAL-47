@@ -9,6 +9,8 @@
 #include "S47RecordsBinder.h"
 #include "S47Dossier.h"
 #include "S47FieldSources.h"
+#include "S47FieldPay.h"
+#include "S47FieldSamples.h"
 class US47Main;
 class FS47FreeformDirector;
 class FS47FreeformWorld;
@@ -218,6 +220,55 @@ public:
  FString TestMergeDossier();  // F10: the first pair kept side by side filed as one, or taken out again tonight
  FString TestFillDossier(); // F10: sample evidence for three files; what it says
  static bool DossierSelfTest(TArray<FString>& Lines);
+ // FIELD-SOURCES-20261114 trinn 3 (S47FieldPay.h, S47FieldSamples.h; the session's part is S47FreeformFieldEvidence.cpp).
+ // EarnFieldFor: field money once a Ref (a field source's id) and Type (the kind of evidence), through EarnSide and so under the
+ // week's cap; a second time pays 0 and is counted as refused. No Ref, or outside Freeform's rules: EarnSide as before. Each payment
+ // and each week's end is logged with what film and fuel cost that week (FieldPay.WeekLine). Distance gives no bonus.
+ FS47FieldPay FieldPay;
+ // OutWhy (review): what the player is told: Paid in full, Capped (the week's cap took some or all of it), Before (that source and
+ // kind were paid before: nothing, whatever the cap). PaidBeforeLine: the receipt's and the toast's words for Before.
+ enum class EFieldPay : uint8 { Paid, Capped, Before };
+ int32 EarnFieldFor(int32 Amount,const TCHAR* Kind,const FString& Ref,const FString& Type,EFieldPay* OutWhy=nullptr);
+ static FString PaidBeforeLine(const TCHAR* What);
+ static FString FogRefusal(); // OPS's words for a fogged frame
+ static TArray<FString> FieldEvidenceWords(); // the session's own words for trinn 3 (the lint)
+ bool FieldPaidFor(const FString& Ref,const FString& Type) const{return FieldPay.Has(Ref,Type);}
+ // Tom's rule for photographs (decision 6): a frame still on the roll in the camera (exposed, not yet in the developing tank) when
+ // the player is taken from the field is not secured: it is fogged in the light, counts for nothing at OPS, and its claim stays in
+ // the dossier as seen, never on film. A frame in the tank or further, at SARO, is secured and counts as any. FogFrames marks them
+ // (the count); SyncFog sets the dossier's lost photographs from the claims' prints. Saved as "fogged" (optional).
+ TSet<FString> FoggedShots;
+ bool PhotoFogged(const FString& ShotId) const{return FoggedShots.Contains(ShotId);}
+ int32 FogFrames(const TArray<FString>& ShotIds);
+ void SyncFog();
+ // The roll at the taking (review): the frames still in the camera fogged, once a taking, whoever asks first (FieldEvidenceStep
+ // at the lift, FS47Taken at the waking); the count for this taking either way (0: none on the roll, or not out in the field).
+ int32 FogTheRoll();
+ int32 LastFogCount=0;
+ // Samples (decision 7): the sample kit's key ("sample"): out on the land it takes the next sample the ground here holds
+ // (TakeSampleAt: road-local metres; the jar, 0 none, and the words either way); at SARO it puts the next jar on the TEST LAB bench
+ // (ReadNextSample), which sends it on to Dr. Ward; her reply comes on the telex the next morning and pays once a source and a
+ // kind of sample (WardReplies). Saved as "samples" (optional).
+ FS47FieldSamples Samples;
+ bool UseSampleKit();
+ int32 TakeSampleAt(double X,double Z,FString& Words);
+ bool ReadNextSample(FString& Words);
+ // The TEST LAB bench in the east wing (FS47FreeformWorld::AnalyzeJar, BenchJob "jar:<n>"): the jars carried in, the next one for
+ // the holder (0: none), and the bench's reading when its run is done (once a jar; false: no such jar or read already).
+ int32 JarsForBench();
+ int32 NextJarForBench();
+ bool ReadJar(int32 Jar,FString& Words);
+ int32 WardReplies();
+ // The phenomenon's entry for one field source on a dossier sheet: what came from that place and night (S47Dossier::EntryHead,
+ // EntryRow). Empty when the source has nothing to show.
+ FString SourceEntry(const FString& SourceId) const;
+ FString SourcePlaceTitle(const FS47FieldSources::FSource& Source) const;
+ // Every frame from DossierHabitStep: the sample key, the light on the roll, what film and fuel cost, Dr. Ward's replies, the week's line.
+ void FieldEvidenceStep();
+ void SaveFieldEvidence(const S47J::FObj& Record) const;
+ void LoadFieldEvidence(const S47J::FObj& Saved);
+ static bool FieldEvidenceSelfTest(TArray<FString>& Lines);
+ int32 FieldWeekLogged=0,FieldFramesSeen=-1;double FieldFuelSeen=-1,FieldEvidenceLast=-1e9;bool bFogDone=false,bSampleKey=false;
  // FIX-20261110: the station's files (S47StationFiles), a new one marks RECORDS. FIX10-10 (12 Nov): the files opened are saved
  // (stationFilesSeen, by key), so a released file stays marked until it is read, across days and Continue.
  uint32 StationFilesSeen=0;bool StationFileDue() const;

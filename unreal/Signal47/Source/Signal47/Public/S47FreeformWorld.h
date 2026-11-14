@@ -57,6 +57,10 @@ public:
  bool LoggerAction(const FString& Action,const FString& TapeId=FString(),const FString& OriginalId=FString());
  const FS47FieldLogger& FieldLogger() const { return Logger; }
  bool AnalyzeSample();
+ // FIELD-SOURCES-20261114 trinn 3: the next field jar in the sample holder at the GENERAL TEST LAB bench (BenchJob "jar:<n>"; the
+ // bench runs as for the fragment, then FS47FreeformSession::ReadJar prints its reading). False: not at the bench, busy, no jar.
+ bool AnalyzeJar();
+ static int32 JarOfJob(const FString& Job); // "jar:3" -> 3; 0 for any other job
  bool StartDonorTest();
  bool TriggerServiceFault(bool bTraining=false,const FString& RequestedDish=FString());
  const FString& ServiceDishId() const { return ServiceTarget; }
