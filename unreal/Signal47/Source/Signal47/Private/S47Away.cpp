@@ -337,6 +337,8 @@ void US47Away::Init(US47Main* InM)
 		if (Aw->M->Mode != EMode::Play || Aw->Modal() || Aw->Cinematic() || !Aw->Driving() || Aw->Holds()) return false;
 		// (on the line at 05:29: the handle moves, the door does not; story/Chapter6.ts)
 		if (Is(Aw->Ch6TryDoor)) return true;
+		// FATIGUE-COFFEE-20261114: outside the truck's warning, the cab's second choice (Freeform's thermos) has the key
+		if (!Aw->TruckTaken->Warning() && Aw->M->World->CabSecondUse && Aw->M->World->CabSecondUse()) return true;
 		if (Aw->TruckTaken->Warning() && Aw->M->World->CanGetOut(true)) Aw->M->World->GetOutHere(true);
 		return true;
 	});
