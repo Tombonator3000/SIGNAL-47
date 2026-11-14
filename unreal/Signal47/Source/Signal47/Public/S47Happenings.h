@@ -201,6 +201,8 @@ public:
  // none and draws it again). A calm night, or one with none of these drawn, has none: nothing is made up.
  struct FLead{int32 Night=0;FString Kind,Place;bool bPointed=false;bool IsSet() const{return Night>0&&!Kind.IsEmpty()&&!Place.IsEmpty();}};
  const FLead& Lead() const{return LeadNow;}
+ // FIELD-SOURCES-20261114 trinn 1: the night's lead written to the session's field sources once it is drawn (S47FieldSources.h).
+ void LeadSource(int32 Night);
  // Which of a night's draws it is: a landing before a carcass before a missing man's pickup, a camper, a stuck driver. Empty: none.
  static FString LeadKindOf(const TMap<FString,double>& Drawn);
  // Whether it may start at its drawn place with the player this far off (road-local metres, under 0: no player). Never on top of

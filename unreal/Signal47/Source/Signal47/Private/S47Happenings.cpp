@@ -1455,6 +1455,19 @@ void FS47Happenings::DrawLead(int32 Night)
  const double* At=Plan.Find(Kind);
  UE_LOG(LogS47Happen,Display,TEXT("S47: happenings night %d lead: %s at %s, %.0f m from SARO, from %s"),Night,*Kind,*P.Id,P.DistanceM,At?*S47Hap::ClockText(FMath::Fmod(*At,24.)*3600.):TEXT("no hour"));
 }
+// FIELD-SOURCES-20261114 trinn 1: the lead, as drawn (or kept from the save), is the night's first field source, written now. A
+// Continue finds it in the register (FS47FieldSources::Ensure); nothing about the lead or the night is changed by it.
+void FS47Happenings::LeadSource(int32 Night)
+{
+ auto* F=M?M->Freeform.Get():nullptr;
+ if(!F||!F->SourcesLive()||!LeadNow.IsSet()||LeadNow.Night!=Night||!F->EventPlaces)return;
+ const FS47EventPlace* E=F->EventPlaces->Find(LeadNow.Place);if(!E)return;
+ const double* At=Plan.Find(LeadNow.Kind);
+ const double From=At?(Night-1)*86400.+*At*3600.:-1.,Until=At?From+DrawWindow*3600.:-1.;
+ bool bNew=false;
+ const FString Id=F->FieldSources.Ensure(Night,LeadNow.Kind,LeadNow.Place,E->X,E->Z,From,Until,&bNew);
+ if(bNew)UE_LOG(LogS47Happen,Display,TEXT("S47: happenings night %d lead %s at %s is field source %s"),Night,*LeadNow.Kind,*LeadNow.Place,*Id);
+}
 FS47Happenings::FSpot FS47Happenings::LeadSpot(const FString& Kind,double MinM,double MaxM) const
 {
  FSpot S;
@@ -2031,6 +2044,7 @@ void FS47Happenings::PlanTonight(int32 Night)
  TArray<FString> Parts;for(const auto& KV:Plan)Parts.Add(FString::Printf(TEXT("%s %s"),*KV.Key,*S47Hap::ClockText(FMath::Fmod(KV.Value,24.)*3600.)));
  UE_LOG(LogS47Happen,Display,TEXT("S47: happenings night %d drawn: %s; reserve %s%s; week from day %d: danger %.2f, near %.2f%s"),Night,Parts.IsEmpty()?TEXT("none"):*FString::Join(Parts,TEXT(", ")),*S47Hap::ClockText(FMath::Fmod(LateAt,24.)*3600.),bLateHush?TEXT(" (a hush)"):TEXT(""),Week.FromDay,Week.Danger,NearK,DangerAt>0?*FString::Printf(TEXT(", the danger's slot %s"),*S47Hap::ClockText(FMath::Fmod(DangerAt,24.)*3600.)):TEXT(""));
  DrawLead(Night); // CHAIN-1-20261109
+ LeadSource(Night); // FIELD-SOURCES-20261114 trinn 1
  PlanUnease(Night);
  PlanCues(Night);
 }

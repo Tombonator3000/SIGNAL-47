@@ -47,7 +47,8 @@ public:
  // registered packet (HeldFor), whose last page it prints as (PacketSection). The map, the record and the toast come when the packet
  // is collected (ReleasePacket). LOOP-CAREFUL-PAYS-20261113 (→ M3, M2): a sky fix made by hand and reel-deck marks tight round the
  // ticks each take one step off the spread (SpreadFor) and so the circle (RingFor), down to the narrowest.
- struct FTake{FString Job;bool bHandFix=false,bTightMarks=false,bOut=false,bOwnMarks=false,bTicks=false;double MarkIn=-1,MarkOut=-1;};
+ // FIELD-SOURCES-20261114 trinn 1: SourceId, the source of the take's discrepancy (FS47FreeformSession::FJob::SourceId), when bOut.
+ struct FTake{FString Job;bool bHandFix=false,bTightMarks=false,bOut=false,bOwnMarks=false,bTicks=false;double MarkIn=-1,MarkOut=-1;FString SourceId;};
  bool AfterRegistered(bool bAnomaly=false,const FTake* Packet=nullptr);
  // Why bits: 1 a hand fix, 2 marks tight, 4 a take with extra ticks (bTicks: the reel-deck marks are possible). Steps: how many were taken off (clamped at the narrowest step the branches leave).
  struct FBearing; // (defined below; PacketSection names it)
@@ -80,7 +81,9 @@ public:
  // exactly) and the pencilled circle "look about here" round it (Ring, R metres), always on the land, inside the bearing's sector; and
  // whether the player has stood inside it while it was live. Saved with the bearing; an older save has none (the wedge alone).
  struct FBearing{int32 Day=0;double Az=0,Spread=0;FString Target;double Clock=-1,Until=-1;bool bCar=false;double FromX=0,FromZ=0;
-  bool bTo=false;double ToX=0,ToZ=0;bool bRing=false;double RingX=0,RingZ=0,RingR=0;bool bVisited=false;};
+  bool bTo=false;double ToX=0,ToZ=0;bool bRing=false;double RingX=0,RingZ=0,RingR=0;bool bVisited=false;
+  // FIELD-SOURCES-20261114 trinn 1: the field source the slip points at (what is out there tonight), saved as "src"; empty for others.
+  FString SourceId;};
  const TArray<FBearing>& Bearings() const{return Fixes;}
  // D45-20261110: the circle's radius by the spread (the mended branches): 450 m with none, down to 140 m with four or more.
  static double RingFor(double Spread){return Spread>=40?450.:Spread>=20?320.:Spread>=12?240.:Spread>=7?180.:140.;}
