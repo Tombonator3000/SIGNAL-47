@@ -67,8 +67,11 @@ namespace S47MissionAldTest
  FVector Ground(double X,double Z){return FVector(X,S47FarmWorld::FloorRoad(X,Z),Z);}
  void Aim(US47Main* M,const FVector& Road)
  {
+  // From where the player stands now (Pos, FloorY), not EyeUE: the camera component only follows a Place on the next tick, so
+  // right after PutAt it still sits at the last spot and the aim went off by up to 90 degrees (side opening: along the wall).
   const FVector Flat=S47OpenLand::FromRoad(M->Web->Area(),Road.X,Road.Z);const FVector T(Flat.X,Road.Y,Flat.Z);
-  const FVector D=T-S47Three::ToThree(M->Player->EyeUE());M->Player->Yaw=FMath::Atan2(-D.X,-D.Z);M->Player->Pitch=FMath::Atan2(D.Y,FVector2D(D.X,D.Z).Size());
+  const AS47Walker* P=M->Player.Get();
+  const FVector D=T-FVector(P->Pos.X,P->FloorY+P->Eye,P->Pos.Z);M->Player->Yaw=FMath::Atan2(-D.X,-D.Z);M->Player->Pitch=FMath::Atan2(D.Y,FVector2D(D.X,D.Z).Size());
  }
  void InRoom(US47Main* M)
  {
