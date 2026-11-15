@@ -18,6 +18,7 @@
 #include "S47Keys.h"
 #include "S47Kit.h"
 #include "S47LeftGear.h"
+#include "S47Geo.h"
 #include "S47Legs.h"
 #include "S47Main.h"
 #include "S47NightRhythm.h"
@@ -110,8 +111,10 @@ namespace
    for(int32 I=0;I<12;++I){const double A=I*UE_DOUBLE_PI/6;P.Add({Ball,{4.2*FMath::Cos(A),.1,4.2*FMath::Sin(A)},{.38,.24,.32},Stone,float(I*37%180),0});}
    return P;
   }
-  // The Sierra Motor Court's office, as far as a player needs it: a bell and a key rack on the wall by the door.
-  if(Kind==TEXT("motel"))return {{Cube,{0,1.05,0},{.5,.7,.06},Wood,0,0},{Cube,{0,1.5,0},{.14,.14,.14},Rust,0,0}};
+  // The Sierra Motor Court's office, as far as a player needs it: the night bell on its front wall beside the door.
+  // PT-D74-MOTEL-20261115: no longer a board and a box on a post out on the lot (Tom: «placeholder»). The first part is the reach of
+  // the bell (a plate flat on the wall, on the walk's side of it), not drawn (Build hides it); the second is the bell's brass push.
+  if(Kind==TEXT("motel"))return {{Cube,{0,1.15,0},{.06,1.3,.7},Dark,0,0},{Cube,{.04,1.3,0},{.03,.09,.09},0x9a7b3c,0,0}};
   // T16-17 (→ M1): the old house's two things, on its own floor (S47FarmHouse::PadY), x east and z south as ever: the plan's x runs
   // west and its y north (S47FarmHouse.cpp). The tally book on the kitchen table where the imported house has its table (build_house.py:
   // plan 1.55 to 2.55 by 6.75 to 7.75, top at .76), clear of its cup and paper; the block house has no table, so one in basic shapes.
@@ -383,6 +386,17 @@ bool FS47Places::Stand(const FString& Id,FVector& OutWorld,bool& bOutSeated) con
  if(InOldHouse(B->Id)){OutWorld=S47OpenLand::FromRoad(TEXT("saro"),B->X,B->Z);OutWorld.Y=B->Y;bOutSeated=B->bSeated;return true;} // T16-17: the land's metres on SARO's ground
  OutWorld=B->Id==Motel?FVector(B->X,B->Y,B->Z):FVector(Road.X+B->X,B->Y,Road.Z+B->Z);bOutSeated=B->bSeated;return true;
 }
+FVector2D FS47Places::MotelDesk()
+{
+ // PT-D74-MOTEL-20261115: the office door (main.ts officeDoor, -41.1 and 24.1 in the court's frame; the reception floor ends at its
+ // threshold, x -43.7) is in V2's front wall (x -43.5). The bell is on that wall, on the walk's side, a step south of the door.
+ const S47Geo::FAt& At=S47Geo::MOTEL_AT();
+ return FVector2D(-40.9+At.X,24.1+At.Z+.95);
+}
+FString FS47Places::MotelLabel(bool bPaid,int32 Price)
+{
+ return bPaid?FString(TEXT("Sierra Motor Court office / back to your room")):FString::Printf(TEXT("Sierra Motor Court office / ring for a room, $%d"),Price);
+}
 bool FS47Places::MillHead(double& OutAz,bool& bOutTraces) const
 {
  // LAND-PLACES-WINDMILL-20261114: the compass way the windmill's wheel faces (north as it was built; the bearing from SARO on the
@@ -405,8 +419,8 @@ bool FS47Places::Build()
   // T16-17 (→ M1): the old house's two stand inside it, where the table says (Defs), on SARO's ground: neither branch below
   if(bMotel)
   {
-   const FS47Box2& Park=S47Legs::MOTEL_PARK();const FVector At=FVector(Park.MinX-1.2,0,Park.MinZ+2);
-   B.X=At.X;B.Z=At.Z;
+   const FVector2D At=MotelDesk(); // PT-D74-MOTEL-20261115: the office's night bell, not a post on the lot
+   B.X=At.X;B.Z=At.Y;
   }
   else if(!InOldHouse(D.Id))
   {
@@ -473,6 +487,7 @@ bool FS47Places::Build()
    if(!bRig&&((bMillModel&&(Index<8||(B.TraceFrom>=0&&Index>=B.TraceFrom&&Index<B.TraceFrom+5)))||bShackModel)){C->SetHiddenInGame(true);C->SetCastShadow(false);C->SetCollisionEnabled(ECollisionEnabled::NoCollision);}
    if(!bRig&&bMineModel){C->SetHiddenInGame(true);C->SetCastShadow(false);C->SetCollisionEnabled(ECollisionEnabled::NoCollision);}
    if(!bRig&&bCairnModel){C->SetHiddenInGame(true);C->SetCastShadow(false);C->SetCollisionEnabled(ECollisionEnabled::NoCollision);}
+   if(bMotel&&Index==0){C->SetHiddenInGame(true);C->SetCastShadow(false);} // PT-D74-MOTEL-20261115: the bell's reach, not drawn
    if(bRig){C->SetVisibility(false);C->SetCollisionEnabled(ECollisionEnabled::NoCollision);if(B.RigFrom<0)B.RigFrom=B.Parts.Num();} // trinn 2
    B.Parts.Add(C);B.Local.Add(P.At);
   }
@@ -490,6 +505,7 @@ bool FS47Places::Build()
    I.Label=[this,Guard,Id,bMill]{
     if(!Guard.IsValid())return FString();
     if(bMill&&M&&M->Freeform&&Traced(Id,M->Freeform->Seed(),M->Freeform->Day())&&!bHasFound(Id))return FString(TEXT("Look at the windmill"));
+    if(Id==Motel&&M&&M->Freeform){auto* F=M->Freeform.Get();return MotelLabel(F->MotelNight&&F->MotelNight->RoomPaid(F->Clock()),F->MotelPrice());}
     return FString::Printf(TEXT("%s / look closer"),Def(Id)->Title);};
    I.Use=[this,Guard,Id]{if(Guard.IsValid())Use(Id);};
    I.Examine=I.Label;M->Inter->Add(I);M->Web->MarkUsable(B.Hit.I,I.Id);
@@ -1380,6 +1396,18 @@ bool FS47Places::SelfTest(TArray<FString>& Lines)
  TSet<FString> Ids;bool bWords=true,bParts=true;
  for(const FDef& D:Defs()){Ids.Add(D.Id);bWords&=FCString::Strlen(D.Finding)>40&&FCString::Strlen(D.Finding)<320&&FCString::Strlen(D.Needle)>4&&!FString(D.Finding).Contains(TEXT("alien"));bParts&=PartsOf(D.Kind).Num()>0||(FString(D.Id)==TEXT("balloon")&&FS47Balloon::HaveModel());} // (D48: the balloon's model draws the place itself)
  Check(Ids.Num()==Defs().Num()&&Defs().Num()>=9&&Defs().Num()<=13,TEXT("eight to ten places on the land besides the motel and the old house's two, each once"));
+ // PT-D74-MOTEL-20261115: the room is taken at the office's night bell, on its front wall beside the door, not at a post on the lot;
+ // nothing of it stands up off the wall, and E says what it is and what it costs
+ {
+  const S47Geo::FAt& At=S47Geo::MOTEL_AT();const FVector2D Door(-41.1+At.X,24.1+At.Z),Desk=MotelDesk();
+  const FS47Box2& Park=S47Legs::MOTEL_PARK();
+  const bool bOffice=FVector2D::Distance(Desk,Door)<1.5&&Desk.X>-43.5&&Desk.X<-43.2&&!(Desk.X>=Park.MinX&&Desk.X<=Park.MaxX&&Desk.Y>=Park.MinZ&&Desk.Y<=Park.MaxZ);
+  const TArray<FPart> Bell=PartsOf(TEXT("motel"));
+  bool bFlat=Bell.Num()==2;for(const FPart& P:Bell)bFlat&=P.Size.X<=.1&&P.At.Y+P.Size.Y*.5<=1.9&&FMath::Abs(P.At.X)<=.1;
+  const FString Ask=MotelLabel(false,8),Back=MotelLabel(true,8);
+  Check(bOffice&&bFlat&&Ask.StartsWith(TEXT("Sierra Motor Court office / "))&&Ask.Contains(TEXT("ring for a room, $8"))&&Back.Contains(TEXT("back to your room"))&&UseId(TEXT("motel"))==TEXT("ff:place:motel"),
+   TEXT("the motel's room is taken at the office's night bell beside its door (not a post on the lot), flat on the wall, its prompt in plain words with the price"));
+ }
  // T16-17 (→ M1, "the farmhouse is an empty shell"): two things inside the old house, where the plan has them, inside its walls, the
  // kitchen's by the front door and the back room's by the back door, on SARO's ground; never on the map, never a slip's or a cot's.
  {
