@@ -1,5 +1,7 @@
 // MESA-DINER-V2: Tom's Tripo diner shell on the measured plan (S47MesaDinerV2.h, Tools/mesadinerv2).
 #include "S47MesaDinerV2.h"
+#include "S47FreeformTerrain.h"
+#include "S47GroundEdits.h"
 #include "S47Legs.h"
 #include "S47Obj.h"
 #include "S47RoadTerrain.h"
@@ -55,6 +57,26 @@ namespace S47MesaDinerV2Local
  }
  bool In(const FPlanRect& R, double X, double Y) { return X >= R.X0 && X <= R.X1 && Y >= R.Y0 && Y <= R.Y1; }
  FPlanRect P(double X0, double X1, double Y0, double Y1, const TCHAR* Id) { FPlanRect R; R.X0 = X0; R.X1 = X1; R.Y0 = Y0; R.Y1 = Y1; R.Id = Id; return R; }
+ // MESA-DINER-V2-GROUND (audit 15 Nov: the land outside D02 was 0.21 m under the floor): a planed concrete walk outside D02 and D03 (the
+ // east walk with the apron in it, and the rear landing D03 opens onto) with its top at WalkTop under the floor, down to WalkDepth, and
+ // three 0.11 m steps of 0.40 m on its open sides down to the land: no step between the floor and the land over 0.15 m. The same
+ // rectangles go to the land itself as a pad (S47GroundEdits, as the town's sites do): SurfaceY follows it while Freeform's relief is
+ // on, plants keep off it, and Tools/freeformterrain/site_ground.py can cut it into the ground mesh.
+ constexpr double WalkTop = -.03, WalkDepth = .60, StepRise = .11, StepRun = .40, PadUnder = .02, PadBank = 1.5;
+ constexpr int32 WalkSteps = 3;
+ const TCHAR* const GroundId = TEXT("mesaDinerV2");
+ // a walk and the sides it steps down on (-x, +x, -y, +y; the east walk's -x side is the shell's east wall and the old porch walk)
+ struct FOutWalk { FPlanRect R; bool Open[4]; };
+ const FOutWalk OutWalks[] = {{{18.00, 20.75, -.80, 11.60, TEXT("walk:east")}, {false, true, true, true}},
+  {{11.70, 18.00, 10.00, 11.60, TEXT("walk:landing")}, {true, false, false, true}}};
+ // a walk grown by K steps on its open sides (K 0: the walk itself)
+ FPlanRect Stepped(const FOutWalk& W, int32 K)
+ {
+  FPlanRect R = W.R; const double D = K * StepRun;
+  R.X0 -= W.Open[0] ? D : 0; R.X1 += W.Open[1] ? D : 0; R.Y0 -= W.Open[2] ? D : 0; R.Y1 += W.Open[3] ? D : 0;
+  return R;
+ }
+ bool bGroundSet = false;
  TArray<FS47Rect> World(const TArray<FPlanRect>& Rs, const FVector& O) { TArray<FS47Rect> Out; for (const FPlanRect& R : Rs) Out.Add(S47MesaDinerV2::ToWorld(R, O)); return Out; }
  TArray<FVector2D> Reversed(TArray<FVector2D> Pts) { Algo::Reverse(Pts); return Pts; }
  TArray<FS47Rect> Join(TArray<FS47Rect> A, const TArray<FS47Rect>& B) { A.Append(B); return A; }
@@ -157,6 +179,14 @@ const TArray<S47MesaDinerV2::FMove>& S47MesaDinerV2::Moves()
 }
 
 FVector S47MesaDinerV2::ThreeLocal(double X, double Y, double H) { return FVector(2.0 - Y, H, 9.0 - X); }
+
+FVector2D S47MesaDinerV2::CounterSpot() { return FVector2D(9.60, 5.55); }
+
+void S47MesaDinerV2::LeaveGround()
+{
+ using namespace S47MesaDinerV2Local;
+ if (bGroundSet) { S47GroundEdits::Set(GroundId, {}, {}); bGroundSet = false; }
+}
 
 FS47Rect S47MesaDinerV2::ToWorld(const FPlanRect& R, const FVector& O)
 {
@@ -330,12 +360,17 @@ const TArray<S47MesaDinerV2::FDress>& S47MesaDinerV2::Dressing()
    Add(Pre + TEXT("sugarTop"), DressCone, X - .20, Y, H + .11, .08, .08, .05, TEXT("Chrome"), TEXT("stack"));
    Box(Pre + TEXT("holder"), X + .15, X + .27, Y - .04, Y + .04, H, H + .13, TEXT("Chrome"), Surface);
   };
-  // a school-house pendant in milk glass on a rod from the ceiling (Mal/1, 4)
+  // a school-house pendant in milk glass on a rod from the ceiling (Mal/1, 4): a chrome fitter, then the glass stepping out from a
+  // narrow neck over a shoulder to a wide shallow bowl (0.36 m), not a ball
   auto Pendant = [&](const FString& Pre, double X, double Y, double Bottom)
   {
    Add(Pre + TEXT("rod"), DressCylinder, X, Y, Bottom + .30, .02, .02, Ceiling - (Bottom + .30), TEXT("DarkMetal"), TEXT("ceiling"));
-   Add(Pre + TEXT("cap"), DressCone, X, Y, Bottom + .22, .16, .16, .08, TEXT("Chrome"), TEXT("part"));
-   Add(Pre + TEXT("shade"), DressSphere, X, Y, Bottom, .30, .30, .24, TEXT("PendantGlow"), TEXT("part"));
+   Add(Pre + TEXT("cap"), DressCone, X, Y, Bottom + .24, .12, .12, .06, TEXT("Chrome"), TEXT("part"));
+   Add(Pre + TEXT("fitter"), DressCylinder, X, Y, Bottom + .21, .14, .14, .03, TEXT("Chrome"), TEXT("part"));
+   Add(Pre + TEXT("shadeNeck"), DressCylinder, X, Y, Bottom + .16, .20, .20, .05, TEXT("PendantGlow"), TEXT("part"));
+   Add(Pre + TEXT("shadeShoulder"), DressCylinder, X, Y, Bottom + .11, .30, .30, .05, TEXT("PendantGlow"), TEXT("part"));
+   Add(Pre + TEXT("shadeBody"), DressCylinder, X, Y, Bottom + .05, .36, .36, .06, TEXT("PendantGlow"), TEXT("part"));
+   Add(Pre + TEXT("shadeBowl"), DressSphere, X, Y, Bottom, .36, .36, .10, TEXT("PendantGlow"), TEXT("part"));
   };
   // a hanging plant in a pot on a cord (Mal/1, 3, 4)
   auto Plant = [&](const FString& Pre, double X, double Y, double Bottom)
@@ -421,8 +456,9 @@ const TArray<S47MesaDinerV2::FDress>& S47MesaDinerV2::Dressing()
    Words(FString::Printf(TEXT("menu:price%d"), L + 1), Prices[L], 12.76, MenuY, 1.90 - .11 * L, .062, .20, 1);
   }
   Painting(TEXT("paintingCounter:"), false, 3.55, 4.65, 1.70, 2.30);
-  Box(TEXT("restroomSign:plate"), 15.38, 16.08, KitchenY - .02, KitchenY, 2.30, 2.46, TEXT("Ceramic"), TEXT("wall"));
-  Words(TEXT("restroomSign:text"), TEXT("RESTROOM"), 15.73, KitchenY - .025, 2.38, .09, .60, 0);
+  // (a small plate inside the 0.85 m wall piece 15.25..16.10, clear of both jambs, so it does not run past the wall's end)
+  Box(TEXT("restroomSign:plate"), 15.40, 15.95, KitchenY - .02, KitchenY, 2.32, 2.45, TEXT("Ceramic"), TEXT("wall"));
+  Words(TEXT("restroomSign:text"), TEXT("RESTROOM"), 15.675, KitchenY - .025, 2.385, .075, .45, 0);
   // the hatch's shelves (out to 7.28 on the kitchen side; the staff line starts at 7.33), plates and pots on them; open at the waitress (x 9)
   Box(TEXT("shelf:hatchWest"), 6.45, 8.25, KitchenY - .03, 7.28, 1.60, 1.63, TEXT("Chrome"), TEXT("wall"));
   Box(TEXT("shelf:hatchEast"), 9.75, 11.35, KitchenY - .03, 7.28, 1.60, 1.63, TEXT("Chrome"), TEXT("wall"));
@@ -519,7 +555,7 @@ const TArray<S47MesaDinerV2::FDress>& S47MesaDinerV2::Dressing()
   // ---- outside D02 (Mal/2): a wall lamp on the jamb's north side over the open leaf, a planter on the apron behind the leaf
   Box(TEXT("out:lampArm"), 18.00, 18.20, 6.15, 6.23, 2.45, 2.49, TEXT("DarkMetal"), TEXT("wall"));
   Add(TEXT("out:lampShade"), DressSphere, 18.25, 6.19, 2.30, .26, .26, .18, TEXT("PendantGlow"), TEXT("part"));
-  Add(TEXT("out:planter"), DressCylinder, 18.55, 6.60, 0, .44, .44, .45, TEXT("PaintRed"), TEXT("apron"));
+  Add(TEXT("out:planter"), DressCylinder, 18.55, 6.60, WalkTop, .44, .44, .45, TEXT("PaintRed"), TEXT("apron"));
   Add(TEXT("out:planterLeaves"), DressSphere, 18.55, 6.60, .40, .60, .60, .55, TEXT("DryFoliage"), TEXT("part"));
   return Out;
  }();
@@ -583,7 +619,7 @@ TArray<FString> S47MesaDinerV2::DressProblems()
   if (S == TEXT("floor")) { for (int32 Z = 0; Z < 3; ++Z) bOn |= Within(B, Zs[Z], 0) && FMath::Abs(B.Z0) <= .005; }
   else if (S == TEXT("counter")) { for (const auto& T : Tops) bOn |= Rests(T.R, T.Top); }
   else if (S == TEXT("table")) { for (const FPlanRect& T : Ts) bOn |= Rests(T, TableTop); }
-  else if (S == TEXT("apron")) bOn = Within(B, Zs[4], 0) && FMath::Abs(B.Z0) <= .005;
+  else if (S == TEXT("apron")) bOn = Within(B, Zs[4], 0) && FMath::Abs(B.Z0 - WalkTop) <= .005; // on the planed walk
   else if (S == TEXT("ceiling")) { for (int32 Z = 0; Z < 3; ++Z) bOn |= Within(B, Zs[Z], 0) && FMath::Abs(B.Z1 - Ceiling) <= .005; }
   else if (S == TEXT("wall")) { for (const FPlanRect& W : Ws) bOn |= Over(B, P(W.X0 - .005, W.X1 + .005, W.Y0 - .005, W.Y1 + .005, TEXT("w"))) && Within(B, W, .32); bOn &= B.Z1 <= Ceiling + 1e-3; }
   else if (S == TEXT("door")) { for (const FPlanRect& L : Ls) bOn |= Within(B, L, .01) && B.Z1 <= DoorHead; }
@@ -667,6 +703,38 @@ bool S47MesaDinerV2::Apply(AS47Web* W, const FVector& O, const TArray<UStaticMes
   ++Tubes;
  }
  if (Tubes == 0) UE_LOG(LogS47MesaDinerV2, Warning, TEXT("S47: Mesa Diner V2: today's tube materials missing; the tube light is in, its fittings are not"));
+ // MESA-DINER-V2-GROUND: the land under the walk outside D02 and D03 as a pad, and the planed walk itself with its steps (concrete,
+ // floor and sight as the shell: the visibility channel, never the use ray)
+ int32 Slabs = 0;
+ {
+  const FVector RO = S47Legs::ORIGINS(TEXT("road"));
+  TArray<S47GroundEdits::FPad> Pads;
+  for (const FOutWalk& Wk : OutWalks)
+  {
+   const FS47Rect R = ToWorld(Stepped(Wk, WalkSteps), O);
+   S47GroundEdits::FPad Pad; Pad.R.X = (R.MinX + R.MaxX) / 2 - RO.X; Pad.R.Z = (R.MinZ + R.MaxZ) / 2 - RO.Z;
+   Pad.R.HalfX = (R.MaxX - R.MinX) / 2; Pad.R.HalfZ = (R.MaxZ - R.MinZ) / 2; Pad.Y = O.Y + WalkTop - PadUnder - RO.Y; Pad.Bank = PadBank;
+   Pads.Add(Pad);
+  }
+  S47GroundEdits::Set(GroundId, Pads, {}); bGroundSet = true;
+  S47FreeformTerrain::SitesChanged(W);
+  UMaterialInterface* Concrete = LoadObject<UMaterialInterface>(nullptr, TEXT("/Game/MesaDiner/Materials/M_Mesa_Concrete.M_Mesa_Concrete"), nullptr, LOAD_NoWarn | LOAD_Quiet);
+  if (Cube && Concrete) for (const FOutWalk& Wk : OutWalks) for (int32 K = 0; K <= WalkSteps; ++K)
+  {
+   // nested boxes: each step a box one run wider on the open sides and one rise lower, the higher ones over it
+   const FPlanRect R = Stepped(Wk, K);
+   const double Top = WalkTop - K * StepRise, Bottom = WalkTop - WalkDepth;
+   UStaticMeshComponent* C = NewObject<UStaticMeshComponent>(W, *FString::Printf(TEXT("MesaDinerV2_%s_%d"), *R.Id.Replace(TEXT(":"), TEXT("_")), K));
+   C->SetMobility(EComponentMobility::Movable); C->SetupAttachment(W->GetRootComponent());
+   C->SetStaticMesh(Cube); C->SetMaterial(0, Concrete); C->SetCastShadow(K == 0);
+   C->SetCollisionEnabled(ECollisionEnabled::QueryOnly); C->SetCollisionResponseToAllChannels(ECR_Ignore);
+   C->SetCollisionResponseToChannel(ECC_Visibility, ECR_Block);
+   const FVector Site(100.0 * (2.0 - (R.Y0 + R.Y1) / 2), -100.0 * ((R.X0 + R.X1) / 2 - 9.0), 100.0 * (Top + Bottom) / 2);
+   C->SetWorldTransform(FTransform(At.GetRotation(), At.TransformPosition(Site), FVector(R.Y1 - R.Y0, R.X1 - R.X0, Top - Bottom)));
+   C->RegisterComponent(); ++Slabs;
+  }
+  if (Slabs == 0) UE_LOG(LogS47MesaDinerV2, Warning, TEXT("S47: Mesa Diner V2: the cube or M_Mesa_Concrete is missing; the walk outside D02/D03 is only the land's pad"));
+ }
  // the dressing (Dressing(): Mal/1-5 on V2's measured faces), basic shapes in today's materials, text in TextRender; no collision
  // (the walker's own boxes for the stools, the fridge and the planter come with the plan's below)
  int32 Dressed = 0, Undressed = 0;
@@ -729,8 +797,8 @@ bool S47MesaDinerV2::Apply(AS47Web* W, const FVector& O, const TArray<UStaticMes
   FS47Obj Ob = W->Obj(FString(TEXT("world.diner.")) + Mv.Path);
   Ob.SetPosition(ThreeLocal(Mv.X, Mv.Y, Mv.H));
  }
- UE_LOG(LogS47MesaDinerV2, Display, TEXT("S47: Mesa Diner V2 in: %d parts on the old kit's root, %d old walk boxes off, %d new, %d zones, %d anchors moved, %d tube fittings under the ceiling, %d dressing pieces"),
-  Meshes.Num(), Off, On, Zones().Num() * 2, Moves().Num(), Tubes, Dressed);
+ UE_LOG(LogS47MesaDinerV2, Display, TEXT("S47: Mesa Diner V2 in: %d parts on the old kit's root, %d old walk boxes off, %d new, %d zones, %d anchors moved, %d tube fittings under the ceiling, %d dressing pieces, %d walk slabs outside D02/D03"),
+  Meshes.Num(), Off, On, Zones().Num() * 2, Moves().Num(), Tubes, Dressed, Slabs);
  return true;
 }
 
@@ -756,16 +824,35 @@ bool S47MesaDinerV2::AuditData(AS47Web* W, const FVector& O, TArray<FString>& Li
   Why.Reset(); Check(RouteClear(NoD01, Zs, {{10.15, 5.7}, {15.8, 5.7}, {15.8, 5.4}, {19.6, 5.4}, {19.6, -1.5}}, O, Radius, Why), FString::Printf(TEXT("%s: D01 blocked, out by D02 %s"), Walk, *Why));
   Why.Reset(); Check(RouteClear(NoD02, Zs, {{10.15, 5.7}, {15.8, 5.7}, {15.8, 2.6}, {9.0, 2.6}, {9.0, -1.5}}, O, Radius, Why), FString::Printf(TEXT("%s: D02 blocked, out by D01 %s"), Walk, *Why));
  }
- // the land under the apron, the east walk and the landing against the floor (the walker stands on the land outside)
+ // MESA-DINER-V2-GROUND: the walk outside D02 and D03 is the planed walk at WalkTop. Under it the land is no higher than 0.15 m over the
+ // floor (it would come through) and no lower than the walk reaches; at the foot of its steps the land is within 0.15 m of the lowest
+ // step (or over it, as high as 0.15 m over the floor): nowhere a step over 0.15 m from the floor to the land
  const FVector RO = S47Legs::ORIGINS(TEXT("road"));
- double Worst = 0; FVector2D WorstAt(0, 0);
- for (const FVector2D Q : {FVector2D(18.3, 4.2), FVector2D(20.5, 4.2), FVector2D(18.3, 6.8), FVector2D(20.5, 6.8), FVector2D(19.6, -.5), FVector2D(19.6, 11.0), FVector2D(12.775, 10.8)})
+ const auto LandAt = [&](double X, double Y) { const FVector L = ThreeLocal(X, Y, 0); return S47RoadTerrain::SurfaceY(O.X + L.X - RO.X, O.Z + L.Z - RO.Z) + RO.Y - O.Y; };
+ double UnderHi = -1e9, UnderLo = 1e9, FootHi = -1e9, FootLo = 1e9; FVector2D UnderHiAt, UnderLoAt, FootHiAt, FootLoAt;
+ const auto Note = [](double V, const FVector2D& Q, double& Hi, FVector2D& HiAt, double& Lo, FVector2D& LoAt) { if (V > Hi) { Hi = V; HiAt = Q; } if (V < Lo) { Lo = V; LoAt = Q; } };
+ const double LowStep = WalkTop - WalkSteps * StepRise;
+ for (const FOutWalk& Wk : OutWalks)
  {
-  const FVector L = ThreeLocal(Q.X, Q.Y, 0);
-  const double Land = S47RoadTerrain::SurfaceY(O.X + L.X - RO.X, O.Z + L.Z - RO.Z) + RO.Y;
-  if (FMath::Abs(Land - O.Y) > FMath::Abs(Worst)) { Worst = Land - O.Y; WorstAt = Q; }
+  const FPlanRect In = Stepped(Wk, WalkSteps);
+  for (double X = In.X0; X <= In.X1 + 1e-6; X += .25) for (double Y = In.Y0; Y <= In.Y1 + 1e-6; Y += .25) Note(LandAt(X, Y), FVector2D(X, Y), UnderHi, UnderHiAt, UnderLo, UnderLoAt);
+  // the foot: 0.10 m out from the lowest step along every open side
+  const FPlanRect F = Stepped(Wk, WalkSteps);
+  for (double X = F.X0; X <= F.X1 + 1e-6; X += .25)
+  {
+   if (Wk.Open[2]) { const FVector2D Q(X, F.Y0 - .10); Note(LandAt(Q.X, Q.Y), Q, FootHi, FootHiAt, FootLo, FootLoAt); }
+   if (Wk.Open[3]) { const FVector2D Q(X, F.Y1 + .10); Note(LandAt(Q.X, Q.Y), Q, FootHi, FootHiAt, FootLo, FootLoAt); }
+  }
+  for (double Y = F.Y0; Y <= F.Y1 + 1e-6; Y += .25)
+  {
+   if (Wk.Open[0]) { const FVector2D Q(F.X0 - .10, Y); Note(LandAt(Q.X, Q.Y), Q, FootHi, FootHiAt, FootLo, FootLoAt); }
+   if (Wk.Open[1]) { const FVector2D Q(F.X1 + .10, Y); Note(LandAt(Q.X, Q.Y), Q, FootHi, FootHiAt, FootLo, FootLoAt); }
+  }
  }
- Check(FMath::Abs(Worst) <= .15, FString::Printf(TEXT("the land outside D02 and D03 is within 0.15 m of the floor (worst %+.2f m at plan %.2f, %.2f)"), Worst, WorstAt.X, WorstAt.Y));
+ Check(UnderHi <= .15 && UnderLo >= WalkTop - WalkDepth, FString::Printf(TEXT("the planed walk outside D02 and D03 is %+.2f m from the floor; the land under it %+.2f (plan %.2f, %.2f) to %+.2f m (plan %.2f, %.2f), within +0.15 and the walk's foot %+.2f"),
+  WalkTop, UnderLo, UnderLoAt.X, UnderLoAt.Y, UnderHi, UnderHiAt.X, UnderHiAt.Y, WalkTop - WalkDepth));
+ Check(FootHi <= .15 && FootLo >= LowStep - .15, FString::Printf(TEXT("the land at the foot of its %d steps of %.2f m is %+.2f (plan %.2f, %.2f) to %+.2f m (plan %.2f, %.2f) from the floor: no step over 0.15 m to the land (%+.2f..+0.15)"),
+  WalkSteps, StepRise, FootLo, FootLoAt.X, FootLoAt.Y, FootHi, FootHiAt.X, FootHiAt.Y, LowStep - .15));
  return bAll;
 }
 
@@ -849,5 +936,17 @@ bool S47MesaDinerV2::SelfTest(TArray<FString>& Lines)
  double CounterAisle = 0, FrontAisle = 0; AisleDepths(CounterAisle, FrontAisle);
  Check(CounterAisle >= 1.20 - 1e-6 && FrontAisle >= 1.20 - 1e-6, FString::Printf(TEXT("the counter aisle is %.2f m clear with the stools in, the front aisle %.2f m (1.20 or more)"), CounterAisle, FrontAisle));
  Check(bAnchors, FString::Printf(TEXT("the dressing stands by its anchors: menu proxy on the board, brewer by the coffee, till by the regular's cup, %d napkin holders on 9 tables and the counter"), Holders));
+ // MESA-DINER-V2-GROUND: the walk outside D02/D03 within 0.15 m of the floor, its steps 0.15 m or less, over the apron and D03's landing
+ bool bWalk = FMath::Abs(WalkTop) <= .15 && StepRise <= .15 && StepRun >= .30 && WalkDepth > WalkSteps * StepRise;
+ for (const FOutWalk& Wk : OutWalks) bWalk &= Stepped(Wk, 0).X0 <= Stepped(Wk, WalkSteps).X0 && Stepped(Wk, 0).Y1 < Stepped(Wk, WalkSteps).Y1;
+ bWalk &= In(OutWalks[0].R, Apron.X0, Apron.Y0) && In(OutWalks[0].R, Apron.X1, Apron.Y1) && In(OutWalks[1].R, 12.775, 11.11) && In(OutWalks[0].R, 19.6, -.5);
+ Check(bWalk, FString::Printf(TEXT("the planed walk outside D02 and D03 is %+.2f m from the floor over the apron and D03's landing, %d steps of %.2f m down to the land"), WalkTop, WalkSteps, StepRise));
+ // the counter and the coffee within the use ray's 2.4 m from the eye in the counter aisle (the audit's spot), between two stools
+ const FVector2D Spot = CounterSpot(); const FPlanRect CAisle = WalkLines()[1];
+ bool bReach = In(CAisle, Spot.X, Spot.Y);
+ for (const double X : StoolX) bReach &= FMath::Abs(Spot.X - X) > StoolR + Radius;
+ for (const FMove& Mv : Moves()) if (FCString::Strcmp(Mv.Path, TEXT("proxies.counter")) == 0 || FCString::Strcmp(Mv.Path, TEXT("proxies.coffee")) == 0)
+  bReach &= FVector(Mv.X - Spot.X, Mv.Y - Spot.Y, Mv.H - 1.60).Size() < 2.0;
+ Check(bReach, FString::Printf(TEXT("from the counter aisle (plan %.2f, %.2f) the counter and the coffee are within reach of the use ray"), Spot.X, Spot.Y));
  return bAll;
 }
