@@ -1191,6 +1191,8 @@ void US47Flow::StartGame(const FStart& O)
 		// Migrate changed native interior bounds before rejecting an old valid room pose.
 		if (M->Office) M->Office->MigrateRestoredPose(RestoredPose, M->Player->Radius);
 		const double X = RestoredPose.X, Z = RestoredPose.Z;
+		// (the saved floor first, so Place picks the storey the feet were on; older saves have none and keep the old way)
+		if (Pose->HasField(TEXT("y"))) M->Player->FloorY = S47J::Num(Pose, TEXT("y"));
 		// Old saves can have a closed door disabling the threshold under their pose.
 		// Recover that one doorway before applying the normal saved-pose walkability gate.
 		if (!M->Player->Walkable(X, Z) && M->Web) M->Web->RestoreDoorwayAt(FVector(X, 0, Z), M->Player->Radius);
@@ -2151,6 +2153,9 @@ S47J::FObj US47Flow::GameState()
 		const S47J::FObj Pose = S47J::New();
 		S47J::Set(Pose, TEXT("x"), M->Player->Pos.X);
 		S47J::Set(Pose, TEXT("z"), M->Player->Pos.Z);
+		// ALDERETE-V2-20261115 (trinn 3): the feet's height too. Where two floors lie over the same x, z (the farmhouse's plan 02 over
+		// plan 01) the walker's floor is the one nearest its own (FloorAt's RefY); without it a load in plan 02 put the player downstairs.
+		S47J::Set(Pose, TEXT("y"), M->Player->FloorY);
 		S47J::Set(Pose, TEXT("yaw"), M->Player->Yaw);
 		S47J::Set(Pose, TEXT("pitch"), M->Player->Pitch);
 		S47J::Set(State, TEXT("pose"), Pose);

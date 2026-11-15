@@ -271,3 +271,27 @@ Etter tre kritikere på Toms notat om kaffe, røyking og søvn (oppsummert i [kr
 5. **Ingen hender:** bare gjenstandene vises i bildet når de er i bruk (walkie eller lykt til venstre, geiger, kopp, sigarett eller stein til høyre). Koppen kan tas opp og settes ned og står der den ble satt.
 6. **Inventaret** vises samlet i notatboka i fire grupper (på meg, feltkofferten, bilen, SARO), uten rutenett og uten ny lagring.
 7. Trinn 1–4 (plassering i bildet, synlige gjenstander, kopp og sigarett, inventarvisning) i nattskiftet 14.–15. november.
+
+## Tom 15. november: spillprøven av d74 og kvelden etter
+
+Toms valg under og etter spillprøven av d74. Funnene står i spillprøvenotatene, og rettelsene er flettet (STATUS, d75).
+
+- **Farlige møter:** fra dag 22 er to farlige møter per natt tillatt.
+- **Repoet:** satt privat igjen 15. november. Endres bare av Tom.
+- **CB-lyd:** «ja, vi prøver». Ekte mumling fra et offentlig CB-opptak i stedet for hvit sus; hver replikk er en egen sending med squelch og hale. Tom etter prøven: «CB virker greit nå.»
+- **Alt som sender spilleren ut** skal gi tydelig melding, en linje i NOW-lista og et kartmerke.
+- **Loggeren:** KISS-regelen. Fire steg, og grå knapper sier alltid hvorfor og hva man kan gjøre nå.
+- **Stjernehimmelen:** følger solhøyden om morgenen (ingen stjerner på blå himmel) og er full kl. 20 om kvelden.
+- **Bodycam-looken:** lysblød fra sterke lys (glød og objektivgjenskinn), etter et bilde Tom viste fra et annet spill. Bare stilen, ikke utseendet ellers.
+- **Planlagte stedsscenarier:** i tillegg til de tilfeldige hendelsene skal planlagte oppdrag kunne legges inn, spesielt første natt. Først «Signalet ved Alderete», når Alderete Farm V2 er ferdig og rutene er gått (TODO MISSION-ALDERETE-20261115).
+- **Tripo-modellene 15. november** (Alderete, Mesa Diner, single-wide, tre kyr) er grunnmodeller: plantegningene gir mål, interiør, dører og trapper. Kyrne og trailerhusene er i spillet; dineren og gården ligger bak flaggene `-S47DinerV2` og `-S47FarmV2` til de er gått og innredet. Kildene holdes utenfor Git.
+- **Jobbregel, effektivitet:** «vi må prøve å være effektive som mulig». Flett 4–5 grener per kjøring, stopp ved første feil, samle rettelser, la agenter jobbe mens motoren er opptatt.
+
+## Tom 15. november kveld: musikken
+
+- **Grunnlaget er de kjøpte loopene** (Function Loops: Neon Highway, Retrowave, Darkwave, ABYSS, Ambience), arrangert til egne stykker i `Tools/music/build_music.py`. Ikke prosedyral musikk fra bunnen. Aldri en kjøpt loop alene; råfilene holdes utenfor Git.
+- **«Sør mot Caliche»** (Codex) er favoritten: retro-synthwave og litt rar. Ett Neon Highway-sett, rundt 80 BPM, en akkordrunde med én lånt akkord, filtre som åpner seg sakte, kick bare som dyp puls.
+- **Stranger Things-retningen** er godkjent som sjanger (stilen, aldri melodien).
+- **Hvor stykkene brukes:** «Sør mot Caliche», «Vest mot mesaen» og «Nord mot Socorro» ved kjøring; «Sør for bylysene», «Etter siste avkjøring» og «Langt ute på sletta» (med ekte NASA-astronautopptak, bare nattambient) om natta; «Siste mil før gården» og «Feil lys over jordet» ved uro; «Hjem før gatelysene» ved utforsking av Caliche; «Under kraftlinjene» når som helst (natt, kjøring, by, daggry).
+- **Sniking:** egen horror-ambient når spilleren huker seg der noe kan være: «Stille bak låven» (holder pusten) og «Noe ved vindmølla» (når noe høres komme). Tom: «De to var helt bra.»
+- **Ingen hvit støy:** Tom hørte «høy brusing». Kilden var Cosmic Ambient (nesten hvit støy over 4 kHz). Laget er nå filtrert over 1,6 kHz, i spillet og i lyttekopiene. Nye stykker måles: 4–12 kHz minst like lavt som Cold Dish.
