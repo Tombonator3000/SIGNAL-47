@@ -306,6 +306,7 @@ S47J::FObj FS47SaveStore::Load(const FString& Id)
 	const S47J::FObj R = S47J::Read(Text);
 	const S47J::FObj State = S47J::Obj(R, TEXT("state"));
 	if (!State.IsValid()) return nullptr;
+	UE_LOG(LogS47Saves, Display, TEXT("S47: loaded %s"), *Id); // PLAYLOG-20261115: the play log reads it
 	for (const TSharedPtr<FJsonObject>& P : PhotosOf(State))
 	{
 		const FString Url = P->GetStringField(TEXT("url")), PhotoId = P->GetStringField(TEXT("id"));
