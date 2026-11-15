@@ -1,6 +1,7 @@
 // Original Blender diner, applied as one complete replacement after Props placement.
 #include "S47Web.h"
 #include "S47Inter.h"
+#include "S47MesaDinerV2.h"
 #include "S47Main.h"
 #include "S47Person.h"
 #include "S47Startup.h"
@@ -104,13 +105,26 @@ void AS47Web::BuildMesaDiner()
  FS47Obj SignProxy=Obj(TEXT("world.diner.proxies.sign"));
  SignProxy.SetPosition(FVector(SignBox.Max.X-Origin.X+.025,SignBox.GetCenter().Y-Origin.Y,SignBox.GetCenter().Z-Origin.Z));
  SignProxy.SetScale(FVector(.08/.17,SignBox.GetSize().Y/1.3,SignBox.GetSize().Z/5.9));
+ // MESA-DINER-V2 (S47MesaDinerV2.h): Tom's Tripo shell on the measured plan, when every part of it is in this build; else today's kit as above.
+ const TArray<UStaticMesh*> V2=S47MesaDinerV2::LoadAll();
+ const bool bV2=!V2.IsEmpty()&&S47MesaDinerV2::Apply(this,Origin,V2);
+ if (!bV2) UE_LOG(LogS47MesaDiner,Display,TEXT("S47: Mesa Diner V2 not in this build (or incomplete): today's diner"));
  bMesaDinerReady=true;
  S47Waitress::Attach(this); // MetaHuman waitress when the local assets exist
  UE_LOG(LogS47MesaDiner,Display,TEXT("S47: Mesa Diner ready: 11 native parts, 13 original proxies and 9 dynamic objects retained; %d obsolete walk boxes disabled; open door footprint %.3f %.3f %.3f %.3f"),Removed,Leaf.MinX,Leaf.MaxX,Leaf.MinZ,Leaf.MaxZ);
  if (!FParse::Param(FCommandLine::Get(),TEXT("S47MesaDinerAudit"))) return;
+ if (bV2)
+ {
+  // MESA-DINER-V2: D02, both public routes both ways, a blocked D01 or D02, the staff route and the land outside, on the live walk sets
+  TArray<FString> Lines; const bool bData=S47MesaDinerV2::AuditData(this,Origin,Lines);
+  for (const FString& L:Lines) { if (L.StartsWith(TEXT("FAIL"))) { UE_LOG(LogS47MesaDiner,Error,TEXT("S47: %s"),*L); } else { UE_LOG(LogS47MesaDiner,Display,TEXT("S47: %s"),*L); } }
+  UE_LOG(LogS47MesaDiner,Display,TEXT("S47: Mesa Diner V2 audit data %s (%d checks)"),bData?TEXT("PASS"):TEXT("FAIL"),Lines.Num());
+ }
+ // The walk in: today's kit to the old customer aisle (5.7 m), V2 to the front aisle before the mid booths (3.7 m, plan y 2.6).
+ const double WalkIn=bV2?3.7:5.7, AisleMin=bV2?-.85:-2.85, AisleMax=bV2?-.35:-2.0;
  struct FProbe { int32 Stage=0; double T=0,At=0; bool Done=false; };
  const TSharedRef<FProbe> P=MakeShared<FProbe>(); FTimerHandle Timer; TWeakObjectPtr<AS47Web> Self=this;
- GetWorldTimerManager().SetTimer(Timer,[Self,P,Leaf] {
+ GetWorldTimerManager().SetTimer(Timer,[Self,P,Leaf,WalkIn,AisleMin,AisleMax] {
   if (P->Done) return;
   AS47Web* W=Self.Get(); US47Main* M=W?US47Main::Get(W):nullptr;
   if (!W || !M || !M->Player || !M->World || !M->Inter || S47Startup::Blocking()) return;
@@ -154,10 +168,10 @@ void AS47Web::BuildMesaDiner()
     Finish(true,TEXT("11 native meshes, preserved proxies/dynamics, actual door+counter+coffee picks, visible floor, normal walk in/out and actual open-leaf stop")); return;
    }
    if (M->Player->Speed<=0) { Finish(false,TEXT("walker has no normal walking speed")); return; }
-   if (P->T-P->At<5.7/M->Player->Speed) return;
+   if (P->T-P->At<WalkIn/M->Player->Speed) return;
    if (FMath::Abs(V.Z-Origin.Z)>.04) { Finish(false,TEXT("door crossing deflected from the clear opening")); return; }
    if (P->Stage==2) {
-    if (V.X<Origin.X-2.85 || V.X>Origin.X-2.0) { Finish(false,TEXT("normal walking could not enter the customer aisle")); return; }
+    if (V.X<Origin.X+AisleMin || V.X>Origin.X+AisleMax) { Finish(false,TEXT("normal walking could not enter the customer aisle")); return; }
     for (const TCHAR* Id:{TEXT("counter"),TEXT("coffee")}) {
      const FVector Target=W->Obj(FString(TEXT("world.diner.proxies."))+Id).WorldPosition(); const FVector Eye=M->Player->EyeUE();
      if (M->Inter->Pick(Eye,S47Three::ToUE(Target)-Eye)!=FString(TEXT("diner:"))+Id) { Finish(false,TEXT("normal inside eye cannot pick retained counter/coffee")); return; }

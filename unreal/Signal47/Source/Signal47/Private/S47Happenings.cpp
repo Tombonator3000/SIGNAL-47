@@ -50,6 +50,7 @@
 #include "S47Town.h"
 #include "S47TownLayer.h"
 #include "S47TripoNew.h"
+#include "S47Tripo1115.h"
 #include "S47Truck.h"
 #include "S47SaroSave.h"
 #include "S47UI.h"
@@ -1680,6 +1681,14 @@ FS47Happenings::FProp* FS47Happenings::Prop(const FString& Kind)
  }
  else if(Kind==TEXT("phone")){Spec=S47Hap::PhoneParts();UseId=TEXT("ff:hap:phone");}
  else if(Kind==TEXT("deadcow")){Spec=S47Hap::DeadCowParts();UseId=TEXT("ff:hap:carcass");}
+ // TRIPO-1115: Tom's Angus or Charolais (Tools/tripo20261115), pivot on the ground under her middle, head to -z as the drawn one's,
+ // in the same ring of flattened grass. Only when the model is here and whole; the caller falls back to the drawn cow.
+ else if(Kind==TEXT("deadcow_angus")||Kind==TEXT("deadcow_charolais"))
+ {
+  const TCHAR* Cow=S47Tripo1115::CowPath(Kind==TEXT("deadcow_angus")?S47Tripo1115::ECow::Angus:S47Tripo1115::ECow::Charolais);
+  if(!S47Tripo1115::Load(Cow))return nullptr;
+  Spec.Add(S47Hap::DeadCowParts()[0]);Spec.Add({Cow,FVector::ZeroVector,FVector(1),0,0,0,0,0,true});UseId=TEXT("ff:hap:carcass");
+ }
  else if(Kind==TEXT("litwin")){Spec=S47Hap::WindowParts();Lamps.Add({FVector(0,0,.6),0xffc27a,2500.f,900.f});}
  else if(Kind==TEXT("cinemalight"))Lamps.Add({FVector(0,1.5,0),0xc8d4ff,6000.f,1600.f});
  else if(Kind==TEXT("tvlight"))Lamps.Add({FVector(0,0,0),0x9fb4ff,1500.f,700.f});
@@ -3268,7 +3277,8 @@ void FS47Happenings::PlaceSites()
     bHooves=true;
    }
   }
-  else if(S.Kind==TEXT("carcass"))Show(TEXT("deadcow"),At,S.Yaw);
+  // TRIPO-1115: Tom's Angus or Charolais by the site's seed when this build has them; the drawn cow on her side without them.
+  else if(S.Kind==TEXT("carcass")){const TCHAR* Cow=S47Tripo1115::DeadCowKind(S47Tripo1115::CowForSite(S.Place,S.Serial,S.Night));Show(Prop(Cow)?Cow:TEXT("deadcow"),At,S.Yaw);}
   else if(S.Kind==TEXT("missing"))Show(TEXT("pickup"),At,S.Yaw);
   else if(S.Kind==TEXT("tracks"))Show(TEXT("tracks"),At,S.Yaw);
   // NIGHT31-PLACES-20261114: stones laid in a ring round the cairn, dead birds round the trough.
@@ -3317,7 +3327,7 @@ void FS47Happenings::PlaceSites()
   }
  }
  if(!bHooves)Hooves.Hide(); // HOOF-PRINTS-20261115
- for(const TCHAR* K:{TEXT("ring"),TEXT("embers"),TEXT("cattle"),TEXT("rig"),TEXT("driver"),TEXT("handset"),TEXT("rv"),TEXT("litwin"),TEXT("cinemalight"),TEXT("deadcow"),TEXT("pickup"),TEXT("tracks"),TEXT("roadtracks_low"),TEXT("roadtracks_tall"),TEXT("bigmark_column"),TEXT("bigmark_fall"),TEXT("bigmark_rise"),TEXT("cairnring"),TEXT("deadbirds")})if(!Want.Contains(K))if(FProp* P=FindProp(K))ShowProp(*P,false);
+ for(const TCHAR* K:{TEXT("ring"),TEXT("embers"),TEXT("cattle"),TEXT("rig"),TEXT("driver"),TEXT("handset"),TEXT("rv"),TEXT("litwin"),TEXT("cinemalight"),TEXT("deadcow"),TEXT("deadcow_angus"),TEXT("deadcow_charolais"),TEXT("pickup"),TEXT("tracks"),TEXT("roadtracks_low"),TEXT("roadtracks_tall"),TEXT("bigmark_column"),TEXT("bigmark_fall"),TEXT("bigmark_rise"),TEXT("cairnring"),TEXT("deadbirds")})if(!Want.Contains(K))if(FProp* P=FindProp(K))ShowProp(*P,false);
 }
 // D45-20261110: a ring's coals now (Hot, S47Hap::EmberHeat): each material's glow at that heat, flickering slowly and out of step with the
 // others, duller red as they cool; the light over each nest with them; and the smoke over the nests while there is any (SmokeK).
