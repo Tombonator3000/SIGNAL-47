@@ -45,5 +45,31 @@ namespace S47Thoughts
  inline constexpr double DriftPx=46.,DriftSecs=1.4,DriftApart=70.;
  double DriftAngle(double LastDeg,double Roll);
  FVector2D DriftOffset(double Deg,double K,bool bStill);
+ // MORE-THOUGHTS-20261115 (Tom 15 November, d74: «går litt tregt da mange arrays er offline»). The receiver crawling with part of
+ // the array down: a take that runs more than 1.5 times its normal time (FS47FreeformSession::ArrayMeasurementRate under SlowRate),
+ // once it has run SlowAfter seconds of source time, is thought about once a take and at most once in SlowGapClock seconds of the
+ // game's clock ("slow_rx"). Once that was said, the take (that one or a later) running BetterBy faster, or no longer slow, says so once ("rx_better").
+ inline constexpr double SlowRate=1./1.5,SlowAfter=3.,SlowGapClock=600.,BetterBy=.08;
+ // Pure: a measuring rate (0 blocked, 1 the whole array) that is slow enough to be felt. A blocked array (0) is not slow: it stops.
+ bool Slow(double Rate);
+ // Pure: whether the slow thought comes now. LastSlowClock: when it last came (game clock, -1e9 never).
+ bool SlowSays(bool bIntegrating,double Rate,double Elapsed,bool bSaidThisTake,double ClockNow,double LastSlowClock);
+ // Pure: whether a take at RateNow is felt to go faster than the one the slow thought was said at (SaidRate; negative: none said).
+ bool Better(double SaidRate,double RateNow);
+ // MORE-THOUGHTS-20261115: the everyday ones (a take ending clean or odd, a card filed, back at SARO from out on the land, three
+ // o'clock, the day's first rain, the walkie quiet a long time, the first fresh marks): each under the one cooldown and, together,
+ // at most one in AmbientGap real seconds, so they never nag. They wait their turn (Later) and are let go if it does not come.
+ inline constexpr double AmbientGap=180.,BackAway=300.,WalkieQuiet=1200.,RainFrom=.25;
+ bool Ambient(const FString& Key);
+ // Pure: whether a thought for a key of that kind may come now (real seconds; LastAny: any thought, LastAmbient: an everyday one).
+ bool MayKind(bool bAmbient,double NowReal,double LastAny,double LastAmbient);
+ // Pure: the thought for a job's stage going from Was to Now (FS47FreeformSession::EJobStage as uint8), bAnomaly the card's: a take
+ // ending clean ("take_clean"), odd ("take_odd"), a card filed ("filed"); empty for the rest.
+ const TCHAR* StageKey(uint8 Was,uint8 Now,bool bAnomaly);
+ // Pure: whether the game's clock went past Hour:00 between Prev and Now while being played (PassedTwo is Hour 2).
+ bool PassedHour(double PrevClock,double NowClock,int32 Hour);
+ // A field record just kept (FS47FreeformSession::RecordEvidence): the first fresh marks of a session have their own thought
+ // ("trace_first"), the rest of the finds out there "find" (FindKey).
+ void Found(const FString& EvidenceId);
  bool SelfTest(TArray<FString>& Lines);
 }
