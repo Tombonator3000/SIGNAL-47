@@ -1789,7 +1789,7 @@ FString FS47FreeformDirector::StrangeGroupOf(const FString& K)
  if(K==TEXT("glimpse_shadow"))return TEXT("shadow");
  if(K==TEXT("glimpse_crawler"))return TEXT("crawler");
  if(K==TEXT("shade"))return TEXT("shade");
- if(K==TEXT("carcass")||K==TEXT("deadcow"))return TEXT("cattle");
+ if(K==TEXT("carcass")||K.StartsWith(TEXT("deadcow")))return TEXT("cattle"); // (TRIPO-1115: deadcow_angus, deadcow_charolais too)
  if(K==TEXT("ring")||K==TEXT("embers"))return TEXT("scorch");
  if(K==TEXT("roadtracks_low")||K==TEXT("roadtracks_tall"))return TEXT("prints");
  if(K==TEXT("bigglow_column")||K==TEXT("bigglow_fall")||K==TEXT("bigglow_rise"))return TEXT("bigglow");
@@ -2475,7 +2475,7 @@ bool FS47FreeformDirector::SelfTest(TArray<FString>& Lines)
 
  // D48-20261110: the table of what is photographed -> what it pays. Pure: not native image or render qualification.
  {
-  const TCHAR* const Strange[]={TEXT("glimpse_nordic"),TEXT("glimpse_cosmic"),TEXT("glimpse_tall"),TEXT("glimpse_shadow"),TEXT("glimpse_crawler"),TEXT("shade"),TEXT("carcass"),TEXT("deadcow"),
+  const TCHAR* const Strange[]={TEXT("glimpse_nordic"),TEXT("glimpse_cosmic"),TEXT("glimpse_tall"),TEXT("glimpse_shadow"),TEXT("glimpse_crawler"),TEXT("shade"),TEXT("carcass"),TEXT("deadcow"),TEXT("deadcow_angus"),TEXT("deadcow_charolais"),
    TEXT("ring"),TEXT("embers"),TEXT("roadtracks_low"),TEXT("roadtracks_tall"),TEXT("bigglow_column"),TEXT("bigglow_fall"),TEXT("bigglow_rise"),TEXT("bigmark_column"),TEXT("bigmark_fall"),TEXT("bigmark_rise")};
   bool bAllPay=true;for(const TCHAR* K:Strange){const FString G=StrangeGroupOf(K);bAllPay&=!G.IsEmpty()&&StrangeBase(G)>0&&PhotoReward(TEXT("strange.")+G+TEXT(".n1"),.1)>0;}
   Check(bAllPay,TEXT("D48: every strange prop kind (figures, dead cow, ring, prints, the big night) maps to a group that pays when photographed"));
