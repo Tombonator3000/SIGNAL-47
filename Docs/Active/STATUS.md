@@ -4,7 +4,17 @@
 
 Dette er den samlede statusinngangen. [TODO](TODO.md) fører åpne oppgaver; [DECISIONS](DECISIONS.md) fører beslutningene som styrer dem. Leveringsrapporter og testbevis dokumenterer et bestemt bygg, ikke automatisk dagens installasjon eller alle senere feil.
 
-## Installert 14. november kl. 16:57 (d73): versjon 0.9.73, `79eea403` på `claude/freeform-20261112`
+## Installert 15. november kl. 03:44 (d74): versjon 0.9.74, `cea9335f` på `claude/freeform-20261112`
+
+Pakket, røyktestet som kandidat og installert (selvtest OK, 5900 kontroller; Saved urørt, de gamle lagringene er tatt bort etter Toms ord, kopi i `~/scratch-bm/saves-archive-20261114`). Hver gren gikk gjennom flettemanuset (`Tools/mergegate`: bygg, selvtest, mottakerprøve, bevisprøve, regresjon, pluss egne prøver) og en uavhengig leser. Naturlig flernatt i editoren (23 netter, natt 6–28, uten flagg): ingen S47-feil, ingen døde netter, 7 ekstra pulser, 10 kilder, 4 besøk av de små, 4 jakter. Tilbakerulling: d73 (`79eea403`). Ledig disk: 119 GB. **Ikke spilt av noen.** Oppskrift for første spillprøve: [SPILLPROVE_20261115](Guides/SPILLPROVE_20261115.md).
+
+- **Feltundersøkelser med kilder (FIELD-SOURCES trinn 1–3, → M1, M3):** kilderegister; ekstra puls med tre årsaker (utstyr, sender, ukjent; `-S47PulseCause=`); én peiling per kilde med tak 2 per natt; holdt nattkort til 06:30 ved feltarbeid; betaling én gang per kilde og bevistype; prøvesett (O) og benken i østfløyen; bilderegelen; fenomenoppføring i bevismappene; $6 for avklart kilde.
+- **Feltet og SARO:** jakt med siste kjente sted, søk og tapt spor; de små grå på egne ærend med spor; oppmerksomhet per fenomen med skumlere besøk (tegn alltid først).
+- **Verktøy og ting:** geigertelleren (kartlegging, referanse, benk, ermet); gipsavstøpning; butikkene i Caliche (Feed & Hardware, filmdisk, katalogen, OPS bare stasjonsdeler); kaffe gratis på SARO og 35 cent på Mesa, termos; ingen ufrivillige blunder; synlige gjenstander uten hender (walkie, lykt, geiger, kopp, sigarett), pause på trappa; inventaret samlet i notatboka; oppdagbarhet (O på kontrollsiden, hint).
+- **Annet:** samme møll ved alle utelys som på bensinstasjonen; «WAVES (DEV)» på startmenyen; Codex: Earl, Night Line, CB, Ledger-tekster og to pressebilder.
+- **Ikke bekreftet:** møllene er ikke sett på bilde (for små på avstand); bølgeskyteren fra menyen er ikke prøvd i pakken (60 s uten inndata ga ingen bølgelinje i loggen); lykta, koppen og sigaretten er enkle former; Codex-tekstene er ikke lest eller hørt i spillet; plassering av rigg, løs ledning, askebeger og hyller er regnet, ikke sett.
+
+## Tidligere: installert 14. november kl. 16:57 (d73): versjon 0.9.73, `79eea403` på `claude/freeform-20261112`
 
 Pakket, røyktestet som kandidat og installert (selvtest og røyktest OK, Saved urørt). Editorprøvene på landstedene før pakkingen: selvtest OK (5681 kontroller), bildeprøvene for linjehytta, gruva og varden uten materialfeil. Tilbakerulling: d72 (`7071222a`). Ledig disk etterpå: 108 GB (arkivene fra Linux-utgaven 11. november slettet etter Toms valg; d70 og d71 sine pakkefiler pensjonert). Ikke spilt av Tom.
 
