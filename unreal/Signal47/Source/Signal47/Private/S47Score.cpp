@@ -62,6 +62,11 @@ namespace S47Score
 		{ TEXT("vestMotMesaen"), { TEXT("s47_vest_mot_mesaen.mp3"), TEXT("Vest mot mesaen"), TEXT("SIGNAL / 47"), 0.38, true } },
 		{ TEXT("langtUtePaSletta"), { TEXT("s47_langt_ute_pa_sletta.mp3"), TEXT("Langt ute på sletta"), TEXT("SIGNAL / 47"), 0.43, true } },
 		{ TEXT("sisteMilForGarden"), { TEXT("s47_siste_mil_for_garden.mp3"), TEXT("Siste mil før gården"), TEXT("SIGNAL / 47"), 0.40, true } },
+		// MUSIC-SNEAK (Tom 15 November: «Prøv å lag en mer horror ambient når man sniker»; build_music.py sneak): two horror beds
+		// for keeping low, on D sharp, without pulse or radio, thin in 1-4 kHz so the steps and the breath stay on top. Both under
+		// the eerie pool's level (-31.4 and -30.4 LUFS as heard, against its -28.4): holding one's breath, and something near.
+		{ TEXT("stilleBakLaven"), { TEXT("s47_stille_bak_laven.mp3"), TEXT("Stille bak låven"), TEXT("SIGNAL / 47"), 0.32, true } },
+		{ TEXT("noeVedVindmolla"), { TEXT("s47_noe_ved_vindmolla.mp3"), TEXT("Noe ved vindmølla"), TEXT("SIGNAL / 47"), 0.36, true } },
 	};
 	const TMap<FString, TArray<FString>> CUES = {
 		// (every pool starts with the pieces whose files are in Git; the optional ones follow)
@@ -76,6 +81,9 @@ namespace S47Score
 		// has "Neon" alone, with the score's own quiet between its turns.
 		{ TEXT("town"), { TEXT("neon"), TEXT("lookBack"), TEXT("stumping") } },
 		{ TEXT("dawn"), { TEXT("hymn"), TEXT("cylEight"), TEXT("floating"), TEXT("greyHour") } },
+		// MUSIC-SNEAK: keeping low where something may be (FS47Score::SneakPlace). The one pool with no piece in Git: without the
+		// two staged files it is never wanted, and the place's own cue plays on (MusicWant).
+		{ S47Score::SneakCue, { S47Score::SneakStill, S47Score::SneakNear } },
 	};
 	bool MediaPresent(const FString& WebName)
 	{
@@ -197,7 +205,7 @@ FString FS47Score::TrackOf(const FString& Piece)
 
 FString FS47Score::CueOf(const FString& InTrack)
 {
-	for (const TCHAR* Cue : { TEXT("night"), TEXT("eerie"), TEXT("tension"), TEXT("motel"), TEXT("drive"), TEXT("town"), TEXT("dawn") })
+	for (const TCHAR* Cue : { TEXT("night"), TEXT("eerie"), TEXT("tension"), TEXT("motel"), TEXT("drive"), TEXT("town"), TEXT("dawn"), S47Score::SneakCue })
 		if (const TArray<FString>* Pool = S47Score::CUES.Find(Cue); Pool && Pool->Contains(InTrack)) return Cue;
 	return FString();
 }
@@ -265,6 +273,8 @@ void FS47Score::Update(double Dt, const FString& InWant, bool bHeld)
 	Dt = FMath::IsFinite(Dt) ? FMath::Max(0.0, Dt) : 0;
 	T += Dt;
 	const double Severity = RequestedSeverity;
+	// MUSIC-SNEAK: something heard coming (the set's eerie, asked this frame) picks the sneak pool's uneasy piece, if it starts now
+	bSneakNear = RequestedMood == TEXT("eerie");
 	RequestedMood.Empty(); RequestedSeverity = 0;
 	if (Outgoing && Ctx->CurrentTime() >= OutgoingUntil) RetireOutgoing();
 	const bool bNewHold = bHeld && !bHeldNow;
@@ -306,7 +316,11 @@ void FS47Score::Update(double Dt, const FString& InWant, bool bHeld)
 	{
 		Candidate = Want; CandidateSince = T; Pending.Empty();
 	}
-	const double StableFor = bUrgent ? 0 : Want == TEXT("recovery") ? 0.1 : 2.0;
+	// MUSIC-SNEAK: going low has to last some 3 s before the sneak bed comes in, and standing up some 6 s before it goes (unless
+	// the danger rises: tension and action leave it in their own time); then the bar and the crossfade as for every cue.
+	const bool bDanger = Want == TEXT("tension") || Want == TEXT("action");
+	const double StableFor = bUrgent ? 0 : Want == TEXT("recovery") ? 0.1 : Want == S47Score::SneakCue ? SneakIn
+		: Playing == S47Score::SneakCue && !bDanger ? SneakOut : 2.0;
 	if (T - CandidateSince < StableFor) return;
 	if (Pending != Want) { Pending = Want; PendingAt = TransitionAt(bUrgent); }
 	if (Ctx->CurrentTime() < PendingAt) return;
@@ -328,6 +342,12 @@ FString FS47Score::Pick(const FString& Cue) const
 	TArray<FString> List;
 	for (const FString& K : *Found) if (Present(K)) List.Add(K);
 	if (List.IsEmpty()) return FString();
+	// MUSIC-SNEAK: the piece for the moment rather than the oldest: something near, or holding one's breath
+	if (Cue == S47Score::SneakCue)
+	{
+		const FString Rather = bSneakNear ? S47Score::SneakNear : S47Score::SneakStill;
+		return List.Contains(Rather) ? Rather : List[0];
+	}
 	TArray<FString> Fresh;
 	for (const FString& K : List) if (K != Track) Fresh.Add(K);
 	const TArray<FString>& Pool = Fresh.IsEmpty() ? List : Fresh;
@@ -500,18 +520,38 @@ FString FS47Score::MusicWant() const
 	if (!M || !M->World) return FString();
 	const bool Free = M->IsFreeform();
 	if (!Free && M->Story && M->Story->ChapterKey == TEXT("ch6")) return FString();
-	if (!RequestedMood.IsEmpty()) return RequestedMood;
+	const FVector P = M->Player ? M->Player->Pos : FVector::ZeroVector;
+	const double Clock = Free && M->Freeform ? M->Freeform->Clock() : M->Story ? M->Story->Clock() : 0;
+	const double Hour = FMath::Fmod(FMath::Fmod(Clock, 86400.0) + 86400, 86400.0) / 3600;
+	// MUSIC-SNEAK (Tom 15 November): keeping low where something may be. Only what the player knows: that they are down, where
+	// they are, the hour, and the set's own "something is heard" (eerie). Seen or coming (tension, action) still wins.
+	const bool bHeard = RequestedMood == TEXT("eerie");
+	if (!RequestedMood.IsEmpty() && !bHeard) return RequestedMood;
+	const double Low = LowNow ? LowNow() : M->Player ? M->Player->Sneak() : 0.;
+	const bool bAtMotel = M->World->Area == TEXT("saro") && M->World->AtMotel(P);
+	if (Low >= .5 && SneakPlace(M->World->bDriving, M->World->Area, M->Space, bAtMotel, Hour, bHeard) && (Present(S47Score::SneakStill) || Present(S47Score::SneakNear)))
+		return S47Score::SneakCue;
+	if (bHeard) return RequestedMood;
 	if (M->World->bDriving) return TEXT("drive");
 	if (M->World->Area == TEXT("station01")) return TEXT("tension");
 	if (M->World->Area == TEXT("room6")) return TEXT("motel");
-	const FVector P = M->Player ? M->Player->Pos : FVector::ZeroVector;
-	if (M->World->Area == TEXT("saro") && M->World->AtMotel(P)) return TEXT("motel");
+	if (bAtMotel) return TEXT("motel");
 	// The town keeps its own musical identity, also during Freeform mornings.
 	if (M->World->Area == TEXT("diner")) return M->World->RoadStopAt(P) ? TEXT("eerie") : TEXT("town");
-	const double Clock = Free && M->Freeform ? M->Freeform->Clock() : M->Story ? M->Story->Clock() : 0;
-	const double Hour = FMath::Fmod(FMath::Fmod(Clock, 86400.0) + 86400, 86400.0) / 3600;
 	if (Hour >= 5 && Hour < 12) return TEXT("dawn");
 	return M->Space == TEXT("yard") ? TEXT("night") : TEXT("eerie");
+}
+
+bool FS47Score::SneakPlace(bool bDriving, const FString& Area, const FString& Space, bool bAtMotel, double Hour, bool bHeard)
+{
+	// Not in the truck, not in the motel's rooms, not inside SARO at its quiet work (unless something is heard), not in the town
+	// by day. Out of doors: at night (19 to 6, Freeform's night), or with something heard. Under any other roof: yes.
+	if (bDriving || Area == TEXT("room6") || bAtMotel) return false;
+	const bool bNight = FMath::IsFinite(Hour) && (Hour >= 19 || Hour < 6);
+	const bool bOut = Space == TEXT("yard");
+	if (Area == TEXT("saro") && !bOut) return bHeard;
+	if (Area == TEXT("diner") && !bNight) return false;
+	return bOut ? bNight || bHeard : true;
 }
 
 // main.ts musicHeld: the unported modules' properties are supplied through Held.
@@ -594,7 +634,7 @@ bool FS47Score::SelfTest(TArray<FString>& Lines)
 	auto Check = [&Lines, &bOk](bool bPass, const TCHAR* What) { Lines.Add(FString::Printf(TEXT("%s score: %s"), bPass ? TEXT("PASS") : TEXT("FAIL"), What)); bOk &= bPass; };
 	const TSharedRef<FS47AudioContext> C = FS47AudioContext::Make();
 	FS47Score S(nullptr, C, C->Destination);
-	Check(S47Score::TRACKS.Num() == 34 && S47Score::CUES.Num() == 7 && !S47Score::TRACKS.Contains(TEXT("nowhere")), TEXT("34 tracks and seven cues; the town's jazz is not among them"));
+	Check(S47Score::TRACKS.Num() == 36 && S47Score::CUES.Num() == 8 && !S47Score::TRACKS.Contains(TEXT("nowhere")), TEXT("36 tracks and eight cues; the town's jazz is not among them"));
 	bool bHighwayPools = true;
 	for (const auto& Cue : S47Score::CUES)
 	{
@@ -604,8 +644,18 @@ bool FS47Score::SelfTest(TArray<FString>& Lines)
 		bHighwayPools &= Cue.Value.Contains(TEXT("vestMotMesaen")) == (Cue.Key == TEXT("drive"));
 		bHighwayPools &= Cue.Value.Contains(TEXT("langtUtePaSletta")) == (Cue.Key == TEXT("night"));
 		bHighwayPools &= Cue.Value.Contains(TEXT("sisteMilForGarden")) == (Cue.Key == TEXT("eerie"));
+		bHighwayPools &= Cue.Value.Contains(S47Score::SneakStill) == (Cue.Key == S47Score::SneakCue);
+		bHighwayPools &= Cue.Value.Contains(S47Score::SneakNear) == (Cue.Key == S47Score::SneakCue);
 	}
 	Check(bHighwayPools, TEXT("Caliche is a drive piece and the two astronaut mixes only belong to night"));
+	{
+		const TArray<FString>* Sneak = S47Score::CUES.Find(S47Score::SneakCue);
+		const FS47ScoreTrack* Still = S47Score::TRACKS.Find(S47Score::SneakStill);
+		const FS47ScoreTrack* Near = S47Score::TRACKS.Find(S47Score::SneakNear);
+		Check(Sneak && Sneak->Num() == 2 && Still && Near && Still->bOptional && Near->bOptional && Still->Gain < .45 && Near->Gain < .45
+			&& CueOf(S47Score::SneakStill) == S47Score::SneakCue && CueOf(S47Score::SneakNear) == S47Score::SneakCue && !PlaceCue(S47Score::SneakCue),
+			TEXT("MUSIC-SNEAK: the sneak pool is the two optional sneak beds, only there, under the eerie level, and no place's own piece"));
+	}
 	// SIDEBAND-20261113: the render names its piece by key or by file, and plays it in its first pool
 	Check(TrackOf(TEXT("s47_cold_dish")) == TEXT("coldDish") && TrackOf(TEXT("coldDish")) == TEXT("coldDish") && TrackOf(TEXT("nothing_such")).IsEmpty() && CueOf(TEXT("coldDish")) == TEXT("night")
 		&& !S.Owned() && !S.Own(TEXT("nothing_such")) && !S.Owned(), TEXT("a render's piece by key or file name, in its first pool; an unknown one is refused and owns nothing"));
@@ -631,10 +681,10 @@ bool FS47Score::SelfTest(TArray<FString>& Lines)
 				if (!Tr) continue; // (the missing-id check below names it)
 				if (Tr->bOptional) bSeenOptional = true; else { ++InGit; bOptionalLast &= !bSeenOptional; }
 			}
-			bTwo &= Cue.Value.Num() >= 2; bInGit &= InGit >= 1;
+			bTwo &= Cue.Value.Num() >= 2; bInGit &= InGit >= 1 || Cue.Key == S47Score::SneakCue; // (sneak: only with its files, MusicWant)
 		}
 		Check(bGone, TEXT("Night on the Docks and Cylinder One are in no pool and not in the table"));
-		Check(bTwo && bInGit && bOptionalLast, TEXT("every pool has at least two pieces, one or more with its file in Git, the optional ones after them"));
+		Check(bTwo && bInGit && bOptionalLast, TEXT("every pool has at least two pieces, one or more with its file in Git (sneak, wanted only with its files, aside), the optional ones after them"));
 		Check(bFilesOnce, TEXT("every piece has its own file, a title, a credit and a gain like the others; no pool names a piece twice"));
 		const FS47ScoreTrack* Own = S47Score::TRACKS.Find(S47Score::IntroDriveId);
 		Check(Own && Own->bOptional && FString(S47Score::IntroDriveId) == TEXT("signal47_intro_drive") && FString(S47Score::IntroDriveFile) == TEXT("music/") + Own->File
@@ -687,8 +737,12 @@ bool FS47Score::SelfTest(TArray<FString>& Lines)
 		Check(bEveryPiece && !S.Present(TEXT("docks")) && !S.Present(TEXT("cylOne")), TEXT("with the staged files every pool's pieces can be picked, and the removed ones cannot"));
 		S.HasFile = [](const FS47ScoreTrack&) { return false; };
 		bool bNoOptional = true;
-		for (int32 I = 0; I < 40; ++I) for (const auto& Cue : S47Score::CUES) { const FS47ScoreTrack* Tr = S47Score::TRACKS.Find(S.Pick(Cue.Key)); bNoOptional &= Tr && !Tr->bOptional; }
-		Check(bNoOptional && !S.Present(TEXT("lookBack")) && S.Present(TEXT("neon")), TEXT("without the staged files no pool picks an optional piece, and none is left empty"));
+		for (int32 I = 0; I < 40; ++I) for (const auto& Cue : S47Score::CUES)
+		{
+			const FString Got = S.Pick(Cue.Key); const FS47ScoreTrack* Tr = S47Score::TRACKS.Find(Got);
+			bNoOptional &= Cue.Key == S47Score::SneakCue ? Got.IsEmpty() : Tr && !Tr->bOptional;
+		}
+		Check(bNoOptional && !S.Present(TEXT("lookBack")) && S.Present(TEXT("neon")), TEXT("without the staged files no pool picks an optional piece, none but sneak is left empty, and sneak gives nothing"));
 		S.Track = TEXT("neon");
 		Check(S.Pick(TEXT("town")) == TEXT("neon"), TEXT("a pool down to one piece plays it again rather than nothing"));
 		S.Track.Empty();
@@ -696,6 +750,37 @@ bool FS47Score::SelfTest(TArray<FString>& Lines)
 		S.Last.Add(TEXT("neon"), 0); S.Last.Add(TEXT("lookBack"), -1000);
 		Check(S.Pick(TEXT("town")) == TEXT("lookBack") && S.Present(TEXT("lookBack")) && !S.Present(TEXT("stumping")), TEXT("a staged optional piece joins its pool, and only that one"));
 		S.HasFile = [](const FS47ScoreTrack&) { return false; };
+	}
+	{
+		// MUSIC-SNEAK: the piece for the moment, and the waits in and out (a deck that cannot open leaves Rest at 120: Begin was asked)
+		FS47Score K(nullptr, C, C->Destination);
+		K.HasFile = [](const FS47ScoreTrack&) { return true; };
+		K.bSneakNear = false; const FString Calm = K.Pick(S47Score::SneakCue);
+		K.bSneakNear = true; const FString Near = K.Pick(S47Score::SneakCue);
+		K.HasFile = [](const FS47ScoreTrack& Tr) { return Tr.File == TEXT("s47_stille_bak_laven.mp3"); };
+		const FString OnlyStill = K.Pick(S47Score::SneakCue);
+		Check(Calm == S47Score::SneakStill && Near == S47Score::SneakNear && OnlyStill == S47Score::SneakStill,
+			TEXT("MUSIC-SNEAK: holding one's breath by default, something near while something is heard, and the staged one when only one is"));
+		K.HasFile = [](const FS47ScoreTrack&) { return false; };
+		K.Playing = TEXT("night"); K.Rest = 0;
+		K.Update(.01, S47Score::SneakCue, false); K.Update(2.9, S47Score::SneakCue, false);
+		const bool bWaitIn = K.Playing == TEXT("night") && K.Candidate == S47Score::SneakCue && K.Rest == 0;
+		K.Update(.2, S47Score::SneakCue, false);
+		Check(bWaitIn && K.Candidate.IsEmpty() && K.Pending.IsEmpty(), TEXT("MUSIC-SNEAK: low for under 3 s keeps the night; past 3 s the sneak cue is taken (on the bar, crossfaded)"));
+		K.Playing = S47Score::SneakCue; K.Candidate.Empty(); K.Pending.Empty();
+		K.Update(.01, TEXT("night"), false); K.Update(5.8, TEXT("night"), false);
+		const bool bWaitOut = K.Playing == S47Score::SneakCue && K.Candidate == TEXT("night");
+		K.Update(.3, TEXT("night"), false);
+		Check(bWaitOut && K.Candidate.IsEmpty() && K.Pending.IsEmpty(), TEXT("MUSIC-SNEAK: standing up, the sneak bed stays some 6 s, then the place's cue comes back"));
+		K.Playing = S47Score::SneakCue; K.Candidate.Empty(); K.Pending.Empty();
+		K.Update(.5, TEXT("night"), false); K.Update(1, S47Score::SneakCue, false);
+		Check(K.Candidate.IsEmpty() && K.Playing == S47Score::SneakCue, TEXT("MUSIC-SNEAK: going down again before then keeps the sneak bed, with no change"));
+		K.Update(.01, TEXT("tension"), false); K.Update(2.1, TEXT("tension"), false);
+		Check(K.Candidate.IsEmpty() && K.Pending.IsEmpty(), TEXT("MUSIC-SNEAK: something seen leaves the sneak bed in tension's own 2 s, not 6"));
+		K.Playing = TEXT("night"); K.Candidate.Empty(); K.Pending.Empty();
+		K.Update(.5, S47Score::SneakCue, true);
+		Check(K.Candidate.IsEmpty() && K.Pending.IsEmpty() && K.Playing == TEXT("night"), TEXT("MUSIC-SNEAK: a listening hold (speech, a signal) still owns the score while low"));
+		K.Stop();
 	}
 	S.Rest = 1; S.Update(2, TEXT("night"), true);
 	Check(S.Rest == 4 && S.T == 2 && S.Playing.IsEmpty(), TEXT("held music waits at least four seconds"));
@@ -769,6 +854,32 @@ bool FS47Score::SelfTest(TArray<FString>& Lines)
 		TEXT("Freeform: the take's flood and lift hold the score; its dread before them does not, nor does Story"));
 	Main->SessionMode=ES47SessionMode::Story;
 	Check(State.MusicHeld(),TEXT("Story retains its narrative silence hooks"));
+	{
+		// MUSIC-SNEAK: where keeping low asks for the sneak pool (the Story clock without a game is midnight)
+		State.HasFile = [](const FS47ScoreTrack&) { return true; };
+		double Low = 1; State.LowNow = [&Low] { return Low; };
+		Main->World->bDriving = false; Main->World->Area = TEXT("saro"); Main->Space = TEXT("yard");
+		const bool bYard = State.MusicWant() == S47Score::SneakCue;
+		Low = 0; const bool bUp = State.MusicWant() == TEXT("night"); Low = 1;
+		Main->World->bDriving = true; const bool bCar = State.MusicWant() == TEXT("drive"); Main->World->bDriving = false;
+		Main->Space = TEXT("room"); const bool bWork = State.MusicWant() == TEXT("eerie");
+		State.RequestMood(TEXT("eerie"), .3); const bool bWorkHeard = State.MusicWant() == S47Score::SneakCue; State.Update(0, FString(), true);
+		State.RequestMood(TEXT("tension"), .55); const bool bSeen = State.MusicWant() == TEXT("tension"); State.Update(0, FString(), true);
+		Main->World->Area = TEXT("room6"); const bool bMotel = State.MusicWant() == TEXT("motel");
+		Main->World->Area = TEXT("station01"); const bool bStation = State.MusicWant() == S47Score::SneakCue;
+		Main->World->Area = TEXT("diner"); Main->Space = TEXT("yard"); const bool bTownNight = State.MusicWant() == S47Score::SneakCue;
+		State.HasFile = [](const FS47ScoreTrack& Tr) { return !Tr.File.Contains(TEXT("bak_laven")) && !Tr.File.Contains(TEXT("vindmolla")); };
+		Main->World->Area = TEXT("saro"); const bool bNoFiles = State.MusicWant() == TEXT("night");
+		Check(bYard && bUp && bCar && bWork && bWorkHeard && bSeen && bMotel && bStation && bTownNight && bNoFiles,
+			TEXT("MUSIC-SNEAK: low in the yard at night is sneak, standing is night; not in the truck, not at SARO's quiet work unless something is heard, not in the motel; seen is still tension; without the files nothing changes"));
+		Check(!SneakPlace(false, TEXT("diner"), TEXT("yard"), false, 13, false) && !SneakPlace(false, TEXT("diner"), TEXT("room"), false, 10, true)
+			&& SneakPlace(false, TEXT("diner"), TEXT("yard"), false, 23, false) && !SneakPlace(false, TEXT("land"), TEXT("yard"), false, 14, false)
+			&& SneakPlace(false, TEXT("land"), TEXT("yard"), false, 14, true) && SneakPlace(false, TEXT("land"), TEXT("room"), false, 14, false)
+			&& !SneakPlace(true, TEXT("land"), TEXT("yard"), false, 2, true) && !SneakPlace(false, TEXT("saro"), TEXT("yard"), true, 2, true)
+			&& SneakPlace(false, TEXT("saro"), TEXT("yard"), false, 5.5, false) && !SneakPlace(false, TEXT("saro"), TEXT("yard"), false, 6, false),
+			TEXT("MUSIC-SNEAK: not the town by day (even with something heard), the town at night yes; outdoors by day only with something heard; any other roof yes; never the truck or the motel; night is 19 to 6"));
+		State.LowNow = nullptr; State.HasFile = nullptr;
+	}
 	// Optional content-backed checks use the real imported recording through the context, with
 	// half a second rendered in total. Import-free self tests keep the checks above unchanged.
 	const FString MediaPath = FPaths::ProjectContentDir() / TEXT("Audio/Raw/media/music/neon.wav");
