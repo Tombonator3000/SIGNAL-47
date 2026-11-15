@@ -19,6 +19,8 @@
 #include "Widgets/SNullWidget.h"
 #include "Widgets/SOverlay.h"
 #include "Widgets/Text/STextBlock.h"
+#include "Widgets/SCompoundWidget.h"
+#include "Framework/Application/SlateApplication.h"
 
 // Sizes: the web version's CSS pixels times this, as the HUD's text (a 1080p screen reads them
 // at about the size the browser draws them at its default zoom).
@@ -83,10 +85,17 @@ namespace
 
 S47Kit::FW S47Kit::Shell(US47UI* UI, const FString& Title, FW Body, float Width, bool bLow)
 {
+	FirstFrameWrap(Body, (Width - 44.f) * PX);
+	// (UI.open: a lab panel's descriptions can be read, the box at its end: descriptionReadings)
+	return ShellFixed(UI, Title, SNew(SScrollBox) + SScrollBox::Slot()[Body] + SScrollBox::Slot()[UI ? UI->DescriptionReadings(Body) : SNullWidget::NullWidget], SNullWidget::NullWidget, Width, bLow);
+}
+
+S47Kit::FW S47Kit::ShellFixed(US47UI* UI, const FString& Title, FW Content, FW Footer, float Width, bool bLow)
+{
 	TWeakObjectPtr<US47UI> U = UI;
 	FSlateFontInfo H3 = Term(28.f);
 	H3.LetterSpacing = 60;
-	FirstFrameWrap(Body, (Width - 44.f) * PX);
+	FirstFrameWrap(Footer, (Width - 44.f) * PX);
 	return SNew(SBorder)
 		// .overlay: the dark over the game; a click on it closes the panel
 		.BorderImage(Box(Css(0x020306, 0.72f), FLinearColor::Transparent, 0.f))
@@ -119,8 +128,11 @@ S47Kit::FW S47Kit::Shell(US47UI* UI, const FString& Title, FW Body, float Width,
 					]
 					+ SVerticalBox::Slot().FillHeight(1.f)
 					[
-						// (UI.open: a lab panel's descriptions can be read, the box at its end: descriptionReadings)
-						SNew(SScrollBox) + SScrollBox::Slot()[Body] + SScrollBox::Slot()[UI ? UI->DescriptionReadings(Body) : SNullWidget::NullWidget]
+						Content
+					]
+					+ SVerticalBox::Slot().AutoHeight().Padding(0, 8 * PX, 0, 0)
+					[
+						Footer
 					]
 				]
 			]
@@ -304,8 +316,73 @@ S47Kit::FW S47Kit::Steps(const TArray<TPair<FString, FString>>& Items, int32 Act
 	return SNew(SBox).Padding(FMargin(0, 0, 0, 10))[L];
 }
 
-S47Kit::FW S47Kit::Button(const FString& Label, TFunction<void()> OnClick, bool bPrimary, TAttribute<bool> Enabled)
+// WHY-GREY-20261115: the reason line under a grey key. Focusable, so the pad's navigation lands on it where the grey key itself is
+// skipped; pressing it does nothing (it swallows accept, so nothing behind it is pressed either).
+class SS47WhyLine : public SCompoundWidget
 {
+public:
+	SLATE_BEGIN_ARGS(SS47WhyLine) {}
+		SLATE_ATTRIBUTE(FString, Text)
+		SLATE_ATTRIBUTE(bool, Live)
+	SLATE_END_ARGS()
+	void Construct(const FArguments& In, const FSlateFontInfo& Font, const FLinearColor& Colour, const FLinearColor& Focus)
+	{
+		Text = In._Text;
+		Live = In._Live;
+		// (a rounded box draws its outline in its own colour whatever the tint; with bUseBrushTransparency the tint's alpha shows or hides it)
+		Frame = FSlateRoundedBoxBrush(FLinearColor::Transparent, 2.f, Focus, 1.5f);
+		Frame.OutlineSettings.bUseBrushTransparency = true;
+		ChildSlot
+		[
+			SNew(SBorder).BorderImage(&Frame).Padding(FMargin(6, 2))
+			.BorderBackgroundColor_Lambda([this] { return FSlateColor(FLinearColor(1, 1, 1, HasAnyUserFocus().IsSet() ? 1.f : 0.f)); })
+			[
+				Readable(SNew(STextBlock).Text_Lambda([this] { return FText::FromString(Text.Get()); }).Font(Font).ColorAndOpacity(Colour)
+				.AutoWrapText(true).AddMetaData(MakeShared<FS47WrapMark>()))
+			]
+		];
+	}
+	virtual bool SupportsKeyboardFocus() const override { return true; }
+	virtual FReply OnKeyDown(const FGeometry& G, const FKeyEvent& E) override
+	{
+		if (FSlateApplication::Get().GetNavigationActionFromKey(E) == EUINavigationAction::Accept) return FReply::Handled();
+		return SCompoundWidget::OnKeyDown(G, E);
+	}
+	// The live rule, not the box's cached visibility: a bound Slate visibility is only evaluated in the prepass, so a widget built
+	// and read in the same frame (the self test) would still report the construction default (Visible) for a key that works.
+	FString Shown() const { return Live.Get(true) ? Text.Get() : FString(); }
+	TAttribute<FString> Text;
+	TAttribute<bool> Live;
+	FSlateRoundedBoxBrush Frame{FLinearColor::Transparent, 2.f};
+};
+
+S47Kit::FW S47Kit::WhyStyled(FW Key, TAttribute<bool> Enabled, TAttribute<FString> Reason, const FSlateFontInfo& Font, const FLinearColor& Colour, const FLinearColor& Focus)
+{
+	const TAttribute<bool> Live = TAttribute<bool>::CreateLambda([Enabled, Reason] { return !Enabled.Get() && !Reason.Get().IsEmpty(); });
+	const TAttribute<EVisibility> Shown = TAttribute<EVisibility>::CreateLambda([Live] { return Live.Get() ? EVisibility::Visible : EVisibility::Collapsed; });
+	return SNew(SVerticalBox)
+		+ SVerticalBox::Slot().AutoHeight()[Key]
+		+ SVerticalBox::Slot().AutoHeight().Padding(0, 2, 0, 0)[SNew(SBox).Visibility(Shown)[SNew(SS47WhyLine, Font, Colour, Focus).Text(Reason).Live(Live)]];
+}
+
+S47Kit::FW S47Kit::Why(FW Key, TAttribute<bool> Enabled, TAttribute<FString> Reason)
+{
+	return WhyStyled(Key, Enabled, Reason, Type(13.5f), Css(0xa59e90), Css(0xffb052));
+}
+
+FString S47Kit::WhyShown(const FW& Root)
+{
+	if (!Root->GetVisibility().IsVisible()) return FString();
+	if (Root->GetType() == FName(TEXT("SS47WhyLine"))) return StaticCastSharedRef<SS47WhyLine>(Root)->Shown();
+	FChildren* Kids = Root->GetChildren();
+	for (int32 I = 0; Kids && I < Kids->Num(); ++I)
+		if (const FString Found = WhyShown(Kids->GetChildAt(I)); !Found.IsEmpty()) return Found;
+	return FString();
+}
+
+S47Kit::FW S47Kit::Button(const FString& Label, TFunction<void()> OnClick, bool bPrimary, TAttribute<bool> Enabled, TAttribute<FString> Why)
+{
+	if (Why.IsSet()) return S47Kit::Why(Button(Label, OnClick, bPrimary, Enabled), Enabled, Why);
 	return SNew(SButton)
 		.ButtonStyle(ButtonStyle(bPrimary ? Css(0xffb052) : Css(0xffd6aa, 0.45f), 0.05f, 0.14f))
 		.ContentPadding(FMargin(14, 6)).IsEnabled(Enabled)

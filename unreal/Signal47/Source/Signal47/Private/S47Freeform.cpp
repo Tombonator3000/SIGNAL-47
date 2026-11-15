@@ -56,6 +56,7 @@
 #include "S47FarmHouse.h"
 #include "SS47TapeScope.h"
 #include "S47FreeformTerminal.h"
+#include "S47FreeformRecords.h"
 #include "S47GameStyle.h"
 #include "S47ReceiverReadout.h"
 #include "S47ReceiverSound.h"
@@ -2204,7 +2205,7 @@ void FS47FreeformSession::OpenOperations()
    {
     const auto& J=Work[I];const bool Active=J.Stage>EJobStage::New&&J.Stage<EJobStage::Filed;
     const int32 InGroup=J.Stage==EJobStage::Filed?2:Active||I==Selected?0:J.Day==DayNumber||(J.CaseTest>=0&&!J.bCaseRecorded)?1:2;if(InGroup!=Group)continue; // a planned case test stays listed on later days
-    const int32 Index=I;T::FRow R;R.Cells={J.Id,FS47Observing::Runs()[J.Source].Source,StatusWord(J,I==Selected)};R.bSelected=I==Selected&&FieldFocus<0;
+    const int32 Index=I;T::FRow R;R.Cells={J.Id,FS47Observing::Runs()[J.Source].Source,EveningGated(J)?GateWord(J).Replace(TEXT(" / "),TEXT("\n")):StatusWord(J,I==Selected)};R.bSelected=I==Selected&&FieldFocus<0; // WHY-GREY-20261115: a held card says when it opens
     R.Badge=J.CaseTest>=0?TEXT("CASE"):J.bAnomaly?TEXT("ANOM"):FString::Printf(TEXT("P%d"),J.Slot+1);
     R.Action=[this,Index]{SelectJob(Index);OpenOperations();};Out.Add(R);
    }
@@ -2487,7 +2488,7 @@ void FS47FreeformSession::PhotoDeskRows(TArray<TSharedRef<SWidget>>& Rows)
    else if(!Shot->IsDeveloped())Claims.Add(T::Small(TEXT("UNDEVELOPED ORIGINAL / PHOTO LAB: Develop, fix and collect this photograph at the wet bench before submitting it.")));
    else
    {
-    if(!Claim.bPaid){if(!bBeside)Claims.Add(T::Button(FString::Printf(TEXT("Register photograph / $%d field allowance"),Claim.Reward),[this,Id]{Director->RegisterPhotoClaim(Id);OpenPhotos();},true,CanRegisterPhotoEvidence()));}
+    if(!Claim.bPaid){if(!bBeside)Claims.Add(T::Button(FString::Printf(TEXT("Register photograph / $%d field allowance"),Claim.Reward),[this,Id]{Director->RegisterPhotoClaim(Id);OpenPhotos();},true,CanRegisterPhotoEvidence(),PhotoWhy()));}
     else Claims.Add(T::Small(TEXT("ORIGINAL REGISTERED / Field allowance already received.")));
    }
    // Payment follows the current best incident image; an existing control plan
@@ -2555,7 +2556,7 @@ void FS47FreeformSession::PhotoDeskRows(TArray<TSharedRef<SWidget>>& Rows)
     ++Listed;const FString ShotId=P.Id;
     Records.Add(T::Small(FString::Printf(TEXT("%s / %s / %s"),*P.Id,*FS47Places::SlipClock(P.Clock),*P.Text.Left(60))));
     if(!P.IsDeveloped())Records.Add(T::Small(TEXT("UNDEVELOPED ORIGINAL / PHOTO LAB: Develop, fix and collect it at the wet bench first.")));
-    else Records.Add(T::Button(FString::Printf(TEXT("Register field record / $%d field allowance"),int32(FieldRecordPay)),[this,ShotId]{if(Director)Director->RegisterFieldRecord(ShotId);OpenPhotos();},false,CanRegisterPhotoEvidence()));
+    else Records.Add(T::Button(FString::Printf(TEXT("Register field record / $%d field allowance"),int32(FieldRecordPay)),[this,ShotId]{if(Director)Director->RegisterFieldRecord(ShotId);OpenPhotos();},false,CanRegisterPhotoEvidence(),PhotoWhy()));
    }
   }
   if(!Records.IsEmpty())Rows.Add(T::Panel(TEXT("FIELD RECORDS / A NIGHT OUT ON THE LAND"),S47Kit::Col(Records)));
@@ -2627,8 +2628,8 @@ void FS47FreeformSession::OpenPhotos()
   {
    if(Lost(P))return T::Small(TEXT("The original is gone. The record stays as it is."));
    if(!P.IsDeveloped())return T::Button(TEXT("GO TO THE DARKROOM"),[StandUp]{StandUp(TEXT("PHOTO LAB / Develop, fix and collect the film at the wet bench."));},true);
-   if(bClaimDue){const FString ClaimId=Claim->Id;return T::Button(FString::Printf(TEXT("REGISTER / $%d"),Claim->Reward),[this,ClaimId]{if(Director)Director->RegisterPhotoClaim(ClaimId);OpenPhotos();},true,CanRegisterPhotoEvidence());}
-   if(bRecordDue){const FString ShotId=P.Id;return T::Button(FString::Printf(TEXT("REGISTER RECORD / $%d"),int32(FieldRecordPay)),[this,ShotId]{if(Director)Director->RegisterFieldRecord(ShotId);OpenPhotos();},true,CanRegisterPhotoEvidence());}
+   if(bClaimDue){const FString ClaimId=Claim->Id;return T::Button(FString::Printf(TEXT("REGISTER / $%d"),Claim->Reward),[this,ClaimId]{if(Director)Director->RegisterPhotoClaim(ClaimId);OpenPhotos();},true,CanRegisterPhotoEvidence(),PhotoWhy());}
+   if(bRecordDue){const FString ShotId=P.Id;return T::Button(FString::Printf(TEXT("REGISTER RECORD / $%d"),int32(FieldRecordPay)),[this,ShotId]{if(Director)Director->RegisterFieldRecord(ShotId);OpenPhotos();},true,CanRegisterPhotoEvidence(),PhotoWhy());}
    if(P.Enlarged.IsEmpty())return T::Button(TEXT("MAKE A PRINT"),[StandUp]{StandUp(TEXT("DARKROOM / Put this frame in the enlarger for a print."));},true);
    return T::Small(TEXT("A print. Nothing further to do with it here."));
   }();
@@ -2686,13 +2687,14 @@ void FS47FreeformSession::OpenTracking()
  TArray<S47Kit::FW> Right={Current,Target,
   T::Banner(TAttribute<FString>::CreateLambda([this]{if(const FJob* G=CurrentJob();G&&EveningGated(*G))return EveningLine(*G);const FString State=PointReady()?Settle>=1?TEXT("ON TARGET / STEADY"):TEXT("ON TARGET / SETTLING"):CurrentJob()&&CurrentJob()->Stage==EJobStage::Pointed?TEXT("ARRAY MOVING"):TEXT("READY TO POINT");return State+TEXT("\n")+ArrayMeasurementStatus();}),TAttribute<bool>::CreateLambda([this]{return !PointReady();})),
   T::Text(TAttribute<FString>::CreateLambda([this]{AimAzEl();return FString::Printf(TEXT("YELLOW MARKER AZ %.1f° EL %.1f°\n%s"),Aim.X,Aim.Y,AimOnTarget()?TEXT("ON THE SOURCE"):TEXT("DRAG IT ONTO THE SOURCE'S AZ / EL"));}),TAttribute<int32>(0)),
-  T::Big(FString(TEXT("POINT ARRAY")),[this]{if(PointSelected())M->UI->Close();},1,TAttribute<bool>::CreateLambda([this]{AimAzEl();const auto* J=CurrentJob();return J&&J->Stage<=EJobStage::Pointed&&AimOnTarget()&&!EveningGated(*J);}))};
+  T::Big(FString(TEXT("POINT ARRAY")),[this]{if(PointSelected())M->UI->Close();},1,TAttribute<bool>::CreateLambda([this]{AimAzEl();const auto* J=CurrentJob();return J&&J->Stage<=EJobStage::Pointed&&AimOnTarget()&&!EveningGated(*J);}),
+   TAttribute<FString>::CreateLambda([this]{AimAzEl();return PointWhy();}))}; // WHY-GREY-20261115
  // ANSWER-20261108: any point of the sky, off schedule, held until the array is pointed elsewhere.
  Right.Add(T::Button(TEXT("HOLD THE ARRAY HERE / OFF SCHEDULE"),[this]{AimAzEl();if(SkyAnswer&&SkyAnswer->Hold(Aim.X,Aim.Y))M->UI->Close();},false,TAttribute<bool>::CreateLambda([this]{AimAzEl();const auto* J=CurrentJob();return SkyAnswer.IsValid()&&!AimOnTarget()&&Aim.Y>=FS47Answer::MinEl&&!(J&&J->Stage==EJobStage::Integrating);})));
  if(CurrentJob()->Phenomenon==TEXT("wrong_source")&&CurrentJob()->Stage==EJobStage::Recorded)
  {
   Right.Add(T::Text(TAttribute<FString>::CreateLambda([this]{const auto* J=CurrentJob();return J?FString::Printf(TEXT("ADJACENT CONTROL %d/3 / SETTLE %.1f s / SAMPLE %.1f s"),J->BeamPoint+1,J->BeamSettle,J->BeamSample):FString();}),TAttribute<int32>(0)));
-  Right.Add(T::Button(TEXT("Measure west, east and centre beams"),[this]{if(StartControl())M->UI->Close();},true,!CurrentJob()->bControl));
+  Right.Add(T::Button(TEXT("Measure west, east and centre beams"),[this]{if(StartControl())M->UI->Close();},true,!CurrentJob()->bControl,FString(TEXT("BEAMS ALREADY MEASURED FOR THIS JOB.")))); // WHY-GREY-20261115
  }
  TArray<S47Kit::FW> Rows;
  Rows.Add(T::Columns({{.28f,S47Kit::Col({Source,Cal})},{.46f,Plot},{.26f,S47Kit::Col(Right)}},12));
@@ -2772,7 +2774,7 @@ void FS47FreeformSession::OpenStatus()
   // it heard (see StartDriveCheck); the grid above shows the element under test.
   T::Columns({{.62f,T::Meter(TEXT("DRIVE CHECK"),TAttribute<FString>::CreateLambda([this,Short]{return DriveCheckAt>=0&&DriveCheckDish>=0?Short(DriveCheckDish)+TEXT(" / DUMMY LOAD"):DriveCheckDay==DayNumber?FString(TEXT("RUN TODAY")):FString(TEXT("NOT RUN TODAY"));}),
     TAttribute<float>::CreateLambda([this,Count]{return DriveCheckAt>=0?float(FMath::Clamp(DriveCheckAt/(.3*FMath::Max(1,Count)),0.,1.)):DriveCheckDay==DayNumber?1.f:0.f;}))},
-   {.38f,T::Big(FString(TEXT("RUN DRIVE CHECK")),[this]{StartDriveCheck();},1,TAttribute<bool>::CreateLambda([this]{return DriveCheckAt<0;}))}}),
+   {.38f,T::Big(FString(TEXT("RUN DRIVE CHECK")),[this]{StartDriveCheck();},1,TAttribute<bool>::CreateLambda([this]{return DriveCheckAt<0;}),FString(TEXT("CHECK RUNNING: WATCH THE DRIVE READOUT.")))}}),
   T::Text(TAttribute<FString>::CreateLambda([this]{return DriveCheckAt>=0?FString(TEXT("TESTING / KEEP THE TERMINAL OPEN")):DriveCheckDay==DayNumber?DriveCheckResult:FString(TEXT("Runs every drive against a dummy load. About 8 seconds."));}),
    TAttribute<int32>::CreateLambda([this]{return DriveCheckAt<0&&DriveCheckDay==DayNumber&&DriveCheckTone>0?-1:0;})),
   T::Small(TEXT("KEY / outline READY / amber SELECTED OR UNDER TEST / red ISOLATED OR FAULT / blinking MOVING"))}));
@@ -2883,7 +2885,7 @@ TSharedRef<SWidget> FS47FreeformSession::MaintenancePage()
    R.Add(T::Text(ServiceObjective(),-1));
    R.Add(T::Text(FString::Printf(TEXT("DRIVE RELAY / NEED %d / HAVE %d"),Field->ServiceStage()<5?1:0,Have),Field->ServiceStage()<5&&Have<1?-1:0));
    if(CanCompleteServiceGuide())R.Add(T::Big(FString(TEXT("SIGN OFF: REMOTE RESTORED")),[this]{CompleteServiceGuide();OpenStatus();},1));
-   else R.Add(T::Big(FString(TEXT("MAKE THIS NEXT")),[this]{bGuideFocus=true;FieldFocus=-1;Feedback=ServiceObjective();Changed(Feedback);OpenStatus();},1,!bGuideFocus));
+   else R.Add(T::Big(FString(TEXT("MAKE THIS NEXT")),[this]{bGuideFocus=true;FieldFocus=-1;Feedback=ServiceObjective();Changed(Feedback);OpenStatus();},1,!bGuideFocus,FString(TEXT("ALREADY YOUR NEXT STEP: IT LEADS THE TASK LIST.")))); // WHY-GREY-20261115
   }
   else
   {
@@ -2957,7 +2959,8 @@ void FS47FreeformSession::OpenReceiver()
    if(RetainWaits(*J))return FString(TEXT("RETAIN: RECORD TAB")); // RX-ANOMALY-FLOW-20261113: the take is retained on RECORD
    if(PlainAnomaly(*J)&&J->Stage>=EJobStage::Chart&&J->Stage<=EJobStage::Recorded&&!J->bAudioReviewed)return FString(TEXT("ON TAPE / REEL DECK")); // GAMEPLAY-LOOP-01
    return J->Stage>=EJobStage::Chart?FString(TEXT("RECORDING RETAINED")):FString(TEXT("START RECORDING"));
-  }),[this]{if(CanRecordControl())StartControl();else StartAcquisition();},1,TAttribute<bool>::CreateLambda([this]{return ReceiverReady()||CanRecordControl();}));
+  }),[this]{if(CanRecordControl())StartControl();else StartAcquisition();},1,TAttribute<bool>::CreateLambda([this]{return ReceiverReady()||CanRecordControl();}),
+   TAttribute<FString>::CreateLambda([this]{return RecordWhy();})); // WHY-GREY-20261115
   Start=T::DueRing(Start,[this]{return (ReceiverReady()&&!AnomalyAhead())||CanRecordControl();}); // RX-TABS-DUE-20261113: the key the TUNE page is due for (RX-ANOMALY-FLOW-20261113: an anomaly is RECORD's)
   Rows.Add(T::Split({
    {1.15f,T::Readout(TEXT("CARRIER LOCK"),TAttribute<FString>::CreateLambda([Quality]{const int32 Percent=S47Signal::CarrierPercent(Quality());return FString::Printf(TEXT("%s %% %s"),*S47RxLook::Num(double(Percent)),Percent>=100?TEXT("LOCKED"):Percent>=70?TEXT("CLOSE"):TEXT("SEARCHING"));}))},
@@ -3050,7 +3053,9 @@ void FS47FreeformSession::OpenReceiver()
     if(X->bControl&&X->ControlAt<8)return FString::Printf(TEXT("REFERENCE %s / 8 s"),*S47Script::TapeSeconds(RefTenths(*X),1,true));
     return FString(TEXT("RETAINED / REEL DECK NEXT"));
    }),[this]{const auto* X=CurrentJob();if(X&&X->Stage==EJobStage::Pointed){if(!StartAcquisition())Changed(Feedback);}else if(!RetainTake())Changed(Feedback);},1,
-   TAttribute<bool>::CreateLambda([this]{const auto* X=CurrentJob();return X&&((X->Stage==EJobStage::Pointed&&ReceiverReady())||RetainWaits(*X));}));
+   TAttribute<bool>::CreateLambda([this]{const auto* X=CurrentJob();return X&&((X->Stage==EJobStage::Pointed&&ReceiverReady())||RetainWaits(*X));}),
+   // WHY-GREY-20261115: only before the take (the label itself says RECORDING, REFERENCE and RETAINED after it; the page has no room to spare)
+   TAttribute<FString>::CreateLambda([this]{const auto* X=CurrentJob();return X&&X->Stage<=EJobStage::Pointed?RecordWhy():FString();}));
    Key=T::DueRing(Key,[this]{const auto* X=CurrentJob();return X&&((X->Stage==EJobStage::Pointed&&ReceiverReady()&&AnomalyAhead())||RetainWaits(*X));});
    auto TakeState=[this]{const auto* X=CurrentJob();if(!X)return FString();
     if(X->Stage<=EJobStage::Pointed)return FString(TEXT("NOT RECORDED"));
@@ -3349,33 +3354,73 @@ void FS47FreeformSession::OpenArchive(bool bBinderOffGlass)
   const auto Open=[this]{if(Predecessor)Predecessor->OpenGap();};
   Rows.Add(Computer?S47FreeformTerminal::Button(Gap,Open):S47Kit::Button(Gap,Open));
  }
- struct FEntry{FString Key,Title,Tag,Detail;};
+ // OPS-RECORDS-20261115 (Tom 15 November, d74 on the TV: «OPS findings må redesignes så den utnytter plassen bedre»): on the glass a
+ // record is a row of DAY, TIME, PLACE, its title and its STATE (S47FreeformTerminal::RecordList), the list down to the foot of the
+ // glass and the whole record beside it: where it was, the field source of that place and night, what kind of record it is and what
+ // it can be set beside. TIME and PLACE are read out of the record's own words (S47Records); nothing new is kept. The paper page
+ // (off the glass) is as before: Title, Tag and Detail.
+ struct FEntry{FString Key,Title,Tag,Detail;int32 Day=0;FString Time,Place,State,Head,Body;TArray<FString> Facts;bool bNew=false;};
  TArray<FEntry> Tabs[5];
+ const auto DayLine=[this](int32 D,const FString& Time){return D>0?FString::Printf(TEXT("DAY %d / %s%s"),D,*S47Game::DateLine(DateOfDay(D)),Time.IsEmpty()?TEXT(""):*(TEXT(" / ")+Time)):FString();};
  // FIX-20261110: the station's own files, as the duty officer releases them. Read only, nothing saved.
  int32 FilesHeld=0;
  for(int32 I=0;I<S47StationFiles::Count();++I)
  {
   const auto& F=S47StationFiles::Get(I);if(F.Day>Day()){++FilesHeld;continue;}
-  Tabs[4].Add({F.Key,F.Title,FString::Printf(TEXT("RELEASED DAY %02d / READ ONLY"),F.Day),F.Text});
+  FEntry E;E.Key=F.Key;E.Title=F.Title;E.Tag=FString::Printf(TEXT("RELEASED DAY %02d / READ ONLY"),F.Day);E.Detail=F.Text;E.Day=F.Day;
+  E.bNew=!(I<32&&(StationFilesSeen&(1u<<I)));E.State=E.bNew?TEXT("NEW"):TEXT("READ");
+  Tabs[4].Add(MoveTemp(E));
  }
+ const auto& RunList=FS47Observing::Runs();
  for(const FJob& J:Work)if(J.bPrinted||!J.OriginalPage.IsEmpty())
  {
   const FString Control=J.bControl?FString::Printf(TEXT("INDEPENDENT CONTROL %s/8 s"),*S47Script::TapeSeconds(J.ControlAt,1,true)):J.bAnomaly&&!Specialized(J.Phenomenon)?FString(J.bAudioReviewed?TEXT("CHECKED ON TAPE"):TEXT("TAPE CHECK PENDING")):FString(TEXT("CONTROL NOT RECORDED"));
   const FString Mark=J.MarkStart>=0&&J.MarkEnd>J.MarkStart?FString::Printf(TEXT(" / MARK %s–%s s"),*S47Script::TapeSeconds(J.MarkStart,2),*S47Script::TapeSeconds(J.MarkEnd,2)):FString();
   const FString Conclusion=!J.bAnomaly?TEXT("ROUTINE RESULT"):!J.bAudioReviewed?TEXT("COMPARISON PENDING"):J.Phenomenon==TEXT("wrong_source")?TEXT("OFF-SOURCE RESPONSE"):J.Phenomenon==TEXT("time_disagreement")?TEXT("CLOCK DISAGREEMENT"):J.Phenomenon==TEXT("duplicate_print")?TEXT("DUPLICATE ORIGINAL"):TEXT("SOURCE UNRESOLVED");
-  Tabs[0].Add({J.Id,FString::Printf(TEXT("%s / ORIGINAL %s-original"),*J.Id,*J.Id),Conclusion+TEXT(" / ")+StageText(J.Stage),FString::Printf(TEXT("%s%s\n%s / %s"),*Control,*Mark,*Conclusion,*StageText(J.Stage))});
+  FEntry E;E.Key=J.Id;E.Title=FString::Printf(TEXT("%s / ORIGINAL %s-original"),*J.Id,*J.Id);E.Tag=Conclusion+TEXT(" / ")+StageText(J.Stage);
+  E.Detail=FString::Printf(TEXT("%s%s\n%s / %s"),*Control,*Mark,*Conclusion,*StageText(J.Stage));
+  E.Day=J.Day;E.Time=J.bGenerated&&J.Card.SuggestedClock>=0?FS47FreeformCases::Clock(J.Card.SuggestedClock):FString();
+  E.Place=RunList.IsValidIndex(J.Source)?FString(RunList[J.Source].Source):FString();E.State=StageText(J.Stage);
+  E.Head=TEXT("RETAINED ORIGINAL / ")+E.Title;
+  E.Facts={DayLine(J.Day,E.Time),TEXT("SOURCE / ")+(E.Place.IsEmpty()?FString(TEXT("NOT RECORDED")):E.Place),TEXT("RESULT / ")+Conclusion,TEXT("STAGE / ")+StageText(J.Stage),
+   TEXT("EVIDENCE / ORIGINAL CHART"),TEXT("USE / The station's own record of that source and evening: set a control, or a field record of the same night, beside it.")};
+  E.Body=Control+Mark;
+  Tabs[0].Add(MoveTemp(E));
  }
+ TArray<S47Records::FPlaceName> PlaceNames;if(EventPlaces)for(const FS47EventPlace& P:EventPlaces->All())PlaceNames.Add({P.Id,P.Title});
  TArray<FString> Keys;Findings.GetKeys(Keys);Keys.Sort([this](const FString& A,const FString& B){const int32 X=FindingDays.FindRef(A),Y=FindingDays.FindRef(B);return X!=Y?X>Y:A<B;});
  for(const FString& K:Keys)
  {
   if(FS47FreeformCases::IsCaseRecord(K))continue; // CASES-OPS-20261109: a case's own records are under CASES
   const bool Investigate=K.StartsWith(TEXT("extra_pulse"))||K.StartsWith(TEXT("feeder_fault"))||K.StartsWith(TEXT("wrong_source"))||K.StartsWith(TEXT("roof_steps"))||K.StartsWith(TEXT("observer"))||K.StartsWith(TEXT("peek-"))||K.StartsWith(TEXT("flood-room-"))||K.StartsWith(TEXT("door-visit-"))||K.StartsWith(TEXT("door-marks-"))||K.StartsWith(TEXT("landing_trace"))||K.StartsWith(TEXT("time_disagreement"))||K.StartsWith(TEXT("duplicate_print"))||K.StartsWith(TEXT("carrier_"));
   const FString Record=Findings.FindRef(K);const bool Bench=K.StartsWith(TEXT("service"))||K.StartsWith(TEXT("workshop"))||K.StartsWith(TEXT("donor"))||K.StartsWith(TEXT("feeder-repair"))||K.StartsWith(TEXT("sample"));
+  const int32 FoundDay=FindingDays.FindRef(K);
   // The record's own first sentence names it; internal keys stay internal.
   int32 Stop=INDEX_NONE;Record.FindChar(TEXT('.'),Stop);FString Title=Stop>0?Record.Left(Stop):Record;if(Title.Len()>58)Title=Title.Left(55)+TEXT("...");
-  FString Entry=FString::Printf(TEXT("DAY %d\nRETAINED RECORD / %s"),FindingDays.FindRef(K),*Record);
-  if(Investigate)Entry+=TEXT("\nSTILL UNKNOWN / Whether this repeats under independent conditions.\nPOSSIBLE NEXT CHECK / Retain a later observation and its independent control; compare with this original.");
-  Tabs[Bench?2:1].Add({K,Title,FString::Printf(TEXT("DAY %d"),FindingDays.FindRef(K)),Entry});
+  const FString Still=TEXT("\nSTILL UNKNOWN / Whether this repeats under independent conditions.\nPOSSIBLE NEXT CHECK / Retain a later observation and its independent control; compare with this original.");
+  FString Entry=FString::Printf(TEXT("DAY %d\nRETAINED RECORD / %s"),FoundDay,*Record);
+  if(Investigate)Entry+=Still;
+  FEntry E;E.Key=K;E.Title=S47Records::TitleOf(Record);E.Tag=FString::Printf(TEXT("DAY %d"),FoundDay);E.Detail=Entry;E.Day=FoundDay;E.Time=S47Records::TimeOf(Record);
+  FString PlaceId,PlaceTitle;S47Records::PlaceOf(K,Record,PlaceNames,PlaceId,PlaceTitle,E.Place);
+  FString Lead;
+  for(int32 Line=0;Line<FS47FreeformCases::CaseCount&&Lead.IsEmpty();++Line)if(const auto* C=Cases.Get(Line);C&&C->bOpen&&C->Leads.Contains(K))Lead=FS47FreeformCases::Def(Line).Title;
+  E.bNew=FoundDay==DayNumber;E.State=!Lead.IsEmpty()?TEXT("CASE LEAD"):E.bNew?TEXT("NEW"):TEXT("RETAINED");
+  FString Use;const FString Kind=S47Records::EvidenceOf(K,Record,Use);
+  E.Head=Bench?TEXT("RETAINED RECORD / BENCH"):TEXT("RETAINED RECORD");
+  E.Facts.Add(DayLine(FoundDay,E.Time));
+  if(!E.Place.IsEmpty())E.Facts.Add(TEXT("PLACE / ")+(PlaceTitle.IsEmpty()?E.Place:PlaceTitle));
+  // FIELD-SOURCES-20261114 trinn 1: the field source of that place and night, by its place's name, and how much is linked to it
+  if(!PlaceId.IsEmpty())for(const FS47FieldSources::FSource& S:FieldSources.All())if(S.Night==FoundDay&&S.Place==PlaceId)
+  {
+   int32 Linked=0;for(const FS47FieldSources::FLink& L:S.Links)Linked+=L.bRealised?1:0;
+   E.Facts.Add(FString::Printf(TEXT("SOURCE / NIGHT %d / %s%s"),S.Night,*SourcePlaceTitle(S),Linked>0?*FString::Printf(TEXT(" / %d LINKED"),Linked):TEXT("")));
+   break;
+  }
+  E.Facts.Add(TEXT("EVIDENCE / ")+Kind);E.Facts.Add(TEXT("USE / ")+Use);
+  if(!Lead.IsEmpty())E.Facts.Add(TEXT("CASE LEAD / ")+Lead);
+  E.Body=Record;if(Investigate)E.Body+=TEXT("\n")+Still;
+  if(E.Title.IsEmpty())E.Title=Title;
+  Tabs[Bench?2:1].Add(MoveTemp(E));
  }
  // CASES-OPS-20261109: the cases closed, one line each, the sheet and what came back under it.
  for(int32 Line=0;Line<FS47FreeformCases::CaseCount;++Line)if(const auto* C=Cases.Get(Line);C&&C->bOpen&&C->bConcluded)
@@ -3385,64 +3430,104 @@ void FS47FreeformSession::OpenArchive(bool bBinderOffGlass)
   FString Detail=FString::Printf(TEXT("CASE / %s / %s\n%s\n%s"),D.Title,*CaseKind(Line),*CaseNextLine(Line),*CaseSheetHead(Line));
   for(int32 T=0;T<FS47FreeformCases::TestCount;++T)if(C->Results[T].bDone)Detail+=FString::Printf(TEXT("\nTEST %d / %s / D%02d / %s"),T+1,*FString(D.Tests[T].Name).ToUpper(),C->Results[T].Day,*FS47FreeformCases::TestResultText(Line,T,C->Results[T].bPresent));
   if(const FString Reply=FindingText(FString::Printf(TEXT("case%d-reply"),Line+1));!Reply.IsEmpty())Detail+=TEXT("\n\n")+Reply;
-  Tabs[3].Add({FString::Printf(TEXT("case-%d"),Line),FString(D.Title),Tag,Detail});
+  FEntry E;E.Key=FString::Printf(TEXT("case-%d"),Line);E.Title=FString(D.Title);E.Tag=Tag;E.Detail=Detail;E.Day=C->ConcludeDay;
+  E.State=D.Mystery?FString(C->bReplied?TEXT("REPLY IN"):TEXT("REPLY 08:00")):FString(TEXT("CONCLUDED")); // the day is its own column
+  E.Head=TEXT("CLOSED CASE");E.Facts={DayLine(C->ConcludeDay,FString())};E.Body=Detail;
+  Tabs[3].Add(MoveTemp(E));
  }
+ // OPS-RECORDS-20261115: the last night first, and within a night the latest first (08:00 opens a night, 07:59 closes it)
+ for(int32 I=0;I<4;++I)Tabs[I].StableSort([](const FEntry& A,const FEntry& B){if(A.Day!=B.Day)return A.Day>B.Day;return S47Records::NightMinutes(A.Time)>S47Records::NightMinutes(B.Time);});
+ Tabs[4].StableSort([](const FEntry& A,const FEntry& B){return A.Day>B.Day;});
  const bool bNoneRetained=Tabs[0].IsEmpty()&&Tabs[1].IsEmpty()&&Tabs[2].IsEmpty()&&Tabs[3].IsEmpty();
  const FString NoneYet=TEXT("NO RETAINED RECORDS YET. ORIGINALS, FIELD FINDINGS, SERVICE AND CLOSED CASES ARE INDEXED HERE AS THEY ARE RETAINED. PROCEDURE: THE SOP CARD AT THE TERMINAL.");
+ TSharedPtr<SWidget> ListKeys;
  {
   ArchiveTab=FMath::Clamp(ArchiveTab,0,4);
   if(Tabs[ArchiveTab].IsEmpty())ArchiveTab=!Tabs[0].IsEmpty()?0:!Tabs[1].IsEmpty()?1:!Tabs[2].IsEmpty()?2:!Tabs[3].IsEmpty()?3:4;
   static const TCHAR* TabNames[]={TEXT("ORIGINALS"),TEXT("FIELD FINDINGS"),TEXT("SERVICE AND BENCH"),TEXT("CASES"),TEXT("STATION FILES")};
   static const TCHAR* GlassTabs[]={TEXT("ORIGINALS"),TEXT("FINDINGS"),TEXT("SERVICE"),TEXT("CASES"),TEXT("STATION")}; // five fit the glass
-  const auto& List=Tabs[ArchiveTab];const FEntry* Pick=List.FindByPredicate([&](const FEntry& E){return E.Key==ArchivePick;});if(!Pick)Pick=&List[0];
-  TSharedRef<SScrollBox> Scroll=SNew(SScrollBox);
-  if(ArchiveTab==4)
+  const auto& List=Tabs[ArchiveTab];const FEntry* Pick=List.FindByPredicate([&](const FEntry& E){return E.Key==ArchivePick;});if(!Pick&&!List.IsEmpty())Pick=&List[0];
+  // A file is longer than the glass: it is read a page at a time.
+  TArray<FString> Pages;
+  if(ArchiveTab==4&&Pick)
   {
-   // A file is longer than the glass: it is read a page at a time.
    for(int32 I=0;I<S47StationFiles::Count()&&I<32;++I)if(Pick->Key==S47StationFiles::Get(I).Key)StationFilesSeen|=1u<<I;
-   const TArray<FString> Pages=S47StationPages(Pick->Detail,Computer?54:68,Computer?24:30);
-   ArchivePage=FMath::Clamp(ArchivePage,0,Pages.Num()-1);
-   TArray<S47Kit::FW> Sheet;Sheet.Add(Plain(Pages[ArchivePage]));
+   Pages=S47StationPages(Pick->Detail,Computer?54:68,Computer?24:30);
+   ArchivePage=FMath::Clamp(ArchivePage,0,FMath::Max(0,Pages.Num()-1));
+  }
+  const FString Held=FilesHeld>0?FString::Printf(TEXT("%d MORE WITH THE DUTY OFFICER / RELEASED AT 08:00, NOT EVERY MORNING"),FilesHeld):FString(TEXT("ALL FILES RELEASED / READ ONLY"));
+  if(Computer)
+  {
+   TArray<T::FNav> Bar;for(int32 I=0;I<5;++I)Bar.Add({FString::Printf(TEXT("%s %d"),GlassTabs[I],Tabs[I].Num()),I==ArchiveTab,[this,I]{ArchiveTab=I;ArchivePick.Empty();ArchivePage=0;OpenArchive(false);}});
+   Rows.Add(T::Tabs(Bar));
+   if(bNoneRetained)Rows.Add(T::Small(NoneYet));
+   T::FRecordList L;TArray<FString> RowKeys;TArray<int32> Counts;for(int32 I=0;I<5;++I)Counts.Add(Tabs[I].Num());
+   static const TCHAR* const ListHead[5][5]={
+    {TEXT("DAY"),TEXT("TIME"),TEXT("SOURCE"),TEXT("ORIGINAL"),TEXT("STATE")},{TEXT("DAY"),TEXT("TIME"),TEXT("PLACE"),TEXT("RECORD"),TEXT("STATE")},
+    {TEXT("DAY"),TEXT("TIME"),TEXT("PLACE"),TEXT("RECORD"),TEXT("STATE")},{TEXT("DAY"),TEXT("TIME"),TEXT("PLACE"),TEXT("CASE"),TEXT("STATE")},
+    {TEXT("DAY"),TEXT("TIME"),TEXT("PLACE"),TEXT("STATION FILE"),TEXT("STATE")}};
+   for(const TCHAR* H:ListHead[ArchiveTab])L.Head.Add(H);
+   L.Widths={-3.f,-5.f,ArchiveTab==0?-12.f:-10.f,1.f,ArchiveTab==0?-12.f:ArchiveTab==3?-11.f:-9.f};
+   for(const FEntry& E:List)
+   {
+    T::FRecordRow R;R.Key=E.Key;R.Cells={E.Day>0?FString::FromInt(E.Day):FString(),E.Time,E.Place,E.Title,E.State};R.Group=E.Day;R.bNew=E.bNew;
+    R.Head=E.Head;R.Facts=E.Facts;R.Body=E.Body;
+    if(&E==Pick)L.Selected=L.Rows.Num();
+    RowKeys.Add(E.Key);L.Rows.Add(MoveTemp(R));
+   }
+   L.Empty=bNoneRetained?FString(TEXT("NOTHING RETAINED HERE YET.")):FString(TEXT("NOTHING UNDER THIS TAB YET."));
+   L.OnTab=[this,Counts](int32 Dir)
+   {
+    for(int32 S=1;S<=5;++S){const int32 To=((ArchiveTab+Dir*S)%5+5)%5;if(Counts[To]>0){ArchiveTab=To;ArchivePick.Empty();ArchivePage=0;OpenArchive(false);return;}}
+   };
+   if(ArchiveTab==4)
+   {
+    // a file a page at a time, as before: the page in the panel, A turns it; another file is a new page 1
+    L.OnPick=[this,RowKeys](int32 I){if(RowKeys.IsValidIndex(I)){ArchivePick=RowKeys[I];ArchivePage=0;OpenArchive(false);}};
+    const FString Page=Pages.IsValidIndex(ArchivePage)?Pages[ArchivePage]:FString();const int32 PageCount=Pages.Num();
+    const FString Tag=Pick?Pick->Tag:FString();
+    if(PageCount>1){L.OnOpen=[this,PageCount](int32){ArchivePage=(ArchivePage+1)%PageCount;OpenArchive(false);};L.OpenLabel=TEXT("NEXT PAGE");}
+    L.Detail=[this,Page,PageCount,Tag,Held](int32)->S47Kit::FW
+    {
+     TArray<S47Kit::FW> Sheet;Sheet.Add(T::Heading(Tag,22));Sheet.Add(T::Paper(Page));
+     if(PageCount>1)
+     {
+      const FString Turn=FString::Printf(TEXT("PAGE %d OF %d / %s"),ArchivePage+1,PageCount,ArchivePage+1<PageCount?TEXT("NEXT PAGE"):TEXT("BACK TO PAGE 1"));
+      Sheet.Add(T::Button(Turn,[this,PageCount]{ArchivePage=(ArchivePage+1)%PageCount;OpenArchive(false);},true));
+     }
+     Sheet.Add(T::Small(Held));
+     return S47Kit::Col(Sheet);
+    };
+   }
+   else L.OnPick=[this,RowKeys](int32 I){if(RowKeys.IsValidIndex(I))ArchivePick=RowKeys[I];};
+   const S47Kit::FW Records=T::RecordList(L);ListKeys=Records;
+   Rows.Add(Records);
+  }
+  else if(ArchiveTab==4)
+  {
+   TArray<S47Kit::FW> Sheet;Sheet.Add(Plain(Pages.IsValidIndex(ArchivePage)?Pages[ArchivePage]:FString()));
    if(Pages.Num()>1)
    {
     const FString Turn=FString::Printf(TEXT("PAGE %d OF %d / %s"),ArchivePage+1,Pages.Num(),ArchivePage+1<Pages.Num()?TEXT("NEXT PAGE"):TEXT("BACK TO PAGE 1"));
     const auto Next=[this,N=Pages.Num()]{ArchivePage=(ArchivePage+1)%N;OpenArchive(false);};
-    Sheet.Add(Computer?S47FreeformTerminal::Button(Turn,Next,true):S47Kit::Button(Turn,Next,true));
+    Sheet.Add(S47Kit::Button(Turn,Next,true));
    }
-   const FString Held=FilesHeld>0?FString::Printf(TEXT("%d MORE WITH THE DUTY OFFICER / RELEASED AT 08:00, NOT EVERY MORNING"),FilesHeld):FString(TEXT("ALL FILES RELEASED / READ ONLY"));
-   if(Computer)
-   {
-    TArray<T::FNav> Bar;for(int32 I=0;I<5;++I)Bar.Add({FString::Printf(TEXT("%s %d"),GlassTabs[I],Tabs[I].Num()),I==ArchiveTab,[this,I]{ArchiveTab=I;ArchivePick.Empty();ArchivePage=0;OpenArchive(false);}});
-    Rows.Add(T::Tabs(Bar));
-    TArray<T::FRow> Lines;for(const auto& E:List)Lines.Add({{E.Title},&E==Pick,[this,Key=E.Key]{ArchivePick=Key;ArchivePage=0;OpenArchive(false);},FString()});
-    TArray<S47Kit::FW> Left;Left.Add(T::Table({TEXT("STATION FILE")},{1.f},Lines));Left.Add(T::Small(Held));if(bNoneRetained)Left.Add(T::Small(NoneYet));
-    Rows.Add(T::Columns({{.37f,S47Kit::Col(Left)},{.63f,T::Panel(Pick->Tag,S47Kit::Col(Sheet))}},14));
-   }
-   else
-   {
-    TArray<S47Kit::FW> Bar;for(int32 I=0;I<5;++I)Bar.Add(S47Kit::Choice(FString::Printf(TEXT("%s %d"),TabNames[I],Tabs[I].Num()),I==ArchiveTab,[this,I]{ArchiveTab=I;ArchivePick.Empty();ArchivePage=0;OpenArchive(false);}));
-    Rows.Add(S47Kit::Row(Bar));
-    TArray<S47Kit::FW> Left;for(const auto& E:List)Left.Add(S47Kit::Choice(E.Title,&E==Pick,[this,Key=E.Key]{ArchivePick=Key;ArchivePage=0;OpenArchive(false);}));
-    Left.Add(S47Kit::Small(Held));if(bNoneRetained)Left.Add(S47Kit::Small(NoneYet));
-    Rows.Add(SNew(SHorizontalBox)+SHorizontalBox::Slot().FillWidth(.36f).Padding(0,0,18,0)[S47Kit::Col(Left)]+SHorizontalBox::Slot().FillWidth(.64f)[S47Kit::Col(Sheet)]);
-   }
-  }
-  else if(Computer)
-  {
-   TArray<T::FNav> Bar;for(int32 I=0;I<5;++I)Bar.Add({FString::Printf(TEXT("%s %d"),GlassTabs[I],Tabs[I].Num()),I==ArchiveTab,[this,I]{ArchiveTab=I;ArchivePick.Empty();ArchivePage=0;OpenArchive(false);}});
-   Rows.Add(T::Tabs(Bar));
-   TArray<T::FRow> Lines;for(const auto& E:List)Lines.Add({{E.Title,E.Tag},&E==Pick,[this,Key=E.Key]{ArchivePick=Key;OpenArchive(false);},FString()});
-   Scroll->AddSlot()[T::Table({TEXT("RECORD"),TEXT("STATE")},{.56f,.44f},Lines)];
+   TArray<S47Kit::FW> Bar;for(int32 I=0;I<5;++I)Bar.Add(S47Kit::Choice(FString::Printf(TEXT("%s %d"),TabNames[I],Tabs[I].Num()),I==ArchiveTab,[this,I]{ArchiveTab=I;ArchivePick.Empty();ArchivePage=0;OpenArchive(false);}));
+   Rows.Add(S47Kit::Row(Bar));
+   TArray<S47Kit::FW> Left;for(const auto& E:List)Left.Add(S47Kit::Choice(E.Title,&E==Pick,[this,Key=E.Key]{ArchivePick=Key;ArchivePage=0;OpenArchive(false);}));
+   Left.Add(S47Kit::Small(Held));if(bNoneRetained)Left.Add(S47Kit::Small(NoneYet));
+   Rows.Add(SNew(SHorizontalBox)+SHorizontalBox::Slot().FillWidth(.36f).Padding(0,0,18,0)[S47Kit::Col(Left)]+SHorizontalBox::Slot().FillWidth(.64f)[S47Kit::Col(Sheet)]);
   }
   else
   {
+   TSharedRef<SScrollBox> Scroll=SNew(SScrollBox);
    TArray<S47Kit::FW> Bar;for(int32 I=0;I<5;++I)Bar.Add(S47Kit::Choice(FString::Printf(TEXT("%s %d"),TabNames[I],Tabs[I].Num()),I==ArchiveTab,[this,I]{ArchiveTab=I;ArchivePick.Empty();ArchivePage=0;OpenArchive(false);}));
    Rows.Add(S47Kit::Row(Bar));
    for(const auto& E:List)Scroll->AddSlot()[S47Kit::Choice(E.Title,&E==Pick,[this,Key=E.Key]{ArchivePick=Key;OpenArchive(false);},false,E.Tag)];
+   Rows.Add(SNew(SBox).HeightOverride(210).VAlign(VAlign_Top)[Scroll]);if(Pick)Rows.Add(Paper(Pick->Detail));
   }
-  if(ArchiveTab!=4){Rows.Add(SNew(SBox).HeightOverride(210).VAlign(VAlign_Top)[Scroll]);Rows.Add(Paper(Pick->Detail));}
  }
- if(Computer)OpenTerminal(3,TEXT("OPS / RECORDS"),OpsShell(3,S47Kit::Col(Rows)));
+ if(Computer)OpenTerminal(3,TEXT("OPS / RECORDS"),OpsShell(3,S47Kit::Col(Rows)),false,ListKeys);
  else SetPanel(S47Kit::Shell(M->UI,TEXT("SARO / RECORDS"),S47Kit::Col(Rows),1000));
 }
 bool FS47FreeformSession::StationSealed()const
@@ -4326,8 +4411,70 @@ bool FS47FreeformSession::FaultDue()const
  if(!RulesLive())return DayNumber>1&&DayNumber%(HasUpgrade(0)?6:3)==2&&Hour>=10;
  return FS47NightRhythm::FaultDay(JobSeed,DayNumber,HasUpgrade(0))&&Hour>=FS47NightRhythm::FaultHour(JobSeed,DayNumber);
 }
+bool FS47FreeformSession::WindowShut(const FJob& J)const
+{
+ return EveningGated(J)&&FS47FreeformJobs::ShiftClock(FMath::Fmod(WorldClock,SecondsPerDay))>=ShutFor(J);
+}
+FString FS47FreeformSession::GateWord(const FJob& J)const
+{
+ if(!EveningGated(J))return FString();
+ return WindowShut(J)?FString(NightWatch(J)?TEXT("CLOSED / NEXT NIGHT"):TEXT("CLOSED / NEXT EVENING")):TEXT("OPENS ")+FS47FreeformCases::Clock(EveningUp(J));
+}
+FString FS47FreeformSession::WorkNow()const
+{
+ const int32 Next=ContinueJob();
+ if(Work.IsValidIndex(Next)&&Next!=Selected)return FString::Printf(TEXT("%s / %s, SELECT IT IN DAILY WORK AT OPS (corner PC)."),*Work[Next].Id,*FString(FS47Observing::Runs()[Work[Next].Source].Source).ToUpper());
+ if(Work.IsValidIndex(Next))return FString::Printf(TEXT("%s / %s."),*Work[Next].Id,*FString(FS47Observing::Runs()[Work[Next].Source].Source).ToUpper());
+ return TEXT("DAY WORK, REPAIRS, SUPPLIES, OR OUT WITH THE CAMERA.");
+}
+FString FS47FreeformSession::GateWhy(const FJob& J)const
+{
+ if(!EveningGated(J))return FString();
+ const FString Up=FS47FreeformCases::Clock(EveningUp(J));
+ if(WindowShut(J))return FString::Printf(TEXT("WINDOW CLOSED AT %s / NEXT %s FROM %s. WORK NOW: %s"),*FS47FreeformCases::Clock(ShutFor(J)),NightWatch(J)?TEXT("NIGHT"):TEXT("EVENING"),*Up,*WorkNow());
+ return FString::Printf(TEXT("OPENS %s. WORK NOW: %s"),*Up,*WorkNow());
+}
+FString FS47FreeformSession::PointWhy()const
+{
+ const FJob* J=CurrentJob();
+ if(!J)return TEXT("NO JOB SELECTED. OPS (corner PC): pick a card in DAILY WORK.");
+ if(Tutorial==1)return TEXT("ACCEPT YOUR FIRST JOB AT OPS (corner PC), DAILY WORK, FIRST.");
+ if(EveningGated(*J))return GateWhy(*J);
+ if(J->Stage==EJobStage::Integrating)return TEXT("ALREADY POINTED: THIS TAKE IS RECORDING AT THE RECEIVER (centre PC).");
+ if(J->Stage>EJobStage::Pointed)return FString::Printf(TEXT("%s IS ALREADY POINTED AND RECORDED. WORK NOW: %s"),*J->Id,*WorkNow());
+ if(!AimOnTarget())return TEXT("NOT ON THE SOURCE: DRAG THE YELLOW MARKER ONTO ITS AZ / EL.");
+ if(!HasPower())return TEXT("NO POWER: RESTORE THE FEEDER OR START THE STANDBY GENERATOR.");
+ return FString();
+}
+FString FS47FreeformSession::RecordWhy()const
+{
+ // the receiver's recording key (START RECORDING on TUNE and RECORD): ReceiverReady's conditions in their order, each with its fix
+ const FJob* J=CurrentJob();
+ if(!J)return TEXT("NO JOB SELECTED: OPS (corner PC), DAILY WORK.");
+ if(EveningGated(*J))return GateWhy(*J);
+ if(J->Stage==EJobStage::New)return TEXT("NOT POINTED: POINT ARRAY AT TRACKING (right-hand PC) FIRST.");
+ if(J->Stage==EJobStage::Integrating)return TEXT("RECORDING: KEEP POINTING, TUNING AND POWER VALID.");
+ if(J->Stage>EJobStage::Integrating){const FString Next=TerminalNextLine(JobNextAction(*J),1);return Next.StartsWith(TEXT("NEXT / "))&&Next!=TEXT("NEXT / USE THIS PC")?TEXT("THIS TAKE IS DONE. NEXT: ")+Next.RightChop(7)+TEXT("."):FString(TEXT("THIS TAKE IS DONE."));}
+ if(!HasPower())return TEXT("NO POWER: RESTORE THE FEEDER OR START THE STANDBY GENERATOR.");
+ if(!PointReady())return TEXT("ARRAY STILL MOVING: WAIT FOR ENCODER AGREEMENT.");
+ if(Settle<1)return TEXT("ARRAY SETTLING: ONE SECOND.");
+ if(!SkyAcquired())return TEXT("SOURCE NOT FOUND YET: ACQUIRE TAB, STEER THE RETICLE ONTO IT.");
+ if(M&&M->Story&&!M->Story->Rx.Pass(EffectiveProfile(*J)))return TEXT("NOT ON THE CARD YET: TUNE FREQUENCY, GAIN AND BANDWIDTH.");
+ return FString();
+}
+FString FS47FreeformSession::PhotoWhy()const
+{
+ if(CanRegisterPhotoEvidence())return FString();
+ if(!HasPower())return TEXT("NO POWER AT OPS: RESTORE THE FEEDER OR START THE STANDBY GENERATOR.");
+ return TEXT("REGISTERED AT THE OPS DESK ONLY: STAND AT THE OPS TERMINAL IN THE CONTROL ROOM.");
+}
 FString FS47FreeformSession::EveningLine(const FJob& J)const
 {
+ // WHY-GREY-20261115 (Tom, d74 note 31): a card whose window has shut for the night says so, when it opens again and what to work now,
+ // instead of «in view from» an hour long past. The first sentence (the NEXT line) is the source and the shut, short enough for the
+ // glass's NEXT line with the longest source name (PSR B1133+16).
+ if(WindowShut(J))return FString::Printf(TEXT("%s / %s CLOSED AT %s. THE WINDOW HAS SHUT FOR TONIGHT. NEXT %s FROM %s. WORK NOW: %s"),NightWatch(J)?TEXT("NIGHT WATCH"):TEXT("EVENING OBSERVATION"),
+  *FString(FS47Observing::Runs()[J.Source].Source).ToUpper(),*FS47FreeformCases::Clock(ShutFor(J)),NightWatch(J)?TEXT("NIGHT"):TEXT("EVENING"),*FS47FreeformCases::Clock(EveningUp(J)),*WorkNow());
  // LOOP-NIGHT-WATCH-20261113 (Tom 13 November, after the critics): the hours between the evening's two cards and the night watch are
  // the player's own: the slip an evening anomaly printed, the camera, the town. Never rest before the watch. The first sentence stays
  // short: the workstations' NEXT line (TerminalNextLine) is the place and the time.
@@ -4536,7 +4683,8 @@ bool FS47FreeformSession::PinnedStep(FString& Full,FString& Short)const
   const FString Id=PinKey.Mid(5);const FJob* J=Work.FindByPredicate([&Id](const FJob& X){return X.Id==Id;});
   if(!J||J->Stage==EJobStage::Filed)return false;
   Full=EveningGated(*J)?EveningLine(*J):JobNextAction(*J);
-  if(EveningGated(*J))Short=FString::Printf(TEXT("TRACKING PC // %s AT %s."),*FString(FS47Observing::Runs()[J->Source].Source).ToUpper(),*FS47FreeformCases::Clock(EveningUp(*J)));
+  if(EveningGated(*J))Short=WindowShut(*J)?FString::Printf(TEXT("TRACKING PC // %s CLOSED, NEXT %s %s."),*FString(FS47Observing::Runs()[J->Source].Source).ToUpper(),NightWatch(*J)?TEXT("NIGHT"):TEXT("EVENING"),*FS47FreeformCases::Clock(EveningUp(*J))) // WHY-GREY-20261115
+   :FString::Printf(TEXT("TRACKING PC // %s AT %s."),*FString(FS47Observing::Runs()[J->Source].Source).ToUpper(),*FS47FreeformCases::Clock(EveningUp(*J)));
   return true;
  }
  if(PinKey==TEXT("matter:station")){Full=ServiceGuide==1?ServiceObjective():StationGoalLine();return !Full.IsEmpty();}
@@ -4667,7 +4815,8 @@ FString FS47FreeformSession::WorkActivities(FString* Card)const
    FString::Printf(TEXT("NIGHT WATCH // %s AT %s. TILL THEN%s"),*FString(FS47Observing::Runs()[Evening->Source].Source).ToUpper(),*FS47FreeformCases::Clock(EveningUp(*Evening)),
     SlipToFollow()?TEXT(": THE SLIP ON THE MAP."):TEXT(", YOUR OWN TIME.")),CardRow);
   return Say(Goal.IsEmpty()?EveningLine(*Evening):EveningLine(*Evening)+TEXT(" ")+Goal,
-   FString::Printf(TEXT("TRACKING PC // %s IN VIEW FROM %s. TILL THEN, DAY WORK."),*FString(FS47Observing::Runs()[Evening->Source].Source).ToUpper(),*FS47FreeformCases::Clock(EveningUp(*Evening))),CardRow);
+   WindowShut(*Evening)?FString::Printf(TEXT("TRACKING PC // %s CLOSED, NEXT EVENING %s."),*FString(FS47Observing::Runs()[Evening->Source].Source).ToUpper(),*FS47FreeformCases::Clock(EveningUp(*Evening))) // WHY-GREY-20261115
+   :FString::Printf(TEXT("TRACKING PC // %s IN VIEW FROM %s. TILL THEN, DAY WORK."),*FString(FS47Observing::Runs()[Evening->Source].Source).ToUpper(),*FS47FreeformCases::Clock(EveningUp(*Evening))),CardRow);
  };
  if(Evening&&bNightFirst)return SayEvening();
  // 5. A DEADLINE BEFORE NOON: the slip's circle, a report, worth a look, what Dale asked.
@@ -6580,6 +6729,26 @@ bool FS47FreeformSession::SelfTest(TArray<FString>& Lines)
   }
   Eve.TestAdvance(2*3600.);
   Check(Eve.EveningGated(*Day2[0]),TEXT("Day: a card not begun by half past eleven waits for the next evening"));
+  {
+   // WHY-GREY-20261115 (Tom, d74 note 31: POINT ARRAY grey at 03:27 with only «in view from 19:00»): at midnight the first card's window
+   // has shut. POINT ARRAY's grey key says so, when it opens and what to work now, on the glass's own reason line; the job table, the
+   // orange box (EveningLine) and its NEXT line say it shut; the night watch not up yet says when it opens. Another grey key (the
+   // receiver's, OPS's photograph registration away from the desk) has its reason as well, and a key that works shows none.
+   const int32 Was=Eve.Selected;Eve.Selected=int32(Day2[0]-Eve.Work.GetData());
+   const FString Why=Eve.PointWhy(),Line=Eve.EveningLine(*Day2[0]);
+   const S47Kit::FW Grey=S47FreeformTerminal::Big(FString(TEXT("POINT ARRAY")),nullptr,1,false,TAttribute<FString>::CreateLambda([&Eve]{return Eve.PointWhy();}));
+   const S47Kit::FW Lit=S47FreeformTerminal::Big(FString(TEXT("POINT ARRAY")),nullptr,1,true,TAttribute<FString>::CreateLambda([&Eve]{return Eve.PointWhy();}));
+   Check(Eve.WindowShut(*Day2[0])&&Why.StartsWith(TEXT("WINDOW CLOSED AT 23:30 / NEXT EVENING FROM 19:00. WORK NOW: "))&&S47Kit::WhyShown(Grey)==Why&&S47Kit::WhyShown(Lit).IsEmpty()
+    &&Eve.GateWord(*Day2[0])==TEXT("CLOSED / NEXT EVENING")&&!Eve.WindowShut(*Day2[2])&&Eve.GateWord(*Day2[2]).StartsWith(TEXT("OPENS 01:"))
+    &&Line.Contains(TEXT(" CLOSED AT 23:30. THE WINDOW HAS SHUT FOR TONIGHT. NEXT EVENING FROM 19:00. WORK NOW: "))&&!Line.Contains(TEXT("IN VIEW FROM"))&&TerminalNextLine(Line,2).EndsWith(TEXT(" CLOSED AT 23:30")),
+    TEXT("WHY-GREY: POINT ARRAY grey for a shut evening window says it shut at 23:30, the next evening from 19:00 and the work for now; the table and the orange box say CLOSED, the night watch OPENS"));
+   const FString RxWhy=Eve.RecordWhy(),Photo=Eve.PhotoWhy();
+   const S47Kit::FW Register=S47FreeformTerminal::Button(TEXT("REGISTER / $20"),nullptr,true,Eve.CanRegisterPhotoEvidence(),Photo);
+   const S47Kit::FW Stock=S47Kit::Button(TEXT("Refuel from a stock can"),nullptr,true,false,FString(TEXT("The tank is full.")));
+   Check(RxWhy==Why&&!Photo.IsEmpty()&&S47Kit::WhyShown(Register)==Photo&&S47Kit::WhyShown(Stock)==TEXT("The tank is full.")&&S47Script::LintText(Photo).IsEmpty(),
+    TEXT("WHY-GREY: the receiver's recording key, OPS's photograph registration and a lab-panel key say why they are grey"));
+   Eve.Selected=Was;
+  }
   auto* Begun=const_cast<FJob*>(Day2[0]);Begun->Stage=EJobStage::Pointed;
   Check(!Eve.EveningGated(*Begun),TEXT("Day: a card already begun runs out whenever it was begun"));
   // LOOP-NIGHT-WATCH-20261113: the night watch opens after midnight on its own shift day, pays as on its day, and waits from 04:00.

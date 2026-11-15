@@ -1036,11 +1036,17 @@ void FS47FreeformWorld::OpenShop()
    const FString Key(Id);
    const int32 Cost=M->Freeform->Mail?M->Freeform->Mail->CounterPrice(Key,Price(Key)):Price(Key);
    const FString Tag=Cost<Price(Key)?FString::Printf(TEXT("%s / $%d WITH THE LEDGER'S COUPON (was $%d)"),*ItemTitle(Key),Cost,Price(Key)):FString::Printf(TEXT("%s / $%d"),*ItemTitle(Key),Price(Key));
-   Rows.Add(S47Kit::Button(Tag,[this,Key]{Purchase(Key);OpenShop();},false,CanAddShopItem()&&ShopOpen()&&InventoryCount(Key)+(Contents.FindRef(Key)+1)*UnitsPer(Key)<=99&&(Payload!=1||ParcelCount()<ParcelRoom())));
+   // WHY-GREY-20261115 (Tom, d74 playtest: grey keys with no reason): each grey line says why, in Purchase's own order
+   const FString Why=!ShopOpen()?FString(TEXT("Counter closed: supplies are sold 08:00 to 20:00. The essential requisitions below work after hours."))
+    :!CanAddShopItem()?FString(Payload==2?TEXT("Hands full: unpack or set down the parcel you carry first."):TEXT("A parcel is still out: bring it in or load it first."))
+    :InventoryCount(Key)+(Contents.FindRef(Key)+1)*UnitsPer(Key)>99?FString(TEXT("SARO stock is at the 99-item limit for this supply."))
+    :Payload==1&&ParcelCount()>=ParcelRoom()?FString::Printf(TEXT("The parcel is as big as the truck's rack takes (%d items): collect it first."),ParcelRoom()):FString();
+   Rows.Add(S47Kit::Button(Tag,[this,Key]{Purchase(Key);OpenShop();},false,CanAddShopItem()&&ShopOpen()&&InventoryCount(Key)+(Contents.FindRef(Key)+1)*UnitsPer(Key)<=99&&(Payload!=1||ParcelCount()<ParcelRoom()),Why));
   }
  }
  Rows.Add(S47Kit::Small(TEXT("Essential after-hours/credit requisition: one per day, charged against future work, and only with no requisition balance already standing. Donor controllers require bench testing before harvesting their relay.")));
- for(const TCHAR* Id:{TEXT("fuse"),TEXT("relay"),TEXT("fuel")}){const FString Key(Id);Rows.Add(S47Kit::Button(FString(TEXT("Emergency "))+ItemTitle(Key),[this,Key]{if(Purchase(Key,true))M->UI->Close();},false,Payload==0&&EmergencyDay!=M->Freeform->Day()));}
+ for(const TCHAR* Id:{TEXT("fuse"),TEXT("relay"),TEXT("fuel")}){const FString Key(Id);Rows.Add(S47Kit::Button(FString(TEXT("Emergency "))+ItemTitle(Key),[this,Key]{if(Purchase(Key,true))M->UI->Close();},false,Payload==0&&EmergencyDay!=M->Freeform->Day(),
+  Payload!=0?FString(TEXT("A parcel is still out: bring it in first.")):FString(TEXT("Today's essential parcel is used: one a day, the next from 08:00."))));}
  if(M->Freeform->PowerFault())
  {
   Rows.Add(S47Kit::Small(TEXT("ACTIVE FEEDER FAULT: one repair fuse may be charged to the requisition even with an older balance or today's essential parcel already used. Use existing stock or a paid parcel first.")));
@@ -1102,7 +1108,8 @@ bool FS47FreeformWorld::CargoUse()
    if(!Lines.IsEmpty())R.Add(S47Kit::Small(TEXT("Still packed: none of this is in the truck's kit or the stock until it is unpacked at SARO's GARAGE RECEIVING.")));
   }
   R.Add(S47Kit::Small(Payload==1?FString(TEXT("Your paid parcel is still on the shop counter. Carry it here and use the rack to load it.")):Payload==4?FString(TEXT("Your paid parcel is set down where you left it. Carry it here and use the rack to load it.")):FS47TruckCare::RackNote(Payload==3)));
-  R.Add(S47Kit::Button(TEXT("Refuel from a stock can"),[this]{RefuelTruck();M->UI->Close();},true,InventoryCount(TEXT("fuel"))>0&&Fuel<TankCap()-.01));
+  R.Add(S47Kit::Button(TEXT("Refuel from a stock can"),[this]{RefuelTruck();M->UI->Close();},true,InventoryCount(TEXT("fuel"))>0&&Fuel<TankCap()-.01,
+   InventoryCount(TEXT("fuel"))<=0?FString(TEXT("No fuel can in SARO stock: buy one at the CALICHE store counter.")):FString(TEXT("The tank is full.")))); // WHY-GREY-20261115
   // The truck's own trouble: what the player can do about it, and the county if not.
   const auto* Care=M->Freeform->Care.Get();const bool bCare=Care&&Care->NeedsRescue();
   if(bCare)R.Add(S47Kit::Paper(Care->Steps(InventoryCount(TEXT("spare")),InventoryCount(TEXT("water")))));
@@ -1111,12 +1118,12 @@ bool FS47FreeformWorld::CargoUse()
    R.Add(S47Kit::Section(TEXT("RADIATOR"),FString::Printf(TEXT("%.0f%%"),Care->Water()*100)));
    if(!Care->StatusLine().IsEmpty())R.Add(S47Kit::Small(Care->StatusLine()));
    if(Care->Stuck())R.Add(S47Kit::Button(FString::Printf(TEXT("Dig it out with the spade / about %.0f minutes"),Care->DigTime()),[this]{M->Freeform->Care->DigOut();M->UI->Close();},true));
-   if(Care->Flat())R.Add(S47Kit::Button(FString::Printf(TEXT("Jack it up and change the wheel / about %.0f minutes"),FS47TruckCare::WheelMinutes),[this]{M->Freeform->Care->ChangeWheel();M->UI->Close();},true,InventoryCount(TEXT("spare"))>0));
-   if(Care->Water()<1)R.Add(S47Kit::Button(TEXT("Fill the radiator from a can"),[this]{M->Freeform->Care->TopUp();M->UI->Close();},Care->Hot(),InventoryCount(TEXT("water"))>0));
+   if(Care->Flat())R.Add(S47Kit::Button(FString::Printf(TEXT("Jack it up and change the wheel / about %.0f minutes"),FS47TruckCare::WheelMinutes),[this]{M->Freeform->Care->ChangeWheel();M->UI->Close();},true,InventoryCount(TEXT("spare"))>0,FString(TEXT("No spare wheel in stock: the CALICHE store sells one, or call the tow."))));
+   if(Care->Water()<1)R.Add(S47Kit::Button(TEXT("Fill the radiator from a can"),[this]{M->Freeform->Care->TopUp();M->UI->Close();},Care->Hot(),InventoryCount(TEXT("water"))>0,FString(TEXT("No can of radiator water in stock: the CALICHE store sells them."))));
   }
   // What the county will charge and how long it will be, by how far out and the hour (RoadsideAssist charges the same).
   const auto Terms=RoadsideTermsFor(bCare,Care?Care->TowFee():FS47TruckCare::TowFeeFor(0),Care?Care->TowMinutes():FS47TruckCare::TowMinutesFor(0),DayClock(M->Freeform->Clock())/3600.,FString());
-  R.Add(S47Kit::Button(bCare?FString::Printf(TEXT("Call the county tow to SARO / $%d / about %.0f minutes"),Terms.Fee,Terms.Minutes):FString::Printf(TEXT("Request roadside return to SARO / $%d / about %.0f minutes"),Terms.Fee,Terms.Minutes),[this]{RoadsideAssist();M->UI->Close();},false,Fuel<=.001||bCare));
+  R.Add(S47Kit::Button(bCare?FString::Printf(TEXT("Call the county tow to SARO / $%d / about %.0f minutes"),Terms.Fee,Terms.Minutes):FString::Printf(TEXT("Request roadside return to SARO / $%d / about %.0f minutes"),Terms.Fee,Terms.Minutes),[this]{RoadsideAssist();M->UI->Close();},false,Fuel<=.001||bCare,FString(TEXT("Only for a truck that cannot drive: an empty tank, stuck, a flat or boiling over."))));
   if(Payload==3)R.Add(S47Kit::Button(M->Web&&M->Web->Area()==TEXT("saro")?TEXT("Unload parcel for GARAGE RECEIVING"):TEXT("Unload parcel from the rack"),[this]{M->UI->Close();UnloadFromRack();},true));
   R.Add(S47Kit::Small(bCare?FString::Printf(TEXT("The county tow brings you, the truck and its cargo back to SARO and leaves it sound. $%d, paid from the budget if it covers it, otherwise on the weekly sheet; it takes about %.0f minutes. Mending it yourself costs only time."),Terms.Fee,Terms.Minutes):Fuel>.001?FString(TEXT("Roadside return is available when the truck is out of fuel, out of water or stuck.")):FString::Printf(TEXT("TANK EMPTY: County roadside service brings you, the truck and its cargo back to SARO with a reserve in the tank. $%d for the call-out, paid from the budget if it covers it, otherwise on the weekly sheet; about %.0f minutes. After dark the one wrecker on duty is slow to come. A fuel can from stock costs nothing."),Terms.Fee,Terms.Minutes)));
   M->UI->Open(S47Kit::Shell(M->UI,TEXT("SERVICE TRUCK / CARGO"),S47Kit::Col(R),800));
@@ -1328,10 +1335,10 @@ void FS47FreeformWorld::OpenWorkshop()
   L.Add(S47Kit::Status(FS47Workshop::PartTitle(P.Kind),!P.bTested?TEXT("UNTESTED"):P.bFaulty?TEXT("DEAD"):TEXT("GOOD"),!P.bTested?0:P.bFaulty?-1:1));
  }
  if(Crafting.Tray.IsEmpty())L.Add(S47Kit::Small(TEXT("Nothing on the bench.")));
- if(Untested>0)L.Add(S47Kit::Button(FString::Printf(TEXT("Test all %d untested"),Untested),[Act]{Act(TEXT("testall"),FString());},true,WorkshopBlock(TEXT("testall")).IsEmpty()));
- if(Dead>0)L.Add(S47Kit::Button(FString::Printf(TEXT("Scrap %d dead"),Dead),[Act]{Act(TEXT("scrapdead"),FString());},false,WorkshopBlock(TEXT("scrapdead")).IsEmpty()));
+ if(Untested>0)L.Add(S47Kit::Button(FString::Printf(TEXT("Test all %d untested"),Untested),[Act]{Act(TEXT("testall"),FString());},true,WorkshopBlock(TEXT("testall")).IsEmpty(),WorkshopBlock(TEXT("testall"))));
+ if(Dead>0)L.Add(S47Kit::Button(FString::Printf(TEXT("Scrap %d dead"),Dead),[Act]{Act(TEXT("scrapdead"),FString());},false,WorkshopBlock(TEXT("scrapdead")).IsEmpty(),WorkshopBlock(TEXT("scrapdead"))));
  const FString StripBlock=WorkshopBlock(TEXT("unpack"));
- L.Add(S47Kit::Button(FString::Printf(TEXT("Strip a used recorder (%d)"),InventoryCount(TEXT("recorder_donor"))),[Act]{Act(TEXT("unpack"),FString());},Untested==0&&Dead==0&&Crafting.Tray.IsEmpty(),StripBlock.IsEmpty()));
+ L.Add(S47Kit::Button(FString::Printf(TEXT("Strip a used recorder (%d)"),InventoryCount(TEXT("recorder_donor"))),[Act]{Act(TEXT("unpack"),FString());},Untested==0&&Dead==0&&Crafting.Tray.IsEmpty(),StripBlock.IsEmpty(),StripBlock)); // WHY-GREY-20261115
  L.Add(S47Kit::Small(FString::Printf(TEXT("Stock: %d dry cells / %d foil."),Cells,Foil)));
  // Right: the known recipes, one in detail.
  TArray<S47Kit::FW> R;R.Add(S47Kit::Section(TEXT("BUILD")));
@@ -1351,7 +1358,7 @@ void FS47FreeformWorld::OpenWorkshop()
   {
    TArray<FString> Back;for(const TCHAR* K:Pick->Parts)Back.Add(FS47Workshop::PartTitle(K));
    R.Add(S47Kit::Small(TEXT("Taking it apart returns ")+FString::Join(Back,TEXT(", "))+TEXT(". Cells and foil do not come back.")));
-   R.Add(S47Kit::Button(TEXT("Take apart"),[Act,Id]{Act(TEXT("strip"),Id);},false,WorkshopBlock(TEXT("strip"),Id).IsEmpty()));
+   R.Add(S47Kit::Button(TEXT("Take apart"),[Act,Id]{Act(TEXT("strip"),Id);},false,WorkshopBlock(TEXT("strip"),Id).IsEmpty(),WorkshopBlock(TEXT("strip"),Id)));
   }
   else
   {
@@ -1461,8 +1468,10 @@ void FS47FreeformWorld::OpenSampleLab()
  const int32 NextJar=M->Freeform?M->Freeform->NextJarForBench():0; // trinn 3: the field jars carried in wait here
  R.Add(S47Kit::Paper(FString::Printf(TEXT("GENERAL TEST LAB\nFIELD FRAGMENTS %d / SEALED ARCHIVED ORIGINALS %d / FIELD JARS WAITING %d\n%s"),InventoryCount(TEXT("fragment")),InventoryCount(TEXT("archived_fragment")),M->Freeform?M->Freeform->JarsForBench():0,
   BenchJob==TEXT("fragment")||JarOfJob(BenchJob)>0?TEXT("REFERENCE COMPARISON RUNNING"):TEXT("Each original keeps the note of where it was found."))));
- R.Add(S47Kit::Button(TEXT("Analyze field fragment and retain sealed original"),[this]{AnalyzeSample();},true,InventoryCount(TEXT("fragment"))>0&&BenchJob.IsEmpty()&&!M->Freeform->HasFinding(TEXT("sample-analysis"))));
- if(NextJar>0||JarOfJob(BenchJob)>0)R.Add(S47Kit::Button(FString::Printf(TEXT("Put jar %d in the sample holder; it goes on to Dr. Ward after"),NextJar>0?NextJar:JarOfJob(BenchJob)),[this]{AnalyzeJar();},true,NextJar>0&&BenchJob.IsEmpty()));
+ R.Add(S47Kit::Button(TEXT("Analyze field fragment and retain sealed original"),[this]{AnalyzeSample();},true,InventoryCount(TEXT("fragment"))>0&&BenchJob.IsEmpty()&&!M->Freeform->HasFinding(TEXT("sample-analysis")),
+  M->Freeform->HasFinding(TEXT("sample-analysis"))?FString(TEXT("Already analysed: its sealed original is retained here.")):!BenchJob.IsEmpty()?FString(TEXT("The bench is busy: wait for the running comparison."))
+  :FString(TEXT("No field fragment in hand: bring one in from the field.")))); // WHY-GREY-20261115
+ if(NextJar>0||JarOfJob(BenchJob)>0)R.Add(S47Kit::Button(FString::Printf(TEXT("Put jar %d in the sample holder; it goes on to Dr. Ward after"),NextJar>0?NextJar:JarOfJob(BenchJob)),[this]{AnalyzeJar();},true,NextJar>0&&BenchJob.IsEmpty(),FString(TEXT("The bench is busy: wait for the running comparison."))));
  AddCounterRows(R); // GEIGER-USE-20261114
  M->UI->Open(S47Kit::Shell(M->UI,TEXT("SARO / TEST LAB"),S47Kit::Col(R),880));
 }
@@ -1485,10 +1494,10 @@ void FS47FreeformWorld::AddCounterRows(TArray<TSharedRef<SWidget>>& Rows)
  for(const int32 Jar:Jars)
  {
   const FS47FieldSamples::FSample* S=M->Freeform->Samples.Find(Jar);
-  Rows.Add(S47Kit::Button(FString::Printf(TEXT("Hold the counter to jar %d (%s)"),Jar,S?*S47Samples::Label(S->Kind,S->Trace):TEXT("field jar")),[this,Jar]{if(CounterTo(Jar))OpenSampleLab();},false,BenchJob.IsEmpty()));
+  Rows.Add(S47Kit::Button(FString::Printf(TEXT("Hold the counter to jar %d (%s)"),Jar,S?*S47Samples::Label(S->Kind,S->Trace):TEXT("field jar")),[this,Jar]{if(CounterTo(Jar))OpenSampleLab();},false,BenchJob.IsEmpty(),FString(TEXT("The bench is busy: wait for the running comparison."))));
  }
  if(InventoryCount(TEXT("fragment"))+InventoryCount(TEXT("archived_fragment"))>0)
-  Rows.Add(S47Kit::Button(TEXT("Hold the counter to the field fragment"),[this]{if(CounterTo(0))OpenSampleLab();},false,BenchJob.IsEmpty()));
+  Rows.Add(S47Kit::Button(TEXT("Hold the counter to the field fragment"),[this]{if(CounterTo(0))OpenSampleLab();},false,BenchJob.IsEmpty(),FString(TEXT("The bench is busy: wait for the running comparison."))));
 }
 bool FS47FreeformWorld::LoadFilmAtPhotoLab()
 {
