@@ -5,6 +5,7 @@
 #include "S47StationWorldRoute.h"
 #include "S47FarmWorldTest.h"
 #include "S47FarmV2RouteTest.h"
+#include "S47MissionAldereteTest.h"
 #include "S47FreeformEvidenceTest.h"
 #include "S47TerrainStripTest.h"
 
@@ -1139,6 +1140,7 @@ void AS47Props::Tick(float DeltaSeconds)
 	S47StationWorldRoute::Update(W);
 	S47FarmWorldTest::Update(W);
 	S47FarmV2RouteTest::Update(W);
+	S47MissionAldereteTest::Update(W);
 	S47FreeformEvidenceTest::Update(W);
 	S47TerrainStripTest::Update(W);
 	for (FSwing& S : Swings)

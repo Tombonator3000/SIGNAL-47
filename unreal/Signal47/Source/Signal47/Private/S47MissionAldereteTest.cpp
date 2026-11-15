@@ -1,0 +1,372 @@
+// MISSION-ALDERETE-20261115: «Signalet ved Alderete» played through from the ordinary Freeform start (S47MissionAldereteTest.h).
+#include "S47MissionAldereteTest.h"
+#include "S47Mission.h"
+#include "S47MissionAlderete.h"
+#include "S47FarmWorld.h"
+#include "S47FarmHouseV2.h"
+#include "S47Main.h"
+#include "S47Flow.h"
+#include "S47Freeform.h"
+#include "S47FreeformDirector.h"
+#include "S47Web.h"
+#include "S47World.h"
+#include "S47Walker.h"
+#include "S47Inter.h"
+#include "S47Startup.h"
+#include "S47Three.h"
+#include "S47UI.h"
+#include "S47Json.h"
+#include "S47Night.h"
+#include "S47Album.h"
+#include "S47FieldCamera.h"
+#include "S47Places.h"
+#include "S47FarmBuildings.h"
+#include "S47OpenLand.h"
+#include "HAL/FileManager.h"
+#include "HAL/PlatformMisc.h"
+#include "HAL/PlatformTime.h"
+#include "Misc/CommandLine.h"
+#include "Misc/FileHelper.h"
+#include "Misc/Parse.h"
+#include "Misc/Paths.h"
+#include "UnrealClient.h"
+
+namespace S47MissionAldTest
+{
+ const FString Saro(TEXT("saro"));
+ struct FStep { FString Name; TFunction<bool(US47Main*,double)> Run; double Limit=20; };
+ struct FRun
+ {
+  bool bStarted=false,bDone=false;int32 Stage=0,Index=0,Passed=0,Total=0,Shots=0;
+  double Began=0,At=0,StepAt=0,ShotAt=0,Hold=0;FString Root;
+  TArray<FString> Pending,Shot,Results;TArray<FStep> Steps;
+  // carried between steps
+  FString PhotoId,SavedMission;int32 EvidenceBefore=0;
+ } S;
+
+ FS47Missions* Mis(US47Main* M){return M&&M->Freeform&&M->Freeform->Director?M->Freeform->Director->Mission():nullptr;}
+ void Photo(const FString& Name)
+ {
+  FString Clean;for(const TCHAR C:Name)Clean.AppendChar(FChar::IsAlnum(C)?C:TEXT('-'));
+  if(S.Pending.IsEmpty())S.ShotAt=FPlatformTime::Seconds();
+  S.Pending.Add(FString::Printf(TEXT("%02d-%s"),++S.Shots,*Clean));
+ }
+ bool Check(US47Main* M,bool bGood,const FString& What)
+ {
+  ++S.Total;if(bGood)++S.Passed;
+  const FS47Missions* X=Mis(M);
+  const FString Line=FString::Printf(TEXT("S47 Mission Alderete %s: %s%s"),bGood?TEXT("PASS"):TEXT("FAIL"),*What,bGood?TEXT(""):*(TEXT(" [")+(X?X->Status():FString(TEXT("no mission")))+TEXT("]")));
+  UE_LOG(LogTemp,Display,TEXT("%s"),*Line);S.Results.Add(Line);return bGood;
+ }
+ void PutAt(US47Main* M,const FVector& Road,double Yaw=0)
+ {
+  // In the area the player is in now: a point off its ground hands over to the next one by the world's own rules.
+  AS47Walker* P=M->Player.Get();const FVector A=S47OpenLand::FromRoad(M->Web->Area(),Road.X,Road.Z);
+  P->TestMove.Reset();P->FloorY=Road.Y;P->Place(A.X,A.Z,Yaw);
+ }
+ FVector Ground(double X,double Z){return FVector(X,S47FarmWorld::FloorRoad(X,Z),Z);}
+ void Aim(US47Main* M,const FVector& Road)
+ {
+  const FVector Flat=S47OpenLand::FromRoad(M->Web->Area(),Road.X,Road.Z);const FVector T(Flat.X,Road.Y,Flat.Z);
+  const FVector D=T-S47Three::ToThree(M->Player->EyeUE());M->Player->Yaw=FMath::Atan2(-D.X,-D.Z);M->Player->Pitch=FMath::Atan2(D.Y,FVector2D(D.X,D.Z).Size());
+ }
+ void InRoom(US47Main* M)
+ {
+  const FS47Area R=M->Web->Rect(TEXT("room.bounds"));
+  M->Player->TestMove.Reset();M->Player->Place((R.MinX+R.MaxX)*.5,(R.MinZ+R.MaxZ)*.5,0);
+ }
+ FString Shoot(US47Main* M)
+ {
+  M->FieldCamera->Raise(true);M->FieldCamera->Sync();const FS47AlbumShot Shot=M->Night->Album->Expose();M->FieldCamera->Raise(false);if(M->UI)M->UI->Viewfinder(false);
+  UE_LOG(LogTemp,Display,TEXT("S47 Mission Alderete: exposed %s (%s)"),*Shot.Id,Shot.bUnavailable?TEXT("unavailable"):TEXT("on the roll"));
+  return Shot.Id;
+ }
+ const FS47MissionEvidence* Ev(US47Main* M,const TCHAR* Id){const FS47Missions* X=Mis(M);return X?X->State().Find(Id):nullptr;}
+ bool Phase(US47Main* M,const TCHAR* P){const FS47Missions* X=Mis(M);return X&&X->State().Phase==P;}
+ bool Active(US47Main* M,const TCHAR* A){const FS47Missions* X=Mis(M);return X&&X->State().Active==A;}
+ int32 ClaimCount(US47Main* M){int32 N=0;for(const auto& C:M->Freeform->Director->PhotoClaims())N+=C.Id==FS47Missions::ClaimId()?1:0;return N;}
+ bool HasObs(US47Main* M,const FString& Id){for(const auto& O:M->Freeform->Director->Observations())if(O.Id==Id)return true;return false;}
+ double ClockAt(int32 Night,double Hour){return (Night-1)*86400.+(Hour<12?Hour+24:Hour)*3600.;}
+ void AdvanceTo(US47Main* M,double Clock){const double Now=M->Freeform->Clock();if(Clock>Now)M->Freeform->TestAdvance(Clock-Now);}
+
+ void Finish(US47Main* M,const FString& Why)
+ {
+  if(S.bDone)return;S.bDone=true;
+  if(M&&M->Player)M->Player->TestMove.Reset();
+  if(!Why.IsEmpty()){++S.Total;S.Results.Add(TEXT("S47 Mission Alderete FAIL: ")+Why);UE_LOG(LogTemp,Display,TEXT("S47 Mission Alderete FAIL: %s"),*Why);}
+  const bool bAll=S.Total>0&&S.Passed==S.Total;
+  auto O=S47J::New();S47J::Set(O,TEXT("status"),bAll?TEXT("PASS"):TEXT("FAIL"));S47J::Set(O,TEXT("passed"),S.Passed);S47J::Set(O,TEXT("total"),S.Total);S47J::Set(O,TEXT("reason"),Why);
+  S47J::Set(O,TEXT("seconds"),FPlatformTime::Seconds()-S.Began);S47J::Set(O,TEXT("results"),S.Results);S47J::Set(O,TEXT("shots"),S.Shot);
+  S47J::Set(O,TEXT("farm"),S47FarmHouseV2::Has()?TEXT("V2"):TEXT("v1 ground floor"));
+  S47J::Set(O,TEXT("limits"),TEXT("API-driven: teleports between stops, the note and the print used by id, photographs by the field camera's own exposure; the walked routes are FarmV2RouteTest's. Not a human playtest; screenshots need a look."));
+  if(!S.Root.IsEmpty())FFileHelper::SaveStringToFile(S47J::Write(O,true),*(S.Root/TEXT("result.json")));
+  UE_LOG(LogTemp,Display,TEXT("S47 Mission Alderete %s %d/%d (bevis %s)"),bAll?TEXT("PASS"):TEXT("FAIL"),S.Passed,S.Total,*S.Root);
+  FPlatformMisc::RequestExitWithStatus(false,bAll?0:1);
+ }
+
+ // A step that waits for Cond (true: done), then checks What with the same condition.
+ void Wait(const TCHAR* Name,TFunction<bool(US47Main*)> Cond,double Limit=10){S.Steps.Add({Name,[Cond](US47Main* M,double){return Cond(M);},Limit});}
+ void Do(const TCHAR* Name,TFunction<void(US47Main*)> Act){S.Steps.Add({Name,[Act](US47Main* M,double){Act(M);return true;},5});}
+ void Pause(const TCHAR* Name,double Seconds){S.Steps.Add({Name,[Seconds](US47Main*,double Since){return Since>=Seconds;},Seconds+5});}
+ // Wait for the barn's light at its brightest, then a photograph.
+ void ShootBlink(const TCHAR* Name)
+ {
+  S.Steps.Add({Name,[](US47Main* M,double)
+  {
+   const FS47Missions* X=Mis(M);if(!X||!Active(M,TEXT("barn"))||X->Series()<1||X->LightShow()<.9)return false;
+   S.PhotoId=Shoot(M);return true;
+  },30});
+ }
+
+ void Plan()
+ {
+  // ---- the frame and the mission's own checks
+  Do(TEXT("self-tests"),[](US47Main* M)
+  {
+   TArray<FString> Lines;const bool bA=S47Mission::SelfTest(Lines);const bool bB=FS47Missions::SelfTest(Lines);
+   for(const FString& L:Lines)UE_LOG(LogTemp,Display,TEXT("%s"),*L);
+   Check(M,bA,TEXT("selvtest for rammeverket (faser, venting, avbrudd, lagring, én kreditt per foto)"));
+   Check(M,bB,TEXT("selvtest for Alderete-oppdraget (data, en hel natt på dataene, ordene består LintWords)"));
+  });
+  // ---- the first night opens at SARO
+  Wait(TEXT("signal"),[](US47Main* M){return Phase(M,TEXT("signal"));},8);
+  Do(TEXT("signal checks"),[](US47Main* M)
+  {
+   double X=0,Z=0;FString T;
+   const TArray<TPair<FString,bool>> Rows=M->Freeform->Director->MissionRows();
+   Check(M,Phase(M,TEXT("signal"))&&Rows.Num()==1&&Rows[0].Key.Contains(TEXT("Baca windmill"))&&M->Freeform->Director->MissionMark(X,Z,T),TEXT("første natt åpner oppdraget på SARO: NOW-linje mot Baca-vindmølla og kartmerke"));
+   Photo(TEXT("signal-saro"));
+  });
+  // ---- route A: the windmill's second fix, the yard, the kitchen, the house, the barn from the fence
+  Do(TEXT("A windmill"),[](US47Main* M)
+  {
+   double X=0,Z=0;if(!M->Freeform->Places||!M->Freeform->Places->Spot(TEXT("windmill"),X,Z)){if(const FS47Places::FDef* D=FS47Places::Def(TEXT("windmill"))){X=D->X;Z=D->Z;}}
+   PutAt(M,Ground(X+12,Z+6));Aim(M,Ground(X,Z)+FVector(0,6,0));
+  });
+  Wait(TEXT("A followup"),[](US47Main* M){return Phase(M,TEXT("farm"));},14);
+  Do(TEXT("A followup checks"),[](US47Main* M)
+  {
+   const FS47MissionEvidence* F=Ev(M,TEXT("followup"));double X=0,Z=0;FString T;
+   Check(M,Phase(M,TEXT("farm"))&&F&&F->Kind==TEXT("field")&&M->Freeform->Director->MissionMark(X,Z,T)&&M->Freeform->HasFinding(TEXT("alderete-followup")),TEXT("rute A: oppfølgingsmåling ved mølla (feltkreditt) leder til Alderete, med melding, NOW og kartmerke"));
+   Photo(TEXT("A-windmill-followup"));
+  });
+  Do(TEXT("A back"),[](US47Main* M){PutAt(M,Ground(98,209));});
+  Wait(TEXT("A back on SARO's ground"),[](US47Main* M){return M->Web->Area()==Saro&&!M->World->bBusy;},10);
+  Do(TEXT("A yard"),[](US47Main* M){PutAt(M,Ground(98,209));Aim(M,S47FarmBuildings::BarnPoint(1.8,-5.5)+FVector(0,3,0));});
+  Pause(TEXT("A yard wait"),1.5);
+  Do(TEXT("A yard checks"),[](US47Main* M){Check(M,Mis(M)->State().Active.IsEmpty()&&!Mis(M)->State().Has(TEXT("yard")),TEXT("rute A: tunet foran huset gir ikke låveblinket (for langt fra låven)"));Photo(TEXT("A-tun"));});
+  Do(TEXT("A kitchen"),[](US47Main* M){PutAt(M,FS47Missions::KitchenPoint());Aim(M,FS47Missions::NotePoint());});
+  Pause(TEXT("A kitchen settle"),.8);
+  Do(TEXT("A note"),[](US47Main* M){M->Inter->UseId(TEXT("ff:mission:alderete:note"));});
+  Wait(TEXT("A house starts"),[](US47Main* M){return Active(M,TEXT("house"));},4);
+  Do(TEXT("A note checks"),[](US47Main* M){Check(M,Ev(M,TEXT("kitchen-note"))&&Active(M,TEXT("house"))&&M->Freeform->HasFinding(TEXT("alderete-note")),TEXT("rute A: tidsnotatet ved kjøkkenbenken starter hussekvensen"));});
+  Wait(TEXT("A window"),[](US47Main* M){return Mis(M)->State().ActiveAge>=2.;},6);
+  Do(TEXT("A window checks"),[](US47Main* M){Check(M,Mis(M)->SweepShow()>.5&&(Mis(M)->HouseBeats()&1),TEXT("rute A: vinduslyset sveiper forbi kjøkkenvinduet"));Photo(TEXT("A-vinduslys"));});
+  Wait(TEXT("A steps"),[](US47Main* M){return Mis(M)->State().ActiveAge>=7.4;},8);
+  Do(TEXT("A steps checks"),[](US47Main* M){Check(M,(Mis(M)->HouseBeats()&6)==6,TEXT("rute A: to tunge takskritt over kjøkkenet"));Photo(TEXT("A-takskritt"));});
+  Wait(TEXT("A voice"),[](US47Main* M){return Mis(M)->State().ActiveAge>=10.4;},6);
+  Do(TEXT("A voice checks"),[](US47Main* M){Check(M,(Mis(M)->HouseBeats()&8)!=0,TEXT("rute A: lav stemme fra låvens retning (CB-mumling)"));Photo(TEXT("A-stemme"));});
+  Wait(TEXT("A house ends"),[](US47Main* M){return Mis(M)->State().Active.IsEmpty();},8);
+  Do(TEXT("A house end checks"),[](US47Main* M)
+  {
+   Check(M,Phase(M,TEXT("barn"))&&Mis(M)->State().Has(TEXT("house"))&&HasObs(M,FString::Printf(TEXT("alderete.house.n%d"),FS47FreeformSession::NightOf(M->Freeform->Clock()))),TEXT("rute A: hussekvensen leder til låven og legger en observasjon i saken"));
+  });
+  Do(TEXT("A fence"),[](US47Main* M){PutAt(M,FS47Missions::Vantage(0));Aim(M,FS47Missions::Light(0,1));});
+  Wait(TEXT("A barn starts"),[](US47Main* M){return Active(M,TEXT("barn"));},8);
+  Do(TEXT("A barn checks"),[](US47Main* M){Check(M,Active(M,TEXT("barn"))&&Mis(M)->VantageNow()==0&&Mis(M)->HoldsSlot(),TEXT("rute A: låvens lysserie starter fra gjerdet og holder hendelsesplassen"));Photo(TEXT("A-gjerdet-glimt"));});
+  ShootBlink(TEXT("A photo"));
+  Do(TEXT("A photo checks"),[](US47Main* M)
+  {
+   const FS47MissionEvidence* P=Ev(M,TEXT("photo"));
+   Check(M,P&&P->PhotoId==S.PhotoId&&P->Where==TEXT("fence")&&P->Quality>=.025&&ClaimCount(M)==1,FString::Printf(TEXT("rute A: lesbart foto fra gjerdet med låvekarmen (%s, størrelse %.3f)"),*S.PhotoId,P?P->Quality:0.));
+   Photo(TEXT("A-foto-gjerdet"));
+  });
+  Wait(TEXT("A barn ends"),[](US47Main* M){return Mis(M)->State().Active.IsEmpty();},16);
+  Do(TEXT("A barn end checks"),[](US47Main* M){Check(M,Phase(M,TEXT("report"))&&!Mis(M)->HoldsSlot(),TEXT("rute A: lyset går ut etter serien med foto; fri retrett, ingen fangst"));Photo(TEXT("A-lavelyset-borte"));});
+  Do(TEXT("A saro"),[](US47Main* M){InRoom(M);});
+  Wait(TEXT("A report"),[](US47Main* M){return Mis(M)->State().ReportLevel==2;},6);
+  Do(TEXT("A report checks"),[](US47Main* M)
+  {
+   Check(M,Phase(M,TEXT("done"))&&M->Freeform->HasFinding(TEXT("alderete-report"))&&Mis(M)->State().Credited.Contains(FS47Missions::ClaimId()),TEXT("rute A: full rapport på SARO fra originalen"));
+   Photo(TEXT("A-rapport-SARO"));
+   // The same photograph again, and once more from the Director's side: one claim, one credit, the first original kept.
+   Mis(M)->Photographed(FS47Missions::ClaimId(),S.PhotoId,.5);Mis(M)->Photographed(FS47Missions::ClaimId(),TEXT("another-frame"),.9);
+  });
+  Pause(TEXT("A again"),1);
+  Do(TEXT("A credit once"),[](US47Main* M)
+  {
+   const FS47MissionEvidence* P=Ev(M,TEXT("photo"));
+   Check(M,P&&P->PhotoId==S.PhotoId&&Mis(M)->State().Credited.Num()==1&&Mis(M)->State().ReportLevel==2&&ClaimCount(M)==1,TEXT("samme foto krediteres én gang (ett krav, én kreditt, første original beholdes)"));
+  });
+  // ---- route B: the yard straight to the barn, a dramatic event first, leaving in the middle, save and load, the side opening
+  Do(TEXT("B reset"),[](US47Main* M){Mis(M)->ResetForTest(TEXT("farm"));PutAt(M,Ground(128,196));Aim(M,S47FarmBuildings::BarnPoint(1.8,-5.5)+FVector(0,3,0));});
+  Wait(TEXT("B yard"),[](US47Main* M){return Mis(M)->State().Has(TEXT("yard"))&&Mis(M)->State().Active.IsEmpty();},10);
+  Do(TEXT("B yard checks"),[](US47Main* M){Check(M,Phase(M,TEXT("barn"))&&!Mis(M)->State().Has(TEXT("house")),TEXT("rute B: blink og stemme på tunet leder rett til låven uten huset"));Photo(TEXT("B-tun-blink"));});
+  Do(TEXT("B other event"),[](US47Main* M)
+  {
+   FS47FreeformDirector& D=*M->Freeform->Director;
+   const bool bGo=D.TestBegin(TEXT("quiet_zone"))||D.Force(TEXT("flyover"))||D.Force(TEXT("farm_lights"));
+   UE_LOG(LogTemp,Display,TEXT("S47 Mission Alderete: another event %s (%s)"),bGo?TEXT("started"):TEXT("refused"),*D.ActiveEvent());
+   PutAt(M,FS47Missions::Vantage(1));Aim(M,FS47Missions::Light(1,1));
+  });
+  Pause(TEXT("B waits"),2.5);
+  Do(TEXT("B wait checks"),[](US47Main* M)
+  {
+   Check(M,M->Freeform->Director->OtherDramatic()&&Mis(M)->State().Active.IsEmpty()&&Mis(M)->State().Pending==TEXT("barn")&&!Mis(M)->HoldsSlot(),FString::Printf(TEXT("planlagt scene venter mens en annen dramatisk hendelse er aktiv (%s)"),*M->Freeform->Director->ActiveEvent()));
+   Photo(TEXT("B-sideapning-venter"));M->Freeform->Director->CancelForTest();
+  });
+  Wait(TEXT("B barn starts"),[](US47Main* M){return Active(M,TEXT("barn"));},6);
+  Do(TEXT("B barn checks"),[](US47Main* M){Check(M,Mis(M)->VantageNow()==1&&Mis(M)->HoldsSlot(),TEXT("og starter når plassen er ledig, fra sideåpningen"));});
+  Wait(TEXT("B series"),[](US47Main* M){return Mis(M)->Series()>=1&&Mis(M)->LightShow()>.9;},12);
+  Do(TEXT("B leave"),[](US47Main* M){Photo(TEXT("B-sideapning-serie"));PutAt(M,Ground(31,-266));});
+  Pause(TEXT("B left"),1.2);
+  Do(TEXT("B leave checks"),[](US47Main* M)
+  {
+   Check(M,Mis(M)->State().Active.IsEmpty()&&!Mis(M)->HoldsSlot()&&Phase(M,TEXT("barn"))&&!Mis(M)->State().Seen.Contains(TEXT("barn")),TEXT("avreise midt i serien: scenen slutter, plassen frigjøres, oppdraget står"));
+   S.SavedMission=S47J::Write(Mis(M)->Save());S.EvidenceBefore=Mis(M)->State().Evidence.Num();
+  });
+  S.Steps.Add({TEXT("B save and load"),[](US47Main* M,double)
+  {
+   const auto State=M->Flow->GameState();const FString File=S.Root/TEXT("mid-mission.json");FString Text;
+   if(!FFileHelper::SaveStringToFile(S47J::Write(State,true),*File)||!FFileHelper::LoadFileToString(Text,*File)){Check(M,false,TEXT("lagringen kunne skrives og leses"));return true;}
+   US47Flow::FStart Start;Start.bDev=true;Start.State=S47J::Read(Text);M->Flow->StartGame(Start);return true;
+  },5});
+  Pause(TEXT("B loading"),3);
+  Do(TEXT("B load checks"),[](US47Main* M)
+  {
+   if(M->UI)M->UI->Close(true);M->Freeform->Director->TestHush(true);
+   const FS47Missions* X=Mis(M);
+   Check(M,X&&S47J::Write(X->Save())==S.SavedMission&&X->State().Active.IsEmpty()&&X->State().Evidence.Num()==S.EvidenceBefore&&Phase(M,TEXT("barn")),TEXT("lasting bevarer oppdraget (fase, sett, bevis, kreditt) og starter ingen scene av seg selv"));
+   Photo(TEXT("B-etter-lasting"));
+   PutAt(M,FS47Missions::Vantage(1));Aim(M,FS47Missions::Light(1,1));
+  });
+  Wait(TEXT("B barn again"),[](US47Main* M){return Active(M,TEXT("barn"));},8);
+  ShootBlink(TEXT("B photo"));
+  Do(TEXT("B photo checks"),[](US47Main* M)
+  {
+   const FS47MissionEvidence* P=Ev(M,TEXT("photo"));
+   Check(M,P&&P->PhotoId==S.PhotoId&&P->Where==TEXT("side")&&P->Quality>=.025,FString::Printf(TEXT("rute B: ny lysserie fra sideåpningen etter lasting, foto tettere (%s, størrelse %.3f)"),*S.PhotoId,P?P->Quality:0.));
+   Photo(TEXT("B-foto-sideapning"));
+  });
+  Wait(TEXT("B barn ends"),[](US47Main* M){return Mis(M)->State().Active.IsEmpty();},16);
+  Do(TEXT("B saro"),[](US47Main* M){InRoom(M);});
+  Wait(TEXT("B report"),[](US47Main* M){return Mis(M)->State().ReportLevel==2;},6);
+  Do(TEXT("B report checks"),[](US47Main* M){Check(M,Phase(M,TEXT("done"))&&Mis(M)->State().Credited.Num()==1,TEXT("rute B: full rapport på SARO"));Photo(TEXT("B-rapport"));});
+  // ---- the missed photograph: provisional, the next night, a new series without the house, full
+  Do(TEXT("C reset"),[](US47Main* M){Mis(M)->ResetForTest(TEXT("farm"));PutAt(M,FS47Missions::KitchenPoint());Aim(M,FS47Missions::NotePoint());});
+  Pause(TEXT("C settle"),.6);
+  Do(TEXT("C note"),[](US47Main* M){M->Inter->UseId(TEXT("ff:mission:alderete:note"));});
+  Wait(TEXT("C house ends"),[](US47Main* M){return Mis(M)->State().Has(TEXT("house"))&&Mis(M)->State().Active.IsEmpty();},20);
+  Do(TEXT("C fence"),[](US47Main* M){PutAt(M,FS47Missions::Vantage(0));Aim(M,FS47Missions::Light(0,1));});
+  Wait(TEXT("C barn starts"),[](US47Main* M){return Active(M,TEXT("barn"));},8);
+  Wait(TEXT("C series runs out"),[](US47Main* M){return Mis(M)->State().Active.IsEmpty();},50);
+  Do(TEXT("C missed checks"),[](US47Main* M){Check(M,Phase(M,TEXT("report"))&&!Ev(M,TEXT("photo"))&&Mis(M)->State().Has(TEXT("barn")),TEXT("mistet foto: serien gjentas og går ut, ingen fangst"));Photo(TEXT("C-mistet-foto"));
+   const FVector P=FS47Missions::PrintPoint();PutAt(M,Ground(P.X+.9,P.Z));Aim(M,P);});
+  Pause(TEXT("C print settle"),.6);
+  Do(TEXT("C print"),[](US47Main* M){M->Inter->UseId(TEXT("ff:mission:alderete:print"));Check(M,Ev(M,TEXT("print"))!=nullptr,TEXT("avtrykket i støvet ved låven kan undersøkes etter serien"));Photo(TEXT("C-avtrykk"));InRoom(M);});
+  Wait(TEXT("C provisional"),[](US47Main* M){return Mis(M)->State().ReportLevel==1;},6);
+  Do(TEXT("C provisional checks"),[](US47Main* M)
+  {
+   Check(M,Phase(M,TEXT("retry"))&&M->Freeform->HasFinding(TEXT("alderete-report-provisional")),TEXT("mistet foto gir foreløpig rapport på SARO"));Photo(TEXT("C-forelopig-rapport"));
+   AdvanceTo(M,ClockAt(FS47FreeformSession::NightOf(M->Freeform->Clock())+1,21.6));
+  });
+  Wait(TEXT("C remeasure"),[](US47Main* M){return Phase(M,TEXT("barn"));},8);
+  Do(TEXT("C remeasure checks"),[](US47Main* M)
+  {
+   double X=0,Z=0;FString T;
+   Check(M,M->Freeform->Director->MissionRows().Num()==1&&M->Freeform->Director->MissionMark(X,Z,T),TEXT("neste natt: ny nattlig måling med melding, NOW og kartmerke mot låven"));Photo(TEXT("C-ny-maling"));
+   PutAt(M,FS47Missions::KitchenPoint());Aim(M,FS47Missions::NotePoint());
+  });
+  Pause(TEXT("C kitchen settle"),.6);
+  Do(TEXT("C note again"),[](US47Main* M){M->Inter->UseId(TEXT("ff:mission:alderete:note"));});
+  Pause(TEXT("C no house"),2.5);
+  Do(TEXT("C no house checks"),[](US47Main* M){Check(M,!Active(M,TEXT("house")),TEXT("hussekvensen gjentas ikke ved nytt besøk"));PutAt(M,FS47Missions::Vantage(0));Aim(M,FS47Missions::Light(0,1));});
+  Wait(TEXT("C barn again"),[](US47Main* M){return Active(M,TEXT("barn"));},8);
+  Do(TEXT("C barn again checks"),[](US47Main* M){Check(M,true,TEXT("ny lysserie neste natt fra gjerdet"));Photo(TEXT("C-ny-lysserie"));});
+  ShootBlink(TEXT("C photo"));
+  Wait(TEXT("C barn ends"),[](US47Main* M){return Mis(M)->State().Active.IsEmpty();},16);
+  Do(TEXT("C saro"),[](US47Main* M){InRoom(M);});
+  Wait(TEXT("C full"),[](US47Main* M){return Mis(M)->State().ReportLevel==2;},6);
+  Do(TEXT("C full checks"),[](US47Main* M){Check(M,Phase(M,TEXT("done"))&&Ev(M,TEXT("photo"))&&Ev(M,TEXT("photo"))->PhotoId==S.PhotoId&&Mis(M)->State().Credited.Num()==1,TEXT("full rapport etter ny sjanse, samme sak, én kreditt"));Photo(TEXT("C-full-rapport"));});
+  // ---- dawn ends a series, the NOW row and the notes stay
+  Do(TEXT("D reset"),[](US47Main* M)
+  {
+   Mis(M)->ResetForTest(TEXT("barn"));
+   AdvanceTo(M,ClockAt(FS47FreeformSession::NightOf(M->Freeform->Clock()),5.+58.5/60.));
+   PutAt(M,FS47Missions::KitchenPoint());Aim(M,FS47Missions::NotePoint());
+  });
+  Pause(TEXT("D settle"),.6);
+  Do(TEXT("D note"),[](US47Main* M){M->Inter->UseId(TEXT("ff:mission:alderete:note"));PutAt(M,FS47Missions::Vantage(0));Aim(M,FS47Missions::Light(0,1));});
+  Wait(TEXT("D barn starts"),[](US47Main* M){return Active(M,TEXT("barn"));},8);
+  Do(TEXT("D dawn"),[](US47Main* M){Photo(TEXT("D-for-daggry"));AdvanceTo(M,M->Freeform->Clock()+120);});
+  Pause(TEXT("D after"),1.2);
+  Do(TEXT("D dawn checks"),[](US47Main* M)
+  {
+   Check(M,Mis(M)->State().Active.IsEmpty()&&!Mis(M)->HoldsSlot()&&Phase(M,TEXT("barn"))&&M->Freeform->Director->MissionRows().Num()==1&&Ev(M,TEXT("kitchen-note"))!=nullptr,TEXT("daggry avslutter aktiv sekvens, men varsel (NOW) og notater beholdes"));
+   Photo(TEXT("D-daggry"));
+  });
+ }
+}
+
+namespace S47MissionAldereteTest
+{
+ void Update(AS47Web* Web)
+ {
+  using namespace S47MissionAldTest;
+  if(!FParse::Param(FCommandLine::Get(),TEXT("S47MissionAldereteTest"))||S.bDone)return;
+  US47Main* M=Web?US47Main::Get(Web):nullptr;if(!M)return;
+  const double Now=FPlatformTime::Seconds();
+  if(S.bStarted&&Now-S.Began>1500){Finish(M,TEXT("tidsgrense 1500 s"));return;}
+  if(!M->Flow||!M->World||!M->Player||!M->Inter||!M->Web||M->Flow->bStarting||S47Startup::Blocking()||M->World->bBusy)return;
+  if(!S.bStarted)
+  {
+   FString User;FParse::Value(FCommandLine::Get(),TEXT("UserDir="),User);
+   S.bStarted=true;S.Began=Now;S.Root=FPaths::ProjectSavedDir()/TEXT("MissionAldereteTest")/FDateTime::Now().ToString(TEXT("%Y%m%d-%H%M%S"));IFileManager::Get().MakeDirectory(*S.Root,true);
+   if(!User.StartsWith(TEXT("/tmp/"))||!M->IsFreeform()||!M->Freeform||!M->Freeform->Active()||!M->Flow->bDevRun||M->Flow->CaseId!=0)
+   {Finish(M,TEXT("krever -S47Freeform, utviklerkjøring case 0 og en UserDir under /tmp"));return;}
+   if(!FS47Missions::FarmReady()){Finish(M,TEXT("gårdens bygg er ikke inne (S47FarmBuildings): oppdraget ligger av"));return;}
+   S.Stage=0;S.At=Now;return;
+  }
+  if(!S.Pending.IsEmpty())
+  {
+   if(M->Player)M->Player->TestMove.Reset();
+   if(Now-S.ShotAt<.4)return;
+   FScreenshotRequest::RequestScreenshot(S.Root/(S.Pending[0]+TEXT(".png")),true,false);S.Shot.Add(S.Pending[0]);S.Pending.RemoveAt(0);S.ShotAt=Now;S.Hold=Now+.25;return;
+  }
+  if(Now<S.Hold)return;
+  if(S.Stage==0)
+  {
+   if(!S47FarmWorld::Ready(M)){if(Now-S.At>30)Finish(M,TEXT("gården ble ikke klar"));return;}
+   if(M->UI)M->UI->Close(true);
+   // The ordinary start, past the first shift: night one at 21:40, at SARO, the mission not yet opened.
+   auto Save=M->Flow->GameState();
+   if(auto F=S47J::Obj(Save,TEXT("freeform")))
+   {
+    S47J::Set(F,TEXT("tutorial"),0);S47J::Set(F,TEXT("clock"),ClockAt(1,21.+40./60.));
+    if(auto D=S47J::Obj(F,TEXT("director")))D->RemoveField(TEXT("missions"));
+   }
+   S47J::Set(Save,TEXT("area"),Saro);
+   FFileHelper::SaveStringToFile(S47J::Write(Save,true),*(S.Root/TEXT("fixture-natt1.json")));
+   US47Flow::FStart Start;Start.bDev=true;Start.State=Save;M->Flow->StartGame(Start);S.Stage=1;S.At=Now;return;
+  }
+  if(S.Stage==1)
+  {
+   if(M->Mode!=US47Main::EMode::Play||Now-S.At<2)return;
+   if(M->UI)M->UI->Close(true);
+   if(!M->Freeform||!M->Freeform->Director||!Mis(M)){Finish(M,TEXT("ingen Freeform Director med oppdrag"));return;}
+   M->Freeform->Director->TestHush(true);
+   if(M->World->Area!=Saro||M->World->bDriving){Finish(M,TEXT("startoppsettet står ikke til fots i SARO"));return;}
+   // The field camera, from the lab, as the orb test collects it.
+   if(!M->FieldCamera->bHave){M->Player->Place(17.25,-1.9,0);M->Inter->UseId(TEXT("fieldCamera"));}
+   if(!M->FieldCamera->bHave){Finish(M,TEXT("feltkameraet kunne ikke hentes i laben"));return;}
+   UE_LOG(LogTemp,Display,TEXT("S47 Mission Alderete: start, %s, night %d %.2f h"),S47FarmHouseV2::Has()?TEXT("V2"):TEXT("v1 bakkeplan"),FS47FreeformSession::NightOf(M->Freeform->Clock()),FMath::Fmod(M->Freeform->Clock(),86400.)/3600.);
+   InRoom(M);Plan();S.Stage=2;S.Index=0;S.StepAt=Now;return;
+  }
+  if(M->Mode!=US47Main::EMode::Play)return;
+  if(M->UI&&M->UI->Modal())M->UI->Close(true);
+  if(S.Index>=S.Steps.Num()){Finish(M,FString());return;}
+  const FStep& St=S.Steps[S.Index];const double Since=Now-S.StepAt;
+  if(St.Run(M,Since)){UE_LOG(LogTemp,Display,TEXT("S47 Mission Alderete: step %s done (%.1f s)"),*St.Name,Since);++S.Index;S.StepAt=Now;return;}
+  if(Since>St.Limit){Check(M,false,FString::Printf(TEXT("trinnet '%s' nådde ikke målet på %.0f s"),*St.Name,St.Limit));++S.Index;S.StepAt=Now;}
+ }
+}

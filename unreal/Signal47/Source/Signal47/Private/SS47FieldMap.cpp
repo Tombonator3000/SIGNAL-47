@@ -621,6 +621,8 @@ void S47FieldMap::GatherJobs(US47Main* M, FS47MapView& V)
 	// reported at a place (NOW: «Reported: lights at ...») are written in at that place until they have been looked at.
 	if (Fs.Director && Fs.EventPlaces && !Fs.Director->ReportDone())
 		if (const FS47EventPlace* Lit = Fs.EventPlaces->Find(Fs.Director->ReportedPlace())) Put(TEXT("reported"), Lit->X, Lit->Z, TEXT("reported: look here"));
+	// MISSION-ALDERETE-20261115: where the planned mission sends the player now (the windmill, the farm, the barn, SARO for the report).
+	if (Fs.Director) { double Mx = 0, Mz = 0; FString Mt; if (Fs.Director->MissionMark(Mx, Mz, Mt)) Put(TEXT("mission"), Mx, Mz, Mt); }
 	// The feeder, when the station's power is off.
 	if (Fs.PowerFault() && Fs.EventPlaces)
 		if (const FS47EventPlace* Feeder = Fs.EventPlaces->Find(TEXT("feeder"))) Put(TEXT("feeder"), Feeder->EntryX, Feeder->EntryZ, TEXT("fix the feeder"));

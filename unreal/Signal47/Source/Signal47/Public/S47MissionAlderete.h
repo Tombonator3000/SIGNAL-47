@@ -1,0 +1,104 @@
+#pragma once
+#include "CoreMinimal.h"
+#include "S47Json.h"
+#include "S47Mission.h"
+class US47Main;
+class AS47Web;
+class UStaticMeshComponent;
+struct FS47AlbumShot;
+
+// MISSION-ALDERETE-20261115 (→ M1, M3, M7): «Signalet ved Alderete», the first planned mission of the first Freeform night, on the frame in
+// S47Mission.h (Docs/Design/World/FreeformForsteNatt/OPPDRAG_ALDERETE.md). Owned and stepped by the Freeform Director, saved in its state
+// ("missions"), and it shares the Director's one event place: a scene that holds it lets nothing dramatic start, and waits while
+// something dramatic of the Director's (or a taking, a visit, the week's case) is under way. Never while the player drives or is away.
+//
+//  signal  the first bearing toward the Baca windmill is the game's own (FS47Places). At the windmill three short pulses give the second
+//          fix (field follow-up, a small field allowance once); a player who stays at SARO gets it in the log from 23:00 (none).
+//  farm    the Alderete place. The house: the time note on the kitchen bench starts the window light, two steps on the roof and a low
+//          voice toward the barn. Or the yard: a faint blink at the barn and the voice, straight there.
+//  barn    from the pasture fence (overview, the car close) or at the barn's side opening (the east vent, closer): a glimmer, then the
+//          light in threes, the series again up to twice while no usable photograph is made. Unease only: nothing takes the player, the
+//          way back is always open; the flashlight close at the opening makes it go still and dark.
+//  report  at SARO: full with a usable original (the barn's frame and the light in it), provisional with the note, the print in the
+//          dust by the barn or only the light seen. A provisional report waits for the next night's measurement (retry), which brings
+//          a new series without the house again.
+// Farm: Alderete Farm V2 when -S47FarmV2 is on (its kitchen bench and D03); without the flag the v1 house on its ground floor only (the
+// build plan allows ground-floor routes before V2), the same barn, fence and yard. Without the farm's buildings the mission lies dormant.
+// Stand-ins: the note (a paper card), the print (a dark flat patch), the lights (S47StrangeLight's low rig, or plain glowing spheres
+// without it), the voice (the CB's recorded mumble, placed and low-passed), the steps (thudSoft and stepConcrete0 low-passed).
+class FS47Missions
+{
+public:
+ explicit FS47Missions(US47Main* Main);
+ ~FS47Missions();
+ void Begin(const S47J::FObj& Saved);
+ void Stop();
+ void Step(double Dt);
+ S47J::FObj Save() const;
+ // The Director starts nothing dramatic while this holds.
+ bool HoldsSlot() const;
+ // The player lies down: what is under way ends, as dawn ends it.
+ void EndForRest();
+ // The field camera's frame: the barn's light in it now, from where it can be seen, with the barn in the frame. A miss keeps why
+ // (for the report). True with a claim id, title and size in the frame.
+ bool TagPhoto(const FS47AlbumShot& Shot,FString& OutClaim,FString& OutTitle,double& OutQuality);
+ // The Director made (or kept) the claim for this frame.
+ void Photographed(const FString& Claim,const FString& ShotId,double Quality);
+ void Exposure(bool bOn);
+ // NOW rows (done or not) and the map's mark (road-local).
+ TArray<TPair<FString,bool>> Rows() const;
+ bool Mark(double& OutX,double& OutZ,FString& OutText) const;
+ // The Director's claim id for the barn's photograph: one for the mission, credited once.
+ static const TCHAR* ClaimId(){return TEXT("mission.alderete.barn");}
+ static const FS47MissionDef& Def();
+ // V2 when it is in, else v1's ground floor; false: no barn, nothing.
+ static bool FarmReady();
+ // Where things are, road-local (y up): the vantages (0 the pasture fence, 1 the side opening), the lights of each, the note.
+ static FVector Vantage(int32 Which);
+ static FVector Light(int32 Which,int32 Index);
+ static FVector NotePoint();
+ static FVector PrintPoint();
+ static FVector KitchenPoint();
+ // Tests and F10.
+ const FS47MissionState& State() const{return St;}
+ void ResetForTest(const FString& Phase);
+ bool UseNote();
+ bool UsePrint();
+ int32 Series() const{return SeriesNo;}
+ double LightShow() const;
+ double SweepShow() const{return Show[3];}
+ // The house scene's beats so far: 1 the window light, 2 the first step, 4 the second, 8 the voice.
+ int32 HouseBeats() const{return (bSwept?1:0)|(bStepped[0]?2:0)|(bStepped[1]?4:0)|(bVoiced&&St.Active==TEXT("house")?8:0);}
+ int32 VantageNow() const{return Vantaged;}
+ FString LastMiss() const{return Miss;}
+ FString Status() const;
+ static bool SelfTest(TArray<FString>& Lines);
+private:
+ struct FLook;
+ TUniquePtr<FLook> Look;
+ US47Main* M=nullptr;
+ FS47MissionState St;
+ bool bOn=false;
+ FString Miss;           // why the last frame of the barn was no photograph
+ int32 SeriesNo=0,Vantaged=-1,LastWait=-1;
+ double Show[4]={0,0,0,0};
+ bool bReacted=false,bPhotoThisScene=false,bVoiced=false,bStepped[2]={false,false},bSwept=false,bToldWindow=false;
+ FS47MissionFacts Facts(bool bWithGate);
+ bool RoadPos(FVector2D& Out) const;
+ bool Near(const FString& Anchor,double Radius) const;
+ bool AnchorAt(const FString& Anchor,FVector2D& Out) const;
+ bool AtVantage(int32& OutWhich) const;
+ bool InSaroRoom() const;
+ void Begun(const FString& Scene);
+ void Ended(const FString& Scene,bool bWhole);
+ void Scene(double Dt);
+ void Report();
+ void Toast(const FString& Text,double Secs=6) const;
+ void Record(const FString& Key,const FString& Text) const;
+ void Observe(const FString& Id,const FString& Where,bool bHeard,const FString& PhotoId);
+ void Build();
+ void Draw(double Dt);
+ void Sound(const FString& Kind,const FVector& Road) const;
+ void Voice(const FVector& Road,double Secs) const;
+ static FString Clock(double At);
+};
