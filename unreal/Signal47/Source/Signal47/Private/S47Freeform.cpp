@@ -1063,7 +1063,8 @@ void FS47FreeformSession::StepWork(double Dt)
  // Critic 12 Nov: a job back at the start is decided again when it is next tuned; tuned now, the take is decided once (DecideTake).
  if(J->Stage==EJobStage::New&&J->TakeDecided>=0){J->TakeDecided=-1;J->bTakeOut=false;J->TakePhen.Empty();J->SourceId.Empty();}
  if(J->Stage==EJobStage::Pointed&&J->TakeDecided<0&&J->CaseTest<0&&Tutorial!=1&&ReceiverReady())DecideTake(*J);
- if(J->Stage==EJobStage::Pointed&&DetectedJob!=J->Id&&ReceiverReady()&&AnomalyAhead()){DetectedJob=J->Id;Changed(TEXT("ANOMALY DETECTED. RECEIVER (centre PC), RECORD tab: press START RECORDING."));if(M)S47Thoughts::Later(TEXT("anomaly"),1.5);} // UI-20261112: the player's own thought as the anomaly shows
+ StepAnomalyReveal(Dt);
+ if(J->Stage==EJobStage::Pointed&&DetectedJob!=J->Id&&ReceiverReady()&&AnomalyAhead()&&AnomalyShow()>=EAnomalyShow::BlinkOn){DetectedJob=J->Id;Changed(TEXT("ANOMALY DETECTED. RECEIVER (centre PC), RECORD tab: press START RECORDING."));if(M)S47Thoughts::Later(TEXT("anomaly"),1.5);} // UI-20261112: the player's own thought as the anomaly shows
  if(J->Stage==EJobStage::Pointed||J->Stage==EJobStage::Integrating)
  {
   Settle=PointReady()?FMath::Min(1.,Settle+Dt):0;
@@ -1223,7 +1224,7 @@ FString FS47FreeformSession::ReceiverNextAction() const
   if(!PointReady()||Settle<1)return bCrossRunning?TEXT("TRACKING (right-hand PC): Automatic reference scan in progress. Wait for the samples; collect the original at the PRINTER when recording finishes."):TEXT("TRACKING (right-hand PC): Restore array pointing to resume recording; valid seconds are retained.");
  }
  // GAMEPLAY-LOOP-01: the unusual take says so for as long as it is written
- if(J->Stage==EJobStage::Integrating&&PlainAnomaly(*J))return TEXT("RECEIVER (centre PC): ANOMALY DETECTED. Let the take run to the end; then RETAIN TAKE on the RECORD tab.");
+ if(J->Stage==EJobStage::Integrating&&PlainAnomaly(*J))return AnomalyShow()>=EAnomalyShow::BlinkOn?TEXT("RECEIVER (centre PC): ANOMALY DETECTED. Let the take run to the end; then RETAIN TAKE on the RECORD tab."):TEXT("RECEIVER (centre PC): Recording. Let the take run to the end."); // Tom 15 Nov: nothing of the anomaly before the reveal
  // D45-20261110 (Tom: the task card flickered with the count): the line names the step, the receiver's own readout counts.
  if(J->Stage==EJobStage::Integrating)return FString::Printf(TEXT("RECEIVER (centre PC): Recording at the receiver (%s/27 antennas). Keep the tuning, pointing and power valid until the take ends."),*S47RxLook::Num(double(AvailableDishCount())));
  if(J->Stage!=EJobStage::Pointed)return JobNextAction(*J);
@@ -1232,7 +1233,7 @@ FString FS47FreeformSession::ReceiverNextAction() const
  // RX-ACQUIRE-SKY-20261113: the array is on the card; the receiver has to find the source on its chart before the frequency search
  if(!SkyAcquired())return TEXT("RECEIVER (centre PC): ACQUIRE. Steer the reticle to where the bearings cross.");
  const auto P=EffectiveProfile(*J);const auto& R=M->Story->Rx;
- if(R.Pass(P))return AnomalyAhead()?TEXT("RECEIVER (centre PC): ANOMALY DETECTED. RECORD tab: press START RECORDING, then RETAIN TAKE."):TEXT("RECEIVER (centre PC): TUNE tab: press START RECORDING to record this source.");
+ if(R.Pass(P))return AnomalyAhead()&&AnomalyShow()>=EAnomalyShow::BlinkOn?TEXT("RECEIVER (centre PC): ANOMALY DETECTED. RECORD tab: press START RECORDING, then RETAIN TAKE."):TEXT("RECEIVER (centre PC): TUNE tab: press START RECORDING to record this source.");
  if(FMath::Abs(R.Frequency-P.F)>P.FTol)return FString::Printf(TEXT("RECEIVER (centre PC): Tune FREQUENCY to %s MHz (now %s). Watch the carrier peak and received percentage."),*S47RxLook::Num(P.F,3),*S47RxLook::Num(R.Frequency,3));
  if(R.Gain<P.Gain[0]||R.Gain>P.Gain[1])return FString::Printf(TEXT("RECEIVER (centre PC): Set GAIN between %s and %s (now %s)."),*S47RxLook::Num(P.Gain[0]),*S47RxLook::Num(P.Gain[1]),*S47RxLook::Num(R.Gain));
  if(R.Bandwidth<P.Bw[0]||R.Bandwidth>P.Bw[1])return FString::Printf(TEXT("RECEIVER (centre PC): Set BANDWIDTH between %s and %s kHz (now %s)."),*S47RxLook::Num(P.Bw[0]),*S47RxLook::Num(P.Bw[1]),*S47RxLook::Num(R.Bandwidth));
@@ -1403,6 +1404,33 @@ bool FS47FreeformSession::DecidedTake(const FJob& J,FString& Phen,bool& bOutTher
 {
  if(J.TakeDecided<0||J.CaseTest>=0)return TakeAnomalous(J,Phen,bOutThere);
  Phen=J.TakePhen;bOutThere=J.bTakeOut;return J.TakeDecided==1;
+}
+double FS47FreeformSession::AnomalyDelay(const FString& JobId)
+{
+ const uint32 H=GetTypeHash(JobId)*2654435761u;return 3.+2.*double((H>>8)&0xFFFF)/65535.;
+}
+FS47FreeformSession::EAnomalyShow FS47FreeformSession::AnomalyShowAt(double Age,double Delay)
+{
+ if(Age<Delay)return EAnomalyShow::Analysing;
+ const double Since=Age-Delay;if(Since>=AnomalyBlinkSpan)return EAnomalyShow::Steady;
+ return int32(Since*2.)%2==0?EAnomalyShow::BlinkOn:EAnomalyShow::BlinkOff;
+}
+bool FS47FreeformSession::AnomalyCondition(const FJob& J)const
+{
+ return (J.Stage==EJobStage::Pointed&&ReceiverReady()&&AnomalyAhead())||(PlainAnomaly(J)&&J.Stage>=EJobStage::Integrating&&J.Stage<=EJobStage::Recorded&&!J.bAudioReviewed);
+}
+FS47FreeformSession::EAnomalyShow FS47FreeformSession::AnomalyShow()const
+{
+ const FJob* J=CurrentJob();if(!J||!AnomalyCondition(*J))return EAnomalyShow::None;
+ return AnomalyShowAt(AnomalyAgeJob==J->Id?AnomalyAge:0.,AnomalyDelay(J->Id));
+}
+void FS47FreeformSession::StepAnomalyReveal(double Dt)
+{
+ const FJob* J=CurrentJob();
+ if(!J||!AnomalyCondition(*J)){AnomalyAge=0;AnomalyAgeJob.Empty();bAnomalyBeeped=false;return;}
+ if(AnomalyAgeJob!=J->Id){AnomalyAgeJob=J->Id;AnomalyAge=0;bAnomalyBeeped=false;}
+ AnomalyAge+=FMath::Max(0.,Dt);
+ if(!bAnomalyBeeped&&AnomalyAge>=AnomalyDelay(J->Id)){bAnomalyBeeped=true;if(M&&M->Audio){M->Audio->Beep(880.f,.10f,.05f,0,TEXT("square"));M->Audio->Beep(660.f,.14f,.05f,.14f,TEXT("square"));}}
 }
 bool FS47FreeformSession::AnomalyAhead()const
 {
@@ -5465,8 +5493,8 @@ FString FS47FreeformSession::JobNextAction(const FJob& JobValue)const
  switch(J->Stage)
  {
   case EJobStage::New:return FS47Observing::Runs().IsValidIndex(J->Source)?FString(TEXT("TRACKING (right-hand PC): POINT THE ARRAY AT "))+FString(FS47Observing::Runs()[J->Source].Source).ToUpper():FString(TEXT("TRACKING (right-hand PC): POINT THE ARRAY AT THE SELECTED SOURCE"));
-  case EJobStage::Pointed:if(&JobValue!=CurrentJob())return TEXT("TRACKING (right-hand PC): FOLLOW THIS JOB AND VERIFY ITS ACTUAL POINTING BEFORE RECORDING");return PointReady()&&Settle>=1?(ReceiverReady()&&AnomalyAhead()?TEXT("RECEIVER (centre PC): ANOMALY DETECTED. RECORD TAB: PRESS START RECORDING"):!SkyAcquired()?TEXT("RECEIVER (centre PC): ACQUIRE THE SOURCE ON THE SKY CHART, THEN TUNE"):TEXT("RECEIVER (centre PC): TUNE THE CARD AND PRESS START RECORDING")):TEXT("TRACKING (right-hand PC): WAIT FOR THE ARRAY TO SETTLE, THEN USE RECEIVER (centre PC)");
-  case EJobStage::Integrating:return PlainAnomaly(*J)?TEXT("RECEIVER (centre PC): ANOMALY DETECTED. RECORDING; THEN RETAIN IT ON RECORD"):TEXT("RECEIVER (centre PC): KEEP TUNING; THEN THE ORIGINAL IS AT THE PRINTER"); // the printer stays on the card (critic round 5)
+  case EJobStage::Pointed:if(&JobValue!=CurrentJob())return TEXT("TRACKING (right-hand PC): FOLLOW THIS JOB AND VERIFY ITS ACTUAL POINTING BEFORE RECORDING");return PointReady()&&Settle>=1?(ReceiverReady()&&AnomalyAhead()&&AnomalyShow()>=EAnomalyShow::BlinkOn?TEXT("RECEIVER (centre PC): ANOMALY DETECTED. RECORD TAB: PRESS START RECORDING"):!SkyAcquired()?TEXT("RECEIVER (centre PC): ACQUIRE THE SOURCE ON THE SKY CHART, THEN TUNE"):TEXT("RECEIVER (centre PC): TUNE THE CARD AND PRESS START RECORDING")):TEXT("TRACKING (right-hand PC): WAIT FOR THE ARRAY TO SETTLE, THEN USE RECEIVER (centre PC)");
+  case EJobStage::Integrating:return PlainAnomaly(*J)?(AnomalyShow()>=EAnomalyShow::BlinkOn?TEXT("RECEIVER (centre PC): ANOMALY DETECTED. RECORDING; THEN RETAIN IT ON RECORD"):TEXT("RECEIVER (centre PC): RECORDING. LET THE TAKE RUN TO THE END")):TEXT("RECEIVER (centre PC): KEEP TUNING; THEN THE ORIGINAL IS AT THE PRINTER"); // the printer stays on the card (critic round 5)
   case EJobStage::Chart:
    // GAMEPLAY-LOOP-01 (Tom, 12 November): ANOMALY DETECTED, record, reel deck, OPS, printer, binder. An extra-tick take has no chart
    // to fetch (an older save's waits here until OPS keeps it).
@@ -5889,6 +5917,9 @@ bool FS47FreeformSession::SelfTest(TArray<FString>& Lines)
   {
    Loop.Selected=LoopI;FJob& LJ=Loop.Work[LoopI];
    LJ.Stage=EJobStage::Integrating;LJ.bAnomaly=true;LJ.Phenomenon=TEXT("extra_pulse");for(double At:Ticks)LJ.TraceTicks.Add(At);
+   // Tom 15 Nov: the hint keeps ANOMALY DETECTED back while the receiver is ANALYSING; the reveal's clock is run past it (3 to 5 s, the blink)
+   Loop.StepAnomalyReveal(0);LoopOrder&=Loop.AnomalyShow()==EAnomalyShow::Analysing&&!Loop.JobNextAction(LJ).Contains(TEXT("ANOMALY DETECTED"));
+   Loop.StepAnomalyReveal(AnomalyDelay(LJ.Id)+AnomalyBlinkSpan+.5);LoopOrder&=Loop.AnomalyShow()==EAnomalyShow::Steady;
    LoopOrder&=Loop.JobNextAction(LJ).Contains(TEXT("ANOMALY DETECTED"))&&TerminalNextLine(Loop.JobNextAction(LJ),1)==TEXT("NEXT / USE THIS PC");
    // RX-ANOMALY-FLOW-20261113: the take ended waits on the receiver's RECORD tab; the deck and OPS refuse it, each saying where
    LJ.Stage=EJobStage::Recorded;LJ.Elapsed=18;LJ.ChartFeed=PrinterSeconds;
@@ -5976,6 +6007,17 @@ bool FS47FreeformSession::SelfTest(TArray<FString>& Lines)
    AnomalyRule&=Due(E::Recorded,RxTune,[](FRxDueIn& X){X.bRetain=true;})==RxRecord&&Due(E::Recorded,RxRecord,[](FRxDueIn& X){X.bRetain=true;})==-1
     &&Due(E::Recorded,RxTune,nullptr)==-1; // retained: the reel deck, no receiver tab
    Check(AnomalyRule,TEXT("RX-ANOMALY-FLOW-20261113: anomalous take, RECORD is due: at ANOMALY DETECTED, while it records and until RETAIN TAKE; then no receiver tab"));
+   { // Tom 15 Nov: ANOMALY DETECTED comes after 3 to 5 s of ANALYSING, blinks, then holds
+    using S=FS47FreeformSession::EAnomalyShow;bool Rev=true;double Lo=99,Hi=0;
+    for(int32 K=0;K<40;++K){const double Dl=FS47FreeformSession::AnomalyDelay(FString::Printf(TEXT("JOB-%d"),K));Lo=FMath::Min(Lo,Dl);Hi=FMath::Max(Hi,Dl);}
+    Rev&=Lo>=3.&&Hi<=5.&&Hi-Lo>.5&&FS47FreeformSession::AnomalyDelay(TEXT("JOB-7"))==FS47FreeformSession::AnomalyDelay(TEXT("JOB-7"));
+    const double Dl=4.;
+    Rev&=FS47FreeformSession::AnomalyShowAt(0,Dl)==S::Analysing&&FS47FreeformSession::AnomalyShowAt(Dl-.01,Dl)==S::Analysing; // not before the time
+    Rev&=FS47FreeformSession::AnomalyShowAt(Dl+.1,Dl)==S::BlinkOn&&FS47FreeformSession::AnomalyShowAt(Dl+.6,Dl)==S::BlinkOff&&FS47FreeformSession::AnomalyShowAt(Dl+1.1,Dl)==S::BlinkOn; // the blink, 0.5 s
+    // (3.5 s of 0.5 s halves is seven: on, off, on, off, on, off, on; the last half is on and runs into steady)
+    Rev&=FS47FreeformSession::AnomalyShowAt(Dl+2.9,Dl)==S::BlinkOff&&FS47FreeformSession::AnomalyShowAt(Dl+3.4,Dl)==S::BlinkOn&&FS47FreeformSession::AnomalyShowAt(Dl+3.6,Dl)==S::Steady&&FS47FreeformSession::AnomalyShowAt(Dl+60,Dl)==S::Steady;
+    Check(Rev,TEXT("ANOMALY DETECTED reveal: ANALYSING for 3 to 5 s (per take), then blinking 0.5 s on/off for 3.5 s, then steady; never earlier"));
+   }
    FS47FreeformSession Flow(nullptr);Flow.Begin(nullptr);Flow.Tutorial=0;
    const int32 FI=Flow.Work.IndexOfByPredicate([](const FJob& X){return X.Source==1&&X.CaseTest<0;});
    bool Chain=FI!=INDEX_NONE;

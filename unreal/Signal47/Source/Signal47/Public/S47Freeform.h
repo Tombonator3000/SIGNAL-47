@@ -823,6 +823,16 @@ public:
  int32 ReceiverDuePage() const { return ReceiverDueTab(); }
  // The selected job, tuned and ready, would be an extra-tick take if recorded now (StartAcquisition decides the same way).
  bool AnomalyAhead() const;
+ // Tom 15 Nov: the receiver does not say ANOMALY DETECTED at once. From the moment the condition first holds for a take it shows
+ // ANALYSING for 3 to 5 s (the delay is the take's own, from its id), then ANOMALY DETECTED blinking 0.5 s on / 0.5 s off for
+ // 3.5 s, then steady. Only what the glass and the HUD line show is held back; RECORD, the take and the hints are as before.
+ enum class EAnomalyShow:uint8{None,Analysing,BlinkOn,BlinkOff,Steady};
+ static constexpr double AnomalyBlinkSpan=3.5;
+ static double AnomalyDelay(const FString& JobId);
+ static EAnomalyShow AnomalyShowAt(double Age,double Delay);
+ bool AnomalyCondition(const FJob& J) const; // tuned and ready, or the unusual take on tape before the reel deck has heard it
+ EAnomalyShow AnomalyShow() const; // the current job
+ double AnomalyAgeSeconds() const { return AnomalyAge; }
  // RX-ACQUIRE-SKY-20261113 (-> M3, Tom 13 November): the receiver's ACQUIRE page is a sky chart; the operator steers a reticle to where
  // the antennas' bearings cross and the receiver takes the fix, then TUNE is the frequency search (S47SkyAcquire.h the rule,
  // SS47SkyChart the picture, S47FreeformSky.cpp the session's part). Where the rule is live (a real game; a developer run only
@@ -1255,6 +1265,8 @@ private:
  // Critic 12 Nov: an extra-tick take waiting for its one listen at the deck; and the deck threading the oldest of them when the
  // selected job is not one (OpenAudio, OpenTapePanel).
  void FollowTapeJob();
+ double AnomalyAge=0;FString AnomalyAgeJob;bool bAnomalyBeeped=false; // seconds the anomaly condition has held for this take (not saved)
+ void StepAnomalyReveal(double Dt);
  FString DetectedJob; // the job whose ANOMALY DETECTED was last said aloud (once a take; not saved)
  void SetPanel(TSharedRef<class SWidget> Widget,bool bLive=false,bool bAudio=false);
  // KeysTo (RX-ACQUIRE-SKY-20261113): the widget on the page that has the keys first; none: the page itself, as before.
