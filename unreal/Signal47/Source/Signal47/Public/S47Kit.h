@@ -1,6 +1,7 @@
 #pragma once
 
 #include "CoreMinimal.h"
+#include "Fonts/SlateFontInfo.h"
 #include "Types/ISlateMetaData.h"
 #include "Widgets/SWidget.h"
 
@@ -82,7 +83,17 @@ namespace S47Kit
 	SIGNAL47_API FW Steps(const TArray<TPair<FString, FString>>& Items, int32 Active);
 
 	// buttons (.lp-btn, .lp-btn.primary) and a choice card (.lp-card: a title and a line)
-	SIGNAL47_API FW Button(const FString& Label, TFunction<void()> OnClick, bool bPrimary = false, TAttribute<bool> Enabled = true);
+	// WHY-GREY-20261115: Why, when given, is the reason line under the key while it is grey (S47Kit::Why)
+	SIGNAL47_API FW Button(const FString& Label, TFunction<void()> OnClick, bool bPrimary = false, TAttribute<bool> Enabled = true, TAttribute<FString> Why = TAttribute<FString>());
+	// WHY-GREY-20261115 (Tom, d74 playtest 15 November, notes 17 and 31: keys grey again and again with no reason): a grey key always
+	// says why, and what can be done now. Under Key, a small dimmed line with Reason while Enabled is false and Reason is not empty;
+	// keyboard and gamepad focus can land on it (it reads, it does nothing when pressed), so a pad never skips the grey key's reason.
+	// The line's widget type is "SS47WhyLine" (not an SButton: the tests that press keys by their text never find it).
+	SIGNAL47_API FW Why(FW Key, TAttribute<bool> Enabled, TAttribute<FString> Reason);
+	// the same in another look (the workstation's mono phosphor); Focus: the frame drawn round the line while it has focus
+	SIGNAL47_API FW WhyStyled(FW Key, TAttribute<bool> Enabled, TAttribute<FString> Reason, const FSlateFontInfo& Font, const FLinearColor& Colour, const FLinearColor& Focus);
+	// the shown reason under a key built with Why (its first visible SS47WhyLine under Root); empty: none shown. For the self-tests.
+	SIGNAL47_API FString WhyShown(const FW& Root);
 	SIGNAL47_API FW Card(const FString& Title, const FString& Line, TFunction<void()> OnClick, TAttribute<bool> Enabled = true);
 
 	// layout (.lp-row, .lp-col, .lp-two, .lp-cards)
