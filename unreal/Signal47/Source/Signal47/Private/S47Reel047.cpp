@@ -149,6 +149,7 @@ void FS47DspScreen::Draw(const FS47DspPicture& P)
 {
 	if (!Renderer || !Widget.IsValid() || !Target.IsValid() || !FSlateApplication::IsInitialized()) return;
 	Widget->P = P;
+	const S47Style::FFixedText Fixed; // UI-TV-20261115: a texture, no UI text size
 	Renderer->DrawWidget(Target.Get(), Widget.ToSharedRef(), FVector2D(256, 72), 0.f);
 }
 
