@@ -20,10 +20,15 @@
 
 // Drives the real imported body and the production Motion::Apply path. It is
 // an isolated deformation fixture, not a replacement AI or a player save.
+// BILDEPROVER-AVSLUTT-20261115: the preview was given its flag, so end the run ~1.5 s after the last picture (time to write it).
+static void ExitSoon(int32 Code)
+{
+ FTSTicker::GetCoreTicker().AddTicker(FTickerDelegate::CreateLambda([Code](float){FPlatformMisc::RequestExitWithStatus(false,Code);return false;}),1.5f);
+}
 struct FS47RoswellPoseDriver
 {
  FString Dir; FS47RoswellMotion Motion; double T=0,Settle=0,Distance=0; int32 Shot=0;
- bool Started=false, Baseline=false, Pending=false; FString PendingPath;
+ bool Bad=false, Started=false, Baseline=false, Pending=false; FString PendingPath;
  FVector At=FVector::ZeroVector;
  bool Step(US47Main* M,double Dt)
  {
@@ -35,7 +40,7 @@ struct FS47RoswellPoseDriver
    if (!IFileManager::Get().FileExists(*PendingPath)) return true;
    Pending=false;
    if ((Baseline && Shot>=1) || Shot>=10)
-   {UE_LOG(LogTemp,Display,TEXT("S47: Roswell pose COMPLETE images=%d baseline=%d"),Shot,Baseline?1:0);G.bPreviewDriver=false;G.Hide();return false;}
+   {UE_LOG(LogTemp,Display,TEXT("S47: Roswell pose COMPLETE images=%d baseline=%d"),Shot,Baseline?1:0);G.bPreviewDriver=false;G.Hide();ExitSoon(Bad?1:0);return false;}
    Settle=0;Motion.Reset();Distance=0;
   }
   if (!Started)
@@ -43,7 +48,7 @@ struct FS47RoswellPoseDriver
    FString User;FParse::Value(FCommandLine::Get(),TEXT("UserDir="),User);
    if (!M->Flow->bDevRun || M->Flow->CaseId!=0 || !User.StartsWith(TEXT("/tmp/")) ||
     !FPaths::IsUnderDirectory(FPaths::ConvertRelativePathToFull(M->Flow->Saves.Dir),FPaths::ConvertRelativePathToFull(User)) || !G.HasNativeBody())
-   { UE_LOG(LogTemp,Error,TEXT("S47: Roswell pose FAIL: requires isolated native Case0 /tmp profile")); return false; }
+   { UE_LOG(LogTemp,Error,TEXT("S47: Roswell pose FAIL: requires isolated native Case0 /tmp profile")); ExitSoon(1); return false; }
    G.DevClear();G.bPreviewDriver=true;
    At=FVector(10.,US47Night::SaroFloorAt(M->Web.Get(),10.,-9.),-9.);
    M->Player->Place(6.95,-7.8,0); M->Player->Pitch=-.16;
@@ -84,7 +89,7 @@ struct FS47RoswellPoseDriver
   }
   PendingPath=Dir/FString::Printf(TEXT("pose-%02d.png"),Shot);
   FScreenshotRequest::RequestScreenshot(PendingPath,true,false);Pending=true;
-  if (!Baseline && !Clear) UE_LOG(LogTemp,Error,TEXT("S47: Roswell pose FAIL: elbow/wrist clearance pose=%d"),Pose);
+  if (!Baseline && !Clear) {Bad=true;UE_LOG(LogTemp,Error,TEXT("S47: Roswell pose FAIL: elbow/wrist clearance pose=%d"),Pose);}
   ++Shot;
   return true;
  }
