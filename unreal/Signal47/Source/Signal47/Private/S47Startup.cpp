@@ -270,7 +270,16 @@ namespace
 		const FString Path = Dir / TEXT("s47-instance.lock");
 		const int Handle = open(TCHAR_TO_UTF8(*Path), O_CREAT | O_RDWR | O_CLOEXEC, 0600);
 		if (Handle < 0) return false; // Never refuse a game over a file that cannot be opened.
-		return flock(Handle, LOCK_EX | LOCK_NB) != 0 && errno == EWOULDBLOCK; // Held until the process ends.
+		// A developer start from the title menu (US47Flow::DevRelaunch) is begun while the game that started it is still closing
+		// and still holds the lock: wait for it (up to 20 s) instead of taking the new game for a double click.
+		const bool bRelaunched = FParse::Param(FCommandLine::Get(), TEXT("S47Relaunched"));
+		for (int32 Try = 0;; ++Try)
+		{
+			if (flock(Handle, LOCK_EX | LOCK_NB) == 0) return false; // Held until the process ends.
+			if (errno != EWOULDBLOCK) return false;
+			if (!bRelaunched || Try >= 200) return true;
+			FPlatformProcess::Sleep(0.1f);
+		}
 	}
 }
 #endif
