@@ -13,6 +13,8 @@ namespace S47FarmWorld
  FVector RoadToArea(const FString& Area,const FVector& RoadLocal);
  bool InRoadAccess(double RoadX,double RoadZ);
  double FloorRoad(double RoadX,double RoadZ);
+ // ALDERETE-V2-20261115: with the feet's road Y, the storey they are on (S47FarmHouseV2::FloorAt); NaN is FloorRoad's ground floor.
+ double FloorRoad(double RoadX,double RoadZ,double RefY);
  bool RoadClearance(US47Main* Main,TArray<FString>& Lines);
  int32 MovedRockCount(const US47Main* Main);
  bool Ready(US47Main* Main);

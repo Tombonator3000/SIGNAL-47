@@ -5,6 +5,8 @@
 #include "Components/PointLightComponent.h"
 #include "Components/MaterialBillboardComponent.h"
 #include "S47FarmHouse.h"
+#include "S47FarmHouseV2.h"
+#include <limits>
 #include "S47FarmBuildings.h"
 #include "S47FarmWindmill.h"
 #include "S47LandWindmill.h"
@@ -470,9 +472,11 @@ namespace S47FarmWorld
  {
   return (X>=6&&X<=116&&FMath::Abs(Z-S47RoadTerrain::RanchZ(X))<=3.1)||(X>=27&&X<=161&&Z>=150&&Z<=268);
  }
- double FloorRoad(double X,double Z)
+ double FloorRoad(double X,double Z){return FloorRoad(X,Z,std::numeric_limits<double>::quiet_NaN());}
+ double FloorRoad(double X,double Z,double RefY)
  {
-  double Y=0;if(S47FarmBuildings::FloorAt(X,Z,Y))return Y;
+  double Y=0;if(S47FarmHouseV2::FloorAt(X,Z,RefY,Y))return Y;
+  if(S47FarmBuildings::FloorAt(X,Z,Y))return Y;
   return S47FarmHouse::OnPad(X,Z)?S47FarmHouse::PadY():S47RoadTerrain::SurfaceY(X,Z);
  }
  bool BuildingsShown(const US47Main* M)
