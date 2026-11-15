@@ -2,6 +2,10 @@
 
 **Status: Gjeldende** · Denne filen fører eierskap, filansvar og tunge kjørevinduer. Samlet [status](../Docs/Active/STATUS.md), [TODO](../Docs/Active/TODO.md) og [beslutninger](../Docs/Active/DECISIONS.md) oppdateres i Docs/Active.
 
+## Opprydding 15. november ca. 07:40, Claude Code
+
+Tom: «Rydd PC og filer.» Fjernet 147 testprofiler i `/tmp` (2,8 GB summert), pakkerestene `candidate` og `generated-open-order` i d70 og d71 (kvitteringer beholdt), og 403 lokale git-grener som allerede er flettet inn i `claude/freeform-20261112` (bare lokale referanser; remote og ufullførte, f.eks. `codex/xbox-controller`, står). Beholdt pakker: d74 (gjeldende), d73, d72. Ledig: 120 GB (Btrfs deler blokker, så summert størrelse er større enn frigjort plass). Hovedkopien ren, ingen ekstra arbeidskopier.
+
 ## Nattskift 14.–15. november til kl. 10, Claude Code
 
 Tom ca. 19:50: jobb til 10:00 som nattarbeid med agenter og harness. Sperre mot hvile til 10:15, timessjekk, levering av d74 fra 05:47. Flettet gjennom flettemanuset: chase-grey-fix, trinn 3, trinn 2. Kø: town-shops, geiger-use, plaster-cast. Agenter: J blunder/kaffe/termos (S47Fatigue), K synlige gjenstander/kopp/sigarett/pause (S47Handling, S47FieldRadio, S47Flashlight, geigerens mesh, S47Stress), L inventarvisning (S47Flow KitItems, ny S47Holdings). Disk 120 GB.
