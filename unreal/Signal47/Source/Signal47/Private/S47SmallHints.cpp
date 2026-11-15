@@ -5,6 +5,7 @@
 #include "S47IndoorDread.h"
 #include "S47Main.h"
 #include "S47Taken.h"
+#include "S47UI.h"
 #include "S47Freeform.h"
 #include "S47Walker.h"
 #include "S47Web.h"
@@ -73,6 +74,31 @@ bool S47SmallHints::Fits(US47Main* M,const FString& Id,const FVector& PlayerAt,T
  return false;
 }
 
+namespace
+{
+ double PhoneScareUntil=0;int32 PhoneLifts=0;bool bPhoneFarSaid=false;
+ constexpr double PhoneScareWindow=4.5; // rings are 3 s apart and 1.9 s long: it stays liftable between them and just after the last
+ constexpr double PhoneFar=12.; // beyond this the player is not in the room with it
+}
+bool S47SmallHints::PhoneScareOpen(double Now,double Until){return Now<Until;}
+bool S47SmallHints::PhoneScareLive(){return PhoneScareOpen(FPlatformTime::Seconds(),PhoneScareUntil);}
+FString S47SmallHints::PhoneLiftLine(int32 N)
+{
+ static const TCHAR* const L[]={TEXT("A flat tone, then not even that."),TEXT("Nobody. The line is open and says nothing."),TEXT("Somebody breathing. Or the line. Hard to say."),TEXT("Hiss. Then a click, far down the wire.")};
+ return FString(L[FMath::Abs(N)%UE_ARRAY_COUNT(L)]);
+}
+FString S47SmallHints::PhoneFarLine(){return TEXT("The phone at the station. I'm too far.");}
+bool S47SmallHints::PhoneScareLift(US47Main* M)
+{
+ if(!PhoneScareLive())return false;
+ PhoneScareUntil=0;
+ if(M&&M->Audio&&M->Web)M->Audio->Play(TEXT("handset_up"),.5f,M->Web->PropLocation(TEXT("phone")));
+ const FString Line=PhoneLiftLine(PhoneLifts++);
+ if(M&&M->UI)M->UI->Thought(Line,4.f);
+ UE_LOG(LogTemp,Display,TEXT("S47: phone: the unanswered ring was lifted: %s"),*Line);
+ return true;
+}
+
 void S47SmallHints::Play(US47Main* M,const FString& Id,const FVector& Anchor)
 {
  if(!M||!M->Audio)return;
@@ -80,6 +106,9 @@ void S47SmallHints::Play(US47Main* M,const FString& Id,const FVector& Anchor)
  if(Id==TEXT("phone_one_ring"))
  {
   // As Story's own (FS47NightEvents): one ring, cut off.
+  PhoneScareUntil=FPlatformTime::Seconds()+PhoneScareWindow;
+  // Out of reach (outdoors, another room): not a fault, the player's own line, said once.
+  if(!bPhoneFarSaid&&M->Player&&M->UI&&(M->Player->Pos-Anchor).Size()>PhoneFar){bPhoneFarSaid=true;M->UI->Thought(PhoneFarLine(),4.f);}
   FS47Sound O;O.At=Anchor;
   const FS47Play H=A.Sfx(TEXT("phoneRing"),O);
   if(H&&A.Ctx.IsValid()){const double T=A.Ctx->CurrentTime();H.Gain->Gain.SetValueAtTime(1,T+1.7);H.Gain->Gain.LinearRampToValueAtTime(0,T+1.85);H.Src->Stop(T+1.9);}
@@ -149,5 +178,8 @@ bool S47SmallHints::SelfTest(TArray<FString>& Lines)
  Check(!PaceAllows(2,3,20,.5),TEXT("the third of three is not spent in the first hour"));
  Check(PaceAllows(2,3,4.,0),TEXT("but by four in the morning it may be"));
  Check(!PaceAllows(3,3,5,1),TEXT("never past the budget"));
+ Check(PhoneScareOpen(10,14.5)&&!PhoneScareOpen(14.5,14.5)&&!PhoneScareOpen(1,0),TEXT("a ringing phone can be lifted while it rings and just after, not before or long after"));
+ bool bShort=true;for(int32 I=-1;I<9;++I)bShort&=!PhoneLiftLine(I).IsEmpty()&&PhoneLiftLine(I).Len()<=48;
+ Check(bShort&&PhoneFarLine().Len()<=48&&PhoneFarLine()==TEXT("The phone at the station. I'm too far."),TEXT("the lifted handset has a line for every lift, and the far one is short"));
  return OK;
 }
