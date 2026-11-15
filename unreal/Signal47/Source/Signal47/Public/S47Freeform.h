@@ -12,6 +12,7 @@
 #include "S47FieldPay.h"
 #include "S47FieldSamples.h"
 #include "S47PlasterCast.h"
+#include "S47GreyErrand.h"
 class US47Main;
 class FS47FreeformDirector;
 class FS47FreeformWorld;
@@ -339,6 +340,8 @@ public:
  // spoils plaster that has not set; a set cast never lifted is lost after LostAfter, a spoilt row goes with its puddle. RainIn: the
  // first rain in (From, To], -1 none.
  FS47PlasterCasts Casts;
+ // GREY-TRACES-20261115 (S47GreyErrand.h): what the small grey ones left at SARO and until when, saved as "greyTraces" (optional)
+ TArray<S47GreyErrand::FKeptTrace> GreyTraces;
  int32 PlasterInStock() const;
  FString CastRefusal(const S47Cast::FGround& G) const;
  int32 PourCast(const S47Cast::FGround& G,const FString& Area,double RoadX,double RoadZ,FString& Words);
