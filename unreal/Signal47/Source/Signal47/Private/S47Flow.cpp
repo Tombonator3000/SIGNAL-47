@@ -2666,7 +2666,7 @@ FS47NbExtras US47Flow::NotebookExtras() const
 				if (M->Freeform->Field && M->Freeform->Field->LoggerAccess() && !M->Freeform->Field->FieldLogger().bLoanIssued)
 				{
 					FS47NbNowLine N; N.Group = Kinds[K]; N.Rank = 2; N.Text = N.What = S47Holdings::LoggerIssueLine(); N.Why = S47Holdings::LoggerIssueWhy();
-					N.Key = TEXT("logger:issue"); N.Tag = TEXT("EAST WING / PARTS STORAGE"); X.Now.Add(N);
+					N.Key = TEXT("logger:issue"); N.Tag = TEXT("EAST WING / CALIBRATION / REPAIR"); X.Now.Add(N);
 				}
 			}
 			for (const S47TonightNote::FLine& L : Note.Lines) if (L.Mark == EMark::Done) Add(TEXT("done"), L);

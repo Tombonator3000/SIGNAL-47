@@ -99,6 +99,8 @@ public:
  void EndForRest();
  // A task row while lights are reported somewhere, and while their marks stand. Empty otherwise.
  FString ReportedLine() const;
+ // BURST-FOLLOW-20261115 (Tom: what sends the player out has a map mark and a NOW row): the event place ReportedLine names; empty with none.
+ FString ReportedPlace() const;
  // D45-20261110 (D45-26: Tom rested at 21:02 and never saw the 21:15 visit). The first evening's appointment: from 19:00 on the first
  // night while the night's first visit of the low lights is still to come, a task row (and a toast once, as it goes on the note) that
  // they are seen over the dishes most evenings around nine. Empty otherwise. EveningLightsAt: the same, pure.

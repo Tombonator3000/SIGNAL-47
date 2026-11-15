@@ -1270,6 +1270,28 @@ bool FS47Happenings::SiteHere(const FString& Kind,FVector& Out) const
  return S&&WorldOf(S->X,S->Z,Out);
 }
 
+bool FS47Happenings::BurstLead(double At0,FString& OutPlace,FString& OutTitle,double& OutClock,int32& OutNight) const
+{
+ const FSite* S=SiteOf(TEXT("burst"));if(!S||S->Az<0||S->Place.IsEmpty())return false;
+ const double At=S->Until-4*86400.; // the burst sets its Until four days on (ArrayBurst)
+ if(At0<At||At0>=BurstNoon(At))return false;
+ OutPlace=S->Place;OutClock=At;OutNight=S->Night;
+ const FS47Places::FDef* D=FS47Places::Def(S->Place);OutTitle=D?FString(D->Title):S->Title;
+ return true;
+}
+FString FS47Happenings::BurstRow(double At0,bool& bOutDone) const
+{
+ FString Place,Title;double At=0;int32 Night=0;bOutDone=false;
+ if(!BurstLead(At0,Place,Title,At,Night))return FString();
+ bOutDone=M&&M->Freeform&&M->Freeform->HasFinding(BurstMarkKey(Night));
+ const FSite* S=SiteOf(TEXT("burst"));
+ return FString::Printf(TEXT("ARRAY BURST / Off the main beam at %s, about %.0f degrees: %s, marked on your map. Drive out and look before noon."),*S47Hap::ClockText(At),S?S->Az:0.,*Title);
+}
+FString FS47Happenings::BurstMark(double Az)
+{
+ return FString::Printf(TEXT("Fresh since the burst: the brush is pressed flat in a ring a few yards across, the dust inside it smooth as if swept, and three small holes at its edge, evenly spaced. Standing in it, SARO's dishes are about %.0f degrees behind you, every one of them facing this way."),S47Hap::Bearing(Az+180.));
+}
+
 void FS47Happenings::FillMap(FS47MapView& View) const
 {
  double SaroX=0,SaroZ=0;S47OpenLand::RoadOf(TEXT("saro"),9,0,SaroX,SaroZ);
@@ -1293,6 +1315,9 @@ void FS47Happenings::FillMap(FS47MapView& View) const
   else if(S.Kind==TEXT("burst")&&S.Az>=0)
   {
    FS47MapSector Sec;Sec.Az=S.Az;Sec.Spread=S.Spread;Sec.Label=FString::Printf(TEXT("B%d"),S.Night);View.Sectors.Add(Sec);
+   // BURST-FOLLOW-20261115 (Tom's map: nothing new after the burst): a pencil cross at its place, «array, 22:58», until the noon after.
+   const double At=S.Until-4*86400.;
+   if(M&&M->Freeform&&M->Freeform->Clock()<BurstNoon(At)){FS47MapPin P;P.East=S.X;P.South=S.Z-SaroZ;P.Label=TEXT("array, ")+S47Hap::ClockText(At);P.bInSector=true;View.Pins.Add(P);}
   }
   // The cattle seen in a ring: where they stood and which way their heads were turned, in the player's pencil. The map can be
   // laid against a landing's bearing; nothing says they agree.
@@ -4510,6 +4535,8 @@ bool FS47Happenings::BeginMore(const FString& Id,const FString& Variant,bool bFo
   FS47EventCtx Beats;
   Beats.Words.Add(TEXT("az"),FString::Printf(TEXT("%.0f"),Az));Beats.Words.Add(TEXT("spread"),FString::Printf(TEXT("%.0f"),Spread));
   Beats.Words.Add(TEXT("target"),Target);Beats.Words.Add(TEXT("clock"),S47Hap::ClockText(Clock));
+  // BURST-FOLLOW-20261115: the place's own name for the thought after it («It's on my map. The windmill on the Baca lease.»)
+  {const FS47Places::FDef* D=FS47Places::Def(Target);FString Title=D?FString(D->Title):Target;if(!Title.IsEmpty())Title[0]=FChar::ToUpper(Title[0]);Beats.Words.Add(TEXT("target_title"),Title);}
   // D45-20261110: the first night's under its night even after midnight, so that 1420's caller tells it back the next evening (S47NightLine)
   Beats.Words.Add(TEXT("burst_night"),FString::FromInt(PointNight==1?1:F->Day()));
   S47EventScript::Play(M,TEXT("array_burst"),Beats);

@@ -1314,6 +1314,14 @@ FString FS47FreeformDirector::ReportedLine() const
  else if(M&&M->Freeform&&M->Freeform->FarmSite&&M->Freeform->FarmSite->Armed())Where=M->Freeform->FarmSite->PlaceTitle();
  return Where.IsEmpty()?FString():FString::Printf(TEXT("Reported: lights at %s (until noon)"),*Where);
 }
+FString FS47FreeformDirector::ReportedPlace() const
+{
+ // The same choice as ReportedLine, its place's id instead of its title.
+ if(ReportedLine().IsEmpty())return FString();
+ if(Event==TEXT("farm_lights")||Event==TEXT("town_lights"))return LightPlace;
+ if(Event==TEXT("landing_trace")&&!PlaceId.IsEmpty()&&!Near(Anchor,60))return PlaceId;
+ return M&&M->Freeform&&M->Freeform->FarmSite?M->Freeform->FarmSite->PlaceId():FString();
+}
 bool FS47FreeformDirector::ReportDone() const
 {
  if(Event==TEXT("landing_trace")&&!PlaceId.IsEmpty()&&!Near(Anchor,60))return false;

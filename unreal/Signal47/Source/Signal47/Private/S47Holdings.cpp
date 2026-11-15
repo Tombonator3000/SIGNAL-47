@@ -183,11 +183,11 @@ FString JarsLine(const TArray<FJar>& Carried,int32 Empty)
  return Out;
 }
 FString NoPlasterLine(){return TEXT("No plaster (Caliche Feed & Hardware, 7 AM to 6 PM)");}
-FString LoggerIssueLine(){return TEXT("Field logger: first issue at PARTS STORAGE, east wing");}
-FString LoggerIssueWhy(){return TEXT("The loan kit is issued once at PARTS STORAGE in the east wing. Carry it to CALIBRATION / REPAIR to assemble and calibrate it; it is collected and returned there after that.");}
+FString LoggerIssueLine(){return TEXT("Field logger: take it at CALIBRATION / REPAIR, east wing");}
+FString LoggerIssueWhy(){return TEXT("Four steps. Take the field logger at CALIBRATION / REPAIR in the east wing. Walk to a SARO field post marked on your map. Set the logger there; it tunes itself and records for two hours. Fetch it and lay it on the bench; the tape is read there.");}
 FString LoggerState(bool bIssued,bool bCheckedOut,bool bAtPost)
 {
- if(!bIssued)return TEXT("First issue at PARTS STORAGE, east wing");
+ if(!bIssued)return TEXT("Waiting at CALIBRATION / REPAIR, east wing");
  if(bAtPost)return TEXT("Recording at its field post");
  return bCheckedOut?TEXT("Out with you"):TEXT("At CALIBRATION / REPAIR");
 }
@@ -379,7 +379,7 @@ bool SelfTest(TArray<FString>& Lines)
  { // PLAYTEST-D74-20261115: the logger's lines say where, pass the lint, and give nothing away
   bool bLint=true;
   for(const FString& L:{LoggerIssueLine(),LoggerIssueWhy(),LoggerState(false,false,false),LoggerState(true,false,false),LoggerState(true,true,false),LoggerState(true,true,true)})bLint&=S47Script::LintText(L).IsEmpty()&&!L.Contains(TEXT("anomal"))&&!L.Contains(TEXT("signal"));
-  Check(bLint&&LoggerIssueLine().Contains(TEXT("PARTS STORAGE"))&&LoggerIssueLine().Contains(TEXT("east wing"))&&LoggerState(true,false,false).Contains(TEXT("CALIBRATION")),TEXT("field logger: first issue at PARTS STORAGE, then the bench; lint clean"));
+  Check(bLint&&LoggerIssueLine().Contains(TEXT("CALIBRATION / REPAIR"))&&LoggerIssueLine().Contains(TEXT("east wing"))&&LoggerIssueWhy().Contains(TEXT("field post marked on your map"))&&LoggerState(true,false,false).Contains(TEXT("CALIBRATION")),TEXT("field logger: first issue at PARTS STORAGE, then the bench; lint clean"));
  }
  return bOk;
 }

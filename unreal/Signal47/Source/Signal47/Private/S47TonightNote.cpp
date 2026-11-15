@@ -232,7 +232,7 @@ namespace S47TonightNoteLocal
   if (Up.StartsWith(TEXT("CASE /")) && !Up.Contains(TEXT(": RUN JOB ")) && !Up.Contains(TEXT("TEAR OFF THE REPLY")))
   { C.Matter = TEXT("Cases"); C.Span = TEXT("open"); C.Worth = TEXT("counts for the case"); return C; }
   // FOLLOW-UP: the land's
-  if (Up.StartsWith(TEXT("BEARING SLIP /")) || Up.StartsWith(TEXT("REPORTED:")) || Up.StartsWith(TEXT("WORTH A LOOK /"))) { Land(1, TEXT("until noon")); return C; }
+  if (Up.StartsWith(TEXT("BEARING SLIP /")) || Up.StartsWith(TEXT("ARRAY BURST /")) || Up.StartsWith(TEXT("REPORTED:")) || Up.StartsWith(TEXT("WORTH A LOOK /"))) { Land(1, TEXT("until noon")); return C; }
   if (Up.StartsWith(TEXT("DALE ASKED /")) || Up.StartsWith(TEXT("ARRAY / THE STATION KNOWS WHAT TO LISTEN FOR"))) { Land(1, TEXT("until 08:00")); return C; }
   if (Up.StartsWith(TEXT("YARD / LIGHTS"))) { Land(1, TEXT("around 21:00")); return C; }
   // YOUR OWN TIME
