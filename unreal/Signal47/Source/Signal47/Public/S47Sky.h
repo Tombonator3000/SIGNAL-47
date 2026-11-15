@@ -55,8 +55,14 @@ public:
 	static double CirrusAt(double Clock);
 	/** The shared day/night response of the existing dome, stars, horizon and native lights. */
 	double Daylight() const { const double Base = FMath::Max(Dawn, Evening); return Base + (1.0 - Base) * Midday; }
-	/** Stars stay absent until civil twilight; the old morning star fade remains unchanged. */
-	double StarDimming() const { const double Base = Evening > 0 ? FMath::Min(1.0, Evening / 0.05) : Dawn; return Base + (1.0 - Base) * Midday; }
+	/** Sun height in degrees as SetClock last placed it (a chapter's own elevation included); drives the star fade by solar altitude. */
+	double SunElevNow = -60;
+	/** Star dimming by the sun's height, 0 (full night, sun at -18 or lower) to 1 (none visible, sun at -3 or higher): the faint stars go first, the brightest last. */
+	static double StarDimAtSunElev(double ElDeg);
+	/** What is left of the stars' strength for that sun height: 1 minus StarDimAtSunElev. */
+	static double StarStrengthAtSunElev(double ElDeg) { return 1.0 - StarDimAtSunElev(ElDeg); }
+	/** Stars follow the sun's height (gone by -3 degrees, none in daylight, faint ones gone near -12); the clock's old morning/evening fade only adds to it. */
+	double StarDimming() const { const double Base = Evening > 0 ? FMath::Min(1.0, Evening / 0.05) : Dawn; return FMath::Max(Base + (1.0 - Base) * Midday, StarDimAtSunElev(SunElevNow)); }
 	/** Rendering only: diameter multiplier on the private StarsMid's existing PR uniform. */
 	double FinaleStarScale = 1;
 	/** Local display-only dimming floor on StarsMid; never changes Dawn or StarDimming(). */

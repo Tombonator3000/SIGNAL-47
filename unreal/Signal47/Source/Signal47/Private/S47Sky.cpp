@@ -620,6 +620,14 @@ bool FS47Sky::PassageSelfTest(TArray<FString>& Lines)
 	return bOk;
 }
 
+double FS47Sky::StarDimAtSunElev(double ElDeg)
+{
+	// -18 degrees and below: the night as it was. Squared fall-off so the faint stars are mostly gone near -12 and
+	// the brightest are gone by -3; from there up (and by day) nothing.
+	const double X = Smooth01((ElDeg + 18.0) / 15.0);
+	return 1.0 - FMath::Square(1.0 - X);
+}
+
 void FS47Sky::SetClock(double Clock, TOptional<double> SunElevDeg)
 {
 	const double S = FMath::Fmod(FMath::Fmod(Clock, 86400.0) + 86400.0, 86400.0);
@@ -651,6 +659,9 @@ void FS47Sky::SetClock(double Clock, TOptional<double> SunElevDeg)
 	const double El = (SunElevDeg.IsSet() ? *SunElevDeg : 0.33 + (S - (5 * 3600 + 30 * 60)) / 60 * 0.18) * UE_DOUBLE_PI / 180, Az = 79 * UE_DOUBLE_PI / 180;
 	SunDir = FVector(FMath::Sin(Az) * FMath::Cos(El), FMath::Sin(El), -FMath::Cos(Az) * FMath::Cos(El));
 	Sun = S > 12 * 3600 ? 0 : SunElevDeg.IsSet() ? 1 : Clamp01((S - (5 * 3600 + 26 * 60)) / 240) * DawnLift;
+	// the sun's height for the stars: a set chapter height, else the morning's line, and after noon the evening's (sunset 18:27)
+	SunElevNow = SunElevDeg.IsSet() ? *SunElevDeg : S > 12 * 3600 ? FMath::Min(60.0, -0.33 + ((18 * 3600 + 27 * 60) - S) / 60 * 0.18) : El * 180 / UE_DOUBLE_PI;
+	if (!SunElevDeg.IsSet() && Midday > 0) SunElevNow = FMath::Max(SunElevNow, 5.0 * Midday);
 	if (Evening > 0)
 	{
 		const double Sunset = 18 * 3600 + 27 * 60;
