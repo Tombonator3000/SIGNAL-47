@@ -43,6 +43,8 @@ public:
 	void Desk(double Hours);
 	/** The coffee machine and the mug in the control room ("coffeePot", "mug"). */
 	bool Use(const FString& Id);
+	/** RT-DRINK-20261115: a mouthful from the mug in the hand, wherever the player stands (Use("mug") is the mug on the desk in SARO only). False when empty. */
+	bool Sip();
 	/** VISIBLE-GEAR-20261114: the SARO mug's coffee gone (spilt: S47Handling, run or thrown with it). No caffeine; the mug is empty. */
 	void SpillMug() { Mug = 0; ShowMug(); }
 	/** VISIBLE-GEAR-20261114: the SARO mug's coffee now: 0 empty, 1 full, 2 half. */
