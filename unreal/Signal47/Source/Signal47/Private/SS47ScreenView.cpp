@@ -151,7 +151,13 @@ void SS47ScreenView::SetScreen(const TSharedRef<SWidget>& InContent, const TShar
 {
 	S47_USING_THEME
 	Content = InContent;
+	const TSharedPtr<SWidget> WasKeys = KeysTo.Pin();
 	KeysTo = InKeysTo.IsValid() ? InKeysTo : TSharedPtr<SWidget>(InContent);
+	// OPS-RECORDS-FIX-20261115: a page built again on the glass (a tab, a pick) gives the keys to its new target once it has been
+	// laid out (drawn once). Before, the keys stayed where they were while the focus was anywhere in the window, and a first page
+	// whose target takes no focus (the frame's SOverlay) left the focus on the window itself: the pad's D-pad never reached the
+	// new page's list (Tom plays with the pad on the TV).
+	if (bWorld && KeysTo.Pin() != WasKeys) RefocusAfter = int64(DrawFrames);
 	// the way back, as the menus show their keys (.keys)
 	const TSharedRef<SWidget> Hints = KeyHints({ { TEXT("ESC"), TEXT("BACK"), [this] { Leave(); } } });
 	if (bWorld)
@@ -264,7 +270,7 @@ void SS47ScreenView::Tick(const FGeometry& G, const double InCurrentTime, const 
 	}
 	bGlassMoving = bMovingNow;
 	// opening the modal gave every user (this one too) the modal's focus: the keys go to the screen
-	if (!KeysInside()) FocusInside();
+	if (!KeysInside() || Refocus()) FocusInside();
 	Renderer->DrawWindow(Target.Get(), Window->GetHittestGrid(), Window.ToSharedRef(), PicW / Units, FVector2D(PicW, PicH), Dt);
  ++DrawFrames;
 	if (bLeaving && T <= 0.f) Finish();
@@ -305,6 +311,7 @@ void SS47ScreenView::FocusInside()
 	TSharedPtr<SWidget> K = KeysTo.Pin();
 	if (!K.IsValid()) K = Content;
 	if (!K.IsValid()) return;
+	RefocusAfter = -1;
 	FSlateApplication::Get().SetUserFocus(User->GetUserIndex(), K, EFocusCause::SetDirectly);
 	if (!bKeysLogged) UE_LOG(LogTemp, Display, TEXT("S47: screen %d keys to %s (%s)"), Screen, *K->GetTypeAsString(), KeysInside() ? TEXT("on the glass") : TEXT("NOT on the glass"));
 	bKeysLogged = true;
@@ -428,7 +435,7 @@ FReply SS47ScreenView::OnKeyDown(const FGeometry& G, const FKeyEvent& E)
 	}
 	if (!bWorld) return FReply::Unhandled();
 	if (bLeaving || !User.IsValid()) return FReply::Handled();
-	if (!KeysInside()) FocusInside();
+	if (!KeysInside() || Refocus()) FocusInside();
 	bForwarding = true;
 	FSlateApplication::Get().ProcessKeyDownEvent(FKeyEvent(K, E.GetModifierKeys(), User->GetUserIndex(), E.IsRepeat(), E.GetCharacter(), E.GetKeyCode()));
 	bForwarding = false;
