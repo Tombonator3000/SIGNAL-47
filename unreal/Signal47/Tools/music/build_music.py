@@ -6,7 +6,7 @@
   build_music.py mixes [--bundle DIR]   our own arrangements of the bought loops: four from the "1984 Retro Music Production Bundle"
                                         and "ABYSS", and five quiet ones that lay the 1980s loops over the dark ones
   build_music.py quiet [--bundle DIR]   the quiet beds, including two Highway night pieces
-  build_music.py highway [--bundle DIR] only the new Caliche drive and two Highway night pieces
+  build_music.py highway [--bundle DIR] only the new Caliche drive and two Highway night pieces; --previews DIR: listening copies as highway2
   build_music.py highway2 [--previews DIR]  round three, for Tom's ear first (in no pool of S47Score yet): a dusk drive, a
                                         night piece for the field with astronaut radio, and an approach; staged as the others,
                                         and 85-second listening copies with Cosmic Ambient under them and Sideband WIDE on them
@@ -925,16 +925,17 @@ def mixes(media, bundle, previews, first=True, quiet=True, stems=False, highway_
         b.add(orhy + 'D#_Neural_06_8bars.wav', -33, [(88, 204, 20, 22)], lp=3500, far=.4)
         quiet_piece('s47_standing_wave', b, wow=0.0006)
 
+    heard_copies = []
     if not stems and not highway2 and (first or highway_only):
         k5 = os.path.join(retro, 'Function Loops - Neon Highway', 'FL_NHW_KIT05_80BPM_F#-E-B-D', 'FL_NHW_KIT05_80BPM_LOOPS', 'FL_NHW_KIT05_80_')
         p = Piece(80, 28, 's47_sor_mot_caliche')
-        p.add(k5 + 'F#-E-B-D_LOW NOTE PAD.wav', -24, [(0, 28, 4, 4)])
-        p.add(k5 + 'F#-E-B-D_ARP.wav', -28, [(0, 28, 4, 4)], open_from=(590, 9))
+        p.add(k5 + 'F#-E-B-D_LOW NOTE PAD.wav', -24, [(0, 28, 4, 4)], lp=5500)
+        p.add(k5 + 'F#-E-B-D_ARP.wav', -28, [(0, 28, 4, 4)], open_from=(590, 9), lp=6000)
         p.add(k5 + 'F#-E-B-D_BASS.wav', -23, [(4, 16, 3, 2), (18, 26, 2, 3)], open_from=(200, 6))
         p.add(k5 + 'F#-E-B-D_HIGH PAD.wav', -27, [(8, 28, 3, 5)], lp=2800)
         p.add(k5 + 'KICK.wav', -33, [(10, 16, 2, 1), (18, 24, 1, 2)], lp=175, perc=True)
         p.add(k5 + 'F#_HIGH ARP.wav', -32, [(15, 25, 3, 4)], lp=3100)
-        master(p.bus, 's47_sor_mot_caliche')
+        heard_copies.append((master(p.bus, 's47_sor_mot_caliche'), .35))
 
 
     if not stems and not highway2 and (quiet or highway_only):
@@ -954,7 +955,7 @@ def mixes(media, bundle, previews, first=True, quiet=True, stems=False, highway_
         b.add(orhy + 'F#_Neural_21_4bars.wav', -29, [(0, 84, 8, 14)], lp=680, far=.45, sway=(1.3, 40, .18))
         b.add(rpad + 'Distant_Amin.wav', -30, [(24, 62, 12, 12)], semi=-3, xf=PAD, lp=1280, far=.56)
         b.add(k5 + 'F#-E-B-D_BASS.wav', -28, [(12, 36, 8, 7), (52, 78, 8, 9)], lock=True, lp=310)
-        night_highway(b, .00045, [(19, "mercury6-zero-g", -18), (48, "apollo12-cardiac-sim", -16)])
+        heard_copies.append((night_highway(b, .00045, [(19, "mercury6-zero-g", -18), (48, "apollo12-cardiac-sim", -16)])[0], .25))
 
         b = Bed(85.333, 's47_etter_siste_avkjoring')
         b.add(sci + 'Gloomy_Silence_Dm.wav', -25, [(0, 85.333, 8, 14)], lp=2050, sway=(1.1, 52, .12))
@@ -962,7 +963,11 @@ def mixes(media, bundle, previews, first=True, quiet=True, stems=False, highway_
         b.add(nhw2 + 'D_ARP.wav', -26, [(9, 49, 10, 10), (50, 82, 10, 13)], lock=True, lp=1350, far=.45)
         b.add(rarp + 'Velvet_Dm.wav', -31, [(33, 77, 15, 14)], lock=True, lp=1150, far=.65)
         b.add(orhy + 'D#_Neural_04_8bars.wav', -29, [(15, 76, 17, 15)], semi=-1, lp=820, sway=(1.8, 32, .2))
-        night_highway(b, .00064, [(25, "apollo12-all-weather", -16), (59, "mercury7-fireflies", -16)])
+        heard_copies.append((night_highway(b, .00064, [(25, "apollo12-all-weather", -16), (59, "mercury7-fireflies", -16)])[0], .25))
+        if highway_only and listen:
+            # MUSIC-DEHISS: the three are 84 to 85 s, so their listening copies are the whole pieces, made as highway2's are
+            for staged, wide_amount in heard_copies:
+                listening_copy(staged, os.path.join(listen, os.path.basename(staged)[:-4] + '.mp3'), 0.0, duration(staged), wide_amount, np)
 
     if highway2 and not stems:
         highway_round_three(Bed, night_highway, used, retro, abyss, scifi, listen, np)
@@ -997,7 +1002,7 @@ def highway_round_three(Bed, night_highway, used, retro, abyss, scifi, listen, n
     # electric piano 12-28 and 36-50 / a soft kick 16-28 and 38-48 / bell 20-28 and 40-48 / a break of pads alone 28-34 /
     # the second pad 26-54
     b = Bed(56 * bar, 's47_vest_mot_mesaen')
-    b.add(sci + 'Lone_Star_Fm.wav', -25, [B(0, 56, 2, 5)], lp=(800, 3400), move=[(0, .2), (80, .9), (168, .5)], sway=(1.0, 43, .1))
+    b.add(sci + 'Lone_Star_Fm.wav', -25, [B(0, 56, 2, 5)], lp=(800, 2600), move=[(0, .2), (80, .9), (168, .5)], sway=(1.0, 43, .1))
     b.add(opad + 'Gm_Obsidian_41_8bars.wav', -28, [B(0, 56, 3, 5)], lp=1500, far=.3)
     b.add(rpad + 'Soft_Cmin.wav', -26, [B(2, 30, 4, 3)], xf=PAD, lp=2600, far=.3)
     b.add(nhw2 + 'D_ARP.wav', -27, [B(4, 26, 3, 2), B(34, 52, 2, 4)], semi=-2, lock=True, lp=(700, 2800),
@@ -1046,9 +1051,16 @@ def highway_round_three(Bed, night_highway, used, retro, abyss, scifi, listen, n
 
 
 _COSMIC = {}
+# MUSIC-DEHISS (Tom, 15 November 2026: "en høy brusing på låtene ... er det ren støy?"). The hiss was Cosmic Ambient under the
+# listening copies, not the mixes: it is filtered noise through one-pole filters, so its top is white (4-12 kHz 13.7 dB under
+# its whole, spectral flatness -0.7 dB), and at -14 LU under the music it lifted 4-12 kHz in the copies by 7 to 26 dB and the
+# floor of their quietest parts by 20 to 30 dB. Bus, room, tape, wow, compression, the radio and WIDE change it by 0.5 dB at
+# most (each bypassed in turn). So the copies take Cosmic Ambient through a fourth-order low-pass here: its horizon and plasma
+# stay, its dust goes. The game plays the same layer live (S47CosmicDSP.h) and wants the same cut (see the report).
+COSMIC_LP = 1600.0
 
 
-def listening_copy(staged, dst, start, secs, wide_amount, np, cosmic_lu=-14.0):
+def listening_copy(staged, dst, start, secs, wide_amount, np, cosmic_lu=-14.0, cosmic_lp=COSMIC_LP):
     """An 80-90 s listening copy at -16 LUFS with what the game lays on the score: Cosmic Ambient low under it (its C++ preview,
     Tools/cosmic-ambient/preview.py, the first 60 s looped) and Sideband WIDE at a fixed, modest amount (Tools/sideband/s47dsp.py).
     The game does both live; the staged file has neither."""
@@ -1079,6 +1091,11 @@ def listening_copy(staged, dst, start, secs, wide_amount, np, cosmic_lu=-14.0):
             z[at:at + len(c)] += seg
         z = z[:n]
         lx, lc = d.measure(x)[0], d.measure(z)[0]
+        if cosmic_lp:
+            # MUSIC-DEHISS: the level is set on the unfiltered layer, so its horizon and plasma stay where they were and only
+            # the white top goes (the hiss Tom heard; see COSMIC_LP)
+            from scipy.signal import butter, sosfilt
+            z = sosfilt(butter(4, cosmic_lp, 'lowpass', fs=d.SR, output='sos'), z, axis=0)
         y = y + z * 10 ** ((lx + cosmic_lu - lc) / 20)
     y = d.wide(y, np.full(n, float(wide_amount)))
     edge_in, edge_out = int(0.6 * d.SR), int(2.5 * d.SR)
@@ -1111,7 +1128,10 @@ def main():
     if args.what in ('own', 'all'):
         own(media, args.own, args.previews)
     if args.what in ('mixes', 'quiet', 'all', 'highway'):
-        mixes(media, args.bundle, args.previews, first=args.what != 'quiet', highway_only=args.what == 'highway')
+        # (highway: --previews gets listening copies as highway2's, with Cosmic Ambient and WIDE, not the plain mix_ copies)
+        highway = args.what == 'highway'
+        mixes(media, args.bundle, None if highway else args.previews, first=args.what != 'quiet', highway_only=highway,
+              listen=args.previews if highway else None)
     if args.what == 'highway2':
         # (listening copies of 85 s or so, not the whole pieces: --previews is where they go)
         mixes(media, args.bundle, None, highway2=True, listen=args.previews)
