@@ -55,6 +55,9 @@ namespace S47Kit
 	// the dark panel with its heading (h3) and Close
 	// bLow: a dialogue line, at the lower middle so it covers less of the world (Tom 28.10.2026).
 	SIGNAL47_API FW Shell(US47UI* UI, const FString& Title, FW Body, float Width = 1040.f, bool bLow = false);
+	// Shell with the page's own scrolling and a footer that never scrolls away: Content gets the height (it scrolls itself, if
+	// it must), Footer sits under it.
+	SIGNAL47_API FW ShellFixed(US47UI* UI, const FString& Title, FW Content, FW Footer, float Width = 1040.f, bool bLow = false);
 	// The one thing to do on a panel: filled, so it cannot be read as a heading.
 	SIGNAL47_API FW Action(const FString& Label, TFunction<void()> OnClick);
 

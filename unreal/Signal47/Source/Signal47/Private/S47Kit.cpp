@@ -83,10 +83,17 @@ namespace
 
 S47Kit::FW S47Kit::Shell(US47UI* UI, const FString& Title, FW Body, float Width, bool bLow)
 {
+	FirstFrameWrap(Body, (Width - 44.f) * PX);
+	// (UI.open: a lab panel's descriptions can be read, the box at its end: descriptionReadings)
+	return ShellFixed(UI, Title, SNew(SScrollBox) + SScrollBox::Slot()[Body] + SScrollBox::Slot()[UI ? UI->DescriptionReadings(Body) : SNullWidget::NullWidget], SNullWidget::NullWidget, Width, bLow);
+}
+
+S47Kit::FW S47Kit::ShellFixed(US47UI* UI, const FString& Title, FW Content, FW Footer, float Width, bool bLow)
+{
 	TWeakObjectPtr<US47UI> U = UI;
 	FSlateFontInfo H3 = Term(28.f);
 	H3.LetterSpacing = 60;
-	FirstFrameWrap(Body, (Width - 44.f) * PX);
+	FirstFrameWrap(Footer, (Width - 44.f) * PX);
 	return SNew(SBorder)
 		// .overlay: the dark over the game; a click on it closes the panel
 		.BorderImage(Box(Css(0x020306, 0.72f), FLinearColor::Transparent, 0.f))
@@ -119,8 +126,11 @@ S47Kit::FW S47Kit::Shell(US47UI* UI, const FString& Title, FW Body, float Width,
 					]
 					+ SVerticalBox::Slot().FillHeight(1.f)
 					[
-						// (UI.open: a lab panel's descriptions can be read, the box at its end: descriptionReadings)
-						SNew(SScrollBox) + SScrollBox::Slot()[Body] + SScrollBox::Slot()[UI ? UI->DescriptionReadings(Body) : SNullWidget::NullWidget]
+						Content
+					]
+					+ SVerticalBox::Slot().AutoHeight().Padding(0, 8 * PX, 0, 0)
+					[
+						Footer
 					]
 				]
 			]
