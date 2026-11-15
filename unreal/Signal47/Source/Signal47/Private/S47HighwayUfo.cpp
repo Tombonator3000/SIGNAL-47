@@ -31,6 +31,8 @@
 #include "Misc/PackageName.h"
 #include "Misc/FileHelper.h"
 #include "Misc/Paths.h"
+#include "Misc/App.h"
+#include "S47StrangeLight.h"
 
 DEFINE_LOG_CATEGORY_STATIC(LogS47HighwayUfo,Log,All);
 
@@ -107,6 +109,8 @@ struct FS47HighwayUfo::FVisual
  TSharedPtr<FS47PannerNode> UfoPan,CarPan;
  TArray<TSharedPtr<FS47OscillatorNode>> Tones;
  FS47Play Engine;
+ // SKY-FX-20261115: the shared crackle near the craft and the world's answer under it (its own drone stays the 46/69/138 Hz above).
+ FS47StrangeSound Strange{ES47StrangeKind::Craft,true,false};
 
  explicit FVisual(US47Main* M):Main(M){}
  bool CanTouch()const{return Main.IsValid()&&Web.IsValid()&&Live(Web.Get())&&Web->GetWorld()&&!Web->GetWorld()->bIsTearingDown;}
@@ -226,6 +230,7 @@ struct FS47HighwayUfo::FVisual
   for(auto& O:Tones)if(O)O->Stop();Tones.Reset();if(Engine.Src)Engine.Src->Stop();Engine={};
   if(UfoGain)UfoGain->Disconnect();if(SirenGain)SirenGain->Disconnect();if(UfoPan)UfoPan->Disconnect();if(CarPan)CarPan->Disconnect();
   UfoGain.Reset();SirenGain.Reset();UfoPan.Reset();CarPan.Reset();
+  Strange.Stop();
  }
  void Sound(bool On,bool Follow,const FVector& Craft,const FVector& Patrol,double T,double Speed)
  {
@@ -414,6 +419,7 @@ void FS47HighwayUfo::Draw()
  FS47UfoPresentation::FFrame F;F.Position=UfoAt;F.GroundTarget=Ground(UfoAt.X,UfoAt.Z);F.Forward=Age<24?FVector(0,0,Sign):FVector(0,0,-Sign);F.Seconds=Age;
  F.Width=8;F.Opacity=Smooth(0,3,Age)*(1-Smooth(40,44,Age));F.Beam=Age<24?.40:.65*(1-Smooth(32,40,Age));F.NearWhite=Smooth(22,27,Age)*(1-Smooth(31,36,Age));F.bCalm=Calm;
  Visual->Ufo->Show(F);Visual->Sound(true,bFollow,UfoAt,CarAt,Age,CarSpeed);
+ if(M&&M->Player)Visual->Strange.Frame(M,true,{UfoAt},{F.Opacity},S47Three::ToThree(M->Player->EyeUE()),FApp::GetDeltaTime(),F.GroundTarget);
 }
 void FS47HighwayUfo::Note()
 {
