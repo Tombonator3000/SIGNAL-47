@@ -938,7 +938,14 @@ bool S47MesaDinerV2::SelfTest(TArray<FString>& Lines)
  Check(bAnchors, FString::Printf(TEXT("the dressing stands by its anchors: menu proxy on the board, brewer by the coffee, till by the regular's cup, %d napkin holders on 9 tables and the counter"), Holders));
  // MESA-DINER-V2-GROUND: the walk outside D02/D03 within 0.15 m of the floor, its steps 0.15 m or less, over the apron and D03's landing
  bool bWalk = FMath::Abs(WalkTop) <= .15 && StepRise <= .15 && StepRun >= .30 && WalkDepth > WalkSteps * StepRise;
- for (const FOutWalk& Wk : OutWalks) bWalk &= Stepped(Wk, 0).X0 <= Stepped(Wk, WalkSteps).X0 && Stepped(Wk, 0).Y1 < Stepped(Wk, WalkSteps).Y1;
+ // the steps grow out by one run each on the open sides only (the landing's open -x side lowers X0, the walks' open +y sides raise Y1)
+ for (const FOutWalk& Wk : OutWalks)
+ {
+  const FPlanRect W0 = Stepped(Wk, 0), WK = Stepped(Wk, WalkSteps); const double Out = WalkSteps * StepRun;
+  const double Grown[4] = {W0.X0 - WK.X0, WK.X1 - W0.X1, W0.Y0 - WK.Y0, WK.Y1 - W0.Y1};
+  for (int32 Side = 0; Side < 4; ++Side) bWalk &= FMath::IsNearlyEqual(Grown[Side], Wk.Open[Side] ? Out : 0.0, 1e-6);
+  bWalk &= Wk.Open[3];
+ }
  bWalk &= In(OutWalks[0].R, Apron.X0, Apron.Y0) && In(OutWalks[0].R, Apron.X1, Apron.Y1) && In(OutWalks[1].R, 12.775, 11.11) && In(OutWalks[0].R, 19.6, -.5);
  Check(bWalk, FString::Printf(TEXT("the planed walk outside D02 and D03 is %+.2f m from the floor over the apron and D03's landing, %d steps of %.2f m down to the land"), WalkTop, WalkSteps, StepRise));
  // the counter and the coffee within the use ray's 2.4 m from the eye in the counter aisle (the audit's spot), between two stools
