@@ -2197,7 +2197,7 @@ void FS47FreeformSession::OpenOperations()
    {
     const auto& J=Work[I];const bool Active=J.Stage>EJobStage::New&&J.Stage<EJobStage::Filed;
     const int32 InGroup=J.Stage==EJobStage::Filed?2:Active||I==Selected?0:J.Day==DayNumber||(J.CaseTest>=0&&!J.bCaseRecorded)?1:2;if(InGroup!=Group)continue; // a planned case test stays listed on later days
-    const int32 Index=I;T::FRow R;R.Cells={J.Id,FS47Observing::Runs()[J.Source].Source,EveningGated(J)?GateWord(J).Replace(TEXT(" / "),TEXT("\n")):StatusWord(J,I==Selected)}; // WHY-GREY-20261115: a held card says when it opensR.bSelected=I==Selected&&FieldFocus<0;
+    const int32 Index=I;T::FRow R;R.Cells={J.Id,FS47Observing::Runs()[J.Source].Source,EveningGated(J)?GateWord(J).Replace(TEXT(" / "),TEXT("\n")):StatusWord(J,I==Selected)};R.bSelected=I==Selected&&FieldFocus<0; // WHY-GREY-20261115: a held card says when it opens
     R.Badge=J.CaseTest>=0?TEXT("CASE"):J.bAnomaly?TEXT("ANOM"):FString::Printf(TEXT("P%d"),J.Slot+1);
     R.Action=[this,Index]{SelectJob(Index);OpenOperations();};Out.Add(R);
    }

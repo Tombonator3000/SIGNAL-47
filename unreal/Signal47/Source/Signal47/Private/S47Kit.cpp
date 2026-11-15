@@ -313,10 +313,12 @@ class SS47WhyLine : public SCompoundWidget
 public:
 	SLATE_BEGIN_ARGS(SS47WhyLine) {}
 		SLATE_ATTRIBUTE(FString, Text)
+		SLATE_ATTRIBUTE(bool, Live)
 	SLATE_END_ARGS()
 	void Construct(const FArguments& In, const FSlateFontInfo& Font, const FLinearColor& Colour, const FLinearColor& Focus)
 	{
 		Text = In._Text;
+		Live = In._Live;
 		// (a rounded box draws its outline in its own colour whatever the tint; with bUseBrushTransparency the tint's alpha shows or hides it)
 		Frame = FSlateRoundedBoxBrush(FLinearColor::Transparent, 2.f, Focus, 1.5f);
 		Frame.OutlineSettings.bUseBrushTransparency = true;
@@ -336,18 +338,21 @@ public:
 		if (FSlateApplication::Get().GetNavigationActionFromKey(E) == EUINavigationAction::Accept) return FReply::Handled();
 		return SCompoundWidget::OnKeyDown(G, E);
 	}
-	FString Shown() const { return Text.Get(); }
+	// The live rule, not the box's cached visibility: a bound Slate visibility is only evaluated in the prepass, so a widget built
+	// and read in the same frame (the self test) would still report the construction default (Visible) for a key that works.
+	FString Shown() const { return Live.Get(true) ? Text.Get() : FString(); }
 	TAttribute<FString> Text;
+	TAttribute<bool> Live;
 	FSlateRoundedBoxBrush Frame{FLinearColor::Transparent, 2.f};
 };
 
 S47Kit::FW S47Kit::WhyStyled(FW Key, TAttribute<bool> Enabled, TAttribute<FString> Reason, const FSlateFontInfo& Font, const FLinearColor& Colour, const FLinearColor& Focus)
 {
-	const TAttribute<EVisibility> Shown = TAttribute<EVisibility>::CreateLambda([Enabled, Reason]
-		{ return !Enabled.Get() && !Reason.Get().IsEmpty() ? EVisibility::Visible : EVisibility::Collapsed; });
+	const TAttribute<bool> Live = TAttribute<bool>::CreateLambda([Enabled, Reason] { return !Enabled.Get() && !Reason.Get().IsEmpty(); });
+	const TAttribute<EVisibility> Shown = TAttribute<EVisibility>::CreateLambda([Live] { return Live.Get() ? EVisibility::Visible : EVisibility::Collapsed; });
 	return SNew(SVerticalBox)
 		+ SVerticalBox::Slot().AutoHeight()[Key]
-		+ SVerticalBox::Slot().AutoHeight().Padding(0, 2, 0, 0)[SNew(SBox).Visibility(Shown)[SNew(SS47WhyLine, Font, Colour, Focus).Text(Reason)]];
+		+ SVerticalBox::Slot().AutoHeight().Padding(0, 2, 0, 0)[SNew(SBox).Visibility(Shown)[SNew(SS47WhyLine, Font, Colour, Focus).Text(Reason).Live(Live)]];
 }
 
 S47Kit::FW S47Kit::Why(FW Key, TAttribute<bool> Enabled, TAttribute<FString> Reason)
