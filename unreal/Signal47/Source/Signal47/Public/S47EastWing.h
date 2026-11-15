@@ -53,7 +53,13 @@ private:
  // FIX10-10: the ceiling tubes have a wall switch inside the lab door; Freeform starts with it off (no saved key = off).
  bool bTubesOn=false,bTubeSwitch=false;TWeakObjectPtr<class USceneComponent> TubeLever;
  bool TubeSwitchControls();void UseTubeSwitch();
- float TubeTarget(bool bIsShown,bool bIsFree,bool bIsPowered) const{return bIsShown&&bIsPowered&&(!bIsFree||bTubesOn)?1.f:0.f;}
+ // PLAYTEST-20261115 (Tom, d74): the garage's three tubes have their own switch inside by the roll-up door ("garageTubes"; an older
+ // save without it keeps them with the lab switch, as they were). bGarage: which switch a tube answers to.
+ bool bGarageTubesOn=false,bGarageSwitch=false;TWeakObjectPtr<class USceneComponent> GarageLever;
+ bool GarageSwitchControls();void UseGarageSwitch();
+ static constexpr double GarageSwitchX=32.85,GarageSwitchY=1.3; // on the south wall's inside face, west of the roll-up opening
+ float TubeTarget(bool bIsShown,bool bIsFree,bool bIsPowered,bool bGarage=false) const{return bIsShown&&bIsPowered&&(!bIsFree||(bGarage?bGarageTubesOn:bTubesOn))?1.f:0.f;}
+ TArray<bool> TubeGarage;
  bool DoorControls();void StepDoor(float Dt,bool bFree,bool bPowered);
  FString DoorLabel() const;void UseDoor();
  TArray<TWeakObjectPtr<class URectLightComponent>> Tubes; TArray<float> TubeLumens; TArray<FS47TubeFlicker> TubeFlicker; // photo pass: deferred-decal dirt bands, floor dust, jamb scuffs, run-off streaks

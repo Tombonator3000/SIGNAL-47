@@ -13,8 +13,11 @@ namespace S47FreeformTerminal
  FW Text(TAttribute<FString> Value,TAttribute<int32> Tone);
  FW Paper(const FString& Value);
  FW Small(const FString& Value);
- FW Button(const FString& Label,TFunction<void()> Action,bool Primary=false,TAttribute<bool> Enabled=true);
- FW ButtonLive(TAttribute<FString> Label,TFunction<void()> Action,bool Primary=false,TAttribute<bool> Enabled=true);
+ // WHY-GREY-20261115 (Tom, d74 playtest: grey keys with no reason): Why, when given, is a small dimmed line under the key while it is
+ // grey, saying why and what can be done now; the pad's focus can land on it (S47Kit::Why). T::Why wraps a key built otherwise.
+ FW Button(const FString& Label,TFunction<void()> Action,bool Primary=false,TAttribute<bool> Enabled=true,TAttribute<FString> Why=TAttribute<FString>());
+ FW ButtonLive(TAttribute<FString> Label,TFunction<void()> Action,bool Primary=false,TAttribute<bool> Enabled=true,TAttribute<FString> Why=TAttribute<FString>());
+ FW Why(FW Key,TAttribute<bool> Enabled,TAttribute<FString> Reason);
  FW Pair(FW Left,FW Right);
  FW Knob(const FString& Label,TAttribute<FString> Shown,float Min,float Max,float Step,TAttribute<float> Value,TFunction<void(float)> OnChange);
  FW Frame(const FString& Title,FW Body,TSharedPtr<SWidget> Footer=nullptr);
@@ -105,10 +108,32 @@ namespace S47FreeformTerminal
  FW Heading(const FString& Value,int32 Size=30);    // amber section title
  FW Banner(TAttribute<FString> Value,TAttribute<bool> Urgent=true); // amber framed status line, pulses when urgent
  // Kind: 0 outline green, 1 primary amber outline, 2 filled green
- FW Big(TAttribute<FString> Label,TFunction<void()> Action,int32 Kind=0,TAttribute<bool> Enabled=true);
+ FW Big(TAttribute<FString> Label,TFunction<void()> Action,int32 Kind=0,TAttribute<bool> Enabled=true,TAttribute<FString> Why=TAttribute<FString>());
  struct FRow { TArray<FString> Cells; bool bSelected=false; TFunction<void()> Action; FString Badge; };
  // D48-20261110: Size is the rows' type size (the head stays 22); an empty Head draws no head row. A cell may hold a line break.
  FW Table(const TArray<FString>& Head,const TArray<float>& Widths,const TArray<FRow>& Rows,int32 Size=23);
+ // OPS-RECORDS-20261115 (Tom 15 November, d74 on the TV with a gamepad: «OPS findings må redesignes så den utnytter plassen bedre»):
+ // the records list that fills the glass down to its foot, with the whole record beside it (or under it when the type is too large
+ // for two columns). A column whose cells are all empty is left out; a cell too long for its column ends at a word, with "...".
+ // The list itself has the keys (the owner gives it to OpenTerminal as KeysTo): UP / DOWN (D-pad, left stick) move the marker,
+ // PAGE UP / DOWN and HOME / END jump, LB / RB (TAB, SHIFT+TAB) step the tabs, A / ENTER opens the row (OnOpen) or reads its record
+ // (RIGHT too: UP / DOWN and the right stick then scroll it; A, LEFT or another row back), LEFT goes on to the OPS menu. B leaves the
+ // screen, as everywhere on the glass (SS47ScreenView). Moving the marker builds nothing again; OnPick only tells the owner.
+ struct FRecordRow { FString Key; TArray<FString> Cells; int32 Group=0; bool bNew=false; FString Head,Body; TArray<FString> Facts; };
+ struct FRecordList
+ {
+  TArray<FString> Head;
+  TArray<float> Widths;   // per column: > 0 a share of the room left (the record's title), < 0 the cell's own width, at most -Width characters
+  TArray<FRecordRow> Rows;
+  int32 Selected=0,Size=23;
+  FString Empty,OpenLabel; // Empty: said when there are no rows; OpenLabel: what A does when OnOpen is given ("NEXT PAGE")
+  TFunction<void(int32)> OnPick,OnOpen,OnTab; // OnTab: -1 or +1
+  TFunction<FW(int32)> Detail; // the record's panel for a row; none: its Head, Facts and Body
+ };
+ FW RecordList(const FRecordList& In);
+ // The words of Text that fit Width ("..." after the last whole word that fits); Text itself when it fits. One word longer than
+ // the width is cut inside itself, the only time a word is (a place name of one long word in a narrow column).
+ FString FitWords(const FString& Text,float Width,TFunctionRef<float(const FString&)> Measure);
  FW Value(const FString& Label,TAttribute<FString> Shown,bool bAmber=false); // label left, value right
  FW Readout(const FString& Label,TAttribute<FString> Shown,TAttribute<float> Fill=-1.f); // big number, optional bar
  FW Meter(const FString& Label,TAttribute<FString> Shown,TAttribute<float> Fill); // one line (name left, value right) over a thin progress bar

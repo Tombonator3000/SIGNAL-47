@@ -1,5 +1,8 @@
 #include "S47FreeformDirector.h"
 #include "S47DirectorCam.h"
+#include "S47OrbBuzz.h"
+#include "S47StrangeLight.h"
+#include "Misc/App.h"
 #include "S47DevWaves.h"
 #include <limits>
 #include "S47SmallHints.h"
@@ -113,7 +116,8 @@ namespace
   FString Text=TEXT("\n")+L.NextAction();
   const bool UnhandledTape=!L.Tapes.IsEmpty()&&!L.Tapes.Last().bCompared;
   if(L.Site<0&&!L.bRecording&&!UnhandledTape&&L.Tapes.Num()<256)
-   Text+=TEXT("\nFor your next new check, try SITE A on the generator service path. Placement starts two hours; sleeping does not supply observations.");
+   // BATCH-F-FIX-20261115: the post by the name its sign and the map give it (LOGGER-KISS), not the old SITE A
+   Text+=TEXT("\nFor your next new check, try ")+FS47FieldLogger::PostName(0)+TEXT(" on the generator path (marked on your map). Placement starts two hours; sleeping does not supply observations.");
   if(L.bRecording&&!L.Tapes.IsEmpty())
   {
    const auto& T=L.Tapes.Last();Text+=FString::Printf(TEXT("\nEXISTING RECORDING / %.3f MHz. Elapsed interval: %s to %s. Sampled %.0f s; missed %.0f s. Planned finish: %s. This recording is separate from the saved idea; overlap still needs actual SARO acquisition."),T.Frequency,*LightStamp(T.Start),*LightStamp(T.End),T.Seconds,T.GapSeconds,*LightStamp(T.Start+FS47FieldLogger::Window));
@@ -235,6 +239,18 @@ struct FS47FreeformDirector::FEffects
  // Niagara does not reach the film's scene capture: the plain spheres draw for that one frame.
  TWeakObjectPtr<UStaticMeshComponent> OrbFilm[FS47DuskOrb::Count];
  TWeakObjectPtr<UPointLightComponent> OrbLight[FS47DuskOrb::Count];
+ // PLAYTEST-D74-20261115: each orb's faint electrical hum and crackle, near it (S47OrbBuzz.h).
+ FS47OrbBuzz OrbBuzz[FS47DuskOrb::Count];
+ // SKY-FX-20261115 (Tom, d74: «low lights over Motor Court ... må virke bedre»): the lights low over a place, and the response and
+ // flyover lamps, drawn as S47StrangeLight's glow, air and real ground light; their meshes stay for sight and photographs and are
+ // drawn only in the field camera's exposure (as the orbs' films). The shared sound for them, the orbs and the close pass.
+ FS47StrangeLights LowRig;
+ bool bLowRig=false;
+ FS47StrangeSound LowSound{ES47StrangeKind::Low};
+ FS47StrangeSound OrbSound{ES47StrangeKind::Orb,false,true};
+ FS47StrangeSound PassSound{ES47StrangeKind::Craft,true,false};
+ bool OrbShadow[FS47DuskOrb::Count]={};
+ TArray<bool> OrbShadowPick;
  TSharedPtr<uint8> Life=MakeShared<uint8>(0);
  bool bBuilt=false;
  FVector HullCentreOffsetUE=FVector::ZeroVector;
@@ -292,6 +308,9 @@ struct FS47FreeformDirector::FEffects
    auto* L=NewObject<UPointLightComponent>(M->Web.Get());L->SetupAttachment(M->Web->GetRootComponent());L->SetMobility(EComponentMobility::Movable);L->SetIntensity(0);L->SetAttenuationRadius(900);L->SetCastShadows(false);L->SetLightColor(FLinearColor(.65,.85,.72));L->RegisterComponent();Lights.Add(L);
   }
   for(int32 I=0;I<5;++I)if(auto* C=Mesh(FString::Printf(TEXT("FreeformFarmLight%d"),I),TEXT("/Engine/BasicShapes/Sphere.Sphere"),FVector(84,20,492),FVector(3.5),0xffe9df))FarmExtra.Add(C);
+  // SKY-FX-20261115: eight glows with their own light, behind the loading screen; without NS_S47_Orb (or -S47FxOff) the spheres draw as before.
+  bLowRig=LowRig.Build(M->Web.Get(),8,ES47StrangeKind::Low,TEXT("FreeformLowLight"));
+  if(bLowRig)for(UStaticMeshComponent* C:LowMeshes())C->SetRenderInMainPass(false);
   Orb=Mesh(TEXT("FreeformDuskOrb"),TEXT("/Engine/BasicShapes/Sphere.Sphere"),FVector(-3.25,2,-47),FVector(.85),0xffe7bd);
   if(Orb.IsValid())if(auto* Mat=Cast<UMaterialInstanceDynamic>(Orb->GetMaterial(0))){Mat->SetVectorParameterValue(TEXT("Emissive"),S47Three::Hex(0xffe7bd));Mat->SetScalarParameterValue(TEXT("EmissivePower"),4.f);}
   for(int32 I=0;I<FS47DuskOrb::Count;++I)
@@ -314,7 +333,7 @@ struct FS47FreeformDirector::FEffects
   if(M->FieldCamera)
   {
    const TWeakPtr<uint8> Alive=Life;
-   M->FieldCamera->OnExposure=[this,Alive](bool bOn){if(Alive.IsValid())for(const auto& W:OrbFilm)if(auto* C=W.Get())C->SetRenderInMainPass(bOn);};
+   M->FieldCamera->OnExposure=[this,Alive](bool bOn){if(!Alive.IsValid())return;for(const auto& W:OrbFilm)if(auto* C=W.Get())C->SetRenderInMainPass(bOn);if(bLowRig)for(UStaticMeshComponent* C:LowMeshes())C->SetRenderInMainPass(bOn);};
   }
   auto Register=[&](UStaticMeshComponent* C,const TCHAR* Name,const TCHAR* Id,FS47Obj& Obj)
   {
@@ -349,10 +368,21 @@ struct FS47FreeformDirector::FEffects
   Register(Sedan,TEXT("FreeformEmptyCar"),TEXT("ff:event-check"),Car);
   bBuilt=true;
  }
+ // The three lamps (Parts 1 to 3) and the five extra low lights, in the order the low lights are numbered.
+ TArray<UStaticMeshComponent*> LowMeshes()const
+ {
+  TArray<UStaticMeshComponent*> Out;
+  for(int32 I=1;I<4&&I<Parts.Num();++I)if(auto* C=Parts[I].Get())Out.Add(C);
+  for(const auto& W:FarmExtra)if(auto* C=W.Get())Out.Add(C);
+  return Out;
+ }
  void Hide()
  {
   if(!CanTouchWorld())return;
   if(Ufo)Ufo->Hide();
+  for(FS47OrbBuzz& Bz:OrbBuzz)Bz.Stop();
+  LowRig.Hide();LowSound.Stop();OrbSound.Stop();PassSound.Stop();
+  for(int32 I=0;I<FS47DuskOrb::Count;++I)if(OrbShadow[I]){if(auto* L=OrbLight[I].Get())L->SetCastShadows(false);OrbShadow[I]=false;}
   for(int32 I=0;I<FS47DuskOrb::Count;++I){if(auto* Fx=OrbFx[I].Get())Fx->DeactivateImmediate();if(auto* L=OrbLight[I].Get())L->SetVisibility(false);}
   for(const FS47Obj O:{Sample,SampleRoad,Car})if(O.W==M->Web.Get()&&O)M->Web->SetVisible(O.I,false);
   for(auto& P:Parts)if(P.IsValid()){P->SetVisibility(false,false);P->SetCollisionEnabled(ECollisionEnabled::NoCollision);}
@@ -979,13 +1009,17 @@ void FS47FreeformDirector::Draw()
   Orb->SetVisibility(Here);Orb->SetWorldScale3D(FVector(.85*V));
   if(V>0)Orb->SetWorldLocation(S47Three::ToUE(OrbAt()+FVector(0,OrbFleeAge>=0?FS47DuskOrb::FleeRise(OrbFleeAge):0.,0)));
   const bool Low=M->Flow&&M->Flow->Graphics.Effects==0;
+  const bool bCalmOrb=M->Flow&&M->Flow->bCalmFlash;
+  // SKY-FX-20261115: the orbs' shared drone and the world's answer (S47StrangeLight); their own hum and crackle stay OrbBuzz's.
+  TArray<FVector> OrbAts;TArray<double> OrbShows;TArray<double> OrbDists;OrbDists.Init(TNumericLimits<double>::Max(),FS47DuskOrb::Count);
+  const FVector OrbEar=M->Player?S47Three::ToThree(M->Player->EyeUE()):FVector(1e5,0,0);
   for(int32 I=0;I<FS47DuskOrb::Count;++I)
   {
    auto* Fx=Effects->OrbFx[I].Get();auto* L=Effects->OrbLight[I].Get();if(!Fx||!L)continue;
    const double Own=FS47DuskOrb::Presence(Age,I,OrbSeed,OrbSeconds);
    const bool Use=Here&&I<DuskOrb.VisitLights()&&Own>0&&(!Low||I==0);
    auto* Film=Effects->OrbFilm[I].Get();
-   if(!Use){if(Fx->IsActive())Fx->DeactivateImmediate();L->SetVisibility(false);if(Film&&I>0)Film->SetVisibility(false,false);continue;}
+   if(!Use){Effects->OrbBuzz[I].Frame(M->Audio,false,FVector::ZeroVector,FVector::ZeroVector,0,FApp::GetDeltaTime());if(Fx->IsActive())Fx->DeactivateImmediate();L->SetVisibility(false);if(Film&&I>0)Film->SetVisibility(false,false);continue;}
    if(!Fx->IsActive())Fx->Activate(true);
    Fx->SetVisibility(OrbLightProbe==0);
    // A startled orb goes first; the others follow a beat apart.
@@ -995,10 +1029,25 @@ void FS47FreeformDirector::Draw()
    const double Pulse=.86+.14*FMath::Sin(Age*3.1+I)*FMath::Sin(Age*1.3+I*.7);
    const double Show=Own*(I==0?1.:.7)*(Flee>=0?FMath::Clamp(1.-Flee/FS47DuskOrb::FleeSeconds,0.,1.):1.);
    Fx->SetWorldLocation(S47Three::ToUE(At));
+   // PLAYTEST-D74-20261115 (Tom: «lys droner» should be heard near): a faint hum and crackle at the orb, louder the nearer.
+   Effects->OrbBuzz[I].Frame(M->Audio,M->Player!=nullptr,At,M->Player?M->Player->Pos:At+FVector(1e5,0,0),Show,FApp::GetDeltaTime());
    if(Film&&I>0){Film->SetWorldLocation(S47Three::ToUE(At));Film->SetWorldScale3D(FVector(.6*Show));Film->SetVisibility(Show>0,false);}
-   Fx->SetVariableFloat(TEXT("User.Phase"),float(Age+I*2.));Fx->SetVariableFloat(TEXT("User.Brightness"),float(Show*(1.+.3*Looking)));Fx->SetVariableFloat(TEXT("User.Size"),I==0?90.f:62.f);
-   L->SetWorldLocation(S47Three::ToUE(At+(Flee>=0?FVector::ZeroVector:FS47DuskOrb::LightOffset(Age,I,OrbSeed))));L->SetIntensity(float((Flee>=0?2400.:900.)*Show*Pulse*(1.+.6*Looking)));L->SetVisibility(Show>0&&OrbLightProbe!=2);
+   // SKY-FX-20261115: each its own pale colour, a rare flicker, and going it shrinks as it dims.
+   const int32 OrbOwn=OrbSeed*7+I*31;const double Flick=bCalmOrb?1.:S47StrangeLook::Flicker(Age,OrbOwn);const FLinearColor OrbTint=S47StrangeLook::Tint(OrbOwn,Age);
+   Fx->SetVariableLinearColor(TEXT("User.OrbColor"),OrbTint*FLinearColor(1.f,.86f,.66f));
+   Fx->SetVariableFloat(TEXT("User.Phase"),float(Age+I*2.));Fx->SetVariableFloat(TEXT("User.Brightness"),float(Show*Flick*(1.+.3*Looking)));Fx->SetVariableFloat(TEXT("User.Size"),float((I==0?90.:62.)*S47StrangeLook::LeaveSize(FMath::Min(1.,Show/(I==0?1.:.7)))));
+   L->SetWorldLocation(S47Three::ToUE(At+(Flee>=0?FVector::ZeroVector:FS47DuskOrb::LightOffset(Age,I,OrbSeed))));L->SetIntensity(float((Flee>=0?2400.:900.)*Show*Pulse*Flick*(1.+.6*Looking)));L->SetVisibility(Show>0&&OrbLightProbe!=2);
+   L->SetLightColor(S47Three::Hex(0xffc98a)*.6f+OrbTint*FLinearColor(1.f,.86f,.66f)*.4f);
+   OrbAts.Add(At);OrbShows.Add(Show);if(Show>0)OrbDists[I]=FVector::Distance(At,OrbEar);
   }
+  // One orb at a time throws shadows, the nearest within 60 m (Low effects: none); the light wanders, so they move.
+  S47StrangeLook::PickShadows(OrbDists,Low?0:1,S47StrangeLook::Tune(ES47StrangeKind::Orb).ShadowM,Effects->OrbShadowPick);
+  for(int32 I=0;I<FS47DuskOrb::Count;++I)
+  {
+   const bool bWant=Effects->OrbShadowPick.IsValidIndex(I)&&Effects->OrbShadowPick[I]&&OrbLightProbe==0;
+   if(bWant!=Effects->OrbShadow[I])if(auto* L=Effects->OrbLight[I].Get()){L->SetCastShadows(bWant);Effects->OrbShadow[I]=bWant;}
+  }
+  Effects->OrbSound.Frame(M,Here&&M->Player!=nullptr,OrbAts,OrbShows,OrbEar,FApp::GetDeltaTime(),TOptional<FVector>(),4);
  }
  const bool Farm=Event==TEXT("farm_lights")||Event==TEXT("town_lights");
  const bool Sky=Event==TEXT("response_lights")||Event==TEXT("flyover")||(Farm&&SameScene());
@@ -1026,8 +1075,10 @@ void FS47FreeformDirector::Draw()
    F.Forward=FVector(1,0,0);F.Seconds=Age;F.Width=8;F.Beam=.4+.55*Near;F.NearWhite=Near*.7;
    F.Opacity=FMath::Min(FMath::Clamp(Age/2.,0.,1.),FMath::Clamp((65.-Age)/5.,0.,1.));
    F.bCalm=M->Flow&&M->Flow->bCalmFlash;Effects->Ufo->Show(F);
+   // SKY-FX-20261115: the craft has its beam and lights; this adds the crackle near it and the world's answer under it.
+   if(M->Player)Effects->PassSound.Frame(M,true,{F.Position},{F.Opacity},S47Three::ToThree(M->Player->EyeUE()),FApp::GetDeltaTime(),F.GroundTarget);
   }
-  else Effects->Ufo->Hide();
+  else{Effects->Ufo->Hide();Effects->PassSound.Frame(M,false,{},{},FVector::ZeroVector,FApp::GetDeltaTime());}
  }
  for(int32 I=0;I<4&&I<Effects->Parts.Num();++I)if(auto* C=Effects->Parts[I].Get())
  {
@@ -1053,6 +1104,36 @@ void FS47FreeformDirector::Draw()
   }
   if(!Hull&&Effects->Lights.IsValidIndex(I-1))if(auto* L=Effects->Lights[I-1].Get())
   {L->SetWorldLocation(S47Three::ToUE(At));L->SetIntensity(0.f);}
+ }
+ // SKY-FX-20261115 (Tom, d74): what is seen of the low lights and the response/flyover lamps is S47StrangeLight's: a hot core, a
+ // soft halo and lit air, a real light on the roof and the ground under each (the two nearest throw shadows that move as they
+ // drift), a slow breath and a rare flicker, a pale colour of each one's own. Fleeing they shrink and dim as they go up. The spheres
+ // placed above stay where they are for sight, PhotoParts and the field camera's frame. And the sound: the drone, the crackle near,
+ // and the wiring and the dogs once they come within 220 m.
+ {
+  const TArray<UStaticMeshComponent*> LowMeshes=Effects->LowMeshes();
+  const bool bShownHere=Sky&&SameScene()&&M->Player!=nullptr;
+  const bool bLowFx=M->Flow&&M->Flow->Graphics.Effects==0,bCalmLow=M->Flow&&M->Flow->bCalmFlash;
+  TArray<FS47StrangeLights::FSlot> Slots;TArray<FVector> Ats;TArray<double> Shows;
+  const int32 Seed0=int32(FMath::Fmod(FMath::Abs(Anchor.X*3.+Anchor.Z*7.),100000.));
+  for(int32 K=0;K<LowMeshes.Num();++K)
+  {
+   const UStaticMeshComponent* C=LowMeshes[K];
+   FS47StrangeLights::FSlot S;S.Seed=Seed0+K*17;
+   if(bShownHere&&C->IsVisible())
+   {
+    S.At=S47Three::ToThree(C->GetComponentLocation());
+    const double Flee=OrbFleeAge>=0?FMath::Clamp(1.-FMath::Max(0.,OrbFleeAge-K*.1)/4.,0.,1.):1.;
+    S.Show=Farm?double(FarmFade)*Flee:1.;
+    S.Size=Farm?FarmScale/3.5:.35;
+    if(!Farm)S.Color=S47Three::Hex(K==1?0xffe9df:0xff4936);
+   }
+   Slots.Add(S);Ats.Add(S.At);Shows.Add(S.Show);
+  }
+  if(Effects->bLowRig){if(bShownHere)Effects->LowRig.Frame(Slots,M->Player->EyeUE(),M->Player->ForwardUE(),Age,bLowFx,bCalmLow);else Effects->LowRig.Hide();}
+  const FVector LowEar=M->Player?S47Three::ToThree(M->Player->EyeUE()):FVector::ZeroVector;
+  const FS47EventPlaces* LowPlaces=PlacesOf(M);const FS47EventPlace* LowPlace=Farm&&LowPlaces?LowPlaces->Find(LightPlace):nullptr;
+  Effects->LowSound.Frame(M,bShownHere,Ats,Shows,LowEar,FApp::GetDeltaTime(),TOptional<FVector>(),LowPlace?LowPlace->Up:20.);
  }
 }
 void FS47FreeformDirector::RoomLightInput(const FString& Room,int32 Serial,bool Off)
@@ -1306,6 +1387,14 @@ FString FS47FreeformDirector::ReportedLine() const
  else if(Event==TEXT("landing_trace")&&!PlaceId.IsEmpty()&&!Near(Anchor,60))return FString::Printf(TEXT("Reported: something came down near %s"),*LightPlaceTitle(PlaceId));
  else if(M&&M->Freeform&&M->Freeform->FarmSite&&M->Freeform->FarmSite->Armed())Where=M->Freeform->FarmSite->PlaceTitle();
  return Where.IsEmpty()?FString():FString::Printf(TEXT("Reported: lights at %s (until noon)"),*Where);
+}
+FString FS47FreeformDirector::ReportedPlace() const
+{
+ // The same choice as ReportedLine, its place's id instead of its title.
+ if(ReportedLine().IsEmpty())return FString();
+ if(Event==TEXT("farm_lights")||Event==TEXT("town_lights"))return LightPlace;
+ if(Event==TEXT("landing_trace")&&!PlaceId.IsEmpty()&&!Near(Anchor,60))return PlaceId;
+ return M&&M->Freeform&&M->Freeform->FarmSite?M->Freeform->FarmSite->PlaceId():FString();
 }
 bool FS47FreeformDirector::ReportDone() const
 {
@@ -2557,7 +2646,7 @@ bool FS47FreeformDirector::SelfTest(TArray<FString>& Lines)
  FS47FieldLogger HintLogger;HintLogger.Site=1;HintLogger.bRecording=true;HintLogger.Frequency=1420.11;FS47FieldLogger::FTape HT;HT.Start=100;HT.End=120;HT.Frequency=1420.11;HT.Site=1;HintLogger.Tapes.Add(HT);
  FS47FreeformSession::FJob HJ;HJ.Id=TEXT("hint-job");HJ.Stage=FS47FreeformSession::EJobStage::Chart;FS47Profile HP{};HP.F=1420.11;
  const auto ChartHint=LocalNoiseEquipmentHint(HintLogger,&HJ,&HP);
- Check(ChartHint.Contains(TEXT("SITE B"))&&ChartHint.Contains(TEXT("Elapsed interval"))&&ChartHint.Contains(TEXT("Planned finish"))&&ChartHint.Contains(TEXT("printer"))&&!ChartHint.Contains(TEXT("separate later window"))&&!ChartHint.Contains(TEXT("try SITE A")),TEXT("existing B recording has observed/expected times, never claims later-photo simultaneity, and finished SARO card goes to printer"));
+ Check(ChartHint.Contains(FS47FieldLogger::PostName(1))&&ChartHint.Contains(TEXT("Elapsed interval"))&&ChartHint.Contains(TEXT("Planned finish"))&&ChartHint.Contains(TEXT("printer"))&&!ChartHint.Contains(TEXT("separate later window"))&&!ChartHint.Contains(TEXT("For your next new check"))&&!ChartHint.Contains(TEXT("SITE ")),TEXT("existing B recording has observed/expected times, never claims later-photo simultaneity, and finished SARO card goes to printer"));
  HJ.Stage=FS47FreeformSession::EJobStage::Integrating;const auto ActiveHint=LocalNoiseEquipmentHint(HintLogger,&HJ,&HP);
  Check(ActiveHint.Contains(TEXT("Frequencies match"))&&ActiveHint.Contains(TEXT("acquisition is running"))&&!ActiveHint.Contains(TEXT("tune the returned logger")),TEXT("active matching acquisition never directs player to retune deployed logger"));
  HP.F=1420.2;Check(LocalNoiseEquipmentHint(HintLogger,&HJ,&HP).Contains(TEXT("Frequencies differ")),TEXT("frequency mismatch offers no fabricated acquisition overlap"));
@@ -2584,5 +2673,7 @@ bool FS47FreeformDirector::SelfTest(TArray<FString>& Lines)
   Check(HourText(2*86400.+20.5*3600.)==TEXT("20:30")&&HourText(-5)==TEXT("00:00"),TEXT("what is left at an antenna is dated by the hours of the visit"));
  }
  Ok=FS47DuskOrb::SelfTest(Lines)&&Ok;
+ Ok=FS47OrbBuzz::SelfTest(Lines)&&Ok;
+ Ok=S47StrangeLight::SelfTest(Lines)&&Ok;
  return Ok;
 }

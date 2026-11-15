@@ -5,6 +5,7 @@
 #include "S47RoswellWorld.h"
 #include "S47RoadGlimpse.h"
 #include "S47GeigerSurvey.h"
+#include "S47HoofPrints.h"
 class US47Main;
 class AS47Web;
 class FS47FreeformDirector;
@@ -78,6 +79,16 @@ public:
  // A humorous one happened tonight: nothing dangerous may follow it (Tom: never the same night as a danger).
  bool HumorTonight() const;
  void FillMap(FS47MapView& View) const;
+ // BURST-FOLLOW-20261115 (Tom: «Fikk melding all array moved av seg selv, ingenting skjer videre»): the burst off the main beam sends
+ // the player out. From the burst until the noon after it: its place (a FS47Places id), the place's title, the clock it came and its
+ // night. The map has a pencil cross there, NOW a row (BurstRow, THE LAND / until noon / unknown), and the place a fresh mark
+ // (FS47Places::Use, BurstMark). False when there is none or it has gone cold.
+ bool BurstLead(double Clock,FString& OutPlace,FString& OutTitle,double& OutClock,int32& OutNight) const;
+ FString BurstRow(double Clock,bool& bOutDone) const;
+ static FString BurstMarkKey(int32 Night){return FString::Printf(TEXT("place_burst_d%d"),Night);}
+ // The fresh mark at the burst's place, in plain words (pure); and its noon: the first 12:00 after Clock.
+ static FString BurstMark(double Az);
+ static double BurstNoon(double Clock){const double Day=FMath::FloorToDouble(Clock/86400.)*86400.;return Clock<Day+12*3600.?Day+12*3600.:Day+36*3600.;}
  // What the dash clock shows: the game's own, or forty minutes ahead after a passing, until the morning.
  static FString DashClock(const US47Main* M,const FString& Usual);
  double DashAhead() const;
@@ -404,12 +415,15 @@ private:
  struct FSay{FString Text;double In=0;float Secs=6;};
  TArray<FSay> Says;
  TArray<TUniquePtr<FProp>> Props;
+ // HOOF-PRINTS-20261115: the cattle ring's hoof prints where the cast hook points (S47HoofPrints.h; not saved: laid from the site)
+ FS47HoofPrintCards Hooves;
+ bool CattleHoofAt(const FSite& S,const FVector& At,FVector& Out,bool& bHard) const;
  // The passing over the truck, and the truck's electrics while it is over them.
  double DimLeft=0;bool bDimmed=false;
  // The counter.
  // D45-20261110: no tick debt any more (the counts are a Poisson process, S47Hap::PoissonCount): GmMeter is the dial's own count rate,
  // counts a second through its time constant, and bGmRoar whether the dense loop of counts is playing where it pegs.
- float Dose=0,Needle=0;double GmMeter=0,GeigerUpFor=0,GeigerNoteIn=0,GeigerReadFor=0; /* GeigerReadFor: EVIDENCE-DOSSIER slice 2, seconds out and near what came */ bool bGeigerUp=false,bGeigerHeld=false,bDevGeiger=false,bGeigerAway=false,bGmRoar=false;
+ float Dose=0,Needle=0;double GmMeter=0,GeigerUpFor=0,GeigerNoteIn=0,GeigerReadFor=0; /* GeigerReadFor: EVIDENCE-DOSSIER slice 2, seconds out and near what came */ bool bGeigerUp=false,bGeigerHeld=false,bDevGeiger=false,bGeigerAway=false,bGmRoar=false;int32 GeigerLevel=0,GeigerSaid=0; /* TEXT-CALM-20261115: the level the counter reads (S47TickText::CounterLevel) and the one last said */
  TSet<FString> GeigerNoted;
  FS47GeigerSurvey Survey;int32 TakenSeen=-1;bool bSleeveSaid=false; // GEIGER-USE-20261114 (bSleeveSaid: the sleeve has lifted the counter once this taking; TakenSeen: FS47FreeformSession::TimesTaken last seen; -1 not yet)
  // ---- the night ----

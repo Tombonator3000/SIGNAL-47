@@ -19,6 +19,21 @@ class SVerticalBox;
 namespace S47Style
 {
 	FSlateFontInfo Font(const TCHAR* File, float Px);
+	// UI-TV-20261115 (game-ui-ux): every screen font goes through TextPx: the player's text size
+	// (Settings > Accessibility > Text size, 100/125/150/200 %) and a floor, 18 px at 1080p on a
+	// computer, 26 px while the controller is in use (the TV across the room). FontRaw and an
+	// FFixedText scope leave a font as asked: text painted into the world's textures (the dash, the
+	// CRTs, a printed sheet) and on drawn, zoomed surfaces (the case board, the maps).
+	FSlateFontInfo FontRaw(const TCHAR* File, float Px);
+	float UiScale();                      // 1, 1.25, 1.5 or 2
+	void SetUiScale(float Scale);         // snapped to the four steps
+	float TextFloor();                    // 18, or 26 with the controller
+	float TextPx(float Px);               // Px as it is drawn now
+	float TextPx(float Px, float Scale, bool bPad); // the same, given the state (the tests)
+	// the HUD's distance from the screen's edges, a share of the short side (0 to .05; TV title safe is .05)
+	float ScreenEdge();
+	void SetScreenEdge(float Frac);
+	struct FFixedText { FFixedText(); ~FFixedText(); FFixedText(const FFixedText&) = delete; FFixedText& operator=(const FFixedText&) = delete; };
 	FSlateFontInfo Mono(float Px);
 	FSlateFontInfo Body(float Px);    // Special Elite: the web version's --type (body text, toasts, papers)
 	FSlateFontInfo Hand(float Px);    // Reenie Beanie: --hand (handwriting, notebook, pencil)
@@ -89,7 +104,7 @@ private:
 	// beside a caption, small in the corner)
 	// UI-20261112 (Tom): GoSecs: how long it takes to go (a thought longer, as it drifts off); Way: the way a thought drifts as it
 	// goes, degrees (S47Thoughts::DriftAngle), a new one each time (LastWay: the last one given)
-	struct FToast { FString Text, Who, Line; int32 Id = 0; bool bHint = false, bCorner = false, bThought = false; float In = 0.f, Out = -1.f, GoSecs = 0.6f, Way = 0.f; };
+	struct FToast { FString Text, Who, Line; int32 Id = 0, Slot = 0; bool bHint = false, bCorner = false, bThought = false; float In = 0.f, Out = -1.f, GoSecs = 0.6f, Way = 0.f; };
 	TArray<TSharedRef<FToast>> Toasts;
 	TSharedPtr<SVerticalBox> ToastBox, CornerBox, ThoughtBox;
 	double LastWay = 200.;
@@ -143,6 +158,7 @@ private:
 	void ShowSlip();
 	bool Playing() const;
 	bool ModalOpen() const;
+	static FVector2f EdgeInset(const FGeometry& G); // UI-TV-20261115: Settings > Picture > Screen edge, in G's units
 };
 
 namespace S47WidgetInput { bool SelfTest(TArray<FString>& Lines); }

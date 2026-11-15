@@ -127,9 +127,24 @@
 #include "SS47Notebook.h"
 #include "SS47SaveMenu.h"
 #include "SS47Screens.h"
+#include "SS47Settings.h"
+#include "SS47Widgets.h"
 #include "Sound/SoundBase.h"
 
 DEFINE_LOG_CATEGORY_STATIC(LogS47Flow, Log, All);
+
+// UI-TV-20261115 (game-ui-ux): the text size and the HUD's screen edge from the store, into S47Style (every font, the HUD).
+// A store from before the text size reads Large text as 150 %.
+namespace S47FlowUiPrefs
+{
+	static void Load(const S47J::FObj& Store, bool bLargeText, float& OutScale, float& OutEdge)
+	{
+		S47Style::SetUiScale(float(S47J::Num(Store, TEXT("uiScale"), bLargeText ? 1.5 : 1.0)));
+		S47Style::SetScreenEdge(float(S47J::Num(Store, TEXT("screenEdge"), 0.0)));
+		OutScale = S47Style::UiScale();
+		OutEdge = S47Style::ScreenEdge();
+	}
+}
 
 using EMode = US47Main::EMode;
 
@@ -192,6 +207,25 @@ namespace
 		return false;
 	}
 	bool SmokeTest() { return FParse::Param(FCommandLine::Get(), TEXT("S47SmokeTest")); }
+
+	// MERGEGATE-BATCH-E-20261115: an automated run (any -S47...Test, -S47GraphicsReview=, -S47ShotStills=, -S47SmokeTest):
+	// the window losing the focus (someone using the computer, a stream started) must not pause it, or the run stands still
+	bool AutomatedRun()
+	{
+		static const bool bAutomated = []
+		{
+			const TCHAR* S = FCommandLine::Get();
+			FString Tok;
+			while (FParse::Token(S, Tok, false))
+			{
+				if (!Tok.StartsWith(TEXT("-S47"))) continue;
+				const FString Name = Tok.Left(Tok.Find(TEXT("=")) == INDEX_NONE ? Tok.Len() : Tok.Find(TEXT("=")));
+				if (Name.EndsWith(TEXT("Test")) || Name == TEXT("-S47GraphicsReview") || Name == TEXT("-S47ShotStills")) return true;
+			}
+			return false;
+		}();
+		return bAutomated;
+	}
 
 	// SAVE-SARO-20261108 / M7-E: a Freeform case that could be saved at all (not a developer run, not a contact, whose own words come
 	// first) and the player not inside SARO: nothing but the departure is filed (S47SaroSave::StationBlock)
@@ -327,6 +361,7 @@ void US47Flow::Init(US47Main* InM)
 	BaseFov = float(S47J::Num(Store, TEXT("fov"), 70));
 	bLargeText = S47J::Bool(Store, TEXT("largeText"), false);
 	if (M->UI) M->UI->bLargeText = bLargeText;
+	S47FlowUiPrefs::Load(Store, bLargeText, UiScale, ScreenEdge); // UI-TV-20261115
 	bCalmFlash = S47J::Bool(Store, TEXT("calmFlash"), false);
 	bStillShots = S47J::Bool(Store, TEXT("stillShots"), false);
 	bHeadMotion = S47J::Bool(Store, TEXT("headMotion"), true);
@@ -822,7 +857,9 @@ void US47Flow::ShowTitle()
 	// Quit: the desktop's way out
 	O.OnDev = [this] { OpenDev(); };
 	// DEV TOY (Tom 15 Nov): the wave shooter from the title, the same entry as F10 but in a Freeform test run (case 0, never saved)
+#if !UE_BUILD_SHIPPING // UI-TV-20261115: no DEV line in a Shipping build
 	O.OnDevWaves = [this] { DevRelaunch(TEXT("-S47Freeform -S47DevWaves=play")); };
+#endif
 	O.OnQuit = [this] { UKismetSystemLibrary::QuitGame(M->Hud, M->Hud ? M->Hud->GetOwningPlayerController() : nullptr, EQuitPreference::Quit, false); };
 	FString Version;
 	if (!GConfig->GetString(TEXT("/Script/EngineSettings.GeneralProjectSettings"), TEXT("ProjectVersion"), Version, GGameIni)) GConfig->GetString(TEXT("/Script/EngineSettings.GeneralProjectSettings"), TEXT("ProjectVersion"), Version, GEngineIni);
@@ -1724,6 +1761,11 @@ FS47PauseOpts US47Flow::Settings()
 	O.OnFov = [this](float V) { BaseFov = V; StoreSet(TEXT("fov"), double(V)); ApplyLook(); };
 	O.bLargeText = bLargeText;
 	O.OnLargeText = [this](bool V) { bLargeText = V; M->UI->bLargeText = V; StoreSet(TEXT("largeText"), V); };
+	// UI-TV-20261115: the text size (every screen font, S47Style::TextPx) and the HUD's screen edge, at once and kept
+	O.UiScale = FMath::RoundToInt32(UiScale * 100.f);
+	O.OnUiScale = [this](int32 Pct) { S47Style::SetUiScale(Pct / 100.f); UiScale = S47Style::UiScale(); StoreSet(TEXT("uiScale"), double(UiScale)); };
+	O.ScreenEdge = ScreenEdge;
+	O.OnScreenEdge = [this](float V) { S47Style::SetScreenEdge(V); ScreenEdge = S47Style::ScreenEdge(); StoreSet(TEXT("screenEdge"), double(ScreenEdge)); };
 	O.bCalmFlash = bCalmFlash;
 	O.OnCalmFlash = [this](bool V) { bCalmFlash = V; ApplyPicture(Picture, false); StoreSet(TEXT("calmFlash"), V); };
 	O.bStillShots = bStillShots;
@@ -1838,8 +1880,11 @@ void US47Flow::ApplyVolume()
 void US47Flow::Activation(bool bActive)
 {
 	// main.ts: the tab put away (a phone may close it in the background) or the pointer lock lost:
-	// save, and pause. (Not in the automated runs, where the window may never have the focus.)
-	if (bActive || !M || M->Mode != EMode::Play || SmokeTest()) return;
+	// save, and pause. (Not in the automated runs, where the window may never have the focus, or loses it to
+	// whoever uses the computer meanwhile: AutomatedRun.)
+	if (bActive || !M || M->Mode != EMode::Play) return;
+	if (SmokeTest() || AutomatedRun()) { UE_LOG(LogS47Flow, Display, TEXT("S47: window lost the focus; no pause in an automated run")); return; }
+	UE_LOG(LogS47Flow, Display, TEXT("S47: window lost the focus: autosave and pause"));
 	// M7-E: away from SARO it only pauses; the routine autosave waits until the player is back inside
 	if (!AwayFromSaro(M, CaseId, bDevRun)) AutosaveNow();
 	if (!M->bPausedByMenu) OpenPause();
@@ -2617,6 +2662,12 @@ FS47NbExtras US47Flow::NotebookExtras() const
 					if (!S47Script::LintText(W.Title).IsEmpty()) continue;
 					FS47NbNowLine N; N.Group = Kinds[K]; N.Rank = 2; N.Text = N.What = W.Title; N.Why = W.NextAction; N.Item = N.Key = W.Id; N.Tag = TEXT("STATION / until 08:00 / allowance"); X.Now.Add(N);
 				}
+				// PLAYTEST-D74-20261115 (Tom: «Hvor er logger?»): once the logger is authorized and until its first issue, where it is had.
+				if (M->Freeform->Field && M->Freeform->Field->LoggerAccess() && !M->Freeform->Field->FieldLogger().bLoanIssued)
+				{
+					FS47NbNowLine N; N.Group = Kinds[K]; N.Rank = 2; N.Text = N.What = S47Holdings::LoggerIssueLine(); N.Why = S47Holdings::LoggerIssueWhy();
+					N.Key = TEXT("logger:issue"); N.Tag = TEXT("EAST WING / CALIBRATION / REPAIR"); X.Now.Add(N);
+				}
 			}
 			for (const S47TonightNote::FLine& L : Note.Lines) if (L.Mark == EMark::Done) Add(TEXT("done"), L);
 			for (const S47TonightNote::FLine& L : Note.Matters) Add(TEXT("matter:") + L.Matter, L);
@@ -2882,6 +2933,13 @@ TArray<FS47KitItem> US47Flow::KitItems() const
 	const auto F = Ses.Field;
 	Put(TEXT("budget"), { TEXT("Operating budget"), TEXT("Available funds and outstanding station advance. Register completed work and eligible photographs at OPS; repayments are deducted from earnings."), FString::Printf(TEXT("$%d available / $%d advance"), Ses.Budget(), Ses.Debt()), FString(), FString() });
 	// GEIGER-USE-20261114: the counter once it is built at the bench (its tube offer is parts, kept at SARO until then)
+	// PLAYTEST-D74-20261115 (Tom: «Hvor er logger?»): the field logger, once authorized, said where it is
+	if (F->LoggerAccess())
+	{
+		const FS47FieldLogger& Lg = F->FieldLogger();
+		Put(TEXT("fieldlogger"), { TEXT("Field logger"), S47Holdings::LoggerIssueWhy(), S47Holdings::LoggerState(Lg.bLoanIssued, Lg.bCheckedOut, Lg.Site >= 0), FString(), FString() },
+			!Lg.bLoanIssued, Lg.bCheckedOut && Lg.Site < 0 ? EWhere::OnMe : EWhere::Saro);
+	}
 	const bool bCounter = F->Workshop().IsBuilt(TEXT("geiger"));
 	if (bCounter) Put(TEXT("geiger"), { TEXT("Geiger counter"), TEXT("Built at the CALIBRATION / REPAIR bench: the tube, a recorder housing, a lead and a dry cell. Held up out on the land it ticks; over burned or pressed ground it ticks faster. A reading, never an answer."), FString(), FString(), FString() }, bOut);
 	// M7: the gear bought for the truck, the field and the station (FS47Openings), each where it is kept
@@ -3046,6 +3104,48 @@ bool US47Flow::SelfTest(TArray<FString>& Out)
 		Key(EKeys::Gamepad_FaceButton_Right);
 		Key(EKeys::Gamepad_DPad_Up); Key(EKeys::Gamepad_FaceButton_Bottom);
 		Check(TEXT("quit warning supports Xbox cancellation and confirmation"), Cancelled == 3 && Left == 1);
+	}
+	// UI-TV-20261115: the text floor at each size with and without the controller; the screen edge set in Settings, kept and read back
+	{
+		Check(TEXT("text floor 18 px on a computer"), S47Style::TextPx(12.f, 1.f, false) == 18.f && S47Style::TextPx(24.f, 1.f, false) == 24.f);
+		Check(TEXT("text floor 26 px with the controller"), S47Style::TextPx(18.f, 1.f, true) == 26.f && S47Style::TextPx(30.f, 1.f, true) == 30.f);
+		Check(TEXT("text size scales above the floor"), S47Style::TextPx(20.f, 1.25f, false) == 25.f && S47Style::TextPx(20.f, 1.5f, false) == 30.f
+			&& S47Style::TextPx(20.f, 2.f, true) == 40.f && S47Style::TextPx(10.f, 2.f, true) == 26.f && S47Style::TextPx(10.f, 1.5f, false) == 18.f);
+		const float OldScale = S47Style::UiScale(), OldEdge = S47Style::ScreenEdge();
+		S47Style::SetUiScale(1.4f);
+		Check(TEXT("text size snaps to 100/125/150/200 %"), S47Style::UiScale() == 1.5f, FString::SanitizeFloat(S47Style::UiScale()));
+		S47Style::SetUiScale(2.f);
+		{
+			const S47Style::FFixedText Fixed;
+			Check(TEXT("text painted into a texture keeps its size"), S47Style::TextPx(12.f) == 12.f);
+		}
+		Check(TEXT("screen fonts get the text size and the floor"), S47Style::TextPx(12.f) >= 24.f
+			&& FMath::IsNearlyEqual(S47Style::Mono(20.f).Size, S47Style::FontRaw(TEXT("VT323-Regular.ttf"), 40.f).Size)
+			&& FMath::IsNearlyEqual(S47Theme::Term(20.f).Size, S47Style::FontRaw(TEXT("VT323-Regular.ttf"), 20.f * S47Theme::U * 2.f).Size));
+		S47J::FObj UiStore = MakeShared<FJsonObject>();
+		const TSharedRef<FS47PauseOpts> Opts = MakeShared<FS47PauseOpts>();
+		Opts->OnScreenEdge = [&UiStore](float V) { S47Style::SetScreenEdge(V); UiStore->SetNumberField(TEXT("screenEdge"), S47Style::ScreenEdge()); };
+		Opts->OnUiScale = [&UiStore](int32 Pct) { S47Style::SetUiScale(Pct / 100.f); UiStore->SetNumberField(TEXT("uiScale"), S47Style::UiScale()); };
+		{
+			const TSharedRef<SS47Settings> Panel = SNew(SS47Settings).Opts(Opts).Tab(TEXT("picture"));
+			auto Press = [&Panel](const FKey& K) { Panel->OnKeyDown(FGeometry(), FKeyEvent(K, FModifierKeysState(), 0, false, 0, 0)); };
+			for (int32 I = 0; I < 60 && Panel->SelectedRowLabel() != TEXT("Screen edge"); ++I) Press(EKeys::Down);
+			const bool bFound = Panel->SelectedRowLabel() == TEXT("Screen edge");
+			Press(EKeys::Right); Press(EKeys::Right); Press(EKeys::Right);
+			float Scale = 0.f, Edge = 0.f;
+			S47FlowUiPrefs::Load(S47J::Read(S47J::Write(UiStore)), false, Scale, Edge);
+			Check(TEXT("Settings > Picture > Screen edge is kept in the store and read back"), bFound && FMath::IsNearlyEqual(Edge, .03f) && FMath::IsNearlyEqual(Opts->ScreenEdge, .03f) && Scale == 1.f,
+				FString::Printf(TEXT("found=%d edge=%.3f scale=%.2f"), bFound ? 1 : 0, Edge, Scale));
+		}
+		UiStore->SetNumberField(TEXT("screenEdge"), .2);
+		UiStore->SetNumberField(TEXT("uiScale"), 2.);
+		float Scale = 0.f, Edge = 0.f;
+		S47FlowUiPrefs::Load(UiStore, false, Scale, Edge);
+		Check(TEXT("screen edge is held to 5 % and a stored text size comes back"), FMath::IsNearlyEqual(Edge, .05f) && Scale == 2.f);
+		S47FlowUiPrefs::Load(MakeShared<FJsonObject>(), true, Scale, Edge);
+		Check(TEXT("an old store's Large text reads as 150 %"), Scale == 1.5f && Edge == 0.f);
+		S47Style::SetUiScale(OldScale);
+		S47Style::SetScreenEdge(OldEdge);
 	}
 	Check(TEXT("played 0"), S47Css::Played(0) == TEXT("under a minute"));
 	Check(TEXT("played 59"), S47Css::Played(59) == TEXT("under a minute"));

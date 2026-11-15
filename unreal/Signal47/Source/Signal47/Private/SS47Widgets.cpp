@@ -61,7 +61,33 @@
 
 namespace S47Style
 {
-	FSlateFontInfo Font(const TCHAR* File, float Px)
+	namespace
+	{
+		float GUiScale = 1.f, GScreenEdge = 0.f;
+		int32 GFixedText = 0;
+	}
+	float UiScale() { return GUiScale; }
+	void SetUiScale(float Scale)
+	{
+		static const float Steps[] = { 1.f, 1.25f, 1.5f, 2.f };
+		float Best = 1.f;
+		for (const float S : Steps) if (FMath::Abs(S - Scale) < FMath::Abs(Best - Scale)) Best = S;
+		GUiScale = FMath::IsFinite(Scale) ? Best : 1.f;
+	}
+	float TextFloor() { return S47Gamepad::UsingGamepad() ? 26.f : 18.f; }
+	float TextPx(float Px, float Scale, bool bPad)
+	{
+		if (!(Px > 0.f)) return Px;
+		return FMath::Max(Px * Scale, bPad ? 26.f : 18.f);
+	}
+	float TextPx(float Px) { return GFixedText > 0 ? Px : TextPx(Px, GUiScale, S47Gamepad::UsingGamepad()); }
+	float ScreenEdge() { return GScreenEdge; }
+	void SetScreenEdge(float Frac) { GScreenEdge = FMath::IsFinite(Frac) ? FMath::Clamp(Frac, 0.f, .05f) : 0.f; }
+	FFixedText::FFixedText() { ++GFixedText; }
+	FFixedText::~FFixedText() { --GFixedText; }
+
+	FSlateFontInfo Font(const TCHAR* File, float Px) { return FontRaw(File, TextPx(Px)); }
+	FSlateFontInfo FontRaw(const TCHAR* File, float Px)
 	{
 		static TMap<FString, TSharedPtr<FStandaloneCompositeFont>> Cache;
 		FString Path = FPaths::ConvertRelativePathToFull(FPaths::ProjectContentDir() / TEXT("Fonts") / File);
@@ -311,6 +337,12 @@ namespace
 }
 
 bool SS47Hud::Playing() const { const US47Main* M = Main(); return !M || M->Mode == US47Main::EMode::Play; }
+FVector2f SS47Hud::EdgeInset(const FGeometry& G)
+{
+	const FVector2f S = FVector2f(G.GetLocalSize());
+	const float In = FMath::Max(0.f, FMath::Min(S.X, S.Y)) * S47Style::ScreenEdge();
+	return FVector2f(In, In);
+}
 bool SS47Hud::ModalOpen() const { const US47Main* M = Main(); return M && M->UI && M->UI->Modal(); }
 // TASKS-TEN-20261113 (change 1): a scene that holds the game (the director's shot, the wave shooter, a recovery) hides the resting card too
 bool SS47Hud::NoteHeld() const
@@ -416,6 +448,8 @@ void SS47Hud::Construct(const FArguments& InArgs)
 	ChildSlot
 	[
 		SNew(SBox).Visibility_Lambda([]{return SS47ScreenView::AnyWorldScreenActive()?EVisibility::Collapsed:EVisibility::SelfHitTestInvisible;})
+		// UI-TV-20261115: Settings > Picture > Screen edge moves the HUD's words in from the edges (a TV that crops its picture)
+		.Padding(TAttribute<FMargin>::CreateLambda([this] { const FVector2f In = EdgeInset(GetCachedGeometry()); return FMargin(In.X, In.Y); }))
 		[
 		SNew(SOverlay)
 		+ SOverlay::Slot().HAlign(HAlign_Left).VAlign(VAlign_Top).Padding(P(34), P(30), 0, 0)[Note]
@@ -505,12 +539,13 @@ void SS47Hud::SyncToasts()
 	using FQ = FS47MessageQueue;
 	const bool bCaption = Queue.Showing(FQ::ELane::Speech) != nullptr;
 	bool bChanged = false;
-	for (const FQ::ELane Lane : { FQ::ELane::Speech, FQ::ELane::Hint })
+	// TEXT-CALM-20261115: the caption's slot and the short lane's two (FS47MessageQueue::Slots)
+	for (int32 Slot = 0; Slot < FQ::Slots; ++Slot)
 	{
-		const FQ::FItem* Shown = Queue.Showing(Lane);
-		const bool bHint = Lane == FQ::ELane::Hint;
+		const FQ::FItem* Shown = Queue.ShowingSlot(Slot);
+		const bool bHint = FQ::LaneOfSlot(Slot) == FQ::ELane::Hint;
 		TSharedPtr<FToast> Live;
-		for (const TSharedRef<FToast>& X : Toasts) if (X->Out < 0.f && X->bHint == bHint) Live = X;
+		for (const TSharedRef<FToast>& X : Toasts) if (X->Out < 0.f && X->Slot == Slot) Live = X;
 		if (Live.IsValid() && (!Shown || Shown->Id != Live->Id)) { Live->Out = 0.f; Live.Reset(); bChanged = true; }
 		if (Shown && !Live.IsValid())
 		{
@@ -518,6 +553,7 @@ void SS47Hud::SyncToasts()
 			T->Text = Shown->Text;
 			T->Id = Shown->Id;
 			T->bHint = bHint;
+			T->Slot = Slot;
 			T->bCorner = bHint && bCaption;
 			// the speaker over the line; a plain line is stamped with the clock it came at
 			S47Game::SplitCaption(Shown->Text, T->Who, T->Line);
@@ -1145,10 +1181,14 @@ int32 SS47Hud::OnPaint(const FPaintArgs& Args, const FGeometry& G, const FSlateR
 	// the strain's edge goes in first, under the objective, the watch and the captions
 	if (Playing() && !ModalOpen()) PaintEdge(G, Out, Layer);
 	int32 Top = SCompoundWidget::OnPaint(Args, G, Cull, Out, Layer, Style, bParentEnabled);
+	// UI-TV-20261115: the clock, the gauges and the place card inside the player's screen edge (the fade, the viewfinder and
+	// the strain's edge keep the whole screen)
+	const FVector2f EdgeIn = EdgeInset(G);
+	const FGeometry Safe = EdgeIn.IsNearlyZero() ? G : G.MakeChild(FVector2f(G.GetLocalSize()) - EdgeIn * 2.f, FSlateLayoutTransform(EdgeIn));
 	// HUD-D-20261109: the segment clock, where the watch's panel was (gone with the HUD while a screen in the world is in use)
 	if (!SS47ScreenView::AnyWorldScreenActive())
 	{
-		PaintClock(G, Out, Top + 1);
+		PaintClock(Safe, Out, Top + 1);
 		Top += 3;
 	}
 	if (Vf.bOn)
@@ -1188,13 +1228,13 @@ int32 SS47Hud::OnPaint(const FPaintArgs& Args, const FGeometry& G, const FSlateR
 	}
 	if (Gauges.BatteryA > 0.f || Gauges.RadioA > 0.f || (Gauges.bShown && Gauges.FiledT >= 0.f))
 	{
-		PaintGauges(G, Out, Top + 2);
+		PaintGauges(Safe, Out, Top + 2);
 		Top += 2;
 	}
 	// UI-20261112 (Tom): the location card, bottom left, under the shutter and the fade
 	if (PlaceCard.T >= 0 && Playing() && !ModalOpen() && !Vf.bOn && !SS47ScreenView::AnyWorldScreenActive())
 	{
-		PaintPlaceCard(G, Out, Top + 1);
+		PaintPlaceCard(Safe, Out, Top + 1);
 		Top += 2;
 	}
 	if (FlashT > 0.f)

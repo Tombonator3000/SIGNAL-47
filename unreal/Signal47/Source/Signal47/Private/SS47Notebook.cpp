@@ -113,7 +113,7 @@ namespace
 	{
 		using namespace S47Game;
 		TSharedRef<SVerticalBox> B = SNew(SVerticalBox)
-			+ SVerticalBox::Slot().AutoHeight()[SNew(SBox).HeightOverride(P(56))[SNew(STextBlock).Text(FText::FromString(Title)).Font(Hand(52)).ColorAndOpacity(InkBlue())]];
+			+ SVerticalBox::Slot().AutoHeight()[SNew(SBox).MinDesiredHeight(P(56))[SNew(STextBlock).Text(FText::FromString(Title)).Font(Hand(52)).ColorAndOpacity(InkBlue())]];
 		if (!Line.IsEmpty()) B->AddSlot().AutoHeight().Padding(P(2), 0, 0, 0)[SNew(STextBlock).Text(FText::FromString(Line)).Font(Term(16, 1)).AutoWrapText(true).ColorAndOpacity(Ph2Red())];
 		return B;
 	}
@@ -1570,7 +1570,7 @@ void SS47Notebook::Build()
 			L->AddSlot().AutoHeight().Padding(0, 0, 0, P(5))[Entry(I, SNew(SHorizontalBox)
 				+ SHorizontalBox::Slot().AutoWidth().VAlign(VAlign_Top).Padding(0, P(9), 0, 0)
 				[
-					SNew(SBox).WidthOverride(P(46))[SNew(STextBlock).Visibility(K.bNow ? EVisibility::Visible : EVisibility::Hidden).Text(FText::FromString(TEXT("NOW"))).Font(Term(15, 2)).ColorAndOpacity(Ph2Red())]
+					SNew(SBox).MinDesiredWidth(P(46))[SNew(STextBlock).Visibility(K.bNow ? EVisibility::Visible : EVisibility::Hidden).Text(FText::FromString(TEXT("NOW"))).Font(Term(15, 2)).ColorAndOpacity(Ph2Red())]
 				]
 				+ SHorizontalBox::Slot().FillWidth(1.f)
 				[
@@ -1743,7 +1743,7 @@ void SS47Notebook::BuildRight()
 		{
 			if (Text.TrimStartAndEnd().IsEmpty()) return;
 			TSharedRef<SHorizontalBox> H = SNew(SHorizontalBox)
-				+ SHorizontalBox::Slot().AutoWidth().Padding(0, P(2), P(10), 0)[SNew(SBox).WidthOverride(P(74))[SNew(STextBlock).Text(FText::FromString(Word)).Font(Term(20, 2)).ColorAndOpacity(StampRed())]]
+				+ SHorizontalBox::Slot().AutoWidth().Padding(0, P(2), P(10), 0)[SNew(SBox).MinDesiredWidth(P(74))[SNew(STextBlock).Text(FText::FromString(Word)).Font(Term(20, 2)).ColorAndOpacity(StampRed())]]
 				+ SHorizontalBox::Slot().FillWidth(1.f)[Typed(Text, bLarge ? 21.f : 18.f)];
 			if (Link) H->AddSlot().AutoWidth().Padding(P(8), P(2), 0, 0)[Click(SNew(STextBlock).Text(FText::FromString(FString::Printf(TEXT("[%s]"), LinkWord))).Font(Term(20, 2)).ColorAndOpacity(InkBlue()), Link)];
 			Pg->AddSlot().AutoHeight().Padding(0, P(10), 0, 0)[H];

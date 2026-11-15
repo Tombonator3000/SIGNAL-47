@@ -28,6 +28,15 @@ public:
  FVector UfoPosition() const { return UfoAt; }
  FVector CarPosition() const { return CarAt; }
  FString PhotoIncidentId() const;
+ // SHERIFF-AFTER-20261115 (Tom 15 November, "Sheriff-bil fulgte UFO, og så stoppet ved veikanten og bare står der"): after the light
+ // is gone the patrol sits on the shoulder a while, roof lights going and a hand lamp over the brush, then drives off slowly to town.
+ // Walk up to it and he says two lines. Where it sat is worth a look until noon (Freeform's NOW row); the town talks of it next day.
+ enum class EAfter : uint8 { None, Waiting, Leaving, Done };
+ EAfter AfterPhase() const { return After; }
+ // The NOW row while the shoulder is worth a look (Freeform, before noon the next day); bDone once the player has looked.
+ bool LookRow(double Now,FString& Row,bool& bDone) const;
+ static const TArray<FString>& SheriffLines(); // every line he can say, for the lint and the tests
+ static FString SheriffSpeaker(){return TEXT("THE SHERIFF");}
  TArray<UStaticMeshComponent*> PhotoParts() const;
  // UE world centimetres, matching the field camera capture coordinates.
  bool PhotoLineClear(const FVector& FromUE,const FVector& AtUE,const UPrimitiveComponent* Subject) const;
@@ -60,4 +69,17 @@ private:
  void Note();
  void Changed() const;
  void Advance(double Dt);
+ // SHERIFF-AFTER-20261115
+ EAfter After=EAfter::None;
+ double Sat=0,SitFor=0,LeaveT=0,Travel=0,Blocked=0,TalkT=-1,ParkX=0,ParkZ=0,CarYaw=0;
+ int32 Talk=0; // 0 not yet, 1 asked, 2 answered
+ bool bAfterLogged=false,bMarkSeen=false;
+ FVector MarkAt=FVector::ZeroVector;double MarkUntil=0;
+ void Park();
+ void AdvanceAfter(double Dt,bool bSeenNow);
+ void StepAfter(double Dt);
+ void EndAfter(const TCHAR* Why);
+ void NoteAfter();
+ void SaveAfter(S47J::FObj& O) const;
+ void LoadAfter(const S47J::FObj& O);
 };

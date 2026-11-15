@@ -234,6 +234,12 @@ void FS47Happenings::TurnFirstArray(bool bFound)
  else if(M->UI)M->UI->Toast(FString::Printf(TEXT("ARRAY / Every antenna on remote is pointed at %03.0f, %.0f up, all the same way. Nobody commanded it. On the printer's strip, one line by itself: %s"),Az,El,*Strip),9);
  F->RecordEvidence(FirstTurnKey,FString::Printf(TEXT("At %s every antenna on remote turned by itself, all together, to about %03.0f degrees and %.0f up%s, and stayed there. Nothing on the command log. The printer ran one line by itself: %s.%s"),
   *At,Az,El,bBurst?TEXT(", the same bearing as the burst off the main beam"):TEXT(""),*Strip,bFound?TEXT(" I found it that way; I did not see it move."):TEXT("")));
+ // BURST-FOLLOW-20261115 (Tom: «Fikk melding all array moved av seg selv, ingenting skjer videre»): what to do with it, said plainly.
+ {
+  FString Place,Title;double BurstAt=0;int32 BurstNight=0;
+  if(BurstLead(F->Clock(),Place,Title,BurstAt,BurstNight))
+   Say(FString::Printf(TEXT("ARRAY / The same bearing as the burst at %s. It points at %s, marked on your map. Drive out and look before noon."),*S47Hap::ClockText(BurstAt),*Title),bFound?1.:15.,9);
+ }
  UE_LOG(LogS47FirstDay,Display,TEXT("S47: first day: %d dishes on remote %s %.0f, %.0f up"),Turned,bFound?TEXT("found at"):TEXT("turn to"),Az,El);
  M->RequestAutosave();
 }
@@ -242,6 +248,9 @@ bool FS47Happenings::FirstDaySelfTest(TArray<FString>& Lines)
 {
  bool OK=true;
  const auto Check=[&](bool B,const FString& Why){OK&=B;Lines.Add(FString::Printf(TEXT("%s first day: %s"),B?TEXT("PASS"):TEXT("FAIL"),*Why));};
+ // BURST-FOLLOW-20261115: the burst's lead lasts until the noon after it (22:58 -> next noon; 01:00 -> that noon), and its mark has words.
+ Check(BurstNoon(3*86400.+82680.)==4*86400.+43200.&&BurstNoon(3*86400.+3600.)==3*86400.+43200.&&BurstMarkKey(2)==TEXT("place_burst_d2")&&S47Hap::Clean(BurstMark(173.))&&BurstMark(173.).Contains(TEXT("353 degrees")),
+  TEXT("the burst's place is worth the drive until the noon after it, with a fresh mark there in plain words"));
  const TArray<FFirstBeat>& Beats=FirstBeats();
  {
   bool bOrder=true,bTier=true,bClock=true;TSet<FString> Seen;double Last=0;

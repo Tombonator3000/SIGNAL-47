@@ -259,5 +259,6 @@ void US47Yard::DrawBus(double Az, int32 Commands, bool bWarn, double T)
 	BusWidget->Commands = Commands;
 	BusWidget->bWarn = bWarn;
 	BusWidget->T = T;
+	const S47Style::FFixedText Fixed; // UI-TV-20261115: a texture, no UI text size
 	Renderer->DrawWidget(Bus, BusWidget.ToSharedRef(), FVector2D(256, 160), 0.f);
 }

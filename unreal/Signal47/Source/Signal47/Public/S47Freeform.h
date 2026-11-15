@@ -12,6 +12,7 @@
 #include "S47FieldPay.h"
 #include "S47FieldSamples.h"
 #include "S47PlasterCast.h"
+#include "S47GreyErrand.h"
 class US47Main;
 class FS47FreeformDirector;
 class FS47FreeformWorld;
@@ -120,6 +121,19 @@ public:
  FString JobNextAction(const FJob& J) const;
  bool EveningGated(const FJob& Job) const;
  FString EveningLine(const FJob& Job) const;
+ // WHY-GREY-20261115 (Tom, d74 playtest 15 November, notes 17 and 31: POINT ARRAY grey at 03:27 with only «in view from 19:00» on the
+ // glass): a grey key or a held job always says why and what can be done now. WindowShut: an evening card held because tonight's
+ // window has shut (not begun before ShutFor; it opens again the next evening), not because it has not opened yet. GateWord: the
+ // held card's state in a few words for the job tables (OPENS 19:20, CLOSED / NEXT EVENING). WorkNow: the job that can be worked
+ // now instead (or the day's own work). PointWhy, RecordWhy, PhotoWhy: why POINT ARRAY, the receiver's recording key and the OPS
+ // photograph registration are grey; empty while they are not.
+ bool WindowShut(const FJob& Job) const;
+ FString GateWord(const FJob& Job) const;
+ FString GateWhy(const FJob& Job) const;
+ FString WorkNow() const;
+ FString PointWhy() const;
+ FString RecordWhy() const;
+ FString PhotoWhy() const;
  FString JobLocation(const FJob& J) const;
  bool ChargeEmergencyFeederFuse();
  bool CanRegisterPhotoEvidence() const;
@@ -339,6 +353,8 @@ public:
  // spoils plaster that has not set; a set cast never lifted is lost after LostAfter, a spoilt row goes with its puddle. RainIn: the
  // first rain in (From, To], -1 none.
  FS47PlasterCasts Casts;
+ // GREY-TRACES-20261115 (S47GreyErrand.h): what the small grey ones left at SARO and until when, saved as "greyTraces" (optional)
+ TArray<S47GreyErrand::FKeptTrace> GreyTraces;
  int32 PlasterInStock() const;
  FString CastRefusal(const S47Cast::FGround& G) const;
  int32 PourCast(const S47Cast::FGround& G,const FString& Area,double RoadX,double RoadZ,FString& Words);
@@ -820,6 +836,16 @@ public:
  int32 ReceiverDuePage() const { return ReceiverDueTab(); }
  // The selected job, tuned and ready, would be an extra-tick take if recorded now (StartAcquisition decides the same way).
  bool AnomalyAhead() const;
+ // Tom 15 Nov: the receiver does not say ANOMALY DETECTED at once. From the moment the condition first holds for a take it shows
+ // ANALYSING for 3 to 5 s (the delay is the take's own, from its id), then ANOMALY DETECTED blinking 0.5 s on / 0.5 s off for
+ // 3.5 s, then steady. Only what the glass and the HUD line show is held back; RECORD, the take and the hints are as before.
+ enum class EAnomalyShow:uint8{None,Analysing,BlinkOn,BlinkOff,Steady};
+ static constexpr double AnomalyBlinkSpan=3.5;
+ static double AnomalyDelay(const FString& JobId);
+ static EAnomalyShow AnomalyShowAt(double Age,double Delay);
+ bool AnomalyCondition(const FJob& J) const; // tuned and ready, or the unusual take on tape before the reel deck has heard it
+ EAnomalyShow AnomalyShow() const; // the current job
+ double AnomalyAgeSeconds() const { return AnomalyAge; }
  // RX-ACQUIRE-SKY-20261113 (-> M3, Tom 13 November): the receiver's ACQUIRE page is a sky chart; the operator steers a reticle to where
  // the antennas' bearings cross and the receiver takes the fix, then TUNE is the frequency search (S47SkyAcquire.h the rule,
  // SS47SkyChart the picture, S47FreeformSky.cpp the session's part). Where the rule is live (a real game; a developer run only
@@ -1003,6 +1029,7 @@ private:
  US47Main* M=nullptr;
  bool bActive=false,bDeadly=false,bDead=false,bPowerFault=false,bAnomaly=false,bOldCalendar=false;
  double SkySag=0,SkySagAll=1,SkyOut=0,SkyDipAt=0,SkyDip=0,SkyDark=0;bool bSkyRode=false;int32 SkyTold=0;
+ bool bLightsBackOwed=false; // POWER-RESTORE-20261115: the station's power came back; the thought waits for the player inside (not saved)
  double SkyFaultUntil=0; // FIX10-10: game clock at which the county restores a lockout left by a passage; 0 = none
  void StepSky(double Dt);
  FString ArchiveNote;
@@ -1046,7 +1073,7 @@ private:
  int32 RousedNight=0; // the last night a rest was really broken: never two running
  bool bTestEvening=false,bTestFirstPulse=false,bTestRules=false;
  // FIELD-SOURCES-20261114 trinn 2: TestFieldPlace's (-1: the world's), and the next walkie tick and the next click under the printer
- int32 TestPlace=-1;double PulseRadioIn=0,PulsePatchIn=0;
+ int32 TestPlace=-1;double PulseRadioIn=0,PulsePatchIn=0;int32 PulseRadioBand=-1;double PulseRadioSaid=1e9; // TEXT-CALM-20261115: the band the walkie last said the ticks in (-1 none), seconds since
  int32 ReviewWeek=0,Carried=0,StandbyTotal=0,LastPay=20;
  // M7 (Tom, 9 November): the week the side money was counted for (1-based), what it has paid that week, and repairs for the next sheet.
  int32 SideWeek=0,SidePaid=0,Repairs=0;
@@ -1251,6 +1278,8 @@ private:
  // Critic 12 Nov: an extra-tick take waiting for its one listen at the deck; and the deck threading the oldest of them when the
  // selected job is not one (OpenAudio, OpenTapePanel).
  void FollowTapeJob();
+ double AnomalyAge=0;FString AnomalyAgeJob;bool bAnomalyBeeped=false; // seconds the anomaly condition has held for this take (not saved)
+ void StepAnomalyReveal(double Dt);
  FString DetectedJob; // the job whose ANOMALY DETECTED was last said aloud (once a take; not saved)
  void SetPanel(TSharedRef<class SWidget> Widget,bool bLive=false,bool bAudio=false);
  // KeysTo (RX-ACQUIRE-SKY-20261113): the widget on the page that has the keys first; none: the page itself, as before.

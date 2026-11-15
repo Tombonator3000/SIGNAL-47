@@ -12,6 +12,7 @@
 #include "Rendering/SlateRenderer.h"
 #include "S47Image.h"
 #include "S47Kit.h"
+#include "SS47Widgets.h"
 #include "Styling/CoreStyle.h"
 #include "Styling/SlateStyle.h"
 #include "Styling/SlateTypes.h"
@@ -48,7 +49,8 @@ namespace S47Theme::Local
 			F->DefaultTypeface.AppendFont(TEXT("Regular"), Path, EFontHinting::Default, EFontLoadingPolicy::LazyLoad);
 		}
 		// (Slate's size is in points at 96 dpi: a CSS pixel is .75 of one)
-		FSlateFontInfo Info(F, Px * U * 0.75f, TEXT("Regular"));
+		// UI-TV-20261115: the player's text size and the floor (S47Style::TextPx), in Slate units
+		FSlateFontInfo Info(F, S47Style::TextPx(Px * U) * 0.75f, TEXT("Regular"));
 		// (Slate's tracking is in thousandths of the size in points, not of the em in pixels)
 		Info.LetterSpacing = Px > 0.f ? FMath::RoundToInt32(Spacing / (Px * 0.75f) * 1000.f) : 0;
 		return Info;
@@ -646,7 +648,7 @@ void SS47Row::Construct(const FArguments& InArgs)
 	OnClick = InArgs._OnClick;
 	ChildSlot
 	[
-		SNew(SBox).HeightOverride(InArgs._Height * U)
+		SNew(SBox).MinDesiredHeight(InArgs._Height * U) // UI-TV-20261115: grows with the text size
 		[
 			SNew(SHorizontalBox)
 			+ SHorizontalBox::Slot().FillWidth(1.f).VAlign(VAlign_Center).Padding((3 + 18) * U, 0, 12 * U, 0)
@@ -720,7 +722,7 @@ TSharedRef<SWidget> S47Theme::Segments(TAttribute<float> Frac, TAttribute<FStrin
 		+ SHorizontalBox::Slot().AutoWidth().VAlign(VAlign_Center)[SNew(Local::SS47Segs).Frac(Frac).Usable(Usable).OnSet(OnSet)]
 		+ SHorizontalBox::Slot().AutoWidth().VAlign(VAlign_Center).Padding(12 * U, 0, 0, 0)
 		[
-			SNew(SBox).WidthOverride(64 * U).HAlign(HAlign_Right)
+			SNew(SBox).MinDesiredWidth(64 * U).HAlign(HAlign_Right)
 			[
 				SNew(STextBlock).Text_Lambda([Value] { return FText::FromString(Value.Get(FString())); }).Font(Term(30, 1)).ColorAndOpacity(Amber())
 			]

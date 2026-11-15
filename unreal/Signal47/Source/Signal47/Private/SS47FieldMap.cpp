@@ -9,6 +9,7 @@
 #include "S47TownSites.h"
 #include "S47FarmWorld.h"
 #include "S47Freeform.h"
+#include "S47FreeformDirector.h"
 #include "S47Geo.h"
 #include "S47Main.h"
 #include "S47OpenLand.h"
@@ -496,10 +497,10 @@ namespace S47FieldMapLocal
 		}
 	};
 
-	FSlateFontInfo Printed(float Px) { return S47Style::Display(Px); }
+	FSlateFontInfo Printed(float Px) { return S47Style::FontRaw(TEXT("Oswald-Regular.ttf"), Px); } // drawn on the zoomed map: no UI text size
 	FSlateFontInfo Small(float Px) { return FCoreStyle::GetDefaultFontStyle("Regular", int32(Px)); }
 	FSlateFontInfo Italic(float Px) { return FCoreStyle::GetDefaultFontStyle("Italic", int32(Px)); }
-	FSlateFontInfo Pencil(float Px) { return S47Style::Hand(Px); }
+	FSlateFontInfo Pencil(float Px) { return S47Style::FontRaw(TEXT("ReenieBeanie-Regular.ttf"), Px); }
 
 	// Where a line from the middle of the frame towards P leaves it (inset): the edge arrow for one off the sheet.
 	FVector2D EdgeToward(const FVector2D& Page, double Inset)
@@ -616,6 +617,10 @@ void S47FieldMap::GatherJobs(US47Main* M, FS47MapView& V)
 					Write(FString(TEXT("mend:")) + Goal->Junction, TEXT("saro"), M->Web->DishX(I), M->Web->DishZ(I), Mend);
 					break;
 				}
+	// BURST-FOLLOW-20261115 (Tom: «Når det kommer noe man skal ut i feltet for, må det gis klar beskjed og stå på NOW-lista»): lights
+	// reported at a place (NOW: «Reported: lights at ...») are written in at that place until they have been looked at.
+	if (Fs.Director && Fs.EventPlaces && !Fs.Director->ReportDone())
+		if (const FS47EventPlace* Lit = Fs.EventPlaces->Find(Fs.Director->ReportedPlace())) Put(TEXT("reported"), Lit->X, Lit->Z, TEXT("reported: look here"));
 	// The feeder, when the station's power is off.
 	if (Fs.PowerFault() && Fs.EventPlaces)
 		if (const FS47EventPlace* Feeder = Fs.EventPlaces->Find(TEXT("feeder"))) Put(TEXT("feeder"), Feeder->EntryX, Feeder->EntryZ, TEXT("fix the feeder"));
@@ -675,9 +680,19 @@ void S47FieldMap::GatherJobs(US47Main* M, FS47MapView& V)
 		const FVector At = Fs.Field->InteractionPoint(TEXT("ff:logger-device"));
 		Write(TEXT("logger"), TEXT("saro"), At.X, At.Z, Fs.Field->FieldLogger().bRecording ? TEXT("logger recording") : TEXT("logger: fetch it"));
 	}
+	// LOGGER-KISS-20261115 (Tom: «Hvordan sette ut logger??»): the two SARO field posts, a small mark each, while the logger is the
+	// player's to set out; the one it stands at is the logger's own mark above. Never struck through as done (Hold "post:").
+	if (Fs.Field && Fs.Field->LoggerAccess())
+		for (int32 Post = 0; Post < 2; ++Post)
+		{
+			if (Fs.Field->FieldLogger().Site == Post) continue;
+			const FVector At = Fs.Field->InteractionPoint(Post == 0 ? TEXT("ff:logger-a") : TEXT("ff:logger-b"));
+			Write(FString::Printf(TEXT("post:%d"), Post), TEXT("saro"), At.X, At.Z, FString::Printf(TEXT("field post %d"), Post + 1));
+		}
 	S47FieldMapLocal::FJobLedger& Kept = S47FieldMapLocal::Ledger();
 	TArray<FString> Hold;
 	if (Fs.Round && Fs.Round->TaskLine().IsEmpty() && !Fs.Round->DoneToday()) Hold.Add(TEXT("round:"));
+	Hold.Add(TEXT("post:"));
 	if (Fs.Jobs().ContainsByPredicate([](const FS47FreeformSession::FJob& J) { return J.Stage != FS47FreeformSession::EJobStage::Filed && !J.bDuplicateRejected && J.CaseTest < 0; })) Hold.Add(TEXT("ops"));
 	S47FieldMapLocal::Settle(Kept, Fs.Seed(), Fs.Day(), Now, Hold);
 	for (const TPair<FString, FS47MapJob>& Done : Kept.Done) S47FieldMapLocal::AddDone(V, Done.Value);

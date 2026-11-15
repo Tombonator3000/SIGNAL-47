@@ -310,7 +310,7 @@ namespace
   {TEXT("Animals"),TEXT("People"),TEXT("Unaccounted")},
   {{TEXT("Trip camera overnight"),EC::FieldWork,TEXT("Build the trip camera at the workshop on the east wing bench. Leave it out on the land where the last record was kept, and read it in the morning. What its frames show is the result."),TEXT("the ground lit, or a shape on the frames"),TEXT("nothing on the frames but what lives out here")},
    {TEXT("Magnetometer and the survey"),EC::FieldWork,TEXT("Order the magnetometer from the Western Surplus catalog at the mailbox, take it to a place out on the land and read it there. OPS sets the reading against the county survey sheet for that ground."),TEXT("a reading off the survey sheet"),TEXT("the reading the survey sheet gives")},
-   {TEXT("Field logger that night"),EC::FieldWork,TEXT("Take the loan field logger from the east wing, run it at the array through a full window at night, then bring its tape back. OPS sets the tape against that night out on the land."),TEXT("a carrier on the tape that night"),TEXT("the tape quiet that night"),TEXT("access.fieldlogger")}},
+   {TEXT("Field logger that night"),EC::FieldWork,TEXT("Take the field logger at CALIBRATION / REPAIR in the east wing. Set it at a field post marked on your map at night; it records a full window by itself. Fetch it and lay it on the bench. OPS sets the tape against that night out on the land."),TEXT("a carrier on the tape that night"),TEXT("the tape quiet that night"),TEXT("access.fieldlogger")}},
   // Camera, Needle, Logger (present = Yes)
   {{false,false,false},  // animals and weather: nothing strange on the frames, no iron left on the ground, nothing on the air
    {false,true,true},    // people: no lit ground, but iron dropped or dragged (wire, tools, a vehicle), and a set or an engine on the air
@@ -684,7 +684,7 @@ FString FS47FreeformCases::ConclusionText(int32 Line) const
  else
   Text+=FString::Printf(TEXT("%s is supported among the explanations tested, and only by the controls listed above."),D.Causes[C->Conclusion]);
  Text+=TEXT("\n\nKeep the original observations and test records. Tests without a retained valid result establish neither presence nor absence.");
- if(Line==0)Text+=TEXT(" A field logger is approved on loan for an independent comparison; collect it at EQUIPMENT CHECKOUT in the parts store.");
+ if(Line==0)Text+=TEXT(" A field logger is approved on loan for an independent comparison; take it at CALIBRATION / REPAIR in the east wing and set it at a field post marked on your map.");
  return Text;
 }
 FString FS47FreeformCases::PredictionFor(int32 Line,int32 Test,int32 Cause)

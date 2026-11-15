@@ -373,16 +373,18 @@ void FS47FreeformSession::SaveFieldEvidence(const S47J::FObj& Record) const
  if(const S47J::FObj Pay=FieldPay.Save();Pay.IsValid())S47J::Set(Record,TEXT("fieldPay"),Pay);
  if(const S47J::FObj Jars=Samples.Save();Jars.IsValid())S47J::Set(Record,TEXT("samples"),Jars);
  if(const S47J::FObj Cs=Casts.Save();Cs.IsValid())S47J::Set(Record,TEXT("casts"),Cs); // PLASTER-CAST-20261114
+ if(const S47J::FObj Gt=S47GreyErrand::SaveTraces(GreyTraces);Gt.IsValid())S47J::Set(Record,TEXT("greyTraces"),Gt); // GREY-TRACES-20261115
  if(!FoggedShots.IsEmpty()){TArray<FString> Ids=FoggedShots.Array();Ids.Sort();S47J::Set(Record,TEXT("fogged"),Ids);}
 }
 void FS47FreeformSession::LoadFieldEvidence(const S47J::FObj& Saved)
 {
- FieldPay.Reset();Samples.Reset();FoggedShots.Reset();Casts.Reset();
+ FieldPay.Reset();Samples.Reset();FoggedShots.Reset();Casts.Reset();GreyTraces.Reset();
  FieldWeekLogged=0;FieldFramesSeen=-1;FieldFuelSeen=-1;FieldEvidenceLast=-1e9;bFogDone=false;
  if(!Saved.IsValid())return;
  FieldPay.Load(S47J::Obj(Saved,TEXT("fieldPay")));
  Samples.Load(S47J::Obj(Saved,TEXT("samples")));
  Casts.Load(S47J::Obj(Saved,TEXT("casts"))); // PLASTER-CAST-20261114
+ GreyTraces=S47GreyErrand::LoadTraces(S47J::Obj(Saved,TEXT("greyTraces"))); // GREY-TRACES-20261115 (absent in an older save: none)
  for(const FString& Id:S47J::Strs(Saved,TEXT("fogged")))if(!Id.IsEmpty()&&FoggedShots.Num()<512)FoggedShots.Add(Id.Left(64));
 }
 

@@ -2,6 +2,7 @@
 #include "S47Freeform.h"
 #include "S47NightRhythm.h"
 #include "S47TubeFlicker.h"
+#include "S47Keys.h"
 #include "HAL/FileManager.h"
 #include "Misc/FileHelper.h"
 #include "Misc/Paths.h"
@@ -51,6 +52,15 @@ bool S47EventScript::SelfTest(TArray<FString>& Lines)
   Check(Ev&&Ev->At==0&&Ev->Key==TEXT("array_burst_d{burst_night}")&&Ev->Text.Contains(TEXT("{az} degrees from SARO, give or take {spread}")),TEXT("array_burst: the finding at once, under the burst's night, with the bearing and the spread"));
   Check(To&&FMath::IsNearlyEqual(To->At,.8)&&FMath::IsNearlyEqual(To->Secs,5.)&&To->Text.Contains(TEXT("{map_key}")),TEXT("array_burst: the line on the screen after .8 s, for 5 s"));
   Check(Mp&&Mp->At==0&&Mp->Name==TEXT("{target}")&&S->Beats[0].Do==ES47Beat::Map,TEXT("array_burst: the place is heard of on the map first"));
+  // BURST-FOLLOW-20261115 (Tom's log: the toast at .8 s logged with no words): filled with the words S47Happenings gives, the toast and
+  // the thought after it have text and no word left in braces; the thought names the place.
+  {
+   TMap<FString,FString> Words;Words.Add(TEXT("az"),TEXT("173"));Words.Add(TEXT("spread"),TEXT("18"));Words.Add(TEXT("target"),TEXT("windmill"));Words.Add(TEXT("target_title"),TEXT("The windmill on the Baca lease"));
+   Words.Add(TEXT("burst_night"),TEXT("1"));Words.Add(TEXT("clock"),TEXT("22:58"));Words.Add(TEXT("map_key"),S47Keys::MapSaid());
+   const FS47Beat* Th=First(*S,ES47Beat::Thought);
+   const FString Toast=To?S47EventScript::Fill(To->Text,Words):FString(),Thought=Th?S47EventScript::Fill(Th->Text,Words):FString();
+   Check(!S47Keys::MapSaid().IsEmpty()&&To&&Toast.Contains(TEXT("about 173 degrees"))&&!Toast.Contains(TEXT("{"))&&Th&&Th->At>To->At&&Th->At<5&&Thought==TEXT("It's on my map. The windmill on the Baca lease."),TEXT("array_burst: the toast has its words, and a thought after it names the place on the map"));
+  }
  }
  if(const FS47EventScript* S=Built.Find(TEXT("town_blackout")))
  {
