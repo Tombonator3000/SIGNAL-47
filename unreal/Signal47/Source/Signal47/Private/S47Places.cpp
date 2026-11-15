@@ -258,6 +258,7 @@ S47J::FObj FS47Places::WriteFix(const FBearing& B)
 void FS47Places::Begin(const S47J::FObj& Saved)
 {
  Stop();Life=MakeShared<uint8>(0);HeardOf.Reset();Fixes.Reset();LastFixDay=0;NeedleIn=0;Marks.Reset();
+ bWideSaid=S47J::Bool(Saved,TEXT("wideSaid"));WideFix=-1;WideIn=0; // PLAYTEST-20261115
  for(const FString& H:S47J::Strs(Saved,TEXT("heard")))if(Def(H))HeardOf.Add(H);
  {
   // The player's own marks on the map: x and z, two numbers each, inside the rim.
@@ -316,6 +317,7 @@ S47J::FObj FS47Places::Save() const
   }
   O->SetArrayField(TEXT("held"),List);
  }
+ if(bWideSaid)S47J::Set(O,TEXT("wideSaid"),true); // PLAYTEST-20261115
  if(!Marks.IsEmpty()){TArray<double> Xz;for(const FVector2D& Mk:Marks){Xz.Add(FMath::RoundToDouble(Mk.X*10)/10);Xz.Add(FMath::RoundToDouble(Mk.Y*10)/10);}S47J::Set(O,TEXT("marks"),Xz);}
  return O;
 }
@@ -622,7 +624,23 @@ void FS47Places::StepSlips(double Dt)
    if(M->UI)M->UI->Toast(TEXT("BEARING SLIP / You are inside the circle on your map. Look around here."),5);
    UE_LOG(LogTemp,Display,TEXT("S47: bearing slip day %d: the player is inside its circle at %.0f %.0f"),B.Day,Px,Pz);
    M->RequestAutosave();
+   // PLAYTEST-20261115: a wide circle (no branch mended, or one) starts the one search that may end in WideThought
+   if(!bWideSaid&&B.RingR>=WideRing&&B.bTo){WideFix=int32(&B-Fixes.GetData());WideIn=WideSearch;}
   }
+ // PLAYTEST-20261115 (Tom: nothing tells him the circle shrinks with a better bearing): searched a while inside a wide circle and never
+ // near its place, the player thinks it once. Leaving the circle, or coming near the place, ends the search without a word.
+ if(!bWideSaid&&Fixes.IsValidIndex(WideFix))
+ {
+  const FBearing& B=Fixes[WideFix];const FVector2D P(Px,Pz);
+  if(!B.bRing||FVector2D::Distance(P,FVector2D(B.RingX,B.RingZ))>=B.RingR||FVector2D::Distance(P,FVector2D(B.ToX,B.ToZ))<WideNear)WideFix=-1;
+  else if((WideIn-=.5)<=0)
+  {
+   WideFix=-1;bWideSaid=true;
+   if(M->UI)M->UI->Thought(WideThought(),5.f);
+   UE_LOG(LogTemp,Display,TEXT("S47: bearing slip day %d: a long search in a wide circle (r%.0f), thought once"),B.Day,B.RingR);
+   M->RequestAutosave();
+  }
+ }
 }
 void FS47Places::StepNeedle(double Dt)
 {
@@ -916,7 +934,8 @@ FString FS47Places::SlipNote(const FBearing& B,int32 Branches)
   :FString::Printf(TEXT("%d BRANCHES OF THE ARRAY ARE REPAIRED, SO THE AREA IS NARROWER."),Branches);
  const FString Map=FS47PlacesLocalMapKey().ToUpper();
  return Arms+TEXT(" A BRANCH IS ONE ARM OF THE ANTENNA ARRAY. EVERY BRANCH YOU REPAIR MAKES THE AREA SMALLER.\n")
-  +(B.bRing?FString::Printf(TEXT("THE AREA TO SEARCH IS CIRCLED ON YOUR MAP (%s): %s. DRIVE OUT AND LOOK BEFORE NOON."),*Map,*SlipWhere(B).ToUpper())
+  // PLAYTEST-20261115 (Tom: nothing says the circle shrinks with a better bearing): the circle is drawn from the give or take (RingFor)
+  +(B.bRing?FString::Printf(TEXT("THE AREA TO SEARCH IS CIRCLED ON YOUR MAP (%s): %s. DRIVE OUT AND LOOK BEFORE NOON.\nTHE CIRCLE IS AS WIDE AS THE GIVE OR TAKE. A NARROWER BEARING DRAWS A SMALLER CIRCLE."),*Map,*SlipWhere(B).ToUpper())
    :FString::Printf(TEXT("THE DIRECTION IS PENCILED ON YOUR MAP (%s) UNTIL NOON."),*Map));
 }
 TArray<TPair<FString,bool>> FS47Places::SlipRows(double Now) const
@@ -1428,6 +1447,16 @@ bool FS47Places::SelfTest(TArray<FString>& Lines)
    Check(bAscii&&SlipLine(Old)==TEXT("DIRECTION 090 DEGREES (EAST), GIVE OR TAKE 40")&&SlipNote(B,0).Contains(TEXT("A BRANCH IS ONE ARM OF THE ANTENNA ARRAY"))&&SlipNote(B,0).Contains(TEXT("CIRCLED ON YOUR MAP"))
     &&SlipNote(B,0).Contains(TEXT("BEFORE NOON"))&&SlipNote(B,2).Contains(TEXT("2 BRANCHES"))&&!SlipNote(Old,0).Contains(TEXT("CIRCLED"))&&S47Script::LintText(Paper).IsEmpty()&&!Paper.Contains(TEXT("47")),
     TEXT("the slip says the direction and its compass point, give or take, when it was logged and that it is good until noon, what a branch is, and where the circle is, in plain ASCII"));
+  }
+  // PLAYTEST-20261115: the circled slip says the circle follows the give or take; the wide circle's one thought is clean, and the
+  // circles it is said in are the wide ones (no branch mended, or one), never the narrow ones
+  Check(SlipNote(B,0).Contains(TEXT("A NARROWER BEARING DRAWS A SMALLER CIRCLE"))&&!SlipNote(Old,0).Contains(TEXT("SMALLER CIRCLE"))&&S47Script::LintText(WideThought()).IsEmpty()&&!FString(WideThought()).Contains(TEXT("47"))
+   &&RingFor(SpreadFor(0))>=WideRing&&RingFor(SpreadFor(1))>=WideRing&&RingFor(SpreadFor(2))<WideRing,TEXT("the slip says a narrower bearing draws a smaller circle; the wide circle's thought is lint-clean and only for the wide circles"));
+  {
+   FS47Places Said(nullptr);Said.Begin(nullptr);Said.bWideSaid=true;FS47Places Back(nullptr);Back.Begin(S47J::Read(S47J::Write(Said.Save())));
+   FS47Places Unsaid(nullptr);Unsaid.Begin(nullptr);
+   Check(Back.bWideSaid&&!Unsaid.bWideSaid&&!Unsaid.Save()->HasField(TEXT("wideSaid")),TEXT("the wide circle's thought is said once in a game: kept across a Continue"));
+   Said.Stop();Back.Stop();Unsaid.Stop();
   }
   // D45-20261110 (Tom's d45 map, the mark far south of the land): every slip from SARO has a circle that holds its target, inside the
   // rim and with its middle in the sector; the more branches, the smaller. For every place, a few far out near the rim, every roll.

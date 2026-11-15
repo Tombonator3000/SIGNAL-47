@@ -106,6 +106,16 @@ namespace
    {
     S.Green=LitMid(C,TEXT("M_Lived_LampGreen"),S.GreenOn);S.Amber=LitMid(C,TEXT("M_Lived_LampAmber"),S.AmberOn);
     S.Red=LitMid(C,TEXT("M_Lived_LampRed"),S.RedOn);S.Bulb=LitMid(C,TEXT("M_Lived_BulbWarm"),S.BulbOn);
+    // PLAYTEST-20261115 (Tom, d74: a flat thing stuck on the chair's back): the jacket in this mesh was draped by cloth over a proxy of
+    // the old console chair at 2.07/-2.74 (control_dressing.py cloth_jacket). The chair there is now the Dale chair, turned and shaped
+    // otherwise (S47SaroPeriodProps), so the cloth stood in the air through its back. Its slot (M_Lived_Cloth, only the jacket) is
+    // masked out, the gas bay's way (S47GasBayDoor); the source no longer makes it, and a reimported mesh has no such slot.
+    if(const int32 Cloth=C?C->GetMaterialIndex(TEXT("M_Lived_Cloth")):INDEX_NONE;Cloth!=INDEX_NONE)
+     if(UMaterialInterface* Masked=LoadObject<UMaterialInterface>(nullptr,TEXT("/Game/Web/Base/M_Web_Lit_Masked.M_Web_Lit_Masked")))
+     {
+      UMaterialInstanceDynamic* Gone=UMaterialInstanceDynamic::Create(Masked,C);Gone->SetScalarParameterValue(TEXT("Opacity"),0.f);C->SetMaterial(Cloth,Gone);
+      UE_LOG(LogS47Lived,Display,TEXT("S47: lived-in control room: the old chair's draped jacket (slot %d) masked out"),Cloth);
+     }
    }
   }
   // The corridor's own dressing hangs off the annex's inside, so it shows and hides with the corridor, not the room.
