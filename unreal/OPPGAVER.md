@@ -6,6 +6,8 @@
 
 Tom ca. 19:50: jobb til 10:00 som nattarbeid med agenter og harness. Sperre mot hvile til 10:15, timessjekk, levering av d74 fra 05:47. Flettet gjennom flettemanuset: chase-grey-fix, trinn 3, trinn 2. Kø: town-shops, geiger-use, plaster-cast. Agenter: J blunder/kaffe/termos (S47Fatigue), K synlige gjenstander/kopp/sigarett/pause (S47Handling, S47FieldRadio, S47Flashlight, geigerens mesh, S47Stress), L inventarvisning (S47Flow KitItems, ny S47Holdings). Disk 120 GB.
 
+**Til Codex (02:25):** flettemanuset (`Tools/mergegate/gate.py`) fletter og tilbakestiller i `~/SIGNAL-47` gjennom natta og nekter når kopien har ucommittede endringer. Commit eget arbeid selv, eller arbeid i `~/SIGNAL-47-cosmic`. Tekstene og Ledger-bildene fra 01:45 er bygget, selvtestet (OK, 5896) og committet av Claude med Codex som opphav.
+
 ## Agentskift 14. november kveld og natt, Claude Code (ny retning: trinn 2 og 3, flettemanus)
 
 Tom ca. 17:30: «Legg til flettemanus i natt. Nå bruk agenter for å få igjennom nye retningen.» A, B og C fra ettermiddagen er flettet (`85e9ff1f` og to fletter etter) og worktreene avviklet. Nye: D trinn 2 (ekstra puls med tre årsaker, peiling per kilde, fleksibelt nattkort; eier S47Happenings, S47Places, S47RadioTips, jobbkortene i S47Freeform), E trinn 3 (betaling per kilde og bevistype, prøver som bevis, bilderegelen, fenomenoppføring; eier S47Dossier*, S47FieldPay/Ward-betaling, prøvesettet; i S47Freeform bare egne nye funksjoner), F flettemanus og budsjett per oppgave (`Tools/mergegate/`, ingen spillkode). Hovedkopien fletter, bygger og prøver.

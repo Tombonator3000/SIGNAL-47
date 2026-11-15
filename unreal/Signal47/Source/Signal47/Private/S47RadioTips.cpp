@@ -77,6 +77,12 @@ const TArray<FS47RadioTips::FLine>& FS47RadioTips::CbLines()
   {TEXT("cb49"),TEXT("Heard one of you from the dishes was down at that salt trough. Cattle still won't go near it. How close did you get?"),nullptr,TEXT("place_trough"),0},
   {TEXT("cb50"),TEXT("Hear you've been up to that rock pile on the rise. Don't take any rocks off it. I mean that."),nullptr,TEXT("place_cairn"),0},
   {TEXT("cb51"),TEXT("You're the dish people that keep a log? Then put this in it: lights over the Hondo road Sunday, about two, low and slow."),nullptr,nullptr,1},
+  {TEXT("cb63"),TEXT("Anybody on the west road hear that rattle? Check your tailgate before you tell Earl it's coming from the sky."),nullptr,nullptr,0},
+  {TEXT("cb64"),TEXT("Radio check by the church. I get you twice down here, once good and once way down in the noise."),nullptr,nullptr,0},
+  {TEXT("cb65"),TEXT("You know those white posts by the old mine? On the way in they look like lights. On the way out they look like posts."),nullptr,nullptr,0},
+  {TEXT("cb66"),TEXT("Caliche bound, can you tell the cook I owe him for the cup? I put it down on the bumper. It's a long story."),nullptr,nullptr,0},
+  {TEXT("cb67"),TEXT("When you pass the trailer park, cut those high beams. Everybody out there knows how bright they are."),nullptr,nullptr,0},
+  {TEXT("cb68"),TEXT("Anybody gets the same station twice down in the wash, try it again up on the grade. I want to know if it's this set or the hill."),nullptr,nullptr,0},
   // Once you have opened the locker next to yours, the air has more to say about who had it (FS47Predecessor).
   {TEXT("cb35"),TEXT("Anybody with a scanner picking up an open carrier on the service band out off the old grade? Been sitting there for weeks. Nobody ever comes on it."),nullptr,TEXT("reyes_locker"),0},
   {TEXT("cb36"),TEXT("That white district wagon's still out on the flat, county tag on the mirror. I slowed down. I didn't get out."),nullptr,TEXT("reyes_locker"),0},

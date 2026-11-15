@@ -51,6 +51,12 @@ namespace
   {TEXT("e22"),TEXT("host"),TEXT("Somebody's got a cow bawling down by the river and it carries all the way into town. Somebody go see what she wants.")},
   {TEXT("e23"),TEXT("host"),TEXT("Spring in Socorro County: you can get sunburned and frostbit the same day. I have.")},
   {TEXT("e24"),TEXT("host"),TEXT("Lost and found: one brown work glove, left hand, at the Mesa. If you've got the right one, you know where the left one is.")},
+  {TEXT("e26"),TEXT("host"),TEXT("It's Earl on the Night Line. If you saw a light, tell me what it went behind. A light by itself could be anywhere.")},
+  {TEXT("e27"),TEXT("host"),TEXT("Open phones tonight. Please turn down the radio before you start. If I hear myself ask you twice, I start to think the first time was my fault.")},
+  {TEXT("e28"),TEXT("host"),TEXT("A fellow sent me three pages about a noise and forgot to say where he was standing. I've got a map here, sir. Call me and we'll start with that.")},
+  {TEXT("e29"),TEXT("host"),TEXT("If you and your neighbor saw the same thing, call separately. Tell me what you remember before you find out what she remembers.")},
+  {TEXT("e30"),TEXT("host"),TEXT("A woman wrote to ask if she has to use her name. No, ma'am. But tell us if you saw it yourself or if somebody told you.")},
+  {TEXT("e31"),TEXT("host"),TEXT("You can call this station and change your mind. I don't mind if you come back with a shorter story.")},
   {TEXT("e25"),TEXT("host"),TEXT("Long night yet, folks. Put the kettle on.")},
  };
  // CRIT9: the two recorded lines that say what the night is like play only on a night that is so (the weather in the same hour says
@@ -110,6 +116,9 @@ namespace
   {TEXT("h14"),TEXT("woman"),TEXT("Earl, my grandmother told me never to wave at the lights. I waved at one tonight. Just a little. I'd like to know if anybody else ever did that, and what happened. No, I'm fine. I'm just asking."),TEXT("host"),TEXT("Your grandmother was a wise woman. You're fine. Just don't make a habit of it.")},
   {TEXT("h15"),TEXT("man"),TEXT("Earl, the Breather was going the wrong way this evening. I felt it come up through the grate on Main Street. Cold as a cellar. I went home and turned the porch light off."),TEXT("host"),TEXT("Caves do that when the weather changes. Porch light was a good idea anyway.")},
   {TEXT("h16"),TEXT("woman"),TEXT("Earl, I'm calling from the motel. I've got the register card here, and it has a box that says Lights, with a question mark. Do I check it if I'm not sure?"),TEXT("host"),TEXT("Check it. Everybody does. Then get some sleep.")},
+  {TEXT("h_tower"),TEXT("woman"),TEXT("I heard two knocks at San Isidro. My sister was in the church and says she heard one."),TEXT("host"),TEXT("Where were you standing?"),TEXT("woman"),TEXT("Behind the wall. The second one sounded like it was on my side.")},
+  {TEXT("h_plaza"),TEXT("man"),TEXT("There was a moving patch on the back wall at the Plaza. I thought it was the picture getting out through a door."),TEXT("host"),TEXT("Was the door open?"),TEXT("man"),TEXT("I went over and looked. It was shut. That's why I called.")},
+  {TEXT("h_meter"),TEXT("old"),TEXT("Three porch lights in the trailer park came on right down the row. I used to read the meters there."),TEXT("host"),TEXT("Same circuit?"),TEXT("old"),TEXT("First two, yes. The last place had its meter pulled.")},
  };
 
  // Midnight to two (Glimpse): a figure or a light a long way off, gone when anybody looks again. Never near, never touched. The
@@ -129,6 +138,9 @@ namespace
   {TEXT("g11"),TEXT("woman"),TEXT("Somebody was standing way out in the middle of the alfalfa with his arms down at his sides. Too far to see a face. I flashed the porch light and he was gone."),TEXT("host"),TEXT("Leave the light on tonight.")},
   {TEXT("g12"),TEXT("man"),TEXT("Way out east there's a row of little lights, low down, like a road where there isn't any road."),TEXT("host"),TEXT("Highway crew working nights, could be.")},
   {TEXT("g13"),TEXT("woman"),TEXT("The neighbor's horses are bunched up tight in the corner of the pasture, all looking at the hill. I can't see what at."),TEXT("host"),TEXT("Horses know things. Close your curtains.")},
+  {TEXT("g_mine"),TEXT("man"),TEXT("I saw a blue speck over Esperanza. It went down behind the tipple and I waited for it to come out the other side."),TEXT("host"),TEXT("How long did you wait?"),TEXT("man"),TEXT("Till the truck behind me honked. I never saw it come out.")},
+  {TEXT("g_rim"),TEXT("woman"),TEXT("My husband saw it above the ridge. I saw it below the ridge. We were both at the sink."),TEXT("host"),TEXT("Were you looking through the same pane?"),TEXT("woman"),TEXT("No. His had the porch light in it. I suppose I ought to ask him again.")},
+  {TEXT("g_wash"),TEXT("old"),TEXT("A little light went down the wash against the water. I could see it through the rails of the bridge."),TEXT("host"),TEXT("Any sound apart from the water?"),TEXT("old"),TEXT("One loose rail rattled. It quit when the light went under.")},
  };
 
  // From two (Full): what came close. Earl stops joking. The first is recorded; it is about a little after two.
@@ -147,6 +159,10 @@ namespace
   {TEXT("f11"),TEXT("old"),TEXT("There's a man in a long coat standing in my yard looking at the house. He's been there an hour, and I don't believe he's breathing."),TEXT("host"),TEXT("Sir, call the sheriff. Then call me back.")},
   {TEXT("f12"),TEXT("woman"),TEXT("I came to in my car on the shoulder of sixty with the engine off and the keys in my lap. I left the house at eleven. Look at the time."),TEXT("host"),TEXT("Ma'am, are you hurt? Stay where you are. Somebody'll come.")},
   {TEXT("f13"),TEXT("man"),TEXT("Something just walked across my roof. Slow, heavy steps, and then nothing. No bird is that heavy."),TEXT("host"),TEXT("Stay off that roof till daylight.")},
+  {TEXT("f_tape"),TEXT("woman"),TEXT("I was taping a birthday message. On the playback there's a knock, and then me telling my sister to stay in the kitchen. On the tape the knock is inside the room."),TEXT("host"),TEXT("Have you let your sister hear it?"),TEXT("woman"),TEXT("She says there's a knock all right. She just can't hear me.")},
+  {TEXT("f_home"),TEXT("man"),TEXT("Somebody at the trailer used my dad's knock. Two with his knuckle and one with his ring. He hasn't lived there in years."),TEXT("host"),TEXT("Did you see who it was?"),TEXT("man"),TEXT("No. He asked where we'd put the old light switch.")},
+  {TEXT("f_lamp"),TEXT("old"),TEXT("My work light went out by the mine. Then the whole front of my truck lit up and I could see the shadow of the steering wheel on my shirt."),TEXT("host"),TEXT("Where did that light come from?"),TEXT("old"),TEXT("Through the back window. There was a bank of dirt right behind it.")},
+  {TEXT("f_watch"),TEXT("woman"),TEXT("My watch ran all night. I heard the record you played just before two, and I heard it again when my watch said one fifty."),TEXT("host"),TEXT("We do play the same record twice, ma'am. Did you write down both times?"),TEXT("woman"),TEXT("On the same page. The second one's above the first.")},
  };
 
  // What the town wants said: church, school, the county. {day} is the night's.
