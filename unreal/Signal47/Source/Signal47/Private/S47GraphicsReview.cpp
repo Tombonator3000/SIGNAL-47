@@ -182,7 +182,10 @@ static const FCamera Cameras[] = {
  { TEXT("moth-yard"), TEXT("saro"), 9.03, -5.4, 0, 0, -1, EState::World, -1, 9.03, -6.0, 4.457, 0.9 },
  // moth-gas: Caliche gas station, gasCanopyTubes at (7983.3441, 3.94, 2064.9075), the tubes' light at (6.406, 4.68, -9.907) in its model
  // = (7989.75, 4.68 above the prop's floor, 2054.99); the camera 0.95 m west of the tube line's centre.
- { TEXT("moth-gas"), TEXT("diner"), 7988.8, 2054.99, 0, 0, -1, EState::World, -1, 7989.75, 2054.99, 4.68, 0.9 }
+ { TEXT("moth-gas"), TEXT("diner"), 7988.8, 2054.99, 0, 0, -1, EState::World, -1, 7989.75, 2054.99, 4.68, 0.9 },
+ // D45-20261115: Bodycam light bleed (with -S47Picture=bodycam): night, the flashlight on, 8 m south of the service yard's
+ // cobra head (9.03, 4.457 up, -6.0) looking north at it, the lamp in the upper third: halo and bokeh ghosts across the frame.
+ { TEXT("bodycam-bleed"), TEXT("saro"), 9.6, -14.0, UE_DOUBLE_PI, 0.22, -1, EState::FlashlightOn }
 };
 static constexpr int32 BuiltInCount = int32(UE_ARRAY_COUNT(Cameras));
 // The review's own cameras from the command line: -S47GraphicsCam= may be repeated and each value may be a comma separated list.

@@ -441,7 +441,8 @@ void US47WorldLife::Step(double Dt)
 			}
 			BodyCam.A = 1.f;
 		}
-		FS47Bodycam::Write(W->GetWorld(), bBodyPicture ? M->Player->Bodycam.Last().Lens : FLinearColor(0, 0, 0, 0), bBodyPicture ? BodyCam : FLinearColor(0, 0, 0, 0), BodyStamp);
+		FS47Bodycam::Write(W->GetWorld(), bBodyPicture ? M->Player->Bodycam.Last().Lens : FLinearColor(0, 0, 0, 0), bBodyPicture ? BodyCam : FLinearColor(0, 0, 0, 0), BodyStamp,
+			bBodyPicture ? M->Player->Bodycam.Last().Glow : FLinearColor(0, 0, 0, 0));
 	}
 	for (const TSharedPtr<FS47Flora>& F : Flora)
 	{
