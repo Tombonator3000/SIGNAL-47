@@ -1,7 +1,11 @@
 #include "S47FreeformTerminal.h"
 #include "S47Kit.h"
 #include "S47RxLook.h"
+#include "S47Gamepad.h"
 #include "SS47Widgets.h"
+#include "Fonts/FontMeasure.h"
+#include "Framework/Application/SlateApplication.h"
+#include "Rendering/SlateRenderer.h"
 #include "Brushes/SlateColorBrush.h"
 #include "Brushes/SlateRoundedBoxBrush.h"
 #include "Rendering/DrawElements.h"
@@ -256,7 +260,13 @@ namespace S47FreeformTerminal
   }
   const bool bSafe=HumBar(std::numeric_limits<double>::quiet_NaN(),0,900).A==0&&HumBar(1000,0,0).A==0;
   Report.Add(FString::Printf(TEXT("%s freeform terminal: no hum bar for a clock that is not a number or a screen with no height"),bSafe?TEXT("ok"):TEXT("FAIL")));
-  return bOk&&bSafe&&bDueOk;
+  // OPS-RECORDS-20261115: a cell too narrow ends at a whole word with "...", never inside one (one character a unit here)
+  const auto Len=[](const FString& S){return float(S.Len());};
+  const FString Walkie=TEXT("At 09:47 the walkie went to hiss, out on the open land");
+  const FString Cut=FitWords(Walkie,30,Len),Whole=FitWords(Walkie,200,Len),Word=FitWords(TEXT("ALDERETE"),6,Len);
+  const bool bFit=Cut==TEXT("At 09:47 the walkie went to...")&&Whole==Walkie&&Word==TEXT("ALD...")&&FitWords(Walkie,0,Len).IsEmpty();
+  Report.Add(FString::Printf(TEXT("%s freeform terminal: a record's title ends at a word (\"%s\"), whole when it fits"),bFit?TEXT("ok"):TEXT("FAIL"),*Cut));
+  return bOk&&bSafe&&bDueOk&&bFit;
  }
  // What a tube does that a drawing of one does not: the picture opens from a line when the set comes on, a faint hum bar drifts
  // through it now and then, and what is on the air tonight tears lines out of it. A page change is just the new page, as on a real
@@ -963,4 +973,234 @@ namespace S47FreeformTerminal
   if(bWrap)Block->AddMetadata(MakeShared<FS47WrapMark>());
   return Block;
  }
+ // ---- OPS-RECORDS-20261115: the records list that fills the glass (see the header) ----------------------------------------------
+ FString FitWords(const FString& Text,float Width,TFunctionRef<float(const FString&)> Measure)
+ {
+  if(Width<=0)return FString();
+  if(Measure(Text)<=Width)return Text;
+  static const FString Dots=TEXT("...");
+  FString Cut=Text;
+  for(;;)
+  {
+   int32 Space=INDEX_NONE;Cut.FindLastChar(TEXT(' '),Space);
+   if(Space<=0)break;
+   Cut.LeftInline(Space);
+   FString Try=Cut;Try.TrimEndInline();
+   while(!Try.IsEmpty()&&(Try[Try.Len()-1]==TEXT(',')||Try[Try.Len()-1]==TEXT(';')||Try[Try.Len()-1]==TEXT(':')||Try[Try.Len()-1]==TEXT('/')||Try[Try.Len()-1]==TEXT('-')||Try[Try.Len()-1]==TEXT('.'))){Try.LeftChopInline(1);Try.TrimEndInline();}
+   if(!Try.IsEmpty()&&Measure(Try+Dots)<=Width)return Try+Dots;
+  }
+  // one word longer than the cell
+  FString Word=Text;int32 Space=INDEX_NONE;if(Word.FindChar(TEXT(' '),Space))Word.LeftInline(Space);
+  while(Word.Len()>1&&Measure(Word+Dots)>Width)Word.LeftChopInline(1);
+  return Measure(Word+Dots)<=Width?Word+Dots:FString();
+ }
+ namespace
+ {
+  float MeasureX(const FString& S,const FSlateFontInfo& F)
+  {
+   if(!FSlateApplication::IsInitialized()||!FSlateApplication::Get().GetRenderer())return .4f*F.Size/.75f*S.Len();
+   return float(FSlateApplication::Get().GetRenderer()->GetFontMeasureService()->Measure(S,F).X);
+  }
+  const FButtonStyle& RowStyle(){static const FButtonStyle S=MakeStyle(FLinearColor::Transparent,S47Kit::Css(0x8cffa4,.10f),S47Kit::Css(0x8cffa4,.18f),FLinearColor::Transparent,0.f).SetNormalPadding(FMargin(0)).SetPressedPadding(FMargin(0));return S;}
+  // A line of text that ends at a word when its column is too narrow for it (FitWords), measured again when the column changes.
+  class SFitText:public SCompoundWidget
+  {
+  public:
+   SLATE_BEGIN_ARGS(SFitText){} SLATE_ARGUMENT(FString,Value) SLATE_ARGUMENT(FSlateFontInfo,Font) SLATE_ATTRIBUTE(FSlateColor,Colour) SLATE_END_ARGS()
+   void Construct(const FArguments& A)
+   {
+    Full=A._Value;FontNow=A._Font;SetClipping(EWidgetClipping::ClipToBounds);
+    ChildSlot[SAssignNew(Block,STextBlock).Text(FText::FromString(Full)).Font(FontNow).ColorAndOpacity(A._Colour)];
+   }
+   virtual void Tick(const FGeometry& G,const double InNow,const float InDt)override
+   {
+    SCompoundWidget::Tick(G,InNow,InDt);
+    const float W=float(G.GetLocalSize().X);
+    if(W<=1.f||FMath::Abs(W-FitW)<.5f)return;
+    FitW=W;const FSlateFontInfo F=FontNow;
+    Block->SetText(FText::FromString(FitWords(Full,W,[&F](const FString& S){return MeasureX(S,F);})));
+   }
+   virtual FVector2D ComputeDesiredSize(float Scale)const override{const FVector2D D=SCompoundWidget::ComputeDesiredSize(Scale);return FVector2D(FMath::Min(D.X,24.),D.Y);}
+  private:
+   FString Full;FSlateFontInfo FontNow;TSharedPtr<STextBlock> Block;float FitW=-1.f;
+  };
+  class SRecordList:public SCompoundWidget
+  {
+  public:
+   SLATE_BEGIN_ARGS(SRecordList){} SLATE_END_ARGS()
+   void Construct(const FArguments&,const FRecordList& InList)
+   {
+    In=InList;Sel=In.Rows.IsEmpty()?-1:FMath::Clamp(In.Selected,0,In.Rows.Num()-1);
+    FontNow=S47Style::Mono(float(In.Size));HeadFont=S47Style::Mono(20.f);
+    CharW=FMath::Max(4.f,MeasureX(TEXT("0000000000"),FontNow)/10.f);
+    GreenNow=Green;AmberNow=Amber;LineNow=Line;DimNow=Dim;
+    // which columns have something to show
+    const int32 Cols=In.Head.Num();Shown.Init(false,Cols);Chars.Init(1,Cols);
+    for(int32 C=0;C<Cols;++C)
+    {
+     const float Wd=In.Widths.IsValidIndex(C)?In.Widths[C]:1.f;
+     int32 Longest=0;bool bAny=false;
+     for(const FRecordRow& R:In.Rows)if(R.Cells.IsValidIndex(C)&&!R.Cells[C].IsEmpty()){bAny=true;Longest=FMath::Max(Longest,R.Cells[C].Len());}
+     Shown[C]=bAny||(Wd>0&&In.Rows.IsEmpty());
+     Chars[C]=Wd>0?0:FMath::Clamp(FMath::Max(Longest,In.Head[C].Len()),1,FMath::Max(1,FMath::RoundToInt(-Wd)));
+    }
+    Build(900.f);
+   }
+   virtual bool SupportsKeyboardFocus()const override{return true;}
+   virtual FReply OnKeyDown(const FGeometry&,const FKeyEvent& E)override
+   {
+    const FKey K=E.GetKey();
+    const bool Up=K==EKeys::Up||K==EKeys::Gamepad_DPad_Up||K==EKeys::Gamepad_LeftStick_Up;
+    const bool Down=K==EKeys::Down||K==EKeys::Gamepad_DPad_Down||K==EKeys::Gamepad_LeftStick_Down;
+    const bool Left=K==EKeys::Left||K==EKeys::Gamepad_DPad_Left||K==EKeys::Gamepad_LeftStick_Left;
+    const bool Right=K==EKeys::Right||K==EKeys::Gamepad_DPad_Right||K==EKeys::Gamepad_LeftStick_Right;
+    const bool Accept=K==EKeys::Enter||K==EKeys::SpaceBar||K==EKeys::Gamepad_FaceButton_Bottom;
+    if(K==EKeys::Gamepad_LeftShoulder||K==EKeys::Gamepad_RightShoulder||K==EKeys::Tab)
+    {
+     if(!In.OnTab)return FReply::Unhandled();
+     const int32 Dir=K==EKeys::Gamepad_LeftShoulder||(K==EKeys::Tab&&E.IsShiftDown())?-1:1;
+     Key(2);const TFunction<void(int32)> Fn=In.OnTab;Fn(Dir);return FReply::Handled(); // (the owner builds the page again: nothing of this is touched after)
+    }
+    if(K==EKeys::Gamepad_RightStick_Up||K==EKeys::Gamepad_RightStick_Down){ScrollDetail(K==EKeys::Gamepad_RightStick_Up?-1:1);return FReply::Handled();}
+    if(bReading)
+    {
+     if(Up||Down){ScrollDetail(Up?-1:1);return FReply::Handled();}
+     if(K==EKeys::PageUp||K==EKeys::PageDown){ScrollDetail(K==EKeys::PageUp?-6:6);return FReply::Handled();}
+     if(Left||Accept){bReading=false;Key(0);return FReply::Handled();}
+     return FReply::Unhandled();
+    }
+    if(Sel<0)return Left?FReply::Unhandled():FReply::Handled(); // nothing to choose; the keys stay here, LEFT goes to the menu
+    if(Up||Down){Pick(FMath::Clamp(Sel+(Up?-1:1),0,In.Rows.Num()-1));return FReply::Handled();}
+    if(K==EKeys::PageUp||K==EKeys::PageDown||K==EKeys::Gamepad_LeftTrigger||K==EKeys::Gamepad_RightTrigger){Pick(FMath::Clamp(Sel+(K==EKeys::PageUp||K==EKeys::Gamepad_LeftTrigger?-1:1)*PageRows(),0,In.Rows.Num()-1));return FReply::Handled();}
+    if(K==EKeys::Home||K==EKeys::End){Pick(K==EKeys::Home?0:In.Rows.Num()-1);return FReply::Handled();}
+    if(Accept){Open();return FReply::Handled();}
+    if(Right){bReading=true;Key(0);return FReply::Handled();}
+    return FReply::Unhandled(); // LEFT: on to the OPS menu
+   }
+   virtual void Tick(const FGeometry& G,const double InNow,const float InDt)override
+   {
+    SCompoundWidget::Tick(G,InNow,InDt);
+    // The height left on the glass under the list's top: the frame's own scroll box, less what stands above this.
+    if(!Outer.IsValid())for(TSharedPtr<SWidget> P=GetParentWidget();P.IsValid();P=P->GetParentWidget())if(P->GetType()==FName(TEXT("SScrollBox"))){Outer=StaticCastSharedPtr<SScrollBox>(P);break;}
+    if(const TSharedPtr<SScrollBox> S=Outer.Pin())
+    {
+     const FGeometry& SG=S->GetTickSpaceGeometry();
+     const float Top=float(SG.AbsoluteToLocal(G.GetAbsolutePosition()).Y)+S->GetScrollOffset();
+     const float Want=FMath::Max(MinHigh(),float(SG.GetLocalSize().Y)-Top-4.f);
+     if(float(SG.GetLocalSize().Y)>50.f&&FMath::Abs(Want-High)>1.f){High=Want;Invalidate(EInvalidateWidgetReason::Layout);}
+    }
+    const float W=float(G.GetLocalSize().X);
+    if(W>50.f&&Side(W)!=bSide)Build(W);
+    if(bScrollTo&&List.IsValid()&&RowWidgets.IsValidIndex(Sel)){bScrollTo=false;List->ScrollDescendantIntoView(RowWidgets[Sel],false,EDescendantScrollDestination::IntoView);}
+   }
+  private:
+   FRecordList In;int32 Sel=-1;bool bReading=false,bSide=true,bScrollTo=true;float High=560.f,CharW=10.f;
+   FSlateFontInfo FontNow,HeadFont;FLinearColor GreenNow,AmberNow,LineNow,DimNow;
+   TArray<bool> Shown;TArray<int32> Chars;TArray<TSharedRef<SWidget>> RowWidgets;
+   TSharedPtr<SScrollBox> List,DetailScroll;TSharedPtr<SBox> DetailHolder;TWeakPtr<SScrollBox> Outer;
+   float MinHigh()const{return 8*(CharW*2.6f+10.f);}
+   float CellPx(int32 C)const{return Chars[C]*CharW+12.f;}
+   float FixedPx(bool bDrop)const{float Px=CharW*1.5f+16.f;for(int32 C=0;C<Chars.Num();++C)if(Shown[C]&&Chars[C]>0&&!(bDrop&&Optional(C)))Px+=CellPx(C);return Px;}
+   // the columns a narrow list gives up first: those between the first and the title (TIME, PLACE), the detail still says them
+   bool Optional(int32 C)const{return C>0&&Chars[C]>0&&C+1<Chars.Num()&&In.Widths.IsValidIndex(C+1)&&(In.Widths[C+1]>0||Optional(C+1));}
+   float DetailPx(float W)const{return FMath::Max(28.f*CharW+28.f,.34f*W);}
+   bool Side(float W)const{return W-DetailPx(W)-14.f>=FixedPx(false)+20.f*CharW;}
+   int32 PageRows()const{const float H=List.IsValid()?float(List->GetTickSpaceGeometry().GetLocalSize().Y):400.f;return FMath::Max(1,int32(H/(CharW*2.6f+10.f))-1);}
+   void ScrollDetail(int32 Lines){if(DetailScroll.IsValid())DetailScroll->SetScrollOffset(FMath::Clamp(DetailScroll->GetScrollOffset()+Lines*CharW*2.5f*1.6f,0.f,DetailScroll->GetScrollOffsetOfEnd()));}
+   void Pick(int32 I)
+   {
+    if(I==Sel||!In.Rows.IsValidIndex(I))return;
+    Sel=I;bReading=false;bScrollTo=true;Hover();ShowDetail();
+    if(In.OnPick){const TFunction<void(int32)> Fn=In.OnPick;Fn(I);} // (last: an owner may build the page again)
+   }
+   void Open()
+   {
+    if(!In.Rows.IsValidIndex(Sel))return;
+    Key(2);
+    if(In.OnOpen){const TFunction<void(int32)> Fn=In.OnOpen;Fn(Sel);return;}
+    bReading=!bReading;
+   }
+   void ShowDetail()
+   {
+    if(!DetailHolder.IsValid())return;
+    if(DetailScroll.IsValid())DetailScroll->SetScrollOffset(0);
+    if(!In.Rows.IsValidIndex(Sel)){DetailHolder->SetContent(SNullWidget::NullWidget);return;}
+    if(In.Detail){DetailHolder->SetContent(In.Detail(Sel));return;}
+    const FRecordRow& R=In.Rows[Sel];
+    TSharedRef<SVerticalBox> V=SNew(SVerticalBox);
+    auto Wrap=[](const FString& S,FLinearColor C,const FSlateFontInfo& F){return SNew(STextBlock).Text(FText::FromString(S)).Font(F).ColorAndOpacity(C).AutoWrapText(true);};
+    if(!R.Head.IsEmpty())V->AddSlot().AutoHeight().Padding(0,0,0,4)[Wrap(R.Head,AmberNow,FontNow)];
+    for(const FString& F:R.Facts)if(!F.IsEmpty())V->AddSlot().AutoHeight().Padding(0,1)[Wrap(F,GreenNow*.82f,HeadFont)];
+    if(!R.Body.IsEmpty())V->AddSlot().AutoHeight().Padding(0,8,0,0)[Wrap(R.Body,GreenNow,FontNow)];
+    DetailHolder->SetContent(V);
+   }
+   TSharedRef<SWidget> Cells(int32 Index,bool bHead)
+   {
+    TSharedRef<SHorizontalBox> H=SNew(SHorizontalBox);
+    const TAttribute<FSlateColor> Ink2=bHead?TAttribute<FSlateColor>(FSlateColor(GreenNow*.8f)):TAttribute<FSlateColor>::CreateLambda([this,Index]
+     {return FSlateColor(Index==Sel&&!bReading?Ink:In.Rows.IsValidIndex(Index)&&In.Rows[Index].bNew?AmberNow:GreenNow);});
+    // the marker: always there for the row chosen, so the eye finds it on a TV across the room
+    H->AddSlot().AutoWidth().VAlign(VAlign_Center)[SNew(SBox).WidthOverride(CharW*1.5f+4.f)
+     [SNew(STextBlock).Font(bHead?HeadFont:FontNow).ColorAndOpacity(Ink2).Text_Lambda([this,Index,bHead]{return FText::FromString(!bHead&&Index==Sel?TEXT(">"):TEXT(""));})]];
+    for(int32 C=0;C<In.Head.Num();++C)
+    {
+     if(!Shown[C]||(bCompact&&Optional(C)))continue;
+     const FString Value=bHead?In.Head[C]:In.Rows[Index].Cells.IsValidIndex(C)?In.Rows[Index].Cells[C]:FString();
+     const TSharedRef<SWidget> Cell=SNew(SFitText).Value(Value).Font(bHead?HeadFont:FontNow).Colour(Ink2);
+     if(Chars[C]>0)H->AddSlot().AutoWidth().VAlign(VAlign_Center).Padding(6,0)[SNew(SBox).WidthOverride(CellPx(C)-12.f)[Cell]];
+     else H->AddSlot().FillWidth(FMath::Max(.1f,In.Widths.IsValidIndex(C)?In.Widths[C]:1.f)).VAlign(VAlign_Center).Padding(6,0)[Cell];
+    }
+    return H;
+   }
+   bool bCompact=false;
+   void Build(float W)
+   {
+    bSide=Side(W);
+    // below the list, the title column must still have room: give up TIME and PLACE there (the record beside says them)
+    bCompact=!bSide&&W-FixedPx(false)<22.f*CharW;
+    RowWidgets.Reset();
+    TSharedRef<SVerticalBox> Rows=SNew(SVerticalBox);
+    for(int32 I=0;I<In.Rows.Num();++I)
+    {
+     if(I>0&&In.Rows[I].Group!=In.Rows[I-1].Group)Rows->AddSlot().AutoHeight().Padding(CharW*1.5f,3,4,3)[Rule(LineNow,1.f)]; // a thin line between nights
+     const TSharedRef<SWidget> Row=SNew(SBorder).BorderImage(Fill()).Padding(0)
+      .BorderBackgroundColor_Lambda([this,I]{return FSlateColor(I==Sel?(bReading?LineNow*.7f:AmberNow):FLinearColor::Transparent);})
+      [SNew(SButton).ButtonStyle(&RowStyle()).IsFocusable(false).ContentPadding(FMargin(2,4)).OnHovered_Lambda([]{Hover();})
+       .OnClicked_Lambda([this,I]{if(I==Sel)Open();else Pick(I);return FReply::Handled();})[Cells(I,false)]];
+     RowWidgets.Add(Row);Rows->AddSlot().AutoHeight()[Row];
+    }
+    if(In.Rows.IsEmpty())Rows->AddSlot().AutoHeight().Padding(10,8)[SNew(STextBlock).Text(FText::FromString(In.Empty)).Font(FontNow).ColorAndOpacity(GreenNow*.8f).AutoWrapText(true)];
+    SAssignNew(List,SScrollBox).ScrollBarThickness(FVector2D(5,5))+SScrollBox::Slot()[Rows];
+    const TSharedRef<SWidget> Hint=SNew(STextBlock).Font(HeadFont).ColorAndOpacity(GreenNow*.75f).AutoWrapText(true).Text_Lambda([this]
+    {
+     const bool Pad=S47Gamepad::UsingGamepad();const int32 N=In.Rows.Num();
+     const FString Where=N?FString::Printf(TEXT("%d OF %d"),Sel+1,N):FString(TEXT("NONE"));
+     const FString OpenWord=In.OnOpen?In.OpenLabel:FString(TEXT("READ"));
+     if(bReading)return FText::FromString(Where+(Pad?TEXT("   UP DOWN SCROLL   A LIST"):TEXT("   UP DOWN SCROLL   ENTER LIST")));
+     return FText::FromString(Where+(Pad?TEXT("   LB RB TAB   UP DOWN   A "):TEXT("   TAB   UP DOWN   ENTER "))+OpenWord);
+    });
+    const TSharedRef<SWidget> ListPanel=SNew(SBorder).BorderImage(Outline()).BorderBackgroundColor(LineNow).Padding(2)
+     [SNew(SVerticalBox)
+      +SVerticalBox::Slot().AutoHeight().Padding(2,4)[Cells(0,true)]
+      +SVerticalBox::Slot().AutoHeight()[Rule()]
+      +SVerticalBox::Slot().FillHeight(1).Padding(0,2)[List.ToSharedRef()]
+      +SVerticalBox::Slot().AutoHeight()[Rule(DimNow)]
+      +SVerticalBox::Slot().AutoHeight().Padding(10,3)[Hint]];
+    SAssignNew(DetailHolder,SBox);
+    SAssignNew(DetailScroll,SScrollBox).ScrollBarThickness(FVector2D(5,5))+SScrollBox::Slot().Padding(12,8)[DetailHolder.ToSharedRef()];
+    const TSharedRef<SWidget> DetailPanel=SNew(SBorder).BorderImage(Outline()).Padding(2)
+     .BorderBackgroundColor_Lambda([this]{return FSlateColor(bReading?AmberNow:LineNow);})[DetailScroll.ToSharedRef()];
+    TSharedRef<SWidget> Body=SNullWidget::NullWidget;
+    if(bSide)Body=SNew(SHorizontalBox)
+     +SHorizontalBox::Slot().FillWidth(1)[ListPanel]
+     +SHorizontalBox::Slot().AutoWidth().Padding(14,0,0,0)[SNew(SBox).WidthOverride(DetailPx(W))[DetailPanel]];
+    else Body=SNew(SVerticalBox)
+     +SVerticalBox::Slot().FillHeight(.62f)[ListPanel]
+     +SVerticalBox::Slot().FillHeight(.38f).Padding(0,10,0,0)[DetailPanel];
+    ChildSlot[SNew(SBox).HeightOverride_Lambda([this]{return FOptionalSize(High);})[Body]];
+    ShowDetail();bScrollTo=true;
+   }
+  };
+ }
+ FW RecordList(const FRecordList& In){return SNew(SRecordList,In);}
 }

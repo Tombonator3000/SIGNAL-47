@@ -47,6 +47,7 @@ private:
  void StepFirstStart(double Dt); // -S47FirstStartTest (S47FirstStartTest.cpp)
  void StepSkyCut(double Dt); // -S47SkyCutTest (S47SkyCutTest.cpp)
  void StepStationFiles(double Dt); // -S47StationFilesTest (S47StationFilesTest.cpp)
+ void StepOpsRecords(double Dt); // -S47OpsRecordsTest (S47OpsRecordsTest.cpp): OPS-RECORDS-20261115, the records list on the glass for a look
  void StepTvChannel(double Dt); // -S47TvChannelTest (S47TvChannelTest.cpp)
  void StepDevMenu(double Dt); // -S47DevMenuTest (S47DevMenuTest.cpp)
  void StepTasksShots(double Dt); // -S47TasksShotTest (S47TasksShotTest.cpp): TASKS-TEN-20261113's surfaces shot for a look
