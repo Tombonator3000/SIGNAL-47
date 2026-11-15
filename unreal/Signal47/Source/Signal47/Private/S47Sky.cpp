@@ -631,6 +631,7 @@ double FS47Sky::StarDimAtSunElev(double ElDeg)
 void FS47Sky::SetClock(double Clock, TOptional<double> SunElevDeg)
 {
 	const double S = FMath::Fmod(FMath::Fmod(Clock, 86400.0) + 86400.0, 86400.0);
+	ClockOfDay = S;
 	PureSkyWeight = PureSkyWeightAt(Clock);
 	const double K = S > 12 * 3600 ? 0 : Clamp01((S - (4 * 3600 + 40 * 60)) / (50 * 60));
 	const double D = FMath::Pow(K, 1.6) * DawnLift;

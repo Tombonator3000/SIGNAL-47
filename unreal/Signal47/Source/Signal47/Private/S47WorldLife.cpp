@@ -877,6 +877,10 @@ bool US47WorldLife::SelfTest(TArray<FString>& Lines)
 	EveningSky.SetClock(19 * 3600);
 	Check(EveningSky.StarDimming() > 0.9 && EveningSky.StarDimming() < 1,
 		TEXT("evening sky: stars still nearly gone at 19:00, the sun only 6 degrees below the horizon"));
+	EveningSky.SetClock(20 * 3600);
+	Check(EveningSky.StarDimming() == 0, TEXT("evening sky: full stars by 20:00 (Tom, 15 November)"));
+	EveningSky.SetClock(19 * 3600 + 30 * 60);
+	Check(EveningSky.StarDimming() > 0.3 && EveningSky.StarDimming() < 0.7, TEXT("evening sky: half the stars out at 19:30"));
 	EveningSky.SetClock(21 * 3600 + 30 * 60);
 	Check(EveningSky.StarDimming() == 0,
 		TEXT("evening sky: full star night once the sun is 18 degrees down"));

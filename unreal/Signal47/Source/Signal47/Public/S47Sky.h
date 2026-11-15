@@ -62,7 +62,16 @@ public:
 	/** What is left of the stars' strength for that sun height: 1 minus StarDimAtSunElev. */
 	static double StarStrengthAtSunElev(double ElDeg) { return 1.0 - StarDimAtSunElev(ElDeg); }
 	/** Stars follow the sun's height (gone by -3 degrees, none in daylight, faint ones gone near -12); the clock's old morning/evening fade only adds to it. */
-	double StarDimming() const { const double Base = Evening > 0 ? FMath::Min(1.0, Evening / 0.05) : Dawn; return FMath::Max(Base + (1.0 - Base) * Midday, StarDimAtSunElev(SunElevNow)); }
+	double StarDimming() const
+	{
+		const double Base = Evening > 0 ? FMath::Min(1.0, Evening / 0.05) : Dawn;
+		double Elev = StarDimAtSunElev(SunElevNow);
+		// Tom 15 November: the evening sky is full of stars by 20:00 (the sun's own fade still rules the morning).
+		if (ClockOfDay >= 12 * 3600.0) Elev = FMath::Min(Elev, FMath::Clamp((20 * 3600.0 - ClockOfDay) / (60 * 60.0), 0.0, 1.0));
+		return FMath::Max(Base + (1.0 - Base) * Midday, Elev);
+	}
+	/** Seconds into the day of the last SetClock (for the evening star rule). */
+	double ClockOfDay = 0;
 	/** Rendering only: diameter multiplier on the private StarsMid's existing PR uniform. */
 	double FinaleStarScale = 1;
 	/** Local display-only dimming floor on StarsMid; never changes Dawn or StarDimming(). */
