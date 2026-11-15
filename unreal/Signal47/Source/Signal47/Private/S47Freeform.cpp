@@ -56,6 +56,7 @@
 #include "S47FarmHouse.h"
 #include "SS47TapeScope.h"
 #include "S47FreeformTerminal.h"
+#include "S47FreeformRecords.h"
 #include "S47GameStyle.h"
 #include "S47ReceiverReadout.h"
 #include "S47ReceiverSound.h"
@@ -3342,33 +3343,73 @@ void FS47FreeformSession::OpenArchive(bool bBinderOffGlass)
   const auto Open=[this]{if(Predecessor)Predecessor->OpenGap();};
   Rows.Add(Computer?S47FreeformTerminal::Button(Gap,Open):S47Kit::Button(Gap,Open));
  }
- struct FEntry{FString Key,Title,Tag,Detail;};
+ // OPS-RECORDS-20261115 (Tom 15 November, d74 on the TV: «OPS findings må redesignes så den utnytter plassen bedre»): on the glass a
+ // record is a row of DAY, TIME, PLACE, its title and its STATE (S47FreeformTerminal::RecordList), the list down to the foot of the
+ // glass and the whole record beside it: where it was, the field source of that place and night, what kind of record it is and what
+ // it can be set beside. TIME and PLACE are read out of the record's own words (S47Records); nothing new is kept. The paper page
+ // (off the glass) is as before: Title, Tag and Detail.
+ struct FEntry{FString Key,Title,Tag,Detail;int32 Day=0;FString Time,Place,State,Head,Body;TArray<FString> Facts;bool bNew=false;};
  TArray<FEntry> Tabs[5];
+ const auto DayLine=[this](int32 D,const FString& Time){return D>0?FString::Printf(TEXT("DAY %d / %s%s"),D,*S47Game::DateLine(DateOfDay(D)),Time.IsEmpty()?TEXT(""):*(TEXT(" / ")+Time)):FString();};
  // FIX-20261110: the station's own files, as the duty officer releases them. Read only, nothing saved.
  int32 FilesHeld=0;
  for(int32 I=0;I<S47StationFiles::Count();++I)
  {
   const auto& F=S47StationFiles::Get(I);if(F.Day>Day()){++FilesHeld;continue;}
-  Tabs[4].Add({F.Key,F.Title,FString::Printf(TEXT("RELEASED DAY %02d / READ ONLY"),F.Day),F.Text});
+  FEntry E;E.Key=F.Key;E.Title=F.Title;E.Tag=FString::Printf(TEXT("RELEASED DAY %02d / READ ONLY"),F.Day);E.Detail=F.Text;E.Day=F.Day;
+  E.bNew=!(I<32&&(StationFilesSeen&(1u<<I)));E.State=E.bNew?TEXT("NEW"):TEXT("READ");
+  Tabs[4].Add(MoveTemp(E));
  }
+ const auto& RunList=FS47Observing::Runs();
  for(const FJob& J:Work)if(J.bPrinted||!J.OriginalPage.IsEmpty())
  {
   const FString Control=J.bControl?FString::Printf(TEXT("INDEPENDENT CONTROL %s/8 s"),*S47Script::TapeSeconds(J.ControlAt,1,true)):J.bAnomaly&&!Specialized(J.Phenomenon)?FString(J.bAudioReviewed?TEXT("CHECKED ON TAPE"):TEXT("TAPE CHECK PENDING")):FString(TEXT("CONTROL NOT RECORDED"));
   const FString Mark=J.MarkStart>=0&&J.MarkEnd>J.MarkStart?FString::Printf(TEXT(" / MARK %s–%s s"),*S47Script::TapeSeconds(J.MarkStart,2),*S47Script::TapeSeconds(J.MarkEnd,2)):FString();
   const FString Conclusion=!J.bAnomaly?TEXT("ROUTINE RESULT"):!J.bAudioReviewed?TEXT("COMPARISON PENDING"):J.Phenomenon==TEXT("wrong_source")?TEXT("OFF-SOURCE RESPONSE"):J.Phenomenon==TEXT("time_disagreement")?TEXT("CLOCK DISAGREEMENT"):J.Phenomenon==TEXT("duplicate_print")?TEXT("DUPLICATE ORIGINAL"):TEXT("SOURCE UNRESOLVED");
-  Tabs[0].Add({J.Id,FString::Printf(TEXT("%s / ORIGINAL %s-original"),*J.Id,*J.Id),Conclusion+TEXT(" / ")+StageText(J.Stage),FString::Printf(TEXT("%s%s\n%s / %s"),*Control,*Mark,*Conclusion,*StageText(J.Stage))});
+  FEntry E;E.Key=J.Id;E.Title=FString::Printf(TEXT("%s / ORIGINAL %s-original"),*J.Id,*J.Id);E.Tag=Conclusion+TEXT(" / ")+StageText(J.Stage);
+  E.Detail=FString::Printf(TEXT("%s%s\n%s / %s"),*Control,*Mark,*Conclusion,*StageText(J.Stage));
+  E.Day=J.Day;E.Time=J.bGenerated&&J.Card.SuggestedClock>=0?FS47FreeformCases::Clock(J.Card.SuggestedClock):FString();
+  E.Place=RunList.IsValidIndex(J.Source)?FString(RunList[J.Source].Source):FString();E.State=StageText(J.Stage);
+  E.Head=TEXT("RETAINED ORIGINAL / ")+E.Title;
+  E.Facts={DayLine(J.Day,E.Time),TEXT("SOURCE / ")+(E.Place.IsEmpty()?FString(TEXT("NOT RECORDED")):E.Place),TEXT("RESULT / ")+Conclusion,TEXT("STAGE / ")+StageText(J.Stage),
+   TEXT("EVIDENCE / ORIGINAL CHART"),TEXT("USE / The station's own record of that source and evening: set a control, or a field record of the same night, beside it.")};
+  E.Body=Control+Mark;
+  Tabs[0].Add(MoveTemp(E));
  }
+ TArray<S47Records::FPlaceName> PlaceNames;if(EventPlaces)for(const FS47EventPlace& P:EventPlaces->All())PlaceNames.Add({P.Id,P.Title});
  TArray<FString> Keys;Findings.GetKeys(Keys);Keys.Sort([this](const FString& A,const FString& B){const int32 X=FindingDays.FindRef(A),Y=FindingDays.FindRef(B);return X!=Y?X>Y:A<B;});
  for(const FString& K:Keys)
  {
   if(FS47FreeformCases::IsCaseRecord(K))continue; // CASES-OPS-20261109: a case's own records are under CASES
   const bool Investigate=K.StartsWith(TEXT("extra_pulse"))||K.StartsWith(TEXT("feeder_fault"))||K.StartsWith(TEXT("wrong_source"))||K.StartsWith(TEXT("roof_steps"))||K.StartsWith(TEXT("observer"))||K.StartsWith(TEXT("peek-"))||K.StartsWith(TEXT("flood-room-"))||K.StartsWith(TEXT("door-visit-"))||K.StartsWith(TEXT("door-marks-"))||K.StartsWith(TEXT("landing_trace"))||K.StartsWith(TEXT("time_disagreement"))||K.StartsWith(TEXT("duplicate_print"))||K.StartsWith(TEXT("carrier_"));
   const FString Record=Findings.FindRef(K);const bool Bench=K.StartsWith(TEXT("service"))||K.StartsWith(TEXT("workshop"))||K.StartsWith(TEXT("donor"))||K.StartsWith(TEXT("feeder-repair"))||K.StartsWith(TEXT("sample"));
+  const int32 FoundDay=FindingDays.FindRef(K);
   // The record's own first sentence names it; internal keys stay internal.
   int32 Stop=INDEX_NONE;Record.FindChar(TEXT('.'),Stop);FString Title=Stop>0?Record.Left(Stop):Record;if(Title.Len()>58)Title=Title.Left(55)+TEXT("...");
-  FString Entry=FString::Printf(TEXT("DAY %d\nRETAINED RECORD / %s"),FindingDays.FindRef(K),*Record);
-  if(Investigate)Entry+=TEXT("\nSTILL UNKNOWN / Whether this repeats under independent conditions.\nPOSSIBLE NEXT CHECK / Retain a later observation and its independent control; compare with this original.");
-  Tabs[Bench?2:1].Add({K,Title,FString::Printf(TEXT("DAY %d"),FindingDays.FindRef(K)),Entry});
+  const FString Still=TEXT("\nSTILL UNKNOWN / Whether this repeats under independent conditions.\nPOSSIBLE NEXT CHECK / Retain a later observation and its independent control; compare with this original.");
+  FString Entry=FString::Printf(TEXT("DAY %d\nRETAINED RECORD / %s"),FoundDay,*Record);
+  if(Investigate)Entry+=Still;
+  FEntry E;E.Key=K;E.Title=S47Records::TitleOf(Record);E.Tag=FString::Printf(TEXT("DAY %d"),FoundDay);E.Detail=Entry;E.Day=FoundDay;E.Time=S47Records::TimeOf(Record);
+  FString PlaceId,PlaceTitle;S47Records::PlaceOf(K,Record,PlaceNames,PlaceId,PlaceTitle,E.Place);
+  FString Lead;
+  for(int32 Line=0;Line<FS47FreeformCases::CaseCount&&Lead.IsEmpty();++Line)if(const auto* C=Cases.Get(Line);C&&C->bOpen&&C->Leads.Contains(K))Lead=FS47FreeformCases::Def(Line).Title;
+  E.bNew=FoundDay==DayNumber;E.State=!Lead.IsEmpty()?TEXT("CASE LEAD"):E.bNew?TEXT("NEW"):TEXT("RETAINED");
+  FString Use;const FString Kind=S47Records::EvidenceOf(K,Record,Use);
+  E.Head=Bench?TEXT("RETAINED RECORD / BENCH"):TEXT("RETAINED RECORD");
+  E.Facts.Add(DayLine(FoundDay,E.Time));
+  if(!E.Place.IsEmpty())E.Facts.Add(TEXT("PLACE / ")+(PlaceTitle.IsEmpty()?E.Place:PlaceTitle));
+  // FIELD-SOURCES-20261114 trinn 1: the field source of that place and night, by its place's name, and how much is linked to it
+  if(!PlaceId.IsEmpty())for(const FS47FieldSources::FSource& S:FieldSources.All())if(S.Night==FoundDay&&S.Place==PlaceId)
+  {
+   int32 Linked=0;for(const FS47FieldSources::FLink& L:S.Links)Linked+=L.bRealised?1:0;
+   E.Facts.Add(FString::Printf(TEXT("SOURCE / NIGHT %d / %s%s"),S.Night,*SourcePlaceTitle(S),Linked>0?*FString::Printf(TEXT(" / %d LINKED"),Linked):TEXT("")));
+   break;
+  }
+  E.Facts.Add(TEXT("EVIDENCE / ")+Kind);E.Facts.Add(TEXT("USE / ")+Use);
+  if(!Lead.IsEmpty())E.Facts.Add(TEXT("CASE LEAD / ")+Lead);
+  E.Body=Record;if(Investigate)E.Body+=TEXT("\n")+Still;
+  if(E.Title.IsEmpty())E.Title=Title;
+  Tabs[Bench?2:1].Add(MoveTemp(E));
  }
  // CASES-OPS-20261109: the cases closed, one line each, the sheet and what came back under it.
  for(int32 Line=0;Line<FS47FreeformCases::CaseCount;++Line)if(const auto* C=Cases.Get(Line);C&&C->bOpen&&C->bConcluded)
@@ -3378,64 +3419,104 @@ void FS47FreeformSession::OpenArchive(bool bBinderOffGlass)
   FString Detail=FString::Printf(TEXT("CASE / %s / %s\n%s\n%s"),D.Title,*CaseKind(Line),*CaseNextLine(Line),*CaseSheetHead(Line));
   for(int32 T=0;T<FS47FreeformCases::TestCount;++T)if(C->Results[T].bDone)Detail+=FString::Printf(TEXT("\nTEST %d / %s / D%02d / %s"),T+1,*FString(D.Tests[T].Name).ToUpper(),C->Results[T].Day,*FS47FreeformCases::TestResultText(Line,T,C->Results[T].bPresent));
   if(const FString Reply=FindingText(FString::Printf(TEXT("case%d-reply"),Line+1));!Reply.IsEmpty())Detail+=TEXT("\n\n")+Reply;
-  Tabs[3].Add({FString::Printf(TEXT("case-%d"),Line),FString(D.Title),Tag,Detail});
+  FEntry E;E.Key=FString::Printf(TEXT("case-%d"),Line);E.Title=FString(D.Title);E.Tag=Tag;E.Detail=Detail;E.Day=C->ConcludeDay;
+  E.State=D.Mystery?FString(C->bReplied?TEXT("REPLY IN"):TEXT("REPLY 08:00")):FString(TEXT("CONCLUDED")); // the day is its own column
+  E.Head=TEXT("CLOSED CASE");E.Facts={DayLine(C->ConcludeDay,FString())};E.Body=Detail;
+  Tabs[3].Add(MoveTemp(E));
  }
+ // OPS-RECORDS-20261115: the last night first, and within a night the latest first (08:00 opens a night, 07:59 closes it)
+ for(int32 I=0;I<4;++I)Tabs[I].StableSort([](const FEntry& A,const FEntry& B){if(A.Day!=B.Day)return A.Day>B.Day;return S47Records::NightMinutes(A.Time)>S47Records::NightMinutes(B.Time);});
+ Tabs[4].StableSort([](const FEntry& A,const FEntry& B){return A.Day>B.Day;});
  const bool bNoneRetained=Tabs[0].IsEmpty()&&Tabs[1].IsEmpty()&&Tabs[2].IsEmpty()&&Tabs[3].IsEmpty();
  const FString NoneYet=TEXT("NO RETAINED RECORDS YET. ORIGINALS, FIELD FINDINGS, SERVICE AND CLOSED CASES ARE INDEXED HERE AS THEY ARE RETAINED. PROCEDURE: THE SOP CARD AT THE TERMINAL.");
+ TSharedPtr<SWidget> ListKeys;
  {
   ArchiveTab=FMath::Clamp(ArchiveTab,0,4);
   if(Tabs[ArchiveTab].IsEmpty())ArchiveTab=!Tabs[0].IsEmpty()?0:!Tabs[1].IsEmpty()?1:!Tabs[2].IsEmpty()?2:!Tabs[3].IsEmpty()?3:4;
   static const TCHAR* TabNames[]={TEXT("ORIGINALS"),TEXT("FIELD FINDINGS"),TEXT("SERVICE AND BENCH"),TEXT("CASES"),TEXT("STATION FILES")};
   static const TCHAR* GlassTabs[]={TEXT("ORIGINALS"),TEXT("FINDINGS"),TEXT("SERVICE"),TEXT("CASES"),TEXT("STATION")}; // five fit the glass
-  const auto& List=Tabs[ArchiveTab];const FEntry* Pick=List.FindByPredicate([&](const FEntry& E){return E.Key==ArchivePick;});if(!Pick)Pick=&List[0];
-  TSharedRef<SScrollBox> Scroll=SNew(SScrollBox);
-  if(ArchiveTab==4)
+  const auto& List=Tabs[ArchiveTab];const FEntry* Pick=List.FindByPredicate([&](const FEntry& E){return E.Key==ArchivePick;});if(!Pick&&!List.IsEmpty())Pick=&List[0];
+  // A file is longer than the glass: it is read a page at a time.
+  TArray<FString> Pages;
+  if(ArchiveTab==4&&Pick)
   {
-   // A file is longer than the glass: it is read a page at a time.
    for(int32 I=0;I<S47StationFiles::Count()&&I<32;++I)if(Pick->Key==S47StationFiles::Get(I).Key)StationFilesSeen|=1u<<I;
-   const TArray<FString> Pages=S47StationPages(Pick->Detail,Computer?54:68,Computer?24:30);
-   ArchivePage=FMath::Clamp(ArchivePage,0,Pages.Num()-1);
-   TArray<S47Kit::FW> Sheet;Sheet.Add(Plain(Pages[ArchivePage]));
+   Pages=S47StationPages(Pick->Detail,Computer?54:68,Computer?24:30);
+   ArchivePage=FMath::Clamp(ArchivePage,0,FMath::Max(0,Pages.Num()-1));
+  }
+  const FString Held=FilesHeld>0?FString::Printf(TEXT("%d MORE WITH THE DUTY OFFICER / RELEASED AT 08:00, NOT EVERY MORNING"),FilesHeld):FString(TEXT("ALL FILES RELEASED / READ ONLY"));
+  if(Computer)
+  {
+   TArray<T::FNav> Bar;for(int32 I=0;I<5;++I)Bar.Add({FString::Printf(TEXT("%s %d"),GlassTabs[I],Tabs[I].Num()),I==ArchiveTab,[this,I]{ArchiveTab=I;ArchivePick.Empty();ArchivePage=0;OpenArchive(false);}});
+   Rows.Add(T::Tabs(Bar));
+   if(bNoneRetained)Rows.Add(T::Small(NoneYet));
+   T::FRecordList L;TArray<FString> RowKeys;TArray<int32> Counts;for(int32 I=0;I<5;++I)Counts.Add(Tabs[I].Num());
+   static const TCHAR* const ListHead[5][5]={
+    {TEXT("DAY"),TEXT("TIME"),TEXT("SOURCE"),TEXT("ORIGINAL"),TEXT("STATE")},{TEXT("DAY"),TEXT("TIME"),TEXT("PLACE"),TEXT("RECORD"),TEXT("STATE")},
+    {TEXT("DAY"),TEXT("TIME"),TEXT("PLACE"),TEXT("RECORD"),TEXT("STATE")},{TEXT("DAY"),TEXT("TIME"),TEXT("PLACE"),TEXT("CASE"),TEXT("STATE")},
+    {TEXT("DAY"),TEXT("TIME"),TEXT("PLACE"),TEXT("STATION FILE"),TEXT("STATE")}};
+   for(const TCHAR* H:ListHead[ArchiveTab])L.Head.Add(H);
+   L.Widths={-3.f,-5.f,ArchiveTab==0?-12.f:-10.f,1.f,ArchiveTab==0?-12.f:ArchiveTab==3?-11.f:-9.f};
+   for(const FEntry& E:List)
+   {
+    T::FRecordRow R;R.Key=E.Key;R.Cells={E.Day>0?FString::FromInt(E.Day):FString(),E.Time,E.Place,E.Title,E.State};R.Group=E.Day;R.bNew=E.bNew;
+    R.Head=E.Head;R.Facts=E.Facts;R.Body=E.Body;
+    if(&E==Pick)L.Selected=L.Rows.Num();
+    RowKeys.Add(E.Key);L.Rows.Add(MoveTemp(R));
+   }
+   L.Empty=bNoneRetained?FString(TEXT("NOTHING RETAINED HERE YET.")):FString(TEXT("NOTHING UNDER THIS TAB YET."));
+   L.OnTab=[this,Counts](int32 Dir)
+   {
+    for(int32 S=1;S<=5;++S){const int32 To=((ArchiveTab+Dir*S)%5+5)%5;if(Counts[To]>0){ArchiveTab=To;ArchivePick.Empty();ArchivePage=0;OpenArchive(false);return;}}
+   };
+   if(ArchiveTab==4)
+   {
+    // a file a page at a time, as before: the page in the panel, A turns it; another file is a new page 1
+    L.OnPick=[this,RowKeys](int32 I){if(RowKeys.IsValidIndex(I)){ArchivePick=RowKeys[I];ArchivePage=0;OpenArchive(false);}};
+    const FString Page=Pages.IsValidIndex(ArchivePage)?Pages[ArchivePage]:FString();const int32 PageCount=Pages.Num();
+    const FString Tag=Pick?Pick->Tag:FString();
+    if(PageCount>1){L.OnOpen=[this,PageCount](int32){ArchivePage=(ArchivePage+1)%PageCount;OpenArchive(false);};L.OpenLabel=TEXT("NEXT PAGE");}
+    L.Detail=[this,Page,PageCount,Tag,Held](int32)->S47Kit::FW
+    {
+     TArray<S47Kit::FW> Sheet;Sheet.Add(T::Heading(Tag,22));Sheet.Add(T::Paper(Page));
+     if(PageCount>1)
+     {
+      const FString Turn=FString::Printf(TEXT("PAGE %d OF %d / %s"),ArchivePage+1,PageCount,ArchivePage+1<PageCount?TEXT("NEXT PAGE"):TEXT("BACK TO PAGE 1"));
+      Sheet.Add(T::Button(Turn,[this,PageCount]{ArchivePage=(ArchivePage+1)%PageCount;OpenArchive(false);},true));
+     }
+     Sheet.Add(T::Small(Held));
+     return S47Kit::Col(Sheet);
+    };
+   }
+   else L.OnPick=[this,RowKeys](int32 I){if(RowKeys.IsValidIndex(I))ArchivePick=RowKeys[I];};
+   const S47Kit::FW Records=T::RecordList(L);ListKeys=Records;
+   Rows.Add(Records);
+  }
+  else if(ArchiveTab==4)
+  {
+   TArray<S47Kit::FW> Sheet;Sheet.Add(Plain(Pages.IsValidIndex(ArchivePage)?Pages[ArchivePage]:FString()));
    if(Pages.Num()>1)
    {
     const FString Turn=FString::Printf(TEXT("PAGE %d OF %d / %s"),ArchivePage+1,Pages.Num(),ArchivePage+1<Pages.Num()?TEXT("NEXT PAGE"):TEXT("BACK TO PAGE 1"));
     const auto Next=[this,N=Pages.Num()]{ArchivePage=(ArchivePage+1)%N;OpenArchive(false);};
-    Sheet.Add(Computer?S47FreeformTerminal::Button(Turn,Next,true):S47Kit::Button(Turn,Next,true));
+    Sheet.Add(S47Kit::Button(Turn,Next,true));
    }
-   const FString Held=FilesHeld>0?FString::Printf(TEXT("%d MORE WITH THE DUTY OFFICER / RELEASED AT 08:00, NOT EVERY MORNING"),FilesHeld):FString(TEXT("ALL FILES RELEASED / READ ONLY"));
-   if(Computer)
-   {
-    TArray<T::FNav> Bar;for(int32 I=0;I<5;++I)Bar.Add({FString::Printf(TEXT("%s %d"),GlassTabs[I],Tabs[I].Num()),I==ArchiveTab,[this,I]{ArchiveTab=I;ArchivePick.Empty();ArchivePage=0;OpenArchive(false);}});
-    Rows.Add(T::Tabs(Bar));
-    TArray<T::FRow> Lines;for(const auto& E:List)Lines.Add({{E.Title},&E==Pick,[this,Key=E.Key]{ArchivePick=Key;ArchivePage=0;OpenArchive(false);},FString()});
-    TArray<S47Kit::FW> Left;Left.Add(T::Table({TEXT("STATION FILE")},{1.f},Lines));Left.Add(T::Small(Held));if(bNoneRetained)Left.Add(T::Small(NoneYet));
-    Rows.Add(T::Columns({{.37f,S47Kit::Col(Left)},{.63f,T::Panel(Pick->Tag,S47Kit::Col(Sheet))}},14));
-   }
-   else
-   {
-    TArray<S47Kit::FW> Bar;for(int32 I=0;I<5;++I)Bar.Add(S47Kit::Choice(FString::Printf(TEXT("%s %d"),TabNames[I],Tabs[I].Num()),I==ArchiveTab,[this,I]{ArchiveTab=I;ArchivePick.Empty();ArchivePage=0;OpenArchive(false);}));
-    Rows.Add(S47Kit::Row(Bar));
-    TArray<S47Kit::FW> Left;for(const auto& E:List)Left.Add(S47Kit::Choice(E.Title,&E==Pick,[this,Key=E.Key]{ArchivePick=Key;ArchivePage=0;OpenArchive(false);}));
-    Left.Add(S47Kit::Small(Held));if(bNoneRetained)Left.Add(S47Kit::Small(NoneYet));
-    Rows.Add(SNew(SHorizontalBox)+SHorizontalBox::Slot().FillWidth(.36f).Padding(0,0,18,0)[S47Kit::Col(Left)]+SHorizontalBox::Slot().FillWidth(.64f)[S47Kit::Col(Sheet)]);
-   }
-  }
-  else if(Computer)
-  {
-   TArray<T::FNav> Bar;for(int32 I=0;I<5;++I)Bar.Add({FString::Printf(TEXT("%s %d"),GlassTabs[I],Tabs[I].Num()),I==ArchiveTab,[this,I]{ArchiveTab=I;ArchivePick.Empty();ArchivePage=0;OpenArchive(false);}});
-   Rows.Add(T::Tabs(Bar));
-   TArray<T::FRow> Lines;for(const auto& E:List)Lines.Add({{E.Title,E.Tag},&E==Pick,[this,Key=E.Key]{ArchivePick=Key;OpenArchive(false);},FString()});
-   Scroll->AddSlot()[T::Table({TEXT("RECORD"),TEXT("STATE")},{.56f,.44f},Lines)];
+   TArray<S47Kit::FW> Bar;for(int32 I=0;I<5;++I)Bar.Add(S47Kit::Choice(FString::Printf(TEXT("%s %d"),TabNames[I],Tabs[I].Num()),I==ArchiveTab,[this,I]{ArchiveTab=I;ArchivePick.Empty();ArchivePage=0;OpenArchive(false);}));
+   Rows.Add(S47Kit::Row(Bar));
+   TArray<S47Kit::FW> Left;for(const auto& E:List)Left.Add(S47Kit::Choice(E.Title,&E==Pick,[this,Key=E.Key]{ArchivePick=Key;ArchivePage=0;OpenArchive(false);}));
+   Left.Add(S47Kit::Small(Held));if(bNoneRetained)Left.Add(S47Kit::Small(NoneYet));
+   Rows.Add(SNew(SHorizontalBox)+SHorizontalBox::Slot().FillWidth(.36f).Padding(0,0,18,0)[S47Kit::Col(Left)]+SHorizontalBox::Slot().FillWidth(.64f)[S47Kit::Col(Sheet)]);
   }
   else
   {
+   TSharedRef<SScrollBox> Scroll=SNew(SScrollBox);
    TArray<S47Kit::FW> Bar;for(int32 I=0;I<5;++I)Bar.Add(S47Kit::Choice(FString::Printf(TEXT("%s %d"),TabNames[I],Tabs[I].Num()),I==ArchiveTab,[this,I]{ArchiveTab=I;ArchivePick.Empty();ArchivePage=0;OpenArchive(false);}));
    Rows.Add(S47Kit::Row(Bar));
    for(const auto& E:List)Scroll->AddSlot()[S47Kit::Choice(E.Title,&E==Pick,[this,Key=E.Key]{ArchivePick=Key;OpenArchive(false);},false,E.Tag)];
+   Rows.Add(SNew(SBox).HeightOverride(210).VAlign(VAlign_Top)[Scroll]);if(Pick)Rows.Add(Paper(Pick->Detail));
   }
-  if(ArchiveTab!=4){Rows.Add(SNew(SBox).HeightOverride(210).VAlign(VAlign_Top)[Scroll]);Rows.Add(Paper(Pick->Detail));}
  }
- if(Computer)OpenTerminal(3,TEXT("OPS / RECORDS"),OpsShell(3,S47Kit::Col(Rows)));
+ if(Computer)OpenTerminal(3,TEXT("OPS / RECORDS"),OpsShell(3,S47Kit::Col(Rows)),false,ListKeys);
  else SetPanel(S47Kit::Shell(M->UI,TEXT("SARO / RECORDS"),S47Kit::Col(Rows),1000));
 }
 bool FS47FreeformSession::StationSealed()const
