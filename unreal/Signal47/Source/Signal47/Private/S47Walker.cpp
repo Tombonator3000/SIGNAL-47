@@ -95,10 +95,12 @@ void AS47Walker::Place(double X, double Z, double InYaw)
 {
 	// Player.place: the eye level drops onto the floor at once
 	Pos = FVector(X, 0, Z);
+	FloorY = FloorAt(X, Z);
+	FreeFromColliders(1.5); // (put down inside furniture, e.g. beside the OPS chair: out to the nearest free point)
 	MoveFrom = Pos;
 	Yaw = InYaw;
 	Pitch = -0.06;
-	FloorY = FloorAt(X, Z);
+	FloorY = FloorAt(Pos.X, Pos.Z);
 	Settle = 0.5f;
 	// (put down somewhere: on its feet, not in the air, and standing)
 	bAir = false; Lift = LiftV = 0; LandT = -1;
@@ -234,9 +236,53 @@ void AS47Walker::Resolve(bool bX, double Old)
 	ClipZone();
 }
 
+bool AS47Walker::FreeFromColliders(double MaxMove)
+{
+	// OPS-CHAIR-20261115: never stay inside a collider (a panel closed, a place put down, a wedge between chair and desk).
+	// The office keeps its own recovery (FS47Office::RecoverRestoredChairPose), so only a non-office collider starts this;
+	// the free point is still clear of every collider and walkable. Nothing moves when the player is already free.
+	if (!Web.IsValid()) return false;
+	const double R = Radius, E = 1e-6, Clr = .002;
+	const bool bTruck = TruckBox && TruckBox->Area == Web->Area();
+	const bool bPersonal = PersonalCarBox && PersonalCarBox->Area == Web->Area();
+	auto Counts = [&](const FS47Rect& C)
+	{
+		if (!C.bEnabled || (bTruck && C.Id == TEXT("truck")) || (bPersonal && C.Id == TEXT("personalCar"))) return false;
+		return FloorY >= C.MinY && FloorY <= C.MaxY;
+	};
+	auto Overlaps = [&](const FS47Rect& C, double X, double Z)
+	{ return X + R > C.MinX + E && X - R < C.MaxX - E && Z + R > C.MinZ + E && Z - R < C.MaxZ - E; };
+	bool bTrigger = false;
+	for (const FS47Rect& C : Web->Colliders())
+		if (Counts(C) && !C.Id.StartsWith(TEXT("office:")) && Overlaps(C, Pos.X, Pos.Z)) bTrigger = true;
+	if (!bTrigger) return false;
+	TArray<double> Xs, Zs;
+	Xs.Add(Pos.X); Zs.Add(Pos.Z);
+	for (const FS47Rect& C : Web->Colliders())
+	{
+		if (!Counts(C) || C.MaxX + R < Pos.X - MaxMove || C.MinX - R > Pos.X + MaxMove || C.MaxZ + R < Pos.Z - MaxMove || C.MinZ - R > Pos.Z + MaxMove) continue;
+		Xs.Add(C.MinX - R - Clr); Xs.Add(C.MaxX + R + Clr); Zs.Add(C.MinZ - R - Clr); Zs.Add(C.MaxZ + R + Clr);
+	}
+	double Best = MaxMove * MaxMove; bool bFound = false; FVector2D At(Pos.X, Pos.Z);
+	for (double X : Xs) for (double Z : Zs)
+	{
+		const double D = FMath::Square(X - Pos.X) + FMath::Square(Z - Pos.Z);
+		if (D >= Best || !Walkable(X, Z)) continue;
+		bool bFree = true;
+		for (const FS47Rect& C : Web->Colliders()) if (Counts(C) && Overlaps(C, X, Z)) { bFree = false; break; }
+		if (bFree) { Best = D; At = FVector2D(X, Z); bFound = true; }
+	}
+	if (!bFound) return false;
+	UE_LOG(LogS47Walker, Display, TEXT("S47: out of a collider: %.2f %.2f to %.2f %.2f"), Pos.X, Pos.Z, At.X, At.Y);
+	Pos.X = At.X; Pos.Z = At.Y;
+	return true;
+}
+
 void AS47Walker::MoveBy(double DeltaX,double DeltaZ)
 {
 	if (!FMath::IsFinite(DeltaX)||!FMath::IsFinite(DeltaZ)) return;
+	// (stuck inside a collider: out to the nearest free point first, then the requested step slides along it)
+	FreeFromColliders(.6);
 	const FVector Before=Pos;
 	MoveFrom=Before;
 	Pos.X+=DeltaX; Resolve(true,Before.X);

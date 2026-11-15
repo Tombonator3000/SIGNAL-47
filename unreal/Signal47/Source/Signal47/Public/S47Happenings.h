@@ -5,6 +5,7 @@
 #include "S47RoswellWorld.h"
 #include "S47RoadGlimpse.h"
 #include "S47GeigerSurvey.h"
+#include "S47HoofPrints.h"
 class US47Main;
 class AS47Web;
 class FS47FreeformDirector;
@@ -404,6 +405,9 @@ private:
  struct FSay{FString Text;double In=0;float Secs=6;};
  TArray<FSay> Says;
  TArray<TUniquePtr<FProp>> Props;
+ // HOOF-PRINTS-20261115: the cattle ring's hoof prints where the cast hook points (S47HoofPrints.h; not saved: laid from the site)
+ FS47HoofPrintCards Hooves;
+ bool CattleHoofAt(const FSite& S,const FVector& At,FVector& Out,bool& bHard) const;
  // The passing over the truck, and the truck's electrics while it is over them.
  double DimLeft=0;bool bDimmed=false;
  // The counter.

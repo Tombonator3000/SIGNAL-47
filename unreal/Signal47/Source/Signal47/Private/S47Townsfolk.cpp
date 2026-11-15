@@ -98,6 +98,13 @@ namespace S47TownsfolkLocal
 		TEXT("Honey, you look like you haven't slept since Easter. Sit down."),
 		TEXT("You're not right. If something happened to you out there, I want it on paper."),
 		TEXT("You've got the look. Lost some time, have you? Come in, I won't charge you to talk.") };
+	// SHERIFF-AFTER-20261115: the day after the highway patrol sat on the shoulder with its lights going (FS47HighwayUfo's night
+	// log, "highway-sheriff-N"), each says one thing about the sheriff, and none of it what he saw.
+	FFour SheriffCarLines = {
+		TEXT("Sheriff filled up at six this morning and didn't say a word. Usually he talks my ear off."),
+		TEXT("The sheriff sat in that back booth an hour with his coffee going cold. Asked me twice what time it was."),
+		TEXT("He came in at five and wrote it up as a stalled motorist out on the highway. There wasn't any motorist. I typed it anyway."),
+		TEXT("Heard the sheriff's car sat out on the highway half the night with its lights going. Good for business, that kind of talk.") };
 	FFour HearLines = {
 		TEXT("Fella at the elevator was going on about {a}. I don't know what about. Nobody does."),
 		TEXT("A trucker at the counter wouldn't stop talking about {a}. Wouldn't say why, either."),
@@ -430,6 +437,7 @@ TArray<FS47Townsfolk::FLine> FS47Townsfolk::Lines(const FString& Who) const
 	for (const FString& Kept : F.FindingIdsFrom(0))
 	{
 		if (Kept.StartsWith(TEXT("missing_reported_"))) Add(TEXT("help:") + Kept, HelpLines[I], 58);
+		else if (Kept.StartsWith(TEXT("highway-sheriff-")) && F.FindingDay(Kept) < Today && Today <= F.FindingDay(Kept) + 2) Add(TEXT("sheriff:") + Kept.Mid(16), SheriffCarLines[I], 56);
 		else if (Kept.StartsWith(TEXT("place_")) && !Kept.EndsWith(TEXT("_needle")))
 		{
 			const FString Id = Kept.Mid(6);
@@ -682,7 +690,7 @@ bool FS47Townsfolk::SelfTest(TArray<FString>& Lines)
 	{
 		bool bClean = true; FString Bad;
 		TArray<const TCHAR*> All;
-		for (const auto* Set : { &GoneLines, &SelfBackLines, &BackLines, &RumorLines, &DoorRumorLines, &FigureRumorLines, &StockRumorLines, &TipLines, &FoundLines, &HelpLines, &TakenLines, &HearLines, &SpacemanLines, &LureLines, &TourLines, &PrintLines, &GoneMinding, &GonePost })
+		for (const auto* Set : { &GoneLines, &SelfBackLines, &BackLines, &RumorLines, &DoorRumorLines, &FigureRumorLines, &StockRumorLines, &TipLines, &FoundLines, &HelpLines, &TakenLines, &SheriffCarLines, &HearLines, &SpacemanLines, &LureLines, &TourLines, &PrintLines, &GoneMinding, &GonePost })
 			for (int32 I = 0; I < 4; ++I) All.Add((*Set)[I]);
 		for (int32 I = 0; I < 4; ++I) { All.Add(Chatter[I][0]); All.Add(Chatter[I][1]); }
 		All.Add(GraveLine); All.Add(GraveSeenLine);

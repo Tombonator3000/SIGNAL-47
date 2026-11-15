@@ -247,6 +247,7 @@ namespace
 		}
 		To.bHasColorVertexData = Colors > 0; To.bBuffersInlined = true; To.bIsOptionalLOD = false;
 		To.SourceMeshBounds = Data->Bounds; To.MaxDeviation = 0;
+		To.IndexBuffer.TrySetAllowCPUAccess(true);   // (readable again, for whatever looks at this copy next: ROAD-FENCE-20261115)
 		To.IndexBuffer.SetIndices(Indices, EIndexBufferStride::Force32Bit);
 		Copy->SetRenderData(MoveTemp(Data));
 		Copy->SetExtendedBounds(FBoxSphereBounds(Bounds));
@@ -273,7 +274,10 @@ namespace
 					S.Wires.Add(MoveTemp(Entry));
 					S.Notes.Add(FString::Printf(TEXT("g%d wires follow the table at %d vertices"), N->Geo, Moved));
 				}
-				else if (Moved == 0 && Source && Source->bAllowCPUAccess) continue;
+				// ROAD-FENCE-20261115: a mesh whose indices are gone (a copy made without CPU access) is said out loud, not passed over:
+				// passed over, the highway's fence wires stood in Freeform with no word in the log.
+				else if (Moved == 0 && Source && Source->bAllowCPUAccess && Source->GetRenderData() && Source->GetRenderData()->LODResources.Num() == 1
+					&& Source->GetRenderData()->LODResources[0].IndexBuffer.GetIndexDataSize() > 0) continue;
 				else S.Notes.Add(FString::Printf(TEXT("g%d wires could not be copied (no CPU access) and stay where they were"), N->Geo));
 			}
 			else if (N->Geo >= 910 && N->Geo <= 914)

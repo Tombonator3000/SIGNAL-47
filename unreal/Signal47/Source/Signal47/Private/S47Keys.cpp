@@ -54,7 +54,9 @@ namespace S47KeysLocal
 			A(TEXT("devevents"), TEXT("Developer events"), Panels, TEXT("Make something happen now: aliens, sky, weather, time. Nothing is saved."), EKeys::F10),
 			A(TEXT("devstart"), TEXT("Developer start point"), Panels, TEXT("Keep a start point here for the title's Developer screen. Your cases are not touched."), EKeys::F9),
 			// DIRECTOR-MODE-01: the director's free camera (S47DirectorCam.h), a developer's run only, as the two above
-			A(TEXT("director"), TEXT("Director mode"), Panels, TEXT("Developer: fly a free camera and place shots and trigger points into the script being edited. The night waits meanwhile."), EKeys::F8),
+			A(TEXT("director"), TEXT("Director mode"), Panels, TEXT("Developer: fly a free camera and place shots and trigger points into the script being edited. The night waits meanwhile."), EKeys::F7),
+			// PLAYLOG-20261115 (Tom, 15 November): a mark in the play log, with a screenshot (S47PlayLog.h). F8 was the director's, which moved to F7.
+			A(TEXT("mark"), TEXT("Mark in play log"), Panels, TEXT("Freeform: write MARK in the play log (Saved/Logs/S47Play-...) with the clock, the place, the open panel and the last few things you did, and take a screenshot. For play tests: press it when something looks wrong."), EKeys::F8),
 			A(TEXT("pause"), TEXT("Pause"), Panels, TEXT("Pause: settings, save and load. Escape always pauses, and lowers the camera first when it is raised."), EKeys::Escape, EKeys::P, true),
 			// SNEAK-20261108 and WALKIE-USE-20261108 (Tom, 8 November): keep low, and the walkie in the player's own hand. Last, so that a
 			// key a player has already given to something else stays theirs (Normalize keeps the first).
@@ -357,6 +359,8 @@ void S47Keys::Load(const TSharedPtr<FJsonObject>& O)
 	{
 		const TArray<TSharedPtr<FJsonValue>>* V = nullptr;
 		if (!O->TryGetArrayField(A.Id.ToString(), V) || !V || V->Num() != 2) continue;
+		// PLAYLOG-20261115: the director's old default F8 is the mark's now; a file that still has it keeps the director's new default
+		if (A.Id == TEXT("director") && (*V)[0].IsValid() && (*V)[0]->AsString() == TEXT("F8")) continue;
 		TStaticArray<FKey, 2>& K = S47KeysLocal::St().Map.FindChecked(A.Id);
 		for (int32 i = 0; i < 2; ++i)
 		{
