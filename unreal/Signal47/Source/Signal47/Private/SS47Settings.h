@@ -69,7 +69,7 @@ private:
 	TSharedPtr<SVerticalBox> RowBox;
 	TSharedPtr<SScrollBox> Scroll;
 	int32 BtnSel = 0;                       // with the buttons selected (Sel == Rows.Num()): 0 APPLY, 1 REVERT
-	bool bLarge = false, bInv = false;
+	bool bLarge = false, bInv = false, bRestyle = false; // bRestyle: the text size changed, the rows are built again next tick
 
 	FDisplay Shown, Applied, Before;
 	TArray<FIntPoint> Resolutions;

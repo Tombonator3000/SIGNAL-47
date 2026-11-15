@@ -53,6 +53,8 @@ namespace
    R.Add(TEXT("noise"),{TEXT("What was that noise?"),TEXT("Did you hear that?"),TEXT("I swear I heard something.")});
    // UI-20261112 (Tom): something found out on the land and kept; the clock passing two; a chart that does not agree; tired.
    R.Add(TEXT("find"),{TEXT("That goes in the book."),TEXT("Write it down. All of it."),TEXT("Huh. Would you look at that."),TEXT("Somebody ought to see this."),TEXT("Now who left that out here?"),TEXT("Worth the walk, I guess.")});
+   // FIND-THOUGHT-20261115 (Tom): a plain place described for the first time is no find: a quiet line of its own, never "Would you look at that".
+   R.Add(TEXT("place"),{TEXT("Just a place. Nothing in it."),TEXT("Nothing here but the wind."),TEXT("Quiet out here."),TEXT("Nothing out of the way.")});
    R.Add(TEXT("two"),{TEXT("Two o'clock. Should be in bed."),TEXT("Past two. The long hours now."),TEXT("Two already. Where did the night go?"),TEXT("Two in the morning. Nobody up but me.")});
    R.Add(TEXT("anomaly"),{TEXT("That's not supposed to be there."),TEXT("Count them again. Same number."),TEXT("The gear checks out. So what is it?"),TEXT("That's not on any chart I know."),TEXT("Okay. That one's not routine.")});
    R.Add(TEXT("tired"),{TEXT("Read that line again. It did not go in."),TEXT("Coffee. There has to be a pot somewhere."),TEXT("Long night. Longer than most."),TEXT("Should have slept this afternoon.")});
@@ -158,7 +160,13 @@ namespace S47Thoughts
  {
   // what was found by going there: a place, what a place shows, a trace on the ground. Not the desk's records, a case's, or lost time.
   if(Id.StartsWith(TEXT("taken-"))||Id.Contains(TEXT("needle")))return TEXT("");
-  return Id.StartsWith(TEXT("place_"))||Id.Contains(TEXT("_trace"))?TEXT("find"):TEXT("");
+  if(Id.Contains(TEXT("_trace")))return TEXT("find");
+  if(!Id.StartsWith(TEXT("place_")))return TEXT("");
+  // "place_<id>" alone is the place described the first time: "place". What the visit then shows (marks, a moved thing, night, an
+  // unsettled needle), a carcass and the balloon's records are real finds: "find".
+  const FString Rest=Id.Mid(6);
+  for(const TCHAR* Mark:{TEXT("_moved"),TEXT("_night"),TEXT("_unsettled"),TEXT("_daylight")})if(Rest.Contains(Mark))return TEXT("find");
+  return Rest==TEXT("cow")||Rest.StartsWith(TEXT("balloon_"))?TEXT("find"):TEXT("place");
  }
  bool PassedHour(double Prev,double Now,int32 Hour)
  {
@@ -280,11 +288,12 @@ namespace S47Thoughts
   Check(Pool(TEXT("no_such")).Num()==0&&Pool(TEXT("peek")).Num()>0&&!Think(nullptr,TEXT("peek")),TEXT("D46-5: unknown key or no game: nothing"));
   // UI-20261112: the new occasions
   bool bNew=true;
-  for(const TCHAR* K:{TEXT("find"),TEXT("two"),TEXT("anomaly"),TEXT("tired"),TEXT("exhausted")})bNew&=Pool(K).Num()>=4;
+  for(const TCHAR* K:{TEXT("find"),TEXT("place"),TEXT("two"),TEXT("anomaly"),TEXT("tired"),TEXT("exhausted")})bNew&=Pool(K).Num()>=4;
   Check(bNew,TEXT("UI-1112: a pool of four or more for a find, two o'clock, a discrepancy, tired and exhausted"));
   Check(FString(TiredKey(.2)).IsEmpty()&&FString(TiredKey(TiredFrom)).IsEmpty()&&FString(TiredKey(.6))==TEXT("tired")&&FString(TiredKey(ExhaustedFrom))==TEXT("exhausted")&&FString(TiredKey(1.))==TEXT("exhausted"),
    TEXT("UI-1112: tired over .55, exhausted from .8, nothing under"));
-  Check(FString(FindKey(TEXT("place_windmill")))==TEXT("find")&&FString(FindKey(TEXT("farm_trace_daylight_d3")))==TEXT("find")&&FString(FindKey(TEXT("place_trace_d2")))==TEXT("find")
+  Check(FString(FindKey(TEXT("place_windmill")))==TEXT("place")&&FString(FindKey(TEXT("place_saucer_rock")))==TEXT("place")&&FString(FindKey(TEXT("place_cow")))==TEXT("find")&&FString(FindKey(TEXT("place_tank_moved_d3")))==TEXT("find")&&FString(FindKey(TEXT("place_windmill_unsettled_d2")))==TEXT("find")
+   &&!Pool(TEXT("place")).ContainsByPredicate([](const FString& L){return Pool(TEXT("find")).Contains(L);})&&FString(FindKey(TEXT("farm_trace_daylight_d3")))==TEXT("find")&&FString(FindKey(TEXT("place_trace_d2")))==TEXT("find")
    &&FString(FindKey(TEXT("taken-3-100"))).IsEmpty()&&FString(FindKey(TEXT("pulse-review"))).IsEmpty()&&FString(FindKey(TEXT("place_windmill_needle"))).IsEmpty()&&FString(FindKey(TEXT("carrier_saro"))).IsEmpty(),
    TEXT("UI-1112: a find is a place or a trace out on the land, not the desk's records or lost time"));
   const double Two=86400.+7200.;

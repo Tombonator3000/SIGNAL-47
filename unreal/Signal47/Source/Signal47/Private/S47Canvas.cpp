@@ -314,7 +314,7 @@ bool FS47Canvas::FillText(const FString& Text, double X, double Y, double MaxWid
 	// top plus the font's ascent (its largest height less the descent).
 	if (Text.IsEmpty() || FontFile.IsEmpty() || !FSlateApplication::IsInitialized() || !FApp::CanEverRender()) return false;
 	TSharedRef<FSlateFontMeasure> Measure = FSlateApplication::Get().GetRenderer()->GetFontMeasureService();
-	const FSlateFontInfo Font = S47Style::Font(*FontFile, float(FontPx));
+	const FSlateFontInfo Font = S47Style::FontRaw(*FontFile, float(FontPx)); // a texture's pixels: no UI text size
 	const FVector2D Size = Measure->Measure(Text, Font);
 	const double MaxH = Measure->GetMaxCharacterHeight(Font);
 	const double Ascent = MaxH + Measure->GetBaseline(Font);

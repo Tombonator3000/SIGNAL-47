@@ -45,7 +45,13 @@ namespace S47Holdings
                               // fuel for a low tank): said under AT SARO even when there are none («Compatible relays: none»)
                               // DISCOVER-20261114: "plaster" here (Freeform's stock live) says under FIELD CASE where it is sold (NoPlasterLine)
  };
- SIGNAL47_API FString NoPlasterLine(); // «No plaster (Caliche Feed & Hardware, 7 AM to 6 PM)»
+ SIGNAL47_API FString NoPlasterLine();
+ // PLAYTEST-D74-20261115 (Tom: «Hvor er logger?»): the field logger's first issue, said on the NOW page and the kit page once it is
+ // authorized: «Field logger: first issue at PARTS STORAGE, east wing», and what follows (no word of what it will find).
+ SIGNAL47_API FString LoggerIssueLine();
+ SIGNAL47_API FString LoggerIssueWhy();
+ // The kit page's short state: where it is, by its issue, checkout and field post.
+ SIGNAL47_API FString LoggerState(bool bIssued,bool bCheckedOut,bool bAtPost); // «No plaster (Caliche Feed & Hardware, 7 AM to 6 PM)»
  SIGNAL47_API TArray<FGroup> Gather(const FInput& In);
  // The jar line, «6 jars: 2 full (ring soil, the windmill, night 4; hair, the dry wash, night 5), 4 empty»; empty when no jar.
  SIGNAL47_API FString JarsLine(const TArray<FJar>& Carried,int32 Empty);

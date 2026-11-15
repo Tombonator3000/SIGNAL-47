@@ -45,23 +45,59 @@ namespace S47FieldRadioLocal { constexpr double HandHeightM=.26; }
 
 // WALKIE-USE-20261108 and CB-WALKIE-20261108: the carried set's own sounds, apart from the CB's horn voice and long hiss tails
 // (S47CB.cpp): a two-tone call when Dale hails, a dry key click with a short burst of squelch, and a roger beep at the end of each
-// over. Made here from the game's own noise and tones; nothing recorded.
+// over. Made here from the game's own noise and tones; since CB-SOUND-20261115 the closing squelch, a long open one and a far voice
+// are the CB's recorded clips when the build has them (Tools/cbsounds), the made ones softer when it has not.
 namespace S47FieldRadioSet
 {
  constexpr double HailSeconds=18,HailAgainSeconds=8,MessageSeconds=3.42;
- void Squelch(US47Audio* Audio,double After,double Seconds,double Gain)
+ // CB-SOUND-20261115 (Tom 15 November, the walkie as the CB): the squelch softer and never sharp. The made one in a band of
+ // 500 Hz-2.8 kHz (was 900 Hz-3.6 kHz), 25 ms up (was 12 ms) and at under half the gain; a closing one (bTail) is the recorded
+ // squelch tail and a long open one (2 s and more) the channel's recorded bed, when the build has them (S47CB::Clip, Tools/cbsounds).
+ constexpr double SoftSquelch=.45,TailClipGain=5,BedClipGain=9,FarOverGain=1,FarOverLevel=.7;
+ void Squelch(US47Audio* Audio,double After,double Seconds,double Gain,bool bTail=false)
  {
   if(!Audio||!Audio->Ctx.IsValid()||!Audio->SfxBus.IsValid())return;
-  const TSharedPtr<FS47AudioBuffer> Hiss=Audio->NoiseBuffer();if(!Hiss.IsValid())return;
+  const TSharedPtr<FS47AudioBuffer> Rec=bTail?S47CB::Clip(TEXT("cbtail")):Seconds>=2?S47CB::Clip(TEXT("cbbed")):nullptr;
   FS47AudioContext::FBatch Batch(*Audio->Ctx);
   const double From=Audio->Ctx->CurrentTime()+After;
+  if(Rec.IsValid()&&Rec->Duration()>.1)
+  {
+   // (the clips are levelled, -30 to -34 LUFS: a gain of .1 lands them a little under the made squelch's old level)
+   const double Len=bTail?Rec->Duration():FMath::Min(Seconds,Rec->Duration()),G=Gain*(bTail?TailClipGain:BedClipGain);
+   auto Src=Audio->Ctx->CreateBufferSource();Src->Buffer=Rec;
+   auto Amp=Audio->Ctx->CreateGain();
+   Amp->Gain.SetValueAtTime(0,From);Amp->Gain.LinearRampToValueAtTime(G,From+.02);Amp->Gain.SetValueAtTime(G,From+FMath::Max(.02,Len-.04));Amp->Gain.LinearRampToValueAtTime(0,From+Len);
+   Src->Connect(Amp);Amp->Connect(Audio->SfxBus);
+   Src->Start(From,0,Len);Src->Stop(From+Len+.02);
+   return;
+  }
+  const TSharedPtr<FS47AudioBuffer> Hiss=Audio->NoiseBuffer();if(!Hiss.IsValid())return;
   auto Src=Audio->Ctx->CreateBufferSource();Src->Buffer=Hiss;
-  auto Hp=Audio->Ctx->CreateBiquadFilter();Hp->SetType(TEXT("highpass"));Hp->Frequency.SetValue(900);
-  auto Lp=Audio->Ctx->CreateBiquadFilter();Lp->SetType(TEXT("lowpass"));Lp->Frequency.SetValue(3600);
+  auto Hp=Audio->Ctx->CreateBiquadFilter();Hp->SetType(TEXT("highpass"));Hp->Frequency.SetValue(500);
+  auto Lp=Audio->Ctx->CreateBiquadFilter();Lp->SetType(TEXT("lowpass"));Lp->Frequency.SetValue(2800);
   auto Amp=Audio->Ctx->CreateGain();
-  Amp->Gain.SetValueAtTime(0,From);Amp->Gain.LinearRampToValueAtTime(Gain,From+.012);Amp->Gain.SetValueAtTime(Gain,From+Seconds*.6);Amp->Gain.LinearRampToValueAtTime(0,From+Seconds);
+  const double G=Gain*SoftSquelch,Up=FMath::Min(.025,Seconds*.3);
+  Amp->Gain.SetValueAtTime(0,From);Amp->Gain.LinearRampToValueAtTime(G,From+Up);Amp->Gain.SetValueAtTime(G,From+FMath::Max(Up,Seconds*.5));Amp->Gain.LinearRampToValueAtTime(0,From+Seconds);
   Src->Connect(Hp);Hp->Connect(Lp);Lp->Connect(Amp);Amp->Connect(Audio->SfxBus);
   Src->Start(From,FMath::FRand()*.5);Src->Stop(From+Seconds+.05);
+ }
+ // CB-SOUND-20261115: a far voice on the set's channel, as on the CB (S47CB::Over): a soft squelch, a recorded mumble, the tail, then
+ // nothing; through the set's own small speaker, under the radios' level. False without the recorded mumble: the set's made
+ // chatter (FS47EncounterSound::Message) stands in as before.
+ bool FarOver(US47Audio* Audio,double Seconds)
+ {
+  if(!Audio||!Audio->Ctx.IsValid()||!Audio->SfxBus.IsValid())return false;
+  const S47CB::FOverSound Sound=S47CB::Recorded();
+  if(Sound.Voice.IsEmpty())return false;
+  const TSharedRef<FS47AudioContext> Ctx=Audio->Ctx.ToSharedRef();
+  FS47AudioContext::FBatch Batch(*Ctx);
+  auto Hp=Ctx->CreateBiquadFilter();Hp->SetType(TEXT("highpass"));Hp->Frequency.SetValue(380);
+  auto Lp=Ctx->CreateBiquadFilter();Lp->SetType(TEXT("lowpass"));Lp->Frequency.SetValue(2600);
+  auto Amp=Ctx->CreateGain();Amp->Gain.SetValue(FarOverGain*FMath::Clamp(double(Audio->RadioLevel),.35,1.));
+  Hp->Connect(Lp);Lp->Connect(Amp);Amp->Connect(Audio->SfxBus);
+  TArray<TSharedPtr<FS47BufferSourceNode>> Made;
+  S47CB::Over(Ctx,Hp,Sound,S47CB::StaticBed(Audio),FString(),Seconds,Ctx->CurrentTime()+.02,FarOverLevel,Made);
+  return true;
  }
  void Call(US47Audio* Audio)
  {
@@ -94,8 +130,9 @@ namespace S47FieldRadioSet
   {
    const double T=From+.62;
    auto Src=Audio->Ctx->CreateBufferSource();Src->Buffer=Hiss;
-   auto Hp=Audio->Ctx->CreateBiquadFilter();Hp->SetType(TEXT("highpass"));Hp->Frequency.SetValue(900);
-   auto G=Audio->Ctx->CreateGain();G->Gain.SetValueAtTime(0,T);G->Gain.LinearRampToValueAtTime(.05,T+.015);G->Gain.SetValueAtTime(.05,T+.25);G->Gain.LinearRampToValueAtTime(0,T+.45);
+   // (CB-SOUND-20261115: softer, as the set's own squelch: a lower band, a slower rise, less of it)
+   auto Hp=Audio->Ctx->CreateBiquadFilter();Hp->SetType(TEXT("highpass"));Hp->Frequency.SetValue(500);
+   auto G=Audio->Ctx->CreateGain();G->Gain.SetValueAtTime(0,T);G->Gain.LinearRampToValueAtTime(.025,T+.025);G->Gain.SetValueAtTime(.025,T+.25);G->Gain.LinearRampToValueAtTime(0,T+.45);
    Src->Connect(Hp);Hp->Connect(G);G->Connect(Lp);Src->Start(T,FMath::FRand()*.5);Src->Stop(T+.5);
   }
  }
@@ -270,8 +307,10 @@ bool FS47FieldRadio::Message(const FString& Text,bool bDeskToo)
   Plan=Voice->PlanWalkie(Whole);
   bVoiced=Plan.Voiced()>0&&Voice->Play(Plan);
  }
- const bool bHeard=bVoiced||(M->Audio&&Sound.Message(M->Audio));
- if(bVoiced){S47FieldRadioSet::Squelch(M->Audio,0,.16,.08);S47FieldRadioSet::Squelch(M->Audio,Plan.Seconds+.02,.22,.1);}
+ // CB-SOUND-20261115: a line of his without a take is a far over (a recorded mumble under the caption) when the build has the
+ // clips; anybody else's broken voice keeps the set's own made chatter
+ const bool bHeard=bVoiced||(M->Audio&&((!Who.IsEmpty()&&S47FieldRadioSet::FarOver(M->Audio,S47FieldRadioSet::MessageSeconds-.2))||Sound.Message(M->Audio)));
+ if(bVoiced){S47FieldRadioSet::Squelch(M->Audio,0,.16,.08);S47FieldRadioSet::Squelch(M->Audio,Plan.Seconds+.02,.22,.1,true);}
  if(bHeard)S47FieldRadioSet::Roger(M->Audio,bVoiced?Plan.Seconds+.05:S47FieldRadioSet::MessageSeconds);
  // Anything but Dale is the set itself breaking up: it is only heard (the broken voice and the squelch), never told in words.
  // A caption is for words somebody says.
@@ -342,7 +381,7 @@ void FS47FieldRadio::NextChannel()
 void FS47FieldRadio::KeyUp(const FString& Says)
 {
  TxLeft=1.5;SinceTouch=0;SinceLoud=0;++MessageCount;
- if(M&&M->Audio){S47FieldRadioSet::Click(M->Audio);S47FieldRadioSet::Squelch(M->Audio,1.36,.22,.12);S47FieldRadioSet::Roger(M->Audio,1.3);}
+ if(M&&M->Audio){S47FieldRadioSet::Click(M->Audio);S47FieldRadioSet::Squelch(M->Audio,1.36,.22,.12,true);S47FieldRadioSet::Roger(M->Audio,1.3);}
  if(M&&M->UI)M->UI->Toast(FString(TEXT("YOU: "))+Says,2.6f);
  UE_LOG(LogTemp,Display,TEXT("S47: walkie keyed on channel %d"),Chan);
 }
@@ -389,7 +428,7 @@ void FS47FieldRadio::Reply()
    ++MessageCount;SinceLoud=0;
    if(M->Audio)Sound.Message(M->Audio);
   }
-  else if(M->Audio)S47FieldRadioSet::Squelch(M->Audio,0,.5,.1);
+  else if(M->Audio)S47FieldRadioSet::Squelch(M->Audio,0,.5,.1,true);
   UE_LOG(LogTemp,Display,TEXT("S47: walkie called on channel %d with a presence near: not Dale"),Chan);
   return;
  }
@@ -405,8 +444,8 @@ void FS47FieldRadio::Reply()
   if(!OnBand.IsEmpty()){Carrier(OnBand);return;}
  }
  // Nobody: the squelch opens on nothing and shuts again; now and then a far voice on the channel that is nobody's business.
- if(BackFor(false,FMath::FRand())==EBack::Voice&&M->Audio&&Sound.Message(M->Audio)){++MessageCount;SinceLoud=0;}
- else if(M->Audio)S47FieldRadioSet::Squelch(M->Audio,0,.5,.1);
+ if(BackFor(false,FMath::FRand())==EBack::Voice&&M->Audio&&(S47FieldRadioSet::FarOver(M->Audio,FMath::FRandRange(1.5f,3.5f))||Sound.Message(M->Audio))){++MessageCount;SinceLoud=0;}
+ else if(M->Audio)S47FieldRadioSet::Squelch(M->Audio,0,.5,.1,true);
  UE_LOG(LogTemp,Display,TEXT("S47: walkie called on channel %d: nobody"),Chan);
 }
 bool FS47FieldRadio::Hail(const FHail& Words,TFunction<void()> OnAnswer,TFunction<void()> OnMissed)
@@ -727,6 +766,14 @@ void FS47FieldRadio::Step(double Dt)
  const bool Held=!Play || M->bPausedByMenu || (M->ModalOpen() && !(M->Audio && M->Audio->ReceiverMonitorOn())) || !M->Story || M->Story->IsPaused() || M->Story->IsCinematic();
  Sound.Hold(Held);
  if(Held || !M->Player) return;
+ // CB-SOUND-20261115: the CB under the dash keeps its channel by itself while the player sits in the truck (short overs, long
+ // silences); not over Dale on the walkie
+ if(IsValid(M->Audio))
+ {
+  const bool bCab=CbAtHand(M)&&!DaleOnAir(M);
+  if(bCab&&!M->CB.IsValid())M->CB=MakeShared<FS47CB>(M->Audio);
+  if(M->CB.IsValid())M->CB->Ambient(Dt,bCab);
+ }
  StepHand(Dt);
  const FVector Eye=S47Three::ToThree(M->Player->EyeUE());
  double Level=0,Heard=0; bool Visible=false,Hunting=false;

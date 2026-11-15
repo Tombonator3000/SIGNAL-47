@@ -143,12 +143,12 @@ def write_json(path, data, **kw):
 
 if not args.recordings_only:
     # (Raw/tv is the TVs' programme sound from prepare-tv.py, and Raw/night Freeform's recorded night from
-    # Tools/nightsounds, not from web/src: they stay. So does Raw/media, MUSIC-20261113: beside web/public's recordings,
+    # Tools/nightsounds, and Raw/cb the CB's chatter from Tools/cbsounds (CB-SOUND-20261115), not from web/src: they stay. So does Raw/media, MUSIC-20261113: beside web/public's recordings,
     # written again below, it holds the pieces Tools/music/build_music.py stages from sources that are not in Git)
     for d in (RAW, LICRAW):
         for name in os.listdir(d) if os.path.isdir(d) else []:
             path = os.path.join(d, name)
-            if d == RAW and name in ('tv', 'night', 'media'):
+            if d == RAW and name in ('tv', 'night', 'media', 'cb'):
                 continue
             if os.path.isdir(path) and not os.path.islink(path):
                 shutil.rmtree(path)

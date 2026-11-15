@@ -20,7 +20,7 @@ namespace
   TSet<FKey> Held, Pending, Edges, Suppressed;
   TMap<FKey,FKey> UiDownKeys;
   uint64 Frame=MAX_uint64;
-  bool bPad=false, bUi=false, bPointer=false, bPointerDown=false, bDispatch=false;
+  bool bPad=false, bUi=false, bPointer=false, bPointerDown=false, bDispatch=false, bCursorHidden=false;
   uint32 Revision=0;
   bool bActive=true, bBackgroundTest=false, WaitLeft=false, WaitRight=false, WaitLT=false, WaitRT=false;
   bool AcceptInput() const {return bActive||bBackgroundTest;}
@@ -172,9 +172,18 @@ namespace
   { if(!bDispatch && E.GetCursorDelta().SizeSquared()>1) { Device(false); bPointer=false; }return false; }
   virtual bool HandleMouseButtonDownEvent(FSlateApplication&,const FPointerEvent&) override
   { if(!bDispatch) { Device(false); bPointer=false; }return false; }
+  // UI-TV-20261115 (game-ui-ux): in a menu the pointer is hidden while the controller is in use (not while the right stick
+  // drives it); a real mouse move (HandleMouseMoveEvent: Device(false)) brings it back.
+  void SyncCursor(FSlateApplication& App)
+  {
+   const bool bHide=Menu()&&bPad&&!bPointer;
+   if(bHide==bCursorHidden||!PC.IsValid())return;
+   bCursorHidden=bHide;PC->CurrentMouseCursor=bHide?EMouseCursor::None:EMouseCursor::Default;App.QueryCursor();
+  }
   virtual void Tick(float Dt,FSlateApplication& App,TSharedRef<ICursor>) override
   {
    SyncMenu(App);
+   SyncCursor(App);
    if(!AcceptInput()||!Menu()||S47Startup::Blocking())return;
    const FVector2D Stick=S47Gamepad::DeadZone(Right,.22);
    if(!Stick.IsNearlyZero())

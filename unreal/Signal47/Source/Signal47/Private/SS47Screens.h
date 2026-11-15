@@ -72,7 +72,8 @@ private:
 	FS47TitleOpts O;
 	TArray<FItem> Items;
 	int32 Sel = 0;
-	int32 BackSel = 0;         // where Escape / B goes: the QUIT line (the dev line below it is not the way out)
+	int32 BackSel = 0;         // the QUIT line (the dev line below it is not the way out)
+	int32 DevSel = -1;         // UI-TV-20261115: the DEV line, outside the up/down loop; -1: none (Shipping)
 	bool bGated = false;
 	float T = 0.f, InT = 1.f;  // the clock and the gate's blink, the menu's coming in
 	bool bFocusPending = true; // the menu is focused once the title is on the screen
