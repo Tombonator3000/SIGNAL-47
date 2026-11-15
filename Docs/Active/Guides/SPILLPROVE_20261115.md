@@ -28,6 +28,10 @@ Velg **Nytt spill**. De gamle lagringene er tatt bort (kopi i `~/scratch-bm/save
 - **Butikkene:** Caliche Feed & Hardware (07–18): prøveglass, gips, poser, merkebånd, hansker. Bensinstasjonen: bensin, celler, sigaretter, filmdisk. Katalogen: spesialutstyr med ventetid. OPS: bare stasjonens deler.
 - **Geigertelleren:** røret låses opp på OPS etter første feltpost; kasse fra Earl, en celle, og bygging på benken. Hold den oppe og gå for å kartlegge et sted.
 
+- **Møll ved lysene:** alle utelys skal nå ha samme små møll som bensinstasjonen (ikke den store oransje skya). Ikke bekreftet på bilde: stå tett under et gatelys eller en verandalampe om natta og sammenlign med lysrørene på bensinstasjonen.
+- **Bølgeskyteren:** «WAVES (DEV)» nederst på startmenyen, under QUIT. Ingenting lagres.
+- **Nytt fra Codex (ikke sett eller hørt i spillet):** seks Earl-innslag, ti innringinger på Night Line, seks CB-replikker, seks Ledger-notiser og to pressebilder i avisa.
+
 ## Dette skjer neppe den første natta (og er ikke feil)
 
 De små grå på egne ærend (tidligst natt 2, omtrent hver sjuende natt i uke 1), jakt i feltet (krever et stedsbesøk etter kl. 02), landingsspor (fra dag 3), gips (du starter uten, butikken stenger 18), geigertelleren, nye ekstra pulser hver natt, og skumle besøk på SARO (krever gjentatt provokasjon av samme type).
