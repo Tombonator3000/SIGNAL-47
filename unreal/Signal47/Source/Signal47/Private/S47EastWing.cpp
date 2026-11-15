@@ -132,7 +132,7 @@ void FS47EastWing::Light(const FString& Name,const FVector& At,float Lumens,cons
  // Rect lights emit along +X; pitch down. Source width runs along local Y: yaw 0 = tube along site z
  // (the fixture mesh's long axis at its yaw 0), yaw 90 = along site x.
  L->SetWorldLocationAndRotation(S47Three::ToUE(At),FRotator(-90,YawDegrees,0));Parts.Add(L);
- Tubes.Add(L);TubeLumens.Add(Lumens);TubeFlicker.AddDefaulted();
+ Tubes.Add(L);TubeLumens.Add(Lumens);TubeFlicker.AddDefaulted();TubeGarage.Add(Name.StartsWith(TEXT("Garage"))); // PLAYTEST-20261115
 }
 
 // ---- Motorised roll-up door -------------------------------------------------------------------
@@ -178,12 +178,13 @@ void FS47EastWing::Begin(const S47J::FObj& Saved)
  DoorOpen=bDoorUp?1.:0.;
  bWasFree=M&&M->IsFreeform();
  bTubesOn=Saved&&S47J::Bool(Saved,TEXT("tubes"),false); // FIX10-10: absent = off
+ bGarageTubesOn=Saved&&S47J::Bool(Saved,TEXT("garageTubes"),bTubesOn); // PLAYTEST-20261115: absent = as the lab switch had them
 }
 S47J::FObj FS47EastWing::Save() const
 {
  auto O=S47J::New();S47J::Set(O,TEXT("personnel"),LeafOpen[0]);S47J::Set(O,TEXT("service"),LeafOpen[1]);
  // Outside Freeform StepDoor holds the curtain at 0 without touching the Freeform state; what is kept is that state.
- S47J::Set(O,TEXT("garage"),bWasFree?DoorOpen:(bDoorUp?1.:0.));S47J::Set(O,TEXT("garageUp"),bDoorUp);S47J::Set(O,TEXT("tubes"),bTubesOn);return O;
+ S47J::Set(O,TEXT("garage"),bWasFree?DoorOpen:(bDoorUp?1.:0.));S47J::Set(O,TEXT("garageUp"),bDoorUp);S47J::Set(O,TEXT("tubes"),bTubesOn);S47J::Set(O,TEXT("garageTubes"),bGarageTubesOn);return O;
 }
 void FS47EastWing::UseLeaf(int32 Index)
 {
@@ -245,6 +246,45 @@ bool FS47EastWing::TubeSwitchControls()
  It.Examine=[]{return FString(TEXT("A wall switch for the wing's fluorescent tubes. They need the station's current."));};
  M->Inter->Add(It);M->Web->MarkUsable(Lever.I,It.Id);
  bTubeSwitch=true;return true;
+}
+
+void FS47EastWing::UseGarageSwitch()
+{
+ if(!M||!M->IsFreeform())return;
+ bGarageTubesOn=!bGarageTubesOn;
+ if(M->Audio){FS47Sound S;S.At=S47Three::ToUE(FVector(GarageSwitchX,GarageSwitchY,Z1-T));S.Gain=.45f;M->Audio->Sfx(M->Audio->Or(TEXT("small_switch"),TEXT("switch")),S);}
+ const bool Powered=M->Freeform&&M->Freeform->HasPowerForReactiveLight();
+ if(M->UI)M->UI->Toast(FString::Printf(TEXT("Garage ceiling lights %s.%s"),bGarageTubesOn?TEXT("ON"):TEXT("OFF"),bGarageTubesOn&&!Powered?TEXT(" No power: the tubes stay dark until the station has current."):TEXT("")),3);
+ M->RequestAutosave();
+}
+bool FS47EastWing::GarageSwitchControls()
+{
+ // PLAYTEST-20261115 (Tom, d74): a switch for the garage's own tubes by the roll-up door, the lab switch's plate and lever
+ // (TubeSwitchControls), inside on the south wall west of the opening (x 33.2), clear of the compressor in the corner.
+ if(bGarageSwitch)return true;
+ if(!M||!M->Web||!M->Inter)return false;
+ const int32 Group=M->Web->Handle(TEXT("ext.group"));const auto* P=M->Web->Node(Group);if(!P||!P->Comp.IsValid())return false;
+ UStaticMesh* Cube=LoadObject<UStaticMesh>(nullptr,TEXT("/Engine/BasicShapes/Cube.Cube"));
+ UMaterialInterface* Base=LoadObject<UMaterialInterface>(nullptr,TEXT("/Game/Web/Base/M_Web_Lit_Opaque.M_Web_Lit_Opaque"));
+ if(!Cube||!Base)return false;
+ auto Part=[&](const FString& Name,const FVector& Centre,const FVector& Size,uint32 Colour)->FS47Obj
+ {
+  auto* Mat=UMaterialInstanceDynamic::Create(Base,M->Web);Mat->SetVectorParameterValue(TEXT("Color"),S47Three::Hex(Colour));Mat->SetScalarParameterValue(TEXT("Roughness"),.6f);
+  auto* C=NewObject<UStaticMeshComponent>(M->Web,*Name);C->SetMobility(EComponentMobility::Movable);C->SetupAttachment(P->Comp.Get());C->SetStaticMesh(Cube);C->SetMaterial(0,Mat);
+  C->SetWorldLocation(S47Three::ToUE(Centre));C->SetWorldScale3D(FVector(Size.X,Size.Z,Size.Y));
+  C->SetCollisionEnabled(ECollisionEnabled::QueryOnly);C->SetCollisionResponseToAllChannels(ECR_Ignore);C->SetCollisionResponseToChannel(ECC_Visibility,ECR_Block);C->SetCollisionResponseToChannel(ECC_GameTraceChannel1,ECR_Block);
+  C->RegisterComponent();return M->Web->ObjAt(M->Web->AdoptNode(C,Group,Name));
+ };
+ const double Face=Z1-T-.011;
+ FS47Obj Plate=Part(TEXT("EastWingGarageSwitchPlate"),FVector(GarageSwitchX,GarageSwitchY,Face),FVector(.09,.15,.022),0xc3baa5);
+ FS47Obj Lever=Part(TEXT("EastWingGarageSwitchLever"),FVector(GarageSwitchX,GarageSwitchY,Face-.02),FVector(.025,.055,.026),0xe0d8c5);
+ if(const auto* N=M->Web->Node(Lever.I))GarageLever=N->Comp.Get();
+ FS47Interactable It;It.Id=TEXT("eastwing:garage-switch");It.Object=Plate;It.Range=2.2;
+ It.Label=[this]{return M&&M->IsFreeform()?FString::Printf(TEXT("Garage ceiling lights / switch %s"),bGarageTubesOn?TEXT("OFF"):TEXT("ON")):FString(TEXT("Garage ceiling lights (locked)"));};
+ It.Use=[this]{UseGarageSwitch();};
+ It.Examine=[]{return FString(TEXT("A wall switch for the garage's three tubes, by the big door. They need the station's current."));};
+ M->Inter->Add(It);M->Web->MarkUsable(Lever.I,It.Id);
+ bGarageSwitch=true;return true;
 }
 
 bool FS47EastWing::DoorControls()
@@ -535,15 +575,16 @@ bool FS47EastWing::Step(float Dt)
   if(Shown!=bShown){bShown=Shown;for(const auto& P:Parts)if(USceneComponent* C=P.Get())C->SetVisibility(Shown,true);}
   const bool Free=M->IsFreeform();
   const bool Powered=Free?(M->Freeform&&M->Freeform->HasPowerForReactiveLight()):(M->Story&&M->Story->bPowered);
-  DoorControls();LeafControls();TubeSwitchControls();StepDoor(Dt,Free,Powered);
+  DoorControls();LeafControls();TubeSwitchControls();GarageSwitchControls();StepDoor(Dt,Free,Powered);
   for(int32 I=0;I<2;++I)LeafAmount[I]=FMath::FInterpConstantTo(LeafAmount[I],Free&&LeafOpen[I]?1.:0.,double(Dt),2.5);
   // Tubes strike on / die off individually (S47TubeFlicker); the diffuser glow follows their mean.
   {
    const double Now=M->Web->GetWorld()?M->Web->GetWorld()->GetTimeSeconds():0.;
    const float Target=TubeTarget(Shown,Free,Powered);float Sum=0;int32 N=0;
    for(int32 I=0;I<Tubes.Num();++I)if(URectLightComponent* L=Tubes[I].Get())
-   {const float K=TubeFlicker[I].Apply(Now,Target,uint32(I+11));L->SetIntensity(TubeLumens[I]*K);L->SetVisibility(Shown&&K>1e-4f);Sum+=K;++N;}
+   {const float K=TubeFlicker[I].Apply(Now,TubeTarget(Shown,Free,Powered,TubeGarage.IsValidIndex(I)&&TubeGarage[I]),uint32(I+11)); /* PLAYTEST-20261115: the garage's own switch */L->SetIntensity(TubeLumens[I]*K);L->SetVisibility(Shown&&K>1e-4f);Sum+=K;++N;}
    if(USceneComponent* Lv=TubeLever.Get()){const FVector Rest=S47Three::ToUE(FVector(22.9,bTubesOn?1.325:1.275,Z1-T-.031));if(!Lv->GetComponentLocation().Equals(Rest,.01))Lv->SetWorldLocation(Rest);} // lever up = on
+   if(USceneComponent* Lv=GarageLever.Get()){const FVector Rest=S47Three::ToUE(FVector(GarageSwitchX,GarageSwitchY+(bGarageTubesOn?.025:-.025),Z1-T-.031));if(!Lv->GetComponentLocation().Equals(Rest,.01))Lv->SetWorldLocation(Rest);}
    if(PropsHelper){PropsHelper->SetLevel(N?Sum/N:Target);if(Shown)PropsHelper->UpdateCalendar(M);}
   }
   for(const auto& P:Parts)if(USceneComponent* C=P.Get())
@@ -724,6 +765,18 @@ bool FS47EastWing::SelfTest(TArray<FString>& Lines)
   W.Begin(Kept);Ok&=W.bTubesOn&&W.TubeTarget(true,true,true)==1.f&&W.TubeTarget(true,true,false)==0.f&&W.TubeTarget(false,true,true)==0.f;
   Ok&=W.TubeTarget(true,false,true)==1.f; // Story keeps the wing lit by current alone
   Lines.Add(FString::Printf(TEXT("%s / East wing tube switch: off at first start and in older saves, saved when on, dark without power"),Ok?TEXT("PASS"):TEXT("FAIL")));
+  Good&=Ok;
+ }
+ // PLAYTEST-20261115: the garage's own switch by the roll-up door: its three tubes answer to it alone, it is saved, and an older save
+ // without it keeps the garage as the lab switch had it; it stands on the inside face west of the opening, clear of the compressor.
+ {
+  FS47EastWing W(nullptr);W.Begin(nullptr);bool Ok=!W.bGarageTubesOn&&W.TubeTarget(true,true,true,true)==0.f;
+  W.bGarageTubesOn=true;Ok&=W.TubeTarget(true,true,true,true)==1.f&&W.TubeTarget(true,true,true,false)==0.f&&W.TubeTarget(true,true,false,true)==0.f;
+  const auto Kept=W.Save();Ok&=S47J::Bool(Kept,TEXT("garageTubes"),false)&&!S47J::Bool(Kept,TEXT("tubes"),true);
+  FS47EastWing R(nullptr);R.Begin(Kept);Ok&=R.bGarageTubesOn&&!R.bTubesOn;
+  auto Older=S47J::New();S47J::Set(Older,TEXT("tubes"),true);R.Begin(Older);Ok&=R.bGarageTubesOn&&R.bTubesOn; // older save: as the lab switch had it
+  Ok&=GarageSwitchX>GarageX+.5&&GarageSwitchX<SouthGaps[1].A-.2&&GarageSwitchY>1.&&GarageSwitchY<1.6;
+  Lines.Add(FString::Printf(TEXT("%s / East wing garage switch: its own three tubes, saved, an older save as the lab switch had them, on the wall by the roll-up door"),Ok?TEXT("PASS"):TEXT("FAIL")));
   Good&=Ok;
  }
  Good&=FS47EastWingProps::SelfTest(Lines);

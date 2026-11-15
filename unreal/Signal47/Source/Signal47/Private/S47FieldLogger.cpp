@@ -7,25 +7,22 @@ FString FS47FieldLogger::NextAction() const
 }
 FString FS47FieldLogger::GuideText() const
 {
+ // LOGGER-KISS-20261115: the four steps, said plainly, one at a time.
  if(Site>=0)
  {
-  const FString Place=Site==0?TEXT("SITE A / GENERATOR SERVICE PATH"):TEXT("SITE B / EAST ARRAY EDGE");
-  return bRecording?Place+TEXT(": LOCAL-NOISE LOGGER IS RECORDING. ACQUIRE A MATCHING-FREQUENCY SARO ORIGINAL DURING ITS TWO-HOUR WINDOW, THEN RETRIEVE THE LOGGER. SLEEP DOES NOT CREATE COVERAGE."):Place+TEXT(": RECORDING HAS STOPPED. RETRIEVE THE LOGGER AND ORIGINAL, THEN RETURN THEM TO CALIBRATION / REPAIR. STOPPED RECORDING DOES NOT GUARANTEE COMPLETE COVERAGE.");
+  const FString Place=PostName(Site)+(Site==0?TEXT(" / GENERATOR PATH"):TEXT(" / EAST ARRAY EDGE"));
+  return bRecording?Place+TEXT(": THE LOGGER IS RECORDING ITS TWO HOURS. RUN THE WAITING JOB AT SARO MEANWHILE, THEN FETCH THE LOGGER AND LAY IT ON THE CALIBRATION / REPAIR BENCH."):Place+TEXT(": THE LOGGER HAS STOPPED. FETCH IT AND LAY IT ON THE CALIBRATION / REPAIR BENCH; IT READS THE TAPE THERE BY ITSELF.");
  }
- if(!bLoanIssued)return TEXT("EAST WING / PARTS STORAGE: COLLECT YOUR FIRST LOAN LOGGER AT EQUIPMENT CHECKOUT; CARRY THE KIT TO CALIBRATION / REPAIR.");
- if(Tapes.Num()>=256)return TEXT("CALIBRATION / REPAIR: RETAINED-TAPE CAPACITY IS FULL. RETURN THE LOGGER IF CARRIED. EXISTING ORIGINALS CAN STILL BE READ; ANOTHER DEPLOYMENT IS UNAVAILABLE.");
- const bool ReturnedTape=!Tapes.IsEmpty()&&Tapes.Last().bRetrieved;
- if(bCheckedOut)
- {
-  if(Assembly<3||!bCalibrated||Battery<=0)return TEXT("CALIBRATION / REPAIR: BRING BACK THE LOAN LOGGER AND ANY RETAINED ORIGINAL. IF SET DOWN OR IN TRUCK CARGO, RECOVER IT FIRST; RETURN IT TO THE BENCH BEFORE PREPARATION OR COMPARISON.");
-  if(ReturnedTape)return TEXT("FIELD LOGGER: RETURN A NEWLY RETRIEVED ORIGINAL TO CALIBRATION / REPAIR FOR COMPARISON. IF ALREADY RETURNED AND COLLECTED FOR ANOTHER RUN, CARRY THE PREPARED UNIT TO SITE A / GENERATOR SERVICE PATH OR SITE B / EAST ARRAY EDGE; PLACEMENT STARTS TWO HOURS OF LOCAL-NOISE RECORDING.");
-  return TEXT("FIELD LOGGER: CARRY THE PREPARED UNIT TO SITE A / GENERATOR SERVICE PATH OR SITE B / EAST ARRAY EDGE. PLACEMENT STARTS TWO HOURS OF LOCAL-NOISE RECORDING; ACQUIRE A MATCHING-FREQUENCY SARO ORIGINAL DURING THAT WINDOW.");
- }
- if(Assembly<3)return TEXT("CALIBRATION / REPAIR: ASSEMBLE THE LOAN LOGGER USING THE LABELLED CONNECTIONS AT THE BENCH.");
- if(!bCalibrated||Battery<=0)return TEXT("CALIBRATION / REPAIR: CALIBRATE AGAINST THE POWERED BENCH CLOCK AND RECHARGE BEFORE COLLECTING THE LOGGER.");
- return ReturnedTape?TEXT("CALIBRATION / REPAIR: READ THE RETURNED LOCAL-NOISE ORIGINAL AND CHECK COVERAGE AGAINST ITS SARO ORIGINAL. FOR A NEW RUN, TUNE TO THE SELECTED WORK CARD, RECHARGE AS NEEDED AND COLLECT THE LOGGER."):TEXT("CALIBRATION / REPAIR: TUNE TO THE SELECTED SARO WORK CARD AND COLLECT THE PREPARED LOGGER. CHOOSE SITE A OR SITE B FOR A TWO-HOUR LOCAL-NOISE COMPARISON.");
+ if(Tapes.Num()>=256)return TEXT("CALIBRATION / REPAIR: RETAINED-TAPE CAPACITY IS FULL. LAY THE LOGGER ON THE BENCH IF CARRIED. EXISTING ORIGINALS CAN STILL BE READ; ANOTHER DEPLOYMENT IS UNAVAILABLE.");
+ if(bCheckedOut)return bTapeAboard?TEXT("FIELD LOGGER: LAY IT ON THE CALIBRATION / REPAIR BENCH IN THE EAST WING. THE BENCH READS ITS TAPE BY ITSELF."):TEXT("FIELD LOGGER: CARRY IT TO A FIELD POST MARKED ON YOUR MAP AND SET IT THERE. IT TUNES ITSELF TO THE WAITING JOB AND RECORDS FOR TWO HOURS.");
+ return TEXT("CALIBRATION / REPAIR, EAST WING: TAKE THE FIELD LOGGER. THEN SET IT AT A FIELD POST MARKED ON YOUR MAP.");
 }
 
+bool FS47FieldLogger::Prepare()
+{
+ if(Site>=0||bRecording)return false;
+ bLoanIssued=true;Assembly=3;Calibration=3;bCalibrated=true;Battery=MaxBattery();return true;
+}
 bool FS47FieldLogger::Connect()
 {
  if(Assembly>=3||Site>=0)return false;
@@ -83,7 +80,7 @@ void FS47FieldLogger::Finish(double Clock)
 bool FS47FieldLogger::Retrieve()
 {
  if(Site<0||Tapes.IsEmpty())return false;
- bRecording=false;Tapes.Last().bRetrieved=true;Site=-1;return true;
+ bRecording=false;Tapes.Last().bRetrieved=true;Site=-1;bTapeAboard=true;return true;
 }
 double FS47FieldLogger::OverlapFor(const FTape& T,const FString& Job)
 {
@@ -119,7 +116,7 @@ FString FS47FieldLogger::BaseReport(const FTape& T)const
 }
 S47J::FObj FS47FieldLogger::Save()const
 {
- auto O=S47J::New();S47J::Set(O,TEXT("v"),1);S47J::Set(O,TEXT("owned"),bOwned);S47J::Set(O,TEXT("batteryPack"),bBatteryPack);S47J::Set(O,TEXT("shieldedLead"),bShieldedLead);S47J::Set(O,TEXT("loanIssued"),bLoanIssued);S47J::Set(O,TEXT("checkedOut"),bCheckedOut);S47J::Set(O,TEXT("checkouts"),Checkouts);S47J::Set(O,TEXT("returns"),Returns);S47J::Set(O,TEXT("assembly"),Assembly);S47J::Set(O,TEXT("site"),Site);S47J::Set(O,TEXT("serial"),Serial);S47J::Set(O,TEXT("calibrated"),bCalibrated);S47J::Set(O,TEXT("recording"),bRecording);S47J::Set(O,TEXT("battery"),Battery);S47J::Set(O,TEXT("frequency"),Frequency);S47J::Set(O,TEXT("calibration"),Calibration);
+ auto O=S47J::New();S47J::Set(O,TEXT("v"),1);S47J::Set(O,TEXT("owned"),bOwned);S47J::Set(O,TEXT("batteryPack"),bBatteryPack);S47J::Set(O,TEXT("shieldedLead"),bShieldedLead);S47J::Set(O,TEXT("loanIssued"),bLoanIssued);S47J::Set(O,TEXT("checkedOut"),bCheckedOut);S47J::Set(O,TEXT("checkouts"),Checkouts);S47J::Set(O,TEXT("returns"),Returns);S47J::Set(O,TEXT("tapeAboard"),bTapeAboard);S47J::Set(O,TEXT("assembly"),Assembly);S47J::Set(O,TEXT("site"),Site);S47J::Set(O,TEXT("serial"),Serial);S47J::Set(O,TEXT("calibrated"),bCalibrated);S47J::Set(O,TEXT("recording"),bRecording);S47J::Set(O,TEXT("battery"),Battery);S47J::Set(O,TEXT("frequency"),Frequency);S47J::Set(O,TEXT("calibration"),Calibration);
  TArray<TSharedPtr<FJsonValue>> A;for(const auto& T:Tapes){auto V=S47J::New();S47J::Set(V,TEXT("id"),T.Id);S47J::Set(V,TEXT("owned"),T.bOwned);S47J::Set(V,TEXT("shielded"),T.bShielded);S47J::Set(V,TEXT("levels"),T.Levels);S47J::Set(V,TEXT("job"),T.Job);S47J::Set(V,TEXT("comparedJob"),T.ComparedJob);
  TArray<TSharedPtr<FJsonValue>> Overlaps;TArray<FString> Keys;T.Overlaps.GetKeys(Keys);Keys.Sort();for(const auto& Key:Keys){const auto& X=T.Overlaps[Key];auto Entry=S47J::New();S47J::Set(Entry,TEXT("job"),Key);S47J::Set(Entry,TEXT("seconds"),X.Seconds);S47J::Set(Entry,TEXT("first"),X.First);S47J::Set(Entry,TEXT("last"),X.Last);Overlaps.Add(MakeShared<FJsonValueObject>(Entry));}V->SetArrayField(TEXT("overlaps"),Overlaps);S47J::Set(V,TEXT("site"),T.Site);S47J::Set(V,TEXT("day"),T.Day);S47J::Set(V,TEXT("start"),T.Start);S47J::Set(V,TEXT("end"),T.End);S47J::Set(V,TEXT("frequency"),T.Frequency);S47J::Set(V,TEXT("offset"),T.Offset);S47J::Set(V,TEXT("battery"),T.Battery);S47J::Set(V,TEXT("overlap"),T.Overlap);S47J::Set(V,TEXT("noise"),T.NoiseSum);S47J::Set(V,TEXT("seconds"),T.Seconds);S47J::Set(V,TEXT("gapSeconds"),T.GapSeconds);S47J::Set(V,TEXT("retrieved"),T.bRetrieved);S47J::Set(V,TEXT("compared"),T.bCompared);S47J::Set(V,TEXT("empty"),T.bBatteryEmpty);A.Add(MakeShared<FJsonValueObject>(V));}O->SetArrayField(TEXT("tapes"),A);return O;
 }
@@ -152,20 +149,27 @@ void FS47FieldLogger::Load(const S47J::FObj& O)
  bLoanIssued=S47J::Bool(O,TEXT("loanIssued"),Assembly>0||!Tapes.IsEmpty());
  bCheckedOut=bLoanIssued&&S47J::Bool(O,TEXT("checkedOut"),Site>=0);
  Checkouts=int32(N(O,TEXT("checkouts"),0,1000000,bLoanIssued?1:0));Returns=int32(N(O,TEXT("returns"),0,Checkouts));
+ // LOGGER-KISS-20261115: a save from before the four steps has no tapeAboard; carried with a fetched tape not yet read means the same.
+ bTapeAboard=bCheckedOut&&S47J::Bool(O,TEXT("tapeAboard"),!Tapes.IsEmpty()&&Tapes.Last().bRetrieved&&!Tapes.Last().bCompared);
  Serial=FMath::Max(Serial,Tapes.Num());if(Tapes.IsEmpty()||Tapes.Last().bRetrieved){Site=-1;bRecording=false;}else if(Tapes.Last().End-Tapes.Last().Start>=Window-.001)bRecording=false;
 }
 bool FS47FieldLogger::SelfTest(TArray<FString>& Lines)
 {
  bool OK=true;auto C=[&](bool B,const TCHAR* Text){OK&=B;Lines.Add(FString(B?TEXT("PASS "):TEXT("FAIL "))+TEXT("field logger: ")+Text);};
  {FS47FieldLogger Idle;C(!Idle.Pressing(),TEXT("an unissued logger stands in front of nothing"));Idle.Site=1;C(Idle.Pressing(),TEXT("a deployed logger is under way"));Idle.Site=-1;FTape Open;Idle.Tapes.Add(Open);C(Idle.Pressing(),TEXT("a tape still to compare is under way"));Idle.Tapes[0].bCompared=true;C(!Idle.Pressing(),TEXT("with every tape compared the idle logger is only an option"));}
- FS47FieldLogger Guide;C(Guide.NextAction().Contains(TEXT("PARTS STORAGE")),TEXT("unissued guide points to first checkout"));
- Guide.bLoanIssued=true;Guide.bCheckedOut=true;C(Guide.NextAction().Contains(TEXT("BRING BACK")),TEXT("unassembled issued kit points to physical bench return"));
- Guide.bCheckedOut=false;Guide.Connect();Guide.Connect();Guide.Connect();Guide.Calibrate(3);Guide.bCheckedOut=true;
- C(Guide.NextAction().Contains(TEXT("PLACEMENT STARTS")),TEXT("prepared carried unit points to field placement"));
- Guide.Start(1,1,100);C(Guide.NextAction().Contains(TEXT("SITE B"))&&Guide.NextAction().Contains(TEXT("IS RECORDING")),TEXT("active guide names actual deployed site and SARO overlap"));
- Guide.Skip(100+Window,Window);C(Guide.NextAction().Contains(TEXT("RETRIEVE"))&&!Guide.NextAction().Contains(TEXT("IS RECORDING")),TEXT("overslept window asks for retrieval without claiming coverage"));
+ // LOGGER-KISS-20261115: the four steps as the note says them: take at the bench, a field post on the map, fetch, lay on the bench.
+ FS47FieldLogger Guide;C(Guide.NextAction().Contains(TEXT("TAKE THE FIELD LOGGER"))&&Guide.NextAction().Contains(TEXT("FIELD POST MARKED ON YOUR MAP")),TEXT("step 1: an untaken logger is taken at the bench, then a field post on the map"));
+ C(Guide.Prepare()&&Guide.bLoanIssued&&Guide.Assembly==3&&Guide.bCalibrated&&Guide.Battery==Capacity,TEXT("one press does issue, assembly, battery and clock, kept as data"));
+ Guide.bCheckedOut=true;C(Guide.NextAction().Contains(TEXT("CARRY IT TO A FIELD POST"))&&Guide.NextAction().Contains(TEXT("TUNES ITSELF")),TEXT("step 2: a carried logger goes to a field post on the map"));
+ Guide.Start(1,1,100);C(Guide.NextAction().Contains(TEXT("FIELD POST 2"))&&Guide.NextAction().Contains(TEXT("IS RECORDING")),TEXT("step 3: set out, the line names its post and that it records"));
+ Guide.Skip(100+Window,Window);C(Guide.NextAction().Contains(TEXT("FETCH IT AND LAY IT ON"))&&!Guide.NextAction().Contains(TEXT("IS RECORDING")),TEXT("overslept window asks for fetching without claiming coverage"));
  FS47FieldLogger GuideCopy;GuideCopy.Load(S47J::Read(S47J::Write(Guide.Save())));C(GuideCopy.NextAction()==Guide.NextAction(),TEXT("deployment guidance survives Continue"));
- FS47FieldLogger FullGuide=GuideCopy;FullGuide.Site=-1;FullGuide.bCheckedOut=true;FullGuide.Tapes.SetNum(256);C(FullGuide.NextAction().Contains(TEXT("CAPACITY IS FULL"))&&!FullGuide.NextAction().Contains(TEXT("PLACEMENT STARTS")),TEXT("carried full logger never suggests an impossible new deployment"));
+ {FS47FieldLogger Back=GuideCopy;Back.Retrieve();Back.bCheckedOut=true;C(Back.bTapeAboard&&Back.NextAction().Contains(TEXT("LAY IT ON THE CALIBRATION / REPAIR BENCH")),TEXT("step 4: fetched, the tape goes to the bench"));
+  FS47FieldLogger BackCopy;BackCopy.Load(S47J::Read(S47J::Write(Back.Save())));C(BackCopy.bTapeAboard&&BackCopy.NextAction()==Back.NextAction(),TEXT("a fetched tape in hand survives Continue"));
+  auto OldSave=Back.Save();OldSave->RemoveField(TEXT("tapeAboard"));FS47FieldLogger OldBack;OldBack.Load(OldSave);C(OldBack.bTapeAboard,TEXT("an older save carrying a fetched, unread tape maps to step 4"));
+  auto Mid=S47J::New();S47J::Set(Mid,TEXT("v"),1);S47J::Set(Mid,TEXT("loanIssued"),true);S47J::Set(Mid,TEXT("checkedOut"),true);S47J::Set(Mid,TEXT("assembly"),2);FS47FieldLogger Half;Half.Load(Mid);
+  C(Half.bCheckedOut&&!Half.bTapeAboard&&Half.NextAction().Contains(TEXT("FIELD POST"))&&Half.Prepare()&&Half.Start(0,1,100),TEXT("an older save mid-assembly maps to step 2; setting it out readies it"));}
+ FS47FieldLogger FullGuide=GuideCopy;FullGuide.Site=-1;FullGuide.bCheckedOut=true;FullGuide.Tapes.SetNum(256);C(FullGuide.NextAction().Contains(TEXT("CAPACITY IS FULL"))&&!FullGuide.NextAction().Contains(TEXT("CARRY IT TO A FIELD POST")),TEXT("carried full logger never suggests an impossible new deployment"));
  FS47FieldLogger L;C(!L.Start(0,1,100),TEXT("unassembled loan cannot record"));L.Connect();L.Connect();L.Connect();C(!L.Start(0,1,100),TEXT("calibration required after physical connections"));L.Calibrate(3);L.Start(0,1,100);for(int32 I=1;I<=60;++I)L.Sample(100+I,1,true,false,TEXT("job1"),1./60.,1420.11);for(int32 I=61;I<=120;++I)L.Sample(100+I,1,true,false,TEXT("old"),0,1420.11);
  FS47FieldLogger R;R.Load(S47J::Read(S47J::Write(L.Save())));C(R.Site==0&&R.bRecording&&R.Tapes.Num()==1&&FMath::IsNearlyEqual(R.Tapes[0].Overlap,1.,.00001)&&R.Battery==Capacity-120,TEXT("Continue preserves identity, battery and real acquisition overlap"));
  R.Retrieve();C(!R.Retrieve()&&R.Tapes[0].bRetrieved,TEXT("original retrieval is once per deployment"));R.Start(1,1,300);for(int32 I=1;I<=60;++I)R.Sample(300+I,1,true,false,TEXT("wrong-band"),1./60.,1420.4);C(R.Tapes[1].NoiseSum/R.Tapes[1].Seconds<L.Tapes[0].NoiseSum/L.Tapes[0].Seconds&&R.Tapes[1].Overlap==0,TEXT("distance changes local interference and mismatched frequency cannot compare"));R.Battery=1;R.Sample(362,2,false,false,TEXT("job"),1,1420.11);C(!R.bRecording&&R.Tapes.Last().bBatteryEmpty&&R.Tapes.Last().Overlap==0,TEXT("empty battery is incomplete, never a negative observation"));

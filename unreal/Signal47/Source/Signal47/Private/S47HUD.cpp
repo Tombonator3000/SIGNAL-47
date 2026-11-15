@@ -23,6 +23,7 @@
 #include "S47DaleVoice.h"
 #include "S47HudGauges.h"
 #include "S47FreeformTerminal.h"
+#include "S47FreeformRecords.h"
 #include "S47MessageQueue.h"
 #include "S47Thoughts.h"
 #include "S47LocationCards.h"
@@ -215,6 +216,7 @@
 #include "S47EyeGlint.h"
 #include "S47TripoNew.h"
 #include "S47MesaDinerV2.h"
+#include "S47Tripo1115.h"
 #include "SS47ScreenView.h"
 #include "SS47Widgets.h"
 #include "S47UiSound.h"
@@ -306,6 +308,7 @@ void AS47HUD::Start()
 		bOk &= FS47FreeformJobs::SelfTest(Lines);
 		bOk &= FS47FreeformCases::SelfTest(Lines);
 		bOk &= S47Binder::SelfTest(Lines) & FS47FreeformSession::BinderSelfTest(Lines); // (RECORDS-BINDER: the records-room binder's dividers, order, filing and stamps)
+		bOk &= S47Records::SelfTest(Lines); // (OPS-RECORDS-20261115: the records list's TIME, title, PLACE and kind of record)
 		bOk &= FS47FieldSources::SelfTest(Lines) & FS47FreeformSession::FieldSourcesSelfTest(Lines); // (FIELD-SOURCES-20261114 trinn 1: the register, its save, an older save, one source for the take and the bearing)
 		bOk &= FS47FieldSources::CauseSelfTest(Lines) & FS47FreeformSession::PulseCauseSelfTest(Lines); // (FIELD-SOURCES-20261114 trinn 2: the three causes, the flag, one bearing per source, the late card held)
 		bOk &= S47Dossier::SelfTest(Lines) & FS47FreeformSession::DossierSelfTest(Lines); // (EVIDENCE-DOSSIER: the files of the unknown, their stages, the save and an older save)
@@ -368,6 +371,7 @@ void AS47HUD::Start()
 		bOk &= S47EyeGlint::SelfTest(Lines); // (ALIEN-EYES: the faint dot in the aliens' eyes, only in the dark and within 50 m)
 		bOk &= S47TripoNew::SelfTest(Lines); // (TRIPO-NEW: Tom's nine Tripo models of 9 November, private, with stand-ins when missing)
 		bOk &= S47MesaDinerV2::SelfTest(Lines); // (MESA-DINER-V2: the plan's openings, aisles and routes; today's diner when the parts are missing)
+		bOk &= S47Tripo1115::SelfTest(Lines); // (TRIPO-1115: the three dead cows and the single-wide shell of 15 November, the old ones when missing)
 		bOk &= FS47TruckCare::SelfTest(Lines);
 		bOk &= FS47DevFreeform::SelfTest(Lines); // (F10-CLOSES-20261112: a sheet is put down unread only when nobody plays)
 		bOk &= FS47Outfit::SelfTest(Lines); // (M7: the truck's upgrades and the gear that opens the night)

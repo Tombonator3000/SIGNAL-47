@@ -17,6 +17,7 @@
 #include "S47Geo.h"
 #include "S47Image.h"
 #include "S47Main.h"
+#include "S47StrangeLight.h"
 #include "S47Night.h"
 #include "S47NightRhythm.h"
 #include "S47Story.h"
@@ -704,6 +705,7 @@ void FS47SkyVisitors::Build()
 void FS47SkyVisitors::HidePoints()
 {
  for (auto& B : Points) if (B.IsValid()) B->SetVisibility(false);
+ if (FormationSound) FormationSound->Stop(1.5);
 }
 void FS47SkyVisitors::Hide()
 {
@@ -882,22 +884,27 @@ void FS47SkyVisitors::DrawFormation(double Dt, const FString& Area)
  const double DiscPixels = (Formation.bDev ? 10. : 8.5) * FMath::Max(1., Size.Y) / 900.;
  const double Boost = Formation.bDev ? DevBoost() : 1.;
  int32 Seen = 0; FVector SeenAt = FVector::ZeroVector;
+ TArray<FVector> Heard; TArray<double> HeardShow;
  for (int32 I = 0; I < Points.Num(); ++I)
  {
   auto* B = Points[I].Get(); if (!B) continue;
   const double Level = I < Formation.Lights ? Formation.Level(I) : 0.;
+  if (Level > 0) { Heard.Add(WorldPosition(Formation.MapPosition(I), Area)); HeardShow.Add(FMath::Min(1., Level)); }
   if (Level <= 0 || B->Elements.IsEmpty()) { B->SetVisibility(false); continue; }
   const FVector At = WorldPosition(Formation.MapPosition(I), Area);
   // A developer asked to see it; the night's own stay behind the weather as the single track does.
   const bool bClearWeather = Formation.bDev || M->Web->CloudSightClear(S47Three::ToUE(Cam.Pos), S47Three::ToUE(At));
   B->SetVisibility(bClearWeather); if (!bClearWeather) continue;
   double Swell = 1; const FVector Glint = DrawGlint(M, I, Cam.Pos, At, Swell);
-  const float Half = float(DiscPixels * Swell * FMath::Tan(FMath::DegreesToRadians(Cam.Fov) / 2) * FVector::Dist(Cam.Pos, At) / FMath::Max(1., Size.Y) * 100);
+  // SKY-FX-20261115: going out (or coming) a light shrinks with its level, it does not only dim.
+  const float Half = float(S47StrangeLook::LeaveSize(FMath::Min(1., Level)) * DiscPixels * Swell * FMath::Tan(FMath::DegreesToRadians(Cam.Fov) / 2) * FVector::Dist(Cam.Pos, At) / FMath::Max(1., Size.Y) * 100);
   // D48-20261110 (D46-26): a core with a halo and glare, not a disc; the third light of each three pale amber, the rest blue-white.
   DressLight(B, I, GlintTime(M), Cam, At, Half, S47Three::Hex(I % 3 == 2 ? 0xffdfb4 : 0xe3f2ff), Level * 4. * Boost, Glint);
   const FVector P = Cam.Project(At);
   if (Level >= .5 && P.Z < 1 && FMath::Abs(P.X) < .94 && FMath::Abs(P.Y) < .94 && ClearLine(Cam.Pos, At)) { ++Seen; SeenAt = At; }
  }
+ if (!FormationSound) FormationSound = MakeUnique<FS47StrangeSound>(ES47StrangeKind::Sky, false, true);
+ FormationSound->Frame(M, true, Heard, HeardShow, Cam.Pos, FMath::IsFinite(Dt) ? Dt : 0.);
  // As the high track's: one retained observation a night from each place, however many pass. The same event, the same place words.
  if (Formation.bDev || !FMath::IsFinite(Dt) || Dt <= 0) { Formation.Looking = 0; return; }
  auto* Session = M->Freeform.Get();

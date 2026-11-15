@@ -1040,17 +1040,20 @@ bool FS47WeekCase::SelfTest(TArray<FString>& Lines)
   FS47MessageQueue Q;
   using FQ=FS47MessageQueue;
   Q.Push(TEXT("WALKIE 1, DALE: Listen."),3.f,FQ::EPri::Dale);
-  Q.Push(S47Thought::Line(ThoughtLocked()),4.f,FQ::EPri::Radio);
-  Q.Push(S47Thought::Line(ThoughtLockedIn()),4.5f,FQ::EPri::Radio);
+  // TEXT-CALM-20261115: a thought is EPri::Thought in the short lane; it still waits for the voice and comes one at a time
+  Q.Push(S47Thought::Line(ThoughtLocked()),4.f,FQ::EPri::Thought);
+  Q.Push(S47Thought::Line(ThoughtLockedIn()),4.5f,FQ::EPri::Thought);
   int32 Most=0;TArray<FString> Seen;double Now=0;
   for(int32 I=0;I<600;++I)
   {
    Now+=.05;Q.Step(Now,.05);
-   const FQ::FItem* Sp=Q.Showing(FQ::ELane::Speech);const FQ::FItem* Hi=Q.Showing(FQ::ELane::Hint);
-   Most=FMath::Max(Most,(Sp?1:0)+(Hi&&S47Thought::Is(Hi->Text)?1:0));
-   if(Sp&&(Seen.IsEmpty()||Seen.Last()!=Sp->Text))Seen.Add(Sp->Text);
+   const FQ::FItem* Sp=Q.Showing(FQ::ELane::Speech);int32 Thoughts=0;const FQ::FItem* Th=nullptr;
+   for(int32 S=1;S<FQ::Slots;++S)if(const FQ::FItem* X=Q.ShowingSlot(S);X&&S47Thought::Is(X->Text)){++Thoughts;Th=X;}
+   Most=FMath::Max(Most,(Sp?1:0)+Thoughts);
+   const FQ::FItem* Now1=Sp?Sp:Th;
+   if(Now1&&(Seen.IsEmpty()||Seen.Last()!=Now1->Text))Seen.Add(Now1->Text);
   }
-  Check(Most==1&&Seen.Num()==3&&Seen[0].Contains(TEXT("DALE"))&&Seen[1]==S47Thought::Line(ThoughtLocked())&&Seen[2]==S47Thought::Line(ThoughtLockedIn())&&FQ::Classify(Seen[1])==FQ::EPri::Hint&&S47Thought::Words(Seen[1])==ThoughtLocked(),
+  Check(Most==1&&Seen.Num()==3&&Seen[0].Contains(TEXT("DALE"))&&Seen[1]==S47Thought::Line(ThoughtLocked())&&Seen[2]==S47Thought::Line(ThoughtLockedIn())&&FQ::Classify(Seen[1])==FQ::EPri::Thought&&S47Thought::Words(Seen[1])==ThoughtLocked(),
    TEXT("the thoughts go through the one queue, one at a time, after a voice, in order"));
  }
  // Patch 3: Dale's morning follows the way out; every new line is clean.

@@ -18,6 +18,7 @@
 #include "S47Keys.h"
 #include "S47Kit.h"
 #include "S47LeftGear.h"
+#include "S47Geo.h"
 #include "S47Legs.h"
 #include "S47Main.h"
 #include "S47NightRhythm.h"
@@ -110,8 +111,10 @@ namespace
    for(int32 I=0;I<12;++I){const double A=I*UE_DOUBLE_PI/6;P.Add({Ball,{4.2*FMath::Cos(A),.1,4.2*FMath::Sin(A)},{.38,.24,.32},Stone,float(I*37%180),0});}
    return P;
   }
-  // The Sierra Motor Court's office, as far as a player needs it: a bell and a key rack on the wall by the door.
-  if(Kind==TEXT("motel"))return {{Cube,{0,1.05,0},{.5,.7,.06},Wood,0,0},{Cube,{0,1.5,0},{.14,.14,.14},Rust,0,0}};
+  // The Sierra Motor Court's office, as far as a player needs it: the night bell on its front wall beside the door.
+  // PT-D74-MOTEL-20261115: no longer a board and a box on a post out on the lot (Tom: «placeholder»). The first part is the reach of
+  // the bell (a plate flat on the wall, on the walk's side of it), not drawn (Build hides it); the second is the bell's brass push.
+  if(Kind==TEXT("motel"))return {{Cube,{0,1.15,0},{.06,1.3,.7},Dark,0,0},{Cube,{.04,1.3,0},{.03,.09,.09},0x9a7b3c,0,0}};
   // T16-17 (→ M1): the old house's two things, on its own floor (S47FarmHouse::PadY), x east and z south as ever: the plan's x runs
   // west and its y north (S47FarmHouse.cpp). The tally book on the kitchen table where the imported house has its table (build_house.py:
   // plan 1.55 to 2.55 by 6.75 to 7.75, top at .76), clear of its cup and paper; the block house has no table, so one in basic shapes.
@@ -258,6 +261,7 @@ S47J::FObj FS47Places::WriteFix(const FBearing& B)
 void FS47Places::Begin(const S47J::FObj& Saved)
 {
  Stop();Life=MakeShared<uint8>(0);HeardOf.Reset();Fixes.Reset();LastFixDay=0;NeedleIn=0;Marks.Reset();
+ bWideSaid=S47J::Bool(Saved,TEXT("wideSaid"));WideFix=-1;WideIn=0; // PLAYTEST-20261115
  for(const FString& H:S47J::Strs(Saved,TEXT("heard")))if(Def(H))HeardOf.Add(H);
  {
   // The player's own marks on the map: x and z, two numbers each, inside the rim.
@@ -316,6 +320,7 @@ S47J::FObj FS47Places::Save() const
   }
   O->SetArrayField(TEXT("held"),List);
  }
+ if(bWideSaid)S47J::Set(O,TEXT("wideSaid"),true); // PLAYTEST-20261115
  if(!Marks.IsEmpty()){TArray<double> Xz;for(const FVector2D& Mk:Marks){Xz.Add(FMath::RoundToDouble(Mk.X*10)/10);Xz.Add(FMath::RoundToDouble(Mk.Y*10)/10);}S47J::Set(O,TEXT("marks"),Xz);}
  return O;
 }
@@ -381,6 +386,17 @@ bool FS47Places::Stand(const FString& Id,FVector& OutWorld,bool& bOutSeated) con
  if(InOldHouse(B->Id)){OutWorld=S47OpenLand::FromRoad(TEXT("saro"),B->X,B->Z);OutWorld.Y=B->Y;bOutSeated=B->bSeated;return true;} // T16-17: the land's metres on SARO's ground
  OutWorld=B->Id==Motel?FVector(B->X,B->Y,B->Z):FVector(Road.X+B->X,B->Y,Road.Z+B->Z);bOutSeated=B->bSeated;return true;
 }
+FVector2D FS47Places::MotelDesk()
+{
+ // PT-D74-MOTEL-20261115: the office door (main.ts officeDoor, -41.1 and 24.1 in the court's frame; the reception floor ends at its
+ // threshold, x -43.7) is in V2's front wall (x -43.5). The bell is on that wall, on the walk's side, a step south of the door.
+ const S47Geo::FAt& At=S47Geo::MOTEL_AT();
+ return FVector2D(-40.9+At.X,24.1+At.Z+.95);
+}
+FString FS47Places::MotelLabel(bool bPaid,int32 Price)
+{
+ return bPaid?FString(TEXT("Sierra Motor Court office / back to your room")):FString::Printf(TEXT("Sierra Motor Court office / ring for a room, $%d"),Price);
+}
 bool FS47Places::MillHead(double& OutAz,bool& bOutTraces) const
 {
  // LAND-PLACES-WINDMILL-20261114: the compass way the windmill's wheel faces (north as it was built; the bearing from SARO on the
@@ -403,8 +419,8 @@ bool FS47Places::Build()
   // T16-17 (→ M1): the old house's two stand inside it, where the table says (Defs), on SARO's ground: neither branch below
   if(bMotel)
   {
-   const FS47Box2& Park=S47Legs::MOTEL_PARK();const FVector At=FVector(Park.MinX-1.2,0,Park.MinZ+2);
-   B.X=At.X;B.Z=At.Z;
+   const FVector2D At=MotelDesk(); // PT-D74-MOTEL-20261115: the office's night bell, not a post on the lot
+   B.X=At.X;B.Z=At.Y;
   }
   else if(!InOldHouse(D.Id))
   {
@@ -471,6 +487,7 @@ bool FS47Places::Build()
    if(!bRig&&((bMillModel&&(Index<8||(B.TraceFrom>=0&&Index>=B.TraceFrom&&Index<B.TraceFrom+5)))||bShackModel)){C->SetHiddenInGame(true);C->SetCastShadow(false);C->SetCollisionEnabled(ECollisionEnabled::NoCollision);}
    if(!bRig&&bMineModel){C->SetHiddenInGame(true);C->SetCastShadow(false);C->SetCollisionEnabled(ECollisionEnabled::NoCollision);}
    if(!bRig&&bCairnModel){C->SetHiddenInGame(true);C->SetCastShadow(false);C->SetCollisionEnabled(ECollisionEnabled::NoCollision);}
+   if(bMotel&&Index==0){C->SetHiddenInGame(true);C->SetCastShadow(false);} // PT-D74-MOTEL-20261115: the bell's reach, not drawn
    if(bRig){C->SetVisibility(false);C->SetCollisionEnabled(ECollisionEnabled::NoCollision);if(B.RigFrom<0)B.RigFrom=B.Parts.Num();} // trinn 2
    B.Parts.Add(C);B.Local.Add(P.At);
   }
@@ -488,6 +505,7 @@ bool FS47Places::Build()
    I.Label=[this,Guard,Id,bMill]{
     if(!Guard.IsValid())return FString();
     if(bMill&&M&&M->Freeform&&Traced(Id,M->Freeform->Seed(),M->Freeform->Day())&&!bHasFound(Id))return FString(TEXT("Look at the windmill"));
+    if(Id==Motel&&M&&M->Freeform){auto* F=M->Freeform.Get();return MotelLabel(F->MotelNight&&F->MotelNight->RoomPaid(F->Clock()),F->MotelPrice());}
     return FString::Printf(TEXT("%s / look closer"),Def(Id)->Title);};
    I.Use=[this,Guard,Id]{if(Guard.IsValid())Use(Id);};
    I.Examine=I.Label;M->Inter->Add(I);M->Web->MarkUsable(B.Hit.I,I.Id);
@@ -622,7 +640,23 @@ void FS47Places::StepSlips(double Dt)
    if(M->UI)M->UI->Toast(TEXT("BEARING SLIP / You are inside the circle on your map. Look around here."),5);
    UE_LOG(LogTemp,Display,TEXT("S47: bearing slip day %d: the player is inside its circle at %.0f %.0f"),B.Day,Px,Pz);
    M->RequestAutosave();
+   // PLAYTEST-20261115: a wide circle (no branch mended, or one) starts the one search that may end in WideThought
+   if(!bWideSaid&&B.RingR>=WideRing&&B.bTo){WideFix=int32(&B-Fixes.GetData());WideIn=WideSearch;}
   }
+ // PLAYTEST-20261115 (Tom: nothing tells him the circle shrinks with a better bearing): searched a while inside a wide circle and never
+ // near its place, the player thinks it once. Leaving the circle, or coming near the place, ends the search without a word.
+ if(!bWideSaid&&Fixes.IsValidIndex(WideFix))
+ {
+  const FBearing& B=Fixes[WideFix];const FVector2D P(Px,Pz);
+  if(!B.bRing||FVector2D::Distance(P,FVector2D(B.RingX,B.RingZ))>=B.RingR||FVector2D::Distance(P,FVector2D(B.ToX,B.ToZ))<WideNear)WideFix=-1;
+  else if((WideIn-=.5)<=0)
+  {
+   WideFix=-1;bWideSaid=true;
+   if(M->UI)M->UI->Thought(WideThought(),5.f);
+   UE_LOG(LogTemp,Display,TEXT("S47: bearing slip day %d: a long search in a wide circle (r%.0f), thought once"),B.Day,B.RingR);
+   M->RequestAutosave();
+  }
+ }
 }
 void FS47Places::StepNeedle(double Dt)
 {
@@ -714,6 +748,18 @@ bool FS47Places::Use(const FString& Id)
  }
 // FIELD-SOURCES-20261114 trinn 2: the rig, while it stands here, is seen from the place (it is used by itself: UseRig)
  if(F.PulseRigAt(Id))Extra+=(Extra.IsEmpty()?FString():TEXT("\n"))+RigNearby();
+// BURST-FOLLOW-20261115 (Tom: «ingenting skjer videre»): where the array's burst pointed, until the noon after it, a fresh mark to find.
+ if(F.Happenings)
+ {
+  FString BurstPlace,BurstTitle;double BurstAt=0;int32 BurstNight=0;
+  if(F.Happenings->BurstLead(F.Clock(),BurstPlace,BurstTitle,BurstAt,BurstNight)&&BurstPlace==Id)
+  {
+   double Sx=0,Sz=0,Mx=0,Mz=0;SaroRoad(Sx,Sz);const double Az=Spot(Id,Mx,Mz)?AzimuthOf(Sx,Sz,Mx,Mz):0.;
+   const FString Mark=FS47Happenings::BurstMark(Az);
+   Extra+=(Extra.IsEmpty()?FString():TEXT("\n"))+Mark;
+   if(!F.HasFinding(FS47Happenings::BurstMarkKey(BurstNight)))F.RecordEvidence(FS47Happenings::BurstMarkKey(BurstNight),FString::Printf(TEXT("At %s, where the array's burst pointed: %s"),D->Title,*Mark));
+  }
+ }
 // N1110 (rhythm, item 12): by day, the place may carry the night's one unexplained trace; said once a day, kept once.
  bool bNews=!Extra.IsEmpty();
  {
@@ -916,7 +962,8 @@ FString FS47Places::SlipNote(const FBearing& B,int32 Branches)
   :FString::Printf(TEXT("%d BRANCHES OF THE ARRAY ARE REPAIRED, SO THE AREA IS NARROWER."),Branches);
  const FString Map=FS47PlacesLocalMapKey().ToUpper();
  return Arms+TEXT(" A BRANCH IS ONE ARM OF THE ANTENNA ARRAY. EVERY BRANCH YOU REPAIR MAKES THE AREA SMALLER.\n")
-  +(B.bRing?FString::Printf(TEXT("THE AREA TO SEARCH IS CIRCLED ON YOUR MAP (%s): %s. DRIVE OUT AND LOOK BEFORE NOON."),*Map,*SlipWhere(B).ToUpper())
+  // PLAYTEST-20261115 (Tom: nothing says the circle shrinks with a better bearing): the circle is drawn from the give or take (RingFor)
+  +(B.bRing?FString::Printf(TEXT("THE AREA TO SEARCH IS CIRCLED ON YOUR MAP (%s): %s. DRIVE OUT AND LOOK BEFORE NOON.\nTHE CIRCLE IS AS WIDE AS THE GIVE OR TAKE. A NARROWER BEARING DRAWS A SMALLER CIRCLE."),*Map,*SlipWhere(B).ToUpper())
    :FString::Printf(TEXT("THE DIRECTION IS PENCILED ON YOUR MAP (%s) UNTIL NOON."),*Map));
 }
 TArray<TPair<FString,bool>> FS47Places::SlipRows(double Now) const
@@ -1361,6 +1408,18 @@ bool FS47Places::SelfTest(TArray<FString>& Lines)
  TSet<FString> Ids;bool bWords=true,bParts=true;
  for(const FDef& D:Defs()){Ids.Add(D.Id);bWords&=FCString::Strlen(D.Finding)>40&&FCString::Strlen(D.Finding)<320&&FCString::Strlen(D.Needle)>4&&!FString(D.Finding).Contains(TEXT("alien"));bParts&=PartsOf(D.Kind).Num()>0||(FString(D.Id)==TEXT("balloon")&&FS47Balloon::HaveModel());} // (D48: the balloon's model draws the place itself)
  Check(Ids.Num()==Defs().Num()&&Defs().Num()>=9&&Defs().Num()<=13,TEXT("eight to ten places on the land besides the motel and the old house's two, each once"));
+ // PT-D74-MOTEL-20261115: the room is taken at the office's night bell, on its front wall beside the door, not at a post on the lot;
+ // nothing of it stands up off the wall, and E says what it is and what it costs
+ {
+  const S47Geo::FAt& At=S47Geo::MOTEL_AT();const FVector2D Door(-41.1+At.X,24.1+At.Z),Desk=MotelDesk();
+  const FS47Box2& Park=S47Legs::MOTEL_PARK();
+  const bool bOffice=FVector2D::Distance(Desk,Door)<1.5&&Desk.X>-43.5&&Desk.X<-43.2&&!(Desk.X>=Park.MinX&&Desk.X<=Park.MaxX&&Desk.Y>=Park.MinZ&&Desk.Y<=Park.MaxZ);
+  const TArray<FPart> Bell=PartsOf(TEXT("motel"));
+  bool bFlat=Bell.Num()==2;for(const FPart& P:Bell)bFlat&=P.Size.X<=.1&&P.At.Y+P.Size.Y*.5<=1.9&&FMath::Abs(P.At.X)<=.1;
+  const FString Ask=MotelLabel(false,8),Back=MotelLabel(true,8);
+  Check(bOffice&&bFlat&&Ask.StartsWith(TEXT("Sierra Motor Court office / "))&&Ask.Contains(TEXT("ring for a room, $8"))&&Back.Contains(TEXT("back to your room"))&&UseId(TEXT("motel"))==TEXT("ff:place:motel"),
+   TEXT("the motel's room is taken at the office's night bell beside its door (not a post on the lot), flat on the wall, its prompt in plain words with the price"));
+ }
  // T16-17 (→ M1, "the farmhouse is an empty shell"): two things inside the old house, where the plan has them, inside its walls, the
  // kitchen's by the front door and the back room's by the back door, on SARO's ground; never on the map, never a slip's or a cot's.
  {
@@ -1428,6 +1487,16 @@ bool FS47Places::SelfTest(TArray<FString>& Lines)
    Check(bAscii&&SlipLine(Old)==TEXT("DIRECTION 090 DEGREES (EAST), GIVE OR TAKE 40")&&SlipNote(B,0).Contains(TEXT("A BRANCH IS ONE ARM OF THE ANTENNA ARRAY"))&&SlipNote(B,0).Contains(TEXT("CIRCLED ON YOUR MAP"))
     &&SlipNote(B,0).Contains(TEXT("BEFORE NOON"))&&SlipNote(B,2).Contains(TEXT("2 BRANCHES"))&&!SlipNote(Old,0).Contains(TEXT("CIRCLED"))&&S47Script::LintText(Paper).IsEmpty()&&!Paper.Contains(TEXT("47")),
     TEXT("the slip says the direction and its compass point, give or take, when it was logged and that it is good until noon, what a branch is, and where the circle is, in plain ASCII"));
+  }
+  // PLAYTEST-20261115: the circled slip says the circle follows the give or take; the wide circle's one thought is clean, and the
+  // circles it is said in are the wide ones (no branch mended, or one), never the narrow ones
+  Check(SlipNote(B,0).Contains(TEXT("A NARROWER BEARING DRAWS A SMALLER CIRCLE"))&&!SlipNote(Old,0).Contains(TEXT("SMALLER CIRCLE"))&&S47Script::LintText(WideThought()).IsEmpty()&&!FString(WideThought()).Contains(TEXT("47"))
+   &&RingFor(SpreadFor(0))>=WideRing&&RingFor(SpreadFor(1))>=WideRing&&RingFor(SpreadFor(2))<WideRing,TEXT("the slip says a narrower bearing draws a smaller circle; the wide circle's thought is lint-clean and only for the wide circles"));
+  {
+   FS47Places Said(nullptr);Said.Begin(nullptr);Said.bWideSaid=true;FS47Places Back(nullptr);Back.Begin(S47J::Read(S47J::Write(Said.Save())));
+   FS47Places Unsaid(nullptr);Unsaid.Begin(nullptr);
+   Check(Back.bWideSaid&&!Unsaid.bWideSaid&&!Unsaid.Save()->HasField(TEXT("wideSaid")),TEXT("the wide circle's thought is said once in a game: kept across a Continue"));
+   Said.Stop();Back.Stop();Unsaid.Stop();
   }
   // D45-20261110 (Tom's d45 map, the mark far south of the land): every slip from SARO has a circle that holds its target, inside the
   // rim and with its middle in the sector; the more branches, the smaller. For every place, a few far out near the rim, every roll.

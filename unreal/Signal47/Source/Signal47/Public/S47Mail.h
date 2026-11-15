@@ -1,6 +1,7 @@
 #pragma once
 #include "CoreMinimal.h"
 #include "S47Json.h"
+#include "Widgets/SWidget.h"
 class US47Main;
 class FS47MailBoxModel;
 class FS47MailCarModel;
@@ -121,6 +122,7 @@ public:
  // Something with no sender in the box now: 0 the blank sheet, 1 the map, 2 the postcard.
  void TestNobody(int32 Variant);
  bool TestOrder(const TMap<FString,int32>& Lines,FString& Why);
+ bool TestCatalog(FString& Why); // MAIL-LAYOUT-20261115: the catalog page: the count per line, the grey ORDER button with its reason
  // The first parcel on the box lifted down, as its button does. False: none, or the hands are full.
  bool TestLift();
  int32 OrdersOut() const{return Orders.Num();}
@@ -144,6 +146,7 @@ public:
 private:
  US47Main* M=nullptr;
  TSharedPtr<uint8> Life;
+ TWeakPtr<SWidget> CatalogW; // the open catalog page (tests)
  TUniquePtr<FS47MailBoxModel> Model;
  TUniquePtr<FS47MailCarModel> Car;
  struct FCarSound;

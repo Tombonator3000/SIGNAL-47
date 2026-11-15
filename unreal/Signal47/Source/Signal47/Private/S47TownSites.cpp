@@ -16,6 +16,7 @@
 #include "S47Props.h"
 #include "S47RoadTerrain.h"
 #include "S47Three.h"
+#include "S47Tripo1115.h"
 #include "S47Walker.h"
 #include "S47Web.h"
 #include "S47World.h"
@@ -196,11 +197,15 @@ namespace S47TownSitesLocal
 			S.Radius = 40; S.Up = 22; S.NameSide = -1;
 			S.PlaceX = 12; S.PlaceZ = 0; S.EntryX = 58; S.EntryZ = 0;
 			const double Xs[] = { 38, 20, 2, -16 }, Lengths[] = { 18.3, 20.1, 16.5, 19.2 };
+			// TRIPO-1115 (Docs/Design/World/TrailerPark/TRIPO_TRAILERHUS.md): Tom's single-wide shell of each lot's length on each box,
+			// when this build has it (Tools/tripo20261115); its lane end toward the lane (the north row's south end, the south row's
+			// north end: turned half round), so the doors face east on the north row and west on the south row, by the cars.
+			const auto Lot = [&S](FPart P, double ShellYaw) { P.Shell = S47Tripo1115::SingleWidePath(P.D); P.ShellYaw = ShellYaw; S.Parts.Add(P); };
 			for (int32 I = 0; I < 4; ++I)
 			{
 				const uint32 C = I % 2 ? GreyLight : Grey;
-				S.Parts.Add(Box(Xs[I], -6 - Lengths[I] * .5, 4.3, Lengths[I], 3.3, C));   // north of the lane
-				S.Parts.Add(Box(Xs[I], 6 + Lengths[(I + 1) % 4] * .5, 4.3, Lengths[(I + 1) % 4], 3.3, I % 2 ? Grey : GreyLight)); // south
+				Lot(Box(Xs[I], -6 - Lengths[I] * .5, 4.3, Lengths[I], 3.3, C), 0);   // north of the lane
+				Lot(Box(Xs[I], 6 + Lengths[(I + 1) % 4] * .5, 4.3, Lengths[(I + 1) % 4], 3.3, I % 2 ? Grey : GreyLight), 180); // south
 			}
 			S.Parts.Add(Box(29, -11, 1.8, 4.6, 1.45, CarA));
 			S.Parts.Add(Box(11, 11, 1.8, 4.6, 1.45, CarB));
@@ -822,6 +827,7 @@ bool FS47TownSites::Build()
 			const FBox MB = Model->GetBoundingBox();
 			UE_LOG(LogS47TownSites, Display, TEXT("S47: temp sites: %s stands as its model (bounds x %.0f..%.0f y %.0f..%.0f z %.0f..%.0f cm; %d walls, %d floors, %d lights)"), *S.Id, MB.Min.X, MB.Max.X, MB.Min.Y, MB.Max.Y, MB.Min.Z, MB.Max.Z, S.Walls.Num(), S.Floors.Num(), S.Lights.Num());
 		}
+		int32 Shells = 0;
 		for (int32 I = 0; I < S.Parts.Num(); ++I)
 		{
 			const FPart& P = S.Parts[I];
@@ -836,13 +842,18 @@ bool FS47TownSites::Build()
 			}
 			UStaticMeshComponent* C = NewObject<UStaticMeshComponent>(W, *Name);
 			C->SetMobility(EComponentMobility::Movable); C->SetupAttachment(W->GetRootComponent());
-			C->SetStaticMesh(P.bRound ? Cyl : Cube); C->SetMaterial(0, Mat(P.Colour)); C->SetCastShadow(true);
+			// TRIPO-1115: the part's own model when it is here (a single-wide on its lot), its panel in the box's colour
+			UStaticMesh* Shell = P.Shell.IsEmpty() ? nullptr : S47Tripo1115::Load(*P.Shell);
+			C->SetStaticMesh(Shell ? Shell : P.bRound ? Cyl : Cube); C->SetCastShadow(true);
+			if (Shell) S47Tripo1115::TintPanel(C, P.Colour, W); else C->SetMaterial(0, Mat(P.Colour));
 			// The view, the camera's sight and a use ray stop at a wall; the walker and the truck are held by the colliders below.
 			C->SetCollisionEnabled(ECollisionEnabled::QueryOnly); C->SetCollisionResponseToAllChannels(ECR_Ignore);
 			C->SetCollisionResponseToChannel(ECC_Visibility, ECR_Block); C->SetCollisionResponseToChannel(ECC_GameTraceChannel1, ECR_Block);
 			C->RegisterComponent();
-			FBuiltPart B; B.Site = S.Id; B.Part = I; B.bByModel = (Model && !P.bKeep) || (!P.Group.IsEmpty() && DressedGroups.Contains(S.Id + TEXT(":") + P.Group)); B.Comp = C; Parts.Add(B);
+			FBuiltPart B; B.Site = S.Id; B.Part = I; B.bByModel = (Model && !P.bKeep) || (!P.Group.IsEmpty() && DressedGroups.Contains(S.Id + TEXT(":") + P.Group)); B.bShell = Shell != nullptr; B.Comp = C; Parts.Add(B);
+			if (Shell) ++Shells;
 		}
+		if (Shells) UE_LOG(LogS47TownSites, Display, TEXT("S47: temp sites: %s: %d boxes stand as their Tripo model (TRIPO-1115)"), *S.Id, Shells);
 		for (int32 I = 0; I < S.Words.Num(); ++I)
 		{
 			const FWords& Wd = S.Words[I];
@@ -1029,6 +1040,14 @@ void FS47TownSites::Seat(const FString& Site, bool bWithFloor)
 				// thrown straight down on the land: the decal's y is the land's z, its z the land's x (S47Lived's lots); every other piece turned round
 				D->DecalSize = FVector(80.f, float(P.D * 50), float(P.W * 50));
 				D->SetWorldLocationAndRotation(S47Three::ToUE(FVector(Road.X + At.X, (Bottom[B.Part] + Top[B.Part]) * .5, Road.Z + At.Y)), FRotator(-90.f, 0.f, S->Yaw + (B.Part % 2 ? 180.f : 0.f)));
+				continue;
+			}
+			if (B.bShell)
+			{
+				// TRIPO-1115: the model's base on the lowest ground under the box (its skirting into the ground where the land rises),
+				// unscaled, turned with the site and by its own yaw
+				C->SetWorldLocationAndRotation(S47Three::ToUE(FVector(Road.X + At.X, Bottom[B.Part], Road.Z + At.Y)), FRotator(0, S->Yaw + P.ShellYaw, 0));
+				C->SetWorldScale3D(FVector(1));
 				continue;
 			}
 			const double Y0 = P.Lift > 0 ? Top[B.Part] + P.Lift : Bottom[B.Part] - .3;

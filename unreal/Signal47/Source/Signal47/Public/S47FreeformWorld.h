@@ -182,10 +182,12 @@ private:
  FString WorkshopPick;
  bool bWorkshopResume=false;
  FS47Obj LoggerPosts[2],LoggerBody;
+ FS47Obj LoggerSigns[2][3]; // LOGGER-KISS-20261115: each post's small plate and its words on both faces, «SARO FIELD POST n»
  bool bLoggerCalibrating=false;
  FString LoggerJob;
  double LoggerJobElapsed=0;
  FVector LoggerPoint(int32 Site) const;
+ void ReadyLogger(); // LOGGER-KISS-20261115: issue, assembly, battery, clock and the waiting job's frequency in one go
  void StepLogger(double Dt,double WorldDelta);
  US47Main* M = nullptr;
  TSharedPtr<uint8> Life = MakeShared<uint8>(0);

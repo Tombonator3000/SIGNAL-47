@@ -30,6 +30,7 @@
 #include "S47Kit.h"
 #include "S47Legs.h"
 #include "S47Main.h"
+#include "S47MessageQueue.h"
 #include "S47Night.h"
 #include "S47NightRhythm.h"
 #include "S47Omen.h"
@@ -49,6 +50,7 @@
 #include "S47Town.h"
 #include "S47TownLayer.h"
 #include "S47TripoNew.h"
+#include "S47Tripo1115.h"
 #include "S47Truck.h"
 #include "S47SaroSave.h"
 #include "S47UI.h"
@@ -1060,7 +1062,7 @@ void FS47Happenings::Begin(const S47J::FObj& Saved)
  Serial=0;HumorNight=-100;EchoFrom=0;LateNight=0;PlanNight=0;AheadNight=0;AheadSeconds=0;bLate=false;bEchoArmed=false;HumorKind.Empty();LastArea.Empty();
  MetTotal=0;HumorSeen.Reset();GhostNight=0;UneaseLast.Reset();Cues.Reset();LateAt=24.5;bLateHush=false;ReturnedAt=-1e9;ReturnedAway=0;
  Glimpse=S47RoadGlimpse::FPlan();Paced=0;NearK=1;DangerAt=-1;Tally=FTally();NoticedSerials.Reset();RefusedSaid.Reset();LateDrawSaid.Reset();LoopsOn.Reset();SoundNext=0;HeldTips.Reset();FigureSeen.Reset();FigureSeenFor=0;SwapTry=0;RumorTry=0;
- DimLeft=0;bDimmed=false;Dose=0;Needle=0;GmMeter=0;GeigerUpFor=0;GeigerNoteIn=0;bGeigerUp=false;bGeigerHeld=false;bDevGeiger=false;bGeigerAway=false;bGmRoar=false;
+ DimLeft=0;bDimmed=false;Dose=0;Needle=0;GmMeter=0;GeigerUpFor=0;GeigerNoteIn=0;bGeigerUp=false;bGeigerHeld=false;bDevGeiger=false;bGeigerAway=false;bGmRoar=false;GeigerLevel=GeigerSaid=0;
  Survey.Reset();TakenSeen=-1;bSleeveSaid=false; // GEIGER-USE-20261114
  ResetBig();
  FirstDay=FFirstDayNow();FirstDay.bLoaded=Saved.IsValid(); // D46-20261110 (D46-3)
@@ -1269,6 +1271,28 @@ bool FS47Happenings::SiteHere(const FString& Kind,FVector& Out) const
  return S&&WorldOf(S->X,S->Z,Out);
 }
 
+bool FS47Happenings::BurstLead(double At0,FString& OutPlace,FString& OutTitle,double& OutClock,int32& OutNight) const
+{
+ const FSite* S=SiteOf(TEXT("burst"));if(!S||S->Az<0||S->Place.IsEmpty())return false;
+ const double At=S->Until-4*86400.; // the burst sets its Until four days on (ArrayBurst)
+ if(At0<At||At0>=BurstNoon(At))return false;
+ OutPlace=S->Place;OutClock=At;OutNight=S->Night;
+ const FS47Places::FDef* D=FS47Places::Def(S->Place);OutTitle=D?FString(D->Title):S->Title;
+ return true;
+}
+FString FS47Happenings::BurstRow(double At0,bool& bOutDone) const
+{
+ FString Place,Title;double At=0;int32 Night=0;bOutDone=false;
+ if(!BurstLead(At0,Place,Title,At,Night))return FString();
+ bOutDone=M&&M->Freeform&&M->Freeform->HasFinding(BurstMarkKey(Night));
+ const FSite* S=SiteOf(TEXT("burst"));
+ return FString::Printf(TEXT("ARRAY BURST / Off the main beam at %s, about %.0f degrees: %s, marked on your map. Drive out and look before noon."),*S47Hap::ClockText(At),S?S->Az:0.,*Title);
+}
+FString FS47Happenings::BurstMark(double Az)
+{
+ return FString::Printf(TEXT("Fresh since the burst: the brush is pressed flat in a ring a few yards across, the dust inside it smooth as if swept, and three small holes at its edge, evenly spaced. Standing in it, SARO's dishes are about %.0f degrees behind you, every one of them facing this way."),S47Hap::Bearing(Az+180.));
+}
+
 void FS47Happenings::FillMap(FS47MapView& View) const
 {
  double SaroX=0,SaroZ=0;S47OpenLand::RoadOf(TEXT("saro"),9,0,SaroX,SaroZ);
@@ -1292,6 +1316,9 @@ void FS47Happenings::FillMap(FS47MapView& View) const
   else if(S.Kind==TEXT("burst")&&S.Az>=0)
   {
    FS47MapSector Sec;Sec.Az=S.Az;Sec.Spread=S.Spread;Sec.Label=FString::Printf(TEXT("B%d"),S.Night);View.Sectors.Add(Sec);
+   // BURST-FOLLOW-20261115 (Tom's map: nothing new after the burst): a pencil cross at its place, «array, 22:58», until the noon after.
+   const double At=S.Until-4*86400.;
+   if(M&&M->Freeform&&M->Freeform->Clock()<BurstNoon(At)){FS47MapPin P;P.East=S.X;P.South=S.Z-SaroZ;P.Label=TEXT("array, ")+S47Hap::ClockText(At);P.bInSector=true;View.Pins.Add(P);}
   }
   // The cattle seen in a ring: where they stood and which way their heads were turned, in the player's pencil. The map can be
   // laid against a landing's bearing; nothing says they agree.
@@ -1654,6 +1681,14 @@ FS47Happenings::FProp* FS47Happenings::Prop(const FString& Kind)
  }
  else if(Kind==TEXT("phone")){Spec=S47Hap::PhoneParts();UseId=TEXT("ff:hap:phone");}
  else if(Kind==TEXT("deadcow")){Spec=S47Hap::DeadCowParts();UseId=TEXT("ff:hap:carcass");}
+ // TRIPO-1115: Tom's Angus or Charolais (Tools/tripo20261115), pivot on the ground under her middle, head to -z as the drawn one's,
+ // in the same ring of flattened grass. Only when the model is here and whole; the caller falls back to the drawn cow.
+ else if(Kind==TEXT("deadcow_angus")||Kind==TEXT("deadcow_charolais"))
+ {
+  const TCHAR* Cow=S47Tripo1115::CowPath(Kind==TEXT("deadcow_angus")?S47Tripo1115::ECow::Angus:S47Tripo1115::ECow::Charolais);
+  if(!S47Tripo1115::Load(Cow))return nullptr;
+  Spec.Add(S47Hap::DeadCowParts()[0]);Spec.Add({Cow,FVector::ZeroVector,FVector(1),0,0,0,0,0,true});UseId=TEXT("ff:hap:carcass");
+ }
  else if(Kind==TEXT("litwin")){Spec=S47Hap::WindowParts();Lamps.Add({FVector(0,0,.6),0xffc27a,2500.f,900.f});}
  else if(Kind==TEXT("cinemalight"))Lamps.Add({FVector(0,1.5,0),0xc8d4ff,6000.f,1600.f});
  else if(Kind==TEXT("tvlight"))Lamps.Add({FVector(0,0,0),0x9fb4ff,1500.f,700.f});
@@ -3242,7 +3277,8 @@ void FS47Happenings::PlaceSites()
     bHooves=true;
    }
   }
-  else if(S.Kind==TEXT("carcass"))Show(TEXT("deadcow"),At,S.Yaw);
+  // TRIPO-1115: Tom's Angus or Charolais by the site's seed when this build has them; the drawn cow on her side without them.
+  else if(S.Kind==TEXT("carcass")){const TCHAR* Cow=S47Tripo1115::DeadCowKind(S47Tripo1115::CowForSite(S.Place,S.Serial,S.Night));Show(Prop(Cow)?Cow:TEXT("deadcow"),At,S.Yaw);}
   else if(S.Kind==TEXT("missing"))Show(TEXT("pickup"),At,S.Yaw);
   else if(S.Kind==TEXT("tracks"))Show(TEXT("tracks"),At,S.Yaw);
   // NIGHT31-PLACES-20261114: stones laid in a ring round the cairn, dead birds round the trough.
@@ -3291,7 +3327,7 @@ void FS47Happenings::PlaceSites()
   }
  }
  if(!bHooves)Hooves.Hide(); // HOOF-PRINTS-20261115
- for(const TCHAR* K:{TEXT("ring"),TEXT("embers"),TEXT("cattle"),TEXT("rig"),TEXT("driver"),TEXT("handset"),TEXT("rv"),TEXT("litwin"),TEXT("cinemalight"),TEXT("deadcow"),TEXT("pickup"),TEXT("tracks"),TEXT("roadtracks_low"),TEXT("roadtracks_tall"),TEXT("bigmark_column"),TEXT("bigmark_fall"),TEXT("bigmark_rise"),TEXT("cairnring"),TEXT("deadbirds")})if(!Want.Contains(K))if(FProp* P=FindProp(K))ShowProp(*P,false);
+ for(const TCHAR* K:{TEXT("ring"),TEXT("embers"),TEXT("cattle"),TEXT("rig"),TEXT("driver"),TEXT("handset"),TEXT("rv"),TEXT("litwin"),TEXT("cinemalight"),TEXT("deadcow"),TEXT("deadcow_angus"),TEXT("deadcow_charolais"),TEXT("pickup"),TEXT("tracks"),TEXT("roadtracks_low"),TEXT("roadtracks_tall"),TEXT("bigmark_column"),TEXT("bigmark_fall"),TEXT("bigmark_rise"),TEXT("cairnring"),TEXT("deadbirds")})if(!Want.Contains(K))if(FProp* P=FindProp(K))ShowProp(*P,false);
 }
 // D45-20261110: a ring's coals now (Hot, S47Hap::EmberHeat): each material's glow at that heat, flickering slowly and out of step with the
 // others, duller red as they cool; the light over each nest with them; and the smoke over the nests while there is any (SmokeK).
@@ -4509,6 +4545,8 @@ bool FS47Happenings::BeginMore(const FString& Id,const FString& Variant,bool bFo
   FS47EventCtx Beats;
   Beats.Words.Add(TEXT("az"),FString::Printf(TEXT("%.0f"),Az));Beats.Words.Add(TEXT("spread"),FString::Printf(TEXT("%.0f"),Spread));
   Beats.Words.Add(TEXT("target"),Target);Beats.Words.Add(TEXT("clock"),S47Hap::ClockText(Clock));
+  // BURST-FOLLOW-20261115: the place's own name for the thought after it («It's on my map. The windmill on the Baca lease.»)
+  {const FS47Places::FDef* D=FS47Places::Def(Target);FString Title=D?FString(D->Title):Target;if(!Title.IsEmpty())Title[0]=FChar::ToUpper(Title[0]);Beats.Words.Add(TEXT("target_title"),Title);}
   // D45-20261110: the first night's under its night even after midnight, so that 1420's caller tells it back the next evening (S47NightLine)
   Beats.Words.Add(TEXT("burst_night"),FString::FromInt(PointNight==1?1:F->Day()));
   S47EventScript::Play(M,TEXT("array_burst"),Beats);
@@ -5635,7 +5673,11 @@ void FS47Happenings::StepGeiger(double Dt)
  if((Lifts>.07f&&!bGeigerAway)||bGeigerHeld)GeigerUpFor=4;else GeigerUpFor-=Dt;
  PoseGeiger(GeigerUpFor>0);
  GeigerNoteIn-=Dt;
- if(Lifts>.12f&&GeigerNoteIn<=0&&M->UI){if(Sleeve>0&&Dose-Sleeve<=.12f)bSleeveSaid=true;M->UI->Toast(Dose>.85f?TEXT("COUNTER / Pegged."):TEXT("COUNTER / It's climbing."),3);GeigerNoteIn=Dose>.85f?20.:40.;}
+ // TEXT-CALM-20261115 (Tom, d74: «bare når geigeren er oppe og brukes?»): the clicks and the dial as ever; the words only while the
+ // player holds it up, and only when its level climbs (S47TickText). The sleeve's climb lifts it once a taking, said or not.
+ GeigerLevel=S47TickText::CounterLevel(Lifts,Dose,GeigerLevel);
+ if(GeigerLevel>0&&Sleeve>0&&Dose-Sleeve<=.12f)bSleeveSaid=true;
+ if(S47TickText::CounterSays(bGeigerHeld,GeigerLevel,GeigerSaid)&&M->UI)M->UI->Toast(GeigerLevel>=2?TEXT("COUNTER / Pegged."):TEXT("COUNTER / It's climbing."),3);
  auto* F=M->Freeform.Get();
  StepSurvey(Dt); // GEIGER-USE-20261114
  // EVIDENCE-DOSSIER slice 2: out and ticking (held up, or up on its own as it climbs), close to what came (its marks, or itself) for a

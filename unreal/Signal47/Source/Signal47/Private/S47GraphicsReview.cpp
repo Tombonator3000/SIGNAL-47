@@ -1,4 +1,5 @@
 #include "S47GraphicsReview.h"
+#include "S47StrangeLight.h"
 #include "S47Web.h"
 #include "S47Main.h"
 #include "S47Story.h"
@@ -218,8 +219,10 @@ static bool ParseCustom(TArray<FCustomCamera>& Out)
  }
  return true;
 }
-void Tick(AS47Web* W, float)
+void Tick(AS47Web* W, float Dt)
 {
+ // SKY-FX-20261115: -S47StrangeLightPreview, with this review or alone: lights low over the motel and a V overhead.
+ if (S47StrangeLight::PreviewWanted()) if (US47Main* PM = US47Main::Get(W)) S47StrangeLight::PreviewTick(PM, Dt);
  FString Directory;
  if (!FParse::Value(FCommandLine::Get(), TEXT("S47GraphicsReview="), Directory) || UGameplayStatics::IsGamePaused(W)) return;
  US47Main* M = US47Main::Get(W);
