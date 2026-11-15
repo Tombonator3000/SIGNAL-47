@@ -285,6 +285,9 @@ def shell(collection):
                 drop += comp
                 break
     bmesh.ops.delete(bm, geom=drop, context='FACES')
+    # Utrettingen over legger hjørner fra flater på tvers av veggen i samme plan og samme punkt: ~1050 trekanter uten areal, som
+    # Unreal fjerner ved bygging (6402 av 7454) og som ga «nearly zero normals». Løs dem opp her, så eksporten er det Unreal beholder.
+    bmesh.ops.dissolve_degenerate(bm, dist=1e-4, edges=list(bm.edges))
     bm.to_mesh(me)
     bm.free()
     me.materials.clear()
@@ -463,11 +466,17 @@ def readback(paths):
         render = [o for o in new if not o.name.startswith('UCX_')]
         ucx = [o for o in new if o.name.startswith('UCX_')]
         pts = [o.matrix_world @ v.co for o in render for v in o.data.vertices]
-        tris = 0
+        # Trekanter slik Unreal bygger dem: uten areal (hjørner i samme punkt eller på én linje) fjernes der, så de telles for seg.
+        tris = flat = 0
         for o in render:
             o.data.calc_loop_triangles()
-            tris += len(o.data.loop_triangles)
-        meshes[path.stem] = {'triangles': tris, 'ucx': len(ucx), 'materials': [s.material.name for o in render for s in o.material_slots if s.material],
+            for t in o.data.loop_triangles:
+                a, b, c = (o.matrix_world @ o.data.vertices[i].co for i in t.vertices)
+                if (b - a).cross(c - a).length < 2e-8:
+                    flat += 1
+                else:
+                    tris += 1
+        meshes[path.stem] = {'triangles': tris, 'triangles_degenerate': flat, 'ucx': len(ucx), 'materials': [s.material.name for o in render for s in o.material_slots if s.material],
                              'bounds_local_m': [[round(min(p[i] for p in pts), 4) for i in range(3)], [round(max(p[i] for p in pts), 4) for i in range(3)]]}
         if path.stem in ('SM_Alderete_Structure', 'SM_Alderete_Stairs'):
             solid += render

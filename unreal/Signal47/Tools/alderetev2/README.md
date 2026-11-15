@@ -57,7 +57,7 @@ Målt med stråler mot de re-importerte FBX-ene for struktur og trapper:
 | T1: øvre repos dybde | ≥ 1,40 | 1,45 |
 | Gulv plan 02 over stua, fri høyde nede og oppe | 2,80, 2,55, 2,45 | 2,80, 2,55, 2,45 |
 
-Trekanter: skall 7454, struktur 612, trapper 1028, gangstripe 12, karmer 324, dørblad 132.
+Trekanter med areal (det Unreal beholder): skall 6381 (+86 uten areal fra trianguleringen av n-goner), struktur 612, trapper 1028, gangstripe 12, karmer 324, dørblad 132. Utrettingen av skallveggene ga før ~1050 trekanter uten areal (7454 i alt, Unreal beholdt 6402); `prepare.py` løser dem nå opp før eksport.
 
 ## Kjørerekkefølge
 

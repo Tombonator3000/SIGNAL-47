@@ -25,48 +25,79 @@ DEST = '/Game/Licensed/Tripo20261115/Alderete'
 COLLISION = {'SM_Alderete_Shell': 'complex', 'SM_Alderete_Structure': 'ucx', 'SM_Alderete_Stairs': 'ucx',
              'SM_Alderete_Walk': 'none', 'SM_Alderete_DoorFrames': 'none', 'SM_Alderete_DoorLeaf': 'complex'}
 
+# Alle deler prøves og rapporteres før skriptet feiler: en feilet sjekk noteres (R.report['checks'], loggen) og skriptet går
+# videre; bare det som gjør resten av delen umulig (import, erstatning, ukjent materiale) stopper den delen.
+FAILED = []
+
+
+class PartFailed(Exception):
+    pass
+
+
+def check(name, condition, detail=None, fatal=False):
+    R.report['checks'].append({'name': name, 'pass': bool(condition), 'detail': detail})
+    R.flush()
+    if not condition:
+        FAILED.append([name, detail])
+        unreal.log_error('S47 ALDERETE V2 CHECK FAIL ' + json.dumps([name, detail], default=str))
+        if fatal:
+            raise PartFailed(name)
+    return bool(condition)
+
+
+R.check = lambda name, condition, detail=None: check(name, condition, detail, fatal=True)  # (R.material, R.import_mesh)
 R.report.update({'status': 'RUNNING', 'source': str(SOURCE), 'dest': DEST})
 R.flush()
 contract = json.loads((SOURCE / 'alderete-contract.json').read_text())
 materials = {row['name']: R.material(row, DEST + '/Materials', SOURCE) for row in json.loads((SOURCE / 'alderete-materials.json').read_text())}
 for name, c in contract['meshes'].items():
-    path = DEST + '/' + name
-    if R.E.does_asset_exist(path):
-        R.check('replace ' + name, R.E.delete_asset(path))
-    mesh = R.import_mesh(SOURCE / contract.get('export_dir', 'Export') / (name + '.fbx'), DEST)
-    bound = []
-    for i, slot in enumerate(mesh.get_editor_property('static_materials')):
-        n = str(slot.material_slot_name)
-        R.check(name + ' material ' + n, n in materials, sorted(materials))
-        mesh.set_material(i, materials[n])
-        bound.append(n)
-    R.check(name + ' all materials', set(bound) == set(c['materials']), [sorted(bound), sorted(c['materials'])])
-    R.check(name + ' triangles', .9 * c['triangles'] <= mesh.get_num_triangles(0) <= c['triangles'] * 1.01, [mesh.get_num_triangles(0), c['triangles']])
-    low, high = c['bounds_local_m']
-    box = mesh.get_bounding_box()
-    want = [low[0] * 100, -high[1] * 100, low[2] * 100, high[0] * 100, -low[1] * 100, high[2] * 100]
-    got = [box.min.x, box.min.y, box.min.z, box.max.x, box.max.y, box.max.z]
-    R.check(name + ' shared origin and axes', max(abs(a - b) for a, b in zip(got, want)) < 1.0, {'got': got, 'want': want})
-    n = mesh.get_editor_property('nanite_settings')
-    n.enabled = False
-    mesh.set_editor_property('nanite_settings', n)
-    body = mesh.get_editor_property('body_setup')
-    kind = COLLISION[name]
-    if body:
-        if kind == 'complex':
-            body.set_editor_property('collision_trace_flag', unreal.CollisionTraceFlag.CTF_USE_COMPLEX_AS_SIMPLE)
-        elif kind == 'ucx':
-            R.check(name + ' UCX collision', R.S.get_convex_collision_count(mesh) == c['ucx'], [R.S.get_convex_collision_count(mesh), c['ucx']])
-        else:
-            inst = body.get_editor_property('default_instance')
-            inst.set_editor_property('collision_profile_name', 'NoCollision')
-            body.set_editor_property('default_instance', inst)
-    for lod in range(R.S.get_lod_count(mesh)):
-        for s in range(mesh.get_num_sections(lod)):
-            R.S.enable_section_collision(mesh, kind == 'complex', lod, s)
-    R.check('saved ' + name, R.E.save_loaded_asset(mesh))
-    R.report['meshes'].append({'asset': mesh.get_path_name(), 'triangles': c['triangles'], 'collision': kind})
+    try:
+        path = DEST + '/' + name
+        if R.E.does_asset_exist(path):
+            check('replace ' + name, R.E.delete_asset(path), fatal=True)
+        mesh = R.import_mesh(SOURCE / contract.get('export_dir', 'Export') / (name + '.fbx'), DEST)
+        bound = []
+        for i, slot in enumerate(mesh.get_editor_property('static_materials')):
+            n = str(slot.material_slot_name)
+            check(name + ' material ' + n, n in materials, sorted(materials), fatal=True)
+            mesh.set_material(i, materials[n])
+            bound.append(n)
+        check(name + ' all materials', set(bound) == set(c['materials']), [sorted(bound), sorted(c['materials'])])
+        # prepare.py teller trekantene med areal og for seg dem uten (Unreal fjerner dem; FBX-SDK-trianguleringen av n-gonene kan gi
+        # noen færre eller flere slike enn Blenders), så Unreal skal ligge mellom de to tallene
+        flat = c.get('triangles_degenerate', 0)
+        check(name + ' triangles', .97 * c['triangles'] <= mesh.get_num_triangles(0) <= (c['triangles'] + flat) * 1.01,
+              [mesh.get_num_triangles(0), c['triangles'], flat])
+        low, high = c['bounds_local_m']
+        box = mesh.get_bounding_box()
+        want = [low[0] * 100, -high[1] * 100, low[2] * 100, high[0] * 100, -low[1] * 100, high[2] * 100]
+        got = [box.min.x, box.min.y, box.min.z, box.max.x, box.max.y, box.max.z]
+        check(name + ' shared origin and axes', max(abs(a - b) for a, b in zip(got, want)) < 1.0, {'got': got, 'want': want})
+        n = mesh.get_editor_property('nanite_settings')
+        n.enabled = False
+        mesh.set_editor_property('nanite_settings', n)
+        body = mesh.get_editor_property('body_setup')
+        kind = COLLISION[name]
+        if body:
+            if kind == 'complex':
+                body.set_editor_property('collision_trace_flag', unreal.CollisionTraceFlag.CTF_USE_COMPLEX_AS_SIMPLE)
+            elif kind == 'ucx':
+                check(name + ' UCX collision', R.S.get_convex_collision_count(mesh) == c['ucx'], [R.S.get_convex_collision_count(mesh), c['ucx']])
+            else:
+                inst = body.get_editor_property('default_instance')
+                inst.set_editor_property('collision_profile_name', 'NoCollision')
+                body.set_editor_property('default_instance', inst)
+        for lod in range(R.S.get_lod_count(mesh)):
+            for s in range(mesh.get_num_sections(lod)):
+                R.S.enable_section_collision(mesh, kind == 'complex', lod, s)
+        check('saved ' + name, R.E.save_loaded_asset(mesh))
+        R.report['meshes'].append({'asset': mesh.get_path_name(), 'triangles': c['triangles'], 'collision': kind})
+    except PartFailed:
+        continue  # (detaljen står i rapporten og loggen; neste del prøves)
 R.report['measured_from_export'] = contract.get('measured_from_export')
-R.report['status'] = 'PASS'
+R.report['status'] = 'FAIL' if FAILED else 'PASS'
+R.report['failed'] = FAILED
 R.flush()
+if FAILED:
+    raise AssertionError('S47 ALDERETE V2 IMPORT FAIL: ' + json.dumps(FAILED, default=str))
 unreal.log('S47 ALDERETE V2 IMPORT PASS')
