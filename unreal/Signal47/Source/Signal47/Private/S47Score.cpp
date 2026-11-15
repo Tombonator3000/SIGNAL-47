@@ -67,20 +67,25 @@ namespace S47Score
 		// the eerie pool's level (-31.4 and -30.4 LUFS as heard, against its -28.4): holding one's breath, and something near.
 		{ TEXT("stilleBakLaven"), { TEXT("s47_stille_bak_laven.mp3"), TEXT("Stille bak låven"), TEXT("SIGNAL / 47"), 0.32, true } },
 		{ TEXT("noeVedVindmolla"), { TEXT("s47_noe_ved_vindmolla.mp3"), TEXT("Noe ved vindmølla"), TEXT("SIGNAL / 47"), 0.36, true } },
+		// RETRO-20261115 (Tom, 15 November: «Retro-testene var topp, bruk dem»; build_music.py retro).
+		{ TEXT("nordMotSocorro"), { TEXT("s47_nord_mot_socorro.mp3"), TEXT("Nord mot Socorro"), TEXT("SIGNAL / 47"), 0.38, true } },
+		{ TEXT("underKraftlinjene"), { TEXT("s47_under_kraftlinjene.mp3"), TEXT("Under kraftlinjene"), TEXT("SIGNAL / 47"), 0.42, true } },
+		{ TEXT("hjemForGatelysene"), { TEXT("s47_hjem_for_gatelysene.mp3"), TEXT("Hjem før gatelysene"), TEXT("SIGNAL / 47"), 0.40, true } },
+		{ TEXT("feilLysOverJordet"), { TEXT("s47_feil_lys_over_jordet.mp3"), TEXT("Feil lys over jordet"), TEXT("SIGNAL / 47"), 0.40, true } },
 	};
 	const TMap<FString, TArray<FString>> CUES = {
 		// (every pool starts with the pieces whose files are in Git; the optional ones follow)
-		{ TEXT("night"), { TEXT("cylEight"), TEXT("floating"), TEXT("ossuary1"), TEXT("longNote"), TEXT("lightless"), TEXT("shadows"), TEXT("phantom"), TEXT("cylTwo"), TEXT("standby"), TEXT("coldDish"), TEXT("dryLake"), TEXT("sorForBylysene"), TEXT("etterSisteAvkjoring"), TEXT("langtUtePaSletta") } },
+		{ TEXT("night"), { TEXT("cylEight"), TEXT("floating"), TEXT("ossuary1"), TEXT("longNote"), TEXT("lightless"), TEXT("shadows"), TEXT("phantom"), TEXT("cylTwo"), TEXT("standby"), TEXT("coldDish"), TEXT("dryLake"), TEXT("sorForBylysene"), TEXT("etterSisteAvkjoring"), TEXT("langtUtePaSletta"), TEXT("underKraftlinjene") } },
 		// ("Standing Wave" is the still one, made for the archive and for waiting: SARO indoors is this pool, the archive with it.
 		// The title screen keeps Tom's own piece, and a pause freezes the score where it is.)
-		{ TEXT("eerie"), { TEXT("ossuary5"), TEXT("decoherence"), TEXT("longNote"), TEXT("standby"), TEXT("routine"), TEXT("coldDish"), TEXT("thirdShift"), TEXT("standingWave"), TEXT("sisteMilForGarden") } },
+		{ TEXT("eerie"), { TEXT("ossuary5"), TEXT("decoherence"), TEXT("longNote"), TEXT("standby"), TEXT("routine"), TEXT("coldDish"), TEXT("thirdShift"), TEXT("standingWave"), TEXT("sisteMilForGarden"), TEXT("feilLysOverJordet") } },
 		{ TEXT("tension"), { TEXT("oldOnes"), TEXT("longNote"), TEXT("lightless"), TEXT("phantom"), TEXT("routine"), TEXT("carrierLock") } },
 		{ TEXT("motel"), { TEXT("solitude"), TEXT("ossuary5"), TEXT("cylTwo"), TEXT("vacancy") } },
-		{ TEXT("drive"), { TEXT("neon"), TEXT("cylTwo"), TEXT("floating"), TEXT("cylEight"), TEXT("lookBack"), TEXT("stumping"), S47Score::IntroDriveId, TEXT("countyRoad"), TEXT("nightFreight"), TEXT("sorMotCaliche"), TEXT("vestMotMesaen") } },
+		{ TEXT("drive"), { TEXT("neon"), TEXT("cylTwo"), TEXT("floating"), TEXT("cylEight"), TEXT("lookBack"), TEXT("stumping"), S47Score::IntroDriveId, TEXT("countyRoad"), TEXT("nightFreight"), TEXT("sorMotCaliche"), TEXT("vestMotMesaen"), TEXT("nordMotSocorro"), TEXT("underKraftlinjene") } },
 		// Tom 13 November (d67): "Signs To Nowhere" was jazz too and is gone from the town. Without the staged steel guitar the town
 		// has "Neon" alone, with the score's own quiet between its turns.
-		{ TEXT("town"), { TEXT("neon"), TEXT("lookBack"), TEXT("stumping") } },
-		{ TEXT("dawn"), { TEXT("hymn"), TEXT("cylEight"), TEXT("floating"), TEXT("greyHour") } },
+		{ TEXT("town"), { TEXT("neon"), TEXT("lookBack"), TEXT("stumping"), TEXT("hjemForGatelysene"), TEXT("underKraftlinjene") } },
+		{ TEXT("dawn"), { TEXT("hymn"), TEXT("cylEight"), TEXT("floating"), TEXT("greyHour"), TEXT("underKraftlinjene") } },
 		// MUSIC-SNEAK: keeping low where something may be (FS47Score::SneakPlace). The one pool with no piece in Git: without the
 		// two staged files it is never wanted, and the place's own cue plays on (MusicWant).
 		{ S47Score::SneakCue, { S47Score::SneakStill, S47Score::SneakNear } },
@@ -634,7 +639,7 @@ bool FS47Score::SelfTest(TArray<FString>& Lines)
 	auto Check = [&Lines, &bOk](bool bPass, const TCHAR* What) { Lines.Add(FString::Printf(TEXT("%s score: %s"), bPass ? TEXT("PASS") : TEXT("FAIL"), What)); bOk &= bPass; };
 	const TSharedRef<FS47AudioContext> C = FS47AudioContext::Make();
 	FS47Score S(nullptr, C, C->Destination);
-	Check(S47Score::TRACKS.Num() == 36 && S47Score::CUES.Num() == 8 && !S47Score::TRACKS.Contains(TEXT("nowhere")), TEXT("36 tracks and eight cues; the town's jazz is not among them"));
+	Check(S47Score::TRACKS.Num() == 40 && S47Score::CUES.Num() == 8 && !S47Score::TRACKS.Contains(TEXT("nowhere")), TEXT("40 tracks and eight cues; the town's jazz is not among them"));
 	bool bHighwayPools = true;
 	for (const auto& Cue : S47Score::CUES)
 	{
@@ -645,6 +650,10 @@ bool FS47Score::SelfTest(TArray<FString>& Lines)
 		bHighwayPools &= Cue.Value.Contains(TEXT("langtUtePaSletta")) == (Cue.Key == TEXT("night"));
 		bHighwayPools &= Cue.Value.Contains(TEXT("sisteMilForGarden")) == (Cue.Key == TEXT("eerie"));
 		bHighwayPools &= Cue.Value.Contains(S47Score::SneakStill) == (Cue.Key == S47Score::SneakCue);
+		bHighwayPools &= Cue.Value.Contains(TEXT("feilLysOverJordet")) == (Cue.Key == TEXT("eerie"));
+		bHighwayPools &= Cue.Value.Contains(TEXT("hjemForGatelysene")) == (Cue.Key == TEXT("town"));
+		bHighwayPools &= Cue.Value.Contains(TEXT("nordMotSocorro")) == (Cue.Key == TEXT("drive"));
+		bHighwayPools &= Cue.Value.Contains(TEXT("underKraftlinjene")) == (Cue.Key == TEXT("night") || Cue.Key == TEXT("drive") || Cue.Key == TEXT("town") || Cue.Key == TEXT("dawn"));
 		bHighwayPools &= Cue.Value.Contains(S47Score::SneakNear) == (Cue.Key == S47Score::SneakCue);
 	}
 	Check(bHighwayPools, TEXT("Caliche is a drive piece and the two astronaut mixes only belong to night"));
@@ -728,6 +737,8 @@ bool FS47Score::SelfTest(TArray<FString>& Lines)
 	// (the picks below are the same on a machine with the staged files and on one without: the test says which are there)
 	S.HasFile = [](const FS47ScoreTrack&) { return true; };
 	S.Track = TEXT("neon"); S.Last.Add(TEXT("lookBack"), 0);
+	// (the town pool also holds the retro pieces of 15 November: heard just now, so the old three still decide these two checks)
+	S.Last.Add(TEXT("hjemForGatelysene"), 0); S.Last.Add(TEXT("underKraftlinjene"), 0);
 	Check(S.Pick(TEXT("town")) == TEXT("stumping"), TEXT("does not immediately repeat a piece"));
 	S.Track.Empty(); S.Last.Add(TEXT("neon"), -1000); S.Last.Add(TEXT("stumping"), 0);
 	Check(S.Pick(TEXT("town")) == TEXT("neon"), TEXT("longest unheard wins beyond the random 120 seconds"));
