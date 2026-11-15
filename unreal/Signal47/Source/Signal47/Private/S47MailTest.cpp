@@ -75,6 +75,7 @@ void FS47FreeformTest::StepMail(double Dt)
  {
   Shot(TEXT("mail-box-panel"));M->UI->Close(true);
   if(!Check(!Post.FlagUp()&&!Post.MailIn(),TEXT("the box is empty and the flag is down: nothing waits for the carrier")))return;
+  {FString CatWhy;if(!Check(Post.TestCatalog(CatWhy),TEXT("the catalog page: count per line, ORDER grey with its reason: ")+CatWhy))return;}
   Cash=Ses.Budget();
   Go(20,.3);return;
  }
