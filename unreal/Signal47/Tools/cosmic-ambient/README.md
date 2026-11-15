@@ -8,6 +8,8 @@ Tom ønsker langsom cosmic ambient med romfølelse, undring og mystikk. Prototyp
 
 Når den allerede autoriserte lokale lydfilbanken er lastet, kan `nasa_earth_chorus`, `nasa_cassini_jupiter` og `space_nebula` blandes inn ett om gangen. Første mulighet kommer etter 37 aktive sekunder, senere med 61 til 89 sekunders avstand. Opptakene spilles i original hastighet med myke kanter, uten løkke. De er ikke målinger eller radiofunn, følger ikke fire/sju-signaturen og gir ingen progresjon. Mottakeren får ren lytteplass også i versjoner hvor vanlig musikk bare dempes ved PC-en. Uten banken fungerer den originale syntesen alene. NASA-kandidatene er hørbarlagte radiodata; Nebula er en kjøpt designet atmosfære med annet opphav. Originaler, lisensmetadata og eksisterende opptaksreferanser bevares. Ingen opptak eller musikk legges i offentlig Git.
 
+**Avhiss (15. november 2026):** Tom hørte susing/høy brusing. Kilden var hvitt støy gjennom enpolsfiltre som slapp luft over 4 kHz. `S47CosmicDSP.h` har nå en 4. ordens Butterworth-lavpass (to biquad-ledd, ca. 1,6 kHz) på selve syntesen; referanseopptak legges til urørt etterpå. Horisont og plasmasveip er uendret. 4 til 12 kHz gikk fra 17,5 til 39,6 dB under helheten.
+
 ## Prøv uten Unreal
 
 Fra repoets rot:
