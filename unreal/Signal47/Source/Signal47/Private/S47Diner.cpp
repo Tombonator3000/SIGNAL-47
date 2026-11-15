@@ -39,9 +39,7 @@ void FS47Diner::SetSignLit(bool bOn)
 void FS47Diner::BindAuthoredLighting()
 {
 	if (!M || !M->Web || !M->Web->MesaDinerReady()) return;
-	Group.Traverse([this](FS47Obj O) {
-		const FS47WebNode* N = M->Web->Node(O.I);
-		UStaticMeshComponent* C = N && N->Name.StartsWith(TEXT("prop:mesa")) ? Cast<UStaticMeshComponent>(N->Comp.Get()) : nullptr;
+	auto Bind = [this](UStaticMeshComponent* C) {
 		if (!C) return;
 		for (int32 I = 0; I < C->GetNumMaterials(); ++I)
 		{
@@ -52,7 +50,17 @@ void FS47Diner::BindAuthoredLighting()
 			if (!Kind || !Material->GetVectorParameterValue(FHashedMaterialParameterInfo(TEXT("EmissiveFactor")), Base)) continue;
 			FAuthoredGlow G; G.Mid = C->CreateDynamicMaterialInstance(I, Material); G.Base = Base; G.Kind = Kind; AuthoredGlows.Add(G);
 		}
+	};
+	Group.Traverse([this, &Bind](FS47Obj O) {
+		const FS47WebNode* N = M->Web->Node(O.I);
+		Bind(N && N->Name.StartsWith(TEXT("prop:mesa")) ? Cast<UStaticMeshComponent>(N->Comp.Get()) : nullptr);
 	});
+	// MESA-DINER-V2-20261115: V2's tube diffusers under its ceiling (S47MesaDinerV2::Apply) glow with today's tubes.
+	if (M->Web->MesaDinerV2())
+	{
+		TArray<UStaticMeshComponent*> Comps; M->Web->GetComponents(Comps);
+		for (UStaticMeshComponent* C : Comps) if (C->GetName().StartsWith(TEXT("MesaDinerV2_TubeDiffuser"))) Bind(C);
+	}
 	// The original two state-controlled pools now meet the actual taller neon. Their existing
 	// width, colour, sign on/off state and copies into the road/old-road set are retained.
 	for (int32 Slot = 0; Slot < 2; ++Slot)

@@ -1,4 +1,5 @@
 #include "S47Web.h"
+#include "S47MesaDinerV2.h"
 #include "S47Main.h"
 #include "S47RoomLights.h"
 #include "S47Freeform.h"
@@ -195,15 +196,18 @@ void AS47Web::BuildFixtureLighting()
 	const FS47Obj DinerGroup = Obj(TEXT("world.diner.group"));
 	if (DinerGroup)
 	{
+		// MESA-DINER-V2-20261115: V2's ceiling (2.85) is under today's tubes (3.015) and its kitchen wall in front of today's pass
+		// strip; with V2 in, the same sources hang under its ceiling and in its hatch (S47MesaDinerV2.h), else exactly as before.
+		const bool bV2 = MesaDinerV2();
 		for (int32 I = 0; I < 3; ++I)
 		{
 			const FString Name = FString::Printf(TEXT("DinerTube%02d"), I + 1);
-			Fixed(*Name, TEXT("world.diner.group"), Diner, 2 + I, DinerGroup.LocalToWorld(FVector(-2, 3.015, -5 + I * 5)),
+			Fixed(*Name, TEXT("world.diner.group"), Diner, 2 + I, DinerGroup.LocalToWorld(FVector(-2, bV2 ? S47MesaDinerV2::TubeH - .015 : 3.015, -5 + I * 5)),
 				FVector(0, -1, 0), FVector(0, 0, 1), 250.f, 38.f, 40.f, 5.5f);
 		}
 		// The pass's narrow amber strip faces the counter. It gives the chrome a long
 		// reflection and throws the cups' shadows onto the worktop instead of filling the kitchen.
-		Fixed(TEXT("DinerHatch"), TEXT("world.diner.group"), Diner, 5, DinerGroup.LocalToWorld(FVector(-5.395, 2.205, -2.4)),
+		Fixed(TEXT("DinerHatch"), TEXT("world.diner.group"), Diner, 5, DinerGroup.LocalToWorld(bV2 ? S47MesaDinerV2::HatchLight() : FVector(-5.395, 2.205, -2.4)),
 			FVector(0.65, -0.76, 0), FVector(0, 0, 1), 180.f, 4.5f, 22.f, 3.5f);
 		// Slot 8 was an imaginary point lamp representing dawn. The real sky/sun own dawn.
 		SuppressFloodLight(Diner, 8);

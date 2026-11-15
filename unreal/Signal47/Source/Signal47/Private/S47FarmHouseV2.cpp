@@ -1,5 +1,6 @@
 #include "S47FarmHouseV2.h"
 #include "S47RoadTerrain.h"
+#include "HAL/IConsoleManager.h"
 #include "Misc/CommandLine.h"
 #include "Misc/PackageName.h"
 #include "Misc/Parse.h"
@@ -129,8 +130,12 @@ namespace
  }
 }
 
+static TAutoConsoleVariable<int32> CVarFarmV2(TEXT("s47.FarmV2"),0,
+ TEXT("Alderete Farm V2 (ALDERETE-V2-20261115): 1 puts it in when its meshes are imported. Read once, when the farm is first built: set it on the command line or in [ConsoleVariables] of Engine.ini. 0 (default): v1."));
+
 namespace S47FarmHouseV2
 {
+ bool Wanted(){return !FParse::Param(FCommandLine::Get(),TEXT("S47AldereteV1"))&&(FParse::Param(FCommandLine::Get(),TEXT("S47FarmV2"))||CVarFarmV2.GetValueOnAnyThread()>=1);}
  const TCHAR* ShellMesh(){return TEXT("/Game/Licensed/Tripo20261115/Alderete/SM_Alderete_Shell.SM_Alderete_Shell");}
  const TArray<const TCHAR*>& PartMeshes()
  {
@@ -145,7 +150,7 @@ namespace S47FarmHouseV2
  {
   static const bool bHave=[]
   {
-   if(FParse::Param(FCommandLine::Get(),TEXT("S47AldereteV1")))return false;
+   if(!Wanted())return false; // ALDERETE-V2-20261115: off by default, -S47FarmV2 or s47.FarmV2 1
    TArray<const TCHAR*> All=PartMeshes();All.Add(ShellMesh());All.Add(LeafMesh());
    for(const TCHAR* Path:All)if(!FPackageName::DoesPackageExist(FPackageName::ObjectPathToPackageName(FString(Path))))return false;
    return true;
@@ -222,6 +227,8 @@ namespace S47FarmHouseV2
    ForceReserve(bWas);
    Line(bOld,TEXT("Alderete V2: without its meshes the farm keeps the v1 house, its seven doors, walls and one floor"));
   }
+  // ALDERETE-V2-20261115: off by default; with the meshes imported but no -S47FarmV2 / s47.FarmV2 1 the farm is v1.
+  Line(Wanted()||!Has(),*FString::Printf(TEXT("Alderete V2: off unless asked for (-S47FarmV2 or s47.FarmV2 1; now %s, V2 %s)"),Wanted()?TEXT("asked for"):TEXT("off"),Has()?TEXT("in"):TEXT("not in")));
   // The plan's measures: D07 2.10 m clear and wide enough, 16 risers of 175 mm to plan 02 on both stairs, landings at least 1.40 m deep.
   const FDoorP& D7=Door(TEXT("D07"));
   const bool bD7=DoorH>=2.10&&D7.B-D7.A>=.90&&!PlanBlocked(11.85,(D7.A+D7.B)/2,Floor2,0)&&PlanBlocked(11.85,(D7.A+D7.B)/2-.3,.0,0)&&PlanBlocked(11.85,D7.A-.05,Floor2,0);

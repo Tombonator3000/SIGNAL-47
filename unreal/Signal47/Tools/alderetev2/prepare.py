@@ -11,6 +11,7 @@ FBX-oppskriften er gårdsbyggenes (axis_forward -Y, up Z), og Unreal-importen gi
 import json
 import math
 import os
+import re
 import shutil
 import sys
 from pathlib import Path
@@ -459,7 +460,14 @@ def readback(paths):
     """Les FBX-ene inn i en tom scene og mål det spillet trenger, med stråler mot den eksporterte geometrien."""
     bpy.ops.wm.read_factory_settings(use_empty=True)
     meshes, solid = {}, []
-    for path in paths:
+    for n, path in enumerate(paths):
+        # Delene deler materialene ved navn (material() over), og hver FBX bærer dem med det navnet. Leses flere FBX inn i samme
+        # scene, gir Blender den andre M_Alderete_Concrete navnet M_Alderete_Concrete.001, og kontrakten fikk det i stedet for
+        # FBX-ens eget (import_assets.py: «SM_Alderete_Stairs all materials»). De forrige delenes materialer får derfor et
+        # internt navn før neste import, så navnene som leses tilbake er nøyaktig de i FBX-en.
+        for mat in list(bpy.data.materials):
+            if not mat.name.startswith('__lest_'):
+                mat.name = '__lest_%d_%s' % (n, mat.name)
         before = set(bpy.data.objects)
         bpy.ops.import_scene.fbx(filepath=str(path))
         new = [o for o in bpy.data.objects if o not in before]
@@ -476,7 +484,11 @@ def readback(paths):
                     flat += 1
                 else:
                     tris += 1
-        meshes[path.stem] = {'triangles': tris, 'triangles_degenerate': flat, 'ucx': len(ucx), 'materials': [s.material.name for o in render for s in o.material_slots if s.material],
+        names = [s.material.name for o in render for s in o.material_slots if s.material]
+        bad = [x for x in names if not x.startswith('M_Alderete_') or re.search(r'\.\d{3}$', x)]
+        if bad:
+            raise RuntimeError('%s: materialnavn som ikke er delenes egne: %s' % (path.name, bad))
+        meshes[path.stem] = {'triangles': tris, 'triangles_degenerate': flat, 'ucx': len(ucx), 'materials': names,
                              'bounds_local_m': [[round(min(p[i] for p in pts), 4) for i in range(3)], [round(max(p[i] for p in pts), 4) for i in range(3)]]}
         if path.stem in ('SM_Alderete_Structure', 'SM_Alderete_Stairs'):
             solid += render
