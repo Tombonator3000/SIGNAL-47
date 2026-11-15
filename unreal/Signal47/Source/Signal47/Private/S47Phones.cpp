@@ -1,5 +1,6 @@
 // main.ts: the phones, the archive and the records (archivePhone, archiveDishes, officePhone, roofSteps,
 // fieldBook, sameThread, looks, the closer look), in the order main.ts builds and steps them
+#include "S47PlayLog.h"
 #include "S47Phones.h"
 #include "S47SaroInterior.h"
 #include "S47Keys.h"
@@ -431,7 +432,7 @@ void US47Phones::ExamineStep()
 	if (Text != ExamineLogged)
 	{
 		ExamineLogged = Text;
-		if (!Text.IsEmpty()) { UE_LOG(LogS47Phones, Display, TEXT("S47: closer look: %s"), *Text); }
+		if (!Text.IsEmpty()) { UE_LOG(LogS47Phones, Display, TEXT("S47: closer look: %s"), *Text); S47PlayLog::Note(M, TEXT("LOOK"), Text); } // PLAYLOG-20261115
 	}
 }
 

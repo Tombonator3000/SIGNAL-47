@@ -1,4 +1,5 @@
 #include "S47UI.h"
+#include "S47PlayLog.h"
 #include "S47Keys.h"
 
 #include "Brushes/SlateRoundedBoxBrush.h"
@@ -301,17 +302,20 @@ void US47UI::ReadLastDescription()
 
 void US47UI::Toast(const FString& Text, float Secs, TFunction<double()> Clock)
 {
+	S47PlayLog::Note(US47Main::Get(this), TEXT("TOAST"), Text); // PLAYLOG-20261115
 	if (SS47Hud* H = Hud ? Hud->HudWidget() : nullptr) H->Toast(Text, Secs, MoveTemp(Clock));
 }
 
 void US47UI::Alert(const FString& Text, float Secs)
 {
+	S47PlayLog::Note(US47Main::Get(this), TEXT("ALERT"), Text); // PLAYLOG-20261115
 	if (SS47Hud* H = Hud ? Hud->HudWidget() : nullptr) H->Toast(Text, Secs, {}, int32(FS47MessageQueue::EPri::Danger));
 }
 
 void US47UI::Thought(const FString& Text, float Secs)
 {
 	if (Text.TrimStartAndEnd().IsEmpty()) return;
+	S47PlayLog::Note(US47Main::Get(this), TEXT("THOUGHT"), Text); // PLAYLOG-20261115
 	if (SS47Hud* H = Hud ? Hud->HudWidget() : nullptr) H->Toast(S47Thought::Line(Text), Secs, {}, int32(FS47MessageQueue::EPri::Thought));
 }
 
