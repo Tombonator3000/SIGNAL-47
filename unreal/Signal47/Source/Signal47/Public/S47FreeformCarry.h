@@ -21,6 +21,7 @@ public:
 };
 
 // A single bought package. The transaction and item identity remain in FreeformWorld.
+struct FS47Cam;
 class FS47FreeformCarry
 {
 public:
@@ -36,6 +37,15 @@ public:
  bool Simulating() const;
  bool Blocked() const { return bBlocked; }
  int32 Impacts() const { return ImpactCount; }
+ // PLAYTEST-D74-20261115 (Tom: «Carried parcel må bæres foran seg, ikke flyte på benk»): carried in both hands it stands in the
+ // camera's own frame, low in the middle of the picture (as S47HeldView's things; both hands: the middle), not out in the world where
+ // it was picked up. Three-space; metres in front of and under the eye.
+ static constexpr double CarryForward=.62,CarryDown=.32;
+ static FVector CarriedAt(const FS47Cam& Cam);
+ static FQuat CarriedTurnUE(const FS47Cam& Cam);
+ // Pure: where the box's centre stands set down on a support at Ground with Normal (UE), turned Q: its own half height along the
+ // normal plus a hair, so that it stands on it and never over it.
+ static FVector SetDownAt(const FVector& Ground,const FVector& Normal,const FQuat& Q,const FVector& HalfExtent);
  static bool SelfTest(TArray<FString>& Lines);
 private:
  US47Main* M=nullptr;

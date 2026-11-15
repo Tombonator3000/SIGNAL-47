@@ -1,5 +1,7 @@
 #include "S47FreeformDirector.h"
 #include "S47DirectorCam.h"
+#include "S47OrbBuzz.h"
+#include "Misc/App.h"
 #include "S47DevWaves.h"
 #include <limits>
 #include "S47SmallHints.h"
@@ -235,6 +237,8 @@ struct FS47FreeformDirector::FEffects
  // Niagara does not reach the film's scene capture: the plain spheres draw for that one frame.
  TWeakObjectPtr<UStaticMeshComponent> OrbFilm[FS47DuskOrb::Count];
  TWeakObjectPtr<UPointLightComponent> OrbLight[FS47DuskOrb::Count];
+ // PLAYTEST-D74-20261115: each orb's faint electrical hum and crackle, near it (S47OrbBuzz.h).
+ FS47OrbBuzz OrbBuzz[FS47DuskOrb::Count];
  TSharedPtr<uint8> Life=MakeShared<uint8>(0);
  bool bBuilt=false;
  FVector HullCentreOffsetUE=FVector::ZeroVector;
@@ -353,6 +357,7 @@ struct FS47FreeformDirector::FEffects
  {
   if(!CanTouchWorld())return;
   if(Ufo)Ufo->Hide();
+  for(FS47OrbBuzz& Bz:OrbBuzz)Bz.Stop();
   for(int32 I=0;I<FS47DuskOrb::Count;++I){if(auto* Fx=OrbFx[I].Get())Fx->DeactivateImmediate();if(auto* L=OrbLight[I].Get())L->SetVisibility(false);}
   for(const FS47Obj O:{Sample,SampleRoad,Car})if(O.W==M->Web.Get()&&O)M->Web->SetVisible(O.I,false);
   for(auto& P:Parts)if(P.IsValid()){P->SetVisibility(false,false);P->SetCollisionEnabled(ECollisionEnabled::NoCollision);}
@@ -985,7 +990,7 @@ void FS47FreeformDirector::Draw()
    const double Own=FS47DuskOrb::Presence(Age,I,OrbSeed,OrbSeconds);
    const bool Use=Here&&I<DuskOrb.VisitLights()&&Own>0&&(!Low||I==0);
    auto* Film=Effects->OrbFilm[I].Get();
-   if(!Use){if(Fx->IsActive())Fx->DeactivateImmediate();L->SetVisibility(false);if(Film&&I>0)Film->SetVisibility(false,false);continue;}
+   if(!Use){Effects->OrbBuzz[I].Frame(M->Audio,false,FVector::ZeroVector,FVector::ZeroVector,0,FApp::GetDeltaTime());if(Fx->IsActive())Fx->DeactivateImmediate();L->SetVisibility(false);if(Film&&I>0)Film->SetVisibility(false,false);continue;}
    if(!Fx->IsActive())Fx->Activate(true);
    Fx->SetVisibility(OrbLightProbe==0);
    // A startled orb goes first; the others follow a beat apart.
@@ -995,6 +1000,8 @@ void FS47FreeformDirector::Draw()
    const double Pulse=.86+.14*FMath::Sin(Age*3.1+I)*FMath::Sin(Age*1.3+I*.7);
    const double Show=Own*(I==0?1.:.7)*(Flee>=0?FMath::Clamp(1.-Flee/FS47DuskOrb::FleeSeconds,0.,1.):1.);
    Fx->SetWorldLocation(S47Three::ToUE(At));
+   // PLAYTEST-D74-20261115 (Tom: «lys droner» should be heard near): a faint hum and crackle at the orb, louder the nearer.
+   Effects->OrbBuzz[I].Frame(M->Audio,M->Player!=nullptr,At,M->Player?M->Player->Pos:At+FVector(1e5,0,0),Show,FApp::GetDeltaTime());
    if(Film&&I>0){Film->SetWorldLocation(S47Three::ToUE(At));Film->SetWorldScale3D(FVector(.6*Show));Film->SetVisibility(Show>0,false);}
    Fx->SetVariableFloat(TEXT("User.Phase"),float(Age+I*2.));Fx->SetVariableFloat(TEXT("User.Brightness"),float(Show*(1.+.3*Looking)));Fx->SetVariableFloat(TEXT("User.Size"),I==0?90.f:62.f);
    L->SetWorldLocation(S47Three::ToUE(At+(Flee>=0?FVector::ZeroVector:FS47DuskOrb::LightOffset(Age,I,OrbSeed))));L->SetIntensity(float((Flee>=0?2400.:900.)*Show*Pulse*(1.+.6*Looking)));L->SetVisibility(Show>0&&OrbLightProbe!=2);
@@ -2584,5 +2591,6 @@ bool FS47FreeformDirector::SelfTest(TArray<FString>& Lines)
   Check(HourText(2*86400.+20.5*3600.)==TEXT("20:30")&&HourText(-5)==TEXT("00:00"),TEXT("what is left at an antenna is dated by the hours of the visit"));
  }
  Ok=FS47DuskOrb::SelfTest(Lines)&&Ok;
+ Ok=FS47OrbBuzz::SelfTest(Lines)&&Ok;
  return Ok;
 }
