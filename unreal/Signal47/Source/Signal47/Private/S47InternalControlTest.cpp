@@ -184,7 +184,13 @@ void FS47FreeformTest::StepInternalControl(double Dt)
  if(Stage==1)
  {
   // 1: ANOMALY DETECTED, on the HUD's line and on the receiver's glass, once the card is tuned and the array steady; RECORD is due
-  if(!F.TerminalLines(1).Contains(TEXT("ANOMALY DETECTED")))return;
+  // (Tom 15 Nov: it comes after 3 to 5 s of ANALYSING, then blinks: wait up to 8 s for it)
+  static double SeenFrom=-1;if(SeenFrom<0)SeenFrom=Age;
+  if(!F.TerminalLines(1).Contains(TEXT("ANOMALY DETECTED")))
+  {
+   if(Age-SeenFrom>8){Check(false,TEXT("ANOMALY DETECTED did not show on the receiver's glass within 8 s"));Finish(false,TEXT("no ANOMALY DETECTED within 8 s"));}
+   return;
+  }
   const FString Said=F.JobNextAction(*F.CurrentJob());
   if(!Check(F.AnomalyAhead()&&Said.StartsWith(TEXT("RECEIVER"))&&Said.Contains(TEXT("ANOMALY DETECTED"))&&Said.Contains(TEXT("RECORD TAB")),TEXT("the tuned receiver says ANOMALY DETECTED and names its RECORD tab: ")+Said))return;
   M->Player->Place(0,-2.15,0);F.OpenReceiver();Go(10,1.);return;
@@ -312,7 +318,7 @@ void FS47FreeformTest::StepInternalControl(double Dt)
   // 3: the take ended waits on RECORD: nothing retained by itself, no chart, no control asked for, the deck and OPS refuse it with the reason
   const auto* Take=F.CurrentJob();
   if(!Check(Take->Stage==J::Recorded&&FS47FreeformSession::RetainWaits(*Take)&&!Take->bPrinted&&Take->OriginalPage.IsEmpty()&&!Take->bControl&&!F.CanRecordControl()&&F.PrinterJobId()!=Take->Id,TEXT("the take ends on tape, waiting to be retained; no chart, nothing kept by itself")))return;
-  if(!Check(F.JobNextAction(*Take).Contains(TEXT("RECORD TAB, RETAIN THE TAKE"))&&F.JobLocation(*Take).Contains(TEXT("RECORD tab"))&&F.ReceiverDuePage()==-1&&F.TerminalLines(1).Contains(TEXT("ANOMALY DETECTED")),TEXT("hint and location name RETAIN on the RECORD tab: ")+F.JobNextAction(*Take)))return;
+  if(!Check(F.JobNextAction(*Take).Contains(TEXT("RECORD TAB, RETAIN THE TAKE"))&&F.JobLocation(*Take).Contains(TEXT("RECORD tab"))&&F.ReceiverDuePage()==-1&&F.AnomalyShow()>=FS47FreeformSession::EAnomalyShow::BlinkOn,TEXT("hint and location name RETAIN on the RECORD tab: ")+F.JobNextAction(*Take)))return;
   if(!Check(!F.AudioAction(TEXT("play"))&&F.FeedbackText().Contains(TEXT("RETAIN TAKE"))&&!F.RegisterComparison(TEXT("unresolved"))&&F.FeedbackText().Contains(TEXT("RECORD tab")),TEXT("the reel deck and OPS refuse a take not retained, and say where to retain it")))return;
   if(!Fits(TEXT("RETAIN TAKE / RECORD REFERENCE 8 s"),TEXT("RECORD after the take")))return;
   Shot(TEXT("record-retain-due.png"));
