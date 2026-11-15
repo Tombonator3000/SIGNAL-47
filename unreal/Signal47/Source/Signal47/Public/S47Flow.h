@@ -118,7 +118,7 @@ public:
 	S47J::FObj Carry;               // the save that was opened, for the fields this version does not write
 
 	// the settings (main.ts store), as they are now
-	float Volume = 0.8f, MusicLevel = 0.7f, RadioLevel = 1.f, Sens = 1.f, PadLookSpeed = 1.f, BaseFov = 70.f;
+	float Volume = 0.8f, MusicLevel = 0.7f, RadioLevel = 1.f, Sens = 1.f, PadLookSpeed = 1.f, BaseFov = 70.f, UiScale = 1.f, ScreenEdge = 0.f; // UI-TV-20261115: uiScale, screenEdge
 	// SIDEBAND-20261113: "Music reacts" on | soft | off, and "Stingers" full | soft | off (S47Sideband.h)
 	FString MusicReacts = TEXT("on"), Stingers = TEXT("full");
 	void ApplySideband(); // to the session's music system, once it is there (US47Main::InitRadio calls it too)

@@ -84,7 +84,9 @@ void SS47Title::Construct(const FArguments& InArgs)
 	if (O.OnQuit) Items.Add({ TEXT("QUIT"), true, [this] { if (O.OnQuit) O.OnQuit(); } });
 	BackSel = Items.Num() - 1;
 	// DEV TOY (Tom 15 Nov): the F10 wave shooter, set apart below the ordinary lines. It saves nothing.
+	// UI-TV-20261115: outside the up/down loop (Move), so the mouse is the only way onto it; muted sage, not the selection's amber.
 	const int32 DevWavesAt = O.OnDevWaves ? Items.Num() : -1;
+	DevSel = DevWavesAt;
 	if (O.OnDevWaves) Items.Add({ TEXT("WAVES (DEV)"), true, [this] { if (O.OnDevWaves) O.OnDevWaves(); } });
 	Sel = Items[0].bUsable ? 0 : 1;
 
@@ -95,7 +97,7 @@ void SS47Title::Construct(const FArguments& InArgs)
 		Menu->AddSlot().AutoHeight().Padding(0, bDevLine ? 26 * U : 0.f, 0, 6 * U)
 		[
 			SNew(SS47MenuItem).Label(Items[i].Label).Px(bDevLine ? 30 : 42).Spacing(2).Pad(FMargin(15, 4, 18, 4)).bArrow(true)
-			.Color(bDevLine ? TOptional<FLinearColor>(Amber()) : TOptional<FLinearColor>())
+			.Color(bDevLine ? TOptional<FLinearColor>(Css(0x7f9a86, 0.8f)) : TOptional<FLinearColor>())
 			.Meta(i == 0 ? O.Cont.ToUpper() : bDevLine ? FString(TEXT("DEV TOY · NOTHING IS SAVED")) : FString())
 			.Selected_Lambda([this, i] { return Sel == i && !bGated; })
 			.Usable(Items[i].bUsable)
@@ -170,7 +172,7 @@ void SS47Title::Construct(const FArguments& InArgs)
 			[
 				S47MenusLocal::InputHints(
 					{ { TEXT("UP DOWN"), TEXT("SELECT"), nullptr }, { TEXT("ENTER"), TEXT("CONFIRM"), [this] { Choose(); } }, { TEXT("ESC"), TEXT("BACK"), [this] { Sel = BackSel; } } },
-					{ { TEXT("D-PAD"), TEXT("SELECT"), nullptr }, { TEXT("A"), TEXT("CONFIRM"), [this] { Choose(); } }, { TEXT("B"), TEXT("BACK"), [this] { Sel = BackSel; } } })
+					{ { TEXT("D-PAD"), TEXT("SELECT"), nullptr }, { TEXT("A"), TEXT("CONFIRM"), [this] { Choose(); } } }) // UI-TV-20261115: B does nothing here
 			]
 		]
 		+ SOverlay::Slot().HAlign(HAlign_Right).VAlign(VAlign_Bottom).Padding(Pad(0, 0, 40, 28))
@@ -289,9 +291,13 @@ void SS47Title::First()
 
 void SS47Title::Move(int32 Dir)
 {
-	for (int32 i = 1; i <= Items.Num(); ++i)
+	// UI-TV-20261115: the DEV line (last) is outside the loop; from it, up is QUIT and down the first line
+	const int32 N = DevSel >= 0 ? DevSel : Items.Num();
+	if (N <= 0) return;
+	const int32 From = Sel >= N ? (Dir > 0 ? N - 1 : 0) : Sel;
+	for (int32 i = 1; i <= N; ++i)
 	{
-		const int32 J = (Sel + Dir * i + Items.Num() * 2) % Items.Num();
+		const int32 J = (From + Dir * i + N * 2) % N;
 		if (Items[J].bUsable) { Sel = J; return; }
 	}
 }
@@ -313,8 +319,10 @@ FReply SS47Title::OnKeyDown(const FGeometry& G, const FKeyEvent& E)
 	if (K == EKeys::Up || K == EKeys::W || K == EKeys::Gamepad_DPad_Up) { Move(-1); return FReply::Handled(); }
 	if (K == EKeys::Down || K == EKeys::S || K == EKeys::Gamepad_DPad_Down) { Move(1); return FReply::Handled(); }
 	if (K == EKeys::Enter || K == EKeys::SpaceBar || K == EKeys::Gamepad_FaceButton_Bottom) { Choose(); return FReply::Handled(); }
-	// Escape: to Quit (a second Escape does not quit by itself)
-	if (K == EKeys::Escape || K == EKeys::Gamepad_FaceButton_Right) { Sel = BackSel; return FReply::Handled(); }
+	// Escape: to Quit (a second Escape does not quit by itself). UI-TV-20261115: the controller's B does nothing on the
+	// title, so B then A (back, back on every other screen) can never quit the game.
+	if (K == EKeys::Escape) { Sel = BackSel; return FReply::Handled(); }
+	if (K == EKeys::Gamepad_FaceButton_Right) return FReply::Handled();
 	return FReply::Unhandled();
 }
 

@@ -403,7 +403,7 @@ S47Kit::FW S47Kit::Slider(const FString& Label, float Min, float Max, float Step
 	return SNew(SHorizontalBox)
 		+ SHorizontalBox::Slot().AutoWidth().VAlign(VAlign_Center)
 		[
-			SNew(SBox).WidthOverride(70 * PX)[SNew(STextBlock).Text(FText::FromString(Label)).Font(Term(18.f)).ColorAndOpacity(Css(0xcfc8b5))]
+			SNew(SBox).MinDesiredWidth(70 * PX)[SNew(STextBlock).Text(FText::FromString(Label)).Font(Term(18.f)).ColorAndOpacity(Css(0xcfc8b5))]
 		]
 		+ SHorizontalBox::Slot().FillWidth(1.f).VAlign(VAlign_Center).Padding(8, 0, 0, 0)
 		[

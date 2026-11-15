@@ -94,7 +94,7 @@ namespace
 		void Text(const FString& S, float X, float Y, float Size = 24, const FLinearColor& Col = PENCIL)
 		{
 			// fillText at the baseline: the box starts the font's ascent above it
-			const FSlateFontInfo F = S47Style::Hand(Size);
+			const FSlateFontInfo F = S47Style::FontRaw(TEXT("ReenieBeanie-Regular.ttf"), Size); // drawn on the map: no UI text size
 			const TSharedRef<FSlateFontMeasure> M = FSlateApplication::Get().GetRenderer()->GetFontMeasureService();
 			const float Asc = float(M->GetMaxCharacterHeight(F) + M->GetBaseline(F));
 			FSlateDrawElement::MakeText(Out, Layer + 1, Page.ToPaintGeometry(FVector2f(800.f, Size * 2.f), FSlateLayoutTransform(FVector2f(X, Y - Asc))), S, F, ESlateDrawEffect::None, Tint(Col));

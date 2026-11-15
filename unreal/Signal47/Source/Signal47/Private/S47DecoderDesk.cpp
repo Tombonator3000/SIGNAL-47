@@ -362,6 +362,7 @@ void FS47DecoderDesk::DrawScreen()
 	if (const auto* M = US47Main::Get(D.Room.Get()); M && M->IsFreeform() && M->Freeform && !M->Freeform->AudioDisplay().IsEmpty())
 	{ Pic.bLocked=true; const double Level=M->Freeform->AudioLevel(); Pic.Cur=Level>.01?FMath::Clamp(FMath::RoundToInt(Level*10),0,10):-1; }
 	Widget->P = Pic;
+	const S47Style::FFixedText Fixed; // UI-TV-20261115: a texture, no UI text size
 	Renderer->DrawWidget(Target.Get(), Widget.ToSharedRef(), FVector2D(256, 72), 0.f);
 	// (one canvas in the web version, drawn by whichever draws last: here the screen shows this target
 	// again once reel 047 has shown its own on it)
