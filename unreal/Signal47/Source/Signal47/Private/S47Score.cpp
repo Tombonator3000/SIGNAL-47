@@ -55,16 +55,19 @@ namespace S47Score
 		{ TEXT("vacancy"), { TEXT("s47_vacancy.mp3"), TEXT("Vacancy"), TEXT("SIGNAL / 47"), 0.45, true } },
 		{ TEXT("greyHour"), { TEXT("s47_grey_hour.mp3"), TEXT("Grey Hour"), TEXT("SIGNAL / 47"), 0.43, true } },
 		{ TEXT("standingWave"), { TEXT("s47_standing_wave.mp3"), TEXT("Standing Wave"), TEXT("SIGNAL / 47"), 0.42, true } },
+		{ TEXT("sorMotCaliche"), { TEXT("s47_sor_mot_caliche.mp3"), TEXT("Sør mot Caliche"), TEXT("SIGNAL / 47"), 0.38, true } },
+		{ TEXT("sorForBylysene"), { TEXT("s47_sor_for_bylysene.mp3"), TEXT("Sør for bylysene"), TEXT("SIGNAL / 47"), 0.43, true } },
+		{ TEXT("etterSisteAvkjoring"), { TEXT("s47_etter_siste_avkjoring.mp3"), TEXT("Etter siste avkjøring"), TEXT("SIGNAL / 47"), 0.43, true } },
 	};
 	const TMap<FString, TArray<FString>> CUES = {
 		// (every pool starts with the pieces whose files are in Git; the optional ones follow)
-		{ TEXT("night"), { TEXT("cylEight"), TEXT("floating"), TEXT("ossuary1"), TEXT("longNote"), TEXT("lightless"), TEXT("shadows"), TEXT("phantom"), TEXT("cylTwo"), TEXT("standby"), TEXT("coldDish"), TEXT("dryLake") } },
+		{ TEXT("night"), { TEXT("cylEight"), TEXT("floating"), TEXT("ossuary1"), TEXT("longNote"), TEXT("lightless"), TEXT("shadows"), TEXT("phantom"), TEXT("cylTwo"), TEXT("standby"), TEXT("coldDish"), TEXT("dryLake"), TEXT("sorForBylysene"), TEXT("etterSisteAvkjoring") } },
 		// ("Standing Wave" is the still one, made for the archive and for waiting: SARO indoors is this pool, the archive with it.
 		// The title screen keeps Tom's own piece, and a pause freezes the score where it is.)
 		{ TEXT("eerie"), { TEXT("ossuary5"), TEXT("decoherence"), TEXT("longNote"), TEXT("standby"), TEXT("routine"), TEXT("coldDish"), TEXT("thirdShift"), TEXT("standingWave") } },
 		{ TEXT("tension"), { TEXT("oldOnes"), TEXT("longNote"), TEXT("lightless"), TEXT("phantom"), TEXT("routine"), TEXT("carrierLock") } },
 		{ TEXT("motel"), { TEXT("solitude"), TEXT("ossuary5"), TEXT("cylTwo"), TEXT("vacancy") } },
-		{ TEXT("drive"), { TEXT("neon"), TEXT("cylTwo"), TEXT("floating"), TEXT("cylEight"), TEXT("lookBack"), TEXT("stumping"), S47Score::IntroDriveId, TEXT("countyRoad"), TEXT("nightFreight") } },
+		{ TEXT("drive"), { TEXT("neon"), TEXT("cylTwo"), TEXT("floating"), TEXT("cylEight"), TEXT("lookBack"), TEXT("stumping"), S47Score::IntroDriveId, TEXT("countyRoad"), TEXT("nightFreight"), TEXT("sorMotCaliche") } },
 		// Tom 13 November (d67): "Signs To Nowhere" was jazz too and is gone from the town. Without the staged steel guitar the town
 		// has "Neon" alone, with the score's own quiet between its turns.
 		{ TEXT("town"), { TEXT("neon"), TEXT("lookBack"), TEXT("stumping") } },
@@ -587,7 +590,15 @@ bool FS47Score::SelfTest(TArray<FString>& Lines)
 	auto Check = [&Lines, &bOk](bool bPass, const TCHAR* What) { Lines.Add(FString::Printf(TEXT("%s score: %s"), bPass ? TEXT("PASS") : TEXT("FAIL"), What)); bOk &= bPass; };
 	const TSharedRef<FS47AudioContext> C = FS47AudioContext::Make();
 	FS47Score S(nullptr, C, C->Destination);
-	Check(S47Score::TRACKS.Num() == 28 && S47Score::CUES.Num() == 7 && !S47Score::TRACKS.Contains(TEXT("nowhere")), TEXT("28 tracks and seven cues; the town's jazz is not among them"));
+	Check(S47Score::TRACKS.Num() == 31 && S47Score::CUES.Num() == 7 && !S47Score::TRACKS.Contains(TEXT("nowhere")), TEXT("31 tracks and seven cues; the town's jazz is not among them"));
+	bool bHighwayPools = true;
+	for (const auto& Cue : S47Score::CUES)
+	{
+		bHighwayPools &= Cue.Value.Contains(TEXT("sorMotCaliche")) == (Cue.Key == TEXT("drive"));
+		bHighwayPools &= Cue.Value.Contains(TEXT("sorForBylysene")) == (Cue.Key == TEXT("night"));
+		bHighwayPools &= Cue.Value.Contains(TEXT("etterSisteAvkjoring")) == (Cue.Key == TEXT("night"));
+	}
+	Check(bHighwayPools, TEXT("Caliche is a drive piece and the two astronaut mixes only belong to night"));
 	// SIDEBAND-20261113: the render names its piece by key or by file, and plays it in its first pool
 	Check(TrackOf(TEXT("s47_cold_dish")) == TEXT("coldDish") && TrackOf(TEXT("coldDish")) == TEXT("coldDish") && TrackOf(TEXT("nothing_such")).IsEmpty() && CueOf(TEXT("coldDish")) == TEXT("night")
 		&& !S.Owned() && !S.Own(TEXT("nothing_such")) && !S.Owned(), TEXT("a render's piece by key or file name, in its first pool; an unknown one is refused and owns nothing"));

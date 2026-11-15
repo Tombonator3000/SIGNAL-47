@@ -5,7 +5,8 @@
   build_music.py own   [--own FILE]     Tom's own "Signal 47 - Track 1 - Intro Drive" (id signal47_intro_drive)
   build_music.py mixes [--bundle DIR]   our own arrangements of the bought loops: four from the "1984 Retro Music Production Bundle"
                                         and "ABYSS", and five quiet ones that lay the 1980s loops over the dark ones
-  build_music.py quiet [--bundle DIR]   only those five
+  build_music.py quiet [--bundle DIR]   the quiet beds, including two Highway night pieces
+  build_music.py highway [--bundle DIR] only the new Caliche drive and two Highway night pieces
   build_music.py stems [--bundle DIR]   SIDEBAND-20261113: the nine own mixes again as stems (channels), two to four per piece,
                                         to DIR/Audio/Raw/media/music/stems/<piece>__<stem>.wav with stems.json beside them. The
                                         stems sum to the mix before the bus; they carry the bus's linear parts and the mix's own
@@ -254,7 +255,7 @@ def own(media, src, previews):
 SR = 44100
 
 
-def mixes(media, bundle, previews, first=True, quiet=True, stems=False):
+def mixes(media, bundle, previews, first=True, quiet=True, stems=False, highway_only=False):
     retro = os.path.join(bundle, '1984 Retro Music Production Bundle')
     abyss = os.path.join(bundle, 'ABYSS - Dark Cinematic', 'Loops')
     scifi = os.path.join(bundle, 'Ambience & SFX', 'Ambience SciFi')
@@ -595,7 +596,7 @@ def mixes(media, bundle, previews, first=True, quiet=True, stems=False):
                   staged_db, heard_db, heard_lu, hb[0] - mb[0], hb[1] - mb[1], hb[2] - mb[2], ends), flush=True)
 
     used = {}
-    if first:
+    if first and not highway_only:
         # (a) "Night Freight": the late truck radio. Neon Highway kit 5, 80 BPM, F#-E-B-D, 72 bars = 3:36.
         # intro 0-8 (pad, air) / A 8-24 (bass, arp; shaker and high pad from 16) / B 24-40 (kick; lead and snare from 32) /
         # break 40-48 (pads and the high arp) / C 48-64 (all; lead from 56) / outro 64-72
@@ -817,7 +818,7 @@ def mixes(media, bundle, previews, first=True, quiet=True, stems=False):
         # (the same bus as the four above, so the nine are one score; a true peak of -7 dBTP at the most, like the calm ones there)
         return master(bed.mix(), name, wow=wow, ceiling=-7.0, split=bed.named())
 
-    if quiet:
+    if quiet and not highway_only:
         sci = os.path.join(scifi, 'FL_GFX_Ambience_SciFi_')
         opad = os.path.join(abyss, 'Pad Loops', 'FL_ABB_Pad_100_')
         orhy = os.path.join(abyss, 'Rhythmic Loops', 'FL_ABB_Rhythm_100_')
@@ -893,13 +894,70 @@ def mixes(media, bundle, previews, first=True, quiet=True, stems=False):
         b.add(orhy + 'D#_Neural_06_8bars.wav', -33, [(88, 204, 20, 22)], lp=3500, far=.4)
         quiet_piece('s47_standing_wave', b, wow=0.0006)
 
+    if not stems and (first or highway_only):
+        k5 = os.path.join(retro, 'Function Loops - Neon Highway', 'FL_NHW_KIT05_80BPM_F#-E-B-D', 'FL_NHW_KIT05_80BPM_LOOPS', 'FL_NHW_KIT05_80_')
+        p = Piece(80, 28, 's47_sor_mot_caliche')
+        p.add(k5 + 'F#-E-B-D_LOW NOTE PAD.wav', -24, [(0, 28, 4, 4)])
+        p.add(k5 + 'F#-E-B-D_ARP.wav', -28, [(0, 28, 4, 4)], open_from=(590, 9))
+        p.add(k5 + 'F#-E-B-D_BASS.wav', -23, [(4, 16, 3, 2), (18, 26, 2, 3)], open_from=(200, 6))
+        p.add(k5 + 'F#-E-B-D_HIGH PAD.wav', -27, [(8, 28, 3, 5)], lp=2800)
+        p.add(k5 + 'KICK.wav', -33, [(10, 16, 2, 1), (18, 24, 1, 2)], lp=175, perc=True)
+        p.add(k5 + 'F#_HIGH ARP.wav', -32, [(15, 25, 3, 4)], lp=3100)
+        master(p.bus, 's47_sor_mot_caliche')
+
+
+    if not stems and (quiet or highway_only):
+        sci = os.path.join(scifi, 'FL_GFX_Ambience_SciFi_')
+        opad = os.path.join(abyss, 'Pad Loops', 'FL_ABB_Pad_100_')
+        orhy = os.path.join(abyss, 'Rhythmic Loops', 'FL_ABB_Rhythm_100_')
+        rw = os.path.join(retro, 'Function Loops - Retrowave', 'Loops', 'Synth Loops')
+        rpad = os.path.join(rw, 'Pads', 'FL_SKY_100_Synth_Pad_')
+        rarp = os.path.join(rw, 'Arps', 'FL_SKY_100_Synth_Arp_')
+        nhw2 = os.path.join(retro, 'Function Loops - Neon Highway', 'FL_NHW_KIT02_90BPM_D-G-Bb-D#', 'FL_NHW_KIT02_90BPM_LOOPS', 'FL_NHW_KIT02_90_')
+        PAD = 0.08  # a pad with chords in it: a seam short enough to keep its bars, long enough not to tick
+
+        def night_highway(bed, wow, clips):
+            bed.table(bed.name)
+            used[bed.name] = bed.used
+            mix = bed.mix()
+            radio_dir = os.path.join(os.path.dirname(PROJECT), 'ArtSource', 'Audio', 'AstronautNight')
+            for seconds, clip, relative_db in clips:
+                path = os.path.join(radio_dir, clip + '.wav')
+                if not os.path.isfile(path):
+                    print('S47 music: optional astronaut clip missing: %s' % clip)
+                    continue
+                voice = load(path)
+                start = round(seconds * SR)
+                target = mix[start:start + len(voice)]
+                voice = voice[:len(target)]
+                level = np.sqrt((target ** 2).mean() / ((voice ** 2).mean() + 1e-12))
+                target += voice * (level * 10 ** (relative_db / 20))
+            master(mix, bed.name, wow=wow, ceiling=-7.0)
+
+        k5 = os.path.join(retro, 'Function Loops - Neon Highway', 'FL_NHW_KIT05_80BPM_F#-E-B-D', 'FL_NHW_KIT05_80BPM_LOOPS', 'FL_NHW_KIT05_80_')
+        b = Bed(84, 's47_sor_for_bylysene')
+        b.add(k5 + 'F#-E-B-D_LOW NOTE PAD.wav', -23, [(0, 84, 6, 12)], lock=True, lp=1800)
+        b.add(k5 + 'F#-E-B-D_ARP.wav', -27, [(0, 38, 8, 9), (49, 84, 9, 12)], lock=True, lp=1450, far=.30)
+        b.add(orhy + 'F#_Neural_21_4bars.wav', -29, [(0, 84, 8, 14)], lp=680, far=.45, sway=(1.3, 40, .18))
+        b.add(rpad + 'Distant_Amin.wav', -30, [(24, 62, 12, 12)], semi=-3, xf=PAD, lp=1280, far=.56)
+        b.add(k5 + 'F#-E-B-D_BASS.wav', -28, [(12, 36, 8, 7), (52, 78, 8, 9)], lock=True, lp=310)
+        night_highway(b, .00045, [(19, "mercury6-zero-g", -18), (48, "apollo12-cardiac-sim", -16)])
+
+        b = Bed(85.333, 's47_etter_siste_avkjoring')
+        b.add(sci + 'Gloomy_Silence_Dm.wav', -25, [(0, 85.333, 8, 14)], lp=2050, sway=(1.1, 52, .12))
+        b.add(opad + 'D#_Obsidian_21_8bars.wav', -24, [(0, 85.333, 9, 14)], semi=-1, lp=1650, far=.32)
+        b.add(nhw2 + 'D_ARP.wav', -26, [(9, 49, 10, 10), (50, 82, 10, 13)], lock=True, lp=1350, far=.45)
+        b.add(rarp + 'Velvet_Dm.wav', -31, [(33, 77, 15, 14)], lock=True, lp=1150, far=.65)
+        b.add(orhy + 'D#_Neural_04_8bars.wav', -29, [(15, 76, 17, 15)], semi=-1, lp=820, sway=(1.8, 32, .2))
+        night_highway(b, .00064, [(25, "apollo12-all-weather", -16), (59, "mercury7-fireflies", -16)])
+
     for name, loops in used.items():
         print('S47 music: %s: %s' % (name, '; '.join(os.path.basename(v) for v in loops)))
 
 
 def main():
     ap = argparse.ArgumentParser(description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter)
-    ap.add_argument('what', choices=('free', 'own', 'mixes', 'quiet', 'stems', 'all', 'index'))
+    ap.add_argument('what', choices=('free', 'own', 'mixes', 'quiet', 'stems', 'all', 'index', 'highway'))
     ap.add_argument('--content', default=os.path.join(PROJECT, 'Content'))
     ap.add_argument('--inbox', default=INBOX)
     ap.add_argument('--own', default=OWN)
@@ -918,8 +976,8 @@ def main():
         free(media, args.inbox, args.previews)
     if args.what in ('own', 'all'):
         own(media, args.own, args.previews)
-    if args.what in ('mixes', 'quiet', 'all'):
-        mixes(media, args.bundle, args.previews, first=args.what != 'quiet')
+    if args.what in ('mixes', 'quiet', 'all', 'highway'):
+        mixes(media, args.bundle, args.previews, first=args.what != 'quiet', highway_only=args.what == 'highway')
     if args.what == 'stems' and (args.adpcm or args.adpcm_check):
         # (the ADPCM set is made from the staged PCM set: nothing is rendered again, media.json is not touched)
         sys.path.insert(0, HERE)
