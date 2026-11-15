@@ -405,7 +405,7 @@ const TArray<S47MesaDinerV2::FDress>& S47MesaDinerV2::Dressing()
   for (int32 K = 0; K < 4; ++K) Add(FString::Printf(TEXT("pies:pie%d"), K + 1), DressCylinder, 3.70 + .20 * K, 6.75, 1.04, .15, .15, .05, TEXT("Formica"), TEXT("stack"));
   Box(TEXT("pies:cover"), 3.57, 4.43, 6.57, 6.93, 1.04, 1.30, TEXT("WindowGlass"), TEXT("stack"));
 
-  // ---- the kitchen wall's hall face (Mal/1): the hatch's steel frame, the menu board east of it, a mesa painting west, RESTROOM over D06
+  // ---- the kitchen wall's hall face (Mal/1): the hatch's steel frame, the menu board east of it, a mesa painting west, RESTROOM on the wall piece between D05 and D06 (the opening has no wall to hang on)
   Box(TEXT("hatchFrame:head"), Hatch.X0 - .08, Hatch.X1 + .08, KitchenY - .03, KitchenY, Hatch.Y1, Hatch.Y1 + .06, TEXT("Chrome"), TEXT("wall"));
   Box(TEXT("hatchFrame:west"), Hatch.X0 - .08, Hatch.X0, KitchenY - .03, KitchenY, Hatch.Y0, Hatch.Y1, TEXT("Chrome"), TEXT("wall"));
   Box(TEXT("hatchFrame:east"), Hatch.X1, Hatch.X1 + .08, KitchenY - .03, KitchenY, Hatch.Y0, Hatch.Y1, TEXT("Chrome"), TEXT("wall"));
@@ -421,8 +421,8 @@ const TArray<S47MesaDinerV2::FDress>& S47MesaDinerV2::Dressing()
    Words(FString::Printf(TEXT("menu:price%d"), L + 1), Prices[L], 12.76, MenuY, 1.90 - .11 * L, .062, .20, 1);
   }
   Painting(TEXT("paintingCounter:"), false, 3.55, 4.65, 1.70, 2.30);
-  Box(TEXT("restroomSign:plate"), 16.25, 17.00, KitchenY - .02, KitchenY, 2.30, 2.46, TEXT("Ceramic"), TEXT("wall"));
-  Words(TEXT("restroomSign:text"), TEXT("RESTROOM"), 16.625, KitchenY - .025, 2.38, .09, .60, 0);
+  Box(TEXT("restroomSign:plate"), 15.38, 16.08, KitchenY - .02, KitchenY, 2.30, 2.46, TEXT("Ceramic"), TEXT("wall"));
+  Words(TEXT("restroomSign:text"), TEXT("RESTROOM"), 15.73, KitchenY - .025, 2.38, .09, .60, 0);
   // the hatch's shelves (out to 7.28 on the kitchen side; the staff line starts at 7.33), plates and pots on them; open at the waitress (x 9)
   Box(TEXT("shelf:hatchWest"), 6.45, 8.25, KitchenY - .03, 7.28, 1.60, 1.63, TEXT("Chrome"), TEXT("wall"));
   Box(TEXT("shelf:hatchEast"), 9.75, 11.35, KitchenY - .03, 7.28, 1.60, 1.63, TEXT("Chrome"), TEXT("wall"));
