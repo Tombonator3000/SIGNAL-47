@@ -737,6 +737,8 @@ bool FS47Score::SelfTest(TArray<FString>& Lines)
 	// (the picks below are the same on a machine with the staged files and on one without: the test says which are there)
 	S.HasFile = [](const FS47ScoreTrack&) { return true; };
 	S.Track = TEXT("neon"); S.Last.Add(TEXT("lookBack"), 0);
+	// (the town pool also holds the retro pieces of 15 November: heard just now, so the old three still decide these two checks)
+	S.Last.Add(TEXT("hjemForGatelysene"), 0); S.Last.Add(TEXT("underKraftlinjene"), 0);
 	Check(S.Pick(TEXT("town")) == TEXT("stumping"), TEXT("does not immediately repeat a piece"));
 	S.Track.Empty(); S.Last.Add(TEXT("neon"), -1000); S.Last.Add(TEXT("stumping"), 0);
 	Check(S.Pick(TEXT("town")) == TEXT("neon"), TEXT("longest unheard wins beyond the random 120 seconds"));
