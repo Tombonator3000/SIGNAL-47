@@ -5917,6 +5917,9 @@ bool FS47FreeformSession::SelfTest(TArray<FString>& Lines)
   {
    Loop.Selected=LoopI;FJob& LJ=Loop.Work[LoopI];
    LJ.Stage=EJobStage::Integrating;LJ.bAnomaly=true;LJ.Phenomenon=TEXT("extra_pulse");for(double At:Ticks)LJ.TraceTicks.Add(At);
+   // Tom 15 Nov: the hint keeps ANOMALY DETECTED back while the receiver is ANALYSING; the reveal's clock is run past it (3 to 5 s, the blink)
+   Loop.StepAnomalyReveal(0);LoopOrder&=Loop.AnomalyShow()==EAnomalyShow::Analysing&&!Loop.JobNextAction(LJ).Contains(TEXT("ANOMALY DETECTED"));
+   Loop.StepAnomalyReveal(AnomalyDelay(LJ.Id)+AnomalyBlinkSpan+.5);LoopOrder&=Loop.AnomalyShow()==EAnomalyShow::Steady;
    LoopOrder&=Loop.JobNextAction(LJ).Contains(TEXT("ANOMALY DETECTED"))&&TerminalNextLine(Loop.JobNextAction(LJ),1)==TEXT("NEXT / USE THIS PC");
    // RX-ANOMALY-FLOW-20261113: the take ended waits on the receiver's RECORD tab; the deck and OPS refuse it, each saying where
    LJ.Stage=EJobStage::Recorded;LJ.Elapsed=18;LJ.ChartFeed=PrinterSeconds;
@@ -6011,7 +6014,8 @@ bool FS47FreeformSession::SelfTest(TArray<FString>& Lines)
     const double Dl=4.;
     Rev&=FS47FreeformSession::AnomalyShowAt(0,Dl)==S::Analysing&&FS47FreeformSession::AnomalyShowAt(Dl-.01,Dl)==S::Analysing; // not before the time
     Rev&=FS47FreeformSession::AnomalyShowAt(Dl+.1,Dl)==S::BlinkOn&&FS47FreeformSession::AnomalyShowAt(Dl+.6,Dl)==S::BlinkOff&&FS47FreeformSession::AnomalyShowAt(Dl+1.1,Dl)==S::BlinkOn; // the blink, 0.5 s
-    Rev&=FS47FreeformSession::AnomalyShowAt(Dl+3.4,Dl)==S::BlinkOff&&FS47FreeformSession::AnomalyShowAt(Dl+3.6,Dl)==S::Steady&&FS47FreeformSession::AnomalyShowAt(Dl+60,Dl)==S::Steady;
+    // (3.5 s of 0.5 s halves is seven: on, off, on, off, on, off, on; the last half is on and runs into steady)
+    Rev&=FS47FreeformSession::AnomalyShowAt(Dl+2.9,Dl)==S::BlinkOff&&FS47FreeformSession::AnomalyShowAt(Dl+3.4,Dl)==S::BlinkOn&&FS47FreeformSession::AnomalyShowAt(Dl+3.6,Dl)==S::Steady&&FS47FreeformSession::AnomalyShowAt(Dl+60,Dl)==S::Steady;
     Check(Rev,TEXT("ANOMALY DETECTED reveal: ANALYSING for 3 to 5 s (per take), then blinking 0.5 s on/off for 3.5 s, then steady; never earlier"));
    }
    FS47FreeformSession Flow(nullptr);Flow.Begin(nullptr);Flow.Tutorial=0;

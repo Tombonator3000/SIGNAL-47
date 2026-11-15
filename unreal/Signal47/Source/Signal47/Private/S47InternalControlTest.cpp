@@ -184,13 +184,27 @@ void FS47FreeformTest::StepInternalControl(double Dt)
  if(Stage==1)
  {
   // 1: ANOMALY DETECTED, on the HUD's line and on the receiver's glass, once the card is tuned and the array steady; RECORD is due
-  // (Tom 15 Nov: it comes after 3 to 5 s of ANALYSING, then blinks: wait up to 8 s for it)
-  static double SeenFrom=-1;if(SeenFrom<0)SeenFrom=Age;
-  if(!F.TerminalLines(1).Contains(TEXT("ANOMALY DETECTED")))
+  // (Tom 15 Nov: it comes after 3 to 5 s of ANALYSING, then blinks. The array slews for ~10 s first, so the 8 s are counted from
+  // the moment the receiver starts ANALYSING, not from this stage; the slew itself has the old open wait, bounded at 60 s.)
+  static double StageFrom=-1,AnalysingFrom=-1;if(StageFrom<0)StageFrom=Age;
+  const FS47FreeformSession::EAnomalyShow Show=F.AnomalyShow();
+  if(Show==FS47FreeformSession::EAnomalyShow::None)
   {
-   if(Age-SeenFrom>8){Check(false,TEXT("ANOMALY DETECTED did not show on the receiver's glass within 8 s"));Finish(false,TEXT("no ANOMALY DETECTED within 8 s"));}
+   if(Age-StageFrom>60){Check(false,TEXT("the tuned receiver did not begin ANALYSING within 60 s"));Finish(false,TEXT("no ANALYSING within 60 s"));}
    return;
   }
+  if(AnalysingFrom<0)AnalysingFrom=Age;
+  const TArray<FString> Glass=F.TerminalLines(1);
+  if(!Glass.Contains(TEXT("ANOMALY DETECTED")))
+  {
+   // never earlier: while ANALYSING the glass says so, not the anomaly
+   if(Show==FS47FreeformSession::EAnomalyShow::Analysing&&!(Glass.Num()&&Glass.Last().StartsWith(TEXT("ANALYSING")))){Check(false,TEXT("the receiver's glass says ANALYSING before ANOMALY DETECTED: ")+(Glass.Num()?Glass.Last():FString()));Finish(false,TEXT("no ANALYSING on the glass"));return;}
+   if(Age-AnalysingFrom>8){Check(false,TEXT("ANOMALY DETECTED did not show on the receiver's glass within 8 s of ANALYSING"));Finish(false,TEXT("no ANOMALY DETECTED within 8 s"));}
+   return;
+  }
+  // shown in an on phase, and not before the take's own 3 to 5 s
+  const double Waited=F.AnomalyAgeSeconds(),Delay=FS47FreeformSession::AnomalyDelay(F.CurrentJob()->Id);
+  if(!Check(Show==FS47FreeformSession::EAnomalyShow::BlinkOn&&Waited>=Delay&&Delay>=3.&&Delay<=5.,FString::Printf(TEXT("ANOMALY DETECTED first blinks on after %.1f s of ANALYSING (the take's delay %.1f s)"),Waited,Delay)))return;
   const FString Said=F.JobNextAction(*F.CurrentJob());
   if(!Check(F.AnomalyAhead()&&Said.StartsWith(TEXT("RECEIVER"))&&Said.Contains(TEXT("ANOMALY DETECTED"))&&Said.Contains(TEXT("RECORD TAB")),TEXT("the tuned receiver says ANOMALY DETECTED and names its RECORD tab: ")+Said))return;
   M->Player->Place(0,-2.15,0);F.OpenReceiver();Go(10,1.);return;
