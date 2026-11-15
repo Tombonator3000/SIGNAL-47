@@ -496,10 +496,10 @@ namespace S47FieldMapLocal
 		}
 	};
 
-	FSlateFontInfo Printed(float Px) { return S47Style::Display(Px); }
+	FSlateFontInfo Printed(float Px) { return S47Style::FontRaw(TEXT("Oswald-Regular.ttf"), Px); } // drawn on the zoomed map: no UI text size
 	FSlateFontInfo Small(float Px) { return FCoreStyle::GetDefaultFontStyle("Regular", int32(Px)); }
 	FSlateFontInfo Italic(float Px) { return FCoreStyle::GetDefaultFontStyle("Italic", int32(Px)); }
-	FSlateFontInfo Pencil(float Px) { return S47Style::Hand(Px); }
+	FSlateFontInfo Pencil(float Px) { return S47Style::FontRaw(TEXT("ReenieBeanie-Regular.ttf"), Px); }
 
 	// Where a line from the middle of the frame towards P leaves it (inset): the edge arrow for one off the sheet.
 	FVector2D EdgeToward(const FVector2D& Page, double Inset)

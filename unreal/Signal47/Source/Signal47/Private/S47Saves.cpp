@@ -69,7 +69,7 @@ namespace
 					// g.font = '22px "Special Elite"', centred on x 254 with the baseline at 170
 					+ SCanvas::Slot().Position(FVector2D(0, 170 - 22)).Size(FVector2D(508, 30))
 					[
-						SNew(STextBlock).Text(FText::FromString(TEXT("PRINT NOT AVAILABLE"))).Font(S47Style::Body(22.f)).Justification(ETextJustify::Center)
+						SNew(STextBlock).Text(FText::FromString(TEXT("PRINT NOT AVAILABLE"))).Font(S47Style::FontRaw(TEXT("SpecialElite-Regular.ttf"), 22.f)).Justification(ETextJustify::Center) /* a texture: no UI text size */
 						.ColorAndOpacity(FLinearColor::FromSRGBColor(FColor(0xd8, 0xd0, 0xbc)))
 					]
 				];

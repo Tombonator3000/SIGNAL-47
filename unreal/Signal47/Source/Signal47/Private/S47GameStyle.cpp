@@ -49,7 +49,8 @@ namespace S47Game
 	{
 		if (!FSlateApplication::IsInitialized()) return 1.f;
 		const float H = FSlateApplication::Get().GetRenderer()->GetFontMeasureService()->GetMaxCharacterHeight(Font);
-		return H > 0.f ? Pitch * U / H : 1.f;
+		// UI-TV-20261115: the pitch grows with the player's text size, so larger lines do not overlap
+		return H > 0.f ? Pitch * U * S47Style::UiScale() / H : 1.f;
 	}
 
 	const FSlateBrush* Box(const FLinearColor& Fill, const FLinearColor& Line, float LineW, float Radius)
