@@ -135,6 +135,7 @@
 #include "S47Audio.h"
 #include "S47NightLife.h"
 #include "S47StationInsects.h"
+#include "S47Moths.h"
 #include "S47StationDressing.h"
 #include "S47PropCatalogue.h"
 #include "S47CookCoverage.h"
@@ -279,7 +280,7 @@ void AS47HUD::Start()
 		bOk &= S47Keys::SelfTest(Lines) & S47Theme::SelfTest(Lines) & S47Gamepad::SelfTest(Lines); // (the keys' binding map; the menus' words: the chapter line, the tape's date)
 		bOk &= S47Game::SelfTest(Lines) & SS47Notebook::SelfTest(Lines); // (the HUD's day line, the captions' speakers; the notebook's keys)
 		bOk &= FS47ArrayShot::SelfTest(Lines) & FS47NightLife::SelfTest(Lines); // (Unreal only: the camera at the window while the array turns, the quicker turn; the moths' lamps)
-		bOk &= FS47StationInsects::SelfTest(Lines); // (GAS-STATION-LIFT-01: the canopy swarm's population by light, hour, weather and hush)
+		bOk &= FS47StationInsects::SelfTest(Lines) & S47Moths::SelfTest(Lines); // (MOTHS-SAME-20261115: the lamps' swarms by the canopy's rule) (GAS-STATION-LIFT-01: the canopy swarm's population by light, hour, weather and hush)
 		bOk &= FS47StationDressing::SelfTest(Lines); // (GAS-STATION-LIFT-01: the shop's Cosmos props: the file, their places; with or without the assets)
 		bOk &= S47RecordsRoom::SelfTest(Lines); // (RECORDS-ROOM-LIFT-20261113: the room's measures and what it stands on; with or without the assets)
 		bOk &= S47LandCairn::SelfTest(Lines); // (LAND-PLACES-CAIRN-20261114: its turn toward the array, walk box and truck circle, the clear zone, the can's recess, the hooks; with or without the assets)
