@@ -113,6 +113,8 @@ public:
 	FS47Pose Pose(const FString& Path) const;         // an {x, z, yaw} the code holds (an anchor)
 	bool HasPath(const FString& Path) const;
 	bool MesaDinerReady() const { return bMesaDinerReady; }
+	// MESA-DINER-V2-20261115: V2 is in this world (only with -S47DinerV2 or s47.DinerV2 1, and every part imported).
+	bool MesaDinerV2() const { return bMesaDinerV2; }
 	bool HighwayLandscapeReady() const { return HighwayLandscapeRoot.IsValid(); }
 	bool IsHighwayShared(int32 InNode) const { return HighwaySharedNodes.Contains(InNode); }
 	TSharedPtr<FS47FreeformTerrainState> FreeformTerrain;   // S47FreeformTerrain: Freeform's rolling land, once it is asked for
@@ -364,6 +366,7 @@ private:
 	void BuildCalicheStreet();
 	void BuildMesaDiner();
 	bool bMesaDinerReady = false;
+	bool bMesaDinerV2 = false;
 	void BuildCalicheNature();
 	void BuildHighwayPower();
 	void BuildHighwayRanch();

@@ -1,6 +1,7 @@
 #include "S47GraphicsReview.h"
 #include "S47StrangeLight.h"
 #include "S47Web.h"
+#include "S47MesaDinerV2.h"
 #include "S47Main.h"
 #include "S47Story.h"
 #include "S47Timeline.h"
@@ -337,7 +338,10 @@ void Tick(AS47Web* W, float Dt)
   const FCustomCamera& C = S.Custom[Next - BuiltInCount];
   CustomV = FCamera{ *C.Name, *C.Area, C.X, C.Z, C.Yaw, C.Pitch }; CustomV.Eye = C.Eye;
  }
- const FCamera& V = Next >= BuiltInCount ? CustomV : Cameras[Next];
+ // MESA-DINER-V2-20261115: today's 'diner' view would stand in V2's mid booths; with V2 in, the front aisle facing the counter.
+ const bool bDinerV2 = Next < BuiltInCount && FString(Cameras[Next].Name) == TEXT("diner") && M->Web && M->Web->MesaDinerV2();
+ if (bDinerV2) { CustomV = Cameras[Next]; S47MesaDinerV2::ReviewCamera(CustomV.X, CustomV.Z, CustomV.Yaw, CustomV.Pitch); }
+ const FCamera& V = Next >= BuiltInCount || bDinerV2 ? CustomV : Cameras[Next];
  const bool bMoth = V.Drop > 0;
  if (bMoth) Hold = FMath::Max(Hold, 10.f); // Niagara needs seconds to spawn the swarm after the area and camera are set
  auto StateOf = [](int32 Index) { return Index >= 0 && Index < BuiltInCount ? Cameras[Index].State : EState::World; };

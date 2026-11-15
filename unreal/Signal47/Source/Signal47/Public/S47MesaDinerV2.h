@@ -13,11 +13,24 @@ class UStaticMesh;
 // fixtures, sign, parking and truck stay), swaps the walk boxes inside the footprint for the plan's, adds the kitchen, D02, apron,
 // east-walk and rear-landing walk zones, and moves the counter's proxies and objects onto the new measured surfaces under their
 // same ids. When anything is missing: today's diner, untouched. -S47MesaDinerV2Off: as if none.
+// MESA-DINER-V2-20261115: OFF by default (not walked yet). Only with -S47DinerV2 on the command line or the console variable
+// s47.DinerV2 1 (console before a world loads, or [ConsoleVariables] s47.DinerV2=1 in Engine.ini), read each time the diner is built.
+// With V2 in, today's light stays on today's anchors under V2's lower ceiling: the three fluorescent sources and their (new, plain)
+// diffusers at TubeH, the pass's amber strip in V2's hatch (S47FixtureLighting), the pendants, sign and porch lamps untouched.
 //
 // Plan frame (metres): x 0..18 along the facade (left to right from the parking), y 0..10 from the front wall's outer face to the
 // back, h up from today's floor. Root-local Three: (2 - y, h, 9 - x).
 namespace S47MesaDinerV2
 {
+ // -S47DinerV2 or s47.DinerV2 >= 1, and not -S47MesaDinerV2Off.
+ SIGNAL47_API bool Wanted();
+ // Today's kit hangs its tubes at 2.99-3.09 under a 3.105 ceiling; V2's ceiling is 2.85-2.90 and would hide them and their light.
+ constexpr double Ceiling = 2.85, TubeH = 2.80;
+ // Root-local Three of the pass's amber strip with V2 in: in the hatch (plan x 8.90, y 7.07), just under its 2.10 head.
+ SIGNAL47_API FVector HatchLight();
+ // The graphics review's 'diner' view with V2 in (Three world x, z, yaw, pitch): in the front aisle at plan (10.50, 2.60), looking
+ // over the mid row's low bench backs at the counter (today's view at plan y 4.80 would stand in a mid booth).
+ SIGNAL47_API void ReviewCamera(double& X, double& Z, double& Yaw, double& Pitch);
  struct FPlanRect { double X0 = 0, X1 = 0, Y0 = 0, Y1 = 0; FString Id; };
  struct FOpening { const TCHAR* Id; const TCHAR* Wall; double A0, A1, Head; };
  // An anchor moved onto a new surface: its object path under world.diner, and where it goes in the plan (h: its own height).
