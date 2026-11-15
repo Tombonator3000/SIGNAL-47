@@ -8,6 +8,8 @@
 
 [Konsept med fasade, kaffedisk og sidegang](Konsept.png) · [Plantegning med dører, rundløype og skjul](Plantegning.png)
 
+Målbilder fra Tom 15. november («Bruk som mål for Diner»): [disk](Mal/1-disk.png) · [fasade og ganger](Mal/2-fasade-og-ganger.png) · [plan ovenfra](Mal/3-plan-ovenfra.png) · [salen](Mal/4-salen.png) · [plantegning](Mal/5-plantegning.png). Plantegningen og målene her går foran bildene der de er uenige (bildene viser dobbel inngangsdør; planen har én D01). Innredningen mot bildene: [Tools/mesadinerv2/README](../../../../unreal/Signal47/Tools/mesadinerv2/README.md#innredning-med-v2-15-nov-kveld-mot-målbildene).
+
 Behold dinerens rolle som et varmt og gjenkjennelig stopp. Fra inngangen skal spilleren se kaffekannen og hvor de kan bestille. På returen gjennom lokalet kan de passere bak båser med høye rygger og gå rett ut sidedøra til parkeringen. Bruk blek puss, rød gesimsstripe, falmet teal, varm sittebelysning og et lite MESA DINER-neonskilt. Bruk dagens skiltanker og fot, selv om illustrasjonen gir skiltet friere plass i komposisjonen. Hovedbildet og innstikkene viser materialer og utsyn. Plantegningen fastsetter møbler, dører og ferdsel. [Dagens Blender- og Unreal-leveranse](../../../Evidence/UnrealDeliveries/MESA_DINER.md)
 
 ## Tripo-skall

@@ -42,6 +42,22 @@ namespace S47MesaDinerV2
  SIGNAL47_API TArray<FPlanRect> Leaves();      // the baked-open leaves of D02-D06 (D01's stays the old kit's)
  SIGNAL47_API TArray<FPlanRect> Zones();       // walkable: hall, kitchen, toilet, D02 and the apron, east walk, rear landing, D03
  SIGNAL47_API const TArray<FMove>& Moves();
+
+ // MESA-DINER-V2-DRESSING (15 Nov, Tom's target pictures Docs/Design/World/MesaDinerV2/Mal/1-5): the dressing on V2's measured faces,
+ // from engine basic shapes (/Engine/BasicShapes) in today's M_Mesa_ materials and text in TextRender (no new assets; every piece a
+ // stand-in until a modelled kit replaces it). X, Y: plan centre (a text's anchor, Align -1 left / 0 centre / 1 right, Sx its width);
+ // H: bottom (a text's middle); Sx, Sy, Sz: plan extents and height. Surface: floor, counter (disk, kitchen counters), table, shelf
+ // (on a "shelf:" board), stack (on another piece), part (fixed to another piece), wall, ceiling, door (on an open leaf), apron.
+ // Ids starting "out:" stand outside the shell; "trim:" are edge bands just under the top they trim.
+ enum EDressShape : uint8 { DressCube, DressCylinder, DressSphere, DressCone, DressText };
+ struct FDress { FString Id; uint8 Shape = DressCube; double X = 0, Y = 0, H = 0, Sx = 0, Sy = 0, Sz = 0; const TCHAR* Mat = nullptr; const TCHAR* Surface = nullptr; FString Text; int32 Align = 0; };
+ SIGNAL47_API const TArray<FDress>& Dressing();
+ // the walker's boxes for the dressing that stands on the floor (stools, fridge, the planter outside D02)
+ SIGNAL47_API TArray<FPlanRect> DressColliders();
+ // the booth tables' tops (h 0.765), as prepare.py's booth_row
+ SIGNAL47_API TArray<FPlanRect> Tables();
+ // the dressing's rules: inside the shell, on a surface, out of the walk lines (bottom < 2.0) and the door swings (bottom < 2.20). Empty: all good.
+ SIGNAL47_API TArray<FString> DressProblems();
  SIGNAL47_API FVector ThreeLocal(double X, double Y, double H);
  SIGNAL47_API FS47Rect ToWorld(const FPlanRect& R, const FVector& Origin);
 

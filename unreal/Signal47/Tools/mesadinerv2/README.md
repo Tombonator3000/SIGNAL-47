@@ -2,6 +2,8 @@
 
 **Status:** Under arbeid (byggeplanens trinn 1–2; Blender-del kjørt, Unreal-import ikke kjørt). **Gjelder:** UE 5.8.4, Blender 5.2.2, Linux, privat Tripo-kilde (betalt plan). **Sist kontrollert:** 15. november 2026.
 
+Målbilder fra Tom 15. nov kveld («Bruk som mål for Diner»): [1 disk](../../../../Docs/Design/World/MesaDinerV2/Mal/1-disk.png), [2 fasade og ganger](../../../../Docs/Design/World/MesaDinerV2/Mal/2-fasade-og-ganger.png), [3 plan ovenfra](../../../../Docs/Design/World/MesaDinerV2/Mal/3-plan-ovenfra.png), [4 salen](../../../../Docs/Design/World/MesaDinerV2/Mal/4-salen.png), [5 plantegning](../../../../Docs/Design/World/MesaDinerV2/Mal/5-plantegning.png). Planen og byggeplanens mål går foran bildene der de er uenige.
+
 Byggeplan: [UNREAL_BYGGEPLAN.md](../../../../Docs/Design/World/MesaDinerV2/UNREAL_BYGGEPLAN.md) med [plantegning](../../../../Docs/Design/World/MesaDinerV2/Plantegning.png). Tom: «Dette er grunnmodeller. Bruk plantegningene for faktiske mål, interiør, døråpninger og trapper. Behold dagens spillankre på dineren.»
 
 Kilde: `~/Desktop/SIGNAL 47/3D MODELLER/Tripo-eksport-2026-11-15/Bygg/S47_Mesa_Diner/` (FBX med `.fbm`-mappe og 4K basecolor ved siden av; kan pekes om med `S47_MESA_DINER_V2_SRC`). Den leses bare (SHA256 før og etter). Ingenting herfra går i Git: kilden, utdataene i `~/Assets/mesadinerv2-unreal/` (`S47_MESA_DINER_V2_OUT`) og assetene i `/Game/Licensed/Tripo20261115/Diner/`.
@@ -37,7 +39,7 @@ Fra `BuildMesaDiner()` (S47MesaDiner.cpp) og webeksporten (`Content/WebData/mani
 
 | Anker | Type | I dag (tx, ty, tz) | Plan i dag (x, y, h) | V2 (x, y, h) | Flate i V2 |
 | --- | --- | --- | --- | --- | --- |
-| menu | proxy | −5.65, 2.69, −2.40 | 11.40, 7.65, 2.69 | 11.40, 6.97, 2.69 | menytavle på kjøkkenveggens salside |
+| menu | proxy | −5.65, 2.69, −2.40 | 11.40, 7.65, 2.69 | 12.20, 6.97, 1.85 | menytavla øst for luka (innredningen under; 2,69 var over V2-himlingen) |
 | door | proxy | 1.94, 1.125, 0 | 9.00, 0.06, 1.13 | uendret | D01 |
 | window | proxy | 1.965, 1.67, −1.72 | 10.72, 0.04, 1.67 | uendret | frontglass øst for D01 |
 | counter | proxy | −4.50, 0.87, 0 | 9.00, 6.50, 0.87 | 9.00, 6.70, 0.87 | diskfront, midt |
@@ -96,8 +98,43 @@ Første bilde fra spillet (kl. 08) var nesten svart inne. Årsak, målt i kilden
 
 Rettet bak flagget: rørkildene henger på 2,785 (rett under V2-himlingen) på samme ankre (bx −2, tz −5/0/5), med enkle armaturer under himlingen (kube med `M_Mesa_Chrome` og diffusor med `M_Mesa_Fluorescent`, styrt av samme lysrørsspor som dagens rør). Lukelyset står i V2-luka (plan x 8,90, y 7,07, h 2,05) og peker mot disken. Skilt, pendler og verandalamper er urørt. Gjennomgangskameraet `diner` (`S47GraphicsReview`) står med V2 i frontgangen på plan (10,50, 2,60) og ser over de lave båsryggene mot disken; uten V2 står det der det sto.
 
+### Innredning med V2 (15. nov kveld, mot målbildene)
+
+V2 skjuler dagens `SM_Mesa_Counter`, `Kitchen`, `Interior` og `Booths`, og med dem kaffetrakteren, tallerkenhyllene, menytavla, kuvertene og oppslagstavlene. Disse er bakt inn i samlemesher og kan ikke flyttes hver for seg. Innredningen bygges derfor på nytt bak flagget, i `S47MesaDinerV2::Dressing()`: Unreals grunnformer (`/Engine/BasicShapes`) i dagens `M_Mesa_`-materialer og tekst i `TextRender`. Ingen nye assets; alt er stand-in til et modellert sett tar over. `SM_Mesa_Fixtures` står fortsatt (jukeboks, telefon, klokke, persienner, vinduspendlene, dagens rett-tavla).
+
+| Hva | Hvor i planen (x, y, h) | Fra |
+| --- | --- | --- |
+| 7 barkrakker i krom med turkise seter | x 3,90–12,30, y 6,17, sete 0,78 | Mal/1, 3 |
+| Stålkant langs diskfronten | x 3,14–12,96, y 6,37–6,43 | Mal/1 |
+| Kaffetrakter med varmeplate bak kanna | x 10,02–10,48, y 6,72–6,98; kanna (spillets) 10,15, 6,50 | dagens kit, Mal/1 |
+| Stablede kopper (12) | x 9,40–9,68, y 6,74–6,88 | Mal/1 |
+| Salt, pepper, sukker, serviettholder | disken x 6,20 og 11,00; alle 9 bord (h 0,765) | Mal/1, 3 |
+| Kassaapparat | x 12,25–12,68 på disken, ved stamgjestens kopp | Mal/1 |
+| Kakemonter med fire paier | x 3,55–4,45 | dagens kit |
+| Menytavla MESA DINER med prisene (TextRender) | kjøkkenveggen x 11,50–12,90, h 1,45–2,25 | dagens kit, Mal/1 |
+| Stålramme rundt luka, to hyller i luka med tallerkener og gryter (åpen ved servitøren) | x 6,32–11,48; hyller h 1,60, ut til y 7,28 | Mal/1 |
+| Hyller på kjøkkenets bakvegg (tallerkener, gryter), gryter på benk og komfyr, avtrekkshette, kjøleskap | x 6,80–11,00, y 9,50–9,80; hette x 4–7; kjøleskap x 13,45–14,10 | dagens kit, Mal/3 |
+| Turkis flis i brysthøyde (0,90) med kromlist | alle salveggene, kuttet ved D01, D02, D04–D06 og bak disken | Mal/1, 4 |
+| To mesa-malerier (ramme, himmel, mesa, mark) | kjøkkenveggen x 3,55–4,65; østveggen y 3,75–4,65 | Mal/1, 4 |
+| RESTROOM-skilt over D06 | x 16,25–17,00, h 2,30–2,46 | dagens kit |
+| Himlingsraster 1,2 m og fem ventiler | salen, h 2,83–2,85 | Mal/1, 4 |
+| Skolependler i melkeglass | 3 over disken (y 6,45), 4 over midtbåsene | Mal/1, 4 |
+| Takplafonder | kjøkken (2), toalett, ved D06 | Mal/4 |
+| Hengende planter i potte | ved frontvinduene (x 3,27, 5,43, 13,00) og over disken | Mal/1, 3, 4 |
+| Krombånd under bordplatene | alle 9 bord | Mal/3, 4 |
+| Små vinduer i dørbladene | D03–D06; D04–D06 får `M_Mesa_TealPaint` i stedet for tre | Mal/1, 2 |
+| Vegglampe ved D02 og potteplante på forplassen | x 18,0–18,4, y 6,2; potte 18,55, 6,60 | Mal/2 |
+
+Krakkene, kjøleskapet og potta får gangbokser (`DressColliders`). Selvtesten (`DressProblems`) krever at hvert av de rundt 330 stykkene står i skallet (eller ved D02/D03 ute), på gulv, disk, bord, hylle, vegg, himling eller dørblad (eller på et annet stykke), utenfor ganglinjene under 2,0 m og utenfor dørslagene under 2,20, og at pyntet står ved ankrene: menyproksien på tavla, trakteren ved kaffen, kassen ved stamgjestens kopp, en serviettholder på hvert bord. Ganglinjene regnes 10 cm fra veggflatene; diskgangen regnes til krakkene.
+
+**Avvik fra planen:** krakkene står i diskgangens 0,40 m nærmest disken (y 5,99–6,35), så fri gang er 0,93 m. Begge ruter går fortsatt med 0,29 m klaring (selvtesten og `-S47MesaDinerAudit`). **Avvik fra målbildene:** én D01-dør (planen), ikke dobbel; fire midtbåser og tre pluss to vindusbåser som planen; menytavla står øst for luka og trakteren ved kanna (spillets ankre), ikke vest for luka; himlingen er den lyse V2-platen med raster, ikke ekte plater; gulvet er dagens `M_Mesa_CheckerFloor` uten ekstra glans. **Valg for Tom:** det røde neonskiltet i Mal/2 er en stilreferanse; dagens skilt og fot står.
+
+**Mangler:** rød gesims og turkis stripe ute (Mal/2), ekte modeller (krakker, pendler, kasse, planter, maleri med motiv), egne persienner (dagens står), lyskilder i de nye pendlene og plafondene (bare emissive), trådmønster i dørglasset. Dagens rett-tavla i `SM_Mesa_Fixtures` henger delvis over D02s karm (y 5,79–7,01 mot åpningen 4,80–6,00) og kan ikke flyttes uten å dele meshen.
+
 ## Ikke gjort eller prøvd
 
 Ikke importert eller sett i Unreal (flettekøen eier motoren). Ukontrollert i motoren: om delene står på det gamle kitets plass, materialene, at gangeren faktisk går gjennom D02 begge veier, terrenget under forplassen og østgangen (gangeren står på terrenget utenfor; forplassen er på gulvhøyde), sjåførens sittehøyde og retning i båsen, servitøren (MetaHuman-utgaven, `S47Waitress`) bak luka, og om dagens `SM_Mesa_Fixtures` (lamper, menyer, persienner) står riktig mot ny disk og nye vinduer. Tripo-modellens malte dør på østveggen havner ved y ca. 8 (toalettet), ikke ved D02; teksturen er ikke retusjert. Ingen forhåndsbilder (køen var opptatt). Trinn 3–4 i byggeplanen (gangprøver i motoren, lys/sikt ved båsryggen, egne materialer) gjenstår.
+
+Ikke sett i motor etter innredningen: at grunnformene står på flatene (aksene: skallets lokale X er plan −y), at TextRender-teksten leses riktig vei på tavla, fargene på stand-in-delene, og ytelsen med rundt 330 komponenter.
 
 Ikke sett i motor etter lysrettingen: lysnivået inne kl. 08 og om natta, om Lumen slipper dagslys inn gjennom frontglasset, om armaturene og diffusoren lyser (materialet må ha parameteren `EmissiveFactor`), om lukelyset står fritt i luka, og kameraets utsnitt.
