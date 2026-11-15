@@ -1556,7 +1556,8 @@ def body_collection():
     have = {str(p.get_editor_property('parameter_name')) for p in vp}
     # BodyLens: barrel, fringe px, lens gate, vignette; BodyCam: gain kick, turn and tilt rate (rad/s), stamp alpha;
     # BodyStamp: month*100+day, year, hour*10000+min*100+sec (12-hour), PM. All zero: no lens, no stamp.
-    for nm in ('BodyLens', 'BodyCam', 'BodyStamp'):
+    # BodyGlow (D45-20261115): x 1 while Bodycam is on, M_WebTone then adds the bloom and lens flare input (PostProcessInput2).
+    for nm in ('BodyLens', 'BodyCam', 'BodyStamp', 'BodyGlow'):
         if nm in have:
             continue
         p = unreal.CollectionVectorParameter(); p.set_editor_property('parameter_name', nm); p.set_editor_property('default_value', unreal.LinearColor(0, 0, 0, 0)); vp.append(p)
@@ -1573,7 +1574,7 @@ def build_picture():
     tc = mel.create_material_expression(t, unreal.MaterialExpressionCustom, -400, 0)
     tc.set_editor_property('code', TONE); tc.set_editor_property('output_type', unreal.CustomMaterialOutputType.CMOT_FLOAT3)
     ins = []
-    for nm in ('UV', 'K', 'Dens', 'FogCol', 'Time', 'Mode', 'Vhs', 'Strength', 'Calm', 'HazeK', 'Native', 'Dummy', 'Lens', 'Cam', 'Stamp'):
+    for nm in ('UV', 'K', 'Dens', 'FogCol', 'Time', 'Mode', 'Vhs', 'Strength', 'Calm', 'HazeK', 'Native', 'Dummy', 'Lens', 'Cam', 'Stamp', 'Glow'):
         ci = unreal.CustomInput(); ci.set_editor_property('input_name', nm); ins.append(ci)
     tc.set_editor_property('inputs', ins)
     sp = mel.create_material_expression(t, unreal.MaterialExpressionScreenPosition, -800, 0)
@@ -1596,12 +1597,17 @@ def build_picture():
     mel.connect_material_expressions(cdn, 'Color', dc, 'A'); mel.connect_material_expressions(csn, 'Color', dc, 'B')
     dm2 = mel.create_material_expression(t, unreal.MaterialExpressionAdd, -500, 300)
     mel.connect_material_expressions(dm, '', dm2, 'A'); mel.connect_material_expressions(dc, '', dm2, 'B')
-    mel.connect_material_expressions(dm2, '', tc, 'Dummy')
+    # (and the combined bloom with the lens flare, PostProcessInput2: Bodycam's light bleed, D45-20261115)
+    bln = mel.create_material_expression(t, unreal.MaterialExpressionSceneTexture, -800, 420)
+    bln.set_editor_property('scene_texture_id', unreal.SceneTextureId.PPI_POST_PROCESS_INPUT2)
+    dm3 = mel.create_material_expression(t, unreal.MaterialExpressionAdd, -400, 300)
+    mel.connect_material_expressions(dm2, '', dm3, 'A'); mel.connect_material_expressions(bln, 'Color', dm3, 'B')
+    mel.connect_material_expressions(dm3, '', tc, 'Dummy')
     for k, (nm, pin) in enumerate((('ToneK', 'K'), ('FogDensity', 'Dens'), ('FogColor', 'FogCol'), ('PictureMode', 'Mode'), ('Vhs', 'Vhs'), ('PictureStrength', 'Strength'), ('PictureCalm', 'Calm'), ('HorizonHazeK', 'HazeK'), ('NativeLighting', 'Native'))):
         e = mel.create_material_expression(t, unreal.MaterialExpressionCollectionParameter, -800, 400 + k * 150)
         e.set_editor_property('collection', mpc); e.set_editor_property('parameter_name', nm)
         mel.connect_material_expressions(e, '', tc, pin)
-    for k, (nm, pin) in enumerate((('BodyLens', 'Lens'), ('BodyCam', 'Cam'), ('BodyStamp', 'Stamp'))):
+    for k, (nm, pin) in enumerate((('BodyLens', 'Lens'), ('BodyCam', 'Cam'), ('BodyStamp', 'Stamp'), ('BodyGlow', 'Glow'))):
         e = mel.create_material_expression(t, unreal.MaterialExpressionCollectionParameter, -1100, 400 + k * 150)
         e.set_editor_property('collection', body); e.set_editor_property('parameter_name', nm)
         mel.connect_material_expressions(e, '', tc, pin)

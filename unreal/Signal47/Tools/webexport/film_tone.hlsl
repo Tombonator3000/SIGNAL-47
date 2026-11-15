@@ -5,12 +5,16 @@
 // optics (barrel lens), then the date generator, then the tape: sc() bends the scene and burns in the
 // stamp, so every VHS tap, chroma tap and halo sees the bent, stamped picture. Lens/Cam/Stamp come
 // from MPC_Body (FS47Bodycam); captures with Vhs=0 never reach the lens (the gate below).
+// D45-20261115: the tube's light bleed. Replacing the tonemapper drops Unreal's bloom and lens flare unless this pass
+// adds them: BodyGlow.x (Glow) adds PostProcessInput2 (the combined bloom with the lens flare's bokeh ghosts) to the
+// scene light, before the fog-free tone curve, in Bodycam only. FS47Bodycam::Bleed sets their strength on the camera.
 struct W {
   float K, Dens, HazeK;
   float3 FogCol;
   bool Body;
   float Bend, Edge, Aspect, Osd;
   float2 Pan;
+  float Bloom;
   float4 Stamp;
   float3 scene(float2 uv) {
     // Clamp to pixel centres so off-screen bloom taps never sample a neighbouring view.
@@ -27,6 +31,13 @@ struct W {
         if (abs(cd - d) <= max(0.5, d * 0.002)) f *= s < 1.5 ? HazeK : 0.0;
       }
       c = lerp(c, FogCol, f);
+    }
+    [branch] if (Bloom > 0) {
+      // the bloom texture has its own size and viewport: map the same picture point into it, clamped inside it
+      float4 mm = GetSceneTextureUVMinMax(16);
+      float2 g = clamp(ViewportUVToSceneTextureUV(clamp(uv, 0.0, 1.0), 16), mm.xy, mm.zw);
+      float3 bl = max(SceneTextureLookup(g, 16, true).rgb, 0);
+      c += (any(isnan(bl)) ? 0 : min(bl, 10.0)) * Bloom;
     }
     c *= K;
     float3 v = float3(dot(float3(0.59719, 0.35458, 0.04823), c), dot(float3(0.07600, 0.90834, 0.01566), c), dot(float3(0.02840, 0.13383, 0.83777), c));
@@ -158,6 +169,7 @@ w.Bend = max(Lens.x, 0.0) * lensGate;
 w.Pan = body ? clamp(Cam.yz, -6.0, 6.0) * float2(0.004, 0.003) * moving * lensGate : 0;
 w.Osd = body ? saturate(Cam.w) * strength : 0.0;
 w.Stamp = Stamp;
+w.Bloom = body ? saturate(Glow.x) * strength : 0.0;
 float3 clean = w.sc(UV);
 [branch] if (!lookOn) return clean;
 float2 r = UV - 0.5;

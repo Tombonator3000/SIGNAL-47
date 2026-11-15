@@ -215,6 +215,8 @@
 #include "SS47Crt.h"
 #include "S47EyeGlint.h"
 #include "S47TripoNew.h"
+#include "S47MesaDinerV2.h"
+#include "S47Tripo1115.h"
 #include "SS47ScreenView.h"
 #include "SS47Widgets.h"
 #include "S47UiSound.h"
@@ -368,6 +370,8 @@ void AS47HUD::Start()
 		bOk &= S47ShotStills::SelfTest(Lines); // (DIRECTOR-MODE-01 stills: picture names, frames, top height, warnings, the sheet)
 		bOk &= S47EyeGlint::SelfTest(Lines); // (ALIEN-EYES: the faint dot in the aliens' eyes, only in the dark and within 50 m)
 		bOk &= S47TripoNew::SelfTest(Lines); // (TRIPO-NEW: Tom's nine Tripo models of 9 November, private, with stand-ins when missing)
+		bOk &= S47MesaDinerV2::SelfTest(Lines); // (MESA-DINER-V2: the plan's openings, aisles and routes; today's diner when the parts are missing)
+		bOk &= S47Tripo1115::SelfTest(Lines); // (TRIPO-1115: the three dead cows and the single-wide shell of 15 November, the old ones when missing)
 		bOk &= FS47TruckCare::SelfTest(Lines);
 		bOk &= FS47DevFreeform::SelfTest(Lines); // (F10-CLOSES-20261112: a sheet is put down unread only when nobody plays)
 		bOk &= FS47Outfit::SelfTest(Lines); // (M7: the truck's upgrades and the gear that opens the night)

@@ -31,6 +31,10 @@ namespace S47TownSites
 		bool bKeep = false;                         // stays up beside the site's real model (a flagpole); the others are its stand-in
 		bool bGround = false;                       // CHURCH: gravel laid on the land (a decal that follows it) where the lot gravel is here; the flat box otherwise
 		FString Group;                              // "merry": the piece of the outside it belongs to; a bought piece that replaces the group hides it (FDress)
+		// TRIPO-1115: a model that stands in this box's place when this build has it (S47Tripo1115::Load), its pivot the middle of
+		// its base on the box's lowest ground, turned ShellYaw degrees on top of the site's, unscaled, its panel in the box's Colour.
+		// The box's footprint still holds the walker and the truck (the trailers' doors are shut). Without the model, the box.
+		FString Shell; double ShellYaw = 0;
 	};
 	// Words on a board or a wall: where, which way they face (degrees clockwise from north, before the site is turned), how big.
 	struct FWords { FString Text; double X = 0, Z = 0, Up = 2, Facing = 90, Size = 1; bool bLight = false; bool bKeep = false; }; // bLight: pale paint on a dark board; bKeep: as FPart's
@@ -134,7 +138,8 @@ private:
 	TWeakObjectPtr<AS47Web> Scene;
 	// bModel: the site's real model; bByModel: a stand-in hidden for good while the model stands.
 	// PadSide: the pad's top (-1) or one of its banks (0 east, 1 west, 2 south, 3 north); -2: not the pad.
-	struct FBuiltPart { FString Site; int32 Part = -1; bool bWords = false; int32 Words = -1; bool bModel = false, bByModel = false; int32 PadSide = -2, PadPiece = 0, Dress = -1; TWeakObjectPtr<USceneComponent> Comp; };
+	// bShell: the part stands as its Shell model (TRIPO-1115), not as a box.
+	struct FBuiltPart { FString Site; int32 Part = -1; bool bWords = false; int32 Words = -1; bool bModel = false, bByModel = false, bShell = false; int32 PadSide = -2, PadPiece = 0, Dress = -1; TWeakObjectPtr<USceneComponent> Comp; };
 	TArray<FBuiltPart> Parts;
 	TSet<FString> SeatedSites;
 	TSet<FString> DressedGroups; // "school:merry": the boxes a bought piece stands in for

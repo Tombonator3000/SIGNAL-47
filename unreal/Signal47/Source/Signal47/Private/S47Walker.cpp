@@ -338,6 +338,9 @@ float AS47Walker::StepBodycam(double Dt, bool bHeld, double Turn, double Tilt, d
 	In.bRun = bRunning; In.bStep = bStepped;
 	In.Dt = Dt; In.Turn = Turn; In.Tilt = Tilt; In.Strafe = Strafe; In.Bob = Bob;
 	const FS47Bodycam::FOut& O = Bodycam.Step(In);
+	// D45-20261115: the tube's light bleed (bloom and lens flare on this camera, weighted by the lens gate). Only with the
+	// rebuilt M_WebTone (BodyGlow), which is what draws them; older content sets nothing. Low (Detail 0): smaller kernel.
+	if (FS47Bodycam::HasGlow()) FS47Bodycam::Bleed(Camera->PostProcessSettings, O.Gate, O.Surge, Web.IsValid() && Web->GetGraphicsSettings().Detail == 0);
 	if (O.Mount <= 0)
 	{
 		// every other picture mode, and while the camera is held: exactly the camera as it always was

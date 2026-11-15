@@ -1,0 +1,58 @@
+#pragma once
+#include "CoreMinimal.h"
+#include "S47Web.h"
+
+class AS47Web;
+class UStaticMesh;
+
+// MESA-DINER-V2 (Docs/Design/World/MesaDinerV2/UNREAL_BYGGEPLAN.md, byggeplanens trinn 1-2): Tom's Tripo diner shell of 15 November
+// fitted to the measured plan (Tools/mesadinerv2: plan.py, prepare.py, README), with real openings D01-D06, the counter, the booths
+// (the mid row's high opaque backs), the kitchen wall and the side apron. Private, under /Game/Licensed/Tripo20261115/Diner, never in
+// Git. When every part is in this build, BuildMesaDiner puts it on the old kit's own root and transform (the parts are in its site
+// frame, the two hinged leaves on their hinges), hides the old kit's shell, glass, interior, booths, counter and kitchen (the door,
+// fixtures, sign, parking and truck stay), swaps the walk boxes inside the footprint for the plan's, adds the kitchen, D02, apron,
+// east-walk and rear-landing walk zones, and moves the counter's proxies and objects onto the new measured surfaces under their
+// same ids. When anything is missing: today's diner, untouched. -S47MesaDinerV2Off: as if none.
+//
+// Plan frame (metres): x 0..18 along the facade (left to right from the parking), y 0..10 from the front wall's outer face to the
+// back, h up from today's floor. Root-local Three: (2 - y, h, 9 - x).
+namespace S47MesaDinerV2
+{
+ struct FPlanRect { double X0 = 0, X1 = 0, Y0 = 0, Y1 = 0; FString Id; };
+ struct FOpening { const TCHAR* Id; const TCHAR* Wall; double A0, A1, Head; };
+ // An anchor moved onto a new surface: its object path under world.diner, and where it goes in the plan (h: its own height).
+ struct FMove { const TCHAR* Path; double X, Y, H; const TCHAR* Surface; };
+
+ SIGNAL47_API const TArray<FOpening>& Openings();
+ SIGNAL47_API TArray<FPlanRect> Walls();       // exterior walls, kitchen wall and toilet partition, openings left out
+ SIGNAL47_API TArray<FPlanRect> Furniture();   // counter, window and mid booths, kitchen and toilet fixtures, jukebox, payphone
+ SIGNAL47_API TArray<FPlanRect> Leaves();      // the baked-open leaves of D02-D06 (D01's stays the old kit's)
+ SIGNAL47_API TArray<FPlanRect> Zones();       // walkable: hall, kitchen, toilet, D02 and the apron, east walk, rear landing, D03
+ SIGNAL47_API const TArray<FMove>& Moves();
+ SIGNAL47_API FVector ThreeLocal(double X, double Y, double H);
+ SIGNAL47_API FS47Rect ToWorld(const FPlanRect& R, const FVector& Origin);
+
+ // The mesh paths, in BuildMesaDiner's order (the shell first), and the two hinges in the plan.
+ SIGNAL47_API const TArray<const TCHAR*>& PartPaths();
+ // The parts when every one of them is in this build and whole (a triangle, a material in every slot); empty otherwise.
+ SIGNAL47_API TArray<UStaticMesh*> LoadAll();
+
+ // The plan's rules on this table: openings >= 2.10 m clear and >= 1.0 m wide, aisles >= 1.33 m, the side walk >= 1.35 m, the
+ // apron to x 20.75 over y 3.90..7.00, no way from the toilet to the kitchen. Empty: all good.
+ SIGNAL47_API TArray<FString> PlanProblems();
+ // A walk along plan points (every 0.1 m) stays in some zone and Radius clear of every collider; Why: the first point that fails.
+ SIGNAL47_API bool RouteClear(const TArray<FS47Rect>& Colliders, const TArray<FS47Rect>& WalkZones, const TArray<FVector2D>& PlanPoints,
+  const FVector& Origin, double Radius, FString& Why);
+ // The public routes (plan points): green D01 > front aisle > east cross > D02 > apron > east walk > lot > D01, rust the same by the
+ // west cross and the counter aisle; staff: hall > D04 > kitchen > D03 > rear landing > east walk > lot.
+ SIGNAL47_API const TArray<FVector2D>& RouteGreen();
+ SIGNAL47_API const TArray<FVector2D>& RouteRust();
+ SIGNAL47_API const TArray<FVector2D>& RouteStaff();
+
+ // Puts V2 in. False, and nothing touched, unless Meshes is LoadAll()'s full set and W has the old kit's root.
+ SIGNAL47_API bool Apply(AS47Web* W, const FVector& Origin, const TArray<UStaticMesh*>& Meshes);
+ // -S47MesaDinerAudit's data checks on the live walk sets (no engine walk): both routes both ways, D01 blocked, D02 blocked, the
+ // staff route, the apron's land against the floor. Lines: one per check, PASS/FAIL.
+ SIGNAL47_API bool AuditData(AS47Web* W, const FVector& Origin, TArray<FString>& Lines);
+ SIGNAL47_API bool SelfTest(TArray<FString>& Lines);
+}

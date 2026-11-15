@@ -2,6 +2,7 @@
 #include "S47FarmWindmill.h"
 #include "S47Relief.h"
 #include "S47FarmHouse.h"
+#include "S47FarmHouseV2.h"
 #include "S47FarmBuildings.h"
 #include "S47SaroSeam.h"
 #include "S47SaroSite.h"
@@ -1584,7 +1585,8 @@ double US47World::LandY(double X, double Z)
  double SeamY=0;
  if(Area==TEXT("saro")&&M&&S47SaroSeam::Height(M->Web,X,Z,SeamY))return SeamY;
 	const double None = std::numeric_limits<double>::quiet_NaN();
- if(bFarmMode){const FVector O=Area==TEXT("saro")?FVector(-24,0,300):FVector(8000,0,0);if((Area==TEXT("saro")||Area==TEXT("road")||Area==TEXT("diner"))&&S47FarmWorld::InRoadAccess(X-O.X,Z-O.Z))return S47FarmWorld::FloorRoad(X-O.X,Z-O.Z);}
+ // (ALDERETE-V2-20261115: with the walker's own floor, so the house's two storeys and its stairs give the one the feet are on)
+ if(bFarmMode){const FVector O=Area==TEXT("saro")?FVector(-24,0,300):FVector(8000,0,0);if((Area==TEXT("saro")||Area==TEXT("road")||Area==TEXT("diner"))&&S47FarmWorld::InRoadAccess(X-O.X,Z-O.Z))return S47FarmWorld::FloorRoad(X-O.X,Z-O.Z,M&&M->Player?M->Player->FloorY-O.Y:None);}
 	if (Area==TEXT("diner") || Area==TEXT("road"))
 	{
 		const double Access=S47CalicheAccess::FloorAt(X,Z);
@@ -1638,6 +1640,8 @@ bool US47World::OnLand(double X, double Z, const FString& InArea)
 			if (!O.bCircle && A == TEXT("saro") && S47OpenLand::TruckRampSide(O.MinX, O.MaxX, O.MinZ, O.MaxZ)) continue;
 			// SCHOOL-V2 (Tom, d60: "en usynlig vegg rundt hele skolen"): a standing model's pad and yard hold the truck, not one on foot.
 			if (!O.bCircle && (A == TEXT("road") || A == TEXT("diner")) && S47TownSites::WalkOver(O.MinX, O.MaxX, O.MinZ, O.MaxZ)) continue;
+			// ALDERETE-V2-20261115: the farmhouse's whole footprint holds the truck; on foot in SARO its storeys' walls hold (FS47FarmHouseDoors).
+			if (!O.bCircle && Farm && A == TEXT("saro") && S47FarmHouseV2::WalkOver(O.MinX - FarmOrigin.X, O.MaxX - FarmOrigin.X, O.MinZ - FarmOrigin.Z, O.MaxZ - FarmOrigin.Z)) continue;
 			if (O.bCircle ? FMath::Square(X - O.X) + FMath::Square(Z - O.Z) < FMath::Square(O.R + R) : X > O.MinX - R && X < O.MaxX + R && Z > O.MinZ - R && Z < O.MaxZ + R) return false;
 		}
 	}

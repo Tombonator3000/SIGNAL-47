@@ -6,6 +6,7 @@
 #include "S47CowMeshes.h"
 #include "S47Main.h"
 #include "S47Three.h"
+#include "S47Tripo1115.h"
 #include "S47Web.h"
 
 FS47NinthModel::FS47NinthModel(US47Main* InM) : M(InM)
@@ -20,8 +21,17 @@ FS47NinthModel::FS47NinthModel(US47Main* InM) : M(InM)
 	FS47Obj Hide = Group.Find(TEXT("ninth:hide")), Cuts = Group.Find(TEXT("ninth:cuts"));
 	const auto* HideNode = W->Node(Hide.I);
 	auto* HideComponent = HideNode ? Cast<UStaticMeshComponent>(HideNode->Comp.Get()) : nullptr;
-	const auto Meshes = S47CowMeshes::Load();
-	if (Meshes && HideComponent && Cuts)
+	// TRIPO-1115: Tom's Tripo Hereford when this build has it: made in SM_Cow_Abducted's own frame (Tools/tripo20261115/prepare.py),
+	// so it goes on the same component in the same place and the frost, the proxies and the photograph subjects stay as they are.
+	UStaticMesh* const Hereford = S47Tripo1115::Load(S47Tripo1115::CowPath(S47Tripo1115::ECow::Hereford));
+	const auto Meshes = Hereford ? S47CowMeshes::FSet() : S47CowMeshes::Load();
+	if (Hereford && HideComponent && Cuts)
+	{
+		S47CowMeshes::Replace(HideComponent, Hereford);
+		Cuts.SetVisible(false);
+		UE_LOG(LogTemp, Display, TEXT("S47: cow models abducted: Tripo Hereford (15 Nov) in place; original frost and story proxies retained"));
+	}
+	else if (Meshes && HideComponent && Cuts)
 	{
 		// The replacement is group-local in the original fallen pose. Keep the frost, head/
 		// flank proxies, footprints and photograph subjects; only retire the old cut decals.

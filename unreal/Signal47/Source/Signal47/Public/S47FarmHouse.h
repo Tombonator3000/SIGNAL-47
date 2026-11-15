@@ -52,7 +52,7 @@ public:
  void PoseOver(int32 Index,double K);
  void SetOpenQuietly(int32 Index,bool bOpen);
 private:
- struct FDoor{FString Name,Id;FVector Hinge,Along;double Width=1,K=0,Over=-1;bool bOpen=false;TWeakObjectPtr<UStaticMeshComponent> Leaf;FS47Obj Object;FBox2D Closed;};
+ struct FDoor{FString Name,Id;FVector Hinge,Along;double Width=1,K=0,Over=-1,LeafH=2.02;bool bOpen=false;TWeakObjectPtr<UStaticMeshComponent> Leaf;FS47Obj Object;FBox2D Closed;};
  US47Main* M=nullptr;
  TWeakObjectPtr<AS47Web> Scene;
  TSharedPtr<uint8> Life;

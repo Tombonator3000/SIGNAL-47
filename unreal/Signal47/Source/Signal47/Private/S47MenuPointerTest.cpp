@@ -2162,7 +2162,7 @@ namespace
    {
     // First against the shut front door: it has to stop the player, then opening it has to clear the way.
     const FVector O(-24,0,300);auto& H=*M->Freeform->HouseDoors;
-    if(H.Num()!=7||H.IsOpen(H.IndexOf(TEXT("south0"))))return Fail(TEXT("the house has seven doors and its front door starts shut"));
+    if(H.Num()!=S47FarmHouse::DoorPlans().Num()||H.IsOpen(H.IndexOf(TEXT("south0"))))return Fail(TEXT("the house has its plan's doors (seven, nine with Alderete V2) and its front door starts shut"));
     WalkTo={S47FarmHouse::Point(6,9.6)+O,S47FarmHouse::Point(6,4.5)+O};WalkAt=0;BlockTest=true;
     M->Player->Place(WalkTo[0].X,WalkTo[0].Z-2,0);Stage=77;StageAt=Elapsed;WalkFrom=Elapsed;return true;
    }
