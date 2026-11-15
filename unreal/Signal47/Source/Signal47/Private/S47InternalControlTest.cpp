@@ -197,8 +197,10 @@ void FS47FreeformTest::StepInternalControl(double Dt)
   const TArray<FString> Glass=F.TerminalLines(1);
   if(!Glass.Contains(TEXT("ANOMALY DETECTED")))
   {
-   // never earlier: while ANALYSING the glass says so, not the anomaly
-   if(Show==FS47FreeformSession::EAnomalyShow::Analysing&&!(Glass.Num()&&Glass.Last().StartsWith(TEXT("ANALYSING")))){Check(false,TEXT("the receiver's glass says ANALYSING before ANOMALY DETECTED: ")+(Glass.Num()?Glass.Last():FString()));Finish(false,TEXT("no ANALYSING on the glass"));return;}
+   // never earlier: while ANALYSING the glass says so, not the anomaly. (The anomaly's line is not the glass's last: the
+   // ARRAY n/27 / RATE line follows it, TerminalLines; so any line, not Last().)
+   const bool bAnalysingShown=Glass.ContainsByPredicate([](const FString& Line){return Line.StartsWith(TEXT("ANALYSING"));});
+   if(Show==FS47FreeformSession::EAnomalyShow::Analysing&&!bAnalysingShown){Check(false,TEXT("the receiver's glass says ANALYSING before ANOMALY DETECTED: ")+FString::Join(Glass,TEXT(" | ")));Finish(false,TEXT("no ANALYSING on the glass"));return;}
    if(Age-AnalysingFrom>8){Check(false,TEXT("ANOMALY DETECTED did not show on the receiver's glass within 8 s of ANALYSING"));Finish(false,TEXT("no ANOMALY DETECTED within 8 s"));}
    return;
   }

@@ -208,6 +208,25 @@ namespace
 	}
 	bool SmokeTest() { return FParse::Param(FCommandLine::Get(), TEXT("S47SmokeTest")); }
 
+	// MERGEGATE-BATCH-E-20261115: an automated run (any -S47...Test, -S47GraphicsReview=, -S47ShotStills=, -S47SmokeTest):
+	// the window losing the focus (someone using the computer, a stream started) must not pause it, or the run stands still
+	bool AutomatedRun()
+	{
+		static const bool bAutomated = []
+		{
+			const TCHAR* S = FCommandLine::Get();
+			FString Tok;
+			while (FParse::Token(S, Tok, false))
+			{
+				if (!Tok.StartsWith(TEXT("-S47"))) continue;
+				const FString Name = Tok.Left(Tok.Find(TEXT("=")) == INDEX_NONE ? Tok.Len() : Tok.Find(TEXT("=")));
+				if (Name.EndsWith(TEXT("Test")) || Name == TEXT("-S47GraphicsReview") || Name == TEXT("-S47ShotStills")) return true;
+			}
+			return false;
+		}();
+		return bAutomated;
+	}
+
 	// SAVE-SARO-20261108 / M7-E: a Freeform case that could be saved at all (not a developer run, not a contact, whose own words come
 	// first) and the player not inside SARO: nothing but the departure is filed (S47SaroSave::StationBlock)
 	bool CaseInPlay(const US47Main* M, int32 CaseId, bool bDevRun)
@@ -1861,8 +1880,11 @@ void US47Flow::ApplyVolume()
 void US47Flow::Activation(bool bActive)
 {
 	// main.ts: the tab put away (a phone may close it in the background) or the pointer lock lost:
-	// save, and pause. (Not in the automated runs, where the window may never have the focus.)
-	if (bActive || !M || M->Mode != EMode::Play || SmokeTest()) return;
+	// save, and pause. (Not in the automated runs, where the window may never have the focus, or loses it to
+	// whoever uses the computer meanwhile: AutomatedRun.)
+	if (bActive || !M || M->Mode != EMode::Play) return;
+	if (SmokeTest() || AutomatedRun()) { UE_LOG(LogS47Flow, Display, TEXT("S47: window lost the focus; no pause in an automated run")); return; }
+	UE_LOG(LogS47Flow, Display, TEXT("S47: window lost the focus: autosave and pause"));
 	// M7-E: away from SARO it only pauses; the routine autosave waits until the player is back inside
 	if (!AwayFromSaro(M, CaseId, bDevRun)) AutosaveNow();
 	if (!M->bPausedByMenu) OpenPause();
