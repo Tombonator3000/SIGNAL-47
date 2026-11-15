@@ -58,16 +58,20 @@ namespace S47Score
 		{ TEXT("sorMotCaliche"), { TEXT("s47_sor_mot_caliche.mp3"), TEXT("Sør mot Caliche"), TEXT("SIGNAL / 47"), 0.38, true } },
 		{ TEXT("sorForBylysene"), { TEXT("s47_sor_for_bylysene.mp3"), TEXT("Sør for bylysene"), TEXT("SIGNAL / 47"), 0.43, true } },
 		{ TEXT("etterSisteAvkjoring"), { TEXT("s47_etter_siste_avkjoring.mp3"), TEXT("Etter siste avkjøring"), TEXT("SIGNAL / 47"), 0.43, true } },
+		// Tom 15 November, after hearing round three: «Likte sangene, legg dem i spillet» (build_music.py highway2).
+		{ TEXT("vestMotMesaen"), { TEXT("s47_vest_mot_mesaen.mp3"), TEXT("Vest mot mesaen"), TEXT("SIGNAL / 47"), 0.38, true } },
+		{ TEXT("langtUtePaSletta"), { TEXT("s47_langt_ute_pa_sletta.mp3"), TEXT("Langt ute på sletta"), TEXT("SIGNAL / 47"), 0.43, true } },
+		{ TEXT("sisteMilForGarden"), { TEXT("s47_siste_mil_for_garden.mp3"), TEXT("Siste mil før gården"), TEXT("SIGNAL / 47"), 0.40, true } },
 	};
 	const TMap<FString, TArray<FString>> CUES = {
 		// (every pool starts with the pieces whose files are in Git; the optional ones follow)
-		{ TEXT("night"), { TEXT("cylEight"), TEXT("floating"), TEXT("ossuary1"), TEXT("longNote"), TEXT("lightless"), TEXT("shadows"), TEXT("phantom"), TEXT("cylTwo"), TEXT("standby"), TEXT("coldDish"), TEXT("dryLake"), TEXT("sorForBylysene"), TEXT("etterSisteAvkjoring") } },
+		{ TEXT("night"), { TEXT("cylEight"), TEXT("floating"), TEXT("ossuary1"), TEXT("longNote"), TEXT("lightless"), TEXT("shadows"), TEXT("phantom"), TEXT("cylTwo"), TEXT("standby"), TEXT("coldDish"), TEXT("dryLake"), TEXT("sorForBylysene"), TEXT("etterSisteAvkjoring"), TEXT("langtUtePaSletta") } },
 		// ("Standing Wave" is the still one, made for the archive and for waiting: SARO indoors is this pool, the archive with it.
 		// The title screen keeps Tom's own piece, and a pause freezes the score where it is.)
-		{ TEXT("eerie"), { TEXT("ossuary5"), TEXT("decoherence"), TEXT("longNote"), TEXT("standby"), TEXT("routine"), TEXT("coldDish"), TEXT("thirdShift"), TEXT("standingWave") } },
+		{ TEXT("eerie"), { TEXT("ossuary5"), TEXT("decoherence"), TEXT("longNote"), TEXT("standby"), TEXT("routine"), TEXT("coldDish"), TEXT("thirdShift"), TEXT("standingWave"), TEXT("sisteMilForGarden") } },
 		{ TEXT("tension"), { TEXT("oldOnes"), TEXT("longNote"), TEXT("lightless"), TEXT("phantom"), TEXT("routine"), TEXT("carrierLock") } },
 		{ TEXT("motel"), { TEXT("solitude"), TEXT("ossuary5"), TEXT("cylTwo"), TEXT("vacancy") } },
-		{ TEXT("drive"), { TEXT("neon"), TEXT("cylTwo"), TEXT("floating"), TEXT("cylEight"), TEXT("lookBack"), TEXT("stumping"), S47Score::IntroDriveId, TEXT("countyRoad"), TEXT("nightFreight"), TEXT("sorMotCaliche") } },
+		{ TEXT("drive"), { TEXT("neon"), TEXT("cylTwo"), TEXT("floating"), TEXT("cylEight"), TEXT("lookBack"), TEXT("stumping"), S47Score::IntroDriveId, TEXT("countyRoad"), TEXT("nightFreight"), TEXT("sorMotCaliche"), TEXT("vestMotMesaen") } },
 		// Tom 13 November (d67): "Signs To Nowhere" was jazz too and is gone from the town. Without the staged steel guitar the town
 		// has "Neon" alone, with the score's own quiet between its turns.
 		{ TEXT("town"), { TEXT("neon"), TEXT("lookBack"), TEXT("stumping") } },
@@ -590,13 +594,16 @@ bool FS47Score::SelfTest(TArray<FString>& Lines)
 	auto Check = [&Lines, &bOk](bool bPass, const TCHAR* What) { Lines.Add(FString::Printf(TEXT("%s score: %s"), bPass ? TEXT("PASS") : TEXT("FAIL"), What)); bOk &= bPass; };
 	const TSharedRef<FS47AudioContext> C = FS47AudioContext::Make();
 	FS47Score S(nullptr, C, C->Destination);
-	Check(S47Score::TRACKS.Num() == 31 && S47Score::CUES.Num() == 7 && !S47Score::TRACKS.Contains(TEXT("nowhere")), TEXT("31 tracks and seven cues; the town's jazz is not among them"));
+	Check(S47Score::TRACKS.Num() == 34 && S47Score::CUES.Num() == 7 && !S47Score::TRACKS.Contains(TEXT("nowhere")), TEXT("34 tracks and seven cues; the town's jazz is not among them"));
 	bool bHighwayPools = true;
 	for (const auto& Cue : S47Score::CUES)
 	{
 		bHighwayPools &= Cue.Value.Contains(TEXT("sorMotCaliche")) == (Cue.Key == TEXT("drive"));
 		bHighwayPools &= Cue.Value.Contains(TEXT("sorForBylysene")) == (Cue.Key == TEXT("night"));
 		bHighwayPools &= Cue.Value.Contains(TEXT("etterSisteAvkjoring")) == (Cue.Key == TEXT("night"));
+		bHighwayPools &= Cue.Value.Contains(TEXT("vestMotMesaen")) == (Cue.Key == TEXT("drive"));
+		bHighwayPools &= Cue.Value.Contains(TEXT("langtUtePaSletta")) == (Cue.Key == TEXT("night"));
+		bHighwayPools &= Cue.Value.Contains(TEXT("sisteMilForGarden")) == (Cue.Key == TEXT("eerie"));
 	}
 	Check(bHighwayPools, TEXT("Caliche is a drive piece and the two astronaut mixes only belong to night"));
 	// SIDEBAND-20261113: the render names its piece by key or by file, and plays it in its first pool
