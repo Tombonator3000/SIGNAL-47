@@ -28,6 +28,9 @@
 #include "Materials/MaterialInstanceDynamic.h"
 #include "Materials/MaterialInterface.h"
 #include "Misc/PackageName.h"
+#if WITH_EDITOR
+#include "StaticMeshCompiler.h"
+#endif
 #include <limits>
 #include "UObject/GarbageCollection.h"
 
@@ -73,12 +76,20 @@ namespace
 	const TCHAR* const HandTrayModel = TEXT("/Game/Free/Office/office_assets_radio/StaticMeshes/office_assets_radio_Ashtray_27");
 	const TCHAR* const HandAshModel = TEXT("/Game/Free/Office/office_assets_radio/StaticMeshes/office_assets_radio_Ashtray_Ash_30");
 	const TCHAR* const HandPackModel = TEXT("/Game/Free/Office/office_assets_radio/StaticMeshes/office_assets_radio_CigarettePack_Brown_31");
+	// GEAR-MODELS-20261115: in a run from the editor (UnrealEditor -game, as the developer runs and the gear shots are) a mesh just
+	// loaded is still being built on a worker; the old `!IsCompiling()` then turned every free model down at SARO's build, once, and
+	// the basic shapes stood in for good. Its build is finished here instead (a cooked game has nothing to build).
 	UStaticMesh* HandFree(const TCHAR* Package)
 	{
 		if (!FPackageName::DoesPackageExist(Package)) return nullptr;
 		UStaticMesh* Mesh = LoadObject<UStaticMesh>(nullptr, *(FString(Package) + TEXT(".") + FPackageName::GetShortName(Package)), nullptr, LOAD_NoWarn | LOAD_Quiet);
-		return Mesh && !Mesh->IsCompiling() ? Mesh : nullptr;
+#if WITH_EDITOR
+		if (Mesh && Mesh->IsCompiling()) { TArray<UStaticMesh*> Pending = { Mesh }; FStaticMeshCompilingManager::Get().FinishCompilation(Pending); }
+#endif
+		return IsValid(Mesh) && !Mesh->IsCompiling() ? Mesh : nullptr;
 	}
+	// one line per thing at SARO's build: which mesh it is drawn with
+	const TCHAR* HandWhich(const TCHAR* Package) { return HandFree(Package) ? Package : TEXT("basic shape (no free model in this build)"); }
 	const FVector HandCupMin(-5.6, -6.2, 0), HandCupMax(4.1, 5.7, 10.5), HandCupRim(-1.17, -1.26, 9.3);
 	constexpr double HandCupHandleDeg = 52.6, HandCupRimCm = 8.2;
 	const FVector HandCigAxis(.766, -.643, 0), HandCigMid(0, 0, .6), HandStubAxis(.346, .938, 0), HandStubMid(0, .1, .9);
@@ -717,6 +728,11 @@ void FS47Handling::BuildGear()
 	Stubs = SavedStubs;
 	ShowStubs();
 	UE_LOG(LogS47Handling, Display, TEXT("S47: handling: SARO's mug %s, the ashtray on the stoop with %d ends"), Items.IsValidIndex(CupIndex) ? (SavedMug ? TEXT("where it was left") : TEXT("on the desk")) : TEXT("not found (no web mug)"), Stubs);
+	// GEAR-MODELS-20261115: which mesh each thing is drawn with, the free model or the basic shape
+	struct FWhich { const TCHAR* What; const TCHAR* Package; };
+	const FWhich Which[] = { { TEXT("mug"), HandCupModel }, { TEXT("cigarette"), HandCigModel }, { TEXT("cigarette end"), HandStubModel },
+		{ TEXT("bent end"), HandBentModel }, { TEXT("ashtray"), HandTrayModel }, { TEXT("ash"), HandAshModel }, { TEXT("pack"), HandPackModel } };
+	for (const FWhich& Wh : Which) UE_LOG(LogS47Handling, Display, TEXT("S47: handling: gear mesh %s: %s"), Wh.What, HandWhich(Wh.Package));
 }
 
 void FS47Handling::Place(FItem& It, const FVector& Bottom, double YawRad)
@@ -1291,6 +1307,9 @@ void FS47Handling::Step(double Dt)
 			// the lamp's place clear of any wall, or its light at the eye (S47HeldView::Fit)
 			const FS47Cam Cam = FS47Cam::Of(M->Player.Get());
 			FVector LampAt = S47HeldView::At(Cam, S47HeldView::EGear::Lamp, S47HeldView::ESlot::Left);
+			// GEAR-MODELS-20261115: tried a few centimetres past the lens, where S47Flashlight puts the light, so that neither the glass
+			// nor the light stands in a wall
+			LampAt += (LampAt - Cam.Pos).GetSafeNormal() * .06;
 			bool bPulled = false;
 			const bool bRoom = S47HeldView::Fit(M, Cam, LampAt, &bPulled);
 			M->Night->Flashlight->HoldInView(View.bLamp, bRoom && !bPulled);
@@ -1586,6 +1605,26 @@ bool FS47Handling::SelfTest(TArray<FString>& Lines)
 {
 	bool bOk = true;
 	auto Check = [&](bool b, const TCHAR* What) { Lines.Add(FString::Printf(TEXT("%s handling: %s"), b ? TEXT("PASS") : TEXT("FAIL"), What)); bOk &= b; };
+	{
+		// GEAR-MODELS-20261115: the free models' packages (Content/Free is not in Git: a build without it has the basic shapes, and says
+		// so; a build with the office set has every one of them, each loadable)
+		const TCHAR* const Packages[] = { HandCupModel, HandCigModel, HandStubModel, HandBentModel, HandTrayModel, HandAshModel, HandPackModel };
+		bool bNamed = true, bAll = true, bAny = false;
+		for (const TCHAR* const P : Packages)
+		{
+			bNamed &= FString(P).StartsWith(TEXT("/Game/Free/Office/")) && FPackageName::IsValidLongPackageName(P) && FString(P).Contains(TEXT("/StaticMeshes/"));
+			const bool bHere = FPackageName::DoesPackageExist(P);
+			bAll &= bHere; bAny |= bHere;
+		}
+		Check(bNamed, TEXT("the mug's, the cigarette's and the ashtray's free models are named as packages under /Game/Free/Office"));
+		if (!bAny) Lines.Add(TEXT("ok handling: no office models in this build (the basic shapes stand in)"));
+		else
+		{
+			bool bLoads = bAll;
+			for (const TCHAR* const P : Packages) bLoads &= HandFree(P) != nullptr;
+			Check(bLoads, TEXT("with the office set in the build every one of the gear's free models is there and loads (none left to the basic shape)"));
+		}
+	}
 	const double Stone = Def(EKind::Stone).Mass, Can = Def(EKind::Can).Mass, Box = Def(EKind::Box).Mass, Crate = Def(EKind::Crate).Mass;
 	Check(Can < Stone && Stone < Box && Box < Crate && Crate >= 6 && Def(EKind::Crate).bBlocksSight && !Def(EKind::Stone).bBlocksSight, TEXT("a can, a stone, a carton and a crate, lightest to heaviest; only the big ones stand in a line of sight"));
 	Check(ChargeOf(0.1) == 0 && ChargeOf(0.6) > 0 && ChargeOf(0.6) < ChargeOf(0.9) && ChargeOf(1.2) == 1 && ChargeOf(9) == 1 && ChargeOf(std::numeric_limits<double>::quiet_NaN()) == 0, TEXT("a tap is no throw; the longer the key is held, the harder, to a full throw at about a second"));

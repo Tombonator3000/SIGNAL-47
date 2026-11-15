@@ -342,7 +342,9 @@ void FS47Flashlight::MakeLamp()
 	UStaticMesh* Cyl = LoadObject<UStaticMesh>(nullptr, TEXT("/Engine/BasicShapes/Cylinder.Cylinder"));
 	if (!Base || !Cyl) return;
 	// GEAR-MESHES-20261114: a dark metal torch (no model of one in the build): the body, a slightly wider head, a pale glass in front
-	// lit with the beam. Out of the beam's own light (its lighting channel), which, a few centimetres off, burnt it white.
+	// lit with the beam. GEAR-MODELS-20261115: lit by the scene as anything else (lighting channel 0, and the held view's fill on 1):
+	// on channel 1 alone it was black in a dark night. The beam's own light stands 4 cm in front of the glass, turned away from it,
+	// so it does not burn the lamp white.
 	struct FPiece { uint32 Hex; float Rough; double Glow; };
 	const FPiece Pieces[] = { { 0x2b2d30, .38f, 0 }, { 0x3a3c40, .3f, 0 }, { 0xd6dcd8, .06f, 1 } };
 	for (const FPiece& Pc : Pieces)
@@ -358,7 +360,7 @@ void FS47Flashlight::MakeLamp()
 		C->SetMobility(EComponentMobility::Movable); C->SetStaticMesh(Cyl); C->SetMaterial(0, Mid);
 		C->SetCollisionEnabled(ECollisionEnabled::NoCollision); C->SetCollisionResponseToAllChannels(ECR_Ignore);
 		C->SetCastShadow(false); C->SetCanEverAffectNavigation(false);
-		C->SetLightingChannels(false, true, false);
+		C->SetLightingChannels(true, true, false);
 		C->SetupAttachment(Owner->GetRootComponent()); C->SetVisibility(false); C->RegisterComponent();
 		Lamp.Add(C);
 	}

@@ -23,7 +23,10 @@ namespace S47HeldViewLocal
 	// nearer still and higher, as one holds it; the walkie and the lamp on the left, the lamp pointing where the eyes look.
 	const S47HeldView::FSpot Spots[] = {
 		{ .20, .19, .38, -.25, .35, .10 },  // walkie: upright, its face turned to the eye
-		{ .16, .28, .36, 0, .06, 0 },       // lamp: low, along the view (Flashlight aims its beam itself)
+		// GEAR-MODELS-20261115: the lens at 25 degrees under the middle of the view (the view is 70 degrees high: 35 to its foot), so
+		// that its head and the front of the body show in the lower left and the rest runs out of the picture toward the hand. At
+		// .28 down and .36 out (37.9 degrees) the whole lamp was under the picture's foot and nothing of it was seen.
+		{ .15, .21, .45, 0, .06, 0 },       // lamp: low, along the view (Flashlight aims its beam itself)
 		{ .17, .22, .40, -.45, .30, 0 },    // counter
 		{ .17, .21, .52, 0, 0, 0 },         // stone
 		{ .17, .21, .52, 0, 0, 0 },         // coffee can
@@ -174,5 +177,19 @@ bool S47HeldView::SelfTest(TArray<FString>& Lines)
 		bInView &= S.Forward > .2 && S.Down > .1 && S.Side <= .25 && FMath::Atan2(S.Down, S.Forward) < FMath::DegreesToRadians(52.0);
 	}
 	Check(bInView, TEXT("every place is low in the picture, in front of the eye and inside the view"));
+	{
+		// GEAR-MODELS-20261115: the lamp's lens and its head (the 4 cm behind the lens, S47Flashlight::PoseLamp) inside the picture's
+		// lower half with a margin: under 31 degrees down (the view's half height is 35) and within its side; far enough from the eye
+		// that the near clip and Fit's least room leave it drawn
+		const FSpot& L = Spot(EGear::Lamp);
+		bool bLamp = Home(EGear::Lamp) == ESlot::Left && FMath::Sqrt(L.Side * L.Side + L.Down * L.Down + L.Forward * L.Forward) > MinRoom + WallGap;
+		for (const double Back : { 0.0, .02, .04 })
+		{
+			const double Fwd = L.Forward - Back;
+			bLamp &= Fwd > .2 && FMath::RadiansToDegrees(FMath::Atan2(L.Down, Fwd)) < 31.0 && FMath::RadiansToDegrees(FMath::Atan2(L.Down, Fwd)) > 8.0
+				&& FMath::RadiansToDegrees(FMath::Atan2(L.Side, Fwd)) < 40.0;
+		}
+		Check(bLamp, TEXT("the lamp has a place in the picture: its lens and head in the lower left, inside the view, clear of the near clip"));
+	}
 	return bOk;
 }
