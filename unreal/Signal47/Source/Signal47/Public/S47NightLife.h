@@ -78,7 +78,7 @@ private:
 		bool bSeen = false;
 	};
 	// MOTHS-SAME-20261115: one of the pool of lamp swarms, and the lamp of which area it hangs at (-1: free)
-	struct FSwarm { TWeakObjectPtr<UNiagaraComponent> C; FString Area; int32 Lamp = -1; bool bOn = false; };
+	struct FSwarm { TWeakObjectPtr<UNiagaraComponent> C; FString Area; int32 Lamp = -1; bool bOn = false, bLogged = false; };
 	TArray<FSwarm> Swarms;
 	bool bNoSwarm = true, bSwarmSeen = false;
 	double SwarmQuiet = 0, SwarmPickT = 0;

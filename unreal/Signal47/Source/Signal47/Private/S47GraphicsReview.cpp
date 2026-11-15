@@ -28,6 +28,8 @@
 #include "RenderTimer.h"
 #include "DynamicRHI.h"
 #include "UnrealClient.h"
+#include "Camera/PlayerCameraManager.h"
+#include "GameFramework/PlayerController.h"
 #include "Components/SpotLightComponent.h"
 #include "Components/StaticMeshComponent.h"
 #include "Materials/MaterialInstanceDynamic.h"
@@ -42,7 +44,10 @@ enum class EState { World, RackOnline, RackDark, IndicatorsOnline, IndicatorsDar
  ExteriorOnline, ExteriorCut, ExteriorRestored };
 static bool ExteriorPowerState(EState State)
 { return State == EState::ExteriorOnline || State == EState::ExteriorCut || State == EState::ExteriorRestored; }
-struct FCamera { const TCHAR* Name; const TCHAR* Area; double X, Z, Yaw, Pitch; int32 Lab = -1; EState State = EState::World; };
+// Eye: metres above the floor (-1: the player's own). Drop > 0: a close-up of a lamp (LampX, LampH above the floor, LampZ): the lens
+// stands Drop metres under it, the yaw, pitch and eye height are worked out to look at it, and the shot waits longer for the moths.
+struct FCamera { const TCHAR* Name; const TCHAR* Area; double X, Z, Yaw, Pitch; int32 Lab = -1; EState State = EState::World;
+ double Eye = -1, LampX = 0, LampZ = 0, LampH = 0, Drop = 0; };
 static bool ReviewExteriorSources(AS47Web* W, const TCHAR* State, bool Online)
 {
  // Read the actual native emitters and lens material, not a computed desired feed.
@@ -85,6 +90,8 @@ static bool ReviewExteriorSources(AS47Web* W, const TCHAR* State, bool Online)
  return Pass;
 }
 static constexpr int32 WorldCameraCount = 20;
+// -S47GraphicsCam=<name>:<area>:<x>:<z>:<yaw deg>:<pitch deg>[:<eye m>]: the review's own cameras, after the built-in ones in the selection.
+struct FCustomCamera { FString Name, Area; double X = 0, Z = 0, Yaw = 0, Pitch = 0, Eye = -1; };
 // three.js metres, yaw and pitch in radians. Kept identical for baseline, candidate and PSO recording.
 static const FCamera Cameras[] = {
  { TEXT("control"), TEXT("saro"), 2.8, 3.5, 0.22, -0.10 },
@@ -168,8 +175,49 @@ static const FCamera Cameras[] = {
  { TEXT("sky-commute"), TEXT("road"), 8001.8, 2335, 0, 0.04 },
  { TEXT("sky-west"), TEXT("road"), 8001.8, 2335, 1.25, 0.10 },
  { TEXT("sky-up"), TEXT("road"), 8001.8, 2335, 0.35, 0.62 },
- { TEXT("sky-saro"), TEXT("saro"), 7, 19, 0.08, 0.16 }
+ { TEXT("sky-saro"), TEXT("saro"), 7, 19, 0.08, 0.16 },
+ // Moth close-ups (the lamp swarms of S47NightLife, pool within 45 m of the camera): the lens 0.9 m under the lamp, looking at it.
+ // moth-yard: SARO service yard, the cobra head of the post at (11.25, -6.0) turned to -x (S47StreetLamps Yard: arm root 4.18 m up,
+ // slipfitter 1.8 m out, emitter at +0.42 / -0.173) = (9.03, 4.457, -6.0); the camera 0.6 m south of it.
+ { TEXT("moth-yard"), TEXT("saro"), 9.03, -5.4, 0, 0, -1, EState::World, -1, 9.03, -6.0, 4.457, 0.9 },
+ // moth-gas: Caliche gas station, gasCanopyTubes at (7983.3441, 3.94, 2064.9075), the tubes' light at (6.406, 4.68, -9.907) in its model
+ // = (7989.75, 4.68 above the prop's floor, 2054.99); the camera 0.95 m west of the tube line's centre.
+ { TEXT("moth-gas"), TEXT("diner"), 7988.8, 2054.99, 0, 0, -1, EState::World, -1, 7989.75, 2054.99, 4.68, 0.9 }
 };
+static constexpr int32 BuiltInCount = int32(UE_ARRAY_COUNT(Cameras));
+// The review's own cameras from the command line: -S47GraphicsCam= may be repeated and each value may be a comma separated list.
+static bool ParseCustom(TArray<FCustomCamera>& Out)
+{
+ const TCHAR* Cmd = FCommandLine::Get();
+ const TCHAR* Key = TEXT("-S47GraphicsCam=");
+ TSet<FString> Areas; for (const FCamera& C : Cameras) Areas.Add(C.Area);
+ while ((Cmd = FCString::Stristr(Cmd, Key)) != nullptr)
+ {
+  FString Value; FParse::Value(Cmd, TEXT("S47GraphicsCam="), Value, false);
+  Cmd += FCString::Strlen(Key);
+  TArray<FString> Entries; Value.ParseIntoArray(Entries, TEXT(","));
+  for (const FString& E : Entries)
+  {
+   TArray<FString> P; E.ParseIntoArray(P, TEXT(":"), false);
+   FCustomCamera C;
+   bool bOk = P.Num() == 6 || P.Num() == 7;
+   for (int32 I = 2; bOk && I < P.Num(); ++I) bOk = P[I].IsNumeric();
+   if (bOk)
+   {
+    C.Name = P[0]; C.Area = P[1]; C.X = FCString::Atod(*P[2]); C.Z = FCString::Atod(*P[3]);
+    C.Yaw = FMath::DegreesToRadians(FCString::Atod(*P[4])); C.Pitch = FMath::DegreesToRadians(FCString::Atod(*P[5]));
+    if (P.Num() == 7) C.Eye = FCString::Atod(*P[6]);
+    bOk = !C.Name.IsEmpty() && Areas.Contains(C.Area) && (P.Num() == 6 || C.Eye > 0) && FMath::Abs(C.Pitch) < UE_DOUBLE_HALF_PI;
+    for (TCHAR Ch : C.Name) bOk &= FChar::IsAlnum(Ch) || Ch == TEXT('-') || Ch == TEXT('_');
+    for (const FCamera& B : Cameras) bOk &= C.Name != B.Name;
+    for (const FCustomCamera& O : Out) bOk &= C.Name != O.Name;
+   }
+   if (!bOk) { UE_LOG(LogTemp, Error, TEXT("S47: invalid/duplicate -S47GraphicsCam entry '%s' (name:area:x:z:yaw:pitch[:eye], degrees, known area)"), *E); return false; }
+   Out.Add(C);
+  }
+ }
+ return true;
+}
 void Tick(AS47Web* W, float)
 {
  FString Directory;
@@ -185,6 +233,7 @@ void Tick(AS47Web* W, float)
   FString Clock, Timeline;
   double ReviewClock = 0;
   TArray<int32> Selection;
+  TArray<FCustomCamera> Custom;
   TArray<float> MotelFeeds;
   float MotelScale = -1;
   TSharedPtr<SWidget> Title;
@@ -220,9 +269,10 @@ void Tick(AS47Web* W, float)
   FString Selected;
   if (!FParse::Value(FCommandLine::Get(), TEXT("S47GraphicsViews="), Selected, false))
    FParse::Value(FCommandLine::Get(), TEXT("S47GraphicsView="), Selected);
-  if (Selected.IsEmpty()) {
+  if (!ParseCustom(S.Custom)) { S.Done = true; return; }
+  if (Selected.IsEmpty() && S.Custom.IsEmpty()) {
    for (int32 I = 0; I < WorldCameraCount; ++I) S.Selection.Add(I);
-  } else {
+  } else if (!Selected.IsEmpty()) {
    TArray<FString> Names; Selected.ParseIntoArray(Names, TEXT(","));
    for (const FString& Name : Names) {
     int32 Found = INDEX_NONE;
@@ -234,6 +284,7 @@ void Tick(AS47Web* W, float)
     S.Selection.Add(Found);
    }
   }
+  for (int32 I = 0; I < S.Custom.Num(); ++I) S.Selection.Add(BuiltInCount + I);
   const FString Header = TEXT("view,clock,samples,sample_seconds,first_frame,last_frame,frame_sum_ms,mean_ms,p95_ms,game_ms,draw_ms,gpu_ms\n");
   if (!FFileHelper::SaveStringToFile(Header, *(Directory / TEXT("frames.csv")), FFileHelper::EEncodingOptions::ForceUTF8WithoutBOM)) {
    UE_LOG(LogTemp, Error, TEXT("S47: could not write graphics frames.csv")); S.Done = true; return;
@@ -265,15 +316,23 @@ void Tick(AS47Web* W, float)
   return;
  }
  const int32 Next = S.Selection[S.Slot];
- const FCamera& V = Cameras[Next];
+ FCamera CustomV;
+ if (Next >= BuiltInCount) {
+  const FCustomCamera& C = S.Custom[Next - BuiltInCount];
+  CustomV = FCamera{ *C.Name, *C.Area, C.X, C.Z, C.Yaw, C.Pitch }; CustomV.Eye = C.Eye;
+ }
+ const FCamera& V = Next >= BuiltInCount ? CustomV : Cameras[Next];
+ const bool bMoth = V.Drop > 0;
+ if (bMoth) Hold = FMath::Max(Hold, 10.f); // Niagara needs seconds to spawn the swarm after the area and camera are set
+ auto StateOf = [](int32 Index) { return Index >= 0 && Index < BuiltInCount ? Cameras[Index].State : EState::World; };
  const bool TerminalFront = FString(V.Name) == TEXT("terminal-online") || FString(V.Name) == TEXT("terminal-dark");
- M->Player->Eye = TerminalFront ? 1.0 : S.InitialEye;
+ M->Player->Eye = TerminalFront ? 1.0 : V.Eye > 0 ? V.Eye : S.InitialEye;
  const bool InCab = FString(V.Name) == TEXT("cab") || FString(V.Name) == TEXT("cab-controls") || FString(V.Name) == TEXT("cab-mirrors") || FString(V.Name) == TEXT("cab-right") || FString(V.Name) == TEXT("cab-seat") || V.State == EState::HeadlightsOff || V.State == EState::HeadlightsOn;
  if (Next != S.Step) {
-  if (S.Step >= 0 && ExteriorPowerState(Cameras[S.Step].State) && !ExteriorPowerState(V.State)
+  if (S.Step >= 0 && ExteriorPowerState(StateOf(S.Step)) && !ExteriorPowerState(V.State)
       && M->SaroNight && M->SaroNight->Power) M->SaroNight->Power->Restore();
   auto SaroPowerState = [](EState State) { return State == EState::RackOnline || State == EState::RackDark || State == EState::IndicatorsOnline || State == EState::IndicatorsDark; };
-  if (S.Step >= 0 && SaroPowerState(Cameras[S.Step].State) && !SaroPowerState(V.State)) {
+  if (S.Step >= 0 && SaroPowerState(StateOf(S.Step)) && !SaroPowerState(V.State)) {
    M->Story->bPowered = true; M->Story->Rx.bPowered = true; M->Story->Rx.Stage = 3; M->Story->PowerOut(false);
    W->SetLightsScale(1.f, 1.f); W->SetTubes(true); W->SetLever(true); W->SetLeds(true);
    for (int32 I = 0; I < 4; ++I) W->SetCrtPowered(I, true);
@@ -368,6 +427,12 @@ void Tick(AS47Web* W, float)
    M->Player->FloorY = Origin.Y + S47RoadTerrain::SurfaceY(V.X - Origin.X, V.Z - Origin.Z);
   }
   M->Player->Place(X, Z, Yaw); M->Player->Pitch = Pitch;
+  if (bMoth) {
+   // The lens Drop metres under the lamp's centre, looking straight at it.
+   M->Player->Eye = V.LampH - V.Drop;
+   const double Dx = V.LampX - X, Dz = V.LampZ - Z, Hor = FMath::Sqrt(Dx * Dx + Dz * Dz);
+   M->Player->Yaw = FMath::Atan2(-Dx, -Dz); M->Player->Pitch = FMath::Atan2(V.Drop, FMath::Max(Hor, .01));
+  }
  }
  const double Since = Now - S.CameraAt;
  const FString ShotPath = Directory / (FString(V.Name) + TEXT(".png"));
@@ -411,6 +476,15 @@ void Tick(AS47Web* W, float)
  const FVector ActualEye = S47Three::ToThree(M->Player->EyeUE());
  UE_LOG(LogTemp, Display, TEXT("S47: graphics actual pose %s area=%s floor=%.5f eyeThree=(%.5f,%.5f,%.5f)"),
   V.Name, V.Area, M->Player->FloorY, ActualEye.X, ActualEye.Y, ActualEye.Z);
+ {
+  // The camera the screenshot is taken with, not what was asked for.
+  FVector CamAt = FVector::ZeroVector; FRotator CamRot = FRotator::ZeroRotator;
+  if (const APlayerController* Pc = W->GetWorld() ? W->GetWorld()->GetFirstPlayerController() : nullptr)
+   if (Pc->PlayerCameraManager) { CamAt = Pc->PlayerCameraManager->GetCameraLocation(); CamRot = Pc->PlayerCameraManager->GetCameraRotation(); }
+  const FVector CamThree = S47Three::ToThree(CamAt);
+  UE_LOG(LogTemp, Display, TEXT("S47: graphics view %s area=%s camThree=(%.3f,%.3f,%.3f) eyeAboveFloor=%.3f yawDeg=%.2f pitchDeg=%.2f camRotUE(pitch=%.2f yaw=%.2f)"),
+   V.Name, V.Area, CamThree.X, CamThree.Y, CamThree.Z, M->Player->Eye, FMath::RadiansToDegrees(M->Player->Yaw), FMath::RadiansToDegrees(M->Player->Pitch), CamRot.Pitch, CamRot.Yaw);
+ }
  if (FString(V.Name).StartsWith(TEXT("street-"))) {
   const bool bWalkable = M->Player->Walkable(V.X, V.Z);
   const double EyeHeight = ActualEye.Y - M->Player->FloorY;

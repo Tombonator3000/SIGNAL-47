@@ -541,15 +541,16 @@ void FS47NightLife::SwarmsUpdate(double Dt, const FVector& Cam, bool bLow)
 			// the box hangs from just under a street lamp's bowl; round a porch light's bulb, a little above it
 			C->SetWorldLocation(S47Three::ToUE(L.W) + FVector(0, 0, L.bBig ? 0. : Ext.Z * .45));
 			C->SetVariableVec3(TEXT("User.Extent"), Ext);
-			S->Lamp = Li; S->Area = Here; S->bOn = false;
+			S->Lamp = Li; S->Area = Here; S->bOn = false; S->bLogged = false;
 		}
 	}
 	if (!Mo) return;
 
 	// each one by the canopy's rule, its lamp's glow for the tubes' light; on only while any come (SetOn under the canopy)
 	const S47Weather::FLive& Live = S47Weather::Live();
-	for (FSwarm& S : Swarms)
+	for (int32 Si = 0; Si < Swarms.Num(); ++Si)
 	{
+		FSwarm& S = Swarms[Si];
 		UNiagaraComponent* C = S.C.Get();
 		if (!C || S.Lamp < 0 || !Mo->Lamps.IsValidIndex(S.Lamp) || !Mo->K.IsValidIndex(S.Lamp)) continue;
 		FS47StationInsects::FIn In;
@@ -563,6 +564,12 @@ void FS47NightLife::SwarmsUpdate(double Dt, const FVector& Cam, bool bLow)
 		{
 			S.bOn = bNow;
 			if (bNow) C->Activate(true); else C->Deactivate();
+			if (bNow && !S.bLogged)
+			{
+				// one line per move of the swarm to a lamp, not per frame or per weather change
+				S.bLogged = true;
+				UE_LOG(LogS47Life2, Display, TEXT("S47: lamp swarm %d on at %.1f %.1f (%s), rate %.1f"), Si, Mo->Lamps[S.Lamp].W.X, Mo->Lamps[S.Lamp].W.Z, *S.Area, FS47StationInsects::InsectRate(In));
+			}
 		}
 		if (bNow) S47Moths::Drive(C, In, S47Moths::LampShare(Mo->Lamps[S.Lamp].bBig));
 	}
