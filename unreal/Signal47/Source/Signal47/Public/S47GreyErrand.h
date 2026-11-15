@@ -1,5 +1,6 @@
 #pragma once
 #include "CoreMinimal.h"
+#include "S47Json.h"
 
 class US47Main;
 class UPrimitiveComponent;
@@ -18,8 +19,9 @@ namespace S47Cast{struct FGround;}
 // faste regler»): the tier is "hint" so that they may come from 21:00, the decision's «de små grå ... kommer i tillegg».
 //
 // They leave something behind at one place they reached (prints by the pickup, at the garage door, the gate or an antenna's
-// base; small smudges low on a control-room window), there until noon, a find when the player looks at it. What they did is kept
-// for this run only (not saved): a reload in the morning has no prints.
+// base; small smudges low on a control-room window), there until noon, a find when the player looks at it. GREY-TRACES-20261115:
+// what they left is kept in the session's save ("greyTraces", optional: an older save has none and reads as before), so a Continue
+// in the morning has the prints, the find and the plaster cast's ground (CastGround) as they were; the round itself is not kept.
 //
 // Bodies: the same small Roswell body and clips as the glimpses and the site visits (S47KindBody::Roswell, the old one in its place
 // in a build without it); with neither, the round runs without bodies: the steps on the gravel, the touch on metal, the trace.
@@ -104,5 +106,22 @@ namespace S47GreyErrand
  // PLASTER-CAST-20261114 (S47PlasterCast.h): the prints left this night, while they are on the ground and drawn, as ground a cast can be
  // poured in: the clearest one in the sand, or (only dusty ones on the slab) the place itself, on concrete. Never the smudges on glass.
  SIGNAL47_API void CastGround(const US47Main* M,TArray<S47Cast::FGround>& Out);
+ // GREY-TRACES-20261115: what was left, as the session keeps it (FS47FreeformSession::GreyTraces): the place, the night, when it is
+ // gone (ClearAt, the game clock), whether it was found, and the way they went on from it (the prints' layout is drawn from these).
+ // The kind (prints in the dust, smudges on glass) follows from the place and is written too; a row whose kind and place disagree is
+ // not read. SaveTraces: null when there is none. LoadTraces: an absent or null object is none.
+ enum class ETraceKind : uint8 { Prints, Smudges };
+ struct FKeptTrace
+ {
+  int32 Night=0;
+  EPoi Where=EPoi::Car;
+  double ClearAt=0;
+  bool bFound=false;
+  FVector2D Away=FVector2D(1,0);
+  ETraceKind Kind() const{return Poi(Where).bWindow?ETraceKind::Smudges:ETraceKind::Prints;}
+ };
+ inline constexpr int32 MaxKeptTraces=4;
+ SIGNAL47_API S47J::FObj SaveTraces(const TArray<FKeptTrace>& In);
+ SIGNAL47_API TArray<FKeptTrace> LoadTraces(const S47J::FObj& Saved);
  SIGNAL47_API bool SelfTest(TArray<FString>& Lines);
 }

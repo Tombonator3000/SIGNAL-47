@@ -546,6 +546,15 @@ namespace S47GreyErrandLocal
   }
   T.bShown=true;
  }
+ // GREY-TRACES-20261115: into the session's list (one a night, the newest kept), and its bFound as it changes
+ void KeepTrace(FS47FreeformSession* F,const FTrace& T)
+ {
+  if(!F)return;
+  F->GreyTraces.RemoveAll([&T](const FKeptTrace& K){return K.Night==T.Night;});
+  FKeptTrace K;K.Night=T.Night;K.Where=T.Where;K.ClearAt=T.ClearAt;K.bFound=T.bFound;K.Away=T.Away;
+  F->GreyTraces.Add(K);
+  while(F->GreyTraces.Num()>MaxKeptTraces)F->GreyTraces.RemoveAt(0);
+ }
  void LayTrace(US47Main* M,FState& St,EPoi Where,int32 Night,double Clock)
  {
   if(St.bTraceLaid&&St.Trace.Night==Night)return;
@@ -555,7 +564,31 @@ namespace S47GreyErrandLocal
   const FPoi& P=Poi(Where);St.Trace.Away=FVector2D(1,0);
   for(int32 I=0;I<St.Walk.Stops.Num();++I)if(St.Walk.Stops[I].Poi==int32(Where)&&I+1<St.Walk.Stops.Num()){St.Trace.Away=St.Walk.Stops[I+1].At-FVector2D(P.X,P.Z);break;}
   St.bTraceLaid=true;
+  KeepTrace(Session(M),St.Trace);
   UE_LOG(LogS47GreyErrand,Display,TEXT("S47: grey errand: trace left at %s (night %d), there until %s"),P.Name,Night,*S47Script::PlayerClock(St.Trace.ClearAt));
+ }
+ // GREY-TRACES-20261115: the session's list is what is kept over a Continue. Each frame: what is gone by the clock leaves the list;
+ // a trace drawn here that the list does not have (another save loaded) is taken up; one the list has that is not drawn here (a
+ // Continue, or the game started again in this run) is laid again from its row, where it was and as it was, found or not.
+ bool SyncKept(US47Main* M,FState& St,FS47FreeformSession& F,double Clock)
+ {
+  F.GreyTraces.RemoveAll([Clock](const FKeptTrace& K){return !(Clock<K.ClearAt);});
+  const FKeptTrace* Now=nullptr;
+  for(const FKeptTrace& K:F.GreyTraces)if(!Now||K.Night>Now->Night)Now=&K;
+  if(St.bTraceLaid&&(!Now||Now->Night!=St.Trace.Night||Now->Where!=St.Trace.Where))
+  {
+   ShowTrace(M,St,false);St.Trace=FTrace();St.bTraceLaid=false;
+  }
+  if(!St.bTraceLaid&&Now)
+  {
+   St.Trace=FTrace();St.Trace.Night=Now->Night;St.Trace.Where=Now->Where;St.Trace.ClearAt=Now->ClearAt;St.Trace.bFound=Now->bFound;
+   St.Trace.Away=Now->Away.IsNearlyZero()?FVector2D(1,0):Now->Away;
+   St.bTraceLaid=true;
+   UE_LOG(LogS47GreyErrand,Display,TEXT("S47: grey errand: trace at %s (night %d) kept from the save, there until %s"),Poi(Now->Where).Name,Now->Night,*S47Script::PlayerClock(Now->ClearAt));
+   return true;
+  }
+  if(St.bTraceLaid&&Now&&Now->bFound)St.Trace.bFound=true;
+  return false;
  }
 
  void Finish(US47Main* M,FState& St,const TCHAR* Why)
@@ -798,6 +831,8 @@ void S47GreyErrand::Update(US47Main* M,double Dt)
  if(St.bRunning&&!St.Walk.bHold&&ShouldRun(false,true,false,Night,St.Plan.Night,DayLight(Clock))!=EKeep::Run){Finish(M,St,TEXT("its night is over"));}
  // Being taken: they are not there any more, at once.
  if(St.bRunning&&F->Taken&&F->Taken->Busy()){Finish(M,St,TEXT("being taken"));}
+ // GREY-TRACES-20261115: what the save keeps (S47GreyErrand.h)
+ SyncKept(M,St,*F,Clock);
  // The trace: there until noon, a find when it is looked at.
  if(St.bTraceLaid)
  {
@@ -813,7 +848,7 @@ void S47GreyErrand::Update(US47Main* M,double Dt)
     const bool bWin=Poi(St.Trace.Where).bWindow;
     if(D<(bWin?3.2:3.6)&&D>.1&&FVector::DotProduct(Cam.Forward,To/D)>.8&&(DayLight(Clock)||bLamp||bWin))
     {
-     St.Trace.bFound=true;
+     St.Trace.bFound=true;KeepTrace(F,St.Trace); // GREY-TRACES-20261115
      const FString Key=FString::Printf(TEXT("grey_errand_trace_d%d"),St.Trace.Night);
      if(!F->HasFinding(Key))
      {
@@ -920,6 +955,48 @@ void S47GreyErrand::Update(US47Main* M,double Dt)
  }
  if(bOver){Finish(M,St,St.Act==EAct::Round?TEXT("their round done"):St.Act==EAct::Flee?TEXT("they ran"):TEXT("they drew back"));return;}
  if(!St.bBodiless)StepBodies(M,St,Dt,Feet,St.Act==EAct::Watch,Cam,bBeam);
+}
+
+S47J::FObj S47GreyErrand::SaveTraces(const TArray<FKeptTrace>& In)
+{
+ if(In.IsEmpty())return nullptr;
+ const S47J::FObj O=S47J::New();
+ TArray<TSharedPtr<FJsonValue>> Rows;
+ for(const FKeptTrace& K:In)
+ {
+  const S47J::FObj R=S47J::New();
+  S47J::Set(R,TEXT("night"),K.Night);S47J::Set(R,TEXT("where"),Poi(K.Where).Name);
+  S47J::Set(R,TEXT("kind"),K.Kind()==ETraceKind::Smudges?TEXT("smudges"):TEXT("prints"));
+  S47J::Set(R,TEXT("until"),K.ClearAt);
+  if(K.bFound)S47J::Set(R,TEXT("found"),true);
+  S47J::Set(R,TEXT("ax"),K.Away.X);S47J::Set(R,TEXT("az"),K.Away.Y);
+  Rows.Add(MakeShared<FJsonValueObject>(R));
+ }
+ O->SetArrayField(TEXT("list"),Rows);
+ return O;
+}
+TArray<S47GreyErrand::FKeptTrace> S47GreyErrand::LoadTraces(const S47J::FObj& Saved)
+{
+ TArray<FKeptTrace> Out;
+ for(const TSharedPtr<FJsonValue>& V:S47J::Arr(Saved,TEXT("list")))
+ {
+  const TSharedPtr<FJsonObject>* RowPtr=nullptr;
+  if(!V.IsValid()||!V->TryGetObject(RowPtr)||!RowPtr)continue;
+  const S47J::FObj& R=*RowPtr;
+  const FString Where=S47J::Str(R,TEXT("where")),Kind=S47J::Str(R,TEXT("kind"));
+  int32 Found=-1;
+  for(int32 I=0;I<int32(EPoi::Num);++I)if(Where==Poi(EPoi(I)).Name){Found=I;break;}
+  if(Found<0)continue;
+  FKeptTrace K;K.Where=EPoi(Found);
+  if(Kind!=(K.Kind()==ETraceKind::Smudges?TEXT("smudges"):TEXT("prints")))continue;
+  K.Night=S47J::Int(R,TEXT("night"));K.ClearAt=S47J::Num(R,TEXT("until"));K.bFound=S47J::Bool(R,TEXT("found"));
+  K.Away=FVector2D(S47J::Num(R,TEXT("ax"),1),S47J::Num(R,TEXT("az"),0));
+  if(K.Night<1||!FMath::IsFinite(K.ClearAt)||K.ClearAt<=0||!FMath::IsFinite(K.Away.X)||!FMath::IsFinite(K.Away.Y))continue;
+  if(K.Away.IsNearlyZero())K.Away=FVector2D(1,0);
+  Out.Add(K);
+  if(Out.Num()>=MaxKeptTraces)break;
+ }
+ return Out;
 }
 
 bool S47GreyErrand::SelfTest(TArray<FString>& Lines)
@@ -1087,6 +1164,38 @@ bool S47GreyErrand::SelfTest(TArray<FString>& Lines)
   Check(Heel.A>200&&Mid.A>200&&LeftToe.A>200&&Between.A<120&&Off.A<10&&Heel.R<230&&Heel.R>120&&Ball.R<=Heel.R+40,
    FString::Printf(TEXT("a print: heel %d, toes %d and %d, none between them (%d) or off the side (%d), a hollow a shade dark (%d), not black"),Heel.A,Mid.A,LeftToe.A,Between.A,Off.A,Heel.R));
   Check(Ahead.A>20&&Ahead.R>Heel.R,FString::Printf(TEXT("sand pushed up ahead of the toes, lighter than the hollow (alpha %d, shade %d)"),Ahead.A,Ahead.R));
+ }
+ // GREY-TRACES-20261115: what they left survives a Continue (the session's save), an older save has none, and it is laid again
+ {
+  const double Night3=2*86400.;
+  FS47FreeformSession S(nullptr);S.Begin(nullptr);
+  FKeptTrace A;A.Night=3;A.Where=EPoi::Car;A.ClearAt=Night3+86400.+12*3600.;A.bFound=true;A.Away=FVector2D(.6,-.8);
+  FKeptTrace B;B.Night=2;B.Where=EPoi::WindowEast;B.ClearAt=Night3+12*3600.;
+  S.GreyTraces={B,A};
+  const FString Text=S47J::Write(S.Save());
+  FS47FreeformSession Back(nullptr);Back.Begin(S47J::Read(Text));
+  FS47FreeformSession Fresh(nullptr);Fresh.Begin(nullptr);
+  const bool bBack=Back.GreyTraces.Num()==2&&Back.GreyTraces[1].Where==EPoi::Car&&Back.GreyTraces[1].Night==3&&Back.GreyTraces[1].bFound
+   &&FMath::IsNearlyEqual(Back.GreyTraces[1].ClearAt,A.ClearAt)&&Back.GreyTraces[1].Away.Equals(A.Away,1e-6)
+   &&Back.GreyTraces[0].Kind()==ETraceKind::Smudges&&!Back.GreyTraces[0].bFound&&Text.Contains(TEXT("\"smudges\""))&&Text.Contains(TEXT("\"prints\""));
+  const bool bOld=Fresh.GreyTraces.IsEmpty()&&!Fresh.Save()->HasField(TEXT("greyTraces"));
+  // an older save with no key reads as before (none), and a row that says smudges by the pickup is not read
+  S47J::FObj Old=S47J::Read(Text);Old->RemoveField(TEXT("greyTraces"));
+  FS47FreeformSession FromOld(nullptr);FromOld.Begin(Old);
+  const S47J::FObj Bad=SaveTraces({A});
+  TSharedPtr<FJsonObject> BadRow=Bad->GetArrayField(TEXT("list"))[0]->AsObject();BadRow->SetStringField(TEXT("kind"),TEXT("smudges"));
+  Check(bBack&&bOld&&FromOld.GreyTraces.IsEmpty()&&LoadTraces(Bad).IsEmpty()&&LoadTraces(nullptr).IsEmpty()&&SaveTraces({})==nullptr,
+   TEXT("the traces left (place, night, until when, found, the way on, prints or smudges) survive a Continue; an older save without them reads as before"));
+  // Laid again after the Continue: the newest that is not gone yet, as it was; at noon it goes from the list; another save's trace is put away
+  FState St;St.Seed=1;
+  const double Morning=Night3+86400.+9*3600.;
+  const bool bLaid=SyncKept(nullptr,St,Back,Morning)&&St.bTraceLaid&&St.Trace.Where==EPoi::Car&&St.Trace.Night==3&&St.Trace.bFound&&St.Trace.Away.Equals(A.Away,1e-6)
+   &&Back.GreyTraces.Num()==1&&!SyncKept(nullptr,St,Back,Morning)&&St.bTraceLaid;
+  const bool bNoon=!SyncKept(nullptr,St,Back,A.ClearAt)&&Back.GreyTraces.IsEmpty()&&!St.bTraceLaid;
+  FState St2;St2.bTraceLaid=true;St2.Trace.Night=5;St2.Trace.Where=EPoi::Garage;
+  const bool bOther=!SyncKept(nullptr,St2,Fresh,Night3)&&!St2.bTraceLaid;
+  Check(bLaid&&bNoon&&bOther,TEXT("after a Continue the trace is laid again where it was (found or not) until noon, and another save's is put away"));
+  S.Stop();Back.Stop();Fresh.Stop();FromOld.Stop();
  }
  return OK;
 }
