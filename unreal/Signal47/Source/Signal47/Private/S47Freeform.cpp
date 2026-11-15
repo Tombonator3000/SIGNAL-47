@@ -70,6 +70,7 @@
 #include "S47TonightNote.h"
 #include "S47CaseFieldTests.h"
 #include "S47Main.h"
+#include "S47HighwayUfo.h"
 #include "S47Night.h"
 #include "S47Flashlight.h"
 #include "S47Album.h"
@@ -461,7 +462,7 @@ void FS47FreeformSession::Stop()
  // UObject purge may destroy the scene before this plain C++ session is released.
  const bool bCanRestore=!IsEngineExitRequested()&&!IsGarbageCollecting()&&IsValid(M)&&!M->HasAnyFlags(RF_BeginDestroyed|RF_FinishDestroyed)&&IsValid(M->Story)&&IsValid(M->Web);
  if(bCanRestore&&bPowerApplied&&!bLastPower)M->Story->ApplyFeederPower(false);
- bPowerApplied=false;
+ bPowerApplied=false;bLightsBackOwed=false;
  if(CaseField)CaseField->Stop();
  StopSopCard();StopTelex();
  if(Director)Director->Stop();if(AudioDesk)AudioDesk->Stop();if(Decor)Decor->Stop();if(IndoorDread)IndoorDread->Stop();if(Taken)Taken->Stop();if(Aftermath)Aftermath->Stop();if(Deputy)Deputy->Stop();if(Gear)Gear->Stop();if(Places)Places->Stop();if(Balloon)Balloon->Stop();if(Predecessor)Predecessor->Stop();if(TruckLamp)TruckLamp->Stop();if(YardAlarm)YardAlarm->Stop();if(TripCamera)TripCamera->Stop();if(RoadCar)RoadCar->Stop();if(FarmSite)FarmSite->Stop();if(FarmNight)FarmNight->Stop();if(HouseDoors)HouseDoors->Stop();if(Field)Field->Stop();
@@ -526,12 +527,15 @@ void FS47FreeformSession::StepSky(double Dt)
  const bool bIn=bAtSaro&&S47SaroSave::InStation(M);
  const bool Backup=Field&&Field->HasBackupPower();
  auto Tell=[&](const TCHAR* Text,float Seconds){if(bAtSaro&&M->UI)M->UI->Toast(Text,Seconds);};
- auto DipOver=[&]{if(SkyDip>0&&M->Web){M->Web->SetLightsScale(1.f,1.f);M->Web->SetTubes(true);}SkyDip=0;};
+ // POWER-RESTORE-20261115 (Tom d74: «taklys på SARO ikke på likevel»): a dip that runs out by itself is over too. It used to be
+ // left at a quarter with the tubes off (SkyDip already <= 0 when DipOver looked), and the mains' cut kept that as the room's state.
+ auto EndDip=[&]{if(M->Web){M->Web->SetLightsScale(1.f,1.f);M->Web->SetTubes(true);}SkyDip=0;};
+ auto DipOver=[&]{if(SkyDip>0)EndDip();SkyDip=0;};
  if(bPowerFault){DipOver();SkySag=SkyOut=0;return;} // an ordinary feeder fault on top of it: that one is the operator's to mend
  if(SkySag>0)
  {
   SkySag-=Dt;
-  if(SkyDip>0){SkyDip-=Dt;if(SkyDip<=0)DipOver();}
+  if(SkyDip>0){SkyDip-=Dt;if(SkyDip<=0)EndDip();}
   else if(!Backup&&SkySag>1.2&&(SkyDipAt-=Dt)<=0&&M->Web&&!(M->SaroNight&&M->SaroNight->Power&&M->SaroNight->Power->Out()))
   {
    // The room sags for a moment, as Story's dip after the relay does (AS47Story::LightsDip); the switches' own state is untouched.
@@ -806,7 +810,8 @@ void FS47FreeformSession::Step(double Dt)
  {
   SetPowerFault(false);
   const bool bHere=M->Web->Area()==TEXT("saro");
-  if(bHere&&M->UI)M->UI->Toast(TEXT("The county line crew has been out to the feeder. Relays clatter through the rack and the tubes strike: the mains are back."),8);
+  if(bHere&&M->UI)M->UI->Toast(Field&&Field->GeneratorRunning()?TEXT("The county line crew has been out to the feeder. Relays clatter through the rack: the mains are back. The standby generator is still running on its tank; stop it behind the control room.")
+   :TEXT("The county line crew has been out to the feeder. Relays clatter through the rack and the tubes strike: the mains are back."),8);
   UE_LOG(LogTemp,Display,TEXT("S47: sky cut: the county line crew restored the feeder"));
  }
  const bool Powered=HasPower();
@@ -827,8 +832,14 @@ void FS47FreeformSession::Step(double Dt)
    M->Web->PointDish(I,Targets[I].X,Targets[I].Y,Local||bCrossRunning?2.2:9.,true);
   }
   if(bPowerApplied&&!bLastPower&&Powered)S47FreeformTerminal::PowerOn(); // D45-20261110: the sets come on with the supply (not on load, not on sitting down)
+  bLightsBackOwed=bPowerApplied&&!bLastPower&&Powered; // POWER-RESTORE-20261115: said at the station, now or when the player is next inside
   M->Story->Rx.bPowered=Powered;bPowerApplied=true;bLastPower=Powered;
   if(!Powered&&TerminalOnGlass()&&M->UI)M->UI->Close();
+ }
+ if(bLightsBackOwed&&(!Powered||(!Held()&&S47SaroSave::InStation(M))))
+ {
+  if(Powered&&M->UI)M->UI->Thought(TEXT("Lights. Finally."),3.5f);
+  bLightsBackOwed=false;
  }
  M->Web->SetWorkMotionPaused(ArrayMotionHeld());
  if(!Held())
@@ -5554,6 +5565,7 @@ TArray<FS47Task> FS47FreeformSession::Tasks()const
  if(Field&&ServiceGuide!=1)NoteChore(Result,TEXT("relay"),Field->HasArrayFault()?Field->ServiceDishId()+TEXT(" / Diagnose at the status PC, replace the relay and run the local out-and-back test."):FString(),FString());
  for(int32 Line=0;Line<FS47FreeformCases::CaseCount;++Line)if(const FString Step=CaseStep(Line).Task;!Step.IsEmpty())Result.Add({Step,false}); // CASES-OPS-20261109
  if(Director)for(const TPair<FString,bool>& Trail:Director->MysteryTrailRows())Result.Add({Trail.Key,Trail.Value}); // PT-NOTEBOOK-20261109: ticked off, not dropped
+ if(M&&M->HighwayUfo){FString Row;bool bLooked=false;if(M->HighwayUfo->LookRow(Clock(),Row,bLooked))Result.Add({Row,bLooked});} // SHERIFF-AFTER-20261115: where the patrol sat, until noon
  for(const FDaleAsk& Ask:DaleAskList)if(Ask.Night==NightOf(Clock()))Result.Add({Ask.Row,Ask.bDone}); // TASKS-TEN-20261113 (change 7): ticked off once done, gone at 08:00
  // LOOP-NIGHT-WATCH-20261113: in the night the night's cards first, the station goal after them (NightBeforeGoal)
  // TASKS-TEN-20261113 (change 3): a goal that only waits for daylight is no task at night (it is the half-line after the night's last line)

@@ -875,8 +875,24 @@ bool US47WorldLife::SelfTest(TArray<FString>& Lines)
 	Check(EveningSky.Daylight() > 0 && EveningSky.Daylight() < 0.1 && EveningSky.StarDimming() > 0.9 && EveningSky.StarDimming() < 1 && EveningSky.Sun == 0 && EveningSky.SunDir.Y < 0,
 		TEXT("evening sky: civil twilight keeps stars nearly fully dimmed with sun below western horizon"));
 	EveningSky.SetClock(19 * 3600);
-	Check(EveningSky.StarDimming() > 0 && EveningSky.StarDimming() < 0.3,
-		TEXT("evening sky: stars fade in after civil twilight before full night at 19:07"));
+	Check(EveningSky.StarDimming() > 0.9 && EveningSky.StarDimming() < 1,
+		TEXT("evening sky: stars still nearly gone at 19:00, the sun only 6 degrees below the horizon"));
+	EveningSky.SetClock(20 * 3600);
+	Check(EveningSky.StarDimming() == 0, TEXT("evening sky: full stars by 20:00 (Tom, 15 November)"));
+	EveningSky.SetClock(19 * 3600 + 30 * 60);
+	Check(EveningSky.StarDimming() > 0.3 && EveningSky.StarDimming() < 0.7, TEXT("evening sky: half the stars out at 19:30"));
+	EveningSky.SetClock(21 * 3600 + 30 * 60);
+	Check(EveningSky.StarDimming() == 0,
+		TEXT("evening sky: full star night once the sun is 18 degrees down"));
+	{
+		// SELFTEST-STARS-20261115: star strength by sun height, falling to nothing by day
+		const double S18 = FS47Sky::StarStrengthAtSunElev(-18), S8 = FS47Sky::StarStrengthAtSunElev(-8), S3 = FS47Sky::StarStrengthAtSunElev(-3), P5 = FS47Sky::StarStrengthAtSunElev(5);
+		UE_LOG(LogTemp, Display, TEXT("S47: star strength by sun height: -18 %.3f, -8 %.3f, -3 %.3f, +5 %.3f"), S18, S8, S3, P5);
+		Check(S18 == 1 && S18 > S8 && S8 > S3 && S3 >= 0 && S3 < 0.01 && P5 == 0 && FS47Sky::StarStrengthAtSunElev(-12) < 0.5,
+			TEXT("stars by sun height: -18 whole, then falling through -8 and -3, none at +5"));
+		FS47Sky DawnSky; DawnSky.SetClock(5 * 3600 + 15 * 60);
+		Check(DawnSky.StarDimming() > 0.99, TEXT("dawn 05:15, the sun below the horizon but the sky bright: the stars are gone"));
+	}
 	EveningSky.SetClock(24 * 3600);
 	const FVector MidnightSun = EveningSky.SunDir;
 	EveningSky.SetClock(0);

@@ -232,6 +232,12 @@ void FS47SaroRooms::Step(double Dt)
  if (bOff || !M || !M->Web || !M->Web->IsLoaded()) return;
  AS47Web* W = M->Web.Get();
  if (State->Web.Get() != W) { State->Reset(); State->Web = W; }
+ // OPS-CHAIR-20261115: the west workstation's chair collider was a 56 cm square (almost touching the desk's) round a seat
+ // 50 cm wide; it follows the seat now (about 44 cm), so the walker slides past it. The chair is still solid.
+ for (FS47Rect& C : W->CollidersMutable(TEXT("saro")))
+  if (FMath::IsNearlyEqual(C.MinX, -5.13, .005) && FMath::IsNearlyEqual(C.MaxX, -4.57, .005) &&
+      FMath::IsNearlyEqual(C.MinZ, 2.27, .005) && FMath::IsNearlyEqual(C.MaxZ, 2.83, .005))
+  { C.MinX = -5.07; C.MaxX = -4.63; C.MinZ = 2.33; C.MaxZ = 2.77; C.Id = TEXT("ops:chairFoot"); }
  State->RetryWait -= FMath::Max(0., Dt);
  if (State->RetryWait <= 0) { TryBuild(); State->RetryWait = 1.; }
  const FS47Obj AnnexInterior = W->Obj(TEXT("annex.interior"));

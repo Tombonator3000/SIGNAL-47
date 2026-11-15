@@ -1885,7 +1885,7 @@ void FS47Happenings::CastGround(TArray<S47Cast::FGround>& Out) const
  const double Clock=M->Freeform->Clock();
  for(const FSite& S:Sites)
  {
-  if(S.bDone||(S.Until>0&&Clock>=S.Until))continue;
+  if(!S47HoofPrints::Live(S.bDone,S.Until,Clock))continue; // HOOF-PRINTS-20261115: the same test as the prints drawn (PlaceSites)
   FVector At;if(!WorldOf(S.X,S.Z,At))continue;
   const FQuat Turn=S47Three::Euler(0,S.Yaw,0);
   S47Cast::FGround G;G.Night=S.Night;G.Until=S.Until>0?S.Until:-1;G.Place=S.Title;
@@ -1909,7 +1909,9 @@ void FS47Happenings::CastGround(TArray<S47Cast::FGround>& Out) const
   else if(S.Kind==TEXT("cattle"))
   {
    // their hoof prints in the trampled ground just outside the ring of cows (CattleParts stand at about 4.6 m; the prints have no prop)
-   G.Ref=FString::Printf(TEXT("cattle_ring_d%d"),S.Night);G.Kind=TEXT("cattle_ring");G.Shape=S47Cast::EShape::Hoof;G.At=At+Turn.RotateVector(FVector(6.2,0,1.3));
+   G.Ref=FString::Printf(TEXT("cattle_ring_d%d"),S.Night);G.Kind=TEXT("cattle_ring");G.Shape=S47Cast::EShape::Hoof;
+   // HOOF-PRINTS-20261115: drawn there now (CattleHoofAt, PlaceSites); on hard ground there is no print to pour into
+   CattleHoofAt(S,At,G.At,G.bHard);
   }
   else continue;
   Out.Add(G);
@@ -1983,6 +1985,20 @@ void FS47Happenings::HideAll()
 {
  if(!M||!IsValid(M->Web.Get()))return;
  for(const auto& P:Props)if(P){P->bShown=true;ShowProp(*P,false);}
+ Hooves.Hide(); // HOOF-PRINTS-20261115
+}
+// HOOF-PRINTS-20261115: where the cattle ring's hoof prints are (just outside the ring of cows, CattleParts stand at about 4.6 m),
+// on the ground there once it can be measured, and whether that is hard ground (the highway, SARO's own, the town's streets)
+bool FS47Happenings::CattleHoofAt(const FSite& S,const FVector& At,FVector& Out,bool& bHard) const
+{
+ Out=At+S47Three::Euler(0,S.Yaw,0).RotateVector(FVector(6.2,0,1.3));
+ if(M&&M->Player&&M->Player->Floor&&FVector2D::Distance(FVector2D(Out.X,Out.Z),FVector2D(M->Player->Pos.X,M->Player->Pos.Z))<350)
+ {
+  const double Fl=M->Player->Floor(Out.X,Out.Z);
+  if(FMath::IsFinite(Fl))Out.Y=Fl;
+ }
+ bHard=S47HoofPrints::OnHard(S.X,S.Z)||(M&&M->Web&&M->Web->Area()==TEXT("diner")&&M->TownLayer&&M->TownLayer->Town&&M->TownLayer->Town->InTown(Out.X,Out.Z));
+ return true;
 }
 
 // ---------------------------------------------------------------- the night
@@ -3140,6 +3156,7 @@ void FS47Happenings::PlaceSites()
  // LAND-PLACES-FIXES-20261114: a ring laid round the cairn is where the cairn stands today, if it has drifted since. (This writes the
  // site's own X and Z, which are saved: idempotent, and only the values change in the save, not its fields.)
  for(FSite& S:Sites)if(S.Kind==TEXT("cairnring"))S47LandPlaceFixes::Follow(M,S.Place,S.X,S.Z);
+ bool bHooves=false; // HOOF-PRINTS-20261115
  for(const FSite& S:Sites)
  {
   FVector At;if(!WorldOf(S.X,S.Z,At))continue;
@@ -3188,7 +3205,17 @@ void FS47Happenings::PlaceSites()
    const double Hot=S47Hap::EmberHeat(After);
    if(Hot>.02&&Away<250)if(FProp* Em=Prop(TEXT("embers"))){PoseProp(*Em,At,S.Yaw,Tilt);ShowProp(*Em,true);Want.Add(TEXT("embers"));StepEmbers(*Em,Hot,S47Hap::SmokeOf(After));}
   }
-  else if(S.Kind==TEXT("cattle"))Show(TEXT("cattle"),At,S.Yaw);
+  else if(S.Kind==TEXT("cattle"))
+  {
+   Show(TEXT("cattle"),At,S.Yaw);
+   // HOOF-PRINTS-20261115: their hoof prints where the cast hook points, while it is live and not on hard ground
+   FVector Hoof;bool bHard=false;CattleHoofAt(S,At,Hoof,bHard);
+   if(S47HoofPrints::Drawn(S.Kind,S.bDone,S.Until,M->Freeform->Clock(),bHard)&&M->Web)
+   {
+    Hooves.Show(M->Web.Get(),FString::Printf(TEXT("cattle_%d_%d"),S.Night,S.Serial),Hoof,S.Yaw,S.Night*131+S.Serial,M->Player->Floor,Away<300);
+    bHooves=true;
+   }
+  }
   else if(S.Kind==TEXT("carcass"))Show(TEXT("deadcow"),At,S.Yaw);
   else if(S.Kind==TEXT("missing"))Show(TEXT("pickup"),At,S.Yaw);
   else if(S.Kind==TEXT("tracks"))Show(TEXT("tracks"),At,S.Yaw);
@@ -3237,6 +3264,7 @@ void FS47Happenings::PlaceSites()
    }
   }
  }
+ if(!bHooves)Hooves.Hide(); // HOOF-PRINTS-20261115
  for(const TCHAR* K:{TEXT("ring"),TEXT("embers"),TEXT("cattle"),TEXT("rig"),TEXT("driver"),TEXT("handset"),TEXT("rv"),TEXT("litwin"),TEXT("cinemalight"),TEXT("deadcow"),TEXT("pickup"),TEXT("tracks"),TEXT("roadtracks_low"),TEXT("roadtracks_tall"),TEXT("bigmark_column"),TEXT("bigmark_fall"),TEXT("bigmark_rise"),TEXT("cairnring"),TEXT("deadbirds")})if(!Want.Contains(K))if(FProp* P=FindProp(K))ShowProp(*P,false);
 }
 // D45-20261110: a ring's coals now (Hot, S47Hap::EmberHeat): each material's glow at that heat, flickering slowly and out of step with the
