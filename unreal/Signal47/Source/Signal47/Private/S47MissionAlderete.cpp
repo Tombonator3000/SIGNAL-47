@@ -184,7 +184,7 @@ FS47Missions::~FS47Missions(){}
 
 void FS47Missions::Begin(const S47J::FObj& Saved)
 {
- St.Load(Saved,Def());bOn=true;Miss.Empty();SeriesNo=0;Vantaged=-1;LastWait=-1;bReacted=bPhotoThisScene=bVoiced=bSwept=bToldWindow=false;bStepped[0]=bStepped[1]=false;
+ St.Load(Saved,Def());bOn=true;bReportArmed=false;Miss.Empty();SeriesNo=0;Vantaged=-1;LastWait=-1;bReacted=bPhotoThisScene=bVoiced=bSwept=bToldWindow=false;bStepped[0]=bStepped[1]=false;
  for(double& S:Show)S=0;
 }
 void FS47Missions::Stop()
@@ -399,7 +399,8 @@ double FS47Missions::LightShow() const{return FMath::Max(FMath::Max(Show[0],Show
 // ---------------------------------------------------------------- the report
 void FS47Missions::Report()
 {
- if(!InSaroRoom()||!St.Active.IsEmpty())return;
+ if(!InSaroRoom()){bReportArmed=true;return;} // MISSION-LOAD-20261116: coming back in files it; being loaded in does not
+ if(!bReportArmed||!St.Active.IsEmpty())return;
  if(St.Phase!=TEXT("barn")&&St.Phase!=TEXT("report")&&St.Phase!=TEXT("retry"))return;
  const FS47MissionEvidence* P=St.Find(TEXT("photo"));
  bool bOriginal=false;
