@@ -422,7 +422,11 @@ void AS47Walker::Tick(float DeltaSeconds)
 		// Player.update
 		const double Sp = Speed * (bRun && !bCrouch ? 1.0 + 0.6 * FMath::Clamp(RunScale, 0.0, 1.0) : 1.0) * MoveScale * TiredWalk * FMath::Lerp(1.0, S47Sneak::Pace, CrouchK);
 		const double S = FMath::Sin(Yaw), C = FMath::Cos(Yaw);
-		const double Vx = (Mx * C + Mz * S) * Sp * Dt, Vz = (-Mx * S + Mz * C) * Sp * Dt;
+		// FARM-V2-JUMP-20261115: the step is taken over at most a tenth of a second. The frame after a hitch (a screenshot,
+		// streaming, a GC) carries the whole stall in DeltaSeconds, and Speed x Dt moved the player 0.76 m in one picture in
+		// Alderete's stue; below 10 fps the walk slows down instead of jumping.
+		const double MoveDt = FMath::Min(Dt, 0.1);
+		const double Vx = (Mx * C + Mz * S) * Sp * MoveDt, Vz = (-Mx * S + Mz * C) * Sp * MoveDt;
 		const FVector Before = Pos;
 		MoveBy(Vx,Vz);
 		const double Moved = FMath::Sqrt(FMath::Square(Pos.X - Before.X) + FMath::Square(Pos.Z - Before.Z));
