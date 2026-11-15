@@ -83,6 +83,9 @@ private:
  int32 SeriesNo=0,Vantaged=-1,LastWait=-1;
  double Show[4]={0,0,0,0};
  bool bReacted=false,bPhotoThisScene=false,bVoiced=false,bStepped[2]={false,false},bSwept=false,bToldWindow=false;
+ // MISSION-LOAD-20261116: the report is filed when the player comes back into SARO's room, not where a load or a start puts them: armed
+ // once the player has been outside the room since Begin (a save made at the barn loads at SARO, and must not file the report by itself).
+ bool bReportArmed=false;
  FS47MissionFacts Facts(bool bWithGate);
  bool RoadPos(FVector2D& Out) const;
  bool Near(const FString& Anchor,double Radius) const;
