@@ -29,6 +29,11 @@ namespace S47Score
 	inline const TCHAR* const IntroDriveId = TEXT("signal47_intro_drive");
 	inline const TCHAR* const IntroDriveFile = TEXT("music/signal47_intro_drive.mp3");
 	inline const TCHAR* const IntroDriveRadioFile = TEXT("radio/signal47_intro_drive.mp3");
+	// MUSIC-SNEAK (Tom 15 November): the pool for keeping low where something may be, and its two pieces (both optional)
+	inline const TCHAR* const SneakCue = TEXT("sneak");
+	inline const TCHAR* const SneakStill = TEXT("stilleBakLaven");  // holding one's breath
+	inline const TCHAR* const SneakNear = TEXT("noeVedVindmolla");  // something is near: picked while something is heard
+
 	// WebName as FS47MediaSource::Open takes it (music/<file>.mp3, radio/<file>.mp3): its staged recording is on this machine.
 	SIGNAL47_API bool MediaPresent(const FString& WebName);
 	SIGNAL47_API FString MediaOr(const FString& WebName, const FString& Fallback);
@@ -76,6 +81,11 @@ public:
 	// D45-20261110: in Freeform the take's flood and lift hold the score; only the ground and the light are heard then.
 	// Stage is FS47Taken::EStage as a number.
 	static bool TakenHolds(bool bFree, int32 Stage);
+	// MUSIC-SNEAK: where keeping low (AS47Walker::Sneak() 0.5 or more) asks for the sneak pool. Hour 0 to 24; bHeard: the set
+	// hears something coming (the eerie mood). Seconds low before it comes in, and up before it goes, with the cue's own wait.
+	static bool SneakPlace(bool bDriving, const FString& Area, const FString& Space, bool bAtMotel, double Hour, bool bHeard);
+	static constexpr double SneakIn = 3.0, SneakOut = 6.0;
+	TFunction<double()> LowNow; // the self-test's stand-in for the player's lowness; unset: M->Player->Sneak()
 	struct FHeldHooks
 	{
 		TFunction<bool()> RoadsideSilent, MotelTvHeard, AbductionBusy, RecWalkBusy;
@@ -128,7 +138,7 @@ private:
 	double RequestedSeverity = 0, CandidateSince = 0, PendingAt = 0;
 	double ActionUntil = 0, RecoveryUntil = 0, OutgoingUntil = 0, RampUntil = 0, TargetGain = 0;
 	double PauseAt = 0, PausedRampLeft = 0, PausedOutgoingLeft = 0, FadeQuiet = 4;
-	bool bRecovering = false, bPaused = false, bHeldNow = false;
+	bool bRecovering = false, bPaused = false, bHeldNow = false, bSneakNear = false;
 	uint64 Generation = 0;
 	double Rest = 0, T = 0;
 	TMap<FString, double> Last;
