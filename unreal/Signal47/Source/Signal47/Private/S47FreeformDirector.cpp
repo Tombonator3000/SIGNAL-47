@@ -52,6 +52,7 @@
 #include "S47Marginalia.h"
 #include "S47ScriptPlayer.h"
 #include "S47Fx.h"
+#include "S47MissionAlderete.h"
 #include "NiagaraComponent.h"
 #include "Components/StaticMeshComponent.h"
 #include "Components/PointLightComponent.h"
@@ -333,7 +334,7 @@ struct FS47FreeformDirector::FEffects
   if(M->FieldCamera)
   {
    const TWeakPtr<uint8> Alive=Life;
-   M->FieldCamera->OnExposure=[this,Alive](bool bOn){if(!Alive.IsValid())return;for(const auto& W:OrbFilm)if(auto* C=W.Get())C->SetRenderInMainPass(bOn);if(bLowRig)for(UStaticMeshComponent* C:LowMeshes())C->SetRenderInMainPass(bOn);};
+   M->FieldCamera->OnExposure=[this,Alive](bool bOn){if(!Alive.IsValid())return;for(const auto& W:OrbFilm)if(auto* C=W.Get())C->SetRenderInMainPass(bOn);if(bLowRig)for(UStaticMeshComponent* C:LowMeshes())C->SetRenderInMainPass(bOn);if(M&&M->Freeform&&M->Freeform->Director)M->Freeform->Director->MissionExposure(bOn);};
   }
   auto Register=[&](UStaticMeshComponent* C,const TCHAR* Name,const TCHAR* Id,FS47Obj& Obj)
   {
@@ -438,13 +439,13 @@ struct FS47FreeformDirector::FEffects
  }
 };
 
-FS47FreeformDirector::FS47FreeformDirector(US47Main* Main):Effects(MakeUnique<FEffects>()),M(Main){Effects->M=Main;Random.Initialize(4701986);}
+FS47FreeformDirector::FS47FreeformDirector(US47Main* Main):Effects(MakeUnique<FEffects>()),Missions(MakeUnique<FS47Missions>(Main)),M(Main){Effects->M=Main;Random.Initialize(4701986);}
 FS47FreeformDirector::~FS47FreeformDirector(){Stop();}
 // EVIDENCE-DOSSIER-20261113: a photograph's title never says what the thing is (below, by the table of what is strange enough to pay).
 namespace { FString StrangeTitleOf(const FString& G); }
 void FS47FreeformDirector::Begin(const S47J::FObj& O)
 {
- Stop();DuskOrb.Begin(S47J::Obj(O,TEXT("duskOrb")));bCarLight=bCarTaken=false;CarStage=0;CarLightClock=-1;bForcedEvent=bOwedArray=bOwedFeeder=false;SkyLeft=0;ReactiveRoom.Empty();ReactiveSerial=0;ReactiveAge=ReactiveOffClock=ReactiveOnClock=0;bReactiveLeft=bReactiveApplied=bReactiveInspected=false;bEnabled=true;bEffectsApplied=false;bEveningTold=false;Event.Empty();PhotoId.Empty();PlaceId.Empty();NextPlace.Empty();bTracePlaced=false;Scene=TEXT("saro");DangerNight=DangerCount=SlotNight=PeekNight=0;PointNight=PointCount=0;Stage=Variant=SeenDay=MinorLeft=MinorBudget=InvestLeft=ThreatRollDay=MajorRollDay=LastThreatDay=0;LastMajorDay=-3;
+ Stop();if(Missions)Missions->Begin(S47J::Obj(O,TEXT("missions"))); // MISSION-ALDERETE-20261115DuskOrb.Begin(S47J::Obj(O,TEXT("duskOrb")));bCarLight=bCarTaken=false;CarStage=0;CarLightClock=-1;bForcedEvent=bOwedArray=bOwedFeeder=false;SkyLeft=0;ReactiveRoom.Empty();ReactiveSerial=0;ReactiveAge=ReactiveOffClock=ReactiveOnClock=0;bReactiveLeft=bReactiveApplied=bReactiveInspected=false;bEnabled=true;bEffectsApplied=false;bEveningTold=false;Event.Empty();PhotoId.Empty();PlaceId.Empty();NextPlace.Empty();bTracePlaced=false;Scene=TEXT("saro");DangerNight=DangerCount=SlotNight=PeekNight=0;PointNight=PointCount=0;Stage=Variant=SeenDay=MinorLeft=MinorBudget=InvestLeft=ThreatRollDay=MajorRollDay=LastThreatDay=0;LastMajorDay=-3;
  MysteryRollDay=PendingMysteryNight=MysterySeen=0;MysteryClue=-1;MysteryAfter=MysteryClearAt=MysteryAge=0;
  PendingThreatNight=PendingMajorNight=LightRollDay=PendingLightNight=0;LightAfter=0;bLightOwed=false;ObserverRollDay=PendingObserverNight=SiteRollDay=PendingSiteNight=0;SiteCheckAt=0;IncidentSerial=0;IncidentId.Empty();TaggedShot.Empty();TaggedQuality=0;Claims.Reset();PhotoControlFocus.Empty();FieldObservations.Reset();
  Age=ActiveTime=0;NextAt=90;RestUntil=SoundAt=0;bWasFirstShift=false;LastPhotoAt=-10;LastDays.Reset();bSeen=bPhoto=bControlled=bCompared=false;Anchor=FVector::ZeroVector;Random.Initialize(M && M->Flow && !M->Flow->bDevRun ? int32(FDateTime::UtcNow().GetTicks() ^ FPlatformTime::Cycles64()) : 4701986);
@@ -541,6 +542,7 @@ void FS47FreeformDirector::Stop()
  bEnabled=bApplied=false;GroupRestore.Reset();
  if(IsEngineExitRequested()||IsGarbageCollecting()||!IsValid(M)||M->HasAnyFlags(RF_BeginDestroyed|RF_FinishDestroyed))return;
  if(IsValid(M)&&M->SkyVisitors)M->SkyVisitors->StopFreeform();
+ if(Missions)Missions->Stop();
  if(!Effects||!Effects->CanTouchWorld())return;
  Effects->Hide();
  auto Live=[](const UObject* O){return IsValid(O)&&!O->HasAnyFlags(RF_BeginDestroyed|RF_FinishDestroyed);};
@@ -549,7 +551,7 @@ void FS47FreeformDirector::Stop()
 }
 S47J::FObj FS47FreeformDirector::Save()const
 {
- auto O=S47J::New();S47J::Set(O,TEXT("duskOrb"),DuskOrb.Save());if(M&&M->SkyVisitors)S47J::Set(O,TEXT("highSky"),M->SkyVisitors->SaveFreeform());S47J::Set(O,TEXT("v"),1);if(!LightPlace.IsEmpty())S47J::Set(O,TEXT("lightPlace"),LightPlace);if(!PlaceId.IsEmpty())S47J::Set(O,TEXT("place"),PlaceId);S47J::Set(O,TEXT("event"),Event);S47J::Set(O,TEXT("photo"),PhotoId);S47J::Set(O,TEXT("scene"),Scene);S47J::Set(O,TEXT("stage"),Stage);S47J::Set(O,TEXT("variant"),Variant);
+ auto O=S47J::New();S47J::Set(O,TEXT("duskOrb"),DuskOrb.Save());if(Missions)S47J::Set(O,TEXT("missions"),Missions->Save());if(M&&M->SkyVisitors)S47J::Set(O,TEXT("highSky"),M->SkyVisitors->SaveFreeform());S47J::Set(O,TEXT("v"),1);if(!LightPlace.IsEmpty())S47J::Set(O,TEXT("lightPlace"),LightPlace);if(!PlaceId.IsEmpty())S47J::Set(O,TEXT("place"),PlaceId);S47J::Set(O,TEXT("event"),Event);S47J::Set(O,TEXT("photo"),PhotoId);S47J::Set(O,TEXT("scene"),Scene);S47J::Set(O,TEXT("stage"),Stage);S47J::Set(O,TEXT("variant"),Variant);
  S47J::Set(O,TEXT("seenDay"),SeenDay);if(DangerNight>0){S47J::Set(O,TEXT("dangerNight"),DangerNight);S47J::Set(O,TEXT("danger"),DangerCount);}if(SlotNight>0)S47J::Set(O,TEXT("slotNight"),SlotNight);if(PeekNight>0)S47J::Set(O,TEXT("peekNight"),PeekNight);if(PointNight>0){S47J::Set(O,TEXT("pointNight"),PointNight);S47J::Set(O,TEXT("pointOut"),PointCount);}S47J::Set(O,TEXT("minorLeft"),MinorLeft);S47J::Set(O,TEXT("minorBudget"),MinorBudget);S47J::Set(O,TEXT("investLeft"),InvestLeft);S47J::Set(O,TEXT("threatRollDay"),ThreatRollDay);S47J::Set(O,TEXT("majorRollDay"),MajorRollDay);S47J::Set(O,TEXT("lastThreatDay"),LastThreatDay);S47J::Set(O,TEXT("lastMajorDay"),LastMajorDay);
  S47J::Set(O,TEXT("lightRollDay"),LightRollDay);S47J::Set(O,TEXT("pendingLightNight"),PendingLightNight);if(LightAfter>0)S47J::Set(O,TEXT("lightAfter"),LightAfter);if(bLightOwed)S47J::Set(O,TEXT("lightOwed"),true);if(ObserverRollDay>0)S47J::Set(O,TEXT("observerRollDay"),ObserverRollDay);if(PendingObserverNight>0)S47J::Set(O,TEXT("pendingObserverNight"),PendingObserverNight);if(SiteRollDay>0)S47J::Set(O,TEXT("siteRollDay"),SiteRollDay);if(PendingSiteNight>0)S47J::Set(O,TEXT("pendingSiteNight"),PendingSiteNight);S47J::Set(O,TEXT("pendingThreatNight"),PendingThreatNight);S47J::Set(O,TEXT("pendingMajorNight"),PendingMajorNight);
  if(bCarLight){S47J::Set(O,TEXT("carLight"),true);if(CarLightClock>=0)S47J::Set(O,TEXT("carLightClock"),CarLightClock);}
@@ -576,6 +578,18 @@ S47J::FObj FS47FreeformDirector::Save()const
  return O;
 }
 bool FS47FreeformDirector::Busy()const{return bEnabled&&!Event.IsEmpty();}
+bool FS47FreeformDirector::OtherDramatic()const
+{
+ if(M&&M->HighwayUfo&&M->HighwayUfo->Busy())return true;
+ if(M&&M->Freeform&&((M->Freeform->Taken&&M->Freeform->Taken->Busy())||(M->Freeform->FarmSite&&M->Freeform->FarmSite->VisitWantsGround())))return true;
+ if(FS47WeekCase::Holds(M))return true;
+ if(!Busy())return false;
+ // Innocent background goes on (OPPDRAG_ALDERETE.md): what is on the receiver, a fault in the equipment, a small hint.
+ return !Instrument(Event)&&!S47SmallHints::Is(Event)&&Event!=TEXT("s03_failure")&&Event!=TEXT("feeder_fault")&&Event!=TEXT("unsigned_telex");
+}
+TArray<TPair<FString,bool>> FS47FreeformDirector::MissionRows()const{return bEnabled&&Missions?Missions->Rows():TArray<TPair<FString,bool>>();}
+bool FS47FreeformDirector::MissionMark(double& X,double& Z,FString& Text)const{return bEnabled&&Missions&&Missions->Mark(X,Z,Text);}
+void FS47FreeformDirector::MissionExposure(bool bOn){if(Missions)Missions->Exposure(bOn);}
 bool FS47FreeformDirector::LeavesSkyFree()const
 {
  if(!Busy())return true;
@@ -713,6 +727,8 @@ bool FS47FreeformDirector::Eligible(const FString& Id,bool Forced,double At)cons
  if(M&&M->Freeform&&((M->Freeform->Taken&&M->Freeform->Taken->Busy())||(M->Freeform->FarmSite&&M->Freeform->FarmSite->VisitWantsGround())))return false;
  // WEEKLY-CASE-20261109: nor on top of the week's case on the ground (no presence, so no small bodies out of the glimpses either).
  if(FS47WeekCase::Holds(M))return false;
+ // MISSION-ALDERETE-20261115: nor while a planned scene holds the event place (a small background hint may still come; F10 and tests may).
+ if(!Forced&&Missions&&Missions->HoldsSlot()&&!S47SmallHints::Is(Id))return false;
  // STORY-ON-FREEFORM-01 (step 4): nor while a Story night's script runs (false in any other night).
  // STORY steg 6: the start a story beat asks for (StartForStory) is the one that may: the beat itself is the story's script running.
  if(FS47StoryDirector::Holds(M)&&!bForStory)return false;
@@ -1362,6 +1378,7 @@ FString FS47FreeformDirector::RestBlock() const
 }
 void FS47FreeformDirector::EndForRest()
 {
+ if(Missions)Missions->EndForRest();
  if(!bEnabled||Event.IsEmpty()||!RestBlock().IsEmpty())return;
  if(Event==TEXT("s03_failure")&&bEffectsApplied)bOwedArray=true;
  if(Event==TEXT("feeder_fault")&&bEffectsApplied)bOwedFeeder=true;
@@ -1490,6 +1507,7 @@ void FS47FreeformDirector::Step(double Dt)
  if(!bEnabled||!M||!M->Freeform||!M->Freeform->Active()||!FMath::IsFinite(Dt)||Dt<=0)return;
  Effects->Build(this);StepGroup(Dt);if(M->Freeform->Held())return;
  Dt=FMath::Min(Dt,.25);ActiveTime+=Dt*TestScale;StepReactive(Dt);StepOwed();
+ if(Missions)Missions->Step(Dt); // MISSION-ALDERETE-20261115: planned scenes, on this event place
  if(M->SkyVisitors)M->SkyVisitors->Step(Dt);
  const int32 Day=M->Freeform->Day();
  const bool bNight=Night();if(ExpireNightChoices(Day,bNight))Changed();
@@ -2030,6 +2048,9 @@ void FS47FreeformDirector::TagPhoto(FS47AlbumShot& Shot)
   }
  }
 
+ // MISSION-ALDERETE-20261115: the barn's light in the frame while a planned scene shows it, the barn's frame round it (S47MissionAlderete).
+ FString MissionKey,MissionTitle;
+ if(Missions&&TaggedQuality<.025){double Q=0;if(Missions->TagPhoto(Shot,MissionKey,MissionTitle,Q)&&Q>=.025){TaggedQuality=Q;TaggedRegion=FBox2D(ForceInit);}else MissionKey.Empty();}
  // D48-20261110 (Tom: every photo of aliens, events and strange things pays, if it is good enough). When no incident of the
  // Director's own is in the frame, the strange things out there are: each by the same rules (in the frame, large enough, in the
  // clear, lit enough to read in Photo), one claim a group a night, the best-paying one in the frame.
@@ -2154,9 +2175,9 @@ void FS47FreeformDirector::TagPhoto(FS47AlbumShot& Shot)
   if(!SmallKey.IsEmpty())Shot.Targets.Add({FString::Printf(TEXT("%s%d:%s"),SmallPrefix,FMath::RoundToInt(SmallSize*10000),*SmallKey),SmallAt});
   return;
  }
- TaggedShot=Shot.Id;TaggedIncident=!StrangeKey.IsEmpty()?StrangeKey:RoadPhoto?RoadIncident:IncidentId;
- TaggedTitle=!StrangeKey.IsEmpty()?StrangeTitle:RoadPhoto?FString(TEXT("highway light")):Event.Replace(TEXT("_"),TEXT(" "));
- bTaggedLamps=bStrangeLamps||(StrangeKey.IsEmpty()&&(RoadPhoto||Event==TEXT("flyover")||Event==TEXT("close_pass")||Event==TEXT("response_lights")||Event==TEXT("farm_lights")||Event==TEXT("town_lights")));
+ TaggedShot=Shot.Id;TaggedIncident=!MissionKey.IsEmpty()?MissionKey:!StrangeKey.IsEmpty()?StrangeKey:RoadPhoto?RoadIncident:IncidentId;
+ TaggedTitle=!MissionKey.IsEmpty()?MissionTitle:!StrangeKey.IsEmpty()?StrangeTitle:RoadPhoto?FString(TEXT("highway light")):Event.Replace(TEXT("_"),TEXT(" "));
+ bTaggedLamps=!MissionKey.IsEmpty()||bStrangeLamps||(StrangeKey.IsEmpty()&&(RoadPhoto||Event==TEXT("flyover")||Event==TEXT("close_pass")||Event==TEXT("response_lights")||Event==TEXT("farm_lights")||Event==TEXT("town_lights")));
  Shot.Targets.Add({TEXT("freeform:")+TaggedIncident,FVector2D(.5,.5)});
 }
 void FS47FreeformDirector::Photo(const FS47AlbumShot& Shot)
@@ -2196,6 +2217,7 @@ void FS47FreeformDirector::Photo(const FS47AlbumShot& Shot)
   const bool bHadFogged=M&&M->Freeform&&M->Freeform->PhotoFogged(Existing->PhotoId);
   if(MaySwap(Had,bHadFogged,Existing->Quality,TaggedQuality)){Existing->PhotoId=Shot.Id;Existing->Quality=TaggedQuality;Existing->Reward=ClaimReward(*Existing);}
  }
+ if(Missions)Missions->Photographed(Existing->Id,Shot.Id,TaggedQuality); // MISSION-ALDERETE-20261115: the mission keeps its first original
  if(M&&M->Freeform)M->Freeform->SyncFog(); // trinn 3: a better frame of a claim whose print was fogged finds it again
  // trinn 3: a source's photograph pays once; another of the same place and night is kept, and said to be
  const bool bSourcePaid=M&&M->Freeform&&!Existing->SourceId.IsEmpty()&&M->Freeform->FieldPaidFor(Existing->SourceId,TEXT("photo"));

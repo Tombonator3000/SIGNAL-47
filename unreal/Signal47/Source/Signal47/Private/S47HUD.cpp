@@ -226,6 +226,8 @@
 #include "UnrealClient.h"
 #include "S47HoofPrints.h"
 #include "S47GreyErrand.h"
+#include "S47Mission.h"
+#include "S47MissionAlderete.h"
 
 DEFINE_LOG_CATEGORY_STATIC(LogS47HUD, Log, All);
 
@@ -314,6 +316,7 @@ void AS47HUD::Start()
 		bOk &= S47Dossier::SelfTest(Lines) & FS47FreeformSession::DossierSelfTest(Lines); // (EVIDENCE-DOSSIER: the files of the unknown, their stages, the save and an older save)
 		bOk &= FS47EastWing::SelfTest(Lines);
 		bOk &= FS47FreeformDirector::SelfTest(Lines);
+		bOk &= S47Mission::SelfTest(Lines) & FS47Missions::SelfTest(Lines); // MISSION-ALDERETE-20261115: the planned scenes' frame and its first mission
 		bOk &= FS47CaseFieldTests::SelfTest(Lines);
 		bOk &= FS47HighwayUfo::SelfTest(Lines);
 		bOk &= FS47FreeformWorld::SelfTest(Lines);

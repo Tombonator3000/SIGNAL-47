@@ -6,6 +6,7 @@
 #include "S47NightTiers.h"
 class US47Main;
 struct FS47AlbumShot;
+class FS47Missions;
 
 // Freeform schedules contextual, bounded world events. Story's authored scenes remain separate.
 class FS47FreeformDirector
@@ -116,6 +117,14 @@ public:
  // PT-NOTEBOOK-20261109 (Tom, d37: the feeder looked at, its line gone without a tick): the trail's rows while it can be found
  // (until MysteryClearAt), each clue's row ticked off once it is seen instead of dropped: the remote feeder, the receiver chart.
  TArray<TPair<FString,bool>> MysteryTrailRows() const;
+ // MISSION-ALDERETE-20261115: the planned scenes (S47MissionAlderete.h), on this Director's one event place. OtherDramatic: something
+ // dramatic of the Director's own is under way (not an instrument, a fault on the equipment or a small background hint), or a taking,
+ // a visit on the ground, the week's case or the road's craft: a planned scene waits for it. MissionRows/MissionMark: its NOW rows and map mark.
+ FS47Missions* Mission() const{return Missions.Get();}
+ bool OtherDramatic() const;
+ TArray<TPair<FString,bool>> MissionRows() const;
+ bool MissionMark(double& OutX,double& OutZ,FString& OutText) const;
+ void MissionExposure(bool bOn);
  explicit FS47FreeformDirector(US47Main* Main);
  ~FS47FreeformDirector();
  void Begin(const S47J::FObj& Saved);
@@ -233,6 +242,7 @@ private:
  struct FEffects;
  FS47DuskOrb DuskOrb;
  TUniquePtr<FEffects> Effects;
+ TUniquePtr<FS47Missions> Missions;
  US47Main* M=nullptr;
  bool bEnabled=false,bApplied=false,bEffectsApplied=false,bChoiceStored=false,bSeen=false,bPhoto=false,bControlled=false,bCompared=false;
  // Started by Force: a test fixture, which keeps the older life of an event across a change of area. Never in a real game.

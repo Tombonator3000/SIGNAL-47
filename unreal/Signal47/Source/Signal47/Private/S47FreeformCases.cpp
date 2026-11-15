@@ -363,6 +363,7 @@ bool FS47FreeformCases::IsCaseRecord(const FString& Key)
 }
 int32 FS47FreeformCases::LineForObservation(const FString& Event)
 {
+ if(Event==TEXT("alderete_signal"))return LandLine; // MISSION-ALDERETE-20261115: the light at the Alderete place is out on the land
  return Event==TEXT("roof_steps")||Event==TEXT("observer")||Event==TEXT("landing_trace")||Event==TEXT("feeder_presence")||Event==TEXT("array_presence")?2:-1;
 }
 bool FS47FreeformCases::AddLead(int32 Line,const FString& ObservationId,int32 Day,double DayClock)
