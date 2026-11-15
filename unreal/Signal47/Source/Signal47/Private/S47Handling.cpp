@@ -4,6 +4,7 @@
 #include "S47FieldCamera.h"
 #include "S47Flashlight.h"
 #include "S47Freeform.h"
+#include "S47Gamepad.h"
 #include "S47Json.h"
 #include "S47Night.h"
 #include "S47Seen.h"
@@ -235,6 +236,13 @@ FString FS47Handling::PutLabel() const
 	const TCHAR* First = K == EKind::Cup && Coffee() > 0 ? TEXT("Drink the coffee") : K == EKind::Cigarette && bLit ? TEXT("Take a draw") : nullptr;
 	if (First)
 	{
+		// RT-DRINK-20261115: with the pad the right trigger drinks (the camera down), and the prompt says so
+		if (RtDrinks(K, Coffee(), bLit, CameraUp(), S47Gamepad::UsingGamepad()))
+		{
+			const FString Rt = S47Keys::Label(TEXT("shutter"));
+			const FString Line = Rt.IsEmpty() ? FString(First) : FString::Printf(TEXT("%s %s"), *Rt, First);
+			return Key.IsEmpty() ? Line : FString::Printf(TEXT("%s / tap %s to set the %s down, hold to throw"), *Line, *Key, *HeldName());
+		}
 		if (Key.IsEmpty()) return First;
 		return FString::Printf(TEXT("%s / tap %s to set the %s down, hold to throw"), First, *Key, *HeldName());
 	}
@@ -758,6 +766,13 @@ void FS47Handling::HideWebMug()
 
 void FS47Handling::Begin(const TSharedPtr<FJsonObject>& Saved)
 {
+	// RT-DRINK-20261115: the right trigger, with a mug of coffee or a lit cigarette in the hand and the camera down (the shutter's trigger otherwise)
+	if (!bRtBound && M)
+	{
+		bRtBound = true;
+		const TWeakPtr<uint8> Guard = Life;
+		M->OnKey(EKeys::Gamepad_RightTrigger, [this, Guard] { return Guard.IsValid() && RtUse(); });
+	}
 	Release(true);
 	// the pocket is empty when a save is opened (its stones go back below with the rest)
 	PocketItems.Reset(); PocketDay = -1; bPocketPos = false; KnockDist = 0;
@@ -1476,10 +1491,24 @@ bool FS47Handling::Drink()
 	if (!Items.IsValidIndex(Held) || Items[Held].Kind != EKind::Cup || Coffee() <= 0 || !M->Freeform || !M->Freeform->Fatigue) return false;
 	const bool bCold = ColdNow(MugPoured, Now());
 	// FS47Fatigue's own cup: its caffeine, its count of the day's cups and its words (burnt; another one, hands not steady)
-	if (!M->Freeform->Fatigue->Use(TEXT("mug"))) return false;
+	// (Use("mug") is the desk's mug and only in SARO's area: with the cup in the hand out of it nothing happened. Sip is the hand's)
+	if (!M->Freeform->Fatigue->Sip()) return false;
 	MugPoll = 0; PollMug(0);
 	if (bCold && M->UI) M->UI->Toast(Coffee() > 0 ? TEXT("Gone cold. I drink it anyway.") : TEXT("The last of it, stone cold."), 2.8f);
 	return true;
+}
+
+bool FS47Handling::RtDrinks(EKind InHand, int32 CoffeeLeft, bool bLitCig, bool bCameraUp, bool bPad)
+{
+	return bPad && !bCameraUp && ((InHand == EKind::Cup && CoffeeLeft > 0) || (InHand == EKind::Cigarette && bLitCig));
+}
+
+bool FS47Handling::CameraUp() const { return M && M->FieldCamera && M->FieldCamera->bRaised; }
+
+bool FS47Handling::RtUse()
+{
+	if (!Live() || !Items.IsValidIndex(Held) || M->ModalOpen() || !RtDrinks(Items[Held].Kind, Coffee(), bLit, CameraUp(), true)) return false;
+	return UseHeld();
 }
 
 bool FS47Handling::UseHeld()
@@ -1719,6 +1748,10 @@ bool FS47Handling::SelfTest(TArray<FString>& Lines)
 		Check(CoalGlow(.1, 0) > .2 && CoalGlow(.1, .75) > CoalGlow(.1, 0) + .3 && CoalGlow(1, 0) == 0 && CoalGlow(.9, 0) < CoalGlow(.1, 0) && CoalGlow(.5, 0) <= 1,
 			TEXT("cigarette: the coal glows while it burns, flares at a draw, dulls toward the end and is out at it"));
 		Check(PauseAfter >= 15 && PauseAfter <= 30, TEXT("pause: some twenty seconds standing still"));
+		// RT-DRINK-20261115: the trigger drinks with the pad, a mug with coffee in it or a lit cigarette in the hand, the camera down; up, it is the shutter
+		Check(RtDrinks(EKind::Cup, 1, false, false, true) && RtDrinks(EKind::Cigarette, 0, true, false, true) && !RtDrinks(EKind::Cup, 1, false, true, true) && !RtDrinks(EKind::Cigarette, 0, true, true, true)
+			&& !RtDrinks(EKind::Cup, 0, false, false, true) && !RtDrinks(EKind::Cigarette, 0, false, false, true) && !RtDrinks(EKind::Stone, 1, true, false, true) && !RtDrinks(EKind::Cup, 1, false, false, false),
+			TEXT("RT drinks (mug with coffee, lit cigarette) when the camera is down, and is the shutter when it is up; an empty mug, a stone or the keyboard leave it alone"));
 		bOk &= S47HeldView::SelfTest(Lines);
 	}
 	return bOk;

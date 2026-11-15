@@ -81,6 +81,9 @@ public:
 	bool Put();
 	/** Use with nothing else in view while something is held: a mouthful of the coffee, a draw on the cigarette, else set it down. */
 	bool UseHeld();
+	/** RT-DRINK-20261115: whether the pad's right trigger drinks or draws (else it is the shutter's, or nothing). */
+	static bool RtDrinks(EKind InHand, int32 CoffeeLeft, bool bLitCig, bool bCameraUp, bool bPad);
+	bool RtUse();
 
 	// ---------- VISIBLE-GEAR-20261114: the mug, the cigarette, the pause ----------
 	/** What is in the hand, as S47HeldView's table has it (Count: nothing). */
@@ -195,7 +198,7 @@ private:
 	TSharedPtr<uint8> Life = MakeShared<uint8>(0);
 	TArray<FItem> Items;
 	int32 Held = -1, Hits = 0, StoneCount = 0;
-	bool bBuilt = false, bDown = false, bPressTaken = false, bOwnSpeed = false, bPutAdded = false;
+	bool bBuilt = false, bDown = false, bPressTaken = false, bOwnSpeed = false, bPutAdded = false, bRtBound = false;
 	double DownFor = 0, Clock = 0, BaseSpeed = 1.9, AppliedSpeed = 1.9, ThrowLoud = -1;
 	FString LastHit;
 	UMaterialInterface* Base = nullptr;
@@ -233,6 +236,7 @@ private:
 	void CigaretteModel(FItem& It, bool bEnd);
 
 	bool Live() const;
+	bool CameraUp() const;
 	void Build();
 	void AddUse(int32 Index);
 	void Show(FItem& It);

@@ -3184,7 +3184,7 @@ void US47Flow::DevRelaunch(const FString& Args)
 	if (GIsEditor || FPaths::GetCleanFilename(Exe).StartsWith(TEXT("UnrealEditor"))) Lead = FString::Printf(TEXT("\"%s\" -game"), *FPaths::ConvertRelativePathToFull(FPaths::GetProjectFilePath()));
 	FString Keep, UserDir;
 	if (FParse::Value(FCommandLine::Get(), TEXT("UserDir="), UserDir)) Keep = FString::Printf(TEXT(" -UserDir=\"%s\""), *UserDir);
-	const FString Line = FString::Printf(TEXT("%s -S47Case=0 %s%s"), *Lead, *Args, *Keep);
+	const FString Line = FString::Printf(TEXT("%s -S47Case=0 -S47Relaunched %s%s"), *Lead, *Args, *Keep);
 	UE_LOG(LogS47Flow, Display, TEXT("S47: developer start: %s %s"), *Exe, *Line);
 	FProcHandle P = FPlatformProcess::CreateProc(*Exe, *Line, true, false, false, nullptr, 0, nullptr, nullptr);
 	if (!P.IsValid()) { M->UI->Toast(TEXT("The developer start could not launch a new game process."), 5); return; }

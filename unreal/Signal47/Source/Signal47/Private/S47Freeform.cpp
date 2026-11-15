@@ -1947,7 +1947,7 @@ void FS47FreeformSession::RecordEvidence(const FString& Id,const FString& Text)
  // (a magnetometer reading at a place already read is kept once, but it is read again: the land's control takes it, LandRecord)
  if(Findings.Contains(Id)){LandRecord(Id);return;}
  Findings.Add(Id,Text);FindingDays.Add(Id,DayNumber);TakenCount+=Id.StartsWith(TEXT("taken-"))?1:0;
- if(M)S47Thoughts::Later(S47Thoughts::FindKey(Id)); // UI-20261112 (Tom): a new find out on the land: the player's own thought (empty key: none)
+ if(M)S47Thoughts::Found(Id); // UI-20261112 (Tom): a new find out on the land: the player's own thought (none for the rest; MORE-THOUGHTS-20261115: the first fresh marks their own)
  if(LessonRecordKey(Id)&&RulesLive())
  {
   const int32 Paid=EarnSide(FieldRecordPay,TEXT("field record, a lesson"));
