@@ -53,6 +53,7 @@
 #include "S47SaroSave.h"
 #include "S47UI.h"
 #include "S47Thoughts.h"
+#include "S47Animals.h"
 #include "S47Walker.h"
 #include "S47Sneak.h"
 #include "S47Web.h"
@@ -342,12 +343,36 @@ bool Concluding(const FString& Text){const FString L=Text.ToLower();for(const TC
  {
   return {{Cyl,FVector(0,.01,0),FVector(7,.02,7),0,0,0,0x4f4535,0,false},{CowBody,FVector(0,.42,0),FVector(1),0,0,1.5,0,0,true},{CowHead,FVector(0,.42,0)+FVector(0,-.3,-.74),FVector(1),0,0,1.5,0,0,true}};
  }
+ // PLAYTEST-D74-20261115 (Tom, d74: «en liten klynge med prikker flygende forbi beina mine»): twelve brown balls in a grid, gliding
+ // flat over the ground at 11 m/s past the player's shins, read as dots flying. No hare or rabbit model is in the game (S47Animals has
+ // the coyote, the dog and the quail; Content and ~/Assets/signal47-free none), so three jackrabbits drawn as such: a long body and a
+ // haunch, a head, the long ears laid back, the pale scut, apart and staggered, each bounding on its own beat (HareHop) a body length
+ // up, landing with a soft thump. Forward is +z (PoseProp's yaw).
+ constexpr int32 HarePieces=7,Hares=3;
+ constexpr double HareRate=3.1,HareLift=.34,HareSpeed=9.;
  TArray<FPiece> RabbitParts()
  {
   TArray<FPiece> Out;
-  for(int32 I=0;I<12;++I){const double X=(I%4)*1.6-2.4+(I%3)*.4,Z=(I/4)*2.1-2.;Out.Add({Ball,FVector(X,.16,Z),FVector(.2,.22,.42),0,-.2,0,0x5d5040,0,false});Out.Add({Ball,FVector(X,.3,Z-.22),FVector(.12,.14,.14),0,0,0,0x5d5040,0,false});}
+  const uint32 Coat=0x6e604c,Pale=0xcfc6b4,Ear=0x5a4c3c;
+  const FVector Where[Hares]={FVector(0,0,0),FVector(-1.4,0,-2.7),FVector(1.2,0,-4.6)};
+  for(int32 H=0;H<Hares;++H)
+  {
+   const FVector O=Where[H];
+   Out.Add({Ball,O+FVector(0,.2,.02),FVector(.19,.2,.44),0,-.12,0,Coat,0,false});      // body
+   Out.Add({Ball,O+FVector(0,.18,-.13),FVector(.23,.22,.25),0,0,0,Coat,0,false});      // haunch
+   Out.Add({Ball,O+FVector(0,.29,.25),FVector(.11,.12,.16),0,.15,0,Coat,0,false});     // head
+   Out.Add({Cube,O+FVector(-.03,.38,.18),FVector(.025,.05,.2),0,.55,0,Ear,0,false});   // ears, laid back as it runs
+   Out.Add({Cube,O+FVector(.03,.38,.18),FVector(.025,.05,.2),0,.55,0,Ear,0,false});
+   Out.Add({Ball,O+FVector(0,.25,-.27),FVector(.08),0,0,0,Pale,0,false});              // the scut
+   Out.Add({Ball,O+FVector(0,.1,.17),FVector(.06,.12,.06),0,0,0,Ear,0,false});         // the forelegs tucked
+  }
   return Out;
  }
+ // Pure: hare H's height off the ground (m) and its body's tilt at Age, and whether it came down between Prev and Age.
+ double HarePhase(double Age,int32 H){return FMath::Max(0.,Age)*HareRate+H*.37;}
+ double HareHop(double Age,int32 H){const double F=FMath::Frac(HarePhase(Age,H));return HareLift*FMath::Sin(UE_DOUBLE_PI*F);}
+ double HareTilt(double Age,int32 H){const double F=FMath::Frac(HarePhase(Age,H));return .3*FMath::Cos(UE_DOUBLE_PI*F);}
+ bool HareLanded(double Prev,double Age,int32 H){return Age>Prev&&Prev>=0&&FMath::FloorToDouble(HarePhase(Prev,H))!=FMath::FloorToDouble(HarePhase(Age,H));}
  // Dust turning in a column, wider going up. D37-LAST-20261109 (Tom, d37 23:16, "jalla lys"): nine flat beige discs stacked one over
  // another read at night as a tower of lit stripes over the horizon. No meshes now: the dust is the engine's own volumetric air (local
  // fog volumes, DevilAir), soft-edged spheres that overlap into one funnel, lit only by what lights the land (moon, sky, a lamp) and
@@ -1885,7 +1910,7 @@ void FS47Happenings::CastGround(TArray<S47Cast::FGround>& Out) const
  const double Clock=M->Freeform->Clock();
  for(const FSite& S:Sites)
  {
-  if(S.bDone||(S.Until>0&&Clock>=S.Until))continue;
+  if(!S47HoofPrints::Live(S.bDone,S.Until,Clock))continue; // HOOF-PRINTS-20261115: the same test as the prints drawn (PlaceSites)
   FVector At;if(!WorldOf(S.X,S.Z,At))continue;
   const FQuat Turn=S47Three::Euler(0,S.Yaw,0);
   S47Cast::FGround G;G.Night=S.Night;G.Until=S.Until>0?S.Until:-1;G.Place=S.Title;
@@ -1909,7 +1934,9 @@ void FS47Happenings::CastGround(TArray<S47Cast::FGround>& Out) const
   else if(S.Kind==TEXT("cattle"))
   {
    // their hoof prints in the trampled ground just outside the ring of cows (CattleParts stand at about 4.6 m; the prints have no prop)
-   G.Ref=FString::Printf(TEXT("cattle_ring_d%d"),S.Night);G.Kind=TEXT("cattle_ring");G.Shape=S47Cast::EShape::Hoof;G.At=At+Turn.RotateVector(FVector(6.2,0,1.3));
+   G.Ref=FString::Printf(TEXT("cattle_ring_d%d"),S.Night);G.Kind=TEXT("cattle_ring");G.Shape=S47Cast::EShape::Hoof;
+   // HOOF-PRINTS-20261115: drawn there now (CattleHoofAt, PlaceSites); on hard ground there is no print to pour into
+   CattleHoofAt(S,At,G.At,G.bHard);
   }
   else continue;
   Out.Add(G);
@@ -1983,6 +2010,20 @@ void FS47Happenings::HideAll()
 {
  if(!M||!IsValid(M->Web.Get()))return;
  for(const auto& P:Props)if(P){P->bShown=true;ShowProp(*P,false);}
+ Hooves.Hide(); // HOOF-PRINTS-20261115
+}
+// HOOF-PRINTS-20261115: where the cattle ring's hoof prints are (just outside the ring of cows, CattleParts stand at about 4.6 m),
+// on the ground there once it can be measured, and whether that is hard ground (the highway, SARO's own, the town's streets)
+bool FS47Happenings::CattleHoofAt(const FSite& S,const FVector& At,FVector& Out,bool& bHard) const
+{
+ Out=At+S47Three::Euler(0,S.Yaw,0).RotateVector(FVector(6.2,0,1.3));
+ if(M&&M->Player&&M->Player->Floor&&FVector2D::Distance(FVector2D(Out.X,Out.Z),FVector2D(M->Player->Pos.X,M->Player->Pos.Z))<350)
+ {
+  const double Fl=M->Player->Floor(Out.X,Out.Z);
+  if(FMath::IsFinite(Fl))Out.Y=Fl;
+ }
+ bHard=S47HoofPrints::OnHard(S.X,S.Z)||(M&&M->Web&&M->Web->Area()==TEXT("diner")&&M->TownLayer&&M->TownLayer->Town&&M->TownLayer->Town->InTown(Out.X,Out.Z));
+ return true;
 }
 
 // ---------------------------------------------------------------- the night
@@ -2511,7 +2552,8 @@ bool FS47Happenings::StartEvent(const FString& Id,const FString& Variant,bool bF
  if(!PlaceId.IsEmpty()&&F->EventPlaces)FS47EventPlaces::LogPick(Id,F->EventPlaces->Find(PlaceId),TEXT("night event"));
  UE_LOG(LogS47Happen,Display,TEXT("S47: happening start %s%s day %d %s in %s at %s, %s%s"),*Id,Now.Id==Id&&!Now.Variant.IsEmpty()?*FString::Printf(TEXT(" (%s)"),*Now.Variant):TEXT(""),F->Day(),*S47Hap::ClockText(F->Clock()),*M->Web->Area(),*AtTitle,Away<0?TEXT("no distance"):*FString::Printf(TEXT("%.0f m from the player"),Away),bForced?TEXT(", F10"):TEXT(""));
  // D46-5-20261110: the player's own thought as it starts (S47Thoughts: its own pool, one in 90 real seconds, through the one queue).
- S47Thoughts::Think(M,Id);
+ // PLAYTEST-D74-20261115 (Tom: the text came before anything was seen): the rabbits' thought comes once they have gone by (StepMore).
+ if(Id!=TEXT("animals_flee"))S47Thoughts::Think(M,Id);
  M->RequestAutosave();
  return true;
 }
@@ -3140,6 +3182,7 @@ void FS47Happenings::PlaceSites()
  // LAND-PLACES-FIXES-20261114: a ring laid round the cairn is where the cairn stands today, if it has drifted since. (This writes the
  // site's own X and Z, which are saved: idempotent, and only the values change in the save, not its fields.)
  for(FSite& S:Sites)if(S.Kind==TEXT("cairnring"))S47LandPlaceFixes::Follow(M,S.Place,S.X,S.Z);
+ bool bHooves=false; // HOOF-PRINTS-20261115
  for(const FSite& S:Sites)
  {
   FVector At;if(!WorldOf(S.X,S.Z,At))continue;
@@ -3188,7 +3231,17 @@ void FS47Happenings::PlaceSites()
    const double Hot=S47Hap::EmberHeat(After);
    if(Hot>.02&&Away<250)if(FProp* Em=Prop(TEXT("embers"))){PoseProp(*Em,At,S.Yaw,Tilt);ShowProp(*Em,true);Want.Add(TEXT("embers"));StepEmbers(*Em,Hot,S47Hap::SmokeOf(After));}
   }
-  else if(S.Kind==TEXT("cattle"))Show(TEXT("cattle"),At,S.Yaw);
+  else if(S.Kind==TEXT("cattle"))
+  {
+   Show(TEXT("cattle"),At,S.Yaw);
+   // HOOF-PRINTS-20261115: their hoof prints where the cast hook points, while it is live and not on hard ground
+   FVector Hoof;bool bHard=false;CattleHoofAt(S,At,Hoof,bHard);
+   if(S47HoofPrints::Drawn(S.Kind,S.bDone,S.Until,M->Freeform->Clock(),bHard)&&M->Web)
+   {
+    Hooves.Show(M->Web.Get(),FString::Printf(TEXT("cattle_%d_%d"),S.Night,S.Serial),Hoof,S.Yaw,S.Night*131+S.Serial,M->Player->Floor,Away<300);
+    bHooves=true;
+   }
+  }
   else if(S.Kind==TEXT("carcass"))Show(TEXT("deadcow"),At,S.Yaw);
   else if(S.Kind==TEXT("missing"))Show(TEXT("pickup"),At,S.Yaw);
   else if(S.Kind==TEXT("tracks"))Show(TEXT("tracks"),At,S.Yaw);
@@ -3237,6 +3290,7 @@ void FS47Happenings::PlaceSites()
    }
   }
  }
+ if(!bHooves)Hooves.Hide(); // HOOF-PRINTS-20261115
  for(const TCHAR* K:{TEXT("ring"),TEXT("embers"),TEXT("cattle"),TEXT("rig"),TEXT("driver"),TEXT("handset"),TEXT("rv"),TEXT("litwin"),TEXT("cinemalight"),TEXT("deadcow"),TEXT("pickup"),TEXT("tracks"),TEXT("roadtracks_low"),TEXT("roadtracks_tall"),TEXT("bigmark_column"),TEXT("bigmark_fall"),TEXT("bigmark_rise"),TEXT("cairnring"),TEXT("deadbirds")})if(!Want.Contains(K))if(FProp* P=FindProp(K))ShowProp(*P,false);
 }
 // D45-20261110: a ring's coals now (Hot, S47Hap::EmberHeat): each material's glow at that heat, flickering slowly and out of step with the
@@ -4521,7 +4575,8 @@ bool FS47Happenings::BeginMore(const FString& Id,const FString& Variant,bool bFo
   if(!Prop(TEXT("rabbits")))return No(TEXT("nothing to draw it with"));
   // From behind on one side, past, and away on the other: all one way.
   Arm(TEXT("animals_flee"),7);
-  Now.Dir=(Fwd*.6+Side*.8).GetSafeNormal();Now.At=Feet-Now.Dir*40+Fwd*6;
+  // PLAYTEST-D74-20261115: they come from 22 m back, a few strides off to the side, past six metres in front (about 2.4 s in), and on.
+  Now.Dir=(Fwd*.6+Side*.8).GetSafeNormal();Now.At=Feet-Now.Dir*22+Fwd*7;
   return true;
  }
  if(Id==TEXT("car_light"))
@@ -4770,18 +4825,35 @@ bool FS47Happenings::StepMore(double Dt)
  }
  if(Id==TEXT("animals_flee"))
  {
-  // A dozen jackrabbits, all one way, flat out.
+  // PLAYTEST-D74-20261115: a covey goes up out of the brush ahead first (FS47Animals' quail, their wings heard), then three jackrabbits
+  // bound past, all one way, flat out; the thought and the note once they have gone by, not before.
   if(FProp* P=Prop(TEXT("rabbits")))
   {
-   const FVector At=Now.At+Now.Dir*(Now.Age*11.);double X=0,Z=0;FVector Ground=At;
+   const FVector At=Now.At+Now.Dir*(Now.Age*S47Hap::HareSpeed);double X=0,Z=0;FVector Ground=At;
    if(RoadOfWorld(At,X,Z))WorldOf(X,Z,Ground);
-   PoseProp(*P,Ground,FMath::Atan2(Now.Dir.X,Now.Dir.Z));ShowProp(*P,Now.Age<6.5);
+   const TArray<S47Hap::FPiece> Spec=S47Hap::RabbitParts();
+   for(int32 I=0;I<P->Parts.Num()&&I<Spec.Num();++I)
+   {
+    const int32 H=I/S47Hap::HarePieces;
+    P->Parts[I].At=Spec[I].At+FVector(0,S47Hap::HareHop(Now.Age,H),0);P->Parts[I].Pitch=Spec[I].Pitch+(I%S47Hap::HarePieces<3?S47Hap::HareTilt(Now.Age,H):0.);
+   }
+   P->bPosed=false;PoseProp(*P,Ground,FMath::Atan2(Now.Dir.X,Now.Dir.Z));ShowProp(*P,Now.Age<6.);
+   // each lands with a soft thump, heard near (the falloff takes the far ones)
+   if(A)for(int32 H=0;H<S47Hap::Hares;++H)if(S47Hap::HareLanded(Now.Age-Dt,Now.Age,H)&&FVector::Dist(Ground,Feet)<28)
+   {FS47Sound O;O.At=Ground;O.Gain=.16f;O.Lp=750;O.Rate=FMath::FRandRange(.9f,1.2f);A->Sfx(TEXT("thudSoft"),O);}
   }
-  if(Now.Stage==0&&Now.Age>2.5)
+  if(Now.Stage==0&&Now.Age>.3)
   {
    Now.Stage=1;
-   if(A){FS47Sound O;O.At=Feet+Now.Dir*3;O.Gain=.25f;O.Rate=1.4f;A->Sfx(TEXT("gust"),O);}
-   F->RecordEvidence(FString::Printf(TEXT("animals_flee_d%d"),F->Day()),FString::Printf(TEXT("At %s jackrabbits, a dozen or more, went past me all one way, toward the %s, flat out, and not one looked at me."),*S47Hap::ClockText(Now.Clock),*DirectionFrom(Feet,Feet+Now.Dir*10)));
+   FString Why;
+   if(M->Animals&&M->Animals->Warn(true,Now.At,0,Why))Now.Variant=TEXT("quail");
+   if(A){FS47Sound O;O.At=Now.At+Now.Dir*8;O.Gain=.2f;O.Rate=1.4f;A->Sfx(TEXT("gust"),O);}
+  }
+  if(Now.Stage==1&&Now.Age>3.6)
+  {
+   Now.Stage=2;
+   F->RecordEvidence(FString::Printf(TEXT("animals_flee_d%d"),F->Day()),FString::Printf(TEXT("At %s%s three jackrabbits went past me all one way, toward the %s, flat out, and not one looked at me."),*S47Hap::ClockText(Now.Clock),Now.Variant==TEXT("quail")?TEXT(" a covey of quail went up out of the brush ahead, and then"):TEXT(""),*DirectionFrom(Feet,Feet+Now.Dir*10)));
+   S47Thoughts::Think(M,TEXT("animals_flee"));
   }
   if(Now.Age>=Now.Len)EndEvent(true);
   return true;
@@ -5972,6 +6044,17 @@ bool FS47Happenings::SelfTest(TArray<FString>& Lines)
  bool OK=true;
  const auto Check=[&](bool B,const FString& Why){OK&=B;Lines.Add(FString::Printf(TEXT("%s happenings: %s"),B?TEXT("PASS"):TEXT("FAIL"),*Why));};
  OK&=FS47GeigerSurvey::SelfTest(Lines); // GEIGER-USE-20261114: the counter as a tool (pure)
+ // PLAYTEST-D74-20261115: the rabbits are three hares on the ground, bounding, and the thought comes after they have gone by.
+ {
+  const TArray<S47Hap::FPiece> Hare=S47Hap::RabbitParts();
+  bool bAbove=true;double Top=0;
+  for(const S47Hap::FPiece& Pc:Hare){bAbove&=Pc.At.Y-Pc.Size.Y*.5>=-.01;Top=FMath::Max(Top,Pc.At.Y+Pc.Size.Y*.5);}
+  int32 Lands=0;bool bUp=true;
+  for(double T=0;T<2.;T+=1./60){Lands+=S47Hap::HareLanded(T,T+1./60,0)?1:0;bUp&=S47Hap::HareHop(T,1)>=0&&S47Hap::HareHop(T,1)<=S47Hap::HareLift+1e-9;}
+  const double Closest=(22.-7.*.6)/S47Hap::HareSpeed;
+  Check(Hare.Num()==S47Hap::Hares*S47Hap::HarePieces&&bAbove&&Top<.6&&bUp&&Lands>=5&&Lands<=7&&Closest+1.<3.6,
+   FString::Printf(TEXT("animals_flee: %d jackrabbits on the ground (top %.2f m), %d landings in 2 s each heard, closest at %.1f s, the thought at 3.6 s"),S47Hap::Hares,Top,Lands,Closest));
+ }
  Check(FMath::IsNearlyEqual(S47Hap::GeigerCps(.3f),S47Geiger::Cps(.3f))&&S47Hap::GeigerCps(0)==S47Geiger::Cps(0),TEXT("GEIGER-USE: the sound, the dial and the notebook count by the same curve"));
  // CHAIN-1-20261109: tonight's lead, the rules by themselves.
  {

@@ -1,4 +1,5 @@
 #include "S47Holdings.h"
+#include "S47Script.h"
 
 // INVENTORY-VIEW-20261114: see S47Holdings.h and KRITIKK_20261114.md («Inventaret – slik det er kodet»).
 namespace S47HoldingsLocal
@@ -79,6 +80,7 @@ namespace S47HoldingsLocal
   {TEXT("fragment"),EWhere::Saro,TEXT("Field samples"),TEXT("Retained samples for physical workbench comparison.")},
   {TEXT("archived_fragment"),EWhere::Saro,TEXT("Archived samples"),TEXT("Sealed material retained after comparison.")},
   {TEXT("kit:geiger_tube"),EWhere::Saro,TEXT("Geiger-Muller tube"),nullptr},
+  {TEXT("fieldlogger"),EWhere::Saro,TEXT("Field logger"),nullptr},
   {TEXT("kit:logger2"),EWhere::Saro,TEXT("Second field logger"),nullptr},
   {TEXT("kit:alarm"),EWhere::Saro,TEXT("Yard lights and alarm horn"),nullptr},
   {TEXT("kit:array_alarm"),EWhere::Saro,TEXT("Trip wires along the antenna field"),nullptr},
@@ -181,6 +183,14 @@ FString JarsLine(const TArray<FJar>& Carried,int32 Empty)
  return Out;
 }
 FString NoPlasterLine(){return TEXT("No plaster (Caliche Feed & Hardware, 7 AM to 6 PM)");}
+FString LoggerIssueLine(){return TEXT("Field logger: first issue at PARTS STORAGE, east wing");}
+FString LoggerIssueWhy(){return TEXT("The loan kit is issued once at PARTS STORAGE in the east wing. Carry it to CALIBRATION / REPAIR to assemble and calibrate it; it is collected and returned there after that.");}
+FString LoggerState(bool bIssued,bool bCheckedOut,bool bAtPost)
+{
+ if(!bIssued)return TEXT("First issue at PARTS STORAGE, east wing");
+ if(bAtPost)return TEXT("Recording at its field post");
+ return bCheckedOut?TEXT("Out with you"):TEXT("At CALIBRATION / REPAIR");
+}
 
 TArray<FGroup> Gather(const FInput& In)
 {
@@ -365,6 +375,11 @@ bool SelfTest(TArray<FString>& Lines)
   Check(LineOf(Group(Gather(In),EWhere::FieldCase),TEXT("jars"))->Line.EndsWith(TEXT(" and 3 more)")),TEXT("six full: three said, and the rest counted"));
   In.Stock.Add(TEXT("jar"),0);In.Jars.Reset();In.Casts.Reset();In.Stock.Add(TEXT("plaster"),0);In.Stock.Add(TEXT("gloves"),0);
   Check(!Group(Gather(In),EWhere::FieldCase),TEXT("an empty case is no group"));
+ }
+ { // PLAYTEST-D74-20261115: the logger's lines say where, pass the lint, and give nothing away
+  bool bLint=true;
+  for(const FString& L:{LoggerIssueLine(),LoggerIssueWhy(),LoggerState(false,false,false),LoggerState(true,false,false),LoggerState(true,true,false),LoggerState(true,true,true)})bLint&=S47Script::LintText(L).IsEmpty()&&!L.Contains(TEXT("anomal"))&&!L.Contains(TEXT("signal"));
+  Check(bLint&&LoggerIssueLine().Contains(TEXT("PARTS STORAGE"))&&LoggerIssueLine().Contains(TEXT("east wing"))&&LoggerState(true,false,false).Contains(TEXT("CALIBRATION")),TEXT("field logger: first issue at PARTS STORAGE, then the bench; lint clean"));
  }
  return bOk;
 }

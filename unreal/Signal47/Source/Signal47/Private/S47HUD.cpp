@@ -124,6 +124,7 @@
 
 #include "Engine/Engine.h"
 #include "Engine/GameViewportClient.h"
+#include "Widgets/SViewport.h"
 #include "Engine/TextureRenderTarget2D.h"
 #include "EngineUtils.h"
 #include "Framework/Application/SlateApplication.h"
@@ -220,6 +221,7 @@
 #include "Slate/WidgetRenderer.h"
 #include "TimerManager.h"
 #include "UnrealClient.h"
+#include "S47HoofPrints.h"
 #include "S47GreyErrand.h"
 
 DEFINE_LOG_CATEGORY_STATIC(LogS47HUD, Log, All);
@@ -338,6 +340,7 @@ void AS47HUD::Start()
 		bOk &= FS47NightRhythm::SelfTest(Lines);
 		bOk &= S47NightTiers::SelfTest(Lines); // (TIERS-20261109: hint, glimpse, full by the clock and the week)
 		bOk &= S47GreyErrand::SelfTest(Lines); // (GREY-ERRAND-20261114: the small grey ones' round: the draw, the way, what they do about the player)
+		bOk &= S47HoofPrints::SelfTest(Lines); // (HOOF-PRINTS-20261115: the cattle ring's hoof prints for the plaster cast: the map, the layout, only where the hook is live)
 		bOk &= S47TonightNote::SelfTest(Lines); // (TONIGHT-NOTE-20261109: the pause menu's note: the next step, done ticked, the spoiler limits)
 		bOk &= FS47DeputyRound::SelfTest(Lines);
 		bOk &= FS47LeftGear::SelfTest(Lines);
@@ -1099,6 +1102,17 @@ void AS47HUD::Tick(float DeltaSeconds)
 	// delta to the story, audio or the newly scheduled smoke-test actions.
 	if (bWasStarting) { DrawCrts(DeltaSeconds); return; }
 	if (Audio) Audio->Tick(DeltaSeconds);
+	// UI-TV-20261115 (game-ui-ux): one check for every modal. When the keys belong to nobody (nothing
+	// focused, or only the game's viewport, as after a click on nothing), they go back to the open modal;
+	// a screen view passes them on to its own key target (SS47ScreenView::OnFocusReceived). The
+	// menus' own KeepFocus stays; this only acts when nothing has the keys, so it never takes them from
+	// a dialog or an ending laid over the modal.
+	if (Modal.IsValid() && FSlateApplication::IsInitialized() && !Modal->HasAnyUserFocusOrFocusedDescendants())
+	{
+		const TSharedPtr<SWidget> Focused = FSlateApplication::Get().GetUserFocusedWidget(0);
+		const TSharedPtr<SWidget> Game = GEngine && GEngine->GameViewport ? StaticCastSharedPtr<SWidget>(GEngine->GameViewport->GetGameViewportWidget()) : nullptr;
+		if (!Focused.IsValid() || Focused == Game) FSlateApplication::Get().SetAllUserFocus(Modal, EFocusCause::SetDirectly);
+	}
 	APlayerController* PC = GetOwningPlayerController();
 	// (Tab and the notebook's other keys are the flow's, registered with M->OnKey)
 	// the prompt for what the player looks at (UI.prompt), unless something set its own this frame
@@ -1158,6 +1172,7 @@ void AS47HUD::DrawCrts(float DeltaSeconds)
 	{
 		if (!Crts[i].IsValid()) continue;
 		if (i < 3 && !Story->bPowered) continue;
+		const S47Style::FFixedText Fixed; // UI-TV-20261115: the CRTs are textures, no UI text size
 		if (UTextureRenderTarget2D* RT = Saro->CrtTarget(i)) Renderer->DrawWidget(RT, Crts[i].ToSharedRef(), FVector2D(AS47Web::CrtW, AS47Web::CrtH), Dt);
 	}
 	// the ops screen glows as soon as the station has power

@@ -211,6 +211,8 @@ struct FS47BoardImpl
 	FW Text(const FString& Value, float Size, uint32 Colour, bool bTerm = false, double Wrap = 0, float LineHeight = 1.12f) const
 	{
 		// Larger card text reflows at the same width; placement uses the resulting measured size.
+		// UI-TV-20261115: the cards are on the zoomed board and keep their own Large text (no UI text size or floor).
+		const S47Style::FFixedText Fixed;
 		return BoardText(Value, Size * TextScale(), Colour, bTerm, Wrap, LineHeight);
 	}
 
@@ -669,7 +671,7 @@ TSharedRef<SWidget> FS47BoardImpl::QuestionHtml(const FS47BoardQuestion& Q, cons
 			{
 				const bool Pencil = L.StartsWith(TEXT("~ "));
 				Else->AddSlot().AutoHeight().Padding(Pencil ? 6 : 0, Pencil ? 2 : 0, 0, 0)
-				[SNew(STextBlock).Text(FText::FromString(Pencil ? L.Mid(2) : L)).Font(Pencil ? S47Style::Hand(25 * TextScale()) : S47Style::Body(12.5f * TextScale()))
+				[SNew(STextBlock).Text(FText::FromString(Pencil ? L.Mid(2) : L)).Font(Pencil ? S47Style::FontRaw(TEXT("ReenieBeanie-Regular.ttf"), 25 * TextScale()) : S47Style::FontRaw(TEXT("SpecialElite-Regular.ttf"), 12.5f * TextScale()))
 				.ColorAndOpacity(Css(Pencil ? 0x3f3e47 : 0x5d564a)).WrapTextAt(Width - 20).LineHeightPercentage(Pencil ? 1.05f : 1.12f)];
 			}
 			Body->AddSlot().AutoHeight().Padding(10, 4, 10, 6)[Else];
@@ -975,7 +977,7 @@ void FS47BoardImpl::Render()
 		TSharedPtr<FBox> B = MakeShared<FBox>(); B->Id = N.Id; B->bNote = true; B->bHand = N.bHand; B->FromA = N.FromA; B->FromB = N.FromB;
 		const TOptional<FVector2D> Saved = PlaceOf(N.Id);
 		B->Widget = SNew(SBorder).BorderImage(N.bHand ? Box(0, 0, 0, 0) : Box(0xf1dc7c)).Padding(N.bHand ? FMargin(12, 3, 12, 1) : FMargin(10, 14, 10, 8))
-			[SNew(STextBlock).Text(FText::FromString(N.Text)).Font(N.bHand ? S47Style::Hand(34 * TextScale()) : S47Style::Body(12.5f * TextScale()))
+			[SNew(STextBlock).Text(FText::FromString(N.Text)).Font(N.bHand ? S47Style::FontRaw(TEXT("ReenieBeanie-Regular.ttf"), 34 * TextScale()) : S47Style::FontRaw(TEXT("SpecialElite-Regular.ttf"), 12.5f * TextScale()))
 			.ColorAndOpacity(Css(N.bHand ? 0x3f3e47 : 0x1e2430)).WrapTextAt(N.bHand ? 0 : 170).LineHeightPercentage(N.bHand ? 1.f : 1.28f)];
 		if (N.bHand) B->Widget = SNew(SOverlay) + SOverlay::Slot()[SNew(SS47BoardScrap)] + SOverlay::Slot()[B->Widget.ToSharedRef()];
 		B->Widget->SlatePrepass();
@@ -1035,7 +1037,7 @@ void FS47BoardImpl::Render()
 	for (const FS47BoardRegion& R : Regions())
 	{
 		if (R.Label.IsEmpty()) continue;
-		FSlateFontInfo Font = S47Style::Body(18); Font.LetterSpacing = 120;
+		FSlateFontInfo Font = S47Style::FontRaw(TEXT("SpecialElite-Regular.ttf"), 18); Font.LetterSpacing = 120; // on the zoomed board
 		TSharedRef<SWidget> Label = SNew(SBorder).BorderImage(Box(0xe8dcc0)).Padding(FMargin(12, 2, 12, 0))
 			[SNew(STextBlock).Text(FText::FromString(R.Label)).Font(Font).ColorAndOpacity(Css(0x2b2116))];
 		Label->SlatePrepass();

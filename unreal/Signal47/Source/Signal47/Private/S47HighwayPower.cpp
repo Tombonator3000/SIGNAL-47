@@ -85,7 +85,11 @@ namespace
    for(uint32 I=0;I<Colors;++I)Dst.VertexBuffers.ColorVertexBuffer.VertexColor(I)=B.ColorVertexBuffer.VertexColor(I);
   }
   Dst.bHasColorVertexData=Colors>0;Dst.bBuffersInlined=true;Dst.bIsOptionalLOD=false;
-  Dst.SourceMeshBounds=Data->Bounds;Dst.MaxDeviation=0;Dst.IndexBuffer.SetIndices(Keep,EIndexBufferStride::Force32Bit);
+  Dst.SourceMeshBounds=Data->Bounds;Dst.MaxDeviation=0;
+  // ROAD-FENCE-20261115 (Tom, d74: "Er fremdeles gjerde langs vegen"): the indices stay readable after InitResources. Without it the RHI
+  // threw them away, and S47FreeformTerrain::LiftedCopy, which cuts the highway's fence wires out of this very copy in Freeform, found
+  // no indices and quietly left every wire standing along both sides of the highway (no "S47: wires:" line in any log).
+  Dst.IndexBuffer.TrySetAllowCPUAccess(true);Dst.IndexBuffer.SetIndices(Keep,EIndexBufferStride::Force32Bit);
   // Same runtime RT-proxy construction policy as UStaticMesh::BuildFromMeshDescriptions.
   // If enabled, InitResources builds its geometry from these indices without renderer overrides.
   bool bInitRayTracing=Cut->bSupportRayTracing;

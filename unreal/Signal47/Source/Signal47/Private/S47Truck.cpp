@@ -652,6 +652,7 @@ void FS47Truck::Update(double Dt, double Speed, double InWheelAngle)
 void FS47Truck::DrawDash()
 {
 	if (!Renderer || !Dash.IsValid() || !DashRT.IsValid()) return;
+	const S47Style::FFixedText Fixed; // UI-TV-20261115: a texture, no UI text size
 	Renderer->DrawWidget(DashRT.Get(), Dash.ToSharedRef(), FVector2D(512, 256), 0.f);
 }
 

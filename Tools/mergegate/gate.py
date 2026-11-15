@@ -243,7 +243,11 @@ def cmd_merge(a):
         res = run_probe(n, rule, repo, ea, os.path.join(d, 'logs'), stamp)
         rep['probes'].append(res)
         print('%-9s %s (%ss)' % (n, res['verdict'], res['seconds']), flush=True)
-        if res['verdict'] == 'FAIL' and n == 'build':
+        if res['verdict'] == 'FAIL' and (n == 'build' or not getattr(a, 'keep_going', False)):
+            # Fail fast (Tom 15 November: faster jobs): the rest would only spend motor time on a merge that is reset anyway.
+            for n2, _r, _e in plan[len(rep['probes']):]:
+                rep['probes'].append({'name': n2, 'verdict': 'FAIL', 'pass_count': 0, 'fail_count': 0, 'fail_lines': [],
+                                      'why': ['ikke kjørt: %s feilet først (--keep-going kjører alt)' % n], 'rc': None, 'seconds': 0, 'log': ''})
             break
     rep['pass'] = sum(p['verdict'] == 'PASS' for p in rep['probes'])
     rep['fail'] = len(rep['probes']) - rep['pass']
@@ -290,6 +294,7 @@ def main(argv=None):
     m.add_argument('--repo', default=os.path.join(HOME, 'SIGNAL-47'))
     m.add_argument('--extra', action='append', help='navn:args:pass-regex')
     m.add_argument('--budget-min', type=int, help='maks minutter for alle prøver')
+    m.add_argument('--keep-going', action='store_true', help='kjør alle prøver selv om en feiler')
     m.add_argument('--task', help='budsjettnavn (standard: grenens navn)')
     m.add_argument('--freeze-glob', default=FREEZE_GLOB)
     m.add_argument('--push', action='store_true')
