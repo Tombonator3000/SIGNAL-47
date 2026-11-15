@@ -297,7 +297,7 @@ private:
 };
 
 // WEEKLY-CASE-20261109, patch 3: the player's own thoughts. A line that starts with Mark goes through the one queue (FS47MessageQueue)
-// in its speech lane, below Dale and danger (EPri::Radio), so that it is one at a time with every voice and never over one; the HUD
+// as EPri::Thought (TEXT-CALM-20261115): one at a time, never while a voice is up or waiting, below the instruments; the HUD
 // draws it as a thought, not a caption: no speaker, no box, the hand in pencil, slanted, at the foot. "~ " is the papers' pencil mark.
 namespace S47Thought
 {

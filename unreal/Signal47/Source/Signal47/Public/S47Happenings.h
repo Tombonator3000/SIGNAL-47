@@ -409,7 +409,7 @@ private:
  // The counter.
  // D45-20261110: no tick debt any more (the counts are a Poisson process, S47Hap::PoissonCount): GmMeter is the dial's own count rate,
  // counts a second through its time constant, and bGmRoar whether the dense loop of counts is playing where it pegs.
- float Dose=0,Needle=0;double GmMeter=0,GeigerUpFor=0,GeigerNoteIn=0,GeigerReadFor=0; /* GeigerReadFor: EVIDENCE-DOSSIER slice 2, seconds out and near what came */ bool bGeigerUp=false,bGeigerHeld=false,bDevGeiger=false,bGeigerAway=false,bGmRoar=false;
+ float Dose=0,Needle=0;double GmMeter=0,GeigerUpFor=0,GeigerNoteIn=0,GeigerReadFor=0; /* GeigerReadFor: EVIDENCE-DOSSIER slice 2, seconds out and near what came */ bool bGeigerUp=false,bGeigerHeld=false,bDevGeiger=false,bGeigerAway=false,bGmRoar=false;int32 GeigerLevel=0,GeigerSaid=0; /* TEXT-CALM-20261115: the level the counter reads (S47TickText::CounterLevel) and the one last said */
  TSet<FString> GeigerNoted;
  FS47GeigerSurvey Survey;int32 TakenSeen=-1;bool bSleeveSaid=false; // GEIGER-USE-20261114 (bSleeveSaid: the sleeve has lifted the counter once this taking; TakenSeen: FS47FreeformSession::TimesTaken last seen; -1 not yet)
  // ---- the night ----

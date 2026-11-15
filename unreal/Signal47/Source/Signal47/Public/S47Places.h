@@ -25,6 +25,11 @@ public:
  // the needle's history and the counter read them as any place. Never on the map, never what a slip points at, no cot, no trip camera.
  static bool InOldHouse(const FString& Id){return Id==TEXT("kitchen")||Id==TEXT("backroom");}
  static bool AtSaro(const FString& Id){return Id==TEXT("motel")||InOldHouse(Id);}
+ // PT-D74-MOTEL-20261115 (Tom, d74: «kan leie rom med placeholder som er på parkeringsplassen»): the motel's room is taken at the
+ // office, at the night bell on its front wall beside the door (S47Geo::MOTEL_AT; the door at -41.1, 24.1 in the court's frame), not
+ // at a post on the lot. MotelDesk: where it stands (SARO's x and z); MotelLabel: what E says there.
+ static FVector2D MotelDesk();
+ static FString MotelLabel(bool bPaid,int32 Price);
  void Begin(const S47J::FObj& Saved);
  void Stop();
  void Step(double Dt);

@@ -6,6 +6,7 @@
 #include "S47FreeformObservation.h"
 #include "S47Happenings.h"
 #include "S47Main.h"
+#include "S47MessageQueue.h"
 #include "S47Witness.h"
 #include "S47Audio.h"
 #include "S47FieldRadio.h"
@@ -286,13 +287,20 @@ void FS47FreeformSession::StepPulse(double Dt)
  if(Rig&&M->FieldRadio&&M->FieldRadio->Owned()&&!M->FieldRadio->LeftOut()&&EventPlaces&&EventPlaces->PlayerRoad(At)&&FVector2D::Distance(At,FVector2D(Rig->X,Rig->Z))<=RadioReach)
  {
   const double Metres=FVector2D::Distance(At,FVector2D(Rig->X,Rig->Z));
-  PulseRadioIn-=Dt;
+  PulseRadioIn-=Dt;PulseRadioSaid+=Dt;
   if(PulseRadioIn<=0)
   {
    PulseRadioIn=RadioEvery(Metres);
    const float Gain=float(FMath::Lerp(.09,.025,FMath::Clamp(Metres/RadioReach,0.,1.)));
    if(M->Audio)for(int32 K=0;K<4;++K)M->Audio->Beep(2100.f,.012f,Gain,float(K*1.07));
-   if(M->UI)M->UI->Toast(FS47FieldRadio::Head(M->FieldRadio->Channel())+TEXT(": ")+RadioLine(Metres),5);
+   // TEXT-CALM-20261115 (Tom, d74: «"Ticks come through" for ofte»): the ticks are heard every time; in words only with the set up in
+   // hand, when they are nearer or further than the last time they were said, and not twice in thirty seconds
+   const int32 Band=S47TickText::WalkieBand(Metres,RadioNear,RadioMid);
+   if(M->UI&&S47TickText::WalkieSays(M->FieldRadio->UpInView(),Band,PulseRadioBand,PulseRadioSaid))
+   {
+    M->UI->Toast(FS47FieldRadio::Head(M->FieldRadio->Channel())+TEXT(": ")+RadioLine(Metres),5);
+    PulseRadioBand=Band;PulseRadioSaid=0;
+   }
    const FS47FieldSources::FSource& Src=*Rig;
    const FS47Places::FDef* D=FS47Places::Def(Src.Place);
    const FString Key=TEXT("pulse-walkie-")+Src.Id.Replace(TEXT("."),TEXT("-"));
@@ -304,7 +312,7 @@ void FS47FreeformSession::StepPulse(double Dt)
    UE_LOG(LogTemp,Display,TEXT("S47: walkie: the rig's ticks at %.0f m (source %s)"),Metres,*Src.Id);
   }
  }
- else PulseRadioIn=FMath::Min(PulseRadioIn,4.);
+ else{PulseRadioIn=FMath::Min(PulseRadioIn,4.);PulseRadioBand=-1;PulseRadioSaid+=Dt;} // out of its reach: coming in again is a change
  // the click under the printer, in time with nothing the room does
  if(PulsePatchLoose()&&M->Web&&M->Web->Area()==TEXT("saro"))
  {

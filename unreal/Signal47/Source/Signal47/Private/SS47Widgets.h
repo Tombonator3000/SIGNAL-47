@@ -89,7 +89,7 @@ private:
 	// beside a caption, small in the corner)
 	// UI-20261112 (Tom): GoSecs: how long it takes to go (a thought longer, as it drifts off); Way: the way a thought drifts as it
 	// goes, degrees (S47Thoughts::DriftAngle), a new one each time (LastWay: the last one given)
-	struct FToast { FString Text, Who, Line; int32 Id = 0; bool bHint = false, bCorner = false, bThought = false; float In = 0.f, Out = -1.f, GoSecs = 0.6f, Way = 0.f; };
+	struct FToast { FString Text, Who, Line; int32 Id = 0, Slot = 0; bool bHint = false, bCorner = false, bThought = false; float In = 0.f, Out = -1.f, GoSecs = 0.6f, Way = 0.f; };
 	TArray<TSharedRef<FToast>> Toasts;
 	TSharedPtr<SVerticalBox> ToastBox, CornerBox, ThoughtBox;
 	double LastWay = 200.;

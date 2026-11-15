@@ -505,12 +505,13 @@ void SS47Hud::SyncToasts()
 	using FQ = FS47MessageQueue;
 	const bool bCaption = Queue.Showing(FQ::ELane::Speech) != nullptr;
 	bool bChanged = false;
-	for (const FQ::ELane Lane : { FQ::ELane::Speech, FQ::ELane::Hint })
+	// TEXT-CALM-20261115: the caption's slot and the short lane's two (FS47MessageQueue::Slots)
+	for (int32 Slot = 0; Slot < FQ::Slots; ++Slot)
 	{
-		const FQ::FItem* Shown = Queue.Showing(Lane);
-		const bool bHint = Lane == FQ::ELane::Hint;
+		const FQ::FItem* Shown = Queue.ShowingSlot(Slot);
+		const bool bHint = FQ::LaneOfSlot(Slot) == FQ::ELane::Hint;
 		TSharedPtr<FToast> Live;
-		for (const TSharedRef<FToast>& X : Toasts) if (X->Out < 0.f && X->bHint == bHint) Live = X;
+		for (const TSharedRef<FToast>& X : Toasts) if (X->Out < 0.f && X->Slot == Slot) Live = X;
 		if (Live.IsValid() && (!Shown || Shown->Id != Live->Id)) { Live->Out = 0.f; Live.Reset(); bChanged = true; }
 		if (Shown && !Live.IsValid())
 		{
@@ -518,6 +519,7 @@ void SS47Hud::SyncToasts()
 			T->Text = Shown->Text;
 			T->Id = Shown->Id;
 			T->bHint = bHint;
+			T->Slot = Slot;
 			T->bCorner = bHint && bCaption;
 			// the speaker over the line; a plain line is stamped with the clock it came at
 			S47Game::SplitCaption(Shown->Text, T->Who, T->Line);
