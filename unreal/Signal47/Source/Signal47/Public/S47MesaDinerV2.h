@@ -62,6 +62,10 @@ namespace S47MesaDinerV2
  // the dressing's rules: inside the shell, on a surface, out of the walk lines (bottom < 2.0) and the door swings (bottom < 2.20). Empty: all good.
  SIGNAL47_API TArray<FString> DressProblems();
  SIGNAL47_API FVector ThreeLocal(double X, double Y, double H);
+ // Where -S47MesaDinerAudit stands to pick the counter and the coffee with V2 in: in the counter aisle between two stools (plan x, y).
+ SIGNAL47_API FVector2D CounterSpot();
+ // Takes back the land's pad Apply gave outside D02 and D03 (S47GroundEdits), when V2 is not put in.
+ SIGNAL47_API void LeaveGround();
  SIGNAL47_API FS47Rect ToWorld(const FPlanRect& R, const FVector& Origin);
 
  // The mesh paths, in BuildMesaDiner's order (the shell first), and the two hinges in the plan.
