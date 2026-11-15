@@ -45,8 +45,9 @@ namespace S47MesaDinerV2Local
  const double TubeZ[] = {-5.0, 0.0, 5.0};
  const TCHAR* const TubeHousing = TEXT("/Game/MesaDiner/Materials/M_Mesa_Chrome.M_Mesa_Chrome");
  const TCHAR* const TubeDiffuser = TEXT("/Game/MesaDiner/Materials/M_Mesa_Fluorescent.M_Mesa_Fluorescent");
- // The old kit's parts this replaces (the door, fixtures, sign, parking and truck stay).
- const TCHAR* const Replaced[] = {TEXT("prop:mesaShell"), TEXT("prop:mesaGlass"), TEXT("prop:mesaInterior"), TEXT("prop:mesaBooths"), TEXT("prop:mesaCounter"), TEXT("prop:mesaKitchen")};
+ // The old kit's parts this replaces (the door, sign, parking and truck stay).
+ const TCHAR* const Replaced[] = {TEXT("prop:mesaShell"), TEXT("prop:mesaGlass"), TEXT("prop:mesaInterior"), TEXT("prop:mesaBooths"), TEXT("prop:mesaCounter"), TEXT("prop:mesaKitchen"),
+  TEXT("prop:mesaFixtures")}; // rebuilt in Dressing(): one merged mesh, and its daily special hung over D02's jamb
  // Today's walk zones round the diner (the web export, plan terms), for the plan-only route test.
  TArray<FPlanRect> OldZones()
  {
@@ -273,8 +274,9 @@ TArray<S47MesaDinerV2::FPlanRect> S47MesaDinerV2::Tables()
 namespace S47MesaDinerV2Local
 {
  using S47MesaDinerV2::FDress;
- constexpr double TableTop = .765, KitchenTop = .92, CounterTop = 1.0, StoolY = 6.17, StoolR = .18;
- const double StoolX[] = {3.90, 5.30, 6.70, 8.10, 9.50, 10.90, 12.30};
+ // six slim stools tucked to the counter's tile face (y 6.47, under its 8 cm overhang): the counter aisle keeps 1.20 m clear (5.06 .. 6.26)
+ constexpr double TableTop = .765, KitchenTop = .92, CounterTop = 1.0, StoolR = .105, StoolY = 6.47 - StoolR;
+ const double StoolX[] = {4.20, 5.80, 7.40, 9.00, 10.60, 12.20};
  struct FBox3 { double X0, X1, Y0, Y1, Z0, Z1; };
  FBox3 Foot(const FDress& D)
  {
@@ -289,7 +291,7 @@ namespace S47MesaDinerV2Local
  bool Within(const FBox3& A, const FPlanRect& B, double Grow) { return A.X0 >= B.X0 - Grow - 1e-6 && A.X1 <= B.X1 + Grow + 1e-6 && A.Y0 >= B.Y0 - Grow - 1e-6 && A.Y1 <= B.Y1 + Grow + 1e-6; }
  bool Touch(const FBox3& A, const FBox3& B, double T) { return A.X0 <= B.X1 + T && A.X1 >= B.X0 - T && A.Y0 <= B.Y1 + T && A.Y1 >= B.Y0 - T && A.Z0 <= B.Z1 + T && A.Z1 >= B.Z0 - T; }
  // the walk lines: plan.py's AISLES 10 cm off the wall faces (the front aisle up to the jukebox), the counter aisle up to the stools'
- // strip (a deviation from the plan for Mal/1 and 3: the stools take 0.40 m of its 1.33), the staff route's 0.27 m either side
+ // 0.21 m strip at the counter face (1.20 m clear left), the staff route's 0.27 m either side
  TArray<FPlanRect> WalkLines()
  {
   return {P(.30, 16.87, 1.77, 3.48, TEXT("front aisle")), P(3.00, 14.80, 5.06, StoolY - StoolR - .005, TEXT("counter aisle")), P(.30, 3.00, 1.77, 6.90, TEXT("west cross")),
@@ -479,6 +481,41 @@ const TArray<S47MesaDinerV2::FDress>& S47MesaDinerV2::Dressing()
    {TEXT("door:D05Window"), 15.245, 15.300, 7.530, 7.830}, {TEXT("door:D06Window"), 17.145, 17.200, 7.505, 7.805}, {TEXT("out:door:D03Window"), 12.150, 12.205, 10.405, 10.705}};
   for (const auto& Pn : Panes) Box(Pn.Id, Pn.X0, Pn.X1, Pn.Y0, Pn.Y1, 1.45, 1.75, TEXT("WindowGlass"), TEXT("door"));
 
+  // ---- today's SM_Mesa_Fixtures rebuilt on V2's faces (that merged mesh is hidden with V2): blinds in the front windows, pendants over
+  // the window tables, the clock, the payphone, the jukebox, and the daily special moved off D02's jamb to the kitchen wall by D05
+  for (int32 Wn = 0; Wn < 2; ++Wn)
+  {
+   const double A0 = Wn == 0 ? 1.30 : 10.35, A1 = Wn == 0 ? 7.40 : 15.65; const FString Pre = FString::Printf(TEXT("blinds%d:"), Wn + 1);
+   Box(Pre + TEXT("header"), A0 - .05, A1 + .05, Wall, Wall + .10, 2.35, 2.44, TEXT("WallCream"), TEXT("wall"));
+   for (int32 K = 0; K < 7; ++K) Box(Pre + FString::Printf(TEXT("slat%d"), K + 1), A0 + .02, A1 - .02, Wall, Wall + .09, 2.30 - .035 * K, 2.312 - .035 * K, TEXT("Wood"), TEXT("wall"));
+  }
+  for (int32 I = 0; I < 5; ++I)
+  {
+   const FPlanRect& T = Ts[I]; // the window tables (3 west, 2 east)
+   Pendant(FString::Printf(TEXT("pendantWindow%d:"), I + 1), (T.X0 + T.X1) / 2, 1.30, 2.05);
+  }
+  Add(TEXT("clock:case"), DressCylinder, Wall + .0225, 3.70, 2.13, .045, .50, .50, TEXT("DarkMetal"), TEXT("wall")); Out.Last().Axis = 1;
+  Add(TEXT("clock:face"), DressCylinder, Wall + .0475, 3.70, 2.155, .005, .45, .45, TEXT("Ceramic"), TEXT("part")); Out.Last().Axis = 1;
+  Box(TEXT("clock:minute"), Wall + .05, Wall + .056, 3.69, 3.71, 2.38, 2.56, TEXT("DarkMetal"), TEXT("part"));
+  Box(TEXT("clock:hour"), Wall + .05, Wall + .056, 3.70, 3.82, 2.37, 2.39, TEXT("DarkMetal"), TEXT("part"));
+  // the payphone in its plan place (x 0.20 .. 0.53, y 1.23 .. 1.96), the game's handset (objs.payphoneHandset) hanging in front of it
+  Box(TEXT("payphone:housing"), Wall, Wall + .22, 1.28, 1.92, 1.005, 1.875, TEXT("Chrome"), TEXT("wall"));
+  Box(TEXT("payphone:face"), Wall + .22, Wall + .255, 1.335, 1.865, 1.08, 1.78, TEXT("Rubber"), TEXT("part"));
+  Box(TEXT("payphone:coinSlot"), Wall + .255, Wall + .27, 1.40, 1.535, 1.61, 1.63, TEXT("Chrome"), TEXT("part"));
+  Box(TEXT("payphone:header"), Wall, Wall + .035, 1.27, 1.93, 1.95, 2.07, TEXT("Ceramic"), TEXT("wall"));
+  // the jukebox in its plan place (x 16.87 .. 17.60, y 2.59 .. 3.61), front to the hall (-x): wooden body, round top, glowing uprights
+  Box(TEXT("jukebox:body"), 16.93, 17.57, 2.65, 3.55, 0, 1.20, TEXT("Wood"), TEXT("floor"));
+  Add(TEXT("jukebox:arch"), DressCylinder, 17.25, 3.10, .75, .64, .90, .90, TEXT("Wood"), TEXT("part")); Out.Last().Axis = 1;
+  for (const double Y : {2.72, 3.48}) Box(FString::Printf(TEXT("jukebox:glow%.0f"), Y * 100), 16.90, 16.93, Y - .035, Y + .035, .20, 1.20, TEXT("PendantGlow"), TEXT("part"));
+  Box(TEXT("jukebox:grille"), 16.915, 16.93, 2.80, 3.40, .25, .86, TEXT("DarkMetal"), TEXT("part"));
+  Box(TEXT("jukebox:card"), 16.915, 16.93, 2.82, 3.38, 1.06, 1.34, TEXT("Ceramic"), TEXT("part"));
+  // the daily special, on the kitchen wall between the counter's end and D05 (today's kit had it over D02's jamb)
+  Box(TEXT("special:frame"), 13.05, 14.05, KitchenY - .05, KitchenY, 1.55, 2.25, TEXT("Wood"), TEXT("wall"));
+  Box(TEXT("special:board"), 13.10, 14.00, KitchenY - .055, KitchenY - .05, 1.60, 2.20, TEXT("Ceramic"), TEXT("part"));
+  Words(TEXT("special:title"), TEXT("DAILY SPECIAL"), 13.55, MenuY, 2.08, .085, .80, 0);
+  const TCHAR* const Special[] = {TEXT("GREEN CHILE STEW"), TEXT("COFFEE AND PIE"), TEXT("HOMEMADE EACH DAY"), TEXT("ASK YOUR SERVER")};
+  for (int32 L = 0; L < 4; ++L) Words(FString::Printf(TEXT("special:line%d"), L + 1), Special[L], 13.55, MenuY, 1.94 - .095 * L, .055, .80, 0);
+
   // ---- outside D02 (Mal/2): a wall lamp on the jamb's north side over the open leaf, a planter on the apron behind the leaf
   Box(TEXT("out:lampArm"), 18.00, 18.20, 6.15, 6.23, 2.45, 2.49, TEXT("DarkMetal"), TEXT("wall"));
   Add(TEXT("out:lampShade"), DressSphere, 18.25, 6.19, 2.30, .26, .26, .18, TEXT("PendantGlow"), TEXT("part"));
@@ -497,6 +534,22 @@ TArray<S47MesaDinerV2::FPlanRect> S47MesaDinerV2::DressColliders()
  Out.Add(P(13.45, 14.10, 8.92, 10 - Wall, TEXT("dress:fridge")));
  Out.Add(P(18.33, 18.77, 6.38, 6.82, TEXT("dress:planter")));
  return Out;
+}
+
+void S47MesaDinerV2::AisleDepths(double& CounterAisle, double& FrontAisle)
+{
+ using namespace S47MesaDinerV2Local;
+ // between the two rows that bound each aisle, narrowed by anything standing on the floor between them along the aisle
+ TArray<FPlanRect> Obstacles = Furniture(); Obstacles.Append(DressColliders()); Obstacles.Append(Tables());
+ const auto ClearDepth = [&Obstacles](double X0, double X1, double Lo, double Hi)
+ {
+  const double Half = (Lo + Hi) / 2;
+  for (const FPlanRect& R : Obstacles)
+   if (R.X0 < X1 - 1e-6 && R.X1 > X0 + 1e-6 && R.Y0 < Hi - 1e-6 && R.Y1 > Lo + 1e-6) { if ((R.Y0 + R.Y1) / 2 < Half) Lo = FMath::Max(Lo, R.Y1); else Hi = FMath::Min(Hi, R.Y0); }
+  return Hi - Lo;
+ };
+ CounterAisle = ClearDepth(Mid.X0, Mid.X1, Mid.Y1, Counter.Y0);
+ FrontAisle = ClearDepth(Payphone.X1, Jukebox.X0, FMath::Max(WindowWest.Y1, WindowEast.Y1), Mid.Y0);
 }
 
 TArray<FString> S47MesaDinerV2::DressProblems()
@@ -547,7 +600,9 @@ TArray<FString> S47MesaDinerV2::DressProblems()
   }
   if (!bOn) Fail(FString::Printf(TEXT("not on its surface (%s)"), *S));
   // out of the walk lines below head height, and out of the door swings below the door head (a leaf's own window excepted)
-  if (B.Z0 < 2.0) for (const FPlanRect& L : Lines) if (Over(B, L)) Fail(TEXT("in the ") + L.Id);
+  // the payphone and the jukebox are the plan's own fixtures (Furniture()); their pieces stand in their rectangles
+  const bool bFixture = Within(B, Payphone, .01) || Within(B, Jukebox, .01);
+  if (B.Z0 < 2.0 && !bFixture) for (const FPlanRect& L : Lines) if (Over(B, L)) Fail(TEXT("in the ") + L.Id);
   if (B.Z0 < DoorHead && S != TEXT("door")) for (const FPlanRect& W : Sw) if (Over(B, W)) Fail(TEXT("in the swing of ") + W.Id);
  }
  return Bad;
@@ -646,7 +701,10 @@ bool S47MesaDinerV2::Apply(AS47Web* W, const FVector& O, const TArray<UStaticMes
    C->SetCastShadow(!(MatName == TEXT("WindowGlass") || MatName == TEXT("PendantGlow")) && D.Sz > .03);
    C->SetCollisionEnabled(ECollisionEnabled::NoCollision);
    // the basic shapes are 1 m and centred; the old shell's local X is plan -y, its Y plan -x
-   C->SetWorldTransform(FTransform(At.GetRotation(), At.TransformPosition(Site), FVector(D.Sy, D.Sx, D.Sz)));
+   // a lying cylinder: along plan x (the shell's local Y) by a roll, along plan y (local X) by a pitch; the mesh's own axes scaled first
+   const FQuat Lie = D.Axis == 1 ? FQuat(FRotator(0, 0, 90)) : D.Axis == 2 ? FQuat(FRotator(90, 0, 0)) : FQuat::Identity;
+   const FVector Scale = D.Axis == 1 ? FVector(D.Sy, D.Sz, D.Sx) : D.Axis == 2 ? FVector(D.Sz, D.Sx, D.Sy) : FVector(D.Sy, D.Sx, D.Sz);
+   C->SetWorldTransform(FTransform(At.GetRotation() * Lie, At.TransformPosition(Site), Scale));
    C->RegisterComponent(); ++Dressed;
   }
  }
@@ -787,6 +845,9 @@ bool S47MesaDinerV2::SelfTest(TArray<FString>& Lines)
   && FVector2D::Distance(FVector2D(Regular->X, Regular->Y), FVector2D(Till->X, Till->Y)) < .40
   && Holders == Tables().Num() + 2 && Tables().Num() == 9
   && In(Jukebox, 17.21, 3.10) && In(Payphone, .41, 1.60);
+ // the aisles walkable with the stools and tables in place: 1.20 m clear depth or more (the walker is 0.54 m across)
+ double CounterAisle = 0, FrontAisle = 0; AisleDepths(CounterAisle, FrontAisle);
+ Check(CounterAisle >= 1.20 - 1e-6 && FrontAisle >= 1.20 - 1e-6, FString::Printf(TEXT("the counter aisle is %.2f m clear with the stools in, the front aisle %.2f m (1.20 or more)"), CounterAisle, FrontAisle));
  Check(bAnchors, FString::Printf(TEXT("the dressing stands by its anchors: menu proxy on the board, brewer by the coffee, till by the regular's cup, %d napkin holders on 9 tables and the counter"), Holders));
  return bAll;
 }

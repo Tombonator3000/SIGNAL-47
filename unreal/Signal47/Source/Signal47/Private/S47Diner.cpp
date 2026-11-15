@@ -60,6 +60,9 @@ void FS47Diner::BindAuthoredLighting()
 	{
 		TArray<UStaticMeshComponent*> Comps; M->Web->GetComponents(Comps);
 		for (UStaticMeshComponent* C : Comps) if (C->GetName().StartsWith(TEXT("MesaDinerV2_TubeDiffuser"))) Bind(C);
+		// MESA-DINER-V2-DRESSING: its milk-glass pendants, plafonds, jukebox uprights and D02 lamp (M_Mesa_PendantGlow) glow as today's
+		// pendants do, on today's warm pendant slot; no new light sources (the tubes and the hatch strip light the rooms)
+		for (UStaticMeshComponent* C : Comps) if (C->GetName().StartsWith(TEXT("MesaDinerV2_Dress"))) Bind(C);
 	}
 	// The original two state-controlled pools now meet the actual taller neon. Their existing
 	// width, colour, sign on/off state and copies into the road/old-road set are retained.

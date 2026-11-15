@@ -100,11 +100,11 @@ Rettet bak flagget: rørkildene henger på 2,785 (rett under V2-himlingen) på s
 
 ### Innredning med V2 (15. nov kveld, mot målbildene)
 
-V2 skjuler dagens `SM_Mesa_Counter`, `Kitchen`, `Interior` og `Booths`, og med dem kaffetrakteren, tallerkenhyllene, menytavla, kuvertene og oppslagstavlene. Disse er bakt inn i samlemesher og kan ikke flyttes hver for seg. Innredningen bygges derfor på nytt bak flagget, i `S47MesaDinerV2::Dressing()`: Unreals grunnformer (`/Engine/BasicShapes`) i dagens `M_Mesa_`-materialer og tekst i `TextRender`. Ingen nye assets; alt er stand-in til et modellert sett tar over. `SM_Mesa_Fixtures` står fortsatt (jukeboks, telefon, klokke, persienner, vinduspendlene, dagens rett-tavla).
+V2 skjuler dagens `SM_Mesa_Counter`, `Kitchen`, `Interior`, `Booths` og `Fixtures`, og med dem kaffetrakteren, tallerkenhyllene, menytavla, kuvertene, oppslagstavlene, jukeboksen, telefonen, klokka, persiennene og pendlene. Disse er bakt inn i samlemesher og kan ikke flyttes hver for seg. Innredningen bygges derfor på nytt bak flagget, i `S47MesaDinerV2::Dressing()`: Unreals grunnformer (`/Engine/BasicShapes`) i dagens `M_Mesa_`-materialer og tekst i `TextRender`. Ingen nye assets; alt er stand-in til et modellert sett tar over. `SM_Mesa_Fixtures` er også bygd på nytt, fordi dagens rett-tavle i den samlemeshen hang over D02s karm og ikke kunne flyttes alene.
 
 | Hva | Hvor i planen (x, y, h) | Fra |
 | --- | --- | --- |
-| 7 barkrakker i krom med turkise seter | x 3,90–12,30, y 6,17, sete 0,78 | Mal/1, 3 |
+| 6 smale barkrakker i krom med turkise seter (Ø 0,21), inntil diskens flisfront under overhenget | x 4,20–12,20, y 6,26–6,47, sete 0,78 | Mal/1, 3 |
 | Stålkant langs diskfronten | x 3,14–12,96, y 6,37–6,43 | Mal/1 |
 | Kaffetrakter med varmeplate bak kanna | x 10,02–10,48, y 6,72–6,98; kanna (spillets) 10,15, 6,50 | dagens kit, Mal/1 |
 | Stablede kopper (12) | x 9,40–9,68, y 6,74–6,88 | Mal/1 |
@@ -124,17 +124,23 @@ V2 skjuler dagens `SM_Mesa_Counter`, `Kitchen`, `Interior` og `Booths`, og med d
 | Krombånd under bordplatene | alle 9 bord | Mal/3, 4 |
 | Små vinduer i dørbladene | D03–D06; D04–D06 får `M_Mesa_TealPaint` i stedet for tre | Mal/1, 2 |
 | Vegglampe ved D02 og potteplante på forplassen | x 18,0–18,4, y 6,2; potte 18,55, 6,60 | Mal/2 |
+| Persienner (topplist og sju lameller) i begge frontvinduene | x 1,25–7,45 og 10,30–15,70, h 2,09–2,44 | dagens kit, Mal/3, 4 |
+| Melkeglasspendler over de fem vindusbordene | y 1,30, underkant 2,05 | dagens kit, Mal/4 |
+| Klokke på vestveggen | y 3,70, h 2,13–2,63 | dagens kit |
+| Telefonautomat (spillets rør henger foran) | x 0,20–0,47, y 1,28–1,92 | dagens kit |
+| Jukeboks i tre med rund topp og lysende sidestaver | x 16,90–17,57, y 2,65–3,55 | dagens kit |
+| Dagens rett (DAILY SPECIAL), flyttet fra D02s karm | kjøkkenveggen x 13,05–14,05, h 1,55–2,25 | dagens kit |
 
-Krakkene, kjøleskapet og potta får gangbokser (`DressColliders`). Selvtesten (`DressProblems`) krever at hvert av de rundt 330 stykkene står i skallet (eller ved D02/D03 ute), på gulv, disk, bord, hylle, vegg, himling eller dørblad (eller på et annet stykke), utenfor ganglinjene under 2,0 m og utenfor dørslagene under 2,20, og at pyntet står ved ankrene: menyproksien på tavla, trakteren ved kaffen, kassen ved stamgjestens kopp, en serviettholder på hvert bord. Ganglinjene regnes 10 cm fra veggflatene; diskgangen regnes til krakkene.
+Krakkene, kjøleskapet og potta får gangbokser (`DressColliders`). Pendlene, plafondene, jukeboksens staver og D02-lampa er `M_Mesa_PendantGlow` og bindes i `FS47Diner` til dagens varme pendelspor, som dagens pendler; ingen nye lyskilder (lysrørene og lukelyset lyser rommene, Lumen tar med det emissive). Selvtesten (`DressProblems`) krever at hvert av de rundt 400 stykkene står i skallet (eller ved D02/D03 ute), på gulv, disk, bord, hylle, vegg, himling eller dørblad (eller på et annet stykke), utenfor ganglinjene under 2,0 m og utenfor dørslagene under 2,20, at pyntet står ved ankrene (menyproksien på tavla, trakteren ved kaffen, kassen ved stamgjestens kopp, en serviettholder på hvert bord), og at diskgangen og frontgangen har minst 1,20 m fri dybde med krakker, bord, båser og disk på plass (`AisleDepths`: diskgangen 1,20, frontgangen 1,71). Ganglinjene regnes 10 cm fra veggflatene; diskgangen regnes til krakkene. Telefonen og jukeboksen står i planens egne rektangler.
 
-**Avvik fra planen:** krakkene står i diskgangens 0,40 m nærmest disken (y 5,99–6,35), så fri gang er 0,93 m. Begge ruter går fortsatt med 0,29 m klaring (selvtesten og `-S47MesaDinerAudit`). **Avvik fra målbildene:** én D01-dør (planen), ikke dobbel; fire midtbåser og tre pluss to vindusbåser som planen; menytavla står øst for luka og trakteren ved kanna (spillets ankre), ikke vest for luka; himlingen er den lyse V2-platen med raster, ikke ekte plater; gulvet er dagens `M_Mesa_CheckerFloor` uten ekstra glans. **Valg for Tom:** det røde neonskiltet i Mal/2 er en stilreferanse; dagens skilt og fot står.
+**Avvik fra planen:** krakkene tar diskgangens 0,13 m nærmest disken (planens 1,33 blir 1,20 fri dybde); de er smale (Ø 0,21) for å få plass. **Avvik fra målbildene:** én D01-dør (planen), ikke dobbel; fire midtbåser og tre pluss to vindusbåser som planen; menytavla står øst for luka og trakteren ved kanna (spillets ankre), ikke vest for luka; himlingen er den lyse V2-platen med raster, ikke ekte plater; gulvet er dagens `M_Mesa_CheckerFloor` uten ekstra glans. **Valg for Tom:** det røde neonskiltet i Mal/2 er en stilreferanse; dagens skilt og fot står.
 
-**Mangler:** rød gesims og turkis stripe ute (Mal/2), ekte modeller (krakker, pendler, kasse, planter, maleri med motiv), egne persienner (dagens står), lyskilder i de nye pendlene og plafondene (bare emissive), trådmønster i dørglasset. Dagens rett-tavla i `SM_Mesa_Fixtures` henger delvis over D02s karm (y 5,79–7,01 mot åpningen 4,80–6,00) og kan ikke flyttes uten å dele meshen.
+**Mangler:** rød gesims og turkis stripe ute (Mal/2), ekte modeller (krakker, pendler, kasse, planter, maleri med motiv), egne persienner (dagens står), egne lyskilder i pendlene (de er emissive), trådmønster i dørglasset, telefonens og jukeboksens detaljer (de er nå grunnformer, enklere enn dagens modell).
 
 ## Ikke gjort eller prøvd
 
 Ikke importert eller sett i Unreal (flettekøen eier motoren). Ukontrollert i motoren: om delene står på det gamle kitets plass, materialene, at gangeren faktisk går gjennom D02 begge veier, terrenget under forplassen og østgangen (gangeren står på terrenget utenfor; forplassen er på gulvhøyde), sjåførens sittehøyde og retning i båsen, servitøren (MetaHuman-utgaven, `S47Waitress`) bak luka, og om dagens `SM_Mesa_Fixtures` (lamper, menyer, persienner) står riktig mot ny disk og nye vinduer. Tripo-modellens malte dør på østveggen havner ved y ca. 8 (toalettet), ikke ved D02; teksturen er ikke retusjert. Ingen forhåndsbilder (køen var opptatt). Trinn 3–4 i byggeplanen (gangprøver i motoren, lys/sikt ved båsryggen, egne materialer) gjenstår.
 
-Ikke sett i motor etter innredningen: at grunnformene står på flatene (aksene: skallets lokale X er plan −y), at TextRender-teksten leses riktig vei på tavla, fargene på stand-in-delene, og ytelsen med rundt 330 komponenter.
+Ikke sett i motor etter innredningen: at grunnformene står på flatene (aksene: skallets lokale X er plan −y), at TextRender-teksten leses riktig vei på tavla, fargene på stand-in-delene, og ytelsen med rundt 400 komponenter.
 
 Ikke sett i motor etter lysrettingen: lysnivået inne kl. 08 og om natta, om Lumen slipper dagslys inn gjennom frontglasset, om armaturene og diffusoren lyser (materialet må ha parameteren `EmissiveFactor`), om lukelyset står fritt i luka, og kameraets utsnitt.

@@ -9,8 +9,8 @@ class UStaticMesh;
 // fitted to the measured plan (Tools/mesadinerv2: plan.py, prepare.py, README), with real openings D01-D06, the counter, the booths
 // (the mid row's high opaque backs), the kitchen wall and the side apron. Private, under /Game/Licensed/Tripo20261115/Diner, never in
 // Git. When every part is in this build, BuildMesaDiner puts it on the old kit's own root and transform (the parts are in its site
-// frame, the two hinged leaves on their hinges), hides the old kit's shell, glass, interior, booths, counter and kitchen (the door,
-// fixtures, sign, parking and truck stay), swaps the walk boxes inside the footprint for the plan's, adds the kitchen, D02, apron,
+// frame, the two hinged leaves on their hinges), hides the old kit's shell, glass, interior, booths, counter, kitchen and fixtures (rebuilt as Dressing()) (the door,
+// sign, parking and truck stay), swaps the walk boxes inside the footprint for the plan's, adds the kitchen, D02, apron,
 // east-walk and rear-landing walk zones, and moves the counter's proxies and objects onto the new measured surfaces under their
 // same ids. When anything is missing: today's diner, untouched. -S47MesaDinerV2Off: as if none.
 // MESA-DINER-V2-20261115: OFF by default (not walked yet). Only with -S47DinerV2 on the command line or the console variable
@@ -50,7 +50,10 @@ namespace S47MesaDinerV2
  // (on a "shelf:" board), stack (on another piece), part (fixed to another piece), wall, ceiling, door (on an open leaf), apron.
  // Ids starting "out:" stand outside the shell; "trim:" are edge bands just under the top they trim.
  enum EDressShape : uint8 { DressCube, DressCylinder, DressSphere, DressCone, DressText };
- struct FDress { FString Id; uint8 Shape = DressCube; double X = 0, Y = 0, H = 0, Sx = 0, Sy = 0, Sz = 0; const TCHAR* Mat = nullptr; const TCHAR* Surface = nullptr; FString Text; int32 Align = 0; };
+ // Axis: a cylinder's axis, 0 up, 1 along plan x, 2 along plan y (Sx, Sy, Sz stay its plan extents and height).
+ struct FDress { FString Id; uint8 Shape = DressCube; double X = 0, Y = 0, H = 0, Sx = 0, Sy = 0, Sz = 0; const TCHAR* Mat = nullptr; const TCHAR* Surface = nullptr; FString Text; int32 Align = 0; uint8 Axis = 0; };
+ // the clear depth of the counter aisle and the front aisle with the stools, tables, booths and counter in place (plan: >= 1.20 each)
+ SIGNAL47_API void AisleDepths(double& CounterAisle, double& FrontAisle);
  SIGNAL47_API const TArray<FDress>& Dressing();
  // the walker's boxes for the dressing that stands on the floor (stools, fridge, the planter outside D02)
  SIGNAL47_API TArray<FPlanRect> DressColliders();
