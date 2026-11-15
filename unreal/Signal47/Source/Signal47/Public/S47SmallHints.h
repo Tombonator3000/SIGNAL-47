@@ -21,5 +21,15 @@ namespace S47SmallHints
  SIGNAL47_API void Play(US47Main* M,const FString& Id,const FVector& Anchor);
  // How far through a night's budget of small things it may be by now: they should not all fall in the first hours. Hour of day; Jitter 0 to 1.
  SIGNAL47_API bool PaceAllows(int32 Spent,int32 Budget,double Hour,double Jitter);
+ // PHONE-ANSWER-20261115 (Tom, d74: the phone rang and there was nothing to do): the unanswered rings are a scare, but the handset can
+ // be lifted while it rings and for a few seconds after (the label says Pick up the phone, A on the pad too). It gives a line that is
+ // open and says nothing, with a thought. Pure window (Now, Until) for the self-test.
+ SIGNAL47_API bool PhoneScareLive();
+ SIGNAL47_API bool PhoneScareOpen(double Now,double Until);
+ // The player lifts it: true when a scare was live (handset sound and the thought are done here).
+ SIGNAL47_API bool PhoneScareLift(US47Main* M);
+ // The line for the nth lift (cycled), and the far one said once ("too far").
+ SIGNAL47_API FString PhoneLiftLine(int32 N);
+ SIGNAL47_API FString PhoneFarLine();
  SIGNAL47_API bool SelfTest(TArray<FString>& Lines);
 }

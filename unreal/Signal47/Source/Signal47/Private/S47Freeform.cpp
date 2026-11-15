@@ -95,6 +95,7 @@
 #include "SS47RxLook.h"
 #include "S47Three.h"
 #include "S47Thoughts.h"
+#include "S47SmallHints.h"
 #include "Widgets/Layout/SScrollBox.h"
 #include "Widgets/Layout/SScaleBox.h"
 #include "Widgets/Layout/SBorder.h"
@@ -5280,7 +5281,7 @@ bool FS47FreeformSession::Use(const FString& Id)
  if(Id==TEXT("printer")){Feedback.Empty();if(!CollectChart())Changed(Feedback.IsEmpty()?TEXT("No paper waiting. ")+NextAction():Feedback);return true;}
  if(Id==TEXT("binder")){OpenArchive();return true;}
  if(Id==TEXT("excBinder")||Id==TEXT("serviceRecord")){OpenArchive(false);return true;}
- if(Id==TEXT("phone")||Id==TEXT("recPhone")){if(FS47StoryDirector::UsePhone(M))return true; /* STORY-ON-FREEFORM-01 step 5: a Story night's call */ if(Director&&Director->Use(TEXT("ff:phone")))return true;if(Predecessor&&Predecessor->UsePhone())return true;Changed(TEXT("SARO operations line. No scheduled call. Incoming messages are retained at the telex."));return true;}
+ if(Id==TEXT("phone")||Id==TEXT("recPhone")){if(FS47StoryDirector::UsePhone(M))return true; /* STORY-ON-FREEFORM-01 step 5: a Story night's call */ if(Director&&Director->Use(TEXT("ff:phone")))return true;if(!(Predecessor&&Predecessor->Ringing())&&S47SmallHints::PhoneScareLift(M))return true;if(Predecessor&&Predecessor->UsePhone())return true;Changed(TEXT("SARO operations line. No scheduled call. Incoming messages are retained at the telex."));return true;}
  if(Fatigue&&Fatigue->Use(Id))return true; // the coffee (FATIGUE-20261108)
  return Director&&Director->Use(Id);
 }
@@ -5298,7 +5299,7 @@ FString FS47FreeformSession::Label(const FString& Id)const
  if(Id==TEXT("crtRight"))return TEXT("Command tracking for the selected source");
  if(Id==TEXT("opsTerminal"))return TEXT("Daily work, registration and operating budget");
  if(Id==TEXT("telex")||Id==TEXT("logbook")||Id==TEXT("workOrder")||Id==TEXT("anomaly:shiftlog"))return TEXT("Read the daily work order and incoming messages");
- if(Id==TEXT("phone")||Id==TEXT("recPhone"))return TEXT("Check the operations line");
+ if(Id==TEXT("phone")||Id==TEXT("recPhone"))return Predecessor&&Predecessor->Ringing()?TEXT("Answer the phone"):S47SmallHints::PhoneScareLive()?TEXT("Pick up the phone"):TEXT("Check the operations line");
  if(Id==TEXT("decoder")||Id==TEXT("signalProcessor")||Id==TEXT("decoderDesk"))return TEXT("Reel deck / compare recordings");
  if(Id==TEXT("rack")){const FJob* RJ=CurrentJob();return RJ&&PlainAnomaly(*RJ)?TEXT("Receiver rack / the take's 8-second reference (also kept by RETAIN TAKE on the receiver)"):TEXT("Record an independent receiver control");}
  if(Id==TEXT("printer"))return PrinterHint();
