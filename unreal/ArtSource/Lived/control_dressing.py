@@ -363,8 +363,8 @@ yy=.60
 for i in range(16):
     g.box('M_Lived_Paper',(3.87+R.uniform(-.003,.003),yy+i*.004,-4.19+R.uniform(-.003,.003)),(.36,.0035,.27),-.1+R.uniform(-.01,.01))
 g.plane_on('M_Lived_Paper','y',yy+.0655,(3.87,-4.19),.36,.27,.1,uvq(PAPER['greenbar']))
-# And a loop of printout that has slid off the rack end.
-g.box('M_Lived_Paper',(4.95,.12,-3.15),(.34,.0035,.25),.5)
+# And a loop of printout that has slid off the rack end, lying on the floor (PLAYTEST-20261115: it stood 12 cm up in the air).
+g.box('M_Lived_Paper',(4.95,.0032,-3.15),(.34,.0035,.25),.5)
 # ------------------------------------------------------------------ grime
 # The foot of every wall, in long strips, broken where things stand in front of them anyway.
 def foot(ax,fixed,a,b,flipu=False):
@@ -453,10 +453,12 @@ def cloth_jacket(cx,cz,yaw,col_y):
     for f in fa:g.face([base+i for i in f],'M_Lived_Cloth',True,None)
     for o in(ob,back,seat):bpy.data.objects.remove(o,do_unlink=True)
     print('jacket',len(out),'verts')
-try:
+# PLAYTEST-20261115 (Tom, d74): not made any more. It was draped over a proxy of the old console chair; the chair there is now the
+# Dale chair (S47SaroPeriodProps), turned and shaped otherwise, and the cloth stood in the air through its back. S47Lived masks the
+# M_Lived_Cloth slot of a mesh imported before this.
+JACKET_ON_CHAIR=False
+if JACKET_ON_CHAIR:
     cloth_jacket(2.07,-2.95+.21,0.,1.045)
-except Exception as e:
-    print('JACKET FAILED',e);raise
 # ------------------------------------------------------------------ the floor's middle: a rubber runner worn to the console from the corridor door, a cable cover taped across to the rack
 def flat(mat,x0,x1,z0,z1,y=.0042,uv=None):g.quad([(x0,y,z1),(x1,y,z1),(x1,y,z0),(x0,y,z0)],mat,uv)
 g.box('M_Lived_PanelGrey',(4.25,.012,-3.0),(.12,.024,1.9),-.52,bevel=.006)

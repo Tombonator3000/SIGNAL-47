@@ -5,6 +5,7 @@
 #include "S47Seen.h"
 
 class US47Main;
+class FS47StrangeSound;
 class UMaterialBillboardComponent;
 
 // Unreal addition: optional world-space overflights, independent of the comet,
@@ -178,6 +179,8 @@ private:
  // One stage's track on the points. Fade and Count for the observation that follows it in Story.
  void DrawTrack(const FS47SkyVisitorState& Track,const FVector& Shift,double Boost,double& Fade,int32& Count);
  TArray<TWeakObjectPtr<UMaterialBillboardComponent>> Points;
+ // SKY-FX-20261115: the formation's low drone, heard only when it passes low enough (S47StrangeLight, Sky).
+ TUniquePtr<FS47StrangeSound> FormationSound;
  bool bBuilt = false;
  double ObservationStep = 0;
  int32 TestStage = 0;

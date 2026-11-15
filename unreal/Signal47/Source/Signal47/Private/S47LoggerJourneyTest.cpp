@@ -54,30 +54,23 @@ void FS47FreeformTest::StepLoggerJourney(double Dt)
   // Legitimate production acceptance, not a tutorial/stage assignment.
   if(F.InTutorial())F.AcceptTutorialJob();
   if(!Check(F.CurrentJob()&&F.CurrentJob()->Stage==FS47FreeformSession::EJobStage::New,TEXT("existing fresh SARO card available without generated completion fixture")))return;
-  S.Job=F.CurrentJob()->Id;Approach(TEXT("ff:depot"));Go(9801,.4);return;
+  S.Job=F.CurrentJob()->Id;Approach(TEXT("ff:bench"));Go(9801,.4);return;
  }
+ // LOGGER-KISS-20261115: the four steps as the player has them. 1 take it at the bench, 2 walk to a field post, 3 set it there,
+ // 4 fetch it and lay it on the bench (the bench reads and compares the tape by itself).
  if(Stage==9801)
  {
-  if(!Use(TEXT("ff:depot")))return;
-  if(!Check(W.LoggerAction(TEXT("issue"))&&L.bCheckedOut&&L.Checkouts==1&&W.ParcelItem()==TEXT("fieldlogger"),TEXT("production issue callback at actual depot creates one loan kit")))return;
-  Approach(TEXT("ff:bench"));Go(9802,.4);return;
- }
- if(Stage==9802)
- {
-  if(!Use(TEXT("ff:bench")))return;M->UI->Close(true);
-  if(!Check(!L.bCheckedOut&&W.LoggerAction(TEXT("connect"))&&W.LoggerAction(TEXT("connect"))&&W.LoggerAction(TEXT("connect"))&&!W.LoggerAction(TEXT("connect")),TEXT("physical bench return and exactly three production assembly connections")))return;
-  if(!Check(W.LoggerAction(TEXT("calibrate"))&&!L.bCalibrated,TEXT("starts real powered bench calibration")))return;Go(9803);return;
- }
- if(Stage==9803)
- {
-  if(!L.bCalibrated){if(Age-At>20)Check(false,TEXT("bench calibration did not complete naturally"));return;}
-  if(!Check(L.Calibration==3&&W.LoggerAction(TEXT("tune"))&&W.LoggerAction(TEXT("take")),TEXT("actual three-second calibration, card tuning and physical collection")))return;
+  if(!Use(TEXT("ff:bench")))return;
+  if(!Check(W.Label(TEXT("ff:logger-a")).Contains(TEXT("take the field logger")),TEXT("before step 1 the post says where the logger is taken")))return;
+  if(!Check(W.LoggerAction(TEXT("take"))&&L.bLoanIssued&&L.bCheckedOut&&L.Checkouts==1&&L.Assembly==3&&L.bCalibrated&&L.Battery==L.MaxBattery()&&W.ParcelItem()==TEXT("fieldlogger"),TEXT("step 1: one press at the bench issues, assembles, charges and clock-checks the logger and puts it in hand")))return;
+  if(!Check(L.NextAction().Contains(TEXT("FIELD POST MARKED ON YOUR MAP")),TEXT("step 2: the NOW line sends the player to a field post on the map")))return;
   Approach(TEXT("ff:logger-a"));Go(9804,.4);return;
  }
  if(Stage==9804)
  {
+  if(!Check(W.Label(TEXT("ff:logger-a")).Contains(TEXT("SARO FIELD POST 1"))&&W.Label(TEXT("ff:logger-a")).Contains(TEXT("Set the logger here")),TEXT("step 2: the post reads SARO FIELD POST 1 and offers to set the logger")))return;
   if(!Use(TEXT("ff:logger-a")))return;
-  if(!Check(L.bRecording&&L.Site==0&&L.Tapes.Num()==1&&W.ParcelStage()==0,TEXT("physical field-post use deploys original device and starts actual recording")))return;
+  if(!Check(L.bRecording&&L.Site==0&&L.Tapes.Num()==1&&W.ParcelStage()==0&&F.ConsoleProfile()&&FMath::IsNearlyEqual(L.Frequency,F.ConsoleProfile()->F,1e-9),TEXT("step 3: one press at the post sets it, tuned by itself to the waiting job, and starts its record")))return;
   S.Tape=L.Tapes.Last().Id;S.Start=L.Tapes.Last().Start;
   // Declared receiver approach and dial fixtures. Dish movement/settling and
   // acquisition use production commands and actual elapsed frames.
@@ -132,13 +125,13 @@ void FS47FreeformTest::StepLoggerJourney(double Dt)
  if(Stage==9811)
  {
   if(!Use(TEXT("ff:logger-device")))return;
-  if(!Check(Tape()&&FS47FieldLogger::CompleteWindow(*Tape())&&W.ParcelItem()==TEXT("fieldlogger"),TEXT("actual field retrieval seals a complete matching original")))return;
+  if(!Check(Tape()&&FS47FieldLogger::CompleteWindow(*Tape())&&W.ParcelItem()==TEXT("fieldlogger")&&L.bTapeAboard&&L.NextAction().Contains(TEXT("LAY IT ON")),TEXT("step 4: one press fetches it with a complete matching tape; the NOW line sends it to the bench")))return;
   Approach(TEXT("ff:bench"));Go(9812,.4);return;
  }
  if(Stage==9812)
  {
-  if(!Use(TEXT("ff:bench")))return;M->UI->Close(true);S.Findings=F.FindingCount();
-  if(!Check(W.LoggerAction(TEXT("compare"))&&Tape()&&Tape()->bCompared&&Tape()->ComparedJob==S.Job&&FS47FieldLogger::OverlapFor(*Tape(),S.Job)>=5&&F.HasFinding(S.Tape)&&F.FindingCount()==S.Findings+1,TEXT("production comparison callback at physical bench retains one local-noise comparison")))return;
+  S.Findings=F.FindingCount();if(!Use(TEXT("ff:bench")))return;M->UI->Close(true);
+  if(!Check(!L.bCheckedOut&&!L.bTapeAboard&&W.ParcelStage()==0&&Tape()&&Tape()->bCompared&&Tape()->ComparedJob==S.Job&&FS47FieldLogger::OverlapFor(*Tape(),S.Job)>=5&&F.HasFinding(S.Tape)&&F.FindingCount()==S.Findings+1,TEXT("step 4: laying it on the bench reads and compares the tape by itself, one local-noise comparison")))return;
   M->UI->Close(true);if(!Check(W.LoggerAction(TEXT("compare"))&&F.FindingCount()==S.Findings+1&&F.Budget()==S.Cash&&F.Debt()==S.Debt,TEXT("reopening comparison adds neither duplicate finding nor money")))return;
   M->UI->Close(true);S.Finished=S47J::Clone(L.Save());if(!Restore(TEXT("loggerjourney-returned-compared")))return;Go(9813,.4);return;
  }
