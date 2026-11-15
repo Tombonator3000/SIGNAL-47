@@ -10,6 +10,10 @@
   build_music.py highway2 [--previews DIR]  round three, for Tom's ear first (in no pool of S47Score yet): a dusk drive, a
                                         night piece for the field with astronaut radio, and an approach; staged as the others,
                                         and 85-second listening copies with Cosmic Ambient under them and Sideband WIDE on them
+  build_music.py sneak [--previews DIR]  MUSIC-SNEAK (Tom 15 November: «Prøv å lag en mer horror ambient når man sniker»): two
+                                        horror beds for crouching in the dark, without pulse, radio or hits, and with little in
+                                        1-4 kHz (the steps and the breath live there); staged as the others, the pool "sneak" in
+                                        S47Score; listening copies of 85-90 s without Cosmic Ambient (Tom: «susing») and with FAR
   build_music.py stems [--bundle DIR]   SIDEBAND-20261113: the nine own mixes again as stems (channels), two to four per piece,
                                         to DIR/Audio/Raw/media/music/stems/<piece>__<stem>.wav with stems.json beside them. The
                                         stems sum to the mix before the bus; they carry the bus's linear parts and the mix's own
@@ -258,7 +262,7 @@ def own(media, src, previews):
 SR = 44100
 
 
-def mixes(media, bundle, previews, first=True, quiet=True, stems=False, highway_only=False, highway2=False, listen=None):
+def mixes(media, bundle, previews, first=True, quiet=True, stems=False, highway_only=False, highway2=False, listen=None, sneak=False):
     retro = os.path.join(bundle, '1984 Retro Music Production Bundle')
     abyss = os.path.join(bundle, 'ABYSS - Dark Cinematic', 'Loops')
     scifi = os.path.join(bundle, 'Ambience & SFX', 'Ambience SciFi')
@@ -744,7 +748,7 @@ def mixes(media, bundle, previews, first=True, quiet=True, stems=False, highway_
             lp: Hz, or (dark Hz, open Hz) with move: [(s, 0..1), ...], how open it is when. far: 0..1, how much of it is only
             the room. sway: (dB, period s, phase 0..1), a slow breath in its level."""
             x = load(path, semi)
-            name = os.path.relpath(path, bundle) + (' (%+d semitones)' % semi if semi else '')
+            name = os.path.relpath(path, bundle) + (' (%+g semitones)' % semi if semi else '')
             layer = len(self.used)
             self.used.append(name)
             # safe in mono: no layer is wider than a correlation of 0.3 between its two channels (two of the beds come wider than 0)
@@ -966,6 +970,8 @@ def mixes(media, bundle, previews, first=True, quiet=True, stems=False, highway_
 
     if highway2 and not stems:
         highway_round_three(Bed, night_highway, used, retro, abyss, scifi, listen, np)
+    if sneak and not stems:
+        sneak_pieces(Bed, night_highway, used, bundle, abyss, scifi, listen, np)
 
     for name, loops in used.items():
         print('S47 music: %s: %s' % (name, '; '.join(os.path.basename(v) for v in loops)))
@@ -1045,6 +1051,95 @@ def highway_round_three(Bed, night_highway, used, retro, abyss, scifi, listen, n
             listening_copy(staged, os.path.join(listen, os.path.basename(staged)[:-4] + '.mp3'), start, secs, wide_amount, np)
 
 
+def sneak_pieces(Bed, night_highway, used, bundle, abyss, scifi, listen, np):
+    """MUSIC-SNEAK (15 November 2026). Two beds for when the player crouches where something may be, both on a D sharp (E flat
+    minor) and in free time: no drums, no arpeggio, no radio, no loop with a beat in it, nothing that comes in faster than a
+    dozen seconds. They lie under footsteps, breath and the sounds one listens for, so every layer is low-passed to keep 1-4 kHz
+    thin, and nothing hisses: every layer is closed far under 4 kHz, so 4-12 kHz lies 35 dB or more under the whole (Tom on the
+    highway pieces: «brusing»). Checked here: that share, 1-4 kHz against the whole, the floor in the quietest second, and the
+    largest rise of the short-term loudness."""
+    sci = os.path.join(scifi, 'FL_GFX_Ambience_SciFi_')
+    opad = os.path.join(abyss, 'Pad Loops', 'FL_ABB_Pad_100_')
+    obas = os.path.join(abyss, 'Bass Loops', 'FL_ABB_Bass_100_')
+    ofx = os.path.join(abyss, 'Effect Loops', 'FL_ABB_Effect_100_')
+    hor = os.path.join(bundle, 'Horror Ambience', 'FL_GFX_Horror_Ambience_')
+    planet = os.path.join(bundle, 'Ambience Space & Planet', 'FL_GFX_Ambience_Space_Planet_')
+    PAD = 0.08
+    made = []
+
+    # (m) "Stille bak låven": holding one's breath. D sharp and its fifth, nearly nothing else, 3:12. The ground (the darkest of
+    # the SciFi beds) 0-192 / ABYSS' D sharp drone 4-188, breathing / the sub pedal 10-182 / an E against the D sharp, far, twice:
+    # 40-80 and 130-164 / ABYSS' B against A sharp, deep in the room, 86-126 / the planet's air (A sharp, F) 20-176, far
+    b = Bed(192, 's47_stille_bak_laven')
+    b.add(sci + 'Thick_Silence_D#m.wav', -26, [(0, 192, 14, 22)], lp=(420, 1100), move=[(0, .2), (70, .6), (130, .3), (192, .1)], sway=(1.5, 53, 0))
+    b.add(opad + 'D#_Obsidian_21_8bars.wav', -25, [(4, 188, 16, 22)], lp=800, sway=(2.0, 61, .3))
+    b.add(obas + 'D#_Void_08_4bars.wav', -29, [(10, 182, 18, 24)], xf=PAD, lp=110, sway=(2.0, 37, .1))
+    b.add(opad + 'D#_Obsidian_21_8bars.wav', -34, [(40, 80, 16, 18), (130, 164, 14, 18)], semi=1, lp=650, far=.7)
+    b.add(opad + 'D#_Obsidian_19_8bars.wav', -36, [(86, 126, 18, 18)], xf=PAD, lp=900, far=.6)
+    b.add(planet + '21.wav', -33, [(20, 176, 20, 24)], lp=1200, far=.6, sway=(2.0, 47, .6))
+    made.append((night_highway(b, .0009, [])[0], 40.0, 88.0, .30, 'a'))
+
+    # (n) "Noe ved vindmølla": something is near. The same ground, and an unrest over it, 3:00, still without a beat. The ground
+    # 0-180 / the drone 4-176 / a second D sharp drone a sixteenth of a tone sharp, so the two beat slowly against each other,
+    # 14-170 / the sub with an E in it, swelling every 26 s, 12-172 / a far, wavering metal (ABYSS Shadow: B, A, A sharp)
+    # 30-96 and 112-168 / a low cluster (E, D sharp, D) 64-150 / a dark horror bed under it all 0-180
+    b = Bed(180, 's47_noe_ved_vindmolla')
+    b.add(sci + 'Thick_Silence_D#m.wav', -26, [(0, 180, 12, 20)], lp=(420, 1100), move=[(0, .3), (60, .7), (120, .5), (180, .2)], sway=(1.5, 43, .2))
+    b.add(opad + 'D#_Obsidian_21_8bars.wav', -25, [(4, 176, 14, 20)], lp=800, sway=(1.5, 59, .3))
+    b.add(opad + 'D#_Obsidian_02_8bars.wav', -29, [(14, 170, 20, 22)], semi=0.12, xf=PAD, lp=700, far=.3)
+    b.add(obas + 'D#_Void_07_4bars.wav', -29, [(12, 172, 16, 22)], xf=PAD, lp=120, sway=(4.5, 26, .75))
+    b.add(ofx + 'D#_Shadow_04_4bars.wav', -34, [(30, 96, 18, 20), (112, 168, 18, 22)], xf=PAD, lp=1300, far=.8, sway=(3.0, 19, 0))
+    b.add(hor + '18.wav', -31, [(64, 150, 22, 24)], lp=600, far=.4)
+    b.add(hor + '26.wav', -31, [(0, 180, 16, 20)], lp=900, far=.3, sway=(2.0, 71, .5))
+    made.append((night_highway(b, .0012, [])[0], 52.0, 88.0, .40, 'b'))
+
+    for staged, _, _, _, _ in made:
+        sneak_check(staged, np)
+    if listen:
+        for staged, start, secs, far_amount, _ in made:
+            sneak_copy(staged, os.path.join(listen, os.path.basename(staged)[:-4] + '.mp3'), start, secs, far_amount, np)
+
+
+def sneak_check(staged, np):
+    """What a sneak bed must hold, measured on the staged file: 1-4 kHz and 4-12 kHz against the whole (dB), the floor of its
+    quietest second (dBFS RMS) and the largest rise of the 400 ms loudness within one second (dB)."""
+    from scipy.signal import butter, sosfilt, welch
+    raw = run(['ffmpeg', '-v', 'error', '-i', staged, '-ac', '2', '-ar', str(SR), '-f', 'f32le', '-']).stdout
+    x = np.frombuffer(raw, dtype=np.float32).astype(np.float64).reshape(-1, 2)
+    f, P = welch(x, SR, nperseg=8192, axis=0)
+    P = P.sum(axis=1)   # both ears: hiss is seldom the same in the two
+    whole = P[f >= 20].sum()
+    band = lambda a, b: 10 * np.log10(P[(f >= a) & (f < b)].sum() / whole + 1e-30)
+    body = x[int(10 * SR):-int(10 * SR)]
+    sec = 10 * np.log10((body[:len(body) // SR * SR].reshape(-1, SR, 2) ** 2).mean(axis=(1, 2)) + 1e-30)
+    w = int(0.1 * SR)
+    m = 10 * np.log10(np.convolve((body ** 2)[:len(body) // w * w].reshape(-1, w, 2).mean(axis=(1, 2)), np.ones(4) / 4, 'valid') + 1e-30)
+    rise = (m[10:] - m[:-10]).max()
+    # the hiss floor: 4-12 kHz alone, in the quietest five seconds
+    k = int(np.argmin(np.convolve(sec, np.ones(5), 'valid')))
+    hiss = sosfilt(butter(4, (4000, 12000), 'bandpass', fs=SR, output='sos'), body[k * SR:(k + 5) * SR], axis=0)
+    floor = 10 * np.log10((hiss ** 2).mean() + 1e-30)
+    print('S47 music: %s: 1-4 kHz %.1f dB, 4-12 kHz %.1f dB under the whole; quietest second %.1f dBFS, its 4-12 kHz %.1f dBFS; '
+          'largest rise in 1 s %.1f dB' % (os.path.basename(staged), -band(1000, 4000), -band(4000, 12000), sec.min(), floor, rise))
+    return -band(1000, 4000), -band(4000, 12000), sec.min(), floor, rise
+
+
+def sneak_copy(staged, dst, start, secs, far_amount, np):
+    """A listening copy of a sneak bed at -16 LUFS: Sideband FAR at a fixed amount (Tools/sideband/s47dsp.py, as the game may lay
+    it on), and no Cosmic Ambient (Tom has called it «susing»; the game lays it on live, low)."""
+    sys.path.insert(0, os.path.join(os.path.dirname(HERE), 'sideband'))
+    import s47dsp as d
+    os.makedirs(os.path.dirname(dst), exist_ok=True)
+    x = d.load(staged, start, secs)
+    y = d.far(x, np.full(len(x), float(far_amount)))
+    edge_in, edge_out = int(1.5 * d.SR), int(3.0 * d.SR)
+    y[:edge_in] *= np.linspace(0, 1, edge_in)[:, None]
+    y[-edge_out:] *= np.linspace(1, 0, edge_out)[:, None] ** 2
+    lufs, peak, _ = d.write_mp3(y, dst)
+    print('S47 music: listening copy %-36s %5.1f s from %5.1f s  %5.1f LUFS  %5.1f dBTP  (no Cosmic Ambient, FAR %.2f)' % (
+        os.path.basename(dst), secs, start, lufs, peak, far_amount))
+
+
 _COSMIC = {}
 
 
@@ -1091,7 +1186,7 @@ def listening_copy(staged, dst, start, secs, wide_amount, np, cosmic_lu=-14.0):
 
 def main():
     ap = argparse.ArgumentParser(description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter)
-    ap.add_argument('what', choices=('free', 'own', 'mixes', 'quiet', 'stems', 'all', 'index', 'highway', 'highway2'))
+    ap.add_argument('what', choices=('free', 'own', 'mixes', 'quiet', 'stems', 'all', 'index', 'highway', 'highway2', 'sneak'))
     ap.add_argument('--content', default=os.path.join(PROJECT, 'Content'))
     ap.add_argument('--inbox', default=INBOX)
     ap.add_argument('--own', default=OWN)
@@ -1115,6 +1210,8 @@ def main():
     if args.what == 'highway2':
         # (listening copies of 85 s or so, not the whole pieces: --previews is where they go)
         mixes(media, args.bundle, None, highway2=True, listen=args.previews)
+    if args.what == 'sneak':
+        mixes(media, args.bundle, None, first=False, quiet=False, sneak=True, listen=args.previews)
     if args.what == 'stems' and (args.adpcm or args.adpcm_check):
         # (the ADPCM set is made from the staged PCM set: nothing is rendered again, media.json is not touched)
         sys.path.insert(0, HERE)
