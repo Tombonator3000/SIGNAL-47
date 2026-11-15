@@ -36,6 +36,8 @@ public:
 	// Normal on-foot movement and native scenarios share this exact axis-swept
 	// collision path. Deltas are world X/Z metres, not input or teleportation.
 	void MoveBy(double DeltaX, double DeltaZ);
+	/** Out of any (non-office) collider the walker stands in, to the nearest free walkable point within MaxMove metres; false when none was needed or found. */
+	bool FreeFromColliders(double MaxMove);
 	/** On the floor under the walker at once, where it stands; moving, it follows the floor over a moment. */
 	void SettleOnFloor() { FloorY = FloorAt(Pos.X, Pos.Z); }
 	void Look(double DX, double DY);
