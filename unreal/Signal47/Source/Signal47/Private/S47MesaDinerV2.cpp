@@ -12,8 +12,12 @@
 #include "Misc/PackageName.h"
 #include "Misc/Parse.h"
 #include "Algo/Reverse.h"
+#include "HAL/IConsoleManager.h"
 
 DEFINE_LOG_CATEGORY_STATIC(LogS47MesaDinerV2, Log, All);
+
+static TAutoConsoleVariable<int32> CVarDinerV2(TEXT("s47.DinerV2"), 0,
+ TEXT("Mesa Diner V2 (Tom's Tripo diner, MESA-DINER-V2-20261115): 1 puts it in at the next world load when its parts are imported; 0 (default): today's diner."));
 
 namespace S47MesaDinerV2Local
 {
@@ -35,6 +39,11 @@ namespace S47MesaDinerV2Local
  constexpr int32 GlassPart = 7;
  // The hinged leaves' pivots (plan): D02 and D03, parts 8 and 9; every other part is pivoted at the site origin.
  const FVector2D Hinges[] = {FVector2D(18.0, 6.00), FVector2D(12.20, 10.0)};
+ // Today's three fluorescent fittings (Tools/mesadiner/diner_geometry.py: steel box 0.59 x 2.75 at bx -2, by -5/0/5) again under V2's
+ // ceiling: a chrome housing on the ceiling and a diffuser under it in the old kit's own materials; Three tz of each.
+ const double TubeZ[] = {-5.0, 0.0, 5.0};
+ const TCHAR* const TubeHousing = TEXT("/Game/MesaDiner/Materials/M_Mesa_Chrome.M_Mesa_Chrome");
+ const TCHAR* const TubeDiffuser = TEXT("/Game/MesaDiner/Materials/M_Mesa_Fluorescent.M_Mesa_Fluorescent");
  // The old kit's parts this replaces (the door, fixtures, sign, parking and truck stay).
  const TCHAR* const Replaced[] = {TEXT("prop:mesaShell"), TEXT("prop:mesaGlass"), TEXT("prop:mesaInterior"), TEXT("prop:mesaBooths"), TEXT("prop:mesaCounter"), TEXT("prop:mesaKitchen")};
  // Today's walk zones round the diner (the web export, plan terms), for the plan-only route test.
@@ -53,6 +62,25 @@ namespace S47MesaDinerV2Local
   for (int32 Slot = 0; Slot < Mesh->GetStaticMaterials().Num(); ++Slot) if (!Mesh->GetMaterial(Slot)) return false;
   return true;
  }
+}
+
+bool S47MesaDinerV2::Wanted()
+{
+ if (FParse::Param(FCommandLine::Get(), TEXT("S47MesaDinerV2Off"))) return false;
+ return FParse::Param(FCommandLine::Get(), TEXT("S47DinerV2")) || CVarDinerV2.GetValueOnGameThread() >= 1;
+}
+
+FVector S47MesaDinerV2::HatchLight()
+{
+ using namespace S47MesaDinerV2Local;
+ return ThreeLocal((Hatch.X0 + Hatch.X1) / 2 - .01, KitchenY + .07, Hatch.Y1 - .05); // Y1: the hatch's head (see Hatch)
+}
+
+void S47MesaDinerV2::ReviewCamera(double& X, double& Z, double& Yaw, double& Pitch)
+{
+ // the root as BuildMesaDiner's (S47MesaDiner.cpp Origin)
+ const FVector L = ThreeLocal(10.50, 2.60, 0);
+ X = 7979.95 + L.X; Z = 1999.95 + L.Z; Yaw = UE_DOUBLE_HALF_PI; Pitch = -.10;
 }
 
 const TArray<S47MesaDinerV2::FOpening>& S47MesaDinerV2::Openings()
@@ -148,7 +176,7 @@ const TArray<const TCHAR*>& S47MesaDinerV2::PartPaths()
 TArray<UStaticMesh*> S47MesaDinerV2::LoadAll()
 {
  TArray<UStaticMesh*> Out;
- if (FParse::Param(FCommandLine::Get(), TEXT("S47MesaDinerV2Off"))) return Out;
+ if (!Wanted()) return Out;
  for (const TCHAR* Path : PartPaths())
  {
   const FString Key(Path);
@@ -259,6 +287,28 @@ bool S47MesaDinerV2::Apply(AS47Web* W, const FVector& O, const TArray<UStaticMes
   }
   C->RegisterComponent();
  }
+ // today's tubes sit over V2's ceiling: their fittings again under it, on the same anchors (S47FixtureLighting puts the light there too)
+ int32 Tubes = 0;
+ UStaticMesh* Cube = LoadObject<UStaticMesh>(nullptr, TEXT("/Engine/BasicShapes/Cube.Cube"));
+ UMaterialInterface* Housing = LoadObject<UMaterialInterface>(nullptr, TubeHousing, nullptr, LOAD_NoWarn | LOAD_Quiet);
+ UMaterialInterface* Diffuser = LoadObject<UMaterialInterface>(nullptr, TubeDiffuser, nullptr, LOAD_NoWarn | LOAD_Quiet);
+ if (Cube && Housing && Diffuser) for (int32 I = 0; I < UE_ARRAY_COUNT(TubeZ); ++I)
+ {
+  // site frame (bx, by, bz) = (tx, -tz, ty) in metres; Unreal (100 bx, -100 by, 100 bz) in the old shell's frame; the cube is 1 m
+  const struct { const TCHAR* Part; double Bz, Sx, Sy, Sz; UMaterialInterface* Mat; } Pieces[] = {
+   {TEXT("Housing"), Ceiling - .025, .59, 2.75, .05, Housing}, {TEXT("Diffuser"), TubeH, .34, 2.48, .03, Diffuser}};
+  for (const auto& Pc : Pieces)
+  {
+   UStaticMeshComponent* C = NewObject<UStaticMeshComponent>(W, *FString::Printf(TEXT("MesaDinerV2_Tube%s%02d"), Pc.Part, I + 1));
+   C->SetMobility(EComponentMobility::Movable); C->SetupAttachment(W->GetRootComponent());
+   C->SetStaticMesh(Cube); C->SetMaterial(0, Pc.Mat); C->SetCastShadow(false);
+   C->SetCollisionEnabled(ECollisionEnabled::NoCollision);
+   C->SetWorldTransform(FTransform(At.GetRotation(), At.TransformPosition(FVector(100.0 * -2.0, 100.0 * TubeZ[I], 100.0 * Pc.Bz)), FVector(Pc.Sx, Pc.Sy, Pc.Sz)));
+   C->RegisterComponent();
+  }
+  ++Tubes;
+ }
+ if (Tubes == 0) UE_LOG(LogS47MesaDinerV2, Warning, TEXT("S47: Mesa Diner V2: today's tube materials missing; the tube light is in, its fittings are not"));
  for (const TCHAR* Name : Replaced) if (FS47Obj Old = Root.Find(Name))
  {
   Old.SetVisible(false);
@@ -279,8 +329,8 @@ bool S47MesaDinerV2::Apply(AS47Web* W, const FVector& O, const TArray<UStaticMes
   FS47Obj Ob = W->Obj(FString(TEXT("world.diner.")) + Mv.Path);
   Ob.SetPosition(ThreeLocal(Mv.X, Mv.Y, Mv.H));
  }
- UE_LOG(LogS47MesaDinerV2, Display, TEXT("S47: Mesa Diner V2 in: %d parts on the old kit's root, %d old walk boxes off, %d new, %d zones, %d anchors moved"),
-  Meshes.Num(), Off, On, Zones().Num() * 2, Moves().Num());
+ UE_LOG(LogS47MesaDinerV2, Display, TEXT("S47: Mesa Diner V2 in: %d parts on the old kit's root, %d old walk boxes off, %d new, %d zones, %d anchors moved, %d tube fittings under the ceiling"),
+  Meshes.Num(), Off, On, Zones().Num() * 2, Moves().Num(), Tubes);
  return true;
 }
 
@@ -359,6 +409,19 @@ bool S47MesaDinerV2::SelfTest(TArray<FString>& Lines)
  // the fallback: with any part missing nothing is applied (today's diner); a wrong path gives no mesh
  Check(!Apply(nullptr, O, {}) && !Apply(nullptr, O, TArray<UStaticMesh*>{nullptr}) && PartPaths().Num() == 10 && FString(PartPaths()[0]).StartsWith(TEXT("/Game/Licensed/Tripo20261115/Diner/SM_MesaV2_Shell")),
   TEXT("without every part (or without the old kit's root) nothing is applied: today's diner stays"));
+ // MESA-DINER-V2-20261115: off unless asked for, even with every part imported
+ Check(Wanted() || LoadAll().IsEmpty(), FString::Printf(TEXT("V2 is off without -S47DinerV2 / s47.DinerV2 1 (now %s): today's diner"), Wanted() ? TEXT("asked for") : TEXT("off")));
+ // today's light under V2's ceiling: tubes under it and over every door head, the pass's strip inside the hatch over the counter
+ const FVector HL = HatchLight();
+ const double HX = 9.0 - HL.Z, HY = 2.0 - HL.X;
+ Check(TubeH < Ceiling && TubeH > MinHead + .5 && HX > Hatch.X0 && HX < Hatch.X1 && HY > KitchenY && HY < KitchenY + Partition && HL.Y > Hatch.Y0 && HL.Y < Hatch.Y1,
+  FString::Printf(TEXT("the tubes at %.2f under the %.2f ceiling, the pass light in the hatch (plan %.2f, %.2f, h %.2f)"), TubeH, Ceiling, HX, HY, HL.Y));
+ // the review's view with V2 in: in the front aisle, clear of the booths, the counter ahead (+y in the plan)
+ double CX = 0, CZ = 0, CYaw = 0, CPitch = 0; ReviewCamera(CX, CZ, CYaw, CPitch);
+ const double PX = 9.0 - (CZ - O.Z), PY = 2.0 - (CX - O.X);
+ bool bCam = PY - WindowEast.Y1 > Radius && Mid.Y0 - PY > Radius && In(Zones()[0], PX, PY) && PX > Counter.X0 && PX < Counter.X1 && FMath::IsNearlyEqual(CYaw, UE_DOUBLE_HALF_PI) && CPitch < 0;
+ for (const FPlanRect& F : Furniture()) bCam &= !In(F, PX, PY);
+ Check(bCam, FString::Printf(TEXT("the review's diner view stands in the front aisle (plan %.2f, %.2f) facing the counter"), PX, PY));
  // the same anchors as plan.py's: the old kit's frame (D01 at x 8.40..9.60 is the old doorway tz -0.6..0.6)
  const FS47Rect D01 = ToWorld(P(8.40, 9.60, 0, .2, TEXT("D01")), O);
  Check(FMath::IsNearlyEqual(D01.MinZ - O.Z, -.6, 1e-6) && FMath::IsNearlyEqual(D01.MaxZ - O.Z, .6, 1e-6) && FMath::IsNearlyEqual(D01.MaxX - O.X, 2.0, 1e-6),

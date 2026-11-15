@@ -39,7 +39,7 @@ namespace
 
 void AS47Web::BuildMesaDiner()
 {
- bMesaDinerReady = false;
+ bMesaDinerReady = false; bMesaDinerV2 = false;
  const FS47Obj Root = Obj(TEXT("world.diner.group"));
  TArray<int32> New;
  for (int32 I=0;I<Nodes.Num();++I) if (Nodes[I].Name.StartsWith(TEXT("prop:mesa"))) New.Add(I);
@@ -105,10 +105,12 @@ void AS47Web::BuildMesaDiner()
  FS47Obj SignProxy=Obj(TEXT("world.diner.proxies.sign"));
  SignProxy.SetPosition(FVector(SignBox.Max.X-Origin.X+.025,SignBox.GetCenter().Y-Origin.Y,SignBox.GetCenter().Z-Origin.Z));
  SignProxy.SetScale(FVector(.08/.17,SignBox.GetSize().Y/1.3,SignBox.GetSize().Z/5.9));
- // MESA-DINER-V2 (S47MesaDinerV2.h): Tom's Tripo shell on the measured plan, when every part of it is in this build; else today's kit as above.
+ // MESA-DINER-V2 (S47MesaDinerV2.h): Tom's Tripo shell on the measured plan, only when asked for (-S47DinerV2 or s47.DinerV2 1) and
+ // every part of it is in this build; else today's kit as above (MESA-DINER-V2-20261115: off by default until it has been walked).
  const TArray<UStaticMesh*> V2=S47MesaDinerV2::LoadAll();
  const bool bV2=!V2.IsEmpty()&&S47MesaDinerV2::Apply(this,Origin,V2);
- if (!bV2) UE_LOG(LogS47MesaDiner,Display,TEXT("S47: Mesa Diner V2 not in this build (or incomplete): today's diner"));
+ bMesaDinerV2=bV2;
+ if (!bV2) UE_LOG(LogS47MesaDiner,Display,TEXT("S47: Mesa Diner V2 %s: today's diner"),S47MesaDinerV2::Wanted()?TEXT("asked for but not in this build (or incomplete)"):TEXT("off (-S47DinerV2 or s47.DinerV2 1 to try it)"));
  bMesaDinerReady=true;
  S47Waitress::Attach(this); // MetaHuman waitress when the local assets exist
  UE_LOG(LogS47MesaDiner,Display,TEXT("S47: Mesa Diner ready: 11 native parts, 13 original proxies and 9 dynamic objects retained; %d obsolete walk boxes disabled; open door footprint %.3f %.3f %.3f %.3f"),Removed,Leaf.MinX,Leaf.MaxX,Leaf.MinZ,Leaf.MaxZ);

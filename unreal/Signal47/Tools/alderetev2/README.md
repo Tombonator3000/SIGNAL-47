@@ -75,7 +75,9 @@ Import i hovedprosjektet, når ingen editor eller spilltest kjører. Kjøres fra
 python3 ~/.claude/skills/signal47-nattskift/scripts/q.py sh -c 'python3 Scripts/unreal_guard.py require-idle && S47_ALDERETE_REPORT="$HOME/scratch-bm/Signal47-alderete/import-$(date +%H%M%S).json" "$HOME/.local/opt/UnrealEngine-5.8.4/Engine/Binaries/Linux/UnrealEditor-Cmd" "$PWD/Signal47.uproject" -run=pythonscript -script="$PWD/Tools/alderetev2/import_assets.py" -unattended -nullrhi -nosplash -NoSound "-ini:Engine:[ConsoleVariables]:Interchange.FeatureFlags.Import.FBX=0"'
 ```
 
-Rapporten må ende med `"status": "PASS"`. Den sjekker materialslotter, trekanter, felles origo og akser (bounds mot Blender) og antall UCX. Bygg deretter editor og spill som vanlig. Spillet tar V2 i bruk når alle seks meshene finnes. Uten dem står v1 som før. `-S47AldereteV1` tvinger v1 i en kjøring med V2-assets.
+Rapporten må ende med `"status": "PASS"`. Den sjekker materialslotter, trekanter, felles origo og akser (bounds mot Blender) og antall UCX. Bygg deretter editor og spill som vanlig. **V2 er AV som standard (15. nov kveld).** Spillet tar V2 i bruk bare med `-S47FarmV2` (eller `s47.FarmV2=1` under `[ConsoleVariables]` i Engine.ini; leses én gang, når gården bygges første gang) og når alle seks meshene finnes. Ellers står v1 nøyaktig som før, også med V2-assets importert. `-S47AldereteV1` tvinger v1 uansett.
+
+Materialnavn: `prepare.py` gir delene felles materialer ved navn, og hver FBX bærer dem uten suffiks. Tilbakelesingen leste tidligere alle FBX-ene inn i samme Blender-scene, så Blender kalte trappas materialer `M_Alderete_Concrete.001` og `M_Alderete_Plaster.001`, og kontrakten fikk de navnene (importen feilet på «SM_Alderete_Stairs all materials»). Nå får de forrige delenes materialer et internt navn før neste import, og `prepare.py` stopper hvis et navn ikke er delens eget.
 
 ## Kode (C++)
 
