@@ -110,6 +110,7 @@ void AS47Web::BuildMesaDiner()
  const TArray<UStaticMesh*> V2=S47MesaDinerV2::LoadAll();
  const bool bV2=!V2.IsEmpty()&&S47MesaDinerV2::Apply(this,Origin,V2);
  bMesaDinerV2=bV2;
+ if (!bV2) S47MesaDinerV2::LeaveGround();
  if (!bV2) UE_LOG(LogS47MesaDiner,Display,TEXT("S47: Mesa Diner V2 %s: today's diner"),S47MesaDinerV2::Wanted()?TEXT("asked for but not in this build (or incomplete)"):TEXT("off (-S47DinerV2 or s47.DinerV2 1 to try it)"));
  bMesaDinerReady=true;
  S47Waitress::Attach(this); // MetaHuman waitress when the local assets exist
@@ -126,7 +127,7 @@ void AS47Web::BuildMesaDiner()
  const double WalkIn=bV2?3.7:5.7, AisleMin=bV2?-.85:-2.85, AisleMax=bV2?-.35:-2.0;
  struct FProbe { int32 Stage=0; double T=0,At=0; bool Done=false; };
  const TSharedRef<FProbe> P=MakeShared<FProbe>(); FTimerHandle Timer; TWeakObjectPtr<AS47Web> Self=this;
- GetWorldTimerManager().SetTimer(Timer,[Self,P,Leaf,WalkIn,AisleMin,AisleMax] {
+ GetWorldTimerManager().SetTimer(Timer,[Self,P,Leaf,WalkIn,AisleMin,AisleMax,bV2] {
   if (P->Done) return;
   AS47Web* W=Self.Get(); US47Main* M=W?US47Main::Get(W):nullptr;
   if (!W || !M || !M->Player || !M->World || !M->Inter || S47Startup::Blocking()) return;
@@ -145,6 +146,18 @@ void AS47Web::BuildMesaDiner()
    const FVector Eye=M->Player->EyeUE();
    if (M->Inter->Pick(Eye,S47Three::ToUE(Target)-Eye)!=TEXT("diner:door")) { Finish(false,TEXT("normal outside eye cannot pick original door proxy")); return; }
    M->Player->TestMove=FVector2D(0,-1); P->At=P->T; P->Stage=2; return;
+  }
+  // MESA-DINER-V2: the mid booths stand between the front aisle and the counter (4.1 m, past the use ray's reach): the counter and the
+  // coffee are picked from the counter aisle, where a guest stands at them, then the walk goes on out from the front aisle
+  if (P->Stage==5) {
+   if (P->T-P->At<.2) return;
+   for (const TCHAR* Id:{TEXT("counter"),TEXT("coffee")}) {
+    const FVector Target=W->Obj(FString(TEXT("world.diner.proxies."))+Id).WorldPosition(); const FVector Eye=M->Player->EyeUE();
+    const FString Got=M->Inter->Pick(Eye,S47Three::ToUE(Target)-Eye);
+    if (Got!=FString(TEXT("diner:"))+Id) { UE_LOG(LogS47MesaDiner,Display,TEXT("S47: Mesa Diner audit: from the counter aisle the ray at %s gives '%s'"),Id,*Got); Finish(false,TEXT("normal inside eye in the counter aisle cannot pick retained counter/coffee")); return; }
+   }
+   const FVector L=S47MesaDinerV2::ThreeLocal(9.0,2.6,0);
+   M->Player->Place(Origin.X+L.X,Origin.Z+L.Z,UE_DOUBLE_PI/2); M->Player->TestMove=FVector2D(0,1); P->At=P->T; P->Stage=3; return;
   }
   if (P->Stage==2 || P->Stage==3 || P->Stage==4) {
    FHitResult Hit; const FVector V=M->Player->Pos;
@@ -174,6 +187,10 @@ void AS47Web::BuildMesaDiner()
    if (FMath::Abs(V.Z-Origin.Z)>.04) { Finish(false,TEXT("door crossing deflected from the clear opening")); return; }
    if (P->Stage==2) {
     if (V.X<Origin.X+AisleMin || V.X>Origin.X+AisleMax) { Finish(false,TEXT("normal walking could not enter the customer aisle")); return; }
+    if (bV2) {
+     const FVector2D Spot=S47MesaDinerV2::CounterSpot(); const FVector L=S47MesaDinerV2::ThreeLocal(Spot.X,Spot.Y,0);
+     M->Player->TestMove.Reset(); M->Player->Place(Origin.X+L.X,Origin.Z+L.Z,UE_DOUBLE_PI/2); P->At=P->T; P->Stage=5; return;
+    }
     for (const TCHAR* Id:{TEXT("counter"),TEXT("coffee")}) {
      const FVector Target=W->Obj(FString(TEXT("world.diner.proxies."))+Id).WorldPosition(); const FVector Eye=M->Player->EyeUE();
      if (M->Inter->Pick(Eye,S47Three::ToUE(Target)-Eye)!=FString(TEXT("diner:"))+Id) { Finish(false,TEXT("normal inside eye cannot pick retained counter/coffee")); return; }
