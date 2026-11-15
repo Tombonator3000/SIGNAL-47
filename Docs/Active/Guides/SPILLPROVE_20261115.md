@@ -36,6 +36,12 @@ Velg **Nytt spill**. De gamle lagringene er tatt bort (kopi i `~/scratch-bm/save
 
 De små grå på egne ærend (tidligst natt 2, omtrent hver sjuende natt i uke 1), jakt i feltet (krever et stedsbesøk etter kl. 02), landingsspor (fra dag 3), gips (du starter uten, butikken stenger 18), geigertelleren, nye ekstra pulser hver natt, og skumle besøk på SARO (krever gjentatt provokasjon av samme type).
 
+## Spillprøveloggen og F8
+
+Fra bygget etter 15. november (gren `claude/playlog`) skriver Freeform en logg over det du gjør: `Saved/Logs/S47Play-<dato_klokke>.log` (i pakken under `~/Games/Signal47/Signal47/Saved/Logs`), én linje per handling: `ekte tid | dag N HH:MM | område (x z) | TYPE | tekst`. Den tar med bruk (id og etikett) og nærblikk, tastene (lykt, kamera og foto, walkie, notatbok og kart, prøvesett, Q), paneler åpnet og lukket, penger inn og ut med saldo, bil inn og ut og motoren, områdebytter, hvile og tapt tid, bortføring, hendelser som starter, toasts og tanker, lagring og lasting, død og feil i loggen. Den samme linja innen ett sekund skrives ikke, og samme toast eller tanke høyst én gang per ti sekunder. Story logger ingenting ennå. `-S47NoPlayLog` slår loggen av.
+
+**F8** setter et merke: `MARK #n` med klokke, sted, åpent panel, penger og de fem siste linjene, og et skjermbilde i `Saved/Screenshots/S47Mark-<n>-<tid>.png`. Du ser «Marked (#n)» nede på skjermen. Trykk F8 når noe ser feil ut, så finner vi stedet i loggen etterpå. Regissørkameraet i utviklerkjøring er flyttet fra F8 til F7.
+
 ## Kjent fra prøvene i editoren
 
 - Lykta, koppen og sigaretten i bildet er foreløpig enkle former; ekte modeller står på lista til Codex (`~/scratch-bm/prompts/MODELLER_CODEX_20261114.md`).

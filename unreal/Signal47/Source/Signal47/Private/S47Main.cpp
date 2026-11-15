@@ -1,4 +1,5 @@
 #include "S47Main.h"
+#include "S47PlayLog.h"
 #include "S47LandWindmill.h"
 #include "S47LandLineShack.h"
 #include "S47LandMine.h"
@@ -135,6 +136,7 @@ void US47Main::Step(double Dt)
 	S47LandPlaceFixes::Update(this, Dt); // LAND-PLACES-FIXES-20261114: the shack's and the cairn's walk boxes and truck obstacles, where they stand
 	if (bFree) S47GreyErrand::Update(this, Dt); // GREY-ERRAND-20261114: the small grey ones on their own round of SARO (S47GreyErrand.h)
 	S47PlasterCast::Update(this); // PLASTER-CAST-20261114: plaster casts of prints (S47PlasterCast.h); outside Freeform's rules it hides what it drew
+	S47PlayLog::Step(this, Dt); // PLAYLOG-20261115: the play log (S47PlayLog.h)
 	S47Thoughts::Step(this, Dt); S47LocationCards::Step(this, Dt); // UI-20261112 (Tom): the thoughts that wait and 02:00; the location card of a place just come to
 	if (bFree && StoryDirector && Flow && Flow->StoryNight() && StoryDirector->Active()) StoryDirector->Tick(Dt); // STORY-ON-FREEFORM-01: nothing outside a Story night
 	if (!bFree && Evening) Evening->Step(Dt);
