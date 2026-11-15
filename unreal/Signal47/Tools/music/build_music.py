@@ -14,6 +14,9 @@
                                         horror beds for crouching in the dark, without pulse, radio or hits, and with little in
                                         1-4 kHz (the steps and the breath live there); staged as the others, the pool "sneak" in
                                         S47Score; listening copies of 85-90 s without Cosmic Ambient (Tom: «susing») and with FAR
+  build_music.py retro [--previews DIR]  RETRO-20261115, round four for Tom's ear (in no pool of S47Score): four tests after
+                                        "Sør mot Caliche" in a Stranger Things-like direction (the style, no tune from it); staged as
+                                        the others, with plain 85-90 s listening copies (no Cosmic Ambient, no WIDE) and a hiss table
   build_music.py stems [--bundle DIR]   SIDEBAND-20261113: the nine own mixes again as stems (channels), two to four per piece,
                                         to DIR/Audio/Raw/media/music/stems/<piece>__<stem>.wav with stems.json beside them. The
                                         stems sum to the mix before the bus; they carry the bus's linear parts and the mix's own
@@ -262,7 +265,7 @@ def own(media, src, previews):
 SR = 44100
 
 
-def mixes(media, bundle, previews, first=True, quiet=True, stems=False, highway_only=False, highway2=False, listen=None, sneak=False):
+def mixes(media, bundle, previews, first=True, quiet=True, stems=False, highway_only=False, highway2=False, listen=None, sneak=False, retro_round=False):
     retro = os.path.join(bundle, '1984 Retro Music Production Bundle')
     abyss = os.path.join(bundle, 'ABYSS - Dark Cinematic', 'Loops')
     scifi = os.path.join(bundle, 'Ambience & SFX', 'Ambience SciFi')
@@ -978,6 +981,9 @@ def mixes(media, bundle, previews, first=True, quiet=True, stems=False, highway_
     if sneak and not stems:
         sneak_pieces(Bed, night_highway, used, bundle, abyss, scifi, listen, np)
 
+    if retro_round and not stems:
+        retro_round_four(Bed, night_highway, retro, abyss, listen, media, np)
+
     for name, loops in used.items():
         print('S47 music: %s: %s' % (name, '; '.join(os.path.basename(v) for v in loops)))
 
@@ -1143,6 +1149,164 @@ def sneak_copy(staged, dst, start, secs, far_amount, np):
     lufs, peak, _ = d.write_mp3(y, dst)
     print('S47 music: listening copy %-36s %5.1f s from %5.1f s  %5.1f LUFS  %5.1f dBTP  (no Cosmic Ambient, FAR %.2f)' % (
         os.path.basename(dst), secs, start, lufs, peak, far_amount))
+def retro_round_four(Bed, night_highway, retro, abyss, listen, media, np):
+    """RETRO-20261115 (Tom, 15 November 2026, evening): "Likte spesielt Sør mot Caliche ... veldig retro synthwave-aktig og rar",
+    and four tests in that direction, "minner litt om Stranger Things-type musikken". The style only (minor arpeggios that pulse
+    and breathe, a deep bass on the root, dark pads, little or no drums, a long climb), no tune or motif from the series. Listening
+    tests: staged as the others, in no pool of S47Score. Every piece is four bought loops or more and none is ever alone.
+    Keys and chords are read from the loops (pitch classes per bar); nobody has listened to them yet.
+    Hiss (Tom: "høy brusing" in round three): no Cosmic Ambient and no Sideband WIDE in the listening copies, every bright layer
+    low-passed, and 4-12 kHz measured per piece against the whole (retro_hiss), as the quiet parts' floor."""
+    rw = os.path.join(retro, 'Function Loops - Retrowave', 'Loops')
+    rarp = os.path.join(rw, 'Synth Loops', 'Arps', 'FL_SKY_100_Synth_Arp_')
+    rpad = os.path.join(rw, 'Synth Loops', 'Pads', 'FL_SKY_100_Synth_Pad_')
+    rbas = os.path.join(rw, 'Bass Loops', 'FL_SKY_100_Bass_Synth_')
+    opad = os.path.join(abyss, 'Pad Loops', 'FL_ABB_Pad_100_')
+    obas = os.path.join(abyss, 'Bass Loops', 'FL_ABB_Bass_100_')
+    orhy = os.path.join(abyss, 'Rhythmic Loops', 'FL_ABB_Rhythm_100_')
+    k4 = os.path.join(retro, 'Function Loops - Neon Highway', 'FL_NHW_KIT04_124BPM_A-C-D', 'FL_NHW_KIT04_124BPM_LOOPS', 'FL_NHW_KIT04_124_')
+
+    def grid(bpm, semi):
+        # a kit brought down by tape speed: the bar in seconds, and bars -> seconds
+        bar = 240.0 / bpm * 2 ** (-semi / 12.0)
+        return bar, (lambda *bars: tuple(round(v * bar, 3) for v in bars))
+
+    made = []   # (staged, copy start s, copy length s, bright spans in s, what)
+
+    # (m) "Nord mot Socorro": the sibling of "Sør mot Caliche", built the same way: one Neon Highway kit (kit 4) for every layer,
+    # the arpeggio and the bass opening slowly, the kick only as a deep pulse, one bright layer late and gone early. The kit is
+    # 124 BPM in A; seven semitones down by tape speed (a fifth: pitch and tempo together, nothing stretched) it is 82.8 BPM in D,
+    # and darker for it. Its 16 bars: Dm (8) - F (2) - G (2) - Dm (4); the G is major (the lead's B natural, the mid bass under it),
+    # the Dorian IV borrowed into D minor: the "odd" chord, as D is in Caliche. 64 bars = 3:06.
+    # pad and arp 0-64, the arp opening over 12 bars and closing in the break / sub bass 8-32 and 36-60, opening / mid bass 16-32
+    # and 40-58 / kick 16-32 and 40-56 / break 32-36 / lead (the borrowed B) 34-50 / the bright pluck 40-52
+    bar, B = grid(124, -7)
+    b = Bed(64 * bar, 's47_nord_mot_socorro')
+    b.add(k4 + 'A-C-D_PAD.wav', -24, [B(0, 64, 4, 6)], semi=-7, lock=True, lp=2600)
+    b.add(k4 + 'A_ARP.wav', -28, [B(0, 64, 4, 6)], semi=-7, lock=True, lp=(450, 3200),
+          move=[(0, 0), (B(12)[0], 1), (B(30)[0], .85), (B(34)[0], .35), (B(46)[0], 1), (B(64)[0], .3)])
+    b.add(k4 + 'A-C-D_BASS.wav', -27, [B(8, 32, 3, 1), B(36, 60, 2, 4)], semi=-7, lock=True, lp=(150, 700),
+          move=[(0, 0), (B(8)[0], 0), (B(16)[0], 1), (B(36)[0], .4), (B(44)[0], 1)])
+    b.add(k4 + 'A-C-D_MID BASS.wav', -28, [B(16, 32, 3, 1), B(40, 58, 2, 4)], semi=-7, lock=True, lp=1100)
+    b.add(k4 + 'KICK.wav', -33, [B(16, 32, 2, 1), B(40, 56, 1, 2)], semi=-7, lock=True, lp=175)
+    b.add(k4 + 'A-C-D_LEAD.wav', -31, [B(34, 50, 2, 3)], semi=-7, lock=True, lp=2000, far=.3)
+    b.add(k4 + 'A_HIGH PLUCK.wav', -32, [B(40, 52, 3, 4)], semi=-7, lock=True, lp=2600, far=.3)
+    made.append((night_highway(b, .0006, [], ceiling=-1.0)[0], B(24)[0], 88.0, [B(34, 52)], 'drive'))
+
+    # (n) "Under kraftlinjene": the dark arpeggio, no drums. Retrowave's A minor loops one semitone down by tape (94.4 BPM, G sharp
+    # minor) over ABYSS' G sharp drone (100 BPM, unlocked: it holds its notes). G#m - E, two bars each (the bass and the pad), the
+    # arpeggio on G# D# B A# all through; its low-pass breathes in waves (closed, half, nearly open, back), the second arpeggio
+    # comes in under it and closes. 72 bars = 3:03.
+    # the drone 0-72 / arpeggio 4-70, breathing / bass 12-36 and 40-66, opening / pad 24-60 / a dark ABYSS chord (C# F# D#) 30-66 /
+    # the second arpeggio 44-64
+    bar, B = grid(100, -1)
+    b = Bed(72 * bar, 's47_under_kraftlinjene')
+    b.add(opad + 'G#m_Obsidian_32_8bars.wav', -28, [B(0, 72, 4, 6)], lp=1800, far=.3, sway=(1.2, 41, 0))
+    b.add(rarp + 'Chrome_Am.wav', -24, [B(4, 70, 6, 5)], semi=-1, lock=True, lp=(300, 2600),
+          move=[(0, 0), (B(16)[0], .6), (B(24)[0], .15), (B(36)[0], .9), (B(44)[0], .3), (B(56)[0], 1), (B(64)[0], .35), (B(72)[0], .05)])
+    b.add(rbas + 'Turbo_Am.wav', -25, [B(12, 36, 4, 2), B(40, 66, 2, 5)], semi=-1, lock=True, lp=(110, 520),
+          move=[(0, 0), (B(12)[0], 0), (B(24)[0], .8), (B(40)[0], .3), (B(56)[0], 1), (B(66)[0], .5)])
+    b.add(rpad + 'Midnight_Amin.wav', -28, [B(24, 60, 6, 6)], semi=-1, lock=True, lp=2200, far=.4)
+    b.add(opad + 'G#m_Obsidian_38_8bars.wav', -30, [B(30, 66, 6, 6)], lp=1600, far=.5)
+    b.add(rarp + 'Retro_Am.wav', -31, [B(44, 64, 4, 4)], semi=-1, lock=True, lp=(400, 1800),
+          move=[(0, 1), (B(52)[0], 1), (B(64)[0], 0)], far=.5)
+    made.append((night_highway(b, .0006, [], ceiling=-1.0)[0], B(30)[0], 88.0, [], 'night'))
+
+    # (o) "Hjem før gatelysene": cycling home at dusk. Retrowave's C minor loops three semitones down by tape (84.1 BPM, A minor):
+    # Am (2) - F (2) - C (4), the bass and the first pad on the same eight bars; ABYSS' still A minor chord a semitone up under it.
+    # Warm and wide (much of it is only room), the arpeggio slow and soft. 64 bars = 3:03.
+    # the chord 0-64 / first pad 2-62, opening / arpeggio 8-58 / bass 12-30 and 34-58 / break 30-34 / second pad 26-52
+    bar, B = grid(100, -3)
+    b = Bed(64 * bar, 's47_hjem_for_gatelysene')
+    b.add(opad + 'G#m_Obsidian_36_8bars.wav', -27, [B(0, 64, 5, 7)], semi=1, lp=1700, far=.5, sway=(1.0, 47, .2))
+    b.add(rpad + 'Horizon_Cmin.wav', -25, [B(2, 62, 6, 7)], semi=-3, lock=True, lp=(900, 2800),
+          move=[(0, 0), (B(20)[0], .7), (B(40)[0], 1), (B(62)[0], .4)], far=.35)
+    b.add(rarp + 'Electric_Cm.wav', -28, [B(8, 58, 6, 6)], semi=-3, lock=True, lp=2000, far=.45)
+    b.add(rbas + 'Subzero_Cm.wav', -26, [B(12, 30, 4, 2), B(34, 58, 2, 5)], semi=-3, lock=True, lp=400)
+    b.add(rpad + 'Lunar_Cmin.wav', -29, [B(26, 52, 6, 6)], semi=-3, lock=True, lp=2400, far=.5)
+    made.append((night_highway(b, .0007, [], ceiling=-1.0)[0], B(20)[0], 88.0, [], 'dusk'))
+
+    # (p) "Feil lys over jordet": night when something is wrong. Retrowave's F minor arpeggio at 100 BPM over ABYSS' F sharp drone a
+    # semitone down (F); under them ABYSS' low F sharp pedal at its own pitch: a G flat a semitone over the root, deep, that slides
+    # up to G and A flat every other two bars. The arpeggio's filter never opens past half; ABYSS' F sharp pulse a semitone down
+    # (F against F sharp) comes and goes far off, and a second arpeggio with its own G flat in it. 70 bars = 2:48.
+    # the drone 0-70 / arpeggio 8-66, half open at most / the low G flat 16-62 / the pulse 30-60 / the second arpeggio 40-64
+    bar, B = grid(100, 0)
+    b = Bed(70 * bar, 's47_feil_lys_over_jordet')
+    b.add(opad + 'F#_Obsidian_23_8bars.wav', -26, [B(0, 70, 5, 7)], semi=-1, lp=1500, far=.3, sway=(1.5, 37, 0))
+    b.add(rarp + 'Shadow_Fm.wav', -26, [B(8, 66, 8, 6)], lock=True, lp=(280, 1300),
+          move=[(0, 0), (B(24)[0], .45), (B(32)[0], .15), (B(46)[0], .55), (B(54)[0], .2), (B(60)[0], .5), (B(70)[0], 0)], far=.3)
+    b.add(obas + 'F#_Void_13_4bars.wav', -28, [B(16, 62, 8, 8)], lock=True, lp=400)
+    b.add(orhy + 'F#_Neural_19_8bars.wav', -31, [B(30, 60, 6, 6)], semi=-1, lock=True, lp=1200, far=.6)
+    b.add(rarp + 'Aurora_Fm.wav', -32, [B(40, 64, 6, 6)], lock=True, lp=(300, 900),
+          move=[(0, 0), (B(52)[0], .6), (B(64)[0], 0)], far=.7)
+    made.append((night_highway(b, .0007, [], ceiling=-1.0)[0], B(26)[0], 88.0, [], 'wrong'))
+
+    ref = os.path.join(media, 'music', 's47_sor_mot_caliche.wav')
+    rows = [(os.path.basename(ref)[:-4] + ' (reference)', retro_hiss(ref, [(15 * 3.0, 25 * 3.0)], np))] if os.path.isfile(ref) else []
+    for staged, start, secs, bright, _ in made:
+        rows.append((os.path.basename(staged)[:-4], retro_hiss(staged, bright, np)))
+        if listen:
+            retro_listen(staged, os.path.join(listen, os.path.basename(staged)[:-4] + '.mp3'), start, secs, np)
+    print('S47 music: hiss: 4-12 kHz under the whole (dB): whole file / worst 5 s outside the bright parts / worst 5 s in them; '
+          'the quietest 5 s (not the ends): level, 4-12 kHz in it (dBFS)')
+    for name, h in rows:
+        print('S47 music:   %-38s %6.1f  %6.1f  %6s   quiet %6.1f dBFS at %5.1f s, 4-12 kHz %6.1f dBFS' % (
+            name, h['whole'], h['outside'], '%.1f' % h['inside'] if h['inside'] is not None else '-', h['quiet_level'], h['quiet_at'], h['quiet_band']))
+
+
+def retro_read(path, np):
+    raw = run(['ffmpeg', '-v', 'error', '-i', path, '-ac', '2', '-ar', str(SR), '-f', 'f32le', '-']).stdout
+    return np.frombuffer(raw, dtype=np.float32).astype(np.float64).reshape(-1, 2)
+
+
+def retro_hiss(path, bright, np, win=5.0):
+    """What lies between 4 and 12 kHz against the whole (dB, power of the two channels' sum), over the file and per 5 s; and the
+    quietest 5 s that is not one of the ends (the floor), with its 4-12 kHz band in dBFS. bright: (from s, to s) of the bright
+    layers; the worst window outside them is the figure that should be 30 dB under or more."""
+    x = retro_read(path, np).mean(axis=1)
+    n = int(win * SR)
+    f = np.fft.rfftfreq(n, 1.0 / SR)
+    band = (f >= 4000) & (f < 12000)
+    w = np.hanning(n)
+    norm = (w ** 2).sum() * n / 2.0
+    rows, tot_all, band_all = [], 0.0, 0.0
+    for i in range(0, len(x) - n + 1, n):
+        P = np.abs(np.fft.rfft(x[i:i + n] * w)) ** 2
+        tot, bnd = P.sum(), P[band].sum()
+        tot_all, band_all = tot_all + tot, band_all + bnd
+        rows.append((i / SR, 10 * np.log10(bnd / (tot + 1e-30) + 1e-30), 10 * np.log10(tot / norm + 1e-30), 10 * np.log10(bnd / norm + 1e-30)))
+    loud = max(r[2] for r in rows)
+    body = [r for r in rows if r[2] > loud - 20]   # (not the fades)
+    hit = lambda t: any(t < b1 and t + win > b0 for b0, b1 in bright)
+    out = [r[1] for r in body if not hit(r[0])]
+    ins = [r[1] for r in body if hit(r[0])]
+    mid = [r for r in rows if r[0] >= win and r[0] + 2 * win <= len(x) / SR]
+    q = min(mid, key=lambda r: r[2])
+    return dict(whole=-10 * np.log10(band_all / tot_all), outside=-max(out), inside=-max(ins) if ins else None,
+                quiet_at=q[0], quiet_level=q[2], quiet_band=q[3])
+
+
+def retro_listen(staged, dst, start, secs, np):
+    """A plain listening copy: the cut, short fades, PREVIEW_LUFS, mp3. Nothing laid on it (no Cosmic Ambient, no WIDE: round three's
+    copies had both, and Tom heard hiss); a soft limiter only if the gain would take a peak over -1.5 dBTP."""
+    os.makedirs(os.path.dirname(dst), exist_ok=True)
+    cut = 'atrim=start=%.3f:duration=%.3f,asetpts=PTS-STARTPTS' % (start, secs)
+    lufs, peak, _ = loudness(staged, cut)
+    gain = PREVIEW_LUFS - lufs
+    for _ in range(2):
+        chain = cut + ',volume=%.2fdB' % gain
+        if peak + gain > -1.5:
+            chain += ',alimiter=limit=%.4f:attack=5:release=80:level=false' % 10 ** (-2.0 / 20)
+        chain += ',afade=t=in:st=0:d=0.6,afade=t=out:st=%.3f:d=2.5' % (secs - 2.5)
+        r = run(['ffmpeg', '-v', 'error', '-y', '-i', staged, '-af', chain, '-ar', '44100', '-c:a', 'libmp3lame', '-b:a', '192k', dst])
+        if r.returncode != 0:
+            sys.exit('S47 music: listening copy failed for %s: %s' % (staged, r.stderr.decode('utf-8', 'replace')[-300:]))
+        got, top, length = loudness(dst)
+        if abs(got - PREVIEW_LUFS) <= 0.3:
+            break
+        gain += PREVIEW_LUFS - got
+    print('S47 music: listening copy %-36s %5.1f s from %5.1f s  %5.1f LUFS  %5.1f dBTP (plain)' % (os.path.basename(dst), length, start, got, top))
 
 
 _COSMIC = {}
@@ -1203,7 +1367,7 @@ def listening_copy(staged, dst, start, secs, wide_amount, np, cosmic_lu=-14.0, c
 
 def main():
     ap = argparse.ArgumentParser(description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter)
-    ap.add_argument('what', choices=('free', 'own', 'mixes', 'quiet', 'stems', 'all', 'index', 'highway', 'highway2', 'sneak'))
+    ap.add_argument('what', choices=('free', 'own', 'mixes', 'quiet', 'stems', 'all', 'index', 'highway', 'highway2', 'sneak', 'retro'))
     ap.add_argument('--content', default=os.path.join(PROJECT, 'Content'))
     ap.add_argument('--inbox', default=INBOX)
     ap.add_argument('--own', default=OWN)
@@ -1232,6 +1396,9 @@ def main():
         mixes(media, args.bundle, None, highway2=True, listen=args.previews)
     if args.what == 'sneak':
         mixes(media, args.bundle, None, first=False, quiet=False, sneak=True, listen=args.previews)
+    if args.what == 'retro':
+        # (the four retro tests only; listening copies of 85 to 90 s without Cosmic Ambient and WIDE: --previews is where they go)
+        mixes(media, args.bundle, None, first=False, quiet=False, retro_round=True, listen=args.previews)
     if args.what == 'stems' and (args.adpcm or args.adpcm_check):
         # (the ADPCM set is made from the staged PCM set: nothing is rendered again, media.json is not touched)
         sys.path.insert(0, HERE)
