@@ -13,8 +13,11 @@ namespace S47FreeformTerminal
  FW Text(TAttribute<FString> Value,TAttribute<int32> Tone);
  FW Paper(const FString& Value);
  FW Small(const FString& Value);
- FW Button(const FString& Label,TFunction<void()> Action,bool Primary=false,TAttribute<bool> Enabled=true);
- FW ButtonLive(TAttribute<FString> Label,TFunction<void()> Action,bool Primary=false,TAttribute<bool> Enabled=true);
+ // WHY-GREY-20261115 (Tom, d74 playtest: grey keys with no reason): Why, when given, is a small dimmed line under the key while it is
+ // grey, saying why and what can be done now; the pad's focus can land on it (S47Kit::Why). T::Why wraps a key built otherwise.
+ FW Button(const FString& Label,TFunction<void()> Action,bool Primary=false,TAttribute<bool> Enabled=true,TAttribute<FString> Why=TAttribute<FString>());
+ FW ButtonLive(TAttribute<FString> Label,TFunction<void()> Action,bool Primary=false,TAttribute<bool> Enabled=true,TAttribute<FString> Why=TAttribute<FString>());
+ FW Why(FW Key,TAttribute<bool> Enabled,TAttribute<FString> Reason);
  FW Pair(FW Left,FW Right);
  FW Knob(const FString& Label,TAttribute<FString> Shown,float Min,float Max,float Step,TAttribute<float> Value,TFunction<void(float)> OnChange);
  FW Frame(const FString& Title,FW Body,TSharedPtr<SWidget> Footer=nullptr);
@@ -105,7 +108,7 @@ namespace S47FreeformTerminal
  FW Heading(const FString& Value,int32 Size=30);    // amber section title
  FW Banner(TAttribute<FString> Value,TAttribute<bool> Urgent=true); // amber framed status line, pulses when urgent
  // Kind: 0 outline green, 1 primary amber outline, 2 filled green
- FW Big(TAttribute<FString> Label,TFunction<void()> Action,int32 Kind=0,TAttribute<bool> Enabled=true);
+ FW Big(TAttribute<FString> Label,TFunction<void()> Action,int32 Kind=0,TAttribute<bool> Enabled=true,TAttribute<FString> Why=TAttribute<FString>());
  struct FRow { TArray<FString> Cells; bool bSelected=false; TFunction<void()> Action; FString Badge; };
  // D48-20261110: Size is the rows' type size (the head stays 22); an empty Head draws no head row. A cell may hold a line break.
  FW Table(const TArray<FString>& Head,const TArray<float>& Widths,const TArray<FRow>& Rows,int32 Size=23);

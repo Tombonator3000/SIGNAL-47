@@ -2198,7 +2198,7 @@ void FS47FreeformSession::OpenOperations()
    {
     const auto& J=Work[I];const bool Active=J.Stage>EJobStage::New&&J.Stage<EJobStage::Filed;
     const int32 InGroup=J.Stage==EJobStage::Filed?2:Active||I==Selected?0:J.Day==DayNumber||(J.CaseTest>=0&&!J.bCaseRecorded)?1:2;if(InGroup!=Group)continue; // a planned case test stays listed on later days
-    const int32 Index=I;T::FRow R;R.Cells={J.Id,FS47Observing::Runs()[J.Source].Source,StatusWord(J,I==Selected)};R.bSelected=I==Selected&&FieldFocus<0;
+    const int32 Index=I;T::FRow R;R.Cells={J.Id,FS47Observing::Runs()[J.Source].Source,EveningGated(J)?GateWord(J).Replace(TEXT(" / "),TEXT("\n")):StatusWord(J,I==Selected)};R.bSelected=I==Selected&&FieldFocus<0; // WHY-GREY-20261115: a held card says when it opens
     R.Badge=J.CaseTest>=0?TEXT("CASE"):J.bAnomaly?TEXT("ANOM"):FString::Printf(TEXT("P%d"),J.Slot+1);
     R.Action=[this,Index]{SelectJob(Index);OpenOperations();};Out.Add(R);
    }
@@ -2481,7 +2481,7 @@ void FS47FreeformSession::PhotoDeskRows(TArray<TSharedRef<SWidget>>& Rows)
    else if(!Shot->IsDeveloped())Claims.Add(T::Small(TEXT("UNDEVELOPED ORIGINAL / PHOTO LAB: Develop, fix and collect this photograph at the wet bench before submitting it.")));
    else
    {
-    if(!Claim.bPaid){if(!bBeside)Claims.Add(T::Button(FString::Printf(TEXT("Register photograph / $%d field allowance"),Claim.Reward),[this,Id]{Director->RegisterPhotoClaim(Id);OpenPhotos();},true,CanRegisterPhotoEvidence()));}
+    if(!Claim.bPaid){if(!bBeside)Claims.Add(T::Button(FString::Printf(TEXT("Register photograph / $%d field allowance"),Claim.Reward),[this,Id]{Director->RegisterPhotoClaim(Id);OpenPhotos();},true,CanRegisterPhotoEvidence(),PhotoWhy()));}
     else Claims.Add(T::Small(TEXT("ORIGINAL REGISTERED / Field allowance already received.")));
    }
    // Payment follows the current best incident image; an existing control plan
@@ -2549,7 +2549,7 @@ void FS47FreeformSession::PhotoDeskRows(TArray<TSharedRef<SWidget>>& Rows)
     ++Listed;const FString ShotId=P.Id;
     Records.Add(T::Small(FString::Printf(TEXT("%s / %s / %s"),*P.Id,*FS47Places::SlipClock(P.Clock),*P.Text.Left(60))));
     if(!P.IsDeveloped())Records.Add(T::Small(TEXT("UNDEVELOPED ORIGINAL / PHOTO LAB: Develop, fix and collect it at the wet bench first.")));
-    else Records.Add(T::Button(FString::Printf(TEXT("Register field record / $%d field allowance"),int32(FieldRecordPay)),[this,ShotId]{if(Director)Director->RegisterFieldRecord(ShotId);OpenPhotos();},false,CanRegisterPhotoEvidence()));
+    else Records.Add(T::Button(FString::Printf(TEXT("Register field record / $%d field allowance"),int32(FieldRecordPay)),[this,ShotId]{if(Director)Director->RegisterFieldRecord(ShotId);OpenPhotos();},false,CanRegisterPhotoEvidence(),PhotoWhy()));
    }
   }
   if(!Records.IsEmpty())Rows.Add(T::Panel(TEXT("FIELD RECORDS / A NIGHT OUT ON THE LAND"),S47Kit::Col(Records)));
@@ -2621,8 +2621,8 @@ void FS47FreeformSession::OpenPhotos()
   {
    if(Lost(P))return T::Small(TEXT("The original is gone. The record stays as it is."));
    if(!P.IsDeveloped())return T::Button(TEXT("GO TO THE DARKROOM"),[StandUp]{StandUp(TEXT("PHOTO LAB / Develop, fix and collect the film at the wet bench."));},true);
-   if(bClaimDue){const FString ClaimId=Claim->Id;return T::Button(FString::Printf(TEXT("REGISTER / $%d"),Claim->Reward),[this,ClaimId]{if(Director)Director->RegisterPhotoClaim(ClaimId);OpenPhotos();},true,CanRegisterPhotoEvidence());}
-   if(bRecordDue){const FString ShotId=P.Id;return T::Button(FString::Printf(TEXT("REGISTER RECORD / $%d"),int32(FieldRecordPay)),[this,ShotId]{if(Director)Director->RegisterFieldRecord(ShotId);OpenPhotos();},true,CanRegisterPhotoEvidence());}
+   if(bClaimDue){const FString ClaimId=Claim->Id;return T::Button(FString::Printf(TEXT("REGISTER / $%d"),Claim->Reward),[this,ClaimId]{if(Director)Director->RegisterPhotoClaim(ClaimId);OpenPhotos();},true,CanRegisterPhotoEvidence(),PhotoWhy());}
+   if(bRecordDue){const FString ShotId=P.Id;return T::Button(FString::Printf(TEXT("REGISTER RECORD / $%d"),int32(FieldRecordPay)),[this,ShotId]{if(Director)Director->RegisterFieldRecord(ShotId);OpenPhotos();},true,CanRegisterPhotoEvidence(),PhotoWhy());}
    if(P.Enlarged.IsEmpty())return T::Button(TEXT("MAKE A PRINT"),[StandUp]{StandUp(TEXT("DARKROOM / Put this frame in the enlarger for a print."));},true);
    return T::Small(TEXT("A print. Nothing further to do with it here."));
   }();
@@ -2680,13 +2680,14 @@ void FS47FreeformSession::OpenTracking()
  TArray<S47Kit::FW> Right={Current,Target,
   T::Banner(TAttribute<FString>::CreateLambda([this]{if(const FJob* G=CurrentJob();G&&EveningGated(*G))return EveningLine(*G);const FString State=PointReady()?Settle>=1?TEXT("ON TARGET / STEADY"):TEXT("ON TARGET / SETTLING"):CurrentJob()&&CurrentJob()->Stage==EJobStage::Pointed?TEXT("ARRAY MOVING"):TEXT("READY TO POINT");return State+TEXT("\n")+ArrayMeasurementStatus();}),TAttribute<bool>::CreateLambda([this]{return !PointReady();})),
   T::Text(TAttribute<FString>::CreateLambda([this]{AimAzEl();return FString::Printf(TEXT("YELLOW MARKER AZ %.1f° EL %.1f°\n%s"),Aim.X,Aim.Y,AimOnTarget()?TEXT("ON THE SOURCE"):TEXT("DRAG IT ONTO THE SOURCE'S AZ / EL"));}),TAttribute<int32>(0)),
-  T::Big(FString(TEXT("POINT ARRAY")),[this]{if(PointSelected())M->UI->Close();},1,TAttribute<bool>::CreateLambda([this]{AimAzEl();const auto* J=CurrentJob();return J&&J->Stage<=EJobStage::Pointed&&AimOnTarget()&&!EveningGated(*J);}))};
+  T::Big(FString(TEXT("POINT ARRAY")),[this]{if(PointSelected())M->UI->Close();},1,TAttribute<bool>::CreateLambda([this]{AimAzEl();const auto* J=CurrentJob();return J&&J->Stage<=EJobStage::Pointed&&AimOnTarget()&&!EveningGated(*J);}),
+   TAttribute<FString>::CreateLambda([this]{AimAzEl();return PointWhy();}))}; // WHY-GREY-20261115
  // ANSWER-20261108: any point of the sky, off schedule, held until the array is pointed elsewhere.
  Right.Add(T::Button(TEXT("HOLD THE ARRAY HERE / OFF SCHEDULE"),[this]{AimAzEl();if(SkyAnswer&&SkyAnswer->Hold(Aim.X,Aim.Y))M->UI->Close();},false,TAttribute<bool>::CreateLambda([this]{AimAzEl();const auto* J=CurrentJob();return SkyAnswer.IsValid()&&!AimOnTarget()&&Aim.Y>=FS47Answer::MinEl&&!(J&&J->Stage==EJobStage::Integrating);})));
  if(CurrentJob()->Phenomenon==TEXT("wrong_source")&&CurrentJob()->Stage==EJobStage::Recorded)
  {
   Right.Add(T::Text(TAttribute<FString>::CreateLambda([this]{const auto* J=CurrentJob();return J?FString::Printf(TEXT("ADJACENT CONTROL %d/3 / SETTLE %.1f s / SAMPLE %.1f s"),J->BeamPoint+1,J->BeamSettle,J->BeamSample):FString();}),TAttribute<int32>(0)));
-  Right.Add(T::Button(TEXT("Measure west, east and centre beams"),[this]{if(StartControl())M->UI->Close();},true,!CurrentJob()->bControl));
+  Right.Add(T::Button(TEXT("Measure west, east and centre beams"),[this]{if(StartControl())M->UI->Close();},true,!CurrentJob()->bControl,FString(TEXT("BEAMS ALREADY MEASURED FOR THIS JOB.")))); // WHY-GREY-20261115
  }
  TArray<S47Kit::FW> Rows;
  Rows.Add(T::Columns({{.28f,S47Kit::Col({Source,Cal})},{.46f,Plot},{.26f,S47Kit::Col(Right)}},12));
@@ -2766,7 +2767,7 @@ void FS47FreeformSession::OpenStatus()
   // it heard (see StartDriveCheck); the grid above shows the element under test.
   T::Columns({{.62f,T::Meter(TEXT("DRIVE CHECK"),TAttribute<FString>::CreateLambda([this,Short]{return DriveCheckAt>=0&&DriveCheckDish>=0?Short(DriveCheckDish)+TEXT(" / DUMMY LOAD"):DriveCheckDay==DayNumber?FString(TEXT("RUN TODAY")):FString(TEXT("NOT RUN TODAY"));}),
     TAttribute<float>::CreateLambda([this,Count]{return DriveCheckAt>=0?float(FMath::Clamp(DriveCheckAt/(.3*FMath::Max(1,Count)),0.,1.)):DriveCheckDay==DayNumber?1.f:0.f;}))},
-   {.38f,T::Big(FString(TEXT("RUN DRIVE CHECK")),[this]{StartDriveCheck();},1,TAttribute<bool>::CreateLambda([this]{return DriveCheckAt<0;}))}}),
+   {.38f,T::Big(FString(TEXT("RUN DRIVE CHECK")),[this]{StartDriveCheck();},1,TAttribute<bool>::CreateLambda([this]{return DriveCheckAt<0;}),FString(TEXT("CHECK RUNNING: WATCH THE DRIVE READOUT.")))}}),
   T::Text(TAttribute<FString>::CreateLambda([this]{return DriveCheckAt>=0?FString(TEXT("TESTING / KEEP THE TERMINAL OPEN")):DriveCheckDay==DayNumber?DriveCheckResult:FString(TEXT("Runs every drive against a dummy load. About 8 seconds."));}),
    TAttribute<int32>::CreateLambda([this]{return DriveCheckAt<0&&DriveCheckDay==DayNumber&&DriveCheckTone>0?-1:0;})),
   T::Small(TEXT("KEY / outline READY / amber SELECTED OR UNDER TEST / red ISOLATED OR FAULT / blinking MOVING"))}));
@@ -2877,7 +2878,7 @@ TSharedRef<SWidget> FS47FreeformSession::MaintenancePage()
    R.Add(T::Text(ServiceObjective(),-1));
    R.Add(T::Text(FString::Printf(TEXT("DRIVE RELAY / NEED %d / HAVE %d"),Field->ServiceStage()<5?1:0,Have),Field->ServiceStage()<5&&Have<1?-1:0));
    if(CanCompleteServiceGuide())R.Add(T::Big(FString(TEXT("SIGN OFF: REMOTE RESTORED")),[this]{CompleteServiceGuide();OpenStatus();},1));
-   else R.Add(T::Big(FString(TEXT("MAKE THIS NEXT")),[this]{bGuideFocus=true;FieldFocus=-1;Feedback=ServiceObjective();Changed(Feedback);OpenStatus();},1,!bGuideFocus));
+   else R.Add(T::Big(FString(TEXT("MAKE THIS NEXT")),[this]{bGuideFocus=true;FieldFocus=-1;Feedback=ServiceObjective();Changed(Feedback);OpenStatus();},1,!bGuideFocus,FString(TEXT("ALREADY YOUR NEXT STEP: IT LEADS THE TASK LIST.")))); // WHY-GREY-20261115
   }
   else
   {
@@ -2951,7 +2952,8 @@ void FS47FreeformSession::OpenReceiver()
    if(RetainWaits(*J))return FString(TEXT("RETAIN: RECORD TAB")); // RX-ANOMALY-FLOW-20261113: the take is retained on RECORD
    if(PlainAnomaly(*J)&&J->Stage>=EJobStage::Chart&&J->Stage<=EJobStage::Recorded&&!J->bAudioReviewed)return FString(TEXT("ON TAPE / REEL DECK")); // GAMEPLAY-LOOP-01
    return J->Stage>=EJobStage::Chart?FString(TEXT("RECORDING RETAINED")):FString(TEXT("START RECORDING"));
-  }),[this]{if(CanRecordControl())StartControl();else StartAcquisition();},1,TAttribute<bool>::CreateLambda([this]{return ReceiverReady()||CanRecordControl();}));
+  }),[this]{if(CanRecordControl())StartControl();else StartAcquisition();},1,TAttribute<bool>::CreateLambda([this]{return ReceiverReady()||CanRecordControl();}),
+   TAttribute<FString>::CreateLambda([this]{return RecordWhy();})); // WHY-GREY-20261115
   Start=T::DueRing(Start,[this]{return (ReceiverReady()&&!AnomalyAhead())||CanRecordControl();}); // RX-TABS-DUE-20261113: the key the TUNE page is due for (RX-ANOMALY-FLOW-20261113: an anomaly is RECORD's)
   Rows.Add(T::Split({
    {1.15f,T::Readout(TEXT("CARRIER LOCK"),TAttribute<FString>::CreateLambda([Quality]{const int32 Percent=S47Signal::CarrierPercent(Quality());return FString::Printf(TEXT("%s %% %s"),*S47RxLook::Num(double(Percent)),Percent>=100?TEXT("LOCKED"):Percent>=70?TEXT("CLOSE"):TEXT("SEARCHING"));}))},
@@ -3044,7 +3046,9 @@ void FS47FreeformSession::OpenReceiver()
     if(X->bControl&&X->ControlAt<8)return FString::Printf(TEXT("REFERENCE %s / 8 s"),*S47Script::TapeSeconds(RefTenths(*X),1,true));
     return FString(TEXT("RETAINED / REEL DECK NEXT"));
    }),[this]{const auto* X=CurrentJob();if(X&&X->Stage==EJobStage::Pointed){if(!StartAcquisition())Changed(Feedback);}else if(!RetainTake())Changed(Feedback);},1,
-   TAttribute<bool>::CreateLambda([this]{const auto* X=CurrentJob();return X&&((X->Stage==EJobStage::Pointed&&ReceiverReady())||RetainWaits(*X));}));
+   TAttribute<bool>::CreateLambda([this]{const auto* X=CurrentJob();return X&&((X->Stage==EJobStage::Pointed&&ReceiverReady())||RetainWaits(*X));}),
+   // WHY-GREY-20261115: only before the take (the label itself says RECORDING, REFERENCE and RETAINED after it; the page has no room to spare)
+   TAttribute<FString>::CreateLambda([this]{const auto* X=CurrentJob();return X&&X->Stage<=EJobStage::Pointed?RecordWhy():FString();}));
    Key=T::DueRing(Key,[this]{const auto* X=CurrentJob();return X&&((X->Stage==EJobStage::Pointed&&ReceiverReady()&&AnomalyAhead())||RetainWaits(*X));});
    auto TakeState=[this]{const auto* X=CurrentJob();if(!X)return FString();
     if(X->Stage<=EJobStage::Pointed)return FString(TEXT("NOT RECORDED"));
@@ -4400,8 +4404,70 @@ bool FS47FreeformSession::FaultDue()const
  if(!RulesLive())return DayNumber>1&&DayNumber%(HasUpgrade(0)?6:3)==2&&Hour>=10;
  return FS47NightRhythm::FaultDay(JobSeed,DayNumber,HasUpgrade(0))&&Hour>=FS47NightRhythm::FaultHour(JobSeed,DayNumber);
 }
+bool FS47FreeformSession::WindowShut(const FJob& J)const
+{
+ return EveningGated(J)&&FS47FreeformJobs::ShiftClock(FMath::Fmod(WorldClock,SecondsPerDay))>=ShutFor(J);
+}
+FString FS47FreeformSession::GateWord(const FJob& J)const
+{
+ if(!EveningGated(J))return FString();
+ return WindowShut(J)?FString(NightWatch(J)?TEXT("CLOSED / NEXT NIGHT"):TEXT("CLOSED / NEXT EVENING")):TEXT("OPENS ")+FS47FreeformCases::Clock(EveningUp(J));
+}
+FString FS47FreeformSession::WorkNow()const
+{
+ const int32 Next=ContinueJob();
+ if(Work.IsValidIndex(Next)&&Next!=Selected)return FString::Printf(TEXT("%s / %s, SELECT IT IN DAILY WORK AT OPS (corner PC)."),*Work[Next].Id,*FString(FS47Observing::Runs()[Work[Next].Source].Source).ToUpper());
+ if(Work.IsValidIndex(Next))return FString::Printf(TEXT("%s / %s."),*Work[Next].Id,*FString(FS47Observing::Runs()[Work[Next].Source].Source).ToUpper());
+ return TEXT("DAY WORK, REPAIRS, SUPPLIES, OR OUT WITH THE CAMERA.");
+}
+FString FS47FreeformSession::GateWhy(const FJob& J)const
+{
+ if(!EveningGated(J))return FString();
+ const FString Up=FS47FreeformCases::Clock(EveningUp(J));
+ if(WindowShut(J))return FString::Printf(TEXT("WINDOW CLOSED AT %s / NEXT %s FROM %s. WORK NOW: %s"),*FS47FreeformCases::Clock(ShutFor(J)),NightWatch(J)?TEXT("NIGHT"):TEXT("EVENING"),*Up,*WorkNow());
+ return FString::Printf(TEXT("OPENS %s. WORK NOW: %s"),*Up,*WorkNow());
+}
+FString FS47FreeformSession::PointWhy()const
+{
+ const FJob* J=CurrentJob();
+ if(!J)return TEXT("NO JOB SELECTED. OPS (corner PC): pick a card in DAILY WORK.");
+ if(Tutorial==1)return TEXT("ACCEPT YOUR FIRST JOB AT OPS (corner PC), DAILY WORK, FIRST.");
+ if(EveningGated(*J))return GateWhy(*J);
+ if(J->Stage==EJobStage::Integrating)return TEXT("ALREADY POINTED: THIS TAKE IS RECORDING AT THE RECEIVER (centre PC).");
+ if(J->Stage>EJobStage::Pointed)return FString::Printf(TEXT("%s IS ALREADY POINTED AND RECORDED. WORK NOW: %s"),*J->Id,*WorkNow());
+ if(!AimOnTarget())return TEXT("NOT ON THE SOURCE: DRAG THE YELLOW MARKER ONTO ITS AZ / EL.");
+ if(!HasPower())return TEXT("NO POWER: RESTORE THE FEEDER OR START THE STANDBY GENERATOR.");
+ return FString();
+}
+FString FS47FreeformSession::RecordWhy()const
+{
+ // the receiver's recording key (START RECORDING on TUNE and RECORD): ReceiverReady's conditions in their order, each with its fix
+ const FJob* J=CurrentJob();
+ if(!J)return TEXT("NO JOB SELECTED: OPS (corner PC), DAILY WORK.");
+ if(EveningGated(*J))return GateWhy(*J);
+ if(J->Stage==EJobStage::New)return TEXT("NOT POINTED: POINT ARRAY AT TRACKING (right-hand PC) FIRST.");
+ if(J->Stage==EJobStage::Integrating)return TEXT("RECORDING: KEEP POINTING, TUNING AND POWER VALID.");
+ if(J->Stage>EJobStage::Integrating){const FString Next=TerminalNextLine(JobNextAction(*J),1);return Next.StartsWith(TEXT("NEXT / "))&&Next!=TEXT("NEXT / USE THIS PC")?TEXT("THIS TAKE IS DONE. NEXT: ")+Next.RightChop(7)+TEXT("."):FString(TEXT("THIS TAKE IS DONE."));}
+ if(!HasPower())return TEXT("NO POWER: RESTORE THE FEEDER OR START THE STANDBY GENERATOR.");
+ if(!PointReady())return TEXT("ARRAY STILL MOVING: WAIT FOR ENCODER AGREEMENT.");
+ if(Settle<1)return TEXT("ARRAY SETTLING: ONE SECOND.");
+ if(!SkyAcquired())return TEXT("SOURCE NOT FOUND YET: ACQUIRE TAB, STEER THE RETICLE ONTO IT.");
+ if(M&&M->Story&&!M->Story->Rx.Pass(EffectiveProfile(*J)))return TEXT("NOT ON THE CARD YET: TUNE FREQUENCY, GAIN AND BANDWIDTH.");
+ return FString();
+}
+FString FS47FreeformSession::PhotoWhy()const
+{
+ if(CanRegisterPhotoEvidence())return FString();
+ if(!HasPower())return TEXT("NO POWER AT OPS: RESTORE THE FEEDER OR START THE STANDBY GENERATOR.");
+ return TEXT("REGISTERED AT THE OPS DESK ONLY: STAND AT THE OPS TERMINAL IN THE CONTROL ROOM.");
+}
 FString FS47FreeformSession::EveningLine(const FJob& J)const
 {
+ // WHY-GREY-20261115 (Tom, d74 note 31): a card whose window has shut for the night says so, when it opens again and what to work now,
+ // instead of «in view from» an hour long past. The first sentence (the NEXT line) is the source and the shut, short enough for the
+ // glass's NEXT line with the longest source name (PSR B1133+16).
+ if(WindowShut(J))return FString::Printf(TEXT("%s / %s CLOSED AT %s. THE WINDOW HAS SHUT FOR TONIGHT. NEXT %s FROM %s. WORK NOW: %s"),NightWatch(J)?TEXT("NIGHT WATCH"):TEXT("EVENING OBSERVATION"),
+  *FString(FS47Observing::Runs()[J.Source].Source).ToUpper(),*FS47FreeformCases::Clock(ShutFor(J)),NightWatch(J)?TEXT("NIGHT"):TEXT("EVENING"),*FS47FreeformCases::Clock(EveningUp(J)),*WorkNow());
  // LOOP-NIGHT-WATCH-20261113 (Tom 13 November, after the critics): the hours between the evening's two cards and the night watch are
  // the player's own: the slip an evening anomaly printed, the camera, the town. Never rest before the watch. The first sentence stays
  // short: the workstations' NEXT line (TerminalNextLine) is the place and the time.
@@ -4610,7 +4676,8 @@ bool FS47FreeformSession::PinnedStep(FString& Full,FString& Short)const
   const FString Id=PinKey.Mid(5);const FJob* J=Work.FindByPredicate([&Id](const FJob& X){return X.Id==Id;});
   if(!J||J->Stage==EJobStage::Filed)return false;
   Full=EveningGated(*J)?EveningLine(*J):JobNextAction(*J);
-  if(EveningGated(*J))Short=FString::Printf(TEXT("TRACKING PC // %s AT %s."),*FString(FS47Observing::Runs()[J->Source].Source).ToUpper(),*FS47FreeformCases::Clock(EveningUp(*J)));
+  if(EveningGated(*J))Short=WindowShut(*J)?FString::Printf(TEXT("TRACKING PC // %s CLOSED, NEXT %s %s."),*FString(FS47Observing::Runs()[J->Source].Source).ToUpper(),NightWatch(*J)?TEXT("NIGHT"):TEXT("EVENING"),*FS47FreeformCases::Clock(EveningUp(*J))) // WHY-GREY-20261115
+   :FString::Printf(TEXT("TRACKING PC // %s AT %s."),*FString(FS47Observing::Runs()[J->Source].Source).ToUpper(),*FS47FreeformCases::Clock(EveningUp(*J)));
   return true;
  }
  if(PinKey==TEXT("matter:station")){Full=ServiceGuide==1?ServiceObjective():StationGoalLine();return !Full.IsEmpty();}
@@ -4741,7 +4808,8 @@ FString FS47FreeformSession::WorkActivities(FString* Card)const
    FString::Printf(TEXT("NIGHT WATCH // %s AT %s. TILL THEN%s"),*FString(FS47Observing::Runs()[Evening->Source].Source).ToUpper(),*FS47FreeformCases::Clock(EveningUp(*Evening)),
     SlipToFollow()?TEXT(": THE SLIP ON THE MAP."):TEXT(", YOUR OWN TIME.")),CardRow);
   return Say(Goal.IsEmpty()?EveningLine(*Evening):EveningLine(*Evening)+TEXT(" ")+Goal,
-   FString::Printf(TEXT("TRACKING PC // %s IN VIEW FROM %s. TILL THEN, DAY WORK."),*FString(FS47Observing::Runs()[Evening->Source].Source).ToUpper(),*FS47FreeformCases::Clock(EveningUp(*Evening))),CardRow);
+   WindowShut(*Evening)?FString::Printf(TEXT("TRACKING PC // %s CLOSED, NEXT EVENING %s."),*FString(FS47Observing::Runs()[Evening->Source].Source).ToUpper(),*FS47FreeformCases::Clock(EveningUp(*Evening))) // WHY-GREY-20261115
+   :FString::Printf(TEXT("TRACKING PC // %s IN VIEW FROM %s. TILL THEN, DAY WORK."),*FString(FS47Observing::Runs()[Evening->Source].Source).ToUpper(),*FS47FreeformCases::Clock(EveningUp(*Evening))),CardRow);
  };
  if(Evening&&bNightFirst)return SayEvening();
  // 5. A DEADLINE BEFORE NOON: the slip's circle, a report, worth a look, what Dale asked.
@@ -6645,6 +6713,26 @@ bool FS47FreeformSession::SelfTest(TArray<FString>& Lines)
   }
   Eve.TestAdvance(2*3600.);
   Check(Eve.EveningGated(*Day2[0]),TEXT("Day: a card not begun by half past eleven waits for the next evening"));
+  {
+   // WHY-GREY-20261115 (Tom, d74 note 31: POINT ARRAY grey at 03:27 with only «in view from 19:00»): at midnight the first card's window
+   // has shut. POINT ARRAY's grey key says so, when it opens and what to work now, on the glass's own reason line; the job table, the
+   // orange box (EveningLine) and its NEXT line say it shut; the night watch not up yet says when it opens. Another grey key (the
+   // receiver's, OPS's photograph registration away from the desk) has its reason as well, and a key that works shows none.
+   const int32 Was=Eve.Selected;Eve.Selected=int32(Day2[0]-Eve.Work.GetData());
+   const FString Why=Eve.PointWhy(),Line=Eve.EveningLine(*Day2[0]);
+   const S47Kit::FW Grey=S47FreeformTerminal::Big(FString(TEXT("POINT ARRAY")),nullptr,1,false,TAttribute<FString>::CreateLambda([&Eve]{return Eve.PointWhy();}));
+   const S47Kit::FW Lit=S47FreeformTerminal::Big(FString(TEXT("POINT ARRAY")),nullptr,1,true,TAttribute<FString>::CreateLambda([&Eve]{return Eve.PointWhy();}));
+   Check(Eve.WindowShut(*Day2[0])&&Why.StartsWith(TEXT("WINDOW CLOSED AT 23:30 / NEXT EVENING FROM 19:00. WORK NOW: "))&&S47Kit::WhyShown(Grey)==Why&&S47Kit::WhyShown(Lit).IsEmpty()
+    &&Eve.GateWord(*Day2[0])==TEXT("CLOSED / NEXT EVENING")&&!Eve.WindowShut(*Day2[2])&&Eve.GateWord(*Day2[2]).StartsWith(TEXT("OPENS 01:"))
+    &&Line.Contains(TEXT(" CLOSED AT 23:30. THE WINDOW HAS SHUT FOR TONIGHT. NEXT EVENING FROM 19:00. WORK NOW: "))&&!Line.Contains(TEXT("IN VIEW FROM"))&&TerminalNextLine(Line,2).EndsWith(TEXT(" CLOSED AT 23:30")),
+    TEXT("WHY-GREY: POINT ARRAY grey for a shut evening window says it shut at 23:30, the next evening from 19:00 and the work for now; the table and the orange box say CLOSED, the night watch OPENS"));
+   const FString RxWhy=Eve.RecordWhy(),Photo=Eve.PhotoWhy();
+   const S47Kit::FW Register=S47FreeformTerminal::Button(TEXT("REGISTER / $20"),nullptr,true,Eve.CanRegisterPhotoEvidence(),Photo);
+   const S47Kit::FW Stock=S47Kit::Button(TEXT("Refuel from a stock can"),nullptr,true,false,FString(TEXT("The tank is full.")));
+   Check(RxWhy==Why&&!Photo.IsEmpty()&&S47Kit::WhyShown(Register)==Photo&&S47Kit::WhyShown(Stock)==TEXT("The tank is full.")&&S47Script::LintText(Photo).IsEmpty(),
+    TEXT("WHY-GREY: the receiver's recording key, OPS's photograph registration and a lab-panel key say why they are grey"));
+   Eve.Selected=Was;
+  }
   auto* Begun=const_cast<FJob*>(Day2[0]);Begun->Stage=EJobStage::Pointed;
   Check(!Eve.EveningGated(*Begun),TEXT("Day: a card already begun runs out whenever it was begun"));
   // LOOP-NIGHT-WATCH-20261113: the night watch opens after midnight on its own shift day, pays as on its day, and waits from 04:00.
