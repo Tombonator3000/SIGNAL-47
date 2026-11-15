@@ -234,11 +234,17 @@ bool FS47Bodycam::SelfTest(TArray<FString>& Lines)
 	Check(OKick.Surge > 0.9 && OCalm.Surge == 0.0 && O1.Surge == 0.0 && ORaised.Surge == 0.0 && O1.Glow.R == 1.f && O0.Glow == FLinearColor(0, 0, 0, 0),
 		TEXT("bleed: the flashlight going on surges it, calm and a raised camera do not; the glow input only in this picture"));
 	const FPostProcessSettings Before;
-	auto Same = [&Before](const FPostProcessSettings& P)
+	// The engine blends a camera's post-process field by field, only where bOverride_ is set: with every flag off the
+	// values left behind are inert, so "as before" after a fade means the flags; a fresh camera also keeps its values
+	auto Clear = [](const FPostProcessSettings& P)
 	{
-		return !P.bOverride_BloomMethod && !P.bOverride_BloomIntensity && !P.bOverride_BloomThreshold && !P.bOverride_BloomSizeScale && !P.bOverride_Bloom1Tint && !P.bOverride_Bloom6Tint
-			&& !P.bOverride_LensFlareIntensity && !P.bOverride_LensFlareTint && !P.bOverride_LensFlareBokehSize && !P.bOverride_LensFlareThreshold && !P.bOverride_LensFlareBokehShape
-			&& P.BloomIntensity == Before.BloomIntensity && P.LensFlareIntensity == Before.LensFlareIntensity;
+		return !P.bOverride_BloomMethod && !P.bOverride_BloomIntensity && !P.bOverride_BloomThreshold && !P.bOverride_BloomSizeScale
+			&& !P.bOverride_Bloom1Tint && !P.bOverride_Bloom2Tint && !P.bOverride_Bloom3Tint && !P.bOverride_Bloom4Tint && !P.bOverride_Bloom5Tint && !P.bOverride_Bloom6Tint
+			&& !P.bOverride_LensFlareIntensity && !P.bOverride_LensFlareTint && !P.bOverride_LensFlareBokehSize && !P.bOverride_LensFlareThreshold && !P.bOverride_LensFlareBokehShape;
+	};
+	auto Same = [&Before, &Clear](const FPostProcessSettings& P)
+	{
+		return Clear(P) && P.BloomIntensity == Before.BloomIntensity && P.LensFlareIntensity == Before.LensFlareIntensity;
 	};
 	FPostProcessSettings Raw, Full, LowP, Surged, Faded;
 	Bleed(Raw, ORaised.Gate, ORaised.Surge, false);
@@ -258,6 +264,6 @@ bool FS47Bodycam::SelfTest(TArray<FString>& Lines)
 		TEXT("bleed: the tube settling after the flashlight goes on bleeds more for a moment"));
 	Bleed(Faded, 0.5, 0.0, false);
 	Bleed(Faded, 0.0, 0.0, false);
-	Check(Same(Faded), TEXT("bleed: fading the gate out clears every override again"));
+	Check(Clear(Faded), TEXT("bleed: fading the gate out clears every override again"));
 	return bOk;
 }
