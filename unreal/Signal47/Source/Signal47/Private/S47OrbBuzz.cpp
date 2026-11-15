@@ -28,7 +28,10 @@ double FS47OrbBuzz::CrackleLevel(double Dist, double Show)
 }
 double FS47OrbBuzz::HeardHum(double Dist) { return HumLevel(Dist) * S47OrbBuzzLocal::Fall(Dist); }
 double FS47OrbBuzz::HeardCrackle(double Dist) { return CrackleLevel(Dist) * S47OrbBuzzLocal::Fall(Dist); }
-double FS47OrbBuzz::PopsPerSecond(double Dist) { return 1.5 + 22 * FMath::Pow(S47OrbBuzzLocal::Near(Dist), 1.6); }
+// SELFTEST-FIX-20261115: the cube (was ^1.6) so that the pops thin out quickly away from the orb: at 15 m about 3 a second, beside it 23.5
+// (with ^1.6 still 7 at 15 m, so «faster close to», over four times, never held).
+double FS47OrbBuzz::PopsPerSecond(double Dist) { return 1.5 + 22 * FMath::Pow(S47OrbBuzzLocal::Near(Dist), 3.0); }
+double FS47OrbBuzz::PopChance(double Dist, double Dt) { return 1 - FMath::Exp(-PopsPerSecond(Dist) * FMath::Clamp(FMath::IsFinite(Dt) ? Dt : 0.0, 0.0, .1)); }
 
 FS47OrbBuzz::~FS47OrbBuzz() { Stop(0.05); }
 
@@ -119,7 +122,7 @@ void FS47OrbBuzz::Frame(US47Audio* A, bool bOn, const FVector& At, const FVector
 	if (Gate)
 	{
 		// pops at random, more and louder the nearer
-		if (Rng.FRand() < PopsPerSecond(Dist) * FMath::Clamp(Dt, 0.0, .1))
+		if (Rng.FRand() < PopChance(Dist, Dt))
 		{
 			const double Amp = .4 + .6 * FMath::Pow(double(Rng.FRand()), 3.0), Len = Rng.FRandRange(.002f, .012f);
 			Gate->Gain.CancelScheduledValues(T); Gate->Gain.SetValueAtTime(Amp, T); Gate->Gain.SetTargetAtTime(0, T + Len, Len * .5);
@@ -163,7 +166,9 @@ bool FS47OrbBuzz::SelfTest(TArray<FString>& Lines)
 	Check(HumLevel(2) <= .16 && CrackleLevel(2) <= .22 && HeardHum(2) > .1, TEXT("faint: under the cabinets' hum even beside it, but there at arm's length"));
 	Check(HeardHum(20) < HeardHum(3) * .05, TEXT("at 20 m a twentieth of what it is at 3 m"));
 	Check(HumLevel(3, 0) == 0 && HumLevel(3, .5) == HumLevel(3) * .5, TEXT("a dimmed orb hums less; an unlit one not at all"));
-	Check(PopsPerSecond(1) > PopsPerSecond(15) * 4, TEXT("pops come faster close to"));
+	bool bPops = true;
+	for (int32 I = 1; I < UE_ARRAY_COUNT(Ds); ++I) bPops &= PopsPerSecond(Ds[I]) <= PopsPerSecond(Ds[I - 1]) && PopChance(Ds[I], .016) <= PopChance(Ds[I - 1], .016);
+	Check(bPops && PopsPerSecond(1) > PopsPerSecond(15) * 4 && PopChance(1, .016) > PopChance(15, .016) * 4 && PopChance(1, 1) < 1, TEXT("pops come faster close to"));
 	FS47OrbBuzz Bare; Bare.Frame(nullptr, true, FVector::ZeroVector, FVector(2, 0, 0), 1, .016);
 	Check(!Bare.Playing(), TEXT("without audio nothing is built"));
 	Lines.Add(FString::Printf(TEXT("     orb buzz heard: hum %.3f/%.3f/%.3f, crackle %.3f/%.3f/%.3f at 2/8/18 m"), HeardHum(2), HeardHum(8), HeardHum(18), HeardCrackle(2), HeardCrackle(8), HeardCrackle(18)));

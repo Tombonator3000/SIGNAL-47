@@ -296,7 +296,7 @@ void SS47Ending::LayoutCredits(const FVector2D& Size) const
 		// a value may be a list, one entry a line (the models' credits)
 		TArray<FString> Paragraphs;
 		Row.Value.ParseIntoArray(Paragraphs, TEXT("\n"), false);
-		for (const FString& Paragraph : Paragraphs) AddText(Paragraph, ValueFont, S47Css::C(0xd9d2c0), (bLargeText ? 22.f : 18.f) * S47Css::PX * 1.55f);
+		for (const FString& Paragraph : Paragraphs) AddText(Paragraph, ValueFont, S47Css::C(0xd9d2c0), ValueFont.Size / .75f * 1.55f); // the font as drawn (UI-TV-20261115: text size and floor)
 		Y += float(Size.Y) * .055f;
 	}
 	CreditsHeight = Y;

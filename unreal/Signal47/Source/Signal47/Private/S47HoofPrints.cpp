@@ -54,11 +54,14 @@ TArray<S47HoofPrints::FHoof> S47HoofPrints::Layout(int32 Seed)
  TArray<FHoof> Out;
  FHoof First;First.Heading=R.FRandRange(-PI,PI);First.Scale=R.FRandRange(1.f,1.08f);First.Fade=.9;Out.Add(First);
  const int32 Shuffles=R.RandRange(3,4);
+ // SELFTEST-FIX-20261115: each shuffle faces its own share of the round (a cow at each side of the point, not all one way); with a
+ // free heading per shuffle three of them could all face alike (seed 15: headings lined up 0.76, the test wants under 0.75).
+ const double Round=R.FRandRange(-PI,PI);
  for(int32 S=0;S<Shuffles;++S)
  {
   const double A=R.FRandRange(-PI,PI),Rd=R.FRandRange(.35f,1.2f);
   FVector2D P(FMath::Cos(A)*Rd,FMath::Sin(A)*Rd);
-  double Way=R.FRandRange(-PI,PI);
+  double Way=Round+S*2.*PI/Shuffles+R.FRandRange(-.6f,.6f);
   const int32 Steps=R.RandRange(2,4);
   for(int32 K=0;K<Steps;++K)
   {

@@ -27,6 +27,8 @@ public:
 	static double HeardCrackle(double Dist);
 	// Pure: chance per second of a loud pop in the gated crackle (no recording), for Dist.
 	static double PopsPerSecond(double Dist);
+	// Pure: the chance of one in a frame of Dt seconds (Poisson, never above 1; Dt held to 0.1 s).
+	static double PopChance(double Dist, double Dt);
 
 	~FS47OrbBuzz();
 	// Every frame for each orb: on (lit and in this area), where it is and where the ear is (three-space), how bright it shows.

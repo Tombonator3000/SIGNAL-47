@@ -390,6 +390,7 @@ void FS47ConsoleKit::DrawFaces(bool bAll)
 		const double X = I == 0 ? Left.X : Right.X;
 		if (!Face[I].IsValid() || (!bAll && FMath::Abs(X - Drawn[I]) < 0.0015)) continue;
 		Vu->X = X;
+		const S47Style::FFixedText Fixed; // UI-TV-20261115: a texture, no UI text size
 		Renderer->DrawWidget(Face[I].Get(), Vu.ToSharedRef(), FVector2D(FACE_W, FACE_H), 0.f);
 		Drawn[I] = X;
 	}
@@ -398,6 +399,7 @@ void FS47ConsoleKit::DrawFaces(bool bAll)
 void FS47ConsoleKit::DrawPage()
 {
 	if (!Renderer || !PageW.IsValid() || !PageTex.IsValid() || !FSlateApplication::IsInitialized()) return;
+	const S47Style::FFixedText Fixed; // UI-TV-20261115: a texture, no UI text size
 	Renderer->DrawWidget(PageTex.Get(), PageW.ToSharedRef(), FVector2D(PAGE_W, PAGE_H), 0.f);
 	bPageDrawn = true;
 }

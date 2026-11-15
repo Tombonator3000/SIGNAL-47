@@ -1,8 +1,12 @@
 #include "S47Thoughts.h"
 #include "HAL/PlatformTime.h"
+#include "S47Dossier.h"
+#include "S47FieldRadio.h"
 #include "S47Freeform.h"
 #include "S47Main.h"
 #include "S47UI.h"
+#include "S47Weather.h"
+#include "S47World.h"
 
 // D46-5-20261110
 namespace
@@ -49,6 +53,8 @@ namespace
    R.Add(TEXT("noise"),{TEXT("What was that noise?"),TEXT("Did you hear that?"),TEXT("I swear I heard something.")});
    // UI-20261112 (Tom): something found out on the land and kept; the clock passing two; a chart that does not agree; tired.
    R.Add(TEXT("find"),{TEXT("That goes in the book."),TEXT("Write it down. All of it."),TEXT("Huh. Would you look at that."),TEXT("Somebody ought to see this."),TEXT("Now who left that out here?"),TEXT("Worth the walk, I guess.")});
+   // FIND-THOUGHT-20261115 (Tom): a plain place described for the first time is no find: a quiet line of its own, never "Would you look at that".
+   R.Add(TEXT("place"),{TEXT("Just a place. Nothing in it."),TEXT("Nothing here but the wind."),TEXT("Quiet out here."),TEXT("Nothing out of the way.")});
    R.Add(TEXT("two"),{TEXT("Two o'clock. Should be in bed."),TEXT("Past two. The long hours now."),TEXT("Two already. Where did the night go?"),TEXT("Two in the morning. Nobody up but me.")});
    R.Add(TEXT("anomaly"),{TEXT("That's not supposed to be there."),TEXT("Count them again. Same number."),TEXT("The gear checks out. So what is it?"),TEXT("That's not on any chart I know."),TEXT("Okay. That one's not routine.")});
    R.Add(TEXT("tired"),{TEXT("Read that line again. It did not go in."),TEXT("Coffee. There has to be a pot somewhere."),TEXT("Long night. Longer than most."),TEXT("Should have slept this afternoon.")});
@@ -57,6 +63,20 @@ namespace
    R.Add(TEXT("moondark"),{TEXT("No moon. Can't see my own feet."),TEXT("Dark as a pocket out here."),TEXT("Black night. Nobody sees far in this."),TEXT("Nights like this, things move.")});
    R.Add(TEXT("sandnight"),{TEXT("Sand in the air. Can't see ten yards."),TEXT("Wind's got the sand up. Nobody sees far."),TEXT("Can't see past the fence posts.")});
    R.Add(TEXT("exhausted"),{TEXT("Eyes keep closing on their own."),TEXT("Just rest them a second. No."),TEXT("A cot would do. Anything flat."),TEXT("Can't think straight anymore."),TEXT("Dead on my feet.")});
+   // MORE-THOUGHTS-20261115 (Tom, d74): the receiver crawling with part of the array down, and the take after a repair. They point
+   // at the dishes, never at what is wrong with them.
+   R.Add(TEXT("slow_rx"),{TEXT("This is crawling. Half the dishes must be down."),TEXT("Slow tonight. I should check the array."),TEXT("The count barely moves. Something's offline."),
+    TEXT("Too slow. The array's not all there tonight."),TEXT("Molasses. Some dishes aren't pulling weight.")});
+   R.Add(TEXT("rx_better"),{TEXT("Better. That was it."),TEXT("There. Now it's moving."),TEXT("That's more like it.")});
+   // The everyday ones (Ambient): a take ending, a card filed, back from the land, three o'clock, rain, a quiet walkie, fresh marks.
+   R.Add(TEXT("take_clean"),{TEXT("Clean take. Nothing to write home about."),TEXT("Routine. Just how I like it."),TEXT("Textbook. Off to the printer.")});
+   R.Add(TEXT("take_odd"),{TEXT("That one didn't sound right."),TEXT("I'll want to hear that again."),TEXT("Funny. The tape never sounds like that.")});
+   R.Add(TEXT("filed"),{TEXT("One more off the pile."),TEXT("Filed. Nobody can say I sat on my hands."),TEXT("Signed, stamped, gone.")});
+   R.Add(TEXT("back"),{TEXT("Back inside. Lock the door."),TEXT("Good to see the lights on."),TEXT("Back. Nothing moved. I think.")});
+   R.Add(TEXT("three"),{TEXT("Three o'clock. Just me and the hum."),TEXT("Nobody for miles. Just me."),TEXT("The whole valley's asleep but me.")});
+   R.Add(TEXT("rain"),{TEXT("Rain. Out here. Would you believe it."),TEXT("Smell that? Rain on the dirt."),TEXT("The roads are going to be soup.")});
+   R.Add(TEXT("walkie_quiet"),{TEXT("Dale's been quiet a long while."),TEXT("Nothing on the walkie. Not a word."),TEXT("Is this thing even on?")});
+   R.Add(TEXT("trace_first"),{TEXT("Fresh. Those weren't here yesterday."),TEXT("Those marks are new. Real new."),TEXT("Something was here tonight.")});
    return R;
   }();
   return P;
@@ -67,13 +87,23 @@ namespace
   if(Set>=-1){L.Add(K,Set);return Set;}
   const int32* F=L.Find(K);return F?*F:-1;
  }
- double LastAt=-1e9;
+ double LastAt=-1e9,LastAmbientAt=-1e9;
  // UI-20261112: the thoughts that wait (Later), and the clock as it was a frame ago for 02:00 (per session: a new game starts over)
  struct FDue{FString Key;double After=0,Life=150;};
  TArray<FDue> Due;
  const void* ClockOf=nullptr;
  double PrevClock=-1;
  int32 TwoNight=0;
+ // MORE-THOUGHTS-20261115: what the receiver and the night were a frame ago (per session, like the clock above)
+ struct FThoughtWatch
+ {
+  TMap<FString,uint8> Stages;   // each job's stage as last seen
+  FString SlowTake;             // the job whose take had the slow thought (cleared as the take ends)
+  double SlowClock=-1e9,SaidRate=-1,AwayFor=0,StartClock=0;
+  int32 ThreeNight=0,RainDay=-1,WalkieNight=0;
+  bool bWasSaro=true,bTraceSaid=false;
+ } ThoughtWatch;
+ void WatchNight(US47Main* M,FS47FreeformSession& F,double Clock);
 }
 
 namespace S47Thoughts
@@ -105,10 +135,11 @@ namespace S47Thoughts
   if(!IsValid(M)||!M->UI||M->ModalOpen())return false;
   const FPool& P=Pool(Key);if(P.Num()==0)return false;
   const double Now=FPlatformTime::Seconds();
-  if(!May(Now,LastAt))return false;
+  const bool bAmbient=Ambient(Key);
+  if(!MayKind(bAmbient,Now,LastAt,LastAmbientAt))return false;
   const int32 I=PickIndex(P.Num(),Last_(Key),FMath::FRand());
   if(I<0)return false;
-  LastAt=Now;Last_(Key,I);
+  LastAt=Now;Last_(Key,I);if(bAmbient)LastAmbientAt=Now;
   M->UI->Thought(P[I],4.f);
   UE_LOG(LogTemp,Display,TEXT("S47: thought (%s): %s"),*Key,*P[I]);
   return true;
@@ -129,12 +160,52 @@ namespace S47Thoughts
  {
   // what was found by going there: a place, what a place shows, a trace on the ground. Not the desk's records, a case's, or lost time.
   if(Id.StartsWith(TEXT("taken-"))||Id.Contains(TEXT("needle")))return TEXT("");
-  return Id.StartsWith(TEXT("place_"))||Id.Contains(TEXT("_trace"))?TEXT("find"):TEXT("");
+  if(Id.Contains(TEXT("_trace")))return TEXT("find");
+  if(!Id.StartsWith(TEXT("place_")))return TEXT("");
+  // "place_<id>" alone is the place described the first time: "place". What the visit then shows (marks, a moved thing, night, an
+  // unsettled needle), a carcass and the balloon's records are real finds: "find".
+  const FString Rest=Id.Mid(6);
+  for(const TCHAR* Mark:{TEXT("_moved"),TEXT("_night"),TEXT("_unsettled"),TEXT("_daylight")})if(Rest.Contains(Mark))return TEXT("find");
+  return Rest==TEXT("cow")||Rest.StartsWith(TEXT("balloon_"))?TEXT("find"):TEXT("place");
  }
- bool PassedTwo(double Prev,double Now)
+ bool PassedHour(double Prev,double Now,int32 Hour)
  {
-  if(!FMath::IsFinite(Prev)||!FMath::IsFinite(Now)||Prev<0||Now<=Prev||Now-Prev>600)return false;
-  return FMath::FloorToDouble((Prev-7200.)/86400.)<FMath::FloorToDouble((Now-7200.)/86400.);
+  if(!FMath::IsFinite(Prev)||!FMath::IsFinite(Now)||Prev<0||Now<=Prev||Now-Prev>600||Hour<0||Hour>23)return false;
+  const double At=Hour*3600.;
+  return FMath::FloorToDouble((Prev-At)/86400.)<FMath::FloorToDouble((Now-At)/86400.);
+ }
+ bool PassedTwo(double Prev,double Now){return PassedHour(Prev,Now,2);}
+ bool Slow(double Rate){return FMath::IsFinite(Rate)&&Rate>0&&Rate<SlowRate;}
+ bool SlowSays(bool bIntegrating,double Rate,double Elapsed,bool bSaidThisTake,double ClockNow,double LastSlowClock)
+ {
+  return bIntegrating&&Slow(Rate)&&FMath::IsFinite(Elapsed)&&Elapsed>=SlowAfter&&!bSaidThisTake&&FMath::IsFinite(ClockNow)&&ClockNow-LastSlowClock>=SlowGapClock;
+ }
+ bool Better(double SaidRate,double RateNow)
+ {
+  if(!FMath::IsFinite(SaidRate)||!FMath::IsFinite(RateNow)||SaidRate<=0||RateNow<=SaidRate)return false;
+  return RateNow>=SaidRate+BetterBy||!Slow(RateNow);
+ }
+ bool Ambient(const FString& Key)
+ {
+  static const TSet<FString> A={TEXT("take_clean"),TEXT("take_odd"),TEXT("filed"),TEXT("back"),TEXT("three"),TEXT("rain"),TEXT("walkie_quiet"),TEXT("trace_first")};
+  return A.Contains(Key);
+ }
+ bool MayKind(bool bAmbient,double NowReal,double LastAny,double LastAmbient){return May(NowReal,LastAny)&&(!bAmbient||NowReal-LastAmbient>=AmbientGap);}
+ const TCHAR* StageKey(uint8 Was,uint8 Now,bool bAnomaly)
+ {
+  using EStage=FS47FreeformSession::EJobStage;
+  if(Was==Now)return TEXT("");
+  if(Was==uint8(EStage::Integrating)&&Now==uint8(EStage::Chart))return bAnomaly?TEXT("take_odd"):TEXT("take_clean");
+  if(Was==uint8(EStage::Integrating)&&Now==uint8(EStage::Recorded))return TEXT("take_odd");
+  if(Now==uint8(EStage::Filed)&&Was<Now)return TEXT("filed");
+  return TEXT("");
+ }
+ void Found(const FString& Id)
+ {
+  const FString Key=FindKey(Id);
+  if(Key.IsEmpty())return;
+  if(!ThoughtWatch.bTraceSaid&&Id.Contains(TEXT("_trace"))){ThoughtWatch.bTraceSaid=true;Later(TEXT("trace_first"));return;}
+  Later(Key);
  }
  void Later(const FString& Key,double After)
  {
@@ -149,12 +220,13 @@ namespace S47Thoughts
   if(bFree)
   {
    const double Clock=M->Freeform->Clock();
-   if(ClockOf!=M->Freeform.Get()){ClockOf=M->Freeform.Get();PrevClock=Clock;TwoNight=0;Due.Reset();}
+   if(ClockOf!=M->Freeform.Get()){ClockOf=M->Freeform.Get();PrevClock=Clock;TwoNight=0;Due.Reset();ThoughtWatch=FThoughtWatch();ThoughtWatch.StartClock=Clock;}
    if(PassedTwo(PrevClock,Clock))
    {
     const int32 Night=FS47FreeformSession::NightOf(Clock);
     if(Night!=TwoNight){TwoNight=Night;Later(TEXT("two"),2.);}
    }
+   WatchNight(M,*M->Freeform,Clock); // MORE-THOUGHTS-20261115
    PrevClock=Clock;
    M->Freeform->DossierHabitStep(); // EVIDENCE-DOSSIER slice 3: a file's dark hour coming up, on a night out
   }
@@ -164,8 +236,8 @@ namespace S47Thoughts
   {
    FDue& D=Due[I];
    if((D.After-=Dt)>0){++I;continue;}
-   // its turn: said if the cooldown allows; otherwise it waits a while for it and is then let go
-   if(May(FPlatformTime::Seconds(),LastAt)){const FString Key=D.Key;Due.RemoveAt(I);Think(M,Key);continue;}
+   // its turn: said if the cooldown allows (an everyday one: and the longer gap); otherwise it waits a while for it and is then let go
+   if(MayKind(Ambient(D.Key),FPlatformTime::Seconds(),LastAt,LastAmbientAt)){const FString Key=D.Key;Due.RemoveAt(I);Think(M,Key);continue;}
    if((D.Life-=Dt)<=0){Due.RemoveAt(I);continue;}
    ++I;
   }
@@ -216,16 +288,50 @@ namespace S47Thoughts
   Check(Pool(TEXT("no_such")).Num()==0&&Pool(TEXT("peek")).Num()>0&&!Think(nullptr,TEXT("peek")),TEXT("D46-5: unknown key or no game: nothing"));
   // UI-20261112: the new occasions
   bool bNew=true;
-  for(const TCHAR* K:{TEXT("find"),TEXT("two"),TEXT("anomaly"),TEXT("tired"),TEXT("exhausted")})bNew&=Pool(K).Num()>=4;
+  for(const TCHAR* K:{TEXT("find"),TEXT("place"),TEXT("two"),TEXT("anomaly"),TEXT("tired"),TEXT("exhausted")})bNew&=Pool(K).Num()>=4;
   Check(bNew,TEXT("UI-1112: a pool of four or more for a find, two o'clock, a discrepancy, tired and exhausted"));
   Check(FString(TiredKey(.2)).IsEmpty()&&FString(TiredKey(TiredFrom)).IsEmpty()&&FString(TiredKey(.6))==TEXT("tired")&&FString(TiredKey(ExhaustedFrom))==TEXT("exhausted")&&FString(TiredKey(1.))==TEXT("exhausted"),
    TEXT("UI-1112: tired over .55, exhausted from .8, nothing under"));
-  Check(FString(FindKey(TEXT("place_windmill")))==TEXT("find")&&FString(FindKey(TEXT("farm_trace_daylight_d3")))==TEXT("find")&&FString(FindKey(TEXT("place_trace_d2")))==TEXT("find")
+  Check(FString(FindKey(TEXT("place_windmill")))==TEXT("place")&&FString(FindKey(TEXT("place_saucer_rock")))==TEXT("place")&&FString(FindKey(TEXT("place_cow")))==TEXT("find")&&FString(FindKey(TEXT("place_tank_moved_d3")))==TEXT("find")&&FString(FindKey(TEXT("place_windmill_unsettled_d2")))==TEXT("find")
+   &&!Pool(TEXT("place")).ContainsByPredicate([](const FString& L){return Pool(TEXT("find")).Contains(L);})&&FString(FindKey(TEXT("farm_trace_daylight_d3")))==TEXT("find")&&FString(FindKey(TEXT("place_trace_d2")))==TEXT("find")
    &&FString(FindKey(TEXT("taken-3-100"))).IsEmpty()&&FString(FindKey(TEXT("pulse-review"))).IsEmpty()&&FString(FindKey(TEXT("place_windmill_needle"))).IsEmpty()&&FString(FindKey(TEXT("carrier_saro"))).IsEmpty(),
    TEXT("UI-1112: a find is a place or a trace out on the land, not the desk's records or lost time"));
   const double Two=86400.+7200.;
   Check(PassedTwo(Two-1,Two+1)&&PassedTwo(7199.5,7200.)&&!PassedTwo(Two+1,Two+2)&&!PassedTwo(Two-3600,Two-1800)&&!PassedTwo(Two-3600,Two+3600)&&!PassedTwo(Two+1,Two-1)&&!PassedTwo(-1,Two),
    TEXT("UI-1112: two o'clock is passed once, while played; a rest that jumps over it is not it"));
+  // MORE-THOUGHTS-20261115: the new lines pass the dossier's word check, and the receiver's slow thought comes only when it should
+  {
+   TArray<FString> All;for(const FString& K:Keys())All.Append(Pool(K));
+   const FString Lint=S47Dossier::LintWords(All);
+   Check(Lint.IsEmpty(),TEXT("MT-1115: every thought passes S47Dossier::LintWords: ")+Lint.Left(200));
+   int32 New=0;bool bPools=true;
+   for(const TCHAR* K:{TEXT("take_clean"),TEXT("take_odd"),TEXT("filed"),TEXT("back"),TEXT("three"),TEXT("rain"),TEXT("walkie_quiet"),TEXT("trace_first")}){New+=Pool(K).Num();bPools&=Pool(K).Num()>=3&&Ambient(K);}
+   Check(bPools&&New>=15&&New<=25&&Pool(TEXT("slow_rx")).Num()>=4&&Pool(TEXT("slow_rx")).Num()<=6&&Pool(TEXT("rx_better")).Num()>=1&&!Ambient(TEXT("slow_rx"))&&!Ambient(TEXT("find")),
+    FString::Printf(TEXT("MT-1115: %d everyday lines in eight pools, 4 to 6 slow-receiver lines, the slow one not held back as everyday"),New));
+   // slow: the whole array or a light loss is not slow; a third of it gone is; blocked is not slow, it stops
+   const double Full=1.,Light=650./702.,Half=.45;
+   Check(!Slow(Full)&&!Slow(Light)&&!Slow(SlowRate)&&Slow(SlowRate-.01)&&Slow(Half)&&!Slow(0.)&&!Slow(-1.)&&!Slow(FMath::Sqrt(-1.)),
+    TEXT("MT-1115: slow is a take more than 1.5 times its normal time, not a full or blocked array"));
+   const double C0=5000.;
+   Check(SlowSays(true,Half,5.,false,C0,-1e9)&&!SlowSays(false,Half,5.,false,C0,-1e9)&&!SlowSays(true,Full,5.,false,C0,-1e9)&&!SlowSays(true,Light,30.,false,C0,-1e9)
+    &&!SlowSays(true,Half,1.,false,C0,-1e9)&&!SlowSays(true,Half,5.,true,C0,-1e9),
+    TEXT("MT-1115: the slow thought comes in a slow take a few seconds in, not in a normal one, not before it has run, not twice a take"));
+   Check(!SlowSays(true,Half,5.,false,C0+SlowGapClock-1.,C0)&&SlowSays(true,Half,5.,false,C0+SlowGapClock,C0)&&SlowGapClock>=600.,
+    TEXT("MT-1115: at most one slow thought in ten minutes of the game's clock"));
+   Check(Better(Half,Half+BetterBy)&&Better(Half,Full)&&Better(SlowRate-.01,SlowRate+.01)&&!Better(Half,Half+.01)&&!Better(Half,Half)&&!Better(-1.,Full)&&!Better(Half,Half-.1),
+    TEXT("MT-1115: the faster take after a repair is felt once it is clearly faster, never with none said"));
+   // the cap: an everyday one waits for the longer gap, a night's event only for the cooldown
+   Check(MayKind(false,1000.,900.,990.)&&!MayKind(true,1000.,900.,990.)&&!MayKind(true,1000.,900.,1000.-AmbientGap+1.)&&MayKind(true,1000.,900.,1000.-AmbientGap)&&!MayKind(true,1000.,950.,0.)&&AmbientGap>=Cooldown,
+    TEXT("MT-1115: an everyday thought at most once in three minutes, and never inside the 90-second cooldown"));
+   using EStage=FS47FreeformSession::EJobStage;
+   auto SK=[](EStage A,EStage B,bool bAn){return FString(StageKey(uint8(A),uint8(B),bAn));};
+   Check(SK(EStage::Integrating,EStage::Chart,false)==TEXT("take_clean")&&SK(EStage::Integrating,EStage::Chart,true)==TEXT("take_odd")&&SK(EStage::Integrating,EStage::Recorded,true)==TEXT("take_odd")
+    &&SK(EStage::Packet,EStage::Filed,false)==TEXT("filed")&&SK(EStage::Filed,EStage::Filed,false).IsEmpty()&&SK(EStage::Pointed,EStage::Integrating,false).IsEmpty()&&SK(EStage::Integrating,EStage::New,false).IsEmpty(),
+    TEXT("MT-1115: a take ending clean or odd and a card filed have their thought; a take starting or broken off has none"));
+   const double Three=86400.+3*3600.;
+   Check(PassedHour(Three-1,Three+1,3)&&!PassedHour(Three+1,Three+2,3)&&!PassedHour(Three-3600,Three+3600,3)&&!PassedHour(Three-1,Three+1,2)&&!PassedHour(Three-1,Three+1,24),
+    TEXT("MT-1115: three o'clock is passed once, while played"));
+  }
   // the drift: a new way each time, a short way, nothing with reduced motion
   bool bApart=true,bNear=true;double LastWay=0;TSet<int32> Ways;
   for(int32 I=0;I<200;++I)
@@ -240,5 +346,54 @@ namespace S47Thoughts
   Check(bApart&&Ways.Num()==8,FString::Printf(TEXT("UI-1112: the drift goes a new way each time, at least %.0f degrees from the last, all round (%d of 8 ways in 200)"),DriftApart,Ways.Num()));
   Check(bNear&&DriftPx<=60&&DriftSecs>=1.&&DriftSecs<=2.,TEXT("UI-1112: the drift is short and smooth, and none with reduced motion"));
   return bOk;
+ }
+}
+
+namespace
+{
+ // MORE-THOUGHTS-20261115: the receiver's pace and the night's small things, a frame at a time (Freeform only, from Step).
+ void WatchNight(US47Main* M,FS47FreeformSession& F,double Clock)
+ {
+  using EStage=FS47FreeformSession::EJobStage;
+  FThoughtWatch& T=ThoughtWatch;
+  // each job's stage: a take that ends, a card filed (the first sight of a job only remembers it)
+  for(const FS47FreeformSession::FJob& Each:F.Jobs())
+  {
+   const uint8 Stage=uint8(Each.Stage);
+   if(const uint8* Was=T.Stages.Find(Each.Id)){const TCHAR* K=S47Thoughts::StageKey(*Was,Stage,Each.bAnomaly);if(*K)S47Thoughts::Later(K,1.5);}
+   T.Stages.Add(Each.Id,Stage);
+  }
+  // the take crawling: once a take, at most once in ten minutes of the clock; then the first take clearly faster (this one or a later), once
+  const FS47FreeformSession::FJob* J=F.CurrentJob();
+  if(!J||J->Stage!=EStage::Integrating)T.SlowTake.Empty();
+  else
+  {
+   const double Rate=F.ArrayMeasurementRate();
+   if(S47Thoughts::SlowSays(true,Rate,J->Elapsed,T.SlowTake==J->Id,Clock,T.SlowClock)){T.SlowTake=J->Id;T.SlowClock=Clock;T.SaidRate=Rate;S47Thoughts::Later(TEXT("slow_rx"),1.);}
+   else if(J->Elapsed>=S47Thoughts::SlowAfter&&S47Thoughts::Better(T.SaidRate,Rate)){T.SaidRate=-1;S47Thoughts::Later(TEXT("rx_better"),1.);}
+  }
+  // back at SARO after a while out on the land
+  if(M->World)
+  {
+   const bool bSaro=M->World->Area==TEXT("saro");
+   if(!bSaro)T.AwayFor+=FMath::Clamp(Clock-PrevClock,0.,600.);
+   else if(!T.bWasSaro&&T.AwayFor>=S47Thoughts::BackAway)S47Thoughts::Later(TEXT("back"),2.5);
+   if(bSaro)T.AwayFor=0;
+   T.bWasSaro=bSaro;
+  }
+  // three o'clock, once a night
+  if(S47Thoughts::PassedHour(PrevClock,Clock,3)){const int32 Night=FS47FreeformSession::NightOf(Clock);if(Night!=T.ThreeNight){T.ThreeNight=Night;S47Thoughts::Later(TEXT("three"),2.);}}
+  // the day's first rain
+  const S47Weather::FLive& Sky=S47Weather::Live();
+  const int32 Today=int32(FMath::FloorToDouble(Clock/86400.));
+  if(Sky.bOn&&Sky.Rain>=S47Thoughts::RainFrom&&Today!=T.RainDay){T.RainDay=Today;S47Thoughts::Later(TEXT("rain"),2.);}
+  // the walkie carried on Dale's channel and nothing from him for a long while at night: once a night
+  const double Hour=FMath::Fmod(Clock,86400.)/3600.;
+  if(M->FieldRadio&&M->FieldRadio->HearsDale()&&(Hour>=21||Hour<5))
+  {
+   const double Since=Clock-FMath::Max(M->FieldRadio->LastDaleAt(),T.StartClock);
+   const int32 Night=FS47FreeformSession::NightOf(Clock);
+   if(Since>=S47Thoughts::WalkieQuiet&&Night!=T.WalkieNight){T.WalkieNight=Night;S47Thoughts::Later(TEXT("walkie_quiet"),1.);}
+  }
  }
 }

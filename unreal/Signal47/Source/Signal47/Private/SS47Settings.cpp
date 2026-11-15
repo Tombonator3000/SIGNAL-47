@@ -308,6 +308,13 @@ void SS47Settings::BuildRows()
 				[P] { return FString(S47HudGauges::Palette(S47HudGauges::HudColorFrom(P->HudColor)).Label); },
 				[P] { return FString(S47HudGauges::Palette(S47HudGauges::HudColorFrom(P->HudColor)).Help) + TEXT("\n\nThe clock, the flashlight's battery and the radio line. Captions and papers keep their own colours."); });
 		}
+		// UI-TV-20261115 (game-ui-ux): a TV that crops the picture's edges; the HUD's words move in by this share of the screen
+		if (P->OnScreenEdge)
+			AddChoice(TEXT("Screen edge"), { TEXT("0 %"), TEXT("1 %"), TEXT("2 %"), TEXT("3 %"), TEXT("4 %"), TEXT("5 %") },
+				[P] { return FMath::Clamp(FMath::RoundToInt32(P->ScreenEdge * 100.f), 0, 5); },
+				[P](int32 I) { const float V = FMath::Clamp(I, 0, 5) / 100.f; if (FMath::IsNearlyEqual(P->ScreenEdge, V)) return; P->ScreenEdge = V; P->OnScreenEdge(V); }, 0,
+				[] { return FString(TEXT("Screen edge")); },
+				Says(TEXT("Moves the clock, the task card, the prompts, the captions and the gauges in from the edges of the screen. On a computer screen leave it at 0 %. On a TV that cuts off the edges of the picture, try 3 to 5 %.")));
 		break;
 	}
 	case 2: // SOUND
@@ -402,8 +409,28 @@ void SS47Settings::BuildRows()
 			[P](int32 I) { const bool V = I == 1; if (P->bCalmFlash == V) return; P->bCalmFlash = V; if (P->OnCalmFlash) P->OnCalmFlash(V); }, 0,
 			[P] { return FString(P->bCalmFlash ? TEXT("Slow fades") : TEXT("Flashes")); },
 			Says(TEXT("Near the end of the night there is a short sequence of flashing images. Slow fades shows the same pictures fading in and out instead. It also stops film flicker, frame weave and moving tape disturbances.")));
-		AddToggle(TEXT("Large text"), &FS47PauseOpts::bLargeText, &FS47PauseOpts::OnLargeText, false,
-			TEXT("Larger words in the notebook, on the case board's evidence and question cards, and at the end of the night."));
+		// UI-TV-20261115 (game-ui-ux): one text size for every screen (menus, HUD, captions, notebook, papers). Large text sets 150 %.
+		AddChoice(TEXT("Text size"), { TEXT("100 %"), TEXT("125 %"), TEXT("150 %"), TEXT("200 %") },
+			[P] { return P->UiScale >= 200 ? 3 : P->UiScale >= 150 ? 2 : P->UiScale >= 125 ? 1 : 0; },
+			[this, P](int32 I) { static const int32 Pct[] = { 100, 125, 150, 200 }; const int32 V = Pct[FMath::Clamp(I, 0, 3)]; if (P->UiScale == V) return; P->UiScale = V; if (P->OnUiScale) P->OnUiScale(V); bRestyle = true; }, 0,
+			[] { return FString(TEXT("Text size")); },
+			Says(TEXT("The size of the words on every screen: the menus, the HUD, the captions, the notebook and the papers. Never smaller than 18 pixels at 1080p, or 26 with the controller (a TV across the room). Screens opened before keep their size until they are opened again.")));
+		{
+			auto SetLarge = [this, P](bool V)
+			{
+				if (P->bLargeText != V) { P->bLargeText = V; if (P->OnLargeText) P->OnLargeText(V); }
+				const int32 Pct = V ? 150 : 100;
+				if (P->UiScale != Pct) { P->UiScale = Pct; if (P->OnUiScale) P->OnUiScale(Pct); bRestyle = true; }
+			};
+			FRow R; R.Kind = FRow::EKind::Toggle; R.Label = TEXT("Large text");
+			R.On = [P] { return P->bLargeText; };
+			R.Activate = [P, SetLarge] { SetLarge(!P->bLargeText); };
+			R.Step = [SetLarge](int32 Dir) { SetLarge(Dir < 0); };
+			R.Default = [SetLarge] { SetLarge(false); };
+			R.Title = Says(TEXT("Large text"));
+			R.Text = Says(TEXT("Larger words in the notebook, on the case board's evidence and question cards, and at the end of the night. Also sets the text size to 150 % (off: 100 %)."));
+			Push(MoveTemp(R));
+		}
 		AddToggle(TEXT("Head motion and bumps"), &FS47PauseOpts::bHeadMotion, &FS47PauseOpts::OnHeadMotion, true,
 			TEXT("Walking bob, camera roll, landing dip and camera shake, plus engine vibration and suspension bumps while driving, and the chest sway of the Bodycam 1986 picture. Turn off for a steadier view; movement and vehicle handling stay the same."));
 		AddToggle(TEXT("Camera moments"), &FS47PauseOpts::bCameraMoments, &FS47PauseOpts::OnCameraMoments, true,
@@ -585,7 +612,7 @@ TSharedRef<SWidget> SS47Settings::KeyCaps(FName Action, int32 Index)
 				return FReply::Handled();
 			})
 			[
-				SNew(SBox).MinDesiredWidth(96 * U).HeightOverride(30 * U).HAlign(HAlign_Center).VAlign(VAlign_Center)
+				SNew(SBox).MinDesiredWidth(96 * U).MinDesiredHeight(30 * U).HAlign(HAlign_Center).VAlign(VAlign_Center)
 				[
 					SNew(STextBlock).Font(Term(22, 1))
 					.Text_Lambda([this, Action, S, Taking]
@@ -817,6 +844,8 @@ void SS47Settings::Tick(const FGeometry& G, const double InCurrentTime, const fl
 {
 	SCompoundWidget::Tick(G, InCurrentTime, InDeltaTime);
 	S47Theme::KeepFocus(SharedThis(this));
+	// UI-TV-20261115: the rows again in the new text size (not from inside the row's own lambda)
+	if (bRestyle) { bRestyle = false; const int32 Keep = Sel; BuildRows(); Sel = FMath::Clamp(Keep, 0, FMath::Max(0, Rows.Num() - 1)); }
 	Blink += InDeltaTime;
 	if (ConfirmLeft >= 0.f)
 	{

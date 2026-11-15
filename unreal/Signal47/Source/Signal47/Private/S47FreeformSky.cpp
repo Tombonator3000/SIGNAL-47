@@ -331,8 +331,10 @@ FS47RxLive FS47FreeformSession::RxLive() const
 		In.bPointReady = PointReady(); In.bSettled = Settle >= 1; In.bSky = bFixNow; In.bTuned = bTunedNow;
 		In.bSkyLocking = bChartLive && SkyFix->State() == FS47SkyAcquire::EPhase::Locking;
 		// (the idle picture's own two conditions for ANOMALY DETECTED, TerminalLines: never earlier, never longer)
-		In.bAnomalyAhead = LookJob->Stage == EJobStage::Pointed && ReceiverReady() && AnomalyAhead();
-		In.bPlainOnTape = PlainAnomaly(*LookJob) && LookJob->Stage >= EJobStage::Integrating && LookJob->Stage <= EJobStage::Recorded && !LookJob->bAudioReviewed;
+		// (Tom 15 Nov: the banner says it only from the reveal on, and blinks with the glass: AnomalyShow)
+		const bool bRevealed = AnomalyShow() >= EAnomalyShow::BlinkOn && AnomalyShow() != EAnomalyShow::BlinkOff;
+		In.bAnomalyAhead = bRevealed && LookJob->Stage == EJobStage::Pointed && ReceiverReady() && AnomalyAhead();
+		In.bPlainOnTape = bRevealed && PlainAnomaly(*LookJob) && LookJob->Stage >= EJobStage::Integrating && LookJob->Stage <= EJobStage::Recorded && !LookJob->bAudioReviewed;
 		In.bReference = LookJob->bControl && LookJob->ControlAt < 8 && LookJob->Phenomenon != TEXT("wrong_source");
 		In.Elapsed = LookJob->Elapsed; In.Seconds = SourceSeconds(); In.ReferenceAt = LookJob->ControlAt;
 		// (RX-LOOK gjennomgang 14 Nov: ReceiverNextAction's two other conditions)
