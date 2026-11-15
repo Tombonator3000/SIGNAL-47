@@ -229,6 +229,7 @@ void Tick(AS47Web* W, float)
   double BeginAt = 0, CameraAt = 0, LastAt = 0, FirstSampleAt = 0, LastSampleAt = 0, InitialEye = 1.62;
   uint64 FirstFrame = 0, LastFrame = 0;
   int32 Step = -1, Slot = 0;
+  bool Failed = false; double ExitAt = 0;
   bool Shot = false, Done = false, CabReady = false, StaticWorld = false;
   FString Clock, Timeline;
   double ReviewClock = 0;
@@ -249,7 +250,7 @@ void Tick(AS47Web* W, float)
       !ClockParts[0].IsNumeric() || !ClockParts[1].IsNumeric() ||
       FCString::Atoi(*ClockParts[0]) < 0 || FCString::Atoi(*ClockParts[0]) >= 24 ||
       FCString::Atoi(*ClockParts[1]) < 0 || FCString::Atoi(*ClockParts[1]) >= 60) {
-   UE_LOG(LogTemp, Error, TEXT("S47: graphics clock must be HH:MM")); S.Done = true; return;
+   UE_LOG(LogTemp, Error, TEXT("S47: graphics clock must be HH:MM")); S.Done = true; S.Failed = true; S.ExitAt = Now + 1.5; return;
   }
   const double DayClock = FCString::Atoi(*ClockParts[0]) * 3600 + FCString::Atoi(*ClockParts[1]) * 60;
   S.Timeline = M->Story->bEveningTimeline ? TEXT("evening") : TEXT("legacy");
@@ -257,7 +258,7 @@ void Tick(AS47Web* W, float)
   FParse::Value(FCommandLine::Get(), TEXT("S47GraphicsTimeline="), RequestedTimeline);
   if ((RequestedTimeline != TEXT("evening") && RequestedTimeline != TEXT("legacy")) || RequestedTimeline != S.Timeline) {
    UE_LOG(LogTemp, Error, TEXT("S47: graphics timeline %s does not match bootstrapped story %s"), *RequestedTimeline, *S.Timeline);
-   S.Done = true; return;
+   S.Done = true; S.Failed = true; S.ExitAt = Now + 1.5; return;
   }
   // The evening axis represents the preceding afternoon/evening as negative seconds. Only
   // this diagnostic setter converts the requested wall clock; runtime SetClock stays untouched.
@@ -269,7 +270,7 @@ void Tick(AS47Web* W, float)
   FString Selected;
   if (!FParse::Value(FCommandLine::Get(), TEXT("S47GraphicsViews="), Selected, false))
    FParse::Value(FCommandLine::Get(), TEXT("S47GraphicsView="), Selected);
-  if (!ParseCustom(S.Custom)) { S.Done = true; return; }
+  if (!ParseCustom(S.Custom)) { S.Done = true; S.Failed = true; S.ExitAt = Now + 1.5; return; }
   if (Selected.IsEmpty() && S.Custom.IsEmpty()) {
    for (int32 I = 0; I < WorldCameraCount; ++I) S.Selection.Add(I);
   } else if (!Selected.IsEmpty()) {
@@ -279,7 +280,7 @@ void Tick(AS47Web* W, float)
     for (int32 I = 0; I < int32(UE_ARRAY_COUNT(Cameras)); ++I) if (Name == Cameras[I].Name) { Found = I; break; }
     if (Found == INDEX_NONE || S.Selection.Contains(Found)) {
      UE_LOG(LogTemp, Error, TEXT("S47: invalid/duplicate graphics camera %s"), *Name);
-     S.Done = true; return;
+     S.Done = true; S.Failed = true; S.ExitAt = Now + 1.5; return;
     }
     S.Selection.Add(Found);
    }
@@ -287,10 +288,18 @@ void Tick(AS47Web* W, float)
   for (int32 I = 0; I < S.Custom.Num(); ++I) S.Selection.Add(BuiltInCount + I);
   const FString Header = TEXT("view,clock,samples,sample_seconds,first_frame,last_frame,frame_sum_ms,mean_ms,p95_ms,game_ms,draw_ms,gpu_ms\n");
   if (!FFileHelper::SaveStringToFile(Header, *(Directory / TEXT("frames.csv")), FFileHelper::EEncodingOptions::ForceUTF8WithoutBOM)) {
-   UE_LOG(LogTemp, Error, TEXT("S47: could not write graphics frames.csv")); S.Done = true; return;
+   UE_LOG(LogTemp, Error, TEXT("S47: could not write graphics frames.csv")); S.Done = true; S.Failed = true; S.ExitAt = Now + 1.5; return;
   }
  }
- if (S.Done) return;
+ if (S.Done) {
+  // Exit only because -S47GraphicsReview was given (the whole Tick is gated on it). Delay so the last screenshot is written.
+  if (S.ExitAt > 0 && Now >= S.ExitAt) {
+   S.ExitAt = 0;
+   UE_LOG(LogTemp, Display, TEXT("S47: graphics review exit status=%d"), S.Failed ? 1 : 0);
+   FPlatformMisc::RequestExitWithStatus(false, S.Failed ? 1 : 0);
+  }
+  return;
+ }
  const double FrameMs = (Now - S.LastAt) * 1000;
  S.LastAt = Now;
  float Warmup = 8.f, Hold = 7.f;
@@ -311,7 +320,8 @@ void Tick(AS47Web* W, float)
   // Normally the next camera releases the title; a title-last batch has no next camera.
   if (M->UI) { M->UI->Close(true); if (S.Title) M->UI->RemoveScreen(S.Title); }
   S.Title.Reset();
-  S.Done = true;
+  S.Done = true; S.ExitAt = Now + 1.5;
+  UE_LOG(LogTemp, Display, TEXT("S47: graphics review COMPLETE (%d views)"), S.Selection.Num());
   UE_LOG(LogTemp, Display, TEXT("S47: graphics review complete; captured=%d clock=%s"), S.Selection.Num(), *Clock);
   return;
  }
@@ -369,7 +379,7 @@ void Tick(AS47Web* W, float)
   }
   if (V.State == EState::ReceiverOnline || V.State == EState::ReceiverDark) {
    US47Chapter3* Chapter = Cast<US47Chapter3>(M->Story->Chapter(TEXT("ch3")));
-   if (!Chapter || !Chapter->Station) { UE_LOG(LogTemp, Error, TEXT("S47: graphics receiver hook unavailable")); S.Done = true; return; }
+   if (!Chapter || !Chapter->Station) { UE_LOG(LogTemp, Error, TEXT("S47: graphics receiver hook unavailable")); S.Done = true; S.Failed = true; S.ExitAt = Now + 1.5; return; }
    Chapter->Station->SetReceiver(V.State == EState::ReceiverOnline);
   }
   if (V.State == EState::FlashlightOn && M->Night && M->Night->Flashlight) {
@@ -471,7 +481,7 @@ void Tick(AS47Web* W, float)
   Pass &= MotelUnchanged;
   UE_LOG(LogTemp, Display, TEXT("S47: fixture review native sources/lenses %s motelFeedsUnchanged=%d motelR34Width=%.5f motelFlickerInRange=%d %s"),
    V.Name, MotelUnchanged ? 1 : 0, R34, MotelFlicker ? 1 : 0, Pass ? TEXT("PASS") : TEXT("FAIL"));
-  if (!Pass) { UE_LOG(LogTemp, Error, TEXT("S47: fixture source, cone or power readback failed")); S.Done = true; return; }
+  if (!Pass) { UE_LOG(LogTemp, Error, TEXT("S47: fixture source, cone or power readback failed")); S.Done = true; S.Failed = true; S.ExitAt = Now + 1.5; return; }
  }
  const FVector ActualEye = S47Three::ToThree(M->Player->EyeUE());
  UE_LOG(LogTemp, Display, TEXT("S47: graphics actual pose %s area=%s floor=%.5f eyeThree=(%.5f,%.5f,%.5f)"),
@@ -491,11 +501,11 @@ void Tick(AS47Web* W, float)
   UE_LOG(LogTemp, Display, TEXT("S47: graphics street pose %s walkable=%d eyeHeight=%.5f clockSeconds=%.0f timeline=%s cinematic=%d"),
    V.Name, bWalkable ? 1 : 0, EyeHeight, M->Story->Clock(), *S.Timeline, M->Story->IsCinematic() ? 1 : 0);
   if (!bWalkable || FMath::Abs(EyeHeight - S.InitialEye) > .08 || FMath::Abs(M->Story->Clock() - S.ReviewClock) > .01) {
-   UE_LOG(LogTemp, Error, TEXT("S47: graphics street camera is not at the requested player floor/clock")); S.Done = true; return;
+   UE_LOG(LogTemp, Error, TEXT("S47: graphics street camera is not at the requested player floor/clock")); S.Done = true; S.Failed = true; S.ExitAt = Now + 1.5; return;
   }
  }
  if (FString(V.Area) == TEXT("room6") && FMath::Abs(M->Player->FloorY) > 0.3) {
-  UE_LOG(LogTemp, Error, TEXT("S47: graphics room6 camera is outside authored floor height")); S.Done = true; return;
+  UE_LOG(LogTemp, Error, TEXT("S47: graphics room6 camera is outside authored floor height")); S.Done = true; S.Failed = true; S.ExitAt = Now + 1.5; return;
  }
  S.Shot = true;
  auto Mean = [](const TArray<float>& A) { double N = 0; for (float X : A) N += X; return N / A.Num(); };
@@ -507,13 +517,13 @@ void Tick(AS47Web* W, float)
   static_cast<unsigned long long>(S.FirstFrame), static_cast<unsigned long long>(S.LastFrame),
   Average * S.Frames.Num(), Average, P95, Mean(S.Game), Mean(S.Draw), Mean(S.Gpu));
  if (!FFileHelper::SaveStringToFile(Row, *(Directory / TEXT("frames.csv")), FFileHelper::EEncodingOptions::ForceUTF8WithoutBOM, &IFileManager::Get(), FILEWRITE_Append)) {
-  UE_LOG(LogTemp, Error, TEXT("S47: could not append graphics sample")); S.Done = true; return;
+  UE_LOG(LogTemp, Error, TEXT("S47: could not append graphics sample")); S.Done = true; S.Failed = true; S.ExitAt = Now + 1.5; return;
  }
  FString Readback;
  const auto Writer = TJsonWriterFactory<>::Create(&Readback);
  if (!FJsonSerializer::Serialize(W->GraphicsReadback().ToSharedRef(), Writer)
      || !FFileHelper::SaveStringToFile(Readback, *(Directory / (FString(V.Name) + TEXT(".json"))))) {
-  UE_LOG(LogTemp, Error, TEXT("S47: could not save graphics readback %s"), V.Name); S.Done = true; return;
+  UE_LOG(LogTemp, Error, TEXT("S47: could not save graphics readback %s"), V.Name); S.Done = true; S.Failed = true; S.ExitAt = Now + 1.5; return;
  }
  FScreenshotRequest::RequestScreenshot(ShotPath, true, false);
  UE_LOG(LogTemp, Display, TEXT("S47: graphics sample %s"), *Row.TrimEnd());

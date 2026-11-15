@@ -17,6 +17,11 @@
 #include "Misc/Paths.h"
 #include "UnrealClient.h"
 
+// BILDEPROVER-AVSLUTT-20261115: the preview was given its flag, so end the run ~1.5 s after the last picture (time to write it).
+static void ExitSoon(int32 Code)
+{
+ FTSTicker::GetCoreTicker().AddTicker(FTickerDelegate::CreateLambda([Code](float){FPlatformMisc::RequestExitWithStatus(false,Code);return false;}),1.5f);
+}
 // Drives the ordinary Glimpses instance and its actual imported skin. There is
 // no second display alien or alternate model created for this camera fixture.
 struct FS47RoswellPreviewDriver
@@ -41,7 +46,7 @@ struct FS47RoswellPreviewDriver
    { M->Night->Flashlight->bHave=bHadLight; M->Night->Flashlight->bOn=bLightOn; }
   };
   const auto Fail=[&](const TCHAR* Why)
-  { UE_LOG(LogTemp,Error,TEXT("S47: Roswell preview FAIL: %s"),Why); Restore(); return false; };
+  { UE_LOG(LogTemp,Error,TEXT("S47: Roswell preview FAIL: %s"),Why); Restore(); ExitSoon(1); return false; };
   if (!bPlaced)
   {
    FString UserDir; FParse::Value(FCommandLine::Get(),TEXT("UserDir="),UserDir);
@@ -94,7 +99,7 @@ struct FS47RoswellPreviewDriver
    {
     UE_LOG(LogTemp,Display,TEXT("S47: Roswell preview COMPLETE %d images; native=%d rendered=%d, camera fixture not a natural encounter/playthrough"),
      Shot,G.HasNativeBody()?1:0,bSkinRendered?1:0);
-    Restore(); return false;
+    Restore(); ExitSoon(0); return false;
    }
    if (Shot==4)
    {

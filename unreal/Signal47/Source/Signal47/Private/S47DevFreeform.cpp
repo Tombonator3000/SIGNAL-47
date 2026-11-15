@@ -1866,8 +1866,10 @@ void FS47DevFreeform::StepSweep(double Dt)
  if(SweepWait>0)return;
  if(SweepIndex>=Lines.Num())
  {
-  UE_LOG(LogS47DevFreeform,Display,TEXT("S47: F10 sweep COMPLETE: %d started, %d refused, of %d"),SweepGood,SweepBad,Lines.Num());
-  SweepDir.Empty();FPlatformMisc::RequestExitWithStatus(false,SweepBad>0?1:0);return;
+  // Only reached with -S47DevSweep= / -S47GearShots= given (SweepDir is empty otherwise). Wait ~1.5 s so the last picture is written, then exit.
+  if(SweepIndex==Lines.Num()){UE_LOG(LogS47DevFreeform,Display,TEXT("S47: F10 sweep COMPLETE: %d started, %d refused, of %d"),SweepGood,SweepBad,Lines.Num());++SweepIndex;SweepWait=1.5;return;}
+  const int32 ExitCode=(SweepBad>0||Lines.IsEmpty())?1:0;
+  SweepDir.Empty();FPlatformMisc::RequestExitWithStatus(false,ExitCode);return;
  }
  ClearRunning();
  if(M->UI)M->UI->Close(true);
