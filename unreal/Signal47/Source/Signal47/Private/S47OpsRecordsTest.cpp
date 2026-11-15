@@ -78,6 +78,6 @@ void FS47FreeformTest::StepOpsRecords(double Dt)
  if(Stage==9)
  {
   S47Style::SetUiScale(WasScale);M->UI->Close(true);
-  Finish(true,TEXT("OPS / RECORDS: 36 records in a list that fills the glass, the record beside it, moved by the pad, at 100 % and 200 %."));return;
+  Finish(true,TEXT("ops records: OPS / RECORDS, 36 records in a list that fills the glass, the record beside it, moved by the pad, at 100 % and 200 %."));return;
  }
 }
