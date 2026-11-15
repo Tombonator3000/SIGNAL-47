@@ -1,4 +1,5 @@
 #include "S47FreeformWorld.h"
+#include "S47Script.h"
 #include "S47Townsfolk.h"
 #include "S47Mail.h"
 #include "S47FieldLife.h"
@@ -104,6 +105,17 @@ namespace
  int32 UnitsPer(const FString& Id) { return Id==TEXT("jar")?6:Id==TEXT("plaster")?2:Id==TEXT("bags")?25:Id==TEXT("cigarettes")?20:1; }
  // D46-20261110 (D46-10): the stores list is where a new operator first reads that a trip camera can be built from a donor at the bench.
  FString ItemTitle(const FString& Id) { return Id==TEXT("water")?TEXT("can of radiator water"):Id==TEXT("spare")?TEXT("spare wheel"):Id==TEXT("drive_motor")?TEXT("reconditioned antenna drive motor"):Id==TEXT("splice_kit")?TEXT("feed-cable splice"):Id==TEXT("recorder_donor")?TEXT("used field recorder, untested / strip at bench for a logger or a trip camera"):Id==TEXT("cell")?TEXT("dry cell"):Id==TEXT("foil")?TEXT("shielding foil"):Id==TEXT("fuse")?TEXT("control fuse"):Id==TEXT("relay")?TEXT("drive relay"):Id==TEXT("donor")?TEXT("used controller / relay donor"):Id==TEXT("film")?TEXT("photographic film / 36 exposures"):Id==TEXT("fieldlogger")?TEXT("SARO loan field logger / fieldlogger01"):Id==TEXT("service_case")?TEXT("reusable SARO service case"):Id==TEXT("rope")?TEXT("tow rope and come-along"):Id==TEXT("wire")?TEXT("roll of smooth fence wire"):Id==TEXT("salt")?TEXT("salt lick block"):Id==TEXT("feed")?TEXT("sack of range cubes"):Id==TEXT("tubes")?TEXT("fluorescent tubes, pair / for the control room ceiling"):Id==TEXT("jar")?TEXT("sample jars, carton of six / refills the sample case"):Id==TEXT("plaster")?TEXT("plaster of Paris, bag / two casts"):Id==TEXT("flagging")?TEXT("surveyor's flagging tape, roll"):Id==TEXT("bags")?TEXT("sample bags, box of 25"):Id==TEXT("gloves")?TEXT("leather work gloves, pair"):Id==TEXT("cigarettes")?TEXT("cigarettes, a pack of twenty"):TEXT("six-hour fuel can"); }
+ // PLAYTEST-D74-20261115 (Tom: «Issue loan field logger» grey with no reason): why a new carry cannot start while a parcel is out,
+ // by where that parcel is (Payload: 1 at the shop counter, 2 in the hands, 3 in the truck, 4 set down). Empty: nothing is out.
+ FString HandsBusy(int32 Payload,const FString& Item)
+ {
+  const FString What=Item==TEXT("service_case")?FString(TEXT("the service case")):Item==TEXT("fieldlogger")?FString(TEXT("the field logger")):FString(TEXT("the parcel"));
+  if(Payload==2)return Item==TEXT("service_case")?TEXT("Hands full: return the service case to CALIBRATION / REPAIR first."):Item==TEXT("fieldlogger")?TEXT("Hands full: take the field logger to CALIBRATION / REPAIR first."):TEXT("Hands full: unpack the parcel at GARAGE RECEIVING or set it down first.");
+  if(Payload==3)return FString::Printf(TEXT("A parcel is still out (in the truck): carry %s in first."),*What);
+  if(Payload==4)return FString::Printf(TEXT("A parcel is still out (set down): pick up %s first."),*What);
+  if(Payload==1)return TEXT("A parcel is still out (at the store counter): collect it first.");
+  return FString();
+ }
  bool ValidItem(const FString& Id) { return Price(Id)>0 || Id==TEXT("splice_kit") || Id==TEXT("battery") || Id==TEXT("fragment") || Id==TEXT("archived_fragment"); }
  // Cash is integer-valued: each completed metering interval delivers up to
  // one quarter of the shared tank unit and costs exactly one operating dollar.
@@ -1187,6 +1199,7 @@ void FS47FreeformWorld::OpenWorkbench()
  {
   if(!Ready()||!Near(BenchAt)||Payload!=0)return;Item=TEXT("service_case");Contents.Reset();Payload=2;bParcelWasLoaded=false;if(Carry)Carry->Restore(nullptr,BenchAt+FVector(0,1.05,0));M->UI->Close();Change(TEXT("SARO service case in hand. Set it down, carry it in the truck, or return it to this bench. It imposes no repair requirement."));
  },false,Payload==0));
+ if(Payload!=0&&!(Payload==2&&Item==TEXT("service_case")))R.Add(S47Kit::Small(HandsBusy(Payload,Item)));
  R.Add(S47Kit::Button(TEXT("Test donor controller and harvest compatible relay"),[this]{DonorTest();},true,InventoryCount(TEXT("donor"))>0&&BenchJob.IsEmpty()));
  R.Add(S47Kit::Button(TEXT("Open workshop / donors, parts and recipes"),[this]{OpenWorkshop();},false));
  R.Add(S47Kit::Small(TEXT("TEST LAB: Analyze field fragments. PARTS STORAGE: Inspect spare stock. PHOTO LAB: Load photographic film. GARAGE RECEIVING: Unpack carried supplies.")));
@@ -1476,7 +1489,11 @@ void FS47FreeformWorld::OpenDepot()
  TArray<S47Kit::FW> R;
  R.Add(S47Kit::Paper(FString::Printf(TEXT("PARTS STORAGE\nFUSES %d / RELAYS %d / DONORS %d / FUEL CANS %d / FILM %d"),InventoryCount(TEXT("fuse")),InventoryCount(TEXT("relay")),InventoryCount(TEXT("donor")),InventoryCount(TEXT("fuel")),InventoryCount(TEXT("film")))));
  R.Add(S47Kit::Small(!LoggerAccess()?TEXT("EQUIPMENT CHECKOUT LOCKED: Complete a supported conclusion in The repeated interval."):!Logger.bLoanIssued?TEXT("EQUIPMENT CHECKOUT / fieldlogger01: First issue only. Collect the loan kit here, then carry it to CALIBRATION / REPAIR for assembly and clock calibration."):TEXT("EQUIPMENT CHECKOUT / fieldlogger01: Already issued. All preparation, collection, return and original comparison now happen at CALIBRATION / REPAIR.")));
- if(LoggerAccess()&&!Logger.bLoanIssued)R.Add(S47Kit::Button(TEXT("Issue loan field logger / carry kit to workbench"),[this]{LoggerAction(TEXT("issue"));},true,Payload==0));
+ if(LoggerAccess()&&!Logger.bLoanIssued)
+ {
+  R.Add(S47Kit::Button(TEXT("Issue loan field logger / carry kit to workbench"),[this]{LoggerAction(TEXT("issue"));},true,Payload==0));
+  if(Payload!=0)R.Add(S47Kit::Small(HandsBusy(Payload,Item)));
+ }
  // N1110 (Tom): the sabotage takes two ceiling tubes each time. A pair from the store (CALICHE / SHOP COUNTER, $4) puts the last two back.
  if(M->Freeform->BrokenTubeCount()>0||InventoryCount(TEXT("tubes"))>0)
  {
@@ -1679,7 +1696,8 @@ FString FS47FreeformWorld::Label(const FString& Id) const
  if(Id==TEXT("ff:bench")&&Payload==2&&Item==TEXT("fieldlogger"))return TEXT("CALIBRATION / REPAIR: Return logger and original tape");
  if(Id==TEXT("ff:bench"))return Payload==2&&Item==TEXT("service_case")?TEXT("Return service case to calibration bench"):TEXT("CALIBRATION / REPAIR: Test donors and prepare field logger");
  if(Id==TEXT("ff:sample"))return TEXT("TEST LAB: Analyze field sample and inspect sealed originals");
- if(Id==TEXT("ff:depot"))return TEXT("PARTS STORAGE: First logger issue and spare stock");
+ // PLAYTEST-D74-20261115 (Tom: «Hvor er logger?»): while the loan kit waits, the depot says so where it stands.
+ if(Id==TEXT("ff:depot"))return LoggerAccess()&&!Logger.bLoanIssued?TEXT("PARTS STORAGE: Field logger ready for first issue / spare stock"):TEXT("PARTS STORAGE: First logger issue and spare stock");
  if(Id==TEXT("ff:delivery"))return Payload==2?TEXT("GARAGE RECEIVING: Unpack carried supplies into SARO stock"):TEXT("GARAGE RECEIVING: Delivery instructions");
  if(Id==TEXT("ff:parcel"))return Payload>0&&Payload!=2?FString(TEXT("Carry "))+ParcelDescription():FString();
  if(Id==TEXT("ff:cargo"))return Payload==2?TEXT("Secure carried parcel in truck"):(M&&M->Freeform&&M->Freeform->Care&&M->Freeform->Care->NeedsRescue())?TEXT("Truck in trouble / dig out, change the wheel or call the tow"):Fuel<=.001?TEXT("Tank empty / roadside return and cargo rack"):Payload==3?TEXT("Cargo rack / parcel loaded"):TEXT("Truck fuel / cargo rack");
@@ -2041,6 +2059,8 @@ bool FS47FreeformWorld::SelfTest(TArray<FString>& Lines)
  C(S47OpenLand::TruckRampSide(6.6,6.6,12.4,16.6)&&S47OpenLand::TruckRampSide(13,13,12.4,16.6),TEXT("SARO-RAMP: the truck ramp's west and east sides do not hold one on foot"));
  C(!S47OpenLand::TruckRampSide(6.6,6.6,3.4,12.4)&&!S47OpenLand::TruckRampSide(13,13,3.4,12.4)&&!S47OpenLand::TruckRampSide(6.6,6.6,3.4,16.6)&&!S47OpenLand::TruckRampSide(6.6,13,3.4,3.4)&&!S47OpenLand::TruckRampSide(6.15,6.45,16.75,17.05),
   TEXT("SARO-RAMP: the pad's sides, its north edge and the bollard at the ramp's foot still hold"));
+ {bool bSaid=HandsBusy(0,TEXT("")).IsEmpty();for(int32 P=1;P<=4;++P)for(const TCHAR* It:{TEXT("service_case"),TEXT("fieldlogger"),TEXT("fuse")}){const FString L=HandsBusy(P,It);bSaid&=!L.IsEmpty()&&S47Script::LintText(L).IsEmpty();}
+  C(bSaid&&HandsBusy(2,TEXT("service_case")).StartsWith(TEXT("Hands full"))&&HandsBusy(3,TEXT("fuse")).Contains(TEXT("in the truck")),TEXT("PLAYTEST-D74: a greyed carry button says why (hands full, or where the parcel is); lint clean"));}
  OK &= FS47FieldLogger::SelfTest(Lines);
  OK &= FS47FreeformCarry::SelfTest(Lines);return OK;
 }

@@ -2617,6 +2617,12 @@ FS47NbExtras US47Flow::NotebookExtras() const
 					if (!S47Script::LintText(W.Title).IsEmpty()) continue;
 					FS47NbNowLine N; N.Group = Kinds[K]; N.Rank = 2; N.Text = N.What = W.Title; N.Why = W.NextAction; N.Item = N.Key = W.Id; N.Tag = TEXT("STATION / until 08:00 / allowance"); X.Now.Add(N);
 				}
+				// PLAYTEST-D74-20261115 (Tom: «Hvor er logger?»): once the logger is authorized and until its first issue, where it is had.
+				if (M->Freeform->Field && M->Freeform->Field->LoggerAccess() && !M->Freeform->Field->FieldLogger().bLoanIssued)
+				{
+					FS47NbNowLine N; N.Group = Kinds[K]; N.Rank = 2; N.Text = N.What = S47Holdings::LoggerIssueLine(); N.Why = S47Holdings::LoggerIssueWhy();
+					N.Key = TEXT("logger:issue"); N.Tag = TEXT("EAST WING / PARTS STORAGE"); X.Now.Add(N);
+				}
 			}
 			for (const S47TonightNote::FLine& L : Note.Lines) if (L.Mark == EMark::Done) Add(TEXT("done"), L);
 			for (const S47TonightNote::FLine& L : Note.Matters) Add(TEXT("matter:") + L.Matter, L);
@@ -2882,6 +2888,13 @@ TArray<FS47KitItem> US47Flow::KitItems() const
 	const auto F = Ses.Field;
 	Put(TEXT("budget"), { TEXT("Operating budget"), TEXT("Available funds and outstanding station advance. Register completed work and eligible photographs at OPS; repayments are deducted from earnings."), FString::Printf(TEXT("$%d available / $%d advance"), Ses.Budget(), Ses.Debt()), FString(), FString() });
 	// GEIGER-USE-20261114: the counter once it is built at the bench (its tube offer is parts, kept at SARO until then)
+	// PLAYTEST-D74-20261115 (Tom: «Hvor er logger?»): the field logger, once authorized, said where it is
+	if (F->LoggerAccess())
+	{
+		const FS47FieldLogger& Lg = F->FieldLogger();
+		Put(TEXT("fieldlogger"), { TEXT("Field logger"), S47Holdings::LoggerIssueWhy(), S47Holdings::LoggerState(Lg.bLoanIssued, Lg.bCheckedOut, Lg.Site >= 0), FString(), FString() },
+			!Lg.bLoanIssued, Lg.bCheckedOut && Lg.Site < 0 ? EWhere::OnMe : EWhere::Saro);
+	}
 	const bool bCounter = F->Workshop().IsBuilt(TEXT("geiger"));
 	if (bCounter) Put(TEXT("geiger"), { TEXT("Geiger counter"), TEXT("Built at the CALIBRATION / REPAIR bench: the tube, a recorder housing, a lead and a dry cell. Held up out on the land it ticks; over burned or pressed ground it ticks faster. A reading, never an answer."), FString(), FString(), FString() }, bOut);
 	// M7: the gear bought for the truck, the field and the station (FS47Openings), each where it is kept
