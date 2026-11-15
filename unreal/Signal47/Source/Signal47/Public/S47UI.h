@@ -59,7 +59,7 @@ struct FS47PauseOpts
 	float PadLookSpeed = 1.f; TFunction<void(float)> OnPadLookSpeed;
 	bool bPadInvertY = false; TFunction<void(bool)> OnPadInvertY;
 	float Fov = 70.f; TFunction<void(float)> OnFov;
-	bool bLargeText = false; TFunction<void(bool)> OnLargeText;
+	bool bLargeText = false; TFunction<void(bool)> OnLargeText; int32 UiScale = 100; TFunction<void(int32)> OnUiScale; float ScreenEdge = 0.f; TFunction<void(float)> OnScreenEdge; // UI-TV-20261115: text size 100/125/150/200 %, the HUD's screen edge 0..0.05
 	bool bCalmFlash = false; TFunction<void(bool)> OnCalmFlash;
 	bool bStillShots = false; TFunction<void(bool)> OnStillShots;
 	bool bHeadMotion = true; TFunction<void(bool)> OnHeadMotion; bool bCameraMoments = true; TFunction<void(bool)> OnCameraMoments; // N1110: the short snaps of the view in events (FS47CameraMoment)

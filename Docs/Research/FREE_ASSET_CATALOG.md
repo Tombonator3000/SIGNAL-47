@@ -118,3 +118,11 @@ Lastet ned 13. november 2026 til `~/Assets/signal47-free/_inbox/music-20261113/`
 | «Roll On, Silver Moon» (jodlevise, 1906) | Radioen: bare den fjerne stasjonen (sang) | Fri bruk (Public Domain Mark) | <https://www.loc.gov/item/jukebox-122577/> | Som over. Utøver ikke kontrollert (LoC-siden svarte 403 herfra). |
 | «Till the Sands of the Desert Grow Cold», Victor Orchestra (1912) | Radioen: 1420 og den fjerne stasjonen | Fri bruk (Public Domain Mark) | <https://www.loc.gov/item/jukebox-132141/> | Som over. |
 | «De gospel train am comin'», Harry C. Browne og Knickerbocker Quartet (Columbia A2255, 1916) | **Ikke brukt** | Fri bruk | <https://www.loc.gov/item/jukebox-655645/> | Minstrel-nummer på dialekt av en blackface-artist ([DAHR](https://adp.library.ucsb.edu/index.php/matrix/refer/2000024533)). Hører ikke hjemme i spillet. |
+
+## Tillegg 15. november 2026: CB-mumling (CB-SOUND-20261115)
+
+Tom 15. november: «CB-lyd ja, vi prøver.» Ekte, lav radiomumling i stedet for den hvite støyen under CB-linjene og på walkien. Kandidatene står i `~/scratch-bm/prompts/CB_LYD_KILDER_20261115.md`; dette er nr. 4 der.
+
+| Ressurs og opphav | Bruk i spillet | Lisens | Kilde | Merknad |
+|---|---|---|---|---|
+| «East Coast CB, Ch. 9 (in Spanish), Ch. 6. (high power). Squelch used», J. "Breaker Breaker" Christie, tatt opp fra NA5B WebSDR 19.09.2023 (27,065 MHz, AM) | CB-en i bilen: mumling under hver CB-linje, kanalen av seg selv (korte sendinger med lange pauser), squelch-haler; walkien: lukkende squelch, åpen kanal og fjerne stemmer | Public Domain Mark 1.0, satt av opplasteren (metadata `licenseurl`), kontrollert 15.11.2026 | <https://archive.org/details/east-coast-cb-ch.-9-in-spanish-ch..-6.-high-power.-2023-09-19-t-17-50-12-z-27065.0k-hz> | Opplasterens erklæring, ikke CC0 fra hver stemme på kanalen; lav risiko når klippene er uforståelig mumling. Originalen (FLAC, 8 kHz mono, 18:21) ligger utenfor Git i `~/Assets/signal47-free/cb-archive-20261115/` med `SOURCE.txt` (sha1/sha256). Seksten klipp (ni mumlinger 4 til 5,2 s, fire haler 0,8 s, tre senger 4,5 til 7 s), båndpass 300 Hz til 3 kHz, -28 til -34 LUFS, ligger som OGG i [`unreal/Signal47/Tools/cbsounds`](../../unreal/Signal47/Tools/cbsounds/KILDER.md) og leses fra `Content/Audio/Raw/cb/`. Moderne opptak (2023), ikke tidsriktige stemmer; valgt etter måling, ikke lytting. |

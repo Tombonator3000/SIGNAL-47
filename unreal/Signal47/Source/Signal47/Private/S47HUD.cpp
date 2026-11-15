@@ -1,4 +1,5 @@
 #include "S47HUD.h"
+#include "S47PlayLog.h"
 #include "S47LandWindmill.h"
 #include "S47LandLineShack.h"
 #include "S47LandMine.h"
@@ -123,6 +124,7 @@
 
 #include "Engine/Engine.h"
 #include "Engine/GameViewportClient.h"
+#include "Widgets/SViewport.h"
 #include "Engine/TextureRenderTarget2D.h"
 #include "EngineUtils.h"
 #include "Framework/Application/SlateApplication.h"
@@ -321,6 +323,7 @@ void AS47HUD::Start()
 		bOk &= FS47FieldRadio::SelfTest(Lines);
 		bOk &= FS47MessageQueue::SelfTest(Lines); // MSG-ONE-20261109, TRUCK-HINT-20261109
 		bOk &= S47Thoughts::SelfTest(Lines); // D46-5-20261110
+		bOk &= S47PlayLog::SelfTest(Lines); // PLAYLOG-20261115: the play log's line, its repeats, its file and Story
 		bOk &= S47LocationCards::SelfTest(Lines); // UI-20261112 (Tom): the location cards
 		bOk &= FS47DaleVoice::SelfTest(Lines); // (DALE-WIRE-20261109: Dale's own takes on the walkie and the service line)
 		bOk &= FS47Stress::SelfTest(Lines) & S47HudGauges::SelfTest(Lines) & S47Sneak::SelfTest(Lines);
@@ -898,6 +901,7 @@ void AS47HUD::Use(const FString& Id)
 {
 	if (Modal.IsValid()) return;
 	UE_LOG(LogS47HUD, Display, TEXT("S47: used %s"), *Id);
+	S47PlayLog::Use(US47Main::Get(this), Id); // PLAYLOG-20261115
 	if (US47Main* M = US47Main::Get(this); M && M->Inter) { if (!(M->IsFreeform() && M->Freeform && M->Freeform->Use(Id)) && !(M->Spine && M->Spine->Use(Id)) && !(M->Observing && M->Observing->Use(Id)) && !(M->Horror && M->Horror->Use(Id)) && !(M->Evening && M->Evening->Use(Id))) M->Inter->UseId(Id); }
 	else if (Story.IsValid()) Story->Use(Id);
 }
@@ -1098,6 +1102,17 @@ void AS47HUD::Tick(float DeltaSeconds)
 	// delta to the story, audio or the newly scheduled smoke-test actions.
 	if (bWasStarting) { DrawCrts(DeltaSeconds); return; }
 	if (Audio) Audio->Tick(DeltaSeconds);
+	// UI-TV-20261115 (game-ui-ux): one check for every modal. When the keys belong to nobody (nothing
+	// focused, or only the game's viewport, as after a click on nothing), they go back to the open modal;
+	// a screen view passes them on to its own key target (SS47ScreenView::OnFocusReceived). The
+	// menus' own KeepFocus stays; this only acts when nothing has the keys, so it never takes them from
+	// a dialog or an ending laid over the modal.
+	if (Modal.IsValid() && FSlateApplication::IsInitialized() && !Modal->HasAnyUserFocusOrFocusedDescendants())
+	{
+		const TSharedPtr<SWidget> Focused = FSlateApplication::Get().GetUserFocusedWidget(0);
+		const TSharedPtr<SWidget> Game = GEngine && GEngine->GameViewport ? StaticCastSharedPtr<SWidget>(GEngine->GameViewport->GetGameViewportWidget()) : nullptr;
+		if (!Focused.IsValid() || Focused == Game) FSlateApplication::Get().SetAllUserFocus(Modal, EFocusCause::SetDirectly);
+	}
 	APlayerController* PC = GetOwningPlayerController();
 	// (Tab and the notebook's other keys are the flow's, registered with M->OnKey)
 	// the prompt for what the player looks at (UI.prompt), unless something set its own this frame
@@ -1125,7 +1140,7 @@ void AS47HUD::Tick(float DeltaSeconds)
 			for (const FKey& Key : Ks)
 			{
 				if (!Key.IsValid() || Taken.Contains(Key) || !S47Keys::WasPressed(PC, Key)) continue;
-				if (K.Fn && K.Fn()) Taken.Add(Key);
+				if (K.Fn && K.Fn()) { Taken.Add(Key); S47PlayLog::Key(M, K.Action, Key); } // PLAYLOG-20261115
 				break;
 			}
 		}
@@ -1157,6 +1172,7 @@ void AS47HUD::DrawCrts(float DeltaSeconds)
 	{
 		if (!Crts[i].IsValid()) continue;
 		if (i < 3 && !Story->bPowered) continue;
+		const S47Style::FFixedText Fixed; // UI-TV-20261115: the CRTs are textures, no UI text size
 		if (UTextureRenderTarget2D* RT = Saro->CrtTarget(i)) Renderer->DrawWidget(RT, Crts[i].ToSharedRef(), FVector2D(AS47Web::CrtW, AS47Web::CrtH), Dt);
 	}
 	// the ops screen glows as soon as the station has power

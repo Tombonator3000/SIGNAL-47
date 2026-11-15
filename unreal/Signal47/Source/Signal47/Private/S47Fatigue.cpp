@@ -506,14 +506,20 @@ bool FS47Fatigue::Use(const FString& Id)
 	if (Id == TEXT("mug"))
 	{
 		if (Mug == 0) { if (M->UI) M->UI->Toast(TEXT("Empty. The coffee machine is in the corner."), 2.6f); return true; }
-		Drink(Mug == 1 ? 1.0 : 0.5);
-		Mug = Mug == 1 ? 2 : 0; ShowMug();
-		if (M->Audio) M->Audio->Play(TEXT("thud_soft"), 0.25f, M->Web->PropLocation(TEXT("mug")));
-		if (M->UI) M->UI->Toast(Caf > WiredCaffeine ? TEXT("Another one. Your hands are not quite steady, and sleep will be slow to come.") : Mug == 2 ? TEXT("Burnt. It helps.") : TEXT("The last of it, gone cold."), 2.8f);
-		UE_LOG(LogS47Fatigue, Display, TEXT("S47: fatigue: coffee, caffeine %.2f"), Caf);
-		return true;
+		return Sip();
 	}
 	return false;
+}
+
+bool FS47Fatigue::Sip()
+{
+	if (!M || !M->IsFreeform() || Mug <= 0) return false;
+	Drink(Mug == 1 ? 1.0 : 0.5);
+	Mug = Mug == 1 ? 2 : 0; ShowMug();
+	if (M->Audio && M->Web) M->Audio->Play(TEXT("thud_soft"), 0.25f, M->Web->Area() == TEXT("saro") ? M->Web->PropLocation(TEXT("mug")) : (M->Player ? M->Player->EyeUE() : FVector::ZeroVector));
+	if (M->UI) M->UI->Toast(Caf > WiredCaffeine ? TEXT("Another one. Your hands are not quite steady, and sleep will be slow to come.") : Mug == 2 ? TEXT("Burnt. It helps.") : TEXT("The last of it, gone cold."), 2.8f);
+	UE_LOG(LogS47Fatigue, Display, TEXT("S47: fatigue: coffee, caffeine %.2f"), Caf);
+	return true;
 }
 
 FString FS47Fatigue::Label(const FString& Id) const
