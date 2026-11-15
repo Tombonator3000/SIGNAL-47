@@ -115,7 +115,8 @@ namespace
   FString Text=TEXT("\n")+L.NextAction();
   const bool UnhandledTape=!L.Tapes.IsEmpty()&&!L.Tapes.Last().bCompared;
   if(L.Site<0&&!L.bRecording&&!UnhandledTape&&L.Tapes.Num()<256)
-   Text+=TEXT("\nFor your next new check, try SITE A on the generator service path. Placement starts two hours; sleeping does not supply observations.");
+   // BATCH-F-FIX-20261115: the post by the name its sign and the map give it (LOGGER-KISS), not the old SITE A
+   Text+=TEXT("\nFor your next new check, try ")+FS47FieldLogger::PostName(0)+TEXT(" on the generator path (marked on your map). Placement starts two hours; sleeping does not supply observations.");
   if(L.bRecording&&!L.Tapes.IsEmpty())
   {
    const auto& T=L.Tapes.Last();Text+=FString::Printf(TEXT("\nEXISTING RECORDING / %.3f MHz. Elapsed interval: %s to %s. Sampled %.0f s; missed %.0f s. Planned finish: %s. This recording is separate from the saved idea; overlap still needs actual SARO acquisition."),T.Frequency,*LightStamp(T.Start),*LightStamp(T.End),T.Seconds,T.GapSeconds,*LightStamp(T.Start+FS47FieldLogger::Window));
@@ -2572,7 +2573,7 @@ bool FS47FreeformDirector::SelfTest(TArray<FString>& Lines)
  FS47FieldLogger HintLogger;HintLogger.Site=1;HintLogger.bRecording=true;HintLogger.Frequency=1420.11;FS47FieldLogger::FTape HT;HT.Start=100;HT.End=120;HT.Frequency=1420.11;HT.Site=1;HintLogger.Tapes.Add(HT);
  FS47FreeformSession::FJob HJ;HJ.Id=TEXT("hint-job");HJ.Stage=FS47FreeformSession::EJobStage::Chart;FS47Profile HP{};HP.F=1420.11;
  const auto ChartHint=LocalNoiseEquipmentHint(HintLogger,&HJ,&HP);
- Check(ChartHint.Contains(TEXT("SITE B"))&&ChartHint.Contains(TEXT("Elapsed interval"))&&ChartHint.Contains(TEXT("Planned finish"))&&ChartHint.Contains(TEXT("printer"))&&!ChartHint.Contains(TEXT("separate later window"))&&!ChartHint.Contains(TEXT("try SITE A")),TEXT("existing B recording has observed/expected times, never claims later-photo simultaneity, and finished SARO card goes to printer"));
+ Check(ChartHint.Contains(FS47FieldLogger::PostName(1))&&ChartHint.Contains(TEXT("Elapsed interval"))&&ChartHint.Contains(TEXT("Planned finish"))&&ChartHint.Contains(TEXT("printer"))&&!ChartHint.Contains(TEXT("separate later window"))&&!ChartHint.Contains(TEXT("For your next new check"))&&!ChartHint.Contains(TEXT("SITE ")),TEXT("existing B recording has observed/expected times, never claims later-photo simultaneity, and finished SARO card goes to printer"));
  HJ.Stage=FS47FreeformSession::EJobStage::Integrating;const auto ActiveHint=LocalNoiseEquipmentHint(HintLogger,&HJ,&HP);
  Check(ActiveHint.Contains(TEXT("Frequencies match"))&&ActiveHint.Contains(TEXT("acquisition is running"))&&!ActiveHint.Contains(TEXT("tune the returned logger")),TEXT("active matching acquisition never directs player to retune deployed logger"));
  HP.F=1420.2;Check(LocalNoiseEquipmentHint(HintLogger,&HJ,&HP).Contains(TEXT("Frequencies differ")),TEXT("frequency mismatch offers no fabricated acquisition overlap"));
