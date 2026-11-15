@@ -714,6 +714,18 @@ bool FS47Places::Use(const FString& Id)
  }
 // FIELD-SOURCES-20261114 trinn 2: the rig, while it stands here, is seen from the place (it is used by itself: UseRig)
  if(F.PulseRigAt(Id))Extra+=(Extra.IsEmpty()?FString():TEXT("\n"))+RigNearby();
+// BURST-FOLLOW-20261115 (Tom: «ingenting skjer videre»): where the array's burst pointed, until the noon after it, a fresh mark to find.
+ if(F.Happenings)
+ {
+  FString BurstPlace,BurstTitle;double BurstAt=0;int32 BurstNight=0;
+  if(F.Happenings->BurstLead(F.Clock(),BurstPlace,BurstTitle,BurstAt,BurstNight)&&BurstPlace==Id)
+  {
+   double Sx=0,Sz=0,Mx=0,Mz=0;SaroRoad(Sx,Sz);const double Az=Spot(Id,Mx,Mz)?AzimuthOf(Sx,Sz,Mx,Mz):0.;
+   const FString Mark=FS47Happenings::BurstMark(Az);
+   Extra+=(Extra.IsEmpty()?FString():TEXT("\n"))+Mark;
+   if(!F.HasFinding(FS47Happenings::BurstMarkKey(BurstNight)))F.RecordEvidence(FS47Happenings::BurstMarkKey(BurstNight),FString::Printf(TEXT("At %s, where the array's burst pointed: %s"),D->Title,*Mark));
+  }
+ }
 // N1110 (rhythm, item 12): by day, the place may carry the night's one unexplained trace; said once a day, kept once.
  bool bNews=!Extra.IsEmpty();
  {

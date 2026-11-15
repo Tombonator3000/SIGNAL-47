@@ -79,6 +79,16 @@ public:
  // A humorous one happened tonight: nothing dangerous may follow it (Tom: never the same night as a danger).
  bool HumorTonight() const;
  void FillMap(FS47MapView& View) const;
+ // BURST-FOLLOW-20261115 (Tom: «Fikk melding all array moved av seg selv, ingenting skjer videre»): the burst off the main beam sends
+ // the player out. From the burst until the noon after it: its place (a FS47Places id), the place's title, the clock it came and its
+ // night. The map has a pencil cross there, NOW a row (BurstRow, THE LAND / until noon / unknown), and the place a fresh mark
+ // (FS47Places::Use, BurstMark). False when there is none or it has gone cold.
+ bool BurstLead(double Clock,FString& OutPlace,FString& OutTitle,double& OutClock,int32& OutNight) const;
+ FString BurstRow(double Clock,bool& bOutDone) const;
+ static FString BurstMarkKey(int32 Night){return FString::Printf(TEXT("place_burst_d%d"),Night);}
+ // The fresh mark at the burst's place, in plain words (pure); and its noon: the first 12:00 after Clock.
+ static FString BurstMark(double Az);
+ static double BurstNoon(double Clock){const double Day=FMath::FloorToDouble(Clock/86400.)*86400.;return Clock<Day+12*3600.?Day+12*3600.:Day+36*3600.;}
  // What the dash clock shows: the game's own, or forty minutes ahead after a passing, until the morning.
  static FString DashClock(const US47Main* M,const FString& Usual);
  double DashAhead() const;

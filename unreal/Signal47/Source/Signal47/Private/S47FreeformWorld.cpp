@@ -774,6 +774,23 @@ bool FS47FreeformWorld::Build()
   Parts.Add(M->Web->ObjAt(M->Web->AdoptNode(C,Parent,Name)));
   if(FString(Name)==TEXT("FreeformS03Text"))ServiceText=C;
  };
+ // LOGGER-KISS-20261115 (Tom: «Hvordan sette ut logger??»): each logger post gets a small stencilled plate, «SARO FIELD POST n», read
+ // from either side, as the relay hatch's plate is lettered. The plate is part of the post: using it sets the logger there.
+ for(int32 I=0;I<2;++I)
+ {
+  const FVector Top=LoggerPoint(I)+FVector(0,-.26,0);const FString PostId=I==0?TEXT("ff:logger-a"):TEXT("ff:logger-b");
+  LoggerSigns[I][0]=Box(FString::Printf(TEXT("FreeformLoggerPostPlate%d"),I),Top,FVector(.02,.2,.44),0xd8d0b4,Saro,PostId);
+  const auto* P=M->Web->Node(Saro);if(!P||!P->Comp.IsValid())continue;
+  for(int32 Face=0;Face<2;++Face)
+  {
+   const FString Name=FString::Printf(TEXT("FreeformLoggerPostWords%d_%d"),I,Face);
+   auto* C=NewObject<UTextRenderComponent>(M->Web,*Name);C->SetupAttachment(P->Comp.Get());C->SetMobility(EComponentMobility::Movable);
+   C->SetText(FText::FromString(FString::Printf(TEXT("SARO\nFIELD POST %d"),I+1)));C->SetWorldSize(5.2f);C->SetHorizontalAlignment(EHTA_Center);C->SetVerticalAlignment(EVRTA_TextCenter);
+   C->SetTextRenderColor(FColor(30,28,26));C->SetCollisionEnabled(ECollisionEnabled::NoCollision);C->SetCastShadow(false);C->RegisterComponent();
+   C->SetWorldLocation(S47Three::ToUE(Top+FVector(Face==0?.012:-.012,0,0)));C->SetWorldRotation(FRotator(0,Face==0?0:180,0));
+   LoggerSigns[I][1+Face]=M->Web->ObjAt(M->Web->AdoptNode(C,Saro,Name));Parts.Add(LoggerSigns[I][1+Face]);
+  }
+ }
  // The existing cabinet door is the closed interaction surface; controls sit inside it.
  Bind(Panel,TEXT("ff:service"));
  LabelPart(TEXT("FreeformS03Text"),TEXT("LOCAL / RELAY / TEST"),ServiceAt()+FVector(.30,.30,0),180,1.5,Saro);
@@ -813,6 +830,7 @@ void FS47FreeformWorld::Apply()
 {
  if(!bBuilt)return;ApplyPump();for(FS47Obj O:Parts)if(O&&!(O==ParcelSaro)&&!(O==ParcelRoad)){O.SetVisible(bActive);if(const auto* N=O.W->Node(O.I))if(auto* C=Cast<UPrimitiveComponent>(N->Comp.Get()))C->SetCollisionEnabled(bActive&&C->IsA<UStaticMeshComponent>()?ECollisionEnabled::QueryOnly:ECollisionEnabled::NoCollision);}
  if(PumpModel){PumpModel.SetVisible(bActive&&bTripoPump);if(!bTripoPump)if(const auto* N=PumpModel.W->Node(PumpModel.I))if(auto* C=Cast<UPrimitiveComponent>(N->Comp.Get()))C->SetCollisionEnabled(ECollisionEnabled::NoCollision);}
+ for(int32 I=0;I<2;++I)for(FS47Obj& Sign:LoggerSigns[I])if(Sign){const bool Show=bActive&&LoggerAccess();Sign.SetVisible(Show);if(const auto* N=M->Web->Node(Sign.I))if(auto* C=Cast<UPrimitiveComponent>(N->Comp.Get()))C->SetCollisionEnabled(Show&&C->IsA<UStaticMeshComponent>()?ECollisionEnabled::QueryOnly:ECollisionEnabled::NoCollision);}
  for(int32 I=0;I<2;++I)if(LoggerPosts[I]){const bool Show=bActive&&LoggerAccess();LoggerPosts[I].SetVisible(Show);if(const auto* N=M->Web->Node(LoggerPosts[I].I))if(auto* C=Cast<UPrimitiveComponent>(N->Comp.Get()))C->SetCollisionEnabled(Show?ECollisionEnabled::QueryOnly:ECollisionEnabled::NoCollision);}
  if(LoggerBody){const bool Show=bActive&&Logger.Site>=0;LoggerBody.SetVisible(Show);if(const auto* N=M->Web->Node(LoggerBody.I))if(auto* C=Cast<UPrimitiveComponent>(N->Comp.Get())){C->SetCollisionEnabled(Show?ECollisionEnabled::QueryOnly:ECollisionEnabled::NoCollision);if(Show)C->SetWorldLocation(S47Three::ToUE(LoggerPoint(Logger.Site)));}}
  for(int32 I=0;I<FS47ArrayWear::Branches().Num()&&I<4;++I)if(WearLamps[I])
@@ -1118,12 +1136,15 @@ bool FS47FreeformWorld::Deposit(const FString& Station)
  const FVector At=Station==TEXT("ff:delivery")?DeliveryAt:Station==TEXT("ff:depot")?DepotAt:BenchAt;
  if(!Near(At,2.6))return true;
  if(Payload==2&&Item==TEXT("fieldlogger")&&Station!=TEXT("ff:bench"))
- {Change(TEXT("CALIBRATION / REPAIR: Return the loan logger and its original tape at the workbench, then compare there."));return true;}
+ {Change(TEXT("CALIBRATION / REPAIR: Lay the logger on the calibration bench; it reads the tape there."));return true;}
  if(Payload==2&&Item==TEXT("service_case")&&Station!=TEXT("ff:bench"))
  {Change(TEXT("CALIBRATION / REPAIR: Return the service case at the bench."));return true;}
  if(Payload==2&&Station!=TEXT("ff:delivery")&&Item!=TEXT("fieldlogger")&&Item!=TEXT("service_case"))
  {Change(TEXT("GARAGE RECEIVING: Carry purchased supplies to the labeled receiving table to unpack them."));return true;}
- if(Payload==2&&Item==TEXT("fieldlogger")){Payload=0;Item.Empty();Contents.Reset();bParcelWasLoaded=false;Logger.bCheckedOut=false;Logger.Returns=FMath::Min(1000000,Logger.Returns+1);Change(Logger.bOwned?FString(TEXT("CALIBRATION / REPAIR: Logger and any retained original returned to the bench; bench record updated. Prepare, collect or compare here.")):FString(TEXT("CALIBRATION / REPAIR: Logger and any retained original returned to the bench; loan record updated. Prepare, collect or compare here.")));OpenWorkbench();return true;}
+ if(Payload==2&&Item==TEXT("fieldlogger")){Payload=0;Item.Empty();Contents.Reset();bParcelWasLoaded=false;Logger.bCheckedOut=false;Logger.Returns=FMath::Min(1000000,Logger.Returns+1);
+  // LOGGER-KISS-20261115, step 4: laid on the bench with a fetched tape, it is read and compared at once; the result goes on as before.
+  if(Logger.bTapeAboard){Logger.bTapeAboard=false;Change(TEXT("CALIBRATION / REPAIR: Logger on the bench. Its tape is read and set against SARO's original."));LoggerAction(TEXT("compare"));return true;}
+  Change(Logger.bOwned?FString(TEXT("CALIBRATION / REPAIR: Logger laid on the bench; bench record updated. Take it again from here.")):FString(TEXT("CALIBRATION / REPAIR: Logger laid on the bench; loan record updated. Take it again from here.")));OpenWorkbench();return true;}
  if(Payload==2&&Item==TEXT("service_case")){Payload=0;Item.Empty();bParcelWasLoaded=false;Change(TEXT("Reusable service case returned to the bench. Stock and budget are unchanged."));return true;}
  if(Payload==2)
  {
@@ -1179,21 +1200,15 @@ void FS47FreeformWorld::OpenWorkbench()
  if(!Ready()||!Near(BenchAt)||!M->UI)return;
  TArray<S47Kit::FW> R;R.Add(S47Kit::Paper(FString::Printf(TEXT("SARO / EAST WING / CALIBRATION BENCH\nFUSES %d / RELAYS %d / DONORS %d / FUEL CANS %d / FILM %d\nGENERATOR %.1f h / TRUCK %.1f / %.0f\n%s"),InventoryCount(TEXT("fuse")),InventoryCount(TEXT("relay")),InventoryCount(TEXT("donor")),InventoryCount(TEXT("fuel")),InventoryCount(TEXT("film")),GeneratorHours(),Fuel,TankCap(),BenchJob.IsEmpty()?TEXT("Bench ready"):BenchJob==TEXT("fragment")||JarOfJob(BenchJob)>0?TEXT("Field sample comparison running"):TEXT("Controller relay test running"))));
  R.Add(S47Kit::Small(Logger.bOwned?FString::Printf(TEXT("FIELD LOGGER / operator-built, two field sites, %.0f-hour battery. Measures local electrical noise only."),Logger.MaxBattery()/3600.):LoggerAccess()?TEXT("FIELD LOGGER AUTHORIZED / loan kit, two field sites, six-hour battery. Measures local electrical noise only."):TEXT("FIELD LOGGER LOCKED / complete a supported conclusion in The repeated interval.")));
- if(LoggerAccess()&&!Logger.bLoanIssued)R.Add(S47Kit::Small(TEXT("PARTS STORAGE: Collect the loan kit once at EQUIPMENT CHECKOUT, then carry it to this bench. All later preparation, collection, return and comparison happen here.")));
- if(LoggerAccess()&&Logger.bLoanIssued)
+ if(LoggerAccess())
  {
-  R.Add(S47Kit::Paper(FString::Printf(TEXT("fieldlogger01 / connections %d/3 / battery %.1f h / %.3f MHz / calibration %s\nSITE A: generator service path (8, 5). SITE B: east array edge (34, -28).\nTwo-hour recording starts on placement. Return to SARO and acquire a matching-frequency original while it runs; return the logger to this bench and compare its retained original here."),Logger.Assembly,Logger.Battery/3600.,Logger.Frequency,Logger.bCalibrated?TEXT("+2.4 s offset retained"):TEXT("required"))));
-  const TCHAR* Connections[]={TEXT("Seat loan receiver in case"),TEXT("Connect shielded antenna lead"),TEXT("Connect charged loan battery")};
-  if(Logger.Assembly<3&&!Logger.bCheckedOut)R.Add(S47Kit::Button(Connections[Logger.Assembly],[this]{LoggerAction(TEXT("connect"));},true));
-  R.Add(S47Kit::Button(TEXT("Calibrate against bench clock / recharge battery"),[this]{LoggerAction(TEXT("calibrate"));},false,Logger.Assembly==3&&!Logger.bCheckedOut&&Logger.Site<0&&Payload==0&&!bLoggerCalibrating));
-  const FString TuneBlock=LoggerPreparationBlock(TEXT("tune"));
-  R.Add(S47Kit::Button(TEXT("Tune logger to selected SARO work card"),[this]{LoggerAction(TEXT("tune"));},false,TuneBlock.IsEmpty()));
-  if(!TuneBlock.IsEmpty())R.Add(S47Kit::Small(TuneBlock));
-  R.Add(S47Kit::Small(FString::Printf(TEXT("%s / %s / collections %d / bench returns %d"),Logger.bOwned?TEXT("BENCH RECORD / fieldlogger02"):TEXT("LOAN RECORD / fieldlogger01"),Logger.bCheckedOut?TEXT("OUT WITH OPERATOR"):TEXT("AT THIS BENCH"),Logger.Checkouts,Logger.Returns)));
+  // LOGGER-KISS-20261115 (Tom: «Må være enkelt, rett frem og selvforklarende»): four steps, one button here.
+  R.Add(S47Kit::Paper(TEXT("FIELD LOGGER / FOUR STEPS\n1. Take the field logger here.\n2. Walk to a SARO FIELD POST marked on your map.\n3. Set the logger there. It tunes itself to the waiting job and records for two hours.\n4. Fetch it and lay it on this bench. Its tape is read and compared here by itself.")));
   const FString TakeBlock=LoggerPreparationBlock(TEXT("take"));
-  R.Add(S47Kit::Button(TEXT("Collect prepared field logger from bench"),[this]{LoggerAction(TEXT("take"));},false,TakeBlock.IsEmpty()));
-  if(!TakeBlock.IsEmpty()&&TakeBlock!=TuneBlock)R.Add(S47Kit::Small(TakeBlock));
-  R.Add(S47Kit::Button(TEXT("Read and compare retained field originals"),[this]{LoggerAction(TEXT("compare"));},false,!Logger.bCheckedOut&&Payload==0));
+  R.Add(S47Kit::Button(TEXT("Take the field logger"),[this]{LoggerAction(TEXT("take"));},true,TakeBlock.IsEmpty()));
+  if(!TakeBlock.IsEmpty())R.Add(S47Kit::Small(TakeBlock));
+  R.Add(S47Kit::Small(FString::Printf(TEXT("%s / %s / battery %.1f h / %.3f MHz / clock +2.4 s retained / collections %d / bench returns %d"),Logger.bOwned?TEXT("BENCH RECORD / fieldlogger02"):TEXT("LOAN RECORD / fieldlogger01"),Logger.Site>=0?*FS47FieldLogger::PostName(Logger.Site):Logger.bCheckedOut?TEXT("OUT WITH OPERATOR"):TEXT("AT THIS BENCH"),Logger.Battery/3600.,Logger.Frequency,Logger.Checkouts,Logger.Returns)));
+  if(Logger.Tapes.ContainsByPredicate([](const FS47FieldLogger::FTape& T){return T.bRetrieved;}))R.Add(S47Kit::Button(TEXT("Read the logger's tapes again"),[this]{LoggerAction(TEXT("compare"));},false,!Logger.bCheckedOut&&Payload==0));
  }
  R.Add(S47Kit::Button(TEXT("Take reusable SARO service case"),[this]
  {
@@ -1488,10 +1503,10 @@ void FS47FreeformWorld::OpenDepot()
  if(!Ready()||!Near(DepotAt,2.6)||!M->UI)return;
  TArray<S47Kit::FW> R;
  R.Add(S47Kit::Paper(FString::Printf(TEXT("PARTS STORAGE\nFUSES %d / RELAYS %d / DONORS %d / FUEL CANS %d / FILM %d"),InventoryCount(TEXT("fuse")),InventoryCount(TEXT("relay")),InventoryCount(TEXT("donor")),InventoryCount(TEXT("fuel")),InventoryCount(TEXT("film")))));
- R.Add(S47Kit::Small(!LoggerAccess()?TEXT("EQUIPMENT CHECKOUT LOCKED: Complete a supported conclusion in The repeated interval."):!Logger.bLoanIssued?TEXT("EQUIPMENT CHECKOUT / fieldlogger01: First issue only. Collect the loan kit here, then carry it to CALIBRATION / REPAIR for assembly and clock calibration."):TEXT("EQUIPMENT CHECKOUT / fieldlogger01: Already issued. All preparation, collection, return and original comparison now happen at CALIBRATION / REPAIR.")));
+ R.Add(S47Kit::Small(!LoggerAccess()?TEXT("EQUIPMENT CHECKOUT LOCKED: Complete a supported conclusion in The repeated interval."):!Logger.bLoanIssued?TEXT("EQUIPMENT CHECKOUT / fieldlogger01: Ready to set out. Take it here or at CALIBRATION / REPAIR, then set it at a SARO FIELD POST marked on your map."):TEXT("EQUIPMENT CHECKOUT / fieldlogger01: Already issued. Take it and lay it back at CALIBRATION / REPAIR.")));
  if(LoggerAccess()&&!Logger.bLoanIssued)
  {
-  R.Add(S47Kit::Button(TEXT("Issue loan field logger / carry kit to workbench"),[this]{LoggerAction(TEXT("issue"));},true,Payload==0));
+  R.Add(S47Kit::Button(TEXT("Take the field logger"),[this]{LoggerAction(TEXT("issue"));},true,Payload==0));
   if(Payload!=0)R.Add(S47Kit::Small(HandsBusy(Payload,Item)));
  }
  // N1110 (Tom): the sabotage takes two ceiling tubes each time. A pair from the store (CALICHE / SHOP COUNTER, $4) puts the last two back.
@@ -1682,8 +1697,16 @@ FString FS47FreeformWorld::Label(const FString& Id) const
   return Pct>=100?FString(TEXT("Flashlight charger / the lamp is full")):FString::Printf(TEXT("Flashlight charger / charging, %d%%"),Pct);
  }
  if(Id==TEXT("ff:film"))return FString::Printf(TEXT("PHOTO LAB: Load photographic film / 36 exposures / %d packs in stock"),InventoryCount(TEXT("film")));
- if(Id==TEXT("ff:logger-device"))return Logger.Site>=0?TEXT("Retrieve field logger and original tape"):FString();
- if(Id==TEXT("ff:logger-a")||Id==TEXT("ff:logger-b"))return !LoggerAccess()?FString():FString(Id==TEXT("ff:logger-a")?TEXT("FIELD SITE A / generator path / "):TEXT("FIELD SITE B / array east / "))+(Logger.Site==(Id==TEXT("ff:logger-a")?0:1)?TEXT("retrieve logger and original tape"):TEXT("place carried logger and start two-hour record"));
+ if(Id==TEXT("ff:logger-device"))return Logger.Site>=0?FS47FieldLogger::PostName(Logger.Site)+(Logger.bRecording?TEXT(" / logger recording / fetch it now (stops the record)"):TEXT(" / fetch the logger and its tape")):FString();
+ if(Id==TEXT("ff:logger-a")||Id==TEXT("ff:logger-b"))
+ {
+  // LOGGER-KISS-20261115: what one press does here, and nothing else.
+  if(!LoggerAccess())return FString();const int32 Here=Id==TEXT("ff:logger-a")?0:1;
+  const FString Post=TEXT("SARO ")+FS47FieldLogger::PostName(Here)+(Here==0?TEXT(" / generator path / "):TEXT(" / east array edge / "));
+  if(Logger.Site==Here)return Post+TEXT("fetch the logger and its tape");
+  if(Logger.Site>=0)return Post+TEXT("the logger is at ")+FS47FieldLogger::PostName(Logger.Site);
+  return Post+(Payload==2&&Item==TEXT("fieldlogger")?TEXT("Set the logger here"):TEXT("take the field logger at CALIBRATION / REPAIR first"));
+ }
  if(Id==TEXT("ff:pump")||Id==TEXT("town:pumps"))
  {
   if(AtDiesel())return TEXT("DIESEL / service truck needs the red REGULAR pump");
@@ -1693,11 +1716,11 @@ FString FS47FreeformWorld::Label(const FString& Id) const
  }
  if(Id==TEXT("ff:carry"))return Payload==2?TEXT("Handle carried parcel / set down or drop"):FString();
  if(Id==TEXT("ff:shop"))return ShopOpen()?TEXT("Buy service supplies / collect a physical parcel"):TEXT("Store counter closed / essential requisition");
- if(Id==TEXT("ff:bench")&&Payload==2&&Item==TEXT("fieldlogger"))return TEXT("CALIBRATION / REPAIR: Return logger and original tape");
- if(Id==TEXT("ff:bench"))return Payload==2&&Item==TEXT("service_case")?TEXT("Return service case to calibration bench"):TEXT("CALIBRATION / REPAIR: Test donors and prepare field logger");
+ if(Id==TEXT("ff:bench")&&Payload==2&&Item==TEXT("fieldlogger"))return Logger.bTapeAboard?TEXT("CALIBRATION / REPAIR: Lay the logger on the bench / read its tape"):TEXT("CALIBRATION / REPAIR: Lay the logger back on the bench");
+ if(Id==TEXT("ff:bench"))return Payload==2&&Item==TEXT("service_case")?TEXT("Return service case to calibration bench"):(LoggerAccess()&&Logger.Site<0?TEXT("CALIBRATION / REPAIR: Take the field logger / test donors"):TEXT("CALIBRATION / REPAIR: Test donors and read logger tapes"));
  if(Id==TEXT("ff:sample"))return TEXT("TEST LAB: Analyze field sample and inspect sealed originals");
  // PLAYTEST-D74-20261115 (Tom: «Hvor er logger?»): while the loan kit waits, the depot says so where it stands.
- if(Id==TEXT("ff:depot"))return LoggerAccess()&&!Logger.bLoanIssued?TEXT("PARTS STORAGE: Field logger ready for first issue / spare stock"):TEXT("PARTS STORAGE: First logger issue and spare stock");
+ if(Id==TEXT("ff:depot"))return LoggerAccess()&&!Logger.bLoanIssued?TEXT("PARTS STORAGE: Field logger ready / spare stock (also at CALIBRATION / REPAIR)"):TEXT("PARTS STORAGE: Spare stock");
  if(Id==TEXT("ff:delivery"))return Payload==2?TEXT("GARAGE RECEIVING: Unpack carried supplies into SARO stock"):TEXT("GARAGE RECEIVING: Delivery instructions");
  if(Id==TEXT("ff:parcel"))return Payload>0&&Payload!=2?FString(TEXT("Carry "))+ParcelDescription():FString();
  if(Id==TEXT("ff:cargo"))return Payload==2?TEXT("Secure carried parcel in truck"):(M&&M->Freeform&&M->Freeform->Care&&M->Freeform->Care->NeedsRescue())?TEXT("Truck in trouble / dig out, change the wheel or call the tow"):Fuel<=.001?TEXT("Tank empty / roadside return and cargo rack"):Payload==3?TEXT("Cargo rack / parcel loaded"):TEXT("Truck fuel / cargo rack");
@@ -2078,71 +2101,70 @@ FVector FS47FreeformWorld::LoggerPoint(int32 Site)const
 }
 FString FS47FreeformWorld::LoggerPreparationBlock(const FString& Action) const
 {
- if(Action!=TEXT("tune")&&Action!=TEXT("take"))return TEXT("Unknown logger preparation action.");
+ // LOGGER-KISS-20261115: one press at the bench, «Take the field logger»: what stands in its way, in plain words. Issue, assembly,
+ // battery, clock and tuning are no longer steps of their own (FS47FieldLogger::Prepare, and the post tunes it to the waiting job).
+ if(Action!=TEXT("take"))return TEXT("Unknown logger action.");
  if(!Ready()||!LoggerAccess())return TEXT("Complete THE REPEATED INTERVAL to unlock the loan logger.");
- if(!Logger.bLoanIssued)return TEXT("Collect the loan kit at PARTS STORAGE first.");
- if(Logger.Site>=0)return TEXT("Retrieve the logger from its field site first.");
- if(Logger.bCheckedOut)return TEXT("Return the logger to CALIBRATION / REPAIR first.");
+ if(Logger.Site>=0)return FS47FieldLogger::PostName(Logger.Site)+TEXT(" has the logger. Fetch it from there.");
+ if(Logger.bCheckedOut)return Logger.bTapeAboard?TEXT("Lay the logger you carry on this bench first."):TEXT("The logger is already with you. Set it at a field post marked on your map.");
  if(M->Web->Area()!=TEXT("saro")||!Near(BenchAt))return TEXT("Use the CALIBRATION / REPAIR bench.");
- if(Payload!=0)return TEXT("Free both hands before preparing the logger.");
- if(Action==TEXT("tune"))return M->Freeform->ConsoleProfile()?FString():FString(TEXT("Select a SARO card in OPS / DAILY WORK. If work is finished, start an optional reference check."));
- if(bLoggerCalibrating)return TEXT("Wait for clock calibration to finish.");
- if(!Logger.bCalibrated||Logger.Battery<=0)return TEXT("Calibrate at this bench to recharge the logger.");
+ if(Payload!=0)return TEXT("Free both hands to take the logger.");
+ if(BenchJob.StartsWith(TEXT("ws:")))return TEXT("Wait for the bench to finish its current job.");
  if(Logger.Tapes.Num()>=256)return TEXT("Tape capacity is full. Retained originals can still be read here.");
  return FString();
 }
+void FS47FreeformWorld::ReadyLogger()
+{
+ // Kept as data, done in one go: issue, the three connections, a full battery and the clock offset checked against the bench.
+ bLoggerCalibrating=false;Logger.Prepare();
+ if(M&&M->Freeform)if(const auto* P=M->Freeform->ConsoleProfile())Logger.Frequency=P->F;
+}
 bool FS47FreeformWorld::LoggerAction(const FString& Action,const FString& TapeId,const FString& OriginalId)
 {
- if(Action==TEXT("tune")||Action==TEXT("take")){const FString Why=LoggerPreparationBlock(Action);if(!Why.IsEmpty()){if(Ready())Change(Why);return false;}}
+ if(Action==TEXT("take")){const FString Why=LoggerPreparationBlock(Action);if(!Why.IsEmpty()){if(Ready())Change(Why);return false;}}
  if(!Ready()||!LoggerAccess())return false;
  if(Action==TEXT("site0")||Action==TEXT("site1"))
  {
-  const int32 Site=Action==TEXT("site0")?0:1;
+  const int32 Site=Action==TEXT("site0")?0:1;const FString Post=FS47FieldLogger::PostName(Site);
   if(M->Web->Area()!=TEXT("saro")||!Near(LoggerPoint(Site)))return false;
   if(Logger.Site==Site)
   {
-   if(Payload!=0){Change(TEXT("Free both hands before retrieving the logger and its original tape."));return false;}
+   // Step 4, first half: fetch it. One press; the tape stays sealed in it until the bench reads it.
+   if(Payload!=0){Change(TEXT("Free both hands to fetch the logger."));return false;}
    Logger.Finish(M->Freeform->Clock());if(!Logger.Retrieve())return false;
    Payload=2;Item=TEXT("fieldlogger");Contents.Reset();bParcelWasLoaded=false;if(Carry)Carry->Restore(nullptr,LoggerPoint(Site));
-   Change(TEXT("CALIBRATION / REPAIR: Return the logger and sealed original tape at the workbench, then compare there."));return true;
+   Change(TEXT("Logger fetched with its tape. Lay it on the CALIBRATION / REPAIR bench in the east wing; the bench reads the tape by itself."));return true;
   }
-  if(Payload!=2||Item!=TEXT("fieldlogger")){Change(TEXT("Bring the calibrated logger here in your hands. First issue is at PARTS STORAGE; prepare and collect it at CALIBRATION / REPAIR."));return false;}
-  if(!Logger.Start(Site,M->Freeform->Day(),M->Freeform->Clock())){Change(TEXT("CALIBRATION / REPAIR: Check logger calibration, battery and retained-tape capacity before deploying it."));return false;}
+  if(Logger.Site>=0){Change(FS47FieldLogger::PostName(Logger.Site)+TEXT(" already has the logger."));return false;}
+  if(Payload!=2||Item!=TEXT("fieldlogger")){Change(Post+TEXT(": Take the field logger at CALIBRATION / REPAIR in the east wing, then set it here."));return false;}
+  // Step 3: set it here. A kit carried from PARTS STORAGE, or an older save's half-assembled one, is readied on the spot.
+  if(Logger.Assembly<3||!Logger.bCalibrated||Logger.Battery<=0)Logger.Prepare();
+  if(const auto* P=M->Freeform->ConsoleProfile())Logger.Frequency=P->F;
+  if(!Logger.Start(Site,M->Freeform->Day(),M->Freeform->Clock())){Change(TEXT("The logger's tape is full. Lay it on the CALIBRATION / REPAIR bench; its tapes can still be read there."));return false;}
   Payload=0;Item.Empty();bParcelWasLoaded=false;LoggerJob.Empty();LoggerJobElapsed=0;
-  Change(TEXT("Field logger recording for two hours. Its battery and clock run independently of the SARO receiver. Return to SARO for a simultaneous recording, then retrieve this original."));return true;
+  const auto* J=M->Freeform->CurrentJob();
+  Change(Post+FString::Printf(TEXT(": Logger set. It tuned itself to %.3f MHz%s and records for two hours. "),Logger.Frequency,J?*(TEXT(", the job waiting (")+J->Id+TEXT(")")):TEXT(""))
+   +TEXT("Run the job at SARO meanwhile, then fetch the logger and lay it on the CALIBRATION / REPAIR bench."));return true;
  }
  if(Action==TEXT("issue"))
  {
+  // PARTS STORAGE can still hand it over (no longer needed: the bench does the same). Ready to set out, as from the bench.
   if(Logger.bLoanIssued||Logger.Site>=0||Payload!=0||M->Web->Area()!=TEXT("saro")||!Near(DepotAt,2.6))return false;
-  Logger.bLoanIssued=true;Logger.bCheckedOut=true;Logger.Checkouts=1;
+  ReadyLogger();Logger.bCheckedOut=true;Logger.bTapeAboard=false;Logger.Checkouts=1;
   Payload=2;Item=TEXT("fieldlogger");Contents.Reset();bParcelWasLoaded=false;if(Carry)Carry->Restore(nullptr,DepotAt+FVector(0,1.05,0));if(M->UI)M->UI->Close();
-  Change(TEXT("Loan fieldlogger01 issued. CALIBRATION / REPAIR: Carry this kit to the workbench and set it there to assemble and calibrate. Later collections and returns happen at that same bench."));return true;
+  Change(TEXT("Loan field logger issued, charged and clock-checked. Carry it to a field post marked on your map and set it there."));return true;
  }
- if(!Logger.bLoanIssued||Logger.bCheckedOut||!Near(BenchAt)||M->Web->Area()!=TEXT("saro")||Payload!=0||Logger.Site>=0)return false;
- if(Action==TEXT("connect"))
+ if(!Near(BenchAt)||M->Web->Area()!=TEXT("saro"))return false;
+ if(Action==TEXT("take"))
  {
-  if(!BenchJob.IsEmpty()||!Logger.Connect())return false;
-  Change(Logger.Assembly==3?TEXT("CALIBRATION / REPAIR: Battery connected; run clock calibration before carrying the logger."):TEXT("CALIBRATION / REPAIR: Connection seated. Continue with the next labeled connection."));
- }
- else if(Action==TEXT("calibrate"))
- {
-  if(Logger.Assembly!=3||!BenchJob.IsEmpty())return false;
-  bLoggerCalibrating=true;Logger.Calibration=0;Logger.bCalibrated=false;if(M->UI)M->UI->Close();
-  Change(TEXT("CALIBRATION / REPAIR: Stay at the powered bench for the automatic three-second clock reference. Logger reads 2.4 seconds ahead; the correction will travel with every original."));
- }
- else if(Action==TEXT("tune"))
- {
-  const auto* P=M->Freeform->ConsoleProfile();if(!P)return false;Logger.Frequency=P->F;
-  Change(FString::Printf(TEXT("Logger tuned to %.3f MHz from the selected SARO work card. This setting is retained when you change the station receiver."),Logger.Frequency));
- }
- else if(Action==TEXT("take"))
- {
-  if(!Logger.bCalibrated||bLoggerCalibrating||Logger.Battery<=0||Logger.Tapes.Num()>=256||BenchJob.StartsWith(TEXT("ws:")))return false;
-  Logger.bCheckedOut=true;Logger.Checkouts=FMath::Min(1000000,Logger.Checkouts+1);
+  // Step 1: take it. One press does the issue, the battery and the clock.
+  const bool First=!Logger.bLoanIssued;
+  ReadyLogger();Logger.bCheckedOut=true;Logger.bTapeAboard=false;Logger.Checkouts=FMath::Min(1000000,Logger.Checkouts+1);
   Payload=2;Item=TEXT("fieldlogger");Contents.Reset();bParcelWasLoaded=false;if(Carry)Carry->Restore(nullptr,BenchAt+FVector(0,1.05,0));if(M->UI)M->UI->Close();
-  Change(FString(Logger.bOwned?TEXT("Field logger carried."):TEXT("Loan logger carried."))+TEXT(" Site A is on the generator service path; site B is at the east array edge. Cargo transport and setting down work as for the service case."));return true;
+  Change(FString(First?TEXT("Loan field logger signed out to you. "):TEXT(""))+TEXT("Battery charged, clock checked. Carry it to a field post marked on your map and set it there."));return true;
  }
- else if(Action==TEXT("compare"))
+ if(!Logger.bLoanIssued||Logger.bCheckedOut||Payload!=0||Logger.Site>=0)return false;
+if(Action==TEXT("compare"))
  {
   if(!M->UI)return false;TArray<S47Kit::FW> Rows;
   TArray<FString> FullOriginals;
@@ -2156,7 +2178,8 @@ bool FS47FreeformWorld::LoggerAction(const FString& Action,const FString& TapeId
   {
    const auto Choices=FS47FieldLogger::EligibleOriginals(T,FullOriginals);
    FString Choice;
-   if(!T.bCompared){if(T.Id==TapeId)Choice=OriginalId;else if(TapeId.IsEmpty()&&Choices.Num()==1)Choice=Choices[0];}
+   // LOGGER-KISS-20261115: laid on the bench, the tape is read by itself: with several full originals, the one it heard longest.
+   if(!T.bCompared){if(T.Id==TapeId)Choice=OriginalId;else if(TapeId.IsEmpty()&&!Choices.IsEmpty()){Choice=Choices[0];for(const FString& C:Choices)if(FS47FieldLogger::OverlapFor(T,C)>FS47FieldLogger::OverlapFor(T,Choice))Choice=C;}}
    const bool NewComparison=!T.bCompared&&!Choice.IsEmpty()&&FS47FieldLogger::ChooseOriginal(T,Choice,FullOriginals.Contains(Choice));
    const FString Text=Logger.Report(T)+(T.bCompared?TEXT("\nCOMPARISON: retained against SARO original ")+T.ComparedJob+TEXT(". Local noise and station signal remain separate measurements."):Choices.Num()>1?TEXT("\nCHOOSE A SARO ORIGINAL: more than one completed original has measured overlap. No comparison has been selected."):TEXT("\nCOMPARISON NOT ESTABLISHED: requires a full two-hour field window without gaps, a complete physically retained SARO original and at least five seconds of its actually observed matching acquisition."));
    Rows.Add(S47Kit::Paper(Text));
@@ -2175,11 +2198,10 @@ bool FS47FreeformWorld::LoggerAction(const FString& Action,const FString& TapeId
    }
    if(NewComparison)M->Freeform->RecordEvidence(T.Id,Text);
   }
-  if(Rows.IsEmpty())Rows.Add(S47Kit::Paper(TEXT("No physically returned field original. Deploy the logger, let it record, retrieve it and return it to this CALIBRATION / REPAIR bench, then compare here.")));
+  if(Rows.IsEmpty())Rows.Add(S47Kit::Paper(TEXT("No field tape yet. Take the logger, set it at a field post, fetch it and lay it on this bench: it is read here by itself.")));
   M->UI->Open(S47Kit::Shell(M->UI,TEXT("FIELD ORIGINALS / LOCAL NOISE COMPARISON"),S47Kit::Col(Rows),880));Change();return true;
  }
- else return false;
- if(M->UI)M->UI->Close();return true;
+ return false;
 }
 void FS47FreeformWorld::StepLogger(double Dt,double WorldDelta)
 {
@@ -2207,7 +2229,7 @@ void FS47FreeformWorld::StepLogger(double Dt,double WorldDelta)
   Logger.Sample(Now,WorldDelta-GeneratorSeconds,false,M->Freeform->PowerFault(),Id,Acquired*(1-Fraction),P?P->F:0);
  }
  else Logger.Sample(Now,WorldDelta,GeneratorRunning(),M->Freeform->PowerFault(),Id,Acquired,P?P->F:0);
- if(Was&&!Logger.bRecording)Change(TEXT("Field logger recording window ended. The original remains at its field post until physically retrieved."));
+ if(Was&&!Logger.bRecording)Change(FS47FieldLogger::PostName(Logger.Site)+TEXT(": the logger's two hours are up. Fetch it and lay it on the CALIBRATION / REPAIR bench."));
 }
 
 // D45-20261110 (Tom's test of d45: the backup generator needs sound). No generator recording in the free or the bought sounds, so the

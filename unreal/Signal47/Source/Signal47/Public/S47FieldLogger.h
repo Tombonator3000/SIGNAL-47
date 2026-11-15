@@ -22,6 +22,12 @@ public:
  bool bCalibrated=false,bRecording=false;
  // First issue is at parts storage; all subsequent handling is at the bench.
  bool bLoanIssued=false,bCheckedOut=false;
+ // LOGGER-KISS-20261115 (Tom: «Må være enkelt, rett frem og selvforklarende»): four steps for the player. Take it at the bench,
+ // walk to a field post, set it there, fetch it and lay it on the bench. Issue, assembly, battery and clock are still kept here as
+ // data; Prepare does them in one go. bTapeAboard: the carried logger holds a tape fetched from its post, not yet laid on the bench.
+ bool bTapeAboard=false;
+ bool Prepare();
+ static FString PostName(int32 At){return At==0?TEXT("FIELD POST 1"):TEXT("FIELD POST 2");}
  int32 Checkouts=0,Returns=0;
  double Battery=0,Offset=2.4,Frequency=1420.11,Calibration=0;
  TArray<FTape> Tapes;

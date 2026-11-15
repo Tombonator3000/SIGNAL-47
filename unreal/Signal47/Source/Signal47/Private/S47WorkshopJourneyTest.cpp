@@ -146,17 +146,12 @@ void FS47FreeformTest::StepWorkshopJourney(double Dt)
  {
   if(W.BenchBusy())return;
   if(!Check(L.bBatteryPack&&W.InventoryCount(TEXT("cell"))==0&&L.MaxBattery()==2*FS47FieldLogger::Capacity,TEXT("battery pack doubles capacity and spends two cells")))return;
-  if(!Check(W.LoggerAction(TEXT("calibrate")),TEXT("existing bench calibration accepts the built logger")))return;Go(27,.2);return;
- }
- if(Stage==27)
- {
-  if(!L.bCalibrated)return;
-  if(!Check(L.Battery==L.MaxBattery(),TEXT("calibration charges to the extended capacity")))return;
   Approach(TEXT("ff:bench"));Go(28,.4);return;
  }
  if(Stage==28)
  {
-  if(!Check(W.LoggerAction(TEXT("take"))&&W.ParcelStage()==2,TEXT("built logger is carried by hand from the bench")))return;
+  // LOGGER-KISS-20261115: «Take the field logger» charges and clock-checks the built logger in the same press.
+  if(!Check(W.LoggerAction(TEXT("take"))&&W.ParcelStage()==2&&L.bCalibrated&&L.Battery==L.MaxBattery(),TEXT("built logger is taken from the bench in one press, charged to the extended capacity")))return;
   const FString Why=W.WorkshopBlock(TEXT("strip"),TEXT("own_logger"));
   if(!Check(!Why.IsEmpty(),TEXT("a logger in your hands cannot be taken apart")))return;
   Approach(TEXT("ff:logger-a"));Go(29,.4);return;

@@ -325,69 +325,46 @@ void FS47FreeformTest::Step(double Dt)
    TArray<FString> Access=S47J::Strs(Cases,TEXT("access"));Access.AddUnique(TEXT("access.fieldlogger"));S47J::Set(Cases,TEXT("access"),Access);
    F.Begin(State);F.Director->Stop();Go(9400,.4);return;
   }
+  // LOGGER-KISS-20261115: PARTS STORAGE can still hand the logger over, ready to set out; the bench's one press does the same.
   if(Stage==9400)
   {
    AtStation(TEXT("ff:depot"));
-   if(!Check(F.Field->LoggerAccess()&&F.Field->LoggerAction(TEXT("issue")),TEXT("access fixture unlocks first physical issue at PARTS STORAGE")))return;
+   if(!Check(F.Field->LoggerAccess()&&F.Field->LoggerAction(TEXT("issue")),TEXT("access fixture unlocks the optional issue at PARTS STORAGE")))return;
    const auto& L=F.Field->FieldLogger();
-   if(!Check(L.bLoanIssued&&L.bCheckedOut&&L.Checkouts==1&&L.Returns==0&&L.Assembly==0&&F.Field->ParcelStage()==2&&F.Field->ParcelItem()==TEXT("fieldlogger"),TEXT("first issue creates one carried unassembled fieldlogger01 kit")))return;
+   if(!Check(L.bLoanIssued&&L.bCheckedOut&&L.Checkouts==1&&L.Returns==0&&L.Assembly==3&&L.bCalibrated&&L.Battery==FS47FieldLogger::Capacity&&F.Field->ParcelStage()==2&&F.Field->ParcelItem()==TEXT("fieldlogger"),TEXT("issue at PARTS STORAGE carries one logger already charged and clock-checked")))return;
    if(!Check(!F.Field->LoggerAction(TEXT("issue"))&&L.Checkouts==1,TEXT("first-issue action cannot duplicate a carried logger")))return;
-   if(!Restore(TEXT("nightlogger-unassembled-carried")))return;Go(9401,.4);return;
+   if(!Restore(TEXT("nightlogger-ready-carried")))return;Go(9401,.4);return;
   }
   if(Stage==9401)
   {
    F.Director->Stop();const auto& L=F.Field->FieldLogger();
-   if(!Check(L.bLoanIssued&&L.bCheckedOut&&L.Checkouts==1&&L.Returns==0&&L.Assembly==0&&F.Field->ParcelStage()==2&&F.Field->ParcelItem()==TEXT("fieldlogger"),TEXT("disk Continue retains unassembled logger identity and first checkout")))return;
+   if(!Check(L.bLoanIssued&&L.bCheckedOut&&!L.bTapeAboard&&L.Checkouts==1&&L.Returns==0&&L.Assembly==3&&F.Field->ParcelStage()==2&&F.Field->ParcelItem()==TEXT("fieldlogger"),TEXT("disk Continue retains the carried logger and its first checkout")))return;
    AtStation(TEXT("ff:bench"));F.Field->Use(TEXT("ff:bench"));
-   if(!Check(!L.bCheckedOut&&L.Returns==1&&F.Field->ParcelStage()==0&&F.Field->ParcelItem().IsEmpty(),TEXT("physical calibration-bench use returns unassembled kit and updates the loan record once")))return;
+   if(!Check(!L.bCheckedOut&&L.Returns==1&&F.Field->ParcelStage()==0&&F.Field->ParcelItem().IsEmpty(),TEXT("laying it on the bench without a tape returns it and updates the loan record once")))return;
    M->UI->Close(true);
-   if(!Check(F.Field->LoggerAction(TEXT("connect"))&&F.Field->LoggerAction(TEXT("connect"))&&F.Field->LoggerAction(TEXT("connect"))&&L.Assembly==3&&!F.Field->LoggerAction(TEXT("connect")),TEXT("three production connections assemble one logger and reject a fourth")))return;
-   if(!Check(F.Field->LoggerAction(TEXT("calibrate"))&&!L.bCalibrated,TEXT("bench starts real timed clock calibration without granting immediate completion")))return;
-   Go(9402);return;
-  }
-  if(Stage==9402)
-  {
-   const auto& L=F.Field->FieldLogger();
-   if(!L.bCalibrated){if(Age-At>20)Check(false,TEXT("powered bench calibration completes within bounded active time"));return;}
-   if(!Check(L.Calibration==3&&L.Battery==FS47FieldLogger::Capacity&&L.Checkouts==1&&L.Returns==1,TEXT("actual three-second bench reference retains calibration and charges the same device")))return;
-   if(!Check(F.Field->LoggerAction(TEXT("take"))&&L.bCheckedOut&&L.Checkouts==2&&F.Field->ParcelStage()==2,TEXT("subsequent collection occurs at the calibration bench")))return;
+   if(!Check(F.Field->LoggerAction(TEXT("take"))&&L.bCheckedOut&&L.Checkouts==2&&L.Battery==FS47FieldLogger::Capacity&&F.Field->ParcelStage()==2,TEXT("step 1 at the bench: one press takes it again, charged")))return;
    AtStation(TEXT("ff:depot"));F.Field->Use(TEXT("ff:depot"));
-   if(!Check(L.bCheckedOut&&L.Checkouts==2&&L.Returns==1&&F.Field->ParcelStage()==2,TEXT("old depot return cannot consume the carried logger or alter its loan record")))return;
+   if(!Check(L.bCheckedOut&&L.Checkouts==2&&L.Returns==1&&F.Field->ParcelStage()==2,TEXT("depot cannot consume the carried logger or alter its loan record")))return;
    AtStation(TEXT("ff:bench"));F.Field->Use(TEXT("ff:bench"));M->UI->Close(true);
-   if(!Check(!L.bCheckedOut&&L.Checkouts==2&&L.Returns==2&&L.bCalibrated&&F.Field->ParcelStage()==0,TEXT("same-bench return retains prepared device and records one return")))return;
+   if(!Check(!L.bCheckedOut&&L.Checkouts==2&&L.Returns==2&&L.bCalibrated&&F.Field->ParcelStage()==0,TEXT("same-bench return keeps the ready device and records one return")))return;
    if(!Restore(TEXT("nightlogger-prepared-at-bench")))return;Go(9403,.4);return;
   }
   if(Stage==9403)
   {
-   // Explicit UI-state fixtures; no extra completed work or consumed battery is claimed.
-   Snapshot=S47J::Clone(F.Save());auto Empty=S47J::Clone(Snapshot);S47J::Set(Empty,TEXT("selected"),-1);S47J::Set(S47J::Obj(S47J::Obj(Empty,TEXT("field")),TEXT("fieldlogger")),TEXT("frequency"),1420.6);
+   // Explicit fixtures: no card selected, an empty battery, a full tape store. The one press handles the first two by itself.
+   Snapshot=S47J::Clone(F.Save());auto Empty=S47J::Clone(Snapshot);S47J::Set(Empty,TEXT("selected"),-1);auto LoggerFix=S47J::Obj(S47J::Obj(Empty,TEXT("field")),TEXT("fieldlogger"));S47J::Set(LoggerFix,TEXT("frequency"),1420.6);S47J::Set(LoggerFix,TEXT("battery"),0.);
    F.Begin(Empty);F.Director->Stop();AtStation(TEXT("ff:bench"));
-   const auto Before=S47J::Write(F.Field->FieldLogger().Save());
-   if(!Check(!F.CurrentJob()&&F.Field->LoggerPreparationBlock(TEXT("tune")).Contains(TEXT("DAILY WORK"))&&!F.Field->LoggerAction(TEXT("tune"))&&S47J::Write(F.Field->FieldLogger().Save())==Before,TEXT("missing selected card rejects tuning with next step and unchanged logger")))return;
-   F.Field->Use(TEXT("ff:bench"));Go(94030,.4);return;
+   if(!Check(!F.CurrentJob()&&F.Field->LoggerPreparationBlock(TEXT("take")).IsEmpty()&&F.Field->LoggerAction(TEXT("take"))&&FMath::IsNearlyEqual(F.Field->FieldLogger().Frequency,1420.6,1e-9)&&F.Field->FieldLogger().Battery==FS47FieldLogger::Capacity,TEXT("no card and an empty battery do not stop step 1: it charges itself and keeps its tuning")))return;
+   F.Begin(S47J::Clone(Snapshot));F.Director->Stop();AtStation(TEXT("ff:bench"));F.Field->Use(TEXT("ff:bench"));Go(94030,.4);return;
   }
   if(Stage==94030)
   {
-   const auto Buttons=LoggerButtons(TEXT("Tune logger to selected SARO work card"));
-   if(!Check(Buttons.Num()==1&&!Buttons[0]->IsEnabled(),TEXT("native tuning button is disabled without a selected SARO card")))return;
-   M->UI->Close(true);if(!Check(F.SelectJob(1)&&F.Field->LoggerPreparationBlock(TEXT("tune")).IsEmpty(),TEXT("explicit player card selection makes tuning available")))return;
-   F.Field->Use(TEXT("ff:bench"));Go(94031,.4);return;
-  }
-  if(Stage==94031)
-  {
-   const auto Buttons=LoggerButtons(TEXT("Tune logger to selected SARO work card"));
-   if(!Check(Buttons.Num()==1&&Buttons[0]->IsEnabled()&&F.ConsoleProfile()&&!FMath::IsNearlyEqual(F.Field->FieldLogger().Frequency,F.ConsoleProfile()->F,1e-6),TEXT("native tuning button becomes enabled for a card differing from explicit logger-frequency fixture")))return;
-#if !UE_BUILD_SHIPPING
-   Buttons[0]->SimulateClick();
-#endif
-   const auto* Profile=F.ConsoleProfile();if(!Check(Profile&&FMath::IsNearlyEqual(F.Field->FieldLogger().Frequency,Profile->F,1e-9),TEXT("native tune callback uses actual selected SARO frequency")))return;
+   const auto Buttons=LoggerButtons(TEXT("Take the field logger"));
+   if(!Check(Buttons.Num()==1&&Buttons[0]->IsEnabled(),TEXT("the bench shows one enabled native «Take the field logger» button")))return;
    M->UI->Close(true);const auto Baseline=S47J::Clone(F.Field->Save());
-   auto EmptyBattery=S47J::Clone(Baseline);S47J::Set(S47J::Obj(EmptyBattery,TEXT("fieldlogger")),TEXT("battery"),0.);F.Field->Begin(EmptyBattery);
-   const auto Before=S47J::Write(F.Field->FieldLogger().Save());
-   if(!Check(F.Field->LoggerPreparationBlock(TEXT("take")).Contains(TEXT("recharge"))&&!F.Field->LoggerAction(TEXT("take"))&&F.Field->ParcelStage()==0&&S47J::Write(F.Field->FieldLogger().Save())==Before,TEXT("explicit empty-battery fixture blocks collection without changing custody or originals")))return;
    auto Full=S47J::Clone(Baseline);auto Logger=S47J::Obj(Full,TEXT("fieldlogger"));TArray<TSharedPtr<FJsonValue>> Tapes;
    for(int I=0;I<256;++I){auto T=S47J::New();S47J::Set(T,TEXT("id"),FString::Printf(TEXT("capacity-fixture-%d"),I));Tapes.Add(MakeShared<FJsonValueObject>(T));}Logger->SetArrayField(TEXT("tapes"),Tapes);F.Field->Begin(Full);
-   if(!Check(F.Field->LoggerPreparationBlock(TEXT("take")).Contains(TEXT("capacity"))&&!F.Field->LoggerAction(TEXT("take"))&&F.Field->ParcelStage()==0&&F.Field->FieldLogger().Tapes.Num()==256,TEXT("explicit full-capacity fixture blocks collection without deleting retained tapes")))return;
+   if(!Check(F.Field->LoggerPreparationBlock(TEXT("take")).Contains(TEXT("capacity"))&&!F.Field->LoggerAction(TEXT("take"))&&F.Field->ParcelStage()==0&&F.Field->FieldLogger().Tapes.Num()==256,TEXT("explicit full-capacity fixture blocks taking it without deleting retained tapes")))return;
    F.Begin(S47J::Clone(Snapshot));F.Director->Stop();AtStation(TEXT("ff:bench"));
    if(!Check(F.Field->LoggerPreparationBlock(TEXT("take")).IsEmpty()&&F.Field->FieldLogger().Tapes.IsEmpty(),TEXT("restore real prepared logger after UI fixtures without new tapes or lost capacity")))return;
    Go(94032,.3);return;
@@ -1832,10 +1809,10 @@ void FS47FreeformTest::Step(double Dt)
   Place(TEXT("ff:depot"));
   if(!Check(F.Field->LoggerAccess()&&!F.Field->LoggerAction(TEXT("take"))&&F.Field->ParcelStage()==0,TEXT("issued logger is not collected again from the depot")))return;
   Place(TEXT("ff:depot"));
-  if(!Check(!F.Field->LoggerAction(TEXT("calibrate"))&&!F.Field->LoggerAction(TEXT("tune"))&&!F.Field->LoggerAction(TEXT("compare")),TEXT("depot cannot calibrate, tune or compare field originals")))return;
+  if(!Check(!F.Field->LoggerAction(TEXT("compare")),TEXT("depot cannot compare field originals")))return;
   Place(TEXT("ff:bench"));F.Field->Use(TEXT("ff:bench"));
   TArray<TSharedRef<SButton>> Buttons;const auto Modal=M->Hud?M->Hud->ModalWidget():nullptr;
-  if(Modal)PhotoButtons(Modal.ToSharedRef(),TEXT("Collect prepared field logger from bench"),Buttons);
+  if(Modal)PhotoButtons(Modal.ToSharedRef(),TEXT("Take the field logger"),Buttons);
   if(!Check(Buttons.Num()==1&&Buttons[0]->IsEnabled(),TEXT("calibration bench exposes one enabled native logger collection button")))return;
 #if !UE_BUILD_SHIPPING
   Buttons[0]->SimulateClick();
