@@ -963,12 +963,15 @@ double FS47FreeformSession::PrinterProgress()const{const int32 I=PrinterIndex();
 int32 FS47FreeformSession::SheetIndex()const
 {
  // CASES-OPS-20261109: a result sheet waits behind any job's paper, so that the work's own papers keep their order.
- return CaseSheets.IsEmpty()||PrinterIndex()!=INDEX_NONE?-1:0;
+ // PLAYTEST-20261115 (Tom: two result sheets came one after the other): a sheet the printer has started stays on the platen, as a job's
+ // paper does (PrinterIndex). Before, a finished sheet for test 1 left uncollected was passed by the next test's chart and came off
+ // just ahead of test 2's own sheet, so the two read as one job printed twice.
+ return CaseSheets.IsEmpty()||(PrinterIndex()!=INDEX_NONE&&CaseSheets[0].Feed<=0)?-1:0;
 }
 double FS47FreeformSession::SheetProgress()const{return CaseSheets.IsEmpty()?-1.:CaseSheets[0].Feed/PrinterSeconds;}
 FString FS47FreeformSession::PrinterHint()const
 {
- const int32 I=PrinterIndex();
+ const int32 I=SheetIndex()==0?INDEX_NONE:PrinterIndex(); // PLAYTEST-20261115: a started sheet first
  if(I==INDEX_NONE&&!CaseSheets.IsEmpty())
  {
   const FResultSheet& Sh=CaseSheets[0];
@@ -989,9 +992,10 @@ void FS47FreeformSession::StopPrinterFeedback()
 }
 void FS47FreeformSession::StepPrinter(double Dt)
 {
- const int32 I=PrinterIndex();
  // CASES-OPS-20261109: with no job's paper waiting, a case's result sheet (SheetIndex) feeds the same way, with the same sound.
- const int32 Sheet=I==INDEX_NONE?SheetIndex():-1;
+ // PLAYTEST-20261115: a sheet already started keeps the printer ahead of a job's paper (SheetIndex).
+ const int32 Sheet=SheetIndex();
+ const int32 I=Sheet>=0?INDEX_NONE:PrinterIndex();
  const bool Running=(I!=INDEX_NONE||Sheet>=0)&&HasPower()&&!Held();
  if(Running)
  {
@@ -999,7 +1003,7 @@ void FS47FreeformSession::StepPrinter(double Dt)
   Feed=FMath::Min(PrinterSeconds,Feed+FMath::Max(0.,Dt));
   if(Before<PrinterSeconds&&Feed>=PrinterSeconds)Changed(PrinterHint());
  }
- const double Progress=I!=INDEX_NONE?PrinterProgress():SheetProgress();
+ const double Progress=I!=INDEX_NONE?PrinterProgress():SheetProgress(); // (with I set, no sheet is on the platen)
  const bool OnSite=M&&M->Web&&M->Web->IsLoaded()&&M->Web->Area()==TEXT("saro")&&M->World&&M->World->Area==TEXT("saro");
  if(OnSite)M->Web->SetPrinterPaper(Progress<0?-1.f:FMath::Clamp(float(Progress),.001f,1.f));
  const bool Audible=Running&&Progress<1&&OnSite&&M->Audio;
@@ -1523,7 +1527,9 @@ bool FS47FreeformSession::CollectChart()
 {
  const int32 Pending=PrinterIndex();
  // CASES-OPS-20261109: a printed result sheet comes off the printer on its own, or while a job's paper is still feeding.
- if((Pending==INDEX_NONE||PrintFeed(Work[Pending],PendingPrint(Work[Pending]))<PrinterSeconds)&&CollectResultSheet())return true;
+ // PLAYTEST-20261115: a sheet on the platen (SheetIndex) comes off before any job's paper.
+ if((SheetIndex()==0||Pending==INDEX_NONE||PrintFeed(Work[Pending],PendingPrint(Work[Pending]))<PrinterSeconds)&&CollectResultSheet())return true;
+ if(SheetIndex()==0){Feedback=PrinterHint();Changed(Feedback);return false;}
  if(Pending==INDEX_NONE){if(!CaseSheets.IsEmpty()){Feedback=PrinterHint();Changed(Feedback);}return false;}
  const int32 Kind=PendingPrint(Work[Pending]);
  if(PrintFeed(Work[Pending],Kind)<PrinterSeconds){Feedback=PrinterHint();Changed(Feedback);return false;}
@@ -6330,6 +6336,14 @@ bool FS47FreeformSession::SelfTest(TArray<FString>& Lines)
   Check(ShR.CaseSheets.Num()==1&&ShR.CaseSheets[0].Page==Q0.Page&&ShR.CaseSheets[0].Stamp==Q0.Stamp,TEXT("Result sheet: a sheet still on the printer survives Save and Continue unchanged"));
   ShR.Work[0].Stage=EJobStage::Chart;ShR.Work[0].ChartFeed=0;
   Check(ShR.SheetIndex()<0&&ShR.PrinterJobId()==ShR.Work[0].Id,TEXT("Result sheet: a job's paper prints first; the sheet waits behind it"));
+  {
+   // PLAYTEST-20261115: a sheet the printer has started is not passed by the next test's chart; one job, one sheet, in order.
+   ShR.CaseSheets[0].Feed=1.;ShR.Work[0].ChartFeed=PrinterSeconds;
+   const bool bOnPlaten=ShR.SheetIndex()==0&&ShR.PrinterHint().Contains(TEXT("result sheet"));
+   const bool bHeldBack=!ShR.CollectChart()&&ShR.CaseSheets.Num()==1; // half-fed: neither paper comes off
+   ShR.CaseSheets[0].Feed=PrinterSeconds; // (StepPrinter is held without a game: the feed is set as the fixture above does)
+   Check(bOnPlaten&&bHeldBack&&ShR.CollectChart()&&ShR.CaseSheets.IsEmpty()&&ShR.PrinterJobId()==ShR.Work[0].Id&&ShR.SheetIndex()<0,TEXT("Result sheet: a started sheet stays ahead of a later job's chart and comes off first, once"));
+  }
   Check(!Sh.CollectChart()&&Sh.CaseSheets.Num()==1,TEXT("Result sheet: a sheet not yet printed cannot be collected"));
   Sh.CaseSheets[0].Feed=PrinterSeconds;
   Check(Sh.CollectChart()&&Sh.CaseSheets.IsEmpty()&&Sh.BoardLine==0&&Sh.FreshLine==0&&Sh.FreshTest==1&&Sh.FeedbackText().StartsWith(Q0.Stamp),TEXT("Result sheet: collected at the printer, and the next visit to OPS opens CASE BOARD on its case"));

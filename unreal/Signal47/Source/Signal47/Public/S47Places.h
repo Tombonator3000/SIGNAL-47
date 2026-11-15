@@ -86,6 +86,10 @@ public:
   // FIELD-SOURCES-20261114 trinn 1: the field source the slip points at (what is out there tonight), saved as "src"; empty for others.
   FString SourceId;};
  const TArray<FBearing>& Bearings() const{return Fixes;}
+ // PLAYTEST-20261115: a circle this wide or wider (no branch mended, or one), searched this many seconds with the player never this
+ // near its place, gets the one thought (StepSlips).
+ static constexpr double WideRing=300.,WideSearch=75.,WideNear=60.;
+ static const TCHAR* WideThought(){return TEXT("The circle's wide. A better fix would narrow it.");}
  // D45-20261110: the circle's radius by the spread (the mended branches): 450 m with none, down to 140 m with four or more.
  static double RingFor(double Spread){return Spread>=40?450.:Spread>=20?320.:Spread>=12?240.:Spread>=7?180.:140.;}
  // Pure: the circle round B's To, its centre off To by up to .45 R (Roll 0 to 1), the whole circle inside the rim, not on a hill that
@@ -233,6 +237,9 @@ private:
  bool bBuilt=false;
  double NeedleIn=0,SlipIn=0;
  bool bMillThought=false; // D48-20261110
+ // PLAYTEST-20261115 (Tom: nothing says the circle shrinks with a better bearing): the first long search in a wide circle that
+ // turns up nothing gets one thought (StepSlips); said once in a game, saved ("wideSaid").
+ bool bWideSaid=false;int32 WideFix=-1;double WideIn=0;
  int32 LastFixDay=0;
  void StepSlips(double Dt); // D45-20261110: the player inside a live slip's circle checks it
  // FIELD-SOURCES-20261114 trinn 2: the feed cable under the printer (built once SARO's room is there), usable while it is loose
