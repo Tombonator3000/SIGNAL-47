@@ -89,6 +89,7 @@ private:
  FS47MissionFacts Facts(bool bWithGate);
  bool RoadPos(FVector2D& Out) const;
  bool Near(const FString& Anchor,double Radius) const;
+ bool GoneFromBarn() const; // MISSION-LIGHT-20261116: more than S47MAld::LeftM from the barn (or off SARO's ground)
  bool AnchorAt(const FString& Anchor,FVector2D& Out) const;
  bool AtVantage(int32& OutWhich) const;
  bool InSaroRoom() const;

@@ -47,6 +47,25 @@ namespace S47MAld
  bool IsNight(double Clock){const double H=FMath::Fmod(FMath::Max(0.,Clock),86400.)/3600.;return H>=19||H<6;}
  FVector Barn(double X,double Y,double H){return S47FarmBuildings::BarnPoint(X,Y)+FVector(0,H,0);}
  FVector ToArea(const FVector& Road){return S47FarmWorld::RoadToArea(Saro,Road);}
+ // MISSION-LIGHT-20261116 (Tom: «låven lyser hvitt som flomlys; fra sideåpningen er hele bildet utbrent»). The low rig's own tune is
+ // for lights high over a town (2600 cd each, 75 m reach, a 2.6 m core, a 1.5 m wander): three of them a few metres off lit the barn
+ // and the ground round it like day, and from the side opening the wander carried them out through the wall, unshadowed, onto the
+ // planks in front of the lens. Here: a cold light in the barn, about a barn bulb's strength (36 cd; the bulb is 300 lm, ~24 cd),
+ // reaching 7 m, every one shadowed so the wall keeps it inside, a small core and faint air so the bodycam's bleed stays small.
+ const S47StrangeLook::FTune& BarnTune()
+ {
+  static const S47StrangeLook::FTune T=[]
+  {
+   S47StrangeLook::FTune X=S47StrangeLook::Tune(ES47StrangeKind::Low);
+   X.CoreCm=110;X.Candela=36;X.RadiusM=7;X.Scatter=.5;X.SeeM=1500;X.LightM=300;X.MaxLights=4;X.ShadowBudget=4;X.ShadowM=120;
+   X.CoreGlow=.5;X.HazeGlow=.02;X.DriftM=.2;
+   return X;
+  }();
+  return T;
+ }
+ const FLinearColor Cold(.64f,.79f,1.f); // cold blue, the strange lights' 1.6 at most between channels
+ // «You leave the barn behind» only when the player has gone: this far from the barn, or in the truck.
+ constexpr double LeftM=40;
  const TCHAR* VantageName(int32 W){return W==0?TEXT("the pasture fence"):TEXT("the side opening of the barn");}
 
  // The words, in one place: the self-test reads them all (S47Dossier::LintWords).
@@ -224,6 +243,12 @@ bool FS47Missions::Near(const FString& A,double R) const
  if((A==TEXT("house")||A==TEXT("barn")||A==TEXT("saro"))&&M->Web->Area()!=S47MAld::Saro)return false;
  return FVector2D::Distance(P,At)<=R;
 }
+bool FS47Missions::GoneFromBarn() const
+{
+ // A position that cannot be read is not gone: the line is for a player who walked off (or drove), never for one at the barn.
+ FVector2D P,At;if(!M||!M->Web||!RoadPos(P)||!AnchorAt(TEXT("barn"),At))return false;
+ return M->Web->Area()!=S47MAld::Saro||FVector2D::Distance(P,At)>S47MAld::LeftM;
+}
 bool FS47Missions::AtVantage(int32& OutWhich) const
 {
  OutWhich=-1;FVector2D P;if(!FarmReady()||!RoadPos(P)||!M->Web||M->Web->Area()!=S47MAld::Saro)return false;
@@ -287,7 +312,7 @@ void FS47Missions::Step(double Dt)
  case ES47MissionStep::Started:Begun(Sc);break;
  case ES47MissionStep::Ended:Ended(Sc,true);break;
  case ES47MissionStep::Interrupted:
-  if(Sc==TEXT("barn")&&!F.bNight)Toast(S47MAld::Say::Dawn);else if(Sc==TEXT("barn")&&!bPhotoThisScene&&!F.bDriving)Toast(S47MAld::Say::Left,5);
+  if(Sc==TEXT("barn")&&!F.bNight)Toast(S47MAld::Say::Dawn);else if(Sc==TEXT("barn")&&!bPhotoThisScene&&(F.bDriving||GoneFromBarn()))Toast(S47MAld::Say::Left,5);
   Ended(Sc,false);break;
  case ES47MissionStep::Waiting:
   {const int32 Key=GetTypeHash(Sc);if(LastWait!=Key){LastWait=Key;UE_LOG(LogS47Mission,Display,TEXT("S47 mission alderete: %s waits: another dramatic event has the place (%s)"),*Sc,M->Freeform->Director?*M->Freeform->Director->ActiveEvent():TEXT("?"));}}
@@ -594,7 +619,7 @@ void FS47Missions::Build()
  {Look->Print=C;Usable(C,TEXT("ff:mission:alderete:print"),[this,Guard]{return Guard.IsValid()&&bOn&&St.Has(TEXT("barn"))?FString(S47MAld::Say::PrintLabel):FString();},[this,Guard]{if(Guard.IsValid())UsePrint();});}
  // The lights: S47StrangeLight's low rig where it is built (its glow, lit air and real ground light); the plain spheres are what the
  // film sees (Niagara does not reach the field camera's capture), and are what is seen without the rig.
- Look->bRig=Look->Rig.Build(W,4,ES47StrangeKind::Low,TEXT("S47MissionAldereteLight"));
+ Look->bRig=Look->Rig.Build(W,4,ES47StrangeKind::Low,TEXT("S47MissionAldereteLight"),&S47MAld::BarnTune());
  for(int32 I=0;I<4;++I)if(auto* C=Make(*FString::Printf(TEXT("S47MissionAldereteFilm%d"),I),Sphere,FVector::ZeroVector,FVector(.28),0xdfe9ff,14)){C->SetVisibility(false);C->SetRenderInMainPass(!Look->bRig);C->SetRenderInDepthPass(false);Look->Film[I]=C;}
  Look->bFilm=true;
  UE_LOG(LogS47Mission,Display,TEXT("S47 mission alderete: built on %s farm (note at road %.2f %.2f %.2f, lights %s)"),S47FarmHouseV2::Has()?TEXT("the V2"):TEXT("the v1"),NotePoint().X,NotePoint().Y,NotePoint().Z,Look->bRig?TEXT("strange-light rig"):TEXT("plain spheres"));
@@ -621,7 +646,7 @@ void FS47Missions::Draw(double Dt)
  TArray<FS47StrangeLights::FSlot> Slots;TArray<FVector> Ats;TArray<double> Shows;
  for(int32 I=0;I<4;++I)
  {
-  FS47StrangeLights::FSlot S;S.Seed=7301+I*29;S.Show=bHere?Show[I]:0;S.Size=I==3?.55:.3;S.Color=FLinearColor(.78f,.86f,1.f);
+  FS47StrangeLights::FSlot S;S.Seed=7301+I*29;S.Show=bHere?Show[I]:0;S.Size=I==3?.55:.3;S.Color=S47MAld::Cold;
   S.At=S47MAld::ToArea(I==3?Sweep:St.Active==TEXT("yard")?Light(0,1):Light(Which,I));
   Slots.Add(S);if(S.Show>0){Ats.Add(S.At);Shows.Add(S.Show);}
   if(UStaticMeshComponent* C=Look->Film[I].Get())
@@ -643,6 +668,15 @@ bool FS47Missions::SelfTest(TArray<FString>& Lines)
  bool bLinks=D.Phase(D.FirstPhase)!=nullptr;
  for(const FS47MissionScene& S:D.Scenes){for(const FString& P:S.Phases)bLinks&=D.Phase(P)!=nullptr;bLinks&=S.Then.IsEmpty()||D.Phase(S.Then)!=nullptr;for(const FString& P:S.ThenFrom)bLinks&=D.Phase(P)!=nullptr;}
  Check(bLinks,TEXT("every scene's phases and next phase are the mission's own"));
+ {
+  // MISSION-LIGHT-20261116: the barn's light is a light in a barn, not the low rig's floodlight over a town.
+  const S47StrangeLook::FTune& T=S47MAld::BarnTune();const S47StrangeLook::FTune& Low=S47StrangeLook::Tune(ES47StrangeKind::Low);
+  const double Lux1m=3*T.Candela*1.12; // all three at their breath's top, a plank a metre off
+  Check(T.Candela>0&&T.Candela<=Low.Candela/40&&Lux1m<=150&&T.RadiusM<=8&&T.DriftM>=0&&T.DriftM<=.3&&T.ShadowBudget>=4&&T.CoreCm<=Low.CoreCm/2&&T.CoreGlow<=.6
+   &&S47MAld::Cold.B>S47MAld::Cold.R*1.4f&&S47MAld::Cold.B<=S47MAld::Cold.R*1.6f,
+   FString::Printf(TEXT("the barn's light: %.0f cd (low rig %.0f), %.0f m reach, %.1f m wander, every one shadowed, cold"),T.Candela,Low.Candela,T.RadiusM,T.DriftM));
+  Check(S47MAld::LeftM>=35&&S47MAld::LeftM<=60&&D.Scene(TEXT("barn"))&&S47Mission::LeaveOf(*D.Scene(TEXT("barn")))>=S47MAld::LeftM,TEXT("«you leave the barn» only beyond about 40 m, and the series goes on until then"));
+ }
  const FS47MissionScene* Barn=D.Scene(TEXT("barn"));const FS47MissionScene* House=D.Scene(TEXT("house"));
  Check(Barn&&Barn->bDramatic&&Barn->bOncePerNight&&!Barn->bOnce&&Barn->Then==TEXT("report")&&House&&House->bOnce&&House->bSeenOnStart&&House->bDramatic,TEXT("the barn's series once a night and the house once, both on the Director's place"));
  // A whole night on the data: the log at SARO, the house, the barn without a photograph, the next night's measurement and a new series, never the house twice.
