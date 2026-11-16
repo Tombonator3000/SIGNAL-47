@@ -63,6 +63,9 @@ namespace S47StrangeLook
   double CoreGlow = 1;  // on the core's brightness
   double HazeGlow = .045; // the air-glow's brightness at full show
   double DriftM = -1;   // the point light's wander (Wander); below zero: the kind's (Low 1.5 m, the rest .3 m)
+  // NIAGARA-PASS-20261116: with NS_S47_Glow in place of NS_S47_Orb, its short rays (0..6), the motes it sheds per second and how
+  // often they catch a cold glint (0..1). Below zero: the kind's (Low 4 and 10, Orb 3 and 6, Craft 2 and 0, Sky none).
+  double Rays = -1, Motes = -1, Glint = 0;
  };
  SIGNAL47_API const FTune& Tune(ES47StrangeKind Kind);
  SIGNAL47_API const TCHAR* Name(ES47StrangeKind Kind);
@@ -119,7 +122,7 @@ private:
  {
   TWeakObjectPtr<UNiagaraComponent> Core, Haze;
   TWeakObjectPtr<UPointLightComponent> Light;
-  bool bShadow = false, bOn = false;
+  bool bShadow = false, bOn = false, bGlow = false; // bGlow: the core is NS_S47_Glow (NIAGARA-PASS-20261116)
  };
  TArray<FRig> Slots;
  TArray<bool> Shadowed;
