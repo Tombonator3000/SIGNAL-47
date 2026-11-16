@@ -8,6 +8,7 @@
 #include "S47Flashlight.h"
 #include "S47Flow.h"
 #include "S47Freeform.h"
+#include "S47FreeformDirector.h"
 #include "S47GasBayDoor.h"
 #include "S47Main.h"
 #include "S47Night.h"
@@ -87,6 +88,9 @@ namespace S47NightPlacesLocal
   if(Id==TEXT("trough_birds"))return TEXT("You looked at the dead birds around the trough.");
   return FString();
  }
+ // LOOP-R1-20261116 (as the burst, S47Happenings MISSION-PLACES-20261116): never at a place the planned mission holds tonight (the
+ // windmill knocking while the Alderete mission listens there for its fix). Forced (a developer's) still runs.
+ bool MissionHeld(const TCHAR* Place,const TArray<FString>& Held,bool bForced){return !bForced&&Place&&*Place&&Held.Contains(FString(Place));}
  // The ones whose record says there was no wind: only on a still night (FS47Happenings::PlaceStill).
  bool NeedsStill(const FString& Id){return Id==TEXT("windmill_knock")||Id==TEXT("school_swing");}
  // How long a mark stays out there: the cairn's until eight two evenings on, the birds' a day more, so that the evenings it may be
@@ -187,6 +191,7 @@ bool FS47Happenings::BeginPlace(const FString& Id,bool bForced,FString& Why)
  if(!PlaceMayRun(bForced,FS47StoryDirector::Of(M)!=nullptr))return No(TEXT("not on a Story night"));
  double Px=0,Pz=0;const bool bWhere=PlayerRoad(Px,Pz);
  const FS47EventPlace* P=nullptr;
+ if(MissionHeld(Def->Place,F->Director?F->Director->MissionPlaces(FS47FreeformSession::NightOf(Clock)):TArray<FString>(),bForced))return No(TEXT("the planned mission holds its place tonight"));
  if(*Def->Place)
  {
   P=F->EventPlaces?F->EventPlaces->Find(Def->Place):nullptr;
@@ -510,6 +515,9 @@ bool FS47Happenings::PlaceSelfTest(TArray<FString>& Lines)
  using namespace S47NightPlacesLocal;
  bool OK=true;
  const auto Check=[&](bool B,const FString& What){OK&=B;Lines.Add(FString::Printf(TEXT("%s happenings places: %s"),B?TEXT("PASS"):TEXT("FAIL"),*What));};
+ Check(MissionHeld(PlaceDef(TEXT("windmill_knock"))->Place,{TEXT("windmill"),TEXT("farm")},false)&&!MissionHeld(PlaceDef(TEXT("windmill_knock"))->Place,{TEXT("windmill")},true)
+  &&!MissionHeld(PlaceDef(TEXT("windmill_knock"))->Place,{TEXT("farm")},false)&&!MissionHeld(PlaceDef(TEXT("road_flare"))->Place,{TEXT("windmill")},false),
+  TEXT("LOOP-R1: the windmill's knocking never starts while the planned mission holds the windmill (as the burst); a forced one still runs"));
  // Each is one of the night's, at a place the catalogue has, with a record the night counts, and never a danger.
  {
   FS47EventPlaces Catalogue(nullptr);

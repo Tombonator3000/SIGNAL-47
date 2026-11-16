@@ -18,6 +18,7 @@
 #include "S47Witness.h"
 #include "S47World.h"
 #include "S47StrikeField.h"
+#include "S47Story.h"
 
 // FIELD-SOURCES-20261114 trinn 3: the session's part of field money by source, samples as evidence, the photograph rule and the
 // phenomenon's entry in the dossier. See S47FieldPay.h, S47FieldSamples.h, S47Dossier.h («trinn 3») and KRITIKK_20261114.md
@@ -63,6 +64,26 @@ int32 FS47FreeformSession::EarnFieldFor(int32 Amount,const TCHAR* Kind,const FSt
  UE_LOG(LogTemp,Display,TEXT("S47: field pay %s for %s / %s: $%d of $%d offered; %s"),Kind?Kind:TEXT("?"),*Ref,*Type,Paid,Amount,*FieldPay.SourceLine(Ref));
  UE_LOG(LogTemp,Display,TEXT("S47: %s"),*FieldPay.WeekLine(Week,SideCap,SideWeek==Week?SidePaid:-1));
  return Said(Paid);
+}
+FString FS47FreeformSession::FieldPayLine(int32 Paid,EFieldPay Why)
+{
+ if(Paid>0)return Why==EFieldPay::Capped?FString::Printf(TEXT("$%d from the field allowance, all that is left of it this week."),Paid):FString::Printf(TEXT("$%d from the field allowance."),Paid);
+ return Why==EFieldPay::Before?FString(TEXT("Paid for before: no field credit this time.")):FString(TEXT("Field allowance used up this week: no payment."));
+}
+FString FS47FreeformSession::PayRecording(const FString& Ref,const TCHAR* Kind,int32 Amount)
+{
+ EFieldPay Why=EFieldPay::Paid;
+ const int32 Paid=EarnFieldFor(Amount,Kind,Ref,TEXT("logger"),&Why);
+ UE_LOG(LogTemp,Display,TEXT("S47: recording %s (%s): $%d of $%d"),*Ref,Kind?Kind:TEXT("?"),Paid,Amount);
+ return FieldPayLine(Paid,Why);
+}
+FString FS47FreeformSession::WardDueRow() const
+{
+ int32 Jars=0;double Due=-1;
+ for(const FS47FieldSamples::FSample& S:Samples.All())if(S.ReadAt>=0&&S.WardDue>=0&&S.WardAt<0){++Jars;Due=Due<0?S.WardDue:FMath::Min(Due,S.WardDue);}
+ if(Jars==0)return FString();
+ const int32 Hour=FMath::Clamp(int32(FMath::Fmod(FMath::Max(0.,Due),86400.)/3600.),0,23);
+ return Jars==1?FString::Printf(TEXT("Ward's reply due %02d:00: $%d"),Hour,S47Samples::WardPay):FString::Printf(TEXT("Ward's replies due %02d:00: $%d each, %d jars"),Hour,S47Samples::WardPay,Jars);
 }
 FString FS47FreeformSession::PaidBeforeLine(const TCHAR* What)
 {
@@ -420,6 +441,40 @@ bool FS47FreeformSession::FieldEvidenceSelfTest(TArray<FString>& Lines)
   Check(Fixture.EarnFieldFor(20,TEXT("x"),TEXT("src.n3.1"),TEXT("photo"))==20&&Fixture.EarnFieldFor(20,TEXT("x"),TEXT("src.n3.1"),TEXT("photo"))==20&&Fixture.Budget()==F0+40&&!Fixture.Save()->HasField(TEXT("fieldPay")),
    TEXT("outside Freeform's rules (a fixture, a Story night) field money is paid as before and nothing is kept by source"));
   S.Stop();Back.Stop();Fixture.Stop();
+ }
+ { // LOOP-R1-20261116: a recording pays once a tape; the toast says the sum, or that the week is used up; NOW has Ward's reply
+  FS47FreeformSession S(nullptr);S.Begin(nullptr);S.TestLiveRules();
+  const int32 Cash0=S.Budget();
+  const FString A=S.PayRecording(TEXT("fieldlogger01.tape1"),TEXT("field logger"),LoggerPay),B=S.PayRecording(TEXT("fieldlogger01.tape1"),TEXT("field logger"),LoggerPay);
+  const FString C=S.PayRecording(TEXT("tape_2"),TEXT("cassette"),TapePay);
+  Check(A==FString::Printf(TEXT("$%d from the field allowance."),LoggerPay)&&B.Contains(TEXT("Paid for before"))&&C.StartsWith(TEXT("$"))&&S.Budget()==Cash0+LoggerPay+TapePay&&S.FieldPaidFor(TEXT("tape_2"),TEXT("logger")),
+   TEXT("LOOP-R1: a field logger's tape and a cassette pay once each (type logger), under the week's cap"));
+  S.SidePaid=SideCap;S.SideWeek=1;
+  Check(S.PayRecording(TEXT("fieldlogger01.tape3"),TEXT("field logger"),LoggerPay)==TEXT("Field allowance used up this week: no payment.")&&FieldPayLine(4,EFieldPay::Capped).Contains(TEXT("$4")),
+   TEXT("LOOP-R1: the week's allowance used up is said, never a silent $0"));
+  Check(HeldLine(20,12)==TEXT("Pay $20 ($12 went to supply credit).")&&S47Dossier::LintWords({HeldLine(20,12),A,B,FieldPayLine(0,EFieldPay::Paid),FieldPayLine(4,EFieldPay::Capped),FirstShiftRowText(),FString::Printf(TEXT("Ward's reply due 08:00: $%d"),WardPay)}).IsEmpty(),
+   TEXT("LOOP-R1: the words for pay held by supply credit, field allowance, Ward's reply and the first shift pass the lint"));
+  {FS47FreeformSession P(nullptr);P.Begin(nullptr);P.Loan=15;P.Earn(20);const int32 H1=P.LastHeld;P.Earn(20);
+   Check(H1==15&&P.LastHeld==0&&P.Debt()==0,TEXT("LOOP-R1: what of a pay went to supply credit is known (and toasted), and nothing once the credit is cleared"));P.Stop();}
+  // Ward's reply: a jar read at 23:00 is answered at 08:00; NOW says so until it is printed
+  S.WorldClock=Night3+23*3600.;S.DayNumber=3;
+  const bool bNone=S.WardDueRow().IsEmpty();
+  FS47FieldSamples::FSample* J=nullptr;
+  {const int32 Jar=S.Samples.Take(EKind::Soil,ETrace::Ordinary,TEXT("src.x"),TEXT("src.x"),TEXT("the dry wash"),0,0,S.WorldClock,3);S.Samples.BringIn();J=S.Samples.Find(Jar);}
+  FString Words;const bool bRead=J&&S.ReadJar(J->Jar,Words);
+  const FString Row=S.WardDueRow();
+  if(J)J->WardAt=S.WorldClock+9*3600.;
+  Check(bNone&&bRead&&Row==FString::Printf(TEXT("Ward's reply due 08:00: $%d"),WardPay)&&S.WardDueRow().IsEmpty(),TEXT("LOOP-R1: NOW says when Dr. Ward's reply on a jar is due and what it pays, until it comes"));
+  S.Stop();
+ }
+ { // LOOP-R1-20261116: the first shift holds the night only until 19:00; NOW says so from 18:00
+  FS47FreeformSession S(nullptr);S.Begin(nullptr);S.Tutorial=2;S.WorldClock=17*3600.;
+  const bool bQuiet=S.FirstShiftRow().IsEmpty()&&!S.StepFirstShiftDeadline();
+  S.WorldClock=18*3600.+60;const bool bSaid=S.FirstShiftRow()==FirstShiftRowText()&&S.Tasks().ContainsByPredicate([](const FS47Task& T){return T.Text==FirstShiftRowText();});
+  const bool bHeld=!S.StepFirstShiftDeadline()&&S.InTutorial();
+  S.WorldClock=19*3600.;const bool bClosed=S.StepFirstShiftDeadline()&&!S.InTutorial()&&S.HasFinding(TEXT("first-shift"))&&S.FirstShiftRow().IsEmpty()&&!S.StepFirstShiftDeadline();
+  Check(bQuiet&&bSaid&&bHeld&&bClosed,TEXT("LOOP-R1: NOW says the first shift holds tonight's work from 18:00, and at 19:00 it is closed as it stands"));
+  S.Stop();
  }
  { // samples: the ground of a source that happened, once a kind; blood after the taking; the bench, Dr. Ward and her pay
   FS47FreeformSession S(nullptr);S.Begin(nullptr);S.TestLiveRules();
