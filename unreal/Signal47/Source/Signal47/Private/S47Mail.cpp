@@ -141,7 +141,7 @@ const TArray<FS47Mail::FLine>& FS47Mail::Catalog()
   // TOWN-SHOPS-20261114: the special orders (every "kit:" line): instruments and the operator's own field gear, which OPS no longer
   // issues (FS47Openings::ByMail). They ship from the maker, a round later than the rest (SpecialRounds). Room for more: a better
   // tube, a long lens, night film or a trail camera go here as "kit:" lines with their offer in FS47Openings.
-  {TEXT("kit:geiger_tube"),TEXT("Geiger-Muller tube and a meter movement"),25}, // ECON-R3-20261117: the OPS price (S47Openings.cpp)
+  {TEXT("kit:geiger_tube"),TEXT("Geiger-Muller tube and a meter movement"),22}, // ECON-R3-20261117: under the OPS price ($25, S47Openings.cpp): by mail is always cheaper
   {TEXT("kit:film"),TEXT("Fast film and a better lens"),24},
   {TEXT("kit:magnetometer"),TEXT("Survey magnetometer, used, with case"),34},
   {TEXT("kit:field_recorder"),TEXT("Field recorder with a gun microphone"),52},
@@ -1589,7 +1589,7 @@ TArray<FString> FS47Mail::AllText()
  TArray<FString> Out;
  for(const FLine& Line:Catalog())Out.Add(Line.Title);
  for(int32 V=0;V<3;++V)Out.Add(NobodyText(V,TEXT("the windmill on the Baca lease")));
- TMap<FString,int32> Goods;Goods.Add(TEXT("cell"),2);Goods.Add(TEXT("kit:geiger_tube"),1);Out.Add(SlipText(3,Goods,33));
+ TMap<FString,int32> Goods;Goods.Add(TEXT("cell"),2);Goods.Add(TEXT("kit:geiger_tube"),1);Out.Add(SlipText(3,Goods,30));
  Out.Add(TowText(TEXT("THURSDAY, MAY 15"),40,true));Out.Add(TowText(TEXT("THURSDAY, MAY 15"),40,false));
  // What the box, its panel and the list say (the strings above are kept in step with these by hand).
  for(const TCHAR* Line:{TEXT("A rural box on a weathered four-by-four, the galvanizing gone dull and gray, rust in thin lines at the seams, SARO and BOX 19 painted by hand on the side. The door drops on its hinge."),
