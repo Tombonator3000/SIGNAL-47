@@ -74,6 +74,13 @@ bool FS47Rhythm::Parse(const FString& Json,FS47RhythmData& Out,FString& Why)
   {Why=TEXT("tiers: glimpse_from before full_from, in the night, and late_from_night a night");return false;}
  }
  if(!Range(G,TEXT("tick_seconds"),Out.TickMin,Out.TickMax)||Out.TickMin<=0||Out.TickMin>Out.TickMax){Why=TEXT("tick_seconds");return false;}
+ // LOOP-R7B-20261116: optional; absent, the long wait holds all evening (an older override file).
+ if(const auto Ev=S47J::Obj(G,TEXT("tick_evening")))
+ {
+  Out.EveningFromDay=S47J::Int(Ev,TEXT("from_day"),2);Out.EveningFrom=S47J::Num(Ev,TEXT("from"),-1);Out.EveningTo=S47J::Num(Ev,TEXT("to"),-1);Out.EveningTickMax=S47J::Num(Ev,TEXT("max"),-1);
+  if(!(Out.EveningFrom>=12&&Out.EveningFrom<Out.EveningTo&&Out.EveningTo<=24&&Out.EveningTickMax>=Out.TickMin&&Out.EveningTickMax<=Out.TickMax&&Out.EveningFromDay>=1)){Why=TEXT("tick_evening: from before to, in the evening, max between tick_seconds");return false;}
+ }
+ else Out.EveningTickMax=Out.TickMax;
  const auto Rest=S47J::Obj(G,TEXT("rest_after"));
  Out.RestDanger=S47J::Num(Rest,TEXT("danger"),-1);Out.RestOther=S47J::Num(Rest,TEXT("other"),-1);Out.RestTaken=S47J::Num(Rest,TEXT("taken"),-1);
  if(Out.RestDanger<0||Out.RestOther<0||Out.RestTaken<0){Why=TEXT("rest_after");return false;}
@@ -765,7 +772,15 @@ bool FS47Rhythm::SelfTest(TArray<FString>& Lines)
  const auto Chance=[&](const TCHAR* Id){const auto* E=D.Find(Id);return E?E->PerNight:-1.;};
  Check(FMath::IsNearlyEqual(float(Chance(TEXT("door_visit"))),float(FS47DoorVisit::ComeChance),.001f),TEXT("door visit's chance as FS47DoorVisit has it"));
  Check(D.PointOutPerNight==2,TEXT("two pointings-out at the land a night at most, one per source (point_out_cap, FIELD-SOURCES-20261114 trinn 2)"));
- Check(D.TickMin==240&&D.TickMax==420&&D.RestDanger==170&&D.RestOther==45&&D.RestTaken==1800&&D.MinorMin==2&&D.MinorMax==4&&D.InvestMin==0&&D.InvestMax==2&&D.SkyMin==0&&D.SkyMax==1,TEXT("ticks, rest and budgets as the Director has them"));
+ Check(D.TickMin==240&&D.TickMax==420&&D.RestDanger==170&&D.RestOther==45&&D.RestTaken==1800&&D.MinorMin==3&&D.MinorMax==4&&D.InvestMin==0&&D.InvestMax==2&&D.SkyMin==0&&D.SkyMax==1,TEXT("ticks, rest and budgets as the Director has them"));
+ {
+  // LOOP-R7B-20261116: the wait between the Director's ticks, per window: night 1 as before, 21:00-23:30 from night 2 at most 300 s,
+  // after midnight and before 21:00 as before.
+  const auto At=[&](int32 Day,double H){return D.TickMaxAt(Day,(Day-1)*86400.+H*3600.);};
+  Check(At(1,22)==420&&At(2,20.5)==420&&At(2,21)==300&&At(2,23.4)==300&&At(2,23.5)==420&&At(2,25.5)==420&&At(9,22.5)==300,TEXT("tick_evening: 300 s between 21:00 and 23:30 from night 2, 420 s on night 1 and after midnight"));
+  FS47RhythmData Old;Check(Parse(FString(S47RhythmDefaultJson).Replace(TEXT("\"tick_evening\""),TEXT("\"tick_evening_off\"")),Old,Why)&&Old.TickMaxAt(2,22*3600.)==420,TEXT("a file without tick_evening keeps the long wait"));
+  Check(D.MinorMin==3,TEXT("three small things a day at least (the tempo critic, 20:45 to 01:15)"));
+ }
  // Every event a save can name.
  bool bAll=true;FString Missing;
  for(const FString& Id:FS47FreeformDirector::EventIds())if(!D.Find(FName(*Id))){bAll=false;Missing+=Id+TEXT(" ");}

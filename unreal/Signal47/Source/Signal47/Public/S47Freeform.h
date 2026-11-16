@@ -1017,6 +1017,20 @@ public:
  int32 CasesConcluded() const;
  static FString CaseTotalLine(int32 Concluded,int32 Day);
  static bool HorizonsSelfTest(TArray<FString>& Lines);
+ // LOOP-R7B-20261116 (S47FreeformTempo.cpp): night 1 from 02:00 has REST UNTIL MORNING as NOW's next step (after Dale's or the OPS
+ // line that the night is quiet, FS47Happenings' night_over); and OPS's "Wait until <source> is up" from the notebook and the parked
+ // truck, with WaitUntil's own wake and refusals.
+ static constexpr double FirstNightRestHour=26;
+ static bool FirstNightRestAt(double AtClock,bool bTutorial,bool bLive);
+ bool FirstNightRest() const;
+ static const TCHAR* FirstNightRestRow(){return TEXT("REST UNTIL MORNING / The night is quiet from here. Nothing more is due before 08:00.");}
+ static FString FieldWaitWhy(bool bLive,bool bTutorial,bool bDriving,bool bEvent,const FString& RestBlock,bool bHunted,bool bTarget);
+ bool FieldWaitTarget(double& At,FString& Source) const;
+ FString FieldWaitLabel(bool bTruck) const;
+ FString FieldWaitBlock() const;
+ bool WaitFromField(double At,bool bTruck);
+ void OpenFieldWait(bool bTruck);
+ static bool TempoSelfTest(TArray<FString>& Lines);
  // LOOP-R1-20261116: the first shift may not hold the first night: NOW says so from 18:00, and at 19:00 Ward's office closes it as
  // it stands (its job stays on the list as ordinary work). True when it was closed now.
  // LOOP-R3A-20261116: the warning from 16:00 (was 18:00), with the hour it closes

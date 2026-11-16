@@ -29,6 +29,11 @@ DEFINE_LOG_CATEGORY_STATIC(LogS47FirstDay,Log,All);
 //   00:24-00:39  (46-48) at SARO: three clicks from the rack, or an antenna creaking in the yard
 //   00:41        (49)    every dish on remote turns together to the night's line, four degrees up, and the printer runs one line
 //   01:25-02:10  (52-55) in the building: the phone rings three times and stops
+//   02:00-02:30  (55-57) LOOP-R7B-20261116: the night's last word, Dale on the walkie or the OPS line: quiet from here, rest until
+//                        morning (and NOW says REST UNTIL MORNING from 02:00, FS47FreeformSession::FirstNightRest)
+//   03:00-03:30  (59-61) LOOP-R7B-20261116: for whoever stays up after being told: something walks slowly across the roof, or taps
+//                        along the yard fence and stops. Nothing more. (Tom: «spenning og skummelt slår faste regler»; it bends
+//                        "nothing past two", which kept the beats clear of a Story night's 02:20 to 02:40: OneAtATime holds them there.)
 // Before midnight each can be explained away; after it, machinery and sound only (the glimpse tier, nothing alive). Nothing here is a
 // Director event: no budget, no finding, no pointing-out, except the turn's own record.
 namespace S47Hap
@@ -40,6 +45,10 @@ namespace
 {
  FString FdClock(double Clock){FString T=S47Hap::ClockText(Clock);if(T.EndsWith(TEXT(":47")))T=T.LeftChop(2)+TEXT("48");return T;}
  int32 FdIndex(const TCHAR* Id){for(int32 I=0;I<FS47Happenings::UneaseCount();++I)if(FCString::Strcmp(FS47Happenings::UneaseId(I),Id)==0)return I;return -1;}
+ // LOOP-R7B-20261116: the late beats, after the rest of the script's "nothing past two"
+ bool FdLate(const TCHAR* Id){return FCString::Strcmp(Id,TEXT("night_over"))==0||FCString::Strcmp(Id,TEXT("late_stir"))==0;}
+ const TCHAR* const FdNightOver=TEXT("DALE: That's the night, near as I can tell. Nothing due till the morning cards. Go get some sleep.");
+ const TCHAR* const FdNightOverOps=TEXT("OPS / NIGHT LOG: Nothing scheduled before 08:00. The night is quiet from here. REST UNTIL MORNING at OPS.");
  const TCHAR* const FdWhistle=TEXT("Breaker one-nine. Anybody else catch that whistle on the channel just now? Loud as a kettle, and then gone. Must be those big dishes acting up again.");
 }
 
@@ -52,6 +61,8 @@ const TArray<FS47Happenings::FFirstBeat>& FS47Happenings::FirstBeats()
   {TEXT("brakes"),24.4,24.65,false},
   {TEXT("array_turn"),FirstTurnHour,FirstTurnLive,false},
   {TEXT("phone_nobody"),25.42,26.17,false},
+  {TEXT("night_over"),26.,26.5,false}, // LOOP-R7B-20261116
+  {TEXT("late_stir"),27.,27.5,false}, // LOOP-R7B-20261116
  };
  return Table;
 }
@@ -189,6 +200,24 @@ bool FS47Happenings::FirstBeat(const FString& Id)
   S47SmallHints::Play(M,Hint,S47SmallHints::AnchorOf(M,Hint));
   return true;
  }
+ if(Id==TEXT("night_over"))
+ {
+  // LOOP-R7B-20261116: the night's last word. Dale on the walkie when it is in hand on his channel; else the OPS line in the building.
+  if(M->FieldRadio&&M->FieldRadio->HearsDale()&&!M->FieldRadio->DaleSpeaking()&&!M->FieldRadio->Hailing()&&M->FieldRadio->Message(FdNightOver))return true;
+  if(!bInside)return false;
+  Say(FdNightOverOps,0,9);
+  return true;
+ }
+ if(Id==TEXT("late_stir"))
+ {
+  // LOOP-R7B-20261116: for the one who stays up: inside, slow steps across the roof, three and then nothing; outside, the fence.
+  if(!bAtSaro||M->World->bDriving)return false;
+  const TCHAR* Hint=bInside?TEXT("roof_tick"):TEXT("fence_tap");
+  const FVector At=S47SmallHints::AnchorOf(M,Hint);
+  S47SmallHints::Play(M,Hint,At);
+  for(int32 Step=1;Step<3;++Step)FirstDay.Later.Emplace(Paced+4.5*Step+.8*(Step-1),[this,Guard,Hint,At]{if(Guard.IsValid()&&M)S47SmallHints::Play(M,Hint,At);});
+  return true;
+ }
  if(Id==TEXT("phone_nobody"))
  {
   // Half past one: the phone, three rings, and it stops before anyone could get to it. Roof ticks if tonight's unease was the phone.
@@ -258,11 +287,17 @@ bool FS47Happenings::FirstDaySelfTest(TArray<FString>& Lines)
   {
    bOrder&=B.From<B.Until&&B.From>=8.&&B.Until<=32.&&B.From>=Last&&!Seen.Contains(B.Id);Last=B.From;Seen.Add(B.Id);
    // Before midnight only what can be explained away; from midnight to two machinery and sound (no beat here is a body).
-   bTier&=(B.From<24.)==B.bHint&&B.Until<=26.33;
+   bTier&=(B.From<24.)==B.bHint&&(B.Until<=26.33||FdLate(B.Id));
    for(const double H:{B.From,B.Until}){const FString T=S47Hap::ClockText(H*3600.);bClock&=!T.EndsWith(TEXT(":47"))&&T!=TEXT("08:15")&&T!=TEXT("20:15");}
   }
   Check(bOrder&&Seen.Num()==Beats.Num(),TEXT("the script's beats are in order, each once, each window inside night 1"));
-  Check(bTier,TEXT("before midnight only hints; nothing past two, clear of Story's 02:20 to 02:40"));
+  Check(bTier,TEXT("before midnight only hints; nothing past two but the late beats (LOOP-R7B), clear of Story's 02:20 to 02:40"));
+  // LOOP-R7B-20261116: the night's last word once, from 02:00 to 02:30, when NOW starts saying REST UNTIL MORNING; the stir at 03:00
+  int32 Over=0,Stir=0;
+  for(const FFirstBeat& B:Beats){if(FCString::Strcmp(B.Id,TEXT("night_over"))==0&&B.From==FS47FreeformSession::FirstNightRestHour&&B.Until==26.5&&!B.bHint)++Over;if(FCString::Strcmp(B.Id,TEXT("late_stir"))==0&&B.From>=27.&&B.Until<=27.5&&!B.bHint)++Stir;}
+  Check(Over==1&&Stir==1,TEXT("LOOP-R7B the night's last word once on night 1 (02:00 to 02:30, the hour NOW's rest begins), and one late stir 03:00 to 03:30"));
+  Check(S47Hap::Clean(FString(FdNightOver).Mid(6))&&S47Hap::Clean(FdNightOverOps)&&FString(FdNightOver).StartsWith(TEXT("DALE: "))&&FString(FdNightOverOps).Contains(TEXT("REST UNTIL MORNING"))&&!FString(FdNightOver).Contains(TEXT("47")),
+   TEXT("LOOP-R7B the night's last word in plain words, Dale's on his channel, the OPS line with REST UNTIL MORNING"));
   Check(bClock,TEXT("no beat opens or closes at a :47, at 08:15 or 20:15"));
   Check(S47Hap::ClockText(FirstTurnHour*3600.)==TEXT("00:41")&&FirstTurnHour>FirstBurstFrom+FirstBurstSpan&&FirstTurnLive<=FirstBurstUntil&&FirstFoundUntil==42.,
    TEXT("the array turns at 00:41, after the burst's window; live until 01:30, found until 18:00 on day 2"));
