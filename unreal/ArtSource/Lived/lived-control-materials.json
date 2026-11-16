@@ -210,27 +210,6 @@
   ]
  },
  {
-  "name": "M_Lived_Cloth",
-  "textures": {
-   "base_color": "textures/T_Lived_Cloth_BC.png",
-   "roughness": "textures/T_Lived_Cloth_R.png"
-  },
-  "texture_tint_linear": [
-   0.145,
-   0.105,
-   0.065
-  ],
-  "metallic": 0,
-  "specular": 0.45,
-  "roughness": 0.6,
-  "base_color_linear": [
-   1,
-   1,
-   1,
-   1
-  ]
- },
- {
   "name": "M_Lived_CableBlack",
   "base_color_linear": [
    0.016,
