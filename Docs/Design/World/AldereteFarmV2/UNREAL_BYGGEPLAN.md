@@ -4,7 +4,7 @@
 
 **Gjelder** · SIGNAL / 47, Unreal, Alderete Farm i Freeform.
 
-**Sist kontrollert** · 15. november 2026.
+**Sist kontrollert** · 16. november 2026.
 
 [Konsept i skumring](Konsept.png) · [Plantegning med dører, trapper og ruter](Plantegning.png)
 
@@ -42,6 +42,8 @@ To etasjer med stue, spisestue, kjøkken, bryggers og bad nede, og to soverom op
 | D08 / D09 | Plan 02, y 5,80, x 2,80–3,85 og 8,25–9,40 | Gang ↔ hvert soverom. Bladene åpner inn mot romveggen. |
 
 I begge veggene mot gangen nede, `x=5.20 og 6.80`, lages frie åpninger ved `y=1.80–3.00 og 5.85–6.85`. De forbinder stue, spise, bryggers og kjøkken med gangen. For dørbladene over brukes eksisterende hengselretning der eksisterende dør beholdes. Nye hengselsider finsettes i blokkmodellen og låses etter at åpent blad, håndtak og kollisjon er prøvd fra begge sider.
+
+Vinduene står der Tripo-skallet har malte vinduer, i plan med dem (16. november). Ekte åpninger 0,90 m brede: plan 01 front stue og spisestue, vest stue, bak bad og kjøkken over benken; plan 02 front soverom 1 (sikt mot låvedøra) og soverom 2 (mot tunet), øst soverom 2, vest gang og trapperom, bak repos og to i gangen. To blinde med lukket persienne: vest nede ved T1 og front oppe ved skilleveggen. Mål og navn står i [plan.py](../../../../unreal/Signal47/Tools/alderetev2/plan.py) `WINDOWS`. Glasset holder gangeren, men ikke siktstråler.
 
 ## Undersøkelse, sniking og flukt
 
