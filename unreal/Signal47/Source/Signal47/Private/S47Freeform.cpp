@@ -2717,7 +2717,8 @@ void FS47FreeformSession::PhotoPickSheet()
 }
 void FS47FreeformSession::OpenTracking()
 {
- if(!RequirePower()||!M||!M->UI||!M->Web||!CurrentJob())return;
+ if(!RequirePower()||!M||!M->UI||!M->Web)return;
+ if(!CurrentJob()){if(SaroKnows&&SaroKnows->PlotOpen())OpenBearingPlot();return;} // LOOP-R5A-20261117: the plot needs no job
  const auto P=EffectiveProfile(*CurrentJob());const FString Name=FS47Observing::Runs()[CurrentJob()->Source].Source;
  auto ArrayAzEl=[this]{double Az=0,El=0;int32 N=0;for(int32 I=0;I<M->Web->DishCount();++I)if(M->Web->DishRemoteAvailable(I)){Az+=M->Web->DishAz(I);El+=M->Web->DishEl(I);++N;}return N?FVector2D(Az/N,El/N):FVector2D(0,0);};
  auto Source=T::Panel(TEXT("SOURCE"),S47Kit::Col({T::Value(TEXT("TARGET"),Name,true),T::Value(TEXT("FREQ"),FString::Printf(TEXT("%.3f MHz"),P.F)),
@@ -2736,6 +2737,7 @@ void FS47FreeformSession::OpenTracking()
   T::Text(TAttribute<FString>::CreateLambda([this]{AimAzEl();return FString::Printf(TEXT("YELLOW MARKER AZ %.1f° EL %.1f°\n%s"),Aim.X,Aim.Y,AimOnTarget()?TEXT("ON THE SOURCE"):TEXT("DRAG IT ONTO THE SOURCE'S AZ / EL"));}),TAttribute<int32>(0)),
   T::Big(FString(TEXT("POINT ARRAY")),[this]{if(PointSelected())M->UI->Close();},1,TAttribute<bool>::CreateLambda([this]{AimAzEl();const auto* J=CurrentJob();return J&&J->Stage<=EJobStage::Pointed&&AimOnTarget()&&!EveningGated(*J);}),
    TAttribute<FString>::CreateLambda([this]{AimAzEl();return PointWhy();}))}; // WHY-GREY-20261115
+ if(SaroKnows&&SaroKnows->PlotOpen())Right.Add(T::Button(TEXT("PLOT A BEARING FROM STATION"),[this]{OpenBearingPlot();})); // LOOP-R5A-20261117
  // ANSWER-20261108: any point of the sky, off schedule, held until the array is pointed elsewhere.
  Right.Add(T::Button(TEXT("HOLD THE ARRAY HERE / OFF SCHEDULE"),[this]{AimAzEl();if(SkyAnswer&&SkyAnswer->Hold(Aim.X,Aim.Y))M->UI->Close();},false,TAttribute<bool>::CreateLambda([this]{AimAzEl();const auto* J=CurrentJob();return SkyAnswer.IsValid()&&!AimOnTarget()&&Aim.Y>=FS47Answer::MinEl&&!(J&&J->Stage==EJobStage::Integrating);})));
  if(CurrentJob()->Phenomenon==TEXT("wrong_source")&&CurrentJob()->Stage==EJobStage::Recorded)
@@ -2747,6 +2749,20 @@ void FS47FreeformSession::OpenTracking()
  Rows.Add(T::Columns({{.28f,S47Kit::Col({Source,Cal})},{.46f,Plot},{.26f,S47Kit::Col(Right)}},12));
  Rows.Add(T::Small(TEXT("Watch the actual dishes through the window. Up to three isolated antennas permit slower acquisition (24/27: 79% rate); fewer than 24 block array measurements until repaired.")));
  OpenTerminal(2,TEXT("TRACKING / ARRAY CONTROL"),S47Kit::Col(Rows),true);
+}
+// LOOP-R5A-20261117 (paper test: «oppdagelsen gjøres for spilleren»): April's figure is the player's to plot. The dial is its own,
+// 0 to 359 (the array's plot stops at 180), in the same 5-degree steps; within 5 of the file's figure the circle is pencilled, once.
+void FS47FreeformSession::OpenBearingPlot()
+{
+ if(!RequirePower()||!M||!M->UI||!SaroKnows||!SaroKnows->PlotOpen())return;
+ auto Turn=[this](double By){return [this,By]{if(SaroKnows)SaroKnows->TurnDial(By);};};
+ TArray<S47Kit::FW> Rows;
+ Rows.Add(T::Small(TEXT("A bearing from the station, pencilled across the land map. Set the azimuth, then plot it.")));
+ Rows.Add(T::Value(TEXT("FROM"),FString(TEXT("SARO"))));
+ Rows.Add(T::Value(TEXT("AZ"),TAttribute<FString>::CreateLambda([this]{return SaroKnows?FString::Printf(TEXT("%03.0f°"),FS47Places::Whole(SaroKnows->Dial())):FString();}),true));
+ Rows.Add(T::Columns({{1.f,T::Button(TEXT("AZ -45"),Turn(-45))},{1.f,T::Button(TEXT("AZ -5"),Turn(-5))},{1.f,T::Button(TEXT("AZ +5"),Turn(5))},{1.f,T::Button(TEXT("AZ +45"),Turn(45))}},6));
+ Rows.Add(T::Big(FString(TEXT("PLOT THE BEARING")),[this]{if(SaroKnows&&SaroKnows->PlotBearing()&&M&&M->UI)M->UI->Close();},1));
+ OpenTerminal(2,TEXT("TRACKING / PLOT A BEARING FROM STATION"),S47Kit::Col(Rows),true);
 }
 void FS47FreeformSession::StartDriveCheck()
 {
@@ -5814,6 +5830,7 @@ TArray<FS47Task> FS47FreeformSession::Tasks()const
  if(Director){const FString Reported=Director->ReportedLine();if(!Reported.IsEmpty())Result.Add({Reported,Director->ReportDone()});} // PT-FEEDER-20261109
  if(Director){const FString Watch=Director->EveningLightsLine();if(!Watch.IsEmpty())Result.Add({Watch,false});} // D45-20261110: the first evening's appointment
  if(Places)for(const TPair<FString,bool>& Slip:Places->SlipRows(Clock()))Result.Add({Slip.Key,Slip.Value}); // D45-20261110: the slip's circle to look at, ticked once stood in
+ if(SaroKnows){const FString Plot=SaroKnows->TaskLine();if(!Plot.IsEmpty())Result.Add({Plot,false});} // LOOP-R5A-20261117: April's figure, not plotted yet
  if(Happenings){bool bDone=false;const FString Burst=Happenings->BurstRow(Clock(),bDone);if(!Burst.IsEmpty())Result.Add({Burst,bDone});} // BURST-FOLLOW-20261115: the burst's place, until noon
  {const FString Ward=WardDueRow();if(!Ward.IsEmpty())Result.Add({Ward,false});} // LOOP-R1-20261116: a jar read, its pay at 08:00
  if(Balloon){const FString Sonde=Balloon->TaskLine();if(!Sonde.IsEmpty())Result.Add({Sonde,false});} // D48-20261110: the balloon's instrument box and what to do with it
