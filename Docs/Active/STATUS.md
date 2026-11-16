@@ -4,7 +4,18 @@
 
 Dette er den samlede statusinngangen. [TODO](TODO.md) fører åpne oppgaver; [DECISIONS](DECISIONS.md) fører beslutningene som styrer dem. Leveringsrapporter og testbevis dokumenterer et bestemt bygg, ikke automatisk dagens installasjon eller alle senere feil.
 
-## Installert 15. november kl. 21:05 (d75): versjon 0.9.75, `18cc40c4` på `claude/freeform-20261112`
+## Installert 16. november kl. 06:38 (d76): versjon 0.9.76, `67630fee` på `claude/freeform-20261112`
+
+Pakket, røyktestet og installert (delivery.py ALL PASS). Nattskiftet 15.–16. november; hver gruppe gjennom flettemanuset. Ikke spilt av Tom.
+
+- **«Signalet ved Alderete»:** første planlagte oppdrag, aktivt første natt i vanlig spill, på et lite rammeverk for planlagte stedsscenarier i Freeform Director (faser, scener, bevis, én kreditt per foto, venter på andre hendelser). Oppdragsprøven 30/30 med og uten `-S47FarmV2`. Plassholdere: notatkort, støvflekk, CB-mumling som stemme, tunge fottrinn på taket.
+- **Alderete Farm V2** (bak `-S47FarmV2`): ruteprøven 19/19 (alle ruter begge veier, D01 og T1 sperret, huking, trapper, lasting i plan 02, bilen). Rommene er ikke innredet.
+- **Mesa Diner V2** (bak `-S47DinerV2`): innredet etter Toms målbilder (himling, skolelamper, turkis flis, disk med krakker, kaffetrakter, kasse, båser, menytavle), fasade med rød gesims og turkis stripe; gjennomgangen `-S47MesaDinerAudit` består.
+- **Gange:** et gangsteg regnes over høyst 0,1 s, så spilleren hopper ikke når spillet hakker.
+- **Kontrollrommet:** innredningen importert på nytt (utskriften på gulvet).
+- **Kjent:** blind spilltest-agent kom ikke forbi tittelskjermen (vinduet mistet fokus).
+
+## Tidligere: installert 15. november kl. 21:05 (d75): versjon 0.9.75, `18cc40c4` på `claude/freeform-20261112`
 
 Pakket, røyktestet som kandidat og installert (delivery.py: freeze, package, test, install ALL PASS). Hver gruppe av grener gikk gjennom flettemanuset (bygg, selvtest, mottaker, bevis, regresjon). Ikke spilt av Tom; musikken er ikke hørt i spillet.
 
