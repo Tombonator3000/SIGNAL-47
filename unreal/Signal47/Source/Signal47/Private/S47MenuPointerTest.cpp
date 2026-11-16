@@ -1786,6 +1786,7 @@ namespace
    Elapsed+=Dt;
    if(!Main.IsValid()) return Fail(TEXT("main disappeared"));
    auto* M=Main.Get();
+   if(!PauseQuit.IsEmpty()&&Elapsed>120)return Fail(TEXT("pause -> title -> QUIT did not finish in 120 s")); // own time limit: FAIL instead of a hang
    if(Stage==720)return S47ReliefProbe::Step(M,Dt);
    if(Stage==730)return S47FloodProbe::Step(M,Dt);
    if(Elapsed-StageAt>45) return Fail(TEXT("menu click did not reach its expected next screen"));
@@ -3099,10 +3100,13 @@ namespace
 
 void S47MenuPointerTest::Start(US47Main* Main)
 {
- if(!FParse::Param(FCommandLine::Get(),TEXT("S47MenuPointerTest"))) return;
+ // -S47MenuPointerPauseQuit=... alone starts its run (the merge gate passes only -S47Title and this flag; before, nothing ran and it hung)
+ FString PauseQuitFlag;
+ FParse::Value(FCommandLine::Get(),TEXT("S47MenuPointerPauseQuit="),PauseQuitFlag);
+ if(!FParse::Param(FCommandLine::Get(),TEXT("S47MenuPointerTest"))&&PauseQuitFlag.IsEmpty()) return;
  FString User;
  FParse::Value(FCommandLine::Get(),TEXT("UserDir="),User);
- if(!User.StartsWith(TEXT("/tmp/S47-menu-pointer-")) || !FParse::Param(FCommandLine::Get(),TEXT("S47Title")))
+ if(!(User.StartsWith(TEXT("/tmp/S47-menu-pointer-"))||User.StartsWith(TEXT("/tmp/s47-mergegate-"))) || !FParse::Param(FCommandLine::Get(),TEXT("S47Title")))
  {
   UE_LOG(LogTemp,Error,TEXT("S47: menu pointer FAIL: requires -S47Title and isolated /tmp/S47-menu-pointer-* UserDir"));
   FPlatformMisc::RequestExitWithStatus(false,1);
