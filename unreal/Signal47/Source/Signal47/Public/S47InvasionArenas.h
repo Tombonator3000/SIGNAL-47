@@ -122,6 +122,12 @@ namespace S47InvasionArenas
  SIGNAL47_API bool Travel(US47Main* M, int32 Arena);
  // After the round: back to the area and the place they were taken from, when they were taken.
  SIGNAL47_API void Return(US47Main* M);
+ // TAFOYA-WALK-20261116: the arena's start, pure: in a walk area with open land (saro, diner; never the drive leg road), within
+ // it, clear of the stand-in generator and the lamps. Why says what is wrong.
+ SIGNAL47_API bool StartOnFoot(const FArenaDef& A, FString& Why);
+ // Live, as a round begins: the player on walkable ground with steps open round them, not held (MoveScale, under a table).
+ // Logs "start check ok" or a Warning "start check FAIL: ...".
+ SIGNAL47_API bool StartCheck(US47Main* M, int32 Arena);
 
  SIGNAL47_API TArray<FString> Words();
  SIGNAL47_API bool SelfTest(TArray<FString>& Lines);

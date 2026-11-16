@@ -2,7 +2,9 @@
 #include "S47DevEvents.h"
 #include "S47DevFreeform.h"
 #include "S47Dossier.h"
+#include "S47Geo.h"
 #include "S47Main.h"
+#include "S47OpenLand.h"
 #include "S47StrikeField.h"
 #include "S47UI.h"
 #include "S47Walker.h"
@@ -102,7 +104,10 @@ const TArray<S47InvasionArenas::FArenaDef>& S47InvasionArenas::All()
   }
   // Tafoya Flat (S47StrikeField): open sagebrush, two lamps at the post (on its power); the lightning comes down in the fight.
   {
-   FArenaDef A; A.Id = TEXT("tafoya"); A.Label = TEXT("TAFOYA FLAT"); A.Area = TEXT("road");
+   // TAFOYA-WALK-20261116 (Tom, d81: "får ikke beveget seg på Tafoya Flat"): the walk is the diner's area, as for Caliche. "road" is
+   // the drive leg: it has no open land on foot (US47World::MakeLands has none for it) and no zones out here, so the walker stood
+   // fast at the start (jumps went, every step was clipped back). The road's terms are the same (world x = road x + 8000).
+   FArenaDef A; A.Id = TEXT("tafoya"); A.Label = TEXT("TAFOYA FLAT"); A.Area = TEXT("diner");
    A.RoadX = S47StrikeField::CX; A.RoadZ = S47StrikeField::CZ;
    A.X = S47StrikeField::CX + S47InvasionArenasLocal::RoadOriginX; A.Z = S47StrikeField::CZ; A.Yaw = UE_DOUBLE_PI * .5;
    A.Gates = { {EEdge::North, 0, -34, TEXT("through the brush")}, {EEdge::East, 34, 0, TEXT("past the gate post")},
@@ -371,6 +376,47 @@ int32 S47InvasionArenas::DayOfChapter(const FString& Chapter)
  return I > At + 4 ? N : 0;
 }
 
+// ---------- the start on foot (TAFOYA-WALK-20261116) ----------
+
+bool S47InvasionArenas::StartOnFoot(const FArenaDef& A, FString& Why)
+{
+ const double X = A.X + A.StartDX, Z = A.Z + A.StartDZ, R = .27 + .05; // (AS47Walker::Radius, and a little)
+ const FString Area = A.Area;
+ // the areas with open land on foot (US47World::MakeLands: saro, diner; never the drive leg "road"), the start within it
+ bool bLand = false;
+ if (Area == TEXT("saro")) bLand = S47OpenLand::InSaroCore(X + S47Geo::SARO_IN_ROAD.X, Z + S47Geo::SARO_IN_ROAD.Z, S47OpenLand::HandOverM + 4);
+ else if (Area == TEXT("diner")) bLand = S47OpenLand::InRim(X - S47InvasionArenasLocal::RoadOriginX, Z, 1);
+ else { Why = FString::Printf(TEXT("%s: area %s has no open land on foot"), A.Id, *Area); return false; }
+ if (!bLand) { Why = FString::Printf(TEXT("%s: the start %.1f %.1f lies outside %s's open land"), A.Id, X, Z, *Area); return false; }
+ // and clear of what the round puts down there: the stand-in generator (1.3 by 0.9 m at the post), a lamp's foot
+ if (A.bPost && !A.bSaroPower && FMath::Abs(X - (A.X + A.PostDX)) < .65 + R && FMath::Abs(Z - (A.Z + A.PostDZ)) < .45 + R)
+ { Why = FString::Printf(TEXT("%s: the start stands in the generator"), A.Id); return false; }
+ for (const FLamp& L : A.Lamps) if (FVector2D(X - (A.X + L.DX), Z - (A.Z + L.DZ)).Size() < R)
+ { Why = FString::Printf(TEXT("%s: the start stands under a lamp's foot"), A.Id); return false; }
+ return true;
+}
+
+bool S47InvasionArenas::StartCheck(US47Main* M, int32 Arena)
+{
+ // live, as the round begins: the player where the arena wants them, on ground they can walk off in every direction, not held
+ AS47Walker* W = M ? M->Player.Get() : nullptr;
+ if (!W || !M->Web) return false;
+ const FArenaDef& A = At(Arena);
+ TArray<FString> Bad;
+ if (M->Web->Area() != A.Area && M->Web->Area() != TEXT("saro")) Bad.Add(FString::Printf(TEXT("in %s, not %s"), *M->Web->Area(), A.Area));
+ if (!W->Walkable(W->Pos.X, W->Pos.Z)) Bad.Add(TEXT("the start is not walkable"));
+ int32 Ways = 0;
+ for (const FVector2D& D : { FVector2D(.6, 0), FVector2D(-.6, 0), FVector2D(0, .6), FVector2D(0, -.6) }) Ways += W->Walkable(W->Pos.X + D.X, W->Pos.Z + D.Y);
+ if (Ways < 2) Bad.Add(FString::Printf(TEXT("%d of 4 steps off the start walkable"), Ways));
+ if (W->MoveScale < .05) Bad.Add(FString::Printf(TEXT("held (MoveScale %.2f)"), W->MoveScale));
+ if (W->bHideLock) Bad.Add(TEXT("held under a table"));
+ if (!FMath::IsFinite(W->FloorY)) Bad.Add(TEXT("no floor"));
+ const bool bOk = Bad.IsEmpty();
+ if (bOk) { UE_LOG(LogS47InvasionArenas, Display, TEXT("S47: INVASION: start check ok at %s (%.1f %.1f, %s, %d of 4 steps open)"), A.Label, W->Pos.X, W->Pos.Z, *M->Web->Area(), Ways); }
+ else { UE_LOG(LogS47InvasionArenas, Warning, TEXT("S47: INVASION: start check FAIL at %s (%.1f %.1f, %s): %s"), A.Label, W->Pos.X, W->Pos.Z, *M->Web->Area(), *FString::Join(Bad, TEXT("; "))); }
+ return bOk;
+}
+
 // ---------- the way there and back ----------
 
 bool S47InvasionArenas::AreaOk(const FString& Area, int32 Arena)
@@ -463,7 +509,7 @@ bool S47InvasionArenas::SelfTest(TArray<FString>& Lines)
   int32 Strikes = 0; for (const FArenaDef& D : A) Strikes += D.bStrikes;
   bool bIn = S47StrikeField::InField(T.RoadX, T.RoadZ);
   for (const FGate& G : T.Gates) bIn &= S47StrikeField::InField(T.RoadX + G.DX, T.RoadZ + G.DZ);
-  Check(bIn && Strikes == 1 && T.bStrikes && FString(T.Area) == TEXT("road") && FMath::IsNearlyEqual(T.X - T.RoadX, 8000.), TEXT("Tafoya Flat lies in the strike field, its ways in too, and only there does lightning come down in the fight"));
+  Check(bIn && Strikes == 1 && T.bStrikes && FString(T.Area) == TEXT("diner") && FMath::IsNearlyEqual(T.X - T.RoadX, 8000.), TEXT("Tafoya Flat lies in the strike field, its ways in too, and only there does lightning come down in the fight"));
  }
  // the waves' edges: in turn, never the same twice running, every edge of the arena used
  {
@@ -527,6 +573,15 @@ bool S47InvasionArenas::SelfTest(TArray<FString>& Lines)
   TEXT("INVASION stays open; the rule that can be turned on later opens it once a Freeform night has reached day 7"));
  Check(AreaOk(TEXT("saro"), IndexOf(TEXT("caliche"))) && AreaOk(TEXT("diner"), IndexOf(TEXT("caliche"))) && !AreaOk(TEXT("diner"), 0) && !AreaOk(TEXT("road"), IndexOf(TEXT("alderete"))),
   TEXT("a round may begin at SARO or in the arena's own area"));
+ // TAFOYA-WALK-20261116: every arena's start is in an area one walks on foot, within its open land, clear of the generator and lamps
+ {
+  TArray<FString> Why;
+  for (const FArenaDef& D : A) { FString W; if (!StartOnFoot(D, W)) Why.Add(W); }
+  FArenaDef Road = At(IndexOf(TEXT("tafoya"))); Road.Area = TEXT("road");
+  FArenaDef InGen = At(IndexOf(TEXT("caliche"))); InGen.StartDX = InGen.PostDX + .3; InGen.StartDZ = InGen.PostDZ;
+  FString W1, W2;
+  Check(Why.IsEmpty() && !StartOnFoot(Road, W1) && !StartOnFoot(InGen, W2), FString(TEXT("each arena's start stands on open land of a walk area (never the drive leg road, Tafoya d81), clear of the generator and the lamps")) + (Why.IsEmpty() ? FString() : TEXT(": ") + FString::Join(Why, TEXT("; "))));
+ }
  const FString Bad = S47Dossier::LintWords(Words());
  Check(Bad.IsEmpty(), FString(TEXT("the arenas' words pass the word check")) + (Bad.IsEmpty() ? FString() : TEXT(": ") + Bad));
  return bOk;
