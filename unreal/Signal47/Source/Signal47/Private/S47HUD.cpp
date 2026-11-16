@@ -233,6 +233,7 @@
 #include "S47MissionAlderete.h"
 #include "S47FxPass.h"
 #include "S47StrikeField.h"
+#include "S47Unlocks.h"
 
 DEFINE_LOG_CATEGORY_STATIC(LogS47HUD, Log, All);
 
@@ -322,6 +323,7 @@ void AS47HUD::Start()
 		bOk &= FS47EastWing::SelfTest(Lines);
 		bOk &= FS47FreeformDirector::SelfTest(Lines);
 		bOk &= S47Mission::SelfTest(Lines) & FS47Missions::SelfTest(Lines); // MISSION-ALDERETE-20261115: the planned scenes' frame and its first mission
+		bOk &= S47Unlocks::SelfTest(Lines); // INVASION-UNLOCK-20261116
 		bOk &= FS47CaseFieldTests::SelfTest(Lines);
 		bOk &= FS47HighwayUfo::SelfTest(Lines);
 		bOk &= FS47FreeformWorld::SelfTest(Lines);
