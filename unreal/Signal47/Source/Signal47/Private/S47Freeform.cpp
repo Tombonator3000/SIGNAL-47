@@ -66,6 +66,8 @@
 #include "CoreGlobals.h"
 #include "UObject/GarbageCollection.h"
 #include "S47FreeformDirector.h"
+#include "S47MissionAlderete.h"
+#include "S47FirstOut.h"
 #include "S47FreeformWorld.h"
 #include "S47FieldRadio.h"
 #include "S47HudGauges.h"
@@ -5827,6 +5829,7 @@ TArray<FS47Task> FS47FreeformSession::Tasks()const
  FString TonightWhat; // LOOP-R3A-20261116: the row TONIGHT names is not said again under it
  {const FString Tonight=TonightRow(&TonightWhat);if(!Tonight.IsEmpty())Result.Add({Tonight,false});} // LOOP-R2A-20261116: tonight's one goal, the cards below
  {const FString Shift=FirstShiftRow();if(!Shift.IsEmpty())Result.Add({Shift,false});} // LOOP-R1-20261116: from 16:00 the first shift holds the night
+ if(Director&&Director->Mission()&&Director->Mission()->FirstOut())for(const TPair<FString,bool>& Row:Director->Mission()->FirstOut()->Rows())Result.Add({Row.Key,Row.Value}); // LOOP-R6B-20261116: BEFORE YOU GO OUT, ticked as done
  const auto Again=[&TonightWhat](const FString& Row){return !TonightWhat.IsEmpty()&&Row==TonightWhat;};
  if(Director)for(const TPair<FString,bool>& Row:Director->MissionRows())if(!Again(Row.Key))Result.Add({Row.Key,Row.Value}); // MISSION-ALDERETE-20261115: the planned mission's row (Tom: what sends the player out is on NOW)
  if(Director){const FString Reported=Director->ReportedLine();if(!Reported.IsEmpty())Result.Add({Reported,Director->ReportDone()});} // PT-FEEDER-20261109

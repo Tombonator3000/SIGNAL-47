@@ -8,6 +8,7 @@ class UStaticMeshComponent;
 class FS47FarmScares;
 class FS47MissionMine;
 class FS47MissionRock;
+class FS47FirstOut;
 struct FS47AlbumShot;
 
 // MISSION-ALDERETE-20261115 (→ M1, M3, M7): «Signalet ved Alderete», the first planned mission of the first Freeform night, on the frame in
@@ -85,7 +86,24 @@ public:
  // MISSION-SAUCER-20261116 (S47MissionRock.h): the third, opened by the mine's report and the magnetometer; saved here as "rock".
  FS47MissionRock* Rock() const{return Saucer.Get();}
  // Another mission is open (Alderete's phase or the mine's set and not done): the third waits (pure).
- static bool OtherThanSaucerOpen(const FString& AldPhase,const FString& MinePhase){return (!AldPhase.IsEmpty()&&AldPhase!=TEXT("done"))||(!MinePhase.IsEmpty()&&MinePhase!=TEXT("done"));}
+ // LOOP-R6B-20261116 (sekvenstest 2): Alderete's retry (waiting for the next night's measurement) counts as closed here, so a barn that
+ // never gives a photograph does not hold Saucer Rock back for good; Alderete's barn mark still wins over the others' (Mark).
+ static bool OtherThanSaucerOpen(const FString& AldPhase,const FString& MinePhase){return (!AldPhase.IsEmpty()&&AldPhase!=TEXT("done")&&AldPhase!=TEXT("retry"))||(!MinePhase.IsEmpty()&&MinePhase!=TEXT("done"));}
+ // LOOP-R6B-20261116 (sekvenstest 1): the kept photograph gives way to a new frame when it is fogged or no longer an original (gone
+ // from the album, no print). Registers E in S (as FS47MissionState::Note, but replacing a dead "photo"); true when E is now the photo.
+ static bool KeepPhoto(FS47MissionState& S,const FS47MissionEvidence& E,bool bHadUsable);
+ // The album shot is an original the report can rest on: there, not lost, not fogged.
+ bool PhotoUsable(const FString& ShotId) const;
+ // What the report files now (pure): 0 nothing, 1 provisional (to retry), 2 full, 3 closed as filed provisional (RetryNights spent).
+ // Level: what the evidence is worth (2 an original, 1 the farm only); Had: the report already filed. In "report" a second
+ // provisional moves it on again (it never waits there for ever); in "barn" and "retry" only something better is filed.
+ static int32 FileAs(const FString& Phase,int32 Level,int32 Had,int32 Retries);
+ static constexpr int32 RetryNights=2;
+ // After RetryNights nights' measurements with no original, the night after the last one closes it as filed provisional (pure).
+ static bool CloseProvisional(const FS47MissionState& S,int32 Night);
+ // LOOP-R6B-20261116 (sekvenstest 9): the first afternoon's BEFORE YOU GO OUT rows and the first-time lines (S47FirstOut.h), saved
+ // here as "firstOut".
+ FS47FirstOut* FirstOut() const{return Before.Get();}
  // FARM-HORROR-20261116 (Tom, d76: «gått inn og ut av låven flere ganger, men ingenting skjedde»): the barn's light seen from inside
  // (the farm's barn_in scene): while the mission sends the player there, it counts as the barn's series seen tonight (to the report).
  void BarnInside();
@@ -120,6 +138,8 @@ private:
  TUniquePtr<FS47FarmScares> Scares;
  TUniquePtr<FS47MissionMine> Esperanza; // MISSION-ESPERANZA-20261116
  TUniquePtr<FS47MissionRock> Saucer; // MISSION-SAUCER-20261116
+ TUniquePtr<FS47FirstOut> Before; // LOOP-R6B-20261116
+ void CloseAsProvisional(int32 Night); // LOOP-R6B-20261116
  // FARM-HORROR-20261116: the barn's series also from close by, any side (within NearBarnM with a clear line to one of its lights,
  // a few seconds), and a thought toward the fence or the side opening when the player stands at the barn and nothing comes.
  double NearBarnFor=0,BarnHintFor=0,FarmHintFor=0;
