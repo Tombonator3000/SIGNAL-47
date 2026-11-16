@@ -124,6 +124,9 @@ public:
  bool OtherDramatic() const;
  TArray<TPair<FString,bool>> MissionRows() const;
  bool MissionMark(double& OutX,double& OutZ,FString& OutText) const;
+ // MISSION-CIRCLE-20261116: the first bearing followed up by the mission's second fix, and the farm's circle (FS47Missions).
+ bool MissionFollowed(const FString& Target,double BearingClock) const;
+ bool MissionCircle(double& OutX,double& OutZ,double& OutR,FString& OutLabel,bool& bOutChecked) const;
  void MissionExposure(bool bOn);
  explicit FS47FreeformDirector(US47Main* Main);
  ~FS47FreeformDirector();
