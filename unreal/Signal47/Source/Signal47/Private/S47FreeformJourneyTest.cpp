@@ -106,7 +106,7 @@ void FS47FreeformJourneyTest::Step(double Dt)
  if(Stage==2)
  {
   if(M->World->bBusy||Age-At<.5)return;
-  if(!Check(W.Purchase(TEXT("donor"))&&W.ParcelStage()==1&&F.Budget()==105,TEXT("real donor purchase charges once and leaves a physical parcel")))return;
+  if(!Check(W.Purchase(TEXT("donor"))&&W.ParcelStage()==1&&F.Budget()==FS47FreeformSession::StartCash-15,TEXT("real donor purchase charges once and leaves a physical parcel")))return;
   const FVector P=W.InteractionPoint(TEXT("ff:parcel"));
   const FVector D=P-FVector(M->Player->Pos.X,M->Player->FloorY+M->Player->Eye,M->Player->Pos.Z);
   M->Player->Yaw=FMath::Atan2(-D.X,-D.Z);M->Player->Pitch=FMath::Atan2(D.Y,FVector2D(D.X,D.Z).Size());Go(200);return;
@@ -230,13 +230,13 @@ void FS47FreeformJourneyTest::Step(double Dt)
   if(!Check(F.ServiceFeedbackCount()==1,TEXT("one local relay response follows the actual completed service test")))return;
   const FVector P=S47Three::ToThree(M->Web->PropLocation(TEXT("crtLeft")));M->Player->Place(P.X,P.Z+1.1,0); // D45-20261110: signed off on the array PC
   if(!Check(F.CompleteServiceGuide()&&F.HasFinding(TEXT("service-work-order")),TEXT("the physical array PC verifies and signs off actual service")))return;
-  const int32 Count=F.FindingCount();if(!Check(!F.CompleteServiceGuide()&&F.FindingCount()==Count&&F.Budget()==105,TEXT("repeat archive cannot duplicate record or payment")))return;
+  const int32 Count=F.FindingCount();if(!Check(!F.CompleteServiceGuide()&&F.FindingCount()==Count&&F.Budget()==FS47FreeformSession::StartCash-15,TEXT("repeat archive cannot duplicate record or payment")))return;
   if(!Restore(TEXT("legacy-v1-without-guide"),true))return;Go(11);return;
  }
  if(Stage==11)
  {
   if(Age-At<.5)return;F.Director->Stop();
-  if(!Check(F.ServiceObjective().IsEmpty()&&!F.CompleteServiceGuide()&&F.Budget()==105&&F.HasFinding(TEXT("service-work-order")),TEXT("older v1 without guide fields loads safely and retains original archive")))return;
+  if(!Check(F.ServiceObjective().IsEmpty()&&!F.CompleteServiceGuide()&&F.Budget()==FS47FreeformSession::StartCash-15&&F.HasFinding(TEXT("service-work-order")),TEXT("older v1 without guide fields loads safely and retains original archive")))return;
   if(!Check(F.ServiceFeedbackCount()==0&&F.CommandFeedbackCount()==0&&!F.MotorFeedbackActive(),TEXT("Continue rebaselines equipment feedback without replaying completed service")))return;
   M->UI->Close(true);
   if(!Check(F.SelectJob(0)&&F.PointSelected()&&F.CommandFeedbackCount()==1,TEXT("accepted fresh tracking command gives one relay response")))return;Go(110);return;

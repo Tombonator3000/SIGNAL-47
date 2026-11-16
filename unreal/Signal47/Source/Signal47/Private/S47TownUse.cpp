@@ -631,7 +631,7 @@ FString FS47TownUse::TipRows(TArray<TSharedRef<SWidget>>& Rows, bool bPhone)
 	else if (Can.IsEmpty()) Rows.Add(S47Kit::Small(TEXT("Nothing to tell him yet: a place you have been out to, or one where you saw something go on in the last few nights.")));
 	else
 	{
-		Rows.Add(S47Kit::Small(FString::Printf(TEXT("He reads it on 1420 in his own time, and the county calls back about it. Listen in the truck (R in the cab). The station pays $%d for a tip it reads, while this week's field allowance lasts."), FS47RadioTips::TipPay)));
+		Rows.Add(S47Kit::Small(FString::Printf(TEXT("He reads it on 1420 in his own time, and the county calls back about it. Listen in the truck (R in the cab). The station pays $%d for a tip it reads, out of the day's $%d of small change."), FS47RadioTips::TipPay, int32(FS47FreeformSession::OddCap))));
 		for (int32 I = 0; I < FMath::Min(Can.Num(), 8); ++I)
 		{
 			const FString Id = Can[I].Key, Title = Can[I].Value;
@@ -761,13 +761,14 @@ bool FS47TownUse::SellCopy(const FString& PhotoId)
 	if (Pay <= 0) return false;
 	// He has copies made off it at the drugstore in Socorro: the player keeps the print, the field record keeps its photograph.
 	SoldPrints.Add(PhotoId); ++SoldToday;
-	// M7 (Tom, 9 November): inside the week's cap on side money; past it he still takes the copy, for the window, and pays nothing
-	const int32 Paid = F.EarnSide(Pay, TEXT("souvenir copy"));
+	// ECON-R3-20261117 (foreløpig): small change, outside the field allowance, at most FS47FreeformSession::OddCap a day with the tips;
+	// past it he still takes the copy, for the window, and pays nothing
+	const int32 Paid = F.EarnOdd(Pay, TEXT("souvenir copy"));
 	if (Shot->bOdd || Shot->HasSeenTarget()) Note(TEXT("sold_odd"));
 	UE_LOG(LogS47TownUse, Display, TEXT("S47: town: a copy of print %s sold for $%d (%s)"), *PhotoId, Pay, *Why);
 	if (M->UI) M->UI->Toast(Paid >= Pay ? FString::Printf(TEXT("$%d for the right to copy it. You keep your print."), Pay)
-		: Paid > 0 ? FString::Printf(TEXT("$%d for it, not $%d: with that, this week's field allowance is used up. You keep your print."), Paid, Pay)
-		: FString(TEXT("\"It goes in the window anyway, if that's all right.\" This week's field allowance is used up: no payment. You keep your print.")), 5);
+		: Paid > 0 ? FString::Printf(TEXT("$%d for it, not $%d: with that, today's $%d of small change is used up. You keep your print."), Paid, Pay, int32(FS47FreeformSession::OddCap))
+		: FString::Printf(TEXT("\"It goes in the window anyway, if that's all right.\" Today's $%d of small change is used up: no payment. You keep your print."), int32(FS47FreeformSession::OddCap)), 5);
 	M->RequestAutosave();
 	return true;
 }
@@ -970,7 +971,7 @@ FString FS47TownUse::DevTour()
 {
 	if (!M || !M->Freeform) return FString();
 	TourDay = 0;
-	if (M->Freeform->Budget() < 5) M->Freeform->Earn(5);
+	// ECON-R3-20261117: F10 is open in an ordinary game too, so the tour is paid as any tour is; no free money to cover it
 	return Tour() ? FString(TEXT("The tour: two hours gone, a place heard of if any were left.")) : FString();
 }
 
