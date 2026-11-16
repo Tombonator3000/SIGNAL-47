@@ -53,7 +53,10 @@ namespace S47CameraKit
  SIGNAL47_API double Held(const FVector& Eye, double Yaw, const FVector& At);
  // A body's chase (FS47FieldChase) at a flash: when it gives the player away, the chase has them at Feet and hunts (the sign is the
  // flash itself; the take still waits FS47FieldChase::TakeAfterSign). True: it hunts now.
- SIGNAL47_API bool FlashChase(FS47FieldChase& Chase, const FVector& Eye, const FVector& BodyAt, const FVector& Feet, bool bClear);
+ // LOOP-R3C-20261116: a flash during a hunt already on only tells it where the player is now (FS47FieldChase::Know): no new start,
+ // the sign's clock runs on, so the take is not put off by every flash (Known).
+ enum class EFlashChase : uint8 { None, Began, Known };
+ SIGNAL47_API EFlashChase FlashChase(FS47FieldChase& Chase, const FVector& Eye, const FVector& BodyAt, const FVector& Feet, bool bClear);
  // The voice and the words when one of them has seen the flash (Who: FS47FarmSite's 0 small, 1 the low one, 2 the tall one).
  SIGNAL47_API FString SeenThought(int32 Who);
  SIGNAL47_API void Voice(US47Main* M, int32 Who, const FVector& At);
