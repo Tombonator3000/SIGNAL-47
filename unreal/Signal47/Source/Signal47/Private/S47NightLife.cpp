@@ -18,7 +18,6 @@
 #include "S47Legs.h"
 #include "S47Main.h"
 #include "S47Moths.h"
-#include "S47FxPass.h"
 #include "NiagaraComponent.h"
 #include "S47Soundscape.h"
 #include "S47StationInsects.h"
@@ -289,7 +288,6 @@ void FS47NightLife::Build(US47Main* InM)
 		MotesBuild(Drops, 3000, 64, FVector(14, 9, 14), false);
 	}
 	SwarmsBuild(W);
-	PassBuild(W);
 	UE_LOG(LogS47Life2, Display, TEXT("S47: the life in the night: %d areas, moths %s, dust %s"), Areas.Num(), MothBase ? TEXT("yes") : TEXT("no"), MoteBase ? TEXT("yes") : TEXT("no"));
 }
 
@@ -869,15 +867,6 @@ bool FS47NightLife::TumbleNow(bool bAnywhere)
 
 // ---------- dust in the beams ----------
 
-void FS47NightLife::PassBuild(AS47Web* W)
-{
-	if (!W) return;
-	USceneComponent* Root = W->GetRootComponent();
-	BeamFx = S47FxPass::Make(W, Root, S47FxPass::BeamDust, TEXT("S47NightBeamDust"));
-	ExhaustFx = S47FxPass::Make(W, Root, S47FxPass::Smoke, TEXT("S47TruckExhaust"));
-	GravelFx = S47FxPass::Make(W, Root, S47FxPass::Smoke, TEXT("S47TruckGravelDust"));
-}
-
 void FS47NightLife::Beams(double Dt, const FS47Cam& Cam, bool bOn, bool bLow, bool bOut)
 {
 	// the flashlight's: a box round the near part of its beam, where the dust shows
@@ -886,27 +875,8 @@ void FS47NightLife::Beams(double Dt, const FS47Cam& Cam, bool bOn, bool bLow, bo
 	const double K = L ? M->Night->Flashlight->Intensity() / Full : 0;
 	auto Show = [](FMotes& Mo, bool bV) { if (Mo.Mesh.IsValid() && Mo.Mesh->IsVisible() != bV) Mo.Mesh->SetVisibility(bV); };
 	auto V4 = [](const FVector& V) { return FLinearColor(float(V.X), float(V.Y), float(V.Z), 0); };
-	// NIAGARA-PASS-20261116: with NS_S47_BeamDust the lamp's dust is Niagara's, and the mote box stays hidden
-	UNiagaraComponent* BeamC = BeamFx.Get();
-	if (BeamC)
-	{
-		const bool bLamp = bOn && L && K > 0.01;
-		if (bLamp)
-		{
-			const S47Weather::FLive& Wx = S47Weather::Live();
-			const double SandK = bOut && Wx.bOn ? FMath::Clamp(Wx.Dust * 1.5, 0.0, 1.0) : 0.0;
-			const FVector Gale = Wx.bOn ? FVector(Wx.DirX, 0, Wx.DirZ) * (Wx.Mph * 0.447 * 0.6) : FVector::ZeroVector;
-			const FVector Drift = bOut ? WIND * 0.35 + Gale * SandK : FVector(0.01, 0.006, -0.004);
-			// the lit part of the beam: some fourteen metres, inside the cookie's corona (Beam * 1.12, as the motes' Cos)
-			const double Cone = FMath::Atan(0.85 * FMath::Tan(0.4)) * 1.12, Len = 1400;
-			BeamC->SetWorldLocationAndRotation(L->GetComponentLocation(), L->GetComponentRotation());
-			S47FxPass::Apply(BeamC, S47FxPass::BeamFrame(Len, Len * FMath::Tan(Cone), K, SandK, S47Three::DirToUE(Drift) * 100, bLow ? S47FxPass::ETier::Low : S47FxPass::Tier(M), FLinearColor(1.f, .9f, .75f)));
-			if (!BeamC->IsActive()) BeamC->Activate(true);
-		}
-		else if (BeamC->IsActive()) S47FxPass::Apply(BeamC, S47FxPass::BeamFrame(1400, 500, 0, 0, FVector::ZeroVector, S47FxPass::ETier::High, FLinearColor::Black));
-	}
-	Show(Flash, !BeamC && bOn && K > 0.01);
-	if (!BeamC && bOn && K > 0.01 && Flash.Mid.IsValid())
+	Show(Flash, bOn && K > 0.01);
+	if (bOn && K > 0.01 && Flash.Mid.IsValid())
 	{
 		UMaterialInstanceDynamic* D = Flash.Mid.Get();
 		const FVector Center = Cam.Pos + Cam.Forward * 1.6;
@@ -944,33 +914,6 @@ void FS47NightLife::Beams(double Dt, const FS47Cam& Cam, bool bOn, bool bLow, bo
 	LastSpeed = Sp;
 	Cloud = FMath::Clamp(Cloud + (bLoose ? Slowing * 0.11 * FMath::Min(1.0, Specks * 1.5 + 0.3) : 0) - Dt * 0.09 * (0.4 + Cloud), 0.0, 1.0);
 	if (!Tk) Cloud = 0;
-	// NIAGARA-PASS-20261116: the exhaust while the truck is driven, and the dust off its back wheels on dirt (world space: it hangs
-	// behind the truck and drifts off, lit by what lights the land)
-	if (UNiagaraComponent* C = ExhaustFx.Get())
-	{
-		if (Tk && bOn)
-		{
-			const FQuat Gq = Tk->Group.WorldQuaternion();
-			C->SetWorldLocation(S47Three::ToUE(Tk->Group.LocalToWorld(FVector(0.6, 0.32, 2.55))));
-			S47FxPass::FSmoke S = S47FxPass::Exhaust(Sp, bLow ? S47FxPass::ETier::Low : S47FxPass::Tier(M));
-			S.Velocity = S47Three::DirToUE(Gq.RotateVector(FVector(0, -0.2, 1)).GetSafeNormal()) * 60;
-			S47FxPass::Apply(C, S47FxPass::SmokeFrame(S));
-			if (!C->IsActive()) C->Activate(true);
-		}
-		else if (C->IsActive()) { S47FxPass::Apply(C, S47FxPass::SmokeFrame(S47FxPass::FSmoke{ 0.f })); C->Deactivate(); }
-	}
-	if (UNiagaraComponent* C = GravelFx.Get())
-	{
-		if (Tk && bOn && bLoose)
-		{
-			const FQuat Gq = Tk->Group.WorldQuaternion();
-			C->SetWorldLocation(S47Three::ToUE(Tk->Group.LocalToWorld(FVector(0, 0.15, 1.7))));
-			const FVector Back = S47Three::DirToUE(Gq.RotateVector(FVector(0, 0, 1)));
-			S47FxPass::Apply(C, S47FxPass::SmokeFrame(S47FxPass::Gravel(Sp, true, Back, bLow ? S47FxPass::ETier::Low : S47FxPass::Tier(M))));
-			if (!C->IsActive()) C->Activate(true);
-		}
-		else if (C->IsActive()) { S47FxPass::Apply(C, S47FxPass::SmokeFrame(S47FxPass::FSmoke{ 0.f })); C->Deactivate(); }
-	}
 	const bool bHead = bOn && Tk && Tk->Beam() > 0.01;
 	Show(Head, bHead);
 	if (bHead && Head.Mid.IsValid())

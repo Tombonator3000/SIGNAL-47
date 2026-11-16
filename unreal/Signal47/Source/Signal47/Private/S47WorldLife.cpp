@@ -380,13 +380,6 @@ void US47WorldLife::Step(double Dt)
 	const S47Weather::FLive& Weather = S47Weather::Live();
 	if (Weather.bOn) Sky->CloudCover = FMath::Clamp(Sky->CloudCover + Weather.CloudBias, 0.0, 0.9);
 	if (FS47Sky::DevMoon.CloudCover >= 0) Sky->CloudCover = FS47Sky::DevMoon.CloudCover; // PT-MOON-20261109: F10, the moon behind clouds
-	// STRIKE-FIELD-20261116: the storm over Tafoya Flat (FS47StrikeField): the cover over the player near it, a strike's flash
-	if (M->IsFreeform() && !bTitle)
-	{
-		const FS47Sky::FStrikeSky& Strike = FS47Sky::Strike;
-		if (Strike.Cover > 0) Sky->CloudCover = FMath::Max(Sky->CloudCover, FMath::Min(0.9, Strike.Cover));
-		if (Strike.Flash > Sky->Flash) { Sky->Flash = Strike.Flash; Sky->FlashDir = Strike.FlashDir; }
-	}
 	W->SetSkyLighting(float(Sky->Daylight()), Sky->SunDir, float(Sky->Sun), float(Sky->Flash), float(Sky->Evening), float(Sky->Twilight));
 	// out in the night areas the haze over the far land stays darker than the dawn sky behind the mesas
 	const double DawnK = Smoothstep(Sky->Daylight(), 0, 0.35);

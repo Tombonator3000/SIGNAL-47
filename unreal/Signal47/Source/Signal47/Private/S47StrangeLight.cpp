@@ -1,6 +1,5 @@
 #include "S47StrangeLight.h"
 #include "S47Fx.h"
-#include "S47FxPass.h"
 #include "S47Web.h"
 #include "S47Main.h"
 #include "S47Walker.h"
@@ -156,11 +155,7 @@ bool FS47StrangeLights::Build(AS47Web* W, int32 Count, ES47StrangeKind InKind, c
  for (int32 I = 0; I < Count; ++I)
  {
   FRig& R = Slots[I];
-  // NIAGARA-PASS-20261116: the core is NS_S47_Glow (rays and motes over the same core and halo) when it is in the build, else
-  // NS_S47_Orb as before; the air-glow stays NS_S47_Orb, which is only a wide faint halo
-  R.Core = S47FxPass::Make(W, Root, S47FxPass::Glow, *FString::Printf(TEXT("%sCore%d"), Name, I));
-  R.bGlow = R.Core.IsValid();
-  if (!R.bGlow) R.Core = S47Fx::Make(W, Root, S47StrangeLocal::OrbSystem, *FString::Printf(TEXT("%sCore%d"), Name, I));
+  R.Core = S47Fx::Make(W, Root, S47StrangeLocal::OrbSystem, *FString::Printf(TEXT("%sCore%d"), Name, I));
   if (!R.Core.IsValid()) continue;
   ++Made;
   R.Core->SetWorldRotation(FRotator::ZeroRotator); R.Core->SetWorldScale3D(FVector::OneVector);
@@ -221,14 +216,6 @@ void FS47StrangeLights::Frame(const TArray<FSlot>& In, const FVector& EyeUE, con
     C->SetVariableFloat(TEXT("User.Size"), float(FMath::Min(S47StrangeLocal::MaxSizeCm, T.CoreCm * S.Size * Grow * (.9 + .1 * Breath))));
     C->SetVariableFloat(TEXT("User.Brightness"), float(T.CoreGlow * Glow));
     C->SetVariableFloat(TEXT("User.Phase"), float(S.Seed * 1.7)); // the system's own breath held still: this one breathes for it
-    if (R.bGlow)
-    {
-     // the glow's rays turn and swell on their own slow clock (held with Calm flashes); C++ still does the breath and the flicker
-     C->SetVariableFloat(TEXT("User.Phase"), float(S.Seed * 1.7 + (bCalm ? 0.0 : FMath::Fmod(Time, 3600.0) * .35)));
-     const double KRays = Type == ES47StrangeKind::Low ? 4 : Type == ES47StrangeKind::Orb ? 3 : Type == ES47StrangeKind::Craft ? 2 : 0;
-     const double KMotes = Type == ES47StrangeKind::Low ? 10 : Type == ES47StrangeKind::Orb ? 6 : 0;
-     S47FxPass::Apply(C, S47FxPass::GlowExtra(T.Rays >= 0 ? T.Rays : KRays, (T.Motes >= 0 ? T.Motes : KMotes) * FMath::Clamp(Glow, 0.0, 1.0), T.Glint, bLowFx, bCalm));
-    }
    }
    if (UNiagaraComponent* C = R.Haze.Get())
    {

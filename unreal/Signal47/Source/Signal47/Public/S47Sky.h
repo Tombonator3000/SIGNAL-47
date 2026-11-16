@@ -110,11 +110,6 @@ public:
 	 *  west; CloudCover >= 0 holds the sky's cover; Old draws the painted disc of 8 November for a before picture. Off: as the date has it. */
 	struct FDevMoon { bool bOn = false; double Az = 180, El = 40, Lit = .5, CloudCover = -1; bool bOld = false; };
 	static FDevMoon DevMoon;
-	/** STRIKE-FIELD-20261116: what the storm over Tafoya Flat puts on the sky (FS47StrikeField writes it each frame, all 0 without it):
-	 *  a strike's flash on the dome and the land (Flash, FlashDir in the sky's terms), its dark cell standing over the field (CellK 0 to 1,
-	 *  CentreThree the field's middle in three's terms; shown only from some way off), and the cover over the player when near (Cover). */
-	struct FStrikeSky { double Flash = 0; FVector FlashDir = FVector(0, 1, 0); double CellK = 0; FVector CentreThree = FVector::ZeroVector; double Cover = 0; };
-	static FStrikeSky Strike;
 	/** The moon's plane uses M_S47_Moon (NASA's near side, its phase shaded, hidden by clouds); false: the painted fallback. */
 	bool MoonTextured() const { return bMoonTex; }
 	/** PT-MOON: what the moon's plane draws this frame, read from the component itself: "M_S47_Moon" with its Map (size, mips, group,

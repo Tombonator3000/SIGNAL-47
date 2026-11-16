@@ -168,7 +168,6 @@ FString JarWhat(S47Samples::EKind Kind,S47Samples::ETrace Trace)
   {TEXT("residue"),TEXT("ring residue"),TEXT("carcass fluid"),TEXT("residue"),TEXT("sleeve swab")},
   {TEXT("blood"),TEXT("blood"),TEXT("blood"),TEXT("blood"),TEXT("my blood")}};
  const int32 K=int32(Kind),T=int32(Trace);
- if(Trace==ETrace::Strike)return Kind==EKind::Soil?TEXT("fused sand"):Kind==EKind::Plant?TEXT("scorched brush"):TEXT("a sample"); // STRIKE-FIELD-20261116
  return K>=0&&K<5&&T>=0&&T<5?FString(Short[K][T]):FString(TEXT("a sample"));
 }
 FString JarsLine(const TArray<FJar>& Carried,int32 Empty)

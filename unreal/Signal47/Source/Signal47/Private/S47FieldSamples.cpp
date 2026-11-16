@@ -8,53 +8,48 @@ namespace S47SamplesLocal
 {
  using namespace S47Samples;
  const TCHAR* const KindIds[]={TEXT("soil"),TEXT("plant"),TEXT("hair"),TEXT("fluid"),TEXT("blood")};
- const TCHAR* const TraceIds[]={TEXT("ordinary"),TEXT("ring"),TEXT("carcass"),TEXT("marked"),TEXT("taken"),TEXT("strike")};
+ const TCHAR* const TraceIds[]={TEXT("ordinary"),TEXT("ring"),TEXT("carcass"),TEXT("marked"),TEXT("taken")};
  // The jar's label: [kind][trace]
- const TCHAR* const Labels[5][6]={
-  {TEXT("soil"),TEXT("soil from inside the ring"),TEXT("soil from under the carcass"),TEXT("soil from the marked ground"),TEXT("soil"),TEXT("fused sand from a strike")},
-  {TEXT("plant matter"),TEXT("scorched plant matter from the ring"),TEXT("plant matter by the carcass"),TEXT("bent plant matter from the marked ground"),TEXT("plant matter"),TEXT("scorched brush from a strike")},
-  {TEXT("hair"),TEXT("hair"),TEXT("hair from the edge of the open place on the hide"),TEXT("hair"),TEXT("hair"),TEXT("hair")},
-  {TEXT("residue"),TEXT("residue off the stones in the ring"),TEXT("fluid from the carcass"),TEXT("residue"),TEXT("dust swabbed from my sleeve"),TEXT("residue")}, // (the last: GEIGER-USE-20261114)
-  {TEXT("blood"),TEXT("blood"),TEXT("blood"),TEXT("blood"),TEXT("dried blood from under my nose, on the handkerchief"),TEXT("blood")}};
+ const TCHAR* const Labels[5][5]={
+  {TEXT("soil"),TEXT("soil from inside the ring"),TEXT("soil from under the carcass"),TEXT("soil from the marked ground"),TEXT("soil")},
+  {TEXT("plant matter"),TEXT("scorched plant matter from the ring"),TEXT("plant matter by the carcass"),TEXT("bent plant matter from the marked ground"),TEXT("plant matter")},
+  {TEXT("hair"),TEXT("hair"),TEXT("hair from the edge of the open place on the hide"),TEXT("hair"),TEXT("hair")},
+  {TEXT("residue"),TEXT("residue off the stones in the ring"),TEXT("fluid from the carcass"),TEXT("residue"),TEXT("dust swabbed from my sleeve")}, // (the last: GEIGER-USE-20261114)
+  {TEXT("blood"),TEXT("blood"),TEXT("blood"),TEXT("blood"),TEXT("dried blood from under my nose, on the handkerchief")}};
  // The bench: two wordings each where the ground holds something, one where it does not ([kind][trace][variant]; empty: the
  // ordinary reading)
- const TCHAR* const Bench[5][6][2]={
+ const TCHAR* const Bench[5][5][2]={
   {{TEXT("Sand and caliche, a few roots. The counter over the jar reads what it reads over the bench. Nothing in it the road shoulder would not give."),nullptr},
    {TEXT("The top few millimetres are fused to a brittle crust, glassy where it catches the lamp. Below it the sand is loose. The counter ticks faster over the jar than over the bench."),
     TEXT("Dry as powder, drier than the sand a step outside the ring. A compass laid beside the jar swings a few degrees and comes back. The counter: a little over background.")},
    {TEXT("Dry. No stain in it at all, from under an animal that size."),TEXT("Dry and pale. Not a mark of anything soaking into it.")},
    {TEXT("A crust on top, pressed flat, as if something heavy stood on it. The counter: over background, only just."),TEXT("Pressed hard in one shape and loose around it. Cold to the hand for longer than the bench.")},
-   {nullptr,nullptr},
-   {TEXT("A hollow tube of glass as thick as a finger, branching once, rough with sand outside and smooth and bubbled inside. The counter over it reads what it reads over the bench."),
-    TEXT("Fused sand, a crooked tube with a fork near the bottom. Laid beside it, the compass swings a few degrees and comes back slower than it should.")}},
+   {nullptr,nullptr}},
   {{TEXT("Creosote and grass, as dry as the season. Nothing on it."),nullptr},
    {TEXT("The stems are charred on one side only, all on the same side. Under the lens the cells along the burn are burst outward, not crushed."),
     TEXT("Brittle and bleached, not blackened. It smells of nothing. It snaps like dry glass.")},
    {TEXT("Grass flattened where the animal lay. Nothing on it."),nullptr},
    {TEXT("Bent flat one way, the stems kinked but not broken. Green inside."),TEXT("Every stem bent at the same height from the ground. Still green.")},
-   {nullptr,nullptr},
-   {TEXT("Sagebrush burnt to the root on one plant and green on the next. The bark is split along the stems in straight lines."),TEXT("Charred stems, split lengthwise, that still smell of sage when broken.")}},
+   {nullptr,nullptr}},
   {{TEXT("Hair, the animal's own. Nothing on it."),nullptr},{nullptr,nullptr},
    {TEXT("Under the lens the ends are smooth and rounded, as if melted. Not cut, not torn."),TEXT("It comes away from the hide along a clean line. No blood at the roots.")},
-   {nullptr,nullptr},{nullptr,nullptr},{nullptr,nullptr}},
+   {nullptr,nullptr},{nullptr,nullptr}},
   {{TEXT("Dew and dust. It dries on the slide to nothing."),nullptr},
    {TEXT("A clear film, a little oily. It has not dried in the jar. It does not burn on the spatula."),TEXT("Clear and thin. It beads on the glass and will not wet it.")},
    {TEXT("Pale and thin, nearly clear. Not blood, or not any more. It does not clot on the slide."),TEXT("Clear, with no smell of what it came out of.")},
    {nullptr,nullptr},
-   {TEXT("Fine pale dust, finer than the road's. It clings to the swab and will not tap off. The counter over the jar: over background."),TEXT("A pinch of dust, almost white, that sticks to the glass where it touches it.")},
-   {nullptr,nullptr}},
+   {TEXT("Fine pale dust, finer than the road's. It clings to the swab and will not tap off. The counter over the jar: over background."),TEXT("A pinch of dust, almost white, that sticks to the glass where it touches it.")}},
   {{nullptr,nullptr},{nullptr,nullptr},{nullptr,nullptr},{nullptr,nullptr},
-   {TEXT("Clotted right through. Nothing the bench can say about it. I do not remember it bleeding."),TEXT("Darker at the edge than in the middle. A hospital could type it. The bench cannot.")},{nullptr,nullptr}}};
+   {TEXT("Clotted right through. Nothing the bench can say about it. I do not remember it bleeding."),TEXT("Darker at the edge than in the middle. A hospital could type it. The bench cannot.")}}};
  // Dr. Ward's middle line: [kind][trace]
- const TCHAR* const Ward[5][6]={
+ const TCHAR* const Ward[5][5]={
   {TEXT("Nothing out of the way in it. That is a result as well: it closes one explanation."),TEXT("Fusion at the surface only, under three millimetres. Heat from above, brief and even. Nothing in the soil that should not be there."),
-   TEXT("No trace of blood in the soil at all. An animal that size bleeds into the ground whatever kills it."),TEXT("Compressed, not heated. Something heavy, and not for long."),TEXT(""),
-   TEXT("Lightning glass, as it looks: sand melted along the path of a strike and cooled in a moment. Nothing in the sand that should not be there. What I cannot tell you from one tube is why it came down there.")},
+   TEXT("No trace of blood in the soil at all. An animal that size bleeds into the ground whatever kills it."),TEXT("Compressed, not heated. Something heavy, and not for long."),TEXT("")},
   {TEXT("Ordinary range grass. That is a result as well: it closes one explanation."),TEXT("Burnt from one side, by something hotter and quicker than a grass fire. The cell walls failed from the inside."),
-   TEXT("Ordinary range grass. That is a result as well."),TEXT("Bent at the joints, the way plants bend toward light, but in a night."),TEXT(""),TEXT("Burnt from the inside out along the stems, as lightning burns. Ordinary sage otherwise.")},
-  {TEXT("Cattle hair. Nothing on it."),TEXT(""),TEXT("The ends are sealed by heat. No blade does that, and no animal I know of."),TEXT(""),TEXT(""),TEXT("")},
-  {TEXT("Water and road dust."),TEXT("A light oil, nothing we stock or use. It did not come from your truck."),TEXT("Plasma, without the cells. I cannot tell you where the rest went."),TEXT(""),TEXT("Mineral dust, very fine, not the kind on the roads out there. I cannot say where you walked through it, or what put it on you."),TEXT("")},
-  {TEXT(""),TEXT(""),TEXT(""),TEXT(""),TEXT("Your own type, as your medical card has it. A little low in iron. Eat something, and do not go out there alone at that hour."),TEXT("")}};
+   TEXT("Ordinary range grass. That is a result as well."),TEXT("Bent at the joints, the way plants bend toward light, but in a night."),TEXT("")},
+  {TEXT("Cattle hair. Nothing on it."),TEXT(""),TEXT("The ends are sealed by heat. No blade does that, and no animal I know of."),TEXT(""),TEXT("")},
+  {TEXT("Water and road dust."),TEXT("A light oil, nothing we stock or use. It did not come from your truck."),TEXT("Plasma, without the cells. I cannot tell you where the rest went."),TEXT(""),TEXT("Mineral dust, very fine, not the kind on the roads out there. I cannot say where you walked through it, or what put it on you.")},
+  {TEXT(""),TEXT(""),TEXT(""),TEXT(""),TEXT("Your own type, as your medical card has it. A little low in iron. Eat something, and do not go out there alone at that hour.")}};
  const TCHAR* const WardTail=TEXT(" I will not put a cause to it from one jar. Keep the next one sealed, and note the hour.");
  const TCHAR* const WardBefore=TEXT(" A jar of this kind from that place and night is already paid for.");
  const TCHAR* const WardCapped=TEXT(" This week's field allowance is used up.");
@@ -102,7 +97,6 @@ TArray<EKind> KindsAt(ETrace Trace)
   case ETrace::Carcass:return {EKind::Hair,EKind::Fluid,EKind::Soil};
   case ETrace::Marked:return {EKind::Soil,EKind::Plant};
   case ETrace::Taken:return {EKind::Blood};
-  case ETrace::Strike:return {EKind::Soil,EKind::Plant}; // STRIKE-FIELD-20261116: the fulgurite, then the scorched brush
   default:return {EKind::Soil};
  }
 }

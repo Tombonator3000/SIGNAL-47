@@ -5,7 +5,6 @@
 #include "S47FreeformWorld.h"
 #include "Misc/SecureHash.h"
 #include "S47Fx.h"
-#include "S47FxPass.h"
 #include "S47Horror.h"
 #include "S47HorrorThreat.h"
 #include "S47Main.h"
@@ -286,8 +285,6 @@ void FS47Substation::InstallFault(USceneComponent* Parent, UStaticMesh* Cylinder
  FaultClimbLight = MakeFaultLight(TEXT("SubstationClimbLight"), At, ArcColor, 1400, 8);
  if (UNiagaraComponent* Shower = S47Fx::Make(M->Web.Get(), Parent, ArcSystem, TEXT("SubstationFaultSparks")))
  { Shower->SetWorldRotation(FRotator::ZeroRotator); Shower->SetWorldScale3D(FVector::OneVector); FaultSparks = Shower; }
- if (UNiagaraComponent* Smoke = S47FxPass::Make(M->Web.Get(), Parent, S47FxPass::Smoke, TEXT("SubstationFaultSmoke")))
- { Smoke->SetWorldLocation(S47Three::ToUE(Insulator(1)) + FVector(0, 0, -60)); FaultSmoke = Smoke; }
  static const TCHAR* BoltNames[BoltCount]={TEXT("SubstationBoltLegLeft"),TEXT("SubstationBoltLegRight"),TEXT("SubstationBoltSupportA"),TEXT("SubstationBoltSupportB"),TEXT("SubstationBoltSupportC"),TEXT("SubstationBoltBridgeA"),TEXT("SubstationBoltBridgeB")};
  for (int32 I = 0; I < BoltCount; ++I)
   if (UNiagaraComponent* B = S47Fx::Make(M->Web.Get(), Parent, BoltSystem, BoltNames[I]))
@@ -309,7 +306,6 @@ void FS47Substation::ClearFault()
   if (UPointLightComponent* L = W.Get()) { L->SetIntensity(0); L->SetVisibility(false); }
  if (bBoltsOn) for (const auto& W : Bolts) if (UNiagaraComponent* B = W.Get()) B->DeactivateImmediate();
  if (UNiagaraComponent* Shower = FaultSparks.Get()) Shower->DeactivateImmediate();
- if (UNiagaraComponent* Smoke = FaultSmoke.Get(); Smoke && Smoke->IsActive()) { S47FxPass::Apply(Smoke, S47FxPass::SmokeFrame(S47FxPass::Transformer(false, S47FxPass::ETier::High))); Smoke->Deactivate(); }
  bBoltsOn = false;
 }
 
@@ -340,12 +336,6 @@ void FS47Substation::StepBolts(bool bFault, bool bLow, bool bCalm, float Flicker
   B->SetVariableLinearColor(TEXT("User.BoltColor"), FLinearColor(Hot.R * Level, Hot.G * Level, Hot.B * Level, 1.f));
  }
  bBoltsOn = true;
- // NIAGARA-PASS-20261116: in a fault the transformer smokes, thin and dark, lit by its own arcs (Calm flashes too: smoke does not flash)
- if (UNiagaraComponent* Smoke = FaultSmoke.Get())
- {
-  S47FxPass::Apply(Smoke, S47FxPass::SmokeFrame(S47FxPass::Transformer(bFault, bLow ? S47FxPass::ETier::Low : S47FxPass::Tier(M))));
-  if (bFault && !Smoke->IsActive()) Smoke->Activate(true);
- }
  // Fault only, and never in comfort mode: a shower from one of the supports every couple of seconds.
  if (UNiagaraComponent* Shower = FaultSparks.Get(); Shower && bFault && !bCalm)
  {

@@ -557,8 +557,6 @@ public:
  bool CameraLeftOut() const;
  TSharedPtr<class FS47LeftGear> Gear;
  TSharedPtr<class FS47Places> Places;
- // STRIKE-FIELD-20261116: Tafoya Flat, the lightning field (S47StrikeField.h); only with -S47StrikeField. Saved as "strike".
- TSharedPtr<class FS47StrikeField> StrikeField;
  // D48-20261110: the balloon find's model, its blinking beacon and its instrument box, and what the box brings (S47Balloon.h).
  TSharedPtr<class FS47Balloon> Balloon;
  // Where a night's event happens: one list for the whole land, the farm one place on it (S47EventPlaces.h).

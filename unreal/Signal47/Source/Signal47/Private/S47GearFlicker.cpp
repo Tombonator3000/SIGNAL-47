@@ -18,7 +18,6 @@
 #include "S47Walker.h"
 #include "S47Web.h"
 #include "S47World.h"
-#include "S47StrikeField.h"
 
 DEFINE_LOG_CATEGORY_STATIC(LogS47Gear, Log, All);
 
@@ -206,10 +205,8 @@ void FS47GearFlicker::Apply(double Dt)
 		}
 		const double Hiss = 0.45 * Om.Ordinary(ES47Ordinary::Skip);
 		const double Burst = FMath::Max(0.7 * Om.Ordinary(ES47Ordinary::Traffic), 0.25 * Om.Ordinary(ES47Ordinary::Gust));
-		// STRIKE-FIELD-20261116: Tafoya Flat crackles on the walkie, a lot in a storm, and a strike near can kill it till morning
-		const double Strike = FS47StrikeField::Interference();
-		M->FieldRadio->SetGearNoise(FMath::Max(RadioBreak(KRadio), FS47StrikeField::RadioNoise()));
-		M->FieldRadio->SetOrdinaryNoise(FMath::Max(Hiss, .4 * Strike), FMath::Max3(Path, Burst, Strike));
+		M->FieldRadio->SetGearNoise(RadioBreak(KRadio));
+		M->FieldRadio->SetOrdinaryNoise(Hiss, FMath::Max(Path, Burst));
 	}
 	// The truck, while it is driven: its electrics sag, its lights stutter, and close by the engine coughs. A bad tank misses under
 	// load all day; a washboard track makes a headlight stutter now and then.

@@ -76,7 +76,6 @@ float JarDose(S47Samples::EKind Kind,S47Samples::ETrace Trace,double HoursSince,
   case ETrace::Marked:A=Kind==EKind::Soil?.20f:.14f;break;
   case ETrace::Taken:A=Kind==EKind::Blood?.08f:.16f;break;
   case ETrace::Carcass:return .035f; // a little over, and as much next week
-  case ETrace::Strike:return Kind==EKind::Soil?.02f:0.f; // STRIKE-FIELD-20261116: lightning glass, a hair over the bench at most
   default:return 0.f;                // the ground's own: nothing over the bench
  }
  return A*Decay(FMath::IsFinite(HoursSince)?HoursSince:0.)*(bHot?1.7f:1.f);

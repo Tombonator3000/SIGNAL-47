@@ -17,7 +17,6 @@
 #include "S47UI.h"
 #include "S47Witness.h"
 #include "S47World.h"
-#include "S47StrikeField.h"
 
 // FIELD-SOURCES-20261114 trinn 3: the session's part of field money by source, samples as evidence, the photograph rule and the
 // phenomenon's entry in the dossier. See S47FieldPay.h, S47FieldSamples.h, S47Dossier.h («trinn 3») and KRITIKK_20261114.md
@@ -166,19 +165,15 @@ int32 FS47FreeformSession::TakeSampleAt(double X,double Z,FString& Words)
   if(!bHappened)continue;
   Cands.Add({TraceFor(S.Kind,S.Cause),S.Id,S.Id,SourcePlaceTitle(S),Away});
  }
- // STRIKE-FIELD-20261116: on Tafoya Flat, a fulgurite (its fused sand, then the scorched brush round it) or a fresh burn (the brush)
- if(StrikeField){FString Ref;double Away=0;bool bGlass=false;if(StrikeField->SampleHere(X,Z,4,Ref,Away,bGlass))Cands.Add({ETrace::Strike,Ref,StrikeField->SourceId(),S47StrikeField::Title(),Away});}
  Cands.Sort([](const FCand& A,const FCand& B){return A.Away<B.Away;});
  for(const FCand& C:Cands)for(const EKind K:KindsAt(C.Trace))
  {
   if(Samples.Has(C.Ref,K))continue;
-  if(C.Trace==ETrace::Strike&&K==EKind::Soil&&!C.Ref.StartsWith(TEXT("fulg.")))continue; // a burn without glass in it: the brush only
   const bool bBag=bStock&&Baggable(K)&&Field->InventoryCount(TEXT("bags"))>0;
   if(bStock&&!bBag&&Field->InventoryCount(TEXT("jar"))<=0){bNoJar=true;continue;}
   const int32 Jar=Samples.Take(K,C.Trace,C.Ref,C.Source,C.Place,X,Z,Now,Night);
   if(Jar<=0)continue;
   if(bStock)Field->UseFieldSupply(bBag?TEXT("bags"):TEXT("jar"));
-  if(C.Trace==ETrace::Strike&&StrikeField)StrikeField->Sampled(C.Ref,K==EKind::Soil);
   RecordEvidence(FString::Printf(TEXT("sample.jar%d"),Jar),JarLine(Jar,K,C.Trace,C.Place,Now));
   UE_LOG(LogTemp,Display,TEXT("S47: sample kit: jar %d, %s (%s) at %.0f %.0f, source %s"),Jar,KindId(K),TraceId(C.Trace),X,Z,C.Source.IsEmpty()?TEXT("none"):*C.Source);
   Words=TookToast(Jar,K,C.Trace);
