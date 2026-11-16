@@ -5,6 +5,7 @@
 #include "S47InvasionStage.h"
 #include "S47InvasionHud.h"
 #include "SS47Widgets.h"
+#include "S47InvasionTaken.h"
 #include "S47Night.h"
 #include "S47TripoNew.h"
 #include "DrawDebugHelpers.h"
@@ -1059,6 +1060,7 @@ void FS47DevWaves::Start()
  // the look (Bodycam unless the title chose another) and the stage: the blue night, the weather, the craft, the score
  if(LookHook()&&!Look().IsEmpty()){LookHook()(Look());bLookSet=true;}
  Stage=MakeShared<FS47InvasionStage>(M);
+ Taken=MakeShared<FS47InvasionTaken>(M);
  Stage->Begin(FVector(W->Pos.X,W->FloorY,W->Pos.Z));
  if(Fx)Fx->Snd(TEXT("wave_sting"),FS47Sound{.Gain=.7f},TEXT("switch"));
  WriteHud(0);
@@ -1083,6 +1085,7 @@ void FS47DevWaves::Restart()
  AS47Walker* W=Shooter.Get();
  if(!W){Stop(TEXT("the player went"));return;}
  UE_LOG(LogS47DevWaves,Display,TEXT("S47: dev wave shooter: a new round (the last one: wave %d, %d down, score %d, best streak %d)"),Round.Wave,Round.Kills,Round.Score,Round.BestStreak);
+ if(Taken)Taken->End();
  for(const TSharedPtr<FS47DevWaveBody>& B:Bodies)if(B&&B->Body.RootComp.IsValid())PutAway(*B);
  {const S47DevWaves::FArena& A=S47DevWavesLocal::ArenaAt(ArenaIndex);W->Place(A.X,A.Z,A.Yaw);}
  for(int32 I=0;I<NumWeapons;++I)Guns[I].Arm(Weapon(I));
@@ -1104,6 +1107,7 @@ void FS47DevWaves::Stop(const TCHAR* Why)
 {
  if(!Running())return;
  const int32 Reached=Round.Wave,Points=Round.Score,Down=Round.Kills;
+ if(Taken){Taken->End();Taken.Reset();}
  Round=S47DevWaves::FRound();
  if(S47DevWavesLocal::Live()==this)S47DevWavesLocal::Live()=nullptr;
  FS47ScriptPlayer::Hold(S47DevWavesLocal::HoldName,false);
@@ -1717,6 +1721,7 @@ void FS47DevWaves::StepBody(FS47DevWaveBody& B,double Dt)
  Show(B,true,Dt);
  // struck: back and round with the round, over its own walk
  if(FMath::Abs(B.Lean.X)>.05||FMath::Abs(B.Twist.X)>.05)Root->AddLocalRotation(FRotator(B.Lean.X,B.Twist.X,0));
+ if(Taken&&Taken->LookUp()>.01)Root->AddLocalRotation(FRotator(Taken->LookUp(),0,0)); // (taken: they stop, and look up)
  Aura(I.Shown);
  if(S47AlienAI::DebugOn())DrawDebug(B);
 }
@@ -2940,6 +2945,7 @@ void FS47DevWaves::WriteHud(double Dt)
   H.Card=TEXT("YOU WENT DOWN");
   H.CardSub=FString::Printf(TEXT("WAVE %d   /   SCORE %d   /   %d DOWN   /   BEST STREAK %d"),Round.Wave,Round.Score,Round.Kills,Round.BestStreak);
   H.CardK=FMath::Clamp(H.CardT/.4f,0.f,1.f);
+  if(Taken&&Taken->Holding()){H.CardT=0;H.CardK=0;} // (INVASION-ABDUCTION: not while taken)
   H.DeadLeft=float(Round.Wait);
  }
  else H.CardK=FMath::Max(0.f,H.CardK-D/.3f);
@@ -2969,7 +2975,10 @@ void FS47DevWaves::Step(double Dt)
  Age+=D;
  const EPhase Was=Round.Phase;
  // The card of a round lost has been up its time: a new round, from wave 1 (F10's stop line ends the shooter).
- if(Round.Step(D)){Restart();return;}
+ // INVASION-ABDUCTION: at no health the player is taken first; the card waits for it, and the world round them goes slow
+ const bool bTaking=Taken&&Taken->Step(D,Round.Phase==EPhase::Dead,Shooter.Get());
+ if(!bTaking&&Round.Step(D)){Restart();return;}
+ const double Slow=Taken?D*Taken->TimeK():D;
  if(Was==EPhase::Banner&&Round.Phase==EPhase::Fight)
  {
   FightAge=0;
@@ -3007,7 +3016,7 @@ void FS47DevWaves::Step(double Dt)
    if(SpawnDry>20&&Round.Out==0){Stop(TEXT("no body or free ground here"));return;}
   }
  }
- for(const TSharedPtr<FS47DevWaveBody>& B:Bodies)if(B->bOut)StepBody(*B,D);
+ for(const TSharedPtr<FS47DevWaveBody>& B:Bodies)if(B->bOut)StepBody(*B,Slow);
 #if ENABLE_DRAW_DEBUG
  // -S47AlienAIDebug: the arena's doors (green across the opening, the before and after points) and its rooms' names
  if(S47AlienAI::DebugOn()&&Nav&&W)if(UWorld* World=M->Web->GetWorld())
@@ -3030,7 +3039,8 @@ void FS47DevWaves::Step(double Dt)
  StepCrate(D);
  StepSound(D);
  PoseGun(D);
- if(Fx)Fx->Step(D);
+ if(Fx)if(USceneComponent* GunH=Fx->Holder.Get())GunH->SetHiddenInGame(Taken&&Taken->Busy(),true);
+ if(Fx)Fx->Step(Slow);
  WriteHud(D);
  StepPictures(D);
 }
@@ -3045,6 +3055,7 @@ bool FS47DevWaves::SelfTest(TArray<FString>& Lines)
  bOk&=S47AlienAI::SelfTest(Lines);
  bOk&=FS47InvasionStage::SelfTest(Lines);
  bOk&=S47InvasionHud::SelfTest(Lines); // INVASION-HUD-20261116: the screen's zones, its font, the field camera's words hidden
+ bOk&=FS47InvasionTaken::SelfTest(Lines);
  {
   // INVASION-20261116: the kinds, the guns, the arenas, the look
   bool bNordic=false,bCosmic=false,bThree=false,bEarly=true;
