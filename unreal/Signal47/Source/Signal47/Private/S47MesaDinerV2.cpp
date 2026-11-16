@@ -333,6 +333,29 @@ namespace S47MesaDinerV2Local
   return {P(8.40, 9.60, -1.20, 1.40, TEXT("D01")), P(16.60, 19.20, 4.80, 6.00, TEXT("D02")), P(12.20, 13.35, 8.60, 11.20, TEXT("D03")),
    P(1.30, 2.35, 5.80, 8.35, TEXT("D04")), P(14.15, 15.25, 5.80, 8.35, TEXT("D05")), P(16.10, 17.15, 5.80, 8.35, TEXT("D06"))};
  }
+ // MESA-DINER-V2-FACADE (Mal/2): the red cornice on the roof's fascia (plan.py EAVE, ROOF_UNDER, OVERHANG) and the teal stripe round
+ // the walls at about 1.1 m, Proud off their faces; the stripe stops at the openings (and the open leaves at their hinges) and the
+ // front windows (plan.py WINDOWS, sill 0.90, head 2.35)
+ constexpr double Eave = 3.60, RoofUnder = 3.20, Overhang = .25, Proud = .03, StripeLo = 1.05, StripeHi = 1.17, WindowSill = .90, WindowHead = 2.35;
+ const double FrontWindows[][2] = {{1.30, 7.40}, {10.35, 15.65}};
+ // the spans along a wall the stripe leaves open: (from, to, the bottom of the hole, its head)
+ struct FCut { double A0, A1, Lo, Hi; };
+ TArray<FCut> FacadeCuts(const TCHAR* WallId)
+ {
+  TArray<FCut> Cuts;
+  for (const S47MesaDinerV2::FOpening& O : S47MesaDinerV2::Openings()) if (FCString::Strcmp(O.Wall, WallId) == 0) Cuts.Add({O.A0 - .05, O.A1 + .05, 0, O.Head});
+  if (FCString::Strcmp(WallId, TEXT("front")) == 0) for (const auto& Wn : FrontWindows) Cuts.Add({Wn[0], Wn[1], WindowSill, WindowHead});
+  Cuts.Sort([](const FCut& A, const FCut& B) { return A.A0 < B.A0; });
+  return Cuts;
+ }
+ // the shell's outer faces grown by K (0: the wall faces)
+ FPlanRect Ring(double K) { return P(-K, 18 + K, -K, 10 + K, TEXT("ring")); }
+ const TCHAR* const Sides[] = {TEXT("front"), TEXT("back"), TEXT("west"), TEXT("east")};
+ // a point K off the side's face, A along it (front/back: plan x, west/east: plan y)
+ FVector2D OnSide(int32 Side, double K, double A)
+ {
+  return Side == 0 ? FVector2D(A, -K) : Side == 1 ? FVector2D(A, 10 + K) : Side == 2 ? FVector2D(-K, A) : FVector2D(18 + K, A);
+ }
  const TCHAR* const DressMeshes[] = {TEXT("/Engine/BasicShapes/Cube.Cube"), TEXT("/Engine/BasicShapes/Cylinder.Cylinder"), TEXT("/Engine/BasicShapes/Sphere.Sphere"), TEXT("/Engine/BasicShapes/Cone.Cone")};
 }
 
@@ -557,6 +580,34 @@ const TArray<S47MesaDinerV2::FDress>& S47MesaDinerV2::Dressing()
   Add(TEXT("out:lampShade"), DressSphere, 18.25, 6.19, 2.30, .26, .26, .18, TEXT("PendantGlow"), TEXT("part"));
   Add(TEXT("out:planter"), DressCylinder, 18.55, 6.60, WalkTop, .44, .44, .45, TEXT("PaintRed"), TEXT("apron"));
   Add(TEXT("out:planterLeaves"), DressSphere, 18.55, 6.60, .40, .60, .60, .55, TEXT("DryFoliage"), TEXT("part"));
+  // ...and the same lamp over D03, on the back wall by the latch jamb (east of the opening; the open leaf stands at the west jamb).
+  // Emissive PendantGlow as D02's: no light of its own
+  Box(TEXT("out:d03LampArm"), 13.51, 13.59, 10.00, 10.20, 2.45, 2.49, TEXT("DarkMetal"), TEXT("wall"));
+  Add(TEXT("out:d03LampShade"), DressSphere, 13.55, 10.25, 2.30, .26, .26, .18, TEXT("PendantGlow"), TEXT("part"));
+
+  // ---- the facade (Mal/2): the red cornice on the fascia all round, the teal stripe round the walls at 1.1 m. The front and back
+  // runs take the corners; each run is cut where FacadeCuts says
+  const auto Band = [&Box](const TCHAR* Pre, double K0, double K1, double H0, double H1, const TCHAR* Mat, bool bCut)
+  {
+   for (int32 Side = 0; Side < 4; ++Side)
+   {
+    const bool bAlongX = Side < 2;
+    const double End = bAlongX ? 18 + K1 : 10 + K0, Start = bAlongX ? -K1 : -K0;
+    const FVector2D F0 = OnSide(Side, K0, 0), F1 = OnSide(Side, K1, 0);
+    int32 N = 0; double At = Start;
+    const auto Put = [&](double B0, double B1)
+    {
+     if (B1 - B0 <= .05) return;
+     const FString Id = FString::Printf(TEXT("facade:%s:%s%d"), Pre, Sides[Side], ++N);
+     if (bAlongX) Box(Id, B0, B1, FMath::Min(F0.Y, F1.Y), FMath::Max(F0.Y, F1.Y), H0, H1, Mat, TEXT("facade"));
+     else Box(Id, FMath::Min(F0.X, F1.X), FMath::Max(F0.X, F1.X), B0, B1, H0, H1, Mat, TEXT("facade"));
+    };
+    if (bCut) for (const FCut& C : FacadeCuts(Sides[Side])) { Put(At, C.A0); At = FMath::Max(At, C.A1); }
+    Put(At, End);
+   }
+  };
+  Band(TEXT("cornice"), Overhang, Overhang + Proud, RoofUnder + .04, Eave - .02, TEXT("PaintRed"), false);
+  Band(TEXT("stripe"), 0, Proud, StripeLo, StripeHi, TEXT("TealPaint"), true);
   return Out;
  }();
  return Built;
@@ -605,7 +656,8 @@ TArray<FString> S47MesaDinerV2::DressProblems()
   Ids.Add(D.Id);
   if (D.Sx <= 0 || D.Sy <= 0 || D.Sz <= 0 || (D.Shape != DressText && !D.Mat)) Fail(TEXT("no size or no material"));
   // inside the shell and under the ceiling, or outside by D02 and D03 (the apron, the east walk, the rear landing)
-  if (D.Id.StartsWith(TEXT("out:")))
+  if (D.Id.StartsWith(TEXT("facade:"))) {} // on the shell's outer faces (Surface "facade" below)
+  else if (D.Id.StartsWith(TEXT("out:")))
   {
    bool bOut = false;
    for (int32 Z = 4; Z <= 6; ++Z) bOut |= D.X >= Zs[Z].X0 - .3 && D.X <= Zs[Z].X1 + .3 && D.Y >= Zs[Z].Y0 - .3 && D.Y <= Zs[Z].Y1 + .3;
@@ -622,6 +674,21 @@ TArray<FString> S47MesaDinerV2::DressProblems()
   else if (S == TEXT("apron")) bOn = Within(B, Zs[4], 0) && FMath::Abs(B.Z0 - WalkTop) <= .005; // on the planed walk
   else if (S == TEXT("ceiling")) { for (int32 Z = 0; Z < 3; ++Z) bOn |= Within(B, Zs[Z], 0) && FMath::Abs(B.Z1 - Ceiling) <= .005; }
   else if (S == TEXT("wall")) { for (const FPlanRect& W : Ws) bOn |= Over(B, P(W.X0 - .005, W.X1 + .005, W.Y0 - .005, W.Y1 + .005, TEXT("w"))) && Within(B, W, .32); bOn &= B.Z1 <= Ceiling + 1e-3; }
+  else if (S == TEXT("facade"))
+  {
+   // the stripe within Proud of the wall faces, under the roof; the cornice within Proud of the fascia, between its underside and top.
+   // Neither inside the faces it dresses, nor across an opening, a front window or an open leaf
+   const bool bStripe = Within(B, Ring(Proud), .005) && !Over(B, Ring(0)) && B.Z0 >= WindowSill && B.Z1 <= RoofUnder;
+   const bool bCornice = Within(B, Ring(Overhang + Proud), .005) && !Over(B, Ring(Overhang)) && B.Z0 >= RoofUnder - 1e-6 && B.Z1 <= Eave + 1e-6;
+   bOn = bStripe || bCornice;
+   for (int32 Side = 0; Side < 4; ++Side) for (const FCut& C : FacadeCuts(Sides[Side]))
+   {
+    const FVector2D A = OnSide(Side, -Wall, C.A0 + .05), Z = OnSide(Side, 1.0, C.A1 - .05);
+    if (B.Z0 < C.Hi && B.Z1 > C.Lo && Over(B, P(FMath::Min(A.X, Z.X), FMath::Max(A.X, Z.X), FMath::Min(A.Y, Z.Y), FMath::Max(A.Y, Z.Y), TEXT("cut"))))
+     Fail(FString::Printf(TEXT("across an opening on the %s wall"), Sides[Side]));
+   }
+   for (const FPlanRect& L : Ls) if (B.Z0 < DoorHead && Over(B, L)) Fail(TEXT("on ") + L.Id);
+  }
   else if (S == TEXT("door")) { for (const FPlanRect& L : Ls) bOn |= Within(B, L, .01) && B.Z1 <= DoorHead; }
   else if (S == TEXT("shelf") || S == TEXT("stack") || S == TEXT("part"))
   {
@@ -936,6 +1003,59 @@ bool S47MesaDinerV2::SelfTest(TArray<FString>& Lines)
  double CounterAisle = 0, FrontAisle = 0; AisleDepths(CounterAisle, FrontAisle);
  Check(CounterAisle >= 1.20 - 1e-6 && FrontAisle >= 1.20 - 1e-6, FString::Printf(TEXT("the counter aisle is %.2f m clear with the stools in, the front aisle %.2f m (1.20 or more)"), CounterAisle, FrontAisle));
  Check(bAnchors, FString::Printf(TEXT("the dressing stands by its anchors: menu proxy on the board, brewer by the coffee, till by the regular's cup, %d napkin holders on 9 tables and the counter"), Holders));
+ // MESA-DINER-V2-FACADE (Mal/2): the cornice all round the fascia and the stripe all round the walls but the openings, sampled every
+ // 0.10 m (DressProblems has each piece on its face and off the openings); the wall lamps on the wall over D02 and D03, above the door
+ // head and within 0.5 m of the opening; the planter on the planed walk outside D02, clear of its swing and leaf
+ {
+  const TArray<FDress>& Ds = Dressing();
+  const auto Covered = [&Ds](const TCHAR* Pre, const FVector2D& Pt, double H)
+  {
+   for (const FDress& D : Ds) if (D.Id.StartsWith(Pre))
+   {
+    const FBox3 B = Foot(D);
+    if (Pt.X >= B.X0 - 1e-6 && Pt.X <= B.X1 + 1e-6 && Pt.Y >= B.Y0 - 1e-6 && Pt.Y <= B.Y1 + 1e-6 && H >= B.Z0 && H <= B.Z1) return true;
+   }
+   return false;
+  };
+  int32 Gaps = 0, Samples = 0;
+  for (int32 Side = 0; Side < 4; ++Side)
+  {
+   const double Len = Side < 2 ? 18.0 : 10.0;
+   const TArray<FCut> Cuts = FacadeCuts(Sides[Side]);
+   for (double A = .05; A < Len; A += .10)
+   {
+    ++Samples;
+    Gaps += Covered(TEXT("facade:cornice:"), OnSide(Side, Overhang + Proud / 2, A), (RoofUnder + Eave) / 2) ? 0 : 1;
+    bool bCutHere = false; for (const FCut& C : Cuts) bCutHere |= A >= C.A0 - .06 && A <= C.A1 + .06;
+    if (!bCutHere) { ++Samples; Gaps += Covered(TEXT("facade:stripe:"), OnSide(Side, Proud / 2, A), 1.10) ? 0 : 1; }
+   }
+  }
+  Check(Gaps == 0 && Samples > 800, FString::Printf(TEXT("the red cornice runs round the fascia and the teal stripe round the walls at 1.10 m (%d of %d samples bare)"), Gaps, Samples));
+  bool bLamps = true;
+  const struct { const TCHAR* Door; const TCHAR* Arm; const TCHAR* Shade; } Lamps[] = {{TEXT("D02"), TEXT("out:lampArm"), TEXT("out:lampShade")}, {TEXT("D03"), TEXT("out:d03LampArm"), TEXT("out:d03LampShade")}};
+  for (const auto& L : Lamps)
+  {
+   const FDress* Arm = Find(L.Arm); const FDress* Shade = Find(L.Shade);
+   const FOpening* Op = Openings().FindByPredicate([&L](const FOpening& X) { return FCString::Strcmp(X.Id, L.Door) == 0; });
+   if (!Arm || !Shade || !Op) { bLamps = false; continue; }
+   const FBox3 Ab = Foot(*Arm), Sb = Foot(*Shade);
+   const bool bEast = FCString::Strcmp(Op->Wall, TEXT("east")) == 0;
+   const double Face = bEast ? Ab.X0 - 18.0 : Ab.Y0 - 10.0, Along = bEast ? Shade->Y : Shade->X;
+   bLamps &= FMath::Abs(Face) < 1e-6 && Sb.Z0 >= Op->Head && Sb.Z1 <= RoofUnder && Along >= Op->A0 - .5 && Along <= Op->A1 + .5
+    && FString(Shade->Mat) == TEXT("PendantGlow") && Touch(Ab, Sb, .012);
+  }
+  Check(bLamps, TEXT("a glowing wall lamp hangs on the outer wall over D02 and over D03, above the door head and within 0.5 m of the opening"));
+  const FDress* Planter = Find(TEXT("out:planter"));
+  bool bPlanter = Planter && FMath::Abs(Planter->H - WalkTop) <= .005 && Planter->X - Planter->Sx / 2 >= 18.0 && In(Apron, Planter->X, Planter->Y);
+  if (Planter)
+  {
+   const FBox3 Pb = Foot(*Planter);
+   for (const FPlanRect& Sw : Swings()) bPlanter &= !Over(Pb, Sw);
+   for (const FPlanRect& Lf : Leaves()) bPlanter &= !Over(Pb, Lf);
+   bPlanter &= DressColliders().ContainsByPredicate([&Pb](const FPlanRect& R) { return R.Id == TEXT("dress:planter") && Within(Pb, R, .001); });
+  }
+  Check(bPlanter, TEXT("the planter stands on the planed walk outside D02, clear of its swing and its open leaf, with a walker's box"));
+ }
  // MESA-DINER-V2-GROUND: the walk outside D02/D03 within 0.15 m of the floor, its steps 0.15 m or less, over the apron and D03's landing
  bool bWalk = FMath::Abs(WalkTop) <= .15 && StepRise <= .15 && StepRun >= .30 && WalkDepth > WalkSteps * StepRise;
  // the steps grow out by one run each on the open sides only (the landing's open -x side lowers X0, the walks' open +y sides raise Y1)
