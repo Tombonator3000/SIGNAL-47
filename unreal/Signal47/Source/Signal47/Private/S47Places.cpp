@@ -200,9 +200,13 @@ const TArray<FS47Places::FDef>& FS47Places::Defs()
 }
 const FS47Places::FDef* FS47Places::Def(const FString& Id){return Defs().FindByPredicate([&](const FDef& D){return Id==D.Id;});}
 bool FS47Places::bHasFound(const FString& Id) const{return M&&M->Freeform&&M->Freeform->HasFinding(TEXT("place_")+Id);}
+bool FS47Places::Followed(const FBearing& B) const
+{
+ return !B.bCar&&M&&M->Freeform&&M->Freeform->Director&&M->Freeform->Director->MissionFollowed(B.Target,B.Clock);
+}
 bool FS47Places::Checked(const FBearing& B) const
 {
- if(B.bVisited)return true;
+ if(B.bVisited||Followed(B))return true;
  if(!Def(B.Target)||!bHasFound(B.Target))return false;
  // T16-17 (→ M1): a place already found, pointed at for the trace the next morning leaves there: checked once that trace is kept
  if(M&&M->Freeform&&!DayTrace(B.Target,M->Freeform->Seed(),B.Day+1).IsEmpty())return M->Freeform->HasFinding(FString::Printf(TEXT("place_trace_d%d"),B.Day+1));
@@ -634,7 +638,7 @@ void FS47Places::StepSlips(double Dt)
  if(!S47FieldMap::Me(M,Px,Pz,Facing,Area,bWheel))return;
  const double Now=M->Freeform->Clock();
  for(FBearing& B:Fixes)
-  if(!B.bCar&&B.bRing&&!B.bVisited&&FS47PlacesLocalCircleOnSheet(B,Now)&&FVector2D::Distance(FVector2D(Px,Pz),FVector2D(B.RingX,B.RingZ))<B.RingR)
+  if(!B.bCar&&B.bRing&&!B.bVisited&&FS47PlacesLocalCircleOnSheet(B,Now)&&!Followed(B)&&FVector2D::Distance(FVector2D(Px,Pz),FVector2D(B.RingX,B.RingZ))<B.RingR)
   {
    B.bVisited=true;
    if(M->UI)M->UI->Toast(TEXT("BEARING SLIP / You are inside the circle on your map. Look around here."),5);
@@ -980,7 +984,7 @@ TArray<TPair<FString,bool>> FS47Places::SlipRows(double Now) const
  }
  // D48-20261110 (D46-18): the windmill found on the first day: the wire was put there on purpose, and the bearing may come back tonight
  for(const FBearing& B:Fixes)
-  if(!B.bCar&&B.Until>=0&&Live(B,Now)&&B.Day==1&&B.Target==TEXT("windmill")&&FreeSlip(1,B.Clock)&&bHasFound(B.Target))
+  if(!B.bCar&&B.Until>=0&&Live(B,Now)&&B.Day==1&&B.Target==TEXT("windmill")&&FreeSlip(1,B.Clock)&&bHasFound(B.Target)&&!Followed(B)) // MISSION-CIRCLE-20261116: the second fix has come
   {Out.Add({TEXT("SARO / Somebody wired that windmill on purpose. The bearing may come back tonight."),false});break;}
  return Out;
 }
@@ -1047,7 +1051,7 @@ void FS47Places::FillMapAt(FS47MapView& View,double Now) const
   const bool bKept=bHasFound(B.Id);
   if(!bKept&&!HeardOf.Contains(B.Id))continue;
   FS47MapPin P;P.East=B.X;P.South=B.Z-SaroZ;P.Label=Def(B.Id)?FString(Def(B.Id)->Kind):B.Id;P.bHeard=!bKept;
-  for(const int32 I:Shown)P.bInSector|=InSector(Fixes[I],B.X,B.Z);
+  for(const int32 I:Shown)P.bInSector|=!Followed(Fixes[I])&&InSector(Fixes[I],B.X,B.Z);
   View.Pins.Add(P);
  }
  // MAP-D62-20261112: a slip's circle not yet stood in, its line gone cold, stays on the sheet (FS47PlacesLocalCircleOnSheet), paler,
@@ -1074,6 +1078,17 @@ void FS47Places::FillMapAt(FS47MapView& View,double Now) const
   S.bFrom=B.bCar;S.FromX=B.FromX;S.FromZ=B.FromZ;
   // The pencil pales as it cools, never quite away while it is live.
   S.Fade=float(.3+.7*Freshness(B,Now));
+  // MISSION-CIRCLE-20261116 (Tom, d76: the circle stayed at the windmill after the second fix sent him on): a slip the mission has
+  // followed up keeps only its circle, ticked and pale, «followed up»; no wedge to drive along. The farm's circle comes below.
+  if(Followed(B))
+  {
+   if(B.bRing)
+   {
+    S47FieldMap::FSlipCircle Ring;Ring.X=B.RingX;Ring.Z=B.RingZ;Ring.R=B.RingR;Ring.Label=S.Label+TEXT(", followed up");Ring.Where=SlipWhere(B);Ring.Fade=.3f;Ring.bChecked=true;
+    S47FieldMap::AddSlipCircle(View,Ring);
+   }
+   continue;
+  }
   View.Sectors.Add(S);
   // D45-20261110: the slip's circle on the sheet, with the wedge's own label, ticked once stood in (or its place found)
   if(!B.bCar&&B.bRing)
@@ -1086,7 +1101,19 @@ void FS47Places::FillMapAt(FS47MapView& View,double Now) const
  for(int32 A=0;A<Shown.Num();++A)for(int32 C=A+1;C<Shown.Num();++C)
  {
   FVector2D At;
-  if(Cross(Fixes[Shown[A]],Fixes[Shown[C]],At)&&S47OpenLand::InRim(At.X,At.Y))View.Crossings.Add(At);
+  if(!Followed(Fixes[Shown[A]])&&!Followed(Fixes[Shown[C]])&&Cross(Fixes[Shown[A]],Fixes[Shown[C]],At)&&S47OpenLand::InRim(At.X,At.Y))View.Crossings.Add(At);
+ }
+ // MISSION-CIRCLE-20261116: where the planned mission's second fix points (the Alderete place), a red circle of its own, the newest
+ // on the sheet so the map opens on it; ticked once the player has been at the house or the yard.
+ if(M&&M->Freeform&&M->Freeform->Director)
+ {
+  double Cx=0,Cz=0,Cr=0;FString Label;bool bDone=false;
+  if(M->Freeform->Director->MissionCircle(Cx,Cz,Cr,Label,bDone))
+  {
+   FBearing At;At.bRing=true;At.RingX=Cx;At.RingZ=Cz;At.RingR=Cr;
+   S47FieldMap::FSlipCircle Ring;Ring.X=Cx;Ring.Z=Cz;Ring.R=Cr;Ring.Label=Label;Ring.Where=SlipWhere(At);Ring.Fade=1.f;Ring.bChecked=bDone;
+   S47FieldMap::AddSlipCircle(View,Ring);
+  }
  }
 }
 // D45-20261110 (Tom: the slip read strangely): the field record and the toast in plain words, the same for a registration and the week's

@@ -61,6 +61,14 @@ namespace
  constexpr int32 StopPlaneNode = 633, StopPlaneGeo = 430, StopPoleGeo = 436;
  bool StopFoot(double X0, double X1, double Z0, double Z1)
  { return FMath::Abs(X0 + 19.15) < .02 && FMath::Abs(X1 + 18.85) < .02 && FMath::Abs(Z0 - 20.95) < .02 && FMath::Abs(Z1 - 21.25) < .02; }
+ // ---- D76-QUIET (Tom's test of d76, 16 November: the game uses the walkie and the CB all night): Grounds.ts signs()'s "RADIO QUIET
+ // ZONE / NO TRANSMITTERS / BEYOND THIS SIGN / CB OR TWO-WAY RADIOS" card on two posts across the road at x -12.5, z 28.3. The card is
+ // its own batch (node 647, geo 444: 6 vertices, x -12.55, y .525..1.375, z 27.65..28.95); the posts are in the pole batch with the
+ // stop sign's (geo 436: x -12.535..-12.465, y -.6..1.4, z 27.71..28.89, measured on the export's geo_003.glb). They carry nothing
+ // else, so they go with it, and the foot's walk and drive box x -12.7..-12.3, z 27.6..29.0. ----
+ constexpr int32 QuietCardNode = 647, QuietCardGeo = 444;
+ bool QuietFoot(double X0, double X1, double Z0, double Z1)
+ { return FMath::Abs(X0 + 12.7) < .02 && FMath::Abs(X1 + 12.3) < .02 && FMath::Abs(Z0 - 27.6) < .02 && FMath::Abs(Z1 - 29.0) < .02; }
  // ---- PT-HALL: Annex.ts's frame over the old Operations door (x -.08..0.98, y 2.065..2.135, z 6.54..6.60) stayed when the door
  // went back 0.5 m into the bay (S47Office): a black bar in the air before the bay. Its batch (node 531, geo 350) holds only that and
  // the restrooms' header, which the authored corridor (corridor_dressing.py, Restroom_steel_header) already has. ----
@@ -79,7 +87,7 @@ namespace
  {
   TWeakObjectPtr<AS47Web> Web;
   double Retry = 0;
-  bool bStop = false, bRamp = false, bWalks = false, bHeader = false, bPlates = false, bLight = false, bRestroom = false, bShelf = false;
+  bool bStop = false, bQuiet = false, bRamp = false, bWalks = false, bHeader = false, bPlates = false, bLight = false, bRestroom = false, bShelf = false;
   TMap<FString, FString> Why;
   TArray<TWeakObjectPtr<UPrimitiveComponent>> Outdoor, Indoor;
   TArray<int32> Hidden;
@@ -275,6 +283,45 @@ namespace
     for (FS47Obstacle& O : Live->Obstacles) if (!O.bCircle && StopFoot(O.MinX, O.MaxX, O.MinZ, O.MaxZ)) { O = FS47Obstacle::Box(1e9, 1e9, 1e9, 1e9); ++Drive; }
   S.StopCut = 1;
   Say(S, TEXT("stop sign"), FString::Printf(TEXT("gone: octagon hidden, pole cut from g436, walk feet %d and drive boxes %d removed"), Walk, Drive));
+  return true;
+ }
+
+ // ---- D76-QUIET: the radio quiet zone sign, as the stop sign above ----
+ bool BuildQuiet(FState& S, US47Main* M, AS47Web* W)
+ {
+  const FS47WebNode* Card = W->Node(QuietCardNode);
+  if (!Card || Card->Geo != QuietCardGeo || !Card->Comp.IsValid()) { Say(S, TEXT("quiet zone sign"), TEXT("the export's card (node 647, geo 444) differs; the sign stays")); return true; }
+  FEdit Posts; Posts.Id = TEXT("d76-quiet-posts"); Posts.RootPath = TEXT("world.grounds.group"); Posts.GeometryIds = { StopPoleGeo };
+  Posts.ThreeBounds = FBox(FVector(-12.56, -.66, 27.66), FVector(-12.44, 1.46, 28.94)); Posts.MinTriangles = 24; Posts.MaxTriangles = 96;
+  FString Why;
+  const bool bCut = S47SaroLegacyCleanup::Apply(W, { Posts }, &Why);
+  if (!bCut)
+  {
+   if (NoCpuData(W, { StopPoleGeo }, Why)) { Say(S, TEXT("quiet zone sign"), TEXT("posts kept: no CPU data for g436 in this build: ") + Why); }
+   else { Say(S, TEXT("quiet zone sign"), TEXT("waiting: ") + Why); return false; }
+  }
+  W->SetVisible(QuietCardNode, false);
+  if (auto* C = Cast<UPrimitiveComponent>(Card->Comp.Get())) { C->SetVisibility(false); C->SetHiddenInGame(true); C->SetCollisionEnabled(ECollisionEnabled::NoCollision); }
+  S.Hidden.Add(QuietCardNode);
+  const int32 Walk = W->CollidersMutable(TEXT("saro")).RemoveAll([](const FS47Rect& R) { return QuietFoot(R.MinX, R.MaxX, R.MinZ, R.MaxZ); });
+  int32 Drive = 0;
+  const TSharedPtr<FJsonObject>& Data = W->DriveData(); const TSharedPtr<FJsonObject>* Legs = nullptr, *Leg = nullptr; const TArray<TSharedPtr<FJsonValue>>* Obs = nullptr;
+  if (Data.IsValid() && Data->TryGetObjectField(TEXT("legs"), Legs) && (*Legs)->TryGetObjectField(TEXT("saro"), Leg) && (*Leg)->TryGetArrayField(TEXT("obstacles"), Obs))
+  {
+   TArray<TSharedPtr<FJsonValue>> Kept;
+   for (const TSharedPtr<FJsonValue>& V : *Obs)
+   {
+    const TArray<TSharedPtr<FJsonValue>>& A = V->AsArray();
+    if (A.Num() == 4 && QuietFoot(A[0]->AsNumber(), A[1]->AsNumber(), A[2]->AsNumber(), A[3]->AsNumber())) { ++Drive; continue; }
+    Kept.Add(V);
+   }
+   (*Leg)->SetArrayField(TEXT("obstacles"), Kept);
+  }
+  // the live leg's own copy: parked far off in its slot, as the stop sign's (FARM-GATE-20261109)
+  if (M && M->World)
+   if (IS47DriveArea* Live = M->World->LegArea(TEXT("saro")))
+    for (FS47Obstacle& O : Live->Obstacles) if (!O.bCircle && QuietFoot(O.MinX, O.MaxX, O.MinZ, O.MaxZ)) { O = FS47Obstacle::Box(1e9, 1e9, 1e9, 1e9); ++Drive; }
+  Say(S, TEXT("quiet zone sign"), FString::Printf(TEXT("gone: card hidden, posts %s, walk feet %d and drive boxes %d removed"), bCut ? TEXT("cut from g436") : TEXT("kept"), Walk, Drive));
   return true;
  }
 
@@ -632,7 +679,7 @@ void Update(US47Main* M, double Dt)
  FState& S = States.FindOrAdd(TWeakObjectPtr<US47Main>(M));
  if (S.Web.Get() != W) { S = FState(); S.Web = W; }
  S.Retry -= Dt;
- if (S.Retry <= 0 && !(S.bStop && S.bRamp && S.bWalks && S.bHeader && S.bPlates && S.bLight && S.bRestroom && S.bShelf))
+ if (S.Retry <= 0 && !(S.bStop && S.bQuiet && S.bRamp && S.bWalks && S.bHeader && S.bPlates && S.bLight && S.bRestroom && S.bShelf))
  {
   S.Retry = 2;
   if (!S.bHeader) S.bHeader = BuildHeader(S, W);
@@ -643,6 +690,7 @@ void Update(US47Main* M, double Dt)
   if (!S.bRamp) S.bRamp = BuildRamp(S, W);
   if (!S.bWalks) S.bWalks = BuildWalks(S, W);
   if (!S.bStop) S.bStop = BuildStop(S, M, W);
+  if (!S.bQuiet) S.bQuiet = BuildQuiet(S, M, W);
  }
  Show(S, M, W);
 }

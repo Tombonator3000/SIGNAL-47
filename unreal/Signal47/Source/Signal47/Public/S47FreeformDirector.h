@@ -124,6 +124,12 @@ public:
  bool OtherDramatic() const;
  TArray<TPair<FString,bool>> MissionRows() const;
  bool MissionMark(double& OutX,double& OutZ,FString& OutText) const;
+ // MISSION-CIRCLE-20261116: the first bearing followed up by the mission's second fix, and the farm's circle (FS47Missions).
+ bool MissionFollowed(const FString& Target,double BearingClock) const;
+ bool MissionCircle(double& OutX,double& OutZ,double& OutR,FString& OutLabel,bool& bOutChecked) const;
+ // MISSION-PLACES-20261116: the planned mission's places, kept from random events on this night (FS47Missions::HeldPlaces).
+ TArray<FString> MissionPlaces(int32 Night) const;
+ bool MissionHolds(const FString& Where,int32 Night) const{return MissionPlaces(Night).Contains(Where);}
  void MissionExposure(bool bOn);
  explicit FS47FreeformDirector(US47Main* Main);
  ~FS47FreeformDirector();
