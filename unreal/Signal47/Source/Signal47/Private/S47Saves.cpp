@@ -20,6 +20,9 @@
 #if PLATFORM_UNIX
 #include <fcntl.h>
 #include <unistd.h>
+#include <sys/ioctl.h>
+#include <linux/fs.h>
+#include <sys/stat.h>
 #endif
 
 DEFINE_LOG_CATEGORY_STATIC(LogS47Saves, Log, All);
@@ -44,10 +47,12 @@ namespace
 	{
 #if PLATFORM_UNIX
 		const int Fd = open(TCHAR_TO_UTF8(*FPaths::ConvertRelativePathToFull(Dir)), O_RDONLY | O_DIRECTORY);
-		if (Fd >= 0) { fsync(Fd); close(Fd); }
+		if (Fd < 0) { UE_LOG(LogS47Saves, Warning, TEXT("S47: saves: could not open %s to flush it (errno %d)"), *Dir, errno); return; }
+		if (fsync(Fd) != 0) UE_LOG(LogS47Saves, Warning, TEXT("S47: saves: could not flush %s (errno %d)"), *Dir, errno);
+		close(Fd);
 #endif
 	}
-	bool AtomicWrite(const FString& Path, const FString& Text, const TFunctionRef<bool(const FString&)>* Good)
+	bool AtomicWrite(const FString& Path, const FString& Text, const TFunctionRef<bool(const FString&)>* Good, const TFunction<bool()>& BeforeRename = nullptr)
 	{
 		// The physical layer, not IFileManager::Move: FFileManagerGeneric::Move deletes the target before it renames (a kill in
 		// between left only the .tmp). FUnixPlatformFile::MoveFile is rename(2), which replaces the target in one step.
@@ -56,6 +61,8 @@ namespace
 		P.CreateDirectoryTree(*FPaths::GetPath(Path));
 		if (!WriteDurable(P, Tmp, Text)) return false;
 		if (!S47Saves::TestStopBeforeRename().IsEmpty() && Path.EndsWith(S47Saves::TestStopBeforeRename())) { S47Saves::TestStopBeforeRename().Reset(); return false; } // tests: killed here
+		// SAVE-SAFETY-20261117: what must happen just before the new file takes its place (NEW GAME puts the old case away here)
+		if (BeforeRename && !BeforeRename()) { P.DeleteFile(*Tmp); return false; }
 		if (Good && P.FileExists(*Path))
 		{
 			// the previous good generation is kept as .bak (a damaged one never replaces a good backup)
@@ -76,6 +83,43 @@ namespace
 		return R.IsValid() && !S47J::Str(R, TEXT("id")).IsEmpty() && S47J::Obj(R, TEXT("state")).IsValid();
 	}
 	FString Stamp() { return FDateTime::Now().ToString(TEXT("%Y%m%d-%H%M%S")); }
+
+	// SAVE-SAFETY-20261117: what a save file on the disk is. A read error (the disk, the permissions) is not damage: the file is left
+	// where it is. A file that parses and carries a higher format rev is a newer build's, whatever else is in it: never moved.
+	enum class EFile : uint8 { Missing, ReadError, Broken, Good, Newer };
+	EFile Classify(const FString& File, FString& Text, S47J::FObj& Obj)
+	{
+		Obj.Reset(); Text.Reset();
+		if (!IFileManager::Get().FileExists(*File)) return EFile::Missing;
+		if (!FFileHelper::LoadFileToString(Text, *File)) return EFile::ReadError;
+		const S47J::FObj R = S47J::Read(Text);
+		if (R.IsValid() && S47J::Int(R, TEXT("rev"), 0) > S47Saves::FORMAT_REV) { Obj = R; return EFile::Newer; }
+		if (!GoodRecord(Text)) return EFile::Broken;
+		Obj = R;
+		return EFile::Good;
+	}
+	// save-1-auto-0.json -> 1:auto:0
+	FString IdFromFile(const FString& Name)
+	{
+		FString B = FPaths::GetCleanFilename(Name);
+		if (!B.RemoveFromStart(TEXT("save-"))) return FString();
+		B = B.Left(B.Find(TEXT(".json")));
+		TArray<FString> Parts;
+		B.ParseIntoArray(Parts, TEXT("-"));
+		return Parts.Num() == 3 ? Parts[0] + TEXT(":") + Parts[1] + TEXT(":") + Parts[2] : FString();
+	}
+	FS47SaveMeta MetaOf(const S47J::FObj& R, const FString& Name)
+	{
+		FS47SaveMeta M = FS47SaveMeta::Read(R);
+		if (M.Id.IsEmpty() || M.CaseId < 1)
+		{
+			// (a newer build's card may lack what this one reads: the name says where it is)
+			M.Id = IdFromFile(Name);
+			TArray<FString> Parts; M.Id.ParseIntoArray(Parts, TEXT(":"));
+			if (Parts.Num() == 3) { M.CaseId = FCString::Atoi(*Parts[0]); M.Kind = Parts[1]; M.Slot = FCString::Atoi(*Parts[2]); }
+		}
+		return M;
+	}
 
 	bool IsPhotoUrl(const FString& U) { return U.StartsWith(TEXT("data:")) || U.StartsWith(REF) || U.StartsWith(LS_REF); }
 
@@ -179,6 +223,43 @@ double S47Saves::NowMs()
 }
 
 FString& S47Saves::TestStopBeforeRename() { static FString S; return S; }
+
+bool S47Saves::CloneFile(const FString& To, const FString& From)
+{
+	IPlatformFile& P = IPlatformFile::GetPlatformPhysical();
+	if (!P.FileExists(*From)) return false;
+	P.CreateDirectoryTree(*FPaths::GetPath(To));
+	const FString Tmp = To + TEXT(".tmp");
+	bool bDone = false;
+#if PLATFORM_LINUX
+	{
+		const int Src = open(TCHAR_TO_UTF8(*FPaths::ConvertRelativePathToFull(From)), O_RDONLY);
+		if (Src >= 0)
+		{
+			const int Dst = open(TCHAR_TO_UTF8(*FPaths::ConvertRelativePathToFull(Tmp)), O_WRONLY | O_CREAT | O_TRUNC, 0644);
+			if (Dst >= 0)
+			{
+				bDone = ioctl(Dst, FICLONE, Src) == 0 && fsync(Dst) == 0;
+				close(Dst);
+			}
+			close(Src);
+		}
+		if (!bDone) P.DeleteFile(*Tmp);
+	}
+#endif
+	if (!bDone)
+	{
+		// (no reflink here: another file system, or across two) byte for byte
+		TArray<uint8> Bytes;
+		if (!FFileHelper::LoadFileToArray(Bytes, *From)) return false;
+		TUniquePtr<IFileHandle> H(P.OpenWrite(*Tmp, false, false));
+		bDone = H && (Bytes.Num() == 0 || H->Write(Bytes.GetData(), Bytes.Num())) && H->Flush(true);
+		H.Reset();
+		if (!bDone) { P.DeleteFile(*Tmp); return false; }
+	}
+	if (!P.MoveFile(*To, *Tmp)) { P.DeleteFile(*Tmp); return false; }
+	return true;
+}
 bool S47Saves::WriteAtomic(const FString& Path, const FString& Text, TFunctionRef<bool(const FString&)> Good) { return AtomicWrite(Path, Text, &Good); }
 bool S47Saves::WriteAtomic(const FString& Path, const FString& Text) { return AtomicWrite(Path, Text, nullptr); }
 
@@ -190,11 +271,11 @@ FString S47Saves::BuildVersion()
 	return V;
 }
 
-TMap<FString, TSharedPtr<FJsonValue>> S47Saves::UnknownFields(const S47J::FObj& Saved, const S47J::FObj& RoundTrip)
+TMap<FString, TSharedPtr<FJsonValue>> S47Saves::UnknownFields(const S47J::FObj& Saved, const TSet<FString>& Known)
 {
 	TMap<FString, TSharedPtr<FJsonValue>> Out;
 	if (!Saved.IsValid()) return Out;
-	for (const auto& KV : Saved->Values) if (!RoundTrip.IsValid() || !RoundTrip->HasField(KV.Key)) Out.Add(FString(*KV.Key), KV.Value);
+	for (const auto& KV : Saved->Values) if (!Known.Contains(FString(*KV.Key))) Out.Add(FString(*KV.Key), KV.Value);
 	return Out;
 }
 void S47Saves::KeepUnknown(const S47J::FObj& Out, const TMap<FString, TSharedPtr<FJsonValue>>& Unknown)
@@ -274,11 +355,12 @@ bool FS47SaveStore::WriteFile(const FString& Path, const FString& Text) const
 	return S47Saves::WriteAtomic(Path, Text);
 }
 
-void FS47SaveStore::KeepRawKeys(const FString& File)
+TArray<FString> FS47SaveStore::RawKeys(const FString& File)
 {
 	// the prints a set-aside file points at, read from its text (it may not parse): 'idb:<key>' and 'ls:<key>'
+	TArray<FString> Keys;
 	FString Text;
-	if (!FFileHelper::LoadFileToString(Text, *File)) return;
+	if (!FFileHelper::LoadFileToString(Text, *File)) return Keys;
 	for (const FString& Ref : { REF, LS_REF })
 	{
 		int32 At = 0;
@@ -287,10 +369,89 @@ void FS47SaveStore::KeepRawKeys(const FString& File)
 			At += Ref.Len();
 			int32 End = At;
 			while (End < Text.Len() && FChar::IsAlnum(Text[End])) ++End;
-			if (End > At) KeptPhotos.Add(Text.Mid(At, End - At));
+			if (End > At) Keys.AddUnique(Text.Mid(At, End - At));
 			At = End;
 		}
 	}
+	return Keys;
+}
+
+void FS47SaveStore::KeepRawKeys(const FString& File)
+{
+	KeptPhotos.Append(RawKeys(File));
+}
+
+void FS47SaveStore::CopyPhotos(const TArray<FString>& Keys, const FString& ToDir) const
+{
+	// SAVE-SAFETY-20261117: an older build's Sweep deletes the prints in photos/ that no save-*.json points at; a copy beside the
+	// file kept aside survives it (a reflink: no more room on the disk where it can be one)
+	for (const FString& K : Keys)
+	{
+		const FString To = ToDir / TEXT("photos") / (K + TEXT(".txt"));
+		if (IFileManager::Get().FileExists(*To) || !IFileManager::Get().FileExists(*PhotoPath(K))) continue;
+		if (!S47Saves::CloneFile(To, PhotoPath(K))) UE_LOG(LogS47Saves, Warning, TEXT("S47: saves: print %s could not be copied to %s"), *K, *ToDir);
+	}
+}
+
+void FS47SaveStore::RecoverPhotos(const TArray<FString>& Keys)
+{
+	// the prints a save points at that are not in photos/ (an older build swept them), from where they were kept aside
+	TArray<FString> From;
+	for (const FString& K : Keys)
+	{
+		if (K.IsEmpty() || IFileManager::Get().FileExists(*PhotoPath(K))) continue;
+		if (!From.Num())
+		{
+			From = { Dir / TEXT("bak"), Dir / TEXT("corrupt") };
+			TArray<FString> Arcs;
+			IFileManager::Get().FindFiles(Arcs, *(Dir / TEXT("archive") / TEXT("*")), false, true);
+			Arcs.Sort([](const FString& A, const FString& B) { return A > B; });
+			for (const FString& A : Arcs) From.Add(Dir / TEXT("archive") / A);
+		}
+		for (const FString& Fr : From)
+		{
+			const FString Src = Fr / TEXT("photos") / (K + TEXT(".txt"));
+			if (IFileManager::Get().FileExists(*Src) && S47Saves::CloneFile(PhotoPath(K), Src))
+			{
+				Stored.Add(K);
+				UE_LOG(LogS47Saves, Display, TEXT("S47: saves: print %s put back from %s"), *K, *Fr);
+				break;
+			}
+		}
+	}
+}
+
+void FS47SaveStore::WriteSeen()
+{
+	// SAVE-SAFETY-20261117: seen.json, the saves this build saw last (written only when that changes)
+	TSet<FString> Ids;
+	for (const TPair<FString, FS47SaveMeta>& KV : Metas) Ids.Add(KV.Key);
+	if (Ids.Num() == SeenIds.Num() && Ids.Includes(SeenIds) && IFileManager::Get().FileExists(*(Dir / TEXT("seen.json")))) return;
+	TArray<FString> Sorted = Ids.Array();
+	Sorted.Sort();
+	const S47J::FObj O = S47J::New();
+	S47J::Set(O, TEXT("v"), 1);
+	S47J::Set(O, TEXT("ids"), Sorted);
+	if (S47Saves::WriteAtomic(Dir / TEXT("seen.json"), S47J::Write(O))) SeenIds = MoveTemp(Ids);
+}
+
+bool FS47SaveStore::ArchiveBak(const FString& Bak, const FS47SaveMeta& M)
+{
+	// a backup whose save is gone and that this build did not see removed (an older build deleted the case): put away, not revived
+	IPlatformFile& P = IPlatformFile::GetPlatformPhysical();
+	const FString Arc = Dir / TEXT("archive") / FString::Printf(TEXT("%s-case%d-bak"), *Stamp(), M.CaseId);
+	const FString To = Arc / FPaths::GetCleanFilename(Bak).LeftChop(4); // (save-1-auto-0.json: a save in the archive like any other)
+	if (!P.CreateDirectoryTree(*Arc)) return false;
+	for (const FString& K : RawKeys(Bak))
+	{
+		const FString Kept = Dir / TEXT("bak") / TEXT("photos") / (K + TEXT(".txt"));
+		const FString Dst = Arc / TEXT("photos") / (K + TEXT(".txt"));
+		if (!IFileManager::Get().FileExists(*Dst)) S47Saves::CloneFile(Dst, IFileManager::Get().FileExists(*Kept) ? Kept : PhotoPath(K));
+	}
+	if (!P.MoveFile(*To, *Bak)) return false;
+	SyncDir(Dir);
+	UE_LOG(LogS47Saves, Warning, TEXT("S47: saves: the backup of %s (its save was removed elsewhere) put away in %s, not restored"), *M.Id, *Arc);
+	return true;
 }
 
 void FS47SaveStore::Init()
@@ -316,8 +477,22 @@ void FS47SaveStore::Init()
 	BakPhotos.Empty();
 	KeptPhotos.Empty();
 	Notices.Reset();
-	// SAVE-SAFETY-20261116: each save with its .tmp (a write that was not renamed into place) and .bak (the generation before).
-	// A damaged main file is moved to corrupt/ (never deleted; its prints are kept) and the .tmp or the .bak takes its place.
+	TArray<FString> PhotoKeys;
+	F.FindFiles(PhotoKeys, *(Dir / TEXT("photos") / TEXT("*.txt")), true, false);
+	for (const FString& K : PhotoKeys) Stored.Add(FPaths::GetBaseFilename(K));
+	// seen.json: the saves this build saw when it last ran (SAVE-SAFETY-20261117)
+	SeenIds.Reset();
+	bool bHaveSeen = false;
+	{
+		FString SeenText;
+		if (FFileHelper::LoadFileToString(SeenText, *(Dir / TEXT("seen.json"))))
+			if (const S47J::FObj O = S47J::Read(SeenText)) { bHaveSeen = true; for (const FString& Id : S47J::Strs(O, TEXT("ids"))) SeenIds.Add(Id); }
+	}
+	const TSet<FString> SeenBefore = SeenIds;
+	// SAVE-SAFETY-20261116/17: each save with its .tmp (a write that was not renamed into place) and .bak (the generation before).
+	// A file that cannot be read is left where it is. A damaged one is copied to corrupt/ (with its prints) and stays until a whole
+	// .tmp or .bak takes its place. A newer build's is never moved. A .bak replaces a save only when the save is damaged, or gone
+	// in a way this build can tell from a removal (seen.json, and the same game going on in the case).
 	IPlatformFile& P = IPlatformFile::GetPlatformPhysical();
 	TSet<FString> Bases;
 	for (const TCHAR* Ext : { TEXT(""), TEXT(".tmp"), TEXT(".bak") })
@@ -326,51 +501,110 @@ void FS47SaveStore::Init()
 		F.FindFiles(Files, *(Dir / (FString(TEXT("save-*.json")) + Ext)), true, false);
 		for (const FString& N : Files) Bases.Add(N.LeftChop(FCString::Strlen(Ext)));
 	}
-	auto ReadGood = [](const FString& File, FString& Text) -> S47J::FObj
-	{
-		if (!IFileManager::Get().FileExists(*File) || !FFileHelper::LoadFileToString(Text, *File) || !GoodRecord(Text)) return nullptr;
-		return S47J::Read(Text);
-	};
+	struct FLater { FString N; FString BakText; S47J::FObj RB; };
+	TArray<FLater> Gone; // a .bak alone: decided once every save is known
 	for (const FString& N : Bases)
 	{
 		const FString Main = Dir / N, Tmp = Main + TEXT(".tmp"), Bak = Main + TEXT(".bak");
 		FString MainText, TmpText, BakText;
-		S47J::FObj R = ReadGood(Main, MainText);
-		const S47J::FObj RT = ReadGood(Tmp, TmpText), RB = ReadGood(Bak, BakText);
-		if (!R && F.FileExists(*Main))
+		S47J::FObj R, RT, RB;
+		const EFile KM = Classify(Main, MainText, R);
+		if (KM == EFile::ReadError)
 		{
-			const FString Aside = Dir / TEXT("corrupt") / (N + TEXT(".") + Stamp());
-			P.CreateDirectoryTree(*(Dir / TEXT("corrupt")));
-			if (P.MoveFile(*Aside, *Main)) KeepRawKeys(Aside);
-			UE_LOG(LogS47Saves, Warning, TEXT("S47: saves: %s could not be read; set aside as %s"), *N, *Aside);
-			Notices.Add(RT || RB ? FString::Printf(TEXT("A damaged save (%s) was set aside. Its backup was used."), *N)
-				: FString::Printf(TEXT("A damaged save (%s) could not be read. It was set aside, not deleted."), *N));
+			UE_LOG(LogS47Saves, Warning, TEXT("S47: saves: %s could not be read from the disk; left where it is"), *N);
+			Notices.Add(FString::Printf(TEXT("A save (%s) could not be read from the disk. It was left where it is."), *N));
+			continue;
 		}
-		if (RT && (!R || S47J::Num(RT, TEXT("savedAt")) > S47J::Num(R, TEXT("savedAt"))))
+		const EFile KT = Classify(Tmp, TmpText, RT), KB = Classify(Bak, BakText, RB);
+		if (KM == EFile::Newer)
+		{
+			// a newer build's save: listed as such, never opened, moved or written over
+			const FS47SaveMeta M = MetaOf(R, N);
+			if (!M.Id.IsEmpty()) { Metas.Add(M.Id, M); if (RB) BakPhotos.Add(M.Id, S47J::Strs(RB, TEXT("photos"))); }
+			continue;
+		}
+		if (KM == EFile::Broken)
+		{
+			// a copy in corrupt/ with its prints (once: named by its content); the file itself stays until something whole replaces it
+			const FString Aside = Dir / TEXT("corrupt") / FString::Printf(TEXT("%s.%08x"), *N, FCrc::StrCrc32(*MainText));
+			if (!F.FileExists(*Aside))
+			{
+				if (S47Saves::CloneFile(Aside, Main))
+				{
+					CopyPhotos(RawKeys(Main), Dir / TEXT("corrupt"));
+					UE_LOG(LogS47Saves, Warning, TEXT("S47: saves: %s is damaged; a copy is kept as %s"), *N, *Aside);
+				}
+				else UE_LOG(LogS47Saves, Warning, TEXT("S47: saves: %s is damaged and could not be copied aside; left where it is"), *N);
+				Notices.Add(KT == EFile::Good || KB == EFile::Good ? FString::Printf(TEXT("A damaged save (%s) was set aside. Its backup was used."), *N)
+					: FString::Printf(TEXT("A damaged save (%s) could not be read. A copy was set aside; nothing was deleted."), *N));
+			}
+			KeepRawKeys(Main);
+		}
+		bool bNewerTmp = false;
+		if ((KT == EFile::Good || KT == EFile::Newer) && (!R || S47J::Num(RT, TEXT("savedAt")) > S47J::Num(R, TEXT("savedAt"))))
 		{
 			// a whole, newer save written to its .tmp and not renamed into place (the game was stopped in between)
-			if (P.MoveFile(*Main, *Tmp)) { R = RT; UE_LOG(LogS47Saves, Warning, TEXT("S47: saves: %s recovered from its .tmp"), *N); }
+			if (P.MoveFile(*Main, *Tmp)) { R = RT; bNewerTmp = KT == EFile::Newer; UE_LOG(LogS47Saves, Warning, TEXT("S47: saves: %s recovered from its .tmp"), *N); }
 		}
-		if (!R && RB)
+		if (!R && KB == EFile::Good)
 		{
-			if (S47Saves::WriteAtomic(Main, BakText)) { R = RB; UE_LOG(LogS47Saves, Warning, TEXT("S47: saves: %s restored from its .bak"), *N); }
+			if (KM == EFile::Broken)
+			{
+				// the save is there and damaged: the generation before takes its place (the damaged one is in corrupt/)
+				RecoverPhotos(S47J::Strs(RB, TEXT("photos")));
+				if (S47Saves::WriteAtomic(Main, BakText)) { R = RB; UE_LOG(LogS47Saves, Warning, TEXT("S47: saves: %s restored from its .bak"), *N); }
+			}
+			else if (KM == EFile::Missing) { Gone.Add({ N, BakText, RB }); continue; }
 		}
 		if (!R) continue;
-		const FS47SaveMeta M = FS47SaveMeta::Read(R);
+		const FS47SaveMeta M = MetaOf(R, N);
 		if (M.Id.IsEmpty()) continue;
 		Metas.Add(M.Id, M);
-		if (RB) BakPhotos.Add(M.Id, S47J::Strs(RB, TEXT("photos")));
+		if (RB && !bNewerTmp) BakPhotos.Add(M.Id, S47J::Strs(RB, TEXT("photos")));
+	}
+	for (const FLater& L : Gone)
+	{
+		// The save is gone and only its .bak is left. This build removes a .bak with its save, and its writes never leave a save
+		// missing, so an older build has removed it, or a whole case. It is brought back only when this build saw the save last
+		// time and the same game goes on in the case (a save there played at least as long); otherwise it is put away in archive/.
+		const FS47SaveMeta B = MetaOf(L.RB, L.N);
+		bool bSameGame = false;
+		for (const TPair<FString, FS47SaveMeta>& KV : Metas) if (KV.Value.CaseId == B.CaseId && !KV.Value.Newer() && KV.Value.Playtime >= B.Playtime) bSameGame = true;
+		const FString Main = Dir / L.N;
+		if (bHaveSeen && SeenBefore.Contains(B.Id) && bSameGame)
+		{
+			RecoverPhotos(B.Photos);
+			if (S47Saves::WriteAtomic(Main, L.BakText))
+			{
+				UE_LOG(LogS47Saves, Warning, TEXT("S47: saves: %s restored from its .bak"), *L.N);
+				Metas.Add(B.Id, B);
+				BakPhotos.Add(B.Id, B.Photos);
+			}
+		}
+		else if (ArchiveBak(Main + TEXT(".bak"), B))
+			Notices.AddUnique(FString::Printf(TEXT("An old backup of CASE %d was put in the archive (LOAD CASE: ARCHIVE)."), B.CaseId));
 	}
 	// the prints of saves set aside earlier (corrupt/) and of cases put away by a new game (archive/) are not swept
 	for (const TCHAR* Aside : { TEXT("corrupt"), TEXT("archive") })
 	{
 		TArray<FString> Kept;
-		F.FindFilesRecursive(Kept, *(Dir / Aside), TEXT("*"), true, false);
+		F.FindFilesRecursive(Kept, *(Dir / Aside), TEXT("save-*"), true, false);
 		for (const FString& K : Kept) KeepRawKeys(K);
 	}
-	TArray<FString> Keys;
-	F.FindFiles(Keys, *(Dir / TEXT("photos") / TEXT("*.txt")), true, false);
-	for (const FString& K : Keys) Stored.Add(FPaths::GetBaseFilename(K));
+	// prints an older build swept away under a save that is here (or its .bak): back from where they were kept aside
+	for (const TPair<FString, FS47SaveMeta>& KV : Metas) RecoverPhotos(KV.Value.Photos);
+	// SAVE-SAFETY-20261117: a case this build saw saves in, empty now, with an archive: say where they are (a NEW GAME stopped
+	// between, or an older build's)
+	for (int32 C = 1; C <= S47Saves::CASES; ++C)
+	{
+		if (List(C).Num()) continue;
+		bool bHad = false;
+		for (const FString& Id : SeenBefore) if (Id.StartsWith(FString::Printf(TEXT("%d:"), C))) bHad = true;
+		if (!bHad) continue;
+		for (const FS47ArchivedCase& A : ListArchive())
+			if (A.CaseId == C) { Notices.Add(FString::Printf(TEXT("CASE %d is empty. Its saves are in the archive (LOAD CASE: ARCHIVE) and can be restored."), C)); break; }
+	}
+	WriteSeen();
 	UE_LOG(LogS47Saves, Display, TEXT("S47: saves: %d in %s, %d photographs"), Metas.Num(), *Dir, Stored.Num());
 }
 
@@ -516,16 +750,32 @@ TOptional<FS47SaveMeta> FS47SaveStore::Save(int32 CaseId, const FString& Kind, i
 {
 	// (the web version queues writes, as the game goes on while one waits its turn; here a write
 	// is done before the call returns, so there is nothing to queue)
-	// SAVE-SAFETY-20261116: a new game over a taken case puts the old one away now, at its first save, and back if this fails
+	// SAVE-SAFETY-20261116/17: a new game over a taken case puts the old one away at its first save: the new save is written to its
+	// .tmp first and the old case moved to archive/ just before the rename (and back if the rename fails), so a stop in between
+	// leaves the old case in place, or the old case archived and the whole new save in its .tmp (taken into use at the next start)
+	const bool bReplace = PendingReplace.Contains(CaseId);
 	FString Arc;
-	if (PendingReplace.Contains(CaseId))
+	int32 S = Slot;
+	if (bReplace) { if (S < 0) S = 0; Generation.Remove(CaseId); TimedAt.Remove(CaseId); }
+	else if (S < 0) S = NextAuto(CaseId);
+	if (S < 0)
 	{
-		if (!ArchiveCase(CaseId, Arc)) { OutError = TEXT("The old case could not be put away. Nothing was changed."); return {}; }
-		PendingReplace.Remove(CaseId);
-		GenerationAt.Remove(CaseId);
+		// every autosave slot of the case holds a newer build's save: nothing to write over (said once, not at every autosave)
+		OutError = TEXT("Every autosave of this case was made by a newer build. Not overwritten.");
+		return {};
 	}
-	const int32 S = Slot < 0 ? NextAuto(CaseId) : Slot;
-	TOptional<FS47SaveMeta> R = WriteRecord(CaseId, Kind, S, State, Card, OutError);
+	TFunction<bool()> Before;
+	if (bReplace)
+	{
+		const FString Keep = FPaths::GetCleanFilename(SavePath(S47Saves::SaveId(CaseId, Kind, S))) + TEXT(".tmp");
+		Before = [this, CaseId, Keep, &Arc, &OutError]
+		{
+			if (ArchiveCase(CaseId, Arc, Keep)) return true;
+			OutError = TEXT("The old case could not be put away. Nothing was changed.");
+			return false;
+		};
+	}
+	TOptional<FS47SaveMeta> R = WriteRecord(CaseId, Kind, S, State, Card, OutError, Before);
 	if (!R && !Arc.IsEmpty())
 	{
 		IPlatformFile& P = IPlatformFile::GetPlatformPhysical();
@@ -533,20 +783,57 @@ TOptional<FS47SaveMeta> FS47SaveStore::Save(int32 CaseId, const FString& Kind, i
 		IFileManager::Get().FindFiles(Files, *(Arc / TEXT("*")), true, false);
 		for (const FString& N : Files) if (!P.FileExists(*(Dir / N))) P.MoveFile(*(Dir / N), *(Arc / N));
 		Init();
-		PendingReplace.Add(CaseId);
+	}
+	if (R && bReplace) PendingReplace.Remove(CaseId);
+	// SAVE-SAFETY-20261117: every 8 minutes of autosaves a copy goes to a timed slot of its own (AUTO .. AUTO + TIMED - 1), the
+	// older of the two; the turning slots are left as they were (a chapter's, an area's or a departure's save stays)
+	if (R && Kind == TEXT("auto") && Slot < 0)
+	{
+		const double T = Now();
+		double& Last = TimedAt.FindOrAdd(CaseId, -1);
+		if (Last < 0)
+		{
+			Last = T;
+			for (const FS47SaveMeta& M : List(CaseId)) if (M.Timed() && !M.Newer()) { Last = M.SavedAt; break; }
+		}
+		if (T - Last >= S47Saves::TIMED_EVERY_MS)
+		{
+			const int32 TS = NextTimed(CaseId);
+			FString TimedErr;
+			if (TS >= 0 && WriteRecord(CaseId, Kind, TS, State, Card, TimedErr)) Last = T;
+			else if (TS >= 0) { UE_LOG(LogS47Saves, Warning, TEXT("S47: saves: timed copy of case %d not written: %s"), CaseId, *TimedErr); }
+			else Last = T;
+		}
 	}
 	return R;
 }
 
-bool FS47SaveStore::ArchiveCase(int32 CaseId, FString& OutDir)
+bool FS47SaveStore::ArchiveCase(int32 CaseId, FString& OutDir, const FString& Keep)
 {
 	OutDir.Reset();
 	IPlatformFile& P = IPlatformFile::GetPlatformPhysical();
 	TArray<FString> Files;
 	IFileManager::Get().FindFiles(Files, *(Dir / FString::Printf(TEXT("save-%d-*"), CaseId)), true, false);
+	Files.Remove(Keep);
 	if (!Files.Num()) return true;
 	const FString Arc = Dir / TEXT("archive") / FString::Printf(TEXT("%s-case%d"), *Stamp(), CaseId);
 	if (!P.CreateDirectoryTree(*Arc)) return false;
+	// SAVE-SAFETY-20261117: the prints go with them (copies, in Arc/photos): an older build's Sweep deletes them from photos/
+	TArray<FString> Keys;
+	for (const FString& N : Files) for (const FString& K : RawKeys(Dir / N)) Keys.AddUnique(K);
+	RecoverPhotos(Keys);
+	for (const FString& K : Keys)
+	{
+		const FString Kept = Dir / TEXT("bak") / TEXT("photos") / (K + TEXT(".txt"));
+		const FString Dst = Arc / TEXT("photos") / (K + TEXT(".txt"));
+		const FString Src = IFileManager::Get().FileExists(*PhotoPath(K)) ? PhotoPath(K) : Kept;
+		if (IFileManager::Get().FileExists(*Src) && !S47Saves::CloneFile(Dst, Src))
+		{
+			UE_LOG(LogS47Saves, Warning, TEXT("S47: case %d not put away: print %s could not be copied"), CaseId, *K);
+			IFileManager::Get().DeleteDirectory(*Arc, false, true);
+			return false;
+		}
+	}
 	TArray<FString> Moved;
 	for (const FString& N : Files)
 	{
@@ -564,34 +851,127 @@ bool FS47SaveStore::ArchiveCase(int32 CaseId, FString& OutDir)
 		BakPhotos.Remove(M.Id);
 		Metas.Remove(M.Id);
 	}
-	for (const FString& N : Moved) KeepRawKeys(Arc / N);
+	KeptPhotos.Append(Keys);
 	SyncDir(Dir);
 	OutDir = Arc;
-	UE_LOG(LogS47Saves, Display, TEXT("S47: case %d put away in %s (%d files; nothing deleted)"), CaseId, *Arc, Moved.Num());
+	UE_LOG(LogS47Saves, Display, TEXT("S47: case %d put away in %s (%d files, %d prints copied; nothing deleted)"), CaseId, *Arc, Moved.Num(), Keys.Num());
+	return true;
+}
+
+TArray<FS47ArchivedCase> FS47SaveStore::ListArchive() const
+{
+	TArray<FS47ArchivedCase> Out;
+	TArray<FString> Dirs;
+	IFileManager::Get().FindFiles(Dirs, *(Dir / TEXT("archive") / TEXT("*")), false, true);
+	for (const FString& D : Dirs)
+	{
+		FS47ArchivedCase A;
+		A.Dir = Dir / TEXT("archive") / D;
+		TArray<FString> Files;
+		IFileManager::Get().FindFiles(Files, *(A.Dir / TEXT("save-*.json")), true, false);
+		for (const FString& N : Files)
+		{
+			FString Text;
+			S47J::FObj R;
+			const EFile K = Classify(A.Dir / N, Text, R);
+			if (K != EFile::Good && K != EFile::Newer) continue;
+			const FS47SaveMeta M = MetaOf(R, N);
+			if (M.CaseId < 1) continue;
+			++A.Saves;
+			if (!A.CaseId || M.SavedAt > A.Newest.SavedAt) { A.Newest = M; A.CaseId = M.CaseId; }
+		}
+		if (A.Saves) Out.Add(A);
+	}
+	Out.Sort([](const FS47ArchivedCase& A, const FS47ArchivedCase& B) { return A.Newest.SavedAt > B.Newest.SavedAt; });
+	return Out;
+}
+
+bool FS47SaveStore::RestoreArchived(const FString& ArcDir, int32& OutCase, FString& OutError)
+{
+	OutCase = 0;
+	const FS47ArchivedCase* A = nullptr;
+	const TArray<FS47ArchivedCase> All = ListArchive();
+	for (const FS47ArchivedCase& X : All) if (FPaths::IsSamePath(X.Dir, ArcDir)) A = &X;
+	if (!A) { OutError = TEXT("That archived case is not there any more."); return false; }
+	const int32 To = List(A->CaseId).Num() == 0 ? A->CaseId : FreeCase();
+	if (!To) { OutError = TEXT("Every case is in use. Free a case first; nothing was changed."); return false; }
+	IPlatformFile& P = IPlatformFile::GetPlatformPhysical();
+	TArray<FString> Files, Keys;
+	IFileManager::Get().FindFiles(Files, *(A->Dir / TEXT("save-*")), true, false);
+	// the prints first, so no save points at one that is not there
+	for (const FString& N : Files) for (const FString& K : RawKeys(A->Dir / N)) Keys.AddUnique(K);
+	for (const FString& K : Keys)
+	{
+		const FString Src = A->Dir / TEXT("photos") / (K + TEXT(".txt"));
+		if (!IFileManager::Get().FileExists(*PhotoPath(K)) && IFileManager::Get().FileExists(*Src) && S47Saves::CloneFile(PhotoPath(K), Src)) Stored.Add(K);
+	}
+	const FString From = FString::Printf(TEXT("save-%d-"), A->CaseId), Into = FString::Printf(TEXT("save-%d-"), To);
+	TArray<TPair<FString, FString>> Done; // (where it went, where it was)
+	for (const FString& N : Files)
+	{
+		if (!N.StartsWith(From)) continue;
+		const FString Target = Dir / (Into + N.Mid(From.Len()));
+		if (P.FileExists(*Target)) continue; // (never over a save)
+		bool bOk;
+		if (To == A->CaseId) bOk = P.MoveFile(*Target, *(A->Dir / N));
+		else
+		{
+			// into another case: the card says which case it is in
+			FString Text;
+			S47J::FObj R = FFileHelper::LoadFileToString(Text, *(A->Dir / N)) ? S47J::Read(Text) : nullptr;
+			bOk = R.IsValid();
+			if (bOk)
+			{
+				FS47SaveMeta M = MetaOf(R, N);
+				M.CaseId = To; M.Id = S47Saves::SaveId(To, M.Kind, M.Slot);
+				S47J::Set(R, TEXT("id"), M.Id); S47J::Set(R, TEXT("caseId"), To);
+				bOk = S47Saves::WriteAtomic(Target, S47J::Write(R)) && P.DeleteFile(*(A->Dir / N));
+			}
+		}
+		if (!bOk)
+		{
+			OutError = TEXT("The archived case could not be moved back. What was moved has been put back in the archive.");
+			for (const TPair<FString, FString>& D : Done) P.MoveFile(*D.Value, *D.Key);
+			Init();
+			return false;
+		}
+		Done.Add({ Target, A->Dir / N });
+	}
+	// what is left in the folder (its print copies) stays until nothing in it is a save
+	TArray<FString> Left;
+	IFileManager::Get().FindFiles(Left, *(A->Dir / TEXT("save-*")), true, false);
+	if (!Left.Num()) IFileManager::Get().DeleteDirectory(*A->Dir, false, true);
+	SyncDir(Dir);
+	Init();
+	OutCase = To;
+	UE_LOG(LogS47Saves, Display, TEXT("S47: archived %s restored into case %d (%d files)"), *ArcDir, To, Done.Num());
 	return true;
 }
 
 int32 FS47SaveStore::NextAuto(int32 CaseId)
 {
 	// Autosaves take turns; one written less than a minute and a half ago is updated in place.
-	TArray<FS47SaveMeta> Autos = List(CaseId).FilterByPredicate([](const FS47SaveMeta& M) { return M.Kind == TEXT("auto"); });
-	// SAVE-SAFETY-20261116: and a new generation is begun at least every 8 minutes (Freeform autosaves every 30 s, so before this
-	// one slot was updated all night and the other two never held an older night)
+	// SAVE-SAFETY-20261117: the turning slots only (the timed copies have their own), and never one a newer build wrote (-1 when
+	// all are)
+	const TArray<FS47SaveMeta> All = List(CaseId).FilterByPredicate([](const FS47SaveMeta& M) { return M.Kind == TEXT("auto") && M.Slot >= 0 && M.Slot < S47Saves::AUTO; });
+	const TArray<FS47SaveMeta> Autos = All.FilterByPredicate([](const FS47SaveMeta& M) { return !M.Newer(); });
 	const bool bFresh = Generation.Remove(CaseId) == 0;
-	const double T = Now();
-	const double* Began = GenerationAt.Find(CaseId);
-	if (bFresh && Autos.Num() && T - Autos[0].SavedAt < 90000 && (!Began || T - *Began < 8 * 60000))
-	{
-		if (!Began) GenerationAt.Add(CaseId, T);
-		return Autos[0].Slot;
-	}
-	GenerationAt.Add(CaseId, T);
-	for (int32 i = 0; i < S47Saves::AUTO; ++i) if (!Autos.ContainsByPredicate([i](const FS47SaveMeta& M) { return M.Slot == i; })) return i;
-	return Autos.Last().Slot; // the oldest
+	if (bFresh && Autos.Num() && All[0].Id == Autos[0].Id && Now() - Autos[0].SavedAt < 90000) return Autos[0].Slot;
+	for (int32 i = 0; i < S47Saves::AUTO; ++i) if (!All.ContainsByPredicate([i](const FS47SaveMeta& M) { return M.Slot == i; })) return i;
+	return Autos.Num() ? Autos.Last().Slot : -1; // the oldest
 }
 
-TOptional<FS47SaveMeta> FS47SaveStore::WriteRecord(int32 CaseId, const FString& Kind, int32 Slot, const S47J::FObj& State, const FS47SaveCard& Card, FString& OutError)
+int32 FS47SaveStore::NextTimed(int32 CaseId) const
 {
+	const TArray<FS47SaveMeta> All = List(CaseId).FilterByPredicate([](const FS47SaveMeta& M) { return M.Timed(); });
+	for (int32 i = S47Saves::AUTO; i < S47Saves::AUTO + S47Saves::TIMED; ++i) if (!All.ContainsByPredicate([i](const FS47SaveMeta& M) { return M.Slot == i; })) return i;
+	const TArray<FS47SaveMeta> Ours = All.FilterByPredicate([](const FS47SaveMeta& M) { return !M.Newer(); });
+	return Ours.Num() ? Ours.Last().Slot : -1;
+}
+
+TOptional<FS47SaveMeta> FS47SaveStore::WriteRecord(int32 CaseId, const FString& Kind, int32 Slot, const S47J::FObj& State, const FS47SaveCard& Card, FString& OutError, TFunction<bool()> BeforeRename)
+{
+	OutError.Reset();
 	const S47J::FObj Slim = S47J::Clone(State);
 	TArray<FString> Keys;
 	TArray<TPair<FString, FString>> ToStore;
@@ -609,7 +989,7 @@ TOptional<FS47SaveMeta> FS47SaveStore::WriteRecord(int32 CaseId, const FString& 
 	}
 	FS47SaveMeta Meta;
 	Meta.Id = S47Saves::SaveId(CaseId, Kind, Slot);
-	if (const FS47SaveMeta* Was = Metas.Find(Meta.Id); Was && Was->Newer())
+	if (const FS47SaveMeta* Was = Metas.Find(Meta.Id); Was && Was->Newer() && !BeforeRename)
 	{
 		// SAVE-SAFETY-20261116: a newer build's save is never written over (this build would drop what it does not know)
 		OutError = FString::Printf(TEXT("Saved by a newer build (%s). Not overwritten."), *NewerBuild(Meta.Id));
@@ -636,7 +1016,10 @@ TOptional<FS47SaveMeta> FS47SaveStore::WriteRecord(int32 CaseId, const FString& 
 		Added.Add(T.Key);
 	}
 	for (const FString& K : Added) Stored.Add(K);
-	if (!S47Saves::WriteAtomic(SavePath(Meta.Id), S47J::Write(Record), GoodRecord)) { OutError = TEXT("The save could not be written."); return {}; }
+	// SAVE-SAFETY-20261117: the save about to become the .bak keeps copies of its prints in bak/photos (an older build's Sweep)
+	if (const FS47SaveMeta* Was = Metas.Find(Meta.Id); Was && !BeforeRename) CopyPhotos(Was->Photos, Dir / TEXT("bak"));
+	const TFunctionRef<bool(const FString&)> Good(GoodRecord);
+	if (!AtomicWrite(SavePath(Meta.Id), S47J::Write(Record), &Good, BeforeRename)) { if (OutError.IsEmpty()) OutError = TEXT("The save could not be written."); return {}; }
 	// the generation before is the .bak now; its prints stay (Sweep)
 	if (const FS47SaveMeta* Was = Metas.Find(Meta.Id)) BakPhotos.Add(Meta.Id, Was->Photos);
 	Metas.Add(Meta.Id, Meta);
@@ -648,6 +1031,7 @@ TOptional<FS47SaveMeta> FS47SaveStore::WriteRecord(int32 CaseId, const FString& 
 		if (Url.StartsWith(TEXT("data:")) && (!U || U->Shown != Url)) Unread.Remove(PhotoId);
 	}
 	Sweep();
+	WriteSeen();
 	UE_LOG(LogS47Saves, Display, TEXT("S47: saved %s (%s, %s, %s)"), *Meta.Id, *Meta.Chapter, *Meta.Place, *Meta.Clock);
 	return Meta;
 }
@@ -661,6 +1045,7 @@ bool FS47SaveStore::Remove(const FString& Id, FString& OutError)
 	Metas.Remove(Id);
 	BakPhotos.Remove(Id);
 	Sweep();
+	WriteSeen();
 	return true;
 }
 
@@ -676,11 +1061,17 @@ void FS47SaveStore::Sweep()
 	// Photographs no save points at any more are deleted.
 	TSet<FString> Used;
 	for (const TPair<FString, FS47SaveMeta>& KV : Metas) for (const FString& K : KV.Value.Photos) Used.Add(K);
-	for (const TPair<FString, TArray<FString>>& KV : BakPhotos) Used.Append(KV.Value); // SAVE-SAFETY-20261116: the backups'
+	TSet<FString> Baks;
+	for (const TPair<FString, TArray<FString>>& KV : BakPhotos) Baks.Append(KV.Value); // SAVE-SAFETY-20261116: the backups'
+	Used.Append(Baks);
 	Used.Append(KeptPhotos);                                                           // and the set-aside saves'
 	TArray<FString> Stale;
 	for (const FString& K : Stored) if (!Used.Contains(K)) Stale.Add(K);
 	for (const FString& K : Stale) if (IFileManager::Get().Delete(*PhotoPath(K), false, true, true)) Stored.Remove(K);
+	// SAVE-SAFETY-20261117: bak/photos holds the prints of the .bak files only
+	TArray<FString> BakKept;
+	IFileManager::Get().FindFiles(BakKept, *(Dir / TEXT("bak") / TEXT("photos") / TEXT("*.txt")), true, false);
+	for (const FString& N : BakKept) if (!Baks.Contains(FPaths::GetBaseFilename(N))) IFileManager::Get().Delete(*(Dir / TEXT("bak") / TEXT("photos") / N), false, true, true);
 }
 
 // ---------- self test (after tools/saves.cjs) ----------
@@ -838,22 +1229,50 @@ bool S47Saves::SelfTest(TArray<FString>& Out)
 	auto Damage = [&](const FString& File) { const FString T = Text(File); FFileHelper::SaveStringToFile(T.LeftChop(1), *File); }; // cut short: not JSON, its references still readable
 	auto Count = [](const FString& Wild) { TArray<FString> Fs; IFileManager::Get().FindFilesRecursive(Fs, *FPaths::GetPath(Wild), *FPaths::GetCleanFilename(Wild), true, false); return Fs.Num(); };
 	auto Freeform = [&](const FString& Url) { const S47J::FObj G = CaseWith(Url); S47J::Set(G, TEXT("sessionMode"), TEXT("freeform")); return G; };
+	auto Exists = [](const FString& File) { return IFileManager::Get().FileExists(*File); };
+	auto PrintOf = [](const FString& D, const FString& Url) { return D / TEXT("photos") / (PhotoKey(Url) + TEXT(".txt")); };
+	// SAVE-SAFETY-20261117: an older build's Sweep (r5-base): it knows only save-*.json and deletes every print in photos/ that none
+	// of them points at
+	auto OldSweep = [&](const FString& D)
+	{
+		TSet<FString> Used;
+		TArray<FString> Saves;
+		IFileManager::Get().FindFiles(Saves, *(D / TEXT("save-*.json")), true, false);
+		for (const FString& N : Saves) if (const S47J::FObj R = S47J::Read(Text(D / N))) for (const FString& K : S47J::Strs(R, TEXT("photos"))) Used.Add(K);
+		TArray<FString> Prints;
+		IFileManager::Get().FindFiles(Prints, *(D / TEXT("photos") / TEXT("*.txt")), true, false);
+		for (const FString& N : Prints) if (!Used.Contains(FPaths::GetBaseFilename(N))) IFileManager::Get().Delete(*(D / TEXT("photos") / N));
+	};
+	auto WithRev = [&](const FString& File, int32 Rev, bool bDropState)
+	{
+		const S47J::FObj R = S47J::Read(Text(File));
+		S47J::Set(R, TEXT("rev"), Rev); S47J::Set(R, TEXT("build"), TEXT("0.9.86"));
+		if (bDropState) R->RemoveField(TEXT("state"));
+		FFileHelper::SaveStringToFile(S47J::Write(R), *File);
+	};
 	{
 		// a kill between the .tmp and the rename: the save is still there (the old one, or the whole new one from its .tmp)
 		const FString D = Fresh();
 		TSharedRef<FS47SaveStore> S = Open(D);
 		S->Save(1, TEXT("manual"), 0, CaseWith(ORIGINAL), Card, Err);
 		Clock += 1000;
-		TestStopBeforeRename() = TEXT("save-1-manual-0.json");
-		const bool bStopped = !S->Save(1, TEXT("manual"), 0, CaseWith(SECOND), Card, Err).IsSet();
+		bool bStopped;
+		{
+			const FTestStop Stop(TEXT("save-1-manual-0.json"));
+			bStopped = !S->Save(1, TEXT("manual"), 0, CaseWith(SECOND), Card, Err).IsSet();
+		}
 		const FString Main = D / TEXT("save-1-manual-0.json");
-		const bool bBoth = IFileManager::Get().FileExists(*Main) && IFileManager::Get().FileExists(*(Main + TEXT(".tmp")));
+		const bool bBoth = Exists(Main) && Exists(Main + TEXT(".tmp"));
 		Check(TEXT("interrupted write: the old save is still in place beside the .tmp"), bStopped && bBoth && GoodRecord(Text(Main)) && F1Url(S47J::Obj(S47J::Read(Text(Main)), TEXT("state"))) == TEXT("idb:") + PhotoKey(ORIGINAL));
+		{
+			const FTestStop Unused(TEXT("never-written.json"));
+		}
+		Check(TEXT("test stop: always cleared when its scope ends"), TestStopBeforeRename().IsEmpty());
 		// (the old engine Move had deleted the save first: only the .tmp left)
 		const FString Kept = Text(Main + TEXT(".tmp"));
 		IFileManager::Get().Delete(*Main);
 		TSharedRef<FS47SaveStore> After = Open(D);
-		Check(TEXT("interrupted write: a whole .tmp without its save is taken into use"), After->List(1).Num() == 1 && F1Url(After->Load(TEXT("1:manual:0"))) == SECOND && !IFileManager::Get().FileExists(*(Main + TEXT(".tmp"))));
+		Check(TEXT("interrupted write: a whole .tmp without its save is taken into use"), After->List(1).Num() == 1 && F1Url(After->Load(TEXT("1:manual:0"))) == SECOND && !Exists(Main + TEXT(".tmp")));
 		// a half-written .tmp beside a good save changes nothing
 		FFileHelper::SaveStringToFile(Kept.Left(Kept.Len() / 2), *(Main + TEXT(".tmp")));
 		Check(TEXT("interrupted write: a half .tmp is ignored"), F1Url(Open(D)->Load(TEXT("1:manual:0"))) == SECOND);
@@ -864,55 +1283,103 @@ bool S47Saves::SelfTest(TArray<FString>& Out)
 		Check(TEXT("interrupted write: a whole newer .tmp replaces the save"), Open(D)->List(1)[0].Place == TEXT("Newer"));
 	}
 	{
-		// a damaged save: set aside in corrupt/, the .bak (the generation before) is used, and the prints of both are kept
+		// a damaged save: a copy in corrupt/, the .bak (the generation before) is used, and the prints of both are kept
 		const FString D = Fresh();
 		TSharedRef<FS47SaveStore> S = Open(D);
 		S->Save(1, TEXT("manual"), 0, CaseWith(ORIGINAL), Card, Err);
 		Clock += 1000;
 		S->Save(1, TEXT("manual"), 0, CaseWith(SECOND), Card, Err);
 		const FString Main = D / TEXT("save-1-manual-0.json");
-		Check(TEXT("backup: the generation before is kept as .bak, with its print"), GoodRecord(Text(Main + TEXT(".bak"))) && CountPhotos(D) == 2);
+		Check(TEXT("backup: the generation before is kept as .bak, with its print (and a copy in bak/photos)"), GoodRecord(Text(Main + TEXT(".bak"))) && CountPhotos(D) == 2
+			&& Exists(D / TEXT("bak") / TEXT("photos") / (PhotoKey(ORIGINAL) + TEXT(".txt"))));
+		// an older build runs in between: its Sweep deletes the .bak's print (only the .bak points at it)
+		OldSweep(D);
+		const bool bSwept = !Exists(PrintOf(D, ORIGINAL));
 		Damage(Main);
 		TSharedRef<FS47SaveStore> Again = Open(D);
 		const TArray<FString> Told = Again->TakeNotices();
-		Check(TEXT("backup: a damaged save is set aside (not deleted) and the player is told"), Told.Num() == 1 && Count(D / TEXT("corrupt") / TEXT("*")) == 1);
-		Check(TEXT("backup: the .bak takes its place"), Again->List(1).Num() == 1 && F1Url(Again->Load(TEXT("1:manual:0"))) == ORIGINAL);
+		Check(TEXT("backup: a damaged save is copied aside (not deleted) and the player is told"), Told.Num() == 1 && Count(D / TEXT("corrupt") / TEXT("save-*")) == 1
+			&& Exists(D / TEXT("corrupt") / TEXT("photos") / (PhotoKey(SECOND) + TEXT(".txt"))));
+		Check(TEXT("older build: the .bak taken into use gets its print back from bak/photos"), bSwept && Again->List(1).Num() == 1 && F1Url(Again->Load(TEXT("1:manual:0"))) == ORIGINAL);
 		Again->Save(2, TEXT("manual"), 0, CaseWith(ORIGINAL), Card, Err); // (a sweep)
 		Check(TEXT("backup: the damaged save's print survives a sweep"), CountPhotos(D) == 2);
-		// damaged and no backup: not listed, set aside, its print kept
+		// damaged and no backup: not listed, a copy set aside once, the file itself left in place, its print kept
 		Again->Save(3, TEXT("manual"), 1, CaseWith(SECOND), Card, Err);
-		Damage(D / TEXT("save-3-manual-1.json"));
+		const FString Three = D / TEXT("save-3-manual-1.json");
+		Damage(Three);
+		const FString Broken = Text(Three);
 		Again->Remove(TEXT("1:manual:0"), Err); Again->Remove(TEXT("2:manual:0"), Err);
 		TSharedRef<FS47SaveStore> Third = Open(D);
 		Third->Save(2, TEXT("auto"), -1, CaseWith(ORIGINAL), Card, Err);
-		Check(TEXT("backup: an unreadable save with no backup is set aside and its print kept"), Third->TakeNotices().Num() == 1 && Third->List(3).Num() == 0 && CountPhotos(D) == 2);
-		Check(TEXT("backup: a deleted save does not come back from its .bak"), !Third->List(1).Num() && !IFileManager::Get().FileExists(*(Main + TEXT(".bak"))));
+		Check(TEXT("parse error: a copy goes to corrupt/ and the original stays where it is"), Third->TakeNotices().Num() == 1 && Third->List(3).Num() == 0 && CountPhotos(D) == 2
+			&& Text(Three) == Broken && Count(D / TEXT("corrupt") / TEXT("save-*")) == 2);
+		Check(TEXT("parse error: set aside once, not at every start"), Open(D)->TakeNotices().Num() == 0 && Count(D / TEXT("corrupt") / TEXT("save-*")) == 2);
+		Check(TEXT("backup: a deleted save does not come back from its .bak"), !Third->List(1).Num() && !Exists(Main + TEXT(".bak")));
+#if PLATFORM_UNIX
+		// a read error (the disk, the permissions) is not damage: the file is left alone, not copied, and comes back once readable
+		const FString Two = D / TEXT("save-2-auto-0.json");
+		const FString Before = Text(Two);
+		chmod(TCHAR_TO_UTF8(*FPaths::ConvertRelativePathToFull(Two)), 0);
+		FString Probe;
+		const bool bUnreadable = !FFileHelper::LoadFileToString(Probe, *Two); // (as root every file reads: then this part is not tested)
+		TSharedRef<FS47SaveStore> Blind = Open(D);
+		const TArray<FString> BlindTold = Blind->TakeNotices();
+		chmod(TCHAR_TO_UTF8(*FPaths::ConvertRelativePathToFull(Two)), 0644);
+		if (bUnreadable)
+			Check(TEXT("read error: the save is left where it is, not copied to corrupt/, and the player is told"), Blind->List(2).Num() == 0 && Exists(Two) && Text(Two) == Before
+				&& Count(D / TEXT("corrupt") / TEXT("save-*")) == 2 && BlindTold.Num() == 1 && BlindTold[0].Contains(TEXT("could not be read from the disk")));
+		Check(TEXT("read error: readable again, the save is back"), Open(D)->List(2).Num() == 1);
+#endif
 	}
 	{
-		// a save from a newer build: not opened, never written over
+		// a save from a newer build: not opened, never written over, never moved (even when this build cannot read its record)
 		const FString D = Fresh();
 		TSharedRef<FS47SaveStore> S = Open(D);
 		S->Save(1, TEXT("manual"), 0, CaseWith(ORIGINAL), Card, Err);
 		const FString Main = D / TEXT("save-1-manual-0.json");
 		const S47J::FObj R = S47J::Read(Text(Main));
 		Check(TEXT("newer build: a save carries its build and format rev"), S47J::Int(R, TEXT("rev")) == FORMAT_REV && R->HasField(TEXT("build")));
-		S47J::Set(R, TEXT("rev"), FORMAT_REV + 1); S47J::Set(R, TEXT("build"), TEXT("0.9.86"));
-		FFileHelper::SaveStringToFile(S47J::Write(R), *Main);
+		WithRev(Main, FORMAT_REV + 1, false);
 		const FString Before = Text(Main);
 		TSharedRef<FS47SaveStore> Old = Open(D);
 		FString Why;
 		const bool bWrote = Old->Save(1, TEXT("manual"), 0, CaseWith(SECOND), Card, Why).IsSet();
 		Check(TEXT("newer build: not opened"), Old->NewerBuild(TEXT("1:manual:0")) == TEXT("0.9.86") && !Old->Load(TEXT("1:manual:0")).IsValid() && Old->Active() == 0);
 		Check(TEXT("newer build: not written over"), !bWrote && Why.Contains(TEXT("newer build (0.9.86)")) && Text(Main) == Before);
+		// a future format this build would call damaged (no 'state' where it looks): listed as newer, left where it is
+		WithRev(Main, FORMAT_REV + 1, true);
+		const FString Future = Text(Main);
+		TSharedRef<FS47SaveStore> Again = Open(D);
+		Check(TEXT("newer build: a future format is never moved to corrupt/"), Again->NewerBuild(TEXT("1:manual:0")) == TEXT("0.9.86") && Text(Main) == Future
+			&& !Count(D / TEXT("corrupt") / TEXT("save-*")) && Again->TakeNotices().Num() == 0);
 	}
 	{
-		// unknown fields: what a round trip did not write back is put back into the next save; the store keeps every field
-		const S47J::FObj Saved = S47J::Read(TEXT("{\"v\":1,\"cash\":5,\"future\":{\"x\":1},\"later\":[2]}"));
-		const S47J::FObj Trip = S47J::Read(TEXT("{\"v\":1,\"cash\":5}"));
-		const TMap<FString, TSharedPtr<FJsonValue>> Unknown = UnknownFields(Saved, Trip);
-		const S47J::FObj Next = S47J::Read(TEXT("{\"v\":1,\"cash\":7,\"later\":[3]}"));
+		// SAVE-SAFETY-20261117 autosaves never write over a newer build's: the slot is skipped; every slot newer: one quiet refusal
+		const FString D = Fresh();
+		TSharedRef<FS47SaveStore> S = Open(D);
+		for (int32 i = 0; i < AUTO; ++i) { S->NewGeneration(1); Clock += 1000; S->Save(1, TEXT("auto"), -1, CaseWith(ORIGINAL), Card, Err); }
+		const FString Slot0 = D / TEXT("save-1-auto-0.json");
+		WithRev(Slot0, FORMAT_REV + 1, false);
+		const FString Newer0 = Text(Slot0);
+		TSharedRef<FS47SaveStore> Old = Open(D);
+		FString Ids;
+		for (int32 i = 0; i < 4; ++i) { Old->NewGeneration(1); Clock += 100000; Ids += IdOf(Old->Save(1, TEXT("auto"), -1, CaseWith(SECOND), Card, Err)) + TEXT(" "); }
+		Check(TEXT("newer build: autosaves turn round the other slots"), Text(Slot0) == Newer0 && !Ids.Contains(TEXT("1:auto:0")) && !Ids.Contains(TEXT("failed")), Ids);
+		for (int32 i = 1; i < AUTO; ++i) WithRev(D / FString::Printf(TEXT("save-1-auto-%d.json"), i), FORMAT_REV + 1, false);
+		TSharedRef<FS47SaveStore> Older = Open(D);
+		FString Why;
+		const bool bWrote = Older->Save(1, TEXT("auto"), -1, CaseWith(SECOND), Card, Why).IsSet();
+		Check(TEXT("newer build: every autosave slot newer: refused, nothing written"), !bWrote && Why.Contains(TEXT("newer build")) && Text(Slot0) == Newer0);
+	}
+	{
+		// unknown fields: the names this build knows are listed, not found by a round trip; the store keeps every field
+		const S47J::FObj Saved = S47J::Read(TEXT("{\"v\":1,\"cash\":5,\"future\":{\"x\":1},\"later\":[2],\"camFlash\":true}"));
+		const TSet<FString> Known = { TEXT("v"), TEXT("cash"), TEXT("later"), TEXT("camFlash") };
+		const TMap<FString, TSharedPtr<FJsonValue>> Unknown = UnknownFields(Saved, Known);
+		const S47J::FObj Next = S47J::Read(TEXT("{\"v\":1,\"cash\":7}"));
 		KeepUnknown(Next, Unknown);
-		Check(TEXT("unknown fields: kept, and never over what the build wrote"), Unknown.Num() == 2 && S47J::Int(S47J::Obj(Next, TEXT("future")), TEXT("x")) == 1 && S47J::Int(Next, TEXT("cash")) == 7 && S47J::Write(Next).Contains(TEXT("[3]")));
+		Check(TEXT("unknown fields: only what is not known is kept, never over what the build wrote"), Unknown.Num() == 1 && S47J::Int(S47J::Obj(Next, TEXT("future")), TEXT("x")) == 1
+			&& S47J::Int(Next, TEXT("cash")) == 7 && !Next->HasField(TEXT("later")) && !Next->HasField(TEXT("camFlash")));
 		const FString D = Fresh();
 		TSharedRef<FS47SaveStore> S = Open(D);
 		const S47J::FObj G = Freeform(ORIGINAL); S47J::Set(G, TEXT("freeform"), Saved); S47J::Set(G, TEXT("fromLater"), TEXT("kept"));
@@ -921,35 +1388,116 @@ bool S47Saves::SelfTest(TArray<FString>& Out)
 		Check(TEXT("unknown fields: the store saves and loads them as they were"), S47J::Str(Back, TEXT("fromLater")) == TEXT("kept") && S47J::Int(S47J::Obj(S47J::Obj(Back, TEXT("freeform")), TEXT("future")), TEXT("x")) == 1);
 	}
 	{
-		// NEW GAME over a taken case: nothing moves before the new game's first save; then the old case goes to archive/
+		// NEW GAME over a taken case: nothing moves before the new game's first save; then the old case goes to archive/ with its prints
 		const FString D = Fresh();
 		TSharedRef<FS47SaveStore> S = Open(D);
 		S->Save(1, TEXT("auto"), -1, Freeform(ORIGINAL), Card, Err);
 		S->Save(1, TEXT("manual"), 0, Freeform(ORIGINAL), Card, Err);
 		S->ReplaceOnFirstSave(1);
 		Check(TEXT("new game: the old case stays until the first save"), Open(D)->List(1).Num() == 2 && S->List(1).Num() == 2);
-		TestStopBeforeRename() = TEXT("save-1-auto-0.json"); // the first save fails: the old case is put back
-		const bool bFailed = !S->Save(1, TEXT("auto"), -1, Freeform(SECOND), Card, Err).IsSet();
+		bool bFailed;
+		{
+			const FTestStop Stop(TEXT("save-1-auto-0.json")); // the first save stops before its rename: the old case is still in place
+			bFailed = !S->Save(1, TEXT("auto"), -1, Freeform(SECOND), Card, Err).IsSet();
+		}
 		IFileManager::Get().Delete(*(D / TEXT("save-1-auto-0.json.tmp")));
-		Check(TEXT("new game: a failed first save puts the old case back"), bFailed && S->List(1).Num() == 2 && Open(D)->List(1).Num() == 2);
+		Check(TEXT("new game: a failed first save leaves the old case in place"), bFailed && S->List(1).Num() == 2 && Open(D)->List(1).Num() == 2 && !Count(D / TEXT("archive") / TEXT("save-*")));
 		Clock += 1000;
 		const bool bSaved = S->Save(1, TEXT("auto"), -1, Freeform(SECOND), Card, Err).IsSet();
-		Check(TEXT("new game: the old case is archived at the first save, not deleted"), bSaved && S->List(1).Num() == 1 && Count(D / TEXT("archive") / TEXT("save-1-*")) >= 2);
-		Open(D)->Save(2, TEXT("manual"), 0, CaseWith(SECOND), Card, Err); // (a sweep in a new store)
-		Check(TEXT("new game: the archived case keeps its prints"), CountPhotos(D) == 2);
+		Check(TEXT("new game: the old case is archived at the first save, not deleted"), bSaved && S->List(1).Num() == 1 && Count(D / TEXT("archive") / TEXT("save-1-*")) >= 2
+			&& S->ListArchive().Num() == 1 && S->ListArchive()[0].CaseId == 1);
+		OldSweep(D); // (an older build: the archived case's print goes from photos/)
+		Open(D)->Save(2, TEXT("manual"), 0, CaseWith(SECOND), Card, Err);
+		Check(TEXT("older build: the archived case keeps its print beside it"), !Exists(PrintOf(D, ORIGINAL)) && Count(D / TEXT("archive") / (PhotoKey(ORIGINAL) + TEXT(".txt"))) == 1);
+		// LOAD CASE -> ARCHIVE: back into an empty case (its own is taken now: case 3), with its print
+		TSharedRef<FS47SaveStore> R = Open(D);
+		int32 Into = 0;
+		FString Why;
+		const bool bBack = R->RestoreArchived(R->ListArchive()[0].Dir, Into, Why);
+		Check(TEXT("archive: a case is restored into a free case with its prints"), bBack && Into == 3 && R->List(3).Num() == 2 && F1Url(R->Load(TEXT("3:manual:0"))) == ORIGINAL
+			&& R->ListArchive().Num() == 0 && Open(D)->List(3).Num() == 2, Why);
 		// Story saves do not take a Freeform case (and are archived, never deleted, when one is begun there)
-		S->Save(3, TEXT("manual"), 0, Freeform(ORIGINAL), Card, Err);
 		TSharedRef<FS47SaveStore> Again = Open(D);
+		FString Gone;
+		Again->RemoveCase(3, Gone);
+		Again->Save(3, TEXT("manual"), 0, Freeform(ORIGINAL), Card, Err);
 		Check(TEXT("new game: a case of only Story saves is free for Freeform"), Again->FreeCase() == 0 && Again->FreeFreeformCase() == 2);
 	}
 	{
-		// autosaves every 30 s for 20 minutes: a new generation at least every 8 minutes, so older ones exist
+		// SAVE-SAFETY-20261117: a stop between putting the old case away and the new save's rename
 		const FString D = Fresh();
 		TSharedRef<FS47SaveStore> S = Open(D);
-		TSet<FString> Slots;
-		for (int32 i = 0; i < 40; ++i) { Clock += 30000; if (const auto M = S->Save(1, TEXT("auto"), -1, CaseWith(ORIGINAL), Card, Err)) Slots.Add(M->Id); }
-		TArray<FS47SaveMeta> L = S->List(1);
-		Check(TEXT("autosave generations: three over 20 minutes of 30 s autosaves"), Slots.Num() == 3 && L.Num() == 3 && L[0].SavedAt - L[2].SavedAt >= 8 * 60000);
+		S->Save(1, TEXT("auto"), -1, Freeform(ORIGINAL), Card, Err);
+		Clock += 1000;
+		// the new save is whole in its .tmp, the old case archived: the next start takes the .tmp
+		const S47J::FObj Rec = S47J::Read(Text(D / TEXT("save-1-auto-0.json")));
+		S47J::Set(Rec, TEXT("place"), TEXT("New game")); S47J::Set(Rec, TEXT("savedAt"), Clock);
+		FString Arc;
+		const bool bPut = S->ArchiveCase(1, Arc);
+		FFileHelper::SaveStringToFile(S47J::Write(Rec), *(D / TEXT("save-1-auto-0.json.tmp")));
+		TSharedRef<FS47SaveStore> After = Open(D);
+		Check(TEXT("new game stopped before the rename: the whole new save is taken from its .tmp"), bPut && After->List(1).Num() == 1 && After->List(1)[0].Place == TEXT("New game"));
+		// archived and nothing written: the case is empty and the player is told where its saves are
+		After->Save(2, TEXT("auto"), -1, Freeform(ORIGINAL), Card, Err);
+		FString Arc2;
+		After->ArchiveCase(2, Arc2);
+		const TArray<FString> Told = Open(D)->TakeNotices();
+		Check(TEXT("new game stopped: an empty case with a newer archive is reported"), Told.ContainsByPredicate([](const FString& T) { return T.Contains(TEXT("CASE 2 is empty")); }));
+	}
+	{
+		// SAVE-SAFETY-20261117: a .bak whose save an older build deleted is not brought back to life; one beside the same game is
+		const FString D = Fresh();
+		TSharedRef<FS47SaveStore> S = Open(D);
+		for (int32 Slot = 0; Slot < 2; ++Slot) for (int32 i = 0; i < 2; ++i) { Clock += 1000; S->Save(1, TEXT("manual"), Slot, CaseWith(i ? SECOND : ORIGINAL), Card, Err); }
+		Check(TEXT("seen.json lists the saves this build saw"), S47J::Strs(S47J::Read(Text(D / TEXT("seen.json"))), TEXT("ids")).Num() == 2);
+		// one save gone beside the same game (seen last time, the case goes on): its .bak takes its place
+		IFileManager::Get().Delete(*(D / TEXT("save-1-manual-1.json")));
+		Check(TEXT("backup: a save gone beside the same game is restored from its .bak"), Open(D)->List(1).Num() == 2);
+		// an older build removed the case (it deletes save-*.json and leaves the .bak): put away in archive/, not revived
+		IFileManager::Get().Delete(*(D / TEXT("save-1-manual-0.json")));
+		IFileManager::Get().Delete(*(D / TEXT("save-1-manual-1.json")));
+		OldSweep(D);
+		TSharedRef<FS47SaveStore> After = Open(D);
+		Check(TEXT("older build removed the case: its backups are archived, not restored"), After->List(1).Num() == 0 && !Exists(D / TEXT("save-1-manual-0.json.bak"))
+			&& After->ListArchive().Num() == 1 && After->ListArchive()[0].Saves == 2 && After->TakeNotices().Num() >= 1);
+		// and they can still be opened, prints and all
+		int32 Into = 0;
+		FString Why;
+		const bool bBack = After->RestoreArchived(After->ListArchive()[0].Dir, Into, Why);
+		Check(TEXT("older build removed the case: an archived backup opens with its print"), bBack && Into == 1 && F1Url(After->Load(After->List(1)[0].Id)) == ORIGINAL, Why);
+		// an older build's NEW GAME in the case (a shorter game beside an old .bak): the .bak is put away, not mixed in
+		const FString E = Fresh();
+		TSharedRef<FS47SaveStore> T = Open(E);
+		for (int32 i = 0; i < 2; ++i) { Clock += 1000; T->Save(1, TEXT("manual"), 1, CaseWith(ORIGINAL), Card, Err); }
+		IFileManager::Get().Delete(*(E / TEXT("save-1-manual-1.json")));
+		FS47SaveCard Short = Card; Short.Playtime = 10;
+		T->Save(1, TEXT("auto"), -1, CaseWith(SECOND), Short, Err);
+		TSharedRef<FS47SaveStore> U = Open(E);
+		Check(TEXT("older build began a new game in the case: the old .bak is archived, not mixed in"), U->List(1).Num() == 1 && U->ListArchive().Num() == 1);
+	}
+	{
+		// SAVE-SAFETY-20261117: a timed copy every 8 minutes goes to its own two slots; a milestone's save outlives three of them
+		const FString D = Fresh();
+		TSharedRef<FS47SaveStore> S = Open(D);
+		FS47SaveCard Mile = Card; Mile.Place = TEXT("Milestone");
+		FS47SaveCard Routine = Card; Routine.Place = TEXT("Routine");
+		Clock += 30000; S->Save(1, TEXT("auto"), -1, CaseWith(ORIGINAL), Routine, Err);
+		S->NewGeneration(1); Clock += 1000;
+		const FString MileId = IdOf(S->Save(1, TEXT("auto"), -1, CaseWith(ORIGINAL), Mile, Err)); // (as the departure save: a generation each side)
+		S->NewGeneration(1);
+		int32 Timed = 0;
+		double LastTimed = 0;
+		for (int32 i = 0; i < 60; ++i)
+		{
+			Clock += 30000;
+			S->Save(1, TEXT("auto"), -1, CaseWith(ORIGINAL), Routine, Err);
+			for (const FS47SaveMeta& M : S->List(1)) if (M.Timed()) { if (M.SavedAt > LastTimed) { LastTimed = M.SavedAt; ++Timed; } break; }
+		}
+		const TArray<FS47SaveMeta> L = S->List(1);
+		const FS47SaveMeta* Kept = L.FindByPredicate([&](const FS47SaveMeta& M) { return M.Id == MileId; });
+		const int32 TimedSlots = L.FilterByPredicate([](const FS47SaveMeta& M) { return M.Timed(); }).Num();
+		Check(TEXT("timed autosaves: three generations in their own slots, the milestone's save kept"), Timed >= 3 && TimedSlots == TIMED && Kept && Kept->Place == TEXT("Milestone")
+			&& !L.ContainsByPredicate([](const FS47SaveMeta& M) { return M.Kind == TEXT("auto") && M.Slot >= AUTO + TIMED; }), FString::Printf(TEXT("%d timed, %d slots, %s"), Timed, TimedSlots, *MileId));
 	}
 	IFileManager::Get().DeleteDirectory(*Root, false, true);
 	return bOk;

@@ -1013,7 +1013,14 @@ void US47Flow::RequestNewFreeform(bool bStory)
   { FStart S; S.CaseId=Id; S.bReplaceCase=bReplace; S.bFreeform=true; S.bLethal=bLethal; S.bStoryNight=bStory; StartGame(S); };
   // SAVE-SAFETY-20261116: a case of only Story saves is free for Freeform (its saves are archived at the first save, never deleted)
   const int32 Free = Saves.FreeFreeformCase();
-  if (Free) { Start(Free,Saves.List(Free).Num()>0); return; }
+  if (Free && !Saves.List(Free).Num()) { Start(Free,false); return; }
+  if (Free)
+  {
+   // SAVE-SAFETY-20261117: the case holds saves (Story ones): asked first, as they are archived at the new game's first save
+   FS47SaveMenuOpts O; O.Mode=TEXT("new"); O.bNewFreeform=true; O.Metas=Saves.List(); O.ActiveCase=Saves.Active(); O.AskCase=Free;
+   O.OnNewCase=[Start](int32 Id) { Start(Id,true); }; S47SaveMenu::Open(M->UI,O);
+   return;
+  }
   FS47SaveMenuOpts O; O.Mode=TEXT("new"); O.bNewFreeform=true; O.Metas=Saves.List(); O.ActiveCase=Saves.Active();
   O.OnNewCase=[Start](int32 Id) { Start(Id,true); }; S47SaveMenu::Open(M->UI,O);
  };
@@ -1618,6 +1625,7 @@ void US47Flow::OpenPause()
 	{
 		FS47SaveMenuOpts S;
 		S.Mode = TEXT("load"); S.Metas = Saves.List(); S.ActiveCase = CaseId; S.bFallback = Saves.bFallback;
+		AddArchive(S);
 		S.OnLoad = [this, Resume](const FS47SaveMeta& Mt) { Resume(); OpenSave(Mt); };
 		S.OnDelete = [this](const FS47SaveMeta& Mt, FString& Err) { return Saves.Remove(Mt.Id, Err); };
 		S.OnBack = [this] { M->bPausedByMenu = false; OpenPause(); };
@@ -2207,7 +2215,24 @@ void US47Flow::FlushAutosave()
 	FString Err;
 	const bool bSaved = WriteSave(TEXT("auto"), -1, Err).IsSet();
 	bReuseThumb = false;
-	if (!bSaved) M->UI->Toast(TEXT("Autosave failed: ") + Err, 5);
+	if (!bSaved) AutosaveFailed(Err);
+}
+
+void US47Flow::AutosaveFailed(const FString& Err)
+{
+	// SAVE-SAFETY-20261117: Freeform autosaves every 30 s; a lasting failure (every slot a newer build's) is said once, then logged
+	const double T = FPlatformTime::Seconds();
+	UE_LOG(LogS47Flow, Warning, TEXT("S47: autosave failed: %s"), *Err);
+	if (Err == AutoFailSaid && T - AutoFailSaidAt < 300) return;
+	AutoFailSaid = Err; AutoFailSaidAt = T;
+	if (M && M->UI) M->UI->Toast(TEXT("Autosave failed: ") + Err, 5);
+}
+
+void US47Flow::AddArchive(FS47SaveMenuOpts& S)
+{
+	S.Archive = Saves.ListArchive();
+	S.OnRestore = [this](const FS47ArchivedCase& A, int32& Into, FString& Err) { return Saves.RestoreArchived(A.Dir, Into, Err); };
+	S.OnRefresh = [this](TArray<FS47SaveMeta>& Metas, TArray<FS47ArchivedCase>& Archive) { Metas = Saves.List(); Archive = Saves.ListArchive(); };
 }
 
 bool US47Flow::AutosaveNow(FString* OutError)
@@ -2219,7 +2244,7 @@ bool US47Flow::AutosaveNow(FString* OutError)
 	FString Err;
 	const bool bSaved = WriteSave(TEXT("auto"), -1, Err).IsSet();
 	if (OutError) *OutError = Err;
-	else if (!bSaved && M->UI) M->UI->Toast(TEXT("Autosave failed: ") + Err, 5);
+	else if (!bSaved) AutosaveFailed(Err);
 	return bSaved;
 }
 
@@ -3194,6 +3219,7 @@ bool US47Flow::OpenTestView(const FString& View)
 		S.OnSave = [this](int32 Slot, FString& Err) { return WriteSave(TEXT("manual"), Slot, Err); };
 		S.OnLoad = [this](const FS47SaveMeta& Mt) { OpenSave(Mt); };
 		S.OnDelete = [this](const FS47SaveMeta& Mt, FString& Err) { return Saves.Remove(Mt.Id, Err); };
+		if (View == TEXT("load")) AddArchive(S);
 		S47SaveMenu::Open(M->UI, S);
 		return true;
 	}

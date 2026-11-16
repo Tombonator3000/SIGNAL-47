@@ -15,7 +15,7 @@ class ACameraActor;
 class UAudioComponent;
 class USceneCaptureComponent2D;
 class UTextureRenderTarget2D;
-class FS47Opening;
+class FS47Opening; struct FS47SaveMenuOpts;
 
 // The game's flow from web/src/main.ts: the title (boot, showTitle, ungate, the title camera),
 // the opening card and a new night (requestNewNight, startGame and the order it puts a save
@@ -141,6 +141,12 @@ public:
 
 private:
 	bool bPendingFreshThumb = false, bReuseThumb = false;
+	// SAVE-SAFETY-20261117: the last autosave failure said on screen, and when (the same one is not toasted again for 5 minutes)
+	FString AutoFailSaid;
+	double AutoFailSaidAt = -1e9;
+	void AutosaveFailed(const FString& Err);
+	// LOAD CASE -> ARCHIVE in a load menu
+	void AddArchive(FS47SaveMenuOpts& S);
 	FString LastThumb; int32 LastThumbCase = 0; double LastThumbAt = 0;
 	// SAVE-SARO-20261108: the departure from SARO and its autosave
 	FS47SaroDeparture Departure;

@@ -295,7 +295,15 @@ bool FS47FreeformSession::RewardsSelfTest(TArray<FString>& Lines)
   const bool bSheet=Back.StepMorningSheet()&&Back.HasFinding(TEXT("morning-sheet-3"));
   Check(Q.Night==P.Night&&Q.Desk==P.Desk&&Q.Ward==P.Ward&&Q.Outside==P.Outside&&Q.Held==P.Held&&bSheet&&S47J::Str(Again,TEXT("fromANewerBuild"))==TEXT("kept")&&Back.UnknownSaved.Contains(TEXT("fromANewerBuild")),
    TEXT("SAVE-SAFETY: the night's pay (nightPay) is saved, so the morning sheet comes after a Continue; a field this build does not know survives its Save"));
-  S.Stop();Back.Stop();
+  // SAVE-SAFETY-20261117: a known field this build no longer writes (the flash off, no sheets waiting) is not carried over
+  const S47J::FObj Stale=S47J::Read(S47J::Write(S.Save()));S47J::Set(Stale,TEXT("camFlash"),true);{TArray<FString> K=S47J::Strs(Stale,TEXT("kit"));K.Remove(TEXT("flash"));S47J::Set(Stale,TEXT("kit"),K);}Stale->SetArrayField(TEXT("caseSheets"),TArray<TSharedPtr<FJsonValue>>{MakeShared<FJsonValueString>(TEXT("x"))});
+  FS47FreeformSession Tidy(nullptr);Tidy.Begin(Stale);Tidy.TestLiveRules();const S47J::FObj Tidied=Tidy.Save();
+  FString Unlisted;
+  for(const S47J::FObj& One:{S.Save(),Again,Tidied})for(const auto& KV:One->Values)if(!ListedSaveKeys().Contains(FString(*KV.Key))&&FString(*KV.Key)!=TEXT("fromANewerBuild"))Unlisted+=FString(*KV.Key)+TEXT(" ");
+  if(!Unlisted.IsEmpty())UE_LOG(LogTemp,Warning,TEXT("S47: freeform: Save writes fields not on ListedSaveKeys: %s"),*Unlisted);
+  Check(!Tidied->HasField(TEXT("camFlash"))&&!Tidied->HasField(TEXT("caseSheets"))&&!Tidy.UnknownSaved.Contains(TEXT("camFlash"))&&Unlisted.IsEmpty(),
+   TEXT("SAVE-SAFETY: known fields are listed, not found by a round trip (camFlash, caseSheets cleared stay cleared); Save writes nothing unlisted"));
+  S.Stop();Back.Stop();Tidy.Stop();
  }
  { // 3: Dr. Ward's reply waits when the telex is full, and comes when there is room
   FS47FreeformSession S(nullptr);S.Begin(nullptr);S.TestLiveRules();S.WorldClock=Night3+23*3600.;S.DayNumber=3;

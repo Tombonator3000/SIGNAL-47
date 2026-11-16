@@ -33,6 +33,12 @@ struct FS47SaveMenuOpts
 	TFunction<bool(const FS47SaveMeta&, FString& OutError)> OnDelete;
 	TFunction<void(int32 CaseId)> OnNewCase;
 	TFunction<void()> OnBack;
+	// SAVE-SAFETY-20261117: 'new': the case to ask about at once (its saves are archived, the question says so); 0: none
+	int32 AskCase = 0;
+	// 'load': LOAD CASE -> ARCHIVE, the cases put away and how one is moved back (OutCase: where it went); Refresh reads the lists again
+	TArray<FS47ArchivedCase> Archive;
+	TFunction<bool(const FS47ArchivedCase& A, int32& OutCase, FString& OutError)> OnRestore;
+	TFunction<void(TArray<FS47SaveMeta>& OutMetas, TArray<FS47ArchivedCase>& OutArchive)> OnRefresh;
 };
 
 namespace S47SaveMenu
@@ -41,6 +47,9 @@ namespace S47SaveMenu
 	void Open(US47UI* UI, const FS47SaveMenuOpts& O);
 	FString When(double Ms);                          // "Oct 22, 14:05" (en-US, 24 hours, local time)
 	FString KindName(const FS47SaveMeta& M);          // AUTOSAVE 1, SAVE 2
+	// SAVE-SAFETY-20261117: "CASE 2 (DAY 4)" (the newest save's day, else its chapter), and the question NEW GAME asks over a case
+	FString CaseLabel(int32 CaseId, const TArray<FS47SaveMeta>& Metas);
+	FString ArchiveQuestion(int32 CaseId, const TArray<FS47SaveMeta>& Metas);
 }
 
 class SS47SaveMenu : public SCompoundWidget
@@ -61,6 +70,12 @@ private:
 	FS47SaveMenuOpts O;
 	TArray<FS47SaveMeta> Metas;
 	int32 Card = 0, Row = 0;           // the card chosen (0..2) and the save in it
+	bool bArchive = false;             // SAVE-SAFETY-20261117: LOAD CASE -> ARCHIVE is shown
+	int32 ArcRow = 0;
+	TArray<FS47ArchivedCase> Archive;
+	TSharedRef<SWidget> ArchiveWidget();
+	void ToggleArchive();
+	void Restore();
 	FString Status;
 	bool bStatusWarn = false;
 	// a question over the cards (confirmIn), so nothing is overwritten or deleted by one stray key

@@ -20,6 +20,10 @@
 namespace S47Saves
 {
 	constexpr int32 CASES = 3, AUTO = 3, MANUAL = 3;
+	// SAVE-SAFETY-20261117: two autosave slots of their own (AUTO, AUTO + 1) for the copy made every 8 minutes; the three turning
+	// slots keep their old rule (a new generation at a chapter, an area, a departure), so a timed copy never replaces one of those
+	constexpr int32 TIMED = 2;
+	constexpr double TIMED_EVERY_MS = 8 * 60000;
 	SIGNAL47_API FString SaveId(int32 CaseId, const FString& Kind, int32 Slot); // `${caseId}:${kind}:${slot}`
 	SIGNAL47_API FString PhotoKey(const FString& Url);                          // 'p' + cyrb53(url) in base 36
 	SIGNAL47_API double NowMs();                                                // Date.now()
@@ -32,11 +36,21 @@ namespace S47Saves
 	// deletes the target first). Good (when set) decides whether the file being replaced is kept as Path.bak first.
 	SIGNAL47_API bool WriteAtomic(const FString& Path, const FString& Text, TFunctionRef<bool(const FString&)> Good);
 	SIGNAL47_API bool WriteAtomic(const FString& Path, const FString& Text);
-	// tests: the next atomic write to a path ending so stops after the .tmp is on disk, before the rename (a kill between the two)
+	// tests: the next atomic write to a path ending so stops after the .tmp is on disk, before the rename (a kill between the two).
+	// Set it with FTestStop, which clears it when it goes out of scope (a test that never reaches the write leaves nothing behind).
 	SIGNAL47_API FString& TestStopBeforeRename();
-	// SAVE-SAFETY-20261116: the fields of Saved that a round trip (load, then save at once) did not write back: what this build
-	// does not know. KeepUnknown puts them back into a later save where that save has nothing under the name.
-	SIGNAL47_API TMap<FString, TSharedPtr<FJsonValue>> UnknownFields(const S47J::FObj& Saved, const S47J::FObj& RoundTrip);
+	struct FTestStop
+	{
+		explicit FTestStop(const FString& Suffix) { TestStopBeforeRename() = Suffix; }
+		~FTestStop() { TestStopBeforeRename().Reset(); }
+		FTestStop(const FTestStop&) = delete; FTestStop& operator=(const FTestStop&) = delete;
+	};
+	// SAVE-SAFETY-20261117: copies a file, as a reflink (FICLONE: no extra blocks on Btrfs) where the file system can, else byte for
+	// byte; written beside and renamed into place. False when the source cannot be read or the copy not written.
+	SIGNAL47_API bool CloneFile(const FString& To, const FString& From);
+	// SAVE-SAFETY-20261117: the fields of Saved whose names are not in Known (what this build does not know: a newer build's).
+	// KeepUnknown puts them back into a later save where that save has nothing under the name.
+	SIGNAL47_API TMap<FString, TSharedPtr<FJsonValue>> UnknownFields(const S47J::FObj& Saved, const TSet<FString>& Known);
 	SIGNAL47_API void KeepUnknown(const S47J::FObj& Out, const TMap<FString, TSharedPtr<FJsonValue>>& Unknown);
 	// Checks the store against the web version's rules (tools/saves.cjs) in a scratch folder.
 	SIGNAL47_API bool SelfTest(TArray<FString>& Out);
@@ -60,6 +74,7 @@ struct SIGNAL47_API FS47SaveMeta
 	int32 Rev = 0;            // SAVE-SAFETY-20261116: S47Saves::FORMAT_REV of the build that wrote it (0: before revisions)
 	FString Build;            // that build's ProjectVersion
 	bool Newer() const { return Rev > S47Saves::FORMAT_REV; }
+	bool Timed() const { return Kind == TEXT("auto") && Slot >= S47Saves::AUTO; }
 
 	void Write(const S47J::FObj& O) const;
 	static FS47SaveMeta Read(const S47J::FObj& O);
@@ -82,7 +97,21 @@ namespace S47State
 	SIGNAL47_API FString CheckpointTitle(const FString& Checkpoint); // CHAPTERS[checkpoint], or empty
 }
 
+// SAVE-SAFETY-20261117: a case put away in archive/ (by NEW GAME, or a backup whose save an older build had deleted)
+struct FS47ArchivedCase
+{
+	FString Dir;              // archive/<time>-case<N>[-bak]
+	int32 CaseId = 0;         // the case it was in
+	int32 Saves = 0;
+	FS47SaveMeta Newest;      // its newest save's card
+};
+
 // SaveStore: the saves of all three cases and their photographs.
+//
+// SAVE-SAFETY-20261117, older builds: an older build knows only save-*.json and photos/, and its Sweep deletes every print in
+// photos/ that no save-*.json points at. So whatever this build keeps aside keeps its own prints beside it: archive/<dir>/photos,
+// corrupt/photos and bak/photos (the prints of the .bak files); they are put back into photos/ when such a file is taken into use.
+// seen.json lists the saves this build saw last, so a .bak whose save an older build deleted is not brought back to life.
 class SIGNAL47_API FS47SaveStore
 {
 public:
@@ -128,7 +157,12 @@ public:
 	// game's first save; then they are moved to archive/<time>-case<N>/ (moved back if that save fails) and their prints kept.
 	void ReplaceOnFirstSave(int32 CaseId) { PendingReplace.Add(CaseId); }
 	void CancelReplace() { PendingReplace.Reset(); }
-	bool ArchiveCase(int32 CaseId, FString& OutDir);
+	// (Keep: a file of the case to leave where it is, the .tmp of the save about to take the case)
+	bool ArchiveCase(int32 CaseId, FString& OutDir, const FString& Keep = FString());
+	// SAVE-SAFETY-20261117: LOAD CASE -> ARCHIVE: the cases put away, newest first, and one moved back (with its prints) into its
+	// own case when that is empty, else the first empty one (OutCase); fails, changing nothing, when every case is in use
+	TArray<FS47ArchivedCase> ListArchive() const;
+	bool RestoreArchived(const FString& ArcDir, int32& OutCase, FString& OutError);
 	// The next autosave of this case starts a new generation (a chapter or an area begins).
 	void NewGeneration(int32 CaseId) { Generation.Add(CaseId); }
 
@@ -146,15 +180,23 @@ private:
 	struct FUnread { FString Shown, Ref; };
 	TMap<FString, FUnread> Unread;                         // photo id -> stand-in shown, reference kept
 	TSet<int32> Generation;
-	TMap<int32, double> GenerationAt;                      // SAVE-SAFETY-20261116: when each case's current autosave was begun
 	TSet<int32> PendingReplace;
 	TMap<FString, TArray<FString>> BakPhotos;              // save id -> the prints its .bak points at (kept by Sweep)
 	TSet<FString> KeptPhotos;                              // prints of saves set aside in corrupt/ and archive/ (kept by Sweep)
 	TArray<FString> Notices;
+	TMap<int32, double> TimedAt;                           // SAVE-SAFETY-20261117: when each case's last timed copy was made
+	TSet<FString> SeenIds;                                 // what seen.json holds
 	void KeepRawKeys(const FString& File);
+	static TArray<FString> RawKeys(const FString& File);
+	// the prints copied beside a file kept aside (ToDir/photos), and put back from the places kept aside into photos/
+	void CopyPhotos(const TArray<FString>& Keys, const FString& ToDir) const;
+	void RecoverPhotos(const TArray<FString>& Keys);
+	void WriteSeen();
+	bool ArchiveBak(const FString& Bak, const FS47SaveMeta& M);
 
 	int32 NextAuto(int32 CaseId);
-	TOptional<FS47SaveMeta> WriteRecord(int32 CaseId, const FString& Kind, int32 Slot, const S47J::FObj& State, const FS47SaveCard& Card, FString& OutError);
+	int32 NextTimed(int32 CaseId) const;
+	TOptional<FS47SaveMeta> WriteRecord(int32 CaseId, const FString& Kind, int32 Slot, const S47J::FObj& State, const FS47SaveCard& Card, FString& OutError, TFunction<bool()> BeforeRename = nullptr);
 	void Sweep();
 	FString SavePath(const FString& Id) const;
 	FString PhotoPath(const FString& Key) const;
