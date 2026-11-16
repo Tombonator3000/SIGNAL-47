@@ -89,7 +89,7 @@ namespace S47FarmBuildings
    FSite{TEXT("house"),TEXT("/Game/FarmBuildings/SM_FarmHouse.SM_FarmHouse"),108,190,FarmYaw,.02},
    {TEXT("shedA"),TEXT("/Game/FarmBuildings/SM_FarmShedA.SM_FarmShedA"),116.5,170,FarmYaw,.02},
    {TEXT("shedB"),TEXT("/Game/FarmBuildings/SM_FarmShedB.SM_FarmShedB"),84.5,206.5,0,.03}};
-   static const TCHAR* const PartNames[]={TEXT("houseStructure"),TEXT("houseStairs"),TEXT("houseWalk"),TEXT("houseFrames")};
+   static const TCHAR* const PartNames[]={TEXT("houseStructure"),TEXT("houseStairs"),TEXT("houseWalk"),TEXT("houseFrames"),TEXT("houseWindows")};
    if(bV2)for(int32 I=0;I<S47FarmHouseV2::PartMeshes().Num()&&I<UE_ARRAY_COUNT(PartNames);++I)Out.Add({PartNames[I],S47FarmHouseV2::PartMeshes()[I],98,220.5,UE_DOUBLE_PI,0});
    return Out;
   }();
@@ -214,6 +214,9 @@ namespace S47FarmBuildings
  {
   // house.py: the east wall at local x=6, its lit window centred at y=-1, sill .95 and head 2.15.
   // The one house (build_house.py): the sitting room's window, plan x 12, y 6.2..7.5.
+  // FARM-V2-WINDOWS-20261116: V2 has no window there (T2's foot); its glow is on the dining room's real window, to the yard, outside the glass.
+  S47FarmHouseV2::FWindowSpot Dining;
+  if(S47FarmHouseV2::Has()&&S47FarmHouseV2::WindowSpot(TEXT("WindowDining"),Dining))return Dining.Glass+Dining.Outward*.17;
   if(S47FarmHouse::HasModel()){const FSite& H=Sites()[1];const FVector2D Q=ToRoad(H,6.05,-2.35);return FVector(Q.X,Anchor(H).Y+1.5,Q.Y);}
   const FSite& S=Sites()[1];const FVector2D P=ToRoad(S,6.05,-1);
   return FVector(P.X,Anchor(S).Y+1.55,P.Y);

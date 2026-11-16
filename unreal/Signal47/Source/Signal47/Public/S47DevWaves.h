@@ -1,5 +1,6 @@
 #pragma once
 #include "CoreMinimal.h"
+#include "S47AlienAI.h"
 
 class US47Main;
 class AS47Walker;
@@ -9,6 +10,7 @@ struct FHitResult;
 struct FS47DevWaveBody;
 struct FS47DevWaveHud;
 struct FS47DevWaveFx;
+class FS47InvasionStage;
 
 // DEV TOY, not part of the game (Tom, 13 November 2026: "lag fps mode skytespill med waves med aliens i og rundt SARO, brukes kun
 // fra F10 dev"; the same day: it is to FEEL like a big shooter). A first-person wave shooter in the SARO yard, started and stopped
@@ -18,42 +20,78 @@ struct FS47DevWaveFx;
 // invented carbine (ArtSource/DevWaves), no other game's weapons, names, screen or sounds.
 namespace S47DevWaves
 {
- // Small: the small Roswell. Pale: the Pale One. Tall: the Tall One. Crab: the Pale One on all fours.
- enum class EKind : uint8 { Small, Pale, Tall, Crab, Num };
+ // INVASION-20261116 (Tom 16 Nov: «Wave shooter var faktisk morsomt. Endre tittelen til INVASION»): the kinds are the alien brain's
+ // (S47AlienAI.h): Small, the small Roswell; Pale, the Pale One; Tall, the Tall One; Crab, the Pale One on all fours; Nordic; Cosmic.
+ using EKind = S47AlienAI::EKind;
  enum class EPhase : uint8 { Off, Banner, Fight, Dead };
 
  inline constexpr int32 MagSize=30, StartReserve=150, MostReserve=300, CrateAmmo=120, CrateHeal=40, StartHealth=100, TouchDamage=12, WaveHeal=10, MostAtOnce=8, MostInWave=40;
- inline constexpr double ReloadSeconds=2.2, ShotGap=.1, TouchReach=1.1, TouchGap=.9, Range=120, BannerSeconds=4., CardSeconds=6., StreakGap=4., CrateReach=1.7;
+ inline constexpr double ReloadSeconds=2.2, ShotGap=.1, TouchReach=S47AlienAI::TouchReach, TouchGap=.9, Range=120, BannerSeconds=7., CardSeconds=6., StreakGap=4., CrateReach=1.7;
  // The muzzle's light: never closer together than this, so at most three in any second (the project's flash limit), and none at
  // all with Calm flashes chosen in Settings. (The small glow at the muzzle itself is a sprite, not a light on the world.)
  inline constexpr double FlashGap=.34;
  // The Tall One reels when struck, but not again at once: fire cannot hold it in place.
  inline constexpr double StaggerSeconds=.55, StaggerRest=1.3;
 
- // ---- the waves ----
+ // ---- the waves (data, for the arenas, the boss wave, the records and the radio that come after: one row per wave) ----
  inline int32 WaveSize(int32 Wave) { return FMath::Clamp(3+3*FMath::Max(1,Wave),1,MostInWave); }     // 6, 9, 12 ... 40
  inline int32 WaveAtOnce(int32 Wave) { return FMath::Clamp(2+FMath::Max(1,Wave),1,MostAtOnce); }     // 3, 4, 5 ... 8
  inline double WaveSpeed(int32 Wave) { return FMath::Min(2.+.22*(FMath::Max(1,Wave)-1),4.2); }       // m/s; the player runs at about 3
  inline double WaveGap(int32 Wave) { return FMath::Max(.45,1.6-.12*(FMath::Max(1,Wave)-1)); }       // seconds between two coming out
+ // Who comes: the first row that fits (from its wave on, Index % Every in [Offset, Offset+Count)); otherwise a small Roswell.
+ // The Nordics come three together (they close round as a group).
+ struct FMix { EKind Kind; int32 From, Every, Offset, Count; };
+ inline constexpr FMix Mix[]={ {EKind::Tall,4,5,4,1}, {EKind::Cosmic,3,7,5,1}, {EKind::Crab,3,4,2,1}, {EKind::Nordic,2,8,5,3}, {EKind::Pale,2,3,1,1} };
  inline EKind KindOf(int32 Wave,int32 Index)
  {
-  if(Wave>=4&&Index%5==4)return EKind::Tall;
-  if(Wave>=3&&Index%4==2)return EKind::Crab;
-  if(Wave>=2&&Index%3==1)return EKind::Pale;
+  for(const FMix& R:Mix){const int32 At=((Index%R.Every)+R.Every)%R.Every;if(Wave>=R.From&&At>=R.Offset&&At<R.Offset+R.Count)return R.Kind;}
   return EKind::Small;
  }
+ // The weather of a wave (Tom: «Forskjellige væreffekter som skifter mellom bølgene»): a clear night, wind and dust, rain and
+ // lightning, fog; then round again.
+ enum class EWeather : uint8 { Clear, Dust, Storm, Fog, Num };
+ inline EWeather WeatherOf(int32 Wave) { return EWeather((FMath::Max(1,Wave)-1)%int32(EWeather::Num)); }
+ SIGNAL47_API const TCHAR* WeatherName(EWeather W);
+ // One wave as data: what the waves above say, and what the stage does with it (the score's piece, the craft between).
+ struct FWaveDef { int32 Wave=1, Size=6, AtOnce=3; double Speed=2, Gap=1.6; EWeather Weather=EWeather::Clear; int32 Music=0; bool bUfo=true, bBoss=false; };
+ inline FWaveDef WaveDef(int32 Wave)
+ {
+  FWaveDef D; D.Wave=FMath::Max(1,Wave); D.Size=WaveSize(D.Wave); D.AtOnce=WaveAtOnce(D.Wave); D.Speed=WaveSpeed(D.Wave); D.Gap=WaveGap(D.Wave);
+  D.Weather=WeatherOf(D.Wave); D.Music=FMath::Min(D.Wave-1,4); D.bUfo=true; D.bBoss=false; // (bBoss: a hook for the boss wave to come)
+  return D;
+ }
+ // Where a round is fought (a list, for the arenas to come): the area, the middle (three metres) and the way the player first faces.
+ struct FArena { const TCHAR* Id; const TCHAR* Label; const TCHAR* Area; double X, Z, Yaw; };
+ SIGNAL47_API const TArray<FArena>& Arenas();
+ // The night INVASION is fought at (Tom: «Modusene må skje om natten, men ikke helt bekmørkt»): the clock is put at NightClock
+ // unless it is already deep night, and the moon and sky fill are lifted (FS47Sky::InvasionLift) so the land and the shapes on it
+ // read in a blue dark: never under MinNight times the night as approved at a half moon.
+ inline constexpr double NightClock=40*60., MinNight=3.2, MostLift=9.;
+ inline bool IsDeepNight(double ClockOfDay) { const double H=FMath::Fmod(FMath::Fmod(ClockOfDay,86400.)+86400.,86400.)/3600.; return H>=22.||H<4.; }
+ inline double NightLift(double MoonK) { return FMath::Clamp(MinNight/FMath::Max(.05,MoonK),1.,MostLift); }
+
  // How many rounds each takes (a shot in the head counts double).
- inline int32 HealthOf(EKind K) { return K==EKind::Tall?10:K==EKind::Pale?4:K==EKind::Crab?3:2; }
- inline double PaceOf(EKind K) { return K==EKind::Crab?1.3:K==EKind::Small?1.15:K==EKind::Tall?.85:1.; }
- inline double HeightOf(EKind K) { return K==EKind::Tall?2.5:K==EKind::Pale?2.:K==EKind::Crab?.95:1.2; }
- inline double RadiusOf(EKind K) { return K==EKind::Crab?.6:K==EKind::Small?.32:.4; }
- inline int32 ScoreOf(EKind K) { return K==EKind::Tall?600:K==EKind::Crab?250:K==EKind::Pale?200:100; }
+ inline int32 HealthOf(EKind K) { return S47AlienAI::Profile(K).Health; }
+ inline double PaceOf(EKind K) { return S47AlienAI::Profile(K).Pace; }
+ inline double HeightOf(EKind K) { return S47AlienAI::Profile(K).Height; }
+ inline double RadiusOf(EKind K) { return S47AlienAI::Profile(K).Radius; }
+ inline int32 ScoreOf(EKind K) { return S47AlienAI::Profile(K).Score; }
  inline bool HeadShot(EKind K,double HitHeight) { return K!=EKind::Crab&&HitHeight>=HeightOf(K)*.8; }
  inline int32 ShotDamage(bool bHead) { return bHead?2:1; }
  // Kills in a row, none more than StreakGap after the one before and no touch in between: every three more is one more times the score, to five.
  inline int32 StreakTimes(int32 Streak) { return FMath::Clamp(1+FMath::Max(0,Streak)/3,1,5); }
  // Who comes round the side: every third straight on, the others from the left and from the right (radians off the straight line).
  inline double FlankOf(int32 Serial) { const int32 S=((Serial%3)+3)%3; return S==0?0.:S==1?.95:-.95; }
+
+ // ---- the guns: the SARO carbine (ours), and Tom's bought shotguns (Cosmos «FPS 4K Custom Modern Shotguns VOL.3», under
+ // /Game/FPSShotguns_VOL3, never in Git) when this build has them. Keys 1 to 7, the wheel, or the pad's d-pad left and right. ----
+ struct FWeapon
+ {
+  const TCHAR* Id; const TCHAR* Label; const TCHAR* Mesh; // Mesh: null for the carbine (its own parts)
+  int32 Mag; double Gap, Reload, Spread, Kick; int32 Pellets, Damage;
+ };
+ inline constexpr int32 NumWeapons=7;
+ SIGNAL47_API const FWeapon& Weapon(int32 I);
 
  // ---- the reload, beat by beat (fractions of ReloadSeconds): the hand does one thing at a time, and each has its sound ----
  enum class EBeat : uint8 { Lower, MagOut, MagIn, BoltBack, BoltHome, Raise, Num };
@@ -76,11 +114,15 @@ namespace S47DevWaves
  {
   int32 Mag=MagSize, Reserve=StartReserve;
   double Reload=0, Cool=0;
+  // the gun's own numbers (the carbine's unless Arm gives another's)
+  int32 Cap=MagSize, Carry=MostReserve, Give=CrateAmmo;
+  double Gap=ShotGap, ReloadS=ReloadSeconds;
+  void Arm(const FWeapon& W) { Cap=W.Mag; Gap=W.Gap; ReloadS=W.Reload; Mag=Cap; Carry=FMath::Max(Cap*10,MostReserve*Cap/MagSize); Reserve=FMath::Min(Carry,Cap*5); Give=FMath::Max(Cap*4,1); Reload=0; Cool=0; }
   bool CanFire() const { return Mag>0&&Reload<=0&&Cool<=0; }
-  bool Fire() { if(!CanFire())return false; --Mag; Cool=ShotGap; return true; }
-  bool StartReload() { if(Reload>0||Mag>=MagSize||Reserve<=0)return false; Reload=ReloadSeconds; return true; }
+  bool Fire() { if(!CanFire())return false; --Mag; Cool=Gap; return true; }
+  bool StartReload() { if(Reload>0||Mag>=Cap||Reserve<=0)return false; Reload=ReloadS; return true; }
   // 0 as it starts to 1 as the magazine is full; 0 with no reload under way.
-  double ReloadFrac() const { return Reload>0?FMath::Clamp(1.-Reload/ReloadSeconds,0.,1.):0.; }
+  double ReloadFrac() const { return Reload>0?FMath::Clamp(1.-Reload/ReloadS,0.,1.):0.; }
   // True in the step the magazine is filled (from what is carried, as far as that goes).
   bool Step(double Dt)
   {
@@ -89,11 +131,11 @@ namespace S47DevWaves
    Reload-=Dt;
    if(Reload>0)return false;
    Reload=0;
-   const int32 Moved=FMath::Min(MagSize-Mag,Reserve);
+   const int32 Moved=FMath::Min(Cap-Mag,Reserve);
    Mag+=Moved; Reserve-=Moved;
    return true;
   }
-  void Supply() { Reserve=FMath::Min(MostReserve,Reserve+CrateAmmo); }
+  void Supply() { Reserve=FMath::Min(Carry,Reserve+Give); }
  };
 
  // ---- how wide the shots go, degrees: the stance (Ads 0 from the hip to 1 down the sights), the walk (Move 0 to 1), and what fire has added ----
@@ -200,10 +242,16 @@ namespace S47DevWaves
  };
 }
 
-// DEV TOY: the wave shooter itself. Owned by FS47DevFreeform (the F10 lines of a Freeform night), stepped from its Step.
+// INVASION (Tom 16 Nov; was the DEV TOY wave shooter): the shooter itself. Owned by FS47DevFreeform (the F10 lines of a Freeform night), stepped from its Step.
 class SIGNAL47_API FS47DevWaves
 {
 public:
+ // INVASION-20261116: the title's look for INVASION ("bodycam" unless chosen otherwise on the title; S47Picture ids), and the
+ // flow's hook that puts a look on the screen ("": the player's own look back). The lock (Tom: a bonus to be unlocked later;
+ // open now, no rule yet).
+ static FString& Look();
+ static TFunction<void(const FString&)>& LookHook();
+ static bool bInvasionUnlocked;
  explicit FS47DevWaves(US47Main* InM);
  ~FS47DevWaves();
  // The F10 group "Wave shooter (dev toy)": start and stop.
@@ -217,11 +265,30 @@ public:
  static bool On(const US47Main* InM);
  // -S47DevWaves=auto on the command line: a developer run that starts the shooter by itself with a bot at the trigger, for pictures.
  static bool AutoWanted();
+ // D76-MENU (Tom 16 Nov): the title's WAVES (DEV) in this process: the next night started starts the shooter as -S47DevWaves=play
+ // would (a person at the keys, no bot), once it is in the player's hands at SARO. False takes the wish back (the title).
+ static void PlayNow(bool bWant);
  static bool SelfTest(TArray<FString>& Lines);
 private:
  US47Main* M=nullptr;
  S47DevWaves::FRound Round;
  S47DevWaves::FGun Gun;
+ // ---- the guns in the hand: one magazine each, the one held, and the arena fought in ----
+ S47DevWaves::FGun Guns[S47DevWaves::NumWeapons];
+ int32 Held=0, ArenaIndex=0;
+ bool bHave[S47DevWaves::NumWeapons]={};
+ void Arm(int32 Index,bool bSay);
+ void StepSwitch(const class APlayerController* PC);
+ void Pellet(const FVector& AimUE,bool bTracer,bool bMarks,int32& Kills);
+ // ---- the stage: the night, the weather, the craft between the waves, the score ----
+ TSharedPtr<FS47InvasionStage> Stage;
+ bool bLookSet=false;
+ // ---- Freeform's watchers (-S47AlienAI, F10): the same bodies and brain, never touching ----
+ bool bWatching=false;
+ void StartWatch();
+ void StopWatch();
+ void StepWatch(double Dt);
+ void DrawDebug(const FS47DevWaveBody& B) const;
  S47DevWaves::FSpread Spread;
  // ---- what is given back ----
  S47DevWaves::FStand Stood;
@@ -242,7 +309,7 @@ private:
  int32 BodySerial=0, SpawnSerial=0;
  double SpawnWait=0, SpawnDry=0;
  FS47DevWaveBody* Take(S47DevWaves::EKind Want);
- bool Spawn();
+ bool Spawn(TOptional<S47DevWaves::EKind> Kind=TOptional<S47DevWaves::EKind>(),double Near=0);
  void StepBody(FS47DevWaveBody& B,double Dt);
  bool PathClear(const FS47DevWaveBody& B,double Heading) const;
  void Show(FS47DevWaveBody& B,bool bShow,double Dt) const;

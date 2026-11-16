@@ -42,7 +42,14 @@ MATS = {  # navn: (lineær farge, ruhet, metallisk)
     'M_Alderete_Paint': ((.20, .36, .33), .75, 0), 'M_Alderete_DoorPaint': ((.24, .40, .37), .72, 0),
     'M_Alderete_DoorPanel': ((.18, .30, .28), .8, 0), 'M_Alderete_Steel': ((.10, .10, .10), .45, .8),
     'M_Alderete_Concrete': ((.42, .40, .37), .9, 0), 'M_Alderete_Gravel': ((.34, .28, .22), .97, 0),
+    # Vinduene (FARM-V2-WINDOWS-20261116). Glasset er gjennomsiktig med skitt i alfa (T_Alderete_GlassDirt, se glass_dirt()).
+    'M_Alderete_Glass': ((.62, .60, .55), .08, 0), 'M_Alderete_Blind': ((.52, .48, .38), .65, 0),
+    'M_Alderete_Curtain': ((.40, .27, .20), .95, 0),
 }
+GLASS_ROW = {'name': 'M_Alderete_Glass', 'textures': {'base_color': 'textures/T_Alderete_GlassDirt.png'}, 'opacity_from_base_color': True,
+             'alpha_mode': 'translucent', 'two_sided': True, 'roughness': .08, 'metallic': 0, 'specular': .6,
+             'base_color_linear': [1, 1, 1, 1], 'texture_tint_linear': [1, 1, 1]}
+WINDOW_HOLES = {}  # vindusnavn: [u0, u1, h0, h1, flater] for de malte vinduene shell() fjernet (plan-m)
 
 
 def m(px, py, h):
@@ -141,6 +148,12 @@ def material(name):
         bsdf.inputs['Base Color'].default_value = (*col, 1)
         bsdf.inputs['Roughness'].default_value = rough
         bsdf.inputs['Metallic'].default_value = metal
+        if name == 'M_Alderete_Glass':
+            bsdf.inputs['Alpha'].default_value = .25
+            try:
+                mat.surface_render_method = 'BLENDED'
+            except AttributeError:
+                pass
     return mat
 
 
@@ -197,6 +210,12 @@ def openings_on_shell():
             out.append(('y', 0.0 if d['at'] < 4.5 else P.D, d['a'], d['b'], h0, h0 + P.DOOR_H))
         else:
             out.append(('x', 0.0 if d['at'] < 6 else P.W, d['a'], d['b'], h0, h0 + P.DOOR_H))
+    # Ekte vinduer: skallets egne vindushull er fra før, men takets underside og annet innvendig er presset ut mot veggene og kan
+    # ligge over hullet (V14 og V15 på baksiden oppe), så åpningen skjæres som en dør.
+    for w in P.WINDOWS:
+        if w['real']:
+            along, at, face, inward = P.WALL_SIDE[w['wall']]
+            out.append(('y' if along == 'x' else 'x', face, w['a'], w['b'], w['sill'], w['head']))
     return out
 
 
@@ -233,6 +252,45 @@ def shell(collection):
     # (Verandaen slutter ved x 12,07; Tripo-trappas vange ligger fra 12,01 og opp, så grensen går like utenfor veggen.)
     gone = [f for f in bm.faces if f.calc_center_median().x + 6 > P.W + .05 and f.calc_center_median().z < 5.0]
     bmesh.ops.delete(bm, geom=gone, context='FACES')
+    # Malte vinduer der planen har vindu (P.WINDOWS): skallets vindusøyer (karm, glass, sprosser, sål) fjernes. Under dem har skallet
+    # allerede et hull, og egen karm i SM_Alderete_Windows dekker kanten. Hullets ytre mål (plan-m) huskes for karmen og kontrollen.
+    bm.faces.ensure_lookup_table()
+    seen, drop = set(), []
+    for f in bm.faces:
+        if f.index in seen:
+            continue
+        stack, comp = [f], []
+        seen.add(f.index)
+        while stack:
+            g = stack.pop()
+            comp.append(g)
+            for e in g.edges:
+                for h in e.link_faces:
+                    if h.index not in seen:
+                        seen.add(h.index)
+                        stack.append(h)
+        if len(comp) > 150:
+            continue
+        vs = [v.co for g in comp for v in g.verts]
+        lo = Vector([min(v[i] for v in vs) for i in range(3)])
+        hi = Vector([max(v[i] for v in vs) for i in range(3)])
+        for win in P.WINDOWS:
+            along, at, face, inward = P.WALL_SIDE[win['wall']]
+            k = 1 if along == 'x' else 0
+            u = 1 - k
+            mid = face - (4.5 if k == 1 else 6.0)
+            off = 6.0 if u == 0 else 4.5
+            if hi[k] - lo[k] < .1 and abs((lo[k] + hi[k]) / 2 - mid) < .1 and lo[u] < win['b'] - off + .30 and hi[u] > win['a'] - off - .30 \
+                    and lo.z < win['head'] + .30 and hi.z > win['sill'] - .30:
+                drop += comp
+                r = WINDOW_HOLES.setdefault(win['name'], [9e9, -9e9, 9e9, -9e9, 0])
+                r[0], r[1] = min(r[0], lo[u] + off), max(r[1], hi[u] + off)
+                r[2], r[3] = min(r[2], lo.z), max(r[3], hi.z)
+                r[4] += len(comp)
+                break
+    missing = [w['name'] for w in P.WINDOWS if w['name'] not in WINDOW_HOLES]
+    assert not missing, ('fant ikke malt vindu i skallet ved', missing)
+    bmesh.ops.delete(bm, geom=drop, context='FACES')
     # Dørhullene: skjær veggflaten langs åpningens kanter, og fjern flatene inni.
     for axis, at, a, b, h0, h1 in openings_on_shell():
         k = 0 if axis == 'x' else 1
@@ -317,10 +375,13 @@ def structure():
                 k.box(mat, a, b, w['at'] - t, w['at'] + t, lo, hi, ucx=True)
             else:
                 k.box(mat, w['at'] - t, w['at'] + t, a, b, lo, hi, ucx=True)
+        # Hull: dører fra gulvet til overliggeren (fri høyde DOOR_H over gulvet i etasjen), vinduer fra brystning til overkant (h).
+        holes = [(a, b, h0, h0 + top) for a, b, top in w['openings']] + [(a, b, s, hd) for a, b, s, hd in w['windows']]
         at = w['lo']
-        for a, b, top in sorted(w['openings']):
+        for a, b, lo, hi in sorted(holes):
             put(at, a, h0, h1)
-            put(a, b, h0 + top, h1)  # overliggeren: fri høyde DOOR_H over gulvet i etasjen
+            put(a, b, h0, lo)   # brystningen (tom for dører)
+            put(a, b, hi, h1)   # overliggeren
             at = b
         put(at, w['hi'], h0, h1)
     # Dekker. Plan 01 på grunnen, plan 02 med utsparingen for T1, himlingen under taket.
@@ -408,6 +469,117 @@ def frames():
     return k
 
 
+def window_rect(win):
+    """Karmens ytre mål (u0, u1, h0, h1): hullet etter det malte vinduet med 3 cm overlapp, og minst 12 cm rundt åpningen."""
+    hole = WINDOW_HOLES[win['name']]
+    return (min(hole[0] - .03, win['a'] - .12), max(hole[1] + .03, win['b'] + .12),
+            min(hole[2] - .03, win['sill'] - .12), max(hole[3] + .03, win['head'] + .12))
+
+
+def windows():
+    """Vinduene: utvendig karm som dekker skallets hull, sål, ramme med midtpost og losholt, glass, innvendig karm og sålbenk,
+    persienne eller gardin. Et blindvindu (real False) har det samme utenpå hel vegg, med lukket persienne bak glasset."""
+    k = Kit()
+    paint, wood, glass, blind, cloth = 'M_Alderete_Paint', 'M_Alderete_Wood', 'M_Alderete_Glass', 'M_Alderete_Blind', 'M_Alderete_Curtain'
+    for win in P.WINDOWS:
+        along, at, face, inward = P.WALL_SIDE[win['wall']]
+        a, b, s, hd = win['a'], win['b'], win['sill'], win['head']
+
+        def bx(mat, u0, u1, d0, d1, h0, h1):
+            # d: dybde fra ytterflaten inn i huset (negativ er utenfor veggen).
+            n0, n1 = sorted((face + inward * d0, face + inward * d1))
+            if along == 'x':
+                k.box(mat, u0, u1, n0, n1, h0, h1)
+            else:
+                k.box(mat, n0, n1, u0, u1, h0, h1)
+        U0, U1, H0, H1 = window_rect(win)
+        # Utvendig karm, 4 cm utenpå skallet: ringen fra hullets kant til åpningen.
+        bx(paint, U0, a, -.045, -.004, H0, H1)
+        bx(paint, b, U1, -.045, -.004, H0, H1)
+        bx(paint, a, b, -.045, -.004, H0, s)
+        bx(paint, a, b, -.045, -.004, hd, H1)
+        if win['real']:
+            f0, f1, g = .08, .14, .108  # rammens dybde og glasset, litt utenfor midt i veggen
+            bx(wood, a - .08, b + .08, -.09, f0 + .02, s - .05, s)          # sålbenk ute, med fall nok til å se ut som tre
+        else:
+            f0, f1, g = -.040, -.006, -.030  # blindvinduet: rammen på veggflaten, persiennen mellom glasset og veggen
+            bx(wood, a - .08, b + .08, -.09, -.004, s - .05, s)
+        fr = .06
+        bx(paint, a, a + fr, f0, f1, s, hd)
+        bx(paint, b - fr, b, f0, f1, s, hd)
+        bx(paint, a, b, f0, f1, hd - fr, hd)
+        bx(paint, a, b, f0, f1, s, s + fr + .01)
+        mid_h, mid_u = (s + hd) / 2, (a + b) / 2
+        bx(paint, a + fr, b - fr, f0 + .005, f1 - .005, mid_h - .025, mid_h + .025)   # losholt (møtet mellom de to rammene)
+        bx(paint, mid_u - .0125, mid_u + .0125, f0 + .01, f1 - .01, s + fr, hd - fr)   # midtpost
+        bx(glass, a + fr - .01, b - fr + .01, g - .003, g + .003, s + fr, hd - fr)
+        if win['real']:
+            t = P.OUTER
+            bx(wood, a - .06, b + .06, f1, t + .05, s - .03, s)                     # sålbenk inne
+            bx(paint, a - .03, b + .03, t, t + .02, s - .13, s - .03)               # brystningsbord
+            bx(paint, a - .07, a, t, t + .02, s - .03, hd + .07)                    # innvendig karm
+            bx(paint, b, b + .07, t, t + .02, s - .03, hd + .07)
+            bx(paint, a - .07, b + .07, t, t + .02, hd, hd + .07)
+            d0, d1 = .17, .195
+        else:
+            d0, d1 = -.022, -.010
+        dress = win['dress']
+        if dress in ('blind', 'closed'):
+            bx(blind, a + .01, b - .01, d0 - .01, d1 + .01, hd - .05, hd)           # topplist
+            low = s + .03 if dress == 'closed' else mid_h - .05
+            pitch = .024 if dress == 'closed' else .05
+            y = hd - .05
+            n = 0
+            while y - .022 > low:
+                if not (dress == 'blind' and n == 5):  # én lamell mangler i den halvt nedtrukne: noen har vært bak den
+                    bx(blind, a + .015, b - .015, d0, d1, y - .022, y)
+                y -= pitch
+                n += 1
+            bx(blind, a + .01, b - .01, d0 - .01, d1 + .01, y - .03, y)            # bunnlist
+        elif dress == 'curtain' and win['real']:
+            t = P.OUTER
+            top = hd + .10
+            bx(wood, a - .22, b + .22, t + .05, t + .07, top, top + .02)            # gardinstang
+            if win['spot'] == 'WindowBath':
+                lo, hi_, spans = s - .02, mid_h + .05, [(a - .02, b + .02)]           # kafégardin nederst på badet
+            else:
+                lo, hi_, spans = s - .10, top, [(a - .20, a + .10), (b - .10, b + .20)]
+            for u0, u1 in spans:
+                n = 5
+                for i in range(n):
+                    c0 = u0 + (u1 - u0) * i / n
+                    c1 = u0 + (u1 - u0) * (i + 1) / n
+                    dd = .03 if i % 2 else 0
+                    bx(cloth, c0, c1, t + .06 + dd, t + .07 + dd, lo, hi_)          # folder: annenhver stripe 3 cm inn
+    return k
+
+
+def glass_dirt(path):
+    """Flisbar skitt for glasset (256 x 256, RGBA): støvfarge, alfa ,10 til ,45 med flekker, renner og et tynt slør."""
+    import numpy as np
+    rng = np.random.default_rng(4716)
+    n = 256
+
+    def noise(scale):
+        f = np.fft.fftfreq(n)
+        fx, fy = np.meshgrid(f, f)
+        amp = np.exp(-(fx ** 2 + fy ** 2) * (n / scale) ** 2)
+        z = np.real(np.fft.ifft2(np.fft.fft2(rng.standard_normal((n, n))) * amp))
+        return (z - z.min()) / (z.max() - z.min() + 1e-9)
+    base = .55 * noise(8) + .30 * noise(24) + .15 * noise(64)
+    streak = noise(48)
+    streak = np.clip((np.repeat(noise(96).mean(0, keepdims=True), n, 0) - .55) * 3, 0, 1) * streak  # loddrette renner
+    spots = np.clip((noise(40) - .78) * 6, 0, 1)
+    alpha = np.clip(.10 + .18 * base + .12 * streak + .15 * spots, .08, .45)
+    rgb = np.stack([.50 + .08 * base, .46 + .07 * base, .38 + .05 * base], -1)
+    im = bpy.data.images.new('T_Alderete_GlassDirt', n, n, alpha=True)
+    im.pixels[:] = np.concatenate([rgb, alpha[..., None]], -1).astype(np.float32).ravel()
+    im.filepath_raw = str(path)
+    im.file_format = 'PNG'
+    im.save()
+    return {'mean_alpha': round(float(alpha.mean()), 3), 'min_alpha': round(float(alpha.min()), 3), 'max_alpha': round(float(alpha.max()), 3)}
+
+
 def leaf(collection):
     """Enhetskube (X på tvers, Z opp, Y gjennom, alt innenfor +-0,5) som FS47FarmHouseDoors skalerer til hver dør."""
     me = bpy.data.meshes.new('SM_Alderete_DoorLeaf')
@@ -459,7 +631,7 @@ def export(ob, ucx):
 def readback(paths):
     """Les FBX-ene inn i en tom scene og mål det spillet trenger, med stråler mot den eksporterte geometrien."""
     bpy.ops.wm.read_factory_settings(use_empty=True)
-    meshes, solid = {}, []
+    meshes, solid, by_stem = {}, [], {}
     for n, path in enumerate(paths):
         # Delene deler materialene ved navn (material() over), og hver FBX bærer dem med det navnet. Leses flere FBX inn i samme
         # scene, gir Blender den andre M_Alderete_Concrete navnet M_Alderete_Concrete.001, og kontrakten fikk det i stedet for
@@ -492,6 +664,7 @@ def readback(paths):
                              'bounds_local_m': [[round(min(p[i] for p in pts), 4) for i in range(3)], [round(max(p[i] for p in pts), 4) for i in range(3)]]}
         if path.stem in ('SM_Alderete_Structure', 'SM_Alderete_Stairs'):
             solid += render
+        by_stem[path.stem] = render
     verts, polys = [], []
     for o in solid:
         base = len(verts)
@@ -547,7 +720,71 @@ def readback(paths):
     out['floor2_over_stue_h'] = round(down(3.0, 2.0, P.FLOOR2 + 1.5), 3)
     out['floor1_clear_under_slab_m'] = round(up(3.0, 2.0, .01) + .01, 3)
     out['floor2_clear_under_ceiling_m'] = round(up(3.0, 2.0, P.FLOOR2 + .01) + .01, 3)
+    out['windows'] = read_windows(by_stem)
     return meshes, out
+
+
+def read_windows(by_stem):
+    """Vinduene målt i de eksporterte FBX-ene: åpningen i strukturen (bredde, brystning, overkant), at glasset er det første en stråle
+    utenfra treffer og at den så går fri gjennom veggen og skallet, og at karmen dekker hullet i skallet uten glipp."""
+    def tree(stems, mats=None):
+        verts, polys, mat = [], [], []
+        for s in stems:
+            for o in by_stem.get(s, []):
+                base = len(verts)
+                verts += [o.matrix_world @ v.co for v in o.data.vertices]
+                for p in o.data.polygons:
+                    polys.append([base + i for i in p.vertices])
+                    sl = o.material_slots[p.material_index].material if o.material_slots else None
+                    mat.append(re.sub(r'^__lest_\d+_', '', sl.name) if sl else '')  # (readback() gir de forrige delenes et internt navn)
+        return BVHTree.FromPolygons(verts, polys), mat
+    struct, _ = tree(['SM_Alderete_Structure'])
+    wall, _ = tree(['SM_Alderete_Structure', 'SM_Alderete_Shell'])
+    every, mats = tree(['SM_Alderete_Structure', 'SM_Alderete_Shell', 'SM_Alderete_Windows', 'SM_Alderete_Stairs'])
+    rows = []
+    for win in P.WINDOWS:
+        along, at, face, inward = P.WALL_SIDE[win['wall']]
+        a, b, s, hd = win['a'], win['b'], win['sill'], win['head']
+        um, hm = (a + b) / 2, (s + hd) / 2
+
+        def pt(u, d, h):
+            n = face + inward * d
+            return m(u, n, h) if along == 'x' else m(n, u, h)
+
+        def vec(du, dd, dh):
+            return Vector((du, inward * dd, dh)) if along == 'x' else Vector((inward * dd, du, dh))
+        row = {'name': win['name'], 'spot': win['spot'], 'storey': win['storey'], 'wall': win['wall'], 'real': win['real'],
+               'dress': win['dress'], 'painted_hole_m': [round(v, 3) for v in WINDOW_HOLES[win['name']][:4]],
+               'shell_faces_removed': WINDOW_HOLES[win['name']][4]}
+        c = pt(um, P.OUTER / 2, hm)
+        if win['real']:
+            def reach(d):
+                r = struct.ray_cast(c, d, 3.0)
+                return r[3] if r[0] is not None else None
+            l, r_, dn, upd = reach(vec(-1, 0, 0)), reach(vec(1, 0, 0)), reach(vec(0, 0, -1)), reach(vec(0, 0, 1))
+            row['opening_m'] = [round(l + r_, 3), round(hm - dn, 3), round(hm + upd, 3)] if None not in (l, r_, dn, upd) else None
+        # Utenfra og inn langs normalen gjennom midten av åpningen (litt ved siden av midtposten).
+        o = pt(um + .2, -1.0, hm + .2)
+        first = every.ray_cast(o, vec(0, 1, 0), 3.0)
+        row['first_hit'] = mats[first[2]] if first[0] is not None else None
+        w = wall.ray_cast(o, vec(0, 1, 0), 3.0)
+        row['clear_through_wall_m'] = round(w[3] - 1.0, 3) if w[0] is not None else 3.0
+        # Karmen dekker hullet: stråler utenfra over hele karmflaten (4 cm rutenett) treffer alle noe innen 1,2 m.
+        U0, U1, H0, H1 = window_rect(win)
+        miss = tot = 0
+        uu = U0 + .01
+        while uu < U1 - .005:
+            hh = H0 + .01
+            while hh < H1 - .005:
+                r = every.ray_cast(pt(uu, -.5, hh), vec(0, 1, 0), 1.2)
+                tot += 1
+                miss += r[0] is None
+                hh += .04
+            uu += .04
+        row['frame_rect_m'] = [round(v, 3) for v in (U0, U1, H0, H1)]
+        row['frame_cover_missed'] = [miss, tot]
+        rows.append(row)
+    return rows
 
 
 def main():
@@ -559,23 +796,29 @@ def main():
     scene.unit_settings.system = 'METRIC'
     col = bpy.data.collections.new('EDITABLE_ALDERETE_V2')
     scene.collection.children.link(col)
+    dirt = glass_dirt(TEX / 'T_Alderete_GlassDirt.png')
     sh, measured = shell(col)
     parts = [(sh, [])]
-    for name, kit in (('SM_Alderete_Structure', structure()), ('SM_Alderete_Stairs', stairs()), ('SM_Alderete_Walk', walk()), ('SM_Alderete_DoorFrames', frames())):
+    for name, kit in (('SM_Alderete_Structure', structure()), ('SM_Alderete_Stairs', stairs()), ('SM_Alderete_Walk', walk()), ('SM_Alderete_DoorFrames', frames()),
+                      ('SM_Alderete_Windows', windows())):
         parts.append(kit.build(name, col))
     parts.append((leaf(col), []))
     blend = OUT / 'Alderete_V2.blend'
     bpy.ops.wm.save_as_mainfile(filepath=str(blend))
     paths = [export(ob, ucx) for ob, ucx in parts]
     meshes, got = readback(paths)
+    wins = got.pop('windows')
     contract = {'source': str(FBX), 'tripo_measured': measured, 'export_dir': 'Export', 'meshes': meshes, 'measured_from_export': got,
+                'windows': wins, 'glass_dirt': dirt,
                 'frame': 'mesh (x,y,z) = plan (x-6, y-4.5, h); UE cm = (100x, -100y, 100z); road = (104-x, PadY+h, 216+y)'}
     (OUT / 'alderete-contract.json').write_text(json.dumps(contract, indent=1) + '\n')
     rows = [{'name': 'M_Alderete_Tripo', 'textures': {'base_color': 'textures/T_Alderete_Tripo_BC.jpg'}, 'texture_tint_linear': [1, 1, 1],
              'roughness': .88, 'metallic': 0, 'specular': .3, 'base_color_linear': [1, 1, 1, 1]}]
-    rows += [{'name': n, 'base_color_linear': list(c) + [1], 'roughness': r, 'metallic': mt, 'specular': .35} for n, (c, r, mt) in MATS.items()]
+    rows += [GLASS_ROW if n == GLASS_ROW['name'] else {'name': n, 'base_color_linear': list(c) + [1], 'roughness': r, 'metallic': mt, 'specular': .35}
+             for n, (c, r, mt) in MATS.items()]
     (OUT / 'alderete-materials.json').write_text(json.dumps(rows, indent=1) + '\n')
     print('ALDERETE CONTRACT', json.dumps(got), flush=True)
+    print('ALDERETE WINDOWS', json.dumps(wins), flush=True)
     print('ALDERETE MESHES', json.dumps({k: (v['triangles'], v['ucx']) for k, v in meshes.items()}), flush=True)
 
 

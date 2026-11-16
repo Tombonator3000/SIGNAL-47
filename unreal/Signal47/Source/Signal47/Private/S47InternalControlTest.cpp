@@ -31,16 +31,27 @@ namespace
  // RX-ANOMALY-FLOW-20261113: a hand's click on the reel deck panel (it stands over the game, not on a CRT's glass): the pointer moves
  // there, the button goes down now and comes up a frame later, and Slate hit-tests the place, so an overlay, a clipped box or a
  // disabled key takes or drops the click as it would for Tom.
- void IcPointerAt(const FVector2D& At)
+ //
+ // RX74-20261116 (stage 74 failed in batch-q2 and batch-q3 with the same code that passed in batch-de: no PLAY, no stop reason, no
+ // toast, so the key's OnClicked never ran): SButton clicks on the up only while it is hovered and holds the capture, and between
+ // our down and our up a frame later Slate can synthesize a move from the real OS cursor (or lose capture when the window loses
+ // focus), which is wherever the person at the desk has it, not on the key. The hand stays where it pressed: the up is preceded by
+ // a move to the same place with the button held, as a held mouse does, and the hover and capture are logged either side.
+ void IcPointerAt(const FVector2D& At,const TSharedPtr<SWidget>& Key=nullptr)
  {
   FSlateApplication& App=FSlateApplication::Get();const TSet<FKey> None,Left={EKeys::LeftMouseButton};
   App.ProcessMouseMoveEvent(FPointerEvent(0,At,At-FVector2D(1,0),None,EKeys::Invalid,0.f,App.GetModifierKeys()));
   App.ProcessMouseButtonDownEvent(nullptr,FPointerEvent(0,At,At,Left,EKeys::LeftMouseButton,0.f,App.GetModifierKeys()));
-  FTSTicker::GetCoreTicker().AddTicker(FTickerDelegate::CreateLambda([At](float)
+  const TWeakPtr<SWidget> Weak=Key;const bool bDownCaptured=Key.IsValid()&&Key->HasMouseCapture();
+  FTSTicker::GetCoreTicker().AddTicker(FTickerDelegate::CreateLambda([At,Weak,bDownCaptured](float)
   {
    if(!FSlateApplication::IsInitialized())return false;
-   FSlateApplication& UpApp=FSlateApplication::Get();
-   UpApp.ProcessMouseButtonUpEvent(FPointerEvent(0,At,At,TSet<FKey>(),EKeys::LeftMouseButton,0.f,UpApp.GetModifierKeys()));
+   FSlateApplication& UpApp=FSlateApplication::Get();const TSet<FKey> Held={EKeys::LeftMouseButton};
+   const TSharedPtr<SWidget> K=Weak.Pin();const bool bHoverWas=K&&K->IsHovered(),bCaptureWas=K&&K->HasMouseCapture();
+   UpApp.ProcessMouseMoveEvent(FPointerEvent(0,At,At,Held,EKeys::Invalid,0.f,UpApp.GetModifierKeys()));
+   const bool bHover=K&&K->IsHovered(),bCapture=K&&K->HasMouseCapture();
+   const bool bHandled=UpApp.ProcessMouseButtonUpEvent(FPointerEvent(0,At,At,TSet<FKey>(),EKeys::LeftMouseButton,0.f,UpApp.GetModifierKeys()));
+   if(K)UE_LOG(LogTemp,Display,TEXT("S47 reel deck pointer at %.1f,%.1f: down captured %d; a frame later hovered %d captured %d; held there hovered %d captured %d; up handled %d"),At.X,At.Y,bDownCaptured,bHoverWas,bCaptureWas,bHover,bCapture,bHandled);
    return false;
   }));
  }
@@ -67,6 +78,7 @@ void FS47FreeformTest::StepInternalControl(double Dt)
 {
  using J=FS47FreeformSession::EJobStage;
  static double TapeFrom=0;
+ static int32 PlayRepressed=0; // RX74-20261116 (stage 74)
  static double LookFrom=0;static bool bLookCalmWas=false; // RX-LOOK-20261113 (stages 101 to 107)
  static TArray<float> CalmPicture;static double CalmAt=0; // RX-LOOK gjennomgang 14 Nov (stages 102 and 103)
  Age+=FMath::Min(Dt,.2);if(Hold>0){Hold-=Dt;return;}
@@ -106,7 +118,7 @@ void FS47FreeformTest::StepInternalControl(double Dt)
   if(!Check(Found.Num()==1&&Found[0]->IsEnabled(),TEXT("reel deck: unique enabled key ")+Label))return false;
   const FGeometry G=Found[0]->GetCachedGeometry();const FVector2D Mid=G.LocalToAbsolute(G.GetLocalSize()*.5f);
   if(!Check(G.GetLocalSize().X>4&&IcUnderPointer(Found[0],Mid),TEXT("reel deck: the key is under the pointer at its own centre (nothing over it): ")+Label))return false;
-  IcPointerAt(Mid);return true;
+  IcPointerAt(Mid,Found[0]);return true;
  };
  auto FindScope=[&]
  {
@@ -121,7 +133,7 @@ void FS47FreeformTest::StepInternalControl(double Dt)
   const TSharedPtr<SS47TapeScope> Scope=FindScope();if(!Check(Scope.IsValid(),TEXT("the reel deck shows the signal trace")))return false;
   const FGeometry G=Scope->GetCachedGeometry();const FVector2D Mid=G.LocalToAbsolute(FVector2D(Scope->LocalAt(Seconds,FVector2f(G.GetLocalSize()))));
   if(!Check(IcUnderPointer(Scope.ToSharedRef(),Mid),FString::Printf(TEXT("reel deck: the trace is under the pointer at %.1f s"),Seconds)))return false;
-  IcPointerAt(Mid);return true;
+  IcPointerAt(Mid,Scope);return true;
  };
  // RX-LOOK gjennomgang 14 Nov: every line on the receiver's glass keeps to the text rule (S47RxLook::TextFault: no number that reads
  // 47, no lone capital C, none of the other words): every visible text of the page and the frame, read as Slate reads it (a live
@@ -443,6 +455,14 @@ void FS47FreeformTest::StepInternalControl(double Dt)
  }
  if(Stage==74)
  {
+  // RX74-20261116: a click that never reached the key (nothing started, nothing stopped, the key still PLAY: see IcPointerAt) is
+  // pressed again once by the same pointer, hit-tested again, and on the record; a PLAY that started and stopped, or a held night,
+  // fails as before.
+  if(!F.AudioPlaying()&&!F.AudioPreparing()&&!F.Held()&&F.AudioStopReason().IsEmpty()&&PlayRepressed<1)
+  {
+   ++PlayRepressed;UE_LOG(LogTemp,Display,TEXT("S47 Freeform stage74: PLAY did not take (no start, no stop reason); pressing it again by the pointer (%d)"),PlayRepressed);
+   if(!Hand(TEXT("PLAY")))return;Go(74,3.);return;
+  }
   if(!Check((F.AudioPlaying()||F.AudioPreparing())&&!F.Held(),TEXT("PLAY by the pointer: the tape runs with the panel open")))return;
   if(!Check(F.AudioPlaying()&&F.AudioPosition()>0,FString::Printf(TEXT("tape position advances, %.1f s"),F.AudioPosition())))return;
   TapeFrom=F.AudioPosition();Shot(TEXT("deck-panel-playing.png"));Go(75);return;

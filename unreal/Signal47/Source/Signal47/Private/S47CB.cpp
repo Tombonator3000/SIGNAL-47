@@ -26,12 +26,10 @@ namespace
 	// it while that over lasts, and the bursts round it soft (.55 and .5 before)
 	constexpr double CB_LEVEL = 0.6, CB_RATE = 0.9, CB_REC = 3.2, HISS = 0.01, CB_ENGINE_OPEN = 0.15, CB_ENGINE_TAIL = 0.15;
 	/** CB-SOUND-20261115, an over's levels (Level 1: a call to the truck): the recorded voice (the clips are -27 to -29 LUFS, so
-	 *  through the dash speaker a call comes out about -24 dB and the channel by itself, CB_AMBIENT, about -29), the recorded tail,
+	 *  through the dash speaker a call comes out about -24 dB), the recorded tail,
 	 *  the static voice standing in without the clips (a third of what it was), and the made squelch's opening and closing breath
 	 *  (times the bed's make-up to white noise's level). */
-	constexpr double CB_VOICE = 1.2, CB_TAIL = 1.2, CB_FALLBACK = 0.35, CB_OPEN = 0.10, CB_TAIL_BREATH = 0.12, CB_AMBIENT = 0.55;
-	/** What the static voice says in its rhythm when the channel is on by itself without the clips (never shown). */
-	const TCHAR* CB_AMBIENT_WORDS[] = { TEXT("Breaker one nine, you got your ears on, come back."), TEXT("Ten four, good buddy, we're clean and green."), TEXT("Copy that. Mercy. Keep the shiny side up."), TEXT("Northbound, you got a bear at the forty mile.") };
+	constexpr double CB_VOICE = 1.2, CB_TAIL = 1.2, CB_FALLBACK = 0.35, CB_OPEN = 0.10, CB_TAIL_BREATH = 0.12;
 
 	// ---------- core/radio.ts ----------
 	/** A number from text, the same every time (a line mumbles the same way each time it is said). seed */
@@ -291,16 +289,10 @@ double S47CB::Over(const TSharedRef<FS47AudioContext>& Ctx, const TSharedPtr<FS4
 	return VEnd + 0.2;
 }
 
-bool S47CB::AmbientStep(double& In, double Dt, bool bInCab, bool bBusy, double& Secs)
+bool S47CB::Speakable(const TArray<FS47CBLine>& Lines)
 {
-	if (!bInCab) { In = -1; return false; }
-	if (In < 0) In = AmbientGap(FMath::FRand()) * 0.5;
-	// a call or the engine has the channel; after it, the channel keeps quiet a while
-	if (bBusy) { In = FMath::Max(In, AmbientGap(0)); return false; }
-	In -= Dt;
-	if (In > 0) return false;
-	Secs = AmbientSecs(FMath::FRand());
-	In = Secs + 0.9 + AmbientGap(FMath::FRand()); // the over, its tail, and the silence after it
+	if (Lines.IsEmpty()) return false;
+	for (const FS47CBLine& L : Lines) if (L.Text.TrimStartAndEnd().IsEmpty()) return false;
 	return true;
 }
 
@@ -414,60 +406,14 @@ TSharedRef<FS47GainNode> FS47CB::Speaker(const TSharedRef<FS47AudioContext>& Ctx
 	return Out0;
 }
 
-void FS47CB::Ambient(double Dt, bool bInCab)
-{
-	US47Audio* A = Audio.Get();
-	const bool bCan = bInCab && A && A->Ctx.IsValid() && A->RadioBus.IsValid();
-	double Secs = 0;
-	const bool bGo = S47CB::AmbientStep(AmbientIn, Dt, bCan, bBusy, Secs);
-	if (!bCan || bBusy) { StopAmbient(); return; }
-	if (!bGo) return;
-	StopAmbient(); // (the last one, long done: its speaker goes)
-	if (AmbientOut.IsValid()) return; // (still fading: the next time)
-	const TSharedRef<FS47AudioContext> Ctx = A->Ctx.ToSharedRef();
-	FS47AudioContext::FBatch B(*Ctx);
-	AmbientOut = Speaker(Ctx, A->RadioBus);
-	// mostly a voice; now and then only the channel opening on its own bed
-	const bool bBed = FMath::FRand() < 0.25f;
-	S47CB::FOverSound Sound = S47CB::Recorded(bBed);
-	if (Sound.Voice.IsEmpty() && bBed) Sound = S47CB::Recorded(false);
-	const FString Words = Sound.Voice.IsEmpty() ? FString(CB_AMBIENT_WORDS[FMath::RandRange(0, int32(UE_ARRAY_COUNT(CB_AMBIENT_WORDS)) - 1)]) : FString();
-	S47CB::Over(Ctx, AmbientOut, Sound, S47CB::StaticBed(A), Words, Secs, Ctx->CurrentTime() + 0.05, CB_AMBIENT, AmbientSources);
-	++AmbientCount;
-	UE_LOG(LogTemp, Display, TEXT("S47: cb: the channel by itself, %.1f s (%s), next in %.0f s"), Secs, Sound.Voice.IsEmpty() ? TEXT("made") : bBed ? TEXT("bed") : TEXT("mumble"), AmbientIn);
-}
-
-void FS47CB::StopAmbient()
-{
-	if (!AmbientOut.IsValid()) { AmbientSources.Reset(); AmbientFadeAt = -1; return; }
-	US47Audio* A = Audio.Get();
-	if (!A || !A->Ctx.IsValid()) { AmbientOut.Reset(); AmbientSources.Reset(); AmbientFadeAt = -1; return; }
-	FS47AudioContext::FBatch B(*A->Ctx);
-	const double Now = A->Ctx->CurrentTime();
-	if (AmbientFadeAt < 0)
-	{
-		bool bLive = false;
-		for (const TSharedPtr<FS47BufferSourceNode>& S : AmbientSources) bLive |= S.IsValid() && !S->Ended();
-		if (bLive)
-		{
-			// out of the cab, or a call: what is on goes in 60 ms, not cut
-			AmbientFadeAt = Now;
-			AmbientOut->Gain.CancelAndHoldAtTime(Now); AmbientOut->Gain.LinearRampToValueAtTime(0, Now + 0.06);
-			for (const TSharedPtr<FS47BufferSourceNode>& S : AmbientSources) if (S.IsValid() && !S->Ended()) S->Stop(Now + 0.08);
-			return;
-		}
-	}
-	else if (Now < AmbientFadeAt + 0.1) return;
-	AmbientOut->Disconnect(); AmbientOut.Reset(); AmbientSources.Reset(); AmbientFadeAt = -1;
-}
-
 double FS47CB::Call(const TArray<FS47CBLine>& Lines, const TOptional<FVector>& At, TFunction<void(const FS47CBLine&, double)> OnLine, TFunction<void()> OnEnd)
 {
 	US47Audio* A = Audio.Get();
 	if (!A || !A->Ctx.IsValid()) return 0;
 	const TSharedRef<FS47AudioContext> Ctx = A->Ctx.ToSharedRef();
 	const TSharedPtr<FS47AudioBuffer> Noise = A->NoiseBuffer();
-	if (!Noise.IsValid() || bBusy || !Lines.Num()) return 0;
+	// CB-ONLY-REAL-20261116: no squelch, mumble or tail without words on the screen
+	if (!Noise.IsValid() || bBusy || !S47CB::Speakable(Lines)) return 0;
 	A->StopPhoneCalls();
 	if (A->OnPhoneCall) A->OnPhoneCall();
 	bBusy = true;
@@ -479,8 +425,6 @@ double FS47CB::Call(const TArray<FS47CBLine>& Lines, const TOptional<FVector>& A
 	bool bRecorded = false;
 	TArray<TSharedPtr<FS47BufferSourceNode>> Sources;
 	const double T0 = Ctx->CurrentTime() + 0.05;
-	// CB-SOUND-20261115: a call takes the channel from whatever was on it by itself
-	StopAmbient();
 	const TSharedPtr<FS47AudioNode> RadioBus = A->RadioBus;
 	const TSharedPtr<FS47AudioNode> Pan = At ? A->Spatial(FVector(At->X, At->Y + 1.1, At->Z), 1.0f, RadioBus) : RadioBus;
 	if (!Pan.IsValid()) { bBusy = false; return 0; }
@@ -670,27 +614,13 @@ bool FS47CB::SelfTest(TArray<FString>& Lines)
 		Check(FDuring > 0.001 && FSilence < 1e-5 && FDone < 0.1 + 0.05 + 3.0 + 0.25, FString::Printf(TEXT("CB-SOUND: without the clips the static voice stands in: %.4f while it lasts, %.6f after it"), FDuring, FSilence));
 	}
 	{
-		// the channel by itself: 1-4 s overs, 15-60 s of nothing after each, the first a while after getting in, none out of the
-		// cab or over a call, and a quiet spell after a call
-		double In = -1, Secs = 0, Clock = 0, LastEnd = -1, FirstAt = -1, MinGap = 1e9, MaxGap = 0, MinSecs = 1e9, MaxSecs = 0;
-		int32 Overs = 0;
-		for (; Clock < 1800; Clock += 0.1)
-			if (S47CB::AmbientStep(In, 0.1, true, false, Secs))
-			{
-				if (FirstAt < 0) FirstAt = Clock;
-				if (LastEnd >= 0) { MinGap = FMath::Min(MinGap, Clock - LastEnd); MaxGap = FMath::Max(MaxGap, Clock - LastEnd); }
-				MinSecs = FMath::Min(MinSecs, Secs); MaxSecs = FMath::Max(MaxSecs, Secs);
-				LastEnd = Clock + Secs; ++Overs;
-			}
-		Check(Overs >= 20 && FirstAt >= 7.4 && FirstAt <= 30.1 && MinGap >= 15 && MaxGap <= 61.1 && MinSecs >= 1 && MaxSecs <= 4, FString::Printf(TEXT("CB-SOUND: the channel by itself in the cab: %d overs in 30 min, the first at %.1f s, %.1f-%.1f s each, %.1f-%.1f s of silence between"), Overs, FirstAt, MinSecs, MaxSecs, MinGap, MaxGap));
-		bool bAny = false;
-		for (int32 I = 0; I < 3000; ++I) bAny |= S47CB::AmbientStep(In, 0.1, false, false, Secs);
-		const bool bOut = !bAny && In < 0;
-		In = 0.05;
-		for (int32 I = 0; I < 600; ++I) bAny |= S47CB::AmbientStep(In, 0.1, true, true, Secs);
-		double Hush = 0;
-		while (!S47CB::AmbientStep(In, 0.1, true, false, Secs) && Hush < 100) Hush += 0.1;
-		Check(bOut && !bAny && Hush >= 14.8, FString::Printf(TEXT("CB-SOUND: nothing out of the cab or over a call, and %.1f s of quiet after the call"), Hush));
+		// CB-ONLY-REAL-20261116: the channel never opens by itself; a call sounds only with words to show for every line
+		FS47CBLine Said; Said.Text = TEXT("Breaker one-nine, you got your ears on?"); Said.Who = TEXT("man");
+		FS47CBLine Blank = Said; Blank.Text = TEXT("  ");
+		FS47CB NoSet(nullptr);
+		Check(S47CB::Speakable({ Said }) && !S47CB::Speakable({}) && !S47CB::Speakable({ Blank }) && !S47CB::Speakable({ Said, Blank })
+			&& NoSet.Call({ Blank }, TOptional<FVector>(), nullptr) == 0 && !NoSet.bBusy,
+			TEXT("CB-ONLY-REAL: no squelch, mumble or tail without words: a call with no line, or a line with no words, is not played"));
 		Check(!S47CB::Clip(TEXT("cbnothing")).IsValid() && S47CB::Clips(TEXT("cbnothing")) == 0 && S47CB::Recorded(false).Voice.Num() == (S47CB::Clips(TEXT("cbmumble")) > 0 ? 3 : 0),
 			FString::Printf(TEXT("CB-SOUND: clips found when the build has them (%d mumble, %d tail, %d bed), none asked for that is not there"), S47CB::Clips(TEXT("cbmumble")), S47CB::Clips(TEXT("cbtail")), S47CB::Clips(TEXT("cbbed"))));
 	}

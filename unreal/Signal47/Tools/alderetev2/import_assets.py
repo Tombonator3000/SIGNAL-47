@@ -22,8 +22,11 @@ import import_recipe as R  # noqa: E402
 DEST = '/Game/Licensed/Tripo20261115/Alderete'
 # Hvem som har kollisjon: skallet treffes som det er tegnet (lommelykt, sikte), dekker/vegger/trapper har UCX-boksene sine,
 # dørbladet treffes som tegnet (FS47FarmHouseDoors har sin egen gangkollisjon), gangstripa og karmene har ingen.
+# Vinduene (FARM-V2-WINDOWS-20261116) har ingen: siktstråler (feltkamera, bruk, ECC_Visibility) går gjennom glasset, mens gangeren
+# holdes av veggens gangboks, som går hel forbi vinduet (S47FarmHouseV2::WalkBoxes). Strukturens UCX er åpne i vindushullet.
 COLLISION = {'SM_Alderete_Shell': 'complex', 'SM_Alderete_Structure': 'ucx', 'SM_Alderete_Stairs': 'ucx',
-             'SM_Alderete_Walk': 'none', 'SM_Alderete_DoorFrames': 'none', 'SM_Alderete_DoorLeaf': 'complex'}
+             'SM_Alderete_Walk': 'none', 'SM_Alderete_DoorFrames': 'none', 'SM_Alderete_DoorLeaf': 'complex',
+             'SM_Alderete_Windows': 'none'}
 
 # Alle deler prøves og rapporteres før skriptet feiler: en feilet sjekk noteres (R.report['checks'], loggen) og skriptet går
 # videre; bare det som gjør resten av delen umulig (import, erstatning, ukjent materiale) stopper den delen.
@@ -95,6 +98,13 @@ for name, c in contract['meshes'].items():
     except PartFailed:
         continue  # (detaljen står i rapporten og loggen; neste del prøves)
 R.report['measured_from_export'] = contract.get('measured_from_export')
+# Vinduene slik prepare.py leste dem tilbake: 13 ekte og 2 blinde, glasset først utenfra, fri sikt gjennom veggen, karmen uten glipp.
+wins = contract.get('windows') or []
+check('windows from the contract', len(wins) == 15 and sum(w['real'] for w in wins) == 13
+      and all(w['first_hit'] == 'M_Alderete_Glass' and w['frame_cover_missed'][0] == 0 for w in wins)
+      and all(w['clear_through_wall_m'] > .35 and w['opening_m'] for w in wins if w['real']),
+      [[w['name'], w['first_hit'], w['clear_through_wall_m'], w['frame_cover_missed']] for w in wins])
+R.report['windows'] = wins
 R.report['status'] = 'FAIL' if FAILED else 'PASS'
 R.report['failed'] = FAILED
 R.flush()

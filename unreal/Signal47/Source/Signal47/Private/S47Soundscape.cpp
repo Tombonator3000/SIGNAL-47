@@ -30,7 +30,8 @@ namespace S47SoundscapeLocal
 	// CATTLE-FARM-ONLY-20261113: the far lowing carried 1100 m from three spots (two of them with no cattle), through a panner whose
 	// inverse fall (ref 80, rolloff .5) still left an eighth of it at 1100 m: heard over nearly the whole land. Now the farm's pen only,
 	// faded to nothing by CattleFar on top of the panner's fall; at SARO a whisper (CattleAtSaro of the gain) while the herd is uneasy.
-	constexpr double MillReach = 240, WireReach = 70, CattleNear = 180, CattleFar = 420, CattleRef = 40, OwlReach = 650, CoyoteNear = 220, CoyoteFar = 1500;
+	// COW-MOO-20261116 (Tom, d76: heard far off the farm): the far lowing ends at 200 m, just past FS47FarmNight::MooReach.
+	constexpr double MillReach = 240, WireReach = 70, CattleNear = 170, CattleFar = 200, CattleRef = 40, OwlReach = 650, CoyoteNear = 220, CoyoteFar = 1500;
 	constexpr double CattleAtSaro = .25, CattleSaroReach = 160, CattleUneasy = .05;
 	// The onset is as dangerous as FS47Omen's; the hush holds this long after the last of it, and our own voices wait after.
 	constexpr double HushSeverity = 0.35, HushHoldSeconds = 2.0, AfterHushSeconds = 25, BreathSeconds = 28;
@@ -430,11 +431,12 @@ bool FS47Soundscape::SelfTest(TArray<FString>& Lines)
 	Check(HushReach(70) >= 80 && HushReach(260) > HushReach(70) && HushReach(0) == FS47Omen::MinSense, TEXT("the hush reaches as far as the night's own sense of what comes"));
 	Check(Mills().Num() == 2 && Cattle().Num() == 1, TEXT("two windmills and one place with cattle on the land: the farm's pen"));
 	{
-		// CATTLE-FARM-ONLY-20261113: on and round the farm, faded out by 420 m; at SARO only a whisper of an uneasy herd; nowhere else.
+		// CATTLE-FARM-ONLY-20261113, COW-MOO-20261116: on and round the farm, faded out by 200 m (CattleFar); at SARO only a whisper
+		// of an uneasy herd; nowhere else.
 		const FVector2D Pen = Cattle()[0], Saro(S47Geo::SARO_IN_ROAD.X, S47Geo::SARO_IN_ROAD.Z);
-		const double Near = CattleHeard(Pen + FVector2D(200, 0), false), Mid = CattleHeard(Pen + FVector2D(0, 320), false);
-		Check(Near > .8 && Mid > 0 && Mid < Near && CattleHeard(Pen + FVector2D(0, 430), false) == 0 && CattleHeard(Pen + FVector2D(0, 430), true) == 0,
-			TEXT("cattle: the far lowing fades from the farm and is gone past 420 m"));
+		const double Near = CattleHeard(Pen + FVector2D(172, 0), false), Mid = CattleHeard(Pen + FVector2D(0, 190), false);
+		Check(Near > .8 && Mid > 0 && Mid < Near && CattleHeard(Pen + FVector2D(0, 210), false) == 0 && CattleHeard(Pen + FVector2D(0, 430), true) == 0,
+			TEXT("cattle: the far lowing fades from the farm and is gone past 200 m"));
 		const double AtSaro = CattleHeard(Saro, true);
 		Check(CattleHeard(Saro, false) == 0 && AtSaro > 0 && AtSaro < .3 && CattleHeard(Saro + FVector2D(0, -200), true) == 0,
 			TEXT("cattle: at SARO only a whisper, and only while the herd is uneasy"));

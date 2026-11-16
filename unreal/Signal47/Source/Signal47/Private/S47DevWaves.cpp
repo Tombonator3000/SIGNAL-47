@@ -1,4 +1,12 @@
 #include "S47DevWaves.h"
+#include "S47AlienAI.h"
+#include "S47Flashlight.h"
+#include "S47FxPass.h"
+#include "S47InvasionStage.h"
+#include "S47Night.h"
+#include "S47TripoNew.h"
+#include "DrawDebugHelpers.h"
+#include "NiagaraComponent.h"
 #include "S47Abduction.h"
 #include "S47Attention.h"
 #include "S47Audio.h"
@@ -17,6 +25,7 @@
 #include "S47Keys.h"
 #include "S47Main.h"
 #include "S47PaleBody.h"
+#include "S47Picture.h"
 #include "S47Phones.h"
 #include "S47RoswellMotion.h"
 #include "S47ScriptPlayer.h"
@@ -32,6 +41,7 @@
 #include "Camera/CameraComponent.h"
 #include "Components/BoxComponent.h"
 #include "Components/DecalComponent.h"
+#include "Components/PoseableMeshComponent.h"
 #include "Components/PointLightComponent.h"
 #include "Components/SpotLightComponent.h"
 #include "Components/StaticMeshComponent.h"
@@ -77,6 +87,21 @@ struct FS47DevWaveBody
  S47DevWaves::FSpring Lean,Twist; // struck: back and round with the round, and up again
  int32 Hp=1;
  bool bFizzed=false;
+ // ALIEN-AI-20261116: its brain (S47AlienAI.h) and what it wants this step; what it sees and where it can stand behind something
+ S47AlienAI::FBrain Brain;
+ S47AlienAI::FIntent Intent;
+ bool bStruckNow=false,bSee=true,bCoverOk=false;
+ double SeeWait=0,CoverWait=0;
+ FVector2D CoverAt=FVector2D::ZeroVector;
+ // the death: a fall clip's length (0: the collapse in code) and which way it twists
+ double ClipFall=0,Side=1;
+ // the Nordic and the Cosmic one: a figure baked in its pose (Tom's Tripo model, or its stand-in), its light
+ TWeakObjectPtr<UStaticMeshComponent> Statue;
+ FVector StatueScale=FVector::OneVector;
+ TWeakObjectPtr<UNiagaraComponent> Aura;
+ TWeakObjectPtr<UPointLightComponent> AuraLight;
+ S47TripoNew::FCosmicGlow Glow;
+ bool bGlow=false,bAuraOwn=false;
 };
 
 // What the screen reads: written by the shooter each step, read by the widget (which never touches the shooter itself).
@@ -86,7 +111,8 @@ struct FS47DevWaveHud
  int32 Wave=1,Left=0,Score=0,Health=100,Mag=0,Reserve=0,Times=1,Kills=0,Best=0,Heads=0;
  float Gap=8,Shown=1,Reload=0,HitK=0,KillK=0,HurtK=0,LowK=0,Pulse=0,CardK=0,CardT=0,GotK=0,DeadLeft=0;
  float HurtAt[3]={0,0,0},HurtDeg[3]={0,0,0}; // up to three marks: what is left of each, and where from (degrees clockwise from ahead)
- FString Card,CardSub,Got;
+ FString Card,CardSub,Got,GunLabel=TEXT("SARO SEC-7 CARBINE");
+ int32 Cap=30;
  bool bCrate=false,bBot=false,bHeadKill=false;
  float CrateDeg=0,CrateM=0;
 };
@@ -127,7 +153,7 @@ struct FS47DevWaveMark
 namespace S47DevWavesLocal
 {
  const TCHAR* const HoldName=TEXT("devwaves");
- const TCHAR* const MenuGroup=TEXT("Wave shooter (dev toy)");
+ const TCHAR* const MenuGroup=TEXT("INVASION (wave shooter)");
  const TCHAR* const AssetRoot=TEXT("/Game/Signal47/Dev/Waves/");
  // The SARO yard, as F10's "Go: SARO yard".
  constexpr double YardX=7,YardZ=19;
@@ -155,6 +181,12 @@ namespace S47DevWavesLocal
   return bPlay;
  }
 
+ // D76-MENU: the title's WAVES (DEV) in this process (FS47DevWaves::PlayNow), as -S47DevWaves=play; and StepAuto's own wait,
+ // started again with each wish
+ bool& Asked(){static bool b=false;return b;}
+ struct FAutoWait{bool bDone=false;double Waited=0,Told=0;};
+ FAutoWait& AutoWait(){static FAutoWait W;return W;}
+
  bool AutoFlag()
  {
   // (the command line does not change: read once, not every frame)
@@ -174,20 +206,12 @@ namespace S47DevWavesLocal
   const TCHAR* Cmd=FCommandLine::Get();
   FString Dir;
   if(FParse::Param(Cmd,TEXT("S47SelfTest"))||FParse::Value(Cmd,TEXT("S47DevSweep="),Dir)||FParse::Value(Cmd,TEXT("S47DevEventsContract="),Dir)||FParse::Value(Cmd,TEXT("S47DevProof="),Dir)||FParse::Value(Cmd,TEXT("S47ShotStills="),Dir))return true;
-  if(AutoFlag()||PlayFlag())return false;
+  if(AutoFlag()||PlayFlag()||Asked())return false;
   return FApp::IsUnattended()||FParse::Param(Cmd,TEXT("unattended"))||FParse::Param(Cmd,TEXT("S47SmokeTest"));
  }
 
- const TCHAR* KindName(S47DevWaves::EKind K)
- {
-  switch(K)
-  {
-  case S47DevWaves::EKind::Small:return TEXT("small Roswell");
-  case S47DevWaves::EKind::Tall:return TEXT("Tall One");
-  case S47DevWaves::EKind::Crab:return TEXT("crab");
-  default:return TEXT("Pale One");
-  }
- }
+ const TCHAR* KindName(S47DevWaves::EKind K) { return S47AlienAI::KindName(K); }
+ const S47DevWaves::FArena& ArenaAt(int32 I) { const TArray<S47DevWaves::FArena>& A=S47DevWaves::Arenas(); return A[FMath::Clamp(I,0,A.Num()-1)]; }
 
  // What a round struck, by the names of the thing and what it is made of (the world has no physical materials).
  enum class ESurf:uint8{Dirt,Metal,Stone};
@@ -298,7 +322,7 @@ namespace S47DevWavesLocal
     else if(H->HitK>.01f)Ticks(H->HitK,Px(6.f+5.f*(1.f-H->HitK)),Px(8),Px(2),Paper(H->HitK));
    }
    // ---- top: what this is, the wave, the score ----
-   Words(H->bBot?TEXT("DEV TOY  /  WAVE SHOOTER  /  BOT AT THE TRIGGER"):TEXT("DEV TOY  /  WAVE SHOOTER"),Term(18,1),FVector2f(Px(28),Px(20)),0.f,Mute(.9f));
+   Words(H->bBot?TEXT("INVASION  /  BOT AT THE TRIGGER"):TEXT("INVASION  /  GUNS 1-7  /  NOTHING IS SAVED"),Term(18,1),FVector2f(Px(28),Px(20)),0.f,Mute(.9f));
    Words(FString::Printf(TEXT("WAVE %02d"),H->Wave),Heading(40,3),FVector2f(Mid.X,Px(10)),.5f,Paper(.96f));
    Words(H->Phase==EPhase::Fight?FString::Printf(TEXT("HOSTILES  %02d"),H->Left):H->Phase==EPhase::Banner?FString(TEXT("STAND BY")):FString(TEXT("DOWN")),Term(26,2),FVector2f(Mid.X,Px(68)),.5f,H->Phase==EPhase::Fight?Amber(.95f):Mute(.9f));
    Fill(Out,Layer+2,G,FVector2f(Mid.X-Px(80),Px(64)),FVector2f(Px(160),Px(1.5f)),Amber(.55f));
@@ -334,19 +358,20 @@ namespace S47DevWavesLocal
    }
    // ---- bottom right: the gun: the rounds as a magazine, the count, what is carried ----
    {
-    const bool bLow=H->Mag<=8;
+    const bool bLow=H->Mag<=FMath::Max(1,H->Cap/4);
     const FLinearColor Col=bLow?Neon(.95f):Amber(.95f);
     const float Xr=Sz.X-Px(30),Y0=Sz.Y-Px(104);
-    Words(TEXT("SARO SEC-7 CARBINE"),Term(18,1),FVector2f(Xr,Y0-Px(4)),1.f,Mute(.9f));
-    // the magazine: thirty rounds in two columns, emptied from the top
+    Words(H->GunLabel,Term(18,1),FVector2f(Xr,Y0-Px(4)),1.f,Mute(.9f));
+    // the magazine: its rounds in two columns, emptied from the top
     const float Mw=Px(34),Mh=Px(66),Mx=Xr-Mw,My=Y0+Px(22);
     Fill(Out,Layer+2,G,FVector2f(Mx-Px(4),My-Px(4)),FVector2f(Mw+Px(8),Mh+Px(8)),Night(.7f));
     Fill(Out,Layer+3,G,FVector2f(Mx-Px(4),My+Mh+Px(4)),FVector2f(Mw+Px(8),Px(3)),Rule(.9f));
-    for(int32 I=0;I<S47DevWaves::MagSize;++I)
+    const int32 Cap=FMath::Clamp(H->Cap,1,60),Rows=FMath::Max(1,(Cap+1)/2);
+    for(int32 I=0;I<Cap;++I)
     {
      const int32 Row=I/2,ColI=I%2;
-     const float Py=My+Mh-(Row+1)*(Mh/15.f)+Px(.8f);
-     Fill(Out,Layer+3,G,FVector2f(Mx+ColI*(Mw/2.f)+Px(1),Py),FVector2f(Mw/2.f-Px(2),Mh/15.f-Px(1.6f)),I<H->Mag?Col:Rule(.45f));
+     const float Py=My+Mh-(Row+1)*(Mh/Rows)+Px(.8f);
+     Fill(Out,Layer+3,G,FVector2f(Mx+ColI*(Mw/2.f)+Px(1),Py),FVector2f(Mw/2.f-Px(2),Mh/Rows-Px(1.6f)),I<H->Mag?Col:Rule(.45f));
     }
     const FVector2f Big=Words(FString::Printf(TEXT("%02d"),H->Mag),Term(68,1),FVector2f(Mx-Px(86),Y0+Px(8)),1.f,Col);
     (void)Big;
@@ -377,7 +402,7 @@ namespace S47DevWavesLocal
     if(bDead)
     {
      Words(FString::Printf(TEXT("NEW ROUND IN %d"),FMath::Max(1,FMath::CeilToInt(H->DeadLeft))),Term(20,2),FVector2f(Mid.X,Cy+Half+Px(14)),.5f,Mute(.95f));
-     Words(TEXT("F10  /  WAVE SHOOTER: STOP  ENDS IT"),Term(15,1),FVector2f(Mid.X,Cy+Half+Px(42)),.5f,Mute(.8f));
+     Words(TEXT("ESC  /  QUIT TO TITLE  ENDS IT"),Term(15,1),FVector2f(Mid.X,Cy+Half+Px(42)),.5f,Mute(.8f));
     }
    }
    return Layer+5;
@@ -397,6 +422,11 @@ struct FS47DevWaveFx
  TArray<TWeakObjectPtr<USceneComponent>> Parts; // everything made here, to be taken down again
  TWeakObjectPtr<USceneComponent> Holder;
  TWeakObjectPtr<UStaticMeshComponent> MagComp,BoltComp,ChargeComp,CrateComp;
+ // INVASION-20261116: the carbine's own parts (shown while it is held), each bought shotgun's mesh, and each gun's muzzle (gun cm)
+ TArray<TWeakObjectPtr<UStaticMeshComponent>> CarbineParts;
+ TWeakObjectPtr<UStaticMeshComponent> GunComp[S47DevWaves::NumWeapons];
+ FVector Muzzles[S47DevWaves::NumWeapons];
+ FVector MuzzleCm=FVector(66.,0.,-5.5);
  TWeakObjectPtr<UPointLightComponent> MuzzleLight,FillLight;
  TWeakObjectPtr<USpotLightComponent> Lamp,CrateLamp;
  TWeakObjectPtr<UStaticMesh> CubeMesh,CasingMesh,MagMesh;
@@ -660,6 +690,40 @@ struct FS47DevWaveFx
 
 FS47DevWaves::FS47DevWaves(US47Main* InM):M(InM){}
 
+// ---------- INVASION-20261116: the data ----------
+
+bool FS47DevWaves::bInvasionUnlocked=true; // Tom 16 Nov: a bonus to be unlocked later; open now, no rule yet
+FString& FS47DevWaves::Look(){static FString L=TEXT("bodycam");return L;}
+TFunction<void(const FString&)>& FS47DevWaves::LookHook(){static TFunction<void(const FString&)> F;return F;}
+
+const TCHAR* S47DevWaves::WeatherName(EWeather W)
+{
+ switch(W){case EWeather::Dust:return TEXT("wind and dust");case EWeather::Storm:return TEXT("rain and lightning");case EWeather::Fog:return TEXT("fog");default:return TEXT("a clear night");}
+}
+
+const TArray<S47DevWaves::FArena>& S47DevWaves::Arenas()
+{
+ // The SARO yard, as F10's "Go: SARO yard" (the arenas to come are added here)
+ static const TArray<FArena> All={{TEXT("saro"),TEXT("SARO YARD"),TEXT("saro"),7.,19.,UE_DOUBLE_PI}};
+ return All;
+}
+
+const S47DevWaves::FWeapon& S47DevWaves::Weapon(int32 I)
+{
+ // Our carbine, then Tom's six (Cosmos «FPS 4K Custom Modern Shotguns VOL.3», whole guns at Meshes/SM_<name>_00a): each its own
+ // rate, spread, shot, magazine, reload and kick. Gap >= .5: one shot a pull (a pump).
+ static const FWeapon All[NumWeapons]={
+  {TEXT("carbine"),TEXT("SARO SEC-7 CARBINE"),nullptr,30,.1,2.2,0.,1.,1,1},
+  {TEXT("3dem12g"),TEXT("3DEM 12G PUMP"),TEXT("/Game/FPSShotguns_VOL3/Meshes/SM_3Dem12G_00a.SM_3Dem12G_00a"),6,.85,3.,5.5,2.6,9,1},
+  {TEXT("p12aws"),TEXT("P12 AWS"),TEXT("/Game/FPSShotguns_VOL3/Meshes/SM_P12AWS_00a.SM_P12AWS_00a"),8,.32,2.8,6.5,2.,8,1},
+  {TEXT("perun"),TEXT("PERUN"),TEXT("/Game/FPSShotguns_VOL3/Meshes/SM_Perun_00a.SM_Perun_00a"),2,.25,2.4,7.5,3.2,12,1},
+  {TEXT("shockstorm"),TEXT("SHOCKSTORM X94"),TEXT("/Game/FPSShotguns_VOL3/Meshes/SM_Shockstorm_X94_00a.SM_Shockstorm_X94_00a"),20,.2,3.4,7.,1.7,7,1},
+  {TEXT("sweeper"),TEXT("SWEEPER"),TEXT("/Game/FPSShotguns_VOL3/Meshes/SM_Sweeper_00a.SM_Sweeper_00a"),12,.28,3.2,8.,1.9,8,1},
+  {TEXT("vitamortem"),TEXT("VITA MORTEM"),TEXT("/Game/FPSShotguns_VOL3/Meshes/SM_VitaMortem_00a.SM_VitaMortem_00a"),5,.6,2.6,2.2,2.8,5,2},
+ };
+ return All[FMath::Clamp(I,0,NumWeapons-1)];
+}
+
 FS47DevWaves::~FS47DevWaves()
 {
  // The game itself is going: nothing is given back, only let go.
@@ -680,6 +744,13 @@ bool FS47DevWaves::On(const US47Main* InM)
 }
 
 bool FS47DevWaves::AutoWanted(){return S47DevWavesLocal::AutoFlag();}
+void FS47DevWaves::PlayNow(bool bWant)
+{
+ if(S47DevWavesLocal::Asked()==bWant)return;
+ S47DevWavesLocal::Asked()=bWant;
+ if(bWant)S47DevWavesLocal::AutoWait()=S47DevWavesLocal::FAutoWait();
+ UE_LOG(LogS47DevWaves,Display,TEXT("S47: dev wave shooter: %s"),bWant?TEXT("asked for from the title (WAVES (DEV), in this process)"):TEXT("the title's wish taken back"));
+}
 
 void FS47DevWaves::Say(const FString& Text,float Seconds) const
 {
@@ -689,16 +760,24 @@ void FS47DevWaves::Say(const FString& Text,float Seconds) const
 
 void FS47DevWaves::AddEntries(FS47DevEvents& E)
 {
- E.AddFreeform(S47DevWavesLocal::MenuGroup,TEXT("Wave shooter: start"),
-  TEXT("DEV TOY, not part of the game. Puts you in the SARO yard with the SARO security carbine; aliens come in waves. Left mouse fires, right mouse aims down the sights, R reloads, Shift runs. A supply crate is marked between waves. The night waits, nothing is saved, and you are put back where you stood when it stops."),
+ E.AddFreeform(S47DevWavesLocal::MenuGroup,TEXT("INVASION: start"),
+  TEXT("INVASION (the title's own line starts it too). Puts you in the SARO yard at night with the SARO security carbine and, when this build has them, six shotguns (keys 1 to 7, the wheel or the d-pad); they come in waves, each wave its own weather, a craft over the yard between them. Left mouse fires, right mouse aims down the sights, R reloads, Shift runs. A supply crate is marked between waves. The night waits, nothing is saved, and you are put back where you stood when it stops."),
   [this]{Start();});
- E.AddFreeform(S47DevWavesLocal::MenuGroup,TEXT("Wave shooter: stop"),
-  TEXT("DEV TOY. Ends the shooter at once: aliens and gun gone, you back where you stood, the night running again."),
+ E.AddFreeform(S47DevWavesLocal::MenuGroup,TEXT("INVASION: stop"),
+  TEXT("Ends INVASION at once: the figures and the gun gone, you back where you stood, the night, the weather and the look as they were."),
   [this]
   {
    if(Running())Stop(TEXT("stopped from F10"));
-   else Say(TEXT("Wave shooter is not running."),3);
+   else Say(TEXT("INVASION is not running."),3);
   });
+ // ALIEN-AI-20261116 (Tom: «Fiende-AI-en må også kunne brukes i normalt spill»): the same brain in an ordinary Freeform night, never
+ // touching: two figures that watch, keep low, slip away and are gone. Behind -S47AlienAI until it is tried.
+ if(S47AlienAI::FreeformOn())
+ {
+  E.AddFreeform(S47DevWavesLocal::MenuGroup,TEXT("Figure AI: watchers (Freeform, never touch)"),
+   TEXT("-S47AlienAI: a Tall One and a small Roswell out in the dark round you with the figures' brain in its Freeform use: they watch, keep their distance, go low, slip away when you come near or look at them too long, and vanish. They never touch. -S47AlienAIDebug shows each one's state over its head."),
+   [this]{if(bWatching)StopWatch();else StartWatch();});
+ }
 }
 
 // Why it may not begin now (empty: it may). As the director's camera asks: nothing of the night is cut off half way.
@@ -768,31 +847,51 @@ void FS47DevWaves::WriteStand(const S47DevWaves::FStand& S) const
 void FS47DevWaves::Start()
 {
  using namespace S47DevWaves;
- if(Running()){Say(TEXT("Wave shooter is already running. F10, Wave shooter: stop ends it."),3);return;}
+ if(Running()){Say(TEXT("INVASION is already running. F10, INVASION: stop ends it."),3);return;}
+ if(!bInvasionUnlocked){Say(TEXT("INVASION is not unlocked yet."),3);return;}
  const FString Why=WhyNot();
- if(!Why.IsEmpty()){Say(TEXT("Wave shooter not started: ")+Why+TEXT("."));return;}
+ if(!Why.IsEmpty()){Say(TEXT("INVASION not started: ")+Why+TEXT("."));return;}
+ if(bWatching)StopWatch();
  // Whatever another F10 line left out goes first (its bodies, its walks).
  if(M->DevEvents&&M->DevEvents->FreeformDev())M->DevEvents->FreeformDev()->ClearRunning();
  AS47Walker* W=M->Player.Get();
  Shooter=W;
+ // INVASION is fought at night (Tom 16 Nov): deep night is kept, any other hour is put at 00:40 (a bot's run asked for an hour keeps it)
+ if(M->Freeform)
+ {
+  FString HourAsked;
+  const double Now=FMath::Fmod(M->Freeform->Clock(),86400.);
+  if(!FParse::Value(FCommandLine::Get(),TEXT("S47DevWavesHour="),HourAsked)&&!IsDeepNight(Now))
+  {
+   M->Freeform->TestAdvance(FMath::Fmod(NightClock-Now+86400.,86400.));
+   UE_LOG(LogS47DevWaves,Display,TEXT("S47: INVASION: the clock put at night (%.2f h to %.2f h)"),Now/3600.,NightClock/3600.);
+  }
+ }
  Stood=ReadStand();StoodArea=M->Web->Area();StoodClock=M->Freeform->Clock();
  // Use is put away while it runs: nothing is picked up, opened or driven, so hands, pockets and doors are as they were after.
  StoodUse=W->OnUse;
  W->OnUse=[](const FString&){};
- W->Place(S47DevWavesLocal::YardX,S47DevWavesLocal::YardZ,UE_DOUBLE_PI);
+ {const S47DevWaves::FArena& A=S47DevWavesLocal::ArenaAt(ArenaIndex);W->Place(A.X,A.Z,A.Yaw);}
  FS47ScriptPlayer::Hold(S47DevWavesLocal::HoldName,true);
  S47DevWavesLocal::Live()=this;
- Gun=FGun();
+ for(int32 I=0;I<NumWeapons;++I)Guns[I].Arm(Weapon(I));
+ Held=0;Gun=Guns[0];
  Spread=FSpread();
  Round.Begin();
  SpawnSerial=0;SpawnWait=0;SpawnDry=0;LastFlash=-10;LastShot=-10;TailOwed=-1;HeartWait=0;Age=0;FightAge=0;HurtSaid=-10;ShotSerial=0;LastBeat=-1;bTriggerWas=false;
  for(bool& bNo:bNoKind)bNo=false;
  BuildGun();
+ Arm(0,false);
  ShowHud(true);
+ // the look (Bodycam unless the title chose another) and the stage: the blue night, the weather, the craft, the score
+ if(LookHook()&&!Look().IsEmpty()){LookHook()(Look());bLookSet=true;}
+ Stage=MakeShared<FS47InvasionStage>(M);
+ Stage->Begin(FVector(W->Pos.X,W->FloorY,W->Pos.Z));
  if(Fx)Fx->Snd(TEXT("wave_sting"),FS47Sound{.Gain=.7f},TEXT("switch"));
  WriteHud(0);
- UE_LOG(LogS47DevWaves,Display,TEXT("S47: dev wave shooter on, the player from %.1f %.1f (%s) at clock %.0f, the gun %s"),Stood.Pos.X,Stood.Pos.Z,*StoodArea,StoodClock,Fx&&Fx->bModel?TEXT("the carbine"):TEXT("the stand-in boxes (no /Game/Signal47/Dev/Waves in this build)"));
- if(M->UI&&!S47DevWavesLocal::AutoFlag())M->UI->Toast(TEXT("DEV TOY: wave shooter. Left mouse fires, right mouse aims, R reloads, Shift runs. F10, Wave shooter: stop ends it. The night waits; nothing is saved."),7);
+ int32 Guns0=0;for(bool b:bHave)Guns0+=b;
+ UE_LOG(LogS47DevWaves,Display,TEXT("S47: INVASION on, the player from %.1f %.1f (%s) at clock %.0f, the gun %s, %d guns, look %s"),Stood.Pos.X,Stood.Pos.Z,*StoodArea,StoodClock,Fx&&Fx->bModel?TEXT("the carbine"):TEXT("the stand-in boxes (no /Game/Signal47/Dev/Waves in this build)"),Guns0,*Look());
+ if(M->UI&&!S47DevWavesLocal::AutoFlag())M->UI->Toast(TEXT("INVASION. Left mouse fires, right mouse aims, R reloads, Shift runs, 1 to 7 or the wheel changes the gun. Quit to title ends it; nothing is saved."),7);
 }
 
 void FS47DevWaves::PutAway(FS47DevWaveBody& B) const
@@ -812,8 +911,10 @@ void FS47DevWaves::Restart()
  if(!W){Stop(TEXT("the player went"));return;}
  UE_LOG(LogS47DevWaves,Display,TEXT("S47: dev wave shooter: a new round (the last one: wave %d, %d down, score %d, best streak %d)"),Round.Wave,Round.Kills,Round.Score,Round.BestStreak);
  for(const TSharedPtr<FS47DevWaveBody>& B:Bodies)if(B&&B->Body.RootComp.IsValid())PutAway(*B);
- W->Place(S47DevWavesLocal::YardX,S47DevWavesLocal::YardZ,UE_DOUBLE_PI);
- Gun=FGun();
+ {const S47DevWaves::FArena& A=S47DevWavesLocal::ArenaAt(ArenaIndex);W->Place(A.X,A.Z,A.Yaw);}
+ for(int32 I=0;I<NumWeapons;++I)Guns[I].Arm(Weapon(I));
+ Held=0;Gun=Guns[0];
+ Arm(0,false);
  Spread=FSpread();
  Round.Begin();
  SpawnSerial=0;SpawnWait=0;SpawnDry=0;FightAge=0;LastBeat=-1;TailOwed=-1;
@@ -835,6 +936,9 @@ void FS47DevWaves::Stop(const TCHAR* Why)
  FS47ScriptPlayer::Hold(S47DevWavesLocal::HoldName,false);
  for(const TSharedPtr<FS47DevWaveBody>& B:Bodies)if(B&&B->Body.RootComp.IsValid())PutAway(*B);
  Bodies.RemoveAll([](const TSharedPtr<FS47DevWaveBody>& B){return !B||!B->Body.RootComp.IsValid();});
+ if(Stage){Stage->Stop();Stage.Reset();}
+ if(bLookSet&&LookHook())LookHook()(FString());
+ bLookSet=false;
  DropGun();
  ShowHud(false);
  bool bBack=false;
@@ -846,10 +950,10 @@ void FS47DevWaves::Stop(const TCHAR* Why)
  }
  StoodUse=nullptr;Shooter.Reset();
  const double ClockNow=M&&M->Freeform?M->Freeform->Clock():StoodClock;
- if(FMath::Abs(ClockNow-StoodClock)>.5){UE_LOG(LogS47DevWaves,Warning,TEXT("S47: dev wave shooter: the clock moved %.1f s while it ran (it should stand)"),ClockNow-StoodClock);}
- UE_LOG(LogS47DevWaves,Display,TEXT("S47: dev wave shooter off (%s): wave %d, %d down, score %d, the player %s"),Why?Why:TEXT("-"),Reached,Down,Points,bBack?TEXT("put back"):TEXT("left where they are"));
+ if(FMath::Abs(ClockNow-StoodClock)>.5){UE_LOG(LogS47DevWaves,Warning,TEXT("S47: INVASION: the clock moved %.1f s while it ran (it should stand)"),ClockNow-StoodClock);}
+ UE_LOG(LogS47DevWaves,Display,TEXT("S47: INVASION off (%s): wave %d, %d down, score %d, the player %s"),Why?Why:TEXT("-"),Reached,Down,Points,bBack?TEXT("put back"):TEXT("left where they are"));
  if(M&&M->UI&&M->Mode==US47Main::EMode::Play)
-  M->UI->Toast(FString::Printf(TEXT("Wave shooter off (%s). Wave reached: %d, score %d.%s"),Why?Why:TEXT("-"),Reached,Points,bBack?TEXT(" You are back where you stood."):TEXT("")),5);
+  M->UI->Toast(FString::Printf(TEXT("INVASION over (%s). Wave reached: %d, score %d.%s"),Why?Why:TEXT("-"),Reached,Points,bBack?TEXT(" You are back where you stood."):TEXT("")),5);
 }
 
 // ---------- the aliens ----------
@@ -860,23 +964,43 @@ void FS47DevWaves::Show(FS47DevWaveBody& B,bool bShow,double Dt) const
  if(!B.Body.bBuilt||!B.Body.RootComp.IsValid())return;
  const AS47Walker* W=Shooter.Get();
  const double Face=W?FMath::Atan2(W->Pos.Z-B.At.Z,W->Pos.X-B.At.X):B.Yaw;
- const bool bMoving=B.Speed>.05;
- if(B.Kind==EKind::Crab){B.Body.ApplyCrab(bShow,B.At,B.Yaw,Face,B.Clock,1.,true);return;}
+ const bool bMoving=B.Speed>.05,bDown=B.Fall>=0;
+ const S47AlienAI::FIntent& I=B.Intent;
+ UBoxComponent* Root=B.Body.RootComp.Get();
+ if(B.Statue.IsValid())
+ {
+  // a figure baked in its pose (the Nordic, the Cosmic one): it glides with a small sway of its steps and leans into its pace
+  Root->SetVisibility(bShow,true);
+  for(const auto& Part:B.Body.All)if(UStaticMeshComponent* C=Part.Get())C->SetVisibility(false);
+  if(UPoseableMeshComponent* C=B.Body.Creature.Mesh.Get())C->SetVisibility(false,true);
+  if(!bShow)return;
+  const double Step=bMoving?FMath::Sin(B.Travelled*2.6):0.;
+  const double Bob=bMoving?FMath::Abs(Step)*.03:FMath::Sin(B.Clock*1.1)*.006;
+  const double Lean=bDown?0.:FMath::Clamp(B.Speed*1.4,0.,6.)+I.Low*12.;
+  Root->SetWorldLocationAndRotation(S47Three::ToUE(B.At+FVector(0,Bob,0)),FRotator(-Lean,FMath::RadiansToDegrees(B.Yaw),Step*2.2));
+  return;
+ }
+ if(B.Kind==EKind::Crab){B.Body.ApplyCrab(bShow,B.At,B.Yaw,Face,B.Clock,1.,!bDown&&B.Speed>.3);return;}
  if(B.Kind==EKind::Small)
  {
-  // As the F10 "Eye glint" stands a small Roswell: its root placed, then its own motion.
-  UBoxComponent* Root=B.Body.RootComp.Get();
+  // As the F10 "Eye glint" stands a small Roswell: its root placed, then its own motion (its clips: the fall, the fright, the sneak)
   Root->SetVisibility(bShow,true);
   if(!bShow)return;
   Root->SetWorldLocationAndRotation(S47Three::ToUE(B.At),FRotator(0,FMath::RadiansToDegrees(B.Yaw),0));
   FS47RoswellPose P;
-  P.Mode=B.Speed>1.6?ES47RoswellMotion::Run:bMoving?ES47RoswellMotion::Walk:ES47RoswellMotion::Idle;
-  P.SpeedMps=B.Speed;P.DistanceTravelled=B.Travelled;
+  P.Mode=bDown?ES47RoswellMotion::Idle:B.Speed>1.6?ES47RoswellMotion::Run:bMoving?(I.Low>.4?ES47RoswellMotion::Stalk:ES47RoswellMotion::Walk):ES47RoswellMotion::Listen;
+  P.SpeedMps=B.Speed;P.DistanceTravelled=B.Travelled;P.Crouch=bDown?0.:FMath::Clamp(I.Low,0.,1.);
+  P.HeadYaw=bDown?0.:FMath::UnwindRadians(Face-B.Yaw);
+  P.Act=bDown?(B.ClipFall>0?ES47Clip::Fall:ES47Clip::Num):I.Act;
   B.Motion.Apply(B.Body.Creature,P,FMath::Min(Dt,.1));
   return;
  }
- // The Pale One and the Tall One, as F10's gait lines walk them: the chase when moving, listening when it stands.
- B.Body.Apply(bShow,B.At,B.Yaw,Face,bMoving?1.4:0.,B.Clock*3,B.Clock,bMoving?FS47PaleBody::EPose::Chase:FS47PaleBody::EPose::Listen);
+ // The Pale One and the Tall One: the chase when running, the walk when not, listening (or its own watching clip) when it stands;
+ // an act over either (the Pale One's rage, the Tall One frozen in the lamp), and the fall clip when it is shot down
+ B.Body.Act=bDown?(B.ClipFall>0?ES47Clip::Fall:ES47Clip::Num):I.Act;
+ B.Body.Stand=bDown?ES47Clip::Num:I.Stand;
+ const FS47PaleBody::EPose Pose=bDown||!bMoving?FS47PaleBody::EPose::Listen:I.bRun?FS47PaleBody::EPose::Chase:FS47PaleBody::EPose::Walk;
+ B.Body.Apply(bShow,B.At,B.Yaw,bDown?B.Yaw:Face,bMoving&&!bDown?(I.bRun?1.4:.8):0.,B.Clock*3,B.Clock,Pose);
 }
 
 FS47DevWaveBody* FS47DevWaves::Take(S47DevWaves::EKind Want)
@@ -889,23 +1013,83 @@ FS47DevWaveBody* FS47DevWaves::Take(S47DevWaves::EKind Want)
  for(const TSharedPtr<FS47DevWaveBody>& B:Bodies)if(!B->bOut&&B->Kind==Want)return B.Get();
  if(Bodies.Num()<S47DevWavesLocal::MostBodies)
  {
+  const S47AlienAI::FProfile& Pr=S47AlienAI::Profile(Want);
+  const bool bStatue=Pr.Body==S47AlienAI::EBody::Statue;
   TSharedPtr<FS47DevWaveBody> N=MakeShared<FS47DevWaveBody>();
   N->Kind=Want;
   N->Body.CreatureAsset=Want==EKind::Small?S47KindBody::Roswell:Want==EKind::Tall?S47KindBody::Tall:Want==EKind::Crab?S47KindBody::Crab:S47KindBody::Pale;
   if(Want==EKind::Tall)N->Body.Style=ES47PaleStyle::Tall;
   if(N->Body.Build(M->Web.Get(),TEXT("#root"),*FString::Printf(TEXT("DevWaves%d_"),++BodySerial)))
   {
-   if(Want!=EKind::Pale&&!N->Body.Creature.Ready())
+   if(!bStatue&&Want!=EKind::Pale&&!N->Body.Creature.Ready())
    {
     // No skinned model for this kind in this build: it comes as the pale stand-in, and so do the rest of its kind.
     bNoKind[int32(Want)]=true;N->Kind=EKind::Pale;
-    UE_LOG(LogS47DevWaves,Display,TEXT("S47: dev wave shooter: no skinned body for the %s here; the pale body stands in"),S47DevWavesLocal::KindName(Want));
+    UE_LOG(LogS47DevWaves,Display,TEXT("S47: INVASION: no skinned body for the %s here; the pale body stands in"),S47DevWavesLocal::KindName(Want));
    }
-   if(const UBoxComponent* Root=N->Body.RootComp.Get())N->Scale0=Root->GetRelativeScale3D();
+   UBoxComponent* Root=N->Body.RootComp.Get();
+   if(Root)N->Scale0=Root->GetRelativeScale3D();
+   if(bStatue&&Root)
+   {
+    // The Nordic and the Cosmic one: Tom's Tripo figure (or its stand-in), baked in its pose, on the pale body's root (its own
+    // parts hidden): faces the root's +X, scaled for itself.
+    for(const auto& Part:N->Body.All)if(UStaticMeshComponent* C=Part.Get()){C->SetHiddenInGame(true,true);C->SetCollisionEnabled(ECollisionEnabled::NoCollision);}
+    if(UPoseableMeshComponent* C=N->Body.Creature.Mesh.Get())C->SetHiddenInGame(true,true);
+    const S47TripoNew::FModel* Mo=S47TripoNew::Find(Want==EKind::Nordic?TEXT("nordic"):TEXT("cosmic"));
+    bool bOwn=false;
+    const TCHAR* Path=Mo?S47TripoNew::Resolve(*Mo,&bOwn):TEXT("/Engine/BasicShapes/Cube.Cube");
+    UStaticMesh* Mesh=LoadObject<UStaticMesh>(nullptr,Path,nullptr,LOAD_NoWarn|LOAD_Quiet);
+    if(!Mesh)Mesh=LoadObject<UStaticMesh>(nullptr,TEXT("/Engine/BasicShapes/Cube.Cube"));
+    if(Mesh)
+    {
+     AS47Web* Web=M->Web.Get();
+     UStaticMeshComponent* C=NewObject<UStaticMeshComponent>(Web);
+     C->SetupAttachment(Root);C->SetMobility(EComponentMobility::Movable);C->SetStaticMesh(Mesh);
+     C->SetCollisionEnabled(ECollisionEnabled::NoCollision);C->SetCanEverAffectNavigation(false);C->SetCastShadow(true);
+     const bool bCube=Mesh->GetName()==TEXT("Cube");
+     const FBox Bx=Mesh->GetBoundingBox();
+     const double H=FMath::Max(1.,double(Bx.GetSize().Z));
+     const double Want100=Pr.Height*100.;
+     N->StatueScale=bCube?FVector(Pr.Height*.3,Pr.Height*.22,Pr.Height):FVector(bOwn?1.:Want100/H);
+     C->SetUsingAbsoluteScale(true);
+     C->SetRelativeLocationAndRotation(bCube?FVector(0,0,Want100*.5):FVector::ZeroVector,FRotator(0,-90,0));
+     C->SetWorldScale3D(N->StatueScale);
+     if(!bOwn||bCube)
+     {
+      // a stand-in in the kind's colours: the Nordic pale, the Cosmic one blue-green and lit from within
+      UMaterialInterface* Base=LoadObject<UMaterialInterface>(nullptr,Want==EKind::Cosmic?TEXT("/Game/Web/Base/M_WebGlow.M_WebGlow"):TEXT("/Game/Web/Base/M_Web_Lit_Opaque.M_Web_Lit_Opaque"));
+      if(UMaterialInstanceDynamic* Mi=Base?UMaterialInstanceDynamic::Create(Base,Web):nullptr)
+      {
+       Mi->SetVectorParameterValue(TEXT("Color"),Want==EKind::Cosmic?FLinearColor(.25f,.8f,.85f):FLinearColor(.78f,.78f,.76f));
+       Mi->SetScalarParameterValue(TEXT("Brightness"),Want==EKind::Cosmic?1.6f:0.f);
+       Mi->SetScalarParameterValue(TEXT("Roughness"),.7f);Mi->SetScalarParameterValue(TEXT("NativeLighting"),1);
+       for(int32 I=0;I<FMath::Max(1,C->GetNumMaterials());++I)C->SetMaterial(I,Mi);
+      }
+     }
+     C->RegisterComponent();
+     N->Statue=C;
+     if(Want==EKind::Cosmic)
+     {
+      if(bOwn)N->bGlow=S47TripoNew::AddCosmicGlow(Web,C,N->Glow);
+      // its light (Tom: «Cosmic må ha lysende vesen-effekt i Niagara»): NS_S47_Cosmic, else the strange lights' glow, else only its lamp
+      UNiagaraComponent* A=S47FxPass::Make(Web,Root,S47FxPass::Cosmic,*FString::Printf(TEXT("DevWavesCosmic%d"),BodySerial));
+      N->bAuraOwn=A!=nullptr;
+      if(!A)A=S47FxPass::Make(Web,Root,S47FxPass::Glow,*FString::Printf(TEXT("DevWavesCosmicGlow%d"),BodySerial));
+      if(A){A->SetRelativeLocation(N->bAuraOwn?FVector::ZeroVector:FVector(0,0,Pr.Height*62.));N->Aura=A;}
+      UPointLightComponent* L=NewObject<UPointLightComponent>(Web);
+      L->SetupAttachment(Root);L->SetMobility(EComponentMobility::Movable);
+      L->SetIntensityUnits(ELightUnits::Candelas);L->SetIntensity(0.f);L->SetLightColor(FLinearColor(.45f,.95f,1.f));
+      L->SetAttenuationRadius(700.f);L->SetCastShadows(false);L->SetRelativeLocation(FVector(0,0,Pr.Height*60.));
+      L->RegisterComponent();
+      N->AuraLight=L;
+     }
+    }
+    UE_LOG(LogS47DevWaves,Display,TEXT("S47: INVASION: a %s from %s%s"),S47DevWavesLocal::KindName(Want),Path,bOwn?TEXT(""):TEXT(" (stand-in)"));
+   }
    Bodies.Add(N);
    return N.Get();
   }
-  UE_LOG(LogS47DevWaves,Display,TEXT("S47: dev wave shooter: a %s body could not be built"),S47DevWavesLocal::KindName(Want));
+  UE_LOG(LogS47DevWaves,Display,TEXT("S47: INVASION: a %s body could not be built"),S47DevWavesLocal::KindName(Want));
   if(Want!=EKind::Pale)bNoKind[int32(Want)]=true;
  }
  // None of that kind free: any body put away will do.
@@ -915,7 +1099,7 @@ FS47DevWaveBody* FS47DevWaves::Take(S47DevWaves::EKind Want)
 
 // One more out of sight: on the ground round the player, behind something or behind their back when there is such a place. Its
 // light and its sound stand there a moment first (the aliens' own cue), so the player knows which way to turn.
-bool FS47DevWaves::Spawn()
+bool FS47DevWaves::Spawn(TOptional<S47DevWaves::EKind> Kind,double Near)
 {
  using namespace S47DevWaves;
  using namespace S47DevWavesLocal;
@@ -928,7 +1112,8 @@ bool FS47DevWaves::Spawn()
  TOptional<FVector> Best;
  double BestScore=-1;
  const double Turn=FMath::FRand()*2*PI;
- for(int32 I=0;I<12;++I)for(const double Metres:{34.,26.,42.})
+ const double Ring=Near>0?Near:34.;
+ for(int32 I=0;I<12;++I)for(const double Metres:{Ring,Ring*.77,Ring*1.23})
  {
   const double Ang=Turn+I*(2*PI/12);
   const FVector2D C(Feet.X+FMath::Cos(Ang)*Metres,Feet.Z+FMath::Sin(Ang)*Metres);
@@ -945,7 +1130,7 @@ bool FS47DevWaves::Spawn()
   if(Score>BestScore){BestScore=Score;Best=FVector(C.X,G,C.Y);}
  }
  if(!Best)return false;
- const EKind Want=KindOf(Round.Wave,SpawnSerial);
+ const EKind Want=Kind?*Kind:KindOf(Round.Wave,SpawnSerial);
  FS47DevWaveBody* B=Take(Want);
  if(!B)return false;
  B->bOut=true;B->At=*Best;B->Yaw=FMath::Atan2(Feet.Z-B->At.Z,Feet.X-B->At.X);
@@ -955,19 +1140,24 @@ bool FS47DevWaves::Spawn()
  B->Flank=FlankOf(SpawnSerial)*Rnd(.7,1.15);
  B->PaceK=1.+Rnd(-PaceSpread,PaceSpread);
  B->Hp=HealthOf(B->Kind);
+ B->ClipFall=0;B->Side=FMath::RandBool()?1.:-1.;B->bStruckNow=false;B->SeeWait=0;B->CoverWait=0;B->bCoverOk=false;
+ S47AlienAI::Begin(B->Brain,B->Kind,SpawnSerial,bWatching?S47AlienAI::EUse::Freeform:S47AlienAI::EUse::Invasion);
+ B->Intent=S47AlienAI::FIntent();
  B->Motion.Reset();
  ++SpawnSerial;
  if(UBoxComponent* Root=B->Body.RootComp.Get()){Root->SetRelativeScale3D(B->Scale0);Root->SetVisibility(false,true);}
- // the cue: a cold light where it will stand, and the aliens' own sound from there
+ if(UStaticMeshComponent* St=B->Statue.Get())St->SetWorldScale3D(B->StatueScale);
+ // the cue: a cold light where it will stand, and the aliens' own sound from there (the watchers in Freeform come without it)
  const double Tall=HeightOf(B->Kind);
- if(Fx)
+ if(Fx&&!bWatching)
  {
   const FVector Mid=S47Three::ToUE(B->At+FVector(0,Tall*.5,0));
   const bool bCalm=M->Flow&&M->Flow->bCalmFlash;
   if(FS47DevWaveSprite* S=Fx->Spark(false,Mid,FVector::ZeroVector,FLinearColor(.45f,.8f,1.f),40.,Tall*130.,ArriveSeconds+.25,bCalm?.5:1.3))S->Pow=.6;
   if(FS47DevWaveSprite* S=Fx->Spark(false,S47Three::ToUE(B->At+FVector(0,.08,0)),FVector::ZeroVector,FLinearColor(.4f,.75f,1.f),60.,260.,ArriveSeconds+.5,bCalm?.3:.7))S->Pow=1.4;
  }
- if(M->Audio)M->Audio->Sfx(TEXT("alienRadio"),FS47Sound{.Gain=.55f,.Rate=float(B->Kind==EKind::Tall?.7:B->Kind==EKind::Small?1.35:1.),.At=B->At+FVector(0,Tall*.6,0),.Dur=.8f});
+ if(M->Audio&&!bWatching)M->Audio->Sfx(TEXT("alienRadio"),FS47Sound{.Gain=.55f,.Rate=float(B->Kind==EKind::Tall?.7:B->Kind==EKind::Small?1.35:B->Kind==EKind::Cosmic?.6:1.),.At=B->At+FVector(0,Tall*.6,0),.Dur=.8f});
+ if(bWatching)B->Arrive=0;
  return true;
 }
 
@@ -985,9 +1175,9 @@ bool FS47DevWaves::PathClear(const FS47DevWaveBody& B,double Heading) const
  return !World->LineTraceSingleByChannel(Hit,S47Three::ToUE(From),S47Three::ToUE(To),ECC_Visibility,Probe);
 }
 
-// Simple chase on the ground: towards the player (some round the side), round what stands in the way, and through it after a
-// while (a dev toy: none is left stuck behind a wall). At touch range it hurts. Struck, it gives with the round; shot down, it
-// goes over with its weight, lies a moment, and thins away into its own light.
+// The alien brain (S47AlienAI) decides; this moves the body as it wants, round what stands in the way, and through it after a while
+// (none is left stuck behind a wall). At touch range in INVASION it hurts; in Freeform never. Struck, it gives with the round; shot
+// down, it falls by its own clip or collapses in code, lies, and only then thins away into its own light.
 void FS47DevWaves::StepBody(FS47DevWaveBody& B,double Dt)
 {
  using namespace S47DevWaves;
@@ -997,13 +1187,14 @@ void FS47DevWaves::StepBody(FS47DevWaveBody& B,double Dt)
  UBoxComponent* Root=B.Body.RootComp.Get();
  if(!Root||!W||!World)
  {
-  if(B.Fall<0)Round.Lost();
+  if(B.Fall<0&&!bWatching)Round.Lost();
   B.bOut=false;
   return;
  }
  B.Clock+=Dt;
  const bool bCalm=M->Flow&&M->Flow->bCalmFlash;
  const double Tall=HeightOf(B.Kind);
+ const S47AlienAI::EUse Use=bWatching?S47AlienAI::EUse::Freeform:S47AlienAI::EUse::Invasion;
  if(B.Arrive>0)
  {
   // its light stands where it will; then it is there
@@ -1015,21 +1206,39 @@ void FS47DevWaves::StepBody(FS47DevWaveBody& B,double Dt)
    if(FS47DevWaveSprite* S=Fx->Spark(false,S47Three::ToUE(B.At+FVector(Rnd(-.3,.3),Rnd(.2,Tall),Rnd(-.3,.3))),FVector(Rnd(-30,30),Rnd(-30,30),Rnd(20,90)),FLinearColor(.5f,.85f,1.f),5.,2.,Rnd(.4,.8),bCalm?.6:1.6))S->Pow=1.5;
   return;
  }
+ const auto Aura=[&](double Strength)
+ {
+  // the Cosmic one's light: its glow on the body, its Niagara, its small lamp; breathing, never off while it stands
+  if(B.bGlow)S47TripoNew::StepCosmicGlow(B.Glow,Dt);
+  const double Pulse=.5+.5*FMath::Sin(B.Clock*1.9);
+  if(UNiagaraComponent* A=B.Aura.Get())
+  {
+   if(!A->IsActive()&&Strength>0)A->Activate(true);
+   if(B.bAuraOwn)S47FxPass::Apply(A,S47FxPass::CosmicFrame(Tall*100.,Pulse,Strength,S47FxPass::Tier(M),bCalm));
+   else
+   {
+    A->SetVariableLinearColor(FName(TEXT("User.OrbColor")),FLinearColor(.45f,.95f,1.f));A->SetVariableFloat(FName(TEXT("User.Size")),float(Tall*60.));
+    A->SetVariableFloat(FName(TEXT("User.Brightness")),float(Strength*(.7+.3*Pulse)));A->SetVariableFloat(FName(TEXT("User.Phase")),float(B.Clock));
+    S47FxPass::Apply(A,S47FxPass::GlowExtra(3,Strength>0?12:0,.3,S47FxPass::Tier(M)==S47FxPass::ETier::Low,bCalm));
+   }
+  }
+  if(UPointLightComponent* L=B.AuraLight.Get())L->SetIntensity(float(Strength*(14.+8.*Pulse)));
+ };
  if(B.Fall>=0)
  {
   B.Fall+=Dt;
-  const double Down=FallSeconds+LieSeconds;
-  if(B.Fall>=Down+GoneSeconds){PutAway(B);return;}
-  // over with its weight: slow off its feet, fast onto the ground, one small give as it lands
-  const double K=FMath::Min(1.,B.Fall/FallSeconds);
-  double Tip=86.*K*K*K;
-  if(B.Fall>FallSeconds){const double After=B.Fall-FallSeconds;Tip-=7.*FMath::Exp(-After*9.)*FMath::Sin(After*22.);}
-  Root->SetWorldRotation(FRotator(Tip,FMath::RadiansToDegrees(B.Yaw),B.Twist.X));
-  if(B.Fall>=Down)
+  B.Brain.State=S47AlienAI::EState::Dead;
+  const S47AlienAI::FCollapse C=B.ClipFall>0?S47AlienAI::AfterClipAt(B.Fall,B.ClipFall):S47AlienAI::CollapseAt(B.Kind,B.Fall,B.Side);
+  if(C.bGone){Aura(0);PutAway(B);return;}
+  B.Speed=0;
+  Show(B,true,Dt);
+  // the collapse in code (a kind with no fall clip): the knees, over with its weight, the give as it lands; after a clip only the sink
+  const FRotator Down=B.ClipFall>0?FRotator(0,FMath::RadiansToDegrees(B.Yaw),0):FRotator(C.Pitch,FMath::RadiansToDegrees(B.Yaw),C.Roll+B.Twist.X);
+  Root->SetWorldLocationAndRotation(S47Three::ToUE(B.At-FVector(0,C.Sink,0)),Down);
+  if(C.Thin<1.)
   {
-   // then it goes: thinner and thinner, and its light rises out of where it lay
-   const double Gone=(B.Fall-Down)/GoneSeconds;
-   Root->SetRelativeScale3D(B.Scale0*FMath::Max(.02,1.-Gone*Gone));
+   Root->SetRelativeScale3D(B.Scale0*FMath::Max(.02,C.Thin));
+   if(UStaticMeshComponent* St=B.Statue.Get())St->SetWorldScale3D(B.StatueScale*FMath::Max(.02,C.Thin));
    if(Fx)
    {
     if(!B.bFizzed){B.bFizzed=true;Fx->Snd(TEXT("alien_dissolve"),FS47Sound{.Gain=.5f,.Rate=float(B.Kind==EKind::Tall?.8:1.1),.At=B.At+FVector(0,.3,0)});}
@@ -1038,13 +1247,14 @@ void FS47DevWaves::StepBody(FS47DevWaveBody& B,double Dt)
     {
      B.MoteWait=.04;
      // (it lies back from its feet, along its yaw turned about: the motes come from along that line)
-     const double Along=Rnd(0.,Tall)*(1.-Gone*.5);
+     const double Along=Rnd(0.,Tall)*(B.ClipFall>0?.6:1.)*(1.-(1.-C.Thin)*.5);
      const FVector From=B.At-FVector(FMath::Cos(B.Yaw),0,FMath::Sin(B.Yaw))*Along+FVector(Rnd(-.2,.2),Rnd(.05,.3),Rnd(-.2,.2));
      if(FS47DevWaveSprite* S=Fx->Spark(false,S47Three::ToUE(From),FVector(Rnd(-25,25),Rnd(-25,25),Rnd(50,130)),FLinearColor(.55f,.9f,1.f),Rnd(3.,6.),1.5,Rnd(.7,1.3),bCalm?.5:1.5)){S->Pow=1.3;S->Drag=.6;}
      if(FS47DevWaveSprite* S=Fx->Spark(true,S47Three::ToUE(From),FVector(Rnd(-15,15),Rnd(-15,15),Rnd(20,60)),FLinearColor(.02f,.025f,.03f),18.,46.,Rnd(.5,.9),.02,.3)){S->Pow=1.2;S->Drag=1.;}
     }
    }
   }
+  Aura(C.bDown?.35*C.Thin:.8);
   return;
  }
  const FVector Feet(W->Pos.X,W->FloorY,W->Pos.Z);
@@ -1055,27 +1265,100 @@ void FS47DevWaves::StepBody(FS47DevWaveBody& B,double Dt)
  B.StaggerRest=FMath::Max(0.,B.StaggerRest-Dt);
  B.Lean.Step(Dt,4.2,.5);
  B.Twist.Step(Dt,4.8,.5);
- const bool bFight=Round.Phase==EPhase::Fight;
- // round the side while it is far, straight in when it is near
- const double Want=Face+B.Flank*FMath::Clamp((Dist-5.)/14.,0.,1.);
- double Pace=0,Head=Want;
- if(bFight&&B.Stagger<=0&&Dist>TouchReach*.8)
+ FCollisionQueryParams Own(SCENE_QUERY_STAT(S47DevWavesSense),true,W);
+ for(const TSharedPtr<FS47DevWaveBody>& O:Bodies)for(const auto& Part:O->Body.All)if(const auto* P=Part.Get())Own.AddIgnoredComponent(P);
+ // ---- what it perceives: the player, the lamp on it, a shot, the gun down, its own kind round it, something to stand behind ----
+ S47AlienAI::FSense S;
+ S.Dist=Dist;S.Face=Face;
+ {
+  const FVector2D Ahead(-FMath::Sin(W->Yaw),-FMath::Cos(W->Yaw));
+  const double Dot=Dist>.01?FVector2D::DotProduct(Ahead,(-To)/Dist):0.;
+  S.PlayerLook=FMath::Clamp(Dot,0.,1.);
+  // the gun's lamp (22 degrees, about 48 m) or the night's flashlight
+  const bool bLamp=Fx.IsValid()||(M->Night&&M->Night->Flashlight&&M->Night->Flashlight->bOn);
+  S.Light=bLamp?FMath::Clamp((Dot-.927)/.06,0.,1.)*FMath::Clamp(1.-Dist/48.,0.,1.):0.;
+  S.PlayerLit=bLamp?1.:.35;
+ }
+ S.Noise=Running()&&Age-LastShot<.15?1.:0.;
+ S.bReloading=Running()&&(Gun.Reload>0||Gun.Mag<=0);
+ B.SeeWait-=Dt;
+ if(B.SeeWait<=0)
+ {
+  B.SeeWait=.2+.1*FMath::FRand();
+  FHitResult Hit;
+  B.bSee=!World->LineTraceSingleByChannel(Hit,S47Three::ToUE(B.At+FVector(0,Tall*.9,0)),W->EyeUE(),ECC_Visibility,Own);
+ }
+ S.bCanSee=B.bSee;
+ for(const TSharedPtr<FS47DevWaveBody>& O:Bodies)
+ {
+  if(O.Get()==&B||!O->bOut||O->Fall>=0||O->Arrive>0||O->Kind!=B.Kind)continue;
+  if(FVector2D(O->At.X-B.At.X,O->At.Z-B.At.Z).Size()<14.)++S.Allies;
+  if(O->Brain.Serial<B.Brain.Serial)++S.Index;
+ }
+ S.HealthK=double(B.Hp)/FMath::Max(1,HealthOf(B.Kind));
+ S.bStruck=B.bStruckNow;B.bStruckNow=false;
+ // cover: a few places towards the player that the player cannot see (a truck, a building, a rock), looked for now and then
+ B.CoverWait-=Dt;
+ if(B.CoverWait<=0&&S47AlienAI::Profile(B.Kind).Cover>0&&Dist>8.)
+ {
+  B.CoverWait=.7+.4*FMath::FRand();
+  B.bCoverOk=false;
+  double BestD=1e9;
+  for(int32 I=0;I<7;++I)
+  {
+   const double A=Face+(I-3)*.42,R=FMath::Min(Dist*.45,9.)*(.6+.1*(I%3));
+   const FVector2D C(B.At.X+FMath::Cos(A)*R,B.At.Z+FMath::Sin(A)*R);
+   FHitResult Hit;
+   if(!World->LineTraceSingleByChannel(Hit,W->EyeUE(),S47Three::ToUE(C.X,B.At.Y+.8,C.Y),ECC_Visibility,Own))continue; // seen from there: no cover
+   if(Hit.Distance<200.f)continue; // (something at the player's own feet)
+   const double D=FVector2D::Distance(C,FVector2D(Feet.X,Feet.Z));
+   if(D<BestD){BestD=D;B.CoverAt=C;B.bCoverOk=true;}
+  }
+ }
+ if(B.bCoverOk)
+ {
+  const FVector2D Off=B.CoverAt-FVector2D(B.At.X,B.At.Z);
+  S.bCover=true;S.CoverDist=Off.Size();S.CoverHeading=FMath::Atan2(Off.Y,Off.X);
+ }
+ const S47AlienAI::FIntent I=S47AlienAI::Think(B.Brain,B.Kind,S,Use,Dt);
+ B.Intent=I;
+ // the Cosmic one is somewhere else: out where it stood, in again round the side
+ if(B.Brain.bBlink)
+ {
+  B.Brain.bBlink=false;
+  const double A=Face+PI+(FMath::RandBool()?1.:-1.)*Rnd(.6,1.1),R=FMath::Max(7.,Dist+Rnd(-3.,2.));
+  const FVector Old=B.At;
+  B.At=FVector(Feet.X+FMath::Cos(A)*R,B.At.Y,Feet.Z+FMath::Sin(A)*R);
+  FHitResult G;
+  if(World->LineTraceSingleByChannel(G,S47Three::ToUE(B.At+FVector(0,6,0)),S47Three::ToUE(B.At-FVector(0,8,0)),ECC_Visibility,Own))B.At.Y=S47Three::ToThree(G.ImpactPoint).Y;
+  if(Fx)for(const FVector& P:{Old,B.At})
+   if(FS47DevWaveSprite* Sp=Fx->Spark(false,S47Three::ToUE(P+FVector(0,Tall*.5,0)),FVector::ZeroVector,FLinearColor(.45f,.95f,1.f),30.,Tall*110.,.5,bCalm?.4:1.1))Sp->Pow=1.;
+  if(M->Audio)M->Audio->Sfx(TEXT("alienRadio"),FS47Sound{.Gain=.35f,.Rate=.5f,.At=B.At+FVector(0,Tall*.6,0),.Dur=.5f});
+ }
+ // ---- moving as the brain wants, round what stands in the way ----
+ const bool bFight=bWatching||Round.Phase==EPhase::Fight;
+ const double Base=bWatching?1.7:WaveSpeed(Round.Wave);
+ double Pace=0,Head=I.Heading;
+ if(bFight&&B.Stagger<=0&&I.Pace>0)
  {
   B.SteerLeft-=Dt;
   if(B.SteerLeft<=0)B.Steer=0;
   bool bClear=false;
   for(const double Try:{B.Steer,0.,.75,-.75,1.5,-1.5})
   {
-   if(!PathClear(B,Want+Try))continue;
+   if(!PathClear(B,I.Heading+Try))continue;
    if(Try!=0&&Try!=B.Steer){B.Steer=Try;B.SteerLeft=.6;}
-   Head=Want+Try;bClear=true;
+   Head=I.Heading+Try;bClear=true;
    break;
   }
   if(bClear)B.Blocked=0;else B.Blocked+=Dt;
-  if(bClear||B.Blocked>1.2)Pace=WaveSpeed(Round.Wave)*PaceOf(B.Kind)*B.PaceK*(Dist<6.&&B.Kind!=EKind::Tall?LungeTimes:1.);
+  if(bClear||B.Blocked>1.2)Pace=Base*PaceOf(B.Kind)*B.PaceK*I.Pace;
  }
- B.Yaw+=FMath::UnwindRadians(Head-B.Yaw)*FMath::Min(1.,Dt*7.);
- const double Moved=FMath::Min(Pace*Dt,FMath::Max(0.,Dist-TouchReach*.7));
+ // it turns to where it goes, and when it stands, to the player (they watch you)
+ const double Turn=Pace>.05?Head:Face;
+ B.Yaw+=FMath::UnwindRadians(Turn-B.Yaw)*FMath::Min(1.,Dt*(Pace>.05?7.:3.));
+ const double Keep=Use==S47AlienAI::EUse::Freeform?S47AlienAI::FreeformNearM*.8:TouchReach*.7;
+ const double Moved=FMath::Min(Pace*Dt,FMath::Max(0.,FMath::Cos(Head-Face)>0?Dist-Keep:1e9));
  B.At.X+=FMath::Cos(Head)*Moved;B.At.Z+=FMath::Sin(Head)*Moved;
  if(B.Stagger>0&&B.Kind==EKind::Tall)
  {
@@ -1086,15 +1369,14 @@ void FS47DevWaves::StepBody(FS47DevWaveBody& B,double Dt)
  B.Travelled+=Moved;B.Speed=Dt>0?Moved/Dt:0.;
  // The ground under it, not its own stand-in parts.
  {
-  FCollisionQueryParams Under(SCENE_QUERY_STAT(S47DevWavesFloor),true,W);
-  for(const auto& Part:B.Body.All)if(const auto* Own=Part.Get())Under.AddIgnoredComponent(Own);
   FHitResult Floor;
-  if(World->LineTraceSingleByChannel(Floor,S47Three::ToUE(B.At.X,B.At.Y+1.,B.At.Z),S47Three::ToUE(B.At.X,B.At.Y-3.,B.At.Z),ECC_Visibility,Under))
+  if(World->LineTraceSingleByChannel(Floor,S47Three::ToUE(B.At.X,B.At.Y+1.,B.At.Z),S47Three::ToUE(B.At.X,B.At.Y-3.,B.At.Z),ECC_Visibility,Own))
    B.At.Y=FMath::FInterpTo(B.At.Y,S47Three::ToThree(Floor.ImpactPoint).Y,Dt,12.);
  }
- if(bFight&&B.Stagger<=0&&B.TouchWait<=0&&Dist<=TouchReach&&FMath::Abs(B.At.Y-Feet.Y)<2.)
+ if(!bWatching&&bFight&&I.bMayHurt&&B.Stagger<=0&&B.TouchWait<=0&&Dist<=TouchReach&&FMath::Abs(B.At.Y-Feet.Y)<2.)
  {
   B.TouchWait=TouchGap;
+  if(S47AlienAI::Profile(B.Kind).Attack!=ES47Clip::Num){B.Brain.Act=S47AlienAI::Profile(B.Kind).Attack;B.Brain.ActLeft=.5;}
   Round.Touched();
   if(W->bHeadMotion)W->Shake=FMath::Max(W->Shake,.75);
   if(Fx)
@@ -1109,20 +1391,24 @@ void FS47DevWaves::StepBody(FS47DevWaveBody& B,double Dt)
    // where from, for the mark on the screen: clockwise from straight ahead
    const FVector2D Ahead(-FMath::Sin(W->Yaw),-FMath::Cos(W->Yaw)),Right(FMath::Cos(W->Yaw),-FMath::Sin(W->Yaw)),From(-To.X,-To.Y);
    int32 Slot=0;
-   for(int32 I=1;I<3;++I)if(HudText->HurtAt[I]<HudText->HurtAt[Slot])Slot=I;
+   for(int32 K=1;K<3;++K)if(HudText->HurtAt[K]<HudText->HurtAt[Slot])Slot=K;
    HudText->HurtAt[Slot]=1;
    HudText->HurtDeg[Slot]=float(FMath::RadiansToDegrees(FMath::Atan2(FVector2D::DotProduct(From,Right),FVector2D::DotProduct(From,Ahead))));
    HudText->HurtK=1;
   }
   if(Round.Phase==EPhase::Dead)
   {
-   UE_LOG(LogS47DevWaves,Display,TEXT("S47: dev wave shooter: the player went down in wave %d, score %d"),Round.Wave,Round.Score);
+   UE_LOG(LogS47DevWaves,Display,TEXT("S47: INVASION: the player went down in wave %d, score %d"),Round.Wave,Round.Score);
    if(M->Audio)M->Audio->Sfx(TEXT("alienRadio"),FS47Sound{.Gain=.5f,.Rate=.7f,.Dur=2.5f});
   }
  }
+ // gone in Freeform: it slipped away
+ if(bWatching&&I.Shown<=.02){Aura(0);PutAway(B);return;}
  Show(B,true,Dt);
  // struck: back and round with the round, over its own walk
  if(FMath::Abs(B.Lean.X)>.05||FMath::Abs(B.Twist.X)>.05)Root->AddLocalRotation(FRotator(B.Lean.X,B.Twist.X,0));
+ Aura(I.Shown);
+ if(S47AlienAI::DebugOn())DrawDebug(B);
 }
 
 // ---------- the gun ----------
@@ -1177,10 +1463,11 @@ void FS47DevWaves::BuildGun()
  };
  if(F.bModel)
  {
-  Part(GunMesh,FVector::ZeroVector,FVector::OneVector);
+  F.CarbineParts.Add(Part(GunMesh,FVector::ZeroVector,FVector::OneVector));
   F.MagComp=Part(MagMesh,FVector::ZeroVector,FVector::OneVector);
   F.BoltComp=Part(BoltMesh,FVector::ZeroVector,FVector::OneVector);
   F.ChargeComp=Part(ChargeMesh,FVector::ZeroVector,FVector::OneVector);
+  F.CarbineParts.Add(F.MagComp);F.CarbineParts.Add(F.BoltComp);F.CarbineParts.Add(F.ChargeComp);
  }
  else if(Cube)
  {
@@ -1193,12 +1480,42 @@ void FS47DevWaves::BuildGun()
   };
   UMaterialInstanceDynamic* Steel=Tint(FLinearColor(.035f,.038f,.045f),.42f);
   UMaterialInstanceDynamic* Grip=Tint(FLinearColor(.07f,.045f,.03f),.8f);
-  const auto Box=[&Part,Cube](const FVector& AtCm,const FVector& SizeM,UMaterialInstanceDynamic* Mat){UStaticMeshComponent* C=Part(Cube,AtCm,SizeM);if(Mat)C->SetMaterial(0,Mat);return C;};
+  const auto Box=[&Part,&F,Cube](const FVector& AtCm,const FVector& SizeM,UMaterialInstanceDynamic* Mat){UStaticMeshComponent* C=Part(Cube,AtCm,SizeM);if(Mat)C->SetMaterial(0,Mat);F.CarbineParts.Add(C);return C;};
   Box(FVector(7,0,-5),FVector(.30,.05,.085),Steel);
   Box(FVector(42,0,-5.5),FVector(.48,.024,.024),Steel);
   Box(FVector(-3,0,-13),FVector(.045,.04,.12),Grip);
   F.MagComp=Box(FVector(12,0,-15),FVector(.035,.03,.13),Steel);
   Box(FVector(-19,0,-7),FVector(.22,.035,.06),Grip);
+ }
+ // INVASION-20261116: Tom's shotguns, each whole gun's mesh when this build has it (/Game/FPSShotguns_VOL3, never in Git; made in
+ // UE 5.0: they may want a resave in the editor). Laid along the gun's +X by their own bounds: the long side forward (its +Y or
+ // +X end the muzzle; -S47ShotgunFlip turns them about if the muzzle comes out at the stock), the top just under the sight line,
+ // the stock's end at the cheek, about 0.9 m long unless the mesh already is a real size.
+ for(int32 I=0;I<S47DevWaves::NumWeapons;++I)F.Muzzles[I]=MuzzleAt;
+ bHave[0]=true;
+ for(int32 I=1;I<S47DevWaves::NumWeapons;++I)
+ {
+  bHave[I]=false;
+  const TCHAR* Path=S47DevWaves::Weapon(I).Mesh;
+  UStaticMesh* Mesh=Path?LoadObject<UStaticMesh>(nullptr,Path,nullptr,LOAD_NoWarn|LOAD_Quiet):nullptr;
+  if(!Mesh)continue;
+  const FBox Bx=Mesh->GetBoundingBox();
+  const FVector Sz=Bx.GetSize();
+  double Yaw=Sz.Y>Sz.X?-90.:0.;
+  if(FParse::Param(FCommandLine::Get(),TEXT("S47ShotgunFlip")))Yaw+=180.;
+  const FRotator R(0,Yaw,0);
+  FBox Tb(ForceInit);
+  for(int32 C=0;C<8;++C)Tb+=R.RotateVector(FVector(C&1?Bx.Max.X:Bx.Min.X,C&2?Bx.Max.Y:Bx.Min.Y,C&4?Bx.Max.Z:Bx.Min.Z));
+  const double Len=FMath::Max(1.,double(Tb.GetSize().X));
+  const double Scale=Len>45.&&Len<150.?1.:92./Len;
+  const FVector At(-26.-Tb.Min.X*Scale,-(Tb.Min.Y+Tb.Max.Y)*.5*Scale,-2.5-Tb.Max.Z*Scale);
+  UStaticMeshComponent* C=Part(Mesh,At,FVector(Scale));
+  C->SetRelativeRotation(R);
+  C->SetVisibility(false);
+  F.GunComp[I]=C;
+  F.Muzzles[I]=FVector(At.X+Tb.Max.X*Scale,0.,-2.5-.22*Tb.GetSize().Z*Scale);
+  bHave[I]=true;
+  UE_LOG(LogS47DevWaves,Display,TEXT("S47: INVASION: %s from %s, %.0f cm long as made, scale %.2f, turned %.0f"),S47DevWaves::Weapon(I).Label,Path,Len,Scale,Yaw);
  }
  // A steady lamp under the barrel, so that what comes can be seen at night. Steady: it never flashes.
  {
@@ -1484,8 +1801,8 @@ void FS47DevWaves::PoseGun(double Dt)
  {
   const FVector Axis=FVector(.17,0,-1).GetSafeNormal();
   double Slide=0,Tip=0;
-  bool bShown=true;
-  if(Gun.Reload>0)
+  bool bShown=Held==0; // (the carbine's magazine: hidden while a shotgun is in the hand)
+  if(Gun.Reload>0&&bShown)
   {
    const double Out0=BeatAt(EBeat::MagOut),In1=BeatAt(EBeat::MagIn);
    if(ReloadF>=Out0&&ReloadF<Out0+.08){const double T=(ReloadF-Out0)/.08;Slide=17.*T*T;Tip=8.*T;}
@@ -1613,6 +1930,9 @@ void FS47DevWaves::Fire(bool bPulled)
  if(!W||!World||!Fx)return;
  FS47DevWaveFx& F=*Fx;
  if(F.SprintK>.4)return; // the gun is still coming up from the run
+ const FWeapon& Wp=Weapon(Held);
+ // a pump or a break-open gun fires once a pull; the carbine and the drums as long as it is held
+ if(!bPulled&&Wp.Gap>=.5)return;
  if(!Gun.Fire())
  {
   // Empty: the trigger clicks, and the magazine is changed.
@@ -1624,14 +1944,101 @@ void FS47DevWaves::Fire(bool bPulled)
   return;
  }
  ++ShotSerial;
+ const bool bShotgun=Wp.Pellets>1;
  const bool bCalm=M->Flow&&M->Flow->bCalmFlash;
  const bool bFast=Age-LastShot<.2;
- const double Ads=F.AdsK;
- const FVector EyeUE=W->EyeUE(),Fwd=W->ForwardUE();
+ const double Ads=F.AdsK,K=Wp.Kick;
+ const FVector Fwd=W->ForwardUE();
  FVector Right=FVector::RightVector,Up=FVector::UpVector;
  if(const UCameraComponent* C=F.Cam.Get()){Right=C->GetRightVector();Up=C->GetUpVector();}
- const double Cone=FMath::Tan(FMath::DegreesToRadians(Spread.Deg(Ads,F.MoveK)*(W->bCrouch?.8:1.)))*FMath::Sqrt(Rnd()),Turn=Rnd()*2.*UE_DOUBLE_PI;
- const FVector AimUE=(Fwd+Right*(FMath::Cos(Turn)*Cone)+Up*(FMath::Sin(Turn)*Cone)).GetSafeNormal();
+ const double Deg=Spread.Deg(Ads,F.MoveK)*(W->bCrouch?.8:1.);
+ // ---- the hand and the eye (each gun its own kick) ----
+ F.KickBack.Kick(FMath::Lerp(3.1,1.2,Ads)*K,13.);
+ F.KickPitch.Kick(FMath::Lerp(2.3,.5,Ads)*K,11.);
+ F.KickRoll.Kick((Rnd()-.5)*FMath::Lerp(3.,.8,Ads)*K,9.);
+ F.KickSide.Kick((Rnd()-.5)*FMath::Lerp(.7,.15,Ads)*K,10.);
+ F.ViewPitch.Kick(FMath::Lerp(.5,.34,Ads)*K,7.);
+ F.ViewYaw.Kick((Rnd()-.42)*FMath::Lerp(.5,.3,Ads)*K,7.);
+ F.Climb=FMath::Min(5.5*FMath::Max(1.,K*.7),F.Climb+FMath::Lerp(.24,.15,Ads)*K*(bShotgun?2.2:1.));
+ F.ClimbYaw=FMath::Clamp(F.ClimbYaw+(Rnd()-.44)*FMath::Lerp(.2,.12,Ads)*K,-2.2,2.2);
+ F.ShotPulse=1;
+ Spread.Shot(Ads);
+ if(W->bHeadMotion)W->Shake=FMath::Max(W->Shake,FMath::Lerp(.2,.13,Ads)*(bShotgun?1.8:1.));
+ LastShot=Age;
+ // ---- the ear: the crack, the body, the action, and the tail the place gives it (the open yard, or the walls); a shotgun lower and heavier ----
+ const float Low=bShotgun?.78f:1.f,Loud=bShotgun?1.25f:1.f;
+ F.Snd(TEXT("shot_transient"),FS47Sound{.Gain=.45f*Loud,.Rate=float(Rnd(.97,1.03))*Low},TEXT("metalTap"));
+ F.Snd(TEXT("shot_body"),FS47Sound{.Gain=.66f*Loud,.Rate=float(Rnd(.96,1.04))*Low},TEXT("thudSoft"));
+ F.Snd(TEXT("shot_mech"),FS47Sound{.Gain=.3f,.Rate=float(Rnd(.97,1.03))*Low});
+ if(bShotgun&&Wp.Gap>=.5)F.Snd(TEXT("bolt_pull"),FS47Sound{.Gain=.55f,.Rate=.85f,.When=float(Wp.Gap*.45)},TEXT("rack_switch")); // the pump worked
+ {
+  const float TailK=bFast?.38f:1.f;
+  F.Snd(TEXT("shot_tail_yard"),FS47Sound{.Gain=float(.5*(1.-.75*F.Enclosed))*TailK*Loud*F.TailGain(TEXT("shot_tail_yard")),.Rate=Low});
+  if(F.Enclosed>.12)F.Snd(TEXT("shot_tail_walls"),FS47Sound{.Gain=float(.55*F.Enclosed)*TailK*Loud*F.TailGain(TEXT("shot_tail_walls")),.Rate=Low});
+  TailOwed=bFast?Age:-1.; // (a burst's last round gets its whole tail once the fire stops: StepSound)
+ }
+ // ---- the muzzle: a small bright star and a wisp of smoke; its light on the world only as often as the flash limit lets it ----
+ const FVector MuzzleUE=F.GunPoint(F.MuzzleCm);
+ const double Big=(F.bFpFov?F.FpK:1.)*(bShotgun?1.6:1.);
+ const double FlashLife=FMath::Max(.045,1.7*FApp::GetDeltaTime());
+ bool bLit=false;
+ if(FlashMay(Age,LastFlash,bCalm))if(UPointLightComponent* L=F.MuzzleLight.Get())
+ {
+  LastFlash=Age;F.MuzzleLeft=FMath::Max(.05,1.7*FApp::GetDeltaTime());
+  L->SetVisibility(true);
+  bLit=true;
+ }
+ {
+  const float Hot=bCalm?.6f:Ads>.5?2.1f:2.9f;
+  const FLinearColor Flame(1.f,.74f,.4f);
+  if(FS47DevWaveSprite* S=F.Spark(false,MuzzleUE+Fwd*4.,FVector::ZeroVector,Flame,8.*Big,4.5*Big,FlashLife,Hot))S->Pow=.6;
+  if(FS47DevWaveSprite* S=F.Spark(false,MuzzleUE+Fwd*8.*Big,FVector::ZeroVector,FLinearColor(1.f,.6f,.25f),3.4*Big,2.2*Big,FlashLife,Hot))
+  {S->bAlong=true;S->Axis=Fwd;S->Len0=16.*Big;S->Len1=9.*Big;S->Pow=.6;}
+  const double Spin=Rnd()*UE_DOUBLE_PI;
+  for(int32 I=0;I<(bShotgun?5:3);++I)
+  {
+   const double A=Spin+I*(2.*UE_DOUBLE_PI/(bShotgun?5.:3.))+Rnd(-.3,.3);
+   const FVector Ray=(Right*FMath::Cos(A)+Up*FMath::Sin(A)+Fwd*.35).GetSafeNormal();
+   if(FS47DevWaveSprite* S=F.Spark(false,MuzzleUE+Ray*3.6*Big,FVector::ZeroVector,Flame,2.3*Big,1.4*Big,FlashLife,Hot*.8f))
+   {S->bAlong=true;S->Axis=Ray;S->Len0=Rnd(7.5,11.5)*Big;S->Len1=4.5*Big;S->Pow=.6;}
+  }
+  const float Lit=float(FMath::Lerp(.04,.45,F.DayK));
+  for(int32 I=0;I<(bShotgun?3:1);++I)
+   if(FS47DevWaveSprite* S=F.Spark(true,MuzzleUE+Fwd*8.,Fwd*Rnd(50.,90.)+Up*Rnd(25.,45.)+Right*Rnd(-14.,14.)+F.PlayerVel*.5,FLinearColor(.62f,.6f,.58f),7.*Big,Rnd(30.,44.)*(bShotgun?1.5:1.),Rnd(.5,.8),Lit,.2)){S->Drag=2.2;S->Pow=1.4;}
+ }
+ // ---- the rounds: one for the carbine, a spread of shot for a shotgun (each pellet its own line, its own hit) ----
+ int32 Kills=0;
+ for(int32 P=0;P<FMath::Max(1,Wp.Pellets);++P)
+ {
+  const double ConeDeg=bShotgun?Wp.Spread+Deg*.5:Deg;
+  const double Cone=FMath::Tan(FMath::DegreesToRadians(ConeDeg))*FMath::Sqrt(Rnd()),Turn=Rnd()*2.*UE_DOUBLE_PI;
+  const FVector AimUE=(Fwd+Right*(FMath::Cos(Turn)*Cone)+Up*(FMath::Sin(Turn)*Cone)).GetSafeNormal();
+  const bool bTracer=bShotgun?P<3:(ShotSerial%3==1||!bFast);
+  Pellet(AimUE,bTracer,!bShotgun||P<4,Kills);
+ }
+ // the casing (or the shell): out to the right, up and back, ringing where it lands
+ if(UStaticMesh* Case=F.CasingMesh.Get())
+  if(FS47DevWaveBit* B=F.Throw(Case,F.GunPoint(PortAt),F.PlayerVel+Right*Rnd(150.,230.)+Up*Rnd(110.,180.)-Fwd*Rnd(10.,70.),FVector(bShotgun?1.9:1.15),4.,W->FloorY*100.+.6))
+  {
+   static const TCHAR* const Tinks[]={TEXT("casing_1"),TEXT("casing_2"),TEXT("casing_3")};
+   B->Tink=Tinks[ShotSerial%3];B->TinkGain=.3f;B->Bounce=.38;
+  }
+ if(bLit&&FightAge>2.55&&!F.Snapped.Contains(TEXT("muzzle")))F.Snap(TEXT("muzzle"),Age);
+ else if(Ads>.9&&F.Snapped.Contains(TEXT("alienhit")))F.Snap(TEXT("adsfire"),Age);
+}
+
+// One round or one pellet: to the nearest figure on its line unless something of the world stands before it.
+void FS47DevWaves::Pellet(const FVector& AimUE,bool bTracer,bool bMarks,int32& Kills)
+{
+ using namespace S47DevWaves;
+ using namespace S47DevWavesLocal;
+ AS47Walker* W=Shooter.Get();
+ UWorld* World=M&&M->Web?M->Web->GetWorld():nullptr;
+ if(!W||!World||!Fx)return;
+ FS47DevWaveFx& F=*Fx;
+ const FWeapon& Wp=Weapon(Held);
+ const bool bCalm=M->Flow&&M->Flow->bCalmFlash;
+ const FVector EyeUE=W->EyeUE();
  const FVector Eye=S47Three::ToThree(EyeUE);
  const FVector Dir=FVector(AimUE.X,AimUE.Z,AimUE.Y).GetSafeNormal();
  FCollisionQueryParams Line(SCENE_QUERY_STAT(S47DevWavesShot),true,W);
@@ -1649,93 +2056,34 @@ void FS47DevWaves::Fire(bool bPulled)
   if(Along>=0&&Along<StruckAt){StruckAt=Along;Struck=B.Get();}
  }
  const FVector EndUE=EyeUE+AimUE*((Struck?StruckAt:Reach)*100.);
- // ---- the hand and the eye ----
- F.KickBack.Kick(FMath::Lerp(3.1,1.2,Ads),13.);
- F.KickPitch.Kick(FMath::Lerp(2.3,.5,Ads),11.);
- F.KickRoll.Kick((Rnd()-.5)*FMath::Lerp(3.,.8,Ads),9.);
- F.KickSide.Kick((Rnd()-.5)*FMath::Lerp(.7,.15,Ads),10.);
- F.ViewPitch.Kick(FMath::Lerp(.5,.34,Ads),7.);
- F.ViewYaw.Kick((Rnd()-.42)*FMath::Lerp(.5,.3,Ads),7.);
- F.Climb=FMath::Min(5.5,F.Climb+FMath::Lerp(.24,.15,Ads));
- F.ClimbYaw=FMath::Clamp(F.ClimbYaw+(Rnd()-.44)*FMath::Lerp(.2,.12,Ads),-2.2,2.2);
- F.ShotPulse=1;
- Spread.Shot(Ads);
- if(W->bHeadMotion)W->Shake=FMath::Max(W->Shake,FMath::Lerp(.2,.13,Ads));
- LastShot=Age;
- // ---- the ear: the crack, the body, the action, and the tail the place gives it (the open yard, or the walls) ----
- F.Snd(TEXT("shot_transient"),FS47Sound{.Gain=.45f,.Rate=float(Rnd(.97,1.03))},TEXT("metalTap"));
- F.Snd(TEXT("shot_body"),FS47Sound{.Gain=.66f,.Rate=float(Rnd(.96,1.04))},TEXT("thudSoft"));
- F.Snd(TEXT("shot_mech"),FS47Sound{.Gain=.3f,.Rate=float(Rnd(.97,1.03))});
+ // a tracer: a thin bright line that flies, not a light
+ if(bTracer)
  {
-  const float TailK=bFast?.38f:1.f;
-  F.Snd(TEXT("shot_tail_yard"),FS47Sound{.Gain=float(.5*(1.-.75*F.Enclosed))*TailK*F.TailGain(TEXT("shot_tail_yard"))});
-  if(F.Enclosed>.12)F.Snd(TEXT("shot_tail_walls"),FS47Sound{.Gain=float(.55*F.Enclosed)*TailK*F.TailGain(TEXT("shot_tail_walls"))});
-  TailOwed=bFast?Age:-1.; // (a burst's last round gets its whole tail once the fire stops: StepSound)
- }
- // ---- the muzzle: a small bright star and a wisp of smoke; its light on the world only as often as the flash limit lets it ----
- const FVector MuzzleUE=F.GunPoint(MuzzleAt);
- const double Big=F.bFpFov?F.FpK:1.;
- const double FlashLife=FMath::Max(.045,1.7*FApp::GetDeltaTime());
- bool bLit=false;
- if(FlashMay(Age,LastFlash,bCalm))if(UPointLightComponent* L=F.MuzzleLight.Get())
- {
-  LastFlash=Age;F.MuzzleLeft=FMath::Max(.05,1.7*FApp::GetDeltaTime());
-  L->SetVisibility(true);
-  bLit=true;
- }
- {
-  const float Hot=bCalm?.6f:Ads>.5?2.1f:2.9f;
-  const FLinearColor Flame(1.f,.74f,.4f);
-  if(FS47DevWaveSprite* S=F.Spark(false,MuzzleUE+Fwd*4.,FVector::ZeroVector,Flame,8.*Big,4.5*Big,FlashLife,Hot))S->Pow=.6;
-  if(FS47DevWaveSprite* S=F.Spark(false,MuzzleUE+Fwd*8.*Big,FVector::ZeroVector,FLinearColor(1.f,.6f,.25f),3.4*Big,2.2*Big,FlashLife,Hot))
-  {S->bAlong=true;S->Axis=Fwd;S->Len0=16.*Big;S->Len1=9.*Big;S->Pow=.6;}
-  const double Spin=Rnd()*UE_DOUBLE_PI;
-  for(int32 I=0;I<3;++I)
-  {
-   const double A=Spin+I*(2.*UE_DOUBLE_PI/3.)+Rnd(-.3,.3);
-   const FVector Ray=(Right*FMath::Cos(A)+Up*FMath::Sin(A)+Fwd*.35).GetSafeNormal();
-   if(FS47DevWaveSprite* S=F.Spark(false,MuzzleUE+Ray*3.6*Big,FVector::ZeroVector,Flame,2.3*Big,1.4*Big,FlashLife,Hot*.8f))
-   {S->bAlong=true;S->Axis=Ray;S->Len0=Rnd(7.5,11.5)*Big;S->Len1=4.5*Big;S->Pow=.6;}
-  }
-  const float Lit=float(FMath::Lerp(.04,.45,F.DayK));
-  if(FS47DevWaveSprite* S=F.Spark(true,MuzzleUE+Fwd*8.,Fwd*Rnd(50.,90.)+Up*Rnd(25.,45.)+Right*Rnd(-14.,14.)+F.PlayerVel*.5,FLinearColor(.62f,.6f,.58f),7.*Big,Rnd(30.,44.),Rnd(.5,.8),Lit,.2)){S->Drag=2.2;S->Pow=1.4;}
- }
- // a tracer every few rounds: a thin bright line that flies, not a light
- if(ShotSerial%3==1||!bFast)
- {
-  const FVector From=MuzzleUE+AimUE*140.;
+  const FVector From=F.GunPoint(F.MuzzleCm)+AimUE*140.;
   const double Len=FVector::Dist(From,EndUE);
   if(Len>320.)
   {
    const FVector Along=(EndUE-From)/Len;
-   if(FS47DevWaveSprite* S=F.Spark(false,From,Along*17000.,FLinearColor(1.f,.62f,.25f),2.6,2.6,FMath::Min(Len/17000.,.4),bCalm?1.:3.4))
+   if(FS47DevWaveSprite* S=F.Spark(false,From,Along*17000.,FLinearColor(1.f,.62f,.25f),Wp.Pellets>1?1.8:2.6,Wp.Pellets>1?1.8:2.6,FMath::Min(Len/17000.,.4),bCalm?1.:3.4))
    {S->bAlong=true;S->Axis=Along;S->Len0=S->Len1=FMath::Min(280.,Len*.5);S->Pow=.12;}
   }
  }
- // the casing: out to the right, up and back, ringing where it lands
- if(UStaticMesh* Case=F.CasingMesh.Get())
-  if(FS47DevWaveBit* B=F.Throw(Case,F.GunPoint(PortAt),F.PlayerVel+Right*Rnd(150.,230.)+Up*Rnd(110.,180.)-Fwd*Rnd(10.,70.),FVector(1.15),4.,W->FloorY*100.+.6))
-  {
-   static const TCHAR* const Tinks[]={TEXT("casing_1"),TEXT("casing_2"),TEXT("casing_3")};
-   B->Tink=Tinks[ShotSerial%3];B->TinkGain=.3f;B->Bounce=.38;
-  }
- if(bLit&&FightAge>2.55&&!F.Snapped.Contains(TEXT("muzzle")))F.Snap(TEXT("muzzle"),Age);
- else if(Ads>.9&&F.Snapped.Contains(TEXT("alienhit")))F.Snap(TEXT("adsfire"),Age);
  if(!Struck)
  {
-  if(bWall)Strike(Wall,AimUE);
+  if(bWall&&bMarks)Strike(Wall,AimUE);
   return;
  }
- // ---- an alien struck: no gore: a dark burst and its own cold light, and it gives with the round ----
+ // ---- a figure struck: no gore: a dark burst and its own cold light, and it gives with the round ----
  const FVector HitM=Eye+Dir*StruckAt,HitUE=S47Three::ToUE(HitM);
  const bool bHead=HeadShot(Struck->Kind,HitM.Y-Struck->At.Y);
- Struck->Hp-=ShotDamage(bHead);
- const float Voice=float(Struck->Kind==EKind::Tall?.72:Struck->Kind==EKind::Small?1.28:Struck->Kind==EKind::Crab?1.1:1.)*float(Rnd(.95,1.06));
+ Struck->Hp-=ShotDamage(bHead)*FMath::Max(1,Wp.Damage);
+ Struck->bStruckNow=true;
+ const float Voice=float(Struck->Kind==EKind::Tall?.72:Struck->Kind==EKind::Small?1.28:Struck->Kind==EKind::Crab?1.1:Struck->Kind==EKind::Cosmic?.6:Struck->Kind==EKind::Nordic?.85:1.)*float(Rnd(.95,1.06));
  if(FS47DevWaveSprite* S=F.Spark(false,HitUE-AimUE*6.,FVector::ZeroVector,FLinearColor(.6f,.92f,1.f),26.,9.,.13,bCalm?.9:2.8))S->Pow=.8;
  if(FS47DevWaveSprite* S=F.Spark(false,HitUE-AimUE*4.,FVector::ZeroVector,FLinearColor(.45f,.8f,1.f),15.,24.,.45,bCalm?.4:1.))S->Pow=1.6;
- for(int32 I=0;I<2;++I)
+ if(bMarks)for(int32 I=0;I<2;++I)
   if(FS47DevWaveSprite* S=F.Spark(true,HitUE-AimUE*5.,AimUE*Rnd(40.,110.)+FMath::VRand()*55.,FLinearColor(.012f,.014f,.018f),10.,Rnd(34.,48.),Rnd(.3,.45),.02,.6)){S->Drag=3.;S->Pow=1.2;}
- if(UStaticMesh* Cube=F.CubeMesh.Get())
+ if(UStaticMesh* Cube=F.CubeMesh.Get();Cube&&bMarks)
  {
   const FLinearColor Dark(.01f,.011f,.014f);
   for(int32 I=0;I<6;++I)F.Throw(Cube,HitUE,(AimUE*.5+FMath::VRand()).GetSafeNormal()*Rnd(120.,300.),FVector(Rnd(.008,.02)),Rnd(.5,.9),W->FloorY*100.+.4,&Dark);
@@ -1747,7 +2095,13 @@ void FS47DevWaves::Fire(bool bPulled)
  if(HudText){HudText->HitK=1;}
  if(Struck->Hp<=0)
  {
+  // down: by its own fall clip where its body has one, else the collapse in code (S47AlienAI::CollapseAt); never simply gone
   Struck->Fall=0;Struck->Speed=0;Struck->MoteWait=0;Struck->bFizzed=false;
+  Struck->Side=Off>=0?1.:-1.;
+  const TSharedPtr<FS47ClipBank>& Bank=Struck->Body.Creature.Clips;
+  Struck->ClipFall=S47AlienAI::Profile(Struck->Kind).Death==ES47Clip::Fall&&!Struck->Statue.IsValid()&&Bank&&Bank->Has(ES47Clip::Fall)?Bank->Seconds(ES47Clip::Fall):0.;
+  Struck->Brain.State=S47AlienAI::EState::Dead;
+  ++Kills;
   const int32 Got=Round.Killed(Struck->Kind,bHead);
   F.Snd(TEXT("alien_death"),FS47Sound{.Gain=.7f,.Rate=Voice,.At=Struck->At+FVector(0,HeightOf(Struck->Kind)*.7,0)},TEXT("alienRadio"));
   F.Snd(TEXT("kill_marker"),FS47Sound{.Gain=.5f},TEXT("switch"));
@@ -1755,7 +2109,7 @@ void FS47DevWaves::Fire(bool bPulled)
   if(HudText)
   {
    HudText->KillK=1;HudText->bHeadKill=bHead;HudText->GotK=1;
-   HudText->Got=FString::Printf(TEXT("+%d  %s%s"),Got,*FString(KindName(Struck->Kind)).ToUpper(),bHead?TEXT("  /  HEAD"):TEXT(""));
+   HudText->Got=FString::Printf(TEXT("+%d  %s%s"),Got,*FString(S47DevWavesLocal::KindName(Struck->Kind)).ToUpper(),bHead?TEXT("  /  HEAD"):TEXT(""));
   }
   F.Snap(TEXT("kill"),Age);
   // (the wave was cleared by this one: the next is announced, and a crate is marked)
@@ -1763,7 +2117,7 @@ void FS47DevWaves::Fire(bool bPulled)
   {
    SpawnSerial=0;SpawnWait=0;
    F.Snd(TEXT("wave_clear"),FS47Sound{.Gain=.65f,.When=.35f},TEXT("switch"));
-   UE_LOG(LogS47DevWaves,Display,TEXT("S47: dev wave shooter: wave %d cleared, score %d, health %d"),Round.Wave-1,Round.Score,Round.Health);
+   UE_LOG(LogS47DevWaves,Display,TEXT("S47: INVASION: wave %d cleared, score %d, health %d"),Round.Wave-1,Round.Score,Round.Health);
   }
  }
  else
@@ -1789,6 +2143,96 @@ void FS47DevWaves::Fire(bool bPulled)
  }
 }
 
+// The gun in the hand: one of the seven (the carbine, and the shotguns this build has), its magazine kept while another is held.
+void FS47DevWaves::Arm(int32 Index,bool bSay)
+{
+ using namespace S47DevWaves;
+ Index=FMath::Clamp(Index,0,NumWeapons-1);
+ if(!bHave[Index])Index=0;
+ Guns[Held]=Gun;
+ Held=Index;
+ Gun=Guns[Index];
+ Gun.Reload=0;Gun.Cool=FMath::Max(Gun.Cool,bSay?.35:0.);
+ LastBeat=-1;
+ if(Fx)
+ {
+  FS47DevWaveFx& F=*Fx;
+  for(const TWeakObjectPtr<UStaticMeshComponent>& C:F.CarbineParts)if(UStaticMeshComponent* P=C.Get())P->SetVisibility(Index==0);
+  for(int32 I=0;I<NumWeapons;++I)if(UStaticMeshComponent* P=F.GunComp[I].Get())P->SetVisibility(I==Index);
+  F.MuzzleCm=F.Muzzles[Index];
+  if(UPointLightComponent* L=F.MuzzleLight.Get())L->SetRelativeLocation(F.MuzzleCm+FVector(14,0,0));
+  if(bSay){F.Snd(TEXT("mag_in"),FS47Sound{.Gain=.6f,.Rate=.9f},TEXT("switch"));F.KickPitch.Kick(-1.6,11.);F.KickRoll.Kick(2.,9.);}
+ }
+ if(bSay)UE_LOG(LogS47DevWaves,Display,TEXT("S47: INVASION: the %s in hand (%d in it, %d carried)"),Weapon(Index).Label,Gun.Mag,Gun.Reserve);
+}
+
+void FS47DevWaves::StepSwitch(const APlayerController* PC)
+{
+ using namespace S47DevWaves;
+ if(!PC)return;
+ static const FKey Keys[NumWeapons]={EKeys::One,EKeys::Two,EKeys::Three,EKeys::Four,EKeys::Five,EKeys::Six,EKeys::Seven};
+ int32 Want=-1;
+ for(int32 I=0;I<NumWeapons;++I)if(PC->WasInputKeyJustPressed(Keys[I]))Want=I;
+ int32 Step=0;
+ if(PC->WasInputKeyJustPressed(EKeys::MouseScrollUp)||S47Gamepad::Pressed(EKeys::Gamepad_DPad_Right))Step=1;
+ if(PC->WasInputKeyJustPressed(EKeys::MouseScrollDown)||S47Gamepad::Pressed(EKeys::Gamepad_DPad_Left))Step=-1;
+ if(Step!=0)for(int32 K=1;K<=NumWeapons;++K){const int32 J=((Held+Step*K)%NumWeapons+NumWeapons)%NumWeapons;if(bHave[J]){Want=J;break;}}
+ if(Want>=0&&Want!=Held&&bHave[Want])Arm(Want,true);
+}
+
+// ---------- ALIEN-AI-20261116: Freeform's watchers (-S47AlienAI) ----------
+
+void FS47DevWaves::StartWatch()
+{
+ using namespace S47DevWaves;
+ if(Running()||bWatching)return;
+ if(!M||M->Mode!=US47Main::EMode::Play||!M->IsFreeform()||!M->Player||!M->Web||!M->Web->IsLoaded()){Say(TEXT("Figure AI watchers: only in a Freeform night in play."),3);return;}
+ Shooter=M->Player.Get();
+ bWatching=true;
+ const bool bA=Spawn(EKind::Tall,26.),bB=Spawn(EKind::Small,20.);
+ UE_LOG(LogS47DevWaves,Display,TEXT("S47: alien AI: watchers out in Freeform (%d of 2), never touching"),int32(bA)+int32(bB));
+ Say(TEXT("Figure AI: two watchers out in the dark (they never touch)."),3);
+}
+
+void FS47DevWaves::StopWatch()
+{
+ if(!bWatching)return;
+ bWatching=false;
+ for(const TSharedPtr<FS47DevWaveBody>& B:Bodies)if(B&&B->bOut&&B->Body.RootComp.IsValid())PutAway(*B);
+ if(!Running())Shooter.Reset();
+ UE_LOG(LogS47DevWaves,Display,TEXT("S47: alien AI: watchers away"));
+}
+
+void FS47DevWaves::StepWatch(double Dt)
+{
+ if(!M||M->Mode!=US47Main::EMode::Play||!M->IsFreeform()||Shooter.Get()!=M->Player.Get()){StopWatch();return;}
+ if(M->bPausedByMenu||M->ModalOpen()||Dt<=0)return;
+ const double D=FMath::Min(Dt,.1);
+ int32 Out=0;
+ for(const TSharedPtr<FS47DevWaveBody>& B:Bodies)if(B->bOut){StepBody(*B,D);++Out;}
+ // all slipped away: after a while they are out there again (for watching the brain work)
+ SpawnWait-=D;
+ if(Out==0&&SpawnWait<=0){SpawnWait=20.;Spawn(FMath::RandBool()?S47DevWaves::EKind::Tall:S47DevWaves::EKind::Pale,24.);}
+ else if(Out>0)SpawnWait=FMath::Max(SpawnWait,20.);
+}
+
+void FS47DevWaves::DrawDebug(const FS47DevWaveBody& B) const
+{
+#if ENABLE_DRAW_DEBUG
+ UWorld* World=M&&M->Web?M->Web->GetWorld():nullptr;
+ if(!World)return;
+ const double Tall=S47DevWaves::HeightOf(B.Kind);
+ const FVector Head=S47Three::ToUE(B.At+FVector(0,Tall+.35,0));
+ const FColor Col=B.Intent.bMayHurt?FColor(255,70,50):B.Brain.State==S47AlienAI::EState::Flee||B.Brain.State==S47AlienAI::EState::Vanish?FColor(120,200,255):FColor(255,210,90);
+ DrawDebugString(World,Head,S47AlienAI::DebugLine(B.Kind,B.Brain,B.Intent),nullptr,Col,0.f,true,1.f);
+ const FVector Goal=S47Three::ToUE(B.At+FVector(B.Brain.Goal.X,.1,B.Brain.Goal.Y));
+ DrawDebugLine(World,S47Three::ToUE(B.At+FVector(0,.1,0)),Goal,Col,false,0.f,0,2.f);
+ if(B.bCoverOk)DrawDebugSphere(World,S47Three::ToUE(FVector(B.CoverAt.X,B.At.Y+.3,B.CoverAt.Y)),25.f,6,FColor(90,255,120),false,0.f);
+#else
+ (void)B;
+#endif
+}
+
 // The supply crate: out at a lit spot when a wave is cleared, taken by walking up to it.
 void FS47DevWaves::StepCrate(double Dt)
 {
@@ -1809,7 +2253,7 @@ void FS47DevWaves::StepCrate(double Dt)
   for(int32 I=0;I<10;++I)for(const double Metres:{9.,12.,7.})
   {
    const double Ang=Turn+I*(2.*UE_DOUBLE_PI/10.);
-   const FVector2D C(YardX+FMath::Cos(Ang)*Metres,YardZ+FMath::Sin(Ang)*Metres);
+   const FVector2D C(ArenaAt(ArenaIndex).X+FMath::Cos(Ang)*Metres,ArenaAt(ArenaIndex).Z+FMath::Sin(Ang)*Metres);
    if(!W->Walkable(C.X,C.Y))continue;
    FCollisionQueryParams Under(SCENE_QUERY_STAT(S47DevWavesCrate),true,W);
    FHitResult Ground;
@@ -1843,6 +2287,7 @@ void FS47DevWaves::StepCrate(double Dt)
  if(FVector2D::Distance(FVector2D(F.CrateAt.X,F.CrateAt.Z),FVector2D(W->Pos.X,W->Pos.Z))<=CrateReach&&Round.TakeCrate())
  {
   Gun.Supply();
+  for(FGun& Other:Guns)Other.Supply();
   F.Snd(TEXT("pickup"),FS47Sound{.Gain=.7f},TEXT("switch"));
   if(HudText){HudText->GotK=1.6f;HudText->Got=FString::Printf(TEXT("+%d ROUNDS   +%d VITALS"),CrateAmmo,CrateHeal);}
   const bool bCalm=M->Flow&&M->Flow->bCalmFlash;
@@ -1958,7 +2403,7 @@ void FS47DevWaves::StepBot(double Dt)
    if(Off<.5)Move=FVector2D(0.,-1.);
    bRun=Far>4.5&&Off<.3;
   }
-  if(Gun.Mag<MagSize&&Round.Wait<BannerSeconds-.6)F.bBotReload=true;
+  if(Gun.Mag<Gun.Cap&&Round.Wait<BannerSeconds-.6)F.bBotReload=true;
  }
  if(AimAt)
  {
@@ -1993,16 +2438,20 @@ void FS47DevWaves::StepBot(double Dt)
 // -S47DevWavesHour=13 sets the hour first.
 void FS47DevWaves::StepAuto(double Dt)
 {
- static bool bDone=false;
- static double Waited=0,Told=0;
- const bool bPlay=S47DevWavesLocal::PlayFlag();
+ S47DevWavesLocal::FAutoWait& AW=S47DevWavesLocal::AutoWait();
+ bool& bDone=AW.bDone;
+ double& Waited=AW.Waited;
+ double& Told=AW.Told;
+ const bool bPlay=S47DevWavesLocal::PlayFlag()||S47DevWavesLocal::Asked();
  if(bDone||!(S47DevWavesLocal::AutoFlag()||bPlay)||!M)return;
- if(Running()){bDone=true;return;}
+ if(Running()){bDone=true;S47DevWavesLocal::Asked()=false;return;}
  Waited+=FMath::Clamp(Dt,0.,.1);
  if(Waited<4.)return;
- if(Waited>(bPlay?600.:70.)){bDone=true;UE_LOG(LogS47DevWaves,Warning,TEXT("S47: dev wave shooter: -S47DevWaves=auto gave up: %s"),*WhyNot());return;}
- // (a sheet the night put in front of the player is put down: nobody is there to read it)
- if(M->Mode==US47Main::EMode::Play&&M->ModalOpen()&&M->UI){M->UI->Close();return;}
+ if(Waited>(bPlay?600.:70.)){bDone=true;S47DevWavesLocal::Asked()=false;UE_LOG(LogS47DevWaves,Warning,TEXT("S47: dev wave shooter: -S47DevWaves=auto gave up: %s"),*WhyNot());return;}
+ // (a sheet the night put in front of the player is put down: nobody is there to read it). Only in the bot's run: D76-MENU
+ // (Tom 16 Nov) with a person at the keys (=play) this closed the pause menu and its quit warning the frame they opened, so
+ // nobody could reach the title or quit. The pause menu is never put down, not even for the bot.
+ if(!bPlay&&M->Mode==US47Main::EMode::Play&&M->ModalOpen()&&!M->bPausedByMenu&&M->UI){M->UI->Close();return;}
  const FString Why=WhyNot();
  if(!Why.IsEmpty())
  {
@@ -2018,6 +2467,7 @@ void FS47DevWaves::StepAuto(double Dt)
  }
  Start();
  bDone=Running();
+ if(bDone)S47DevWavesLocal::Asked()=false;
 }
 
 // The pictures of a bot's run (-S47DevWavesShots=<folder>): each once, when what it is of is on the screen. And the frames of a
@@ -2127,6 +2577,7 @@ void FS47DevWaves::WriteHud(double Dt)
  H.Phase=Round.Phase;H.Wave=Round.Wave;H.Left=Round.Left();H.Score=Round.Score;H.Health=Round.Health;H.Mag=Gun.Mag;H.Reserve=Gun.Reserve;
  H.Times=StreakTimes(Round.Streak);H.Kills=Round.Kills;H.Best=Round.BestStreak;H.Heads=Round.Heads;
  H.Reload=float(Gun.ReloadFrac());
+ H.Cap=Gun.Cap;H.GunLabel=S47DevWaves::Weapon(Held).Label;
  H.bBot=Fx&&Fx->bBot;
  const double Ads=Fx?Fx->AdsK:0.,Moving=Fx?Fx->MoveK:0.;
  // the crosshair: its gap is the spread, as wide on the screen as it is in the world (the view about 70 degrees high over 900 lines)
@@ -2146,10 +2597,12 @@ void FS47DevWaves::WriteHud(double Dt)
  if(Round.Phase==EPhase::Banner)
  {
   H.Card=FString::Printf(TEXT("WAVE %d"),Round.Wave);
-  bool bPale=false,bCrab=false,bTall=false;
-  for(int32 I=0;I<WaveSize(Round.Wave);++I){const EKind K=KindOf(Round.Wave,I);bPale|=K==EKind::Pale;bCrab|=K==EKind::Crab;bTall|=K==EKind::Tall;}
-  FString Who=FString::Printf(TEXT("%d CONTACTS"),WaveSize(Round.Wave));
+  bool bPale=false,bCrab=false,bTall=false,bNordic=false,bCosmic=false;
+  for(int32 I=0;I<WaveSize(Round.Wave);++I){const EKind K=KindOf(Round.Wave,I);bPale|=K==EKind::Pale;bCrab|=K==EKind::Crab;bTall|=K==EKind::Tall;bNordic|=K==EKind::Nordic;bCosmic|=K==EKind::Cosmic;}
+  FString Who=FString::Printf(TEXT("%d CONTACTS   /   %s"),WaveSize(Round.Wave),*FString(WeatherName(WeatherOf(Round.Wave))).ToUpper());
   if(bTall)Who+=TEXT("   /   TALL ONE AMONG THEM");
+  else if(bCosmic)Who+=TEXT("   /   A LIGHT AMONG THEM");
+  else if(bNordic)Who+=TEXT("   /   THE FAIR ONES COME TOGETHER");
   else if(bCrab)Who+=TEXT("   /   CRAWLERS AMONG THEM");
   else if(bPale)Who+=TEXT("   /   PALE ONES AMONG THEM");
   H.CardSub=Round.Wave>1?FString::Printf(TEXT("WAVE %d CLEARED   /   %s"),Round.Wave-1,*Who):Who;
@@ -2179,6 +2632,7 @@ void FS47DevWaves::Step(double Dt)
 {
  using namespace S47DevWaves;
  StepAuto(Dt);
+ if(bWatching&&!Running()){StepWatch(Dt);return;}
  if(!Running())return;
  const FString Off=WhyOff();
  if(!Off.IsEmpty()){Stop(*Off);return;}
@@ -2189,7 +2643,12 @@ void FS47DevWaves::Step(double Dt)
  const EPhase Was=Round.Phase;
  // The card of a round lost has been up its time: a new round, from wave 1 (F10's stop line ends the shooter).
  if(Round.Step(D)){Restart();return;}
- if(Was==EPhase::Banner&&Round.Phase==EPhase::Fight)FightAge=0;
+ if(Was==EPhase::Banner&&Round.Phase==EPhase::Fight)
+ {
+  FightAge=0;
+  if(Stage)Stage->WaveBegins(Round.Wave);
+  if(Fx)Fx->Snd(TEXT("wave_sting"),FS47Sound{.Gain=.75f,.Rate=.9f},TEXT("switch"));
+ }
  if(Round.Phase==EPhase::Fight)FightAge+=D;
  AS47Walker* W=Shooter.Get();
  StepBot(D);
@@ -2200,6 +2659,7 @@ void FS47DevWaves::Step(double Dt)
  {
   bReloadKey=PC->WasInputKeyJustPressed(EKeys::R)||S47Gamepad::Pressed(EKeys::Gamepad_FaceButton_Left);
   bHeld=PC->IsInputKeyDown(EKeys::LeftMouseButton)||S47Gamepad::Down(EKeys::Gamepad_RightTrigger);
+  StepSwitch(PC);
  }
  if(Fx&&Fx->bBot&&Round.Phase!=EPhase::Dead){bHeld|=Fx->bBotFire;bReloadKey|=Fx->bBotReload;}
  const bool bPulled=bHeld&&!bTriggerWas;
@@ -2217,10 +2677,15 @@ void FS47DevWaves::Step(double Dt)
   else
   {
    SpawnWait=.5;SpawnDry+=.5;
-   if(SpawnDry>8&&Round.Out==0){Stop(TEXT("no alien body or free ground here"));return;}
+   if(SpawnDry>8&&Round.Out==0){Stop(TEXT("no body or free ground here"));return;}
   }
  }
  for(const TSharedPtr<FS47DevWaveBody>& B:Bodies)if(B->bOut)StepBody(*B,D);
+ if(Stage&&W)
+ {
+  const double Size=double(FMath::Max(1,WaveSize(Round.Wave)));
+  Stage->Step(D,Round.Wave,Round.Phase,Round.Wait,FMath::Clamp(1.-double(Round.Left())/Size,0.,1.),FVector(W->Pos.X,W->FloorY,W->Pos.Z));
+ }
  StepCrate(D);
  StepSound(D);
  PoseGun(D);
@@ -2236,6 +2701,27 @@ bool FS47DevWaves::SelfTest(TArray<FString>& Lines)
  using namespace S47DevWaves;
  bool bOk=true;
  const auto Check=[&](bool bGood,const FString& What){Lines.Add(FString::Printf(TEXT("%s devWaves: %s"),bGood?TEXT("ok"):TEXT("FAIL"),*What));bOk&=bGood;};
+ bOk&=S47AlienAI::SelfTest(Lines);
+ bOk&=FS47InvasionStage::SelfTest(Lines);
+ {
+  // INVASION-20261116: the kinds, the guns, the arenas, the look
+  bool bNordic=false,bCosmic=false,bThree=false,bEarly=true;
+  for(int32 I=0;I<WaveSize(3);++I){bNordic|=KindOf(3,I)==EKind::Nordic;bCosmic|=KindOf(3,I)==EKind::Cosmic;}
+  for(int32 I=0;I+2<WaveSize(2);++I)bThree|=KindOf(2,I)==EKind::Nordic&&KindOf(2,I+1)==EKind::Nordic&&KindOf(2,I+2)==EKind::Nordic;
+  for(int32 I=0;I<WaveSize(2);++I)bEarly&=KindOf(2,I)!=EKind::Cosmic&&KindOf(2,I)!=EKind::Tall;
+  Check(bNordic&&bCosmic&&bThree&&bEarly,TEXT("the Nordics come from wave 2, three together; the Cosmic one from wave 3"));
+  bool bGuns=Weapon(0).Mesh==nullptr&&Weapon(0).Pellets==1&&Weapon(0).Mag==MagSize;
+  for(int32 I=1;I<NumWeapons;++I)bGuns&=Weapon(I).Mesh!=nullptr&&Weapon(I).Pellets>1&&Weapon(I).Mag>=2&&Weapon(I).Gap>0&&Weapon(I).Reload>0&&Weapon(I).Spread>0&&FString(Weapon(I).Mesh).StartsWith(TEXT("/Game/FPSShotguns_VOL3/Meshes/SM_"));
+  FGun Pump;Pump.Arm(Weapon(1));
+  const bool bOne=Pump.Fire()&&!Pump.Fire();
+  Pump.Step(Weapon(1).Gap+.01);
+  const int32 Left=Pump.Mag;
+  Check(bGuns&&bOne&&Left==Weapon(1).Mag-1&&Pump.Cap==Weapon(1).Mag&&Pump.StartReload()&&Pump.ReloadS==Weapon(1).Reload,TEXT("the carbine and six shotguns, each with its own magazine, rate, spread, shot and reload"));
+  Check(Arenas().Num()>=1&&FString(Arenas()[0].Area)==TEXT("saro")&&bInvasionUnlocked&&!Look().IsEmpty()&&S47Picture::Normalize(TEXT("bodycam"))==TEXT("bodycam"),TEXT("INVASION is fought in the SARO yard (the first arena), open now, with the Bodycam look unless the title chose another"));
+  bool bWeather=true;
+  for(int32 Wv=1;Wv<=8;++Wv)bWeather&=WaveDef(Wv).Weather==WeatherOf(Wv)&&WaveDef(Wv).Size==WaveSize(Wv)&&WaveDef(Wv).bUfo;
+  Check(bWeather&&WaveDef(1).Music<WaveDef(5).Music,TEXT("each wave as data: its size, weather, the craft between, a harder piece as they go"));
+ }
  {
   bool bGrows=true,bCapped=true;
   for(int32 N=1;N<60;++N)
@@ -2337,7 +2823,7 @@ bool FS47DevWaves::SelfTest(TArray<FString>& Lines)
   const bool bTook=R.TakeCrate(),bAgain=R.TakeCrate();
   Check(bTook&&!bAgain&&R.Health==FMath::Min(StartHealth,AtBanner+CrateHeal)&&!R.bCrate,TEXT("the crate is taken once, and gives health back"));
   Check(StreakTimes(0)==1&&StreakTimes(2)==1&&StreakTimes(3)==2&&StreakTimes(11)==4&&StreakTimes(99)==5&&StreakTimes(-4)==1,TEXT("every three kills in a row is one more times the score, to five"));
-  R.Step(StreakGap+.01);
+  R.Step(FMath::Max(StreakGap,BannerSeconds)+.01); // past the streak and the banner between waves (INVASION: 7 s, for the weather and the craft)
   const bool bCold=R.Streak==0;
   FRound Hot;
   Hot.Begin();Hot.Step(BannerSeconds+.01);Hot.Spawned();Hot.Spawned();

@@ -35,6 +35,7 @@
 #include "S47Inter.h"
 #include "S47FreeformDirector.h"
 #include "S47FreeformCases.h"
+#include "S47DevWaves.h"
 #include "S47Flashlight.h"
 #include "S47FarmSite.h"
 #include "S47FarmNight.h"
@@ -154,7 +155,8 @@ namespace
   TWeakObjectPtr<US47Main> Main;
   int32 Stage=0;
   double Elapsed=0,StageAt=0;
-  bool bLethal=false,bQuit=false,bFullCases=false,bAlbum=false,bStory=false;
+  bool bLethal=false,bQuit=false,bFullCases=false,bAlbum=false;
+  FString PauseQuit;bool bPauseLeaveChosen=false,bWaves=false;
   int32 LeftBefore=0,SkyBefore=0,TownAt=0;
   double DreadFrom=0,DreadAt=0,DreadFirst=0,DreadClock=0,DreadLevels[3]={0,0,0};int32 DreadRound=0,DreadSample=0;FString DreadPlace;FVector DreadPos=FVector::ZeroVector;
   FString TownPlace;
@@ -1736,11 +1738,55 @@ namespace
    }
    return Fail(TEXT("no such dread stage"));
   }
+  // D76-MENU (Tom 16 Nov): the way out of a night with one input device: pause, QUIT TO TITLE (and, when the night cannot be
+  // saved, QUIT WITHOUT SAVING), then the title's QUIT. Keys and pad pick by the menus' own up/down: the pause menu wraps from
+  // RESUME to QUIT TO TITLE, the title from its first usable line to QUIT.
+  bool StepPauseQuit(US47Main* M)
+  {
+   const bool bMouse=PauseQuit==TEXT("mouse"),bPad=PauseQuit==TEXT("pad");
+   if(!bMouse&&!bPad&&PauseQuit!=TEXT("keys"))return Fail(TEXT("-S47MenuPointerPauseQuit= takes mouse, keys or pad"));
+   const FKey Up=bPad?EKeys::Gamepad_DPad_Up:EKeys::Up,Down=bPad?EKeys::Gamepad_DPad_Down:EKeys::Down,Ok=bPad?EKeys::Gamepad_FaceButton_Bottom:EKeys::Enter;
+   if(Stage==800)
+   {
+    if(M->ModalOpen())return true; // (a sheet of the night's start is still up: wait for it)
+    Press(bPad?EKeys::Gamepad_Special_Right:EKeys::Escape);
+    Stage=801;StageAt=Elapsed;return true;
+   }
+   if(Stage==801)
+   {
+    // a second later the pause menu is still there, by itself
+    if(!M->bPausedByMenu||!Sees(TEXT("QUIT TO TITLE")))return Fail(TEXT("the pause menu did not open, or closed by itself"));
+    if(bMouse){if(!ClickText(TEXT("QUIT TO TITLE")))return Fail(TEXT("QUIT TO TITLE not on the pause menu"));}
+    else{Press(Up);Press(Ok);}
+    UE_LOG(LogTemp,Display,TEXT("S47: pause quit (%s): the pause menu stayed open; QUIT TO TITLE chosen"),*PauseQuit);
+    Stage=802;StageAt=Elapsed;return true;
+   }
+   if(Stage==802)
+   {
+    if(M->Mode==US47Main::EMode::Title&&!M->bPausedByMenu&&Sees(TEXT("QUIT"))){Stage=803;StageAt=Elapsed;return true;}
+    if(!bPauseLeaveChosen&&Sees(TEXT("QUIT WITHOUT SAVING")))
+    {
+     bPauseLeaveChosen=true;
+     if(bMouse)ClickText(TEXT("QUIT WITHOUT SAVING"));else{Press(Down);Press(Ok);}
+     UE_LOG(LogTemp,Display,TEXT("S47: pause quit (%s): the leave warning answered with QUIT WITHOUT SAVING"),*PauseQuit);
+    }
+    return true;
+   }
+   if(Stage==803)
+   {
+    UE_LOG(LogTemp,Display,TEXT("S47: menu pointer PASS: pause -> QUIT TO TITLE -> title by %s; now QUIT (the process ends with 0, or this run fails in 45 s)"),*PauseQuit);
+    if(bMouse){if(!ClickText(TEXT("QUIT")))return Fail(TEXT("QUIT not on the title"));}
+    else{Press(Up);Press(Ok);}
+    Stage=804;StageAt=Elapsed;return true;
+   }
+   return true; // 804: the quit is under way; the 45 s guard fails the run if the game stays
+  }
   bool Step(float Dt)
   {
    Elapsed+=Dt;
    if(!Main.IsValid()) return Fail(TEXT("main disappeared"));
    auto* M=Main.Get();
+   if(!PauseQuit.IsEmpty()&&Elapsed>120)return Fail(TEXT("pause -> title -> QUIT did not finish in 120 s")); // own time limit: FAIL instead of a hang
    if(Stage==720)return S47ReliefProbe::Step(M,Dt);
    if(Stage==730)return S47FloodProbe::Step(M,Dt);
    if(Elapsed-StageAt>45) return Fail(TEXT("menu click did not reach its expected next screen"));
@@ -1749,7 +1795,21 @@ namespace
    if(Stage>=500&&Stage<530)return StepAfter(M);
    if(Stage>=540&&Stage<560)return StepDoor(M);
    if(Stage>=560&&Stage<590)return StepAttention(M);
-   const FString Label=bQuit?TEXT("QUIT"):bStory?TEXT("NEW STORY"):TEXT("NEW FREEFORM");
+   if(Stage>=800&&Stage<810)return StepPauseQuit(M);
+   const FString Label=bQuit?TEXT("QUIT"):bWaves?TEXT("INVASION"):TEXT("NEW GAME");
+   // -S47MenuPointerWaves (D76-MENU, INVASION-20261116): the title's INVASION starts the shooter in this process, in a Freeform developer night
+   if(Stage==820)
+   {
+    if(M->Mode!=US47Main::EMode::Play){StageAt=Elapsed;return true;}
+    if(FS47DevWaves::On(M))
+    {
+     if(!M->IsFreeform()||!M->Flow->bDevRun)return Fail(TEXT("INVASION must run in a Freeform developer night"));
+     UE_LOG(LogTemp,Display,TEXT("S47: menu pointer PASS: title -> INVASION -> the shooter runs in this process"));
+     FPlatformMisc::RequestExitWithStatus(false,0);return false;
+    }
+    if(M->ModalOpen()&&!M->bPausedByMenu&&M->UI)M->UI->Close(); // (a sheet of the night's start: the player reads it and puts it down)
+    return true;
+   }
    if(Stage==0)
    {
     FSlateApplication::Get().ProcessApplicationActivationEvent(true);
@@ -1758,8 +1818,10 @@ namespace
    }
    if(Stage==1)
    {
+    // FREEFORM-ONLY (Tom 16 Nov): the title offers no Story; NEW GAME is Freeform.
+    if(GEngine&&GEngine->GameViewport&&GEngine->GameViewport->GetWindow()&&FindText(GEngine->GameViewport->GetWindow().ToSharedRef(),TEXT("NEW STORY"))) return Fail(TEXT("the title must not offer NEW STORY: Freeform is the only game from the menu"));
     if(!M->ModalOpen()) ClickText(Label); // Second click selects it after the gate, if necessary.
-    Stage=bQuit?4:2;StageAt=Elapsed;
+    Stage=bQuit?4:bWaves?820:2;StageAt=Elapsed;
     return true;
    }
    if(Stage==2)
@@ -1783,14 +1845,8 @@ namespace
    {
     if(M->Mode!=US47Main::EMode::Play) return true;
     if(!M->IsFreeform() || !M->Freeform || !M->Freeform->Active()) return Fail(TEXT("menu started a non-Freeform session"));
-    // -S47MenuPointerStory (STORY-ON-FREEFORM-01): NEW STORY is Freeform's world and systems, marked as Story in the save.
-    if(M->Flow->StoryNight()!=bStory) return Fail(TEXT("NEW STORY must start a Freeform session marked as Story, NEW FREEFORM one without the mark"));
-    if(bStory){const S47J::FObj State=M->Flow->GameState();const S47J::FObj D=S47J::Obj(State,TEXT("storyDirector"));
-     if(!D||S47J::Int(D,TEXT("v"))!=1||S47J::Str(State,TEXT("sessionMode"))!=TEXT("freeform")||!S47J::Obj(State,TEXT("freeform"))) return Fail(TEXT("a Story session saves as Freeform with storyDirector v1"));
-     if(!S47FarmWorld::Enabled(M)) return Fail(TEXT("Story must have Freeform's world: relief, mountains, farm, road edges and nature"));
-     // Step 2: one night, from the evening shift at SARO, with nothing to teach and no mailbox start.
-     if(FMath::Abs(FMath::Fmod(M->Freeform->Clock(),86400.)-(17*3600+20*60))>1800||M->Freeform->InTutorial()||M->Freeform->bMailboxStart) return Fail(TEXT("a Story night starts at 18:00 at SARO without the tutorial or the mailbox start"));}
-    else if(FMath::Fmod(M->Freeform->Clock(),86400.)>12*3600) return Fail(TEXT("NEW FREEFORM must still start in the morning"));
+    if(M->Flow->StoryNight()) return Fail(TEXT("NEW GAME must start Freeform without the Story mark"));
+    if(FMath::Fmod(M->Freeform->Clock(),86400.)>12*3600) return Fail(TEXT("NEW FREEFORM must still start in the morning"));
     if(M->Freeform->Lethal()!=bLethal || M->Freeform->Day()!=1 || M->Freeform->Jobs().Num()==0 || M->ModalOpen())
      return Fail(TEXT("Freeform consequences, daily work or closed-menu state is incorrect"));
     // -S47MenuPointerRelief: Freeform's rolling land from an ordinary game (S47ReliefProbe.h says what it does and when it passes).
@@ -2033,8 +2089,12 @@ namespace
      const FVector Room=S47FarmHouse::Point(2.5,2.4)+FVector(-24,0,300);M->Player->Place(Room.X,Room.Z,0);M->Player->Pitch=0;
      DreadFrom=Elapsed;Stage=440;StageAt=Elapsed;return true;
     }
+    // -S47MenuPointerPauseQuit=mouse|keys|pad (D76-MENU, Tom 16 Nov): pause -> QUIT TO TITLE -> title -> QUIT, all with one input
+    // device. The pause menu must stay open by itself (the wave shooter's wait once closed it the frame it opened).
+    // The shooter's start is asked for as the title's INVASION asks (its wait must leave the pause menu alone; QUIT TO TITLE takes it back).
+    if(!PauseQuit.IsEmpty()){FS47DevWaves::PlayNow(true);Stage=800;StageAt=Elapsed;return true;}
     if(bAlbum){GiveAlbum(M);M->UI->NotebookAt(TEXT("photos"));M->Flow->OpenNotebook();Stage=10;StageAt=Elapsed;return true;}
-    UE_LOG(LogTemp,Display,TEXT("S47: menu pointer PASS: title -> %s -> %s -> active day 1 with %d jobs"),bStory?TEXT("NEW STORY"):TEXT("NEW FREEFORM"),bLethal?TEXT("death"):TEXT("local recovery"),M->Freeform->Jobs().Num());
+    UE_LOG(LogTemp,Display,TEXT("S47: menu pointer PASS: title -> %s -> %s -> active day 1 with %d jobs"),TEXT("NEW GAME"),bLethal?TEXT("death"):TEXT("local recovery"),M->Freeform->Jobs().Num());
     FPlatformMisc::RequestExitWithStatus(false,0);
     return false;
    }
@@ -3040,10 +3100,13 @@ namespace
 
 void S47MenuPointerTest::Start(US47Main* Main)
 {
- if(!FParse::Param(FCommandLine::Get(),TEXT("S47MenuPointerTest"))) return;
+ // -S47MenuPointerPauseQuit=... alone starts its run (the merge gate passes only -S47Title and this flag; before, nothing ran and it hung)
+ FString PauseQuitFlag;
+ FParse::Value(FCommandLine::Get(),TEXT("S47MenuPointerPauseQuit="),PauseQuitFlag);
+ if(!FParse::Param(FCommandLine::Get(),TEXT("S47MenuPointerTest"))&&PauseQuitFlag.IsEmpty()) return;
  FString User;
  FParse::Value(FCommandLine::Get(),TEXT("UserDir="),User);
- if(!User.StartsWith(TEXT("/tmp/S47-menu-pointer-")) || !FParse::Param(FCommandLine::Get(),TEXT("S47Title")))
+ if(!(User.StartsWith(TEXT("/tmp/S47-menu-pointer-"))||User.StartsWith(TEXT("/tmp/s47-mergegate-"))) || !FParse::Param(FCommandLine::Get(),TEXT("S47Title")))
  {
   UE_LOG(LogTemp,Error,TEXT("S47: menu pointer FAIL: requires -S47Title and isolated /tmp/S47-menu-pointer-* UserDir"));
   FPlatformMisc::RequestExitWithStatus(false,1);
@@ -3052,8 +3115,9 @@ void S47MenuPointerTest::Start(US47Main* Main)
  const auto Run=MakeShared<FRun>();Run->Main=Main;
  Run->bLethal=FParse::Param(FCommandLine::Get(),TEXT("S47MenuPointerLethal"));
  Run->bQuit=FParse::Param(FCommandLine::Get(),TEXT("S47MenuPointerQuit"));
- Run->bStory=FParse::Param(FCommandLine::Get(),TEXT("S47MenuPointerStory"));
  Run->bFullCases=FParse::Param(FCommandLine::Get(),TEXT("S47MenuPointerFullCases"));
  Run->bAlbum=FParse::Param(FCommandLine::Get(),TEXT("S47MenuPointerAlbum"));
+ FParse::Value(FCommandLine::Get(),TEXT("S47MenuPointerPauseQuit="),Run->PauseQuit);
+ Run->bWaves=FParse::Param(FCommandLine::Get(),TEXT("S47MenuPointerWaves"));
  FTSTicker::GetCoreTicker().AddTicker(FTickerDelegate::CreateLambda([Run](float Dt){return Run->Step(Dt);}));
 }

@@ -43,6 +43,11 @@ private:
 public:
  int32 MooCount() const{return Moos;}
  FVector TestAlarmAt=FVector::ZeroVector;
+ // COW-MOO-20261116: a cow is heard to MooReach metres and no further; MooGain is the whole fall with distance (the panner's
+ // and the fade on top). A missing recording is silence: MooClip returns null and nothing is made in its place.
+ static constexpr double MooRef=8,MooReach=180;
+ static double MooGain(double Dist);
+ static TSharedPtr<class FS47AudioBuffer> MooClip(const FString& File);
 private:
  bool bBuilt=false,bOn=false,bWind=false;
  bool Build();
