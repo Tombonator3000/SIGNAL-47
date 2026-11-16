@@ -107,6 +107,7 @@ public:
  // they are seen over the dishes most evenings around nine. Empty otherwise. EveningLightsAt: the same, pure.
  FString EveningLightsLine() const;
  static FString EveningLightsAt(double Clock,int32 NightVisits,double NightDue);
+ static constexpr double EveningGap=5; // LOOP-R3A-20261116: seconds the YARD toast waits after its line first holds (not with FIRST SHIFT / 19:00)
  // PT-FEEDER-20261109 (d37: the feeder looked at, the line still open): the report on tonight's note is ticked off once the player
  // has been to the place and found something there, or found it gone over and empty (FS47FarmSite::Checked). Not while the lights
  // are still up, and not for a landing's report, which is its own.
@@ -123,6 +124,7 @@ public:
  FS47Missions* Mission() const{return Missions.Get();}
  bool OtherDramatic() const;
  TArray<TPair<FString,bool>> MissionRows() const;
+ FString MissionGives() const; // LOOP-R3A-20261116: what the first open mission row pays (FS47Missions::Gives)
  bool MissionMark(double& OutX,double& OutZ,FString& OutText) const;
  // MISSION-CIRCLE-20261116: the first bearing followed up by the mission's second fix, and the farm's circle (FS47Missions).
  bool MissionFollowed(const FString& Target,double BearingClock) const;
@@ -318,6 +320,7 @@ private:
  // The first shift was on at the last tick (Step): its end gives the scheduler an ordinary interval before its first draw.
  bool bWasFirstShift=false;
  bool bEveningTold=false; // D45-20261110: EveningLightsLine's toast said in this sitting (a Continue in the evening says it again)
+ double EveningSeenAt=-1; // LOOP-R3A-20261116: ActiveTime the line first held; its toast waits EveningGap after that (the first shift's close is up then)
  void RollTonight(int32 Day);
  bool SameScene() const;
  double OrbFleeAge=-1; // running, not saved: a Continue finds the lights where their route puts them

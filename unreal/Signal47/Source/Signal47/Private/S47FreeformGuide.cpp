@@ -26,7 +26,7 @@ namespace
 bool FS47FreeformSession::StartServiceGuide(bool bSupplyTrip)
 {
  if(!bActive||ServiceGuide==1||!Field)return false;
- if(!AtServiceDesk(M)){Feedback=TEXT("Work orders are issued at ARRAY STATUS (left-hand PC), on its MAINTENANCE tab.");Changed(Feedback);UE_LOG(LogTemp,Warning,TEXT("S47 service rejected: not at the array PC"));return false;}
+ if(!AtServiceDesk(M)){Feedback=TEXT("Work orders are issued at ARRAY (left PC), on its MAINTENANCE tab.");Changed(Feedback);UE_LOG(LogTemp,Warning,TEXT("S47 service rejected: not at ARRAY (left PC)"));return false;}
  if(!RequirePower())return false;
  if(!Field->HasArrayFault()&&!Field->TriggerServiceFault(ServiceGuide==0)){Feedback=TEXT("Service target unavailable. Restore station power and try again.");Changed(Feedback);return false;}
  GuideServiceBaseline=Field->ServiceCompletions();GuideSupplyBaseline=Field->ServiceSupplyDeliveries();
@@ -65,10 +65,10 @@ FString FS47FreeformSession::ServiceObjective()const
   case 4:return At(TEXT("S-03 CABLE JUNCTION / LOCAL BOX: SEAT THE COMPATIBLE REPLACEMENT RELAY"));
   case 5:return At(TEXT("S-03 CABLE JUNCTION / LOCAL BOX: CLOSE THE RELAY HATCH AND RUN THE MOVEMENT TEST"));
   case 6:return At(TEXT("S-03 CABLE JUNCTION / LOCAL BOX: START THE FIVE-DEGREE OUT-AND-BACK TEST"));
-  case 7:case 8:return At(TEXT("S-03 LOCAL BOX: WATCH THE AUTOMATIC OUT-AND-BACK TEST; WHEN COMPLETE, SIGN OFF THE WORK ORDER AT ARRAY STATUS (LEFT-HAND PC)"));
+  case 7:case 8:return At(TEXT("S-03 LOCAL BOX: WATCH THE AUTOMATIC OUT-AND-BACK TEST; WHEN COMPLETE, SIGN OFF THE WORK ORDER AT ARRAY (LEFT PC)"));
   // D45-20261110: the work order is signed off on the array PC's MAINTENANCE tab
-  case 9:return TEXT("ARRAY STATUS (left-hand PC) / MAINTENANCE: CHECK REMOTE IS BACK AND SIGN OFF THE WORK ORDER");
-  default:return TEXT("ARRAY STATUS (left-hand PC) / MAINTENANCE: SEE THE OPEN WORK ORDER");
+  case 9:return TEXT("ARRAY (left PC) / MAINTENANCE: CHECK REMOTE IS BACK AND SIGN OFF THE WORK ORDER");
+  default:return TEXT("ARRAY (left PC) / MAINTENANCE: SEE THE OPEN WORK ORDER");
  }
 }
 bool FS47FreeformSession::CanCompleteServiceGuide() const
@@ -85,7 +85,7 @@ bool FS47FreeformSession::CompleteServiceGuide()
  if(bGuideSupply&&Field->ServiceSupplyDeliveries()<=GuideSupplyBaseline)
  {Feedback=TEXT("This route includes a new relay or donor transported in the truck and delivered at SARO. Existing stock alone does not complete that optional route.");Changed(Feedback);return false;}
  const int32 Dish=Field->ServiceDishIndex();
- if(Dish==INDEX_NONE||!M->Web->DishRemoteAvailable(Dish)){Feedback=TEXT("REMOTE is not restored. Inspect the target antenna at ARRAY STATUS.");Changed(Feedback);return false;}
+ if(Dish==INDEX_NONE||!M->Web->DishRemoteAvailable(Dish)){Feedback=TEXT("REMOTE is not restored. Inspect the target antenna at ARRAY (left PC).");Changed(Feedback);return false;}
  const FString Provenance=bGuideSupply?TEXT("A newly purchased relay/donor parcel was carried, secured in the truck and unpacked at SARO garage receiving during this work order."):TEXT("The local-stock route was selected; no supply trip is claimed.");
  RecordEvidence(HasFinding(TEXT("service-work-order"))?FString::Printf(TEXT("service-work-order-%d-%s"),Field->ServiceCompletions(),*Field->ServiceDishId()):FString(TEXT("service-work-order")),FString::Printf(TEXT("%s planned relay service / signed at %s.\n%s\nRelay isolated and exchanged with the cover secured. The real encoder passed the five-degree outward and return test. REMOTE restored; final AZ %.2f / EL %.2f. The original service record remains in the case archive. No observing-job payment was granted for this maintenance action."),*Field->ServiceDishId(),AtServiceDesk(M)?TEXT("ARRAY STATUS"):TEXT("OPS"),*Provenance,M->Web->DishAz(Dish),M->Web->DishEl(Dish)));
  ServiceGuide=2;bGuideFocus=false;Feedback=FString::Printf(TEXT("WORK ORDER SIGNED OFF / %s is back on remote. The record is filed under RECORDS at OPS."),*Field->ServiceDishId());Changed(Feedback);return true;
@@ -98,8 +98,8 @@ void FS47FreeformSession::OpenServiceGuide()
  if(!bActive||!M||!M->UI||!RequirePower())return;
  TArray<S47Kit::FW> Rows;
  const FString Dish=Field?Field->ServiceDishId():FString(TEXT("S-03"));
- Rows.Add(S47FreeformTerminal::Paper(ServiceGuide==1?FString::Printf(TEXT("ARRAY PC / MAINTENANCE / %s WORK ORDER IN PROGRESS"),*Dish):TEXT("ARRAY PC / MAINTENANCE / WORK ORDERS")));
- Rows.Add(S47FreeformTerminal::Text(TEXT("ARRAY MAINTENANCE IS DONE AT THE ARRAY PC (LEFT-HAND), ON ITS MAINTENANCE TAB. WORK ORDERS ARE ISSUED AND SIGNED THERE. THIS IS A SUMMARY."),-1));
+ Rows.Add(S47FreeformTerminal::Paper(ServiceGuide==1?FString::Printf(TEXT("ARRAY / MAINTENANCE / %s WORK ORDER IN PROGRESS"),*Dish):TEXT("ARRAY / MAINTENANCE / WORK ORDERS")));
+ Rows.Add(S47FreeformTerminal::Text(TEXT("ARRAY MAINTENANCE IS DONE AT ARRAY (LEFT PC), ON ITS MAINTENANCE TAB. WORK ORDERS ARE ISSUED AND SIGNED THERE. THIS IS A SUMMARY."),-1));
  if(!Feedback.IsEmpty())Rows.Add(S47FreeformTerminal::Text(Feedback,1));
  if(Field&&Field->ArrayWear().bActive)
  {
@@ -116,7 +116,7 @@ void FS47FreeformSession::OpenServiceGuide()
  }
  if(ServiceGuide==1)Rows.Add(S47FreeformTerminal::Paper(FString::Printf(TEXT("OPEN WORK ORDER / %s / %s"),*Dish,*ServiceObjective())));
  else if(ServiceGuide==2)Rows.Add(S47FreeformTerminal::Paper(TEXT("PREVIOUS WORK ORDER VERIFIED / ORIGINAL RETAINED IN RECORDS")));
- if(ServiceGuide!=1&&Field&&Field->HasArrayFault())Rows.Add(S47FreeformTerminal::Text(FString::Printf(TEXT("%s needs a new relay. Its work order is issued at the array PC."),*Dish)));
- Rows.Add(S47FreeformTerminal::Button(TEXT("SHOW ON THE ARRAY PC"),[this]{StatusTab=1;Feedback=TEXT("ARRAY PC (left-hand) is set to MAINTENANCE. Work orders are issued and signed there.");Changed(Feedback);OpenServiceGuide();},true));
- OpenTerminal(3,TEXT("OPS / ARRAY PC / MAINTENANCE"),OpsShell(0,S47Kit::Col(Rows))); // D48-20261110: under OVERVIEW
+ if(ServiceGuide!=1&&Field&&Field->HasArrayFault())Rows.Add(S47FreeformTerminal::Text(FString::Printf(TEXT("%s needs a new relay. Its work order is issued at ARRAY (left PC)."),*Dish)));
+ Rows.Add(S47FreeformTerminal::Button(TEXT("SHOW ON ARRAY (LEFT PC)"),[this]{StatusTab=1;Feedback=TEXT("ARRAY (left PC) is set to MAINTENANCE. Work orders are issued and signed there.");Changed(Feedback);OpenServiceGuide();},true));
+ OpenTerminal(3,TEXT("ARRAY (left PC) / MAINTENANCE"),OpsShell(0,S47Kit::Col(Rows))); // D48-20261110: under OVERVIEW
 }

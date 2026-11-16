@@ -473,13 +473,13 @@ bool FS47FreeformSession::FieldEvidenceSelfTest(TArray<FString>& Lines)
   Check(bNone&&bRead&&Row==FString::Printf(TEXT("Ward's reply due 08:00: $%d"),WardPay)&&S.WardDueRow().IsEmpty(),TEXT("LOOP-R1: NOW says when Dr. Ward's reply on a jar is due and what it pays, until it comes"));
   S.Stop();
  }
- { // LOOP-R1-20261116: the first shift holds the night only until 19:00; NOW says so from 18:00
-  FS47FreeformSession S(nullptr);S.Begin(nullptr);S.Tutorial=2;S.WorldClock=17*3600.;
+ { // LOOP-R1-20261116: the first shift holds the night only until 19:00; NOW says so from 16:00 (LOOP-R3A-20261116, was 18:00)
+  FS47FreeformSession S(nullptr);S.Begin(nullptr);S.Tutorial=2;S.WorldClock=15*3600.;
   const bool bQuiet=S.FirstShiftRow().IsEmpty()&&!S.StepFirstShiftDeadline();
-  S.WorldClock=18*3600.+60;const bool bSaid=S.FirstShiftRow()==FirstShiftRowText()&&S.Tasks().ContainsByPredicate([](const FS47Task& T){return T.Text==FirstShiftRowText();});
+  S.WorldClock=16*3600.+60;const bool bSaid=S.FirstShiftRow()==FirstShiftRowText()&&FString(FirstShiftRowText()).Contains(TEXT("by 19:00"))&&S.Tasks().ContainsByPredicate([](const FS47Task& T){return T.Text==FirstShiftRowText();});
   const bool bHeld=!S.StepFirstShiftDeadline()&&S.InTutorial();
   S.WorldClock=19*3600.;const bool bClosed=S.StepFirstShiftDeadline()&&!S.InTutorial()&&S.HasFinding(TEXT("first-shift"))&&S.FirstShiftRow().IsEmpty()&&!S.StepFirstShiftDeadline();
-  Check(bQuiet&&bSaid&&bHeld&&bClosed,TEXT("LOOP-R1: NOW says the first shift holds tonight's work from 18:00, and at 19:00 it is closed as it stands"));
+  Check(bQuiet&&bSaid&&bHeld&&bClosed,TEXT("LOOP-R1: NOW says the first shift holds tonight's work from 16:00 (by 19:00), and at 19:00 it is closed as it stands"));
   S.Stop();
  }
  { // samples: the ground of a source that happened, once a kind; blood after the taking; the bench, Dr. Ward and her pay

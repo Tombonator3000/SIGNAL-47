@@ -216,7 +216,7 @@ TArray<FString> FS47FreeformSession::TerminalLines(int32 Screen)const
   // To be seen from across the room: it is only ever on the glass when it is wrong.
   if(Aftermath&&Aftermath->PcStuck())L.Insert(FString::Printf(TEXT("SYSTEM CLOCK %s"),*FS47FreeformCases::Clock(FMath::Fmod(Aftermath->PcShown(),86400.))),1);
   for(const auto& W:Work)if(W.Stage!=EJobStage::Filed&&L.Num()<6)L.Add(W.Id+FString::Printf(TEXT(" / SRC%d %s"),W.Source,W.Stage==EJobStage::Filed?TEXT("FILED"):TEXT("OPEN")));
-  L.Add(ServiceGuide==1?TEXT("WORK ORDER OPEN / ARRAY PC"):TEXT("MAINTENANCE / AT ARRAY PC"));L.Add(PrintLine.IsEmpty()?FString(TEXT("ORIGINALS / RECORDS")):PrintLine); // D45-20261110: work orders are issued and signed there
+  L.Add(ServiceGuide==1?TEXT("WORK ORDER OPEN / ARRAY (LEFT PC)"):TEXT("MAINTENANCE / AT ARRAY (LEFT PC)"));L.Add(PrintLine.IsEmpty()?FString(TEXT("ORIGINALS / RECORDS")):PrintLine); // D45-20261110: work orders are issued and signed there
  }
  if(Screen>=0&&Screen<=2)L.Add(FString::Printf(TEXT("ARRAY %d/27 / RATE %.0f%% / %s"),AvailableDishCount(),100*ArrayMeasurementRate(),AvailableDishCount()<(Field&&Field->ArrayWear().bActive?FS47ArrayWear::MinDishes:24)?TEXT("BLOCKED - REPAIR"):AvailableDishCount()<27?(Field&&Field->ArrayWear().DownCount()>0?TEXT("WORN"):TEXT("DEGRADED")):TEXT("FULL")));
  if(const FString NextLine=TerminalNextLine(Objective(),Screen);!NextLine.IsEmpty())L.Insert(NextLine,1);
@@ -236,10 +236,10 @@ FString FS47FreeformSession::TerminalNextLine(const FString& Text,int32 Screen)
  FString Where=(Cut==INDEX_NONE?From:From.Left(Cut)).ToUpper();
  Where.RemoveFromEnd(TEXT("."));
  if(Where.IsEmpty()||Where.StartsWith(TEXT("PAUSE MENU")))return FString();
- if(Where.StartsWith(TEXT("ARRAY "))&&Where.Contains(TEXT("BLOCKED")))Where=TEXT("ARRAY STATUS (LEFT-HAND PC)");
+ if(Where.StartsWith(TEXT("ARRAY "))&&Where.Contains(TEXT("BLOCKED")))Where=TEXT("ARRAY (LEFT PC)");
  else if(Where.StartsWith(TEXT("EVENING OBSERVATION / ")))Where=Where.RightChop(22);
  else if(Where.StartsWith(TEXT("NIGHT WATCH / ")))Where=Where.RightChop(14); // LOOP-NIGHT-WATCH-20261113
- static const TCHAR* const Own[4]={TEXT("ARRAY STATUS"),TEXT("RECEIVER (CENTRE PC)"),TEXT("TRACKING (RIGHT-HAND PC)"),TEXT("OPS")};
+ static const TCHAR* const Own[4]={TEXT("ARRAY"),TEXT("RECEIVER (CENTRE PC)"),TEXT("TRACKING (RIGHT PC)"),TEXT("OPS")};
  if(Screen>=0&&Screen<4&&Where.StartsWith(Own[Screen]))return TEXT("NEXT / USE THIS PC");
  while(Where.Len()>MaxWhere)
  {
@@ -274,7 +274,7 @@ FS47Doc FS47FreeformSession::SopCard()
  FS47Doc D;D.Id=TEXT("freeform-ops-sop");D.Title=TEXT("SOP card: the OPS terminal");D.Kind=TEXT("typed");D.Stamp=TEXT("SARO / SOP 4");
  D.Page=TEXT("SARO / STANDING OPERATING PROCEDURE\nOPS TERMINAL (TERM 1)\n\n")
   TEXT("1. 08:00 each morning the system issues three observing jobs for that evening. The third is a choice of two sources.\n")
-  TEXT("2. DAILY WORK: select the job. TRACKING (right-hand PC) points the array, RECEIVER (centre PC) finds the source on its sky chart (ACQUIRE), tunes (TUNE) and records, the PRINTER gives the original. Register the result here; file its packet in the binder in the records room.\n") // RX-ACQUIRE-SKY-20261113
+  TEXT("2. DAILY WORK: select the job. TRACKING (right PC) points the array, RECEIVER (centre PC) finds the source on its sky chart (ACQUIRE), tunes (TUNE) and records, the PRINTER gives the original. Register the result here; file its packet in the binder in the records room.\n") // RX-ACQUIRE-SKY-20261113
   TEXT("3. Finish a recording or a control before you switch jobs. Unfinished jobs keep. They pay in full on their day and the next, then less.\n")
   TEXT("4. EARLIER WORK shows what is done and what is carried over. RECORDS keeps originals, field findings, service and closed cases. Read only.\n")
   TEXT("5. An unusual original is never registered on its own. Retain it on the receiver's RECORD tab with its 8-second station reference, compare the two at the reel deck (wall table), mark the extra ticks and RETAIN; the NEXT line gives each step. Registered, it opens a case on CASE BOARD; if the packet's last page is an OFF-BEAM BEARING, its circle is on your map. Payment follows the filing in the records-room binder.\n") // D45-20261110, RX-ANOMALY-FLOW-20261113
