@@ -105,6 +105,7 @@ S47J::FObj FS47FieldPay::Save() const
   WeekRows.Add(MakeShared<FJsonValueObject>(R));
  }
  O->SetArrayField(TEXT("weeks"),WeekRows);
+ if(!Firsts.IsEmpty())S47J::Set(O,TEXT("first"),Firsts); // LOOP-R2A-20261116 (optional)
  return O;
 }
 void FS47FieldPay::Load(const S47J::FObj& Saved)
@@ -137,6 +138,7 @@ void FS47FieldPay::Load(const S47J::FObj& Saved)
    if(!Id.IsEmpty()&&Id.Len()<=MaxType&&Pair.Value.IsValid()&&Pair.Value->TryGetNumber(N)&&FMath::IsFinite(N)&&N>=1&&N<=1e6)W.Used.Add(Id,int32(N));
   }
  }
+ for(const FString& K:S47J::Strs(Saved,TEXT("first")))NoteFirst(K); // LOOP-R2A-20261116: absent in an older save
 }
 bool FS47FieldPay::SelfTest(TArray<FString>& Lines)
 {

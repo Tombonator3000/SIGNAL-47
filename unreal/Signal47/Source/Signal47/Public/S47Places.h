@@ -89,7 +89,24 @@ public:
  struct FBearing{int32 Day=0;double Az=0,Spread=0;FString Target;double Clock=-1,Until=-1;bool bCar=false;double FromX=0,FromZ=0;
   bool bTo=false;double ToX=0,ToZ=0;bool bRing=false;double RingX=0,RingZ=0,RingR=0;bool bVisited=false;
   // FIELD-SOURCES-20261114 trinn 1: the field source the slip points at (what is out there tonight), saved as "src"; empty for others.
-  FString SourceId;};
+  FString SourceId;
+  // LOOP-R2-NOTE-20261116: a circle pencilled from a paper, not printed by the array (NoteCircle): NoteFile, April's file's last line;
+  // NoteSide, the side log on a night of the station's own cable. Saved as "why"; empty for every slip (an older save has none).
+  FString Why;};
+ // LOOP-R2-NOTE-20261116 (critic, round 2: «SaroKnows skal sende spilleren UT», «Equipment-netter trenger feltmål»): a circle toward
+ // Target (road-local ToX, ToZ) from SARO that takes none of the night's pointing-out (never MayPointOut, LastFixDay or the printer's
+ // slip): on the map as any slip's circle, on NOW (SlipRows, its own words) until it has been stood in or LiveFor seconds have gone.
+ // Spread: the give or take (the circle is RingFor of it). Once a Why a day (HasNote). True when it was pencilled.
+ static constexpr const TCHAR* NoteFile=TEXT("file");
+ static constexpr const TCHAR* NoteSide=TEXT("side");
+ bool NoteCircle(const FString& Why,const FString& Target,double ToX,double ToZ,double Clock,int32 Day,double Spread,double LiveFor);
+ bool HasNote(const FString& Why,int32 Day=-1) const;
+ // Its NOW row, in plain words (pure).
+ static FString NoteRow(const FBearing& B);
+ // LOOP-R2-NOTE-20261116: the place the side log points at on Night: tonight's lead when it is at one of the land's places (LeadPlace,
+ // from FS47Happenings), else where tomorrow's daylight trace will be, else a place nobody has looked at, never the motel, the old
+ // house, the cairn or Saucer Rock. Pure but In (the unknown place).
+ static FString SidePlace(const FS47Places* In,int32 Seed,int32 Night,const FString& LeadPlace);
  const TArray<FBearing>& Bearings() const{return Fixes;}
  // PLAYTEST-20261115: a circle this wide or wider (no branch mended, or one), searched this many seconds with the player never this
  // near its place, gets the one thought (StepSlips).
