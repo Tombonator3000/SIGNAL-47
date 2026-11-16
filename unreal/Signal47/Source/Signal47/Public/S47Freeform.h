@@ -943,6 +943,38 @@ public:
  // LOOP-R1-20261116: what of the last pay went to the requisition and the weekly sheet first (not saved), and the toast's words.
  int32 LastHeld=0;
  static FString HeldLine(int32 Amount,int32 Held);
+ // ---- LOOP-R2A-20261116 (Tom: «iterer gameplay-loopen til AAA»; S47FreeformRewards.cpp) ----
+ // Field money that matters: the first of each kind of source delivered (FirstKindKey: "landing", "carcass", "rv", "jar", "logger")
+ // pays FirstKindPay once in a game outside the week's $35 allowance (FieldPay.HasFirst, saved with "fieldPay"); the full Alderete
+ // report pays AldereteReportPay outside it too. EarnOutside: money outside the allowance (a toast says so).
+ static constexpr int32 FirstKindPay=15,AldereteReportPay=25;
+ static FString FirstKindKey(const FString& SourceKind,const FString& Type);
+ static FString FirstKindTitle(const FString& Key);
+ FString FirstKindOf(const FString& Ref,const FString& Type) const;
+ int32 PayFirstKind(const FString& Ref,const FString& Type);
+ int32 FirstKindsPaid() const{return FieldPay.FirstsPaid().Num()*FirstKindPay;}
+ int32 EarnOutside(int32 Amount,const TCHAR* Kind);
+ // The pay toast's tail for field money: "Allowance $27 of $35 left this week."
+ FString AllowanceLine() const;
+ // What the night paid, by kind (not saved: a Continue starts the night's count again), and the morning sheet at 08:00 that sums it
+ // up in the notebook ("morning-sheet-<night>") and a toast. Pay counts what Earn took in; Held what of it went to credit first.
+ enum class EPayAs:uint8{Desk,Field,Ward,Outside};
+ struct FNightPay{int32 Night=0,Desk=0,Field=0,Ward=0,Outside=0,Held=0;int32 Total() const{return Desk+Field+Ward+Outside;}};
+ FNightPay NightPay;EPayAs PayAs=EPayAs::Desk;double PaySoundAt=-1e9;
+ static FString MorningSheetText(const FNightPay& P);
+ bool StepMorningSheet();
+ void PaySound();
+ // The catalog opened by what was done: offers open now that were not (KitWaits), each said once with a toast, a notebook line and a
+ // row in the mailbox. Saved as "kitOpen" (optional; an older save takes what is open as known, without a word).
+ TSet<FString> KitOpened;bool bKitOpenedKnown=false;double KitOpenLook=0;
+ static bool KitOpenedByField(const FString& Id);
+ static FString NewOnCatalogLine(const FString& Title,int32 Price,bool bField);
+ int32 StepKitOpenings();
+ // NOW's first row: tonight's one goal (the mission, the burst, the slip, Ward's reply, in that order), where, how far, what it gives.
+ FString TonightRow() const;
+ FString FieldOpensNext() const;
+ void StepRewards(double Dt);
+ static bool RewardsSelfTest(TArray<FString>& Lines);
  // LOOP-R1-20261116: the first shift may not hold the first night: NOW says so from 18:00, and at 19:00 Ward's office closes it as
  // it stands (its job stays on the list as ordinary work). True when it was closed now.
  static constexpr double FirstShiftWarnHour=18,FirstShiftEndHour=19;

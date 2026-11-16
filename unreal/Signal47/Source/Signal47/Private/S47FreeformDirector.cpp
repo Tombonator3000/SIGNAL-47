@@ -1913,6 +1913,14 @@ FString FS47FreeformDirector::StrangeGroupOf(const FString& K)
  if(K==TEXT("bigmark_column")||K==TEXT("bigmark_fall")||K==TEXT("bigmark_rise"))return TEXT("bigmark");
  return FString();
 }
+bool FS47FreeformDirector::FigureClaim(const FString& ClaimId)
+{
+ // LOOP-R2A-20261116: a claim on a figure (a body, a shape on foot), not on lights, marks or the cattle
+ if(!ClaimId.StartsWith(TEXT("strange.")))return false;
+ FString G=ClaimId.Mid(8);int32 Dot=INDEX_NONE;if(G.FindChar('.',Dot))G.LeftInline(Dot);
+ for(const TCHAR* F:{TEXT("shade"),TEXT("shadow"),TEXT("tallfigure"),TEXT("crawler"),TEXT("nordic"),TEXT("cosmic"),TEXT("roswell"),TEXT("pale"),TEXT("tall")})if(G==F)return true;
+ return false;
+}
 int32 FS47FreeformDirector::StrangeBase(const FString& G)
 {
  static const TPair<const TCHAR*,int32> Table[]={
@@ -2260,7 +2268,7 @@ bool FS47FreeformDirector::RegisterPhotoClaim(const FString& Id)
  // M7 (Tom, 9 November): the documentation credit is field-work money: inside the week's cap (FS47FreeformSession::EarnSide)
  // Trinn 3: at a field source, once a source for photographs (EarnFieldFor), at the group's flat rate
  FS47FreeformSession::EFieldPay Why=FS47FreeformSession::EFieldPay::Paid;
- C->Reward=ClaimReward(*C);C->bPaid=true;const int32 Credit=M->Freeform->EarnFieldFor(C->Reward+(M->Freeform->HasKit(TEXT("film"))?5:0),TEXT("photo credit"),C->SourceId,TEXT("photo"),&Why);
+ C->Reward=ClaimReward(*C);C->bPaid=true;const int32 Credit=M->Freeform->EarnFieldFor(C->Reward+(M->Freeform->HasKit(TEXT("film"))?5:0)+(Shot->bFlash&&FigureClaim(C->Id)?S47CameraKit::FlashFigurePay:0),TEXT("photo credit"),C->SourceId,TEXT("photo"),&Why);
  const bool bBefore=Why==FS47FreeformSession::EFieldPay::Before; // review (trinn 3): paid before for this place and night, not the cap
  FS47Witness::PayPhoto(M,*Shot); // N1110 PHOTO-03: a statement of the same place, backed by this photograph, pays a small bonus once
  M->Freeform->RecordEvidence(TEXT("photo-registration.")+C->Id,FString::Printf(TEXT("OPS FIELD PHOTOGRAPH RECEIPT\nIncident: %s\nRetained original: %s\nField allowance: $%d%s.\nThe subject is in frame and visible. %s"),*C->Title,*C->PhotoId,Credit,

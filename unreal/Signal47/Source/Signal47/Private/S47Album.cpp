@@ -178,6 +178,7 @@ FS47AlbumShot FS47Album::Expose()
 	FS47AlbumShot Shot;
 	Shot.Id = FString::Printf(TEXT("free%d@%d"), N + 1, int32(FMath::FloorToDouble(Clock + 0.5)));
 	Shot.Url = Url; Shot.Clock = Clock; Shot.Place = Place;
+	Shot.bFlash = O.bFlash && Snap.bRendered; // LOOP-R2A-20261116
 	if (Snap.Neg.Num()) Shot.Neg = S47Image::ToDataUrl(Snap.Neg, Snap.NegW, Snap.NegH, true, 64);
  if(Snap.bRendered&&Pose.Valid())Shot.Pose=Pose;
 	Shot.LabStage = D.RequiresLab && D.RequiresLab() ? 0 : -1;
@@ -344,7 +345,7 @@ void FS47Album::Restore(const S47J::FObj& V)
 			if (!Sv.IsValid() || !Sv->TryGetObject(O) || !O) continue;
 			FS47AlbumShot S;
 			S.Id = S47J::Str(*O, TEXT("id")); S.Url = S47J::Str(*O, TEXT("url")); S.Clock = S47J::Num(*O, TEXT("clock"));
-			S.Place = S47J::Str(*O, TEXT("place")); S.Text = S47J::Str(*O, TEXT("text")); S.bOdd = S47J::Bool(*O, TEXT("odd"));
+			S.Place = S47J::Str(*O, TEXT("place")); S.Text = S47J::Str(*O, TEXT("text")); S.bOdd = S47J::Bool(*O, TEXT("odd")); S.bFlash = S47J::Bool(*O, TEXT("flash"));
 			S.bUnavailable = S47J::Bool(*O, TEXT("unavailable"));
 			S.Neg = S47J::Str(*O, TEXT("neg")); S.Enlarged = S47J::Str(*O, TEXT("enlarged")).Left(64);
 			if (!S.Neg.StartsWith(TEXT("data:image/"))) S.Neg.Empty();
@@ -384,6 +385,7 @@ S47J::FObj FS47Album::SaveData() const
    const auto& P=S.Pose.GetValue();auto V=S47J::New();S47J::Set(V,TEXT("scene"),P.Scene);S47J::Set(V,TEXT("eye"),TArray<double>{P.Eye.X,P.Eye.Y,P.Eye.Z});S47J::Set(V,TEXT("forward"),TArray<double>{P.Forward.X,P.Forward.Y,P.Forward.Z});S47J::Set(V,TEXT("fov"),P.Fov);S47J::Set(J,TEXT("shutterPose"),V);
   }
 		if (S.bOdd) S47J::Set(J, TEXT("odd"), true);
+		if (S.bFlash) S47J::Set(J, TEXT("flash"), true); // LOOP-R2A-20261116 (optional)
 		if (S.bUnavailable) S47J::Set(J, TEXT("unavailable"), true);
 		if (!S.Neg.IsEmpty()) S47J::Set(J, TEXT("neg"), S.Neg);
 		if (!S.Enlarged.IsEmpty()) S47J::Set(J, TEXT("enlarged"), S.Enlarged);

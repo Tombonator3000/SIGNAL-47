@@ -84,6 +84,8 @@ S47J::FObj FS47SaroKnows::SaveState(const FState& St)
  S47J::Set(O,TEXT("fired"),F);S47J::Set(O,TEXT("met"),Mt);
  if(St.AdIssue>0)S47J::Set(O,TEXT("ad"),St.AdIssue);
  if(St.WardNight>0)S47J::Set(O,TEXT("wardNight"),St.WardNight);
+ if(St.Check>0){S47J::Set(O,TEXT("check"),St.Check);S47J::Set(O,TEXT("checkDay"),St.CheckDay);} // LOOP-R2A-20261116 (optional)
+ if(St.CheckAd>0)S47J::Set(O,TEXT("checkAd"),St.CheckAd);
  return O;
 }
 FS47SaroKnows::FState FS47SaroKnows::LoadState(const S47J::FObj& O)
@@ -106,6 +108,8 @@ FS47SaroKnows::FState FS47SaroKnows::LoadState(const S47J::FObj& O)
  for(auto It=St.Met.CreateIterator();It;++It)if(!St.Fired.Contains(It->Key))It.RemoveCurrent();
  St.AdIssue=FMath::Clamp(S47J::Int(O,TEXT("ad")),0,1000);
  St.WardNight=FMath::Clamp(S47J::Int(O,TEXT("wardNight")),0,36500);
+ St.Check=St.Met.Contains(IdOf(EClue::Payment))?FMath::Clamp(S47J::Int(O,TEXT("check")),0,3):0; // LOOP-R2A-20261116: absent = not decided
+ St.CheckDay=FMath::Clamp(S47J::Int(O,TEXT("checkDay")),0,36500);St.CheckAd=FMath::Clamp(S47J::Int(O,TEXT("checkAd")),0,1000);
  return St;
 }
 
@@ -158,7 +162,33 @@ void FS47SaroKnows::Step(double Dt)
  if(Fired(S,EClue::Payment)&&!Met(S,EClue::Payment)&&OutOfBox(CheckPiece))Meet(EClue::Payment,In.Day);
  // At most one new trace a day comes by itself, so they spread over the nights.
  for(const auto& P:S.Fired)if(P.Value==In.Day&&P.Key!=IdOf(EClue::Number)&&P.Key!=IdOf(EClue::Redacted)&&P.Key!=IdOf(EClue::Codeword))return;
+ // LOOP-R2A-20261116: a cashed check is seen where it went: two days on, Meridian's telex says it was presented
+ if(S.Check==1&&In.Day>=S.CheckDay+PresentedAfter&&F.QueueTelex(TEXT("telex-saro-presented"),TEXT("Telex: MERIDIAN / ROUTING 7"),TEXT("MERIDIAN / ROUTING 7"),PresentedText(DateOf(S.CheckDay))))
+ {S.Check=3;UE_LOG(LogS47SaroKnows,Display,TEXT("S47: saro knows: Meridian has the cashed check"));M->RequestAutosave();}
  for(const EClue C:{EClue::Meridian,EClue::Contract,EClue::WardAhead,EClue::NoCar,EClue::Payment})if(Due(C,S,In)){Deliver(C,In);break;}
+}
+bool FS47SaroKnows::CashCheck()
+{
+ if(!CheckUndecided()||!M||!M->Freeform)return false;
+ S.Check=1;S.CheckDay=Today();
+ M->Freeform->Earn(CheckDollars);
+ M->Freeform->RecordEvidence(TEXT("saro-check-cashed"),FString(CashedLine()));
+ if(M->UI)M->UI->Toast(CashedLine(),6);
+ UE_LOG(LogS47SaroKnows,Display,TEXT("S47: saro knows: the Account 7 check cashed, day %d"),S.CheckDay);
+ M->RequestAutosave();return true;
+}
+bool FS47SaroKnows::KeepCheck()
+{
+ if(!CheckUndecided()||!M||!M->Freeform)return false;
+ S.Check=2;S.CheckDay=Today();
+ M->Freeform->RecordEvidence(TEXT("saro-check-kept"),FString(KeptLine()));
+ if(M->UI)M->UI->Toast(KeptLine(),6);
+ UE_LOG(LogS47SaroKnows,Display,TEXT("S47: saro knows: the Account 7 check kept as evidence, day %d"),S.CheckDay);
+ M->RequestAutosave();return true;
+}
+FString FS47SaroKnows::PresentedText(const FString& Date)
+{
+ return FString::Printf(TEXT("ZCZC MRD 0688\nTO   SARO CALICHE / NIGHT DESK\nFM   MERIDIAN / ROUTING 7\n\nLOMA TRUST NO. 0002 PRESENTED %s.\nPAYEE NIGHT OPERATOR SARO. ENDORSEMENT ON FILE.\nACCOUNT 7 NOTES THE ACCEPTANCE.\n\nROUTING 7 ENDS\nNNNN"),*Date);
 }
 void FS47SaroKnows::Deliver(EClue C,const FIn& In)
 {
@@ -178,7 +208,7 @@ void FS47SaroKnows::Deliver(EClue C,const FIn& In)
    if(!F.Mail||!F.Mail->Live())return;
    FS47Mail::FPiece P;P.Kind=TEXT("letter");
    if(C==EClue::Contract){P.Id=ContractPiece;P.Ref=TEXT("A carbon copy, no covering letter");P.Text=ContractText();}
-   else{P.Id=CheckPiece;P.Ref=TEXT("An envelope from a bank in Albuquerque");P.Text=CheckText();P.Goods.Add(TEXT("dollars"),CheckDollars);}
+   else{P.Id=CheckPiece;P.Ref=TEXT("An envelope from a bank in Albuquerque");P.Text=CheckText();} // LOOP-R2A-20261116: not cashed by itself any more: a choice (CashCheck, KeepCheck)
    bOut=F.Mail->Post(P);
    break;
   }
@@ -237,12 +267,14 @@ void FS47SaroKnows::OpenFolder()
 void FS47SaroKnows::LedgerPrinted(int32 No)
 {
  FIn In;
+ if(bLive&&No>=1&&S.Check==2&&S.CheckAd==0){S.CheckAd=No;UE_LOG(LogS47SaroKnows,Display,TEXT("S47: saro knows: the kept check's notice in the Ledger, issue %d"),No);} // LOOP-R2A-20261116
  if(!bLive||No<1||!Gather(In)||!Due(EClue::Codeword,S,In))return;
  S.AdIssue=No;S.Fired.Add(IdOf(EClue::Codeword),In.Day);
  UE_LOG(LogS47SaroKnows,Display,TEXT("S47: saro knows: codeword in the Ledger, issue %d"),No);
 }
 void FS47SaroKnows::Classified(S47Ledger::FIssue& Issue) const
 {
+ if(S.CheckAd>0&&Issue.No==S.CheckAd){S47Ledger::FNote K;K.Head=CheckAdHead();K.Body=CheckAdBody();Issue.Letters.Add(K);} // LOOP-R2A-20261116
  if(S.AdIssue<1||Issue.No!=S.AdIssue)return;
  S47Ledger::FNote N;N.Head=AdHead();N.Body=AdBody();
  Issue.Letters.Add(N);
@@ -286,7 +318,7 @@ FString FS47SaroKnows::AheadText(const FString& Date)
 FString FS47SaroKnows::CheckText()
 {
  return TEXT("LOMA TRUST COMPANY, ALBUQUERQUE\nCASHIER'S CHECK NO. 0002\n\nPAY TO: NIGHT OPERATOR, SARO\nFORTY AND NO/100 DOLLARS ($40.00)\nREMITTER: ACCOUNT 7 (ROUTING)\nMEMO: SERVICES, NIGHT FILE\n\n")
-  TEXT("A slip clipped to it, typed: \"No. 0001 to this payee was never presented. It has been voided.\"\n\nNo letter. The check goes into the station's cash.");
+  TEXT("A slip clipped to it, typed: \"No. 0001 to this payee was never presented. It has been voided.\"\n\nNo letter. Cashed, it is forty dollars. Kept, it is a record of who paid.");
 }
 const TCHAR* FS47SaroKnows::ThreadTitle(EClue C)
 {
@@ -321,7 +353,7 @@ FString FS47SaroKnows::ThreadText(EClue C,bool bNight)
 }
 TArray<FString> FS47SaroKnows::AllText()
 {
- TArray<FString> Out={MeridianText(TEXT("MONDAY, APRIL 28, 1986")),ContractText(),CallText(true,false),CallText(false,false),CallText(true,true),FolderText(),AheadText(TEXT("MONDAY, APRIL 28, 1986")),CheckText(),AdHead(),AdBody()};
+ TArray<FString> Out={MeridianText(TEXT("MONDAY, APRIL 28, 1986")),ContractText(),CallText(true,false),CallText(false,false),CallText(true,true),FolderText(),AheadText(TEXT("MONDAY, APRIL 28, 1986")),CheckText(),AdHead(),AdBody(),PresentedText(TEXT("MONDAY, APRIL 28, 1986")),CheckAdHead(),CheckAdBody(),CashedLine(),KeptLine()};
  for(int32 I=0;I<S47SaroKnowsLocal::NClue;++I){Out.Add(ThreadTitle(EClue(I)));Out.Add(ThreadText(EClue(I),true));Out.Add(ThreadText(EClue(I),false));}
  return Out;
 }
@@ -401,6 +433,12 @@ bool FS47SaroKnows::SelfTest(TArray<FString>& Lines)
   // And the loaded state does not bring a trace back.
   FIn In;In.Day=5;In.Filed=3;In.bWardHours=true;In.UnsentDay=3;
   Check(!Due(EClue::Meridian,B,In)&&!Due(EClue::Contract,B,In),TEXT("after loading, what had come does not come again"));
+  // LOOP-R2A-20261116: the check's choice survives a Continue; a save without it (or without the check in hand) has none
+  FState C;C.Fired.Add(TEXT("payment"),6);C.Met.Add(TEXT("payment"),6);C.Check=2;C.CheckDay=6;C.CheckAd=3;
+  const FState D=LoadState(S47J::Read(S47J::Write(SaveState(C))));
+  FState E=C;E.Met.Reset();const FState G=LoadState(S47J::Read(S47J::Write(SaveState(E))));
+  Check(D.Check==2&&D.CheckDay==6&&D.CheckAd==3&&G.Check==0&&Old.Check==0&&!SaveState(A)->HasField(TEXT("check"))&&FString(CheckText()).Contains(TEXT("Kept, it is a record"))&&PresentedText(TEXT("X")).Contains(TEXT("NO. 0002 PRESENTED X")),
+   TEXT("LOOP-R2A: the $40 check is a choice (cashed, or kept as evidence); the choice and the Ledger issue of its notice survive a Continue"));
  }
  // The words: Freeform's spoiler limits, the post's words, no name for the operator before, no conclusion.
  {

@@ -180,7 +180,10 @@ bool S47CameraKit::ToggleFlash(US47Main* M)
 	if (M->Audio) M->Audio->Sfx(TEXT("click"), FS47Sound{ .Gain = .4f, .Rate = F->bFlashOn ? 1.5f : 1.1f });
 	// charging: the thin rising whine of a 1986 flash unit
 	if (F->bFlashOn && M->Audio) M->Audio->Beep(3400.f, .5f, .015f, 0.f, TEXT("sine"));
-	if (M->UI) M->UI->Toast(F->bFlashOn ? FString(TEXT("Flash armed. It will light the frame, and anything out there will see it.")) : FString(TEXT("Flash off.")), 3.f);
+	// LOOP-R2A-20261116: the first time it is armed it says how far the light carries (once in a game: DiscoveredSaid "flash")
+	const bool bFirst = F->bFlashOn && !M->Freeform->DiscoveredSaid.Contains(TEXT("flash"));
+	if (bFirst) M->Freeform->DiscoveredSaid.Add(TEXT("flash"));
+	if (M->UI) M->UI->Toast(bFirst ? FString(FirstArmLine()) : F->bFlashOn ? FString(TEXT("Flash armed. It will light the frame, and anything out there will see it.")) : FString(TEXT("Flash off.")), bFirst ? 6.f : 3.f);
 	UE_LOG(LogS47CameraKit, Display, TEXT("S47: camera flash %s"), F->bFlashOn ? TEXT("armed") : TEXT("off"));
 	M->RequestAutosave();
 	return true;

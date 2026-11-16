@@ -1188,6 +1188,13 @@ void FS47Mail::OpenBox()
  for(const FOut& Sent:Outbound)Panel.Add(S47Kit::Small(Sent.What+TEXT(", in the box for the carrier, the flag up.")));
  if(M->Freeform->Balloon&&M->Freeform->Balloon->Carried())
   Panel.Add(S47Kit::Button(TEXT("Leave the balloon's instrument box for the carrier / postage paid, a finder's fee comes back"),[this,Guard]{if(Guard.IsValid()&&M&&M->Freeform&&M->Freeform->Balloon){M->Freeform->Balloon->Mail();OpenBox();}},true));
+ // LOOP-R2A-20261116: the Account 7 check in hand: cash it with the next money order, or keep it with the night file (FS47SaroKnows)
+ if(M->Freeform->SaroKnows&&M->Freeform->SaroKnows->CheckUndecided())
+ {
+  Panel.Add(S47Kit::Small(TEXT("The Account 7 check for $40 is still in its envelope, not endorsed.")));
+  Panel.Add(S47Kit::Button(TEXT("Endorse the check and send it in with the carrier / $40"),[this,Guard]{if(Guard.IsValid()&&M&&M->Freeform&&M->Freeform->SaroKnows&&M->Freeform->SaroKnows->CashCheck())OpenBox();}));
+  Panel.Add(S47Kit::Button(TEXT("Keep the check with the night file / uncashed"),[this,Guard]{if(Guard.IsValid()&&M&&M->Freeform&&M->Freeform->SaroKnows&&M->Freeform->SaroKnows->KeepCheck())OpenBox();}));
+ }
  if(bCatalog&&!Unread.Contains(TEXT("catalog")))Panel.Add(S47Kit::Button(TEXT("The Western Surplus catalog / order by mail"),[this,Guard]{if(Guard.IsValid())OpenCatalog();}));
  // Papers kept from before, to read again: the newest few.
  {

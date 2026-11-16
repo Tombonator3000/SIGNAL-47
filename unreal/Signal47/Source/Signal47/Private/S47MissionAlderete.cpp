@@ -128,8 +128,9 @@ namespace S47MAld
   // LOOP-R1-20261116 (Tom: «gameplay loop er viktigst»): the mission opens with words, the log's follow-up says what the field pays.
   const TCHAR* Opens=TEXT("SARO LOG / Three short pulses off the main beam, toward the Baca windmill. A fix there would say where they point. Marked on your map.");
   const TCHAR* DaleOpens=TEXT("Something on the log out toward the Baca windmill. Three short ones. Go have a listen out there if you want it, there's pay in it.");
-  constexpr int32 MillPay=10;
+  constexpr int32 MillPay=15; // LOOP-R2A-20261116: 10 to 15
   FString NoCredit(){return FString::Printf(TEXT("No field credit. The windmill pays $%d."),MillPay);}
+  FString ReportPaid(int32 Paid){return FString::Printf(TEXT("Dr. Ward's office pays $%d for the full field report, outside the field allowance."),Paid);}
   // The log's follow-up: on the night it opened not before 02:00 (so that staying home does not beat the drive), later nights from 21:00.
   constexpr double LogFirstNight=26,LogLater=21;
   double LogFrom(int32 Night,int32 OpenNight){return Night<=FMath::Max(1,OpenNight)?LogFirstNight:LogLater;}
@@ -495,6 +496,8 @@ void FS47Missions::Report()
  {
   const bool bCredit=St.Credit(ClaimId());
   Record(TEXT("alderete-report"),Text);St.Phase=TEXT("done");Toast(S47MAld::Say::FiledFull,7);
+  // LOOP-R2A-20261116: the full report pays once, outside the field allowance (saved as the mission's var "reportPaid")
+  if(St.Var(TEXT("reportPaid"))<=0){St.Vars.Add(TEXT("reportPaid"),1);const int32 Paid=M->Freeform->EarnOutside(FS47FreeformSession::AldereteReportPay,TEXT("Alderete report"));Toast(S47MAld::Say::ReportPaid(Paid),6);}
   UE_LOG(LogS47Mission,Display,TEXT("S47 mission alderete: full report filed (photo %s, credited %s)"),*P->PhotoId,bCredit?TEXT("now"):TEXT("before"));
  }
  else
@@ -838,7 +841,7 @@ bool FS47Missions::SelfTest(TArray<FString>& Lines)
  bAll&=FS47FarmScares::SelfTest(Lines); // FARM-HORROR-20261116
  // LOOP-R1-20261116: staying at SARO the night it opens gives the follow-up at 02:00, not 23:00; later nights at 21:00
  Check(S47MAld::Say::LogFrom(1,1)==26&&S47MAld::Say::LogFrom(2,2)==26&&S47MAld::Say::LogFrom(2,1)==21&&S47MAld::NightHour(25*3600.)<S47MAld::Say::LogFrom(1,1)&&S47MAld::NightHour(26*3600.)>=S47MAld::Say::LogFrom(1,1)
-  &&S47MAld::Say::NoCredit().Contains(FString::Printf(TEXT("$%d"),S47MAld::Say::MillPay))&&FString(S47MAld::Say::FiledFull).Contains(TEXT("Register the barn photograph at OPS")),
+  &&S47MAld::Say::NoCredit().Contains(FString::Printf(TEXT("$%d"),S47MAld::Say::MillPay))&&S47MAld::Say::MillPay==15&&S47MAld::Say::ReportPaid(FS47FreeformSession::AldereteReportPay).Contains(TEXT("$25"))&&S47Dossier::LintWords({S47MAld::Say::ReportPaid(25)}).IsEmpty()&&FString(S47MAld::Say::FiledFull).Contains(TEXT("Register the barn photograph at OPS")),
   TEXT("the SARO log's follow-up comes at 02:00 the night it opens (21:00 after), says the windmill pays and the log does not; the report says OPS pays the photograph"));
  Check(Clock(22*3600.+47*60.)==TEXT("22:48")&&Clock(26*3600.+5*60.)==TEXT("02:05"),TEXT("a clock never prints 47"));
  return bAll;
