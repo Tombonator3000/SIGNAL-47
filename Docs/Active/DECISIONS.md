@@ -15,7 +15,7 @@ Foreløpige designvalg etter en uavhengig økonomikritikk (pulten ga ~$434/uke m
 - **Ukens nye slag:** «first of its kind» $15 beholdes; fra uke 2 gir første levering av hvert slag kilde i en uke +$10 utenfor taket (telles fra lagrede rader, ingen nye lagringsfelt).
 - **Startkasse:** $120 → $60. Blits $32 og linse $48 uendret.
 - **Strømregning:** feiltariff per antenne ute $1/$1,50/$2 → $2/$2,50/$3 (uke 1/2–3/4+). Østgreina (to reléer à $25, fire antenner) sparer $8–12/uke og betaler seg på 4–6 uker. Med alt ute $10–91. Første ukeregning med 12 antenner er $55; en ny pultspiller har ~$347 dag 7.
-- **Geiger:** $25 både på OPS og i postordrekatalogen.
+- **Geiger:** $25 på OPS, $22 i postordrekatalogen (posten er alltid billigere enn disken og OPS, før porto).
 - **F10-turen** ga $5 gratis når kassa var under $5, og F10 kan åpnes i vanlig spill; gratispengene er fjernet.
 
 Modell (kritikerens `model.py` med uke-spesifikke engangsbeløp), netto uke 1 / uke 2: pult $401/$394 → $246/$239; ett felttur per natt $462/$345 → $387/$300; maks felt $486/$323 → $431/$318. Feltarbeid etter egne kostnader i uke 2: −$14/−$36 → +$82/+$100. Pulten er fortsatt største enkeltinntekt; neste steg kan være at feltturer koster pulttid.

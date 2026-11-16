@@ -272,13 +272,13 @@ bool FS47FreeformSession::RewardsSelfTest(TArray<FString>& Lines)
  }
  { // 3: the allowance line, the night's tally and the morning sheet at 08:00
   FS47FreeformSession S(nullptr);S.Begin(nullptr);S.TestLiveRules();S.WorldClock=Night3+22*3600.;S.DayNumber=3;
-  S.Earn(20);S.EarnSide(8,TEXT("sample to Dr. Ward"));S.EarnSide(5,TEXT("photo credit"));S.EarnOutside(15,TEXT("first"));S.Loan=4;S.Earn(10);
+  S.Earn(20);S.EarnSide(8,TEXT("sample to Dr. Ward"));S.EarnSide(6,TEXT("photo credit"));S.EarnOutside(15,TEXT("first"));S.Loan=4;S.Earn(10); // ECON-R3: $6, not $5: $47 left of $60 would print 47 (LintWords)
   const FNightPay P=S.NightPay;
-  const bool bLine=S.AllowanceLine()==FString::Printf(TEXT("Allowance $%d of $60 left this week."),60-13);
+  const bool bLine=S.AllowanceLine()==FString::Printf(TEXT("Allowance $%d of $60 left this week."),60-14);
   const bool bQuiet=!S.StepMorningSheet();
   S.WorldClock=Night3+32*3600.+30;S.DayNumber=4;
-  const bool bSheet=S.StepMorningSheet()&&S.HasFinding(TEXT("morning-sheet-3"))&&S.FindingText(TEXT("morning-sheet-3")).Contains(TEXT("The night paid $58 in all."))&&!S.StepMorningSheet();
-  Check(bLine&&P.Night==3&&P.Desk==30&&P.Ward==8&&P.Field==5&&P.Outside==15&&P.Held==4&&bQuiet&&bSheet&&S47Dossier::LintWords({MorningSheetText(P),S.AllowanceLine()}).IsEmpty(),
+  const bool bSheet=S.StepMorningSheet()&&S.HasFinding(TEXT("morning-sheet-3"))&&S.FindingText(TEXT("morning-sheet-3")).Contains(TEXT("The night paid $59 in all."))&&!S.StepMorningSheet();
+  Check(bLine&&P.Night==3&&P.Desk==30&&P.Ward==8&&P.Field==6&&P.Outside==15&&P.Held==4&&bQuiet&&bSheet&&S47Dossier::LintWords({MorningSheetText(P),S.AllowanceLine()}).IsEmpty(),
    TEXT("the night's pay is counted by kind (cards, field, Ward, outside, held credit) and summed once on the morning sheet at 08:00"));
   S.Stop();
  }

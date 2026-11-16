@@ -644,7 +644,7 @@ bool S47HudGauges::SelfTest(TArray<FString>& Lines)
 		Check(CardLine(Tasks[2]) == TEXT("FIRST SHIFT 2/5 // TRACKING: POINT THE ARRAY AT 3C 286")
 			&& CardLine(TEXT("FIRST SHIFT 1/5 / OPS (corner PC): OPEN DAILY WORK AND ACCEPT YOUR FIRST JOB")) == TEXT("FIRST SHIFT 1/5 // OPS: OPEN DAILY WORK AND ACCEPT YOUR FIRST JOB")
 			&& CardLine(TEXT("FIRST SHIFT 1/5 (by 19:00) / OPS (corner PC): OPEN DAILY WORK AND ACCEPT YOUR FIRST JOB")) == TEXT("OPS 1/5 (by 19:00) // OPEN DAILY WORK AND ACCEPT YOUR FIRST JOB") // LOOP-R3A-20261116
-			&& CardLine(TEXT("FIRST SHIFT 3/5 / RECEIVER (centre PC): TUNE THE CARD AND PRESS START RECORDING")) == TEXT("RECEIVER 3/5 // TUNE THE CARD AND PRESS START RECORDING") && CardLine(Tasks[5]) == TEXT("EAST-WING GARAGE // THE ROLL-UP DOOR IS DOWN. PRESS THE GREEN UP...")
+			&& CardLine(TEXT("FIRST SHIFT 3/5 / RECEIVER (centre PC): TUNE THE CARD AND PRESS START RECORDING")) == TEXT("FIRST SHIFT 3/5 // RECEIVER: TUNE THE CARD AND PRESS START RECORDING") /* LOOP-R3A: "RECEIVER" without " PC" fits whole, so the step keeps the head */ && CardLine(Tasks[5]) == TEXT("EAST-WING GARAGE // THE ROLL-UP DOOR IS DOWN. PRESS THE GREEN UP...")
 			&& CardLine(Tasks[8]).EndsWith(TEXT("...")), TEXT("a sentence too long for the card is cut at a word and says so; the rest waits in the notebook and the pause menu"));
 		{
 			// Critic round 5: the first shift's card is never cut off. Its steps as FS47FreeformSession says them (TutorialObjective,
