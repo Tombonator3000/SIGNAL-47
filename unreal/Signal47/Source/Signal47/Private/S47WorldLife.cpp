@@ -386,6 +386,7 @@ void US47WorldLife::Step(double Dt)
 		const FS47Sky::FStrikeSky& Strike = FS47Sky::Strike;
 		if (Strike.Cover > 0) Sky->CloudCover = FMath::Max(Sky->CloudCover, FMath::Min(0.9, Strike.Cover));
 		if (Strike.Flash > Sky->Flash) { Sky->Flash = Strike.Flash; Sky->FlashDir = Strike.FlashDir; }
+		if (FS47Sky::InvasionFlash > Sky->Flash) { Sky->Flash = FS47Sky::InvasionFlash; Sky->FlashDir = FS47Sky::InvasionFlashDir; } // INVASION-20261116
 	}
 	W->SetSkyLighting(float(Sky->Daylight()), Sky->SunDir, float(Sky->Sun), float(Sky->Flash), float(Sky->Evening), float(Sky->Twilight));
 	// out in the night areas the haze over the far land stays darker than the dawn sky behind the mesas

@@ -70,6 +70,8 @@ public:
 	bool MusicHeld() const;
 	// Below 1 while the score stays audible under something the player is listening to.
 	double MusicDuck() const;
+	// INVASION-20261116: how loud the score stands while INVASION runs (FS47InvasionStage: still before a wave, building in it); 1 otherwise.
+	static double InvasionDuck;
 	void SetDuck(double Level);
 	// D76-RECEIVER (Tom, d76): at the receiver PC the music is lowered a good deal, not cut: -12 dB, score and texture alike,
 	// faint under the search sound and the signal, which stay well over it.

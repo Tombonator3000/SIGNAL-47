@@ -115,6 +115,10 @@ public:
 	 *  CentreThree the field's middle in three's terms; shown only from some way off), and the cover over the player when near (Cover). */
 	struct FStrikeSky { double Flash = 0; FVector FlashDir = FVector(0, 1, 0); double CellK = 0; FVector CentreThree = FVector::ZeroVector; double Cover = 0; };
 	static FStrikeSky Strike;
+	/** INVASION-20261116: the night's fill lifted while INVASION runs (1 as approved; S47DevWaves::NightLift), and its lightning's flash on
+	 *  the dome and the land (0 none; the sky's terms), both written by FS47InvasionStage and 1 / 0 again when it stops. */
+	static double InvasionLift, InvasionFlash;
+	static FVector InvasionFlashDir;
 	/** The moon's plane uses M_S47_Moon (NASA's near side, its phase shaded, hidden by clouds); false: the painted fallback. */
 	bool MoonTextured() const { return bMoonTex; }
 	/** PT-MOON: what the moon's plane draws this frame, read from the component itself: "M_S47_Moon" with its Map (size, mips, group,

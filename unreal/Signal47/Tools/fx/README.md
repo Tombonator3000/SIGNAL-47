@@ -138,3 +138,14 @@ Ingen av de sju systemene er bygget i editoren ennå, fordi Tom spilte. Python-s
 - refraksjonen i `M_S47_FxWarp`.
 
 Lysstyrker og tettheter er anslag og må justeres mot bildet.
+
+## INVASION (INVASION-20261116)
+
+`bash unreal/Signal47/Tools/fx/import.sh import_invasion.py` bygger `NS_S47_Cosmic` og `NS_S47_Ufo` med de felles materialene. Kjøres etter `import_glow.py`. Skriptet sletter aldri et system som finnes.
+
+| System | Emittere | User-parametre | Brukes i |
+|---|---|---|---|
+| `NS_S47_Cosmic` | Core, Halo, Ring (lokalt), Motes (verdensrom) | Color, Size, Pulse, Motes, Strength | `S47DevWaves.cpp` `Take`/`StepBody`: lyset på Cosmic-skikkelsen i INVASION (pulserende kjerne, glorie, kretsende gnister, svevende lyspartikler). Reserve: `NS_S47_Glow`, deretter bare punktlyset. |
+| `NS_S47_Ufo` | Beam, Ring, Sparks, Dust (lokalt) | Color, Radius, Beam, BeamK, Spin, Sparks, Lights, Strength | `S47InvasionStage.cpp` `StepCraft`: fartøyet over gården mellom bølgene (stråle, lysring, gnister, støv i strålen). Reserve: skrogmeshen, kantlysene og den skyggekastende strålen. |
+
+Ikke importert eller prøvd i editoren ennå (Tom spilte). Lysstyrker er anslag.

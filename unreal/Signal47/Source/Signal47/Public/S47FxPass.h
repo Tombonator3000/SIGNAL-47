@@ -23,6 +23,9 @@ namespace S47FxPass
 	inline constexpr const TCHAR* Rift = TEXT("/Game/Signal47/FX/NS_S47_Rift.NS_S47_Rift");
 	inline constexpr const TCHAR* DustDevil = TEXT("/Game/Signal47/FX/NS_S47_DustDevil.NS_S47_DustDevil");
 	inline constexpr const TCHAR* Smoke = TEXT("/Game/Signal47/FX/NS_S47_Smoke.NS_S47_Smoke");
+	// INVASION-20261116 (Tools/fx/import_invasion.py): the Cosmic one's light, and the craft over the arena between the waves.
+	inline constexpr const TCHAR* Cosmic = TEXT("/Game/Signal47/FX/NS_S47_Cosmic.NS_S47_Cosmic");
+	inline constexpr const TCHAR* Ufo = TEXT("/Game/Signal47/FX/NS_S47_Ufo.NS_S47_Ufo");
 
 	// ---------- quality ----------
 	// Low: the Low preset or reduced detail; Medium: reduced effects (the Medium preset); High: full effects.
@@ -81,6 +84,11 @@ namespace S47FxPass
 	SIGNAL47_API FSmoke Gravel(double SpeedMs, bool bLoose, const FVector& BackUE, ETier T);
 	SIGNAL47_API FSmoke Transformer(bool bFault, ETier T);
 	SIGNAL47_API FParams SmokeFrame(const FSmoke& S);
+
+	// INVASION-20261116: the Cosmic one (Size its height in cm, Pulse 0..1 its breath, Strength 0 gone .. 1) and the craft (Radius
+	// its rim in cm, Beam the beam's length to the ground in cm, BeamK 0..1, Spin radians, Sparks a second, Lights on the rim).
+	SIGNAL47_API FParams CosmicFrame(double SizeCm, double Pulse, double Strength, ETier T, bool bCalm);
+	SIGNAL47_API FParams UfoFrame(double RadiusCm, double BeamCm, double BeamK, double Spin, double Strength, ETier T, bool bCalm);
 
 	/** -S47SelfTest: every list goes only to its system's parameters, the counts scale Low < Medium < High, zero is off. */
 	SIGNAL47_API bool SelfTest(TArray<FString>& Lines);
