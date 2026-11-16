@@ -1,24 +1,12 @@
-# Origins and limits
+# Opphav og erfaringer
 
-Created 12 September 2026 from the user's SIGNAL / 47 collaboration and the linked PaperRoute account. This is a synthesis of transferable decisions, not a copy of another project's code or a universal technology prescription.
+Skillen ble laget 12. september 2026 med erfaringer fra SIGNAL / 47 og Emm Tees beskrivelse av PaperRoute. PaperRoute brukte separate runder for spillmekanikk og grafikk, skriptede Blender-assets og gjennomgang av figurpositurer før import. Tid, kostnad og ytelse i innlegget er forfatterens egne tall. [PaperRoute-innlegget](https://x.com/builtbysketch/status/2098773631249854478)
 
-## PaperRoute: author-reported production experience
+## Eksempler fra SIGNAL / 47
 
-Source: [Emm Tee / builtbysketch, 12 September 2026](https://x.com/builtbysketch/status/2098773631249854478), read in full through the browser during this conversation.
+- En papirtest av gåten avdekket at et spor røpet løsningen for tidlig. Menyendringen dokumenterte også hvordan tidligere lagringsfiler ble bevart ved nytt skift. [Menu14](https://github.com/Tombonator3000/SIGNAL-47/tree/main/Docs/Archive/Unity/Menu14)
+- Den første pakketesten falt tilbake til utviklingsbygget da en sjekk av filtillatelser feilet. Den korrigerte testen startet fra den utpakkede pakken og sjekket filinnhold og kjøretillatelse hver for seg. De 50 API-sjekkene dokumenterte lagring og gjenoppretting. Spilling med faktiske kontroller og ytelsesmåling sto fortsatt åpne. [Recovery15](https://github.com/Tombonator3000/SIGNAL-47/tree/main/Docs/Archive/Unity/Recovery15)
+- Designbibelen viser et foreslått omfang med kart, menytilstander og tidsanslag. [DesignBible13](https://github.com/Tombonator3000/SIGNAL-47/tree/main/Docs/DesignBible13)
+- Den nye nattehimmelen ble vurdert visuelt. Eldre ytelsestall gjaldt et tidligere bygg. [NightSky12](https://github.com/Tombonator3000/SIGNAL-47/blob/main/Docs/Archive/Unity/NIGHT_SKY_12.md)
 
-The account emphasizes separate behavior/art iteration, scripted Blender assets, selective generated character meshes and pose/render review before integration. Its workload, token totals, speed and device results are the author's reports, not independently reproduced here. Reuse the production pattern; do not promise its schedule, choose a model from it or import its unverified performance assumptions. This skill includes no source article text, proprietary assets or copied implementation.
-
-## SIGNAL / 47: concrete project evidence
-
-Public records for the examples, not dependencies required to use this skill:
-
-- [DesignBible13](https://github.com/Tombonator3000/SIGNAL-47/tree/main/Docs/DesignBible13): complete proposed story, explicit content ceiling, maps, UI states and estimated pacing. A design package is not implemented gameplay or measured duration.
-- [Menu14](https://github.com/Tombonator3000/SIGNAL-47/tree/main/Docs/Archive/Unity/Menu14): new-shift confirmation and preservation of previous checkpoint files. The paper puzzle review also exposed an accidental early disclosure in a clue.
-- [Recovery15](https://github.com/Tombonator3000/SIGNAL-47/tree/main/Docs/Archive/Unity/Recovery15): reviewed previous-case selection, backup handling, controlled write failures, scene restoration and unchanged original media. Fifty API-driven checks passed in the player and extracted package at the recorded revision; real input/performance gates remained open.
-- [NightSky12](https://github.com/Tombonator3000/SIGNAL-47/blob/main/Docs/Archive/Unity/NIGHT_SKY_12.md): an inspected visual candidate with source provenance, without transferring older performance measurements to a changed sky.
-
-The Recovery15 packaging session initially used an overly strict mode-equality check. A failed prerequisite was followed by an unintended direct-player fallback. The corrected delivery run explicitly resolved the extracted launcher and checked content identity and runtime permissions separately. This motivates fail-closed delivery scripts; the intermediate run was not package evidence.
-
-Portable lessons: canonical source differs from mirrored references; generated images differ from runtime evidence; old fixtures must be isolated and preserved; a merged candidate can remain unverified; reversible and authorized work can continue while one required test environment is unavailable.
-
-Project-specific facts that must not become defaults: Unity/Blender versions, absolute paths, SARO lore/constants, 5–6-hour duration, three locations, test counts, a locked Kubuntu desktop, repository visibility, existing spending allowance or merge permission. Resolve these from each new project. Other tools and models can fill the same production roles when actually available and suitable.
+Bruk prosjektenes egne rammer for motorversjon, omfang, budsjett og levering når du overfører erfaringene.
