@@ -7,6 +7,7 @@ class AS47Web;
 class UStaticMeshComponent;
 class FS47FarmScares;
 class FS47MissionMine;
+class FS47MissionRock;
 struct FS47AlbumShot;
 
 // MISSION-ALDERETE-20261115 (→ M1, M3, M7): «Signalet ved Alderete», the first planned mission of the first Freeform night, on the frame in
@@ -81,6 +82,10 @@ public:
  // MISSION-ESPERANZA-20261116 (S47MissionMine.h): the second planned mission, opened by this one's report; saved here as "mine". Its
  // NOW rows follow this one's (Rows), its mark when this one has none (Mark), its places with these (HeldPlaces), its scene holds the slot.
  FS47MissionMine* Mine() const{return Esperanza.Get();}
+ // MISSION-SAUCER-20261116 (S47MissionRock.h): the third, opened by the mine's report and the magnetometer; saved here as "rock".
+ FS47MissionRock* Rock() const{return Saucer.Get();}
+ // Another mission is open (Alderete's phase or the mine's set and not done): the third waits (pure).
+ static bool OtherThanSaucerOpen(const FString& AldPhase,const FString& MinePhase){return (!AldPhase.IsEmpty()&&AldPhase!=TEXT("done"))||(!MinePhase.IsEmpty()&&MinePhase!=TEXT("done"));}
  // FARM-HORROR-20261116 (Tom, d76: «gått inn og ut av låven flere ganger, men ingenting skjedde»): the barn's light seen from inside
  // (the farm's barn_in scene): while the mission sends the player there, it counts as the barn's series seen tonight (to the report).
  void BarnInside();
@@ -114,6 +119,7 @@ private:
  bool bReportArmed=false;
  TUniquePtr<FS47FarmScares> Scares;
  TUniquePtr<FS47MissionMine> Esperanza; // MISSION-ESPERANZA-20261116
+ TUniquePtr<FS47MissionRock> Saucer; // MISSION-SAUCER-20261116
  // FARM-HORROR-20261116: the barn's series also from close by, any side (within NearBarnM with a clear line to one of its lights,
  // a few seconds), and a thought toward the fence or the side opening when the player stands at the barn and nothing comes.
  double NearBarnFor=0,BarnHintFor=0,FarmHintFor=0;

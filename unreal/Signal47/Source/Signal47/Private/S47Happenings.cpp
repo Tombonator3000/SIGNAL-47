@@ -87,6 +87,7 @@
 #include "NiagaraComponent.h"
 #include "S47StoryDirector.h"
 #include "S47PlasterCast.h"
+#include "S47Unlocks.h"
 
 DEFINE_LOG_CATEGORY_STATIC(LogS47Happen,Log,All);
 
@@ -2641,6 +2642,7 @@ void FS47Happenings::Step(double Dt)
 {
  auto* F=M?M->Freeform.Get():nullptr;
  if(!F||!F->Active()||!M->IsFreeform()||!M->Web||!M->Player||!M->World||!Life.IsValid())return;
+ S47Unlocks::Watch(M,BigRound,BigNight,BigLive(),BigHas(TEXT("unseen")),BigHas(TEXT("forced"))); // INVASION-UNLOCK-20261116 (the rule behind its switch)
  if(Scene.Get()!=M->Web.Get()){Props.Reset();Scene=M->Web;Sight.Init(M);if(M->Audio)for(const FString& K:LoopsOn)M->Audio->Stop(K,.3f);LoopsOn.Reset();} // (AFTER-TAKEN-20261109: a new scene stops what was looping, the projector or the generator, instead of forgetting it still plays)
  // The Cosmic one breathes and its stars drift while it is out there.
  for(const auto& P:Props)if(P&&P->bShown)for(S47TripoNew::FCosmicGlow& G:P->Cosmic)S47TripoNew::StepCosmicGlow(G,Dt);
