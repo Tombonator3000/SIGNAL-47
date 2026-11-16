@@ -1717,7 +1717,7 @@ FS47PauseOpts US47Flow::PauseStatus(FS47PauseOpts O) const
 		if (M->IsFreeform() && M->Freeform) O.Objective=M->Freeform->Objective();
 		const TArray<FS47Task> Tasks = S->Tasks();
 		for (const FS47Task& T : Tasks) if (!T.bDone) O.OpenTasks.Add(T.Text);
-		if (S->Notes().Num()) O.LastNote = S->Notes().Last();
+		if (S->Notes().Num() && !M->IsFreeform()) O.LastNote = S->Notes().Last(); // Freeform: events (a camera collected) stay in the notebook, not as a standing line on the card
 		// TONIGHT-NOTE-20261109: the card as the night's plan, from the same list, the HUD's objective card and the case windows;
 		// PT-NOTEBOOK-20261109: built as the notebook's NOW builds it (S47FlowNotebook::TonightIn, S47TonightNote::Gather)
 		const S47TonightNote::FIn In = S47FlowNotebook::TonightIn(M, Tasks, O.Objective, O.Clock);
