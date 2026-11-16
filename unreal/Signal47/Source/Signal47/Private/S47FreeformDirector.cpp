@@ -452,7 +452,7 @@ namespace { FString StrangeTitleOf(const FString& G); }
 void FS47FreeformDirector::Begin(const S47J::FObj& O)
 {
  Stop();if(Missions)Missions->Begin(S47J::Obj(O,TEXT("missions"))); // MISSION-ALDERETE-20261115
- DuskOrb.Begin(S47J::Obj(O,TEXT("duskOrb")));bCarLight=bCarTaken=false;CarStage=0;CarLightClock=-1;bForcedEvent=bOwedArray=bOwedFeeder=false;SkyLeft=0;ReactiveRoom.Empty();ReactiveSerial=0;ReactiveAge=ReactiveOffClock=ReactiveOnClock=0;bReactiveLeft=bReactiveApplied=bReactiveInspected=false;bEnabled=true;bEffectsApplied=false;bEveningTold=false;Event.Empty();PhotoId.Empty();PlaceId.Empty();NextPlace.Empty();bTracePlaced=false;Scene=TEXT("saro");DangerNight=DangerCount=SlotNight=PeekNight=0;PointNight=PointCount=0;Stage=Variant=SeenDay=MinorLeft=MinorBudget=InvestLeft=ThreatRollDay=MajorRollDay=LastThreatDay=0;LastMajorDay=-3;
+ DuskOrb.Begin(S47J::Obj(O,TEXT("duskOrb")));bCarLight=bCarTaken=false;CarStage=0;CarLightClock=-1;bForcedEvent=bOwedArray=bOwedFeeder=false;SkyLeft=0;ReactiveRoom.Empty();ReactiveSerial=0;ReactiveAge=ReactiveOffClock=ReactiveOnClock=0;bReactiveLeft=bReactiveApplied=bReactiveInspected=false;bEnabled=true;bEffectsApplied=false;bEveningTold=false;EveningSeenAt=-1;Event.Empty();PhotoId.Empty();PlaceId.Empty();NextPlace.Empty();bTracePlaced=false;Scene=TEXT("saro");DangerNight=DangerCount=SlotNight=PeekNight=0;PointNight=PointCount=0;Stage=Variant=SeenDay=MinorLeft=MinorBudget=InvestLeft=ThreatRollDay=MajorRollDay=LastThreatDay=0;LastMajorDay=-3;
  MysteryRollDay=PendingMysteryNight=MysterySeen=0;MysteryClue=-1;MysteryAfter=MysteryClearAt=MysteryAge=0;
  PendingThreatNight=PendingMajorNight=LightRollDay=PendingLightNight=0;LightAfter=0;bLightOwed=false;ObserverRollDay=PendingObserverNight=SiteRollDay=PendingSiteNight=0;SiteCheckAt=0;IncidentSerial=0;IncidentId.Empty();TaggedShot.Empty();TaggedQuality=0;Claims.Reset();PhotoControlFocus.Empty();FieldObservations.Reset();
  Age=ActiveTime=0;NextAt=90;RestUntil=SoundAt=0;bWasFirstShift=false;LastPhotoAt=-10;LastDays.Reset();bSeen=bPhoto=bControlled=bCompared=false;Anchor=FVector::ZeroVector;Random.Initialize(M && M->Flow && !M->Flow->bDevRun ? int32(FDateTime::UtcNow().GetTicks() ^ FPlatformTime::Cycles64()) : 4701986);
@@ -595,6 +595,7 @@ bool FS47FreeformDirector::OtherDramatic()const
  return !Instrument(Event)&&!S47SmallHints::Is(Event)&&Event!=TEXT("s03_failure")&&Event!=TEXT("feeder_fault")&&Event!=TEXT("unsigned_telex");
 }
 TArray<TPair<FString,bool>> FS47FreeformDirector::MissionRows()const{return bEnabled&&Missions?Missions->Rows():TArray<TPair<FString,bool>>();}
+FString FS47FreeformDirector::MissionGives()const{return bEnabled&&Missions?Missions->Gives():FString();}
 bool FS47FreeformDirector::MissionMark(double& X,double& Z,FString& Text)const{return bEnabled&&Missions&&Missions->Mark(X,Z,Text);}
 bool FS47FreeformDirector::MissionFollowed(const FString& Target,double BearingClock)const{return bEnabled&&Missions&&Missions->Followed(Target,BearingClock);}
 bool FS47FreeformDirector::MissionCircle(double& X,double& Z,double& R,FString& Label,bool& bChecked)const{return bEnabled&&Missions&&Missions->Circle(X,Z,R,Label,bChecked);}
@@ -1400,7 +1401,7 @@ FString FS47FreeformDirector::EveningLightsAt(double Clock,int32 NightVisits,dou
  if(!FMath::IsFinite(Clock)||Clock<0||FS47FreeformSession::NightOf(Clock)!=1||NightVisits>0||!FMath::IsFinite(NightDue)||NightDue<0)return FString();
  const double Hour=FMath::Fmod(Clock,86400.)/3600.;
  if(Hour<19||Clock>NightDue+3600.||NightDue-Clock>6*3600.)return FString();
- return TEXT("YARD / Lights show up over the dishes most evenings around nine. Watch from the yard, and stay well back.");
+ return TEXT("YARD / Lights show up over the dishes most evenings around nine. Watch before you drive out."); // LOOP-R3A-20261116: not against Dale's "go have a listen out there"
 }
 FString FS47FreeformDirector::EveningLightsLine() const
 {
@@ -1537,7 +1538,8 @@ void FS47FreeformDirector::Step(double Dt)
  }
  if(DuskOrb.Update(M->Freeform->Clock(),M->Freeform->InTutorial()))Changed();
  // D45-20261110 (D45-26): the first evening's appointment, said once as it goes on the note.
- if(!bEveningTold){const FString Watch=EveningLightsLine();if(!Watch.IsEmpty()){bEveningTold=true;if(M->UI)M->UI->Toast(Watch,8);UE_LOG(LogS47FreeformDirector,Display,TEXT("S47: the first evening's appointment on the note: the lights around nine"));}}
+ // LOOP-R3A-20261116: EveningGap seconds after the line first holds, so that it never comes up together with FIRST SHIFT / 19:00
+ if(!bEveningTold){const FString Watch=EveningLightsLine();if(Watch.IsEmpty())EveningSeenAt=-1;else if(EveningSeenAt<0)EveningSeenAt=ActiveTime;if(!Watch.IsEmpty()&&ActiveTime>=EveningSeenAt+EveningGap){bEveningTold=true;if(M->UI)M->UI->Toast(Watch,8);UE_LOG(LogS47FreeformDirector,Display,TEXT("S47: the first evening's appointment on the note: the lights around nine"));}}
  // What a night left out there waits for the player to come to it, on foot, by the next morning; then it is gone.
  {
   const double Clock=M->Freeform->Clock();
