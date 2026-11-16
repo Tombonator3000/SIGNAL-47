@@ -400,7 +400,7 @@ void FS47DevFreeform::AddMapLog(FS47DevEvents& E)
 
 	// ---- the array held off schedule, and the answer (ANSWER-20261108) ----
 	static const TCHAR* const AnswerGroup = TEXT("Answer (M3)");
-	E.AddFreeform(AnswerGroup, TEXT("Answer: the tracking terminal with its off-schedule hold"), TEXT("night, at SARO: the right-hand PC's array control, with HOLD THE ARRAY HERE / OFF SCHEDULE"), [this, AtDesk, Pictured]
+	E.AddFreeform(AnswerGroup, TEXT("Answer: the tracking terminal with its off-schedule hold"), TEXT("night, at SARO: TRACKING (right PC)'s array control, with HOLD THE ARRAY HERE / OFF SCHEDULE"), [this, AtDesk, Pictured]
 	{
 		AtDesk([this, Pictured]
 		{

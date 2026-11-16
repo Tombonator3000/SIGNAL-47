@@ -976,14 +976,16 @@ public:
  static FString NewOnCatalogLine(const FString& Title,int32 Price,bool bField);
  int32 StepKitOpenings();
  // NOW's first row: tonight's one goal (the mission, the burst, the slip, Ward's reply, in that order), where, how far, what it gives.
- FString TonightRow() const;
+ // OutWhat: the row it names (LOOP-R3A-20261116: Tasks() leaves that row out below it, so it is not said twice)
+ FString TonightRow(FString* OutWhat=nullptr) const;
  FString FieldOpensNext() const;
  void StepRewards(double Dt);
  static bool RewardsSelfTest(TArray<FString>& Lines);
  // LOOP-R1-20261116: the first shift may not hold the first night: NOW says so from 18:00, and at 19:00 Ward's office closes it as
  // it stands (its job stays on the list as ordinary work). True when it was closed now.
- static constexpr double FirstShiftWarnHour=18,FirstShiftEndHour=19;
- static const TCHAR* FirstShiftRowText(){return TEXT("Finish the first-shift job; tonight's work waits on it");}
+ // LOOP-R3A-20261116: the warning from 16:00 (was 18:00), with the hour it closes
+ static constexpr double FirstShiftWarnHour=16,FirstShiftEndHour=19;
+ static const TCHAR* FirstShiftRowText(){return TEXT("Finish the first-shift job by 19:00; tonight's work waits on it");}
  FString FirstShiftRow() const;
  bool StepFirstShiftDeadline();
  // Money handed back for something not had (a parcel that could not be handed over): to cash, never to the requisition.

@@ -952,11 +952,11 @@ void FS47FreeformTest::Step(double Dt)
   if(Stage==88031)
   {
    if(!Check(StillAtOps()&&F.OperationsSection()==0&&HasText(TEXT("WORK ORDERS ARE ISSUED AND SIGNED THERE"))&&!HasText(TEXT("ISSUE WORK ORDER")),TEXT("OPS points to the array PC's MAINTENANCE tab and issues nothing itself")))return;
-   if(!Click(TEXT("SHOW ON THE ARRAY PC")))return;Go(88032,.3);return;
+   if(!Click(TEXT("SHOW ON ARRAY (LEFT PC)")))return;Go(88032,.3);return;
   }
   if(Stage==88032)
   {
-   if(!Check(StillAtOps()&&F.OperationsSection()==0&&HasText(TEXT("is set to MAINTENANCE"))&&!F.Field->HasArrayFault()&&F.ActiveServiceGuide()!=1,TEXT("SHOW ON THE ARRAY PC keeps the same OPS screen open and starts no work order")))return;
+   if(!Check(StillAtOps()&&F.OperationsSection()==0&&HasText(TEXT("is set to MAINTENANCE"))&&!F.Field->HasArrayFault()&&F.ActiveServiceGuide()!=1,TEXT("SHOW ON ARRAY (LEFT PC) keeps the same OPS screen open and starts no work order")))return;
    // Explicit completed-work/retained-original fixture for the two alternate UI states.
    auto Save=S47J::Read(S47J::Write(F.Save()));auto Jobs=S47J::Arr(Save,TEXT("jobs"));
    for(const auto& V:Jobs)S47J::Set(V->AsObject(),TEXT("stage"),int32(J::Filed));

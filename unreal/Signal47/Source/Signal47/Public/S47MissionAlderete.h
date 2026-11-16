@@ -49,6 +49,8 @@ public:
  void Exposure(bool bOn);
  // NOW rows (done or not) and the map's mark (road-local).
  TArray<TPair<FString,bool>> Rows() const;
+ // LOOP-R3A-20261116: what the first open row pays, as NOW's TONIGHT row says it ("$15 field pay"); empty when it pays nothing more
+ FString Gives() const;
  bool Mark(double& OutX,double& OutZ,FString& OutText) const;
  // MISSION-CIRCLE-20261116 (Tom, d76: «sirkelen er fremdeles ved vindmølla»): once the second fix is in (at the windmill or in the
  // log), the first bearing toward the windmill is followed up: its circle is ticked and paled, its wedge and NOW row go (FS47Places).
@@ -103,6 +105,7 @@ private:
  FString Miss;           // why the last frame of the barn was no photograph
  int32 SeriesNo=0,Vantaged=-1,LastWait=-1;
  double Show[4]={0,0,0,0};
+ double DaleOpensIn=0; // LOOP-R3A-20261116: seconds until Dale says the opening on the walkie (not saved)
  bool bReacted=false,bPhotoThisScene=false,bVoiced=false,bStepped[2]={false,false},bSwept=false,bToldWindow=false;
  // MISSION-LOAD-20261116: the report is filed when the player comes back into SARO's room, not where a load or a start puts them: armed
  // once the player has been outside the room since Begin (a save made at the barn loads at SARO, and must not file the report by itself).
