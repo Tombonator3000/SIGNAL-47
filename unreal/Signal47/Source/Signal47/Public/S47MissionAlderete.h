@@ -48,16 +48,6 @@ public:
  // NOW rows (done or not) and the map's mark (road-local).
  TArray<TPair<FString,bool>> Rows() const;
  bool Mark(double& OutX,double& OutZ,FString& OutText) const;
- // MISSION-CIRCLE-20261116 (Tom, d76: «sirkelen er fremdeles ved vindmølla»): once the second fix is in (at the windmill or in the
- // log), the first bearing toward the windmill is followed up: its circle is ticked and paled, its wedge and NOW row go (FS47Places).
- // Target and BearingClock are the bearing's; a bearing taken after the second fix is not this one. Derived from the saved evidence,
- // so a load keeps it.
- bool Followed(const FString& Target,double BearingClock) const;
- // The farm's own red circle while the mission sends the player there (farm, barn): road-local centre and radius, its label, and
- // ticked once the player has been at the house or the yard (or the phase is the barn's).
- bool Circle(double& OutX,double& OutZ,double& OutR,FString& OutLabel,bool& bOutChecked) const;
- // MISSION-PLACES-20261116: the places no random event is drawn at on this night (Def().Places, S47Mission::HeldPlaces).
- TArray<FString> HeldPlaces(int32 Night) const;
  // The Director's claim id for the barn's photograph: one for the mission, credited once.
  static const TCHAR* ClaimId(){return TEXT("mission.alderete.barn");}
  static const FS47MissionDef& Def();

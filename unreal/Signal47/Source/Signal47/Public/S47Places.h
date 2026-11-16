@@ -255,9 +255,6 @@ private:
  // T16-17 (→ M1): a slip is ticked off once its circle is stood in, or its place found; a slip toward a place already found for the
  // trace the next morning leaves there (TracePlace), once that trace is kept.
  bool Checked(const FBearing& B) const;
- // MISSION-CIRCLE-20261116 (Tom, d76): a slip the planned mission has followed up (its second fix is in): ticked, paled, no wedge or
- // NOW row; the mission's own circle takes over (FS47FreeformDirector::MissionCircle).
- bool Followed(const FBearing& B) const;
  bool Build();
  void Seat(FBuilt& B);
  void StepNeedle(double Dt);

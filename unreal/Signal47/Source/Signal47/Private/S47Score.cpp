@@ -274,14 +274,7 @@ void FS47Score::Update(double Dt, const FString& InWant, bool bHeld)
 				Cosmic->AddReference(M->Audio->SoundSource(Key));
 		}
 	}
-	// D76-RECEIVER (Tom, d76: "musikken skal ikke kuttes helt ved mottaker-PC-en"): the texture was held silent whenever the
-	// receiver's monitor was on; in Freeform it now takes the same duck as the score there (Story's monitor still holds it all).
-	if (Cosmic)
-	{
-		const bool bMonitor = M && M->Audio && M->Audio->ReceiverMonitorOn();
-		const bool bFreeRx = bMonitor && M->IsFreeform();
-		Cosmic->Set(InWant, bHeld || bFading || (bMonitor && !bFreeRx), bFreeRx ? ReceiverDuck() : 1.);
-	}
+	if (Cosmic) Cosmic->Set(InWant, bHeld || bFading || (M && M->Audio && M->Audio->ReceiverMonitorOn()));
 	Dt = FMath::IsFinite(Dt) ? FMath::Max(0.0, Dt) : 0;
 	T += Dt;
 	const double Severity = RequestedSeverity;
@@ -571,7 +564,7 @@ double FS47Score::MusicDuck() const
 {
 	// Tom 5 Nov: the music stays faintly there at the receiver PC, under the search and signal.
 	if (!M || !M->IsFreeform() || !M->Freeform) return 1.;
-	return M->Freeform->TerminalOnGlass() && M->Freeform->ActiveTerminalScreen() == 1 ? ReceiverDuck() : 1.;
+	return M->Freeform->TerminalOnGlass() && M->Freeform->ActiveTerminalScreen() == 1 ? .22 : 1.;
 }
 
 bool FS47Score::PlaceCue(const FString& Cue)
@@ -860,8 +853,6 @@ bool FS47Score::SelfTest(TArray<FString>& Lines)
 	State.Update(0, FString(), true);
 	Check(State.MusicWant()==TEXT("town")&&!State.MusicHeld(),TEXT("Freeform town comes back once nothing is heard, and nothing holds it"));
 	Main->World->bDriving=true;
-	Check(ReceiverDuck() > .17 && ReceiverDuck() < .26 && FMath::IsNearlyEqual(20. * FMath::LogX(10., ReceiverDuck()), ReceiverDuckDb, 1e-6),
-		TEXT("D76-RECEIVER: at the receiver PC the music is lowered 12 to 15 dB, not cut"));
 	Check(FMath::IsNearlyEqual(DreadDuck(true, 1), .05) && FMath::IsNearlyEqual(DreadDuck(false, 1), .34) && DreadDuck(true, 0) == 1 && FMath::IsNearlyEqual(DreadDuck(false, 0, 1), .5),
 		TEXT("under the full ground a place's piece is ducked to a twentieth, an adaptive cue to a third, and nothing ducks without it"));
 	Check(FMath::IsNearlyEqual(DreadDuck(true, .1, .5), .6) && FMath::IsNearlyEqual(DreadDuck(true, .9, .2), 1 - .95 * .9),

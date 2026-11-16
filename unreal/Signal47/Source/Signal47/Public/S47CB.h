@@ -59,10 +59,13 @@ namespace S47CB
 	 *  is left on after it: no hiss under the next line or after the last. Returns the context time its tail is done. The sources
 	 *  it starts are added to Sources. Call under the context's lock. */
 	SIGNAL47_API double Over(const TSharedRef<FS47AudioContext>& Ctx, const TSharedPtr<FS47AudioNode>& Dest, const FOverSound& Sound, const FStaticBed& Bed, const FString& Text, double Secs, double At, double Level, TArray<TSharedPtr<FS47BufferSourceNode>>& Sources);
-	/** CB-ONLY-REAL-20261116 (Tom 16 November: «Bruk kun CB-mumlingen når det kommer vanlig CB-tekst og hint»): the CB makes a sound
-	 *  only with words to show. A call is spoken when it has lines and every one of them has words in it; the channel never opens by
-	 *  itself (the self-driven channel of CB-SOUND-20261115 is gone). */
-	SIGNAL47_API bool Speakable(const TArray<FS47CBLine>& Lines);
+	/** The channel by itself in the cab: overs of 1-4 s (Roll 0..1) with 15-60 s of nothing after each. */
+	constexpr double AmbientSecs(double Roll) { return 1 + 3 * Roll; }
+	constexpr double AmbientGap(double Roll) { return 15 + 45 * Roll; }
+	/** The ambient scheduler, apart from the sound (the tests run it): In counts down while the player is in the cab and the CB is
+	 *  free; true when an over starts now, Secs long, and In is then the over plus its silence. Out of the cab In is unset (-1);
+	 *  the first over comes 7.5-30 s after getting in. */
+	SIGNAL47_API bool AmbientStep(double& In, double Dt, bool bInCab, bool bBusy, double& Secs);
 
 	struct FEngineTimes { double In = 0.5, Up = 1.4, Cough[2] = { 5.6, 6.9 }, Die = 8.0, Dead = 9.3, Tail = 12.3, End = 12.8; };
 	SIGNAL47_API const FEngineTimes& ENGINE();
@@ -95,13 +98,25 @@ public:
 	 *  going on). */
 	double Engine(const TSharedPtr<FS47AudioBuffer>& Idle, const TSharedPtr<FS47AudioNode>& Dest);
 	/** At once: a new night, the title, a save opened. */
-	void Stop() { if (StopAll) { const TFunction<void()> F = StopAll; F(); } }
+	void Stop() { StopAmbient(); if (StopAll) { const TFunction<void()> F = StopAll; F(); } }
+	/** CB-SOUND-20261115: the channel by itself while the player sits in the truck (S47CB::AmbientStep): now and then somebody else's
+	 *  short over, low (about -28 dB), from the dash. Never over a call or the engine; out of the cab what is on goes at once.
+	 *  Dt: seconds of play (not while paused). */
+	void Ambient(double Dt, bool bInCab);
+	/** Overs the channel has had by itself (the tests and the log). */
+	int32 AmbientOvers() const { return AmbientCount; }
+
 	static bool SelfTest(TArray<FString>& Lines);
 
 private:
+	void StopAmbient();
 	/** The dash speaker: narrow, overdriven, into Pan; returns its input. */
 	static TSharedRef<FS47GainNode> Speaker(const TSharedRef<FS47AudioContext>& Ctx, const TSharedPtr<FS47AudioNode>& Pan);
 	TWeakObjectPtr<US47Audio> Audio;
+	double AmbientIn = -1, AmbientFadeAt = -1;
+	int32 AmbientCount = 0;
+	TSharedPtr<FS47GainNode> AmbientOut;
+	TArray<TSharedPtr<FS47BufferSourceNode>> AmbientSources;
 	TFunction<void()> StopAll;
 	uint32 StopId = 0, Calls = 0; // which stop() is the current one (cb.ts compares the functions)
 };

@@ -23,7 +23,6 @@
 #include "Misc/Parse.h"
 #include "Misc/Paths.h"
 #include "UnrealClient.h"
-#include "UObject/UObjectGlobals.h"
 #include "Widgets/SWidget.h"
 
 DEFINE_LOG_CATEGORY_STATIC(LogS47Play,Log,All);
@@ -37,19 +36,12 @@ namespace S47PlayLogLocal
  public:
   FCriticalSection Lock;
   TArray<TPair<FString,FString>> Pending; // kind, text
-  TArray<TPair<double,FString>> Lately;   // seconds, "category: text"
   virtual bool CanBeUsedOnAnyThread() const override{return true;}
   virtual bool CanBeUsedOnMultipleThreads() const override{return true;}
   virtual void Serialize(const TCHAR* V,ELogVerbosity::Type Verbosity,const FName& Category) override
   {
    static const FName Own(TEXT("LogS47Play"));
    if(!V||Category==Own)return;
-   // D76-RECEIVER: the last few lines of any kind, with their time, for what a long frame had in it (HITCH, Step)
-   {
-    FScopeLock Hold(&Lock);
-    if(Lately.Num()>=6)Lately.RemoveAt(0,1,EAllowShrinking::No);
-    Lately.Emplace(FPlatformTime::Seconds(),Category.ToString()+TEXT(": ")+FString(FMath::Min(FCString::Strlen(V),140),V));
-   }
    const ELogVerbosity::Type Level=ELogVerbosity::Type(Verbosity&ELogVerbosity::VerbosityMask);
    const TCHAR* Kind=nullptr;FString Text;
    if(Level!=ELogVerbosity::NoLogging&&Level<=ELogVerbosity::Error){Kind=TEXT("ERROR");Text=FString::Printf(TEXT("%s: %s"),*Category.ToString(),V);}
@@ -92,10 +84,6 @@ namespace S47PlayLogLocal
   const SWidget* Modal=nullptr;
   double Clock=0,TakenAt=-1e9,LastToastAt=-1e9;
   bool bQuiet=false;            // the mark's own toast is not a line
-  // D76-RECEIVER: long frames (HITCH)
-  double StepAt=0,HitchAt=-1e9;
-  int32 WrittenAtStep=0;
-  int32 Collections=0; // garbage collections since the last step (the delegate runs on the game thread)
  };
  FState& St(){static FState S;return S;}
 
@@ -134,7 +122,6 @@ namespace S47PlayLogLocal
   S.Listen=new FListen();
   if(GLog)GLog->AddOutputDevice(S.Listen);
   FCoreDelegates::OnEnginePreExit.AddStatic(&Close);
-  FCoreUObjectDelegates::GetPostGarbageCollect().AddLambda([]{++St().Collections;});
  }
  void Write(const FString& Line)
  {
@@ -150,10 +137,8 @@ namespace S47PlayLogLocal
   if(S.File)
   {
    const FTCHARToUTF8 U(*(Line+TEXT("\n")));
-   // D76-RECEIVER (Tom, d76: the receiver PC stuttered while searching): a write only. Flush() here was an fdatasync on the game
-   // thread for every line, 7 to 10 ms each in d76's log (more while the disk is busy), and a receiver step writes two or three
-   // lines in one frame. A written line is with the system at once and outlives a crash of the game; the file is flushed on close.
    S.File->Write(reinterpret_cast<const uint8*>(U.Get()),U.Length());
+   S.File->Flush();
   }
  }
 }
@@ -173,12 +158,6 @@ FString S47PlayLog::FileName(const FDateTime& At)
 bool S47PlayLog::Allowed(bool bFreeform,bool bActive,bool bStoryNight,bool bTitle,bool bOff)
 {
  return !bOff&&bFreeform&&bActive&&!bStoryNight&&!bTitle;
-}
-
-FString S47PlayLog::HitchText(double Ms,const FString& Panel,int32 Collections,int32 PlayLines,const TArray<FString>& Logged)
-{
- return FString::Printf(TEXT("%.0f ms | panel %s | gc %d | play lines %d | log: %s"),Ms,Panel.IsEmpty()?TEXT("none"):*Panel,Collections,PlayLines,
-  Logged.IsEmpty()?TEXT("-"):*FString::Join(Logged,TEXT(" // ")));
 }
 
 bool S47PlayLog::FGate::Pass(const TCHAR* Kind,const FString& What,double NowReal)
@@ -251,12 +230,6 @@ void S47PlayLog::Step(US47Main* M,double Dt)
  FState& S=St();
  Install();
  if(S.bOff||!M)return;
- // D76-RECEIVER: the time since the last step is the frame just gone, with what it had in it
- const double NowS=FPlatformTime::Seconds(),From=S.StepAt;
- const double Frame=From>0?NowS-From:0.;
- S.StepAt=NowS;
- const int32 Gc=S.Collections,PlayLines=S.Written-S.WrittenAtStep;
- S.Collections=0;S.WrittenAtStep=S.Written;
  if(S.Bound.Get()!=M)
  {
   S.Bound=M;
@@ -285,13 +258,6 @@ void S47PlayLog::Step(US47Main* M,double Dt)
   S.Cash=F.Budget();S.Loan=F.Debt();S.Area=Area;S.bDriving=bDriving;S.bEngine=bEngine;S.Clock=F.Clock();S.bDead=F.Dead();
   S.Modal=Modal.Get();S.Panel=PanelOf(M);S.Feedback=F.FeedbackText();
   return;
- }
- if(Frame>S47PlayLog::HitchSeconds&&!M->bPausedByMenu&&NowS-S.HitchAt>=1.)
- {
-  S.HitchAt=NowS;
-  TArray<FString> Had;
-  if(S.Listen){FScopeLock Hold(&S.Listen->Lock);for(const TPair<double,FString>& L:S.Listen->Lately)if(L.Key>=From)Had.Add(L.Value);}
-  Note(M,TEXT("HITCH"),HitchText(Frame*1000.,PanelOf(M),Gc,PlayLines,Had));
  }
  // panels
  if(Modal.Get()!=S.Modal)
@@ -341,8 +307,6 @@ bool S47PlayLog::SelfTest(TArray<FString>& Lines)
  FGate G;
  Check(G.Pass(TEXT("KEY"),TEXT("a"),0)&&!G.Pass(TEXT("KEY"),TEXT("a"),.5)&&G.Pass(TEXT("KEY"),TEXT("b"),.5)&&G.Pass(TEXT("USE"),TEXT("a"),.6)&&G.Pass(TEXT("KEY"),TEXT("a"),1.2),TEXT("the same line within 1 s once"));
  Check(G.Pass(TEXT("TOAST"),TEXT("t"),0)&&!G.Pass(TEXT("TOAST"),TEXT("t"),5)&&G.Pass(TEXT("TOAST"),TEXT("u"),5)&&G.Pass(TEXT("TOAST"),TEXT("t"),10.5)&&G.Pass(TEXT("THOUGHT"),TEXT("t"),10.6)&&!G.Pass(TEXT("THOUGHT"),TEXT("t"),19),TEXT("a toast or a thought once per text in 10 s"));
- Check(HitchText(83.4,TEXT("SS47ScreenView"),1,3,{TEXT("LogS47Saves: S47: saved 2:auto:0")})==TEXT("83 ms | panel SS47ScreenView | gc 1 | play lines 3 | log: LogS47Saves: S47: saved 2:auto:0")
-  &&HitchText(51,FString(),0,0,{})==TEXT("51 ms | panel none | gc 0 | play lines 0 | log: -")&&HitchSeconds==.05,TEXT("a frame over 50 ms is a HITCH line with what it had in it"));
  Check(Allowed(true,true,false,false,false),TEXT("a Freeform night logs"));
  Check(!Allowed(false,false,false,false,false)&&!Allowed(true,true,true,false,false)&&!Allowed(false,true,false,false,false),TEXT("Story (and a Story night on Freeform) logs nothing"));
  Check(!Allowed(true,true,false,false,true)&&!Allowed(true,true,false,true,false)&&!Allowed(true,false,false,false,false),TEXT("-S47NoPlayLog, the title and a stopped session log nothing"));

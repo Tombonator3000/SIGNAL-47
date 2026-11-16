@@ -162,9 +162,7 @@ FString FS47FreeformSession::TerminalStation(int32 Screen)
  // One operations system on every SARO terminal: OPS is terminal 1, then the array's, the receiver's and the tracking PC. The night
  // operator is new and has no name on the system yet; Reyes was the operator before (FS47Predecessor), never this one.
  const int32 Term=Screen==3?1:Screen==0?2:Screen==1?3:Screen==2?4:1;
- // Tom 16 Nov: the header names the terminal: SARO OPS, SARO ARRAY, SARO RECEIVER, SARO TRACKING (the printouts stay SARO OPS)
- const TCHAR* Name=Screen==3?TEXT("OPS"):Screen==0?TEXT("ARRAY"):Screen==1?TEXT("RECEIVER"):Screen==2?TEXT("TRACKING"):TEXT("OPS");
- return FString::Printf(TEXT("SARO %s V4.2  TERM %d  OPR NIGHT"),Name,Term);
+ return FString::Printf(TEXT("SARO OPS V4.2  TERM %d  OPR NIGHT"),Term);
 }
 TArray<FString> FS47FreeformSession::TerminalLines(int32 Screen)const
 {

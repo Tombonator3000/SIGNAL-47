@@ -17,19 +17,6 @@ public:
  // Two speakers at most: a caller and Earl. Empty answer: he lets it go.
  struct FCall{const TCHAR* Id;const TCHAR* Who;const TCHAR* Text;const TCHAR* Answer;const TCHAR* Place;const TCHAR* Needs;int32 Trust;};
  static const TArray<FLine>& CbLines();
- // CB-ONLY-REAL-20261116 (Tom, 16 November: «gjerne kom med litt mer CB-tekster så vi kan rullere mer»): everyday talk on 9 and 19
- // that comes round again. Never the same twice running, and none again until most of the others have been heard (TalkWindow);
- // never saved. Said in a CB turn only when no hint has the turn (ChooseTurn).
- static const TArray<const TCHAR*>& CbTalk();
- static int32 TalkWindow(int32 Num){return FMath::Clamp(Num*2/3,1,FMath::Max(1,Num-1));}
- // The next line of the talk, from Roll (any number), among those not in Recent: its index.
- static int32 PickTalk(const TArray<int32>& Recent,int32 Num,uint32 Roll);
- // A line of the talk heard: kept in Recent, which keeps only the last TalkWindow.
- static void NoteTalk(TArray<int32>& Recent,int32 N,int32 Num);
- // Whose a CB turn is: a hint (Telling) as it always was, with the same odds over the once-said plain lines (and every turn
- // when those are spent); else a plain once-said line or the everyday talk, half and half, and the talk when the plain are spent.
- enum class ECbTurn:uint8{Hint,Once,Talk};
- static ECbTurn ChooseTurn(bool bTelling,bool bOnce,float TellRoll,float TellOdds,float TalkRoll);
  static const TArray<FCall>& AmCalls();
  void Begin(const S47J::FObj& Saved);
  void Step(double Dt);
@@ -68,7 +55,6 @@ private:
  void KeepStatement(const FString& Id,const FString& Who,const FString& Place,const FString& Text);
  US47Main* M=nullptr;
  TSet<FString> Used;
- TArray<int32> TalkRecent;
  TArray<FGiven> Tipped;
  // The next tip's turn on 1420 (StepAm), when there is one waiting: true if it took the slot.
  bool StepTipped(class FS47Station& Station);

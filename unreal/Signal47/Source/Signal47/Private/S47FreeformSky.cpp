@@ -281,8 +281,7 @@ FS47RxLive FS47FreeformSession::RxLive() const
 	Look.Clock = S47RxLook::ClockLine(TerminalClock());
 	// "SARO OPS V4.2  TERM 3  OPR NIGHT", less the name the header draws large
 	Look.Term = TerminalStation(1);
-	Look.Name = TEXT("SARO RECEIVER");
-	Look.Term.RemoveFromStart(Look.Name + TEXT(" "));
+	Look.Term.RemoveFromStart(TEXT("SARO OPS "));
 	Look.bCalm = M && M->Flow && M->Flow->bCalmFlash;
 	// RX-LOOK gjennomgang 14 Nov: the chart's sidereal time, held at the card's (S47SkySphere::CardLst), so that the card's label, the
 	// readout and the stars agree whenever the player looks; with no card the station's own. The real sky outside is not this.

@@ -348,7 +348,6 @@ struct FS47RxLive
 	// the header
 	FString Clock;                 // the terminal's date and clock, as its header always had them
 	FString Term;                  // "V4.2  TERM 3  OPR NIGHT"
-	FString Name = TEXT("SARO RECEIVER"); // Tom 16 Nov: each terminal names itself in the header (SARO OPS, ARRAY, RECEIVER, TRACKING)
 	bool bPointing = false;        // the array answers: its mean pointing follows
 	double El = 0., Az = 0.;
 	// the banner

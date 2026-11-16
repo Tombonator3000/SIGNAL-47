@@ -76,7 +76,7 @@ void S47Looks::BindLooks(const FS47LooksDeps& D)
 	Box(TEXT("b12Sign"), Say(TEXT("B-12, OPTICAL REFERENCE. A typed card behind plexiglass gone cloudy.")));
 	Box(TEXT("labSign"), Say(TEXT("PHOTOGRAPHIC LAB. PROCESS / EXAMINE / FILE. Under it, in marker: SHUT THE DOOR WHEN THE RED LIGHT IS ON.")));
 	Box(TEXT("siteSign"), Say(TEXT("SARO. SOUTHWEST ASTRONOMICAL RESEARCH OBSERVATORY. AUTHORIZED VEHICLES ONLY. NO VISITORS AFTER DARK. Sun-bleached on the side facing the highway.")), 20);
-	// (the radio quiet zone sign across the road is taken away, D76-QUIET, Tom 16 Nov: the game runs on the walkie and the CB; S47SaroFixes)
+	Box(TEXT("quietSign"), Say(TEXT("RADIO QUIET ZONE. NO TRANSMITTERS BEYOND THIS SIGN. The CB under the truck's dash is meant to stay off past here.")), 20);
 	// the stop sign where the service road meets the highway (taken away after Tom's test of d36, PT-STOP; S47SaroFixes)
 	if (S47SaroFixes::Before()) Box(TEXT("stopSign"), Say(TEXT("STOP. The highway is empty both ways, as far as the dark goes.")), 20);
 	Box(TEXT("wingLetters"), Say(TEXT("SARO, and under it SOUTHWEST ASTRONOMICAL RESEARCH OBSERVATORY. One bolt in the last word has rusted through.")), 30);

@@ -191,8 +191,6 @@ public:
  static double FirstBurstHour(int32 Seed);
  static double FirstUneaseHour(int32 Seed);
  bool FirstBurstOwed(int32 Night) const;
- // MISSION-PLACES-20261116: the first of these ways the burst may point that the planned mission does not hold (empty: it waits).
- static FString BurstFree(const TArray<FString>& Ways,const TArray<FString>& Held);
  // M1-FLOOR-20261112 (TODO «Milepæler for Freeform», M1: something every night that the player notices). If by two on the night's
  // clock (M1-FLOOR-20261113: was three; the full tier's first hour, so that two hours are left for it before four) nothing the player
  // noticed has happened tonight (Noticed, the night's tally), the rhythm loosens (FS47Rhythm::Loosens) for one

@@ -498,8 +498,7 @@ void US47Flow::Boot()
  if (FParse::Param(FCommandLine::Get(),TEXT("S47FreeformInWorldTest")) || FParse::Param(FCommandLine::Get(),TEXT("S47FreeformJourneyTest")) || FParse::Param(FCommandLine::Get(),TEXT("S47FreeformTest")) || FParse::Param(FCommandLine::Get(),TEXT("S47Freeform")))
  {
   FString User; FParse::Value(FCommandLine::Get(),TEXT("UserDir="),User);
-  // D76-MENU: also a DEVELOPER line's relaunch (-S47Relaunched: case 0, never saved), or its Freeform test run came up as Story
-  if (User.StartsWith(TEXT("/tmp/")) || FParse::Param(FCommandLine::Get(),TEXT("S47Relaunched"))) { FStart S; S.bDev=true; S.bFreeform=true; StartGame(S); return; }
+  if (User.StartsWith(TEXT("/tmp/"))) { FStart S; S.bDev=true; S.bFreeform=true; StartGame(S); return; }
  }
 	if (HasTestFlag() && !bTitle)
 	{
@@ -859,17 +858,7 @@ void US47Flow::ShowTitle()
 	O.OnDev = [this] { OpenDev(); };
 	// DEV TOY (Tom 15 Nov): the wave shooter from the title, the same entry as F10 but in a Freeform test run (case 0, never saved)
 #if !UE_BUILD_SHIPPING // UI-TV-20261115: no DEV line in a Shipping build
-	// D76-MENU (Tom 16 Nov): in this process, not a relaunch. The relaunched packaged game came up in a developer Story night
-	// (-S47Freeform starts Freeform only under a /tmp profile), where the shooter waited for Freeform for ever. Now a Freeform
-	// developer night (case 0, never saved) starts here and the shooter starts in it; the title's QUIT TO TITLE comes back here.
-	O.OnDevWaves = [this]
-	{
-		if (bStarting || M->Mode != EMode::Title || M->UI->Modal()) return;
-		UE_LOG(LogS47Flow, Display, TEXT("S47: WAVES (DEV): a Freeform developer night in this process, the shooter to start at SARO"));
-		FS47DevWaves::PlayNow(true);
-		FStart S; S.bDev = true; S.bFreeform = true;
-		StartGame(S);
-	};
+	O.OnDevWaves = [this] { DevRelaunch(TEXT("-S47Freeform -S47DevWaves=play")); };
 #endif
 	O.OnQuit = [this] { UKismetSystemLibrary::QuitGame(M->Hud, M->Hud ? M->Hud->GetOwningPlayerController() : nullptr, EQuitPreference::Quit, false); };
 	FString Version;
@@ -1293,7 +1282,6 @@ void US47Flow::LeavePlay()
 void US47Flow::ToTitle()
 {
  if (StoryEnding.IsValid()) { StoryEnding->Dispose(); StoryEnding.Reset(); } // STORY steg 6: a Story night's end cards
- FS47DevWaves::PlayNow(false); // D76-MENU: a WAVES (DEV) wish not yet met ends with the night
 	if (M->HighwayUfo) M->HighwayUfo->Stop();
 	if (M->Freeform) M->Freeform->Stop();
  if (M->RoomLights) M->RoomLights->Stop();
@@ -1717,7 +1705,7 @@ FS47PauseOpts US47Flow::PauseStatus(FS47PauseOpts O) const
 		if (M->IsFreeform() && M->Freeform) O.Objective=M->Freeform->Objective();
 		const TArray<FS47Task> Tasks = S->Tasks();
 		for (const FS47Task& T : Tasks) if (!T.bDone) O.OpenTasks.Add(T.Text);
-		if (S->Notes().Num() && !M->IsFreeform()) O.LastNote = S->Notes().Last(); // Freeform: events (a camera collected) stay in the notebook, not as a standing line on the card
+		if (S->Notes().Num()) O.LastNote = S->Notes().Last();
 		// TONIGHT-NOTE-20261109: the card as the night's plan, from the same list, the HUD's objective card and the case windows;
 		// PT-NOTEBOOK-20261109: built as the notebook's NOW builds it (S47FlowNotebook::TonightIn, S47TonightNote::Gather)
 		const S47TonightNote::FIn In = S47FlowNotebook::TonightIn(M, Tasks, O.Objective, O.Clock);

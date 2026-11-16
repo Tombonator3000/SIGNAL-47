@@ -12,7 +12,7 @@ void FS47CosmicAmbient::AddReference(const TSharedPtr<FS47AudioBuffer>& Buffer)
     if (Buffer && Buffer->Length() > 0 && References.Num() < 3 && !References.Contains(Buffer)) References.Add(Buffer);
 }
 
-void FS47CosmicAmbient::Set(const FString& Cue, bool bHeld, double Duck)
+void FS47CosmicAmbient::Set(const FString& Cue, bool bHeld)
 {
     FS47AudioContext::FBatch Batch(*Ctx);
     S47Cosmic::State S;
@@ -23,12 +23,8 @@ void FS47CosmicAmbient::Set(const FString& Cue, bool bHeld, double Duck)
     else if (Cue == TEXT("drive")) S = {.35, .6, .2};
     else if (Cue == TEXT("recovery")) S = {.35, .7, .25};
     // Town, motel and action keep their established identity. Unknown cues stay silent.
-    // D76-RECEIVER (Tom, d76: the music went all but silent at the receiver PC): ducked, the texture stays faintly there instead
-    // of the hold it had there; the reference recordings wait as under a hold.
-    const double D = FMath::IsFinite(Duck) ? FMath::Clamp(Duck, 0., 1.) : 1.;
-    bListening = bHeld || S.Level == 0 || D < 1.;
-    if (bHeld || D <= 0.) S.Level = 0;
-    else S.Level *= D;
+    bListening = bHeld || S.Level == 0;
+    if (bListening) S.Level = 0;
     if (bListening)
     {
         ActiveReference = INDEX_NONE; Cursor = 0;
@@ -103,20 +99,6 @@ bool FS47CosmicAmbient::SelfTest(TArray<FString>& Lines)
     Ok &= Node->Cursor == Cursor && Node->Synth.Seconds() == Time;
     Node->Pause(false);
     C->Render(Samples, S47Quantum, 2); Ok &= Node->Cursor > Cursor;
-    // D76-RECEIVER: under the receiver's duck the texture settles at the duck's part of its level, not at silence
-    bool DuckOk = true;
-    {
-        const double Full = .55; // the night's own level (Set)
-        Node->Set(TEXT("night"), false, FS47Score::ReceiverDuck());
-        DuckOk &= Node->ActiveReference == INDEX_NONE;
-        for (int32 I = 0; I < 750; ++I) C->Render(Samples, S47Quantum, 2);
-        const double Ducked = Node->Level();
-        double DuckEnergy = 0; for (float X : Samples) DuckEnergy += X * X;
-        const double Db = Full > 0 && Ducked > 0 ? 20. * FMath::LogX(10., Ducked / Full) : -999.;
-        DuckOk &= Db < -11. && Db > -15.5 && DuckEnergy > 0;
-        Lines.Add(FString::Printf(TEXT("%s cosmic ambient: under the receiver's duck %.1f dB, still sounding, no reference recording"), DuckOk ? TEXT("PASS") : TEXT("FAIL"), Db));
-        Ok &= DuckOk;
-    }
     Node->Set(TEXT("night"), true);
     for (int32 I = 0; I < 1500; ++I) C->Render(Samples, S47Quantum, 2);
     for (float X : Samples) Ok &= X == 0;

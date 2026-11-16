@@ -121,9 +121,6 @@ public:
  // F10: an id from the list, or empty for the draw as the game would make it.
  static TArray<FString> Ids();
 
- // MISSION-PLACES-20261116 (Tom, d76): the places a planned mission holds on this night (FS47FreeformDirector::MissionPlaces). Every
- // draw (Pick, PickFor with a world, Matching) skips them: a random event waits rather than go where the mission sends the player.
- TArray<FString> MissionHeld(int32 Night) const;
  static bool SelfTest(TArray<FString>& Lines);
 private:
  US47Main* M=nullptr;

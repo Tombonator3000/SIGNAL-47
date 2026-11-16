@@ -590,9 +590,6 @@ bool FS47FreeformDirector::OtherDramatic()const
 }
 TArray<TPair<FString,bool>> FS47FreeformDirector::MissionRows()const{return bEnabled&&Missions?Missions->Rows():TArray<TPair<FString,bool>>();}
 bool FS47FreeformDirector::MissionMark(double& X,double& Z,FString& Text)const{return bEnabled&&Missions&&Missions->Mark(X,Z,Text);}
-bool FS47FreeformDirector::MissionFollowed(const FString& Target,double BearingClock)const{return bEnabled&&Missions&&Missions->Followed(Target,BearingClock);}
-bool FS47FreeformDirector::MissionCircle(double& X,double& Z,double& R,FString& Label,bool& bChecked)const{return bEnabled&&Missions&&Missions->Circle(X,Z,R,Label,bChecked);}
-TArray<FString> FS47FreeformDirector::MissionPlaces(int32 Night)const{return bEnabled&&Missions?Missions->HeldPlaces(Night):TArray<FString>();}
 void FS47FreeformDirector::MissionExposure(bool bOn){if(Missions)Missions->Exposure(bOn);}
 bool FS47FreeformDirector::LeavesSkyFree()const
 {

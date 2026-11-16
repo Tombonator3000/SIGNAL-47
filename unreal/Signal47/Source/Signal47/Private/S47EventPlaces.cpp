@@ -2,7 +2,6 @@
 #include "S47CalicheAccess.h"
 #include "S47FarmWorld.h"
 #include "S47Freeform.h"
-#include "S47FreeformDirector.h"
 #include "S47FreeformWorld.h"
 #include "S47Geo.h"
 #include "S47Inter.h"
@@ -328,14 +327,8 @@ bool FS47EventPlaces::Fits(const FS47EventPlace& P,const FS47PlaceNeed& Need) co
  return true;
 }
 
-TArray<FString> FS47EventPlaces::MissionHeld(int32 Night) const
+TArray<const FS47EventPlace*> FS47EventPlaces::Matching(const FS47PlaceNeed& Need) const
 {
- return M&&M->Freeform&&M->Freeform->Director?M->Freeform->Director->MissionPlaces(Night):TArray<FString>();
-}
-
-TArray<const FS47EventPlace*> FS47EventPlaces::Matching(const FS47PlaceNeed& Asked) const
-{
- FS47PlaceNeed Need=Asked;Need.Skip.Append(MissionHeld(M&&M->Freeform?FS47FreeformSession::NightOf(M->Freeform->Clock()):1));
  TArray<const FS47EventPlace*> Out;
  FVector2D At;const bool bPlayer=PlayerRoad(At);
  const FString Here=M&&M->Web?M->Web->Area():FString();
@@ -377,11 +370,10 @@ float FS47EventPlaces::Weight(const FS47EventPlace& P,const FS47PlaceNeed& Need,
  return W;
 }
 
-FS47PlacePick FS47EventPlaces::PickFor(const FS47PlaceNeed& Asked,int32 Seed,int32 Night,const FVector2D& Player,const FVector2D& Heading,uint32 Salt) const
+FS47PlacePick FS47EventPlaces::PickFor(const FS47PlaceNeed& Need,int32 Seed,int32 Night,const FVector2D& Player,const FVector2D& Heading,uint32 Salt) const
 {
  using namespace S47EventPlacesLocal;
  FS47PlacePick Out;
- FS47PlaceNeed Need=Asked;Need.Skip.Append(MissionHeld(Night)); // MISSION-PLACES-20261116: nothing where the mission is
  const FString Here=M&&M->Web?M->Web->Area():FString();
  const bool bPlayer=!Player.ContainsNaN();
  TArray<const FS47EventPlace*> Near,Away;

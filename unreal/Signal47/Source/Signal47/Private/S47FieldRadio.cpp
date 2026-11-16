@@ -307,15 +307,10 @@ bool FS47FieldRadio::Message(const FString& Text,bool bDeskToo)
   Plan=Voice->PlanWalkie(Whole);
   bVoiced=Plan.Voiced()>0&&Voice->Play(Plan);
  }
- // D76-RECEIVER (Tom, d76: "CB-mumling kom på walkien der Dales stemme manglet"): CB-SOUND-20261115 put a far over (a stranger's
- // recorded mumble) under a line of his without a take, so Dale sounded like somebody else. Now a line of his without a take is
- // his words in the caption with the set's squelch opening and shutting round them; the mumble, or the set's own made chatter
- // when the build has no clips, is only for a voice that is nobody's (too broken to make out).
- const bool bDale=!Who.IsEmpty();
- const bool bQuietDale=bDale&&!bVoiced&&M->Audio;
- const bool bHeard=bVoiced||bQuietDale||(M->Audio&&!bDale&&(S47FieldRadioSet::FarOver(M->Audio,S47FieldRadioSet::MessageSeconds-.2)||Sound.Message(M->Audio)));
+ // CB-SOUND-20261115: a line of his without a take is a far over (a recorded mumble under the caption) when the build has the
+ // clips; anybody else's broken voice keeps the set's own made chatter
+ const bool bHeard=bVoiced||(M->Audio&&((!Who.IsEmpty()&&S47FieldRadioSet::FarOver(M->Audio,S47FieldRadioSet::MessageSeconds-.2))||Sound.Message(M->Audio)));
  if(bVoiced){S47FieldRadioSet::Squelch(M->Audio,0,.16,.08);S47FieldRadioSet::Squelch(M->Audio,Plan.Seconds+.02,.22,.1,true);}
- else if(bQuietDale){S47FieldRadioSet::Squelch(M->Audio,0,.16,.08);S47FieldRadioSet::Squelch(M->Audio,S47FieldRadioSet::MessageSeconds+.02,.22,.1,true);}
  if(bHeard)S47FieldRadioSet::Roger(M->Audio,bVoiced?Plan.Seconds+.05:S47FieldRadioSet::MessageSeconds);
  // Anything but Dale is the set itself breaking up: it is only heard (the broken voice and the squelch), never told in words.
  // A caption is for words somebody says.
@@ -771,8 +766,14 @@ void FS47FieldRadio::Step(double Dt)
  const bool Held=!Play || M->bPausedByMenu || (M->ModalOpen() && !(M->Audio && M->Audio->ReceiverMonitorOn())) || !M->Story || M->Story->IsPaused() || M->Story->IsCinematic();
  Sound.Hold(Held);
  if(Held || !M->Player) return;
- // CB-ONLY-REAL-20261116 (Tom): the CB under the dash no longer keeps a channel of its own; it sounds only with a caller's words
- // (CbSay: the hints and the everyday talk of FS47RadioTips, the scripts, the happenings)
+ // CB-SOUND-20261115: the CB under the dash keeps its channel by itself while the player sits in the truck (short overs, long
+ // silences); not over Dale on the walkie
+ if(IsValid(M->Audio))
+ {
+  const bool bCab=CbAtHand(M)&&!DaleOnAir(M);
+  if(bCab&&!M->CB.IsValid())M->CB=MakeShared<FS47CB>(M->Audio);
+  if(M->CB.IsValid())M->CB->Ambient(Dt,bCab);
+ }
  StepHand(Dt);
  const FVector Eye=S47Three::ToThree(M->Player->EyeUE());
  double Level=0,Heard=0; bool Visible=false,Hunting=false;

@@ -11,8 +11,6 @@
 #include "S47Drive.h"
 #include "S47EyeGlint.h"
 #include "S47EventPlaces.h"
-#include "S47Mission.h"
-#include "S47MissionAlderete.h"
 #include "S47EventScript.h"
 #include "S47Visitors.h"
 #include "S47FarmLights.h"
@@ -1453,10 +1451,9 @@ FS47Happenings::FSpot FS47Happenings::Where(const FString& Kind,uint32 All,uint3
  if(((All|Any)&Land)==0||!F->Places)return S;
  double Px=0,Pz=0;const bool bPlayer=PlayerRoad(Px,Pz);
  TArray<const FS47Places::FDef*> Fit;
- const TArray<FString> Held=F->Director?F->Director->MissionPlaces(FS47FreeformSession::NightOf(F->Clock())):TArray<FString>(); // MISSION-PLACES-20261116
  for(const FS47Places::FDef& D:FS47Places::Defs())
  {
-  if(FString(D.Kind)==TEXT("motel")||Held.Contains(FString(D.Id)))continue;
+  if(FString(D.Kind)==TEXT("motel"))continue;
   double X=D.X,Z=D.Z;F->Places->Spot(D.Id,X,Z);
   const double Far=bPlayer?FVector2D::Distance(FVector2D(X,Z),FVector2D(Px,Pz)):1000.;
   if((MinM>0&&Far<MinM)||(MaxM>0&&Far>MaxM))continue;
@@ -1535,8 +1532,6 @@ FS47Happenings::FSpot FS47Happenings::LeadSpot(const FString& Kind,double MinM,d
  // F10 asks with no least distance (a forced one, wanted where the player is): left as it was.
  if(!F||!F->EventPlaces||MinM<=0||!LeadNow.IsSet()||LeadNow.Kind!=Kind||LeadNow.Night!=FS47FreeformSession::NightOf(F->Clock()))return S;
  const FS47EventPlace* E=F->EventPlaces->Find(LeadNow.Place);if(!E)return S;
- // MISSION-PLACES-20261116: a lead drawn where the planned mission is tonight is drawn again (Where), away from it.
- if(F->Director&&F->Director->MissionHolds(E->Id,LeadNow.Night))return S;
  double Px=0,Pz=0;
  const double Away=PlayerRoad(Px,Pz)?FVector2D::Distance(FVector2D(E->X,E->Z),FVector2D(Px,Pz)):-1.;
  if(!LeadNow.bPointed&&!LeadFits(Away,MinM,MaxM,false)){UE_LOG(LogS47Happen,Display,TEXT("S47: happening %s: tonight's lead place %s does not fit from here (%.0f m), drawn as before"),*Kind,*E->Id,Away);return S;}
@@ -4533,18 +4528,11 @@ bool FS47Happenings::BeginMore(const FString& Id,const FString& Variant,bool bFo
   if(!Ask(TEXT("array_burst")))return No(TEXT("the rhythm says not now"));
   // Off the main beam, toward somewhere nobody has looked at yet: which way, never what.
   FString Target;double ToX=0,ToZ=0;bool bHave=false,bLine=false;
-  // MISSION-PLACES-20261116 (Tom, d76: at 23:02 the burst pointed at the windmill the Alderete mission had just followed up): never at a
-  // place the planned mission holds tonight (FS47MissionPlace); with nowhere else to point it waits (the first night's until 01:30).
-  const TArray<FString> Held=F->Director?F->Director->MissionPlaces(PointNight):TArray<FString>();
   // D45-20261110 (D45-26): on the first night toward the noon slip's place, on the same bearing (FS47Places::ArcPlace, ArcBearing):
   // the number the player has seen on paper comes back off the main beam.
-  if(PointNight==1&&F->Places){Target=BurstFree({FS47Places::ArcPlace(F->Seed())},Held);bHave=bLine=!Target.IsEmpty()&&F->Places->Spot(Target,ToX,ToZ)&&S47OpenLand::InRim(ToX,ToZ);}
-  if(!bHave&&F->Places)
-  {
-   TArray<FString> Ways;for(int32 Try=0;Try<6;++Try)Ways.Add(F->Places->NextUnknown(F->Day()+Serial+Try*7919));
-   Target=BurstFree(Ways,Held);bHave=!Target.IsEmpty()&&F->Places->Spot(Target,ToX,ToZ);
-  }
-  if(!bHave){const FSpot S=Where(TEXT("array_burst"),Bit(ES47PlaceTrait::Far),0,0,0,0,1.f,Serial);if(!S.bSet||(!S.Place.IsEmpty()&&Held.Contains(S.Place)))return No(Held.IsEmpty()?TEXT("nowhere for it to point"):TEXT("nowhere for it to point but the mission's places"));Target=S.Place;ToX=S.X;ToZ=S.Z;}
+  if(PointNight==1&&F->Places){Target=FS47Places::ArcPlace(F->Seed());bHave=bLine=!Target.IsEmpty()&&F->Places->Spot(Target,ToX,ToZ)&&S47OpenLand::InRim(ToX,ToZ);}
+  if(!bHave&&F->Places){Target=F->Places->NextUnknown(F->Day()+Serial);bHave=!Target.IsEmpty()&&F->Places->Spot(Target,ToX,ToZ);}
+  if(!bHave){const FSpot S=Where(TEXT("array_burst"),Bit(ES47PlaceTrait::Far),0,0,0,0,1.f,Serial);if(!S.bSet)return No(TEXT("nowhere for it to point"));Target=S.Place;ToX=S.X;ToZ=S.Z;}
   double SaroX=0,SaroZ=0;S47OpenLand::RoadOf(TEXT("saro"),9,0,SaroX,SaroZ);
   const int32 B=Branches();const double Spread=B>0?FS47Places::SpreadFor(B):18.;
   const double Az=bLine?FS47Places::ArcBearing(F->Seed(),SaroX,SaroZ,ToX,ToZ,Spread)
@@ -6093,11 +6081,6 @@ bool FS47Happenings::FloorSelfTest(TArray<FString>& Lines)
  }
  return OK;
 }
-FString FS47Happenings::BurstFree(const TArray<FString>& Ways,const TArray<FString>& Held)
-{
- for(const FString& W:Ways)if(!W.IsEmpty()&&!Held.Contains(W))return W;
- return FString();
-}
 bool FS47Happenings::SelfTest(TArray<FString>& Lines)
 {
  bool OK=true;
@@ -6113,27 +6096,6 @@ bool FS47Happenings::SelfTest(TArray<FString>& Lines)
   const double Closest=(22.-7.*.6)/S47Hap::HareSpeed;
   Check(Hare.Num()==S47Hap::Hares*S47Hap::HarePieces&&bAbove&&Top<.6&&bUp&&Lands>=5&&Lands<=7&&Closest+1.<3.6,
    FString::Printf(TEXT("animals_flee: %d jackrabbits on the ground (top %.2f m), %d landings in 2 s each heard, closest at %.1f s, the thought at 3.6 s"),S47Hap::Hares,Top,Lands,Closest));
- }
- // MISSION-PLACES-20261116 (Tom, d76): the burst and every drawn event keep off the Alderete mission's places while it is open, and off
- // the windmill the rest of the night its second fix came; with nowhere else to point, the burst waits.
- {
-  const FS47MissionDef& D=FS47Missions::Def();
-  FS47MissionState St;St.Phase=TEXT("barn");
-  FS47MissionEvidence Fix;Fix.Id=TEXT("followup");Fix.Kind=TEXT("field");Fix.Night=1;Fix.Clock=19.35*3600;St.Note(Fix);
-  const TArray<FString> Held=S47Mission::HeldPlaces(D,St,1);
-  const bool bHolds=Held.Contains(TEXT("windmill"))&&Held.Contains(TEXT("farm"))&&Held.Contains(TEXT("barn"))&&Held.Contains(TEXT("oldhouse"));
-  Check(bHolds&&BurstFree({TEXT("windmill")},Held).IsEmpty()&&BurstFree({TEXT("windmill"),TEXT("barn"),TEXT("tank")},Held)==TEXT("tank"),
-   TEXT("array_burst: never toward the windmill or the Alderete place while the mission is open; the next way that is free, or none"));
-  FS47EventPlaces C(nullptr);
-  FS47PlaceNeed Far;Far.Kind=TEXT("array_burst");Far.All=ES47PlaceTrait::Far;Far.FarShare=1.f;Far.Skip=Held;
-  bool bAway=true,bAny=false;
-  for(int32 Salt=0;Salt<60;++Salt){const FS47PlacePick P=C.PickFor(Far,47,1,FVector2D(60,240),FVector2D::ZeroVector,uint32(Salt));bAny|=P.IsSet();bAway&=!Held.Contains(P.Id);}
-  FS47PlaceNeed Only=Far;Only.All=ES47PlaceTrait::None;Only.Only={TEXT("windmill"),TEXT("farm"),TEXT("barn"),TEXT("oldhouse")};
-  Check(bAny&&bAway&&!C.PickFor(Only,47,1,FVector2D(60,240),FVector2D::ZeroVector).IsSet(),
-   TEXT("array_burst: sixty far draws on the first night, none at the mission's places; where only they would do, nothing is drawn (it waits)"));
-  St.Phase=D.LastPhase;
-  const TArray<FString> Done1=S47Mission::HeldPlaces(D,St,1),Done2=S47Mission::HeldPlaces(D,St,2);
-  Check(Done1==TArray<FString>{TEXT("windmill")}&&Done2.IsEmpty(),TEXT("array_burst: once the mission is over, the windmill is kept the rest of its follow-up's night only"));
  }
  Check(FMath::IsNearlyEqual(S47Hap::GeigerCps(.3f),S47Geiger::Cps(.3f))&&S47Hap::GeigerCps(0)==S47Geiger::Cps(0),TEXT("GEIGER-USE: the sound, the dial and the notebook count by the same curve"));
  // CHAIN-1-20261109: tonight's lead, the rules by themselves.
