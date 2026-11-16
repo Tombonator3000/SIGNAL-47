@@ -95,7 +95,7 @@ namespace
   TWeakObjectPtr<UMaterialInstanceDynamic> Edge, Glow;
   TWeakObjectPtr<URectLightComponent> OfficeLight;
   TWeakObjectPtr<UStaticMeshComponent> Lens, Body;
-  int32 EdgeVertices = 0, Joints = 0, StopCut = 0, Plates = 0, ShelfCut = 0, ShelfFeet = 0;
+  int32 EdgeVertices = 0, DoorRows = 0, DoorDust = -1, Joints = 0, StopCut = 0, Plates = 0, ShelfCut = 0, ShelfFeet = 0;
   bool bTripoFixture = false;
  };
  TMap<TWeakObjectPtr<US47Main>, FState> States;
@@ -488,6 +488,16 @@ namespace
   UWorld* World = W->GetWorld();
   FMeshData E;
   const double Cols[] = { -1, -.5, -.15, 0, .07, .2, .45, .8, 1.3, 1.9, EdgeOut };
+  // D81-DOORS-20261116 (Tom, d81: «noe foran dørene på SARO, akkurat som støv dekker døråpningen»): every walk ends at a door, and the
+  // edge at that end ran its soil 2.5 m out through the doorway, a brown veil over the sill and the foot of the leaf. No row of the
+  // edge whose dust would reach into a door's opening (the door's own box, DoorClear round it) is kept.
+  const TArray<FBox> Doorways = W->DoorwayBoxes(TEXT("saro"));
+  auto InDoorway = [&Doorways](const FVector& P, double Grow)
+  {
+   for (const FBox& B : Doorways) if (P.X >= B.Min.X - Grow && P.X <= B.Max.X + Grow && P.Z >= B.Min.Z - Grow && P.Z <= B.Max.Z + Grow) return true;
+   return false;
+  };
+  constexpr double DoorClear = .6;
   for (int32 RI = 0; RI + 1 < UE_ARRAY_COUNT(Walks); ++RI) // not the wing's apron strip, which lies between wall and forecourt
   {
    const FRect& R = Walks[RI];
@@ -506,7 +516,8 @@ namespace
      const double Along = Line.Len * Row / (Rows - 1);
      const FVector At = Line.From + Line.Dir * Along;
      const FVector Probe = At + Line.Out * .3;
-     const bool bKeep = Exposed(Probe.X, Probe.Z);
+     bool bKeep = Exposed(Probe.X, Probe.Z);
+     if (bKeep) for (const double Col : Cols) if (InDoorway(At + Line.Out * (Col < 0 ? Col * In : Col), DoorClear)) { bKeep = false; ++S.DoorRows; break; }
      bAny |= bKeep;
      const double World1D = FVector::DotProduct(At, Line.Dir);
      for (const double Col : Cols)
@@ -535,6 +546,10 @@ namespace
    }
   }
   S.EdgeVertices = E.V.Num();
+  // (the self-check: no vertex of the edge with any dust on it stands in a doorway)
+  S.DoorDust = 0;
+  for (const FVert& X : E.V) if (X.C.A > 0 && InDoorway(X.P, 0)) ++S.DoorDust;
+  Say(S, TEXT("walk edge doorways"), FString::Printf(TEXT("%s: %d doorways, %d edge rows kept out of them, %d dusty vertices in one"), S.DoorDust == 0 && Doorways.Num() > 0 ? TEXT("PASS") : TEXT("FAIL"), Doorways.Num(), S.DoorRows, S.DoorDust));
   if (UStaticMesh* M = Build(W, E, Edge, false, 2)) Place(S, W, Parent, TEXT("walkEdge"), M, Edge, false, true);
   Say(S, TEXT("walks"), FString::Printf(TEXT("worn concrete with %d tooled joints, 4 cm slab sides, and the ground's own dust over their edges (%d vertices)"), JointCount, S.EdgeVertices));
   return true;

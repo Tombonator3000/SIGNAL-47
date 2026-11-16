@@ -45,6 +45,7 @@ namespace S47FreeformTerminal
  {
   TFunction<FString()> ClockSource;
   FString StationSource; // CASES-OPS-20261109 (SetStation)
+  TSharedPtr<SWidget> HeaderSource; // D81-HEADERS-20261116 (SetHeader)
   double Now(){return FPlatformTime::Seconds();}
   // FIX-20261110 (Tom: more effects, feedback and sound on the screens; the look stays).
   // The operator's hand on the station: every control reports its kind here and the owner's sink
@@ -170,6 +171,7 @@ namespace S47FreeformTerminal
  {return Control(Name,Shown,Min,Max,Step,Value,OnChange);}
  void SetClock(TFunction<FString()> Clock){ClockSource=MoveTemp(Clock);}
  void SetStation(const FString& Station){StationSource=Station;}
+ void SetHeader(TSharedPtr<SWidget> Header){HeaderSource=MoveTemp(Header);}
  void SetSound(TFunction<void(int32)> Sink){SoundSink=MoveTemp(Sink);}
  void SetInterference(TFunction<float()> Level){JamSource=MoveTemp(Level);}
  void PowerOn(){PowerAt=Now();}
@@ -335,21 +337,32 @@ namespace S47FreeformTerminal
    const float Shift=S47RxLook::TearShift(Now(),Jam?FMath::Clamp(Jam(),0.f,1.f):0.f,CalmNow());
    return Shift!=0.f?TOptional<FSlateRenderTransform>(FSlateRenderTransform(FVector2f(Shift,0))):TOptional<FSlateRenderTransform>();
   });
+  // A slow block cursor: the station is live even while nothing is selected.
+  auto Cursor=[]{return SNew(STextBlock).Text(FText::FromString(TEXT("_"))).Font(S47Style::Mono(30)).ColorAndOpacity_Lambda([AmberNow=Amber]{return FSlateColor(AmberNow*(FMath::Fmod(Now(),1.1)<.6?1.f:0.f));});};
+  // D81-HEADERS-20261116: the receiver's painted header, then the page's title in its amber box (SRxFrame's tab row)
+  const TSharedRef<SWidget> Head=HeaderSource.IsValid()
+   ?S47Kit::FW(SNew(SVerticalBox)
+    +SVerticalBox::Slot().AutoHeight()[SNew(SBox).HeightOverride(68)[HeaderSource.ToSharedRef()]]
+    +SVerticalBox::Slot().AutoHeight().Padding(0,4,0,0)
+     [SNew(SHorizontalBox)
+      +SHorizontalBox::Slot().AutoWidth().VAlign(VAlign_Center)[SNew(SBorder).BorderImage(Outline()).BorderBackgroundColor(Amber).Padding(FMargin(10,1))[Label(Title,26,Amber)]]
+      +SHorizontalBox::Slot().AutoWidth().VAlign(VAlign_Center).Padding(6,0,0,0)[Cursor()]])
+   :S47Kit::FW(SNullWidget::NullWidget);
   return SNew(SOverlay)
   +SOverlay::Slot()
   [SNew(SBorder).BorderImage(Fill()).BorderBackgroundColor(Black).Padding(FMargin(12,6)).RenderTransform(Tear)
   [SNew(SVerticalBox)
+   +SVerticalBox::Slot().AutoHeight()[Head]
    +SVerticalBox::Slot().AutoHeight()
-    [SNew(SHorizontalBox)
+    [HeaderSource.IsValid()?S47Kit::FW(SNullWidget::NullWidget):S47Kit::FW(SNew(SHorizontalBox)
      +SHorizontalBox::Slot().AutoWidth().VAlign(VAlign_Center)[Label(Station,22,Green)]
      +SHorizontalBox::Slot().AutoWidth().VAlign(VAlign_Center).Padding(14,0)[Bar()]
      +SHorizontalBox::Slot().FillWidth(1).HAlign(HAlign_Center).VAlign(VAlign_Center)
       [SNew(SHorizontalBox)
        +SHorizontalBox::Slot().AutoWidth()[Label(Title,30,Amber)]
-       // A slow block cursor: the station is live even while nothing is selected.
-       +SHorizontalBox::Slot().AutoWidth().Padding(4,0,0,0)[SNew(STextBlock).Text(FText::FromString(TEXT("_"))).Font(S47Style::Mono(30)).ColorAndOpacity_Lambda([AmberNow=Amber]{return FSlateColor(AmberNow*(FMath::Fmod(Now(),1.1)<.6?1.f:0.f));})]]
+       +SHorizontalBox::Slot().AutoWidth().Padding(4,0,0,0)[Cursor()]]
      +SHorizontalBox::Slot().AutoWidth().VAlign(VAlign_Center).Padding(14,0)[Bar()]
-     +SHorizontalBox::Slot().AutoWidth().VAlign(VAlign_Center)[Label(TAttribute<FString>::CreateLambda([Clock]{return Clock?Clock():FString(TEXT("SIGNAL / 47"));}),24,Green)]]
+     +SHorizontalBox::Slot().AutoWidth().VAlign(VAlign_Center)[Label(TAttribute<FString>::CreateLambda([Clock]{return Clock?Clock():FString(TEXT("SIGNAL / 47"));}),24,Green)])]
    +SVerticalBox::Slot().AutoHeight().Padding(0,4,0,8)[Rule(Green)]
    +SVerticalBox::Slot().FillHeight(1)[Scroll]
    // Below the scroll area, so the way out stays in view however long the page is.
