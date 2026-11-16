@@ -115,7 +115,10 @@ public:
 	// getting in, 0 to 1; Sneak() then runs from 1 (crouching) to 2 (hidden). Place, the truck and being taken clear it. Not saved.
 	bool bHideLock = false;
 	double HideK = 0;
-	double Sneak() const { return CrouchK + HideK; }
+	// SARO-TOILET-20261116: a shut room the player hides in standing (S47SaroToilet.h: shut, bolted and dark 2, half of that 1). Set each frame
+	// by its owner, 0 elsewhere; it changes neither the eye nor the steps, only how low the player counts. Not saved.
+	double CoverK = 0;
+	double Sneak() const { return FMath::Max(CrouchK + HideK, CoverK); }
 	/** A footstep's loudness now, 1 standing (US47Audio::StepScale is set from it). */
 	double StepLoudness() const;
 
