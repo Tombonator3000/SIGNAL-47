@@ -1,5 +1,6 @@
 // Original roadside composition using a private, bounded native nature kit.
 #include "S47RouteNature.h"
+#include "S47Fab1116.h"
 #include "S47GroundEdits.h"
 #include "S47SaroClip.h"
 #include "S47Web.h"
@@ -448,6 +449,27 @@ TSharedPtr<FS47RouteNature> FS47RouteNature::Build(AS47Web* W)
   }
  }
  for(const auto& F:Families)if(F.Instances.IsEmpty())return {};
+ // FAB-1116 (Tom, 16 November: «spesielt asfalt og natur bør brukes»): his Megascans cluster rock, rock pile, mud mound and low
+ // cactus round the same seven outcrops, from their own streams, so nothing above moves. Each goes through the same Clear and the
+ // same rule against standing in a rock; a family that is not imported places nothing. The cluster rock (0.7 m) holds the walker as
+ // the kit's rocks do; the rest are low enough to walk over. The 68 m formation is imported but not placed (a backdrop job).
+ FFamily Fab[]={{TEXT("Fab1116_ClusterRock"),30000,true},{TEXT("Fab1116_PileRock"),20000,false},{TEXT("Fab1116_Mound"),25000,false},{TEXT("Fab1116_Cactus"),9000,false}};
+ {
+  const S47Fab1116::EMesh Kinds[]={S47Fab1116::EMesh::ClusterRock,S47Fab1116::EMesh::PileRock,S47Fab1116::EMesh::Mound,S47Fab1116::EMesh::Cactus};
+  for(int32 K=0;K<UE_ARRAY_COUNT(Fab);++K)Fab[K].Mesh=S47Fab1116::Mesh(Kinds[K]);
+  // (family, how many round each outcrop, from and to how far from its middle in metres)
+  const struct { int32 Family,Count; float From,To; } Plan[]={{0,2,7.f,15.f},{1,3,4.f,12.f},{2,1,9.f,17.f},{3,4,5.f,15.f}};
+  for(int32 I=0;I<UE_ARRAY_COUNT(Clusters);++I)
+  {
+   const auto& C=Clusters[I];FRandomStream FabR(47261116+I*977);
+   for(const auto& Step:Plan)for(int32 N=0;N<Step.Count;++N)
+   {
+    const double A=FabR.FRandRange(0.f,2*PI),D=FabR.FRandRange(Step.From,Step.To),S=FabR.FRandRange(.85f,1.15f),Yaw=FabR.FRandRange(0.f,360.f);
+    const double X=C.X+FMath::Cos(A)*D,Z=C.Z+FMath::Sin(A)*D;
+    Place(Fab[Step.Family],X,Z,S,Yaw,Families,X<0?-1.:1.);
+   }
+  }
+ }
  auto Result=MakeShared<FS47RouteNature>();Result->W=W;
  auto Block=[&](const FBox& B,const TCHAR* Area,const FString& Id)
  {
@@ -524,6 +546,29 @@ TSharedPtr<FS47RouteNature> FS47RouteNature::Build(AS47Web* W)
   Result->Nodes.Add(W->AdoptNode(C,Parent,FString(TEXT("highway:routeNature:"))+F.Name));Result->Counts.Add(F.Instances.Num());
   UE_LOG(LogTemp,Display,TEXT("S47: RouteNature %s instances=%d nativeBounds_cm=%s LODs=%d cull=%dm shadowRT=%d"),
    F.Name,F.Instances.Num(),*F.Mesh->GetBoundingBox().ToString(),F.Mesh->GetNumLODs(),F.Cull/100,F.Rock);
+ }
+ // FAB-1116: the Megascans additions, outside the eight families the audit counts (Nodes, Counts, RockSets stay the kit's).
+ for(FFamily& F:Fab)
+ {
+  if(!F.Mesh||F.Instances.IsEmpty())continue;
+  auto* C=NewObject<UHierarchicalInstancedStaticMeshComponent>(W,*FString::Printf(TEXT("RouteNature_%s"),F.Name));
+  C->SetMobility(EComponentMobility::Movable);C->SetStaticMesh(F.Mesh);C->SetCollisionEnabled(ECollisionEnabled::NoCollision);
+  C->SetCastShadow(true);C->SetVisibleInRayTracing(F.Rock);C->bAffectDistanceFieldLighting=F.Rock;
+  C->SetCullDistances(FMath::RoundToInt(F.Cull*.82),F.Cull);C->bAutoRebuildTreeOnInstanceChanges=false;
+  C->SetupAttachment(ParentComponent);C->RegisterComponent();C->SetWorldTransform(FTransform(S47Three::ToUE(8000,0,0)));
+  for(int32 I=0;I<F.Instances.Num();++I)
+  {
+   const FTransform& T=F.Instances[I];C->AddInstance(T,true);
+   if(!F.Rock)continue;
+   // One box at walking height, a tenth in from its corners (as the kit's small rocks before BLOCKERS-20261109).
+   FBox B=F.Mesh->GetBoundingBox().TransformBy(T);const FVector In=B.GetSize()*.1;B.Min+=FVector(In.X,In.Y,0);B.Max-=FVector(In.X,In.Y,0);
+   const FString Id=FString::Printf(TEXT("routeNature:%s:%d"),F.Name,I);
+   Block(B,TEXT("road"),Id);
+   if(S47Three::ToThree(T.GetLocation()).Z<600){const FVector Delta=S47Three::ToUE(SiteToCanonical);Block(FBox(B.Min-Delta,B.Max-Delta),TEXT("saro"),Id);}
+  }
+  C->BuildTreeIfOutdated(false,true);
+  W->AdoptNode(C,Parent,FString(TEXT("highway:routeNature:"))+F.Name);
+  UE_LOG(LogTemp,Display,TEXT("S47: RouteNature %s instances=%d (Fab 16 Nov) nativeBounds_cm=%s LODs=%d"),F.Name,F.Instances.Num(),*F.Mesh->GetBoundingBox().ToString(),F.Mesh->GetNumLODs());
  }
  Result->SeamTriangles=BuildSeam(W,Parent);
  // Only superseded old prop instances inside the new composed footprints retire.
