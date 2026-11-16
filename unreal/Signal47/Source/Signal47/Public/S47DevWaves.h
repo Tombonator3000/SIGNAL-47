@@ -217,6 +217,9 @@ public:
  static bool On(const US47Main* InM);
  // -S47DevWaves=auto on the command line: a developer run that starts the shooter by itself with a bot at the trigger, for pictures.
  static bool AutoWanted();
+ // D76-MENU (Tom 16 Nov): the title's WAVES (DEV) in this process: the next night started starts the shooter as -S47DevWaves=play
+ // would (a person at the keys, no bot), once it is in the player's hands at SARO. False takes the wish back (the title).
+ static void PlayNow(bool bWant);
  static bool SelfTest(TArray<FString>& Lines);
 private:
  US47Main* M=nullptr;
