@@ -6,7 +6,7 @@ class US47Main;
 
 // INVASION-EXTRAS-20261116 (Tom 16 Nov: ja til alle ekstraidéene). Where a round of INVASION is fought, as data: four arenas, each
 // with its middle, where the player starts, its ways in (which edge of the arena a wave comes over, and what the radio calls it),
-// its own lamps, its defence post (a fence, a generator, light masts), the light of each wave (a plain night, total dark, lamps that
+// its own lamps, its generator (SARO's own at the yard, a stand-in elsewhere: S47InvasionExtras.h), the light of each wave (a plain night, total dark, lamps that
 // will not hold, red emergency light, or inside a building while the craft's flood sweeps in through the windows) and, at Tafoya
 // Flat, lightning in the fight (S47StrikeField). Chosen on the title (INVASION's ARENA line) or in F10. And what is kept of it: a
 // top-ten list per arena (score, wave, date, three letters as at an arcade) in a file of its own (Saved/Invasion/records.json, never
@@ -23,9 +23,9 @@ namespace S47InvasionArenas
  // A lamp of the place (stand-ins: a light where the real one stands): offset, height, candela, colour.
  struct FLamp { double DX = 0, DZ = 0, Height = 6, Candela = 1500; float R = 1, G = 1, B = 1; };
  // The light of a wave (Tom 16 Nov: «flere forskjellige lyseffekter per bølge»):
- //   Night    the lifted blue night, the lamps and the masts as they are
- //   Dark     nothing lit at all: the gun's lamp and the muzzle (the night not lifted, every lamp and mast off)
- //   Flicker  the lamps and the masts will not hold: they drop out and come back (never more than three changes a second)
+ //   Night    the lifted blue night, the lamps as they are
+ //   Dark     nothing lit at all: the gun's lamp and the muzzle (the night not lifted, every lamp off)
+ //   Flicker  the lamps will not hold: they drop out and come back (never more than three changes a second)
  //   Red      the emergency light: every lamp red, turning slowly
  //   Indoor   inside the arena's building while the craft's flood stands outside and sweeps in through the windows
  enum class ELight : uint8 { Night, Dark, Flicker, Red, Indoor, Num };
@@ -37,7 +37,8 @@ namespace S47InvasionArenas
   double StartDX = 0, StartDZ = 0;        // where the player starts, off the middle
   TArray<FGate> Gates;
   TArray<FLamp> Lamps;
-  bool bPost = true; double PostDX = 0, PostDZ = 0; // the defence post's middle (the generator), off the arena's middle
+  bool bPost = true; double PostDX = 0, PostDZ = 0; // the generator (a stand-in), off the arena's middle
+  bool bSaroPower = false; // INVASION-SARO-POWER-20261116: the station's own power and generator instead (S47InvasionExtras.h)
   bool bStrikes = false;                   // lightning comes down in the fight (Tafoya Flat)
   double RoadX = 0, RoadZ = 0;             // the middle in road-local metres (S47StrikeField's terms)
   TArray<ELight> Lights;                   // the waves' light in turn (a boss wave is always Night: the craft's beam is its light)

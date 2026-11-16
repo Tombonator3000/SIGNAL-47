@@ -1641,6 +1641,21 @@ bool FS47FreeformWorld::GeneratorUse()
  if(GeneratorSeconds<=0){if(!Consume(TEXT("fuel"))){GeneratorSound(EGenSound::Dry);Change(TEXT("Generator tank empty. Bring a fuel can from the depot or Caliche."));return true;}GeneratorSeconds=6*3600.;}
  bGenerator=true;GeneratorSound(EGenSound::Start);Change(TEXT("Backup generator running. A full can keeps it going for six hours."));return true;
 }
+// INVASION-SARO-POWER-20261116: see the header.
+void FS47FreeformWorld::InvasionCut()
+{
+ if(bGenerator){bGenerator=false;GeneratorSound(EGenSound::Off);}
+ bTrackedPowerFault=true; // (seen already: the transfer switch does not throw the generator back in)
+ if(M&&M->Freeform)M->Freeform->SetPowerFaultQuietly(true);
+}
+bool FS47FreeformWorld::InvasionStart()
+{
+ if(GeneratorRunning()||!Near(GeneratorAt,2.9))return false;
+ TestGeneratorFuel();
+ GeneratorUse();
+ return GeneratorRunning();
+}
+FVector FS47FreeformWorld::GeneratorPoint() const { return GeneratorAt; }
 bool FS47FreeformWorld::FeederUse()
 {
  if(!Near(InteractionPoint(TEXT("ff:feeder")),3.0))return true;
@@ -2050,6 +2065,16 @@ bool FS47FreeformWorld::SelfTest(TArray<FString>& Lines)
  S47J::Set(CreditState,TEXT("cash"),3);S47J::Set(CreditState,TEXT("loan"),999999);Credit.Begin(CreditState);
  C(!Credit.ChargeEmergencyFeederFuse()&&Credit.Budget()==3&&Credit.Debt()==999999,TEXT("Debt-limit rejection is atomic: neither budget nor debt changes"));
  Credit.Stop();CreditCopy.Stop();
+ {
+  // INVASION-SARO-POWER-20261116: the round's sabotage takes the generator and leaves the fault seen (no transfer switch); the supply is given back as it was
+  FS47FreeformWorld Inv(nullptr);Inv.Begin();Inv.bGenerator=true;Inv.GeneratorSeconds=5000;Inv.Feeder=2;Inv.PowerFaultSerial=4;Inv.bTrackedPowerFault=false;
+  const FInvasionPower Was=Inv.InvasionTake();
+  Inv.InvasionCut();const bool bCut=!Inv.GeneratorRunning()&&Inv.bTrackedPowerFault&&Inv.GeneratorSeconds==5000;
+  Inv.bGenerator=true;Inv.GeneratorSeconds=7200;Inv.Feeder=5;Inv.PowerFaultSerial=9;Inv.InvasionGive(Was);
+  C(bCut&&Inv.bGenerator&&Inv.GeneratorSeconds==5000&&Inv.Feeder==2&&Inv.PowerFaultSerial==4&&!Inv.bTrackedPowerFault&&!Inv.InvasionStart(),
+   TEXT("INVASION at SARO: sabotage stops the real generator without the transfer switch, and the station's supply is given back exactly as it was"));
+  Inv.Stop();
+ }
  FS47FreeformWorld Jump(nullptr);Jump.Begin();Jump.LastClock=100;Jump.bGenerator=true;Jump.GeneratorSeconds=3600;
  Jump.Logger.Connect();Jump.Logger.Connect();Jump.Logger.Connect();Jump.Logger.Calibrate(3);Jump.Logger.Start(0,1,100);
  Jump.AdvanceUnobservedTo(3700);

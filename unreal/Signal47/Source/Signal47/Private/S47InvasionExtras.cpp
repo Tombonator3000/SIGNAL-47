@@ -6,6 +6,7 @@
 #include "S47Dossier.h"
 #include "S47EncounterSound.h"
 #include "S47FieldCamera.h"
+#include "S47Freeform.h"
 #include "S47Flow.h"
 #include "S47FxPass.h"
 #include "S47Gamepad.h"
@@ -45,7 +46,7 @@ DEFINE_LOG_CATEGORY_STATIC(LogS47InvasionExtras, Log, All);
 // What the extras' own screen reads (written each step, read by the widget).
 struct FS47InvasionExtrasHud
 {
- bool bOn = false, bPost = false, bPower = true, bNearGen = false, bFight = false, bCalm = false, bBoltNear = false, bInBeam = false;
+ bool bOn = false, bPost = false, bSaro = false, bPower = true, bNearGen = false, bFight = false, bCalm = false, bBoltNear = false, bInBeam = false;
  float FlashReady = 1, Crank = 0, Blind = 0, Burn = 0, Shot = 0, Bolt = 0, Boss = 0, Pulse = 0, Fade = 0;
  // the card of a round lost: the arena's list (its lines), and the three letters being put in
  bool bDead = false, bEntering = false;
@@ -61,7 +62,7 @@ namespace S47InvasionExtrasLocal
  const TCHAR* const CubePath = TEXT("/Engine/BasicShapes/Cube.Cube");
  const TCHAR* const PolePath = TEXT("/Engine/BasicShapes/Cylinder.Cylinder");
  const TCHAR* const LitPath = TEXT("/Game/Web/Base/M_Web_Lit_Opaque.M_Web_Lit_Opaque");
- constexpr double CraftWidthM = 26, MastCandela = 6500, GenCandela = 120;
+ constexpr double CraftWidthM = 26, GenCandela = 120;
  inline double Smooth(double X) { const double T = FMath::Clamp(X, 0., 1.); return T * T * (3. - 2. * T); }
  inline double Rnd(double A, double B) { return A + (B - A) * double(FMath::FRand()); }
  inline FVector2D Flat(const FVector& V) { return FVector2D(V.X, V.Z); }
@@ -70,14 +71,20 @@ namespace S47InvasionExtrasLocal
 
  const TCHAR* const HudFlashReady = TEXT("FLASH READY  /  CAMERA KEY");
  const TCHAR* const HudFlash = TEXT("FLASH");
- const TCHAR* const HudPowerOn = TEXT("POST  /  LIGHTS ON");
- const TCHAR* const HudPowerOff = TEXT("POST  /  LIGHTS OUT");
- const TCHAR* const HudRestart = TEXT("THE LIGHTS ARE OUT  /  HOLD USE AT THE GENERATOR");
+ const TCHAR* const HudPowerOn = TEXT("POST  /  POWER ON");
+ const TCHAR* const HudPowerOff = TEXT("POST  /  POWER OFF");
+ const TCHAR* const HudRestart = TEXT("THE POWER IS OUT  /  HOLD USE AT THE GENERATOR");
  const TCHAR* const HudCrank = TEXT("STARTING THE GENERATOR");
  const TCHAR* const HudBeam = TEXT("KEEP OUT OF THE LIGHT");
  const TCHAR* const HudBolt = TEXT("THE GROUND HUMS  /  MOVE");
- const TCHAR* const SayPowerOut = TEXT("We lost the lights at the post. Get the generator going.");
- const TCHAR* const SayPowerBack = TEXT("Lights are back on at the post.");
+ const TCHAR* const SayPowerOut = TEXT("We lost power at the post, the lamps are out. Get the generator going.");
+ const TCHAR* const SayPowerBack = TEXT("Power is back at the post.");
+ // INVASION-SARO-POWER-20261116: at the SARO yard it is the station's own power and its standby generator behind the control room
+ const TCHAR* const HudSaroOn = TEXT("SARO  /  POWER ON");
+ const TCHAR* const HudSaroOff = TEXT("SARO  /  POWER OFF");
+ const TCHAR* const HudSaroRestart = TEXT("SARO IS DARK  /  USE AT THE GENERATOR BEHIND THE CONTROL ROOM");
+ const TCHAR* const SaySaroOut = TEXT("They got to the generator, the whole station is dark. Get it going again, behind the control room.");
+ const TCHAR* const SaySaroBack = TEXT("We have lights again.");
  const TCHAR* const SayCraftUp = TEXT("It is going up. Stay sharp.");
  const TCHAR* const HudInitials = TEXT("UP DOWN: LETTER  /  LEFT RIGHT: MOVE  /  USE: DONE");
  const TCHAR* const MoodDark = TEXT(" Lights are going down all over.");
@@ -127,7 +134,7 @@ namespace S47InvasionExtrasLocal
     float Y = L.Radio.Min.Y;
     if (H->bPost)
     {
-     Line(Fit(H->bPower ? HudPowerOn : HudPowerOff, L.Radio, L.SmallDot), FVector2f(L.Radio.Max.X, Y), L.SmallDot, 1.f, H->bPower ? Phos(.75f) : Neon(.6f + .35f * H->Pulse));
+     Line(Fit(H->bSaro ? (H->bPower ? HudSaroOn : HudSaroOff) : (H->bPower ? HudPowerOn : HudPowerOff), L.Radio, L.SmallDot), FVector2f(L.Radio.Max.X, Y), L.SmallDot, 1.f, H->bPower ? Phos(.75f) : Neon(.6f + .35f * H->Pulse));
      Y += SmallH;
     }
     if (H->RadioK > .01f && !H->Radio.IsEmpty())
@@ -161,8 +168,8 @@ namespace S47InvasionExtrasLocal
     if (H->bBoltNear) Warn(HudBolt, Neon(.7f + .3f * H->Pulse));
     if (H->bPost && !H->bPower)
     {
-     Warn(H->Crank > .01f ? HudCrank : HudRestart, H->Crank > .01f ? Amber(.95f) : Neon(.65f + .3f * H->Pulse));
-     if (H->Crank > .01f || H->bNearGen)
+     Warn(H->Crank > .01f ? HudCrank : H->bSaro ? HudSaroRestart : HudRestart, H->Crank > .01f ? Amber(.95f) : Neon(.65f + .3f * H->Pulse));
+     if (!H->bSaro && (H->Crank > .01f || H->bNearGen))
      {
       const float Bw = 220.f * K;
       Fill(Out, Layer + 2, G, FVector2f(Mx - Bw * .5f, Y), FVector2f(Bw, 4.f * K), Rule(.6f));
@@ -278,6 +285,19 @@ int32 S47InvasionExtras::FPower::Step(double Dt, bool bFoeAtGen, bool bPlayerAtG
  return 0;
 }
 
+int32 S47InvasionExtras::FSaroPower::Step(double Dt, bool bOn, bool bFoeAtGen, bool bPlayerAtGen, bool bUsePressed)
+{
+ if (bOn)
+ {
+  if (bFoeAtGen) { Sabotage += Dt; if (Sabotage >= SabotageS) { Sabotage = 0; return -1; } }
+  else Sabotage = FMath::Max(0., Sabotage - Dt * .5);
+  return 0;
+ }
+ Sabotage = 0;
+ // the generator's own Use, as in an ordinary night; one of them standing at it keeps it from being started
+ return bPlayerAtGen && bUsePressed && !bFoeAtGen ? 1 : 0;
+}
+
 double S47InvasionExtras::BoltGap(double Rand01, bool bCalm)
 {
  const double R = FMath::Clamp(Rand01, 0., 1.);
@@ -288,6 +308,7 @@ TArray<FString> S47InvasionExtras::Words()
 {
  using namespace S47InvasionExtrasLocal;
  TArray<FString> W = { HudFlashReady, HudFlash, HudPowerOn, HudPowerOff, HudRestart, HudCrank, HudBeam, HudBolt, Walkie(SayPowerOut), Walkie(SayPowerBack), Walkie(SayCraftUp),
+  HudSaroOn, HudSaroOff, HudSaroRestart, Walkie(SaySaroOut), Walkie(SaySaroBack),
   HudInitials, TEXT("   /   NEW BEST AT SARO YARD"), TEXT("   /   BEST HERE: WAVE 7, 12000"), TEXT("   /   NUMBER 3 AT SARO YARD: YOUR LETTERS BELOW"), TEXT("   /   NUMBER 3 AT SARO YARD") };
  for (const S47InvasionArenas::FArenaDef& A : S47InvasionArenas::All()) for (int32 Wave = 1; Wave <= 10; ++Wave) W.Add(RadioLine(A, Wave, S47DevWaves::WaveSize(Wave)));
  return W;
@@ -316,6 +337,19 @@ void FS47InvasionExtras::Begin()
  const double Floor = M->Player->FloorY;
  Middle = FVector(A.X, GroundY(A.X, A.Z, Floor), A.Z);
  PostAt = FVector(A.X + A.PostDX, GroundY(A.X + A.PostDX, A.Z + A.PostDZ, Floor), A.Z + A.PostDZ);
+ // INVASION-SARO-POWER-20261116: at the SARO yard the station's own generator, and its supply taken as it stands (given back at
+ // Stop); the round begins with SARO lit (a fault left from the night is lifted for it, quietly)
+ FS47FreeformSession* F = M->Freeform.Get();
+ FS47FreeformWorld* Fw = F ? F->Field.Get() : nullptr;
+ bSaro = A.bSaroPower && Fw && M->Web->Area() == TEXT("saro");
+ if (bSaro)
+ {
+  SaroWas = Fw->InvasionTake(); bSaroFaultWas = F->PowerFault(); SaroSkyWas = F->SkyFaultClock(); bSaroTaken = true;
+  const FVector G = Fw->GeneratorPoint();
+  PostAt = FVector(G.X, GroundY(G.X, G.Z, Floor), G.Z);
+  if (!F->HasPowerForReactiveLight()) F->SetPowerFaultQuietly(false);
+  SaroPower = FSaroPower();
+ }
  const S47InvasionArenas::FRecord R = S47InvasionArenas::Records().Of(A.Id);
  BestWaveWas = R.BestWave; BestScoreWas = R.BestScore;
  Power = FPower(); Flash = FFlash(); Boss = BossPlan(1);
@@ -327,8 +361,8 @@ void FS47InvasionExtras::Begin()
   Hud = SNew(S47InvasionExtrasLocal::SS47InvasionExtrasHud).Source(HudData);
   GEngine->GameViewport->AddViewportWidgetContent(Hud.ToSharedRef(), 28);
  }
- if (A.bPost && M->Audio) { FS47Sound O; O.At = PostAt + FVector(0, .5, 0); O.Gain = .32f; O.bLoop = true; M->Audio->LoopSfx(TEXT("invasionGen"), M->Audio->Or(TEXT("obsGenerator"), TEXT("engineIdle")), O); bGenSound = true; }
- UE_LOG(LogS47InvasionExtras, Display, TEXT("S47: INVASION extras: %s (middle %.1f %.1f, post %s, lightning %s, best wave %d score %d)"), A.Label, A.X, A.Z, A.bPost ? TEXT("yes") : TEXT("no"), A.bStrikes ? TEXT("yes") : TEXT("no"), BestWaveWas, BestScoreWas);
+ if (A.bPost && !bSaro && M->Audio) { FS47Sound O; O.At = PostAt + FVector(0, .5, 0); O.Gain = .32f; O.bLoop = true; M->Audio->LoopSfx(TEXT("invasionGen"), M->Audio->Or(TEXT("obsGenerator"), TEXT("engineIdle")), O); bGenSound = true; }
+ UE_LOG(LogS47InvasionExtras, Display, TEXT("S47: INVASION extras: %s (middle %.1f %.1f, power %s, lightning %s, best wave %d score %d)"), A.Label, A.X, A.Z, bSaro ? TEXT("SARO's own") : A.bPost ? TEXT("a stand-in generator") : TEXT("none"), A.bStrikes ? TEXT("yes") : TEXT("no"), BestWaveWas, BestScoreWas);
 }
 
 UStaticMeshComponent* FS47InvasionExtras::Shape(const TCHAR* Mesh, const FVector& AtUE, const FVector& Scale, const FLinearColor& Colour, const FRotator& Rot)
@@ -380,43 +414,12 @@ void FS47InvasionExtras::Build()
   const double G = GroundY(A.X + L.DX, A.Z + L.DZ, Middle.Y);
   if (UPointLightComponent* P = Lamp(S47Three::ToUE(A.X + L.DX, G + L.Height, A.Z + L.DZ), L.Candela, FLinearColor(L.R, L.G, L.B), 3200, true)) ArenaLamps.Add({ P, L.Candela, FLinearColor(L.R, L.G, L.B) });
  }
- if (A.bPost)
+ if (A.bPost && !bSaro)
  {
-  // the generator (a dark green box), its small amber lamp and its smoke
+  // the stand-in generator (a dark green box), its small amber lamp and its smoke (no fence: Tom 16 Nov; at SARO the station's own)
   Shape(CubePath, S47Three::ToUE(PostAt + FVector(0, .45, 0)), FVector(1.3, .8, .9), FLinearColor(.06f, .09f, .055f));
   GenLamp = Lamp(S47Three::ToUE(PostAt + FVector(0, 1.1, 0)), GenCandela, FLinearColor(1.f, .6f, .2f), 450, false);
   if (UNiagaraComponent* C = S47FxPass::Make(W, Root, S47FxPass::Smoke, TEXT("S47InvasionGenSmoke"))) { GenSmoke = C; Parts.Add(C); C->SetWorldLocation(S47Three::ToUE(PostAt + FVector(.5, 1., 0))); }
-  // the fence round it: twelve lengths, two left out for the way in (towards the arena's middle)
-  const FVector2D ToMid = (Flat(Middle) - Flat(PostAt)).IsNearlyZero() ? FVector2D(0, 1) : (Flat(Middle) - Flat(PostAt)).GetSafeNormal();
-  const double GapAt = FMath::Atan2(ToMid.Y, ToMid.X);
-  for (int32 I = 0; I < 12; ++I)
-  {
-   const double Ang = I * (UE_DOUBLE_PI / 6.) + UE_DOUBLE_PI / 12.;
-   if (FMath::Abs(FMath::UnwindRadians(Ang - GapAt)) < UE_DOUBLE_PI / 6.) continue;
-   const FVector2D P = Flat(PostAt) + FVector2D(FMath::Cos(Ang), FMath::Sin(Ang)) * FenceM;
-   const double G = GroundY(P.X, P.Y, PostAt.Y);
-   const double Len = 2. * UE_DOUBLE_PI * FenceM / 12. * .96;
-   const FRotator Along(0, FMath::RadiansToDegrees(Ang) + 90., 0);
-   Shape(CubePath, S47Three::ToUE(P.X, G + 1.05, P.Y), FVector(Len, .05, .06), FLinearColor(.16f, .15f, .13f), Along);
-   Shape(CubePath, S47Three::ToUE(P.X, G + .55, P.Y), FVector(Len, .05, .06), FLinearColor(.16f, .15f, .13f), Along);
-   Shape(PolePath, S47Three::ToUE(P.X, G + .6, P.Y), FVector(.07, .07, 1.2), FLinearColor(.2f, .17f, .12f));
-  }
-  // three light masts at the fence, each looking out and down over the ground round the post
-  for (int32 I = 0; I < 3; ++I)
-  {
-   const double Ang = GapAt + UE_DOUBLE_PI / 3. + I * (2. * UE_DOUBLE_PI / 3.);
-   const FVector2D P = Flat(PostAt) + FVector2D(FMath::Cos(Ang), FMath::Sin(Ang)) * (FenceM + .3);
-   const double G = GroundY(P.X, P.Y, PostAt.Y);
-   Shape(PolePath, S47Three::ToUE(P.X, G + MastM * .5, P.Y), FVector(.14, .14, MastM), FLinearColor(.3f, .3f, .31f));
-   Shape(CubePath, S47Three::ToUE(P.X, G + MastM + .15, P.Y), FVector(.6, .4, .3), FLinearColor(.12f, .12f, .13f));
-   USpotLightComponent* L = NewObject<USpotLightComponent>(W);
-   L->SetupAttachment(Root); L->SetMobility(EComponentMobility::Movable);
-   L->SetIntensityUnits(ELightUnits::Candelas); L->SetIntensity(float(MastCandela)); L->SetLightColor(FLinearColor(.86f, .92f, 1.f));
-   L->SetAttenuationRadius(2600.f); L->SetOuterConeAngle(52.f); L->SetInnerConeAngle(24.f); L->SetCastShadows(true);
-   L->SetWorldLocationAndRotation(S47Three::ToUE(P.X, G + MastM, P.Y), FRotator(-50., FMath::RadiansToDegrees(Ang), 0));
-   L->RegisterComponent();
-   Masts.Add(L); Parts.Add(L);
-  }
  }
  // the camera's flash, and the strikes' light on the land
  // the craft's flood for a wave inside: a hard narrow spot that throws the window frames' shadows in, dust in its beam
@@ -498,12 +501,6 @@ double FS47InvasionExtras::DazeAt(const FVector& Feet, double Height)
  return Daze;
 }
 
-double FS47InvasionExtras::PaceAt(const FVector& Feet) const
-{
- using namespace S47InvasionExtras;
- if (!bBegun || !Power.bOn || MoodK < .5 || !S47InvasionArenas::At(Arena).bPost) return 1.;
- return FVector2D::Distance(FVector2D(Feet.X, Feet.Z), FVector2D(PostAt.X, PostAt.Z)) <= MastLitM ? LitPace : 1.;
-}
 
 bool FS47InvasionExtras::SpawnPoint(int32 Serial, const FVector& PlayerFeet, FVector& Out)
 {
@@ -552,13 +549,15 @@ void FS47InvasionExtras::StepWave(S47DevWaves::FRound& Round)
   const S47InvasionArenas::FRecord R = S47InvasionArenas::Records().Of(A.Id);
   BestWaveWas = R.BestWave; BestScoreWas = R.BestScore;
   if (!Power.bOn) { Power = FPower(); }
+  if (bSaro && M->Freeform && !M->Freeform->HasPowerForReactiveLight()) M->Freeform->SetPowerFaultQuietly(false); // SARO lit again for the new round
   bInside = false; FadeT = -1; Place = 0; bEntering = false;
  }
  if (LastPhase == EPhase::Banner && Now == EPhase::Fight)
  {
   Fight = 0; Cleared = -1; Boss = BossPlan(Round.Wave); BoltWait = BoltGap(FMath::FRand(), M->Flow && M->Flow->bCalmFlash) * .6;
   // the craft comes down: everything with a wire in it dies
-  if (Boss.bBoss && A.bPost && Power.bOn)
+  if (Boss.bBoss && bSaro && Power.bOn && M->Freeform && M->Freeform->Field) { M->Freeform->Field->InvasionCut(); Power.Cut(); }
+  else if (Boss.bBoss && A.bPost && Power.bOn)
   {
    Power.Cut();
    if (M->Audio) M->Audio->Sfx(TEXT("rack_switch"), FS47Sound{ .Gain = .6f, .Rate = .7f, .At = PostAt + FVector(0, .6, 0) });
@@ -607,6 +606,7 @@ void FS47InvasionExtras::StepPost(double Dt)
 {
  using namespace S47InvasionExtras;
  const S47InvasionArenas::FArenaDef& A = S47InvasionArenas::At(Arena);
+ if (bSaro) { StepSaroPower(Dt); return; }
  if (!A.bPost) return;
  AS47Walker* W = M->Player.Get();
  const APlayerController* PC = W ? Cast<APlayerController>(W->GetController()) : nullptr;
@@ -627,13 +627,9 @@ void FS47InvasionExtras::StepPost(double Dt)
  }
  if (Power.bOn && !bGenSound && M->Audio) { FS47Sound O; O.At = PostAt + FVector(0, .5, 0); O.Gain = .32f; O.bLoop = true; M->Audio->LoopSfx(TEXT("invasionGen"), M->Audio->Or(TEXT("obsGenerator"), TEXT("engineIdle")), O); bGenSound = true; }
  if (!Power.bOn && bGenSound && M->Audio) { M->Audio->Stop(TEXT("invasionGen"), .4f); bGenSound = false; }
- // the masts (a stutter as they come back), the generator's lamp and its smoke
- const double Flicker = Power.bOn ? MoodK : 0.;
- for (const TWeakObjectPtr<USpotLightComponent>& L : Masts) if (USpotLightComponent* S = L.Get())
- {
-  S->SetIntensity(float(S47InvasionExtrasLocal::MastCandela * Flicker * (Turn > 0 ? .4 : 1.)));
-  S->SetLightColor(bMoodRed ? FLinearColor(1.f, .07f, .04f) : FLinearColor(.86f, .92f, 1.f));
- }
+ // the arena's lamps follow the power (out the step it goes, a stutter as it comes back: StepBoss), the generator's lamp and its smoke
+ if (Turn > 0) LampPower = .4;
+ else LampPower = Power.bOn ? FMath::Min(1., LampPower + Dt * 1.5) : 0.;
  if (UPointLightComponent* L = GenLamp.Get()) L->SetIntensity(float(Power.bOn ? S47InvasionExtrasLocal::GenCandela : (Power.Crank > 0 ? 40. * (.5 + .5 * FMath::Sin(Fight * 30.)) : 0.)));
  if (UNiagaraComponent* C = GenSmoke.Get())
  {
@@ -642,6 +638,56 @@ void FS47InvasionExtras::StepPost(double Dt)
   if (!C->IsActive() && Power.bOn) C->Activate(true);
   S47FxPass::Apply(C, S47FxPass::SmokeFrame(S));
  }
+}
+
+// INVASION-SARO-POWER-20261116: SARO's own power. What the station has is read from the session (HasPower: the mains, or the
+// generator carrying it); the sabotage is FS47FreeformWorld::InvasionCut and the start the generator's own Use; the lights, the hum
+// and the generator's engine follow through Freeform's own power step as they do in an ordinary night.
+void FS47InvasionExtras::StepSaroPower(double Dt)
+{
+ using namespace S47InvasionExtras;
+ FS47FreeformSession* F = M->Freeform.Get();
+ FS47FreeformWorld* Fw = F ? F->Field.Get() : nullptr;
+ if (!Fw) return;
+ AS47Walker* W = M->Player.Get();
+ const APlayerController* PC = W ? Cast<APlayerController>(W->GetController()) : nullptr;
+ const bool bAt = W && FVector2D::Distance(FVector2D(W->Pos.X, W->Pos.Z), FVector2D(PostAt.X, PostAt.Z)) <= GenReachM + .6;
+ const bool bUse = PC && (S47Keys::Pressed(PC, TEXT("use")) || S47Gamepad::Pressed(EKeys::Gamepad_FaceButton_Bottom));
+ const bool bWas = Power.bOn;
+ switch (SaroPower.Step(Dt, F->HasPowerForReactiveLight(), bFoeAtGen, bAt, bUse))
+ {
+ case -1:
+  Fw->InvasionCut();
+  Say(S47InvasionExtrasLocal::Walkie(S47InvasionExtrasLocal::SaySaroOut), 5);
+  UE_LOG(LogS47InvasionExtras, Display, TEXT("S47: INVASION: SARO's generator sabotaged, the station dark"));
+  break;
+ case 1:
+  if (!Fw->InvasionStart() && M->Audio) M->Audio->Sfx(TEXT("click"), FS47Sound{ .Gain = .25f, .Rate = .8f });
+  break;
+ default:
+  if (bUse && bAt && bFoeAtGen && !F->HasPowerForReactiveLight() && M->Audio) M->Audio->Sfx(TEXT("click"), FS47Sound{ .Gain = .25f, .Rate = .8f }); // one of them at it
+  break;
+ }
+ Power.bOn = F->HasPowerForReactiveLight(); Power.Sabotage = SaroPower.Sabotage; Power.Crank = 0;
+ if (Power.bOn && !bWas) Say(S47InvasionExtrasLocal::Walkie(S47InvasionExtrasLocal::SaySaroBack), 4);
+}
+
+// The station's supply back as it stood before the round (the generator, its tank, the feeder's stage and fault), quietly.
+void FS47InvasionExtras::GiveSaroBack()
+{
+ if (!bSaroTaken) return;
+ bSaroTaken = false;
+ if (IsEngineExitRequested() || !IsValid(M) || !M->Freeform) return;
+ if (FS47FreeformWorld* Fw = M->Freeform->Field.Get()) Fw->InvasionGive(SaroWas);
+ M->Freeform->SetPowerFaultQuietly(bSaroFaultWas, SaroSkyWas);
+ UE_LOG(LogS47InvasionExtras, Display, TEXT("S47: INVASION: SARO's supply given back as it stood (fault %s, generator %s)"), bSaroFaultWas ? TEXT("yes") : TEXT("no"), SaroWas.bGenerator ? TEXT("running") : TEXT("off"));
+}
+
+bool FS47InvasionExtras::Goal(int32 Serial, FVector2D& Out) const
+{
+ if (!bBegun || !bSaro || !Power.bOn || !S47InvasionExtras::Saboteur(Serial)) return false;
+ Out = FVector2D(PostAt.X, PostAt.Z);
+ return true;
 }
 
 void FS47InvasionExtras::StepBoss(double Dt, S47DevWaves::FRound& Round)
@@ -819,7 +865,7 @@ void FS47InvasionExtras::WriteHud(double Dt)
  FS47InvasionExtrasHud& H = *HudData;
  const S47InvasionArenas::FArenaDef& A = S47InvasionArenas::At(Arena);
  const AS47Walker* W = M->Player.Get();
- H.bOn = true; H.bPost = A.bPost; H.bPower = Power.bOn; H.bFight = LastPhase == S47DevWaves::EPhase::Fight; H.bCalm = M->Flow && M->Flow->bCalmFlash;
+ H.bOn = true; H.bPost = A.bPost; H.bSaro = bSaro; H.bPower = Power.bOn; H.bFight = LastPhase == S47DevWaves::EPhase::Fight; H.bCalm = M->Flow && M->Flow->bCalmFlash;
  H.bNearGen = W && FVector2D::Distance(FVector2D(W->Pos.X, W->Pos.Z), FVector2D(PostAt.X, PostAt.Z)) <= GenReachM + .6;
  H.FlashReady = float(Flash.Ready()); H.Crank = float(Power.Crank / RestartS); H.Blind = float(BlindK); H.Burn = float(BurnK); H.Shot = float(ShotFlash); H.Bolt = float(BoltFlash);
  H.Pulse = .5f + .5f * FMath::Sin(float(FPlatformTime::Seconds()) * 5.f);
@@ -934,12 +980,12 @@ void FS47InvasionExtras::StepLight(double Dt, const S47DevWaves::FRound& Round)
  const bool bCalm = M->Flow && M->Flow->bCalmFlash;
  if (L != LightNow) { LightNow = L; MoodT = 0; UE_LOG(LogS47InvasionExtras, Display, TEXT("S47: INVASION: wave %d's light: %s"), Round.Wave, LightName(L)); }
  MoodT += Dt;
- // the lamps and masts: out in the dark, failing in the flicker, a slow red turn in the emergency light
+ // the lamps (and the power's say over them: no power, no lamp): out in the dark, failing in the flicker, a slow red turn in the emergency light
  MoodK = L == ELight::Dark ? 0. : L == ELight::Flicker ? FlickerK(MoodT, uint32(Round.Wave * 31 + Arena), bCalm) : L == ELight::Red ? .55 + .45 * FMath::Sin(MoodT * 2.2) : 1.;
  bMoodRed = L == ELight::Red;
  for (const FLampRef& R : ArenaLamps) if (UPointLightComponent* P = R.L.Get())
  {
-  P->SetIntensity(float(R.Candela * MoodK));
+  P->SetIntensity(float(R.Candela * MoodK * (A.bPost ? LampPower : 1.)));
   P->SetLightColor(bMoodRed ? FLinearColor(1.f, .06f, .03f) : R.Colour);
  }
  // the night: not lifted at all in the dark one, less in the red
@@ -1003,9 +1049,10 @@ void FS47InvasionExtras::Stop()
  bBegun = false;
  if (bDilated && !IsEngineExitRequested()) SetDilation(1.);
  bDilated = false; SlowT = -1;
+ GiveSaroBack();
  if (M && IsValid(M->Audio) && !IsEngineExitRequested()) { M->Audio->Stop(TEXT("invasionGen"), .3f); M->Audio->Stop(TEXT("invasionCraft"), .3f); }
  for (int32 I = Parts.Num() - 1; I >= 0; --I) if (USceneComponent* C = Parts[I].Get()) C->DestroyComponent();
- Parts.Reset(); Masts.Reset(); Rim.Reset(); BoltPool.Reset(); Bolts.Reset();
+ Parts.Reset(); Rim.Reset(); BoltPool.Reset(); Bolts.Reset();
  if (Hud && !IsEngineExitRequested() && GEngine && GEngine->GameViewport) GEngine->GameViewport->RemoveViewportWidgetContent(Hud.ToSharedRef());
  Hud.Reset(); HudData.Reset(); Set.Reset();
  UE_LOG(LogS47InvasionExtras, Display, TEXT("S47: INVASION extras: over"));
@@ -1030,6 +1077,12 @@ bool FS47InvasionExtras::SelfTest(TArray<FString>& Lines)
  using namespace S47InvasionExtras;
  bool bOk = S47InvasionArenas::SelfTest(Lines);
  const auto Check = [&](bool bGood, const FString& What) { Lines.Add(FString::Printf(TEXT("%s invasionExtras: %s"), bGood ? TEXT("ok") : TEXT("FAIL"), *What)); bOk &= bGood; };
+ // MENU-CLICK-20261116: its HUD covers the viewport; it must let every click through to what is under it
+ if (FSlateApplication::IsInitialized())
+ {
+  const TSharedRef<S47InvasionExtrasLocal::SS47InvasionExtrasHud> H = SNew(S47InvasionExtrasLocal::SS47InvasionExtrasHud).Source(MakeShared<FS47InvasionExtrasHud>());
+  Check(!H->GetVisibility().IsHitTestVisible(), TEXT("the extras' HUD over the viewport takes no clicks (HitTestInvisible)"));
+ }
  // the boss wave: every fifth, the craft down over some seconds and up again once the wave is down, part of the wave under the beam
  {
   const FBossPlan P = BossPlan(5), No = BossPlan(4);
@@ -1091,8 +1144,28 @@ bool FS47InvasionExtras::SelfTest(TArray<FString>& Lines)
   P.Step(1., false, true, false);
   const bool bLetGo = !P.bOn && P.Crank < RestartS * .5;
   Turn = 0; for (double T = 0; T < RestartS + .2; T += .1) Turn += P.Step(.1, false, true, true);
-  Check(bHolds && bOut && bHeld && bLetGo && P.bOn && Turn == 1 && LitPace < 1 && MastLitM > FenceM,
-   FString::Printf(TEXT("one at the generator %.1f s puts the post's lights out; Use held there %.1f s starts it again, not while one of them stands at it; the masts' light slows what walks in it"), SabotageS, RestartS));
+  Check(bHolds && bOut && bHeld && bLetGo && P.bOn && Turn == 1,
+   FString::Printf(TEXT("away from SARO: one at the stand-in generator %.1f s puts the arena's lights out; Use held there %.1f s starts it again, not while one of them stands at it; the arena's lamps follow the power"), SabotageS, RestartS));
+ }
+ // INVASION-SARO-POWER: at SARO the station's own power: one at the real generator takes it, the generator's own Use (a press) asks
+ // for it back, never with one of them at it; a quarter of each wave makes for the generator
+ {
+  FSaroPower P;
+  int32 Cut = 0, Ask = 0;
+  for (double T = 0; T < SabotageS * .5; T += .1) Cut += P.Step(.1, true, true, false, false);
+  const bool bHolds = Cut == 0;
+  for (double T = 0; T < SabotageS; T += .1) Cut += P.Step(.1, true, true, false, false);
+  const bool bTaken = Cut == -1;
+  Ask += P.Step(.1, false, true, true, true);
+  const bool bBlocked = Ask == 0;
+  Ask += P.Step(.1, false, false, true, false);
+  const bool bNeedsUse = Ask == 0;
+  Ask += P.Step(.1, false, false, true, true);
+  const bool bStarts = Ask == 1 && P.Step(.1, true, false, true, true) == 0;
+  int32 Sab = 0; for (int32 I = 0; I < 40; ++I) Sab += Saboteur(I);
+  const S47InvasionArenas::FArenaDef& Saro = S47InvasionArenas::At(0);
+  Check(bHolds && bTaken && bBlocked && bNeedsUse && bStarts && Sab == 10 && Saro.bSaroPower && Saro.Lamps.Num() == 0,
+   TEXT("at the SARO yard: one at SARO's own generator puts the station's power out; the generator's Use there starts it again, not while one of them stands at it; a quarter of each wave makes for it; no stand-in lamps or post"));
  }
  // the lightning: warned first, rarer with Calm flashes, hurts only the one standing near
  Check(BoltWarnS >= 1. && BoltHurtM < BoltDazeM && BoltGap(0, false) >= 3.5 && BoltGap(1, false) <= 8.5 && BoltGap(0, true) > BoltGap(1, false) && BoltDamage < S47DevWaves::StartHealth / 2

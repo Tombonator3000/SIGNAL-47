@@ -71,8 +71,9 @@ const TArray<S47InvasionArenas::FArenaDef>& S47InvasionArenas::All()
    FArenaDef A; A.Id = TEXT("saro"); A.Label = TEXT("SARO YARD"); A.Area = TEXT("saro"); A.X = 7; A.Z = 19; A.Yaw = UE_DOUBLE_PI;
    A.Gates = { {EEdge::North, -4, -31, TEXT("out of the antennas")}, {EEdge::East, 31, 2, TEXT("over the east fence")},
     {EEdge::South, 3, 33, TEXT("up the track")}, {EEdge::West, -30, -3, TEXT("across the parking")} };
-   A.Lamps = { {-9, -7, 7.5, 2600, .72f, .84f, 1.f}, {12, 9, 7.5, 2200, .72f, .84f, 1.f} };
-   A.PostDX = -7; A.PostDZ = 7;
+   // INVASION-SARO-POWER-20261116: no stand-in lamps or generator here: SARO's own lights on SARO's own power, and its standby
+   // generator behind the control room (FS47FreeformWorld); the post's place is only the fallback with no Freeform world
+   A.bSaroPower = true; A.PostDX = -7; A.PostDZ = 7;
    A.Lights = { ELight::Night, ELight::Flicker, ELight::Indoor, ELight::Dark, ELight::Red };
    // the control room (F10's "Go: control room"), its windows on the yard; the craft's flood over the yard, high
    A.bIndoor = true; A.InX = 0; A.InZ = -1.2; A.InYaw = UE_DOUBLE_PI; A.FloodDX = 5; A.FloodUp = 17; A.FloodDZ = 22;
@@ -99,7 +100,7 @@ const TArray<S47InvasionArenas::FArenaDef>& S47InvasionArenas::All()
    A.Lights = { ELight::Night, ELight::Dark, ELight::Flicker, ELight::Red };
    D.Add(A);
   }
-  // Tafoya Flat (S47StrikeField): open sagebrush, no lamp at all but the post's masts; the lightning comes down in the fight.
+  // Tafoya Flat (S47StrikeField): open sagebrush, two lamps at the post (on its power); the lightning comes down in the fight.
   {
    FArenaDef A; A.Id = TEXT("tafoya"); A.Label = TEXT("TAFOYA FLAT"); A.Area = TEXT("road");
    A.RoadX = S47StrikeField::CX; A.RoadZ = S47StrikeField::CZ;
@@ -107,6 +108,7 @@ const TArray<S47InvasionArenas::FArenaDef>& S47InvasionArenas::All()
    A.Gates = { {EEdge::North, 0, -34, TEXT("through the brush")}, {EEdge::East, 34, 0, TEXT("past the gate post")},
     {EEdge::South, 0, 34, TEXT("through the brush")}, {EEdge::West, -34, 0, TEXT("out of the open flat")} };
    A.PostDX = 0; A.PostDZ = 0; A.StartDX = 3; A.StartDZ = 3;
+   A.Lamps = { {4, 4, 6, 1500, .72f, .84f, 1.f}, {-5, -3, 3, 500, .95f, .9f, .7f} };
    A.bStrikes = true;
    A.Lights = { ELight::Night, ELight::Dark, ELight::Red };
    D.Add(A);
@@ -438,7 +440,7 @@ bool S47InvasionArenas::SelfTest(TArray<FString>& Lines)
  bool bOk = true;
  const auto Check = [&](bool bGood, const FString& What) { Lines.Add(FString::Printf(TEXT("%s invasionArenas: %s"), bGood ? TEXT("ok") : TEXT("FAIL"), *What)); bOk &= bGood; };
  const TArray<FArenaDef>& A = All();
- // the four, SARO first (the shooter's first arena), each with its ways in on its own edges, lamps or masts, a start and a post
+ // the four, SARO first (the shooter's first arena), each with its ways in on its own edges, lamps, a start and a post
  {
   bool bGates = true, bLit = true, bStart = true;
   for (const FArenaDef& D : A)
@@ -447,10 +449,11 @@ bool S47InvasionArenas::SelfTest(TArray<FString>& Lines)
    for (const FGate& G : D.Gates) { bGates &= EdgeOf(G.DX, G.DZ) == G.Edge && FVector2D(G.DX, G.DZ).Size() >= 24 && FVector2D(G.DX, G.DZ).Size() <= 40 && FCString::Strlen(G.What) > 3; Edges.Add(uint8(G.Edge)); }
    bGates &= Edges.Num() >= 2;
    bLit &= D.Lamps.Num() > 0 || D.bPost;
+   bLit &= D.bSaroPower == (FString(D.Id) == TEXT("saro")) && (!D.bSaroPower || D.Lamps.Num() == 0);
    bStart &= FVector2D(D.StartDX, D.StartDZ).Size() < 10 && FVector2D(D.PostDX, D.PostDZ).Size() < 14;
   }
   Check(A.Num() == 4 && FString(A[0].Id) == TEXT("saro") && IndexOf(TEXT("caliche")) > 0 && IndexOf(TEXT("alderete")) > 0 && IndexOf(TEXT("tafoya")) > 0 && bGates && bLit && bStart,
-   TEXT("four arenas (SARO yard first, Caliche street, the Alderete farm, Tafoya Flat), each with ways in on two edges or more, every gate on the edge it is said to be on, a start near the middle, a post, its light"));
+   TEXT("four arenas (SARO yard first, Caliche street, the Alderete farm, Tafoya Flat), each with ways in on two edges or more, every gate on the edge it is said to be on, a start near the middle, a post, its light; only SARO on the station's own power and lamps, without stand-ins"));
   const TArray<S47DevWaves::FArena> As = AsArenas();
   Check(As.Num() == A.Num() && FString(As[1].Area) == TEXT("diner") && FMath::IsNearlyEqual(As[0].X, 7.) && FMath::IsNearlyEqual(As[0].Z, 19.), TEXT("the shooter reads the same arenas, SARO's start where F10 puts the yard"));
  }

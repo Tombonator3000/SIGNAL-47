@@ -1657,6 +1657,14 @@ void FS47DevWaves::StepBody(FS47DevWaveBody& B,double Dt)
   }
  }
  else{B.Way.Reset();B.WayFrom=B.WayTo=-2;B.WayStep=0;}
+ // INVASION-SARO-POWER-20261116: at the SARO yard a quarter of the wave makes for SARO's own generator while the station has power
+ // (it stands there to sabotage it: FS47InvasionExtras counts it), not for the player
+ if(FVector2D GoalAt;!B.bRoute&&!bWatching&&Extras&&Extras->Goal(B.Brain.Serial,GoalAt))
+ {
+  const FVector2D To2=GoalAt-Me;
+  Head=FMath::Atan2(To2.Y,To2.X);
+  WantPace=To2.Size()>S47InvasionExtras::GenReachM*.6?FMath::Max(I.Pace,.7):0.;
+ }
  B.SideLeft=FMath::Max(0.,B.SideLeft-Dt);
  if(bFight&&B.Stagger<=0&&WantPace>0)
  {
@@ -1676,7 +1684,6 @@ void FS47DevWaves::StepBody(FS47DevWaveBody& B,double Dt)
   }
   if(bClear)B.Blocked=0;else B.Blocked+=Dt;
   if(bClear||B.Blocked>1.2)Pace=Base*PaceOf(B.Kind)*B.PaceK*WantPace;
-  if(Extras&&!bWatching)Pace*=Extras->PaceAt(B.At); // INVASION-EXTRAS: slower in the post's light
  }
  // held against something (it wants to go and comes no nearer): a step aside, and still held, on to its next point
  switch(S47AlienAI::StepStuck(B.Stuck,Me,bFight&&B.Stagger<=0&&WantPace>0&&Dist>(bWatching?S47AlienAI::FreeformNearM:TouchReach*1.6),Dt))
@@ -3101,6 +3108,13 @@ bool FS47DevWaves::SelfTest(TArray<FString>& Lines)
  bOk&=FS47InvasionTaken::SelfTest(Lines);
  bOk&=FS47InvasionExtras::SelfTest(Lines);
  bOk&=FS47InvasionVoices::SelfTest(Lines);
+ // MENU-CLICK-20261116 (Tom: mouse clicks dead on the title): the shooter's HUD lies over the whole viewport and must never take
+ // the pointer; only a hit-test-invisible overlay lets the clicks through to the menus under it
+ if(FSlateApplication::IsInitialized())
+ {
+  const TSharedRef<S47DevWavesLocal::SS47DevWavesHud> H=SNew(S47DevWavesLocal::SS47DevWavesHud).Source(MakeShared<FS47DevWaveHud>());
+  Check(!H->GetVisibility().IsHitTestVisible(),TEXT("the shooter's HUD over the viewport takes no clicks (HitTestInvisible)"));
+ }
  {
   // INVASION-20261116: the kinds, the guns, the arenas, the look
   bool bNordic=false,bCosmic=false,bThree=false,bEarly=true;

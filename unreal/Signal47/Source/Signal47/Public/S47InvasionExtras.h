@@ -2,6 +2,7 @@
 #include "CoreMinimal.h"
 #include "S47DevWaves.h"
 #include "S47InvasionArenas.h"
+#include "S47FreeformWorld.h"
 
 class US47Main;
 class FS47DevEvents;
@@ -19,19 +20,26 @@ struct FS47InvasionExtrasHud;
 //   the boss wave   every fifth wave a craft comes down over the arena with a beam of light (NS_S47_Ufo, as the stage's craft):
 //                   standing in the beam burns and blinds (keep out of it), the wave comes out under it, and it goes up again when
 //                   the wave is down. As it comes down the post's power dies.
-//   the post        a small fenced place with a generator and three light masts: the masts' light slows what walks in it (and
-//                   shows it); one standing at the generator long enough puts the lights out; Use held at the generator starts it.
+//   the power       INVASION-SARO-POWER-20261116 (Tom: «SARO-generatoren og lysene som er på SARO til vanlig»). At the SARO yard it is
+//                   the station's own: one of them standing at the real standby generator behind the control room long enough
+//                   stops it and faults the mains (FS47FreeformWorld::InvasionCut), so SARO's usual lights go as they go in a
+//                   Freeform outage (the tubes, the yard's lamps, the windows, the hum: FS47FreeformSession::Step through
+//                   AS47Story::ApplyFeederPower); Use at the generator is the generator's own Use (GeneratorUse), heard as it is
+//                   in an ordinary night. A quarter of each wave makes for the generator while there is power. The supply as it
+//                   stood is given back when the round ends (nothing is saved). The other arenas, with no generator of their own:
+//                   a stand-in generator (a box, its lamp, its smoke) whose power the arena's lamps run on; one standing at it
+//                   long enough puts the power out; Use held there starts it.
 //   the radio       the walkie (SARO's voice, the set's own sound, the words as a caption) calls the next wave's edge before it comes.
 //   the flash       the field camera's key fires its flash: what stands in a cone ahead is blinded and held a moment (a short rest).
 //   slow motion     the last one of a wave down: the world at .3 of its pace, back to whole over about a second.
 //   lightning       at Tafoya Flat (S47StrikeField's field): strikes in the fight, each warned of on the ground first; it hurts
 //                   the player standing there and stuns what stands near it.
-//   the light       each wave its own (S47InvasionArenas::LightOf): the lamps and masts out, flickering or red; or inside the
+//   the light       each wave its own (S47InvasionArenas::LightOf): the lamps out, flickering or red; or inside the
 //                   control room while the craft's flood sweeps in at the windows (a spot that throws the frames' shadows, and
 //                   NS_S47_BeamDust in it). The night's lift is taken away in the dark one.
 //   the records     at the end of a round: a top ten per arena (S47InvasionArenas); on the list, three letters are put in as at
 //                   an arcade (up and down, left and right, Use: keys or the pad) while the card waits; the list under the card.
-// Stand-ins: the post's fence, generator and masts are plain shapes; the craft is the saucer when this build has it, else a drum.
+// Stand-ins: the generator away from SARO is a plain box; the craft is the saucer when this build has it, else a drum.
 namespace S47InvasionExtras
 {
  // ---- the boss wave ----
@@ -76,8 +84,8 @@ namespace S47InvasionExtras
  SIGNAL47_API double SlowK(double RealT);
  inline double SlowSeconds() { return SlowHold + SlowRamp; }
 
- // ---- the post ----
- inline constexpr double FenceM = 6.5, GenReachM = 2.4, SabotageS = 1.8, RestartS = 3.2, MastLitM = 11, LitPace = .6, MastM = 6.5;
+ // ---- the power ----
+ inline constexpr double GenReachM = 2.4, SabotageS = 1.8, RestartS = 3.2;
  struct FPower
  {
   bool bOn = true;
@@ -86,6 +94,15 @@ namespace S47InvasionExtras
   int32 Step(double Dt, bool bFoeAtGen, bool bPlayerAtGen, bool bHoldingUse);
   void Cut() { bOn = false; Sabotage = 0; Crank = 0; }
  };
+ // At SARO (the station's own power): a step with the power as the station has it. Returns -1 the step the sabotage takes it
+ // (one of them at the generator SabotageS), +1 the step the player's Use at it should start the generator (never with one there).
+ struct FSaroPower
+ {
+  double Sabotage = 0;
+  int32 Step(double Dt, bool bOn, bool bFoeAtGen, bool bPlayerAtGen, bool bUsePressed);
+ };
+ // Which of a wave makes for the generator (while there is power): a quarter.
+ inline bool Saboteur(int32 Serial) { return Serial % 4 == 1; }
 
  // ---- the lightning (Tafoya Flat) ----
  inline constexpr double BoltWarnS = 1.4, BoltHurtM = 3.5, BoltDazeM = 5, BoltDazeS = 2.4, BoltNearShare = .45;
@@ -106,8 +123,8 @@ public:
  void Step(double Dt, S47DevWaves::FRound& Round);
  // A body of the wave this step: how long it is held from now (a flash or a strike this step); and it is counted at the generator.
  double DazeAt(const FVector& Feet, double Height);
- // How fast it may go where it stands (the masts' light, power on): 1 or LitPace.
- double PaceAt(const FVector& Feet) const;
+ // INVASION-SARO-POWER: where the Serial-th of the wave is going instead of at the player (the generator), or false.
+ bool Goal(int32 Serial, FVector2D& Out) const;
  // Where the next one comes out (three metres) when the arena's ways in or the craft say so; false: the shooter's own choice.
  bool SpawnPoint(int32 Serial, const FVector& PlayerFeet, FVector& Out);
  // The words added to the card of a round lost: the arena's best.
@@ -133,6 +150,11 @@ private:
  S47InvasionExtras::FBossPlan Boss;
  S47InvasionExtras::FFlash Flash;
  S47InvasionExtras::FPower Power;
+ // INVASION-SARO-POWER: the SARO yard fights over the station's own power (FS47FreeformWorld); its supply as it stood before the round
+ bool bSaro = false, bSaroTaken = false, bSaroFaultWas = false;
+ double SaroSkyWas = 0;
+ FS47FreeformWorld::FInvasionPower SaroWas;
+ S47InvasionExtras::FSaroPower SaroPower;
  bool bFoeAtGen = false, bFoeAtGenNext = false;
  // this step's events, read by DazeAt
  bool bFlashNow = false; FVector2D FlashEye = FVector2D::ZeroVector; double FlashYaw = 0;
@@ -142,7 +164,6 @@ private:
  TArray<FBolt> Bolts;
  // the world
  TArray<TWeakObjectPtr<USceneComponent>> Parts;
- TArray<TWeakObjectPtr<USpotLightComponent>> Masts;
  TWeakObjectPtr<UPointLightComponent> GenLamp, FlashLight, BoltLight;
  TWeakObjectPtr<UNiagaraComponent> GenSmoke;
  TWeakObjectPtr<UStaticMeshComponent> Hull;
@@ -154,7 +175,7 @@ private:
  struct FLampRef { TWeakObjectPtr<UPointLightComponent> L; double Candela = 0; FLinearColor Colour = FLinearColor::White; };
  TArray<FLampRef> ArenaLamps;
  S47InvasionArenas::ELight LightNow = S47InvasionArenas::ELight::Night;
- double MoodT = 0, MoodK = 1, FadeT = -1;
+ double MoodT = 0, MoodK = 1, FadeT = -1, LampPower = 1; // LampPower: the power's share of the arena's lamps (0 out, a stutter at .4 as it comes back)
  bool bMoodRed = false, bInside = false, bMoved = false;
  FVector2D FadeTo = FVector2D::ZeroVector; double FadeYaw = 0;
  TWeakObjectPtr<USpotLightComponent> Flood;
@@ -176,6 +197,8 @@ private:
  void StepWave(S47DevWaves::FRound& Round);
  void StepFlash(double Dt);
  void StepPost(double Dt);
+ void StepSaroPower(double Dt);
+ void GiveSaroBack();
  void StepBoss(double Dt, S47DevWaves::FRound& Round);
  void StepBolts(double Dt, S47DevWaves::FRound& Round);
  void StepSlow(double RealDt);
