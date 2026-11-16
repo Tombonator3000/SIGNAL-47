@@ -131,6 +131,12 @@ namespace S47Score
 namespace
 {
 	double Rnd(double A, double B) { return A + FMath::FRand() * (B - A); }
+	// AMBIENT2-20261116: INVASION's pieces in Freeform's pools are sparing: two rolls in three leave them out (while others remain)
+	void SpareRare(TArray<FString>& List, double Roll)
+	{
+		if (Roll < 2. / 3. && List.ContainsByPredicate([](const FString& K) { return !S47Score::RareInFreeform.Contains(K); }))
+			List.RemoveAll([](const FString& K) { return S47Score::RareInFreeform.Contains(K); });
+	}
 	bool On(const TFunction<bool()>& Fn) { return Fn && Fn(); }
 	double Value(const TFunction<double()>& Fn) { return Fn ? Fn() : 0; }
 	FString PoolFor(const FString& Cue)
@@ -410,9 +416,7 @@ FString FS47Score::Pick(const FString& Cue) const
 			if (List.Contains(K) && (Hush.IsEmpty() || (Last.Contains(K) ? Last.FindChecked(K) : -1e9) < (Last.Contains(Hush) ? Last.FindChecked(Hush) : -1e9))) Hush = K;
 		return Hush.IsEmpty() ? List[0] : Hush;
 	}
-	// AMBIENT2-20261116: INVASION's pieces in Freeform's pools are sparing: two picks in three leave them out (while others remain)
-	if (List.ContainsByPredicate([](const FString& K) { return !S47Score::RareInFreeform.Contains(K); }) && FMath::FRand() < 2.f / 3.f)
-		List.RemoveAll([](const FString& K) { return S47Score::RareInFreeform.Contains(K); });
+	SpareRare(List, FMath::FRand());
 	TArray<FString> Fresh;
 	for (const FString& K : List) if (K != Track) Fresh.Add(K);
 	const TArray<FString>& Pool = Fresh.IsEmpty() ? List : Fresh;
@@ -730,8 +734,11 @@ bool FS47Score::SelfTest(TArray<FString>& Lines)
 		Rare.HasFile = [](const FS47ScoreTrack& Tr) { return Tr.File == TEXT("s47_inv_trykk.mp3") || !Tr.bOptional; };
 		int32 Trykk = 0;
 		for (int32 I = 0; I < 300; ++I) Trykk += Rare.Pick(TEXT("tension")) == TEXT("invTrykk");
-		Rare.HasFile = [](const FS47ScoreTrack& Tr) { return Tr.File == TEXT("s47_inv_trykk.mp3"); };
-		Check(Trykk > 0 && Trykk < 100 && Rare.Pick(TEXT("tension")) == TEXT("invTrykk"), TEXT("AMBIENT2: an INVASION piece in a Freeform pool comes now and then (under a third of the picks there), and alone it plays"));
+		// (every pool holds pieces from Git, which HasFile cannot take away, so "alone" is the sparing step on a pool of it only)
+		TArray<FString> Alone = { TEXT("invTrykk") }, Shared = { TEXT("invTrykk"), TEXT("oldOnes") };
+		SpareRare(Alone, 0); SpareRare(Shared, 0);
+		const bool bAlone = Alone.Num() == 1 && Shared.Num() == 1 && Shared[0] == TEXT("oldOnes");
+		Check(Trykk > 0 && Trykk < 100 && bAlone, TEXT("AMBIENT2: an INVASION piece in a Freeform pool comes now and then (under a third of the picks there), and alone it plays"));
 	}
 	// INVASION-MUSIC-20261116: INVASION's pool, its six cues and the stand-ins
 	{
@@ -857,6 +864,8 @@ bool FS47Score::SelfTest(TArray<FString>& Lines)
 	S.Track = TEXT("neon"); S.Last.Add(TEXT("lookBack"), 0);
 	// (the town pool also holds the retro pieces of 15 November: heard just now, so the old three still decide these two checks)
 	S.Last.Add(TEXT("hjemForGatelysene"), 0); S.Last.Add(TEXT("underKraftlinjene"), 0);
+	// (AMBIENT2-20261116: and the old cassette, in the town's pool since 16 November)
+	S.Last.Add(TEXT("ambGammelKassett"), 0);
 	Check(S.Pick(TEXT("town")) == TEXT("stumping"), TEXT("does not immediately repeat a piece"));
 	S.Track.Empty(); S.Last.Add(TEXT("neon"), -1000); S.Last.Add(TEXT("stumping"), 0);
 	Check(S.Pick(TEXT("town")) == TEXT("neon"), TEXT("longest unheard wins beyond the random 120 seconds"));
@@ -1003,7 +1012,7 @@ bool FS47Score::SelfTest(TArray<FString>& Lines)
 		Main->World->Area = TEXT("room6"); const bool bMotel = State.MusicWant() == TEXT("motel");
 		Main->World->Area = TEXT("station01"); const bool bStation = State.MusicWant() == S47Score::SneakCue;
 		Main->World->Area = TEXT("diner"); Main->Space = TEXT("yard"); const bool bTownNight = State.MusicWant() == S47Score::SneakCue;
-		State.HasFile = [](const FS47ScoreTrack& Tr) { return !Tr.File.Contains(TEXT("bak_laven")) && !Tr.File.Contains(TEXT("vindmolla")); };
+		State.HasFile = [](const FS47ScoreTrack& Tr) { return !Tr.File.Contains(TEXT("bak_laven")) && !Tr.File.Contains(TEXT("vindmolla")) && !Tr.File.Contains(TEXT("pust_i_morket")); };
 		Main->World->Area = TEXT("saro"); const bool bNoFiles = State.MusicWant() == TEXT("night");
 		Check(bYard && bUp && bCar && bWork && bWorkHeard && bSeen && bMotel && bStation && bTownNight && bNoFiles,
 			TEXT("MUSIC-SNEAK: low in the yard at night is sneak, standing is night; not in the truck, not at SARO's quiet work unless something is heard, not in the motel; seen is still tension; without the files nothing changes"));
