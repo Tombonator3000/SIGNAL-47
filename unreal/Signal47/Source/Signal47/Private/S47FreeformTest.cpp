@@ -1023,6 +1023,7 @@ void FS47FreeformTest::Step(double Dt)
   if(Stage==0)
   {
    if(Age<3)return;
+   if(F.Budget()<70)F.Earn(70-F.Budget()); // ECON-R3-20261117: a new game starts with $60; the fixture's two baskets ($35, then $30) want $70
    if(!Check(M->Flow->bDevRun&&F.Field&&F.Field->ParcelStage()==0&&F.Budget()>=35,TEXT("isolated store fixture starts with funds and no parcel")))return;
    M->UI->Close(true);F.Director->Stop();const double Hour=FMath::Fmod(F.Clock(),86400.);
    if(!Check(F.TestAdvance(FMath::Fmod(10*3600.-Hour+86400.,86400.)),TEXT("store fixture advances real clock to trading hours")))return;
@@ -1629,7 +1630,7 @@ void FS47FreeformTest::Step(double Dt)
    bFieldResume=true;US47Flow::FStart Start;Start.bDev=true;Start.State=State;M->Flow->StartGame(Start);Go(20,.4);return;
   }
   if(!Check(M->IsFreeform()&&!M->Horror->Enabled()&&!M->Observing->Enabled()&&!M->Spine->Enabled()&&M->Story->ChapterKey==TEXT("freeform"),TEXT("Freeform starts without authored Story controllers")))return;
-  if(!Check(F.Day()==1&&F.Budget()==120&&F.Jobs().Num()==3&&F.Field&&F.Director,TEXT("day one has three jobs, starting budget and physical/director adapters")))return;
+  if(!Check(F.Day()==1&&F.Budget()==FS47FreeformSession::StartCash&&F.Jobs().Num()==3&&F.Field&&F.Director,TEXT("day one has three jobs, starting budget and physical/director adapters")))return;
   F.Director->Stop();F.OpenOperations();Shot(TEXT("operations"));Go(1,.4);return;
  }
  if(Stage==1)
