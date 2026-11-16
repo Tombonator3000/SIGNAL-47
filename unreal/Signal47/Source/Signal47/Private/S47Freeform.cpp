@@ -25,6 +25,7 @@
 #include "S47Hide.h"
 #include "S47Attention.h"
 #include "S47DoorLoop.h"
+#include "S47SaroKnows.h"
 #include "S47PinBoard.h"
 #include "S47Enlarger.h"
 #include "S47Darkroom.h"
@@ -400,6 +401,8 @@ void FS47FreeformSession::Begin(const S47J::FObj& Saved,bool bLethal,bool bOneNi
  if(!Deputy)Deputy=MakeShared<FS47DeputyRound>(M);Deputy->Begin(S47J::Obj(Saved,TEXT("deputy")));
  if(!Gear)Gear=MakeShared<FS47LeftGear>(M);Gear->Begin(S47J::Obj(Saved,TEXT("gear")));
  Kit.Reset();for(const FString& Have:S47J::Strs(Saved,TEXT("kit")))if(FS47Openings::Def(Have))Kit.Add(Have);
+ bFlashArmed=S47J::Bool(Saved,TEXT("camFlash"))&&Kit.Contains(TEXT("flash")); // CAMERA-UPGRADES-20261116: optional, absent = off
+ if(M&&M->FieldCamera)M->FieldCamera->bFlashOn=bFlashArmed;
  BrokenTubes=TubesFrom(S47J::Nums(Saved,TEXT("brokenTubes"))); // N1110: optional, absent = none
  WornTubes=TubesFrom(S47J::Nums(Saved,TEXT("wornTubes")));WornTubes=WornTubes.Intersect(BrokenTubes); // PLAY-31-34 (14 Nov): optional, absent = none
  TubeWornDay=WornTubes.IsEmpty()?0:FMath::Clamp(S47J::Int(Saved,TEXT("tubeWornDay")),0,1000000);TubeRemarkDay=FMath::Clamp(S47J::Int(Saved,TEXT("tubeRemarkDay")),0,1000000);
@@ -445,6 +448,7 @@ void FS47FreeformSession::Begin(const S47J::FObj& Saved,bool bLethal,bool bOneNi
  if(!Attention)Attention=MakeShared<FS47Attention>(M);Attention->Begin(S47J::Obj(Saved,TEXT("attention"))); // N1110
  if(!DoorLoop)DoorLoop=MakeShared<FS47DoorLoop>(M);DoorLoop->Begin(); // N1110 (N1110-6)
  if(!Mail)Mail=MakeShared<FS47Mail>(M);Mail->Begin(S47J::Obj(Saved,TEXT("mail")),Saved.IsValid());
+ if(!SaroKnows)SaroKnows=MakeShared<FS47SaroKnows>(M);SaroKnows->Begin(S47J::Obj(Saved,TEXT("saroKnows"))); // SARO-KNOWS-20261114
  if(!FarmNight)FarmNight=MakeShared<FS47FarmNight>(M);
  if(!HouseDoors)HouseDoors=MakeShared<FS47FarmHouseDoors>(M);HouseDoors->Begin(S47J::Obj(Saved,TEXT("houseDoors")));
  if(!IndoorDread)IndoorDread=MakeShared<FS47IndoorDread>(M);IndoorDread->Begin(S47J::Obj(Saved,TEXT("indoorDread")));
@@ -493,6 +497,7 @@ void FS47FreeformSession::Stop()
  if(Attention)Attention->Stop(); // N1110
  if(DoorLoop&&bCanRestore)DoorLoop->Stop(); // N1110 (N1110-6): the lights and the eye as they were
  if(Mail)Mail->Stop();
+ if(SaroKnows)SaroKnows->Stop(); // SARO-KNOWS-20261114
  TerminalView.Reset();ActiveTerminal=-1;
  if(bCanRestore){M->Web->SetWorkMotionPaused(false);if(bActive)M->Web->SetPrinterPaper(-1.f);}
  bActive=bTelemetry=bAudioOpen=bAudioPlaying=bRecovering=false;++RecoveryEpoch;
@@ -806,6 +811,7 @@ void FS47FreeformSession::Step(double Dt)
  if(!Held())StepSky(D);
  StepPulse(D); // FIELD-SOURCES-20261114 trinn 2
  StepDiscover(D); // DISCOVER-20261114: the kit's empty jars near a source, said once
+ StepFirstShiftDeadline(); // LOOP-R1-20261116
  // PLAY-31-34 (REVIEW 14 Nov): the day shift's new tube, held back at 08:00 while the player was in the control room, once he is out
  if(WornTubeCount()>0&&TubeWornDay<DayNumber&&!TubeWatched())
   if(const int32 Back=DayShiftTubes(DayNumber))UE_LOG(LogTemp,Display,TEXT("S47: day shift replaced %d burned-out ceiling tube%s for day %d, the control room empty"),Back,Back==1?TEXT(""):TEXT("s"),DayNumber);
@@ -898,6 +904,7 @@ void FS47FreeformSession::Step(double Dt)
  if(Hide)Hide->Step(D); // N1110
  if(Attention&&!Held())Attention->Step(D); // N1110
  if(DoorLoop&&!Held())DoorLoop->Step(D); // N1110 (N1110-6)
+ if(SaroKnows&&!Held())SaroKnows->Step(D); // SARO-KNOWS-20261114
  if(IndoorDread)IndoorDread->Step(D);
  if(FarmNight)FarmNight->Step(D);
  if(HouseDoors)HouseDoors->Step(D);
@@ -1970,7 +1977,29 @@ void FS47FreeformSession::Earn(int32 Amount)
  // before the assessment still counts against the carried line.
  const int32 Paid=FMath::Min(Amount,Loan);Loan-=Paid;
  const int32 Sheet=FMath::Min(Amount-Paid,Carried);Carried-=Sheet;
- Cash=FMath::Min(1000080,Cash+Amount-Paid-Sheet);Changed();
+ Cash=FMath::Min(1000080,Cash+Amount-Paid-Sheet);
+ // LOOP-R1-20261116 (Tom: pay that only cleared the credit looked like no pay at all): said, when some of it went there
+ LastHeld=Paid+Sheet;
+ if(LastHeld>0&&M&&M->UI)M->UI->Toast(HeldLine(Amount,LastHeld),5);
+ Changed();
+}
+FString FS47FreeformSession::HeldLine(int32 Amount,int32 Held)
+{
+ return FString::Printf(TEXT("Pay $%d ($%d went to supply credit)."),FMath::Max(0,Amount),FMath::Clamp(Held,0,FMath::Max(0,Amount)));
+}
+FString FS47FreeformSession::FirstShiftRow() const
+{
+ return Tutorial>0&&WorldClock>=FirstShiftWarnHour*3600.?FString(FirstShiftRowText()):FString();
+}
+bool FS47FreeformSession::StepFirstShiftDeadline()
+{
+ // LOOP-R1-20261116: the night (and the mission, FS47Missions::Facts: !InTutorial) waits on the first shift; at 19:00 it waits no more
+ if(Tutorial<=0||WorldClock<FirstShiftEndHour*3600.)return false;
+ Tutorial=0;
+ RecordEvidence(TEXT("first-shift"),TEXT("FIRST SHIFT / closed at 19:00 by Dr. Ward's office as it stood. Its job stays on DAILY WORK as ordinary work."));
+ UE_LOG(LogTemp,Display,TEXT("S47: first shift closed at 19:00, its job %s unfinished"),*TutorialJobId);
+ Changed(TEXT("FIRST SHIFT / 19:00. Dr. Ward's office closes the training card as it stands. The job stays on DAILY WORK. The night is yours."));
+ return true;
 }
 void FS47FreeformSession::Refund(int32 Amount){if(Amount<=0||Amount>10000)return;Cash=FMath::Min(1000080,Cash+Amount);Changed();}
 int32 FS47FreeformSession::InventoryCount(const FString& Id)const{return Field?Field->InventoryCount(Id):0;}
@@ -2407,13 +2436,13 @@ void FS47FreeformSession::OpenOperations()
  {
   // What is on offer, what it costs and what it waits for. Everything the station can get hold of stands here, in its band.
   struct FOffer{const FS47KitOffer* Def;int32 Price;FString Waits;};
-  TArray<FOffer> CanBuy,Coming,InHand,Posted;
+  TArray<FOffer> CanBuy,Coming,InHand,Posted,Town;
   // TOWN-SHOPS-20261114: OPS issues the station's parts; the operator's own field gear is on the catalog (FS47Openings::ByMail)
   const bool bPost=Mail&&Mail->Live();
   for(const auto& Offer:FS47Openings::Defs())
   {
    const FOffer Entry{&Offer,KitPrice(Offer.Id),KitWaits(Offer.Id)};
-   (HasKit(Offer.Id)?InHand:bPost&&FS47Openings::ByMail(Offer.Id)?Posted:Entry.Waits.IsEmpty()?CanBuy:Coming).Add(Entry);
+   (HasKit(Offer.Id)?InHand:FS47Openings::InTown(Offer.Id)?Town:bPost&&FS47Openings::ByMail(Offer.Id)?Posted:Entry.Waits.IsEmpty()?CanBuy:Coming).Add(Entry);
   }
   CanBuy.StableSort([this](const FOffer& A,const FOffer& B){const bool CA=Cash>=A.Price,CB=Cash>=B.Price;return CA!=CB?CA:A.Price<B.Price;});
   Coming.StableSort([](const FOffer& A,const FOffer& B){const int32 DA=FS47Openings::FirstDay(A.Def->Id),DB=FS47Openings::FirstDay(B.Def->Id);return DA!=DB?DA<DB:A.Price<B.Price;});
@@ -2442,6 +2471,11 @@ void FS47FreeformSession::OpenOperations()
   {
    Offers->AddSlot()[T::Text(TEXT("BY MAIL / WESTERN SURPLUS CATALOG, NOT FROM OPS"),1)];
    for(const FOffer& O:Posted)Offers->AddSlot()[T::Small(FString::Printf(TEXT("%s / %s"),*Tagged(O),O.Waits.IsEmpty()?TEXT("ON THE CATALOG NOW, SPECIAL ORDER"):*(TEXT("ON THE CATALOG WHEN IT HAS ")+O.Waits.ToUpper())))];
+  }
+  if(!Town.IsEmpty()) // CAMERA-UPGRADES-20261116
+  {
+   Offers->AddSlot()[T::Text(TEXT("IN CALICHE / THE GAS STATION'S FILM COUNTER, NOT FROM OPS"),1)];
+   for(const FOffer& O:Town)Offers->AddSlot()[T::Small(FString::Printf(TEXT("%s / $%d"),*Tagged(O),O.Price))];
   }
   if(!InHand.IsEmpty())
   {
@@ -4321,6 +4355,8 @@ FString FS47FreeformSession::KitWaits(const FString& Id)const
   :Id==TEXT("truck_engine")?(DayNumber>=FS47Openings::FirstDay(Id)&&NightRecordKinds()>=2)
   :Id==TEXT("field_recorder")?(DayNumber>=FS47Openings::FirstDay(Id)&&Tape&&Tape->Takes().ContainsByPredicate([](const FS47Tape::FTake& T){return T.bOutdoors;}))
   :Id==TEXT("night_camera")?(DayNumber>=FS47Openings::FirstDay(Id)&&HasKit(TEXT("film")))
+  // CAMERA-UPGRADES-20261116: the camera's long lens and flash wait for nothing but the money (and the post, or the trip to town)
+  :FS47Openings::CameraKit(Id)?true
   :Id==TEXT("rdf")?(DayNumber>=FS47Openings::FirstDay(Id)&&(NightRecordKinds()>=3||[this]{for(const auto& Kept:Findings)if(Kept.Key.StartsWith(TEXT("minute_yes_")))return true;return false;}())):false;
  return bOpen?FString():FString(O->Waits);
 }
@@ -4369,12 +4405,24 @@ bool FS47FreeformSession::BuyKit(const FString& Id)
  const auto* O=FS47Openings::Def(Id);if(!O||Kit.Contains(Id)||!KitWaits(Id).IsEmpty())return false;
  // TOWN-SHOPS-20261114: personal field gear is a special order from the catalog where there is post (FS47Openings::ByMail)
  if(FS47Openings::ByMail(Id)&&Mail&&Mail->Live()){Feedback=FString::Printf(TEXT("%s: OPS no longer issues personal field gear. Order it from the Western Surplus catalog at the mailbox."),O->Title);Changed(Feedback);return false;}
+ // CAMERA-UPGRADES-20261116: what Caliche's counters sell is not on the stores list
+ if(FS47Openings::InTown(Id)){Feedback=FString::Printf(TEXT("%s: not a station issue. The film counter at the Caliche gas station sells it."),O->Title);Changed(Feedback);return false;}
  const int32 Price=KitPrice(Id);
  if(Cash<Price){Feedback=FString::Printf(TEXT("%s costs $%d. The budget has $%d."),O->Title,Price,Cash);Changed(Feedback);return false;}
  Cash-=Price;Kit.Add(Id);
  if(Id==TEXT("film")&&M&&M->Night&&M->Night->Album)M->Night->Album->AddFilm();
  Feedback=FString::Printf(TEXT("%s: delivered and signed for, $%d. %s"),O->Title,Price,O->What);
  UE_LOG(LogTemp,Display,TEXT("S47: opening bought: %s for $%d, cash %d"),*Id,Price,Cash);
+ Changed(Feedback);return true;
+}
+bool FS47FreeformSession::BuyKitAtCounter(const FString& Id)
+{
+ const auto* O=FS47Openings::Def(Id);if(!O||!FS47Openings::InTown(Id)||Kit.Contains(Id))return false;
+ const int32 Price=KitPrice(Id);
+ if(Cash<Price){Feedback=FString::Printf(TEXT("%s costs $%d. The budget has $%d."),O->Title,Price,Cash);Changed(Feedback);return false;}
+ Cash-=Price;Kit.Add(Id);
+ Feedback=FString::Printf(TEXT("%s: paid over the counter, $%d. %s"),O->Title,Price,O->What);
+ UE_LOG(LogTemp,Display,TEXT("S47: counter kit bought: %s for $%d, cash %d"),*Id,Price,Cash);
  Changed(Feedback);return true;
 }
 int32 FS47FreeformSession::MotelPrice()const{return Mail?Mail->MotelPrice(MotelRoom):MotelRoom;}
@@ -5726,11 +5774,13 @@ TArray<FS47Task> FS47FreeformSession::Tasks()const
 {
  TArray<FS47Task> Result;
  {const FString Story=FS47StoryDirector::ObjectiveOf(M);if(!Story.IsEmpty())Result.Add({Story,false});} // STORY-ON-FREEFORM-01 (step 4): a Story night's objective, first
+ {const FString Shift=FirstShiftRow();if(!Shift.IsEmpty())Result.Add({Shift,false});} // LOOP-R1-20261116: from 18:00 the first shift holds the night
  if(Director)for(const TPair<FString,bool>& Row:Director->MissionRows())Result.Add({Row.Key,Row.Value}); // MISSION-ALDERETE-20261115: the planned mission's row (Tom: what sends the player out is on NOW)
  if(Director){const FString Reported=Director->ReportedLine();if(!Reported.IsEmpty())Result.Add({Reported,Director->ReportDone()});} // PT-FEEDER-20261109
  if(Director){const FString Watch=Director->EveningLightsLine();if(!Watch.IsEmpty())Result.Add({Watch,false});} // D45-20261110: the first evening's appointment
  if(Places)for(const TPair<FString,bool>& Slip:Places->SlipRows(Clock()))Result.Add({Slip.Key,Slip.Value}); // D45-20261110: the slip's circle to look at, ticked once stood in
  if(Happenings){bool bDone=false;const FString Burst=Happenings->BurstRow(Clock(),bDone);if(!Burst.IsEmpty())Result.Add({Burst,bDone});} // BURST-FOLLOW-20261115: the burst's place, until noon
+ {const FString Ward=WardDueRow();if(!Ward.IsEmpty())Result.Add({Ward,false});} // LOOP-R1-20261116: a jar read, its pay at 08:00
  if(Balloon){const FString Sonde=Balloon->TaskLine();if(!Sonde.IsEmpty())Result.Add({Sonde,false});} // D48-20261110: the balloon's instrument box and what to do with it
  if(Director){bool Ready=false;const FString Hint=Director->PhotoControlFieldHint(Ready);if(!Hint.IsEmpty())Result.Add({Hint,false});}
  if(Gear&&Gear->AnyLeft())Result.Add({Gear->TaskLine(),false});
@@ -5837,6 +5887,7 @@ S47J::FObj FS47FreeformSession::Save()const
  if(Fatigue)S47J::Set(O,TEXT("fatigue"),S47J::FObj(Fatigue->Save()));
  if(Handling)Handling->SaveInto(O); // VISIBLE-GEAR-20261114: optional "mugAt", "mugPoured", "ashtray"
  if(!BrokenTubes.IsEmpty())S47J::Set(O,TEXT("brokenTubes"),TubesToSave(BrokenTubes)); // N1110: optional, absent = none
+ if(bFlashArmed)S47J::Set(O,TEXT("camFlash"),true); // CAMERA-UPGRADES-20261116: optional, absent = off
  if(!WornTubes.IsEmpty()){S47J::Set(O,TEXT("wornTubes"),TubesToSave(WornTubes));S47J::Set(O,TEXT("tubeWornDay"),TubeWornDay);} // PLAY-31-34 (14 Nov): optional
  if(TubeRemarkDay>0)S47J::Set(O,TEXT("tubeRemarkDay"),TubeRemarkDay);
  if(!DiscoveredSaid.IsEmpty()){TArray<FString> Said=DiscoveredSaid.Array();Said.Sort();S47J::Set(O,TEXT("discovered"),Said);} // DISCOVER-20261114: optional
@@ -5848,6 +5899,7 @@ S47J::FObj FS47FreeformSession::Save()const
  if(SkyAnswer){const auto Calls=SkyAnswer->Save();if(Calls->Values.Num()>0)S47J::Set(O,TEXT("answer"),Calls);}
  if(Predecessor)S47J::Set(O,TEXT("predecessor"),Predecessor->Save());
  if(Mail)S47J::Set(O,TEXT("mail"),Mail->Save());
+ if(SaroKnows&&!SaroKnows->State().Fired.IsEmpty())S47J::Set(O,TEXT("saroKnows"),SaroKnows->Save()); // SARO-KNOWS-20261114: optional, absent = none yet
  if(CaseField)S47J::Set(O,TEXT("fieldTests"),CaseField->Save());
  if(Field)S47J::Set(O,TEXT("field"),Field->Save());if(Decor)S47J::Set(O,TEXT("decor"),Decor->Save());if(FarmSite)S47J::Set(O,TEXT("farmSite"),FarmSite->Save());if(Deputy){const auto DeputyState=Deputy->Save();if(DeputyState->Values.Num()>0)S47J::Set(O,TEXT("deputy"),DeputyState);}if(Gear){const auto Lying=Gear->Save();if(Lying->Values.Num()>0)S47J::Set(O,TEXT("gear"),Lying);}if(!Kit.IsEmpty()){TArray<FString> KitList=Kit.Array();KitList.Sort();S47J::Set(O,TEXT("kit"),KitList);}if(Places){const auto Known=Places->Save();if(Known->Values.Num()>0)S47J::Set(O,TEXT("places"),Known);}if(StrikeField){const auto Struck=StrikeField->Save();if(Struck->Values.Num()>0)S47J::Set(O,TEXT("strike"),Struck);}if(Balloon){const auto Sonde=Balloon->Save();if(Sonde->Values.Num()>0)S47J::Set(O,TEXT("balloon"),Sonde);}if(EventPlaces){const auto Where=EventPlaces->Save();if(Where->Values.Num()>0)S47J::Set(O,TEXT("eventPlaces"),Where);}if(Tips){const auto Said=Tips->Save();if(Said->Values.Num()>0)S47J::Set(O,TEXT("tips"),Said);}if(YardAlarm){const auto Horn=YardAlarm->Save();if(Horn->Values.Num()>0)S47J::Set(O,TEXT("alarm"),Horn);}if(Care){const auto Truck=Care->Save();if(Truck->Values.Num()>0)S47J::Set(O,TEXT("care"),Truck);}if(TripCamera){const auto Trip=TripCamera->Save();if(Trip->Values.Num()>0)S47J::Set(O,TEXT("tripCamera"),Trip);}if(Outfit){const auto Rolled=Outfit->Save();if(Rolled->Values.Num()>0)S47J::Set(O,TEXT("outfit"),Rolled);}if(Round){const auto Sheet=Round->Save();if(Sheet->Values.Num()>0)S47J::Set(O,TEXT("round"),Sheet);}if(RoadCar){const auto Pickup=RoadCar->Save();if(Pickup->Values.Num()>0)S47J::Set(O,TEXT("roadCar"),Pickup);}if(HouseDoors)S47J::Set(O,TEXT("houseDoors"),HouseDoors->Save());if(IndoorDread){const auto Dread=IndoorDread->Save();if(Dread->Values.Num()>0)S47J::Set(O,TEXT("indoorDread"),Dread);}if(Aftermath){const auto After=Aftermath->Save();if(After->Values.Num()>0)S47J::Set(O,TEXT("aftermath"),After);}if(TownUse){const auto Town=TownUse->Save();if(Town->Values.Num()>0)S47J::Set(O,TEXT("townUse"),Town);}if(Townsfolk){const auto Folk=Townsfolk->Save();if(Folk->Values.Num()>0)S47J::Set(O,TEXT("townsfolk"),Folk);}if(Visitors){const auto Out=Visitors->Save();if(Out->Values.Num()>0)S47J::Set(O,TEXT("visitors"),Out);}if(MotelNight){const auto Motel=MotelNight->Save();if(Motel->Values.Num()>0)S47J::Set(O,TEXT("motelNight"),Motel);}if(Director)S47J::Set(O,TEXT("director"),Director->Save());return O;
 }
@@ -5894,6 +5946,7 @@ bool FS47FreeformSession::SelfTest(TArray<FString>& Lines)
  OK&=SS47TapeScope::SelfTest(Lines); // D45-20261110: each take's own look on the reel deck's displays
  OK&=FS47Attention::SelfTest(Lines); // N1110: the attention curve, its thresholds, sabotage and the visit
  OK&=FS47DoorLoop::SelfTest(Lines); // N1110 (N1110-6): the door loop's steps, cap, reset and words
+ OK&=FS47SaroKnows::SelfTest(Lines); // SARO-KNOWS-20261114: the order, the gates, once, the save and the words
  OK&=S47GoalLine::SelfTest(Lines); // N1110 (N1110-9): the three goal lines on NOW
  OK&=FS47StoryDirector::SelfTest(Lines); // STORY-ON-FREEFORM-01 (step 3): the story director's acts, flags, save and own text check
  OK&=FS47RuleBreak::SelfTest(Lines); // N1110 (N1110-6): the rule taught, and broken once

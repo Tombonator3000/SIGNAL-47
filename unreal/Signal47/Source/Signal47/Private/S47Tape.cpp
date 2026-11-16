@@ -428,6 +428,11 @@ void FS47Tape::Step(double Dt)
 			Tk.bOddHeard = true;
 			const FString Key = FString::Printf(TEXT("tape_%d"), Tk.N);
 			M->Freeform->RecordEvidence(Key, S47TapeLocal::HeardText(Tk.N, Tk.Where, Tk.Day, Tk.Clock, Tk.OddAt, OddWordsOf(Tk.Odd, Tk.OddKind)));
+			// LOOP-R1-20261116 (Tom: a cassette with something on it never paid): field work, once a tape (type "logger"), under the cap
+			{
+				const FString Pay = M->Freeform->PayRecording(Key, TEXT("cassette"), FS47FreeformSession::TapePay);
+				if (M->UI) M->UI->Toast(FString::Printf(TEXT("Tape %d: it is on the tape, in the records. %s"), Tk.N, *Pay), 5);
+			}
 			// EVIDENCE-DOSSIER slice 2: heard, a known one's tape goes in the files, with the hour and the place it was taped
 			if (Alien >= 0)
 			{

@@ -1,4 +1,5 @@
 #include "S47Night.h"
+#include "S47CameraKit.h"
 #include "S47SaroSeam.h"
 #include "S47Freeform.h"
 #include "S47FreeformWorld.h"
@@ -223,6 +224,9 @@ void US47Night::Init(US47Main* InM)
 	};
 	A.Tag = [Self](FS47AlbumShot& Shot) { if (Self.IsValid()) { if(Self->M->IsFreeform() && Self->M->Freeform && Self->M->Freeform->Director) Self->M->Freeform->Director->TagPhoto(Shot); if(!Self->M->IsFreeform() && Self->M->AnomalyWorld) Self->M->AnomalyWorld->TagPhoto(Shot); if(!Self->M->IsFreeform() && Self->M->Horror)Self->M->Horror->TagPhoto(Shot); } };
 	A.Small = [Self] { return Self.IsValid() && Self->M->Flow && Self->M->Flow->Saves.bFallback; };
+	// CAMERA-UPGRADES-20261116: the flash on the hot shoe (Freeform, in hand), and what comes of it going off (S47CameraKit.h)
+	A.Flash = [Self] { return Self.IsValid() && S47CameraKit::HasFlash(Self->M); };
+	A.Fired = [Self] { if (Self.IsValid()) S47CameraKit::Fired(Self->M); };
 	A.Done = [Self](const FS47AlbumShot& Shot, bool bFirst, int32 Left)
 	{
 		if (!Self.IsValid()) return;
@@ -283,7 +287,8 @@ void US47Night::Init(US47Main* InM)
 	if (M->Flow) M->Flow->RollText = [Self] { return Self.IsValid() ? (Self->M->IsFreeform() ? FString::Printf(TEXT("%d free frames available"),Self->Album->Left()) : FS47Album::RollText(Self->Album->Left())) : FString(); };
 
 	// main.ts input.onKey: F switches the flashlight
-	M->OnAction(TEXT("light"), [Self] { if (Self.IsValid()) Self->ToggleLight(); return true; });
+	// CAMERA-UPGRADES-20261116: with the camera raised and the flash in hand, the same key arms or puts off the flash
+	M->OnAction(TEXT("light"), [Self] { if (Self.IsValid() && !S47CameraKit::ToggleFlash(Self->M)) Self->ToggleLight(); return true; });
 	TestFlags();
 }
 

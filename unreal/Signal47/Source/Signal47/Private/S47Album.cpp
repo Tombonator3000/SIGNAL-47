@@ -8,6 +8,7 @@
 #include "Materials/MaterialInterface.h"
 #include "S47Bodycam.h"
 #include "S47Docs.h"
+#include "S47CameraKit.h"
 #include "S47FieldCamera.h"
 #include "S47FilmFace.h"
 #include "S47Image.h"
@@ -49,7 +50,7 @@ FS47Cam FS47Album::PhotoCam() const
 {
 	// fcam.photoCam: the player's eye, the photograph's lens (PHOTO_FOV, 16:10)
 	FS47Cam C;
-	C.Fov = US47FieldCamera::PHOTO_FOV;
+	C.Fov = D.Fcam ? D.Fcam->LensFov() : US47FieldCamera::PHOTO_FOV; // CAMERA-UPGRADES-20261116: the lens on now
 	C.Aspect = double(US47FieldCamera::PHOTO_W) / US47FieldCamera::PHOTO_H;
 	if (!D.Fcam) return C;
 	const FRotationMatrix R(D.Fcam->PhotoRot);
@@ -148,6 +149,8 @@ FS47AlbumShot FS47Album::Expose()
 	O.Seed = Seed;
 	O.W = bSmall ? 320 : 640;
 	O.Super = !bSmall && D.Negative && D.Negative() ? 2 : 1;
+	// CAMERA-UPGRADES-20261116: the flash, armed and in hand, fires for the player's own free frames (S47CameraKit.h)
+	O.bFlash = F && F->bFlashOn && D.Flash && D.Flash();
 	// D48-20261110 (D46-27): the data back's date in the corner of every frame, on the film before the grain (and on the face's frame too)
 	const FString Imprint = D.Date ? US47FieldCamera::DataBackText(D.Date(Clock)) : FString();
 	if (bFace || !Imprint.IsEmpty()) O.Post = [Seed, Side, bFace, Imprint](TArray<FColor>& Raw, int32 W, int32 H)
@@ -156,9 +159,9 @@ FS47AlbumShot FS47Album::Expose()
 		if (!Imprint.IsEmpty()) US47FieldCamera::DataBack(Raw, W, H, Imprint);
 	};
  FS47PhotoPose Pose;
- if(F&&D.Web){Pose.Scene=D.Web->Area();Pose.Eye=S47Three::ToThree(F->PhotoLoc);Pose.Forward=S47Three::ToThree(F->PhotoRot.Vector()).GetSafeNormal();Pose.Fov=US47FieldCamera::PHOTO_FOV;}
+ if(F&&D.Web){Pose.Scene=D.Web->Area();Pose.Eye=S47Three::ToThree(F->PhotoLoc);Pose.Forward=S47Three::ToThree(F->PhotoRot.Vector()).GetSafeNormal();Pose.Fov=F->LensFov();}
 	FS47Snap Snap;
-	if (F) Snap = F->Snap(O);
+	if (F) { Snap = F->Snap(O); if (O.bFlash && D.Fired) D.Fired(); }
 	else { Snap.W = O.W; Snap.H = O.W * 400 / 640; Snap.Px.Init(FColor(0, 0, 0, 255), Snap.W * Snap.H); }
 	// (view.draw: the screen is never touched by the photograph here)
 	const FString Url = S47Image::ToDataUrl(Snap.Px, Snap.W, Snap.H, true, bSmall ? 62 : 74);
@@ -225,7 +228,11 @@ bool FS47Album::ExposeFrom(const FVector& Eye, const FVector& Look, const FStrin
 	const FDateTime Day = D.Date ? D.Date(Clock) : FDateTime(1986, 4, 28);
 	const FString Stamp = FS47Bodycam::StampText(FS47Bodycam::Stamp(Day.GetMonth(), Day.GetDay(), Day.GetYear(), Clock));
 	O.Post = [Stamp, Seed = O.Seed](TArray<FColor>& Raw, int32 W, int32 H) { US47FieldCamera::TripCamLook(Raw, W, H, Seed, Stamp, TEXT("TRIP CAM 3")); };
+	// CAMERA-UPGRADES-20261116: the trip camera has its own wide lens, whatever the player's camera has on
+	const double OldZoom = F->Zoom; const bool bOldFlash = F->bLastFlash;
+	F->Zoom = 1;
 	const FS47Snap Snap = F->Snap(O);
+	F->Zoom = OldZoom; F->bLastFlash = bOldFlash;
 	F->PhotoLoc = OldLoc;
 	F->PhotoRot = OldRot;
 	if (!Snap.bRendered) return false;
@@ -490,8 +497,10 @@ TArray<FS47Album::FSeen> FS47Album::InFrame(const TArray<FS47Subject>& List) con
 		for (const FVector& P : S.At)
 		{
 			const double Dist = FVector::Dist(P, C);
-			if (Dist > S.Max.Get(120) || Dist < 0.25) continue;
-			if (S.H && *S.H / Dist * 400 / (2 * FMath::Tan(US47FieldCamera::PHOTO_FOV * UE_DOUBLE_PI / 360)) < 4) continue;
+			// CAMERA-UPGRADES-20261116: through the long lens things are named from farther, and stand bigger on the print
+			const double Zoom = F ? F->Zoom : 1.0;
+			if (Dist > S.Max.Get(120) * S47CameraKit::Reach(Zoom) || Dist < 0.25) continue;
+			if (S.H && *S.H / Dist * 400 / (2 * FMath::Tan((F ? F->LensFov() : US47FieldCamera::PHOTO_FOV) * UE_DOUBLE_PI / 360)) < 4) continue;
 			if (!F) continue;
 			const FS47Projection Q = F->Project(P);
 			if (!Q.bFront || Q.U < 0.01 || Q.U > 0.99 || Q.V < 0.01 || Q.V > 0.99) continue;

@@ -94,7 +94,9 @@ void FS47SaroPower::Set(double InInner, double InSodium)
 	if (!Snap) return;
 	FSnap& S = *Snap;
 	Sodium = InSodium;
+	S.bTinted |= HasTint();
 	if (!S.bSettled) Inside(S, InInner);
+	else LightColours(S);
 	// the lamps' own glass (the yard's lamp posts and the desk lamps' bulbs: M.lampBulb is SARO's only)
 	LampBulb.SetColor(Times(S.Bulb, 0.012 + 0.988 * InSodium));
 	for (int32 I = 0; I < Paint.Num() && I < S.Paint.Num(); ++I) Paint[I].SetColor(Times(S.Paint[I], PAINT_DARK + (1 - PAINT_DARK) * InSodium));
@@ -108,7 +110,7 @@ void FS47SaroPower::Set(double InInner, double InSodium)
 			const FLinearColor C = GlowCol(Gs, I);
 			if (FMath::Abs(C.R - Gs.LastC[I].R) + FMath::Abs(C.G - Gs.LastC[I].G) + FMath::Abs(C.B - Gs.LastC[I].B) > 1e-5) Gs.Col[I] = C;
 			const double F = Gs.bSodium[K] ? InSodium : InInner;
-			const FLinearColor Now = Times(Gs.Col[I], F);
+			const FLinearColor Now = Tinted(Times(Gs.Col[I], F), Tint);
 			SetGlowCol(Gs, I, Now);
 			Gs.LastC[I] = Now;
 		}
@@ -121,7 +123,8 @@ void FS47SaroPower::Set(double InInner, double InSodium)
 		if (FMath::Abs(Now - Sl.Last) > 1e-6) Sl.W = Now;
 		Sl.Last = Sl.W * InSodium;
 		const FLinearColor Pl = W->FloodPool(SiteSet, Sl.I);
-		W->SetFloodPool(SiteSet, Sl.I, FVector(Pl.R, Pl.G, Pl.B), float(Sl.Last), W->FloodColOf(SiteSet, Sl.I), false);
+		// (a tint over the pool's own colour as it was at the cut; untinted, the colour the game gives it)
+		W->SetFloodPool(SiteSet, Sl.I, FVector(Pl.R, Pl.G, Pl.B), float(Sl.Last), S.bTinted ? Tinted(Sl.C, Tint) : W->FloodColOf(SiteSet, Sl.I), false);
 	}
 	W->FlushFlood(SiteSet);
 }
@@ -144,6 +147,7 @@ void FS47SaroPower::Inside(FSnap& S, double InInner)
 	for (int32 I = 0; I < Ceiling.Num() && I < S.Ceiling.Num(); ++I) Ceiling[I].SetIntensity(float(S.Ceiling[I] * InInner));
 	for (int32 I = 0; I < Lamps.Num() && I < S.Lamps.Num(); ++I) Lamps[I].SetIntensity(float(S.Lamps[I] * InInner));
 	if (Crt) Crt.SetIntensity(float(S.Crt * InInner));
+	LightColours(S);
 	for (int32 I = 0; I < S.Tubes.Num(); ++I) W->SetTube(I, bOn && S.Tubes[I]);
 	// [room.crtLeft, room.crtCenter, room.crtRight, room.crtOps].setPowered(on && s.screens[i])
 	for (int32 I = 0; I < S.Screens.Num(); ++I) W->SetCrtPowered(I, bOn && S.Screens[I]);
@@ -164,9 +168,19 @@ void FS47SaroPower::Inside(FSnap& S, double InInner)
 	for (int32 I = 0; I < Screens.Num() && I < S.Glass.Num(); ++I) Screens[I].SetColor(Times(S.Glass[I], 0.01 + 0.99 * InInner));
 }
 
+void FS47SaroPower::LightColours(FSnap& S) const
+{
+	// INVASION-R4: the room's own lamps under the tint (only once one has been on: else their colour is the game's)
+	if (!S.bTinted) return;
+	for (int32 I = 0; I < Ceiling.Num() && I < S.CeilingCol.Num(); ++I) Ceiling[I].SetColor(Tinted(S.CeilingCol[I], Tint));
+	for (int32 I = 0; I < Lamps.Num() && I < S.LampsCol.Num(); ++I) Lamps[I].SetColor(Tinted(S.LampsCol[I], Tint));
+	if (Crt) Crt.SetColor(Tinted(S.CrtCol, Tint));
+}
+
 void FS47SaroPower::Restore()
 {
 	if (!Snap) return;
+	Tint = FLinearColor::White; // (every colour back as it was before the cut)
 	Settle();
 	Set(1, 1);
 	Snap.Reset();
@@ -207,11 +221,12 @@ FS47SaroPower::FSnap FS47SaroPower::Take()
 		const FLinearColor Pl = W->FloodPool(SiteSet, I);
 		if (Pl.G < -100 || !SaroAt(Pl.R, Pl.B)) continue;
 		const double Wd = Strength(I);
-		S.Slots.Add({ I, Wd, Wd });
+		S.Slots.Add({ I, Wd, Wd, W->FloodColOf(SiteSet, I) });
 	}
-	for (const FS47Light& L : Ceiling) S.Ceiling.Add(L.Intensity());
-	for (const FS47Light& L : Lamps) S.Lamps.Add(L.Intensity());
+	for (const FS47Light& L : Ceiling) { S.Ceiling.Add(L.Intensity()); S.CeilingCol.Add(L.Color()); }
+	for (const FS47Light& L : Lamps) { S.Lamps.Add(L.Intensity()); S.LampsCol.Add(L.Color()); }
 	S.Crt = Crt ? Crt.Intensity() : 0;
+	S.CrtCol = Crt ? Crt.Color() : FLinearColor::White;
 	for (int32 I = 0; I < W->TubeCount(); ++I) S.Tubes.Add(W->TubeLit(I));
 	for (int32 I = 0; I < 4; ++I) S.Screens.Add(W->IsCrtPowered(I));
 	if (DoorLight)

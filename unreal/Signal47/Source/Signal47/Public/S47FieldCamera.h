@@ -7,7 +7,7 @@
 #include "S47FieldCamera.generated.h"
 
 class US47Main;
-class ASceneCapture2D;
+class ASceneCapture2D; class UPointLightComponent;
 class UTextureRenderTarget2D;
 
 // core/FieldCamera.ts Photo: a print, as the saves keep it
@@ -47,7 +47,7 @@ struct FS47SnapOptions
 	int32 W = 640;
 	TFunction<void(TArray<FColor>& Raw, int32 W, int32 H)> Post;
 	// ENLARGE-20261108: render Super times as large and keep that as the negative; the print is made from it, smaller.
-	int32 Super = 1;
+	int32 Super = 1; bool bFlash = false; // CAMERA-UPGRADES-20261116: bFlash, the flash fires for this exposure (a point light at the lens)
 };
 // Neg: the negative (Super > 1), as rendered, without the print's grain: what an enlarger can still find in it.
 struct FS47Snap { TArray<FColor> Px; int32 W = 0, H = 0; double Mean = 0; bool bRendered = false; TArray<FColor> Neg; int32 NegW = 0, NegH = 0; };
@@ -75,6 +75,16 @@ public:
 	// Called around the scene capture of an exposure, for things only the film should show.
 	TFunction<void(bool)> OnExposure;
 	bool bRaised = false;
+	// CAMERA-UPGRADES-20261116 (S47CameraKit.h): the long lens's zoom (1 the standard lens .. S47CameraKit::MaxZoom), where the
+	// wheel has set it, and the flash armed. Zoom is 1 whenever the camera is down; nothing here is saved but bFlashOn (the session's
+	// optional "camFlash"). bLastFlash: the last free frame was lit by the flash (the Director's light rule reads it).
+	double Zoom = 1, ZoomSet = 1;
+	bool bFlashOn = false, bLastFlash = false;
+	double FlashScreen = 0;
+	// The field of view of the photograph and the viewfinder now (PHOTO_FOV at the standard lens).
+	double LensFov() const;
+	// Every frame: the flash's moment on screen dies away.
+	void StepFlash(double Dt);
 
 	FS47FrameRect FrameRect() const;
 	void Raise(bool bOn);
@@ -121,5 +131,7 @@ private:
 	UPROPERTY() TObjectPtr<UTextureRenderTarget2D> Target;
 	TWeakObjectPtr<ASceneCapture2D> Capture;
 	float SavedFov = 70.f;
-	bool Render(int32 RW, int32 RH, TArray<FColor>& Out);
+	TWeakObjectPtr<UPointLightComponent> FlashLamp;
+	bool Render(int32 RW, int32 RH, TArray<FColor>& Out, bool bFlash = false);
+	UPointLightComponent* Lamp();
 };

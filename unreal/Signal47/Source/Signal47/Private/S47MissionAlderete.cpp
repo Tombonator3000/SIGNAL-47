@@ -27,6 +27,7 @@
 #include "S47StrangeLight.h"
 #include "S47Dossier.h"
 #include "S47FarmScares.h"
+#include "S47FieldRadio.h"
 #include "Components/StaticMeshComponent.h"
 #include "Materials/MaterialInstanceDynamic.h"
 #include "Engine/StaticMesh.h"
@@ -76,8 +77,8 @@ namespace S47MAld
  // The words, in one place: the self-test reads them all (S47Dossier::LintWords).
  namespace Say
  {
-  const TCHAR* RowSignal=TEXT("Baca windmill: a second fix may come in there, or in the SARO log");
-  const TCHAR* RowFarm=TEXT("Alderete place: the second fix points at the farm. The house or the barn");
+  const TCHAR* RowSignal=TEXT("Baca windmill: listen there for a fix on the pulses, or wait for the SARO log (no field credit)");
+  const TCHAR* RowFarm=TEXT("Alderete place: the fix points at the farm. The house or the barn");
   const TCHAR* RowBarn=TEXT("Alderete barn: go up to it, or watch from the pasture fence or the side opening");
   // FARM-HORROR-20261116 (Tom, d76): a thought when the player stands at the barn and nothing comes, and one in the yard.
   const TCHAR* BarnHint=TEXT("From the pasture fence the barn would be in view. Or closer, at the side opening in its east wall.");
@@ -87,8 +88,8 @@ namespace S47MAld
   const TCHAR* RowRetry=TEXT("Alderete barn: SARO listens again tomorrow night");
   // MISSION-CIRCLE-20261116 (Tom, d76: «er det mer man skal gjøre ved vindmølla?»): it says the signal points on, where, and that the
   // windmill is done.
-  const TCHAR* Mill=TEXT("Three short pulses at the windmill, then the same three again. The second fix points on to the Alderete place, circled on your map. Nothing more to do at the windmill.");
-  FString Log(const FString& At){return FString::Printf(TEXT("SARO LOG / %s: three short pulses, the same rhythm as the first bearing. The second fix points on to the Alderete place, circled on your map. Nothing more to do at the windmill."),*At);}
+  const TCHAR* Mill=TEXT("Three short pulses at the windmill, then the same three again. The fix points on to the Alderete place, circled on your map. Nothing more to do at the windmill.");
+  FString Log(const FString& At){return FString::Printf(TEXT("SARO LOG / %s: three short pulses, then the same three again. The fix points on to the Alderete place, circled on your map. Nothing more to do at the windmill."),*At);}
   FString Again(const FString& At){return FString::Printf(TEXT("SARO LOG / %s: the same three pulses again, toward the Alderete barn. Another chance at a photograph."),*At);}
   const TCHAR* Yard=TEXT("A faint blink at the barn, and a low voice under it. It comes from inside.");
   const TCHAR* Window=TEXT("A cold light slides across the window and is gone toward the barn.");
@@ -114,7 +115,7 @@ namespace S47MAld
   FString Report(bool bFull,int32 Night,const FString& Follow,const FString& NoteText,const FString& PrintText,const FString& BarnText,const FString& Photo,const FString& Missed)
   {
    FString T=FString::Printf(TEXT("FIELD REPORT / ALDERETE PLACE / NIGHT %d\n%s\n"),Night,bFull?TEXT("STATUS: COMPLETE"):TEXT("STATUS: PROVISIONAL"));
-   T+=FString::Printf(TEXT("Signal: the first bearing toward the Baca windmill. %s\n"),*Follow);
+   T+=FString::Printf(TEXT("Signal: three short pulses on the log, traced to the Baca windmill. %s\n"),*Follow);
    if(!NoteText.IsEmpty())T+=FString::Printf(TEXT("House: %s A witness trace of the power going out, not a cause.\n"),*NoteText);
    if(!PrintText.IsEmpty())T+=FString::Printf(TEXT("Barn wall: %s\n"),*PrintText);
    if(!BarnText.IsEmpty())T+=FString::Printf(TEXT("Barn: %s\n"),*BarnText);
@@ -123,7 +124,15 @@ namespace S47MAld
    T+=bFull?TEXT("Filed with the original. The same case takes a later photograph without a second credit."):TEXT("Filed without a usable photograph. A new nightly measurement may give another chance at the barn.");
    return T;
   }
-  const TCHAR* FiledFull=TEXT("Field report filed: Alderete place, complete, with the original photograph.");
+  const TCHAR* FiledFull=TEXT("Field report filed: Alderete place, complete, with the original photograph. Register the barn photograph at OPS to be paid.");
+  // LOOP-R1-20261116 (Tom: «gameplay loop er viktigst»): the mission opens with words, the log's follow-up says what the field pays.
+  const TCHAR* Opens=TEXT("SARO LOG / Three short pulses off the main beam, toward the Baca windmill. A fix there would say where they point. Marked on your map.");
+  const TCHAR* DaleOpens=TEXT("Something on the log out toward the Baca windmill. Three short ones. Go have a listen out there if you want it, there's pay in it.");
+  constexpr int32 MillPay=10;
+  FString NoCredit(){return FString::Printf(TEXT("No field credit. The windmill pays $%d."),MillPay);}
+  // The log's follow-up: on the night it opened not before 02:00 (so that staying home does not beat the drive), later nights from 21:00.
+  constexpr double LogFirstNight=26,LogLater=21;
+  double LogFrom(int32 Night,int32 OpenNight){return Night<=FMath::Max(1,OpenNight)?LogFirstNight:LogLater;}
   const TCHAR* FiledPart=TEXT("Field report filed as provisional. SARO listens again tomorrow night for another chance at the barn.");
  }
 }
@@ -135,8 +144,8 @@ const FS47MissionDef& FS47Missions::Def()
  {
   FS47MissionDef Out;Out.Id=TEXT("alderete");Out.Title=TEXT("The signal at the Alderete place");Out.FirstPhase=TEXT("signal");
   Out.Phases={
-   {TEXT("signal"),S47MAld::Say::RowSignal,TEXT("mill"),TEXT("listen for a second fix")},
-   {TEXT("farm"),S47MAld::Say::RowFarm,TEXT("farm"),TEXT("the second fix points here")},
+   {TEXT("signal"),S47MAld::Say::RowSignal,TEXT("mill"),TEXT("listen for a fix")},
+   {TEXT("farm"),S47MAld::Say::RowFarm,TEXT("farm"),TEXT("the fix points here")},
    {TEXT("barn"),S47MAld::Say::RowBarn,TEXT("barn"),TEXT("barn: go close, or watch from the fence")},
    {TEXT("report"),S47MAld::Say::RowReport,TEXT("saro"),TEXT("hand in the report")},
    {TEXT("retry"),S47MAld::Say::RowRetry,FString(),FString()},
@@ -298,7 +307,7 @@ FS47MissionFacts FS47Missions::Facts(bool bWithGate)
  F.Near=[this](const FString& A,double R){return Near(A,R);};
  if(bWithGate)F.Gate=[this,Clock,Night=F.Night](const FS47MissionScene& Sc)->bool
  {
-  if(Sc.Id==TEXT("followup_log"))return S47MAld::NightHour(Clock)>=(Night<=FMath::Max(1,int32(St.Var(TEXT("openNight"),Night)))?23.:21.);
+  if(Sc.Id==TEXT("followup_log"))return S47MAld::NightHour(Clock)>=S47MAld::Say::LogFrom(Night,int32(St.Var(TEXT("openNight"),Night)));
   if(Sc.Id==TEXT("house"))return St.Var(TEXT("noteUsed"))>0;
   if(Sc.Id==TEXT("yard")){FVector2D P;return RoadPos(P)&&FVector2D::Distance(P,S47MAld::HouseRoad)>8;}
   if(Sc.Id==TEXT("barn")){int32 W=-1;return AtVantage(W)||NearBarnFor>=S47MAld::NearBarnDwell;}
@@ -329,7 +338,13 @@ void FS47Missions::Step(double Dt)
  {int32 W=-1;NearBarnFor=St.Active.IsEmpty()&&NearBarnSight(W)?NearBarnFor+Dt:0;} // (a few seconds there, after any scene)
  const FString PhaseWas=St.Phase;const FS47MissionFacts F=Facts(true);
  FString Sc;const ES47MissionStep R=S47Mission::Step(Def(),St,F,Dt,Sc);
- if(PhaseWas.IsEmpty()&&!St.Phase.IsEmpty()){St.Vars.Add(TEXT("openNight"),F.Night);UE_LOG(LogS47Mission,Display,TEXT("S47 mission alderete: opens (night %d, %s)"),F.Night,*Clock(F.Clock));}
+ if(PhaseWas.IsEmpty()&&!St.Phase.IsEmpty())
+ {
+  St.Vars.Add(TEXT("openNight"),F.Night);UE_LOG(LogS47Mission,Display,TEXT("S47 mission alderete: opens (night %d, %s)"),F.Night,*Clock(F.Clock));
+  // LOOP-R1-20261116: it opens with words (the toast, Dale on the walkie when he is heard); NOW's row and the map's mark are the phase's
+  Toast(S47MAld::Say::Opens,8);
+  if(M->FieldRadio&&M->FieldRadio->HearsDale())M->FieldRadio->Message(FString(TEXT("DALE: "))+S47MAld::Say::DaleOpens);
+ }
  switch(R)
  {
  case ES47MissionStep::Started:Begun(Sc);break;
@@ -371,13 +386,19 @@ void FS47Missions::Ended(const FString& Sc,bool bWhole)
  if(Sc==TEXT("followup_mill")&&bWhole)
  {
   FS47MissionEvidence E;E.Id=TEXT("followup");E.Kind=TEXT("field");E.Night=Night;E.Clock=Now;E.Where=TEXT("windmill");St.Note(E);
-  Toast(S47MAld::Say::Mill,7);Record(TEXT("alderete-followup"),FString::Printf(TEXT("Second fix at the Baca windmill, %s, night %d: three short pulses, twice, the same rhythm as the first bearing. They point on to the Alderete place; nothing more to do at the windmill. Measured in the field."),*Clock(Now),Night));
-  if(St.Var(TEXT("fieldPaid"))<=0){St.Vars.Add(TEXT("fieldPaid"),1);M->Freeform->EarnFieldFor(10,TEXT("field follow-up"),TEXT("mission.alderete"),TEXT("followup"));}
+  FString Pay; // LOOP-R1-20261116: the toast says what the windmill paid, or that the week's allowance is used up
+  if(St.Var(TEXT("fieldPaid"))<=0)
+  {
+   St.Vars.Add(TEXT("fieldPaid"),1);FS47FreeformSession::EFieldPay Why=FS47FreeformSession::EFieldPay::Paid;
+   const int32 Paid=M->Freeform->EarnFieldFor(S47MAld::Say::MillPay,TEXT("field follow-up"),TEXT("mission.alderete"),TEXT("followup"),&Why);
+   Pay=TEXT(" ")+FS47FreeformSession::FieldPayLine(Paid,Why);
+  }
+  Toast(S47MAld::Say::Mill+Pay,8);Record(TEXT("alderete-followup"),FString::Printf(TEXT("Fix at the Baca windmill, %s, night %d: three short pulses, twice. They point on to the Alderete place; nothing more to do at the windmill. Measured in the field."),*Clock(Now),Night));
  }
  if(Sc==TEXT("followup_log")&&bWhole)
  {
   FS47MissionEvidence E;E.Id=TEXT("followup");E.Kind=TEXT("log");E.Night=Night;E.Clock=Now;E.Where=TEXT("saro");St.Note(E);
-  Toast(S47MAld::Say::Log(Clock(Now)),8);Record(TEXT("alderete-followup"),S47MAld::Say::Log(Clock(Now))+TEXT(" Logged at SARO; no field credit."));
+  Toast(S47MAld::Say::Log(Clock(Now))+TEXT(" ")+S47MAld::Say::NoCredit(),9);Record(TEXT("alderete-followup"),S47MAld::Say::Log(Clock(Now))+TEXT(" Logged at SARO; no field credit."));
  }
  if(Sc==TEXT("remeasure")&&bWhole)
  {
@@ -463,8 +484,8 @@ void FS47Missions::Report()
  if(Level<=St.ReportLevel)return;
  const double Now=M->Freeform->Clock();const int32 Night=FS47FreeformSession::NightOf(Now);
  const FS47MissionEvidence* F=St.Find(TEXT("followup"));
- const FString Follow=!F?FString(TEXT("No second fix on file.")):F->Kind==TEXT("field")?FString::Printf(TEXT("Second fix measured in the field at the windmill, %s: three short pulses toward the Alderete place."),*Clock(F->Clock))
-  :FString::Printf(TEXT("Second fix in the SARO log, %s: three short pulses toward the Alderete place. No field credit."),*Clock(F->Clock));
+ const FString Follow=!F?FString(TEXT("No fix on file.")):F->Kind==TEXT("field")?FString::Printf(TEXT("Fix measured in the field at the windmill, %s: three short pulses toward the Alderete place."),*Clock(F->Clock))
+  :FString::Printf(TEXT("Fix in the SARO log, %s: three short pulses toward the Alderete place. No field credit."),*Clock(F->Clock));
  FString Barn;
  if(St.Has(TEXT("barn"))||P)Barn=FString::Printf(TEXT("light in threes at the barn, seen from %s."),P?S47MAld::WhereName(P->Where):TEXT("the yard"));
  const FString Photo=bOriginal?FString::Printf(TEXT("%s, %s, from %s, with the barn's frame in the picture."),*P->PhotoId,*Clock(P->Clock),S47MAld::WhereName(P->Where)):FString();
@@ -639,7 +660,7 @@ bool FS47Missions::Circle(double& X,double& Z,double& R,FString& Label,bool& bCh
  const FVector2D Mid=(S47MAld::HouseRoad+Barn)*.5;
  X=Mid.X;Z=Mid.Y;R=FMath::Max(70.,FVector2D::Distance(S47MAld::HouseRoad,Barn)*.5+40.);
  const FS47MissionEvidence* F=St.Find(TEXT("followup"));
- Label=F&&F->Clock>=0?FString::Printf(TEXT("Second fix, %s"),*Clock(F->Clock)):FString(TEXT("Second fix"));
+ Label=F&&F->Clock>=0?FString::Printf(TEXT("Fix, %s"),*Clock(F->Clock)):FString(TEXT("Fix"));
  bChecked=St.Phase==TEXT("barn")||St.Has(TEXT("house"))||St.Has(TEXT("yard"))||St.Find(TEXT("kitchen-note"))!=nullptr;
  return true;
 }
@@ -803,11 +824,11 @@ bool FS47Missions::SelfTest(TArray<FString>& Lines)
  }
  // The words: none of Freeform's banned ones, no 47 in a clock.
  TArray<FString> Words={S47MAld::Say::RowSignal,S47MAld::Say::RowFarm,S47MAld::Say::RowBarn,S47MAld::Say::RowBarnUp,S47MAld::Say::RowReport,S47MAld::Say::RowRetry,S47MAld::Say::Mill,S47MAld::Say::Log(TEXT("23:05")),S47MAld::Say::Again(TEXT("21:30")),S47MAld::Say::Yard,S47MAld::Say::Window,S47MAld::Say::Steps,S47MAld::Say::OneStep,S47MAld::Say::VoiceLine,
-  S47MAld::Say::BarnUp,S47MAld::Say::BarnAgain,S47MAld::Say::BarnDone,S47MAld::Say::Still,S47MAld::Say::Left,S47MAld::Say::Dawn,S47MAld::Say::GoodFrame,S47MAld::Say::NoteLabel,S47MAld::Say::Note,S47MAld::Say::PrintLabel,S47MAld::Say::Print,S47MAld::Say::MissWall,S47MAld::Say::MissFar,S47MAld::Say::MissFrame,S47MAld::Say::MissDark,S47MAld::Say::MissSmall,S47MAld::Say::FiledFull,S47MAld::Say::FiledPart,
-  S47MAld::Say::Report(true,1,TEXT("Second fix measured in the field at the windmill, 22:10."),TEXT("the time note on the kitchen bench."),TEXT("a fresh print."),TEXT("light in threes at the barn."),TEXT("shot-3, 22:31, from the pasture fence."),FString()),
-  S47MAld::Say::Report(false,2,TEXT("No second fix on file."),FString(),FString(),FString(),FString(),TEXT("a frame from the pasture fence: a wall stands between the lens and the light")),D.Title};
+  S47MAld::Say::BarnUp,S47MAld::Say::BarnAgain,S47MAld::Say::BarnDone,S47MAld::Say::Still,S47MAld::Say::Left,S47MAld::Say::Dawn,S47MAld::Say::GoodFrame,S47MAld::Say::NoteLabel,S47MAld::Say::Note,S47MAld::Say::PrintLabel,S47MAld::Say::Print,S47MAld::Say::MissWall,S47MAld::Say::MissFar,S47MAld::Say::MissFrame,S47MAld::Say::MissDark,S47MAld::Say::MissSmall,S47MAld::Say::FiledFull,S47MAld::Say::FiledPart,S47MAld::Say::Opens,S47MAld::Say::DaleOpens,S47MAld::Say::NoCredit(),
+  S47MAld::Say::Report(true,1,TEXT("Fix measured in the field at the windmill, 22:10."),TEXT("the time note on the kitchen bench."),TEXT("a fresh print."),TEXT("light in threes at the barn."),TEXT("shot-3, 22:31, from the pasture fence."),FString()),
+  S47MAld::Say::Report(false,2,TEXT("No fix on file."),FString(),FString(),FString(),FString(),TEXT("a frame from the pasture fence: a wall stands between the lens and the light")),D.Title};
  for(const FS47MissionPhase& P:D.Phases)Words.Add(P.MarkText);
- Words.Add(TEXT("Second fix, 19:21"));Words.Add(TEXT("Day 1 slip, 15:59, followed up")); // MISSION-CIRCLE-20261116: the map's circles
+ Words.Add(TEXT("Fix, 19:21"));Words.Add(TEXT("Day 1 slip, 15:59, followed up")); // MISSION-CIRCLE-20261116: the map's circles
  const FString Bad=S47Dossier::LintWords(Words);
  Check(Bad.IsEmpty(),Bad.IsEmpty()?FString(TEXT("every line the mission says passes S47Dossier::LintWords")):TEXT("words: ")+Bad);
  {
@@ -815,6 +836,10 @@ bool FS47Missions::SelfTest(TArray<FString>& Lines)
   Check(Bad2.IsEmpty(),TEXT("the thoughts at the barn and in the yard pass LintWords")+Bad2);
  }
  bAll&=FS47FarmScares::SelfTest(Lines); // FARM-HORROR-20261116
+ // LOOP-R1-20261116: staying at SARO the night it opens gives the follow-up at 02:00, not 23:00; later nights at 21:00
+ Check(S47MAld::Say::LogFrom(1,1)==26&&S47MAld::Say::LogFrom(2,2)==26&&S47MAld::Say::LogFrom(2,1)==21&&S47MAld::NightHour(25*3600.)<S47MAld::Say::LogFrom(1,1)&&S47MAld::NightHour(26*3600.)>=S47MAld::Say::LogFrom(1,1)
+  &&S47MAld::Say::NoCredit().Contains(FString::Printf(TEXT("$%d"),S47MAld::Say::MillPay))&&FString(S47MAld::Say::FiledFull).Contains(TEXT("Register the barn photograph at OPS")),
+  TEXT("the SARO log's follow-up comes at 02:00 the night it opens (21:00 after), says the windmill pays and the log does not; the report says OPS pays the photograph"));
  Check(Clock(22*3600.+47*60.)==TEXT("22:48")&&Clock(26*3600.+5*60.)==TEXT("02:05"),TEXT("a clock never prints 47"));
  return bAll;
 }

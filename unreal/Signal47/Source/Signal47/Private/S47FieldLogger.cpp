@@ -201,5 +201,7 @@ bool FS47FieldLogger::SelfTest(TArray<FString>& Lines)
  FS47FieldLogger MultiGap;MultiGap.Connect();MultiGap.Connect();MultiGap.Connect();MultiGap.Calibrate(3);MultiGap.Start(0,1,100);
  MultiGap.Sample(101,1,false,false,TEXT("A"),1,1420.11);MultiGap.Skip(103,2);MultiGap.Sample(104,1,false,false,TEXT("B"),1,1420.4);
  C(OverlapFor(MultiGap.Tapes.Last(),TEXT("A"))==1&&OverlapFor(MultiGap.Tapes.Last(),TEXT("B"))==0&&MultiGap.Tapes.Last().GapSeconds==2,TEXT("active skip and wrong-band ticks add no invented overlap to any job"));
+ {FTape P;P.bRetrieved=true;P.Seconds=PayAfterSeconds;FTape Short=P;Short.Seconds=PayAfterSeconds-1;FTape Out=P;Out.bRetrieved=false;
+  C(Pays(P)&&!Pays(Short)&&!Pays(Out),TEXT("LOOP-R1: a fetched tape with half an hour sampled is paid field work; a short one, or one still out, is not"));}
  FS47FieldLogger Legacy;Legacy.Load(nullptr);C(Legacy.Assembly==0&&Legacy.Tapes.IsEmpty(),TEXT("old saves invent no equipment or originals"));return OK;
 }

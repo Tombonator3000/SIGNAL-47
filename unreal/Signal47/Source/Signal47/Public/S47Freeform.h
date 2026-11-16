@@ -207,6 +207,9 @@ public:
  FString PulseSourceFor(const FJob& J,bool& bInOut);
  const FS47FieldSources::FSource* PulseStanding(const FJob& J) const;
  FS47FieldSources::ECause PulseCauseFor(int32 Night,bool bFirst) const;
+ // LOOP-R1-20261116: the rule on a drawn cause: the first pulse a transmitter, the equipment's not before EquipmentFromNight.
+ static constexpr int32 EquipmentFromNight=3;
+ static FS47FieldSources::ECause PulseCauseRule(FS47FieldSources::ECause Drawn,int32 Night,bool bFirst);
  bool PulseRigAt(const FString& PlaceId) const;
  bool PulsePatchLoose() const;
  bool SettlePulse(FS47FieldSources::ECause Cause,const FString& Words,const FString& PlaceId=FString());
@@ -306,6 +309,14 @@ public:
  enum class EFieldPay : uint8 { Paid, Capped, Before };
  int32 EarnFieldFor(int32 Amount,const TCHAR* Kind,const FString& Ref,const FString& Type,EFieldPay* OutWhy=nullptr);
  static FString PaidBeforeLine(const TCHAR* What);
+ // LOOP-R1-20261116 (Tom: «gameplay loop er viktigst»): what a toast says of field money paid: the sum, or that the week's allowance
+ // is used up, or (Before) that it was paid before. PayRecording: a field logger's tape or a cassette with something on it, once a
+ // tape (Type "logger", under the week's cap); returns the toast's words.
+ static FString FieldPayLine(int32 Paid,EFieldPay Why);
+ static constexpr int32 LoggerPay=6,TapePay=6;
+ FString PayRecording(const FString& Ref,const TCHAR* Kind,int32 Amount);
+ // LOOP-R1-20261116: NOW's row while Dr. Ward's reply on a jar read at the bench is still to come; empty with none.
+ FString WardDueRow() const;
  static FString FogRefusal(); // OPS's words for a fogged frame
  static TArray<FString> FieldEvidenceWords(); // the session's own words for trinn 3 (the lint)
  bool FieldPaidFor(const FString& Ref,const FString& Type) const{return FieldPay.Has(Ref,Type);}
@@ -620,6 +631,8 @@ public:
  TSharedPtr<class FS47Attention> Attention;
  // N1110 (N1110-6): the door loop at SARO, the visit's other shape (S47DoorLoop.h). Nothing saved.
  TSharedPtr<class FS47DoorLoop> DoorLoop;
+ // SARO-KNOWS-20261114: the traces that somebody above the station knows more than it says (S47SaroKnows.h). Saved "saroKnows".
+ TSharedPtr<class FS47SaroKnows> SaroKnows;
  // A fault is drawn for today and has not yet come: what a round can still catch.
  bool FaultDueLater() const;
  int32 RecordsOnDay(int32 OnDay) const;
@@ -641,6 +654,11 @@ public:
  bool BuyKit(const FString& Id);
  // Gear that came by post, already paid for (FS47Mail): the station has it now. False: no such gear, or it has it already.
  bool ReceiveKit(const FString& Id);
+ // CAMERA-UPGRADES-20261116: kit sold over a counter in Caliche (FS47Openings::InTown: the flash at the film counter), paid for and
+ // in hand at once. False: not such kit, already in hand, or not the money (Feedback says).
+ bool BuyKitAtCounter(const FString& Id);
+ // The flash armed on the camera (S47CameraKit::ToggleFlash); saved as the optional "camFlash" (an older save: off).
+ bool bFlashArmed=false;
  void TestGiveKit(const FString& Id){Kit.Add(Id);}
  void TestTakeKit(const FString& Id){Kit.Remove(Id);}
  // Sleeping away from the station. At a motel nothing wakes you; on a cot out on the land whatever comes by does.
@@ -895,6 +913,7 @@ public:
  FString FindingText(const FString& Id) const { return Findings.FindRef(Id); }
  // The day a finding was kept on (0: never), and every finding kept on or after a day: what the Ledger reads for its front page.
  int32 FindingDay(const FString& Id) const { return FindingDays.FindRef(Id); }
+ const TMap<FString,int32>& FindingDayMap() const { return FindingDays; } // SARO-KNOWS-20261114
  TArray<FString> FindingIdsFrom(int32 FromDay) const;
  // N1110 (pace, critic 3): the night's one big thing. A record is one if it is a taking on this day (taken-<day>-<clock>), the broken rule kept this
  // day, or the door loop or its chase on this day. The chase, the attention visit, the door loop and a landing the night did not plan wait when one has played.
@@ -921,6 +940,15 @@ public:
  // weekly sheet as carried arrears (false, capped like any carried bill). Never refused and never touches the requisition.
  bool BillTow(int32 Fee);
  void Earn(int32 Amount);
+ // LOOP-R1-20261116: what of the last pay went to the requisition and the weekly sheet first (not saved), and the toast's words.
+ int32 LastHeld=0;
+ static FString HeldLine(int32 Amount,int32 Held);
+ // LOOP-R1-20261116: the first shift may not hold the first night: NOW says so from 18:00, and at 19:00 Ward's office closes it as
+ // it stands (its job stays on the list as ordinary work). True when it was closed now.
+ static constexpr double FirstShiftWarnHour=18,FirstShiftEndHour=19;
+ static const TCHAR* FirstShiftRowText(){return TEXT("Finish the first-shift job; tonight's work waits on it");}
+ FString FirstShiftRow() const;
+ bool StepFirstShiftDeadline();
  // Money handed back for something not had (a parcel that could not be handed over): to cash, never to the requisition.
  void Refund(int32 Amount);
  int32 InventoryCount(const FString& Id) const;
