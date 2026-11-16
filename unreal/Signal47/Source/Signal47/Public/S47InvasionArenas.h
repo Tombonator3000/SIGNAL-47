@@ -21,7 +21,10 @@ namespace S47InvasionArenas
  // A way in: its offset from the middle (metres) and what the radio says of it ("over the east fence").
  struct FGate { EEdge Edge = EEdge::North; double DX = 0, DZ = 0; const TCHAR* What = TEXT(""); };
  // A lamp of the place (stand-ins: a light where the real one stands): offset, height, candela, colour.
- struct FLamp { double DX = 0, DZ = 0, Height = 6, Candela = 1500; float R = 1, G = 1, B = 1; };
+ struct FLamp { double DX = 0, DZ = 0, Height = 6, Candela = 500; float R = 1, G = 1, B = 1; };
+ // INVASION-R4-20261116 (Tom, d79-d81: «ALT for lyse»): an arena lamp gives a pool, not a lit yard: no more than LampMostCandela
+ // (some 600 cd from 8 m up is about 9 lux under it, the farm's yard lamp's order), and its light reaches LampReachM (was 32 m)
+ inline constexpr double LampMostCandela = 650, LampReachM = 22;
  // The light of a wave (Tom 16 Nov: «flere forskjellige lyseffekter per bølge»):
  //   Night    the lifted blue night, the lamps as they are
  //   Dark     nothing lit at all: the gun's lamp and the muzzle (the night not lifted, every lamp off)
