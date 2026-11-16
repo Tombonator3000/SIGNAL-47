@@ -503,6 +503,7 @@ struct FS47DevWaveFx
  // ---- the crate ----
  FVector CrateAt=FVector::ZeroVector; // scene metres
  bool bCrateOut=false;
+ int32 CrateGun=-1; // INVASION-SHOTGUNS: the shotgun in the crate out now (-1: rounds only; S47DevWaves::CrateGun)
  // ---- the sounds ----
  TArray<FString> SoundKeys;
  TSet<FString> BoughtKeys;
@@ -881,18 +882,31 @@ const TArray<S47DevWaves::FArena>& S47DevWaves::Arenas()
  return All;
 }
 
+namespace S47DevWavesLocal
+{
+ // INVASION-SHOTGUNS: where each shotgun sits in the hand, ON TOP of the fit by its own bounds (the shotguns' part of the gun build):
+ // At in gun cm (+X forward, +Y right, +Z up), Rot in degrees, Scale times the fitted size. ESTIMATED, never seen in the game: set in play.
+ struct FGrip { FVector At; FRotator Rot; double Scale; };
+ static const FGrip Grips[S47DevWaves::NumWeapons]={
+  {FVector::ZeroVector,FRotator::ZeroRotator,1.},     // the carbine: its own parts, not moved
+  {FVector(2.,0.,-.5),FRotator(0.,0.,0.),1.},         // 3DEM 12G PUMP (estimated)
+  {FVector(0.,0.,-.8),FRotator(0.,0.,0.),1.},         // P12 AWS PUMP (estimated)
+  {FVector(1.,0.,-.6),FRotator(0.,0.,0.),.97},        // PERUN 12G PUMP (estimated)
+ };
+}
+
 const S47DevWaves::FWeapon& S47DevWaves::Weapon(int32 I)
 {
- // Our carbine, then Tom's six (Cosmos «FPS 4K Custom Modern Shotguns VOL.3», whole guns at Meshes/SM_<name>_00a): each its own
- // rate, spread, shot, magazine, reload and kick. Gap >= .5: one shot a pull (a pump).
+ // Our carbine, then three of Tom's six (Cosmos «FPS 4K Custom Modern Shotguns VOL.3»; the whole gun is Meshes/SM_<name>_00a, 1.2 to
+ // 3.3 MB, the 01a-01l and 02b-02r beside it its loose parts: stock, slide, sights, shells). The three least far from 1986: the 3Dem 12G
+ // and the P12 AWS, plain tube-fed pumps, and the Perun (its own plain albedo, no glow map); the Sweeper carries a glow texture
+ // (TX_Sweeper_01a_EMM) and a 12-round drum, the Shockstorm X94 a 20-round drum, the Vita Mortem a name and five rounds that are no
+ // pump's. Every shotgun: 8 to 10 pellets, a short reach, a hard kick, the pump between shots (Gap), 6 to 8 shells loaded one at a time.
  static const FWeapon All[NumWeapons]={
   {TEXT("carbine"),TEXT("SARO SEC-7 CARBINE"),nullptr,30,.1,2.2,0.,1.,1,1},
-  {TEXT("3dem12g"),TEXT("3DEM 12G PUMP"),TEXT("/Game/FPSShotguns_VOL3/Meshes/SM_3Dem12G_00a.SM_3Dem12G_00a"),6,.85,3.,5.5,2.6,9,1},
-  {TEXT("p12aws"),TEXT("P12 AWS"),TEXT("/Game/FPSShotguns_VOL3/Meshes/SM_P12AWS_00a.SM_P12AWS_00a"),8,.32,2.8,6.5,2.,8,1},
-  {TEXT("perun"),TEXT("PERUN"),TEXT("/Game/FPSShotguns_VOL3/Meshes/SM_Perun_00a.SM_Perun_00a"),2,.25,2.4,7.5,3.2,12,1},
-  {TEXT("shockstorm"),TEXT("SHOCKSTORM X94"),TEXT("/Game/FPSShotguns_VOL3/Meshes/SM_Shockstorm_X94_00a.SM_Shockstorm_X94_00a"),20,.2,3.4,7.,1.7,7,1},
-  {TEXT("sweeper"),TEXT("SWEEPER"),TEXT("/Game/FPSShotguns_VOL3/Meshes/SM_Sweeper_00a.SM_Sweeper_00a"),12,.28,3.2,8.,1.9,8,1},
-  {TEXT("vitamortem"),TEXT("VITA MORTEM"),TEXT("/Game/FPSShotguns_VOL3/Meshes/SM_VitaMortem_00a.SM_VitaMortem_00a"),5,.6,2.6,2.2,2.8,5,2},
+  {TEXT("3dem12g"),TEXT("3DEM 12G PUMP"),TEXT("/Game/FPSShotguns_VOL3/Meshes/SM_3Dem12G_00a.SM_3Dem12G_00a"),6,.72,3.,5.5,2.6,9,1,.52,24.},
+  {TEXT("p12aws"),TEXT("P12 AWS PUMP"),TEXT("/Game/FPSShotguns_VOL3/Meshes/SM_P12AWS_00a.SM_P12AWS_00a"),8,.78,3.6,6.5,2.3,8,1,.46,22.},
+  {TEXT("perun"),TEXT("PERUN 12G PUMP"),TEXT("/Game/FPSShotguns_VOL3/Meshes/SM_Perun_00a.SM_Perun_00a"),7,.84,3.5,5.,3.,10,1,.56,26.},
  };
  return All[FMath::Clamp(I,0,NumWeapons-1)];
 }
@@ -934,7 +948,7 @@ void FS47DevWaves::Say(const FString& Text,float Seconds) const
 void FS47DevWaves::AddEntries(FS47DevEvents& E)
 {
  E.AddFreeform(S47DevWavesLocal::MenuGroup,TEXT("INVASION: start"),
-  TEXT("INVASION (the title's own line starts it too). Puts you in the SARO yard at night with the SARO security carbine and, when this build has them, six shotguns (keys 1 to 7, the wheel or the d-pad); they come in waves, each wave its own weather, a craft over the yard between them. Left mouse fires, right mouse aims down the sights, R reloads, Shift runs. A supply crate is marked between waves. The night waits, nothing is saved, and you are put back where you stood when it stops."),
+  TEXT("INVASION (the title's own line starts it too). Puts you in the SARO yard at night with the SARO security carbine, and three pump shotguns to be found in the supply crates after waves 2 and 3 and after a boss wave (keys 1 to 4, the wheel or the d-pad; -S47ShotgunsNow holds them from the start); they come in waves, each wave its own weather, a craft over the yard between them. Left mouse fires, right mouse aims down the sights, R reloads, Shift runs. A supply crate is marked between waves. The night waits, nothing is saved, and you are put back where you stood when it stops."),
   [this]{Start();});
  FS47InvasionExtras::AddEntries(E,S47DevWavesLocal::MenuGroup,M);
  E.AddFreeform(S47DevWavesLocal::MenuGroup,TEXT("INVASION: stop"),
@@ -1053,7 +1067,7 @@ void FS47DevWaves::Start()
  S47DevWavesNav::Build(M,*Nav);
  FS47ScriptPlayer::Hold(S47DevWavesLocal::HoldName,true);
  S47DevWavesLocal::Live()=this;
- for(int32 I=0;I<NumWeapons;++I)Guns[I].Arm(Weapon(I));
+ for(int32 I=0;I<NumWeapons;++I){Guns[I].Arm(Weapon(I));bHave[I]=I==0||FParse::Param(FCommandLine::Get(),TEXT("S47ShotgunsNow"));}
  Held=0;Gun=Guns[0];
  Spread=FSpread();
  Round.Begin();
@@ -1073,9 +1087,9 @@ void FS47DevWaves::Start()
  if(!Voices->Load(M->Audio.Get()))Voices.Reset();
  if(Fx)Fx->Snd(TEXT("wave_sting"),FS47Sound{.Gain=.7f},TEXT("switch"));
  WriteHud(0);
- int32 Guns0=0;for(bool b:bHave)Guns0+=b;
+ int32 Guns0=1;if(Fx)for(int32 I=1;I<NumWeapons;++I)Guns0+=Fx->GunComp[I].IsValid();
  UE_LOG(LogS47DevWaves,Display,TEXT("S47: INVASION on, the player from %.1f %.1f (%s) at clock %.0f, the gun %s, %d guns, look %s"),Stood.Pos.X,Stood.Pos.Z,*StoodArea,StoodClock,Fx&&Fx->bModel?TEXT("the carbine"):TEXT("the stand-in boxes (no /Game/Signal47/Dev/Waves in this build)"),Guns0,*Look());
- if(M->UI&&!S47DevWavesLocal::AutoFlag())M->UI->Toast(TEXT("INVASION. Left mouse fires, right mouse aims, R reloads, Shift runs, 1 to 7 or the wheel changes the gun. Quit to title ends it; nothing is saved."),7);
+ if(M->UI&&!S47DevWavesLocal::AutoFlag())M->UI->Toast(TEXT("INVASION. Left mouse fires, right mouse aims, R reloads, Shift runs, 1 to 4 or the wheel changes the gun (shotguns are found in the supply crates). Quit to title ends it; nothing is saved."),7);
 }
 
 void FS47DevWaves::PutAway(FS47DevWaveBody& B) const
@@ -1097,7 +1111,7 @@ void FS47DevWaves::Restart()
  if(Taken)Taken->End();
  for(const TSharedPtr<FS47DevWaveBody>& B:Bodies)if(B&&B->Body.RootComp.IsValid())PutAway(*B);
  {const S47DevWaves::FArena& A=S47DevWavesLocal::ArenaAt(ArenaIndex);W->Place(A.X,A.Z,A.Yaw);}
- for(int32 I=0;I<NumWeapons;++I)Guns[I].Arm(Weapon(I));
+ for(int32 I=0;I<NumWeapons;++I){Guns[I].Arm(Weapon(I));bHave[I]=I==0||FParse::Param(FCommandLine::Get(),TEXT("S47ShotgunsNow"));}
  Held=0;Gun=Guns[0];
  Arm(0,false);
  Spread=FSpread();
@@ -1848,29 +1862,27 @@ void FS47DevWaves::BuildGun()
  // +X end the muzzle; -S47ShotgunFlip turns them about if the muzzle comes out at the stock), the top just under the sight line,
  // the stock's end at the cheek, about 0.9 m long unless the mesh already is a real size.
  for(int32 I=0;I<S47DevWaves::NumWeapons;++I)F.Muzzles[I]=MuzzleAt;
- bHave[0]=true;
  for(int32 I=1;I<S47DevWaves::NumWeapons;++I)
  {
-  bHave[I]=false;
   const TCHAR* Path=S47DevWaves::Weapon(I).Mesh;
   UStaticMesh* Mesh=Path?LoadObject<UStaticMesh>(nullptr,Path,nullptr,LOAD_NoWarn|LOAD_Quiet):nullptr;
-  if(!Mesh)continue;
+  if(!Mesh){UE_LOG(LogS47DevWaves,Display,TEXT("S47: INVASION: %s: no %s in this build, the carbine's body stands in"),S47DevWaves::Weapon(I).Label,Path?Path:TEXT("mesh"));continue;}
+  const S47DevWavesLocal::FGrip& G=S47DevWavesLocal::Grips[I];
   const FBox Bx=Mesh->GetBoundingBox();
   const FVector Sz=Bx.GetSize();
   double Yaw=Sz.Y>Sz.X?-90.:0.;
   if(FParse::Param(FCommandLine::Get(),TEXT("S47ShotgunFlip")))Yaw+=180.;
-  const FRotator R(0,Yaw,0);
+  const FRotator R=FRotator(0,Yaw,0)+G.Rot;
   FBox Tb(ForceInit);
   for(int32 C=0;C<8;++C)Tb+=R.RotateVector(FVector(C&1?Bx.Max.X:Bx.Min.X,C&2?Bx.Max.Y:Bx.Min.Y,C&4?Bx.Max.Z:Bx.Min.Z));
   const double Len=FMath::Max(1.,double(Tb.GetSize().X));
-  const double Scale=Len>45.&&Len<150.?1.:92./Len;
-  const FVector At(-26.-Tb.Min.X*Scale,-(Tb.Min.Y+Tb.Max.Y)*.5*Scale,-2.5-Tb.Max.Z*Scale);
+  const double Scale=(Len>45.&&Len<150.?1.:92./Len)*G.Scale;
+  const FVector At=FVector(-26.-Tb.Min.X*Scale,-(Tb.Min.Y+Tb.Max.Y)*.5*Scale,-2.5-Tb.Max.Z*Scale)+G.At;
   UStaticMeshComponent* C=Part(Mesh,At,FVector(Scale));
   C->SetRelativeRotation(R);
   C->SetVisibility(false);
   F.GunComp[I]=C;
   F.Muzzles[I]=FVector(At.X+Tb.Max.X*Scale,0.,-2.5-.22*Tb.GetSize().Z*Scale);
-  bHave[I]=true;
   UE_LOG(LogS47DevWaves,Display,TEXT("S47: INVASION: %s from %s, %.0f cm long as made, scale %.2f, turned %.0f"),S47DevWaves::Weapon(I).Label,Path,Len,Scale,Yaw);
  }
  // A steady lamp under the barrel, so that what comes can be seen at night. Steady: it never flashes.
@@ -2200,6 +2212,19 @@ void FS47DevWaves::StepReload(double Dt)
  const bool bFull=Gun.Step(Dt);
  if(!Fx)return;
  FS47DevWaveFx& F=*Fx;
+ if(Gun.ShellS>0)
+ {
+  // a shotgun: each shell thumbed in (the magazine's seating sound, lower), and the pump worked when it was loaded from empty
+  for(int32 I=0;I<Gun.Loaded;++I){F.Snd(TEXT("mag_in"),FS47Sound{.Gain=.6f,.Rate=float(Rnd(.8,.86))},TEXT("switch"));F.KickPitch.Kick(.6,11.);F.KickRoll.Kick(.5,9.);}
+  if(Gun.bRacked)
+  {
+   F.Snd(TEXT("bolt_pull"),FS47Sound{.Gain=.7f,.Rate=.8f},TEXT("rack_switch"));
+   F.Snd(TEXT("bolt_release"),FS47Sound{.Gain=.75f,.Rate=.78f,.When=float(Gun.Gap*.5)},TEXT("metalTap"));
+   F.KickBack.Kick(1.6,13.);
+  }
+  LastBeat=bFull?-1:0;
+  return;
+ }
  if(bWas&&!bFull)
  {
   const double Frac=Gun.ReloadFrac();
@@ -2326,7 +2351,12 @@ void FS47DevWaves::Fire(bool bPulled)
  F.Snd(TEXT("shot_transient"),FS47Sound{.Gain=.45f*Loud,.Rate=float(Rnd(.97,1.03))*Low},TEXT("metalTap"));
  F.Snd(TEXT("shot_body"),FS47Sound{.Gain=.66f*Loud,.Rate=float(Rnd(.96,1.04))*Low},TEXT("thudSoft"));
  F.Snd(TEXT("shot_mech"),FS47Sound{.Gain=.3f,.Rate=float(Rnd(.97,1.03))*Low});
- if(bShotgun&&Wp.Gap>=.5)F.Snd(TEXT("bolt_pull"),FS47Sound{.Gain=.55f,.Rate=.85f,.When=float(Wp.Gap*.45)},TEXT("rack_switch")); // the pump worked
+ if(bShotgun&&Wp.Gap>=.5) // the pump worked: back and home, the carbine's own bolt sounds lower
+ {
+  F.Snd(TEXT("bolt_pull"),FS47Sound{.Gain=.6f,.Rate=.8f,.When=float(Wp.Gap*.35)},TEXT("rack_switch"));
+  F.Snd(TEXT("bolt_release"),FS47Sound{.Gain=.65f,.Rate=.78f,.When=float(Wp.Gap*.62)},TEXT("metalTap"));
+  F.KickBack.Kick(1.4,13.);
+ }
  {
   const float TailK=bFast?.38f:1.f;
   F.Snd(TEXT("shot_tail_yard"),FS47Sound{.Gain=float(.5*(1.-.75*F.Enclosed))*TailK*Loud*F.TailGain(TEXT("shot_tail_yard")),.Rate=Low});
@@ -2400,8 +2430,9 @@ void FS47DevWaves::Pellet(const FVector& AimUE,bool bTracer,bool bMarks,int32& K
  FCollisionQueryParams Line(SCENE_QUERY_STAT(S47DevWavesShot),true,W);
  for(const TSharedPtr<FS47DevWaveBody>& B:Bodies)for(const auto& Part:B->Body.All)if(const auto* Own=Part.Get())Line.AddIgnoredComponent(Own);
  FHitResult Wall;
- double Reach=Range;
- const bool bWall=World->LineTraceSingleByChannel(Wall,EyeUE,EyeUE+AimUE*(Range*100.),ECC_Visibility,Line);
+ const double Far=Wp.Reach>0?FMath::Min(double(Range),Wp.Reach):double(Range); // (a shotgun's shot is spent within its reach)
+ double Reach=Far;
+ const bool bWall=World->LineTraceSingleByChannel(Wall,EyeUE,EyeUE+AimUE*(Far*100.),ECC_Visibility,Line);
  if(bWall)Reach=double(Wall.Distance)/100.;
  FS47DevWaveBody* Struck=nullptr;
  double StruckAt=Reach+.3;
@@ -2504,7 +2535,7 @@ void FS47DevWaves::Pellet(const FVector& AimUE,bool bTracer,bool bMarks,int32& K
  }
 }
 
-// The gun in the hand: one of the seven (the carbine, and the shotguns this build has), its magazine kept while another is held.
+// The gun in the hand: one of the four (the carbine, and the shotguns found this round), its magazine kept while another is held.
 void FS47DevWaves::Arm(int32 Index,bool bSay)
 {
  using namespace S47DevWaves;
@@ -2518,7 +2549,8 @@ void FS47DevWaves::Arm(int32 Index,bool bSay)
  if(Fx)
  {
   FS47DevWaveFx& F=*Fx;
-  for(const TWeakObjectPtr<UStaticMeshComponent>& C:F.CarbineParts)if(UStaticMeshComponent* P=C.Get())P->SetVisibility(Index==0);
+  const bool bCarbine=CarbineShown(Index,F.GunComp[Index].IsValid());
+  for(const TWeakObjectPtr<UStaticMeshComponent>& C:F.CarbineParts)if(UStaticMeshComponent* P=C.Get())P->SetVisibility(bCarbine);
   for(int32 I=0;I<NumWeapons;++I)if(UStaticMeshComponent* P=F.GunComp[I].Get())P->SetVisibility(I==Index);
   F.MuzzleCm=F.Muzzles[Index];
   if(UPointLightComponent* L=F.MuzzleLight.Get())L->SetRelativeLocation(F.MuzzleCm+FVector(14,0,0));
@@ -2531,7 +2563,7 @@ void FS47DevWaves::StepSwitch(const APlayerController* PC)
 {
  using namespace S47DevWaves;
  if(!PC)return;
- static const FKey Keys[NumWeapons]={EKeys::One,EKeys::Two,EKeys::Three,EKeys::Four,EKeys::Five,EKeys::Six,EKeys::Seven};
+ static const FKey Keys[NumWeapons]={EKeys::One,EKeys::Two,EKeys::Three,EKeys::Four};
  int32 Want=-1;
  for(int32 I=0;I<NumWeapons;++I)if(PC->WasInputKeyJustPressed(Keys[I]))Want=I;
  int32 Step=0;
@@ -2646,6 +2678,7 @@ void FS47DevWaves::StepCrate(double Dt)
   }
   if(!Best)Best=FVector(W->Pos.X+2.5,W->FloorY,W->Pos.Z+2.5);
   F.CrateAt=*Best;F.bCrateOut=true;
+  F.CrateGun=CrateGun(Round.Wave-1,bHave);
   Crate->SetWorldLocationAndRotation(S47Three::ToUE(F.CrateAt),FRotator(0,Rnd(0.,360.),0));
   Crate->SetVisibility(true);
   if(USpotLightComponent* L=F.CrateLamp.Get())
@@ -2653,7 +2686,7 @@ void FS47DevWaves::StepCrate(double Dt)
    L->SetWorldLocationAndRotation(S47Three::ToUE(F.CrateAt+FVector(0,5.5,0)),FRotator(-90,0,0));
    L->SetVisibility(true);
   }
-  UE_LOG(LogS47DevWaves,Display,TEXT("S47: dev wave shooter: a supply crate at %.1f %.1f"),F.CrateAt.X,F.CrateAt.Z);
+  UE_LOG(LogS47DevWaves,Display,TEXT("S47: dev wave shooter: a supply crate at %.1f %.1f%s%s"),F.CrateAt.X,F.CrateAt.Z,F.CrateGun>0?TEXT(", with the "):TEXT(""),F.CrateGun>0?Weapon(F.CrateGun).Label:TEXT(""));
  }
  if(!F.bCrateOut)return;
  if(!Round.bCrate)
@@ -2668,6 +2701,16 @@ void FS47DevWaves::StepCrate(double Dt)
   for(FGun& Other:Guns)Other.Supply();
   F.Snd(TEXT("pickup"),FS47Sound{.Gain=.7f},TEXT("switch"));
   if(HudText){HudText->GotK=1.6f;HudText->Got=FString::Printf(TEXT("+%d ROUNDS   +%d VITALS"),CrateAmmo,CrateHeal);}
+  // INVASION-SHOTGUNS: a shotgun in the crate: held from now, and put in the hand (its name then stands at the bottom right)
+  if(IsShotgun(F.CrateGun)&&!bHave[F.CrateGun])
+  {
+   const int32 Found=F.CrateGun;
+   bHave[Found]=true;
+   Arm(Found,true);
+   if(HudText){HudText->GotK=2.4f;HudText->Got=FString::Printf(TEXT("%s   KEY %d"),Weapon(Found).Label,Found+1);}
+   UE_LOG(LogS47DevWaves,Display,TEXT("S47: INVASION: the %s found in the crate after wave %d"),Weapon(Found).Label,Round.Wave-1);
+  }
+  F.CrateGun=-1;
   const bool bCalm=M->Flow&&M->Flow->bCalmFlash;
   for(int32 I=0;I<8;++I)
    if(FS47DevWaveSprite* S=F.Spark(false,S47Three::ToUE(F.CrateAt+FVector(Rnd(-.25,.25),.3,Rnd(-.2,.2))),FVector(Rnd(-30,30),Rnd(-30,30),Rnd(60,150)),FLinearColor(.5f,1.f,.6f),4.,1.5,Rnd(.5,.9),bCalm?.5:1.4))S->Pow=1.4;
@@ -3122,13 +3165,58 @@ bool FS47DevWaves::SelfTest(TArray<FString>& Lines)
   for(int32 I=0;I+2<WaveSize(2);++I)bThree|=KindOf(2,I)==EKind::Nordic&&KindOf(2,I+1)==EKind::Nordic&&KindOf(2,I+2)==EKind::Nordic;
   for(int32 I=0;I<WaveSize(2);++I)bEarly&=KindOf(2,I)!=EKind::Cosmic&&KindOf(2,I)!=EKind::Tall;
   Check(bNordic&&bCosmic&&bThree&&bEarly,TEXT("the Nordics come from wave 2, three together; the Cosmic one from wave 3"));
-  bool bGuns=Weapon(0).Mesh==nullptr&&Weapon(0).Pellets==1&&Weapon(0).Mag==MagSize;
-  for(int32 I=1;I<NumWeapons;++I)bGuns&=Weapon(I).Mesh!=nullptr&&Weapon(I).Pellets>1&&Weapon(I).Mag>=2&&Weapon(I).Gap>0&&Weapon(I).Reload>0&&Weapon(I).Spread>0&&FString(Weapon(I).Mesh).StartsWith(TEXT("/Game/FPSShotguns_VOL3/Meshes/SM_"));
+  bool bGuns=Weapon(0).Mesh==nullptr&&Weapon(0).Pellets==1&&Weapon(0).Mag==MagSize&&Weapon(0).Shell==0&&!IsShotgun(0);
+  for(int32 I=1;I<NumWeapons;++I)
+  {
+   const FWeapon& Wp=Weapon(I);
+   bGuns&=IsShotgun(I)&&Wp.Mesh!=nullptr&&FString(Wp.Mesh).StartsWith(TEXT("/Game/FPSShotguns_VOL3/Meshes/SM_"))&&FString(Wp.Mesh).Contains(TEXT("_00a."))
+    &&Wp.Pellets>=8&&Wp.Pellets<=10&&Wp.Mag>=6&&Wp.Mag<=8&&Wp.Gap>=.5&&Wp.Shell>0&&Wp.Spread>Weapon(0).Spread+3.&&Wp.Kick>=2.
+    &&Wp.Reach>0&&Wp.Reach<Range*.3;
+  }
+  Check(NumWeapons>=3&&NumWeapons<=4&&bGuns,TEXT("the carbine and two or three shotguns: 8 to 10 pellets, a wide cone, a short reach, a hard kick, 6 to 8 shells, a pump"));
   FGun Pump;Pump.Arm(Weapon(1));
-  const bool bOne=Pump.Fire()&&!Pump.Fire();
-  Pump.Step(Weapon(1).Gap+.01);
-  const int32 Left=Pump.Mag;
-  Check(bGuns&&bOne&&Left==Weapon(1).Mag-1&&Pump.Cap==Weapon(1).Mag&&Pump.StartReload()&&Pump.ReloadS==Weapon(1).Reload,TEXT("the carbine and six shotguns, each with its own magazine, rate, spread, shot and reload"));
+  const bool bOne=Pump.Fire(),bAgain=Pump.Fire(),bPumping=Pump.Pumping();
+  Pump.Step(Weapon(1).Gap*.5);
+  const bool bHalfPump=Pump.Fire();
+  Pump.Step(Weapon(1).Gap*.5+.01);
+  Check(bOne&&!bAgain&&bPumping&&!bHalfPump&&!Pump.Pumping()&&Pump.Fire()&&Pump.Mag==Weapon(1).Mag-2,TEXT("a shotgun is pumped between shots: no second shot until the pump is home"));
+  FGun Shells;Shells.Arm(Weapon(1));
+  Shells.Mag=0;Shells.Cool=0;
+  const int32 Carried=Shells.Reserve;
+  const bool bStart=Shells.StartReload()&&Shells.bRack;
+  const bool bFirstIn=!Shells.Step(Weapon(1).Shell+.001)&&Shells.Mag==1&&Shells.Loaded==1;
+  const bool bMid=Shells.CanFire();
+  Shells.Step(Weapon(1).Shell*.5);
+  const bool bShot=Shells.Fire(); // a shot stops the loading
+  const bool bStopped=Shells.Reload<=0&&Shells.Mag==0;
+  Check(bStart&&bFirstIn&&bMid&&bShot&&bStopped&&Shells.Reserve==Carried-1,TEXT("a shotgun is loaded a shell at a time, and may be fired between shells (which stops the loading)"));
+  FGun Empty;Empty.Arm(Weapon(1));
+  Empty.Mag=0;
+  Empty.StartReload();
+  bool bFilled=false;int32 Steps=0;
+  for(;Steps<200&&!bFilled;++Steps)bFilled=Empty.Step(.05);
+  const double Took=Steps*.05;
+  Check(bFilled&&Empty.Mag==Weapon(1).Mag&&Empty.bRacked&&Empty.Pumping()&&Took>=Weapon(1).Shell*Weapon(1).Mag-.06&&Took<=Weapon(1).Shell*Weapon(1).Mag+.06,
+   TEXT("from empty: every shell its own time, then the pump is worked before the first shot"));
+  FGun Few;Few.Arm(Weapon(2));
+  Few.Mag=0;Few.Reserve=2;Few.StartReload();
+  const bool bFew=Few.Step(Weapon(2).Shell*3.)&&Few.Mag==2&&Few.Reserve==0;
+  FGun Big;Big.Arm(Weapon(2));Big.Mag=1;Big.StartReload();
+  const bool bBig=Big.Step(10.)&&Big.Mag==Big.Cap&&!Big.bRacked&&!Big.Pumping();
+  Check(bFew&&bBig,TEXT("the loading stops when nothing is carried, a long step loads every shell it covers, and a gun not emptied needs no pump"));
+  bool Own[NumWeapons]={true,false,false,false};
+  const int32 After1=CrateGun(1,Own),After2=CrateGun(2,Own);
+  Own[After2>0?After2:1]=true;
+  const int32 After3=CrateGun(3,Own),After4=CrateGun(4,Own);
+  if(After3>0)Own[After3]=true;
+  const int32 AfterBoss=CrateGun(5,Own);
+  bool Missed[NumWeapons]={true,false,false,false};
+  const int32 Late=CrateGun(4,Missed);
+  bool All[NumWeapons]={true,true,true,true};
+  Check(After1==-1&&After2==1&&After3==2&&After4==-1&&WaveDef(5).bBoss&&AfterBoss==3&&Late==1&&CrateGun(10,All)==-1,
+   TEXT("the shotguns are found in the crates after waves 2 and 3 and after the boss wave, the first in a later crate if those were missed"));
+  Check(CarbineShown(0,false)&&CarbineShown(0,true)&&CarbineShown(1,false)&&!CarbineShown(1,true)&&!CarbineShown(3,true),
+   TEXT("a shotgun whose bought mesh is not in this build is held in the carbine's body; the carbine always is"));
   Check(Arenas().Num()>=1&&FString(Arenas()[0].Area)==TEXT("saro")&&bInvasionUnlocked&&!Look().IsEmpty()&&S47Picture::Normalize(TEXT("bodycam"))==TEXT("bodycam"),TEXT("INVASION is fought in the SARO yard (the first arena), open now, with the Bodycam look unless the title chose another"));
   bool bWeather=true;
   for(int32 Wv=1;Wv<=8;++Wv)bWeather&=WaveDef(Wv).Weather==WeatherOf(Wv)&&WaveDef(Wv).Size==WaveSize(Wv)&&WaveDef(Wv).bUfo;

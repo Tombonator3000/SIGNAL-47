@@ -86,15 +86,31 @@ namespace S47DevWaves
  // Who comes round the side: every third straight on, the others from the left and from the right (radians off the straight line).
  inline double FlankOf(int32 Serial) { const int32 S=((Serial%3)+3)%3; return S==0?0.:S==1?.95:-.95; }
 
- // ---- the guns: the SARO carbine (ours), and Tom's bought shotguns (Cosmos «FPS 4K Custom Modern Shotguns VOL.3», under
- // /Game/FPSShotguns_VOL3, never in Git) when this build has them. Keys 1 to 7, the wheel, or the pad's d-pad left and right. ----
+ // ---- the guns: the SARO carbine (ours), and three of Tom's bought shotguns (Cosmos «FPS 4K Custom Modern Shotguns VOL.3», under
+ // /Game/FPSShotguns_VOL3, never in Git). The carbine is held from the start; each shotgun is found in a supply crate (the crates
+ // after waves 2 and 3, and the one after a boss wave: CrateGun). Keys 1 to 4, the wheel, or the pad's d-pad left and right.
+ // A shotgun whose mesh this build lacks is still found and fired, in the carbine's body (CarbineShown). ----
  struct FWeapon
  {
   const TCHAR* Id; const TCHAR* Label; const TCHAR* Mesh; // Mesh: null for the carbine (its own parts)
   int32 Mag; double Gap, Reload, Spread, Kick; int32 Pellets, Damage;
+  double Shell=0, Reach=0; // Shell: >0 loaded a shell at a time, seconds each (a shotgun; Gap is then the pump). Reach: metres, 0 = Range
  };
- inline constexpr int32 NumWeapons=7;
+ inline constexpr int32 NumWeapons=4;
  SIGNAL47_API const FWeapon& Weapon(int32 I);
+ inline bool IsShotgun(int32 I) { return I>0&&I<NumWeapons; }
+ // The gun found in the crate a cleared wave leaves (-1: rounds only): the next not yet held, after wave 2, after wave 3 and after
+ // each boss wave; and the first one in any later crate if the crates of waves 2 and 3 were never fetched.
+ inline int32 CrateGun(int32 Cleared,const bool (&Own)[NumWeapons])
+ {
+  int32 Next=-1;
+  for(int32 I=1;I<NumWeapons;++I)if(!Own[I]){Next=I;break;}
+  if(Next<0||Cleared<2)return -1;
+  if(Cleared<=3||WaveDef(Cleared).bBoss||Next==1)return Next;
+  return -1;
+ }
+ // The carbine's own parts are shown for the carbine, and for a shotgun whose bought mesh is not in this build.
+ inline bool CarbineShown(int32 Held,bool bMeshLoaded) { return Held<=0||!bMeshLoaded; }
 
  // ---- the reload, beat by beat (fractions of ReloadSeconds): the hand does one thing at a time, and each has its sound ----
  enum class EBeat : uint8 { Lower, MagOut, MagIn, BoltBack, BoltHome, Raise, Num };
@@ -120,19 +136,38 @@ namespace S47DevWaves
   // the gun's own numbers (the carbine's unless Arm gives another's)
   int32 Cap=MagSize, Carry=MostReserve, Give=CrateAmmo;
   double Gap=ShotGap, ReloadS=ReloadSeconds;
-  void Arm(const FWeapon& W) { Cap=W.Mag; Gap=W.Gap; ReloadS=W.Reload; Mag=Cap; Carry=FMath::Max(Cap*10,MostReserve*Cap/MagSize); Reserve=FMath::Min(Carry,Cap*5); Give=FMath::Max(Cap*4,1); Reload=0; Cool=0; }
-  bool CanFire() const { return Mag>0&&Reload<=0&&Cool<=0; }
-  bool Fire() { if(!CanFire())return false; --Mag; Cool=Gap; return true; }
-  bool StartReload() { if(Reload>0||Mag>=Cap||Reserve<=0)return false; Reload=ReloadS; return true; }
-  // 0 as it starts to 1 as the magazine is full; 0 with no reload under way.
+  // a shotgun: a shell at a time (ShellS each, a shot stops it), the pump worked after each shot (Gap) and after loading from empty
+  double ShellS=0;
+  int32 Loaded=0; // shells put in during the last Step (one sound each)
+  bool bRack=false, bRacked=false; // bRack: the reload began empty, the pump is owed at its end; bRacked: worked in the last Step
+  void Arm(const FWeapon& W) { Cap=W.Mag; Gap=W.Gap; ShellS=W.Shell; ReloadS=ShellS>0?ShellS:W.Reload; Mag=Cap; Carry=FMath::Max(Cap*10,MostReserve*Cap/MagSize); Reserve=FMath::Min(Carry,Cap*5); Give=FMath::Max(Cap*4,1); Reload=0; Cool=0; bRack=false; }
+  bool CanFire() const { return Mag>0&&(Reload<=0||ShellS>0)&&Cool<=0; }
+  bool Fire() { if(!CanFire())return false; Reload=0; bRack=false; --Mag; Cool=Gap; return true; }
+  bool Pumping() const { return ShellS>0&&Cool>0; }
+  bool StartReload() { if(Reload>0||Mag>=Cap||Reserve<=0)return false; Reload=ReloadS; bRack=ShellS>0&&Mag==0; return true; }
+  // 0 as it starts to 1 as the magazine is full (a shotgun: as this shell goes in); 0 with no reload under way.
   double ReloadFrac() const { return Reload>0?FMath::Clamp(1.-Reload/ReloadS,0.,1.):0.; }
   // True in the step the magazine is filled (from what is carried, as far as that goes).
   bool Step(double Dt)
   {
+   Loaded=0; bRacked=false;
    Cool=FMath::Max(0.,Cool-Dt);
    if(Reload<=0)return false;
    Reload-=Dt;
    if(Reload>0)return false;
+   if(ShellS>0)
+   {
+    for(;;)
+    {
+     if(Mag<Cap&&Reserve>0){ ++Mag; --Reserve; ++Loaded; }
+     if(Mag>=Cap||Reserve<=0)break;
+     Reload+=ShellS;
+     if(Reload>0)return false;
+    }
+    Reload=0;
+    if(bRack){ bRack=false; bRacked=true; Cool=FMath::Max(Cool,Gap); }
+    return true;
+   }
    Reload=0;
    const int32 Moved=FMath::Min(Cap-Mag,Reserve);
    Mag+=Moved; Reserve-=Moved;
