@@ -1,7 +1,10 @@
 #include "S47LocationCards.h"
 #include "S47EventPlaces.h"
 #include "S47FarmWorld.h"
+#include "S47Dossier.h"
 #include "S47Flow.h"
+#include "S47Ledger.h"
+#include "S47Weather.h"
 #include "S47Freeform.h"
 #include "S47Main.h"
 #include "S47Places.h"
@@ -19,7 +22,7 @@ namespace
  // Caliche as one comes into it by the road: the street from the crossing to the south end, the walks and the fronts each side.
  bool InCaliche(double X,double Z){return FMath::Abs(X)<=30&&Z>=2016&&Z<=2262;}
  // What is remembered while a session runs: the day each card was last shown, real seconds since the last card, the next look.
- struct FState{const void* Session=nullptr;TMap<FString,int32> Shown;double Since=1e9,LookIn=0;};
+ struct FState{const void* Session=nullptr;TMap<FString,int32> Shown;double Since=1e9,LookIn=0;int32 DayShown=0;};
  FState State;
 }
 
@@ -125,6 +128,49 @@ namespace S47LocationCards
   const double Out=FMath::Clamp((T-TypeSecs(L)-Hold)/FadeSecs,0.,1.);
   return 1.-Out*Out*(3.-2.*Out);
  }
+ const TCHAR* Milestone(int32 Day)
+ {
+  switch(Day)
+  {
+   case 7:return TEXT("ONE WEEK AT SARO");
+   case 14:return TEXT("TWO WEEKS AT SARO");
+   case 22:return TEXT("THE NIGHTS GET WORSE FROM HERE");
+   case 30:return TEXT("A MONTH AT SARO");
+   default:return nullptr;
+  }
+ }
+ FString DayWord(int32 Day)
+ {
+  Day=FMath::Max(1,Day);
+  if(!FString::FromInt(Day).Contains(TEXT("47")))return FString::Printf(TEXT("DAY %d"),Day);
+  // the number itself is never printed: Roman numerals
+  static const int32 V[]={1000,900,500,400,100,90,50,40,10,9,5,4,1};
+  static const TCHAR* const R[]={TEXT("M"),TEXT("CM"),TEXT("D"),TEXT("CD"),TEXT("C"),TEXT("XC"),TEXT("L"),TEXT("XL"),TEXT("X"),TEXT("IX"),TEXT("V"),TEXT("IV"),TEXT("I")};
+  FString Out;int32 N=Day;
+  for(int32 I=0;I<13;++I)while(N>=V[I]){Out+=R[I];N-=V[I];}
+  return TEXT("DAY ")+Out;
+ }
+ TArray<FString> DayLines(int32 Day,const FDateTime& Date,double GameClock,int32 Seed)
+ {
+  const FString Dot=TEXT(" · ");
+  FString Third=Clock(GameClock);
+  if(const TCHAR* Mile=Milestone(Day))Third+=Dot+Mile;
+  else
+  {
+   // the day's weather by the hour (S47Weather::Day, the one the paper prints) and the moon of the date; what is not known is left out
+   const S47Weather::FDay Wx=S47Weather::Day(Seed,Day);
+   const double H=FMath::Fmod(FMath::Max(0.,GameClock),86400.)/3600.;
+   const float Cover=H<12?Wx.CloudAm:H<19?Wx.CloudPm:Wx.CloudNight;
+   const bool bSand=Wx.bDust&&H>=Wx.DustFrom&&H<Wx.DustTo;
+   const TCHAR* Sky=bSand?TEXT("BLOWING SAND"):(Wx.bShower&&FMath::Abs(H-Wx.ShowerAt)<2.)?TEXT("SHOWERS"):Cover<.25f?TEXT("CLEAR"):Cover<.62f?TEXT("PARTLY CLOUDY"):TEXT("CLOUDY");
+   Third+=Dot+Sky;
+   // the moon is in the sky of the night; by day it is left out
+   const FString Phase=S47Weather::MoonPhase(Date).ToUpper();
+   if((H>=19||H<5.5)&&!Phase.IsEmpty())Third+=Dot+Phase;
+  }
+  return {DayWord(Day),S47Ledger::DateLine(Date),Third};
+ }
+ bool DayDue(int32 Day,int32 ShownDay,bool bPlaceCardUp,bool bInvasion){return Day>=2&&Day>ShownDay&&!bPlaceCardUp&&!bInvasion;}
  void Step(US47Main* M,double Dt)
  {
   if(!IsValid(M)||!FMath::IsFinite(Dt)||Dt<=0)return;
@@ -135,6 +181,17 @@ namespace S47LocationCards
   State.LookIn=Look;
   if(!M->Flow->bLocationCards||M->Mode!=US47Main::EMode::Play||M->ModalOpen()||M->UI->Faded()||M->Freeform->Held())return;
   double X=0,Z=0,Facing=0;FString Area;bool bWheel=false;
+  {
+   // DAY-CARD-20261116: the new day's card first, once. The HUD says false while a place's card is up, and it waits; a
+   // conversation or an event (OneAtATime) holds it too; INVASION is Held() above
+   const int32 Today=M->Freeform->Day();
+   if(DayDue(Today,State.DayShown,false,false)&&!M->OneAtATime())
+   {
+    const TArray<FString> D=DayLines(Today,M->Freeform->Date(),M->Freeform->Clock(),M->Freeform->Seed());
+    if(M->UI->LocationCard(D[0],D[1],D[2])){State.DayShown=Today;State.Since=0;UE_LOG(LogTemp,Display,TEXT("S47: day card: %s / %s / %s"),*D[0],*D[1],*D[2]);}
+    return;
+   }
+  }
   const bool bRoad=S47FieldMap::Me(M,X,Z,Facing,Area,bWheel);
   if(Area.IsEmpty()&&M->Web)Area=M->Web->Area();
   const FS47EventPlaces& Catalogue=M->Freeform->EventPlaces?*M->Freeform->EventPlaces:PureCatalogue();
@@ -156,10 +213,12 @@ namespace S47LocationCards
   S47J::FObj Kept=S47J::New();bool bAny=false;
   for(const TPair<FString,int32>& Was:State.Shown)if(Was.Value==Today&&Find(Was.Key)){S47J::Set(Kept,*Was.Key,Was.Value);bAny=true;}
   if(bAny)S47J::Set(O,TEXT("locationCards"),Kept);
+  if(State.DayShown>0)S47J::Set(O,TEXT("dayCard"),State.DayShown); // DAY-CARD-20261116: the day whose card has been shown
  }
  void Load(const void* Session,const S47J::FObj& Saved)
  {
   State=FState();State.Session=Session;
+  State.DayShown=FMath::Clamp(S47J::Int(Saved,TEXT("dayCard")),0,100000);
   const S47J::FObj Kept=S47J::Obj(Saved,TEXT("locationCards"));
   if(!Kept.IsValid())return;
   for(const auto& Was:Kept->Values)
@@ -255,6 +314,37 @@ namespace S47LocationCards
   }
   Check(bType&&CharsPerSec>=25&&CharsPerSec<=35&&Hold>=2.5&&Hold<=3.5&&Longest<3.,FString::Printf(TEXT("UI-1112: a card is typed a letter at a time at %.0f a second, line after line (the longest in %.1f s), stands %.0f s and fades"),CharsPerSec,Longest,Hold));
   Check(TickGain>0&&TickGain<=.25f&&ReturnGain<TickGain&&Find(TEXT("no_such"))==nullptr,TEXT("UI-1112: the tick is the teleprinter's type bar at a low level; an unknown card is none"));
+  {
+   // DAY-CARD-20261116: DAY 2, 7 and 22 as typed; once a day; waits for a place's card; none in INVASION; lint
+   const FDateTime D2(1986,4,29),D7(1986,5,4),D22(1986,5,19);
+   const TArray<FString> A=DayLines(2,D2,6*3600.,470047),B=DayLines(7,D7,8*3600.,470047),C=DayLines(22,D22,8*3600.,470047);
+   Check(A.Num()==3&&A[0]==TEXT("DAY 2")&&A[1]==TEXT("TUESDAY, APRIL 29, 1986")&&A[2].StartsWith(TEXT("06:00 · "))&&!A[2].Contains(TEXT("AT SARO")),
+    FString::Printf(TEXT("DAY-CARD: day 2 reads %s / %s / %s"),*A[0],*A[1],*A[2]));
+   Check(B[0]==TEXT("DAY 7")&&B[2]==TEXT("08:00 · ONE WEEK AT SARO")&&C[0]==TEXT("DAY 22")&&C[2]==TEXT("08:00 · THE NIGHTS GET WORSE FROM HERE")
+    &&DayLines(14,D7,8*3600.,1)[2].EndsWith(TEXT("TWO WEEKS AT SARO"))&&DayLines(30,D7,8*3600.,1)[2].EndsWith(TEXT("A MONTH AT SARO"))&&!Milestone(8)&&!Milestone(2),
+    TEXT("DAY-CARD: day 7, 14, 22 and 30 carry their milestone line with the clock; other days none"));
+   Check(DayWord(47)==TEXT("DAY XLVII")&&DayWord(147)==TEXT("DAY CXLVII")&&DayWord(46)==TEXT("DAY 46"),
+    TEXT("DAY-CARD: a day number with a 47 in it is in Roman numerals"));
+   Check(DayDue(2,0,false,false)&&DayDue(5,3,false,false)&&!DayDue(1,0,false,false)&&!DayDue(2,2,false,false)&&!DayDue(4,5,false,false),
+    TEXT("DAY-CARD: a new day is due once (not day 1, not again the same day)"));
+   Check(!DayDue(3,2,true,false)&&DayDue(3,2,false,false)&&!DayDue(3,2,false,true),TEXT("DAY-CARD: it waits while a place's card is up and never comes in INVASION"));
+   {
+    const FState Keep2=State;static const int32 Owner2=0;
+    S47J::FObj Saved=S47J::New(),Back=S47J::New();
+    S47J::Set(Saved,TEXT("dayCard"),5);Load(&Owner2,Saved);Save(&Owner2,5,Back);
+    const bool bKept=S47J::Int(Back,TEXT("dayCard"))==5&&!DayDue(5,State.DayShown,false,false)&&DayDue(6,State.DayShown,false,false);
+    State=Keep2;
+    Check(bKept,TEXT("DAY-CARD: the day shown is saved and read back, so a load the same day does not show it again"));
+   }
+   TArray<FString> All;bool bLines=true;
+   for(int32 Day=2;Day<=130;++Day)for(const double Hr:{8.,13.,20.,3.})
+   {
+    const TArray<FString> L=DayLines(Day,FDateTime(1986,4,28)+FTimespan::FromDays(Day-1),Hr*3600.+(Day%7)*60.,470047);
+    bLines&=L.Num()==3&&L[0].Len()<=14&&L[2].Len()<=48;All.Append(L);
+   }
+   const FString Lint=S47Dossier::LintWords(All);
+   Check(bLines&&Lint.IsEmpty(),FString::Printf(TEXT("DAY-CARD: the lines of days 2 to 130 are short and pass the word lint: %s"),*Lint.Left(200)));
+  }
   Step(nullptr,.1);
   return bOk;
  }
