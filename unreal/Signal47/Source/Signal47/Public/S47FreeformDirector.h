@@ -209,6 +209,8 @@ public:
  const TArray<FS47FreeformObservation>& Observations() const { return FieldObservations; }
  // The live event's print, and the one waiting to be developed and registered.
  bool HoldsPhoto(const FString& Id) const { return Id==PhotoId||Id==TaggedShot; }
+ // STRIKE-FIELD-20261116 (its test): what the last photograph tagged was tagged as, if ShotId is that photograph.
+ bool TaggedFor(const FString& ShotId,FString& OutIncident) const { if(ShotId.IsEmpty()||ShotId!=TaggedShot)return false; OutIncident=TaggedIncident; return true; }
  void RetainObservation(const FS47FreeformObservation& Observation);
 
  const FString& ActiveEvent() const { return Event; }
