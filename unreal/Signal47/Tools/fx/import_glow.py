@@ -120,7 +120,8 @@ def make_rift(m):
     L.once('User.Glints')
     L.life(.5, 1.3)
     s = L.seeds('Rift')
-    t = 'smoothstep(0.0, 1.0, Particles.NormalizedAge)'
+    # smoothstep written out: the CPU Vector VM has no smoothstep (16 Nov compile error)
+    t = '(Particles.NormalizedAge * Particles.NormalizedAge * (3.0 - 2.0 * Particles.NormalizedAge))'
     r = ('lerp(lerp(User.Radius * 0.15, User.Radius * (1.4 + 0.8 * {s}.z), {t}), lerp(User.Radius * (1.4 + 0.8 * {s}.z), User.Radius * 0.15, {t}), step(0.0, User.Mode))'
          .format(s=s, t=t))
     L.update('Particles.RiftR', 'float', r)

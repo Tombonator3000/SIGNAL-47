@@ -7,7 +7,9 @@ Reads S47FxPass::Users (Source/Signal47/Private/S47FxPass.cpp) and the *_USERS l
 import_ground.py (by parsing, not importing: they need the editor), and checks:
   * every system has the same names in the same order on both sides;
   * every TEXT("User.X") S47FxPass.cpp writes is a parameter of some pass system;
-  * the default types the scripts give match the kind S47FxPass writes (int, float, vec3, color).
+  * the default types the scripts give match the kind S47FxPass writes (int, float, vec3, color);
+  * no Niagara import script writes HLSL the CPU Vector VM cannot compile (s47fx_lib.VM_UNSUPPORTED, e.g. smoothstep);
+  * no import script deletes a system (delete_fx.py does that, in a run of its own).
 """
 import ast
 import re
@@ -21,6 +23,7 @@ SCRIPTS = {'import_storm.py': {'STRIKE_USERS': 'NS_S47_Strike', 'RAIN_USERS': 'N
            'import_glow.py': {'GLOW_USERS': 'NS_S47_Glow', 'BEAM_USERS': 'NS_S47_BeamDust', 'RIFT_USERS': 'NS_S47_Rift'},
            'import_ground.py': {'DEVIL_USERS': 'NS_S47_DustDevil', 'SMOKE_USERS': 'NS_S47_Smoke'},
            'import_invasion.py': {'COSMIC_USERS': 'NS_S47_Cosmic', 'UFO_USERS': 'NS_S47_Ufo'}}
+NIAGARA_SCRIPTS = ('import_fx.py', 'arc_trajectory.py', 'import_night.py', 'import_station.py', 's47fx_lib.py', *SCRIPTS)
 KIND = {'F': 'float', 'I': 'int', 'V3': 'vec3', 'Col': 'color'}
 
 
@@ -45,8 +48,29 @@ def cpp_users():
     return table, written
 
 
-def main():
+def vm_lint():
+    """String constants only (comments and docstrings name the functions too). Material HLSL lives elsewhere."""
+    lib = ast.parse((HERE / 's47fx_lib.py').read_text())
+    banned = next(ast.literal_eval(n.value) for n in lib.body
+                  if isinstance(n, ast.Assign) and isinstance(n.targets[0], ast.Name) and n.targets[0].id == 'VM_UNSUPPORTED')
     fails = []
+    for name in NIAGARA_SCRIPTS:
+        tree = ast.parse((HERE / name).read_text())
+        docs = {id(n.body[0].value) for n in ast.walk(tree) if isinstance(n, (ast.Module, ast.FunctionDef)) and n.body
+                and isinstance(n.body[0], ast.Expr) and isinstance(n.body[0].value, ast.Constant)}
+        for node in ast.walk(tree):
+            if isinstance(node, ast.Constant) and isinstance(node.value, str) and id(node) not in docs:
+                for f in banned:
+                    if f in node.value and node.value != f:
+                        fails.append('%s:%d uses %s, which the Vector VM cannot compile' % (name, node.lineno, f))
+            if isinstance(node, ast.Attribute) and node.attr == 'delete_asset':
+                fails.append('%s:%d deletes an asset; only delete_fx.py may (never delete and remake in one run)' % (name, node.lineno))
+    print('vm lint: %d scripts' % len(NIAGARA_SCRIPTS))
+    return fails
+
+
+def main():
+    fails = vm_lint()
     py = script_users()
     cpp, written = cpp_users()
     for system in sorted(set(py) | set(cpp)):
