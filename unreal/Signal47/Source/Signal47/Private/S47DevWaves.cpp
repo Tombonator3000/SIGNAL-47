@@ -98,6 +98,7 @@ struct FS47DevWaveBody
  S47AlienAI::FIntent Intent;
  bool bStruckNow=false,bSee=true,bCoverOk=false;
  bool bVoiced=false; // INVASION-VOICES-20261116: it has said that it saw the player
+ bool bFledVoiced=false; // AMBIENT2-20261116: Freeform: it has made a sound as it slipped away
  double SeeWait=0,CoverWait=0;
  FVector2D CoverAt=FVector2D::ZeroVector;
  // the death: a fall clip's length (0: the collapse in code) and which way it twists
@@ -1396,7 +1397,7 @@ bool FS47DevWaves::Spawn(TOptional<S47DevWaves::EKind> Kind,double Near)
  B->Flank=FlankOf(SpawnSerial)*Rnd(.7,1.15);
  B->PaceK=1.+Rnd(-PaceSpread,PaceSpread);
  B->Hp=HealthOf(B->Kind);
- B->ClipFall=0;B->Side=FMath::RandBool()?1.:-1.;B->bStruckNow=false;B->bVoiced=false;B->SeeWait=0;B->CoverWait=0;B->bCoverOk=false;
+ B->ClipFall=0;B->Side=FMath::RandBool()?1.:-1.;B->bStruckNow=false;B->bVoiced=false;B->bFledVoiced=false;B->SeeWait=0;B->CoverWait=0;B->bCoverOk=false;
  B->Way.Reset();B->WayFrom=B->WayTo=-2;B->WayStep=0;B->bRoute=false;B->Stuck=S47AlienAI::FStuck();B->Stuck.Mark=FVector2D(B->At.X,B->At.Z);B->SideLeft=0;
  S47AlienAI::Begin(B->Brain,B->Kind,SpawnSerial,bWatching?S47AlienAI::EUse::Freeform:S47AlienAI::EUse::Invasion);
  B->Intent=S47AlienAI::FIntent();
@@ -1616,6 +1617,22 @@ void FS47DevWaves::StepBody(FS47DevWaveBody& B,double Dt)
  {
   B.bVoiced=true;
   Voices->Say(B.Kind,S47InvasionVoice::EEvent::Notice,B.At+FVector(0,HeightOf(B.Kind)*.8,0),FVector(Feet.X,Feet.Y+1.6,Feet.Z),Age,int32(GetTypeHash(&B)));
+ }
+ // AMBIENT2-20261116 (Tom: the INVASION voices in ordinary play too): a Freeform watcher that has seen you, or that slips away, may
+ // be heard out in the dark, sparingly (S47InvasionVoice::FreeformMay). It never touches and is never shot, so its attack, hit and
+ // death are not heard here: its flight takes the hit's voice (a start), its noticing the notice's.
+ if(Voices&&bWatching)
+ {
+  using namespace S47InvasionVoice;
+  const bool bFled=B.Brain.State==S47AlienAI::EState::Flee||B.Brain.State==S47AlienAI::EState::Vanish;
+  const bool bNotice=!B.bVoiced&&B.Brain.Aware>=.9;
+  if(bNotice||(bFled&&!B.bFledVoiced))
+  {
+   const FVector Mouth=B.At+FVector(0,HeightOf(B.Kind)*.8,0),Ear(Feet.X,Feet.Y+1.6,Feet.Z);
+   if(bNotice)B.bVoiced=true;else B.bFledVoiced=true;
+   if(FreeformMay(Age,FreeVoiceAt,FVector::Dist(Mouth,Ear),FMath::FRand())&&Voices->Say(B.Kind,bNotice?EEvent::Notice:EEvent::Hit,Mouth,Ear,Age,int32(GetTypeHash(&B)),FreeformScale))
+    FreeVoiceAt=Age;
+  }
  }
  // the Cosmic one is somewhere else: out where it stood, in again round the side
  if(B.Brain.bBlink)
@@ -2550,6 +2567,9 @@ void FS47DevWaves::StartWatch()
  if(!M||M->Mode!=US47Main::EMode::Play||!M->IsFreeform()||!M->Player||!M->Web||!M->Web->IsLoaded()){Say(TEXT("Figure AI watchers: only in a Freeform night in play."),3);return;}
  Shooter=M->Player.Get();
  bWatching=true;
+ // AMBIENT2-20261116: INVASION's voices for the watchers too, when they are staged
+ if(!Voices){Voices=MakeShared<FS47InvasionVoices>();if(!Voices->Load(M->Audio.Get()))Voices.Reset();}
+ FreeVoiceAt=-1e9;
  const bool bA=Spawn(EKind::Tall,26.),bB=Spawn(EKind::Small,20.);
  UE_LOG(LogS47DevWaves,Display,TEXT("S47: alien AI: watchers out in Freeform (%d of 2), never touching"),int32(bA)+int32(bB));
  Say(TEXT("Figure AI: two watchers out in the dark (they never touch)."),3);
@@ -2560,6 +2580,7 @@ void FS47DevWaves::StopWatch()
  if(!bWatching)return;
  bWatching=false;
  for(const TSharedPtr<FS47DevWaveBody>& B:Bodies)if(B&&B->bOut&&B->Body.RootComp.IsValid())PutAway(*B);
+ if(!Running()&&Voices){Voices->Drop();Voices.Reset();}
  if(!Running())Shooter.Reset();
  UE_LOG(LogS47DevWaves,Display,TEXT("S47: alien AI: watchers away"));
 }
@@ -2569,6 +2590,7 @@ void FS47DevWaves::StepWatch(double Dt)
  if(!M||M->Mode!=US47Main::EMode::Play||!M->IsFreeform()||Shooter.Get()!=M->Player.Get()){StopWatch();return;}
  if(M->bPausedByMenu||M->ModalOpen()||Dt<=0)return;
  const double D=FMath::Min(Dt,.1);
+ Age+=D; // (AMBIENT2-20261116: the watchers' voices keep their gaps on this clock)
  int32 Out=0;
  for(const TSharedPtr<FS47DevWaveBody>& B:Bodies)if(B->bOut){StepBody(*B,D);++Out;}
  // all slipped away: after a while they are out there again (for watching the brain work)

@@ -292,6 +292,7 @@ private:
  TSharedPtr<FS47InvasionExtras> Extras; // INVASION-EXTRAS-20261116: the boss wave, the post, the radio, the flash, slow motion, the records
  // ---- Freeform's watchers (-S47AlienAI, F10): the same bodies and brain, never touching ----
  bool bWatching=false;
+ double FreeVoiceAt=-1e9; // AMBIENT2-20261116: when a Freeform watcher was last heard (Age)
  void StartWatch();
  void StopWatch();
  void StepWatch(double Dt);

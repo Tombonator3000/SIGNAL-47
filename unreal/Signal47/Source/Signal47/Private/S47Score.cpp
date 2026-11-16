@@ -73,15 +73,27 @@ namespace S47Score
 		{ TEXT("underKraftlinjene"), { TEXT("s47_under_kraftlinjene.mp3"), TEXT("Under kraftlinjene"), TEXT("SIGNAL / 47"), 0.42, true } },
 		{ TEXT("hjemForGatelysene"), { TEXT("s47_hjem_for_gatelysene.mp3"), TEXT("Hjem før gatelysene"), TEXT("SIGNAL / 47"), 0.40, true } },
 		{ TEXT("feilLysOverJordet"), { TEXT("s47_feil_lys_over_jordet.mp3"), TEXT("Feil lys over jordet"), TEXT("SIGNAL / 47"), 0.40, true } },
-		// INVASION-MUSIC-20261116 (build_music.py invasion): INVASION's six, D sharp minor, the pulse ones at 93.4 and 94.4 BPM. In
-		// no pool of CUES: only the INVASION pool below. The still ones lower, the boss the highest.
+		// INVASION-MUSIC-20261116 (build_music.py invasion): INVASION's six, D sharp minor, the pulse ones at 93.4 and 94.4 BPM. The
+		// still ones lower, the boss the highest. AMBIENT2-20261116 (Tom 16 Nov: «vil ha dem i vanlig spill også»): four of them are
+		// in Freeform's pools too, rarely picked there (RareInFreeform); the boss and the cold way out stay INVASION's alone.
 		{ TEXT("invMellomBolgene"), { TEXT("s47_inv_mellom_bolgene.mp3"), TEXT("Mellom bølgene"), TEXT("SIGNAL / 47"), 0.36, true } },
 		{ TEXT("invLavPuls"), { TEXT("s47_inv_lav_puls.mp3"), TEXT("Lav puls"), TEXT("SIGNAL / 47"), 0.40, true } },
 		{ TEXT("invTrykk"), { TEXT("s47_inv_trykk.mp3"), TEXT("Trykk"), TEXT("SIGNAL / 47"), 0.42, true } },
 		{ TEXT("invModerskipet"), { TEXT("s47_inv_moderskipet.mp3"), TEXT("Moderskipet"), TEXT("SIGNAL / 47"), 0.45, true } },
 		{ TEXT("invKaldUtgang"), { TEXT("s47_inv_kald_utgang.mp3"), TEXT("Kald utgang"), TEXT("SIGNAL / 47"), 0.40, true } },
 		{ TEXT("invVuggevise"), { TEXT("s47_inv_vuggevise.mp3"), TEXT("Vuggevise"), TEXT("SIGNAL / 47"), 0.36, true } },
+		// AMBIENT2-20261116 (Tom 16 Nov: «Lag også flere sanger, bruk alle kildene til å lage ambient-spor, inkludert
+		// astronaut-effekter»; build_music.py ambient2): seven for Freeform, at -21.5 LUFS like the rest; NASA radio far inside the
+		// night ones and the drive. The sneak one under the eerie level, as the two sneak beds are.
+		{ TEXT("ambLyttepost"), { TEXT("s47_amb_lyttepost.mp3"), TEXT("Lyttepost"), TEXT("SIGNAL / 47"), 0.43, true } },
+		{ TEXT("ambBanenOverOss"), { TEXT("s47_amb_banen_over_oss.mp3"), TEXT("Banen over oss"), TEXT("SIGNAL / 47"), 0.43, true } },
+		{ TEXT("ambNoeILufta"), { TEXT("s47_amb_noe_i_lufta.mp3"), TEXT("Noe i lufta"), TEXT("SIGNAL / 47"), 0.42, true } },
+		{ TEXT("ambKaldtSignal"), { TEXT("s47_amb_kaldt_signal.mp3"), TEXT("Kaldt signal"), TEXT("SIGNAL / 47"), 0.42, true } },
+		{ S47Score::SneakBreath, { TEXT("s47_amb_pust_i_morket.mp3"), TEXT("Pust i mørket"), TEXT("SIGNAL / 47"), 0.33, true } },
+		{ TEXT("ambGammelKassett"), { TEXT("s47_amb_gammel_kassett.mp3"), TEXT("Gammel kassett"), TEXT("SIGNAL / 47"), 0.42, true } },
+		{ TEXT("ambRadiofyr"), { TEXT("s47_amb_radiofyr.mp3"), TEXT("Radiofyr"), TEXT("SIGNAL / 47"), 0.38, true } },
 	};
+	const TArray<FString> RareInFreeform = { TEXT("invMellomBolgene"), TEXT("invLavPuls"), TEXT("invTrykk"), TEXT("invVuggevise") };
 	const TMap<FString, TArray<FString>> INVASION = {
 		// (each cue: its own piece, then pieces of the night that stand in when it is not staged, at least one in Git)
 		{ S47Score::InvBetween, { TEXT("invMellomBolgene"), TEXT("standingWave"), TEXT("ossuary5") } },
@@ -93,20 +105,21 @@ namespace S47Score
 	};
 	const TMap<FString, TArray<FString>> CUES = {
 		// (every pool starts with the pieces whose files are in Git; the optional ones follow)
-		{ TEXT("night"), { TEXT("cylEight"), TEXT("floating"), TEXT("ossuary1"), TEXT("longNote"), TEXT("lightless"), TEXT("shadows"), TEXT("phantom"), TEXT("cylTwo"), TEXT("standby"), TEXT("coldDish"), TEXT("dryLake"), TEXT("sorForBylysene"), TEXT("etterSisteAvkjoring"), TEXT("langtUtePaSletta"), TEXT("underKraftlinjene") } },
+		{ TEXT("night"), { TEXT("cylEight"), TEXT("floating"), TEXT("ossuary1"), TEXT("longNote"), TEXT("lightless"), TEXT("shadows"), TEXT("phantom"), TEXT("cylTwo"), TEXT("standby"), TEXT("coldDish"), TEXT("dryLake"), TEXT("sorForBylysene"), TEXT("etterSisteAvkjoring"), TEXT("langtUtePaSletta"), TEXT("underKraftlinjene"), TEXT("ambLyttepost"), TEXT("ambBanenOverOss"), TEXT("ambGammelKassett"), TEXT("invMellomBolgene"), TEXT("invVuggevise") } },
 		// ("Standing Wave" is the still one, made for the archive and for waiting: SARO indoors is this pool, the archive with it.
 		// The title screen keeps Tom's own piece, and a pause freezes the score where it is.)
-		{ TEXT("eerie"), { TEXT("ossuary5"), TEXT("decoherence"), TEXT("longNote"), TEXT("standby"), TEXT("routine"), TEXT("coldDish"), TEXT("thirdShift"), TEXT("standingWave"), TEXT("sisteMilForGarden"), TEXT("feilLysOverJordet") } },
-		{ TEXT("tension"), { TEXT("oldOnes"), TEXT("longNote"), TEXT("lightless"), TEXT("phantom"), TEXT("routine"), TEXT("carrierLock") } },
-		{ TEXT("motel"), { TEXT("solitude"), TEXT("ossuary5"), TEXT("cylTwo"), TEXT("vacancy") } },
-		{ TEXT("drive"), { TEXT("neon"), TEXT("cylTwo"), TEXT("floating"), TEXT("cylEight"), TEXT("lookBack"), TEXT("stumping"), S47Score::IntroDriveId, TEXT("countyRoad"), TEXT("nightFreight"), TEXT("sorMotCaliche"), TEXT("vestMotMesaen"), TEXT("nordMotSocorro"), TEXT("underKraftlinjene") } },
+		{ TEXT("eerie"), { TEXT("ossuary5"), TEXT("decoherence"), TEXT("longNote"), TEXT("standby"), TEXT("routine"), TEXT("coldDish"), TEXT("thirdShift"), TEXT("standingWave"), TEXT("sisteMilForGarden"), TEXT("feilLysOverJordet"), TEXT("ambNoeILufta"), TEXT("ambKaldtSignal"), TEXT("invMellomBolgene"), TEXT("invLavPuls") } },
+		{ TEXT("tension"), { TEXT("oldOnes"), TEXT("longNote"), TEXT("lightless"), TEXT("phantom"), TEXT("routine"), TEXT("carrierLock"), TEXT("invLavPuls"), TEXT("invTrykk") } },
+		{ TEXT("motel"), { TEXT("solitude"), TEXT("ossuary5"), TEXT("cylTwo"), TEXT("vacancy"), TEXT("ambGammelKassett"), TEXT("invVuggevise") } },
+		{ TEXT("drive"), { TEXT("neon"), TEXT("cylTwo"), TEXT("floating"), TEXT("cylEight"), TEXT("lookBack"), TEXT("stumping"), S47Score::IntroDriveId, TEXT("countyRoad"), TEXT("nightFreight"), TEXT("sorMotCaliche"), TEXT("vestMotMesaen"), TEXT("nordMotSocorro"), TEXT("underKraftlinjene"), TEXT("ambRadiofyr") } },
 		// Tom 13 November (d67): "Signs To Nowhere" was jazz too and is gone from the town. Without the staged steel guitar the town
 		// has "Neon" alone, with the score's own quiet between its turns.
-		{ TEXT("town"), { TEXT("neon"), TEXT("lookBack"), TEXT("stumping"), TEXT("hjemForGatelysene"), TEXT("underKraftlinjene") } },
-		{ TEXT("dawn"), { TEXT("hymn"), TEXT("cylEight"), TEXT("floating"), TEXT("greyHour"), TEXT("underKraftlinjene") } },
+		{ TEXT("town"), { TEXT("neon"), TEXT("lookBack"), TEXT("stumping"), TEXT("hjemForGatelysene"), TEXT("underKraftlinjene"), TEXT("ambGammelKassett") } },
+		{ TEXT("dawn"), { TEXT("hymn"), TEXT("cylEight"), TEXT("floating"), TEXT("greyHour"), TEXT("underKraftlinjene"), TEXT("ambGammelKassett") } },
 		// MUSIC-SNEAK: keeping low where something may be (FS47Score::SneakPlace). The one pool with no piece in Git: without the
-		// two staged files it is never wanted, and the place's own cue plays on (MusicWant).
-		{ S47Score::SneakCue, { S47Score::SneakStill, S47Score::SneakNear } },
+		// staged files it is never wanted, and the place's own cue plays on (MusicWant). AMBIENT2: «Pust i mørket» takes turns with
+		// «Stille bak låven» while nothing is heard (Pick).
+		{ S47Score::SneakCue, { S47Score::SneakStill, S47Score::SneakNear, S47Score::SneakBreath } },
 	};
 	bool MediaPresent(const FString& WebName)
 	{
@@ -228,9 +241,12 @@ FString FS47Score::TrackOf(const FString& Piece)
 
 FString FS47Score::CueOf(const FString& InTrack)
 {
+	// AMBIENT2-20261116: an INVASION cue's own piece plays as that cue even where Freeform's pools hold it too
+	for (const TCHAR* Cue : { S47Score::InvBetween, S47Score::InvWavesLow, S47Score::InvWavesHigh, S47Score::InvBoss, S47Score::InvTaken, S47Score::InvMenu })
+		if (const TArray<FString>* Pool = S47Score::INVASION.Find(Cue); Pool && !Pool->IsEmpty() && (*Pool)[0] == InTrack) return FString(S47Score::InvasionCuePrefix) + Cue;
 	for (const TCHAR* Cue : { TEXT("night"), TEXT("eerie"), TEXT("tension"), TEXT("motel"), TEXT("drive"), TEXT("town"), TEXT("dawn"), S47Score::SneakCue })
 		if (const TArray<FString>* Pool = S47Score::CUES.Find(Cue); Pool && Pool->Contains(InTrack)) return Cue;
-	// INVASION-MUSIC-20261116: INVASION's own pieces are in its pool only
+	// INVASION-MUSIC-20261116: the stand-ins of INVASION's pool that no place's pool holds
 	for (const TCHAR* Cue : { S47Score::InvBetween, S47Score::InvWavesLow, S47Score::InvWavesHigh, S47Score::InvBoss, S47Score::InvTaken, S47Score::InvMenu })
 		if (const TArray<FString>* Pool = S47Score::INVASION.Find(Cue); Pool && Pool->Contains(InTrack)) return FString(S47Score::InvasionCuePrefix) + Cue;
 	return FString();
@@ -387,9 +403,16 @@ FString FS47Score::Pick(const FString& Cue) const
 	// MUSIC-SNEAK: the piece for the moment rather than the oldest: something near, or holding one's breath
 	if (Cue == S47Score::SneakCue)
 	{
-		const FString Rather = bSneakNear ? S47Score::SneakNear : S47Score::SneakStill;
-		return List.Contains(Rather) ? Rather : List[0];
+		if (bSneakNear) return List.Contains(S47Score::SneakNear) ? FString(S47Score::SneakNear) : List[0];
+		// AMBIENT2-20261116: holding one's breath or breathing in the dark, whichever was heard longer ago (the first on a tie)
+		FString Hush;
+		for (const TCHAR* K : { S47Score::SneakStill, S47Score::SneakBreath })
+			if (List.Contains(K) && (Hush.IsEmpty() || (Last.Contains(K) ? Last.FindChecked(K) : -1e9) < (Last.Contains(Hush) ? Last.FindChecked(Hush) : -1e9))) Hush = K;
+		return Hush.IsEmpty() ? List[0] : Hush;
 	}
+	// AMBIENT2-20261116: INVASION's pieces in Freeform's pools are sparing: two picks in three leave them out (while others remain)
+	if (List.ContainsByPredicate([](const FString& K) { return !S47Score::RareInFreeform.Contains(K); }) && FMath::FRand() < 2.f / 3.f)
+		List.RemoveAll([](const FString& K) { return S47Score::RareInFreeform.Contains(K); });
 	TArray<FString> Fresh;
 	for (const FString& K : List) if (K != Track) Fresh.Add(K);
 	const TArray<FString>& Pool = Fresh.IsEmpty() ? List : Fresh;
@@ -574,7 +597,7 @@ FString FS47Score::MusicWant() const
 	const bool bHeard = bHeardSet || bToilet;
 	const double Low = LowNow ? LowNow() : M->Player ? M->Player->Sneak() : 0.;
 	const bool bAtMotel = M->World->Area == TEXT("saro") && M->World->AtMotel(P);
-	if ((Low >= .5 || bToilet) && SneakPlace(M->World->bDriving, M->World->Area, M->Space, bAtMotel, Hour, bHeard) && (Present(S47Score::SneakStill) || Present(S47Score::SneakNear)))
+	if ((Low >= .5 || bToilet) && SneakPlace(M->World->bDriving, M->World->Area, M->Space, bAtMotel, Hour, bHeard) && (Present(S47Score::SneakStill) || Present(S47Score::SneakNear) || Present(S47Score::SneakBreath)))
 		return S47Score::SneakCue;
 	if (bHeardSet) return RequestedMood;
 	if (M->World->bDriving) return TEXT("drive");
@@ -682,23 +705,49 @@ bool FS47Score::SelfTest(TArray<FString>& Lines)
 	auto Check = [&Lines, &bOk](bool bPass, const TCHAR* What) { Lines.Add(FString::Printf(TEXT("%s score: %s"), bPass ? TEXT("PASS") : TEXT("FAIL"), What)); bOk &= bPass; };
 	const TSharedRef<FS47AudioContext> C = FS47AudioContext::Make();
 	FS47Score S(nullptr, C, C->Destination);
-	Check(S47Score::TRACKS.Num() == 46 && S47Score::CUES.Num() == 8 && !S47Score::TRACKS.Contains(TEXT("nowhere")), TEXT("46 tracks and eight cues; the town's jazz is not among them"));
+	Check(S47Score::TRACKS.Num() == 53 && S47Score::CUES.Num() == 8 && !S47Score::TRACKS.Contains(TEXT("nowhere")), TEXT("53 tracks and eight cues; the town's jazz is not among them"));
+	// AMBIENT2-20261116: the seven new pieces, each optional and only in the pools it was made for; INVASION's four in Freeform
+	{
+		const TMap<FString, TArray<FString>> Where = {
+			{ TEXT("ambLyttepost"), { TEXT("night") } }, { TEXT("ambBanenOverOss"), { TEXT("night") } },
+			{ TEXT("ambNoeILufta"), { TEXT("eerie") } }, { TEXT("ambKaldtSignal"), { TEXT("eerie") } },
+			{ S47Score::SneakBreath, { S47Score::SneakCue } }, { TEXT("ambRadiofyr"), { TEXT("drive") } },
+			{ TEXT("ambGammelKassett"), { TEXT("night"), TEXT("motel"), TEXT("town"), TEXT("dawn") } },
+			{ TEXT("invMellomBolgene"), { TEXT("night"), TEXT("eerie") } }, { TEXT("invLavPuls"), { TEXT("eerie"), TEXT("tension") } },
+			{ TEXT("invTrykk"), { TEXT("tension") } }, { TEXT("invVuggevise"), { TEXT("night"), TEXT("motel") } },
+			{ TEXT("invModerskipet"), {} }, { TEXT("invKaldUtgang"), {} },
+		};
+		bool bWhere = true;
+		for (const auto& W : Where)
+		{
+			const FS47ScoreTrack* Tr = S47Score::TRACKS.Find(W.Key);
+			bWhere &= Tr && Tr->bOptional && Tr->By == TEXT("SIGNAL / 47") && Tr->File.StartsWith(TEXT("s47_"));
+			bWhere &= S47Score::RareInFreeform.Contains(W.Key) == (Tr && Tr->File.StartsWith(TEXT("s47_inv_")) && !W.Value.IsEmpty());
+			for (const auto& Cue : S47Score::CUES) bWhere &= Cue.Value.Contains(W.Key) == W.Value.Contains(Cue.Key);
+		}
+		Check(bWhere, TEXT("AMBIENT2: seven optional pieces, each only in its pools (two night, two eerie, sneak, drive, the cassette anywhere); INVASION's between, low pulse, pressure and lullaby in Freeform's too and rare there, the boss and the way out not"));
+		FS47Score Rare(nullptr, C, C->Destination);
+		Rare.HasFile = [](const FS47ScoreTrack& Tr) { return Tr.File == TEXT("s47_inv_trykk.mp3") || !Tr.bOptional; };
+		int32 Trykk = 0;
+		for (int32 I = 0; I < 300; ++I) Trykk += Rare.Pick(TEXT("tension")) == TEXT("invTrykk");
+		Rare.HasFile = [](const FS47ScoreTrack& Tr) { return Tr.File == TEXT("s47_inv_trykk.mp3"); };
+		Check(Trykk > 0 && Trykk < 100 && Rare.Pick(TEXT("tension")) == TEXT("invTrykk"), TEXT("AMBIENT2: an INVASION piece in a Freeform pool comes now and then (under a third of the picks there), and alone it plays"));
+	}
 	// INVASION-MUSIC-20261116: INVASION's pool, its six cues and the stand-ins
 	{
-		bool bShape = S47Score::INVASION.Num() == 6, bOwnFirst = true, bOnlyHere = true, bStandIn = true, bCueOf = true;
+		bool bShape = S47Score::INVASION.Num() == 6, bOwnFirst = true, bStandIn = true, bCueOf = true;
 		for (const TCHAR* Cue : { S47Score::InvBetween, S47Score::InvWavesLow, S47Score::InvWavesHigh, S47Score::InvBoss, S47Score::InvTaken, S47Score::InvMenu })
 		{
 			const TArray<FString>* Pool = S47Score::INVASION.Find(Cue);
 			if (!Pool || Pool->Num() < 2) { bShape = false; continue; }
 			const FS47ScoreTrack* Own = S47Score::TRACKS.Find((*Pool)[0]);
 			bOwnFirst &= Own && Own->bOptional && Own->File.StartsWith(TEXT("s47_inv_")) && Own->By == TEXT("SIGNAL / 47");
-			for (const auto& Other : S47Score::CUES) bOnlyHere &= !Other.Value.Contains((*Pool)[0]);
 			bCueOf &= CueOf((*Pool)[0]) == FString(S47Score::InvasionCuePrefix) + Cue;
 			int32 InGit = 0;
 			for (const FString& K : *Pool) { const FS47ScoreTrack* Tr = S47Score::TRACKS.Find(K); bStandIn &= Tr != nullptr; InGit += Tr && !Tr->bOptional; }
 			bStandIn &= InGit >= 1;
 		}
-		Check(bShape && bOwnFirst && bOnlyHere && bCueOf, TEXT("INVASION's pool: six cues (between, waves_low, waves_high, boss, taken, menu), each its own optional s47_inv_ piece first, in no place's pool, played as invasion_<cue>"));
+		Check(bShape && bOwnFirst && bCueOf, TEXT("INVASION's pool: six cues (between, waves_low, waves_high, boss, taken, menu), each its own optional s47_inv_ piece first, played as invasion_<cue> (also where a Freeform pool holds it)"));
 		Check(bStandIn, TEXT("INVASION's pool: every cue has a piece in Git to stand in when its own is not staged"));
 		FS47Score Inv(nullptr, C, C->Destination);
 		Inv.HasFile = [](const FS47ScoreTrack&) { return true; };
@@ -729,9 +778,10 @@ bool FS47Score::SelfTest(TArray<FString>& Lines)
 		const TArray<FString>* Sneak = S47Score::CUES.Find(S47Score::SneakCue);
 		const FS47ScoreTrack* Still = S47Score::TRACKS.Find(S47Score::SneakStill);
 		const FS47ScoreTrack* Near = S47Score::TRACKS.Find(S47Score::SneakNear);
-		Check(Sneak && Sneak->Num() == 2 && Still && Near && Still->bOptional && Near->bOptional && Still->Gain < .45 && Near->Gain < .45
-			&& CueOf(S47Score::SneakStill) == S47Score::SneakCue && CueOf(S47Score::SneakNear) == S47Score::SneakCue && !PlaceCue(S47Score::SneakCue),
-			TEXT("MUSIC-SNEAK: the sneak pool is the two optional sneak beds, only there, under the eerie level, and no place's own piece"));
+		const FS47ScoreTrack* Breath = S47Score::TRACKS.Find(S47Score::SneakBreath);
+		Check(Sneak && Sneak->Num() == 3 && Still && Near && Breath && Still->bOptional && Near->bOptional && Breath->bOptional && Still->Gain < .45 && Near->Gain < .45 && Breath->Gain < .45
+			&& CueOf(S47Score::SneakStill) == S47Score::SneakCue && CueOf(S47Score::SneakNear) == S47Score::SneakCue && CueOf(S47Score::SneakBreath) == S47Score::SneakCue && !PlaceCue(S47Score::SneakCue),
+			TEXT("MUSIC-SNEAK: the sneak pool is the three optional sneak beds (AMBIENT2's breathing one with them), only there, under the eerie level, and no place's own piece"));
 	}
 	// SIDEBAND-20261113: the render names its piece by key or by file, and plays it in its first pool
 	Check(TrackOf(TEXT("s47_cold_dish")) == TEXT("coldDish") && TrackOf(TEXT("coldDish")) == TEXT("coldDish") && TrackOf(TEXT("nothing_such")).IsEmpty() && CueOf(TEXT("coldDish")) == TEXT("night")
@@ -838,8 +888,12 @@ bool FS47Score::SelfTest(TArray<FString>& Lines)
 		K.bSneakNear = true; const FString Near = K.Pick(S47Score::SneakCue);
 		K.HasFile = [](const FS47ScoreTrack& Tr) { return Tr.File == TEXT("s47_stille_bak_laven.mp3"); };
 		const FString OnlyStill = K.Pick(S47Score::SneakCue);
-		Check(Calm == S47Score::SneakStill && Near == S47Score::SneakNear && OnlyStill == S47Score::SneakStill,
-			TEXT("MUSIC-SNEAK: holding one's breath by default, something near while something is heard, and the staged one when only one is"));
+		K.HasFile = [](const FS47ScoreTrack&) { return true; };
+		K.bSneakNear = false; K.Last.Add(S47Score::SneakStill, 5);
+		const FString Turn = K.Pick(S47Score::SneakCue);
+		K.Last.Remove(S47Score::SneakStill);
+		Check(Calm == S47Score::SneakStill && Near == S47Score::SneakNear && OnlyStill == S47Score::SneakStill && Turn == S47Score::SneakBreath,
+			TEXT("MUSIC-SNEAK: holding one's breath by default, breathing in the dark in turn with it, something near while something is heard, and the staged one when only one is"));
 		K.HasFile = [](const FS47ScoreTrack&) { return false; };
 		K.Playing = TEXT("night"); K.Rest = 0;
 		K.Update(.01, S47Score::SneakCue, false); K.Update(2.9, S47Score::SneakCue, false);

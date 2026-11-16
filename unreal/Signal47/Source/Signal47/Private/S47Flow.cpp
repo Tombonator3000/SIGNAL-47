@@ -90,6 +90,7 @@
 #include "S47Roadside.h"
 #include "S47TripRadio.h"
 #include "S47Score.h"
+#include "S47Media.h"
 #include "S47Sideband.h"
 #include "S47World.h"
 #include "S47Phones.h"
@@ -666,6 +667,30 @@ void US47Flow::MenuMusic()
 	if (M->Mode != EMode::Title || (Opening && Opening->Active())) return;
 	// audio.loop('music', 'titleMusic', { dest: audio.music, gain: 0.6 }): the one before stops
 	// Refreshing title controls must not restart the VHS texture.
+	// AMBIENT2-20261116 (Tom 16 Nov: «Mellom bølgene skal spille på STARTMENYEN»): INVASION's still bed between the waves, looped,
+	// when build_music.py invasion has staged it; a refresh of the title keeps it where it is. Without it, Tom's menu track as before.
+	const TCHAR* TitleBedFile = TEXT("music/s47_inv_mellom_bolgene.mp3");
+	if (M->Audio && M->Audio->Ctx && M->Audio->Music && (TitleBed || S47Score::MediaPresent(TitleBedFile)))
+	{
+		if (!TitleBed)
+		{
+			M->Audio->Stop(TEXT("music"), 0.05f);
+			TitleBed = FS47MediaSource::Open(M->Audio->Ctx.ToSharedRef(), TitleBedFile);
+			if (TitleBed)
+			{
+				TitleBedLevel = M->Audio->Ctx->CreateGain();
+				const double Now = M->Audio->Ctx->CurrentTime();
+				// (in over 2.5 s, as INVASION brings it in under its banner; a little over the score's 0.36, since here it is alone)
+				TitleBedLevel->Gain.SetValueAtTime(0., Now); TitleBedLevel->Gain.LinearRampToValueAtTime(.5, Now + 2.5);
+				TitleBed->Connect(TitleBedLevel); TitleBedLevel->Connect(M->Audio->Music);
+				const TWeakPtr<FS47MediaSource> Weak = TitleBed;
+				TitleBed->OnEnded = [Weak] { if (const TSharedPtr<FS47MediaSource> B = Weak.Pin()) { B->Seek(0); B->Play(); } };
+				TitleBed->Play();
+				UE_LOG(LogS47Flow, Display, TEXT("S47: title music: Mellom bølgene (%.0f s, looped)"), TitleBed->Duration());
+			}
+		}
+		if (TitleBed) { M->Audio->TitleTexture(true); return; }
+	}
 	if (M->Audio) M->Audio->Stop(TEXT("music"), 0.05f);
 	if (M->Audio)
 	{
@@ -678,7 +703,26 @@ void US47Flow::MenuMusic()
 void US47Flow::StopMusic(float Fade)
 {
 	// audio.stop('music', fade): setTargetAtTime(0, t, fade), gone after six of it
+	StopTitleBed(Fade);
 	if (M->Audio) { M->Audio->Stop(TEXT("music"), Fade); M->Audio->TitleTexture(false); }
+}
+
+void US47Flow::StopTitleBed(float Fade)
+{
+	if (!TitleBed) return;
+	const TSharedPtr<FS47MediaSource> Bed = MoveTemp(TitleBed);
+	const TSharedPtr<FS47GainNode> Level = MoveTemp(TitleBedLevel);
+	TitleBed.Reset(); TitleBedLevel.Reset();
+	Bed->OnEnded = nullptr;
+	if (Fade <= 0.f || !M || !M->Audio || !M->Audio->Ctx || !Level)
+	{
+		Bed->Stop(); Bed->Disconnect(); if (Level) Level->Disconnect();
+		return;
+	}
+	// down over the fade, then stopped and let go (the ticker's closure keeps both alive until then)
+	const double Now = M->Audio->Ctx->CurrentTime();
+	Level->Gain.CancelScheduledValues(Now); Level->Gain.SetValueAtTime(Level->Gain.ValueAt(Now), Now); Level->Gain.SetTargetAtTime(0., Now, FMath::Max(.05, Fade / 4.));
+	FTSTicker::GetCoreTicker().AddTicker(FTickerDelegate::CreateLambda([Bed, Level](float) { Bed->Stop(); Bed->Disconnect(); Level->Disconnect(); return false; }), Fade * 1.5f + .1f);
 }
 
 void US47Flow::StoryTitleTest(double Dt)

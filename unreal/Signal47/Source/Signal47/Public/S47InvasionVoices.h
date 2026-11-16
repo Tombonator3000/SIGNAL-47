@@ -25,6 +25,11 @@ namespace S47InvasionVoice
  inline double AirLp(double Dist) { return FMath::Lerp(9000.,1600.,FMath::Clamp((Dist-NearM)/(VoiceReach-NearM),0.,1.)); }
  // A death or an attack may take the place of a notice or a hit when all the voices are speaking; never the other way round.
  inline int32 Rank(EEvent E) { return E==EEvent::Death?3:E==EEvent::Attack?2:E==EEvent::Hit?1:0; }
+ // AMBIENT2-20261116 (Tom 16 Nov: the INVASION voices in ordinary play too): Freeform's figures (S47AlienAI's Freeform use) speak
+ // sparingly: at most one voice in FreeformGap seconds, FreeformChance of the times they could, at FreeformScale of INVASION's
+ // level, and not from nearer than FreeformNearM (a voice out in the dark, never in your ear), with the same distance and air.
+ inline constexpr double FreeformGap=25., FreeformChance=.5, FreeformScale=.6, FreeformNearM=6.;
+ inline bool FreeformMay(double Now, double LastSaid, double Dist, double Roll) { return Now-LastSaid>=FreeformGap&&Dist>=FreeformNearM&&Dist<VoiceReach&&Roll<FreeformChance; }
 }
 
 class SIGNAL47_API FS47InvasionVoices
@@ -36,7 +41,7 @@ public:
  bool Loaded() const { return Keys.Num()>0; }
  // A body of kind K at At (three metres; Ear: where the player hears from) says E. Now: the shooter's clock. False: not voiced
  // (no take, too far, the body spoke a moment ago, or every voice is busy with something weightier). Small ones speak higher.
- bool Say(S47AlienAI::EKind K, S47InvasionVoice::EEvent E, const FVector& At, const FVector& Ear, double Now, int32 Body);
+ bool Say(S47AlienAI::EKind K, S47InvasionVoice::EEvent E, const FVector& At, const FVector& Ear, double Now, int32 Body, double Scale=1.);
  int32 Speaking(double Now) const;
  static bool SelfTest(TArray<FString>& Lines);
 private:

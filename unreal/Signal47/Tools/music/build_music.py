@@ -24,6 +24,11 @@
                                         ABYSS, Techno Fx, two Phonk songstarters, Orchestral Braams and Impacts, Horror Screamers, a
                                         Lofi melody and the 1984 bundle; staged as the others (the INVASION pool of S47Score), with
                                         plain listening copies of the whole pieces and a hiss table
+  build_music.py ambient2 [--previews DIR]  AMBIENT2-20261116 (Tom 16 November: «Lag også flere sanger, bruk alle kildene til å
+                                        lage ambient-spor, inkludert astronaut-effekter»): seven ambient pieces for Freeform's pools
+                                        (two night with distant astronaut radio, two eerie, one sneak, one for anywhere with a worn
+                                        Lofi melody far inside, one drive on the 1984 pulse), from every source named; staged as
+                                        the others, with plain listening copies of the whole pieces, a radio table and a hiss table
   build_music.py stems [--bundle DIR]   SIDEBAND-20261113: the nine own mixes again as stems (channels), two to four per piece,
                                         to DIR/Audio/Raw/media/music/stems/<piece>__<stem>.wav with stems.json beside them. The
                                         stems sum to the mix before the bus; they carry the bus's linear parts and the mix's own
@@ -272,7 +277,7 @@ def own(media, src, previews):
 SR = 44100
 
 
-def mixes(media, bundle, previews, first=True, quiet=True, stems=False, highway_only=False, highway2=False, listen=None, sneak=False, retro_round=False, invasion=False):
+def mixes(media, bundle, previews, first=True, quiet=True, stems=False, highway_only=False, highway2=False, listen=None, sneak=False, retro_round=False, invasion=False, ambient2=False):
     retro = os.path.join(bundle, '1984 Retro Music Production Bundle')
     abyss = os.path.join(bundle, 'ABYSS - Dark Cinematic', 'Loops')
     scifi = os.path.join(bundle, 'Ambience & SFX', 'Ambience SciFi')
@@ -994,6 +999,9 @@ def mixes(media, bundle, previews, first=True, quiet=True, stems=False, highway_
     if invasion and not stems:
         invasion_pieces(Bed, night_highway, bundle, retro, abyss, scifi, listen, np, dict(load=load, sos=sos, ramp=ramp, loud_rms=loud_rms, sosfilt=sosfilt))
 
+    if ambient2 and not stems:
+        ambient2_pieces(Bed, night_highway, bundle, retro, abyss, scifi, listen, np, dict(load=load, sos=sos, ramp=ramp, loud_rms=loud_rms, sosfilt=sosfilt, measure=measure))
+
     for name, loops in used.items():
         print('S47 music: %s: %s' % (name, '; '.join(os.path.basename(v) for v in loops)))
 
@@ -1556,6 +1564,233 @@ def invasion_pieces(Bed, night_highway, bundle, retro, abyss, scifi, listen, np,
             retro_listen(staged, os.path.join(listen, os.path.basename(staged)[:-4] + '.mp3'), 0.0, secs, np)
 
 
+def ambient2_pieces(Bed, night_highway, bundle, retro, abyss, scifi, listen, np, t):
+    """AMBIENT2-20261116 (Tom, 16 November 2026, after INVASION: «Lag også flere sanger, bruk alle kildene til å lage
+    ambient-spor, inkludert astronaut-effekter»). Seven ambient pieces for Freeform's pools in S47Score, from every source he
+    named: Ambience SciFi, Space & Planet, Horror Ambience, Horror Screamers, a Lofi melody, a Phonk songstarter, Orchestral
+    Braams and Impacts, Techno Fx and the 1984 bundle, over ABYSS where a drone is wanted. Each is several loops at once, never
+    one alone.
+
+      lyttepost         night    free time   A sharp minor  the listening post: wonder, the radio far inside
+      banen_over_oss    night    free time   F minor        the orbit over us: the radio further still, a radio check murmured
+      noe_i_lufta       eerie    free time   C minor        horror beds, braams far off, a songstarter an octave down through a wall
+      kaldt_signal      eerie    free time   B minor        colder: braams nearer, a screamer far off and down, a riser
+      pust_i_morket     sneak    free time   D sharp minor  low and breathing (a sub that swells every 6.5 s), little over 1 kHz
+      gammel_kassett    anywhere 80 BPM      F minor        a Lofi melody worn and far inside (night, motel, dawn)
+      radiofyr          drive    100 BPM     C minor        the 1984 pulse, an arpeggio half closed, one voice from orbit
+
+    The astronaut radio (Tom: «sporadisk fjern astronautprat er ønsket») is NASA's public-domain clips in
+    unreal/ArtSource/Audio/AstronautNight (KILDER.md) and one of the bundle's Shooter Radio Commands, slowed five semitones:
+    narrowed to a set's band, mostly room, and some 20 LU under the music in its window (24 for the murmured check), so it is a voice out there and
+    never words in front. Every bright layer is closed far under 4 kHz (Tom: no hiss); 4-12 kHz is measured per 5 s."""
+    load, sos, ramp, loud_rms, sosfilt = t['load'], t['sos'], t['ramp'], t['loud_rms'], t['sosfilt']
+    sci = os.path.join(scifi, 'FL_GFX_Ambience_SciFi_')
+    opad = os.path.join(abyss, 'Pad Loops', 'FL_ABB_Pad_100_')
+    obas = os.path.join(abyss, 'Bass Loops', 'FL_ABB_Bass_100_')
+    ofx = os.path.join(abyss, 'Effect Loops', 'FL_ABB_Effect_100_')
+    hor = os.path.join(bundle, 'Horror Ambience', 'FL_GFX_Horror_Ambience_')
+    planet = os.path.join(bundle, 'Ambience Space & Planet', 'FL_GFX_Ambience_Space_Planet_')
+    braam = lambda k, key: os.path.join(bundle, 'Orchestral Braams', 'FL_GFX_Orchestral_Braams_%02d_%s.wav' % (k, key))
+    impact = lambda k: os.path.join(bundle, 'Orchestral Impacts', 'FL_GFX_Orchestral_Impact_%02d.wav' % k)
+    scream = lambda k: os.path.join(bundle, 'Horror Screamers', 'FL_GFX_Horror_Screamers_%02d.wav' % k)
+    tfx = os.path.join(bundle, 'Techno textures and SFX', 'Fx', 'FL_VM_130_Fx_')
+    phonk = os.path.join(bundle, 'Modern Music Kits', 'Function Loops - Phonk & Dark Hiphop', 'FL_UK_Songstarters', 'FL_UKT_')
+    lofi = os.path.join(bundle, 'Modern Music Kits', 'Function Loops - Lofi & Dream Hop', 'FL_NSK_Melody_Loops', 'FL_NSK_')
+    rw = os.path.join(retro, 'Function Loops - Retrowave', 'Loops')
+    rpad = os.path.join(rw, 'Synth Loops', 'Pads', 'FL_SKY_100_Synth_Pad_')
+    rarp = os.path.join(rw, 'Synth Loops', 'Arps', 'FL_SKY_100_Synth_Arp_')
+    nasa = os.path.join(os.path.dirname(PROJECT), 'ArtSource', 'Audio', 'AstronautNight')
+    shooter = os.path.join(bundle, 'Shooter Radio Commands', 'FL_GFX_Voice_Radio_Commands_')
+    PAD = 0.08
+    voices = []  # (piece, clip, at s, its length, LU under the bed in its window)
+
+    def put(b, x, name, level, t0, t1=None, fin=0.0, fout=None, lp=None, hp=None, far=0.0):
+        """A one-shot or a worked layer into the bed (as invasion_pieces' put): level is its loudest half in dB after its
+        filters, from t0 to t1 s (its own length at most), never repeated."""
+        s = int(t0 * SR)
+        e = min(b.n, s + len(x)) if t1 is None else min(b.n, int(t1 * SR), s + len(x))
+        seg = x[:e - s].copy()
+        if hp:
+            seg = sosfilt(sos('highpass', hp), seg, axis=0)
+        if lp:
+            seg = sosfilt(sos('lowpass', lp), seg, axis=0)
+        seg *= 10 ** ((level - loud_rms(seg)) / 20)
+        n = max(int(0.003 * SR), int(fin * SR))
+        seg[:n] *= ramp(n)[:, None]
+        n = min(len(seg), max(int(0.02 * SR), int((fout if fout is not None else 0.0) * SR)))
+        seg[-n:] *= ramp(n, False)[:, None]
+        b.bus[s:e] += seg * (1 - 0.6 * far)
+        b.send[s:e] += seg.mean(axis=1) * far
+        stem = np.zeros(b.n)
+        stem[s:e] = (seg ** 2).mean(axis=1)
+        b.used.append(name)
+        b.stems.append((name, stem))
+
+    def hit(b, path, at, level, lp, far=0.3, semi=0, hp=None):
+        put(b, load(path, semi), os.path.relpath(path, bundle) + (' (%+g semitones)' % semi if semi else '') + ' @%.1f s' % at, level, at, lp=lp, far=far, hp=hp)
+
+    def radio(b, path, at, under, far=0.65, semi=0, band=(380, 2200)):
+        """A voice out there: through a set's band, mostly room, `under` LU (ebur128) under the bed in its own window as the
+        bed stands before the room (the room only takes it further back). A missing clip is left out."""
+        if not os.path.isfile(path):
+            print('S47 music: optional radio clip missing: %s' % path)
+            return
+        x = load(path, semi)
+        x = sosfilt(sos('lowpass', band[1]), sosfilt(sos('highpass', band[0]), x, axis=0), axis=0)
+        s = int(at * SR)
+        e = min(b.n, s + len(x))
+        x = x[:e - s]
+        bed_lu = t['measure'](b.bus[s:e].copy())[0]
+        x = x * 10 ** ((bed_lu - under - t['measure'](x.copy())[0]) / 20)
+        n = int(0.15 * SR)
+        x[:n] *= ramp(n)[:, None]
+        x[-n:] *= ramp(n, False)[:, None]
+        name = (os.path.relpath(path, bundle) if path.startswith(bundle) else 'NASA ' + os.path.basename(path)) + (' (%+g semitones)' % semi if semi else '') + ' @%.0f s' % at
+        b.bus[s:e] += x * (1 - 0.6 * far)
+        b.send[s:e] += x.mean(axis=1) * far
+        stem = np.zeros(b.n)
+        stem[s:e] = (x ** 2).mean(axis=1)
+        b.used.append(name)
+        b.stems.append((name, stem))
+        voices.append((b.name, os.path.basename(path)[:-4], at, (e - s) / SR, bed_lu - t['measure']((x * (1 - 0.6 * far)).copy())[0]))
+
+    def tiled(path, semi, n):
+        x = load(path, semi)
+        edge = int(0.002 * SR)
+        x[-edge:] *= ramp(edge, False)[:, None]
+        x[:edge] *= ramp(edge)[:, None]
+        return x[np.arange(n) % len(x)]
+
+    def worn(y, seed=47):
+        """A tape played too often: a slow warble (about 15 cents), a quicker flutter, soft saturation (as invasion_pieces)."""
+        n = len(y)
+        tt = np.arange(n, dtype=np.float64)
+        rng = np.random.default_rng(seed)
+        slow = 0.0055 * SR * (1 + np.sin(2 * np.pi * 0.23 * tt / SR + rng.uniform(0, 6)))
+        flut = 0.0002 * SR * (1 + np.sin(2 * np.pi * 4.1 * tt / SR))
+        src = np.clip(tt - slow - flut, 0, n - 1)
+        z = np.stack([np.interp(src, tt, y[:, c]) for c in (0, 1)], axis=1)
+        k = 2.4 / (np.abs(z).max() + 1e-9)
+        return np.tanh(z * k) / k
+
+    made = []
+
+    # (1) "Lyttepost" (night): out at the dish at night, wondering. A sharp minor, free time, 2:44. The Pendulum ground (named
+    # A sharp minor, measured on A: one up by tape) 0-164,
+    # opening and closing / ABYSS' D sharp drone five semitones down (A sharp) 6-160 / the planet far 14-150 / the old SciFi
+    # bed on A sharp far 40-130 / the Retrowave pad one up (A sharp minor) deep in the room 58-140 / the sub 20-150 /
+    # Apollo 12 at 0:46 and Aurora 7 at 1:58, far
+    b = Bed(164, 's47_amb_lyttepost')
+    b.add(sci + 'Infinite_Pendulum_A#m.wav', -25, [(0, 164, 10, 16)], semi=1, lp=(500, 1800), move=[(0, .2), (60, .7), (110, .4), (164, .15)], sway=(1.3, 51, 0))
+    b.add(opad + 'D#_Obsidian_21_8bars.wav', -26, [(6, 160, 14, 18)], semi=-5, lp=900, sway=(1.8, 43, .3))
+    b.add(planet + '07.wav', -31, [(14, 150, 14, 18)], lp=1300, far=.6)
+    b.add(sci + 'Retro_SCI_FI_A#m.wav', -31, [(40, 130, 16, 18)], lp=1200, far=.55)
+    b.add(rpad + 'Distant_Amin.wav', -31, [(58, 140, 18, 18)], semi=1, xf=PAD, lp=1300, far=.7)
+    b.add(obas + 'D#_Void_08_4bars.wav', -30, [(20, 150, 14, 18)], semi=-5, xf=PAD, lp=110)
+    radio(b, os.path.join(nasa, 'apollo12-all-weather.wav'), 46, 16)
+    radio(b, os.path.join(nasa, 'mercury7-fireflies.wav'), 118, 17)
+    made.append((night_highway(b, .0008, [], ceiling=-1.0)[0], 'night', 'free time', 'A# minor'))
+
+    # (2) "Banen over oss" (night): the orbit over us. F minor, free time, 2:52. The Blind Orbit ground 0-172 / ABYSS' F sharp
+    # drone one down 8-166 / the planet 0-172 far / the Retrowave arpeggio (Lunar, F minor, 100 BPM) closed to 1100 Hz and
+    # nearly all room 50-124 / an ABYSS shadow far 96-160 / Mercury 6 at 0:34, a radio check from the Shooter set five
+    # semitones down and murmured at 1:28, Apollo 12's long one at 2:12
+    b = Bed(172, 's47_amb_banen_over_oss')
+    b.add(sci + 'Blind_Orbit_Fm.wav', -25, [(0, 172, 10, 16)], lp=(500, 1700), move=[(0, .25), (70, .7), (130, .35), (172, .15)], sway=(1.2, 47, .2))
+    b.add(opad + 'F#_Obsidian_24_8bars.wav', -26, [(8, 166, 14, 18)], semi=-1, lp=900, sway=(1.5, 59, 0))
+    b.add(planet + '22.wav', -31, [(0, 172, 12, 18)], lp=1200, far=.55)
+    b.add(rarp + 'Lunar_Fm.wav', -31, [(50, 124, 16, 16)], lock=True, lp=(600, 1100), move=[(50, 0), (90, 1), (124, .3)], far=.75)
+    b.add(ofx + 'F#_Shadow_08_4bars.wav', -35, [(96, 160, 14, 16)], semi=-1, xf=PAD, lp=1100, far=.8)
+    radio(b, os.path.join(nasa, 'mercury6-zero-g.wav'), 34, 16)
+    radio(b, shooter + 'Radio_check_over.wav', 88, 19, far=.8, semi=-5, band=(450, 1500))
+    radio(b, os.path.join(nasa, 'apollo12-cardiac-sim.wav'), 132, 17)
+    made.append((night_highway(b, .0008, [], ceiling=-1.0)[0], 'night', 'free time', 'F minor'))
+
+    # (3) "Noe i lufta" (eerie): something in the air. C minor, free time, 2:30. Two horror beds 0-150 and 30-140 / the
+    # Crimson Dust ground 0-150 / the LV songstarter an octave down by tape (160 to 80 BPM, C minor) through a wall, its 808 a
+    # heartbeat two rooms off, 52-108 / C minor braams far off at 0:38 and 1:52, an impact further at 1:12 / the techno clang far
+    b = Bed(150, 's47_amb_noe_i_lufta')
+    b.add(hor + '05.wav', -27, [(0, 150, 8, 14)], lp=1000)
+    b.add(hor + '12.wav', -31, [(30, 140, 14, 16)], lp=800, far=.5)
+    b.add(sci + 'Crimson_Dust_Cm.wav', -26, [(0, 150, 8, 16)], lp=(450, 1400), move=[(0, .2), (60, .6), (110, .8), (150, .2)])
+    b.add(phonk + '160_Songstarter_LV_Cm.wav', -31, [(52, 108, 10, 12)], semi=-12, lock=True, lp=(180, 520), move=[(52, 0), (80, 1), (108, .4)], far=.6)
+    hit(b, braam(3, 'Cm'), 38, -27, 1100, far=.8)
+    hit(b, braam(7, 'Cm'), 112, -27, 1000, far=.8)
+    hit(b, impact(11), 72, -31, 600, far=.75)
+    hit(b, tfx + 'Electronic_Clang_C.wav', 90, -36, 1400, far=.85)
+    made.append((night_highway(b, .0009, [], ceiling=-1.0)[0], 'eerie', 'free time', 'C minor'))
+
+    # (4) "Kaldt signal" (eerie): colder. B minor, free time, 2:40. The Lost Ship ground 0-160 / ABYSS' G sharp minor pad three
+    # up (B minor) 10-150 / horror beds 0-160 and 60-150 far / B minor braams at 0:30, 1:20 and 2:05, nearer than (3) / one
+    # screamer seven semitones down, far, at 1:46 / the warp riser four down into the last braam / a deep impact under the first
+    b = Bed(160, 's47_amb_kaldt_signal')
+    b.add(sci + 'Lost_Ship_Bm.wav', -25, [(0, 160, 8, 16)], lp=(500, 1600), move=[(0, .3), (80, .8), (160, .2)], sway=(1.2, 41, 0))
+    b.add(opad + 'G#m_Obsidian_33_8bars.wav', -27, [(10, 150, 14, 16)], semi=3, xf=PAD, lp=1000)
+    b.add(hor + '17.wav', -30, [(0, 160, 6, 14)], lp=900, far=.4)
+    b.add(hor + '28.wav', -32, [(60, 150, 16, 16)], lp=700, far=.6)
+    for at, k in ((30, 2), (80, 6), (125, 10)):
+        hit(b, braam(k, 'Bm'), at, -25, 1500, far=.55)
+    hit(b, impact(3), 30, -28, 600, far=.5)
+    hit(b, scream(14), 106, -33, 1300, far=.9, semi=-7)
+    hit(b, tfx + 'Riser_Warp_D#.wav', 117, -34, 1500, far=.7, semi=-4)
+    made.append((night_highway(b, .0009, [], ceiling=-1.0)[0], 'eerie', 'free time', 'B minor'))
+
+    # (5) "Pust i mørket" (sneak): breathing in the dark. D sharp minor (the sneak pool's key), free time, 2:20. Low, without
+    # pulse or radio, thin in 1-4 kHz for the steps and the breath: ABYSS' sub swelling as a breath every 6.5 s 0-140 / the
+    # drone, its own slower breath 0-140 / a horror bed closed to 500 Hz 0-140 / the planet's darkest closed to 600 Hz 20-130 /
+    # a second horror bed far and closed 50-120
+    b = Bed(140, 's47_amb_pust_i_morket')
+    b.add(obas + 'D#_Void_08_4bars.wav', -27, [(0, 140, 4, 14)], xf=PAD, lp=120, sway=(4.0, 6.5, 0))
+    b.add(opad + 'D#_Obsidian_21_8bars.wav', -28, [(0, 140, 6, 14)], lp=500, sway=(2.5, 11, .4))
+    b.add(hor + '26.wav', -29, [(0, 140, 6, 14)], lp=500)
+    b.add(planet + '01.wav', -31, [(20, 130, 14, 16)], lp=600, far=.4)
+    b.add(hor + '09.wav', -34, [(50, 120, 16, 16)], lp=700, far=.7)
+    made.append((night_highway(b, .0008, [], ceiling=-1.0)[0], 'sneak', 'free time', 'D# minor'))
+
+    # (6) "Gammel kassett" (anywhere): an old cassette. F minor (its relative A flat), 80 BPM, 2:36. The Lofi "Blackcurrant"
+    # melody (80 BPM, A flat) worn, closed to 1400 Hz and half in the room 10-140 / the same backwards, further, 70-130 / the
+    # Wild Hole ground (F minor) 0-156 / ABYSS' F sharp drone one down 6-150 / the Retrowave pad five up (F minor) far 30-120 /
+    # the planet far 0-156
+    b = Bed(156, 's47_amb_gammel_kassett')
+    b.add(sci + 'Wild_Hole_Fm.wav', -26, [(0, 156, 8, 16)], lp=(500, 1400), move=[(0, .3), (60, .8), (120, .5), (156, .2)])
+    b.add(opad + 'F#_Obsidian_26_8bars.wav', -27, [(6, 150, 12, 16)], semi=-1, lp=900)
+    b.add(rpad + 'Horizon_Cmin.wav', -31, [(30, 120, 16, 16)], semi=5, xf=PAD, lp=1200, far=.6)
+    b.add(planet + '18.wav', -32, [(0, 156, 12, 16)], lp=1100, far=.6)
+    path = lofi + '80_Synth_Melody_Blackcurrant_Ab.wav'
+    mel = worn(tiled(path, 0, b.n))
+    put(b, mel[int(10 * SR):], os.path.relpath(path, bundle) + ' (worn)', -28, 10, 140, fin=8, fout=12, lp=1400, far=.5)
+    put(b, mel[int(12 * SR):int(72 * SR)][::-1].copy(), os.path.relpath(path, bundle) + ' (worn, backwards)', -34, 70, 130, fin=12, fout=14, lp=1000, far=.85)
+    made.append((night_highway(b, .0016, [], ceiling=-1.0)[0], 'anywhere', '80 BPM', 'F minor'))
+
+    # (7) "Radiofyr" (drive): a radio beacon by the road. C minor, 100 BPM (the Retrowave kit), 64 bars = 2:34. The Atlas
+    # ground 0-64 / the pulse bass 4-60, opening / the Cyber arpeggio 8-28 and 36-58, half closed / the Lunar pad 16-48 /
+    # a soft kick 20-28 and 40-56 / the buried snare far 44-56 / a break of ground and pad 28-36, Aurora 7's radio in it, far
+    bar = 2.4
+    B = lambda *bars: tuple(round(v * bar, 3) for v in bars)
+    b = Bed(64 * bar, 's47_amb_radiofyr')
+    b.add(sci + 'Atlas_Cm.wav', -26, [B(0, 64, 3, 6)], lp=(600, 1800), move=[(0, .2), (B(32)[0], .7), (B(64)[0], .3)])
+    b.add(os.path.join(rw, 'Bass Loops', 'FL_SKY_100_Bass_Synth_Pulse_Cm_Bas.wav'), -27, [B(4, 60, 4, 4)], lock=True, lp=(160, 700),
+          move=[(B(4)[0], 0), (B(20)[0], .5), (B(44)[0], 1), (B(60)[0], .4)])
+    b.add(rarp + 'Cyber_Cm.wav', -29, [B(8, 28, 3, 2), B(36, 58, 2, 4)], lock=True, lp=(700, 2400),
+          move=[(0, 0), (B(24)[0], .6), (B(36)[0], .4), (B(50)[0], 1), (B(58)[0], .5)], far=.3)
+    b.add(rpad + 'Lunar_Cmin.wav', -28, [B(16, 48, 4, 4)], xf=PAD, lp=2000, far=.3)
+    b.add(os.path.join(rw, 'Drum Loops', 'Kicks', 'FL_SKY_100_Drum_Kick_Electronic.wav'), -31, [B(20, 28, 1, .5), B(40, 56, .5, 2)], lock=True, lp=170)
+    b.add(os.path.join(rw, 'Drum Loops', 'Snares', 'FL_SKY_100_Drum_Snare_Burried.wav'), -35, [B(44, 56, 1, 2)], lock=True, lp=2000, far=.5)
+    radio(b, os.path.join(nasa, 'mercury7-fireflies.wav'), B(30)[0], 16)
+    made.append((night_highway(b, .0007, [], ceiling=-1.0)[0], 'drive', '100 BPM', 'C minor'))
+
+    for piece, clip, at, secs, lu in voices:
+        print('S47 music: AMBIENT2 radio %-26s %-34s at %5.1f s (%.1f s): %.1f LU under the bed' % (piece, clip, at, secs, lu))
+    print('S47 music: AMBIENT2 hiss: 4-12 kHz under the whole (dB): whole file / worst 5 s / the quietest 5 s (level, its 4-12 kHz)')
+    for staged, pool, tempo, key in made:
+        h = retro_hiss(staged, [], np)
+        lufs, peak, secs = loudness(staged)
+        print('S47 music:   %-24s %-9s %-10s %-9s %5.1f s %6.1f LUFS %5.1f dBTP  hiss %5.1f / %5.1f  quiet %6.1f dBFS at %5.1f s, 4-12 kHz %6.1f dBFS' % (
+            os.path.basename(staged)[:-4], pool, tempo, key, secs, lufs, peak, h['whole'], h['outside'], h['quiet_level'], h['quiet_at'], h['quiet_band']))
+        if listen:
+            retro_listen(staged, os.path.join(listen, os.path.basename(staged)[:-4] + '.mp3'), 0.0, secs, np)
+
+
 _COSMIC = {}
 # MUSIC-DEHISS (Tom, 15 November 2026: "en høy brusing på låtene ... er det ren støy?"). The hiss was Cosmic Ambient under the
 # listening copies, not the mixes: it is filtered noise through one-pole filters, so its top is white (4-12 kHz 13.7 dB under
@@ -1614,7 +1849,7 @@ def listening_copy(staged, dst, start, secs, wide_amount, np, cosmic_lu=-14.0, c
 
 def main():
     ap = argparse.ArgumentParser(description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter)
-    ap.add_argument('what', choices=('free', 'own', 'mixes', 'quiet', 'stems', 'all', 'index', 'highway', 'highway2', 'sneak', 'retro', 'invasion'))
+    ap.add_argument('what', choices=('free', 'own', 'mixes', 'quiet', 'stems', 'all', 'index', 'highway', 'highway2', 'sneak', 'retro', 'invasion', 'ambient2'))
     ap.add_argument('--content', default=os.path.join(PROJECT, 'Content'))
     ap.add_argument('--inbox', default=INBOX)
     ap.add_argument('--own', default=OWN)
@@ -1649,6 +1884,9 @@ def main():
     if args.what == 'invasion':
         # (the six INVASION pieces only; plain listening copies of the whole pieces: --previews is where they go)
         mixes(media, args.bundle, None, first=False, quiet=False, invasion=True, listen=args.previews)
+    if args.what == 'ambient2':
+        # (the seven AMBIENT2 pieces only; plain listening copies of the whole pieces: --previews is where they go)
+        mixes(media, args.bundle, None, first=False, quiet=False, ambient2=True, listen=args.previews)
     if args.what == 'stems' and (args.adpcm or args.adpcm_check):
         # (the ADPCM set is made from the staged PCM set: nothing is rendered again, media.json is not touched)
         sys.path.insert(0, HERE)

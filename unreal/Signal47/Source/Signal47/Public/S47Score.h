@@ -33,6 +33,7 @@ namespace S47Score
 	inline const TCHAR* const SneakCue = TEXT("sneak");
 	inline const TCHAR* const SneakStill = TEXT("stilleBakLaven");  // holding one's breath
 	inline const TCHAR* const SneakNear = TEXT("noeVedVindmolla");  // something is near: picked while something is heard
+	inline const TCHAR* const SneakBreath = TEXT("ambPustIMorket"); // AMBIENT2-20261116: breathing in the dark, in turn with SneakStill
 	// INVASION-MUSIC-20261116 (Tom 16 Nov: «lage skremmende ambient-musikk til INVASION»): INVASION's own pool, apart from CUES (no
 	// place of the night asks for it; only FS47InvasionStage plays it, through Own). Its cues, each with its own piece first (optional,
 	// staged by Tools/music/build_music.py invasion, D sharp minor) and pieces in Git after it. A cue's TRACKS piece plays as
