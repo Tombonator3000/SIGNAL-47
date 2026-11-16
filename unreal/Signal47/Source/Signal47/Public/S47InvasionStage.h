@@ -19,7 +19,8 @@ class UStaticMeshComponent;
 //   the craft    between the waves it comes down over the arena: the saucer (TripoFleet, when this build has it), its rim lights,
 //                a beam of light straight down that throws shadows, and NS_S47_Ufo (beam, ring, sparks); in the fight it stands
 //                high and far, its lights on
-//   the score    still before a wave, a blow as it begins, then a piece that builds with the wave (FS47Score::Own and InvasionDuck)
+//   the score    INVASION's own pool (S47Score::INVASION): the still bed between the waves, held back in the banner's last second
+//                and a half; each wave's piece begins with its blow; harder from wave 4, the heaviest for the boss; a cold way out
 // Without an asset each part has its stand-in (lights alone, the weather's own), never nothing.
 class SIGNAL47_API FS47InvasionStage
 {
@@ -39,8 +40,11 @@ public:
  static uint8 DevWeatherOf(S47DevWaves::EWeather W);
  // How loud the score stands during the banner (Left of BannerSeconds) and the fight (Progress 0..1): still before, then building.
  static double ScoreLevel(S47DevWaves::EPhase Phase, double BannerLeft, double Progress);
- // The piece for a wave's music (0 the first .. 4 the hardest), in order of choice: the first one that can play is played.
- static const TArray<FString>& PiecesFor(int32 Music);
+ // INVASION-MUSIC-20261116: the INVASION cue (S47Score::INVASION) for a moment of the round: between the waves (the banner),
+ // waves 1-3, wave 4 and on, the boss wave (S47DevWaves::WaveDef(W).bBoss), and after going down; empty when it is off.
+ static FString CueFor(S47DevWaves::EPhase Phase, int32 Wave);
+ // How long the score crosses into a cue: the waves and the taken begin with their own blow, at once; the bed between comes in.
+ static double CueFade(const FString& Cue);
  // How far the craft is down over the arena (1) or up and away (0) at a moment of the banner, and in the fight.
  static double CraftDown(S47DevWaves::EPhase Phase, double BannerLeft);
  static bool SelfTest(TArray<FString>& Lines);
@@ -48,7 +52,8 @@ public:
 private:
  US47Main* M = nullptr;
  FVector Arena = FVector::ZeroVector;
- int32 WaveNow = 0, MusicNow = -1;
+ int32 WaveNow = 0;
+ FString CueNow;
  bool bBegun = false, bOwned = false;
  double Age = 0, NextBolt = 4, CraftK = 0, Spin = 0, Flash = 0;
  S47DevWaves::EWeather WeatherNow = S47DevWaves::EWeather::Num;
