@@ -59,6 +59,10 @@ namespace S47StrangeLook
   double DroneReachM;   // the low drone heard within this
   double DroneGain;     // and this loud at its loudest
   double ReactM;        // the world answers once when the nearest light comes within this
+  // MISSION-LIGHT-20261116: what an owner's own tune (FS47StrangeLights::Build's Own) may set; the kinds keep these.
+  double CoreGlow = 1;  // on the core's brightness
+  double HazeGlow = .045; // the air-glow's brightness at full show
+  double DriftM = -1;   // the point light's wander (Wander); below zero: the kind's (Low 1.5 m, the rest .3 m)
  };
  SIGNAL47_API const FTune& Tune(ES47StrangeKind Kind);
  SIGNAL47_API const TCHAR* Name(ES47StrangeKind Kind);
@@ -95,7 +99,9 @@ public:
  };
  ~FS47StrangeLights();
  // Behind the loading screen. False with -S47FxOff or without NS_S47_Orb: then the owner keeps drawing its meshes.
- bool Build(AS47Web* W, int32 Count, ES47StrangeKind Kind, const TCHAR* Name);
+ // Own: the owner's look in place of the kind's (a light close in a building, not over a town); the sound keeps the kind's.
+ bool Build(AS47Web* W, int32 Count, ES47StrangeKind Kind, const TCHAR* Name, const S47StrangeLook::FTune* Own = nullptr);
+ const S47StrangeLook::FTune& Tuned() const { return Own.IsSet() ? Own.GetValue() : S47StrangeLook::Tune(Type); }
  bool Ready() const { return bReady; }
  int32 Num() const { return Slots.Num(); }
  // Every frame while shown. EyeUE and ForwardUE: the camera. Slots beyond the pool are ignored; missing ones are off.
@@ -119,6 +125,7 @@ private:
  TArray<bool> Shadowed;
  TWeakObjectPtr<AS47Web> Web;
  ES47StrangeKind Type = ES47StrangeKind::Low;
+ TOptional<S47StrangeLook::FTune> Own;
  double ShadowPickIn = 0;
  bool bReady = false;
 };

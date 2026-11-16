@@ -142,12 +142,13 @@ FS47StrangeLights::~FS47StrangeLights()
  }
 }
 
-bool FS47StrangeLights::Build(AS47Web* W, int32 Count, ES47StrangeKind InKind, const TCHAR* Name)
+bool FS47StrangeLights::Build(AS47Web* W, int32 Count, ES47StrangeKind InKind, const TCHAR* Name, const S47StrangeLook::FTune* InOwn)
 {
  if (bReady) return true;
  if (!S47StrangeLocal::CanTouch(W) || Count <= 0) return false;
  Web = W; Type = InKind;
- const S47StrangeLook::FTune& T = S47StrangeLook::Tune(InKind);
+ if (InOwn) Own = *InOwn; else Own.Reset();
+ const S47StrangeLook::FTune& T = Tuned();
  USceneComponent* Root = W->GetRootComponent();
  Slots.SetNum(Count); Shadowed.Init(false, Count);
  int32 Made = 0;
@@ -183,7 +184,7 @@ void FS47StrangeLights::Frame(const TArray<FSlot>& In, const FVector& EyeUE, con
 {
  if (!bReady || !S47StrangeLocal::CanTouch(Web.Get())) return;
  using namespace S47StrangeLook;
- const FTune& T = Tune(Type);
+ const FTune& T = Tuned();
  const int32 MaxLit = bLowFx ? FMath::Max(1, T.MaxLights / 2) : T.MaxLights;
  const int32 Budget = bLowFx ? FMath::Min(1, T.ShadowBudget) : T.ShadowBudget;
  TArray<double> Dists; Dists.Init(TNumericLimits<double>::Max(), Slots.Num());
@@ -213,7 +214,7 @@ void FS47StrangeLights::Frame(const TArray<FSlot>& In, const FVector& EyeUE, con
     C->SetWorldLocation(AtUE);
     C->SetVariableLinearColor(TEXT("User.OrbColor"), Color);
     C->SetVariableFloat(TEXT("User.Size"), float(FMath::Min(S47StrangeLocal::MaxSizeCm, T.CoreCm * S.Size * Grow * (.9 + .1 * Breath))));
-    C->SetVariableFloat(TEXT("User.Brightness"), float(Glow));
+    C->SetVariableFloat(TEXT("User.Brightness"), float(T.CoreGlow * Glow));
     C->SetVariableFloat(TEXT("User.Phase"), float(S.Seed * 1.7)); // the system's own breath held still: this one breathes for it
    }
    if (UNiagaraComponent* C = R.Haze.Get())
@@ -225,7 +226,7 @@ void FS47StrangeLights::Frame(const TArray<FSlot>& In, const FVector& EyeUE, con
      C->SetWorldLocation(AtUE);
      C->SetVariableLinearColor(TEXT("User.OrbColor"), Color);
      C->SetVariableFloat(TEXT("User.Size"), float(FMath::Min(S47StrangeLocal::MaxSizeCm, T.CoreCm * S.Size * 3.2 * Grow)));
-     C->SetVariableFloat(TEXT("User.Brightness"), float(.045 * Glow));
+     C->SetVariableFloat(TEXT("User.Brightness"), float(T.HazeGlow * Glow));
     }
    }
   }
@@ -258,7 +259,7 @@ void FS47StrangeLights::Frame(const TArray<FSlot>& In, const FVector& EyeUE, con
   const FSlot& S = In[I];
   const double Breath = bCalm ? 1. : Pulse(Time, S.Seed), Flick = bCalm ? 1. : Flicker(Time, S.Seed);
   const double Glow = LeaveGlow(S.Show) * Breath * Flick * FMath::Max(0.0, S.Boost);
-  const double Drift = Type == ES47StrangeKind::Low ? 1.5 : .3;
+  const double Drift = T.DriftM >= 0 ? T.DriftM : Type == ES47StrangeKind::Low ? 1.5 : .3;
   L->SetWorldLocation(S47Three::ToUE(S.At + Wander(Time, S.Seed, Drift)));
   L->SetLightColor(S.Color.IsSet() ? S.Color.GetValue() : Tint(S.Seed, Time));
   L->SetIntensity(float(T.Candela * Glow));

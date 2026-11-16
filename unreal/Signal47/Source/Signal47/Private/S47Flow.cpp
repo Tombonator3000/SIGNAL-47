@@ -980,6 +980,8 @@ void US47Flow::StartGame(const FStart& O)
  { M->UI->Toast(TEXT("This Freeform save version cannot be opened safely."),5); return; }
  if (M->Freeform) M->Freeform->Stop();
  if (M->RoomLights) M->RoomLights->Stop();
+ // MISSION-LIGHT-20261116: lines still queued from before a load (Alderete's «You leave the barn behind») do not show in the game loaded.
+ if (M->UI) M->UI->ClearToasts();
  Journal.Load(S47J::Obj(O.State,TEXT("journal")));
  if(M->UI)M->UI->NbTab=TEXT("tasks");
  M->SessionMode = bFreeform ? ES47SessionMode::Freeform : ES47SessionMode::Story;
