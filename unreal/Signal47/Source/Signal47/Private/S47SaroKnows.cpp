@@ -180,8 +180,8 @@ void FS47SaroKnows::Step(double Dt)
  if(!bLive||!M||!M->Freeform)return;
  // After a Continue: every thread met is in the notebook (a page with the same id is replaced, never doubled).
  if(!bSynced&&M->Story){bSynced=true;for(int32 I=0;I<NClue;++I)if(Met(S,EClue(I)))Note(EClue(I));if(MetCount(S)>0)NoteCount(Today());
-  if(S.GateMet>0)NoteExtra(TEXT("saro-thread-gate"),TEXT("Loose thread: left in the box"),GateThread());
-  if(S.MineDay>0)NoteExtra(TEXT("saro-thread-mine"),TEXT("Loose thread: pencil on the boards"),MineThread(BackBearing()));}
+  if(S.GateMet>0)NoteExtra(TEXT("saro-thread-gate"),TEXT("Found: left in the box"),GateThread());
+  if(S.MineDay>0)NoteExtra(TEXT("saro-thread-mine"),TEXT("Found: pencil on the boards"),MineThread(BackBearing()));}
  Look-=Dt;if(Look>0)return;Look=2;
  FIn In;if(!Gather(In))return;
  auto& F=*M->Freeform;
@@ -200,7 +200,7 @@ void FS47SaroKnows::Step(double Dt)
  }
  if(S.GateDay>0&&S.GateMet<=0&&OutOfBox(GatePiece))
  {
-  S.GateMet=In.Day;NoteExtra(TEXT("saro-thread-gate"),TEXT("Loose thread: left in the box"),GateThread());
+  S.GateMet=In.Day;NoteExtra(TEXT("saro-thread-gate"),TEXT("Found: left in the box"),GateThread());
   UE_LOG(LogS47SaroKnows,Display,TEXT("S47: saro knows: the envelope from the gate taken out, day %d"),In.Day);M->RequestAutosave();
  }
  // LOOP-R5A-20261117: the plotted bearing taken out to the mine: the pencil on the boards, once
@@ -210,7 +210,7 @@ void FS47SaroKnows::Step(double Dt)
   const double Back=BackBearing();
   FS47Doc D;D.Id=TEXT("saro-mine-boards");D.Title=TEXT("Pencil on a board at the Esperanza mine");D.Kind=TEXT("hand");D.Page=MineText(Back);D.Transcript=D.Page;
   if(M->Story)M->Story->AddDoc(D);
-  NoteExtra(TEXT("saro-thread-mine"),TEXT("Loose thread: pencil on the boards"),MineThread(Back));
+  NoteExtra(TEXT("saro-thread-mine"),TEXT("Found: pencil on the boards"),MineThread(Back));
   if(M->UI)M->UI->Document(D);
   F.RecordEvidence(TEXT("saro-mine-boards"),MineThread(Back));
   UE_LOG(LogS47SaroKnows,Display,TEXT("S47: saro knows: the pencil on the boards at the mine, day %d (back bearing %03.0f)"),In.Day,Back);
@@ -495,7 +495,7 @@ FString FS47SaroKnows::CallText(bool bNight,bool bAgain)
 FString FS47SaroKnows::FolderText(double Az)
 {
  const FString Last=Az<0||!FMath::IsFinite(Az)?FString(TEXT("04/13  (the whole entry is blacked out)\n\n"))
-  :FString::Printf(TEXT("04/13  XXXXXXXXXXXXXXX BEARING %03.0f XXXXXXXXXXXXXXXXXXXXXXXXXXX\n(Held to the lamp, the marker is thinner where the keys struck hardest. One figure reads through. Nothing else does.)\n\n"),FS47Places::Whole(Az));
+  :FString::Printf(TEXT("04/13  XXXXXXXXXXXXXXX BEARING %03.0f XXXXXXXXXXXXXXXXXXXXXXXXXXX\n(Held to the lamp, the marker is thinner where the keys struck hardest. One figure reads through. Nothing else does.)\nStamped across the margin: PLOT FROM STN\n\n"),FS47Places::Whole(Az));
  return FString(TEXT("NIGHT FILE / SARO / APRIL 1 TO 13, 1986\nCOPY 2 OF 2.  DISTRIBUTION: DISTRICT (1), ROUTING 7 (2)\n\n"))
   +TEXT("OPERATOR: XXXXXXXXXXXX\n\n")
   +TEXT("04/03  XXXXXXXXXXXXXXXXXX bearing XXX XXXXXXXXXXXX no further action.\n")
@@ -541,15 +541,15 @@ FString FS47SaroKnows::GateText(const FString& Date)
 }
 FString FS47SaroKnows::MineText(double BackAz)
 {
- return FString::Printf(TEXT("On the top board of the stack by the adit, in pencil, in the hand of the survey tags:\n\n4-12  MOUTH TO SARO %03.0f\nNEEDLE 20 OFF STANDING BACK. 5 OFF AT THE MOUTH.\nBACKWARDS FOR ORE.\n\nThe cold air comes past your knees, steady as a fan. Your own needle swings toward the adit and settles there."),FS47Places::Whole(BackAz));
+ return FString::Printf(TEXT("On the top board of the stack by the adit, in pencil, in the hand of the survey tags:\n\n4-12  NEEDLE 5 OFF AT THE MOUTH, 20 OFF STANDING BACK. ORE WOULD PULL MORE.\nBACK-BEARING TO STN %03.0f\n\nThe cold air comes past your knees, steady as a fan. Your own needle swings toward the adit and settles there."),FS47Places::Whole(BackAz));
 }
 FString FS47SaroKnows::MineThread(double BackAz)
 {
- return FString::Printf(TEXT("Esperanza mine, on the bearing from the station. Pencil on the top board of the stack, in the hand of the survey tags: April 12, from the mouth to SARO %03.0f. The needle off less at the mouth than standing back. Cold air out of the adit, steady."),FS47Places::Whole(BackAz));
+ return FString::Printf(TEXT("Esperanza mine, on the bearing from the station. Pencil on the top board of the stack, in the hand of the survey tags: April 12, back-bearing to the station %03.0f. The needle off less at the mouth than standing back, less than ore would pull. Cold air out of the adit, steady."),FS47Places::Whole(BackAz));
 }
 FString FS47SaroKnows::MineReportLine(double BackAz)
 {
- return FString::Printf(TEXT("On the stacked boards, in pencil: a bearing from the mouth to SARO, %03.0f, dated April 12.\n"),FS47Places::Whole(BackAz));
+ return FString::Printf(TEXT("On the stacked boards, in pencil: a back-bearing from the mouth to the station, %03.0f, dated April 12.\n"),FS47Places::Whole(BackAz));
 }
 bool FS47SaroKnows::SpreadOk(const TArray<int32>& Days,int32 From,int32 To,int32 MaxQuiet)
 {
@@ -559,11 +559,11 @@ bool FS47SaroKnows::SpreadOk(const TArray<int32>& Days,int32 From,int32 To,int32
 }
 FString FS47SaroKnows::AheadText(const FString& Date,const FString& Kind)
 {
- // LOOP-R5A-20261117 (paper test: the words must be the player's own): what the night's finding said, as the night log has it
+ // LOOP-R5A-20261117 (paper test: the words must be the player's own): what the night's finding said, as the night file has it
  const auto Is=[&Kind](const TCHAR* P){return Kind.StartsWith(P,ESearchCase::CaseSensitive);};
  const TCHAR* What=Is(TEXT("landing_seen_d"))||Is(TEXT("lights_trace_landing_d"))?TEXT("THE LIGHTS THAT CAME DOWN ON THE FLAT"):Is(TEXT("road_tracks_d"))?TEXT("THE PRINTS ON THE HIGHWAY SHOULDER")
   :Is(TEXT("horizon_figure_d"))?TEXT("THE FIGURE ON THE RISE"):Is(TEXT("figure_near_d"))?TEXT("THE STEPS IN THE GRAVEL"):TEXT("YOUR OBSERVATION");
- return FString::Printf(TEXT("TO   SARO NIGHT DESK\nFM   DISTRICT OFFICE / DR. WARD\n\nRE %s, THE NIGHT OF %s.\nNOTED HERE ALREADY. NO NEED TO TELEX IT SEPARATELY.\nKEEP IT IN THE NIGHT LOG AS WRITTEN. NOTHING FURTHER.\n\nWARD"),What,*Date);
+ return FString::Printf(TEXT("TO   SARO NIGHT DESK\nFM   DISTRICT OFFICE / DR. WARD\n\nRE %s, THE NIGHT OF %s.\nNOTED HERE ALREADY. NO NEED TO TELEX IT SEPARATELY.\nKEEP IT IN THE NIGHT FILE AS WRITTEN. NOTHING FURTHER.\n\nWARD"),What,*Date);
 }
 FString FS47SaroKnows::CheckText()
 {
@@ -593,7 +593,7 @@ FString FS47SaroKnows::ThreadText(EClue C,bool bNight)
   case EClue::Meridian:return TEXT("Telex copy line: MERIDIAN / ROUTING 7. Not from Ward. A copy of my night file kept there, the original to District as usual. Not to be addressed through District.");
   case EClue::Contract:return TEXT("Carbon of a services agreement, in the post, no sender. Contractor: MERIDIAN SYSTEMS GROUP, no address. Access to our records, tapes and originals at any hour, without notice to me. Schedule B: CANDLEWOOD. On the back: OFFICE 505 835-2260, crossed through in pen.");
   case EClue::Number:return NumberThread(bNight?1:0,0);
-  case EClue::WardAhead:return TEXT("Telex from Ward's office about a night I have not sent her. Not on a night log, not in a report. \"Noted here already.\"");
+  case EClue::WardAhead:return TEXT("Telex from Ward's office about a night I have not sent her. Not in a night file, not in a report. \"Noted here already.\"");
   case EClue::Redacted:return TEXT("April's night file in records, copy 2. Copy 2 goes to ROUTING 7. The operator's name blacked out. CANDLEWOOD on the 7th. Originals collected on the 15th, signed for by somebody blacked out too.");
   case EClue::NoCar:return TEXT("A car at the gate in the middle of the night, lights off, engine running. No plate that I could see. Gone down the service road, still dark. A soft thud by the road after it.");
   case EClue::Payment:return TEXT("Cashier's check No. 0002, Loma Trust Company, forty dollars to the night operator. Remitter: Account 7 (Routing). Memo: services, night file. Clipped slip: No. 0001 to this payee, dated April 11, never presented, voided.");
@@ -736,17 +736,19 @@ bool FS47SaroKnows::SelfTest(TArray<FString>& Lines)
   FState Old=A;Old.BearingDay=0;Old.BearingSeen=0;const S47J::FObj OldO=SaveState(Old);
   Check(bBefore&&bDue&&bNone&&bWrong&&bRight&&bPlotOnce,TEXT("LOOP-R5A: April's figure circles nothing by itself; a wrong bearing plotted circles nothing; the file's, within 5, circles once"));
   Check(B.BearingDay==9&&B.BearingSeen==9&&!PlotDue(B)&&NotYet.BearingSeen==9&&NotYet.BearingDay==0&&PlotDue(NotYet)&&OlderBack.BearingSeen==9&&!PlotDue(OlderBack)
-   &&!OldO->HasField(TEXT("bearing"))&&!OldO->HasField(TEXT("bearingSeen"))&&BearingDue(LoadState(OldO))&&PlotRow()==FString(TEXT("An unfiled bearing in the April file.")),
+   &&!OldO->HasField(TEXT("bearing"))&&!OldO->HasField(TEXT("bearingSeen"))&&BearingDue(LoadState(OldO))&&FString(PlotRow()).Contains(TEXT("TRACKING (right PC) can plot one from the station."))&&FolderText(251.).Contains(TEXT("PLOT FROM STN"))&&!FolderText().Contains(TEXT("PLOT FROM STN"))&&FString(AdBody()).Contains(TEXT("04/13")),
    TEXT("LOOP-R5A: the plot and the unplotted figure survive a Continue; a save from before with its circle counts as plotted, one with none may still read it"));
   const bool bText=FolderText().Contains(TEXT("(the whole entry is blacked out)"))&&!FolderText(251.).Contains(TEXT("whole entry"))&&FolderText(251.).Contains(TEXT("BEARING 251"))
    &&FolderText(147.).Contains(TEXT("BEARING 148"))&&FolderText(251.).Contains(TEXT("CANDLEWOOD"))&&!FolderText(251.).Contains(TEXT("mine"),ESearchCase::IgnoreCase)&&!FString(CodewordThought()).Contains(TEXT("April"))&&!FString(CodewordThought()).Contains(TEXT("blacked"));
   Check(bText,TEXT("the file never says what the bearing was of, and the code word's thought makes no link for the player"));
+  {bool bReach=true;for(int32 From=0;From<360&&bReach;From+=7)for(int32 To=0;To<360;++To)if(PlotPresses(From,To)<0||PlotPresses(From,To)>16){bReach=false;break;}
+   Check(bReach&&PlotPresses(0,359)==1&&PlotPresses(10,10)==0,TEXT("LOOP-R5A: any bearing 0-359 can be dialled exactly from any start with the 45, 5 and 1 buttons"));}
   Check(Mine&&BearingSpread<=12&&BearingLive>=86400.&&PlotTolerance<=5,TEXT("the bearing points at the Esperanza mine, a narrow circle that stays a while"));
   // LOOP-R5A-20261117: at the mine once plotted, the pencil on the boards: once, counts one known, survives a save
   FState G=B;const bool bNotAway=!MineDue(G,false);const bool bNotUnplotted=!MineDue(NotYet,true);
   const bool bFind=MineDue(G,true);G.MineDay=10;
   const FState GB=LoadState(S47J::Read(S47J::Write(SaveState(G))));
-  Check(bNotAway&&bNotUnplotted&&bFind&&!MineDue(G,true)&&GB.MineDay==10&&KnownBonus(GB)==1&&KnownBonus(B)==0&&MineText(71.).Contains(TEXT("MOUTH TO SARO 071"))&&MineReportLine(71.).Contains(TEXT("071")),
+  Check(bNotAway&&bNotUnplotted&&bFind&&!MineDue(G,true)&&GB.MineDay==10&&KnownBonus(GB)==1&&KnownBonus(B)==0&&MineText(71.).Contains(TEXT("BACK-BEARING TO STN 071"))&&MineReportLine(71.).Contains(TEXT("071")),
    TEXT("LOOP-R5A: at the mine after the plotted bearing, a find in the survey tags' hand (once, one more known, a line in the mine's report)"));
  }
  // LOOP-R5A-20261117: the number has three answers over the nights, one a night; by day only the tone; dead after the third

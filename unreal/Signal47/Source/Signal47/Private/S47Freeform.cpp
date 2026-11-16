@@ -2759,8 +2759,10 @@ void FS47FreeformSession::OpenBearingPlot()
  TArray<S47Kit::FW> Rows;
  Rows.Add(T::Small(TEXT("A bearing from the station, pencilled across the land map. Set the azimuth, then plot it.")));
  Rows.Add(T::Value(TEXT("FROM"),FString(TEXT("SARO"))));
+ Rows.Add(T::Small(FString::Printf(TEXT("WITHIN %.0f DEG IS A FIX"),FS47SaroKnows::PlotTolerance)));
  Rows.Add(T::Value(TEXT("AZ"),TAttribute<FString>::CreateLambda([this]{return SaroKnows?FString::Printf(TEXT("%03.0f°"),FS47Places::Whole(SaroKnows->Dial())):FString();}),true));
  Rows.Add(T::Columns({{1.f,T::Button(TEXT("AZ -45"),Turn(-45))},{1.f,T::Button(TEXT("AZ -5"),Turn(-5))},{1.f,T::Button(TEXT("AZ +5"),Turn(5))},{1.f,T::Button(TEXT("AZ +45"),Turn(45))}},6));
+ Rows.Add(T::Columns({{1.f,T::Button(TEXT("AZ -1"),Turn(-1))},{1.f,T::Button(TEXT("AZ +1"),Turn(1))}},6));
  Rows.Add(T::Big(FString(TEXT("PLOT THE BEARING")),[this]{if(SaroKnows&&SaroKnows->PlotBearing()&&M&&M->UI)M->UI->Close();},1));
  OpenTerminal(2,TEXT("TRACKING / PLOT A BEARING FROM STATION"),S47Kit::Col(Rows),true);
 }

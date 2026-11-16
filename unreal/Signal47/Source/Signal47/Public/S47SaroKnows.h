@@ -28,7 +28,7 @@ public:
  static const TCHAR* IdOf(EClue C);
  // What the rules go by, from the running game (Gather) or a test. Hour: 0 to 24 on the world clock. Filed: paid jobs filed.
  // LandingDay: the first day a landing was logged (0 none). UnsentDay: the first night with a landing, prints or a figure that has
- // gone to Ward neither on a night log nor in a weekly report (0 none).
+ // gone to Ward neither in a night file nor in a weekly report (0 none).
  // UnsentKind (LOOP-R5A-20261117): the finding's key of that night, so that Ward's telex names it in the player's own words.
  struct FIn{int32 Day=1,Filed=0,LandingDay=0,UnsentDay=0;double Hour=12;bool bAtSaro=false,bWardHours=false;FString UnsentKind;};
  // Fired: delivered (on the telex, in the box, the number rung, the folder opened, the car heard, the paper printed), with its day.
@@ -71,7 +71,9 @@ public:
  static bool PlotOn(FState& S,class FS47Places* Places,double Plotted,double FileAz,double X,double Z,double Clock,int32 Day);
  static constexpr const TCHAR* BearingPlace=TEXT("mine");
  static constexpr double BearingSpread=7,BearingLive=3*86400.,PlotTolerance=5;
- static const TCHAR* PlotRow(){return TEXT("An unfiled bearing in the April file.");}
+ static const TCHAR* PlotRow(){return TEXT("An unfiled bearing in the April file. TRACKING (right PC) can plot one from the station.");}
+ // The dial's buttons (45, 5, 1 either way): the presses it takes from Start to reach Target exactly (a self-test: any 0-359 from any 0-359)
+ static int32 PlotPresses(double Start,double Target){double D=FMath::Abs(FMath::FindDeltaAngleDegrees(Start,Target));int32 N=0;for(const double Step:{45.,5.,1.}){const int32 K=int32(FMath::FloorToDouble(D/Step+1e-9));N+=K;D-=K*Step;}return FMath::Abs(D)<1e-6?N:-1;}
  bool PlotOpen() const{return bLive&&PlotDue(S);}
  double Dial() const{return PlotDial;}
  void TurnDial(double By){PlotDial=FMath::Fmod(FMath::Fmod(PlotDial+By,360.)+360.,360.);}
@@ -149,7 +151,7 @@ public:
  static FString ThreadText(EClue C,bool bNight=true);
  static const TCHAR* ThreadTitle(EClue C);
  static const TCHAR* AdHead(){return TEXT("PERSONAL");}
- static const TCHAR* AdBody(){return TEXT("CANDLEWOOD. All accounts closed as of the first of the month. Nothing further to Caliche. R.7");}
+ static const TCHAR* AdBody(){return TEXT("CANDLEWOOD, ref. 04/13. All accounts closed as of the first of the month. Nothing further to Caliche. R.7");}
  static TArray<FString> AllText();
  static bool SelfTest(TArray<FString>& Lines);
 private:
