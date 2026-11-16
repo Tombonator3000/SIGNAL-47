@@ -42,6 +42,11 @@ namespace S47AlienAI
   ES47Clip Death, Hit, Attack, Watch;
  };
  inline constexpr double DarkSight=.45, LungeTimes=1.12, TouchReach=1.1, WatchKeepM=9., FreeformNearM=7.;
+ // LOOP-R4C (the horror critic, 16 November): from night BoldFrom a Freeform watcher looked at too long no longer runs. It freezes
+ // FreezeSeconds, and while the player looks away it creeps in, to BoldKeepM; it moves only while not looked at, and runs only from
+ // BoldNearM. Bends the rule «they run when they are seen» (Docs/Active/DECISIONS.md).
+ inline constexpr int32 BoldFrom=5;
+ inline constexpr double BoldKeepM=5., BoldNearM=3.5, FreezeSeconds=4., LookAwayBelow=.6;
  SIGNAL47_API const FProfile& Profile(EKind K);
  SIGNAL47_API EKind FromAlienKind(ES47AlienKind K);
  SIGNAL47_API const TCHAR* KindName(EKind K);
@@ -64,6 +69,7 @@ namespace S47AlienAI
   bool bStruck=false;       // hit this step
   bool bCover=false;        // something to stand behind towards the player (a car, a house, a rock), CoverHeading/CoverDist away
   double CoverHeading=0, CoverDist=0;
+  int32 Night=0;            // LOOP-R4C: Freeform's night (0: not known, as before)
  };
  struct FBrain
  {

@@ -1575,6 +1575,7 @@ void FS47DevWaves::StepBody(FS47DevWaveBody& B,double Dt)
  // ---- what it perceives: the player, the lamp on it, a shot, the gun down, its own kind round it, something to stand behind ----
  S47AlienAI::FSense S;
  S.Dist=Dist;S.Face=Face;
+ S.Night=bWatching&&M&&M->Freeform?FS47FreeformSession::NightOf(M->Freeform->Clock()):0; // LOOP-R4C: bold from night five (S47AlienAI::BoldFrom)
  {
   const FVector2D Ahead(-FMath::Sin(W->Yaw),-FMath::Cos(W->Yaw));
   const double Dot=Dist>.01?FVector2D::DotProduct(Ahead,(-To)/Dist):0.;
@@ -1645,7 +1646,9 @@ void FS47DevWaves::StepBody(FS47DevWaveBody& B,double Dt)
   {
    const FVector Mouth=B.At+FVector(0,HeightOf(B.Kind)*.8,0),Ear(Feet.X,Feet.Y+1.6,Feet.Z);
    if(bNotice)B.bVoiced=true;else B.bFledVoiced=true;
-   if(FreeformMay(Age,FreeVoiceAt,FVector::Dist(Mouth,Ear),FMath::FRand())&&Voices->Say(B.Kind,bNotice?EEvent::Notice:EEvent::Hit,Mouth,Ear,Age,int32(GetTypeHash(&B)),FreeformScale))
+   // LOOP-R4C: the first voice of the game comes from behind, fifteen metres off or more and out of sight (FreeformFirstMay)
+   const bool bFirstVoice=FreeVoiceAt<-1e8;
+   if(FreeformMay(Age,FreeVoiceAt,FVector::Dist(Mouth,Ear),FMath::FRand())&&(!bFirstVoice||FreeformFirstMay(FVector::Dist(Mouth,Ear),S.PlayerLook))&&Voices->Say(B.Kind,bNotice?EEvent::Notice:EEvent::Hit,Mouth,Ear,Age,int32(GetTypeHash(&B)),FreeformScale))
     FreeVoiceAt=Age;
   }
  }
