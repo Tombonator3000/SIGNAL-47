@@ -15,6 +15,7 @@
 #include "S47WebAudio.h"
 #include "S47World.h"
 #include "S47WorldLife.h"
+#include "S47StrikeField.h"
 
 DEFINE_LOG_CATEGORY_STATIC(LogS47WeatherLive, Log, All);
 
@@ -109,7 +110,7 @@ void FS47WeatherLive::Step(double Dt)
 	using namespace S47WeatherLiveLocal;
 	FS47FreeformSession* F = M ? M->Freeform.Get() : nullptr;
 	if (!bCmdChecked) { bCmdChecked = true; bCmd = FParse::Param(FCommandLine::Get(), TEXT("S47Weather")); }
-	if (!M || !F || !M->IsFreeform() || !F->Active() || M->Mode != US47Main::EMode::Play || !(F->RulesLive() || bCmd || bForceLive || DevLeft > 0))
+	if (!M || !F || !M->IsFreeform() || !F->Active() || M->Mode != US47Main::EMode::Play || !(F->RulesLive() || bCmd || bForceLive || DevLeft > 0 || FS47StrikeField::StormK() > 0))
 	{
 		if (S47Weather::Live().bOn || bHave) Stop();
 		return;
@@ -117,6 +118,7 @@ void FS47WeatherLive::Step(double Dt)
 	const double Clock = F->Clock();
 	CalDay = int32(FMath::FloorToDouble(Clock / 86400.0)) + 1;
 	S47Weather::FNow Want = S47Weather::Now(F->Seed(), CalDay, FMath::Fmod(Clock, 86400.0));
+	FS47StrikeField::AddWeather(Want); // STRIKE-FIELD-20261116: the storm over Tafoya Flat where the player is
 	if (DevLeft > 0)
 	{
 		DevLeft = FMath::Max(0.0, DevLeft - FMath::Max(0.0, Dt));

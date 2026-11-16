@@ -43,6 +43,7 @@
 #include "Materials/MaterialInstanceDynamic.h"
 #include "Misc/PackageName.h"
 #include "UObject/GarbageCollection.h"
+#include "S47StrikeField.h"
 
 // CRIT9: the key that opens the notebook at its map, as the player has it (the pad's button with a gamepad, a rebound key), never a
 // fixed one; the notebook's own key when the map has none.
@@ -678,6 +679,14 @@ void FS47Places::StepNeedle(double Dt)
  }
  if(F.FarmSite&&F.FarmSite->Armed()&&!F.FarmSite->Raked()){const FVector C=F.FarmSite->Centre();const double D=FVector2D(C.X-Foot.X,C.Z-Foot.Z).Size();if(D<Best){Best=D;Toward=C;What=TEXT("marks");}}
  if(F.Gear)for(const auto& L:F.Gear->Items()){const double D=FVector2D(L.At.X-Foot.X,L.At.Z-Foot.Z).Size();if(D<Best){Best=D;Toward=L.At;What=L.Item;}}
+ // STRIKE-FIELD-20261116: out on Tafoya Flat the needle wanders and won't settle, more in a storm, whatever is near
+ if(const double Wander=FS47StrikeField::NeedleWander();Wander>4&&(What.IsEmpty()||Best>20))
+ {
+  if(M->Audio)M->Audio->Beep(500.f+float(FMath::FRand()*600.),.05f,.04f);
+  if(M->UI)M->UI->Toast(FString::Printf(TEXT("NEEDLE / %s"),*S47StrikeField::Words()[9]),3);
+  UE_LOG(LogTemp,Display,TEXT("S47: magnetometer: Tafoya Flat, wandering %.0f degrees"),Wander);
+  return;
+ }
  if(What.IsEmpty())return;
  const int32 Strength=Best<20?3:Best<50?2:1;
  if(M->Audio)M->Audio->Beep(600.f+Strength*220.f,.07f,.05f);
