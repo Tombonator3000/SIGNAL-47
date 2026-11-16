@@ -34,6 +34,7 @@
 #include "Engine/StaticMesh.h"
 #include "Engine/World.h"
 #include "HAL/PlatformMisc.h"
+#include "Materials/Material.h"
 #include "Materials/MaterialInstanceDynamic.h"
 #include "Materials/MaterialInterface.h"
 #include "Math/RotationMatrix.h"
@@ -318,6 +319,48 @@ namespace S47SaroToiletLocal
  constexpr double WalkMps = .85, FleeMps = 3.2, AtDoorSeconds = 1.4, PassSeconds = 1.6, PeekOpenSeconds = 1.6, PeekLookSeconds = 2.0;
  constexpr int32 StripN = 10;
 
+ // ---- walking through the doorway (pure, tested) ----
+ // The restroom's walk rectangles (Annex.ts's frame): the room, the threshold (on while the leaf is open), the walls from the yard, the
+ // toilet, the basin, the open leaf (on while open).
+ void AddWalk(TArray<FS47Rect>& Zones, TArray<FS47Rect>& Cols, double TZ, double SX)
+ {
+  Zones.Add({ RoomX0, RoomX1, RoomZ0, RoomZ1, TEXT("saroToilet:room"), true });
+  Zones.Add({ 1.20, 2.90, DoorZ0 + .02, DoorZ1 - .02, TEXT("saroToilet:threshold"), false });
+  Cols.Add({ 4.30, 4.45, 4.80, 7.00, TEXT("saroToilet:eastWall"), true });
+  Cols.Add({ 2.30, 4.45, 6.85, 7.00, TEXT("saroToilet:southWall"), true });
+  Cols.Add({ 3.66, 4.30, TZ - .23, TZ + .23, TEXT("saroToilet:toilet"), true });
+  Cols.Add({ SX - .26, SX + .26, RoomZ0, RoomZ0 + .40, TEXT("saroToilet:basin"), true });
+  Cols.Add({ 2.08, 3.0, 6.10, 6.18, TEXT("saroToilet:leaf"), false });
+ }
+ constexpr double ToiletZ = 5.35, BasinX = 2.98;
+ // The way through (SARO-TOILET-FIX, Tom's d81: «inne på doen og ser ut i gangen går det ikke»): from the corridor south of the vending
+ // machine, through the middle of the opening, to the room's middle; walked both ways.
+ const FVector2D Passage[] = { { 1.00, 5.45 }, { 2.10, 5.50 }, { 3.30, 5.80 } };
+ // Every point along the way is in an enabled zone and at least R from every enabled collider (as AS47Walker::Walkable and Resolve
+ // read them); empty if clear, else where it stops and on what.
+ FString PassageBlock(const TArray<FS47Rect>& Zones, const TArray<FS47Rect>& Cols, double R, bool bForward)
+ {
+  const int32 N = UE_ARRAY_COUNT(Passage);
+  for (int32 K = 0; K + 1 < N; ++K)
+  {
+   const FVector2D A = bForward ? Passage[K] : Passage[N - 1 - K], B = bForward ? Passage[K + 1] : Passage[N - 2 - K];
+   const int32 Steps = FMath::Max(1, FMath::CeilToInt(FVector2D::Distance(A, B) / .02));
+   for (int32 I = 0; I <= Steps; ++I)
+   {
+    const FVector2D P = FMath::Lerp(A, B, double(I) / Steps);
+    bool bIn = false;
+    for (const FS47Rect& Z : Zones) bIn |= Z.bEnabled && P.X >= Z.MinX && P.X <= Z.MaxX && P.Y >= Z.MinZ && P.Y <= Z.MaxZ;
+    if (!bIn) return FString::Printf(TEXT("(%.2f, %.2f) is in no walk zone"), P.X, P.Y);
+    for (const FS47Rect& C : Cols)
+     if (C.bEnabled && P.X > C.MinX - R && P.X < C.MaxX + R && P.Y > C.MinZ - R && P.Y < C.MaxZ + R) return FString::Printf(TEXT("(%.2f, %.2f) runs into %s"), P.X, P.Y, *C.Id);
+   }
+  }
+  return FString();
+ }
+ // The room-side casing round the opening (a painted steel stop, as the corridor's surround): legs just outside the reveals, a head
+ // over it, standing proud of the tiles. Never inside the opening.
+ constexpr double CasingW = .07, CasingD = .025;
+
  struct FBody
  {
   TWeakObjectPtr<USceneComponent> Root;
@@ -346,6 +389,10 @@ namespace S47SaroToiletLocal
   TArray<TWeakObjectPtr<UMaterialInstanceDynamic>> StripInMat, StripSpillMat;
   TWeakObjectPtr<UMaterialInstanceDynamic> DiffuserMat, OutLineMat;
   TWeakObjectPtr<URectLightComponent> Tube;
+  // the outside faces (for the test: their materials), and the site's wear on the annex's east face (g455, no CPU copy once
+  // S47SaroSite has its trimmed asset in): it lies across the doorway 12 mm off the old wall and faces the room
+  TArray<TWeakObjectPtr<UStaticMeshComponent>> Outside;
+  TWeakObjectPtr<UStaticMeshComponent> Grime; int32 GrimeNode = -1; bool bGrimeHidden = false;
   double DoorK = 0, DoorTarget = 0, Shake = 0, Spin = 0, TubeStart = 0, T = 0;
   bool bBolted = false, bLight = true, bLeafMesh = false;
   // the fan's sound, and the tube's hum
@@ -362,6 +409,7 @@ namespace S47SaroToiletLocal
   TUniquePtr<FBody> Body; bool bBodyTried = false;
   // the test
   ETest Test = ETest::Off; double TestT = 0; FString ShotDir; bool bSnapped = false;
+  bool bTPassage = false, bTOutside = false;
   bool bTCheck = false, bTHidden = false, bTStopped = false, bTTried = false, bTNeverOpen = true, bTHiddenThrough = true, bTMusic = false, bTMusicPool = false, bTOpenAgain = false;
   double TMaxK = 0, TStopDist = 1e9;
  };
@@ -450,8 +498,9 @@ namespace S47SaroToiletLocal
 
  // The export's old door, its handle and sign, and the wall's faces where the doorway goes (Annex.ts; measured on the export's
  // geo_002.glb: g313 the shell's east wall, 14 triangles; g341 its corridor face, 2; g346 the skirting at x 2.0, 4; g349 the leaf, 12;
- // g351 the handle, 12; node 534 the RESTROOMS card on the leaf, its own 2). The grime on the outer face (g455, the site's wear) has no
- // CPU data in the import and stays: Tools/sarofixes/prepare_cpu.py now keeps it for the next import.
+ // g351 the handle, 12; node 534 the RESTROOMS card on the leaf, its own 2). The site's wear on the outer face (g455, node 661) is not cut:
+ // its faces run the annex's whole length (z 4.8..10.8, so none lies inside a doorway box), S47SaroSite swaps its mesh for a trimmed
+ // asset without a CPU copy and checks its 1712 triangles. That was the wall Tom saw in the doorway from inside (d81); see Grime.
  bool Cut(AS47Web* W, FState& St)
  {
   struct FCut { int32 Node, Geo; FBox Box; int32 Min, Max; bool bRequired; };
@@ -461,7 +510,6 @@ namespace S47SaroToiletLocal
    { 527, 346, FBox(FVector(1.99, -.01, 4.80), FVector(2.01, .11, 6.60)), 2, 4, false },
    { 530, 349, FBox(FVector(1.95, -.01, 5.21), FVector(2.011, 2.06, 6.19)), 12, 12, true },
    { 532, 351, FBox(FVector(1.90, .94, 5.24), FVector(1.975, 1.06, 5.46)), 12, 12, false },
-   { 661, 455, FBox(FVector(2.30, -.01, 4.79), FVector(2.32, 3.21, 6.11)), 2, 4, false },
   };
   // all or nothing for the wall: check first that every required batch is there and cuttable
   for (const FCut& C : Cuts)
@@ -542,14 +590,29 @@ namespace S47SaroToiletLocal
   if (!Cut(W, St)) { UE_LOG(LogS47SaroToilet, Warning, TEXT("S47: saro toilet: %s"), *St.CutReport); return false; }
 
   // ---- the shell: outside, the corridor's end wall round its opening, the room's finishes ----
+  // SARO-TOILET-FIX (Tom, d81: «do-tilbygget har ikke utvendige teksturer»): the addition is rendered as the SARO building's own
+  // finishes (S47SaroSite's SM_SaroSite_Facade: M_SaroSite_Stucco on the walls, M_SaroSite_Concrete on the slab, M_SaroSite_Roof on
+  // top), with Tools/sarosite/meshkit.py's UVs (stucco 1 m a tile, concrete 2 m), not the export's annex batch material spread over
+  // new faces. The export's material and flat colours only where a package is missing (a public clone).
   {
-   FMeshData D;
-   D.Box(FVector(2.30, -.66, 4.80), FVector(4.45, 0, 7.00), 2., 1 | 4 | 8 | 16);           // its slab, level with the corridor, on the yard
-   D.Box(FVector(4.30, 0, 4.80), FVector(4.45, 2.62, 7.00), 2., 1 | 4 | 8 | 16);           // east wall (the inside is tiled)
-   D.Box(FVector(2.30, 0, 6.85), FVector(4.30, 2.62, 7.00), 2., 1 | 2 | 4 | 8 | 16);       // south wall
-   D.Box(FVector(2.25, 2.62, 4.80), FVector(4.55, 2.86, 7.10), 2., 1 | 16);                 // its roof, a little over the walls
-   D.Face(0, 1, 2.30, 0, 2.80, 7.00, 10.80, 2.);                                            // the annex wall's outer face, south of it
-   MeshPart(W, Group, TEXT("shell"), D, Ext);
+   UMaterialInterface* Stucco = LoadMat(TEXT("/Game/SaroSite/Materials/M_SaroSite_Stucco"));
+   UMaterialInterface* Slab = LoadMat(TEXT("/Game/SaroSite/Materials/M_SaroSite_Concrete"));
+   UMaterialInterface* RoofTop = LoadMat(TEXT("/Game/SaroSite/Materials/M_SaroSite_Roof"));
+   const double StuccoTile = Stucco ? 1. : 2.;
+   if (!Stucco) Stucco = Ext;
+   if (!Slab) Slab = Ext;
+   if (!RoofTop) RoofTop = Flat(W, 0x3a3b36, .95f);
+   FMeshData Sl, Wa, Ro;
+   Sl.Box(FVector(2.30, -.66, 4.80), FVector(4.45, 0, 7.00), 2., 1 | 4 | 8 | 16);          // its slab, level with the corridor, on the yard
+   Wa.Box(FVector(4.30, 0, 4.80), FVector(4.45, 2.62, 7.00), StuccoTile, 1 | 4 | 8 | 16);  // east wall (the inside is tiled)
+   Wa.Box(FVector(2.30, 0, 6.85), FVector(4.30, 2.62, 7.00), StuccoTile, 1 | 2 | 4 | 8 | 16); // south wall
+   Wa.Box(FVector(2.25, 2.62, 4.80), FVector(4.55, 2.86, 7.10), StuccoTile, 1 | 8 | 16);   // its roof's edge, a little over the walls
+   Ro.Face(1, 1, 2.86, 2.25, 4.55, 4.80, 7.10, 2.);                                        // and its top
+   St.Outside.Add(MeshPart(W, Group, TEXT("slab"), Sl, Slab));
+   St.Outside.Add(MeshPart(W, Group, TEXT("shell"), Wa, Stucco));
+   St.Outside.Add(MeshPart(W, Group, TEXT("roof"), Ro, RoofTop ? RoofTop : Stucco));
+   FMeshData An; An.Face(0, 1, 2.30, 0, 2.80, 7.00, 10.80, 2.);                           // the annex wall's outer face, south of it, as before
+   St.Outside.Add(MeshPart(W, Group, TEXT("annexFace"), An, Ext));
   }
   {
    FMeshData D;
@@ -601,7 +664,7 @@ namespace S47SaroToiletLocal
    C->SetCollisionResponseToChannel(ECC_GameTraceChannel1, ECR_Block); C->SetCollisionEnabled(ECollisionEnabled::QueryOnly);
    for (int32 I = 0; I < W->PartCount(); ++I) if (const FS47WebNode* N = W->Node(I)) if (N->Comp.Get() == C) { Looks.Add({ I, FString(Say) }); break; }
   };
-  const double TZ = 5.35;
+  const double TZ = ToiletZ;
   Part(W, Interior, TEXT("tank"), Cube, Porcelain, FVector(4.195, .68, TZ), FVector(.19, .36, .46));
   Part(W, Interior, TEXT("tankLid"), Cube, Porcelain, FVector(4.19, .875, TZ), FVector(.22, .03, .49));
   Part(W, Interior, TEXT("flush"), Cube, Chrome, FVector(4.092, .80, TZ - .17), FVector(.03, .015, .07));
@@ -614,7 +677,7 @@ namespace S47SaroToiletLocal
   Part(W, Interior, TEXT("paper"), Cyl, UpperPaint, FVector(3.92, .69, RoomZ0 + .09), FVector(.11, .11, .11), FRotator(90, 0, 0));
   Look(Bowl, TEXT("A plain white toilet with a black seat. Somebody has scrubbed it since Dale's note came down."));
   // ---- the basin on the north wall, a steel mirror over it ----
-  const double SX = 2.98;
+  const double SX = BasinX;
   UStaticMeshComponent* Basin = Part(W, Interior, TEXT("basin"), Cube, Porcelain, FVector(SX, .80, RoomZ0 + .20), FVector(.50, .14, .40));
   Part(W, Interior, TEXT("basinWell"), Cyl, Water, FVector(SX, .871, RoomZ0 + .22), FVector(.36, .006, .26));
   Part(W, Interior, TEXT("tapBody"), Cube, Chrome, FVector(SX, .92, RoomZ0 + .05), FVector(.06, .08, .05));
@@ -648,6 +711,13 @@ namespace S47SaroToiletLocal
   for (int32 K = 0; K < 4; ++K) St.Blades.Add(Part(W, Interior, TEXT("fanBlade"), Cube, Blade, FanAt + FVector(-.010, 0, 0), FVector(.004, .11, .035)));
   Look(Frame, TEXT("The extract fan. It runs all night while there is power, and it covers the small sounds."));
   // ---- the threshold: an aluminium saddle in the doorway; the corridor's light lies in the gap under the leaf ----
+  // the casing on the room side (the corridor side has the authored steel surround, corridor_dressing.py Restroom_steel_*)
+  {
+   const double CX = WallX1 + .02 + CasingD * .5;
+   for (const double CZ : { DoorZ0 - CasingW * .5, DoorZ1 + CasingW * .5 })
+    Part(W, Interior, TEXT("casingLeg"), Cube, Enamel, FVector(CX, (DoorTop + CasingW) * .5, CZ), FVector(CasingD, DoorTop + CasingW, CasingW));
+   Part(W, Interior, TEXT("casingHead"), Cube, Enamel, FVector(CX, DoorTop + CasingW * .5, (DoorZ0 + DoorZ1) * .5), FVector(CasingD, CasingW, DoorZ1 - DoorZ0 + 2 * CasingW));
+  }
   Part(W, Group, TEXT("saddle"), Cube, Saddle, FVector((WallX0 + WallX1) * .5, .006, (DoorZ0 + DoorZ1) * .5), FVector(WallX1 - WallX0, .012, DoorZ1 - DoorZ0 - .02));
   for (int32 K = 0; K < StripN; ++K)
   {
@@ -687,15 +757,13 @@ namespace S47SaroToiletLocal
   // ---- walking: the room, its doorway while the leaf is open, the walls from the yard, the toilet, the basin, the open leaf ----
   TArray<FS47Rect>& Zones = W->ZonesMutable(TEXT("saro"));
   Zones.RemoveAll([](const FS47Rect& R) { return R.Id.StartsWith(TEXT("saroToilet:")); });
-  Zones.Add({ RoomX0, RoomX1, RoomZ0, RoomZ1, TEXT("saroToilet:room"), true });
-  Zones.Add({ 1.20, 2.90, DoorZ0 + .02, DoorZ1 - .02, TEXT("saroToilet:threshold"), false });
   TArray<FS47Rect>& Cols = W->CollidersMutable(TEXT("saro"));
   Cols.RemoveAll([](const FS47Rect& R) { return R.Id.StartsWith(TEXT("saroToilet:")); });
-  Cols.Add({ 4.30, 4.45, 4.80, 7.00, TEXT("saroToilet:eastWall"), true });
-  Cols.Add({ 2.30, 4.45, 6.85, 7.00, TEXT("saroToilet:southWall"), true });
-  Cols.Add({ 3.66, 4.30, TZ - .23, TZ + .23, TEXT("saroToilet:toilet"), true });
-  Cols.Add({ SX - .26, SX + .26, RoomZ0, RoomZ0 + .40, TEXT("saroToilet:basin"), true });
-  Cols.Add({ 2.08, 3.0, 6.10, 6.18, TEXT("saroToilet:leaf"), false });
+  AddWalk(Zones, Cols, TZ, SX);
+  // the site's wear across the doorway (see Cut): found by its geometry, hidden only while the player is at this end of the annex
+  for (int32 I = 0; I < W->PartCount(); ++I)
+   if (const FS47WebNode* N = W->Node(I); N && N->Geo == 455)
+    if (auto* C = Cast<UStaticMeshComponent>(N->Comp.Get())) { St.Grime = C; St.GrimeNode = I; break; }
 
   AddInteractions(M, St, DoorNode, BoltNode, SwitchNode, Looks);
   UE_LOG(LogS47SaroToilet, Display, TEXT("S47: saro toilet built: room x %.2f..%.2f z %.2f..%.2f, leaf %s; cut:%s"), RoomX0, RoomX1, RoomZ0, RoomZ1,
@@ -1147,6 +1215,56 @@ namespace S47SaroToiletLocal
  {
   UE_LOG(LogS47SaroToilet, Display, TEXT("S47: saro toilet test %s %s"), bOk ? TEXT("PASS") : TEXT("FAIL"), *What);
  }
+ // With the leaf open: the way through the doorway is clear both ways, for the feet (the walk zones and colliders) and for anything that
+ // blocks (a trace on Visibility, Camera and Pawn at three heights, corridor to room and back: the sight blockers, the leaf, an export
+ // batch left in the opening); nothing still drawn lies across the opening from the room side (the site's wear hidden here); the
+ // outside faces carry real materials, not the engine's default.
+ void TestGeometry(US47Main* M, FState& St)
+ {
+  AS47Web* W = M->Web.Get();
+  bool bWalk = W && M->Player;
+  for (const bool bFwd : { true, false })
+  {
+   const FString Why = bWalk ? PassageBlock(W->Zones(), W->Colliders(), M->Player->Radius, bFwd) : FString(TEXT("no world"));
+   Line(Why.IsEmpty(), FString::Printf(TEXT("walking %s through the open doorway: %s"), bFwd ? TEXT("in") : TEXT("out"), Why.IsEmpty() ? TEXT("clear") : *Why));
+   bWalk &= Why.IsEmpty();
+  }
+  bool bTrace = W && W->GetWorld();
+  if (bTrace)
+  {
+   FCollisionQueryParams Q(SCENE_QUERY_STAT(S47SaroToiletPassage), true); if (M->Player) Q.AddIgnoredActor(M->Player);
+   const int32 N = UE_ARRAY_COUNT(Passage);
+   for (const double Y : { .4, 1.2, 1.9 })
+    for (int32 K = 0; K + 1 < N; ++K)
+     for (const bool bFwd : { true, false })
+      for (const ECollisionChannel Ch : { ECC_Visibility, ECC_Camera, ECC_Pawn })
+      {
+       const FVector A(Passage[K].X, Y, Passage[K].Y), B(Passage[K + 1].X, Y, Passage[K + 1].Y);
+       FHitResult Hit;
+       if (W->GetWorld()->LineTraceSingleByChannel(Hit, S47Three::ToUE(bFwd ? A : B), S47Three::ToUE(bFwd ? B : A), Ch, Q))
+       {
+        const FVector At = S47Three::ToThree(Hit.ImpactPoint);
+        Line(false, FString::Printf(TEXT("the doorway is blocked (channel %d, %s) at (%.2f, %.2f, %.2f) by %s"), int32(Ch), bFwd ? TEXT("corridor to room") : TEXT("room to corridor"),
+         At.X, At.Y, At.Z, Hit.GetComponent() ? *Hit.GetComponent()->GetName() : TEXT("?")));
+        bTrace = false;
+       }
+      }
+  }
+  Line(bTrace, TEXT("nothing that blocks stands in the open doorway, from either side"));
+  const bool bWear = !St.Grime.IsValid() || !St.Grime->IsVisible();
+  Line(bWear, St.Grime.IsValid() ? TEXT("the site's wear across the doorway is not drawn from in here") : TEXT("no site wear (g455) in this world"));
+  St.bTPassage = bWalk && bTrace && bWear;
+  bool bMats = St.Outside.Num() == 4;
+  FString Names;
+  for (const auto& P : St.Outside)
+  {
+   UMaterialInterface* Mi = P.IsValid() ? P->GetMaterial(0) : nullptr;
+   const bool bOk = Mi && Mi != UMaterial::GetDefaultMaterial(MD_Surface) && Mi->GetMaterial() != UMaterial::GetDefaultMaterial(MD_Surface);
+   bMats &= bOk; Names += FString::Printf(TEXT(" %s=%s"), P.IsValid() ? *P->GetName() : TEXT("(none)"), Mi ? *Mi->GetName() : TEXT("(none)"));
+  }
+  Line(bMats, FString::Printf(TEXT("the addition's outside faces have real materials:%s"), *Names));
+  St.bTOutside = bMats;
+ }
  void StepTest(US47Main* M, FState& St, double Dt)
  {
   if (St.Test == ETest::Off || St.Test == ETest::Exit) return;
@@ -1241,13 +1359,14 @@ namespace S47SaroToiletLocal
     St.bTCheck = true;
     St.bTOpenAgain = St.DoorK > .99 && !HiddenNow(M) && M->Player->Sneak() < .5;
     Line(St.bTOpenAgain, FString::Printf(TEXT("unbolted, lit and open again: not hidden (Sneak %.2f)"), M->Player->Sneak()));
+    TestGeometry(M, St);
    }
    if (Snap(3.3, TEXT("saro_toilet_4_open"))) Next(ETest::Done);
    return;
   case ETest::Done:
    if (St.TestT < 1.5) return;
    {
-    const bool bAll = St.bTHidden && St.bTStopped && St.TStopDist < .35 && St.bTTried && St.bTNeverOpen && St.bTHiddenThrough && St.bTMusic && St.bTOpenAgain;
+    const bool bAll = St.bTHidden && St.bTStopped && St.TStopDist < .35 && St.bTTried && St.bTNeverOpen && St.bTHiddenThrough && St.bTMusic && St.bTOpenAgain && St.bTPassage && St.bTOutside;
     UE_LOG(LogS47SaroToilet, Display, TEXT("S47: saro toilet test %s (pictures in %s)"), bAll ? TEXT("PASS") : TEXT("FAIL"), *St.ShotDir);
     St.Test = ETest::Exit;
     FPlatformMisc::RequestExitWithStatus(false, bAll ? 0 : 1);
@@ -1259,6 +1378,20 @@ namespace S47SaroToiletLocal
 
 
 // ---------------------------------------------------------------- the game ----------------------------------------------------------------
+
+// Near the restroom (its room, its doorway, the corridor's east half) the site's wear on the annex's east face is hidden: from there
+// it can only be seen through the doorway, where it stood as a wall (d81), and nothing of the outside it dresses can be seen at all.
+// Everywhere else it is as the site has it.
+bool NearRestroom(double X, double Z) { return X >= -1.0 && X <= RoomX1 + .1 && Z >= RoomZ0 - .1 && Z <= RoomZ1 + .1; }
+void Grime(US47Main* M, FState& St)
+{
+ UStaticMeshComponent* C = St.Grime.Get();
+ AS47Web* W = M ? M->Web.Get() : nullptr;
+ if (!C || !W) return;
+ const bool bHide = AtSaro(M) && M->Player && NearRestroom(M->Player->Pos.X, M->Player->Pos.Z);
+ if (bHide) { if (C->IsVisible()) C->SetVisibility(false); St.bGrimeHidden = true; }
+ else if (St.bGrimeHidden) { St.bGrimeHidden = false; if (AtSaro(M)) C->SetVisibility(W->ObjAt(St.GrimeNode).Shown()); }
+}
 
 bool ContainsImpl(const US47Main* M, const FVector& P)
 {
@@ -1333,6 +1466,7 @@ void UpdateImpl(US47Main* M, double Dt)
   St.bFloor = bSaro;
  }
  Pose(M, St, Dt);
+ Grime(M, St);
  // the player: inside, still or not; the bolt drawn back when nobody is in there (a load, a rest elsewhere)
  AS47Walker* P = M->Player;
  if (P)
@@ -1393,6 +1527,32 @@ bool SelfTestImpl(TArray<FString>& Lines)
   TEXT("the room inside its walls, the doorway between it and the corridor"));
  Check(StopAt.X < 1.77 && (StopAt.Y < 5.8 - .27 || StopAt.X < .93 - .27) && StopAt.Y > 5.05 + .27,
   TEXT("its place before the door is clear of the vending machine and in the corridor"));
+ {
+  // the walk through the doorway, both ways, with the corridor (Annex.ts) and the vending machine's collider, the walker's radius
+  TArray<FS47Rect> Zones, Cols;
+  Zones.Add({ -5.75, 1.75, 5.05, 6.35, TEXT("corridor"), true });
+  Cols.Add({ .93, 1.77, 5.8, 6.6, TEXT("vending"), true });
+  AddWalk(Zones, Cols, ToiletZ, BasinX);
+  const FString Shut = PassageBlock(Zones, Cols, .27, true);
+  for (FS47Rect& R : Zones) if (R.Id == TEXT("saroToilet:threshold")) R.bEnabled = true;
+  for (FS47Rect& R : Cols) if (R.Id == TEXT("saroToilet:leaf")) R.bEnabled = true;
+  const FString In = PassageBlock(Zones, Cols, .27, true), Out = PassageBlock(Zones, Cols, .27, false);
+  Check(!Shut.IsEmpty() && In.IsEmpty() && Out.IsEmpty(), *FString::Printf(TEXT("the open doorway walks clear both ways, the shut one not (in: %s; out: %s)"), In.IsEmpty() ? TEXT("clear") : *In, Out.IsEmpty() ? TEXT("clear") : *Out));
+  // the way runs through the opening itself, clear of its reveals by the walker's radius, and the casing stands outside it
+  bool bThrough = Passage[0].X < WallX0 && Passage[UE_ARRAY_COUNT(Passage) - 1].X > WallX1;
+  for (const double X : { WallX0, WallX1 })
+   for (int32 K = 0; K + 1 < int32(UE_ARRAY_COUNT(Passage)); ++K)
+    if (Passage[K].X <= X && Passage[K + 1].X >= X)
+    {
+     const double Zc = FMath::Lerp(Passage[K].Y, Passage[K + 1].Y, (X - Passage[K].X) / (Passage[K + 1].X - Passage[K].X));
+     bThrough &= Zc - .27 > DoorZ0 && Zc + .27 < DoorZ1;
+    }
+  Check(bThrough, TEXT("the way crosses the wall inside the opening, a walker's width clear of both reveals"));
+  Check(DoorZ0 - CasingW >= RoomZ0 && DoorZ1 + CasingW <= RoomZ1 && DoorTop + CasingW < 2.55 && DoorZ0 - CasingW > 5.02 + .06,
+   TEXT("the casing stands outside the opening, under the ceiling, clear of the switch"));
+  Check(!NearRestroom(-3., 5.7) && NearRestroom(1.5, 5.7) && NearRestroom(3.3, 5.8) && !NearRestroom(3.3, 9.),
+   TEXT("the site's wear is hidden only at the restroom's end of the annex"));
+ }
  const FString Bad = S47Dossier::LintWords({ TEXT("Open the door"), TEXT("Close the door"), TEXT("Bolt the door"), TEXT("Unbolt the door"), TEXT("Unbolt and open"),
   TEXT("Switch the light off"), TEXT("Switch the light on"), TEXT("Step back from the door."), TEXT("RESTROOM"), TEXT("RESTROOM. Bolted from this side."),
   TEXT("RESTROOM. One room, a bolt on the inside. The fan runs all night."), TEXT("The thumb-turn lies across: bolted."), TEXT("A thumb-turn bolt. Upright: open."),

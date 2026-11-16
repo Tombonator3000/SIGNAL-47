@@ -1694,6 +1694,14 @@ TMap<FString, bool> AS47Web::DoorStates() const
 	return Out;
 }
 
+TArray<FBox> AS47Web::DoorwayBoxes(const FString& Area) const
+{
+	TArray<FBox> Out;
+	for (const FDoor& D : Doors)
+		if (D.Area == Area) if (const FS47WebItem* I = Item(D.Inter)) if (I->bBox) Out.Add(FBox(I->Min.ComponentMin(I->Max), I->Min.ComponentMax(I->Max)));
+	return Out;
+}
+
 void AS47Web::SetDoorById(const FString& Id, bool bOpen, bool bInstant)
 {
 	if (FDoor* D = Doors.FindByPredicate([&](const FDoor& X) { return X.Id == Id; })) SetDoor(*D, bOpen, bInstant);

@@ -4,6 +4,8 @@
 #include "S47FreeformDirector.h"
 #include "S47Aftermath.h"
 #include "S47FreeformTerminal.h"
+#include "S47RxLook.h"
+#include "SS47RxLook.h"
 #include "S47Flow.h"
 #include "S47FreeformWorld.h"
 #include "S47Docs.h"
@@ -89,8 +91,12 @@ void FS47FreeformSession::OpenTerminal(int32 Screen,const FString& Title,TShared
 {
  if(!TerminalBegin(Screen,Title))return;
  S47FreeformTerminal::SetClock([this]{return TerminalClock();});S47FreeformTerminal::SetStation(TerminalStation(Screen));S47FreeformTerminal::SetHumScreen(Screen);
+ // D81-HEADERS-20261116 (Tom, d81: «har fremdeles ikke de forskjellige headere på PC av samme type og designspråk som SARO RECEIVER»):
+ // every Freeform terminal has the receiver's painted header (the dish, its own name large, the address, V4.2 / TERM n / OPR, the date
+ // and the array's pointing), and the page's title in the amber box under it
+ if(Screen>=0&&Screen<4)S47FreeformTerminal::SetHeader(SNew(SS47RxHeader).Feed(MakeShared<FS47RxFeed>([this,Screen]{return HeaderLive(Screen);})));
  auto Content=S47FreeformTerminal::Frame(Title,Body);
- S47FreeformTerminal::SetClock(nullptr);S47FreeformTerminal::SetStation(FString());S47FreeformTerminal::SetHumScreen(-1); // the frame keeps its own copy; Story screens show no stale Freeform clock
+ S47FreeformTerminal::SetClock(nullptr);S47FreeformTerminal::SetStation(FString());S47FreeformTerminal::SetHumScreen(-1);S47FreeformTerminal::SetHeader(nullptr); // the frame keeps its own copy; Story screens show no stale Freeform clock
  TerminalShow(Screen,Content,Live,KeysTo,false);
 }
 // RX-LOOK-20261113: OpenTerminal's two halves. Begin: the station's sinks, the relay's thump and the page's chatter; false when there
@@ -157,14 +163,25 @@ FString FS47FreeformSession::QueueLine(int32 Remaining,int32 Today,int32 Earlier
  if(Remaining==0)return Rejected>0?TEXT("QUEUE / NO WORK LEFT / OLD ORIGINALS KEPT, UNPAID / NEW JOBS 08:00"):TEXT("QUEUE / ALL OBSERVING WORK COMPLETE / NEW JOBS 08:00");
  return FString::Printf(TEXT("MORE WORK / %d OPEN TODAY / %d FROM EARLIER / NEW JOBS 08:00"),Today,Earlier);
 }
+FString FS47FreeformSession::TerminalName(int32 Screen)
+{
+ // Tom 16 Nov: the header names the terminal: SARO OPS, SARO ARRAY, SARO RECEIVER, SARO TRACKING (the printouts stay SARO OPS)
+ return Screen==0?TEXT("SARO ARRAY"):Screen==1?TEXT("SARO RECEIVER"):Screen==2?TEXT("SARO TRACKING"):TEXT("SARO OPS");
+}
 FString FS47FreeformSession::TerminalStation(int32 Screen)
 {
  // One operations system on every SARO terminal: OPS is terminal 1, then the array's, the receiver's and the tracking PC. The night
  // operator is new and has no name on the system yet; Reyes was the operator before (FS47Predecessor), never this one.
  const int32 Term=Screen==3?1:Screen==0?2:Screen==1?3:Screen==2?4:1;
- // Tom 16 Nov: the header names the terminal: SARO OPS, SARO ARRAY, SARO RECEIVER, SARO TRACKING (the printouts stay SARO OPS)
- const TCHAR* Name=Screen==3?TEXT("OPS"):Screen==0?TEXT("ARRAY"):Screen==1?TEXT("RECEIVER"):Screen==2?TEXT("TRACKING"):TEXT("OPS");
- return FString::Printf(TEXT("SARO %s V4.2  TERM %d  OPR NIGHT"),Name,Term);
+ return FString::Printf(TEXT("%s V4.2  TERM %d  OPR NIGHT"),*TerminalName(Screen),Term);
+}
+FS47RxLive FS47FreeformSession::HeaderLive(int32 Screen) const
+{
+ // The receiver's own reading (clock, the array's pointing), with this terminal's name and its "V4.2  TERM n  OPR NIGHT"
+ FS47RxLive Look=RxLive();
+ Look.Name=TerminalName(Screen);
+ Look.Term=TerminalStation(Screen);Look.Term.RemoveFromStart(Look.Name+TEXT(" "));
+ return Look;
 }
 TArray<FString> FS47FreeformSession::TerminalLines(int32 Screen)const
 {

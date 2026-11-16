@@ -51,6 +51,7 @@ namespace
     UE_LOG(LogTemp,Display,TEXT("S47 reel deck pointer %s: captor %s, drag-drop %d, buttons held %d"),When,C.IsValid()?*C->ToString():TEXT("none"),U->IsDragDropping(),App.GetPressedMouseButtons().Num());
   };
   Who(TEXT("before the down"));
+  S47Startup::LogPointerState(TEXT("reel deck click")); // WINDOWED-CLICK-20261116: active 0 there was the stage-74 flake
   App.ProcessMouseButtonDownEvent(nullptr,FPointerEvent(0,At,At,Left,EKeys::LeftMouseButton,0.f,App.GetModifierKeys()));
   const TWeakPtr<SWidget> Weak=Key;const bool bDownCaptured=Key.IsValid()&&Key->HasMouseCapture();
   if(Key.IsValid()&&!bDownCaptured)Who(TEXT("after the down (the key did not take it)"));
