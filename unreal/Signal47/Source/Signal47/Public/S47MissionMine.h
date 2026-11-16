@@ -40,6 +40,8 @@ public:
  static bool Opens(int32 Seed,int32 Night,double NightHour,int32 AldLevel,int32 AldNight)
  {return AldLevel>=1&&AldNight>0&&Night>AldNight&&Night>=OpenNight(Seed)&&NightHour>=OpenHour&&NightHour<30;}
  static constexpr double OpenHour=20,LogFirstNight=26,LogLater=21;
+ // LOOP-R3C-20261116: the log's fix at SARO (Step's gate): from 02:00 the night it opened (OpenNight: the mission's "openNight"), 21:00 later.
+ static bool LogGate(double Clock,int32 Night,int32 OpenedNight);
  static constexpr int32 ReportPay=12;
  // Road-local anchors: the shack and the mine where FS47Places has them, the vantage a little off the mine's adit.
  static FVector2D VantageOff(){return FVector2D(14,-8);}

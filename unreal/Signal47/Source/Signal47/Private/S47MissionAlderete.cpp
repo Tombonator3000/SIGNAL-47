@@ -88,6 +88,7 @@ namespace S47MAld
   const TCHAR* RowBarnUp=TEXT("Alderete barn: the light is up. Photograph it with the barn in the frame");
   const TCHAR* RowReport=TEXT("SARO: hand in the Alderete field report");
   const TCHAR* RowRetry=TEXT("Alderete barn: SARO listens again tomorrow night");
+  const TCHAR* MarkRetry=TEXT("barn: the next night's measurement"); // LOOP-R3C-20261116
   // MISSION-CIRCLE-20261116 (Tom, d76: «er det mer man skal gjøre ved vindmølla?»): it says the signal points on, where, and that the
   // windmill is done.
   const TCHAR* Mill=TEXT("Three short pulses at the windmill, then the same three again. The fix points on to the Alderete place, circled on your map. Nothing more to do at the windmill.");
@@ -151,7 +152,7 @@ const FS47MissionDef& FS47Missions::Def()
    {TEXT("farm"),S47MAld::Say::RowFarm,TEXT("farm"),TEXT("the fix points here")},
    {TEXT("barn"),S47MAld::Say::RowBarn,TEXT("barn"),TEXT("barn: go close, or watch from the fence")},
    {TEXT("report"),S47MAld::Say::RowReport,TEXT("saro"),TEXT("hand in the report")},
-   {TEXT("retry"),S47MAld::Say::RowRetry,FString(),FString()},
+   {TEXT("retry"),S47MAld::Say::RowRetry,TEXT("barn"),S47MAld::Say::MarkRetry}, // LOOP-R3C-20261116: the barn stays marked while it waits
    {TEXT("done"),FString(),FString(),FString()}};
   const auto Add=[&Out](const TCHAR* Id,TArray<FString> Phases,const TCHAR* Anchor,double Radius,double Leave,double Seconds,bool bDramatic,const TCHAR* Then)->FS47MissionScene&
   {FS47MissionScene S;S.Id=Id;S.Phases=MoveTemp(Phases);S.Anchor=Anchor;S.Radius=Radius;S.Leave=Leave;S.Seconds=Seconds;S.bDramatic=bDramatic;S.Then=Then;return Out.Scenes.Add_GetRef(MoveTemp(S));};
@@ -666,7 +667,7 @@ FString FS47Missions::Gives() const
 }
 bool FS47Missions::Mark(double& X,double& Z,FString& Text) const
 {
- if(Esperanza&&(!bOn||St.Phase.IsEmpty()||St.Phase==TEXT("done")||St.Phase==TEXT("retry"))&&Esperanza->Mark(X,Z,Text))return true; // MISSION-ESPERANZA-20261116
+ if(Esperanza&&(!bOn||EsperanzaMarks(St.Phase))&&Esperanza->Mark(X,Z,Text))return true; // MISSION-ESPERANZA-20261116; LOOP-R3C: not over Alderete's retry
  if(!bOn||St.Phase.IsEmpty())return false;
  const FS47MissionPhase* P=Def().Phase(St.Phase);if(!P||P->Mark.IsEmpty())return false;
  FVector2D At;if(!AnchorAt(P->Mark,At))return false;
@@ -838,6 +839,13 @@ bool FS47Missions::SelfTest(TArray<FString>& Lines)
   Check(S47MAld::LeftM>=35&&S47MAld::LeftM<=60&&D.Scene(TEXT("barn"))&&S47Mission::LeaveOf(*D.Scene(TEXT("barn")))>=S47MAld::LeftM,TEXT("«you leave the barn» only beyond about 40 m, and the series goes on until then"));
  }
  const FS47MissionScene* Barn=D.Scene(TEXT("barn"));const FS47MissionScene* House=D.Scene(TEXT("house"));
+ // LOOP-R3C-20261116: a provisional report (retry) keeps the barn marked; the mine's mark only once Alderete has none of its own
+ {
+  const FS47MissionPhase* Retry=D.Phase(TEXT("retry"));bool bOwn=true;
+  for(const FS47MissionPhase& Ph:D.Phases)bOwn&=EsperanzaMarks(Ph.Id)==Ph.Mark.IsEmpty();
+  Check(Retry&&Retry->Mark==TEXT("barn")&&!Retry->MarkText.IsEmpty()&&!EsperanzaMarks(TEXT("retry"))&&!EsperanzaMarks(TEXT("report"))&&EsperanzaMarks(TEXT("done"))&&EsperanzaMarks(FString())&&bOwn,
+   TEXT("while Alderete waits for its next measurement (retry) its barn mark wins over the mine's; the mine is marked only where Alderete has no mark"));
+ }
  Check(Barn&&Barn->bDramatic&&Barn->bOncePerNight&&!Barn->bOnce&&Barn->Then==TEXT("report")&&House&&House->bOnce&&House->bSeenOnStart&&House->bDramatic,TEXT("the barn's series once a night and the house once, both on the Director's place"));
  // A whole night on the data: the log at SARO, the house, the barn without a photograph, the next night's measurement and a new series, never the house twice.
  {

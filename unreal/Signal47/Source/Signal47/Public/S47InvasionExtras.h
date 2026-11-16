@@ -138,6 +138,18 @@ namespace S47InvasionExtras
   FDo Step(const FSaroMood& Want, bool bOut);
   FDo End(bool bFeederHeld);
  };
+ // LOOP-R3C-20261116: the Dark wave's cut of SARO's feeder, a moment after the wave's call (RadioWave == the wave), once a wave; a new
+ // round after the card (Dead to Banner) forgets the last round's, so its dark wave cuts again. True: cut the feeder now.
+ struct SIGNAL47_API FDarkCut
+ {
+  int32 Wave = 0;
+  bool Step(S47DevWaves::EPhase Last, S47DevWaves::EPhase Now, bool bSaro, int32 RoundWave, int32 RadioWave, double Wait, bool bDark);
+ };
+ // LOOP-R3C-20261116: what is given back at a round's end at SARO, in order: the lights first (the round's snapshot, judged by the
+ // feeder's hold as it stands), then the station's supply (generator, tank, feeder), then the fault flag; nothing when it was not
+ // taken (or is given back already) or the game is closing.
+ enum class EGiveBack : uint8 { Lights, Supply, Fault };
+ SIGNAL47_API TArray<EGiveBack> GiveBackPlan(bool bTaken, bool bClosing);
 
  SIGNAL47_API TArray<FString> Words();
 }
@@ -185,7 +197,7 @@ private:
  FS47FreeformWorld::FInvasionPower SaroWas;
  S47InvasionExtras::FSaroPower SaroPower;
  S47InvasionExtras::FSaroLights SaroLights; // INVASION-R4: the waves' light on SARO's own lamps
- int32 DarkCutWave = 0;                     // the Dark wave whose feeder has been put out at its call
+ S47InvasionExtras::FDarkCut DarkCut;       // the Dark wave whose feeder has been put out at its call (LOOP-R3C: per round)
  void StepSaroLight(S47InvasionArenas::ELight L);
  void GiveSaroLightsBack();
  bool bFoeAtGen = false, bFoeAtGenNext = false;

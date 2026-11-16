@@ -17,6 +17,7 @@
 #include "S47Mail.h"
 #include "S47Main.h"
 #include "S47Night.h"
+#include "S47Noise.h"
 #include "S47Openings.h"
 #include "S47PaleBody.h"
 #include "S47RoswellBrain.h"
@@ -81,14 +82,17 @@ double S47CameraKit::Held(const FVector& Eye, double Yaw, const FVector& At)
 	return S47InvasionExtras::FlashDaze(FVector2D(Eye.X, Eye.Z), Yaw, FVector2D(At.X, At.Z));
 }
 
-bool S47CameraKit::FlashChase(FS47FieldChase& Chase, const FVector& Eye, const FVector& BodyAt, const FVector& Feet, bool bClear)
+S47CameraKit::EFlashChase S47CameraKit::FlashChase(FS47FieldChase& Chase, const FVector& Eye, const FVector& BodyAt, const FVector& Feet, bool bClear)
 {
-	if (!GivesAway(Eye, BodyAt, bClear)) return false;
+	if (!GivesAway(Eye, BodyAt, bClear)) return EFlashChase::None;
+	// LOOP-R3C-20261116: already after the player: the flash shows it where they are now, nothing more (a new Spot put SignAt back to 0
+	// at every flash, and MayTake never came)
+	if (Chase.Know(Feet)) return EFlashChase::Known;
 	// Tom: «øyeblikkelig oppdaget»: it has the player at once, whatever it was doing and whatever tonight's chase was (the flash is
 	// the sign: the take still waits FS47FieldChase::TakeAfterSign, as every hunt does)
 	Chase.SetAllowHunt(true);
 	Chase.Spot(Feet, false);
-	return Chase.Phase() == FS47FieldChase::EPhase::Hunt;
+	return Chase.Phase() == FS47FieldChase::EPhase::Hunt ? EFlashChase::Began : EFlashChase::None;
 }
 
 FString S47CameraKit::SeenThought(int32 Who)
@@ -144,6 +148,9 @@ bool FS47FarmSite::FlashSeen(const FVector& Eye, double Yaw)
 		if (!G) return false;
 		for (const auto& I : G->Individuals()) if (S47CameraKit::GivesAway(Eye, I.Eye, Clear(I.Eye, Eye))) { bSeen = true; SeenAt = I.Pos; break; }
 		if (!bSeen) return false;
+		// LOOP-R3C-20261116: already hunting: they only learn where the player is now (a loud thing at the feet their brains hear,
+		// FS47RoswellGroup reads S47Noise); no new hunt, no new words or voice
+		if (bSmallHunting) { S47Noise::Make(Feet, 2.0, TEXT("flash")); return true; }
 		const auto& T = FS47FieldChase::Temper(0);
 		G->DevMode(FS47RoswellBrain::EMode::Hunt, T.SearchSeconds, T.SearchRadius);
 		Visit = 3; VisitPatience = FMath::Max(VisitPatience, 60.); bSmallHunting = true; bSmallSearchSaid = bSmallGaveUp = false;
@@ -152,11 +159,15 @@ bool FS47FarmSite::FlashSeen(const FVector& Eye, double Yaw)
 	else
 	{
 		const TOptional<FVector> BodyEye = VisitBodyEye();
-		if (!BodyEye || !S47CameraKit::FlashChase(Chase, Eye, *BodyEye, Feet, Clear(*BodyEye, Eye))) return false;
+		if (!BodyEye) return false;
+		const S47CameraKit::EFlashChase Got = S47CameraKit::FlashChase(Chase, Eye, *BodyEye, Feet, Clear(*BodyEye, Eye));
+		if (Got == S47CameraKit::EFlashChase::None) return false;
+		// LOOP-R3C-20261116: a hunt already on only learns the place (FlashChase): no freeze, no voice, no words again
+		if (Got == S47CameraKit::EFlashChase::Known) return true;
 		bSeen = true; SeenAt = BodyAt; Visit = 3;
-		// one in the flash's cone is held by it a moment before it comes (INVASION's cone)
-		const double Hold = S47CameraKit::Held(Eye, Yaw, BodyAt);
-		if (Hold > 0) FreezeLeft = FMath::Max(FreezeLeft, Hold);
+		// one in the flash's cone is held by it a moment before it comes (INVASION's cone); once a visit
+		const double Hold = bFlashHeld ? 0. : S47CameraKit::Held(Eye, Yaw, BodyAt);
+		if (Hold > 0) { FreezeLeft = FMath::Max(FreezeLeft, Hold); bFlashHeld = true; }
 	}
 	ChaseNight = Night; ChaseSaidAt = VisitAge; M->RequestAutosave();
 	UE_LOG(LogS47CameraKit, Display, TEXT("S47: camera flash: kind %d saw it %.0f m off and hunts (night %d)"), VisitWho, FVector::Dist(Eye, SeenAt), Night);
@@ -269,15 +280,30 @@ bool S47CameraKit::SelfTest(TArray<FString>& Lines)
 	{
 		const FVector Eye(0, 1.6, 0), Feet(0, 0, 0);
 		FS47FieldChase Near; Near.Reset(1, FVector(5, 0, 5)); Near.SetAllowHunt(false); // (tonight's chase already spent)
-		const bool bNear = FlashChase(Near, Eye, FVector(0, .6, -30), Feet, true);
+		const bool bNear = FlashChase(Near, Eye, FVector(0, .6, -30), Feet, true) == EFlashChase::Began;
 		FS47FieldChase Far; Far.Reset(2, FVector(5, 0, 5));
-		const bool bFar = FlashChase(Far, Eye, FVector(0, 1.9, -95), Feet, true);
+		const bool bFar = FlashChase(Far, Eye, FVector(0, 1.9, -95), Feet, true) != EFlashChase::None;
 		FS47FieldChase Walled; Walled.Reset(2, FVector(5, 0, 5));
-		const bool bWalled = FlashChase(Walled, Eye, FVector(0, 1.9, -12), Feet, false);
+		const bool bWalled = FlashChase(Walled, Eye, FVector(0, 1.9, -12), Feet, false) != EFlashChase::None;
 		Check(bNear && Near.Phase() == FS47FieldChase::EPhase::Hunt && Near.Hunted() && FVector::Dist(Near.LastKnown(), Feet) < .01 && !Near.MayTake(),
 			TEXT("a flash 30 m from the low one: it has the player at once and hunts, even on a night whose chase was spent; no take before the sign's seconds"));
 		Check(!bFar && Far.Phase() == FS47FieldChase::EPhase::Unaware && !bWalled && Walled.Phase() == FS47FieldChase::EPhase::Unaware,
 			TEXT("95 m off, or with a wall between: the flash gives nothing away"));
+		// LOOP-R3C-20261116: a second flash in the hunt only moves where it goes; the sign's clock runs on and the take comes
+		{
+			FS47FieldChase H; H.Reset(1, FVector(5, 0, 5));
+			const bool bFirst = FlashChase(H, Eye, FVector(0, .6, -30), Feet, true) == EFlashChase::Began;
+			for (int32 I = 0; I < 120; ++I) H.Step(1. / 60, true, {}, FS47FieldChase::EBy::Sight, Feet, FVector(0, 0, -20));
+			const double Before = H.SignAge();
+			const FVector Moved(3, 0, 1);
+			const EFlashChase Again = FlashChase(H, Eye, FVector(0, .6, -30), Moved, true);
+			const double After = H.SignAge();
+			for (int32 I = 0; I < 70; ++I) H.Step(1. / 60, true, {}, FS47FieldChase::EBy::Sight, Moved, FVector(0, 0, -20));
+			Check(bFirst && Again == EFlashChase::Known && FMath::IsNearlyEqual(Before, After) && FVector::Dist(H.LastKnown(), Moved) < .01 && H.MayTake(),
+				FString::Printf(TEXT("a flash during the hunt only tells it where (sign %.1f s kept, take after %.1f s)"), After, H.SignAge()));
+			FS47FieldChase U; U.Reset(2, FVector(5, 0, 5));
+			Check(!U.Know(Feet) && U.Phase() == FS47FieldChase::EPhase::Unaware, TEXT("with no chase on, knowing where is no hunt (the flash's Spot starts it)"));
+		}
 		Check(Held(Eye, 0, FVector(0, 0, -8)) > 0 && Held(Eye, 0, FVector(0, 0, 8)) == 0 && Held(Eye, 0, FVector(0, 0, -40)) == 0, TEXT("one in the flash's cone close by is held a moment (INVASION's cone); behind or far, not"));
 		Check(!SeenThought(0).IsEmpty() && SeenThought(1) != SeenThought(2), TEXT("each kind has its own thought when it sees the flash"));
 	}

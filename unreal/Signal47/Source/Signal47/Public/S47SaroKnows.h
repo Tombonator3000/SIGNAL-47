@@ -48,7 +48,8 @@ public:
  static constexpr const TCHAR* BearingPlace=TEXT("mine");
  static constexpr double BearingSpread=7,BearingLive=3*86400.;
  static S47J::FObj SaveState(const FState& S);
- static FState LoadState(const S47J::FObj& O);
+ // bOldLetterPaid: the d83 letter paid its $40 when taken out (FS47Mail::OldCheckPaid): a save with no "check" then counts it cashed.
+ static FState LoadState(const S47J::FObj& O,bool bOldLetterPaid=false);
  static constexpr int32 MeridianDay=2,ContractDay=3,AheadDay=4,RedactedDay=4,CarDay=5,PaymentDay=6,PaymentFiled=3,CodewordDay=7,CheckDollars=40;
  static constexpr double CarFrom=.5,CarTo=4.;
 

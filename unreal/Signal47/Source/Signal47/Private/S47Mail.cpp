@@ -159,7 +159,7 @@ void FS47Mail::Begin(const S47J::FObj& Saved,bool bSavedGame)
  namespace L=S47MailLocal;
  Stop();Life=MakeShared<uint8>(0);
  Box.Reset();Pending.Reset();Fetched.Reset();Posted.Reset();ReadIssues.Reset();Orders.Reset();Coupons.Reset();Issues.Reset();Cart.Reset();Seen.Reset();Unread.Reset();Outbound.Reset();
- bFlag=bCatalog=bBound=bPrimed=false;LastRound=Rounds=NobodySent=0;NextSerial=1;SeenCount=-1;Drive=FDrive();
+ bFlag=bCatalog=bBound=bPrimed=bOldCheckPaid=false;LastRound=Rounds=NobodySent=0;NextSerial=1;SeenCount=-1;Drive=FDrive();
  const int32 Today=M&&M->Freeform?M->Freeform->Day():1;
  if(Saved.IsValid()&&Saved->Values.Num()>0)
  {
@@ -172,6 +172,7 @@ void FS47Mail::Begin(const S47J::FObj& Saved,bool bSavedGame)
   for(const FString& Id:S47J::Strs(Saved,TEXT("unread")))if(Fetched.ContainsByPredicate([&](const FPiece& Pc){return Pc.Id==Id;}))Unread.Add(Id);
   for(const FString& Id:S47J::Strs(Saved,TEXT("posted")))Posted.Add(Id);
   for(const FString& Id:S47J::Strs(Saved,TEXT("read")))ReadIssues.Add(Id);
+  for(FPiece& Pc:Box)DropOldCheckDollars(Pc);for(FPiece& Pc:Pending)DropOldCheckDollars(Pc);for(FPiece& Pc:Fetched)bOldCheckPaid|=DropOldCheckDollars(Pc); // LOOP-R3C-20261116
   for(const FPiece& Pc:Box)Posted.Add(Pc.Id);for(const FPiece& Pc:Pending)Posted.Add(Pc.Id);
   for(const auto& V:S47J::Arr(Saved,TEXT("orders")))
   {
@@ -1471,6 +1472,11 @@ bool FS47Mail::TestCatalog(FString& Why)
  if(M->UI)M->UI->Close(true);
  return bOk;
 }
+bool FS47Mail::DropOldCheckDollars(FPiece& Pc)
+{
+ return Pc.Id==TEXT("saro:payment")&&Pc.Goods.Remove(TEXT("dollars"))>0;
+}
+
 FString FS47Mail::SlipText(int32 Serial,const TMap<FString,int32>& Goods,int32 Paid)
 {
  FString Lines;
