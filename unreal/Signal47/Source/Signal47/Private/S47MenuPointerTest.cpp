@@ -35,6 +35,7 @@
 #include "S47Inter.h"
 #include "S47FreeformDirector.h"
 #include "S47FreeformCases.h"
+#include "S47DevWaves.h"
 #include "S47Flashlight.h"
 #include "S47FarmSite.h"
 #include "S47FarmNight.h"
@@ -155,7 +156,7 @@ namespace
   int32 Stage=0;
   double Elapsed=0,StageAt=0;
   bool bLethal=false,bQuit=false,bFullCases=false,bAlbum=false,bStory=false;
-  FString PauseQuit;bool bPauseLeaveChosen=false;
+  FString PauseQuit;bool bPauseLeaveChosen=false,bWaves=false;
   int32 LeftBefore=0,SkyBefore=0,TownAt=0;
   double DreadFrom=0,DreadAt=0,DreadFirst=0,DreadClock=0,DreadLevels[3]={0,0,0};int32 DreadRound=0,DreadSample=0;FString DreadPlace;FVector DreadPos=FVector::ZeroVector;
   FString TownPlace;
@@ -1794,7 +1795,20 @@ namespace
    if(Stage>=540&&Stage<560)return StepDoor(M);
    if(Stage>=560&&Stage<590)return StepAttention(M);
    if(Stage>=800&&Stage<810)return StepPauseQuit(M);
-   const FString Label=bQuit?TEXT("QUIT"):bStory?TEXT("NEW STORY"):TEXT("NEW FREEFORM");
+   const FString Label=bQuit?TEXT("QUIT"):bWaves?TEXT("WAVES (DEV)"):bStory?TEXT("NEW STORY"):TEXT("NEW FREEFORM");
+   // -S47MenuPointerWaves (D76-MENU): the title's WAVES (DEV) starts the shooter in this process, in a Freeform developer night
+   if(Stage==820)
+   {
+    if(M->Mode!=US47Main::EMode::Play){StageAt=Elapsed;return true;}
+    if(FS47DevWaves::On(M))
+    {
+     if(!M->IsFreeform()||!M->Flow->bDevRun)return Fail(TEXT("WAVES (DEV) must run in a Freeform developer night"));
+     UE_LOG(LogTemp,Display,TEXT("S47: menu pointer PASS: title -> WAVES (DEV) -> the shooter runs in this process"));
+     FPlatformMisc::RequestExitWithStatus(false,0);return false;
+    }
+    if(M->ModalOpen()&&!M->bPausedByMenu&&M->UI)M->UI->Close(); // (a sheet of the night's start: the player reads it and puts it down)
+    return true;
+   }
    if(Stage==0)
    {
     FSlateApplication::Get().ProcessApplicationActivationEvent(true);
@@ -1804,7 +1818,7 @@ namespace
    if(Stage==1)
    {
     if(!M->ModalOpen()) ClickText(Label); // Second click selects it after the gate, if necessary.
-    Stage=bQuit?4:2;StageAt=Elapsed;
+    Stage=bQuit?4:bWaves?820:2;StageAt=Elapsed;
     return true;
    }
    if(Stage==2)
@@ -2080,7 +2094,8 @@ namespace
     }
     // -S47MenuPointerPauseQuit=mouse|keys|pad (D76-MENU, Tom 16 Nov): pause -> QUIT TO TITLE -> title -> QUIT, all with one input
     // device. The pause menu must stay open by itself (the wave shooter's wait once closed it the frame it opened).
-    if(!PauseQuit.IsEmpty()){Stage=800;StageAt=Elapsed;return true;}
+    // The shooter's start is asked for as the title's WAVES (DEV) asks (its wait must leave the pause menu alone; QUIT TO TITLE takes it back).
+    if(!PauseQuit.IsEmpty()){FS47DevWaves::PlayNow(true);Stage=800;StageAt=Elapsed;return true;}
     if(bAlbum){GiveAlbum(M);M->UI->NotebookAt(TEXT("photos"));M->Flow->OpenNotebook();Stage=10;StageAt=Elapsed;return true;}
     UE_LOG(LogTemp,Display,TEXT("S47: menu pointer PASS: title -> %s -> %s -> active day 1 with %d jobs"),bStory?TEXT("NEW STORY"):TEXT("NEW FREEFORM"),bLethal?TEXT("death"):TEXT("local recovery"),M->Freeform->Jobs().Num());
     FPlatformMisc::RequestExitWithStatus(false,0);
@@ -3104,5 +3119,6 @@ void S47MenuPointerTest::Start(US47Main* Main)
  Run->bFullCases=FParse::Param(FCommandLine::Get(),TEXT("S47MenuPointerFullCases"));
  Run->bAlbum=FParse::Param(FCommandLine::Get(),TEXT("S47MenuPointerAlbum"));
  FParse::Value(FCommandLine::Get(),TEXT("S47MenuPointerPauseQuit="),Run->PauseQuit);
+ Run->bWaves=FParse::Param(FCommandLine::Get(),TEXT("S47MenuPointerWaves"));
  FTSTicker::GetCoreTicker().AddTicker(FTickerDelegate::CreateLambda([Run](float Dt){return Run->Step(Dt);}));
 }

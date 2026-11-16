@@ -155,6 +155,12 @@ namespace S47DevWavesLocal
   return bPlay;
  }
 
+ // D76-MENU: the title's WAVES (DEV) in this process (FS47DevWaves::PlayNow), as -S47DevWaves=play; and StepAuto's own wait,
+ // started again with each wish
+ bool& Asked(){static bool b=false;return b;}
+ struct FAutoWait{bool bDone=false;double Waited=0,Told=0;};
+ FAutoWait& AutoWait(){static FAutoWait W;return W;}
+
  bool AutoFlag()
  {
   // (the command line does not change: read once, not every frame)
@@ -174,7 +180,7 @@ namespace S47DevWavesLocal
   const TCHAR* Cmd=FCommandLine::Get();
   FString Dir;
   if(FParse::Param(Cmd,TEXT("S47SelfTest"))||FParse::Value(Cmd,TEXT("S47DevSweep="),Dir)||FParse::Value(Cmd,TEXT("S47DevEventsContract="),Dir)||FParse::Value(Cmd,TEXT("S47DevProof="),Dir)||FParse::Value(Cmd,TEXT("S47ShotStills="),Dir))return true;
-  if(AutoFlag()||PlayFlag())return false;
+  if(AutoFlag()||PlayFlag()||Asked())return false;
   return FApp::IsUnattended()||FParse::Param(Cmd,TEXT("unattended"))||FParse::Param(Cmd,TEXT("S47SmokeTest"));
  }
 
@@ -680,6 +686,13 @@ bool FS47DevWaves::On(const US47Main* InM)
 }
 
 bool FS47DevWaves::AutoWanted(){return S47DevWavesLocal::AutoFlag();}
+void FS47DevWaves::PlayNow(bool bWant)
+{
+ if(S47DevWavesLocal::Asked()==bWant)return;
+ S47DevWavesLocal::Asked()=bWant;
+ if(bWant)S47DevWavesLocal::AutoWait()=S47DevWavesLocal::FAutoWait();
+ UE_LOG(LogS47DevWaves,Display,TEXT("S47: dev wave shooter: %s"),bWant?TEXT("asked for from the title (WAVES (DEV), in this process)"):TEXT("the title's wish taken back"));
+}
 
 void FS47DevWaves::Say(const FString& Text,float Seconds) const
 {
@@ -1993,14 +2006,16 @@ void FS47DevWaves::StepBot(double Dt)
 // -S47DevWavesHour=13 sets the hour first.
 void FS47DevWaves::StepAuto(double Dt)
 {
- static bool bDone=false;
- static double Waited=0,Told=0;
- const bool bPlay=S47DevWavesLocal::PlayFlag();
+ S47DevWavesLocal::FAutoWait& AW=S47DevWavesLocal::AutoWait();
+ bool& bDone=AW.bDone;
+ double& Waited=AW.Waited;
+ double& Told=AW.Told;
+ const bool bPlay=S47DevWavesLocal::PlayFlag()||S47DevWavesLocal::Asked();
  if(bDone||!(S47DevWavesLocal::AutoFlag()||bPlay)||!M)return;
- if(Running()){bDone=true;return;}
+ if(Running()){bDone=true;S47DevWavesLocal::Asked()=false;return;}
  Waited+=FMath::Clamp(Dt,0.,.1);
  if(Waited<4.)return;
- if(Waited>(bPlay?600.:70.)){bDone=true;UE_LOG(LogS47DevWaves,Warning,TEXT("S47: dev wave shooter: -S47DevWaves=auto gave up: %s"),*WhyNot());return;}
+ if(Waited>(bPlay?600.:70.)){bDone=true;S47DevWavesLocal::Asked()=false;UE_LOG(LogS47DevWaves,Warning,TEXT("S47: dev wave shooter: -S47DevWaves=auto gave up: %s"),*WhyNot());return;}
  // (a sheet the night put in front of the player is put down: nobody is there to read it). Only in the bot's run: D76-MENU
  // (Tom 16 Nov) with a person at the keys (=play) this closed the pause menu and its quit warning the frame they opened, so
  // nobody could reach the title or quit. The pause menu is never put down, not even for the bot.
@@ -2020,6 +2035,7 @@ void FS47DevWaves::StepAuto(double Dt)
  }
  Start();
  bDone=Running();
+ if(bDone)S47DevWavesLocal::Asked()=false;
 }
 
 // The pictures of a bot's run (-S47DevWavesShots=<folder>): each once, when what it is of is on the screen. And the frames of a
