@@ -771,14 +771,8 @@ void FS47FieldRadio::Step(double Dt)
  const bool Held=!Play || M->bPausedByMenu || (M->ModalOpen() && !(M->Audio && M->Audio->ReceiverMonitorOn())) || !M->Story || M->Story->IsPaused() || M->Story->IsCinematic();
  Sound.Hold(Held);
  if(Held || !M->Player) return;
- // CB-SOUND-20261115: the CB under the dash keeps its channel by itself while the player sits in the truck (short overs, long
- // silences); not over Dale on the walkie
- if(IsValid(M->Audio))
- {
-  const bool bCab=CbAtHand(M)&&!DaleOnAir(M);
-  if(bCab&&!M->CB.IsValid())M->CB=MakeShared<FS47CB>(M->Audio);
-  if(M->CB.IsValid())M->CB->Ambient(Dt,bCab);
- }
+ // CB-ONLY-REAL-20261116 (Tom): the CB under the dash no longer keeps a channel of its own; it sounds only with a caller's words
+ // (CbSay: the hints and the everyday talk of FS47RadioTips, the scripts, the happenings)
  StepHand(Dt);
  const FVector Eye=S47Three::ToThree(M->Player->EyeUE());
  double Level=0,Heard=0; bool Visible=false,Hunting=false;
