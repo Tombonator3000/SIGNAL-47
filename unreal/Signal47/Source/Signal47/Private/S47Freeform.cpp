@@ -2355,6 +2355,7 @@ void FS47FreeformSession::OpenOperations()
    Rows.Add(T::Panel(TEXT("CONTINUE TODAY"),S47Kit::Col(Continue)));
    if(!Photo.IsEmpty())Rows.Add(T::Small(Photo));
    if(const FString Goal=StationGoalLine();!Goal.IsEmpty())Rows.Add(T::Small(Goal));
+   else if(const FString KitGoal=StationKitLine();!KitGoal.IsEmpty())Rows.Add(T::Small(KitGoal)); // LOOP-R4A-20261117
   }
   Rows.Add(T::Small(QueueExplanation));
   if(!Work.ContainsByPredicate([this](const FJob& X){return X.Stage!=EJobStage::Filed&&!X.bDuplicateRejected&&!EveningGated(X);}))Rows.Add(T::Button(TEXT("Start an optional reference check / no payment"),[this]{StartReferenceCheck();OpsSection=1;OpenOperations();},true));
@@ -2417,6 +2418,7 @@ void FS47FreeformSession::OpenOperations()
   if(Field&&Field->ArrayWear().bActive)if(const auto* GoalBranch=Field->ArrayWear().NextBranch())
   {
    NowRows.Add(T::Small(FString::Printf(TEXT("STATION GOAL / %s AT %s (+%d ANTENNAS)"),GoalBranch->Title,GoalBranch->Junction,GoalBranch->Dishes.Num())));
+   if(GoalBranch->Gives&&*GoalBranch->Gives)NowRows.Add(T::Small(TEXT("GIVES ")+FString(GoalBranch->Gives).ToUpper()+TEXT("."))); // LOOP-R4A-20261117
    for(const auto& Need:GoalBranch->Needs){const int32 Have=InventoryCount(Need.Item);NowRows.Add(T::Value(SupplyPartName(Need.Item),FString::Printf(TEXT("NEED %d / HAVE %d"),Need.Count,Have),Have<Need.Count));}
    NowRows.Add(T::Small(FString(GoalBranch->Id)==TEXT("centre")?TEXT("The splice is made up at CALIBRATION / REPAIR from two good antenna leads and foil."):TEXT("The CALICHE STORE sells the parts. Unpack the parcel at GARAGE RECEIVING.")));
   }
@@ -2453,7 +2455,7 @@ void FS47FreeformSession::OpenOperations()
    (HasKit(Offer.Id)?InHand:FS47Openings::InTown(Offer.Id)?Town:bPost&&FS47Openings::ByMail(Offer.Id)?Posted:Entry.Waits.IsEmpty()?CanBuy:Coming).Add(Entry);
   }
   CanBuy.StableSort([this](const FOffer& A,const FOffer& B){const bool CA=Cash>=A.Price,CB=Cash>=B.Price;return CA!=CB?CA:A.Price<B.Price;});
-  Coming.StableSort([](const FOffer& A,const FOffer& B){const int32 DA=FS47Openings::FirstDay(A.Def->Id),DB=FS47Openings::FirstDay(B.Def->Id);return DA!=DB?DA<DB:A.Price<B.Price;});
+  Coming.StableSort([this](const FOffer& A,const FOffer& B){const int32 DA=KitDay(A.Def->Id),DB=KitDay(B.Def->Id);return DA!=DB?DA<DB:A.Price<B.Price;});
   const auto Tagged=[](const FOffer& O){return FString::Printf(TEXT("%s / %s"),FS47Openings::Kind(O.Def->Id),O.Def->Title);};
   const auto Under=[](const FString& Words){return SNew(SBox).Padding(FMargin(22,0,0,6))[T::Small(Words)];};
   TSharedRef<SScrollBox> Offers=SNew(SScrollBox);
@@ -2467,7 +2469,7 @@ void FS47FreeformSession::OpenOperations()
   if(!Coming.IsEmpty())Offers->AddSlot()[T::Text(TEXT("COMING"),1)];
   for(int32 I=0;I<Coming.Num();++I)
   {
-   const FOffer& O=Coming[I];const int32 From=FS47Openings::FirstDay(O.Def->Id);
+   const FOffer& O=Coming[I];const int32 From=KitDay(O.Def->Id); // LOOP-R4A-20261117
    if(DayNumber<From)
    {
     Offers->AddSlot()[T::Small(FString::Printf(TEXT("%s / $%d / FROM DAY %d"),*Tagged(O),O.Price,From))];
@@ -2908,6 +2910,7 @@ TSharedRef<SWidget> FS47FreeformSession::MaintenancePage()
   R.Add(T::Text(FString(B->Fault),0));
   for(const auto& Need:B->Needs){const int32 Have=Field->InventoryCount(Need.Item);R.Add(T::Text(FString::Printf(TEXT("%s / NEED %d / HAVE %d"),*SupplyPartName(Need.Item),Need.Count,Have),Have<Need.Count?-1:0));}
   R.Add(T::Small(FString::Printf(TEXT("Work at the junction cabinet beside %s. %d antennas come back with it."),B->Junction,B->Dishes.Num())));
+  if(B->Gives&&*B->Gives)R.Add(T::Text(TEXT("GIVES / ")+FString(B->Gives).ToUpper(),0)); // LOOP-R4A-20261117
   const TArray<const FS47ArrayWear::FBranch*> Order=Field->ArrayWear().Ordered();const int32 At=Order.IndexOfByKey(B);
   const bool bFirst=Field->ArrayWear().NextBranch()==B&&!bRelayFirst;const FString Id(B->Id);
   R.Add(T::Big(FString(TEXT("MAKE THIS NEXT")),[this,Id]{
@@ -4154,7 +4157,7 @@ FString FS47FreeformSession::StationGoalLine()const
  if(!Field||!Field->ArrayWear().bActive)return FString();
  const auto* Next=Field->ArrayWear().NextBranch();if(!Next)return FString();
  const FString Missing=Field->BranchNeeds(*Next);
- const FString Parts=Missing.IsEmpty()?FString(TEXT("YOU HAVE THE PARTS.")):TEXT("NEEDS ")+Missing.ToUpper()+TEXT(".");
+ const FString Parts=(Next->Gives&&*Next->Gives?TEXT("GIVES ")+FString(Next->Gives).ToUpper()+TEXT(". "):FString())+(Missing.IsEmpty()?FString(TEXT("YOU HAVE THE PARTS.")):TEXT("NEEDS ")+Missing.ToUpper()+TEXT(".")); // LOOP-R4A-20261117: what it gives
  // M7-HUD-20261109: not out to the antennas in the small hours (Dale: "after two... be in the building")
  // D45-20261110: the live count (ArrayUpCount), and what this repair brings back
  if(GoalWaits(WorldClock))return FString::Printf(TEXT("STATION GOAL / ARRAY %d OF 27: THE %s AT ANTENNA %s (+%d ANTENNAS) WAITS FOR DAYLIGHT. %s"),ArrayUpCount(),Next->Title,Next->Junction,Next->Dishes.Num(),*Parts);
@@ -4360,7 +4363,8 @@ void FS47FreeformSession::LostTimeTrace(int32 Clue)
 FString FS47FreeformSession::KitWaits(const FString& Id)const
 {
  const auto* O=FS47Openings::Def(Id);if(!O)return TEXT("nothing");
- const bool bOpen=Id==TEXT("spotlight")?(!Field||!Field->ArrayWear().bActive||!Field->ArrayWear().Restored.IsEmpty())
+ // LOOP-R4A-20261117: the west branch is what opens the spotlight (its station goal says so); one already said open stays open
+ const bool bOpen=Id==TEXT("spotlight")?(!Field||!Field->ArrayWear().bActive||Field->ArrayWear().IsRestored(TEXT("west"))||KitOpened.Contains(Id))
   :Id==TEXT("cot")?FindingCount()>0
   // The first field work away from the station opens it; being taken is not the way in (critic, 8 November). An assessment on
   // THE LOST HOURS still opens it, and makes it cheaper (KitPrice).
@@ -4369,8 +4373,9 @@ FString FS47FreeformSession::KitWaits(const FString& Id)const
   :Id==TEXT("film")?HasFinding(TEXT("body_photo"))
   :Id==TEXT("geiger_tube")?FieldRecordKept()
   // M7 (C): the dearer kit of weeks three and four, once there is money to spend and a reason to
-  :Id==TEXT("transfer")?DayNumber>=15
-  :Id==TEXT("array_alarm")?(DayNumber>=15&&HasKit(TEXT("alarm")))
+  // LOOP-R4A-20261117: the surplus sale's day is Dr. Ward's word at the middle of the month (KitDay: 15, or 22)
+  :Id==TEXT("transfer")?DayNumber>=KitDay(Id)
+  :Id==TEXT("array_alarm")?(DayNumber>=KitDay(Id)&&HasKit(TEXT("alarm")))
   :Id==TEXT("alarm")?SheriffTrust()>0
   // M7 (Tom, 9 November): the truck's upgrades and the better field gear from week 2, the direction finder from week 3
   // CHAIN-2-20261109: what the field brings in opens it, money buys it. The truck's from day 8 with a record from out there; the engine
@@ -4381,7 +4386,8 @@ FString FS47FreeformSession::KitWaits(const FString& Id)const
   :Id==TEXT("night_camera")?(DayNumber>=FS47Openings::FirstDay(Id)&&HasKit(TEXT("film")))
   // CAMERA-UPGRADES-20261116: the camera's long lens and flash wait for nothing but the money (and the post, or the trip to town)
   :FS47Openings::CameraKit(Id)?true
-  :Id==TEXT("rdf")?(DayNumber>=FS47Openings::FirstDay(Id)&&(NightRecordKinds()>=3||[this]{for(const auto& Kept:Findings)if(Kept.Key.StartsWith(TEXT("minute_yes_")))return true;return false;}())):false;
+  :Id==TEXT("rdf")?(DayNumber>=KitDay(Id)&&(NightRecordKinds()>=3||[this]{for(const auto& Kept:Findings)if(Kept.Key.StartsWith(TEXT("minute_yes_")))return true;return false;}())):false;
+ if(!bOpen&&O->Week>=3&&KitDay(Id)>FS47Openings::FirstDay(Id)&&DayNumber<KitDay(Id))return FString::Printf(TEXT("the county's surplus sale, from day %d on Dr. Ward's word"),KitDay(Id)); // LOOP-R4A-20261117
  return bOpen?FString():FString(O->Waits);
 }
 bool FS47FreeformSession::FieldRecordKept()const
@@ -5271,6 +5277,7 @@ void FS47FreeformSession::OpenCaseBoard(int32 Line,bool bNotes)
   }
   if(!CaseRows.IsEmpty())Left.Add(T::Table({TEXT("CASES")},{1.f},CaseRows,19));
   if(Hidden>0)Left.Add(T::Small(FString::Printf(TEXT("+%d MORE / RECORDS > CASES"),Hidden)));
+  Left.Add(T::Small(CaseTotalLine(CasesConcluded(),DayNumber))); // LOOP-R4A-20261117
  }
  if(!C||!C->bOpen)
  {
@@ -5976,6 +5983,7 @@ bool FS47FreeformSession::SelfTest(TArray<FString>& Lines)
  OK&=FS47DoorLoop::SelfTest(Lines); // N1110 (N1110-6): the door loop's steps, cap, reset and words
  OK&=FS47SaroKnows::SelfTest(Lines); // SARO-KNOWS-20261114: the order, the gates, once, the save and the words
  OK&=S47GoalLine::SelfTest(Lines); // N1110 (N1110-9): the three goal lines on NOW
+ OK&=HorizonsSelfTest(Lines); // LOOP-R4A-20261117
  OK&=FS47StoryDirector::SelfTest(Lines); // STORY-ON-FREEFORM-01 (step 3): the story director's acts, flags, save and own text check
  OK&=FS47RuleBreak::SelfTest(Lines); // N1110 (N1110-6): the rule taught, and broken once
  OK&=FS47IdleLure::SelfTest(Lines); // IDLE-LURE-20261112 (Tom): a visit drawn to the truck left idling: its touch, its strike, and what ends it

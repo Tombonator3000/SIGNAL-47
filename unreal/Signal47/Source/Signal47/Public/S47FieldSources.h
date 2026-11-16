@@ -69,6 +69,8 @@ public:
  // LOOP-R2-BAG-20261116: from a seeded sack a week (T, T, E, U, T, U, E shuffled), never one cause three nights running, the first
  // night's the transmitter's, no cable before night 3, the unknown by night UnknownBy (S47FieldSources.cpp, S47CauseBag).
  static constexpr int32 BagNights=7,UnknownBy=4;
+ // LOOP-R4A-20261117: the unknowns in week Week's sack (1 the first): two, then three from week 2 (one transmitter fewer).
+ static int32 SackUnknowns(int32 Week){return Week>=2?3:2;}
  static ECause DrawCause(int32 Seed,int32 Night);
  // THE REPEATED INTERVAL (FS47FreeformCases line 0): Feeder interference 0, Local intermittent transmitter 1, Follows the sky source 2.
  static ECause CauseFromCase(int32 Truth){return Truth==0?ECause::Equipment:Truth==1?ECause::Transmitter:ECause::Unknown;}

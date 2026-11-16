@@ -132,6 +132,7 @@ int32 FS47Predecessor::Points(const FTally& C)
  P+=C.Tapes>=2?1:0;
  P+=FS47WardReport::PointsFor(C.Trust);
  P+=S47Dossier::WardPoints(C.Archived); // EVIDENCE-DOSSIER slice 3: the operator's files, filed each to itself
+ P+=C.bWhole?2:0; // LOOP-R4A-20261117: the worn array whole again, to the far branch
  return P;
 }
 FS47Predecessor::EOutcome FS47Predecessor::Decide(const FTally& C)
@@ -179,6 +180,8 @@ FS47Predecessor::FTally FS47Predecessor::Count() const
  // The last week's report counts if it went whole, read or not (M7: it is due the day before she assesses).
  if(F.WardReport)C.Trust=F.WardReport->TrustAtReview();
  C.Archived=F.Unknowns.KindsFiled(); // EVIDENCE-DOSSIER slice 3
+ C.Trust+=OrdersDone; // LOOP-R4A-20261117: what she asked for and got
+ C.bWhole=F.Field&&F.Field->ArrayWear().bActive&&F.Field->ArrayWear().IsRestored(TEXT("far"))&&F.Field->ArrayWear().DownCount()==0;
  // Prints made in the camera: an enlargement is the same frame again, and is not counted twice (M7).
  if(M->Night&&M->Night->Album)for(const FS47AlbumShot& P:M->Night->Album->Shots())if(!P.bUnavailable&&!P.Url.IsEmpty()&&P.IsDeveloped()&&P.Enlarged.IsEmpty())++C.Photos;
  return C;
@@ -191,6 +194,7 @@ int32 FS47Predecessor::Known() const
  for(const TCHAR* Id:{TEXT("locker"),WagonId,TEXT("gap"),TEXT("talk_deputy_ortiz"),TEXT("talk_ward_reyes"),TEXT("trip"),TEXT("talk_attendant_thermos"),
   // T16-17: the end of Reyes's notebook, and the deputy who took it.
   TEXT("book_cairn"),TEXT("talk_deputy_book")})if(Seen.Contains(Id))++N;
+ if(M&&M->Freeform&&M->Freeform->SaroKnows)N+=FS47SaroKnows::KnownBonus(M->Freeform->SaroKnows->State()); // LOOP-R4A-20261117: Reyes's page
  return N;
 }
 
@@ -200,6 +204,17 @@ void FS47Predecessor::Begin(const S47J::FObj& Saved,bool bOlderGame,int32 Today)
  Stop();Life=MakeShared<uint8>(0);
  Seen.Reset();HeardOf.Reset();Tray.Reset();Outcome=EOutcome::None;bLeft=bPayReturned=bLetterTold=bRinging=bClosed=bStowed=bSawTutorial=bLegacyReprieve=bLegacyRead=false;CloseDay=0;LeftDay=0;LeftClock=0;NewsIn=8;TakenAtReprieve=GoneNoticed=KeptDay=0;bOutcomeRead=false;Salute.Reset();SaluteTime=0;SaluteStage=0;RingLeft=0;NoraNext=0;RadioOffDay=-1;NoraState=0;DaleDay=0;bBound=bBoundLand=false;
  DaleAnswered=DaleAnsweredDay=DaleMisses=DaleMissDay=DaleHoursTold=0;DaleLastClock=-1e9;DaleRetryClock=0;bDaleMissed=false;
+ Order=FOrder();OrdersDone=0;OrderLook=0; // LOOP-R4A-20261117
+ if(Saved.IsValid())
+ {
+  OrdersDone=FMath::Clamp(S47J::Int(Saved,TEXT("ordersKept")),0,10);
+  if(const S47J::FObj O=S47J::Obj(Saved,TEXT("order"));O.IsValid())
+  {
+   Order.Week=FMath::Clamp(S47J::Int(O,TEXT("week")),0,520);Order.Kind=FMath::Clamp(S47J::Int(O,TEXT("kind"),-1),-1,5);Order.Base=FMath::Clamp(S47J::Int(O,TEXT("base")),-100000,100000);
+   Order.Due=FMath::Clamp(S47J::Int(O,TEXT("due")),0,36500);Order.bDone=S47J::Bool(O,TEXT("done"));
+   if(Order.Kind<0||Order.Week<=0)Order=FOrder();
+  }
+ }
  LateBulletinDay=LateThermosDay=LatePostDay=LateAwayDay=0;LateIn=0;LateRackAt=-1;LateMinuteAt=0;bLateLoop=bCairnHeard=bLateNow=false;LateLoopName.Empty();
  if(Saved.IsValid()&&Saved->Values.Num()>0)
  {
@@ -281,6 +296,9 @@ S47J::FObj FS47Predecessor::Save() const
  if(LateThermosDay>0)S47J::Set(O,TEXT("thermosDay"),LateThermosDay);
  if(LatePostDay>0)S47J::Set(O,TEXT("postDay"),LatePostDay);
  if(LateAwayDay>0)S47J::Set(O,TEXT("awayDay"),LateAwayDay);
+ // LOOP-R4A-20261117 (optional: an older save has neither)
+ if(Order.Kind>=0){auto W=S47J::New();S47J::Set(W,TEXT("week"),Order.Week);S47J::Set(W,TEXT("kind"),Order.Kind);S47J::Set(W,TEXT("base"),Order.Base);S47J::Set(W,TEXT("due"),Order.Due);S47J::Set(W,TEXT("done"),Order.bDone);S47J::Set(O,TEXT("order"),W);}
+ if(OrdersDone>0)S47J::Set(O,TEXT("ordersKept"),OrdersDone);
  return O;
 }
 bool FS47Predecessor::Live() const{return M&&M->Freeform&&(bTest||M->Freeform->RulesLive());}
@@ -385,7 +403,8 @@ void FS47Predecessor::StepNews(double Dt)
   const FTally C=Count();
   const double Pace=double(C.Filed)/FMath::Max(1.,double(Today-OpensDay));
   F.RecordEvidence(TEXT("ward-")+Id,KeptOpen()?X::KeptNote(Week,C.Filed,C.Dishes,C.Arrears,DateText(FiscalEndDay()),C.Taken,C.Arrears>=CarriedWarn?LeverWords(C):FString())
-   :X::WeekNote(Week,C.Filed,C.Concluded,C.Dishes,C.Clean,C.Arrears,FMath::Max(0,AssessDay-Today),DateText(AssessDay),Points(C),PointsToStay,C.Taken,C.Land,Decide(C)==EOutcome::Stays,LeverWords(C),C.Reprieved,C.Field));
+   :X::WeekNote(Week,C.Filed,C.Concluded,C.Dishes,C.Clean,C.Arrears,FMath::Max(0,AssessDay-Today),DateText(AssessDay),Points(C),PointsToStay,C.Taken,C.Land,Decide(C)==EOutcome::Stays,LeverWords(C),C.Reprieved,C.Field)
+    +MondayExtra(Week,C,Today));
   // By post, with the next round (the flag says so), or in the tray where there is none.
   const bool bByPost=F.Mail&&F.Mail->Live();
   Send(Id);
@@ -398,13 +417,27 @@ void FS47Predecessor::StepNews(double Dt)
  {
   Seen.Add(TEXT("inspector"));
   const FTally C=Count();
-  const int32 Weakest=C.Concluded<CasesToStay||C.Field<FieldToStay?0:C.Dishes<20?1:C.Filed<FiledFloor?2:C.Arrears>=CarriedWarn?3:C.Filed>0&&C.Clean*2<C.Filed?4:5;
-  F.RecordEvidence(TEXT("ward-inspector"),X::Inspector(DateText(Today),DateText(AssessDay),Weakest));
+  F.RecordEvidence(TEXT("ward-inspector"),X::Inspector(DateText(Today),DateText(AssessDay),FS47Predecessor::Weakest(C)));
   const bool bByPost=F.Mail&&F.Mail->Live();
   Send(TEXT("inspector"));
   if(M->UI&&!bByPost)M->UI->Toast(TEXT("A letter from the county inspector is in the OPS tray."),5);
-  UE_LOG(LogTemp,Display,TEXT("S47: predecessor: the county inspector writes on day %d, first about %d"),Today,Weakest);
+  UE_LOG(LogTemp,Display,TEXT("S47: predecessor: the county inspector writes on day %d, first about %d"),Today,FS47Predecessor::Weakest(C));
   M->RequestAutosave();
+ }
+ // LOOP-R4A-20261117: the middle of the month, and the week's order (looked at every few seconds; a Count is not free)
+ if(bWardOpen)StepMid(Today);
+ OrderLook-=Dt;
+ if(OrderLook<=0&&Order.Kind>=0&&!Order.bDone&&Outcome==EOutcome::None)
+ {
+  OrderLook=5;
+  if(StepOrder(Count(),Today))
+  {
+   F.EarnOutside(OrderPay,TEXT("Dr. Ward's order"));
+   F.RecordEvidence(FString::Printf(TEXT("ward-order-%d"),Order.Week),FString::Printf(TEXT("Dr. Ward asked for %s by day %d, and had it. $%d from her office, outside the field allowance."),OrderWords(Order.Kind),Order.Due,OrderPay));
+   if(M->UI)M->UI->Toast(FString::Printf(TEXT("Dr. Ward's order for the week is met: $%d from her office."),OrderPay),5);
+   UE_LOG(LogTemp,Display,TEXT("S47: predecessor: week %d order (%d) met on day %d, %d kept"),Order.Week,Order.Kind,Today,OrdersDone);
+   M->RequestAutosave();
+  }
  }
  // The case's sheets turn up Reyes's note, once it is open.
  for(const X::FCaseNote& N:X::CaseNotes())
@@ -818,6 +851,7 @@ FS47Doc FS47Predecessor::MakeDoc(const FString& Id) const
  else if(Id==TEXT("assessment")&&M&&M->Freeform){D.Title=TEXT("Dr. Ward's assessment");D.Page=M->Freeform->FindingText(AssessKey());}
  else if(Id==TEXT("ward-taken")&&M&&M->Freeform){D.Title=TEXT("Dr. Ward, about the lost hours");D.Page=M->Freeform->FindingText(TEXT("ward-taken"));}
  else if(Id==TEXT("ward-hours")&&M&&M->Freeform){D.Title=TEXT("Dr. Ward, about the hours in the log");D.Page=M->Freeform->FindingText(TEXT("ward-hours"));} // LOOP-GONE-LEGIBLE-20261113
+ else if(Id==TEXT("midterm")&&M&&M->Freeform){D.Title=TEXT("Dr. Ward, at the middle of the month");D.Page=M->Freeform->FindingText(TEXT("ward-midterm"));} // LOOP-R4A-20261117
  else if(Id==TEXT("inspector")&&M&&M->Freeform){D.Title=TEXT("The county inspector, about the assessment");D.Stamp=TEXT("SOCORRO COUNTY");D.Page=M->Freeform->FindingText(TEXT("ward-inspector"));}
  else if(Id==TEXT("closed")&&M&&M->Freeform){D.Title=TEXT("Closing order in effect");D.Stamp=TEXT("SARO / COUNTY");D.Page=M->Freeform->FindingText(TEXT("saro-closed"));}
  else if(const X::FDocDef* Def=X::Doc(Id)){D.Title=Def->Title;D.Kind=Def->Kind;D.Stamp=Def->Stamp;D.Page=Def->Page;}
@@ -966,6 +1000,87 @@ FString FS47Predecessor::TaskLine() const
  if(KeptOpen()&&M&&M->Freeform)return FString::Printf(TEXT("SARO KEPT OPEN / yours through %s."),*DateText(FiscalEndDay()));
  if(bOutcomeRead&&!bClosed&&CloseDay>0&&M&&M->Freeform&&(Outcome==EOutcome::KnowsEnough||Outcome==EOutcome::ClosedOriginals||Outcome==EOutcome::ClosedNothing))return FString::Printf(TEXT("SARO CLOSES %s / until then, the station is yours."),*DateText(CloseDay));
  return FString();
+}
+// ---------- LOOP-R4A-20261117: the three horizons ----------
+FString FS47Predecessor::MissingWords(const FTally& C)
+{
+ // the first thing Decide finds short, in her plain words
+ if(C.Concluded<CasesToStay)return TEXT("a case carried through");
+ if(C.Field<FieldToStay)return TEXT("a case from the land");
+ if(C.Arrears>=FS47FreeformSession::ArrearsCap)return FString::Printf(TEXT("the carried balance under $%d"),FS47FreeformSession::ArrearsCap);
+ if(C.Filed<FiledFloor)return FString::Printf(TEXT("%d more observations filed"),FiledFloor-C.Filed);
+ if(Points(C)<PointsToStay){const int32 Short=PointsToStay-Points(C);return FString::Printf(TEXT("%d more %s"),Short,Short==1?TEXT("point"):TEXT("points"));}
+ return FString();
+}
+FString FS47Predecessor::StandingText(int32 Day,const FTally& C)
+{
+ const FString Missing=MissingWords(C);
+ return FString::Printf(TEXT("DR. WARD / DAY %d: %d OF %d. %s"),Day,Points(C),PointsToStay,Missing.IsEmpty()?TEXT("NOTHING MISSING."):*(TEXT("MISSING: ")+Missing.ToUpper()+TEXT(".")));
+}
+FString FS47Predecessor::StandingLine() const
+{
+ if(!Live()||Outcome!=EOutcome::None||!Seen.Contains(TEXT("letter")))return FString();
+ return StandingText(AssessDay,Count());
+}
+FString FS47Predecessor::MidText(const FString& Dated,bool bKeeps,int32 P,int32 Needed,const FString& Missing)
+{
+ return FString::Printf(TEXT("UNIVERSITY OF NEW MEXICO / OFFICE OF DR. E. WARD\n%s\n\nTo the night operator, SARO.\n\nHalf the month is gone. On what I have today, %d points of the %d I need, I %s keep the station open.%s\n\n%s\n\nDr. E. Ward"),
+  *Dated,P,Needed,bKeeps?TEXT("would"):TEXT("would not"),Missing.IsEmpty()?TEXT(""):*FString::Printf(TEXT(" What I do not have yet: %s."),*Missing),
+  bKeeps?TEXT("The county's surplus sale is open to you from tomorrow, day 15, on my say-so."):TEXT("The county's surplus sale waits until day 22. Show me the station is worth the money first."));
+}
+void FS47Predecessor::StepMid(int32 Today)
+{
+ // only a game that began with her (an older save's month began later), and on day 14, or 15 if her office was shut all of the 14th
+ if(bOlder||Outcome!=EOutcome::None||Seen.Contains(TEXT("midterm"))||Today<MidDay||Today>MidDay+1||!M||!M->Freeform)return;
+ const FTally C=Count();const bool bKeeps=MidKeeps(C);
+ Seen.Add(TEXT("midterm"));if(!bKeeps)Seen.Add(TEXT("midterm-not"));
+ M->Freeform->RecordEvidence(TEXT("ward-midterm"),MidText(DateText(Today),bKeeps,Points(C),PointsToStay,MissingWords(C)));
+ const bool bByPost=M->Freeform->Mail&&M->Freeform->Mail->Live();
+ Send(TEXT("midterm"));
+ if(M->UI&&!bByPost)M->UI->Toast(TEXT("Dr. Ward's letter at the middle of the month is in the OPS tray."),5);
+ UE_LOG(LogTemp,Display,TEXT("S47: predecessor: the middle of the month, points %d of %d, %s; the surplus sale from day %d"),Points(C),PointsToStay,bKeeps?TEXT("would keep it"):TEXT("would not"),LateCatalogDay());
+ M->RequestAutosave();
+}
+int32 FS47Predecessor::Weakest(const FTally& C)
+{
+ return C.Concluded<CasesToStay||C.Field<FieldToStay?0:C.Dishes<20?1:C.Filed<FiledFloor?2:C.Arrears>=CarriedWarn?3:C.Filed>0&&C.Clean*2<C.Filed?4:5;
+}
+int32 FS47Predecessor::OrderMeasure(const FTally& C,int32 Kind)
+{
+ switch(Kind){case 0:return C.Field;case 1:return C.Dishes;case 2:return C.Filed;case 3:return -C.Arrears;case 4:return C.Clean;default:return C.Land;}
+}
+const TCHAR* FS47Predecessor::OrderWords(int32 Kind)
+{
+ static const TCHAR* const W[6]={TEXT("a case carried through with something from the land"),TEXT("more of the array back in service"),TEXT("more observations filed"),
+  TEXT("the carried balance paid down"),TEXT("more records that read clean"),TEXT("a new kind of record from the land at night")};
+ return W[FMath::Clamp(Kind,0,5)];
+}
+void FS47Predecessor::PlaceOrder(int32 Week,const FTally& C,int32 Due)
+{
+ Order=FOrder();Order.Week=Week;Order.Kind=Weakest(C);Order.Base=OrderMeasure(C,Order.Kind);Order.Due=Due;
+}
+bool FS47Predecessor::StepOrder(const FTally& C,int32 Today)
+{
+ if(Order.Kind<0||Order.bDone||Today>=Order.Due||OrderMeasure(C,Order.Kind)<=Order.Base)return false;
+ Order.bDone=true;OrdersDone=FMath::Min(OrdersDone+1,10);
+ return true;
+}
+FString FS47Predecessor::OrderLine() const
+{
+ if(Order.Kind<0||Order.bDone||Outcome!=EOutcome::None)return FString();
+ if(M&&M->Freeform&&M->Freeform->Day()>=Order.Due)return FString();
+ return FString::Printf(TEXT("WEEK / DR. WARD ASKS FOR %s BY DAY %d. $%d AND HER TRUST."),*FString(OrderWords(Order.Kind)).ToUpper(),Order.Due,OrderPay);
+}
+FString FS47Predecessor::MondayExtra(int32 Week,const FTally& C,int32 Today)
+{
+ if(KeptOpen()||Outcome!=EOutcome::None)return FString();
+ FString Out;
+ // the order for the week: the weakest point, by next Monday (not after the assessment)
+ const int32 Due=Today+7;
+ if(Due<=AssessDay){PlaceOrder(Week,C,Due);Out+=FString::Printf(TEXT("\n\nThis week I want %s, by Monday, day %d. Do it and my office pays $%d outside your field allowance, and I will remember it."),OrderWords(Order.Kind),Due,OrderPay);}
+ // week 2: the middle of the month, and more of it unexplained (FS47FieldSources::SackUnknowns)
+ if(Week==1&&!bOlder)Out+=FString::Printf(TEXT("\n\nOn day %d I will write and say whether, on what I have then, I would keep the station. If I would, the county's surplus sale opens to you on day %d; if not, on day %d.\n\nMore of it is unexplained this week."),MidDay,MidKeptOpens,MidNotOpens);
+ return Out;
 }
 FString FS47Predecessor::ReviewLine() const
 {
@@ -2035,4 +2150,35 @@ bool FS47Predecessor::SelfTest(TArray<FString>& Lines)
  Check(WardHours(Stamp(0,8))&&WardHours(Stamp(3,12))&&WardHours(Stamp(3,20.99))&&!WardHours(Stamp(3,21))&&!WardHours(Stamp(3,23.5))&&!WardHours(Stamp(4,0))&&!WardHours(Stamp(4,7.99))&&WardHours(Stamp(4,8)),TEXT("Dr. Ward is on the phone from 08:00 to 21:00 and not at night, on any day"));
  Check(Shut.WardAvailable(),TEXT("without a game running the office is not claimed to be shut"));
  return OK;
+}
+
+// LOOP-R4A-20261117: her standing, the week's order and its save, the middle of the month's day
+bool FS47Predecessor::HorizonSelfTest(TArray<FString>& Lines)
+{
+ bool bAll=true;
+ const auto Check=[&](bool bOk,const TCHAR* What){bAll&=bOk;Lines.Add(FString(bOk?TEXT("PASS "):TEXT("FAIL "))+TEXT("LOOP-R4A: ")+What);};
+ FTally T;T.Concluded=1;T.Field=0;T.Filed=12;T.Clean=12;T.Dishes=24;
+ FTally Good=T;Good.Field=1;Good.Land=4;
+ Check(StandingText(30,T)==FString::Printf(TEXT("DR. WARD / DAY 30: %d OF 6. MISSING: A CASE FROM THE LAND."),Points(T))&&StandingText(30,Good).EndsWith(TEXT("NOTHING MISSING."))&&MissingWords(FTally()).Contains(TEXT("case carried")),
+  TEXT("2: Dr. Ward's standing every day: DAY 30, points of 6, and the first thing missing"));
+ FTally W;W.Concluded=1;W.Field=1;W.Filed=4;W.Clean=4;W.Dishes=24; // the floor of filed work is the weakest
+ FTally More=W;More.Filed=6;
+ FS47Predecessor P(nullptr);P.Begin(nullptr,false,1);P.PlaceOrder(1,W,15);
+ const bool bPlaced=P.WeekOrder().Kind==2&&P.WeekOrder().Base==4&&P.WeekOrder().Due==15&&P.OrderLine().StartsWith(TEXT("WEEK / DR. WARD ASKS FOR MORE OBSERVATIONS FILED BY DAY 15."));
+ const bool bNotYet=!P.StepOrder(W,10);
+ FS47Predecessor Q(nullptr);Q.Begin(nullptr,false,1);Q.PlaceOrder(1,W,15);const bool bLate=!Q.StepOrder(More,15)&&Q.OrdersKept()==0;
+ FS47Predecessor R(nullptr);R.Begin(S47J::Read(S47J::Write(P.Save())),false,9);
+ const bool bSaved=R.WeekOrder().Kind==2&&R.WeekOrder().Base==4&&R.WeekOrder().Due==15&&!R.WeekOrder().bDone;
+ const bool bPaid=R.StepOrder(More,12)&&R.OrdersKept()==1&&!R.StepOrder(More,13)&&R.OrderLine().IsEmpty();
+ FS47Predecessor Back(nullptr);Back.Begin(S47J::Read(S47J::Write(R.Save())),false,12);
+ FS47Predecessor Old(nullptr);Old.Begin(nullptr,false,12);const auto OldSave=Old.Save();
+ Check(bPlaced&&bNotYet&&bLate&&bSaved&&bPaid&&Back.OrdersKept()==1&&Back.WeekOrder().bDone&&Old.WeekOrder().Kind<0&&!OldSave->HasField(TEXT("order"))&&!OldSave->HasField(TEXT("ordersKept")),
+  TEXT("6: the Monday order asks for the weakest point; brought up before Monday it is met once (on the due day not); kept over a Continue; an older save has none"));
+ FTally Met=W;Met.Trust=0;
+ Check(Weakest(FTally())==0&&OrderMeasure(W,3)==-W.Arrears&&FCString::Strlen(OrderWords(5))>10&&OrderPay==20&&FS47WardReport::PointsFor(Met.Trust+2)>FS47WardReport::PointsFor(Met.Trust),
+  TEXT("6: the order's measure and words for every weak point; $20, and kept orders count as trust"));
+ auto Seen=S47J::New();S47J::Set(Seen,TEXT("seen"),TArray<FString>{TEXT("midterm"),TEXT("midterm-not")});
+ FS47Predecessor N(nullptr);N.Begin(Seen,false,16);FS47Predecessor K(nullptr);K.Begin(nullptr,false,16);
+ Check(N.LateCatalogDay()==22&&N.MidDone()&&K.LateCatalogDay()==15&&!K.MidDone(),TEXT("4: the letter at the middle of the month decides the surplus sale's day, saved with what she has seen"));
+ return bAll;
 }
