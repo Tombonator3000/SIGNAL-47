@@ -147,7 +147,8 @@ void StepDanger(FDanger& D, bool bExposed, EPhase Phase, double Dt)
 	// the charge climbs only out in the field on foot while the storm is at its strongest (a little in its build's end), and drops
 	// fast in the truck or outside; the stages only go up one at a time, so the hair always comes before the buzz before a strike
 	const double Gain = !bExposed ? 0.0 : Phase == EPhase::Peak ? 1.0 : Phase == EPhase::Build ? .35 : Phase == EPhase::Fade ? .2 : 0.0;
-	D.Charge = Gain > 0 ? D.Charge + Dt * Gain : FMath::Max(0.0, D.Charge - Dt * 3);
+	// (capped, so a long stay out there does not leave a long tail of danger behind it)
+	D.Charge = Gain > 0 ? FMath::Min(ChargeCap, D.Charge + Dt * Gain) : FMath::Max(0.0, D.Charge - Dt * 3);
 	int32 Want = D.Charge >= DrawnAt ? 3 : D.Charge >= BuzzAt ? 2 : D.Charge >= HairAt ? 1 : 0;
 	if (Want > D.Stage + 1) Want = D.Stage + 1;
 	if (Want >= 1) D.bWarnedHair = true;
@@ -258,8 +259,11 @@ bool SelfTest(TArray<FString>& Lines)
 		FDanger Car; for (double U = 0; U < 60; U += .1) StepDanger(Car, false, EPhase::Peak, .1);
 		Check(!bEarly && FirstHair > 0 && FirstBuzz > FirstHair + 2 && Drawn > FirstBuzz + 4 && Car.Stage == 0 && !MayStrikeNear(Car),
 			FString::Printf(TEXT("hair at %.1f s, buzz at %.1f s, a strike may come near from %.1f s; the truck never"), FirstHair, FirstBuzz, Drawn));
+		// a long stay (five minutes at the peak) still leaves nothing five seconds after stepping out
+		for (int32 I = 0; I < 2700; ++I) StepDanger(D, true, EPhase::Peak, .1);
+		const double Held = D.Charge;
 		for (int32 I = 0; I < 50; ++I) StepDanger(D, false, EPhase::Peak, .1);
-		Check(D.Stage == 0 && D.Charge == 0, TEXT("out of the field the charge drains in seconds"));
+		Check(D.Stage == 0 && D.Charge == 0 && Held <= ChargeCap, FString::Printf(TEXT("out of the field the charge drains in seconds (%.1f after five minutes, 0 five seconds out)"), Held));
 	}
 
 	// the words
