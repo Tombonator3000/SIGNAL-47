@@ -43,6 +43,10 @@ const TArray<FS47KitOffer>& FS47Openings::Defs()
   // and field gear that opens the night: what a better ear and a better eye can bring back
   {TEXT("field_recorder"),TEXT("Better field recorder and a gun microphone"),60,TEXT("a week on the job (day 8) and a cassette recorded out in the field"),TEXT("The tape hears twice as far, 140 m instead of 70, and catches what is out there from farther off. The cassettes cost the same."),2},
   {TEXT("night_camera"),TEXT("Image intensifier for the field camera"),85,TEXT("a week on the job (day 8) and the fast film in hand"),TEXT("Surplus night glass on the lens: the film sees far more in the dark than your eye does. It won't invent anything; it only shows what was really there."),2},
+  // CAMERA-UPGRADES-20261116 (Tom 16 November; S47CameraKit.h): the field camera's two upgrades, small personal pieces outside the
+  // month's money model. The long lens by mail (Western Surplus, a used 135 mm), the flash over the film counter in Caliche.
+  {TEXT("zoom_lens"),TEXT("135 mm telephoto lens for the field camera"),55,TEXT("nothing: it is on the Western Surplus catalog"),TEXT("Raised, hold the zoom key (right mouse) for the full 135 mm, or step it with the wheel. Far things stand nearly three times as big in the frame and count from much farther off. The aim is slower and the hand shakes.")},
+  {TEXT("flash"),TEXT("Electronic flash unit for the field camera"),32,TEXT("nothing: it is at the film counter in Caliche"),TEXT("F with the camera raised arms it. It lights the dark near you for the picture. And anything out there with a line to you sees it go off, and knows exactly where you are.")},
   {TEXT("rdf"),TEXT("Radio direction finder loop for the truck"),120,TEXT("the county's surplus sale, from day 15, and three kinds of night record from out on the land, or a field time that matched the array to the minute"),TEXT("A loop antenna on the cab roof. At night, sitting in the cab, you can turn it toward anything transmitting within about two miles and hear which direction it's coming from. It can't tell you what is sending."),3},
  };
  return Table;
@@ -58,8 +62,10 @@ const TCHAR* FS47Openings::Kind(const FString& Id)
 }
 bool FS47Openings::ByMail(const FString& Id)
 {
- return Id==TEXT("magnetometer")||Id==TEXT("film")||Id==TEXT("field_recorder")||Id==TEXT("night_camera");
+ return Id==TEXT("magnetometer")||Id==TEXT("film")||Id==TEXT("field_recorder")||Id==TEXT("night_camera")||Id==TEXT("zoom_lens");
 }
+bool FS47Openings::InTown(const FString& Id){return Id==TEXT("flash");}
+bool FS47Openings::CameraKit(const FString& Id){return Id==TEXT("zoom_lens")||Id==TEXT("flash");}
 namespace S47OpeningsLocal
 {
  // The late, dear ones (from day 15): what a full budget in weeks 3 and 4 can go on.
@@ -76,6 +82,7 @@ bool FS47Openings::SelfTest(TArray<FString>& Lines)
  for(const auto& O:Defs())
  {
   Ids.Add(O.Id);bWords&=O.Price>0&&FCString::Strlen(O.Waits)>3&&FCString::Strlen(O.What)>10;
+  if(CameraKit(O.Id))continue; // CAMERA-UPGRADES-20261116: small personal pieces, outside the month's money model (checked below)
   if(S47OpeningsLocal::Late(O.Id)){LateTotal+=O.Price;++LateCount;Cheapest=FMath::Min(Cheapest,O.Price);}
   else if(O.Week==2){MidTotal+=O.Price;++MidCount;MidDearest=FMath::Max(MidDearest,O.Price);MidCheapest=FMath::Min(MidCheapest,O.Price);}
   else{Total+=O.Price;EarlyDearest=FMath::Max(EarlyDearest,O.Price);}
@@ -85,7 +92,7 @@ bool FS47Openings::SelfTest(TArray<FString>& Lines)
  {
   int32 Trucks=0,Fields=0,Stations=0;
   for(const auto& O:Defs()){const FString K=Kind(O.Id);Trucks+=K==TEXT("TRUCK")?1:0;Fields+=K==TEXT("FIELD")?1:0;Stations+=K==TEXT("STATION")?1:0;}
-  Check(Trucks+Fields+Stations==Defs().Num()&&Trucks==7&&Fields==6&&Stations==3&&FString(Kind(TEXT("nothing"))).IsEmpty(),TEXT("D45: each offer is tagged TRUCK, FIELD or STATION"));
+  Check(Trucks+Fields+Stations==Defs().Num()&&Trucks==7&&Fields==8&&Stations==3&&FString(Kind(TEXT("nothing"))).IsEmpty(),TEXT("D45: each offer is tagged TRUCK, FIELD or STATION"));
  }
  Check(Total<=300,TEXT("all the early ones together are about five days' full pay"));
  // M7 (C): the money model for days 1 to 30 leaves $150 to $300 a week unspent in weeks 3 and 4 on two or three cards an evening.
@@ -96,7 +103,10 @@ bool FS47Openings::SelfTest(TArray<FString>& Lines)
  {
   // TOWN-SHOPS-20261114: the operator's own field gear by mail; the station's parts (the Geiger tube), the truck and the station stay at OPS
   int32 Mail=0;bool bOwn=true;for(const auto& O:Defs())if(ByMail(O.Id)){++Mail;bOwn&=FString(Kind(O.Id))==TEXT("FIELD");}
-  Check(Mail==4&&bOwn&&!ByMail(TEXT("geiger_tube"))&&!ByMail(TEXT("logger2"))&&!ByMail(TEXT("truck_rack"))&&!ByMail(TEXT("alarm")),TEXT("TOWN-SHOPS: four pieces of personal field gear come by mail, not from OPS; the Geiger tube, the logger, the truck and the station stay"));
+  {const auto* Z=Def(TEXT("zoom_lens"));const auto* F=Def(TEXT("flash"));
+   Check(Z&&F&&Z->Price>=40&&Z->Price<=70&&F->Price>=20&&F->Price<=40&&Z->Week==1&&F->Week==1&&InTown(TEXT("flash"))&&!ByMail(TEXT("flash"))&&!InTown(TEXT("zoom_lens"))&&CameraKit(TEXT("flash"))&&!CameraKit(TEXT("film")),
+    TEXT("CAMERA-UPGRADES: the long lens ($40-70) by mail and the flash ($20-40) at the film counter, from the first week"));}
+  Check(Mail==5&&bOwn&&!ByMail(TEXT("geiger_tube"))&&!ByMail(TEXT("logger2"))&&!ByMail(TEXT("truck_rack"))&&!ByMail(TEXT("alarm")),TEXT("TOWN-SHOPS: five pieces of personal field gear (with the long lens) come by mail, not from OPS; the Geiger tube, the logger, the truck and the station stay"));
  }
  bool bTruck=true;for(const TCHAR* Truck:{TEXT("truck_tires"),TEXT("truck_rack"),TEXT("truck_tank"),TEXT("truck_engine")})bTruck&=Def(Truck)!=nullptr;
  Check(bTruck,TEXT("M7: the truck's own upgrades are on the stores list"));

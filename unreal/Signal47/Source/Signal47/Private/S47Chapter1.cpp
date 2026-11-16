@@ -1,5 +1,6 @@
 // story/Chapter1.ts: chapter one, "The Second Exposure"
 #include "S47Chapter1.h"
+#include "S47CameraKit.h"
 #include "S47Enlarger.h"
 #include "S47Darkroom.h"
 #include "S47T02Photo.h"
@@ -1431,6 +1432,9 @@ void US47Chapter1::FreeLine(FS47Viewfinder& V) const
 	}
 	V.FreeText = bHere ? (Left ? FString::Printf(TEXT("FREE FRAME // %d LEFT"), Left) : FString(TEXT("NO FREE FRAMES LEFT"))) : FString::Printf(TEXT("%d FREE FRAMES LEFT"), Left);
 	V.bFreeOk = bHere && Left > 0;
+	// CAMERA-UPGRADES-20261116: the lens's length and whether the flash is armed (S47CameraKit.h)
+	const FString Kit = S47CameraKit::ViewfinderLine(M);
+	if (!Kit.IsEmpty()) V.FreeText += TEXT("  //  ") + Kit;
 }
 
 void US47Chapter1::Shutter()

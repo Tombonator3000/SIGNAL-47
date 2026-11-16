@@ -172,6 +172,10 @@ public:
  // Test: a visit now whose body has the player in sight as it comes out, with the sign shown, and nothing more: from then on it only
  // knows what it sees and hears (TestVisit's player counts as noticed whatever they do).
  void TestChase(int32 Who){TestVisit(Who);bTestNoticed=false;bTestSpotted=true;}
+ // CAMERA-UPGRADES-20261116 (S47CameraKit.h): the camera's flash went off at Eye (three metres) facing Yaw. The body out at a visit
+ // that has a clear line to it within S47CameraKit::SeenM knows where the player is at once and hunts, whatever tonight's chase was
+ // (the flash is the sign; the take still waits its seconds). True: it saw it. Defined in S47CameraKit.cpp.
+ bool FlashSeen(const FVector& Eye,double Yaw);
 private:
  US47Main* M=nullptr;
  TWeakObjectPtr<AS47Web> Scene;

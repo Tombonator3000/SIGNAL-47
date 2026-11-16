@@ -1,4 +1,5 @@
 #include "S47FreeformDirector.h"
+#include "S47CameraKit.h"
 #include "S47StrikeField.h"
 #include "S47DirectorCam.h"
 #include "S47OrbBuzz.h"
@@ -2210,7 +2211,8 @@ void FS47FreeformDirector::Photo(const FS47AlbumShot& Shot)
   TArray<FColor> Pixels;int32 W=0,H=0;
   const double Mean=S47Image::DecodePixels(Shot.Url,Pixels,W,H)?SubjectMean(Pixels,W,H,TaggedRegion):-1;
   PhotoSubjectMean=Mean;
-  if(Mean<(M->Freeform&&M->Freeform->HasKit(TEXT("film"))?8:15)){TaggedShot.Empty();if(M&&M->UI)M->UI->Toast(TEXT("Too dark or too small to make out. Try a closer, better-lit frame."),4);return;}
+  // CAMERA-UPGRADES-20261116: a frame the flash lit reads in the dark at a lower mean (S47CameraKit::DarkThreshold)
+  if(Mean<S47CameraKit::DarkThreshold(M->Freeform&&M->Freeform->HasKit(TEXT("film")),M->FieldCamera&&M->FieldCamera->bLastFlash)){TaggedShot.Empty();if(M&&M->UI)M->UI->Toast(TEXT("Too dark or too small to make out. Try a closer, better-lit frame."),4);return;}
  }
 
  TaggedShot.Empty();LastPhotoAt=ActiveTime;

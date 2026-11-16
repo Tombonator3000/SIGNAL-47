@@ -146,6 +146,8 @@ const TArray<FS47Mail::FLine>& FS47Mail::Catalog()
   {TEXT("kit:magnetometer"),TEXT("Survey magnetometer, used, with case"),34},
   {TEXT("kit:field_recorder"),TEXT("Field recorder with a gun microphone"),52},
   {TEXT("kit:night_camera"),TEXT("Image intensifier, surplus, with camera adapter"),74},
+  // CAMERA-UPGRADES-20261116: a used 135 mm f/2.8 telephoto in the camera's mount, as the surplus houses sold them in 1986
+  {TEXT("kit:zoom_lens"),TEXT("Telephoto lens, 135 mm f/2.8, used, with caps"),48},
  };
  return Table;
 }

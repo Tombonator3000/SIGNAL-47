@@ -27,6 +27,10 @@ struct SIGNAL47_API FS47Openings
  // operator's own field gear (the magnetometer, the fast film and lens, the better recorder, the image intensifier) is a special order
  // from the Western Surplus catalog (FS47Mail), with its wait, at the same gates. OPS shows it, and sells it only where there is no post.
  static bool ByMail(const FString& Id);
+ // CAMERA-UPGRADES-20261116: sold over a counter in Caliche (the flash, at the gas station's film counter), never at OPS.
+ static bool InTown(const FString& Id);
+ // The field camera's upgrades (S47CameraKit.h): outside the month's money model.
+ static bool CameraKit(const FString& Id);
  static bool SelfTest(TArray<FString>& Lines);
 };
 

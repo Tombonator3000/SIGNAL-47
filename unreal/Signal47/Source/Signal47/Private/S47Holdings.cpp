@@ -18,6 +18,8 @@ namespace S47HoldingsLocal
   {TEXT("camera"),EWhere::OnMe,TEXT("Field camera"),nullptr},
   {TEXT("kit:film"),EWhere::OnMe,TEXT("Fast film and a better lens"),nullptr},
   {TEXT("kit:night_camera"),EWhere::OnMe,TEXT("Image intensifier"),nullptr},
+  {TEXT("kit:zoom_lens"),EWhere::OnMe,TEXT("135 mm telephoto"),nullptr}, // CAMERA-UPGRADES-20261116
+  {TEXT("kit:flash"),EWhere::OnMe,TEXT("Flash unit"),nullptr},
   {TEXT("flashlight"),EWhere::OnMe,TEXT("Flashlight"),nullptr},
   {TEXT("walkie"),EWhere::OnMe,TEXT("Field radio"),nullptr},
   {TEXT("geiger"),EWhere::OnMe,TEXT("Geiger counter"),nullptr},

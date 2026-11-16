@@ -121,6 +121,7 @@
 #include "S47Places.h"
 #include "S47Tape.h"
 #include "S47Holdings.h"
+#include "S47CameraKit.h"
 #include "S47LeftGear.h"
 #include "S47Openings.h"
 #include "S47Happenings.h"
@@ -3039,7 +3040,10 @@ TArray<FS47KitItem> US47Flow::KitItems() const
 		if (!Ses.HasKit(O.Id) || (bCounter && FCString::Strcmp(O.Id, TEXT("geiger_tube")) == 0)) continue;
 		const FString Id = FString(TEXT("kit:")) + O.Id;
 		const FString Name = S47Holdings::Title(Id).IsEmpty() ? FString(O.Title) : S47Holdings::Title(Id);
-		Put(*Id, { Name, FString(O.Title) + TEXT(". ") + O.What, S47Holdings::Where(Id) == EWhere::Truck ? FString(TEXT("Fitted")) : FString(), FString(), FString() });
+		// CAMERA-UPGRADES-20261116: the camera's pieces say how they stand (S47CameraKit::KitLines)
+		FString State = S47Holdings::Where(Id) == EWhere::Truck ? FString(TEXT("Fitted")) : FString();
+		for (const TPair<FString, FString>& L : S47CameraKit::KitLines(M)) if (L.Key == O.Id) State = L.Value;
+		Put(*Id, { Name, FString(O.Title) + TEXT(". ") + O.What, State, FString(), FString() });
 	}
 	// TODO(INVENTORY-VIEW, J's branch claude/fatigue-coffee): the thermos, once FS47Fatigue::ThermosCups() (0 to 3) is merged here. Under IN
 	// THE TRUCK (S47Holdings already places "thermos" there), only while there is coffee in it:
