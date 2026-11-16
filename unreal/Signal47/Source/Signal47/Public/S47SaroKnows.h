@@ -14,11 +14,11 @@ namespace S47Ledger{struct FIssue;}
 //   wardahead  the telex: Dr. Ward's office notes a night the player has not sent yet (a landing, prints or a figure; day 4 on)
 //   redacted   the records room: April's night file in a folder of its own, blacked out, copy 2 to ROUTING 7 (after a landing)
 //   nocar      the gate: an engine idling with no lights and no plates, gone down the service road (late at night, day 5 on)
-//   payment    the post: a cashier's check from an account with a number and no name (three jobs filed, day 6 on)
+//   payment    the post: a cashier's check from an account with a number and no name (three jobs filed, day 7 on)
 //   codeword   the Ledger: CANDLEWOOD, from the contract and the file, in the classifieds (the next Thursday paper, day 7 on)
 // Three touch the operator before (hint, never more): the file is April 1 to 13 with the operator's name blacked out, the voice on
 // the number says "you're not the one who called in April", and the check is No. 0002 with No. 0001 to this payee never presented.
-// Each, once met, is a loose thread in the notebook (a hand page, "saro-thread-<id>") that asks and concludes nothing.
+// Each, once met, is a loose thread in the notebook (a hand page, "saro-thread-<id>") that notes facts, asks nothing and concludes nothing (LOOP-R5A-20261117).
 // Saved under "saroKnows" (fired and met with their days, the paper with the ad, the night Ward wrote of); a save from before has none.
 class FS47SaroKnows
 {
@@ -28,15 +28,20 @@ public:
  static const TCHAR* IdOf(EClue C);
  // What the rules go by, from the running game (Gather) or a test. Hour: 0 to 24 on the world clock. Filed: paid jobs filed.
  // LandingDay: the first day a landing was logged (0 none). UnsentDay: the first night with a landing, prints or a figure that has
- // gone to Ward neither on a night log nor in a weekly report (0 none).
- struct FIn{int32 Day=1,Filed=0,LandingDay=0,UnsentDay=0;double Hour=12;bool bAtSaro=false,bWardHours=false;};
+ // gone to Ward neither in a night file nor in a weekly report (0 none).
+ // UnsentKind (LOOP-R5A-20261117): the finding's key of that night, so that Ward's telex names it in the player's own words.
+ struct FIn{int32 Day=1,Filed=0,LandingDay=0,UnsentDay=0;double Hour=12;bool bAtSaro=false,bWardHours=false;FString UnsentKind;};
  // Fired: delivered (on the telex, in the box, the number rung, the folder opened, the car heard, the paper printed), with its day.
  // Met: the player has it in hand (torn off, out of the box, read), with its day; then the notebook has its thread.
  // LOOP-R2A-20261116: Check: what was done with the Account 7 check (0 not yet, 1 cashed, 2 kept as evidence, 3 cashed and Meridian
  // has said it knows), CheckDay the day it was decided, CheckAd the Ledger issue that carries the kept check's notice. Saved only when set.
  // BearingDay (LOOP-R2-SARO-OUT-20261116): the day April's file's last line was read as a bearing and its circle pencilled; 0 not yet.
  // ReyesDay (LOOP-R4A-20261117): the day all eight were met and a page of Reyes's turned up behind April's file; 0 not yet.
- struct FState{TMap<FString,int32> Fired,Met;int32 AdIssue=0,WardNight=0,Check=0,CheckDay=0,CheckAd=0,BearingDay=0,ReyesDay=0;};
+ // LOOP-R5A-20261117 (paper test, round 5): BearingSeen, the day the figure was first read through the black (the player plots it on
+ // TRACKING; BearingDay is then the day it was plotted and circled). Calls/CallDay: how far the number has gone (0 none at night, 1 the
+ // voice about April, 2 the breathing, 3 the second voice) and the day of the last; GateDay/GateMet: the envelope left in the box the
+ // morning after the car; MineDay: the pencil on the boards at the mine, found after the plotted bearing. All saved only when set.
+ struct FState{TMap<FString,int32> Fired,Met;int32 AdIssue=0,WardNight=0,Check=0,CheckDay=0,CheckAd=0,BearingDay=0,ReyesDay=0,BearingSeen=0,Calls=0,CallDay=0,GateDay=0,GateMet=0,MineDay=0;};
  // LOOP-R4A-20261117 (critic, round 4: the traces are there but not counted): a notebook sheet "CANDLEWOOD n OF 8" over the threads met;
  // at eight of eight a page in Reyes's hand is filed in the records room, behind April's file, and counts two toward what is known of
  // the operator before (FS47Predecessor::Known). A hint, never an explanation.
@@ -45,7 +50,7 @@ public:
  static FString CountText(const FState& St);
  static FString ReyesPageText();
  static bool ReyesDue(const FState& St){return St.ReyesDay<=0&&MetCount(St)>=int32(EClue::Count);}
- static int32 KnownBonus(const FState& St){return St.ReyesDay>0?2:0;}
+ static int32 KnownBonus(const FState& St){return (St.ReyesDay>0?2:0)+(St.MineDay>0?1:0);} // LOOP-R5A: the boards at the mine count one
  static bool CountSelfTest(TArray<FString>& Lines);
  static bool Fired(const FState& S,EClue C){return S.Fired.Contains(IdOf(C));}
  static bool Met(const FState& S,EClue C){return S.Met.Contains(IdOf(C));}
@@ -55,13 +60,49 @@ public:
  // Once the code word is met, April's file held to the lamp shows one figure through the black of the last line (04/13): a bearing from
  // the station, toward the Esperanza mine, where Reyes's last survey tag is. Opening the file then pencils its circle on the map, once
  // (FS47Places::NoteCircle, NoteFile). A hint, never an explanation: the file never says what the bearing was of.
- static bool BearingDue(const FState& S){return Met(S,EClue::Codeword)&&S.BearingDay<=0;}
+ // LOOP-R5A-20261117 (paper test: «oppdagelsen gjøres for spilleren»): the file only shows the figure; nothing is circled until the
+ // player plots it from the station on TRACKING (right PC): within PlotTolerance of the file's bearing, the circle, once. Till then
+ // NOW says only PlotRow.
+ static bool BearingDue(const FState& S){return Met(S,EClue::Codeword)&&S.BearingSeen<=0;}
+ static bool PlotDue(const FState& S){return S.BearingSeen>0&&S.BearingDay<=0;}
+ static bool PlotHits(double Plotted,double FileAz){return FMath::IsFinite(Plotted)&&FMath::IsFinite(FileAz)&&FMath::Abs(FMath::FindDeltaAngleDegrees(Plotted,FileAz))<=PlotTolerance;}
+ // Pure but Places: the plot of Plotted against the file's FileAz toward (X, Z); true when it hit and the circle was pencilled (Places
+ // null: only the state). Never before the figure was read, never twice.
+ static bool PlotOn(FState& S,class FS47Places* Places,double Plotted,double FileAz,double X,double Z,double Clock,int32 Day);
  static constexpr const TCHAR* BearingPlace=TEXT("mine");
- static constexpr double BearingSpread=7,BearingLive=3*86400.;
+ static constexpr double BearingSpread=7,BearingLive=3*86400.,PlotTolerance=5;
+ static const TCHAR* PlotRow(){return TEXT("An unfiled bearing in the April file. TRACKING (right PC) can plot one from the station.");}
+ // The dial's buttons (45, 5, 1 either way): the presses it takes from Start to reach Target exactly (a self-test: any 0-359 from any 0-359)
+ static int32 PlotPresses(double Start,double Target){double D=FMath::Abs(FMath::FindDeltaAngleDegrees(Start,Target));int32 N=0;for(const double Step:{45.,5.,1.}){const int32 K=int32(FMath::FloorToDouble(D/Step+1e-9));N+=K;D-=K*Step;}return FMath::Abs(D)<1e-6?N:-1;}
+ bool PlotOpen() const{return bLive&&PlotDue(S);}
+ double Dial() const{return PlotDial;}
+ void TurnDial(double By){PlotDial=FMath::Fmod(FMath::Fmod(PlotDial+By,360.)+360.,360.);}
+ bool PlotBearing();
+ FString TaskLine() const{return PlotOpen()?FString(PlotRow()):FString();}
+ static FString PlottedToast(double Az);
+ static FString MissToast(double Az);
+ // LOOP-R5A-20261117: the number has three answers over several nights, and a dead line after; by day only the tone.
+ enum class ECall:uint8{Tone,April,Breath,Second,NoAnswer,Dead};
+ static ECall CallOutcome(bool bNight,int32 Calls,int32 CallDay,int32 Today,int32 Check);
+ static FString CallWords(ECall C,int32 Check);
+ static FString NumberThread(int32 Calls,int32 Check);
+ // LOOP-R5A-20261117: the thud at the gate was something left: the morning after the car, an envelope in the box at the road.
+ static bool GateDue(const FState& S,const FIn& In){return Fired(S,EClue::NoCar)&&S.GateDay<=0&&(In.Day>S.Fired.FindRef(IdOf(EClue::NoCar))||In.Hour>=GateHour);}
+ static constexpr double GateHour=6;
+ static FString GateText(const FString& Date);
+ static const TCHAR* GateThread(){return TEXT("The morning after the car, an envelope in the box at the road. No stamp, no postmark, the flap tucked in. An instant print of the front steps at night, from the lot: somebody on the steps with a cup. Me. On the back, the date of that night.");}
+ // LOOP-R5A-20261117: at the mine, once the bearing is plotted: the pencil on the boards (counts one known, a line in the mine's report).
+ static bool MineDue(const FState& S,bool bAtMine){return S.BearingDay>0&&S.MineDay<=0&&bAtMine;}
+ static constexpr double MineNear=35;
+ static FString MineText(double BackAz);
+ static FString MineThread(double BackAz);
+ static FString MineReportLine(double BackAz);
+ static bool SpreadOk(const TArray<int32>& Days,int32 From,int32 To,int32 MaxQuiet=2);
  static S47J::FObj SaveState(const FState& S);
  // bOldLetterPaid: the d83 letter paid its $40 when taken out (FS47Mail::OldCheckPaid): a save with no "check" then counts it cashed.
  static FState LoadState(const S47J::FObj& O,bool bOldLetterPaid=false);
- static constexpr int32 MeridianDay=2,ContractDay=3,AheadDay=4,RedactedDay=4,CarDay=5,PaymentDay=6,PaymentFiled=3,CodewordDay=7,CheckDollars=40;
+ // LOOP-R5A-20261117: the check from day 7 (was 6), so that nights 6 to 9 are not one quiet stretch after a run of one a day
+ static constexpr int32 MeridianDay=2,ContractDay=3,AheadDay=4,RedactedDay=4,CarDay=5,PaymentDay=7,PaymentFiled=3,CodewordDay=7,CheckDollars=40;
  static constexpr double CarFrom=.5,CarTo=4.;
 
  void Begin(const S47J::FObj& Saved);
@@ -98,22 +139,29 @@ public:
  static FString MeridianText(const FString& Date);
  static FString ContractText();
  static FString CallText(bool bNight,bool bAgain);
+ bool MineFound() const{return S.MineDay>0;}
+ double BackBearing() const;
  // Az under 0: the last line blacked out whole; otherwise the figure that reads through (whole degrees, FS47Places::Whole).
  static FString FolderText(double Az=-1);
- static FString BearingToast(double Az);
- static const TCHAR* CodewordThought(){return TEXT("CANDLEWOOD. It was in April's file too. And the last line of it, the one blacked out whole.");}
- static FString AheadText(const FString& Date);
+ // LOOP-R5A-20261117: an observation, no link made for the player
+ static const TCHAR* CodewordThought(){return TEXT("CANDLEWOOD, in the classifieds. Signed R.7.");}
+ // Kind: the finding's key of the night (FIn::UnsentKind); it is named as the player wrote it down; empty, "your observation".
+ static FString AheadText(const FString& Date,const FString& Kind=FString());
  static FString CheckText();
  static FString ThreadText(EClue C,bool bNight=true);
  static const TCHAR* ThreadTitle(EClue C);
  static const TCHAR* AdHead(){return TEXT("PERSONAL");}
- static const TCHAR* AdBody(){return TEXT("CANDLEWOOD. All accounts closed as of the first of the month. Nothing further to Caliche. R.7");}
+ static const TCHAR* AdBody(){return TEXT("CANDLEWOOD, ref. 04/13. All accounts closed as of the first of the month. Nothing further to Caliche. R.7");}
  static TArray<FString> AllText();
  static bool SelfTest(TArray<FString>& Lines);
 private:
  US47Main* M=nullptr;
  FState S;
- bool bLive=false,bSynced=false,bCallNight=true;
+ bool bLive=false,bSynced=false;
+ double PlotDial=180;
+ bool FileBearing(double& X,double& Z,double& Az) const;
+ bool AtMine() const;
+ void NoteExtra(const TCHAR* Id,const TCHAR* Title,const FString& Text) const;
  void NoteCount(int32 Day);
  double Look=0;
  bool Gather(FIn& Out) const;

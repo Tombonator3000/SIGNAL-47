@@ -14,6 +14,7 @@
 #include "S47Script.h"
 #include "S47Story.h"
 #include "S47UI.h"
+#include "S47Walker.h"
 #include "S47WardReport.h"
 #include "S47Web.h"
 
@@ -26,6 +27,7 @@ namespace S47SaroKnowsLocal
  const TCHAR* const AheadDoc=TEXT("telex-saro-wardahead");
  const TCHAR* const ContractPiece=TEXT("saro:contract");
  const TCHAR* const CheckPiece=TEXT("saro:payment");
+ const TCHAR* const GatePiece=TEXT("saro:gate"); // LOOP-R5A-20261117
  // What Ward can be said to know of before it is sent: a landing, prints on the shoulder, a figure on the rise or on foot.
  bool AheadKey(const FString& K)
  {
@@ -91,6 +93,12 @@ S47J::FObj FS47SaroKnows::SaveState(const FState& St)
  if(St.CheckAd>0)S47J::Set(O,TEXT("checkAd"),St.CheckAd);
  if(St.BearingDay>0)S47J::Set(O,TEXT("bearing"),St.BearingDay); // LOOP-R2-SARO-OUT-20261116 (optional)
  if(St.ReyesDay>0)S47J::Set(O,TEXT("reyes"),St.ReyesDay); // LOOP-R4A-20261117 (optional)
+ // LOOP-R5A-20261117 (all optional; a save without them is one from before)
+ if(St.BearingSeen>0)S47J::Set(O,TEXT("bearingSeen"),St.BearingSeen);
+ if(St.Calls>0){S47J::Set(O,TEXT("calls"),St.Calls);S47J::Set(O,TEXT("callDay"),St.CallDay);}
+ if(St.GateDay>0)S47J::Set(O,TEXT("gate"),St.GateDay);
+ if(St.GateMet>0)S47J::Set(O,TEXT("gateMet"),St.GateMet);
+ if(St.MineDay>0)S47J::Set(O,TEXT("mine"),St.MineDay);
  return O;
 }
 FS47SaroKnows::FState FS47SaroKnows::LoadState(const S47J::FObj& O,bool bOldLetterPaid)
@@ -121,13 +129,24 @@ FS47SaroKnows::FState FS47SaroKnows::LoadState(const S47J::FObj& O,bool bOldLett
  St.CheckDay=bOldCheck?St.Met.FindRef(IdOf(EClue::Payment)):FMath::Clamp(S47J::Int(O,TEXT("checkDay")),0,36500);St.CheckAd=FMath::Clamp(S47J::Int(O,TEXT("checkAd")),0,1000);
  St.BearingDay=FMath::Clamp(S47J::Int(O,TEXT("bearing")),0,36500); // an older save has none: not read yet
  St.ReyesDay=MetCount(St)>=int32(EClue::Count)?FMath::Clamp(S47J::Int(O,TEXT("reyes")),0,36500):0; // LOOP-R4A-20261117
+ // LOOP-R5A-20261117: a save from before has no bearingSeen: a bearing already circled was read that day; no "calls" with the number
+ // rung: it was rung once (the first answer heard); the rest absent, none yet
+ St.BearingSeen=FMath::Clamp(S47J::Int(O,TEXT("bearingSeen")),0,36500);if(St.BearingDay>0&&St.BearingSeen<=0)St.BearingSeen=St.BearingDay;
+ if(!Met(St,EClue::Codeword))St.BearingSeen=St.BearingDay=0;
+ const bool bRung=St.Met.Contains(IdOf(EClue::Number));
+ St.Calls=bRung?FMath::Clamp(O->HasField(TEXT("calls"))?S47J::Int(O,TEXT("calls")):1,0,3):0;
+ St.CallDay=bRung?FMath::Clamp(O->HasField(TEXT("callDay"))?S47J::Int(O,TEXT("callDay")):St.Met.FindRef(IdOf(EClue::Number)),0,36500):0;
+ St.GateDay=Fired(St,EClue::NoCar)?FMath::Clamp(S47J::Int(O,TEXT("gate")),0,36500):0;
+ St.GateMet=St.GateDay>0?FMath::Clamp(S47J::Int(O,TEXT("gateMet")),0,36500):0;
+ St.MineDay=St.BearingDay>0?FMath::Clamp(S47J::Int(O,TEXT("mine")),0,36500):0;
  return St;
 }
 
 // ---------- in the game ----------
 void FS47SaroKnows::Begin(const S47J::FObj& Saved)
 {
- S=LoadState(Saved,M&&M->Freeform&&M->Freeform->Mail&&M->Freeform->Mail->OldCheckPaid());bLive=true; // LOOP-R3C-20261116 (FS47Mail begins first)bSynced=false;Look=0;
+ S=LoadState(Saved,M&&M->Freeform&&M->Freeform->Mail&&M->Freeform->Mail->OldCheckPaid());bLive=true; // LOOP-R3C-20261116 (FS47Mail begins first)
+ bSynced=false;Look=0;PlotDial=180;
  UE_LOG(LogS47SaroKnows,Display,TEXT("S47: saro knows: %d of %d traces out, %d met"),S.Fired.Num(),S47SaroKnowsLocal::NClue,S.Met.Num());
 }
 int32 FS47SaroKnows::Today() const{return M&&M->Freeform?FMath::Max(1,M->Freeform->Day()):1;}
@@ -151,7 +170,7 @@ bool FS47SaroKnows::Gather(FIn& Out) const
   bool bSent=false;
   if(F.NightLog)for(const auto& Sh:F.NightLog->Sheets())bSent|=Sh.Night==P.Value&&Sh.Sent>=0;
   if(F.WardReport)for(const auto& R:F.WardReport->Reports())bSent|=R.Sent>=0&&R.First<=P.Value&&P.Value<=R.Last;
-  if(!bSent&&(Out.UnsentDay==0||P.Value<Out.UnsentDay))Out.UnsentDay=P.Value;
+  if(!bSent&&(Out.UnsentDay==0||P.Value<Out.UnsentDay)){Out.UnsentDay=P.Value;Out.UnsentKind=P.Key;}
  }
  return true;
 }
@@ -160,7 +179,9 @@ void FS47SaroKnows::Step(double Dt)
  using namespace S47SaroKnowsLocal;
  if(!bLive||!M||!M->Freeform)return;
  // After a Continue: every thread met is in the notebook (a page with the same id is replaced, never doubled).
- if(!bSynced&&M->Story){bSynced=true;for(int32 I=0;I<NClue;++I)if(Met(S,EClue(I)))Note(EClue(I));if(MetCount(S)>0)NoteCount(Today());}
+ if(!bSynced&&M->Story){bSynced=true;for(int32 I=0;I<NClue;++I)if(Met(S,EClue(I)))Note(EClue(I));if(MetCount(S)>0)NoteCount(Today());
+  if(S.GateMet>0)NoteExtra(TEXT("saro-thread-gate"),TEXT("Found: left in the box"),GateThread());
+  if(S.MineDay>0)NoteExtra(TEXT("saro-thread-mine"),TEXT("Found: pencil on the boards"),MineThread(BackBearing()));}
  Look-=Dt;if(Look>0)return;Look=2;
  FIn In;if(!Gather(In))return;
  auto& F=*M->Freeform;
@@ -171,6 +192,30 @@ void FS47SaroKnows::Step(double Dt)
  if(Fired(S,EClue::WardAhead)&&!Met(S,EClue::WardAhead)&&HasDoc(AheadDoc))Meet(EClue::WardAhead,In.Day);
  if(Fired(S,EClue::Contract)&&!Met(S,EClue::Contract)&&OutOfBox(ContractPiece))Meet(EClue::Contract,In.Day);
  if(Fired(S,EClue::Payment)&&!Met(S,EClue::Payment)&&OutOfBox(CheckPiece))Meet(EClue::Payment,In.Day);
+ // LOOP-R5A-20261117: the morning after the car, what it left is in the box; taken out, a loose thread (not one of the eight)
+ if(GateDue(S,In)&&F.Mail&&F.Mail->Live())
+ {
+  FS47Mail::FPiece P;P.Id=GatePiece;P.Kind=TEXT("letter");P.Ref=TEXT("An envelope with no stamp, left in the box");P.Text=GateText(DateOf(S.Fired.FindRef(IdOf(EClue::NoCar))));
+  if(F.Mail->Post(P,true)||F.Mail->Ever(GatePiece)){S.GateDay=In.Day;UE_LOG(LogS47SaroKnows,Display,TEXT("S47: saro knows: an envelope left in the box after the car, day %d"),In.Day);M->RequestAutosave();}
+ }
+ if(S.GateDay>0&&S.GateMet<=0&&OutOfBox(GatePiece))
+ {
+  S.GateMet=In.Day;NoteExtra(TEXT("saro-thread-gate"),TEXT("Found: left in the box"),GateThread());
+  UE_LOG(LogS47SaroKnows,Display,TEXT("S47: saro knows: the envelope from the gate taken out, day %d"),In.Day);M->RequestAutosave();
+ }
+ // LOOP-R5A-20261117: the plotted bearing taken out to the mine: the pencil on the boards, once
+ if(MineDue(S,AtMine()))
+ {
+  S.MineDay=In.Day;
+  const double Back=BackBearing();
+  FS47Doc D;D.Id=TEXT("saro-mine-boards");D.Title=TEXT("Pencil on a board at the Esperanza mine");D.Kind=TEXT("hand");D.Page=MineText(Back);D.Transcript=D.Page;
+  if(M->Story)M->Story->AddDoc(D);
+  NoteExtra(TEXT("saro-thread-mine"),TEXT("Found: pencil on the boards"),MineThread(Back));
+  if(M->UI)M->UI->Document(D);
+  F.RecordEvidence(TEXT("saro-mine-boards"),MineThread(Back));
+  UE_LOG(LogS47SaroKnows,Display,TEXT("S47: saro knows: the pencil on the boards at the mine, day %d (back bearing %03.0f)"),In.Day,Back);
+  M->RequestAutosave();
+ }
  // At most one new trace a day comes by itself, so they spread over the nights.
  for(const auto& P:S.Fired)if(P.Value==In.Day&&P.Key!=IdOf(EClue::Number)&&P.Key!=IdOf(EClue::Redacted)&&P.Key!=IdOf(EClue::Codeword))return;
  // LOOP-R2A-20261116: a cashed check is seen where it went: two days on, Meridian's telex says it was presented
@@ -199,7 +244,7 @@ bool FS47SaroKnows::KeepCheck()
 }
 FString FS47SaroKnows::PresentedText(const FString& Date)
 {
- return FString::Printf(TEXT("ZCZC MRD 0688\nTO   SARO CALICHE / NIGHT DESK\nFM   MERIDIAN / ROUTING 7\n\nLOMA TRUST NO. 0002 PRESENTED %s.\nPAYEE NIGHT OPERATOR SARO. ENDORSEMENT ON FILE.\nACCOUNT 7 NOTES THE ACCEPTANCE.\n\nROUTING 7 ENDS\nNNNN"),*Date);
+ return FString::Printf(TEXT("ZCZC MRD 0688\nTO   SARO CALICHE / NIGHT DESK\nFM   MERIDIAN / ROUTING 7\n\nNO. 0002 PRESENTED %s.\n\nNNNN"),*Date);
 }
 void FS47SaroKnows::Deliver(EClue C,const FIn& In)
 {
@@ -210,7 +255,7 @@ void FS47SaroKnows::Deliver(EClue C,const FIn& In)
  {
   case EClue::Meridian:bOut=F.QueueTelex(MeridianDoc,TEXT("Telex: MERIDIAN / ROUTING 7"),TEXT("MERIDIAN / ROUTING 7"),MeridianText(DateOf(In.Day-1)));break;
   case EClue::WardAhead:
-   bOut=F.QueueTelex(AheadDoc,TEXT("Telex: Dr. Ward's office"),TEXT("DISTRICT OFFICE / DR. WARD"),AheadText(DateOf(In.UnsentDay)));
+   bOut=F.QueueTelex(AheadDoc,TEXT("Telex: Dr. Ward's office"),TEXT("DISTRICT OFFICE / DR. WARD"),AheadText(DateOf(In.UnsentDay),In.UnsentKind));
    if(bOut)S.WardNight=In.UnsentDay;
    break;
   case EClue::Contract:
@@ -301,47 +346,109 @@ void FS47SaroKnows::Note(EClue C) const
 {
  if(!M||!M->Story)return;
  FS47Doc D;D.Id=FString(TEXT("saro-thread-"))+IdOf(C);D.Title=ThreadTitle(C);D.Kind=TEXT("hand");
- D.Page=ThreadText(C,C!=EClue::Number||bCallNight);D.Transcript=D.Page;
+ D.Page=C==EClue::Number?NumberThread(S.Calls,S.Check):ThreadText(C);D.Transcript=D.Page; // LOOP-R5A-20261117: what the number has said so far
+ M->Story->AddDoc(D);
+}
+void FS47SaroKnows::NoteExtra(const TCHAR* Id,const TCHAR* Title,const FString& Text) const
+{
+ if(!M||!M->Story)return;
+ FS47Doc D;D.Id=Id;D.Title=Title;D.Kind=TEXT("hand");D.Page=Text;D.Transcript=Text;
  M->Story->AddDoc(D);
 }
 void FS47SaroKnows::CallNumber()
 {
  if(!NumberKnown()||!M||!M->UI||!M->Freeform)return;
  const double H=FMath::Fmod(FMath::Max(0.,M->Freeform->Clock()),86400.)/3600.;
- const bool bAgain=NumberCalled(),bNight=H>=20.||H<6.;
- FS47Doc D;D.Id=TEXT("saro-call");D.Title=TEXT("The number on the back of the contract");D.Kind=TEXT("hand");D.Page=CallText(bNight,bAgain);D.Transcript=D.Page;
- if(!bAgain){bCallNight=bNight;S.Fired.Add(IdOf(EClue::Number),Today());Meet(EClue::Number,Today());}
+ const bool bNight=H>=20.||H<6.;const int32 Day=Today();
+ // LOOP-R5A-20261117: three answers over several nights (the voice about April; breathing; after the check, another voice), then dead
+ const ECall C=CallOutcome(bNight,S.Calls,S.CallDay,Day,S.Check);
+ if(C==ECall::April||C==ECall::Breath||C==ECall::Second){++S.Calls;S.CallDay=Day;}
+ FS47Doc D;D.Id=TEXT("saro-call");D.Title=TEXT("The number on the back of the contract");D.Kind=TEXT("hand");D.Page=CallWords(C,S.Check);D.Transcript=D.Page;
+ if(!NumberCalled()){S.Fired.Add(IdOf(EClue::Number),Day);Meet(EClue::Number,Day);}
+ else if(C==ECall::April||C==ECall::Breath||C==ECall::Second)Note(EClue::Number);
+ UE_LOG(LogS47SaroKnows,Display,TEXT("S47: saro knows: the number rung, answer %d, calls %d, day %d"),int32(C),S.Calls,Day);
+ M->RequestAutosave();
  M->UI->Document(D);
+}
+FS47SaroKnows::ECall FS47SaroKnows::CallOutcome(bool bNight,int32 Calls,int32 CallDay,int32 Today,int32 Check)
+{
+ if(Calls>=3)return ECall::Dead;
+ if(!bNight)return ECall::Tone;
+ if(Calls<=0)return ECall::April;
+ if(Today<=CallDay)return ECall::NoAnswer; // one answer a night
+ if(Calls==1)return ECall::Breath;
+ return Check!=0?ECall::Second:ECall::NoAnswer;
 }
 bool FS47SaroKnows::FolderThere() const
 {
  FIn In;
  return bLive&&(Fired(S,EClue::Redacted)||(Gather(In)&&Due(EClue::Redacted,S,In)));
 }
+bool FS47SaroKnows::FileBearing(double& X,double& Z,double& Az) const
+{
+ const FS47Places::FDef* Where=FS47Places::Def(BearingPlace);
+ if(!Where||!M||!M->Freeform)return false;
+ X=Where->X;Z=Where->Z;
+ if(M->Freeform->Places)M->Freeform->Places->Spot(BearingPlace,X,Z);
+ double Sx=0,Sz=0;S47OpenLand::RoadOf(TEXT("saro"),9,0,Sx,Sz);
+ Az=FS47Places::Whole(FS47Places::AzimuthOf(Sx,Sz,X,Z));
+ return FMath::IsFinite(Az);
+}
+double FS47SaroKnows::BackBearing() const
+{
+ double X=0,Z=0,Az=0;
+ return FileBearing(X,Z,Az)?FMath::Fmod(Az+180.,360.):71.;
+}
+bool FS47SaroKnows::AtMine() const
+{
+ if(!M||!M->Player||!M->Web||!M->Freeform)return false;
+ double X=0,Z=0,Az=0,Px=0,Pz=0;
+ if(!FileBearing(X,Z,Az)||!S47OpenLand::RoadOf(M->Web->Area(),M->Player->Pos.X,M->Player->Pos.Z,Px,Pz))return false;
+ return FVector2D::Distance(FVector2D(Px,Pz),FVector2D(X,Z))<=MineNear;
+}
 void FS47SaroKnows::OpenFolder()
 {
  if(!FolderThere()||!M||!M->UI)return;
  if(!Fired(S,EClue::Redacted)){S.Fired.Add(IdOf(EClue::Redacted),Today());Meet(EClue::Redacted,Today());}
- // LOOP-R2-SARO-OUT-20261116: after the code word the last line reads through as a bearing toward the mine, and its circle is pencilled once
+ // LOOP-R2-SARO-OUT-20261116; LOOP-R5A-20261117: after the code word the last line shows its figure; nothing is circled for the player
  double Az=-1;
- if(Met(S,EClue::Codeword)&&M->Freeform)
+ if(Met(S,EClue::Codeword))
  {
-  const FS47Places::FDef* Where=FS47Places::Def(BearingPlace);
-  double X=Where?Where->X:0,Z=Where?Where->Z:0;
-  if(M->Freeform->Places)M->Freeform->Places->Spot(BearingPlace,X,Z);
-  double Sx=0,Sz=0;S47OpenLand::RoadOf(TEXT("saro"),9,0,Sx,Sz);
-  Az=FS47Places::Whole(FS47Places::AzimuthOf(Sx,Sz,X,Z));
-  if(BearingDue(S)&&Where&&M->Freeform->Places&&M->Freeform->Places->NoteCircle(FS47Places::NoteFile,BearingPlace,X,Z,M->Freeform->Clock(),Today(),BearingSpread,BearingLive))
+  double X=0,Z=0;
+  if(!FileBearing(X,Z,Az))Az=-1;
+  else if(BearingDue(S))
   {
-   S.BearingDay=Today();
-   UE_LOG(LogS47SaroKnows,Display,TEXT("S47: saro knows: April's last line read as a bearing, %03.0f toward %s, day %d"),Az,BearingPlace,S.BearingDay);
-   M->UI->Toast(BearingToast(Az),8);
+   S.BearingSeen=Today();
+   UE_LOG(LogS47SaroKnows,Display,TEXT("S47: saro knows: April's last line reads BEARING %03.0f, day %d (not plotted)"),Az,S.BearingSeen);
    M->RequestAutosave();
   }
  }
  FS47Doc D;D.Id=TEXT("saro-file-april");D.Title=TEXT("April's night file, copy 2");D.Kind=TEXT("typed");D.Stamp=TEXT("COPY 2 OF 2");D.Page=FolderText(Az);D.Transcript=D.Page;
  if(M->Story)M->Story->AddDoc(D);
  M->UI->Document(D);
+}
+bool FS47SaroKnows::PlotOn(FState& St,FS47Places* Places,double Plotted,double FileAz,double X,double Z,double Clock,int32 Day)
+{
+ if(!PlotDue(St)||!PlotHits(Plotted,FileAz))return false;
+ if(Places&&!Places->NoteCircle(FS47Places::NoteFile,BearingPlace,X,Z,Clock,Day,BearingSpread,BearingLive))return false;
+ St.BearingDay=FMath::Max(1,Day);
+ return true;
+}
+bool FS47SaroKnows::PlotBearing()
+{
+ if(!PlotOpen()||!M||!M->Freeform||!M->Freeform->Places)return false;
+ double X=0,Z=0,Az=0;if(!FileBearing(X,Z,Az))return false;
+ const double Plotted=FS47Places::Whole(PlotDial);
+ if(!PlotOn(S,M->Freeform->Places.Get(),Plotted,Az,X,Z,M->Freeform->Clock(),Today()))
+ {
+  if(M->UI)M->UI->Toast(MissToast(Plotted),6);
+  UE_LOG(LogS47SaroKnows,Display,TEXT("S47: saro knows: a bearing plotted at %03.0f, not the file's"),Plotted);
+  return false;
+ }
+ UE_LOG(LogS47SaroKnows,Display,TEXT("S47: saro knows: April's bearing plotted, %03.0f toward %s, day %d"),Plotted,BearingPlace,S.BearingDay);
+ if(M->UI)M->UI->Toast(PlottedToast(Plotted),8);
+ M->RequestAutosave();
+ return true;
 }
 void FS47SaroKnows::LedgerPrinted(int32 No)
 {
@@ -388,7 +495,7 @@ FString FS47SaroKnows::CallText(bool bNight,bool bAgain)
 FString FS47SaroKnows::FolderText(double Az)
 {
  const FString Last=Az<0||!FMath::IsFinite(Az)?FString(TEXT("04/13  (the whole entry is blacked out)\n\n"))
-  :FString::Printf(TEXT("04/13  XXXXXXXXXXXXXXX BEARING %03.0f XXXXXXXXXXXXXXXXXXXXXXXXXXX\n(Held to the lamp, the marker is thinner where the keys struck hardest. One figure reads through. Nothing else does.)\n\n"),FS47Places::Whole(Az));
+  :FString::Printf(TEXT("04/13  XXXXXXXXXXXXXXX BEARING %03.0f XXXXXXXXXXXXXXXXXXXXXXXXXXX\n(Held to the lamp, the marker is thinner where the keys struck hardest. One figure reads through. Nothing else does.)\nStamped across the margin: PLOT FROM STN\n\n"),FS47Places::Whole(Az));
  return FString(TEXT("NIGHT FILE / SARO / APRIL 1 TO 13, 1986\nCOPY 2 OF 2.  DISTRIBUTION: DISTRICT (1), ROUTING 7 (2)\n\n"))
   +TEXT("OPERATOR: XXXXXXXXXXXX\n\n")
   +TEXT("04/03  XXXXXXXXXXXXXXXXXX bearing XXX XXXXXXXXXXXX no further action.\n")
@@ -398,18 +505,70 @@ FString FS47SaroKnows::FolderText(double Az)
   +Last
   +TEXT("ORIGINALS: COLLECTED 04/15.  SIGNED FOR: XXXX");
 }
-FString FS47SaroKnows::BearingToast(double Az)
+FString FS47SaroKnows::PlottedToast(double Az)
 {
- return FString::Printf(TEXT("April's file, the last line: one figure through the black, BEARING %03.0f. From here that runs out toward the west side. Circled on your map."),FS47Places::Whole(Az));
+ return FString::Printf(TEXT("BEARING %03.0f, pencilled from the station across the land map. It runs out toward the west side. The circle goes where the line meets the hills."),FS47Places::Whole(Az));
 }
-FString FS47SaroKnows::AheadText(const FString& Date)
+FString FS47SaroKnows::MissToast(double Az)
 {
- return FString::Printf(TEXT("TO   SARO NIGHT DESK\nFM   DISTRICT OFFICE / DR. WARD\n\nRE YOUR OBSERVATION OF THE NIGHT OF %s.\nNOTED HERE ALREADY. NO NEED TO TELEX IT SEPARATELY.\nKEEP IT IN THE NIGHT LOG AS WRITTEN. NOTHING FURTHER.\n\nWARD"),*Date);
+ return FString::Printf(TEXT("BEARING %03.0f, pencilled from the station. Not the figure on April's last line. You rub it out."),FS47Places::Whole(Az));
+}
+FString FS47SaroKnows::CallWords(ECall C,int32 Check)
+{
+ switch(C)
+ {
+  case ECall::April:return CallText(true,false);
+  case ECall::Tone:return CallText(false,false);
+  case ECall::Dead:return CallText(true,true);
+  case ECall::NoAnswer:return TEXT("It rings and goes on ringing. Nobody picks up tonight.");
+  case ECall::Breath:return TEXT("It rings once. Somebody picks up. Breathing, close to the mouthpiece, slow. A click on the line, like a second extension lifted somewhere.\n\nYou say it is the night desk at SARO.\n\nThe line breaks before you have finished.");
+  case ECall::Second:return FString(TEXT("It rings twice. A different voice, a woman's, level, as if she had been waiting by it:\n\n"))
+   +(Check==2?TEXT("\"You can keep the check. We have the file.\""):TEXT("\"Thank you for the file.\""))+TEXT("\n\nA click, and the dial tone.");
+  default:return FString();
+ }
+}
+FString FS47SaroKnows::NumberThread(int32 Calls,int32 Check)
+{
+ if(Calls<=0)return TEXT("The number on the back of the contract, rung by day. Picked up, nobody on it. A click and a tone.");
+ FString T=TEXT("The number on the back of the contract, rung at night. A man: they know who I am. \"You're not the one who called in April.\"");
+ if(Calls>=2)T+=TEXT("\nAnother night: breathing on the line, a second click, cut off when I spoke.");
+ if(Calls>=3)T+=Check==2?TEXT("\nAfter the check: a woman. \"You can keep the check. We have the file.\""):TEXT("\nAfter the check: a woman. \"Thank you for the file.\"");
+ return T;
+}
+FString FS47SaroKnows::GateText(const FString& Date)
+{
+ return FString::Printf(TEXT("No stamp, no postmark. The flap is tucked in, not sealed.\n\nInside, an instant print, the kind that comes up in your hand, gone brown at the edges: SARO's front steps at night, from the lot by the gate. The porch light is on. Somebody stands on the steps with a cup in one hand, looking the other way. It is you.\n\nOn the back, in ballpoint: %s. Nothing else."),*Date);
+}
+FString FS47SaroKnows::MineText(double BackAz)
+{
+ return FString::Printf(TEXT("On the top board of the stack by the adit, in pencil, in the hand of the survey tags:\n\n4-12  NEEDLE 5 OFF AT THE MOUTH, 20 OFF STANDING BACK. ORE WOULD PULL MORE.\nBACK-BEARING TO STN %03.0f\n\nThe cold air comes past your knees, steady as a fan. Your own needle swings toward the adit and settles there."),FS47Places::Whole(BackAz));
+}
+FString FS47SaroKnows::MineThread(double BackAz)
+{
+ return FString::Printf(TEXT("Esperanza mine, on the bearing from the station. Pencil on the top board of the stack, in the hand of the survey tags: April 12, back-bearing to the station %03.0f. The needle off less at the mouth than standing back, less than ore would pull. Cold air out of the adit, steady."),FS47Places::Whole(BackAz));
+}
+FString FS47SaroKnows::MineReportLine(double BackAz)
+{
+ return FString::Printf(TEXT("On the stacked boards, in pencil: a back-bearing from the mouth to the station, %03.0f, dated April 12.\n"),FS47Places::Whole(BackAz));
+}
+bool FS47SaroKnows::SpreadOk(const TArray<int32>& Days,int32 From,int32 To,int32 MaxQuiet)
+{
+ int32 Quiet=0;
+ for(int32 D=From;D<=To;++D){Quiet=Days.Contains(D)?0:Quiet+1;if(Quiet>MaxQuiet)return false;}
+ return true;
+}
+FString FS47SaroKnows::AheadText(const FString& Date,const FString& Kind)
+{
+ // LOOP-R5A-20261117 (paper test: the words must be the player's own): what the night's finding said, as the night file has it
+ const auto Is=[&Kind](const TCHAR* P){return Kind.StartsWith(P,ESearchCase::CaseSensitive);};
+ const TCHAR* What=Is(TEXT("landing_seen_d"))||Is(TEXT("lights_trace_landing_d"))?TEXT("THE LIGHTS THAT CAME DOWN ON THE FLAT"):Is(TEXT("road_tracks_d"))?TEXT("THE PRINTS ON THE HIGHWAY SHOULDER")
+  :Is(TEXT("horizon_figure_d"))?TEXT("THE FIGURE ON THE RISE"):Is(TEXT("figure_near_d"))?TEXT("THE STEPS IN THE GRAVEL"):TEXT("YOUR OBSERVATION");
+ return FString::Printf(TEXT("TO   SARO NIGHT DESK\nFM   DISTRICT OFFICE / DR. WARD\n\nRE %s, THE NIGHT OF %s.\nNOTED HERE ALREADY. NO NEED TO TELEX IT SEPARATELY.\nKEEP IT IN THE NIGHT FILE AS WRITTEN. NOTHING FURTHER.\n\nWARD"),What,*Date);
 }
 FString FS47SaroKnows::CheckText()
 {
  return TEXT("LOMA TRUST COMPANY, ALBUQUERQUE\nCASHIER'S CHECK NO. 0002\n\nPAY TO: NIGHT OPERATOR, SARO\nFORTY AND NO/100 DOLLARS ($40.00)\nREMITTER: ACCOUNT 7 (ROUTING)\nMEMO: SERVICES, NIGHT FILE\n\n")
-  TEXT("A slip clipped to it, typed: \"No. 0001 to this payee was never presented. It has been voided.\"\n\nNo letter. Cashed, it is forty dollars. Kept, it is a record of who paid.");
+  TEXT("A slip clipped to it, typed: \"No. 0001 to this payee, dated April 11, 1986, was never presented. It has been voided.\"\n\nNo letter. Cashed, it is forty dollars. Kept, it is a record of who paid.");
 }
 const TCHAR* FS47SaroKnows::ThreadTitle(EClue C)
 {
@@ -426,26 +585,30 @@ const TCHAR* FS47SaroKnows::ThreadTitle(EClue C)
   default:return TEXT("Loose thread");
  }
 }
+// LOOP-R5A-20261117 (paper test: the notebook notes facts, it does not ask the questions): no thread ends on a question
 FString FS47SaroKnows::ThreadText(EClue C,bool bNight)
 {
  switch(C)
  {
-  case EClue::Meridian:return TEXT("A telex on the machine, not from Ward. MERIDIAN / ROUTING 7. They have a copy of my night file. Who sends it to them? Not through District, they say. Then through who?");
-  case EClue::Contract:return TEXT("A carbon of a contract in the post, no envelope sender. MERIDIAN SYSTEMS GROUP. No street, no city. Our records and originals at any hour. Schedule B: CANDLEWOOD. A number on the back, crossed out. Crossed out by who?");
-  case EClue::Number:return bNight?FString(TEXT("Called the number. A man said they know who I am, and that I'm not the one who called in April. Who called in April? From this phone?"))
-                                  :FString(TEXT("Called the number. It was picked up. Nobody there, then a click. Somebody keeps that line open. For what?"));
-  case EClue::WardAhead:return TEXT("Ward's telex about a night I haven't sent her. Not on the log, not in the report. Noted already, she says. Noted by who?");
+  case EClue::Meridian:return TEXT("Telex copy line: MERIDIAN / ROUTING 7. Not from Ward. A copy of my night file kept there, the original to District as usual. Not to be addressed through District.");
+  case EClue::Contract:return TEXT("Carbon of a services agreement, in the post, no sender. Contractor: MERIDIAN SYSTEMS GROUP, no address. Access to our records, tapes and originals at any hour, without notice to me. Schedule B: CANDLEWOOD. On the back: OFFICE 505 835-2260, crossed through in pen.");
+  case EClue::Number:return NumberThread(bNight?1:0,0);
+  case EClue::WardAhead:return TEXT("Telex from Ward's office about a night I have not sent her. Not in a night file, not in a report. \"Noted here already.\"");
   case EClue::Redacted:return TEXT("April's night file in records, copy 2. Copy 2 goes to ROUTING 7. The operator's name blacked out. CANDLEWOOD on the 7th. Originals collected on the 15th, signed for by somebody blacked out too.");
-  case EClue::NoCar:return TEXT("A car at the gate in the middle of the night, lights off, engine running. No plate. Gone down the service road before I got a look. Nobody comes up here at night. Did they want to be seen?");
-  case EClue::Payment:return TEXT("A check for forty dollars. Account 7, Routing. For the night file. No. 0001 went to the night operator here and was never cashed. Paid for what, and by whom?");
-  case EClue::Codeword:return TEXT("CANDLEWOOD in the Ledger's classifieds. \"All accounts closed. Nothing further to Caliche.\" Signed R.7. Whose accounts?");
+  case EClue::NoCar:return TEXT("A car at the gate in the middle of the night, lights off, engine running. No plate that I could see. Gone down the service road, still dark. A soft thud by the road after it.");
+  case EClue::Payment:return TEXT("Cashier's check No. 0002, Loma Trust Company, forty dollars to the night operator. Remitter: Account 7 (Routing). Memo: services, night file. Clipped slip: No. 0001 to this payee, dated April 11, never presented, voided.");
+  case EClue::Codeword:return TEXT("Ledger classifieds, PERSONAL: CANDLEWOOD. \"All accounts closed as of the first of the month. Nothing further to Caliche.\" Signed R.7.");
   default:return FString();
  }
 }
 TArray<FString> FS47SaroKnows::AllText()
 {
- TArray<FString> Out={MeridianText(TEXT("MONDAY, APRIL 28, 1986")),ContractText(),CallText(true,false),CallText(false,false),CallText(true,true),FolderText(),FolderText(251.),BearingToast(251.),CodewordThought(),AheadText(TEXT("MONDAY, APRIL 28, 1986")),CheckText(),AdHead(),AdBody(),PresentedText(TEXT("MONDAY, APRIL 28, 1986")),CheckAdHead(),CheckAdBody(),CashedLine(),KeptLine()};
+ TArray<FString> Out={MeridianText(TEXT("MONDAY, APRIL 28, 1986")),ContractText(),CallText(true,false),CallText(false,false),CallText(true,true),FolderText(),FolderText(251.),PlottedToast(251.),MissToast(230.),PlotRow(),CodewordThought(),AheadText(TEXT("MONDAY, APRIL 28, 1986")),
+  AheadText(TEXT("MONDAY, APRIL 28, 1986"),TEXT("landing_seen_d3")),AheadText(TEXT("MONDAY, APRIL 28, 1986"),TEXT("road_tracks_d3")),AheadText(TEXT("MONDAY, APRIL 28, 1986"),TEXT("horizon_figure_d3")),AheadText(TEXT("MONDAY, APRIL 28, 1986"),TEXT("figure_near_d3")),
+  GateText(TEXT("THURSDAY, MAY 1, 1986")),GateThread(),MineText(71.),MineThread(71.),MineReportLine(71.),CheckText(),AdHead(),AdBody(),PresentedText(TEXT("MONDAY, APRIL 28, 1986")),CheckAdHead(),CheckAdBody(),CashedLine(),KeptLine()};
  for(int32 I=0;I<S47SaroKnowsLocal::NClue;++I){Out.Add(ThreadTitle(EClue(I)));Out.Add(ThreadText(EClue(I),true));Out.Add(ThreadText(EClue(I),false));}
+ for(const ECall C:{ECall::Tone,ECall::April,ECall::Breath,ECall::Second,ECall::NoAnswer,ECall::Dead})for(const int32 Ch:{1,2})Out.Add(CallWords(C,Ch));
+ for(int32 Calls=0;Calls<=3;++Calls)for(const int32 Ch:{1,2})Out.Add(NumberThread(Calls,Ch));
  return Out;
 }
 
@@ -457,7 +620,7 @@ bool FS47SaroKnows::SelfTest(TArray<FString>& Lines)
  constexpr int32 N=S47SaroKnowsLocal::NClue;
  // A player who files a job on the first night, sees a landing on the third and sends nothing to Ward till the weekly report, at the
  // station every night past one and at the desk in Ward's hours; papers in hand the day they come. The order the rules give, by day.
- TArray<FString> Order;TArray<int32> Days;FState St;bool bOnce=true;
+ TArray<FString> Order;TArray<int32> Days;FState St;bool bOnce=true;int32 GateAt=0;
  for(int32 Day=1;Day<=10;++Day)for(const double Hour:{1.,10.,22.})
  {
   FIn In;In.Day=Day;In.Hour=Hour;In.Filed=Day>=1?FMath::Min(Day,5):0;In.LandingDay=Day>=3?3:0;In.UnsentDay=Day>=3?3:0;In.bAtSaro=true;In.bWardHours=Hour>=8&&Hour<21;
@@ -478,6 +641,7 @@ bool FS47SaroKnows::SelfTest(TArray<FString>& Lines)
   // A Thursday paper on day 9 carries the code word; read that day.
   if(Day==9&&Due(EClue::Codeword,St,In)){St.Fired.Add(TEXT("codeword"),Day);St.Met.Add(TEXT("codeword"),Day);Order.Add(TEXT("codeword"));Days.Add(Day);}
   for(int32 I=0;I<N;++I)bOnce&=!Due(EClue(I),St,In)||!St.Fired.Contains(IdOf(EClue(I)));
+  if(GateDue(St,In)){St.GateDay=Day;GateAt=Day;} // LOOP-R5A-20261117: what the car left, the morning after
  }
  {
   TArray<FString> Seen;bool bDup=false;for(const FString& Id:Order){bDup|=Seen.Contains(Id);Seen.Add(Id);}
@@ -490,6 +654,10 @@ bool FS47SaroKnows::SelfTest(TArray<FString>& Lines)
  {
   TSet<int32> Spread;for(int32 I=0;I<Days.Num();++I)if(Order[I]!=TEXT("number")&&Order[I]!=TEXT("redacted")&&Order[I]!=TEXT("codeword"))Spread.Add(Days[I]);
   Check(Spread.Num()==5&&Days[0]>=MeridianDay,TEXT("what comes by itself comes one a day, never on the first day"));
+  // LOOP-R5A-20261117 (paper test: «aldri mer enn 2 døgn uten nytt spor mellom dag 2 og 9»)
+  TArray<int32> Any=Days;if(GateAt>0)Any.Add(GateAt);
+  const bool bRule=!SpreadOk({2,3,4,8},2,9)&&SpreadOk({2,4,6,8,9},2,9)&&!SpreadOk({2,3,4,5,9},2,9);
+  Check(bRule&&GateAt>0&&SpreadOk(Any,2,9),FString::Printf(TEXT("LOOP-R5A: from day 2 to 9 never more than two days without a new trace (days %s)"),*FString::JoinBy(Any,TEXT(" "),[](int32 D){return FString::FromInt(D);})));
  }
  Check(bOnce,TEXT("each trace comes once"));
  // Never before its condition: everything else true, the one thing missing.
@@ -545,21 +713,68 @@ bool FS47SaroKnows::SelfTest(TArray<FString>& Lines)
     TEXT("LOOP-R3C: a d83 save whose letter paid its $40 loads as cashed (no second $40), one whose letter did not stays a choice; a save now always says the choice; the old letter's dollars are dropped, others' kept"));
   }
  }
- // LOOP-R2-SARO-OUT-20261116: the last line reads as a bearing only after the code word, its circle once, kept over a save
+ // LOOP-R2-SARO-OUT-20261116; LOOP-R5A-20261117: the last line shows its figure only after the code word; nothing is circled until the
+ // player plots it from the station: a wrong bearing circles nothing, the file's (within 5) circles once, and the plot survives a save
  {
   FState A;A.Fired.Add(TEXT("redacted"),4);A.Met.Add(TEXT("redacted"),4);
-  const bool bBefore=!BearingDue(A);
+  const bool bBefore=!BearingDue(A)&&!PlotDue(A);
   A.Fired.Add(TEXT("codeword"),9);A.Met.Add(TEXT("codeword"),9);
-  const bool bDue=BearingDue(A);
-  A.BearingDay=9;
+  const bool bDue=BearingDue(A)&&!PlotDue(A);
+  A.BearingSeen=9;
+  FS47Places P(nullptr);const FS47Places::FDef* Mine=FS47Places::Def(BearingPlace);
+  const double MX=Mine?Mine->X:0,MZ=Mine?Mine->Z:0,Now=8*86400.+22*3600.;
+  double Sx=0,Sz=0;S47OpenLand::RoadOf(TEXT("saro"),9,0,Sx,Sz);
+  const double FileAz=FS47Places::Whole(FS47Places::AzimuthOf(Sx,Sz,MX,MZ));
+  FState Unplotted=A;
+  const bool bNone=PlotDue(Unplotted)&&Unplotted.BearingDay==0&&P.Bearings().IsEmpty()&&!P.HasNote(FS47Places::NoteFile);
+  const bool bWrong=!PlotOn(A,&P,FileAz+20,FileAz,MX,MZ,Now,9)&&!PlotOn(A,&P,FileAz-6,FileAz,MX,MZ,Now,9)&&A.BearingDay==0&&P.Bearings().IsEmpty();
+  const bool bRight=Mine&&PlotOn(A,&P,FileAz+4,FileAz,MX,MZ,Now,9)&&A.BearingDay==9&&P.Bearings().Num()==1&&P.HasNote(FS47Places::NoteFile);
+  const bool bPlotOnce=!PlotOn(A,&P,FileAz,FileAz,MX,MZ,Now+60,9)&&!PlotOn(A,&P,FileAz,FileAz,MX,MZ,Now+86400,10)&&P.Bearings().Num()==1&&!PlotDue(A);
   const FState B=LoadState(S47J::Read(S47J::Write(SaveState(A))));
-  FState Old=A;Old.BearingDay=0;const S47J::FObj OldO=SaveState(Old);
+  const FState NotYet=LoadState(S47J::Read(S47J::Write(SaveState(Unplotted))));
+  FState Older=A;const S47J::FObj OlderO=SaveState(Older);OlderO->RemoveField(TEXT("bearingSeen"));const FState OlderBack=LoadState(OlderO);
+  FState Old=A;Old.BearingDay=0;Old.BearingSeen=0;const S47J::FObj OldO=SaveState(Old);
+  Check(bBefore&&bDue&&bNone&&bWrong&&bRight&&bPlotOnce,TEXT("LOOP-R5A: April's figure circles nothing by itself; a wrong bearing plotted circles nothing; the file's, within 5, circles once"));
+  Check(B.BearingDay==9&&B.BearingSeen==9&&!PlotDue(B)&&NotYet.BearingSeen==9&&NotYet.BearingDay==0&&PlotDue(NotYet)&&OlderBack.BearingSeen==9&&!PlotDue(OlderBack)
+   &&!OldO->HasField(TEXT("bearing"))&&!OldO->HasField(TEXT("bearingSeen"))&&BearingDue(LoadState(OldO))&&FString(PlotRow()).Contains(TEXT("TRACKING (right PC) can plot one from the station."))&&FolderText(251.).Contains(TEXT("PLOT FROM STN"))&&!FolderText().Contains(TEXT("PLOT FROM STN"))&&FString(AdBody()).Contains(TEXT("04/13")),
+   TEXT("LOOP-R5A: the plot and the unplotted figure survive a Continue; a save from before with its circle counts as plotted, one with none may still read it"));
   const bool bText=FolderText().Contains(TEXT("(the whole entry is blacked out)"))&&!FolderText(251.).Contains(TEXT("whole entry"))&&FolderText(251.).Contains(TEXT("BEARING 251"))
-   &&FolderText(147.).Contains(TEXT("BEARING 148"))&&FolderText(251.).Contains(TEXT("CANDLEWOOD"))&&!FolderText(251.).Contains(TEXT("mine"),ESearchCase::IgnoreCase);
-  Check(bBefore&&bDue&&!BearingDue(A)&&B.BearingDay==9&&!BearingDue(B)&&!OldO->HasField(TEXT("bearing"))&&LoadState(OldO).BearingDay==0&&BearingDue(LoadState(OldO))&&bText,
-   TEXT("April's last line reads as a bearing only once the code word is met, opens its circle once (kept over a save; an older save has none and may still), and never says what it was of"));
-  const FS47Places::FDef* Mine=FS47Places::Def(BearingPlace);
-  Check(Mine&&BearingSpread<=12&&BearingLive>=86400.,TEXT("the bearing points at the Esperanza mine, a narrow circle that stays a while"));
+   &&FolderText(147.).Contains(TEXT("BEARING 148"))&&FolderText(251.).Contains(TEXT("CANDLEWOOD"))&&!FolderText(251.).Contains(TEXT("mine"),ESearchCase::IgnoreCase)&&!FString(CodewordThought()).Contains(TEXT("April"))&&!FString(CodewordThought()).Contains(TEXT("blacked"));
+  Check(bText,TEXT("the file never says what the bearing was of, and the code word's thought makes no link for the player"));
+  {bool bReach=true;for(int32 From=0;From<360&&bReach;From+=7)for(int32 To=0;To<360;++To)if(PlotPresses(From,To)<0||PlotPresses(From,To)>16){bReach=false;break;}
+   Check(bReach&&PlotPresses(0,359)==1&&PlotPresses(10,10)==0,TEXT("LOOP-R5A: any bearing 0-359 can be dialled exactly from any start with the 45, 5 and 1 buttons"));}
+  Check(Mine&&BearingSpread<=12&&BearingLive>=86400.&&PlotTolerance<=5,TEXT("the bearing points at the Esperanza mine, a narrow circle that stays a while"));
+  // LOOP-R5A-20261117: at the mine once plotted, the pencil on the boards: once, counts one known, survives a save
+  FState G=B;const bool bNotAway=!MineDue(G,false);const bool bNotUnplotted=!MineDue(NotYet,true);
+  const bool bFind=MineDue(G,true);G.MineDay=10;
+  const FState GB=LoadState(S47J::Read(S47J::Write(SaveState(G))));
+  Check(bNotAway&&bNotUnplotted&&bFind&&!MineDue(G,true)&&GB.MineDay==10&&KnownBonus(GB)==1&&KnownBonus(B)==0&&MineText(71.).Contains(TEXT("BACK-BEARING TO STN 071"))&&MineReportLine(71.).Contains(TEXT("071")),
+   TEXT("LOOP-R5A: at the mine after the plotted bearing, a find in the survey tags' hand (once, one more known, a line in the mine's report)"));
+ }
+ // LOOP-R5A-20261117: the number has three answers over the nights, one a night; by day only the tone; dead after the third
+ {
+  using EC=ECall;
+  bool bCalls=CallOutcome(false,0,0,3,0)==EC::Tone&&CallOutcome(false,1,3,4,0)==EC::Tone&&CallOutcome(false,2,4,8,2)==EC::Tone;
+  bCalls&=CallOutcome(true,0,0,3,0)==EC::April&&CallOutcome(true,1,3,3,0)==EC::NoAnswer&&CallOutcome(true,1,3,4,0)==EC::Breath;
+  bCalls&=CallOutcome(true,2,4,5,0)==EC::NoAnswer&&CallOutcome(true,2,4,4,1)==EC::NoAnswer&&CallOutcome(true,2,4,8,1)==EC::Second&&CallOutcome(true,3,8,9,1)==EC::Dead&&CallOutcome(false,3,8,9,1)==EC::Dead;
+  const bool bWords=CallWords(EC::April,0).Contains(TEXT("called in April"))&&CallWords(EC::Breath,0).Contains(TEXT("line breaks"))&&CallWords(EC::Second,1).Contains(TEXT("Thank you for the file."))
+   &&CallWords(EC::Second,2).Contains(TEXT("keep the check"))&&CallWords(EC::Second,1)!=CallWords(EC::Second,2)&&CallWords(EC::Dead,0).Contains(TEXT("not in service"));
+  FState C;C.Fired.Add(TEXT("contract"),3);C.Met.Add(TEXT("contract"),3);C.Fired.Add(TEXT("number"),4);C.Met.Add(TEXT("number"),4);C.Calls=2;C.CallDay=6;
+  const FState CB=LoadState(S47J::Read(S47J::Write(SaveState(C))));
+  const S47J::FObj OldO=SaveState(C);OldO->RemoveField(TEXT("calls"));OldO->RemoveField(TEXT("callDay"));const FState Old=LoadState(OldO);
+  Check(bCalls&&bWords&&CB.Calls==2&&CB.CallDay==6&&Old.Calls==1&&Old.CallDay==4&&NumberThread(3,2).Contains(TEXT("keep the check"))&&NumberThread(2,0).Contains(TEXT("breathing")),
+   TEXT("LOOP-R5A: the number: the voice about April, another night breathing and the line broken, after the check a second voice by the choice, then dead; by day the tone; kept over a save"));
+ }
+ // LOOP-R5A-20261117: the thud at the gate: the morning after the car, an envelope in the box, once
+ {
+  FState V;V.Fired.Add(TEXT("nocar"),5);V.Met.Add(TEXT("nocar"),5);
+  FIn Night;Night.Day=5;Night.Hour=1.5;FIn Morning=Night;Morning.Hour=7;FIn Next;Next.Day=6;Next.Hour=2;
+  const bool bWhen=!GateDue(V,Night)&&GateDue(V,Morning)&&GateDue(V,Next)&&!GateDue(FState(),Morning);
+  V.GateDay=5;const bool bGateOnce=!GateDue(V,Morning);V.GateMet=6;
+  const FState VB=LoadState(S47J::Read(S47J::Write(SaveState(V))));
+  const FState Before=LoadState(S47J::Read(S47J::Write(SaveState(FState()))));
+  Check(bWhen&&bGateOnce&&VB.GateDay==5&&VB.GateMet==6&&Before.GateDay==0&&GateText(TEXT("X")).Contains(TEXT("It is you."))&&FString(GateThread()).Contains(TEXT("box at the road")),
+   TEXT("LOOP-R5A: what the car left at the gate is in the box the morning after, once; taken out, a loose thread; kept over a save"));
  }
  // The words: Freeform's spoiler limits, the post's words, no name for the operator before, no conclusion.
  {
@@ -572,8 +787,13 @@ bool FS47SaroKnows::SelfTest(TArray<FString>& Lines)
    for(const TCHAR* W:{TEXT("Reyes"),TEXT("47"),TEXT("government"),TEXT("private firm"),TEXT("CIA"),TEXT("Air Force"),TEXT("taken")})if(T.Contains(W,ESearchCase::CaseSensitive)){bLint=false;Why=W;}
   }
   Check(bLint,Why.IsEmpty()?FString(TEXT("every word keeps to Freeform's limits, names nobody before you, and never says who they are")):TEXT("a word over the line: ")+Why);
-  bool bAsk=true;for(int32 I=0;I<N;++I)bAsk&=ThreadText(EClue(I),true).EndsWith(TEXT("?"))||ThreadText(EClue(I),true).Contains(TEXT("blacked out too"));
-  Check(bAsk,TEXT("every loose thread ends on a question or an open end, none on an answer"));
+  // LOOP-R5A-20261117 (paper test: the notebook notes facts, it does not ask): no question mark in a notebook line
+  TArray<FString> Note;for(int32 I=0;I<N;++I){Note.Add(ThreadText(EClue(I),true));Note.Add(ThreadText(EClue(I),false));}
+  for(int32 Calls=0;Calls<=3;++Calls)for(const int32 Ch:{1,2})Note.Add(NumberThread(Calls,Ch));
+  Note.Add(GateThread());Note.Add(MineThread(71.));Note.Add(CodewordThought());
+  {FState All;for(int32 I=0;I<N;++I){All.Fired.Add(IdOf(EClue(I)),2);All.Met.Add(IdOf(EClue(I)),3);}Note.Add(CountText(All));Note.Add(CountText(FState()));}
+  bool bAsk=true;FString Asks;for(const FString& L:Note)if(L.Contains(TEXT("?"))){bAsk=false;Asks=L.Left(40);}
+  Check(bAsk&&FString(ThreadText(EClue::Meridian)).StartsWith(TEXT("Telex copy line: MERIDIAN / ROUTING 7.")),Asks.IsEmpty()?FString(TEXT("LOOP-R5A: every notebook line notes a fact and asks nothing")):TEXT("LOOP-R5A: a question in the notebook: ")+Asks);
  }
  return bAll;
 }
