@@ -2,6 +2,11 @@
 #include "S47MissionAldereteTest.h"
 #include "S47Mission.h"
 #include "S47MissionAlderete.h"
+#include "S47FarmScares.h"
+#include "S47FarmHouse.h"
+#include "S47Flashlight.h"
+#include "S47Taken.h"
+#include "S47EyeGlint.h"
 #include "S47FarmWorld.h"
 #include "S47FarmHouseV2.h"
 #include "S47Main.h"
@@ -43,6 +48,7 @@ namespace S47MissionAldTest
   TArray<FString> Pending,Shot,Results;TArray<FStep> Steps;
   // carried between steps
   FString PhotoId,SavedMission;int32 EvidenceBefore=0;
+  bool bScares=false; // FARM-HORROR-20261116: the place's own scenes held still until section E
  } S;
 
  FS47Missions* Mis(US47Main* M){return M&&M->Freeform&&M->Freeform->Director?M->Freeform->Director->Mission():nullptr;}
@@ -88,6 +94,12 @@ namespace S47MissionAldTest
  const FS47MissionEvidence* Ev(US47Main* M,const TCHAR* Id){const FS47Missions* X=Mis(M);return X?X->State().Find(Id):nullptr;}
  bool Phase(US47Main* M,const TCHAR* P){const FS47Missions* X=Mis(M);return X&&X->State().Phase==P;}
  bool Active(US47Main* M,const TCHAR* A){const FS47Missions* X=Mis(M);return X&&X->State().Active==A;}
+ // FARM-HORROR-20261116
+ FS47FarmScares* Far(US47Main* M){FS47Missions* X=Mis(M);return X?X->Farm():nullptr;}
+ bool FarOn(US47Main* M,const TCHAR* A){const FS47FarmScares* F=Far(M);return F&&F->State().Active==A;}
+ bool FarSeen(US47Main* M,const TCHAR* A){const FS47FarmScares* F=Far(M);return F&&F->State().Seen.FindRef(A)==F->Visit()&&F->State().Seen.Contains(A);}
+ bool Safe(US47Main* M){return !(M->Freeform->Taken&&M->Freeform->Taken->Busy())&&!(M->World&&M->World->bDriving);}
+ FVector BarnIn(double X,double Y){return S47FarmBuildings::BarnPoint(X,Y);}
  int32 ClaimCount(US47Main* M){int32 N=0;for(const auto& C:M->Freeform->Director->PhotoClaims())N+=C.Id==FS47Missions::ClaimId()?1:0;return N;}
  bool HasObs(US47Main* M,const FString& Id){for(const auto& O:M->Freeform->Director->Observations())if(O.Id==Id)return true;return false;}
  double ClockAt(int32 Night,double Hour){return (Night-1)*86400.+(Hour<12?Hour+24:Hour)*3600.;}
@@ -365,6 +377,128 @@ namespace S47MissionAldTest
    Check(M,Mis(M)->State().Active.IsEmpty()&&!Mis(M)->HoldsSlot()&&Phase(M,TEXT("barn"))&&M->Freeform->Director->MissionRows().Num()==1&&Ev(M,TEXT("kitchen-note"))!=nullptr,TEXT("daggry avslutter aktiv sekvens, men varsel (NOW) og notater beholdes"));
    Photo(TEXT("D-daggry"));
   });
+  // ---- E: the place at night (FARM-HORROR-20261116, Tom d76): each scene starts, behaves, goes, comes once a visit, the way out open
+  Do(TEXT("E reset"),[](US47Main* M)
+  {
+   S.bScares=true;Mis(M)->ResetForTest(TEXT("barn"));Far(M)->ResetForTest();
+   AdvanceTo(M,ClockAt(FS47FreeformSession::NightOf(M->Freeform->Clock())+1,21.5));
+   // Straight into the barn (Tom: «gått inn og ut av låven flere ganger, men ingenting skjedde»).
+   PutAt(M,BarnIn(1.8,-1.));Aim(M,S47FarmBuildings::BarnPoint(3.2,6.3)+FVector(0,1.4,0));
+  });
+  Wait(TEXT("E barn inside starts"),[](US47Main* M){return FarOn(M,TEXT("barn_in"));},6);
+  Do(TEXT("E barn inside checks"),[](US47Main* M)
+  {
+   Check(M,FarOn(M,TEXT("barn_in"))&&Far(M)->Warned()>0&&!Active(M,TEXT("barn"))&&Far(M)->HoldsSlot(),TEXT("låven: rett inn i låven starter innvendig scene (varsel: walkie og lykt først), ikke lysserien utenfra"));
+   Photo(TEXT("E-lave-inne-start"));
+  });
+  Wait(TEXT("E barn light"),[](US47Main* M){return Far(M)->State().ActiveAge>=9.;},12);
+  Do(TEXT("E barn light checks"),[](US47Main* M)
+  {
+   Check(M,Far(M)->BarnGlow()>.05&&Phase(M,TEXT("report")),FString::Printf(TEXT("låven: lyset pulserer bak plankene (%.2f), summingen vokser; oppdraget teller låvelyset som sett (fase report)"),Far(M)->BarnGlow()));
+   Photo(TEXT("E-lys-bak-plankene"));
+  });
+  Wait(TEXT("E barn slam"),[](US47Main* M){return Far(M)->DoorSlammed();},16);
+  Do(TEXT("E barn slam checks"),[](US47Main* M)
+  {
+   Check(M,Far(M)->DoorShut()&&Safe(M),TEXT("låven: døra smeller igjen etter ~20 s; ingen fangst"));
+   Photo(TEXT("E-dora-smalt"));
+   PutAt(M,BarnIn(1.3,-4.7));Aim(M,FS47FarmScares::BarnDoor()+FVector(0,1.2,0));
+  });
+  Wait(TEXT("E barn push"),[](US47Main* M){return !Far(M)->DoorShut();},5);
+  Do(TEXT("E barn push checks"),[](US47Main* M)
+  {
+   Check(M,!Far(M)->DoorShut(),TEXT("låven: døra er ikke låst, den glir opp ved et dytt (vei ut)"));
+   Photo(TEXT("E-dora-apen"));
+   const FVector D=S47FarmBuildings::BarnPoint(1.3,-20);PutAt(M,Ground(D.X,D.Z));Aim(M,FS47FarmScares::BarnDoor()+FVector(0,1.5,0));
+  });
+  Wait(TEXT("E barn left"),[](US47Main* M){return !FarOn(M,TEXT("barn_in"));},4);
+  Do(TEXT("E barn left checks"),[](US47Main* M){Check(M,FarSeen(M,TEXT("barn_in"))&&Far(M)->BarnGlow()==0&&!Far(M)->HoldsSlot()&&Safe(M),TEXT("låven: ut av låven slukner lyset, plassen frigis"));Photo(TEXT("E-ut-av-laven"));PutAt(M,BarnIn(1.8,-1.));});
+  Pause(TEXT("E barn again"),3.5);
+  Do(TEXT("E barn once"),[](US47Main* M)
+  {
+   Check(M,!FarOn(M,TEXT("barn_in")),TEXT("låven: ikke igjen samme besøk"));
+   // To the house: V2 the upper window toward the barn, v1 the front doorway, opened.
+   S47FarmWindows::FWindow W;
+   if(S47FarmWindows::Find(M,TEXT("WindowUpBarn"),W)){const FVector In=W.Road-W.Out*.7;PutAt(M,FVector(In.X,S47FarmHouse::PadY()+2.8,In.Z));}
+   else
+   {
+    if(M->Freeform->HouseDoors){const int32 I=M->Freeform->HouseDoors->IndexOf(TEXT("south0"));if(I>=0)M->Freeform->HouseDoors->SetOpenQuietly(I,true);}
+    PutAt(M,FVector(98,S47FarmHouse::PadY(),216.6));
+   }
+   Aim(M,FS47FarmScares::BarnDoor()+FVector(0,1.2,0));
+  });
+  Wait(TEXT("E pale starts"),[](US47Main* M){return FarOn(M,TEXT("barn_door"));},6);
+  Do(TEXT("E pale checks"),[](US47Main* M){Check(M,Far(M)->PalesShown()>=2&&!Far(M)->PalesFled(),FString::Printf(TEXT("låvedøra: %d Pale Ones lusker i døråpningen sett fra huset"),Far(M)->PalesShown()));Photo(TEXT("E-bleke-i-doraapningen"));});
+  Wait(TEXT("E pale flee"),[](US47Main* M){return Far(M)->PalesFled();},6);
+  Do(TEXT("E pale flee shot"),[](US47Main* M){Photo(TEXT("E-bleke-skynder-seg"));});
+  Wait(TEXT("E pale gone"),[](US47Main* M){return !FarOn(M,TEXT("barn_door"));},8);
+  Do(TEXT("E pale gone checks"),[](US47Main* M){Check(M,FarSeen(M,TEXT("barn_door"))&&Far(M)->PalesShown()==0&&Safe(M),TEXT("låvedøra: sett i ~1 s skynder de seg bort rundt hjørnet og inn i mørket"));Photo(TEXT("E-bleke-borte"));});
+  // Still in the house: the steps on the other floor (or the far end), then the radio.
+  Wait(TEXT("E steps"),[](US47Main* M){return FarSeen(M,TEXT("house_steps"));},14);
+  Do(TEXT("E steps checks"),[](US47Main* M){Check(M,Far(M)->StepsHeard()==5&&!FarOn(M,TEXT("barn_door")),TEXT("huset: skritt i etasjen over/under (v1: andre enden av huset), og pale ones kommer ikke igjen"));Photo(TEXT("E-skritt"));});
+  Wait(TEXT("E radio"),[](US47Main* M){return Far(M)->RadioOn();},10);
+  Do(TEXT("E radio checks"),[](US47Main* M){Check(M,FarOn(M,TEXT("radio")),TEXT("huset: en radio slår seg på i kjøkkenet"));Photo(TEXT("E-radio"));PutAt(M,FS47Missions::KitchenPoint());Aim(M,FS47Missions::NotePoint());});
+  Wait(TEXT("E radio off"),[](US47Main* M){return !Far(M)->RadioOn()&&!FarOn(M,TEXT("radio"));},5);
+  Do(TEXT("E radio off checks"),[](US47Main* M)
+  {
+   Check(M,FarSeen(M,TEXT("radio")),TEXT("huset: radioen klikker av når spilleren kommer inn i kjøkkenet"));
+   S47FarmWindows::FWindow W;
+   if(S47FarmWindows::Find(M,TEXT("WindowUpYard"),W)){const FVector In=W.Road-W.Out*.6;PutAt(M,FVector(In.X,S47FarmHouse::PadY()+2.8,In.Z));Aim(M,W.Road+W.Out*12-FVector(0,2.5,0));}
+  });
+  Pause(TEXT("E window settle"),2.5);
+  Do(TEXT("E window checks"),[](US47Main* M)
+  {
+   if(!S47FarmHouseV2::Has()){Check(M,!Far(M)->State().Seen.Contains(TEXT("window_up")),TEXT("vinduet oppe: v1 har ingen 2. etasje, scenen er av (bare med -S47FarmV2)"));return;}
+   Check(M,FarOn(M,TEXT("window_up"))||FarSeen(M,TEXT("window_up")),FString::Printf(TEXT("vinduet oppe: blikket ut av vinduet i 2. etasje utløser lyset (sveip %.2f)"),Far(M)->SweepShow()));
+   Photo(TEXT("E-vindu-oppe-sveip"));
+  });
+  Wait(TEXT("E window ends"),[](US47Main* M){return !FarOn(M,TEXT("window_up"));},9);
+  Pause(TEXT("E window again"),2);
+  Do(TEXT("E window once"),[](US47Main* M)
+  {
+   Check(M,!FarOn(M,TEXT("window_up"))&&Far(M)->SweepShow()==0,TEXT("vinduet oppe: lyset er borte og kommer ikke igjen samme besøk"));
+   // Out on the yard, the house behind: the tall one.
+   PutAt(M,Ground(98,196));Aim(M,Ground(98,160)+FVector(0,1.6,0));
+  });
+  Wait(TEXT("E tall"),[](US47Main* M){return Far(M)->TallShown()&&FarOn(M,TEXT("tall"));},8);
+  Do(TEXT("E tall aim"),[](US47Main* M){Aim(M,Far(M)->TallAt()+FVector(0,2.3,0));});
+  Pause(TEXT("E tall look"),1.2);
+  Do(TEXT("E tall checks"),[](US47Main* M)
+  {
+   const double D=Far(M)->TallDistance();
+   Check(M,D>=38&&D<=48.6&&!Far(M)->TallLeaving(),FString::Printf(TEXT("Tall One: står %.0f m ute i mørket (%s) og ser på spilleren; øyeglimt vist: %d"),D,*Far(M)->TallWhere(),S47EyeGlint::Shown()));
+   Photo(TEXT("E-hoy-i-morket"));
+   const FVector T=Far(M)->TallAt();FVector2D P;double X=0,Z=0;S47OpenLand::RoadOf(Saro,M->Player->Pos.X,M->Player->Pos.Z,X,Z);P=FVector2D(X,Z);
+   const FVector2D To=(FVector2D(T.X,T.Z)-P).GetSafeNormal()*6.5+P;PutAt(M,Ground(To.X,To.Y));Aim(M,T+FVector(0,2.3,0));
+  });
+  Wait(TEXT("E tall goes"),[](US47Main* M){return !FarOn(M,TEXT("tall"));},6);
+  Do(TEXT("E tall gone checks"),[](US47Main* M){Check(M,FarSeen(M,TEXT("tall"))&&!Far(M)->TallShown()&&Safe(M),TEXT("Tall One: går spilleren mot den, er den borte ut av lyset"));Photo(TEXT("E-hoy-borte"));});
+  Wait(TEXT("E tall again"),[](US47Main* M){return Far(M)->TallShown()&&FarOn(M,TEXT("tall_again"));},10);
+  Do(TEXT("E tall again aim"),[](US47Main* M)
+  {
+   Check(M,Far(M)->TallDistance()>0&&Far(M)->TallDistance()<=48.6,FString::Printf(TEXT("Tall One igjen samme besøk: %s, %.0f m"),*Far(M)->TallWhere(),Far(M)->TallDistance()));
+   Aim(M,Far(M)->TallAt()+FVector(0,2.2,0));if(M->Night&&M->Night->Flashlight){M->Night->Flashlight->bHave=true;M->Night->Flashlight->bOn=true;}
+   Photo(TEXT("E-hoy-igjen-lykt"));
+  });
+  Wait(TEXT("E tall lamp"),[](US47Main* M){return !FarOn(M,TEXT("tall_again"));},6);
+  Do(TEXT("E tall lamp checks"),[](US47Main* M)
+  {
+   Check(M,FarSeen(M,TEXT("tall_again"))&&Safe(M),TEXT("Tall One: lykta på den, og den er borte"));
+   if(M->Night&&M->Night->Flashlight)M->Night->Flashlight->bOn=false;
+   PutAt(M,Ground(98,192));Aim(M,Ground(98,150)+FVector(0,1.6,0));
+  });
+  Wait(TEXT("E doors"),[](US47Main* M){return FarSeen(M,TEXT("doors"));},10);
+  Do(TEXT("E doors checks"),[](US47Main* M)
+  {
+   const FS47FarmHouseDoors* D=M->Freeform->HouseDoors.Get();const int32 I=D?D->IndexOf(Far(M)->DoorFlipped()):-1;
+   Check(M,I>=0&&D->IsOpen(I),FString::Printf(TEXT("huset: en dør står annerledes (%s åpnet mens spilleren var borte; ingen stengt eller låst)"),*Far(M)->DoorFlipped()));
+   Photo(TEXT("E-dor-annerledes"));InRoom(M);
+  });
+  Pause(TEXT("E away"),1.5);
+  Do(TEXT("E back"),[](US47Main* M){PutAt(M,BarnIn(1.8,-1.));Aim(M,S47FarmBuildings::BarnPoint(3.2,6.3)+FVector(0,1.4,0));});
+  Wait(TEXT("E next visit"),[](US47Main* M){return FarOn(M,TEXT("barn_in"));},6);
+  Do(TEXT("E next visit checks"),[](US47Main* M){Check(M,Far(M)->Visit()==2,TEXT("neste besøk: scenene kan komme igjen (låven på nytt)"));Photo(TEXT("E-neste-besok"));PutAt(M,Ground(98,200));});
+  Wait(TEXT("E end"),[](US47Main* M){return Far(M)->State().Active.IsEmpty();},4);
  }
 }
 
@@ -436,6 +570,7 @@ namespace S47MissionAldereteTest
   }
   if(M->Mode!=US47Main::EMode::Play)return;
   if(M->UI&&M->UI->Modal())M->UI->Close(true);
+  if(FS47FarmScares* F=Far(M)){F->TestHold(!S.bScares);F->TestQuick(S.bScares);} // FARM-HORROR-20261116
   if(S.Index>=S.Steps.Num()){Finish(M,FString());return;}
   const FStep& St=S.Steps[S.Index];const double Since=Now-S.StepAt;
   if(St.Run(M,Since)){UE_LOG(LogTemp,Display,TEXT("S47 Mission Alderete: step %s done (%.1f s)"),*St.Name,Since);++S.Index;S.StepAt=Now;return;}
