@@ -19,4 +19,13 @@ namespace S47Startup
 	bool Ready();
 	double Elapsed();
 	double SecondsSinceReady();
+	// WINDOWED-CLICK-20261116: Slate grants a mouse capture only while it believes the application is active
+	// (FSlateApplication::ProcessReply). A button clicks on the up only while it holds that capture, so with a stale
+	// «inactive» (SDL/Wayland focus out with three monitors, a window remap after the windowed resize, or the gate's
+	// injected events, which never pass FLinuxApplication's click activation) the pointer hovers and nothing clicks.
+	// Called once Slate is up: lets the game window take the capture while Slate thinks it is in the background.
+	void AllowPointerCaptureWhileInactive();
+	// One line: window position, size, client size, DPI, application scale, active, viewport capture and lock
+	// mode, the cursor's captor and position. At the title, after the windowed resize and at each test click.
+	void LogPointerState(const TCHAR* Where);
 }
