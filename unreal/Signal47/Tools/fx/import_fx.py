@@ -261,8 +261,8 @@ def bounds(b):
 
 
 def make_system():
-    if E.does_asset_exist(SYS_PATH):
-        E.delete_asset(SYS_PATH)
+    # Never delete and remake in one run (crashed the editor 5 and 16 November). main() reads back an existing system instead.
+    check('system does not exist before it is built', not E.does_asset_exist(SYS_PATH), SYS_PATH)
     made = tool('CreateNiagaraSystem', {'assetName': C['system'], 'assetPath': FOLDER, 'templateSystem': None})
     check('system created without template', made and made.get('refPath') == SYS_OBJ, made)
     sysref = {'refPath': SYS_OBJ}
@@ -360,6 +360,12 @@ def main():
     materials_only = os.environ.get('S47_FX_MATERIALS_ONLY') == '1'
     verify_only = os.environ.get('S47_FX_VERIFY_ONLY') == '1'
     check('authoring modes are mutually exclusive', not (materials_only and verify_only))
+    if not (materials_only or verify_only) and E.does_asset_exist(SYS_PATH):
+        # Rebuilding the materials and the system over an existing NS_S47_ArcSparks segfaulted the editor (16 November).
+        # To rebuild: S47_FX_DELETE=NS_S47_ArcSparks bash Tools/fx/import.sh delete_fx.py, then run this again.
+        step(SYS_PATH + ' exists and is kept with its materials; reading back only (delete it first to rebuild)')
+        report['kept'] = [C['system']]
+        verify_only = True
     if materials_only:
         report['mode'] = 'materials-only'
         make_material()

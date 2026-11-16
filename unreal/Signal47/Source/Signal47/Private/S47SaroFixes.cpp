@@ -1,5 +1,6 @@
 #include "S47SaroFixes.h"
 
+#include "S47Fab1116.h"
 #include "S47FreeformTerrain.h"
 #include "S47Main.h"
 #include "S47SaroLegacyCleanup.h"
@@ -475,7 +476,9 @@ namespace
   S.Joints = JointCount;
   // The edge: the road edge's own ground-copy decal (Tools/roadedge), so the soil over the concrete's edge and the land past it are
   // the ground's own soil, with dust in tongues onto the slab, a lip of it over the edge and its fade a couple of metres out.
-  UMaterialInterface* EdgeMat = Material(TEXT("/Game/RoadEdge/M_S47_RoadEdge"), TEXT("M_S47_RoadEdge"));
+  // (FAB-1116: the edge made from the Megascans ground copy, when the ground is that copy)
+  UMaterialInterface* EdgeMat = S47Fab1116::GroundMaterial() ? S47Fab1116::RoadEdgeMaterial() : nullptr;
+  if (!EdgeMat) EdgeMat = Material(TEXT("/Game/RoadEdge/M_S47_RoadEdge"), TEXT("M_S47_RoadEdge"));
   UMaterialInstanceDynamic* GroundMid = S47FreeformTerrain::GroundMid(W);
   if (!EdgeMat || !GroundMid) { Say(S, TEXT("walks"), TEXT("worn concrete, sides and joints; no edge (no road-edge material or no Freeform ground)")); return true; }
   UMaterialInstanceDynamic* Edge = UMaterialInstanceDynamic::Create(EdgeMat, W);
@@ -538,8 +541,11 @@ namespace
  }
 
  // ---- PT-HALL: the restroom door is locked, with Dale's note on it ----
+ // SARO-TOILET-20261116: no longer. The restroom is finished (S47SaroToilet: its own leaf on a hinge where this note was taped), so the
+ // note is not put up; -S47SaroToiletOff keeps the old locked door and its note.
  bool BuildRestroom(FState& S, AS47Web* W)
  {
+  if (!FParse::Param(FCommandLine::Get(), TEXT("S47SaroToiletOff"))) { Say(S, TEXT("restroom"), TEXT("finished (S47SaroToilet); Dale's note is down")); return true; }
   const int32 Parent = W->Handle(TEXT("annex.group"));
   UStaticMesh* Cube = LoadObject<UStaticMesh>(nullptr, TEXT("/Engine/BasicShapes/Cube.Cube"));
   UMaterialInstanceDynamic* Paper = Flat(W, 0xd9d2b8, .95), *Tape = Flat(W, 0xc8bf9a, .6);

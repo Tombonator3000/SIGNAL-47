@@ -54,6 +54,15 @@ namespace S47LocationCards
  double TypeSecs(const TArray<FString>& L);
  double Alpha(const TArray<FString>& L,double T);
  double Life(const TArray<FString>& L);
+ // DAY-CARD-20261116 (Tom: DAY, with milestones): a card for a new day, the same card and typing as a place's. Line 1 "DAY 2" (a day
+ // number with a 47 in it is in Roman numerals: the number is not printed), line 2 the date as the paper has it, line 3 the clock,
+ // the sky of the day and, at night, the moon ("06:00 . CLEAR . WANING MOON", middle dots); on a milestone day line 3 is the clock
+ // and the milestone (week, fortnight, month, and day 22 when the nights get worse). Pure.
+ const TCHAR* Milestone(int32 Day);
+ FString DayWord(int32 Day);
+ TArray<FString> DayLines(int32 Day,const FDateTime& Date,double GameClock,int32 Seed);
+ // Pure: whether a day's card is due: a new day (not the first), not shown yet, none of a place's on the screen, no INVASION.
+ bool DayDue(int32 Day,int32 ShownDay,bool bPlaceCardUp,bool bInvasion);
  // Every frame (US47Main::Step): looks where the player is twice a second and asks the HUD for the card of a place just come to.
  void Step(US47Main* M,double Dt);
  // Critic 12 Nov: today's cards kept in the session's save ("locationCards": card id -> day; optional), so that a Continue does not

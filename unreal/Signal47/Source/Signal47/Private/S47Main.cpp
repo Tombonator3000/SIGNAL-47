@@ -41,6 +41,7 @@
 #include "S47Office.h"
 #include "S47RoomLights.h"
 #include "S47SaroInterior.h"
+#include "S47SaroToilet.h"
 #include "S47T02Test.h"
 #include "S47GraphicsTest.h"
 #include "S47SkyVisitors.h"
@@ -297,6 +298,7 @@ void US47Main::Step(double Dt)
 		for (const TCHAR* B : Indoors) bIn |= Web->Rect(B).Contains(P);
 		bIn |= Office && Office->Contains(P);
 		bIn |= S47SaroInterior::ContainsPassingBay(Web, P);
+		bIn |= S47SaroToilet::Contains(this, P); // SARO-TOILET-20261116: the restroom off the corridor's end
 		Sp = bIn ? TEXT("room") : Web->Rect(TEXT("yard.zone.lab")).Contains(P) ? TEXT("lab") : TEXT("yard");
 	}
 	if (Sp != Space) { Space = Sp; Audio->SetSpace(Sp); }
@@ -309,6 +311,7 @@ void US47Main::Step(double Dt)
 		for (const TCHAR* B : { TEXT("annex.zone.southDoor"), TEXT("annex.zone.corridor"), TEXT("annex.zone.recordsDoor"), TEXT("annex.zone.records") }) bIn |= Web->Rect(B).Contains(P);
 		bIn |= Office && Office->Contains(P);
 		bIn |= S47SaroInterior::ContainsPassingBay(Web, P);
+		bIn |= S47SaroToilet::Contains(this, P); // SARO-TOILET-20261116: from the restroom the corridor is there through its door
 		bIn |= Web->Rect(TEXT("room.bounds")).Contains(P) && Web->Obj(TEXT("room.southDoorHinge")).Rotation().Y > 0.01;
 		bIn |= Web->DoorStates().FindRef(TEXT("exit")) && Web->Rect(TEXT("world.crossing.zone.stoop")).Contains(P);
 		bIn |= Web->Rect(TEXT("annex.zone.exitDoor")).Contains(P);
@@ -345,6 +348,7 @@ void US47Main::Step(double Dt)
 		S47PeriodFixtures::Update(this, Dt);
 		// Tom's test of d36 at SARO (PT-RAMP, PT-PATHS, PT-STOP, PT-HALL, PT-DALE-LIGHT, PT-SWITCH; PT-RECORDS in its own file).
 		S47SaroFixes::Update(this, Dt);
+		S47SaroToilet::Update(this, Dt); // SARO-TOILET-20261116: the restroom finished, a place to hide (S47SaroToilet.h)
 		S47RecordsDressing::Update(this, Dt);
 		S47RecordsRoom::Update(this, Dt); // RECORDS-ROOM-LIFT-20261113: after the dressing it re-houses
 		S47Lookdev::Update(this, Dt);

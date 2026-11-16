@@ -1,4 +1,5 @@
 #include "S47Score.h"
+#include "S47SaroToilet.h"
 #include "S47CosmicAmbient.h"
 
 #include "S47Ambience.h"
@@ -286,7 +287,7 @@ void FS47Score::Update(double Dt, const FString& InWant, bool bHeld)
 	T += Dt;
 	const double Severity = RequestedSeverity;
 	// MUSIC-SNEAK: something heard coming (the set's eerie, asked this frame) picks the sneak pool's uneasy piece, if it starts now
-	bSneakNear = RequestedMood == TEXT("eerie");
+	bSneakNear = RequestedMood == TEXT("eerie") || S47SaroToilet::MusicNear(M); // (SARO-TOILET-20261116: something at the restroom door)
 	RequestedMood.Empty(); RequestedSeverity = 0;
 	if (Outgoing && Ctx->CurrentTime() >= OutgoingUntil) RetireOutgoing();
 	const bool bNewHold = bHeld && !bHeldNow;
@@ -537,13 +538,16 @@ FString FS47Score::MusicWant() const
 	const double Hour = FMath::Fmod(FMath::Fmod(Clock, 86400.0) + 86400, 86400.0) / 3600;
 	// MUSIC-SNEAK (Tom 15 November): keeping low where something may be. Only what the player knows: that they are down, where
 	// they are, the hour, and the set's own "something is heard" (eerie). Seen or coming (tension, action) still wins.
-	const bool bHeard = RequestedMood == TEXT("eerie");
-	if (!RequestedMood.IsEmpty() && !bHeard) return RequestedMood;
+	const bool bHeardSet = RequestedMood == TEXT("eerie");
+	if (!RequestedMood.IsEmpty() && !bHeardSet) return RequestedMood;
+	// SARO-TOILET-20261116: shut in the SARO restroom with something at its door counts as heard, and as down (S47SaroToilet.h)
+	const bool bToilet = S47SaroToilet::MusicNear(M);
+	const bool bHeard = bHeardSet || bToilet;
 	const double Low = LowNow ? LowNow() : M->Player ? M->Player->Sneak() : 0.;
 	const bool bAtMotel = M->World->Area == TEXT("saro") && M->World->AtMotel(P);
-	if (Low >= .5 && SneakPlace(M->World->bDriving, M->World->Area, M->Space, bAtMotel, Hour, bHeard) && (Present(S47Score::SneakStill) || Present(S47Score::SneakNear)))
+	if ((Low >= .5 || bToilet) && SneakPlace(M->World->bDriving, M->World->Area, M->Space, bAtMotel, Hour, bHeard) && (Present(S47Score::SneakStill) || Present(S47Score::SneakNear)))
 		return S47Score::SneakCue;
-	if (bHeard) return RequestedMood;
+	if (bHeardSet) return RequestedMood;
 	if (M->World->bDriving) return TEXT("drive");
 	if (M->World->Area == TEXT("station01")) return TEXT("tension");
 	if (M->World->Area == TEXT("room6")) return TEXT("motel");

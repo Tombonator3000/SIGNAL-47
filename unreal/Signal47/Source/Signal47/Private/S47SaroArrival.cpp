@@ -1,5 +1,6 @@
 // Native SARO visitor lot, small Blender-authored signs and the ramp entrance.
 #include "S47SaroArrival.h"
+#include "S47Fab1116.h"
 #include "S47SaroSurfaces.h"
 #include "S47Web.h"
 #include "S47Obj.h"
@@ -123,7 +124,9 @@ TSharedPtr<FS47SaroArrival> FS47SaroArrival::Build(AS47Web* W)
  USceneComponent* ParentComp=G->Comp.Get();
  UStaticMesh* Cube=LoadObject<UStaticMesh>(nullptr,TEXT("/Engine/BasicShapes/Cube.Cube"));
  UMaterialInterface* Base=LoadObject<UMaterialInterface>(nullptr,TEXT("/Game/Web/Base/M_Web_Lit_Opaque.M_Web_Lit_Opaque"));
- UMaterialInterface* Asphalt=LoadObject<UMaterialInterface>(nullptr,TEXT("/Game/Backdrop/M_S47_ParkingAsphalt.M_S47_ParkingAsphalt"));
+ // (FAB-1116: Tom's Megascans asphalt scan, world-projected, when it is imported; the old parking asphalt otherwise)
+ UMaterialInterface* Asphalt=S47Fab1116::LotAsphalt();
+ if(!Asphalt)Asphalt=LoadObject<UMaterialInterface>(nullptr,TEXT("/Game/Backdrop/M_S47_ParkingAsphalt.M_S47_ParkingAsphalt"));
  UMaterialInterface* GlassBase=LoadObject<UMaterialInterface>(nullptr,TEXT("/Game/MesaDiner/Materials/M_Mesa_FacadeGlass.M_Mesa_FacadeGlass"));
  if(!Cube||!Base||Base->GetBlendMode()!=BLEND_Opaque||!Asphalt||!GlassBase)return {};
  UStaticMesh* EntranceMesh=LoadObject<UStaticMesh>(nullptr,TEXT("/Game/Signal47/Art/ArrivalEntrance/SM_Arrival_Entrance.SM_Arrival_Entrance"));
