@@ -37,7 +37,7 @@ namespace
  struct FRun
  {
   bool Started=false,Done=false,Walking=false,HaveFoot=false,Quarantined=false,TrackShot=false,RxShot=false;bool PrinterAimed=false,Aimed=false;
-  int32 Stage=0,Job=0,Cursor=0,Cross=0,Knob=0,Checks=0,InitialCash=0,InitialDebt=0,Restores=0;
+  int32 Stage=0,Job=0,Cursor=0,Cross=0,Knob=0,Checks=0,InitialCash=0,InitialDebt=0,Restores=0,TapeResumes=0;
   double Began=0,At=0,Delay=.25,ProgressAt=0,WalkMetres=0,SampleAt=0,PhotoAt=0,BaseAz=0,BaseEl=0;
   FString Root,Ids[2],PendingPhoto,PickFailure;
   double PickFailureAt=0;
@@ -55,7 +55,7 @@ namespace
   if(S.Done)return;S.Done=true;if(M&&M->Player)M->Player->TestMove.Reset();
   if(Good)for(const FString& Name:S.Photos)
   {TArray<uint8> B;if(!FFileHelper::LoadFileToArray(B,*(S.Root/(Name+TEXT(".png"))))||B.Num()<1024||B[0]!=137||B[1]!=80||B[2]!=78||B[3]!=71){Good=false;Why=TEXT("required native PNG missing: ")+Name;}}
-  auto O=S47J::New();S47J::Set(O,TEXT("status"),Good?TEXT("PASS"):TEXT("FAIL"));S47J::Set(O,TEXT("reason"),Why);S47J::Set(O,TEXT("stage"),S.Stage);S47J::Set(O,TEXT("checks"),S.Checks);S47J::Set(O,TEXT("seconds"),FPlatformTime::Seconds()-S.Began);S47J::Set(O,TEXT("walkMetres"),S.WalkMetres);S47J::Set(O,TEXT("ordinaryContinues"),S.Restores);S47J::Set(O,TEXT("crossPointsObserved"),S.Cross);
+  auto O=S47J::New();S47J::Set(O,TEXT("status"),Good?TEXT("PASS"):TEXT("FAIL"));S47J::Set(O,TEXT("reason"),Why);S47J::Set(O,TEXT("stage"),S.Stage);S47J::Set(O,TEXT("checks"),S.Checks);S47J::Set(O,TEXT("seconds"),FPlatformTime::Seconds()-S.Began);S47J::Set(O,TEXT("walkMetres"),S.WalkMetres);S47J::Set(O,TEXT("ordinaryContinues"),S.Restores);S47J::Set(O,TEXT("tapeResumes"),S.TapeResumes);S47J::Set(O,TEXT("crossPointsObserved"),S.Cross);
   S47J::Set(O,TEXT("fixtures"),TEXT("Fresh isolated Freeform case0. One initial OPS approach placement. Initial Director nextAt is delayed beyond this bounded scenario, retaining its seed/history; normal reference is measured before the one named extra_pulse Force fixture. No job completion, chart, audio coverage, marks, encoders, inventory or reward is injected. Final isolated case1/save-store metadata is established solely to exercise the real production save/title/Continue path."));
   S47J::Set(O,TEXT("method"),TEXT("Actual Walker TestMove/Resolve between stations; actual camera eye-ray Pick and Walker OnUse for apparatus, printer, doors, tape keys and binder; unique live native Slate button actions and slider navigation callbacks; actual five-point array cross and pulsar/internal-reference acquisition and listening; physical filing; ordinary WriteSave/fresh disk reader/title Continue and real notebook retrieval."));
   S47J::Set(O,TEXT("limits"),TEXT("Development API controls, not human mouse/keyboard or subjective listening acceptance. The named incident and quiet initial scheduler are declared scenario fixtures, not natural random scheduling coverage. No teleport recovery within the journey. One positive pulsar discrepancy plus normal reference/negative internal control, not a full event matrix. Driver bound540s; runner must also verify normal process exit."));
@@ -379,7 +379,19 @@ namespace S47FreeformEvidenceTest
   if(S.Stage==22){if(!Use(M,TEXT("ff:audio:play"))||!Check(M,(F.AudioPlaying()||F.AudioDisplay().Contains(TEXT("LOADING TAPE")))&&!M->ModalOpen(),TEXT("physical PLAY begins the original recording (the captured tape loads first, since 5 Nov) while world remains active")))return;Go(23,0);return;}
   // RX-ANOMALY-FLOW-20261113: the listen leaves RETAIN to the operator; RETAIN marks the ticks where no marks are set
   if(S.Stage==23)
-  {if(F.AudioPlaying()||F.AudioPreparing())return;if(!Check(M,J->OriginalCovered==18&&J->ControlCovered==0,TEXT("original is actually heard in full; no seek/coverage injection")))return;
+  {if(F.AudioPlaying()||F.AudioPreparing())return;
+   // EVIDENCE-RESUME-20261116: a frame over 100 ms or audio-clock drift pauses the tape by design (the game says press PLAY to
+   // resume at the retained position); a loaded merge machine hits it now and then. Coverage only grows from the retained
+   // cursor while really playing at the deck, so a physical PLAY resume still proves the whole take was heard without a seek.
+   // Bounded and on the record; any other stop fails below.
+   if(F.AudioPosition()<18&&F.AudioStopReason().StartsWith(TEXT("timing"))&&S.TapeResumes<2)
+   {
+    ++S.TapeResumes;UE_LOG(LogTemp,Display,TEXT("S47 Evidence stage23: tape resume %d after %s at %.3f (heard %.3f)"),S.TapeResumes,*F.AudioStopReason(),F.AudioPosition(),J->OriginalCovered);
+    if(!Check(M,FMath::IsNearlyEqual(F.AudioPosition(),J->OriginalCovered,1e-6)&&J->ControlCovered==0,TEXT("timing pause keeps the cursor at the heard edge, no coverage gap")))return;
+    if(!Use(M,TEXT("ff:audio:play"))||!Check(M,F.AudioPlaying()||F.AudioPreparing(),TEXT("physical PLAY resumes the original at the retained position after a timing pause")))return;
+    return;
+   }
+   if(!Check(M,J->OriginalCovered==18&&J->ControlCovered==0,TEXT("original is actually heard in full; no seek/coverage injection")))return;
    if(!Check(M,!J->bAudioReviewed&&FS47FreeformSession::TapeHeard(*J)&&F.Budget()==S.InitialCash+20,TEXT("one listen leaves RETAIN to the operator, without payment")))return;
    Aim(M,Target(M,TEXT("ff:audio:retain")));Go(291);return;}
   if(S.Stage==291)
