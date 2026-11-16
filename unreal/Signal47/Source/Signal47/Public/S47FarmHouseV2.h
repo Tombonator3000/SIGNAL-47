@@ -35,6 +35,26 @@ namespace S47FarmHouseV2
  TArray<S47FarmHouse::FDoorPlan> DoorPlans();
  // D01, D02, D03 and D07 lead outside: shut at first, never locked.
  bool IsOuter(const FString& Name);
- // The plan's own rules, the floors and the routes, without the meshes; and the reserve still the old house.
+ // FARM-V2-WINDOWS-20261116: the windows (plan.py WINDOWS, V01 to V15), where the Tripo shell has painted ones. Real windows are holes
+ // in the walls with frame, glass, blind or curtain: the walker is held by the wall's walk box as before, sight traces go through (the
+ // windows mesh has no collision). Two are blind (real false): a shut blind behind glass on a solid wall. Road-local, metres; V2's
+ // numbers whether or not it is drawn, so ask Has() first.
+ //  Glass    the middle of the opening, in the glass.
+ //  Outward  unit, out of the house through the window. Along: unit, along the wall toward higher plan x (front, back) or y (sides).
+ //  Inside   an eye inside the room: .6 m in from the wall's inner face and 1.6 m over the storey's floor; for WindowUpBarn on the line
+ //           from the barn's main door through the middle of the opening, so it looks out at the door.
+ //  Outside  1.5 m out from the wall, at the glass's height (in the air for the upstairs ones: put it on the land for something standing).
+ // Names: WindowLiving, WindowDining, WindowLivingWest, WindowStairLow (blind), WindowBath, WindowKitchen (over the bench with the time
+ // note, the mission's window light), WindowUpBarn (bedroom 1, front, toward the barn's door), WindowUpMid (blind), WindowUpYard
+ // (bedroom 2, front, over the yard), WindowUpEast (bedroom 2, east, over T2), WindowUpWest, WindowStair (over T1), WindowLanding,
+ // WindowUpBack, WindowUpHall.
+ struct FWindowSpot { FString Name,Plan; int32 Storey=1; bool bReal=true; FVector Glass,Outward,Along,Inside,Outside; double Width=0,Height=0; };
+ const TArray<FString>& WindowNames();
+ bool WindowSpot(const FString& Name,FWindowSpot& Out);
+ // The mission's light past the kitchen window, outside: K 0 to 1 sweeps 2.8 m each side of it, 1.6 m out, at the glass's height.
+ FVector KitchenSweep(double K);
+ // Over the roof behind the kitchen, where the light goes on its way to the barn (it would go through the house otherwise).
+ FVector KitchenSweepOver();
+ // The plan's own rules, the floors, the routes and the windows (FARM-V2-WINDOWS-20261116), without the meshes; and the reserve still the old house.
  bool SelfTest(TArray<FString>& Lines);
 }
