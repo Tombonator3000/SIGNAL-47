@@ -1795,7 +1795,7 @@ namespace
    if(Stage>=540&&Stage<560)return StepDoor(M);
    if(Stage>=560&&Stage<590)return StepAttention(M);
    if(Stage>=800&&Stage<810)return StepPauseQuit(M);
-   const FString Label=bQuit?TEXT("QUIT"):bWaves?TEXT("WAVES (DEV)"):bStory?TEXT("NEW STORY"):TEXT("NEW FREEFORM");
+   const FString Label=bQuit?TEXT("QUIT"):bWaves?TEXT("INVASION"):bStory?TEXT("NEW STORY"):TEXT("NEW FREEFORM");
    // -S47MenuPointerWaves (D76-MENU): the title's WAVES (DEV) starts the shooter in this process, in a Freeform developer night
    if(Stage==820)
    {

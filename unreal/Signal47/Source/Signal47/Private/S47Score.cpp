@@ -560,11 +560,14 @@ bool FS47Score::SneakPlace(bool bDriving, const FString& Area, const FString& Sp
 }
 
 // main.ts musicHeld: the unported modules' properties are supplied through Held.
+double FS47Score::InvasionDuck = 1.;
+
 double FS47Score::MusicDuck() const
 {
 	// Tom 5 Nov: the music stays faintly there at the receiver PC, under the search and signal.
-	if (!M || !M->IsFreeform() || !M->Freeform) return 1.;
-	return M->Freeform->TerminalOnGlass() && M->Freeform->ActiveTerminalScreen() == 1 ? .22 : 1.;
+	const double Inv = FMath::Clamp(InvasionDuck, 0., 1.); // INVASION-20261116
+	if (!M || !M->IsFreeform() || !M->Freeform) return Inv;
+	return Inv * (M->Freeform->TerminalOnGlass() && M->Freeform->ActiveTerminalScreen() == 1 ? .22 : 1.);
 }
 
 bool FS47Score::PlaceCue(const FString& Cue)

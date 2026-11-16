@@ -858,20 +858,36 @@ void US47Flow::ShowTitle()
 	O.Cont = Cont ? FString::Printf(TEXT("CASE %d \u00B7 %s \u00B7 %s \u00B7 %s"), Cont->CaseId, *(Cont->Chapter.StartsWith(TEXT("FREEFORM")) ? Cont->Chapter : S47Theme::ChapterLine(Cont->Chapter).Key), *Cont->Clock, *Cont->Place.ToUpper()) : FString();
 	// Quit: the desktop's way out
 	O.OnDev = [this] { OpenDev(); };
-	// DEV TOY (Tom 15 Nov): the wave shooter from the title, the same entry as F10 but in a Freeform test run (case 0, never saved)
-#if !UE_BUILD_SHIPPING // UI-TV-20261115: no DEV line in a Shipping build
+	// INVASION (Tom 16 Nov: «Endre tittelen til INVASION i startmenyen»; was the DEV TOY wave shooter): the same entry as F10 but in a
+	// Freeform developer night (case 0, never saved), in every build now that it is stable; a bonus to be unlocked later (open now).
+	// Its look: Bodycam unless chosen on the title's LOOK line (kept in the settings store, never in a save); put on the screen as it
+	// starts and the player's own look given back as it stops (FS47DevWaves::LookHook).
+	{
+		const FString Kept = S47J::Str(Store, TEXT("invasionLook"));
+		FS47DevWaves::Look() = S47Picture::Normalize(Kept.IsEmpty() ? FString(TEXT("bodycam")) : Kept);
+		O.InvasionLook = FS47DevWaves::Look();
+		O.OnInvasionLook = [this](const FString& L) { FS47DevWaves::Look() = S47Picture::Normalize(L); StoreSet(TEXT("invasionLook"), FS47DevWaves::Look()); };
+		TSharedRef<FString> Own = MakeShared<FString>();
+		TWeakObjectPtr<US47Flow> Me = this;
+		FS47DevWaves::LookHook() = [Me, Own](const FString& L)
+		{
+			if (!Me.IsValid()) return;
+			if (!L.IsEmpty()) { if (Own->IsEmpty()) *Own = Me->Picture; Me->ApplyPicture(L, false); }
+			else if (!Own->IsEmpty()) { Me->ApplyPicture(*Own, false); Own->Empty(); }
+		};
+	}
+	if (FS47DevWaves::bInvasionUnlocked)
 	// D76-MENU (Tom 16 Nov): in this process, not a relaunch. The relaunched packaged game came up in a developer Story night
 	// (-S47Freeform starts Freeform only under a /tmp profile), where the shooter waited for Freeform for ever. Now a Freeform
 	// developer night (case 0, never saved) starts here and the shooter starts in it; the title's QUIT TO TITLE comes back here.
 	O.OnDevWaves = [this]
 	{
 		if (bStarting || M->Mode != EMode::Title || M->UI->Modal()) return;
-		UE_LOG(LogS47Flow, Display, TEXT("S47: WAVES (DEV): a Freeform developer night in this process, the shooter to start at SARO"));
+		UE_LOG(LogS47Flow, Display, TEXT("S47: INVASION: a Freeform developer night in this process, the shooter to start at SARO (look %s)"), *FS47DevWaves::Look());
 		FS47DevWaves::PlayNow(true);
 		FStart S; S.bDev = true; S.bFreeform = true;
 		StartGame(S);
 	};
-#endif
 	O.OnQuit = [this] { UKismetSystemLibrary::QuitGame(M->Hud, M->Hud ? M->Hud->GetOwningPlayerController() : nullptr, EQuitPreference::Quit, false); };
 	FString Version;
 	if (!GConfig->GetString(TEXT("/Script/EngineSettings.GeneralProjectSettings"), TEXT("ProjectVersion"), Version, GGameIni)) GConfig->GetString(TEXT("/Script/EngineSettings.GeneralProjectSettings"), TEXT("ProjectVersion"), Version, GEngineIni);

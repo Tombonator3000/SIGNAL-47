@@ -19,7 +19,8 @@ CPP = HERE.parent.parent / 'Source/Signal47/Private/S47FxPass.cpp'
 HDR = HERE.parent.parent / 'Source/Signal47/Public/S47FxPass.h'
 SCRIPTS = {'import_storm.py': {'STRIKE_USERS': 'NS_S47_Strike', 'RAIN_USERS': 'NS_S47_Rain'},
            'import_glow.py': {'GLOW_USERS': 'NS_S47_Glow', 'BEAM_USERS': 'NS_S47_BeamDust', 'RIFT_USERS': 'NS_S47_Rift'},
-           'import_ground.py': {'DEVIL_USERS': 'NS_S47_DustDevil', 'SMOKE_USERS': 'NS_S47_Smoke'}}
+           'import_ground.py': {'DEVIL_USERS': 'NS_S47_DustDevil', 'SMOKE_USERS': 'NS_S47_Smoke'},
+           'import_invasion.py': {'COSMIC_USERS': 'NS_S47_Cosmic', 'UFO_USERS': 'NS_S47_Ufo'}}
 KIND = {'F': 'float', 'I': 'int', 'V3': 'vec3', 'Col': 'color'}
 
 

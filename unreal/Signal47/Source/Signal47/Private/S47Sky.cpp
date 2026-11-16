@@ -53,6 +53,8 @@ namespace
 
 FS47Sky::FDevMoon FS47Sky::DevMoon;
 FS47Sky::FStrikeSky FS47Sky::Strike;
+double FS47Sky::InvasionLift = 1, FS47Sky::InvasionFlash = 0;
+FVector FS47Sky::InvasionFlashDir = FVector(0, 1, 0);
 
 FVector S47SkyDir(double Az, double El)
 {

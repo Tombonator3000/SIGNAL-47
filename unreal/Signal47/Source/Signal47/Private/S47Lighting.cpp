@@ -85,7 +85,7 @@ namespace
 	}
 	// Diagnostic A/B uses the previous night fill with identical geometry and materials.
 	bool PreviousNight() { return FParse::Param(FCommandLine::Get(), TEXT("S47PreviousNight")); }
-	float NightBase() { return FMath::Max(0.f, CvNightBase.GetValueOnGameThread()); }
+	float NightBase() { return FMath::Max(0.f, CvNightBase.GetValueOnGameThread()) * float(FMath::Clamp(FS47Sky::InvasionLift, 1.0, 12.0)); } // INVASION-20261116
 	float NightSkyIntensity(float Dawn) { return FMath::Lerp(PreviousNight() ? 0.18f : 0.055f * NightBase(), 1.98f, FMath::Clamp(Dawn, 0.f, 1.f)); }
 }
 

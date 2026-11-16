@@ -27,7 +27,7 @@ struct FS47TitleOpts
 	bool bGate = false, bTouch = false;
 	TFunction<void()> OnFirstTouch;       // main.ts firstTouch: the first key or click on the title (the music)
 	TFunction<void()> OnQuit;             // the desktop's Quit; unset: not offered
-	TFunction<void()> OnDev, OnDevWaves;  // the developer screen; unset: not offered. OnDevWaves: DEV TOY wave shooter, last line (same line: UHT line numbers)
+	TFunction<void()> OnDev, OnDevWaves; FString InvasionLook = TEXT("bodycam"); TFunction<void(const FString&)> OnInvasionLook; // the developer screen; unset: not offered. OnDevWaves: INVASION (INVASION-20261116), with its look (S47Picture id) chosen on its LOOK line (same line: UHT line numbers)
 	TFunction<void(const FString&)> OnSettingsAt; // the settings at a tab (the note's link; US47UI::Title sets it)
 	FString Version;                      // the corner's "UNREAL 0.0.1 · TAPE B"
 };

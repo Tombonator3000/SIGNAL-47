@@ -65,6 +65,8 @@ const TArray<FString>& S47FxPass::Users(const TCHAR* Path)
 		{ Rift, { TEXT("Height"), TEXT("Radius"), TEXT("Color"), TEXT("Strength"), TEXT("Mode"), TEXT("Glints"), TEXT("Dust") } },
 		{ DustDevil, { TEXT("Height"), TEXT("Radius"), TEXT("Top"), TEXT("Spin"), TEXT("Rate"), TEXT("Skirt"), TEXT("Lean"), TEXT("Tint") } },
 		{ Smoke, { TEXT("Rate"), TEXT("Velocity"), TEXT("Rise"), TEXT("Spread"), TEXT("Size"), TEXT("Grow"), TEXT("Life"), TEXT("Color") } },
+		{ Cosmic, { TEXT("Color"), TEXT("Size"), TEXT("Pulse"), TEXT("Motes"), TEXT("Strength") } },
+		{ Ufo, { TEXT("Color"), TEXT("Radius"), TEXT("Beam"), TEXT("BeamK"), TEXT("Spin"), TEXT("Sparks"), TEXT("Lights"), TEXT("Strength") } },
 	};
 	static const TArray<FString> None;
 	const TArray<FString>* L = Path ? Table.Find(Path) : nullptr;
@@ -113,6 +115,27 @@ S47FxPass::FParams S47FxPass::StrikeStart(const FVector& TopLocalCm, uint32 Shap
 S47FxPass::FParams S47FxPass::StrikeFrame(double Lit, double WidthCm)
 {
 	return { SFP::F(TEXT("User.Lit"), FMath::Clamp(Lit, 0.0, 1.5)), SFP::F(TEXT("User.Width"), FMath::Clamp(WidthCm, 10.0, 6000.0)) };
+}
+
+// ---------- INVASION-20261116: the Cosmic one and the craft ----------
+
+S47FxPass::FParams S47FxPass::CosmicFrame(double SizeCm, double Pulse, double Strength, ETier T, bool bCalm)
+{
+	using namespace SFP;
+	const double K = FMath::Clamp(Strength, 0.0, 1.0);
+	return { Col(TEXT("User.Color"), FLinearColor(.45f, .95f, 1.f, 1.f)), F(TEXT("User.Size"), FMath::Clamp(SizeCm, 50.0, 600.0)),
+		F(TEXT("User.Pulse"), FMath::Clamp(Pulse, 0.0, 1.0) * (bCalm ? .5 : 1.0)), F(TEXT("User.Motes"), K > 0 ? Pick(T, 5, 9, 16) * (bCalm ? .5 : 1.0) : 0.0),
+		F(TEXT("User.Strength"), K) };
+}
+
+S47FxPass::FParams S47FxPass::UfoFrame(double RadiusCm, double BeamCm, double BeamK, double Spin, double Strength, ETier T, bool bCalm)
+{
+	using namespace SFP;
+	const double K = FMath::Clamp(Strength, 0.0, 1.0);
+	return { Col(TEXT("User.Color"), FLinearColor(.75f, .9f, 1.f, 1.f)), F(TEXT("User.Radius"), FMath::Clamp(RadiusCm, 100.0, 2000.0)),
+		F(TEXT("User.Beam"), FMath::Clamp(BeamCm, 0.0, 6000.0)), F(TEXT("User.BeamK"), FMath::Clamp(BeamK, 0.0, 1.0) * K), F(TEXT("User.Spin"), Spin),
+		F(TEXT("User.Sparks"), K > 0 && BeamK > .05 ? Pick(T, 8, 16, 30) * (bCalm ? .4 : 1.0) : 0.0), F(TEXT("User.Lights"), T == ETier::Low ? 6 : 12),
+		F(TEXT("User.Strength"), K) };
 }
 
 // ---------- the rain ----------
@@ -266,5 +289,12 @@ bool S47FxPass::SelfTest(TArray<FString>& Lines)
 	const FSmoke Ex = Exhaust(20, H), Gs = Gravel(15, true, FVector(1, 0, 0), H), Ga = Gravel(15, false, FVector(1, 0, 0), H), Tf = Transformer(false, H);
 	Check(Fits(Smoke, SmokeFrame(Ex)) && Fits(Smoke, SmokeFrame(Gs)) && Ex.Rate > 0 && Gs.Rate > 0 && Ga.Rate == 0 && Tf.Rate == 0 && Transformer(true, L).Rate < Transformer(true, H).Rate,
 		TEXT("smoke: exhaust while driving, dust only on dirt, the transformer only in a fault, fewer on Low"));
+	// INVASION-20261116
+	const FParams C1 = CosmicFrame(230, .5, 1, H, false), C0 = CosmicFrame(230, .5, 0, H, false);
+	Check(Fits(Cosmic, C1) && Get(C1, TEXT("User.Motes")).X > 0 && Get(C0, TEXT("User.Motes")).X == 0 && Get(CosmicFrame(230, 1, 1, L, true), TEXT("User.Motes")).X < Get(C1, TEXT("User.Motes")).X,
+		TEXT("the Cosmic one writes only NS_S47_Cosmic's parameters; none shed when it is gone, fewer on Low and with Calm flashes"));
+	const FParams U1 = UfoFrame(900, 4500, 1, .3, 1, H, false), U0 = UfoFrame(900, 4500, 0, .3, 1, H, false);
+	Check(Fits(Ufo, U1) && Get(U1, TEXT("User.Sparks")).X > 0 && Get(U0, TEXT("User.Sparks")).X == 0 && Get(UfoFrame(900, 9e9, 1, 0, 1, L, true), TEXT("User.Beam")).X <= 6000,
+		TEXT("the craft writes only NS_S47_Ufo's parameters; no sparks with the beam off, the beam bounded"));
 	return bOk;
 }

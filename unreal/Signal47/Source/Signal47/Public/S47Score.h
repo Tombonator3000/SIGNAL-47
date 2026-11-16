@@ -70,6 +70,8 @@ public:
 	bool MusicHeld() const;
 	// Below 1 while the score stays audible under something the player is listening to.
 	double MusicDuck() const;
+	// INVASION-20261116: how loud the score stands while INVASION runs (FS47InvasionStage: still before a wave, building in it); 1 otherwise.
+	static double InvasionDuck;
 	void SetDuck(double Level);
 	// D45-20261110 (Tom, d45: the town's saxophone went on under the horror bed at the feed store). How far the score stands back, 0 to
 	// 1, for the bought ground (Dread, FS47FieldRadio::DreadNow) and, in Freeform, for something the set hears coming (Heard). A

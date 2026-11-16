@@ -10,6 +10,7 @@
 #include "S47Keys.h"
 #include "S47Gamepad.h"
 #include "S47Theme.h"
+#include "S47Picture.h"
 #include "Styling/CoreStyle.h"
 #include "Rendering/DrawElements.h"
 #include "Widgets/Layout/SBorder.h"
@@ -74,31 +75,40 @@ void SS47Title::Construct(const FArguments& InArgs)
 	// Even a completed seed may retry Done on its first visible tick when the
 	// persisted flag could not be written. A persisted bHide47 bypasses callbacks.
 	bEraseDone=false;
-	// .menu: Continue (and where it would take you), New night, Load case, Settings, Quit
+	// .menu: Continue (and where it would take you), New night, INVASION and its look, Load case, Settings, Quit.
+	// Tom 16 Nov: Story is gone from the menu, Freeform is the game; INVASION (the wave shooter) under it, a bonus that is open now.
 	Items.Add({ TEXT("CONTINUE"), !O.Cont.IsEmpty(), [this] { if (O.OnContinue) O.OnContinue(); } });
-	Items.Add({ TEXT("NEW STORY"), true, [this] { if (O.OnStart) O.OnStart(); } });
 	if (O.OnFreeform) Items.Add({ TEXT("NEW FREEFORM"), true, [this] { O.OnFreeform(); } });
+	else Items.Add({ TEXT("NEW STORY"), true, [this] { if (O.OnStart) O.OnStart(); } });
+	InvasionLook = S47Picture::Normalize(O.InvasionLook.IsEmpty() ? FString(TEXT("bodycam")) : O.InvasionLook);
+	if (O.OnDevWaves)
+	{
+		InvasionSel = Items.Num();
+		Items.Add({ TEXT("INVASION"), true, [this] { if (O.OnDevWaves) O.OnDevWaves(); } });
+		LookSel = Items.Num();
+		Items.Add({ TEXT("LOOK"), true, [this] { CycleLook(1); } });
+	}
 	Items.Add({ TEXT("LOAD CASE"), O.bCanLoad, [this] { if (O.OnLoad) O.OnLoad(); } });
 	Items.Add({ TEXT("SETTINGS"), true, [this] { if (O.OnSettings) O.OnSettings(); } });
 	if (O.OnDev) Items.Add({ TEXT("DEVELOPER"), true, [this] { if (O.OnDev) O.OnDev(); } });
 	if (O.OnQuit) Items.Add({ TEXT("QUIT"), true, [this] { if (O.OnQuit) O.OnQuit(); } });
 	BackSel = Items.Num() - 1;
-	// DEV TOY (Tom 15 Nov): the F10 wave shooter, set apart below the ordinary lines. It saves nothing.
-	// UI-TV-20261115: outside the up/down loop (Move), so the mouse is the only way onto it; muted sage, not the selection's amber.
-	const int32 DevWavesAt = O.OnDevWaves ? Items.Num() : -1;
-	DevSel = DevWavesAt;
-	if (O.OnDevWaves) Items.Add({ TEXT("WAVES (DEV)"), true, [this] { if (O.OnDevWaves) O.OnDevWaves(); } });
+	// INVASION-20261116: the old DEV line for the wave shooter is now INVASION above, in the loop.
+	const int32 DevWavesAt = -1;
+	DevSel = -1;
 	Sel = Items[0].bUsable ? 0 : 1;
 
 	TSharedRef<SVerticalBox> Menu = SNew(SVerticalBox);
 	for (int32 i = 0; i < Items.Num(); ++i)
 	{
-		const bool bDevLine = i == DevWavesAt;
-		Menu->AddSlot().AutoHeight().Padding(0, bDevLine ? 26 * U : 0.f, 0, 6 * U)
+		const bool bDevLine = i == DevWavesAt, bLookLine = i == LookSel;
+		TAttribute<FString> Meta = i == 0 ? TAttribute<FString>(O.Cont.ToUpper()) : i == InvasionSel ? TAttribute<FString>(FString(TEXT("NIGHT AT SARO \u00B7 NOTHING IS SAVED")))
+			: bLookLine ? TAttribute<FString>::CreateLambda([this] { return S47Picture::Label(InvasionLook).ToUpper() + TEXT("   \u2039 \u203A"); }) : TAttribute<FString>(FString());
+		Menu->AddSlot().AutoHeight().Padding(bLookLine ? 34 * U : 0.f, bDevLine ? 26 * U : 0.f, 0, 6 * U)
 		[
-			SNew(SS47MenuItem).Label(Items[i].Label).Px(bDevLine ? 30 : 42).Spacing(2).Pad(FMargin(15, 4, 18, 4)).bArrow(true)
+			SNew(SS47MenuItem).Label(Items[i].Label).Px(bDevLine || bLookLine ? 28 : 42).Spacing(2).Pad(FMargin(15, 4, 18, 4)).bArrow(true)
 			.Color(bDevLine ? TOptional<FLinearColor>(Css(0x7f9a86, 0.8f)) : TOptional<FLinearColor>())
-			.Meta(i == 0 ? O.Cont.ToUpper() : bDevLine ? FString(TEXT("DEV TOY · NOTHING IS SAVED")) : FString())
+			.Meta(Meta)
 			.Selected_Lambda([this, i] { return Sel == i && !bGated; })
 			.Usable(Items[i].bUsable)
 			.OnHover([this, i] { Sel = i; })
@@ -302,6 +312,15 @@ void SS47Title::Move(int32 Dir)
 	}
 }
 
+void SS47Title::CycleLook(int32 Dir)
+{
+	const TArray<FString>& Ids = S47Picture::Ids();
+	if (Ids.IsEmpty()) return;
+	const int32 At = FMath::Max(0, Ids.IndexOfByKey(InvasionLook));
+	InvasionLook = Ids[((At + Dir) % Ids.Num() + Ids.Num()) % Ids.Num()];
+	if (O.OnInvasionLook) O.OnInvasionLook(InvasionLook);
+}
+
 void SS47Title::Choose()
 {
 	if (bGated || !Items.IsValidIndex(Sel) || !Items[Sel].bUsable) return;
@@ -319,6 +338,9 @@ FReply SS47Title::OnKeyDown(const FGeometry& G, const FKeyEvent& E)
 	if (K == EKeys::Up || K == EKeys::W || K == EKeys::Gamepad_DPad_Up) { Move(-1); return FReply::Handled(); }
 	if (K == EKeys::Down || K == EKeys::S || K == EKeys::Gamepad_DPad_Down) { Move(1); return FReply::Handled(); }
 	if (K == EKeys::Enter || K == EKeys::SpaceBar || K == EKeys::Gamepad_FaceButton_Bottom) { Choose(); return FReply::Handled(); }
+	// INVASION-20261116: left and right change INVASION's look on its two lines
+	if ((Sel == LookSel || Sel == InvasionSel) && LookSel >= 0 && (K == EKeys::Left || K == EKeys::A || K == EKeys::Gamepad_DPad_Left)) { CycleLook(-1); return FReply::Handled(); }
+	if ((Sel == LookSel || Sel == InvasionSel) && LookSel >= 0 && (K == EKeys::Right || K == EKeys::D || K == EKeys::Gamepad_DPad_Right)) { CycleLook(1); return FReply::Handled(); }
 	// Escape: to Quit (a second Escape does not quit by itself). UI-TV-20261115: the controller's B does nothing on the
 	// title, so B then A (back, back on every other screen) can never quit the game.
 	if (K == EKeys::Escape) { Sel = BackSel; return FReply::Handled(); }
