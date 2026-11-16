@@ -35,7 +35,7 @@ Materialmodus bygger materialgrafene på eksisterende asset-objekter, slik at Ni
 
 ## Natteffektene: lyn og lyskule
 
-`bash unreal/Signal47/Tools/fx/import.sh import_night.py` bygger `NS_S47_Bolt`, `NS_S47_Orb`, `M_S47_FxBolt` og `M_S47_FxOrb`. Slett de fire assetene først ved gjenbygging: å slette og lage systemet i samme kjøring krasjet editoren 5. november.
+`bash unreal/Signal47/Tools/fx/import.sh import_night.py` bygger `NS_S47_Bolt`, `NS_S47_Orb`, `M_S47_FxBolt` og `M_S47_FxOrb`. Et system som finnes, beholdes sammen med materialet sitt (melding i rapporten, `kept`). Å slette og lage systemet i samme kjøring krasjet editoren 5. og 16. november. Gjenbygging: slett først i en egen kjøring (`S47_FX_DELETE=NS_S47_Bolt bash unreal/Signal47/Tools/fx/import.sh delete_fx.py`), kjør så skriptet. `import_fx.py` gjør det samme for `NS_S47_ArcSparks`: finnes systemet, leser det bare tilbake.
 
 - `NS_S47_Bolt` er én taggete ribbon fra `User.Start` til `User.End`. C++ flytter endene og øker `User.Phase`, så lynet står stille ved pause og slår om `User.Rate` ganger per sekund. HLSL-uttrykkene bruker bare frø og fase, ingen tilfeldighet.
 - `NS_S47_Orb` har kjerne og glød i lokalt rom, og støv som blir liggende igjen i verden, så en kule i bevegelse får et svakt spor.
@@ -63,9 +63,12 @@ Alt starter fra Niagaras `Minimal`, og motorens moduler brukes ved referanse. In
 
 ### Kjørerekkefølge
 
+`import_fx.py` og `import_night.py` trengs bare når `NS_S47_ArcSparks`, `NS_S47_Bolt` eller `NS_S47_Orb` mangler; finnes de, hopper skriptene over dem med melding. Ingen import sletter et system. Gjenbygging: `delete_fx.py` i en egen kjøring først.
+
 ```sh
-bash unreal/Signal47/Tools/fx/import.sh import_fx.py      # M_S47_FxSpark (gløden bruker den)
-bash unreal/Signal47/Tools/fx/import.sh import_night.py   # M_S47_FxBolt (lynkanalen bruker den)
+bash unreal/Signal47/Tools/fx/import.sh import_fx.py      # bare uten NS_S47_ArcSparks: M_S47_FxSpark (gløden bruker den)
+bash unreal/Signal47/Tools/fx/import.sh import_night.py   # bare uten NS_S47_Bolt/Orb: M_S47_FxBolt (lynkanalen bruker den)
+S47_FX_DELETE=NS_S47_Strike,NS_S47_Rift bash unreal/Signal47/Tools/fx/import.sh delete_fx.py   # egen kjøring før gjenbygging
 bash unreal/Signal47/Tools/fx/import.sh import_storm.py   # NS_S47_Strike, NS_S47_Rain
 bash unreal/Signal47/Tools/fx/import.sh import_glow.py    # NS_S47_Glow, NS_S47_BeamDust, NS_S47_Rift
 bash unreal/Signal47/Tools/fx/import.sh import_ground.py  # NS_S47_DustDevil, NS_S47_Smoke
@@ -75,7 +78,7 @@ python3 unreal/Signal47/Tools/fx/check_contract.py        # C++ og skriptene har
 
 De tre nye skriptene sletter aldri et system. Et system som finnes, beholdes og kontrolleres. For å bygge det om: slett det i editoren og kjør skriptet på nytt.
 
-Kontrollen leser tilbake kompilering, emittere, simuleringsmål, renderer, materiale, faste grenser, simuleringsrom, koblet spawnrate og hvert HLSL-uttrykk skriptet skrev.
+Kontrollen leser tilbake kompilering (samlet og per skript: `Unknown` eller en feiltekst i ett skript gir FAIL; 16. november sa samlestatusen `UpToDate` mens `NS_S47_Rift/Glints` ikke kompilerte), emittere, simuleringsmål, renderer, materiale, faste grenser, simuleringsrom, koblet spawnrate og hvert HLSL-uttrykk skriptet skrev.
 
 ### Systemene, User-parametre og hva C++ setter
 
@@ -127,6 +130,12 @@ Gløden har 2 stråler og 40 % av støvet når effektene er redusert.
 | Stjernefall (`S47Sky`) | Materialstripe, bevisst ikke Niagara | Lite å vinne | | Utelatt |
 | Bodycam | Etterbehandling | Ingen partikler | | Utelatt |
 | Dyr som flykter, kumutilasjon og landingsspor | Mesher | Støv bak dyrene kan komme senere | Lav | Ikke koblet |
+
+### Feil fra første import (16. november)
+
+- `import_storm.py`: en ny ribbon-renderer kaster skygger som standard. `s47fx_lib.renderer` setter nå `bCastShadows=false` på alle renderere. `NS_S47_Strike` ble lagret med skygge og må slettes før ny kjøring.
+- `import_glow.py`: CPU-VM-en har ikke `smoothstep` («VM does not have a valid operation for float smoothstep»). Uttrykket er skrevet ut (`t*t*(3-2t)`). `s47fx_lib.assign` avviser funksjonene i `VM_UNSUPPORTED`, og `check_contract.py` leter etter dem uten motor. `NS_S47_Rift` ble lagret med feilen og må slettes før ny kjøring.
+- `import_fx.py`/`import_night.py`: segfault ved sletting og ny bygging i samme kjøring; nå hopper de over systemer som finnes.
 
 ### Ikke prøvd
 

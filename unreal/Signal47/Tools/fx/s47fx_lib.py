@@ -36,6 +36,10 @@ SHAPE = '/Niagara/Modules/Spawn/Location/V2/ShapeLocation.ShapeLocation'
 SOLVER = '/Niagara/Modules/Solvers/SolveForcesAndVelocity.SolveForcesAndVelocity'
 # soft in and out over the first and last sixth of a life: nothing pops on or off
 FADE = 'saturate(min(Particles.NormalizedAge * 6.0, (1.0 - Particles.NormalizedAge) * 6.0))'
+# HLSL the CPU Vector VM cannot compile (16 Nov: smoothstep in NS_S47_Rift/Glints left the scripts 'Unknown' and the
+# commandlet exited 1). check_contract.py lints the scripts for the same list without the engine.
+VM_UNSUPPORTED = ('smoothstep(',)
+CLEAN = ('UpToDate', 'UpToDateWithWarnings')
 
 report = {'engine': unreal.SystemLibrary.get_engine_version(), 'checks': [], 'steps': [], 'systems': {}}
 REPORT = Path(os.environ.get('S47_FX_REPORT', '/tmp/s47-fx-pass.json'))
@@ -152,6 +156,9 @@ def add_module(script, path):
 
 def assign(script, name, kind, expr):
     """One SetParameters module per assignment, so a later expression sees the earlier one's output."""
+    bad = [f for f in VM_UNSUPPORTED if f in expr]
+    if bad:
+        raise ValueError('%s %s: the Vector VM has no %s; write it out' % (EM, name, bad))
     default = {'vec2': [0., 0.], 'vec3': [0., 0., 0.], 'position': [0., 0., 0.], 'color': [0., 0., 0., 0.]}.get(kind, 0.)
     topo = tool('AddSetParametersModule', {
         'moduleLocationRef': ref(EM, script),
@@ -408,6 +415,8 @@ def seeds(prefix, modulo=4096.0):
 
 
 def renderer(want, cls=None):
+    """Every renderer here casts no shadow. A new ribbon renderer defaults to bCastShadows true (16 Nov: NS_S47_Strike)."""
+    want = dict({'bCastShadows': False}, **want)
     if cls and cls != SPRITE:
         tool('RemoveRenderer', {'rendererToRemove': ref(EM, renderer=0)})
         tool('AddRenderer', {'newRendererLocation': ref(EM), 'rendererClass': cls})
@@ -421,6 +430,17 @@ def renderer(want, cls=None):
 
 def sprites(material, **extra):
     renderer(dict({'material': {'refPath': material}, 'sortMode': 'None', 'bCastShadows': False}, **extra))
+
+
+def compiled(path, state):
+    """Pending, stale, unknown or failed is never PASS, also per script: the aggregate said UpToDate on 16 Nov while
+    NS_S47_Rift/Glints had two scripts at 'Unknown' after a Vector VM error."""
+    scripts = state.get('scripts', []) if isinstance(state, dict) else []
+    bad = [(s.get('emitterName'), str(s.get('scriptName')).split('::')[-1], s.get('lastCompileStatus'), s.get('errorSummary'))
+           for s in scripts if s.get('lastCompileStatus') not in CLEAN or s.get('errorSummary')]
+    check(path + ' compiled without errors', isinstance(state, dict) and state.get('aggregateStatus') in CLEAN and
+          not state.get('bHasErrors') and not state.get('bIsCompiling') and not state.get('bIsStale') and scripts and not bad,
+          bad or state)
 
 
 def finish(bounds):
@@ -444,7 +464,7 @@ def verify(name, users, emitters):
     check(path + ' saved', E.save_loaded_asset(system_asset, only_if_is_dirty=False), path)
     state = tool('GetSystemCompileState', {'system': sysref})
     report['systems'][name]['compile'] = state
-    check(path + ' compiled without errors', isinstance(state, dict) and state.get('aggregateStatus') == 'UpToDate' and not state.get('bHasErrors') and not state.get('bIsCompiling'), state)
+    compiled(path, state)
     summary = tool('GetSystemSummary', {'system': sysref})
     ems = {e['emitterName']: e for e in summary['emitters']}
     check(name + ' emitters are ' + ', '.join(sorted(emitters)), sorted(ems) == sorted(emitters), sorted(ems))
