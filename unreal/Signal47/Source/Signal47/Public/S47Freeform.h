@@ -582,6 +582,8 @@ public:
  struct FWeekCosts{int32 Wear=0,Film=0,Fee=0,Poor=0,Prints=0,Tapes=0,Tape=0,Repairs=0;double Km=0;int32 Total() const{return Wear+Film+Fee+Tape+Repairs;}};
  // For the review that falls at the end of this week (1-based): what it will charge besides power and stores.
  FWeekCosts WeekCosts(int32 Week) const;
+ // LOOP-R3C-20261116: the week's truck wear for Km driven (WeekCosts uses it; the self-test measures it)
+ static int32 WearFor(double Km){return FMath::IsFinite(Km)&&Km>0?FMath::Min(WearCap,int32(Km/2.)*WearPerTwoKm):0;}
  static int32 StandbyFor(double WaitSeconds){return FMath::Clamp(FMath::CeilToInt(WaitSeconds/(3*3600.)),0,4);}
  int32 StandbyPaid() const{return StandbyTotal;}
  int32 Arrears() const{return Carried;}

@@ -60,6 +60,11 @@ public:
  // False: posted before, or no reply to come.
  bool PostOut(const FString& Id,const FString& What,int32 InRounds,const FPiece& Reply);
  bool OutWaiting(const FString& Id) const;
+ // LOOP-R3C-20261116: SARO's Account 7 letter ("saro:payment") of a d83 save still carries its $40 as "dollars" and would cash itself
+ // when taken out, beside the check's own choice (FS47SaroKnows::CashCheck): the money is taken out of it at loading. True: it had some.
+ static bool DropOldCheckDollars(FPiece& Pc);
+ // True: this game's save had that letter taken out already with its dollars (d83 paid the $40 then).
+ bool OldCheckPaid() const{return bOldCheckPaid;}
  bool Holds(const FString& Id) const;
  bool Coming(const FString& Id) const;
  bool Ever(const FString& Id) const{return Posted.Contains(Id);}
@@ -217,6 +222,7 @@ private:
  FString PieceText(const FPiece& Piece) const;
  static FString NobodyText(int32 Variant,const FString& Place);
  static FString SlipText(int32 Serial,const TMap<FString,int32>& Goods,int32 Paid);
+ bool bOldCheckPaid=false;
  static FString TowText(const FString& Date,int32 Fee,bool bPaidInCash);
  static TArray<FString> AllText();
  bool Build();

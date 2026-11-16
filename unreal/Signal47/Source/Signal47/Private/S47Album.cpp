@@ -161,7 +161,8 @@ FS47AlbumShot FS47Album::Expose()
  FS47PhotoPose Pose;
  if(F&&D.Web){Pose.Scene=D.Web->Area();Pose.Eye=S47Three::ToThree(F->PhotoLoc);Pose.Forward=S47Three::ToThree(F->PhotoRot.Vector()).GetSafeNormal();Pose.Fov=F->LensFov();}
 	FS47Snap Snap;
-	if (F) { Snap = F->Snap(O); if (O.bFlash && D.Fired) D.Fired(); }
+	// LOOP-R3C-20261116: no flash (and nobody out there seeing one) for a frame that did not render
+	if (F) { Snap = F->Snap(O); if (FlashGoesOff(O.bFlash, Snap.bRendered) && D.Fired) D.Fired(); }
 	else { Snap.W = O.W; Snap.H = O.W * 400 / 640; Snap.Px.Init(FColor(0, 0, 0, 255), Snap.W * Snap.H); }
 	// (view.draw: the screen is never touched by the photograph here)
 	const FString Url = S47Image::ToDataUrl(Snap.Px, Snap.W, Snap.H, true, bSmall ? 62 : 74);
@@ -178,7 +179,7 @@ FS47AlbumShot FS47Album::Expose()
 	FS47AlbumShot Shot;
 	Shot.Id = FString::Printf(TEXT("free%d@%d"), N + 1, int32(FMath::FloorToDouble(Clock + 0.5)));
 	Shot.Url = Url; Shot.Clock = Clock; Shot.Place = Place;
-	Shot.bFlash = O.bFlash && Snap.bRendered; // LOOP-R2A-20261116
+	Shot.bFlash = FlashGoesOff(O.bFlash, Snap.bRendered); // LOOP-R2A-20261116
 	if (Snap.Neg.Num()) Shot.Neg = S47Image::ToDataUrl(Snap.Neg, Snap.NegW, Snap.NegH, true, 64);
  if(Snap.bRendered&&Pose.Valid())Shot.Pose=Pose;
 	Shot.LabStage = D.RequiresLab && D.RequiresLab() ? 0 : -1;
@@ -614,6 +615,7 @@ bool FS47Album::SelfTest(TArray<FString>& Lines)
 	Deps.Place = [] { return FString(TEXT("Service yard")); };
 	FS47Album A(Deps);
 	Check(A.Left() == 36 && RollText(36) == TEXT("36 of 36 free frames left"), TEXT("36 free frames"));
+	Check(FlashGoesOff(true, true) && !FlashGoesOff(true, false) && !FlashGoesOff(false, true), TEXT("LOOP-R3C: the flash goes off with a rendered frame only (none for a frame that failed)"));
 	// a save with two prints and the face, and back
 	const S47J::FObj V = S47J::Read(TEXT("{\"shots\":[{\"id\":\"free1@10800\",\"url\":\"data:image/jpeg;base64,AA==\",\"clock\":10800,\"place\":\"Service yard\",\"text\":\"The antennas.\"},")
 		TEXT("{\"id\":\"free2@10850\",\"url\":\"u\",\"clock\":10850,\"place\":\"Highway south\",\"text\":\"Nobody was there when I took it.\",\"odd\":true,\"targets\":{\"starhole\":[0.5,0.25]}}],\"ghosts\":1,\"face\":{\"id\":\"free2@10850\"}}"));

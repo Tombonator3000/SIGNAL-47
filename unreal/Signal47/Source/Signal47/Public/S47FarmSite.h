@@ -208,6 +208,8 @@ private:
  static constexpr double SitChance=.5;
  double FreezeLeft=0;
  bool bFreezeTried=false,bSitsFar=false,bSatLogged=false;
+ // LOOP-R3C-20261116: the flash has held it once this visit (FS47FarmSite::FlashSeen)
+ bool bFlashHeld=false;
  float SitRoll=-1;
  bool bBodyOut=false,bBodyComing=false;
  bool bStallSet=false,bNudged=false,bFalseCall=false;
