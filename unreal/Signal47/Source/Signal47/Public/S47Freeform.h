@@ -989,6 +989,8 @@ public:
  enum class EPayAs:uint8{Desk,Field,Ward,Outside};
  struct FNightPay{int32 Night=0,Desk=0,Field=0,Ward=0,Outside=0,Held=0;int32 Total() const{return Desk+Field+Ward+Outside;}};
  FNightPay NightPay;EPayAs PayAs=EPayAs::Desk;double PaySoundAt=-1e9;
+ // SAVE-SAFETY-20261116: the fields of the loaded "freeform" this build does not know (a newer build's), put back by every Save
+ mutable TMap<FString,TSharedPtr<FJsonValue>> UnknownSaved;
  static FString MorningSheetText(const FNightPay& P);
  bool StepMorningSheet();
  void PaySound();

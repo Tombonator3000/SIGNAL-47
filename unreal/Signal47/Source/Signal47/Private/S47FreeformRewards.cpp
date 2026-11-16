@@ -282,6 +282,21 @@ bool FS47FreeformSession::RewardsSelfTest(TArray<FString>& Lines)
    TEXT("the night's pay is counted by kind (cards, field, Ward, outside, held credit) and summed once on the morning sheet at 08:00"));
   S.Stop();
  }
+ { // SAVE-SAFETY-20261116: the night's pay is kept over a Continue, and fields a newer build wrote survive this build's Save
+  FS47FreeformSession S(nullptr);S.Begin(nullptr);S.TestLiveRules();S.WorldClock=Night3+22*3600.;S.DayNumber=3;
+  S.Earn(20);S.EarnSide(8,TEXT("sample to Dr. Ward"));S.EarnOutside(15,TEXT("first"));
+  const FNightPay P=S.NightPay;
+  const S47J::FObj Saved=S47J::Read(S47J::Write(S.Save()));
+  S47J::Set(Saved,TEXT("fromANewerBuild"),TEXT("kept"));
+  FS47FreeformSession Back(nullptr);Back.Begin(Saved);Back.TestLiveRules();
+  const FNightPay Q=Back.NightPay;
+  const S47J::FObj Again=Back.Save();
+  Back.WorldClock=Night3+32*3600.+30;Back.DayNumber=4;
+  const bool bSheet=Back.StepMorningSheet()&&Back.HasFinding(TEXT("morning-sheet-3"));
+  Check(Q.Night==P.Night&&Q.Desk==P.Desk&&Q.Ward==P.Ward&&Q.Outside==P.Outside&&Q.Held==P.Held&&bSheet&&S47J::Str(Again,TEXT("fromANewerBuild"))==TEXT("kept")&&Back.UnknownSaved.Contains(TEXT("fromANewerBuild")),
+   TEXT("SAVE-SAFETY: the night's pay (nightPay) is saved, so the morning sheet comes after a Continue; a field this build does not know survives its Save"));
+  S.Stop();Back.Stop();
+ }
  { // 3: Dr. Ward's reply waits when the telex is full, and comes when there is room
   FS47FreeformSession S(nullptr);S.Begin(nullptr);S.TestLiveRules();S.WorldClock=Night3+23*3600.;S.DayNumber=3;
   const int32 Jar=S.Samples.Take(S47Samples::EKind::Soil,S47Samples::ETrace::Ordinary,TEXT("src.x"),TEXT("src.x"),TEXT("the dry wash"),0,0,S.WorldClock,3);S.Samples.BringIn();

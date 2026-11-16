@@ -984,6 +984,8 @@ void US47Flow::ShowTitle()
 	M->UI->RemoveScreen(TitleEl);
 	TitleEl = M->UI->Title(O);
 	TitleView(true);
+	// SAVE-SAFETY-20261116: what the save store set aside or recovered when it opened, said once on the title
+	for (const FString& Notice : Saves.TakeNotices()) M->UI->Toast(Notice, 8);
 	UE_LOG(LogS47Flow, Display, TEXT("S47: title shown%s, %d saves"), bGate ? TEXT(" (gated)") : TEXT(""), Saves.List().Num());
 	S47Startup::AllowPointerCaptureWhileInactive(); // WINDOWED-CLICK-20261116 (idempotent; Slate is surely up here)
 	S47Startup::LogPointerState(TEXT("title shown"));
@@ -1009,8 +1011,9 @@ void US47Flow::RequestNewFreeform(bool bStory)
   M->UI->Close();
   auto Start = [this,bLethal,bStory](int32 Id,bool bReplace)
   { FStart S; S.CaseId=Id; S.bReplaceCase=bReplace; S.bFreeform=true; S.bLethal=bLethal; S.bStoryNight=bStory; StartGame(S); };
-  const int32 Free = Saves.FreeCase();
-  if (Free) { Start(Free,false); return; }
+  // SAVE-SAFETY-20261116: a case of only Story saves is free for Freeform (its saves are archived at the first save, never deleted)
+  const int32 Free = Saves.FreeFreeformCase();
+  if (Free) { Start(Free,Saves.List(Free).Num()>0); return; }
   FS47SaveMenuOpts O; O.Mode=TEXT("new"); O.bNewFreeform=true; O.Metas=Saves.List(); O.ActiveCase=Saves.Active();
   O.OnNewCase=[Start](int32 Id) { Start(Id,true); }; S47SaveMenu::Open(M->UI,O);
  };
@@ -1030,6 +1033,13 @@ void US47Flow::RequestNewNight(int32 InCaseId, bool bReplace)
 // Open a save: from the title, the pause menu or Continue.
 void US47Flow::OpenSave(const FS47SaveMeta& Meta)
 {
+	// SAVE-SAFETY-20261116: a save from a newer build is not opened (this build would drop what it does not know at the first autosave)
+	if (const FString Newer = Saves.NewerBuild(Meta.Id); !Newer.IsEmpty())
+	{
+		if (M->Mode != EMode::Play) ShowTitleAgain();
+		M->UI->Toast(FString::Printf(TEXT("Saved by a newer build (%s). Not opened."), *Newer), 6);
+		return;
+	}
 	const S47J::FObj State = Saves.Load(Meta.Id);
  if (State)
  {
@@ -1100,19 +1110,10 @@ void US47Flow::StartGame(const FStart& O)
 	// (TUNING RECEIVERS: the sounds are not decoded late here)
 	if (M->Audio) M->Audio->Silence(false);
 	StopMusic(1.2f); // the title screen's music
-	if (O.bReplaceCase)
-	{
-		FString Err;
-		if (!Saves.RemoveCase(O.CaseId, Err))
-		{
-			bStarting = false;
-			M->Mode = EMode::Title;
-			M->UI->Fade(false);
-			ShowTitleAgain();
-			M->UI->Toast(TEXT("The case could not be replaced. Choose a case or try again."), 5);
-			return;
-		}
-	}
+	// SAVE-SAFETY-20261116: replacing a case deletes nothing. Its saves stay until the new game's first save, which moves them to
+	// archive/ (S47Saves.h ReplaceOnFirstSave); a game started some other way first forgets a replacement not yet made.
+	Saves.CancelReplace();
+	if (O.bReplaceCase) Saves.ReplaceOnFirstSave(O.CaseId);
 	// a save made at the station or in room 6 needs that area (the exported world has them all)
 	const FString SavedArea = S47J::Str(O.State, TEXT("area"));
 	const FString Area = SavedArea == TEXT("station01") || SavedArea == TEXT("room6") || SavedArea == TEXT("diner") || SavedArea == TEXT("road") ? SavedArea : FString(TEXT("saro"));
