@@ -305,7 +305,7 @@ bool FS47FreeformSession::MinuteSelfTest(TArray<FString>& Lines)
   const int32 Paid=S.RegisterNightPhoto(TEXT("F-0012"),Shot,true,TEXT("Kodak"));
   Check(Paid==5&&S.Budget()==Cash0+5&&S.SidePaid==FS47FreeformSession::SideCap&&S.NightPhotoRegistered(TEXT("F-0012"))&&S.RegisterNightPhoto(TEXT("F-0012"),Shot,true,TEXT("Kodak"))==-1
    &&S.RegisterNightPhoto(TEXT("F-0020"),Night4+12*3600.,true,TEXT("Kodak"))==-1&&S.RegisterNightPhoto(TEXT("F-0021"),Shot,false,TEXT("Kodak"))==-1&&S.RegisterNightPhoto(TEXT("F-0022"),Shot+60,true,TEXT("Kodak"))==0,
-   TEXT("a night photograph registered at OPS pays once, under the week's $35 cap (then nothing); undeveloped or from no night out there it is refused"));
+   TEXT("a night photograph registered at OPS pays once, under the week's $60 cap (then nothing); undeveloped or from no night out there it is refused"));
   S.Stop();R.Stop();
  }
  {
