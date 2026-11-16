@@ -9,6 +9,7 @@ class UStaticMeshComponent;
 class UPointLightComponent;
 class UPrimitiveComponent;
 class UMaterialInstanceDynamic;
+class UNiagaraComponent;
 class FS47GainNode;
 struct FS47MapView;
 
@@ -101,6 +102,11 @@ public:
 	/** Developer: a storm over the field now, its build shortened to BuildS seconds. */
 	void ForceStorm(double BuildS = 40);
 	S47StrikeField::EPhase Phase() const { return CurPhase; }
+	/** The field camera's exposure (FS47FreeformDirector's OnExposure): the segments behind a Niagara bolt show for the film only. */
+	void Exposure(bool bOn);
+	/** Read back (tests): strike systems made, busy, and the rain's. */
+	int32 FxMade() const { return FxPool.Num(); }
+	bool RainLive() const;
 	int32 StrikesSeen() const { return Seen; }
 
 	struct FFulgurite { FString Id; double X = 0, Z = 0, At = 0; bool bTaken = false; };
@@ -128,11 +134,19 @@ private:
 	TOptional<S47StrikeField::FStorm> Forced;
 	// a bolt on the world: its segments (three-space ends, radius share), its lights and its life
 	struct FSeg { FVector A, B; double R = 1; };
+	// NIAGARA-PASS-20261116: with NS_S47_Strike the bolt is drawn by Fx and the segments stay for the field camera only (Exposure).
 	struct FBolt { TArray<FSeg> Segs; TArray<TWeakObjectPtr<UStaticMeshComponent>> Comps; TWeakObjectPtr<UPointLightComponent> Foot, High;
-		FVector Base, Top; double Age = 0, Life = .7, Power = 1; double X = 0, Z = 0; };
+		TWeakObjectPtr<UNiagaraComponent> Fx; FVector Base, Top; double Age = 0, Life = .7, Power = 1; double X = 0, Z = 0; };
 	TArray<FBolt> Bolts;
 	TArray<TWeakObjectPtr<UStaticMeshComponent>> Pool;
 	TArray<TWeakObjectPtr<UPointLightComponent>> LightPool;
+	// NIAGARA-PASS-20261116: the strikes' systems (made in Build; a busy one is free again once its embers and steam are done) and
+	// the rain round the player in the field. Without the assets both stay empty and the field draws as before.
+	struct FFxSlot { TWeakObjectPtr<UNiagaraComponent> C; double FreeAt = 0; };
+	TArray<FFxSlot> FxPool;
+	TWeakObjectPtr<UNiagaraComponent> RainFx;
+	double FxT = 0, RainIdle = 0;
+	bool bExposing = false;
 	TWeakObjectPtr<UMaterialInstanceDynamic> BoltMat, GlassMat, BurnMat, PostMat;
 	// the ground's marks
 	TArray<FFulgurite> Fulg;
@@ -156,6 +170,9 @@ private:
 	void Fire(const S47StrikeField::FStrike& S, bool bNear);
 	void LeaveMarks(const S47StrikeField::FStrike& S, double Clock);
 	void StepBolts(double Dt);
+	void StepRain(double Dt);
+	UNiagaraComponent* StrikeFx();
+	void FreeFx(FBolt& B);
 	void StepDanger(double Dt, double Clock);
 	void StepShared(double Clock);
 	void SeatMark(const FString& Id, double X, double Z, bool bGlass, double R);

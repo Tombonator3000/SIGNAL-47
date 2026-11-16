@@ -18,6 +18,7 @@
 #include "S47FieldCamera.h"
 #include "S47FieldRadio.h"
 #include "S47Fx.h"
+#include "S47FxPass.h"
 #include "S47Flashlight.h"
 #include "S47Freeform.h"
 #include "S47FreeformDirector.h"
@@ -388,6 +389,8 @@ bool Concluding(const FString& Text){const FString L=Text.ToLower();for(const TC
   return {FVector(FMath::Sin(Turn*.35+I*1.1)*(.25+.18*I),Y,FMath::Cos(Turn*.31+I*1.1)*(.25+.18*I)),R,2.2+.35*I};
  }
  TArray<FPiece> DevilParts(){return {};}
+ // NIAGARA-PASS-20261116: the props that are a figure's body (the shade's stand-in and the glimpse bodies), the ones a rift is for.
+ bool IsFigureBody(const FString& Kind){return Kind==TEXT("shade")||Kind.StartsWith(TEXT("glimpse_"));}
  // D45-20261110 (Tom, d45: "scorched rings must look real: a little smoke, a little crackle, embers on the ground"). What a landing
  // leaves burning at its ring's edge, where the brush stood (RingParts' dry clumps): coals in three nests and a few strays on the burnt
  // band, thin smoke going up from the nests a while, a quiet crackle close to. All of it from the hour it came down (the site's Until
@@ -646,6 +649,9 @@ struct FS47Happenings::FProp
  struct FCoal{TWeakObjectPtr<UMaterialInstanceDynamic> Mat;FLinearColor Col=FLinearColor::Black;float Glow=0;double Phase=0;};
  TArray<FCoal> Coals;
  TArray<TWeakObjectPtr<UNiagaraComponent>> Smoke;
+ // NIAGARA-PASS-20261116: the dust devil's turning dust (NS_S47_DustDevil, over its volumetric air), and for a figure's body the cold
+ // rift it comes and goes by (NS_S47_Rift, fired by ShowProp). Empty without the assets: then the props are as they were.
+ TWeakObjectPtr<UNiagaraComponent> Devil,Rift;
  FQuat Tilt=FQuat::Identity;
  FVector Foot=FVector::ZeroVector;double Yaw=0;bool bShown=false,bPosed=false;
 };
@@ -1871,6 +1877,8 @@ FS47Happenings::FProp* FS47Happenings::Prop(const FString& Kind)
   }
   UE_LOG(LogS47Happen,Display,TEXT("S47: happening embers in %s: %d coal materials, smoke %s"),*Here,P.Coals.Num(),P.Smoke.IsEmpty()?TEXT("as volumetric wisps"):TEXT("from the Cosmos pack"));
  }
+ if(Kind==TEXT("devil"))P.Devil=S47FxPass::Make(W,W->GetRootComponent(),S47FxPass::DustDevil,*MakeUniqueObjectName(W,UNiagaraComponent::StaticClass(),FName(*FString::Printf(TEXT("S47HapDevilFx_%s"),*Here))).ToString());
+ if(S47Hap::IsFigureBody(Kind)&&!P.Parts.IsEmpty())P.Rift=S47FxPass::Make(W,W->GetRootComponent(),S47FxPass::Rift,*MakeUniqueObjectName(W,UNiagaraComponent::StaticClass(),FName(*FString::Printf(TEXT("S47HapRiftFx_%s_%s"),*Kind,*Here))).ToString());
  if(P.Parts.IsEmpty()&&P.Lamps.IsEmpty()&&P.Air.IsEmpty()){UE_LOG(LogS47Happen,Warning,TEXT("S47: happening prop %s: nothing could be loaded"),*Kind);return nullptr;}
  if(!UseId.IsEmpty()&&!P.Hits.IsEmpty())
  {
@@ -1932,6 +1940,8 @@ void FS47Happenings::PoseProp(FProp& P,const FVector& Foot,double Yaw,const FQua
  // The dust devil's air: each puff on its own slow orbit as the column turns (Yaw), a sphere of 5 m at scale 1 (the engine's unit).
  // (D45-20261110: only the devil's; the coals' wisps rise on their own clock, StepEmbers. Their Cosmos smoke stands on the nests.)
  for(int32 I=0;I<P.Smoke.Num();++I)if(UNiagaraComponent* Fx=P.Smoke[I].Get())Fx->SetWorldLocation(S47Three::ToUE(Foot+Turn.RotateVector(S47Hap::EmberNest(I))));
+ if(UNiagaraComponent* Fx=P.Devil.Get())Fx->SetWorldLocation(S47Three::ToUE(Foot));
+ if(UNiagaraComponent* Fx=P.Rift.Get())Fx->SetWorldLocation(S47Three::ToUE(Foot));
  if(P.Kind==TEXT("devil"))for(int32 I=0;I<P.Air.Num();++I)if(ULocalFogVolumeComponent* F=P.Air[I].Get())
  {
   const S47Hap::FDevilPuff D=S47Hap::DevilPuff(I,Yaw);
@@ -2001,6 +2011,15 @@ void FS47Happenings::ShowProp(FProp& P,bool bOn)
  const bool bHere=bOn&&M->Web->Area()==P.Area;
  if(P.bShown==bHere)return;
  P.bShown=bHere;
+ // NIAGARA-PASS-20261116: the devil's dust turns while it is shown; a figure comes in out of a cold shimmer and goes back into one,
+ // only where the player is (a body hidden because the area changed has nobody to see it go)
+ if(UNiagaraComponent* Fx=P.Devil.Get()){if(bHere){if(!Fx->IsActive())Fx->Activate(true);}else if(Fx->IsActive())Fx->Deactivate();}
+ if(UNiagaraComponent* Fx=P.Rift.Get();Fx&&P.bPosed&&M->Web->Area()==P.Area)
+ {
+  Fx->SetWorldLocation(S47Three::ToUE(P.Foot));
+  S47FxPass::Apply(Fx,S47FxPass::RiftFire(bHere,P.Kind.Contains(TEXT("tall"))?300.:240.,S47FxPass::Tier(M),M->Flow&&M->Flow->bCalmFlash));
+  Fx->Activate(true);
+ }
  for(const FS47Obj& H:P.Hits)if(H.W==M->Web.Get()&&H)M->Web->SetVisible(H.I,bHere);
  for(FProp::FPart& Pt:P.Parts)if(UStaticMeshComponent* C=Pt.C.Get())
  {
@@ -4921,6 +4940,8 @@ bool FS47Happenings::StepMore(double Dt)
  {
   FProp* P=Prop(TEXT("devil"));
   if(P){PoseProp(*P,Now.At,Now.Age*2.4);ShowProp(*P,Now.Stage<2);}
+  // NIAGARA-PASS-20261116: its dust column, leaning a little as it wanders on the spot
+  if(P)if(UNiagaraComponent* Fx=P->Devil.Get();Fx&&Now.Stage<2)S47FxPass::Apply(Fx,S47FxPass::DevilFrame(1,3.2,FVector(FMath::Sin(Now.Age*.3)*150,FMath::Cos(Now.Age*.23)*120,0),S47FxPass::Tier(M)));
   const double Away=FVector2D::Distance(FVector2D(Now.At.X,Now.At.Z),FVector2D(Feet.X,Feet.Z));
   if(Now.Stage==0&&SeenLit(Now.At+FVector(0,3,0),200,20,LitGround|LitSky,TEXT("devil")))
   {

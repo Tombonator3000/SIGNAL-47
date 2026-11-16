@@ -16,6 +16,8 @@
 #include "S47Flow.h"
 #include "S47Freeform.h"
 #include "S47FreeformDirector.h"
+#include "S47FxPass.h"
+#include "NiagaraComponent.h"
 #include "S47Legs.h"
 #include "S47Main.h"
 #include "S47Night.h"
@@ -142,6 +144,9 @@ void FS47StrikeField::ClearWorld()
 	Pool.Reset();
 	for (auto& L : LightPool) Kill(L.Get());
 	LightPool.Reset();
+	for (FFxSlot& F : FxPool) Kill(F.C.Get());
+	FxPool.Reset();
+	Kill(RainFx.Get()); RainFx.Reset(); RainIdle = 0;
 	for (auto& P : Marks) Kill(P.Value.Get());
 	Marks.Reset();
 	for (auto& C : GateParts) Kill(C.Get());
@@ -232,6 +237,10 @@ bool FS47StrikeField::Build()
 	Po->SetVectorParameterValue(TEXT("Color"), FLinearColor(.30f, .24f, .17f)); Po->SetScalarParameterValue(TEXT("Roughness"), .9f); Po->SetScalarParameterValue(TEXT("NativeLighting"), 1);
 	PostMat = Po;
 	bBuilt = true;
+	// NIAGARA-PASS-20261116: four strikes' systems at once is more than a run ever overlaps (a fifth falls back to the segments)
+	for (int32 I = 0; I < 4; ++I)
+		if (UNiagaraComponent* C = S47FxPass::Make(M->Web.Get(), M->Web->GetRootComponent(), S47FxPass::Strike, *FString::Printf(TEXT("S47StrikeFx%d"), I))) FxPool.Add({ C, 0 });
+	if (FxPool.Num()) RainFx = S47FxPass::Make(M->Web.Get(), M->Web->GetRootComponent(), S47FxPass::Rain, TEXT("S47StrikeRainFx"));
 	SeatGate();
 	for (const FFulgurite& F : Fulg) if (!F.bTaken) SeatMark(F.Id, F.X, F.Z, true, .05);
 	for (const FBurn& Bn : Burns) SeatMark(Bn.Id, Bn.X, Bn.Z, false, Bn.R);
@@ -352,6 +361,7 @@ void FS47StrikeField::Step(double Dt)
 	StepBolts(Dt);
 	StepDanger(Dt, Clock);
 	StepShared(Clock);
+	StepRain(Dt);
 	LastClock = Clock;
 	if (bTest) TestStep(Dt);
 }
@@ -441,11 +451,21 @@ void FS47StrikeField::Fire(const S47StrikeField::FStrike& S, bool bNear)
 				P = N;
 			}
 		}
-		for (int32 I = 0; I < Bolt.Segs.Num(); ++I) if (UStaticMeshComponent* C = Seg()) { C->SetVisibility(true); Bolt.Comps.Add(C); }
+		// NIAGARA-PASS-20261116: the channel, its branches, the embers and the steam from NS_S47_Strike, seeded by the strike's shape
+		// (its top is the first step of the same wandering channel); the segments stay for the field camera, which Niagara does not reach
+		if (UNiagaraComponent* Fx = StrikeFx())
+		{
+			Fx->SetWorldLocation(S47Three::ToUE(Base));
+			S47FxPass::Apply(Fx, S47FxPass::StrikeStart(S47Three::ToUE(Main[0]) - S47Three::ToUE(Base), S.Shape, S.Branches, S.Power, S47FxPass::Tier(M), M->Flow && M->Flow->bCalmFlash));
+			S47FxPass::Apply(Fx, S47FxPass::StrikeFrame(1, S47FxPass::StrikeWidthCm(1000, 1)));
+			Fx->Activate(true);
+			Bolt.Fx = Fx;
+		}
+		for (int32 I = 0; I < Bolt.Segs.Num(); ++I) if (UStaticMeshComponent* C = Seg()) { C->SetVisibility(true); C->SetRenderInMainPass(!Bolt.Fx.IsValid() || bExposing); Bolt.Comps.Add(C); }
 		if (UPointLightComponent* L = Light()) { L->SetWorldLocation(S47Three::ToUE(Base + FVector(0, 4, 0))); L->SetAttenuationRadius(140000); Bolt.Foot = L; }
 		if (UPointLightComponent* L = Light()) { L->SetWorldLocation(S47Three::ToUE(Base + FVector(0, CloudBase * .55, 0))); L->SetAttenuationRadius(600000); Bolt.High = L; }
 		Bolts.Add(MoveTemp(Bolt));
-		while (Bolts.Num() > 6) { FBolt Old = Bolts[0]; Bolts.RemoveAt(0); for (auto& C : Old.Comps) if (C.IsValid()) { C->SetVisibility(false); Pool.Add(C); } if (Old.Foot.IsValid()) { Old.Foot->SetIntensity(0); LightPool.Add(Old.Foot); } if (Old.High.IsValid()) { Old.High->SetIntensity(0); LightPool.Add(Old.High); } }
+		while (Bolts.Num() > 6) { FBolt Old = Bolts[0]; Bolts.RemoveAt(0); FreeFx(Old); for (auto& C : Old.Comps) if (C.IsValid()) { C->SetVisibility(false); C->SetRenderInMainPass(true); Pool.Add(C); } if (Old.Foot.IsValid()) { Old.Foot->SetIntensity(0); LightPool.Add(Old.Foot); } if (Old.High.IsValid()) { Old.High->SetIntensity(0); LightPool.Add(Old.High); } }
 	}
 	// the thunder after the light: one second for every 343 metres; near, a crack first
 	const double Delay = S47StrikeField::ThunderDelay(Away), Loud = S47StrikeField::ThunderLoud(Away) * S.Power;
@@ -490,6 +510,9 @@ void FS47StrikeField::StepBolts(double Dt)
 {
 	FVector Eye = M->Player->Pos + FVector(0, M->Player->Eye, 0);
 	double Flash = 0; FVector FlashDir(0, 1, 0);
+	FxT += FMath::Max(0.0, Dt);
+	// a strike's system with nothing left in the air sleeps until the next strike takes it
+	for (FFxSlot& F : FxPool) if (UNiagaraComponent* C = F.C.Get()) if (F.FreeAt > 0 && FxT >= F.FreeAt && C->IsActive()) C->DeactivateImmediate();
 	for (int32 I = Bolts.Num() - 1; I >= 0; --I)
 	{
 		FBolt& B = Bolts[I];
@@ -514,6 +537,7 @@ void FS47StrikeField::StepBolts(double Dt)
 			C->SetWorldLocationAndRotation(S47Three::ToUE(Mid), FRotationMatrix::MakeFromZ(S47Three::DirToUE(Dir.GetSafeNormal())).Rotator());
 			C->SetWorldScale3D(FVector(R * 2, R * 2, Dir.Size()));
 		}
+		if (UNiagaraComponent* Fx = B.Fx.Get()) S47FxPass::Apply(Fx, S47FxPass::StrikeFrame(Lit, S47FxPass::StrikeWidthCm(Dist, Lit)));
 		if (B.Foot.IsValid()) B.Foot->SetIntensity(float(4.0e7 * Lit));
 		if (B.High.IsValid()) B.High->SetIntensity(float(2.5e8 * Lit));
 		// the flash on the dome and the land: all of it within two kilometres, a quarter at eight
@@ -521,7 +545,8 @@ void FS47StrikeField::StepBolts(double Dt)
 		if (K > Flash) { Flash = K; FlashDir = ((B.Base + B.Top) * .5 - Eye).GetSafeNormal(); }
 		if (B.Age >= B.Life)
 		{
-			for (auto& C : B.Comps) if (C.IsValid()) { C->SetVisibility(false); Pool.Add(C); }
+			FreeFx(B);
+			for (auto& C : B.Comps) if (C.IsValid()) { C->SetVisibility(false); C->SetRenderInMainPass(true); Pool.Add(C); }
 			if (B.Foot.IsValid()) { B.Foot->SetIntensity(0); LightPool.Add(B.Foot); }
 			if (B.High.IsValid()) { B.High->SetIntensity(0); LightPool.Add(B.High); }
 			Bolts.RemoveAt(I);
@@ -529,6 +554,54 @@ void FS47StrikeField::StepBolts(double Dt)
 	}
 	FS47Sky::Strike.Flash = Flash;
 	FS47Sky::Strike.FlashDir = FlashDir;
+}
+
+// ---------- NIAGARA-PASS-20261116: the strike's and the rain's systems ----------
+
+UNiagaraComponent* FS47StrikeField::StrikeFx()
+{
+	for (FFxSlot& F : FxPool)
+		if (UNiagaraComponent* C = F.C.Get(); C && F.FreeAt >= 0 && FxT >= F.FreeAt) { F.FreeAt = -1; return C; }
+	return nullptr;
+}
+
+void FS47StrikeField::FreeFx(FBolt& B)
+{
+	UNiagaraComponent* C = B.Fx.Get();
+	B.Fx.Reset();
+	if (!C) return;
+	S47FxPass::Apply(C, S47FxPass::StrikeFrame(0, 10));
+	// the channel is dark now; the embers land and cool and the steam thins out over the next six seconds
+	for (FFxSlot& F : FxPool) if (F.C.Get() == C) F.FreeAt = FxT + 6.5;
+}
+
+void FS47StrikeField::Exposure(bool bOn)
+{
+	bExposing = bOn;
+	for (const FBolt& B : Bolts) if (B.Fx.IsValid()) for (const auto& W : B.Comps) if (UStaticMeshComponent* C = W.Get()) C->SetRenderInMainPass(bOn);
+}
+
+bool FS47StrikeField::RainLive() const { const UNiagaraComponent* C = RainFx.Get(); return C && C->IsActive(); }
+
+void FS47StrikeField::StepRain(double Dt)
+{
+	UNiagaraComponent* C = RainFx.Get();
+	if (!C || !M || !M->Player) return;
+	const S47FxPass::FRain R = S47FxPass::RainRates(G.Rain, S47FxPass::Tier(M));
+	const bool bWant = R.Cpu + R.Gpu > 0;
+	if (!bWant)
+	{
+		// the drops in the air fall out, then it sleeps
+		if (C->IsActive()) { S47FxPass::Apply(C, S47FxPass::RainFrame(R, FVector::ZeroVector, 0)); if ((RainIdle += Dt) > 2.5) C->DeactivateImmediate(); }
+		return;
+	}
+	RainIdle = 0;
+	// at the player's feet (the streaks are short-lived, so they keep up with a walk; in the truck the cab keeps them out anyway)
+	C->SetWorldLocation(S47Three::ToUE(M->Player->Pos));
+	const S47Weather::FLive& Wx = S47Weather::Live();
+	const FVector Wind = Wx.bOn ? S47Three::DirToUE(FVector(Wx.DirX, 0, Wx.DirZ)).GetSafeNormal2D() * (Wx.Mph * 44.7 * .5) : FVector::ZeroVector;
+	S47FxPass::Apply(C, S47FxPass::RainFrame(R, Wind, FMath::Max(FS47Sky::Strike.Flash, .0)));
+	if (!C->IsActive()) C->Activate(true);
 }
 
 void FS47StrikeField::StepDanger(double Dt, double Clock)

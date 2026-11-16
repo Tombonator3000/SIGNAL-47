@@ -53,6 +53,7 @@
 #include "S47Marginalia.h"
 #include "S47ScriptPlayer.h"
 #include "S47Fx.h"
+#include "S47FxPass.h"
 #include "S47MissionAlderete.h"
 #include "NiagaraComponent.h"
 #include "Components/StaticMeshComponent.h"
@@ -318,7 +319,10 @@ struct FS47FreeformDirector::FEffects
   for(int32 I=0;I<FS47DuskOrb::Count;++I)
   {
    auto* Root=M->Web->GetRootComponent();
-   auto* Fx=S47Fx::Make(M->Web.Get(),Root,TEXT("/Game/Signal47/FX/NS_S47_Orb.NS_S47_Orb"),*FString::Printf(TEXT("FreeformOrbFx%d"),I));
+   // NIAGARA-PASS-20261116: NS_S47_Glow (the same four parameters, three short rays and a few motes shed into the air) when present
+   auto* Fx=S47FxPass::Make(M->Web.Get(),Root,S47FxPass::Glow,*FString::Printf(TEXT("FreeformOrbFx%d"),I));
+   if(Fx)S47FxPass::Apply(Fx,S47FxPass::GlowExtra(3,6,0,M->Flow&&M->Flow->Graphics.Effects==0,M->Flow&&M->Flow->bCalmFlash));
+   else Fx=S47Fx::Make(M->Web.Get(),Root,TEXT("/Game/Signal47/FX/NS_S47_Orb.NS_S47_Orb"),*FString::Printf(TEXT("FreeformOrbFx%d"),I));
    if(!Fx)continue;
    OrbFx[I]=Fx;Fx->SetWorldRotation(FRotator::ZeroRotator);Fx->SetWorldScale3D(FVector::OneVector);
    auto* L=NewObject<UPointLightComponent>(M->Web.Get(),*FString::Printf(TEXT("FreeformOrbLight%d"),I));L->SetupAttachment(Root);L->SetMobility(EComponentMobility::Movable);
@@ -335,7 +339,7 @@ struct FS47FreeformDirector::FEffects
   if(M->FieldCamera)
   {
    const TWeakPtr<uint8> Alive=Life;
-   M->FieldCamera->OnExposure=[this,Alive](bool bOn){if(!Alive.IsValid())return;for(const auto& W:OrbFilm)if(auto* C=W.Get())C->SetRenderInMainPass(bOn);if(bLowRig)for(UStaticMeshComponent* C:LowMeshes())C->SetRenderInMainPass(bOn);if(M&&M->Freeform&&M->Freeform->Director)M->Freeform->Director->MissionExposure(bOn);};
+   M->FieldCamera->OnExposure=[this,Alive](bool bOn){if(!Alive.IsValid())return;for(const auto& W:OrbFilm)if(auto* C=W.Get())C->SetRenderInMainPass(bOn);if(bLowRig)for(UStaticMeshComponent* C:LowMeshes())C->SetRenderInMainPass(bOn);if(M&&M->Freeform&&M->Freeform->Director)M->Freeform->Director->MissionExposure(bOn);if(M&&M->Freeform&&M->Freeform->StrikeField)M->Freeform->StrikeField->Exposure(bOn);}; // (NIAGARA-PASS-20261116: the strike's film-only segments)
   }
   auto Register=[&](UStaticMeshComponent* C,const TCHAR* Name,const TCHAR* Id,FS47Obj& Obj)
   {
