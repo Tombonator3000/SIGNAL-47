@@ -49,6 +49,8 @@ public:
  void Exposure(bool bOn);
  // NOW rows (done or not) and the map's mark (road-local).
  TArray<TPair<FString,bool>> Rows() const;
+ // LOOP-R3A-20261116: what the first open row pays, as NOW's TONIGHT row says it ("$15 field pay"); empty when it pays nothing more
+ FString Gives() const;
  bool Mark(double& OutX,double& OutZ,FString& OutText) const;
  // MISSION-CIRCLE-20261116 (Tom, d76: «sirkelen er fremdeles ved vindmølla»): once the second fix is in (at the windmill or in the
  // log), the first bearing toward the windmill is followed up: its circle is ticked and paled, its wedge and NOW row go (FS47Places).
@@ -63,6 +65,8 @@ public:
  // The Director's claim id for the barn's photograph: one for the mission, credited once.
  static const TCHAR* ClaimId(){return TEXT("mission.alderete.barn");}
  static const FS47MissionDef& Def();
+ // LOOP-R3C-20261116: the Esperanza mine's mark may show at this Alderete phase (none, or done: no mark of Alderete's own).
+ static bool EsperanzaMarks(const FString& Phase){return Phase.IsEmpty()||Phase==TEXT("done");}
  // V2 when it is in, else v1's ground floor; false: no barn, nothing.
  static bool FarmReady();
  // Where things are, road-local (y up): the vantages (0 the pasture fence, 1 the side opening), the lights of each (2: the rear
@@ -103,6 +107,7 @@ private:
  FString Miss;           // why the last frame of the barn was no photograph
  int32 SeriesNo=0,Vantaged=-1,LastWait=-1;
  double Show[4]={0,0,0,0};
+ double DaleOpensIn=0; // LOOP-R3A-20261116: seconds until Dale says the opening on the walkie (not saved)
  bool bReacted=false,bPhotoThisScene=false,bVoiced=false,bStepped[2]={false,false},bSwept=false,bToldWindow=false;
  // MISSION-LOAD-20261116: the report is filed when the player comes back into SARO's room, not where a load or a start puts them: armed
  // once the player has been outside the room since Begin (a save made at the barn loads at SARO, and must not file the report by itself).

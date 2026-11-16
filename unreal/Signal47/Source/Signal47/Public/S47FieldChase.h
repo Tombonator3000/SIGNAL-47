@@ -64,6 +64,9 @@ public:
 	void Reset(int32 InWho, const FVector& Drawn);
 	/** It has the player now, at At (a test, or a visit whose player counts as noticed). bSigned: as if the sign was long since shown. */
 	ECue Spot(const FVector& At, bool bSigned);
+	/** LOOP-R3C-20261116: a chase already on (hunting or searching after a shown sign) learns where the player is now: it hunts At,
+	 *  the sign's clock and everything else as they were (no new start, no new sign). False: no chase was on (use Spot). */
+	bool Know(const FVector& At);
 	ECue Step(double Dt, bool bSeen, const TOptional<FVector>& Heard, EBy HeardBy, const FVector& PlayerFeet, const FVector& BodyFeet);
 	void SetAllowHunt(bool bAllow) { bAllowHunt = bAllow; }
 

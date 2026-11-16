@@ -40,7 +40,14 @@ namespace S47FieldEvidenceLocal
  const TCHAR* const FogRecord=TEXT("The camera came through the light with me. Whatever was on the roll since it last went in the tank is fogged: not an original any more.");
 }
 
-int32 FS47FreeformSession::EarnFieldFor(int32 Amount,const TCHAR* Kind,const FString& Ref,const FString& Type,EFieldPay* OutWhy)
+bool FS47FreeformSession::CloseWork(double From,double Until,double TakenAt,bool bNearBeing)
+{
+ if(bNearBeing)return true;
+ if(From<0||TakenAt<0||!FMath::IsFinite(TakenAt))return false;
+ const double End=Until>=From?Until:From+CloseWorkWindow;
+ return TakenAt>=From-60&&TakenAt<=End;
+}
+int32 FS47FreeformSession::EarnFieldFor(int32 Amount,const TCHAR* Kind,const FString& Ref,const FString& Type,EFieldPay* OutWhy,double TakenAt,bool bNearBeing)
 {
  if(OutWhy)*OutWhy=EFieldPay::Paid;
  if(Amount<=0)return 0;
@@ -59,9 +66,20 @@ int32 FS47FreeformSession::EarnFieldFor(int32 Amount,const TCHAR* Kind,const FSt
   UE_LOG(LogTemp,Display,TEXT("S47: field pay %s for %s / %s: $%d offered, paid before, $0"),Kind?Kind:TEXT("?"),*Ref,*Type,Amount);
   return 0;
  }
+ // ECON-R3-20261117 (foreløpig): risk pays, outside the cap: evidence got while the source was live, or near the being
+ const FS47FieldSources::FSource* Src=FieldSources.Find(Ref);
+ const bool bClose=Src&&CloseWork(Src->From,Src->Until,TakenAt,bNearBeing);
+ CloseTail=bClose?int32(CloseWorkPay):0;
  const int32 Paid=EarnSide(Amount,Kind);
+ CloseTail=0;
  FieldPay.Note(Ref,Type,Kind?Kind:TEXT(""),Amount,Paid,Week,WorldClock);
- PayFirstKind(Ref,Type); // LOOP-R2A-20261116: the first of each kind of source, outside the allowance (also when it is used up)
+ if(bClose)
+ {
+  EarnOutside(CloseWorkPay,TEXT("close work"));
+  if(Paid<=0&&M&&M->UI)M->UI->Toast(FString::Printf(TEXT("+$%d close work, outside the field allowance."),int32(CloseWorkPay)),4);
+ }
+ // LOOP-R2A-20261116: the first of each kind of source, outside the allowance (also when it is used up); ECON-R3: else the week's new kind
+ if(PayFirstKind(Ref,Type)<=0)PayWeekKind(Ref,Type);
  UE_LOG(LogTemp,Display,TEXT("S47: field pay %s for %s / %s: $%d of $%d offered; %s"),Kind?Kind:TEXT("?"),*Ref,*Type,Paid,Amount,*FieldPay.SourceLine(Ref));
  UE_LOG(LogTemp,Display,TEXT("S47: %s"),*FieldPay.WeekLine(Week,SideCap,SideWeek==Week?SidePaid:-1));
  return Said(Paid);
@@ -283,7 +301,7 @@ int32 FS47FreeformSession::WardReplies()
   const FString Ref=S->SourceId.IsEmpty()?S->Ref:S->SourceId,Type=PayType(S->Kind);
   int32 Code=0;
   if(SourcesLive()&&FieldPaidFor(Ref,Type)){FieldPay.Refused(FS47FieldPay::WeekOf(DayNumber));Code=-1;S->Paid=0;}
-  else{const int32 Paid=EarnFieldFor(WardPay,TEXT("sample to Dr. Ward"),Ref,Type);S->Paid=Paid;Code=Paid>0?Paid:-2;}
+  else{const int32 Paid=EarnFieldFor(WardPay,TEXT("sample to Dr. Ward"),Ref,Type,nullptr,S->At);S->Paid=Paid;Code=Paid>0?Paid:-2;}
   S->WardAt=WorldClock;
   const FString Page=WardText(Jar,S->Kind,S->Trace,Jar,Code);
   QueueTelex(FString::Printf(TEXT("telex-sample-%d"),Jar),FString::Printf(TEXT("Dr. Ward's office: jar %d"),Jar),TEXT("TELEX / READ"),Page);
@@ -435,10 +453,10 @@ bool FS47FreeformSession::FieldEvidenceSelfTest(TArray<FString>& Lines)
   const int32 E=S.EarnFieldFor(5,TEXT("plain"),FString(),TEXT("photo"));
   EFieldPay WhyB=EFieldPay::Paid,WhyF=EFieldPay::Paid;
   S.EarnFieldFor(20,TEXT("photo credit"),TEXT("src.n3.1"),TEXT("photo"),&WhyB);S.EarnFieldFor(20,TEXT("photo credit"),TEXT("src.n5.1"),TEXT("photo"),&WhyF);
-  Check(WhyB==EFieldPay::Before&&WhyF==EFieldPay::Capped&&S.FieldPay.WeekLine(1,SideCap,S.SidePaid).Contains(TEXT("$35 field money in all")),
+  Check(WhyB==EFieldPay::Before&&WhyF==EFieldPay::Capped&&S.FieldPay.WeekLine(1,SideCap,S.SidePaid).Contains(TEXT("$60 field money in all")),
    TEXT("review: a refusal says why: paid before for that place and night, or the week's cap; the week's line has all field money"));
-  Check(A==20&&B==0&&C==8&&D==SideCap-28&&E==0&&S.Budget()==Cash0+SideCap+FirstKindPay&&S.FieldPay.HasFirst(TEXT("jar"))&&S.FieldPay.WeekRow(1)->Refused==2&&S.FieldPay.PaidFor(TEXT("src.n3.1"))==28,
-   TEXT("a source and a kind of evidence pay once, under the week's $35 cap; another source pays; money with no source goes through the cap as before; the first jar adds $15 outside it (LOOP-R2A)"));
+  Check(A==20&&B==0&&C==8&&D==20&&E==5&&S.Budget()==Cash0+SideCap+FirstKindPay&&S.FieldPay.HasFirst(TEXT("jar"))&&S.FieldPay.WeekRow(1)->Refused==2&&S.FieldPay.PaidFor(TEXT("src.n3.1"))==28,
+   TEXT("a source and a kind of evidence pay once, under the week's $60 cap (ECON-R3); another source pays; money with no source goes through the cap as before; the first jar adds $15 outside it (LOOP-R2A)"));
   FS47FreeformSession Back(nullptr);Back.Begin(S47J::Read(S47J::Write(S.Save())));Back.TestLiveRules();
   Back.TestAdvance(7*86400.);
   Check(Back.FieldPaidFor(TEXT("src.n3.1"),TEXT("photo"))&&Back.EarnFieldFor(20,TEXT("photo credit"),TEXT("src.n3.1"),TEXT("photo"))==0&&Back.EarnFieldFor(20,TEXT("photo credit"),TEXT("src.n9.1"),TEXT("photo"))==20,
@@ -473,13 +491,13 @@ bool FS47FreeformSession::FieldEvidenceSelfTest(TArray<FString>& Lines)
   Check(bNone&&bRead&&Row==FString::Printf(TEXT("Ward's reply due 08:00: $%d"),WardPay)&&S.WardDueRow().IsEmpty(),TEXT("LOOP-R1: NOW says when Dr. Ward's reply on a jar is due and what it pays, until it comes"));
   S.Stop();
  }
- { // LOOP-R1-20261116: the first shift holds the night only until 19:00; NOW says so from 18:00
-  FS47FreeformSession S(nullptr);S.Begin(nullptr);S.Tutorial=2;S.WorldClock=17*3600.;
+ { // LOOP-R1-20261116: the first shift holds the night only until 19:00; NOW says so from 16:00 (LOOP-R3A-20261116, was 18:00)
+  FS47FreeformSession S(nullptr);S.Begin(nullptr);S.Tutorial=2;S.WorldClock=15*3600.;
   const bool bQuiet=S.FirstShiftRow().IsEmpty()&&!S.StepFirstShiftDeadline();
-  S.WorldClock=18*3600.+60;const bool bSaid=S.FirstShiftRow()==FirstShiftRowText()&&S.Tasks().ContainsByPredicate([](const FS47Task& T){return T.Text==FirstShiftRowText();});
+  S.WorldClock=16*3600.+60;const bool bSaid=S.FirstShiftRow()==FirstShiftRowText()&&FString(FirstShiftRowText()).Contains(TEXT("by 19:00"))&&S.Tasks().ContainsByPredicate([](const FS47Task& T){return T.Text==FirstShiftRowText();});
   const bool bHeld=!S.StepFirstShiftDeadline()&&S.InTutorial();
   S.WorldClock=19*3600.;const bool bClosed=S.StepFirstShiftDeadline()&&!S.InTutorial()&&S.HasFinding(TEXT("first-shift"))&&S.FirstShiftRow().IsEmpty()&&!S.StepFirstShiftDeadline();
-  Check(bQuiet&&bSaid&&bHeld&&bClosed,TEXT("LOOP-R1: NOW says the first shift holds tonight's work from 18:00, and at 19:00 it is closed as it stands"));
+  Check(bQuiet&&bSaid&&bHeld&&bClosed,TEXT("LOOP-R1: NOW says the first shift holds tonight's work from 16:00 (by 19:00), and at 19:00 it is closed as it stands"));
   S.Stop();
  }
  { // samples: the ground of a source that happened, once a kind; blood after the taking; the bench, Dr. Ward and her pay
@@ -511,9 +529,9 @@ bool FS47FreeformSession::FieldEvidenceSelfTest(TArray<FString>& Lines)
   S.WorldClock=3*86400.+8*3600.+60;S.DayNumber=4;
   const int32 Replies=S.WardReplies();
   const FS47FieldSamples::FSample* Soil=S.Samples.Find(1);const FS47FieldSamples::FSample* Plant=S.Samples.Find(2);const FS47FieldSamples::FSample* Res=S.Samples.Find(3);
-  Check(bBench&&bRead&&bEarly&&Replies==4&&Soil->Paid==WardPay&&Plant->Paid==0&&Res->Paid==WardPay&&S.Samples.Find(Blood)->Paid==WardPay&&S.Budget()==Cash+3*WardPay+FirstKindPay
+  Check(bBench&&bRead&&bEarly&&Replies==4&&Soil->Paid==WardPay&&Plant->Paid==0&&Res->Paid==WardPay&&S.Samples.Find(Blood)->Paid==WardPay&&S.Budget()==Cash+3*WardPay+FirstKindPay+3*CloseWorkPay
    &&S.FindingText(TEXT("sample-ward.jar2")).Contains(TEXT("already paid"))&&S.TelexQueue().ContainsByPredicate([](const FTelexSheet& T){return T.DocId==TEXT("telex-sample-1");}),
-   TEXT("the TEST LAB reads each jar at SARO; Dr. Ward's reply comes on the telex the next morning and pays once for the place's ground, residue and blood (and $15 once for the first jar, LOOP-R2A)"));
+   TEXT("the TEST LAB reads each jar at SARO; Dr. Ward's reply comes on the telex the next morning and pays once for the place's ground, residue and blood (and $15 once for the first jar, LOOP-R2A; $10 each for close work, taken while the landing was live, ECON-R3)"));
   bool bWords=true;
   for(int32 Jar=1;Jar<=4;++Jar)for(const TCHAR* K:{TEXT("sample.jar"),TEXT("sample-read.jar"),TEXT("sample-ward.jar")})
    {const FString T=S.FindingText(FString(K)+FString::FromInt(Jar)).ToLower();bWords&=!T.IsEmpty()&&!T.Contains(TEXT("alien"))&&!T.Contains(TEXT("ufo"));}

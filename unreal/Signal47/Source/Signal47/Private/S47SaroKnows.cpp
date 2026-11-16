@@ -86,12 +86,13 @@ S47J::FObj FS47SaroKnows::SaveState(const FState& St)
  S47J::Set(O,TEXT("fired"),F);S47J::Set(O,TEXT("met"),Mt);
  if(St.AdIssue>0)S47J::Set(O,TEXT("ad"),St.AdIssue);
  if(St.WardNight>0)S47J::Set(O,TEXT("wardNight"),St.WardNight);
- if(St.Check>0){S47J::Set(O,TEXT("check"),St.Check);S47J::Set(O,TEXT("checkDay"),St.CheckDay);} // LOOP-R2A-20261116 (optional)
+ // LOOP-R2A-20261116; LOOP-R3C-20261116: always once the check is out (0 undecided), so that a save without it is a d83 one
+ if(St.Check>0||St.Fired.Contains(IdOf(EClue::Payment))){S47J::Set(O,TEXT("check"),St.Check);S47J::Set(O,TEXT("checkDay"),St.CheckDay);}
  if(St.CheckAd>0)S47J::Set(O,TEXT("checkAd"),St.CheckAd);
  if(St.BearingDay>0)S47J::Set(O,TEXT("bearing"),St.BearingDay); // LOOP-R2-SARO-OUT-20261116 (optional)
  return O;
 }
-FS47SaroKnows::FState FS47SaroKnows::LoadState(const S47J::FObj& O)
+FS47SaroKnows::FState FS47SaroKnows::LoadState(const S47J::FObj& O,bool bOldLetterPaid)
 {
  FState St;
  if(!O.IsValid())return St;
@@ -111,8 +112,12 @@ FS47SaroKnows::FState FS47SaroKnows::LoadState(const S47J::FObj& O)
  for(auto It=St.Met.CreateIterator();It;++It)if(!St.Fired.Contains(It->Key))It.RemoveCurrent();
  St.AdIssue=FMath::Clamp(S47J::Int(O,TEXT("ad")),0,1000);
  St.WardNight=FMath::Clamp(S47J::Int(O,TEXT("wardNight")),0,36500);
- St.Check=St.Met.Contains(IdOf(EClue::Payment))?FMath::Clamp(S47J::Int(O,TEXT("check")),0,3):0; // LOOP-R2A-20261116: absent = not decided
- St.CheckDay=FMath::Clamp(S47J::Int(O,TEXT("checkDay")),0,36500);St.CheckAd=FMath::Clamp(S47J::Int(O,TEXT("checkAd")),0,1000);
+ // LOOP-R2A-20261116; LOOP-R3C-20261116: the check in hand, no "check" in the save, and the letter paid: a d83 save, whose letter
+ // cashed its $40 itself when it was taken out (FS47Mail "dollars"), so it counts as cashed that day, not as a choice still to make
+ // (a d84 save without the field and without the letter's money is still undecided)
+ const bool bCheckHeld=St.Met.Contains(IdOf(EClue::Payment)),bOldCheck=bCheckHeld&&!O->HasField(TEXT("check"))&&bOldLetterPaid;
+ St.Check=bOldCheck?1:bCheckHeld?FMath::Clamp(S47J::Int(O,TEXT("check")),0,3):0;
+ St.CheckDay=bOldCheck?St.Met.FindRef(IdOf(EClue::Payment)):FMath::Clamp(S47J::Int(O,TEXT("checkDay")),0,36500);St.CheckAd=FMath::Clamp(S47J::Int(O,TEXT("checkAd")),0,1000);
  St.BearingDay=FMath::Clamp(S47J::Int(O,TEXT("bearing")),0,36500); // an older save has none: not read yet
  return St;
 }
@@ -120,7 +125,7 @@ FS47SaroKnows::FState FS47SaroKnows::LoadState(const S47J::FObj& O)
 // ---------- in the game ----------
 void FS47SaroKnows::Begin(const S47J::FObj& Saved)
 {
- S=LoadState(Saved);bLive=true;bSynced=false;Look=0;
+ S=LoadState(Saved,M&&M->Freeform&&M->Freeform->Mail&&M->Freeform->Mail->OldCheckPaid());bLive=true; // LOOP-R3C-20261116 (FS47Mail begins first)bSynced=false;Look=0;
  UE_LOG(LogS47SaroKnows,Display,TEXT("S47: saro knows: %d of %d traces out, %d met"),S.Fired.Num(),S47SaroKnowsLocal::NClue,S.Met.Num());
 }
 int32 FS47SaroKnows::Today() const{return M&&M->Freeform?FMath::Max(1,M->Freeform->Day()):1;}
@@ -472,6 +477,20 @@ bool FS47SaroKnows::SelfTest(TArray<FString>& Lines)
   FState E=C;E.Met.Reset();const FState G=LoadState(S47J::Read(S47J::Write(SaveState(E))));
   Check(D.Check==2&&D.CheckDay==6&&D.CheckAd==3&&G.Check==0&&Old.Check==0&&!SaveState(A)->HasField(TEXT("check"))&&FString(CheckText()).Contains(TEXT("Kept, it is a record"))&&PresentedText(TEXT("X")).Contains(TEXT("NO. 0002 PRESENTED X")),
    TEXT("LOOP-R2A: the $40 check is a choice (cashed, or kept as evidence); the choice and the Ledger issue of its notice survive a Continue"));
+  // LOOP-R3C-20261116: a d83 save paid the $40 when the letter was taken out: no second $40 from the choice; a save of now always
+  // says the choice, undecided too; the old letter still in the box loses its dollars at loading
+  {
+   const S47J::FObj D83=SaveState(C);D83->RemoveField(TEXT("check"));D83->RemoveField(TEXT("checkDay"));
+   const FState Was=LoadState(S47J::Read(S47J::Write(D83)),true),D84=LoadState(S47J::Read(S47J::Write(D83)),false);
+   FState Open;Open.Fired.Add(TEXT("payment"),6);Open.Met.Add(TEXT("payment"),7);
+   const S47J::FObj OpenO=SaveState(Open);const FState OpenBack=LoadState(S47J::Read(S47J::Write(OpenO)));
+   FState Posted;Posted.Fired.Add(TEXT("payment"),6);const S47J::FObj PostedO=SaveState(Posted);
+   FS47Mail::FPiece Letter;Letter.Id=S47SaroKnowsLocal::CheckPiece;Letter.Kind=TEXT("letter");Letter.Goods.Add(TEXT("dollars"),CheckDollars);
+   FS47Mail::FPiece Other;Other.Id=TEXT("letter:balloon");Other.Kind=TEXT("letter");Other.Goods.Add(TEXT("dollars"),5);
+   const bool bDropped=FS47Mail::DropOldCheckDollars(Letter)&&!Letter.Goods.Contains(TEXT("dollars"))&&!FS47Mail::DropOldCheckDollars(Letter)&&!FS47Mail::DropOldCheckDollars(Other)&&Other.Goods.FindRef(TEXT("dollars"))==5;
+   Check(Was.Check==1&&Was.CheckDay==6&&D84.Check==0&&OpenO->HasField(TEXT("check"))&&OpenBack.Check==0&&PostedO->HasField(TEXT("check"))&&LoadState(PostedO).Check==0&&bDropped,
+    TEXT("LOOP-R3C: a d83 save whose letter paid its $40 loads as cashed (no second $40), one whose letter did not stays a choice; a save now always says the choice; the old letter's dollars are dropped, others' kept"));
+  }
  }
  // LOOP-R2-SARO-OUT-20261116: the last line reads as a bearing only after the code word, its circle once, kept over a save
  {

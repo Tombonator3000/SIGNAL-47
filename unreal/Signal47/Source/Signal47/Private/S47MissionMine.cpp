@@ -120,6 +120,11 @@ bool FS47MissionMine::InSaroRoom() const
  return M&&M->Web&&M->Player&&M->Web->Area()==S47MMine::Saro&&M->Web->Rect(TEXT("room.bounds")).Contains(M->Player->Pos);
 }
 
+bool FS47MissionMine::LogGate(double Clock,int32 Night,int32 OpenedNight)
+{
+ return S47MMine::NightHour(Clock)>=(Night<=OpenedNight?LogFirstNight:LogLater);
+}
+
 void FS47MissionMine::Step(double Dt,int32 AldLevel,int32 AldNight)
 {
  if(!bOn||!M||!M->Freeform||!M->Freeform->Active()||!FMath::IsFinite(Dt)||Dt<0)return;
@@ -131,7 +136,7 @@ void FS47MissionMine::Step(double Dt,int32 AldLevel,int32 AldNight)
  F.Near=[this](const FString& A,double R){return Near(A,R);};
  F.Gate=[this,Clock,Night=F.Night](const FS47MissionScene& Sc)->bool
  {
-  if(Sc.Id==TEXT("followup_log"))return S47MMine::NightHour(Clock)>=(Night<=int32(St.Var(TEXT("openNight"),Night))?LogFirstNight:LogLater);
+  if(Sc.Id==TEXT("followup_log"))return LogGate(Clock,Night,int32(St.Var(TEXT("openNight"),Night)));
   return true;
  };
  const FString PhaseWas=St.Phase;
@@ -295,10 +300,14 @@ bool FS47MissionMine::SelfTest(TArray<FString>& Lines)
  }
  { // the log instead of the shack: from 02:00 the night it opened (the gate's hours), later nights 21:00
   FS47MissionState S;FS47MissionFacts F;F.bOpen=F.bNight=true;F.Night=4;F.Near=[](const FString& A,double){return A==TEXT("saro");};
-  double Hour=23;F.Gate=[&](const FS47MissionScene& Sc){return Sc.Id!=TEXT("followup_log")||Hour>=LogFirstNight;};
+  // LOOP-R3C-20261116: the game's own gate (LogGate, on the clock and the night it opened), not a stand-in
+  const double Day=86400.;double Clock=3*Day+23*3600.; // night 4: 23:00, then 02:30 the next morning
+  F.Gate=[&](const FS47MissionScene& Sc){return Sc.Id!=TEXT("followup_log")||LogGate(Clock,F.Night,4);};
   FString Sc;S47Mission::Step(D,S,F,.1,Sc);S47Mission::Step(D,S,F,.1,Sc);bool b=S.Active.IsEmpty()&&S.Phase==TEXT("signal");
-  Hour=26.5;S47Mission::Step(D,S,F,.1,Sc);S47Mission::Step(D,S,F,2,Sc);b&=S.Phase==TEXT("mine")&&S.Has(TEXT("followup_log"))&&!S.Has(TEXT("followup_shack"));
-  Check(b&&LogFirstNight>=26&&LogLater<LogFirstNight,TEXT("a player who stays at SARO gets the fix in the log, not before 02:00 the night it opened"));
+  Clock=4*Day+2.5*3600.;S47Mission::Step(D,S,F,.1,Sc);S47Mission::Step(D,S,F,2,Sc);b&=S.Phase==TEXT("mine")&&S.Has(TEXT("followup_log"))&&!S.Has(TEXT("followup_shack"));
+  // a later night: from 21:00, not before; the night it opened, 01:59 is still too early
+  const bool bLater=!LogGate(5*Day+20.5*3600.,5,4)&&LogGate(5*Day+21.25*3600.,5,4)&&LogGate(6*Day+1*3600.,5,4)&&!LogGate(4*Day+1.98*3600.,4,4)&&!LogGate(3*Day+23.9*3600.,4,4);
+  Check(b&&bLater,TEXT("a player who stays at SARO gets the fix in the log, not before 02:00 the night it opened, from 21:00 on later nights (the game's gate)"));
  }
  { // the words
   using namespace S47MMine::Say;

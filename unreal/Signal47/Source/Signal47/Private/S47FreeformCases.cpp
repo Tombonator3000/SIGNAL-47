@@ -171,7 +171,7 @@ namespace
   {TEXT("Feeder interference"),TEXT("Local intermittent transmitter"),TEXT("Follows the sky source")},
   {TEXT("Feeder"),TEXT("Transmitter"),TEXT("Sky")},
   {{TEXT("Generator power"),EC::Generator,TEXT("Fuel and start the standby generator outside, behind the control room, then record the whole pulsar observation on generator power. One can of fuel runs it for six hours.")},
-   {TEXT("Off-source pointing"),EC::OffSource,TEXT("On TRACKING (right-hand PC), point the array as usual; for this test it aims 0.6 degrees beside the pulsar by itself. Record the full observation there.")},
+   {TEXT("Off-source pointing"),EC::OffSource,TEXT("On TRACKING (right PC), point the array as usual; for this test it aims 0.6 degrees beside the pulsar by itself. Record the full observation there.")},
    // Withdrawn (Tom, 13 November; Offered): kept only so that an older save's result reads as it did. Never offered or named.
    {TEXT("Repeat in the same window"),EC::Repeat,TEXT("")}},
   // Generator, OffSource (the withdrawn third column is read only for an older save's result). The two left tell all three apart.
@@ -226,7 +226,7 @@ namespace
   {TEXT("Someone at the feeder"),TEXT("A failing line insulator"),TEXT("Not accounted for")},
   {TEXT("Someone"),TEXT("Insulator"),TEXT("Unaccounted")},
   {{TEXT("Generator power"),EC::Generator,TEXT("Fuel and start the standby generator outside, behind the control room, then record the whole pulsar observation on generator power, off the feeder. One can of fuel runs it for six hours.")},
-   {TEXT("Off-source pointing"),EC::OffSource,TEXT("On TRACKING (right-hand PC), point the array as usual; for this test it aims 0.6 degrees beside the pulsar by itself. Record the full observation there.")},
+   {TEXT("Off-source pointing"),EC::OffSource,TEXT("On TRACKING (right PC), point the array as usual; for this test it aims 0.6 degrees beside the pulsar by itself. Record the full observation there.")},
    {TEXT("Repeat in the same window"),EC::Repeat,TEXT("")}}, // withdrawn (Tom, 13 November), as on the first case
   // Generator, OffSource (the third column: an older save's result only)
   {{true,true,false},   // a set keyed at the feeder is on the air, not on the mains or in the beam
@@ -274,7 +274,7 @@ namespace
   {TEXT("Somebody keying a set on time"),TEXT("A timer on the county line"),TEXT("Not accounted for")},
   {TEXT("Somebody"),TEXT("Timer"),TEXT("Unaccounted")},
   {{TEXT("Generator power"),EC::Generator,TEXT("Fuel and start the standby generator outside, behind the control room, then record the whole pulsar observation on generator power, off the feeder. One can of fuel runs it for six hours.")},
-   {TEXT("Off-source pointing"),EC::OffSource,TEXT("On TRACKING (right-hand PC), point the array as usual; for this test it aims 0.6 degrees beside the pulsar by itself. Record the full observation there.")},
+   {TEXT("Off-source pointing"),EC::OffSource,TEXT("On TRACKING (right PC), point the array as usual; for this test it aims 0.6 degrees beside the pulsar by itself. Record the full observation there.")},
    {TEXT("Repeat in the same window"),EC::Repeat,TEXT("")}}, // withdrawn (Tom, 13 November), as on the first case
   // Generator, OffSource (the third column: an older save's result only)
   {{true,true,false},   // a hand on a key is on the air, not on the mains or in the beam

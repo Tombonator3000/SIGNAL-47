@@ -4,6 +4,22 @@
 
 Dette dokumentet samler beslutninger som ellers ligger spredt i historiske notater. Det dokumenterer føringer, ikke at funksjonene er ferdig implementert. Se [STATUS](STATUS.md) for levering og [TODO](TODO.md) for arbeidet som gjenstår.
 
+## Økonomi runde 3 (foreløpig, 17. nov)
+
+Foreløpige designvalg etter en uavhengig økonomikritikk (pulten ga ~$434/uke mot felttak $35, feltarbeid gikk i minus fra uke 2, startkassen gjorde første kjøp meningsløse, taket kunne fylles risikofritt). Tom ser over tallene. Mål: å dra ut skal være beste vei videre (penger, utstyr, mysterium), pulten et trygt gulv, penger knappe nok til at kjøp er valg i uke 1–2, og risiko skal betale. Kode: `ECON-R3-20261117`.
+
+- **Pultkort:** grunnsats $14 → $8 (eldre kort $6/$4/$2); bonusene som før. Godt kort $13, tre per natt ~$39. Opplæringskortet betaler fortsatt $20.
+- **Felttak:** $35 → $60/uke, for kildebevis (bilder, prøver, opptak, avstøpninger, nattbilder ved en hendelse). Overstyrer «taket på $35 står» fra 14. november (punkt 4).
+- **Småpenger:** souvenirkopier og radiotips betales utenfor taket, $3/dag samlet (lagres som `oddDay`/`oddPaid`, valgfritt).
+- **Nærarbeid:** +$10 utenfor taket for et bevis tatt mens kilden var aktiv (fra den ble møtt til `Until`, eller en time når `Until` mangler) eller med vesenet i bildet (figurbilde). Én gang per bevis; vises i lønnstoasten som «+$10 close work».
+- **Ukens nye slag:** «first of its kind» $15 beholdes; fra uke 2 gir første levering av hvert slag kilde i en uke +$10 utenfor taket (telles fra lagrede rader, ingen nye lagringsfelt).
+- **Startkasse:** $120 → $60. Blits $32 og linse $48 uendret.
+- **Strømregning:** feiltariff per antenne ute $1/$1,50/$2 → $2/$2,50/$3 (uke 1/2–3/4+). Østgreina (to reléer à $25, fire antenner) sparer $8–12/uke og betaler seg på 4–6 uker. Med alt ute $10–91. Første ukeregning med 12 antenner er $55; en ny pultspiller har ~$347 dag 7.
+- **Geiger:** $25 på OPS, $22 i postordrekatalogen (posten er alltid billigere enn disken og OPS, før porto).
+- **F10-turen** ga $5 gratis når kassa var under $5, og F10 kan åpnes i vanlig spill; gratispengene er fjernet.
+
+Modell (kritikerens `model.py` med uke-spesifikke engangsbeløp), netto uke 1 / uke 2: pult $401/$394 → $246/$239; ett felttur per natt $462/$345 → $387/$300; maks felt $486/$323 → $431/$318. Feltarbeid etter egne kostnader i uke 2: −$14/−$36 → +$82/+$100. Pulten er fortsatt største enkeltinntekt; neste steg kan være at feltturer koster pulttid.
+
 ## Freeform er grunnspillet, 16. november 2026
 
 Tom 16. november: «Fjern Story-modus fra menyen. Vi fokuserer heretter kun på Freeform som grunnspill og lar Reyes' historie bare være noe man finner hint om gjennom Freeform, som det er i dag. INVASION skal etter hvert bli en bonus som kan låses opp.»

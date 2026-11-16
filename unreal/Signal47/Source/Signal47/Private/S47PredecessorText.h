@@ -38,6 +38,8 @@ namespace S47PredecessorText
  FString WalkieLine(const TCHAR* Id);
  const FPerson* Person(const FString& Id);
  FString Letter(bool bOlderGame,const FString& Dated,const FString& Assess);
+ // LOOP-R3A-20261116: how she assesses the station, the sheet in Monday's post after the new game's short first letter
+ FString RulesSheet(const FString& Dated,const FString& Assess);
  // Ward's Monday sheet. Her remark follows what the assessment will go by (FS47Predecessor::Points), not the count of cards, and it
  // names the hours in the log nobody can account for.
  // Land: kinds of record kept from the land at night (FS47FreeformSession::NightRecordKinds), which count too.

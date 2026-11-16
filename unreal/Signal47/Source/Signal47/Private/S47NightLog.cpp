@@ -781,7 +781,7 @@ bool FS47NightLog::SelfTest(TArray<FString>& Lines)
 		FNight Paid = Nt;
 		Paid.Side = 12; Paid.SideLeft = 23; Paid.bSameNight = true; Paid.Opened.Add(TEXT("Survey magnetometer, used ($40)")); Paid.Ward = TEXT("1 field record from out on the land tonight.");
 		const FString Sheet = Type(Paid);
-		Check(Sheet.Contains(TEXT("MONEY   Field allowance tonight: $12, the same-night rate in it. $23 left of the week's $35.\n")) && Sheet.Contains(TEXT("OPENED  On the stores list now: Survey magnetometer, used ($40).\n")) && Sheet.Contains(TEXT("WARD    1 field record from out on the land tonight.\n")),
+		Check(Sheet.Contains(TEXT("MONEY   Field allowance tonight: $12, the same-night rate in it. $23 left of the week's $60.\n")) && Sheet.Contains(TEXT("OPENED  On the stores list now: Survey magnetometer, used ($40).\n")) && Sheet.Contains(TEXT("WARD    1 field record from out on the land tonight.\n")),
 			TEXT("CHAIN-2: the money tonight with what is left of the week's cap, what opened on the stores list, and how it counts for Ward"));
 	}
 	for (int32 I = 0; I < 8; ++I) Nt.Lines.Add({ 23 * 3600. + I * 60, EPart::Seen, FString::Printf(TEXT("%02d:%02d"), 23, I), FString::Printf(TEXT("Thing %d."), I) });

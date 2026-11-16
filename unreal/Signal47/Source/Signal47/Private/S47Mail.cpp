@@ -141,7 +141,7 @@ const TArray<FS47Mail::FLine>& FS47Mail::Catalog()
   // TOWN-SHOPS-20261114: the special orders (every "kit:" line): instruments and the operator's own field gear, which OPS no longer
   // issues (FS47Openings::ByMail). They ship from the maker, a round later than the rest (SpecialRounds). Room for more: a better
   // tube, a long lens, night film or a trail camera go here as "kit:" lines with their offer in FS47Openings.
-  {TEXT("kit:geiger_tube"),TEXT("Geiger-Muller tube and a meter movement"),20},
+  {TEXT("kit:geiger_tube"),TEXT("Geiger-Muller tube and a meter movement"),22}, // ECON-R3-20261117: under the OPS price ($25, S47Openings.cpp): by mail is always cheaper
   {TEXT("kit:film"),TEXT("Fast film and a better lens"),24},
   {TEXT("kit:magnetometer"),TEXT("Survey magnetometer, used, with case"),34},
   {TEXT("kit:field_recorder"),TEXT("Field recorder with a gun microphone"),52},
@@ -159,7 +159,7 @@ void FS47Mail::Begin(const S47J::FObj& Saved,bool bSavedGame)
  namespace L=S47MailLocal;
  Stop();Life=MakeShared<uint8>(0);
  Box.Reset();Pending.Reset();Fetched.Reset();Posted.Reset();ReadIssues.Reset();Orders.Reset();Coupons.Reset();Issues.Reset();Cart.Reset();Seen.Reset();Unread.Reset();Outbound.Reset();
- bFlag=bCatalog=bBound=bPrimed=false;LastRound=Rounds=NobodySent=0;NextSerial=1;SeenCount=-1;Drive=FDrive();
+ bFlag=bCatalog=bBound=bPrimed=bOldCheckPaid=false;LastRound=Rounds=NobodySent=0;NextSerial=1;SeenCount=-1;Drive=FDrive();
  const int32 Today=M&&M->Freeform?M->Freeform->Day():1;
  if(Saved.IsValid()&&Saved->Values.Num()>0)
  {
@@ -172,6 +172,7 @@ void FS47Mail::Begin(const S47J::FObj& Saved,bool bSavedGame)
   for(const FString& Id:S47J::Strs(Saved,TEXT("unread")))if(Fetched.ContainsByPredicate([&](const FPiece& Pc){return Pc.Id==Id;}))Unread.Add(Id);
   for(const FString& Id:S47J::Strs(Saved,TEXT("posted")))Posted.Add(Id);
   for(const FString& Id:S47J::Strs(Saved,TEXT("read")))ReadIssues.Add(Id);
+  for(FPiece& Pc:Box)DropOldCheckDollars(Pc);for(FPiece& Pc:Pending)DropOldCheckDollars(Pc);for(FPiece& Pc:Fetched)bOldCheckPaid|=DropOldCheckDollars(Pc); // LOOP-R3C-20261116
   for(const FPiece& Pc:Box)Posted.Add(Pc.Id);for(const FPiece& Pc:Pending)Posted.Add(Pc.Id);
   for(const auto& V:S47J::Arr(Saved,TEXT("orders")))
   {
@@ -1471,6 +1472,11 @@ bool FS47Mail::TestCatalog(FString& Why)
  if(M->UI)M->UI->Close(true);
  return bOk;
 }
+bool FS47Mail::DropOldCheckDollars(FPiece& Pc)
+{
+ return Pc.Id==TEXT("saro:payment")&&Pc.Goods.Remove(TEXT("dollars"))>0;
+}
+
 FString FS47Mail::SlipText(int32 Serial,const TMap<FString,int32>& Goods,int32 Paid)
 {
  FString Lines;
@@ -1583,7 +1589,7 @@ TArray<FString> FS47Mail::AllText()
  TArray<FString> Out;
  for(const FLine& Line:Catalog())Out.Add(Line.Title);
  for(int32 V=0;V<3;++V)Out.Add(NobodyText(V,TEXT("the windmill on the Baca lease")));
- TMap<FString,int32> Goods;Goods.Add(TEXT("cell"),2);Goods.Add(TEXT("kit:geiger_tube"),1);Out.Add(SlipText(3,Goods,28));
+ TMap<FString,int32> Goods;Goods.Add(TEXT("cell"),2);Goods.Add(TEXT("kit:geiger_tube"),1);Out.Add(SlipText(3,Goods,30));
  Out.Add(TowText(TEXT("THURSDAY, MAY 15"),40,true));Out.Add(TowText(TEXT("THURSDAY, MAY 15"),40,false));
  // What the box, its panel and the list say (the strings above are kept in step with these by hand).
  for(const TCHAR* Line:{TEXT("A rural box on a weathered four-by-four, the galvanizing gone dull and gray, rust in thin lines at the seams, SARO and BOX 19 painted by hand on the side. The door drops on its hinge."),

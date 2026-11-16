@@ -196,6 +196,8 @@ public:
 	bool InSight(const FVector& From, const FVector& To, double Cap = 1e30) const { return !Blocked(From, To, 1, Cap); }
 
 	static FString RollText(int32 Left);
+	/** LOOP-R3C-20261116: the flash goes off (and is seen: FS47AlbumDeps::Fired) only with a frame that was really taken. */
+	static bool FlashGoesOff(bool bFlash, bool bRendered) { return bFlash && bRendered; }
 	static bool SelfTest(TArray<FString>& Lines);
 
 private:
