@@ -49,7 +49,11 @@ namespace S47SaroToilet
  // dark and still.
  SIGNAL47_API double StopChance(bool bLit,bool bStill);
  // How long it stands and listens after trying the handle, and whether it tries again.
- SIGNAL47_API double WaitSeconds(bool bLit,bool bStill);
+ // LOOP-R4C (the horror critic): from night FeetFrom it stands there longer, WaitLongDark in the dark, WaitLongLit with the light on,
+ // and its feet are in the line of light under the door the whole time (a faint one from the corridor even when that is dark).
+ inline constexpr int32 FeetFrom=4;
+ inline constexpr double WaitLongDark=12.,WaitLongLit=20.,FeetLineK=.6;
+ SIGNAL47_API double WaitSeconds(bool bLit,bool bStill,int32 Night=0);
  SIGNAL47_API bool TriesAgain(bool bLit,bool bMoved);
  // After the handle has been tried: bolted, it never opens; unbolted, the leaf comes open a crack (the try was the warning).
  enum class EAfterTry : uint8 { Wait, Peek };

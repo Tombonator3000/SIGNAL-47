@@ -11,6 +11,7 @@
     "curve": {
       "weeks": [
         { "from_day": 1, "hint": 1.0, "observation": 0.7, "presence": 0.35, "danger": 0.0, "near": 1.0 },
+        { "from_day": 5, "hint": 1.0, "observation": 0.7, "presence": 0.5, "danger": 0.2, "near": 1.0 },
         { "from_day": 8, "hint": 1.0, "observation": 1.0, "presence": 0.8, "danger": 0.4, "near": 0.7 },
         { "from_day": 15, "hint": 1.0, "observation": 1.2, "presence": 1.2, "danger": 0.6, "near": 0.5 },
         { "from_day": 22, "hint": 1.05, "observation": 1.5, "presence": 1.6, "danger": 0.85, "near": 0.38, "danger_per_night": 2 }

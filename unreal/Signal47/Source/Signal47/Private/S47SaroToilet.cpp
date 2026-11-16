@@ -62,7 +62,7 @@ double S47SaroToilet::StopChance(bool bLit, bool bStill)
  return bLit ? .9 : bStill ? .3 : .55;
 }
 
-double S47SaroToilet::WaitSeconds(bool bLit, bool bStill) { return !bLit && bStill ? 3.5 : 7.; }
+double S47SaroToilet::WaitSeconds(bool bLit, bool bStill, int32 Night) { return Night >= FeetFrom ? (bLit ? WaitLongLit : WaitLongDark) : !bLit && bStill ? 3.5 : 7.; }
 
 bool S47SaroToilet::TriesAgain(bool bLit, bool bMoved) { return bLit || bMoved; }
 
@@ -115,6 +115,10 @@ namespace S47SaroToiletLocal
  using S47SaroToilet::CoverOf;
  using S47SaroToilet::StopChance;
  using S47SaroToilet::WaitSeconds;
+ using S47SaroToilet::FeetFrom; // LOOP-R4C
+ using S47SaroToilet::FeetLineK;
+ using S47SaroToilet::WaitLongDark;
+ using S47SaroToilet::WaitLongLit;
  using S47SaroToilet::TriesAgain;
  using S47SaroToilet::EAfterTry;
  using S47SaroToilet::AfterTry;
@@ -972,7 +976,9 @@ namespace S47SaroToiletLocal
    B->SetWorldLocationAndRotation(S47Three::ToUE(At), FRotator(0, 0, FMath::RadiansToDegrees(-Ang)));
   }
   // the light under the door: the corridor's, shut, less where feet stand in it
-  const double Corr = CorridorLit(M) && St.DoorK < .02 ? 1. : 0.;
+  double Corr = CorridorLit(M) && St.DoorK < .02 ? 1. : 0.;
+  // LOOP-R4C: from the fourth night, while it stands at the door, the line is there even with the corridor dark, and its feet in it
+  if (St.DoorK < .02 && VisitAtDoor(St) && Session(M) && FS47FreeformSession::NightOf(Session(M)->Clock()) >= FeetFrom) Corr = FMath::Max(Corr, FeetLineK);
   FVector2D Feet[2] = { FVector2D(1e9, 1e9), FVector2D(1e9, 1e9) };
   if (St.Stage != EVisit::None)
   {
@@ -1132,7 +1138,8 @@ namespace S47SaroToiletLocal
   }
   case EVisit::Wait:
    if (St.StillFor < .3 && bIn) St.bMovedInWait = true;
-   if (St.StageT >= WaitSeconds(bLit, St.StillFor > 1.)) // (still: a second without a step, as it listens)
+   // LOOP-R4C: from the fourth night it stands there much longer (WaitSeconds, FeetFrom)
+   if (St.StageT >= WaitSeconds(bLit, St.StillFor > 1., Session(M) ? FS47FreeformSession::NightOf(Session(M)->Clock()) : 0)) // (still: a second without a step, as it listens)
    {
     if (!St.bTriedTwice && TriesAgain(bLit, St.bMovedInWait)) { St.bTriedTwice = true; St.RattleN = 0; To(St, EVisit::Try); }
     else { BeginPath(St, { St.Pos, InsideExit, Outside }); To(St, EVisit::Leave); }
@@ -1511,6 +1518,9 @@ bool SelfTestImpl(TArray<FString>& Lines)
   TEXT("a visit stops at the door less often dark, least dark and still, but never never"));
  Check(WaitSeconds(false, true) < WaitSeconds(true, false) && TriesAgain(true, false) && TriesAgain(false, true) && !TriesAgain(false, false),
   TEXT("it waits less and does not try again at a dark, still room"));
+ Check(WaitSeconds(false, true, 4) == WaitLongDark && WaitSeconds(false, false, 4) == WaitLongDark && WaitSeconds(true, false, 6) == WaitLongLit && WaitSeconds(true, true, 3) == 7. && WaitSeconds(false, true, 3) == 3.5
+  && FootShade(5.7, StopAt.X, 5.7) > .5 && FeetLineK > .3,
+  TEXT("LOOP-R4C: from night four it stands 12 s at a dark door, 20 s at a lit one, its feet in the line under the door; before, as it was"));
  Check(AfterTry(true) == EAfterTry::Wait && AfterTry(false) == EAfterTry::Peek && TrySeconds >= 2.5 && PeekK < .2,
   TEXT("a bolted door is never opened; unbolted, the handle tried first (the warning, long enough to reach the bolt), then a crack only"));
  Check(SeenThroughCrack(true, 3.5, 6.6) && SeenThroughCrack(false, 2.8, 5.4) && !SeenThroughCrack(false, 3.45, 6.35) && !SeenThroughCrack(false, 4.1, 6.6),

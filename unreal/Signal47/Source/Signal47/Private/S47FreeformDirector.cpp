@@ -12,6 +12,9 @@
 #include "S47Taken.h"
 #include "S47FieldRadio.h"
 #include "S47FarmSite.h"
+#include "S47FarmScares.h"
+#include "S47FarmWorld.h"
+#include "S47FarmBuildings.h"
 #include "S47GreyErrand.h"
 #include "S47EventPlaces.h"
 #include "S47OpenLand.h"
@@ -469,7 +472,7 @@ void FS47FreeformDirector::Begin(const S47J::FObj& O)
   {
    const S47J::FObj* C=nullptr;if(!V.IsValid()||!V->TryGetObject(C)||!C)continue;
    FPhotoClaim P;P.Id=S47J::Str(*C,TEXT("id"));P.PhotoId=S47J::Str(*C,TEXT("photo"));P.Title=S47J::Str(*C,TEXT("title"));P.bPaid=S47J::Bool(*C,TEXT("paid"));
-   P.Quality=S47J::Num(*C,TEXT("quality"));P.Reward=PhotoReward(P.Id,P.Quality);
+   P.Quality=S47J::Num(*C,TEXT("quality"));P.Reward=PhotoReward(P.Id,P.Quality);P.bClose=S47J::Bool(*C,TEXT("close"));
    P.SourceId=S47J::Str(*C,TEXT("src")).Left(FS47FieldSources::MaxIdLen); // FIELD-SOURCES-20261114 trinn 1 (absent: none)
    P.Reward=ClaimReward(P); // trinn 3: at a source, flat
    // EVIDENCE-DOSSIER-20261113: a claim from before, titled by what it was ("grey visitor", "Nordic figure"): by what it looked like.
@@ -573,7 +576,7 @@ S47J::FObj FS47FreeformDirector::Save()const
  S47J::Set(O,TEXT("seen"),bSeen);S47J::Set(O,TEXT("photographed"),bPhoto);S47J::Set(O,TEXT("controlled"),bControlled);S47J::Set(O,TEXT("compared"),bCompared);S47J::Set(O,TEXT("anchor"),TArray<double>{Anchor.X,Anchor.Y,Anchor.Z});
  S47J::Set(O,TEXT("incidentSerial"),IncidentSerial);S47J::Set(O,TEXT("incidentId"),IncidentId);
  TArray<TSharedPtr<FJsonValue>> PaidPhotos;
- for(const auto& P:Claims){auto C=S47J::New();S47J::Set(C,TEXT("id"),P.Id);S47J::Set(C,TEXT("photo"),P.PhotoId);S47J::Set(C,TEXT("title"),P.Title);S47J::Set(C,TEXT("quality"),P.Quality);S47J::Set(C,TEXT("paid"),P.bPaid);if(!P.SourceId.IsEmpty())S47J::Set(C,TEXT("src"),P.SourceId);if(P.LocalNoisePlannedAt>=0&&!P.LocalNoiseOriginalId.IsEmpty()){S47J::Set(C,TEXT("localNoiseOriginal"),P.LocalNoiseOriginalId);S47J::Set(C,TEXT("localNoisePlannedAt"),P.LocalNoisePlannedAt);}if(P.ControlPlannedAt>=0&&!P.ControlOriginalId.IsEmpty()){S47J::Set(C,TEXT("controlOriginal"),P.ControlOriginalId);S47J::Set(C,TEXT("controlPlannedAt"),P.ControlPlannedAt);if(!P.ControlPhotoId.IsEmpty())S47J::Set(C,TEXT("controlPhoto"),P.ControlPhotoId);}PaidPhotos.Add(MakeShared<FJsonValueObject>(C));}
+ for(const auto& P:Claims){auto C=S47J::New();S47J::Set(C,TEXT("id"),P.Id);S47J::Set(C,TEXT("photo"),P.PhotoId);S47J::Set(C,TEXT("title"),P.Title);S47J::Set(C,TEXT("quality"),P.Quality);S47J::Set(C,TEXT("paid"),P.bPaid);if(!P.SourceId.IsEmpty())S47J::Set(C,TEXT("src"),P.SourceId);if(P.bClose)S47J::Set(C,TEXT("close"),true);if(P.LocalNoisePlannedAt>=0&&!P.LocalNoiseOriginalId.IsEmpty()){S47J::Set(C,TEXT("localNoiseOriginal"),P.LocalNoiseOriginalId);S47J::Set(C,TEXT("localNoisePlannedAt"),P.LocalNoisePlannedAt);}if(P.ControlPlannedAt>=0&&!P.ControlOriginalId.IsEmpty()){S47J::Set(C,TEXT("controlOriginal"),P.ControlOriginalId);S47J::Set(C,TEXT("controlPlannedAt"),P.ControlPlannedAt);if(!P.ControlPhotoId.IsEmpty())S47J::Set(C,TEXT("controlPhoto"),P.ControlPhotoId);}PaidPhotos.Add(MakeShared<FJsonValueObject>(C));}
  O->SetArrayField(TEXT("photoClaims"),PaidPhotos);
  if(!PhotoControlFocus.IsEmpty())S47J::Set(O,TEXT("photoControlFocus"),PhotoControlFocus);
  TArray<TSharedPtr<FJsonValue>> Observed;
@@ -961,6 +964,8 @@ void FS47FreeformDirector::Apply()
    const FString Tip=LightsTip((M->Freeform->Day()-1)/7,Caller,bMotel?FString(TEXT("the lot")):LightPlaceTitle(LightPlace));
    FS47FieldRadio::Report(M,Tip); // CB-WALKIE-20261108: the CB at hand, else Dale passes it on over the walkie
   }
+  // LOOP-R4C: lights over the land mean something: the barn is heard within ten minutes (StepBarn)
+  if(Event==TEXT("farm_lights")){BarnFrom=M->Freeform->Clock();UE_LOG(LogS47FreeformDirector,Display,TEXT("S47: farm lights: the barn will be heard within %.0f min"),BarnLatest/60.);}
   // Woken for this, or simply there: a figure out at the array makes itself known at least this much.
   if(Event==TEXT("observer"))
   {
@@ -1512,12 +1517,31 @@ void FS47FreeformDirector::StepMystery(double Dt)
  MysteryClue=Here;MysteryAge=0;PendingMysteryNight=0;Changed();
  NoticeMystery(Here,bFirst);
 }
+void FS47FreeformDirector::StepBarn()
+{
+ if(BarnFrom<0||!M||!M->Freeform)return;
+ const double Since=M->Freeform->Clock()-BarnFrom;
+ if(Since<0){BarnFrom=-1;return;}
+ const bool bHere=M->Web&&M->Web->Area()==TEXT("saro")&&M->Player&&S47FarmBuildings::Available()&&S47FarmBuildings::Sites().Num()>0;
+ const FVector Door=bHere?S47FarmWorld::RoadToArea(TEXT("saro"),FS47FarmScares::BarnDoor()):FVector::ZeroVector;
+ const double Dist=bHere?FVector::Dist2D(FVector(Door.X,Door.Z,0),FVector(M->Player->Pos.X,M->Player->Pos.Z,0)):-1;
+ if(!BarnSoundNow(Since,Dist))return;
+ BarnFrom=-1;
+ if(!bHere||!M->Audio){UE_LOG(LogS47FreeformDirector,Display,TEXT("S47: farm lights: no barn near enough to be heard from here"));return;}
+ // From the barn itself, or from its way when the player is further than earshot: a heavy knock inside, the door's tin, the stock.
+ FVector At=Door+FVector(0,1.2,0);
+ if(Dist>BarnEarshotM){const FVector Me=M->Player->Pos;const FVector Way=FVector(Door.X-Me.X,0,Door.Z-Me.Z).GetSafeNormal();At=Me+Way*BarnFarM+FVector(0,1.2,0);}
+ FS47Sound A;A.At=At;A.Gain=.95f;A.Lp=700;M->Audio->Sfx(TEXT("thudSoft"),A);
+ FS47Sound B;B.At=At;B.Gain=.8f;B.Lp=2200;B.When=.7f;M->Audio->Sfx(TEXT("doorMetal"),B);
+ FS47Sound C;C.At=At;C.Gain=.7f;C.Lp=520;C.When=1.6f;C.Rate=.8f;M->Audio->Sfx(TEXT("thudSoft"),C);
+ UE_LOG(LogS47FreeformDirector,Display,TEXT("S47: farm lights: the barn, %.0f s after them, %.0f m off"),Since,Dist);
+}
 void FS47FreeformDirector::Step(double Dt)
 {
  if(!bEnabled&&bTestKeepGroup&&M&&M->Freeform&&M->Freeform->Active()&&FMath::IsFinite(Dt)&&Dt>0){Effects->Build(this);StepGroup(Dt);return;}
  if(!bEnabled||!M||!M->Freeform||!M->Freeform->Active()||!FMath::IsFinite(Dt)||Dt<=0)return;
  Effects->Build(this);StepGroup(Dt);if(M->Freeform->Held())return;
- Dt=FMath::Min(Dt,.25);ActiveTime+=Dt*TestScale;StepReactive(Dt);StepOwed();
+ Dt=FMath::Min(Dt,.25);ActiveTime+=Dt*TestScale;StepReactive(Dt);StepOwed();StepBarn();
  if(Missions)Missions->Step(Dt); // MISSION-ALDERETE-20261115: planned scenes, on this event place
  if(M->SkyVisitors)M->SkyVisitors->Step(Dt);
  const int32 Day=M->Freeform->Day();
@@ -2226,18 +2250,22 @@ void FS47FreeformDirector::Photo(const FS47AlbumShot& Shot)
  }
 
  TaggedShot.Empty();LastPhotoAt=ActiveTime;
+ double ShotDist=-1;
  if(TaggedIncident==IncidentId&&!Event.IsEmpty())
  {
   bSeen=bPhoto=true;PhotoId=Shot.Id;if(Event==TEXT("dusk_orb"))DuskOrb.Photographed(M&&M->Freeform?M->Freeform->Clock():-1.);FVector ObservedAt=Anchor;
   if(Event==TEXT("observer")&&M&&M->Night&&M->Night->Glimpses)
    for(const auto& I:M->Night->Glimpses->Individuals())if(I.bRendered){ObservedAt=I.Eye;break;}
   ObserveVisitor(ObservedAt);
+  ShotDist=Shot.Pose.IsSet()?FVector::Dist(Shot.Pose->Eye,ObservedAt):-1.; // LOOP-R4C: for CloseShot
  }
  auto* Existing=Claims.FindByPredicate([&](const FPhotoClaim& C){return C.Id==TaggedIncident;});
  if(!Existing){FPhotoClaim C;C.Id=TaggedIncident;C.PhotoId=Shot.Id;C.Title=TaggedTitle;C.Quality=TaggedQuality;C.Reward=PhotoReward(C.Id,C.Quality);
   if(M&&M->Freeform){C.SourceId=M->Freeform->SourceHere();M->Freeform->SourceLink(C.SourceId,TEXT("photo"),C.Id);} // FIELD-SOURCES-20261114 trinn 1: taken at tonight's source
   C.Reward=ClaimReward(C); // trinn 3: at a source, distance gives no bonus
   Claims.Add(C);Existing=&Claims.Last();}
+ // LOOP-R4C: close work by the frame itself (CloseShot): good enough, or the flash from near
+ if(!Existing->bPaid&&CloseShot(TaggedQuality,Shot.bFlash,ShotDist))Existing->bClose=true;
  else if(!Existing->bPaid)
  {
   // review (trinn 3): a print already out of the camera is never swapped for this one still on the roll; a fogged one gives way
@@ -2270,7 +2298,7 @@ bool FS47FreeformDirector::RegisterPhotoClaim(const FString& Id)
  // M7 (Tom, 9 November): the documentation credit is field-work money: inside the week's cap (FS47FreeformSession::EarnSide)
  // Trinn 3: at a field source, once a source for photographs (EarnFieldFor), at the group's flat rate
  FS47FreeformSession::EFieldPay Why=FS47FreeformSession::EFieldPay::Paid;
- C->Reward=ClaimReward(*C);C->bPaid=true;const int32 Credit=M->Freeform->EarnFieldFor(C->Reward+(M->Freeform->HasKit(TEXT("film"))?5:0)+(Shot->bFlash&&FigureClaim(C->Id)?S47CameraKit::FlashFigurePay:0),TEXT("photo credit"),C->SourceId,TEXT("photo"),&Why,Shot->Clock,FigureClaim(C->Id)); // ECON-R3: close work by the frame's clock or the being in it
+ C->Reward=ClaimReward(*C);C->bPaid=true;const int32 Credit=M->Freeform->EarnFieldFor(C->Reward+(M->Freeform->HasKit(TEXT("film"))?5:0)+(Shot->bFlash&&FigureClaim(C->Id)?S47CameraKit::FlashFigurePay:0),TEXT("photo credit"),C->SourceId,TEXT("photo"),&Why,Shot->Clock,FigureClaim(C->Id)||C->bClose); // ECON-R3: close work by the frame's clock or the being in it (LOOP-R4C: or the frame, CloseShot)
  const bool bBefore=Why==FS47FreeformSession::EFieldPay::Before; // review (trinn 3): paid before for this place and night, not the cap
  FS47Witness::PayPhoto(M,*Shot); // N1110 PHOTO-03: a statement of the same place, backed by this photograph, pays a small bonus once
  M->Freeform->RecordEvidence(TEXT("photo-registration.")+C->Id,FString::Printf(TEXT("OPS FIELD PHOTOGRAPH RECEIPT\nIncident: %s\nRetained original: %s\nField allowance: $%d%s.\nThe subject is in frame and visible. %s"),*C->Title,*C->PhotoId,Credit,
@@ -2483,6 +2511,23 @@ FString FS47FreeformDirector::Status()const
 bool FS47FreeformDirector::SelfTest(TArray<FString>& Lines)
 {
  bool Ok=true;auto Check=[&](bool B,const TCHAR* S){Ok&=B;Lines.Add(FString(B?TEXT("PASS "):TEXT("FAIL "))+TEXT("freeform director: ")+S);};
+ // LOOP-R4C: close work is reachable by the frame itself (quality .25, or the flash from 15 m), also away from a field source
+ {
+  bool bClose=CloseShot(.25,false,-1)&&CloseShot(.6,false,80)&&CloseShot(.05,true,14.9)&&!CloseShot(.24,false,5)&&!CloseShot(.1,true,16)&&!CloseShot(.1,true,-1)&&!CloseShot(.1,false,3);
+  FS47FreeformSession S(nullptr);S.Begin(nullptr);S.TestLiveRules();const int32 Before=S.Budget();
+  S.EarnFieldFor(20,TEXT("photo credit"),FString(),TEXT("photo"),nullptr,-1,true);
+  const int32 Near=S.Budget()-Before;
+  S.EarnFieldFor(20,TEXT("photo credit"),FString(),TEXT("photo"),nullptr,-1,false);
+  const int32 Plain=S.Budget()-Before-Near;
+  bClose&=S.SourcesLive()&&Near==Plain+FS47FreeformSession::CloseWorkPay;
+  Check(bClose,TEXT("LOOP-R4C: close work comes with a frame of quality .25 or a flash frame from 15 m, and is paid away from a field source too"));
+ }
+ // LOOP-R4C: lights over the land are followed by the barn within ten minutes: from two minutes when near it, at ten wherever
+ {
+  bool bBarn=!BarnSoundNow(60,10)&&BarnSoundNow(120,10)&&BarnSoundNow(300,BarnEarshotM)&&!BarnSoundNow(300,BarnEarshotM+1)&&!BarnSoundNow(599,-1)&&BarnSoundNow(600,-1)&&BarnSoundNow(600,5000)&&BarnLatest<=600.;
+  for(double T=0;T<=600.;T+=1.)if(T>=BarnLatest&&!BarnSoundNow(T,1e6))bBarn=false;
+  Check(bBarn,TEXT("LOOP-R4C: the barn is heard 2 to 10 game minutes after the lights: at once within 300 m, and at ten minutes wherever the player is"));
+ }
  {
   constexpr int32 W=100,H=100;const FBox2D Region(FVector2D(.4,.4),FVector2D(.6,.6));
   TArray<FColor> P;P.Init(FColor(3,3,3),W*H);

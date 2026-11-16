@@ -30,6 +30,10 @@ namespace S47InvasionVoice
  // level, and not from nearer than FreeformNearM (a voice out in the dark, never in your ear), with the same distance and air.
  inline constexpr double FreeformGap=25., FreeformChance=.5, FreeformScale=.6, FreeformNearM=6.;
  inline bool FreeformMay(double Now, double LastSaid, double Dist, double Roll) { return Now-LastSaid>=FreeformGap&&Dist>=FreeformNearM&&Dist<VoiceReach&&Roll<FreeformChance; }
+ // LOOP-R4C (the horror critic): the first voice of a game is never in front of you: FirstFromM or more off, and out of sight (Look,
+ // how squarely the player faces it, 0 away .. 1 straight at it, under FirstLookMax: behind or well off to the side).
+ inline constexpr double FirstFromM=15., FirstLookMax=.2;
+ inline bool FreeformFirstMay(double Dist, double Look) { return Dist>=FirstFromM&&Look<FirstLookMax; }
 }
 
 class SIGNAL47_API FS47InvasionVoices

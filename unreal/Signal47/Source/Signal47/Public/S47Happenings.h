@@ -159,6 +159,10 @@ public:
  static const TCHAR* UneaseTitle(int32 I);
  // F10: this one now, as far as where the player stands allows. Why: what stopped it.
  bool DevUnease(int32 I,FString& Why);
+ // LOOP-R4C: the take's echo the next night (FS47Aftermath::StepEcho): the first piece of unease that can happen where the player is,
+ // tonight's order first, past the night's rules (as F10's), never the two strong ones nor those that wait for a moment. Why: what stopped it.
+ bool EchoUnease(FString& Why);
+ static bool EchoMayUse(int32 I){return I!=2&&I!=19&&I!=11&&I!=12&&I!=14;}
  bool UneaseLive() const{return Uneasy.I>=0;}
  int32 UneaseDoneTonight() const{return UneaseDone.Num();}
  // UNEASE-20261114 (URO.md's rules, pure): «høyst to til tre uroting per natt»: three at most, two on a calm night (its quiet is the
@@ -279,6 +283,17 @@ public:
  double LastFalseAlarmAt() const;
  // A sleeper on this night is woken for it (FS47FreeformDirector::DrawForNight).
  bool BigWakes(int32 Night) const;
+ // LOOP-R4C (the horror critic, 16 November: the big night came cold): its night leads up to it. The dogs go quiet 1.1 h before,
+ // Dale stops answering the walkie 0.75 h before, the animals run past 0.55 h before (PlanTonight, FS47Predecessor::AnswerWalkie).
+ static constexpr double BigDogsLead=1.1,BigDaleLead=.75,BigAnimalsLead=.55;
+ // Tonight is its night, it has not come yet, and its hour is less than BigDaleLead away (or past and it waits to start).
+ bool DaleHushedForBig() const;
+ static bool DaleHushAt(double HourOfNight,double BigHour){return HourOfNight>=BigHour-BigDaleLead&&HourOfNight<29.;}
+ static void BigLead(TMap<FString,double>& Plan,double BigHour){Plan.Add(TEXT("dogs_hush"),BigHour-BigDogsLead);Plan.Add(TEXT("animals_flee"),BigHour-BigAnimalsLead);}
+ // Game minutes to what comes tonight: the danger's slot (DangerAt) or the big night, the nearer; -1 when neither is still ahead.
+ double MinutesToComing() const;
+ // Something on the ground of these now (an event, the big night among them).
+ bool EventOn() const{return !Now.Id.IsEmpty();}
  // PT-FEEDER-20261109 (d37): the big night's night is its own from dusk to morning, before it comes and after: no lights reported or
  // seen elsewhere (FS47FreeformDirector::LightsMayCome), no bearing slip (FS47Places), nothing more to marks already standing.
  bool BigOwns(int32 Night) const;

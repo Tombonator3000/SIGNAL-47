@@ -162,7 +162,7 @@ public:
  FVector LightPlacePoint(const FString& Place) const;
  FString LightPlaceTitle(const FString& Place) const;
  // FIELD-SOURCES-20261114 trinn 1: SourceId, the field source of the place and night the claim was first made at (FS47FreeformSession::SourceHere); saved as "src", optional.
- struct FPhotoClaim { FString Id,PhotoId,Title,ControlOriginalId,ControlPhotoId,LocalNoiseOriginalId; double ControlPlannedAt=-1,LocalNoisePlannedAt=-1; int32 Reward=20; double Quality=0; bool bPaid=false; FString SourceId; };
+ struct FPhotoClaim { FString Id,PhotoId,Title,ControlOriginalId,ControlPhotoId,LocalNoiseOriginalId; double ControlPlannedAt=-1,LocalNoisePlannedAt=-1; int32 Reward=20; double Quality=0; bool bPaid=false; FString SourceId; bool bClose=false; /* LOOP-R4C: close work (CloseShot), saved as "close" */ };
  // D48-20261110 (Tom: every photo of aliens, events and strange things pays, if it is good enough). A strange subject outside the
  // Director's own incidents (a visitor's body, a figure on the road, the lights in the high sky, a landing's ring, a dead cow, ...)
  // makes a claim named "strange.<group>.n<night>": one a group a night, the best frame stands, paid once at OPS through the same
@@ -173,6 +173,16 @@ public:
  static int32 StrangeBase(const FString& Group);
  static bool FigureClaim(const FString& ClaimId); // LOOP-R2A-20261116: a flash-lit figure pays S47CameraKit::FlashFigurePay more
  static int32 PhotoReward(const FString& ClaimId,double Quality);
+ // LOOP-R4C (round 3's +$10 close work could only come at a field source or with a figure in the frame): a frame of quality .25 or
+ // better, or a flash frame from CloseFlashM or nearer, is close work too (FS47FreeformSession::EarnFieldFor, its bNearBeing).
+ static constexpr double CloseQuality=.25,CloseFlashM=15.;
+ static bool CloseShot(double Quality,bool bFlash,double DistM){return (FMath::IsFinite(Quality)&&Quality>=CloseQuality)||(bFlash&&DistM>=0&&DistM<=CloseFlashM);}
+ // LOOP-R4C (the horror critic): lights over the land (farm_lights) are followed by a sound from the Alderete barn, sure to come within
+ // BarnLatest game seconds: from BarnSoonest, at once when the player is within BarnEarshotM of it; at BarnLatest wherever they are
+ // (from the barn's way, BarnFarM off, when they are further).
+ static constexpr double BarnSoonest=120.,BarnLatest=600.,BarnEarshotM=300.,BarnFarM=120.;
+ static bool BarnSoundNow(double Since,double DistM){return Since>=BarnSoonest&&(Since>=BarnLatest||(DistM>=0&&DistM<=BarnEarshotM));}
+ double BarnPending() const{return BarnFrom;}
  // FIELD-SOURCES-20261114 trinn 3: what a claim pays: at a field source (SourceId) its group's base, distance giving no bonus; else PhotoReward.
  static int32 ClaimReward(const FPhotoClaim& Claim);
  // Review (trinn 3): a print is secured when it is out of the camera (in the tank or further, or an instant print) and not fogged.
@@ -262,6 +272,8 @@ private:
  // A fault lives in the equipment, not in Event. Its finding is written when the equipment says it is mended.
  bool bOwedArray=false,bOwedFeeder=false;
  void StepOwed();
+ void StepBarn(); // LOOP-R4C
+ double BarnFrom=-1; // LOOP-R4C: the clock farm_lights began, until the barn has been heard (not saved: a reload lets it go)
  FString Event,PhotoId,Scene,IncidentId,TaggedShot,LightPlace,NextLightPlace;
  // The event's place from the list, saved; and the one F10 asked for next, not saved.
  FString PlaceId,NextPlace;
