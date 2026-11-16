@@ -130,6 +130,7 @@
 #include "SS47Settings.h"
 #include "SS47Widgets.h"
 #include "Sound/SoundBase.h"
+#include "S47StrikeField.h"
 
 DEFINE_LOG_CATEGORY_STATIC(LogS47Flow, Log, All);
 
@@ -2785,6 +2786,7 @@ FS47MapView US47Flow::MapView() const
 	FS47MapView V;
 	V.At = MapAt();
 	if (M->IsFreeform() && M->Freeform && M->Freeform->Places) M->Freeform->Places->FillMap(V);
+	if (M->IsFreeform() && M->Freeform && M->Freeform->StrikeField) M->Freeform->StrikeField->FillMap(V); // STRIKE-FIELD-20261116: Tafoya Flat
 	if (M->IsFreeform() && M->Freeform && M->Freeform->Predecessor) M->Freeform->Predecessor->FillMap(V);
 	if (M->IsFreeform() && M->Freeform && M->Freeform->Happenings) M->Freeform->Happenings->FillMap(V);
 	if (M->IsFreeform() && M->Freeform && M->Freeform->TownUse) M->Freeform->TownUse->FillMap(V); // the saucer map's sites, lures set out
