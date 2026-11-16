@@ -120,6 +120,9 @@ struct FS47AlbumDeps
 	TFunction<void(const FS47AlbumShot&, bool, int32)> Done;
 	/** Attach only features actually framed at exposure time, before persistent storage. */
 	TFunction<void(FS47AlbumShot&)> Tag;
+	/** CAMERA-UPGRADES-20261116: the flash is in hand here (Freeform); and it went off at a free frame (S47CameraKit::Fired). */
+	TFunction<bool()> Flash;
+	TFunction<void()> Fired;
 	/** Keep each exposure's negative at twice the print's size, for the darkroom's enlarger (Freeform). */
 	TFunction<bool()> Negative;
 	/** A free frame taken here and now may keep the face (main.ts: chapter four, out of doors, on foot). */

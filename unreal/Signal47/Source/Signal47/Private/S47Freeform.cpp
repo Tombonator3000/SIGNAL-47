@@ -400,6 +400,8 @@ void FS47FreeformSession::Begin(const S47J::FObj& Saved,bool bLethal,bool bOneNi
  if(!Deputy)Deputy=MakeShared<FS47DeputyRound>(M);Deputy->Begin(S47J::Obj(Saved,TEXT("deputy")));
  if(!Gear)Gear=MakeShared<FS47LeftGear>(M);Gear->Begin(S47J::Obj(Saved,TEXT("gear")));
  Kit.Reset();for(const FString& Have:S47J::Strs(Saved,TEXT("kit")))if(FS47Openings::Def(Have))Kit.Add(Have);
+ bFlashArmed=S47J::Bool(Saved,TEXT("camFlash"))&&Kit.Contains(TEXT("flash")); // CAMERA-UPGRADES-20261116: optional, absent = off
+ if(M&&M->FieldCamera)M->FieldCamera->bFlashOn=bFlashArmed;
  BrokenTubes=TubesFrom(S47J::Nums(Saved,TEXT("brokenTubes"))); // N1110: optional, absent = none
  WornTubes=TubesFrom(S47J::Nums(Saved,TEXT("wornTubes")));WornTubes=WornTubes.Intersect(BrokenTubes); // PLAY-31-34 (14 Nov): optional, absent = none
  TubeWornDay=WornTubes.IsEmpty()?0:FMath::Clamp(S47J::Int(Saved,TEXT("tubeWornDay")),0,1000000);TubeRemarkDay=FMath::Clamp(S47J::Int(Saved,TEXT("tubeRemarkDay")),0,1000000);
@@ -2407,13 +2409,13 @@ void FS47FreeformSession::OpenOperations()
  {
   // What is on offer, what it costs and what it waits for. Everything the station can get hold of stands here, in its band.
   struct FOffer{const FS47KitOffer* Def;int32 Price;FString Waits;};
-  TArray<FOffer> CanBuy,Coming,InHand,Posted;
+  TArray<FOffer> CanBuy,Coming,InHand,Posted,Town;
   // TOWN-SHOPS-20261114: OPS issues the station's parts; the operator's own field gear is on the catalog (FS47Openings::ByMail)
   const bool bPost=Mail&&Mail->Live();
   for(const auto& Offer:FS47Openings::Defs())
   {
    const FOffer Entry{&Offer,KitPrice(Offer.Id),KitWaits(Offer.Id)};
-   (HasKit(Offer.Id)?InHand:bPost&&FS47Openings::ByMail(Offer.Id)?Posted:Entry.Waits.IsEmpty()?CanBuy:Coming).Add(Entry);
+   (HasKit(Offer.Id)?InHand:FS47Openings::InTown(Offer.Id)?Town:bPost&&FS47Openings::ByMail(Offer.Id)?Posted:Entry.Waits.IsEmpty()?CanBuy:Coming).Add(Entry);
   }
   CanBuy.StableSort([this](const FOffer& A,const FOffer& B){const bool CA=Cash>=A.Price,CB=Cash>=B.Price;return CA!=CB?CA:A.Price<B.Price;});
   Coming.StableSort([](const FOffer& A,const FOffer& B){const int32 DA=FS47Openings::FirstDay(A.Def->Id),DB=FS47Openings::FirstDay(B.Def->Id);return DA!=DB?DA<DB:A.Price<B.Price;});
@@ -2442,6 +2444,11 @@ void FS47FreeformSession::OpenOperations()
   {
    Offers->AddSlot()[T::Text(TEXT("BY MAIL / WESTERN SURPLUS CATALOG, NOT FROM OPS"),1)];
    for(const FOffer& O:Posted)Offers->AddSlot()[T::Small(FString::Printf(TEXT("%s / %s"),*Tagged(O),O.Waits.IsEmpty()?TEXT("ON THE CATALOG NOW, SPECIAL ORDER"):*(TEXT("ON THE CATALOG WHEN IT HAS ")+O.Waits.ToUpper())))];
+  }
+  if(!Town.IsEmpty()) // CAMERA-UPGRADES-20261116
+  {
+   Offers->AddSlot()[T::Text(TEXT("IN CALICHE / THE GAS STATION'S FILM COUNTER, NOT FROM OPS"),1)];
+   for(const FOffer& O:Town)Offers->AddSlot()[T::Small(FString::Printf(TEXT("%s / $%d"),*Tagged(O),O.Price))];
   }
   if(!InHand.IsEmpty())
   {
@@ -4321,6 +4328,8 @@ FString FS47FreeformSession::KitWaits(const FString& Id)const
   :Id==TEXT("truck_engine")?(DayNumber>=FS47Openings::FirstDay(Id)&&NightRecordKinds()>=2)
   :Id==TEXT("field_recorder")?(DayNumber>=FS47Openings::FirstDay(Id)&&Tape&&Tape->Takes().ContainsByPredicate([](const FS47Tape::FTake& T){return T.bOutdoors;}))
   :Id==TEXT("night_camera")?(DayNumber>=FS47Openings::FirstDay(Id)&&HasKit(TEXT("film")))
+  // CAMERA-UPGRADES-20261116: the camera's long lens and flash wait for nothing but the money (and the post, or the trip to town)
+  :FS47Openings::CameraKit(Id)?true
   :Id==TEXT("rdf")?(DayNumber>=FS47Openings::FirstDay(Id)&&(NightRecordKinds()>=3||[this]{for(const auto& Kept:Findings)if(Kept.Key.StartsWith(TEXT("minute_yes_")))return true;return false;}())):false;
  return bOpen?FString():FString(O->Waits);
 }
@@ -4369,12 +4378,24 @@ bool FS47FreeformSession::BuyKit(const FString& Id)
  const auto* O=FS47Openings::Def(Id);if(!O||Kit.Contains(Id)||!KitWaits(Id).IsEmpty())return false;
  // TOWN-SHOPS-20261114: personal field gear is a special order from the catalog where there is post (FS47Openings::ByMail)
  if(FS47Openings::ByMail(Id)&&Mail&&Mail->Live()){Feedback=FString::Printf(TEXT("%s: OPS no longer issues personal field gear. Order it from the Western Surplus catalog at the mailbox."),O->Title);Changed(Feedback);return false;}
+ // CAMERA-UPGRADES-20261116: what Caliche's counters sell is not on the stores list
+ if(FS47Openings::InTown(Id)){Feedback=FString::Printf(TEXT("%s: not a station issue. The film counter at the Caliche gas station sells it."),O->Title);Changed(Feedback);return false;}
  const int32 Price=KitPrice(Id);
  if(Cash<Price){Feedback=FString::Printf(TEXT("%s costs $%d. The budget has $%d."),O->Title,Price,Cash);Changed(Feedback);return false;}
  Cash-=Price;Kit.Add(Id);
  if(Id==TEXT("film")&&M&&M->Night&&M->Night->Album)M->Night->Album->AddFilm();
  Feedback=FString::Printf(TEXT("%s: delivered and signed for, $%d. %s"),O->Title,Price,O->What);
  UE_LOG(LogTemp,Display,TEXT("S47: opening bought: %s for $%d, cash %d"),*Id,Price,Cash);
+ Changed(Feedback);return true;
+}
+bool FS47FreeformSession::BuyKitAtCounter(const FString& Id)
+{
+ const auto* O=FS47Openings::Def(Id);if(!O||!FS47Openings::InTown(Id)||Kit.Contains(Id))return false;
+ const int32 Price=KitPrice(Id);
+ if(Cash<Price){Feedback=FString::Printf(TEXT("%s costs $%d. The budget has $%d."),O->Title,Price,Cash);Changed(Feedback);return false;}
+ Cash-=Price;Kit.Add(Id);
+ Feedback=FString::Printf(TEXT("%s: paid over the counter, $%d. %s"),O->Title,Price,O->What);
+ UE_LOG(LogTemp,Display,TEXT("S47: counter kit bought: %s for $%d, cash %d"),*Id,Price,Cash);
  Changed(Feedback);return true;
 }
 int32 FS47FreeformSession::MotelPrice()const{return Mail?Mail->MotelPrice(MotelRoom):MotelRoom;}
@@ -5837,6 +5858,7 @@ S47J::FObj FS47FreeformSession::Save()const
  if(Fatigue)S47J::Set(O,TEXT("fatigue"),S47J::FObj(Fatigue->Save()));
  if(Handling)Handling->SaveInto(O); // VISIBLE-GEAR-20261114: optional "mugAt", "mugPoured", "ashtray"
  if(!BrokenTubes.IsEmpty())S47J::Set(O,TEXT("brokenTubes"),TubesToSave(BrokenTubes)); // N1110: optional, absent = none
+ if(bFlashArmed)S47J::Set(O,TEXT("camFlash"),true); // CAMERA-UPGRADES-20261116: optional, absent = off
  if(!WornTubes.IsEmpty()){S47J::Set(O,TEXT("wornTubes"),TubesToSave(WornTubes));S47J::Set(O,TEXT("tubeWornDay"),TubeWornDay);} // PLAY-31-34 (14 Nov): optional
  if(TubeRemarkDay>0)S47J::Set(O,TEXT("tubeRemarkDay"),TubeRemarkDay);
  if(!DiscoveredSaid.IsEmpty()){TArray<FString> Said=DiscoveredSaid.Array();Said.Sort();S47J::Set(O,TEXT("discovered"),Said);} // DISCOVER-20261114: optional

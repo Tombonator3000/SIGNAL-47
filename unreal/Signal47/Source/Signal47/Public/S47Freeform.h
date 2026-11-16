@@ -641,6 +641,11 @@ public:
  bool BuyKit(const FString& Id);
  // Gear that came by post, already paid for (FS47Mail): the station has it now. False: no such gear, or it has it already.
  bool ReceiveKit(const FString& Id);
+ // CAMERA-UPGRADES-20261116: kit sold over a counter in Caliche (FS47Openings::InTown: the flash at the film counter), paid for and
+ // in hand at once. False: not such kit, already in hand, or not the money (Feedback says).
+ bool BuyKitAtCounter(const FString& Id);
+ // The flash armed on the camera (S47CameraKit::ToggleFlash); saved as the optional "camFlash" (an older save: off).
+ bool bFlashArmed=false;
  void TestGiveKit(const FString& Id){Kit.Add(Id);}
  void TestTakeKit(const FString& Id){Kit.Remove(Id);}
  // Sleeping away from the station. At a motel nothing wakes you; on a cot out on the land whatever comes by does.
