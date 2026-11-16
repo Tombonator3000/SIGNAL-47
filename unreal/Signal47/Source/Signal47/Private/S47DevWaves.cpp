@@ -3101,6 +3101,13 @@ bool FS47DevWaves::SelfTest(TArray<FString>& Lines)
  bOk&=FS47InvasionTaken::SelfTest(Lines);
  bOk&=FS47InvasionExtras::SelfTest(Lines);
  bOk&=FS47InvasionVoices::SelfTest(Lines);
+ // MENU-CLICK-20261116 (Tom: mouse clicks dead on the title): the shooter's HUD lies over the whole viewport and must never take
+ // the pointer; only a hit-test-invisible overlay lets the clicks through to the menus under it
+ if(FSlateApplication::IsInitialized())
+ {
+  const TSharedRef<S47DevWavesLocal::SS47DevWavesHud> H=SNew(S47DevWavesLocal::SS47DevWavesHud).Source(MakeShared<FS47DevWaveHud>());
+  Check(!H->GetVisibility().IsHitTestVisible(),TEXT("the shooter's HUD over the viewport takes no clicks (HitTestInvisible)"));
+ }
  {
   // INVASION-20261116: the kinds, the guns, the arenas, the look
   bool bNordic=false,bCosmic=false,bThree=false,bEarly=true;

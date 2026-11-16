@@ -1030,6 +1030,12 @@ bool FS47InvasionExtras::SelfTest(TArray<FString>& Lines)
  using namespace S47InvasionExtras;
  bool bOk = S47InvasionArenas::SelfTest(Lines);
  const auto Check = [&](bool bGood, const FString& What) { Lines.Add(FString::Printf(TEXT("%s invasionExtras: %s"), bGood ? TEXT("ok") : TEXT("FAIL"), *What)); bOk &= bGood; };
+ // MENU-CLICK-20261116: its HUD covers the viewport; it must let every click through to what is under it
+ if (FSlateApplication::IsInitialized())
+ {
+  const TSharedRef<S47InvasionExtrasLocal::SS47InvasionExtrasHud> H = SNew(S47InvasionExtrasLocal::SS47InvasionExtrasHud).Source(MakeShared<FS47InvasionExtrasHud>());
+  Check(!H->GetVisibility().IsHitTestVisible(), TEXT("the extras' HUD over the viewport takes no clicks (HitTestInvisible)"));
+ }
  // the boss wave: every fifth, the craft down over some seconds and up again once the wave is down, part of the wave under the beam
  {
   const FBossPlan P = BossPlan(5), No = BossPlan(4);

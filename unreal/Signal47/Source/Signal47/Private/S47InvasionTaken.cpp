@@ -12,6 +12,7 @@
 #include "S47Web.h"
 #include "S47WebAudio.h"
 #include "SS47AwayOverlay.h"
+#include "Framework/Application/SlateApplication.h"
 #include "Styling/CoreStyle.h"
 #include "Widgets/SLeafWidget.h"
 #include "Widgets/SOverlay.h"
@@ -294,6 +295,13 @@ bool FS47InvasionTaken::SelfTest(TArray<FString>& Lines)
 {
  bool bOk = true;
  const auto Check = [&](bool bGood, const FString& What) { Lines.Add(FString::Printf(TEXT("%s invasionTaken: %s"), bGood ? TEXT("ok") : TEXT("FAIL"), *What)); bOk &= bGood; };
+ // MENU-CLICK-20261116: the taken screen and its white light lie over the viewport (over the HUD, later under it); no clicks
+ if (FSlateApplication::IsInitialized())
+ {
+  const TSharedRef<SS47InvasionTakenScreen> Tp = SNew(SS47InvasionTakenScreen);
+  const TSharedRef<SS47AwayOverlay> Lt = SNew(SS47AwayOverlay);
+  Check(!Tp->GetVisibility().IsHitTestVisible() && !Lt->GetVisibility().IsHitTestVisible(), TEXT("the taken screen and its light take no clicks (HitTestInvisible)"));
+ }
  const FPlan A = PlanAt(0), Mid = PlanAt(3.5), Last = PlanAt(Seconds), Before = PlanAt(Seconds - .05);
  Check(Seconds >= 5. && Seconds <= 7. && FallEnd < LiftEnd && WhiteFrom < WhiteFull && WhiteFull <= Seconds,
   FString::Printf(TEXT("the sequence runs %.1f s (5 to 7): the fall, the lift, the white, then the card"), Seconds));
