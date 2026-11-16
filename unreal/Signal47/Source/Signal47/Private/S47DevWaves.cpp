@@ -1657,6 +1657,14 @@ void FS47DevWaves::StepBody(FS47DevWaveBody& B,double Dt)
   }
  }
  else{B.Way.Reset();B.WayFrom=B.WayTo=-2;B.WayStep=0;}
+ // INVASION-SARO-POWER-20261116: at the SARO yard a quarter of the wave makes for SARO's own generator while the station has power
+ // (it stands there to sabotage it: FS47InvasionExtras counts it), not for the player
+ if(FVector2D GoalAt;!B.bRoute&&!bWatching&&Extras&&Extras->Goal(B.Brain.Serial,GoalAt))
+ {
+  const FVector2D To2=GoalAt-Me;
+  Head=FMath::Atan2(To2.Y,To2.X);
+  WantPace=To2.Size()>S47InvasionExtras::GenReachM*.6?FMath::Max(I.Pace,.7):0.;
+ }
  B.SideLeft=FMath::Max(0.,B.SideLeft-Dt);
  if(bFight&&B.Stagger<=0&&WantPace>0)
  {

@@ -924,6 +924,9 @@ public:
  void AddItem(const FString& Id,int32 Count);
  bool Consume(const FString& Id);
  void SetPowerFault(bool bFault);
+ // INVASION-SARO-POWER-20261116: the fault set or given back without the toast and the autosave (INVASION saves nothing); the county's
+ // restore time with it, so a lockout left by a passage is put back as it was.
+ void SetPowerFaultQuietly(bool bFault,double SkyUntil=0){bPowerFault=bFault;SkyFaultUntil=SkyUntil;}
  bool PowerFault() const { return bPowerFault; }
  // FIX-20261110 (Tom, point 2): what passes over SARO takes the mains with it. Sag seconds of dips and torn screens first (time to
  // get to the standby generator), then the mains are out for Out seconds. A running generator carries the station through it, and

@@ -94,6 +94,18 @@ public:
  // FIX-20261110: the transfer switch throws for mains the sky took as it does for a feeder fault. 1 caught, 0 dry, -1 no switch or already running.
  int32 SkyTransfer();
  void TestGeneratorFuel(){GeneratorSeconds=FMath::Max(GeneratorSeconds,3600.);}
+ // INVASION-SARO-POWER-20261116 (Tom: «SARO-generatoren og lysene som er på SARO til vanlig»): a round of INVASION at the SARO yard
+ // fights over this station's own power. The supply as it stands is taken first (InvasionTake) and given back exactly when the round
+ // ends (InvasionGive: INVASION saves nothing). InvasionCut is the sabotage: the generator stops (heard, as its own stop) and the
+ // mains fault, with no transfer switch throwing (the fault is tracked as already seen). InvasionStart is the generator's own Use
+ // (GeneratorUse), with the tank topped up first so no stock can is spent. The lights, the hum and the screens follow through the
+ // session's own power (FS47FreeformSession::Step, ApplyFeederPower), as in an ordinary night.
+ struct FInvasionPower { bool bGenerator=false,bTracked=false; double GeneratorSeconds=0,FeederSeconds=0; int32 Feeder=0,Serial=0; };
+ FInvasionPower InvasionTake() const { return {bGenerator,bTrackedPowerFault,GeneratorSeconds,FeederSeconds,Feeder,PowerFaultSerial}; }
+ void InvasionGive(const FInvasionPower& P){bGenerator=P.bGenerator;bTrackedPowerFault=P.bTracked;GeneratorSeconds=P.GeneratorSeconds;FeederSeconds=P.FeederSeconds;Feeder=P.Feeder;PowerFaultSerial=P.Serial;}
+ void InvasionCut();
+ bool InvasionStart();
+ FVector GeneratorPoint() const;
  double GeneratorHours() const { return GeneratorSeconds / 3600.; }
  double VehicleFuel() const { return Fuel; }
  // M7 (Tom, 9 November): the truck's tank (FS47Outfit: four units, six with the auxiliary tank), what a pump dollar buys this week,
