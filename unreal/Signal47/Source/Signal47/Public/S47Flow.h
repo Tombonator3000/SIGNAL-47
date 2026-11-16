@@ -192,6 +192,10 @@ private:
 	void ApplyVolume();
 	void MenuMusic();
 	void StopMusic(float Fade);
+	// AMBIENT2-20261116 (Tom 16 Nov: «Mellom bølgene» on the title screen): INVASION's still bed, looped, when it is staged
+	TSharedPtr<class FS47MediaSource> TitleBed;
+	TSharedPtr<class FS47GainNode> TitleBedLevel;
+	void StopTitleBed(float Fade);
 	void TitleCam(double T);
 	void TitleView(bool bOn);
 	void PlayInput();

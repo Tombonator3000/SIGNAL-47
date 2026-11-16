@@ -101,7 +101,7 @@ int32 FS47InvasionVoices::Slot(double Now, int32 R) const
  return Live.Num() < S47InvasionVoice::MostVoices ? Live.Num() : Oldest;
 }
 
-bool FS47InvasionVoices::Say(S47AlienAI::EKind K, S47InvasionVoice::EEvent E, const FVector& At, const FVector& Ear, double Now, int32 Body)
+bool FS47InvasionVoices::Say(S47AlienAI::EKind K, S47InvasionVoice::EEvent E, const FVector& At, const FVector& Ear, double Now, int32 Body, double Scale)
 {
  using namespace S47InvasionVoice;
  US47Audio* A = Au.Get();
@@ -117,7 +117,7 @@ bool FS47InvasionVoices::Say(S47AlienAI::EKind K, S47InvasionVoice::EEvent E, co
  if (Idx == INDEX_NONE) return false;
  if (Idx < Live.Num() && Live[Idx].Until > Now && Live[Idx].Src.IsValid()) Live[Idx].Src->Stop();
  FS47Sound O;
- O.Gain = float(.8 * DistanceGain(Dist));
+ O.Gain = float(.8 * FMath::Clamp(Scale, 0., 1.) * DistanceGain(Dist));
  O.Rate = float(FMath::FRandRange(.96f, 1.04f));
  O.Lp = float(AirLp(Dist));
  O.At = At;
@@ -151,5 +151,8 @@ bool FS47InvasionVoices::SelfTest(TArray<FString>& Lines)
   Check(bFullLow && bDeathIn && bFreeLater && V.Speaking(1) == MostVoices && V.Speaking(11) == 0,
    TEXT("never more than four voices: a notice waits while all speak, a death takes the oldest lesser one's place, a finished one frees its place"));
  }
+ Check(FreeformMay(100, 0, 20, .2) && !FreeformMay(100, 90, 20, .2) && !FreeformMay(100, 0, 3, .2) && !FreeformMay(100, 0, VoiceReach + 1, .2) && !FreeformMay(100, 0, 20, .9)
+  && FreeformScale < 1. && FreeformGap >= 20.,
+  TEXT("Freeform's figures speak sparingly: one voice in 25 s at most, one time in two, quieter than in INVASION, never from right beside you nor past the reach"));
  return bOk;
 }
