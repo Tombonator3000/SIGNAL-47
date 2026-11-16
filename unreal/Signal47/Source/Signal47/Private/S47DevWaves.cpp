@@ -2823,7 +2823,7 @@ bool FS47DevWaves::SelfTest(TArray<FString>& Lines)
   const bool bTook=R.TakeCrate(),bAgain=R.TakeCrate();
   Check(bTook&&!bAgain&&R.Health==FMath::Min(StartHealth,AtBanner+CrateHeal)&&!R.bCrate,TEXT("the crate is taken once, and gives health back"));
   Check(StreakTimes(0)==1&&StreakTimes(2)==1&&StreakTimes(3)==2&&StreakTimes(11)==4&&StreakTimes(99)==5&&StreakTimes(-4)==1,TEXT("every three kills in a row is one more times the score, to five"));
-  R.Step(StreakGap+.01);
+  R.Step(FMath::Max(StreakGap,BannerSeconds)+.01); // past the streak and the banner between waves (INVASION: 7 s, for the weather and the craft)
   const bool bCold=R.Streak==0;
   FRound Hot;
   Hot.Begin();Hot.Step(BannerSeconds+.01);Hot.Spawned();Hot.Spawned();
