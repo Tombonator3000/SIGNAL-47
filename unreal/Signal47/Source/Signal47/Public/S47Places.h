@@ -258,6 +258,10 @@ private:
  // MISSION-CIRCLE-20261116 (Tom, d76): a slip the planned mission has followed up (its second fix is in): ticked, paled, no wedge or
  // NOW row; the mission's own circle takes over (FS47FreeformDirector::MissionCircle).
  bool Followed(const FBearing& B) const;
+ // LOOP-R1-20261116 (Tom: the circle stood at the windmill after the follow-up): any slip's circle within MillFollowM of the windmill
+ // is followed up with it, whatever place its slip points at (one taken before the fix; a later one stays open).
+ static constexpr double MillFollowM=300.;
+ static bool NearMill(const FBearing& B,const FVector2D& Mill){return B.bRing&&FVector2D::Distance(FVector2D(B.RingX,B.RingZ),Mill)<=MillFollowM;}
  bool Build();
  void Seat(FBuilt& B);
  void StepNeedle(double Dt);

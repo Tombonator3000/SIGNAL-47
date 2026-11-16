@@ -806,6 +806,7 @@ void FS47FreeformSession::Step(double Dt)
  if(!Held())StepSky(D);
  StepPulse(D); // FIELD-SOURCES-20261114 trinn 2
  StepDiscover(D); // DISCOVER-20261114: the kit's empty jars near a source, said once
+ StepFirstShiftDeadline(); // LOOP-R1-20261116
  // PLAY-31-34 (REVIEW 14 Nov): the day shift's new tube, held back at 08:00 while the player was in the control room, once he is out
  if(WornTubeCount()>0&&TubeWornDay<DayNumber&&!TubeWatched())
   if(const int32 Back=DayShiftTubes(DayNumber))UE_LOG(LogTemp,Display,TEXT("S47: day shift replaced %d burned-out ceiling tube%s for day %d, the control room empty"),Back,Back==1?TEXT(""):TEXT("s"),DayNumber);
@@ -1970,7 +1971,29 @@ void FS47FreeformSession::Earn(int32 Amount)
  // before the assessment still counts against the carried line.
  const int32 Paid=FMath::Min(Amount,Loan);Loan-=Paid;
  const int32 Sheet=FMath::Min(Amount-Paid,Carried);Carried-=Sheet;
- Cash=FMath::Min(1000080,Cash+Amount-Paid-Sheet);Changed();
+ Cash=FMath::Min(1000080,Cash+Amount-Paid-Sheet);
+ // LOOP-R1-20261116 (Tom: pay that only cleared the credit looked like no pay at all): said, when some of it went there
+ LastHeld=Paid+Sheet;
+ if(LastHeld>0&&M&&M->UI)M->UI->Toast(HeldLine(Amount,LastHeld),5);
+ Changed();
+}
+FString FS47FreeformSession::HeldLine(int32 Amount,int32 Held)
+{
+ return FString::Printf(TEXT("Pay $%d ($%d went to supply credit)."),FMath::Max(0,Amount),FMath::Clamp(Held,0,FMath::Max(0,Amount)));
+}
+FString FS47FreeformSession::FirstShiftRow() const
+{
+ return Tutorial>0&&WorldClock>=FirstShiftWarnHour*3600.?FString(FirstShiftRowText()):FString();
+}
+bool FS47FreeformSession::StepFirstShiftDeadline()
+{
+ // LOOP-R1-20261116: the night (and the mission, FS47Missions::Facts: !InTutorial) waits on the first shift; at 19:00 it waits no more
+ if(Tutorial<=0||WorldClock<FirstShiftEndHour*3600.)return false;
+ Tutorial=0;
+ RecordEvidence(TEXT("first-shift"),TEXT("FIRST SHIFT / closed at 19:00 by Dr. Ward's office as it stood. Its job stays on DAILY WORK as ordinary work."));
+ UE_LOG(LogTemp,Display,TEXT("S47: first shift closed at 19:00, its job %s unfinished"),*TutorialJobId);
+ Changed(TEXT("FIRST SHIFT / 19:00. Dr. Ward's office closes the training card as it stands. The job stays on DAILY WORK. The night is yours."));
+ return true;
 }
 void FS47FreeformSession::Refund(int32 Amount){if(Amount<=0||Amount>10000)return;Cash=FMath::Min(1000080,Cash+Amount);Changed();}
 int32 FS47FreeformSession::InventoryCount(const FString& Id)const{return Field?Field->InventoryCount(Id):0;}
@@ -5726,11 +5749,13 @@ TArray<FS47Task> FS47FreeformSession::Tasks()const
 {
  TArray<FS47Task> Result;
  {const FString Story=FS47StoryDirector::ObjectiveOf(M);if(!Story.IsEmpty())Result.Add({Story,false});} // STORY-ON-FREEFORM-01 (step 4): a Story night's objective, first
+ {const FString Shift=FirstShiftRow();if(!Shift.IsEmpty())Result.Add({Shift,false});} // LOOP-R1-20261116: from 18:00 the first shift holds the night
  if(Director)for(const TPair<FString,bool>& Row:Director->MissionRows())Result.Add({Row.Key,Row.Value}); // MISSION-ALDERETE-20261115: the planned mission's row (Tom: what sends the player out is on NOW)
  if(Director){const FString Reported=Director->ReportedLine();if(!Reported.IsEmpty())Result.Add({Reported,Director->ReportDone()});} // PT-FEEDER-20261109
  if(Director){const FString Watch=Director->EveningLightsLine();if(!Watch.IsEmpty())Result.Add({Watch,false});} // D45-20261110: the first evening's appointment
  if(Places)for(const TPair<FString,bool>& Slip:Places->SlipRows(Clock()))Result.Add({Slip.Key,Slip.Value}); // D45-20261110: the slip's circle to look at, ticked once stood in
  if(Happenings){bool bDone=false;const FString Burst=Happenings->BurstRow(Clock(),bDone);if(!Burst.IsEmpty())Result.Add({Burst,bDone});} // BURST-FOLLOW-20261115: the burst's place, until noon
+ {const FString Ward=WardDueRow();if(!Ward.IsEmpty())Result.Add({Ward,false});} // LOOP-R1-20261116: a jar read, its pay at 08:00
  if(Balloon){const FString Sonde=Balloon->TaskLine();if(!Sonde.IsEmpty())Result.Add({Sonde,false});} // D48-20261110: the balloon's instrument box and what to do with it
  if(Director){bool Ready=false;const FString Hint=Director->PhotoControlFieldHint(Ready);if(!Hint.IsEmpty())Result.Add({Hint,false});}
  if(Gear&&Gear->AnyLeft())Result.Add({Gear->TaskLine(),false});

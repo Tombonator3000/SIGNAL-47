@@ -142,14 +142,21 @@ namespace S47PulseLocal
  FString HeldNote(){return TEXT("NIGHT WATCH / HELD WHILE YOU ARE OUT ON FIELD WORK. IT CAN BE TAKEN UNTIL 06:30 AT THE FULL RATE.");}
 }
 
+FS47FieldSources::ECause FS47FreeformSession::PulseCauseRule(FS47FieldSources::ECause Drawn,int32 Night,bool bFirst)
+{
+ using ECause=FS47FieldSources::ECause;
+ if(bFirst)return ECause::Transmitter;
+ return Drawn==ECause::Equipment&&Night<EquipmentFromNight?ECause::Transmitter:Drawn;
+}
 FS47FieldSources::ECause FS47FreeformSession::PulseCauseFor(int32 Night,bool bFirst) const
 {
  using ECause=FS47FieldSources::ECause;
  if(TestCause!=ECause::None)return TestCause;
  if(const ECause Forced=FS47FieldSources::ForcedCause();Forced!=ECause::None)return Forced;
- // the first pulse follows THE REPEATED INTERVAL's hidden cause, so that its controls agree with what is out there
- if(bFirst){const auto* C=Cases.Get(0);return FS47FieldSources::CauseFromCase(C?C->Truth:2);}
- return FS47FieldSources::DrawCause(JobSeed,Night);
+ // LOOP-R1-20261116 (Tom: «gameplay loop er viktigst»): the first pulse is always a transmitter out on the land, so the first one
+ // sends the player out on a trip (THE REPEATED INTERVAL's hidden cause follows it, PulseSourceFor); the station's own cable, which
+ // gives no trip, is drawn from night 3 at the earliest (a transmitter in its place before that).
+ return PulseCauseRule(FS47FieldSources::DrawCause(JobSeed,Night),Night,bFirst);
 }
 const FS47FieldSources::FSource* FS47FreeformSession::PulseStanding(const FJob& J) const
 {
@@ -427,7 +434,7 @@ bool FS47FreeformSession::PulseCauseSelfTest(TArray<FString>& Lines)
  { // the first pulse's cause: the case's hidden cause, or the flag's (and the case follows it)
   FS47FreeformSession S(nullptr);S.Begin(nullptr);S.TestLiveRules();S.TestFirstPulse();S.Tutorial=0;
   FJob& First=S.Work[1];
-  const ECause Want=Forced!=ECause::None?Forced:FS47FieldSources::CauseFromCase(S.Cases.Get(0)->Truth);
+  const ECause Want=Forced!=ECause::None?Forced:ECause::Transmitter; // LOOP-R1-20261116: the first pulse is always the transmitter
   bool bOut=false;const FString Id=S.PulseSourceFor(First,bOut);
   const FS47FieldSources::FSource* Src=S.FieldSources.Find(Id);
   const bool bMade=Want==ECause::Unknown?(Src&&Src->Place==FS47Places::ArcPlace(S.JobSeed)):Src!=nullptr;
@@ -441,6 +448,17 @@ bool FS47FreeformSession::PulseCauseSelfTest(TArray<FString>& Lines)
    Check(bPlace&&T.Cases.Get(0)->Truth==FS47FieldSources::CaseTruthOf(C),C==ECause::Equipment?TEXT("forced equipment: the rack, and the case's hidden cause is the feeder"):C==ECause::Transmitter?TEXT("forced transmitter: a place on the land (not the first days' windmill), the case's cause the local transmitter"):TEXT("forced unknown: the first night's line, the case's cause the sky"));
    T.Stop();
   }
+  S.Stop();
+ }
+ { // LOOP-R1-20261116: the first pulse always gives a trip; the station's own cable never before night 3
+  const auto R=[](ECause D,int32 N,bool bF){return FS47FreeformSession::PulseCauseRule(D,N,bF);};
+  Check(R(ECause::Equipment,1,true)==ECause::Transmitter&&R(ECause::Unknown,1,true)==ECause::Transmitter&&R(ECause::Equipment,2,false)==ECause::Transmitter
+   &&R(ECause::Equipment,EquipmentFromNight,false)==ECause::Equipment&&R(ECause::Unknown,2,false)==ECause::Unknown&&R(ECause::Transmitter,1,false)==ECause::Transmitter,
+   TEXT("the first pulse is always a transmitter out on the land; equipment is drawn from night 3 at the earliest (a transmitter before)"));
+  FS47FreeformSession S(nullptr);S.Begin(nullptr);S.TestLiveRules();S.TestFirstPulse();S.Tutorial=0;
+  bool bOut=false;const FString Id=S.PulseSourceFor(S.Work[1],bOut);const FS47FieldSources::FSource* Src=S.FieldSources.Find(Id);
+  if(Forced==ECause::None)Check(Src&&FS47FieldSources::CauseOf(Src->Cause)==ECause::Transmitter&&FS47Places::RigFits(Src->Place)&&S.Cases.Get(0)->Truth==FS47FieldSources::CaseTruthOf(ECause::Transmitter),
+   TEXT("a new game's first pulse: a rig on the land, and THE REPEATED INTERVAL's hidden cause the local transmitter"));
   S.Stop();
  }
  { // a local cause stands on the next pulsar card until settled, once a night; the unknown never

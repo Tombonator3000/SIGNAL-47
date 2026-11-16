@@ -1150,7 +1150,13 @@ bool FS47FreeformWorld::Deposit(const FString& Station)
  {Change(TEXT("GARAGE RECEIVING: Carry purchased supplies to the labeled receiving table to unpack them."));return true;}
  if(Payload==2&&Item==TEXT("fieldlogger")){Payload=0;Item.Empty();Contents.Reset();bParcelWasLoaded=false;Logger.bCheckedOut=false;Logger.Returns=FMath::Min(1000000,Logger.Returns+1);
   // LOGGER-KISS-20261115, step 4: laid on the bench with a fetched tape, it is read and compared at once; the result goes on as before.
-  if(Logger.bTapeAboard){Logger.bTapeAboard=false;Change(TEXT("CALIBRATION / REPAIR: Logger on the bench. Its tape is read and set against SARO's original."));LoggerAction(TEXT("compare"));return true;}
+  if(Logger.bTapeAboard)
+  {
+   Logger.bTapeAboard=false;
+   // LOOP-R1-20261116: the tape is field work: paid once a tape, under the week's cap, and the toast says what came of it
+   FString Pay;if(!Logger.Tapes.IsEmpty()&&FS47FieldLogger::Pays(Logger.Tapes.Last())&&M&&M->Freeform)Pay=TEXT(" ")+M->Freeform->PayRecording(Logger.Tapes.Last().Id,TEXT("field logger"),FS47FreeformSession::LoggerPay);
+   Change(TEXT("CALIBRATION / REPAIR: Logger on the bench. Its tape is read and set against SARO's original.")+Pay);LoggerAction(TEXT("compare"));return true;
+  }
   Change(Logger.bOwned?FString(TEXT("CALIBRATION / REPAIR: Logger laid on the bench; bench record updated. Take it again from here.")):FString(TEXT("CALIBRATION / REPAIR: Logger laid on the bench; loan record updated. Take it again from here.")));OpenWorkbench();return true;}
  if(Payload==2&&Item==TEXT("service_case")){Payload=0;Item.Empty();bParcelWasLoaded=false;Change(TEXT("Reusable service case returned to the bench. Stock and budget are unchanged."));return true;}
  if(Payload==2)

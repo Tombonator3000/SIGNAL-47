@@ -32,6 +32,10 @@ public:
  double Battery=0,Offset=2.4,Frequency=1420.11,Calibration=0;
  TArray<FTape> Tapes;
  static constexpr double Capacity=6*3600., Window=2*3600.;
+ // LOOP-R1-20261116 (Tom: the logger never paid): a fetched tape with at least half an hour actually sampled is field work, paid once
+ // a tape at the bench (FS47FreeformSession::PayRecording, type "logger"); a gap or an empty battery does not make it worthless.
+ static constexpr double PayAfterSeconds=1800.;
+ static bool Pays(const FTape& T){return T.bRetrieved&&T.Seconds>=PayAfterSeconds;}
  FString NextAction() const; // guidance follows retained equipment state, never implies evidence
  // Out in the field or with a tape still to compare: something is under way. An idle logger is only an option.
  bool Pressing() const { return Site>=0||(!Tapes.IsEmpty()&&!Tapes.Last().bCompared); }
