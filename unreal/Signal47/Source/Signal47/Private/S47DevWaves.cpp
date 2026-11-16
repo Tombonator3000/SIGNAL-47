@@ -1083,6 +1083,7 @@ void FS47DevWaves::Start()
  Taken=MakeShared<FS47InvasionTaken>(M);
  Stage->Begin(FVector(W->Pos.X,W->FloorY,W->Pos.Z));
  Extras=MakeShared<FS47InvasionExtras>(M,ArenaIndex);Extras->Begin();
+ S47InvasionArenas::StartCheck(M,ArenaIndex); // TAFOYA-WALK-20261116: on ground, steps open, not held (a Warning when not)
  // INVASION-VOICES-20261116: the aliens' own voices, when they are staged
  Voices=MakeShared<FS47InvasionVoices>();
  if(!Voices->Load(M->Audio.Get()))Voices.Reset();
