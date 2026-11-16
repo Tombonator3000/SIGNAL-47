@@ -28,11 +28,18 @@ struct FS47MissionScene
  TArray<FString> ThenFrom; // and only from these phases (empty: any)
 };
 struct FS47MissionPhase { FString Id,Row,Mark,MarkText; };
+// MISSION-PLACES-20261116 (Tom, d76: an array burst at 23:02 sent the player to the windmill the mission had just used): a place the
+// mission owns. Id is an event place's (FS47EventPlaces) and FS47Places' id. Held from the first phase until the last: no random event
+// is drawn there. FollowedBy: scenes seen or evidence registered there; once one is on a night, the place stays held the rest of that
+// night even after the mission is over (nothing sends the player back to where the mission has just been).
+struct FS47MissionPlace { FString Id; TArray<FString> FollowedBy; };
 struct FS47MissionDef
 {
  FString Id,Title,FirstPhase;
+ FString LastPhase;               // the phase it is over in (empty: never over)
  TArray<FS47MissionPhase> Phases;
  TArray<FS47MissionScene> Scenes;
+ TArray<FS47MissionPlace> Places;
  const FS47MissionPhase* Phase(const FString& Key) const{return Phases.FindByPredicate([&Key](const FS47MissionPhase& P){return P.Id==Key;});}
  const FS47MissionScene* Scene(const FString& Key) const{return Scenes.FindByPredicate([&Key](const FS47MissionScene& S){return S.Id==Key;});}
 };
@@ -96,6 +103,8 @@ namespace S47Mission
  SIGNAL47_API void End(const FS47MissionDef& Def,FS47MissionState& S,bool bWhole,int32 Night);
  // The Director's event place is held: a dramatic scene under way, the player there and not driving.
  SIGNAL47_API bool HoldsSlot(const FS47MissionDef& Def,const FS47MissionState& S,const FS47MissionFacts& F);
+ // MISSION-PLACES-20261116: the places random events keep away from on this night (FS47MissionPlace).
+ SIGNAL47_API TArray<FString> HeldPlaces(const FS47MissionDef& Def,const FS47MissionState& S,int32 Night);
  // -S47SelfTest: phases, gates, waiting, interruptions, the save, one credit per photograph.
  SIGNAL47_API bool SelfTest(TArray<FString>& Lines);
 }

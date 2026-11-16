@@ -52,6 +52,9 @@ namespace
 }
 
 FS47Sky::FDevMoon FS47Sky::DevMoon;
+FS47Sky::FStrikeSky FS47Sky::Strike;
+double FS47Sky::InvasionLift = 1, FS47Sky::InvasionFlash = 0;
+FVector FS47Sky::InvasionFlashDir = FVector(0, 1, 0);
 
 FVector S47SkyDir(double Az, double El)
 {
@@ -1174,7 +1177,16 @@ void FS47Sky::DrawCell(AS47Web* W, const FVector& Eye, double Rain, double Day)
 	const S47Weather::FLive& Wx = S47Weather::Live();
 	FVector2D Off; double Show = 0;
 	CellPlace(Wx.DirX, Wx.DirZ, Wx.ShowerH, Off, Show);
-	const double K = Wx.bOn ? Clamp01(Rain) * Smooth01((Day - .1) / .5) * Show : 0.0;
+	double K = Wx.bOn ? Clamp01(Rain) * Smooth01((Day - .1) / .5) * Show : 0.0;
+	// STRIKE-FIELD-20261116: the storm over Tafoya Flat stands where the field is, its own cell, seen from a kilometre off and more
+	// (nearer, the cover over the player is the storm: FStrikeSky::Cover); darker and bluer than a shower's
+	bool bStrikeCell = false;
+	if (Strike.CellK > .02)
+	{
+		const FVector2D To(Strike.CentreThree.X - Eye.X, Strike.CentreThree.Z - Eye.Z);
+		const double SK = Clamp01(Strike.CellK) * Smooth01((To.Size() - 1000) / 1500) * Smooth01((Day - .05) / .4);
+		if (SK > K) { K = SK; Off = To; bStrikeCell = true; }
+	}
 	if (K < .02)
 	{
 		for (const TWeakObjectPtr<UStaticMeshComponent>& C : CellComp) if (C.IsValid() && C->IsVisible()) C->SetVisibility(false);
@@ -1232,7 +1244,7 @@ void FS47Sky::DrawCell(AS47Web* W, const FVector& Eye, double Rain, double Day)
 		UMaterialInstanceDynamic* D = CellMid[I].Get();
 		if (!C || !D) continue;
 		const FLayer& L = Layers[I];
-		D->SetVectorParameterValue(TEXT("Color"), FLinearColor(.26f, .27f, .30f) * Lit * float(L.Tone));
+		D->SetVectorParameterValue(TEXT("Color"), (bStrikeCell ? FLinearColor(.15f, .17f, .23f) : FLinearColor(.26f, .27f, .30f)) * Lit * float(L.Tone));
 		D->SetScalarParameterValue(TEXT("Opacity"), float(FMath::Min(1.0, 1.1 * K) * L.Solid));
 		const FVector2D At2 = Off + Fwd * L.Ahead + Right * (L.Aside * Width);
 		const double CardW = Width * L.Size, CardH = CellHeight * (.6 + .4 * L.Size);

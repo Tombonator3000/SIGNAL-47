@@ -291,6 +291,15 @@ TOptional<FS47SaveMeta> FS47SaveStore::ContinueSave() const
 	return M ? M : Latest();
 }
 
+bool FS47SaveStore::IsStorySave(const FString& Id) const
+{
+	FString Text;
+	if (!FFileHelper::LoadFileToString(Text, *SavePath(Id))) return false; // unreadable: the ordinary load reports it
+	const S47J::FObj State = S47J::Obj(S47J::Read(Text), TEXT("state"));
+	if (!State.IsValid()) return false;
+	return S47J::Str(State, TEXT("sessionMode"), TEXT("story")) != TEXT("freeform") || S47J::Obj(State, TEXT("storyDirector")).IsValid();
+}
+
 TOptional<FString> FS47SaveStore::ReadPhoto(const FString& Key)
 {
 	if (FailReads > 0) { --FailReads; return {}; }

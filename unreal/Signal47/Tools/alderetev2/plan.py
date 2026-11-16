@@ -39,9 +39,59 @@ DOORS = [
 # Frie åpninger (ingen dør) i gangveggene nede.
 FREE = [(1.80, 3.00), (5.85, 6.85)]
 
+# Vinduer (FARM-V2-WINDOWS-20261116): der Tripo-skallet har malte vinduer. Skallets vindusøyer fjernes, og hullet etter dem dekkes av
+# egen karm. wall: 'south' (fronten mot tunet, y 0), 'north' (y 9), 'west' (x 0), 'east' (x 12). a/b langs veggen (x for sør/nord,
+# y for vest/øst), sill/head er brystning og overkant i h (over gulvet i plan 01). real False: blindvindu med lukket persienne foran
+# hel vegg (V04 har T1 bak seg, V08 ville stått midt på skilleveggen mellom soverommene). spot: navnet andre scener bruker
+# (S47FarmHouseV2::WindowSpot). dress: 'curtain' gardin, 'blind' persienne halvt nede, 'closed' lukket persienne, None ingenting.
+# Malte vinduer målt i skallet 16. november (ytre karm, plan-m): fronten nede x 1,64-3,06 og 8,61-10,37; oppe 1,64-3,37, 5,38-6,69,
+# 8,82-10,43; baksiden nede ,60-1,91 og 9,13-10,46 (4,94-6,37 er D02); oppe ,62-1,91, 5,08-6,33, 9,20-10,40; vest nede y 1,43-2,53
+# og 5,28-6,38, oppe 1,53-2,62 og 5,15-6,22; øst oppe y 2,00-3,03 (6,35-7,42 er D07).
+WINDOWS = [
+    dict(name='V01', spot='WindowLiving', storey=1, wall='south', a=1.90, b=2.80, sill=.75, head=1.95, real=True, dress='curtain'),
+    dict(name='V02', spot='WindowDining', storey=1, wall='south', a=9.04, b=9.94, sill=.80, head=2.00, real=True, dress='blind'),
+    dict(name='V03', spot='WindowLivingWest', storey=1, wall='west', a=1.53, b=2.43, sill=.75, head=1.95, real=True, dress='curtain'),
+    dict(name='V04', spot='WindowStairLow', storey=1, wall='west', a=5.38, b=6.28, sill=.85, head=2.00, real=False, dress='closed'),
+    dict(name='V05', spot='WindowBath', storey=1, wall='north', a=.80, b=1.70, sill=1.10, head=1.80, real=True, dress='curtain'),
+    dict(name='V06', spot='WindowKitchen', storey=1, wall='north', a=9.35, b=10.25, sill=1.05, head=1.85, real=True, dress=None),
+    dict(name='V07', spot='WindowUpBarn', storey=2, wall='south', a=2.15, b=3.05, sill=3.65, head=4.85, real=True, dress='curtain'),
+    dict(name='V08', spot='WindowUpMid', storey=2, wall='south', a=5.58, b=6.48, sill=3.65, head=4.85, real=False, dress='closed'),
+    dict(name='V09', spot='WindowUpYard', storey=2, wall='south', a=9.18, b=10.08, sill=3.65, head=4.85, real=True, dress='blind'),
+    dict(name='V10', spot='WindowUpEast', storey=2, wall='east', a=2.06, b=2.96, sill=3.62, head=4.72, real=True, dress=None),
+    dict(name='V11', spot='WindowUpWest', storey=2, wall='west', a=1.62, b=2.52, sill=3.65, head=4.85, real=True, dress=None),
+    dict(name='V12', spot='WindowStair', storey=2, wall='west', a=5.23, b=6.13, sill=3.45, head=4.55, real=True, dress=None),
+    dict(name='V13', spot='WindowLanding', storey=2, wall='north', a=.82, b=1.72, sill=3.30, head=4.30, real=True, dress=None),
+    dict(name='V14', spot='WindowUpBack', storey=2, wall='north', a=5.25, b=6.15, sill=3.40, head=4.45, real=True, dress=None),
+    dict(name='V15', spot='WindowUpHall', storey=2, wall='north', a=9.35, b=10.25, sill=3.40, head=4.45, real=True, dress=None),
+]
+# Veggens plassering: (along, veggsenter, ytterflate, retning inn i huset langs normalen).
+WALL_SIDE = {'south': ('x', OUTER / 2, 0.0, 1), 'north': ('x', D - OUTER / 2, D, -1), 'west': ('y', OUTER / 2, 0.0, 1),
+             'east': ('y', W - OUTER / 2, W, -1)}
+# Låvedøra (S47FarmBuildings: låven i road (136, 170), yaw ,12; døra midt på sørgavlen, lokalt (1,8, -5,5)) i planaksen.
+_BC, _BS = 0.9928086358538663, 0.11971220728891936  # cos/sin ,12
+BARN_DOOR = (104 - (136 + 1.8 * _BC + 5.5 * _BS), (170 - 1.8 * _BS + 5.5 * _BC) - 216)
+
+
+def window_eye(win, target=None, back=.60, eye=1.60):
+    """Øyepunktet innenfor vinduet: midt i åpningen, back m innenfor innerflaten, eye m over gulvet i etasjen. Med target (x, y, h):
+    langs linja fra target gjennom midten av åpningen, så blikket går ut gjennom vinduet mot det."""
+    along, at, face, inward = WALL_SIDE[win['wall']]
+    u = (win['a'] + win['b']) / 2
+    h = (win['sill'] + win['head']) / 2
+    c = (u, at) if along == 'x' else (at, u)
+    floor = 0.0 if win['storey'] == 1 else FLOOR2
+    n = at - inward * OUTER / 2 + inward * (OUTER + back)  # normalkoordinaten for øyet
+    if target is None:
+        return (u, n, floor + eye) if along == 'x' else (n, u, floor + eye)
+    k = 1 if along == 'x' else 0  # normalaksen
+    cx, cy = c
+    d = (cx - target[0], cy - target[1], h - target[2])
+    t = (n - c[k]) / d[k]
+    return (cx + d[0] * t, cy + d[1] * t, h + d[2] * t)
+
 
 def _wall(name, storey, along, at, lo, hi, thick, openings=()):
-    return dict(name=name, storey=storey, along=along, at=at, lo=lo, hi=hi, thick=thick, openings=list(openings))
+    return dict(name=name, storey=storey, along=along, at=at, lo=lo, hi=hi, thick=thick, openings=list(openings), windows=[])
 
 
 def walls():
@@ -65,6 +115,11 @@ def walls():
             _wall('S2_gang', 2, 'x', 5.80, 2.00 - i / 2, W - o, i, [d['D08'], d['D09']]),
             _wall('S2_soveromSkille', 2, 'y', 6.10, o, 5.80 - i / 2, i),
             _wall('S2_soverom1Vest', 2, 'y', 2.00, o, 5.80 - i / 2, i)]
+    # Ekte vinduer er hull i veggen fra brystning til overkant; de er ikke åpninger for gangeren (boxes() under ser dem ikke).
+    for win in WINDOWS:
+        if win['real']:
+            wall = next(w for w in out if w['name'] == 'S%d_%s' % (win['storey'], win['wall']))
+            wall['windows'].append((win['a'], win['b'], win['sill'], win['head']))
     return out
 
 

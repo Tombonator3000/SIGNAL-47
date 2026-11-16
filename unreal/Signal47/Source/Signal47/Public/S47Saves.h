@@ -89,6 +89,8 @@ public:
 	void SetActive(int32 CaseId);
 	// the save Continue opens: the newest in the case played last, else the newest of all
 	TOptional<FS47SaveMeta> ContinueSave() const;
+	// FREEFORM-ONLY (Tom 16 Nov): a Story save (a legacy chapter save, or a Freeform night marked with a storyDirector). Read from the file; nothing is loaded or changed.
+	bool IsStorySave(const FString& Id) const;
 	S47J::FObj Load(const FString& Id);                           // the GameState, or null
 
 	// ---------- writing ----------

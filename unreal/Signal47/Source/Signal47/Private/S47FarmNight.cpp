@@ -264,52 +264,46 @@ void FS47FarmNight::Step(double Dt)
  StepSound(Dt,bNight,Area);
 }
 
+// COW-MOO-20261116 (Tom, d76): with the recordings gone from the build a made voice (a sawtooth through two resonators) stood
+// in, an electronic «WOOOW», and its panner (ref 9, rolloff .55) left a sixth of it at 100 m and a twelfth at 220. Now there is
+// no made cow: no file, no sound. The fall is the panner's inverse one (ref MooRef, rolloff 1) with a fade to nothing at MooReach.
+double FS47FarmNight::MooGain(double Dist)
+{
+ const double Fade=FMath::Square(FMath::Clamp(1.-Dist/MooReach,0.,1.));
+ return FS47PannerNode::DistanceGain(ES47DistanceModel::Inverse,Dist,MooRef,1e4,1.)*Fade;
+}
+
+TSharedPtr<FS47AudioBuffer> FS47FarmNight::MooClip(const FString& File)
+{
+ TArray<uint8> Bytes;
+ if(!FPaths::FileExists(File)||!FFileHelper::LoadFileToArray(Bytes,*File,FILEREAD_Silent))return nullptr;
+ return S47Wa::DecodeWav(Bytes);
+}
+
 namespace
 {
- // A cow, made here with no recording: a buzzing voice through a long throat, sliding up and down. Fear makes it
- // higher, rougher and shorter.
- TSharedPtr<FS47AudioBuffer> MooBuffer(bool bAfraid,int32 Seed)
+ bool PlayMoo(US47Audio* A,const FVector& At,const FVector& Eye,bool bAfraid)
  {
-  static constexpr int32 Rate=22050;
-  const double Dur=bAfraid?1.25:2.1;
-  auto B=MakeShared<FS47AudioBuffer>(1,FMath::RoundToInt(Rate*Dur),Rate);float* Out=B->GetChannelData(0);FRandomStream R(4711+Seed);
-  const double Lo=bAfraid?150:82,Up=bAfraid?248:128;
-  double Ph=0,X1=0,V1=0,X2=0,V2=0,Hp=0,Lp=0;
-  const auto Res=[](double F,double Bw,double& X,double& V,double In)
-  {const double W=2*UE_DOUBLE_PI*F/Rate,Rr=FMath::Exp(-UE_DOUBLE_PI*Bw/Rate);const double N=2*Rr*FMath::Cos(W)*X-Rr*Rr*V+In;V=X;X=N;return N;};
-  for(int32 I=0;I<B->Length();++I)
-  {
-   const double T=double(I)/Rate,U=T/Dur;
-   const double Glide=FMath::Sin(UE_DOUBLE_PI*FMath::Pow(U,.7));
-   const double F0=FMath::Lerp(Lo,Up,Glide)*(1+(bAfraid?.02:.008)*FMath::Sin(T*(bAfraid?38.:22.)));
-   Ph+=F0/Rate;if(Ph>=1)Ph-=1;
-   const double Src=(Ph*2-1)+(bAfraid?(R.FRand()*2-1)*.25:0);
-   const double Open=FMath::Lerp(280.,640.,Glide);
-   const double V=Res(Open,110,X1,V1,Src*.1)+.5*Res(Open*2.4,190,X2,V2,Src*.1);
-   Lp+=.5*(V-Lp);Hp+=.012*(Lp-Hp);
-   const double Env=FMath::SmoothStep(0.,.14,U)*(1-FMath::SmoothStep(.78,1.,U));
-   Out[I]=float(FMath::Atan((Lp-Hp)*1.3)*.72*Env);
-  }
-  return B;
- }
- void PlayMoo(US47Audio* A,const FVector& At,bool bAfraid)
- {
-  if(!A||!A->bReady||!A->Ctx||!A->SfxBus)return;
-  // Real cows (BigSoundBank, CC0, see FREE_ASSET_CATALOG) where the files are there; the made voice otherwise.
-  static TSharedPtr<FS47AudioBuffer> Real[3],Made[2][3];
+  if(!A||!A->bReady||!A->Ctx||!A->SfxBus)return false;
+  const double Fade=FMath::Square(FMath::Clamp(1.-FVector::Dist(At,Eye)/FS47FarmNight::MooReach,0.,1.));
+  if(Fade<=0)return false;
+  // Real cows (BigSoundBank, CC0, see FREE_ASSET_CATALOG); each file is looked for once.
+  static TSharedPtr<FS47AudioBuffer> Real[3];static bool bTried[3]={};
   const int32 K=FMath::RandRange(0,2);
-  if(!Real[K])
+  if(!bTried[K])
   {
-   TArray<uint8> Bytes;
-   if(FFileHelper::LoadFileToArray(Bytes,*(FPaths::ProjectContentDir()/FString::Printf(TEXT("Audio/Raw/sound_design/cow_moo_%d.wav"),K))))Real[K]=S47Wa::DecodeWav(Bytes);
+   bTried[K]=true;
+   Real[K]=FS47FarmNight::MooClip(FPaths::ProjectContentDir()/FString::Printf(TEXT("Audio/Raw/sound_design/cow_moo_%d.wav"),K));
+   if(!Real[K])UE_LOG(LogTemp,Warning,TEXT("S47: no cow_moo_%d.wav in this build: that cow stays silent"),K);
   }
-  auto Buf=Real[K];
-  if(!Buf){auto& M2=Made[bAfraid?1:0][K];if(!M2)M2=MooBuffer(bAfraid,K);Buf=M2;}
+  if(!Real[K])return false;
   FS47AudioContext::FBatch Batch(*A->Ctx);
-  auto Src=A->Ctx->CreateBufferSource();Src->Buffer=Buf;Src->PlaybackRate.SetValue(Real[K]&&bAfraid?FMath::FRandRange(1.25f,1.55f):FMath::FRandRange(.92f,1.08f));
-  auto Gain=A->Ctx->CreateGain();Gain->Gain.SetValue(bAfraid?.95:.7);
-  auto Pan=A->Ctx->CreatePanner();Pan->RefDistance=9.;Pan->RolloffFactor=.55;Pan->MaxDistance=220.;Pan->SetPosition(At.X,At.Y,At.Z);
+  auto Src=A->Ctx->CreateBufferSource();Src->Buffer=Real[K];Src->PlaybackRate.SetValue(bAfraid?FMath::FRandRange(1.25f,1.55f):FMath::FRandRange(.92f,1.08f));
+  // Low: a calm cow well under the yard's other noises; the fade rides here, the panner does the rest of MooGain.
+  auto Gain=A->Ctx->CreateGain();Gain->Gain.SetValue((bAfraid?.6:.38)*Fade);
+  auto Pan=A->Ctx->CreatePanner();Pan->RefDistance=FS47FarmNight::MooRef;Pan->RolloffFactor=1.;Pan->MaxDistance=1e4;Pan->SetPosition(At.X,At.Y,At.Z);
   Src->Connect(Gain);Gain->Connect(Pan);Pan->Connect(A->SfxBus);Src->Start(A->Ctx->CurrentTime());
+  return true;
  }
 }
 
@@ -347,12 +341,14 @@ void FS47FarmNight::StepCattle(double Dt,const FString& Area)
  if(Area!=TEXT("saro"))return;
  const FVector Eye(M->Player->Pos.X,M->Player->FloorY+1.6,M->Player->Pos.Z);
  FVector Near;int32 Cow=FMath::RandRange(0,H->Count()-1);
- if(!H->CowAt(Cow,Near)||FVector::Dist(Eye,Near)>260)return;
+ if(!H->CowAt(Cow,Near)||FVector::Dist(Eye,Near)>MooReach)return;
  const bool bAfraid=Level>.3;
  if(bAfraid&&MooIn>3.4)MooIn=.4; // fear does not wait its turn
  MooIn-=Dt;if(MooIn>0)return;
- MooIn=bAfraid?FMath::FRandRange(1.1f,3.4f):FMath::FRandRange(16.f,44.f);
- PlayMoo(M->Audio,Near,bAfraid);++Moos;
+ // COW-MOO-20261116: calm, seldom (half a minute to over a minute); a frightened herd as before.
+ MooIn=bAfraid?FMath::FRandRange(1.1f,3.4f):FMath::FRandRange(30.f,75.f);
+ // (a call counts whether or not this build has the recordings: the cattle's own behaviour, MenuPointerTest stage 164)
+ PlayMoo(M->Audio,Near,Eye,bAfraid);++Moos;
 }
 
 // T16-13, second round: a little more (Tom 9 Nov), half as much again of both.
@@ -457,3 +453,21 @@ void FS47FarmNight::StepSound(double Dt,bool bNight,const FString& Area)
  else M->Audio->Far(N.Name,At,N.Gain,Rate);
  ++Sounds;
 }
+
+#if WITH_DEV_AUTOMATION_TESTS
+#include "Misc/AutomationTest.h"
+// COW-MOO-20261116: a missing recording is silence, not a made voice; the moo falls off with distance and is gone by MooReach.
+IMPLEMENT_SIMPLE_AUTOMATION_TEST(FS47CowMooTest,"S47.Audio.CowMoo",EAutomationTestFlags::EditorContext|EAutomationTestFlags::ClientContext|EAutomationTestFlags::EngineFilter)
+bool FS47CowMooTest::RunTest(const FString&)
+{
+ TestFalse(TEXT("a missing cow file gives no buffer (silence)"),FS47FarmNight::MooClip(FPaths::ProjectContentDir()/TEXT("Audio/Raw/sound_design/cow_moo_none.wav")).IsValid());
+ TestEqual(TEXT("full at the reference distance"),FS47FarmNight::MooGain(FS47FarmNight::MooRef),FMath::Square(1.-FS47FarmNight::MooRef/FS47FarmNight::MooReach),1e-9);
+ double Last=2;
+ for(const double D:{8.,20.,50.,100.,150.}){const double G=FS47FarmNight::MooGain(D);TestTrue(FString::Printf(TEXT("falls with distance at %.0f m"),D),G<Last&&G>0);Last=G;}
+ TestTrue(TEXT("a whisper at 150 m"),FS47FarmNight::MooGain(150)<.002);
+ TestEqual(TEXT("nothing at MooReach"),FS47FarmNight::MooGain(FS47FarmNight::MooReach),0.);
+ TestEqual(TEXT("nothing at 200 m"),FS47FarmNight::MooGain(200),0.);
+ TestTrue(TEXT("heard no further than 200 m"),FS47FarmNight::MooReach<=200);
+ return true;
+}
+#endif

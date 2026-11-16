@@ -11,6 +11,8 @@
 #include "S47Drive.h"
 #include "S47EyeGlint.h"
 #include "S47EventPlaces.h"
+#include "S47Mission.h"
+#include "S47MissionAlderete.h"
 #include "S47EventScript.h"
 #include "S47Visitors.h"
 #include "S47FarmLights.h"
@@ -18,6 +20,7 @@
 #include "S47FieldCamera.h"
 #include "S47FieldRadio.h"
 #include "S47Fx.h"
+#include "S47FxPass.h"
 #include "S47Flashlight.h"
 #include "S47Freeform.h"
 #include "S47FreeformDirector.h"
@@ -58,6 +61,7 @@
 #include "S47Animals.h"
 #include "S47Walker.h"
 #include "S47Sneak.h"
+#include "S47StrikeField.h"
 #include "S47Web.h"
 #include "S47World.h"
 #include "S47Story.h"
@@ -387,6 +391,8 @@ bool Concluding(const FString& Text){const FString L=Text.ToLower();for(const TC
   return {FVector(FMath::Sin(Turn*.35+I*1.1)*(.25+.18*I),Y,FMath::Cos(Turn*.31+I*1.1)*(.25+.18*I)),R,2.2+.35*I};
  }
  TArray<FPiece> DevilParts(){return {};}
+ // NIAGARA-PASS-20261116: the props that are a figure's body (the shade's stand-in and the glimpse bodies), the ones a rift is for.
+ bool IsFigureBody(const FString& Kind){return Kind==TEXT("shade")||Kind.StartsWith(TEXT("glimpse_"));}
  // D45-20261110 (Tom, d45: "scorched rings must look real: a little smoke, a little crackle, embers on the ground"). What a landing
  // leaves burning at its ring's edge, where the brush stood (RingParts' dry clumps): coals in three nests and a few strays on the burnt
  // band, thin smoke going up from the nests a while, a quiet crackle close to. All of it from the hour it came down (the site's Until
@@ -645,6 +651,9 @@ struct FS47Happenings::FProp
  struct FCoal{TWeakObjectPtr<UMaterialInstanceDynamic> Mat;FLinearColor Col=FLinearColor::Black;float Glow=0;double Phase=0;};
  TArray<FCoal> Coals;
  TArray<TWeakObjectPtr<UNiagaraComponent>> Smoke;
+ // NIAGARA-PASS-20261116: the dust devil's turning dust (NS_S47_DustDevil, over its volumetric air), and for a figure's body the cold
+ // rift it comes and goes by (NS_S47_Rift, fired by ShowProp). Empty without the assets: then the props are as they were.
+ TWeakObjectPtr<UNiagaraComponent> Devil,Rift;
  FQuat Tilt=FQuat::Identity;
  FVector Foot=FVector::ZeroVector;double Yaw=0;bool bShown=false,bPosed=false;
 };
@@ -1451,9 +1460,10 @@ FS47Happenings::FSpot FS47Happenings::Where(const FString& Kind,uint32 All,uint3
  if(((All|Any)&Land)==0||!F->Places)return S;
  double Px=0,Pz=0;const bool bPlayer=PlayerRoad(Px,Pz);
  TArray<const FS47Places::FDef*> Fit;
+ const TArray<FString> Held=F->Director?F->Director->MissionPlaces(FS47FreeformSession::NightOf(F->Clock())):TArray<FString>(); // MISSION-PLACES-20261116
  for(const FS47Places::FDef& D:FS47Places::Defs())
  {
-  if(FString(D.Kind)==TEXT("motel"))continue;
+  if(FString(D.Kind)==TEXT("motel")||Held.Contains(FString(D.Id)))continue;
   double X=D.X,Z=D.Z;F->Places->Spot(D.Id,X,Z);
   const double Far=bPlayer?FVector2D::Distance(FVector2D(X,Z),FVector2D(Px,Pz)):1000.;
   if((MinM>0&&Far<MinM)||(MaxM>0&&Far>MaxM))continue;
@@ -1532,6 +1542,8 @@ FS47Happenings::FSpot FS47Happenings::LeadSpot(const FString& Kind,double MinM,d
  // F10 asks with no least distance (a forced one, wanted where the player is): left as it was.
  if(!F||!F->EventPlaces||MinM<=0||!LeadNow.IsSet()||LeadNow.Kind!=Kind||LeadNow.Night!=FS47FreeformSession::NightOf(F->Clock()))return S;
  const FS47EventPlace* E=F->EventPlaces->Find(LeadNow.Place);if(!E)return S;
+ // MISSION-PLACES-20261116: a lead drawn where the planned mission is tonight is drawn again (Where), away from it.
+ if(F->Director&&F->Director->MissionHolds(E->Id,LeadNow.Night))return S;
  double Px=0,Pz=0;
  const double Away=PlayerRoad(Px,Pz)?FVector2D::Distance(FVector2D(E->X,E->Z),FVector2D(Px,Pz)):-1.;
  if(!LeadNow.bPointed&&!LeadFits(Away,MinM,MaxM,false)){UE_LOG(LogS47Happen,Display,TEXT("S47: happening %s: tonight's lead place %s does not fit from here (%.0f m), drawn as before"),*Kind,*E->Id,Away);return S;}
@@ -1870,6 +1882,8 @@ FS47Happenings::FProp* FS47Happenings::Prop(const FString& Kind)
   }
   UE_LOG(LogS47Happen,Display,TEXT("S47: happening embers in %s: %d coal materials, smoke %s"),*Here,P.Coals.Num(),P.Smoke.IsEmpty()?TEXT("as volumetric wisps"):TEXT("from the Cosmos pack"));
  }
+ if(Kind==TEXT("devil"))P.Devil=S47FxPass::Make(W,W->GetRootComponent(),S47FxPass::DustDevil,*MakeUniqueObjectName(W,UNiagaraComponent::StaticClass(),FName(*FString::Printf(TEXT("S47HapDevilFx_%s"),*Here))).ToString());
+ if(S47Hap::IsFigureBody(Kind)&&!P.Parts.IsEmpty())P.Rift=S47FxPass::Make(W,W->GetRootComponent(),S47FxPass::Rift,*MakeUniqueObjectName(W,UNiagaraComponent::StaticClass(),FName(*FString::Printf(TEXT("S47HapRiftFx_%s_%s"),*Kind,*Here))).ToString());
  if(P.Parts.IsEmpty()&&P.Lamps.IsEmpty()&&P.Air.IsEmpty()){UE_LOG(LogS47Happen,Warning,TEXT("S47: happening prop %s: nothing could be loaded"),*Kind);return nullptr;}
  if(!UseId.IsEmpty()&&!P.Hits.IsEmpty())
  {
@@ -1931,6 +1945,8 @@ void FS47Happenings::PoseProp(FProp& P,const FVector& Foot,double Yaw,const FQua
  // The dust devil's air: each puff on its own slow orbit as the column turns (Yaw), a sphere of 5 m at scale 1 (the engine's unit).
  // (D45-20261110: only the devil's; the coals' wisps rise on their own clock, StepEmbers. Their Cosmos smoke stands on the nests.)
  for(int32 I=0;I<P.Smoke.Num();++I)if(UNiagaraComponent* Fx=P.Smoke[I].Get())Fx->SetWorldLocation(S47Three::ToUE(Foot+Turn.RotateVector(S47Hap::EmberNest(I))));
+ if(UNiagaraComponent* Fx=P.Devil.Get())Fx->SetWorldLocation(S47Three::ToUE(Foot));
+ if(UNiagaraComponent* Fx=P.Rift.Get())Fx->SetWorldLocation(S47Three::ToUE(Foot));
  if(P.Kind==TEXT("devil"))for(int32 I=0;I<P.Air.Num();++I)if(ULocalFogVolumeComponent* F=P.Air[I].Get())
  {
   const S47Hap::FDevilPuff D=S47Hap::DevilPuff(I,Yaw);
@@ -2000,6 +2016,15 @@ void FS47Happenings::ShowProp(FProp& P,bool bOn)
  const bool bHere=bOn&&M->Web->Area()==P.Area;
  if(P.bShown==bHere)return;
  P.bShown=bHere;
+ // NIAGARA-PASS-20261116: the devil's dust turns while it is shown; a figure comes in out of a cold shimmer and goes back into one,
+ // only where the player is (a body hidden because the area changed has nobody to see it go)
+ if(UNiagaraComponent* Fx=P.Devil.Get()){if(bHere){if(!Fx->IsActive())Fx->Activate(true);}else if(Fx->IsActive())Fx->Deactivate();}
+ if(UNiagaraComponent* Fx=P.Rift.Get();Fx&&P.bPosed&&M->Web->Area()==P.Area)
+ {
+  Fx->SetWorldLocation(S47Three::ToUE(P.Foot));
+  S47FxPass::Apply(Fx,S47FxPass::RiftFire(bHere,P.Kind.Contains(TEXT("tall"))?300.:240.,S47FxPass::Tier(M),M->Flow&&M->Flow->bCalmFlash));
+  Fx->Activate(true);
+ }
  for(const FS47Obj& H:P.Hits)if(H.W==M->Web.Get()&&H)M->Web->SetVisible(H.I,bHere);
  for(FProp::FPart& Pt:P.Parts)if(UStaticMeshComponent* C=Pt.C.Get())
  {
@@ -4528,11 +4553,18 @@ bool FS47Happenings::BeginMore(const FString& Id,const FString& Variant,bool bFo
   if(!Ask(TEXT("array_burst")))return No(TEXT("the rhythm says not now"));
   // Off the main beam, toward somewhere nobody has looked at yet: which way, never what.
   FString Target;double ToX=0,ToZ=0;bool bHave=false,bLine=false;
+  // MISSION-PLACES-20261116 (Tom, d76: at 23:02 the burst pointed at the windmill the Alderete mission had just followed up): never at a
+  // place the planned mission holds tonight (FS47MissionPlace); with nowhere else to point it waits (the first night's until 01:30).
+  const TArray<FString> Held=F->Director?F->Director->MissionPlaces(PointNight):TArray<FString>();
   // D45-20261110 (D45-26): on the first night toward the noon slip's place, on the same bearing (FS47Places::ArcPlace, ArcBearing):
   // the number the player has seen on paper comes back off the main beam.
-  if(PointNight==1&&F->Places){Target=FS47Places::ArcPlace(F->Seed());bHave=bLine=!Target.IsEmpty()&&F->Places->Spot(Target,ToX,ToZ)&&S47OpenLand::InRim(ToX,ToZ);}
-  if(!bHave&&F->Places){Target=F->Places->NextUnknown(F->Day()+Serial);bHave=!Target.IsEmpty()&&F->Places->Spot(Target,ToX,ToZ);}
-  if(!bHave){const FSpot S=Where(TEXT("array_burst"),Bit(ES47PlaceTrait::Far),0,0,0,0,1.f,Serial);if(!S.bSet)return No(TEXT("nowhere for it to point"));Target=S.Place;ToX=S.X;ToZ=S.Z;}
+  if(PointNight==1&&F->Places){Target=BurstFree({FS47Places::ArcPlace(F->Seed())},Held);bHave=bLine=!Target.IsEmpty()&&F->Places->Spot(Target,ToX,ToZ)&&S47OpenLand::InRim(ToX,ToZ);}
+  if(!bHave&&F->Places)
+  {
+   TArray<FString> Ways;for(int32 Try=0;Try<6;++Try)Ways.Add(F->Places->NextUnknown(F->Day()+Serial+Try*7919));
+   Target=BurstFree(Ways,Held);bHave=!Target.IsEmpty()&&F->Places->Spot(Target,ToX,ToZ);
+  }
+  if(!bHave){const FSpot S=Where(TEXT("array_burst"),Bit(ES47PlaceTrait::Far),0,0,0,0,1.f,Serial);if(!S.bSet||(!S.Place.IsEmpty()&&Held.Contains(S.Place)))return No(Held.IsEmpty()?TEXT("nowhere for it to point"):TEXT("nowhere for it to point but the mission's places"));Target=S.Place;ToX=S.X;ToZ=S.Z;}
   double SaroX=0,SaroZ=0;S47OpenLand::RoadOf(TEXT("saro"),9,0,SaroX,SaroZ);
   const int32 B=Branches();const double Spread=B>0?FS47Places::SpreadFor(B):18.;
   const double Az=bLine?FS47Places::ArcBearing(F->Seed(),SaroX,SaroZ,ToX,ToZ,Spread)
@@ -4920,6 +4952,8 @@ bool FS47Happenings::StepMore(double Dt)
  {
   FProp* P=Prop(TEXT("devil"));
   if(P){PoseProp(*P,Now.At,Now.Age*2.4);ShowProp(*P,Now.Stage<2);}
+  // NIAGARA-PASS-20261116: its dust column, leaning a little as it wanders on the spot
+  if(P)if(UNiagaraComponent* Fx=P->Devil.Get();Fx&&Now.Stage<2)S47FxPass::Apply(Fx,S47FxPass::DevilFrame(1,3.2,FVector(FMath::Sin(Now.Age*.3)*150,FMath::Cos(Now.Age*.23)*120,0),S47FxPass::Tier(M)));
   const double Away=FVector2D::Distance(FVector2D(Now.At.X,Now.At.Z),FVector2D(Feet.X,Feet.Z));
   if(Now.Stage==0&&SeenLit(Now.At+FVector(0,3,0),200,20,LitGround|LitSky,TEXT("devil")))
   {
@@ -5554,7 +5588,12 @@ float FS47Happenings::DoseAt(const FVector& Foot,FString& Near,double& NearM) co
  {
   const FS47FreeformSession* G=M->Freeform.Get();
   double RX=0,RZ=0;
-  if(S47OpenLand::RoadOf(Area,Foot.X,Foot.Z,RX,RZ))Sum=S47Geiger::Background(G->Seed(),RX,RZ);
+  if(S47OpenLand::RoadOf(Area,Foot.X,Foot.Z,RX,RZ))
+  {
+   Sum=S47Geiger::Background(G->Seed(),RX,RZ);
+   // STRIKE-FIELD-20261116: Tafoya Flat ticks a little over the land round it, more with a storm over it (never what a source leaves)
+   if(S47StrikeField::On())Sum+=float(.012*S47StrikeField::FieldK(RX,RZ,250)*(1.+2.*FS47StrikeField::StormK()));
+  }
   if(G->RulesLive())
   {
    if(Survey.SleeveFrom>=0)Sum+=S47Geiger::SleeveDose(G->Clock()-Survey.SleeveFrom);
@@ -6081,6 +6120,11 @@ bool FS47Happenings::FloorSelfTest(TArray<FString>& Lines)
  }
  return OK;
 }
+FString FS47Happenings::BurstFree(const TArray<FString>& Ways,const TArray<FString>& Held)
+{
+ for(const FString& W:Ways)if(!W.IsEmpty()&&!Held.Contains(W))return W;
+ return FString();
+}
 bool FS47Happenings::SelfTest(TArray<FString>& Lines)
 {
  bool OK=true;
@@ -6096,6 +6140,27 @@ bool FS47Happenings::SelfTest(TArray<FString>& Lines)
   const double Closest=(22.-7.*.6)/S47Hap::HareSpeed;
   Check(Hare.Num()==S47Hap::Hares*S47Hap::HarePieces&&bAbove&&Top<.6&&bUp&&Lands>=5&&Lands<=7&&Closest+1.<3.6,
    FString::Printf(TEXT("animals_flee: %d jackrabbits on the ground (top %.2f m), %d landings in 2 s each heard, closest at %.1f s, the thought at 3.6 s"),S47Hap::Hares,Top,Lands,Closest));
+ }
+ // MISSION-PLACES-20261116 (Tom, d76): the burst and every drawn event keep off the Alderete mission's places while it is open, and off
+ // the windmill the rest of the night its second fix came; with nowhere else to point, the burst waits.
+ {
+  const FS47MissionDef& D=FS47Missions::Def();
+  FS47MissionState St;St.Phase=TEXT("barn");
+  FS47MissionEvidence Fix;Fix.Id=TEXT("followup");Fix.Kind=TEXT("field");Fix.Night=1;Fix.Clock=19.35*3600;St.Note(Fix);
+  const TArray<FString> Held=S47Mission::HeldPlaces(D,St,1);
+  const bool bHolds=Held.Contains(TEXT("windmill"))&&Held.Contains(TEXT("farm"))&&Held.Contains(TEXT("barn"))&&Held.Contains(TEXT("oldhouse"));
+  Check(bHolds&&BurstFree({TEXT("windmill")},Held).IsEmpty()&&BurstFree({TEXT("windmill"),TEXT("barn"),TEXT("tank")},Held)==TEXT("tank"),
+   TEXT("array_burst: never toward the windmill or the Alderete place while the mission is open; the next way that is free, or none"));
+  FS47EventPlaces C(nullptr);
+  FS47PlaceNeed Far;Far.Kind=TEXT("array_burst");Far.All=ES47PlaceTrait::Far;Far.FarShare=1.f;Far.Skip=Held;
+  bool bAway=true,bAny=false;
+  for(int32 Salt=0;Salt<60;++Salt){const FS47PlacePick P=C.PickFor(Far,47,1,FVector2D(60,240),FVector2D::ZeroVector,uint32(Salt));bAny|=P.IsSet();bAway&=!Held.Contains(P.Id);}
+  FS47PlaceNeed Only=Far;Only.All=ES47PlaceTrait::None;Only.Only={TEXT("windmill"),TEXT("farm"),TEXT("barn"),TEXT("oldhouse")};
+  Check(bAny&&bAway&&!C.PickFor(Only,47,1,FVector2D(60,240),FVector2D::ZeroVector).IsSet(),
+   TEXT("array_burst: sixty far draws on the first night, none at the mission's places; where only they would do, nothing is drawn (it waits)"));
+  St.Phase=D.LastPhase;
+  const TArray<FString> Done1=S47Mission::HeldPlaces(D,St,1),Done2=S47Mission::HeldPlaces(D,St,2);
+  Check(Done1==TArray<FString>{TEXT("windmill")}&&Done2.IsEmpty(),TEXT("array_burst: once the mission is over, the windmill is kept the rest of its follow-up's night only"));
  }
  Check(FMath::IsNearlyEqual(S47Hap::GeigerCps(.3f),S47Geiger::Cps(.3f))&&S47Hap::GeigerCps(0)==S47Geiger::Cps(0),TEXT("GEIGER-USE: the sound, the dial and the notebook count by the same curve"));
  // CHAIN-1-20261109: tonight's lead, the rules by themselves.

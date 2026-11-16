@@ -49,3 +49,103 @@ Materialmodus bygger materialgrafene på eksisterende asset-objekter, slik at Ni
 - To CPU-emittere i lokalt rom med faste bounds (1600 cm hver vei), deterministiske og med faste partikkel-id-er: `Insects` (møll og mygg i rask, ujevn bane rundt et hjem under rørene; møllene stiger mot rørlinjen) og `Motes` (få, store, svært svake støvkorn som vinden fører gjennom lyset). Banen er analytisk HLSL fra id og alder; ingen kollisjon, kraftmodul eller GPU.
 - `User.Count` (insekter per sekund, 0 til 48), `User.Motes` (0 til 3), `User.Extent` (halv boks i cm: 225 x 810 x 150), `User.Wind` (lokal cm/s, høyst 120), `User.Tint` (lyset de fanger; lav, varm).
 - `S47StationInsects.cpp` henger komponenten 30 cm under rørene med takets rotasjon, og styrer alt: bare i Freeform, i Caliche, nærmere enn 120 m og mens rørene faktisk lyser (`AS47Props::LitLevel`; strømbrudd og dag slår av med en gang). Antallet følger nattlivets møll (time og avkjøling), tynnes av vind og regn, halveres på Low og går til null i nattens stillhet (`FS47Soundscape::Hushed`). Nattlivets gamle møll ved de to eksporterte taklampene overlates til svermen (`FS47NightLife::Cede`). `s47.insects.Gain` justerer lysstyrken direkte.
+
+## Niagara-passet (NIAGARA-PASS-20261116)
+
+Tom 16. november: «Vi må ha skikkelige Unreal Niagara-effekter.» Det er sju nye systemer i samme skriptede løype. Felles byggeklosser ligger i `s47fx_lib.py`. De felles egne materialene er:
+
+- `M_S47_FxGlow`: myk prikk med lang hale.
+- `M_S47_FxStreak`: tynn strek.
+- `M_S47_FxDust`: lyst translusent, så sol og frontlys lyser den opp.
+- `M_S47_FxWarp`: refraksjonsring.
+
+Alt starter fra Niagaras `Minimal`, og motorens moduler brukes ved referanse. Ingen Epic-mal eller kjøpt effekt er kopiert.
+
+### Kjørerekkefølge
+
+```sh
+bash unreal/Signal47/Tools/fx/import.sh import_fx.py      # M_S47_FxSpark (gløden bruker den)
+bash unreal/Signal47/Tools/fx/import.sh import_night.py   # M_S47_FxBolt (lynkanalen bruker den)
+bash unreal/Signal47/Tools/fx/import.sh import_storm.py   # NS_S47_Strike, NS_S47_Rain
+bash unreal/Signal47/Tools/fx/import.sh import_glow.py    # NS_S47_Glow, NS_S47_BeamDust, NS_S47_Rift
+bash unreal/Signal47/Tools/fx/import.sh import_ground.py  # NS_S47_DustDevil, NS_S47_Smoke
+S47_FX_VERIFY_ONLY=1 bash unreal/Signal47/Tools/fx/import.sh import_glow.py   # bare tilbakelesing
+python3 unreal/Signal47/Tools/fx/check_contract.py        # C++ og skriptene har samme User-parametre (uten motor)
+```
+
+De tre nye skriptene sletter aldri et system. Et system som finnes, beholdes og kontrolleres. For å bygge det om: slett det i editoren og kjør skriptet på nytt.
+
+Kontrollen leser tilbake kompilering, emittere, simuleringsmål, renderer, materiale, faste grenser, simuleringsrom, koblet spawnrate og hvert HLSL-uttrykk skriptet skrev.
+
+### Systemene, User-parametre og hva C++ setter
+
+| System | Emittere | User-parametre | Brukes i, og hva C++ setter |
+|---|---|---|---|
+| `NS_S47_Strike` | Channel, Branch0-2 (ribbon), Glow, Embers, Steam | Top, Seed, Lit, Width, Branches, Color, Embers, Smoke | `S47StrikeField.cpp` `Fire` og `StepBolts`. Komponenten står ved foten. Top kommer fra kanalens første trinn, Seed fra `Shape`, Lit fra den eksisterende flimmerkurven, og Width settes per bilde etter avstand. Fire komponenter gjenbrukes. Segmentene blir igjen for feltkameraet (`Exposure`). |
+| `NS_S47_Rain` | StreaksCPU, StreaksGPU, Splash | Rate, RateGPU, Splash, Extent, Fall, Wind, GroundZ, Tint | `S47StrikeField.cpp` `StepRain`. Systemet står ved spillerens føtter mens det regner i feltet. Raten kommer fra `G.Rain` og vinden fra været. Tint løftes av lynglimtet. |
+| `NS_S47_Glow` | Core, Halo, Rays, Motes (verdensrom) | OrbColor, Size, Brightness, Phase, Rays, Motes, Glint | `S47StrangeLight.cpp` (lave lys, og låvelysene via `BarnTune` med Motes 14 og Glint .8) og skumringskulene i `S47FreeformDirector.cpp`. Erstatter `NS_S47_Orb` som kjerne når det finnes. |
+| `NS_S47_BeamDust` | Dust (verdensrom) | Length, Radius, Rate, Tint, Wind, Glint | `S47NightLife.cpp` `Beams`: støvet i lykta. Støvet blir hengende i verden og lyser bare inne i kjeglen. Mote-boksen skjules når systemet finnes. |
+| `NS_S47_Rift` | Glints, Dust, Warp, Flash | Height, Radius, Color, Strength, Mode, Glints, Dust | `S47Happenings.cpp` `ShowProp`. Skyggens kropp og glimtkroppene kommer og går i et kaldt flimmer (Mode 1 eller -1), bare i spillerens område. |
+| `NS_S47_DustDevil` | Column, Skirt | Height, Radius, Top, Spin, Rate, Skirt, Lean, Tint | `S47Happenings.cpp` `dust_devil`. Ligger over de volumetriske puffene. Rate og Lean settes per bilde. |
+| `NS_S47_Smoke` | Puffs (verdensrom) | Rate, Velocity, Rise, Spread, Size, Grow, Life, Color | `S47NightLife.cpp`: eksos og grusstøv bak bilen (støvet bare på løst underlag). `S47SubstationArc.cpp`: røyk fra trafoen under feil. |
+
+C++ bygger hver parameterliste i `S47FxPass.cpp` med rene funksjoner: `StrikeStart`, `RainFrame`, `GlowExtra`, `BeamFrame`, `RiftFire`, `DevilFrame` og `SmokeFrame`. Listen settes med `Apply`.
+
+`S47FxPass::SelfTest` kjører i `-S47SelfTest`. Den kontrollerer at hver liste bare skriver sitt eget systems parametre, at tallene øker fra Low til High, og at null betyr av. Uten asset, eller med `-S47FxOff`, gir `S47FxPass::Make` null, og eieren tegner som før.
+
+### Kost og skalering
+
+Nivåene er Low (Low-preset eller redusert detalj), Medium (reduserte effekter) og High (fulle effekter). Calm flashes gir ingen glint, færre gløder og svakere rift. Alle systemer har faste grenser og ingen kollisjon, skygger eller ray tracing.
+
+| Effekt | Low | Medium | High |
+|---|---|---|---|
+| Lyn: gløder | 18 | 36 | 72 |
+| Lyn: damp | 2 | 4 | 8 |
+| Lyn: greiner | 1 | 3 | 3 |
+| Regn: striper per sekund | 700 (CPU) | 1500 (CPU) | 4200 (GPU) |
+| Regn: sprut per sekund | 60 | 140 | 320 |
+| Lyktestøv per sekund (om lag 25 til 90 i lufta) | 4 | 8 | 14 |
+| Støvvirvel per sekund | 14 | 26 | 44 |
+| Rift: glimt | 14 | 28 | 48 |
+
+Gløden har 2 stråler og 40 % av støvet når effektene er redusert.
+
+### Kartlegging: dagens effekter som Niagara gjør bedre
+
+| Effekt | I dag | Hvorfor Niagara | Kost | Status |
+|---|---|---|---|---|
+| Lynfeltets nedslag | Sylindre per segment og to punktlys | Sammenhengende ribbon med greiner, gløder og damp | Lav | Laget |
+| Regn over lynfeltet | Bare `Drops`-boksen (ISM) | Fallende striper og sprut lokalt | Middels, GPU på High | Laget |
+| Lave lys, kuler og låvelys | `NS_S47_Orb` med kjerne og glorie | Stråler, svevende støv og kaldt glimt | Lav | Laget |
+| Støv i lykta | ISM-skyer med shader | Støvet blir i verden, og lykta sveiper gjennom det | Svært lav | Laget |
+| Pale Ones og Tall One kommer og går | Bare synlighet | Kort forvrengning, støv og kaldt glimt | Lav | Laget |
+| Støvvirvel | Fire lokale tåkevolum | Roterende støv og skjørt | Lav | Laget |
+| Røyk fra trafo, eksos og grusstøv | Ingenting | Røyk og støv i verdensrom | Lav | Laget |
+| UFO-strålens støv og dis (`S47UfoPresentation`) | 12 glødeplan og 7 displan | Støv i strålen (BeamDust kan brukes) | Lav | Ikke koblet |
+| Gatelys og utelys (`S47OutsideLight`) | 420 kuber med sporing på CPU | BeamDust per lampe | Lav | Ikke koblet |
+| Glør etter landing (embers i `S47Happenings`) | Emissive kuber og kuler | Glør og gnister | Lav | Ikke koblet |
+| Stjernefall (`S47Sky`) | Materialstripe, bevisst ikke Niagara | Lite å vinne | | Utelatt |
+| Bodycam | Etterbehandling | Ingen partikler | | Utelatt |
+| Dyr som flykter, kumutilasjon og landingsspor | Mesher | Støv bak dyrene kan komme senere | Lav | Ikke koblet |
+
+### Ikke prøvd
+
+Ingen av de sju systemene er bygget i editoren ennå, fordi Tom spilte. Python-skriptene er bare kjørt mot en stubbe, og C++ er bare syntakssjekket. Ved første import er disse punktene usikre:
+
+- navnet på `ShapeLocation`-inngangen;
+- at GPU-emitteren godtar SetParameters-uttrykkene;
+- `Engine.Owner.SystemLocalToWorld` i et uttrykk i verdensrom (BeamDust);
+- refraksjonen i `M_S47_FxWarp`.
+
+Lysstyrker og tettheter er anslag og må justeres mot bildet.
+
+## INVASION (INVASION-20261116)
+
+`bash unreal/Signal47/Tools/fx/import.sh import_invasion.py` bygger `NS_S47_Cosmic` og `NS_S47_Ufo` med de felles materialene. Kjøres etter `import_glow.py`. Skriptet sletter aldri et system som finnes.
+
+| System | Emittere | User-parametre | Brukes i |
+|---|---|---|---|
+| `NS_S47_Cosmic` | Core, Halo, Ring (lokalt), Motes (verdensrom) | Color, Size, Pulse, Motes, Strength | `S47DevWaves.cpp` `Take`/`StepBody`: lyset på Cosmic-skikkelsen i INVASION (pulserende kjerne, glorie, kretsende gnister, svevende lyspartikler). Reserve: `NS_S47_Glow`, deretter bare punktlyset. |
+| `NS_S47_Ufo` | Beam, Ring, Sparks, Dust (lokalt) | Color, Radius, Beam, BeamK, Spin, Sparks, Lights, Strength | `S47InvasionStage.cpp` `StepCraft`: fartøyet over gården mellom bølgene (stråle, lysring, gnister, støv i strålen). Reserve: skrogmeshen, kantlysene og den skyggekastende strålen. |
+
+Ikke importert eller prøvd i editoren ennå (Tom spilte). Lysstyrker er anslag.

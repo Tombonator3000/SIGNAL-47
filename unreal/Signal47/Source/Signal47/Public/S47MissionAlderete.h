@@ -5,6 +5,7 @@
 class US47Main;
 class AS47Web;
 class UStaticMeshComponent;
+class FS47FarmScares;
 struct FS47AlbumShot;
 
 // MISSION-ALDERETE-20261115 (→ M1, M3, M7): «Signalet ved Alderete», the first planned mission of the first Freeform night, on the frame in
@@ -48,17 +49,33 @@ public:
  // NOW rows (done or not) and the map's mark (road-local).
  TArray<TPair<FString,bool>> Rows() const;
  bool Mark(double& OutX,double& OutZ,FString& OutText) const;
+ // MISSION-CIRCLE-20261116 (Tom, d76: «sirkelen er fremdeles ved vindmølla»): once the second fix is in (at the windmill or in the
+ // log), the first bearing toward the windmill is followed up: its circle is ticked and paled, its wedge and NOW row go (FS47Places).
+ // Target and BearingClock are the bearing's; a bearing taken after the second fix is not this one. Derived from the saved evidence,
+ // so a load keeps it.
+ bool Followed(const FString& Target,double BearingClock) const;
+ // The farm's own red circle while the mission sends the player there (farm, barn): road-local centre and radius, its label, and
+ // ticked once the player has been at the house or the yard (or the phase is the barn's).
+ bool Circle(double& OutX,double& OutZ,double& OutR,FString& OutLabel,bool& bOutChecked) const;
+ // MISSION-PLACES-20261116: the places no random event is drawn at on this night (Def().Places, S47Mission::HeldPlaces).
+ TArray<FString> HeldPlaces(int32 Night) const;
  // The Director's claim id for the barn's photograph: one for the mission, credited once.
  static const TCHAR* ClaimId(){return TEXT("mission.alderete.barn");}
  static const FS47MissionDef& Def();
  // V2 when it is in, else v1's ground floor; false: no barn, nothing.
  static bool FarmReady();
- // Where things are, road-local (y up): the vantages (0 the pasture fence, 1 the side opening), the lights of each, the note.
+ // Where things are, road-local (y up): the vantages (0 the pasture fence, 1 the side opening), the lights of each (2: the rear
+ // hay door's, for a player close by on the north side), the note.
  static FVector Vantage(int32 Which);
  static FVector Light(int32 Which,int32 Index);
  static FVector NotePoint();
  static FVector PrintPoint();
  static FVector KitchenPoint();
+ // FARM-HORROR-20261116 (S47FarmScares.h): the place's own night scenes, saved here as "farm", sharing the event place with these.
+ FS47FarmScares* Farm() const{return Scares.Get();}
+ // FARM-HORROR-20261116 (Tom, d76: «gått inn og ut av låven flere ganger, men ingenting skjedde»): the barn's light seen from inside
+ // (the farm's barn_in scene): while the mission sends the player there, it counts as the barn's series seen tonight (to the report).
+ void BarnInside();
  // Tests and F10.
  const FS47MissionState& State() const{return St;}
  void ResetForTest(const FString& Phase);
@@ -86,6 +103,12 @@ private:
  // MISSION-LOAD-20261116: the report is filed when the player comes back into SARO's room, not where a load or a start puts them: armed
  // once the player has been outside the room since Begin (a save made at the barn loads at SARO, and must not file the report by itself).
  bool bReportArmed=false;
+ TUniquePtr<FS47FarmScares> Scares;
+ // FARM-HORROR-20261116: the barn's series also from close by, any side (within NearBarnM with a clear line to one of its lights,
+ // a few seconds), and a thought toward the fence or the side opening when the player stands at the barn and nothing comes.
+ double NearBarnFor=0,BarnHintFor=0,FarmHintFor=0;
+ bool NearBarnSight(int32& OutWhich) const;
+ void Hint(double Dt,const FS47MissionFacts& F);
  FS47MissionFacts Facts(bool bWithGate);
  bool RoadPos(FVector2D& Out) const;
  bool Near(const FString& Anchor,double Radius) const;

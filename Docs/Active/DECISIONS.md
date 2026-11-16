@@ -4,6 +4,16 @@
 
 Dette dokumentet samler beslutninger som ellers ligger spredt i historiske notater. Det dokumenterer føringer, ikke at funksjonene er ferdig implementert. Se [STATUS](STATUS.md) for levering og [TODO](TODO.md) for arbeidet som gjenstår.
 
+## Freeform er grunnspillet, 16. november 2026
+
+Tom 16. november: «Fjern Story-modus fra menyen. Vi fokuserer heretter kun på Freeform som grunnspill og lar Reyes' historie bare være noe man finner hint om gjennom Freeform, som det er i dag. INVASION skal etter hvert bli en bonus som kan låses opp.»
+
+- Story er fjernet fra tittelmenyen. «NEW GAME» starter Freeform. Story-koden beholdes (Freeform og prøvene bruker den) og utviklerflagg kan starte den; eksisterende Story-lagringer slettes ikke, men vises ikke i Continue eller LOAD CASE.
+- Reyes' historie finnes bare som hint i Freeform, som i dag. Story-punktene i [TODO](TODO.md) er merket lagt bort.
+- INVASION blir en bonus som låses opp senere (TODO: INVASION-UNLOCK).
+- Fiende-AI-en lages som felles modul for INVASION og Freeform (TODO: ALIEN-AI).
+- Dette overstyrer «Story fortsetter når Freeform er ferdig» (6. november) og Story-på-Freeform-retningen (11. november).
+
 ## Samlet game bible og UFO-feltundersøkelser, 6. november
 
 Tom bestiller alt spilldesign, gameplay og Story samlet i [GAME BIBLE](../Design/GAME_BIBLE.md) på GitHub. Hovedbibelen er samlet designfasit; gamle detaljplaner, originale kildepakker og produksjons-JSON bevares som sporbare vedlegg. Active beholder egne roller for status, oppgaver og vedtak.
