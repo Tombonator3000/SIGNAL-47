@@ -61,6 +61,11 @@ public:
 	void Restore();
 	/** Back to the state before the cut at once (a new night, the title, a save opened). */
 	void Reset() { Restore(); }
+	/** INVASION-R4-20261116 (Tom: the waves' light on SARO's own lamps): a colour laid over every light that is SARO's while it is
+	 *  out or dimmed (the room's lamps, the glows, the site's pools): red for the emergency light. White is none. Taken off again by
+	 *  Restore, which puts every colour back as it was before the cut. Applied by the next Set. */
+	void SetTint(const FLinearColor& C) { Tint = FLinearColor(C.R, C.G, C.B, 1.f); }
+	FLinearColor TintNow() const { return Tint; }
 
 	/** Warm, high sodium heads among the glows (the same test as world/airlight.ts). */
 	static bool IsSodium(double R, double G, double B) { return R > 0.85 && G > 0.3 && G < 0.62 && B < 0.26; }
@@ -78,11 +83,15 @@ private:
 		TArray<int32> Pick;
 		TArray<bool> bSodium;
 	};
-	struct FSlot { int32 I = 0; double W = 0, Last = 0; };
+	struct FSlot { int32 I = 0; double W = 0, Last = 0; FLinearColor C = FLinearColor::White; };
 	struct FSnap
 	{
 		TArray<float> Ceiling, Lamps;
 		float Crt = 0;
+		// INVASION-R4: the lights' own colours, put back once a tint has been on them
+		TArray<FLinearColor> CeilingCol, LampsCol;
+		FLinearColor CrtCol = FLinearColor::White;
+		bool bTinted = false;
 		TArray<bool> Tubes, Screens;
 		TArray<TArray<FLinearColor>> Door;
 		float Lab = 0, Annex = 0;
@@ -94,6 +103,10 @@ private:
 		bool bSettled = false;
 	};
 	TOptional<FSnap> Snap;
+	FLinearColor Tint = FLinearColor::White;
+	static FLinearColor Tinted(const FLinearColor& C, const FLinearColor& T) { return FLinearColor(C.R * T.R, C.G * T.G, C.B * T.B, 1.f); }
+	bool HasTint() const { return !Tint.Equals(FLinearColor::White, 1e-4f); }
+	void LightColours(FSnap& S) const;
 	// what is found in the export, once
 	TArray<FS47Light> Ceiling, Lamps;
 	FS47Light Crt;

@@ -12,7 +12,10 @@
 #include "S47Gamepad.h"
 #include "S47Keys.h"
 #include "S47Main.h"
+#include "S47SaroNight.h"
+#include "S47SaroPower.h"
 #include "S47Sky.h"
+#include "S47Story.h"
 #include "S47StrikeField.h"
 #include "S47Theme.h"
 #include "S47Three.h"
@@ -85,12 +88,17 @@ namespace S47InvasionExtrasLocal
  const TCHAR* const HudSaroRestart = TEXT("SARO IS DARK  /  USE AT THE GENERATOR BEHIND THE CONTROL ROOM");
  const TCHAR* const SaySaroOut = TEXT("They got to the generator, the whole station is dark. Get it going again, behind the control room.");
  const TCHAR* const SaySaroBack = TEXT("We have lights again.");
+ // INVASION-R4: a Dark wave at SARO: the feeder goes as it is called
+ const TCHAR* const SaySaroDark = TEXT("The feeder just went. We are blind out here. The generator is behind the control room.");
  const TCHAR* const SayCraftUp = TEXT("It is going up. Stay sharp.");
  const TCHAR* const HudInitials = TEXT("UP DOWN: LETTER  /  LEFT RIGHT: MOVE  /  USE: DONE");
  const TCHAR* const MoodDark = TEXT(" Lights are going down all over.");
  const TCHAR* const MoodFlicker = TEXT(" The power is not holding.");
  const TCHAR* const MoodRed = TEXT(" We are on the emergency lights.");
- constexpr double FloodCandela = 220000, FloodConeDeg = 7;
+ // INVASION-R4 (Tom: «ALT for lyse»): the craft's flood through the windows was 220000 cd (some 280 lux in the room: a white
+ // screen); now some 90 lux in its narrow sweep, the room round it dark. The flash (was 60000 cd, 22 m) and the boss's beam (was 42000)
+ constexpr double FloodCandela = 70000, FloodConeDeg = 7, FloodReachCm = 4500;
+ constexpr double FlashCandela = 30000, FlashCalmCandela = 8000, FlashReachCm = 1600, BossBeamCandela = 26000;
  // The words the radio adds for a wave's light.
  inline FString MoodWords(const S47InvasionArenas::FArenaDef& A, S47InvasionArenas::ELight L)
  {
@@ -298,6 +306,47 @@ int32 S47InvasionExtras::FSaroPower::Step(double Dt, bool bOn, bool bFoeAtGen, b
  return bPlayerAtGen && bUsePressed && !bFoeAtGen ? 1 : 0;
 }
 
+// INVASION-R4-20261116: the waves' light on SARO's own lamps (see the header).
+S47InvasionExtras::FSaroMood S47InvasionExtras::SaroMood(S47InvasionArenas::ELight L, double MoodK, bool bPowered)
+{
+ using S47InvasionArenas::ELight;
+ const double K = FMath::Clamp(MoodK, 0., 1.);
+ FSaroMood O;
+ switch (L)
+ {
+ case ELight::Dark:    O.Inner = bPowered ? .3 : 0.; O.Sodium = bPowered ? .1 : 0.; break;
+ case ELight::Flicker: O.Inner = (bPowered ? 1. : SaroBattery) * K; O.Sodium = bPowered ? SaroMostSodium * K : 0.; break;
+ case ELight::Red:     O.Inner = (bPowered ? .42 : SaroBattery) * K; O.Sodium = bPowered ? .1 * K : 0.; O.bRed = true; break;
+ case ELight::Indoor:  O.Inner = bPowered ? .22 : 0.; O.Sodium = bPowered ? .06 : 0.; break;
+ default:              O.Inner = bPowered ? 1. : SaroBattery; O.Sodium = bPowered ? SaroMostSodium : 0.; break;
+ }
+ return O;
+}
+
+S47InvasionExtras::FSaroLights::FDo S47InvasionExtras::FSaroLights::Step(const FSaroMood& Want, bool bOut)
+{
+ FDo D;
+ // taken the first step, and again whenever they have been given back under it (the feeder's return restores them): a fresh
+ // snapshot, of the station as lit
+ if (!bTaken || !bOut) { D.bCut = !bOut; bTaken = true; if (D.bCut) Inner = Sodium = -1; }
+ // set when it changes (a flicker's step, the red's turn), and always after a cut
+ if (D.bCut || FMath::Abs(Want.Inner - Inner) > .004 || FMath::Abs(Want.Sodium - Sodium) > .004 || Want.bRed != bRed)
+ {
+  D.bSet = true; D.Inner = Inner = Want.Inner; D.Sodium = Sodium = Want.Sodium; D.bRed = bRed = Want.bRed;
+ }
+ return D;
+}
+
+S47InvasionExtras::FSaroLights::FDo S47InvasionExtras::FSaroLights::End(bool bFeederHeld)
+{
+ FDo D;
+ if (!bTaken) return D;
+ bTaken = false; Inner = Sodium = -1; bRed = false;
+ if (bFeederHeld) { D.bSet = true; D.Inner = SaroBattery; D.Sodium = 0; } // the feeder's own level, its snapshot kept for its return
+ else D.bRestore = true;
+ return D;
+}
+
 double S47InvasionExtras::BoltGap(double Rand01, bool bCalm)
 {
  const double R = FMath::Clamp(Rand01, 0., 1.);
@@ -308,7 +357,7 @@ TArray<FString> S47InvasionExtras::Words()
 {
  using namespace S47InvasionExtrasLocal;
  TArray<FString> W = { HudFlashReady, HudFlash, HudPowerOn, HudPowerOff, HudRestart, HudCrank, HudBeam, HudBolt, Walkie(SayPowerOut), Walkie(SayPowerBack), Walkie(SayCraftUp),
-  HudSaroOn, HudSaroOff, HudSaroRestart, Walkie(SaySaroOut), Walkie(SaySaroBack),
+  HudSaroOn, HudSaroOff, HudSaroRestart, Walkie(SaySaroOut), Walkie(SaySaroBack), Walkie(SaySaroDark),
   HudInitials, TEXT("   /   NEW BEST AT SARO YARD"), TEXT("   /   BEST HERE: WAVE 7, 12000"), TEXT("   /   NUMBER 3 AT SARO YARD: YOUR LETTERS BELOW"), TEXT("   /   NUMBER 3 AT SARO YARD") };
  for (const S47InvasionArenas::FArenaDef& A : S47InvasionArenas::All()) for (int32 Wave = 1; Wave <= 10; ++Wave) W.Add(RadioLine(A, Wave, S47DevWaves::WaveSize(Wave)));
  return W;
@@ -412,7 +461,7 @@ void FS47InvasionExtras::Build()
  for (const S47InvasionArenas::FLamp& L : A.Lamps)
  {
   const double G = GroundY(A.X + L.DX, A.Z + L.DZ, Middle.Y);
-  if (UPointLightComponent* P = Lamp(S47Three::ToUE(A.X + L.DX, G + L.Height, A.Z + L.DZ), L.Candela, FLinearColor(L.R, L.G, L.B), 3200, true)) ArenaLamps.Add({ P, L.Candela, FLinearColor(L.R, L.G, L.B) });
+  if (UPointLightComponent* P = Lamp(S47Three::ToUE(A.X + L.DX, G + L.Height, A.Z + L.DZ), FMath::Min(L.Candela, S47InvasionArenas::LampMostCandela), FLinearColor(L.R, L.G, L.B), S47InvasionArenas::LampReachM * 100., true)) ArenaLamps.Add({ P, FMath::Min(L.Candela, S47InvasionArenas::LampMostCandela), FLinearColor(L.R, L.G, L.B) });
  }
  if (A.bPost && !bSaro)
  {
@@ -428,12 +477,12 @@ void FS47InvasionExtras::Build()
   USpotLightComponent* L = NewObject<USpotLightComponent>(W);
   L->SetupAttachment(Root); L->SetMobility(EComponentMobility::Movable);
   L->SetIntensityUnits(ELightUnits::Candelas); L->SetIntensity(0.f); L->SetLightColor(FLinearColor(.82f, .92f, 1.f));
-  L->SetAttenuationRadius(9000.f); L->SetOuterConeAngle(float(FloodConeDeg)); L->SetInnerConeAngle(float(FloodConeDeg * .6)); L->SetCastShadows(true); L->SetVolumetricScatteringIntensity(4.f);
+  L->SetAttenuationRadius(float(FloodReachCm)); L->SetOuterConeAngle(float(FloodConeDeg)); L->SetInnerConeAngle(float(FloodConeDeg * .6)); L->SetCastShadows(true); L->SetVolumetricScatteringIntensity(4.f);
   L->RegisterComponent();
   Flood = L; Parts.Add(L);
   if (UNiagaraComponent* N = S47FxPass::Make(W, Root, S47FxPass::BeamDust, TEXT("S47InvasionFloodDust"))) { FloodDust = N; Parts.Add(N); }
  }
- FlashLight = Lamp(FVector::ZeroVector, 0, FLinearColor(.95f, .97f, 1.f), 2200, false);
+ FlashLight = Lamp(FVector::ZeroVector, 0, FLinearColor(.95f, .97f, 1.f), FlashReachCm, false);
  BoltLight = Lamp(FVector::ZeroVector, 0, FLinearColor(.78f, .82f, 1.f), 60000, true);
  if (A.bStrikes) for (int32 I = 0; I < 3; ++I) if (UNiagaraComponent* C = S47FxPass::Make(W, Root, S47FxPass::Strike, *FString::Printf(TEXT("S47InvasionXBolt%d"), I))) { BoltPool.Add(C); Parts.Add(C); }
  // the boss craft: the saucer when this build has it, else a dark drum; its rim lights, its beam, NS_S47_Ufo
@@ -569,6 +618,20 @@ void FS47InvasionExtras::StepWave(S47DevWaves::FRound& Round)
   RadioWave = Round.Wave;
   Say(RadioLine(A, Round.Wave, WaveSize(Round.Wave)), 5.5f);
  }
+ // INVASION-R4 (Tom: «mørk bølge = feeder ute fra start»): a Dark wave at SARO: the feeder goes a moment after the call, so the
+ // wave comes in on a dark station (the generator behind the control room is the way back to a weak light)
+ if (bSaro && Now == EPhase::Banner && RadioWave == Round.Wave && DarkCutWave != Round.Wave && Round.Wait <= BannerSeconds - RadioIntoBanner - 2.6
+  && S47InvasionArenas::LightOf(A, Round.Wave) == S47InvasionArenas::ELight::Dark)
+ {
+  DarkCutWave = Round.Wave;
+  if (Power.bOn && M->Freeform && M->Freeform->Field)
+  {
+   M->Freeform->Field->InvasionCut();
+   if (M->Audio) M->Audio->Sfx(TEXT("rack_switch"), FS47Sound{ .Gain = .7f, .Rate = .7f });
+   Say(S47InvasionExtrasLocal::Walkie(S47InvasionExtrasLocal::SaySaroDark), 5);
+   UE_LOG(LogS47InvasionExtras, Display, TEXT("S47: INVASION: wave %d is a dark one: SARO's feeder out from its start"), Round.Wave);
+  }
+ }
  if (Now == EPhase::Dead && LastPhase != EPhase::Dead) BeginEntry(Round.Wave, Round.Score);
  // inside for a wave of its own, out again after: the screen goes dark a moment as the player is put there
  if (Now == EPhase::Banner && FadeT < 0 && Round.Wait <= BannerSeconds - RadioIntoBanner && Round.Wait > 1.)
@@ -672,12 +735,42 @@ void FS47InvasionExtras::StepSaroPower(double Dt)
  if (Power.bOn && !bWas) Say(S47InvasionExtrasLocal::Walkie(S47InvasionExtrasLocal::SaySaroBack), 4);
 }
 
+// INVASION-R4-20261116: the wave's light on the station's own lights (FS47SaroPower, as the 02:29 dark and the feeder's outage use
+// them): the levels of S47InvasionExtras::SaroMood, the red tint in the emergency light. Every light as it was at the round's end.
+void FS47InvasionExtras::StepSaroLight(S47InvasionArenas::ELight L)
+{
+ using namespace S47InvasionExtras;
+ FS47SaroPower* P = IsValid(M->SaroNight) ? M->SaroNight->Power.Get() : nullptr;
+ if (!P || !M->Freeform || !M->Web || M->Web->Area() != TEXT("saro")) return;
+ const FSaroMood Want = SaroMood(L, MoodK, M->Freeform->HasPowerForReactiveLight());
+ const FSaroLights::FDo D = SaroLights.Step(Want, P->Out());
+ if (D.bCut) P->Cut();
+ if (D.bSet)
+ {
+  P->SetTint(D.bRed ? SaroRedTint : FLinearColor::White);
+  P->Set(D.Inner, D.Sodium);
+ }
+}
+
+void FS47InvasionExtras::GiveSaroLightsBack()
+{
+ FS47SaroPower* P = IsValid(M->SaroNight) ? M->SaroNight->Power.Get() : nullptr;
+ const bool bHeld = M->Story && M->Story->FeederPowerHeld();
+ const S47InvasionExtras::FSaroLights::FDo D = SaroLights.End(bHeld);
+ if (!P) return;
+ P->SetTint(FLinearColor::White);
+ if (D.bRestore) P->Restore();
+ else if (D.bSet && P->Out()) P->Set(D.Inner, D.Sodium);
+ if (D.bRestore || D.bSet) UE_LOG(LogS47InvasionExtras, Display, TEXT("S47: INVASION: SARO's lights given back (%s)"), D.bRestore ? TEXT("as they were") : TEXT("to the feeder's emergency level"));
+}
+
 // The station's supply back as it stood before the round (the generator, its tank, the feeder's stage and fault), quietly.
 void FS47InvasionExtras::GiveSaroBack()
 {
  if (!bSaroTaken) return;
  bSaroTaken = false;
  if (IsEngineExitRequested() || !IsValid(M) || !M->Freeform) return;
+ GiveSaroLightsBack();
  if (FS47FreeformWorld* Fw = M->Freeform->Field.Get()) Fw->InvasionGive(SaroWas);
  M->Freeform->SetPowerFaultQuietly(bSaroFaultWas, SaroSkyWas);
  UE_LOG(LogS47InvasionExtras, Display, TEXT("S47: INVASION: SARO's supply given back as it stood (fault %s, generator %s)"), bSaroFaultWas ? TEXT("yes") : TEXT("no"), SaroWas.bGenerator ? TEXT("running") : TEXT("off"));
@@ -717,7 +810,7 @@ void FS47InvasionExtras::StepBoss(double Dt, S47DevWaves::FRound& Round)
  if (USpotLightComponent* B = Beam.Get())
  {
   B->SetWorldLocation(AtUE - FVector(0, 0, 80));
-  B->SetIntensity(float(42000. * BeamK));
+  B->SetIntensity(float(S47InvasionExtrasLocal::BossBeamCandela * BeamK));
   B->SetAttenuationRadius(float(Len * 100. + 1500.));
   const float Cone = float(FMath::RadiansToDegrees(FMath::Atan2(Boss.BeamM, Len)));
   B->SetOuterConeAngle(FMath::Max(2.f, Cone * 1.08f)); B->SetInnerConeAngle(FMath::Max(1.f, Cone * .8f));
@@ -859,7 +952,7 @@ void FS47InvasionExtras::WriteHud(double Dt)
  {
   const FVector Ahead = FVector(-FMath::Sin(M->Player->Yaw), 0, -FMath::Cos(M->Player->Yaw));
   L->SetWorldLocation(M->Player->EyeUE() + S47Three::DirToUE(Ahead) * 60.);
-  L->SetIntensity(float((M->Flow && M->Flow->bCalmFlash ? 15000. : 60000.) * ShotFlash * ShotFlash));
+  L->SetIntensity(float((M->Flow && M->Flow->bCalmFlash ? S47InvasionExtrasLocal::FlashCalmCandela : S47InvasionExtrasLocal::FlashCandela) * ShotFlash * ShotFlash));
  }
  if (!HudData) return;
  FS47InvasionExtrasHud& H = *HudData;
@@ -988,6 +1081,8 @@ void FS47InvasionExtras::StepLight(double Dt, const S47DevWaves::FRound& Round)
   P->SetIntensity(float(R.Candela * MoodK * (A.bPost ? LampPower : 1.)));
   P->SetLightColor(bMoodRed ? FLinearColor(1.f, .06f, .03f) : R.Colour);
  }
+ // INVASION-R4: at the SARO yard the station's own lights carry the wave's light
+ if (bSaro) StepSaroLight(L);
  // the night: not lifted at all in the dark one, less in the red
  if (L == ELight::Dark) FS47Sky::InvasionLift = 1;
  else if (L == ELight::Red) FS47Sky::InvasionLift = FMath::Max(1., FS47Sky::InvasionLift * .6);
@@ -1166,6 +1261,51 @@ bool FS47InvasionExtras::SelfTest(TArray<FString>& Lines)
   const S47InvasionArenas::FArenaDef& Saro = S47InvasionArenas::At(0);
   Check(bHolds && bTaken && bBlocked && bNeedsUse && bStarts && Sab == 10 && Saro.bSaroPower && Saro.Lamps.Num() == 0,
    TEXT("at the SARO yard: one at SARO's own generator puts the station's power out; the generator's Use there starts it again, not while one of them stands at it; a quarter of each wave makes for it; no stand-in lamps or post"));
+ }
+ // INVASION-R4-20261116: the waves' light on SARO's own lamps (FS47SaroPower), and every one of them given back at the end
+ {
+  using S47InvasionArenas::ELight;
+  bool bRange = true, bMasts = true;
+  for (int32 Li = 0; Li < int32(ELight::Num); ++Li) for (int32 Pw = 0; Pw < 2; ++Pw) for (int32 Ki = 0; Ki <= 4; ++Ki)
+  {
+   const FSaroMood O = SaroMood(ELight(Li), Ki * .25, Pw == 1);
+   bRange &= O.Inner >= 0 && O.Inner <= 1 && O.Sodium >= 0; bMasts &= O.Sodium <= SaroMostSodium + 1e-9;
+  }
+  const FSaroMood Night = SaroMood(ELight::Night, 1, true), NightOut = SaroMood(ELight::Night, 1, false), Dark = SaroMood(ELight::Dark, 0, false),
+   DarkGen = SaroMood(ELight::Dark, 0, true), Red = SaroMood(ELight::Red, 1, true), RedOut = SaroMood(ELight::Red, 1, false), In = SaroMood(ELight::Indoor, 1, true);
+  const bool bLevels = Night.Inner == 1 && !Night.bRed && Night.Sodium < 1 && FMath::IsNearlyEqual(NightOut.Inner, SaroBattery) && NightOut.Sodium == 0
+   && Dark.Inner == 0 && Dark.Sodium == 0 && DarkGen.Inner > 0 && DarkGen.Inner < .5 && Red.bRed && RedOut.bRed && Red.Inner > 0 && Red.Inner < .5
+   && In.Inner < .5 && In.Sodium < .1 && !In.bRed && SaroRedTint.R > .9f && SaroRedTint.G < .1f && SaroRedTint.B < .1f;
+  // the flicker on the real lamps: the tubes go out and strike again, set only on a change and never more than three times a second
+  FSaroLights Lights; int32 Sets = 0, Changes = 0; bool bOut = false, bLit = false, bTubeOut = false, bTubeOn = false; double Was = -1;
+  for (int32 F = 0; F < 600; ++F)
+  {
+   const double T = F / 60.;
+   const FSaroMood O = SaroMood(ELight::Flicker, S47InvasionArenas::FlickerK(T, 7, false), true);
+   const FSaroLights::FDo D = Lights.Step(O, F > 0);
+   Sets += D.bSet && F > 0; Changes += Was >= 0 && O.Inner != Was; Was = O.Inner;
+   bOut |= O.Inner == 0; bLit |= O.Inner == 1; bTubeOut |= O.Inner <= .5; bTubeOn |= O.Inner > .5;
+  }
+  // taken (a snapshot of the station as lit) the first step only; cut afresh when the feeder's return gave them back under it; at
+  // the end restored, or left at the feeder's own emergency level, untinted, when the feeder holds them (its return restores them)
+  FSaroLights Run;
+  const FSaroLights::FDo First = Run.Step(Night, false), Again = Run.Step(Night, true), Back = Run.Step(Night, false);
+  const FSaroLights::FDo EndFree = Run.End(false), EndTwice = Run.End(false);
+  FSaroLights Held; const FSaroLights::FDo HeldFirst = Held.Step(RedOut, true); const FSaroLights::FDo EndHeld = Held.End(true);
+  const bool bGive = First.bCut && First.bSet && !Again.bCut && !Again.bSet && Back.bCut && Back.bSet && EndFree.bRestore && !EndTwice.bRestore && !EndTwice.bSet
+   && !HeldFirst.bCut && HeldFirst.bSet && HeldFirst.bRed && !EndHeld.bRestore && EndHeld.bSet && FMath::IsNearlyEqual(EndHeld.Inner, SaroBattery) && EndHeld.Sodium == 0 && !EndHeld.bRed;
+  Check(bRange && bMasts && bLevels && Sets <= 30 && Changes <= 30 && bOut && bLit && bTubeOut && bTubeOn && bGive,
+   FString::Printf(TEXT("at the SARO yard the waves' light is on SARO's own lamps: the dark one with the feeder out (%.2f inside on the generator), the flicker's tubes out and back (%d changes in 10 s), the emergency light red (%.2f), inside the room near dark (%.2f), the yard's sodium never over %.2f; given back as they were at the end, or to the feeder's %.2f while it holds them"),
+    DarkGen.Inner, Changes, Red.Inner, In.Inner, SaroMostSodium, SaroBattery));
+ }
+ // INVASION-R4 (Tom: «ALT for lyse»): no light of INVASION's own washes the night out
+ {
+  using namespace S47InvasionExtrasLocal;
+  bool bLamps = true; double Most = 0;
+  for (const S47InvasionArenas::FArenaDef& A : S47InvasionArenas::All()) for (const S47InvasionArenas::FLamp& L : A.Lamps) { bLamps &= L.Candela <= S47InvasionArenas::LampMostCandela; Most = FMath::Max(Most, L.Candela); }
+  Check(bLamps && S47InvasionArenas::LampReachM <= 25 && FloodCandela <= 80000 && FloodReachCm <= 5000 && FlashCandela <= 30000 && FlashCalmCandela < FlashCandela && BossBeamCandela <= 30000,
+   FString::Printf(TEXT("no light of INVASION's washes the night out: arena lamps at most %.0f cd reaching %.0f m, the craft's flood %.0f cd, the flash %.0f cd, the boss's beam %.0f cd"),
+    Most, S47InvasionArenas::LampReachM, FloodCandela, FlashCandela, BossBeamCandela));
  }
  // the lightning: warned first, rarer with Calm flashes, hurts only the one standing near
  Check(BoltWarnS >= 1. && BoltHurtM < BoltDazeM && BoltGap(0, false) >= 3.5 && BoltGap(1, false) <= 8.5 && BoltGap(0, true) > BoltGap(1, false) && BoltDamage < S47DevWaves::StartHealth / 2
