@@ -61,6 +61,8 @@ namespace S47StrikeField
 	 *  NearM. bExposed: on foot inside the field (the truck is safe). Charge climbs while exposed at the peak, falls fast otherwise. */
 	struct FDanger { int32 Stage = 0; double Charge = 0, Buzz = 0; bool bWarnedHair = false, bWarnedBuzz = false; };
 	inline constexpr double HairAt = 3, BuzzAt = 7, DrawnAt = 13, NearM = 18;
+	/** the charge stops just past DrawnAt: however long one stands out there, it is gone in under five seconds after leaving */
+	inline constexpr double ChargeCap = DrawnAt + 1;
 	SIGNAL47_API void StepDanger(FDanger& D, bool bExposed, EPhase Phase, double Dt);
 	/** True only at stage 3, after both warnings were given. */
 	inline bool MayStrikeNear(const FDanger& D) { return D.Stage >= 3 && D.bWarnedHair && D.bWarnedBuzz; }
