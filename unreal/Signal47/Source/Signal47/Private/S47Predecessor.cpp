@@ -358,6 +358,9 @@ void FS47Predecessor::StepNews(double Dt)
  const FString Letter=TEXT("letter");
  // The first letter is in the box at the road when the shift starts, with the flag up (or in the tray, without post).
  if(!Seen.Contains(Letter)&&!Tray.Contains(Letter)&&!InMailbox(Letter))Send(Letter,true);
+ // LOOP-R3A-20261116: the new game's letter is short; how she assesses the station comes on its own sheet with the day's round (Monday,
+ // the first day), never twice (read: Seen; waiting: the tray, the box or the carrier's bag)
+ {const FString Rules=TEXT("rules");if(!bOlder&&!Seen.Contains(Rules)&&!Tray.Contains(Rules)&&!InMailbox(Rules)&&!(F.Mail&&F.Mail->Coming(TEXT("ward:")+Rules)))Send(Rules);}
  // Ward's office is shut from 21:00 to 08:00: his letter and his answers wait in the tray and are told the next morning.
  const bool bWardOpen=WardAvailable();
  // Not during the first shift, which clears its own messages at the end: told after it, wherever the letter lies (M7).
@@ -810,6 +813,7 @@ FS47Doc FS47Predecessor::MakeDoc(const FString& Id) const
 {
  FS47Doc D;D.Id=TEXT("reyes_")+Id;D.Kind=TEXT("typed");D.Stamp=TEXT("SARO / DUTY OFFICER");
  if(Id==TEXT("letter")){D.Title=TEXT("Letter from Dr. Ward");D.Page=LetterText();}
+ else if(Id==TEXT("rules")){D.Title=TEXT("Dr. Ward, how SARO is assessed");D.Page=X::RulesSheet(DateText(OpensDay),DateText(AssessDay));} // LOOP-R3A-20261116
  else if(Id.StartsWith(TEXT("week-"))&&M&&M->Freeform){D.Title=FString::Printf(TEXT("Dr. Ward, %s"),*Id.Replace(TEXT("week-"),TEXT("week ")));D.Page=M->Freeform->FindingText(TEXT("ward-")+Id);}
  else if(Id==TEXT("assessment")&&M&&M->Freeform){D.Title=TEXT("Dr. Ward's assessment");D.Page=M->Freeform->FindingText(AssessKey());}
  else if(Id==TEXT("ward-taken")&&M&&M->Freeform){D.Title=TEXT("Dr. Ward, about the lost hours");D.Page=M->Freeform->FindingText(TEXT("ward-taken"));}
@@ -938,6 +942,8 @@ FString FS47Predecessor::TaskLine() const
  if(!Live())return FString();
  if(Tray.Contains(TEXT("letter")))return TEXT("OPS / There is a letter from Dr. Ward's office in the tray.");
  if(InMailbox(TEXT("letter")))return TEXT("MAILBOX / A letter from Dr. Ward's office is in the box at the road.");
+ if(Tray.Contains(TEXT("rules")))return TEXT("OPS / Dr. Ward's sheet on how SARO is assessed is in the tray."); // LOOP-R3A-20261116
+ if(InMailbox(TEXT("rules")))return TEXT("MAILBOX / Dr. Ward's sheet on how SARO is assessed is in the box at the road.");
  if(Tray.Contains(TEXT("assessment")))return TEXT("OPS / Dr. Ward's assessment is in the tray.");
  if(InMailbox(TEXT("assessment")))return TEXT("MAILBOX / Dr. Ward's assessment is in the box at the road.");
  // Critic round 5: her other papers while they wait, in the box or unread in the tray (ReadDoc takes them out of it): the inspector,
@@ -1700,7 +1706,7 @@ TArray<FString> FS47Predecessor::AllText()
  for(const X::FBark& B:X::Barks())Out.Add(B.Line);
  for(const X::FWalkieLine& L:X::WalkieLines())Out.Add(L.Line);
  const FString D=TEXT("MONDAY, JUNE 2");
- Out.Add(X::Letter(false,D,D));Out.Add(X::Letter(true,D,D));Out.Add(X::WeekNote(1,3,0,20,3,5,20,D,1,PointsToStay,0));Out.Add(X::WeekNote(2,9,2,21,9,0,13,D,7,PointsToStay,1));Out.Add(X::WeekNote(3,9,2,21,9,0,6,D,4,PointsToStay,2));
+ Out.Add(X::Letter(false,D,D));Out.Add(X::Letter(true,D,D));Out.Add(X::RulesSheet(D,D));Out.Add(X::WeekNote(1,3,0,20,3,5,20,D,1,PointsToStay,0));Out.Add(X::WeekNote(2,9,2,21,9,0,13,D,7,PointsToStay,1));Out.Add(X::WeekNote(3,9,2,21,9,0,6,D,4,PointsToStay,2));
  Out.Add(X::Stays(D,30,2,25,0,true));Out.Add(X::KnowsEnough(D,3,0,20,5,D));Out.Add(X::WhatYouKnow());Out.Add(X::ClosedOriginals(D,3,0,20,5,6,2,D));Out.Add(X::ClosedNothing(D,0,0,20,5,D));Out.Add(X::NextOperator(D,D,6,2,3));
  Out.Add(X::TakenWarning(D,2));Out.Add(X::ClosedNow(D));
  Out.Add(X::TakenWarning(D,1));Out.Add(X::HoursSaid(1));Out.Add(X::HoursSaid(2));Out.Add(X::WeekNote(2,9,2,21,9,0,13,D,7,PointsToStay,1)); // LOOP-GONE-LEGIBLE-20261113
@@ -1898,7 +1904,13 @@ bool FS47Predecessor::SelfTest(TArray<FString>& Lines)
    TEXT("FELT-WEEK1: the locker's note tells the still rule half-finished, as Reyes's hearsay, on day one; nothing of the other two"));
  }
  FTally Owing=Good;Owing.Arrears=FS47FreeformSession::ArrearsCap;Check(Decide(Owing)!=EOutcome::Stays,TEXT("not with the sheet at its limit"));
- Check(FS47FreeformSession::ArrearsCap==80&&X::Letter(false,FString(),FString()).Contains(TEXT("less than $80")),TEXT("the first letter names the same limit as the code (CHAIN-5-20261109)"));
+ Check(FS47FreeformSession::ArrearsCap==80&&X::RulesSheet(FString(),FString()).Contains(TEXT("less than $80"))&&X::Letter(true,FString(),FString()).Contains(TEXT("less than $80")),TEXT("her assessment sheet (LOOP-R3A: no longer page one of the new letter) names the same limit as the code (CHAIN-5-20261109)"));
+ { // LOOP-R3A-20261116: page one of the new game's letter is the way in, about 180 words at most, and sends the player to OPS (corner PC)
+  TArray<FString> Words;X::Letter(false,TEXT("APRIL 25, 1986"),TEXT("MAY 28")).ParseIntoArrayWS(Words);
+  const FString L=X::Letter(false,FString(),FString());
+  Check(Words.Num()<=185&&L.Contains(TEXT("Start at OPS (corner PC)"))&&L.Contains(TEXT("photo lab"))&&L.Contains(TEXT("garage"))&&L.Contains(TEXT("Monday's post"))&&!L.Contains(TEXT("case board"))&&!L.Contains(TEXT("$80")),
+   TEXT("the first letter: keys, lights, radio, camera, truck, start at OPS (corner PC), at most ~180 words; the assessment comes on its own sheet"));
+ }
  FTally Knows;Knows.Known=KnownEnough;Knows.bWagon=Knows.bGap=true;Check(Decide(Knows)==EOutcome::KnowsEnough,TEXT("closed, but knowing what can be known"));
  FTally NoWagon=Knows;NoWagon.bWagon=false;NoWagon.Originals=1;Check(Decide(NoWagon)==EOutcome::ClosedOriginals,TEXT("without the wagon it is not enough; the originals remain"));
  Check(Decide(FTally())==EOutcome::ClosedNothing,TEXT("nothing done, nothing kept"));
@@ -1969,7 +1981,7 @@ bool FS47Predecessor::SelfTest(TArray<FString>& Lines)
   Run.SaluteStage=0;
   Check(bRun&&GotAz==123&&GotEl==37&&!bOther&&!Run.SaluteTarget(4,Az,El),TEXT("a save during the run up after KEPT OPEN keeps where each dish was pointed"));
   // Ward's first letter says what keeps the station open: a case carried through as well as the work.
-  Check(X::Letter(false,TEXT("MAY 1"),TEXT("MAY 28")).Contains(TEXT("case board"))&&X::Letter(true,TEXT("MAY 1"),TEXT("MAY 28")).Contains(TEXT("case board")),TEXT("her first letter names the case board, not the routine alone"));
+  Check(X::RulesSheet(TEXT("MAY 1"),TEXT("MAY 28")).Contains(TEXT("case board"))&&X::RulesSheet(TEXT("MAY 1"),TEXT("MAY 28")).Contains(TEXT("MAY 28"))&&X::Letter(true,TEXT("MAY 1"),TEXT("MAY 28")).Contains(TEXT("case board")),TEXT("her first letter names the case board, not the routine alone"));
   // M7, weeks three and four (S47PredecessorLate.cpp).
   auto St=S47J::New();S47J::Set(St,TEXT("opens"),1);S47J::Set(St,TEXT("assess"),30);S47J::Set(St,TEXT("bulletin"),13);S47J::Set(St,TEXT("thermosDay"),18);S47J::Set(St,TEXT("postDay"),16);S47J::Set(St,TEXT("awayDay"),17);
   S47J::Set(St,TEXT("seen"),TArray<FString>{TEXT("trip"),TEXT("talk_attendant_thermos")});

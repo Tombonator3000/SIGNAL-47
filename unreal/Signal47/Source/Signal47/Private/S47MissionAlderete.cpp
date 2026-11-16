@@ -47,6 +47,7 @@ namespace S47MAld
  constexpr int32 SeriesMax=3;
  constexpr double HouseSeconds=14,ShortHouse=4;
  double NightHour(double Clock){const double H=FMath::Fmod(FMath::Max(0.,Clock),86400.)/3600.;return H<12?H+24:H;}
+ constexpr double OpensFrom=19.75,DaleAfter=9; // LOOP-R3A-20261116: the mission opens no earlier than 19:45; Dale 9 s after the log's 8 s toast
  bool IsNight(double Clock){const double H=FMath::Fmod(FMath::Max(0.,Clock),86400.)/3600.;return H>=19||H<6;}
  FVector Barn(double X,double Y,double H){return S47FarmBuildings::BarnPoint(X,Y)+FVector(0,H,0);}
  FVector ToArea(const FVector& Road){return S47FarmWorld::RoadToArea(Saro,Road);}
@@ -78,7 +79,7 @@ namespace S47MAld
  // The words, in one place: the self-test reads them all (S47Dossier::LintWords).
  namespace Say
  {
-  const TCHAR* RowSignal=TEXT("Baca windmill: listen there for a fix on the pulses, or wait for the SARO log (no field credit)");
+  const TCHAR* RowSignal=TEXT("Baca windmill: stand by it and listen for the pulses, or SARO logs them at 02:00 (no field credit)"); // LOOP-R3A-20261116: what to do there (45 m, 5 s; followup_mill) and when the log does it (LogFirstNight)
   const TCHAR* RowFarm=TEXT("Alderete place: the fix points at the farm. The house or the barn");
   const TCHAR* RowBarn=TEXT("Alderete barn: go up to it, or watch from the pasture fence or the side opening");
   // FARM-HORROR-20261116 (Tom, d76): a thought when the player stands at the barn and nothing comes, and one in the yard.
@@ -306,7 +307,8 @@ FS47MissionFacts FS47Missions::Facts(bool bWithGate)
  FS47MissionFacts F;
  const double Clock=M->Freeform->Clock();F.Clock=Clock;F.Night=FS47FreeformSession::NightOf(Clock);F.bNight=S47MAld::IsNight(Clock);
  F.bDriving=M->World&&M->World->bDriving;
- F.bOpen=FarmReady()&&!M->Freeform->InTutorial()&&F.bNight;
+ // LOOP-R3A-20261116: not at 19:00 with the first shift's close and the YARD note, but from 19:45: one thing said at a time
+ F.bOpen=FarmReady()&&!M->Freeform->InTutorial()&&F.bNight&&S47MAld::NightHour(Clock)>=S47MAld::OpensFrom;
  F.bBusy=(M->Freeform->Director&&M->Freeform->Director->OtherDramatic())||(Scares&&Scares->Busy());
  F.Near=[this](const FString& A,double R){return Near(A,R);};
  if(bWithGate)F.Gate=[this,Clock,Night=F.Night](const FS47MissionScene& Sc)->bool
@@ -349,6 +351,11 @@ void FS47Missions::Step(double Dt)
   St.Vars.Add(TEXT("openNight"),F.Night);UE_LOG(LogS47Mission,Display,TEXT("S47 mission alderete: opens (night %d, %s)"),F.Night,*Clock(F.Clock));
   // LOOP-R1-20261116: it opens with words (the toast, Dale on the walkie when he is heard); NOW's row and the map's mark are the phase's
   Toast(S47MAld::Say::Opens,8);
+  DaleOpensIn=S47MAld::DaleAfter; // LOOP-R3A-20261116: Dale after the log's toast, not over it
+ }
+ if(DaleOpensIn>0&&(DaleOpensIn-=Dt)<=0)
+ {
+  DaleOpensIn=0;
   if(M->FieldRadio&&M->FieldRadio->HearsDale())M->FieldRadio->Message(FString(TEXT("DALE: "))+S47MAld::Say::DaleOpens);
  }
  switch(R)
@@ -648,6 +655,15 @@ TArray<TPair<FString,bool>> FS47Missions::Rows() const
  if(const FS47MissionPhase* P=Def().Phase(St.Phase))if(!P->Row.IsEmpty())Out.Add({P->Row,false});
  return Out;
 }
+FString FS47Missions::Gives() const
+{
+ // LOOP-R3A-20261116: the windmill pays MillPay from the week's field allowance (EarnFieldFor, not a first of its kind); the full report
+ // pays AldereteReportPay outside it, once. Esperanza's row, when it is the first, says nothing here.
+ if(Esperanza&&Esperanza->Rows().Num()>0)return FString();
+ if(!bOn||St.Phase.IsEmpty()||St.Phase==TEXT("done")||St.Phase==TEXT("retry"))return FString();
+ if(St.Phase==TEXT("signal"))return St.Var(TEXT("fieldPaid"))<=0?FString::Printf(TEXT("$%d field pay"),S47MAld::Say::MillPay):FString();
+ return St.Var(TEXT("reportPaid"))<=0?FString::Printf(TEXT("$%d for the full report"),FS47FreeformSession::AldereteReportPay):FString();
+}
 bool FS47Missions::Mark(double& X,double& Z,FString& Text) const
 {
  if(Esperanza&&(!bOn||St.Phase.IsEmpty()||St.Phase==TEXT("done")||St.Phase==TEXT("retry"))&&Esperanza->Mark(X,Z,Text))return true; // MISSION-ESPERANZA-20261116
@@ -852,6 +868,15 @@ bool FS47Missions::SelfTest(TArray<FString>& Lines)
   Check(Bad2.IsEmpty(),TEXT("the thoughts at the barn and in the yard pass LintWords")+Bad2);
  }
  bAll&=FS47FarmScares::SelfTest(Lines); // FARM-HORROR-20261116
+ // LOOP-R3A-20261116: 19:00 is the first shift's close (its toast) and the YARD note EveningGap after it; the mission from 19:45, Dale
+ // after its toast; the windmill's row says what to do there and when the log does it
+ {
+  const double Close=FS47FreeformSession::FirstShiftEndHour,Yard=Close+FS47FreeformDirector::EveningGap/3600.;
+  Check(S47MAld::OpensFrom>=19.75&&S47MAld::NightHour(19*3600.)<S47MAld::OpensFrom&&S47MAld::NightHour(19.75*3600.)>=S47MAld::OpensFrom&&S47MAld::NightHour(2*3600.)>=S47MAld::OpensFrom
+   &&FS47FreeformDirector::EveningGap>=4&&Yard<S47MAld::OpensFrom&&S47MAld::DaleAfter>=8+1&&FString(S47MAld::Say::RowSignal).Contains(TEXT("stand by it"))&&FString(S47MAld::Say::RowSignal).Contains(TEXT("02:00"))
+   &&FS47FreeformDirector::EveningLightsAt(19*3600.+60,0,21*3600.).Contains(TEXT("Watch before you drive out."))&&!FS47FreeformDirector::EveningLightsAt(19*3600.+60,0,21*3600.).Contains(TEXT("stay well back")),
+   TEXT("LOOP-R3A: 19:00 first shift, then YARD seconds later, the mission's toast from 19:45 and Dale after it; never two at once"));
+ }
  // LOOP-R1-20261116: staying at SARO the night it opens gives the follow-up at 02:00, not 23:00; later nights at 21:00
  Check(S47MAld::Say::LogFrom(1,1)==26&&S47MAld::Say::LogFrom(2,2)==26&&S47MAld::Say::LogFrom(2,1)==21&&S47MAld::NightHour(25*3600.)<S47MAld::Say::LogFrom(1,1)&&S47MAld::NightHour(26*3600.)>=S47MAld::Say::LogFrom(1,1)
   &&S47MAld::Say::NoCredit().Contains(FString::Printf(TEXT("$%d"),S47MAld::Say::MillPay))&&S47MAld::Say::MillPay==15&&S47MAld::Say::ReportPaid(FS47FreeformSession::AldereteReportPay).Contains(TEXT("$25"))&&S47Dossier::LintWords({S47MAld::Say::ReportPaid(25)}).IsEmpty()&&FString(S47MAld::Say::FiledFull).Contains(TEXT("Register the barn photograph at OPS")),

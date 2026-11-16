@@ -136,8 +136,9 @@ FString FS47FreeformSession::FieldOpensNext() const
  }
  return FString();
 }
-FString FS47FreeformSession::TonightRow() const
+FString FS47FreeformSession::TonightRow(FString* OutWhat) const
 {
+ if(OutWhat)OutWhat->Reset();
  if(!RulesLive())return FString();
  FVector2D Me;const bool bMe=EventPlaces&&EventPlaces->PlayerRoad(Me);
  const auto Far=[&](double X,double Z)->FString
@@ -146,10 +147,11 @@ FString FS47FreeformSession::TonightRow() const
   const double Mi=FVector2D(X-Me.X,Z-Me.Y).Size()/1609.34;
   return Mi<.1?FString(TEXT("here")):FString::Printf(TEXT("%.1f mi"),Mi);
  };
- FString What,Dist;bool bField=true;
+ FString What,Dist,MissionPay;bool bField=true,bMission=false;
  if(Director)for(const TPair<FString,bool>& Row:Director->MissionRows())if(!Row.Value)
  {
-  What=Row.Key;double X=0,Z=0;FString T;if(Director->MissionMark(X,Z,T))Dist=Far(X,Z);break;
+  What=Row.Key;double X=0,Z=0;FString T;if(Director->MissionMark(X,Z,T))Dist=Far(X,Z);
+  bMission=true;MissionPay=Director->MissionGives();break;
  }
  if(What.IsEmpty()&&Happenings)
  {
@@ -160,8 +162,11 @@ FString FS47FreeformSession::TonightRow() const
  if(What.IsEmpty()&&Places)for(const TPair<FString,bool>& Slip:Places->SlipRows(Clock()))if(!Slip.Value){What=Slip.Key;break;}
  if(What.IsEmpty()){What=WardDueRow();bField=false;}
  if(What.IsEmpty())return FString();
+ if(OutWhat)*OutWhat=What;
  FString Gives;
- if(bField)
+ // LOOP-R3A-20261116: the mission says what it pays itself (the windmill is field pay from the week's allowance, no first of its kind)
+ if(bMission){Gives=MissionPay;const FString Opens=FieldOpensNext();if(!Opens.IsEmpty())Gives+=(Gives.IsEmpty()?TEXT("opens "):TEXT(" + opens "))+Opens;}
+ else if(bField)
  {
   const int32 Left=5-FieldPay.FirstsPaid().Num();
   Gives=Left>0?FString::Printf(TEXT("$%d the first of its kind"),int32(FirstKindPay)):FString::Printf(TEXT("$%d allowance left"),SideLeftThisWeek());
@@ -250,7 +255,8 @@ bool FS47FreeformSession::RewardsSelfTest(TArray<FString>& Lines)
   const bool bNone=S.TonightRow().IsEmpty();
   const int32 Jar=S.Samples.Take(S47Samples::EKind::Soil,S47Samples::ETrace::Ordinary,TEXT("src.x"),TEXT("src.x"),TEXT("the dry wash"),0,0,S.WorldClock,3);S.Samples.BringIn();
   FString W;S.ReadJar(Jar,W);
-  const FString Row=S.TonightRow();const TArray<FS47Task> T=S.Tasks();
+  FString What;const FString Row=S.TonightRow(&What);const TArray<FS47Task> T=S.Tasks();
+  Check(What==S.WardDueRow()&&!What.IsEmpty(),TEXT("LOOP-R3A: TONIGHT says which row it names, so that Tasks() does not list the mission's row twice"));
   Check(bNone&&Row==TEXT("TONIGHT / ")+S.WardDueRow()&&T.Num()>0&&T[0].Text==Row,TEXT("NOW starts with one TONIGHT row, Ward's reply when nothing in the field is up"));
   S.Stop();
  }

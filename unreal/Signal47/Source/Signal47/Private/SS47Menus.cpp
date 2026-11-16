@@ -98,6 +98,9 @@ void SS47Title::Construct(const FArguments& InArgs)
 	BackSel = Items.Num() - 1;
 	// INVASION-20261116: the old DEV line for the wave shooter is now INVASION above, in the loop.
 	const int32 DevWavesAt = -1;
+	// LOOP-R3A-20261116 (critic: DEVELOPER ran into the key hints): with the INVASION lines and DEVELOPER the menu is tighter and starts
+	// higher, so that QUIT ends well above the hints at the foot in 16:9 and 21:9 (the layout is in height units, U)
+	const bool bTight = Items.Num() > 6;
 	DevSel = -1;
 	Sel = Items[0].bUsable ? 0 : 1;
 
@@ -108,9 +111,9 @@ void SS47Title::Construct(const FArguments& InArgs)
 		TAttribute<FString> Meta = i == 0 ? TAttribute<FString>(O.Cont.ToUpper()) : i == InvasionSel ? TAttribute<FString>::CreateLambda([] { return S47InvasionArenas::InvasionMeta(); })
 			: i == ArenaSel ? TAttribute<FString>::CreateLambda([] { return S47InvasionArenas::MenuLine(); })
 			: bLookLine ? TAttribute<FString>::CreateLambda([this] { return S47Picture::Label(InvasionLook).ToUpper() + TEXT("   \u2039 \u203A"); }) : TAttribute<FString>(FString());
-		Menu->AddSlot().AutoHeight().Padding(bLookLine ? 34 * U : 0.f, bDevLine ? 26 * U : 0.f, 0, 6 * U)
+		Menu->AddSlot().AutoHeight().Padding(bLookLine ? 34 * U : 0.f, bDevLine ? 26 * U : 0.f, 0, (bTight ? 2 : 6) * U)
 		[
-			SNew(SS47MenuItem).Label(Items[i].Label).Px(bDevLine || bLookLine ? 28 : 42).Spacing(2).Pad(FMargin(15, 4, 18, 4)).bArrow(true)
+			SNew(SS47MenuItem).Label(Items[i].Label).Px(bDevLine || bLookLine ? (bTight ? 26 : 28) : bTight ? 34 : 42).Spacing(2).Pad(FMargin(15, 4, 18, 4)).bArrow(true)
 			.Color(bDevLine ? TOptional<FLinearColor>(Css(0x7f9a86, 0.8f)) : TOptional<FLinearColor>())
 			.Meta(Meta)
 			.Selected_Lambda([this, i] { return Sel == i && !bGated; })
@@ -155,7 +158,7 @@ void SS47Title::Construct(const FArguments& InArgs)
 			SNew(STextBlock).Text(FText::FromString(TEXT("NIGHT SHIFT AT SARO."))).Font(Term(30, 3)).ColorAndOpacity(Amber())
 		]
 		// .menu, or the gate before it
-		+ SOverlay::Slot().HAlign(HAlign_Left).VAlign(VAlign_Top).Padding(Pad(104, 418, 0, 0))
+		+ SOverlay::Slot().HAlign(HAlign_Left).VAlign(VAlign_Top).Padding(Pad(104, bTight ? 360 : 418, 0, 0))
 		[
 			SNew(SBox).WidthOverride(560 * U)
 			[

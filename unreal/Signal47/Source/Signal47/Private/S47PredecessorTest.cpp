@@ -65,8 +65,12 @@ void FS47FreeformTest::StepReyes(double Dt)
  {
   M->UI->Close(true);
   P.ReadDoc(TEXT("letter"));
-  if(!Check(!M->Story->Docs().FindByPredicate([](const FS47Doc& D){return D.Id==TEXT("reyes_letter")&&!D.Page.Contains(TEXT("MAY 27"));}),TEXT("the letter names the date of the assessment")))return;
-  if(!Check(!M->Story->Docs().FindByPredicate([](const FS47Doc& D){return D.Id==TEXT("reyes_letter")&&!D.Page.Contains(TEXT("nobody else wanted it"));}),TEXT("and says why you got the job")))return;
+  if(!Check(!M->Story->Docs().FindByPredicate([](const FS47Doc& D){return D.Id==TEXT("reyes_letter")&&!D.Page.Contains(TEXT("Start at OPS (corner PC)"));}),TEXT("the letter says where to start")))return;
+  // LOOP-R3A-20261116: the date of the assessment and why you got the job are on her sheet in Monday's post, no longer in the letter
+  M->UI->Close(true);P.ReadDoc(TEXT("rules"));
+  if(!Check(!M->Story->Docs().FindByPredicate([](const FS47Doc& D){return D.Id==TEXT("reyes_rules")&&!D.Page.Contains(TEXT("MAY 27"));}),TEXT("her assessment sheet names the date of the assessment")))return;
+  if(!Check(!M->Story->Docs().FindByPredicate([](const FS47Doc& D){return D.Id==TEXT("reyes_rules")&&!D.Page.Contains(TEXT("nobody else wanted it"));}),TEXT("and says why you got the job")))return;
+  M->UI->Close(true);P.ReadDoc(TEXT("letter"));
   Stage=13;Hold=.4;return;
  }
  if(Stage==13){Shot(TEXT("reyes-letter"));Stage=20;Hold=.4;return;
