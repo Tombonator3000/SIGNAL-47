@@ -2001,8 +2001,10 @@ void FS47DevWaves::StepAuto(double Dt)
  Waited+=FMath::Clamp(Dt,0.,.1);
  if(Waited<4.)return;
  if(Waited>(bPlay?600.:70.)){bDone=true;UE_LOG(LogS47DevWaves,Warning,TEXT("S47: dev wave shooter: -S47DevWaves=auto gave up: %s"),*WhyNot());return;}
- // (a sheet the night put in front of the player is put down: nobody is there to read it)
- if(M->Mode==US47Main::EMode::Play&&M->ModalOpen()&&M->UI){M->UI->Close();return;}
+ // (a sheet the night put in front of the player is put down: nobody is there to read it). Only in the bot's run: D76-MENU
+ // (Tom 16 Nov) with a person at the keys (=play) this closed the pause menu and its quit warning the frame they opened, so
+ // nobody could reach the title or quit. The pause menu is never put down, not even for the bot.
+ if(!bPlay&&M->Mode==US47Main::EMode::Play&&M->ModalOpen()&&!M->bPausedByMenu&&M->UI){M->UI->Close();return;}
  const FString Why=WhyNot();
  if(!Why.IsEmpty())
  {
