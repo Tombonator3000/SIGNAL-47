@@ -312,7 +312,17 @@ public:
  // OutWhy (review): what the player is told: Paid in full, Capped (the week's cap took some or all of it), Before (that source and
  // kind were paid before: nothing, whatever the cap). PaidBeforeLine: the receipt's and the toast's words for Before.
  enum class EFieldPay : uint8 { Paid, Capped, Before };
- int32 EarnFieldFor(int32 Amount,const TCHAR* Kind,const FString& Ref,const FString& Type,EFieldPay* OutWhy=nullptr);
+ // ECON-R3-20261117 (foreløpig, Tom ser over tallene): TakenAt, the clock the evidence was got (-1: not known); bNearBeing: the being
+ // itself was in reach (a figure in the frame). Close work (CloseWork): got while the source was live (from when it was first met to
+ // its Until, or CloseWorkWindow after it when no Until is known) or near the being: CloseWorkPay outside the week's cap, once with
+ // the evidence's own payment (a second of the same Ref and Type is refused before it gets here). The week's new kinds
+ // (WeekKindPay): from week 2, the first delivery of each kind of source (FirstKindKey) in a week adds WeekKindPay outside the cap,
+ // when the first of its kind did not pay for it; counted from FieldPay's rows, so nothing new is saved.
+ static constexpr int32 CloseWorkPay=10,WeekKindPay=10;
+ static constexpr double CloseWorkWindow=3600;
+ static bool CloseWork(double From,double Until,double TakenAt,bool bNearBeing);
+ int32 EarnFieldFor(int32 Amount,const TCHAR* Kind,const FString& Ref,const FString& Type,EFieldPay* OutWhy=nullptr,double TakenAt=-1,bool bNearBeing=false);
+ int32 PayWeekKind(const FString& Ref,const FString& Type);
  static FString PaidBeforeLine(const TCHAR* What);
  // LOOP-R1-20261116 (Tom: «gameplay loop er viktigst»): what a toast says of field money paid: the sum, or that the week's allowance
  // is used up, or (Before) that it was paid before. PayRecording: a field logger's tape or a cassette with something on it, once a
@@ -504,7 +514,9 @@ public:
  // M7 (Tom, 9 November): less for a card, more for a card done well. The base by how old the card is, and on top of it $2 for a card
  // registered on its day or the next, $3 for a recording that reads (CleanRecordQuality), and $1 for an anomaly carried through its
  // check (the reel deck's one listen, or an instrument's control: GAMEPLAY-LOOP-01). A good card pays $19 against the old $20; a sloppy late one $10 or less. Quality pays better than quantity.
- static int32 PayAfterDays(int32 Days){return Days<=1?14:Days==2?10:Days==3?7:4;}
+ // ECON-R3-20261117 (foreløpig): the base $14 to $8 (and the older days in step), the bonuses as they were: a good card $13, three a night
+ // about $39, so that the field, not the desk, is the way on; the desk stays a safe floor.
+ static int32 PayAfterDays(int32 Days){return Days<=1?8:Days==2?6:Days==3?4:2;}
  static constexpr int32 OnTimeBonus=2,CleanBonus=3,ControlBonus=1;
  static constexpr double CleanRecordQuality=.6;
  // LOOP-CAREFUL-PAYS-20261113 (→ M3, M2): the clean bonus only for a sky fix the operator made himself (FJob::SkyBy 2: none). Hints cost nothing.
@@ -526,18 +538,27 @@ public:
  bool TrainingCard(const FJob& Job) const{return !TutorialJobId.IsEmpty()&&Job.Id==TutorialJobId;}
  // M7 (C's economy model): the county's power line is charged a base and a fault tariff for each antenna that is out of service.
  // CHAIN-5-20261109: it used to be a charge per antenna in service, so every repair made the sheet dearer; now every repair makes it
- // cheaper (a full array costs the base only). The tariff goes up with the weeks: $1 an antenna out on the first sheet, $1.50 on the
- // second and third, $2 from the fourth (UpkeepHalves, half-dollars). The same range as before: $10 to $64.
+ // cheaper (a full array costs the base only). The tariff goes up with the weeks (UpkeepHalves, half-dollars; ECON-R3 below).
  static constexpr int32 ReviewPowerBase=10,ReviewPowerPerDish=1,ReviewFuel=15,ArrearsCap=80,LostHoursDiscount=15;
- static int32 UpkeepHalves(int32 Week){return Week<=1?2:Week<=3?3:4;}
+ // ECON-R3-20261117 (foreløpig): doubled from the first sheet, $2 an antenna out, $2.50 on the second and third, $3 from the fourth, so
+ // that a repaired antenna pays for its relay in four to six weeks. $10 to $91 with every antenna out.
+ static int32 UpkeepHalves(int32 Week){return Week<=1?4:Week<=3?5:6;}
  static int32 ReviewPowerFor(int32 Week,int32 Dishes){return ReviewPowerBase+FMath::Clamp(27-Dishes,0,27)*UpkeepHalves(Week)/2;} // Dishes: antennas in service (CHAIN-5-20261109)
  int32 ReviewPowerNow() const{return ReviewPowerFor(ReviewWeek+1,AvailableDishCount());}
  // M7 (Tom, 9 November): money from the field work (copies sold to the souvenir man, the documentation credit for a photograph, a tip
  // read on 1420, the sky-watch van) is worth having, and capped so that it never beats the job: SideCap a week, the rest goes unpaid.
  // CHAIN-5-20261109: in the fiction the cap is the university's field allowance, a fixed sum a week that the weekly sheet names.
  // Returns what was paid. Kind is for the log.
- static constexpr int32 SideCap=35;
+ // ECON-R3-20261117 (foreløpig): $35 to $60, for evidence from a source or a happening (photographs, samples, recordings, casts, the
+ // night's field record). The small change of the town (a souvenir copy, a tip read on 1420) is paid outside it, OddCap a day in all
+ // (EarnOdd; saved as "oddDay", "oddPaid", optional). StartCash: what a new game begins with ($120 to $60: the first buys are choices).
+ static constexpr int32 SideCap=60,OddCap=3,StartCash=60;
  int32 EarnSide(int32 Amount,const TCHAR* Kind);
+ int32 EarnOdd(int32 Amount,const TCHAR* Kind);
+ int32 OddLeftToday() const{return OddDay==DayNumber?FMath::Max(0,OddCap-OddPaid):OddCap;}
+ int32 OddDay=0,OddPaid=0;
+ // Set by EarnFieldFor for the pay toast EarnSide makes ("+$10 close work"); not saved.
+ int32 CloseTail=0;
  int32 SideLeftThisWeek() const;
  // M7 (Tom, 9 November): time is the second currency. Each card registered takes time off the night and adds to how tired you are
  // (FS47Fatigue::Desk); a third card in one evening more. What the evening's cards took is on OPS.
@@ -1143,7 +1164,7 @@ private:
  int32 FileAskLine=-1,FileAskCause=-1;
  void ClearCompletedSelection();
  bool bGuideSupply=false,bGuideFocus=false;
- int32 DayNumber=1,Cash=120,Loan=0,Selected=0,AudioSourceIndex=0,SelectedDish=0;
+ int32 DayNumber=1,Cash=StartCash,Loan=0,Selected=0,AudioSourceIndex=0,SelectedDish=0;
  double WorldClock=8*3600,Settle=0,AudioCursor=0,AutosaveAt=0,IntegrationPulse=0;
  int32 WokenNight=0;
  int32 RousedNight=0; // the last night a rest was really broken: never two running
