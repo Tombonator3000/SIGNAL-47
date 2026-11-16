@@ -663,11 +663,22 @@ void FS47Missions::Draw(double Dt)
  if(UStaticMeshComponent* N=Look->Note.Get())N->SetVisibility(bHere);
  Look->Time+=Dt;
  // The window's light: past the kitchen's wall outside, then off toward the barn's hay door, high.
+ // FARM-V2-WINDOWS-20261116: V2 has a real kitchen window over the bench with the note (WindowKitchen, back wall); the light goes past
+ // it outside, 1.6 m out at the glass's height (seen through it from the bench and on the glass from outside), then up over the roof
+ // and on to the barn, not through the house. It went along the east wall before, where V2 has no window.
  const FVector K=KitchenPoint();
  const double T=St.ActiveAge;
- const FVector Out=S47FarmHouseV2::Has()?S47FarmHouseV2::Point(12.9,8.2,1.7):K+FVector(0,1.7,-3.2);
- const FVector Past=S47FarmHouseV2::Has()?S47FarmHouseV2::Point(12.9,4.6,1.9):K+FVector(2.4,1.9,-3.2);
- const FVector Sweep=T<3.4?FMath::Lerp(Out,Past,FMath::Clamp((T-.8)/2.6,0.,1.)):FMath::Lerp(Past,Light(0,1),FMath::Clamp((T-3.4)/2.,0.,1.));
+ FVector Sweep;
+ if(S47FarmHouseV2::Has())
+ {
+  const FVector Over=S47FarmHouseV2::KitchenSweepOver();
+  Sweep=T<3.4?S47FarmHouseV2::KitchenSweep((T-.8)/2.6):T<4.4?FMath::Lerp(S47FarmHouseV2::KitchenSweep(1),Over,T-3.4):FMath::Lerp(Over,Light(0,1),FMath::Clamp(T-4.4,0.,1.));
+ }
+ else
+ {
+  const FVector Out=K+FVector(0,1.7,-3.2),Past=K+FVector(2.4,1.9,-3.2);
+  Sweep=T<3.4?FMath::Lerp(Out,Past,FMath::Clamp((T-.8)/2.6,0.,1.)):FMath::Lerp(Past,Light(0,1),FMath::Clamp((T-3.4)/2.,0.,1.));
+ }
  const int32 Which=FMath::Max(0,Vantaged);
  TArray<FS47StrangeLights::FSlot> Slots;TArray<FVector> Ats;TArray<double> Shows;
  for(int32 I=0;I<4;++I)
