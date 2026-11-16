@@ -186,6 +186,24 @@ S47J::FObj FS47EastWing::Save() const
  // Outside Freeform StepDoor holds the curtain at 0 without touching the Freeform state; what is kept is that state.
  S47J::Set(O,TEXT("garage"),bWasFree?DoorOpen:(bDoorUp?1.:0.));S47J::Set(O,TEXT("garageUp"),bDoorUp);S47J::Set(O,TEXT("tubes"),bTubesOn);S47J::Set(O,TEXT("garageTubes"),bGarageTubesOn);return O;
 }
+void FS47EastWing::HoldOpen(bool bHold)
+{
+ if(bHold==bHeldOpen)return;
+ bHeldOpen=bHold;
+ if(bHold)
+ {
+  for(int32 I=0;I<2;++I){bHeldLeaf[I]=LeafOpen[I];LeafOpen[I]=true;LeafAmount[I]=1.;}
+  bHeldUp=bDoorUp;HeldDoor=DoorOpen;
+  TestDoorUp();
+ }
+ else
+ {
+  for(int32 I=0;I<2;++I){LeafOpen[I]=bHeldLeaf[I];LeafAmount[I]=LeafOpen[I]?1.:0.;}
+  bDoorUp=bHeldUp;DoorOpen=HeldDoor;bDoorMoving=bDoorHand=false;
+ }
+ UE_LOG(LogS47EastWing,Display,TEXT("S47: east wing doors %s (INVASION)"),bHold?TEXT("held open"):TEXT("given back as they were"));
+}
+
 void FS47EastWing::UseLeaf(int32 Index)
 {
  if(!M||!M->IsFreeform()||Index<0||Index>1)return;

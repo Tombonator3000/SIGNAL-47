@@ -364,6 +364,9 @@ void SS47Hud::Construct(const FArguments& InArgs)
 	ShowPromptAttr = InArgs._ShowPrompt; ShowAimAttr = InArgs._ShowAim;
 	auto Aim = [this] { return ShowAimAttr.Get(true); };
 	auto Vis = [Aim] { return Aim() ? EVisibility::HitTestInvisible : EVisibility::Collapsed; };
+	// INVASION-HUD-20261116 (Tom 16 Nov: too many words on top of each other): INVASION draws its own screen in four corners
+	// (S47InvasionHud); the game's ring, keys row and V line stand down while it runs, as the clock, gauges and place card do (OnPaint)
+	auto Invasion = [] { return FS47DevWaves::On(Main()); };
 	auto PromptOn = [this] { return ShowPromptAttr.Get(ShowAimAttr.Get(true)); };
 	// HUD-D-20261109: the task on a cassette card, written by hand, when it changes: six seconds, then out over one (no line of
 	// digital text). The place (or the task's own head) on its first line, the task under it.
@@ -382,7 +385,7 @@ void SS47Hud::Construct(const FArguments& InArgs)
 
 	// .read: V and what it reads (UI.ts descriptionButton; dimmed when there is no recording of the text)
 	const TSharedRef<SWidget> Read = SNew(SBorder).BorderImage(Box(FLinearColor::Transparent)).Padding(0)
-		.Visibility_Lambda([this, Vis] { return DescButton.bShown ? Vis() : EVisibility::Collapsed; })
+		.Visibility_Lambda([this, Vis, Invasion] { return DescButton.bShown && !Invasion() ? Vis() : EVisibility::Collapsed; })
 		.ColorAndOpacity_Lambda([this] { return FLinearColor(1, 1, 1, DescButton.bDisabled ? 0.5f : 1.f); })
 		[
 			SNew(SHorizontalBox)
@@ -395,7 +398,7 @@ void SS47Hud::Construct(const FArguments& InArgs)
 		];
 
 	// .cross: a small ring; amber and a little larger on something that can be used
-	const TSharedRef<SWidget> Cross = SNew(SBox).Visibility_Lambda(Vis)
+	const TSharedRef<SWidget> Cross = SNew(SBox).Visibility_Lambda([Vis, Invasion] { return Invasion() ? EVisibility::Collapsed : Vis(); })
 		.WidthOverride_Lambda([this] { return FOptionalSize(PromptAttr.Get().IsEmpty() ? P(12) : P(16)); })
 		.HeightOverride_Lambda([this] { return FOptionalSize(PromptAttr.Get().IsEmpty() ? P(12) : P(16)); })
 		[
@@ -491,7 +494,7 @@ void SS47Hud::Construct(const FArguments& InArgs)
 		// .hint: the keys, as keycaps
 		+ SOverlay::Slot().HAlign(HAlign_Center).VAlign(VAlign_Bottom).Padding(0, 0, 0, P(26))
 		[
-			SAssignNew(HintRow, SHorizontalBox).Visibility_Lambda([this, Vis] { return Vf.bOn ? EVisibility::Collapsed : Vis(); })
+			SAssignNew(HintRow, SHorizontalBox).Visibility_Lambda([this, Vis, Invasion] { return Vf.bOn || Invasion() ? EVisibility::Collapsed : Vis(); })
 		]
 		]
 	];
@@ -1186,7 +1189,8 @@ int32 SS47Hud::OnPaint(const FPaintArgs& Args, const FGeometry& G, const FSlateR
 	const FVector2f EdgeIn = EdgeInset(G);
 	const FGeometry Safe = EdgeIn.IsNearlyZero() ? G : G.MakeChild(FVector2f(G.GetLocalSize()) - EdgeIn * 2.f, FSlateLayoutTransform(EdgeIn));
 	// HUD-D-20261109: the segment clock, where the watch's panel was (gone with the HUD while a screen in the world is in use)
-	if (!SS47ScreenView::AnyWorldScreenActive())
+	const bool bInvasion = FS47DevWaves::On(Main()); // INVASION-HUD-20261116: its own screen; no clock, gauges or place card over it
+	if (!SS47ScreenView::AnyWorldScreenActive() && !bInvasion)
 	{
 		PaintClock(Safe, Out, Top + 1);
 		Top += 3;
@@ -1226,13 +1230,13 @@ int32 SS47Hud::OnPaint(const FPaintArgs& Args, const FGeometry& G, const FSlateR
 		Text(Vf.Hint, C.X, R.Bottom - 14 - 22, 15.f * 1.3f, Line * FLinearColor(1, 1, 1, 0.75f), true);
 		Top += 4;
 	}
-	if (Gauges.BatteryA > 0.f || Gauges.RadioA > 0.f || (Gauges.bShown && Gauges.FiledT >= 0.f))
+	if (!bInvasion && (Gauges.BatteryA > 0.f || Gauges.RadioA > 0.f || (Gauges.bShown && Gauges.FiledT >= 0.f)))
 	{
 		PaintGauges(Safe, Out, Top + 2);
 		Top += 2;
 	}
 	// UI-20261112 (Tom): the location card, bottom left, under the shutter and the fade
-	if (PlaceCard.T >= 0 && Playing() && !ModalOpen() && !Vf.bOn && !SS47ScreenView::AnyWorldScreenActive())
+	if (PlaceCard.T >= 0 && Playing() && !ModalOpen() && !Vf.bOn && !SS47ScreenView::AnyWorldScreenActive() && !bInvasion)
 	{
 		PaintPlaceCard(Safe, Out, Top + 1);
 		Top += 2;

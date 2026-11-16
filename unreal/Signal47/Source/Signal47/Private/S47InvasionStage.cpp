@@ -49,27 +49,30 @@ double FS47InvasionStage::ScoreLevel(S47DevWaves::EPhase Phase, double BannerLef
  using S47DevWaves::EPhase;
  if (Phase == EPhase::Banner)
  {
-  // still for most of the banner (the craft overhead is heard, not the score), the piece comes up only in its last seconds
-  const double Into = S47DevWaves::BannerSeconds - FMath::Clamp(BannerLeft, 0., S47DevWaves::BannerSeconds);
-  return Into < S47DevWaves::BannerSeconds - 1.6 ? .04 : .04 + .3 * S47InvasionLocal::Smooth((Into - (S47DevWaves::BannerSeconds - 1.6)) / 1.6);
+  // INVASION-MUSIC-20261116: the bed between the waves is heard (it is still by itself), then held back in the last second and a
+  // half: the breath before the wave, which comes in with its own blow
+  const double Left = FMath::Clamp(BannerLeft, 0., S47DevWaves::BannerSeconds);
+  return Left > 1.5 ? .85 : .3 + .55 * S47InvasionLocal::Smooth((Left - .3) / 1.2);
  }
- if (Phase == EPhase::Fight) return FMath::Lerp(.42, 1., S47InvasionLocal::Smooth(Progress));
- if (Phase == EPhase::Dead) return .25;
+ if (Phase == EPhase::Fight) return FMath::Lerp(.75, 1., S47InvasionLocal::Smooth(Progress));
  return 1.;
 }
 
-const TArray<FString>& FS47InvasionStage::PiecesFor(int32 Music)
+FString FS47InvasionStage::CueFor(S47DevWaves::EPhase Phase, int32 Wave)
 {
- // Sideband's pools (tension, eerie, sneak) and "Feil lys over jordet", the quiet ones first and harder with each wave. The first
- // that can play here is played (the optional ones only when staged; then the pieces in Git).
- static const TArray<FString> Ladder[5] = {
-  { TEXT("standingWave"), TEXT("ossuary5"), TEXT("decoherence") },
-  { TEXT("noeVedVindmolla"), TEXT("stilleBakLaven"), TEXT("longNote") },
-  { TEXT("feilLysOverJordet"), TEXT("coldDish"), TEXT("lightless") },
-  { TEXT("carrierLock"), TEXT("phantom"), TEXT("oldOnes") },
-  { TEXT("oldOnes"), TEXT("feilLysOverJordet"), TEXT("lightless") },
- };
- return Ladder[FMath::Clamp(Music, 0, 4)];
+ using S47DevWaves::EPhase;
+ switch (Phase)
+ {
+ case EPhase::Banner: return S47Score::InvBetween;
+ case EPhase::Dead: return S47Score::InvTaken;
+ case EPhase::Fight: return S47DevWaves::WaveDef(Wave).bBoss ? S47Score::InvBoss : FMath::Max(1, Wave) <= 3 ? S47Score::InvWavesLow : S47Score::InvWavesHigh;
+ default: return FString();
+ }
+}
+
+double FS47InvasionStage::CueFade(const FString& Cue)
+{
+ return Cue == S47Score::InvBetween ? 2.5 : Cue == S47Score::InvMenu ? 3. : .05;
 }
 
 double FS47InvasionStage::CraftDown(S47DevWaves::EPhase Phase, double BannerLeft)
@@ -85,7 +88,7 @@ void FS47InvasionStage::Begin(const FVector& ArenaThree)
 {
  Stop();
  Arena = ArenaThree;
- bBegun = true; Age = 0; NextBolt = 4; CraftK = 0; Spin = 0; WaveNow = 0; MusicNow = -1; WeatherNow = S47DevWaves::EWeather::Num;
+ bBegun = true; Age = 0; NextBolt = 4; CraftK = 0; Spin = 0; WaveNow = 0; CueNow.Empty(); WeatherNow = S47DevWaves::EWeather::Num;
  Build();
  UE_LOG(LogS47Invasion, Display, TEXT("S47: invasion stage: begun at %.1f %.1f (craft %s, the craft's system %s, rain %s)"), Arena.X, Arena.Z,
   Hull.IsValid() ? TEXT("on") : TEXT("off"), UfoFx.IsValid() ? TEXT("NS_S47_Ufo") : TEXT("lights only"), RainFx.IsValid() ? TEXT("NS_S47_Rain") : TEXT("the weather's own"));
@@ -333,14 +336,15 @@ void FS47InvasionStage::StepScore(S47DevWaves::EPhase Phase, double BannerLeft, 
 {
  FS47Score::InvasionDuck = ScoreLevel(Phase, BannerLeft, Progress);
  if (!M || !M->Score) return;
- // the wave's piece comes in at the end of the banner, quietly, and builds through the fight
- const int32 Want = S47DevWaves::WaveDef(Wave).Music;
- const bool bLate = Phase == S47DevWaves::EPhase::Banner && BannerLeft < 1.6;
- if (Want != MusicNow && (bLate || Phase == S47DevWaves::EPhase::Fight || MusicNow < 0))
+ // INVASION-MUSIC-20261116: the cue of the moment, from INVASION's own pool (its piece when staged, else one of the night's)
+ const FString Want = CueFor(Phase, Wave);
+ if (Want == CueNow) return;
+ CueNow = Want;
+ const FString Piece = Want.IsEmpty() ? FString() : M->Score->PickInvasion(Want);
+ if (!Piece.IsEmpty() && M->Score->Own(Piece, CueFade(Want)))
  {
-  MusicNow = Want;
-  for (const FString& Piece : PiecesFor(Want))
-   if (M->Score->Present(Piece) && M->Score->Own(Piece)) { bOwned = true; UE_LOG(LogS47Invasion, Display, TEXT("S47: invasion stage: the score plays %s for wave %d"), *Piece, Wave); break; }
+  bOwned = true;
+  UE_LOG(LogS47Invasion, Display, TEXT("S47: invasion stage: the score plays %s (%s) for wave %d"), *Piece, *Want, Wave);
  }
 }
 
@@ -377,15 +381,21 @@ bool FS47InvasionStage::SelfTest(TArray<FString>& Lines)
   Check(bFloor && bNoDay && NightLift(.4) * .4 >= MinNight - 1e-6 && NightLift(2.5) >= 1., FString::Printf(TEXT("INVASION's night is at least %.1f times the approved half-moon night, moon or none (a moonless night lifted %.1f times)"), MinNight, NightLift(.4)));
   Check(IsDeepNight(NightClock) && IsDeepNight(23 * 3600.) && !IsDeepNight(20 * 3600.) && !IsDeepNight(12 * 3600.), TEXT("INVASION is fought at night: the clock goes to 00:40 unless it is deep night already"));
  }
- // the score: still before, a build in the fight
+ // the score (INVASION-MUSIC-20261116): the bed between, the breath before, the build in the fight, and the cue for each moment
  {
   const double Early = ScoreLevel(EPhase::Banner, BannerSeconds - .5, 0), Late = ScoreLevel(EPhase::Banner, .2, 0);
   const double Start = ScoreLevel(EPhase::Fight, 0, 0), End = ScoreLevel(EPhase::Fight, 0, 1);
-  Check(Early < .1 && Late > Early && Start > Late && End > Start && FMath::IsNearlyEqual(End, 1.) && ScoreLevel(EPhase::Off, 0, 0) == 1.,
-   TEXT("the score is still before a wave, comes up at its very end and builds with the fight; off, as it was"));
-  bool bPieces = true;
-  for (int32 I = 0; I < 5; ++I) bPieces &= PiecesFor(I).Num() >= 2;
-  Check(bPieces && PiecesFor(2).Contains(TEXT("feilLysOverJordet")) && PiecesFor(1)[0] == TEXT("noeVedVindmolla"), TEXT("each wave has its pieces, the sneak and eerie ones early and \"Feil lys over jordet\" among them"));
+  Check(Early > .7 && Late < .35 && Start > Late && End > Start && FMath::IsNearlyEqual(End, 1.) && ScoreLevel(EPhase::Dead, 0, 0) == 1. && ScoreLevel(EPhase::Off, 0, 0) == 1.,
+   TEXT("the bed is heard between the waves, held back in the banner's last second and a half, and the wave builds; off, as it was"));
+  Check(CueFor(EPhase::Banner, 2) == S47Score::InvBetween && CueFor(EPhase::Fight, 1) == S47Score::InvWavesLow && CueFor(EPhase::Fight, 3) == S47Score::InvWavesLow
+   && CueFor(EPhase::Fight, 4) == S47Score::InvWavesHigh && CueFor(EPhase::Fight, 5) == S47Score::InvBoss && CueFor(EPhase::Fight, 6) == S47Score::InvWavesHigh
+   && CueFor(EPhase::Fight, 10) == S47Score::InvBoss && CueFor(EPhase::Dead, 7) == S47Score::InvTaken && CueFor(EPhase::Off, 3).IsEmpty(),
+   TEXT("the score's cue: the bed between the waves, the low pulse for waves 1-3, the pressure from 4, the boss every fifth, the cold way out after going down"));
+  bool bPool = true;
+  for (const FString& Cue : { CueFor(EPhase::Banner, 1), CueFor(EPhase::Fight, 1), CueFor(EPhase::Fight, 4), CueFor(EPhase::Fight, 5), CueFor(EPhase::Dead, 1) })
+   bPool &= S47Score::INVASION.Contains(Cue);
+  Check(bPool && CueFade(S47Score::InvBetween) > 1. && CueFade(S47Score::InvWavesLow) <= .05 && CueFade(S47Score::InvBoss) <= .05 && CueFade(S47Score::InvTaken) <= .05,
+   TEXT("every cue is in INVASION's pool; a wave and the way out begin at once (their own blow), the bed between comes in over seconds"));
  }
  // the craft comes down between the waves only
  Check(CraftDown(EPhase::Fight, 0) == 0 && CraftDown(EPhase::Banner, BannerSeconds * .5) > .9 && CraftDown(EPhase::Banner, .05) < .1 && CraftDown(EPhase::Banner, BannerSeconds) < .05,
