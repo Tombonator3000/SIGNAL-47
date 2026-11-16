@@ -305,6 +305,8 @@ private:
  void Restart();
  // ---- the aliens ----
  TArray<TSharedPtr<FS47DevWaveBody>> Bodies;
+ // INVASION-R2: the rooms and the doors of the arena (the way through), and the doors held open while it runs
+ TSharedPtr<struct FS47InvasionNav> Nav;
  bool bNoKind[int32(S47DevWaves::EKind::Num)]={};
  int32 BodySerial=0, SpawnSerial=0;
  double SpawnWait=0, SpawnDry=0;

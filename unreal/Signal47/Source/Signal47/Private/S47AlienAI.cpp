@@ -286,6 +286,132 @@ S47AlienAI::FCollapse S47AlienAI::AfterClipAt(double T, double ClipSeconds)
 
 double S47AlienAI::DeathSeconds(double ClipSeconds) { return (ClipSeconds > 0 ? FMath::Max(.2, ClipSeconds) : KneelSeconds + OverSeconds) + LieSeconds + FadeSeconds; }
 
+// ---------------- INVASION-R2: the Cosmic one's end, the figures' motion ----------------
+
+S47AlienAI::FDissolve S47AlienAI::DissolveAt(double T, bool bCalm)
+{
+ using namespace S47AlienAILocal;
+ FDissolve D;
+ T = FMath::Max(0., T);
+ const double U = FMath::Clamp(T / DissolveSeconds, 0., 1.);
+ // three dark beats a second at most, short ones (70 ms), from the first half second to near the end; none with calm flashes
+ if (!bCalm && T > .15 && U < .85)
+ {
+  const double Beat = FMath::Fmod(T - .15, 1. / 3.);
+  D.Shown = Beat < .07 ? .15 : 1.;
+ }
+ D.Rise = .55 * Smooth(U);
+ // it flares as it goes (soft, never a flash: up over a second), then its light thins with it
+ D.Glow = U < .45 ? 1. + 1.6 * Smooth(U / .45) : 2.6 * (1. - Smooth((U - .45) / .55));
+ D.Thin = U < .35 ? 1. : 1. - Smooth((U - .35) / .65);
+ D.Spin = 40. * U * U; // degrees: it turns faster as it comes apart
+ D.bGone = U >= 1.;
+ return D;
+}
+
+S47AlienAI::FFigurePose S47AlienAI::FigurePose(EKind K, double Clock, double Travelled, double Speed, double FaceOff)
+{
+ FFigurePose P;
+ const double Pace = FMath::Clamp(Speed / 1.6, 0., 1.4);
+ if (K == EKind::Cosmic)
+ {
+  // a hand over the ground, slow up and down (one breath in about five seconds), a slow turn about itself, tilted into its glide
+  P.Up = .22 + .07 * FMath::Sin(Clock * 1.25);
+  P.Yaw = FMath::Fmod(Clock * 14., 360.); // 14 degrees a second: it turns, it does not spin
+  P.Pitch = -6. * FMath::Min(1., Pace);
+  P.Roll = 2.5 * FMath::Sin(Clock * .7);
+  P.Squash = 1. + .012 * FMath::Sin(Clock * 1.9);
+  P.Glow = .8 + .35 * (.5 + .5 * FMath::Sin(Clock * 1.9));
+  return P;
+ }
+ // the Nordic: a stride about 1.5 m (two steps), the body rising on each step, its weight going from foot to foot
+ const double Step = Travelled * PI / .75; // one step every 0.75 m
+ const double Walk = FMath::Min(1., Pace * 2.);
+ P.Up = Walk * .035 * FMath::Abs(FMath::Sin(Step)) - Walk * .012;
+ P.Side = Walk * .028 * FMath::Sin(Step);
+ P.Roll = Walk * 2.2 * FMath::Sin(Step);
+ P.Pitch = -(2. + 4. * Pace) * Walk; // leans into the walk (UE pitch: negative forward over the root's +X)
+ P.Yaw = Walk * 1.8 * FMath::Sin(Step); // the hips turn with each step
+ // standing: it breathes, shifts its weight slowly, and turns its front to the player (how far off it is, FaceOff radians)
+ const double Still = 1. - Walk;
+ P.Squash = 1. + Still * .006 * FMath::Sin(Clock * 1.6);
+ P.Roll += Still * 1.1 * FMath::Sin(Clock * .45);
+ P.Yaw += Still * FMath::RadiansToDegrees(FMath::Clamp(FaceOff, -1.2, 1.2));
+ return P;
+}
+
+double S47AlienAI::CrumpleSquash(const FCollapse& C) { return C.bDown ? .78 : 1. - .22 * FMath::Clamp(C.Bend, 0., 1.); }
+
+bool S47AlienAI::SpawnOk(const FSpawnSpot& S, double MinM, int32 Tier)
+{
+ if (S.Dist < MinM || S.bIndoors || S.bSeen || S.LookCos > SpawnConeCos) return false;
+ return Tier >= 1 || S.bWalkable;
+}
+
+int32 S47AlienAI::RoomAt(const TArray<FRoom>& Rooms, const FVector2D& P)
+{
+ for (int32 I = 0; I < Rooms.Num(); ++I) if (Rooms[I].Box.IsInsideOrOn(P)) return I;
+ return -1;
+}
+
+void S47AlienAI::LinkPortals(TArray<FPortal>& Portals, const TArray<FRoom>& Rooms)
+{
+ for (FPortal& P : Portals)
+ {
+  P.Through = P.Through.GetSafeNormal();
+  P.A = RoomAt(Rooms, P.Mid - P.Through * .6);
+  P.B = RoomAt(Rooms, P.Mid + P.Through * .6);
+ }
+}
+
+bool S47AlienAI::Route(const TArray<FPortal>& Portals, int32 From, int32 To, TArray<int32>& Out)
+{
+ Out.Reset();
+ if (From == To) return true;
+ // breadth first over the rooms (out is -1, kept as key -1)
+ TMap<int32, int32> Via; // room -> the portal it was reached by
+ TArray<int32> Open; Open.Add(From); Via.Add(From, -1);
+ for (int32 Head = 0; Head < Open.Num(); ++Head)
+ {
+  const int32 R = Open[Head];
+  for (int32 I = 0; I < Portals.Num(); ++I)
+  {
+   const FPortal& P = Portals[I];
+   if (P.A == P.B) continue;
+   const int32 Next = P.A == R ? P.B : P.B == R ? P.A : INT32_MIN;
+   if (Next == INT32_MIN || Via.Contains(Next)) continue;
+   Via.Add(Next, I); Open.Add(Next);
+   if (Next == To)
+   {
+    for (int32 At = To; At != From;)
+    {
+     const int32 Pi = Via[At];
+     Out.Insert(Pi, 0);
+     At = Portals[Pi].A == At ? Portals[Pi].B : Portals[Pi].A;
+    }
+    return true;
+   }
+  }
+ }
+ return false;
+}
+
+FVector2D S47AlienAI::PortalPoint(const FPortal& P, int32 From, bool bFar)
+{
+ // from A the near side is behind the opening; from B it is ahead of it
+ const double Sign = (From == P.A ? -1. : 1.) * (bFar ? -1. : 1.);
+ return P.Mid + P.Through * (Sign * PortalStepM);
+}
+
+S47AlienAI::EStuck S47AlienAI::StepStuck(FStuck& S, const FVector2D& At, bool bWants, double Dt)
+{
+ if (!bWants || FVector2D::Distance(At, S.Mark) > StuckMoveM) { S.Mark = At; S.Since = 0; if (!bWants) S.Tries = 0; return EStuck::None; }
+ S.Since += FMath::Clamp(Dt, 0., .25);
+ if (S.Since < StuckSeconds) return EStuck::None;
+ S.Since = 0; S.Mark = At;
+ return ++S.Tries >= 3 ? (S.Tries = 0, EStuck::Skip) : EStuck::Side;
+}
+
 // ---------------- switches and the debug view ----------------
 
 bool S47AlienAI::FreeformOn()
@@ -320,6 +446,7 @@ bool S47AlienAI::SelfTest(TArray<FString>& Lines)
   for (int32 Ki = 0; Ki < int32(EKind::Num); ++Ki)
   {
    const EKind K = EKind(Ki);
+   if (K == EKind::Cosmic) continue; // it does not fall: it comes apart into light (tested below)
    const FProfile& P = Profile(K);
    const bool bClip = P.Death != ES47Clip::Num;
    bool bDown = false, bLay = false, bGone = false, bWholeUntilLain = true, bOrder = true;
@@ -417,6 +544,77 @@ bool S47AlienAI::SelfTest(TArray<FString>& Lines)
   FSense Close; Close.Dist = 1;
   const FIntent Ia = Think(At, EKind::Pale, Close, EUse::Invasion, 1. / 60.);
   Check(At.State == EState::Attack && Ia.bMayHurt, TEXT("in INVASION one at touch range attacks"));
+ }
+
+ // ---- INVASION-R2 ----
+ {
+  // the Cosmic one flickers (never more than three dark beats in a second, none with calm flashes), flares, and is gone
+  int32 Dark = 0, MostInSecond = 0, CalmDark = 0; bool bWas = false, bFlare = false, bGone = false;
+  TArray<double> Beats;
+  for (double T = 0; T <= DissolveSeconds + .1; T += 1. / 120.)
+  {
+   const FDissolve D = DissolveAt(T, false), C = DissolveAt(T, true);
+   const bool bDark = D.Shown < .5;
+   if (bDark && !bWas) { ++Dark; Beats.Add(T); }
+   bWas = bDark;
+   CalmDark += C.Shown < .5 ? 1 : 0;
+   bFlare |= D.Glow > 2.;
+   bGone |= D.bGone;
+  }
+  for (int32 I = 0; I < Beats.Num(); ++I) { int32 N = 0; for (double B2 : Beats) N += B2 >= Beats[I] && B2 < Beats[I] + .99 ? 1 : 0; MostInSecond = FMath::Max(MostInSecond, N); }
+  Check(Dark >= 3 && MostInSecond <= 3 && CalmDark == 0 && bFlare && bGone && DissolveAt(.0, false).Thin == 1.,
+   FString::Printf(TEXT("the Cosmic one flickers (%d dark beats, at most %d a second; none with calm flashes), flares and comes apart into light"), Dark, MostInSecond));
+  // the figures move as meant: the Nordic walks with a rise and a sway and turns to the player standing; the Cosmic one floats and turns
+  double NUp = 0, NDown = 1, NSide = 0, CUpMin = 1, CYaw0 = FigurePose(EKind::Cosmic, 0, 0, 0, 0).Yaw, CYaw1 = FigurePose(EKind::Cosmic, 6, 0, 0, 0).Yaw;
+  for (double D = 0; D < 3; D += .05)
+  {
+   const FFigurePose W = FigurePose(EKind::Nordic, D, D, 1.3, 0);
+   NUp = FMath::Max(NUp, W.Up); NDown = FMath::Min(NDown, W.Up); NSide = FMath::Max(NSide, FMath::Abs(W.Side));
+   CUpMin = FMath::Min(CUpMin, FigurePose(EKind::Cosmic, D * 3, D, 1.3, 0).Up);
+  }
+  const FFigurePose Stand = FigurePose(EKind::Nordic, 1, 0, 0, .8);
+  Check(NUp - NDown > .02 && NSide > .01 && Stand.Yaw > 30. && FigurePose(EKind::Nordic, 0, 1, 1.3, 0).Pitch < 0,
+   TEXT("the Nordic (no rig here) walks with the step's rise, its weight from foot to foot and a lean, and standing turns its front to the player"));
+  Check(CUpMin > .1 && FMath::Abs(CYaw1 - CYaw0) > 40. && FigurePose(EKind::Cosmic, 0, 0, 1.5, 0).Pitch < 0,
+   TEXT("the Cosmic one floats over the ground, turns slowly about itself and tilts into its glide"));
+  FCollapse Over; Over.bDown = true;
+  Check(CrumpleSquash(Over) < .9 && CrumpleSquash(FCollapse()) == 1., TEXT("the Nordic folds as it goes down"));
+ }
+ {
+  // where one may come out
+  FSpawnSpot Far; Far.Dist = 30; Far.LookCos = -.9;
+  FSpawnSpot Near = Far; Near.Dist = 18;
+  FSpawnSpot Ahead = Far; Ahead.LookCos = .8;
+  FSpawnSpot Edge = Far; Edge.LookCos = .4;
+  FSpawnSpot Inside = Far; Inside.bIndoors = true;
+  FSpawnSpot Seen = Far; Seen.bSeen = true;
+  FSpawnSpot Rough = Far; Rough.bWalkable = false;
+  Check(SpawnOk(Far, SpawnMinM, 0) && !SpawnOk(Near, SpawnMinM, 1) && !SpawnOk(Ahead, SpawnMinM, 1) && !SpawnOk(Edge, SpawnMinM, 1)
+   && !SpawnOk(Inside, SpawnMinM, 1) && !SpawnOk(Seen, SpawnMinM, 1) && !SpawnOk(Rough, SpawnMinM, 0) && SpawnOk(Rough, SpawnMinM, 1),
+   TEXT("none comes out nearer than 25 m, in the player's view (70 degrees each way), in sight, or under a roof; the walker's ground is preferred"));
+ }
+ {
+  // rooms and doors: a building of two rooms off the yard, the door out and the door between; out to the back room goes through both
+  TArray<FRoom> Rooms;
+  Rooms.Add({ FBox2D(FVector2D(0, 0), FVector2D(6, 5)), TEXT("front") });
+  Rooms.Add({ FBox2D(FVector2D(6, 0), FVector2D(12, 5)), TEXT("back") });
+  TArray<FPortal> Portals;
+  FPortal Out; Out.Mid = FVector2D(3, 5); Out.Through = FVector2D(0, -1); Out.Id = TEXT("out"); Portals.Add(Out);   // from out (z > 5) in
+  FPortal Mid; Mid.Mid = FVector2D(6, 2.5); Mid.Through = FVector2D(1, 0); Mid.Id = TEXT("mid"); Portals.Add(Mid); // front to back
+  LinkPortals(Portals, Rooms);
+  TArray<int32> Way;
+  const bool bWay = Route(Portals, -1, 1, Way);
+  const FVector2D Near0 = PortalPoint(Portals[0], -1, false), Far0 = PortalPoint(Portals[0], -1, true);
+  Check(Portals[0].A == -1 && Portals[0].B == 0 && Portals[1].A == 0 && Portals[1].B == 1 && bWay && Way.Num() == 2 && Way[0] == 0 && Way[1] == 1
+   && RoomAt(Rooms, Near0) == -1 && RoomAt(Rooms, Far0) == 0 && RoomAt(Rooms, PortalPoint(Portals[1], 0, true)) == 1,
+   TEXT("from the yard to the back room the way goes in at the door, then through the inner door, a point before and after each"));
+  TArray<int32> None;
+  Check(Route(Portals, 1, 1, None) && None.IsEmpty(), TEXT("in the same room no door is needed"));
+  FStuck St; int32 Sides = 0, Skips = 0;
+  for (int32 F = 0; F < 60 * 6; ++F) { const EStuck E = StepStuck(St, FVector2D(1, 1), true, 1. / 60.); Sides += E == EStuck::Side; Skips += E == EStuck::Skip; }
+  FStuck Go; bool bQuiet = true;
+  for (int32 F = 0; F < 60 * 6; ++F) bQuiet &= StepStuck(Go, FVector2D(F * .03, 0), true, 1. / 60.) == EStuck::None;
+  Check(Sides >= 2 && Skips >= 1 && bQuiet, TEXT("one held against a wall first steps aside, then goes on to its next point; one that walks is left alone"));
  }
  return bOk;
 }

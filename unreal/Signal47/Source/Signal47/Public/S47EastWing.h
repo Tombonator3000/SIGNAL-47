@@ -17,6 +17,9 @@ public:
  void TestDoorUp(){DoorOpen=1;bDoorUp=true;bDoorMoving=bDoorHand=false;} // S47FloodProbe: the big opening, at once
  // Freeform: the roll-up door is down (or on its way down), so a guide can say to raise it first.
  bool GarageShut() const{return DoorOpen<.85;}
+ // INVASION-R2 (Tom 16 Nov: the doors are to be open in INVASION): every door of the wing open at once while it runs, and as they
+ // were after (nothing of it reaches a save: saving waits while INVASION runs, and the states are given back before).
+ void HoldOpen(bool bHold);
  explicit FS47EastWing(US47Main* InM);
  ~FS47EastWing();
  void Init();
@@ -49,6 +52,7 @@ private:
  double DriveSince=0;
  double DoorOpen=1;bool bDoorUp=true,bDoorMoving=false,bDoorHand=false,bDoorControls=false,bWasFree=false;
  bool bLeafControls=false; bool LeafOpen[2]={true,true}; double LeafAmount[2]={1.,1.};
+ bool bHeldOpen=false,bHeldLeaf[2]={true,true},bHeldUp=true; double HeldDoor=1;
  bool LeafControls(); void UseLeaf(int32 Index); void DoorTest(); int32 DoorTestStage=0; double DoorTestAt=0;
  // FIX10-10: the ceiling tubes have a wall switch inside the lab door; Freeform starts with it off (no saved key = off).
  bool bTubesOn=false,bTubeSwitch=false;TWeakObjectPtr<class USceneComponent> TubeLever;

@@ -13,6 +13,7 @@
 #include "S47Away.h"
 #include "S47DevEvents.h"
 #include "S47DevFreeform.h"
+#include "S47EastWing.h"
 #include "S47DoorLoop.h"
 #include "S47FarmSite.h"
 #include "S47FieldCamera.h"
@@ -102,6 +103,26 @@ struct FS47DevWaveBody
  TWeakObjectPtr<UPointLightComponent> AuraLight;
  S47TripoNew::FCosmicGlow Glow;
  bool bGlow=false,bAuraOwn=false;
+ // INVASION-R2: the Nordic or the Cosmic one on its own rig (when this build has it imported), else moved as a whole in code
+ bool bFigureSkinned=false;
+ // the way through the buildings: the doors to pass, which side of the first it heads for, where it heads now; held against a wall
+ TArray<int32> Way;
+ int32 WayFrom=-2,WayTo=-2,WayStep=0;
+ bool bRoute=false;
+ FVector2D WayAt=FVector2D::ZeroVector;
+ S47AlienAI::FStuck Stuck;
+ double SideLeft=0,SideHeading=0;
+};
+
+// INVASION-R2 (Tom 16 Nov, d77): the arena's rooms and its doors, for where one may come out and for the way through; and the
+// doors as they stood, given back when INVASION ends (the web's six doors of SARO, the east wing's three).
+struct FS47InvasionNav
+{
+ FString Area;
+ TArray<S47AlienAI::FRoom> Rooms;
+ TArray<S47AlienAI::FPortal> Portals;
+ TMap<FString,bool> WebDoors;
+ bool bWebHeld=false,bWingHeld=false;
 };
 
 // What the screen reads: written by the shooter each step, read by the widget (which never touches the shooter itself).
@@ -692,6 +713,125 @@ FS47DevWaves::FS47DevWaves(US47Main* InM):M(InM){}
 
 // ---------- INVASION-20261116: the data ----------
 
+// ---------- INVASION-R2: the arena's rooms and doors ----------
+namespace S47DevWavesNav
+{
+ using namespace S47AlienAI;
+ // Every door of the arena open while INVASION runs (Tom 16 Nov: «SARO-dørene er låst i INVASION; de skal være åpne»): the web's
+ // doors and the east wing's, without a word to the save (the web's change hook is let go while they are set, and they are given
+ // back as they stood when it ends; saving waits while it runs).
+ void HoldDoors(US47Main* M,FS47InvasionNav& N,bool bHold)
+ {
+  if(!M||!M->Web)return;
+  AS47Web* Web=M->Web.Get();
+  const TFunction<void(const FString&,bool)> Hook=Web->OnDoorChanged;
+  Web->OnDoorChanged=nullptr;
+  if(bHold&&!N.bWebHeld)
+  {
+   N.WebDoors=Web->DoorStates();
+   for(const TPair<FString,bool>& D:N.WebDoors)if(!D.Value)Web->SetDoorById(D.Key,true,true);
+   N.bWebHeld=true;
+  }
+  else if(!bHold&&N.bWebHeld)
+  {
+   for(const TPair<FString,bool>& D:N.WebDoors)if(!D.Value)Web->SetDoorById(D.Key,false,true);
+   N.bWebHeld=false;
+  }
+  Web->OnDoorChanged=Hook;
+  if(M->EastWing&&M->EastWing->Built()&&N.bWingHeld!=bHold){M->EastWing->HoldOpen(bHold);N.bWingHeld=bHold;}
+  int32 Shut=0;for(const TPair<FString,bool>& D:N.WebDoors)Shut+=D.Value?0:1;
+  UE_LOG(LogS47DevWaves,Display,TEXT("S47: INVASION: %d doors of %d %s"),Shut,N.WebDoors.Num(),bHold?TEXT("opened for the round (and the east wing's)"):TEXT("shut again as they were (and the east wing's given back)"));
+ }
+
+ // The openings between thin pieces of wall in one line (a door's gap): Out gets a portal for each gap of 0.7 to 4.6 m.
+ void Gaps(const TArray<FS47Rect>& Walls,TArray<FPortal>& Out)
+ {
+  const auto Thin=[](const FS47Rect& R,bool bAlongX){const double X=R.MaxX-R.MinX,Z=R.MaxZ-R.MinZ;return bAlongX?Z<.45&&X>.3:X<.45&&Z>.3;};
+  for(int32 I=0;I<Walls.Num();++I)
+  {
+   const FS47Rect& A=Walls[I];
+   for(const bool bAlongX:{true,false})
+   {
+    if(!Thin(A,bAlongX))continue;
+    // the nearest piece in the same line after this one's end
+    double BestGap=1e9;const FS47Rect* Next=nullptr;
+    for(int32 J=0;J<Walls.Num();++J)
+    {
+     const FS47Rect& B=Walls[J];
+     if(J==I||!Thin(B,bAlongX))continue;
+     const double Line=bAlongX?FMath::Abs((A.MinZ+A.MaxZ)-(B.MinZ+B.MaxZ))*.5:FMath::Abs((A.MinX+A.MaxX)-(B.MinX+B.MaxX))*.5;
+     if(Line>.08)continue;
+     const double Gap=bAlongX?B.MinX-A.MaxX:B.MinZ-A.MaxZ;
+     if(Gap>-.01&&Gap<BestGap){BestGap=Gap;Next=&B;}
+    }
+    if(!Next||BestGap<.7||BestGap>4.6)continue;
+    FPortal P;
+    P.Id=A.Id+TEXT("|")+Next->Id;
+    if(bAlongX){P.Mid=FVector2D((A.MaxX+Next->MinX)*.5,(A.MinZ+A.MaxZ)*.5);P.Through=FVector2D(0,1);}
+    else{P.Mid=FVector2D((A.MinX+A.MaxX)*.5,(A.MaxZ+Next->MinZ)*.5);P.Through=FVector2D(1,0);}
+    P.Half=BestGap*.5;
+    Out.Add(P);
+   }
+  }
+ }
+
+ // The rooms and doors of the arena now under the player (SARO: the station's rooms and the east wing's four).
+ void Build(US47Main* M,FS47InvasionNav& N)
+ {
+  N.Rooms.Reset();N.Portals.Reset();
+  if(!M||!M->Web||!M->Web->IsLoaded())return;
+  N.Area=M->Web->Area();
+  const TArray<FS47Rect>& Zones=M->Web->Zones();
+  if(N.Area==TEXT("saro"))
+  {
+   // the station: the control room (the export's first walk, round the middle), the corridor, the records room, the lab
+   for(const FS47Rect& Z:Zones)
+   {
+    const bool bControl=Z.Id.IsEmpty()&&Z.MinX<0&&Z.MaxX>0&&Z.MinZ<0&&Z.MaxZ>0&&Z.MaxX-Z.MinX<14;
+    if(bControl||Z.Id==TEXT("corridor")||Z.Id==TEXT("records")||Z.Id==TEXT("lab"))
+     N.Rooms.Add({FBox2D(FVector2D(Z.MinX,Z.MinZ),FVector2D(Z.MaxX,Z.MaxZ)),bControl?FString(TEXT("control room")):Z.Id});
+   }
+   if(M->EastWing&&M->EastWing->Built())
+   {
+    static const TCHAR* const Names[]={TEXT("wing lab"),TEXT("wing parts"),TEXT("wing calibration"),TEXT("garage")};
+    for(int32 I=0;I<4;++I)N.Rooms.Add({FS47EastWing::Room(I),Names[I]});
+   }
+  }
+  // the web's doors: each door's walk across its doorway (its id ends in Door, or a gate), the way through its long side
+  for(const FS47Rect& Z:Zones)
+  {
+   if(!Z.Id.EndsWith(TEXT("Door"))&&Z.Id!=TEXT("gate"))continue;
+   FPortal P;P.Id=Z.Id;
+   P.Mid=FVector2D((Z.MinX+Z.MaxX)*.5,(Z.MinZ+Z.MaxZ)*.5);
+   const bool bX=Z.MaxX-Z.MinX>=Z.MaxZ-Z.MinZ;
+   P.Through=bX?FVector2D(1,0):FVector2D(0,1);
+   P.Half=(bX?Z.MaxZ-Z.MinZ:Z.MaxX-Z.MinX)*.5;
+   N.Portals.Add(P);
+  }
+  // and every opening between two pieces of wall in a line (the east wing's doors, its inner doorways, the roll-up)
+  TArray<FS47Rect> Walls;
+  for(const FS47Rect& C:M->Web->Colliders())if(!C.Id.Contains(TEXT("lock-")))Walls.Add(C);
+  TArray<FPortal> Found;Gaps(Walls,Found);
+  for(const FPortal& P:Found)if(!N.Portals.ContainsByPredicate([&](const FPortal& Q){return FVector2D::Distance(P.Mid,Q.Mid)<.8;}))N.Portals.Add(P);
+  LinkPortals(N.Portals,N.Rooms);
+  N.Portals.RemoveAll([](const FPortal& P){return P.A==P.B;});
+  FString Said;
+  for(const FPortal& P:N.Portals)Said+=FString::Printf(TEXT(" %s(%s>%s)"),*P.Id,P.A>=0?*N.Rooms[P.A].Id:TEXT("out"),P.B>=0?*N.Rooms[P.B].Id:TEXT("out"));
+  UE_LOG(LogS47DevWaves,Display,TEXT("S47: INVASION: %d rooms and %d doors in %s:%s"),N.Rooms.Num(),N.Portals.Num(),*N.Area,*Said);
+ }
+
+ // A spot in a room or under a roof: none comes out there (and so never in the room the player is in).
+ bool Indoors(const FS47InvasionNav* N,UWorld* World,const FVector& At,const AActor* Ignore)
+ {
+  if(N&&RoomAt(N->Rooms,FVector2D(At.X,At.Z))>=0)return true;
+  if(FS47EastWing::Footprint().IsInsideOrOn(FVector(At.X,At.Y,At.Z))&&N&&N->Area==TEXT("saro"))return true;
+  if(!World)return false;
+  FCollisionQueryParams Up(SCENE_QUERY_STAT(S47DevWavesRoof),true,Ignore);
+  FHitResult Roof;
+  return World->LineTraceSingleByChannel(Roof,S47Three::ToUE(At+FVector(0,.6,0)),S47Three::ToUE(At+FVector(0,9.,0)),ECC_Visibility,Up);
+ }
+}
+
 bool FS47DevWaves::bInvasionUnlocked=true; // Tom 16 Nov: a bonus to be unlocked later; open now, no rule yet
 FString& FS47DevWaves::Look(){static FString L=TEXT("bodycam");return L;}
 TFunction<void(const FString&)>& FS47DevWaves::LookHook(){static TFunction<void(const FString&)> F;return F;}
@@ -872,6 +1012,10 @@ void FS47DevWaves::Start()
  StoodUse=W->OnUse;
  W->OnUse=[](const FString&){};
  {const S47DevWaves::FArena& A=S47DevWavesLocal::ArenaAt(ArenaIndex);W->Place(A.X,A.Z,A.Yaw);}
+ // INVASION-R2: every door of the arena open for the round, and its rooms and doors read for the aliens' way through
+ Nav=MakeShared<FS47InvasionNav>();
+ S47DevWavesNav::HoldDoors(M,*Nav,true);
+ S47DevWavesNav::Build(M,*Nav);
  FS47ScriptPlayer::Hold(S47DevWavesLocal::HoldName,true);
  S47DevWavesLocal::Live()=this;
  for(int32 I=0;I<NumWeapons;++I)Guns[I].Arm(Weapon(I));
@@ -936,6 +1080,7 @@ void FS47DevWaves::Stop(const TCHAR* Why)
  FS47ScriptPlayer::Hold(S47DevWavesLocal::HoldName,false);
  for(const TSharedPtr<FS47DevWaveBody>& B:Bodies)if(B&&B->Body.RootComp.IsValid())PutAway(*B);
  Bodies.RemoveAll([](const TSharedPtr<FS47DevWaveBody>& B){return !B||!B->Body.RootComp.IsValid();});
+ if(Nav){S47DevWavesNav::HoldDoors(M,*Nav,false);Nav.Reset();}
  if(Stage){Stage->Stop();Stage.Reset();}
  if(bLookSet&&LookHook())LookHook()(FString());
  bLookSet=false;
@@ -969,15 +1114,25 @@ void FS47DevWaves::Show(FS47DevWaveBody& B,bool bShow,double Dt) const
  UBoxComponent* Root=B.Body.RootComp.Get();
  if(B.Statue.IsValid())
  {
-  // a figure baked in its pose (the Nordic, the Cosmic one): it glides with a small sway of its steps and leans into its pace
+  // a figure baked in its pose (the Nordic, the Cosmic one; no rig in this build), moved as a whole so that it reads as meant
+  // (INVASION-R2, S47AlienAI::FigurePose): the Nordic walks calmly, its weight from foot to foot, and turns its front to the player
+  // when it stands; the Cosmic one floats a hand over the ground, turns slowly about itself and glides. Down, the death moves it.
   Root->SetVisibility(bShow,true);
   for(const auto& Part:B.Body.All)if(UStaticMeshComponent* C=Part.Get())C->SetVisibility(false);
   if(UPoseableMeshComponent* C=B.Body.Creature.Mesh.Get())C->SetVisibility(false,true);
-  if(!bShow)return;
-  const double Step=bMoving?FMath::Sin(B.Travelled*2.6):0.;
-  const double Bob=bMoving?FMath::Abs(Step)*.03:FMath::Sin(B.Clock*1.1)*.006;
-  const double Lean=bDown?0.:FMath::Clamp(B.Speed*1.4,0.,6.)+I.Low*12.;
-  Root->SetWorldLocationAndRotation(S47Three::ToUE(B.At+FVector(0,Bob,0)),FRotator(-Lean,FMath::RadiansToDegrees(B.Yaw),Step*2.2));
+  if(!bShow||bDown)return;
+  const S47AlienAI::FFigurePose P=S47AlienAI::FigurePose(B.Kind,B.Clock,B.Travelled,B.Speed,FMath::UnwindRadians(Face-B.Yaw));
+  const FVector Right(-FMath::Sin(B.Yaw),0,FMath::Cos(B.Yaw));
+  Root->SetWorldLocationAndRotation(S47Three::ToUE(B.At+FVector(0,P.Up,0)+Right*P.Side),FRotator(P.Pitch-I.Low*10.,FMath::RadiansToDegrees(B.Yaw)+P.Yaw,P.Roll));
+  if(UStaticMeshComponent* St=B.Statue.Get())St->SetWorldScale3D(B.StatueScale*FVector(1,1,P.Squash));
+  return;
+ }
+ if(B.bFigureSkinned&&B.Kind==EKind::Cosmic)
+ {
+  // the Cosmic one on its own rig: it stands in its idle and never walks; it floats and glides as the baked one does
+  const S47AlienAI::FFigurePose P=S47AlienAI::FigurePose(B.Kind,B.Clock,B.Travelled,B.Speed,0);
+  B.Body.Act=I.Act;B.Body.Stand=ES47Clip::Num;
+  B.Body.Apply(bShow,B.At+FVector(0,bDown?0.:P.Up,0),B.Yaw+(bDown?0.:FMath::DegreesToRadians(P.Yaw)),Face,0.,B.Clock*3,B.Clock,FS47PaleBody::EPose::Listen);
   return;
  }
  if(B.Kind==EKind::Crab){B.Body.ApplyCrab(bShow,B.At,B.Yaw,Face,B.Clock,1.,!bDown&&B.Speed>.3);return;}
@@ -1014,10 +1169,13 @@ FS47DevWaveBody* FS47DevWaves::Take(S47DevWaves::EKind Want)
  if(Bodies.Num()<S47DevWavesLocal::MostBodies)
  {
   const S47AlienAI::FProfile& Pr=S47AlienAI::Profile(Want);
-  const bool bStatue=Pr.Body==S47AlienAI::EBody::Statue;
+  bool bStatue=Pr.Body==S47AlienAI::EBody::Statue;
   TSharedPtr<FS47DevWaveBody> N=MakeShared<FS47DevWaveBody>();
   N->Kind=Want;
-  N->Body.CreatureAsset=Want==EKind::Small?S47KindBody::Roswell:Want==EKind::Tall?S47KindBody::Tall:Want==EKind::Crab?S47KindBody::Crab:S47KindBody::Pale;
+  // INVASION-R2: the Nordic and the Cosmic one on their own rig and clips when this build has them imported (S47KindBody::Nordic,
+  // Cosmic); without them, the figure baked in its pose, moved in code
+  N->Body.CreatureAsset=Want==EKind::Small?S47KindBody::Roswell:Want==EKind::Tall?S47KindBody::Tall:Want==EKind::Crab?S47KindBody::Crab:
+   Want==EKind::Nordic?S47KindBody::Nordic:Want==EKind::Cosmic?S47KindBody::Cosmic:S47KindBody::Pale;
   if(Want==EKind::Tall)N->Body.Style=ES47PaleStyle::Tall;
   if(N->Body.Build(M->Web.Get(),TEXT("#root"),*FString::Printf(TEXT("DevWaves%d_"),++BodySerial)))
   {
@@ -1029,6 +1187,27 @@ FS47DevWaveBody* FS47DevWaves::Take(S47DevWaves::EKind Want)
    }
    UBoxComponent* Root=N->Body.RootComp.Get();
    if(Root)N->Scale0=Root->GetRelativeScale3D();
+   if(bStatue&&N->Body.Creature.Ready())
+   {
+    bStatue=false;N->bFigureSkinned=true;
+    UE_LOG(LogS47DevWaves,Display,TEXT("S47: INVASION: a %s on its own rig (%s)"),S47DevWavesLocal::KindName(Want),*N->Body.CreatureAsset);
+   }
+   // the Cosmic one's light (Tom: «Cosmic må ha lysende vesen-effekt i Niagara»): NS_S47_Cosmic, else the strange lights' glow, and its lamp
+   const auto AddAura=[&]()
+   {
+    AS47Web* Web=M->Web.Get();
+    UNiagaraComponent* A=S47FxPass::Make(Web,Root,S47FxPass::Cosmic,*FString::Printf(TEXT("DevWavesCosmic%d"),BodySerial));
+    N->bAuraOwn=A!=nullptr;
+    if(!A)A=S47FxPass::Make(Web,Root,S47FxPass::Glow,*FString::Printf(TEXT("DevWavesCosmicGlow%d"),BodySerial));
+    if(A){A->SetRelativeLocation(N->bAuraOwn?FVector::ZeroVector:FVector(0,0,Pr.Height*62.));N->Aura=A;}
+    UPointLightComponent* L=NewObject<UPointLightComponent>(Web);
+    L->SetupAttachment(Root);L->SetMobility(EComponentMobility::Movable);
+    L->SetIntensityUnits(ELightUnits::Candelas);L->SetIntensity(0.f);L->SetLightColor(FLinearColor(.45f,.95f,1.f));
+    L->SetAttenuationRadius(700.f);L->SetCastShadows(false);L->SetRelativeLocation(FVector(0,0,Pr.Height*60.));
+    L->RegisterComponent();
+    N->AuraLight=L;
+   };
+   if(N->bFigureSkinned&&Want==EKind::Cosmic&&Root)AddAura();
    if(bStatue&&Root)
    {
     // The Nordic and the Cosmic one: Tom's Tripo figure (or its stand-in), baked in its pose, on the pale body's root (its own
@@ -1071,17 +1250,7 @@ FS47DevWaveBody* FS47DevWaves::Take(S47DevWaves::EKind Want)
      if(Want==EKind::Cosmic)
      {
       if(bOwn)N->bGlow=S47TripoNew::AddCosmicGlow(Web,C,N->Glow);
-      // its light (Tom: «Cosmic må ha lysende vesen-effekt i Niagara»): NS_S47_Cosmic, else the strange lights' glow, else only its lamp
-      UNiagaraComponent* A=S47FxPass::Make(Web,Root,S47FxPass::Cosmic,*FString::Printf(TEXT("DevWavesCosmic%d"),BodySerial));
-      N->bAuraOwn=A!=nullptr;
-      if(!A)A=S47FxPass::Make(Web,Root,S47FxPass::Glow,*FString::Printf(TEXT("DevWavesCosmicGlow%d"),BodySerial));
-      if(A){A->SetRelativeLocation(N->bAuraOwn?FVector::ZeroVector:FVector(0,0,Pr.Height*62.));N->Aura=A;}
-      UPointLightComponent* L=NewObject<UPointLightComponent>(Web);
-      L->SetupAttachment(Root);L->SetMobility(EComponentMobility::Movable);
-      L->SetIntensityUnits(ELightUnits::Candelas);L->SetIntensity(0.f);L->SetLightColor(FLinearColor(.45f,.95f,1.f));
-      L->SetAttenuationRadius(700.f);L->SetCastShadows(false);L->SetRelativeLocation(FVector(0,0,Pr.Height*60.));
-      L->RegisterComponent();
-      N->AuraLight=L;
+      AddAura();
      }
     }
     UE_LOG(LogS47DevWaves,Display,TEXT("S47: INVASION: a %s from %s%s"),S47DevWavesLocal::KindName(Want),Path,bOwn?TEXT(""):TEXT(" (stand-in)"));
@@ -1109,27 +1278,55 @@ bool FS47DevWaves::Spawn(TOptional<S47DevWaves::EKind> Kind,double Near)
  const FVector Feet(W->Pos.X,W->FloorY,W->Pos.Z);
  const FVector Eye=S47Three::ToThree(W->EyeUE());
  const FVector2D Ahead(-FMath::Sin(W->Yaw),-FMath::Cos(W->Yaw));
+ // INVASION-R2 (Tom 16 Nov: «inne i et rom i garasjen spawner fiender bak spilleren»): never nearer than 25 m, never in the player's
+ // view or in plain sight of them, never in a room or under a roof (so never in the room the player is in); out at the arena's
+ // edges, and in through its doors (StepBody's way). The ground the walker can stand on first, any ground after; else none now.
  TOptional<FVector> Best;
  double BestScore=-1;
+ int32 Tried=0,Near0=0,InView=0,Inside=0,Seen=0;
  const double Turn=FMath::FRand()*2*PI;
- const double Ring=Near>0?Near:34.;
- for(int32 I=0;I<12;++I)for(const double Metres:{Ring,Ring*.77,Ring*1.23})
+ const double MinM=bWatching?FMath::Max(8.,(Near>0?Near:20.)*.75):S47AlienAI::SpawnMinM;
+ const double Ring=Near>0?FMath::Max(Near,MinM+2.):34.;
+ const int32 PlayerRoom=Nav?S47AlienAI::RoomAt(Nav->Rooms,FVector2D(Feet.X,Feet.Z)):-1;
+ for(int32 Tier=0;Tier<2&&!Best;++Tier)
+ for(int32 I=0;I<16;++I)for(const double Metres:{Ring*.8,Ring,Ring*1.2,Ring*1.45})
  {
-  const double Ang=Turn+I*(2*PI/12);
+  if(Metres<MinM)continue;
+  const double Ang=Turn+I*(2*PI/16);
   const FVector2D C(Feet.X+FMath::Cos(Ang)*Metres,Feet.Z+FMath::Sin(Ang)*Metres);
   FCollisionQueryParams Under(SCENE_QUERY_STAT(S47DevWavesSpawnGround),true,W);
   FHitResult Ground;
   if(!World->LineTraceSingleByChannel(Ground,S47Three::ToUE(C.X,Feet.Y+10.,C.Y),S47Three::ToUE(C.X,Feet.Y-10.,C.Y),ECC_Visibility,Under))continue;
   const double G=S47Three::ToThree(Ground.ImpactPoint).Y;
   if(G-Feet.Y>2.5)continue; // a roof, not the ground
+  ++Tried;
+  const FVector At(C.X,G,C.Y);
   FCollisionQueryParams Sight(SCENE_QUERY_STAT(S47DevWavesSpawnSight),true,W);
   FHitResult Block;
   const bool bHidden=World->LineTraceSingleByChannel(Block,S47Three::ToUE(Eye),S47Three::ToUE(C.X,G+1.,C.Y),ECC_Visibility,Sight);
-  const bool bBehind=FVector2D::DotProduct(Ahead,(C-FVector2D(Feet.X,Feet.Z)).GetSafeNormal())<.2;
-  const double Score=(bHidden?4.:0.)+(bBehind?2.:0.)+(W->Walkable(C.X,C.Y)?1.:0.)+FMath::FRand()*.9;
-  if(Score>BestScore){BestScore=Score;Best=FVector(C.X,G,C.Y);}
+  S47AlienAI::FSpawnSpot Spot;
+  Spot.Dist=FVector2D::Distance(C,FVector2D(Feet.X,Feet.Z));
+  Spot.LookCos=FVector2D::DotProduct(Ahead,(C-FVector2D(Feet.X,Feet.Z)).GetSafeNormal());
+  // in plain sight at the edge of the view, where one turn of the head finds it, counts as seen
+  Spot.bSeen=!bHidden&&Spot.LookCos>-.2;
+  Spot.bIndoors=S47DevWavesNav::Indoors(Nav.Get(),World,At,W);
+  Spot.bWalkable=W->Walkable(C.X,C.Y);
+  if(!S47AlienAI::SpawnOk(Spot,MinM,Tier))
+  {
+   Near0+=Spot.Dist<MinM;InView+=Spot.LookCos>S47AlienAI::SpawnConeCos;Inside+=Spot.bIndoors;Seen+=Spot.bSeen;
+   continue;
+  }
+  // hidden, behind, far: the farther out the more it is the arena's edge
+  const double Score=(bHidden?3.:0.)+(Spot.LookCos<-.3?1.5:0.)+Spot.Dist/Ring+FMath::FRand()*.9;
+  if(Score>BestScore){BestScore=Score;Best=At;}
  }
- if(!Best)return false;
+ if(!Best)
+ {
+  static double Said=-100;
+  if(Age-Said>5.){Said=Age;UE_LOG(LogS47DevWaves,Display,TEXT("S47: INVASION: nowhere to come out yet (%d spots: %d too near, %d in view, %d seen, %d indoors); waits"),Tried,Near0,InView,Seen,Inside);}
+  return false;
+ }
+ UE_LOG(LogS47DevWaves,Verbose,TEXT("S47: INVASION: one comes out %.0f m off, the player in %s"),FVector::Dist(*Best,Feet),PlayerRoom>=0?*Nav->Rooms[PlayerRoom].Id:TEXT("the open"));
  const EKind Want=Kind?*Kind:KindOf(Round.Wave,SpawnSerial);
  FS47DevWaveBody* B=Take(Want);
  if(!B)return false;
@@ -1141,6 +1338,7 @@ bool FS47DevWaves::Spawn(TOptional<S47DevWaves::EKind> Kind,double Near)
  B->PaceK=1.+Rnd(-PaceSpread,PaceSpread);
  B->Hp=HealthOf(B->Kind);
  B->ClipFall=0;B->Side=FMath::RandBool()?1.:-1.;B->bStruckNow=false;B->SeeWait=0;B->CoverWait=0;B->bCoverOk=false;
+ B->Way.Reset();B->WayFrom=B->WayTo=-2;B->WayStep=0;B->bRoute=false;B->Stuck=S47AlienAI::FStuck();B->Stuck.Mark=FVector2D(B->At.X,B->At.Z);B->SideLeft=0;
  S47AlienAI::Begin(B->Brain,B->Kind,SpawnSerial,bWatching?S47AlienAI::EUse::Freeform:S47AlienAI::EUse::Invasion);
  B->Intent=S47AlienAI::FIntent();
  B->Motion.Reset();
@@ -1224,6 +1422,36 @@ void FS47DevWaves::StepBody(FS47DevWaveBody& B,double Dt)
   }
   if(UPointLightComponent* L=B.AuraLight.Get())L->SetIntensity(float(Strength*(14.+8.*Pulse)));
  };
+ if(B.Fall>=0&&B.Kind==EKind::Cosmic)
+ {
+  // INVASION-R2: the Cosmic one does not fall. It flickers (three dark beats a second at most, none with calm flashes), rises a
+  // little, turns faster, flares, and comes apart into its own light.
+  B.Fall+=Dt;
+  B.Brain.State=S47AlienAI::EState::Dead;
+  const S47AlienAI::FDissolve D=S47AlienAI::DissolveAt(B.Fall,bCalm);
+  if(D.bGone){Aura(0);PutAway(B);return;}
+  B.Speed=0;
+  Show(B,true,Dt);
+  const S47AlienAI::FFigurePose P=S47AlienAI::FigurePose(B.Kind,B.Clock,B.Travelled,0,0);
+  Root->SetWorldLocationAndRotation(S47Three::ToUE(B.At+FVector(0,P.Up+D.Rise,0)),FRotator(0,FMath::RadiansToDegrees(B.Yaw)+P.Yaw+D.Spin,P.Roll));
+  const double K=FMath::Max(.02,D.Thin);
+  if(UStaticMeshComponent* St=B.Statue.Get()){St->SetWorldScale3D(B.StatueScale*FVector(K,K,FMath::Lerp(1.,K,.5)));St->SetVisibility(D.Shown>.5,true);}
+  else{Root->SetRelativeScale3D(B.Scale0*K);if(UPoseableMeshComponent* C=B.Body.Creature.Mesh.Get())C->SetVisibility(D.Shown>.5,true);}
+  if(Fx)
+  {
+   if(!B.bFizzed){B.bFizzed=true;Fx->Snd(TEXT("alien_dissolve"),FS47Sound{.Gain=.55f,.Rate=.7f,.At=B.At+FVector(0,Tall*.5,0)});}
+   B.MoteWait-=Dt;
+   if(B.MoteWait<=0)
+   {
+    // motes of its light, from all over the body, rising
+    B.MoteWait=.03;
+    const FVector From=B.At+FVector(Rnd(-.35,.35)*K,P.Up+D.Rise+Rnd(.1,Tall),Rnd(-.35,.35)*K);
+    if(FS47DevWaveSprite* S=Fx->Spark(false,S47Three::ToUE(From),FVector(Rnd(-20,20),Rnd(-20,20),Rnd(60,160)),FLinearColor(.45f,.95f,1.f),Rnd(3.,7.),1.5,Rnd(.8,1.5),bCalm?.5:1.4)){S->Pow=1.4;S->Drag=.5;}
+   }
+  }
+  Aura(.8*D.Glow*K+.2*D.Glow);
+  return;
+ }
  if(B.Fall>=0)
  {
   B.Fall+=Dt;
@@ -1235,10 +1463,12 @@ void FS47DevWaves::StepBody(FS47DevWaveBody& B,double Dt)
   // the collapse in code (a kind with no fall clip): the knees, over with its weight, the give as it lands; after a clip only the sink
   const FRotator Down=B.ClipFall>0?FRotator(0,FMath::RadiansToDegrees(B.Yaw),0):FRotator(C.Pitch,FMath::RadiansToDegrees(B.Yaw),C.Roll+B.Twist.X);
   Root->SetWorldLocationAndRotation(S47Three::ToUE(B.At-FVector(0,C.Sink,0)),Down);
+  // the Nordic (baked) folds as it goes down: its height gives at the knees before it goes over
+  if(B.Kind==EKind::Nordic)if(UStaticMeshComponent* St=B.Statue.Get())St->SetWorldScale3D(B.StatueScale*FVector(1,1,S47AlienAI::CrumpleSquash(C))*FMath::Max(.02,C.Thin));
   if(C.Thin<1.)
   {
    Root->SetRelativeScale3D(B.Scale0*FMath::Max(.02,C.Thin));
-   if(UStaticMeshComponent* St=B.Statue.Get())St->SetWorldScale3D(B.StatueScale*FMath::Max(.02,C.Thin));
+   if(B.Kind!=EKind::Nordic)if(UStaticMeshComponent* St=B.Statue.Get())St->SetWorldScale3D(B.StatueScale*FMath::Max(.02,C.Thin));
    if(Fx)
    {
     if(!B.bFizzed){B.bFizzed=true;Fx->Snd(TEXT("alien_dissolve"),FS47Sound{.Gain=.5f,.Rate=float(B.Kind==EKind::Tall?.8:1.1),.At=B.At+FVector(0,.3,0)});}
@@ -1331,6 +1561,8 @@ void FS47DevWaves::StepBody(FS47DevWaveBody& B,double Dt)
   B.At=FVector(Feet.X+FMath::Cos(A)*R,B.At.Y,Feet.Z+FMath::Sin(A)*R);
   FHitResult G;
   if(World->LineTraceSingleByChannel(G,S47Three::ToUE(B.At+FVector(0,6,0)),S47Three::ToUE(B.At-FVector(0,8,0)),ECC_Visibility,Own))B.At.Y=S47Three::ToThree(G.ImpactPoint).Y;
+  // (INVASION-R2: never into a room the player is not in, nor through a wall into theirs)
+  if(Nav&&S47AlienAI::RoomAt(Nav->Rooms,FVector2D(B.At.X,B.At.Z))!=S47AlienAI::RoomAt(Nav->Rooms,FVector2D(Old.X,Old.Z)))B.At=Old;
   if(Fx)for(const FVector& P:{Old,B.At})
    if(FS47DevWaveSprite* Sp=Fx->Spark(false,S47Three::ToUE(P+FVector(0,Tall*.5,0)),FVector::ZeroVector,FLinearColor(.45f,.95f,1.f),30.,Tall*110.,.5,bCalm?.4:1.1))Sp->Pow=1.;
   if(M->Audio)M->Audio->Sfx(TEXT("alienRadio"),FS47Sound{.Gain=.35f,.Rate=.5f,.At=B.At+FVector(0,Tall*.6,0),.Dur=.5f});
@@ -1338,27 +1570,76 @@ void FS47DevWaves::StepBody(FS47DevWaveBody& B,double Dt)
  // ---- moving as the brain wants, round what stands in the way ----
  const bool bFight=bWatching||Round.Phase==EPhase::Fight;
  const double Base=bWatching?1.7:WaveSpeed(Round.Wave);
- double Pace=0,Head=I.Heading;
- if(bFight&&B.Stagger<=0&&I.Pace>0)
+ double Pace=0,Head=I.Heading,WantPace=I.Pace;
+ // INVASION-R2: the way through the buildings. Not in the player's room: to the near side of the next door on the way (a point
+ // before the opening), through it to the far side, then the next; in the player's room, as the brain wants.
+ const FVector2D Me(B.At.X,B.At.Z);
+ const int32 MyRoom=Nav?S47AlienAI::RoomAt(Nav->Rooms,Me):-1,PlRoom=Nav?S47AlienAI::RoomAt(Nav->Rooms,FVector2D(Feet.X,Feet.Z)):-1;
+ B.bRoute=false;
+ if(Nav&&MyRoom!=PlRoom&&B.Brain.State!=S47AlienAI::EState::Lurk)
  {
+  if(B.WayFrom!=MyRoom||B.WayTo!=PlRoom){S47AlienAI::Route(Nav->Portals,MyRoom,PlRoom,B.Way);B.WayFrom=MyRoom;B.WayTo=PlRoom;B.WayStep=0;}
+  if(B.Way.Num()>0&&Nav->Portals.IsValidIndex(B.Way[0]))
+  {
+   const S47AlienAI::FPortal& P=Nav->Portals[B.Way[0]];
+   B.WayAt=S47AlienAI::PortalPoint(P,MyRoom,B.WayStep==1);
+   // at the near side: on through the opening (straight across it, never round its frame)
+   if(B.WayStep==0&&FVector2D::Distance(Me,B.WayAt)<.45){B.WayStep=1;B.WayAt=S47AlienAI::PortalPoint(P,MyRoom,true);B.Stuck.Tries=0;}
+   const FVector2D To2=B.WayAt-Me;
+   Head=FMath::Atan2(To2.Y,To2.X);
+   WantPace=FMath::Max(I.Pace,.75);
+   B.bRoute=true;
+  }
+ }
+ else{B.Way.Reset();B.WayFrom=B.WayTo=-2;B.WayStep=0;}
+ B.SideLeft=FMath::Max(0.,B.SideLeft-Dt);
+ if(bFight&&B.Stagger<=0&&WantPace>0)
+ {
+  const double Want=Head;
   B.SteerLeft-=Dt;
   if(B.SteerLeft<=0)B.Steer=0;
   bool bClear=false;
-  for(const double Try:{B.Steer,0.,.75,-.75,1.5,-1.5})
+  if(B.SideLeft>0){Head=B.SideHeading;bClear=true;}
+  // on the way through a door and near it: straight at the opening (the frame's edges would turn it aside)
+  else if(B.bRoute&&FVector2D::Distance(Me,B.WayAt)<3.){bClear=true;}
+  else for(const double Try:{B.Steer,0.,.75,-.75,1.5,-1.5})
   {
-   if(!PathClear(B,I.Heading+Try))continue;
+   if(!PathClear(B,Want+Try))continue;
    if(Try!=0&&Try!=B.Steer){B.Steer=Try;B.SteerLeft=.6;}
-   Head=I.Heading+Try;bClear=true;
+   Head=Want+Try;bClear=true;
    break;
   }
   if(bClear)B.Blocked=0;else B.Blocked+=Dt;
-  if(bClear||B.Blocked>1.2)Pace=Base*PaceOf(B.Kind)*B.PaceK*I.Pace;
+  if(bClear||B.Blocked>1.2)Pace=Base*PaceOf(B.Kind)*B.PaceK*WantPace;
  }
+ // held against something (it wants to go and comes no nearer): a step aside, and still held, on to its next point
+ switch(S47AlienAI::StepStuck(B.Stuck,Me,bFight&&B.Stagger<=0&&WantPace>0&&Dist>(bWatching?S47AlienAI::FreeformNearM:TouchReach*1.6),Dt))
+ {
+ case S47AlienAI::EStuck::Side:
+  B.SideHeading=Head+(FMath::RandBool()?1.:-1.)*PI*.5;B.SideLeft=.7;
+  break;
+ case S47AlienAI::EStuck::Skip:
+  if(B.bRoute&&!B.bSee)
+  {
+   // out of the player's sight: it is through (to the far side of the door it is held at)
+   B.At.X=B.WayAt.X;B.At.Z=B.WayAt.Y;
+   if(B.WayStep==0&&Nav&&B.Way.Num()>0)
+   {
+    const FVector2D Far=S47AlienAI::PortalPoint(Nav->Portals[B.Way[0]],MyRoom,true);
+    B.At.X=Far.X;B.At.Z=Far.Y;
+   }
+   UE_LOG(LogS47DevWaves,Display,TEXT("S47: INVASION: a %s held at a door, put through it"),S47DevWavesLocal::KindName(B.Kind));
+  }
+  else{B.SideHeading=Head+PI*(FMath::RandBool()?.75:-.75);B.SideLeft=1.2;}
+  break;
+ default: break;
+ }
+
  // it turns to where it goes, and when it stands, to the player (they watch you)
  const double Turn=Pace>.05?Head:Face;
  B.Yaw+=FMath::UnwindRadians(Turn-B.Yaw)*FMath::Min(1.,Dt*(Pace>.05?7.:3.));
  const double Keep=Use==S47AlienAI::EUse::Freeform?S47AlienAI::FreeformNearM*.8:TouchReach*.7;
- const double Moved=FMath::Min(Pace*Dt,FMath::Max(0.,FMath::Cos(Head-Face)>0?Dist-Keep:1e9));
+ const double Moved=FMath::Min(Pace*Dt,FMath::Max(0.,FMath::Cos(Head-Face)>0&&!B.bRoute?Dist-Keep:1e9)); // (on its way through a door the wall is between: no keeping off)
  B.At.X+=FMath::Cos(Head)*Moved;B.At.Z+=FMath::Sin(Head)*Moved;
  if(B.Stagger>0&&B.Kind==EKind::Tall)
  {
@@ -1373,7 +1654,7 @@ void FS47DevWaves::StepBody(FS47DevWaveBody& B,double Dt)
   if(World->LineTraceSingleByChannel(Floor,S47Three::ToUE(B.At.X,B.At.Y+1.,B.At.Z),S47Three::ToUE(B.At.X,B.At.Y-3.,B.At.Z),ECC_Visibility,Own))
    B.At.Y=FMath::FInterpTo(B.At.Y,S47Three::ToThree(Floor.ImpactPoint).Y,Dt,12.);
  }
- if(!bWatching&&bFight&&I.bMayHurt&&B.Stagger<=0&&B.TouchWait<=0&&Dist<=TouchReach&&FMath::Abs(B.At.Y-Feet.Y)<2.)
+ if(!bWatching&&bFight&&I.bMayHurt&&B.Stagger<=0&&B.TouchWait<=0&&Dist<=TouchReach&&FMath::Abs(B.At.Y-Feet.Y)<2.&&MyRoom==PlRoom) // (never through a wall)
  {
   B.TouchWait=TouchGap;
   if(S47AlienAI::Profile(B.Kind).Attack!=ES47Clip::Num){B.Brain.Act=S47AlienAI::Profile(B.Kind).Attack;B.Brain.ActLeft=.5;}
@@ -2228,6 +2509,23 @@ void FS47DevWaves::DrawDebug(const FS47DevWaveBody& B) const
  const FVector Goal=S47Three::ToUE(B.At+FVector(B.Brain.Goal.X,.1,B.Brain.Goal.Y));
  DrawDebugLine(World,S47Three::ToUE(B.At+FVector(0,.1,0)),Goal,Col,false,0.f,0,2.f);
  if(B.bCoverOk)DrawDebugSphere(World,S47Three::ToUE(FVector(B.CoverAt.X,B.At.Y+.3,B.CoverAt.Y)),25.f,6,FColor(90,255,120),false,0.f);
+ // INVASION-R2: its way through the doors (magenta to the point it heads for, then on through each door to pass), and held
+ if(B.bRoute&&Nav)
+ {
+  FVector From=B.At+FVector(0,.15,0);
+  FVector Next=FVector(B.WayAt.X,B.At.Y+.15,B.WayAt.Y);
+  DrawDebugLine(World,S47Three::ToUE(From),S47Three::ToUE(Next),FColor(255,60,255),false,0.f,0,4.f);
+  int32 Room=B.WayFrom;
+  for(int32 I=0;I<B.Way.Num();++I)
+  {
+   if(!Nav->Portals.IsValidIndex(B.Way[I]))break;
+   const S47AlienAI::FPortal& P=Nav->Portals[B.Way[I]];
+   const FVector Far=FVector(S47AlienAI::PortalPoint(P,Room,true).X,B.At.Y+.15,S47AlienAI::PortalPoint(P,Room,true).Y);
+   DrawDebugLine(World,S47Three::ToUE(Next),S47Three::ToUE(Far),FColor(200,80,255),false,0.f,0,2.f);
+   Next=Far;Room=P.A==Room?P.B:P.A;
+  }
+ }
+ if(B.SideLeft>0)DrawDebugString(World,Head-FVector(0,0,30),TEXT("held: aside"),nullptr,FColor(255,120,60),0.f,true,1.f);
 #else
  (void)B;
 #endif
@@ -2677,10 +2975,24 @@ void FS47DevWaves::Step(double Dt)
   else
   {
    SpawnWait=.5;SpawnDry+=.5;
-   if(SpawnDry>8&&Round.Out==0){Stop(TEXT("no body or free ground here"));return;}
+   if(SpawnDry>20&&Round.Out==0){Stop(TEXT("no body or free ground here"));return;}
   }
  }
  for(const TSharedPtr<FS47DevWaveBody>& B:Bodies)if(B->bOut)StepBody(*B,D);
+#if ENABLE_DRAW_DEBUG
+ // -S47AlienAIDebug: the arena's doors (green across the opening, the before and after points) and its rooms' names
+ if(S47AlienAI::DebugOn()&&Nav&&W)if(UWorld* World=M->Web->GetWorld())
+ {
+  const double Y=W->FloorY+.1;
+  for(const S47AlienAI::FPortal& P:Nav->Portals)
+  {
+   const FVector2D Across(-P.Through.Y,P.Through.X);
+   DrawDebugLine(World,S47Three::ToUE(FVector(P.Mid.X-Across.X*P.Half,Y,P.Mid.Y-Across.Y*P.Half)),S47Three::ToUE(FVector(P.Mid.X+Across.X*P.Half,Y,P.Mid.Y+Across.Y*P.Half)),FColor(80,255,120),false,0.f,0,5.f);
+   for(const int32 Side:{P.A,P.B})DrawDebugSphere(World,S47Three::ToUE(FVector(S47AlienAI::PortalPoint(P,Side,false).X,Y,S47AlienAI::PortalPoint(P,Side,false).Y)),12.f,4,FColor(80,200,255),false,0.f);
+   DrawDebugString(World,S47Three::ToUE(FVector(P.Mid.X,Y+2.3,P.Mid.Y)),FString::Printf(TEXT("door %s: %s / %s"),*P.Id,P.A>=0?*Nav->Rooms[P.A].Id:TEXT("out"),P.B>=0?*Nav->Rooms[P.B].Id:TEXT("out")),nullptr,FColor(80,255,120),0.f,true,.9f);
+  }
+ }
+#endif
  if(Stage&&W)
  {
   const double Size=double(FMath::Max(1,WaveSize(Round.Wave)));
@@ -2884,6 +3196,44 @@ bool FS47DevWaves::SelfTest(TArray<FString>& Lines)
   Check(bMoved&&Cur==Kept&&Cur.Pos==FVector(-3.25,0,-29)&&Cur.bCrouch,TEXT("stopping gives back the place, the floor, the look and the crouch the player had"));
   FRound Fresh;
   Check(Fresh.Phase==EPhase::Off&&!Fresh.MaySpawn()&&!Fresh.TakeCrate(),TEXT("a round not begun is off: nothing comes out, and nothing is held"));
+ } {
+  // INVASION-R2: SARO's rooms and doors as the export and the east wing give them (the walks across the five doorways, the wing's
+  // walls with their gaps): every door joins its two sides, and the way from the yard to the garage and to the records room is found
+  using namespace S47AlienAI;
+  FS47InvasionNav N;N.Area=TEXT("saro");
+  N.Rooms.Add({FBox2D(FVector2D(-5.75,-4.22),FVector2D(5.75,4.22)),TEXT("control room")});
+  N.Rooms.Add({FBox2D(FVector2D(-5.75,5.05),FVector2D(1.75,6.35)),TEXT("corridor")});
+  N.Rooms.Add({FBox2D(FVector2D(-5.75,7.05),FVector2D(-1.25,10.25)),TEXT("records")});
+  N.Rooms.Add({FBox2D(FVector2D(12.8,-5.8),FVector2D(19,.8)),TEXT("lab")});
+  for(int32 I=0;I<4;++I)N.Rooms.Add({FS47EastWing::Room(I),FString::Printf(TEXT("wing%d"),I)});
+  const struct{const TCHAR* Id;double X0,X1,Z0,Z1;}Doors[]={{TEXT("eastDoor"),5,7.1,1.12,2.08},{TEXT("southDoor"),-2.88,-1.92,3.6,5.8},{TEXT("labDoor"),12,13.6,-1.7,-.7},{TEXT("exitDoor"),-6.9,-5,5.25,6.15},{TEXT("recordsDoor"),-4.38,-3.42,5.6,7.7}};
+  for(const auto& D:Doors)
+  {
+   FPortal P;P.Id=D.Id;P.Mid=FVector2D((D.X0+D.X1)*.5,(D.Z0+D.Z1)*.5);
+   const bool bX=D.X1-D.X0>=D.Z1-D.Z0;P.Through=bX?FVector2D(1,0):FVector2D(0,1);P.Half=(bX?D.Z1-D.Z0:D.X1-D.X0)*.5;N.Portals.Add(P);
+  }
+  // the east wing's walls (S47EastWing::Walls, its native doors present)
+  const double X0=20.6,X1=38.6,Z0=-5.5,Z1=5.5,T=.25,LabX=26.,GarageX=31.6,StoreZ=.5;
+  TArray<FS47Rect> Walls;
+  const auto R=[&Walls](double A,double B,double C,double D,const TCHAR* Id){FS47Rect W;W.MinX=A;W.MaxX=B;W.MinZ=C;W.MaxZ=D;W.Id=Id;Walls.Add(W);};
+  R(X0,21.3,Z1-T,Z1,TEXT("s0"));R(22.4,33.2,Z1-T,Z1,TEXT("s1"));R(37.6,X1,Z1-T,Z1,TEXT("s2"));R(X0,X1,Z0,Z0+T,TEXT("n"));R(X0,X0+T,Z0,Z1,TEXT("w"));
+  R(X1-T,X1,Z0,1.2,TEXT("e0"));R(X1-T,X1,2.3,Z1,TEXT("e1"));
+  R(LabX-.08,LabX+.08,Z0,2.4,TEXT("lab0"));R(LabX-.08,LabX+.08,3.4,Z1,TEXT("lab1"));
+  R(GarageX-.08,GarageX+.08,Z0,-3.,TEXT("g0"));R(GarageX-.08,GarageX+.08,-2.,2.9,TEXT("g1"));R(GarageX-.08,GarageX+.08,3.9,Z1,TEXT("g2"));
+  R(LabX,28.3,StoreZ-.08,StoreZ+.08,TEXT("st0"));R(29.3,GarageX,StoreZ-.08,StoreZ+.08,TEXT("st1"));
+  TArray<FPortal> Found;S47DevWavesNav::Gaps(Walls,Found);
+  N.Portals.Append(Found);
+  LinkPortals(N.Portals,N.Rooms);
+  int32 Joined=0;for(const FPortal& P:N.Portals)Joined+=P.A!=P.B;
+  TArray<int32> ToGarage,ToRecords,GarageToLab;
+  const bool bGarage=Route(N.Portals,-1,7,ToGarage),bRecords=Route(N.Portals,-1,2,ToRecords),bInside=Route(N.Portals,7,4,GarageToLab);
+  Check(N.Portals.Num()==12&&Joined==12,FString::Printf(TEXT("SARO's doors: the station's five and the east wing's seven openings each join two sides (%d found, %d joined)"),N.Portals.Num(),Joined));
+  Check(bGarage&&ToGarage.Num()==1&&bRecords&&ToRecords.Num()==2&&N.Portals[ToRecords[0]].Id==TEXT("exitDoor")&&N.Portals[ToRecords[1]].Id==TEXT("recordsDoor")&&bInside&&GarageToLab.Num()==2,
+   TEXT("the way from the yard into the garage is one door; to the records room, in at the visitor entrance and through the records door; garage to wing lab, two inner doors"));
+  // and none comes out in the garage or the control room, the yard is open
+  Check(S47DevWavesNav::Indoors(&N,nullptr,FVector(35,0,0),nullptr)&&S47DevWavesNav::Indoors(&N,nullptr,FVector(0,0,0),nullptr)&&!S47DevWavesNav::Indoors(&N,nullptr,FVector(7,0,19),nullptr),
+   TEXT("a spot in the garage or the control room is indoors (none comes out there); the yard is not"));
  }
+
  return bOk;
 }
