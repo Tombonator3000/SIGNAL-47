@@ -2,6 +2,8 @@
 // fieldBook, sameThread, looks, the closer look), in the order main.ts builds and steps them
 #include "S47PlayLog.h"
 #include "S47Phones.h"
+#include "S47CameraKit.h"
+#include "S47FieldCamera.h"
 #include "S47SaroInterior.h"
 #include "S47Keys.h"
 
@@ -403,6 +405,28 @@ void US47Phones::LookStep(double Dt)
 	const bool bCanZoom = M->Mode == EMode::Play && !Modal() && !Cinematic() && !bRaised && !Driving();
 	bool bHeld = bForceZoom;
 	if (const APlayerController* PC = M->Player ? Cast<APlayerController>(M->Player->GetController()) : nullptr) bHeld |= M->Player->IsActive() && S47Keys::Down(PC, TEXT("zoom"));
+	// CAMERA-UPGRADES-20261116: raised, the zoom key and the wheel work the long lens (S47CameraKit.h); the flash's moment dies away
+	if (US47FieldCamera* Fc = M->FieldCamera)
+	{
+		Fc->StepFlash(Dt);
+		if (bRaised)
+		{
+			int32 Wheel = 0;
+			const APlayerController* WPC = M->Player ? Cast<APlayerController>(M->Player->GetController()) : nullptr;
+			const bool bMay = WPC && M->Player->IsActive() && !Modal();
+			if (bMay && WPC->WasInputKeyJustPressed(EKeys::MouseScrollUp)) Wheel = 1;
+			if (bMay && WPC->WasInputKeyJustPressed(EKeys::MouseScrollDown)) Wheel = -1;
+			const double ZoomWas = Fc->Zoom;
+			Fc->Zoom = S47CameraKit::StepZoom(Fc->Zoom, Fc->ZoomSet, bHeld && bMay, Wheel, S47CameraKit::HasLens(M), Dt);
+			// the hand's shake through the long lens: the aim drifts by the difference of the sway since the last step
+			if (M->Player && Fc->Zoom > 1.01)
+			{
+				const double T = M->Player->GetWorld() ? M->Player->GetWorld()->GetTimeSeconds() : 0.;
+				const FVector2D A = S47CameraKit::Shake(ZoomWas, T - Dt), B = S47CameraKit::Shake(Fc->Zoom, T);
+				M->Player->Look(FMath::DegreesToRadians(B.X - A.X), FMath::DegreesToRadians(B.Y - A.Y));
+			}
+		}
+	}
 	const double Z0 = M->ZoomK;
 	M->ZoomK += ((bHeld && bCanZoom ? 1 : 0) - M->ZoomK) * FMath::Min(1.0, Dt * 9);
 	if (M->ZoomK < 0.002) M->ZoomK = 0;
@@ -410,7 +434,7 @@ void US47Phones::LookStep(double Dt)
 	{
 		if (!bRaised && (M->ZoomK > 0 || Z0 > 0)) M->Player->Fov = float((M->Flow ? M->Flow->BaseFov : 70.f) * (1 - 0.55 * M->ZoomK));
 		// finer aim through the closer look
-		M->Player->LookFine = 1 - 0.6 * M->ZoomK;
+		M->Player->LookFine = bRaised && M->FieldCamera ? S47CameraKit::TurnScale(M->FieldCamera->Zoom) : 1 - 0.6 * M->ZoomK; // (CAMERA-UPGRADES: slower through the long lens)
 	}
 }
 

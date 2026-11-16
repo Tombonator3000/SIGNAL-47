@@ -1,6 +1,7 @@
 // core/FieldCamera.ts
 #include "S47FieldCamera.h"
 
+#include "Components/PointLightComponent.h"
 #include "Components/PrimitiveComponent.h"
 #include "Components/SceneCaptureComponent2D.h"
 #include "Engine/Engine.h"
@@ -10,7 +11,9 @@
 #include "Engine/World.h"
 #include "Materials/MaterialParameterCollection.h"
 #include "Materials/MaterialParameterCollectionInstance.h"
+#include "S47CameraKit.h"
 #include "S47Canvas.h"
+#include "S47Flow.h"
 #include "S47Freeform.h"
 #include "S47HUD.h"
 #include "S47Image.h"
@@ -88,7 +91,39 @@ void US47FieldCamera::Raise(bool bOn)
 	if (!Cam) return;
 	// (the walker sets its camera from Fov every frame: three's updateProjectionMatrix)
 	if (bOn) SavedFov = Cam->Fov;
-	else Cam->Fov = SavedFov;
+	else { Cam->Fov = SavedFov; Cam->LookFine = 1.0; }
+	// CAMERA-UPGRADES-20261116: the long lens comes up at the standard length and goes down with the camera
+	Zoom = ZoomSet = 1;
+}
+
+double US47FieldCamera::LensFov() const { return S47CameraKit::LensFov(PHOTO_FOV, Zoom); }
+
+UPointLightComponent* US47FieldCamera::Lamp()
+{
+	if (UPointLightComponent* L = FlashLamp.Get()) return L;
+	AS47Web* W = M ? M->Web.Get() : nullptr;
+	if (!W || !W->GetRootComponent()) return nullptr;
+	UPointLightComponent* L = NewObject<UPointLightComponent>(W, TEXT("S47CameraFlash"));
+	L->SetupAttachment(W->GetRootComponent()); L->SetMobility(EComponentMobility::Movable);
+	L->SetIntensityUnits(ELightUnits::Candelas); L->SetIntensity(0.f); L->SetLightColor(FLinearColor(.96f, .97f, 1.f));
+	L->SetAttenuationRadius(float(S47CameraKit::FlashLightM * 100)); L->SetCastShadows(true);
+	L->RegisterComponent();
+	FlashLamp = L;
+	return L;
+}
+
+void US47FieldCamera::StepFlash(double Dt)
+{
+	if (FlashScreen <= 0) return;
+	// the moment on screen after the exposure: short and white, gentler with calm flashes (the film had it in full)
+	FlashScreen = FMath::Max(0.0, FlashScreen - Dt / S47CameraKit::FlashScreenSeconds);
+	if (UPointLightComponent* L = FlashLamp.Get())
+	{
+		const bool bCalm = M && M->Flow && M->Flow->bCalmFlash;
+		L->SetWorldLocation(PhotoLoc + PhotoRot.Vector() * 40.);
+		L->SetIntensity(float(S47CameraKit::FlashCandela * (bCalm ? .25 : 1.) * FlashScreen * FlashScreen));
+		L->SetVisibility(FlashScreen > 0);
+	}
 }
 
 void US47FieldCamera::Sync()
@@ -98,8 +133,10 @@ void US47FieldCamera::Sync()
 	if (!Cam) return;
 	if (bRaised)
 	{
-		const double Fov = 2 * FMath::Atan(FMath::Tan(PHOTO_FOV * PI / 360) / R.Frac) * 180 / PI;
+		const double Fov = 2 * FMath::Atan(FMath::Tan(LensFov() * PI / 360) / R.Frac) * 180 / PI;
 		if (FMath::Abs(Cam->Fov - Fov) > 0.01) Cam->Fov = float(Fov);
+		// CAMERA-UPGRADES-20261116: through the long lens the aim turns slower
+		Cam->LookFine = S47CameraKit::TurnScale(Zoom);
 	}
 	// photoCam.position / quaternion copy the camera's (the walker's camera sits at its root)
 	PhotoLoc = Cam->EyeUE();
@@ -111,7 +148,7 @@ FS47Projection US47FieldCamera::Project(const FVector& P) const
 	// p.project(photoCam): the camera looks along Unreal's +X, its right is +Y and up +Z, which
 	// are three's camera -Z, +X and +Y (S47Three's axes), so the division is the same
 	const FVector L = PhotoRot.UnrotateVector(S47Three::ToUE(P) - PhotoLoc);
-	const double TanV = FMath::Tan(PHOTO_FOV * PI / 360), TanH = TanV * PHOTO_W / PHOTO_H;
+	const double TanV = FMath::Tan(LensFov() * PI / 360), TanH = TanV * PHOTO_W / PHOTO_H;
 	const double Nx = (L.Y / L.X) / TanH, Ny = (L.Z / L.X) / TanV;
 	FS47Projection R;
 	R.U = (Nx + 1) / 2;
@@ -155,7 +192,7 @@ bool US47FieldCamera::ClearLine(const FVector& P, const TArray<FS47Obj>& Occlude
 	return true;
 }
 
-bool US47FieldCamera::Render(int32 RW, int32 RH, TArray<FColor>& Out)
+bool US47FieldCamera::Render(int32 RW, int32 RH, TArray<FColor>& Out, bool bFlash)
 {
 	// r.setSize(w, h); r.toneMappingExposure = exp * 1.9; r.render(scene, photoCam): a scene
 	// capture from the photo camera, through the world's own post process (M_WebTone: fog, ACES,
@@ -187,7 +224,7 @@ bool US47FieldCamera::Render(int32 RW, int32 RH, TArray<FColor>& Out)
 	C->bCaptureEveryFrame = false;
 	C->bCaptureOnMovement = false;
 	C->bAlwaysPersistRenderingState = true; // a view state: without one the world's post-process materials (M_WebTone) are skipped
-	C->FOVAngle = S47Three::HorizontalFov(float(PHOTO_FOV), float(PHOTO_W) / float(PHOTO_H));
+	C->FOVAngle = S47Three::HorizontalFov(float(LensFov()), float(PHOTO_W) / float(PHOTO_H));
 	C->bOverride_CustomNearClippingPlane = true;
 	C->CustomNearClippingPlane = 5.f; // 0.05 m
 	C->PostProcessBlendWeight = 1.f;
@@ -211,7 +248,15 @@ bool US47FieldCamera::Render(int32 RW, int32 RH, TArray<FColor>& Out)
 	}
 	// (CaptureScene sends the world's pending updates first: the echo shown, the exposure raised)
 	if (OnExposure) OnExposure(true);
+	// CAMERA-UPGRADES-20261116: the flash, for this one exposure: a point light just ahead of the lens, at full strength
+	UPointLightComponent* Fl = bFlash ? Lamp() : nullptr;
+	if (Fl)
+	{
+		Fl->SetWorldLocation(PhotoLoc + PhotoRot.Vector() * 40.);
+		Fl->SetIntensity(float(S47CameraKit::FlashCandela)); Fl->SetVisibility(true);
+	}
 	C->CaptureScene();
+	if (Fl) FlashScreen = 1; // (dies away on screen in StepFlash)
 	if (OnExposure) OnExposure(false);
 	if (E)
 	{
@@ -249,7 +294,8 @@ FS47Snap US47FieldCamera::Snap(const FS47SnapOptions& O)
 	const int32 Up = FMath::Clamp(O.Super, 1, 3);
 	if (O.Before) O.Before();
 	TArray<FColor> Big;
-	const bool bOk = Up > 1 ? Render(S.W * Up, S.H * Up, Big) : Render(S.W, S.H, S.Px); S.bRendered=bOk;
+	const bool bOk = Up > 1 ? Render(S.W * Up, S.H * Up, Big, O.bFlash) : Render(S.W, S.H, S.Px, O.bFlash); S.bRendered=bOk;
+	bLastFlash = O.bFlash && bOk;
 	if (O.After) O.After();
 	if (O.Restore) O.Restore();
 	if (bOk && Up > 1 && Big.Num() == S.W * Up * S.H * Up)

@@ -1,4 +1,5 @@
 #include "S47FreeformWorld.h"
+#include "S47Openings.h"
 #include "S47Script.h"
 #include "S47Townsfolk.h"
 #include "S47Mail.h"
@@ -1031,6 +1032,15 @@ void FS47FreeformWorld::OpenShop()
  {
   Rows.Add(S47Kit::Section(Corner.Title));
   Rows.Add(S47Kit::Small(Corner.Note));
+  // CAMERA-UPGRADES-20261116: the film counter also has a flash unit for the camera, paid over the counter and in hand at once
+  if(FCString::Strcmp(Corner.Title,TEXT("FILM COUNTER / CALICHE DRUG PHOTO AGENCY"))==0)if(const FS47KitOffer* Fl=FS47Openings::Def(TEXT("flash")))
+  {
+   const bool bHave=M->Freeform->HasKit(TEXT("flash"));const int32 Cost=M->Freeform->KitPrice(TEXT("flash"));
+   Rows.Add(S47Kit::Button(bHave?FString(TEXT("Electronic flash unit / ON YOUR CAMERA")):FString::Printf(TEXT("Electronic flash unit, hot-shoe / $%d"),Cost),[this]{M->Freeform->BuyKitAtCounter(TEXT("flash"));OpenShop();},false,
+    !bHave&&ShopOpen()&&M->Freeform->Budget()>=Cost,
+    bHave?FString(TEXT("You have one on the camera.")):!ShopOpen()?FString(TEXT("Counter closed: open 08:00 to 20:00.")):FString::Printf(TEXT("It costs $%d; the budget has $%d."),Cost,M->Freeform->Budget())));
+   Rows.Add(S47Kit::Small(TEXT("\"Takes four AA cells, they're in it. Don't go firing it at the cattle at night, the Baca boy did and they ran through his fence.\" With the camera raised, F arms it.")));
+  }
   for(const TCHAR* Id:Corner.Ids)
   {
    const FString Key(Id);
