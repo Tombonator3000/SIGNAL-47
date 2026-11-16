@@ -19,19 +19,19 @@ struct FS47InvasionExtrasHud;
 //   the boss wave   every fifth wave a craft comes down over the arena with a beam of light (NS_S47_Ufo, as the stage's craft):
 //                   standing in the beam burns and blinds (keep out of it), the wave comes out under it, and it goes up again when
 //                   the wave is down. As it comes down the post's power dies.
-//   the post        a small fenced place with a generator and three light masts: the masts' light slows what walks in it (and
-//                   shows it); one standing at the generator long enough puts the lights out; Use held at the generator starts it.
+//   the post        a small fenced place with a generator: the arena's own lamps run on its power; one standing at the
+//                   generator long enough puts the power (and the lamps) out; Use held at the generator starts it.
 //   the radio       the walkie (SARO's voice, the set's own sound, the words as a caption) calls the next wave's edge before it comes.
 //   the flash       the field camera's key fires its flash: what stands in a cone ahead is blinded and held a moment (a short rest).
 //   slow motion     the last one of a wave down: the world at .3 of its pace, back to whole over about a second.
 //   lightning       at Tafoya Flat (S47StrikeField's field): strikes in the fight, each warned of on the ground first; it hurts
 //                   the player standing there and stuns what stands near it.
-//   the light       each wave its own (S47InvasionArenas::LightOf): the lamps and masts out, flickering or red; or inside the
+//   the light       each wave its own (S47InvasionArenas::LightOf): the lamps out, flickering or red; or inside the
 //                   control room while the craft's flood sweeps in at the windows (a spot that throws the frames' shadows, and
 //                   NS_S47_BeamDust in it). The night's lift is taken away in the dark one.
 //   the records     at the end of a round: a top ten per arena (S47InvasionArenas); on the list, three letters are put in as at
 //                   an arcade (up and down, left and right, Use: keys or the pad) while the card waits; the list under the card.
-// Stand-ins: the post's fence, generator and masts are plain shapes; the craft is the saucer when this build has it, else a drum.
+// Stand-ins: the post's fence and generator are plain shapes; the craft is the saucer when this build has it, else a drum.
 namespace S47InvasionExtras
 {
  // ---- the boss wave ----
@@ -77,7 +77,7 @@ namespace S47InvasionExtras
  inline double SlowSeconds() { return SlowHold + SlowRamp; }
 
  // ---- the post ----
- inline constexpr double FenceM = 6.5, GenReachM = 2.4, SabotageS = 1.8, RestartS = 3.2, MastLitM = 11, LitPace = .6, MastM = 6.5;
+ inline constexpr double FenceM = 6.5, GenReachM = 2.4, SabotageS = 1.8, RestartS = 3.2;
  struct FPower
  {
   bool bOn = true;
@@ -106,8 +106,6 @@ public:
  void Step(double Dt, S47DevWaves::FRound& Round);
  // A body of the wave this step: how long it is held from now (a flash or a strike this step); and it is counted at the generator.
  double DazeAt(const FVector& Feet, double Height);
- // How fast it may go where it stands (the masts' light, power on): 1 or LitPace.
- double PaceAt(const FVector& Feet) const;
  // Where the next one comes out (three metres) when the arena's ways in or the craft say so; false: the shooter's own choice.
  bool SpawnPoint(int32 Serial, const FVector& PlayerFeet, FVector& Out);
  // The words added to the card of a round lost: the arena's best.
@@ -142,7 +140,6 @@ private:
  TArray<FBolt> Bolts;
  // the world
  TArray<TWeakObjectPtr<USceneComponent>> Parts;
- TArray<TWeakObjectPtr<USpotLightComponent>> Masts;
  TWeakObjectPtr<UPointLightComponent> GenLamp, FlashLight, BoltLight;
  TWeakObjectPtr<UNiagaraComponent> GenSmoke;
  TWeakObjectPtr<UStaticMeshComponent> Hull;
@@ -154,7 +151,7 @@ private:
  struct FLampRef { TWeakObjectPtr<UPointLightComponent> L; double Candela = 0; FLinearColor Colour = FLinearColor::White; };
  TArray<FLampRef> ArenaLamps;
  S47InvasionArenas::ELight LightNow = S47InvasionArenas::ELight::Night;
- double MoodT = 0, MoodK = 1, FadeT = -1;
+ double MoodT = 0, MoodK = 1, FadeT = -1, LampPower = 1; // LampPower: the power's share of the arena's lamps (0 out, a stutter at .4 as it comes back)
  bool bMoodRed = false, bInside = false, bMoved = false;
  FVector2D FadeTo = FVector2D::ZeroVector; double FadeYaw = 0;
  TWeakObjectPtr<USpotLightComponent> Flood;

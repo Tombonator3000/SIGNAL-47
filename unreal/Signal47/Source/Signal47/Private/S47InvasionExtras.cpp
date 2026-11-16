@@ -61,7 +61,7 @@ namespace S47InvasionExtrasLocal
  const TCHAR* const CubePath = TEXT("/Engine/BasicShapes/Cube.Cube");
  const TCHAR* const PolePath = TEXT("/Engine/BasicShapes/Cylinder.Cylinder");
  const TCHAR* const LitPath = TEXT("/Game/Web/Base/M_Web_Lit_Opaque.M_Web_Lit_Opaque");
- constexpr double CraftWidthM = 26, MastCandela = 6500, GenCandela = 120;
+ constexpr double CraftWidthM = 26, GenCandela = 120;
  inline double Smooth(double X) { const double T = FMath::Clamp(X, 0., 1.); return T * T * (3. - 2. * T); }
  inline double Rnd(double A, double B) { return A + (B - A) * double(FMath::FRand()); }
  inline FVector2D Flat(const FVector& V) { return FVector2D(V.X, V.Z); }
@@ -70,14 +70,14 @@ namespace S47InvasionExtrasLocal
 
  const TCHAR* const HudFlashReady = TEXT("FLASH READY  /  CAMERA KEY");
  const TCHAR* const HudFlash = TEXT("FLASH");
- const TCHAR* const HudPowerOn = TEXT("POST  /  LIGHTS ON");
- const TCHAR* const HudPowerOff = TEXT("POST  /  LIGHTS OUT");
- const TCHAR* const HudRestart = TEXT("THE LIGHTS ARE OUT  /  HOLD USE AT THE GENERATOR");
+ const TCHAR* const HudPowerOn = TEXT("POST  /  POWER ON");
+ const TCHAR* const HudPowerOff = TEXT("POST  /  POWER OFF");
+ const TCHAR* const HudRestart = TEXT("THE POWER IS OUT  /  HOLD USE AT THE GENERATOR");
  const TCHAR* const HudCrank = TEXT("STARTING THE GENERATOR");
  const TCHAR* const HudBeam = TEXT("KEEP OUT OF THE LIGHT");
  const TCHAR* const HudBolt = TEXT("THE GROUND HUMS  /  MOVE");
- const TCHAR* const SayPowerOut = TEXT("We lost the lights at the post. Get the generator going.");
- const TCHAR* const SayPowerBack = TEXT("Lights are back on at the post.");
+ const TCHAR* const SayPowerOut = TEXT("We lost power at the post, the lamps are out. Get the generator going.");
+ const TCHAR* const SayPowerBack = TEXT("Power is back at the post.");
  const TCHAR* const SayCraftUp = TEXT("It is going up. Stay sharp.");
  const TCHAR* const HudInitials = TEXT("UP DOWN: LETTER  /  LEFT RIGHT: MOVE  /  USE: DONE");
  const TCHAR* const MoodDark = TEXT(" Lights are going down all over.");
@@ -401,22 +401,6 @@ void FS47InvasionExtras::Build()
    Shape(CubePath, S47Three::ToUE(P.X, G + .55, P.Y), FVector(Len, .05, .06), FLinearColor(.16f, .15f, .13f), Along);
    Shape(PolePath, S47Three::ToUE(P.X, G + .6, P.Y), FVector(.07, .07, 1.2), FLinearColor(.2f, .17f, .12f));
   }
-  // three light masts at the fence, each looking out and down over the ground round the post
-  for (int32 I = 0; I < 3; ++I)
-  {
-   const double Ang = GapAt + UE_DOUBLE_PI / 3. + I * (2. * UE_DOUBLE_PI / 3.);
-   const FVector2D P = Flat(PostAt) + FVector2D(FMath::Cos(Ang), FMath::Sin(Ang)) * (FenceM + .3);
-   const double G = GroundY(P.X, P.Y, PostAt.Y);
-   Shape(PolePath, S47Three::ToUE(P.X, G + MastM * .5, P.Y), FVector(.14, .14, MastM), FLinearColor(.3f, .3f, .31f));
-   Shape(CubePath, S47Three::ToUE(P.X, G + MastM + .15, P.Y), FVector(.6, .4, .3), FLinearColor(.12f, .12f, .13f));
-   USpotLightComponent* L = NewObject<USpotLightComponent>(W);
-   L->SetupAttachment(Root); L->SetMobility(EComponentMobility::Movable);
-   L->SetIntensityUnits(ELightUnits::Candelas); L->SetIntensity(float(MastCandela)); L->SetLightColor(FLinearColor(.86f, .92f, 1.f));
-   L->SetAttenuationRadius(2600.f); L->SetOuterConeAngle(52.f); L->SetInnerConeAngle(24.f); L->SetCastShadows(true);
-   L->SetWorldLocationAndRotation(S47Three::ToUE(P.X, G + MastM, P.Y), FRotator(-50., FMath::RadiansToDegrees(Ang), 0));
-   L->RegisterComponent();
-   Masts.Add(L); Parts.Add(L);
-  }
  }
  // the camera's flash, and the strikes' light on the land
  // the craft's flood for a wave inside: a hard narrow spot that throws the window frames' shadows in, dust in its beam
@@ -498,12 +482,6 @@ double FS47InvasionExtras::DazeAt(const FVector& Feet, double Height)
  return Daze;
 }
 
-double FS47InvasionExtras::PaceAt(const FVector& Feet) const
-{
- using namespace S47InvasionExtras;
- if (!bBegun || !Power.bOn || MoodK < .5 || !S47InvasionArenas::At(Arena).bPost) return 1.;
- return FVector2D::Distance(FVector2D(Feet.X, Feet.Z), FVector2D(PostAt.X, PostAt.Z)) <= MastLitM ? LitPace : 1.;
-}
 
 bool FS47InvasionExtras::SpawnPoint(int32 Serial, const FVector& PlayerFeet, FVector& Out)
 {
@@ -627,13 +605,9 @@ void FS47InvasionExtras::StepPost(double Dt)
  }
  if (Power.bOn && !bGenSound && M->Audio) { FS47Sound O; O.At = PostAt + FVector(0, .5, 0); O.Gain = .32f; O.bLoop = true; M->Audio->LoopSfx(TEXT("invasionGen"), M->Audio->Or(TEXT("obsGenerator"), TEXT("engineIdle")), O); bGenSound = true; }
  if (!Power.bOn && bGenSound && M->Audio) { M->Audio->Stop(TEXT("invasionGen"), .4f); bGenSound = false; }
- // the masts (a stutter as they come back), the generator's lamp and its smoke
- const double Flicker = Power.bOn ? MoodK : 0.;
- for (const TWeakObjectPtr<USpotLightComponent>& L : Masts) if (USpotLightComponent* S = L.Get())
- {
-  S->SetIntensity(float(S47InvasionExtrasLocal::MastCandela * Flicker * (Turn > 0 ? .4 : 1.)));
-  S->SetLightColor(bMoodRed ? FLinearColor(1.f, .07f, .04f) : FLinearColor(.86f, .92f, 1.f));
- }
+ // the arena's lamps follow the power (out the step it goes, a stutter as it comes back: StepBoss), the generator's lamp and its smoke
+ if (Turn > 0) LampPower = .4;
+ else LampPower = Power.bOn ? FMath::Min(1., LampPower + Dt * 1.5) : 0.;
  if (UPointLightComponent* L = GenLamp.Get()) L->SetIntensity(float(Power.bOn ? S47InvasionExtrasLocal::GenCandela : (Power.Crank > 0 ? 40. * (.5 + .5 * FMath::Sin(Fight * 30.)) : 0.)));
  if (UNiagaraComponent* C = GenSmoke.Get())
  {
@@ -934,12 +908,12 @@ void FS47InvasionExtras::StepLight(double Dt, const S47DevWaves::FRound& Round)
  const bool bCalm = M->Flow && M->Flow->bCalmFlash;
  if (L != LightNow) { LightNow = L; MoodT = 0; UE_LOG(LogS47InvasionExtras, Display, TEXT("S47: INVASION: wave %d's light: %s"), Round.Wave, LightName(L)); }
  MoodT += Dt;
- // the lamps and masts: out in the dark, failing in the flicker, a slow red turn in the emergency light
+ // the lamps (and the power's say over them: no power, no lamp): out in the dark, failing in the flicker, a slow red turn in the emergency light
  MoodK = L == ELight::Dark ? 0. : L == ELight::Flicker ? FlickerK(MoodT, uint32(Round.Wave * 31 + Arena), bCalm) : L == ELight::Red ? .55 + .45 * FMath::Sin(MoodT * 2.2) : 1.;
  bMoodRed = L == ELight::Red;
  for (const FLampRef& R : ArenaLamps) if (UPointLightComponent* P = R.L.Get())
  {
-  P->SetIntensity(float(R.Candela * MoodK));
+  P->SetIntensity(float(R.Candela * MoodK * (A.bPost ? LampPower : 1.)));
   P->SetLightColor(bMoodRed ? FLinearColor(1.f, .06f, .03f) : R.Colour);
  }
  // the night: not lifted at all in the dark one, less in the red
@@ -1005,7 +979,7 @@ void FS47InvasionExtras::Stop()
  bDilated = false; SlowT = -1;
  if (M && IsValid(M->Audio) && !IsEngineExitRequested()) { M->Audio->Stop(TEXT("invasionGen"), .3f); M->Audio->Stop(TEXT("invasionCraft"), .3f); }
  for (int32 I = Parts.Num() - 1; I >= 0; --I) if (USceneComponent* C = Parts[I].Get()) C->DestroyComponent();
- Parts.Reset(); Masts.Reset(); Rim.Reset(); BoltPool.Reset(); Bolts.Reset();
+ Parts.Reset(); Rim.Reset(); BoltPool.Reset(); Bolts.Reset();
  if (Hud && !IsEngineExitRequested() && GEngine && GEngine->GameViewport) GEngine->GameViewport->RemoveViewportWidgetContent(Hud.ToSharedRef());
  Hud.Reset(); HudData.Reset(); Set.Reset();
  UE_LOG(LogS47InvasionExtras, Display, TEXT("S47: INVASION extras: over"));
@@ -1097,8 +1071,8 @@ bool FS47InvasionExtras::SelfTest(TArray<FString>& Lines)
   P.Step(1., false, true, false);
   const bool bLetGo = !P.bOn && P.Crank < RestartS * .5;
   Turn = 0; for (double T = 0; T < RestartS + .2; T += .1) Turn += P.Step(.1, false, true, true);
-  Check(bHolds && bOut && bHeld && bLetGo && P.bOn && Turn == 1 && LitPace < 1 && MastLitM > FenceM,
-   FString::Printf(TEXT("one at the generator %.1f s puts the post's lights out; Use held there %.1f s starts it again, not while one of them stands at it; the masts' light slows what walks in it"), SabotageS, RestartS));
+  Check(bHolds && bOut && bHeld && bLetGo && P.bOn && Turn == 1,
+   FString::Printf(TEXT("one at the generator %.1f s puts the post's lights out; Use held there %.1f s starts it again, not while one of them stands at it; the arena's lamps follow the power"), SabotageS, RestartS));
  }
  // the lightning: warned first, rarer with Calm flashes, hurts only the one standing near
  Check(BoltWarnS >= 1. && BoltHurtM < BoltDazeM && BoltGap(0, false) >= 3.5 && BoltGap(1, false) <= 8.5 && BoltGap(0, true) > BoltGap(1, false) && BoltDamage < S47DevWaves::StartHealth / 2

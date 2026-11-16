@@ -69,7 +69,7 @@ namespace S47DevWaves
  // The night INVASION is fought at (Tom: «Modusene må skje om natten, men ikke helt bekmørkt»): the clock is put at NightClock
  // unless it is already deep night, and the moon and sky fill are lifted (FS47Sky::InvasionLift) so the land and the shapes on it
  // read in a blue dark: never under MinNight times the night as approved at a half moon.
- inline constexpr double NightClock=40*60., MinNight=3.2, MostLift=9.;
+ inline constexpr double NightClock=40*60., MinNight=2.4, MostLift=9.;
  inline bool IsDeepNight(double ClockOfDay) { const double H=FMath::Fmod(FMath::Fmod(ClockOfDay,86400.)+86400.,86400.)/3600.; return H>=22.||H<4.; }
  inline double NightLift(double MoonK) { return FMath::Clamp(MinNight/FMath::Max(.05,MoonK),1.,MostLift); }
 

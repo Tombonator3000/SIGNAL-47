@@ -1676,7 +1676,6 @@ void FS47DevWaves::StepBody(FS47DevWaveBody& B,double Dt)
   }
   if(bClear)B.Blocked=0;else B.Blocked+=Dt;
   if(bClear||B.Blocked>1.2)Pace=Base*PaceOf(B.Kind)*B.PaceK*WantPace;
-  if(Extras&&!bWatching)Pace*=Extras->PaceAt(B.At); // INVASION-EXTRAS: slower in the post's light
  }
  // held against something (it wants to go and comes no nearer): a step aside, and still held, on to its next point
  switch(S47AlienAI::StepStuck(B.Stuck,Me,bFight&&B.Stagger<=0&&WantPace>0&&Dist>(bWatching?S47AlienAI::FreeformNearM:TouchReach*1.6),Dt))

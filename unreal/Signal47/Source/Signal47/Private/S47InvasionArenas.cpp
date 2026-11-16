@@ -99,7 +99,7 @@ const TArray<S47InvasionArenas::FArenaDef>& S47InvasionArenas::All()
    A.Lights = { ELight::Night, ELight::Dark, ELight::Flicker, ELight::Red };
    D.Add(A);
   }
-  // Tafoya Flat (S47StrikeField): open sagebrush, no lamp at all but the post's masts; the lightning comes down in the fight.
+  // Tafoya Flat (S47StrikeField): open sagebrush, two lamps at the post (on its power); the lightning comes down in the fight.
   {
    FArenaDef A; A.Id = TEXT("tafoya"); A.Label = TEXT("TAFOYA FLAT"); A.Area = TEXT("road");
    A.RoadX = S47StrikeField::CX; A.RoadZ = S47StrikeField::CZ;
@@ -107,6 +107,7 @@ const TArray<S47InvasionArenas::FArenaDef>& S47InvasionArenas::All()
    A.Gates = { {EEdge::North, 0, -34, TEXT("through the brush")}, {EEdge::East, 34, 0, TEXT("past the gate post")},
     {EEdge::South, 0, 34, TEXT("through the brush")}, {EEdge::West, -34, 0, TEXT("out of the open flat")} };
    A.PostDX = 0; A.PostDZ = 0; A.StartDX = 3; A.StartDZ = 3;
+   A.Lamps = { {4, 4, 6, 1500, .72f, .84f, 1.f}, {-5, -3, 3, 500, .95f, .9f, .7f} };
    A.bStrikes = true;
    A.Lights = { ELight::Night, ELight::Dark, ELight::Red };
    D.Add(A);
@@ -438,7 +439,7 @@ bool S47InvasionArenas::SelfTest(TArray<FString>& Lines)
  bool bOk = true;
  const auto Check = [&](bool bGood, const FString& What) { Lines.Add(FString::Printf(TEXT("%s invasionArenas: %s"), bGood ? TEXT("ok") : TEXT("FAIL"), *What)); bOk &= bGood; };
  const TArray<FArenaDef>& A = All();
- // the four, SARO first (the shooter's first arena), each with its ways in on its own edges, lamps or masts, a start and a post
+ // the four, SARO first (the shooter's first arena), each with its ways in on its own edges, lamps, a start and a post
  {
   bool bGates = true, bLit = true, bStart = true;
   for (const FArenaDef& D : A)
