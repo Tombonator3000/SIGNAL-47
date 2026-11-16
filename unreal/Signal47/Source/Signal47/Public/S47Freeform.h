@@ -209,6 +209,11 @@ public:
  FS47FieldSources::ECause PulseCauseFor(int32 Night,bool bFirst) const;
  // LOOP-R1-20261116: the rule on a drawn cause: the first pulse a transmitter, the equipment's not before EquipmentFromNight.
  static constexpr int32 EquipmentFromNight=3;
+ // LOOP-R2-SIDE-20261116: a night of the station's own cable sends the player out too: the side log's circle (S47FreeformSources.cpp).
+ // True when it was pencilled now (once a day).
+ bool SideLogCircle(int32 Night);
+ static constexpr double SideLogSpread=20;
+ static const TCHAR* SideLogToast(){return TEXT("SARO LOG / Apart from the ticks, the side log has a faint return off the main beam, out on the land. Circled on your map. The rack can wait for you.");}
  static FS47FieldSources::ECause PulseCauseRule(FS47FieldSources::ECause Drawn,int32 Night,bool bFirst);
  bool PulseRigAt(const FString& PlaceId) const;
  bool PulsePatchLoose() const;

@@ -202,7 +202,25 @@ FString FS47FreeformSession::PulseSourceFor(const FJob& J,bool& bInOut)
  const FString Id=FieldSources.Ensure(Night,FS47FieldSources::PulseKind,Place,X,Z,WorldClock,-1,&bNew);
  FieldSources.SetCause(Id,Cause);
  if(bNew)UE_LOG(LogTemp,Display,TEXT("S47: extra pulse on %s: source %s, %s, at %s (%.0f %.0f), night %d%s"),*J.Id,*Id,FS47FieldSources::CauseName(Cause),*Place,X,Z,Night,bFirst?TEXT(", the first pulse"):TEXT(""));
+ if(bNew&&Cause==ECause::Equipment)SideLogCircle(Night);
  return Id;
+}
+bool FS47FreeformSession::SideLogCircle(int32 Night)
+{
+ // LOOP-R2-SIDE-20261116 (critic, round 2: «Equipment-netter trenger feltmål»): the station's own cable gives no bearing and keeps the
+ // player at the rack; the same night the side log has a faint return off the main beam, and its circle is pencilled on the map with a
+ // NOW row (FS47Places::NoteCircle, NoteSide): tonight's lead when it stands at one of the land's places, else where tomorrow's trace
+ // will be, else a place not looked at. It spends none of the night's pointing-out. Once a day.
+ if(!Places||Places->HasNote(FS47Places::NoteSide,DayNumber))return false;
+ const FString Lead=Happenings&&Happenings->Lead().IsSet()&&Happenings->Lead().Night==Night?Happenings->Lead().Place:FString();
+ const FString To=FS47Places::SidePlace(Places.Get(),JobSeed,Night,Lead);
+ const FS47Places::FDef* D=FS47Places::Def(To);if(!D)return false;
+ double X=D->X,Z=D->Z;Places->Spot(To,X,Z);
+ if(!Places->NoteCircle(FS47Places::NoteSide,To,X,Z,WorldClock,DayNumber,SideLogSpread,FS47Places::ColdAt(WorldClock)-WorldClock))return false;
+ UE_LOG(LogTemp,Display,TEXT("S47: side log: the cable's night has a field circle toward %s (night %d%s)"),*To,Night,To==Lead?TEXT(", tonight's lead"):TEXT(""));
+ if(M&&M->UI)M->UI->Toast(SideLogToast(),7);
+ Changed();
+ return true;
 }
 bool FS47FreeformSession::PulseRigAt(const FString& PlaceId) const
 {
@@ -449,6 +467,29 @@ bool FS47FreeformSession::PulseCauseSelfTest(TArray<FString>& Lines)
    T.Stop();
   }
   S.Stop();
+ }
+ { // LOOP-R2-SIDE-20261116: a night of the station's own cable has a field row on NOW; the others get none from it
+  bool bSide=true,bOthers=true;
+  for(const ECause C:{ECause::Equipment,ECause::Transmitter,ECause::Unknown})
+  {
+   FS47FreeformSession T(nullptr);T.Begin(nullptr);T.TestLiveRules();T.TestFirstPulse();T.Tutorial=0;T.TestCause=C;
+   bool bO=false;T.PulseSourceFor(T.Work[1],bO);
+   const TArray<TPair<FString,bool>> Rows=T.Places->SlipRows(T.WorldClock+60);
+   const bool bRow=Rows.ContainsByPredicate([](const TPair<FString,bool>& R){return R.Key.StartsWith(TEXT("SIDE LOG / "))&&!R.Value;});
+   if(C==ECause::Equipment)
+   {
+    const FS47Places::FBearing* B=T.Places->Bearings().FindByPredicate([](const FS47Places::FBearing& X){return X.Why==FS47Places::NoteSide;});
+    bSide&=bRow&&B&&B->bRing&&FS47Places::Def(B->Target)&&!FS47Places::AtSaro(B->Target)&&!T.SideLogCircle(1);
+    bOthers&=!T.Places->SlipRows(FS47Places::ColdAt(T.WorldClock)+60).ContainsByPredicate([](const TPair<FString,bool>& R){return R.Key.StartsWith(TEXT("SIDE LOG / "));});
+    // over a Continue the circle is kept, and asked again the night's pulse makes no second one
+    FS47FreeformSession Back(nullptr);Back.Begin(S47J::Read(S47J::Write(T.Save())));Back.TestLiveRules();
+    bSide&=Back.Places->HasNote(FS47Places::NoteSide,T.DayNumber)&&!Back.SideLogCircle(1);
+    Back.Stop();
+   }
+   else bOthers&=!bRow;
+   T.Stop();
+  }
+  Check(bSide&&bOthers,TEXT("LOOP-R2-SIDE: a night of the station's own cable pencils one field circle with a NOW row (SIDE LOG), at a place on the land, once, gone by noon, kept over a save; a transmitter's or the unknown's night gets none"));
  }
  { // LOOP-R1-20261116: the first pulse always gives a trip; the station's own cable never before night 3
   const auto R=[](ECause D,int32 N,bool bF){return FS47FreeformSession::PulseCauseRule(D,N,bF);};

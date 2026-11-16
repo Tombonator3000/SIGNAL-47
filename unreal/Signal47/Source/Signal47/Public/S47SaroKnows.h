@@ -32,11 +32,19 @@ public:
  struct FIn{int32 Day=1,Filed=0,LandingDay=0,UnsentDay=0;double Hour=12;bool bAtSaro=false,bWardHours=false;};
  // Fired: delivered (on the telex, in the box, the number rung, the folder opened, the car heard, the paper printed), with its day.
  // Met: the player has it in hand (torn off, out of the box, read), with its day; then the notebook has its thread.
- struct FState{TMap<FString,int32> Fired,Met;int32 AdIssue=0,WardNight=0;};
+ // BearingDay (LOOP-R2-SARO-OUT-20261116): the day April's file's last line was read as a bearing and its circle pencilled; 0 not yet.
+ struct FState{TMap<FString,int32> Fired,Met;int32 AdIssue=0,WardNight=0,BearingDay=0;};
  static bool Fired(const FState& S,EClue C){return S.Fired.Contains(IdOf(C));}
  static bool Met(const FState& S,EClue C){return S.Met.Contains(IdOf(C));}
  // Pure: whether a clue not yet fired may come now. Never before its own condition, and never twice.
  static bool Due(EClue C,const FState& S,const FIn& In);
+ // LOOP-R2-SARO-OUT-20261116 (critic, round 2: «SaroKnows skal sende spilleren UT»): every trace is at SARO, so one of them points out.
+ // Once the code word is met, April's file held to the lamp shows one figure through the black of the last line (04/13): a bearing from
+ // the station, toward the Esperanza mine, where Reyes's last survey tag is. Opening the file then pencils its circle on the map, once
+ // (FS47Places::NoteCircle, NoteFile). A hint, never an explanation: the file never says what the bearing was of.
+ static bool BearingDue(const FState& S){return Met(S,EClue::Codeword)&&S.BearingDay<=0;}
+ static constexpr const TCHAR* BearingPlace=TEXT("mine");
+ static constexpr double BearingSpread=7,BearingLive=3*86400.;
  static S47J::FObj SaveState(const FState& S);
  static FState LoadState(const S47J::FObj& O);
  static constexpr int32 MeridianDay=2,ContractDay=3,AheadDay=4,RedactedDay=4,CarDay=5,PaymentDay=6,PaymentFiled=3,CodewordDay=7,CheckDollars=40;
@@ -65,7 +73,10 @@ public:
  static FString MeridianText(const FString& Date);
  static FString ContractText();
  static FString CallText(bool bNight,bool bAgain);
- static FString FolderText();
+ // Az under 0: the last line blacked out whole; otherwise the figure that reads through (whole degrees, FS47Places::Whole).
+ static FString FolderText(double Az=-1);
+ static FString BearingToast(double Az);
+ static const TCHAR* CodewordThought(){return TEXT("CANDLEWOOD. It was in April's file too. And the last line of it, the one blacked out whole.");}
  static FString AheadText(const FString& Date);
  static FString CheckText();
  static FString ThreadText(EClue C,bool bNight=true);

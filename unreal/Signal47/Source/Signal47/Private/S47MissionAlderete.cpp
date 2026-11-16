@@ -27,6 +27,7 @@
 #include "S47StrangeLight.h"
 #include "S47Dossier.h"
 #include "S47FarmScares.h"
+#include "S47MissionMine.h"
 #include "S47FieldRadio.h"
 #include "Components/StaticMeshComponent.h"
 #include "Materials/MaterialInstanceDynamic.h"
@@ -224,7 +225,7 @@ struct FS47Missions::FLook
  TSharedPtr<uint8> Life=MakeShared<uint8>(0);
 };
 
-FS47Missions::FS47Missions(US47Main* Main):Look(MakeUnique<FLook>()),M(Main){Scares=MakeUnique<FS47FarmScares>(Main,this);}
+FS47Missions::FS47Missions(US47Main* Main):Look(MakeUnique<FLook>()),M(Main){Scares=MakeUnique<FS47FarmScares>(Main,this);Esperanza=MakeUnique<FS47MissionMine>(Main);}
 FS47Missions::~FS47Missions(){}
 
 void FS47Missions::Begin(const S47J::FObj& Saved)
@@ -233,17 +234,19 @@ void FS47Missions::Begin(const S47J::FObj& Saved)
  for(double& S:Show)S=0;
  NearBarnFor=BarnHintFor=FarmHintFor=0;
  if(Scares)Scares->Begin(S47J::Obj(Saved,TEXT("farm")));
+ if(Esperanza)Esperanza->Begin(S47J::Obj(Saved,TEXT("mine"))); // MISSION-ESPERANZA-20261116 (optional, absent: not opened)
 }
 void FS47Missions::Stop()
 {
  bOn=false;St.Active.Empty();St.Pending.Empty();for(double& S:Show)S=0;
  if(Scares)Scares->Stop();
+ if(Esperanza)Esperanza->Stop();
  if(!Look)return;
  if(IsEngineExitRequested()||!IsValid(M))return;
  if(Look->bRig)Look->Rig.Hide();Look->Sound.Stop();
  for(auto& F:Look->Film)if(F.IsValid())F->SetVisibility(false);
 }
-S47J::FObj FS47Missions::Save() const{auto O=St.Save();if(Scares)S47J::Set(O,TEXT("farm"),Scares->Save());return O;}
+S47J::FObj FS47Missions::Save() const{auto O=St.Save();if(Scares)S47J::Set(O,TEXT("farm"),Scares->Save());if(Esperanza&&!Esperanza->State().Phase.IsEmpty())S47J::Set(O,TEXT("mine"),Esperanza->Save());return O;}
 
 bool FS47Missions::RoadPos(FVector2D& Out) const
 {
@@ -319,6 +322,7 @@ FS47MissionFacts FS47Missions::Facts(bool bWithGate)
 bool FS47Missions::HoldsSlot() const
 {
  if(Scares&&Scares->HoldsSlot())return true;
+ if(Esperanza&&Esperanza->HoldsSlot())return true; // MISSION-ESPERANZA-20261116
  if(!bOn||!M||!M->Freeform||St.Active.IsEmpty())return false;
  FS47MissionFacts F;F.bDriving=M->World&&M->World->bDriving;F.Near=[this](const FString& A,double R){return Near(A,R);};
  return S47Mission::HoldsSlot(Def(),St,F);
@@ -326,6 +330,7 @@ bool FS47Missions::HoldsSlot() const
 void FS47Missions::EndForRest()
 {
  if(Scares)Scares->EndForRest();
+ if(Esperanza)Esperanza->EndForRest();
  if(St.Active.IsEmpty()||!M||!M->Freeform)return;
  const FString Was=St.Active;S47Mission::End(Def(),St,false,FS47FreeformSession::NightOf(M->Freeform->Clock()));Ended(Was,false);
 }
@@ -362,6 +367,7 @@ void FS47Missions::Step(double Dt)
  if(Scares){const FS47MissionScene* A=Def().Scene(St.Active);Scares->Step(Dt,(A&&A->bDramatic)||!St.Pending.IsEmpty());}
  Hint(Dt,F);
  Report();
+ if(Esperanza)Esperanza->Step(Dt,St.ReportLevel,St.ReportNight); // MISSION-ESPERANZA-20261116: opened by this report
  if(St.Phase!=PhaseWas){UE_LOG(LogS47Mission,Display,TEXT("S47 mission alderete: phase %s -> %s"),*PhaseWas,*St.Phase);M->RequestAutosave();}
  Draw(Dt);
 }
@@ -633,6 +639,7 @@ void FS47Missions::BarnInside()
 TArray<TPair<FString,bool>> FS47Missions::Rows() const
 {
  TArray<TPair<FString,bool>> Out;
+ if(Esperanza)Out=Esperanza->Rows(); // MISSION-ESPERANZA-20261116 (only once this one's report is in, so never two at once in practice)
  if(!bOn||St.Phase.IsEmpty())return Out;
  if(St.Active==TEXT("barn")){Out.Add({S47MAld::Say::RowBarnUp,false});return Out;}
  if(const FS47MissionPhase* P=Def().Phase(St.Phase))if(!P->Row.IsEmpty())Out.Add({P->Row,false});
@@ -640,6 +647,7 @@ TArray<TPair<FString,bool>> FS47Missions::Rows() const
 }
 bool FS47Missions::Mark(double& X,double& Z,FString& Text) const
 {
+ if(Esperanza&&(!bOn||St.Phase.IsEmpty()||St.Phase==TEXT("done")||St.Phase==TEXT("retry"))&&Esperanza->Mark(X,Z,Text))return true; // MISSION-ESPERANZA-20261116
  if(!bOn||St.Phase.IsEmpty())return false;
  const FS47MissionPhase* P=Def().Phase(St.Phase);if(!P||P->Mark.IsEmpty())return false;
  FVector2D At;if(!AnchorAt(P->Mark,At))return false;
@@ -651,7 +659,12 @@ bool FS47Missions::Followed(const FString& Target,double BearingClock) const
  const FS47MissionEvidence* F=St.Find(TEXT("followup"));
  return F&&(BearingClock<0||F->Clock<0||BearingClock<=F->Clock+1);
 }
-TArray<FString> FS47Missions::HeldPlaces(int32 Night) const{return bOn?S47Mission::HeldPlaces(Def(),St,Night):TArray<FString>();}
+TArray<FString> FS47Missions::HeldPlaces(int32 Night) const
+{
+ TArray<FString> Out=bOn?S47Mission::HeldPlaces(Def(),St,Night):TArray<FString>();
+ if(Esperanza)for(const FString& P:Esperanza->HeldPlaces(Night))Out.AddUnique(P); // MISSION-ESPERANZA-20261116
+ return Out;
+}
 bool FS47Missions::Circle(double& X,double& Z,double& R,FString& Label,bool& bChecked) const
 {
  if(!bOn||(St.Phase!=TEXT("farm")&&St.Phase!=TEXT("barn")))return false;
@@ -841,5 +854,6 @@ bool FS47Missions::SelfTest(TArray<FString>& Lines)
   &&S47MAld::Say::NoCredit().Contains(FString::Printf(TEXT("$%d"),S47MAld::Say::MillPay))&&FString(S47MAld::Say::FiledFull).Contains(TEXT("Register the barn photograph at OPS")),
   TEXT("the SARO log's follow-up comes at 02:00 the night it opens (21:00 after), says the windmill pays and the log does not; the report says OPS pays the photograph"));
  Check(Clock(22*3600.+47*60.)==TEXT("22:48")&&Clock(26*3600.+5*60.)==TEXT("02:05"),TEXT("a clock never prints 47"));
+ bAll&=FS47MissionMine::SelfTest(Lines); // MISSION-ESPERANZA-20261116
  return bAll;
 }

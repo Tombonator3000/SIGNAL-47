@@ -8,6 +8,8 @@
 #include "S47Mail.h"
 #include "S47Main.h"
 #include "S47NightLog.h"
+#include "S47OpenLand.h"
+#include "S47Places.h"
 #include "S47Predecessor.h"
 #include "S47Script.h"
 #include "S47Story.h"
@@ -84,6 +86,7 @@ S47J::FObj FS47SaroKnows::SaveState(const FState& St)
  S47J::Set(O,TEXT("fired"),F);S47J::Set(O,TEXT("met"),Mt);
  if(St.AdIssue>0)S47J::Set(O,TEXT("ad"),St.AdIssue);
  if(St.WardNight>0)S47J::Set(O,TEXT("wardNight"),St.WardNight);
+ if(St.BearingDay>0)S47J::Set(O,TEXT("bearing"),St.BearingDay); // LOOP-R2-SARO-OUT-20261116 (optional)
  return O;
 }
 FS47SaroKnows::FState FS47SaroKnows::LoadState(const S47J::FObj& O)
@@ -106,6 +109,7 @@ FS47SaroKnows::FState FS47SaroKnows::LoadState(const S47J::FObj& O)
  for(auto It=St.Met.CreateIterator();It;++It)if(!St.Fired.Contains(It->Key))It.RemoveCurrent();
  St.AdIssue=FMath::Clamp(S47J::Int(O,TEXT("ad")),0,1000);
  St.WardNight=FMath::Clamp(S47J::Int(O,TEXT("wardNight")),0,36500);
+ St.BearingDay=FMath::Clamp(S47J::Int(O,TEXT("bearing")),0,36500); // an older save has none: not read yet
  return St;
 }
 
@@ -230,7 +234,24 @@ void FS47SaroKnows::OpenFolder()
 {
  if(!FolderThere()||!M||!M->UI)return;
  if(!Fired(S,EClue::Redacted)){S.Fired.Add(IdOf(EClue::Redacted),Today());Meet(EClue::Redacted,Today());}
- FS47Doc D;D.Id=TEXT("saro-file-april");D.Title=TEXT("April's night file, copy 2");D.Kind=TEXT("typed");D.Stamp=TEXT("COPY 2 OF 2");D.Page=FolderText();D.Transcript=D.Page;
+ // LOOP-R2-SARO-OUT-20261116: after the code word the last line reads through as a bearing toward the mine, and its circle is pencilled once
+ double Az=-1;
+ if(Met(S,EClue::Codeword)&&M->Freeform)
+ {
+  const FS47Places::FDef* Where=FS47Places::Def(BearingPlace);
+  double X=Where?Where->X:0,Z=Where?Where->Z:0;
+  if(M->Freeform->Places)M->Freeform->Places->Spot(BearingPlace,X,Z);
+  double Sx=0,Sz=0;S47OpenLand::RoadOf(TEXT("saro"),9,0,Sx,Sz);
+  Az=FS47Places::Whole(FS47Places::AzimuthOf(Sx,Sz,X,Z));
+  if(BearingDue(S)&&Where&&M->Freeform->Places&&M->Freeform->Places->NoteCircle(FS47Places::NoteFile,BearingPlace,X,Z,M->Freeform->Clock(),Today(),BearingSpread,BearingLive))
+  {
+   S.BearingDay=Today();
+   UE_LOG(LogS47SaroKnows,Display,TEXT("S47: saro knows: April's last line read as a bearing, %03.0f toward %s, day %d"),Az,BearingPlace,S.BearingDay);
+   M->UI->Toast(BearingToast(Az),8);
+   M->RequestAutosave();
+  }
+ }
+ FS47Doc D;D.Id=TEXT("saro-file-april");D.Title=TEXT("April's night file, copy 2");D.Kind=TEXT("typed");D.Stamp=TEXT("COPY 2 OF 2");D.Page=FolderText(Az);D.Transcript=D.Page;
  if(M->Story)M->Story->AddDoc(D);
  M->UI->Document(D);
 }
@@ -247,7 +268,13 @@ void FS47SaroKnows::Classified(S47Ledger::FIssue& Issue) const
  S47Ledger::FNote N;N.Head=AdHead();N.Body=AdBody();
  Issue.Letters.Add(N);
 }
-void FS47SaroKnows::LedgerOpened(int32 No){if(bLive&&S.AdIssue>0&&No==S.AdIssue)Meet(EClue::Codeword,Today());}
+void FS47SaroKnows::LedgerOpened(int32 No)
+{
+ if(!bLive||S.AdIssue<1||No!=S.AdIssue||Met(S,EClue::Codeword))return;
+ Meet(EClue::Codeword,Today());
+ // LOOP-R2-SARO-OUT-20261116: the thought that sends the player back to the file (and from it, out to the mine)
+ if(M&&M->UI&&FolderRead())M->UI->Thought(CodewordThought(),6.f);
+}
 
 // ---------- the words ----------
 FString FS47SaroKnows::MeridianText(const FString& Date)
@@ -268,16 +295,22 @@ FString FS47SaroKnows::CallText(bool bNight,bool bAgain)
  if(bNight)return TEXT("It rings twice. Somebody picks up and says nothing. A room: a fan, a chair that creaks.\n\nYou say it is the night desk at SARO.\n\nA man, unhurried: \"We know who you are. You're not the one who called in April.\"\n\nA click, and the dial tone.");
  return TEXT("It rings eleven times. Then it is picked up, and nobody is there. Not a breath. A click, and a tone you have never heard on a line before, and then the dial tone.");
 }
-FString FS47SaroKnows::FolderText()
+FString FS47SaroKnows::FolderText(double Az)
 {
- return TEXT("NIGHT FILE / SARO / APRIL 1 TO 13, 1986\nCOPY 2 OF 2.  DISTRIBUTION: DISTRICT (1), ROUTING 7 (2)\n\n")
-  TEXT("OPERATOR: XXXXXXXXXXXX\n\n")
-  TEXT("04/03  XXXXXXXXXXXXXXXXXX bearing XXX XXXXXXXXXXXX no further action.\n")
-  TEXT("04/07  XXXXXXXXX XXXXX XXXXXXXXXXXXXX CANDLEWOOD XXXXXXX\n")
-  TEXT("04/09  XXXXXXXXXXXXXXXX XXXXXX XXXX operator advised XXXXXXXXX\n")
-  TEXT("04/11  XXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXX\n")
-  TEXT("04/13  (the whole entry is blacked out)\n\n")
-  TEXT("ORIGINALS: COLLECTED 04/15.  SIGNED FOR: XXXX");
+ const FString Last=Az<0||!FMath::IsFinite(Az)?FString(TEXT("04/13  (the whole entry is blacked out)\n\n"))
+  :FString::Printf(TEXT("04/13  XXXXXXXXXXXXXXX BEARING %03.0f XXXXXXXXXXXXXXXXXXXXXXXXXXX\n(Held to the lamp, the marker is thinner where the keys struck hardest. One figure reads through. Nothing else does.)\n\n"),FS47Places::Whole(Az));
+ return FString(TEXT("NIGHT FILE / SARO / APRIL 1 TO 13, 1986\nCOPY 2 OF 2.  DISTRIBUTION: DISTRICT (1), ROUTING 7 (2)\n\n"))
+  +TEXT("OPERATOR: XXXXXXXXXXXX\n\n")
+  +TEXT("04/03  XXXXXXXXXXXXXXXXXX bearing XXX XXXXXXXXXXXX no further action.\n")
+  +TEXT("04/07  XXXXXXXXX XXXXX XXXXXXXXXXXXXX CANDLEWOOD XXXXXXX\n")
+  +TEXT("04/09  XXXXXXXXXXXXXXXX XXXXXX XXXX operator advised XXXXXXXXX\n")
+  +TEXT("04/11  XXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXX\n")
+  +Last
+  +TEXT("ORIGINALS: COLLECTED 04/15.  SIGNED FOR: XXXX");
+}
+FString FS47SaroKnows::BearingToast(double Az)
+{
+ return FString::Printf(TEXT("April's file, the last line: one figure through the black, BEARING %03.0f. From here that runs out toward the west side. Circled on your map."),FS47Places::Whole(Az));
 }
 FString FS47SaroKnows::AheadText(const FString& Date)
 {
@@ -321,7 +354,7 @@ FString FS47SaroKnows::ThreadText(EClue C,bool bNight)
 }
 TArray<FString> FS47SaroKnows::AllText()
 {
- TArray<FString> Out={MeridianText(TEXT("MONDAY, APRIL 28, 1986")),ContractText(),CallText(true,false),CallText(false,false),CallText(true,true),FolderText(),AheadText(TEXT("MONDAY, APRIL 28, 1986")),CheckText(),AdHead(),AdBody()};
+ TArray<FString> Out={MeridianText(TEXT("MONDAY, APRIL 28, 1986")),ContractText(),CallText(true,false),CallText(false,false),CallText(true,true),FolderText(),FolderText(251.),BearingToast(251.),CodewordThought(),AheadText(TEXT("MONDAY, APRIL 28, 1986")),CheckText(),AdHead(),AdBody()};
  for(int32 I=0;I<S47SaroKnowsLocal::NClue;++I){Out.Add(ThreadTitle(EClue(I)));Out.Add(ThreadText(EClue(I),true));Out.Add(ThreadText(EClue(I),false));}
  return Out;
 }
@@ -401,6 +434,22 @@ bool FS47SaroKnows::SelfTest(TArray<FString>& Lines)
   // And the loaded state does not bring a trace back.
   FIn In;In.Day=5;In.Filed=3;In.bWardHours=true;In.UnsentDay=3;
   Check(!Due(EClue::Meridian,B,In)&&!Due(EClue::Contract,B,In),TEXT("after loading, what had come does not come again"));
+ }
+ // LOOP-R2-SARO-OUT-20261116: the last line reads as a bearing only after the code word, its circle once, kept over a save
+ {
+  FState A;A.Fired.Add(TEXT("redacted"),4);A.Met.Add(TEXT("redacted"),4);
+  const bool bBefore=!BearingDue(A);
+  A.Fired.Add(TEXT("codeword"),9);A.Met.Add(TEXT("codeword"),9);
+  const bool bDue=BearingDue(A);
+  A.BearingDay=9;
+  const FState B=LoadState(S47J::Read(S47J::Write(SaveState(A))));
+  FState Old=A;Old.BearingDay=0;const S47J::FObj OldO=SaveState(Old);
+  const bool bText=FolderText().Contains(TEXT("(the whole entry is blacked out)"))&&!FolderText(251.).Contains(TEXT("whole entry"))&&FolderText(251.).Contains(TEXT("BEARING 251"))
+   &&FolderText(147.).Contains(TEXT("BEARING 148"))&&FolderText(251.).Contains(TEXT("CANDLEWOOD"))&&!FolderText(251.).Contains(TEXT("mine"),ESearchCase::IgnoreCase);
+  Check(bBefore&&bDue&&!BearingDue(A)&&B.BearingDay==9&&!BearingDue(B)&&!OldO->HasField(TEXT("bearing"))&&LoadState(OldO).BearingDay==0&&BearingDue(LoadState(OldO))&&bText,
+   TEXT("April's last line reads as a bearing only once the code word is met, opens its circle once (kept over a save; an older save has none and may still), and never says what it was of"));
+  const FS47Places::FDef* Mine=FS47Places::Def(BearingPlace);
+  Check(Mine&&BearingSpread<=12&&BearingLive>=86400.,TEXT("the bearing points at the Esperanza mine, a narrow circle that stays a while"));
  }
  // The words: Freeform's spoiler limits, the post's words, no name for the operator before, no conclusion.
  {
