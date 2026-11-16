@@ -1,4 +1,5 @@
 #include "S47Mail.h"
+#include "S47SaroKnows.h"
 #include "S47Audio.h"
 #include "S47Balloon.h"
 #include "S47Docs.h"
@@ -768,6 +769,7 @@ void FS47Mail::PrintLedger(int32 OnDay)
  for(const S47Ledger::FLogLine& Line:Log){K.Log.Add(Line.Text);K.LogAgo.Add(Line.Ago);}
  TakePhoto(K); // D46-1-20261110: if the world cannot be photographed now, Step tries again when it can
  Issues.Add(K);
+ if(Ses.SaroKnows)Ses.SaroKnows->LedgerPrinted(No); // SARO-KNOWS-20261114: this paper may carry the code word
  FPiece Pc;Pc.Id=FString::Printf(TEXT("ledger:%d"),No);Pc.Kind=TEXT("ledger");Pc.Ref=FString::FromInt(No);Pc.Day=OnDay;
  Box.Add(Pc);Posted.Add(Pc.Id);
  UE_LOG(LogTemp,Display,TEXT("S47: mail: the Ledger no. %d printed, day %d: %d facts from day %d to %d, front \"%s\" / \"%s\", %d in the sheriff's log"),No,OnDay,Facts.Num(),FromDay,OnDay-1,
@@ -836,6 +838,7 @@ bool FS47Mail::IssueOf(int32 No,S47Ledger::FIssue& Out) const
  for(int32 I=0;I<K->Log.Num();++I){S47Ledger::FLogLine Line;Line.Text=K->Log[I];Line.Ago=K->LogAgo[I];Out.Log.Add(Line);}
  Out.Photo=K->Photo;
  S47Ledger::Fill(Out,M->Freeform->Seed(),K->bThanks);
+ if(M->Freeform->SaroKnows)M->Freeform->SaroKnows->Classified(Out); // SARO-KNOWS-20261114: the code word in the classifieds
  return true;
 }
 FString FS47Mail::IssueText(int32 No) const
@@ -847,6 +850,7 @@ void FS47Mail::OpenLedger(int32 No,int32 Sheet)
 {
  if(!M||!M->UI||!M->Freeform)return;
  S47Ledger::FIssue Issue;if(!IssueOf(No,Issue))return;
+ if(M->Freeform->SaroKnows)M->Freeform->SaroKnows->LedgerOpened(No); // SARO-KNOWS-20261114
  const FString ReadKey=FString::Printf(TEXT("ledger:%d"),No);
  if(!ReadIssues.Contains(ReadKey))
  {
