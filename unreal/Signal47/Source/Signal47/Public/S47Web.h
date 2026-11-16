@@ -337,6 +337,8 @@ public:
 	// Doors.states / restore / set by the door's own id ('east', 'south', 'lab', 'exit', 'records'),
 	// and Doors.onChange: whenever a door changes, however it was moved
 	TMap<FString, bool> DoorStates() const;
+	// D81-DOORS-20261116: each door's own doorway in an area (its thing's box, three metres), for dressing that must keep out of it
+	TArray<FBox> DoorwayBoxes(const FString& Area) const;
 	void SetDoorById(const FString& Id, bool bOpen, bool bInstant);
 	TFunction<void(const FString&, bool)> OnDoorChanged;
 

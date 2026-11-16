@@ -38,6 +38,9 @@ namespace S47FreeformTerminal
  // CASES-OPS-20261109: the left-hand header ("SARO OPS V4.2  TERM 1  OPR NIGHT", as Story's operations system heads its screen).
  // Empty: the old "SARO / LOCAL WORKSTATION". The owner clears it with the clock.
  void SetStation(const FString& Station);
+ // D81-HEADERS-20261116: a painted header (SS47RxHeader, the receiver's) for the next Frame in place of its one-line station row; the
+ // page's title then stands in an amber box under it, as on the receiver. Null: the one-line row. The owner clears it with the clock.
+ void SetHeader(TSharedPtr<SWidget> Header);
  // FIX-20261110: the operator's feedback and the tube's own life (the look itself is unchanged).
  // Sound: one sink for every control on the station. Kind 0 key, 1 the amber/primary action,
  // 2 a menu line or tab, 3 a knob step, 4 the cursor arriving on a control.

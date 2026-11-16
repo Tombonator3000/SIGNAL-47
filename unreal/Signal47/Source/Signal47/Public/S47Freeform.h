@@ -871,6 +871,9 @@ public:
  // for the small scopes. Nothing is decided here. RxFeed: one reading a frame for every painted part. SiderealDeg: the station's
  // sidereal time from the world's clock and date, for the sky chart's stars.
  FS47RxLive RxLive() const;
+ // D81-HEADERS-20261116 (Tom, d81: the other PCs still lacked the receiver's header): the same header's reading for any of the four
+ // terminals (0 array, 1 receiver, 2 tracking, 3 OPS): its own name drawn large and its own TERM, the clock and the array's pointing.
+ FS47RxLive HeaderLive(int32 Screen) const;
  TSharedRef<FS47RxFeed> RxFeed() const;
  double SiderealDeg() const;
  bool AudioAction(const FString& Action);
@@ -985,6 +988,7 @@ public:
  // CASES-OPS-20261109: the header's left side, as Story's operations system has it ("SARO OPS V4.2  TERM 1  OPR NIGHT"), and the
  // calendar date of a clock ("28-APR-86").
  static FString TerminalStation(int32 Screen);
+ static FString TerminalName(int32 Screen); // D81-HEADERS-20261116: "SARO OPS", "SARO ARRAY", "SARO RECEIVER", "SARO TRACKING"
  FString TerminalDate(double AtClock) const;
  // The procedure card taped to the desk by the OPS terminal: what the screens used to explain, to be read when wanted.
  static FS47Doc SopCard();

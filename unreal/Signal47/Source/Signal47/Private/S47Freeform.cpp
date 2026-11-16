@@ -6563,6 +6563,18 @@ bool FS47FreeformSession::SelfTest(TArray<FString>& Lines)
   {auto Was=S47J::New();S47J::Set(Was,TEXT("economyRevision"),1);S47J::Set(Was,TEXT("upgrades"),TArray<double>{0,1,0});FS47FreeformSession E(nullptr);E.Begin(Was);Said+=E.FeedbackText();E.Stop();}
   Check(!Said.Contains(TEXT("DEBT"),ESearchCase::IgnoreCase)&&Said.Contains(TEXT("REQ $12")),TEXT("OPS text says REQUISITION, never DEBT"));
   Check(TerminalStation(3)==TEXT("SARO OPS V4.2  TERM 1  OPR NIGHT")&&TerminalStation(1)==TEXT("SARO RECEIVER V4.2  TERM 3  OPR NIGHT")&&TerminalStation(0).StartsWith(TEXT("SARO ARRAY "))&&TerminalStation(2).StartsWith(TEXT("SARO TRACKING "))&&!TerminalStation(1).Contains(TEXT("REYES"))&&Sh.TerminalDate(8*3600.).Len()==9&&Sh.TerminalDate(8*3600.).Contains(TEXT("-86")),TEXT("OPS header as Story's: SARO OPS V4.2, terminal, a new operator and DD-MON-86"));
+  {
+   // D81-HEADERS-20261116: every PC its own header: its own name drawn large and its own TERM, the receiver's design on all four
+   TSet<FString> Names,Terms;bool bEach=true;
+   for(int32 Screen=0;Screen<4;++Screen)
+   {
+    const FString Name=TerminalName(Screen),Station=TerminalStation(Screen);
+    FString Term=Station;bEach&=Term.RemoveFromStart(Name+TEXT(" "))&&Term.StartsWith(TEXT("V4.2  TERM "));
+    Names.Add(Name);Terms.Add(Term);
+   }
+   Check(bEach&&Names.Num()==4&&Terms.Num()==4&&TerminalName(0)==TEXT("SARO ARRAY")&&TerminalName(1)==TEXT("SARO RECEIVER")&&TerminalName(2)==TEXT("SARO TRACKING")&&TerminalName(3)==TEXT("SARO OPS"),
+    TEXT("each PC's header has its own title and its own TERM (ARRAY, RECEIVER, TRACKING, OPS)"));
+  }
   Sh.Stop();ShR.Stop();
  }
  {
