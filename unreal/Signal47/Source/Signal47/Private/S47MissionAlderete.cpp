@@ -26,6 +26,7 @@
 #include "S47Flashlight.h"
 #include "S47StrangeLight.h"
 #include "S47Dossier.h"
+#include "S47FarmScares.h"
 #include "Components/StaticMeshComponent.h"
 #include "Materials/MaterialInstanceDynamic.h"
 #include "Engine/StaticMesh.h"
@@ -66,14 +67,20 @@ namespace S47MAld
  const FLinearColor Cold(.64f,.79f,1.f); // cold blue, the strange lights' 1.6 at most between channels
  // «You leave the barn behind» only when the player has gone: this far from the barn, or in the truck.
  constexpr double LeftM=40;
- const TCHAR* VantageName(int32 W){return W==0?TEXT("the pasture fence"):TEXT("the side opening of the barn");}
+ // FARM-HORROR-20261116: close by on any side, with a clear line to one of the barn's lights, for this long; the thought after HintAfter.
+ constexpr double NearBarnM=38,NearBarnDwell=3,HintAfter=30,FarmHintAfter=60;
+ const TCHAR* VantageName(int32 W){return W==0?TEXT("the pasture fence"):W==1?TEXT("the side opening of the barn"):TEXT("close by the barn");}
+ const TCHAR* WhereName(const FString& Where){return VantageName(Where==TEXT("side")?1:Where==TEXT("near")?2:0);}
 
  // The words, in one place: the self-test reads them all (S47Dossier::LintWords).
  namespace Say
  {
   const TCHAR* RowSignal=TEXT("Baca windmill: a second fix may come in there, or in the SARO log");
   const TCHAR* RowFarm=TEXT("Alderete place: the second fix points at the farm. The house or the barn");
-  const TCHAR* RowBarn=TEXT("Alderete barn: a clear view from the pasture fence or the side opening");
+  const TCHAR* RowBarn=TEXT("Alderete barn: go up to it, or watch from the pasture fence or the side opening");
+  // FARM-HORROR-20261116 (Tom, d76): a thought when the player stands at the barn and nothing comes, and one in the yard.
+  const TCHAR* BarnHint=TEXT("From the pasture fence the barn would be in view. Or closer, at the side opening in its east wall.");
+  const TCHAR* FarmHint=TEXT("The house first, maybe. Someone kept notes in that kitchen.");
   const TCHAR* RowBarnUp=TEXT("Alderete barn: the light is up. Photograph it with the barn in the frame");
   const TCHAR* RowReport=TEXT("SARO: hand in the Alderete field report");
   const TCHAR* RowRetry=TEXT("Alderete barn: SARO listens again tomorrow night");
@@ -129,7 +136,7 @@ const FS47MissionDef& FS47Missions::Def()
   Out.Phases={
    {TEXT("signal"),S47MAld::Say::RowSignal,TEXT("mill"),TEXT("listen for a second fix")},
    {TEXT("farm"),S47MAld::Say::RowFarm,TEXT("farm"),TEXT("the second fix points here")},
-   {TEXT("barn"),S47MAld::Say::RowBarn,TEXT("barn"),TEXT("barn: a clear view")},
+   {TEXT("barn"),S47MAld::Say::RowBarn,TEXT("barn"),TEXT("barn: go close, or watch from the fence")},
    {TEXT("report"),S47MAld::Say::RowReport,TEXT("saro"),TEXT("hand in the report")},
    {TEXT("retry"),S47MAld::Say::RowRetry,FString(),FString()},
    {TEXT("done"),FString(),FString(),FString()}};
@@ -165,7 +172,9 @@ FVector FS47Missions::Light(int32 W,int32 I)
  // From the fence: low at the open hay door over the main door, with the gable's frame round it. From the side: inside, by the vent.
  static const double Fence[3][3]={{1.1,-6.3,4.4},{1.8,-6.7,4.9},{2.5,-6.3,4.5}};
  static const double Side[3][3]={{6.4,-.6,1.7},{6.9,-.2,2.0},{6.6,0.,1.5}};
- const double (&P)[3]=W==1?Side[I]:Fence[I];
+ // FARM-HORROR-20261116: from the north, low at the rear hay door (barn.py hay2, x 1.25 to 2.35, 4.0 to 4.95 m up).
+ static const double Rear[3][3]={{1.4,6.1,4.2},{1.8,6.5,4.6},{2.2,6.1,4.3}};
+ const double (&P)[3]=W==1?Side[I]:W==2?Rear[I]:Fence[I];
  return S47MAld::Barn(P[0],P[1],P[2]);
 }
 FVector FS47Missions::KitchenPoint()
@@ -200,23 +209,26 @@ struct FS47Missions::FLook
  TSharedPtr<uint8> Life=MakeShared<uint8>(0);
 };
 
-FS47Missions::FS47Missions(US47Main* Main):Look(MakeUnique<FLook>()),M(Main){}
+FS47Missions::FS47Missions(US47Main* Main):Look(MakeUnique<FLook>()),M(Main){Scares=MakeUnique<FS47FarmScares>(Main,this);}
 FS47Missions::~FS47Missions(){}
 
 void FS47Missions::Begin(const S47J::FObj& Saved)
 {
  St.Load(Saved,Def());bOn=true;bReportArmed=false;Miss.Empty();SeriesNo=0;Vantaged=-1;LastWait=-1;bReacted=bPhotoThisScene=bVoiced=bSwept=bToldWindow=false;bStepped[0]=bStepped[1]=false;
  for(double& S:Show)S=0;
+ NearBarnFor=BarnHintFor=FarmHintFor=0;
+ if(Scares)Scares->Begin(S47J::Obj(Saved,TEXT("farm")));
 }
 void FS47Missions::Stop()
 {
  bOn=false;St.Active.Empty();St.Pending.Empty();for(double& S:Show)S=0;
+ if(Scares)Scares->Stop();
  if(!Look)return;
  if(IsEngineExitRequested()||!IsValid(M))return;
  if(Look->bRig)Look->Rig.Hide();Look->Sound.Stop();
  for(auto& F:Look->Film)if(F.IsValid())F->SetVisibility(false);
 }
-S47J::FObj FS47Missions::Save() const{return St.Save();}
+S47J::FObj FS47Missions::Save() const{auto O=St.Save();if(Scares)S47J::Set(O,TEXT("farm"),Scares->Save());return O;}
 
 bool FS47Missions::RoadPos(FVector2D& Out) const
 {
@@ -276,14 +288,14 @@ FS47MissionFacts FS47Missions::Facts(bool bWithGate)
  const double Clock=M->Freeform->Clock();F.Clock=Clock;F.Night=FS47FreeformSession::NightOf(Clock);F.bNight=S47MAld::IsNight(Clock);
  F.bDriving=M->World&&M->World->bDriving;
  F.bOpen=FarmReady()&&!M->Freeform->InTutorial()&&F.bNight;
- F.bBusy=M->Freeform->Director&&M->Freeform->Director->OtherDramatic();
+ F.bBusy=(M->Freeform->Director&&M->Freeform->Director->OtherDramatic())||(Scares&&Scares->Busy());
  F.Near=[this](const FString& A,double R){return Near(A,R);};
  if(bWithGate)F.Gate=[this,Clock,Night=F.Night](const FS47MissionScene& Sc)->bool
  {
   if(Sc.Id==TEXT("followup_log"))return S47MAld::NightHour(Clock)>=(Night<=FMath::Max(1,int32(St.Var(TEXT("openNight"),Night)))?23.:21.);
   if(Sc.Id==TEXT("house"))return St.Var(TEXT("noteUsed"))>0;
   if(Sc.Id==TEXT("yard")){FVector2D P;return RoadPos(P)&&FVector2D::Distance(P,S47MAld::HouseRoad)>8;}
-  if(Sc.Id==TEXT("barn")){int32 W=-1;return AtVantage(W);}
+  if(Sc.Id==TEXT("barn")){int32 W=-1;return AtVantage(W)||NearBarnFor>=S47MAld::NearBarnDwell;}
   if(Sc.Id==TEXT("remeasure"))return Night>St.ReportNight&&S47MAld::NightHour(Clock)>=21;
   return true;
  };
@@ -291,12 +303,14 @@ FS47MissionFacts FS47Missions::Facts(bool bWithGate)
 }
 bool FS47Missions::HoldsSlot() const
 {
+ if(Scares&&Scares->HoldsSlot())return true;
  if(!bOn||!M||!M->Freeform||St.Active.IsEmpty())return false;
  FS47MissionFacts F;F.bDriving=M->World&&M->World->bDriving;F.Near=[this](const FString& A,double R){return Near(A,R);};
  return S47Mission::HoldsSlot(Def(),St,F);
 }
 void FS47Missions::EndForRest()
 {
+ if(Scares)Scares->EndForRest();
  if(St.Active.IsEmpty()||!M||!M->Freeform)return;
  const FString Was=St.Active;S47Mission::End(Def(),St,false,FS47FreeformSession::NightOf(M->Freeform->Clock()));Ended(Was,false);
 }
@@ -306,6 +320,7 @@ void FS47Missions::Step(double Dt)
 {
  if(!bOn||!M||!M->Freeform||!M->Freeform->Active()||!FMath::IsFinite(Dt)||Dt<0)return;
  Build();
+ {int32 W=-1;NearBarnFor=St.Active.IsEmpty()&&NearBarnSight(W)?NearBarnFor+Dt:0;} // (a few seconds there, after any scene)
  const FString PhaseWas=St.Phase;const FS47MissionFacts F=Facts(true);
  FString Sc;const ES47MissionStep R=S47Mission::Step(Def(),St,F,Dt,Sc);
  if(PhaseWas.IsEmpty()&&!St.Phase.IsEmpty()){St.Vars.Add(TEXT("openNight"),F.Night);UE_LOG(LogS47Mission,Display,TEXT("S47 mission alderete: opens (night %d, %s)"),F.Night,*Clock(F.Clock));}
@@ -323,6 +338,8 @@ void FS47Missions::Step(double Dt)
  }
  if(R!=ES47MissionStep::Waiting)LastWait=-1;
  if(!St.Active.IsEmpty())Scene(Dt);
+ if(Scares){const FS47MissionScene* A=Def().Scene(St.Active);Scares->Step(Dt,(A&&A->bDramatic)||!St.Pending.IsEmpty());}
+ Hint(Dt,F);
  Report();
  if(St.Phase!=PhaseWas){UE_LOG(LogS47Mission,Display,TEXT("S47 mission alderete: phase %s -> %s"),*PhaseWas,*St.Phase);M->RequestAutosave();}
  Draw(Dt);
@@ -331,7 +348,7 @@ void FS47Missions::Begun(const FString& Sc)
 {
  UE_LOG(LogS47Mission,Display,TEXT("S47 mission alderete: scene %s starts at %s"),*Sc,*Clock(M->Freeform->Clock()));
  bVoiced=bSwept=bToldWindow=bReacted=bPhotoThisScene=false;bStepped[0]=bStepped[1]=false;SeriesNo=0;Miss.Empty();
- if(Sc==TEXT("barn")){int32 W=-1;AtVantage(W);Vantaged=FMath::Max(0,W);Toast(S47MAld::Say::BarnUp,6);}
+ if(Sc==TEXT("barn")){int32 W=-1;if(!AtVantage(W))NearBarnSight(W);Vantaged=FMath::Max(0,W);Toast(S47MAld::Say::BarnUp,6);}
  if(Sc==TEXT("yard")){Voice(S47MAld::Barn(1.8,-5,3.2),3.5);bVoiced=true;Toast(S47MAld::Say::Yard,6);}
  if(Sc==TEXT("followup_mill")||Sc==TEXT("remeasure")||Sc==TEXT("followup_log"))if(M->Audio)
  {
@@ -443,8 +460,8 @@ void FS47Missions::Report()
  const FString Follow=!F?FString(TEXT("No second fix on file.")):F->Kind==TEXT("field")?FString::Printf(TEXT("Second fix measured in the field at the windmill, %s: three short pulses toward the Alderete place."),*Clock(F->Clock))
   :FString::Printf(TEXT("Second fix in the SARO log, %s: three short pulses toward the Alderete place. No field credit."),*Clock(F->Clock));
  FString Barn;
- if(St.Has(TEXT("barn"))||P)Barn=FString::Printf(TEXT("light in threes at the barn, seen from %s."),P&&P->Where==TEXT("side")?S47MAld::VantageName(1):P?S47MAld::VantageName(0):TEXT("the yard"));
- const FString Photo=bOriginal?FString::Printf(TEXT("%s, %s, from %s, with the barn's frame in the picture."),*P->PhotoId,*Clock(P->Clock),P->Where==TEXT("side")?S47MAld::VantageName(1):S47MAld::VantageName(0)):FString();
+ if(St.Has(TEXT("barn"))||P)Barn=FString::Printf(TEXT("light in threes at the barn, seen from %s."),P?S47MAld::WhereName(P->Where):TEXT("the yard"));
+ const FString Photo=bOriginal?FString::Printf(TEXT("%s, %s, from %s, with the barn's frame in the picture."),*P->PhotoId,*Clock(P->Clock),S47MAld::WhereName(P->Where)):FString();
  const FString Text=S47MAld::Say::Report(Level==2,Night,Follow,Note?Note->Note:FString(),Print?Print->Note:FString(),Barn,Photo,Level==2?FString():St.Find(TEXT("miss"))?St.Find(TEXT("miss"))->Note:FString());
  St.ReportLevel=Level;St.ReportNight=Night;
  if(Level==2)
@@ -487,7 +504,7 @@ bool FS47Missions::TagPhoto(const FS47AlbumShot& Shot,FString& OutClaim,FString&
   return Missed(!bAnyIn?S47MAld::Say::MissFrame:bFar?S47MAld::Say::MissFar:S47MAld::Say::MissWall);
  }
  // The barn's frame: the gable from the ground to the hay door's head from the fence, the vent from the side.
- const FVector Lo=Vantaged==1?S47MAld::Barn(8,-.4,1.2):S47MAld::Barn(1.8,-5.5,0),Hi=Vantaged==1?S47MAld::Barn(8,-.4,2.4):S47MAld::Barn(1.8,-5.5,5.25);
+ const FVector Lo=Vantaged==1?S47MAld::Barn(8,-.4,1.2):Vantaged==2?S47MAld::Barn(1.8,5.5,0):S47MAld::Barn(1.8,-5.5,0),Hi=Vantaged==1?S47MAld::Barn(8,-.4,2.4):Vantaged==2?S47MAld::Barn(1.8,5.5,5.25):S47MAld::Barn(1.8,-5.5,5.25);
  const auto A=Cam->Project(S47MAld::ToArea(Lo)),B=Cam->Project(S47MAld::ToArea(Hi)),C=Cam->Project(S47MAld::ToArea((Lo+Hi)*.5));
  if(!A.bFront||!B.bFront||!C.bFront||C.U<.06||C.U>.94||C.V<.04||C.V>.96)return Missed(S47MAld::Say::MissFrame);
  const double Size=FMath::Clamp(FMath::Abs(A.V-B.V),0.,1.);
@@ -501,7 +518,7 @@ void FS47Missions::Photographed(const FString& Claim,const FString& ShotId,doubl
  if(Claim!=ClaimId()||!M||!M->Freeform)return;
  const double Now=M->Freeform->Clock();const int32 Night=FS47FreeformSession::NightOf(Now);
  FS47MissionEvidence E;E.Id=TEXT("photo");E.Kind=TEXT("photo");E.Event=FString::Printf(TEXT("alderete.barn.n%d"),Night);E.PhotoId=ShotId;E.Night=Night;E.Clock=Now;E.Quality=FMath::Clamp(Quality,0.,1.);
- E.Where=Vantaged==1?TEXT("side"):TEXT("fence");
+ E.Where=Vantaged==1?TEXT("side"):Vantaged==2?TEXT("near"):TEXT("fence");
  const bool bNew=St.Note(E);
  if(St.Active==TEXT("barn")){bPhotoThisScene=true;}
  if(bNew){Toast(S47MAld::Say::GoodFrame,4);Observe(FString::Printf(TEXT("alderete.barn.n%d"),Night),TEXT("the Alderete barn"),false,ShotId);}
@@ -532,6 +549,58 @@ void FS47Missions::ResetForTest(const FString& Phase)
 {
  St.Reset();if(Def().Phase(Phase))St.Phase=Phase;if(M&&M->Freeform)St.Vars.Add(TEXT("openNight"),FS47FreeformSession::NightOf(M->Freeform->Clock()));
  Miss.Empty();SeriesNo=0;Vantaged=-1;for(double& S:Show)S=0;
+}
+
+bool FS47Missions::NearBarnSight(int32& OutWhich) const
+{
+ // FARM-HORROR-20261116: close by on any side, outside the barn (inside is the farm's barn_in), with a clear line from the eye to the
+ // middle light of the side, the front or the rear set.
+ OutWhich=-1;FVector2D P,At;
+ if(!FarmReady()||!RoadPos(P)||!M->Web||M->Web->Area()!=S47MAld::Saro||!AnchorAt(TEXT("barn"),At)||!M->Web->GetWorld())return false;
+ const FVector Mid=FS47FarmScares::BarnMid();
+ if(FS47FarmScares::InBarn(P,.5)||FVector2D::Distance(P,FVector2D(Mid.X,Mid.Z))>S47MAld::NearBarnM)return false;
+ const FVector Eye=M->Player->EyeUE();
+ for(const int32 W:{1,0,2})
+ {
+  const FVector To=S47Three::ToUE(S47MAld::ToArea(Light(W,1)));
+  FHitResult Hit;FCollisionQueryParams Q(SCENE_QUERY_STAT(S47MissionNearBarn),true,M->Player.Get());
+  if(M->Web->GetWorld()->LineTraceSingleByChannel(Hit,Eye,To,ECC_Visibility,Q)&&Hit.Distance<FVector::Dist(Eye,To)-30)continue;
+  OutWhich=W;return true;
+ }
+ return false;
+}
+void FS47Missions::Hint(double Dt,const FS47MissionFacts& F)
+{
+ // FARM-HORROR-20261116 (Tom, d76): standing at the barn about half a minute with nothing coming (no light tonight yet, nothing under
+ // way), a thought toward the two places it is best watched from; once a night. And in the yard a minute without the house: the note.
+ FVector2D P,Barn;const bool bHere=RoadPos(P)&&M->Web&&M->Web->Area()==S47MAld::Saro&&AnchorAt(TEXT("barn"),Barn);
+ const bool bQuiet=St.Active.IsEmpty()&&(!Scares||Scares->State().Active.IsEmpty())&&F.bNight&&!F.bDriving;
+ const int32* SeenAt=St.Seen.Find(TEXT("barn"));
+ const bool bBarnDue=(St.Phase==TEXT("barn")||St.Phase==TEXT("farm"))&&(!SeenAt||*SeenAt!=F.Night);
+ BarnHintFor=bHere&&bQuiet&&bBarnDue&&FVector2D::Distance(P,Barn)<45?BarnHintFor+Dt:0;
+ if(BarnHintFor>=S47MAld::HintAfter&&int32(St.Var(TEXT("hintNight")))!=F.Night)
+ {
+  St.Vars.Add(TEXT("hintNight"),F.Night);BarnHintFor=0;
+  if(M->UI)M->UI->Thought(S47MAld::Say::BarnHint,6);
+  UE_LOG(LogS47Mission,Display,TEXT("S47 mission alderete: the thought toward the fence (at the barn, nothing came)"));
+ }
+ const bool bFarmDue=St.Phase==TEXT("farm")&&!St.Find(TEXT("kitchen-note"))&&!St.Has(TEXT("yard"));
+ FarmHintFor=bHere&&bQuiet&&bFarmDue&&FVector2D::Distance(P,S47MAld::YardRoad)<30?FarmHintFor+Dt:0;
+ if(FarmHintFor>=S47MAld::FarmHintAfter&&int32(St.Var(TEXT("farmHintNight")))!=F.Night)
+ {
+  St.Vars.Add(TEXT("farmHintNight"),F.Night);FarmHintFor=0;
+  if(M->UI)M->UI->Thought(S47MAld::Say::FarmHint,6);
+ }
+}
+void FS47Missions::BarnInside()
+{
+ if(!bOn||!M||!M->Freeform||(St.Phase!=TEXT("farm")&&St.Phase!=TEXT("barn")))return;
+ const double Now=M->Freeform->Clock();const int32 Night=FS47FreeformSession::NightOf(Now);
+ if(const int32* SeenAt=St.Seen.Find(TEXT("barn")))if(*SeenAt==Night)return;
+ St.Seen.Add(TEXT("barn"),Night);St.Phase=TEXT("report");
+ Observe(FString::Printf(TEXT("alderete.barn.n%d"),Night),TEXT("inside the Alderete barn"),true,FString());
+ UE_LOG(LogS47Mission,Display,TEXT("S47 mission alderete: the barn's light seen from inside at %s: phase report"),*Clock(Now));
+ M->RequestAutosave();
 }
 
 TArray<TPair<FString,bool>> FS47Missions::Rows() const
@@ -723,6 +792,11 @@ bool FS47Missions::SelfTest(TArray<FString>& Lines)
  Words.Add(TEXT("Second fix, 19:21"));Words.Add(TEXT("Day 1 slip, 15:59, followed up")); // MISSION-CIRCLE-20261116: the map's circles
  const FString Bad=S47Dossier::LintWords(Words);
  Check(Bad.IsEmpty(),Bad.IsEmpty()?FString(TEXT("every line the mission says passes S47Dossier::LintWords")):TEXT("words: ")+Bad);
+ {
+  const FString Bad2=S47Dossier::LintWords({S47MAld::Say::BarnHint,S47MAld::Say::FarmHint,S47MAld::VantageName(2)});
+  Check(Bad2.IsEmpty(),TEXT("the thoughts at the barn and in the yard pass LintWords")+Bad2);
+ }
+ bAll&=FS47FarmScares::SelfTest(Lines); // FARM-HORROR-20261116
  Check(Clock(22*3600.+47*60.)==TEXT("22:48")&&Clock(26*3600.+5*60.)==TEXT("02:05"),TEXT("a clock never prints 47"));
  return bAll;
 }

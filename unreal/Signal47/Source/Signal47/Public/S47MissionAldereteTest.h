@@ -6,6 +6,7 @@ class AS47Web;
 // pasture fence, a photograph, the full report at SARO, the same photograph credited once), route B (the yard's blink straight to the barn,
 // the scene waiting while another dramatic event has the place, leaving in the middle, a save and load, the side opening's photograph),
 // the missed photograph (provisional report, the next night's measurement, a new series without the house, the full report), and dawn
-// ending a series with the NOW row and the notes kept. Plus the frame's and the mission's self-tests. A line per check, a screenshot at
+// ending a series with the NOW row and the notes kept; E (FARM-HORROR-20261116): the place at night, each scene of S47FarmScares (starts,
+// behaves, goes, once a visit, the way out), straight into the barn first. Plus the frame's and the mission's self-tests. A line per check, a screenshot at
 // every step, and at the end "S47 Mission Alderete PASS/FAIL n/m". Teleports between stops (the routes themselves are FarmV2RouteTest's).
 namespace S47MissionAldereteTest { void Update(AS47Web* Web); }
