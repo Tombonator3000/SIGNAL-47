@@ -100,6 +100,50 @@ namespace S47AlienAI
  SIGNAL47_API FCollapse AfterClipAt(double T, double ClipSeconds);
  SIGNAL47_API double DeathSeconds(double ClipSeconds=0);
 
+ // ---- INVASION-R2 (Tom 16 Nov, d77: «Nordic og Cosmic mangler animasjoner», «fiender spawner bak spilleren inne i et rom i
+ // garasjen», «problemer med å gå gjennom dører») ----
+ // The Cosmic one does not fall: it flickers (never more than three dark beats a second, none with calm flashes), rises a little,
+ // flares and comes apart into its own light. Flicker 1 shown .. 0 a dark beat; Glow how bright its light stands (1 its own).
+ struct FDissolve { double Shown=1, Rise=0, Glow=1, Thin=1, Spin=0; bool bGone=false; };
+ inline constexpr double DissolveSeconds=2.6;
+ SIGNAL47_API FDissolve DissolveAt(double T, bool bCalm);
+ // The figures baked in a pose (no rig in this build) are moved as a whole, so that the motion reads as meant:
+ //   Nordic   a calm walk: the step's rise and fall, the weight going from foot to foot (a sway and a roll), leaning into the pace;
+ //            standing, it breathes and turns its whole front to the player (it has no neck of its own to turn)
+ //   Cosmic   it never walks: it floats a hand over the ground, rises and sinks slowly, turns slowly about itself, tilts into
+ //            where it glides, and its light breathes
+ // Yaw, Pitch, Roll degrees over its heading; Up metres; Side metres to its right; Squash its height times (1 whole).
+ struct FFigurePose { double Up=0, Side=0, Yaw=0, Pitch=0, Roll=0, Squash=1, Glow=1; };
+ SIGNAL47_API FFigurePose FigurePose(EKind K, double Clock, double Travelled, double Speed, double FaceOff);
+ // The Nordic's fall (it folds: the knees, then over), as the collapse's squash of its height.
+ SIGNAL47_API double CrumpleSquash(const FCollapse& C);
+
+ // ---- where one may come out (INVASION: never near, never where the player looks, never in the room the player is in) ----
+ inline constexpr double SpawnMinM=25., SpawnConeCos=.34; // the player's view and its edges: 70 degrees each way of ahead
+ struct FSpawnSpot { double Dist=0; double LookCos=-1; bool bIndoors=false; bool bSeen=false; bool bWalkable=true; };
+ // Strict 0: all of it; 1: also on ground the walker cannot stand on; never nearer, in view, seen, or under a roof.
+ SIGNAL47_API bool SpawnOk(const FSpawnSpot& S, double MinM, int32 Tier);
+
+ // ---- rooms and doors (the alien's way through the buildings) ----
+ // Rooms are boxes in the ground plane (three metres, x and z); one not in any room is out. A portal is an opening between two
+ // rooms (or a room and out): its middle, the way through (unit, from A to B) and its half width. Before and After are the
+ // points the body walks to, PortalStepM before and after the opening.
+ struct FRoom { FBox2D Box; FString Id; };
+ struct FPortal { FVector2D Mid=FVector2D::ZeroVector, Through=FVector2D(1,0); double Half=.45; int32 A=-1, B=-1; FString Id; };
+ inline constexpr double PortalStepM=1.1;
+ SIGNAL47_API int32 RoomAt(const TArray<FRoom>& Rooms, const FVector2D& P);
+ // Which rooms each portal joins (A behind it, B ahead of it); a portal with the same room on both sides joins nothing.
+ SIGNAL47_API void LinkPortals(TArray<FPortal>& Portals, const TArray<FRoom>& Rooms);
+ // The portals to pass, in order, from room From to room To (-1: out); empty when the same room or no way.
+ SIGNAL47_API bool Route(const TArray<FPortal>& Portals, int32 From, int32 To, TArray<int32>& Out);
+ // Where to walk to next through portal P from room From: its near side, then (once there) its far side.
+ SIGNAL47_API FVector2D PortalPoint(const FPortal& P, int32 From, bool bFar);
+ // Stuck: wanting to go but no nearer in StuckSeconds: first a step aside (Side), then, still stuck, on to the next point (Skip).
+ enum class EStuck : uint8 { None, Side, Skip };
+ struct FStuck { FVector2D Mark=FVector2D::ZeroVector; double Since=0; int32 Tries=0; };
+ inline constexpr double StuckSeconds=1.4, StuckMoveM=.35;
+ SIGNAL47_API EStuck StepStuck(FStuck& S, const FVector2D& At, bool bWants, double Dt);
+
  // ---- switches ----
  SIGNAL47_API bool FreeformOn();  // -S47AlienAI: Freeform's figures may use the brain (non-violent)
  SIGNAL47_API bool DebugOn();     // -S47AlienAIDebug: the state and goal over each head

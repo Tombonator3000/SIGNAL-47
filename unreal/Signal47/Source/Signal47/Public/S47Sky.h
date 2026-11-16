@@ -118,6 +118,16 @@ public:
 	/** INVASION-20261116: the night's fill lifted while INVASION runs (1 as approved; S47DevWaves::NightLift), and its lightning's flash on
 	 *  the dome and the land (0 none; the sky's terms), both written by FS47InvasionStage and 1 / 0 again when it stops. */
 	static double InvasionLift, InvasionFlash;
+	/** INVASION-HUD-20261116 (Tom 16 Nov: «De svake blåtonene inn i vanlige spillet, det er generelt FOR svart om natta»): Freeform's
+	 *  own, milder night minimum. The moon's light out in the land (its blue directional lights, which cast shadows and stay out of the
+	 *  rooms; the sky fill and the rooms are as before) is lifted so that it is never under Floor times the night approved at a half moon,
+	 *  whatever the phase: terrain and shapes can just be made out, the flashlight is still needed. Floor is s47.night.Floor (default
+	 *  FreeNightFloor; 0 or 1 at a half moon: as before), FS47WorldLife writes FreeformLift each frame (1 outside Freeform) and the
+	 *  lighting takes it unless INVASION's own lift is on. MoonK is AS47Web::MoonLightNow (1 a half moon, .2 none, 2.5 full and high);
+	 *  the moon's light the game rules read (sight, thoughts) is not touched. */
+	static double FreeformLift;
+	static constexpr double FreeNightFloor = 1.8, FreeMostLift = 9.;
+	static double FreeformNightLift(double MoonK, double Floor) { return FMath::Clamp(FMath::Max(0.0, Floor) / FMath::Max(.05, MoonK), 1.0, FreeMostLift); }
 	static FVector InvasionFlashDir;
 	/** The moon's plane uses M_S47_Moon (NASA's near side, its phase shaded, hidden by clouds); false: the painted fallback. */
 	bool MoonTextured() const { return bMoonTex; }

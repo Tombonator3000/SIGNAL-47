@@ -42,12 +42,12 @@ bool FS47TripoCreature::Build(AS47Web* W, USceneComponent* Parent, const FString
  C->SetVisibility(false); C->RegisterComponent(); Mesh=C;
  // Every alien body has the faint dot in each eye, where its own eyes were measured (S47EyeGlint).
  if (const S47EyeGlint::FEyes* Eyes=S47EyeGlint::For(Worn)) S47EyeGlint::Add(W,C,*Eyes,Glints);
- if (Worn==TEXT("SK_Tripo_PaleOne")||Worn==TEXT("SK_Tripo_TallOne")||Worn==TEXT("SK_Tripo_Roswell2"))
+ if (Worn==TEXT("SK_Tripo_PaleOne")||Worn==TEXT("SK_Tripo_TallOne")||Worn==TEXT("SK_Tripo_Roswell2")||Worn==TEXT("SK_Tripo_Nordic")||Worn==TEXT("SK_Tripo_Cosmic"))
  {
   const bool bPale=Worn==TEXT("SK_Tripo_PaleOne"),bTall=Worn==TEXT("SK_Tripo_TallOne");
   // The climb and the jump take the bones far from the root.
   C->BoundsScale=2.f;
-  Clips=FS47ClipBank::For(Asset,*this,bPale?S47KindBody::PaleOneClips:bTall?S47KindBody::TallOneClips:S47KindBody::RoswellClips);
+  Clips=FS47ClipBank::For(Asset,*this,bPale?S47KindBody::PaleOneClips:bTall?S47KindBody::TallOneClips:Worn==TEXT("SK_Tripo_Nordic")?S47KindBody::NordicClips:Worn==TEXT("SK_Tripo_Cosmic")?S47KindBody::CosmicClips:S47KindBody::RoswellClips);
  }
  UE_LOG(LogTemp,Display,TEXT("S47: animated Tripo body %s ready, %d original skin bones, %s"), *Name, Rest.Num(), AssetPath);
  return true;

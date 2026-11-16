@@ -73,6 +73,23 @@ namespace S47Score
 		{ TEXT("underKraftlinjene"), { TEXT("s47_under_kraftlinjene.mp3"), TEXT("Under kraftlinjene"), TEXT("SIGNAL / 47"), 0.42, true } },
 		{ TEXT("hjemForGatelysene"), { TEXT("s47_hjem_for_gatelysene.mp3"), TEXT("Hjem før gatelysene"), TEXT("SIGNAL / 47"), 0.40, true } },
 		{ TEXT("feilLysOverJordet"), { TEXT("s47_feil_lys_over_jordet.mp3"), TEXT("Feil lys over jordet"), TEXT("SIGNAL / 47"), 0.40, true } },
+		// INVASION-MUSIC-20261116 (build_music.py invasion): INVASION's six, D sharp minor, the pulse ones at 93.4 and 94.4 BPM. In
+		// no pool of CUES: only the INVASION pool below. The still ones lower, the boss the highest.
+		{ TEXT("invMellomBolgene"), { TEXT("s47_inv_mellom_bolgene.mp3"), TEXT("Mellom bølgene"), TEXT("SIGNAL / 47"), 0.36, true } },
+		{ TEXT("invLavPuls"), { TEXT("s47_inv_lav_puls.mp3"), TEXT("Lav puls"), TEXT("SIGNAL / 47"), 0.40, true } },
+		{ TEXT("invTrykk"), { TEXT("s47_inv_trykk.mp3"), TEXT("Trykk"), TEXT("SIGNAL / 47"), 0.42, true } },
+		{ TEXT("invModerskipet"), { TEXT("s47_inv_moderskipet.mp3"), TEXT("Moderskipet"), TEXT("SIGNAL / 47"), 0.45, true } },
+		{ TEXT("invKaldUtgang"), { TEXT("s47_inv_kald_utgang.mp3"), TEXT("Kald utgang"), TEXT("SIGNAL / 47"), 0.40, true } },
+		{ TEXT("invVuggevise"), { TEXT("s47_inv_vuggevise.mp3"), TEXT("Vuggevise"), TEXT("SIGNAL / 47"), 0.36, true } },
+	};
+	const TMap<FString, TArray<FString>> INVASION = {
+		// (each cue: its own piece, then pieces of the night that stand in when it is not staged, at least one in Git)
+		{ S47Score::InvBetween, { TEXT("invMellomBolgene"), TEXT("standingWave"), TEXT("ossuary5") } },
+		{ S47Score::InvWavesLow, { TEXT("invLavPuls"), TEXT("noeVedVindmolla"), TEXT("longNote") } },
+		{ S47Score::InvWavesHigh, { TEXT("invTrykk"), TEXT("carrierLock"), TEXT("phantom") } },
+		{ S47Score::InvBoss, { TEXT("invModerskipet"), TEXT("oldOnes"), TEXT("phantom") } },
+		{ S47Score::InvTaken, { TEXT("invKaldUtgang"), TEXT("lightless") } },
+		{ S47Score::InvMenu, { TEXT("invVuggevise"), TEXT("stilleBakLaven"), TEXT("decoherence") } },
 	};
 	const TMap<FString, TArray<FString>> CUES = {
 		// (every pool starts with the pieces whose files are in Git; the optional ones follow)
@@ -213,10 +230,20 @@ FString FS47Score::CueOf(const FString& InTrack)
 {
 	for (const TCHAR* Cue : { TEXT("night"), TEXT("eerie"), TEXT("tension"), TEXT("motel"), TEXT("drive"), TEXT("town"), TEXT("dawn"), S47Score::SneakCue })
 		if (const TArray<FString>* Pool = S47Score::CUES.Find(Cue); Pool && Pool->Contains(InTrack)) return Cue;
+	// INVASION-MUSIC-20261116: INVASION's own pieces are in its pool only
+	for (const TCHAR* Cue : { S47Score::InvBetween, S47Score::InvWavesLow, S47Score::InvWavesHigh, S47Score::InvBoss, S47Score::InvTaken, S47Score::InvMenu })
+		if (const TArray<FString>* Pool = S47Score::INVASION.Find(Cue); Pool && Pool->Contains(InTrack)) return FString(S47Score::InvasionCuePrefix) + Cue;
 	return FString();
 }
 
-bool FS47Score::Own(const FString& Piece)
+FString FS47Score::PickInvasion(const FString& Cue) const
+{
+	if (const TArray<FString>* Pool = S47Score::INVASION.Find(Cue))
+		for (const FString& K : *Pool) if (Present(K)) return K;
+	return FString();
+}
+
+bool FS47Score::Own(const FString& Piece, double FadeSeconds)
 {
 	if (Piece.IsEmpty())
 	{
@@ -233,8 +260,10 @@ bool FS47Score::Own(const FString& Piece)
 	OwnTrack.Empty(); // (so that the stop below is not held)
 	if (bPaused) Pause(false);
 	if (El && Track == Key && Playing == Cue && !(bStemsOn && !Stems)) { OwnTrack = Key; OwnCue = Cue; return true; }
-	StopNow();
-	Begin(Cue, Key, .05);
+	// (a cut stops what played first; a fade lets Begin cross the two decks)
+	const double Fade = FMath::IsFinite(FadeSeconds) ? FMath::Clamp(FadeSeconds, .05, 8.) : .05;
+	if (Fade <= .05) StopNow();
+	Begin(Cue, Key, Fade);
 	OwnTrack = Key; OwnCue = Cue; bOwnStemsTried = bStemsOn;
 	UE_LOG(LogTemp, Display, TEXT("S47: score: the render owns the score: %s (%s), %s"), *Key, *Cue, Stems ? TEXT("as its stems") : TEXT("as its mix"));
 	return El.IsValid();
@@ -653,7 +682,32 @@ bool FS47Score::SelfTest(TArray<FString>& Lines)
 	auto Check = [&Lines, &bOk](bool bPass, const TCHAR* What) { Lines.Add(FString::Printf(TEXT("%s score: %s"), bPass ? TEXT("PASS") : TEXT("FAIL"), What)); bOk &= bPass; };
 	const TSharedRef<FS47AudioContext> C = FS47AudioContext::Make();
 	FS47Score S(nullptr, C, C->Destination);
-	Check(S47Score::TRACKS.Num() == 40 && S47Score::CUES.Num() == 8 && !S47Score::TRACKS.Contains(TEXT("nowhere")), TEXT("40 tracks and eight cues; the town's jazz is not among them"));
+	Check(S47Score::TRACKS.Num() == 46 && S47Score::CUES.Num() == 8 && !S47Score::TRACKS.Contains(TEXT("nowhere")), TEXT("46 tracks and eight cues; the town's jazz is not among them"));
+	// INVASION-MUSIC-20261116: INVASION's pool, its six cues and the stand-ins
+	{
+		bool bShape = S47Score::INVASION.Num() == 6, bOwnFirst = true, bOnlyHere = true, bStandIn = true, bCueOf = true;
+		for (const TCHAR* Cue : { S47Score::InvBetween, S47Score::InvWavesLow, S47Score::InvWavesHigh, S47Score::InvBoss, S47Score::InvTaken, S47Score::InvMenu })
+		{
+			const TArray<FString>* Pool = S47Score::INVASION.Find(Cue);
+			if (!Pool || Pool->Num() < 2) { bShape = false; continue; }
+			const FS47ScoreTrack* Own = S47Score::TRACKS.Find((*Pool)[0]);
+			bOwnFirst &= Own && Own->bOptional && Own->File.StartsWith(TEXT("s47_inv_")) && Own->By == TEXT("SIGNAL / 47");
+			for (const auto& Other : S47Score::CUES) bOnlyHere &= !Other.Value.Contains((*Pool)[0]);
+			bCueOf &= CueOf((*Pool)[0]) == FString(S47Score::InvasionCuePrefix) + Cue;
+			int32 InGit = 0;
+			for (const FString& K : *Pool) { const FS47ScoreTrack* Tr = S47Score::TRACKS.Find(K); bStandIn &= Tr != nullptr; InGit += Tr && !Tr->bOptional; }
+			bStandIn &= InGit >= 1;
+		}
+		Check(bShape && bOwnFirst && bOnlyHere && bCueOf, TEXT("INVASION's pool: six cues (between, waves_low, waves_high, boss, taken, menu), each its own optional s47_inv_ piece first, in no place's pool, played as invasion_<cue>"));
+		Check(bStandIn, TEXT("INVASION's pool: every cue has a piece in Git to stand in when its own is not staged"));
+		FS47Score Inv(nullptr, C, C->Destination);
+		Inv.HasFile = [](const FS47ScoreTrack&) { return true; };
+		const FString All = Inv.PickInvasion(S47Score::InvBoss);
+		Inv.HasFile = [](const FS47ScoreTrack&) { return false; };
+		const FString None = Inv.PickInvasion(S47Score::InvBoss);
+		Check(All == TEXT("invModerskipet") && None == TEXT("oldOnes") && Inv.PickInvasion(TEXT("nothing")).IsEmpty() && Inv.PickInvasion(S47Score::InvMenu) == TEXT("decoherence"),
+			TEXT("INVASION's pool: its own piece when staged, the first in Git when not, nothing for an unknown cue"));
+	}
 	bool bHighwayPools = true;
 	for (const auto& Cue : S47Score::CUES)
 	{

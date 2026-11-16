@@ -17,7 +17,9 @@ struct SIGNAL47_API FS47Bodycam
 {
 	// the chest mount (metres, degrees), the wide lens and how fast the mount gives way
 	static constexpr double Drop = 0.20, Ahead = 0.08, TiltDeg = 3.0, FovWide = 1.12, FadeSecs = 0.2;
-	static constexpr float Bend = 0.14f, Fringe = 1.6f, Vignette = 0.30f;
+	// INVASION-HUD-20261116 (Tom 16 Nov: «litt mer fisheye»): the barrel lens 0.14 -> 0.19, about 5 % more bend in the corners at 16:9
+	// (film_tone.hlsl: corner scale 1 + Bend * Edge against the middle, Edge 1.04 at 16:9). MPC_Body's BodyLens.x: no material rebuild.
+	static constexpr float Bend = 0.19f, Fringe = 1.6f, Vignette = 0.30f;
 	// D45-20261115: the light bleed of a cheap tube camera at night. Strong lamps bleed a wide, warm halo (Gaussian bloom on
 	// every profile: the FFT kernel's own scene term never reaches M_WebTone, which replaces the tonemapper) and throw soft
 	// many-sided bokeh ghosts over the frame (the engine's lens flare with its DefaultBokeh). The thresholds are in the raw
@@ -61,6 +63,9 @@ struct SIGNAL47_API FS47Bodycam
 	static FLinearColor Stamp(int32 Month, int32 Day, int32 Year, double SecondsOfDay);
 	// What the shader draws from that vector: "04/28/86  11:58:07 PM" (and "SARO FIELD CAM 2" under it).
 	static FString StampText(const FLinearColor& Packed);
+	// INVASION-HUD-20261116: how much of the date and «SARO FIELD CAM 2» is burned in (BodyCam.w): all of it in play, none in INVASION
+	// (its own screen; the lens, the tape and the glow stay) and none off play.
+	static float StampAlpha(bool bPlaying, bool bInvasion) { return bPlaying && !bInvasion ? 1.f : 0.f; }
 	// MPC_Body, made by import_web.py build_picture with the new M_WebTone; null with older content.
 	static UMaterialParameterCollection* Collection();
 	static bool HasShader();
