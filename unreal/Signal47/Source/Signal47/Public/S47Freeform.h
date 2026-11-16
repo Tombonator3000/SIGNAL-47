@@ -631,6 +631,8 @@ public:
  TSharedPtr<class FS47Attention> Attention;
  // N1110 (N1110-6): the door loop at SARO, the visit's other shape (S47DoorLoop.h). Nothing saved.
  TSharedPtr<class FS47DoorLoop> DoorLoop;
+ // SARO-KNOWS-20261114: the traces that somebody above the station knows more than it says (S47SaroKnows.h). Saved "saroKnows".
+ TSharedPtr<class FS47SaroKnows> SaroKnows;
  // A fault is drawn for today and has not yet come: what a round can still catch.
  bool FaultDueLater() const;
  int32 RecordsOnDay(int32 OnDay) const;
@@ -906,6 +908,7 @@ public:
  FString FindingText(const FString& Id) const { return Findings.FindRef(Id); }
  // The day a finding was kept on (0: never), and every finding kept on or after a day: what the Ledger reads for its front page.
  int32 FindingDay(const FString& Id) const { return FindingDays.FindRef(Id); }
+ const TMap<FString,int32>& FindingDayMap() const { return FindingDays; } // SARO-KNOWS-20261114
  TArray<FString> FindingIdsFrom(int32 FromDay) const;
  // N1110 (pace, critic 3): the night's one big thing. A record is one if it is a taking on this day (taken-<day>-<clock>), the broken rule kept this
  // day, or the door loop or its chase on this day. The chase, the attention visit, the door loop and a landing the night did not plan wait when one has played.

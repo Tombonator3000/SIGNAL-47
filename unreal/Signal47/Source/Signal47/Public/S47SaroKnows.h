@@ -1,0 +1,88 @@
+#pragma once
+#include "CoreMinimal.h"
+#include "S47Json.h"
+class US47Main;
+namespace S47Ledger{struct FIssue;}
+
+// SARO-KNOWS-20261114 (Tom, 14 November: «legge inn hint om at SARO vet mye mer enn de sier, er det private firma eller regjering?»).
+// Freeform only. Eight scattered traces that somebody above the station knows more than it says, never explained and never settled:
+// a private firm or the government, the game does not say. Each comes through a system that is there already, once, and only after
+// what the player has done opens it:
+//   meridian   the telex: a paper from MERIDIAN / ROUTING 7, not Dr. Ward, the day after the first job is filed (day 2 at the earliest)
+//   contract   the post: a carbon of a services contract, a firm's name and no address, a number typed on the back (after meridian)
+//   number     the operations phone: that number, once the contract is out of the box. By night somebody answers; by day only a click
+//   wardahead  the telex: Dr. Ward's office notes a night the player has not sent yet (a landing, prints or a figure; day 4 on)
+//   redacted   the records room: April's night file in a folder of its own, blacked out, copy 2 to ROUTING 7 (after a landing)
+//   nocar      the gate: an engine idling with no lights and no plates, gone down the service road (late at night, day 5 on)
+//   payment    the post: a cashier's check from an account with a number and no name (three jobs filed, day 6 on)
+//   codeword   the Ledger: CANDLEWOOD, from the contract and the file, in the classifieds (the next Thursday paper, day 7 on)
+// Three touch the operator before (hint, never more): the file is April 1 to 13 with the operator's name blacked out, the voice on
+// the number says "you're not the one who called in April", and the check is No. 0002 with No. 0001 to this payee never presented.
+// Each, once met, is a loose thread in the notebook (a hand page, "saro-thread-<id>") that asks and concludes nothing.
+// Saved under "saroKnows" (fired and met with their days, the paper with the ad, the night Ward wrote of); a save from before has none.
+class FS47SaroKnows
+{
+public:
+ explicit FS47SaroKnows(US47Main* Main):M(Main){}
+ enum class EClue:uint8{Meridian,Contract,Number,WardAhead,Redacted,NoCar,Payment,Codeword,Count};
+ static const TCHAR* IdOf(EClue C);
+ // What the rules go by, from the running game (Gather) or a test. Hour: 0 to 24 on the world clock. Filed: paid jobs filed.
+ // LandingDay: the first day a landing was logged (0 none). UnsentDay: the first night with a landing, prints or a figure that has
+ // gone to Ward neither on a night log nor in a weekly report (0 none).
+ struct FIn{int32 Day=1,Filed=0,LandingDay=0,UnsentDay=0;double Hour=12;bool bAtSaro=false,bWardHours=false;};
+ // Fired: delivered (on the telex, in the box, the number rung, the folder opened, the car heard, the paper printed), with its day.
+ // Met: the player has it in hand (torn off, out of the box, read), with its day; then the notebook has its thread.
+ struct FState{TMap<FString,int32> Fired,Met;int32 AdIssue=0,WardNight=0;};
+ static bool Fired(const FState& S,EClue C){return S.Fired.Contains(IdOf(C));}
+ static bool Met(const FState& S,EClue C){return S.Met.Contains(IdOf(C));}
+ // Pure: whether a clue not yet fired may come now. Never before its own condition, and never twice.
+ static bool Due(EClue C,const FState& S,const FIn& In);
+ static S47J::FObj SaveState(const FState& S);
+ static FState LoadState(const S47J::FObj& O);
+ static constexpr int32 MeridianDay=2,ContractDay=3,AheadDay=4,RedactedDay=4,CarDay=5,PaymentDay=6,PaymentFiled=3,CodewordDay=7,CheckDollars=40;
+ static constexpr double CarFrom=.5,CarTo=4.;
+
+ void Begin(const S47J::FObj& Saved);
+ void Stop(){bLive=false;}
+ void Step(double Dt);
+ S47J::FObj Save() const{return SaveState(S);}
+ const FState& State() const{return S;}
+
+ // The operations phone (FS47Predecessor::UsePhone): the number is on the card once the contract is out of the box.
+ bool NumberKnown() const{return bLive&&Met(S,EClue::Contract);}
+ bool NumberCalled() const{return Fired(S,EClue::Number);}
+ void CallNumber();
+ // The records room (FS47Predecessor::OpenGap): April's night file, once there has been a landing and the contract is read.
+ bool FolderThere() const;
+ bool FolderRead() const{return Met(S,EClue::Redacted);}
+ void OpenFolder();
+ // The Ledger (FS47Mail): a paper printed (No) carries the classified when it is due; an issue's page gets it; read, it is met.
+ void LedgerPrinted(int32 No);
+ void Classified(S47Ledger::FIssue& Issue) const;
+ void LedgerOpened(int32 No);
+
+ // The papers' words (pure, for the tests). Date: "THURSDAY, MAY 1, 1986".
+ static FString MeridianText(const FString& Date);
+ static FString ContractText();
+ static FString CallText(bool bNight,bool bAgain);
+ static FString FolderText();
+ static FString AheadText(const FString& Date);
+ static FString CheckText();
+ static FString ThreadText(EClue C,bool bNight=true);
+ static const TCHAR* ThreadTitle(EClue C);
+ static const TCHAR* AdHead(){return TEXT("PERSONAL");}
+ static const TCHAR* AdBody(){return TEXT("CANDLEWOOD. All accounts closed as of the first of the month. Nothing further to Caliche. R.7");}
+ static TArray<FString> AllText();
+ static bool SelfTest(TArray<FString>& Lines);
+private:
+ US47Main* M=nullptr;
+ FState S;
+ bool bLive=false,bSynced=false,bCallNight=true;
+ double Look=0;
+ bool Gather(FIn& Out) const;
+ void Deliver(EClue C,const FIn& In);
+ void Meet(EClue C,int32 Day);
+ void Note(EClue C) const;
+ FString DateOf(int32 Day) const;
+ int32 Today() const;
+};
