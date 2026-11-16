@@ -1,4 +1,5 @@
 #include "S47FreeformTerrain.h"
+#include "S47Fab1116.h"
 #include "S47GroundEdits.h"
 #include "S47FarmWorld.h"
 #include "S47Geo.h"
@@ -352,7 +353,9 @@ namespace
 		};
 		if (FParse::Param(FCommandLine::Get(), TEXT("S47ReliefOff"))) return Fail(TEXT("-S47ReliefOff"));
 		if (!S47Relief::Ready()) return Fail(TEXT("no usable relief table"));
-		UMaterialInterface* Material = LoadObject<UMaterialInterface>(nullptr, ReliefMaterialPath, nullptr, LOAD_NoWarn | LOAD_Quiet);
+		// FAB-1116: the same graph with Tom's Megascans ground scans in its layers, when that copy and its road edge are imported.
+		UMaterialInterface* Material = S47Fab1116::GroundMaterial();
+		if (!Material) Material = LoadObject<UMaterialInterface>(nullptr, ReliefMaterialPath, nullptr, LOAD_NoWarn | LOAD_Quiet);
 		if (!Material) return Fail(TEXT("the relief material is not installed"));
 		const struct { int32 Node, Geo; const TCHAR* Path; } Wanted[] = { { ReliefRoadNode, ReliefRoadGeo, ReliefRoadPath }, { ReliefSaroNode, ReliefSaroGeo, ReliefSaroPath } };
 		TArray<FS47FreeformTerrainState::FGroundSwap> Swaps;

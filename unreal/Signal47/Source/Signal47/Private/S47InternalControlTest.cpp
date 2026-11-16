@@ -41,8 +41,19 @@ namespace
  {
   FSlateApplication& App=FSlateApplication::Get();const TSet<FKey> None,Left={EKeys::LeftMouseButton};
   App.ProcessMouseMoveEvent(FPointerEvent(0,At,At-FVector2D(1,0),None,EKeys::Invalid,0.f,App.GetModifierKeys()));
+  // RX74-DIAG-20261116: Slate sends a down to the widget holding the capture, or to nobody while a drag-drop runs, instead of
+  // hit-testing; name both before and after the down, so a failed press says who took it
+  auto Who=[&App](const TCHAR* When)
+  {
+   const TSharedPtr<FSlateUser> U=App.GetCursorUser();if(!U.IsValid())return;
+   const TSharedPtr<SWidget> C=U->GetCursorCaptor();
+   if(C.IsValid()||U->IsDragDropping()||App.GetPressedMouseButtons().Num()>1)
+    UE_LOG(LogTemp,Display,TEXT("S47 reel deck pointer %s: captor %s, drag-drop %d, buttons held %d"),When,C.IsValid()?*C->ToString():TEXT("none"),U->IsDragDropping(),App.GetPressedMouseButtons().Num());
+  };
+  Who(TEXT("before the down"));
   App.ProcessMouseButtonDownEvent(nullptr,FPointerEvent(0,At,At,Left,EKeys::LeftMouseButton,0.f,App.GetModifierKeys()));
   const TWeakPtr<SWidget> Weak=Key;const bool bDownCaptured=Key.IsValid()&&Key->HasMouseCapture();
+  if(Key.IsValid()&&!bDownCaptured)Who(TEXT("after the down (the key did not take it)"));
   FTSTicker::GetCoreTicker().AddTicker(FTickerDelegate::CreateLambda([At,Weak,bDownCaptured](float)
   {
    if(!FSlateApplication::IsInitialized())return false;

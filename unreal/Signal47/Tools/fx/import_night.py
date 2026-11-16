@@ -229,8 +229,8 @@ def make_system(name, users):
     global SYS
     path = FOLDER + '/' + name
     SYS = path + '.' + name
-    if E.does_asset_exist(path):
-        E.delete_asset(path)
+    # Never delete and remake in one run (crashed the editor 5 and 16 November). main() skips a system that exists.
+    check(name + ' does not exist before it is built', not E.does_asset_exist(path), path)
     made = tool('CreateNiagaraSystem', {'assetName': name, 'assetPath': FOLDER, 'templateSystem': None})
     check(name + ' created', made and made.get('refPath') == SYS, made)
     sysref = {'refPath': SYS}
@@ -263,7 +263,10 @@ def finish_system(path, sysref, half):
     state = tool('GetSystemCompileState', {'system': sysref})
     report.setdefault('compile', {})[path] = state
     save()
-    check(path + ' compiled without errors', isinstance(state, dict) and state.get('aggregateStatus') == 'UpToDate' and not state.get('bHasErrors') and not state.get('bIsCompiling'), state)
+    clean = ('UpToDate', 'UpToDateWithWarnings')
+    scripts = state.get('scripts', []) if isinstance(state, dict) else []
+    bad = [(x.get('emitterName'), x.get('scriptName'), x.get('lastCompileStatus')) for x in scripts if x.get('lastCompileStatus') not in clean or x.get('errorSummary')]
+    check(path + ' compiled without errors', isinstance(state, dict) and state.get('aggregateStatus') in clean and not state.get('bHasErrors') and not state.get('bIsCompiling') and scripts and not bad, bad or state)
 
 
 def renderer_set(index, want):
@@ -316,7 +319,7 @@ def make_bolt(material):
     tool('RemoveRenderer', {'rendererToRemove': ref(EM, renderer=0)})
     added = tool('AddRenderer', {'newRendererLocation': ref(EM), 'rendererClass': '/Script/Niagara.NiagaraRibbonRendererProperties'})
     step('ribbon renderer', added)
-    renderer_set(0, {'material': {'refPath': material}, 'TessellationMode': 'Disabled'})
+    renderer_set(0, {'material': {'refPath': material}, 'TessellationMode': 'Disabled', 'bCastShadows': False})
     finish_system(path, sysref, 2500)
 
 
@@ -357,8 +360,16 @@ def make_orb(material):
 def main():
     check('toolset registry available', unreal.ToolsetRegistry.is_available())
     check('niagara system toolset registered', unreal.ToolsetRegistry.is_toolset_registered(TS))
-    make_bolt(make_bolt_material())
-    make_orb(make_orb_material())
+    # A system that exists is kept with its material: rebuilding it here crashed the editor (5 and 16 November). To rebuild,
+    # delete it in a run of its own (S47_FX_DELETE=NS_S47_Bolt bash Tools/fx/import.sh delete_fx.py), then run this again.
+    for name, make, material in (('NS_S47_Bolt', make_bolt, make_bolt_material), ('NS_S47_Orb', make_orb, make_orb_material)):
+        path = FOLDER + '/' + name
+        if E.does_asset_exist(path):
+            check(path + ' kept is a Niagara system', isinstance(unreal.load_asset(path), unreal.NiagaraSystem), path)
+            step(name + ' exists and is kept with its material (delete it first to rebuild; never deleted and remade in one run)')
+            report.setdefault('kept', []).append(name)
+            continue
+        make(material())
     report['status'] = 'PASS'
     save()
 

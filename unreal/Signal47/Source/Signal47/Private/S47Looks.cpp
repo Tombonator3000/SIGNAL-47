@@ -1,5 +1,7 @@
 // story/looks.ts
 #include "S47Looks.h"
+#include "Misc/CommandLine.h"
+#include "Misc/Parse.h"
 #include "S47SaroFixes.h"
 
 #include "S47Inter.h"
@@ -177,7 +179,8 @@ void S47Looks::BindLooks(const FS47LooksDeps& D)
 	Looks(TEXT("recPhone"), TEXT("A wall phone, beige, the cord stretched out long."));
 	Looks(TEXT("vending"), TEXT("Cola, orange soda, peanut butter crackers. The light inside flickers."));
 	Looks(TEXT("officeDoor"), TEXT("A frosted glass door, OPERATIONS in black. Dark behind it."));
-	Looks(TEXT("restroomDoor"), S47SaroFixes::Before() ? TEXT("MEN and WOMEN. The fan inside runs all night.") : TEXT("MEN and WOMEN. Locked. A note taped under the plate in Dale's hand: OUT OF ORDER, PLUMBER CALLED. The fan inside runs all night."));
+	// SARO-TOILET-20261116: the restroom is finished (S47SaroToilet answers on its own leaf; this is the old door's, with -S47SaroToiletOff)
+	Looks(TEXT("restroomDoor"), S47SaroFixes::Before() || !FParse::Param(FCommandLine::Get(), TEXT("S47SaroToiletOff")) ? TEXT("RESTROOMS. The fan inside runs all night.") : TEXT("MEN and WOMEN. Locked. A note taped under the plate in Dale's hand: OUT OF ORDER, PLUMBER CALLED. The fan inside runs all night."));
 
 	// ---------- STATION 01 (Chapter3.ts) ----------
 	Looks(TEXT("s1transit"), TEXT("A brass transit on a concrete pier, its cover off. The bubble still settles."));
