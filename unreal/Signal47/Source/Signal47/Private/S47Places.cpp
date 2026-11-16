@@ -203,7 +203,11 @@ const FS47Places::FDef* FS47Places::Def(const FString& Id){return Defs().FindByP
 bool FS47Places::bHasFound(const FString& Id) const{return M&&M->Freeform&&M->Freeform->HasFinding(TEXT("place_")+Id);}
 bool FS47Places::Followed(const FBearing& B) const
 {
- return !B.bCar&&M&&M->Freeform&&M->Freeform->Director&&M->Freeform->Director->MissionFollowed(B.Target,B.Clock);
+ if(B.bCar||!M||!M->Freeform||!M->Freeform->Director)return false;
+ if(M->Freeform->Director->MissionFollowed(B.Target,B.Clock))return true;
+ // LOOP-R1-20261116: an open circle round the windmill, from a slip toward some other place there, goes with the windmill's own
+ double X=0,Z=0;
+ return B.Target!=TEXT("windmill")&&B.bRing&&Spot(TEXT("windmill"),X,Z)&&NearMill(B,FVector2D(X,Z))&&M->Freeform->Director->MissionFollowed(TEXT("windmill"),B.Clock);
 }
 bool FS47Places::Checked(const FBearing& B) const
 {
@@ -1444,6 +1448,11 @@ bool FS47Places::SelfTest(TArray<FString>& Lines)
  TSet<FString> Ids;bool bWords=true,bParts=true;
  for(const FDef& D:Defs()){Ids.Add(D.Id);bWords&=FCString::Strlen(D.Finding)>40&&FCString::Strlen(D.Finding)<320&&FCString::Strlen(D.Needle)>4&&!FString(D.Finding).Contains(TEXT("alien"));bParts&=PartsOf(D.Kind).Num()>0||(FString(D.Id)==TEXT("balloon")&&FS47Balloon::HaveModel());} // (D48: the balloon's model draws the place itself)
  Check(Ids.Num()==Defs().Num()&&Defs().Num()>=9&&Defs().Num()<=13,TEXT("eight to ten places on the land besides the motel and the old house's two, each once"));
+ { // LOOP-R1-20261116: the circles round the windmill go with its follow-up, to about 300 m; one further off stays open
+  FBearing A;A.bRing=true;A.RingX=250;A.RingZ=0;FBearing Far=A;Far.RingX=320;FBearing NoRing=A;NoRing.bRing=false;
+  Check(NearMill(A,FVector2D(0,0))&&!NearMill(Far,FVector2D(0,0))&&!NearMill(NoRing,FVector2D(0,0))&&MillFollowM>=250&&MillFollowM<=350,
+   TEXT("a slip's circle within about 300 m of the windmill is followed up with it; one further off, or with no circle, is not"));
+ }
  // PT-D74-MOTEL-20261115: the room is taken at the office's night bell, on its front wall beside the door, not at a post on the lot;
  // nothing of it stands up off the wall, and E says what it is and what it costs
  {

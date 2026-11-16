@@ -123,7 +123,7 @@ namespace S47MissionAldTest
   for(const S47FieldMap::FSlipCircle& R:Rings)
   {
    const bool bAtMill=FVector2D::Distance(FVector2D(R.X,R.Z),Mill)<R.R;
-   const bool bAtFarm=FVector2D::Distance(FVector2D(R.X,R.Z),FVector2D(98,216))<R.R&&R.Label.StartsWith(TEXT("Second fix"));
+   const bool bAtFarm=FVector2D::Distance(FVector2D(R.X,R.Z),FVector2D(98,216))<R.R&&R.Label.StartsWith(TEXT("Fix"));
    if(bAtMill&&!R.bChecked)++MillOpen;
    if(bAtMill&&R.bChecked&&R.Label.EndsWith(TEXT("followed up")))++MillDone;
    if(bAtFarm){++Farm;FarmRing=&R;}
