@@ -3,6 +3,8 @@
 #include "S47Flashlight.h"
 #include "S47FxPass.h"
 #include "S47InvasionStage.h"
+#include "S47InvasionHud.h"
+#include "SS47Widgets.h"
 #include "S47Night.h"
 #include "S47TripoNew.h"
 #include "DrawDebugHelpers.h"
@@ -342,89 +344,116 @@ namespace S47DevWavesLocal
     if(H->KillK>.01f)Ticks(H->KillK,Px(8.f+10.f*(1.f-H->KillK)),Px(13),Px(3),H->bHeadKill?Amber(H->KillK):Neon(H->KillK));
     else if(H->HitK>.01f)Ticks(H->HitK,Px(6.f+5.f*(1.f-H->HitK)),Px(8),Px(2),Paper(H->HitK));
    }
-   // ---- top: what this is, the wave, the score ----
-   Words(H->bBot?TEXT("INVASION  /  BOT AT THE TRIGGER"):TEXT("INVASION  /  GUNS 1-7  /  NOTHING IS SAVED"),Term(18,1),FVector2f(Px(28),Px(20)),0.f,Mute(.9f));
-   Words(FString::Printf(TEXT("WAVE %02d"),H->Wave),Heading(40,3),FVector2f(Mid.X,Px(10)),.5f,Paper(.96f));
-   Words(H->Phase==EPhase::Fight?FString::Printf(TEXT("HOSTILES  %02d"),H->Left):H->Phase==EPhase::Banner?FString(TEXT("STAND BY")):FString(TEXT("DOWN")),Term(26,2),FVector2f(Mid.X,Px(68)),.5f,H->Phase==EPhase::Fight?Amber(.95f):Mute(.9f));
-   Fill(Out,Layer+2,G,FVector2f(Mid.X-Px(80),Px(64)),FVector2f(Px(160),Px(1.5f)),Amber(.55f));
-   Words(TEXT("SCORE"),Term(18,1),FVector2f(Sz.X-Px(28),Px(70)),1.f,Mute(.9f));
-   Words(FString::Printf(TEXT("%06d"),H->Score),Term(38,1),FVector2f(Sz.X-Px(28),Px(86)),1.f,Paper(.96f));
-   if(H->Times>1)Words(FString::Printf(TEXT("STREAK  x%d"),H->Times),Term(24,1),FVector2f(Sz.X-Px(28),Px(132)),1.f,Amber(.95f));
-   if(H->GotK>.01f&&!H->Got.IsEmpty())Words(H->Got,Term(22,1),FVector2f(Sz.X-Px(28),Px(H->Times>1?162.f:132.f)),1.f,Phos(FMath::Min(1.f,H->GotK)));
-   // ---- where the crate is ----
+   // INVASION-HUD-20261116 (Tom 16 Nov, d77: «for mye tekst oppå hverandre»): one 1986 camcorder screen in four fixed corners and
+   // the card between, every word in the field camera's own 5x7 dot font (S47InvasionHud). The zones never touch (its self-test).
+   namespace IH=S47InvasionHud;
+   const IH::FLayout L=IH::Layout(Sz,S47Style::UiScale(),S47Style::ScreenEdge());
+   const float K=L.K;
+   const auto Line=[&](const FString& S,FVector2f At,float Dot,float Align,const FLinearColor& Col){return IH::Text(Out,Layer+3,G,S,At,Dot*K,Align,Col);};
+   // the screen's own words: the OSD's near white, amber for what runs out, phosphor for what was got, red only for danger
+   const FLinearColor White=Osd(.95f);
+   // ---- top left: the wave, its state, the score; small under them the streak, what was got, the crate ----
+   {
+    FVector2f At=L.Wave.Min;
+    Line(FString::Printf(TEXT("WAVE %02d"),H->Wave),At,L.WaveDot,0.f,White);
+    At.Y+=(7.f*L.WaveDot+8.f)*K;
+    Line(H->Phase==EPhase::Fight?FString::Printf(TEXT("HOSTILES %02d"),H->Left):H->Phase==EPhase::Banner?FString(TEXT("STAND BY")):FString(TEXT("DOWN")),At,L.StateDot,0.f,H->Phase==EPhase::Fight?Amber(.95f):Mute(.95f));
+    At.Y+=(7.f*L.StateDot+10.f)*K;
+    Line(FString::Printf(TEXT("SCORE %06d"),H->Score),At,L.StateDot,0.f,White);
+    At.Y+=(7.f*L.StateDot+8.f)*K;
+    int32 Smalls=0; // (three at most: the zone is measured for three)
+    const auto Small=[&](const FString& S,const FLinearColor& Col){if(++Smalls>3)return;Line(S.Left(L.SmallChars),At,L.SmallDot,0.f,Col);At.Y+=(7.f*L.SmallDot+6.f)*K;};
+    if(H->Times>1)Small(FString::Printf(TEXT("STREAK x%d"),H->Times),Amber(.95f));
+    if(H->GotK>.01f&&!H->Got.IsEmpty())Small(H->Got,Phos(FMath::Min(1.f,H->GotK)));
+    if(H->bCrate&&!bDead)Small(FString::Printf(TEXT("SUPPLY CRATE %d M"),FMath::RoundToInt(H->CrateM)),Phos(.95f));
+    if(H->bBot)Small(TEXT("BOT AT THE TRIGGER"),Mute(.8f));
+   }
+   // where the crate is: a small mark round the sights
    if(H->bCrate&&!bDead)
    {
-    Words(FString::Printf(TEXT("SUPPLY CRATE  %d M"),FMath::RoundToInt(H->CrateM)),Term(22,1),FVector2f(Mid.X,Px(104)),.5f,Phos(.95f));
     const float A=FMath::DegreesToRadians(H->CrateDeg);
     const FVector2f Dir(FMath::Sin(A),-FMath::Cos(A)),Side(-Dir.Y,Dir.X);
     const FVector2f Base=Mid+Dir*Px(118);
     Triangle(Out,Layer+2,G,Base+Dir*Px(16),Base-Side*Px(9),Base+Side*Px(9),Phos(.8f));
    }
+   // ---- top right: only the tape's REC dot, a second on, a second off ----
+   {
+    const bool bOn=FMath::Fmod(FPlatformTime::Seconds(),2.)<1.2;
+    const FVector2f C=(L.Rec.Min+L.Rec.Max)*.5f,R(7.f*K,7.f*K);
+    Fill(Out,Layer+2,G,C-R*1.7f,R*3.4f,Neon(bOn?.12f:.04f));
+    if(bOn)Fill(Out,Layer+3,G,C-R,R*2.f,Neon(.9f));
+   }
    // ---- bottom left: the body ----
    {
-    const FLinearColor Col=H->Health>50?Phos(.95f):H->Health>25?Amber(.95f):Neon(.95f);
-    const float X0=Px(30),Y0=Sz.Y-Px(96);
-    Words(TEXT("VITALS"),Term(18,1),FVector2f(X0,Y0-Px(4)),0.f,Mute(.9f));
-    Words(FString::Printf(TEXT("%03d"),H->Health),Term(44,1),FVector2f(X0,Y0+Px(14)),0.f,Col);
-    const float Bx=X0+Px(88),By=Y0+Px(36),Bw=Px(236),Bh=Px(13);
-    Fill(Out,Layer+2,G,FVector2f(Bx-Px(3),By-Px(3)),FVector2f(Bw+Px(6),Bh+Px(6)),Night(.7f));
+    const FLinearColor Col=H->Health>50?White:H->Health>25?Amber(.95f):Neon(.95f);
+    const FVector2f At=L.Vitals.Min;
+    Line(TEXT("VITALS"),At,L.SmallDot,0.f,Mute(.9f));
+    const float Fy=At.Y+(7.f*L.SmallDot+8.f)*K;
+    const FVector2f Fig=Line(FString::Printf(TEXT("%03d"),H->Health),FVector2f(At.X,Fy),L.VitalDot,0.f,Col);
+    const float Bx=At.X+Fig.X+20.f*K,Bw=236.f*K,Bh=7.f*L.SmallDot*K,By=Fy+7.f*L.VitalDot*K-Bh;
     for(int32 I=0;I<10;++I)
     {
      const bool bOn=H->Health>I*10;
      const float Part=bOn?FMath::Clamp((H->Health-I*10)/10.f,0.f,1.f):0.f;
-     const float W=Bw/10.f-Px(3);
-     Fill(Out,Layer+3,G,FVector2f(Bx+I*Bw/10.f,By),FVector2f(W,Bh),Rule(.55f));
-     if(bOn)Fill(Out,Layer+4,G,FVector2f(Bx+I*Bw/10.f,By),FVector2f(W*Part,Bh),Col);
+     const float W=Bw/10.f-3.f*K;
+     Fill(Out,Layer+3,G,FVector2f(Bx+I*Bw/10.f,By),FVector2f(W,Bh),Rule(.45f));
+     if(bOn)Fill(Out,Layer+4,G,FVector2f(Bx+I*Bw/10.f,By),FVector2f(W*Part,Bh*.74f),Col);
     }
    }
-   // ---- bottom right: the gun: the rounds as a magazine, the count, what is carried ----
+   // ---- bottom right: the reload, the gun's name, the rounds and the magazine ----
    {
     const bool bLow=H->Mag<=FMath::Max(1,H->Cap/4);
     const FLinearColor Col=bLow?Neon(.95f):Amber(.95f);
-    const float Xr=Sz.X-Px(30),Y0=Sz.Y-Px(104);
-    Words(H->GunLabel,Term(18,1),FVector2f(Xr,Y0-Px(4)),1.f,Mute(.9f));
+    const float Xr=L.Gun.Max.X;
+    float Y=L.Gun.Min.Y;
+    if(H->Reload>.001f)
+    {
+     Line(TEXT("RELOADING"),FVector2f(Xr,Y),L.SmallDot,1.f,Amber(.95f));
+     const float Bw=Px(140)*K/1.2f,By=Y+7.f*L.SmallDot*K+3.f*K;
+     Fill(Out,Layer+2,G,FVector2f(Xr-Bw,By),FVector2f(Bw,2.f*K),Rule(.6f));
+     Fill(Out,Layer+3,G,FVector2f(Xr-Bw,By),FVector2f(Bw*FMath::Clamp(H->Reload,0.f,1.f),2.f*K),Amber(.95f));
+    }
+    else if(H->Mag<=0&&H->Reserve<=0)Line(TEXT("NO ROUNDS - CRATE"),FVector2f(Xr,Y),L.SmallDot,1.f,Neon(.95f));
+    else if(bLow)Line(TEXT("RELOAD [R]"),FVector2f(Xr,Y),L.SmallDot,1.f,Neon(.9f));
+    Y+=(7.f*L.SmallDot+10.f)*K;
+    Line(H->GunLabel.Left(18),FVector2f(Xr,Y),L.SmallDot,1.f,Mute(.9f));
+    Y+=(7.f*L.SmallDot+10.f)*K;
     // the magazine: its rounds in two columns, emptied from the top
-    const float Mw=Px(34),Mh=Px(66),Mx=Xr-Mw,My=Y0+Px(22);
-    Fill(Out,Layer+2,G,FVector2f(Mx-Px(4),My-Px(4)),FVector2f(Mw+Px(8),Mh+Px(8)),Night(.7f));
-    Fill(Out,Layer+3,G,FVector2f(Mx-Px(4),My+Mh+Px(4)),FVector2f(Mw+Px(8),Px(3)),Rule(.9f));
+    const float Mw=34.f*K,Mh=66.f*K,Mx=Xr-Mw,My=Y+4.f*K;
+    Fill(Out,Layer+2,G,FVector2f(Mx-4.f*K,My-4.f*K),FVector2f(Mw+8.f*K,Mh+8.f*K),Night(.6f));
     const int32 Cap=FMath::Clamp(H->Cap,1,60),Rows=FMath::Max(1,(Cap+1)/2);
     for(int32 I=0;I<Cap;++I)
     {
      const int32 Row=I/2,ColI=I%2;
-     const float Py=My+Mh-(Row+1)*(Mh/Rows)+Px(.8f);
-     Fill(Out,Layer+3,G,FVector2f(Mx+ColI*(Mw/2.f)+Px(1),Py),FVector2f(Mw/2.f-Px(2),Mh/Rows-Px(1.6f)),I<H->Mag?Col:Rule(.45f));
+     const float Py=My+Mh-(Row+1)*(Mh/Rows)+.8f*K;
+     Fill(Out,Layer+3,G,FVector2f(Mx+ColI*(Mw/2.f)+K,Py),FVector2f(Mw/2.f-2.f*K,Mh/Rows-1.6f*K),I<H->Mag?Col:Rule(.45f));
     }
-    const FVector2f Big=Words(FString::Printf(TEXT("%02d"),H->Mag),Term(68,1),FVector2f(Mx-Px(86),Y0+Px(8)),1.f,Col);
-    (void)Big;
-    Words(FString::Printf(TEXT("/ %03d"),H->Reserve),Term(30,1),FVector2f(Mx-Px(78),Y0+Px(42)),0.f,H->Reserve>0?Paper(.9f):Neon(.9f));
-    if(H->Reload>.001f)
-    {
-     Words(TEXT("RELOADING"),Term(18,2),FVector2f(Mx-Px(14),Y0+Px(78)),1.f,Amber(.95f));
-     Fill(Out,Layer+2,G,FVector2f(Mx-Px(180),Y0+Px(100)),FVector2f(Px(166),Px(4)),Rule(.6f));
-     Fill(Out,Layer+3,G,FVector2f(Mx-Px(180),Y0+Px(100)),FVector2f(Px(166)*FMath::Clamp(H->Reload,0.f,1.f),Px(4)),Amber(.95f));
-    }
-    else if(H->Mag<=0&&H->Reserve<=0)Words(TEXT("NO ROUNDS  /  FETCH THE CRATE"),Term(18,1),FVector2f(Mx-Px(14),Y0+Px(78)),1.f,Neon(.95f));
-    else if(bLow)Words(TEXT("RELOAD  [R]"),Term(18,2),FVector2f(Mx-Px(14),Y0+Px(78)),1.f,Neon(.9f));
+    const FVector2f Res=IH::Measure(FString::Printf(TEXT("/ %03d"),H->Reserve),L.ReserveDot*K);
+    const float Bottom=My+Mh;
+    Line(FString::Printf(TEXT("/ %03d"),H->Reserve),FVector2f(Mx-14.f*K,Bottom-Res.Y),L.ReserveDot,1.f,H->Reserve>0?White:Neon(.9f));
+    Line(FString::Printf(TEXT("%02d"),H->Mag),FVector2f(Mx-14.f*K-Res.X-10.f*K,Bottom-7.f*L.MagDot*K),L.MagDot,1.f,Col);
    }
-   // ---- the card: the wave coming, or the round lost ----
+   // ---- the card: the wave coming, or the round lost (in its band under the top left, clear of the sights) ----
    if(H->CardK>.01f&&!H->Card.IsEmpty())
    {
-    const float K=FMath::Clamp(H->CardK,0.f,1.f),Grow=FMath::Clamp(H->CardT/.45f,0.f,1.f),Ease=1.f-(1.f-Grow)*(1.f-Grow);
-    const float Cy=Sz.Y*.27f,Half=Px(62);
+    const float CK=FMath::Clamp(H->CardK,0.f,1.f),Grow=FMath::Clamp(H->CardT/.45f,0.f,1.f),Ease=1.f-(1.f-Grow)*(1.f-Grow);
+    const float Top=L.Card.Min.Y,Hgt=L.Card.Max.Y-L.Card.Min.Y,Wide=FMath::Min(L.Card.Max.X-L.Card.Min.X,1100.f*K);
     TArray<TPair<float,FLinearColor>> Band;
-    Band.Emplace(0.f,Night(0.f));Band.Emplace(.3f,Night(.74f*K));Band.Emplace(.7f,Night(.74f*K));Band.Emplace(1.f,Night(0.f));
-    Gradient(Out,Layer+2,G,FVector2f(0,Cy-Half),FVector2f(Sz.X,Half*2),Band,true);
-    const FLinearColor Line=bDead?Neon(.9f*K):Amber(.9f*K);
-    const float Wide=Sz.X*.2f*Ease;
-    Fill(Out,Layer+3,G,FVector2f(Mid.X-Wide,Cy-Half+Px(8)),FVector2f(Wide*2,Px(2)),Line);
-    Fill(Out,Layer+3,G,FVector2f(Mid.X-Wide,Cy+Half-Px(10)),FVector2f(Wide*2,Px(2)),Line);
-    Words(H->Card,Heading(58,8),FVector2f(Mid.X+Px(40)*(1.f-Ease),Cy-Px(50)),.5f,Paper(.98f*K));
-    if(!H->CardSub.IsEmpty())Words(H->CardSub,Term(26,2),FVector2f(Mid.X-Px(40)*(1.f-Ease),Cy+Px(18)),.5f,bDead?Paper(.9f*K):Amber(.95f*K));
-    if(bDead)
+    Band.Emplace(0.f,Night(0.f));Band.Emplace(.25f,Night(.66f*CK));Band.Emplace(.75f,Night(.66f*CK));Band.Emplace(1.f,Night(0.f));
+    Gradient(Out,Layer+2,G,FVector2f(0,Top),FVector2f(Sz.X,Hgt),Band,true);
+    // the tape's dotted rules over and under it, growing out from the middle
+    const float RuleW=Wide*.8f*Ease;
+    IH::Rule(Out,Layer+3,G,FVector2f(Mid.X-RuleW*.5f,Top+2.f*K),RuleW,2.f*K,Mute(.7f*CK));
+    IH::Rule(Out,Layer+3,G,FVector2f(Mid.X-RuleW*.5f,L.Card.Max.Y-4.f*K),RuleW,2.f*K,Mute(.7f*CK));
+    float Y=Top+12.f*K;
+    Line(H->Card,FVector2f(Mid.X,Y),L.TitleDot,.5f,Osd(.98f*CK));
+    Y+=(7.f*L.TitleDot+12.f)*K;
+    for(const FString& S:IH::Pack(H->CardSub,Wide,L.CardDot*K,L.CardLines))
     {
-     Words(FString::Printf(TEXT("NEW ROUND IN %d"),FMath::Max(1,FMath::CeilToInt(H->DeadLeft))),Term(20,2),FVector2f(Mid.X,Cy+Half+Px(14)),.5f,Mute(.95f));
-     Words(TEXT("ESC  /  QUIT TO TITLE  ENDS IT"),Term(15,1),FVector2f(Mid.X,Cy+Half+Px(42)),.5f,Mute(.8f));
+     Line(S,FVector2f(Mid.X,Y),L.CardDot,.5f,bDead?Osd(.85f*CK):Amber(.95f*CK));
+     Y+=(7.f*L.CardDot+8.f)*K;
     }
+    if(bDead)Line(FString::Printf(TEXT("NEW ROUND IN %d  %c  ESC QUITS TO TITLE"),FMath::Max(1,FMath::CeilToInt(H->DeadLeft)),TCHAR(0x00B7)),FVector2f(Mid.X,L.Card.Max.Y-(12.f+7.f*L.SmallDot)*K),L.SmallDot,.5f,Mute(.95f*CK));
    }
    return Layer+5;
   }
@@ -3015,6 +3044,7 @@ bool FS47DevWaves::SelfTest(TArray<FString>& Lines)
  const auto Check=[&](bool bGood,const FString& What){Lines.Add(FString::Printf(TEXT("%s devWaves: %s"),bGood?TEXT("ok"):TEXT("FAIL"),*What));bOk&=bGood;};
  bOk&=S47AlienAI::SelfTest(Lines);
  bOk&=FS47InvasionStage::SelfTest(Lines);
+ bOk&=S47InvasionHud::SelfTest(Lines); // INVASION-HUD-20261116: the screen's zones, its font, the field camera's words hidden
  {
   // INVASION-20261116: the kinds, the guns, the arenas, the look
   bool bNordic=false,bCosmic=false,bThree=false,bEarly=true;
