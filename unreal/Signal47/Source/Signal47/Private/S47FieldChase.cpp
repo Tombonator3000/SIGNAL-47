@@ -108,6 +108,13 @@ FS47FieldChase::ECue FS47FieldChase::Spot(const FVector& At, bool bSigned)
 	return Cue;
 }
 
+bool FS47FieldChase::Know(const FVector& At)
+{
+	if (!bBegan || (Now != EPhase::Hunt && Now != EPhase::Search) || !Finite(At)) return false;
+	Now = EPhase::Hunt; Last = At; bLast = true; Unseen = 0; Notice = 0;
+	return true;
+}
+
 void FS47FieldChase::StartSearch(const FVector& At, const FVector& BodyFeet)
 {
 	Now = EPhase::Search; Centre = At; Left = Temper(Who).SearchSeconds; RingAge = 0; Notice = 0;

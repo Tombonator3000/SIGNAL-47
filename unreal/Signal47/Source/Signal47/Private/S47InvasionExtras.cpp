@@ -620,10 +620,9 @@ void FS47InvasionExtras::StepWave(S47DevWaves::FRound& Round)
  }
  // INVASION-R4 (Tom: «mørk bølge = feeder ute fra start»): a Dark wave at SARO: the feeder goes a moment after the call, so the
  // wave comes in on a dark station (the generator behind the control room is the way back to a weak light)
- if (bSaro && Now == EPhase::Banner && RadioWave == Round.Wave && DarkCutWave != Round.Wave && Round.Wait <= BannerSeconds - RadioIntoBanner - 2.6
-  && S47InvasionArenas::LightOf(A, Round.Wave) == S47InvasionArenas::ELight::Dark)
+ // LOOP-R3C-20261116: once a wave, and again in a new round (FDarkCut forgets the last round's wave at Dead to Banner)
+ if (DarkCut.Step(LastPhase, Now, bSaro, Round.Wave, RadioWave, Round.Wait, S47InvasionArenas::LightOf(A, Round.Wave) == S47InvasionArenas::ELight::Dark))
  {
-  DarkCutWave = Round.Wave;
   if (Power.bOn && M->Freeform && M->Freeform->Field)
   {
    M->Freeform->Field->InvasionCut();
@@ -765,14 +764,34 @@ void FS47InvasionExtras::GiveSaroLightsBack()
 }
 
 // The station's supply back as it stood before the round (the generator, its tank, the feeder's stage and fault), quietly.
+bool S47InvasionExtras::FDarkCut::Step(S47DevWaves::EPhase Last, S47DevWaves::EPhase Now, bool bSaro, int32 RoundWave, int32 RadioWave, double Wait, bool bDark)
+{
+ using S47DevWaves::EPhase;
+ if (Last == EPhase::Dead && Now == EPhase::Banner) Wave = 0;
+ if (!bSaro || !bDark || Now != EPhase::Banner || RadioWave != RoundWave || Wave == RoundWave || Wait > S47DevWaves::BannerSeconds - RadioIntoBanner - 2.6) return false;
+ Wave = RoundWave;
+ return true;
+}
+
+TArray<S47InvasionExtras::EGiveBack> S47InvasionExtras::GiveBackPlan(bool bTaken, bool bClosing)
+{
+ if (!bTaken || bClosing) return {};
+ return { EGiveBack::Lights, EGiveBack::Supply, EGiveBack::Fault };
+}
+
 void FS47InvasionExtras::GiveSaroBack()
 {
- if (!bSaroTaken) return;
+ const bool bTaken = bSaroTaken;
  bSaroTaken = false;
- if (IsEngineExitRequested() || !IsValid(M) || !M->Freeform) return;
- GiveSaroLightsBack();
- if (FS47FreeformWorld* Fw = M->Freeform->Field.Get()) Fw->InvasionGive(SaroWas);
- M->Freeform->SetPowerFaultQuietly(bSaroFaultWas, SaroSkyWas);
+ using S47InvasionExtras::EGiveBack;
+ const TArray<EGiveBack> Plan = S47InvasionExtras::GiveBackPlan(bTaken, IsEngineExitRequested() || !IsValid(M) || !M->Freeform);
+ for (const EGiveBack Do : Plan)
+ {
+  if (Do == EGiveBack::Lights) GiveSaroLightsBack();
+  else if (Do == EGiveBack::Supply) { if (FS47FreeformWorld* Fw = M->Freeform->Field.Get()) Fw->InvasionGive(SaroWas); }
+  else M->Freeform->SetPowerFaultQuietly(bSaroFaultWas, SaroSkyWas);
+ }
+ if (Plan.IsEmpty()) return;
  UE_LOG(LogS47InvasionExtras, Display, TEXT("S47: INVASION: SARO's supply given back as it stood (fault %s, generator %s)"), bSaroFaultWas ? TEXT("yes") : TEXT("no"), SaroWas.bGenerator ? TEXT("running") : TEXT("off"));
 }
 
@@ -1297,6 +1316,28 @@ bool FS47InvasionExtras::SelfTest(TArray<FString>& Lines)
   Check(bRange && bMasts && bLevels && Sets <= 30 && Changes <= 30 && bOut && bLit && bTubeOut && bTubeOn && bGive,
    FString::Printf(TEXT("at the SARO yard the waves' light is on SARO's own lamps: the dark one with the feeder out (%.2f inside on the generator), the flicker's tubes out and back (%d changes in 10 s), the emergency light red (%.2f), inside the room near dark (%.2f), the yard's sodium never over %.2f; given back as they were at the end, or to the feeder's %.2f while it holds them"),
     DarkGen.Inner, Changes, Red.Inner, In.Inner, SaroMostSodium, SaroBattery));
+ }
+ // LOOP-R3C-20261116: the dark wave's feeder cut in a second round too, once a wave, and SARO given back lights first
+ {
+  using S47DevWaves::EPhase;
+  const double Called = S47DevWaves::BannerSeconds - RadioIntoBanner, After = Called - 3.;
+  FDarkCut Cut; int32 Cuts = 0;
+  // round one: wave 3 dark, called, and the moment after the call; twice in a wave would be one cut
+  const bool bEarly = Cut.Step(EPhase::Fight, EPhase::Banner, true, 3, 3, Called, true);
+  Cuts += Cut.Step(EPhase::Banner, EPhase::Banner, true, 3, 3, After, true);
+  Cuts += Cut.Step(EPhase::Banner, EPhase::Banner, true, 3, 3, After - .1, true);
+  Cut.Step(EPhase::Banner, EPhase::Fight, true, 3, 3, 0, true); Cut.Step(EPhase::Fight, EPhase::Dead, true, 3, 3, 0, true);
+  // a new round after the card: up to wave 3 again, which is dark again
+  Cut.Step(EPhase::Dead, EPhase::Banner, true, 1, 0, S47DevWaves::BannerSeconds, false);
+  const bool bNotCalled = Cut.Step(EPhase::Banner, EPhase::Banner, true, 3, 2, After, true);
+  const int32 Before = Cuts;
+  Cuts += Cut.Step(EPhase::Banner, EPhase::Banner, true, 3, 3, After, true);
+  FDarkCut Elsewhere; const bool bOff = Elsewhere.Step(EPhase::Fight, EPhase::Banner, false, 3, 3, After, true) || Elsewhere.Step(EPhase::Fight, EPhase::Banner, true, 2, 2, After, false);
+  const TArray<EGiveBack> Plan = GiveBackPlan(true, false);
+  const bool bOrder = Plan.Num() == 3 && Plan[0] == EGiveBack::Lights && Plan[1] == EGiveBack::Supply && Plan[2] == EGiveBack::Fault
+   && GiveBackPlan(false, false).IsEmpty() && GiveBackPlan(true, true).IsEmpty();
+  Check(!bEarly && Before == 1 && !bNotCalled && Cuts == 2 && !bOff && bOrder,
+   FString::Printf(TEXT("a dark wave at SARO cuts the feeder once, a moment after its call, and again in a new round (%d cuts in two rounds); elsewhere or on another light, not; at the end the lights, then the supply, then the fault are given back, once"), Cuts));
  }
  // INVASION-R4 (Tom: «ALT for lyse»): no light of INVASION's own washes the night out
  {

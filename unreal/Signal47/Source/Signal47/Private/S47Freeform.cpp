@@ -4260,7 +4260,7 @@ FS47FreeformSession::FWeekCosts FS47FreeformSession::WeekCosts(int32 Week)const
  FWeekCosts X;
  if(!RulesLive()||Week<1)return X;
  const int32 First=(Week-1)*7+1,Last=Week*7;
- if(Care){X.Km=Care->WeekDriven()/1000.;X.Wear=FMath::Min(WearCap,int32(X.Km/2.)*WearPerTwoKm);}
+ if(Care){X.Km=Care->WeekDriven()/1000.;X.Wear=WearFor(X.Km);}
  if(M&&M->Night&&M->Night->Album)for(const FS47AlbumShot& P:M->Night->Album->Shots())
  {
   if(P.LabStage!=3||P.bUnavailable)continue; // developed at the wet bench: the chemicals were used

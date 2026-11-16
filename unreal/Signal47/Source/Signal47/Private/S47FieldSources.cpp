@@ -1,4 +1,5 @@
 #include "S47FieldSources.h"
+#include "S47Freeform.h" // (the self-test: the cause the game uses, FS47FreeformSession::PulseCauseRule)
 #include "Misc/CommandLine.h"
 #include "Misc/Parse.h"
 
@@ -303,26 +304,35 @@ bool FS47FieldSources::CauseSelfTest(TArray<FString>& Lines)
   Check(bSame&&Seen[1]>300&&Seen[2]>300&&Seen[3]>300&&bWords&&bCase,TEXT("the cause is drawn from the seed and the night, the same every time, each of the three often; the case's hidden cause maps both ways"));
  }
  { // LOOP-R2-BAG-20261116: the week's sack over many seeds
-  bool bRuns=true,bFirst=true,bUnknown=true,bSack=true,bCable=true;int32 Count[4]={0,0,0,0};
+  // LOOP-R3C-20261116: measured on the cause the game gives the night's pulse (FS47FreeformSession::PulseCauseFor: the drawn one
+  // under PulseCauseRule, the first pulse on night 1), not on the draw alone
+  const auto Game=[](int32 Seed,int32 Night,int32 FirstNight){return FS47FreeformSession::PulseCauseRule(DrawCause(Seed,Night),Night,Night==FirstNight);};
+  bool bRuns=true,bFirst=true,bUnknown=true,bSack=true,bCable=true,bLate=true;int32 Count[4]={0,0,0,0};
   for(int32 Seed=-200;Seed<=800;++Seed)
   {
    ECause P2=ECause::None,P1=ECause::None;bool bU=false;
+   // a first pulse later than night 1 (a slow start): still the transmitter's, the rest as drawn, no cable before night 3
+   for(int32 First=2;First<=5;++First)for(int32 Night=1;Night<=8;++Night)
+   {
+    const ECause C=Game(Seed,Night,First);
+    bLate&=(Night!=First||C==ECause::Transmitter)&&(Night<FS47FreeformSession::EquipmentFromNight?C!=ECause::Equipment:Night==First||C==DrawCause(Seed,Night));
+   }
    for(int32 Night=1;Night<=35;++Night)
    {
-    const ECause C=DrawCause(Seed,Night);++Count[int32(C)];
+    const ECause C=Game(Seed,Night,1);++Count[int32(C)];
     bRuns&=!(C==P1&&C==P2);P2=P1;P1=C;
     if(Night<=UnknownBy)bU|=C==ECause::Unknown;
     if(Night<=2)bCable&=C!=ECause::Equipment;
    }
-   bFirst&=DrawCause(Seed,1)==ECause::Transmitter;bUnknown&=bU;
+   bFirst&=Game(Seed,1,1)==ECause::Transmitter&&DrawCause(Seed,1)==ECause::Transmitter;bUnknown&=bU;
    for(int32 Wk=0;Wk<5;++Wk)
    {
     int32 T=0,E=0,U=0;
-    for(int32 I=1;I<=BagNights;++I){const ECause C=DrawCause(Seed,Wk*BagNights+I);T+=C==ECause::Transmitter;E+=C==ECause::Equipment;U+=C==ECause::Unknown;}
+    for(int32 I=1;I<=BagNights;++I){const ECause C=Game(Seed,Wk*BagNights+I,1);T+=C==ECause::Transmitter;E+=C==ECause::Equipment;U+=C==ECause::Unknown;}
     bSack&=T==3&&E==2&&U==2;
    }
   }
-  Check(bRuns&&bFirst&&bUnknown&&bSack&&bCable&&Count[0]==0,*FString::Printf(TEXT("the week's sack (1001 seeds, five weeks): three transmitters, two cables, two unknowns a week; never one cause three nights running, across weeks too; night 1 the transmitter's, no cable before night 3, the unknown by night %d (T %d, E %d, U %d)"),UnknownBy,Count[2],Count[1],Count[3]));
+  Check(bRuns&&bFirst&&bUnknown&&bSack&&bCable&&bLate&&Count[0]==0,*FString::Printf(TEXT("the week's sack as the game's pulses have it (1001 seeds, five weeks; a later first pulse too): three transmitters, two cables, two unknowns a week; never one cause three nights running, across weeks too; night 1 the transmitter's, no cable before night 3, the unknown by night %d (T %d, E %d, U %d)"),UnknownBy,Count[2],Count[1],Count[3]));
  }
  { // the flag
   Check(ParseForced(TEXT("-game -S47PulseCause=transmitter -log"))==ECause::Transmitter&&ParseForced(TEXT("-S47PulseCause=equipment"))==ECause::Equipment&&ParseForced(TEXT("-S47PulseCause=unknown"))==ECause::Unknown

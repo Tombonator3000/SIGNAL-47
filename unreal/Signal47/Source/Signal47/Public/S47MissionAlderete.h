@@ -63,6 +63,8 @@ public:
  // The Director's claim id for the barn's photograph: one for the mission, credited once.
  static const TCHAR* ClaimId(){return TEXT("mission.alderete.barn");}
  static const FS47MissionDef& Def();
+ // LOOP-R3C-20261116: the Esperanza mine's mark may show at this Alderete phase (none, or done: no mark of Alderete's own).
+ static bool EsperanzaMarks(const FString& Phase){return Phase.IsEmpty()||Phase==TEXT("done");}
  // V2 when it is in, else v1's ground floor; false: no barn, nothing.
  static bool FarmReady();
  // Where things are, road-local (y up): the vantages (0 the pasture fence, 1 the side opening), the lights of each (2: the rear

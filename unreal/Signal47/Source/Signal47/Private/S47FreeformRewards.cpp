@@ -204,7 +204,15 @@ bool FS47FreeformSession::RewardsSelfTest(TArray<FString>& Lines)
    TEXT("what was paid as the first of its kind survives a Continue; an older save has none and writes none"));
   // the truck's wear does not eat it: $1 a two kilometres, at most $15 a week, against $35 + $15 a kind + $25 for the report
   Check(FS47FreeformDirector::FigureClaim(TEXT("strange.pale.n3"))&&!FS47FreeformDirector::FigureClaim(TEXT("strange.cattle.n3"))&&!FS47FreeformDirector::FigureClaim(TEXT("dusk_orb.x")),TEXT("a flash-lit figure (not cattle, not a light) is what pays the flash's $5"));
-  Check(WearPerTwoKm==1&&WearCap<=SideCap/2&&FirstKindPay*5+AldereteReportPay+SideCap>WearCap*4,TEXT("truck wear ($1 a 2 km, $15 a week at most) is under what a field week can pay"));
+  // LOOP-R3C-20261116: the wear the week's sheet charges (WearFor, as WeekCosts has it), driven: under 2 km nothing, a step each 2 km,
+  // the cap however far; and a week driven to the cap costs less than the field allowance alone pays
+  {
+   bool bSteps=true;for(int32 K=0;K<=400;++K){const double Km=K*.5;bSteps&=WearFor(Km)==FMath::Min(WearCap,int32(Km/2.)*WearPerTwoKm)&&WearFor(Km)>=WearFor(FMath::Max(0.,Km-.5));}
+   const bool bEnds=WearFor(0)==0&&WearFor(1.99)==0&&WearFor(2)==WearPerTwoKm&&WearFor(3.9)==WearPerTwoKm&&WearFor(1e5)==WearCap&&WearFor(-3)==0&&WearFor(FMath::Sqrt(-1.))==0;
+   const int32 Long=WearFor(2.*WearCap/FMath::Max(1,WearPerTwoKm)+40);
+   Check(bSteps&&bEnds&&Long==WearCap&&Long<SideCap&&Long<FirstKindPay*2+AldereteReportPay,
+    *FString::Printf(TEXT("truck wear on the sheet: $%d a 2 km, nothing under 2 km, at most $%d a week however far, under the $%d allowance"),WearPerTwoKm,WearCap,SideCap));
+  }
   S.Stop();Back.Stop();Old.Stop();
  }
  { // 3: the allowance line, the night's tally and the morning sheet at 08:00
