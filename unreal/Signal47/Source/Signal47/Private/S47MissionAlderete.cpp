@@ -60,6 +60,7 @@ namespace S47MAld
    S47StrangeLook::FTune X=S47StrangeLook::Tune(ES47StrangeKind::Low);
    X.CoreCm=110;X.Candela=36;X.RadiusM=7;X.Scatter=.5;X.SeeM=1500;X.LightM=300;X.MaxLights=4;X.ShadowBudget=4;X.ShadowM=120;
    X.CoreGlow=.5;X.HazeGlow=.02;X.DriftM=.2;
+   X.Rays=1;X.Motes=14;X.Glint=.8; // NIAGARA-PASS-20261116: dust hanging in the cold light, a hard glint now and then; hardly a ray this close
    return X;
   }();
   return T;

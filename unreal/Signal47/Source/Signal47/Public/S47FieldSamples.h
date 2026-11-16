@@ -20,7 +20,9 @@ namespace S47Samples
  enum class EKind : int32 { Soil=0, Plant, Hair, Fluid, Blood, Count, None=-1 };
  // What left it: plain ground (an ordinary place, a local transmitter, a stranded car), the scorched ring of a landing, a carcass,
  // marked ground of a source with no cause found, the player's own blood after being taken from the field.
- enum class ETrace : int32 { Ordinary=0, Ring, Carcass, Marked, Taken, Count };
+ // STRIKE-FIELD-20261116: Strike, where lightning came down on Tafoya Flat (S47StrikeField.h): the fused sand of a fulgurite, the
+ // scorched brush round it.
+ enum class ETrace : int32 { Ordinary=0, Ring, Carcass, Marked, Taken, Strike, Count };
  inline constexpr int32 Jars=6;
  inline constexpr double ReachM=40;         // how near the source's place a sample is from its ground (road-local metres)
  inline constexpr double FreshFor=36*3600.; // how long after a source began its ground still holds what it left
