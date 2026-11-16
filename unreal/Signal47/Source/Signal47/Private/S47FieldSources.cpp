@@ -37,17 +37,21 @@ namespace S47CauseBag
  void Week(int32 Seed,int32 Wk,ECause Two,ECause One,ECause (&Out)[N])
  {
   static const ECause Sack[N]={ECause::Transmitter,ECause::Transmitter,ECause::Equipment,ECause::Unknown,ECause::Transmitter,ECause::Unknown,ECause::Equipment};
+  // LOOP-R4A-20261117 (critic, round 4: the middle weeks go flat): from week 2 one of the transmitters is an unknown instead
+  // (FS47FieldSources::SackUnknowns); Dr. Ward's Monday note of week 2 says so
   for(int32 Try=0;Try<64;++Try)
   {
    for(int32 I=0;I<N;++I)Out[I]=Sack[I];
+   if(Wk>0)Out[0]=ECause::Unknown;
    for(int32 I=N-1;I>0;--I)Swap(Out[I],Out[int32(Mix(Seed,Wk,Try,I)%uint32(I+1))]); // Fisher-Yates
    if(Good(Out,Wk,Two,One))return;
   }
   // (hardly ever reached: the first rotation of a fixed good order that fits the week before)
   static const ECause Fixed[N]={ECause::Transmitter,ECause::Unknown,ECause::Equipment,ECause::Transmitter,ECause::Unknown,ECause::Equipment,ECause::Transmitter};
+  static const ECause FixedLate[N]={ECause::Unknown,ECause::Transmitter,ECause::Equipment,ECause::Unknown,ECause::Transmitter,ECause::Equipment,ECause::Unknown};
   for(int32 R=0;R<N;++R)
   {
-   for(int32 I=0;I<N;++I)Out[I]=Fixed[(I+R)%N];
+   for(int32 I=0;I<N;++I)Out[I]=(Wk>0?FixedLate:Fixed)[(I+R)%N];
    if(Good(Out,Wk,Two,One))return;
   }
  }
@@ -329,10 +333,10 @@ bool FS47FieldSources::CauseSelfTest(TArray<FString>& Lines)
    {
     int32 T=0,E=0,U=0;
     for(int32 I=1;I<=BagNights;++I){const ECause C=Game(Seed,Wk*BagNights+I,1);T+=C==ECause::Transmitter;E+=C==ECause::Equipment;U+=C==ECause::Unknown;}
-    bSack&=T==3&&E==2&&U==2;
+    bSack&=Wk==0?T==3&&E==2&&U==2:T==2&&E==2&&U==3&&U==SackUnknowns(Wk+1); // LOOP-R4A-20261117: one more unknown from week 2
    }
   }
-  Check(bRuns&&bFirst&&bUnknown&&bSack&&bCable&&bLate&&Count[0]==0,*FString::Printf(TEXT("the week's sack as the game's pulses have it (1001 seeds, five weeks; a later first pulse too): three transmitters, two cables, two unknowns a week; never one cause three nights running, across weeks too; night 1 the transmitter's, no cable before night 3, the unknown by night %d (T %d, E %d, U %d)"),UnknownBy,Count[2],Count[1],Count[3]));
+  Check(bRuns&&bFirst&&bUnknown&&bSack&&bCable&&bLate&&Count[0]==0,*FString::Printf(TEXT("the week's sack as the game's pulses have it (1001 seeds, five weeks; a later first pulse too): three transmitters, two cables, two unknowns in week 1, from week 2 one transmitter an unknown (LOOP-R4A); never one cause three nights running, across weeks too; night 1 the transmitter's, no cable before night 3, the unknown by night %d (T %d, E %d, U %d)"),UnknownBy,Count[2],Count[1],Count[3]));
  }
  { // the flag
   Check(ParseForced(TEXT("-game -S47PulseCause=transmitter -log"))==ECause::Transmitter&&ParseForced(TEXT("-S47PulseCause=equipment"))==ECause::Equipment&&ParseForced(TEXT("-S47PulseCause=unknown"))==ECause::Unknown

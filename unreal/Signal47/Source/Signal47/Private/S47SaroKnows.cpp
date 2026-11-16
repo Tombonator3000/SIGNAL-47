@@ -90,6 +90,7 @@ S47J::FObj FS47SaroKnows::SaveState(const FState& St)
  if(St.Check>0||St.Fired.Contains(IdOf(EClue::Payment))){S47J::Set(O,TEXT("check"),St.Check);S47J::Set(O,TEXT("checkDay"),St.CheckDay);}
  if(St.CheckAd>0)S47J::Set(O,TEXT("checkAd"),St.CheckAd);
  if(St.BearingDay>0)S47J::Set(O,TEXT("bearing"),St.BearingDay); // LOOP-R2-SARO-OUT-20261116 (optional)
+ if(St.ReyesDay>0)S47J::Set(O,TEXT("reyes"),St.ReyesDay); // LOOP-R4A-20261117 (optional)
  return O;
 }
 FS47SaroKnows::FState FS47SaroKnows::LoadState(const S47J::FObj& O,bool bOldLetterPaid)
@@ -119,6 +120,7 @@ FS47SaroKnows::FState FS47SaroKnows::LoadState(const S47J::FObj& O,bool bOldLett
  St.Check=bOldCheck?1:bCheckHeld?FMath::Clamp(S47J::Int(O,TEXT("check")),0,3):0;
  St.CheckDay=bOldCheck?St.Met.FindRef(IdOf(EClue::Payment)):FMath::Clamp(S47J::Int(O,TEXT("checkDay")),0,36500);St.CheckAd=FMath::Clamp(S47J::Int(O,TEXT("checkAd")),0,1000);
  St.BearingDay=FMath::Clamp(S47J::Int(O,TEXT("bearing")),0,36500); // an older save has none: not read yet
+ St.ReyesDay=MetCount(St)>=int32(EClue::Count)?FMath::Clamp(S47J::Int(O,TEXT("reyes")),0,36500):0; // LOOP-R4A-20261117
  return St;
 }
 
@@ -158,7 +160,7 @@ void FS47SaroKnows::Step(double Dt)
  using namespace S47SaroKnowsLocal;
  if(!bLive||!M||!M->Freeform)return;
  // After a Continue: every thread met is in the notebook (a page with the same id is replaced, never doubled).
- if(!bSynced&&M->Story){bSynced=true;for(int32 I=0;I<NClue;++I)if(Met(S,EClue(I)))Note(EClue(I));}
+ if(!bSynced&&M->Story){bSynced=true;for(int32 I=0;I<NClue;++I)if(Met(S,EClue(I)))Note(EClue(I));if(MetCount(S)>0)NoteCount(Today());}
  Look-=Dt;if(Look>0)return;Look=2;
  FIn In;if(!Gather(In))return;
  auto& F=*M->Freeform;
@@ -242,7 +244,58 @@ void FS47SaroKnows::Meet(EClue C,int32 Day)
  S.Met.Add(IdOf(C),FMath::Max(1,Day));
  UE_LOG(LogS47SaroKnows,Display,TEXT("S47: saro knows: %s met on day %d, a loose thread in the notebook"),IdOf(C),Day);
  Note(C);
+ NoteCount(Day);
  if(M)M->RequestAutosave();
+}
+FString FS47SaroKnows::CountText(const FState& St)
+{
+ FString Out=TEXT("The loose threads, counted. Nobody asked me to count them.\n");
+ for(int32 I=0;I<int32(EClue::Count);++I)if(Met(St,EClue(I)))Out+=TEXT("\n- ")+FString(ThreadTitle(EClue(I))).Replace(TEXT("Loose thread: "),TEXT(""));
+ const int32 N=MetCount(St);
+ Out+=N>=int32(EClue::Count)?FString(TEXT("\n\nEight. That's all of them, or all they left out.")):FString::Printf(TEXT("\n\n%d to go, if there are eight. There were eight on the contract's schedule."),int32(EClue::Count)-N);
+ return Out;
+}
+FString FS47SaroKnows::ReyesPageText()
+{
+ return TEXT("A sheet from a shift pad, folded in four, behind April's file where copy 2 should be. Reyes's hand.\n\n")
+  TEXT("\"Eight. Meridian, the carbon, the number, the check, the car with no plates, the file, Ward knowing first, the paper. ")
+  TEXT("I wrote them down so I would stop going over them.\n\n")
+  TEXT("Whoever has this desk now: you counted too. Don't call the number twice. Keep your originals where you can see them.\"");
+}
+void FS47SaroKnows::NoteCount(int32 Day)
+{
+ if(!M||!M->Story)return;
+ FS47Doc D;D.Id=TEXT("saro-candlewood");D.Title=CountTitle(MetCount(S));D.Kind=TEXT("hand");D.Page=CountText(S);D.Transcript=D.Page;
+ M->Story->AddDoc(D);
+ if(ReyesDue(S))
+ {
+  S.ReyesDay=FMath::Max(1,Day);
+  if(M->UI)M->UI->Toast(TEXT("Something was filed behind April's night file in the records room."),6);
+  UE_LOG(LogS47SaroKnows,Display,TEXT("S47: saro knows: eight of eight, a page of Reyes's in the records room, day %d"),S.ReyesDay);
+ }
+ if(S.ReyesDay>0)
+ {
+  FS47Doc P;P.Id=TEXT("saro-reyes-page");P.Title=TEXT("A page in Reyes's hand, behind April's file");P.Kind=TEXT("hand");P.Page=ReyesPageText();P.Transcript=P.Page;
+  M->Story->AddDoc(P);
+ }
+}
+bool FS47SaroKnows::CountSelfTest(TArray<FString>& Lines)
+{
+ bool bAll=true;
+ const auto Check=[&](bool bOk,const TCHAR* What){bAll&=bOk;Lines.Add(FString(bOk?TEXT("PASS "):TEXT("FAIL "))+TEXT("LOOP-R4A: 5: ")+What);};
+ FState St;
+ for(int32 I=0;I<3;++I){St.Fired.Add(IdOf(EClue(I)),2);St.Met.Add(IdOf(EClue(I)),3);}
+ const bool bThree=MetCount(St)==3&&CountTitle(MetCount(St))==TEXT("CANDLEWOOD 3 OF 8")&&!ReyesDue(St)&&KnownBonus(St)==0&&CountText(St).Contains(TEXT("5 to go"));
+ for(int32 I=0;I<int32(EClue::Count);++I){St.Fired.Add(IdOf(EClue(I)),2);St.Met.Add(IdOf(EClue(I)),4);}
+ const bool bDue=ReyesDue(St);St.ReyesDay=9;
+ const FState Back=LoadState(S47J::Read(S47J::Write(SaveState(St))));
+ FState Old=St;Old.ReyesDay=0;const auto OldSave=SaveState(Old);
+ Check(bThree&&CountTitle(8)==TEXT("CANDLEWOOD 8 OF 8"),TEXT("the notebook sheet counts the threads met, CANDLEWOOD n OF 8"));
+ Check(bDue&&!ReyesDue(St)&&KnownBonus(St)==2&&Back.ReyesDay==9&&KnownBonus(Back)==2&&!OldSave->HasField(TEXT("reyes"))&&LoadState(OldSave).ReyesDay==0,
+  TEXT("at eight of eight a page of Reyes's turns up once, counts two known, and survives a Continue; a save without it has none"));
+ Check(S47Script::LintText(ReyesPageText()).IsEmpty()&&S47Script::LintText(CountText(St)).IsEmpty()&&!ReyesPageText().Contains(TEXT("alien"),ESearchCase::IgnoreCase)&&!ReyesPageText().Contains(TEXT("1947")),
+  TEXT("the page and the sheet hint and explain nothing (lint-clean)"));
+ return bAll;
 }
 void FS47SaroKnows::Note(EClue C) const
 {
