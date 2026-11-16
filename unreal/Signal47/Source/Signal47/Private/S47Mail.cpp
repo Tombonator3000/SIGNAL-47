@@ -1136,7 +1136,7 @@ bool FS47Mail::LiftParcel(const FString& Id)
  {
   M->UI->Close();
   const FString Note=UnreadNote();
-  M->UI->Toast((Stock.IsEmpty()?FString(TEXT("Signed for. The gear is the station's now: see OPS, SUPPLIES.")):FString(TEXT("The parcel is in your hands. GARAGE RECEIVING unpacks it into stock, or load it on the truck.")))
+  M->UI->Toast((Stock.IsEmpty()?FString(TEXT("The gear is the station's now: see OPS, SUPPLIES.")):FString(TEXT("The parcel is in your hands. GARAGE RECEIVING unpacks it into stock, or load it on the truck.")))
    +(Note.IsEmpty()?FString():TEXT(" ")+Note),Note.IsEmpty()?6:9);
  }
  M->RequestAutosave();

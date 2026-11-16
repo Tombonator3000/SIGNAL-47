@@ -131,6 +131,7 @@ private:
 	FString Place;                    // where the player is (placeName), for the objective's tag
 	float PlaceT = 0.f;
 	FString HintKey;                  // the key hints shown, to rebuild them when they change
+	FVector2D HintStillAt = FVector2D::ZeroVector; double HintStill = 0; // FEEL-TIERS-20261117: how long the player has stood still
 	TSharedPtr<class SHorizontalBox> HintRow;
 	FViewfinder Vf;
 	float FlashT = 0.f;

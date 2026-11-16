@@ -1,4 +1,5 @@
 #include "S47UI.h"
+#include "Containers/Ticker.h"
 #include "S47PlayLog.h"
 #include "S47Keys.h"
 
@@ -300,8 +301,22 @@ void US47UI::ReadLastDescription()
 	else PlayDescription(!ExamineText.IsEmpty() ? ExamineText : LastDescription());
 }
 
+void US47UI::HoldToasts(double Secs) { ToastHoldUntil = FMath::Max(ToastHoldUntil, FPlatformTime::Seconds() + FMath::Max(0., Secs)); }
+double US47UI::ToastHeldFor() const { return FMath::Max(0., ToastHoldUntil - FPlatformTime::Seconds()); }
+
 void US47UI::Toast(const FString& Text, float Secs, TFunction<double()> Clock)
 {
+	// FEEL-TIERS-20261117: behind a milestone's card a plain line waits its turn (then the queue has it as before)
+	if (const double Wait = ToastHeldFor(); Wait > 0.)
+	{
+		const TWeakObjectPtr<US47UI> Self = this;
+		FTSTicker::GetCoreTicker().AddTicker(FTickerDelegate::CreateLambda([Self, Text, Secs, Clock](float) mutable
+		{
+			if (Self.IsValid() && !IsEngineExitRequested()) Self->Toast(Text, Secs, MoveTemp(Clock));
+			return false;
+		}), float(Wait) + .02f);
+		return;
+	}
 	S47PlayLog::Note(US47Main::Get(this), TEXT("TOAST"), Text); // PLAYLOG-20261115
 	if (SS47Hud* H = Hud ? Hud->HudWidget() : nullptr) H->Toast(Text, Secs, MoveTemp(Clock));
 }

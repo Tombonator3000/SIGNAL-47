@@ -193,6 +193,10 @@ public:
 	// (S47LocationCards has what and when; SS47Hud draws and ticks it). False when there is no HUD to show it or one is still up.
 	bool LocationCard(const FString& Line1, const FString& Line2, const FString& Line3 = FString());
 	void ClearToasts();
+	// FEEL-TIERS-20261117: plain toasts (not alerts or thoughts) given in the next Secs wait until then (a milestone's card stands alone)
+	void HoldToasts(double Secs);
+	double ToastHeldFor() const;
+	double ToastHoldUntil = 0; // (HoldToasts), FPlatformTime
 	FString LastDescription() const;                 // the last toast that was not a caption (V)
 	void Objective(const FString& Text);             // empty hides it
 	void Examine(const FString& Text);               // a closer look; empty hides it
