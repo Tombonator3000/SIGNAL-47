@@ -71,6 +71,10 @@ public:
 	// Below 1 while the score stays audible under something the player is listening to.
 	double MusicDuck() const;
 	void SetDuck(double Level);
+	// D76-RECEIVER (Tom, d76): at the receiver PC the music is lowered a good deal, not cut: -12 dB, score and texture alike,
+	// faint under the search sound and the signal, which stay well over it.
+	static constexpr double ReceiverDuckDb = -12.;
+	static double ReceiverDuck() { return FMath::Pow(10., ReceiverDuckDb / 20.); }
 	// D45-20261110 (Tom, d45: the town's saxophone went on under the horror bed at the feed store). How far the score stands back, 0 to
 	// 1, for the bought ground (Dread, FS47FieldRadio::DreadNow) and, in Freeform, for something the set hears coming (Heard). A
 	// place's own piece (town, dawn, the motel, the drive) goes all but under, to about a twentieth; the adaptive cues keep a third.

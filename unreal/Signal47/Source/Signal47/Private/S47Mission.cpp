@@ -102,6 +102,23 @@ namespace S47Mission
   if(!Sc||!Sc->bDramatic||F.bDriving)return false;
   return Sc->Anchor.IsEmpty()||!F.Near||F.Near(Sc->Anchor,LeaveOf(*Sc));
  }
+ TArray<FString> HeldPlaces(const FS47MissionDef& Def,const FS47MissionState& S,int32 Night)
+ {
+  TArray<FString> Out;
+  const bool bOpen=!S.Phase.IsEmpty()&&S.Phase!=Def.LastPhase;
+  for(const FS47MissionPlace& P:Def.Places)
+  {
+   bool bHeld=bOpen;
+   for(const FString& By:P.FollowedBy)
+   {
+    if(bHeld)break;
+    const int32* Seen=S.Seen.Find(By);const FS47MissionEvidence* E=S.Find(By);
+    bHeld=(Seen&&*Seen==Night)||(E&&E->Night==Night);
+   }
+   if(bHeld)Out.AddUnique(P.Id);
+  }
+  return Out;
+ }
  ES47MissionStep Step(const FS47MissionDef& Def,FS47MissionState& S,const FS47MissionFacts& F,double Dt,FString& OutScene)
  {
   OutScene.Empty();
@@ -171,6 +188,15 @@ namespace S47Mission
   FS47MissionState Older;Older.Load(S47J::Read(TEXT("{\"v\":1,\"phase\":\"nowhere\",\"seen\":{\"ghost\":1,\"cue\":1}}")),D);
   Check(Older.Phase.IsEmpty()&&!Older.Has(TEXT("ghost"))&&Older.Has(TEXT("cue")),TEXT("an unknown phase or scene in a save is dropped, never invented"));
   FS47MissionState Back2;Back2.Load(S47J::Read(S47J::Write(St.Save())),D);Check(!Back2.Credit(TEXT("alderete.barn")),TEXT("a credit survives the save"));
+  // MISSION-PLACES-20261116: its places are held while it is open, and the rest of the night of their follow-up once it is over.
+  {
+   FS47MissionDef P=D;P.LastPhase=TEXT("c");P.Places={{TEXT("mill"),{TEXT("note")}},{TEXT("yard"),{TEXT("big")}}};
+   FS47MissionState Q;Check(HeldPlaces(P,Q,1).IsEmpty(),TEXT("places: none held before it opens"));
+   Q.Phase=TEXT("a");Check(HeldPlaces(P,Q,1).Num()==2,TEXT("places: all held while it is open"));
+   Q.Phase=TEXT("c");Q.Note(E);Q.Seen.Add(TEXT("big"),2);
+   const TArray<FString> N1=HeldPlaces(P,Q,1),N2=HeldPlaces(P,Q,2),N3=HeldPlaces(P,Q,3);
+   Check(N1==TArray<FString>{TEXT("mill")}&&N2==TArray<FString>{TEXT("yard")}&&N3.IsEmpty(),TEXT("places: once over, only where it was followed up that night"));
+  }
   return bAll;
  }
 }

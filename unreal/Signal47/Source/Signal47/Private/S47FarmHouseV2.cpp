@@ -1,4 +1,5 @@
 #include "S47FarmHouseV2.h"
+#include "S47FarmBuildings.h"
 #include "S47RoadTerrain.h"
 #include "HAL/IConsoleManager.h"
 #include "Misc/CommandLine.h"
@@ -33,6 +34,46 @@ namespace
   {TEXT("D08"),TEXT("d08"),2,true,5.80,2.80,3.85,true,false},
   {TEXT("D09"),TEXT("d09"),2,true,5.80,8.25,9.40,true,false}};
  const FDoorP& Door(const TCHAR* Plan){for(const FDoorP& P:Doors)if(FCString::Strcmp(P.Plan,Plan)==0)return P;return Doors[0];}
+
+ // FARM-V2-WINDOWS-20261116: plan.py WINDOWS. Wall: south (front, y 0), north (y 9), west (x 0), east (x 12); A..B along it (x or y),
+ // Sill..Head in h over the floor of plan 01. Not real: a blind window, its shut blind on a solid wall.
+ struct FWinP { const TCHAR* Plan; const TCHAR* Spot; int32 Storey; const TCHAR* Wall; double A,B,Sill,Head; bool bReal; };
+ const FWinP Wins[]={
+  {TEXT("V01"),TEXT("WindowLiving"),1,TEXT("south"),1.90,2.80,.75,1.95,true},
+  {TEXT("V02"),TEXT("WindowDining"),1,TEXT("south"),9.04,9.94,.80,2.00,true},
+  {TEXT("V03"),TEXT("WindowLivingWest"),1,TEXT("west"),1.53,2.43,.75,1.95,true},
+  {TEXT("V04"),TEXT("WindowStairLow"),1,TEXT("west"),5.38,6.28,.85,2.00,false},
+  {TEXT("V05"),TEXT("WindowBath"),1,TEXT("north"),.80,1.70,1.10,1.80,true},
+  {TEXT("V06"),TEXT("WindowKitchen"),1,TEXT("north"),9.35,10.25,1.05,1.85,true},
+  {TEXT("V07"),TEXT("WindowUpBarn"),2,TEXT("south"),2.15,3.05,3.65,4.85,true},
+  {TEXT("V08"),TEXT("WindowUpMid"),2,TEXT("south"),5.58,6.48,3.65,4.85,false},
+  {TEXT("V09"),TEXT("WindowUpYard"),2,TEXT("south"),9.18,10.08,3.65,4.85,true},
+  {TEXT("V10"),TEXT("WindowUpEast"),2,TEXT("east"),2.06,2.96,3.62,4.72,true},
+  {TEXT("V11"),TEXT("WindowUpWest"),2,TEXT("west"),1.62,2.52,3.65,4.85,true},
+  {TEXT("V12"),TEXT("WindowStair"),2,TEXT("west"),5.23,6.13,3.45,4.55,true},
+  {TEXT("V13"),TEXT("WindowLanding"),2,TEXT("north"),.82,1.72,3.30,4.30,true},
+  {TEXT("V14"),TEXT("WindowUpBack"),2,TEXT("north"),5.25,6.15,3.40,4.45,true},
+  {TEXT("V15"),TEXT("WindowUpHall"),2,TEXT("north"),9.35,10.25,3.40,4.45,true}};
+ constexpr double GlassDepth=.108; // the glass, in from the wall's outer face (prepare.py windows())
+ // The wall a window is in: along x or y, its outer face's coordinate and the sign into the house.
+ struct FSide { bool bAlongX; double Face,Inward; };
+ FSide Side(const FWinP& Wn)
+ {
+  const FString S=Wn.Wall;
+  if(S==TEXT("south"))return {true,0,1};
+  if(S==TEXT("north"))return {true,D,-1};
+  if(S==TEXT("west"))return {false,0,1};
+  return {false,W,-1};
+ }
+ // A plan point (u along the wall, d in from its outer face, h) as plan (x, y, h).
+ FVector WinPlan(const FWinP& Wn,double U,double Dp,double H)
+ {
+  const FSide S=Side(Wn);const double N=S.Face+S.Inward*Dp;
+  return S.bAlongX?FVector(U,N,H):FVector(N,U,H);
+ }
+ const FWinP* Win(const FString& SpotOrPlan){for(const FWinP& Wn:Wins)if(SpotOrPlan==Wn.Spot||SpotOrPlan==Wn.Plan)return &Wn;return nullptr;}
+ // The barn's main door, in the middle of its south gable (S47FarmBuildings: barn.py DOOR, local x 1.8), 1.2 m over its floor; road.
+ FVector BarnDoorRoad(){return S47FarmBuildings::BarnPoint(1.8,-5.5)+FVector(0,1.2,0);}
 
  struct FWallP { const TCHAR* Name; int32 Storey; bool bAlongX; double At,Lo,Hi,Thick; TArray<FVector2D> Gaps; };
  const TArray<FWallP>& Walls()
@@ -130,6 +171,52 @@ namespace
  }
 }
 
+// FARM-V2-WINDOWS-20261116: the windows in the plan, for the spots and the self-test (check_plan.py does the same).
+namespace
+{
+ double Floor(int32 Storey){return Storey==1?0:Floor2;}
+ int32 NormalAxis(const FWinP& Wn){return Side(Wn).bAlongX?1:0;}
+ // The eye inside: .6 m in from the inner face, 1.6 m over the floor; with a target (plan x, y, h) on the line from it through the middle.
+ FVector EyePlan(const FWinP& Wn,const FVector* Target)
+ {
+  const double Um=(Wn.A+Wn.B)/2,Hm=(Wn.Sill+Wn.Head)/2,Depth=Outer+.6;
+  if(!Target)return WinPlan(Wn,Um,Depth,Floor(Wn.Storey)+1.6);
+  const FVector C=WinPlan(Wn,Um,Outer/2,Hm),Dir=C-*Target;const int32 K=NormalAxis(Wn);const FSide S=Side(Wn);
+  return C+Dir*((S.Face+S.Inward*Depth-C[K])/Dir[K]);
+ }
+ FVector PlanToRoad(const FVector& P){return S47FarmHouseV2::Point(P.X,P.Y,P.Z);}
+ FVector RoadToPlan(const FVector& R){return FVector(OriginX-R.X,R.Z-OriginZ,R.Y-S47FarmHouse::PadY());}
+ FVector SweepPlan(double K)
+ {
+  const FWinP& Wn=*Win(TEXT("WindowKitchen"));
+  return WinPlan(Wn,(Wn.A+Wn.B)/2+2.8-5.6*FMath::Clamp(K,0.,1.),-1.6,(Wn.Sill+Wn.Head)/2);
+ }
+ // A line of sight from an eye in the window's room (plan) to a point outside: through the glass (inside the frame) at both faces of
+ // the wall, past no other wall of the storey, between its floor and ceiling, and over the veranda's roof (2.95) in front of the house.
+ bool SightPlan(const FWinP& Wn,const FVector& E,const FVector& T,FString& Why)
+ {
+  const FSide S=Side(Wn);const int32 K=NormalAxis(Wn);const double F=Floor(Wn.Storey),Ceil=Wn.Storey==1?Floor2-.25:5.25;
+  const int32 N=FMath::CeilToInt(FVector::Dist(E,T)/.02);
+  bool bThrough=false;
+  for(int32 I=0;I<=N;++I)
+  {
+   const FVector P=FMath::Lerp(E,T,double(I)/N);const double Dp=(P[K]-S.Face)*S.Inward,U=P[1-K];
+   if(Dp>=0&&Dp<=Outer)
+   {
+    if(U<Wn.A+.06||U>Wn.B-.06||P.Z<Wn.Sill+.07||P.Z>Wn.Head-.06){Why=FString::Printf(TEXT("the wall at %.2f %.2f h %.2f"),P.X,P.Y,P.Z);return false;}
+    bThrough=true;
+   }
+   else if(Dp>Outer&&P.X>0&&P.X<W&&P.Y>0&&P.Y<D)
+   {
+    if(P.Z<F||P.Z>Ceil||PlanBlocked(P.X,P.Y,F,0)){Why=FString::Printf(TEXT("held inside at %.2f %.2f h %.2f"),P.X,P.Y,P.Z);return false;}
+   }
+   else if(Dp<0&&Veranda.In(P.X,P.Y)&&P.Z<2.95&&P.Z>-.5){Why=FString::Printf(TEXT("the veranda's roof at %.2f %.2f h %.2f"),P.X,P.Y,P.Z);return false;}
+  }
+  if(!bThrough)Why=TEXT("not through the window");
+  return bThrough;
+ }
+}
+
 static TAutoConsoleVariable<int32> CVarFarmV2(TEXT("s47.FarmV2"),0,
  TEXT("Alderete Farm V2 (ALDERETE-V2-20261115): 1 puts it in when its meshes are imported. Read once, when the farm is first built: set it on the command line or in [ConsoleVariables] of Engine.ini. 0 (default): v1."));
 
@@ -141,7 +228,8 @@ namespace S47FarmHouseV2
  {
   static const TArray<const TCHAR*> Data={TEXT("/Game/Licensed/Tripo20261115/Alderete/SM_Alderete_Structure.SM_Alderete_Structure"),
    TEXT("/Game/Licensed/Tripo20261115/Alderete/SM_Alderete_Stairs.SM_Alderete_Stairs"),TEXT("/Game/Licensed/Tripo20261115/Alderete/SM_Alderete_Walk.SM_Alderete_Walk"),
-   TEXT("/Game/Licensed/Tripo20261115/Alderete/SM_Alderete_DoorFrames.SM_Alderete_DoorFrames")};
+   TEXT("/Game/Licensed/Tripo20261115/Alderete/SM_Alderete_DoorFrames.SM_Alderete_DoorFrames"),
+   TEXT("/Game/Licensed/Tripo20261115/Alderete/SM_Alderete_Windows.SM_Alderete_Windows")}; // FARM-V2-WINDOWS-20261116
   return Data;
  }
  const TCHAR* LeafMesh(){return TEXT("/Game/Licensed/Tripo20261115/Alderete/SM_Alderete_DoorLeaf.SM_Alderete_DoorLeaf");}
@@ -215,6 +303,35 @@ namespace S47FarmHouseV2
 
  bool IsOuter(const FString& Name){for(const FDoorP& P:Doors)if(P.bOuter&&Name==P.Id)return true;return false;}
 
+ const TArray<FString>& WindowNames()
+ {
+  static const TArray<FString> Data=[]{TArray<FString> Out;for(const FWinP& Wn:Wins)Out.Add(Wn.Spot);return Out;}();
+  return Data;
+ }
+
+ bool WindowSpot(const FString& Name,FWindowSpot& Out)
+ {
+  const FWinP* Wn=Win(Name);
+  if(!Wn)return false;
+  const FSide S=Side(*Wn);
+  const double Um=(Wn->A+Wn->B)/2,Hm=(Wn->Sill+Wn->Head)/2;
+  // Plan directions to road: plan +x is road -X, plan +y road +Z, h road +Y.
+  const FVector OutPlan=S.bAlongX?FVector(0,-S.Inward,0):FVector(-S.Inward,0,0),AlongPlan=S.bAlongX?FVector(1,0,0):FVector(0,1,0);
+  const auto Dir=[](const FVector& P){return FVector(-P.X,P.Z,P.Y);};
+  FVector Barn;const FVector* Target=nullptr;
+  if(FCString::Strcmp(Wn->Spot,TEXT("WindowUpBarn"))==0){Barn=RoadToPlan(BarnDoorRoad());Target=&Barn;}
+  Out.Name=Wn->Spot;Out.Plan=Wn->Plan;Out.Storey=Wn->Storey;Out.bReal=Wn->bReal;
+  Out.Glass=PlanToRoad(WinPlan(*Wn,Um,Wn->bReal?GlassDepth:-.03,Hm));
+  Out.Outward=Dir(OutPlan);Out.Along=Dir(AlongPlan);
+  Out.Inside=PlanToRoad(EyePlan(*Wn,Target));
+  Out.Outside=PlanToRoad(WinPlan(*Wn,Um,-1.5,Hm));
+  Out.Width=Wn->B-Wn->A;Out.Height=Wn->Head-Wn->Sill;
+  return true;
+ }
+
+ FVector KitchenSweep(double K){return PlanToRoad(SweepPlan(K));}
+ FVector KitchenSweepOver(){const FWinP& Wn=*Win(TEXT("WindowKitchen"));return PlanToRoad(WinPlan(Wn,(Wn.A+Wn.B)/2-1.5,-1.6,7.75));}
+
  bool SelfTest(TArray<FString>& Lines)
  {
   bool bAll=true;
@@ -282,6 +399,46 @@ namespace S47FarmHouseV2
   Line(bBeds,*FString::Printf(TEXT("Alderete V2: each bedroom opens to the upstairs hall by its own door (D08, D09)%s"),*(bBeds?FString():TEXT(": ")+Why)));
   Line(DoorPlans().Num()==9&&IsOuter(TEXT("d03"))&&IsOuter(TEXT("d07"))&&IsOuter(TEXT("south0"))&&!IsOuter(TEXT("d04"))&&DoorPlans()[0].Name==TEXT("south0")&&DoorPlans()[0].From.Equals(S47FarmHouse::Point(5.5,8.85),1e-6),
    TEXT("Alderete V2: nine doors, D01 and D02 v1's own (south0, north0) at the same hinge, D03 and D07 new doors to the outside"));
+  // FARM-V2-WINDOWS-20261116: the windows. Thirteen real (five down, eight up) and two blind; each in its own outer wall between the
+  // storey's floor and ceiling, clear of every door in that wall and of the inner walls meeting it, and the walker held at it (glass).
+  {
+   int32 Real[3]={0,0,0},Blind=0;bool bPlace=true;FString Bad;
+   for(const FWinP& Wn:Wins)
+   {
+    const FSide S=Side(Wn);const double F=Floor(Wn.Storey),Ceil=Wn.Storey==1?Floor2-.25:5.25;
+    Wn.bReal?++Real[Wn.Storey]:++Blind;
+    bool bOk=Wn.Sill>F+.3&&Wn.Head<Ceil-.05&&Wn.A>=Outer&&Wn.B<=(S.bAlongX?W:D)-Outer&&Wn.B-Wn.A>=.85&&Wn.Head-Wn.Sill>=.65;
+    for(const FDoorP& P:Doors)if(P.Storey==Wn.Storey&&P.bAlongX==S.bAlongX&&FMath::Abs(P.At-(S.Face+S.Inward*Outer/2))<.01&&P.A<Wn.B+.15&&P.B>Wn.A-.15)bOk=false;
+    // An inner wall that runs into this outer wall must not end in the opening (it would stand in the glass).
+    for(const FWallP& Wl:Walls())if(Wn.bReal&&Wl.Storey==Wn.Storey&&Wl.bAlongX!=S.bAlongX&&Wl.Thick<Outer&&(S.Inward>0?Wl.Lo<=Outer+.01:Wl.Hi>=S.Face-Outer-.01)
+     &&Wl.At+Wl.Thick/2>Wn.A&&Wl.At-Wl.Thick/2<Wn.B)bOk=false;
+    const FVector Mid=WinPlan(Wn,(Wn.A+Wn.B)/2,Outer/2,F);
+    bOk&=PlanBlocked(Mid.X,Mid.Y,F,.27);
+    if(!bOk){bPlace=false;Bad+=FString(TEXT(" "))+Wn.Plan;}
+   }
+   Line(bPlace&&Real[1]==5&&Real[2]==8&&Blind==2,*FString::Printf(TEXT("Alderete V2: %d windows down and %d up are real, %d blind, each in its outer wall clear of doors and inner walls, the walker held at the glass%s"),Real[1],Real[2],Blind,*Bad));
+   bool bNames=WindowNames().Num()==UE_ARRAY_COUNT(Wins);FWindowSpot Sp;
+   for(const TCHAR* Name:{TEXT("WindowUpBarn"),TEXT("WindowUpYard"),TEXT("WindowKitchen"),TEXT("WindowUpEast"),TEXT("WindowStair")})bNames&=WindowSpot(Name,Sp)&&Sp.bReal;
+   bNames&=WindowSpot(TEXT("WindowUpYard"),Sp)&&Sp.Storey==2&&Sp.Outward.Equals(FVector(0,0,-1),1e-9)&&FVector::Dist(Sp.Inside,Sp.Outside)>2;
+   Line(bNames,TEXT("Alderete V2: the window spots other scenes use are there (WindowUpBarn, WindowUpYard, WindowKitchen, WindowUpEast, WindowStair)"));
+   // Upstairs toward the barn: from bedroom 1 out through WindowUpBarn to the barn's main door, over the veranda's roof.
+   FString WhyW;const FWinP& UpW=*Win(TEXT("WindowUpBarn"));const FVector Barn=RoadToPlan(BarnDoorRoad());
+   const bool bBarn=SightPlan(UpW,EyePlan(UpW,&Barn),Barn,WhyW);
+   Line(bBarn,*FString::Printf(TEXT("Alderete V2: from bedroom 1 the barn's door is in sight through WindowUpBarn (plan %.1f %.1f)%s"),Barn.X,Barn.Y,*(bBarn?FString():TEXT(": ")+WhyW)));
+   // Over the yard: WindowUpYard's eye sees the yard 16 m out in front (road 98, 200; nearer, the veranda's roof is in the way).
+   WhyW.Reset();const FWinP& Yd=*Win(TEXT("WindowUpYard"));const FVector Yard(OriginX-98,200-OriginZ,0);
+   const bool bYard=SightPlan(Yd,EyePlan(Yd,&Yard),Yard,WhyW);
+   Line(bYard,*FString::Printf(TEXT("Alderete V2: from bedroom 2 the yard is in sight through WindowUpYard%s"),*(bYard?FString():TEXT(": ")+WhyW)));
+   // The mission's light: past the kitchen window outside, seen from the bench with the time note through the glass for part of it.
+   const FWinP& Kn=*Win(TEXT("WindowKitchen"));const FVector Reader(9.6,7.85,1.6);int32 Seen=0;bool bOver=false;
+   for(int32 I=0;I<=40;++I)
+   {
+    const FVector P=SweepPlan(I/40.);FString W2;Seen+=SightPlan(Kn,Reader,P,W2);
+    bOver|=P.X>Kn.A&&P.X<Kn.B&&P.Z>Kn.Sill&&P.Z<Kn.Head;
+   }
+   const FVector Over=RoadToPlan(KitchenSweepOver());
+   Line(Seen>=6&&bOver&&Over.Z>6.55+1,*FString::Printf(TEXT("Alderete V2: the window light sweeps past WindowKitchen outside, seen through it from the time note %d of 41 steps, then over the roof"),Seen));
+  }
   return bAll;
  }
 }
