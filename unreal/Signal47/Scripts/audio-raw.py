@@ -148,7 +148,9 @@ if not args.recordings_only:
     for d in (RAW, LICRAW):
         for name in os.listdir(d) if os.path.isdir(d) else []:
             path = os.path.join(d, name)
-            if d == RAW and name in ('tv', 'night', 'media', 'cb'):
+            # (Raw/sound_design is Scripts/sound-workshop.py's staged bank and the cattle (BigSoundBank CC0): not rebuilt here, so it
+            # stays. 15 Nov 2026 a full import removed it and the cows fell back to silence; restored from the d74 package.)
+            if d == RAW and name in ('tv', 'night', 'media', 'cb', 'sound_design'):
                 continue
             if os.path.isdir(path) and not os.path.islink(path):
                 shutil.rmtree(path)
