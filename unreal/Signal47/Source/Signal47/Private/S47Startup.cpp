@@ -11,6 +11,7 @@
 #include "Engine/GameViewportClient.h"
 #include "Engine/World.h"
 #include "Framework/Application/SlateApplication.h"
+#include "Framework/Application/SlateUser.h"
 #include "GameFramework/PlayerController.h"
 #include "GameFramework/GameUserSettings.h"
 #include "HAL/FileManager.h"
@@ -113,6 +114,7 @@ namespace
 		GS->SetScreenResolution(Requested);
 		// Resolution only: no ApplySettings/scalability reset, frame cap or V-sync mutation.
 		GS->ApplyResolutionSettings(false);
+		S47Startup::LogPointerState(TEXT("after the windowed resize"));
 	}
 
 	void WriteTrace(const FString& Line)
@@ -296,6 +298,7 @@ void S47Startup::Initialize()
 	}
 #endif
 	PreserveWindowedStartupSize();
+	AllowPointerCaptureWhileInactive();
 	// MoviePlayer keeps the same terminal visible during synchronous world construction. The
 	// viewport copy then covers the rendered warmup, so no unfinished world frame is exposed.
 	GPreLoadMap = FCoreUObjectDelegates::PreLoadMap.AddLambda([](const FString&)
@@ -323,6 +326,7 @@ void S47Startup::Begin(UWorld* World)
 	if (GStartup.Screen.IsValid() && GEngine && GEngine->GameViewport) GEngine->GameViewport->RemoveViewportWidgetContent(GStartup.Screen.ToSharedRef());
 	GStartup = FStartupState();
 	GStartup.World = World;
+	AllowPointerCaptureWhileInactive();
 	GStartup.BeginAt = GStartup.LastFrameAt = FPlatformTime::Seconds();
 	GStartup.bStarted = true;
 	GStartup.bBypass = FParse::Param(FCommandLine::Get(), TEXT("S47NoStartup")) || !FApp::CanEverRender();
@@ -474,4 +478,38 @@ void S47Startup::Tick()
 bool S47Startup::Blocking() { return GStartup.bStarted && !GStartup.bBypass && (!GStartup.bReady || GFrameCounter == GStartup.ReadyFrame); }
 bool S47Startup::Ready() { return !GStartup.bStarted || GStartup.bReady; }
 double S47Startup::Elapsed() { return GStartup.bStarted ? FPlatformTime::Seconds() - GStartup.BeginAt : 0; }
+void S47Startup::AllowPointerCaptureWhileInactive()
+{
+	if (GIsEditor || !FSlateApplication::IsInitialized()) return;
+	FSlateApplication& App = FSlateApplication::Get();
+	if (App.GetHandleDeviceInputWhenApplicationNotActive()) return;
+	// The only other effect (SlateApplication.cpp, synthetic moves) is that Slate keeps its hover current from the
+	// OS cursor while inactive; SDL delivers real buttons and keys to the focused/hovered window only.
+	App.SetHandleDeviceInputWhenApplicationNotActive(true);
+	UE_LOG(LogS47Startup, Display, TEXT("S47: pointer capture allowed while the application is inactive (windowed clicks); active now %d"), int32(App.IsActive()));
+}
+
+void S47Startup::LogPointerState(const TCHAR* Where)
+{
+	if (!FSlateApplication::IsInitialized()) return;
+	FSlateApplication& App = FSlateApplication::Get();
+	const TSharedPtr<SWindow> Window = GEngine && GEngine->GameViewport ? GEngine->GameViewport->GetWindow() : nullptr;
+	FString Win = TEXT("no game window");
+	if (Window.IsValid())
+	{
+		const FVector2D Pos = Window->GetPositionInScreen(), Size = Window->GetSizeInScreen(), Client = Window->GetClientSizeInScreen();
+		Win = FString::Printf(TEXT("window at %.0f,%.0f size %.0fx%.0f client %.0fx%.0f mode %d dpi %.3f"),
+			Pos.X, Pos.Y, Size.X, Size.Y, Client.X, Client.Y, int32(Window->GetWindowMode()), Window->GetDPIScaleFactor());
+	}
+	FString Capture = TEXT("no viewport");
+	if (GEngine && GEngine->GameViewport)
+		Capture = FString::Printf(TEXT("viewport capture %d lock %d"), int32(GEngine->GameViewport->GetMouseCaptureMode()), int32(GEngine->GameViewport->GetMouseLockMode()));
+	const TSharedPtr<FSlateUser> User = App.GetCursorUser();
+	const TSharedPtr<SWidget> Captor = User.IsValid() ? User->GetCursorCaptor() : nullptr;
+	const FVector2D Cursor = App.GetCursorPos();
+	UE_LOG(LogS47Startup, Display, TEXT("S47 pointer state (%s): %s, app scale %.3f, active %d, capture when inactive %d, %s, captor %s, cursor %.1f,%.1f, buttons held %d"),
+		Where, *Win, App.GetApplicationScale(), int32(App.IsActive()), int32(App.GetHandleDeviceInputWhenApplicationNotActive()), *Capture,
+		Captor.IsValid() ? *Captor->GetTypeAsString() : TEXT("none"), Cursor.X, Cursor.Y, App.GetPressedMouseButtons().Num());
+}
+
 double S47Startup::SecondsSinceReady() { return GStartup.bReady ? FPlatformTime::Seconds() - GStartup.ReadyAt : 0; }

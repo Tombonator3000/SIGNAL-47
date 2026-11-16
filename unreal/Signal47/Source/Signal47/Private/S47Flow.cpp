@@ -1,4 +1,5 @@
 #include "S47Flow.h"
+#include "S47Startup.h"
 #include "S47FieldLife.h"
 #include "S47DirectorCam.h"
 #include "S47DevWaves.h"
@@ -980,6 +981,8 @@ void US47Flow::ShowTitle()
 	TitleEl = M->UI->Title(O);
 	TitleView(true);
 	UE_LOG(LogS47Flow, Display, TEXT("S47: title shown%s, %d saves"), bGate ? TEXT(" (gated)") : TEXT(""), Saves.List().Num());
+	S47Startup::AllowPointerCaptureWhileInactive(); // WINDOWED-CLICK-20261116 (idempotent; Slate is surely up here)
+	S47Startup::LogPointerState(TEXT("title shown"));
 	// the developer screen straight away, for its screenshot (Scripts/screenshots.sh dev)
 	static bool bDevShown = false;
 	if (!bDevShown && FParse::Param(FCommandLine::Get(), TEXT("S47DevScreen"))) { bDevShown = true; OpenDev(); }
