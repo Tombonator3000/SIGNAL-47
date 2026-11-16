@@ -75,11 +75,13 @@ void SS47Title::Construct(const FArguments& InArgs)
 	// Even a completed seed may retry Done on its first visible tick when the
 	// persisted flag could not be written. A persisted bHide47 bypasses callbacks.
 	bEraseDone=false;
-	// .menu: Continue (and where it would take you), New night, INVASION and its look, Load case, Settings, Quit.
-	// Tom 16 Nov: Story is gone from the menu, Freeform is the game; INVASION (the wave shooter) under it, a bonus that is open now.
+	// .menu: Continue (and where it would take you), New game, Load case, Settings, INVASION and its look, Developer, Quit.
+	// FREEFORM-ONLY (Tom 16 Nov): Freeform is the base game; NEW GAME is the only way in from the title, there is no Story line.
+	// INVASION (the wave shooter) under Settings, a bonus that is open now.
 	Items.Add({ TEXT("CONTINUE"), !O.Cont.IsEmpty(), [this] { if (O.OnContinue) O.OnContinue(); } });
-	if (O.OnFreeform) Items.Add({ TEXT("NEW FREEFORM"), true, [this] { O.OnFreeform(); } });
-	else Items.Add({ TEXT("NEW STORY"), true, [this] { if (O.OnStart) O.OnStart(); } });
+	Items.Add({ TEXT("NEW GAME"), O.OnFreeform != nullptr, [this] { if (O.OnFreeform) O.OnFreeform(); } });
+	Items.Add({ TEXT("LOAD CASE"), O.bCanLoad, [this] { if (O.OnLoad) O.OnLoad(); } });
+	Items.Add({ TEXT("SETTINGS"), true, [this] { if (O.OnSettings) O.OnSettings(); } });
 	InvasionLook = S47Picture::Normalize(O.InvasionLook.IsEmpty() ? FString(TEXT("bodycam")) : O.InvasionLook);
 	if (O.OnDevWaves)
 	{
@@ -88,8 +90,6 @@ void SS47Title::Construct(const FArguments& InArgs)
 		LookSel = Items.Num();
 		Items.Add({ TEXT("LOOK"), true, [this] { CycleLook(1); } });
 	}
-	Items.Add({ TEXT("LOAD CASE"), O.bCanLoad, [this] { if (O.OnLoad) O.OnLoad(); } });
-	Items.Add({ TEXT("SETTINGS"), true, [this] { if (O.OnSettings) O.OnSettings(); } });
 	if (O.OnDev) Items.Add({ TEXT("DEVELOPER"), true, [this] { if (O.OnDev) O.OnDev(); } });
 	if (O.OnQuit) Items.Add({ TEXT("QUIT"), true, [this] { if (O.OnQuit) O.OnQuit(); } });
 	BackSel = Items.Num() - 1;

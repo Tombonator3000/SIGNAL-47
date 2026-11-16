@@ -835,7 +835,17 @@ void US47Flow::ShowTitle()
 	// tests, which click their way straight in.
 	const bool bGate = !bSoundUnlocked && !SmokeTest();
 	if (bSoundUnlocked) MenuMusic();
-	const TOptional<FS47SaveMeta> Cont = Saves.ContinueSave();
+	// FREEFORM-ONLY (Tom 16 Nov): Story is put away; its saves stay on disk untouched but the title does not offer them
+	// (Continue and LOAD CASE start Freeform only; starting a Story save would be the one way back in).
+	TArray<FS47SaveMeta> Playable = Saves.List();
+	Playable.RemoveAll([this](const FS47SaveMeta& Mt) { return Saves.IsStorySave(Mt.Id); });
+	TOptional<FS47SaveMeta> Cont;
+	if (Playable.Num())
+	{
+		const int32 Active = Saves.Active();
+		const FS47SaveMeta* Pick = Playable.FindByPredicate([Active](const FS47SaveMeta& Mt) { return Mt.CaseId == Active; });
+		Cont = Pick ? *Pick : Playable[0];
+	}
 	FS47TitleOpts O;
 	O.bGate = bGate;
 	O.bTouch = false;
@@ -892,20 +902,14 @@ void US47Flow::ShowTitle()
 	FString Version;
 	if (!GConfig->GetString(TEXT("/Script/EngineSettings.GeneralProjectSettings"), TEXT("ProjectVersion"), Version, GGameIni)) GConfig->GetString(TEXT("/Script/EngineSettings.GeneralProjectSettings"), TEXT("ProjectVersion"), Version, GEngineIni);
 	O.Version = FString::Printf(TEXT("VERSION %s"), Version.IsEmpty() ? TEXT("0.0") : *Version); // D46: Tom wants the version on the start screen
-	O.OnContinue = [this] { const TOptional<FS47SaveMeta> C = Saves.ContinueSave(); if (C) OpenSave(*C); };
+	O.OnContinue = [this, Cont] { if (Cont) OpenSave(*Cont); };
 	O.OnFreeform = [this] { RequestNewFreeform(); };
-	O.OnStart = [this]
-	{
-		// STORY-ON-FREEFORM-01 (Tom 11 Nov): Story is Freeform's world and systems with a story on top.
-		// The legacy opening card and chapter engine stay reachable from DEVELOPER until the migration ends.
-		if (bStarting || Opening->Active() || M->UI->Modal()) return;
-		RequestNewFreeform(true);
-	};
-	O.bCanLoad = Saves.List().Num() > 0;
-	O.OnLoad = [this]
+	// (NEW STORY is gone from the title, Tom 16 Nov; RequestNewFreeform(true) and the legacy opening stay for DEVELOPER and the tests.)
+	O.bCanLoad = Playable.Num() > 0;
+	O.OnLoad = [this, Playable]
 	{
 		FS47SaveMenuOpts S;
-		S.Mode = TEXT("load"); S.Metas = Saves.List(); S.ActiveCase = Saves.Active(); S.bFallback = Saves.bFallback;
+		S.Mode = TEXT("load"); S.Metas = Playable; S.ActiveCase = Saves.Active(); S.bFallback = Saves.bFallback;
 		S.OnLoad = [this](const FS47SaveMeta& Mt) { OpenSave(Mt); };
 		S.OnDelete = [this](const FS47SaveMeta& Mt, FString& Err) { return Saves.Remove(Mt.Id, Err); };
 		S.OnBack = [this] { if (M->Mode == EMode::Title) ShowTitleAgain(); };
@@ -922,7 +926,7 @@ void US47Flow::ShowTitle()
 	O.OnFlashPick = [this](bool bCalm) { bCalmFlash = bCalm; ApplyPicture(Picture, false); StoreSet(TEXT("calmFlash"), bCalm); };
 	O.OnFirstTouch = [this] { bSoundUnlocked = true; MenuMusic(); };
  auto Leaving=[this](TFunction<void()> Fn)->TFunction<void()>{return [this,Fn=MoveTemp(Fn)]{RememberTitleErasure();if(Fn)Fn();};};
- O.OnStart=Leaving(MoveTemp(O.OnStart));O.OnContinue=Leaving(MoveTemp(O.OnContinue));
+ O.OnContinue=Leaving(MoveTemp(O.OnContinue));
  O.OnFreeform=Leaving(MoveTemp(O.OnFreeform));O.OnLoad=Leaving(MoveTemp(O.OnLoad));
  O.OnSettings=Leaving(MoveTemp(O.OnSettings));O.OnDev=Leaving(MoveTemp(O.OnDev));O.OnDevWaves=Leaving(MoveTemp(O.OnDevWaves));O.OnQuit=Leaving(MoveTemp(O.OnQuit));
 	M->UI->RemoveScreen(TitleEl);
