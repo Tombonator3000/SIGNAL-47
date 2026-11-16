@@ -77,8 +77,10 @@ namespace S47MAld
   const TCHAR* RowBarnUp=TEXT("Alderete barn: the light is up. Photograph it with the barn in the frame");
   const TCHAR* RowReport=TEXT("SARO: hand in the Alderete field report");
   const TCHAR* RowRetry=TEXT("Alderete barn: SARO listens again tomorrow night");
-  const TCHAR* Mill=TEXT("Three short pulses at the windmill, then the same three again. The second fix points at the Alderete place.");
-  FString Log(const FString& At){return FString::Printf(TEXT("SARO LOG / %s: three short pulses, the same rhythm as the first bearing. The second fix points at the Alderete place."),*At);}
+  // MISSION-CIRCLE-20261116 (Tom, d76: «er det mer man skal gjøre ved vindmølla?»): it says the signal points on, where, and that the
+  // windmill is done.
+  const TCHAR* Mill=TEXT("Three short pulses at the windmill, then the same three again. The second fix points on to the Alderete place, circled on your map. Nothing more to do at the windmill.");
+  FString Log(const FString& At){return FString::Printf(TEXT("SARO LOG / %s: three short pulses, the same rhythm as the first bearing. The second fix points on to the Alderete place, circled on your map. Nothing more to do at the windmill."),*At);}
   FString Again(const FString& At){return FString::Printf(TEXT("SARO LOG / %s: the same three pulses again, toward the Alderete barn. Another chance at a photograph."),*At);}
   const TCHAR* Yard=TEXT("A faint blink at the barn, and a low voice under it. It comes from inside.");
   const TCHAR* Window=TEXT("A cold light slides across the window and is gone toward the barn.");
@@ -144,6 +146,11 @@ const FS47MissionDef& FS47Missions::Def()
   Add(TEXT("barn"),{TEXT("farm"),TEXT("barn")},TEXT("barn"),90,115,S47MAld::Forewarn+S47MAld::SeriesMax*S47MAld::SeriesLen,true,TEXT("report"));
   // After a provisional report: the next night's measurement, anywhere.
   Add(TEXT("remeasure"),{TEXT("retry")},TEXT(""),0,0,1,false,TEXT("barn"));
+  // MISSION-PLACES-20261116 (Tom, d76): the windmill (the first bearing, followed up by the second fix) and the Alderete place are the
+  // mission's: no random event is drawn there while it is open, nor the night it was followed up there (FS47EventPlaces, array_burst).
+  Out.LastPhase=TEXT("done");
+  Out.Places={{TEXT("windmill"),{TEXT("followup")}},
+   {TEXT("farm"),{TEXT("house"),TEXT("yard"),TEXT("barn")}},{TEXT("oldhouse"),{TEXT("house"),TEXT("yard"),TEXT("barn")}},{TEXT("barn"),{TEXT("house"),TEXT("yard"),TEXT("barn")}}};
   return Out;
  }();
  return D;
@@ -346,7 +353,7 @@ void FS47Missions::Ended(const FString& Sc,bool bWhole)
  if(Sc==TEXT("followup_mill")&&bWhole)
  {
   FS47MissionEvidence E;E.Id=TEXT("followup");E.Kind=TEXT("field");E.Night=Night;E.Clock=Now;E.Where=TEXT("windmill");St.Note(E);
-  Toast(S47MAld::Say::Mill,7);Record(TEXT("alderete-followup"),FString::Printf(TEXT("Second fix at the Baca windmill, %s, night %d: three short pulses, twice, the same rhythm as the first bearing. They point at the Alderete place. Measured in the field."),*Clock(Now),Night));
+  Toast(S47MAld::Say::Mill,7);Record(TEXT("alderete-followup"),FString::Printf(TEXT("Second fix at the Baca windmill, %s, night %d: three short pulses, twice, the same rhythm as the first bearing. They point on to the Alderete place; nothing more to do at the windmill. Measured in the field."),*Clock(Now),Night));
   if(St.Var(TEXT("fieldPaid"))<=0){St.Vars.Add(TEXT("fieldPaid"),1);M->Freeform->EarnFieldFor(10,TEXT("field follow-up"),TEXT("mission.alderete"),TEXT("followup"));}
  }
  if(Sc==TEXT("followup_log")&&bWhole)
@@ -547,6 +554,25 @@ bool FS47Missions::Mark(double& X,double& Z,FString& Text) const
  FVector2D At;if(!AnchorAt(P->Mark,At))return false;
  X=At.X;Z=At.Y;Text=P->MarkText;return true;
 }
+bool FS47Missions::Followed(const FString& Target,double BearingClock) const
+{
+ if(!bOn||Target!=TEXT("windmill"))return false;
+ const FS47MissionEvidence* F=St.Find(TEXT("followup"));
+ return F&&(BearingClock<0||F->Clock<0||BearingClock<=F->Clock+1);
+}
+TArray<FString> FS47Missions::HeldPlaces(int32 Night) const{return bOn?S47Mission::HeldPlaces(Def(),St,Night):TArray<FString>();}
+bool FS47Missions::Circle(double& X,double& Z,double& R,FString& Label,bool& bChecked) const
+{
+ if(!bOn||(St.Phase!=TEXT("farm")&&St.Phase!=TEXT("barn")))return false;
+ FVector2D Barn;if(!AnchorAt(TEXT("barn"),Barn))return false;
+ // Round the house and the barn both, with room to spare: where to look, as a slip's circle is.
+ const FVector2D Mid=(S47MAld::HouseRoad+Barn)*.5;
+ X=Mid.X;Z=Mid.Y;R=FMath::Max(70.,FVector2D::Distance(S47MAld::HouseRoad,Barn)*.5+40.);
+ const FS47MissionEvidence* F=St.Find(TEXT("followup"));
+ Label=F&&F->Clock>=0?FString::Printf(TEXT("Second fix, %s"),*Clock(F->Clock)):FString(TEXT("Second fix"));
+ bChecked=St.Phase==TEXT("barn")||St.Has(TEXT("house"))||St.Has(TEXT("yard"))||St.Find(TEXT("kitchen-note"))!=nullptr;
+ return true;
+}
 FString FS47Missions::Status() const
 {
  TArray<FString> Ev;for(const FS47MissionEvidence& E:St.Evidence)Ev.Add(E.Id+(E.PhotoId.IsEmpty()?FString():TEXT("=")+E.PhotoId));
@@ -700,6 +726,7 @@ bool FS47Missions::SelfTest(TArray<FString>& Lines)
   S47MAld::Say::Report(true,1,TEXT("Second fix measured in the field at the windmill, 22:10."),TEXT("the time note on the kitchen bench."),TEXT("a fresh print."),TEXT("light in threes at the barn."),TEXT("shot-3, 22:31, from the pasture fence."),FString()),
   S47MAld::Say::Report(false,2,TEXT("No second fix on file."),FString(),FString(),FString(),FString(),TEXT("a frame from the pasture fence: a wall stands between the lens and the light")),D.Title};
  for(const FS47MissionPhase& P:D.Phases)Words.Add(P.MarkText);
+ Words.Add(TEXT("Second fix, 19:21"));Words.Add(TEXT("Day 1 slip, 15:59, followed up")); // MISSION-CIRCLE-20261116: the map's circles
  const FString Bad=S47Dossier::LintWords(Words);
  Check(Bad.IsEmpty(),Bad.IsEmpty()?FString(TEXT("every line the mission says passes S47Dossier::LintWords")):TEXT("words: ")+Bad);
  Check(Clock(22*3600.+47*60.)==TEXT("22:48")&&Clock(26*3600.+5*60.)==TEXT("02:05"),TEXT("a clock never prints 47"));

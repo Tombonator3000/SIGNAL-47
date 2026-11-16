@@ -7,6 +7,7 @@
 #include "S47Townsfolk.h"
 #include "S47Visitors.h"
 #include "S47CB.h"
+#include "S47Dossier.h"
 #include "S47FieldRadio.h"
 #include "S47Radio.h"
 #include "S47RadioVoice.h"
@@ -97,6 +98,85 @@ const TArray<FS47RadioTips::FLine>& FS47RadioTips::CbLines()
   {TEXT("cb34"),TEXT("Between you and me, that tank's not on the county's plat. Nobody knows who put it there. Ask anybody over sixty."),TEXT("tank"),nullptr,2},
  };
  return L;
+}
+// CB-ONLY-REAL-20261116: what anybody hears on 9 and 19 while driving the county, round and round. Scraps first (a few words caught
+// and the rest lost: CB-CAPTION-20261116, never merged), then whole overs: truckers, ranchers, the diner, the station, the sheriff,
+// the cattle, the weather. A few at the end are uneasy and explain nothing.
+const TArray<const TCHAR*>& FS47RadioTips::CbTalk()
+{
+ static const TArray<const TCHAR*> L={
+  TEXT("…breaker one-nine… westbound… copy?…"),TEXT("…smokey at the fifty mile… southbound…"),
+  TEXT("…ten-four, good buddy…"),TEXT("…you got your ears on…"),TEXT("…come back… come back…"),
+  TEXT("…rolling easy… past the truck stop…"),TEXT("…a bear sittin' under the overpass…"),
+  TEXT("…that's a big ten-four…"),TEXT("…anybody got the weather on Lordsburg…"),TEXT("…shiny side up, driver…"),
+  TEXT("…coffee at the next exit… copy?…"),TEXT("…wind's kickin' up out past Vaughn…"),
+  TEXT("…radio check… one, two…"),TEXT("…dust on the road… slow it down…"),TEXT("…headed for the house… over…"),
+  TEXT("…you're breakin' up… say again…"),TEXT("…rest area's closed… try the next one…"),
+  TEXT("…breaker one-nine… anybody…?"),TEXT("…got my ears on… go ahead…"),TEXT("…pedal down… see you on the flip…"),
+  TEXT("…ten-twenty on that rig…?"),TEXT("…good buddy… come back…"),TEXT("…four wheels on the road… easy…"),
+  TEXT("…lights over the mesa again…"),TEXT("…nobody on the road but us… copy?…"),TEXT("…something on the hill… gone…"),
+  // whole overs
+  TEXT("Breaker nineteen, this is Hay Bale headed for the house. Somebody tell the diner in Caliche to leave the light on."),
+  TEXT("Channel nine, the Baca cows are out on the county road again. Somebody call the brand man before somebody hits one."),
+  TEXT("Westbound, you got a pickup with a horse trailer doing about thirty on the grade. Just so you know."),
+  TEXT("Mercy, that wind. Had a tumbleweed the size of a bathtub come right across my hood."),
+  TEXT("Diner's got the green chile stew on tonight. That's the only news worth giving."),
+  TEXT("Station at the Caliche turnoff's gone dark. Pumps are locked. Don't count on it after nine."),
+  TEXT("Sheriff's unit just went by northbound, no lights, no hurry. Going home for supper, I expect."),
+  TEXT("I'm down at the stock tank fixing a float. If the wife comes on asking, I'm fixing a float."),
+  TEXT("Anybody headed to Socorro, pick me up a box of fence staples at the feed store? I'll square it Sunday."),
+  TEXT("Radio check, radio check. ... Thank you, whoever that was."),
+  TEXT("Dust coming off the plains of San Agustin. Headlights on, drivers, and back it down."),
+  TEXT("Got my ears on, eastbound, hauling pipe for Carrizozo. Quiet night. Real quiet."),
+  TEXT("Somebody left the gate open at the cattle guard on the old grade. Cows are halfway to town."),
+  TEXT("Cook at the diner says the coffee's fresh. Cook's been saying that since Tuesday."),
+  TEXT("Bear in the air? ... No, that's the crop duster going home. Never mind."),
+  TEXT("Frost on the windshield this morning and eighty by noon. April in this county."),
+  TEXT("Calf's down in the arroyo behind my place. Anybody with a rope and a strong back, come by the Ortega gate."),
+  TEXT("Who's got the rocking chair tonight? I'm stuck in the middle and I'm falling asleep."),
+  TEXT("Anybody get the weather out of Albuquerque? This set only pulls in the preacher."),
+  TEXT("Pulling in at the station for gas and a pack of crackers. Keep the channel warm for me."),
+  TEXT("Deputy's eating pie at the diner. I didn't say anything. I'm just saying where he is."),
+  TEXT("Rained on the windshield for about a minute out by the junction. That's our rain for the year."),
+  TEXT("Spring branding at the Lujan place Saturday. Bring your own gloves. Bring your own lunch."),
+  TEXT("Mule deer standing in the eastbound lane past the mile marker. Just standing there, looking at me."),
+  TEXT("Smokey's running radar out of the gravel pit by the Y. Back it down, back it down."),
+  TEXT("Waitress at the diner says there's one slice of cherry left and it's got my name on it. Don't nobody touch it."),
+  TEXT("County's grading the shoulder west of the turnoff. Loose gravel. Mind your windshield."),
+  TEXT("Ten-four, good buddy, I'll catch you on the flip side. Hay Bale's gone."),
+  TEXT("This is Lonesome Dove on nine, anybody out there between here and Datil? ... Guess not."),
+  TEXT("Sheriff's got his cruiser parked at the church with a dummy in it. Fooled me twice. Not tonight."),
+  TEXT("Feed store's got salt blocks on sale through Friday. That's it. That's the whole call."),
+  // uneasy, and nobody says what it was
+  TEXT("Anybody else see that light sitting low over the mesa? Not a plane. It isn't doing anything. It's just sitting there."),
+  TEXT("My dog's been growling at the dark for an hour. Nothing out there. I looked twice."),
+  TEXT("There's a hum on this channel tonight, under everything. You hear it? ... Must be my set."),
+  TEXT("Passed a car on the shoulder by the cattle guard, door open, dome light on. Nobody around. I kept going."),
+  TEXT("Something knocked on the side of my trailer at the pull-off. Three times, slow. I'm not going back there."),
+  TEXT("Cows are bawling all night out past the wash. Something's got them stirred up and it isn't me."),
+ };
+ return L;
+}
+int32 FS47RadioTips::PickTalk(const TArray<int32>& Recent,int32 Num,uint32 Roll)
+{
+ if(Num<=0)return INDEX_NONE;
+ TArray<int32> Free;
+ for(int32 N=0;N<Num;++N)if(!Recent.Contains(N))Free.Add(N);
+ if(Free.IsEmpty())return Recent.IsEmpty()?0:Recent[0]; // (a Recent as long as the list: the oldest)
+ return Free[int32(Roll%uint32(Free.Num()))];
+}
+void FS47RadioTips::NoteTalk(TArray<int32>& Recent,int32 N,int32 Num)
+{
+ if(N<0||N>=Num)return;
+ Recent.Remove(N);Recent.Add(N);
+ const int32 Keep=TalkWindow(Num);
+ if(Recent.Num()>Keep)Recent.RemoveAt(0,Recent.Num()-Keep);
+}
+FS47RadioTips::ECbTurn FS47RadioTips::ChooseTurn(bool bTelling,bool bOnce,float TellRoll,float TellOdds,float TalkRoll)
+{
+ // the hints keep the odds they always had over the plain lines (and every turn once those are spent): the talk never takes one
+ if(bTelling&&(!bOnce||TellRoll<TellOdds))return ECbTurn::Hint;
+ return bOnce&&TalkRoll<.5f?ECbTurn::Once:ECbTurn::Talk;
 }
 const TArray<FS47RadioTips::FCall>& FS47RadioTips::AmCalls()
 {
@@ -223,16 +303,32 @@ void FS47RadioTips::StepCb()
   if(L.Place&&M->Freeform->Places&&(M->Freeform->Places->Found(L.Place)||M->Freeform->Places->Heard(L.Place)))continue;
   (L.Place||L.Needs?Telling:Plain).Add(&L);
  }
- const bool bTell=!Telling.IsEmpty()&&(Plain.IsEmpty()||FMath::FRand()<.2f+.1f*M->Freeform->TownTrust());
- const auto& Pool=bTell?Telling:Plain;if(Pool.IsEmpty())return;
+ // CB-ONLY-REAL-20261116: a hint has the turn as it always had; otherwise a plain line said once, or the everyday talk (CbTalk)
+ const ECbTurn Turn=ChooseTurn(!Telling.IsEmpty(),!Plain.IsEmpty(),FMath::FRand(),.2f+.1f*M->Freeform->TownTrust(),FMath::FRand());
+ static const TCHAR* const Drivers[]={TEXT("man"),TEXT("old"),TEXT("man"),TEXT("woman")};
+ // Busy with another call (MSG-ONE-20261109: or Dale on the walkie): soon again.
+ const auto TryLater=[this]{if((M->CB.IsValid()&&M->CB->bBusy)||FS47FieldRadio::DaleOnAir(M)){CbIn=FMath::Min(CbIn,12.);return true;}return false;};
+ if(Turn==ECbTurn::Talk)
+ {
+  const int32 Num=CbTalk().Num();
+  const int32 N=PickTalk(TalkRecent,Num,uint32(FMath::Rand()));
+  if(N==INDEX_NONE)return;
+  const FString Text=CbTalk()[N];
+  if(FS47FieldRadio::CbSay(M,{Text},Drivers[FCrc::StrCrc32(*Text)%4])){NoteTalk(TalkRecent,N,Num);UE_LOG(LogTemp,Display,TEXT("S47: CB talk %d"),N);return;}
+  if(TryLater())return;
+  // No sound to play it with: the words.
+  if(M->UI)M->UI->Toast(TEXT("CB: ")+Text,7);
+  NoteTalk(TalkRecent,N,Num);
+  return;
+ }
+ const auto& Pool=Turn==ECbTurn::Hint?Telling:Plain;if(Pool.IsEmpty())return;
  const FLine* L=Pool[FMath::RandRange(0,Pool.Num()-1)];
  // CB-WALKIE-20261108: out of the CB's own speaker and on its HUD line, in a driver's voice, and said once it has really begun: a
- // call cut off before its first word can come again. Busy with another call: soon again.
- static const TCHAR* const Drivers[]={TEXT("man"),TEXT("old"),TEXT("man"),TEXT("woman")};
+ // call cut off before its first word can come again.
  const FString SaidId=L->Id;const TWeakObjectPtr<US47Main> WeakMain=M;
  const auto Begun=[WeakMain,SaidId]{if(WeakMain.IsValid()&&WeakMain->Freeform&&WeakMain->Freeform->Tips)WeakMain->Freeform->Tips->MarkSaid(SaidId);};
  if(FS47FieldRadio::CbSay(M,{FString(L->Text)},Drivers[FCrc::StrCrc32(L->Id)%4],Begun))return;
- if((M->CB.IsValid()&&M->CB->bBusy)||FS47FieldRadio::DaleOnAir(M)){CbIn=FMath::Min(CbIn,12.);return;} // MSG-ONE-20261109: or Dale on the walkie
+ if(TryLater())return;
  // No sound to play it with: the words.
  if(M->UI)M->UI->Toast(FString(TEXT("CB: "))+L->Text,7);
  MarkSaid(SaidId);
@@ -312,6 +408,34 @@ bool FS47RadioTips::SelfTest(TArray<FString>& Lines)
  };
  for(const FLine& L:CbLines())Look(L.Id,L.Text,nullptr,L.Place,L.Needs);
  for(const FCall& C:AmCalls())Look(C.Id,C.Text,C.Answer,C.Place,C.Needs);
+ // CB-ONLY-REAL-20261116: the everyday talk through the same checks (not counted with the once-said lines and their ids) and the
+ // design's word check (S47Dossier::LintWords), each line its own
+ {
+  const TArray<const TCHAR*>& Talk=CbTalk();
+  const int32 P=Plain,T=Telling;const TSet<FString> KeptIds=Ids;TSet<FString> Each;TArray<FString> All;
+  for(const TCHAR* Said:Talk){Look(TEXT("talk"),Said,nullptr,nullptr,nullptr);Each.Add(Said);All.Add(Said);}
+  Ids=KeptIds;Plain=P;Telling=T;
+  const FString Bad=S47Dossier::LintWords(All);
+  Check(Talk.Num()>=50&&Each.Num()==Talk.Num()&&Bad.IsEmpty(),TEXT("CB-ONLY-REAL: the everyday talk on the CB, every line its own and through the word check"));
+  if(!Bad.IsEmpty())Lines.Add(FString(TEXT("FAIL radio tips: "))+Bad.Left(400));
+  // round and round: never the same twice running, none again within the window, every line heard in a long drive
+  TArray<int32> Recent;TArray<int32> Heard;Heard.Init(0,Talk.Num());TMap<int32,int32> LastAt;bool bSpread=true;int32 MinApart=MAX_int32;
+  FRandomStream R(1986);
+  for(int32 Turn=0;Turn<2000;++Turn)
+  {
+   const int32 N=PickTalk(Recent,Talk.Num(),R.GetUnsignedInt());
+   if(N<0||N>=Talk.Num()){bSpread=false;break;}
+   if(const int32* Was=LastAt.Find(N))MinApart=FMath::Min(MinApart,Turn-*Was);
+   LastAt.Add(N,Turn);++Heard[N];NoteTalk(Recent,N,Talk.Num());
+  }
+  for(const int32 H:Heard)bSpread&=H>0;
+  Check(bSpread&&MinApart>TalkWindow(Talk.Num()),*FString::Printf(TEXT("CB-ONLY-REAL: the talk comes round: all %d heard in 2000 turns, the same line never again within %d others"),Talk.Num(),MinApart-1));
+  // a hint keeps its turn: always when the plain lines are spent, at its odds otherwise, and the talk never takes it
+  bool bHintFirst=ChooseTurn(true,false,.99f,.2f,.0f)==ECbTurn::Hint&&ChooseTurn(true,true,.1f,.2f,.0f)==ECbTurn::Hint&&ChooseTurn(true,true,.1f,.2f,.9f)==ECbTurn::Hint;
+  bHintFirst&=ChooseTurn(false,false,.0f,.2f,.0f)==ECbTurn::Talk&&ChooseTurn(true,true,.5f,.2f,.9f)==ECbTurn::Talk&&ChooseTurn(true,true,.5f,.2f,.1f)==ECbTurn::Once;
+  int32 Hints=0;FRandomStream Q(1986);for(int32 I=0;I<4000;++I){const float Tell=Q.FRand(),Talky=Q.FRand();Hints+=ChooseTurn(true,true,Tell,.25f,Talky)==ECbTurn::Hint;}
+  Check(bHintFirst&&Hints>800&&Hints<1200,*FString::Printf(TEXT("CB-ONLY-REAL: a hint goes before the talk (%d of 4000 turns at the 25%% odds)"),Hints));
+ }
  Check(bPlainWords,TEXT("no make of car or drink, and no British spelling, in anything said on the CB or on 1420"));
  if(!bPlainWords)Lines.Add(FString(TEXT("FAIL radio tips: "))+Offender);
  Check(Ids.Num()==CbLines().Num()+AmCalls().Num(),TEXT("every line has its own id, so that it comes once"));

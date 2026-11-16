@@ -22,6 +22,7 @@
 #include "S47Places.h"
 #include "S47FarmBuildings.h"
 #include "S47OpenLand.h"
+#include "SS47FieldMap.h"
 #include "HAL/FileManager.h"
 #include "HAL/PlatformMisc.h"
 #include "HAL/PlatformTime.h"
@@ -91,6 +92,43 @@ namespace S47MissionAldTest
  bool HasObs(US47Main* M,const FString& Id){for(const auto& O:M->Freeform->Director->Observations())if(O.Id==Id)return true;return false;}
  double ClockAt(int32 Night,double Hour){return (Night-1)*86400.+(Hour<12?Hour+24:Hour)*3600.;}
  void AdvanceTo(US47Main* M,double Clock){const double Now=M->Freeform->Clock();if(Clock>Now)M->Freeform->TestAdvance(Clock-Now);}
+ bool MillAt(US47Main* M,FVector2D& Out)
+ {
+  double X=0,Z=0;
+  if(M&&M->Freeform&&M->Freeform->Places&&M->Freeform->Places->Spot(TEXT("windmill"),X,Z)){Out=FVector2D(X,Z);return true;}
+  if(const FS47Places::FDef* D=FS47Places::Def(TEXT("windmill"))){Out=FVector2D(D->X,D->Z);return true;}
+  return false;
+ }
+ // MISSION-CIRCLE-20261116 (Tom, d76): after the second fix the map's circles: none open at the windmill (its own ticked, «followed up»,
+ // no wedge), one open red circle round the Alderete place, the newest on the sheet; NOW's deadline says the farm. bFarmTicked: the
+ // player has been there (the farm's circle then ticked).
+ FString MapCircles(US47Main* M,bool bFarmTicked)
+ {
+  FVector2D Mill;if(!MillAt(M,Mill)||!M->Freeform->Places)return TEXT("no windmill");
+  const FS47MapView V=M->Flow->MapView();
+  const TArray<S47FieldMap::FSlipCircle> Rings=S47FieldMap::SlipCircles(V);
+  TArray<FString> Bad;int32 MillOpen=0,MillDone=0,Farm=0;const S47FieldMap::FSlipCircle* FarmRing=nullptr;
+  for(const S47FieldMap::FSlipCircle& R:Rings)
+  {
+   const bool bAtMill=FVector2D::Distance(FVector2D(R.X,R.Z),Mill)<R.R;
+   const bool bAtFarm=FVector2D::Distance(FVector2D(R.X,R.Z),FVector2D(98,216))<R.R&&R.Label.StartsWith(TEXT("Second fix"));
+   if(bAtMill&&!R.bChecked)++MillOpen;
+   if(bAtMill&&R.bChecked&&R.Label.EndsWith(TEXT("followed up")))++MillDone;
+   if(bAtFarm){++Farm;FarmRing=&R;}
+  }
+  if(MillOpen)Bad.Add(FString::Printf(TEXT("%d open circle(s) at the windmill"),MillOpen));
+  if(MillDone<1)Bad.Add(FString::Printf(TEXT("%d followed-up circle(s) at the windmill"),MillDone));
+  if(Farm!=1||!FarmRing)Bad.Add(FString::Printf(TEXT("%d farm circle(s)"),Farm));
+  else
+  {
+   if(FarmRing->bChecked!=bFarmTicked)Bad.Add(bFarmTicked?TEXT("the farm's circle not ticked"):TEXT("the farm's circle ticked too soon"));
+   if(!bFarmTicked&&Rings.Num()&&&Rings.Last()!=FarmRing)Bad.Add(TEXT("the farm's circle is not the newest"));
+  }
+  for(const FS47MapSector& Sec:V.Sectors)if(!Sec.bFrom&&Sec.Label.StartsWith(TEXT("Day 1 slip, 15:")))Bad.Add(TEXT("the followed slip's wedge still drawn"));
+  const FString Now=M->Freeform->DeadlineLine();
+  if(!bFarmTicked&&!Now.StartsWith(TEXT("Alderete place")))Bad.Add(TEXT("NOW says: ")+Now);
+  return FString::Join(Bad,TEXT("; "));
+ }
 
  void Finish(US47Main* M,const FString& Why)
  {
@@ -152,6 +190,23 @@ namespace S47MissionAldTest
    const FS47MissionEvidence* F=Ev(M,TEXT("followup"));double X=0,Z=0;FString T;
    Check(M,Phase(M,TEXT("farm"))&&F&&F->Kind==TEXT("field")&&M->Freeform->Director->MissionMark(X,Z,T)&&M->Freeform->HasFinding(TEXT("alderete-followup")),TEXT("rute A: oppfølgingsmåling ved mølla (feltkreditt) leder til Alderete, med melding, NOW og kartmerke"));
    Photo(TEXT("A-windmill-followup"));
+   const FString Map=MapCircles(M,false);
+   Check(M,Map.IsEmpty()&&Ev(M,TEXT("followup")),TEXT("rute A: kartet etter oppfølgingen: mølla-sirkelen hakt av som fulgt opp uten kile, ny rød sirkel ved gården, NOW sier gården")+(Map.IsEmpty()?FString():TEXT(" (")+Map+TEXT(")")));
+  });
+  // MISSION-CIRCLE-20261116: the same after a save and load (the followed-up slip is the mission's saved evidence).
+  S.Steps.Add({TEXT("A circle save and load"),[](US47Main* M,double)
+  {
+   const FString File=S.Root/TEXT("after-followup.json");FString Text;
+   if(!FFileHelper::SaveStringToFile(S47J::Write(M->Flow->GameState(),true),*File)||!FFileHelper::LoadFileToString(Text,*File)){Check(M,false,TEXT("lagringen etter oppfølgingen kunne skrives og leses"));return true;}
+   US47Flow::FStart Start;Start.bDev=true;Start.State=S47J::Read(Text);M->Flow->StartGame(Start);return true;
+  },5});
+  Pause(TEXT("A circle loading"),3);
+  Do(TEXT("A circle load checks"),[](US47Main* M)
+  {
+   if(M->UI)M->UI->Close(true);M->Freeform->Director->TestHush(true);
+   const FString Map=MapCircles(M,false);
+   Check(M,Phase(M,TEXT("farm"))&&Map.IsEmpty(),TEXT("lasting etter oppfølgingen beholder riktig sirkel (mølla fulgt opp, gården åpen)")+(Map.IsEmpty()?FString():TEXT(" (")+Map+TEXT(")")));
+   Photo(TEXT("A-kart-etter-lasting"));
   });
   Do(TEXT("A back"),[](US47Main* M){PutAt(M,Ground(98,209));});
   Wait(TEXT("A back on SARO's ground"),[](US47Main* M){return M->Web->Area()==Saro&&!M->World->bBusy;},10);
@@ -173,6 +228,8 @@ namespace S47MissionAldTest
   Do(TEXT("A house end checks"),[](US47Main* M)
   {
    Check(M,Phase(M,TEXT("barn"))&&Mis(M)->State().Has(TEXT("house"))&&HasObs(M,FString::Printf(TEXT("alderete.house.n%d"),FS47FreeformSession::NightOf(M->Freeform->Clock()))),TEXT("rute A: hussekvensen leder til låven og legger en observasjon i saken"));
+   const FString Map=MapCircles(M,true);
+   Check(M,Map.IsEmpty(),TEXT("rute A: gårdens sirkel hakes av når spilleren har vært der")+(Map.IsEmpty()?FString():TEXT(" (")+Map+TEXT(")")));
   });
   Do(TEXT("A fence"),[](US47Main* M){PutAt(M,FS47Missions::Vantage(0));Aim(M,FS47Missions::Light(0,1));});
   Wait(TEXT("A barn starts"),[](US47Main* M){return Active(M,TEXT("barn"));},8);
@@ -347,6 +404,18 @@ namespace S47MissionAldereteTest
    {
     S47J::Set(F,TEXT("tutorial"),0);S47J::Set(F,TEXT("clock"),ClockAt(1,21.+40./60.));
     if(auto D=S47J::Obj(F,TEXT("director")))D->RemoveField(TEXT("missions"));
+    // MISSION-CIRCLE-20261116: the first bearing toward the windmill, its circle round the mill, as Tom's d76 had it (15:59, not yet
+    // stood in), so the map's circles can be checked after the second fix.
+    FVector2D Mill;
+    if(MillAt(M,Mill))
+    {
+     auto P=S47J::Obj(F,TEXT("places"));if(!P.IsValid()){P=S47J::New();S47J::Set(F,TEXT("places"),P);}
+     TArray<TSharedPtr<FJsonValue>> Fixes=S47J::Arr(P,TEXT("fixes"));
+     auto Fix=S47J::New();S47J::Set(Fix,TEXT("day"),1);S47J::Set(Fix,TEXT("az"),FS47Places::AzimuthOf(31,-281,Mill.X,Mill.Y));S47J::Set(Fix,TEXT("spread"),20.);
+     S47J::Set(Fix,TEXT("target"),TEXT("windmill"));S47J::Set(Fix,TEXT("clock"),ClockAt(1,15.+59./60.));S47J::Set(Fix,TEXT("until"),ClockAt(2,12.));
+     S47J::Set(Fix,TEXT("to"),TArray<double>{Mill.X,Mill.Y});S47J::Set(Fix,TEXT("ring"),TArray<double>{Mill.X,Mill.Y,150.});
+     Fixes.Add(MakeShared<FJsonValueObject>(Fix));P->SetArrayField(TEXT("fixes"),Fixes);
+    }
    }
    S47J::Set(Save,TEXT("area"),Saro);
    FFileHelper::SaveStringToFile(S47J::Write(Save,true),*(S.Root/TEXT("fixture-natt1.json")));
