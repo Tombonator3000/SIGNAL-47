@@ -40,7 +40,7 @@ namespace S47InvasionExtras
  struct FBossPlan
  {
   bool bBoss = false;
-  double DownS = 5.5, UpS = 6, HoverM = 24, HighM = 150, BeamM = 4.5, OrbitM = 9, OrbitS = 46, BurnPerS = 9, BlindPerS = 1.4, BlindBackS = .9;
+  double DownS = 5.5, UpS = 6, HoverM = 24, HighM = 150, BeamM = 4.5, OrbitM = 11, OrbitS = 46, BurnPerS = 9, BlindPerS = 1.4, BlindBackS = .9;
   int32 Under = 0; // how many of the wave come out under the beam
  };
  SIGNAL47_API FBossPlan BossPlan(int32 Wave);
