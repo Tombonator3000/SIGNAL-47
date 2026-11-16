@@ -74,10 +74,10 @@ void SS47Title::Construct(const FArguments& InArgs)
 	// Even a completed seed may retry Done on its first visible tick when the
 	// persisted flag could not be written. A persisted bHide47 bypasses callbacks.
 	bEraseDone=false;
-	// .menu: Continue (and where it would take you), New night, Load case, Settings, Quit
+	// .menu: Continue (and where it would take you), New game, Load case, Settings, Quit
 	Items.Add({ TEXT("CONTINUE"), !O.Cont.IsEmpty(), [this] { if (O.OnContinue) O.OnContinue(); } });
-	Items.Add({ TEXT("NEW STORY"), true, [this] { if (O.OnStart) O.OnStart(); } });
-	if (O.OnFreeform) Items.Add({ TEXT("NEW FREEFORM"), true, [this] { O.OnFreeform(); } });
+	// FREEFORM-ONLY (Tom 16 Nov): Freeform is the base game; NEW GAME is the only way in from the title, there is no Story line.
+	Items.Add({ TEXT("NEW GAME"), O.OnFreeform != nullptr, [this] { if (O.OnFreeform) O.OnFreeform(); } });
 	Items.Add({ TEXT("LOAD CASE"), O.bCanLoad, [this] { if (O.OnLoad) O.OnLoad(); } });
 	Items.Add({ TEXT("SETTINGS"), true, [this] { if (O.OnSettings) O.OnSettings(); } });
 	if (O.OnDev) Items.Add({ TEXT("DEVELOPER"), true, [this] { if (O.OnDev) O.OnDev(); } });
