@@ -17,6 +17,13 @@
   build_music.py retro [--previews DIR]  RETRO-20261115, round four for Tom's ear (in no pool of S47Score): four tests after
                                         "Sør mot Caliche" in a Stranger Things-like direction (the style, no tune from it); staged as
                                         the others, with plain 85-90 s listening copies (no Cosmic Ambient, no WIDE) and a hiss table
+  build_music.py invasion [--previews DIR]  INVASION-MUSIC-20261116 (Tom 16 November: «bruk dette til å lage skremmende
+                                        ambient-musikk til INVASION»): six pieces on D sharp minor that build with the waves (the
+                                        still bed between them, the low pulse of waves 1-3, the pressure of 4 and on, the boss, the
+                                        cold way out after being taken, the menu's lullaby), from Horror Ambience, Space & Planet,
+                                        ABYSS, Techno Fx, two Phonk songstarters, Orchestral Braams and Impacts, Horror Screamers, a
+                                        Lofi melody and the 1984 bundle; staged as the others (the INVASION pool of S47Score), with
+                                        plain listening copies of the whole pieces and a hiss table
   build_music.py stems [--bundle DIR]   SIDEBAND-20261113: the nine own mixes again as stems (channels), two to four per piece,
                                         to DIR/Audio/Raw/media/music/stems/<piece>__<stem>.wav with stems.json beside them. The
                                         stems sum to the mix before the bus; they carry the bus's linear parts and the mix's own
@@ -265,7 +272,7 @@ def own(media, src, previews):
 SR = 44100
 
 
-def mixes(media, bundle, previews, first=True, quiet=True, stems=False, highway_only=False, highway2=False, listen=None, sneak=False, retro_round=False):
+def mixes(media, bundle, previews, first=True, quiet=True, stems=False, highway_only=False, highway2=False, listen=None, sneak=False, retro_round=False, invasion=False):
     retro = os.path.join(bundle, '1984 Retro Music Production Bundle')
     abyss = os.path.join(bundle, 'ABYSS - Dark Cinematic', 'Loops')
     scifi = os.path.join(bundle, 'Ambience & SFX', 'Ambience SciFi')
@@ -984,6 +991,9 @@ def mixes(media, bundle, previews, first=True, quiet=True, stems=False, highway_
     if retro_round and not stems:
         retro_round_four(Bed, night_highway, retro, abyss, listen, media, np)
 
+    if invasion and not stems:
+        invasion_pieces(Bed, night_highway, bundle, retro, abyss, scifi, listen, np, dict(load=load, sos=sos, ramp=ramp, loud_rms=loud_rms, sosfilt=sosfilt))
+
     for name, loops in used.items():
         print('S47 music: %s: %s' % (name, '; '.join(os.path.basename(v) for v in loops)))
 
@@ -1309,6 +1319,243 @@ def retro_listen(staged, dst, start, secs, np):
     print('S47 music: listening copy %-36s %5.1f s from %5.1f s  %5.1f LUFS  %5.1f dBTP (plain)' % (os.path.basename(dst), length, start, got, top))
 
 
+def invasion_pieces(Bed, night_highway, bundle, retro, abyss, scifi, listen, np, t):
+    """INVASION-MUSIC-20261116 (Tom, 16 November 2026: «Andre ting som kan mikses sammen til musikk ... bruk dette til å lage
+    skremmende ambient-musikk til INVASION (er det bra nok, kan det brukes i vanlig spill også)»). Six pieces for the INVASION
+    pool of S47Score, one per moment of a round (FS47InvasionStage::CueFor):
+
+      between     s47_inv_mellom_bolgene  free time   the still, threatening bed while the craft hangs over the arena
+      waves_low   s47_inv_lav_puls        93.4 BPM    waves 1-3: a low pulse (Phonk songstarters far through a wall) and texture
+      waves_high  s47_inv_trykk           93.4 BPM    wave 4 and on: pressure, a braam on every phrase, an impact between
+      boss        s47_inv_moderskipet     94.4 BPM    the boss wave: heaviest, braams every four bars, a retro arpeggio that drags
+      taken       s47_inv_kald_utgang     free time   after going down: short and cold
+      menu        s47_inv_vuggevise       67.4 BPM    a dreamlike lullaby (a Lofi melody slowed by tape, worn) far inside
+
+    One key for all: D sharp minor (ABYSS' D sharp, the D sharp minor braams, SciFi's D sharp beds, the songstarters seven
+    semitones down by tape, Retrowave's E minor one down, the Lofi G sharp minor melody five down). The two pulse grids are 1 %
+    apart (93.4 and 94.4 BPM), so Sideband's crossfades between them do not stumble. Every piece is several bought loops at once,
+    never one alone; every bright layer is closed far under 4 kHz (Tom: no hiss), and 4-12 kHz is measured per 5 s (retro_hiss).
+    The wave pieces open with a blow at 0 s: the stage starts them as the wave begins, and that is the blow. Nobody has heard them
+    yet: the listening copies are for Tom's ear."""
+    load, sos, ramp, loud_rms, sosfilt = t['load'], t['sos'], t['ramp'], t['loud_rms'], t['sosfilt']
+    opad = os.path.join(abyss, 'Pad Loops', 'FL_ABB_Pad_100_')
+    obas = os.path.join(abyss, 'Bass Loops', 'FL_ABB_Bass_100_')
+    ofx = os.path.join(abyss, 'Effect Loops', 'FL_ABB_Effect_100_')
+    sci = os.path.join(scifi, 'FL_GFX_Ambience_SciFi_')
+    hor = os.path.join(bundle, 'Horror Ambience', 'FL_GFX_Horror_Ambience_')
+    planet = os.path.join(bundle, 'Ambience Space & Planet', 'FL_GFX_Ambience_Space_Planet_')
+    braam = lambda k: os.path.join(bundle, 'Orchestral Braams', 'FL_GFX_Orchestral_Braams_%02d_D#m.wav' % k)
+    impact = lambda k: os.path.join(bundle, 'Orchestral Impacts', 'FL_GFX_Orchestral_Impact_%02d.wav' % k)
+    scream = lambda k: os.path.join(bundle, 'Horror Screamers', 'FL_GFX_Horror_Screamers_%02d.wav' % k)
+    tfx = os.path.join(bundle, 'Techno textures and SFX', 'Fx', 'FL_VM_130_Fx_')
+    phonk = os.path.join(bundle, 'Modern Music Kits', 'Function Loops - Phonk & Dark Hiphop', 'FL_UK_Songstarters', 'FL_UKT_140_Songstarter_')
+    lofi = os.path.join(bundle, 'Modern Music Kits', 'Function Loops - Lofi & Dream Hop', 'FL_NSK_Melody_Loops', 'FL_NSK_90_Synth_Melody_Clockwork_G#m.wav')
+    rw = os.path.join(retro, 'Function Loops - Retrowave', 'Loops')
+    rpad = os.path.join(rw, 'Synth Loops', 'Pads', 'FL_SKY_100_Synth_Pad_')
+    PAD = 0.08
+
+    def put(b, x, name, level, t0, t1=None, fin=0.0, fout=None, lp=None, hp=None, far=0.0):
+        """A one-shot or a layer already worked here (dragged, worn, reversed) into the bed, as Bed.add places a loop: level is
+        its loudest half in dB after its filters; from t0 to t1 s (its own length at most), never repeated."""
+        s = int(t0 * SR)
+        e = min(b.n, s + len(x)) if t1 is None else min(b.n, int(t1 * SR), s + len(x))
+        seg = x[:e - s].copy()
+        if hp:
+            seg = sosfilt(sos('highpass', hp), seg, axis=0)
+        if lp:
+            seg = sosfilt(sos('lowpass', lp), seg, axis=0)
+        seg *= 10 ** ((level - loud_rms(seg)) / 20)
+        n = max(int(0.003 * SR), int(fin * SR))
+        seg[:n] *= ramp(n)[:, None]
+        n = min(len(seg), max(int(0.02 * SR), int((fout if fout is not None else 0.0) * SR)))
+        seg[-n:] *= ramp(n, False)[:, None]
+        b.bus[s:e] += seg * (1 - 0.6 * far)
+        b.send[s:e] += seg.mean(axis=1) * far
+        stem = np.zeros(b.n)
+        stem[s:e] = (seg ** 2).mean(axis=1)
+        b.used.append(name)
+        b.stems.append((name, stem))
+
+    def hit(b, path, at, level, lp, far=0.25, semi=0, hp=None):
+        put(b, load(path, semi), os.path.relpath(path, bundle) + (' (%+g semitones)' % semi if semi else '') + ' @%.1f s' % at, level, at, lp=lp, far=far, hp=hp)
+
+    def tiled(path, semi, n, offset=0):
+        # a loop that keeps its own grid from 0 s of the piece (as Bed.add's lock=)
+        x = load(path, semi)
+        edge = int(0.002 * SR)
+        x[-edge:] *= ramp(edge, False)[:, None]
+        x[:edge] *= ramp(edge)[:, None]
+        return x[(np.arange(n) + offset) % len(x)]
+
+    def drag(y, bar, phrase, sag=0.93, last=1.5, deeper=()):
+        """The arpeggio drags: over the last bars of every phrase the tape slows (pitch and time sag to `sag`), lagging behind
+        the grid, and it is put back on the grid at the next phrase (under that phrase's braam). deeper: phrases that sag more."""
+        out = np.zeros_like(y)
+        P = int(round(phrase * bar * SR))
+        idx = np.arange(len(y), dtype=np.float64)
+        for k, s in enumerate(range(0, len(y), P)):
+            e = min(len(y), s + P)
+            r = np.ones(e - s)
+            m = min(e - s, int(last * bar * SR))
+            low = sag - (0.05 if k in deeper else 0.0)
+            r[-m:] = 1 - (1 - low) * ramp(m)
+            pos = s + np.concatenate([[0.0], np.cumsum(r)[:-1]])
+            seg = np.stack([np.interp(pos, idx, y[:, c]) for c in (0, 1)], axis=1)
+            f = int(0.02 * SR)
+            if s > 0:
+                seg[:f] *= ramp(f)[:, None]
+            seg[-f:] *= ramp(f, False)[:, None]
+            out[s:e] = seg
+        return out
+
+    def worn(y, seed=47):
+        """A tape that has been played too often: a slow warble (about 15 cents), a quicker flutter, soft saturation."""
+        n = len(y)
+        tt = np.arange(n, dtype=np.float64)
+        rng = np.random.default_rng(seed)
+        slow = 0.0055 * SR * (1 + np.sin(2 * np.pi * 0.23 * tt / SR + rng.uniform(0, 6)))
+        flut = 0.0002 * SR * (1 + np.sin(2 * np.pi * 4.1 * tt / SR))
+        src = np.clip(tt - slow - flut, 0, n - 1)
+        z = np.stack([np.interp(src, tt, y[:, c]) for c in (0, 1)], axis=1)
+        k = 2.4 / (np.abs(z).max() + 1e-9)
+        return np.tanh(z * k) / k
+
+    made = []
+
+    # (a) "Mellom bølgene": between the waves, while the craft hangs over the arena. D sharp and its fifth, no pulse. It is heard
+    # from its start for the banner's seconds, so it is there at once (fades of 2-3 s), and it stays still for two minutes:
+    # the SciFi ground 0-120 / ABYSS' D sharp drone 0-120 / the sub, swelling every 23 s / a dark horror bed (D sharp) / the planet
+    # (B, D sharp, F sharp: the sixth) 10-110 far / a horror bed on A sharp 34-96 far / ABYSS' wavering metal 52-104 far / one
+    # distant thud at 60 s
+    b = Bed(120, 's47_inv_mellom_bolgene')
+    b.add(sci + 'Thick_Silence_D#m.wav', -26, [(0, 120, 2, 10)], lp=(420, 1100), move=[(0, .5), (40, .8), (80, .4), (120, .3)], sway=(1.5, 47, 0))
+    b.add(opad + 'D#_Obsidian_21_8bars.wav', -25, [(0, 120, 2.5, 12)], lp=800, sway=(2.0, 61, .3))
+    b.add(obas + 'D#_Void_08_4bars.wav', -29, [(0, 120, 3, 12)], xf=PAD, lp=110, sway=(3.0, 23, .1))
+    b.add(hor + '26.wav', -30, [(0, 120, 3, 12)], lp=900, far=.35)
+    b.add(planet + '15.wav', -32, [(10, 110, 12, 14)], lp=1200, far=.6)
+    b.add(hor + '23.wav', -33, [(34, 96, 14, 16)], lp=700, far=.6)
+    b.add(ofx + 'D#_Shadow_04_4bars.wav', -36, [(52, 104, 14, 16)], xf=PAD, lp=1300, far=.8, sway=(3.0, 19, 0))
+    hit(b, impact(11), 60, -31, 600, far=.7)
+    made.append((night_highway(b, .0009, [], ceiling=-1.0)[0], 'between', 'free time', 'all of it'))
+
+    # the pulse grid: the Hunter songstarter (140 BPM, A sharp minor) seven semitones down by tape is 93.4 BPM in D sharp minor;
+    # its 8 bars are the phrase
+    hunter = load(phonk + 'Hunter_A#m.wav', -7)
+    bar = len(hunter) / SR / 8
+    B = lambda *bars: tuple(round(v * bar, 3) for v in bars)
+    print('S47 music: INVASION pulse grid %.2f BPM (bar %.4f s)' % (240.0 / bar, bar))
+
+    # (b) "Lav puls": waves 1-3. 48 bars = 2:03. A blow at 0 (a deep impact, a dark braam), then the songstarter far through a
+    # wall (closed to 260-900 Hz, half of it only room) with its 808 as the pulse; the drone and the sub under it; the second
+    # songstarter deeper still in the middle; the techno rattle and a gong on phrase starts, far; a Retrowave pad six semitones
+    # down far inside (the retro synth); a horror bed on D sharp and F
+    b = Bed(48 * bar, 's47_inv_lav_puls')
+    hit(b, impact(11), 0, -19, 900, far=.3)
+    hit(b, braam(1), 0, -24, 1600, far=.4)
+    b.add(opad + 'D#_Obsidian_21_8bars.wav', -26, [B(0, 48, .5, 4)], lp=800)
+    b.add(obas + 'D#_Void_08_4bars.wav', -29, [B(0, 48, 1, 4)], xf=PAD, lp=110)
+    b.add(phonk + 'Hunter_A#m.wav', -27, [B(0, 46, .25, 3)], semi=-7, lock=True, lp=(260, 900),
+          move=[(0, .2), (B(16)[0], .6), (B(24)[0], .35), (B(32)[0], .8), (B(40)[0], .5), (B(48)[0], .3)], far=.45)
+    b.add(phonk + 'Ashers_Bbm.wav', -31, [B(24, 44, 4, 4)], semi=-7, lock=True, lp=500, far=.6)
+    b.add(rpad + 'Distant_Amin.wav', -32, [B(8, 44, 6, 6)], semi=-6, xf=PAD, lp=1100, far=.7)
+    b.add(hor + '21.wav', -33, [B(0, 48, 3, 6)], lp=800, far=.5)
+    for at in (8, 24, 40):
+        hit(b, tfx + 'Electronic_Rattle_D#.wav', B(at)[0], -34, 1500, far=.6)
+    for at in (16, 32):
+        hit(b, tfx + 'Gong_Strobe_D#.wav', B(at)[0], -33, 1300, far=.7)
+    hit(b, impact(5), B(24)[0], -25, 800, far=.4)
+    made.append((night_highway(b, .0007, [], ceiling=-1.0)[0], 'waves_low', '%.1f BPM' % (240 / bar), 'breaks: none (a pulse all through)'))
+
+    # (c) "Trykk": wave 4 and on. 48 bars = 2:03. A braam on every phrase start (D sharp, D sharp-E, the dark one, in turn) with an
+    # impact under the first, an impact four bars into every phrase, the songstarter opening wider over the piece and the second
+    # one with it, the drone, the sub that swells, the welder's riser and the rattle as texture, two screamers far off and down
+    # (one on A sharp, one low), a Retrowave pad far inside
+    b = Bed(48 * bar, 's47_inv_trykk')
+    hit(b, braam(5), 0, -19, 2600, far=.25)
+    hit(b, impact(11), 0, -19, 900, far=.3)
+    for at, k in ((8, 9), (16, 1), (24, 5), (32, 7), (40, 9)):
+        hit(b, braam(k), B(at)[0], -21.5, 2600, far=.25)
+    for i, at in enumerate((4, 12, 20, 28, 36, 44)):
+        hit(b, impact(30 if i % 2 == 0 else 5), B(at)[0], -24, 1000, far=.3)
+    b.add(phonk + 'Hunter_A#m.wav', -25, [B(0, 48, .1, 3)], semi=-7, lock=True, lp=(500, 1600),
+          move=[(0, .3), (B(16)[0], .6), (B(32)[0], 1), (B(40)[0], .6), (B(48)[0], .4)], far=.3)
+    b.add(phonk + 'Ashers_Bbm.wav', -28, [B(8, 40, 2, 2)], semi=-7, lock=True, lp=900, far=.4)
+    b.add(opad + 'D#_Obsidian_02_8bars.wav', -26, [B(0, 48, 1, 4)], lp=900)
+    b.add(obas + 'D#_Void_07_4bars.wav', -27, [B(0, 48, .5, 4)], xf=PAD, lp=120, sway=(3.0, 26, .75))
+    b.add(rpad + 'Frozen_Amin.wav', -31, [B(16, 44, 6, 6)], semi=-6, xf=PAD, lp=1300, far=.6)
+    for at in (14, 30):
+        hit(b, tfx + 'Riser_Weld_D#.wav', B(at)[0], -32, 1800, far=.6)
+    for at in (22, 38):
+        hit(b, tfx + 'Electronic_Rattle_D#.wav', B(at)[0], -32, 1500, far=.6)
+    hit(b, scream(25), B(19.5)[0], -30, 1600, far=.8, semi=-4)
+    hit(b, scream(10), B(35.5)[0], -31, 1500, far=.8, semi=-5)
+    made.append((night_highway(b, .0007, [], ceiling=-1.0)[0], 'waves_high', '%.1f BPM' % (240 / bar), 'breaks: none'))
+
+    # (d) "Moderskipet": the boss wave. Retrowave one semitone down by tape (94.4 BPM, E minor to D sharp minor), 48 bars = 2:02.
+    # A braam every four bars (six in turn), an impact on every phrase, the Miami arpeggio coming in at bar 2 and dragging at the
+    # end of every phrase (the tape sags to 93 %, deeper before the break and the end), the feedback kick as a heartbeat 8-40 and
+    # 44-48, a buried snare 16-40, ABYSS' long bass and a drone, a Retrowave pad far, one screamer, the shiver riser into the
+    # break 40-44, where the kick is out and the arpeggio sags furthest
+    arp_path = os.path.join(rw, 'Synth Loops', 'Arps', 'FL_SKY_100_Synth_Arp_Miami_Em.wav')
+    arp_once = load(arp_path, -1)
+    bar2 = len(arp_once) / SR / 4
+    B2 = lambda *bars: tuple(round(v * bar2, 3) for v in bars)
+    b = Bed(48 * bar2, 's47_inv_moderskipet')
+    hit(b, braam(5), 0, -18, 2400, far=.25)
+    hit(b, impact(11), 0, -18, 900, far=.3)
+    hit(b, impact(30), 0, -22, 1200, far=.3)
+    turn = (9, 2, 1, 10, 7, 5)
+    for i, at in enumerate(range(4, 48, 4)):
+        hit(b, braam(turn[i % len(turn)]), B2(at)[0], -21, 2300, far=.25)
+        if at % 8 == 0:
+            hit(b, impact(11), B2(at)[0], -20, 900, far=.3)
+    arp = drag(tiled(arp_path, -1, b.n), bar2, 8, deeper=(4, 5))
+    # (put places from t0 on: the dragged arp is tiled from 0 s, so it is cut to begin at bar 2 on its own grid)
+    put(b, arp[int(B2(2)[0] * SR):], os.path.relpath(arp_path, bundle) + ' (-1 semitones, dragged)', -24, B2(2)[0], fin=B2(4)[0], fout=B2(1)[0], lp=1800, far=.2)
+    b.add(os.path.join(rw, 'Drum Loops', 'Kicks', 'FL_SKY_100_Drum_Kick_Feedback.wav'), -26, [B2(8, 40, .05, .1), B2(44, 48, .05, 1)], semi=-1, lock=True, lp=160)
+    b.add(os.path.join(rw, 'Drum Loops', 'Snares', 'FL_SKY_100_Drum_Snare_Burried.wav'), -33, [B2(16, 40, .05, .5)], semi=-1, lock=True, lp=2200, far=.4)
+    b.add(obas + 'D#_Void_01_8bars.wav', -27, [B2(0, 48, 1, 4)], xf=PAD, lp=120)
+    b.add(opad + 'D#_Obsidian_13_8bars.wav', -27, [B2(0, 48, 1, 4)], lp=900)
+    b.add(rpad + 'Distant_Amin.wav', -31, [B2(0, 48, 4, 6)], semi=-6, xf=PAD, lp=1200, far=.6)
+    hit(b, scream(25), B2(31.5)[0], -29, 1500, far=.7, semi=-3)
+    hit(b, tfx + 'Riser_Shiver_D#.wav', B2(39)[0], -31, 1600, far=.5)
+    made.append((night_highway(b, .0007, [], ceiling=-1.0)[0], 'boss', '%.1f BPM' % (240 / bar2), 'breaks: 40-44 bars'))
+
+    # (e) "Kald utgang": after the player went down (or was taken). 30 s, free time, played once. The dissonant braam (D sharp
+    # against E) and a deep impact at 0, then nothing but cold: the coldest SciFi bed, the darkest planet, ABYSS' drone, out by 30 s
+    b = Bed(30, 's47_inv_kald_utgang')
+    hit(b, braam(9), 0, -20, 2200, far=.45)
+    hit(b, impact(3), 0, -21, 700, far=.3)
+    b.add(sci + 'Cold_Star_D#m.wav', -28, [(.5, 30, 2, 12)], lp=1500, far=.4)
+    b.add(planet + '01.wav', -27, [(0, 30, 1, 14)], lp=600)
+    b.add(opad + 'D#_Obsidian_21_8bars.wav', -30, [(2, 30, 4, 14)], lp=700, far=.5)
+    made.append((night_highway(b, .0009, [], ceiling=-1.0)[0], 'taken', 'free time', 'all of it after the blow'))
+
+    # (f) "Vuggevise": the menu and the records. The Lofi "Clockwork" melody (90 BPM, G sharp minor) five semitones down by tape
+    # (67.4 BPM, D sharp minor), worn (warble, flutter, saturation), closed to 1500 Hz and half in the room: 8-142 s; the same
+    # melody backwards, further still, 60-130 s; a dark SciFi ground, ABYSS' drone and sub, the planet far, a horror bed late. 2:30
+    b = Bed(150, 's47_inv_vuggevise')
+    b.add(sci + 'Ellegant_Space_D#m.wav', -26, [(0, 150, 6, 14)], lp=(500, 1300), move=[(0, .3), (50, .8), (100, .5), (150, .2)])
+    b.add(opad + 'D#_Obsidian_21_8bars.wav', -27, [(0, 150, 6, 14)], lp=800)
+    b.add(planet + '15.wav', -32, [(20, 140, 14, 16)], lp=1100, far=.6)
+    b.add(obas + 'D#_Void_08_4bars.wav', -31, [(16, 140, 10, 14)], xf=PAD, lp=100)
+    b.add(hor + '26.wav', -34, [(40, 150, 16, 14)], lp=800, far=.5)
+    mel = worn(tiled(lofi, -5, b.n))
+    name = os.path.relpath(lofi, bundle) + ' (-5 semitones'
+    put(b, mel[int(8 * SR):], name + ', worn)', -27, 8, 142, fin=8, fout=12, lp=1500, far=.45)
+    put(b, mel[int(10 * SR):int(80 * SR)][::-1].copy(), name + ', worn, backwards)', -34, 60, 130, fin=14, fout=14, lp=1100, far=.85)
+    made.append((night_highway(b, .0016, [], ceiling=-1.0)[0], 'menu', '%.1f BPM' % (90 * 2 ** (-5 / 12.0)), 'all of it'))
+
+    print('S47 music: INVASION hiss: 4-12 kHz under the whole (dB): whole file / worst 5 s / the quietest 5 s (level, its 4-12 kHz)')
+    for staged, cue, tempo, quiet in made:
+        h = retro_hiss(staged, [], np)
+        lufs, peak, secs = loudness(staged)
+        print('S47 music:   %-24s %-10s %-10s %5.1f s %6.1f LUFS %5.1f dBTP  hiss %5.1f / %5.1f  quiet %6.1f dBFS at %5.1f s, 4-12 kHz %6.1f dBFS' % (
+            os.path.basename(staged)[:-4], cue, tempo, secs, lufs, peak, h['whole'], h['outside'], h['quiet_level'], h['quiet_at'], h['quiet_band']))
+        if listen:
+            retro_listen(staged, os.path.join(listen, os.path.basename(staged)[:-4] + '.mp3'), 0.0, secs, np)
+
+
 _COSMIC = {}
 # MUSIC-DEHISS (Tom, 15 November 2026: "en høy brusing på låtene ... er det ren støy?"). The hiss was Cosmic Ambient under the
 # listening copies, not the mixes: it is filtered noise through one-pole filters, so its top is white (4-12 kHz 13.7 dB under
@@ -1367,7 +1614,7 @@ def listening_copy(staged, dst, start, secs, wide_amount, np, cosmic_lu=-14.0, c
 
 def main():
     ap = argparse.ArgumentParser(description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter)
-    ap.add_argument('what', choices=('free', 'own', 'mixes', 'quiet', 'stems', 'all', 'index', 'highway', 'highway2', 'sneak', 'retro'))
+    ap.add_argument('what', choices=('free', 'own', 'mixes', 'quiet', 'stems', 'all', 'index', 'highway', 'highway2', 'sneak', 'retro', 'invasion'))
     ap.add_argument('--content', default=os.path.join(PROJECT, 'Content'))
     ap.add_argument('--inbox', default=INBOX)
     ap.add_argument('--own', default=OWN)
@@ -1399,6 +1646,9 @@ def main():
     if args.what == 'retro':
         # (the four retro tests only; listening copies of 85 to 90 s without Cosmic Ambient and WIDE: --previews is where they go)
         mixes(media, args.bundle, None, first=False, quiet=False, retro_round=True, listen=args.previews)
+    if args.what == 'invasion':
+        # (the six INVASION pieces only; plain listening copies of the whole pieces: --previews is where they go)
+        mixes(media, args.bundle, None, first=False, quiet=False, invasion=True, listen=args.previews)
     if args.what == 'stems' and (args.adpcm or args.adpcm_check):
         # (the ADPCM set is made from the staged PCM set: nothing is rendered again, media.json is not touched)
         sys.path.insert(0, HERE)

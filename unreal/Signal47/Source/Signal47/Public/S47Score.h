@@ -33,6 +33,18 @@ namespace S47Score
 	inline const TCHAR* const SneakCue = TEXT("sneak");
 	inline const TCHAR* const SneakStill = TEXT("stilleBakLaven");  // holding one's breath
 	inline const TCHAR* const SneakNear = TEXT("noeVedVindmolla");  // something is near: picked while something is heard
+	// INVASION-MUSIC-20261116 (Tom 16 Nov: «lage skremmende ambient-musikk til INVASION»): INVASION's own pool, apart from CUES (no
+	// place of the night asks for it; only FS47InvasionStage plays it, through Own). Its cues, each with its own piece first (optional,
+	// staged by Tools/music/build_music.py invasion, D sharp minor) and pieces in Git after it. A cue's TRACKS piece plays as
+	// InvasionCuePrefix + cue (CueOf).
+	extern SIGNAL47_API const TMap<FString, TArray<FString>> INVASION;
+	inline const TCHAR* const InvasionCuePrefix = TEXT("invasion_");
+	inline const TCHAR* const InvBetween = TEXT("between");    // the still bed between the waves
+	inline const TCHAR* const InvWavesLow = TEXT("waves_low");  // waves 1-3
+	inline const TCHAR* const InvWavesHigh = TEXT("waves_high"); // wave 4 and on
+	inline const TCHAR* const InvBoss = TEXT("boss");           // the boss wave
+	inline const TCHAR* const InvTaken = TEXT("taken");         // after going down
+	inline const TCHAR* const InvMenu = TEXT("menu");           // INVASION's menu and records (none plays it yet)
 
 	// WebName as FS47MediaSource::Open takes it (music/<file>.mp3, radio/<file>.mp3): its staged recording is on this machine.
 	SIGNAL47_API bool MediaPresent(const FString& WebName);
@@ -115,7 +127,10 @@ public:
 	// score. Own(piece): that piece (a TRACKS key, "coldDish", or its file's name, "s47_cold_dish") starts now, in a twentieth of a
 	// second, through the stems when they may play, and keeps playing: what the night wants, a listening hold, a fade, a pause or a
 	// stop asked by anything else is held off (and logged) until Own(empty) lets go. False: no such piece, or it cannot play.
-	bool Own(const FString& Piece);
+	// INVASION-MUSIC-20261116: FadeSeconds, the crossfade into it (a cut by default, as a render wants; INVASION fades out of a wave).
+	bool Own(const FString& Piece, double FadeSeconds = .05);
+	// INVASION-MUSIC-20261116: the first piece of an INVASION cue (S47Score::INVASION) that can play here; empty: none (unknown cue).
+	FString PickInvasion(const FString& Cue) const;
 	bool Owned() const { return !OwnTrack.IsEmpty(); }
 	// The TRACKS key for a key or a file's name; empty: none. The first pool (cue) that has it.
 	static FString TrackOf(const FString& Piece);

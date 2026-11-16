@@ -11,6 +11,7 @@ struct FS47DevWaveBody;
 struct FS47DevWaveHud;
 struct FS47DevWaveFx;
 class FS47InvasionStage;
+class FS47InvasionVoices;
 
 // DEV TOY, not part of the game (Tom, 13 November 2026: "lag fps mode skytespill med waves med aliens i og rundt SARO, brukes kun
 // fra F10 dev"; the same day: it is to FEEL like a big shooter). A first-person wave shooter in the SARO yard, started and stopped
@@ -57,7 +58,7 @@ namespace S47DevWaves
  inline FWaveDef WaveDef(int32 Wave)
  {
   FWaveDef D; D.Wave=FMath::Max(1,Wave); D.Size=WaveSize(D.Wave); D.AtOnce=WaveAtOnce(D.Wave); D.Speed=WaveSpeed(D.Wave); D.Gap=WaveGap(D.Wave);
-  D.Weather=WeatherOf(D.Wave); D.Music=FMath::Min(D.Wave-1,4); D.bUfo=true; D.bBoss=false; // (bBoss: a hook for the boss wave to come)
+  D.Weather=WeatherOf(D.Wave); D.Music=FMath::Min(D.Wave-1,4); D.bUfo=true; D.bBoss=D.Wave%5==0; // (INVASION-MUSIC-20261116: every fifth is the boss wave; so far only the score knows it: its heaviest piece)
   return D;
  }
  // Where a round is fought (a list, for the arenas to come): the area, the middle (three metres) and the way the player first faces.
@@ -282,6 +283,7 @@ private:
  void Pellet(const FVector& AimUE,bool bTracer,bool bMarks,int32& Kills);
  // ---- the stage: the night, the weather, the craft between the waves, the score ----
  TSharedPtr<FS47InvasionStage> Stage;
+ TSharedPtr<FS47InvasionVoices> Voices; // INVASION-VOICES-20261116
  bool bLookSet=false;
  // ---- Freeform's watchers (-S47AlienAI, F10): the same bodies and brain, never touching ----
  bool bWatching=false;

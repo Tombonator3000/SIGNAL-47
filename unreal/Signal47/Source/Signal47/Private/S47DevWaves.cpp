@@ -3,6 +3,7 @@
 #include "S47Flashlight.h"
 #include "S47FxPass.h"
 #include "S47InvasionStage.h"
+#include "S47InvasionVoices.h"
 #include "S47Night.h"
 #include "S47TripoNew.h"
 #include "DrawDebugHelpers.h"
@@ -91,6 +92,7 @@ struct FS47DevWaveBody
  S47AlienAI::FBrain Brain;
  S47AlienAI::FIntent Intent;
  bool bStruckNow=false,bSee=true,bCoverOk=false;
+ bool bVoiced=false; // INVASION-VOICES-20261116: it has said that it saw the player
  double SeeWait=0,CoverWait=0;
  FVector2D CoverAt=FVector2D::ZeroVector;
  // the death: a fall clip's length (0: the collapse in code) and which way it twists
@@ -887,6 +889,9 @@ void FS47DevWaves::Start()
  if(LookHook()&&!Look().IsEmpty()){LookHook()(Look());bLookSet=true;}
  Stage=MakeShared<FS47InvasionStage>(M);
  Stage->Begin(FVector(W->Pos.X,W->FloorY,W->Pos.Z));
+ // INVASION-VOICES-20261116: the aliens' own voices, when they are staged
+ Voices=MakeShared<FS47InvasionVoices>();
+ if(!Voices->Load(M->Audio.Get()))Voices.Reset();
  if(Fx)Fx->Snd(TEXT("wave_sting"),FS47Sound{.Gain=.7f},TEXT("switch"));
  WriteHud(0);
  int32 Guns0=0;for(bool b:bHave)Guns0+=b;
@@ -937,6 +942,7 @@ void FS47DevWaves::Stop(const TCHAR* Why)
  for(const TSharedPtr<FS47DevWaveBody>& B:Bodies)if(B&&B->Body.RootComp.IsValid())PutAway(*B);
  Bodies.RemoveAll([](const TSharedPtr<FS47DevWaveBody>& B){return !B||!B->Body.RootComp.IsValid();});
  if(Stage){Stage->Stop();Stage.Reset();}
+ if(Voices){Voices->Drop();Voices.Reset();}
  if(bLookSet&&LookHook())LookHook()(FString());
  bLookSet=false;
  DropGun();
@@ -1140,7 +1146,7 @@ bool FS47DevWaves::Spawn(TOptional<S47DevWaves::EKind> Kind,double Near)
  B->Flank=FlankOf(SpawnSerial)*Rnd(.7,1.15);
  B->PaceK=1.+Rnd(-PaceSpread,PaceSpread);
  B->Hp=HealthOf(B->Kind);
- B->ClipFall=0;B->Side=FMath::RandBool()?1.:-1.;B->bStruckNow=false;B->SeeWait=0;B->CoverWait=0;B->bCoverOk=false;
+ B->ClipFall=0;B->Side=FMath::RandBool()?1.:-1.;B->bStruckNow=false;B->bVoiced=false;B->SeeWait=0;B->CoverWait=0;B->bCoverOk=false;
  S47AlienAI::Begin(B->Brain,B->Kind,SpawnSerial,bWatching?S47AlienAI::EUse::Freeform:S47AlienAI::EUse::Invasion);
  B->Intent=S47AlienAI::FIntent();
  B->Motion.Reset();
@@ -1322,6 +1328,12 @@ void FS47DevWaves::StepBody(FS47DevWaveBody& B,double Dt)
  }
  const S47AlienAI::FIntent I=S47AlienAI::Think(B.Brain,B.Kind,S,Use,Dt);
  B.Intent=I;
+ // INVASION-VOICES-20261116: it has seen the player (fully aware): its voice, once, from where it stands
+ if(Voices&&!bWatching&&!B.bVoiced&&B.Brain.Aware>=.9&&Round.Phase==EPhase::Fight)
+ {
+  B.bVoiced=true;
+  Voices->Say(B.Kind,S47InvasionVoice::EEvent::Notice,B.At+FVector(0,HeightOf(B.Kind)*.8,0),FVector(Feet.X,Feet.Y+1.6,Feet.Z),Age,int32(GetTypeHash(&B)));
+ }
  // the Cosmic one is somewhere else: out where it stood, in again round the side
  if(B.Brain.bBlink)
  {
@@ -1378,6 +1390,7 @@ void FS47DevWaves::StepBody(FS47DevWaveBody& B,double Dt)
   B.TouchWait=TouchGap;
   if(S47AlienAI::Profile(B.Kind).Attack!=ES47Clip::Num){B.Brain.Act=S47AlienAI::Profile(B.Kind).Attack;B.Brain.ActLeft=.5;}
   Round.Touched();
+  if(Voices)Voices->Say(B.Kind,S47InvasionVoice::EEvent::Attack,B.At+FVector(0,HeightOf(B.Kind)*.8,0),FVector(Feet.X,Feet.Y+1.6,Feet.Z),Age,int32(GetTypeHash(&B)));
   if(W->bHeadMotion)W->Shake=FMath::Max(W->Shake,.75);
   if(Fx)
   {
@@ -2103,7 +2116,10 @@ void FS47DevWaves::Pellet(const FVector& AimUE,bool bTracer,bool bMarks,int32& K
   Struck->Brain.State=S47AlienAI::EState::Dead;
   ++Kills;
   const int32 Got=Round.Killed(Struck->Kind,bHead);
-  F.Snd(TEXT("alien_death"),FS47Sound{.Gain=.7f,.Rate=Voice,.At=Struck->At+FVector(0,HeightOf(Struck->Kind)*.7,0)},TEXT("alienRadio"));
+  // INVASION-VOICES-20261116: its own death voice when staged (the shooter's own death sound otherwise)
+  const FVector Ear(W->Pos.X,W->FloorY+1.6,W->Pos.Z);
+  if(!Voices||!Voices->Say(Struck->Kind,S47InvasionVoice::EEvent::Death,Struck->At+FVector(0,HeightOf(Struck->Kind)*.7,0),Ear,Age,int32(GetTypeHash(Struck))))
+   F.Snd(TEXT("alien_death"),FS47Sound{.Gain=.7f,.Rate=Voice,.At=Struck->At+FVector(0,HeightOf(Struck->Kind)*.7,0)},TEXT("alienRadio"));
   F.Snd(TEXT("kill_marker"),FS47Sound{.Gain=.5f},TEXT("switch"));
   if(W->bHeadMotion&&StruckAt<7.)W->Shake=FMath::Max(W->Shake,.35);
   if(HudText)
@@ -2122,7 +2138,9 @@ void FS47DevWaves::Pellet(const FVector& AimUE,bool bTracer,bool bMarks,int32& K
  }
  else
  {
-  F.Snd(TEXT("alien_hit"),FS47Sound{.Gain=.6f,.Rate=Voice,.At=HitM},TEXT("thudSoft"));
+  // INVASION-VOICES-20261116: the round's own impact, and its voice over it (softer then)
+  const bool bSaid=Voices&&Voices->Say(Struck->Kind,S47InvasionVoice::EEvent::Hit,Struck->At+FVector(0,HeightOf(Struck->Kind)*.8,0),FVector(W->Pos.X,W->FloorY+1.6,W->Pos.Z),Age,int32(GetTypeHash(Struck)));
+  F.Snd(TEXT("alien_hit"),FS47Sound{.Gain=bSaid?.4f:.6f,.Rate=Voice,.At=HitM},TEXT("thudSoft"));
   F.Snd(TEXT("hit_marker"),FS47Sound{.Gain=.4f});
   Struck->Lean.Kick(Struck->Kind==EKind::Tall?7.:11.,4.2);
   if(Struck->Kind==EKind::Tall)
@@ -2703,6 +2721,7 @@ bool FS47DevWaves::SelfTest(TArray<FString>& Lines)
  const auto Check=[&](bool bGood,const FString& What){Lines.Add(FString::Printf(TEXT("%s devWaves: %s"),bGood?TEXT("ok"):TEXT("FAIL"),*What));bOk&=bGood;};
  bOk&=S47AlienAI::SelfTest(Lines);
  bOk&=FS47InvasionStage::SelfTest(Lines);
+ bOk&=FS47InvasionVoices::SelfTest(Lines);
  {
   // INVASION-20261116: the kinds, the guns, the arenas, the look
   bool bNordic=false,bCosmic=false,bThree=false,bEarly=true;
