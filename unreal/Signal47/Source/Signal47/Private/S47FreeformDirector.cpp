@@ -1,4 +1,5 @@
 #include "S47FreeformDirector.h"
+#include "S47StrikeField.h"
 #include "S47DirectorCam.h"
 #include "S47OrbBuzz.h"
 #include "S47StrangeLight.h"
@@ -1909,7 +1910,7 @@ int32 FS47FreeformDirector::StrangeBase(const FString& G)
  static const TPair<const TCHAR*,int32> Table[]={
   {TEXT("sky"),14},{TEXT("marks"),12},{TEXT("prints"),12},{TEXT("scorch"),14},{TEXT("cattle"),16},{TEXT("bigmark"),28},{TEXT("bigglow"),35},
   {TEXT("shade"),20},{TEXT("shadow"),22},{TEXT("tallfigure"),26},{TEXT("crawler"),24},{TEXT("nordic"),28},{TEXT("cosmic"),30},
-  {TEXT("roswell"),24},{TEXT("pale"),30},{TEXT("tall"),32},{TEXT("aftermath"),24},{TEXT("cowlift"),34}};
+  {TEXT("roswell"),24},{TEXT("pale"),30},{TEXT("tall"),32},{TEXT("aftermath"),24},{TEXT("cowlift"),34},{TEXT("strike"),18},{TEXT("fulgurite"),12}}; // (STRIKE-FIELD-20261116: Tafoya Flat)
  for(const auto& T:Table)if(G==T.Key)return T.Value;
  return 0;
 }
@@ -1923,7 +1924,8 @@ namespace
    {TEXT("roswell"),TEXT("small figure")},{TEXT("pale"),TEXT("low shape on the ground")},{TEXT("tall"),TEXT("tall figure")},
    {TEXT("nordic"),TEXT("still figure")},{TEXT("cosmic"),TEXT("lit figure")},{TEXT("tallfigure"),TEXT("tall figure")},{TEXT("shadow"),TEXT("shadow figure")},
    {TEXT("crawler"),TEXT("low shape on four legs")},{TEXT("shade"),TEXT("figure on the height")},{TEXT("cattle"),TEXT("dead cow")},{TEXT("scorch"),TEXT("scorched ring")},
-   {TEXT("prints"),TEXT("prints on the shoulder")},{TEXT("cowlift"),TEXT("cow in the light")},{TEXT("bigglow"),TEXT("big light")},{TEXT("bigmark"),TEXT("big night marks")}};
+   {TEXT("prints"),TEXT("prints on the shoulder")},{TEXT("cowlift"),TEXT("cow in the light")},{TEXT("bigglow"),TEXT("big light")},{TEXT("bigmark"),TEXT("big night marks")},
+   {TEXT("strike"),TEXT("lightning on the flat")},{TEXT("fulgurite"),TEXT("fused sand on the flat")}};
   for(const auto& N:Names)if(G==N.Key)return N.Value;
   return G;
  }
@@ -2142,6 +2144,12 @@ void FS47FreeformDirector::TagPhoto(FS47AlbumShot& Shot)
     const bool bLamps=Group==TEXT("bigglow");
     Boxed(Group,StrangeTitleOf(Group),P.Box,P.Parts,bLamps);
    }
+  }
+  // STRIKE-FIELD-20261116: a strike on Tafoya Flat while it is lit (the whole bolt from far off, its foot from near), a fulgurite near.
+  if(M->Freeform->StrikeField)
+  {
+   TArray<FS47StrikeField::FPhotoSubject> Bolts;M->Freeform->StrikeField->PhotoSubjects(Bolts);
+   for(const auto& P:Bolts)Boxed(P.Group,StrangeTitleOf(P.Group),P.Box,P.Parts,P.bLamps);
   }
   // The marks a landing left at a place (the pressed ground, the scorch): one group a night and place.
   if(M->Freeform->FarmSite)

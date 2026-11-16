@@ -58,6 +58,7 @@
 #include "S47Animals.h"
 #include "S47Walker.h"
 #include "S47Sneak.h"
+#include "S47StrikeField.h"
 #include "S47Web.h"
 #include "S47World.h"
 #include "S47Story.h"
@@ -5554,7 +5555,12 @@ float FS47Happenings::DoseAt(const FVector& Foot,FString& Near,double& NearM) co
  {
   const FS47FreeformSession* G=M->Freeform.Get();
   double RX=0,RZ=0;
-  if(S47OpenLand::RoadOf(Area,Foot.X,Foot.Z,RX,RZ))Sum=S47Geiger::Background(G->Seed(),RX,RZ);
+  if(S47OpenLand::RoadOf(Area,Foot.X,Foot.Z,RX,RZ))
+  {
+   Sum=S47Geiger::Background(G->Seed(),RX,RZ);
+   // STRIKE-FIELD-20261116: Tafoya Flat ticks a little over the land round it, more with a storm over it (never what a source leaves)
+   if(S47StrikeField::On())Sum+=float(.012*S47StrikeField::FieldK(RX,RZ,250)*(1.+2.*FS47StrikeField::StormK()));
+  }
   if(G->RulesLive())
   {
    if(Survey.SleeveFrom>=0)Sum+=S47Geiger::SleeveDose(G->Clock()-Survey.SleeveFrom);
