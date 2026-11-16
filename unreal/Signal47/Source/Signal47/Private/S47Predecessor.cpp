@@ -1,4 +1,5 @@
 #include "S47Predecessor.h"
+#include "S47SaroKnows.h"
 #include "S47Balloon.h"
 #include "S47Album.h"
 #include "S47Audio.h"
@@ -857,14 +858,26 @@ void FS47Predecessor::OpenGap()
 {
  // T16-17: once Reyes's page at the line shack has named the folder behind April's binder, the slot behind it has its sign-out card.
  const X::FBookStep* Card=X::BookStep(TEXT("book_signout"));
- if(!M||!M->UI||!Card||!(Seen.Contains(Card->Doc)||BookDue(Card->Doc))){ReadDoc(TEXT("gap"));return;}
+ // SARO-KNOWS-20261114: April's night file, copy 2, filed beside the binder once there has been a landing and the contract is read.
+ const bool bFile=M&&M->Freeform&&M->Freeform->SaroKnows&&M->Freeform->SaroKnows->FolderThere();
+ const bool bCard=Card&&(Seen.Contains(Card->Doc)||BookDue(Card->Doc));
+ if(!M||!M->UI||!(bCard||bFile)){ReadDoc(TEXT("gap"));return;}
  TArray<S47Kit::FW> Rows;
  const TWeakPtr<uint8> Guard=Life;
  Rows.Add(Para(TEXT("April's shift binder, in its place on the shelf."),860.f));
  Rows.Add(S47Kit::Button(FString(TEXT("The night of the 13th"))+(Seen.Contains(TEXT("gap"))?TEXT(" (read)"):TEXT("")),[this,Guard]{if(Guard.IsValid())ReadDoc(TEXT("gap"),TEXT("binder"));}));
- const FString Doc=Card->Doc;
- if(!Seen.Contains(Doc))Rows.Add(Para(Card->Find,860.f,true));
- Rows.Add(S47Kit::Button(FString(Card->Take)+(Seen.Contains(Doc)?TEXT(" (read)"):TEXT("")),[this,Guard,Doc]{if(Guard.IsValid())ReadDoc(Doc,TEXT("binder"));},!Seen.Contains(Doc)));
+ if(bCard)
+ {
+  const FString Doc=Card->Doc;
+  if(!Seen.Contains(Doc))Rows.Add(Para(Card->Find,860.f,true));
+  Rows.Add(S47Kit::Button(FString(Card->Take)+(Seen.Contains(Doc)?TEXT(" (read)"):TEXT("")),[this,Guard,Doc]{if(Guard.IsValid())ReadDoc(Doc,TEXT("binder"));},!Seen.Contains(Doc)));
+ }
+ if(bFile)
+ {
+  const bool bRead=M->Freeform->SaroKnows->FolderRead();
+  if(!bRead)Rows.Add(Para(TEXT("Beside the binder, a folder that is not on the index: COPY 2 OF 2, in somebody else's typing."),860.f,true));
+  Rows.Add(S47Kit::Button(FString(TEXT("April's night file, copy 2"))+(bRead?TEXT(" (read)"):TEXT("")),[this,Guard]{if(Guard.IsValid()&&M&&M->Freeform&&M->Freeform->SaroKnows)M->Freeform->SaroKnows->OpenFolder();},!bRead));
+ }
  Rows.Add(S47Kit::Button(TEXT("Put the binder back"),[this]{if(M&&M->UI)M->UI->Close();}));
  M->UI->Open(S47Kit::Shell(M->UI,TEXT("RECORDS / APRIL 1986"),S47Kit::Col(Rows),860));
 }
@@ -991,6 +1004,8 @@ bool FS47Predecessor::UsePhone()
   Rows.Add(S47Kit::Button(bSchool?FString(TEXT("The high school office, about the balloon's instrument box (the Ledger's ad)")):FString(TEXT("The high school office, about the balloon's instrument box / office closed, 08:00 to 16:00")),
    [this,Guard]{if(Guard.IsValid()&&M&&M->Freeform&&M->Freeform->Balloon)M->Freeform->Balloon->CallSchool();},false,bSchool));
  }
+ // SARO-KNOWS-20261114: the number typed on the back of the contract, once it is out of the box.
+ if(M->Freeform&&M->Freeform->SaroKnows&&M->Freeform->SaroKnows->NumberKnown())Rows.Add(S47Kit::Button(FString(TEXT("505 835-2260, the number on the back of the contract"))+(M->Freeform->SaroKnows->NumberCalled()?TEXT(" (called)"):TEXT("")),[this,Guard]{if(Guard.IsValid()&&M&&M->Freeform&&M->Freeform->SaroKnows)M->Freeform->SaroKnows->CallNumber();}));
  if(M->Freeform&&M->Freeform->TownUse)Rows.Add(S47Kit::Button(TEXT("1420 AM, the request line in Caliche"),[this,Guard]{if(Guard.IsValid()&&M&&M->Freeform&&M->Freeform->TownUse)M->Freeform->TownUse->OpenRadio(true);}));
  Rows.Add(S47Kit::Button(TEXT("Put it down"),[this]{if(M&&M->UI)M->UI->Close();}));
  M->UI->Open(S47Kit::Shell(M->UI,TEXT("SARO OPERATIONS LINE"),S47Kit::Col(Rows),760));
