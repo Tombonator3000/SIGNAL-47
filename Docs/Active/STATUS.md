@@ -1,10 +1,20 @@
 # Gjeldende status for SIGNAL / 47
 
-**Status:** Gjeldende. **Gjelder:** Unreal-utgaven, UE 5.8.4 på Linux/Vulkan. **Sist kontrollert:** 14. november 2026.
+**Status:** Gjeldende. **Gjelder:** Unreal-utgaven, UE 5.8.4 på Linux/Vulkan. **Sist kontrollert:** 16. november 2026.
 
 Dette er den samlede statusinngangen. [TODO](TODO.md) fører åpne oppgaver; [DECISIONS](DECISIONS.md) fører beslutningene som styrer dem. Leveringsrapporter og testbevis dokumenterer et bestemt bygg, ikke automatisk dagens installasjon eller alle senere feil.
 
-## Installert 15. november kl. 03:44 (d74): versjon 0.9.74, `cea9335f` på `claude/freeform-20261112`
+## Installert 15. november kl. 21:05 (d75): versjon 0.9.75, `18cc40c4` på `claude/freeform-20261112`
+
+Pakket, røyktestet som kandidat og installert (delivery.py: freeze, package, test, install ALL PASS). Hver gruppe av grener gikk gjennom flettemanuset (bygg, selvtest, mottaker, bevis, regresjon). Ikke spilt av Tom; musikken er ikke hørt i spillet.
+
+- **Toms spillprøve av d74 (35 funn):** loggeren i fire steg; melding, NOW-linje og kartmerke når spilleren sendes ut; grå knapper sier hvorfor; telefonen kan besvares; kaffe med RT; ANOMALY DETECTED etter 3–5 s med blink; flere tanker; spillprøvelogg med F8-merke; gjerdeledningene langs veien borte; sheriffen etter UFO-en; taklysene på SARO etter trafoen; stolen ved OPS; D-pad i OPS Records; postordrekatalogen; pakker i hendene; troverdige dyr; summing nær lave lys.
+- **Himmel og bilde:** stjernene følger solhøyden om morgenen og er fulle kl. 20; bodycam-lysblød (glød og objektivgjenskinn) via filmtonen.
+- **Lyd:** CB-lyd fra ekte opptak; ti nye stykker fra Function Loops-loopene (Codex' tre, tre i runde tre, fire retro) i musikkvalget; snikemusikk når spilleren huker seg; Cosmic Ambient filtrert over 1,6 kHz (ingen hvit støy).
+- **Modeller:** tre Tripo-kyr ved kufunnene og felles trailerhus på de åtte tomtene. Mesa Diner V2 og Alderete Farm V2 bak `-S47DinerV2` / `-S47FarmV2`.
+- **Ikke prøvd av menneske:** alt over. Kjent: blind spilltest-agent stoppet ved tittelskjermen (fokus).
+
+## Tidligere: installert 15. november kl. 03:44 (d74): versjon 0.9.74, `cea9335f` på `claude/freeform-20261112`
 
 Pakket, røyktestet som kandidat og installert (selvtest OK, 5900 kontroller; Saved urørt, de gamle lagringene er tatt bort etter Toms ord, kopi i `~/scratch-bm/saves-archive-20261114`). Hver gren gikk gjennom flettemanuset (`Tools/mergegate`: bygg, selvtest, mottakerprøve, bevisprøve, regresjon, pluss egne prøver) og en uavhengig leser. Naturlig flernatt i editoren (23 netter, natt 6–28, uten flagg): ingen S47-feil, ingen døde netter, 7 ekstra pulser, 10 kilder, 4 besøk av de små, 4 jakter. Tilbakerulling: d73 (`79eea403`). Ledig disk: 119 GB. **Ikke spilt av noen.** Oppskrift for første spillprøve: [SPILLPROVE_20261115](Guides/SPILLPROVE_20261115.md).
 
