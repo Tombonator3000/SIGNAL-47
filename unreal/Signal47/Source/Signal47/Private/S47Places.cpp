@@ -212,6 +212,7 @@ bool FS47Places::Followed(const FBearing& B) const
 bool FS47Places::Checked(const FBearing& B) const
 {
  if(B.bVisited||Followed(B))return true;
+ if(!B.Why.IsEmpty())return false; // LOOP-R2-NOTE-20261116: a pencilled circle is looked at by standing in it, whatever was found there before
  if(!Def(B.Target)||!bHasFound(B.Target))return false;
  // T16-17 (→ M1): a place already found, pointed at for the trace the next morning leaves there: checked once that trace is kept
  if(M&&M->Freeform&&!DayTrace(B.Target,M->Freeform->Seed(),B.Day+1).IsEmpty())return M->Freeform->HasFinding(FString::Printf(TEXT("place_trace_d%d"),B.Day+1));
@@ -239,6 +240,7 @@ bool FS47Places::ReadFix(const S47J::FObj& O,FBearing& B)
  if(!FMath::IsFinite(B.Until)||B.Until<0||(B.Clock>=0&&B.Until<=B.Clock))B.Until=-1;
  B.bCar=S47J::Bool(O,TEXT("car"));SaroRoad(B.FromX,B.FromZ);
  B.SourceId=S47J::Str(O,TEXT("src")).Left(FS47FieldSources::MaxIdLen); // FIELD-SOURCES-20261114 trinn 1 (absent: none)
+ {const FString Why=S47J::Str(O,TEXT("why"));if(Why==NoteFile||Why==NoteSide)B.Why=Why;} // LOOP-R2-NOTE-20261116 (absent: a slip)
  if(B.bCar)
  {
   const TArray<double> From=S47J::Nums(O,TEXT("from"));
@@ -261,6 +263,7 @@ S47J::FObj FS47Places::WriteFix(const FBearing& B)
  if(B.Clock>=0)S47J::Set(X,TEXT("clock"),B.Clock);
  if(B.Until>=0)S47J::Set(X,TEXT("until"),B.Until);
  if(!B.SourceId.IsEmpty())S47J::Set(X,TEXT("src"),B.SourceId); // FIELD-SOURCES-20261114 trinn 1 (optional)
+ if(!B.Why.IsEmpty())S47J::Set(X,TEXT("why"),B.Why); // LOOP-R2-NOTE-20261116 (optional)
  if(B.bCar){S47J::Set(X,TEXT("car"),true);S47J::Set(X,TEXT("from"),TArray<double>{FMath::RoundToDouble(B.FromX*10)/10,FMath::RoundToDouble(B.FromZ*10)/10});}
  // D45-20261110: new keys, written only when there is something (an older save reads as before)
  if(B.bTo)S47J::Set(X,TEXT("to"),TArray<double>{FMath::RoundToDouble(B.ToX*10)/10,FMath::RoundToDouble(B.ToZ*10)/10});
@@ -992,6 +995,7 @@ TArray<TPair<FString,bool>> FS47Places::SlipRows(double Now) const
  {
   const FBearing& B=Fixes[I];if(B.bCar||B.Until<0||!Live(B,Now))continue;
   const bool bDone=Checked(B);
+  if(!B.Why.IsEmpty()){Out.Add({NoteRow(B),bDone});continue;} // LOOP-R2-NOTE-20261116
   Out.Add({B.bRing?FString::Printf(TEXT("BEARING SLIP / New circle on your map, %s. Drive out and look before noon."),*SlipWhere(B))
    :FString::Printf(TEXT("BEARING SLIP / New line on your map, %s. Drive out along it and look before noon."),*SlipWhere(B)),bDone});
  }
@@ -1360,6 +1364,40 @@ bool FS47Places::PointAt(const FString& Target,double ToX,double ToZ)
  M->RequestAutosave();
  return true;
 }
+// ---- LOOP-R2-NOTE-20261116: a circle pencilled from a paper, not printed by the array ----
+bool FS47Places::NoteCircle(const FString& Why,const FString& Target,double ToX,double ToZ,double Clock,int32 Day,double Spread,double LiveFor)
+{
+ if((Why!=NoteFile&&Why!=NoteSide)||Target.IsEmpty()||!FMath::IsFinite(ToX)||!FMath::IsFinite(ToZ)||!FMath::IsFinite(Clock)||!S47OpenLand::InRim(ToX,ToZ)||HasNote(Why,Day))return false;
+ double SaroX=0,SaroZ=0;SaroRoad(SaroX,SaroZ);
+ FBearing B;B.Day=FMath::Max(1,Day);B.Spread=FMath::Clamp(Spread,4.,40.);B.Az=Whole(AzimuthOf(SaroX,SaroZ,ToX,ToZ));B.Target=Target;B.Why=Why;
+ B.Clock=FMath::Max(0.,Clock);B.Until=B.Clock+FMath::Clamp(LiveFor,3600.,7*86400.);B.FromX=SaroX;B.FromZ=SaroZ;
+ B.bTo=true;B.ToX=ToX;B.ToZ=ToZ;
+ // the circle on the place, as the first day's is: a paper says where, not roughly which way
+ const double Room=FMath::Min(FMath::Min(ToX-S47OpenLand::RimX0,S47OpenLand::RimX1-ToX),FMath::Min(ToZ-S47OpenLand::RimZ0,S47OpenLand::RimZ1-ToZ));
+ B.RingX=ToX;B.RingZ=ToZ;B.RingR=FMath::Clamp(Room-20,60.,RingFor(B.Spread));B.bRing=true;
+ Fixes.Add(B);while(Fixes.Num()>MaxFixes)Fixes.RemoveAt(0);
+ UE_LOG(LogTemp,Display,TEXT("S47: pencilled circle (%s) toward %s, day %d: %03.0f degrees, circle %.0f %.0f r%.0f, live %.1f h"),*Why,*Target,B.Day,B.Az,B.RingX,B.RingZ,B.RingR,(B.Until-B.Clock)/3600.);
+ if(M)M->RequestAutosave();
+ return true;
+}
+bool FS47Places::HasNote(const FString& Why,int32 Day) const
+{
+ return Fixes.ContainsByPredicate([&](const FBearing& B){return B.Why==Why&&(Day<0||B.Day==Day);});
+}
+FString FS47Places::NoteRow(const FBearing& B)
+{
+ if(B.Why==NoteFile)return FString::Printf(TEXT("APRIL'S FILE / The last line gives a bearing, %03.0f. Circled on your map, %s."),Whole(B.Az),*SlipWhere(B));
+ return FString::Printf(TEXT("SIDE LOG / Apart from the ticks, a faint return off the main beam. Circled on your map, %s. Drive out and look."),*SlipWhere(B));
+}
+FString FS47Places::SidePlace(const FS47Places* In,int32 Seed,int32 Night,const FString& LeadPlace)
+{
+ const auto Fits=[](const FString& Id){return Def(Id)&&!AtSaro(Id)&&Id!=Motel&&Id!=TEXT("cairn")&&Id!=TEXT("saucer_rock");};
+ if(Fits(LeadPlace))return LeadPlace;
+ const FString Trace=TracePlace(Seed,Night+1);
+ if(Fits(Trace))return Trace;
+ if(In){const FString Unknown=In->NextUnknown(Night);if(Fits(Unknown))return Unknown;}
+ return RigPlace(Seed,Night,FString());
+}
 // ---- FIELD-SOURCES-20261114 trinn 2: where the extra pulse's cause is ----
 bool FS47Places::RigFits(const FString& Id)
 {
@@ -1448,6 +1486,21 @@ bool FS47Places::SelfTest(TArray<FString>& Lines)
  TSet<FString> Ids;bool bWords=true,bParts=true;
  for(const FDef& D:Defs()){Ids.Add(D.Id);bWords&=FCString::Strlen(D.Finding)>40&&FCString::Strlen(D.Finding)<320&&FCString::Strlen(D.Needle)>4&&!FString(D.Finding).Contains(TEXT("alien"));bParts&=PartsOf(D.Kind).Num()>0||(FString(D.Id)==TEXT("balloon")&&FS47Balloon::HaveModel());} // (D48: the balloon's model draws the place itself)
  Check(Ids.Num()==Defs().Num()&&Defs().Num()>=9&&Defs().Num()<=13,TEXT("eight to ten places on the land besides the motel and the old house's two, each once"));
+ { // LOOP-R2-NOTE-20261116: a pencilled circle: on NOW with its own words, once a Why a day, no pointing-out spent, kept over a save
+  FS47Places P(nullptr);const FDef* Mine=Def(TEXT("mine"));const double Now=3*86400.+22*3600.;
+  const bool bMade=Mine&&P.NoteCircle(NoteFile,TEXT("mine"),Mine->X,Mine->Z,Now,4,7,2*86400.);
+  const bool bOnce=!P.NoteCircle(NoteFile,TEXT("mine"),Mine?Mine->X:0,Mine?Mine->Z:0,Now+60,4,7,2*86400.)&&P.HasNote(NoteFile)&&!P.HasNote(NoteSide)&&P.LastFixDay==0;
+  const TArray<TPair<FString,bool>> Rows=P.SlipRows(Now+3600);
+  const bool bRow=Rows.Num()==1&&Rows[0].Key.StartsWith(TEXT("APRIL'S FILE / "))&&!Rows[0].Value&&P.SlipRows(Now+3*86400.).IsEmpty();
+  const FBearing* B=P.Bearings().Num()?&P.Bearings()[0]:nullptr;
+  const bool bRing=B&&B->bRing&&B->Why==NoteFile&&FVector2D::Distance(FVector2D(B->RingX,B->RingZ),FVector2D(B->ToX,B->ToZ))<1&&B->RingR<=RingFor(7)&&!FString::FromInt(int32(B->Az)).Contains(TEXT("47"));
+  const FBearing Any=B?*B:FBearing();FBearing Back;const bool bSave=B&&ReadFix(S47J::Read(S47J::Write(WriteFix(Any))),Back)&&Back.Why==NoteFile&&Back.bRing;
+  FBearing Plain=Any;Plain.Why.Empty();FBearing PlainBack;const bool bOld=ReadFix(WriteFix(Plain),PlainBack)&&PlainBack.Why.IsEmpty()&&!WriteFix(Plain)->HasField(TEXT("why"));
+  const bool bSide=P.NoteCircle(NoteSide,TEXT("shack"),440,930,Now,4,20,86400.)&&P.SlipRows(Now+60).Num()==2&&P.SlipRows(Now+60)[0].Key.StartsWith(TEXT("SIDE LOG / "));
+  bool bPlace=true;for(int32 Sd=1;Sd<=40;++Sd)for(int32 N=1;N<=10;++N){const FString Pl=SidePlace(nullptr,Sd,N,FString());bPlace&=Def(Pl)&&!AtSaro(Pl)&&Pl!=TEXT("cairn")&&Pl!=TEXT("saucer_rock");}
+  bPlace&=SidePlace(nullptr,3,3,TEXT("tank"))==TEXT("tank")&&SidePlace(nullptr,3,3,TEXT("cairn"))!=TEXT("cairn");
+  Check(bMade&&bOnce&&bRow&&bRing&&bSave&&bOld&&bSide&&bPlace,TEXT("LOOP-R2-NOTE: a pencilled circle sits on its place, is on NOW in its own words until stood in or gone, once a kind a day, spends no pointing-out, keeps its kind over a save (a slip writes none); the side log's place is on the land"));
+ }
  { // LOOP-R1-20261116: the circles round the windmill go with its follow-up, to about 300 m; one further off stays open
   FBearing A;A.bRing=true;A.RingX=250;A.RingZ=0;FBearing Far=A;Far.RingX=320;FBearing NoRing=A;NoRing.bRing=false;
   Check(NearMill(A,FVector2D(0,0))&&!NearMill(Far,FVector2D(0,0))&&!NearMill(NoRing,FVector2D(0,0))&&MillFollowM>=250&&MillFollowM<=350,
