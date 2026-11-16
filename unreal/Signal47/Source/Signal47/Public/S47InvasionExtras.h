@@ -110,6 +110,35 @@ namespace S47InvasionExtras
  // Seconds to the next strike for a draw 0..1 (fewer with Calm flashes).
  SIGNAL47_API double BoltGap(double Rand01, bool bCalm);
 
+ // ---- the waves' light on SARO's own lamps (INVASION-R4-20261116) ----
+ // At the SARO yard the light of a wave (S47InvasionArenas::LightOf) is laid on the station's real lights through FS47SaroPower:
+ // Inner the room's lamps, tubes and screens (the tubes strike above .5), Sodium the yard's and the array's sodium lamps; Red the
+ // emergency tint (SARO's lamps coloured and dimmed red). Powered: the station has power (the mains, or its generator carrying it);
+ // unpowered it is the feeder's battery level (.12 inside, the yard dark) or less. Tom (16 Nov, «mastene ALT for lyse»): never the
+ // sodium at more than SaroMostSodium in INVASION, so the dark has the yard.
+ //   Night    the station as it is, the yard's sodium at SaroMostSodium
+ //   Dark     the feeder goes as the wave is called (SARO dark from its start); the generator started again brings a weak light
+ //   Flicker  everything of SARO's drops out and comes back with the arena's flicker (S47InvasionArenas::FlickerK: no more than three
+ //            changes a second), the tubes with it
+ //   Red      on the generator: the tubes out, the lamps a slow red turn; unpowered the battery lamps red
+ //   Indoor   the control room near dark and the yard's lamps all but out: the craft's flood is the light
+ inline constexpr double SaroMostSodium = .45, SaroBattery = .12;
+ inline const FLinearColor SaroRedTint = FLinearColor(1.f, .07f, .035f, 1.f);
+ struct FSaroMood { double Inner = 1, Sodium = SaroMostSodium; bool bRed = false; };
+ // MoodK: the stage's lamp factor this step (0 out .. 1 lit: FlickerK in the flicker, the slow red turn in the emergency light).
+ SIGNAL47_API FSaroMood SaroMood(S47InvasionArenas::ELight L, double MoodK, bool bPowered);
+ // What is done to SARO's lights a step and at the end. INVASION takes them (FS47SaroPower::Cut, a snapshot) the first step, sets
+ // its levels when they change, and gives them back at the end: Restore when the feeder holds nothing, else the feeder's own
+ // emergency level (its ApplyFeederPower(false) restores them when the mains come back), the tint off either way.
+ struct SIGNAL47_API FSaroLights
+ {
+  bool bTaken = false; double Inner = -1, Sodium = -1; bool bRed = false;
+  struct FDo { bool bCut = false, bSet = false, bRestore = false; double Inner = 1, Sodium = 1; bool bRed = false; };
+  // bOut: FS47SaroPower is out already (the feeder's outage, or another's cut): no new snapshot is taken.
+  FDo Step(const FSaroMood& Want, bool bOut);
+  FDo End(bool bFeederHeld);
+ };
+
  SIGNAL47_API TArray<FString> Words();
 }
 
@@ -155,6 +184,10 @@ private:
  double SaroSkyWas = 0;
  FS47FreeformWorld::FInvasionPower SaroWas;
  S47InvasionExtras::FSaroPower SaroPower;
+ S47InvasionExtras::FSaroLights SaroLights; // INVASION-R4: the waves' light on SARO's own lamps
+ int32 DarkCutWave = 0;                     // the Dark wave whose feeder has been put out at its call
+ void StepSaroLight(S47InvasionArenas::ELight L);
+ void GiveSaroLightsBack();
  bool bFoeAtGen = false, bFoeAtGenNext = false;
  // this step's events, read by DazeAt
  bool bFlashNow = false; FVector2D FlashEye = FVector2D::ZeroVector; double FlashYaw = 0;

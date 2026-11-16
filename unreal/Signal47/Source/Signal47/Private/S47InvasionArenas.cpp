@@ -87,7 +87,8 @@ const TArray<S47InvasionArenas::FArenaDef>& S47InvasionArenas::All()
    FArenaDef A; A.Id = TEXT("caliche"); A.Label = TEXT("CALICHE STREET"); A.Area = TEXT("diner"); A.X = 7995; A.Z = 2250; A.Yaw = 0; A.StartDZ = 6;
    A.Gates = { {EEdge::North, 1, -36, TEXT("down the street")}, {EEdge::South, -1, 36, TEXT("up the street")},
     {EEdge::East, 25, -6, TEXT("between the buildings")}, {EEdge::West, -25, 8, TEXT("out of the lots behind the diner")} };
-   A.Lamps = { {-7, -22, 7, 1900, 1.f, .62f, .28f}, {-7, 0, 7, 1900, 1.f, .62f, .28f}, {-7, 22, 7, 1900, 1.f, .62f, .28f}, {8, -11, 4, 700, .95f, .9f, .7f} };
+   // INVASION-R4 (Tom: «ALT for lyse»): pools under the heads, the dark between them (were 1900 and 700 cd)
+   A.Lamps = { {-7, -22, 7, 520, 1.f, .62f, .28f}, {-7, 0, 7, 520, 1.f, .62f, .28f}, {-7, 22, 7, 520, 1.f, .62f, .28f}, {8, -11, 4, 220, .95f, .9f, .7f} };
    A.PostDX = 9; A.PostDZ = 4;
    A.Lights = { ELight::Night, ELight::Flicker, ELight::Red, ELight::Dark };
    D.Add(A);
@@ -97,7 +98,7 @@ const TArray<S47InvasionArenas::FArenaDef>& S47InvasionArenas::All()
    FArenaDef A; A.Id = TEXT("alderete"); A.Label = TEXT("ALDERETE FARM"); A.Area = TEXT("saro"); A.X = 84; A.Z = 510; A.Yaw = 0;
    A.Gates = { {EEdge::North, 3, -32, TEXT("across the field")}, {EEdge::East, 32, 4, TEXT("out of the pasture")},
     {EEdge::South, -2, 31, TEXT("along the fence line")}, {EEdge::West, -31, -2, TEXT("from behind the barn")} };
-   A.Lamps = { {6, 4, 8, 2300, 1.f, .8f, .55f}, {-10, -6, 3, 600, 1.f, .75f, .45f} };
+   A.Lamps = { {6, 4, 8, 600, 1.f, .8f, .55f}, {-10, -6, 3, 200, 1.f, .75f, .45f} }; // (were 2300 and 600 cd)
    A.PostDX = -5; A.PostDZ = 8;
    A.Lights = { ELight::Night, ELight::Dark, ELight::Flicker, ELight::Red };
    D.Add(A);
@@ -113,7 +114,7 @@ const TArray<S47InvasionArenas::FArenaDef>& S47InvasionArenas::All()
    A.Gates = { {EEdge::North, 0, -34, TEXT("through the brush")}, {EEdge::East, 34, 0, TEXT("past the gate post")},
     {EEdge::South, 0, 34, TEXT("through the brush")}, {EEdge::West, -34, 0, TEXT("out of the open flat")} };
    A.PostDX = 0; A.PostDZ = 0; A.StartDX = 3; A.StartDZ = 3;
-   A.Lamps = { {4, 4, 6, 1500, .72f, .84f, 1.f}, {-5, -3, 3, 500, .95f, .9f, .7f} };
+   A.Lamps = { {4, 4, 6, 420, .72f, .84f, 1.f}, {-5, -3, 3, 170, .95f, .9f, .7f} }; // (were 1500 and 500 cd)
    A.bStrikes = true;
    A.Lights = { ELight::Night, ELight::Dark, ELight::Red };
    D.Add(A);
