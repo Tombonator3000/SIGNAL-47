@@ -41,6 +41,14 @@ namespace S47InvasionHud
 	{
 		float K = 1.f, CardK = 1.f, Margin = 28.f;
 		FZone Wave, Rec, Vitals, Gun, Card, Aim;
+		// INVASION-EXTRAS (r3): the extras' words in their own places, measured with the rest
+		//   Radio  top right under the REC dot, over the card: the post's state and the walkie's words (right aligned)
+		//   Foot   bottom middle between the vitals and the gun: the flash
+		//   Warn   under the sights: the beam, the ground humming, the generator
+		//   List   right of the sights, under the card, over the gun: the arena's top ten and the three letters (the round lost)
+		// Warn and List share their band: the warnings only in a fight, the list only on the card of a round lost.
+		FZone Radio, Foot, Warn, List;
+		int32 RadioLines = 4;   // the post's line and three lines of the walkie
 		// dots: the wave's number, its state and the score, the small lines; the vitals' figure; the rounds; the card's title and lines
 		float WaveDot = 4.5f, StateDot = 3.f, SmallDot = 2.6f, VitalDot = 6.f, MagDot = 8.f, ReserveDot = 3.5f, TitleDot = 8.f, CardDot = 3.f;
 		int32 SmallChars = 24;  // the widest small line the top left takes
@@ -51,6 +59,8 @@ namespace S47InvasionHud
 	SIGNAL47_API bool Clear(const FLayout& L, FVector2f Size, FString* Why = nullptr);
 	// The card's sub line split at its «   /   » into lines no wider than Width at Dot, at most Most lines.
 	SIGNAL47_API TArray<FString> Pack(const FString& Sub, float Width, float Dot, int32 Most);
+	// Words broken at their spaces into lines no wider than Width at Dot, at most Most (the last cut to fit).
+	SIGNAL47_API TArray<FString> Wrap(const FString& Words, float Width, float Dot, int32 Most);
 
 	SIGNAL47_API bool SelfTest(TArray<FString>& Lines);
 }

@@ -11,6 +11,7 @@
 #include "S47Gamepad.h"
 #include "S47Theme.h"
 #include "S47Picture.h"
+#include "S47InvasionArenas.h"
 #include "Styling/CoreStyle.h"
 #include "Rendering/DrawElements.h"
 #include "Widgets/Layout/SBorder.h"
@@ -89,6 +90,8 @@ void SS47Title::Construct(const FArguments& InArgs)
 		Items.Add({ TEXT("INVASION"), true, [this] { if (O.OnDevWaves) O.OnDevWaves(); } });
 		LookSel = Items.Num();
 		Items.Add({ TEXT("LOOK"), true, [this] { CycleLook(1); } });
+		ArenaSel = Items.Num();
+		Items.Add({ TEXT("ARENA"), true, [] { S47InvasionArenas::Cycle(1); } });
 	}
 	if (O.OnDev) Items.Add({ TEXT("DEVELOPER"), true, [this] { if (O.OnDev) O.OnDev(); } });
 	if (O.OnQuit) Items.Add({ TEXT("QUIT"), true, [this] { if (O.OnQuit) O.OnQuit(); } });
@@ -101,8 +104,9 @@ void SS47Title::Construct(const FArguments& InArgs)
 	TSharedRef<SVerticalBox> Menu = SNew(SVerticalBox);
 	for (int32 i = 0; i < Items.Num(); ++i)
 	{
-		const bool bDevLine = i == DevWavesAt, bLookLine = i == LookSel;
-		TAttribute<FString> Meta = i == 0 ? TAttribute<FString>(O.Cont.ToUpper()) : i == InvasionSel ? TAttribute<FString>(FString(TEXT("NIGHT AT SARO \u00B7 NOTHING IS SAVED")))
+		const bool bDevLine = i == DevWavesAt, bLookLine = i == LookSel || i == ArenaSel;
+		TAttribute<FString> Meta = i == 0 ? TAttribute<FString>(O.Cont.ToUpper()) : i == InvasionSel ? TAttribute<FString>::CreateLambda([] { return S47InvasionArenas::InvasionMeta(); })
+			: i == ArenaSel ? TAttribute<FString>::CreateLambda([] { return S47InvasionArenas::MenuLine(); })
 			: bLookLine ? TAttribute<FString>::CreateLambda([this] { return S47Picture::Label(InvasionLook).ToUpper() + TEXT("   \u2039 \u203A"); }) : TAttribute<FString>(FString());
 		Menu->AddSlot().AutoHeight().Padding(bLookLine ? 34 * U : 0.f, bDevLine ? 26 * U : 0.f, 0, 6 * U)
 		[
@@ -184,6 +188,12 @@ void SS47Title::Construct(const FArguments& InArgs)
 					{ { TEXT("UP DOWN"), TEXT("SELECT"), nullptr }, { TEXT("ENTER"), TEXT("CONFIRM"), [this] { Choose(); } }, { TEXT("ESC"), TEXT("BACK"), [this] { Sel = BackSel; } } },
 					{ { TEXT("D-PAD"), TEXT("SELECT"), nullptr }, { TEXT("A"), TEXT("CONFIRM"), [this] { Choose(); } } }) // UI-TV-20261115: B does nothing here
 			]
+		]
+		// INVASION-EXTRAS-20261116: the chosen arena's top ten, beside the menu while INVASION, its LOOK or its ARENA line is chosen
+		+ SOverlay::Slot().HAlign(HAlign_Right).VAlign(VAlign_Top).Padding(Pad(0, 418, 96, 0))
+		[
+			SNew(STextBlock).Text_Lambda([] { return FText::FromString(S47InvasionArenas::TopText(S47InvasionArenas::Chosen())); }).Font(Term(22, 1)).ColorAndOpacity(Paper(0.82f))
+			.Visibility_Lambda([this] { return !bGated && InvasionSel >= 0 && (Sel == InvasionSel || Sel == LookSel || Sel == ArenaSel) ? EVisibility::HitTestInvisible : EVisibility::Collapsed; })
 		]
 		+ SOverlay::Slot().HAlign(HAlign_Right).VAlign(VAlign_Bottom).Padding(Pad(0, 0, 40, 28))
 		[
@@ -339,6 +349,8 @@ FReply SS47Title::OnKeyDown(const FGeometry& G, const FKeyEvent& E)
 	if (K == EKeys::Down || K == EKeys::S || K == EKeys::Gamepad_DPad_Down) { Move(1); return FReply::Handled(); }
 	if (K == EKeys::Enter || K == EKeys::SpaceBar || K == EKeys::Gamepad_FaceButton_Bottom) { Choose(); return FReply::Handled(); }
 	// INVASION-20261116: left and right change INVASION's look on its two lines
+	if (Sel == ArenaSel && ArenaSel >= 0 && (K == EKeys::Left || K == EKeys::A || K == EKeys::Gamepad_DPad_Left)) { S47InvasionArenas::Cycle(-1); return FReply::Handled(); }
+	if (Sel == ArenaSel && ArenaSel >= 0 && (K == EKeys::Right || K == EKeys::D || K == EKeys::Gamepad_DPad_Right)) { S47InvasionArenas::Cycle(1); return FReply::Handled(); }
 	if ((Sel == LookSel || Sel == InvasionSel) && LookSel >= 0 && (K == EKeys::Left || K == EKeys::A || K == EKeys::Gamepad_DPad_Left)) { CycleLook(-1); return FReply::Handled(); }
 	if ((Sel == LookSel || Sel == InvasionSel) && LookSel >= 0 && (K == EKeys::Right || K == EKeys::D || K == EKeys::Gamepad_DPad_Right)) { CycleLook(1); return FReply::Handled(); }
 	// Escape: to Quit (a second Escape does not quit by itself). UI-TV-20261115: the controller's B does nothing on the

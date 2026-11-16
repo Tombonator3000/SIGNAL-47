@@ -2,6 +2,7 @@
 #include "S47FieldLife.h"
 #include "S47DirectorCam.h"
 #include "S47DevWaves.h"
+#include "S47InvasionArenas.h"
 #include "S47StoryDirector.h"
 #include "S47NightLog.h"
 #include "S47RoomDecor.h"
@@ -886,6 +887,8 @@ void US47Flow::ShowTitle()
 			else if (!Own->IsEmpty()) { Me->ApplyPicture(*Own, false); Own->Empty(); }
 		};
 	}
+	// INVASION-EXTRAS-20261116: the lock's rule (S47InvasionArenas::bLockRule, off: INVASION stays open), by the best Freeform day saved
+	{ int32 BestDay = 0; for (const FS47SaveMeta& Mt : Playable) BestDay = FMath::Max(BestDay, S47InvasionArenas::DayOfChapter(Mt.Chapter)); FS47DevWaves::bInvasionUnlocked = S47InvasionArenas::Unlocked(BestDay); }
 	if (FS47DevWaves::bInvasionUnlocked)
 	// D76-MENU (Tom 16 Nov): in this process, not a relaunch. The relaunched packaged game came up in a developer Story night
 	// (-S47Freeform starts Freeform only under a /tmp profile), where the shooter waited for Freeform for ever. Now a Freeform

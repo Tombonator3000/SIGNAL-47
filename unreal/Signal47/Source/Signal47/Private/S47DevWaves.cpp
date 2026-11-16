@@ -6,6 +6,7 @@
 #include "S47InvasionHud.h"
 #include "SS47Widgets.h"
 #include "S47InvasionTaken.h"
+#include "S47InvasionExtras.h"
 #include "S47Night.h"
 #include "S47TripoNew.h"
 #include "DrawDebugHelpers.h"
@@ -873,8 +874,8 @@ const TCHAR* S47DevWaves::WeatherName(EWeather W)
 
 const TArray<S47DevWaves::FArena>& S47DevWaves::Arenas()
 {
- // The SARO yard, as F10's "Go: SARO yard" (the arenas to come are added here)
- static const TArray<FArena> All={{TEXT("saro"),TEXT("SARO YARD"),TEXT("saro"),7.,19.,UE_DOUBLE_PI}};
+ // The SARO yard, as F10's "Go: SARO yard", then the others (INVASION-EXTRAS-20261116: S47InvasionArenas)
+ static const TArray<FArena> All=S47InvasionArenas::AsArenas();
  return All;
 }
 
@@ -933,6 +934,7 @@ void FS47DevWaves::AddEntries(FS47DevEvents& E)
  E.AddFreeform(S47DevWavesLocal::MenuGroup,TEXT("INVASION: start"),
   TEXT("INVASION (the title's own line starts it too). Puts you in the SARO yard at night with the SARO security carbine and, when this build has them, six shotguns (keys 1 to 7, the wheel or the d-pad); they come in waves, each wave its own weather, a craft over the yard between them. Left mouse fires, right mouse aims down the sights, R reloads, Shift runs. A supply crate is marked between waves. The night waits, nothing is saved, and you are put back where you stood when it stops."),
   [this]{Start();});
+ FS47InvasionExtras::AddEntries(E,S47DevWavesLocal::MenuGroup,M);
  E.AddFreeform(S47DevWavesLocal::MenuGroup,TEXT("INVASION: stop"),
   TEXT("Ends INVASION at once: the figures and the gun gone, you back where you stood, the night, the weather and the look as they were."),
   [this]
@@ -960,7 +962,7 @@ FString FS47DevWaves::WhyNot() const
  const AS47Walker* W=M->Player.Get();
  if(!W||!W->IsActive()||!M->Web||!M->Web->IsLoaded()||!M->World)return TEXT("the player is not in your hands");
  if(M->World->bDriving)return TEXT("at the wheel");
- if(M->Web->Area()!=TEXT("saro"))return TEXT("only at SARO (F10, Time and place, Go: SARO yard)");
+ if(!S47InvasionArenas::AreaOk(M->Web->Area(),S47InvasionArenas::Chosen()))return TEXT("only at SARO (F10, Time and place, Go: SARO yard)");
  if(M->ModalOpen())return TEXT("a panel is open");
  if(W->bCameraHeld)return TEXT("the camera is held by something else");
  if(M->FieldCamera&&M->FieldCamera->bRaised)return TEXT("the field camera is raised");
@@ -1021,6 +1023,7 @@ void FS47DevWaves::Start()
  if(!bInvasionUnlocked){Say(TEXT("INVASION is not unlocked yet."),3);return;}
  const FString Why=WhyNot();
  if(!Why.IsEmpty()){Say(TEXT("INVASION not started: ")+Why+TEXT("."));return;}
+ ArenaIndex=S47InvasionArenas::Chosen();if(S47InvasionArenas::Travel(M,ArenaIndex))return; // INVASION-EXTRAS: out to the arena first; it starts there
  if(bWatching)StopWatch();
  // Whatever another F10 line left out goes first (its bodies, its walks).
  if(M->DevEvents&&M->DevEvents->FreeformDev())M->DevEvents->FreeformDev()->ClearRunning();
@@ -1062,6 +1065,7 @@ void FS47DevWaves::Start()
  Stage=MakeShared<FS47InvasionStage>(M);
  Taken=MakeShared<FS47InvasionTaken>(M);
  Stage->Begin(FVector(W->Pos.X,W->FloorY,W->Pos.Z));
+ Extras=MakeShared<FS47InvasionExtras>(M,ArenaIndex);Extras->Begin();
  if(Fx)Fx->Snd(TEXT("wave_sting"),FS47Sound{.Gain=.7f},TEXT("switch"));
  WriteHud(0);
  int32 Guns0=0;for(bool b:bHave)Guns0+=b;
@@ -1108,6 +1112,7 @@ void FS47DevWaves::Stop(const TCHAR* Why)
  if(!Running())return;
  const int32 Reached=Round.Wave,Points=Round.Score,Down=Round.Kills;
  if(Taken){Taken->End();Taken.Reset();}
+ if(Extras){if(Round.Phase!=S47DevWaves::EPhase::Dead&&(Points>0||Reached>1))Extras->End(Reached,Points);Extras->Stop();Extras.Reset();}
  Round=S47DevWaves::FRound();
  if(S47DevWavesLocal::Live()==this)S47DevWavesLocal::Live()=nullptr;
  FS47ScriptPlayer::Hold(S47DevWavesLocal::HoldName,false);
@@ -1127,6 +1132,7 @@ void FS47DevWaves::Stop(const TCHAR* Why)
   if(M&&M->Web&&M->Web->IsLoaded()&&M->Web->Area()==StoodArea){WriteStand(Stood);bBack=true;}
  }
  StoodUse=nullptr;Shooter.Reset();
+ S47InvasionArenas::Return(M); // INVASION-EXTRAS: back where they were taken from, when they were taken to the arena
  const double ClockNow=M&&M->Freeform?M->Freeform->Clock():StoodClock;
  if(FMath::Abs(ClockNow-StoodClock)>.5){UE_LOG(LogS47DevWaves,Warning,TEXT("S47: INVASION: the clock moved %.1f s while it ran (it should stand)"),ClockNow-StoodClock);}
  UE_LOG(LogS47DevWaves,Display,TEXT("S47: INVASION off (%s): wave %d, %d down, score %d, the player %s"),Why?Why:TEXT("-"),Reached,Down,Points,bBack?TEXT("put back"):TEXT("left where they are"));
@@ -1321,6 +1327,22 @@ bool FS47DevWaves::Spawn(TOptional<S47DevWaves::EKind> Kind,double Near)
  const double MinM=bWatching?FMath::Max(8.,(Near>0?Near:20.)*.75):S47AlienAI::SpawnMinM;
  const double Ring=Near>0?FMath::Max(Near,MinM+2.):34.;
  const int32 PlayerRoom=Nav?S47AlienAI::RoomAt(Nav->Rooms,FVector2D(Feet.X,Feet.Z)):-1;
+ // a spot as the rules see it (the ring below and INVASION-EXTRAS' arena ways in alike)
+ const auto Judge=[&](const FVector& Spot0,bool& bHid)
+ {
+  FCollisionQueryParams Sight(SCENE_QUERY_STAT(S47DevWavesSpawnSight),true,W);
+  FHitResult Block;
+  bHid=World->LineTraceSingleByChannel(Block,S47Three::ToUE(Eye),S47Three::ToUE(Spot0.X,Spot0.Y+1.,Spot0.Z),ECC_Visibility,Sight);
+  const FVector2D P(Spot0.X,Spot0.Z);
+  S47AlienAI::FSpawnSpot S;
+  S.Dist=FVector2D::Distance(P,FVector2D(Feet.X,Feet.Z));
+  S.LookCos=FVector2D::DotProduct(Ahead,(P-FVector2D(Feet.X,Feet.Z)).GetSafeNormal());
+  // in plain sight at the edge of the view, where one turn of the head finds it, counts as seen
+  S.bSeen=!bHid&&S.LookCos>-.2;
+  S.bIndoors=S47DevWavesNav::Indoors(Nav.Get(),World,Spot0,W);
+  S.bWalkable=W->Walkable(P.X,P.Y);
+  return S;
+ };
  for(int32 Tier=0;Tier<2&&!Best;++Tier)
  for(int32 I=0;I<16;++I)for(const double Metres:{Ring*.8,Ring,Ring*1.2,Ring*1.45})
  {
@@ -1334,16 +1356,8 @@ bool FS47DevWaves::Spawn(TOptional<S47DevWaves::EKind> Kind,double Near)
   if(G-Feet.Y>2.5)continue; // a roof, not the ground
   ++Tried;
   const FVector At(C.X,G,C.Y);
-  FCollisionQueryParams Sight(SCENE_QUERY_STAT(S47DevWavesSpawnSight),true,W);
-  FHitResult Block;
-  const bool bHidden=World->LineTraceSingleByChannel(Block,S47Three::ToUE(Eye),S47Three::ToUE(C.X,G+1.,C.Y),ECC_Visibility,Sight);
-  S47AlienAI::FSpawnSpot Spot;
-  Spot.Dist=FVector2D::Distance(C,FVector2D(Feet.X,Feet.Z));
-  Spot.LookCos=FVector2D::DotProduct(Ahead,(C-FVector2D(Feet.X,Feet.Z)).GetSafeNormal());
-  // in plain sight at the edge of the view, where one turn of the head finds it, counts as seen
-  Spot.bSeen=!bHidden&&Spot.LookCos>-.2;
-  Spot.bIndoors=S47DevWavesNav::Indoors(Nav.Get(),World,At,W);
-  Spot.bWalkable=W->Walkable(C.X,C.Y);
+  bool bHidden=false;
+  const S47AlienAI::FSpawnSpot Spot=Judge(At,bHidden);
   if(!S47AlienAI::SpawnOk(Spot,MinM,Tier))
   {
    Near0+=Spot.Dist<MinM;InView+=Spot.LookCos>S47AlienAI::SpawnConeCos;Inside+=Spot.bIndoors;Seen+=Spot.bSeen;
@@ -1352,6 +1366,12 @@ bool FS47DevWaves::Spawn(TOptional<S47DevWaves::EKind> Kind,double Near)
   // hidden, behind, far: the farther out the more it is the arena's edge
   const double Score=(bHidden?3.:0.)+(Spot.LookCos<-.3?1.5:0.)+Spot.Dist/Ring+FMath::FRand()*.9;
   if(Score>BestScore){BestScore=Score;Best=At;}
+ }
+ // INVASION-EXTRAS: the arena's ways in and the craft's beam, when the same rules allow them (never in view, nearer than 25 m or inside)
+ if(FVector Gate;Extras&&!bWatching&&Extras->SpawnPoint(SpawnSerial,Feet,Gate))
+ {
+  bool bGateHidden=false;
+  if(S47AlienAI::SpawnOk(Judge(Gate,bGateHidden),MinM,1))Best=Gate;
  }
  if(!Best)
  {
@@ -1644,6 +1664,7 @@ void FS47DevWaves::StepBody(FS47DevWaveBody& B,double Dt)
   }
   if(bClear)B.Blocked=0;else B.Blocked+=Dt;
   if(bClear||B.Blocked>1.2)Pace=Base*PaceOf(B.Kind)*B.PaceK*WantPace;
+  if(Extras&&!bWatching)Pace*=Extras->PaceAt(B.At); // INVASION-EXTRAS: slower in the post's light
  }
  // held against something (it wants to go and comes no nearer): a step aside, and still held, on to its next point
  switch(S47AlienAI::StepStuck(B.Stuck,Me,bFight&&B.Stagger<=0&&WantPace>0&&Dist>(bWatching?S47AlienAI::FreeformNearM:TouchReach*1.6),Dt))
@@ -2944,6 +2965,7 @@ void FS47DevWaves::WriteHud(double Dt)
  {
   H.Card=TEXT("YOU WENT DOWN");
   H.CardSub=FString::Printf(TEXT("WAVE %d   /   SCORE %d   /   %d DOWN   /   BEST STREAK %d"),Round.Wave,Round.Score,Round.Kills,Round.BestStreak);
+  if(Extras)H.CardSub+=Extras->CardTail(); // INVASION-EXTRAS: the place on the arena's list
   H.CardK=FMath::Clamp(H.CardT/.4f,0.f,1.f);
   if(Taken&&Taken->Holding()){H.CardT=0;H.CardK=0;} // (INVASION-ABDUCTION: not while taken)
   H.DeadLeft=float(Round.Wait);
@@ -3036,6 +3058,9 @@ void FS47DevWaves::Step(double Dt)
   const double Size=double(FMath::Max(1,WaveSize(Round.Wave)));
   Stage->Step(D,Round.Wave,Round.Phase,Round.Wait,FMath::Clamp(1.-double(Round.Left())/Size,0.,1.),FVector(W->Pos.X,W->FloorY,W->Pos.Z));
  }
+ // INVASION-EXTRAS-20261116: the craft, the post, the radio, the flash, the lightning, slow motion; what a flash or a strike holds
+ if(Extras)Extras->HoldCard(Taken&&Taken->Holding()); // INVASION-R3: the taking first, then the card with the list and the letters
+ if(Extras&&W){Extras->Step(D,Round);for(const TSharedPtr<FS47DevWaveBody>& B:Bodies)if(B->bOut&&B->Fall<0&&B->Arrive<=0)B->Stagger=FMath::Max(B->Stagger,Extras->DazeAt(B->At,HeightOf(B->Kind)));}
  StepCrate(D);
  StepSound(D);
  PoseGun(D);
@@ -3056,6 +3081,7 @@ bool FS47DevWaves::SelfTest(TArray<FString>& Lines)
  bOk&=FS47InvasionStage::SelfTest(Lines);
  bOk&=S47InvasionHud::SelfTest(Lines); // INVASION-HUD-20261116: the screen's zones, its font, the field camera's words hidden
  bOk&=FS47InvasionTaken::SelfTest(Lines);
+ bOk&=FS47InvasionExtras::SelfTest(Lines);
  {
   // INVASION-20261116: the kinds, the guns, the arenas, the look
   bool bNordic=false,bCosmic=false,bThree=false,bEarly=true;

@@ -153,6 +153,14 @@ S47InvasionHud::FLayout S47InvasionHud::Layout(FVector2f Size, float UiScale, fl
 		// the card under the top left, as wide as the screen allows between the edges (its words are centred)
 		const float CardTop = L.Wave.Max.Y + Gap * K;
 		L.Card = { FVector2f(M, CardTop), FVector2f(Size.X - M, CardTop + S.CardH) };
+		// INVASION-EXTRAS (r3): the extras' places, each in what the corners, the card and the sights leave
+		const float G2 = Gap * K;
+		L.Radio = { FVector2f(L.Wave.Max.X + G2, L.Rec.Max.Y + G2), FVector2f(Size.X - M, CardTop - G2) };
+		const float FootH = (7.f * L.SmallDot + 9.f) * K;
+		L.Foot = { FVector2f(L.Vitals.Max.X + G2, Size.Y - M - FootH), FVector2f(L.Gun.Min.X - G2, Size.Y - M) };
+		const float WarnH = (2.f * (7.f * L.CardDot + 8.f) + 16.f) * K;
+		L.Warn = { FVector2f(M, L.Aim.Max.Y + G2), FVector2f(Size.X - M, L.Aim.Max.Y + G2 + WarnH) };
+		L.List = { FVector2f(L.Aim.Max.X + G2, L.Card.Max.Y + G2), FVector2f(Size.X - M, L.Gun.Min.Y - G2) };
 		if (K <= .3f || Clear(L, Size)) break;
 	}
 	return L;
@@ -160,13 +168,16 @@ S47InvasionHud::FLayout S47InvasionHud::Layout(FVector2f Size, float UiScale, fl
 
 bool S47InvasionHud::Clear(const FLayout& L, FVector2f Size, FString* Why)
 {
-	const FZone* Z[] = { &L.Wave, &L.Rec, &L.Vitals, &L.Gun, &L.Card, &L.Aim };
-	const TCHAR* N[] = { TEXT("wave"), TEXT("rec"), TEXT("vitals"), TEXT("gun"), TEXT("card"), TEXT("aim") };
-	for (int32 A = 0; A < 6; ++A)
+	const FZone* Z[] = { &L.Wave, &L.Rec, &L.Vitals, &L.Gun, &L.Card, &L.Aim, &L.Radio, &L.Foot, &L.Warn, &L.List };
+	const TCHAR* N[] = { TEXT("wave"), TEXT("rec"), TEXT("vitals"), TEXT("gun"), TEXT("card"), TEXT("aim"), TEXT("radio"), TEXT("foot"), TEXT("warn"), TEXT("list") };
+	constexpr int32 Num = UE_ARRAY_COUNT(Z), WarnAt = 8, ListAt = 9;
+	for (int32 A = 0; A < Num; ++A)
 	{
 		if (!Z[A]->Inside(Size)) { if (Why) *Why = FString::Printf(TEXT("%s off the screen"), N[A]); return false; }
-		for (int32 B = A + 1; B < 6; ++B)
+		if (Z[A]->Max.X - Z[A]->Min.X < 8.f || Z[A]->Max.Y - Z[A]->Min.Y < 8.f) { if (Why) *Why = FString::Printf(TEXT("%s has no room"), N[A]); return false; }
+		for (int32 B = A + 1; B < Num; ++B)
 		{
+			if (A == WarnAt && B == ListAt) continue; // (never up at once: the warnings in a fight, the list on the card of a round lost)
 			if (Z[A]->Hits(*Z[B], 4.f)) { if (Why) *Why = FString::Printf(TEXT("%s touches %s"), N[A], N[B]); return false; }
 		}
 	}
@@ -190,6 +201,20 @@ TArray<FString> S47InvasionHud::Pack(const FString& Sub, float Width, float Dot,
 	{
 		const int32 Fit = FMath::Max(1, int32((Width + Dot) / (6.f * Dot)));
 		if (Line.Len() > Fit) Line = Line.Left(Fit);
+	}
+	return Lines;
+}
+
+TArray<FString> S47InvasionHud::Wrap(const FString& Words, float Width, float Dot, int32 Most)
+{
+	TArray<FString> Parts, Lines;
+	Words.ParseIntoArray(Parts, TEXT(" "), true);
+	const int32 Fit = FMath::Max(4, int32((Width + Dot) / (6.f * FMath::Max(Dot, .01f))));
+	for (const FString& P : Parts)
+	{
+		if (Lines.Num() && Lines.Last().Len() + 1 + P.Len() <= Fit) { Lines.Last() += TEXT(" ") + P; continue; }
+		if (Lines.Num() >= Most) { if (Lines.Num()) Lines.Last() = Lines.Last().Left(Fit - 3) + TEXT("..."); break; }
+		Lines.Add(P.Left(Fit));
 	}
 	return Lines;
 }
@@ -235,6 +260,15 @@ bool S47InvasionHud::SelfTest(TArray<FString>& Lines)
 		for (const FString& C : Card) bFits &= Measure(C, L.CardDot).X <= 900.f;
 		const TArray<FString> Dead = Pack(TEXT("WAVE 8   /   SCORE 157250   /   109 DOWN   /   BEST STREAK 9"), 900.f, L.CardDot, L.CardLines);
 		Check(bFits && Dead.Num() >= 1 && Dead[0].StartsWith(TEXT("WAVE 8")), TEXT("the card's sub line is packed into at most two lines that fit it"));
+		// INVASION-EXTRAS (r3): the round lost with its place on the arena's list: the place has the card's second line
+		const TArray<FString> Placed = Pack(TEXT("WAVE 12   /   SCORE 1257250   /   209 DOWN   /   BEST STREAK 19   /   NUMBER 3 AT TAFOYA FLAT: YOUR LETTERS BELOW"), 1100.f, L.CardDot, L.CardLines);
+		const float RadioW = L.Radio.Max.X - L.Radio.Min.X;
+		const TArray<FString> Radio = Wrap(TEXT("WALKIE 1, SARO: Contact from the north. 14 of them, over the fence by the gate. Lights are going down all over."), RadioW, L.SmallDot * L.K, L.RadioLines - 1);
+		bool bRadio = Radio.Num() >= 2 && Radio.Num() <= L.RadioLines - 1 && (L.Radio.Max.Y - L.Radio.Min.Y) >= L.RadioLines * (7.f * L.SmallDot + 6.f) * L.K;
+		for (const FString& R : Radio) bRadio &= Measure(R, L.SmallDot * L.K).X <= RadioW;
+		const float ListH = (7.f * L.TitleDot + 12.f + 7.f * L.SmallDot + 14.f + 12.f * (7.f * L.SmallDot + 6.f)) * L.K;
+		Check(Placed.Num() == 2 && Placed[1].StartsWith(TEXT("NUMBER 3 AT TAFOYA FLAT")) && bRadio && L.List.Max.Y - L.List.Min.Y >= ListH,
+			TEXT("the card of a round lost keeps its place on the arena's list; the walkie's words fit their place under REC; the list and the three letters fit theirs right of the sights"));
 	}
 	// the field camera's date and SARO FIELD CAM 2 are not burned in while INVASION runs; in the game they are
 	Check(FS47Bodycam::StampAlpha(true, false) == 1.f && FS47Bodycam::StampAlpha(true, true) == 0.f && FS47Bodycam::StampAlpha(false, false) == 0.f,

@@ -12,6 +12,7 @@ struct FS47DevWaveHud;
 struct FS47DevWaveFx;
 class FS47InvasionStage;
 class FS47InvasionTaken;
+class FS47InvasionExtras;
 
 // DEV TOY, not part of the game (Tom, 13 November 2026: "lag fps mode skytespill med waves med aliens i og rundt SARO, brukes kun
 // fra F10 dev"; the same day: it is to FEEL like a big shooter). A first-person wave shooter in the SARO yard, started and stopped
@@ -58,7 +59,7 @@ namespace S47DevWaves
  inline FWaveDef WaveDef(int32 Wave)
  {
   FWaveDef D; D.Wave=FMath::Max(1,Wave); D.Size=WaveSize(D.Wave); D.AtOnce=WaveAtOnce(D.Wave); D.Speed=WaveSpeed(D.Wave); D.Gap=WaveGap(D.Wave);
-  D.Weather=WeatherOf(D.Wave); D.Music=FMath::Min(D.Wave-1,4); D.bUfo=true; D.bBoss=false; // (bBoss: a hook for the boss wave to come)
+  D.Weather=WeatherOf(D.Wave); D.Music=FMath::Min(D.Wave-1,4); D.bUfo=true; D.bBoss=D.Wave%5==0; // (bBoss: the boss wave, S47InvasionExtras::IsBoss)
   return D;
  }
  // Where a round is fought (a list, for the arenas to come): the area, the middle (three metres) and the way the player first faces.
@@ -286,6 +287,7 @@ private:
  // INVASION-ABDUCTION: at no health the player is taken before the card (S47InvasionTaken.h)
  TSharedPtr<FS47InvasionTaken> Taken;
  bool bLookSet=false;
+ TSharedPtr<FS47InvasionExtras> Extras; // INVASION-EXTRAS-20261116: the boss wave, the post, the radio, the flash, slow motion, the records
  // ---- Freeform's watchers (-S47AlienAI, F10): the same bodies and brain, never touching ----
  bool bWatching=false;
  void StartWatch();
