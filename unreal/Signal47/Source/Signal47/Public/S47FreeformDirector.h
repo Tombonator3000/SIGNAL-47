@@ -169,6 +169,7 @@ public:
  // 20 for the Director's own incidents as before, base times 0.6 (just legible) to 1.25 (large in frame) for the rest.
  static FString StrangeGroupOf(const FString& PropKind);
  static int32 StrangeBase(const FString& Group);
+ static bool FigureClaim(const FString& ClaimId); // LOOP-R2A-20261116: a flash-lit figure pays S47CameraKit::FlashFigurePay more
  static int32 PhotoReward(const FString& ClaimId,double Quality);
  // FIELD-SOURCES-20261114 trinn 3: what a claim pays: at a field source (SourceId) its group's base, distance giving no bonus; else PhotoReward.
  static int32 ClaimReward(const FPhotoClaim& Claim);

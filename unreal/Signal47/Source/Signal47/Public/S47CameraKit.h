@@ -44,6 +44,9 @@ namespace S47CameraKit
  SIGNAL47_API int32 FocalMm(double Zoom);
  // The light rule of a print (FS47FreeformDirector::Photo): a body or mark must read above this mean; fast film and a flash lower it.
  SIGNAL47_API double DarkThreshold(bool bFastFilm, bool bFlashLit);
+ // LOOP-R2A-20261116: the first arming's words, and what a flash-lit figure adds at OPS (as the fast film does)
+ inline const TCHAR* FirstArmLine() { return TEXT("Flash armed. Out here that light is seen for miles, and anything with a line to you knows exactly where you are. A figure lit by it pays $5 more at OPS."); }
+ inline constexpr int32 FlashFigurePay = 5;
  // A flash fired from Eye (three metres) facing Yaw (the walker's) is seen by a body at At: a clear line and within SeenM.
  SIGNAL47_API bool GivesAway(const FVector& Eye, const FVector& At, bool bClear);
  // Seconds the flash holds a body at At before it comes (INVASION's cone: S47InvasionExtras::FlashDaze); 0 outside the cone.

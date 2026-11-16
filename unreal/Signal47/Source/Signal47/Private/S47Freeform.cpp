@@ -860,6 +860,7 @@ void FS47FreeformSession::Step(double Dt)
   AutosaveAt+=D;if(AutosaveAt>=30){AutosaveAt=0;Changed();}
   StepCaseReplies();
   StepWeeklyReview();
+  StepRewards(D); // LOOP-R2A-20261116: the morning sheet at 08:00, the catalog opened by field work
  }
  if(!ArrayMotionHeld())StepWork(D);
  StepSkyFix(); // RX-ACQUIRE-SKY-20261113: a lock on the sky chart becomes the job's fix, and the page goes over to TUNE
@@ -1981,6 +1982,10 @@ void FS47FreeformSession::Earn(int32 Amount)
  // LOOP-R1-20261116 (Tom: pay that only cleared the credit looked like no pay at all): said, when some of it went there
  LastHeld=Paid+Sheet;
  if(LastHeld>0&&M&&M->UI)M->UI->Toast(HeldLine(Amount,LastHeld),5);
+ // LOOP-R2A-20261116: pay is heard (a short stamp and slip) and counted for the morning sheet by kind
+ {const int32 Night=NightOf(WorldClock);if(NightPay.Night!=Night){if(NightPay.Night>0&&NightPay.Night<Night)StepMorningSheet();NightPay=FNightPay();NightPay.Night=Night;}
+  (PayAs==EPayAs::Field?NightPay.Field:PayAs==EPayAs::Ward?NightPay.Ward:PayAs==EPayAs::Outside?NightPay.Outside:NightPay.Desk)+=Amount;NightPay.Held+=LastHeld;}
+ PaySound();
  Changed();
 }
 FString FS47FreeformSession::HeldLine(int32 Amount,int32 Held)
@@ -4232,7 +4237,10 @@ int32 FS47FreeformSession::EarnSide(int32 Amount,const TCHAR* Kind)
  const int32 Pay=FMath::Min(Amount,SideCap-SidePaid);
  UE_LOG(LogTemp,Display,TEXT("S47: side money %s: $%d offered, $%d paid, $%d of $%d this week"),Kind?Kind:TEXT("?"),Amount,FMath::Max(0,Pay),SidePaid+FMath::Max(0,Pay),int32(SideCap));
  if(Pay<=0)return 0;
- SidePaid+=Pay;Earn(Pay);return Pay;
+ // LOOP-R2A-20261116: field money is counted as such (Dr. Ward's replies apart), and says what is left of the week's allowance
+ SidePaid+=Pay;PayAs=Kind&&FCString::Strcmp(Kind,TEXT("sample to Dr. Ward"))==0?EPayAs::Ward:EPayAs::Field;Earn(Pay);PayAs=EPayAs::Desk;
+ if(M&&M->UI)M->UI->Toast(FString::Printf(TEXT("Field pay $%d. "),Pay)+AllowanceLine(),4);
+ return Pay;
 }
 void FS47FreeformSession::BreakGear(const FString& What,int32 Fee)
 {
@@ -5774,6 +5782,7 @@ TArray<FS47Task> FS47FreeformSession::Tasks()const
 {
  TArray<FS47Task> Result;
  {const FString Story=FS47StoryDirector::ObjectiveOf(M);if(!Story.IsEmpty())Result.Add({Story,false});} // STORY-ON-FREEFORM-01 (step 4): a Story night's objective, first
+ {const FString Tonight=TonightRow();if(!Tonight.IsEmpty())Result.Add({Tonight,false});} // LOOP-R2A-20261116: tonight's one goal, the cards below
  {const FString Shift=FirstShiftRow();if(!Shift.IsEmpty())Result.Add({Shift,false});} // LOOP-R1-20261116: from 18:00 the first shift holds the night
  if(Director)for(const TPair<FString,bool>& Row:Director->MissionRows())Result.Add({Row.Key,Row.Value}); // MISSION-ALDERETE-20261115: the planned mission's row (Tom: what sends the player out is on NOW)
  if(Director){const FString Reported=Director->ReportedLine();if(!Reported.IsEmpty())Result.Add({Reported,Director->ReportDone()});} // PT-FEEDER-20261109

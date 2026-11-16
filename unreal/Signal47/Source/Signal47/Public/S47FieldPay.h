@@ -45,8 +45,13 @@ public:
  // The week as the log has it: paid against the cap, what was refused as paid before, film and fuel, and each source's sum.
  // SidePaid (review): the week's whole field money as EarnSide counted it (the geiger jar and the tips too); -1: not known.
  FString WeekLine(int32 Week,int32 Cap,int32 SidePaid=-1) const;
- bool IsEmpty() const{return Paid.IsEmpty()&&Weeks.IsEmpty();}
- void Reset(){Paid.Reset();Weeks.Reset();}
+ // LOOP-R2A-20261116: the first of each kind of source delivered ("landing", "carcass", "rv", "jar", "logger"), paid once in a game
+ // outside the week's cap (FS47FreeformSession::PayFirstKind). Saved as "first": [ key ]; an older save has none (each still to come).
+ bool HasFirst(const FString& Key) const{return Firsts.Contains(Key);}
+ bool NoteFirst(const FString& Key){if(Key.IsEmpty()||Key.Len()>MaxType||Firsts.Contains(Key)||Firsts.Num()>=16)return false;Firsts.Add(Key);return true;}
+ const TArray<FString>& FirstsPaid() const{return Firsts;}
+ bool IsEmpty() const{return Paid.IsEmpty()&&Weeks.IsEmpty()&&Firsts.IsEmpty();}
+ void Reset(){Paid.Reset();Weeks.Reset();Firsts.Reset();}
  S47J::FObj Save() const; // null when there is nothing
  void Load(const S47J::FObj& Saved);
  static bool SelfTest(TArray<FString>& Lines);
@@ -54,5 +59,6 @@ public:
 private:
  TArray<FPaid> Paid;
  TArray<FWeek> Weeks;
+ TArray<FString> Firsts;
  FWeek& WeekMut(int32 Week);
 };

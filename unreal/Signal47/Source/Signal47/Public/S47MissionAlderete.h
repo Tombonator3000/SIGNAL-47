@@ -6,6 +6,7 @@ class US47Main;
 class AS47Web;
 class UStaticMeshComponent;
 class FS47FarmScares;
+class FS47MissionMine;
 struct FS47AlbumShot;
 
 // MISSION-ALDERETE-20261115 (→ M1, M3, M7): «Signalet ved Alderete», the first planned mission of the first Freeform night, on the frame in
@@ -73,6 +74,9 @@ public:
  static FVector KitchenPoint();
  // FARM-HORROR-20261116 (S47FarmScares.h): the place's own night scenes, saved here as "farm", sharing the event place with these.
  FS47FarmScares* Farm() const{return Scares.Get();}
+ // MISSION-ESPERANZA-20261116 (S47MissionMine.h): the second planned mission, opened by this one's report; saved here as "mine". Its
+ // NOW rows follow this one's (Rows), its mark when this one has none (Mark), its places with these (HeldPlaces), its scene holds the slot.
+ FS47MissionMine* Mine() const{return Esperanza.Get();}
  // FARM-HORROR-20261116 (Tom, d76: «gått inn og ut av låven flere ganger, men ingenting skjedde»): the barn's light seen from inside
  // (the farm's barn_in scene): while the mission sends the player there, it counts as the barn's series seen tonight (to the report).
  void BarnInside();
@@ -104,6 +108,7 @@ private:
  // once the player has been outside the room since Begin (a save made at the barn loads at SARO, and must not file the report by itself).
  bool bReportArmed=false;
  TUniquePtr<FS47FarmScares> Scares;
+ TUniquePtr<FS47MissionMine> Esperanza; // MISSION-ESPERANZA-20261116
  // FARM-HORROR-20261116: the barn's series also from close by, any side (within NearBarnM with a clear line to one of its lights,
  // a few seconds), and a thought toward the fence or the side opening when the player stands at the barn and nothing comes.
  double NearBarnFor=0,BarnHintFor=0,FarmHintFor=0;

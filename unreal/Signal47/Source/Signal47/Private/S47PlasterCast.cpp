@@ -504,7 +504,7 @@ bool FS47FreeformSession::PlasterCastSelfTest(TArray<FString>& Lines)
  // at SARO: on the shelf, paid once a source and the kind "cast"
  const bool bShelf1=S.ShelveCast(Words)&&Words.EndsWith(FString::Printf(TEXT("Field allowance: $%d."),Pay))&&S.Casts.Find(1)->Slot==0;
  const bool bShelf2=S.ShelveCast(Words)&&Words.Contains(TEXT("already paid"))&&S.Casts.Find(2)->Paid==0&&!S.ShelveCast(Words)&&Words==NoneToShelveToast();
- Check(bShelf1&&bShelf2&&S.Budget()==Cash0+Pay&&S.FieldPaidFor(Lead,PayType)&&S.HasFinding(TEXT("cast-shelf.1")),TEXT("on the shelf a cast pays once a source and the kind cast; the second of the same place and night goes in the file, not in the allowance"));
+ Check(bShelf1&&bShelf2&&S.Budget()==Cash0+Pay+FirstKindPay&&S.FieldPay.HasFirst(TEXT("landing"))&&S.FieldPaidFor(Lead,PayType)&&S.HasFinding(TEXT("cast-shelf.1")),TEXT("on the shelf a cast pays once a source and the kind cast (and $15 once for the first landing, LOOP-R2A); the second of the same place and night goes in the file, not in the allowance"));
  // the source's entry in its file has the casts
  const FString Entry=S.SourceEntry(Lead);
  Check(Entry.Contains(TEXT("CAST 1 / PRESSED MARK / ON THE SHELF AT SARO"))&&Entry.Contains(TEXT("CAST 2 / LONG NARROW PRINT"))&&S47Dossier::LintWords(TArray<FString>{Entry}).IsEmpty(),
@@ -825,11 +825,11 @@ void S47PlasterCastLocal::StepTest(US47Main* M,FState& St,FS47FreeformSession* F
    F->TestAdvance(S47Cast::CureSeconds+30.);
    const bool bTwo=St.TestN2>0&&F->LiftCast(St.TestN2,Words)&&F->Casts.Find(St.TestN2)->SourceId==FirstSrc;
    F->Casts.BringIn();
-   const int32 Cash=F->Budget();
+   const int32 Cash=F->Budget(),Firsts=F->FirstKindsPaid(); // LOOP-R2A-20261116: the first of its kind pays outside the allowance
    const bool bFirst=F->ShelveCast(Words);const int32 Paid1=F->Casts.Find(St.TestN)->Paid;
    const bool bSecond=bTwo&&F->ShelveCast(Words);const int32 Paid2=bTwo?F->Casts.Find(St.TestN2)->Paid:-1;
    UE_LOG(LogS47PlasterCast,Display,TEXT("S47: plaster cast test: shelf pay %d then %d (budget %d -> %d)"),Paid1,Paid2,Cash,F->Budget());
-   Say(bTwo&&bFirst&&bSecond&&Paid1>=0&&Paid2==0&&F->Budget()==Cash+Paid1&&F->FieldPaidFor(FirstSrc,S47Cast::PayType),TEXT("both on the shelf; the source and the kind cast paid once"));
+   Say(bTwo&&bFirst&&bSecond&&Paid1>=0&&Paid2==0&&F->Budget()==Cash+Paid1+(F->FirstKindsPaid()-Firsts)&&F->FieldPaidFor(FirstSrc,S47Cast::PayType),TEXT("both on the shelf; the source and the kind cast paid once"));
    St.Test=3;St.TestSince=St.TestT;return;
   }
   case 3:

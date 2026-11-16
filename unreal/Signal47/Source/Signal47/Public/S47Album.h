@@ -73,6 +73,8 @@ struct FS47AlbumShot
 	double Clock = 0;
 	FString Place, Text;
 	bool bOdd = false;
+	// LOOP-R2A-20261116: the flash fired for this frame (saved as "flash", only when it did): a figure in it pays $5 more at OPS
+	bool bFlash = false;
 	// En lesbar erstatnings-JPEG er ikke det opprinnelige fotografiet.
 	bool bUnavailable = false;
 	/** ENLARGE-20261108: the negative, twice the print's size, as it was rendered (no grain): a data URL, or empty. Only the newest

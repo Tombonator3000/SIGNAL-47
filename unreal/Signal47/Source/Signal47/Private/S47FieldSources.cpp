@@ -13,12 +13,54 @@ FS47FieldSources::ECause FS47FieldSources::CauseOf(const FString& Name)
  for(const ECause C:{ECause::Equipment,ECause::Transmitter,ECause::Unknown})if(Name.Equals(CauseName(C),ESearchCase::IgnoreCase))return C;
  return ECause::None;
 }
+namespace S47CauseBag
+{
+ using ECause=FS47FieldSources::ECause;
+ constexpr int32 N=FS47FieldSources::BagNights;
+ // explicit integer mixing (no hash implementation dependency): the same seed, week and try, the same order, in any Continue
+ uint32 Mix(int32 Seed,int32 Wk,int32 Try,int32 K)
+ {
+  uint32 V=uint32(Seed)*0x9E3779B1u^(uint32(Wk)*0x7FEB352Du+uint32(Try)*0x27D4EB2Fu+uint32(K)+0x50554c53u)*0x85EBCA77u;
+  V^=V>>16;V*=0x7feb352du;V^=V>>15;V*=0x846ca68bu;V^=V>>16;return V;
+ }
+ // LOOP-R2-BAG-20261116: a week's order is good when no cause comes three nights running (counting the last two of the week before),
+ // and in the first week the first night is the transmitter's, the station's cable not before night 3, and the unknown by night 4.
+ bool Good(const ECause (&W)[N],int32 Wk,ECause Two,ECause One)
+ {
+  ECause P2=Two,P1=One;
+  for(int32 I=0;I<N;++I){if(W[I]==P1&&W[I]==P2)return false;P2=P1;P1=W[I];}
+  if(Wk>0)return true;
+  bool bUnknown=false;for(int32 I=0;I<FS47FieldSources::UnknownBy;++I)bUnknown|=W[I]==ECause::Unknown;
+  return W[0]==ECause::Transmitter&&W[1]!=ECause::Equipment&&bUnknown;
+ }
+ void Week(int32 Seed,int32 Wk,ECause Two,ECause One,ECause (&Out)[N])
+ {
+  static const ECause Sack[N]={ECause::Transmitter,ECause::Transmitter,ECause::Equipment,ECause::Unknown,ECause::Transmitter,ECause::Unknown,ECause::Equipment};
+  for(int32 Try=0;Try<64;++Try)
+  {
+   for(int32 I=0;I<N;++I)Out[I]=Sack[I];
+   for(int32 I=N-1;I>0;--I)Swap(Out[I],Out[int32(Mix(Seed,Wk,Try,I)%uint32(I+1))]); // Fisher-Yates
+   if(Good(Out,Wk,Two,One))return;
+  }
+  // (hardly ever reached: the first rotation of a fixed good order that fits the week before)
+  static const ECause Fixed[N]={ECause::Transmitter,ECause::Unknown,ECause::Equipment,ECause::Transmitter,ECause::Unknown,ECause::Equipment,ECause::Transmitter};
+  for(int32 R=0;R<N;++R)
+  {
+   for(int32 I=0;I<N;++I)Out[I]=Fixed[(I+R)%N];
+   if(Good(Out,Wk,Two,One))return;
+  }
+ }
+}
 FS47FieldSources::ECause FS47FieldSources::DrawCause(int32 Seed,int32 Night)
 {
- // explicit integer mixing (no hash implementation dependency): the same seed and night, the same cause, in any Continue
- uint32 V=uint32(Seed)*0x9E3779B1u^(uint32(Night)+0x50554c53u)*0x85EBCA77u;V^=V>>16;V*=0x7feb352du;V^=V>>15;V*=0x846ca68bu;V^=V>>16;
- const uint32 K=V%3u;
- return K==0?ECause::Equipment:K==1?ECause::Transmitter:ECause::Unknown;
+ // LOOP-R2-BAG-20261116 (critic, round 2: «DrawCause trekker uavhengig hver natt»): a seeded sack a week, three transmitters, two of the
+ // station's cable and two unknowns, shuffled under rules (S47CauseBag::Good). Each week's order follows from the one before, so the
+ // same seed and night give the same cause in any Continue; nothing is saved.
+ using namespace S47CauseBag;
+ const int32 Idx=FMath::Clamp(Night,1,100000)-1,Last=Idx/N;
+ ECause W[N];ECause Two=ECause::None,One=ECause::None;
+ for(int32 Wk=0;Wk<=Last;++Wk){Week(Seed,Wk,Two,One,W);Two=W[N-2];One=W[N-1];}
+ return W[Idx%N];
 }
 FS47FieldSources::ECause FS47FieldSources::ParseForced(const TCHAR* CommandLine)
 {
@@ -258,7 +300,29 @@ bool FS47FieldSources::CauseSelfTest(TArray<FString>& Lines)
   for(int32 Seed=1;Seed<=60;++Seed)for(int32 Night=1;Night<=20;++Night){const ECause C=DrawCause(Seed,Night);bSame&=C==DrawCause(Seed,Night)&&C!=ECause::None;++Seen[int32(C)];}
   const bool bWords=CauseOf(TEXT("equipment"))==ECause::Equipment&&CauseOf(TEXT("Transmitter"))==ECause::Transmitter&&CauseOf(TEXT("unknown"))==ECause::Unknown&&CauseOf(TEXT("aliens"))==ECause::None&&CauseOf(FString())==ECause::None;
   bool bCase=true;for(int32 T=0;T<3;++T)bCase&=CaseTruthOf(CauseFromCase(T))==T;
-  Check(bSame&&Seen[1]>300&&Seen[2]>300&&Seen[3]>300&&bWords&&bCase,TEXT("the cause is drawn from the seed and the night, the same every time, each of the three about a third; the case's hidden cause maps both ways"));
+  Check(bSame&&Seen[1]>300&&Seen[2]>300&&Seen[3]>300&&bWords&&bCase,TEXT("the cause is drawn from the seed and the night, the same every time, each of the three often; the case's hidden cause maps both ways"));
+ }
+ { // LOOP-R2-BAG-20261116: the week's sack over many seeds
+  bool bRuns=true,bFirst=true,bUnknown=true,bSack=true,bCable=true;int32 Count[4]={0,0,0,0};
+  for(int32 Seed=-200;Seed<=800;++Seed)
+  {
+   ECause P2=ECause::None,P1=ECause::None;bool bU=false;
+   for(int32 Night=1;Night<=35;++Night)
+   {
+    const ECause C=DrawCause(Seed,Night);++Count[int32(C)];
+    bRuns&=!(C==P1&&C==P2);P2=P1;P1=C;
+    if(Night<=UnknownBy)bU|=C==ECause::Unknown;
+    if(Night<=2)bCable&=C!=ECause::Equipment;
+   }
+   bFirst&=DrawCause(Seed,1)==ECause::Transmitter;bUnknown&=bU;
+   for(int32 Wk=0;Wk<5;++Wk)
+   {
+    int32 T=0,E=0,U=0;
+    for(int32 I=1;I<=BagNights;++I){const ECause C=DrawCause(Seed,Wk*BagNights+I);T+=C==ECause::Transmitter;E+=C==ECause::Equipment;U+=C==ECause::Unknown;}
+    bSack&=T==3&&E==2&&U==2;
+   }
+  }
+  Check(bRuns&&bFirst&&bUnknown&&bSack&&bCable&&Count[0]==0,*FString::Printf(TEXT("the week's sack (1001 seeds, five weeks): three transmitters, two cables, two unknowns a week; never one cause three nights running, across weeks too; night 1 the transmitter's, no cable before night 3, the unknown by night %d (T %d, E %d, U %d)"),UnknownBy,Count[2],Count[1],Count[3]));
  }
  { // the flag
   Check(ParseForced(TEXT("-game -S47PulseCause=transmitter -log"))==ECause::Transmitter&&ParseForced(TEXT("-S47PulseCause=equipment"))==ECause::Equipment&&ParseForced(TEXT("-S47PulseCause=unknown"))==ECause::Unknown

@@ -66,6 +66,9 @@ public:
  static constexpr const TCHAR* PulseKind=TEXT("extra_pulse");
  static const TCHAR* CauseName(ECause C);
  static ECause CauseOf(const FString& Name);
+ // LOOP-R2-BAG-20261116: from a seeded sack a week (T, T, E, U, T, U, E shuffled), never one cause three nights running, the first
+ // night's the transmitter's, no cable before night 3, the unknown by night UnknownBy (S47FieldSources.cpp, S47CauseBag).
+ static constexpr int32 BagNights=7,UnknownBy=4;
  static ECause DrawCause(int32 Seed,int32 Night);
  // THE REPEATED INTERVAL (FS47FreeformCases line 0): Feeder interference 0, Local intermittent transmitter 1, Follows the sky source 2.
  static ECause CauseFromCase(int32 Truth){return Truth==0?ECause::Equipment:Truth==1?ECause::Transmitter:ECause::Unknown;}
