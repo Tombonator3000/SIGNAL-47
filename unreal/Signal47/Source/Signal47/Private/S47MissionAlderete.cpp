@@ -146,6 +146,11 @@ const FS47MissionDef& FS47Missions::Def()
   Add(TEXT("barn"),{TEXT("farm"),TEXT("barn")},TEXT("barn"),90,115,S47MAld::Forewarn+S47MAld::SeriesMax*S47MAld::SeriesLen,true,TEXT("report"));
   // After a provisional report: the next night's measurement, anywhere.
   Add(TEXT("remeasure"),{TEXT("retry")},TEXT(""),0,0,1,false,TEXT("barn"));
+  // MISSION-PLACES-20261116 (Tom, d76): the windmill (the first bearing, followed up by the second fix) and the Alderete place are the
+  // mission's: no random event is drawn there while it is open, nor the night it was followed up there (FS47EventPlaces, array_burst).
+  Out.LastPhase=TEXT("done");
+  Out.Places={{TEXT("windmill"),{TEXT("followup")}},
+   {TEXT("farm"),{TEXT("house"),TEXT("yard"),TEXT("barn")}},{TEXT("oldhouse"),{TEXT("house"),TEXT("yard"),TEXT("barn")}},{TEXT("barn"),{TEXT("house"),TEXT("yard"),TEXT("barn")}}};
   return Out;
  }();
  return D;
@@ -555,6 +560,7 @@ bool FS47Missions::Followed(const FString& Target,double BearingClock) const
  const FS47MissionEvidence* F=St.Find(TEXT("followup"));
  return F&&(BearingClock<0||F->Clock<0||BearingClock<=F->Clock+1);
 }
+TArray<FString> FS47Missions::HeldPlaces(int32 Night) const{return bOn?S47Mission::HeldPlaces(Def(),St,Night):TArray<FString>();}
 bool FS47Missions::Circle(double& X,double& Z,double& R,FString& Label,bool& bChecked) const
 {
  if(!bOn||(St.Phase!=TEXT("farm")&&St.Phase!=TEXT("barn")))return false;
