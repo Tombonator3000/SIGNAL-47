@@ -4984,6 +4984,8 @@ FString FS47FreeformSession::WorkActivities(FString* Card)const
  if(Step.Step==ECaseStep::RunPlan&&PlannedFieldTest(Urgent)<0)return Say(Step.Next,Step.Card,Step.Task);
  if(Pending>0)return Say(FString::Printf(TEXT("OPS (corner PC), DAILY WORK: SELECT ONE OF %d UNFINISHED OBSERVATIONS; TRACK, TUNE AND REGISTER THE NEXT RESULT. COMPLETED RESULTS ARE IN EARLIER WORK."),Pending),
   FString::Printf(TEXT("OPS // %d JOB CARD%s UP."),Pending,Pending==1?TEXT(""):TEXT("S")),TEXT("cards"));
+ // LOOP-R7B-20261116: night 1 from 02:00 with nothing up and no card ahead tonight: the night is over, said as the next step
+ if(FirstNightRest()&&(!Evening||WindowShut(*Evening)))return Say(FString(FirstNightRestRow()),TEXT("REST UNTIL MORNING // THE NIGHT IS QUIET FROM HERE."));
  // 4. THE NIGHT WATCH OR THE EVENING'S CARD WITH ITS TIME. LOOP-NIGHT-WATCH-20261113 (Tom 13 November: «nattevakta gå foran»): from
  // 19:00 the night's cards and the night watch's notice lead (NightBeforeGoal), and the goal is said after them.
  const bool bNightFirst=NightBeforeGoal();
@@ -5905,6 +5907,7 @@ TArray<FS47Task> FS47FreeformSession::Tasks()const
  {const FString Story=FS47StoryDirector::ObjectiveOf(M);if(!Story.IsEmpty())Result.Add({Story,false});} // STORY-ON-FREEFORM-01 (step 4): a Story night's objective, first
  FString TonightWhat; // LOOP-R3A-20261116: the row TONIGHT names is not said again under it
  {const FString Tonight=TonightRow(&TonightWhat);if(!Tonight.IsEmpty())Result.Add({Tonight,false});} // LOOP-R2A-20261116: tonight's one goal, the cards below
+ if(FirstNightRest())Result.Add({FirstNightRestRow(),false}); // LOOP-R7B-20261116: night 1 from 02:00, after the night's last word
  {const FString Shift=FirstShiftRow();if(!Shift.IsEmpty())Result.Add({Shift,false});} // LOOP-R1-20261116: from 16:00 the first shift holds the night
  if(Director&&Director->Mission()&&Director->Mission()->FirstOut())for(const TPair<FString,bool>& Row:Director->Mission()->FirstOut()->Rows())Result.Add({Row.Key,Row.Value}); // LOOP-R6B-20261116: BEFORE YOU GO OUT, ticked as done
  const auto Again=[&TonightWhat](const FString& Row){return !TonightWhat.IsEmpty()&&Row==TonightWhat;};
@@ -6107,6 +6110,7 @@ bool FS47FreeformSession::SelfTest(TArray<FString>& Lines)
  OK&=FS47SaroKnows::SelfTest(Lines); // SARO-KNOWS-20261114: the order, the gates, once, the save and the words
  OK&=S47GoalLine::SelfTest(Lines); // N1110 (N1110-9): the three goal lines on NOW
  OK&=HorizonsSelfTest(Lines); // LOOP-R4A-20261117
+ OK&=TempoSelfTest(Lines); // LOOP-R7B-20261116
  OK&=FS47StoryDirector::SelfTest(Lines); // STORY-ON-FREEFORM-01 (step 3): the story director's acts, flags, save and own text check
  OK&=FS47RuleBreak::SelfTest(Lines); // N1110 (N1110-6): the rule taught, and broken once
  OK&=FS47IdleLure::SelfTest(Lines); // IDLE-LURE-20261112 (Tom): a visit drawn to the truck left idling: its touch, its strike, and what ends it

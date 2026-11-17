@@ -1588,7 +1588,7 @@ void FS47FreeformDirector::Step(double Dt)
   // Not only at dusk: the low lights keep their own hour in the dark. The same event, the same path, the same photograph.
   if(!M->Freeform->InTutorial()&&(bTestOrbNight||(M->Flow&&!M->Flow->bDevRun&&!M->Freeform->QuietNight(Day)))&&DuskOrb.ReadyNight(M->Freeform->Clock())&&Start(TEXT("dusk_orb"),false))
   {UE_LOG(LogTemp,Display,TEXT("S47: dusk orb night visit %d starts at %.2f h, from the schedule"),DuskOrb.NightVisitCount(),FMath::Fmod(M->Freeform->Clock(),86400.)/3600.);return;}
-  if(ActiveTime<NextAt||ActiveTime<RestUntil)return;{const FS47RhythmData Plain;const FS47RhythmData& R=M->Rhythm?M->Rhythm->Data():Plain;NextAt=ActiveTime+Random.FRandRange(float(R.TickMin),float(R.TickMax));}
+  if(ActiveTime<NextAt||ActiveTime<RestUntil)return;{const FS47RhythmData Plain;const FS47RhythmData& R=M->Rhythm?M->Rhythm->Data():Plain;NextAt=ActiveTime+Random.FRandRange(float(R.TickMin),float(R.TickMaxAt(Day,M->Freeform->Clock())));}
   if(bNight)
   {
    RollTonight(Day);

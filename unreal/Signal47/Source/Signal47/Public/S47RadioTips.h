@@ -76,6 +76,20 @@ private:
  // Its turn has come, said on the air or not: the call-back's place heard of.
  void Back(FGiven& G);
  double CbIn=40,AmIn=60;
+ // LOOP-R7B-20261116 (the tempo critic: the drives are dead air): after a minute at the wheel the cab radio comes on, now and then,
+ // with a faint line from another channel, always under its caption (CbTalk's words; Tom 15 Nov: CB sound only with real CB text,
+ // never mumbling without words, no static), and goes quiet the moment something is coming (the silence before).
+ double DriveFor=0,CabGap=0,CabLeft=0;bool bCabOn=false;
+ void StepCab(double Dt);
+ void CabOff();
+ bool CabHush() const;
+public:
+ enum class ECabTurn:uint8{Off,Wait,Say};
+ static constexpr double CabAfter=60,CabHushHold=90;
+ // Pure: whether the far channel says something now. Off: hushed or not a minute yet (the radio goes off); Say needs words.
+ static ECabTurn CabTurn(double DriveFor,bool bHush,bool bBusy,bool bOn,double Gap,bool bHaveText);
+ static double CabSecs(const FString& Text){return FMath::Clamp(2.+Text.Len()/16.,4.,10.);}
+private:
  bool Ready(const TCHAR* Needs,int32 Trust) const;
  void StepCb();
  void StepAm();

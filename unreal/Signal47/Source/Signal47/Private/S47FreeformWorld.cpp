@@ -1134,6 +1134,12 @@ bool FS47FreeformWorld::CargoUse()
   // What the county will charge and how long it will be, by how far out and the hour (RoadsideAssist charges the same).
   const auto Terms=RoadsideTermsFor(bCare,Care?Care->TowFee():FS47TruckCare::TowFeeFor(0),Care?Care->TowMinutes():FS47TruckCare::TowMinutesFor(0),DayClock(M->Freeform->Clock())/3600.,FString());
   R.Add(S47Kit::Button(bCare?FString::Printf(TEXT("Call the county tow to SARO / $%d / about %.0f minutes"),Terms.Fee,Terms.Minutes):FString::Printf(TEXT("Request roadside return to SARO / $%d / about %.0f minutes"),Terms.Fee,Terms.Minutes),[this]{RoadsideAssist();M->UI->Close();},false,Fuel<=.001||bCare,FString(TEXT("Only for a truck that cannot drive: an empty tank, stuck, a flat or boiling over."))));
+  // LOOP-R7B-20261116: OPS's "Wait until <source> is up", in the parked truck (WaitUntil's wake and refusals)
+  if(const FString Wait=M->Freeform->FieldWaitLabel(true);!Wait.IsEmpty())
+  {
+   const FString Why=M->Freeform->FieldWaitBlock();
+   R.Add(S47Kit::Button(Wait,[this]{M->UI->Close(true);M->Freeform->OpenFieldWait(true);},false,Why.IsEmpty(),Why));
+  }
   if(Payload==3)R.Add(S47Kit::Button(M->Web&&M->Web->Area()==TEXT("saro")?TEXT("Unload parcel for GARAGE RECEIVING"):TEXT("Unload parcel from the rack"),[this]{M->UI->Close();UnloadFromRack();},true));
   R.Add(S47Kit::Small(bCare?FString::Printf(TEXT("The county tow brings you, the truck and its cargo back to SARO and leaves it sound. $%d, paid from the budget if it covers it, otherwise on the weekly sheet; it takes about %.0f minutes. Mending it yourself costs only time."),Terms.Fee,Terms.Minutes):Fuel>.001?FString(TEXT("Roadside return is available when the truck is out of fuel, out of water or stuck.")):FString::Printf(TEXT("TANK EMPTY: County roadside service brings you, the truck and its cargo back to SARO with a reserve in the tank. $%d for the call-out, paid from the budget if it covers it, otherwise on the weekly sheet; about %.0f minutes. After dark the one wrecker on duty is slow to come. A fuel can from stock costs nothing."),Terms.Fee,Terms.Minutes)));
   M->UI->Open(S47Kit::Shell(M->UI,TEXT("SERVICE TRUCK / CARGO"),S47Kit::Col(R),800));

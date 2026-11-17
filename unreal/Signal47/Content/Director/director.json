@@ -4,8 +4,9 @@
     "their_hours": { "earliest": 1, "latest": 3, "end": 6, "dev_fixed": 2 },
     "tiers": { "glimpse_from": 0, "full_from": 2, "late_from_night": 22, "late_glimpse_from": 23, "late_full_from": 1 },
     "tick_seconds": [240, 420],
+    "tick_evening": { "from_day": 2, "from": 21, "to": 23.5, "max": 300 },
     "rest_after": { "danger": 170, "other": 45, "taken": 1800 },
-    "budget_per_day": { "minor": [2, 4], "invest": [0, 2], "sky": [0, 1] },
+    "budget_per_day": { "minor": [3, 4], "invest": [0, 2], "sky": [0, 1] },
     "danger_per_night": 1,
     "point_out_cap": 2,
     "curve": {

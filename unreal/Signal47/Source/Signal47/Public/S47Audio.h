@@ -186,7 +186,11 @@ public:
 	void TypeBar(const FVector& At, bool bCr = false, float Flat = 0.f); // Flat > 0: not placed, at this level (the HUD's location card)
 	void Radio(TOptional<FVector> At, float Level = 0.06f);
 	void RadioVoice(float Secs, float When = 0.f);
-	void CabRadio(const FString& Mode);      // 'talk' | 'carrier' | 'hiss' | '' (null: off)
+	void CabRadio(const FString& Mode);      // 'talk' | 'carrier' | 'hiss' | 'line' | '' (null: off)
+	// LOOP-R7B-20261116: what each mode mixes (talk, carrier, hiss, swell), so a test can read it. 'line' (Freeform's far channel
+	// in the truck, FS47RadioTips::StepCab): the talk under its caption, no static and no swells (Tom 15 Nov: no white noise).
+	struct FCabMix { double Talk = 0, Car = 0, Hiss = 0, Swell = 0; };
+	static FCabMix CabMix(const FString& Mode);
 	TSharedPtr<FS47AudioNode> RadioIn() const; // the cab speaker's input (null when the radio is off)
 	void CabLevel(float K);
 	void CabVoice(float Secs, float Formant);

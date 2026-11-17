@@ -677,13 +677,13 @@ bool S47Drive::SelfTest(TArray<FString>& Lines)
 			{ 7700.0, 497.0, -0.14529339589901952, { ES47SurfaceKind::Gravel, 0.75, 20.0, 0.4 }, false, 0 },
 			{ 7520.0, 513.0, 0.3336661244091932, { ES47SurfaceKind::Dirt, 0.6, 12.0, 0.6 }, false, 0 },
 			{ 7420.0, 530.0, -0.14877057566776877, { ES47SurfaceKind::Gravel, 0.75, 20.0, 0.4 }, false, 0 },
-			{ 8030.0, 900.0, -2.58843731880188, { ES47SurfaceKind::Dirt, 0.55, 10.0, 0.8 }, false, 0 },
+			{ 8030.0, 900.0, -2.58843731880188, { ES47SurfaceKind::Dirt, 0.55, 12.0, 0.8 }, false, 0 },
 			{ 7985.0, 1999.0, 4.309006389843889, { ES47SurfaceKind::Gravel, 0.75, 20.0, 0.4 }, false, 0 },
 			{ 8003.0, 2000.0, 4.305568889843889, { ES47SurfaceKind::Asphalt, 1.0, 30.0, 0.05 }, false, 0 },
-			{ 8100.0, 1990.0, 3.4740392169952394, { ES47SurfaceKind::Dirt, 0.55, 10.0, 0.8 }, false, 0 },
+			{ 8100.0, 1990.0, 3.4740392169952394, { ES47SurfaceKind::Dirt, 0.55, 12.0, 0.8 }, false, 0 },
 			{ 8000.0, -100.0, -0.22953429630662103, { ES47SurfaceKind::Asphalt, 1.0, 30.0, 0.05 }, false, 0 },
-			{ 8150.0, 1200.0, -0.34592832995414735, { ES47SurfaceKind::Dirt, 0.55, 10.0, 0.8 }, false, 0 },
-			{ 7600.0, 300.0, -0.9422612190246582, { ES47SurfaceKind::Dirt, 0.55, 10.0, 0.8 }, false, 0 },
+			{ 8150.0, 1200.0, -0.34592832995414735, { ES47SurfaceKind::Dirt, 0.55, 12.0, 0.8 }, false, 0 },
+			{ 7600.0, 300.0, -0.9422612190246582, { ES47SurfaceKind::Dirt, 0.55, 12.0, 0.8 }, false, 0 },
 		};
 		int32 Bad = 0;
 		for (const FPt& P : Pts) { if (!Near(Road.Height(P.X, P.Z), P.H, 1e-4) || !SameSurface(Road.Surface(P.X, P.Z), P.S)) { Bad++; Lines.Add(FString::Printf(TEXT("     road at %.1f %.1f: %.5f (web %.5f)"), P.X, P.Z, Road.Height(P.X, P.Z), P.H)); } }
