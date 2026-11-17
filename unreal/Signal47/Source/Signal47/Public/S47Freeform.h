@@ -48,6 +48,9 @@ public:
   bool bGenerated=false;FS47FreeformJobs::FCard Card;
   bool bAnomaly=false,bControl=false,bAudioReviewed=false,bPrinted=false,bPaid=false;
   double ControlAt=0, OriginalCovered=0,ControlCovered=0, MarkStart=-1,MarkEnd=-1;
+  // R8C-REEL-20261117: the last unbroken stretch of the original heard at the deck (from, to; -1 none). Not saved: a repeat
+  // review heard across the tick window needs no full replay (TicksHeard), and a Continue mid-review only plays it again.
+  double HeardFrom=-1,HeardTo=-1;bool bTicksHeard=false; // (the latch: once a stretch covered the window, it stays heard)
   double ReceiverClock=0,ReferenceClock=0,ControlReceiverClock=0,ControlReferenceClock=0,DuplicateClock=0,DuplicateInterval=0;
   int32 BeamPoint=0;double BeamSettle=0,BeamSample=0;
   TArray<double> BeamAz,BeamEl,BeamAmplitude;
@@ -93,6 +96,7 @@ public:
  static double MeasurementRateForCount(int32 Count);
  double ArrayMeasurementRate() const;
  FString ArrayMeasurementStatus() const;
+ FString TrackingArrayLine() const; // R8A-20261117: "12/27 ANTENNAS / 43% RATE" under TRACKING's state box
  int32 CommandFeedbackCount() const { return CommandClicks; }
  int32 ServiceFeedbackCount() const { return ServiceClicks; }
  int32 ActiveServiceGuide() const { return ServiceGuide; }
@@ -592,6 +596,15 @@ public:
  int32 NextReviewDay() const{return (ReviewWeek+1)*7+1;}
  FString NextReviewText() const;
  void StepWeeklyReview();
+ // LOOP-R8B-20261117 (the week-two critic: what went over ArrearsCap was dropped without a word): the sheet names what it wrote off,
+ // and two days before a sheet (days 6, 13, ...) one toast says when what it comes to so far (as NextReviewText) is more than the
+ // budget holds. Nothing in the numbers changes; once a day, not saved (a Continue may say it again).
+ int32 ProjectedBill() const;
+ static bool BillWarnDue(int32 Day,int32 ReviewDay,int32 Bill,int32 InHand){return Day==ReviewDay-2&&Bill>InHand;}
+ static FString BillWarnText(int32 Bill,int32 InHand);
+ static FString ForgivenLine(int32 Forgiven);
+ bool StepBillWarning(); // true when the warning was said now
+ int32 BillWarnedDay=0;
  // Being taken costs (Tom, 7 November): cards docked, windows gone by, a case of its own. Secured work, money earned, film and originals stay.
  FString TakenCosts(double SafeClock);
  void LostTimeTrace(int32 Clue);
@@ -872,6 +885,13 @@ public:
  static bool TapeWaits(const FJob& J); // the retained take waits for the reel deck (REEL-DIRECT-20261114: public for the deck's due lamp)
  // One listen at the reel deck: the original heard from the start past its last extra tick.
  static bool TapeHeard(const FJob& J);
+ // R8C-REEL-20261117 (critics: the fifth full replay is a chore): once one anomaly has been reviewed in full in this save (its
+ // finding, pulse-review), a later take is heard when one unbroken stretch of play covers the tick window (MarkCoversTicks' ends).
+ static bool TicksHeard(const FJob& J);
+ // one step of listening at the deck from Was to At: the heard edge (OriginalCovered / ControlCovered) and the original's stretch
+ static void AdvanceHeard(FJob& J,double Was,double At,bool bOriginal);
+ bool RepeatReview() const;
+ bool ReviewHeard(const FJob& J) const;
  // RX-ANOMALY-FLOW-20261113 (-> M3, Tom 13 November: from RECORD on the receiver to the sound confirmed at the reel deck, with a
  // reference to hear it against). The extra-tick take, once it ends, waits on the receiver's RECORD tab until the operator retains it
  // there (RetainTake): its original page goes into the notebook and the 8-second station reference (antennas out, the internal
@@ -1204,6 +1224,21 @@ private:
  int32 ServiceGuide=0,GuideServiceBaseline=0,GuideSupplyBaseline=0;
  // First shift tutorial (0 done/off, 1 accept a job at OPS, 2.. follows the job to filing).
  int32 Tutorial=0;FString TutorialJobId;void StepTutorial();FString TutorialObjective()const;
+ // R8D-20261117 (first-hour critic): where the player is, for the first shift's words: 0 the control room (or away from SARO, or no
+ // rooms loaded), 1 outdoors at SARO, 2 the hall inside the visitor entrance (the dresser with the walkie).
+ int32 FirstShiftWhere()const;
+ // The first shift's steps, one count from the first step to the last (an older save's packet steps count as the last).
+ static constexpr int32 FirstShiftSteps=5;
+ // "FIRST SHIFT 1/5 (by 19:00) / VISITOR ENTRANCE, THEN CONTROL ROOM: OPS (corner PC): ..." and its HUD card (the walkie on the hall
+ // dresser after it while the player is in the hall and the line has room). Pure.
+ static FString FirstShiftLine(int32 Step,const FString& Next,int32 Where);
+ static FString FirstShiftCard(const FString& Full,int32 Step,int32 Where,bool bWalkieInHall);
+ // Day one with job cards up and a live slip: the cards first, then the slip's circle, in one ordered line. Pure.
+ static FString CardsThenSlip(int32 Up,const FString& Due,FString& Short);
+ // After POINT ARRAY: the next place first (the receiver) and how far the array still has to slew, or that it is settling. Pure.
+ static FString SlewLine(bool bOnTarget,double ErrorDeg);
+ // The first job's acceptance: the steps, the training rate and what regular cards pay (JobPay's numbers). Pure.
+ static FString TutorialAcceptLine(const FString& Id,int32 Training,int32 Regular);
  int32 FieldFocus=-1;
  // The case board's "file anyway?" for a filing with nothing behind it yet (critic round 5): its line and cause, -1 none. Not saved.
  int32 FileAskLine=-1,FileAskCause=-1;

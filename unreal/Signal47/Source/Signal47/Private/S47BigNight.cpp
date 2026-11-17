@@ -82,7 +82,10 @@ namespace S47Big
  constexpr uint32 SaltNight=0x42494731u,SaltHour=0x42494732u,SaltVar=0x42494733u;
  // CHAIN-4-20261109: the first night of each round's window of four (round 0 is nights 2 to 3), and the salt of its place.
  // M7-SPREAD-20261113 (M7): a fourth window, nights 23 to 26 (off Ward's Monday 22 and 29 and the three nights before the assessment).
- constexpr int32 RoundFrom[]={2,9,16,23},RoundSpan=4;
+ // LOOP-R8B-20261117 (the week-two critic: week two had its one round early, 9 to 12, and nothing of it on 13 and 14, as week one):
+ // week two's window is 11 to 14, so that the round or its days after are always on nights 13 and 14; the next round keeps clear
+ // of its days after (FS47Happenings::BigRoundNight).
+ constexpr int32 RoundFrom[]={2,11,16,23},RoundSpan=4;
  static_assert(UE_ARRAY_COUNT(RoundFrom)==FS47Happenings::BigRounds,"one window for each round");
  constexpr uint32 SaltPlace=0x42494737u;
  double Smooth(double A,double B,double X){const double T=FMath::Clamp((X-A)/FMath::Max(1e-6,B-A),0.,1.);return T*T*(3-2*T);}
@@ -422,6 +425,14 @@ FS47Happenings::FBigPlan FS47Happenings::BigPlanAt(int32 Seed,int32 Round,const 
  P.Variant=Left[FMath::Clamp(int32(FS47NightRhythm::Roll(Seed,R,S47Big::SaltVar)*Left.Num()),0,Left.Num()-1)];
  return P;
 }
+int32 FS47Happenings::BigRoundNight(int32 Planned,int32 Round,int32 PrevNight)
+{
+ if(Round<=0||PrevNight<=0)return Planned;
+ const int32 From=S47Big::RoundFrom[FMath::Min(Round,BigRounds-1)],Hi=From+S47Big::RoundSpan-1;
+ // StepBigDue puts the last round by on the fourth day after it: the next comes on that day's night at the earliest.
+ const int32 Lo=FMath::Max(From,PrevNight+BigDaysAfter+1);
+ return Lo>Hi?Lo:FMath::Clamp(Planned,Lo,Hi);
+}
 const TCHAR* FS47Happenings::BigVariantName(int32 Variant){return S47Big::Names[FMath::Clamp(Variant,0,2)];}
 int32 FS47Happenings::BigVariantOf(const FString& Name){for(int32 I=0;I<3;++I)if(Name==S47Big::Names[I])return I;return -1;}
 FS47Happenings::FBigPlan FS47Happenings::BigPlan() const
@@ -433,8 +444,12 @@ FS47Happenings::FBigPlan FS47Happenings::BigPlan() const
   TArray<int32> Had;for(const FBigPast& Was:BigPast)if(Was.Night>0)Had.Add(Was.Var);
   if(BigNight>0&&Round>BigRound)Had.Add(BigVar);
   FBigPlan Q=BigPlanAt(F?F->Seed():47,Round,Had);
-  const int32 From=S47Big::RoundFrom[FMath::Min(Round,BigRounds-1)];
-  for(int32 K=0;K<S47Big::RoundSpan-1&&F&&F->QuietNight(Q.Night);++K)Q.Night=From+(Q.Night-From+1)%S47Big::RoundSpan;
+  // LOOP-R8B-20261117: never inside the last round's days after (the one that came, or the one put by).
+  const int32 Prev=BigNight>0&&Round>BigRound?BigNight:!BigPast.IsEmpty()?BigPast.Last().Night:0;
+  const int32 From=S47Big::RoundFrom[FMath::Min(Round,BigRounds-1)],Hi=From+S47Big::RoundSpan-1;
+  const int32 Lo=BigRoundNight(From,Round,Prev),Span=Lo>Hi?1:Hi-Lo+1;
+  Q.Night=BigRoundNight(Q.Night,Round,Prev);
+  for(int32 K=0;K<Span-1&&F&&F->QuietNight(Q.Night);++K)Q.Night=Lo+(Q.Night-Lo+1)%Span;
   return Q;
  }
  FBigPlan P=BigPlanFor(F?F->Seed():47);
@@ -1005,7 +1020,7 @@ void FS47Happenings::StepBigDue()
  // nights stay as they were. A real game, and -S47NormalJourney, have it.
  if(M->Flow&&M->Flow->bDevRun&&!bBigDevNatural)return;
  // CHAIN-4: the round that came waits out its three days after (1420 talks of it to the third); one that never could, at once.
- if(BigNight!=0){if(BigNight>0&&F->Day()<=BigNight+3)return;BigNextRound();}
+ if(BigNight!=0){if(BigNight>0&&F->Day()<=BigNight+BigDaysAfter)return;BigNextRound();}
  const FBigPlan P=BigPlan();
  const int32 Night=FS47FreeformSession::NightOf(F->Clock());
  const double H=HourOfNight(F->Clock());
@@ -1248,32 +1263,43 @@ bool FS47Happenings::BigSelfTest(TArray<FString>& Lines)
  // CHAIN-4-20261109: three big nights in a month, one a week for three weeks, in three shapes and at three places.
  // M7-SPREAD-20261113 (M7): and a fourth in week four, nights 23 to 26, in a shape the third was not, at a fourth place.
  {
-  int32 Bad=0,Close=0,Same=0,Var1[3]={0,0,0},Var2[3]={0,0,0},Var4[3]={0,0,0};bool bSameSeed=true;
+  int32 Bad=0,Close=0,Same=0,Var1[3]={0,0,0},Var2[3]={0,0,0},Var4[3]={0,0,0},B13=0,Hit=0,Spaced=0;bool bSameSeed=true;
   for(int32 Seed=1;Seed<=2000;++Seed)
   {
-   const FBigPlan A=BigPlanFor(Seed),B=BigPlanAt(Seed,1,{A.Variant}),C=BigPlanAt(Seed,2,{A.Variant,B.Variant}),Fourth=BigPlanAt(Seed,3,{A.Variant,B.Variant,C.Variant});
+   const FBigPlan A=BigPlanFor(Seed),B=BigPlanAt(Seed,1,{A.Variant});
+   FBigPlan C=BigPlanAt(Seed,2,{A.Variant,B.Variant});C.Night=BigRoundNight(C.Night,2,B.Night);
+   FBigPlan Fourth=BigPlanAt(Seed,3,{A.Variant,B.Variant,C.Variant});Fourth.Night=BigRoundNight(Fourth.Night,3,C.Night);
+   // LOOP-R8B-20261117: week two's round on 13 or 14, or its days after reaching them.
+   // R8D-20261117 (review): counted, not assumed: the round's night or one of its days after on 13 or 14, and the third round only
+   // after those days are over
+   B13+=B.Night>=13?1:0;
+   bool bHits=false;for(int32 N=B.Night;N<=B.Night+BigDaysAfter;++N)bHits|=N==13||N==14;
+   Hit+=bHits?1:0;Spaced+=C.Night>B.Night+BigDaysAfter?1:0;
    for(const FBigPlan& P:{B,C,Fourth})
    {
     // Its window, after two and never in Story's minute; never a Monday (Ward's sheet, FS47FreeformSession::NextReviewDay: 8, 15,
     // 22), the week's case (two nights after the first) or the finale's nights before the assessment (day 30 less three).
-    const bool bWindow=(P.Night>=9&&P.Night<=12)||(P.Night>=16&&P.Night<=19)||(P.Night>=23&&P.Night<=26);
+    const bool bWindow=(P.Night>=11&&P.Night<=14)||(P.Night>=16&&P.Night<=19)||(P.Night>=23&&P.Night<=26);
     if(!bWindow||P.Hour<26.||P.Hour>=28.||(P.Hour>=26.33&&P.Hour<26.67)||P.Night%7==1||P.Night==FS47WeekCase::CaseNightFor(A.Night)||P.Night>=27)++Bad;
    }
-   if(B.Night>12||C.Night<16||C.Night>19||Fourth.Night<23)++Bad;
+   if(B.Night<11||B.Night>14||C.Night<16||C.Night>19||Fourth.Night<23)++Bad;
    // The days after (1420 to the third) are over before the next.
    if(B.Night<=A.Night+3||C.Night<=B.Night+3||Fourth.Night<=C.Night+3)++Close;
    if(A.Variant==B.Variant||A.Variant==C.Variant||B.Variant==C.Variant||Fourth.Variant==C.Variant)++Same;
    ++Var1[FMath::Clamp(B.Variant,0,2)];++Var2[FMath::Clamp(C.Variant,0,2)];++Var4[FMath::Clamp(Fourth.Variant,0,2)];
    const FBigPlan D=BigPlanAt(Seed,1,{A.Variant});bSameSeed&=D.Night==B.Night&&D.Hour==B.Hour&&D.Variant==B.Variant;
   }
-  Check(Bad==0&&Close==0&&bSameSeed,TEXT("CHAIN-4: four big nights a month: nights 2 to 3, 9 to 12, 16 to 19 and 23 to 26 (M7), after two, apart by more than their days after, never on Ward's Monday, the week's case or the finale"));
+  Check(Bad==0&&Close==0&&bSameSeed,TEXT("CHAIN-4: four big nights a month: nights 2 to 3, 11 to 14 (LOOP-R8B), 16 to 19 and 23 to 26 (M7), after two, apart by more than their days after, never on Ward's Monday, the week's case or the finale"));
+  Check(Hit==2000&&Spaced==2000&&B13>700&&B13<1300,FString::Printf(TEXT("LOOP-R8B: week two's round comes on night 13 or 14 in %d of 2000 games; it or its days after are on 13 or 14 in %d, and the next round waits them out in %d"),B13,Hit,Spaced));
+  // Moved out of the last one's days after, and never out of its window while there is room in it.
+  Check(BigRoundNight(16,2,14)==18&&BigRoundNight(19,2,14)==19&&BigRoundNight(16,2,12)==16&&BigRoundNight(12,1,3)==12&&BigRoundNight(17,2,0)==17&&BigRoundNight(2,0,0)==2,TEXT("LOOP-R8B: a round planned inside the last one's days after waits them out, inside its own window"));
   Check(Same==0&&Var1[0]>300&&Var1[1]>300&&Var1[2]>300&&Var2[0]>300&&Var2[1]>300&&Var2[2]>300&&Var4[0]>300&&Var4[1]>300&&Var4[2]>300,FString::Printf(TEXT("CHAIN-4: three shapes, never one twice in the first three, the fourth never the third's (week two column %d fall %d rise %d, week three %d %d %d, week four %d %d %d of 2000)"),Var1[0],Var1[1],Var1[2],Var2[0],Var2[1],Var2[2],Var4[0],Var4[1],Var4[2]));
   // The places: from SARO by the seed, the event places' own draw, never one already used.
   FS47EventPlaces E(nullptr);double SaroX=0,SaroZ=0;S47OpenLand::RoadOf(TEXT("saro"),9,0,SaroX,SaroZ);
   int32 Missing=0,Twice=0;
   for(int32 Seed=1;Seed<=300;++Seed)
   {
-   const FBigPlan A=BigPlanFor(Seed),B=BigPlanAt(Seed,1,{A.Variant}),C=BigPlanAt(Seed,2,{A.Variant,B.Variant});
+   const FBigPlan A=BigPlanFor(Seed),B=BigPlanAt(Seed,1,{A.Variant});FBigPlan C=BigPlanAt(Seed,2,{A.Variant,B.Variant});C.Night=BigRoundNight(C.Night,2,B.Night);
    const FString P0=S47Big::PlaceFor(E,Seed,A.Night,0,FVector2D(SaroX,SaroZ),{});
    const FString P1=S47Big::PlaceFor(E,Seed,B.Night,1,FVector2D(SaroX,SaroZ),{P0});
    const FString P2=S47Big::PlaceFor(E,Seed,C.Night,2,FVector2D(SaroX,SaroZ),{P0,P1});
@@ -1286,7 +1312,7 @@ bool FS47Happenings::BigSelfTest(TArray<FString>& Lines)
   S47J::FObj Old=S47J::New();S47J::Set(Old,TEXT("night"),2);S47J::Set(Old,TEXT("variant"),1);S47J::Set(Old,TEXT("saw"),true);S47J::Set(Old,TEXT("title"),FString(TEXT("the dry lake")));S47J::Set(Old,TEXT("place"),FString(TEXT("land:dry_lake")));
   FS47Happenings H(nullptr);H.ResetBig();H.LoadBig(Old);
   const FBigPlan Next=H.BigPlan();
-  bool bOld=H.BigRound==0&&H.BigPast.IsEmpty()&&H.BigHappened()==2&&H.BigAhead()==1&&Next.Night>=9&&Next.Night<=12&&Next.Variant!=1;
+  bool bOld=H.BigRound==0&&H.BigPast.IsEmpty()&&H.BigHappened()==2&&H.BigAhead()==1&&Next.Night>=11&&Next.Night<=14&&Next.Variant!=1;
   H.BigNextRound();
   const FBigPlan After=H.BigPlan();
   bOld&=H.BigRound==1&&H.BigNight==0&&H.BigHappened()==2&&H.BigLatest()==0&&H.BigAhead()==1&&After.Night==Next.Night&&After.Variant==Next.Variant;
