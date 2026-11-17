@@ -1262,6 +1262,7 @@ private:
  int32 WokenNight=0;
  int32 RousedNight=0; // the last night a rest was really broken: never two running
  int32 FloorWokeNight=0; // FLOOR-SLEEP-20261117: the last night a rest was broken for the night's floor (FS47Happenings::FloorWakeAt)
+ bool bWokeForFloor=false; // FLOOR-MOTEL-20261117: the last rest broken was broken for the floor (WokeForFloor)
  bool bTestEvening=false,bTestFirstPulse=false,bTestRules=false;
  // FIELD-SOURCES-20261114 trinn 2: TestFieldPlace's (-1: the world's), and the next walkie tick and the next click under the printer
  int32 TestPlace=-1;double PulseRadioIn=0,PulsePatchIn=0;int32 PulseRadioBand=-1;double PulseRadioSaid=1e9; // TEXT-CALM-20261115: the band the walkie last said the ticks in (-1 none), seconds since
@@ -1281,6 +1282,8 @@ private:
  TSet<int32> WornTubes;
  int32 TubeWornDay=0,TubeRemarkDay=0;
 public:
+ // FLOOR-MOTEL-20261117: the last broken rest was the floor's wake (nothing of its own to tell: the generic wake only).
+ bool WokeForFloor() const{return bWokeForFloor;}
  bool TubeBroken(int32 K) const{return BrokenTubes.Contains(K);}
  int32 BrokenTubeCount() const{return BrokenTubes.Num();}
  // True when it was whole until now. Only tubes 2 to 7.

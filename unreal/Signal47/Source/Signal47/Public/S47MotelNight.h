@@ -26,6 +26,11 @@ public:
 	// the truck carries, FS47TruckCare; never SARO's shelves, which are twenty kilometres off).
 	static EKind KindOf(int32 Seed, int32 Night, bool bCanSteal);
 	static bool Wakes(EKind K) { return K == EKind::Handle || K == EKind::Idling || K == EKind::Phone; }
+	// FLOOR-MOTEL-20261117: this night's own wakes the player at its hour (FS47FreeformSession::WakeBefore leaves the floor's wake to it).
+	bool OwnWakes(int32 Night) const { return Wakes(Tonight(Night)); }
+	// FLOOR-MOTEL-20261117: the rest ends at the night's own hour (SleepUntil gave a Target before the morning after Midnight): the
+	// night's own wakes the player, and the floor's wake is not needed.
+	static bool OwnWakeEndsRest(bool bOwnWakes, double Target, double Midnight) { return bOwnWakes && Target < Midnight + 8 * 3600. - 1.; }
 	// When to sleep until, for a room taken now until Morning (08:00): the hour it wakes the player, or Morning.
 	double SleepUntil(double Morning) const;
 	// MOTEL-PAY-20261109: "Take a room" at the desk (FS47Places): the rest, and AfterRest. A room is paid for until the morning it was
