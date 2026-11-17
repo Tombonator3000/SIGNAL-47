@@ -288,7 +288,7 @@ void FS47DriveController::Update(double Dt, const FS47DriveIn& Input, const FVec
 			const double Impact = FMath::Abs(Speed);
 			// HWY-WALL-20261113 (Tom, d68: the truck stopped against nothing off the highway): what stopped it goes in the log, so that
 			// an unseen wall met in play names itself (world terms; road-local is x - 8000 in the road's leg).
-			if (Impact > 0.8 && BumpT <= 0) UE_LOG(LogTemp, Display, TEXT("S47: truck stopped at %.1f %.1f (heading %.2f, %.1f m/s) by %s"), Pos.X, Pos.Z, Heading, Impact, *HitWhy());
+			if (Impact > 0.8 && BumpT <= 0) { LastStop = FString::Printf(TEXT("stopped at %.1f %.1f (heading %.2f, %.1f m/s) by %s"), Pos.X, Pos.Z, Heading, Impact, *HitWhy()); UE_LOG(LogTemp, Display, TEXT("S47: truck %s"), *LastStop); }
 			Pos.X = Ox; Pos.Z = Oz; Heading = Oh;
 			Speed = -Sign(Speed) * FMath::Min(1.2, Impact * 0.15);
 			if (Impact > 0.8 && BumpT <= 0) { BumpT = 0.6; if (OnBump) OnBump(Impact); }

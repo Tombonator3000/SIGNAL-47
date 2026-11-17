@@ -1171,6 +1171,7 @@ void US47World::StartTrip(const FString& From, const FString& To, const FS47Trip
 		if (!O.bFree) { TruckAt.Reset(); for (const TCHAR* Id : TRUCKS) ParkAt(Id); SetGround(FString()); }
 		if (!O.bFree && !bCommuteVehicle && From == TEXT("saro")) OdoAtSaro = Odometer();
 		L->Drive->Place(O.AtPos ? *O.AtPos : G->Position, O.AtPos ? O.AtHeading : G->Rotation.Y);
+		L->Drive->LastStop.Reset(); // JOURNEY-FAIL-FAST-20261117: this trip's own knocks only
 		// IGNITION-20261111: back in the truck that was left running (or another one: that one goes dark)
 		if (bIdleOut) { if (IdleTruck && IdleTruck != L->Truck) IdleTruck->SetHeadlights(false); bIdleOut = false; IdleTruck = nullptr; if (Engine) Engine->Far(1); }
 		L->Drive->bEngine = true;
@@ -1270,6 +1271,7 @@ void US47World::Transfer(const S47Legs::FExit& Ex)
 	FLegRec& To = Legs[Ex.To];
 	Leg = Ex.To;
 	To.Drive->Adopt(*From.Drive, Ex.X, Ex.Z, Ex.Heading);
+	To.Drive->LastStop.Reset();
 	To.Truck->CopyCab(*From.Truck);
 	Trouble.HandOver(*From.Truck, *From.Drive);   // the copy left behind is itself again
 	DashT = 0;   // the clock on its dash is set this frame
@@ -1783,6 +1785,50 @@ FS47DriveIn US47World::AutoInput(double Dt)
 	// Personal arrival turns off before the ramp. Service routes remain unchanged.
 	static const TArray<FVector> VisitorRoute={FVector(-22.2,-.62,60),FVector(-22.2,-.62,32),FVector(-20,-.62,26),FVector(-16.8,-.62,24),FVector(-13,-.62,22),FVector(-12.8,-.62,18),FS47EveningVisual::ArrivalPark()};
 	if (Visitor) Route=&VisitorRoute;
+	// JOURNEY-GARAGE-20261117: a new game's Jeep stands in the east wing's garage (US47Flow::StartGame, 35.4 -0.4, facing the roll-up
+	// door). The road route starts on the old pad (9, 9); aimed at from the garage, the autopilot turned into the wing's wall (eastwing:g1/g2).
+	// Out through the door (x 33.2..37.6), up the apron on the corridor's middle, a 6 m turn into the access lane and west along it on
+	// z 20.5 (the line the self-test "access road drives continuously east" drives), onto the route's own junction arc. Only the autopilot
+	// and the test input come here (Frame); a hand-driven trip never reads a route.
+	static TArray<FVector> GarageOut;
+	if (Route && Id == TEXT("saro") && Key == TEXT("road") && !Visitor && D.Pos.X > 14. && D.Pos.X < 40. && D.Pos.Z > -6. && D.Pos.Z < 23.)
+	{
+		if (GarageOut.IsEmpty())
+		{
+			for (const FVector2D& P : { FVector2D(35.4, 1.), FVector2D(35.4, 5.5), FVector2D(35.4, 9.5), FVector2D(35.4, 14.5), FVector2D(35.2, 16.05),
+				FVector2D(34.6, 17.5), FVector2D(33.64, 18.74), FVector2D(32.4, 19.7), FVector2D(30.95, 20.3), FVector2D(29.4, 20.5), FVector2D(25., 20.5),
+				FVector2D(20., 20.5), FVector2D(15., 20.5) })
+				GarageOut.Add(FVector(P.X, P.Y > 6. ? -.576 : 0., P.Y));
+			for (int32 I = 0; I < Route->Num(); ++I) if ((*Route)[I].Z > 19.5 && (*Route)[I].X < 14.) { for (int32 J2 = I; J2 < Route->Num(); ++J2) GarageOut.Add((*Route)[J2]); break; }
+		}
+		// Once a trip: the least room beside the truck (half width 1.05 m) along the way out, from the obstacles the truck meets now.
+		static int32 GarageChecked = -1;
+		if (Trip && GarageChecked != Trip->N)
+		{
+			GarageChecked = Trip->N;
+			double Least = TNumericLimits<double>::Max(); int32 Which = INDEX_NONE; FVector Where = FVector::ZeroVector;
+			for (int32 S = 0; S + 1 < GarageOut.Num() && GarageOut[S].X > 14.; ++S)
+				for (int32 Step = 0; Step < 10; ++Step)
+				{
+					const FVector P = FMath::Lerp(GarageOut[S], GarageOut[S + 1], Step / 10.);
+					for (int32 O = 0; O < L->Area->Obstacles.Num(); ++O)
+					{
+						const FS47Obstacle& B = L->Area->Obstacles[O];
+						const double Gap = B.bCircle ? FVector2D::Distance(FVector2D(P.X, P.Z), FVector2D(B.X, B.Z)) - B.R
+							: FVector2D(FMath::Max3(B.MinX - P.X, 0., P.X - B.MaxX), FMath::Max3(B.MinZ - P.Z, 0., P.Z - B.MaxZ)).Size();
+						if (Gap - 1.05 < Least) { Least = Gap - 1.05; Which = O; Where = P; }
+					}
+				}
+			if (Which != INDEX_NONE)
+			{
+				const FS47Obstacle& B = L->Area->Obstacles[Which];
+				UE_LOG(LogS47World, Display, TEXT("S47: autopilot garage exit: least room beside the truck %.2f m at %.1f %.1f, obstacle %d (%s)%s"), Least, Where.X, Where.Z, Which,
+					*(B.bCircle ? FString::Printf(TEXT("circle r %.2f at %.1f %.1f"), B.R, B.X, B.Z) : FString::Printf(TEXT("box x %.2f..%.2f z %.2f..%.2f"), B.MinX, B.MaxX, B.MinZ, B.MaxZ)),
+					Least < 1.1 ? TEXT("; TOO TIGHT (the 4.4 m roll-up door itself leaves 1.15 m a side)") : TEXT(""));
+			}
+		}
+		Route = &GarageOut;
+	}
 	if (!Route || !Route->Num()) { In.Throttle = D.Speed > 0.2 ? -0.6 : 0; return In; }
 	const TArray<FVector>& R = *Route;
 	int32 K = 0;
