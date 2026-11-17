@@ -7114,7 +7114,7 @@ bool FS47Happenings::SelfTest(TArray<FString>& Lines)
   // CB-TRUCK-20261109: the CB is under the truck's dash, so its calls are drawn only for a player sitting in the truck.
   // ANYWHERE-20261108: the stuck driver also through Dale on the walkie in hand (NeedWalkie), never on foot without it; the voice only in the truck.
   Check(NeedMask(TEXT("cb_stranded"))==(S47Hap::NeedDrive|S47Hap::NeedWalkie)&&!(NeedMask(TEXT("cb_stranded"))&(S47Hap::NeedFoot|S47Hap::NeedIndoors|S47Hap::NeedSaro))&&NeedMask(TEXT("cb_echo"))==S47Hap::NeedDrive&&(NeedMask(TEXT("missing_person"))&S47Hap::NeedSaro),
-   TEXT("the stuck driver comes in the truck or through the bench on the walkie, never otherwise; the voice on the CB only in the truck; the missing man's word can also come over Dale's walkie at SARO"));
+   TEXT("the stuck driver comes in the truck or through the bench on the walkie, never otherwise; the voice on the CB only in the truck; the missing man's word can also come over the walkie at SARO"));
  }
  // The draws are the seed's: the same night draws the same, and something most nights.
  {
