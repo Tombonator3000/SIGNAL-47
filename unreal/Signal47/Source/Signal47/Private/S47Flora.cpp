@@ -391,6 +391,18 @@ void FS47Flora::Add(const TArray<FS47FloraRect>& Blocks, const TArray<FS47FloraR
 	bDirty = true;
 }
 
+// IMPACT-SITE-20261117 (S47ImpactSite.h): a natural patch keeps it as one of its bare plots (no thicker growth round its edge, as
+// there is at the foot of a post); the square goes in as walked ground only so that the cells it touches are made again.
+void FS47Flora::Burn(const FVector& WorldAt, double HalfM)
+{
+	AS47Web* W = Web.Get();
+	if (!W || Group < 0 || !(HalfM > 0)) return;
+	const FVector P = FS47Obj(W, Group).WorldToLocal(WorldAt);
+	const FS47FloraRect R{ P.X - HalfM, P.X + HalfM, P.Z - HalfM, P.Z + HalfM };
+	if (Spec.bNatural) { Spec.NatBlocks.Add(R); Add({}, { R }); }
+	else Add({ R }, {});
+}
+
 double FS47Flora::NoiseAt(double X, double Z, int32 Ki, double Terrain) const
 {
 	const FKind& K = KindFor(Spec.bNatural, Ki);
