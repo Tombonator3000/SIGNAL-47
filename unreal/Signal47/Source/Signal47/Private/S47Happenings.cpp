@@ -3742,17 +3742,16 @@ bool FS47Happenings::BeginStranded(const FString& Variant,bool bForced,FString& 
  const bool bByWalkie=By==S47Hap::ECallBy::Walkie;
  // His rig is a few metres off the place itself, beside it. On the list before anything is said: a call heard at once finds it.
  const double A=FS47NightRhythm::Roll(F->Seed(),F->Day(),0x52494753u)*2*UE_DOUBLE_PI;
- FSite T;T.Kind=TEXT("truck");T.Variant=Kind;T.Place=S.Place;T.Title=S.Title;T.Night=F->Day();T.Serial=Serial+1;T.X=S.X+FMath::Cos(A)*14;T.Z=S.Z+FMath::Sin(A)*14;T.Yaw=A+.4;T.bHeard=!bByWalkie;
+ FSite T;T.Kind=TEXT("truck");T.Variant=Kind;T.Place=S.Place;T.Title=S.Title;T.Night=F->Day();T.Serial=Serial+1;T.X=S.X+FMath::Cos(A)*14;T.Z=S.Z+FMath::Sin(A)*14;T.Yaw=A+.4;T.bHeard=false;
  // Until noon tomorrow.
  T.Until=(FMath::FloorToDouble((F->Clock()-8*3600)/86400.)+1)*86400.+12*3600.;
  UsedPlace(S.Place,TEXT("cb_stranded"));
  // Nothing of him is on the map, and he is not noticed, until Dale has really said it (CallHeard); never said, he is let go (StepCalls).
  const FString Passed=FString::Printf(TEXT("A driver's rig is sunk to the axles in sand out toward %s, and he's asking for help. Says he'll pay for the trouble."),*Spoken(S.Title));
- if(bByWalkie)PostCall(MoveTemp(T),[this,&Lines,&Voice,&Passed](TFunction<void()> Heard){Tip(Lines,Voice,Passed,MoveTemp(Heard));});
- else{Sites.Add(T);Cb(Lines,Voice,bWrong);}
+ // On the CB too: a call that waits (or is let go) marks nothing till it is heard.
+ PostCall(MoveTemp(T),[this,bByWalkie,bWrong,&Lines,&Voice,&Passed](TFunction<void()> Heard){if(bByWalkie)Tip(Lines,Voice,Passed,MoveTemp(Heard));else Cb(Lines,Voice,bWrong,MoveTemp(Heard));});
  double Secs=0;for(const FString& L:Lines)Secs+=S47CB::SecsOf(L)+.6;
  Now.Len=Secs+3;
- if(!bByWalkie)Say(FString::Printf(TEXT("On your map: where the driver said he is (%s)."),*S47Keys::MapSaid()),Secs+1,5);
  UE_LOG(LogS47Happen,Display,TEXT("S47: happening cb_stranded at %s called in %s"),*S.Place,bByWalkie?TEXT("through Dale on the walkie"):TEXT("on the CB"));
  // The voice that is not right comes back only to one who heard it himself (cb_echo is the CB's own).
  if(bWrong&&!bByWalkie){bEchoArmed=true;EchoFrom=F->Day();}
@@ -3981,6 +3980,8 @@ void FS47Happenings::StepCalls()
 {
  // A stuck driver whose call was never heard (let go while Dale was busy, or lost to a Continue: held calls are not saved) is let go
  // too, so that he neither waits unseen nor keeps the next one from calling.
+ // (And a call whose site is gone, a newer ring in its place: nothing left to wait for.)
+ for(auto It=CallsDue.CreateIterator();It;++It){const int32 Ser=It.Key();if(!Sites.ContainsByPredicate([Ser](const FSite& X){return X.Serial==Ser;}))It.RemoveCurrent();}
  for(FSite& S:Sites)if(CallLapsed(S,CallsDue.Find(S.Serial),Paced))
  {
   S.bDone=true;CallsDue.Remove(S.Serial);
@@ -3992,7 +3993,7 @@ void FS47Happenings::CallHeard(int32 Ser,uint32 Gen)
  if(Gen!=CallGen){UE_LOG(LogS47Happen,Display,TEXT("S47: happening call %d heard from an earlier session: let go"),Ser);return;}
  CallsDue.Remove(Ser);
  FSite* S=nullptr;for(FSite& X:Sites)if(X.Serial==Ser&&(X.Kind==TEXT("landing")||X.Kind==TEXT("truck")))S=&X;
- if(!S){UE_LOG(LogS47Happen,Warning,TEXT("S47: happening call %d heard, but no site has that serial"),Ser);return;}
+ if(!S){UE_LOG(LogS47Happen,Display,TEXT("S47: happening call %d heard, but no site has that serial"),Ser);return;}
  if(S->bHeard||S->bFound||S->bDone)return;
  auto* F=M?M->Freeform.Get():nullptr;
  const bool bLanding=S->Kind==TEXT("landing");
@@ -4004,10 +4005,10 @@ void FS47Happenings::CallHeard(int32 Ser,uint32 Gen)
  const int32 Night=FS47FreeformSession::NightOf(F->Clock());
  const bool bAtSaro=M->Web&&M->Web->Area()==TEXT("saro");
  // LOOP-4: at SARO a landing's bearing on the map is the night's one pointing-out at the land; with none left it is only heard.
- const bool bPin=bFresh&&CallPins(bLanding,bAtSaro,bLanding&&bAtSaro&&!BigOwns(Night)&&TakePointOut(F->Director.Get(),Night));
+ const bool bPin=bFresh&&CallPins(bLanding,bAtSaro,bLanding&&bAtSaro&&!S->bKnown&&!BigOwns(Night)&&TakePointOut(F->Director.Get(),Night));
  const bool bMapped=CallMarks(*S,bFresh,bPin,FVector2D(SaroX,SaroZ),FS47NightRhythm::Roll(F->Seed(),S->Night,0x43414c4cu^uint32(Ser)),CallSpread);
  if(bFresh)Noticed(bLanding?TEXT("landing"):TEXT("cb_stranded"),1e6,TEXT("the radio"),Ser);
- if(bMapped)Say(bLanding?FString::Printf(TEXT("On your map: the way he said it came down (%s)."),*S47Keys::MapSaid()):FString::Printf(TEXT("On your map: where Dale said the driver is (%s)."),*S47Keys::MapSaid()),3,5);
+ if(bMapped)Say(bLanding?FString::Printf(TEXT("On your map: the way he said it came down (%s)."),*S47Keys::MapSaid()):FString::Printf(TEXT("On your map: where the driver said he is (%s)."),*S47Keys::MapSaid()),3,5);
  UE_LOG(LogS47Happen,Display,TEXT("S47: happening %s at %s: the call was heard%s"),bLanding?TEXT("landing"):TEXT("cb_stranded"),*S->Place,!bFresh?TEXT(" after its night: nothing on the map"):bMapped?TEXT(", on the map"):TEXT(", nothing on the map (the night's pointing-out is spent)"));
  M->RequestAutosave();
 }
