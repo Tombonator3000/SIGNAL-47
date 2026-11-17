@@ -213,7 +213,7 @@ void FS47MissionMine::Report()
   :FString::Printf(TEXT("Fix in the SARO log, %s. No field credit."),*S47MMine::Clock(F->Clock));
  const bool bFile=M->Freeform->SaroKnows&&M->Freeform->SaroKnows->State().BearingDay>0;
  const FString Boards=M->Freeform->SaroKnows&&M->Freeform->SaroKnows->MineFound()?FS47SaroKnows::MineReportLine(M->Freeform->SaroKnows->BackBearing()):FString(); // LOOP-R5A-20261117
- Record(TEXT("esperanza-report"),S47MMine::Say::Report(Night,Follow,St.Find(TEXT("watched"))!=nullptr,bFile,Boards));
+ {const bool bNew=!M->Freeform->HasFinding(TEXT("esperanza-report"));Record(TEXT("esperanza-report"),S47MMine::Say::Report(Night,Follow,St.Find(TEXT("watched"))!=nullptr,bFile,Boards));if(bNew)M->Freeform->MissionFiled(TEXT("The Esperanza report"));} // FEEL-TIERS-20261117
  St.ReportLevel=2;St.ReportNight=Night;St.Phase=TEXT("done");
  FString Pay;
  if(St.Credit(TEXT("mission.esperanza.report")))

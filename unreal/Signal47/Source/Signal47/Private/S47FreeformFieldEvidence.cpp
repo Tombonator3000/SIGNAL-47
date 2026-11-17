@@ -1,4 +1,5 @@
 #include "S47Freeform.h"
+#include "S47FreeformTerminal.h"
 #include "S47Album.h"
 #include "S47Dossier.h"
 #include "S47EventPlaces.h"
@@ -232,6 +233,7 @@ int32 FS47FreeformSession::TakeSampleAt(double X,double Z,FString& Words)
   if(bBag)Words+=BagNote();
   if(bStock&&(K==EKind::Fluid||K==EKind::Blood)&&Field->InventoryCount(TEXT("gloves"))<=0)Words+=BareHandsNote();
   if(bStock&&!C.Source.IsEmpty())Words+=Field->TieFlagging(X,Z,C.Place); // a strip of flagging at the place, onto the map, once a place
+  TierSound(S47Feedback::TierOf(S47Feedback::EEvent::SampleJar)); // FEEL-TIERS-20261117: the jar is a receipt, heard
   Changed();
   return Jar;
  }
@@ -457,7 +459,7 @@ void FS47FreeformSession::LoadFieldEvidence(const S47J::FObj& Saved)
 bool FS47FreeformSession::FieldEvidenceSelfTest(TArray<FString>& Lines)
 {
  using namespace S47Samples;
- bool bOk=FS47FieldPay::SelfTest(Lines)&FS47FieldSamples::SelfTest(Lines)&PlasterCastSelfTest(Lines)&DiscoverSelfTest(Lines)&RewardsSelfTest(Lines); // LOOP-R2A-20261116: RewardsSelfTest // PLASTER-CAST-20261114, DISCOVER-20261114
+ bool bOk=FS47FieldPay::SelfTest(Lines)&FS47FieldSamples::SelfTest(Lines)&PlasterCastSelfTest(Lines)&DiscoverSelfTest(Lines)&RewardsSelfTest(Lines)&S47Feedback::SelfTest(Lines)&S47FreeformTerminal::RefusalSelfTest(Lines); // FEEL-TIERS-20261117: S47Feedback, the refused key // LOOP-R2A-20261116: RewardsSelfTest // PLASTER-CAST-20261114, DISCOVER-20261114
  const auto Check=[&bOk,&Lines](bool bGood,const TCHAR* Name){bOk&=bGood;Lines.Add(FString(bGood?TEXT("PASS "):TEXT("FAIL "))+TEXT("FIELD-SOURCES trinn 3: ")+Name);};
  const double Night3=2*86400.;
  { // field money once a source and a kind, under the week's cap; outside the rules as before; over a Continue

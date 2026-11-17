@@ -13,6 +13,7 @@
 #include "S47FieldSamples.h"
 #include "S47PlasterCast.h"
 #include "S47GreyErrand.h"
+#include "S47Feedback.h"
 class US47Main;
 class FS47FreeformDirector;
 class FS47FreeformWorld;
@@ -1000,6 +1001,14 @@ public:
  static FString MorningSheetText(const FNightPay& P);
  bool StepMorningSheet();
  void PaySound();
+ // FEEL-TIERS-20261117 (S47Feedback): a milestone's card (three typed lines, lock_confirm, the pay stamp; other toasts wait 2 s),
+ // a tier's sound alone (bHint: a phase with the receiver's hint instead of the chip), a sound from Content/RxAcquire/Audio or Else.
+ void Milestone(const FString& L1,const FString& L2,const FString& L3=FString());
+ void TierSound(S47Feedback::ETier Tier,bool bHint=false);
+ void RxSfx(const TCHAR* Name,float Gain,float Rate,TFunctionRef<void()> Else);
+ // A mission's report filed whole (Mine, Rock, Alderete): the first of them in a game is a milestone (Findings has its report).
+ void MissionFiled(const FString& Title);
+ int32 PhotoToldDay=0; // the day the lab's instruction was last said after a frame (not saved: once more after a Continue)
  // The catalog opened by what was done: offers open now that were not (KitWaits), each said once with a toast, a notebook line and a
  // row in the mailbox. Saved as "kitOpen" (optional; an older save takes what is open as known, without a word).
  TSet<FString> KitOpened;bool bKitOpenedKnown=false;double KitOpenLook=0;
@@ -1333,7 +1342,7 @@ private:
  FJob* Job();
  void AddDay(int32 Number);
  int32 LapseUntakenCards(); // CHAIN-5-20261109: at the turn of the day (not TestAdvance) cards nobody began fall away
- void Changed(const FString& Text=FString());
+ void Changed(const FString& Text=FString(),S47Feedback::ETier Tier=S47Feedback::ETier::Info); // FEEL-TIERS-20261117
  void UpdateMysteries();
  bool PointReady() const;
  bool ReceiverReady() const;

@@ -98,6 +98,8 @@ public:
 	FDescButton DescButton;
 	/** html.at-line (main.ts, during THE EVENT): the prompt sits lower (.at-line .prompt { top: 64% }). */
 	bool bAtLine = false;
+	// LOOP-R7A-20261117: the clock the toasts and the location card run on (US47UI's held toasts count the same time)
+	bool ToastsRun() const { return Playing() && !ModalOpen(); }
 
 private:
 	// what is on screen of the queue's lines: the one each lane shows, and the ones fading out (Id: the queue's; bCorner: a plain line
@@ -131,6 +133,7 @@ private:
 	FString Place;                    // where the player is (placeName), for the objective's tag
 	float PlaceT = 0.f;
 	FString HintKey;                  // the key hints shown, to rebuild them when they change
+	FVector2D HintStillAt = FVector2D::ZeroVector; double HintStill = 0; // FEEL-TIERS-20261117: how long the player has stood still
 	TSharedPtr<class SHorizontalBox> HintRow;
 	FViewfinder Vf;
 	float FlashT = 0.f;

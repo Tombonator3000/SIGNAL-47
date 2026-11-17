@@ -44,7 +44,16 @@ namespace S47FreeformTerminal
  // FIX-20261110: the operator's feedback and the tube's own life (the look itself is unchanged).
  // Sound: one sink for every control on the station. Kind 0 key, 1 the amber/primary action,
  // 2 a menu line or tab, 3 a knob step, 4 the cursor arriving on a control.
+ // FEEL-TIERS-20261117: 5 a key pressed while it is off (its reason shows in the status line), 6 a primary action refused, 7 a
+ // primary action taken (the chip, after the action has answered: kind 1 is then only the key's own click).
  void SetSound(TFunction<void(int32 Kind)> Sink);
+ // A primary key's action says whether it went (false: the low no instead of the chip). Unsaid counts as went.
+ void Answer(bool bOk);
+ // LOOP-R7A-20261117: the action played its own phase or milestone sound (FS47FreeformSession::TierSound): its chip (7) is left out.
+ void Sounded();
+ bool RefusalShown();     // a key pressed while off, in the last 4 s
+ FString RefusalLine();   // "NOT NOW: <ITS REASON>", or "NOT AVAILABLE NOW" without one
+ bool RefusalSelfTest(TArray<FString>& Lines);
  // 0..1, what is on the air around the station: lines drop out and the picture tears with it.
  void SetInterference(TFunction<float()> Level);
  float Interference();
