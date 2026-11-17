@@ -62,6 +62,11 @@ private:
  bool bGarageTubesOn=false,bGarageSwitch=false;TWeakObjectPtr<class USceneComponent> GarageLever;
  bool GarageSwitchControls();void UseGarageSwitch();
  static constexpr double GarageSwitchX=32.85,GarageSwitchY=1.3; // on the south wall's inside face, west of the roll-up opening
+ // Tom d98 («Lysbryteren i garasjefløyen må også lyse i mørket som på SARO»): both levers carry SARO's amber locator (FS47RoomLights:
+ // Emissive ff8a1c, EmissivePower 4), lit while the wing is drawn, in Freeform, the station has current and their tubes are off.
+ static constexpr uint32 SwitchGlowColour=0xff8a1c; static constexpr float SwitchGlowPower=4.f;
+ static bool SwitchGlows(bool bIsShown,bool bIsFree,bool bIsPowered,bool bTubesAreOn){return bIsShown&&bIsFree&&bIsPowered&&!bTubesAreOn;}
+ TWeakObjectPtr<class UMaterialInstanceDynamic> TubeGlow,GarageGlow;
  float TubeTarget(bool bIsShown,bool bIsFree,bool bIsPowered,bool bGarage=false) const{return bIsShown&&bIsPowered&&(!bIsFree||(bGarage?bGarageTubesOn:bTubesOn))?1.f:0.f;}
  TArray<bool> TubeGarage;
  bool DoorControls();void StepDoor(float Dt,bool bFree,bool bPowered);

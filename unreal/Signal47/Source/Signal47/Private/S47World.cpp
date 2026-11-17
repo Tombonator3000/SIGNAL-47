@@ -48,6 +48,7 @@
 #include "S47Obj.h"
 #include "S47OldRoad.h"
 #include "S47TownSites.h"
+#include "S47LandLineShack.h"
 #include "S47OpenLand.h"
 #include "S47RoadArea.h"
 #include "S47RoadShape.h"
@@ -1642,6 +1643,9 @@ bool US47World::OnLand(double X, double Z, const FString& InArea)
 			if (!O.bCircle && A == TEXT("saro") && S47OpenLand::TruckRampSide(O.MinX, O.MaxX, O.MinZ, O.MaxZ)) continue;
 			// SCHOOL-V2 (Tom, d60: "en usynlig vegg rundt hele skolen"): a standing model's pad and yard hold the truck, not one on foot.
 			if (!O.bCircle && (A == TEXT("road") || A == TEXT("diner")) && S47TownSites::WalkOver(O.MinX, O.MaxX, O.MinZ, O.MaxZ)) continue;
+			// Tom d98 («Man kan ikke gå inn i line shack»): the line shack's footprint holds the truck; on foot its walls, furniture and shut
+			// doorway are walk boxes of their own (S47LandLineShack::WalkBoxes).
+			if (!O.bCircle && (A == TEXT("road") || A == TEXT("diner")) && S47LandLineShack::WalkOver(O.MinX, O.MaxX, O.MinZ, O.MaxZ)) continue;
 			// ALDERETE-V2-20261115: the farmhouse's whole footprint holds the truck; on foot in SARO its storeys' walls hold (FS47FarmHouseDoors).
 			if (!O.bCircle && Farm && A == TEXT("saro") && S47FarmHouseV2::WalkOver(O.MinX - FarmOrigin.X, O.MaxX - FarmOrigin.X, O.MinZ - FarmOrigin.Z, O.MaxZ - FarmOrigin.Z)) continue;
 			if (O.bCircle ? FMath::Square(X - O.X) + FMath::Square(Z - O.Z) < FMath::Square(O.R + R) : X > O.MinX - R && X < O.MaxX + R && Z > O.MinZ - R && Z < O.MaxZ + R) return false;

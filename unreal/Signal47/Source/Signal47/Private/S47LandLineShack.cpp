@@ -9,6 +9,7 @@
 #include "S47Legs.h"
 #include "S47Main.h"
 #include "S47Places.h"
+#include "S47Props.h"
 #include "S47Predecessor.h"
 #include "S47PredecessorText.h"
 #include "S47RoadTerrain.h"
@@ -42,6 +43,7 @@ namespace S47LandLineShackLocal
  const TCHAR* const PageDoc=TEXT("book_shack");
  const TCHAR* const DoorUse=TEXT("ff:shack:door");
  const TCHAR* const BoxId=TEXT("landplace:shack:m");
+ const TCHAR* const FloorTag=TEXT("landplace:shack");
  // Each mesh's origin in the shack's frame (Unreal cm; contract.json placing_m, Blender (x, y, z) m -> (x, -y, z) cm). The rest at 0.
  const FVector DoorHinge(-246,-130,20),BackHinge(155,186,20),CanAt(216.8,45,137.2),LampAt(-200,75,96),CalNail(-140,-168.6,180),PageAt(-149,-168.7,138);
  const FVector LampLight(-200,75,118);
@@ -218,10 +220,19 @@ namespace S47LandLineShackLocal
    }
   }
   Shack.bSolidOn=bOn;Shack.bDoorShutOn=bShut;
+  // Tom d98 («Man kan ikke gå inn i line shack»): the floor inside is what one stands on (AS47Walker::FloorAt reads the props' floors
+  // before the land's), at its own height, while the model is drawn
+  AS47Props::RemoveFloors(FloorTag);
+  if(bOn)
+  {
+   const double In=HalfX-WallIn,InZ=HalfZ-WallIn,Y=Shack.Stand.Y+Shack.Up+Floor;
+   AS47Props::AddFloor(Shack.Stand.X-In,Shack.Stand.X+In,Shack.Stand.Z-InZ,Shack.Stand.Z+InZ,Y,Y,TEXT("x"),true,FloorTag);
+  }
   IS47DriveArea* Leg=M&&M->World?M->World->LegArea(TEXT("road")):nullptr;if(!Leg)return;
   // the shack's box, the barrel, the rail: what stands over 0.45 m and can be seen from the cab (never removed: sent far off)
   const FVector2D S(Shack.Stand.X,Shack.Stand.Z);
-  const FS47Obstacle Want[3]={FS47Obstacle::Box(S.X-HalfX-.04,S.X+HalfX+.04,S.Y-HalfZ-.04,S.Y+HalfZ+.04),FS47Obstacle::Circle(S.X-2.80,S.Y+1.45,.30),
+  const FBox2D Foot=TruckFoot(S);
+  const FS47Obstacle Want[3]={FS47Obstacle::Box(Foot.Min.X,Foot.Max.X,Foot.Min.Y,Foot.Max.Y),FS47Obstacle::Circle(S.X-2.80,S.Y+1.45,.30),
    FS47Obstacle::Box(S.X-3.93,S.X-3.77,S.Y+.05,S.Y+1.85)};
   if(Shack.Truck.Num()!=3)Shack.Truck.SetNum(3);
   for(int32 K=0;K<3;++K)S47LandPlaceFixes::HoldTruck(Leg->Obstacles,Shack.Truck[K],bOn?&Want[K]:nullptr);
@@ -288,6 +299,14 @@ double Seat(const double Corner[4],double DoorGround)
 }
 double StepAt(double ShackUp,double StepGround){return FMath::Max(StepGround+.05,(ShackUp+Floor+StepGround)*.5);}
 
+FBox2D TruckFoot(const FVector2D& Stand){return FBox2D(FVector2D(Stand.X-HalfX-.04,Stand.Y-HalfZ-.04),FVector2D(Stand.X+HalfX+.04,Stand.Y+HalfZ+.04));}
+bool WalkOver(double MinX,double MaxX,double MinZ,double MaxZ)
+{
+ if(!Shack.bSolidOn)return false;
+ const FBox2D F=TruckFoot(FVector2D(Shack.Stand.X,Shack.Stand.Z));
+ return FMath::IsNearlyEqual(MinX,F.Min.X,1e-6)&&FMath::IsNearlyEqual(MaxX,F.Max.X,1e-6)&&FMath::IsNearlyEqual(MinZ,F.Min.Y,1e-6)&&FMath::IsNearlyEqual(MaxZ,F.Max.Y,1e-6);
+}
+
 TArray<FBox2D> WalkBoxes(bool bDoorShut)
 {
  const double O=HalfX+.04,I=HalfX-WallIn,Oz=HalfZ+.04,Iz=HalfZ-WallIn;
@@ -316,6 +335,7 @@ void Update(US47Main* M,double Dt)
   // a new scene: what was held in the truck's list (the world's legs outlive it) is let go first
   if(IS47DriveArea* Leg=M->World?M->World->LegArea(TEXT("road")):nullptr)for(S47LandPlaceFixes::FTruckHold& H:Shack.Truck)S47LandPlaceFixes::HoldTruck(Leg->Obstacles,H,nullptr);
   S47LandPlaceFixes::ClearModel(PlaceId);
+  AS47Props::RemoveFloors(FloorTag);
   Shack=FShack();
  }
  if(!bLive){if(Shack.bShown)Show(M,false);return;}
@@ -419,6 +439,18 @@ bool SelfTest(TArray<FString>& Lines)
  const double Way=Route(Open,Through);
  Check(DoorZ1-DoorZ0>=.75&&BackX1-BackX0>=.75&&DoorH>=1.85&&BackH>=1.75&&Way>=Walker,
   FString::Printf(TEXT("two ways out: the front door (%.2f m wide) and the back door (%.2f m), and a walker (radius %.2f) goes in at one and out at the other (%.2f m clear at the narrowest)"),DoorZ1-DoorZ0,BackX1-BackX0,Walker,Way));
+ // Tom d98: the walk into the room is not held off by the truck's box: it covers the whole room (so the walker is let over it,
+ // US47World::OnLand by WalkOver), and the walk boxes, which do hold on foot, lie inside it
+ {
+  const FBox2D Foot=TruckFoot(FVector2D(0,0));
+  int32 Within=0;for(const FVector2D& P:Through)Within+=Foot.IsInside(P)?1:0;
+  // (the walls, the cot, the stove, the table and the shut doorway; the barrel and the rail stand outside, on the truck's own list)
+  bool bBoxesIn=Shut.Num()==12;
+  for(int32 K=0;K<Shut.Num();++K)if(K<9||K==11)bBoxesIn&=Foot.IsInside(Shut[K].GetCenter());
+  const FBox2D Moved=TruckFoot(FVector2D(440,930));
+  Check(Within>=3&&bBoxesIn&&Moved.Min.Equals(Foot.Min+FVector2D(440,930))&&Moved.Max.Equals(Foot.Max+FVector2D(440,930))&&FMath::IsNearlyEqual(Foot.GetSize().X,2*(HalfX+.04)),
+   FString::Printf(TEXT("the truck's box is the shack's whole footprint (%d of %d points of the way through inside it): on foot it is passed over, the walls and the furniture hold"),Within,int32(UE_ARRAY_COUNT(Through))));
+ }
  const FVector2D Back[]={FVector2D(1.125,2.6),FVector2D(1.125,1.0),FVector2D(-1.2,-.4),FVector2D(-1.4,-1.2)};
  Check(Route(Shut,Back)>=Walker&&Route(Shut,Through)<Walker,TEXT("with the front door shut the back door still lets a walker in to the calendar wall, and the doorway itself is closed"));
  // 2. room inside: from the door to the window, the calendar and the cot

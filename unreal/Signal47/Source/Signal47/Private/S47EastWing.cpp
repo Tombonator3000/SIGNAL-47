@@ -245,9 +245,10 @@ bool FS47EastWing::TubeSwitchControls()
  UStaticMesh* Cube=LoadObject<UStaticMesh>(nullptr,TEXT("/Engine/BasicShapes/Cube.Cube"));
  UMaterialInterface* Base=LoadObject<UMaterialInterface>(nullptr,TEXT("/Game/Web/Base/M_Web_Lit_Opaque.M_Web_Lit_Opaque"));
  if(!Cube||!Base)return false;
+ UMaterialInstanceDynamic* Made=nullptr;
  auto Part=[&](const FString& Name,const FVector& Centre,const FVector& Size,uint32 Colour)->FS47Obj
  {
-  auto* Mat=UMaterialInstanceDynamic::Create(Base,M->Web);Mat->SetVectorParameterValue(TEXT("Color"),S47Three::Hex(Colour));Mat->SetScalarParameterValue(TEXT("Roughness"),.6f);
+  auto* Mat=UMaterialInstanceDynamic::Create(Base,M->Web);Mat->SetVectorParameterValue(TEXT("Color"),S47Three::Hex(Colour));Mat->SetScalarParameterValue(TEXT("Roughness"),.6f);Made=Mat;
   auto* C=NewObject<UStaticMeshComponent>(M->Web,*Name);C->SetMobility(EComponentMobility::Movable);C->SetupAttachment(P->Comp.Get());C->SetStaticMesh(Cube);C->SetMaterial(0,Mat);
   C->SetWorldLocation(S47Three::ToUE(Centre));C->SetWorldScale3D(FVector(Size.X,Size.Z,Size.Y));
   C->SetCollisionEnabled(ECollisionEnabled::QueryOnly);C->SetCollisionResponseToAllChannels(ECR_Ignore);C->SetCollisionResponseToChannel(ECC_Visibility,ECR_Block);C->SetCollisionResponseToChannel(ECC_GameTraceChannel1,ECR_Block);
@@ -258,6 +259,8 @@ bool FS47EastWing::TubeSwitchControls()
  FS47Obj Plate=Part(TEXT("EastWingTubeSwitchPlate"),FVector(22.9,1.3,Face),FVector(.09,.15,.022),0xc3baa5);
  FS47Obj Lever=Part(TEXT("EastWingTubeSwitchLever"),FVector(22.9,1.3,Face-.02),FVector(.025,.055,.026),0xe0d8c5);
  if(const auto* N=M->Web->Node(Lever.I))TubeLever=N->Comp.Get();
+ // Tom d98: «Lysbryteren i garasjefløyen må også lyse i mørket som på SARO»: the lever's amber locator, as FS47RoomLights' (SwitchGlows)
+ TubeGlow=Made;if(Made){Made->SetVectorParameterValue(TEXT("Emissive"),S47Three::Hex(SwitchGlowColour));Made->SetScalarParameterValue(TEXT("EmissivePower"),0);}
  FS47Interactable It;It.Id=TEXT("eastwing:tube-switch");It.Object=Plate;It.Range=2.2;
  It.Label=[this]{return M&&M->IsFreeform()?FString::Printf(TEXT("East wing ceiling lights / switch %s"),bTubesOn?TEXT("OFF"):TEXT("ON")):FString(TEXT("East wing ceiling lights (locked)"));};
  It.Use=[this]{UseTubeSwitch();};
@@ -285,9 +288,10 @@ bool FS47EastWing::GarageSwitchControls()
  UStaticMesh* Cube=LoadObject<UStaticMesh>(nullptr,TEXT("/Engine/BasicShapes/Cube.Cube"));
  UMaterialInterface* Base=LoadObject<UMaterialInterface>(nullptr,TEXT("/Game/Web/Base/M_Web_Lit_Opaque.M_Web_Lit_Opaque"));
  if(!Cube||!Base)return false;
+ UMaterialInstanceDynamic* Made=nullptr;
  auto Part=[&](const FString& Name,const FVector& Centre,const FVector& Size,uint32 Colour)->FS47Obj
  {
-  auto* Mat=UMaterialInstanceDynamic::Create(Base,M->Web);Mat->SetVectorParameterValue(TEXT("Color"),S47Three::Hex(Colour));Mat->SetScalarParameterValue(TEXT("Roughness"),.6f);
+  auto* Mat=UMaterialInstanceDynamic::Create(Base,M->Web);Mat->SetVectorParameterValue(TEXT("Color"),S47Three::Hex(Colour));Mat->SetScalarParameterValue(TEXT("Roughness"),.6f);Made=Mat;
   auto* C=NewObject<UStaticMeshComponent>(M->Web,*Name);C->SetMobility(EComponentMobility::Movable);C->SetupAttachment(P->Comp.Get());C->SetStaticMesh(Cube);C->SetMaterial(0,Mat);
   C->SetWorldLocation(S47Three::ToUE(Centre));C->SetWorldScale3D(FVector(Size.X,Size.Z,Size.Y));
   C->SetCollisionEnabled(ECollisionEnabled::QueryOnly);C->SetCollisionResponseToAllChannels(ECR_Ignore);C->SetCollisionResponseToChannel(ECC_Visibility,ECR_Block);C->SetCollisionResponseToChannel(ECC_GameTraceChannel1,ECR_Block);
@@ -297,6 +301,7 @@ bool FS47EastWing::GarageSwitchControls()
  FS47Obj Plate=Part(TEXT("EastWingGarageSwitchPlate"),FVector(GarageSwitchX,GarageSwitchY,Face),FVector(.09,.15,.022),0xc3baa5);
  FS47Obj Lever=Part(TEXT("EastWingGarageSwitchLever"),FVector(GarageSwitchX,GarageSwitchY,Face-.02),FVector(.025,.055,.026),0xe0d8c5);
  if(const auto* N=M->Web->Node(Lever.I))GarageLever=N->Comp.Get();
+ GarageGlow=Made;if(Made){Made->SetVectorParameterValue(TEXT("Emissive"),S47Three::Hex(SwitchGlowColour));Made->SetScalarParameterValue(TEXT("EmissivePower"),0);}
  FS47Interactable It;It.Id=TEXT("eastwing:garage-switch");It.Object=Plate;It.Range=2.2;
  It.Label=[this]{return M&&M->IsFreeform()?FString::Printf(TEXT("Garage ceiling lights / switch %s"),bGarageTubesOn?TEXT("OFF"):TEXT("ON")):FString(TEXT("Garage ceiling lights (locked)"));};
  It.Use=[this]{UseGarageSwitch();};
@@ -602,6 +607,9 @@ bool FS47EastWing::Step(float Dt)
    for(int32 I=0;I<Tubes.Num();++I)if(URectLightComponent* L=Tubes[I].Get())
    {const float K=TubeFlicker[I].Apply(Now,TubeTarget(Shown,Free,Powered,TubeGarage.IsValidIndex(I)&&TubeGarage[I]),uint32(I+11)); /* PLAYTEST-20261115: the garage's own switch */L->SetIntensity(TubeLumens[I]*K);L->SetVisibility(Shown&&K>1e-4f);Sum+=K;++N;}
    if(USceneComponent* Lv=TubeLever.Get()){const FVector Rest=S47Three::ToUE(FVector(22.9,bTubesOn?1.325:1.275,Z1-T-.031));if(!Lv->GetComponentLocation().Equals(Rest,.01))Lv->SetWorldLocation(Rest);} // lever up = on
+   // the levers' locators: lit while their tubes are off and the station has current (FS47RoomLights' rule at SARO)
+   if(UMaterialInstanceDynamic* G=TubeGlow.Get())G->SetScalarParameterValue(TEXT("EmissivePower"),SwitchGlows(Shown,Free,Powered,bTubesOn)?SwitchGlowPower:0.f);
+   if(UMaterialInstanceDynamic* G=GarageGlow.Get())G->SetScalarParameterValue(TEXT("EmissivePower"),SwitchGlows(Shown,Free,Powered,bGarageTubesOn)?SwitchGlowPower:0.f);
    if(USceneComponent* Lv=GarageLever.Get()){const FVector Rest=S47Three::ToUE(FVector(GarageSwitchX,GarageSwitchY+(bGarageTubesOn?.025:-.025),Z1-T-.031));if(!Lv->GetComponentLocation().Equals(Rest,.01))Lv->SetWorldLocation(Rest);}
    if(PropsHelper){PropsHelper->SetLevel(N?Sum/N:Target);if(Shown)PropsHelper->UpdateCalendar(M);}
   }
@@ -744,6 +752,13 @@ bool FS47EastWing::SelfTest(TArray<FString>& Lines)
  bool Good=true;double Area=0;for(int32 I=0;I<4;++I){const FBox2D R=Room(I);Good&=R.bIsValid&&R.GetArea()>15;Area+=R.GetArea();}
  Good&=Area>150&&Area<200&&Room(3).GetSize().X>6.5&&Room(3).GetSize().Y>10;
  Lines.Add(FString::Printf(TEXT("%s / East wing: four rooms on the exported footprint, garage wide and deep enough for the Jeep"),Good?TEXT("PASS"):TEXT("FAIL")));
+ // Tom d98: the wing's two light switches glow in the dark as SARO's do (FS47RoomLights: amber, EmissivePower 4, lights off and current on)
+ {
+  const bool Ok=SwitchGlows(true,true,true,false)&&!SwitchGlows(true,true,true,true)&&!SwitchGlows(true,true,false,false)&&!SwitchGlows(false,true,true,false)&&!SwitchGlows(true,false,true,false)
+   &&SwitchGlowColour==0xff8a1c&&SwitchGlowPower==4.f;
+  Good&=Ok;
+  Lines.Add(FString::Printf(TEXT("%s / East wing: the lab and garage switches show SARO's amber locator while their tubes are off and the station has current"),Ok?TEXT("PASS"):TEXT("FAIL")));
+ }
  // Shared fluorescent tube behaviour: first frame steady, switch-on strikes then holds, switch-off dies off,
  // and fast authored flicker (< 0.6 s dark) passes straight through.
  {
