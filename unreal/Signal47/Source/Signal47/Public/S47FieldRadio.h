@@ -73,7 +73,8 @@ public:
  // CB-WALKIE-20261108: the CB is strangers, the walkie is Dale. A caller's own words go out on the CB (FS47Happenings::Cb, CbSay);
  // a summary of what somebody rang in (Tip: "a rancher reports lights...") is Dale's to pass on, over the walkie, in his own
  // words, on channel 1, and never read out on the CB. While he is busy or the set is off his channel it waits for him (HeldTips).
- static void Report(US47Main* M, const FString& Tip);
+ // ANYWHERE-20261108: OnHeard, once, when Dale has really said it on the set (never when it waits too long and is let go).
+ static void Report(US47Main* M, const FString& Tip, TFunction<void()> OnHeard = nullptr);
  // CB-TRUCK-20261109 (Tom, 9 November: «CB: er det mer logisk at den bare er i bilen?», yes): the CB is the set hung under the
  // truck's dash, its microphone on a hook. Only with the player sitting in the truck can it be heard or used; nowhere else, not at
  // SARO. The walkie is Dale's and goes on as it was.
@@ -209,7 +210,7 @@ private:
  FHail HailWords;
  TFunction<void()> HailAnswer,HailMissed,Then;
  // Reports Dale could not pass on yet (busy, or no walkie on his channel). Said by him as soon as he can.
- struct FHeldTip { FString Tip; double Age=0; };
+ struct FHeldTip { FString Tip; double Age=0; TFunction<void()> OnHeard; };
  TArray<FHeldTip> HeldTips;
  bool Deliver(const FString& Tip);
  bool bKeysBound=false,bBandPending=false; // bBandPending: Then is only the look at the service band, and goes if the channel turns on
