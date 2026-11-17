@@ -671,11 +671,27 @@ bool FS47Truck::RadioHit(const FVector& From, const FVector& Dir, double Far) co
 
 bool FS47Truck::IgnitionHit(const FVector& From, const FVector& Dir, double Far) const
 {
-	// CAB-CLICK-20261117: the barrel and the keys hanging from it (the ring's pivot, wherever the cab put it), a hand's width
-	// round, so the small key can be clicked without a pixel hunt
+	// CAB-CLICK-20261117: the key hanging from the barrel (the ring's pivot, wherever the cab put it), 3 cm round it.
+	// Review 17 Nov: the key sits just past the wheel's lower rim, so a ray that crosses the rim first is the wheel's
+	// (Use there gets out, as before), not the key's.
 	if (!Keys) return false;
-	const FVector C = WorldToLocal(Keys.WorldPosition()) + FVector(0, -.02, .01);
-	return BoxHit(From, Dir, Far, C, FVector(.045, .045, .05), FQuat::Identity);
+	double TKey = 0;
+	if (!BoxHit(From, Dir, Far, IgnitionAt(), FVector(.03, .03, .03), FQuat::Identity, &TKey)) return false;
+	if (!bJeepCab) return true;
+	// the authored Jeep wheel (S47TripoFleet: hub (-.41, 1.29, .08), axis three (0, .5615, .8275), rim radius .185)
+	const FVector Hub(-.41, 1.29, .08), Axis = FVector(0, .561501419, .827475774).GetSafeNormal();
+	const FVector O = WorldToLocal(From), D = Quat().UnrotateVector(Dir);
+	const double Dn = FVector::DotProduct(D, Axis);
+	if (FMath::Abs(Dn) < 1e-9) return true;
+	const double TRim = FVector::DotProduct(Hub - O, Axis) / Dn;
+	if (TRim <= 0 || TRim >= TKey) return true;
+	const double R = FVector::Dist(O + D * TRim, Hub);
+	return R < .185 - .022 || R > .185 + .022;
+}
+
+FVector FS47Truck::IgnitionAt() const
+{
+	return Keys ? WorldToLocal(Keys.WorldPosition()) + FVector(0, -.015, 0) : FVector::ZeroVector;
 }
 
 bool FS47Truck::CbHit(const FVector& From, const FVector& Dir, double Far) const
@@ -716,7 +732,7 @@ void FS47Truck::InstallCbSet()
 	UE_LOG(LogTemp, Display, TEXT("S47: CB set hung under the dash of %s"), *Path);
 }
 
-bool FS47Truck::BoxHit(const FVector& From, const FVector& Dir, double Far, const FVector& C, const FVector& Half, const FQuat& Box) const
+bool FS47Truck::BoxHit(const FVector& From, const FVector& Dir, double Far, const FVector& C, const FVector& Half, const FQuat& Box, double* TAt) const
 {
 	const FVector O = Box.UnrotateVector(WorldToLocal(From) - C);
 	const FVector D = Box.UnrotateVector(Quat().UnrotateVector(Dir));
@@ -729,6 +745,7 @@ bool FS47Truck::BoxHit(const FVector& From, const FVector& Dir, double Far, cons
 		T0 = FMath::Max(T0, Ta); T1 = FMath::Min(T1, Tb);
 		if (T0 > T1) return false;
 	}
+	if (TAt) *TAt = T0;
 	return true;
 }
 
@@ -747,6 +764,19 @@ bool FS47Truck::AuditProductionArt(TArray<FString>& Lines)const
  }
  // D45-20261110 (D45-29): the dashboard bobblehead when it is imported (-S47ProductionCab: its head moved on the drive);
  // absent, a note only: the truck is as it was
+ // CAB-CLICK-20261117 / CB-IN-CAB-20261117: from the driver's eye a ray at the key turns it, one at the wheel's rim in
+ // front of it does not (the wheel's: Use gets out), and one at the CB set finds the set
+ if(bJeepCab&&Keys)
+ {
+  const FVector Eye=LocalToWorld(DriverEye),Key=IgnitionAt(),Hub(-.41,1.29,.08),Axis=FVector(0,.561501419,.827475774).GetSafeNormal();
+  FVector Out=Key-Hub;Out-=Axis*FVector::DotProduct(Out,Axis);
+  const FVector Rim=Hub+Out.GetSafeNormal()*.185;
+  auto Ray=[&](const FVector& To){return Quat().RotateVector(To-DriverEye).GetSafeNormal();};
+  Check(IgnitionHit(Eye,Ray(Key),1.6),TEXT("a click on the key in the ignition turns it"));
+  Check(!IgnitionHit(Eye,Ray(Rim),1.6),TEXT("a click on the steering wheel's rim in front of the key is not the key"));
+  if(CbSet)Check(CbHit(Eye,Ray(FVector(.10,.995,-.09)),1.6)&&!CbHit(Eye,Ray(Rim),1.6),TEXT("a click on the CB set under the dash finds it, the wheel does not"));
+  else Lines.Add(TEXT("NOTE truck CB set: cb_cobra_139 not imported; no set under the dash"));
+ }
  if(Bobble)Ok&=Bobble->Audit(Lines,bDriving,M&&M->IsFreeform());
  else Lines.Add(bJeepCab?TEXT("NOTE truck bobblehead: not imported (Tools/alienbubblehead/import_assets.sh); cab as it was"):TEXT("NOTE truck bobblehead: not on this cab"));
  return Ok;

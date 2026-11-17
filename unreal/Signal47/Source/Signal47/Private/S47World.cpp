@@ -2138,6 +2138,8 @@ bool US47World::RadioAimed() const
 bool US47World::IgnitionAimed() const
 {
 	// CAB-CLICK-20261117 (Tom, d98: «tenningen må også kunne brukes med museklikk»): as RadioAimed, on the key
+	// (review 17 Nov: not while the cab holds the player at the wheel, keeps him in it, or chapter six has the truck)
+	if (OldControl || (CabStay && CabStay()) || (CabHeld && CabHeld())) return false;
 	const FS47Truck* T = bDriving ? TruckHere() : nullptr;
 	if (!T || !bHaveView) return false;
 	const FQuat Q = S47Three::Euler(LastView.Pitch, LastView.Yaw, LastView.Roll, TEXT("YXZ"));

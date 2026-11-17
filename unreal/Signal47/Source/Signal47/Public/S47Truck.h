@@ -149,7 +149,9 @@ private:
 	/** CB-IN-CAB-20261117: the Cobra 139 mobile CB (/Game/Free/Radio/cb_cobra_139) under the Jeep's dash. */
 	FS47Obj CbSet;
 	void InstallCbSet();
-	bool BoxHit(const FVector& From, const FVector& Dir, double Far, const FVector& Centre, const FVector& Half, const FQuat& Tip) const;
+	bool BoxHit(const FVector& From, const FVector& Dir, double Far, const FVector& Centre, const FVector& Half, const FQuat& Tip, double* TAt = nullptr) const;
+	/** The key's place, truck-local (the ring's pivot, the key a little below it). */
+	FVector IgnitionAt() const;
 	FS47Obj Lamps[4];
 	FS47Mat MHead, MPark, MTail, MGauge, MNeedle, MCompass;
 	TArray<TWeakObjectPtr<class UMaterialInstanceDynamic>> Glows; // the glow points' sprites, in their order
