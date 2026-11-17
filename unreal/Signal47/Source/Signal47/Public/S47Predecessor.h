@@ -94,6 +94,11 @@ public:
  static bool AssessDue(int32 Today,int32 AssessOn,double Clock){return Today>=AssessOn&&WardHours(Clock);}
  static TArray<FString> AssessSteps(bool bMuted){return bMuted?TArray<FString>{TEXT("letter")}:TArray<FString>{TEXT("call"),TEXT("letter")};}
  static FString AssessCall(bool bByPost);
+ // LOOP-R11A-20261117 (review): the operations phone rings only for a player in the building, not driving, and not over another ring
+ // (the rule of Dale's slip); otherwise no ring and no call, only a word that a message waits at SARO, and the letter as ever.
+ static bool AssessRings(bool bAtSaro,bool bDriving,bool bRinging){return bAtSaro&&!bDriving&&!bRinging;}
+ static FString AssessNotice(bool bRings,bool bByPost){return bRings?AssessCall(bByPost):FString(AwayNotice());}
+ static const TCHAR* AwayNotice(){return TEXT("A message from Dr. Ward's office is waiting at SARO.");}
  int32 TrayCount() const{return Tray.Num();}
  // Whether this paper of hers waits unread in the OPS tray (ReadDoc takes it out).
  bool InTray(const FString& Id) const{return Tray.Contains(Id);}

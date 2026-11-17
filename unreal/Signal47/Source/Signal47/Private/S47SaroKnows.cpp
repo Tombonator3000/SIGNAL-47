@@ -234,20 +234,25 @@ void FS47SaroKnows::Step(double Dt)
  if(S.Check==1&&In.Day>=S.CheckDay+PresentedAfter&&F.QueueTelex(TEXT("telex-saro-presented"),TEXT("Telex: MERIDIAN / ROUTING 7"),TEXT("MERIDIAN / ROUTING 7"),PresentedText(DateOf(S.CheckDay))))
  {S.Check=3;UE_LOG(LogS47SaroKnows,Display,TEXT("S47: saro knows: Meridian has the cashed check"));M->RequestAutosave();}
  // LOOP-R11A-20261117: weeks three and four: her office has the big night before the player sent it, once
- if(AheadAgainDue(S,In)){DeliverAgain(In);return;}
+ if(AheadAgainDue(S,In)&&DeliverAgain(In))return;
  for(const EClue C:{EClue::Meridian,EClue::Contract,EClue::WardAhead,EClue::NoCar,EClue::Payment})if(Due(C,S,In)){Deliver(C,In);break;}
 }
-void FS47SaroKnows::DeliverAgain(const FIn& In)
+bool FS47SaroKnows::DeliverAgain(const FIn& In)
 {
- using namespace S47SaroKnowsLocal;
- if(!M||!M->Freeform)return;
- // The first note never came: this is it (met as that one is, when its telex is in hand); otherwise a second telex of its own.
- const bool bFirst=!Fired(S,EClue::WardAhead);
- if(!M->Freeform->QueueTelex(bFirst?AheadDoc:AheadAgainDoc,TEXT("Telex: Dr. Ward's office"),TEXT("DISTRICT OFFICE / DR. WARD"),AheadText(DateOf(In.BigNight),TEXT("big_night"))))return;
- S.AheadRound=In.BigRound+1;
- if(bFirst){S.Fired.Add(IdOf(EClue::WardAhead),In.Day);S.WardNight=In.BigNight;}
+ if(!M||!M->Freeform||!AheadAgainTo(*M->Freeform,S,In,DateOf(In.BigNight)))return false;
  UE_LOG(LogS47SaroKnows,Display,TEXT("S47: saro knows: Ward's office notes the big night of round %d (night %d) before it was sent, day %d"),S.AheadRound,In.BigNight,In.Day);
  M->RequestAutosave();
+ return true;
+}
+bool FS47SaroKnows::AheadAgainTo(FS47FreeformSession& F,FState& St,const FIn& In,const FString& Date)
+{
+ using namespace S47SaroKnowsLocal;
+ // The first note never came: this is it (met as that one is, when its telex is in hand); otherwise a second telex of its own.
+ const bool bFirst=!Fired(St,EClue::WardAhead);
+ if(!F.QueueTelex(bFirst?AheadDoc:AheadAgainDoc,TEXT("Telex: Dr. Ward's office"),TEXT("DISTRICT OFFICE / DR. WARD"),AheadText(Date,TEXT("big_night"))))return false;
+ St.AheadRound=In.BigRound+1;
+ if(bFirst){St.Fired.Add(IdOf(EClue::WardAhead),In.Day);St.WardNight=In.BigNight;}
+ return true;
 }
 bool FS47SaroKnows::CashCheck()
 {
@@ -846,6 +851,17 @@ bool FS47SaroKnows::SelfTest(TArray<FString>& Lines)
   Check(Count==1&&At==19&&Twice==0&&Ag.AheadRound==3&&!AheadAgainDue(Fresh,Sent)&&!AheadAgainDue(Fresh,Early)&&AheadAgainDue(Fresh,Open)&&!AheadAgainDue(NoMeridian,Open)&&Back.AheadRound==3&&!AheadAgainDue(Back,Open)
    &&!SaveState(Fresh)->HasField(TEXT("aheadRound"))&&AheadText(TEXT("X"),TEXT("big_night")).Contains(TEXT("THE ARRAY TURNING BY ITSELF ON REMOTE")),
    FString::Printf(TEXT("LOOP-R11A: Ward's office notes the third or fourth big night once before it is sent (day %d, %d times), never twice, never at night, kept over a save"),At,Count));
+  // The telex full: nothing goes, nothing is marked, so the rest of the day's traces are not held up; with room, it goes once.
+  FS47FreeformSession Full(nullptr);Full.Begin(nullptr);
+  for(int32 I=0;I<FS47FreeformSession::MostTelex;++I)Full.QueueTelex(FString::Printf(TEXT("telex-fill-%d"),I),TEXT("Fill"),TEXT("TELEX"),TEXT("PAGE"));
+  FState Wait=Fresh;const FState WasWait=Wait;
+  const bool bHeld=!AheadAgainTo(Full,Wait,Open,TEXT("X"))&&Wait.AheadRound==0&&Wait.Fired.OrderIndependentCompareEqual(WasWait.Fired)&&AheadAgainDue(Wait,Open);
+  FS47FreeformSession Room(nullptr);Room.Begin(nullptr);
+  FState Go=Fresh;FState None;None.Fired.Add(TEXT("meridian"),2);None.Met.Add(TEXT("meridian"),3);
+  const bool bGoes=AheadAgainTo(Room,Go,Open,TEXT("X"))&&Go.AheadRound==3&&!AheadAgainDue(Go,Open)&&Room.OnTelex(S47SaroKnowsLocal::AheadAgainDoc)
+   &&AheadAgainTo(Room,None,Open,TEXT("X"))&&Fired(None,EClue::WardAhead)&&None.WardNight==18&&Room.OnTelex(S47SaroKnowsLocal::AheadDoc);
+  Check(bHeld&&bGoes,TEXT("LOOP-R11A: with the telex full the note waits and marks nothing; with room it goes once (as the first note, when that never came)"));
+  Full.Stop();Room.Stop();
  }
  return bAll;
 }

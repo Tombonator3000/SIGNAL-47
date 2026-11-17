@@ -832,9 +832,10 @@ void FS47Predecessor::Decided()
  {
   if(Step==TEXT("call"))
   {
-   if(M->Audio){FS47Sound O;O.Gain=.4f;M->Audio->Sfx(TEXT("phoneRing"),O);}
-   if(M->UI)M->UI->Toast(AssessCall(bByPost),8);
-   UE_LOG(LogTemp,Display,TEXT("S47: predecessor: Dr. Ward rings about the assessment, day %d"),F.Day());
+   const bool bRings=AssessRings(M->World&&M->World->Area==TEXT("saro"),M->World&&M->World->bDriving,bRinging);
+   if(bRings&&M->Audio){FS47Sound O;O.Gain=.4f;M->Audio->Sfx(TEXT("phoneRing"),O);}
+   if(M->UI)M->UI->Toast(AssessNotice(bRings,bByPost),8);
+   UE_LOG(LogTemp,Display,TEXT("S47: predecessor: Dr. Ward %s about the assessment, day %d"),bRings?TEXT("rings"):TEXT("leaves word at SARO"),F.Day());
   }
   else if(bMutedOutcome)Tray.AddUnique(TEXT("assessment"));else Send(TEXT("assessment"));
  }
@@ -2213,7 +2214,10 @@ bool FS47Predecessor::SelfTest(TArray<FString>& Lines)
   const TArray<FString> Told=AssessSteps(false),Muted=AssessSteps(true);
   bHours&=Told.Num()==2&&Told[0]==TEXT("call")&&Told[1]==TEXT("letter")&&Muted.Num()==1&&Muted[0]==TEXT("letter")&&FirstAssess==30;
   bHours&=AssessCall(true).Contains(TEXT("in the mail"))&&AssessCall(false).Contains(TEXT("tray"))&&!AssessCall(true).Contains(TEXT("47"));
-  Check(bHours,TEXT("LOOP-R11A: the assessment is decided on day 30 or after, from 08:00 to 21:00 only, and she rings before the letter"));
+  // only in the building, not driving, not over another ring; otherwise the word that a message waits, never the call
+  bHours&=AssessRings(true,false,false)&&!AssessRings(false,false,false)&&!AssessRings(true,true,false)&&!AssessRings(true,false,true);
+  bHours&=AssessNotice(true,true)==AssessCall(true)&&AssessNotice(false,true)==AwayNotice()&&AssessNotice(false,false)==AwayNotice()&&!FString(AwayNotice()).Contains(TEXT("phone"));
+  Check(bHours,TEXT("LOOP-R11A: the assessment is decided on day 30 or after, from 08:00 to 21:00 only, and she rings before the letter, at the station only (else a waiting message)"));
  }
  // LOOP-R11A-20261117: Reyes had the nights until the night of the 13th, as everything else says; nothing says "until April 14"
  {

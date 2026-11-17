@@ -211,16 +211,17 @@ namespace S47Big
    TEXT("Leave the array where it is until I have read the encoders. If you go out there, go by daylight and take the walkie. And call me if anything is wrong. Any hour. Out."),
    TEXT("A slip by the phone, in a hard square hand: \"Array on remote all at {az} this morning, {el} up. Again. Not me. If you go out to {place}, go by day, take the walkie, and come back. D.\"")},
   // LOOP-R11A-20261117 (the month's critic: the last round said round three's words again): round 3, the fourth and last, in his own
-  // voice once more: past worn, keeping his own count, and wanting it written down properly. Text only until it is recorded.
-  {TEXT("Bearing {azwords} from the station, out past {place}, low on the horizon. Four times this month, Mensch. The dishes did not wait for me. Look that way, and remember what you see."),
+  // voice once more: past worn, keeping his own record, and wanting it written down properly; no count said (a round put by without
+  // its night is a round that never came). Text only until it is recorded.
+  {TEXT("Bearing {azwords} from the station, out past {place}, low on the horizon. The dishes did not wait for me this time either, Mensch. Look that way, and remember what you see."),
    TEXT("Look {way} of the station, over {place}. Do not make me say it twice tonight. Look, and then you come back inside."),
-   TEXT("Herrgott. The printer, all channels over range, nine seconds, every one on {azwords}. Same as the other three. I have the strips on my bench in a row now. The array is still looking there."),
+   TEXT("Herrgott. The printer, all channels over range, nine seconds, every one on {azwords}. Same as before. I have the strips on my bench in a row now. The array is still looking there."),
    TEXT("Out at {place}, {miles} from the station. Put it on your map. Daylight, the walkie on you, the ground first. And this time you bring me back what you find, not a story."),
    TEXT("Write it in the night log now: the hour, the bearing, what you saw. All of it, before Ward reads it somewhere else first. Verstanden?"),
-   TEXT("Herrgott. Every dish on remote is looking at {az} this morning, {el} degrees up. Four mornings like this. Not on my log. Not on yours. I am starting to keep my own."),
-   TEXT("Herrgott. You slept through it. Every dish on remote is looking at {az} this morning, {el} degrees up, the yard lamps full of moths. Four times now. Not on my log."),
+   TEXT("Herrgott. Every dish on remote is looking at {az} this morning, {el} degrees up. Another morning like this. Not on my log. Not on yours. I am starting to keep my own."),
+   TEXT("Herrgott. You slept through it. Every dish on remote is looking at {az} this morning, {el} degrees up, the yard lamps full of moths. Same as before. Not on my log."),
    TEXT("Leave the array where it is until I have read the encoders. Daylight, the walkie, and you tell me before you go. This one I want written down properly. Out."),
-   TEXT("A slip by the phone, in a hard square hand: \"Array on remote all at {az} this morning, {el} up. Fourth time. Not me. If you go out to {place}, go by day, take the walkie, write it all down. D.\"")}};
+   TEXT("A slip by the phone, in a hard square hand: \"Array on remote all at {az} this morning, {el} up. Again. Not me. If you go out to {place}, go by day, take the walkie, write it all down. D.\"")}};
  const TCHAR* const Dale0[DCount]={DaleSee,DaleNudge,DaleArray,DaleGo,DaleWard,DaleFirst,DaleSlept,DaleLast,Slip};
  const TCHAR* DaleFor(int32 Round,int32 K){return Round<=0?Dale0[K]:DaleAlt[FMath::Min(Round,int32(UE_ARRAY_COUNT(DaleAlt)))-1][K];}
  static_assert(UE_ARRAY_COUNT(DaleAlt)==FS47Happenings::BigRounds-1,"his own words for every round after the first");
@@ -1335,7 +1336,12 @@ bool FS47Happenings::BigSelfTest(TArray<FString>& Lines)
   {
    const FString Mine=FS47SaroKnows::BearingPlace;
    const FS47EventPlace* At=E.Find(Mine);
-   bool bMeet=At&&At->Id==Mine;
+   bool bMeet=At&&At->Id==Mine&&At->Has(ES47PlaceTrait::Open);
+   // BigSite puts the mark 55 m off the place's point, any way round: from SARO it stays in the rounds' own range (PlaceFor, 900 to
+   // 3600 m), and on the open land region
+   double Near=1e9,Far=0;
+   if(At)for(int32 Q=0;Q<72;++Q){const double A=Q*2*UE_DOUBLE_PI/72;const double D=FVector2D::Distance(FVector2D(SaroX,SaroZ),FVector2D(At->X+FMath::Cos(A)*55,At->Z+FMath::Sin(A)*55));Near=FMath::Min(Near,D);Far=FMath::Max(Far,D);}
+   bMeet&=Near>=900&&Far<=3600&&At&&At->Region==TEXT("land")&&!At->HasAny(ES47PlaceTrait::Town|ES47PlaceTrait::Saro|ES47PlaceTrait::Indoors|ES47PlaceTrait::Array|ES47PlaceTrait::People|ES47PlaceTrait::Road);
    for(int32 Seed=1;Seed<=60;++Seed)
    {
     const FBigPlan A=BigPlanFor(Seed),Fourth=BigPlanAt(Seed,3,{A.Variant,(A.Variant+1)%3,(A.Variant+2)%3});
@@ -1343,7 +1349,7 @@ bool FS47Happenings::BigSelfTest(TArray<FString>& Lines)
     bMeet&=S47Big::RoundPlace(3,true,{},Drawn)==Mine&&S47Big::RoundPlace(3,false,{},Drawn)==Drawn&&S47Big::RoundPlace(2,true,{},Drawn)==Drawn
      &&S47Big::RoundPlace(3,true,{Mine},Drawn)==Drawn&&S47Big::RoundPlace(0,true,{},Drawn)==Drawn;
    }
-   Check(bMeet,TEXT("LOOP-R11A: with the April bearing plotted, the fourth round stands at its place; otherwise, or once a round stood there, as drawn"));
+   Check(bMeet,*FString::Printf(TEXT("LOOP-R11A: with the April bearing plotted, the fourth round stands at its place, %.0f to %.0f m from the station on open land; otherwise, or once a round stood there, as drawn"),Near,Far));
   }
   // An older save that has had the first: it gets the next two, and the first is still the first (the week's case is planned on it).
   S47J::FObj Old=S47J::New();S47J::Set(Old,TEXT("night"),2);S47J::Set(Old,TEXT("variant"),1);S47J::Set(Old,TEXT("saw"),true);S47J::Set(Old,TEXT("title"),FString(TEXT("the dry lake")));S47J::Set(Old,TEXT("place"),FString(TEXT("land:dry_lake")));

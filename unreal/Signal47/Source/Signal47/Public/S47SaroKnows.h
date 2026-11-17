@@ -64,6 +64,8 @@ public:
  // sent her, the big night of round three or four, the day after it in her hours, after AheadAgainAfter; once in a game (the first
  // note too, when it never came: then it is that one).
  static constexpr int32 AheadAgainAfter=16;
+ // AheadAgainTo: puts it on F's telex; false (and nothing changed) when it does not go (the telex full): the rest is not held up.
+ static bool AheadAgainTo(class FS47FreeformSession& F,FState& S,const FIn& In,const FString& Date);
  static bool AheadAgainDue(const FState& S,const FIn& In){return S.AheadRound<=0&&Met(S,EClue::Meridian)&&In.Day>AheadAgainAfter&&In.BigRound>=2&&In.BigNight>0&&In.Day>In.BigNight&&!In.bBigSent&&In.bWardHours;}
  // LOOP-R2-SARO-OUT-20261116 (critic, round 2: «SaroKnows skal sende spilleren UT»): every trace is at SARO, so one of them points out.
  // Once the code word is met, April's file held to the lamp shows one figure through the black of the last line (04/13): a bearing from
@@ -176,7 +178,7 @@ private:
  double Look=0;
  bool Gather(FIn& Out) const;
  void Deliver(EClue C,const FIn& In);
- void DeliverAgain(const FIn& In);
+ bool DeliverAgain(const FIn& In);
  void Meet(EClue C,int32 Day);
  void Note(EClue C) const;
  FString DateOf(int32 Day) const;
