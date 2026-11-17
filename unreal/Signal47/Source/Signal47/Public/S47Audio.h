@@ -105,7 +105,8 @@ public:
 	void SetCarrier(float Level, float PitchOffset, float StaticLevel);
 	void SignalFrame(float Clarity, float Level); // the time is main.ts's t (US47Main::T)
 	void SignalOff();
-	void StartMotors();
+	void StartMotors(double Level = 1.0); // Level scales the made motor's 0.16 (PT-DISHMOTOR-20261117: Freeform places it by distance)
+	void MotorLevel(double Level); // the running motor's level now (1: as StartMotors has it), eased
 	void StopMotors();
 	void Boom(float Strength = 1.f, TSharedPtr<FS47AudioNode> Dest = nullptr, float When = 0.f);
 	void HoldRoomTone(float Level, float Tau = 0.1f);

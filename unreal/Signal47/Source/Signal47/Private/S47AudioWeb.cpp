@@ -497,7 +497,7 @@ double US47Audio::FutureCall()
 	return 4.3;
 }
 
-void US47Audio::StartMotors()
+void US47Audio::StartMotors(double Level)
 {
 	if (!Ctx.IsValid() || Motor.Osc.IsValid()) return;
 	FBatch Batch(*Ctx);
@@ -506,9 +506,16 @@ void US47Audio::StartMotors()
 	auto Gain = Ctx->CreateGain(); Gain->Gain.SetValue(0);
 	Osc->Connect(Lp); Lp->Connect(Gain); Gain->Connect(Amb); Osc->Start();
 	const double T = Ctx->CurrentTime();
-	Gain->Gain.SetTargetAtTime(0.16, T, 0.8);
+	Gain->Gain.SetTargetAtTime(0.16 * FMath::Clamp(Level, 0.0, 1.0), T, 0.8);
 	Osc->Frequency.SetTargetAtTime(58, T, 2);
 	Motor = { Gain, Osc };
+}
+
+void US47Audio::MotorLevel(double Level)
+{
+	if (!Motor.Gain.IsValid() || !Ctx.IsValid() || !FMath::IsFinite(Level)) return;
+	FBatch Batch(*Ctx);
+	Motor.Gain->Gain.SetTargetAtTime(0.16 * FMath::Clamp(Level, 0.0, 1.0), Ctx->CurrentTime(), 0.25);
 }
 
 void US47Audio::StopMotors()

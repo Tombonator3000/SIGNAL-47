@@ -9,6 +9,16 @@ const TArray<FS47ArrayWear::FBranch>& FS47ArrayWear::Branches()
   {TEXT("far"),TEXT("FAR BRANCH"),TEXT("S-17"),TEXT("Seized drive motor and its relay on the long run out."),{TEXT("S-17"),TEXT("S-24"),TEXT("S-25"),TEXT("S-27")},{{TEXT("drive_motor"),1},{TEXT("relay"),1}},TEXT("27 of 27, and two points with Dr. Ward")}};
  return B;
 }
+double FS47ArrayWear::SlewSeconds(double DAz,double DEl,double Slew)
+{
+ if(!(Slew>0)||!FMath::IsFinite(Slew)||!FMath::IsFinite(DAz)||!FMath::IsFinite(DEl))return 0;
+ return FMath::Max(FMath::Abs(DAz)/Slew,FMath::Abs(DEl)/(Slew*.6)); // as AS47Web::Tick: azimuth at Slew, elevation at 0.6 of it
+}
+double FS47ArrayWear::RepairSlew(double DAz,double DEl)
+{
+ const double Need=SlewSeconds(DAz,DEl,1)/RepairTurnSeconds; // the rate that finishes in RepairTurnSeconds
+ return FMath::Clamp(Need,NormalSlew,RepairSlewMax);
+}
 const FS47ArrayWear::FBranch* FS47ArrayWear::Branch(const FString& Id){return Branches().FindByPredicate([&](const FBranch& B){return Id==B.Id;});}
 double FS47ArrayWear::RateForCount(int32 Count)
 {
@@ -117,5 +127,12 @@ bool FS47ArrayWear::SelfTest(TArray<FString>& Lines)
   C(bGain&&RateForCount(12)>.45&&RateForCount(12)<.55,*(FString(TEXT("array wear: LOOP-R7B twelve antennas measure at about half, every branch still gives 7 points or more"))+Steps));
  }
  bool Rising=true;for(int32 N=6;N<27;++N)Rising&=RateForCount(N+1)>RateForCount(N);C(Rising,TEXT("array wear: every repaired antenna makes measuring faster"));
+ {
+  // PT-DISHMOTOR-20261117: the test slew after a repair: the normal 2.2 for a short turn, quicker only to finish in 15 s, bounded
+  const double Short=SlewSeconds(10,5,RepairSlew(10,5)),Up=SlewSeconds(0,33,RepairSlew(0,33)),Wide=SlewSeconds(180,33,RepairSlew(180,33)),Worst=SlewSeconds(359,78,RepairSlew(359,78));
+  const bool bSlew=RepairSlew(10,5)==NormalSlew&&FMath::IsNearlyEqual(Up,RepairTurnSeconds,.01)&&FMath::IsNearlyEqual(Wide,RepairTurnSeconds,.01)
+   &&Worst<=30.01&&RepairSlew(359,78)==RepairSlewMax&&SlewSeconds(180,33,NormalSlew)>80&&SlewSeconds(0,33,NormalSlew)>24&&SlewSeconds(5,5,0)==0;
+  C(bSlew,*FString::Printf(TEXT("array wear: PT-DISHMOTOR the repair test slew: short %.1f s at 2.2, el 12 to 45 %.1f s (was %.1f), 180 deg %.1f s (was %.1f), worst %.1f s"),Short,Up,SlewSeconds(0,33,NormalSlew),Wide,SlewSeconds(180,33,NormalSlew),Worst));
+ }
  return Good;
 }

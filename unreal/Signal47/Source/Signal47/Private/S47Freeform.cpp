@@ -1075,6 +1075,10 @@ void FS47FreeformSession::StepPrinter(double Dt)
  if(Audible&&!bPrinterFeedback){M->Audio->Loop(TEXT("ffPrinter"),TEXT("printer"),.8f,M->Web->PropLocation(TEXT("printer")));bPrinterFeedback=true;}
  else if(!Audible)StopPrinterFeedback();
 }
+double FS47FreeformSession::MotorHeard(double Dist)
+{
+ return FMath::IsFinite(Dist)?MotorNear*FS47FreeformWorld::GenHeard(FMath::Max(0.,Dist),false):0.;
+}
 void FS47FreeformSession::StopEquipmentFeedback()
 {
  if(bMotorFeedback&&!IsEngineExitRequested()&&!IsGarbageCollecting()&&IsValid(M)&&!M->HasAnyFlags(RF_BeginDestroyed|RF_FinishDestroyed)&&IsValid(M->Audio))M->Audio->StopMotors();
@@ -1092,12 +1096,18 @@ void FS47FreeformSession::StepEquipmentFeedback()
  const bool Available=M&&M->Web&&M->Web->IsLoaded()&&M->Web->Area()==TEXT("saro")&&M->World&&M->World->Area==TEXT("saro")&&M->Mode==US47Main::EMode::Play&&!ArrayMotionHeld()&&HasPower();
  TArray<FVector2D> Current;
  if(M&&M->Web&&M->Web->IsLoaded())for(int32 I=0;I<M->Web->DishCount();++I)Current.Add({M->Web->DishAz(I),M->Web->DishEl(I)});
- bool Moved=false;
- if(Available&&Current.Num()==FeedbackEncoders.Num())for(int32 I=0;I<Current.Num();++I)Moved|=EncoderChanged(FeedbackEncoders[I],Current[I]);
+ bool Moved=false;double Nearest=TNumericLimits<double>::Max();
+ if(Available&&Current.Num()==FeedbackEncoders.Num())for(int32 I=0;I<Current.Num();++I)if(EncoderChanged(FeedbackEncoders[I],Current[I]))
+ {
+  Moved=true; // PT-DISHMOTOR-20261117: the motor is heard from the nearest dish that turns, not everywhere at once
+  if(M->Player)Nearest=FMath::Min(Nearest,FVector2D(M->Player->Pos.X-M->Web->DishX(I),M->Player->Pos.Z-M->Web->DishZ(I)).Size());
+ }
  // Rebaseline even while held: restoring an encoder pose or returning to SARO
  // must not sound like a movement that occurred in front of the player.
  FeedbackEncoders=MoveTemp(Current);
- if(Moved&&M->Audio&&!bMotorFeedback){M->Audio->StartMotors();bMotorFeedback=true;}
+ const double Heard=Moved?MotorHeard(M&&M->Player?Nearest:0.):0.;
+ if(Moved&&M->Audio&&!bMotorFeedback){M->Audio->StartMotors(Heard);bMotorFeedback=true;}
+ else if(Moved&&M->Audio)M->Audio->MotorLevel(Heard);
  else if(!Moved)StopEquipmentFeedback();
  if(Field)
  {
@@ -6397,6 +6407,13 @@ bool FS47FreeformSession::SelfTest(TArray<FString>& Lines)
  Check(!UseCapturedSound(&SoundPolicy,false),TEXT("Interrupted capture uses compatible transport without captured drift guard"));
  Check(!EncoderChanged({10,20},{10,20})&&EncoderChanged({10,20},{10.01,20})&&EncoderChanged({10,20},{10,20.01}),TEXT("Equipment sound follows actual azimuth or elevation delta, not a pending command"));
  Check(!EncoderChanged({0,20},{360,20}),TEXT("Equivalent wrapped encoder bearings do not invent motor movement"));
+ {
+  // PT-DISHMOTOR-20261117: the drive motor placed as the generator is, and below it. RMS measured: the made motor (58 Hz saw, 240 Hz
+  // low-pass) 0.0845 at its 0.16; the recorded generator0.wav 0.0663 at its loop level .5. Before: 0.0845 everywhere, 2D (8 dB over the generator).
+  constexpr double MotorRms=.0845,GenRms=.0663*.5;bool bUnder=true;for(double D=0;D<=70;D+=.5)bUnder&=MotorHeard(D)*MotorRms<=FS47FreeformWorld::GenHeard(D,false)*GenRms;
+  Check(FMath::IsNearlyEqual(MotorHeard(0),MotorNear)&&FMath::IsNearlyEqual(MotorHeard(4),MotorNear)&&FMath::IsNearlyEqual(MotorHeard(20),MotorNear*.2,1e-6)&&MotorHeard(40)>0&&MotorHeard(55)==0&&MotorHeard(240)==0&&bUnder,
+   *FString::Printf(TEXT("PT-DISHMOTOR: the drive motor is full within 4 m of the turning dish (%.3f), falls to %.3f at 20 m and %.3f at 40 m, gone by 55, never over the generator"),MotorHeard(0),MotorHeard(20),MotorHeard(40)));
+ }
  auto Close=[](double A,double B){return FMath::Abs(A-B)<.00001;};
  Check(Close(AdvanceClock(6*3600.,1800),19*3600.),TEXT("Freeform daylight lasts thirty active minutes"));
  Check(Close(AdvanceClock(19*3600.,2700),30*3600.),TEXT("Freeform night lasts forty-five active minutes across midnight"));

@@ -89,6 +89,11 @@ public:
  bool Held() const;
  bool ArrayMotionHeld() const;
  bool MotorFeedbackActive() const { return bMotorFeedback; }
+ // PT-DISHMOTOR-20261117 (Tom, d98: the motor after the S-16 repair very loud): the drive motor is heard from the nearest dish that
+ // turns, placed as the generator is (FS47FreeformWorld::GenHeard: full within 4 m, gone by 55 m) and below it (MotorNear of the made
+ // motor's 0.16: about -32 dBFS RMS at the dish against the generator's -30). Pure (SelfTest): the motor's level (0..1) at Dist metres.
+ static constexpr double MotorNear=.3;
+ static double MotorHeard(double Dist);
  int32 AvailableDishCount() const;
  // D45-20261110 (Tom: "array 12 of 27" never moved): the one station-goal count, live. The antennas on remote now, so a relay fault and
  // its repair move it as well as a mended branch; without the world (self-tests) 27 less the worn branches.
