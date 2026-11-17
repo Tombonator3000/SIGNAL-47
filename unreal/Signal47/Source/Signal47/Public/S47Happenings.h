@@ -180,6 +180,28 @@ public:
  // LastNightOfIt: the night this piece last came (0 never); LastClock: the clock the last piece of any kind came (-1e9 none).
  static bool UneaseMayCome(int32 Night,int32 DoneTonight,bool bCalm,int32 LastNightOfIt,double LastClock,double Clock,FString* Why=nullptr);
  static bool UneaseRulesSelfTest(TArray<FString>& Lines);
+ // UNEASE-WARN-20261117 (URO.md: «noen få kan bli forvarsel om en ekte hendelse samme natt, men aldri alle»): now and then one piece of
+ // unease 10 to 25 game minutes before a real event drawn tonight that it fits (UneaseWarnRow), from the seed. It is one of the night's
+ // own (UneaseWant, the cap and the gap); with the budget spent there is none. Never on the first night, never for what cannot come
+ // tonight (from_day later, or come already today). Event: the plan's id; EventAt and At: hours of the night; Pieces: the row's that
+ // may still come, tried in order where the player is.
+ static constexpr double UneaseWarnLeadMin=10.,UneaseWarnLeadMax=25.;
+ struct FUneaseWarn{FString Event;double EventAt=-1,At=-1;TArray<int32> Pieces;bool bDone=false;bool IsSet() const{return At>0&&!Pieces.IsEmpty();}};
+ static TArray<int32> UneaseWarnRow(const FString& Event);
+ static float UneaseWarnChance(int32 Night){return Night<=1?0.f:Night<8?.2f:.4f;}
+ static FUneaseWarn DrawUneaseWarn(int32 Seed,int32 Night,const TMap<FString,double>& InPlan,const TMap<FString,int32>& FromDays,const TSet<FString>& DoneToday,
+  const TMap<int32,int32>& LastNights,const TArray<FString>& Once,const TArray<int32>& DoneTonight);
+ // Room for it now: inside tonight's want as well as UneaseMayCome's cap, gap and no-repeat.
+ static bool UneaseWarnRoom(int32 Night,int32 Want,int32 DoneTonight,bool bCalm,int32 LastNightOfIt,double LastClock,double Clock);
+ // What tonight's forewarning does now: None (not yet held, or none), Wait (holds the night's and the floor's unease, before its hour),
+ // Try (its hour has come: tried, still holding), LetGo (the event has left the plan or come, tonight's unease is spent, or the gap
+ // after the last piece ends too late: GapEndsH, the hour it ends). Tried no later than UneaseWarnCloseH before the event.
+ enum class EUneaseWarnStep:uint8{None,Wait,Try,LetGo};
+ static constexpr double UneaseWarnCloseH=5./60.;
+ static EUneaseWarnStep UneaseWarnStep(bool bPending,double H,double WarnAt,bool bInPlan,double EvAt,bool bCame,bool bSpent,double GapEndsH);
+ static bool UneaseWarnHeld(EUneaseWarnStep S){return S==EUneaseWarnStep::Wait||S==EUneaseWarnStep::Try;}
+ // The floor always wins: its unease is held for a forewarning only when the floor is shut or something has been noticed tonight.
+ static bool FloorUneaseHeld(bool bWarnHeld,bool bFloorOpen,bool bNoticedTonight){return bWarnHeld&&!(bFloorOpen&&!bNoticedTonight);}
  static bool SelfTest(TArray<FString>& Lines);
  // M1-MEASURE-20261113: another system's encounter, perceived by the player (its own seen/heard/told), into tonight's summary line
  // ("other noticed"). Kind is the summary's word for it; Key makes it once a night (a place, a serial). Measurement only.
@@ -572,9 +594,9 @@ private:
  double SwapTry=0;
  void StepSays(double Dt);
  void Say(const FString& Text,double In=0,float Secs=6);
- void Cb(const TArray<FString>& Lines,const FString& Voice,bool bWrong);
+ void Cb(const TArray<FString>& Lines,const FString& Voice,bool bWrong,TFunction<void()> OnHeard=nullptr);
  // A stranger's word that need not be heard on a CB: on one if one is to hand, otherwise Dale passes Passed on over the walkie.
- void Tip(const TArray<FString>& Lines,const FString& Voice,const FString& Passed);
+ void Tip(const TArray<FString>& Lines,const FString& Voice,const FString& Passed,TFunction<void()> OnHeard=nullptr);
  // Dangers met in this game (saved): humour waits for the first. The humorous ones seen, so that the small man comes last.
  int32 MetTotal=0;TArray<FString> HumorSeen;
  // The night a figure was asked for on the next photograph: it is not carried into another night.
@@ -626,6 +648,31 @@ private:
  bool BeginStranded(const FString& Variant,bool bForced,FString& Why);
  bool BeginEcho(bool bForced,FString& Why);
  bool BeginLanding(bool bForced,FString& Why);
+ // ANYWHERE-20261108: a landing that came down unseen and unlogged is called in by somebody out there who saw it, on the CB or
+ // through Dale on the walkie (CallNow). Nothing is marked until the call is really heard (CallHeard). False: nothing to hear it on.
+ bool CallInLanding(FSite& R);
+ // How a call from out there reaches the player now: the CB in the seat, Dale audible on the walkie in hand, or neither.
+ uint8 CallNow() const; // S47Hap::ECallBy
+ // The call about the site with this serial (a landing, a stuck driver's truck) has really been heard: OnHeard of Cb/Tip/Report.
+ void CallHeard(int32 Ser,uint32 Gen);
+ // The OnHeard for a call about this serial, of this session (CallGen).
+ TFunction<void()> HeardHook(int32 Ser);
+ // A site whose call is sent now: on the list first (a call heard at once finds it), then Send is given the OnHeard to pass on.
+ void PostCall(FSite&& Site,const TFunction<void(TFunction<void()>)>& Send);
+ // A stuck driver's truck whose call was never heard by Due (or has no call on its way: lost to a Continue) is let go. Pure.
+ static bool CallLapsed(const FSite& S,const double* Due,double PacedNow);
+ void StepCalls();
+ // Pure: how far off the true line a called-in bearing is drawn, within half the spread, at least CallMinOff degrees.
+ static double CallOffset(float Roll,double Spread);
+ static constexpr double CallMinOff=5,CallWaitS=600;
+ TMap<int32,double> CallsDue; // serial: Paced by which its call should have been heard (not saved)
+ uint32 CallGen=0;
+ // Pure. A call heard (bFresh: on the site's own night; after it, heard of and nothing on the map, a driver let go): the site is heard of; a truck goes on the map by that; a landing's bearing only when bPin (LOOP-4: at SARO
+ // only with the night's one pointing-out, CallPins), wide (at least Wide degrees) and drawn within that by Roll, never exact.
+ // True: something new went on the map. Never for one found or done.
+ static bool CallMarks(FSite& S,bool bFresh,bool bPin,const FVector2D& Saro,float Roll,double Wide);
+ static constexpr bool CallPins(bool bLanding,bool bAtSaro,bool bPointOutLeft){return !bLanding||!bAtSaro||bPointOutLeft;}
+ static constexpr double CallSpread=30;
  bool BeginAhead(bool bForced,FString& Why);
  bool BeginHitcher(bool bForced,FString& Why);
  bool BeginRv(bool bForced,FString& Why);
@@ -704,10 +751,12 @@ private:
  TArray<int32> UneasePool;    // tonight's draw, in order; the first ones wanted, the rest stand by
  TArray<double> UneaseAt;     // hour of the night (19 to 30) each of the wanted ones may come from
  int32 UneaseNight=0,UneaseWant=0,DangerSeen=0;
+ FUneaseWarn UneaseWarn;double UneaseWarnTry=0;bool bWarnTry=false;int32 UneaseWarnedNight=0; // UNEASE-WARN-20261117: tonight's forewarning; the night one came (saved)
+ EUneaseWarnStep UneaseWarnNow(double Clock) const;
  double DangerClock=-1e9,UneaseTry=0,OutsideSince=-1,TruckAwaySince=-1;
  bool bWasDriving=false,bWasIndoors=false,bChairUp=false;
  // Tips heard by nobody yet, kept until a CB (the stranger's own words) or Dale's walkie (his) is there to hear them.
- struct FHeldTip{TArray<FString> Lines;FString Voice,Passed;double Until=0;};
+ struct FHeldTip{TArray<FString> Lines;FString Voice,Passed;double Until=0;TFunction<void()> OnHeard;};
  TArray<FHeldTip> HeldTips;
  void StepTips();
  TFunction<FString()> ClockSay;double ClockRange=-1;bool bClockHeld=false;

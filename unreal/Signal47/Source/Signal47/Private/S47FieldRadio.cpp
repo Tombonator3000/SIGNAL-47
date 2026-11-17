@@ -562,7 +562,7 @@ void FS47FieldRadio::StepHand(double Dt)
  // A report that waited: said by Dale on the walkie once he is free and the set is on his channel, or let go after a while.
  for(FHeldTip& Held:HeldTips)Held.Age+=Dt;
  HeldTips.RemoveAll([](const FHeldTip& Held){return Held.Age>HeldTipSeconds;});
- if(!HeldTips.IsEmpty()&&ThenIn<0&&TxLeft<=0&&Deliver(HeldTips[0].Tip))HeldTips.RemoveAt(0);
+ if(!HeldTips.IsEmpty()&&ThenIn<0&&TxLeft<=0&&Deliver(HeldTips[0].Tip)){const TFunction<void()> Heard=MoveTemp(HeldTips[0].OnHeard);HeldTips.RemoveAt(0);if(Heard)Heard();}
 }
 
 // ---------- the CB and the walkie apart (CB-WALKIE-20261108) ----------
@@ -600,15 +600,15 @@ bool FS47FieldRadio::CbSay(US47Main* M,const TArray<FString>& Lines,const FStrin
  });
  return Took>0;
 }
-void FS47FieldRadio::Report(US47Main* M,const FString& Tip)
+void FS47FieldRadio::Report(US47Main* M,const FString& Tip,TFunction<void()> OnHeard)
 {
  if(!M||Tip.IsEmpty())return;
- if(M->FieldRadio.IsValid()&&M->FieldRadio->Deliver(Tip))return;
+ if(M->FieldRadio.IsValid()&&M->FieldRadio->Deliver(Tip)){if(OnHeard)OnHeard();return;}
  // Nobody to hear it on yet: it waits for Dale on the walkie, free and on his channel.
  if(!M->FieldRadio.IsValid())return;
  auto& Held=M->FieldRadio->HeldTips;
  if(Held.Num()>=3)Held.RemoveAt(0);
- Held.Add({Tip,0.});
+ Held.Add({Tip,0.,MoveTemp(OnHeard)});
  UE_LOG(LogTemp,Display,TEXT("S47: report waits for a CB or the walkie: %s"),*Tip);
 }
 bool FS47FieldRadio::Deliver(const FString& Tip)
