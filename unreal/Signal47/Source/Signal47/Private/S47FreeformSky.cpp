@@ -362,7 +362,8 @@ TSharedRef<SWidget> FS47FreeformSession::SkyPage(TSharedPtr<SWidget>& KeysTo, TS
 		.OnKey([this](int32 Kind) { SkySound(0, Kind); })
 		.Calm([this] { return M && M->Flow && M->Flow->bCalmFlash; })
 		.Sidereal([this] { return S47SkyChartSidereal(SkyFix.Get(), SiderealDeg()); })
-		.Source(Name);
+		.Source(Name)
+		.CardShown([this] { return SourceFound(); }); // TOM-TRACK-20261117: the card's place unmarked until found by ear
 	// The chart has the keys first while there is a search to steer (the arrow keys, the walk keys, a d-pad).
 	if (SkyFix.IsValid() && !SkyFix->Locked()) KeysTo = Chart;
 	// Without a pointer: five-degree steps, the way the key points on the glass, always land near enough to be eased in
@@ -381,7 +382,7 @@ TSharedRef<SWidget> FS47FreeformSession::SkyPage(TSharedPtr<SWidget>& KeysTo, TS
 		+ SHorizontalBox::Slot().FillWidth(1).Padding(0, 0, 8, 0)
 		[
 			SkyT::RxPanel(TEXT("EQUATORIAL CELESTIAL SPHERE"), SNew(SBox).Clipping(EWidgetClipping::ClipToBounds)[Chart],
-				TAttribute<FString>::CreateLambda([this] { return FString::Printf(TEXT("CARD AZ %s  EL %s"), *S47RxLook::Num(TargetAz(), 1), *S47RxLook::Num(TargetEl(), 1)); }))
+				TAttribute<FString>::CreateLambda([this] { return SourceFound() ? FString::Printf(TEXT("CARD AZ %s  EL %s"), *S47RxLook::Num(TargetAz(), 1), *S47RxLook::Num(TargetEl(), 1)) : FString(TEXT("CARD AZ ---  EL ---")); })) // TOM-TRACK-20261117
 		]
 		+ SHorizontalBox::Slot().AutoWidth()
 		[
