@@ -791,7 +791,7 @@ def anchors(rows):
     return data
 
 
-def render(tag):
+def render(tag, extra=()):
     scene = bpy.context.scene; scene.render.engine = 'BLENDER_EEVEE'
     scene.render.resolution_x, scene.render.resolution_y, scene.render.resolution_percentage = 1280, 720, 100
     scene.eevee.taa_render_samples = 32
@@ -810,7 +810,7 @@ def render(tag):
     light('AREA', (0, -.9, 1.1), (0, .1, 1.0), 40, 1.2)
     cam = bpy.data.cameras.new('Jeep2 camera'); cam.clip_start = .02; cam.clip_end = 200; cam.sensor_fit = 'HORIZONTAL'
     obj = bpy.data.objects.new(cam.name, cam); scene.collection.objects.link(obj); scene.camera = obj
-    shots = [('ref', (0, -1.12, 1.38), (0, .12, 1.2), 72), ('eye-dash', tuple(EYE), (-.12, .12, 1.27), 75), ('eye-ahead', tuple(EYE), (-.41, 3., 1.62), 75)]
+    shots = [('ref', (0, -1.12, 1.38), (0, .12, 1.2), 72), ('eye-dash', tuple(EYE), (-.12, .12, 1.27), 75), ('eye-ahead', tuple(EYE), (-.41, 3., 1.62), 75)] + list(extra)
     (OUT / 'stills').mkdir(exist_ok=True)
     for name, at, target, fov in shots:
         cam.angle = math.radians(fov); obj.location = at

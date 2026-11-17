@@ -141,23 +141,9 @@ def build_body():
 
 
 def render(tag):
-    K.render.__globals__['OUT'] = K.OUT
-    scene = bpy.context.scene; scene.render.engine = 'BLENDER_EEVEE'
-    scene.render.resolution_x, scene.render.resolution_y, scene.render.resolution_percentage = 1280, 720, 100
-    scene.eevee.taa_render_samples = 32; scene.view_settings.view_transform = 'AgX'
-    world = bpy.data.worlds.new('Jeep2 studio'); world.use_nodes = True; scene.world = world
-    bg = world.node_tree.nodes['Background']; bg.inputs['Color'].default_value = (.55, .55, .56, 1); bg.inputs['Strength'].default_value = 1.
-    sun = bpy.data.lights.new('Jeep2 sun', 'SUN'); sun.energy = 3.; so = bpy.data.objects.new(sun.name, sun); scene.collection.objects.link(so)
-    so.rotation_euler = (math.radians(48), 0, math.radians(-35))
+    """The three cab stills from jeep2_cab.py plus one three-quarter exterior (four stills, EEVEE)."""
     bpy.ops.mesh.primitive_plane_add(size=60, location=(0, 0, 0))
-    cam = bpy.data.cameras.new('Jeep2 camera'); cam.clip_start = .05; cam.clip_end = 300; cam.sensor_fit = 'HORIZONTAL'
-    obj = bpy.data.objects.new(cam.name, cam); scene.collection.objects.link(obj); scene.camera = obj
-    (K.OUT / 'stills').mkdir(exist_ok=True)
-    for name, at, target, fov in [('ext-34', (-4.2, 4.6, 2.5), (0, -.1, .95), 40), ('ext-side', (-9, -.1, 1.1), (0, -.1, 1.0), 28),
-                                  ('ext-rear34', (3.9, -5.2, 2.3), (0, -.2, .95), 40)]:
-        cam.angle = math.radians(fov); obj.location = at
-        obj.rotation_euler = (Vector(target) - Vector(at)).to_track_quat('-Z', 'Y').to_euler()
-        scene.render.filepath = str(K.OUT / 'stills' / ('%s-%s.png' % (tag, name))); bpy.ops.render.render(write_still=True)
+    K.render(tag, extra=[('ext-34', (-4.2, 4.6, 2.5), (0, -.1, .95), 40)])
 
 
 def main():
