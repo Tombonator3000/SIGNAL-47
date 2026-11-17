@@ -113,6 +113,13 @@ bool FS47Rhythm::Parse(const FString& Json,FS47RhythmData& Out,FString& Why)
    for(const float K:{Wk.Hint,Wk.Observation,Wk.Presence})if(!(K>=0&&K<=3)){Why=TEXT("curve: a level's worth is 0 to 3");return false;}
    if(!(Wk.Danger>=0&&Wk.Danger<=1)||!(Wk.Near>.1&&Wk.Near<=2)){Why=TEXT("curve: danger 0 to 1, near above 0.1");return false;}
    if(W->HasField(TEXT("danger_per_night"))&&Wk.DangerPerNight<0){Why=TEXT("curve: danger_per_night a whole number");return false;}
+   // LOOP-R8B-20261117: the row's own investigation budget, optional.
+   if(W->HasField(TEXT("invest")))
+   {
+    double I0=-1,I1=-1;
+    if(!Range(W,TEXT("invest"),I0,I1)||I0<0||I0>I1||I1>2){Why=TEXT("curve: invest [min, max], 0 to 2");return false;}
+    Wk.InvestMin=int32(I0);Wk.InvestMax=int32(I1);
+   }
    return true;
   };
   int32 Last=0;
@@ -512,6 +519,33 @@ FS47RhythmWeek FS47RhythmData::Week(int32 Day) const
  const float St=StormOn(Day);
  if(St!=1.f){Got.Presence*=St;Got.Danger=FMath::Clamp(Got.Danger*St,0.f,1.f);}
  return Got;
+}
+void FS47RhythmData::InvestRange(int32 Day,int32& Min,int32& Max) const
+{
+ Min=InvestMin;Max=InvestMax;
+ for(const FS47RhythmWeek& Wk:Weeks)if(Day>=Wk.FromDay&&Wk.InvestMin>=0){Min=Wk.InvestMin;Max=Wk.InvestMax;}
+}
+float FS47RhythmData::PickWeight(FName Id,int32 Day) const
+{
+ const FS47RhythmEvent* E=Find(Id);
+ if(!E||E->PerNight>=0||Day<=0)return 1.f;
+ float W=1.f;
+ for(const TPair<int32,double>& L:E->Later)if(Day>=L.Key)W=float(L.Value);
+ return W;
+}
+int32 FS47RhythmData::PickIndex(const TArray<float>& Weights,float U)
+{
+ double Sum=0;for(const float W:Weights)Sum+=FMath::Max(0.f,W);
+ if(Sum<=0)return INDEX_NONE;
+ double At=FMath::Clamp(double(U),0.,1.)*Sum;
+ int32 Last=INDEX_NONE;
+ for(int32 I=0;I<Weights.Num();++I)
+ {
+  if(Weights[I]<=0)continue;
+  Last=I;At-=Weights[I];
+  if(At<0)return I;
+ }
+ return Last;
 }
 float FS47RhythmData::StormOn(int32 Day) const
 {
@@ -964,6 +998,83 @@ bool FS47Rhythm::SelfTest(TArray<FString>& Lines)
   Check(C.DrawHours(TEXT("car_dies"),A,B)&&A>=19&&B<=30&&A<B&&!C.DrawHours(TEXT("service_presence"),A,B),TEXT("a night event is drawn in its own hours of the night"));
   FS47RhythmData Bad2;
   Check(!Parse(FString(S47RhythmDefaultJson).Replace(TEXT("\"from_day\": 8, \"hint\""),TEXT("\"from_day\": 0, \"hint\"")),Bad2,W),TEXT("a curve out of order is turned away"));
+ }
+ {
+  // LOOP-R8B-20261117 (the week-two critic: nights 8 to 14 drew the same small things as week one). Drawn, as the Director draws
+  // them (FS47FreeformDirector::Step): the day's budgets, each event's cooldown, from_day and its weight, nights 1 to 14 over many
+  // games; the five that come back the next night are thinned from day 8, and there is at least one investigation hint a day.
+  static const TCHAR* const Noisy[]={TEXT("phone_one_ring"),TEXT("printer_line"),TEXT("rack_click"),TEXT("radio_crackle"),TEXT("fence_tap")};
+  const auto IsNoisy=[](FName Id){for(const TCHAR* K:Noisy)if(Id==FName(K))return true;return false;};
+  struct FWeekDraw{double Repeat=0,NoisyShare=0,NoisyWeekOne=0;int32 Nights=0,NoInvest=0;};
+  const auto DrawWeeks=[&D,&IsNoisy](bool bWeights)
+  {
+   FWeekDraw Out;int32 Drawn2=0,Noisy2=0,Drawn1=0,Noisy1=0;
+   for(int32 Seed=1;Seed<=400;++Seed)
+   {
+    FRandomStream Rand(Seed*7919);
+    TMap<FName,int32> LastOn;TArray<FName> Before;
+    for(int32 Day=1;Day<=14;++Day)
+    {
+     int32 IMin=0,IMax=0;
+     if(bWeights)D.InvestRange(Day,IMin,IMax);else{IMin=D.InvestMin;IMax=D.InvestMax;}
+     int32 MinorLeft=FMath::Min(Rand.RandRange(D.MinorMin,D.MinorMax),4),InvestLeft=FMath::Min(Rand.RandRange(IMin,IMax),2),SkyLeft=Rand.RandRange(D.SkyMin,D.SkyMax);
+     TArray<FName> Tonight;int32 Invest=0;
+     for(int32 Guard=0;Guard<40;++Guard)
+     {
+      TArray<const FS47RhythmEvent*> Choices;TArray<float> Weights;
+      for(const FS47RhythmEvent& E:D.Events)
+      {
+       if(E.System!=TEXT("director")||E.Budget.IsEmpty()||Day<E.FromDay)continue;
+       if(const int32* Last=LastOn.Find(E.Id))if(Day-*Last<CoolDays(E.Id.ToString(),*Last,E.CoolMin>=0?E.CoolMin:2,E.CoolMin>=0?E.CoolMax:4))continue;
+       if((E.Budget==TEXT("minor")&&MinorLeft<=0)||(E.Budget==TEXT("invest")&&InvestLeft<=0)||(E.Budget==TEXT("sky")&&SkyLeft<=0))continue;
+       Choices.Add(&E);Weights.Add(bWeights?D.PickWeight(E.Id,Day):1.f);
+      }
+      const int32 Pick=FS47RhythmData::PickIndex(Weights,Rand.FRand());
+      if(Pick==INDEX_NONE)break;
+      const FS47RhythmEvent& Got=*Choices[Pick];
+      LastOn.Add(Got.Id,Day);Tonight.Add(Got.Id);
+      if(Got.Budget==TEXT("minor"))--MinorLeft;else if(Got.Budget==TEXT("sky"))--SkyLeft;else{--InvestLeft;++Invest;}
+     }
+     int32 Again=0,NoisyHere=0;TSet<FName> Seen;
+     for(const FName& Id:Tonight){Again+=Before.Contains(Id)||Seen.Contains(Id)?1:0;Seen.Add(Id);NoisyHere+=IsNoisy(Id)?1:0;}
+     if(Day>=8&&Tonight.Num()>0){Out.Repeat+=double(Again)/Tonight.Num();++Out.Nights;Drawn2+=Tonight.Num();Noisy2+=NoisyHere;Out.NoInvest+=Invest==0?1:0;}
+     else if(Day<8){Drawn1+=Tonight.Num();Noisy1+=NoisyHere;}
+     Before=Tonight;
+    }
+   }
+   Out.Repeat=Out.Nights>0?Out.Repeat/Out.Nights:1.;Out.NoisyShare=Drawn2>0?double(Noisy2)/Drawn2:1.;Out.NoisyWeekOne=Drawn1>0?double(Noisy1)/Drawn1:1.;
+   return Out;
+  };
+  const FWeekDraw Now=DrawWeeks(true),Flat=DrawWeeks(false);
+  Check(Now.Nights>=2700&&Now.Repeat<.4,FString::Printf(TEXT("LOOP-R8B: nights 8 to 14 (400 games drawn): %.0f%% of a night's draws came the night before or earlier that night (under 40%%; %.0f%% unthinned)"),100.*Now.Repeat,100.*Flat.Repeat));
+  Check(Now.NoisyShare<.2&&Now.NoisyShare<.7*Flat.NoisyShare&&FMath::IsNearlyEqual(Now.NoisyWeekOne,Flat.NoisyWeekOne,1e-9),FString::Printf(TEXT("LOOP-R8B: the five that come back the next night are %.0f%% of week two's draws (%.0f%% unthinned), week one as it was (%.0f%%)"),100.*Now.NoisyShare,100.*Flat.NoisyShare,100.*Now.NoisyWeekOne));
+  int32 Lo1=0,Hi1=0,Lo2=0,Hi2=0,Lo3=0,Hi3=0;D.InvestRange(7,Lo1,Hi1);D.InvestRange(8,Lo2,Hi2);D.InvestRange(20,Lo3,Hi3);
+  Check(Lo1==0&&Hi1==2&&Lo2==1&&Hi2==2&&Lo3==1&&Hi3==2&&Now.NoInvest==0,FString::Printf(TEXT("LOOP-R8B: investigation hints 0 to 2 a day in week one, 1 to 2 from day 8 (a row keeps the one before), none of %d week-two nights without one"),Now.Nights));
+  bool bPickOk=FS47RhythmData::PickIndex({0.f,0.f},.5f)==INDEX_NONE&&FS47RhythmData::PickIndex({1.f,1.f},.25f)==0&&FS47RhythmData::PickIndex({1.f,1.f},.75f)==1&&FS47RhythmData::PickIndex({0.f,1.f},0.f)==1&&FS47RhythmData::PickIndex({1.f,0.f},1.f)==0;
+  bPickOk&=D.PickWeight(TEXT("phone_one_ring"),7)==1.f&&FMath::IsNearlyEqual(D.PickWeight(TEXT("phone_one_ring"),8),.35f)&&D.PickWeight(TEXT("service_presence"),9)==1.f&&D.PickWeight(TEXT("antenna_creak"),9)==1.f;
+  Check(bPickOk,TEXT("LOOP-R8B: a pick by weight, none when nothing weighs; a small thing's later row is its weight, a drawn event's is its chance"));
+  FS47RhythmData BadInv;
+  Check(!Parse(FString(S47RhythmDefaultJson).Replace(TEXT("\"invest\": [1, 2] }"),TEXT("\"invest\": [1, 3] }")),BadInv,Why),TEXT("LOOP-R8B: a curve row's invest above two is turned away"));
+ }
+ {
+  // LOOP-R8B-20261117: the desk in week two (the safest and best-paying place) meets something most nights after two. The night's
+  // danger slot (DangerSlotHour, the door, the window, the yard) or the yard's own draw (service_presence, from day 8 its later row,
+  // with the Director's growing factor, FS47FreeformDirector::RollTonight), never on a calm night and never before their hours.
+  int32 Met=0,Before=0,Nights=0;bool bLate=true;
+  for(int32 Seed=1;Seed<=400;++Seed)for(int32 Night=8;Night<=14;++Night)
+  {
+   ++Nights;
+   const bool bCalm=FS47NightRhythm::Quiet(Seed,Night);
+   const double Start=FS47NightRhythm::StartHour(Seed,Night);
+   bLate&=Start>=2.;
+   const bool bSlot=DangerSlotHour(Seed,Night,D.Week(Night).Danger,Start,bCalm)>0;
+   const float U=FS47NightRhythm::Roll(Seed,Night,0x59415244u);
+   const float Yard=R.PerNight(TEXT("service_presence"),.35f,Night)*float(FS47NightRhythm::Threat(Night));
+   const float Old=FMath::Clamp(.35f*D.Worth(ES47RhythmLevel::Danger,Night),0.f,1.f)*float(FS47NightRhythm::Threat(Night));
+   Met+=!bCalm&&(bSlot||U<Yard)?1:0;Before+=!bCalm&&(bSlot||U<Old)?1:0;
+  }
+  const double Share=double(Met)/Nights,Was=double(Before)/Nights;
+  Check(bLate&&Share>=.55&&Share>Was+.05,FString::Printf(TEXT("LOOP-R8B: a long desk shift in week two meets a threat after two on %.0f%% of nights (was %.0f%%), calm nights none"),100.*Share,100.*Was));
  }
  OK&=S47SmallHints::SelfTest(Lines);
  Check(CoolDays(TEXT("flyover"),3)>=2&&CoolDays(TEXT("flyover"),3)<=4&&CoolDays(TEXT("flyover"),3)==CoolDays(TEXT("flyover"),3),TEXT("cooldown two to four days, the same each time"));

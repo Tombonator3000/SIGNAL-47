@@ -38,7 +38,9 @@ struct FS47RhythmEvent
 // danger slot is (FS47Happenings), and how near things come (a factor on the distances they keep). The last row holds to the end.
 // DangerPerNight: that week's limit (-1: globals.danger_per_night). M7: the finale is a row of its own, from AssessDay-BeforeAssess
 // to the assessment, so that the last nights before Dr. Ward comes are the fullest.
-struct FS47RhythmWeek{int32 FromDay=1;float Hint=1,Observation=1,Presence=1,Danger=.35f;double Near=1;int32 DangerPerNight=-1;bool bFinale=false;};
+// LOOP-R8B-20261117 (the week-two critic: week two drew the same small things as week one): invest, the day's budget of investigation
+// hints from the row's day on ([min, max], 0 to 2); a row without it keeps the one before it, and with none the globals' (InvestRange).
+struct FS47RhythmWeek{int32 FromDay=1;float Hint=1,Observation=1,Presence=1,Danger=.35f;double Near=1;int32 DangerPerNight=-1;int32 InvestMin=-1,InvestMax=-1;bool bFinale=false;};
 struct FS47RhythmData
 {
  // RestDanger: a pause after a danger, not the rest of the night (Tom's critics, 8 November: was 480 s, two hours of the clock).
@@ -88,6 +90,14 @@ struct FS47RhythmData
  // week's .6, so that week one (0) shuts the door, the lit room and the yard's presence, and week four is worth more than its chance.
  static constexpr float DangerPivot=.6f;
  float Worth(ES47RhythmLevel Level,int32 Day) const;
+ // LOOP-R8B-20261117: the day's investigation budget, from the curve's rows (FS47RhythmWeek::InvestMin) or the globals'.
+ void InvestRange(int32 Day,int32& Min,int32& Max) const;
+ // LOOP-R8B-20261117: what an event without a draw of its own (the Director's small things and hints, picked from what may come) is
+ // worth in that pick on a day: its "later" row's per_night from that day, 1 before it or without one. A drawn event's later rows are
+ // its night's chance (PerNight), never this.
+ float PickWeight(FName Id,int32 Day) const;
+ // Which of these weights a draw U (0 to 1) falls on; -1 when none is above zero.
+ static int32 PickIndex(const TArray<float>& Weights,float U);
 };
 
 // Everything May looks at, read before the question. Pure data, so that the same answer can be had from a test.
