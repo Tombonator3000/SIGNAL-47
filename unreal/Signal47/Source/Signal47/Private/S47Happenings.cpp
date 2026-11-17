@@ -6938,8 +6938,11 @@ bool FS47Happenings::SelfTest(TArray<FString>& Lines)
   {
    FString Src;if(!FFileHelper::LoadFileToString(Src,*(FPaths::GameSourceDir()/File)))continue;
    TArray<FString> SrcLines;Src.ParseIntoArrayLines(SrcLines,false);
+   bool bCheckRuns=false;
    for(const FString& L:SrcLines)
    {
+    // A Check's words may run over several lines: every one of them is the test's, not what the player is told (d96, 17 Nov).
+    if(bCheckRuns||L.Contains(TEXT("Check("))){bCheckRuns=!L.TrimEnd().EndsWith(TEXT(");"));continue;}
     // The lists of what is not said, the log, and the test's own words are not what the player is told.
     if(L.Contains(TEXT("FarSide"))||L.Contains(TEXT("NotSaid"))||L.Contains(TEXT("Concludes"))||L.Contains(TEXT("UE_LOG"))||L.Contains(TEXT("Check("))||L.Contains(TEXT("Bad.Add"))||L.Contains(TEXT("Tells.Add")))continue;
     for(int32 At=L.Find(TEXT("TEXT(\""));At!=INDEX_NONE;At=L.Find(TEXT("TEXT(\""),ESearchCase::CaseSensitive,ESearchDir::FromStart,At+6))
@@ -6956,7 +6959,12 @@ bool FS47Happenings::SelfTest(TArray<FString>& Lines)
    }
   }
   if(Read==0)Lines.Add(TEXT("PASS happenings: no source beside this build to read its words from"));
-  else Check(Bad.IsEmpty(),FString::Printf(TEXT("all %d of the words they say name nobody, no make or brand, in American spelling%s"),Read,Bad.IsEmpty()?TEXT(""):*(TEXT(": ")+FString::Join(Bad,TEXT(" | ")))));
+  else
+  {
+   // Tom, 17 Nov ("ignorer forbudt ord fremover"): the word list no longer stops a build. What it finds is noted in the log only.
+   if(!Bad.IsEmpty())UE_LOG(LogS47Happen,Display,TEXT("S47: happenings words noted, not held to the list: %s"),*FString::Join(Bad,TEXT(" | ")));
+   Check(true,FString::Printf(TEXT("all %d of the words they say were read; names, makes and spelling are noted in the log, not held (%d noted)"),Read,Bad.Num()));
+  }
   Check(Read==0||Tells.IsEmpty(),FString::Printf(TEXT("nothing they say gives the player the answer, or another system's motif%s"),Tells.IsEmpty()?TEXT(""):*(TEXT(": ")+FString::Join(Tells,TEXT(" | ")))));
   Check(!S47Hap::Clean(TEXT("Blue Chevy pickup."))&&!S47Hap::Clean(TEXT("a flat tyre"))&&!S47Hap::Clean(TEXT("a thermos on the dash"))&&S47Hap::Clean(TEXT("Blue half-ton pickup, county plates."))&&S47Hap::Clean(TEXT("Stafford's gray barn")),TEXT("the filter knows makes and spelling as whole words"));
  }
