@@ -128,7 +128,9 @@ namespace
  const FVector2D Cross[]={{0,.5},{0,-.5},{.5,0},{-.5,0},{0,0}};
  const double BeamOffsets[]={-.5,.5,0};
  bool Specialized(const FString& Id){return Id==TEXT("wrong_source")||Id==TEXT("time_disagreement")||Id==TEXT("duplicate_print");}
- bool MarkCoversTicks(double In,double Out){return In>=0&&In<=9.30&&Out>=12.60&&Out-In<=6;}
+ // the tick window: a mark covers it from at most TicksIn to at least TicksOut (R8C-REEL-20261117: a repeat review hears it, TicksHeard)
+ constexpr double TicksIn=9.30,TicksOut=12.60;
+ bool MarkCoversTicks(double In,double Out){return In>=0&&In<=TicksIn&&Out>=TicksOut&&Out-In<=6;}
  // D45-20261110 (Tom: compare and retain looked the same every time): one tape's own look on the displays. The same tape keeps its
  // trace; another job, day or tape (original 0, control 1) has another one. Nothing of it is saved: it follows from the job.
  uint32 TakeSeed(const FS47FreeformSession::FJob& J,int32 Tape){return HashCombine(GetTypeHash(J.Id),GetTypeHash(Tape*7919+J.Day));}
@@ -1177,7 +1179,7 @@ void FS47FreeformSession::StepWork(double Dt)
     J->ControlReferenceClock=WorldClock;J->ControlReceiverClock=WorldClock+(J->Phenomenon==TEXT("time_disagreement")?3.2:0);J->bClockMeasured=J->Phenomenon==TEXT("time_disagreement");
     if(J->bClockMeasured)Changed(TEXT("OPS (corner PC): DAILY WORK / Select this job and press Compare and register the retained instrument measurements to compare original and control clock offsets."));
     else if(J->Phenomenon==TEXT("duplicate_print"))Changed(TEXT("PRINTER: Register check complete; duplicate feed queued. Wait for the printer to finish, then collect and compare it with the retained original at OPS (corner PC)."));
-    else if(PlainAnomaly(*J))Changed(J->bAudioReviewed?FString():FString(J->bPrinted?TEXT("REFERENCE ON TAPE. NEXT: REEL DECK (wall table), play the take and its reference, mark the extra ticks, press RETAIN."):TEXT("REFERENCE ON TAPE. RECEIVER (centre PC), RECORD tab: press RETAIN TAKE."))); // RX-ANOMALY-FLOW-20261113
+    else if(PlainAnomaly(*J))Changed(J->bAudioReviewed?FString():FString(J->bPrinted?(RepeatReview()?TEXT("REFERENCE ON TAPE. NEXT: REEL DECK (wall table). Cue to the extra ticks and play them, then MARK and RETAIN."):TEXT("REFERENCE ON TAPE. NEXT: REEL DECK (wall table), play the take and its reference, mark the extra ticks, press RETAIN.")):TEXT("REFERENCE ON TAPE. RECEIVER (centre PC), RECORD tab: press RETAIN TAKE."))); // RX-ANOMALY-FLOW-20261113
     else Changed(TEXT("REEL DECK (wall table): Review the original and control recordings; the internal control is complete."));
     // (D45-20261110: a control recorded before the chart was collected says the same; the chart waits at the printer for OPS)
     if(Director)Director->Use(TEXT("ff:control"));
@@ -1498,6 +1500,23 @@ bool FS47FreeformSession::TapeHeard(const FJob& J)
  const double Last=J.TraceTicks.IsEmpty()?Ticks[UE_ARRAY_COUNT(Ticks)-1]:J.TraceTicks.Last();
  return J.OriginalCovered>=FMath::Min(18.,Last+.3)-1e-6;
 }
+bool FS47FreeformSession::TicksHeard(const FJob& J)
+{
+ // one unbroken stretch from at or before the first tick to past the last (the same +0.3 s as TapeHeard): about 9.0 to 12.9 s
+ // (a stretch starting at the first tick itself does not sound it: StepAudio beeps a tick only once Was is before it)
+ return J.bTicksHeard||(J.HeardFrom>=0&&J.HeardTo>=0&&J.HeardFrom<TicksIn-1e-3&&J.HeardTo>=FMath::Min(18.,TicksOut+.3)-1e-6);
+}
+void FS47FreeformSession::AdvanceHeard(FJob& J,double Was,double At,bool bOriginal)
+{
+ double& Covered=bOriginal?J.OriginalCovered:J.ControlCovered;if(Was<=Covered+1e-7)Covered=FMath::Max(Covered,At);
+ if(!bOriginal)return;
+ // R8C-REEL-20261117: play that starts inside the stretch already heard continues it (a rolling MARK OUT click back into it, say);
+ // play from anywhere else starts a new one. A stretch that has covered the tick window is latched (bTicksHeard).
+ if(J.HeardTo<0||Was<J.HeardFrom-1e-6||Was>J.HeardTo+1e-6){J.HeardFrom=Was;J.HeardTo=At;}else J.HeardTo=FMath::Max(J.HeardTo,At);
+ if(TicksHeard(J))J.bTicksHeard=true;
+}
+bool FS47FreeformSession::RepeatReview()const{return HasFinding(TEXT("pulse-review"));}
+bool FS47FreeformSession::ReviewHeard(const FJob& J)const{return TapeHeard(J)||(RepeatReview()&&TicksHeard(J));}
 void FS47FreeformSession::RetainOriginal(FJob& J)
 {
  // The page is the one the chart would have carried (PrintJob), kept in the notebook as the take ends; it goes into the packet.
@@ -1530,15 +1549,18 @@ bool FS47FreeformSession::RetainTake()
  if(!J->bPrinted){Feedback=TEXT("RECEIVER: The original page could not be written. Try RETAIN TAKE again.");return false;}
  // the reference: the station's own 8 seconds with the antennas out (the internal control), so the deck has the take and what the
  // station sounds like without the sky. One already recorded at the rack is kept.
- if(!J->bControl&&StartControl())Feedback=TEXT("ORIGINAL RETAINED. The 8-second station reference (antennas out) records by itself. NEXT: REEL DECK (wall table), play both, mark the extra ticks, press RETAIN.");
- else {Feedback=J->bControl?TEXT("ORIGINAL RETAINED. Its 8-second reference is on tape. NEXT: REEL DECK (wall table), play both, mark the extra ticks, press RETAIN."):TEXT("ORIGINAL RETAINED. NEXT: REEL DECK (wall table), play the take, mark the extra ticks, press RETAIN.");Changed(Feedback);}
+ // R8C-REEL-20261117: after one full review in this save the deck asks only for the ticks
+ const TCHAR* Deck=RepeatReview()?TEXT("NEXT: REEL DECK (wall table). Cue to the extra ticks and play them, then MARK and RETAIN."):nullptr;
+ if(!J->bControl&&StartControl())Feedback=Deck?FString(TEXT("ORIGINAL RETAINED. The 8-second station reference (antennas out) records by itself. "))+Deck:FString(TEXT("ORIGINAL RETAINED. The 8-second station reference (antennas out) records by itself. NEXT: REEL DECK (wall table), play both, mark the extra ticks, press RETAIN."));
+ else {Feedback=Deck?FString(J->bControl?TEXT("ORIGINAL RETAINED. Its 8-second reference is on tape. "):TEXT("ORIGINAL RETAINED. "))+Deck:FString(J->bControl?TEXT("ORIGINAL RETAINED. Its 8-second reference is on tape. NEXT: REEL DECK (wall table), play both, mark the extra ticks, press RETAIN."):TEXT("ORIGINAL RETAINED. NEXT: REEL DECK (wall table), play the take, mark the extra ticks, press RETAIN."));Changed(Feedback);}
  return true;
 }
 bool FS47FreeformSession::ConfirmOnTape(FJob& J)
 {
  if(!PlainAnomaly(J)||J.Stage<EJobStage::Chart||J.Stage>=EJobStage::Registered)return false;
  if(RetainWaits(J)){Feedback=TEXT("REEL DECK: Retain the take first: RECEIVER (centre PC), RECORD tab, RETAIN TAKE.");return false;}
- if(!TapeHeard(J)){Feedback=FString::Printf(TEXT("REEL DECK: Not heard yet (%s of 18 s). PLAY the take from the start, past the extra ticks, then RETAIN."),*S47Script::TapeSeconds(FMath::Min(18.,J.OriginalCovered),1,true));return false;}
+ if(!ReviewHeard(J)){Feedback=RepeatReview()?FString(TEXT("REEL DECK: The extra ticks are not heard yet. Cue to the extra ticks (click the trace before 9.3 s) and play them past 12.9 s, then MARK and RETAIN.")) // R8C-REEL-20261117
+  :FString::Printf(TEXT("REEL DECK: Not heard yet (%s of 18 s). PLAY the take from the start, past the extra ticks, then RETAIN."),*S47Script::TapeSeconds(FMath::Min(18.,J.OriginalCovered),1,true));return false;}
  // RX-ANOMALY-FLOW-20261113 (Tom: MARK IN and MARK OUT must work): marks the operator set are the operator's. Both set and the ticks
  // outside them: refused, with where they are; one set: the other is filled if that covers; none: filled from before the first tick.
  if(J.MarkStart>=0&&J.MarkEnd>=0&&!MarkCoversTicks(J.MarkStart,J.MarkEnd))
@@ -1732,10 +1754,17 @@ bool FS47FreeformSession::MarkAudioAt(double At)
  if(J->bAudioReviewed&&PlainAnomaly(*J)){Feedback=TEXT("REEL DECK: This take is retained with its marks. Press RETAIN to register it.");return false;}
  At=FMath::Clamp(At,0.,18.);
  // RX-ANOMALY-FLOW-20261113: a click on the trace sets the next mark there (MARK IN, then MARK OUT, then a new MARK IN), in order,
- // and says what it set; the tape stays where it is.
+ // and says what it set; on a first review the tape stays where it is. R8C-REEL-20261117: in a repeat review it also cues the tape
+ // head there (a tape rolling rolls on from there), so a mark before the ticks is where the next PLAY starts; a cue grants no listen.
+ const bool bRolling=bAudioPlaying||CaptureStartStage!=0;
  if(J->MarkStart<0||J->MarkEnd>=0){J->MarkStart=At;J->MarkEnd=-1;Feedback=FString::Printf(TEXT("MARK IN %s s. Click again after the last extra tick for MARK OUT."),*S47Script::TapeSeconds(At));}
  else{J->MarkEnd=FMath::Max(J->MarkStart,At);J->MarkStart=FMath::Min(J->MarkStart,At);Feedback=MarkSaid(*J);}
  if(!PlainAnomaly(*J))J->bAudioReviewed=false; // GAMEPLAY-LOOP-01: the extra-tick take's marks are notes; its one listen stands
+ if(RepeatReview())
+ {
+  const FString Said=Feedback;SeekAudio(At);Feedback=Said;
+  if(bRolling&&bAudioOpen&&At<18.){if(UsesCapturedAudio()){CaptureStartStage=1;AudioStopWhy.Empty();}else bAudioPlaying=true;}
+ }
  Changed();return true;
 }
 FString FS47FreeformSession::MarkSaid(const FJob& J)
@@ -1852,7 +1881,11 @@ void FS47FreeformSession::StepAudio(double Dt)
  const double Was=AudioCursor,Duration=AudioSourceIndex==0?18.:8.;AudioCursor=FMath::Min(Duration,Was+Dt);
  const bool Listening=AudioDesk->ListeningPosition();
  const bool bHeardBefore=TapeHeard(*J);
- double& Covered=AudioSourceIndex==0?J->OriginalCovered:J->ControlCovered;if(Listening&&Was<=Covered+1e-7)Covered=FMath::Max(Covered,AudioCursor);
+ // R8C-REEL-20261117: the heard edge and the original's unbroken stretch (AdvanceHeard)
+ const bool bTicksBefore=TicksHeard(*J);
+ if(Listening)AdvanceHeard(*J,Was,AudioCursor,AudioSourceIndex==0);
+ if(AudioSourceIndex==0&&!bHeardBefore&&!bTicksBefore&&!TapeHeard(*J)&&TicksHeard(*J)&&RepeatReview()&&!J->bAudioReviewed&&PlainAnomaly(*J))
+  Feedback=J->MarkStart>=0&&J->MarkEnd>=0?TEXT("EXTRA TICKS HEARD. Press RETAIN."):TEXT("EXTRA TICKS HEARD. MARK IN before them, MARK OUT after (keys or a click on the trace), then RETAIN.");
  // RX-ANOMALY-FLOW-20261113 (Tom: RETAIN could not be pressed): hearing the take no longer confirms it by itself; the deck says the
  // listen is done and RETAIN is the operator's (ConfirmOnTape).
  if(AudioSourceIndex==0&&!bHeardBefore&&TapeHeard(*J)&&!J->bAudioReviewed&&PlainAnomaly(*J))
@@ -3236,7 +3269,11 @@ void FS47FreeformSession::OpenReceiver()
    auto Cell=[](const TCHAR* Title,TFunction<FString()> State){return S47Kit::Col({T::Note(FString(Title),20,TAttribute<FLinearColor>(S47Kit::Css(0x8cffa4)),false),
     T::Note(TAttribute<FString>::CreateLambda(State),26,TAttribute<FLinearColor>(S47Kit::Css(0xffb84a)),false)},2);};
    Rows.Add(SNew(SBox).Visibility_Lambda([AnomalyHere]{return AnomalyHere()?EVisibility::Visible:EVisibility::Collapsed;})[T::Panel(TEXT("ANOMALY / RECORD IT, THEN RETAIN IT"),S47Kit::Col({
-    T::Small(TEXT("Record the take here. RETAIN TAKE keeps its page in your notebook and records 8 s of the station's own reference, antennas out. The reel deck plays both.")),
+    // R8C-REEL-20261117 (soft hint): once retained, the line says the deck is ready, with the reference's live tenths
+    T::Note(TAttribute<FString>::CreateLambda([this,RefTenths]{const auto* X=CurrentJob();
+     if(!X||!X->bPrinted||RetainWaits(*X))return FString(TEXT("Record the take here. RETAIN TAKE keeps its page in your notebook and records 8 s of the station's own reference, antennas out. The reel deck plays both."));
+     return X->bControl?FString::Printf(TEXT("TAPE ON REEL DECK (wall table) / REFERENCE %s/8 s"),*S47Script::TapeSeconds(RefTenths(*X),1,true)):FString(TEXT("TAPE ON REEL DECK (wall table) / NO REFERENCE"));}),
+     20,TAttribute<FLinearColor>(S47Kit::Css(0x8cffa4)*.8f)),
     T::Split({{1.f,Cell(TEXT("TAKE"),TakeState)},{1.f,Cell(TEXT("REFERENCE"),RefState)}}),
     Key}))]);
   }
@@ -3419,8 +3456,8 @@ void FS47FreeformSession::OpenTapePanel()
  auto StepNow=[this]
  {
   const auto* J=CurrentJob();if(!J)return 0;if(J->Stage>=EJobStage::Registered||J->bAudioReviewed)return 4;
-  if(!TapeHeard(*J))return 1;
-  if(J->bControl&&J->ControlAt>=8&&J->ControlCovered<8)return 2;
+  if(!ReviewHeard(*J))return 1;
+  if(J->bControl&&J->ControlAt>=8&&J->ControlCovered<8&&!RepeatReview())return 2; // R8C-REEL-20261117: the reference stays optional; a repeat review is not held on it
   return 3;
  };
  auto StepCell=[StepNow,LampOff,LampOn,LampDone,Cream](int32 N,TFunction<FString()> Says)
@@ -3431,7 +3468,7 @@ void FS47FreeformSession::OpenTapePanel()
    +SHorizontalBox::Slot().FillWidth(1).VAlign(VAlign_Center)[T::Note(TAttribute<FString>::CreateLambda(Says),16,TAttribute<FLinearColor>::CreateLambda([Tone,LampOff,Cream]{const FLinearColor C=Tone();return C==LampOff?Cream*FLinearColor(1,1,1,.6f):C;}),false)]);
  };
  const S47Kit::FW Lamps=T::Columns({
-  {1.25f,StepCell(1,[this]{const auto* J=CurrentJob();return FString::Printf(TEXT("1 PLAY THE TAKE %02.0f/18"),J?FMath::Min(18.,J->OriginalCovered):0.);})},
+  {1.25f,StepCell(1,[this]{const auto* J=CurrentJob();if(J&&RepeatReview()&&!TapeHeard(*J))return FString(TicksHeard(*J)?TEXT("1 TICKS HEARD"):TEXT("1 CUE, PLAY THE TICKS"));return FString::Printf(TEXT("1 PLAY THE TAKE %02.0f/18"),J?FMath::Min(18.,J->OriginalCovered):0.);})}, // R8C-REEL-20261117
   {1.25f,StepCell(2,[this]{const auto* J=CurrentJob();if(!J||!J->bControl)return FString(TEXT("2 NO REFERENCE TAPE"));return J->ControlAt<8?FString::Printf(TEXT("2 REFERENCE RECORDING %.0f/8"),J->ControlAt):FString::Printf(TEXT("2 PLAY THE REFERENCE %01.0f/8"),FMath::Min(8.,J->ControlCovered));})},
   {1.3f,StepCell(3,[this]{const auto* J=CurrentJob();return FString(J&&J->Stage>=EJobStage::Registered?TEXT("3 RETAINED AND REGISTERED"):J&&J->bAudioReviewed?TEXT("3 PRESS RETAIN TO REGISTER"):TEXT("3 MARK THE TICKS, RETAIN"));})}});
  const S47Kit::FW Why=T::Note(TAttribute<FString>::CreateLambda([this]
@@ -6404,7 +6441,7 @@ bool FS47FreeformSession::SelfTest(TArray<FString>& Lines)
     Mk.AudioCursor=14.;Keys&=Mk.AudioAction(TEXT("mark_start"))&&MJ.MarkEnd<0&&FMath::IsNearlyEqual(MJ.MarkStart,14.); // MARK IN after MARK OUT starts the mark again
     MJ.MarkStart=MJ.MarkEnd=-1.;
     Clicks&=Mk.MarkAudioAt(13.)&&MJ.MarkEnd<0&&Mk.MarkAudioAt(9.)&&FMath::IsNearlyEqual(MJ.MarkStart,9.)&&FMath::IsNearlyEqual(MJ.MarkEnd,13.)&&MarkCoversTicks(MJ.MarkStart,MJ.MarkEnd)
-     &&Mk.FeedbackText().Contains(TEXT("covers the extra ticks"))&&FMath::IsNearlyEqual(Mk.AudioCursor,14.); // two clicks, right to left; the tape stays put
+     &&Mk.FeedbackText().Contains(TEXT("covers the extra ticks"))&&FMath::IsNearlyEqual(Mk.AudioCursor,14.); // two clicks, right to left; on a first review the tape stays put (R8C-REEL-20261117)
     Ref&=Mk.AudioAction(TEXT("control"))&&Mk.AudioSourceIndex==1&&Mk.AudioAction(TEXT("play"))&&!Mk.MarkAudioAt(10.)&&Mk.FeedbackText().Contains(TEXT("reference is loaded"))&&FMath::IsNearlyEqual(MJ.MarkStart,9.);
     Mk.bAudioPlaying=false;MJ.ControlAt=4;Ref&=!Mk.AudioAction(TEXT("control"))&&Mk.FeedbackText().Contains(TEXT("still recording"));MJ.ControlAt=8;
     Ref&=Mk.AudioAction(TEXT("original"))&&Mk.AudioSourceIndex==0;
@@ -6414,10 +6451,51 @@ bool FS47FreeformSession::SelfTest(TArray<FString>& Lines)
      &&MJ.Stage==EJobStage::Registered&&!Mk.MarkAudioAt(5.)&&Mk.FeedbackText().Contains(TEXT("sealed"))&&Mk.JobNextAction(MJ).Contains(TEXT("PRINTER")); // REEL-DIRECT-20261114: registered at the deck
    }
    Check(Keys,TEXT("RX-ANOMALY-FLOW-20261113: reel deck marks by MARK IN / MARK OUT at the tape head, in order, each saying what it set or why not"));
-   Check(Clicks,TEXT("RX-ANOMALY-FLOW-20261113: reel deck marks by two clicks on the trace, in either order, without moving the tape"));
+   Check(Clicks,TEXT("RX-ANOMALY-FLOW-20261113: reel deck marks by two clicks on the trace, in either order, without moving the tape on a first review"));
    Check(Ref,TEXT("RX-ANOMALY-FLOW-20261113: the take's 8-second reference plays on its own key; it cannot be marked, and a reference still recording says so"));
    Check(Retain,TEXT("RX-ANOMALY-FLOW-20261113: RETAIN TAKE refuses with its reason; hearing confirms nothing; RETAIN refuses marks that miss the ticks and keeps marks that cover them"));
    Mk.Stop();
+  }
+  {
+   // R8C-REEL-20261117 (critics: the fifth full replay is a chore), played through AdvanceHeard in 0.1 s steps as StepAudio does: the
+   // first review in a save needs the take heard from the start, and a click there marks without moving the head; once one is reviewed
+   // (pulse-review), a later take is heard when one unbroken stretch from before the first tick runs past 12.9 s, a click cues the head
+   // (a rolling tape rolls on) and grants no listen, a rolling MARK OUT click back into the stretch keeps it, and so does REFERENCE ->
+   // ORIGINAL after it; the own marks still count.
+   FS47FreeformSession Rv(nullptr);Rv.Begin(nullptr);Rv.Tutorial=0;
+   const int32 RvI=Rv.Work.IndexOfByPredicate([](const FJob& X){return X.Source==1&&X.CaseTest<0;});
+   const int32 RvK=RvI==INDEX_NONE?INDEX_NONE:Rv.Work.IndexOfByPredicate([&Rv,RvI](const FJob& X){return X.CaseTest<0&&&X!=&Rv.Work[RvI];});
+   bool First=RvK!=INDEX_NONE,Later=First,Cue=First;
+   auto PlayTo=[&Rv](FJob& PJ,double To){while(Rv.AudioCursor<To-1e-9){const double PWas=Rv.AudioCursor;Rv.AudioCursor=FMath::Min(To,PWas+.1);AdvanceHeard(PJ,PWas,Rv.AudioCursor,Rv.AudioSourceIndex==0);}};
+   auto Odd=[](FJob& OJ){OJ.bAnomaly=true;OJ.Phenomenon=TEXT("extra_pulse");OJ.TraceTicks.Reset();for(double At:Ticks)OJ.TraceTicks.Add(At);OJ.Stage=EJobStage::Recorded;OJ.Elapsed=18;OJ.ChartFeed=PrinterSeconds;OJ.bPrinted=true;};
+   if(First)
+   {
+    Rv.Selected=RvI;Odd(Rv.Work[RvI]);Rv.bAudioOpen=true;
+    {
+     FJob& RJ=Rv.Work[RvI];Rv.AudioCursor=0;PlayTo(RJ,5.);Rv.bAudioPlaying=true;
+     First&=!Rv.RepeatReview()&&Rv.MarkAudioAt(9.)&&FMath::IsNearlyEqual(Rv.AudioCursor,5.)&&Rv.bAudioPlaying&&FMath::IsNearlyEqual(RJ.MarkStart,9.); // no cue past the heard edge
+     Rv.bAudioPlaying=false;Rv.SeekAudio(9.);PlayTo(RJ,13.5);Rv.SeekAudio(5.); // the ticks alone, skipping 5 to 9 s
+     First&=Rv.MarkAudioAt(13.2)&&FMath::IsNearlyEqual(Rv.AudioCursor,5.)&&TicksHeard(RJ)&&!Rv.ReviewHeard(RJ)&&FMath::IsNearlyEqual(RJ.OriginalCovered,5.)
+      &&!Rv.AudioAction(TEXT("confirm"))&&!RJ.bAudioReviewed&&Rv.FeedbackText().Contains(TEXT("from the start"));
+     PlayTo(RJ,13.);First&=RJ.OriginalCovered>=12.9&&TapeHeard(RJ)&&Rv.AudioAction(TEXT("confirm"))&&RJ.bAudioReviewed&&Rv.HasFinding(TEXT("pulse-review"));
+    }
+    Rv.Selected=RvK;Odd(Rv.Work[RvK]);Rv.AudioSourceIndex=0;Rv.AudioCursor=0;Rv.bAudioPlaying=false;Rv.CaptureStartStage=0;
+    FJob& KJ=Rv.Work[RvK];
+    Rv.SeekAudio(9.3);PlayTo(KJ,13.5); // from the first tick itself: it never sounds
+    Later&=Rv.RepeatReview()&&!TicksHeard(KJ)&&!Rv.ReviewHeard(KJ)&&!Rv.AudioAction(TEXT("confirm"))&&!KJ.bAudioReviewed&&Rv.FeedbackText().Contains(TEXT("Cue to the extra ticks"));
+    Rv.bAudioPlaying=true;
+    Cue&=Rv.MarkAudioAt(9.)&&FMath::IsNearlyEqual(Rv.AudioCursor,9.)&&(Rv.bAudioPlaying||Rv.CaptureStartStage!=0)&&FMath::IsNearlyEqual(KJ.MarkStart,9.)&&!TicksHeard(KJ);
+    PlayTo(KJ,13.5);Later&=TicksHeard(KJ)&&!TapeHeard(KJ)&&KJ.OriginalCovered<9.;
+    Cue&=Rv.MarkAudioAt(13.)&&FMath::IsNearlyEqual(Rv.AudioCursor,13.)&&(Rv.bAudioPlaying||Rv.CaptureStartStage!=0)&&FMath::IsNearlyEqual(KJ.MarkEnd,13.);
+    PlayTo(KJ,13.6);Later&=TicksHeard(KJ)&&FMath::IsNearlyEqual(KJ.HeardFrom,9.); // the rolling MARK OUT click kept the stretch
+    Rv.bAudioPlaying=false;Rv.CaptureStartStage=0;KJ.bControl=true;KJ.ControlAt=8;
+    Later&=Rv.AudioAction(TEXT("control"))&&Rv.AudioAction(TEXT("original"))&&Rv.AudioSourceIndex==0;PlayTo(KJ,1.);
+    Later&=TicksHeard(KJ)&&Rv.ReviewHeard(KJ)&&Rv.AudioAction(TEXT("confirm"))&&KJ.bAudioReviewed&&KJ.bOwnMarks&&KJ.Stage==EJobStage::Registered; // latched past a new stretch
+   }
+   Check(First,TEXT("R8C-REEL-20261117: the first review in a save still needs the take heard from the start past the ticks; a click there does not move the head"));
+   Check(Later,TEXT("R8C-REEL-20261117: a later review accepts one unbroken stretch from before the first tick past 12.9 s, kept through a rolling click and REFERENCE -> ORIGINAL"));
+   Check(Cue,TEXT("R8C-REEL-20261117: in a later review a click on the trace marks and cues the tape head there; a rolling tape rolls on; a cue grants no listen"));
+   Rv.Stop();
   }
   { // RX-TABS-DUE-20261113: the receiver tab that holds the next step (state to due tab), and the OPS line after the take
    using E=EJobStage;
