@@ -378,7 +378,7 @@ namespace
    }
    switch(Stage)
    {
-    case 5:if(!Check(F.bMailboxStart&&F.bStationLocked,TEXT("a new game starts at the box at the road with the station locked")))return false;Snap(TEXT("02-postkasse"));if(!Use(TEXT("ff:mailbox")))return false;Go(6);break;
+    case 5:if(!Check(F.bMailboxStart&&F.bStationLocked,TEXT("a new game starts at the box at the road with the station locked")))return false;Snap(TEXT("02-postkasse"));if(!Use(TEXT("ff:mail:box")))return false;Go(6);break;
     case 6:if(!Check(!F.bStationLocked,TEXT("the keys came out of the mailbox with Ward's letter")))return false;Snap(TEXT("02b-postkasse-noekler"));Go(7);break;
     case 7:if(Age-At<1.2)return true;if(!Place(TEXT("opsTerminal"),FVector(1,0,0)))return false;Go(10);break;
     case 10:if(!Use(TEXT("opsTerminal")))return false;Go(101);break;
