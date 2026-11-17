@@ -1,4 +1,5 @@
 #include "S47Happenings.h"
+#include "S47HeldView.h"
 #include "S47Album.h"
 #include "S47AnimalWarn.h"
 #include "S47Ambience.h"
@@ -10,6 +11,8 @@
 #include "S47Drive.h"
 #include "S47EyeGlint.h"
 #include "S47EventPlaces.h"
+#include "S47Mission.h"
+#include "S47MissionAlderete.h"
 #include "S47EventScript.h"
 #include "S47Visitors.h"
 #include "S47FarmLights.h"
@@ -17,6 +20,7 @@
 #include "S47FieldCamera.h"
 #include "S47FieldRadio.h"
 #include "S47Fx.h"
+#include "S47FxPass.h"
 #include "S47Flashlight.h"
 #include "S47Freeform.h"
 #include "S47FreeformDirector.h"
@@ -29,15 +33,19 @@
 #include "S47Kit.h"
 #include "S47Legs.h"
 #include "S47Main.h"
+#include "S47MessageQueue.h"
 #include "S47Night.h"
 #include "S47NightRhythm.h"
 #include "S47Omen.h"
 #include "S47OpenLand.h"
 #include "S47Places.h"
+#include "SS47FieldMap.h"
 #include "S47LandPlaceFixes.h"
 #include "S47Radio.h"
 #include "S47Rhythm.h"
+#include "S47SmallHints.h"
 #include "S47WeekCase.h"
+#include "S47WeekCasePost.h"
 #include "S47RoadGlimpse.h"
 #include "S47RoadTerrain.h"
 #include "S47Seen.h"
@@ -48,11 +56,15 @@
 #include "S47Town.h"
 #include "S47TownLayer.h"
 #include "S47TripoNew.h"
+#include "S47Tripo1115.h"
 #include "S47Truck.h"
+#include "S47SaroSave.h"
 #include "S47UI.h"
 #include "S47Thoughts.h"
+#include "S47Animals.h"
 #include "S47Walker.h"
 #include "S47Sneak.h"
+#include "S47StrikeField.h"
 #include "S47Web.h"
 #include "S47World.h"
 #include "S47Story.h"
@@ -77,6 +89,8 @@
 #include "Misc/Paths.h"
 #include "NiagaraComponent.h"
 #include "S47StoryDirector.h"
+#include "S47PlasterCast.h"
+#include "S47Unlocks.h"
 
 DEFINE_LOG_CATEGORY_STATIC(LogS47Happen,Log,All);
 
@@ -126,6 +140,9 @@ namespace S47Hap
  constexpr uint32 NeedDrive=1,NeedFoot=2,NeedIndoors=4,NeedSaro=8,NeedTown=16,NeedMotel=32,NeedSmall=64;
  // Near: it happens at the player, seen or heard where they stand (the reserve between 23 and 01 takes only these).
  constexpr uint32 NeedNear=128;
+ // ANYWHERE-20261108: Dale can be heard on the walkie in hand (not at the wheel, where the CB is): a call from out there reaches the
+ // player on foot through him (CallNow).
+ constexpr uint32 NeedWalkie=256;
  // Near enough to the player to count as near them, metres (the tally, and the reserve's "something near").
  constexpr double NearByM=400;
  // LEAD-FELT-20261110: a pointed lead (a slip printed toward it) is there to be reached. A landing's own 36 s, and how long one a slip
@@ -182,6 +199,23 @@ namespace S47Hap
  // Seconds it stands there once seen through the glass, before it is gone (a long look, never the two minutes it waits unseen).
  constexpr double PaneWatchS=20;
  constexpr uint32 Bit(ES47PlaceTrait T){return uint32(T);}
+ // ANYWHERE-20261108: what a landing asks of the shared place list: open ground or a dry wash, never in town, at SARO, indoors, on
+ // the array or where people live; nearer as the weeks go (NearK). One need for the dusk lead (DrawLead) and the landing itself.
+ FS47PlaceNeed LandingNeed(double NearK,bool bForced=false)
+ {
+  FS47PlaceNeed N;N.Kind=TEXT("landing");
+  N.Any=ES47PlaceTrait(Bit(ES47PlaceTrait::Open)|Bit(ES47PlaceTrait::Wash));
+  N.Not=ES47PlaceTrait(Bit(ES47PlaceTrait::Town)|Bit(ES47PlaceTrait::Saro)|Bit(ES47PlaceTrait::Indoors)|Bit(ES47PlaceTrait::Array)|Bit(ES47PlaceTrait::People));
+  N.MinM=bForced?250.:FMath::Max(180.,350.*NearK);N.MaxM=FMath::Max(900.,2800.*NearK);N.FarShare=.3f*float(NearK);
+  return N;
+ }
+ // ANYWHERE-20261108: how a call from out on the land reaches the player tonight. Cb: a stranger's own words on the CB under the dash
+ // (only sitting in the truck, CB-TRUCK-20261109); Walkie: Dale passing the gist on over the walkie in hand (CB-WALKIE-20261108);
+ // None: it is not heard tonight (what nobody heard of is talked of the next evening, StepSites).
+ enum class ECallBy:uint8{None,Cb,Walkie};
+ constexpr ECallBy CallBy(bool bCbAtHand,bool bWalkieOwned){return bCbAtHand?ECallBy::Cb:bWalkieOwned?ECallBy::Walkie:ECallBy::None;}
+ // One generation of calls a session (FS47Happenings::HeardHook): a call heard after a Continue or a new game is let go.
+ uint32 NextCallGen(){static uint32 Gen=0;return ++Gen;}
  // What the stores and the land call them in the log: never a name, never Story's far side.
  const TCHAR* const FarSide[]={TEXT("forty-seven"),TEXT("forty seven"),TEXT("47"),TEXT("tomas"),TEXT("tomás"),TEXT("silhouette"),TEXT("cable"),TEXT("kinski"),TEXT("alien"),TEXT("ufo"),TEXT("saucer"),TEXT("abduct"),TEXT("8.15"),TEXT("the event"),TEXT("elvis"),TEXT("bigfoot"),TEXT("sasquatch"),TEXT("heisenberg"),TEXT("cadillac"),TEXT("thermos"),TEXT("cut clean"),TEXT("cleanly cut"),TEXT("this records")};
 // As whole words: a name of Story's (Magdalena is a town), makes and brands nobody here names, and British spelling in an American 1986.
@@ -339,12 +373,36 @@ bool Concluding(const FString& Text){const FString L=Text.ToLower();for(const TC
  {
   return {{Cyl,FVector(0,.01,0),FVector(7,.02,7),0,0,0,0x4f4535,0,false},{CowBody,FVector(0,.42,0),FVector(1),0,0,1.5,0,0,true},{CowHead,FVector(0,.42,0)+FVector(0,-.3,-.74),FVector(1),0,0,1.5,0,0,true}};
  }
+ // PLAYTEST-D74-20261115 (Tom, d74: «en liten klynge med prikker flygende forbi beina mine»): twelve brown balls in a grid, gliding
+ // flat over the ground at 11 m/s past the player's shins, read as dots flying. No hare or rabbit model is in the game (S47Animals has
+ // the coyote, the dog and the quail; Content and ~/Assets/signal47-free none), so three jackrabbits drawn as such: a long body and a
+ // haunch, a head, the long ears laid back, the pale scut, apart and staggered, each bounding on its own beat (HareHop) a body length
+ // up, landing with a soft thump. Forward is +z (PoseProp's yaw).
+ constexpr int32 HarePieces=7,Hares=3;
+ constexpr double HareRate=3.1,HareLift=.34,HareSpeed=9.;
  TArray<FPiece> RabbitParts()
  {
   TArray<FPiece> Out;
-  for(int32 I=0;I<12;++I){const double X=(I%4)*1.6-2.4+(I%3)*.4,Z=(I/4)*2.1-2.;Out.Add({Ball,FVector(X,.16,Z),FVector(.2,.22,.42),0,-.2,0,0x5d5040,0,false});Out.Add({Ball,FVector(X,.3,Z-.22),FVector(.12,.14,.14),0,0,0,0x5d5040,0,false});}
+  const uint32 Coat=0x6e604c,Pale=0xcfc6b4,Ear=0x5a4c3c;
+  const FVector Where[Hares]={FVector(0,0,0),FVector(-1.4,0,-2.7),FVector(1.2,0,-4.6)};
+  for(int32 H=0;H<Hares;++H)
+  {
+   const FVector O=Where[H];
+   Out.Add({Ball,O+FVector(0,.2,.02),FVector(.19,.2,.44),0,-.12,0,Coat,0,false});      // body
+   Out.Add({Ball,O+FVector(0,.18,-.13),FVector(.23,.22,.25),0,0,0,Coat,0,false});      // haunch
+   Out.Add({Ball,O+FVector(0,.29,.25),FVector(.11,.12,.16),0,.15,0,Coat,0,false});     // head
+   Out.Add({Cube,O+FVector(-.03,.38,.18),FVector(.025,.05,.2),0,.55,0,Ear,0,false});   // ears, laid back as it runs
+   Out.Add({Cube,O+FVector(.03,.38,.18),FVector(.025,.05,.2),0,.55,0,Ear,0,false});
+   Out.Add({Ball,O+FVector(0,.25,-.27),FVector(.08),0,0,0,Pale,0,false});              // the scut
+   Out.Add({Ball,O+FVector(0,.1,.17),FVector(.06,.12,.06),0,0,0,Ear,0,false});         // the forelegs tucked
+  }
   return Out;
  }
+ // Pure: hare H's height off the ground (m) and its body's tilt at Age, and whether it came down between Prev and Age.
+ double HarePhase(double Age,int32 H){return FMath::Max(0.,Age)*HareRate+H*.37;}
+ double HareHop(double Age,int32 H){const double F=FMath::Frac(HarePhase(Age,H));return HareLift*FMath::Sin(UE_DOUBLE_PI*F);}
+ double HareTilt(double Age,int32 H){const double F=FMath::Frac(HarePhase(Age,H));return .3*FMath::Cos(UE_DOUBLE_PI*F);}
+ bool HareLanded(double Prev,double Age,int32 H){return Age>Prev&&Prev>=0&&FMath::FloorToDouble(HarePhase(Prev,H))!=FMath::FloorToDouble(HarePhase(Age,H));}
  // Dust turning in a column, wider going up. D37-LAST-20261109 (Tom, d37 23:16, "jalla lys"): nine flat beige discs stacked one over
  // another read at night as a tower of lit stripes over the horizon. No meshes now: the dust is the engine's own volumetric air (local
  // fog volumes, DevilAir), soft-edged spheres that overlap into one funnel, lit only by what lights the land (moon, sky, a lamp) and
@@ -357,6 +415,8 @@ bool Concluding(const FString& Text){const FString L=Text.ToLower();for(const TC
   return {FVector(FMath::Sin(Turn*.35+I*1.1)*(.25+.18*I),Y,FMath::Cos(Turn*.31+I*1.1)*(.25+.18*I)),R,2.2+.35*I};
  }
  TArray<FPiece> DevilParts(){return {};}
+ // NIAGARA-PASS-20261116: the props that are a figure's body (the shade's stand-in and the glimpse bodies), the ones a rift is for.
+ bool IsFigureBody(const FString& Kind){return Kind==TEXT("shade")||Kind.StartsWith(TEXT("glimpse_"));}
  // D45-20261110 (Tom, d45: "scorched rings must look real: a little smoke, a little crackle, embers on the ground"). What a landing
  // leaves burning at its ring's edge, where the brush stood (RingParts' dry clumps): coals in three nests and a few strays on the burnt
  // band, thin smoke going up from the nests a while, a quiet crackle close to. All of it from the hour it came down (the site's Until
@@ -424,8 +484,7 @@ bool Concluding(const FString& Text){const FString L=Text.ToLower();for(const TC
  // Counts a second at a dose: under one at background, a few as the dial comes up, about two hundred pegged, more in the middle.
  double GeigerCps(float Dose)
  {
-  const double D=FMath::Max(0.,double(Dose));
-  return FMath::Min(450.,.35+20.*D+260.*D*D);
+  return S47Geiger::Cps(Dose); // GEIGER-USE-20261114: one curve for the sound, the dial and the notebook's counts
  }
  // How many counts fall in a step that expects Lambda of them (U: a uniform draw in [0,1)). Each count of a Poisson process, whatever
  // the rate is, is as likely at any moment as at any other: so many in the step, each at a uniform time within it.
@@ -510,6 +569,21 @@ bool Concluding(const FString& Text){const FString L=Text.ToLower();for(const TC
   {TEXT("mirror"),TEXT("The mirror, a moment early")},{TEXT("note"),TEXT("A note in your own hand")},{TEXT("stare"),TEXT("Cattle stand and look at SARO")},
   {TEXT("roadkill"),TEXT("A dead animal on the road, then not")},{TEXT("lamps_out"),TEXT("Caliche's lamps go out one by one")},{TEXT("dark_car"),TEXT("A car without lights behind you")},
   {TEXT("birds"),TEXT("All the birds go up at once")},
+ };
+ // UNEASE-WARN-20261117: which unease may go ahead of which real event (UneaseDefs' index, -1 none), tried in this order where the
+ // player is, so that one of them can be had there (FloorUneaseWhere). Not the animals' own seven seconds (S47AnimalWarn) nor the big
+ // night's chain: this comes ten to twenty-five minutes ahead, and only now and then.
+ struct FUneaseWarnRow{const TCHAR* Event;int32 Pieces[2];};
+ const FUneaseWarnRow UneaseWarnRows[]={
+  {TEXT("figure_near"),{4,3}},     // something on foot comes near: a dog far off cut off mid-bark; the steps that stop when you stop
+  {TEXT("car_light"),{0,6}},       // the light over the truck: its own alarm where it stands; in the cab, the radio finds an old song
+  {TEXT("hitchhiker"),{6,-1}},     // the woman by the road: the cab's radio finds an old song, and goes back
+  {TEXT("cb_echo"),{6,-1}},        // the voice that says back what you did on the CB: the set wanders to a song first
+  {TEXT("cb_stranded"),{7,6}},     // the stuck driver on the CB or Dale's walkie: SARO's phone with only breathing; in the cab, the radio
+  {TEXT("eyes_window"),{1,13}},    // the eyes at SARO's window: three knocks and nobody there; a shadow under the door
+  {TEXT("dish_lights"),{9,5}},     // the lights over the dishes: SARO's hum stops and the quiet is louder; a tap running in the building
+  {TEXT("landing"),{24,9}},        // a landing: all the birds go up at once out there; under a roof, the hum stops
+  {TEXT("horizon_figure"),{8,-1}}, // the figure on the rise: something like a laugh far out, where no farm is
  };
  // NIGHT31-PLACES-20261114: eight stones laid on the ground in a ring round the cairn, evenly, each a little different; and fourteen small
  // birds dead round the trough, on their backs, a wing out on some. Both from the thing's own middle, flat on the ground.
@@ -616,6 +690,9 @@ struct FS47Happenings::FProp
  struct FCoal{TWeakObjectPtr<UMaterialInstanceDynamic> Mat;FLinearColor Col=FLinearColor::Black;float Glow=0;double Phase=0;};
  TArray<FCoal> Coals;
  TArray<TWeakObjectPtr<UNiagaraComponent>> Smoke;
+ // NIAGARA-PASS-20261116: the dust devil's turning dust (NS_S47_DustDevil, over its volumetric air), and for a figure's body the cold
+ // rift it comes and goes by (NS_S47_Rift, fired by ShowProp). Empty without the assets: then the props are as they were.
+ TWeakObjectPtr<UNiagaraComponent> Devil,Rift;
  FQuat Tilt=FQuat::Identity;
  FVector Foot=FVector::ZeroVector;double Yaw=0;bool bShown=false,bPosed=false;
 };
@@ -871,6 +948,17 @@ FString FS47Happenings::Synth(const TCHAR* Name)
  const FString Key=FString(TEXT("hap:"))+Name;
  US47Audio* A=M&&IsValid(M->Audio)?M->Audio.Get():nullptr;
  if(!A||!A->Ctx.IsValid()||A->Buf.Contains(Key))return Key;
+ // FREE-SFX-20261117: a recording where this build has one (Content/Audio/Raw/night, CC0, Docs/Research/Assets/FREE_SFX_20261117.md), none
+ // louder than the made sound: the truck's alarm (caralarm0, Freesound 513942), the Geiger counter's four counts and its pegged roar (gmclick0-3,
+ // geigerroar0: a Lionel 6B civil defence counter, Freesound 417424). Otherwise, and in the tests (S47Hap::Make), the sound is made.
+ {
+  const FString Nm(Name);
+  TSharedPtr<FS47AudioBuffer> Rec;
+  if(Nm==TEXT("alarm"))Rec=FS47Ambience::NightClip(TEXT("caralarm"));
+  else if(Nm==TEXT("gmroar"))Rec=FS47Ambience::NightClip(TEXT("geigerroar"));
+  else if(Nm.StartsWith(TEXT("gmclick")))Rec=FS47Ambience::NightClipAt(TEXT("gmclick"),FCString::Atoi(*Nm.RightChop(7)));
+  if(Rec.IsValid()){A->Buf.Add(Key,Rec);UE_LOG(LogS47Happen,Display,TEXT("S47: happening sound %s recorded, %.2f s"),*Key,Rec->Duration());return Key;}
+ }
  const float Hz=A->Ctx->SampleRate;
  const TArray<float> S=S47Hap::Make(Name,Hz);
  if(S.IsEmpty())return Key;
@@ -1029,15 +1117,17 @@ void FS47Happenings::Begin(const S47J::FObj& Saved)
  LeadNow=FLead();WordNight=0;WordTry=0; // CHAIN-5B-20261109
  PlaceWordNight.Reset(); // NIGHT31-PLACES review
  FloorNight=NoticedNight=FloorNoneNight=0;FloorTryClock=0;bFloorTry=false;FloorWarned.Empty(); // M1-FLOOR-20261112
- HoodNight=0;Uneasy=FUneasy();UneaseOnce.Reset();UneaseDone.Reset();UneasePool.Reset();UneaseAt.Reset();UneaseNight=UneaseWant=DangerSeen=0;DangerClock=-1e9;UneaseTry=0;UneaseClock=-1e9;OutsideSince=TruckAwaySince=-1;bWasDriving=bWasIndoors=bChairUp=false;
+ HoodNight=0;Uneasy=FUneasy();UneaseOnce.Reset();UneaseDone.Reset();UneasePool.Reset();UneaseAt.Reset();UneaseNight=UneaseWant=DangerSeen=0;DangerClock=-1e9;UneaseTry=0;UneaseClock=-1e9;UneaseWarn=FUneaseWarn();UneaseWarnTry=0;bWarnTry=false;UneaseWarnedNight=0;OutsideSince=TruckAwaySince=-1;bWasDriving=bWasIndoors=bChairUp=false;
  Serial=0;HumorNight=-100;EchoFrom=0;LateNight=0;PlanNight=0;AheadNight=0;AheadSeconds=0;bLate=false;bEchoArmed=false;HumorKind.Empty();LastArea.Empty();
  MetTotal=0;HumorSeen.Reset();GhostNight=0;UneaseLast.Reset();Cues.Reset();LateAt=24.5;bLateHush=false;ReturnedAt=-1e9;ReturnedAway=0;
- Glimpse=S47RoadGlimpse::FPlan();Paced=0;NearK=1;DangerAt=-1;Tally=FTally();NoticedSerials.Reset();RefusedSaid.Reset();LateDrawSaid.Reset();LoopsOn.Reset();SoundNext=0;HeldTips.Reset();FigureSeen.Reset();FigureSeenFor=0;SwapTry=0;RumorTry=0;
- DimLeft=0;bDimmed=false;Dose=0;Needle=0;GmMeter=0;GeigerUpFor=0;GeigerNoteIn=0;bGeigerUp=false;bGeigerHeld=false;bDevGeiger=false;bGeigerAway=false;bGmRoar=false;
+ Glimpse=S47RoadGlimpse::FPlan();Paced=0;NearK=1;DangerAt=-1;Tally=FTally();NoticedSerials.Reset();RefusedSaid.Reset();LateDrawSaid.Reset();LoopsOn.Reset();SoundNext=0;HeldTips.Reset();CallsDue.Reset();CallGen=S47Hap::NextCallGen();FigureSeen.Reset();FigureSeenFor=0;SwapTry=0;RumorTry=0;
+ DimLeft=0;bDimmed=false;Dose=0;Needle=0;GmMeter=0;GeigerUpFor=0;GeigerNoteIn=0;bGeigerUp=false;bGeigerHeld=false;bDevGeiger=false;bGeigerAway=false;bGmRoar=false;GeigerLevel=GeigerSaid=0;
+ Survey.Reset();TakenSeen=-1;bSleeveSaid=false; // GEIGER-USE-20261114
  ResetBig();
  FirstDay=FFirstDayNow();FirstDay.bLoaded=Saved.IsValid(); // D46-20261110 (D46-3)
  if(Saved.IsValid())
  {
+  Survey.Load(S47J::Obj(Saved,TEXT("geiger"))); // GEIGER-USE-20261114 (optional)
   LoadBig(S47J::Obj(Saved,TEXT("big")));
   const S47J::FObj Last=S47J::Obj(Saved,TEXT("last"));
   for(const FString& Id:Ids()){const int32 D=S47J::Int(Last,*Id,0);if(D>=1&&D<100000)LastDays.Add(Id,D);}
@@ -1050,6 +1140,7 @@ void FS47Happenings::Begin(const S47J::FObj& Saved)
   UneaseNight=FMath::Max(0,S47J::Int(Saved,TEXT("uneaseNight")));
   // UNEASE-20261114: when the last piece came, for the gap between two; an older save has none (the gap holds from now on).
   {const double Uc=S47J::Num(Saved,TEXT("uneaseClock"),-1e9);UneaseClock=FMath::IsFinite(Uc)&&Uc>=0&&Uc<1e8?Uc:-1e9;}
+  UneaseWarnedNight=FMath::Clamp(S47J::Int(Saved,TEXT("uneaseWarned")),0,100000); // UNEASE-WARN-20261117
   LateNight=FMath::Max(0,S47J::Int(Saved,TEXT("lateNight")));bLate=S47J::Bool(Saved,TEXT("late"));
   MetTotal=FMath::Clamp(S47J::Int(Saved,TEXT("met")),0,10000);GhostNight=FMath::Max(0,S47J::Int(Saved,TEXT("ghostNight")));
   for(const FString& H:S47J::Strs(Saved,TEXT("humorSeen")))if((H==TEXT("car")||H==TEXT("singer")||H==TEXT("crossing")||H==TEXT("pump"))&&!HumorSeen.Contains(H))HumorSeen.Add(H);
@@ -1133,6 +1224,7 @@ S47J::FObj FS47Happenings::Save() const
  if(!UneaseOnce.IsEmpty())S47J::Set(O,TEXT("uneaseOnce"),UneaseOnce);
  if(!UneaseDone.IsEmpty()){TArray<double> Done;for(const int32 U:UneaseDone)Done.Add(U);S47J::Set(O,TEXT("uneaseNight"),UneaseNight);S47J::Set(O,TEXT("uneaseDone"),Done);}
  if(UneaseClock>=0)S47J::Set(O,TEXT("uneaseClock"),UneaseClock); // UNEASE-20261114
+ if(UneaseWarnedNight>0)S47J::Set(O,TEXT("uneaseWarned"),UneaseWarnedNight); // UNEASE-WARN-20261117: the night tonight's forewarning came
  if(!UneaseLast.IsEmpty()){auto U=S47J::New();for(const auto& KV:UneaseLast)S47J::Set(U,*FString::FromInt(KV.Key),KV.Value);S47J::Set(O,TEXT("uneaseLast"),U);}
  if(LateNight>0){S47J::Set(O,TEXT("lateNight"),LateNight);if(bLate)S47J::Set(O,TEXT("late"),true);}
  if(MetTotal>0)S47J::Set(O,TEXT("met"),MetTotal);
@@ -1169,11 +1261,13 @@ S47J::FObj FS47Happenings::Save() const
   }
   O->SetArrayField(TEXT("sites"),List);
  }
+ if(const S47J::FObj G=Survey.Save();G.IsValid())S47J::Set(O,TEXT("geiger"),G); // GEIGER-USE-20261114
  return O;
 }
 
 void FS47Happenings::Stop()
 {
+ CallGen=S47Hap::NextCallGen(); // ANYWHERE-20261108: no call still on its way is heard by what follows
  Life.Reset();
  // The big night's hold on SARO's power, the truck's lamps and the motors is let go first, whatever else is.
  EndBigEffects();
@@ -1239,6 +1333,46 @@ bool FS47Happenings::SiteHere(const FString& Kind,FVector& Out) const
  return S&&WorldOf(S->X,S->Z,Out);
 }
 
+bool FS47Happenings::BurstLead(double At0,FString& OutPlace,FString& OutTitle,double& OutClock,int32& OutNight) const
+{
+ const FSite* S=SiteOf(TEXT("burst"));if(!S||S->Az<0||S->Place.IsEmpty())return false;
+ const double At=S->Until-4*86400.; // the burst sets its Until four days on (ArrayBurst)
+ if(At0<At||At0>=BurstNoon(At))return false;
+ OutPlace=S->Place;OutClock=At;OutNight=S->Night;
+ const FS47Places::FDef* D=FS47Places::Def(S->Place);OutTitle=D?FString(D->Title):S->Title;
+ return true;
+}
+FString FS47Happenings::BurstRow(double At0,bool& bOutDone) const
+{
+ FString Place,Title;double At=0;int32 Night=0;bOutDone=false;
+ if(!BurstLead(At0,Place,Title,At,Night))return FString();
+ bOutDone=M&&M->Freeform&&M->Freeform->HasFinding(BurstMarkKey(Night));
+ const FSite* S=SiteOf(TEXT("burst"));
+ return FString::Printf(TEXT("ARRAY BURST / Off the main beam at %s, about %.0f degrees: %s, marked on your map. Drive out and look before noon."),*S47Hap::ClockText(At),S?S->Az:0.,*Title);
+}
+FString FS47Happenings::BurstMark(double Az)
+{
+ return FString::Printf(TEXT("Fresh since the burst: the brush is pressed flat in a ring a few yards across, the dust inside it smooth as if swept, and three small holes at its edge, evenly spaced. Standing in it, SARO's dishes are about %.0f degrees behind you, every one of them facing this way."),S47Hap::Bearing(Az+180.));
+}
+
+// TOM-BURST-20261117 (Tom, d98: «ARRAY / ... On your map (M).», the map opened twice, nothing to be seen): the burst's place was only a
+// small pencil pin and a pale wedge; the sheet opens on the player and frames only a red circle (SS47FieldMap::Construct), and a pin
+// off the sheet has no arrow toward it. So whatever the toast promises is a red circle too, round the place, until the noon after:
+// framed on the next opening, an arrow at the edge when off it, ticked once its mark is found. Its middle is a step toward SARO, so
+// that the place's own question mark is not under the circle's. Pure: false (nothing drawn) outside [At, the noon after) or off the land.
+static bool S47HapBurstCircle(double SaroX,double SaroZ,double X,double Z,int32 Night,double At,double Now,bool bDone,S47FieldMap::FSlipCircle& Out)
+{
+ Out=S47FieldMap::FSlipCircle();
+ if(!FMath::IsFinite(X)||!FMath::IsFinite(Z)||!FMath::IsFinite(Now)||Now<At||Now>=FS47Happenings::BurstNoon(At))return false;
+ constexpr double BurstRingR=140.; // the narrowest slip's circle (FS47Places::RingFor): the place itself is known
+ const FVector2D BurstTo(X,Z),BurstFrom(SaroX,SaroZ);
+ const FVector2D BurstMid=BurstTo+(BurstFrom-BurstTo).GetSafeNormal()*FMath::Min(BurstRingR*.4,FVector2D::Distance(BurstFrom,BurstTo));
+ FS47Places::FBearing B;B.bTo=B.bRing=true;B.ToX=X;B.ToZ=Z;B.RingX=BurstMid.X;B.RingZ=BurstMid.Y;B.RingR=BurstRingR;
+ Out.X=BurstMid.X;Out.Z=BurstMid.Y;Out.R=BurstRingR;Out.bChecked=bDone;Out.Where=FS47Places::SlipWhere(B);
+ Out.Label=FString::Printf(TEXT("Night %d array, %s"),Night,*S47Hap::ClockText(At));
+ return true;
+}
+
 void FS47Happenings::FillMap(FS47MapView& View) const
 {
  double SaroX=0,SaroZ=0;S47OpenLand::RoadOf(TEXT("saro"),9,0,SaroX,SaroZ);
@@ -1262,6 +1396,11 @@ void FS47Happenings::FillMap(FS47MapView& View) const
   else if(S.Kind==TEXT("burst")&&S.Az>=0)
   {
    FS47MapSector Sec;Sec.Az=S.Az;Sec.Spread=S.Spread;Sec.Label=FString::Printf(TEXT("B%d"),S.Night);View.Sectors.Add(Sec);
+   // BURST-FOLLOW-20261115 (Tom's map: nothing new after the burst): a pencil cross at its place, «array, 22:58», until the noon after.
+   const double At=S.Until-4*86400.;
+   if(M&&M->Freeform&&M->Freeform->Clock()<BurstNoon(At)){FS47MapPin P;P.East=S.X;P.South=S.Z-SaroZ;P.Label=TEXT("array, ")+S47Hap::ClockText(At);P.bInSector=true;View.Pins.Add(P);}
+   S47FieldMap::FSlipCircle Ring;
+   if(M&&M->Freeform&&S47HapBurstCircle(SaroX,SaroZ,S.X,S.Z,S.Night,At,M->Freeform->Clock(),M->Freeform->HasFinding(BurstMarkKey(S.Night)),Ring))S47FieldMap::AddSlipCircle(View,Ring); // TOM-BURST-20261117
   }
   // The cattle seen in a ring: where they stood and which way their heads were turned, in the player's pencil. The map can be
   // laid against a landing's bearing; nothing says they agree.
@@ -1394,9 +1533,10 @@ FS47Happenings::FSpot FS47Happenings::Where(const FString& Kind,uint32 All,uint3
  if(((All|Any)&Land)==0||!F->Places)return S;
  double Px=0,Pz=0;const bool bPlayer=PlayerRoad(Px,Pz);
  TArray<const FS47Places::FDef*> Fit;
+ const TArray<FString> Held=F->Director?F->Director->MissionPlaces(FS47FreeformSession::NightOf(F->Clock())):TArray<FString>(); // MISSION-PLACES-20261116
  for(const FS47Places::FDef& D:FS47Places::Defs())
  {
-  if(FString(D.Kind)==TEXT("motel"))continue;
+  if(FString(D.Kind)==TEXT("motel")||Held.Contains(FString(D.Id)))continue;
   double X=D.X,Z=D.Z;F->Places->Spot(D.Id,X,Z);
   const double Far=bPlayer?FVector2D::Distance(FVector2D(X,Z),FVector2D(Px,Pz)):1000.;
   if((MinM>0&&Far<MinM)||(MaxM>0&&Far>MaxM))continue;
@@ -1435,6 +1575,8 @@ void FS47Happenings::DrawLead(int32 Night)
  {
   // Asked for the hour it is drawn for, with nothing on the ground and no rest: only what holds all night counts here.
   FS47RhythmNow At=M->Rhythm->ReadNow();At.Day=Night;At.Clock=(Night-1)*86400.+It.Value()*3600.;At.Busy=NAME_None;At.RestLeft=0;At.SinceStart=1e9;
+  // DARK-OUT-20261117: a lead is out on the land, and where the player will be at its hour is not known now: asked as out there (as MayPointAt).
+  At.bAwayOutdoors=true;At.bTheirHoursAway=F->TheirHoursNow(At.Clock,true);
   const FS47Verdict V=M->Rhythm->May(FName(*It.Key()),At);
   if(!V.bMay&&(V.Why==TEXT("cooldown")||V.Why==TEXT("too_early_day")||V.Why==TEXT("off")||V.Why==TEXT("outside_hours")||V.Why==TEXT("tier"))){if(!LeadKindOf(TMap<FString,double>{{It.Key(),0.}}).IsEmpty())UE_LOG(LogS47Happen,Display,TEXT("S47: happenings night %d: %s is no lead tonight (%s %s)"),Night,*It.Key(),*V.Why.ToString(),*V.Detail);It.RemoveCurrent();}
  }
@@ -1443,7 +1585,7 @@ void FS47Happenings::DrawLead(int32 Night)
  using S47Hap::Bit;
  FS47PlaceNeed N;N.Kind=Kind;
  const uint32 Away=Bit(ES47PlaceTrait::Town)|Bit(ES47PlaceTrait::Saro);
- if(Kind==TEXT("landing")){N.Any=ES47PlaceTrait(Bit(ES47PlaceTrait::Open)|Bit(ES47PlaceTrait::Wash));N.Not=ES47PlaceTrait(Away|Bit(ES47PlaceTrait::Indoors)|Bit(ES47PlaceTrait::Array)|Bit(ES47PlaceTrait::People));N.MinM=FMath::Max(180.,350.*NearK);N.MaxM=FMath::Max(900.,2800.*NearK);N.FarShare=.3f*float(NearK);}
+ if(Kind==TEXT("landing"))N=S47Hap::LandingNeed(NearK); // (as BeginLanding asks it)
  else if(Kind==TEXT("carcass")){N.Any=ES47PlaceTrait(Bit(ES47PlaceTrait::Farm)|Bit(ES47PlaceTrait::Open));N.Not=ES47PlaceTrait(Away|Bit(ES47PlaceTrait::Indoors));N.MinM=FMath::Max(100.,250.*NearK);N.FarShare=.5f*float(NearK);}
  else if(Kind==TEXT("missing_person")){N.All=ES47PlaceTrait::Far;N.Any=ES47PlaceTrait(Bit(ES47PlaceTrait::Open)|Bit(ES47PlaceTrait::Road)|Bit(ES47PlaceTrait::Wash));N.Not=ES47PlaceTrait(Away);N.MinM=FMath::Max(250.,500.*NearK);N.FarShare=1.f;}
  else if(Kind==TEXT("stranded_rv")){N.All=ES47PlaceTrait::Far;N.Any=ES47PlaceTrait(Bit(ES47PlaceTrait::Open)|Bit(ES47PlaceTrait::Wash));N.Not=ES47PlaceTrait(Away|Bit(ES47PlaceTrait::People)|Bit(ES47PlaceTrait::Indoors));N.MinM=FMath::Max(250.,600.*NearK);N.FarShare=1.f;}
@@ -1455,6 +1597,19 @@ void FS47Happenings::DrawLead(int32 Night)
  const double* At=Plan.Find(Kind);
  UE_LOG(LogS47Happen,Display,TEXT("S47: happenings night %d lead: %s at %s, %.0f m from SARO, from %s"),Night,*Kind,*P.Id,P.DistanceM,At?*S47Hap::ClockText(FMath::Fmod(*At,24.)*3600.):TEXT("no hour"));
 }
+// FIELD-SOURCES-20261114 trinn 1: the lead, as drawn (or kept from the save), is the night's first field source, written now. A
+// Continue finds it in the register (FS47FieldSources::Ensure); nothing about the lead or the night is changed by it.
+void FS47Happenings::LeadSource(int32 Night)
+{
+ auto* F=M?M->Freeform.Get():nullptr;
+ if(!F||!F->SourcesLive()||!LeadNow.IsSet()||LeadNow.Night!=Night||!F->EventPlaces)return;
+ const FS47EventPlace* E=F->EventPlaces->Find(LeadNow.Place);if(!E)return;
+ const double* At=Plan.Find(LeadNow.Kind);
+ const double From=At?(Night-1)*86400.+*At*3600.:-1.,Until=At?From+DrawWindow*3600.:-1.;
+ bool bNew=false;
+ const FString Id=F->FieldSources.Ensure(Night,LeadNow.Kind,LeadNow.Place,E->X,E->Z,From,Until,&bNew);
+ if(bNew)UE_LOG(LogS47Happen,Display,TEXT("S47: happenings night %d lead %s at %s is field source %s"),Night,*LeadNow.Kind,*LeadNow.Place,*Id);
+}
 FS47Happenings::FSpot FS47Happenings::LeadSpot(const FString& Kind,double MinM,double MaxM) const
 {
  FSpot S;
@@ -1462,6 +1617,8 @@ FS47Happenings::FSpot FS47Happenings::LeadSpot(const FString& Kind,double MinM,d
  // F10 asks with no least distance (a forced one, wanted where the player is): left as it was.
  if(!F||!F->EventPlaces||MinM<=0||!LeadNow.IsSet()||LeadNow.Kind!=Kind||LeadNow.Night!=FS47FreeformSession::NightOf(F->Clock()))return S;
  const FS47EventPlace* E=F->EventPlaces->Find(LeadNow.Place);if(!E)return S;
+ // MISSION-PLACES-20261116: a lead drawn where the planned mission is tonight is drawn again (Where), away from it.
+ if(F->Director&&F->Director->MissionHolds(E->Id,LeadNow.Night))return S;
  double Px=0,Pz=0;
  const double Away=PlayerRoad(Px,Pz)?FVector2D::Distance(FVector2D(E->X,E->Z),FVector2D(Px,Pz)):-1.;
  if(!LeadNow.bPointed&&!LeadFits(Away,MinM,MaxM,false)){UE_LOG(LogS47Happen,Display,TEXT("S47: happening %s: tonight's lead place %s does not fit from here (%.0f m), drawn as before"),*Kind,*E->Id,Away);return S;}
@@ -1611,6 +1768,14 @@ FS47Happenings::FProp* FS47Happenings::Prop(const FString& Kind)
  }
  else if(Kind==TEXT("phone")){Spec=S47Hap::PhoneParts();UseId=TEXT("ff:hap:phone");}
  else if(Kind==TEXT("deadcow")){Spec=S47Hap::DeadCowParts();UseId=TEXT("ff:hap:carcass");}
+ // TRIPO-1115: Tom's Angus or Charolais (Tools/tripo20261115), pivot on the ground under her middle, head to -z as the drawn one's,
+ // in the same ring of flattened grass. Only when the model is here and whole; the caller falls back to the drawn cow.
+ else if(Kind==TEXT("deadcow_angus")||Kind==TEXT("deadcow_charolais"))
+ {
+  const TCHAR* Cow=S47Tripo1115::CowPath(Kind==TEXT("deadcow_angus")?S47Tripo1115::ECow::Angus:S47Tripo1115::ECow::Charolais);
+  if(!S47Tripo1115::Load(Cow))return nullptr;
+  Spec.Add(S47Hap::DeadCowParts()[0]);Spec.Add({Cow,FVector::ZeroVector,FVector(1),0,0,0,0,0,true});UseId=TEXT("ff:hap:carcass");
+ }
  else if(Kind==TEXT("litwin")){Spec=S47Hap::WindowParts();Lamps.Add({FVector(0,0,.6),0xffc27a,2500.f,900.f});}
  else if(Kind==TEXT("cinemalight"))Lamps.Add({FVector(0,1.5,0),0xc8d4ff,6000.f,1600.f});
  else if(Kind==TEXT("tvlight"))Lamps.Add({FVector(0,0,0),0x9fb4ff,1500.f,700.f});
@@ -1792,6 +1957,8 @@ FS47Happenings::FProp* FS47Happenings::Prop(const FString& Kind)
   }
   UE_LOG(LogS47Happen,Display,TEXT("S47: happening embers in %s: %d coal materials, smoke %s"),*Here,P.Coals.Num(),P.Smoke.IsEmpty()?TEXT("as volumetric wisps"):TEXT("from the Cosmos pack"));
  }
+ if(Kind==TEXT("devil"))P.Devil=S47FxPass::Make(W,W->GetRootComponent(),S47FxPass::DustDevil,*MakeUniqueObjectName(W,UNiagaraComponent::StaticClass(),FName(*FString::Printf(TEXT("S47HapDevilFx_%s"),*Here))).ToString());
+ if(S47Hap::IsFigureBody(Kind)&&!P.Parts.IsEmpty())P.Rift=S47FxPass::Make(W,W->GetRootComponent(),S47FxPass::Rift,*MakeUniqueObjectName(W,UNiagaraComponent::StaticClass(),FName(*FString::Printf(TEXT("S47HapRiftFx_%s_%s"),*Kind,*Here))).ToString());
  if(P.Parts.IsEmpty()&&P.Lamps.IsEmpty()&&P.Air.IsEmpty()){UE_LOG(LogS47Happen,Warning,TEXT("S47: happening prop %s: nothing could be loaded"),*Kind);return nullptr;}
  if(!UseId.IsEmpty()&&!P.Hits.IsEmpty())
  {
@@ -1853,10 +2020,52 @@ void FS47Happenings::PoseProp(FProp& P,const FVector& Foot,double Yaw,const FQua
  // The dust devil's air: each puff on its own slow orbit as the column turns (Yaw), a sphere of 5 m at scale 1 (the engine's unit).
  // (D45-20261110: only the devil's; the coals' wisps rise on their own clock, StepEmbers. Their Cosmos smoke stands on the nests.)
  for(int32 I=0;I<P.Smoke.Num();++I)if(UNiagaraComponent* Fx=P.Smoke[I].Get())Fx->SetWorldLocation(S47Three::ToUE(Foot+Turn.RotateVector(S47Hap::EmberNest(I))));
+ if(UNiagaraComponent* Fx=P.Devil.Get())Fx->SetWorldLocation(S47Three::ToUE(Foot));
+ if(UNiagaraComponent* Fx=P.Rift.Get())Fx->SetWorldLocation(S47Three::ToUE(Foot));
  if(P.Kind==TEXT("devil"))for(int32 I=0;I<P.Air.Num();++I)if(ULocalFogVolumeComponent* F=P.Air[I].Get())
  {
   const S47Hap::FDevilPuff D=S47Hap::DevilPuff(I,Yaw);
   F->SetWorldLocation(S47Three::ToUE(Foot+Tilt.RotateVector(D.At)));F->SetWorldScale3D(FVector(D.R/5.,D.R/5.,D.H/5.));
+ }
+}
+void FS47Happenings::CastGround(TArray<S47Cast::FGround>& Out) const
+{
+ // PLASTER-CAST-20261114: each site's ground where a print or a mark is laid (RoadTrackParts' prints, RingParts' feet; by the cows
+ // of CattleParts), turned with the site as PoseProp turns it
+ if(!M||!M->Freeform||!M->Web)return;
+ const double Clock=M->Freeform->Clock();
+ for(const FSite& S:Sites)
+ {
+  if(!S47HoofPrints::Live(S.bDone,S.Until,Clock))continue; // HOOF-PRINTS-20261115: the same test as the prints drawn (PlaceSites)
+  FVector At;if(!WorldOf(S.X,S.Z,At))continue;
+  const FQuat Turn=S47Three::Euler(0,S.Yaw,0);
+  S47Cast::FGround G;G.Night=S.Night;G.Until=S.Until>0?S.Until:-1;G.Place=S.Title;
+  if(S.Kind==TEXT("roadtracks"))
+  {
+   const bool bLow=S.Variant==TEXT("low");
+   G.Ref=FString::Printf(TEXT("road_tracks_d%d"),S.Night);G.Kind=TEXT("road_glimpse");G.TagKey=G.Ref;
+   G.Who=bLow?S47Dossier::EKind::Low:S47Dossier::EKind::Tall;G.Shape=bLow?S47Cast::EShape::Low:S47Cast::EShape::Tall;
+   G.At=At+Turn.RotateVector(bLow?FVector(-.1,0,1.7):FVector(.13,0,1.45));
+  }
+  else if(S.Kind==TEXT("landing"))
+  {
+   if(S47HapRakedSite(M,S.Place,S.Night))continue;
+   // the nearest of the ring's four pressed feet (RingParts' Feet)
+   const FVector Feet[4]={FVector(-2.1,0,-1.8),FVector(2.1,0,-1.9),FVector(2.2,0,2.0),FVector(-2.0,0,2.1)};
+   const FVector Me=M->Player?M->Player->Pos:At;
+   FVector Best=At+Turn.RotateVector(Feet[0]);
+   for(const FVector& F:Feet){const FVector W=At+Turn.RotateVector(F);if(FVector2D::Distance(FVector2D(W.X,W.Z),FVector2D(Me.X,Me.Z))<FVector2D::Distance(FVector2D(Best.X,Best.Z),FVector2D(Me.X,Me.Z)))Best=W;}
+   G.Ref=FString::Printf(TEXT("landing_d%d"),S.Night);G.Kind=TEXT("landing");G.Shape=S47Cast::EShape::Pad;G.At=Best;
+  }
+  else if(S.Kind==TEXT("cattle"))
+  {
+   // their hoof prints in the trampled ground just outside the ring of cows (CattleParts stand at about 4.6 m; the prints have no prop)
+   G.Ref=FString::Printf(TEXT("cattle_ring_d%d"),S.Night);G.Kind=TEXT("cattle_ring");G.Shape=S47Cast::EShape::Hoof;
+   // HOOF-PRINTS-20261115: drawn there now (CattleHoofAt, PlaceSites); on hard ground there is no print to pour into
+   CattleHoofAt(S,At,G.At,G.bHard);
+  }
+  else continue;
+  Out.Add(G);
  }
 }
 void FS47Happenings::PhotoSubjects(TArray<FPhotoSubject>& Out) const
@@ -1882,6 +2091,15 @@ void FS47Happenings::ShowProp(FProp& P,bool bOn)
  const bool bHere=bOn&&M->Web->Area()==P.Area;
  if(P.bShown==bHere)return;
  P.bShown=bHere;
+ // NIAGARA-PASS-20261116: the devil's dust turns while it is shown; a figure comes in out of a cold shimmer and goes back into one,
+ // only where the player is (a body hidden because the area changed has nobody to see it go)
+ if(UNiagaraComponent* Fx=P.Devil.Get()){if(bHere){if(!Fx->IsActive())Fx->Activate(true);}else if(Fx->IsActive())Fx->Deactivate();}
+ if(UNiagaraComponent* Fx=P.Rift.Get();Fx&&P.bPosed&&M->Web->Area()==P.Area)
+ {
+  Fx->SetWorldLocation(S47Three::ToUE(P.Foot));
+  S47FxPass::Apply(Fx,S47FxPass::RiftFire(bHere,P.Kind.Contains(TEXT("tall"))?300.:240.,S47FxPass::Tier(M),M->Flow&&M->Flow->bCalmFlash));
+  Fx->Activate(true);
+ }
  for(const FS47Obj& H:P.Hits)if(H.W==M->Web.Get()&&H)M->Web->SetVisible(H.I,bHere);
  for(FProp::FPart& Pt:P.Parts)if(UStaticMeshComponent* C=Pt.C.Get())
  {
@@ -1927,6 +2145,20 @@ void FS47Happenings::HideAll()
 {
  if(!M||!IsValid(M->Web.Get()))return;
  for(const auto& P:Props)if(P){P->bShown=true;ShowProp(*P,false);}
+ Hooves.Hide(); // HOOF-PRINTS-20261115
+}
+// HOOF-PRINTS-20261115: where the cattle ring's hoof prints are (just outside the ring of cows, CattleParts stand at about 4.6 m),
+// on the ground there once it can be measured, and whether that is hard ground (the highway, SARO's own, the town's streets)
+bool FS47Happenings::CattleHoofAt(const FSite& S,const FVector& At,FVector& Out,bool& bHard) const
+{
+ Out=At+S47Three::Euler(0,S.Yaw,0).RotateVector(FVector(6.2,0,1.3));
+ if(M&&M->Player&&M->Player->Floor&&FVector2D::Distance(FVector2D(Out.X,Out.Z),FVector2D(M->Player->Pos.X,M->Player->Pos.Z))<350)
+ {
+  const double Fl=M->Player->Floor(Out.X,Out.Z);
+  if(FMath::IsFinite(Fl))Out.Y=Fl;
+ }
+ bHard=S47HoofPrints::OnHard(S.X,S.Z)||(M&&M->Web&&M->Web->Area()==TEXT("diner")&&M->TownLayer&&M->TownLayer->Town&&M->TownLayer->Town->InTown(Out.X,Out.Z));
+ return true;
 }
 
 // ---------------------------------------------------------------- the night
@@ -1939,7 +2171,7 @@ double FS47Happenings::NightPace() const{return M&&M->Freeform&&M->Freeform->Dir
 void FS47Happenings::PlanTonight(int32 Night)
 {
  CloseTally(Night);
- Plan.Reset();PlanNight=Night;bLate=false;HumorKind.Empty();DangerAt=-1;RefusedSaid.Reset();LateDrawSaid.Reset();
+ Plan.Reset();Leads.Reset();PlanNight=Night;bLate=false;HumorKind.Empty();DangerAt=-1;LeadAt=-1;DangerOutAt=-1;LeadOutAt=-1;bLeadsMove=false;RefusedSaid.Reset();LateDrawSaid.Reset();
  FloorWarned.Empty();FloorTryClock=0; // M1-FLOOR-20261112
  SitHeld.Reset();SitHeldClock=-1; // LEAD-FIX-20261110
  auto* F=M?M->Freeform.Get():nullptr;if(!F)return;
@@ -1957,10 +2189,7 @@ void FS47Happenings::PlanTonight(int32 Night)
  // what can be seen from eleven, what comes near after midnight, toward their hours.
  const auto Draw=[&](const TCHAR* Id,uint32 Salt,int32 FirstNight,float Usual,double From,double Span,float AtLeast=0.f)
  {
-  if(Night<FirstNight)return;
-  const float Chance=FMath::Max(AtLeast,M->Rhythm?M->Rhythm->PerNight(FName(Id),Usual,Night):Usual);
-  double A=From,B=From+Span;if(M->Rhythm)M->Rhythm->DrawHours(FName(Id),A,B);
-  if(Chance>0&&FS47NightRhythm::Roll(Seed,Night,Salt)<Chance)Plan.Add(Id,A+(B-A)*FS47NightRhythm::Roll(Seed,Night,Salt+1));
+  double At=0;if(DrawOne(M->Rhythm.Get(),Seed,Night,Id,Salt,FirstNight,Usual,From,Span,AtLeast,At))Plan.Add(Id,At);
  };
  // A first landing is all but sure by the fourth night, so that the counter has something to find.
  // Until one has been noticed: a landing nobody saw does not count.
@@ -1983,14 +2212,15 @@ void FS47Happenings::PlanTonight(int32 Night)
  {
   Draw(TEXT("carcass"),0x43415243u,3,.12f,20.,6.);
   Draw(TEXT("house_lit"),0x484f5553u,2,.25f,21.5,5.5);
-  Draw(TEXT("horizon_figure"),0x484f525au,2,.2f,24.5,4.);
+  Draw(TEXT("horizon_figure"),SaltHorizon,2,.2f,24.5,4.);
   // N1110 (N1110-3): the camera moments, each seldom and at most once a night (director.json: eyes_window from two, the others from midnight and one).
   // M7-SPREAD-20261113: director.json holds them, and room6_tv, town_blackout and carcass, to later weeks (PerNight is 0 before from_day).
   Draw(TEXT("eyes_window"),0x45594553u,2,.22f,26.,2.5);
   Draw(TEXT("beam_figure"),0x4245414du,2,.25f,24.,4.);
-  Draw(TEXT("dish_lights"),0x44534c54u,2,.2f,25.,3.5);
-  // GLIMPSE-ROAD-20261109: something across the road far ahead, in the glimpse tier's hours, at most once a week (director.json).
-  Draw(TEXT("road_glimpse"),0x52474c4du,3,.3f,24.,1.75);
+  Draw(TEXT("dish_lights"),SaltDishes,2,.2f,25.,3.5);
+  // GLIMPSE-ROAD-20261109: something across the road far ahead, in the glimpse tier's hours (out there from dark, round 12d), from the
+  // second night and at most once a night (director.json; TUNE-20261117: was every third night from the third).
+  Draw(TEXT("road_glimpse"),0x52474c4du,2,.3f,24.,1.75);
   Draw(TEXT("cinema_film"),0x43494e45u,2,.15f,22.,3.);
   Draw(TEXT("room6_tv"),0x524f4f4du,3,.1f,23.,4.);
   // D45-20261110 (D45-26): from the first night (director.json and S47RhythmDefaults.inl from_day 1), and on it for sure, between
@@ -2010,29 +2240,86 @@ void FS47Happenings::PlanTonight(int32 Night)
  // their hours, kept until five, and taken by the first of them that fits where the player is then. How likely the slot is grows
  // week by week (curve "danger"); which shapes it may take tonight is each one's own per_night. M7: the same slot is the indoor
  // systems' too (FS47Rhythm::DangerSlotOpen): a player who keeps inside meets it at a door, at the window, or in the yard.
- DangerAt=FS47Rhythm::DangerSlotHour(Seed,Night,Week.Danger,F->BodyStartHour(Night),bCalm);
+ // LOOP-R10A (5): week one owes one by night seven (FS47Rhythm::SlotOwed), through the slot's own roll.
+ DangerAt=FS47Rhythm::DangerSlotHour(Seed,Night,Week.Danger,F->BodyStartHour(Night),bCalm,M->Rhythm?M->Rhythm->SlotAtLeast(Seed,Night):0.f);
+ // DARK-OUT-20261117 (Tom, 17 November): the four shapes are met out in the county (on foot outdoors, in the truck, on its CB), where their
+ // hours start as much earlier as the full tier does there (S47NightTiers::AwayStartHour): the same slot, by the same dice, from that
+ // start. It waits until five as before; at SARO the rhythm still holds it to SARO's tiers. The indoor systems keep the slot's SARO
+ // hour (DangerAt); the leads and the cues lead to the sooner of the two when an outdoor shape is planned (LeadHour).
+ // LOOP-R13A (11): one owed is never before the full hour where it is met: out there the county's.
+ const double DangerOut=FS47Rhythm::DangerSlotHour(Seed,Night,Week.Danger,S47NightTiers::AwayStartHour(F->BodyStartHour(Night),Night)-24.,bCalm,M->Rhythm?M->Rhythm->SlotAtLeast(Seed,Night):0.f,
+  S47NightTiers::CountyOpen(Night)?FMath::Min(26.,S47NightTiers::AwayFullHour(Night)):26.);
  if(DangerAt>0)
  {
-  const bool bEcho=bEchoArmed&&Night>EchoFrom&&Night<=EchoFrom+3;
+  const bool bEcho=bEchoArmed&&Night>EchoFrom&&Night<=EchoFrom+3;bool bOutShape=false;
+  // LOOP-R13A (6): on the big night its own chain owns the dogs and the animals (BigLead, below): the four shapes wait for another
+  // night rather than come with no lead of their own.
+  const bool bBigTonight=BigNight==0&&BigWakes(Night);
   for(const TCHAR* Id:{TEXT("figure_near"),TEXT("hitchhiker"),TEXT("car_light"),TEXT("cb_echo")})
   {
+   if(bBigTonight)break;
    if(FString(Id)==TEXT("cb_echo")&&!bEcho)continue;
    // M7-SPREAD-20261113: a shape the file holds back to a later week (director.json from_day) is not drawn before it.
    if(M->Rhythm)if(const FS47RhythmEvent* Shp=M->Rhythm->Data().Find(FName(Id)))if(Night<Shp->FromDay)continue;
    // The shape's own number, not the curve's: the slot's chance has the week's danger in it already.
    const float Shape=M->Rhythm?M->Rhythm->PerNight(FName(Id),.6f,-1):.6f;
-   if(FS47NightRhythm::Roll(Seed,Night,S47Hap::SaltOf(Id)^0x53484150u)<Shape)Plan.Add(Id,DangerAt);
+   if(FS47NightRhythm::Roll(Seed,Night,S47Hap::SaltOf(Id)^0x53484150u)<Shape){Plan.Add(Id,DangerOut>0?DangerOut:DangerAt);bOutShape=true;}
   }
   // The night leads up to it, closer each time: the dogs go quiet, then the animals run past (a chain on one night, as the critics
   // asked). Where the player cannot hear them they give their place to what fits (StepSwap).
-  if(!Plan.Contains(TEXT("dogs_hush")))Plan.Add(TEXT("dogs_hush"),DangerAt-1.1);
-  if(!Plan.Contains(TEXT("animals_flee"))&&Night>=4)Plan.Add(TEXT("animals_flee"),DangerAt-.55);
+  LeadAt=LeadHour(DangerAt,DangerOut,bOutShape);
+  // LOOP-R13A (3): drawn at the slot's SARO hour; StepLeadsWhere moves them to the county's sooner one while the player is out there.
+  DangerOutAt=DangerOut;LeadOutAt=bOutShape?DangerOut:-1;bLeadAway=false;
+  DangerLead(Plan,Leads,DangerAt,Night);
+  bLeadsMove=Leads.Num()>0&&!bBigTonight;
+ }
+ // LOOP-R4C (the horror critic: the big night came cold): on its night the same chain leads up to it, at its own hour and before
+ // anything else drawn for them (the dogs, then Dale's silence on the walkie, DaleHushedForBig, then the animals).
+ if(BigNight==0&&BigWakes(Night))
+ {
+  BigLead(Plan,BigPlan().Hour);
+  Leads.Add(TEXT("dogs_hush"));Leads.Add(TEXT("animals_flee"));
  }
  TArray<FString> Parts;for(const auto& KV:Plan)Parts.Add(FString::Printf(TEXT("%s %s"),*KV.Key,*S47Hap::ClockText(FMath::Fmod(KV.Value,24.)*3600.)));
  UE_LOG(LogS47Happen,Display,TEXT("S47: happenings night %d drawn: %s; reserve %s%s; week from day %d: danger %.2f, near %.2f%s"),Night,Parts.IsEmpty()?TEXT("none"):*FString::Join(Parts,TEXT(", ")),*S47Hap::ClockText(FMath::Fmod(LateAt,24.)*3600.),bLateHush?TEXT(" (a hush)"):TEXT(""),Week.FromDay,Week.Danger,NearK,DangerAt>0?*FString::Printf(TEXT(", the danger's slot %s"),*S47Hap::ClockText(FMath::Fmod(DangerAt,24.)*3600.)):TEXT(""));
  DrawLead(Night); // CHAIN-1-20261109
+ LeadSource(Night); // FIELD-SOURCES-20261114 trinn 1
  PlanUnease(Night);
  PlanCues(Night);
+}
+bool FS47Happenings::DrawOne(const FS47Rhythm* R,int32 Seed,int32 Night,const TCHAR* Id,uint32 Salt,int32 FirstNight,float Usual,double From,double Span,float AtLeast,double& OutHour)
+{
+ if(Night<FirstNight)return false;
+ const float Chance=FMath::Max(AtLeast,R?R->PerNight(FName(Id),Usual,Night):Usual);
+ double A=From,B=From+Span;if(R)R->DrawHours(FName(Id),A,B);
+ if(!(Chance>0&&FS47NightRhythm::Roll(Seed,Night,Salt)<Chance))return false;
+ OutHour=A+(B-A)*FS47NightRhythm::Roll(Seed,Night,Salt+1);
+ return true;
+}
+void FS47Happenings::MoveLeads(TMap<FString,double>& InPlan,const TSet<FString>& InLeads,TArray<FCue>& InCues,double H,double To)
+{
+ // What has come (its hour gone by) stays where it was; what is still ahead goes to the hour here, never into the past.
+ for(const TCHAR* Lead:{TEXT("dogs_hush"),TEXT("animals_flee")})
+  if(double* At=InLeads.Contains(Lead)?InPlan.Find(Lead):nullptr)
+   if(*At>H)*At=FMath::Max(H,To-(FCString::Strcmp(Lead,TEXT("dogs_hush"))==0?BigDogsLead:BigAnimalsLead));
+ for(FCue& C:InCues)if(!C.bDone&&C.Before>0&&C.Hour>H)C.Hour=FMath::Max(H,To-C.Before);
+ InCues.Sort([](const FCue& A,const FCue& B){return A.Hour<B.Hour;});
+}
+void FS47Happenings::StepLeadsWhere(double H)
+{
+ if(!bLeadsMove||DangerAt<=0||!M||!M->Freeform)return;
+ const bool bAway=LeadOutAt>0&&M->Freeform->AwayOutdoorsNow();
+ if(bAway==bLeadAway)return;
+ bLeadAway=bAway;
+ const double To=LeadWhere(DangerAt,LeadOutAt,bAway);
+ MoveLeads(Plan,Leads,Cues,H,To);
+ UE_LOG(LogS47Happen,Display,TEXT("S47: happenings: the build-up leads to %s now (%s)"),*S47Hap::ClockText(FMath::Fmod(To,24.)*3600.),bAway?TEXT("out in the county"):TEXT("SARO's hour"));
+}
+void FS47Happenings::DangerLead(TMap<FString,double>& InPlan,TSet<FString>& InLeads,double InDangerAt,int32 Night)
+{
+ if(InDangerAt<=0)return;
+ if(!InPlan.Contains(TEXT("dogs_hush"))){InPlan.Add(TEXT("dogs_hush"),InDangerAt-BigDogsLead);InLeads.Add(TEXT("dogs_hush"));}
+ if(!InPlan.Contains(TEXT("animals_flee"))&&Night>=4){InPlan.Add(TEXT("animals_flee"),InDangerAt-BigAnimalsLead);InLeads.Add(TEXT("animals_flee"));}
 }
 // Before each danger drawn tonight, one or two small things twenty to forty minutes ahead of it, the second closer; before what can
 // be seen or comes near, now and then one far off. On some other nights the same with nothing after, so that they promise nothing.
@@ -2044,8 +2331,10 @@ void FS47Happenings::PlanCues(int32 Night)
  if(DangerAt>0)
  {
   const double Lead=(20.+20.*FS47NightRhythm::Roll(Seed,Night,0x43554531u))/60.;
-  FCue Far;Far.Hour=DangerAt-Lead;Far.Kind=0;Cues.Add(Far);
-  if(FS47NightRhythm::Roll(Seed,Night,0x43554532u)<.6f){FCue Close;Close.Hour=DangerAt-Lead*.4;Close.Kind=1;Cues.Add(Close);}
+  // LOOP-R13A (3): from the slot's own hour where the player is (StepLeadsWhere moves them as the leads move).
+  const double Here=LeadWhere(DangerAt,LeadOutAt,bLeadAway);
+  FCue Far;Far.Hour=Here-Lead;Far.Kind=0;Far.Before=Lead;Cues.Add(Far);
+  if(FS47NightRhythm::Roll(Seed,Night,0x43554532u)<.6f){FCue Close;Close.Hour=Here-Lead*.4;Close.Kind=1;Close.Before=Lead*.4;Cues.Add(Close);}
   bAny=true;
  }
  for(const auto& KV:Plan)
@@ -2053,7 +2342,8 @@ void FS47Happenings::PlanCues(int32 Night)
   const FS47RhythmEvent* E=M->Rhythm?M->Rhythm->Data().Find(FName(*KV.Key)):nullptr;
   if(!E||IsDanger(KV.Key)||(E->Level!=ES47RhythmLevel::Observation&&E->Level!=ES47RhythmLevel::Presence))continue;
   if(FS47NightRhythm::Roll(Seed,Night,S47Hap::SaltOf(KV.Key)^0x43554536u)>=.45f)continue;
-  FCue Far;Far.Hour=KV.Value-(10.+15.*FS47NightRhythm::Roll(Seed,Night,S47Hap::SaltOf(KV.Key)^0x43554537u))/60.;Far.Kind=0;Cues.Add(Far);
+  FCue Far;Far.Hour=KV.Value-(10.+15.*FS47NightRhythm::Roll(Seed,Night,S47Hap::SaltOf(KV.Key)^0x43554537u))/60.;Far.Kind=0;
+  Far.bCounty=!S47NightTiers::Allows(E->Tier,FMath::Fmod(KV.Value,24.),Night,E->bEarly);Cues.Add(Far);
  }
  if(!bAny&&FS47NightRhythm::Roll(Seed,Night,0x43554533u)<.3f)
  {
@@ -2093,8 +2383,9 @@ void FS47Happenings::StepCues()
  {
   if(C.bDone||H<C.Hour)continue;
   C.bDone=true;
-  // Slept through, or something else had the night: gone, not made up for.
-  if(H>C.Hour+.5||!Now.Id.IsEmpty())continue;
+  // Slept through, or something else had the night: gone, not made up for. Round 12d: one before a glimpse of the county's dark is not
+  // heard at SARO or under a roof, where that glimpse does not come.
+  if(H>C.Hour+.5||!Now.Id.IsEmpty()||(C.bCounty&&!M->Freeform->AwayOutdoorsNow()))continue;
   if(C.Kind==0)
   {
    // Far off first: the crickets go quiet a while.
@@ -2119,13 +2410,17 @@ bool FS47Happenings::Due(const FString& Id) const
  const bool bPromised=LeadNow.bPointed&&LeadNow.Night==PlanNight&&LeadNow.Kind==Id;
  // LEAD-FELT-20261110: and from now, once the player is out near its place (S47Hap::LeadEarly): who went at once does not stand waiting.
  double Start=*From;
+ // DARK-OUT-20261117: a landing's lit ground is a glimpse: from midnight, or from dark for one out there at its place (S47NightTiers::AtPlace).
+ bool bOutAtIt=false;
  if(bPromised&&H<Start&&M->Freeform->EventPlaces)if(const FS47EventPlace* E=M->Freeform->EventPlaces->Find(LeadNow.Place))
  {
   double Px=0,Pz=0;
-  if(PlayerRoad(Px,Pz)&&S47Hap::LeadEarly(FVector2D::Distance(FVector2D(E->X,E->Z),FVector2D(Px,Pz)),FS47FieldRadio::InSaroBuilding(M),H)&&(LeadNow.Kind!=TEXT("landing")||H>=24.))Start=H; // (a landing never before midnight: the evening has hints only)
+  const bool bNear=PlayerRoad(Px,Pz)&&S47Hap::LeadEarly(FVector2D::Distance(FVector2D(E->X,E->Z),FVector2D(Px,Pz)),FS47FieldRadio::InSaroBuilding(M),H);
+  bOutAtIt=bNear&&M->Freeform->AwayOutdoorsNow();
+  if(bNear&&(LeadNow.Kind!=TEXT("landing")||H>=(bOutAtIt?S47NightTiers::AwayGlimpseHour(PlanNight):24.)))Start=H; // (a landing never before its glimpse: the evening at SARO has hints only)
  }
  // NIGHT-20261110: the landing a slip pointed at sits lit on the ground; drawn for the evening it waits for midnight (hints only before).
- if(bPromised&&LeadNow.Kind==TEXT("landing"))Start=FMath::Max(Start,24.);
+ if(bPromised&&LeadNow.Kind==TEXT("landing"))Start=FMath::Max(Start,bOutAtIt?S47NightTiers::AwayGlimpseHour(PlanNight):24.);
  // LEAD-FIX-20261110: and as long again as a pointed landing sitting on the ground held it back (SitHeld): it comes after, not never.
  // D45-20261110 (D45-26): the first night's burst waits for the player in the building until half past one (FirstBurstUntil).
  const double Window=IsDanger(Id)||bPromised?DangerUntil:*From+DrawWindow;
@@ -2154,42 +2449,40 @@ void FS47Happenings::Deed(const FString& Text,bool bEcho)
  Deeds.Remove(Text);Deeds.Add(Text);
  while(Deeds.Num()>5)Deeds.RemoveAt(0);
 }
-void FS47Happenings::Cb(const TArray<FString>& Lines,const FString& Voice,bool bWrong)
+void FS47Happenings::Cb(const TArray<FString>& Lines,const FString& Voice,bool bWrong,TFunction<void()> OnHeard)
 {
  if(!M||Lines.IsEmpty())return;
  static_cast<void>(bWrong);
+ // ANYWHERE-20261108: OnHeard goes with the call wherever it waits, and is called once its first line is really heard; a call let
+ // go unheard never calls it (S47Hap::CallMarks: nothing goes on the map for what nobody heard).
+ const auto Hold=[this,&Lines,&Voice](TFunction<void()> Then){FHeldTip Held;Held.Lines=Lines;Held.Voice=Voice;Held.Until=Paced+240;Held.OnHeard=MoveTemp(Then);if(HeldTips.Num()>=3)HeldTips.RemoveAt(0);HeldTips.Add(MoveTemp(Held));};
  // CB-TRUCK-20261109: the CB is under the truck's dash and nowhere else. Away from it, a call waits a while for the player to sit in
  // the truck (StepTips), as a stranger's tip does; it is never put on the screen as a CB line out of the truck.
- if(!CanHearCb())
- {
-  FHeldTip Held;Held.Lines=Lines;Held.Voice=Voice;Held.Until=Paced+240;
-  if(HeldTips.Num()>=3)HeldTips.RemoveAt(0);
-  HeldTips.Add(Held);
-  return;
- }
+ if(!CanHearCb()){Hold(MoveTemp(OnHeard));return;}
  // The set's own sound and its HUD line, from the dash.
- if(FS47FieldRadio::CbSay(M,Lines,Voice))return;
+ if(FS47FieldRadio::CbSay(M,Lines,Voice,OnHeard))return;
  // MSG-ONE-20261109: Dale's voice on the walkie: the call waits for him (StepTips), as one away from the CB does, not as text over him.
- if(FS47FieldRadio::DaleOnAir(M)){FHeldTip Held;Held.Lines=Lines;Held.Voice=Voice;Held.Until=Paced+240;if(HeldTips.Num()>=3)HeldTips.RemoveAt(0);HeldTips.Add(Held);return;}
+ if(FS47FieldRadio::DaleOnAir(M)){Hold(MoveTemp(OnHeard));return;}
  // Busy, or no sound to play it with: the words, one after another.
  double In=0;for(const FString& L:Lines){Say(TEXT("CB: ")+L,In,float(S47CB::SecsOf(L))+1.5f);In+=S47CB::SecsOf(L)+.6;}
+ if(OnHeard)OnHeard();
 }
-void FS47Happenings::Tip(const TArray<FString>& Lines,const FString& Voice,const FString& Passed)
+void FS47Happenings::Tip(const TArray<FString>& Lines,const FString& Voice,const FString& Passed,TFunction<void()> OnHeard)
 {
  // CB-WALKIE: on the CB a stranger says it himself, in his own words; away from any CB Dale passes the gist on over the walkie.
  // With neither, it waits a while here for one of them: the gist is never read out over the CB in a driver's voice (the text critic).
- if(CanHearCb()){Cb(Lines,Voice,false);return;}
- if(M&&M->FieldRadio.IsValid()&&M->FieldRadio->Owned()&&!Passed.IsEmpty()){FS47FieldRadio::Report(M,Passed);return;}
- FHeldTip H;H.Lines=Lines;H.Voice=Voice;H.Passed=Passed;H.Until=Paced+240;
+ if(CanHearCb()){Cb(Lines,Voice,false,MoveTemp(OnHeard));return;}
+ if(M&&M->FieldRadio.IsValid()&&M->FieldRadio->Owned()&&!Passed.IsEmpty()){FS47FieldRadio::Report(M,Passed,MoveTemp(OnHeard));return;}
+ FHeldTip H;H.Lines=Lines;H.Voice=Voice;H.Passed=Passed;H.Until=Paced+240;H.OnHeard=MoveTemp(OnHeard);
  if(HeldTips.Num()>=3)HeldTips.RemoveAt(0);
- HeldTips.Add(H);
+ HeldTips.Add(MoveTemp(H));
 }
 void FS47Happenings::StepTips()
 {
  if(HeldTips.IsEmpty()||!M||M->ModalOpen())return;
  if(HeldTips[0].Until<Paced){HeldTips.RemoveAt(0);return;}
- if(CanHearCb()&&!(M->CB.IsValid()&&M->CB->bBusy)&&!FS47FieldRadio::DaleOnAir(M)){const FHeldTip H=HeldTips[0];HeldTips.RemoveAt(0);Cb(H.Lines,H.Voice,false);}
- else if(M->FieldRadio.IsValid()&&M->FieldRadio->Owned()&&!HeldTips[0].Passed.IsEmpty()){const FHeldTip H=HeldTips[0];HeldTips.RemoveAt(0);FS47FieldRadio::Report(M,H.Passed);}
+ if(CanHearCb()&&!(M->CB.IsValid()&&M->CB->bBusy)&&!FS47FieldRadio::DaleOnAir(M)){FHeldTip H=MoveTemp(HeldTips[0]);HeldTips.RemoveAt(0);Cb(H.Lines,H.Voice,false,MoveTemp(H.OnHeard));}
+ else if(M->FieldRadio.IsValid()&&M->FieldRadio->Owned()&&!HeldTips[0].Passed.IsEmpty()){FHeldTip H=MoveTemp(HeldTips[0]);HeldTips.RemoveAt(0);FS47FieldRadio::Report(M,H.Passed,MoveTemp(H.OnHeard));}
 }
 FString FS47Happenings::Spoken(const FString& Title)
 {
@@ -2399,7 +2692,7 @@ bool FS47Happenings::StartEvent(const FString& Id,const FString& Variant,bool bF
  const bool bGround=!S47Hap::Background(Id);
  if(bGround&&!Now.Id.IsEmpty()){Why=FString::Printf(TEXT("%s is on"),*Now.Id);return false;}
  // CRIT9-20261109: from ten to two the night is the week's case's (FS47WeekCase::HoldsFarm): nothing on the ground but the humor.
- if(!bForced&&bGround&&Id!=TEXT("humor")&&FS47WeekCase::HoldsFarm(M)){Why=TEXT("the week's case has the night");return false;}
+ if(!bForced&&bGround&&Id!=TEXT("humor")&&(FS47WeekCase::HoldsFarm(M)||FS47WeekCasePost::HoldsPlace(M))){Why=TEXT("the week's case has the night");return false;}
  // D46-20261110 (D46-11): the event's script may hold it back by its gates (Content/Director/Events/<id>.json); never an F10 start.
  if(!bForced&&!S47EventScript::Allows(M,Id,Why))return false;
  // N1110 (ANIMALS-20261108): out on foot, the animals go first (a covey up all at once, a coyote stopped and staring) and the event follows
@@ -2445,7 +2738,9 @@ bool FS47Happenings::StartEvent(const FString& Id,const FString& Variant,bool bF
  const double Away=AwayNow(Id);
  static const TCHAR* const AtOnce[]={TEXT("car_dies"),TEXT("clock_ahead"),TEXT("dogs_hush"),TEXT("town_blackout"),TEXT("hood_warm"),TEXT("truck_tracks"),TEXT("animals_flee")};
  for(const TCHAR* A:AtOnce)if(Id==A)Noticed(Id,Id==TEXT("dogs_hush")?Away:-1.,Id==TEXT("dogs_hush")?TEXT("sound"):TEXT("here"),Serial);
- if(Id==TEXT("cb_stranded")||Id==TEXT("array_burst")||Id==TEXT("am_caller"))Noticed(Id,1e6,TEXT("the radio"),Serial);
+ // (ANYWHERE-20261108: a stuck driver passed on by Dale is noticed when Dale has said it, CallHeard; his truck is not heard of till then.)
+ const FSite* Rig=Id==TEXT("cb_stranded")?SiteOf(TEXT("truck")):nullptr;
+ if((Id==TEXT("cb_stranded")&&!(Rig&&!Rig->bHeard))||Id==TEXT("array_burst")||Id==TEXT("am_caller"))Noticed(Id,1e6,TEXT("the radio"),Serial);
  if(Made&&Made->bHeard)Noticed(Id,1e6,TEXT("the radio"),Made->Serial);
  if(Id==TEXT("phone_empty")&&Away>=0&&Away<60)Noticed(Id,Away,TEXT("sound"),Serial);
  // Where it is: the place it stands at or was heard of, for the log (the catalogue logs its own draws).
@@ -2454,7 +2749,8 @@ bool FS47Happenings::StartEvent(const FString& Id,const FString& Variant,bool bF
  if(!PlaceId.IsEmpty()&&F->EventPlaces)FS47EventPlaces::LogPick(Id,F->EventPlaces->Find(PlaceId),TEXT("night event"));
  UE_LOG(LogS47Happen,Display,TEXT("S47: happening start %s%s day %d %s in %s at %s, %s%s"),*Id,Now.Id==Id&&!Now.Variant.IsEmpty()?*FString::Printf(TEXT(" (%s)"),*Now.Variant):TEXT(""),F->Day(),*S47Hap::ClockText(F->Clock()),*M->Web->Area(),*AtTitle,Away<0?TEXT("no distance"):*FString::Printf(TEXT("%.0f m from the player"),Away),bForced?TEXT(", F10"):TEXT(""));
  // D46-5-20261110: the player's own thought as it starts (S47Thoughts: its own pool, one in 90 real seconds, through the one queue).
- S47Thoughts::Think(M,Id);
+ // PLAYTEST-D74-20261115 (Tom: the text came before anything was seen): the rabbits' thought comes once they have gone by (StepMore).
+ if(Id!=TEXT("animals_flee"))S47Thoughts::Think(M,Id);
  M->RequestAutosave();
  return true;
 }
@@ -2482,6 +2778,7 @@ void FS47Happenings::Step(double Dt)
 {
  auto* F=M?M->Freeform.Get():nullptr;
  if(!F||!F->Active()||!M->IsFreeform()||!M->Web||!M->Player||!M->World||!Life.IsValid())return;
+ S47Unlocks::Watch(M,BigRound,BigNight,BigLive(),BigHas(TEXT("unseen")),BigHas(TEXT("forced"))); // INVASION-UNLOCK-20261116 (the rule behind its switch)
  if(Scene.Get()!=M->Web.Get()){Props.Reset();Scene=M->Web;Sight.Init(M);if(M->Audio)for(const FString& K:LoopsOn)M->Audio->Stop(K,.3f);LoopsOn.Reset();} // (AFTER-TAKEN-20261109: a new scene stops what was looping, the projector or the generator, instead of forgetting it still plays)
  // The Cosmic one breathes and its stars drift while it is out there.
  for(const auto& P:Props)if(P&&P->bShown)for(S47TripoNew::FCosmicGlow& G:P->Cosmic)S47TripoNew::StepCosmicGlow(G,Dt);
@@ -2517,6 +2814,7 @@ void FS47Happenings::Step(double Dt)
  StepSites(Dt);
  SiteSounds();
  StepTips();
+ StepCalls(); // ANYWHERE-20261108
  StepBigAfter();
  // The night by its own rules: only where a real game is played (or a test asks for them), never in the first shift.
  // The first big night asks for itself in the first shift too (it waits for the shift to end, and is never lost to it).
@@ -2641,6 +2939,9 @@ namespace S47HapFloor
  struct FFit{const TCHAR* Id;uint32 Where;bool bHeard;};
  const FFit Fits[]={
   {TEXT("car_dies"),S47Hap::NeedDrive,true},{TEXT("cb_stranded"),S47Hap::NeedDrive,true},
+  // ANYWHERE-20261108: the stuck driver through Dale on the walkie in hand, on foot or under a roof: not heard at the player as it
+  // starts (Dale may be busy and the call wait), so offered after what is.
+  {TEXT("cb_stranded"),S47Hap::NeedWalkie,false},
   // M1-FLOOR-20261113: the county's word on the missing man, on the CB in the seat or from Dale over the walkie at SARO (its own
   // gate: nothing to hear it on, no call). The tour's nights 7 and 15: in the truck after four, the CB's stranded driver was past his
   // hours and the passing needs speed, and nothing else the floor had could be heard in a cab.
@@ -2655,15 +2956,28 @@ namespace S47HapFloor
   // the old mine, heard on foot out there.
   {TEXT("bay_door"),S47Hap::NeedTown,true},{TEXT("mine_knock"),S47Hap::NeedFoot,true},
  };
+ // FLOOR-DANGER-20261117: the dangers a night that leans so may have as its floor, each met at the player as it starts (StartEvent's
+ // own conditions): the light over the cab (in the truck), the woman on the shoulder ahead (on the highway at speed), the voice
+ // on the CB (in the seat, only once it is armed), the figure on the open ground (out on foot).
+ const FFit DangerFits[]={
+  {TEXT("car_light"),S47Hap::NeedDrive,true},{TEXT("hitchhiker"),S47Hap::NeedDrive,false},
+  {TEXT("cb_echo"),S47Hap::NeedDrive,true},{TEXT("figure_near"),S47Hap::NeedFoot,false},
+ };
 }
 bool FS47Happenings::FloorHeard(const FString& Id)
 {
  for(const S47HapFloor::FFit& Fit:S47HapFloor::Fits)if(Id==Fit.Id)return Fit.bHeard;
+ for(const S47HapFloor::FFit& Fit:S47HapFloor::DangerFits)if(Id==Fit.Id)return Fit.bHeard;
  return false;
 }
-TArray<FString> FS47Happenings::FloorOrder(uint32 Sit,bool bQuiet,int32 Seed,int32 Night)
+TArray<FString> FS47Happenings::FloorOrder(uint32 Sit,bool bQuiet,int32 Seed,int32 Night,bool bDangerFirst,bool bEcho)
 {
- TArray<FString> ByEar,ByEye;
+ TArray<FString> Dangers,ByEar,ByEye;
+ if(bDangerFirst&&!bQuiet)for(const S47HapFloor::FFit& Fit:S47HapFloor::DangerFits)
+ {
+  if((Sit&Fit.Where)!=Fit.Where||(!bEcho&&FString(Fit.Id)==TEXT("cb_echo")))continue;
+  Dangers.AddUnique(Fit.Id);
+ }
  for(const S47HapFloor::FFit& Fit:S47HapFloor::Fits)
  {
   const FString Id=Fit.Id;
@@ -2673,10 +2987,44 @@ TArray<FString> FS47Happenings::FloorOrder(uint32 Sit,bool bQuiet,int32 Seed,int
   if(Fit.bHeard)ByEar.AddUnique(Id);else ByEye.AddUnique(Id);
  }
  const auto ByNight=[Seed,Night](const FString& A,const FString& B){return FS47NightRhythm::Roll(Seed,Night,S47Hap::SaltOf(A)^0x464c4f52u)<FS47NightRhythm::Roll(Seed,Night,S47Hap::SaltOf(B)^0x464c4f52u);};
- ByEar.Sort(ByNight);ByEye.Sort(ByNight);
- ByEar.Append(ByEye);
- return ByEar;
+ Dangers.Sort(ByNight);ByEar.Sort(ByNight);ByEye.Sort(ByNight);
+ Dangers.Append(ByEar);Dangers.Append(ByEye);
+ return Dangers;
 }
+bool FS47Happenings::FloorLeansDanger(float WeekDanger,bool bQuiet,int32 Seed,int32 Night)
+{
+ return !bQuiet&&WeekDanger>0.f&&FS47NightRhythm::Roll(Seed,Night,0x464c4447u)<WeekDanger;
+}
+const TCHAR* FS47Happenings::FloorKind(const FString& Id){return IsDanger(Id)?TEXT("dangerous"):TEXT("calm");}
+bool FS47Happenings::FloorLeansTonight(const FS47RhythmData& Rules,bool bQuiet,int32 Seed,int32 Night)
+{
+ return FloorLeansDanger(Rules.Week(Night).Danger,bQuiet,Seed,Night);
+}
+double FS47Happenings::FloorWakeAt(double SleptFrom,double Target,double Midnight,int32 Night,bool bWants,int32 Seed,double FromHour)
+{
+ if(!bWants||Night<2||!FMath::IsFinite(FromHour))return -1;
+ const double Off=20.*60.*FS47NightRhythm::Roll(Seed,Night,0x464c5741u);
+ double At=Midnight+(FMath::Max(FromHour,FloorFrom)-24.)*3600.+Off;
+ if(At<=SleptFrom)At=SleptFrom+600.+Off;
+ const double Latest=Midnight+(FloorUntil-24.)*3600.-15.*60.;
+ return At>Latest||At>=Target?-1.:At;
+}
+double FS47Happenings::FloorWakeRule(bool bRulesLive,bool bTutorial,bool bStory,bool bNoticed,int32 Night,int32 FloorDone,bool bBigOwns,bool bBigLive,double BigHour,bool bQuiet)
+{
+ // CALM-SLEEP-20261117: a calm night is left in peace; nobody is woken for its floor.
+ if(!bRulesLive||bTutorial||bStory||bQuiet||bBigLive||!FloorOpen(FloorFrom,Night,bNoticed,FloorDone,false))return -1;
+ // FLOOR-BIG-20261117 (review): the big night's own night opens to the floor at its cut, as StepFloor has it; asleep, from then.
+ return bBigOwns?FMath::Max(FloorFrom,FloorBigCut(BigHour)):FloorFrom;
+}
+double FS47Happenings::FloorWakeFrom(int32 Night) const
+{
+ if(!M||!M->Freeform)return -1;
+ const FBigPlan Big=BigPlan();
+ const bool bNoticed=NoticedNight==Night||(Tally.Night==Night&&Tally.NNoticed>0);
+ return FloorWakeRule(M->Freeform->RulesLive(),M->Freeform->InTutorial(),FS47StoryDirector::Of(M)!=nullptr,bNoticed,Night,FloorNight,BigOwns(Night),BigLive(),Big.Night==Night?Big.Hour:0.,M->Freeform->QuietNight(Night));
+}
+double FS47Happenings::FloorBigCut(double BigHour){return BigHour>0?FMath::Min(BigHour+1.,28.5):27.5;}
+bool FS47Happenings::FloorBigHolds(bool bBigOwns,bool bBigLive,double Hour,double BigHour){return bBigLive||(bBigOwns&&Hour<FloorBigCut(BigHour));}
 bool FS47Happenings::FloorUneaseFits(int32 I){return FloorUneaseWhere(I)!=0;}
 uint32 FS47Happenings::FloorUneaseWhere(int32 I)
 {
@@ -2706,7 +3054,9 @@ void FS47Happenings::StepFloor()
  const int32 Night=FS47FreeformSession::NightOf(Clock);
  const double H=HourOfNight(Clock);
  // A Story night, the big night's own night and the first night are authored: left as they are.
- const bool bAuthored=FS47StoryDirector::Of(M)!=nullptr||BigOwns(Night)||BigLive();
+ // FLOOR-BIG-20261117: the big night's own night only until it has had its chance (FloorBigCut); not come by then, the floor may open.
+ const FBigPlan BigTonight=BigPlan();
+ const bool bAuthored=FS47StoryDirector::Of(M)!=nullptr||FloorBigHolds(BigOwns(Night),BigLive(),H,BigTonight.Night==Night?BigTonight.Hour:0.);
  const bool bNoticed=NoticedNight==Night||(Tally.Night==Night&&Tally.NNoticed>0);
  if(!FloorOpen(H,Night,bNoticed,FloorNight,bAuthored)||Clock<FloorTryClock)return;
  // Asked again every minute and a half of the clock: what holds the ground now, or a rest, may let go.
@@ -2722,14 +3072,19 @@ void FS47Happenings::StepFloor()
   if(!Holder.IsNone())return;
  }
  const uint32 Sit=SituationNow();
- const TArray<FString> Order=FloorOrder(Sit,F->QuietNight(Night),F->Seed(),Night);
+ // FLOOR-DANGER-20261117: some nights, by the week's danger, the floor first asks the dangers that fit here; refused, the calm order.
+ const bool bQuiet=F->QuietNight(Night);
+ const bool bDangerFirst=M->Rhythm&&FloorLeansTonight(M->Rhythm->Data(),bQuiet,F->Seed(),Night);
+ const bool bEcho=bEchoArmed&&Night>EchoFrom&&Night<=EchoFrom+3;
+ const TArray<FString> Order=FloorOrder(Sit,bQuiet,F->Seed(),Night,bDangerFirst,bEcho);
  TArray<FString> Tried;
  // Critic 12 Nov: the night has had its floor only once something has started. The one the animals go ahead of is marked when it
  // comes (Step, FloorStarted); refused then, or lost to a Continue during the lead, the floor offers again.
- const auto Offer=[&](const FString& What,const TCHAR* How,bool bStarted)
+ const auto Offer=[&](const FString& What,const TCHAR* How,bool bStarted,const TCHAR* Kind)
  {
   if(bStarted)FloorStarted(Night);
-  UE_LOG(LogS47Happen,Display,TEXT("S47: happenings night %d: quiet so far, the floor offers %s (%s, day %d %s in %s)"),Night,*What,How,F->Day(),*S47Hap::ClockText(Clock),*M->Web->Area());
+  UE_LOG(LogS47Happen,Display,TEXT("S47: happenings night %d: quiet so far, the floor offers %s (%s, day %d %s in %s), %s%s"),Night,*What,How,F->Day(),*S47Hap::ClockText(Clock),*M->Web->Area(),Kind,
+   bDangerFirst?TEXT(", tonight leans dangerous"):TEXT(""));
  };
  const auto TryEvent=[&](const FString& Id)
  {
@@ -2738,21 +3093,26 @@ void FS47Happenings::StepFloor()
   if(M->Rhythm)if(const FS47RhythmEvent* Ev=M->Rhythm->Data().Find(FName(*Id)))if(F->Day()<Ev->FromDay){Tried.Add(FString::Printf(TEXT("%s: from day %d"),*Id,Ev->FromDay));return false;}
   FString Why;
   bFloorTry=true;const bool bWent=StartEvent(Id,FString(),false,Why);bFloorTry=false;
-  if(bWent){Offer(Id,FloorHeard(Id)?TEXT("heard at the player"):TEXT("to be seen"),true);return true;}
+  if(bWent){Offer(Id,FloorHeard(Id)?TEXT("heard at the player"):TEXT("to be seen"),true,FloorKind(Id));return true;}
   // The animals go first (S47AnimalWarn): that is the thing noticed, and the event follows, let through as loosened (Step).
-  if(Why==TEXT("the animals first")){FloorWarned=Id;Offer(Id,TEXT("the animals first"),false);return true;}
+  if(Why==TEXT("the animals first")){FloorWarned=Id;Offer(Id,TEXT("the animals first"),false,FloorKind(Id));return true;}
   Tried.Add(Id+TEXT(": ")+Why);return false;
  };
  int32 K=0;
+ for(;K<Order.Num()&&IsDanger(Order[K]);++K)if(TryEvent(Order[K]))return;
  for(;K<Order.Num()&&FloorHeard(Order[K]);++K)if(TryEvent(Order[K]))return;
  // Then a piece of unease at the player, in tonight's order. Unease is not counted by the tally of its own (it has no serial):
  // the floor's is, so that the night's summary says what the player met.
- for(const int32 I:UneasePool)
+ // UNEASE-WARN-20261117: the floor always wins: a forewarning's hold never keeps its unease from an open floor on an unnoticed night
+ // (FloorUneaseHeld; the floor is only here when that is so, the hold is for nights where something has been noticed).
+ const bool bWarnHolds=FloorUneaseHeld(UneaseWarnHeld(UneaseWarnNow(Clock)),true,bNoticed);
+ if(bWarnHolds)Tried.Add(FString::Printf(TEXT("unease held for the forewarning of %s"),*UneaseWarn.Event));
+ if(!bWarnHolds)for(const int32 I:UneasePool)
  {
   if(UneaseDone.Contains(I)||!FloorUneaseFits(I))continue;
   FString Why;
   bFloorTry=true;const bool bWent=FireUnease(I,false,Why);bFloorTry=false;
-  if(bWent){Noticed(UneaseId(I),-1,TEXT("unease"),++Serial);Offer(FString::Printf(TEXT("unease %d %s"),I+1,UneaseId(I)),TEXT("at the player"),true);return;}
+  if(bWent){Noticed(UneaseId(I),-1,TEXT("unease"),++Serial);Offer(FString::Printf(TEXT("unease %d %s"),I+1,UneaseId(I)),TEXT("at the player"),true,TEXT("unsettling"));return;}
   Tried.Add(FString::Printf(TEXT("unease %d: %s"),I+1,*Why));
  }
  for(;K<Order.Num();++K)if(TryEvent(Order[K]))return;
@@ -2769,6 +3129,7 @@ uint32 FS47Happenings::SituationNow() const
  using S47Hap::NeedDrive;using S47Hap::NeedFoot;using S47Hap::NeedIndoors;using S47Hap::NeedSaro;using S47Hap::NeedTown;using S47Hap::NeedMotel;using S47Hap::NeedSmall;
  uint32 Sit=0;
  if(Driving())Sit|=NeedDrive;else if(Outdoors())Sit|=NeedFoot;else Sit|=NeedIndoors;
+ if(!Driving()&&M&&M->FieldRadio.IsValid()&&M->FieldRadio->HearsDaleNow())Sit|=S47Hap::NeedWalkie; // ANYWHERE-20261108
  const FString Area=M&&M->Web?M->Web->Area():FString();
  if(Area==TEXT("saro"))Sit|=NeedSaro;
  double X=0,Z=0;
@@ -2792,11 +3153,14 @@ uint32 FS47Happenings::NeedMask(const FString& Id)
  if(Id==TEXT("eyes_window"))return NeedIndoors|NeedSaro;
  if(Id==TEXT("beam_figure"))return NeedFoot;
  if(Id==TEXT("dish_lights"))return NeedFoot|NeedIndoors|NeedSaro;
- if(Id==TEXT("landing"))return NeedFoot|NeedDrive|NeedSaro;
+ // ANYWHERE-20261108: under a roof away from SARO a landing can still come when Dale can call it in (CallInLanding).
+ if(Id==TEXT("landing"))return NeedFoot|NeedDrive|NeedSaro|S47Hap::NeedWalkie;
  // CB-TRUCK-20261109: the stuck driver and the voice come over the CB, and the CB is in the truck only. The missing man's word can
  // also come from Dale over the walkie at SARO.
  if(Id==TEXT("missing_person"))return NeedDrive|NeedSaro;
- if(Id==TEXT("cb_stranded")||Id==TEXT("cb_echo"))return NeedDrive;
+ // ANYWHERE-20261108: the stuck driver also reaches one on foot through Dale on the walkie; the voice is the CB's own.
+ if(Id==TEXT("cb_stranded"))return NeedDrive|S47Hap::NeedWalkie;
+ if(Id==TEXT("cb_echo"))return NeedDrive;
  if(Id==TEXT("stranded_rv")||Id==TEXT("carcass")||Id==TEXT("cinema_film"))return NeedFoot|NeedDrive|NeedIndoors|NeedSaro|NeedTown;
  if(Id==TEXT("house_lit"))return NeedFoot|NeedDrive|NeedTown;
  if(Id==TEXT("phone_empty")||Id==TEXT("town_blackout"))return NeedTown|NeedNear|(Id==TEXT("town_blackout")?NeedSmall:0u);
@@ -2836,13 +3200,19 @@ void FS47Happenings::StepSwap()
  const double H=HourOfNight(F->Clock());
  // Only in the night's own hours: in the morning, when the night is drawn, nothing is stale yet (S47Hap::StaleAt).
  if(H<19||H>=29.5)return;
+ StepLeadsWhere(H); // LOOP-R13A (3)
  const uint32 Sit=SituationNow();
+ if(StepLeadIndoors(H,Sit,Night,F->Day()))return;
  FString Stale;double StaleFrom=H;
+ // DARK-OUT-20261117, round 12d: a glimpse drawn for the county's dark (before SARO's own glimpse hour, director.json draw.at) is not
+ // handed on at SARO or under a roof: there it does not come at all, so that SARO's evening is what it was.
+ const bool bAway=F->AwayOutdoorsNow();
  for(const auto& KV:Plan)
  {
   const uint32 Need=NeedMask(KV.Key);
   if(Need==0||IsDanger(KV.Key)||LastDays.FindRef(KV.Key)==F->Day()||!S47Hap::StaleAt(H,KV.Value)||(Need&Sit))continue;
   if(Night==1&&KV.Key==TEXT("array_burst"))continue; // D45-20261110: the first night's burst waits at SARO (Due), never given away
+  if(!bAway&&M->Rhythm)if(const FS47RhythmEvent* Ev=M->Rhythm->Data().Find(FName(*KV.Key)))if(!S47NightTiers::Allows(Ev->Tier,FMath::Fmod(KV.Value,24.),Night,Ev->bEarly))continue;
   Stale=KV.Key;StaleFrom=KV.Value;break;
  }
  if(Stale.IsEmpty())return;
@@ -2856,6 +3226,44 @@ void FS47Happenings::StepSwap()
   UE_LOG(LogS47Happen,Display,TEXT("S47: happenings night %d: %s cannot happen where the player is, so %s instead, from %s"),Night,*Stale,*Alt,*S47Hap::ClockText(F->Clock()));
   return;
  }
+}
+
+const TCHAR* FS47Happenings::LeadIndoorAlt(const FString& Id,double H,double At,uint32 Sit)
+{
+ using S47Hap::NeedIndoors;using S47Hap::NeedSaro;
+ // Its own hour has come (and not gone by: an hour past it the old swap has it, StaleAt), and the player is under a roof, where
+ // neither the dogs nor the animals are heard (NeedMask: out on foot).
+ if(At<19||H<At||H>=At+1.||!(Sit&NeedIndoors)||(NeedMask(Id)&Sit))return nullptr;
+ if(Id==TEXT("dogs_hush"))return TEXT("night_hush");
+ if(Id==TEXT("animals_flee"))return (Sit&NeedSaro)?TEXT("fence_tap"):TEXT("roof_tick");
+ return nullptr;
+}
+bool FS47Happenings::StepLeadIndoors(double H,uint32 Sit,int32 Night,int32 Day,FString* OutAlt,FString* OutLead)
+{
+ for(const TCHAR* Lead:{TEXT("dogs_hush"),TEXT("animals_flee")})
+ {
+  const double* At=Leads.Contains(Lead)?Plan.Find(Lead):nullptr;
+  const TCHAR* Alt=At?LeadIndoorAlt(Lead,H,*At,Sit):nullptr;
+  if(!Alt||LastDays.FindRef(Lead)==Day)continue;
+  const double Planned=*At;
+  Plan.Remove(Lead);Leads.Remove(Lead);
+  // Spent for today, as StartEvent spends what starts: the plan is drawn again on a Continue, its lead with it.
+  LastDays.Add(Lead,Day);
+  if(OutAlt)*OutAlt=Alt;
+  if(OutLead)*OutLead=Lead;
+  auto* F=M?M->Freeform.Get():nullptr;
+  if(!F)return true;
+  const FVector Anchor=S47SmallHints::AnchorOf(M,Alt);
+  S47SmallHints::Play(M,Alt,Anchor);
+  // The night's signs answer it as they answer every forewarning (the crickets, the animals, the gear), each in its own way.
+  const bool bHush=FCString::Strcmp(Alt,TEXT("night_hush"))==0;
+  S47HapOmen::Forewarn(M,FString(TEXT("happen:lead_"))+Alt,Eye(),bHush?nullptr:&Anchor,bHush?130:60,.45,bHush?60:30);
+  Noticed(Lead,-1,TEXT("sound"),++Serial);
+  UE_LOG(LogS47Happen,Display,TEXT("S47: happenings night %d: the lead %s (%s) cannot be heard indoors, so %s at its own hour, %s"),Night,Lead,*S47Hap::ClockText(FMath::Fmod(Planned,24.)*3600.),Alt,*S47Hap::ClockText(F->Clock()));
+  M->RequestAutosave();
+  return true;
+ }
+ return false;
 }
 
 void FS47Happenings::StepEvent(double Dt)
@@ -2995,7 +3403,7 @@ void FS47Happenings::StepSites(double Dt)
    M->RequestAutosave();
   }
   // What nobody saw or heard of comes back as talk the next evening: on the CB in the words of whoever saw it, from Dale otherwise.
-  const bool bUnseenRing=S.Kind==TEXT("landing")&&!S.bKnown&&!S.bFound,bUnheardCow=S.Kind==TEXT("carcass")&&!S.bHeard&&!S.bFound;
+  const bool bUnseenRing=S.Kind==TEXT("landing")&&!S.bKnown&&!S.bHeard&&!S.bFound,bUnheardCow=S.Kind==TEXT("carcass")&&!S.bHeard&&!S.bFound;
   if((bUnseenRing||bUnheardCow)&&S.Night<F->Day()&&H>=20&&H<23&&Now.Id.IsEmpty()&&Uneasy.I<0&&Paced>=RumorTry)
   {
    RumorTry=Paced+40;
@@ -3083,6 +3491,7 @@ void FS47Happenings::PlaceSites()
  // LAND-PLACES-FIXES-20261114: a ring laid round the cairn is where the cairn stands today, if it has drifted since. (This writes the
  // site's own X and Z, which are saved: idempotent, and only the values change in the save, not its fields.)
  for(FSite& S:Sites)if(S.Kind==TEXT("cairnring"))S47LandPlaceFixes::Follow(M,S.Place,S.X,S.Z);
+ bool bHooves=false; // HOOF-PRINTS-20261115
  for(const FSite& S:Sites)
  {
   FVector At;if(!WorldOf(S.X,S.Z,At))continue;
@@ -3131,8 +3540,19 @@ void FS47Happenings::PlaceSites()
    const double Hot=S47Hap::EmberHeat(After);
    if(Hot>.02&&Away<250)if(FProp* Em=Prop(TEXT("embers"))){PoseProp(*Em,At,S.Yaw,Tilt);ShowProp(*Em,true);Want.Add(TEXT("embers"));StepEmbers(*Em,Hot,S47Hap::SmokeOf(After));}
   }
-  else if(S.Kind==TEXT("cattle"))Show(TEXT("cattle"),At,S.Yaw);
-  else if(S.Kind==TEXT("carcass"))Show(TEXT("deadcow"),At,S.Yaw);
+  else if(S.Kind==TEXT("cattle"))
+  {
+   Show(TEXT("cattle"),At,S.Yaw);
+   // HOOF-PRINTS-20261115: their hoof prints where the cast hook points, while it is live and not on hard ground
+   FVector Hoof;bool bHard=false;CattleHoofAt(S,At,Hoof,bHard);
+   if(S47HoofPrints::Drawn(S.Kind,S.bDone,S.Until,M->Freeform->Clock(),bHard)&&M->Web)
+   {
+    Hooves.Show(M->Web.Get(),FString::Printf(TEXT("cattle_%d_%d"),S.Night,S.Serial),Hoof,S.Yaw,S.Night*131+S.Serial,M->Player->Floor,Away<300);
+    bHooves=true;
+   }
+  }
+  // TRIPO-1115: Tom's Angus or Charolais by the site's seed when this build has them; the drawn cow on her side without them.
+  else if(S.Kind==TEXT("carcass")){const TCHAR* Cow=S47Tripo1115::DeadCowKind(S47Tripo1115::CowForSite(S.Place,S.Serial,S.Night));Show(Prop(Cow)?Cow:TEXT("deadcow"),At,S.Yaw);}
   else if(S.Kind==TEXT("missing"))Show(TEXT("pickup"),At,S.Yaw);
   else if(S.Kind==TEXT("tracks"))Show(TEXT("tracks"),At,S.Yaw);
   // NIGHT31-PLACES-20261114: stones laid in a ring round the cairn, dead birds round the trough.
@@ -3180,7 +3600,8 @@ void FS47Happenings::PlaceSites()
    }
   }
  }
- for(const TCHAR* K:{TEXT("ring"),TEXT("embers"),TEXT("cattle"),TEXT("rig"),TEXT("driver"),TEXT("handset"),TEXT("rv"),TEXT("litwin"),TEXT("cinemalight"),TEXT("deadcow"),TEXT("pickup"),TEXT("tracks"),TEXT("roadtracks_low"),TEXT("roadtracks_tall"),TEXT("bigmark_column"),TEXT("bigmark_fall"),TEXT("bigmark_rise"),TEXT("cairnring"),TEXT("deadbirds")})if(!Want.Contains(K))if(FProp* P=FindProp(K))ShowProp(*P,false);
+ if(!bHooves)Hooves.Hide(); // HOOF-PRINTS-20261115
+ for(const TCHAR* K:{TEXT("ring"),TEXT("embers"),TEXT("cattle"),TEXT("rig"),TEXT("driver"),TEXT("handset"),TEXT("rv"),TEXT("litwin"),TEXT("cinemalight"),TEXT("deadcow"),TEXT("deadcow_angus"),TEXT("deadcow_charolais"),TEXT("pickup"),TEXT("tracks"),TEXT("roadtracks_low"),TEXT("roadtracks_tall"),TEXT("bigmark_column"),TEXT("bigmark_fall"),TEXT("bigmark_rise"),TEXT("cairnring"),TEXT("deadbirds")})if(!Want.Contains(K))if(FProp* P=FindProp(K))ShowProp(*P,false);
 }
 // D45-20261110: a ring's coals now (Hot, S47Hap::EmberHeat): each material's glow at that heat, flickering slowly and out of step with the
 // others, duller red as they cool; the light over each nest with them; and the smoke over the nests while there is any (SmokeK).
@@ -3347,7 +3768,9 @@ bool FS47Happenings::BeginStranded(const FString& Variant,bool bForced,FString& 
  auto* F=M->Freeform.Get();
  // NIGHT-20261110: what a slip has pointed at is out there whether or not anyone hears the call.
  const bool bPromised=LeadNow.bPointed&&LeadNow.Kind==TEXT("cb_stranded")&&LeadNow.Night==FS47FreeformSession::NightOf(F->Clock());
- if(!CanHearCb()&&!bForced&&!bPromised){Why=TEXT("no CB to hear it on: only sitting in the truck");return false;}
+ // ANYWHERE-20261108: on the CB in the truck in his own words, or on foot through Dale on the walkie in hand (S47Hap::CallBy).
+ const S47Hap::ECallBy By=S47Hap::ECallBy(CallNow());
+ if(By==S47Hap::ECallBy::None&&!bForced&&!bPromised){Why=TEXT("nothing to hear it on: the CB in the truck or the walkie");return false;}
  if(const FSite* Old=SiteOf(TEXT("truck")))if(!Old->bDone){Why=TEXT("a driver is still waiting out there");return false;}
  using S47Hap::Bit;
  FSpot S=Where(TEXT("cb_stranded"),Bit(ES47PlaceTrait::Far),Bit(ES47PlaceTrait::Open)|Bit(ES47PlaceTrait::Road)|Bit(ES47PlaceTrait::Wash),Bit(ES47PlaceTrait::Town)|Bit(ES47PlaceTrait::Saro)|Bit(ES47PlaceTrait::Indoors),bForced?0:450,0,1.f,Serial);
@@ -3368,17 +3791,24 @@ bool FS47Happenings::BeginStranded(const FString& Variant,bool bForced,FString& 
   FString::Printf(TEXT("Break one-nine, break one-nine. Anybody out toward %s?"),*Spoken(S.Title)),
   TEXT("Got my rig sunk to the axles in sand out here, and no shovel worth a darn."),
   bWrong?TEXT("I'll pay for the trouble. I'm not going anywhere. Come on back. Come on back."):TEXT("I'll pay for the trouble. I'm not going anywhere. Come on back.")};
- Cb(Lines,bWrong?TEXT("roswell"):FS47NightRhythm::Roll(F->Seed(),F->Day(),0x564f4943u)<.5f?TEXT("man"):TEXT("old"),bWrong);
- double Secs=0;for(const FString& L:Lines)Secs+=S47CB::SecsOf(L)+.6;
- Now.Len=Secs+3;
- Say(FString::Printf(TEXT("On your map: where the driver said he is (%s)."),*S47Keys::MapSaid()),Secs+1,5);
- // His rig is a few metres off the place itself, beside it.
+ const FString Voice=bWrong?TEXT("roswell"):FS47NightRhythm::Roll(F->Seed(),F->Day(),0x564f4943u)<.5f?TEXT("man"):TEXT("old");
+ // On foot with the walkie: the county rang it through to Dale's bench and he passes it on (the CB is the callers' own voices).
+ const bool bByWalkie=By==S47Hap::ECallBy::Walkie;
+ // His rig is a few metres off the place itself, beside it. On the list before anything is said: a call heard at once finds it.
  const double A=FS47NightRhythm::Roll(F->Seed(),F->Day(),0x52494753u)*2*UE_DOUBLE_PI;
- FSite T;T.Kind=TEXT("truck");T.Variant=Kind;T.Place=S.Place;T.Title=S.Title;T.Night=F->Day();T.Serial=Serial+1;T.X=S.X+FMath::Cos(A)*14;T.Z=S.Z+FMath::Sin(A)*14;T.Yaw=A+.4;T.bHeard=true;
+ FSite T;T.Kind=TEXT("truck");T.Variant=Kind;T.Place=S.Place;T.Title=S.Title;T.Night=F->Day();T.Serial=Serial+1;T.X=S.X+FMath::Cos(A)*14;T.Z=S.Z+FMath::Sin(A)*14;T.Yaw=A+.4;T.bHeard=false;
  // Until noon tomorrow.
  T.Until=(FMath::FloorToDouble((F->Clock()-8*3600)/86400.)+1)*86400.+12*3600.;
- Sites.Add(T);UsedPlace(S.Place,TEXT("cb_stranded"));
- if(bWrong){bEchoArmed=true;EchoFrom=F->Day();}
+ UsedPlace(S.Place,TEXT("cb_stranded"));
+ // Nothing of him is on the map, and he is not noticed, until Dale has really said it (CallHeard); never said, he is let go (StepCalls).
+ const FString Passed=FString::Printf(TEXT("A driver's rig is sunk to the axles in sand out toward %s, and he's asking for help. Says he'll pay for the trouble."),*Spoken(S.Title));
+ // On the CB too: a call that waits (or is let go) marks nothing till it is heard.
+ PostCall(MoveTemp(T),[this,bByWalkie,bWrong,&Lines,&Voice,&Passed](TFunction<void()> Heard){if(bByWalkie)Tip(Lines,Voice,Passed,MoveTemp(Heard));else Cb(Lines,Voice,bWrong,MoveTemp(Heard));});
+ double Secs=0;for(const FString& L:Lines)Secs+=S47CB::SecsOf(L)+.6;
+ Now.Len=Secs+3;
+ UE_LOG(LogS47Happen,Display,TEXT("S47: happening cb_stranded at %s called in %s"),*S.Place,bByWalkie?TEXT("through Dale on the walkie"):TEXT("on the CB"));
+ // The voice that is not right comes back only to one who heard it himself (cb_echo is the CB's own).
+ if(bWrong&&!bByWalkie){bEchoArmed=true;EchoFrom=F->Day();}
  return true;
 }
 
@@ -3405,10 +3835,12 @@ bool FS47Happenings::BeginLanding(bool bForced,FString& Why)
 {
  auto* F=M->Freeform.Get();
  const bool bAtSaro=M->Web->Area()==TEXT("saro");
- if(!bForced&&!Outdoors()&&!bAtSaro){Why=TEXT("indoors, away from the array");return false;}
- using S47Hap::Bit;
+ // ANYWHERE-20261108: indoors away from the array it can still come, when somebody out there can call it in (CallInLanding).
+ const bool bCalled=S47Hap::ECallBy(CallNow())!=S47Hap::ECallBy::None;
+ if(!bForced&&!Outdoors()&&!bAtSaro&&!bCalled){Why=TEXT("indoors, away from the array, and nothing to hear it called in on");return false;}
  // Nearer as the weeks go: past the low ground at first, then in plain sight from where the player stands.
- FSpot S=Where(TEXT("landing"),0,Bit(ES47PlaceTrait::Open)|Bit(ES47PlaceTrait::Wash),Bit(ES47PlaceTrait::Town)|Bit(ES47PlaceTrait::Saro)|Bit(ES47PlaceTrait::Indoors)|Bit(ES47PlaceTrait::Array)|Bit(ES47PlaceTrait::People),bForced?250:FMath::Max(180.,350.*NearK),FMath::Max(900.,2800.*NearK),.3f*float(NearK),Serial);
+ const FS47PlaceNeed Need=S47Hap::LandingNeed(NearK,bForced);
+ FSpot S=Where(TEXT("landing"),uint32(Need.All),uint32(Need.Any),uint32(Need.Not),Need.MinM,Need.MaxM,Need.FarShare,Serial);
  if(!S.bSet){Why=TEXT("no open ground for it");return false;}
  if(!bForced&&!MayStart(TEXT("landing"))){Why=TEXT("the rhythm says not now");return false;}
  if(!bForced&&F->BigThingToday()){Why=TEXT("one big thing a night: another has played");return false;} // N1110 (pace, critic 3)
@@ -3486,7 +3918,7 @@ void FS47Happenings::StepLanding(double Dt)
   UE_LOG(LogS47Happen,Display,TEXT("S47: happening landing seen at %.0f m%s"),FVector::Dist(Eye(),At),bPane?TEXT(" through a SARO window"):TEXT(""));
  }
  // LEAD-FELT-20261110: sitting, it goes as the player comes up to it (S47Hap::LeadSitGone, by the tier): the pulse now, and out.
- if(Sit>0&&bHere&&Down>=20&&Down<20+Sit&&AwayFrom(Ground)<S47Hap::LeadSitGone(S47NightTiers::AtClock(M->Freeform->Clock(),FS47FreeformSession::NightOf(M->Freeform->Clock()))))
+ if(Sit>0&&bHere&&Down>=20&&Down<20+Sit&&AwayFrom(Ground)<S47Hap::LeadSitGone(S47NightTiers::AtClockPlace(M->Freeform->Clock(),FS47FreeformSession::NightOf(M->Freeform->Clock()),M->Freeform->AwayOutdoorsNow())))
  {
   Now.Len=FMath::Min(Now.Len,Now.Age+6.);
   UE_LOG(LogS47Happen,Display,TEXT("S47: happening landing: the player came up to it (%.0f m), it goes"),AwayFrom(Ground));
@@ -3506,7 +3938,7 @@ void FS47Happenings::StepLanding(double Dt)
  const bool bFirstLog=Now.Stage<3;
  if(bFirstLog){Now.Stage=3;if(F)F->NoteArrayMinute(Now.Clock,Now.Clock+FMath::Max(Now.Len,60.),TEXT("landing"));}
  const bool bSeenLater=!bFirstLog&&Now.bSeen&&R&&F&&!F->HasFinding(FString::Printf(TEXT("landing_seen_d%d"),R->Night));
- if(R&&(bSeenLater||(bFirstLog&&(Now.bSeen||Now.bForced||(bLogged&&TakePointOut(F?F->Director.Get():nullptr,FS47FreeformSession::NightOf(Now.Clock)))))))
+ if(R&&(bSeenLater||(bFirstLog&&(Now.bSeen||Now.bForced||(bLogged&&!BigOwns(FS47FreeformSession::NightOf(Now.Clock))&&TakePointOut(F?F->Director.Get():nullptr,FS47FreeformSession::NightOf(Now.Clock)))))))
  {
   R->bKnown=true;
   // N1110-5: the beeps, the printer, the line on the screen and the finding are its script's (landing_seen_log when it was seen,
@@ -3531,7 +3963,108 @@ void FS47Happenings::StepLanding(double Dt)
   else F->RecordEvidence(FString::Printf(TEXT("landing_logged_d%d"),R->Night),FString::Printf(TEXT("At %s the array logged something low on the horizon coming down, about %.0f degrees from SARO, give or take %.0f."),*S47Hap::ClockText(Now.Clock),R->Az,R->Spread));
   if(Now.bSeen)Deed(TEXT("You watched the lights come down."));
  }
- if(bEnd)EndEvent(Now.bSeen||bLogged);
+ // ANYWHERE-20261108: down where nobody saw it and the array did not point it out: somebody out on the land did, and calls it in now,
+ // while it is fresh (or, sitting, while it is still out there). Not heard tonight: talked of the next evening as before (StepSites).
+ if(bFirstLog&&R&&!R->bKnown&&!Now.bSeen&&!Now.bForced)CallInLanding(*R);
+ // (Called in counts as kept only once it was heard, CallHeard.)
+ if(bEnd)EndEvent(Now.bSeen||bLogged||(R&&R->bHeard));
+}
+bool FS47Happenings::CallInLanding(FSite& R)
+{
+ auto* F=M?M->Freeform.Get():nullptr;
+ if(!F||R.Kind!=TEXT("landing"))return false;
+ const S47Hap::ECallBy By=S47Hap::ECallBy(CallNow());
+ if(By==S47Hap::ECallBy::None)return false;
+ const FString Named=Spoken(R.Title);
+ // A stranger's own words on the CB; on foot, Dale passes the gist on over the walkie (Tip, CB-WALKIE-20261108). Its bearing goes on
+ // the map, and it is noticed, only once it is really heard (CallHeard); let go unheard, it is talked of the next evening (StepSites).
+ Tip({FString::Printf(TEXT("Breaker one-nine. Anybody else just see that? Lights came down slow out toward %s and went out on the ground."),*Named),
+  TEXT("I'm not driving out there to look. Somebody ought to.")},FS47NightRhythm::Roll(F->Seed(),R.Night,0x4c43414cu)<.5f?TEXT("man"):TEXT("old"),
+  FString::Printf(TEXT("A driver on nineteen says he just saw lights come down out toward %s. Nobody has gone to look."),*Named),HeardHook(R.Serial));
+ UE_LOG(LogS47Happen,Display,TEXT("S47: happening landing at %s called in %s"),*R.Place,By==S47Hap::ECallBy::Cb?TEXT("on the CB"):TEXT("through Dale on the walkie"));
+ return true;
+}
+uint8 FS47Happenings::CallNow() const
+{
+ return uint8(S47Hap::CallBy(CanHearCb(),M&&M->FieldRadio.IsValid()&&M->FieldRadio->HearsDaleNow()));
+}
+bool FS47Happenings::CallMarks(FSite& S,bool bFresh,bool bPin,const FVector2D& Saro,float Roll,double Wide)
+{
+ if(S.bFound||S.bDone)return false;
+ // Heard only after its night: a ring is heard of (no rumour of it again) but nothing goes on the map; a driver is long gone.
+ if(!bFresh){if(S.Kind==TEXT("truck"))S.bDone=true;else S.bHeard=true;return false;}
+ const bool bWas=S.bHeard;S.bHeard=true;
+ // A stuck driver's truck is on the map by being heard of (SiteView).
+ if(S.Kind!=TEXT("landing"))return !bWas;
+ if(!bPin||S.bKnown)return false;
+ // Where he saw it from is not where it is: wide, and not on the true line.
+ S.Spread=FMath::Max(S.Spread,Wide);
+ S.Az=S47Hap::Bearing(FS47Places::AzimuthOf(Saro.X,Saro.Y,S.X,S.Z)+CallOffset(Roll,S.Spread));
+ S.bKnown=true;
+ return true;
+}
+double FS47Happenings::CallOffset(float Roll,double Spread)
+{
+ // Within half the spread either way, never on the true line: at least CallMinOff degrees off it.
+ const double Half=FMath::Max(Spread*.5,CallMinOff);
+ const double R=FMath::Clamp(double(Roll),0.,1.)*2.-1.;
+ return (R<0?-1.:1.)*FMath::Lerp(CallMinOff,Half,FMath::Abs(R));
+}
+TFunction<void()> FS47Happenings::HeardHook(int32 Ser)
+{
+ const uint32 Gen=CallGen;
+ // The self-test has no game to outlive it; in a game, the session is looked up when the call is heard, and one from an earlier
+ // session (a Continue, a new game: serials begin again) is let go by its generation.
+ if(!M)return [this,Ser,Gen]{CallHeard(Ser,Gen);};
+ const TWeakObjectPtr<US47Main> WeakMain=M;
+ return [WeakMain,Ser,Gen]{if(WeakMain.IsValid()&&WeakMain->Freeform&&WeakMain->Freeform->Happenings)WeakMain->Freeform->Happenings->CallHeard(Ser,Gen);};
+}
+void FS47Happenings::PostCall(FSite&& Site,const TFunction<void(TFunction<void()>)>& Send)
+{
+ const int32 Ser=Site.Serial;
+ Sites.Add(MoveTemp(Site));
+ CallsDue.Add(Ser,Paced+CallWaitS);
+ if(Send)Send(HeardHook(Ser));
+}
+bool FS47Happenings::CallLapsed(const FSite& S,const double* Due,double PacedNow)
+{
+ return S.Kind==TEXT("truck")&&!S.bHeard&&!S.bDone&&!S.bFound&&(!Due||*Due<PacedNow);
+}
+void FS47Happenings::StepCalls()
+{
+ // A stuck driver whose call was never heard (let go while Dale was busy, or lost to a Continue: held calls are not saved) is let go
+ // too, so that he neither waits unseen nor keeps the next one from calling.
+ // (And a call whose site is gone, a newer ring in its place: nothing left to wait for.)
+ for(auto It=CallsDue.CreateIterator();It;++It){const int32 Ser=It.Key();if(!Sites.ContainsByPredicate([Ser](const FSite& X){return X.Serial==Ser;}))It.RemoveCurrent();}
+ for(FSite& S:Sites)if(CallLapsed(S,CallsDue.Find(S.Serial),Paced))
+ {
+  S.bDone=true;CallsDue.Remove(S.Serial);
+  UE_LOG(LogS47Happen,Display,TEXT("S47: happening cb_stranded at %s: the call was never heard, the driver is let go"),*S.Place);
+ }
+}
+void FS47Happenings::CallHeard(int32 Ser,uint32 Gen)
+{
+ if(Gen!=CallGen){UE_LOG(LogS47Happen,Display,TEXT("S47: happening call %d heard from an earlier session: let go"),Ser);return;}
+ CallsDue.Remove(Ser);
+ FSite* S=nullptr;for(FSite& X:Sites)if(X.Serial==Ser&&(X.Kind==TEXT("landing")||X.Kind==TEXT("truck")))S=&X;
+ if(!S){UE_LOG(LogS47Happen,Display,TEXT("S47: happening call %d heard, but no site has that serial"),Ser);return;}
+ if(S->bHeard||S->bFound||S->bDone)return;
+ auto* F=M?M->Freeform.Get():nullptr;
+ const bool bLanding=S->Kind==TEXT("landing");
+ double SaroX=0,SaroZ=0;S47OpenLand::RoadOf(TEXT("saro"),9,0,SaroX,SaroZ);
+ // Without a game (the self-test): only the marks.
+ if(!F){CallMarks(*S,true,true,FVector2D(SaroX,SaroZ),.75f,CallSpread);return;}
+ // Heard after the night it was about (held past the morning): heard of, never on the new night's map or count.
+ const bool bFresh=S->Night==F->Day();
+ const int32 Night=FS47FreeformSession::NightOf(F->Clock());
+ const bool bAtSaro=M->Web&&M->Web->Area()==TEXT("saro");
+ // LOOP-4: at SARO a landing's bearing on the map is the night's one pointing-out at the land; with none left it is only heard.
+ const bool bPin=bFresh&&CallPins(bLanding,bAtSaro,bLanding&&bAtSaro&&!S->bKnown&&!BigOwns(Night)&&TakePointOut(F->Director.Get(),Night));
+ const bool bMapped=CallMarks(*S,bFresh,bPin,FVector2D(SaroX,SaroZ),FS47NightRhythm::Roll(F->Seed(),S->Night,0x43414c4cu^uint32(Ser)),CallSpread);
+ if(bFresh)Noticed(bLanding?TEXT("landing"):TEXT("cb_stranded"),1e6,TEXT("the radio"),Ser);
+ if(bMapped)Say(bLanding?FString::Printf(TEXT("On your map: the way he said it came down (%s)."),*S47Keys::MapSaid()):FString::Printf(TEXT("On your map: where the driver said he is (%s)."),*S47Keys::MapSaid()),3,5);
+ UE_LOG(LogS47Happen,Display,TEXT("S47: happening %s at %s: the call was heard%s"),bLanding?TEXT("landing"):TEXT("cb_stranded"),*S->Place,!bFresh?TEXT(" after its night: nothing on the map"):bMapped?TEXT(", on the map"):TEXT(", nothing on the map (the night's pointing-out is spent)"));
+ M->RequestAutosave();
 }
 void FS47Happenings::UseSite(const FString& Kind)
 {
@@ -4079,7 +4612,8 @@ void FS47Happenings::StepFigure(double Dt)
   bool bScripted=false;
   {
    FS47EventCtx Step;Step.Points.Add(TEXT("figure"),Now.At+FVector(0,1.4,0));
-   Step.bNoSnap=!Now.bForced&&NightHour(F->Clock())<26.;
+   // DARK-OUT-20261117: the view is taken from the full tier where the player is (out in the county from 00, 23, 22 or dark by week)
+   Step.bNoSnap=!Now.bForced&&!S47NightTiers::AllowsAt(ES47Allowed::Full,S47Hap::HourOf(F->Clock()),FS47FreeformSession::NightOf(F->Clock()),F->AwayOutdoorsNow());
    bScripted=S47EventScript::Play(M,Now.Stage==2?TEXT("figure_near_steps"):TEXT("figure_near_close"),Step);
   }
   if(A&&!bScripted)
@@ -4117,7 +4651,8 @@ void FS47Happenings::StepFigure(double Dt)
 namespace S47HapTiers
 {
  // TIERS-20261109: the moment holds a glimpse but not yet a full meeting (S47NightTiers, on the night the clock belongs to).
- bool GlimpseOnly(double Clock){return S47NightTiers::AtClock(Clock,FS47FreeformSession::NightOf(Clock))==ES47Allowed::Glimpse;}
+ // DARK-OUT-20261117: bAway, out in the county (FS47FreeformSession::AwayOutdoorsNow): the county's tiers.
+ bool GlimpseOnly(double Clock,bool bAway){return S47NightTiers::AtClockPlace(Clock,FS47FreeformSession::NightOf(Clock),bAway)==ES47Allowed::Glimpse;}
  // How near the player comes before a glimpse on the horizon is gone (a full night's figure waits until 90 m).
  constexpr double GlimpseGoneAt=130.;
  // CHAIN-5B-20261109 (SAMMENFLETTING, dead time at SARO): the way out through the nearest of the control room's windows (the peeker's,
@@ -4251,7 +4786,7 @@ bool FS47Happenings::BeginMore(const FString& Id,const FString& Variant,bool bFo
   if(!Prop(S47Hap::ShadeKind(Body)))return No(TEXT("nothing to draw it with"));
   // On the rise at the edge of the view, a long way off; nearer as the weeks go. Before the full tier (TIERS-20261109: a glimpse, from
   // midnight) it keeps farther off, never nearer than 170 m, and is gone sooner when the player comes (GlimpseGoneAt).
-  const bool bGlimpse=GlimpseOnly(Clock);
+  const bool bGlimpse=GlimpseOnly(Clock,F->AwayOutdoorsNow()); // DARK-OUT-20261117: out on foot, the county's tiers
   const double Off=bForced?.15:.5,Far=bForced?110:FMath::Max(FMath::Clamp(190.*NearK,100.,190.),bGlimpse||bPane?170.:0.);
   // From the window: along the line out through its glass, never nearer than a glimpse's 170 m, whatever the hour.
   FVector At=bPane&&!bForced?Feet+Through*Far:Feet+(Fwd*FMath::Cos(Off)+Side*FMath::Sin(Off))*Far;
@@ -4292,7 +4827,8 @@ bool FS47Happenings::BeginMore(const FString& Id,const FString& Variant,bool bFo
   if(!RoadOfWorld(Stand,X,Z)||!WorldOf(X,Z,Stand))return No(TEXT("no ground there"));
   Arm(TEXT("beam_figure"),3.+S47Hap::SilenceLead);Now.Variant=Body;Now.At=Stand;Now.X=X;Now.Z=Z;
   FS47EventCtx Beats;Beats.Words.Add(TEXT("clock"),S47Hap::ClockText(Clock));Beats.Points.Add(TEXT("figure"),Stand+FVector(0,1.4,0));
-  Beats.bNoSnap=!bForced&&NightHour(Clock)<26.; // N1110 (critic): before 02:00 the quiet and the figure alone, the view is not taken
+  // N1110 (critic): before 02:00 the quiet and the figure alone, the view is not taken (DARK-OUT-20261117: before the full tier where the player is)
+  Beats.bNoSnap=!bForced&&!S47NightTiers::AllowsAt(ES47Allowed::Full,S47Hap::HourOf(Clock),FS47FreeformSession::NightOf(Clock),F->AwayOutdoorsNow());
   S47EventScript::Play(M,TEXT("beam_figure"),Beats);
   return true;
  }
@@ -4377,14 +4913,22 @@ bool FS47Happenings::BeginMore(const FString& Id,const FString& Variant,bool bFo
   // LOOP-4-20261109: the night's one pointing-out at the land, shared with the bearing slip and a logged landing.
   const int32 PointNight=FS47FreeformSession::NightOf(Clock);
   if(!bForced&&F->Director&&!F->Director->MayPointOut(PointNight))return No(TEXT("the night has pointed out at the land already"));
+  if(!bForced&&BigOwns(PointNight))return No(TEXT("the big night's night is its own")); // FIELD-SOURCES-20261114 trinn 2: with a cap of two
   if(!Ask(TEXT("array_burst")))return No(TEXT("the rhythm says not now"));
   // Off the main beam, toward somewhere nobody has looked at yet: which way, never what.
   FString Target;double ToX=0,ToZ=0;bool bHave=false,bLine=false;
+  // MISSION-PLACES-20261116 (Tom, d76: at 23:02 the burst pointed at the windmill the Alderete mission had just followed up): never at a
+  // place the planned mission holds tonight (FS47MissionPlace); with nowhere else to point it waits (the first night's until 01:30).
+  const TArray<FString> Held=F->Director?F->Director->MissionPlaces(PointNight):TArray<FString>();
   // D45-20261110 (D45-26): on the first night toward the noon slip's place, on the same bearing (FS47Places::ArcPlace, ArcBearing):
   // the number the player has seen on paper comes back off the main beam.
-  if(PointNight==1&&F->Places){Target=FS47Places::ArcPlace(F->Seed());bHave=bLine=!Target.IsEmpty()&&F->Places->Spot(Target,ToX,ToZ)&&S47OpenLand::InRim(ToX,ToZ);}
-  if(!bHave&&F->Places){Target=F->Places->NextUnknown(F->Day()+Serial);bHave=!Target.IsEmpty()&&F->Places->Spot(Target,ToX,ToZ);}
-  if(!bHave){const FSpot S=Where(TEXT("array_burst"),Bit(ES47PlaceTrait::Far),0,0,0,0,1.f,Serial);if(!S.bSet)return No(TEXT("nowhere for it to point"));Target=S.Place;ToX=S.X;ToZ=S.Z;}
+  if(PointNight==1&&F->Places){Target=BurstFree({FS47Places::ArcPlace(F->Seed())},Held);bHave=bLine=!Target.IsEmpty()&&F->Places->Spot(Target,ToX,ToZ)&&S47OpenLand::InRim(ToX,ToZ);}
+  if(!bHave&&F->Places)
+  {
+   TArray<FString> Ways;for(int32 Try=0;Try<6;++Try)Ways.Add(F->Places->NextUnknown(F->Day()+Serial+Try*7919));
+   Target=BurstFree(Ways,Held);bHave=!Target.IsEmpty()&&F->Places->Spot(Target,ToX,ToZ);
+  }
+  if(!bHave){const FSpot S=Where(TEXT("array_burst"),Bit(ES47PlaceTrait::Far),0,0,0,0,1.f,Serial);if(!S.bSet||(!S.Place.IsEmpty()&&Held.Contains(S.Place)))return No(Held.IsEmpty()?TEXT("nowhere for it to point"):TEXT("nowhere for it to point but the mission's places"));Target=S.Place;ToX=S.X;ToZ=S.Z;}
   double SaroX=0,SaroZ=0;S47OpenLand::RoadOf(TEXT("saro"),9,0,SaroX,SaroZ);
   const int32 B=Branches();const double Spread=B>0?FS47Places::SpreadFor(B):18.;
   const double Az=bLine?FS47Places::ArcBearing(F->Seed(),SaroX,SaroZ,ToX,ToZ,Spread)
@@ -4397,6 +4941,8 @@ bool FS47Happenings::BeginMore(const FString& Id,const FString& Variant,bool bFo
   FS47EventCtx Beats;
   Beats.Words.Add(TEXT("az"),FString::Printf(TEXT("%.0f"),Az));Beats.Words.Add(TEXT("spread"),FString::Printf(TEXT("%.0f"),Spread));
   Beats.Words.Add(TEXT("target"),Target);Beats.Words.Add(TEXT("clock"),S47Hap::ClockText(Clock));
+  // BURST-FOLLOW-20261115: the place's own name for the thought after it («It's on my map. The windmill on the Baca lease.»)
+  {const FS47Places::FDef* D=FS47Places::Def(Target);FString Title=D?FString(D->Title):Target;if(!Title.IsEmpty())Title[0]=FChar::ToUpper(Title[0]);Beats.Words.Add(TEXT("target_title"),Title);}
   // D45-20261110: the first night's under its night even after midnight, so that 1420's caller tells it back the next evening (S47NightLine)
   Beats.Words.Add(TEXT("burst_night"),FString::FromInt(PointNight==1?1:F->Day()));
   S47EventScript::Play(M,TEXT("array_burst"),Beats);
@@ -4463,7 +5009,8 @@ bool FS47Happenings::BeginMore(const FString& Id,const FString& Variant,bool bFo
   if(!Prop(TEXT("rabbits")))return No(TEXT("nothing to draw it with"));
   // From behind on one side, past, and away on the other: all one way.
   Arm(TEXT("animals_flee"),7);
-  Now.Dir=(Fwd*.6+Side*.8).GetSafeNormal();Now.At=Feet-Now.Dir*40+Fwd*6;
+  // PLAYTEST-D74-20261115: they come from 22 m back, a few strides off to the side, past six metres in front (about 2.4 s in), and on.
+  Now.Dir=(Fwd*.6+Side*.8).GetSafeNormal();Now.At=Feet-Now.Dir*22+Fwd*7;
   return true;
  }
  if(Id==TEXT("car_light"))
@@ -4565,7 +5112,7 @@ bool FS47Happenings::StepMore(double Dt)
    if(Now.bInside)Now.Len=FMath::Min(Now.Len,Now.Age+S47Hap::PaneWatchS);
   }
   const bool bPaneGone=Now.bInside&&Now.bSeen&&Now.Age>=Now.Len-1.;
-  if(Now.Stage==0&&(bLamp||bPaneGone||Away<(S47HapTiers::GlimpseOnly(Now.Clock)?S47HapTiers::GlimpseGoneAt:90.)))
+  if(Now.Stage==0&&(bLamp||bPaneGone||Away<(S47HapTiers::GlimpseOnly(Now.Clock,M->Freeform&&M->Freeform->AwayOutdoorsNow())?S47HapTiers::GlimpseGoneAt:90.)))
   {
    Now.Stage=1;Now.Len=Now.Age+1;
    if(Now.bSeen)
@@ -4712,18 +5259,35 @@ bool FS47Happenings::StepMore(double Dt)
  }
  if(Id==TEXT("animals_flee"))
  {
-  // A dozen jackrabbits, all one way, flat out.
+  // PLAYTEST-D74-20261115: a covey goes up out of the brush ahead first (FS47Animals' quail, their wings heard), then three jackrabbits
+  // bound past, all one way, flat out; the thought and the note once they have gone by, not before.
   if(FProp* P=Prop(TEXT("rabbits")))
   {
-   const FVector At=Now.At+Now.Dir*(Now.Age*11.);double X=0,Z=0;FVector Ground=At;
+   const FVector At=Now.At+Now.Dir*(Now.Age*S47Hap::HareSpeed);double X=0,Z=0;FVector Ground=At;
    if(RoadOfWorld(At,X,Z))WorldOf(X,Z,Ground);
-   PoseProp(*P,Ground,FMath::Atan2(Now.Dir.X,Now.Dir.Z));ShowProp(*P,Now.Age<6.5);
+   const TArray<S47Hap::FPiece> Spec=S47Hap::RabbitParts();
+   for(int32 I=0;I<P->Parts.Num()&&I<Spec.Num();++I)
+   {
+    const int32 H=I/S47Hap::HarePieces;
+    P->Parts[I].At=Spec[I].At+FVector(0,S47Hap::HareHop(Now.Age,H),0);P->Parts[I].Pitch=Spec[I].Pitch+(I%S47Hap::HarePieces<3?S47Hap::HareTilt(Now.Age,H):0.);
+   }
+   P->bPosed=false;PoseProp(*P,Ground,FMath::Atan2(Now.Dir.X,Now.Dir.Z));ShowProp(*P,Now.Age<6.);
+   // each lands with a soft thump, heard near (the falloff takes the far ones)
+   if(A)for(int32 H=0;H<S47Hap::Hares;++H)if(S47Hap::HareLanded(Now.Age-Dt,Now.Age,H)&&FVector::Dist(Ground,Feet)<28)
+   {FS47Sound O;O.At=Ground;O.Gain=.16f;O.Lp=750;O.Rate=FMath::FRandRange(.9f,1.2f);A->Sfx(TEXT("thudSoft"),O);}
   }
-  if(Now.Stage==0&&Now.Age>2.5)
+  if(Now.Stage==0&&Now.Age>.3)
   {
    Now.Stage=1;
-   if(A){FS47Sound O;O.At=Feet+Now.Dir*3;O.Gain=.25f;O.Rate=1.4f;A->Sfx(TEXT("gust"),O);}
-   F->RecordEvidence(FString::Printf(TEXT("animals_flee_d%d"),F->Day()),FString::Printf(TEXT("At %s jackrabbits, a dozen or more, went past me all one way, toward the %s, flat out, and not one looked at me."),*S47Hap::ClockText(Now.Clock),*DirectionFrom(Feet,Feet+Now.Dir*10)));
+   FString Why;
+   if(M->Animals&&M->Animals->Warn(true,Now.At,0,Why))Now.Variant=TEXT("quail");
+   if(A){FS47Sound O;O.At=Now.At+Now.Dir*8;O.Gain=.2f;O.Rate=1.4f;A->Sfx(TEXT("gust"),O);}
+  }
+  if(Now.Stage==1&&Now.Age>3.6)
+  {
+   Now.Stage=2;
+   F->RecordEvidence(FString::Printf(TEXT("animals_flee_d%d"),F->Day()),FString::Printf(TEXT("At %s%s three jackrabbits went past me all one way, toward the %s, flat out, and not one looked at me."),*S47Hap::ClockText(Now.Clock),Now.Variant==TEXT("quail")?TEXT(" a covey of quail went up out of the brush ahead, and then"):TEXT(""),*DirectionFrom(Feet,Feet+Now.Dir*10)));
+   S47Thoughts::Think(M,TEXT("animals_flee"));
   }
   if(Now.Age>=Now.Len)EndEvent(true);
   return true;
@@ -4752,6 +5316,8 @@ bool FS47Happenings::StepMore(double Dt)
  {
   FProp* P=Prop(TEXT("devil"));
   if(P){PoseProp(*P,Now.At,Now.Age*2.4);ShowProp(*P,Now.Stage<2);}
+  // NIAGARA-PASS-20261116: its dust column, leaning a little as it wanders on the spot
+  if(P)if(UNiagaraComponent* Fx=P->Devil.Get();Fx&&Now.Stage<2)S47FxPass::Apply(Fx,S47FxPass::DevilFrame(1,3.2,FVector(FMath::Sin(Now.Age*.3)*150,FMath::Cos(Now.Age*.23)*120,0),S47FxPass::Tier(M)));
   const double Away=FVector2D::Distance(FVector2D(Now.At.X,Now.At.Z),FVector2D(Feet.X,Feet.Z));
   if(Now.Stage==0&&SeenLit(Now.At+FVector(0,3,0),200,20,LitGround|LitSky,TEXT("devil")))
   {
@@ -4807,6 +5373,19 @@ void FS47Happenings::PlanUnease(int32 Night)
  if(Night==1&&UneaseWant==1)UneaseAt.Add(FirstUneaseHour(Seed));
  else for(int32 K=0;K<UneaseWant;++K)UneaseAt.Add(20.5+(K+.2+.6*FS47NightRhythm::Roll(Seed,Night,0x55415400u+uint32(K)))*9./UneaseWant);
  UE_LOG(LogS47Happen,Display,TEXT("S47: unease night %d: %d wanted, first %.2f h, done already %d"),Night,UneaseWant,UneaseAt.Num()?FMath::Fmod(UneaseAt[0],24.):-1.,UneaseDone.Num());
+ // UNEASE-WARN-20261117: now and then one of them goes ahead of a real event drawn tonight (DrawUneaseWarn).
+ {
+  TMap<FString,int32> FromDays;TSet<FString> DoneToday;
+  for(const auto& KV:Plan)
+  {
+   if(M->Rhythm)if(const FS47RhythmEvent* E=M->Rhythm->Data().Find(FName(*KV.Key)))FromDays.Add(KV.Key,E->FromDay);
+   if(const int32* Last=LastDays.Find(KV.Key);Last&&*Last==F->Day())DoneToday.Add(KV.Key);
+  }
+  // Not drawn again on a Continue after tonight's has come (saved "uneaseWarned").
+  UneaseWarn=UneaseWarnedNight==Night?FUneaseWarn():DrawUneaseWarn(Seed,Night,Plan,FromDays,DoneToday,UneaseLast,UneaseOnce,UneaseDone);UneaseWarnTry=0;bWarnTry=false;
+  if(UneaseWarn.IsSet())UE_LOG(LogS47Happen,Display,TEXT("S47: unease night %d: a forewarning of %s (%s) from %s"),Night,*UneaseWarn.Event,
+   *S47Hap::ClockText(FMath::Fmod(UneaseWarn.EventAt,24.)*3600.),*S47Hap::ClockText(FMath::Fmod(UneaseWarn.At,24.)*3600.));
+ }
 }
 void FS47Happenings::StepUnease(double Dt)
 {
@@ -4856,6 +5435,36 @@ void FS47Happenings::StepUnease(double Dt)
   }()&&FireUnease(12,false,Why)){}
  }
  if(bSaroIn)OutsideSince=-1;
+ // UNEASE-WARN-20261117: tonight's forewarning (UneaseWarnStep): from its hour until five minutes before the event; let go at once
+ // when the event has come or gone from the plan, tonight's want is spent, or the gap after the last piece outlasts its window. The
+ // night's own (and the floor's unease) wait in the three quarters of an hour before it, so as not to spend it or its gap first.
+ {
+  const EUneaseWarnStep Ws=UneaseWarnNow(Clock);
+  if(Ws==EUneaseWarnStep::LetGo)
+  {
+   UneaseWarn.bDone=true;
+   UE_LOG(LogS47Happen,Display,TEXT("S47: unease forewarning of %s let go (no room left before it, or it has come or gone)"),*UneaseWarn.Event);
+  }
+  else if(Ws==EUneaseWarnStep::Try&&Uneasy.I<0&&Paced>=UneaseWarnTry)
+  {
+   UneaseWarnTry=Paced+4;
+   const int32 Nt=FS47FreeformSession::NightOf(Clock);
+   const double* EvAt=Plan.Find(UneaseWarn.Event);
+   if(EvAt&&UneaseWarnRoom(Nt,UneaseWant,UneaseNight==Nt?UneaseDone.Num():0,F->QuietNight(Nt),0,UneaseClock,Clock))
+   {
+    const double EvHour=*EvAt;
+    bWarnTry=true;
+    for(const int32 I:UneaseWarn.Pieces)if(!UneaseDone.Contains(I)&&FireUnease(I,false,Why))
+    {
+     UneaseWarn.bDone=true;UneaseWarnedNight=Nt;
+     UE_LOG(LogS47Happen,Display,TEXT("S47: unease %d forewarns %s at %s"),I+1,*UneaseWarn.Event,*S47Hap::ClockText(FMath::Fmod(EvHour,24.)*3600.));
+     break;
+    }
+    bWarnTry=false;
+   }
+  }
+  if(UneaseWarnHeld(Ws))return;
+ }
  // Otherwise, once its hour has come, the first in tonight's order that fits where the player is, every few seconds until one does.
  if(!bSlot||Uneasy.I>=0||Paced<UneaseTry)return;
  UneaseTry=Paced+4;
@@ -4901,7 +5510,9 @@ bool FS47Happenings::FireUnease(int32 I,bool bForced,FString& Why)
   const double Start=F->BodyStartHour(Night)+24,H=HourOfNight(Clock);
   if(!F->QuietNight(Night)&&H>Start-.25&&H<Start+.05){Why=TEXT("just before their hours");return false;}
   // Nor in the half hour before a danger drawn tonight.
-  for(const auto& KV:Plan)if(IsDanger(KV.Key)&&LastDays.FindRef(KV.Key)!=F->Day()&&H>=KV.Value-.5&&H<KV.Value+.25){Why=TEXT("a danger may be close");return false;}
+  // UNEASE-WARN-20261117: save the one a forewarning goes ahead of (and the shapes drawn to the same slot): that is its point.
+  const double* WarnAt=bWarnTry?Plan.Find(UneaseWarn.Event):nullptr;
+  for(const auto& KV:Plan)if(IsDanger(KV.Key)&&!(WarnAt&&FMath::IsNearlyEqual(KV.Value,*WarnAt,1e-6))&&LastDays.FindRef(KV.Key)!=F->Day()&&H>=KV.Value-.5&&H<KV.Value+.25){Why=TEXT("a danger may be close");return false;}
   if(!MayStart(TEXT("unease"))){Why=TEXT("the rhythm says not now");return false;}
  }
  US47Audio* A=M->Audio.Get();
@@ -5295,6 +5906,22 @@ void FS47Happenings::EndUneasy()
  if(I>=0&&!bForced&&Life.IsValid()&&M&&M->Rhythm)M->Rhythm->Ended(TEXT("unease"));
 }
 bool FS47Happenings::DevUnease(int32 I,FString& Why){return FireUnease(I,true,Why);}
+bool FS47Happenings::EchoUnease(FString& Why)
+{
+ auto* F=M?M->Freeform.Get():nullptr;
+ if(!F||!F->Active()){Why=TEXT("Freeform only");return false;}
+ if(!Now.Id.IsEmpty()){Why=TEXT("something else is on");return false;}
+ if(Uneasy.I>=0){Why=TEXT("unease is on already");return false;}
+ TArray<int32> Order=UneasePool;for(int32 I=0;I<UneaseCount();++I)Order.AddUnique(I);
+ for(const int32 I:Order)
+ {
+  if(!EchoMayUse(I))continue;
+  FString W;
+  if(FireUnease(I,true,W)){UE_LOG(LogS47Happen,Display,TEXT("S47: happenings: the take comes back: unease %d (%s)"),I+1,UneaseId(I));return true;}
+  Why=W;
+ }
+ return false;
+}
 // UNEASE-20261114: URO.md's rules by themselves (FireUnease asks them of every piece but F10's).
 int32 FS47Happenings::UneaseWantFor(int32 Night,float Many,bool bCalm)
 {
@@ -5309,6 +5936,60 @@ bool FS47Happenings::UneaseMayCome(int32 Night,int32 DoneTonight,bool bCalm,int3
  if(Night>1&&LastNightOfIt==Night-1)return No(TEXT("it came last night"));
  if(Clock-LastClock<UneaseGapS)return No(TEXT("too soon after the last one"));
  return true;
+}
+// UNEASE-WARN-20261117: the forewarnings by themselves (PlanUnease draws one, StepUnease tries it).
+TArray<int32> FS47Happenings::UneaseWarnRow(const FString& Event)
+{
+ TArray<int32> Out;
+ for(const S47Hap::FUneaseWarnRow& R:S47Hap::UneaseWarnRows)if(Event==R.Event)for(const int32 P:R.Pieces)if(P>=0&&P<UneaseCount())Out.Add(P);
+ return Out;
+}
+FS47Happenings::FUneaseWarn FS47Happenings::DrawUneaseWarn(int32 Seed,int32 Night,const TMap<FString,double>& InPlan,const TMap<FString,int32>& FromDays,
+ const TSet<FString>& DoneToday,const TMap<int32,int32>& LastNights,const TArray<FString>& Once,const TArray<int32>& DoneTonight)
+{
+ FUneaseWarn Out;
+ if(Night<=1||!(FS47NightRhythm::Roll(Seed,Night,0x55574e31u)<UneaseWarnChance(Night)))return Out;
+ // What may be forewarned tonight, in the table's order: drawn, able to come tonight, in the dark with room for the lead before it,
+ // and with a piece of its row that may still come (not last night's, not a once-a-game one spent, not tonight's already).
+ const double Lead=(UneaseWarnLeadMin+(UneaseWarnLeadMax-UneaseWarnLeadMin)*FS47NightRhythm::Roll(Seed,Night,0x55574e32u))/60.;
+ TArray<FUneaseWarn> Can;
+ for(const S47Hap::FUneaseWarnRow& R:S47Hap::UneaseWarnRows)
+ {
+  const double* At=InPlan.Find(R.Event);
+  if(!At||*At-Lead<20.||*At>FloorUntil-.25||DoneToday.Contains(R.Event)||FromDays.FindRef(R.Event)>Night)continue;
+  FUneaseWarn W;W.Event=R.Event;W.EventAt=*At;W.At=*At-Lead;
+  for(const int32 P:UneaseWarnRow(R.Event))
+  {
+   const int32* Last=LastNights.Find(P);
+   if((Last&&*Last==Night-1)||Once.Contains(UneaseId(P))||DoneTonight.Contains(P))continue;
+   W.Pieces.Add(P);
+  }
+  if(W.IsSet())Can.Add(MoveTemp(W));
+ }
+ if(Can.IsEmpty())return Out;
+ return Can[FMath::Min(Can.Num()-1,int32(FS47NightRhythm::Roll(Seed,Night,0x55574e33u)*Can.Num()))];
+}
+bool FS47Happenings::UneaseWarnRoom(int32 Night,int32 Want,int32 DoneTonight,bool bCalm,int32 LastNightOfIt,double LastClock,double Clock)
+{
+ return DoneTonight<FMath::Min(Want,UneaseMost)&&UneaseMayCome(Night,DoneTonight,bCalm,LastNightOfIt,LastClock,Clock);
+}
+FS47Happenings::EUneaseWarnStep FS47Happenings::UneaseWarnStep(bool bPending,double H,double WarnAt,bool bInPlan,double EvAt,bool bCame,bool bSpent,double GapEndsH)
+{
+ if(!bPending)return EUneaseWarnStep::None;
+ const double Last=EvAt-UneaseWarnCloseH;
+ if(!bInPlan||bCame||bSpent||H>=Last||GapEndsH>=Last)return EUneaseWarnStep::LetGo;
+ if(H<WarnAt-UneaseGapS/3600.)return EUneaseWarnStep::None;
+ return H<WarnAt?EUneaseWarnStep::Wait:EUneaseWarnStep::Try;
+}
+FS47Happenings::EUneaseWarnStep FS47Happenings::UneaseWarnNow(double Clock) const
+{
+ if(!UneaseWarn.IsSet()||UneaseWarn.bDone||!M||!M->Freeform)return EUneaseWarnStep::None;
+ const double H=HourOfNight(Clock);
+ const double* EvAt=Plan.Find(UneaseWarn.Event);const int32* EvLast=LastDays.Find(UneaseWarn.Event);
+ const bool bCame=(EvLast&&*EvLast==M->Freeform->Day())||Now.Id==UneaseWarn.Event;
+ const bool bSpent=UneaseDone.Num()>=FMath::Min(UneaseWant,UneaseMost);
+ const double GapEndsH=H+FMath::Max(0.,UneaseClock+UneaseGapS-Clock)/3600.;
+ return UneaseWarnStep(true,H,UneaseWarn.At,EvAt!=nullptr,EvAt?*EvAt:0.,bCame,bSpent,GapEndsH);
 }
 bool FS47Happenings::UneaseRulesSelfTest(TArray<FString>& Lines)
 {
@@ -5334,6 +6015,83 @@ bool FS47Happenings::UneaseRulesSelfTest(TArray<FString>& Lines)
   FS47Happenings B(nullptr);B.Begin(S47J::Read(S47J::Write(A.Save())));
   FS47Happenings C(nullptr);C.Begin(nullptr);FS47Happenings D(nullptr);D.Begin(S47J::Read(S47J::Write(C.Save())));
   Check(FMath::IsNearlyEqual(B.UneaseClock,Clock)&&D.UneaseClock<0&&!C.Save()->HasField(TEXT("uneaseClock")),TEXT("the last piece's clock survives a Continue; an older save has none and writes none"));
+ }
+ // UNEASE-WARN-20261117: the forewarnings.
+ {
+  TMap<FString,double> P;P.Add(TEXT("figure_near"),26.5);P.Add(TEXT("landing"),24.2);P.Add(TEXT("eyes_window"),27.);P.Add(TEXT("car_dies"),23.);
+  const TMap<FString,int32> NoFrom;const TSet<FString> NoDone;const TMap<int32,int32> NoLast;const TArray<FString> NoOnce;const TArray<int32> NoTonight;
+  bool bSame=true,bFirst=true,bLead=true,bKnown=true,bFrom=true,bToday=true;int32 Some=0,Tries=0;int32 Week1=0,Week1Tries=0;
+  TMap<FString,int32> Later;Later.Add(TEXT("figure_near"),99);Later.Add(TEXT("landing"),99);Later.Add(TEXT("eyes_window"),99);
+  TSet<FString> Came;Came.Add(TEXT("figure_near"));Came.Add(TEXT("landing"));Came.Add(TEXT("eyes_window"));
+  for(int32 Sd=1;Sd<=60;++Sd)for(int32 Night=1;Night<=31;++Night)
+  {
+   const FUneaseWarn W=DrawUneaseWarn(Sd,Night,P,NoFrom,NoDone,NoLast,NoOnce,NoTonight),W2=DrawUneaseWarn(Sd,Night,P,NoFrom,NoDone,NoLast,NoOnce,NoTonight);
+   bSame&=W.Event==W2.Event&&W.At==W2.At&&W.Pieces==W2.Pieces;
+   if(Night==1)bFirst&=!W.IsSet();
+   if(Night>=8){++Tries;Some+=W.IsSet()?1:0;}
+   else if(Night>=2){++Week1Tries;Week1+=W.IsSet()?1:0;}
+   if(W.IsSet())
+   {
+    const double Ahead=(W.EventAt-W.At)*60.;
+    bLead&=Ahead>=UneaseWarnLeadMin-1e-6&&Ahead<=UneaseWarnLeadMax+1e-6&&P.Contains(W.Event)&&FMath::IsNearlyEqual(P[W.Event],W.EventAt);
+    for(const int32 I:W.Pieces)bKnown&=UneaseWarnRow(W.Event).Contains(I)&&FloorUneaseFits(I);
+   }
+   bFrom&=!DrawUneaseWarn(Sd,Night,P,Later,NoDone,NoLast,NoOnce,NoTonight).IsSet();
+   bToday&=!DrawUneaseWarn(Sd,Night,P,NoFrom,Came,NoLast,NoOnce,NoTonight).IsSet();
+  }
+  Check(bSame&&bFirst&&Week1>Week1Tries/10&&Week1<Week1Tries*7/20,*FString::Printf(TEXT("a forewarning is the seed's alone, never on the first night, and rarer in the first week (%d of %d nights 2 to 7)"),Week1,Week1Tries));
+  Check(bLead&&bKnown&&Some>Tries/5&&Some<Tries*3/5,*FString::Printf(TEXT("a forewarning comes 10 to 25 minutes ahead of a drawn event, with a piece of its row, now and then (%d of %d nights from the second week)"),Some,Tries));
+  Check(bFrom&&bToday,TEXT("never a forewarning of what cannot come tonight (its from_day later, or come already today)"));
+  // Its pieces each fit the event's own places (one at least can be had where the event can), and none is the strong once-a-game two.
+  bool bFits=true;
+  for(const S47Hap::FUneaseWarnRow& R:S47Hap::UneaseWarnRows)
+  {
+   uint32 Any=0;const TArray<int32> Row=UneaseWarnRow(R.Event);
+   for(const int32 I:Row){Any|=FloorUneaseWhere(I);bFits&=I!=2&&I!=19&&FloorUneaseFits(I);}
+   bFits&=!Row.IsEmpty()&&(Any&NeedMask(R.Event))!=0;
+  }
+  Check(bFits,TEXT("each forewarning's row has unease that can be had where its event comes, never your name or the note"));
+  // The budget: one of the night's own, never past the cap or tonight's want, and the gap between two holds for it too.
+  bool bCapW=true;
+  for(int32 Night=2;Night<=31;++Night)for(const bool bCalm:{false,true})for(int32 Want=1;Want<=UneaseMost;++Want)for(int32 Done=0;Done<=UneaseMost;++Done)
+   if(UneaseWarnRoom(Night,Want,Done,bCalm,0,-1e9,Clock))bCapW&=Done+1<=Want&&Done+1<=(bCalm?UneaseMostCalm:UneaseMost);
+  Check(bCapW&&!UneaseWarnRoom(9,2,1,false,0,Clock-20*60.,Clock)&&UneaseWarnRoom(9,2,1,false,0,Clock-UneaseGapS,Clock)&&!UneaseWarnRoom(9,1,1,false,0,-1e9,Clock),
+   TEXT("a forewarning is one of the night's unease: never past tonight's want or the cap, and never within the gap"));
+  // A piece last night, or tonight already, is not its: with both of a row's spent the event is not forewarned.
+  TMap<FString,double> One;One.Add(TEXT("figure_near"),26.5);
+  bool bSpent=true;
+  for(int32 Sd=1;Sd<=60;++Sd)for(int32 Night=8;Night<=20;++Night)
+  {
+   TMap<int32,int32> Ln;Ln.Add(4,Night-1);
+   const FUneaseWarn W=DrawUneaseWarn(Sd,Night,One,NoFrom,NoDone,Ln,NoOnce,{3});
+   bSpent&=!W.IsSet();
+   const FUneaseWarn W1=DrawUneaseWarn(Sd,Night,One,NoFrom,NoDone,Ln,NoOnce,NoTonight);
+   bSpent&=!W1.IsSet()||W1.Pieces==TArray<int32>({3});
+  }
+  Check(bSpent,TEXT("a forewarning never uses last night's piece or one come tonight"));
+  // The hold and its release (UneaseWarnStep): event at 26.5, forewarning from 26.2.
+  using ES=EUneaseWarnStep;
+  const auto St=[](double H,bool bIn=true,bool bCame=false,bool bSpent=false,double Gap=0){return UneaseWarnStep(true,H,26.2,bIn,26.5,bCame,bSpent,Gap>0?Gap:H);};
+  Check(St(25.)==ES::None&&St(25.5)==ES::Wait&&St(26.1)==ES::Wait&&St(26.25)==ES::Try&&St(26.5-UneaseWarnCloseH)==ES::LetGo&&UneaseWarnStep(false,26.25,26.2,true,26.5,false,false,26.25)==ES::None,
+   TEXT("a forewarning holds the night's unease only in the three quarters of an hour before it, and is tried from its hour to five minutes before what it warns of"));
+  Check(St(26.25,false)==ES::LetGo&&St(25.6,true,true)==ES::LetGo&&St(25.6,true,false,true)==ES::LetGo&&St(25.6,true,false,false,26.45)==ES::LetGo&&St(25.6,true,false,false,26.3)==ES::Wait,
+   TEXT("the hold is let go at once when what it warns of has left the plan or come, tonight's unease is spent, or the last piece's gap outlasts its window"));
+  Check(UneaseWarnHeld(ES::Wait)&&UneaseWarnHeld(ES::Try)&&!UneaseWarnHeld(ES::None)&&!UneaseWarnHeld(ES::LetGo),
+   TEXT("while a forewarning holds, the night's own unease does not come"));
+  Check(!FloorUneaseHeld(true,true,false)&&FloorUneaseHeld(true,true,true)&&FloorUneaseHeld(true,false,false)&&!FloorUneaseHeld(false,true,true),
+   TEXT("the floor always wins: open on an unnoticed night its unease is never held for a forewarning"));
+  {
+   TMap<FString,double> Late;Late.Add(TEXT("figure_near"),FloorUntil-.2);Late.Add(TEXT("landing"),29.7);
+   bool bLate=true;
+   for(int32 Sd=1;Sd<=60;++Sd)for(int32 Night=2;Night<=31;++Night)bLate&=!DrawUneaseWarn(Sd,Night,Late,NoFrom,NoDone,NoLast,NoOnce,NoTonight).IsSet();
+   Check(bLate,TEXT("never a forewarning of an event later than a quarter of an hour before the floor closes"));
+  }
+  {
+   FS47Happenings A(nullptr);A.Begin(nullptr);A.UneaseWarnedNight=9;
+   FS47Happenings B(nullptr);B.Begin(S47J::Read(S47J::Write(A.Save())));
+   FS47Happenings C(nullptr);C.Begin(nullptr);
+   Check(B.UneaseWarnedNight==9&&C.UneaseWarnedNight==0&&!C.Save()->HasField(TEXT("uneaseWarned"))&&!C.UneaseWarn.IsSet(),TEXT("a forewarning that came tonight survives a Continue and is not drawn again"));
+  }
  }
  return OK;
 }
@@ -5380,6 +6138,32 @@ float FS47Happenings::DoseAt(const FVector& Foot,FString& Near,double& NearM) co
  float Sum=.015f;Near.Empty();NearM=1e9;
  const FString Area=M&&M->Web?M->Web->Area():FString();
  if(Area.IsEmpty()||Area==TEXT("roswell")||!M->Freeform)return Sum;
+ // GEIGER-USE-20261114 (S47GeigerSurvey.h): the land's own background, seeded and low, in place of one number everywhere; the
+ // clothes the first hour after coming to; and what a source with the unknown cause left, halving every two days. A transmitter's
+ // place reads as the land does, and the station's equipment has nothing outside. Neither of these is ever the nearest thing.
+ {
+  const FS47FreeformSession* G=M->Freeform.Get();
+  double RX=0,RZ=0;
+  if(S47OpenLand::RoadOf(Area,Foot.X,Foot.Z,RX,RZ))
+  {
+   Sum=S47Geiger::Background(G->Seed(),RX,RZ);
+   // STRIKE-FIELD-20261116: Tafoya Flat ticks a little over the land round it, more with a storm over it (never what a source leaves)
+   if(S47StrikeField::On())Sum+=float(.012*S47StrikeField::FieldK(RX,RZ,250)*(1.+2.*FS47StrikeField::StormK()));
+  }
+  if(G->RulesLive())
+  {
+   if(Survey.SleeveFrom>=0)Sum+=S47Geiger::SleeveDose(G->Clock()-Survey.SleeveFrom);
+   for(const FS47FieldSources::FSource& S:G->FieldSources.All())
+   {
+    if(S.Cause!=TEXT("unknown")||S.From<0||G->Clock()<S.From)continue;
+    const float A=S47Geiger::CauseDose(S.Cause,(G->Clock()-S.From)/3600.);
+    if(A<.002f)continue;
+    const FVector At=S47OpenLand::FromRoad(Area,S.X,S.Z);
+    const double D=FVector2D::Distance(FVector2D(At.X,At.Z),FVector2D(Foot.X,Foot.Z));
+    Sum+=A/float(1.+FMath::Square(D/6.))+.15f*A/float(1.+FMath::Square(D/50.));
+   }
+  }
+ }
  const auto Add=[&](const FVector& At,float Strength,double R0,const FString& What)
  {
   const double D=FVector2D::Distance(FVector2D(At.X,At.Z),FVector2D(Foot.X,Foot.Z));
@@ -5391,7 +6175,9 @@ float FS47Happenings::DoseAt(const FVector& Foot,FString& Near,double& NearM) co
  // Hot in the middle, and faint a long way out, so that walking the right way the ticks come faster: it leads to what nobody saw.
  for(const FSite& S:Sites)if(S.Kind==TEXT("landing")&&!S47HapRakedSite(M,S.Place,S.Night)){const FVector At=Road(S.X,S.Z);Add(At,1.1f,5.,FString::Printf(TEXT("landing:%d"),S.Serial));Add(At,.16f,110.,FString::Printf(TEXT("landing:%d"),S.Serial));}
  // The dead cow's ring, a little and a little further out; the truck's warm hood, a little, the night it was warm.
- for(const FSite& S:Sites)if(S.Kind==TEXT("carcass")){const FVector At=Road(S.X,S.Z);Add(At,.3f,5.,TEXT("carcass"));Add(At,.07f,70.,TEXT("carcass"));}
+ // GEIGER-USE-20261114 (Tom, point 6): a carcass is a little over background, not a climb: beside it still enough (over .07) to lift
+ // the counter by itself as before, never "It's climbing" (.12).
+ for(const FSite& S:Sites)if(S.Kind==TEXT("carcass")){const FVector At=Road(S.X,S.Z);Add(At,.065f,5.,TEXT("carcass"));Add(At,.02f,60.,TEXT("carcass"));}
  auto* F=M->Freeform.Get();
  if(HoodNight==F->Day()&&M->World)if(FS47Truck* T=M->World->TruckHere())Add(T->Position,.3f,3.,TEXT("hood"));
  // Marks left at a site by a visit, as the magnetometer has them (FS47Places::StepNeedle): in the frame the player stands in.
@@ -5425,11 +6211,19 @@ float FS47Happenings::DoseAt(const FVector& Foot,FString& Near,double& NearM) co
 void FS47Happenings::StepGeiger(double Dt)
 {
  if(!M||!M->Freeform||!M->Player)return;
+ // GEIGER-USE-20261114: coming to from being taken (its record is written at the waking: TimesTaken counts them), whatever is open:
+ // the clothes read over background for the hour after (S47Geiger::SleeveDose, in DoseAt). A loaded game only takes the count as it is.
+ if(M->Freeform->RulesLive()&&!(M->Freeform->Taken&&M->Freeform->Taken->Busy()))
+ {
+  if(TakenSeen>=0&&M->Freeform->TimesTaken()>TakenSeen){Survey.SleeveFrom=M->Freeform->Clock();Survey.SleeveHeld=0;Survey.SleeveKey.Empty();Survey.SleeveAt=-1;bSleeveSaid=false;}
+  TakenSeen=M->Freeform->TimesTaken();
+ }
  const bool bCan=GeigerBuilt()&&Dt>0&&!Driving()&&!M->ModalOpen()&&M->Mode==US47Main::EMode::Play&&!M->bPausedByMenu&&!(M->FieldCamera&&M->FieldCamera->bRaised);
  US47Audio* A=M->Audio.Get();
  if(!bCan)
  {
   Dose=0;GeigerUpFor=0;GmMeter=0;GeigerReadFor=0;PoseGeiger(false);
+  EndSurvey(); // GEIGER-USE-20261114: in the cab, a menu open: what was walked is noted
   if(bGmRoar&&A)A->Stop(S47Hap::GmRoarKey,.1f);
   bGmRoar=false;return;
  }
@@ -5468,11 +6262,19 @@ void FS47Happenings::StepGeiger(double Dt)
  const float Want=FMath::Clamp(float(FMath::LogX(10.,1.+GmMeter/1.5)/FMath::LogX(10.,1.+PegCps/1.5)),0.f,1.f);
  Needle+=(Want-Needle)*FMath::Min(1.f,float(Dt)*6.f);
  Needle=FMath::Clamp(Needle,0.f,Dose>.85f?1.f:.97f);
- if((Dose>.07f&&!bGeigerAway)||bGeigerHeld)GeigerUpFor=4;else GeigerUpFor-=Dt;
+ // GEIGER-USE-20261114: the sleeve lifts the counter and says it climbs by itself once a taking; after that only the ground does.
+ const float Sleeve=Survey.SleeveFrom>=0?S47Geiger::SleeveDose(M->Freeform->Clock()-Survey.SleeveFrom):0.f;
+ const float Lifts=bSleeveSaid?Dose-Sleeve:Dose;
+ if((Lifts>.07f&&!bGeigerAway)||bGeigerHeld)GeigerUpFor=4;else GeigerUpFor-=Dt;
  PoseGeiger(GeigerUpFor>0);
  GeigerNoteIn-=Dt;
- if(Dose>.12f&&GeigerNoteIn<=0&&M->UI){M->UI->Toast(Dose>.85f?TEXT("COUNTER / Pegged."):TEXT("COUNTER / It's climbing."),3);GeigerNoteIn=Dose>.85f?20.:40.;}
+ // TEXT-CALM-20261115 (Tom, d74: «bare når geigeren er oppe og brukes?»): the clicks and the dial as ever; the words only while the
+ // player holds it up, and only when its level climbs (S47TickText). The sleeve's climb lifts it once a taking, said or not.
+ GeigerLevel=S47TickText::CounterLevel(Lifts,Dose,GeigerLevel);
+ if(GeigerLevel>0&&Sleeve>0&&Dose-Sleeve<=.12f)bSleeveSaid=true;
+ if(S47TickText::CounterSays(bGeigerHeld,GeigerLevel,GeigerSaid)&&M->UI)M->UI->Toast(GeigerLevel>=2?TEXT("COUNTER / Pegged."):TEXT("COUNTER / It's climbing."),3);
  auto* F=M->Freeform.Get();
+ StepSurvey(Dt); // GEIGER-USE-20261114
  // EVIDENCE-DOSSIER slice 2: out and ticking (held up, or up on its own as it climbs), close to what came (its marks, or itself) for a
  // few seconds: what the counter made of it is that one's GEIGER, nothing as much as a climb. The marks' night is the visit's.
  {
@@ -5519,7 +6321,151 @@ void FS47Happenings::StepGeiger(double Dt)
  UE_LOG(LogS47Happen,Display,TEXT("S47: counter reads %.2f at %s, %.0f m: kept as %s"),Dose,*What,NearM,*Key);
  M->RequestAutosave();
 }
-// Held up in the lower left of the view while it climbs: a case, a cream dial with a red end and a needle. Nothing on the HUD.
+// ---------------------------------------------------------------- GEIGER-USE-20261114: the counter as a tool (S47GeigerSurvey.h)
+namespace S47HapGeiger
+{
+ // A fresh draw each time it is asked (the counts are never twice the same), from the seed and the clock.
+ FRandomStream Draw(int32 Seed,double Clock,int32 Salt){return FRandomStream(int32(uint32(Seed)*2654435761U^uint32(FMath::Fmod(FMath::Abs(Clock)*16.,2e9))^uint32(Salt)*40503U));}
+}
+void FS47Happenings::StepSurvey(double Dt)
+{
+ FS47FreeformSession* F=M&&M->Freeform?M->Freeform.Get():nullptr;
+ if(!F||!F->RulesLive()||!M->Web){EndSurvey();return;}
+ const double Clk=F->Clock();
+ FVector2D Road;
+ if(!F->EventPlaces||!F->EventPlaces->PlayerRoad(Road)){EndSurvey();return;}
+ FRandomStream Rng=S47HapGeiger::Draw(F->Seed(),Clk,1114);
+ // Held to the sleeve in that hour, for a few seconds: one record, and a jar of it can be taken (FS47FreeformSession::TakeSleeveSample).
+ if(Survey.SleeveFrom>=0&&Clk-Survey.SleeveFrom>=0&&Clk-Survey.SleeveFrom<S47Geiger::SleeveFor&&Survey.SleeveKey.IsEmpty()&&bGeigerHeld)
+ {
+  Survey.SleeveHeld+=Dt;
+  if(Survey.SleeveHeld>=S47Geiger::SleeveHoldS)
+  {
+   const float Ground=FMath::Max(.005f,Dose-S47Geiger::SleeveDose(Clk-Survey.SleeveFrom));
+   const bool bStation=Survey.StationCpm>0;
+   const int32 Read=S47Geiger::Cpm(Dose,Rng,20),Against=bStation?Survey.StationCpm:S47Geiger::Cpm(Ground,Rng,20);
+   Survey.SleeveKey=FString::Printf(TEXT("geiger-sleeve-%d-%d"),F->Day(),int32(Clk));Survey.SleeveAt=Clk;
+   F->RecordEvidence(Survey.SleeveKey,S47Geiger::SleeveLine(Read,Against,bStation));
+   if(M->UI)M->UI->Toast(TEXT("The counter against my sleeve: noted. The sample kit can swab it."),4.f);
+   UE_LOG(LogS47Happen,Display,TEXT("S47: counter on the sleeve %.0f s after coming to: %d cpm against %d"),Clk-Survey.SleeveFrom,Read,Against);
+   M->RequestAutosave();
+  }
+ }
+ else Survey.SleeveHeld=0;
+ // At SARO: held up out in the yard for a few seconds, the station's background, once a day.
+ if(M->Web->Area()==TEXT("saro"))
+ {
+  EndSurvey();
+  if(bGeigerHeld&&!S47SaroSave::InStation(M))
+  {
+   Survey.StationHeld+=Dt;
+   const FString Key=FString::Printf(TEXT("geiger-station-bg.d%d"),F->Day());
+   if(Survey.StationHeld>=S47Geiger::StationHoldS&&!F->HasFinding(Key))
+   {
+    // the yard's own, not the clothes the first hour after coming to
+    const float Yard=FMath::Max(.005f,Dose-(Survey.SleeveFrom>=0?S47Geiger::SleeveDose(Clk-Survey.SleeveFrom):0.f));
+    const int32 Read=FMath::Max(1,S47Geiger::Cpm(Yard,Rng,60));
+    Survey.StationCpm=Read;Survey.StationAt=Clk;
+    F->RecordEvidence(Key,S47Geiger::StationLine(F->Day(),Clk,Read));
+    if(M->UI)M->UI->Toast(TEXT("Background at the station: noted. Out there the counter reads against it."),4.f);
+    UE_LOG(LogS47Happen,Display,TEXT("S47: station background %d cpm (dose %.3f)"),Read,Dose);
+    M->RequestAutosave();
+   }
+  }
+  else Survey.StationHeld=0;
+  return;
+ }
+ Survey.StationHeld=0;
+ // Out on the land: held up and walked, a reading every few metres at the place it is nearest.
+ if(!bGeigerHeld){EndSurvey();return;}
+ const FS47EventPlace* P=F->EventPlaces->NearestTo(Road,S47Geiger::PlaceM);
+ if(!P){EndSurvey();return;}
+ const int32 Night=FS47FreeformSession::NightOf(Clk);
+ if(Survey.Active()&&(Survey.Place()!=P->Id||Survey.Night()!=Night))EndSurvey();
+ if(!Survey.Active())Survey.Start(P->Id,P->Title,P->X,P->Z,Night);
+ if(Survey.Log(Road.X,Road.Y,S47Geiger::Cpm(Dose,Rng,15),Clk)&&Survey.Full())EndSurvey();
+}
+void FS47Happenings::EndSurvey()
+{
+ if(!Survey.Active())return;
+ FS47FreeformSession* F=M&&M->Freeform?M->Freeform.Get():nullptr;
+ if(!F||!M->Web){Survey.Drop();return;}
+ // What the line may name: the truck, the place's way in, the other places about it.
+ TArray<FS47GeigerSurvey::FMark> Marks;
+ const FString Area=M->Web->Area();
+ if(M->World)if(FS47Truck* T=M->World->TruckHere()){double RX=0,RZ=0;if(S47OpenLand::RoadOf(Area,T->Position.X,T->Position.Z,RX,RZ))Marks.Add({TEXT("the truck"),RX,RZ});}
+ if(F->EventPlaces)if(const FS47EventPlace* P=F->EventPlaces->Find(Survey.Place()))
+ {
+  if(FVector2D::Distance(FVector2D(P->EntryX,P->EntryZ),FVector2D(P->X,P->Z))>3)Marks.Add({TEXT("the way in"),P->EntryX,P->EntryZ});
+  for(const FS47EventPlace& O:F->EventPlaces->All())if(O.Id!=P->Id&&FVector2D::Distance(FVector2D(O.X,O.Z),FVector2D(P->X,P->Z))<700)Marks.Add({O.Title,O.X,O.Z});
+ }
+ const FString Place=Survey.Place();const int32 Night=Survey.Night();const int32 N=Survey.Count();
+ FS47GeigerSurvey::FHot Hot;
+ const FString Line=Survey.Close(Survey.StationCpm,Marks,&Hot);
+ if(Line.IsEmpty())return;
+ FString Key=FString::Printf(TEXT("geiger-survey.%s.n%d"),*Place,Night);
+ for(int32 K=2;K<=5&&F->HasFinding(Key);++K)Key=FString::Printf(TEXT("geiger-survey.%s.n%d.%d"),*Place,Night,K);
+ if(F->HasFinding(Key))return;
+ F->RecordEvidence(Key,Line);
+ if(!Hot.Place.IsEmpty()){Hot.Key=Key;Survey.Keep(Hot);}
+ if(M->UI)M->UI->Toast(TEXT("The counter's readings here: noted."),3.f);
+ UE_LOG(LogS47Happen,Display,TEXT("S47: counter survey at %s, night %d, %d readings%s: %s"),*Place,Night,N,Hot.Place.IsEmpty()?TEXT(""):*FString::Printf(TEXT(", hot spot %.0f %.0f at %d cpm"),Hot.X,Hot.Z,Hot.Cpm),*Line);
+ M->RequestAutosave();
+}
+bool FS47Happenings::GeigerToJar(int32 Jar,FString& Words)
+{
+ Words.Reset();
+ FS47FreeformSession* F=M&&M->Freeform?M->Freeform.Get():nullptr;
+ if(!F||!GeigerBuilt())return false;
+ const FS47FieldSamples::FSample* S=F->Samples.Find(Jar);
+ if(!S||!S->bIn)return false;
+ const double Clk=F->Clock();
+ // From what it came from: the source's start where there is one, the jar's own clock otherwise.
+ double From=S->At;
+ if(const FS47FieldSources::FSource* Src=F->FieldSources.Find(S->SourceId);Src&&Src->From>=0)From=FMath::Min(From,Src->From);
+ const bool bHot=Survey.HotNear(S->X,S->Z,S->Night)!=nullptr;
+ const float Bench=S47Geiger::Background(F->Seed(),0,0);
+ FRandomStream Rng=S47HapGeiger::Draw(F->Seed(),Clk,Jar);
+ const int32 Read=S47Geiger::Cpm(Bench+S47Geiger::JarDose(S->Kind,S->Trace,(Clk-From)/3600.,bHot),Rng,60),Own=S47Geiger::Cpm(Bench,Rng,60);
+ Words=S47Geiger::BenchLine(FString::Printf(TEXT("jar %d, %s"),Jar,*S47Samples::Label(S->Kind,S->Trace)),F->Day(),Clk,Read,Own);
+ F->RecordEvidence(FString::Printf(TEXT("geiger-bench.jar%d.d%d"),Jar,F->Day()),Words);
+ UE_LOG(LogS47Happen,Display,TEXT("S47: counter to jar %d at the bench, %.1f h after: %d cpm, bench %d"),Jar,(Clk-From)/3600.,Read,Own);
+ return true;
+}
+bool FS47Happenings::GeigerToFragment(FString& Words)
+{
+ Words.Reset();
+ FS47FreeformSession* F=M&&M->Freeform?M->Freeform.Get():nullptr;
+ if(!F||!GeigerBuilt()||!F->Field||F->Field->InventoryCount(TEXT("fragment"))+F->Field->InventoryCount(TEXT("archived_fragment"))<=0)return false;
+ const double Clk=F->Clock();
+ // When it came out of the ground is not known: what it reads the first time is its own, and it falls from there as the unknown does.
+ if(Survey.FragFrom<0){FRandomStream First=S47HapGeiger::Draw(F->Seed(),0,4711);Survey.FragA=.10f+.06f*First.FRand();Survey.FragFrom=Clk;}
+ const float Bench=S47Geiger::Background(F->Seed(),0,0);
+ FRandomStream Rng=S47HapGeiger::Draw(F->Seed(),Clk,99);
+ const int32 Read=S47Geiger::Cpm(Bench+Survey.FragA*S47Geiger::Decay((Clk-Survey.FragFrom)/3600.),Rng,60),Own=S47Geiger::Cpm(Bench,Rng,60);
+ Words=S47Geiger::BenchLine(TEXT("the field fragment"),F->Day(),Clk,Read,Own);
+ F->RecordEvidence(FString::Printf(TEXT("geiger-bench.fragment.d%d"),F->Day()),Words);
+ M->RequestAutosave();
+ return true;
+}
+FString FS47Happenings::GeigerJarNote(int32 Jar)
+{
+ FS47FreeformSession* F=M&&M->Freeform?M->Freeform.Get():nullptr;
+ if(!F)return FString();
+ const FS47FieldSamples::FSample* S=F->Samples.Find(Jar);
+ const FS47GeigerSurvey::FHot* H=S?Survey.HotNear(S->X,S->Z,S->Night):nullptr;
+ if(!H)return FString();
+ const FString Line=S47Geiger::HotJarLine(Jar,H->Title,S47Geiger::JarDose(S->Kind,S->Trace,0,false)>0);
+ F->RecordEvidence(FString::Printf(TEXT("sample-hot.jar%d"),Jar),Line);
+ return Line;
+}
+FString FS47Happenings::SleeveRecord(double Clock) const
+{
+ return !Survey.SleeveKey.IsEmpty()&&Clock>=Survey.SleeveAt&&Clock-Survey.SleeveAt<=S47Geiger::SleeveKeep?Survey.SleeveKey:FString();
+}
+// Held up low in the view while it climbs: a case, a cream dial with a red end and a needle. Nothing on the HUD. VISIBLE-GEAR-20261114
+// (Tom: no hands, the things themselves show): where S47HeldView's table says, on the right; on the left while the right hand holds
+// something and the left is free; out of the picture while both are taken or the field camera is raised (it still ticks).
 void FS47Happenings::PoseGeiger(bool bShow)
 {
  if(!M||!M->Player||!IsValid(M->Web.Get()))return;
@@ -5527,9 +6473,12 @@ void FS47Happenings::PoseGeiger(bool bShow)
  bGeigerUp=bShow&&P;
  if(!P)return;
  if(!bShow){ShowProp(*P,false);return;}
+ const S47HeldView::ESlot Side=S47HeldView::Resolve(S47HeldView::Gather(M,true)).Geiger;
+ if(Side==S47HeldView::ESlot::None){ShowProp(*P,false);return;}
  const FS47Cam Cam=FS47Cam::Of(M->Player);
- const FVector Base=Cam.Pos+Cam.Forward*.40-Cam.Up*.22-Cam.Right*.17;
- const FQuat Q=Cam.Quaternion()*S47Three::Euler(-.45,.3,0,TEXT("YXZ"));
+ FVector Base=S47HeldView::At(Cam,S47HeldView::EGear::Geiger,Side);
+ if(!S47HeldView::Fit(M,Cam,Base)){ShowProp(*P,false);return;} // against a wall: back toward the eye, or out of the picture
+ const FQuat Q=S47HeldView::Turn(Cam,S47HeldView::EGear::Geiger,Side);
  const int32 Last=P->Parts.Num()-1;
  for(int32 I=0;I<P->Parts.Num();++I)
  {
@@ -5718,6 +6667,149 @@ bool FS47Happenings::FloorSelfTest(TArray<FString>& Lines)
   }
   Check(bTiers&&!MayAt(TEXT("horizon_figure"),5,23.5)&&MayAt(TEXT("horizon_figure"),5,26.),TEXT("the floor offers hints and glimpses only, each in its own tier (the figure on the rise not before midnight)"));
  }
+ // FLOOR-DANGER-20261117 (Tom, 17 Nov: the reserve may be calm, unsettling or dangerous; week 1 stays without danger). The week's
+ // danger from the embedded file decides, once a night by the seed, whether the floor asks a danger first; each is still asked by
+ // its own first day (TryEvent), and refused, the night falls to the calm order as before.
+ {
+  FS47Rhythm RulesD(nullptr);RulesD.UseEmbedded();
+  const FS47RhythmData& DD=RulesD.Data();
+  const auto FirstGoes=[&DD](const TArray<FString>& Order,int32 Day,const TArray<FString>& Refused)->FString
+  {
+   // As StepFloor walks it: the dangers ahead, then the rest; the first day held as TryEvent holds it, the world's refusals given.
+   for(const FString& Id:Order)
+   {
+    if(Refused.Contains(Id))continue;
+    if(const FS47RhythmEvent* Ev=DD.Find(FName(*Id)))if(Day<Ev->FromDay)continue;
+    return Id;
+   }
+   return FString();
+  };
+  bool bWeekOne=true,bNeverDanger=true;
+  for(int32 Day=1;Day<=4;++Day)bWeekOne&=DD.Week(Day).Danger<=0.f;
+  for(const int32 Seed:{1,47,123456})for(int32 Night=2;Night<=30;++Night)
+  {
+   const float Wd=DD.Week(Night).Danger;
+   const bool bLean=FloorLeansDanger(Wd,false,Seed,Night);
+   if(Wd<=0.f)
+   {
+    bNeverDanger&=!bLean;
+    for(const uint32 Sit:{SaroIn,InTruck,OnFoot,InTown})for(const FString& Id:FloorOrder(Sit,false,Seed,Night,bLean,true))bNeverDanger&=!IsDanger(Id);
+   }
+   bNeverDanger&=!FloorLeansDanger(Wd,true,Seed,Night)&&!FloorLeansDanger(0.f,false,Seed,Night);
+  }
+  Check(bWeekOne&&bNeverDanger,TEXT("a day with the week's danger at 0 (days 1-4), or a calm night, never has a danger from the floor"));
+  // A spread of rolls at danger .5: about half the nights lean, not all and not none.
+  int32 Half=0;for(int32 Night=1;Night<=400;++Night)Half+=FloorLeansDanger(.5f,false,47,Night)?1:0;
+  Check(Half>120&&Half<280,*FString::Printf(TEXT("at danger 0.5 about half the nights lean dangerous (%d of 400)"),Half));
+  // Driving, from day 3, a night that leans dangerous: the light over the cab comes first (the woman by the road waits for day 12,
+  // the voice for a wrong answer on the CB); on foot the figure, from day 10.
+  bool bCab=true,bFoot=true,bAhead=true,bFall=true;
+  for(const int32 Seed:{1,47,123456})for(int32 Day=3;Day<=30;++Day)
+  {
+   const TArray<FString> Cab=FloorOrder(InTruck,false,Seed,Day,true,false);
+   bCab&=FirstGoes(Cab,Day,{})==TEXT("car_light")||(Day>=12&&FirstGoes(Cab,Day,{})==TEXT("hitchhiker"));
+   bCab&=!Cab.Contains(TEXT("cb_echo"))&&FloorOrder(InTruck,false,Seed,Day,true,true).Contains(TEXT("cb_echo"))&&!Cab.Contains(TEXT("figure_near"));
+   const TArray<FString> Out=FloorOrder(OnFoot,false,Seed,Day,true,true);
+   bFoot&=Day>=10?FirstGoes(Out,Day,{})==TEXT("figure_near"):!IsDanger(FirstGoes(Out,Day,{}));
+   bFoot&=!Out.Contains(TEXT("car_light"))&&!Out.Contains(TEXT("hitchhiker"))&&!Out.Contains(TEXT("cb_echo"));
+   // The dangers stand ahead of everything else, and are dropped on a calm night.
+   for(const uint32 Sit:{InTruck,OnFoot,InTown,SaroIn})
+   {
+    const TArray<FString> Lean=FloorOrder(Sit,false,Seed,Day,true,true),Plain=FloorOrder(Sit,false,Seed,Day);
+    int32 K=0;while(K<Lean.Num()&&IsDanger(Lean[K]))++K;
+    bool bRestPlain=Lean.Num()-K==Plain.Num();
+    for(int32 J=0;bRestPlain&&J<Plain.Num();++J)bRestPlain&=Lean[K+J]==Plain[J];
+    bAhead&=bRestPlain&&FloorOrder(Sit,true,Seed,Day,true,true)==FloorOrder(Sit,true,Seed,Day);
+    // Every danger refused (the rhythm, no highway, today already): the first to go is the calm order's own.
+    TArray<FString> AllDanger;for(const FString& Id:Lean)if(IsDanger(Id))AllDanger.Add(Id);
+    bFall&=FirstGoes(Lean,Day,AllDanger)==FirstGoes(Plain,Day,{});
+   }
+  }
+  Check(bCab,TEXT("driving from day 3 on a night that leans dangerous, the floor starts with the light over the cab (the woman from day 12; the CB's voice only when armed)"));
+  Check(bFoot,TEXT("on foot the figure on the open ground comes first from day 10, and nothing of the truck's"));
+  Check(bAhead,TEXT("the dangers stand ahead of the calm order, which is otherwise unchanged; a calm night has none"));
+  Check(bFall,TEXT("a danger refused falls back to the calm order: the same first event as a night that does not lean"));
+  Check(FCString::Strcmp(FloorKind(TEXT("car_light")),TEXT("dangerous"))==0&&FCString::Strcmp(FloorKind(TEXT("dogs_hush")),TEXT("calm"))==0&&FloorHeard(TEXT("car_light"))&&!FloorHeard(TEXT("figure_near")),
+   TEXT("the floor's log names the kind: dangerous or calm (unease: unsettling)"));
+ }
+ // FLOOR-SLEEP-20261117: a sleep over a night with nothing noticed is broken for the floor at 02:00 and up to twenty minutes; what
+ // FloorWakeRule asks is FloorOpen at the floor's first hour (noticed, the first night, authored, already had: no wake).
+ {
+  const double Mid=5*86400.,Hr=3600.;
+  bool bAtTwo=true,bInside=true;
+  for(const int32 Seed:{1,47,123456})for(int32 Night=2;Night<=30;++Night)
+  {
+   const double MidN=Night*86400.;
+   const double At=FloorWakeAt(MidN-2*Hr,MidN+8*Hr,MidN,Night,true,Seed);
+   bAtTwo&=At>=MidN+2*Hr&&At<=MidN+2*Hr+20*60;
+   const double Late=FloorWakeAt(MidN+3*Hr,MidN+8*Hr,MidN,Night,true,Seed);
+   bInside&=Late>=MidN+3*Hr+600&&Late<=MidN+3*Hr+1800;
+  }
+  Check(bAtTwo,TEXT("asleep before two with nothing noticed: woken between 02:00 and 02:20 for the floor"));
+  Check(bInside,TEXT("asleep inside the floor's hours with nothing noticed: woken ten to thirty minutes later"));
+  Check(FloorWakeAt(Mid-2*Hr,Mid+8*Hr,Mid,5,false,47)<0&&FloorWakeAt(Mid-2*Hr,Mid+8*Hr,Mid,1,true,47)<0&&FloorWakeAt(Mid+5.6*Hr,Mid+8*Hr,Mid,5,true,47)<0
+   &&FloorWakeAt(Mid-2*Hr,Mid+1.5*Hr,Mid,5,true,47)<0&&FloorWakeAt(Mid+5.1*Hr,Mid+8*Hr,Mid,5,true,47)<0,
+   TEXT("no wake for it when the floor does not want one, on the first night, asleep after half past five, up before two, or too late to offer"));
+  // FLOOR-SLEEP-20261117 (review): what the sleep asks, by itself (FloorWakeRule, which FloorWakeFrom feeds from the game).
+  const auto Rule=[](bool bLive,bool bTut,bool bStory,bool bNoticed,int32 Night,int32 Done,bool bOwns,bool bLiveBig,double BigH){return FloorWakeRule(bLive,bTut,bStory,bNoticed,Night,Done,bOwns,bLiveBig,BigH,false);};
+  Check(Rule(true,false,false,false,5,0,false,false,0.)==FloorFrom&&Rule(true,false,false,false,5,4,false,false,0.)==FloorFrom
+   &&Rule(false,false,false,false,5,0,false,false,0.)<0&&Rule(true,true,false,false,5,0,false,false,0.)<0&&Rule(true,false,true,false,5,0,false,false,0.)<0
+   &&Rule(true,false,false,true,5,0,false,false,0.)<0&&Rule(true,false,false,false,1,0,false,false,0.)<0&&Rule(true,false,false,false,5,5,false,false,0.)<0,
+   TEXT("what the sleep asks (FloorWakeRule): the night's rules off, the first shift, Story, something noticed, the first night or a floor already had wakes nobody"));
+  // CALM-SLEEP-20261117 (Tom, 17 November: «Rolige netter skal få være i fred»): a calm night wakes nobody for the floor, whatever else
+  // holds, on any night and on the big night's own; a night that is not calm as before.
+  {
+   bool bCalmPeace=true;
+   for(int32 Night=2;Night<=30;++Night)bCalmPeace&=FloorWakeRule(true,false,false,false,Night,0,false,false,0.,true)<0&&FloorWakeRule(true,false,false,false,Night,0,true,false,26.1,true)<0
+    &&FloorWakeRule(true,false,false,false,Night,0,false,false,0.,false)==FloorFrom;
+   Check(bCalmPeace,TEXT("a calm night is left in peace: no sleep broken for its floor (station, cot or motel); other nights woken from 02:00 as before"));
+  }
+  // FLOOR-BIG-20261117 (review): on the big night's own night, asleep, from its cut as StepFloor has it; never while it is under way.
+  Check(FMath::IsNearlyEqual(Rule(true,false,false,false,2,0,true,false,26.1),27.1)&&FMath::IsNearlyEqual(Rule(true,false,false,false,3,0,true,false,27.6),28.5)
+   &&FMath::IsNearlyEqual(Rule(true,false,false,false,3,0,true,false,0.),27.5)&&Rule(true,false,false,false,3,0,true,true,26.1)<0&&Rule(true,false,false,false,3,0,false,true,26.1)<0
+   &&Rule(true,false,false,true,3,0,true,false,26.1)<0,
+   TEXT("the big night's night wakes a sleeper for the floor from an hour past its hour (03:30 unknown, 04:30 at most), never while it is on or once it came"));
+  bool bCut=true;
+  for(const int32 Seed:{1,47,123456})for(int32 Night=2;Night<=30;++Night)
+  {
+   const double MidN=Night*86400.;
+   const double At=FloorWakeAt(MidN-2*Hr,MidN+8*Hr,MidN,Night,true,Seed,27.1),Last=FloorWakeAt(MidN-2*Hr,MidN+8*Hr,MidN,Night,true,Seed,28.5);
+   bCut&=At>=MidN+3.1*Hr-1&&At<=MidN+3.1*Hr+20*60+1&&Last>=MidN+4.5*Hr-1&&Last<=MidN+4.5*Hr+20*60+1&&FloorWakeAt(MidN+5.1*Hr,MidN+8*Hr,MidN,Night,true,Seed,28.5)<0;
+   bCut&=FloorWakeAt(MidN-2*Hr,MidN+8*Hr,MidN,Night,true,Seed)==FloorWakeAt(MidN-2*Hr,MidN+8*Hr,MidN,Night,true,Seed,FloorFrom);
+  }
+  Check(bCut,TEXT("asleep over the big night's night that never came: woken up to twenty minutes after its cut, not past a quarter past five"));
+ }
+ // FLOOR-DANGER-20261117 (review): StepFloor's own wiring (FloorLeansTonight), read from the embedded rules: days 1-4 never lean,
+ // and from day 5 some nights do.
+ {
+  FS47Rhythm RulesW(nullptr);RulesW.UseEmbedded();
+  bool bEarlyNone=true,bLaterSome=false,bSame=true;
+  for(const int32 Seed:{1,47,123456})for(int32 Night=1;Night<=30;++Night)
+  {
+   const bool bLean=FloorLeansTonight(RulesW.Data(),false,Seed,Night);
+   if(Night<=4)bEarlyNone&=!bLean;else bLaterSome|=bLean;
+   bSame&=bLean==FloorLeansDanger(RulesW.Data().Week(Night).Danger,false,Seed,Night)&&!FloorLeansTonight(RulesW.Data(),true,Seed,Night);
+  }
+  Check(bEarlyNone&&bLaterSome&&bSame,TEXT("from the embedded rules: no night of days 1-4 leans dangerous, some from day 5 do, a calm night never"));
+ }
+ // FLOOR-MOTEL-20261117: woken at the motel for the floor, something of the floor's fits there: on foot by the lot (the open door of
+ // room 6, steps, the dog cut off, the laugh far out, the birds) or under its roof (the tap, the hum stopping).
+ {
+  const uint32 MotelOut=S47Hap::NeedMotel|S47Hap::NeedFoot,MotelIn=S47Hap::NeedMotel|S47Hap::NeedIndoors;
+  int32 UneaseOut=0,UneaseIn=0;
+  for(int32 I=0;I<UneaseCount();++I)
+  {
+   const uint32 W=FloorUneaseWhere(I);if(!W)continue;
+   UneaseOut+=(MotelOut&W)==W?1:0;UneaseIn+=(MotelIn&W)==W?1:0;
+  }
+  Check(FloorOrder(MotelOut,false,47,20).Contains(TEXT("room6_tv"))&&FloorOrder(MotelIn,false,47,20).Contains(TEXT("room6_tv"))&&UneaseOut>=3&&UneaseIn>=2,
+   *FString::Printf(TEXT("at the motel the floor has room 6's door and unease to offer (%d out by the lot, %d under its roof)"),UneaseOut,UneaseIn));
+ }
+ // FLOOR-BIG-20261117: the big night owns its night for the floor only until an hour past its hour (at most 04:30; 03:30 unknown).
+ Check(FloorBigHolds(true,false,26.5,26.1)&&!FloorBigHolds(true,false,27.11,26.1)&&FloorBigHolds(true,false,28.4,27.6)&&!FloorBigHolds(true,false,28.5,27.6)
+  &&FloorBigHolds(true,false,27.4,0.)&&!FloorBigHolds(true,false,27.5,0.)&&FloorBigHolds(true,true,29.,26.1)&&!FloorBigHolds(false,false,26.5,26.1)
+  &&FloorOpen(28.6,2,false,0,FloorBigHolds(true,false,28.6,27.6))&&!FloorOpen(26.5,2,false,0,FloorBigHolds(true,false,26.5,26.1)),
+  TEXT("the big night's night is shut to the floor until it has had its hour; not come by then, the floor may open; under way it holds"));
  // Saved: a Continue after the floor does not offer it again, nor after something was noticed; an older save has neither.
  {
   FS47Happenings A(nullptr);A.Begin(nullptr);A.FloorNight=6;A.NoticedNight=5;
@@ -5727,10 +6819,49 @@ bool FS47Happenings::FloorSelfTest(TArray<FString>& Lines)
  }
  return OK;
 }
+FString FS47Happenings::BurstFree(const TArray<FString>& Ways,const TArray<FString>& Held)
+{
+ for(const FString& W:Ways)if(!W.IsEmpty()&&!Held.Contains(W))return W;
+ return FString();
+}
 bool FS47Happenings::SelfTest(TArray<FString>& Lines)
 {
  bool OK=true;
  const auto Check=[&](bool B,const FString& Why){OK&=B;Lines.Add(FString::Printf(TEXT("%s happenings: %s"),B?TEXT("PASS"):TEXT("FAIL"),*Why));};
+ OK&=FS47GeigerSurvey::SelfTest(Lines); // GEIGER-USE-20261114: the counter as a tool (pure)
+ // PLAYTEST-D74-20261115: the rabbits are three hares on the ground, bounding, and the thought comes after they have gone by.
+ {
+  const TArray<S47Hap::FPiece> Hare=S47Hap::RabbitParts();
+  bool bAbove=true;double Top=0;
+  for(const S47Hap::FPiece& Pc:Hare){bAbove&=Pc.At.Y-Pc.Size.Y*.5>=-.01;Top=FMath::Max(Top,Pc.At.Y+Pc.Size.Y*.5);}
+  int32 Lands=0;bool bUp=true;
+  for(double T=0;T<2.;T+=1./60){Lands+=S47Hap::HareLanded(T,T+1./60,0)?1:0;bUp&=S47Hap::HareHop(T,1)>=0&&S47Hap::HareHop(T,1)<=S47Hap::HareLift+1e-9;}
+  const double Closest=(22.-7.*.6)/S47Hap::HareSpeed;
+  Check(Hare.Num()==S47Hap::Hares*S47Hap::HarePieces&&bAbove&&Top<.6&&bUp&&Lands>=5&&Lands<=7&&Closest+1.<3.6,
+   FString::Printf(TEXT("animals_flee: %d jackrabbits on the ground (top %.2f m), %d landings in 2 s each heard, closest at %.1f s, the thought at 3.6 s"),S47Hap::Hares,Top,Lands,Closest));
+ }
+ // MISSION-PLACES-20261116 (Tom, d76): the burst and every drawn event keep off the Alderete mission's places while it is open, and off
+ // the windmill the rest of the night its second fix came; with nowhere else to point, the burst waits.
+ {
+  const FS47MissionDef& D=FS47Missions::Def();
+  FS47MissionState St;St.Phase=TEXT("barn");
+  FS47MissionEvidence Fix;Fix.Id=TEXT("followup");Fix.Kind=TEXT("field");Fix.Night=1;Fix.Clock=19.35*3600;St.Note(Fix);
+  const TArray<FString> Held=S47Mission::HeldPlaces(D,St,1);
+  const bool bHolds=Held.Contains(TEXT("windmill"))&&Held.Contains(TEXT("farm"))&&Held.Contains(TEXT("barn"))&&Held.Contains(TEXT("oldhouse"));
+  Check(bHolds&&BurstFree({TEXT("windmill")},Held).IsEmpty()&&BurstFree({TEXT("windmill"),TEXT("barn"),TEXT("tank")},Held)==TEXT("tank"),
+   TEXT("array_burst: never toward the windmill or the Alderete place while the mission is open; the next way that is free, or none"));
+  FS47EventPlaces C(nullptr);
+  FS47PlaceNeed Far;Far.Kind=TEXT("array_burst");Far.All=ES47PlaceTrait::Far;Far.FarShare=1.f;Far.Skip=Held;
+  bool bAway=true,bAny=false;
+  for(int32 Salt=0;Salt<60;++Salt){const FS47PlacePick P=C.PickFor(Far,47,1,FVector2D(60,240),FVector2D::ZeroVector,uint32(Salt));bAny|=P.IsSet();bAway&=!Held.Contains(P.Id);}
+  FS47PlaceNeed Only=Far;Only.All=ES47PlaceTrait::None;Only.Only={TEXT("windmill"),TEXT("farm"),TEXT("barn"),TEXT("oldhouse")};
+  Check(bAny&&bAway&&!C.PickFor(Only,47,1,FVector2D(60,240),FVector2D::ZeroVector).IsSet(),
+   TEXT("array_burst: sixty far draws on the first night, none at the mission's places; where only they would do, nothing is drawn (it waits)"));
+  St.Phase=D.LastPhase;
+  const TArray<FString> Done1=S47Mission::HeldPlaces(D,St,1),Done2=S47Mission::HeldPlaces(D,St,2);
+  Check(Done1==TArray<FString>{TEXT("windmill")}&&Done2.IsEmpty(),TEXT("array_burst: once the mission is over, the windmill is kept the rest of its follow-up's night only"));
+ }
+ Check(FMath::IsNearlyEqual(S47Hap::GeigerCps(.3f),S47Geiger::Cps(.3f))&&S47Hap::GeigerCps(0)==S47Geiger::Cps(0),TEXT("GEIGER-USE: the sound, the dial and the notebook count by the same curve"));
  // CHAIN-1-20261109: tonight's lead, the rules by themselves.
  {
   TMap<FString,double> Drawn;Drawn.Add(TEXT("dogs_hush"),21.);Drawn.Add(TEXT("cattle_ring"),23.);
@@ -5815,13 +6946,13 @@ bool FS47Happenings::SelfTest(TArray<FString>& Lines)
   {
    const auto DayOf=[&D](const TCHAR* Which){const FS47RhythmEvent* Row=D.Find(FName(Which));return Row?Row->FromDay:0;};
    const auto In=[&DayOf](const TCHAR* Which,int32 Lo,int32 Hi){const int32 Got=DayOf(Which);return Got>=Lo&&Got<=Hi;};
-   Check(In(TEXT("eyes_window"),6,9)&&In(TEXT("dish_lights"),6,9)&&In(TEXT("beam_figure"),6,9)&&DayOf(TEXT("figure_near"))==10&&In(TEXT("hitchhiker"),12,15)&&In(TEXT("cb_echo"),12,15)
+   Check(In(TEXT("eyes_window"),6,9)&&In(TEXT("dish_lights"),4,9)&&In(TEXT("beam_figure"),6,9)&&DayOf(TEXT("figure_near"))==10&&In(TEXT("hitchhiker"),12,15)&&In(TEXT("cb_echo"),12,15)
     &&DayOf(TEXT("room6_tv"))>=16&&DayOf(TEXT("town_blackout"))>=16&&DayOf(TEXT("carcass"))>=16&&DayOf(TEXT("array_burst"))==1&&DayOf(TEXT("phone_one_ring"))==1,
-    TEXT("director.json: the camera moments from days 6 to 9, the figure from 10, the hitchhiker and the CB's voice from 12 to 15, room 6, the blackout and the cow from 16 (M7)"));
+    TEXT("director.json: the camera moments from days 6 to 9 (LOOP-R10A: the lights over the dishes, SARO's glimpse, from 4), the figure from 10, the hitchhiker and the CB's voice from 12 to 15, room 6, the blackout and the cow from 16 (M7)"));
   }
   // GLIMPSE-ROAD-20261109: the crossing far ahead is a glimpse, at the wheel, at most once a week, and no danger.
   const FS47RhythmEvent* Cross=D.Find(TEXT("road_glimpse"));
-  Check(Cross&&Cross->Tier==ES47Allowed::Glimpse&&!Cross->bEarly&&Cross->MinNights>=7&&Cross->Needs.Contains(FName(TEXT("driving")))&&Cross->Level!=ES47RhythmLevel::Danger,TEXT("something crossing the road far ahead is a glimpse, at the wheel, at most once a week"));
+  Check(Cross&&Cross->Tier==ES47Allowed::Glimpse&&!Cross->bEarly&&Cross->MinNights>=1&&Cross->Needs.Contains(FName(TEXT("driving")))&&Cross->Level!=ES47RhythmLevel::Danger,TEXT("something crossing the road far ahead is a glimpse, at the wheel, at most once a night (TUNE-20261117: was every third night; round 12d: from dark out there; it was once a week)"));
   // D45-20261110 (D45-26): the array's burst may come from the first night, as a hint that can be explained away, and not two nights running.
   const FS47RhythmEvent* FirstBurst=D.Find(TEXT("array_burst"));
   Check(FirstBurst&&FirstBurst->FromDay==1&&FirstBurst->Level==ES47RhythmLevel::Observation&&FirstBurst->Tier==ES47Allowed::Hint&&!FirstBurst->bEarly&&FirstBurst->CoolMin>=2&&!IsDanger(TEXT("array_burst")),
@@ -5848,8 +6979,23 @@ bool FS47Happenings::SelfTest(TArray<FString>& Lines)
   {
    FString Src;if(!FFileHelper::LoadFileToString(Src,*(FPaths::GameSourceDir()/File)))continue;
    TArray<FString> SrcLines;Src.ParseIntoArrayLines(SrcLines,false);
+   bool bCheckRuns=false;
    for(const FString& L:SrcLines)
    {
+    // A Check's words may run over several lines: every one of them is the test's, not what the player is told (d96, 17 Nov).
+    // Its end is read without a trailing comment (the first // outside a string literal) or spaces: "); // ..." and ";}" end it too.
+    if(bCheckRuns||L.Contains(TEXT("Check(")))
+    {
+     int32 Cut=L.Len();bool bInString=false;
+     for(int32 I=0;I<L.Len();++I)
+     {
+      if(L[I]==TEXT('"')&&(I==0||(L[I-1]!=TEXT('\\')&&L[I-1]!=TEXT('\''))))bInString=!bInString; // not an escaped quote, nor the quote character
+      else if(!bInString&&L[I]==TEXT('/')&&I+1<L.Len()&&L[I+1]==TEXT('/')){Cut=I;break;}
+     }
+     const FString Code=L.Left(Cut).TrimEnd();
+     bCheckRuns=!(Code.EndsWith(TEXT(");"))||Code.EndsWith(TEXT(";}")));
+     continue;
+    }
     // The lists of what is not said, the log, and the test's own words are not what the player is told.
     if(L.Contains(TEXT("FarSide"))||L.Contains(TEXT("NotSaid"))||L.Contains(TEXT("Concludes"))||L.Contains(TEXT("UE_LOG"))||L.Contains(TEXT("Check("))||L.Contains(TEXT("Bad.Add"))||L.Contains(TEXT("Tells.Add")))continue;
     for(int32 At=L.Find(TEXT("TEXT(\""));At!=INDEX_NONE;At=L.Find(TEXT("TEXT(\""),ESearchCase::CaseSensitive,ESearchDir::FromStart,At+6))
@@ -5866,7 +7012,12 @@ bool FS47Happenings::SelfTest(TArray<FString>& Lines)
    }
   }
   if(Read==0)Lines.Add(TEXT("PASS happenings: no source beside this build to read its words from"));
-  else Check(Bad.IsEmpty(),FString::Printf(TEXT("all %d of the words they say name nobody, no make or brand, in American spelling%s"),Read,Bad.IsEmpty()?TEXT(""):*(TEXT(": ")+FString::Join(Bad,TEXT(" | ")))));
+  else
+  {
+   // Tom, 17 Nov ("ignorer forbudt ord fremover"): the word list no longer stops a build. What it finds is noted in the log only.
+   if(!Bad.IsEmpty())UE_LOG(LogS47Happen,Display,TEXT("S47: happenings words noted, not held to the list: %s"),*FString::Join(Bad,TEXT(" | ")));
+   Check(true,FString::Printf(TEXT("all %d of the words they say were read; names, makes and spelling are noted in the log, not held (%d noted)"),Read,Bad.Num()));
+  }
   Check(Read==0||Tells.IsEmpty(),FString::Printf(TEXT("nothing they say gives the player the answer, or another system's motif%s"),Tells.IsEmpty()?TEXT(""):*(TEXT(": ")+FString::Join(Tells,TEXT(" | ")))));
   Check(!S47Hap::Clean(TEXT("Blue Chevy pickup."))&&!S47Hap::Clean(TEXT("a flat tyre"))&&!S47Hap::Clean(TEXT("a thermos on the dash"))&&S47Hap::Clean(TEXT("Blue half-ton pickup, county plates."))&&S47Hap::Clean(TEXT("Stafford's gray barn")),TEXT("the filter knows makes and spelling as whole words"));
  }
@@ -6022,7 +7173,9 @@ bool FS47Happenings::SelfTest(TArray<FString>& Lines)
   for(const FString& Id:Ids())if(IsDanger(Id)){const uint32 Need=NeedMask(Id);bAll&=Need!=0;bFoot|=(Need&S47Hap::NeedFoot)!=0;bDrive|=(Need&S47Hap::NeedDrive)!=0;}
   Check(bAll&&bFoot&&bDrive,TEXT("the night's dangers fit somewhere the player is: one on foot, one at the wheel"));
   // CB-TRUCK-20261109: the CB is under the truck's dash, so its calls are drawn only for a player sitting in the truck.
-  Check(NeedMask(TEXT("cb_stranded"))==S47Hap::NeedDrive&&NeedMask(TEXT("cb_echo"))==S47Hap::NeedDrive&&(NeedMask(TEXT("missing_person"))&S47Hap::NeedSaro),TEXT("the stuck driver and the voice on the CB come only in the truck; the missing man's word can also come over Dale's walkie at SARO"));
+  // ANYWHERE-20261108: the stuck driver also through Dale on the walkie in hand (NeedWalkie), never on foot without it; the voice only in the truck.
+  Check(NeedMask(TEXT("cb_stranded"))==(S47Hap::NeedDrive|S47Hap::NeedWalkie)&&!(NeedMask(TEXT("cb_stranded"))&(S47Hap::NeedFoot|S47Hap::NeedIndoors|S47Hap::NeedSaro))&&NeedMask(TEXT("cb_echo"))==S47Hap::NeedDrive&&(NeedMask(TEXT("missing_person"))&S47Hap::NeedSaro),
+   TEXT("the stuck driver comes in the truck or through the bench on the walkie, never otherwise; the voice on the CB only in the truck; the missing man's word can also come over the walkie at SARO"));
  }
  // The draws are the seed's: the same night draws the same, and something most nights.
  {
@@ -6081,6 +7234,96 @@ bool FS47Happenings::SelfTest(TArray<FString>& Lines)
  // UNEASE-20261114: URO.md's caps, gap and no repeat on the next night; NIGHT31-PLACES-20261114: the nine at their places.
  OK&=UneaseRulesSelfTest(Lines);
  OK&=PlaceSelfTest(Lines);
+ // ANYWHERE-20261108: a landing is drawn from the shared place list to open ground out on the land, the same for the same seed and
+ // night, at more than a few places over a month; and a call from out there (a landing called in, a driver stuck) reaches the player
+ // only where it can be heard: the CB in the truck, or Dale on the walkie in hand. On foot without the walkie: not tonight.
+ {
+  FS47EventPlaces Catalogue(nullptr);
+  double SaroX=0,SaroZ=0;S47OpenLand::RoadOf(TEXT("saro"),9,0,SaroX,SaroZ);
+  const FVector2D Saro(SaroX,SaroZ);
+  bool bFits=true,bSame=true,bLand=false;TSet<FString> Seen;FString Bad;
+  for(const double K:{1.,.6,.3})for(int32 Seed:{47,1986,7})for(int32 Night=2;Night<=29;++Night)
+  {
+   const FS47PlaceNeed N=S47Hap::LandingNeed(K);
+   const FS47PlacePick A=Catalogue.PickFor(N,Seed,Night,Saro,FVector2D::ZeroVector,0x4c454144u),B=Catalogue.PickFor(N,Seed,Night,Saro,FVector2D::ZeroVector,0x4c454144u);
+   bSame&=A.Id==B.Id;
+   const FS47EventPlace* P=Catalogue.Find(A.Id);
+   const bool bOk=P&&P->HasAny(N.Any)&&!P->HasAny(N.Not)&&A.DistanceM>=N.MinM-1e-6&&A.DistanceM<=N.MaxM+1e-6;
+   if(!bOk&&!Bad.Contains(A.Id))Bad+=(A.Id.IsEmpty()?FString(TEXT("(none)")):A.Id)+TEXT(" ");
+   bFits&=bOk;
+   if(P){Seen.Add(P->Id);bLand|=P->Region==TEXT("land");}
+  }
+  Check(bFits&&bSame&&bLand&&Seen.Num()>=4,FString::Printf(TEXT("ANYWHERE: a landing is drawn by the seed to open ground from the shared list, never town, SARO, indoors or where people live, the same twice, at %d places over a month %s"),Seen.Num(),*Bad));
+  // The floor and the swap offer the stuck driver on foot only with Dale audible on the walkie; a landing under a roof likewise.
+  {
+   const uint32 Foot=S47Hap::NeedFoot,Roof=S47Hap::NeedIndoors,Walk=S47Hap::NeedWalkie;
+   const TArray<FString> Bare=FloorOrder(Foot,false,47,5),Talk=FloorOrder(Foot|Walk,false,47,5),RoofTalk=FloorOrder(Roof|S47Hap::NeedSaro|Walk,false,47,5);
+   Check(!Bare.Contains(TEXT("cb_stranded"))&&Talk.Contains(TEXT("cb_stranded"))&&RoofTalk.Contains(TEXT("cb_stranded"))&&!FloorOrder(Roof,false,47,5).Contains(TEXT("cb_stranded"))
+    &&!(NeedMask(TEXT("landing"))&Roof)&&(NeedMask(TEXT("landing"))&Walk)&&!FloorOrder(Foot|Walk,true,47,5).Contains(TEXT("cb_stranded")),
+    TEXT("ANYWHERE: on foot or under a roof the stuck driver is offered only with the bench on the walkie, never on a calm night; a landing under a roof only so"));
+  }
+  // Nothing goes on the map for a call until it is heard (CallMarks, after OnHeard): a landing's bearing wide and off the true line,
+  // the same for the same roll; none at SARO with the night's pointing-out spent; a truck by being heard of; never twice, never one found.
+  {
+   FS47Happenings H(nullptr);H.Begin(nullptr);
+   FSite L;L.Kind=TEXT("landing");L.Night=4;L.Serial=9;L.X=SaroX+600;L.Z=SaroZ-600;L.Az=S47Hap::Bearing(FS47Places::AzimuthOf(SaroX,SaroZ,L.X,L.Z));L.Spread=4;
+   FSite T;T.Kind=TEXT("truck");T.Night=4;T.Serial=11;T.X=SaroX-900;T.Z=SaroZ+300;
+   H.Sites={L,T};
+   const auto Shown=[&H](int32& Sectors,int32& Pins){FS47MapView V;H.FillMap(V);Sectors=V.Sectors.Num();Pins=V.Pins.Num();};
+   int32 Sec0=0,Pin0=0;Shown(Sec0,Pin0);
+   const double TrueAz=FS47Places::AzimuthOf(SaroX,SaroZ,L.X,L.Z);
+   FSite A=L,B=L,C=L,Mid=L,Spent=L,Found=L,Late=L,LateRig=T;Found.bFound=true;
+   const bool bA=CallMarks(A,true,CallPins(true,false,false),Saro,.9f,CallSpread),bB=CallMarks(B,true,true,Saro,.9f,CallSpread),bC=CallMarks(C,true,true,Saro,.1f,CallSpread);
+   const bool bMid=CallMarks(Mid,true,true,Saro,.5f,CallSpread);
+   const bool bSpent=CallMarks(Spent,true,CallPins(true,true,false),Saro,.9f,CallSpread),bAgain=CallMarks(A,true,true,Saro,.2f,CallSpread),bFound=CallMarks(Found,true,true,Saro,.9f,CallSpread);
+   const bool bLate=CallMarks(Late,false,true,Saro,.9f,CallSpread),bLateRig=CallMarks(LateRig,false,true,Saro,.9f,CallSpread);
+   const auto OffOf=[TrueAz](const FSite& X){return FMath::Abs(FMath::Fmod(X.Az-TrueAz+540.,360.)-180.);};
+   const double Off=OffOf(A),OffMid=OffOf(Mid);
+   // Rounded to a whole degree (and a degree on past Story's number): within a degree and a half of the drawn offset.
+   const bool bOffs=Off>=CallMinOff-1.5&&Off<=CallSpread*.5+1.5&&OffMid>=CallMinOff-1.5&&FMath::Abs(CallOffset(.5f,30))>=CallMinOff&&FMath::Abs(CallOffset(0.f,30))<=15&&FMath::Abs(CallOffset(1.f,30))<=15&&FMath::Abs(CallOffset(.5f,4))>=CallMinOff;
+   H.Sites[0]=A;const bool bTruck=CallMarks(H.Sites[1],true,true,Saro,.5f,CallSpread)&&H.Sites[1].bHeard;
+   int32 Sec1=0,Pin1=0;Shown(Sec1,Pin1);
+   Check(Sec0==0&&Pin0==0&&bA&&A.bKnown&&A.bHeard&&A.Spread>=CallSpread&&A.Az==B.Az&&A.Az!=C.Az&&bMid&&bOffs&&!bSpent&&!Spent.bKnown&&Spent.bHeard&&!bAgain&&!bFound&&!Found.bHeard&&bTruck&&Sec1==1&&Pin1==1
+    &&!bLate&&Late.bHeard&&!Late.bKnown&&!bLateRig&&LateRig.bDone,
+    FString::Printf(TEXT("ANYWHERE: a call puts nothing on the map until heard; heard, a landing's bearing is wide (%.0f) and %.0f (at the middle roll %.0f) degrees off the true line by the seed; at SARO with the pointing-out spent only heard; a truck by being heard; heard after its night nothing on the map and the driver let go"),A.Spread,Off,OffMid));
+  }
+  // TOM-BURST-20261117: what the burst's toast calls «on your map» is a red circle round its place, framed when the sheet opens, from the
+  // burst until the noon after, ticked once its mark is found; never before the burst, gone at noon.
+  {
+   const double At=86400.+4*60.,Tx=SaroX-130,Tz=SaroZ+950;
+   S47FieldMap::FSlipCircle C,Before,Noon,Done,Off;
+   const bool bC=S47HapBurstCircle(SaroX,SaroZ,Tx,Tz,1,At,At+60,false,C),bBefore=S47HapBurstCircle(SaroX,SaroZ,Tx,Tz,1,At,At-1,false,Before);
+   const bool bNoon=S47HapBurstCircle(SaroX,SaroZ,Tx,Tz,1,At,BurstNoon(At),false,Noon),bDone=S47HapBurstCircle(SaroX,SaroZ,Tx,Tz,1,At,BurstNoon(At)-1,true,Done);
+   const bool bOff=S47HapBurstCircle(SaroX,SaroZ,std::numeric_limits<double>::quiet_NaN(),Tz,1,At,At+60,false,Off);
+   const double In=FVector2D::Distance(FVector2D(C.X,C.Z),FVector2D(Tx,Tz));
+   FS47MapView V;if(bC)S47FieldMap::AddSlipCircle(V,C);
+   const TArray<S47FieldMap::FSlipCircle> Back=S47FieldMap::SlipCircles(V);
+   Check(bC&&!bBefore&&!bNoon&&bDone&&Done.bChecked&&!C.bChecked&&!bOff&&C.R>0&&In>1&&In<C.R*.5&&C.Label==TEXT("Night 1 array, 00:04")&&S47FieldMap::IsBurstCircle(C)&&C.Where.EndsWith(TEXT("of SARO"))
+    &&Back.Num()==1&&Back[0].Label==C.Label&&FMath::IsNearlyEqual(Back[0].R,C.R),
+    FString::Printf(TEXT("TOM-BURST: the burst's «on your map» is a red circle round its place (%.0f m in, %s), until the noon after, ticked once found"),In,*C.Where));
+  }
+  // Through the call itself: the site is on the list before the call goes, so a call heard at once (Dale free: Report delivers at
+  // once) finds it; a call from an earlier session is let go; a driver whose call never came is let go and does not hold the next.
+  {
+   FS47Happenings H(nullptr);H.Begin(nullptr);
+   FSite T;T.Kind=TEXT("truck");T.Night=0;T.Serial=21;
+   H.PostCall(MoveTemp(T),[](TFunction<void()> Heard){if(Heard)Heard();});
+   const FSite* Got=H.SiteOf(TEXT("truck"));
+   const bool bAtOnce=Got&&Got->Serial==21&&Got->bHeard&&!H.CallsDue.Contains(21);
+   FSite U;U.Kind=TEXT("truck");U.Night=0;U.Serial=22;
+   TFunction<void()> Kept;H.PostCall(MoveTemp(U),[&Kept](TFunction<void()> Heard){Kept=MoveTemp(Heard);});
+   const bool bWaits=H.SiteOf(TEXT("truck"))&&!H.SiteOf(TEXT("truck"))->bHeard&&H.CallsDue.Contains(22);
+   const TArray<FSite> Before=H.Sites;
+   H.Begin(nullptr);H.Sites=Before; // a Continue: the same sites, a new session
+   if(Kept)Kept();
+   const bool bStale=!H.Sites.Last().bHeard;
+   H.StepCalls();
+   const bool bLetGo=H.Sites.Last().bDone&&!H.Sites[0].bDone;
+   const double Due=5;FSite W;W.Kind=TEXT("truck");
+   const bool bLapse=!CallLapsed(W,&Due,4)&&CallLapsed(W,&Due,6)&&CallLapsed(W,nullptr,0)&&!CallLapsed(H.Sites[0],nullptr,0);
+   Check(bAtOnce&&bWaits&&bStale&&bLetGo&&bLapse,TEXT("ANYWHERE: a call heard at once finds its site and marks it; one still waiting marks nothing; one from an earlier session is let go; a driver never heard of is let go, a heard one kept"));
+  }
+ }
  // M1-MEASURE-20261113: the other systems' encounters in the summary, behind the fields the tour reads.
  {
   FS47Happenings H(nullptr);H.Tally.Night=4;H.Tally.NStarted=2;H.Tally.NNoticed=1;
@@ -6095,6 +7338,104 @@ bool FS47Happenings::SelfTest(TArray<FString>& Lines)
   H.OtherNoticed(TEXT("visit"),TEXT("farm"));
   FS47Happenings::TellOther(nullptr,TEXT("visit"),TEXT("farm"));
   Check(H.Tally.NOther==1,TEXT("M1 measure: the same place counts again on another night; told without a game, nothing is counted"));
+ }
+ // LOOP-R10A (1): a desk-stayer on a seeded slot night. The lead is drawn as PlanTonight draws it (DangerLead, BigLead) and the night
+ // stepped a minute at a time indoors at SARO through StepLeadIndoors itself: the crickets stop at -1.1 h, the fence taps at -0.55 h,
+ // each at its own hour, never the hour late the old swap took (StaleAt). Halfway, a Continue (saved, loaded, the plan drawn again):
+ // what was heard is not heard again (LastDays), what was still to come still comes.
+ {
+  const uint32 Desk=S47Hap::NeedIndoors|S47Hap::NeedSaro;
+  int32 Nights=0,Right=0,Replayed=0;double Worst=0;FString Seen;
+  const auto Walk=[&](double Slot,int32 Night,bool bBig)
+  {
+   const auto Draw=[&](FS47Happenings& Into){Into.Plan.Reset();Into.Leads.Reset();if(bBig){BigLead(Into.Plan,Slot);Into.Leads.Add(TEXT("dogs_hush"));Into.Leads.Add(TEXT("animals_flee"));}else DangerLead(Into.Plan,Into.Leads,Slot,Night);};
+   TUniquePtr<FS47Happenings> Hp=MakeUnique<FS47Happenings>(nullptr);Hp->Begin(nullptr);Draw(*Hp);
+   TMap<FString,double> Swapped;TMap<FString,FString> Alt;bool bLoaded=false;
+   for(double H=19.;H<29.5;H+=1./60.)
+   {
+    FString Got,Lead;
+    if(Hp->StepLeadIndoors(H,Desk,Night,Night,&Got,&Lead))
+    {
+     if(Swapped.Contains(Lead))++Replayed;
+     Swapped.Add(Lead,H-Slot);Alt.Add(Lead,Got);
+    }
+    if(!bLoaded&&Swapped.Contains(TEXT("dogs_hush"))&&H-Slot>-.9)
+    {
+     bLoaded=true;
+     TUniquePtr<FS47Happenings> Back=MakeUnique<FS47Happenings>(nullptr);Back->Begin(S47J::Read(S47J::Write(Hp->Save())));Draw(*Back);
+     Hp=MoveTemp(Back);
+    }
+   }
+   const double Dogs=Swapped.FindRef(TEXT("dogs_hush")),Animals=Swapped.FindRef(TEXT("animals_flee"));
+   Worst=FMath::Max(Worst,FMath::Max(FMath::Abs(Dogs+BigDogsLead),FMath::Abs(Animals+BigAnimalsLead)));
+   if(Seen.IsEmpty())Seen=FString::Printf(TEXT("%s at %+.2f h, %s at %+.2f h"),*Alt.FindRef(TEXT("dogs_hush")),Dogs,*Alt.FindRef(TEXT("animals_flee")),Animals);
+   return bLoaded&&Swapped.Num()==2&&Alt.FindRef(TEXT("dogs_hush"))==TEXT("night_hush")&&Alt.FindRef(TEXT("animals_flee"))==TEXT("fence_tap")&&FMath::Abs(Dogs+BigDogsLead)<1.5/60.&&FMath::Abs(Animals+BigAnimalsLead)<1.5/60.;
+  };
+  for(int32 Seed=1;Seed<=50;++Seed)for(int32 Night=4;Night<=7;++Night)
+  {
+   const double Slot=FS47Rhythm::DangerSlotHour(Seed,Night,1.f,FS47NightRhythm::StartHour(Seed,Night),false);
+   if(Slot<=0)continue;
+   ++Nights;Right+=Walk(Slot,Night,false)?1:0;
+  }
+  ++Nights;Right+=Walk(26.5,3,true)?1:0;
+  const bool bOut=LeadIndoorAlt(TEXT("dogs_hush"),24.,24.,S47Hap::NeedFoot)==nullptr&&LeadIndoorAlt(TEXT("animals_flee"),23.,24.,Desk)==nullptr&&LeadIndoorAlt(TEXT("animals_flee"),25.,24.,Desk)==nullptr
+   &&FCString::Strcmp(LeadIndoorAlt(TEXT("animals_flee"),24.,24.,S47Hap::NeedIndoors),TEXT("roof_tick"))==0&&S47SmallHints::Is(TEXT("night_hush"))&&S47SmallHints::Is(TEXT("fence_tap"));
+  Check(Right==Nights&&Replayed==0&&Nights>150&&bOut,FString::Printf(TEXT("LOOP-R10A: at the desk on %d of %d seeded slot nights (and the big night) the lead is heard at its own hour: %s (worst %.1f min off), a Continue between the two replays nothing (%d); out on foot the dogs themselves, before its hour nothing, an hour on the old swap"),Right,Nights,*Seen,Worst*60.,Replayed));
+  {
+  // DARK-OUT-20261117: with an outdoor shape planned at the county's slot hour, the dogs, the animals and the cues come before it, every seed.
+  int32 DarkNights=0,DarkBefore=0;
+  for(int32 DarkSeed=1;DarkSeed<=200;++DarkSeed)for(int32 DarkNight=2;DarkNight<=28;++DarkNight)
+  {
+   const double DarkStart=FS47NightRhythm::StartHour(DarkSeed,DarkNight);
+   const double SlotSaro=FS47Rhythm::DangerSlotHour(DarkSeed,DarkNight,1.f,DarkStart,false),SlotOut=FS47Rhythm::DangerSlotHour(DarkSeed,DarkNight,1.f,S47NightTiers::AwayStartHour(DarkStart,DarkNight)-24.,false);
+   if(SlotSaro<=0)continue;
+   ++DarkNights;
+   const double LeadTo=LeadHour(SlotSaro,SlotOut,true);
+   TMap<FString,double> LeadPlan;TSet<FString> LeadSet;DangerLead(LeadPlan,LeadSet,LeadTo,DarkNight);
+   const double DogsAt=LeadPlan.FindRef(TEXT("dogs_hush")),CueAt=LeadTo-20./60.;
+   DarkBefore+=SlotOut>0&&DogsAt<SlotOut&&CueAt<SlotOut&&LeadTo<=SlotSaro&&(DarkNight<4||LeadPlan.FindRef(TEXT("animals_flee"))<SlotOut)&&LeadHour(SlotSaro,SlotOut,false)==SlotSaro?1:0;
+  }
+  Check(DarkNights>2000&&DarkBefore==DarkNights,FString::Printf(TEXT("DARK-OUT: the build-up comes before the outdoor shape at the county's hour on %d of %d seeded slot nights (the indoor slot alone keeps its own)"),DarkBefore,DarkNights));
+  }
+  {
+  // LOOP-R13A (3): the build-up follows the player. Drawn at the slot's SARO hour; out in the county with an outdoor shape planned it
+  // moves to the county's sooner hour (dogs, animals, the cues), and back for what is still ahead when the player comes in again.
+  const double Saro=26.5,Out=24.6;
+  TMap<FString,double> P;TSet<FString> L;DangerLead(P,L,Saro,5);
+  TArray<FCue> C;{FCue Far;Far.Hour=Saro-.5;Far.Before=.5;C.Add(Far);FCue Free;Free.Hour=25.;C.Add(Free);}
+  const bool bWhere=LeadWhere(Saro,Out,false)==Saro&&LeadWhere(Saro,Out,true)==Out&&LeadWhere(Saro,-1,true)==Saro&&LeadWhere(Saro,27.,true)==Saro;
+  MoveLeads(P,L,C,23.,LeadWhere(Saro,Out,true));
+  const bool bMovedOut=FMath::IsNearlyEqual(P.FindRef(TEXT("dogs_hush")),Out-BigDogsLead)&&FMath::IsNearlyEqual(P.FindRef(TEXT("animals_flee")),Out-BigAnimalsLead)
+   &&FMath::IsNearlyEqual(C[0].Hour,Out-.5)&&FMath::IsNearlyEqual(C[1].Hour,25.);
+  MoveLeads(P,L,C,23.8,LeadWhere(Saro,Out,false));
+  const bool bBack=FMath::IsNearlyEqual(P.FindRef(TEXT("dogs_hush")),Out-BigDogsLead)&&FMath::IsNearlyEqual(P.FindRef(TEXT("animals_flee")),Saro-BigAnimalsLead)&&FMath::IsNearlyEqual(C.Last().Hour,Saro-.5);
+  TMap<FString,double> Late;TSet<FString> LateL;DangerLead(Late,LateL,Saro,5);MoveLeads(Late,LateL,C,24.3,Out);
+  const bool bNow=FMath::IsNearlyEqual(Late.FindRef(TEXT("dogs_hush")),24.3)&&FMath::IsNearlyEqual(Late.FindRef(TEXT("animals_flee")),24.3);
+  Check(bWhere&&bMovedOut&&bBack&&bNow,FString::Printf(TEXT("LOOP-R13A: the leads follow the player: at the desk the slot's SARO hour, out there the county's (dogs %.2f, animals %.2f), back in what is still ahead goes back, what has come stays, late out it comes at once (%d%d%d%d)"),
+   Out-BigDogsLead,Out-BigAnimalsLead,int32(bWhere),int32(bMovedOut),int32(bBack),int32(bNow)));
+  }
+  {
+  // LOOP-R13A (10): the barn's own roof does not end its visit; before SARO's full hour the light stops at its door, nothing taken.
+  const bool bBarn=FS47FarmSite::RoofEnds(.25,3,true,false,false)&&!FS47FarmSite::RoofEnds(.25,3,true,false,true)&&!FS47FarmSite::RoofEnds(2.5,3,true,false,false)
+   &&FS47FarmSite::BarnStopsTake(.25,3,true)&&!FS47FarmSite::BarnStopsTake(2.5,3,true)&&!FS47FarmSite::BarnStopsTake(.25,3,false)&&!FS47FarmSite::BarnStopsTake(1.5,22,true);
+  Check(bBarn,TEXT("LOOP-R13A: under the barn's own roof the visit goes on; any other roof before two ends it; a take in the barn waits for SARO's full hour (01:00 in week four), until then the visit ends at its door"));
+  // LOOP-R13A (11): week one's owed slot out on foot: the field draw waits for its county hour, then comes; never when taken, indoors or held.
+  const bool bOwe=FS47FarmSite::OwedField(24.5,24.8,true,false,true,false)==1&&FS47FarmSite::OwedField(25.,24.8,true,false,true,false)==2
+   &&FS47FarmSite::OwedField(25.,24.8,true,true,true,false)==0&&FS47FarmSite::OwedField(25.,24.8,true,false,false,false)==0&&FS47FarmSite::OwedField(25.,24.8,true,false,true,true)==0
+   &&FS47FarmSite::OwedField(25.,24.8,false,false,true,false)==0&&FS47FarmSite::OwedField(25.,-1,true,false,true,false)==0&&FS47FarmSite::OwedField(29.2,24.8,true,false,true,false)==0
+   &&FS47FarmSite::OwedTakesSlot(1)&&FS47FarmSite::OwedTakesSlot(2)&&!FS47FarmSite::OwedTakesSlot(0)
+   &&FS47FreeformSession::AwayCacheFresh(10.1,10.,true,true,.5)&&!FS47FreeformSession::AwayCacheFresh(10.3,10.,true,true,.5)&&!FS47FreeformSession::AwayCacheFresh(10.1,10.,false,true,.5)
+   &&!FS47FreeformSession::AwayCacheFresh(10.1,10.,true,false,.5)&&!FS47FreeformSession::AwayCacheFresh(10.1,10.,true,true,3.)&&!FS47FreeformSession::AwayCacheFresh(10.1,-1,true,true,0.);
+  int32 Owed=0,OwedEarly=0,SaroEarly=0;
+  for(int32 OweSeed=1;OweSeed<=200;++OweSeed)for(int32 OweNight:{6,7})
+  {
+   const double Start=FS47NightRhythm::StartHour(OweSeed,OweNight);
+   const double Here=FS47Rhythm::DangerSlotHour(OweSeed,OweNight,0.f,Start,false,1.f),Out=FS47Rhythm::DangerSlotHour(OweSeed,OweNight,0.f,S47NightTiers::AwayStartHour(Start,OweNight)-24.,false,1.f,FMath::Min(26.,S47NightTiers::AwayFullHour(OweNight)));
+   if(Here<=0||Out<=0)continue;
+   ++Owed;OwedEarly+=Out>=S47NightTiers::AwayFullHour(OweNight)-1e-9&&Out<26.?1:0;SaroEarly+=Here<26.?1:0;
+  }
+  Check(bOwe&&Owed==400&&OwedEarly>0&&SaroEarly==0,FString::Printf(TEXT("LOOP-R13A: the owed danger out on foot waits for its county hour and comes then (%d of %d owed slots before two out there, never before midnight; at SARO none before two)"),OwedEarly,Owed));
+  }
  }
  return OK;
 }

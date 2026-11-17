@@ -10,6 +10,7 @@
 #include "Misc/CommandLine.h"
 #include "S47Audio.h"
 #include "S47Bodycam.h"
+#include "S47DevWaves.h"
 #include "S47Chapter1.h"
 #include "S47Flora.h"
 #include "S47FarmWorld.h"
@@ -45,6 +46,13 @@ namespace S47WorldLifeMoon
 {
 	// MOON-20261108, for before-and-after pictures: 0 the night as it was before the moon (the same light every night, no disc).
 	TAutoConsoleVariable<int32> CvMoon(TEXT("s47.moon"), 1, TEXT("1: the real moon of the date (its phase, light and disc); 0: the night as before, the same every night."));
+}
+namespace S47WorldLifeNight
+{
+	// INVASION-HUD-20261116 (Tom 16 Nov: the night in the ordinary game too dark): Freeform's night minimum, times the night approved at a
+	// half moon (S47Sky.h FreeformLift). 1.8 is the level of 8 November where the hills and the ground can just be made out (s47.night.Base's
+	// note); INVASION's own is 3.2. 0 or 1: as before.
+	TAutoConsoleVariable<float> CvNightFloor(TEXT("s47.night.Floor"), float(FS47Sky::FreeNightFloor), TEXT("Freeform night: the moon's light in the land never under this times the approved half-moon night, whatever the phase (0/1: as before; INVASION's own minimum is 3.2)."));
 }
 
 DEFINE_LOG_CATEGORY_STATIC(LogS47Life, Log, All);
@@ -380,6 +388,16 @@ void US47WorldLife::Step(double Dt)
 	const S47Weather::FLive& Weather = S47Weather::Live();
 	if (Weather.bOn) Sky->CloudCover = FMath::Clamp(Sky->CloudCover + Weather.CloudBias, 0.0, 0.9);
 	if (FS47Sky::DevMoon.CloudCover >= 0) Sky->CloudCover = FS47Sky::DevMoon.CloudCover; // PT-MOON-20261109: F10, the moon behind clouds
+	// STRIKE-FIELD-20261116: the storm over Tafoya Flat (FS47StrikeField): the cover over the player near it, a strike's flash
+	if (M->IsFreeform() && !bTitle)
+	{
+		const FS47Sky::FStrikeSky& Strike = FS47Sky::Strike;
+		if (Strike.Cover > 0) Sky->CloudCover = FMath::Max(Sky->CloudCover, FMath::Min(0.9, Strike.Cover));
+		if (Strike.Flash > Sky->Flash) { Sky->Flash = Strike.Flash; Sky->FlashDir = Strike.FlashDir; }
+		if (FS47Sky::InvasionFlash > Sky->Flash) { Sky->Flash = FS47Sky::InvasionFlash; Sky->FlashDir = FS47Sky::InvasionFlashDir; } // INVASION-20261116
+	}
+	// INVASION-HUD-20261116: Freeform's milder night minimum (S47Sky.h FreeformLift; s47.night.Floor), from the moon as it is tonight
+	FS47Sky::FreeformLift = !bTitle && M->IsFreeform() ? FS47Sky::FreeformNightLift(W->MoonLightNow(), double(S47WorldLifeNight::CvNightFloor.GetValueOnGameThread())) : 1.0;
 	W->SetSkyLighting(float(Sky->Daylight()), Sky->SunDir, float(Sky->Sun), float(Sky->Flash), float(Sky->Evening), float(Sky->Twilight));
 	// out in the night areas the haze over the far land stays darker than the dawn sky behind the mesas
 	const double DawnK = Smoothstep(Sky->Daylight(), 0, 0.35);
@@ -439,9 +457,11 @@ void US47WorldLife::Step(double Dt)
 				const double StorySec = FMath::Fmod(FMath::Fmod(Clock, 86400.0) + 86400.0, 86400.0);
 				BodyStamp = FS47Bodycam::Stamp(4, StorySec >= 12 * 3600 ? 13 : 14, 1986, StorySec);
 			}
-			BodyCam.A = 1.f;
+			// INVASION-HUD-20261116: INVASION has its own screen; the date and the unit line are not burned in there
+			BodyCam.A = FS47Bodycam::StampAlpha(true, FS47DevWaves::On(M));
 		}
-		FS47Bodycam::Write(W->GetWorld(), bBodyPicture ? M->Player->Bodycam.Last().Lens : FLinearColor(0, 0, 0, 0), bBodyPicture ? BodyCam : FLinearColor(0, 0, 0, 0), BodyStamp);
+		FS47Bodycam::Write(W->GetWorld(), bBodyPicture ? M->Player->Bodycam.Last().Lens : FLinearColor(0, 0, 0, 0), bBodyPicture ? BodyCam : FLinearColor(0, 0, 0, 0), BodyStamp,
+			bBodyPicture ? M->Player->Bodycam.Last().Glow : FLinearColor(0, 0, 0, 0));
 	}
 	for (const TSharedPtr<FS47Flora>& F : Flora)
 	{
@@ -875,8 +895,24 @@ bool US47WorldLife::SelfTest(TArray<FString>& Lines)
 	Check(EveningSky.Daylight() > 0 && EveningSky.Daylight() < 0.1 && EveningSky.StarDimming() > 0.9 && EveningSky.StarDimming() < 1 && EveningSky.Sun == 0 && EveningSky.SunDir.Y < 0,
 		TEXT("evening sky: civil twilight keeps stars nearly fully dimmed with sun below western horizon"));
 	EveningSky.SetClock(19 * 3600);
-	Check(EveningSky.StarDimming() > 0 && EveningSky.StarDimming() < 0.3,
-		TEXT("evening sky: stars fade in after civil twilight before full night at 19:07"));
+	Check(EveningSky.StarDimming() > 0.9 && EveningSky.StarDimming() < 1,
+		TEXT("evening sky: stars still nearly gone at 19:00, the sun only 6 degrees below the horizon"));
+	EveningSky.SetClock(20 * 3600);
+	Check(EveningSky.StarDimming() == 0, TEXT("evening sky: full stars by 20:00 (Tom, 15 November)"));
+	EveningSky.SetClock(19 * 3600 + 30 * 60);
+	Check(EveningSky.StarDimming() > 0.3 && EveningSky.StarDimming() < 0.7, TEXT("evening sky: half the stars out at 19:30"));
+	EveningSky.SetClock(21 * 3600 + 30 * 60);
+	Check(EveningSky.StarDimming() == 0,
+		TEXT("evening sky: full star night once the sun is 18 degrees down"));
+	{
+		// SELFTEST-STARS-20261115: star strength by sun height, falling to nothing by day
+		const double S18 = FS47Sky::StarStrengthAtSunElev(-18), S8 = FS47Sky::StarStrengthAtSunElev(-8), S3 = FS47Sky::StarStrengthAtSunElev(-3), P5 = FS47Sky::StarStrengthAtSunElev(5);
+		UE_LOG(LogTemp, Display, TEXT("S47: star strength by sun height: -18 %.3f, -8 %.3f, -3 %.3f, +5 %.3f"), S18, S8, S3, P5);
+		Check(S18 == 1 && S18 > S8 && S8 > S3 && S3 >= 0 && S3 < 0.01 && P5 == 0 && FS47Sky::StarStrengthAtSunElev(-12) < 0.5,
+			TEXT("stars by sun height: -18 whole, then falling through -8 and -3, none at +5"));
+		FS47Sky DawnSky; DawnSky.SetClock(5 * 3600 + 15 * 60);
+		Check(DawnSky.StarDimming() > 0.99, TEXT("dawn 05:15, the sun below the horizon but the sky bright: the stars are gone"));
+	}
 	EveningSky.SetClock(24 * 3600);
 	const FVector MidnightSun = EveningSky.SunDir;
 	EveningSky.SetClock(0);
@@ -922,6 +958,22 @@ bool US47WorldLife::SelfTest(TArray<FString>& Lines)
 		Check(FS47Sky::CloudCoverAt(5 * 3600 + 30 * 60) > FS47Sky::CloudCoverAt(4 * 3600) && FS47Sky::CloudCoverAt(6 * 3600 + 30 * 60) >= 0.4 && FS47Sky::CirrusAt(18.5 * 3600) > FS47Sky::CirrusAt(2 * 3600 + 15 * 60),
 			TEXT("clouds: dawn builds the layer back; cirrus thins at night"));
 		bOk &= FS47Sky::PassageSelfTest(Lines);
+		// INVASION-HUD-20261116: Freeform's night minimum: over the threshold where the land reads, milder than INVASION's, under dusk
+		{
+			const double Floor = FS47Sky::FreeNightFloor;
+			bool bFloor = true, bNoDay = true, bNoDim = true;
+			for (double Moon = .2; Moon <= 2.5 + 1e-9; Moon += .05)
+			{
+				const double L = FS47Sky::FreeformNightLift(Moon, Floor);
+				bFloor &= Moon * L >= Floor - 1e-6; bNoDay &= L >= 1 && L <= FS47Sky::FreeMostLift; bNoDim &= Moon * L >= Moon - 1e-9;
+				bNoDay &= Moon * L <= FMath::Max(Moon, Floor) + 1e-6; // (never more than the floor or the moon's own)
+			}
+			// the moon's light at the floor (0.055 the approved half moon) against a quarter of the dusk glow (s47.dusk.Fill 2.2): far under
+			const bool bUnderDusk = .055 * Floor < .25 * 2.2 && Floor < S47DevWaves::MinNight;
+			Check(bFloor && bNoDay && bNoDim && Floor >= 1.5 && bUnderDusk && FS47Sky::FreeformNightLift(1.0, 0.0) == 1.0 && FS47Sky::FreeformNightLift(2.5, Floor) == 1.0,
+				*FString::Printf(TEXT("Freeform night: never under %.1f times the approved half-moon night, moon or none (none lifted %.1f times), under INVASION's %.1f and far under dusk; 0: as before"),
+					Floor, FS47Sky::FreeformNightLift(.2, Floor), S47DevWaves::MinNight));
+		}
 		FS47Sky Holes; Holes.SetClock(2 * 3600 + 15 * 60 + 12 + STAR_HOLE.After + 200);
 		Check(Holes.HoleK == 1 && Holes.CloudCover < 0.2, TEXT("clouds: the star hole after 02:15 opens in a sparse night sky (Draw clears its direction)"));
 	}

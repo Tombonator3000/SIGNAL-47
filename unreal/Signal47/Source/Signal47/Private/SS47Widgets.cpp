@@ -5,6 +5,11 @@
 #include "S47Hide.h"
 #include "S47Evening.h"
 #include "S47Keys.h"
+#include "S47Feedback.h"
+#include "S47FieldCamera.h"
+#include "S47CameraKit.h"
+#include "S47World.h"
+#include "S47Walker.h"
 #include "S47Gamepad.h"
 
 #include "Brushes/SlateColorBrush.h"
@@ -61,7 +66,33 @@
 
 namespace S47Style
 {
-	FSlateFontInfo Font(const TCHAR* File, float Px)
+	namespace
+	{
+		float GUiScale = 1.f, GScreenEdge = 0.f;
+		int32 GFixedText = 0;
+	}
+	float UiScale() { return GUiScale; }
+	void SetUiScale(float Scale)
+	{
+		static const float Steps[] = { 1.f, 1.25f, 1.5f, 2.f };
+		float Best = 1.f;
+		for (const float S : Steps) if (FMath::Abs(S - Scale) < FMath::Abs(Best - Scale)) Best = S;
+		GUiScale = FMath::IsFinite(Scale) ? Best : 1.f;
+	}
+	float TextFloor() { return S47Gamepad::UsingGamepad() ? 26.f : 18.f; }
+	float TextPx(float Px, float Scale, bool bPad)
+	{
+		if (!(Px > 0.f)) return Px;
+		return FMath::Max(Px * Scale, bPad ? 26.f : 18.f);
+	}
+	float TextPx(float Px) { return GFixedText > 0 ? Px : TextPx(Px, GUiScale, S47Gamepad::UsingGamepad()); }
+	float ScreenEdge() { return GScreenEdge; }
+	void SetScreenEdge(float Frac) { GScreenEdge = FMath::IsFinite(Frac) ? FMath::Clamp(Frac, 0.f, .05f) : 0.f; }
+	FFixedText::FFixedText() { ++GFixedText; }
+	FFixedText::~FFixedText() { --GFixedText; }
+
+	FSlateFontInfo Font(const TCHAR* File, float Px) { return FontRaw(File, TextPx(Px)); }
+	FSlateFontInfo FontRaw(const TCHAR* File, float Px)
 	{
 		static TMap<FString, TSharedPtr<FStandaloneCompositeFont>> Cache;
 		FString Path = FPaths::ConvertRelativePathToFull(FPaths::ProjectContentDir() / TEXT("Fonts") / File);
@@ -311,6 +342,12 @@ namespace
 }
 
 bool SS47Hud::Playing() const { const US47Main* M = Main(); return !M || M->Mode == US47Main::EMode::Play; }
+FVector2f SS47Hud::EdgeInset(const FGeometry& G)
+{
+	const FVector2f S = FVector2f(G.GetLocalSize());
+	const float In = FMath::Max(0.f, FMath::Min(S.X, S.Y)) * S47Style::ScreenEdge();
+	return FVector2f(In, In);
+}
 bool SS47Hud::ModalOpen() const { const US47Main* M = Main(); return M && M->UI && M->UI->Modal(); }
 // TASKS-TEN-20261113 (change 1): a scene that holds the game (the director's shot, the wave shooter, a recovery) hides the resting card too
 bool SS47Hud::NoteHeld() const
@@ -332,6 +369,9 @@ void SS47Hud::Construct(const FArguments& InArgs)
 	ShowPromptAttr = InArgs._ShowPrompt; ShowAimAttr = InArgs._ShowAim;
 	auto Aim = [this] { return ShowAimAttr.Get(true); };
 	auto Vis = [Aim] { return Aim() ? EVisibility::HitTestInvisible : EVisibility::Collapsed; };
+	// INVASION-HUD-20261116 (Tom 16 Nov: too many words on top of each other): INVASION draws its own screen in four corners
+	// (S47InvasionHud); the game's ring, keys row and V line stand down while it runs, as the clock, gauges and place card do (OnPaint)
+	auto Invasion = [] { return FS47DevWaves::On(Main()); };
 	auto PromptOn = [this] { return ShowPromptAttr.Get(ShowAimAttr.Get(true)); };
 	// HUD-D-20261109: the task on a cassette card, written by hand, when it changes: six seconds, then out over one (no line of
 	// digital text). The place (or the task's own head) on its first line, the task under it.
@@ -350,7 +390,7 @@ void SS47Hud::Construct(const FArguments& InArgs)
 
 	// .read: V and what it reads (UI.ts descriptionButton; dimmed when there is no recording of the text)
 	const TSharedRef<SWidget> Read = SNew(SBorder).BorderImage(Box(FLinearColor::Transparent)).Padding(0)
-		.Visibility_Lambda([this, Vis] { return DescButton.bShown ? Vis() : EVisibility::Collapsed; })
+		.Visibility_Lambda([this, Vis, Invasion] { return DescButton.bShown && !Invasion() ? Vis() : EVisibility::Collapsed; })
 		.ColorAndOpacity_Lambda([this] { return FLinearColor(1, 1, 1, DescButton.bDisabled ? 0.5f : 1.f); })
 		[
 			SNew(SHorizontalBox)
@@ -363,7 +403,7 @@ void SS47Hud::Construct(const FArguments& InArgs)
 		];
 
 	// .cross: a small ring; amber and a little larger on something that can be used
-	const TSharedRef<SWidget> Cross = SNew(SBox).Visibility_Lambda(Vis)
+	const TSharedRef<SWidget> Cross = SNew(SBox).Visibility_Lambda([Vis, Invasion] { return Invasion() ? EVisibility::Collapsed : Vis(); })
 		.WidthOverride_Lambda([this] { return FOptionalSize(PromptAttr.Get().IsEmpty() ? P(12) : P(16)); })
 		.HeightOverride_Lambda([this] { return FOptionalSize(PromptAttr.Get().IsEmpty() ? P(12) : P(16)); })
 		[
@@ -416,6 +456,8 @@ void SS47Hud::Construct(const FArguments& InArgs)
 	ChildSlot
 	[
 		SNew(SBox).Visibility_Lambda([]{return SS47ScreenView::AnyWorldScreenActive()?EVisibility::Collapsed:EVisibility::SelfHitTestInvisible;})
+		// UI-TV-20261115: Settings > Picture > Screen edge moves the HUD's words in from the edges (a TV that crops its picture)
+		.Padding(TAttribute<FMargin>::CreateLambda([this] { const FVector2f In = EdgeInset(GetCachedGeometry()); return FMargin(In.X, In.Y); }))
 		[
 		SNew(SOverlay)
 		+ SOverlay::Slot().HAlign(HAlign_Left).VAlign(VAlign_Top).Padding(P(34), P(30), 0, 0)[Note]
@@ -457,7 +499,7 @@ void SS47Hud::Construct(const FArguments& InArgs)
 		// .hint: the keys, as keycaps
 		+ SOverlay::Slot().HAlign(HAlign_Center).VAlign(VAlign_Bottom).Padding(0, 0, 0, P(26))
 		[
-			SAssignNew(HintRow, SHorizontalBox).Visibility_Lambda([this, Vis] { return Vf.bOn ? EVisibility::Collapsed : Vis(); })
+			SAssignNew(HintRow, SHorizontalBox).Visibility_Lambda([this, Vis, Invasion] { return Vf.bOn || Invasion() ? EVisibility::Collapsed : Vis(); })
 		]
 		]
 	];
@@ -505,12 +547,13 @@ void SS47Hud::SyncToasts()
 	using FQ = FS47MessageQueue;
 	const bool bCaption = Queue.Showing(FQ::ELane::Speech) != nullptr;
 	bool bChanged = false;
-	for (const FQ::ELane Lane : { FQ::ELane::Speech, FQ::ELane::Hint })
+	// TEXT-CALM-20261115: the caption's slot and the short lane's two (FS47MessageQueue::Slots)
+	for (int32 Slot = 0; Slot < FQ::Slots; ++Slot)
 	{
-		const FQ::FItem* Shown = Queue.Showing(Lane);
-		const bool bHint = Lane == FQ::ELane::Hint;
+		const FQ::FItem* Shown = Queue.ShowingSlot(Slot);
+		const bool bHint = FQ::LaneOfSlot(Slot) == FQ::ELane::Hint;
 		TSharedPtr<FToast> Live;
-		for (const TSharedRef<FToast>& X : Toasts) if (X->Out < 0.f && X->bHint == bHint) Live = X;
+		for (const TSharedRef<FToast>& X : Toasts) if (X->Out < 0.f && X->Slot == Slot) Live = X;
 		if (Live.IsValid() && (!Shown || Shown->Id != Live->Id)) { Live->Out = 0.f; Live.Reset(); bChanged = true; }
 		if (Shown && !Live.IsValid())
 		{
@@ -518,6 +561,7 @@ void SS47Hud::SyncToasts()
 			T->Text = Shown->Text;
 			T->Id = Shown->Id;
 			T->bHint = bHint;
+			T->Slot = Slot;
 			T->bCorner = bHint && bCaption;
 			// the speaker over the line; a plain line is stamped with the clock it came at
 			S47Game::SplitCaption(Shown->Text, T->Who, T->Line);
@@ -800,17 +844,43 @@ void SS47Hud::Tick(const FGeometry& G, const double InCurrentTime, const float D
 		Place = M && M->Flow && M->Mode == US47Main::EMode::Play ? M->Flow->PlaceName().ToUpper() : FString();
 		const bool bBoard = M && bool(M->Board.Open);
 		const bool bLight = M && M->Night && M->Night->Flashlight.IsValid() && M->Night->Flashlight->bHave;
-		const FString Key = FString::Printf(TEXT("%d%d:%u"), bBoard, bLight, S47Keys::Changes());
+		// FEEL-TIERS-20261117 (the critic: the same four keys everywhere): the keys for what the player is doing (S47Feedback::Hints)
+		S47Feedback::FHintFacts Facts;
+		Facts.bFreeform = M && M->IsFreeform();
+		Facts.bDriving = M && M->World && M->World->bDriving;
+		Facts.bCameraUp = M && M->FieldCamera && M->FieldCamera->bHave && M->FieldCamera->bRaised;
+		Facts.bFlash = Facts.bCameraUp && S47CameraKit::HasFlash(M);
+		Facts.bWalkie = M && M->FieldRadio.IsValid() && M->FieldRadio->Owned() && !M->FieldRadio->LeftOut();
+		Facts.bLight = bLight; Facts.bBoard = bBoard;
+		Facts.Day = M && M->Freeform ? M->Freeform->Day() : 1;
+		{
+			const FVector2D Here = M && M->Player ? FVector2D(M->Player->Pos.X, M->Player->Pos.Z) : FVector2D::ZeroVector;
+			HintStill = FVector2D::Distance(Here, HintStillAt) < .15 ? HintStill + 0.25 : 0.;
+			HintStillAt = Here;
+			Facts.Still = HintStill;
+		}
+		const TArray<S47Feedback::EHint> Shown = S47Feedback::Hints(Facts);
+		FString Key = FString::Printf(TEXT("%d%u:"), Facts.bFlash, S47Keys::Changes());
+		for (const S47Feedback::EHint H : Shown) Key.AppendChar(TCHAR('a' + int32(H)));
 		if (Key != HintKey && HintRow.IsValid())
 		{
 			HintKey = Key;
 			HintRow->ClearChildren();
 			auto Add = [this](const FString& K, const TCHAR* L) { HintRow->AddSlot().AutoWidth().Padding(P(14), 0)[KeyHint(*K, L)]; };
-			Add(S47Keys::Label(TEXT("notebook")).ToUpper(), TEXT("NOTEBOOK"));
-			// D46-20261110: Freeform has no pinboard (CASE BOARD is the OPS screen there): B is Story's case board only
-			if (bBoard && !M->IsFreeform()) Add(S47Keys::Label(TEXT("board")).ToUpper(), TEXT("CASE BOARD"));
-			if (bLight) Add(S47Keys::Label(TEXT("light")).ToUpper(), TEXT("FLASHLIGHT"));
-			Add(S47Keys::Label(TEXT("pause")), TEXT("PAUSE"));
+			using EHint = S47Feedback::EHint;
+			for (const EHint H : Shown) switch (H)
+			{
+			case EHint::Notebook: Add(S47Keys::Label(TEXT("notebook")).ToUpper(), TEXT("NOTEBOOK")); break;
+			// D46-20261110: Freeform has no pinboard (CASE BOARD is the OPS screen there): B is Story's case board only (Hints says so)
+			case EHint::Board: Add(S47Keys::Label(TEXT("board")).ToUpper(), TEXT("CASE BOARD")); break;
+			case EHint::Light: Add(S47Keys::Label(TEXT("light")).ToUpper(), TEXT("FLASHLIGHT")); break;
+			case EHint::Pause: Add(S47Keys::Label(TEXT("pause")), TEXT("PAUSE")); break;
+			case EHint::Ignition: Add(S47Keys::Label(TEXT("ignition")).ToUpper(), TEXT("IGNITION")); break;
+			case EHint::Shutter: Add(S47Keys::Label(TEXT("shutter")).ToUpper(), Facts.bFlash ? TEXT("SHUTTER + FLASH") : TEXT("SHUTTER")); break;
+			case EHint::Zoom: Add(S47Keys::Label(TEXT("zoom")).ToUpper(), TEXT("ZOOM")); break;
+			case EHint::Lower: Add(S47Keys::Label(TEXT("camera")).ToUpper(), TEXT("LOWER CAMERA")); break;
+			case EHint::Walkie: Add(S47Keys::Label(TEXT("walkie")).ToUpper(), TEXT("WALKIE")); break;
+			}
 		}
 	}
 }
@@ -1145,10 +1215,15 @@ int32 SS47Hud::OnPaint(const FPaintArgs& Args, const FGeometry& G, const FSlateR
 	// the strain's edge goes in first, under the objective, the watch and the captions
 	if (Playing() && !ModalOpen()) PaintEdge(G, Out, Layer);
 	int32 Top = SCompoundWidget::OnPaint(Args, G, Cull, Out, Layer, Style, bParentEnabled);
+	// UI-TV-20261115: the clock, the gauges and the place card inside the player's screen edge (the fade, the viewfinder and
+	// the strain's edge keep the whole screen)
+	const FVector2f EdgeIn = EdgeInset(G);
+	const FGeometry Safe = EdgeIn.IsNearlyZero() ? G : G.MakeChild(FVector2f(G.GetLocalSize()) - EdgeIn * 2.f, FSlateLayoutTransform(EdgeIn));
 	// HUD-D-20261109: the segment clock, where the watch's panel was (gone with the HUD while a screen in the world is in use)
-	if (!SS47ScreenView::AnyWorldScreenActive())
+	const bool bInvasion = FS47DevWaves::On(Main()); // INVASION-HUD-20261116: its own screen; no clock, gauges or place card over it
+	if (!SS47ScreenView::AnyWorldScreenActive() && !bInvasion)
 	{
-		PaintClock(G, Out, Top + 1);
+		PaintClock(Safe, Out, Top + 1);
 		Top += 3;
 	}
 	if (Vf.bOn)
@@ -1186,15 +1261,15 @@ int32 SS47Hud::OnPaint(const FPaintArgs& Args, const FGeometry& G, const FSlateR
 		Text(Vf.Hint, C.X, R.Bottom - 14 - 22, 15.f * 1.3f, Line * FLinearColor(1, 1, 1, 0.75f), true);
 		Top += 4;
 	}
-	if (Gauges.BatteryA > 0.f || Gauges.RadioA > 0.f || (Gauges.bShown && Gauges.FiledT >= 0.f))
+	if (!bInvasion && (Gauges.BatteryA > 0.f || Gauges.RadioA > 0.f || (Gauges.bShown && Gauges.FiledT >= 0.f)))
 	{
-		PaintGauges(G, Out, Top + 2);
+		PaintGauges(Safe, Out, Top + 2);
 		Top += 2;
 	}
 	// UI-20261112 (Tom): the location card, bottom left, under the shutter and the fade
-	if (PlaceCard.T >= 0 && Playing() && !ModalOpen() && !Vf.bOn && !SS47ScreenView::AnyWorldScreenActive())
+	if (PlaceCard.T >= 0 && Playing() && !ModalOpen() && !Vf.bOn && !SS47ScreenView::AnyWorldScreenActive() && !bInvasion)
 	{
-		PaintPlaceCard(G, Out, Top + 1);
+		PaintPlaceCard(Safe, Out, Top + 1);
 		Top += 2;
 	}
 	if (FlashT > 0.f)

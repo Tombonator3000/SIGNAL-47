@@ -31,6 +31,18 @@ public:
  int32 InventoryCount(const FString& Item) const;
  void AddItem(const FString& Item, int32 Count = 1);
  bool Consume(const FString& Item);
+ // TOWN-SHOPS-20261114: a field supply used up out on the land (an empty sample jar, a cast's worth of plaster, flagging, a bag, a
+ // pair of gloves): one stock unit taken, and what it cost goes in the week's field cost line (FS47FieldPay::Supply). False: none.
+ bool UseFieldSupply(const FString& Item);
+ // Whether the station's stock is the live game's (a session in play), not a fixture's.
+ bool StockLive() const;
+ // TOWN-SHOPS-20261114: a strip of flagging tied at a field source's place (with a sample taken there): one roll's strip a place,
+ // pencilled on the survey sheet (FS47TownUse::FillMap). Road-local metres. The words for it, empty when none was tied (no
+ // flagging, the place flagged already within FlagReach, or no session). Saved as optional "flagged".
+ struct FFlag{double X=0,Z=0;FString Label;};
+ static constexpr double FlagReach=40;
+ FString TieFlagging(double X,double Z,const FString& Label);
+ const TArray<FFlag>& Flagged() const{return Flags;}
  bool Purchase(const FString& Item, bool bEmergency = false);
  bool RequestEmergencyFuse();
  bool EmergencyFuseAvailable() const;
@@ -57,6 +69,14 @@ public:
  bool LoggerAction(const FString& Action,const FString& TapeId=FString(),const FString& OriginalId=FString());
  const FS47FieldLogger& FieldLogger() const { return Logger; }
  bool AnalyzeSample();
+ // FIELD-SOURCES-20261114 trinn 3: the next field jar in the sample holder at the GENERAL TEST LAB bench (BenchJob "jar:<n>"; the
+ // bench runs as for the fragment, then FS47FreeformSession::ReadJar prints its reading). False: not at the bench, busy, no jar.
+ bool AnalyzeJar();
+ static int32 JarOfJob(const FString& Job); // "jar:3" -> 3; 0 for any other job
+ // GEIGER-USE-20261114 (S47GeigerSurvey.h): at the TEST LAB bench, with the counter built, it can be held to a field jar at SARO
+ // or the fragment (Jar 0): FS47Happenings::GeigerToJar / GeigerToFragment. AddCounterRows: the bench's buttons for it.
+ bool CounterTo(int32 Jar);
+ void AddCounterRows(TArray<TSharedRef<class SWidget>>& Rows);
  bool StartDonorTest();
  bool TriggerServiceFault(bool bTraining=false,const FString& RequestedDish=FString());
  const FString& ServiceDishId() const { return ServiceTarget; }
@@ -74,6 +94,18 @@ public:
  // FIX-20261110: the transfer switch throws for mains the sky took as it does for a feeder fault. 1 caught, 0 dry, -1 no switch or already running.
  int32 SkyTransfer();
  void TestGeneratorFuel(){GeneratorSeconds=FMath::Max(GeneratorSeconds,3600.);}
+ // INVASION-SARO-POWER-20261116 (Tom: «SARO-generatoren og lysene som er på SARO til vanlig»): a round of INVASION at the SARO yard
+ // fights over this station's own power. The supply as it stands is taken first (InvasionTake) and given back exactly when the round
+ // ends (InvasionGive: INVASION saves nothing). InvasionCut is the sabotage: the generator stops (heard, as its own stop) and the
+ // mains fault, with no transfer switch throwing (the fault is tracked as already seen). InvasionStart is the generator's own Use
+ // (GeneratorUse), with the tank topped up first so no stock can is spent. The lights, the hum and the screens follow through the
+ // session's own power (FS47FreeformSession::Step, ApplyFeederPower), as in an ordinary night.
+ struct FInvasionPower { bool bGenerator=false,bTracked=false; double GeneratorSeconds=0,FeederSeconds=0; int32 Feeder=0,Serial=0; };
+ FInvasionPower InvasionTake() const { return {bGenerator,bTrackedPowerFault,GeneratorSeconds,FeederSeconds,Feeder,PowerFaultSerial}; }
+ void InvasionGive(const FInvasionPower& P){bGenerator=P.bGenerator;bTrackedPowerFault=P.bTracked;GeneratorSeconds=P.GeneratorSeconds;FeederSeconds=P.FeederSeconds;Feeder=P.Feeder;PowerFaultSerial=P.Serial;}
+ void InvasionCut();
+ bool InvasionStart();
+ FVector GeneratorPoint() const;
  double GeneratorHours() const { return GeneratorSeconds / 3600.; }
  double VehicleFuel() const { return Fuel; }
  // M7 (Tom, 9 November): the truck's tank (FS47Outfit: four units, six with the auxiliary tank), what a pump dollar buys this week,
@@ -107,6 +139,10 @@ public:
  // What the Caliche counter asks for a supply without a coupon; 0 for what it does not sell.
  static int32 ShopPrice(const FString& Supply);
  static FString SupplyTitle(const FString& Supply); // "spare wheel", as the parcel and the receiving table name it
+ // TOWN-SHOPS-20261114: stock units one bought item gives when it is unpacked (a carton of jars six, a bag of plaster two casts; else 1),
+ // and what one stock unit cost at the counter that sells it (the week's field cost line).
+ static int32 SupplyUnits(const FString& Supply);
+ static double UnitCost(const FString& Supply);
  void OpenCarryMenu();
  FVector ParcelPosition() const;
  bool ParcelSimulating() const;
@@ -158,10 +194,12 @@ private:
  FString WorkshopPick;
  bool bWorkshopResume=false;
  FS47Obj LoggerPosts[2],LoggerBody;
+ FS47Obj LoggerSigns[2][3]; // LOGGER-KISS-20261115: each post's small plate and its words on both faces, «SARO FIELD POST n»
  bool bLoggerCalibrating=false;
  FString LoggerJob;
  double LoggerJobElapsed=0;
  FVector LoggerPoint(int32 Site) const;
+ void ReadyLogger(); // LOGGER-KISS-20261115: issue, assembly, battery, clock and the waiting job's frequency in one go
  void StepLogger(double Dt,double WorldDelta);
  US47Main* M = nullptr;
  TSharedPtr<uint8> Life = MakeShared<uint8>(0);
@@ -190,6 +228,7 @@ private:
  TSharedPtr<FS47FreeformCarry> Carry;
  FString Item, BenchJob;
  TMap<FString,int32> Stock;
+ TArray<FFlag> Flags;
  double GeneratorSeconds = 0, Fuel = 3, LastClock = -1, BenchSeconds = 0, FeederSeconds = 0, Settle = 0, ServiceAz = 0, ServiceEl = 0;
  FVector Dropped = FVector::ZeroVector;
  FS47Obj Bench, SampleBench, Delivery, Depot, BenchMeter, BenchLamp, BenchSample, Shop, Panel, Lid, Relay, Selector, Generator, FeederPanel, FeederLever, FeederLamp;

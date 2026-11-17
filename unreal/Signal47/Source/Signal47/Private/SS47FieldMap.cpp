@@ -9,6 +9,7 @@
 #include "S47TownSites.h"
 #include "S47FarmWorld.h"
 #include "S47Freeform.h"
+#include "S47FreeformDirector.h"
 #include "S47Geo.h"
 #include "S47Main.h"
 #include "S47OpenLand.h"
@@ -496,10 +497,10 @@ namespace S47FieldMapLocal
 		}
 	};
 
-	FSlateFontInfo Printed(float Px) { return S47Style::Display(Px); }
+	FSlateFontInfo Printed(float Px) { return S47Style::FontRaw(TEXT("Oswald-Regular.ttf"), Px); } // drawn on the zoomed map: no UI text size
 	FSlateFontInfo Small(float Px) { return FCoreStyle::GetDefaultFontStyle("Regular", int32(Px)); }
 	FSlateFontInfo Italic(float Px) { return FCoreStyle::GetDefaultFontStyle("Italic", int32(Px)); }
-	FSlateFontInfo Pencil(float Px) { return S47Style::Hand(Px); }
+	FSlateFontInfo Pencil(float Px) { return S47Style::FontRaw(TEXT("ReenieBeanie-Regular.ttf"), Px); }
 
 	// Where a line from the middle of the frame towards P leaves it (inset): the edge arrow for one off the sheet.
 	FVector2D EdgeToward(const FVector2D& Page, double Inset)
@@ -616,6 +617,12 @@ void S47FieldMap::GatherJobs(US47Main* M, FS47MapView& V)
 					Write(FString(TEXT("mend:")) + Goal->Junction, TEXT("saro"), M->Web->DishX(I), M->Web->DishZ(I), Mend);
 					break;
 				}
+	// BURST-FOLLOW-20261115 (Tom: «Når det kommer noe man skal ut i feltet for, må det gis klar beskjed og stå på NOW-lista»): lights
+	// reported at a place (NOW: «Reported: lights at ...») are written in at that place until they have been looked at.
+	if (Fs.Director && Fs.EventPlaces && !Fs.Director->ReportDone())
+		if (const FS47EventPlace* Lit = Fs.EventPlaces->Find(Fs.Director->ReportedPlace())) Put(TEXT("reported"), Lit->X, Lit->Z, TEXT("reported: look here"));
+	// MISSION-ALDERETE-20261115: where the planned mission sends the player now (the windmill, the farm, the barn, SARO for the report).
+	if (Fs.Director) { double Mx = 0, Mz = 0; FString Mt; if (Fs.Director->MissionMark(Mx, Mz, Mt)) Put(TEXT("mission"), Mx, Mz, Mt); }
 	// The feeder, when the station's power is off.
 	if (Fs.PowerFault() && Fs.EventPlaces)
 		if (const FS47EventPlace* Feeder = Fs.EventPlaces->Find(TEXT("feeder"))) Put(TEXT("feeder"), Feeder->EntryX, Feeder->EntryZ, TEXT("fix the feeder"));
@@ -675,9 +682,19 @@ void S47FieldMap::GatherJobs(US47Main* M, FS47MapView& V)
 		const FVector At = Fs.Field->InteractionPoint(TEXT("ff:logger-device"));
 		Write(TEXT("logger"), TEXT("saro"), At.X, At.Z, Fs.Field->FieldLogger().bRecording ? TEXT("logger recording") : TEXT("logger: fetch it"));
 	}
+	// LOGGER-KISS-20261115 (Tom: «Hvordan sette ut logger??»): the two SARO field posts, a small mark each, while the logger is the
+	// player's to set out; the one it stands at is the logger's own mark above. Never struck through as done (Hold "post:").
+	if (Fs.Field && Fs.Field->LoggerAccess())
+		for (int32 Post = 0; Post < 2; ++Post)
+		{
+			if (Fs.Field->FieldLogger().Site == Post) continue;
+			const FVector At = Fs.Field->InteractionPoint(Post == 0 ? TEXT("ff:logger-a") : TEXT("ff:logger-b"));
+			Write(FString::Printf(TEXT("post:%d"), Post), TEXT("saro"), At.X, At.Z, FString::Printf(TEXT("field post %d"), Post + 1));
+		}
 	S47FieldMapLocal::FJobLedger& Kept = S47FieldMapLocal::Ledger();
 	TArray<FString> Hold;
 	if (Fs.Round && Fs.Round->TaskLine().IsEmpty() && !Fs.Round->DoneToday()) Hold.Add(TEXT("round:"));
+	Hold.Add(TEXT("post:"));
 	if (Fs.Jobs().ContainsByPredicate([](const FS47FreeformSession::FJob& J) { return J.Stage != FS47FreeformSession::EJobStage::Filed && !J.bDuplicateRejected && J.CaseTest < 0; })) Hold.Add(TEXT("ops"));
 	S47FieldMapLocal::Settle(Kept, Fs.Seed(), Fs.Day(), Now, Hold);
 	for (const TPair<FString, FS47MapJob>& Done : Kept.Done) S47FieldMapLocal::AddDone(V, Done.Value);
@@ -703,6 +720,15 @@ void S47FieldMap::AddSlipCircle(FS47MapView& V, const FSlipCircle& C)
 	FS47MapMark Mk; Mk.Kind = TEXT("slip_circle"); Mk.Line = C.Label; Mk.Clock = C.Fade;
 	FS47MapAt At; At.Spot = C.Where; At.T = C.X; At.M = C.Z; At.Mi = C.R; At.bT = C.bChecked; Mk.At = At;
 	V.Marks.Add(Mk);
+}
+
+bool S47FieldMap::IsBurstCircle(const FSlipCircle& C) { return C.Label.StartsWith(TEXT("Night ")) && C.Label.Contains(TEXT(" array, ")); }
+
+int32 S47FieldMap::FramedCircle(const TArray<FSlipCircle>& Circles)
+{
+	int32 Slip = INDEX_NONE, Burst = INDEX_NONE;
+	for (int32 I = 0; I < Circles.Num(); ++I) if (!Circles[I].bChecked) (IsBurstCircle(Circles[I]) ? Burst : Slip) = I;
+	return Slip != INDEX_NONE ? Slip : Burst;
 }
 
 TArray<S47FieldMap::FSlipCircle> S47FieldMap::SlipCircles(const FS47MapView& V)
@@ -839,8 +865,8 @@ void SS47FieldMap::Construct(const FArguments& InArgs)
 		// MAP-D62-20261112 (Tom, d62: opened again on the road, the circle was nowhere on the sheet): the newest circle not yet stood in is
 		// framed again whenever the sheet would open without it on it, not only the first time.
 		const TArray<S47FieldMap::FSlipCircle> Circles = S47FieldMap::SlipCircles(View);
-		const S47FieldMap::FSlipCircle* Newest = nullptr;
-		for (const S47FieldMap::FSlipCircle& Cc : Circles) if (!Cc.bChecked) Newest = &Cc;
+		const int32 Framed = S47FieldMap::FramedCircle(Circles); // TOM-BURST-20261117: a slip's or the mission's before the burst's
+		const S47FieldMap::FSlipCircle* Newest = Framed != INDEX_NONE ? &Circles[Framed] : nullptr;
 		const bool bOnSheet = Newest && S47FieldMapLocal::InFrame(ToPage(Newest->X, Newest->Z), 30);
 		if (Newest && (Newest->Label != Kept.LastCircle || !bOnSheet))
 		{
@@ -1447,6 +1473,8 @@ int32 SS47FieldMap::OnPaint(const FPaintArgs& Args, const FGeometry& G, const FS
 		Pen.Lines(Pen.Circle(Ctr, Rp, 64), Red, 3.2f, LPencil);
 		Pen.Lines(Pen.Circle(Ctr, Rp + 2.5f, 64), Red, 1.4f, LPencil);
 		if (Ring.bChecked) Pen.Lines({ Ctr + FVector2f(-7, 0), Ctr + FVector2f(-2, 6), Ctr + FVector2f(9, -9) }, Red, 2.6f, LPencil);
+		// FEEL-TIERS-20261117 (the critic: a done circle looked like one still to do): struck through, one pencil stroke corner to corner
+		if (Ring.bChecked) Pen.Lines({ Ctr + FVector2f(-Rp * .8f, Rp * .55f), Ctr + FVector2f(Rp * .8f, -Rp * .55f) }, Red, 2.2f, LPencil);
 		else Pen.Text(TEXT("?"), Ctr + FVector2f(0, 1), Pencil(Rp >= 14.f ? 28.f : 22.f), Red, LPencilWords, .5f, .5f);
 		const FVector2f Size = FPen::Measure(Ring.Label, Pencil(24));
 		const float Out45 = Rp * .72f + 6.f;
@@ -1907,6 +1935,11 @@ bool S47FieldMap::SelfTest(TArray<FString>& Lines)
 		const TSharedRef<SS47FieldMap> Again = SNew(SS47FieldMap).View(Looked).Width(900.f);
 		const bool bLeft = FMath::IsNearlyEqual(Again->ScaleNow(), 3.0) && V.Sectors.IsEmpty() && SlipCircles(V).Num() == 1;
 		Kept = Was;
+		// TOM-BURST-20261117: a burst's circle after an open slip's does not take the framing from it; alone, or with the slip looked at, it does
+		FSlipCircle Burst = C; Burst.Label = TEXT("Night 1 array, 00:04"); Burst.X = -130; Burst.Z = 950; Burst.Fade = 1.f;
+		const bool bBurst = IsBurstCircle(Burst) && !IsBurstCircle(C) && FramedCircle({ C, Burst }) == 0 && FramedCircle({ Done, Burst }) == 1 && FramedCircle({ Burst }) == 0
+			&& FramedCircle({ Done }) == INDEX_NONE && FramedCircle({}) == INDEX_NONE;
+		Check(bBurst, TEXT("TOM-BURST: the sheet frames an open slip's or the mission's circle before the array burst's, the burst's only when no other is open"));
 		Check(bFramed && bLeft && S47Theme::GrabCursor(false) != EMouseCursor::None && S47Theme::GrabCursor(true) != EMouseCursor::None,
 			TEXT("opened again with its circle off the sheet, the map frames the circle not yet looked at (none once looked at), drawn without its wedge; its hand cursor shows"));
 	}

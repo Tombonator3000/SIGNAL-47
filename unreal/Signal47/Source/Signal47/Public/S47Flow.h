@@ -15,7 +15,7 @@ class ACameraActor;
 class UAudioComponent;
 class USceneCaptureComponent2D;
 class UTextureRenderTarget2D;
-class FS47Opening;
+class FS47Opening; struct FS47SaveMenuOpts;
 
 // The game's flow from web/src/main.ts: the title (boot, showTitle, ungate, the title camera),
 // the opening card and a new night (requestNewNight, startGame and the order it puts a save
@@ -118,7 +118,7 @@ public:
 	S47J::FObj Carry;               // the save that was opened, for the fields this version does not write
 
 	// the settings (main.ts store), as they are now
-	float Volume = 0.8f, MusicLevel = 0.7f, RadioLevel = 1.f, Sens = 1.f, PadLookSpeed = 1.f, BaseFov = 70.f;
+	float Volume = 0.8f, MusicLevel = 0.7f, RadioLevel = 1.f, Sens = 1.f, PadLookSpeed = 1.f, BaseFov = 70.f, UiScale = 1.f, ScreenEdge = 0.f; // UI-TV-20261115: uiScale, screenEdge
 	// SIDEBAND-20261113: "Music reacts" on | soft | off, and "Stingers" full | soft | off (S47Sideband.h)
 	FString MusicReacts = TEXT("on"), Stingers = TEXT("full");
 	void ApplySideband(); // to the session's music system, once it is there (US47Main::InitRadio calls it too)
@@ -141,6 +141,12 @@ public:
 
 private:
 	bool bPendingFreshThumb = false, bReuseThumb = false;
+	// SAVE-SAFETY-20261117: the last autosave failure said on screen, and when (the same one is not toasted again for 5 minutes)
+	FString AutoFailSaid;
+	double AutoFailSaidAt = -1e9;
+	void AutosaveFailed(const FString& Err);
+	// LOAD CASE -> ARCHIVE in a load menu
+	void AddArchive(FS47SaveMenuOpts& S);
 	FString LastThumb; int32 LastThumbCase = 0; double LastThumbAt = 0;
 	// SAVE-SARO-20261108: the departure from SARO and its autosave
 	FS47SaroDeparture Departure;
@@ -192,6 +198,10 @@ private:
 	void ApplyVolume();
 	void MenuMusic();
 	void StopMusic(float Fade);
+	// AMBIENT2-20261116 (Tom 16 Nov: «Mellom bølgene» on the title screen): INVASION's still bed, looped, when it is staged
+	TSharedPtr<class FS47MediaSource> TitleBed;
+	TSharedPtr<class FS47GainNode> TitleBedLevel;
+	void StopTitleBed(float Fade);
 	void TitleCam(double T);
 	void TitleView(bool bOn);
 	void PlayInput();

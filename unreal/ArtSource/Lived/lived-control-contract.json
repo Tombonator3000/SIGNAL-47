@@ -21,7 +21,7 @@
    ]
   },
   "SM_Lived_ControlDressing": {
-   "triangles": 37444,
+   "triangles": 35428,
    "materials": [
     "M_Lived_AmberGlass",
     "M_Lived_Ash",
@@ -36,7 +36,6 @@
     "M_Lived_Card",
     "M_Lived_Ceramic",
     "M_Lived_Chrome",
-    "M_Lived_Cloth",
     "M_Lived_Foam",
     "M_Lived_Grime",
     "M_Lived_LampAmber",

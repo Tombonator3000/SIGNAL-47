@@ -179,8 +179,8 @@ int32 SS47RxHeader::OnPaint(const FPaintArgs&, const FGeometry& G, const FSlateR
 		Pen.Box(Focus - FVector2f(2.5f, 2.5f), FVector2f(5, 5), S47RxLAmber, 1);
 	}
 	// ---- SARO OPS, the station's name as the gate sign has it, the terminal (round 2: three lines of the next step's size) ----
-	Pen.Headline(TEXT("SARO OPS"), 72, 2, 54, S47RxLGreen, 1);
-	const float BarA = 72 + S47RxLWide(8, 54) + 12, RuleFoot = Sz.Y - 12;
+	Pen.Headline(Now.Name, 72, 2, 54, S47RxLGreen, 1);
+	const float BarA = 72 + S47RxLWide(Now.Name.Len(), 54) + 12, RuleFoot = Sz.Y - 12;
 	Pen.Line({ FVector2f(BarA, 6), FVector2f(BarA, RuleFoot) }, S47RxLLine, 1.5f);
 	constexpr float Pitch = 20.f;
 	for (int32 I = 0; I < 3; ++I) Pen.Text(S47RxLHeaderName[I], BarA + 12, 1 + Pitch * I, S47RxLSmall, S47RxLFade(S47RxLGreen, .92f));
@@ -603,7 +603,7 @@ TArray<FString> S47RxLookPaint::FrameWords(const FS47RxLive& Now, const FS47SkyA
 	TArray<FString> Parts;
 	Now.Term.ParseIntoArray(Parts, TEXT("  "), true);
 	for (const FString& Part : Parts) Out.Add(Part.TrimStartAndEnd());
-	Out.Add(Now.Clock); Out.Add(StationLine(Now)); Out.Add(TEXT("SARO OPS"));
+	Out.Add(Now.Clock); Out.Add(StationLine(Now)); Out.Add(Now.Name);
 	// the banner
 	const FBannerWords B = BannerWords(Now);
 	Out.Append({ B.State, B.Array, B.Rate, B.Mhz, B.Band, B.Length, FString(TEXT("SOURCE")), B.Source });

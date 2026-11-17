@@ -211,7 +211,8 @@ void AS47Web::BeginProductionViews()
  };
  struct FState {int32 MotionFrame=0;double MotionElapsed=0,MotionAt=0;bool bWallMotion=false;int32 Index=0,LastLight=INDEX_NONE,OnlyLight=INDEX_NONE;bool Placed=false,Done=false,bFloorOverride=false,bExit=false,bHadCinematic=false,bPreviousCinematic=false;double Since=0,Hold=2.5,RequestedAt=0;float PrevFov=-1;FString Dir,Suite,OnlyView,PendingFile;TFunction<double(double,double)> PreviousFloor;FTimerHandle Timer;};
  const auto State=MakeShared<FState>();State->bWallMotion=FParse::Param(FCommandLine::Get(),TEXT("S47WallBaseMotion"));FParse::Value(FCommandLine::Get(),TEXT("S47ProductionShots="),State->Dir);FParse::Value(FCommandLine::Get(),TEXT("S47ProductionSuite="),State->Suite);
- State->bExit=FParse::Param(FCommandLine::Get(),TEXT("S47ProductionExit"));
+ // BILDEPROVER-AVSLUTT-20261115: the tour ends the game itself after the last complete PNG (it waits for the file); -S47ProductionNoExit keeps it open.
+ State->bExit=!FParse::Param(FCommandLine::Get(),TEXT("S47ProductionNoExit"));
  // Fast art iteration: request one existing camera/time without rerunning a suite.
  FParse::Value(FCommandLine::Get(),TEXT("S47ProductionView="),State->OnlyView);
  FParse::Value(FCommandLine::Get(),TEXT("S47ProductionLight="),State->OnlyLight);

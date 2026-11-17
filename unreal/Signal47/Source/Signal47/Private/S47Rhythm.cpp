@@ -74,6 +74,13 @@ bool FS47Rhythm::Parse(const FString& Json,FS47RhythmData& Out,FString& Why)
   {Why=TEXT("tiers: glimpse_from before full_from, in the night, and late_from_night a night");return false;}
  }
  if(!Range(G,TEXT("tick_seconds"),Out.TickMin,Out.TickMax)||Out.TickMin<=0||Out.TickMin>Out.TickMax){Why=TEXT("tick_seconds");return false;}
+ // LOOP-R7B-20261116: optional; absent, the long wait holds all evening (an older override file).
+ if(const auto Ev=S47J::Obj(G,TEXT("tick_evening")))
+ {
+  Out.EveningFromDay=S47J::Int(Ev,TEXT("from_day"),2);Out.EveningFrom=S47J::Num(Ev,TEXT("from"),-1);Out.EveningTo=S47J::Num(Ev,TEXT("to"),-1);Out.EveningTickMax=S47J::Num(Ev,TEXT("max"),-1);
+  if(!(Out.EveningFrom>=12&&Out.EveningFrom<Out.EveningTo&&Out.EveningTo<=24&&Out.EveningTickMax>=Out.TickMin&&Out.EveningTickMax<=Out.TickMax&&Out.EveningFromDay>=1)){Why=TEXT("tick_evening: from before to, in the evening, max between tick_seconds");return false;}
+ }
+ else Out.EveningTickMax=Out.TickMax;
  const auto Rest=S47J::Obj(G,TEXT("rest_after"));
  Out.RestDanger=S47J::Num(Rest,TEXT("danger"),-1);Out.RestOther=S47J::Num(Rest,TEXT("other"),-1);Out.RestTaken=S47J::Num(Rest,TEXT("taken"),-1);
  if(Out.RestDanger<0||Out.RestOther<0||Out.RestTaken<0){Why=TEXT("rest_after");return false;}
@@ -85,8 +92,9 @@ bool FS47Rhythm::Parse(const FString& Json,FS47RhythmData& Out,FString& Why)
  // null, or not there at all: no limit.
  Out.DangerPerNight=G->HasTypedField<EJson::Number>(TEXT("danger_per_night"))?S47J::Int(G,TEXT("danger_per_night")):-1;
  // LOOP-1-20261109: the night's pointing-out at the land (the bearing slip). Absent: one.
- Out.PointOutPerNight=G->HasTypedField<EJson::Number>(TEXT("point_out_per_night"))?S47J::Int(G,TEXT("point_out_per_night")):1;
- if(Out.PointOutPerNight<0||Out.PointOutPerNight>3){Why=TEXT("point_out_per_night: 0 to 3");return false;}
+ // FIELD-SOURCES-20261114 trinn 2: point_out_cap, the night's cap with one bearing per source; an older file's point_out_per_night.
+ Out.PointOutPerNight=G->HasTypedField<EJson::Number>(TEXT("point_out_cap"))?S47J::Int(G,TEXT("point_out_cap")):G->HasTypedField<EJson::Number>(TEXT("point_out_per_night"))?S47J::Int(G,TEXT("point_out_per_night")):1;
+ if(Out.PointOutPerNight<0||Out.PointOutPerNight>3){Why=TEXT("point_out_cap: 0 to 3");return false;}
  // The moon: optional, 0.3 to 2 at each end.
  if(const auto Moon=S47J::Obj(G,TEXT("moon")))
  {
@@ -102,9 +110,19 @@ bool FS47Rhythm::Parse(const FString& Json,FS47RhythmData& Out,FString& Why)
    Wk.Hint=float(S47J::Num(W,TEXT("hint"),1));Wk.Observation=float(S47J::Num(W,TEXT("observation"),1));Wk.Presence=float(S47J::Num(W,TEXT("presence"),1));
    Wk.Danger=float(S47J::Num(W,TEXT("danger"),-1));Wk.Near=S47J::Num(W,TEXT("near"),1);
    Wk.DangerPerNight=W->HasTypedField<EJson::Number>(TEXT("danger_per_night"))?S47J::Int(W,TEXT("danger_per_night")):-1;
+   // TUNE-20261117: the glimpse tier's own worth, optional (absent: the presence's).
+   Wk.Glimpse=W->HasField(TEXT("glimpse"))?float(S47J::Num(W,TEXT("glimpse"),-1)):-1.f;
    for(const float K:{Wk.Hint,Wk.Observation,Wk.Presence})if(!(K>=0&&K<=3)){Why=TEXT("curve: a level's worth is 0 to 3");return false;}
+   if(W->HasField(TEXT("glimpse"))&&!(Wk.Glimpse>=0&&Wk.Glimpse<=3)){Why=TEXT("curve: a level's worth is 0 to 3");return false;}
    if(!(Wk.Danger>=0&&Wk.Danger<=1)||!(Wk.Near>.1&&Wk.Near<=2)){Why=TEXT("curve: danger 0 to 1, near above 0.1");return false;}
    if(W->HasField(TEXT("danger_per_night"))&&Wk.DangerPerNight<0){Why=TEXT("curve: danger_per_night a whole number");return false;}
+   // LOOP-R8B-20261117: the row's own investigation budget, optional.
+   if(W->HasField(TEXT("invest")))
+   {
+    double I0=-1,I1=-1;
+    if(!Range(W,TEXT("invest"),I0,I1)||I0<0||I0>I1||I1>2){Why=TEXT("curve: invest [min, max], 0 to 2");return false;}
+    Wk.InvestMin=int32(I0);Wk.InvestMax=int32(I1);
+   }
    return true;
   };
   int32 Last=0;
@@ -160,7 +178,8 @@ bool FS47Rhythm::Parse(const FString& Json,FS47RhythmData& Out,FString& Why)
     if(E.DrawFrom<18||E.DrawTo>30||E.DrawTo<=E.DrawFrom){Why=Id+TEXT(": draw.at is not in the night, or ends before it starts");return false;}
    }
   }
-  // later: the same event more often from a day on, after its own from_day and in order (M7).
+  // later: the same event more often from a day on, after its own from_day and in order (M7). Its per_night is the chance for an event
+  // with a draw of its own, and only a pick weight for one without (the small things picked by weight; R8D-20261117 review).
   for(const auto& LV:S47J::Arr(O,TEXT("later")))
   {
    const S47J::FObj* LPtr=nullptr;if(!LV.IsValid()||!LV->TryGetObject(LPtr)||!LPtr){Why=Id+TEXT(": later is not a list of objects");return false;}
@@ -266,16 +285,28 @@ FS47Verdict FS47Rhythm::May(FName Id,const FS47RhythmNow& Now,TFunction<bool(FNa
  switch(E->Hours)
  {
  case ES47RhythmHours::Night:if(!(Hour>=19||Hour<6))return No(TEXT("outside_hours"),TEXT("19 to 06"));break;
- case ES47RhythmHours::Theirs:if(!Now.bTheirHours)return No(TEXT("outside_hours"),Now.bQuiet?TEXT("a calm night"):TEXT("not yet their hours"));break;
+ case ES47RhythmHours::Theirs:if(!(OutThere(E,Now.bAwayOutdoors)?Now.bTheirHoursAway:Now.bTheirHours))return No(TEXT("outside_hours"),Now.bQuiet?TEXT("a calm night"):TEXT("not yet their hours"));break;
  case ES47RhythmHours::Window:if(!InWindow(Hour,E->From,E->To))return No(TEXT("outside_hours"),FString::Printf(TEXT("%.1f to %.1f"),E->From,E->To));break;
  default:break;
  }
  // The night's tier (TIERS-20261109): a glimpse waits for midnight, a full meeting for two (an hour sooner in the fourth week), unless
  // the file sets it early on purpose. Being taken is the end of a meeting that was let start in its own tier: not held again here.
+ // DARK-OUT-20261117: out in the county the place's tier (S47NightTiers::AtPlace): glimpses from dark, full from 00/23/22 and dark by week.
  {
   const int32 Night=FS47FreeformSession::NightOf(Now.Clock);
-  if(Id!=TEXT("taken")&&!S47NightTiers::Allows(E->Tier,Hour,Night,E->bEarly))
-   return No(TEXT("tier"),FString::Printf(TEXT("%s from %s"),S47NightTiers::Name(E->Tier),*ClockText(S47NightTiers::FromClockHour(E->Tier,Night)*3600.)));
+  const bool bOut=OutThere(E,Now.bAwayOutdoors);
+  if(Id!=TEXT("taken")&&!S47NightTiers::AllowsAt(E->Tier,Hour,Night,bOut,E->bEarly))
+   return No(TEXT("tier"),FString::Printf(TEXT("%s from %s"),S47NightTiers::Name(E->Tier),*ClockText(S47NightTiers::FromClockHourAt(E->Tier,Night,bOut)*3600.)));
+ }
+ // NEAR-CONTACT-20261117 (Tom, 17 November): near contact (the field visit, the site visit) follows the week's danger curve, as the
+ // floor's dangerous reserve reads it (FS47Happenings::FloorLeansTonight: Week(Night).Danger), and before 22:00 is rare
+ // (S47NightTiers::NearContactMay). Not drawn and not started while it says no; the field draw is not spent (FS47FarmSite::StepFieldDraw).
+ if(IsNearContact(Id)&&!Now.bNearForced)
+ {
+  const int32 Night=FS47FreeformSession::NightOf(Now.Clock);
+  const float WeekDanger=Rules.Week(Night).Danger;
+  if(!(WeekDanger>0.f))return No(TEXT("first_days"),TEXT("the week's danger is 0 tonight"));
+  if(!S47NightTiers::NearContactMay(Hour,Night,WeekDanger,Now.Seed))return No(TEXT("near_rare"),FString::Printf(TEXT("from %02d:00 tonight"),int32(S47NightTiers::NearFreeHour)));
  }
  const FString IdText=Id.ToString();
  if(const int32* Last=bLoosened?nullptr:Now.LastDays.Find(Id))
@@ -313,8 +344,10 @@ FS47RhythmNow FS47Rhythm::ReadNow() const
  auto* F=M&&M->IsFreeform()&&M->Freeform&&M->Freeform->Active()?M->Freeform.Get():nullptr;
  if(!F){N.bFreeform=false;return N;}
  N.Clock=F->Clock();N.Day=F->Day();N.bTutorial=F->InTutorial();N.AssessDay=Rules.AssessNow();
+ N.Seed=F->Seed(); // NEAR-CONTACT-20261117
  N.SinceStart=N.Clock-LastStartClock;N.StartGap=StartGap;
- N.bQuiet=F->QuietNight(FS47FreeformSession::NightOf(N.Clock));N.bTheirHours=F->TheirHoursNow(N.Clock);
+ N.bAwayOutdoors=F->AwayOutdoorsNow(); // DARK-OUT-20261117
+ N.bQuiet=F->QuietNight(FS47FreeformSession::NightOf(N.Clock));N.bTheirHours=F->TheirHoursNow(N.Clock);N.bTheirHoursAway=N.bAwayOutdoors&&F->TheirHoursNow(N.Clock,true);
  N.Area=M->Web?M->Web->Area():FString();
  if(F->Director)F->Director->FillRhythm(N);
  if(F->IndoorDread)
@@ -336,7 +369,7 @@ FS47RhythmNow FS47Rhythm::ReadNow() const
  return N;
 }
 
-bool FS47Rhythm::Allow(FName Id,FName Within)
+bool FS47Rhythm::Allow(FName Id,FName Within,bool bNearForced)
 {
  // DIRECTOR-MODE-01: no dangerous meeting begins while the developer flies the director's camera (S47DirectorCam.h).
  if(S47DirectorCam::On(M)||FS47DevWaves::On(M))return false;
@@ -345,7 +378,7 @@ bool FS47Rhythm::Allow(FName Id,FName Within)
  const auto* E=Rules.Find(Id);
  if(!E)return true;
  // Its own ground does not count against it, and its own needs it has just answered itself.
- FS47RhythmNow Now=ReadNow();
+ FS47RhythmNow Now=ReadNow();Now.bNearForced=bNearForced;
  if(Now.Busy==Id||(!Within.IsNone()&&Now.Busy==Within))Now.Busy=NAME_None;
  const FS47Verdict V=May(Id,Now);
  if(V.bMay){ShadowSaid.Remove(Id);return true;}
@@ -462,6 +495,20 @@ const FS47RhythmWeek& FS47RhythmData::Row(int32 Day,int32 Assess,int32* SpanFrom
   if(SpanFrom)*SpanFrom=Block;
   if(SpanTo)*SpanTo=Block+6;
  }
+ // LOOP-R4C: a row that splits a week (from day 5 in week one) has its moon measured against the whole week, as before the split,
+ // so that the nights before it keep their numbers.
+ else if(At!=INDEX_NONE&&Weeks.IsValidIndex(At+1)&&Weeks[At+1].FromDay-Weeks[At].FromDay<7)
+ {
+  const int32 Block=1+7*((Day-1)/7);
+  if(SpanFrom)*SpanFrom=Block;
+  if(SpanTo)*SpanTo=Block+6;
+ }
+ else if(At>0&&Weeks[At].FromDay-Weeks[At-1].FromDay<7)
+ {
+  const int32 Block=1+7*((Day-1)/7);
+  if(SpanFrom)*SpanFrom=Block;
+  if(SpanTo)*SpanTo=Block+6;
+ }
  return At==INDEX_NONE?Plain:Weeks[At];
 }
 int32 FS47RhythmData::DangerLimit(int32 Day,int32 Assess) const
@@ -485,11 +532,38 @@ FS47RhythmWeek FS47RhythmData::Week(int32 Day) const
  // The moon: a full one brighter and quieter, a new one darker and busier (MOON-20261108), against the other nights of the row (M7),
  // so that the build-up from week to week stands whatever the moon does. How near things come is the week's.
  const float K=MoonIn(Day,Assess);
- if(K!=1.f){Got.Hint*=K;Got.Observation*=K;Got.Presence*=K;Got.Danger=FMath::Clamp(Got.Danger*K,0.f,1.f);}
+ if(K!=1.f){Got.Hint*=K;Got.Observation*=K;Got.Presence*=K;if(Got.Glimpse>=0)Got.Glimpse*=K;Got.Danger=FMath::Clamp(Got.Danger*K,0.f,1.f);}
  // A night the wind holds into: more comes near under the noise of it (WEATHER-20261108). The small things are the moon's alone.
  const float St=StormOn(Day);
- if(St!=1.f){Got.Presence*=St;Got.Danger=FMath::Clamp(Got.Danger*St,0.f,1.f);}
+ if(St!=1.f){Got.Presence*=St;if(Got.Glimpse>=0)Got.Glimpse*=St;Got.Danger=FMath::Clamp(Got.Danger*St,0.f,1.f);}
  return Got;
+}
+void FS47RhythmData::InvestRange(int32 Day,int32& Min,int32& Max) const
+{
+ Min=InvestMin;Max=InvestMax;
+ for(const FS47RhythmWeek& Wk:Weeks)if(Day>=Wk.FromDay&&Wk.InvestMin>=0){Min=Wk.InvestMin;Max=Wk.InvestMax;}
+}
+float FS47RhythmData::PickWeight(FName Id,int32 Day) const
+{
+ const FS47RhythmEvent* E=Find(Id);
+ if(!E||E->PerNight>=0||Day<=0)return 1.f;
+ float W=1.f;
+ for(const TPair<int32,double>& L:E->Later)if(Day>=L.Key)W=float(L.Value);
+ return W;
+}
+int32 FS47RhythmData::PickIndex(const TArray<float>& Weights,float U)
+{
+ double Sum=0;for(const float W:Weights)Sum+=FMath::Max(0.f,W);
+ if(Sum<=0)return INDEX_NONE;
+ double At=FMath::Clamp(double(U),0.,1.)*Sum;
+ int32 Last=INDEX_NONE;
+ for(int32 I=0;I<Weights.Num();++I)
+ {
+  if(Weights[I]<=0)continue;
+  Last=I;At-=Weights[I];
+  if(At<0)return I;
+ }
+ return Last;
 }
 float FS47RhythmData::StormOn(int32 Day) const
 {
@@ -509,6 +583,11 @@ float FS47RhythmData::Worth(ES47RhythmLevel Level,int32 Day) const
  default:return FMath::Clamp(W.Danger/DangerPivot,0.f,2.f);
  }
 }
+float FS47RhythmData::WorthOf(const FS47RhythmEvent& E,int32 Day) const
+{
+ if(E.Level==ES47RhythmLevel::Presence&&E.Tier==ES47Allowed::Glimpse){const FS47RhythmWeek W=Week(Day);return W.Glimpse>=0?W.Glimpse:W.Presence;}
+ return Worth(E.Level,Day);
+}
 int32 FS47Rhythm::DayNow() const
 {
  // As FS47RhythmNow has it (ReadNow), and only where the night's own rules run: a developer's fixtures keep their fixed numbers.
@@ -524,7 +603,7 @@ float FS47Rhythm::PerNight(FName Id,float Otherwise,int32 Day) const
  if(Day<=0)return Base;
  if(Day<E->FromDay)return 0.f;
  for(const TPair<int32,double>& L:E->Later)if(Day>=L.Key)Base=float(L.Value);
- return FMath::Clamp(Base*Rules.Worth(E->Level,Day),0.f,1.f);
+ return FMath::Clamp(Base*Rules.WorthOf(*E,Day),0.f,1.f);
 }
 bool FS47Rhythm::SameGame() const{return M&&M->Freeform&&BeganSeed==M->Freeform->Seed();}
 int32 FS47Rhythm::BeganOn(FName Id) const
@@ -532,19 +611,35 @@ int32 FS47Rhythm::BeganOn(FName Id) const
  if(Id==TEXT("peek"))return M&&M->Freeform&&M->Freeform->Director?M->Freeform->Director->PeekNight:0;
  return SameGame()?BeganNight.FindRef(Id):0;
 }
-double FS47Rhythm::DangerSlotHour(int32 Seed,int32 Night,float SlotChance,double StartHour,bool bCalm)
+double FS47Rhythm::DangerSlotHour(int32 Seed,int32 Night,float SlotChance,double StartHour,bool bCalm,float AtLeast,double OwedFrom)
 {
  // Until five, from an hour in their hours: the same dice FS47Happenings has always thrown for it.
- if(bCalm||Night<2||SlotChance<=0||FS47NightRhythm::Roll(Seed,Night,0x534c4f54u)>=SlotChance)return -1;
- const double Start=StartHour+24;
+ const float Chance=FMath::Max(SlotChance,AtLeast);
+ if(bCalm||Night<2||Chance<=0||FS47NightRhythm::Roll(Seed,Night,0x534c4f54u)>=Chance)return -1;
+ // (one owed is never before two, whatever the night's start: the full tier, S47NightTiers)
+ const double Start=AtLeast>SlotChance?FMath::Max(StartHour+24,OwedFrom):StartHour+24;
  return Start+FMath::Max(0.,27.8-Start)*FS47NightRhythm::Roll(Seed,Night,0x534c4f55u);
+}
+bool FS47Rhythm::SlotOwed(int32 Seed,int32 Night,TFunctionRef<float(int32)> ChanceOf,TFunctionRef<bool(int32)> CalmOf)
+{
+ if(Night!=6&&Night!=7)return false;
+ const auto Had=[&](int32 N){return DangerSlotHour(Seed,N,ChanceOf(N),2.,CalmOf(N))>0;};
+ if(CalmOf(Night))return false;
+ if(Night==7)return !Had(5)&&!Had(6);
+ return CalmOf(7)&&!Had(5)&&!Had(6);
+}
+float FS47Rhythm::SlotAtLeast(int32 Seed,int32 Night) const
+{
+ const auto* F=M&&M->Freeform?M->Freeform.Get():nullptr;
+ if(!F)return 0.f;
+ return SlotOwed(Seed,Night,[this](int32 N){return Rules.Week(N).Danger;},[F](int32 N){return F->QuietNight(N);})?1.f:0.f;
 }
 double FS47Rhythm::SlotHourTonight() const
 {
  const auto* F=M&&M->IsFreeform()&&M->Freeform&&M->Freeform->Active()?M->Freeform.Get():nullptr;
  if(!F||!F->RulesLive()||F->InTutorial())return -1;
  const int32 Night=FS47FreeformSession::NightOf(F->Clock());
- return DangerSlotHour(F->Seed(),Night,Rules.Week(Night).Danger,F->BodyStartHour(Night),F->QuietNight(Night));
+ return DangerSlotHour(F->Seed(),Night,Rules.Week(Night).Danger,F->BodyStartHour(Night),F->QuietNight(Night),SlotAtLeast(F->Seed(),Night));
 }
 bool FS47Rhythm::DangerSlotOpen(double Grace) const
 {
@@ -749,8 +844,16 @@ bool FS47Rhythm::SelfTest(TArray<FString>& Lines)
  Check(D.Earliest==FS47NightRhythm::EarliestHour&&D.Latest==FS47NightRhythm::LatestHour&&D.End==FS47NightRhythm::EndHour,TEXT("their hours as FS47NightRhythm has them"));
  const auto Chance=[&](const TCHAR* Id){const auto* E=D.Find(Id);return E?E->PerNight:-1.;};
  Check(FMath::IsNearlyEqual(float(Chance(TEXT("door_visit"))),float(FS47DoorVisit::ComeChance),.001f),TEXT("door visit's chance as FS47DoorVisit has it"));
- Check(D.PointOutPerNight==1,TEXT("one pointing-out at the land a night (point_out_per_night, LOOP-1-20261109)"));
- Check(D.TickMin==240&&D.TickMax==420&&D.RestDanger==170&&D.RestOther==45&&D.RestTaken==1800&&D.MinorMin==2&&D.MinorMax==4&&D.InvestMin==0&&D.InvestMax==2&&D.SkyMin==0&&D.SkyMax==1,TEXT("ticks, rest and budgets as the Director has them"));
+ Check(D.PointOutPerNight==2,TEXT("two pointings-out at the land a night at most, one per source (point_out_cap, FIELD-SOURCES-20261114 trinn 2)"));
+ Check(D.TickMin==240&&D.TickMax==420&&D.RestDanger==170&&D.RestOther==45&&D.RestTaken==1800&&D.MinorMin==3&&D.MinorMax==4&&D.InvestMin==0&&D.InvestMax==2&&D.SkyMin==0&&D.SkyMax==1,TEXT("ticks, rest and budgets as the Director has them"));
+ {
+  // LOOP-R7B-20261116: the wait between the Director's ticks, per window: night 1 as before, 21:00-23:30 from night 2 at most 300 s,
+  // after midnight and before 21:00 as before.
+  const auto At=[&](int32 Day,double H){return D.TickMaxAt(Day,(Day-1)*86400.+H*3600.);};
+  Check(At(1,22)==420&&At(2,20.5)==420&&At(2,21)==300&&At(2,23.4)==300&&At(2,23.5)==420&&At(2,25.5)==420&&At(9,22.5)==300,TEXT("tick_evening: 300 s between 21:00 and 23:30 from night 2, 420 s on night 1 and after midnight"));
+  FS47RhythmData Old;Check(Parse(FString(S47RhythmDefaultJson).Replace(TEXT("\"tick_evening\""),TEXT("\"tick_evening_off\"")),Old,Why)&&Old.TickMaxAt(2,22*3600.)==420,TEXT("a file without tick_evening keeps the long wait"));
+  Check(D.MinorMin==3,TEXT("three small things a day at least (the tempo critic, 20:45 to 01:15)"));
+ }
  // Every event a save can name.
  bool bAll=true;FString Missing;
  for(const FString& Id:FS47FreeformDirector::EventIds())if(!D.Find(FName(*Id))){bAll=false;Missing+=Id+TEXT(" ");}
@@ -785,6 +888,35 @@ bool FS47Rhythm::SelfTest(TArray<FString>& Lines)
   FS47Rhythm Ex(nullptr);FString W;const bool bExParsed=Parse(FString(S47RhythmDefaultJson).Replace(TEXT("\"id\": \"door_visit\","),TEXT("\"id\": \"door_visit\", \"early\": true,")),Ex.Rules,W);
   Check(bExParsed&&Ex.Rules.Find(TEXT("door_visit"))&&Ex.Rules.Find(TEXT("door_visit"))->bEarly&&Ex.May(TEXT("door_visit"),At(5,23.5)).bMay&&Says(TEXT("door_visit"),At(5,23.5))==TEXT("tier"),TEXT("an authored early start may come before its tier only when the file sets it"));
   FS47RhythmData Bad2;Check(!Parse(FString(S47RhythmDefaultJson).Replace(TEXT("\"tier\": \"glimpse\""),TEXT("\"tier\": \"near\"")),Bad2,W),TEXT("an unknown tier is turned away"));
+  // DARK-OUT-20261117 (Tom, 17 November): out in the county the dark opens the tiers, earlier each week; at SARO they stand.
+  const auto Out=[&](int32 Night,double Hour){FS47RhythmNow A=At(Night,Hour);A.bAwayOutdoors=A.bTheirHoursAway=true;return A;};
+  Check(Says(TEXT("car_light"),At(5,.5))==TEXT("tier")&&Says(TEXT("car_light"),Out(5,23.5))==TEXT("tier")&&R.May(TEXT("car_light"),Out(5,.5)).bMay,
+   TEXT("the light over the truck: at 00:30 in the first week out on the road, not at SARO, and not at 23:30 out there"));
+  Check(R.May(TEXT("figure_near"),Out(10,23+10/60.)).bMay&&Says(TEXT("figure_near"),At(10,23+10/60.))==TEXT("tier")&&R.May(TEXT("field_visit"),Out(16,22+10/60.)).bMay&&Says(TEXT("field_visit"),Out(16,21.9))==TEXT("tier"),
+   TEXT("on foot out there a full meeting from 23:00 in the second week and 22:00 in the third"));
+  // NEAR-CONTACT-20261117 (Tom, 17 November): near contact follows the week's danger (0 on days 1 to 4) and is rare before 22:00.
+  {
+   bool bFirstDays=true;
+   for(int32 Night=2;Night<=4;++Night)for(double H:{.5,1.5,3.,5.})bFirstDays&=Says(TEXT("field_visit"),Out(Night,H))==TEXT("first_days")&&Says(TEXT("site_visit"),Out(Night,H))==TEXT("first_days")&&Says(TEXT("site_visit"),At(Night,H+(H<2?2.:0.)))==TEXT("first_days");
+   Check(bFirstDays&&R.May(TEXT("field_visit"),Out(5,.5)).bMay&&R.May(TEXT("site_visit"),Out(6,1.5)).bMay&&R.May(TEXT("site_visit"),At(5,2.5)).bMay,
+    TEXT("no field or site visit on nights 2 to 4, where the week's danger is 0; from night 5 as before"));
+   int32 EarlySeed=-1,LateSeed=-1;
+   for(int32 Seed=1;Seed<=400;++Seed){if(S47NightTiers::NearEarlyNight(Seed,23)){if(EarlySeed<0)EarlySeed=Seed;}else if(LateSeed<0)LateSeed=Seed;}
+   const auto OutSeed=[&](int32 Night,double Hour,int32 Seed){FS47RhythmNow A=Out(Night,Hour);A.Seed=Seed;return A;};
+   Check(EarlySeed>0&&LateSeed>0&&R.May(TEXT("field_visit"),OutSeed(23,20.,EarlySeed)).bMay&&Says(TEXT("field_visit"),OutSeed(23,20.,LateSeed))==TEXT("near_rare")
+    &&Says(TEXT("site_visit"),OutSeed(23,21.9,LateSeed))==TEXT("near_rare")&&R.May(TEXT("field_visit"),OutSeed(23,22.,LateSeed)).bMay&&R.May(TEXT("site_visit"),OutSeed(23,23.5,LateSeed)).bMay
+    &&R.May(TEXT("hitchhiker"),OutSeed(23,20.,LateSeed)).bMay,
+    TEXT("in the fourth week a field or site visit before 22:00 only on a night drawn for it; at 22:00 as before; the road's other dangers untouched"));
+   // A test's or F10's forced visit (FS47FarmSite::TestReadyVisit, TestFieldRoll(.., true)) is past these two, and only these two.
+   const auto Forced=[](FS47RhythmNow A){A.bNearForced=true;return A;};
+   Check(R.May(TEXT("field_visit"),Forced(Out(3,.5))).bMay&&R.May(TEXT("site_visit"),Forced(OutSeed(23,20.,LateSeed))).bMay&&Says(TEXT("field_visit"),Forced(Out(3,23.5)))==TEXT("tier")
+    &&[&]{FS47RhythmNow A=Forced(Out(3,.5));A.RestLeft=100;return Says(TEXT("field_visit"),A)==TEXT("rest");}(),
+    TEXT("a forced field or site visit comes on nights 2 to 4 and before 22:00; the tier and the rest still hold it"));
+  }
+  Check(R.May(TEXT("hitchhiker"),Out(22,19.5)).bMay&&Says(TEXT("hitchhiker"),At(22,19.5))==TEXT("tier")&&Says(TEXT("door_visit"),At(22,23.5))==TEXT("tier")&&R.May(TEXT("road_glimpse"),Out(3,23.5)).bMay&&Says(TEXT("road_glimpse"),At(3,23.5))==TEXT("tier"),
+   TEXT("in the fourth week out there at dark; indoors at SARO the door still waits for 01:00; a glimpse on the road before midnight only out there"));
+  {FS47RhythmNow A=Out(10,.5);A.bTheirHours=false;Check(Says(TEXT("service_presence"),A)==TEXT("outside_hours")&&Says(TEXT("service_presence"),Out(10,1.5))==TEXT("tier")&&[&]{FS47RhythmNow B=Out(3,.5);B.Area=TEXT("road");return R.May(TEXT("feeder_presence"),B).bMay;}()&&HeldToSaro(D.Find(TEXT("observer")))&&!HeldToSaro(D.Find(TEXT("figure_near"))),
+   TEXT("what the file holds to SARO (its yard) keeps SARO's hours and tier with the player out at the array; the feeder line out on the road does not"));}
  }
  {FS47RhythmNow A=N;A.LastDays.Add(TEXT("service_presence"),5);Check(Says(TEXT("service_presence"),A)==TEXT("cooldown"),TEXT("not on the day it was last"));A.LastDays.Add(TEXT("service_presence"),1);Check(R.May(TEXT("service_presence"),A).bMay,TEXT("and may four days on"));}
  {FS47RhythmNow A=N;A.Busy=TEXT("door_visit");Check(Says(TEXT("service_presence"),A)==TEXT("slot_taken:door_visit"),TEXT("one on the ground at a time"));Check(R.May(TEXT("sky_formation"),A).bMay==(A.Clock>=0&&InWindow(HourOf(A.Clock),21.5,5.5)),TEXT("the sky may run under it"));}
@@ -829,6 +961,148 @@ bool FS47Rhythm::SelfTest(TArray<FString>& Lines)
    double Sum=0;for(int32 Dd=8;Dd<=14;++Dd)Sum+=Mn.Week(Dd).Presence;
    Check(D.MoonNew>1.f&&D.MoonFull<1.f&&NewNight.Presence>FullNight.Presence&&NewNight.Danger>FullNight.Danger&&FMath::IsNearlyEqual(float(Sum/7.),Plain.Presence,1e-3f)&&NewNight.Near==FullNight.Near,
     TEXT("the moon: a new one darker and busier, a full one brighter and quieter, the week as a whole and how near things come the week's"));
+  }
+  {
+   // LOOP-R4C (the horror critic, 16 November: all danger was off in week one, and the week went flat after night four): from night
+   // five a little danger and more near. Nights one to four as they were, the moon too: against the file without the new row.
+   FS47RhythmData Old;FString Wo;
+   const bool bOld=Parse(FString(S47RhythmDefaultJson).Replace(TEXT("        { \"from_day\": 5, \"hint\": 1.0, \"observation\": 0.7, \"presence\": 0.5, \"glimpse\": 1.0, \"danger\": 0.5, \"near\": 1.0 },\n"),TEXT("")),Old,Wo);
+   FS47RhythmData NewM=D;const auto Lit=[](int32 Day){return .5+.5*FMath::Sin(double(Day));};NewM.LitOf=Lit;Old.LitOf=Lit;
+   bool bSame=bOld&&Old.Weeks.Num()+1==D.Weeks.Num();
+   for(int32 Dd=1;Dd<=4;++Dd)
+   {
+    const FS47RhythmWeek A=NewM.Week(Dd),B=Old.Week(Dd);
+    bSame&=A.Danger==0.f&&B.Danger==0.f&&FMath::IsNearlyEqual(A.Presence,B.Presence)&&FMath::IsNearlyEqual(A.Hint,B.Hint)&&FMath::IsNearlyEqual(A.Observation,B.Observation)&&A.Near==B.Near
+     &&D.Worth(ES47RhythmLevel::Danger,Dd)==0.f;
+   }
+   bool bLater=true;
+   for(int32 Dd=5;Dd<=7;++Dd)bLater&=D.Week(Dd).Danger>=.15f&&D.Week(Dd).Presence>D.Week(4).Presence&&D.Worth(ES47RhythmLevel::Danger,Dd)>0.f&&D.Week(Dd).Danger<D.Week(8).Danger;
+   Check(bSame&&bLater,TEXT("week one: nights one to four as before (no danger, the moon's numbers the same); from night five a little danger, under the second week's"));
+   // The night's slot (FS47Rhythm::DangerSlotHour) can come on nights five to seven now, never on one to four.
+   int32 Slots57=0,Slots14=0;
+   for(int32 Sd=1;Sd<=400;++Sd)for(int32 Dd=1;Dd<=7;++Dd)if(DangerSlotHour(Sd*7919,Dd,D.Week(Dd).Danger,19.5,false)>0)(Dd>=5?Slots57:Slots14)++;
+   Check(Slots14==0&&Slots57>=480&&Slots57<=720,FString::Printf(TEXT("the danger slot: none on nights one to four, %d of 1200 on five to seven (TUNE-20261117: week one's danger .5, was .3)"),Slots57));
+   // LOOP-R10A (5): every game draws one in nights five to seven: what the dice did not give, night seven owes (night six when seven is
+   // calm), through the slot's own roll, after two. As PlanTonight and SlotHourTonight draw it (SlotOwed, AtLeast), calm nights as the game has them.
+   int32 Games=0,Some=0,Raw=0,Owed=0;bool bOwedLate=true;
+   for(int32 Sd=1;Sd<=1000;++Sd)
+   {
+    const int32 Seed=Sd*7919;bool bAny=false,bRaw=false;
+    for(int32 Dd=5;Dd<=7;++Dd)
+    {
+     const bool bCalm=FS47NightRhythm::Quiet(Seed,Dd);
+     const bool bOwe=SlotOwed(Seed,Dd,[&D](int32 N){return D.Week(N).Danger;},[Seed](int32 N){return FS47NightRhythm::Quiet(Seed,N);});
+     const double Start=FS47NightRhythm::StartHour(Seed,Dd);
+     const double Slot=DangerSlotHour(Seed,Dd,D.Week(Dd).Danger,Start,bCalm,bOwe?1.f:0.f);
+     const bool bDice=DangerSlotHour(Seed,Dd,D.Week(Dd).Danger,Start,bCalm)>0;
+     bAny|=Slot>0;bRaw|=bDice;
+     if(bOwe&&!bDice){++Owed;bOwedLate&=Slot>=26.&&Slot<=27.8;}
+    }
+    ++Games;Some+=bAny?1:0;Raw+=bRaw?1:0;
+   }
+   Check(Some==Games&&bOwedLate&&Owed==Games-Raw,FString::Printf(TEXT("LOOP-R10A: every game draws a danger slot in nights five to seven: %d of %d games (by the dice alone %d, %.0f%%; %d owed, each after two)"),Some,Games,Raw,100.*Raw/Games,Owed));
+  }
+  {
+   // LOOP-R10A (4, the critic: the desk from midnight to two was flat): the figure on the rise and the lights over the dishes (SARO's
+   // own, from night four), drawn as PlanTonight draws them (FS47Happenings::DrawOne, director.json), fifty games, calm nights left out
+   // (they draw neither). Round 12d: the figure is drawn from 20:00 (the county's dark) at 1.0 a night in week one, 0.42 from the
+   // second and 0.4 from the fourth, so that what is drawn after midnight, which SARO's window can have, stays within about a tenth of
+   // R10A's (0.45 in week one, 0.2 after, all after midnight) in each of weeks one to five (LateFig against R10A, nights 3 to 35).
+   int32 Nights=0,Any=0,Dishes=0,Before=0,LateFig[5]={},R10A[5]={};
+   for(int32 Seed=1;Seed<=50;++Seed)for(int32 Night=3;Night<=35;++Night)
+   {
+    if(FS47NightRhythm::Quiet(Seed,Night))continue;
+    const int32 Wk=FMath::Min(4,(Night-1)/7);
+    double At=0,AtFig=0;
+    const bool bFig=FS47Happenings::DrawOne(&C,Seed,Night,TEXT("horizon_figure"),FS47Happenings::SaltHorizon,2,.2f,24.5,4.,0.f,AtFig);
+    const bool bDish=FS47Happenings::DrawOne(&C,Seed,Night,TEXT("dish_lights"),FS47Happenings::SaltDishes,2,.2f,25.,3.5,0.f,At);
+    const float WasFig=FMath::Clamp(.2f*C.Rules.Worth(ES47RhythmLevel::Presence,Night),0.f,1.f);
+    LateFig[Wk]+=bFig&&AtFig>=24.?1:0;R10A[Wk]+=FS47NightRhythm::Roll(Seed,Night,FS47Happenings::SaltHorizon)<(Night<8?FMath::Clamp(.45f*C.Rules.Worth(ES47RhythmLevel::Presence,Night),0.f,1.f):WasFig)?1:0;
+    if(Night>7)continue;
+    // (before: the figure at 0.2 and no lights in week one)
+    ++Nights;Any+=bFig||bDish?1:0;Dishes+=bDish?1:0;Before+=FS47NightRhythm::Roll(Seed,Night,FS47Happenings::SaltHorizon)<WasFig?1:0;
+   }
+   // TUNE-20261117 (Tom, 17 November: more frequent glimpses): the figure at 1.0 a night in every week, by the curve's glimpse worth,
+   // drawn from 19:30 to 02:30, and its cooldown one day: what SARO's window can have after midnight is now at least R10A's in every
+   // week (it was held to within a tenth of it), and never more than twice it. Once a night at most (its cooldown, the crossing's spacing).
+   bool bLateKept=true;for(int32 Wk=0;Wk<5;++Wk)bLateKept&=LateFig[Wk]*20>=R10A[Wk]*17&&LateFig[Wk]<=R10A[Wk]*2;
+   const FS47RhythmEvent* FigRow=C.Rules.Find(TEXT("horizon_figure"));const FS47RhythmEvent* RoadRow=C.Rules.Find(TEXT("road_glimpse"));
+   const float Fig1=C.PerNight(TEXT("horizon_figure"),.2f,5),Fig8=C.PerNight(TEXT("horizon_figure"),.2f,9);
+   Check(Any>Before&&Dishes>0&&C.PerNight(TEXT("dish_lights"),.2f,3)==0.f&&C.PerNight(TEXT("dish_lights"),.2f,4)>0.f&&FigRow&&RoadRow&&FMath::IsNearlyEqual(Fig1,FMath::Min(1.f,C.Rules.WorthOf(*FigRow,5)))&&FMath::IsNearlyEqual(Fig8,FMath::Min(1.f,C.Rules.WorthOf(*FigRow,9)))&&C.TierOf(TEXT("dish_lights"))==ES47Allowed::Glimpse
+    &&bLateKept&&C.Rules.WorthOf(*FigRow,5)>C.Rules.Worth(ES47RhythmLevel::Presence,5)&&FigRow->CoolMin>=1&&RoadRow->MinNights>=1,
+    FString::Printf(TEXT("LOOP-R10A: a glimpse drawn at SARO (the figure on the rise or the lights over the dishes) on %d of %d non-calm nights three to seven (%.0f%%; the lights alone %d, the figure alone before %d, %.0f%%); the figure %.2f a night on night five, %.2f in week two; drawn after midnight by week %d, %d, %d, %d, %d (R10A %d, %d, %d, %d, %d)"),
+     Any,Nights,100.*Any/FMath::Max(1,Nights),Dishes,Before,100.*Before/FMath::Max(1,Nights),Fig1,Fig8,LateFig[0],LateFig[1],LateFig[2],LateFig[3],LateFig[4],R10A[0],R10A[1],R10A[2],R10A[3],R10A[4]));
+  }
+  {
+   // DARK-OUT-20261117, round 12d (Tom, 17 November: «skumle ting kan skje så fort det mørkner ute»): the evening out in the county
+   // builds up week by week. A player out from 19:00 to midnight on every night from the second, on foot or at the wheel, away from
+   // SARO: what PlanTonight draws for the evening (its own dice, FS47Happenings::DrawOne, director.json) and what the rhythm then lets
+   // start out there (May with the place, cooldowns from the nights met). Glimpses: the figure on the rise, in the beam, across the
+   // road. Far sights: a landing, the cattle's ring, a dust devil, a lit house, a flare on the road, the shack's lamp. 200 games; the
+   // round's Python model of the same dice: on foot 0.14, 0.23, 0.32, 0.38 glimpses and 0.46, 0.67, 0.80, 0.97 with the sights a
+   // night by week, at the wheel 0.11, 0.21, 0.27, 0.25 and 0.37, 0.53, 0.64, 0.73. TUNE-20261117 (Tom, 17 November: more frequent
+   // glimpses, about one an evening out in week one, more later): the curve's glimpse worth, the figure every night it may, the beam
+   // from night six, the crossing from night two and once a night at most; the same model now gives on foot 0.62, 0.77, 0.79, 0.82
+   // glimpses and 0.94, 1.21, 1.27, 1.41 with the sights, at the wheel 0.60, 0.68, 0.79, 0.77 and 0.86, 1.00, 1.16, 1.24. The same
+   // draws asked at SARO: no glimpse before its midnight (23:00 in the fourth week), and no full meeting anywhere before its hour
+   // (S47NightTiers::AwayFullHour, FullHour).
+   struct FEve{const TCHAR* Id;uint32 Salt;int32 First;float Usual;double From,Span;bool bNotCalm,bFoot,bDrive,bGlimpse;};
+   const FEve Eve[]={
+    {TEXT("horizon_figure"),FS47Happenings::SaltHorizon,2,.2f,24.5,4.,true,true,false,true},
+    {TEXT("beam_figure"),0x4245414du,2,.25f,24.,4.,true,true,false,true},
+    {TEXT("road_glimpse"),0x52474c4du,2,.3f,24.,1.75,true,false,true,true},
+    {TEXT("landing"),0x4c414e44u,2,.24f,22.5,5.,true,true,true,false},
+    {TEXT("cattle_ring"),0x4341544cu,2,.32f,22.,5.,false,true,false,false},
+    {TEXT("dust_devil"),0x44555354u,2,.15f,20.,3.5,false,true,false,false},
+    {TEXT("house_lit"),0x484f5553u,2,.25f,21.5,5.5,true,true,true,false},
+    {TEXT("road_flare"),FS47Happenings::PlaceSalt(TEXT("road_flare")),2,.2f,21.,5.5,true,false,true,false},
+    {TEXT("shack_lamp"),FS47Happenings::PlaceSalt(TEXT("shack_lamp")),2,.18f,21.,4.5,true,true,true,false}};
+   double Glimpses[2][5]={},Sights[2][5]={};int32 Outings[2][5]={};int32 SaroEarly=0;
+   for(int32 Mode=0;Mode<2;++Mode)for(int32 Seed=1;Seed<=200;++Seed)
+   {
+    TMap<FName,int32> Met;
+    for(int32 Night=2;Night<=28;++Night)
+    {
+     const int32 Wk=S47NightTiers::WeekOf(Night);const bool bCalm=FS47NightRhythm::Quiet(Seed,Night);
+     ++Outings[Mode][Wk];
+     for(const FEve& V:Eve)
+     {
+      if(!(Mode==0?V.bFoot:V.bDrive)||(bCalm&&V.bNotCalm))continue;
+      double At=0;
+      if(!FS47Happenings::DrawOne(&C,Seed,Night,V.Id,V.Salt,V.First,V.Usual,V.From,V.Span,0.f,At)||At>=24.)continue;
+      FS47RhythmNow Out;Out.Day=Night;Out.Clock=(Night-1)*86400.+At*3600.;Out.Area=TEXT("road");Out.LastDays=Met;
+      FS47RhythmNow Saro=Out;Saro.Area=TEXT("saro");
+      Out.bAwayOutdoors=true;
+      if(V.bGlimpse&&At<S47NightTiers::GlimpseHour(Night)&&C.May(FName(V.Id),Saro,nullptr).bMay)++SaroEarly;
+      if(!C.May(FName(V.Id),Out,nullptr).bMay)continue;
+      Met.Add(FName(V.Id),Night);
+      (V.bGlimpse?Glimpses:Sights)[Mode][Wk]+=1.;
+     }
+    }
+   }
+   double G[2][5]={},All[2][5]={};
+   for(int32 Mode=0;Mode<2;++Mode)for(int32 Wk=1;Wk<=4;++Wk){const double Of=FMath::Max(1,Outings[Mode][Wk]);G[Mode][Wk]=Glimpses[Mode][Wk]/Of;All[Mode][Wk]=(Glimpses[Mode][Wk]+Sights[Mode][Wk])/Of;}
+   bool bBuilds=true;
+   for(int32 Mode=0;Mode<2;++Mode)
+   {
+    // TUNE-20261117: week one about one sight an evening and most of it glimpses; no later week below it, the fourth above it.
+    bBuilds&=G[Mode][1]>=.5&&All[Mode][1]>=.8&&G[Mode][4]>G[Mode][1]*1.15;
+    for(int32 Wk=2;Wk<=4;++Wk)bBuilds&=G[Mode][Wk]>=G[Mode][1]&&All[Mode][Wk]>All[Mode][Wk-1];
+   }
+   // Nothing full before its hour: every full meeting in the file, asked out there (their hours granted) from 19:00 to the county's full
+   // hour, and at SARO to SARO's, every quarter of an hour on nights two to twenty-eight.
+   int32 FullEarly=0;FString FullWho;
+   for(const FS47RhythmEvent& E:C.Rules.Events)if(E.Tier==ES47Allowed::Full&&!E.bEarly&&E.Id!=TEXT("taken"))for(int32 Night=2;Night<=28;++Night)for(double H=19.;H<S47NightTiers::FullHour(Night);H+=.25)
+   {
+    FS47RhythmNow Here;Here.Day=Night;Here.Clock=(Night-1)*86400.+H*3600.;Here.MinorLeft=Here.InvestLeft=Here.SkyLeft=9;Here.bTheirHours=true;
+    Here.Area=HeldToSaro(&E)?TEXT("saro"):TEXT("road");
+    const bool bSaroEarly=C.May(E.Id,Here,nullptr).bMay;
+    Here.bAwayOutdoors=Here.bTheirHoursAway=true;
+    const bool bOutEarly=H<S47NightTiers::AwayFullHour(Night)&&C.May(E.Id,Here,nullptr).bMay;
+    if(bSaroEarly||bOutEarly){++FullEarly;if(FullWho.Len()<80)FullWho+=FString::Printf(TEXT("%s night %d %.2f "),*E.Id.ToString(),Night,H);}
+   }
+   Check(bBuilds&&SaroEarly==0&&FullEarly==0,FString::Printf(TEXT("round 12d: an evening out in the county (19:00 to midnight, nights 2 to 28, 200 games) meets on foot %.2f, %.2f, %.2f, %.2f glimpses and %.2f, %.2f, %.2f, %.2f with far sights by week; at the wheel %.2f, %.2f, %.2f, %.2f and %.2f, %.2f, %.2f, %.2f; at SARO no glimpse before its hour (%d), nothing full before its hour here or out there (%d) %s"),
+    G[0][1],G[0][2],G[0][3],G[0][4],All[0][1],All[0][2],All[0][3],All[0][4],G[1][1],G[1][2],G[1][3],G[1][4],All[1][1],All[1][2],All[1][3],All[1][4],SaroEarly,FullEarly,*FullWho));
   }
   {
    // M7, the rhythm review: every new game starts on 28 April 1986, the new moon on day 11 and the full one on day 26, and the moon
@@ -914,6 +1188,92 @@ bool FS47Rhythm::SelfTest(TArray<FString>& Lines)
   FS47RhythmData Bad2;
   Check(!Parse(FString(S47RhythmDefaultJson).Replace(TEXT("\"from_day\": 8, \"hint\""),TEXT("\"from_day\": 0, \"hint\"")),Bad2,W),TEXT("a curve out of order is turned away"));
  }
+ {
+  // LOOP-R8B-20261117 (the week-two critic: nights 8 to 14 drew the same small things as week one). Drawn, as the Director draws
+  // them (FS47FreeformDirector::Step): the day's budgets, each event's cooldown, from_day and its weight, nights 1 to 14 over many
+  // games; the five that come back the next night are thinned from day 8, and there is at least one investigation hint a day.
+  static const TCHAR* const Noisy[]={TEXT("phone_one_ring"),TEXT("printer_line"),TEXT("rack_click"),TEXT("radio_crackle"),TEXT("fence_tap")};
+  const auto IsNoisy=[](FName Id){for(const TCHAR* K:Noisy)if(Id==FName(K))return true;return false;};
+  struct FWeekDraw{double Repeat=0,NoisyShare=0,NoisyWeekOne=0;int32 Nights=0,NoInvest=0;};
+  const auto DrawWeeks=[&D,&IsNoisy](bool bWeights)
+  {
+   FWeekDraw Out;int32 Drawn2=0,Noisy2=0,Drawn1=0,Noisy1=0;
+   for(int32 Seed=1;Seed<=400;++Seed)
+   {
+    FRandomStream Rand(Seed*7919);
+    TMap<FName,int32> LastOn;TArray<FName> Before;
+    for(int32 Day=1;Day<=14;++Day)
+    {
+     int32 IMin=0,IMax=0;
+     if(bWeights)D.InvestRange(Day,IMin,IMax);else{IMin=D.InvestMin;IMax=D.InvestMax;}
+     int32 MinorLeft=FMath::Min(Rand.RandRange(D.MinorMin,D.MinorMax),4),InvestLeft=FMath::Min(Rand.RandRange(IMin,IMax),2),SkyLeft=Rand.RandRange(D.SkyMin,D.SkyMax);
+     TArray<FName> Tonight;int32 Invest=0;
+     for(int32 Guard=0;Guard<40;++Guard)
+     {
+      TArray<const FS47RhythmEvent*> Choices;TArray<float> Weights;
+      for(const FS47RhythmEvent& E:D.Events)
+      {
+       if(E.System!=TEXT("director")||E.Budget.IsEmpty()||Day<E.FromDay)continue;
+       if(const int32* Last=LastOn.Find(E.Id))if(Day-*Last<CoolDays(E.Id.ToString(),*Last,E.CoolMin>=0?E.CoolMin:2,E.CoolMin>=0?E.CoolMax:4))continue;
+       if((E.Budget==TEXT("minor")&&MinorLeft<=0)||(E.Budget==TEXT("invest")&&InvestLeft<=0)||(E.Budget==TEXT("sky")&&SkyLeft<=0))continue;
+       Choices.Add(&E);Weights.Add(bWeights?D.PickWeight(E.Id,Day):1.f);
+      }
+      const int32 Pick=FS47RhythmData::PickIndex(Weights,Rand.FRand());
+      if(Pick==INDEX_NONE)break;
+      const FS47RhythmEvent& Got=*Choices[Pick];
+      LastOn.Add(Got.Id,Day);Tonight.Add(Got.Id);
+      if(Got.Budget==TEXT("minor"))--MinorLeft;else if(Got.Budget==TEXT("sky"))--SkyLeft;else{--InvestLeft;++Invest;}
+     }
+     int32 Again=0,NoisyHere=0;TSet<FName> Seen;
+     for(const FName& Id:Tonight){Again+=Before.Contains(Id)||Seen.Contains(Id)?1:0;Seen.Add(Id);NoisyHere+=IsNoisy(Id)?1:0;}
+     if(Day>=8&&Tonight.Num()>0){Out.Repeat+=double(Again)/Tonight.Num();++Out.Nights;Drawn2+=Tonight.Num();Noisy2+=NoisyHere;Out.NoInvest+=Invest==0?1:0;}
+     else if(Day<8){Drawn1+=Tonight.Num();Noisy1+=NoisyHere;}
+     Before=Tonight;
+    }
+   }
+   Out.Repeat=Out.Nights>0?Out.Repeat/Out.Nights:1.;Out.NoisyShare=Drawn2>0?double(Noisy2)/Drawn2:1.;Out.NoisyWeekOne=Drawn1>0?double(Noisy1)/Drawn1:1.;
+   return Out;
+  };
+  const FWeekDraw Now=DrawWeeks(true),Flat=DrawWeeks(false);
+  Check(Now.Nights>=2700&&Now.Repeat<.4,FString::Printf(TEXT("LOOP-R8B: nights 8 to 14 (400 games drawn): %.0f%% of a night's draws came the night before or earlier that night (under 40%%; %.0f%% unthinned)"),100.*Now.Repeat,100.*Flat.Repeat));
+  Check(Now.NoisyShare<.2&&Now.NoisyShare<.7*Flat.NoisyShare&&FMath::IsNearlyEqual(Now.NoisyWeekOne,Flat.NoisyWeekOne,1e-9),FString::Printf(TEXT("LOOP-R8B: the five that come back the next night are %.0f%% of week two's draws (%.0f%% unthinned), week one as it was (%.0f%%)"),100.*Now.NoisyShare,100.*Flat.NoisyShare,100.*Now.NoisyWeekOne));
+  int32 Lo1=0,Hi1=0,Lo2=0,Hi2=0,Lo3=0,Hi3=0;D.InvestRange(7,Lo1,Hi1);D.InvestRange(8,Lo2,Hi2);D.InvestRange(20,Lo3,Hi3);
+  Check(Lo1==0&&Hi1==2&&Lo2==1&&Hi2==2&&Lo3==1&&Hi3==2&&Now.NoInvest==0,FString::Printf(TEXT("LOOP-R8B: investigation hints 0 to 2 a day in week one, 1 to 2 from day 8 (a row keeps the one before), none of %d week-two nights without one"),Now.Nights));
+  bool bPickOk=FS47RhythmData::PickIndex({0.f,0.f},.5f)==INDEX_NONE&&FS47RhythmData::PickIndex({1.f,1.f},.25f)==0&&FS47RhythmData::PickIndex({1.f,1.f},.75f)==1&&FS47RhythmData::PickIndex({0.f,1.f},0.f)==1&&FS47RhythmData::PickIndex({1.f,0.f},1.f)==0;
+  bPickOk&=D.PickWeight(TEXT("phone_one_ring"),7)==1.f&&FMath::IsNearlyEqual(D.PickWeight(TEXT("phone_one_ring"),8),.35f)&&D.PickWeight(TEXT("service_presence"),9)==1.f&&D.PickWeight(TEXT("antenna_creak"),9)==1.f;
+  Check(bPickOk,TEXT("LOOP-R8B: a pick by weight, none when nothing weighs; a small thing's later row is its weight, a drawn event's is its chance"));
+  FS47RhythmData BadInv;
+  Check(!Parse(FString(S47RhythmDefaultJson).Replace(TEXT("\"invest\": [1, 2] }"),TEXT("\"invest\": [1, 3] }")),BadInv,Why),TEXT("LOOP-R8B: a curve row's invest above two is turned away"));
+ }
+ {
+  // LOOP-R8B-20261117: the desk in week two (the safest and best-paying place) meets something most nights after two. The night's
+  // danger slot (DangerSlotHour, the door, the window, the yard) or the yard's own draw (service_presence, from day 8 its later row,
+  // with the Director's growing factor, FS47FreeformDirector::RollTonight), never on a calm night and never before their hours.
+  // R8D-20261117 (review): the yard's draw here is per night without its cooldown, so Share is an upper bound; Cooled keeps the
+  // default two-to-four days between two yard visits (CoolDays) and is only said, and held under the bound.
+  int32 Met=0,Before=0,Nights=0,Cooled=0;bool bLate=true;
+  for(int32 Seed=1;Seed<=400;++Seed)
+  {
+  int32 LastYard=-100;
+  for(int32 Night=8;Night<=14;++Night)
+  {
+   ++Nights;
+   const bool bCalm=FS47NightRhythm::Quiet(Seed,Night);
+   const double Start=FS47NightRhythm::StartHour(Seed,Night);
+   bLate&=Start>=2.;
+   const bool bSlot=DangerSlotHour(Seed,Night,D.Week(Night).Danger,Start,bCalm)>0;
+   const float U=FS47NightRhythm::Roll(Seed,Night,0x59415244u);
+   const float Yard=R.PerNight(TEXT("service_presence"),.35f,Night)*float(FS47NightRhythm::Threat(Night));
+   const float Old=FMath::Clamp(.35f*D.Worth(ES47RhythmLevel::Danger,Night),0.f,1.f)*float(FS47NightRhythm::Threat(Night));
+   Met+=!bCalm&&(bSlot||U<Yard)?1:0;Before+=!bCalm&&(bSlot||U<Old)?1:0;
+   const bool bYard=!bCalm&&U<Yard&&Night-LastYard>=FS47Rhythm::CoolDays(TEXT("service_presence"),LastYard);
+   if(bYard)LastYard=Night;
+   Cooled+=!bCalm&&(bSlot||bYard)?1:0;
+  }
+  }
+  const double Share=double(Met)/Nights,Was=double(Before)/Nights,WithCool=double(Cooled)/Nights;
+  Check(bLate&&Share>=.55&&Share>Was+.05&&Cooled<=Met,FString::Printf(TEXT("LOOP-R8B: week two at the desk, the danger slot or the yard's raised nightly chance after two, calm nights none: at most %.0f%% of nights before the yard's cooldown (was %.0f%%); with its two to four days, %.0f%%"),100.*Share,100.*Was,100.*WithCool));
+ }
  OK&=S47SmallHints::SelfTest(Lines);
  Check(CoolDays(TEXT("flyover"),3)>=2&&CoolDays(TEXT("flyover"),3)<=4&&CoolDays(TEXT("flyover"),3)==CoolDays(TEXT("flyover"),3),TEXT("cooldown two to four days, the same each time"));
  Check(CoolDays(TEXT("roof_tick"),3,0,0)==0&&CoolDays(TEXT("night_hush"),3,1,1)==1&&CoolDays(TEXT("x"),3,5,2)==5,TEXT("cooldown from the file's own range"));
@@ -930,18 +1290,24 @@ bool FS47Rhythm::SelfTest(TArray<FString>& Lines)
  {
   // Tom, 8 November: someone out on open ground every night meets something about every second or third night, never the first.
   // The game's own field roll (FS47FarmSite::StepFieldDraw) over thirty nights and many games; calm nights draw nothing.
-  int32 Visits=0,Nights=0;
+  // NEAR-CONTACT-20261117: nor the nights the week's danger is 0 (days 1 to 4: the rhythm says no before the draw, so it is not
+  // thrown and no miss is counted); the rate is over the nights from the first that may have one.
+  // Asked of the real gate (May, out there at 01:30, past the tier and the hour), so that this fails if the gate goes.
+  const auto FieldMay=[&](int32 Seed,int32 Night){FS47RhythmNow A=N;A.Day=Night;A.Clock=double(Night)*86400.+1.5*3600.;A.Seed=Seed;A.bTheirHours=A.bAwayOutdoors=A.bTheirHoursAway=true;return R.May(TEXT("field_visit"),A).bMay;};
+  int32 Visits=0,Nights=0,FirstOpen=0;
+  for(int32 Night=2;Night<=31&&FirstOpen==0;++Night)if(FieldMay(1,Night))FirstOpen=Night;
   for(int32 Seed=1;Seed<=200;++Seed)
   {
    int32 Misses=0;
    for(int32 Night=2;Night<=31;++Night)
    {
+    if(!FieldMay(Seed,Night))continue;
     ++Nights;if(FS47NightRhythm::Quiet(Seed,Night))continue;
     if(FS47NightRhythm::Roll(Seed,Night,0x4649454cu)<FS47FarmSite::FieldChanceFor(Night,Misses,false)){++Visits;Misses=0;}else ++Misses;
    }
   }
   const double Per=Visits>0?double(Nights)/Visits:99.;
-  Check(FS47FarmSite::FieldChanceFor(1,9,true)==0.f&&Per>=1.8&&Per<=3.,FString::Printf(TEXT("out in the open a visit every %.2f nights, none the first"),Per));
+  Check(FS47FarmSite::FieldChanceFor(1,9,true)==0.f&&FirstOpen==5&&Per>=1.8&&Per<=3.,FString::Printf(TEXT("out in the open a visit every %.2f nights from night %d (the week's danger above 0), none the first"),Per,FirstOpen));
  }
  return OK;
 }

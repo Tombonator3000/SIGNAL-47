@@ -1,5 +1,9 @@
 #include "S47Main.h"
+#include "S47PlayLog.h"
 #include "S47LandWindmill.h"
+#include "S47LandLineShack.h"
+#include "S47LandMine.h"
+#include "S47LandCairn.h"
 #include "S47DirectorCam.h"
 #include "S47DevWaves.h"
 #include "S47CarPaint.h"
@@ -37,9 +41,12 @@
 #include "S47Office.h"
 #include "S47RoomLights.h"
 #include "S47SaroInterior.h"
+#include "S47SaroToilet.h"
 #include "S47T02Test.h"
 #include "S47GraphicsTest.h"
 #include "S47SkyVisitors.h"
+#include "S47PlasterCast.h"
+#include "S47GreyErrand.h"
 #include "S47LandPlaceFixes.h"
 #include "S47DaleDocumentsTest.h"
 #include "S47Anomaly.h"
@@ -128,6 +135,9 @@ void US47Main::Step(double Dt)
 	const bool bFree = IsFreeform();
 	if (Freeform && bFree) Freeform->Step(Dt);
 	S47LandPlaceFixes::Update(this, Dt); // LAND-PLACES-FIXES-20261114: the shack's and the cairn's walk boxes and truck obstacles, where they stand
+	if (bFree) S47GreyErrand::Update(this, Dt); // GREY-ERRAND-20261114: the small grey ones on their own round of SARO (S47GreyErrand.h)
+	S47PlasterCast::Update(this); // PLASTER-CAST-20261114: plaster casts of prints (S47PlasterCast.h); outside Freeform's rules it hides what it drew
+	S47PlayLog::Step(this, Dt); // PLAYLOG-20261115: the play log (S47PlayLog.h)
 	S47Thoughts::Step(this, Dt); S47LocationCards::Step(this, Dt); // UI-20261112 (Tom): the thoughts that wait and 02:00; the location card of a place just come to
 	if (bFree && StoryDirector && Flow && Flow->StoryNight() && StoryDirector->Active()) StoryDirector->Tick(Dt); // STORY-ON-FREEFORM-01: nothing outside a Story night
 	if (!bFree && Evening) Evening->Step(Dt);
@@ -288,6 +298,7 @@ void US47Main::Step(double Dt)
 		for (const TCHAR* B : Indoors) bIn |= Web->Rect(B).Contains(P);
 		bIn |= Office && Office->Contains(P);
 		bIn |= S47SaroInterior::ContainsPassingBay(Web, P);
+		bIn |= S47SaroToilet::Contains(this, P); // SARO-TOILET-20261116: the restroom off the corridor's end
 		Sp = bIn ? TEXT("room") : Web->Rect(TEXT("yard.zone.lab")).Contains(P) ? TEXT("lab") : TEXT("yard");
 	}
 	if (Sp != Space) { Space = Sp; Audio->SetSpace(Sp); }
@@ -300,6 +311,7 @@ void US47Main::Step(double Dt)
 		for (const TCHAR* B : { TEXT("annex.zone.southDoor"), TEXT("annex.zone.corridor"), TEXT("annex.zone.recordsDoor"), TEXT("annex.zone.records") }) bIn |= Web->Rect(B).Contains(P);
 		bIn |= Office && Office->Contains(P);
 		bIn |= S47SaroInterior::ContainsPassingBay(Web, P);
+		bIn |= S47SaroToilet::Contains(this, P); // SARO-TOILET-20261116: from the restroom the corridor is there through its door
 		bIn |= Web->Rect(TEXT("room.bounds")).Contains(P) && Web->Obj(TEXT("room.southDoorHinge")).Rotation().Y > 0.01;
 		bIn |= Web->DoorStates().FindRef(TEXT("exit")) && Web->Rect(TEXT("world.crossing.zone.stoop")).Contains(P);
 		bIn |= Web->Rect(TEXT("annex.zone.exitDoor")).Contains(P);
@@ -324,12 +336,19 @@ void US47Main::Step(double Dt)
 		S47FarmLights::Update(this, Dt);
 		// LAND-PLACES-WINDMILL-20261114: the windmill's model on the Baca lease and at the farm: its seat, its wheel, head, rod and lid.
 		S47LandWindmill::Update(this, Dt);
+		// LAND-PLACES-LINESHACK-20261114: the line shack's model: its seat, its door, the lamp in it, its walk boxes.
+		S47LandLineShack::Update(this, Dt);
+		// LAND-PLACES-MINE-20261114: the Esperanza mine's model: its seat, its walk boxes and the truck's obstacles.
+		S47LandMine::Update(this, Dt);
+		// LAND-PLACES-CAIRN-20261114: the cairn's model where it stands today (it drifts): its seat, the top stone, the can, the loose stones.
+		S47LandCairn::Update(this, Dt);
 		if (Web && Web->IsLoaded()) S47SaroLegacyCleanup::Build(Web.Get());
 		FS47Rx3Detail::Update(this, Dt);
 		FS47SaroPeriodProps::Update(this, Dt);
 		S47PeriodFixtures::Update(this, Dt);
 		// Tom's test of d36 at SARO (PT-RAMP, PT-PATHS, PT-STOP, PT-HALL, PT-DALE-LIGHT, PT-SWITCH; PT-RECORDS in its own file).
 		S47SaroFixes::Update(this, Dt);
+		S47SaroToilet::Update(this, Dt); // SARO-TOILET-20261116: the restroom finished, a place to hide (S47SaroToilet.h)
 		S47RecordsDressing::Update(this, Dt);
 		S47RecordsRoom::Update(this, Dt); // RECORDS-ROOM-LIFT-20261113: after the dressing it re-houses
 		S47Lookdev::Update(this, Dt);

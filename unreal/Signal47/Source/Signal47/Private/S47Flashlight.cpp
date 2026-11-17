@@ -13,6 +13,10 @@
 #include "Misc/Parse.h"
 #include "GameFramework/Actor.h"
 #include "S47Three.h"
+#include "S47HeldView.h"
+#include "Components/StaticMeshComponent.h"
+#include "Engine/StaticMesh.h"
+#include "Materials/MaterialInstanceDynamic.h"
 #include "TextureResource.h"
 
 DEFINE_LOG_CATEGORY_STATIC(LogS47Flashlight, Log, All);
@@ -290,11 +294,19 @@ void FS47Flashlight::Update(double Dt, double T, const FS47Cam& Cam, bool bOff, 
 		WarmNow = Warm;
 		L->SetLightColor(FMath::Lerp(S47Three::Hex(0xffe6c0), S47Three::Hex(0xff9a4a), float(Warm)));
 	}
-	// held a little right of and below the eyes, pointing 10 m out where they look
+	// held a little right of and below the eyes, pointing 10 m out where they look. VISIBLE-GEAR-20261114: in Freeform it is held in the
+	// lower left of the picture (S47HeldView) and drawn there while lit, the beam from its lens
+	if (!bHeld) bViewNow = bInView && FPlatformTime::Seconds() - InViewAt < 1.0;
 	FVector P = Cam.Pos + Cam.Right * 0.22; P.Y -= 0.18;
+	// (with a wall between the eye and its place, the light is at the eye and the lamp not drawn: never inside the wall)
+	if (bViewNow) P = bClearInView ? S47HeldView::At(Cam, S47HeldView::EGear::Lamp, S47HeldView::ESlot::Left) : Cam.Pos;
 	FVector Target = Cam.Pos + Cam.Forward * 10;
 	Target.Y -= 10 * FMath::Tan(FMath::DegreesToRadians(FMath::Clamp(double(CvFlashTilt.GetValueOnGameThread()), 0.0, 30.0)));
-	const FVector From = S47Three::ToUE(P), Direction = (S47Three::ToUE(Target) - From).GetSafeNormal();
+	FVector From = S47Three::ToUE(P);
+	const FVector Direction = (S47Three::ToUE(Target) - From).GetSafeNormal();
+	PoseLamp(From, Direction, bViewNow && bClearInView && bShowInView && bHave && bOn && !bOff, Level * K);
+	// (out of the lens, a few centimetres in front of it, so that the lamp's own glass neither shades it nor is burnt white by it)
+	if (bLampShown) From += Direction * 4.0;
 	L->SetWorldLocationAndRotation(From, Direction.Rotation());
 	UPrimitiveComponent* Surface = nullptr;
 	const double HitMetres = ThreeIntensity > 0 ? BeamSurface(L->GetWorld(), From, Direction, L->AttenuationRadius, Surface) : -1;
@@ -314,6 +326,64 @@ void FS47Flashlight::Update(double Dt, double T, const FS47Cam& Cam, bool bOff, 
 				HitMetres, TargetGain, NativeNearGain, L->Intensity, ThreeIntensity, *GetNameSafe(Surface));
 		}
 	}
+}
+
+void FS47Flashlight::HoldInView(bool bShow, bool bClear)
+{
+	bInView = true; bShowInView = bShow; bClearInView = bClear; InViewAt = FPlatformTime::Seconds();
+}
+
+void FS47Flashlight::MakeLamp()
+{
+	USpotLightComponent* L = Spot.Get();
+	AActor* Owner = L ? L->GetOwner() : nullptr;
+	if (!Owner || !Lamp.IsEmpty()) return;
+	UMaterialInterface* Base = LoadObject<UMaterialInterface>(nullptr, TEXT("/Game/Web/Base/M_Web_Lit_Opaque.M_Web_Lit_Opaque"));
+	UStaticMesh* Cyl = LoadObject<UStaticMesh>(nullptr, TEXT("/Engine/BasicShapes/Cylinder.Cylinder"));
+	if (!Base || !Cyl) return;
+	// GEAR-MESHES-20261114: a dark metal torch (no model of one in the build): the body, a slightly wider head, a pale glass in front
+	// lit with the beam. GEAR-MODELS-20261115: lit by the scene as anything else (lighting channel 0, and the held view's fill on 1):
+	// on channel 1 alone it was black in a dark night. The beam's own light stands 4 cm in front of the glass, turned away from it,
+	// so it does not burn the lamp white.
+	struct FPiece { uint32 Hex; float Rough; double Glow; };
+	const FPiece Pieces[] = { { 0x2b2d30, .38f, 0 }, { 0x3a3c40, .3f, 0 }, { 0xd6dcd8, .06f, 1 } };
+	for (const FPiece& Pc : Pieces)
+	{
+		auto* Mid = UMaterialInstanceDynamic::Create(Base, Owner);
+		Mid->SetVectorParameterValue(TEXT("Color"), S47Three::Hex(Pc.Hex));
+		Mid->SetScalarParameterValue(TEXT("Roughness"), Pc.Rough);
+		Mid->SetScalarParameterValue(TEXT("NativeLighting"), 1);
+		if (Pc.Glow > 0) Mid->SetVectorParameterValue(TEXT("Emissive"), S47Three::Hex(0xffe6c0));
+		Mid->SetScalarParameterValue(TEXT("EmissivePower"), 0);
+		if (Pc.Glow > 0) Lens = Mid;
+		auto* C = NewObject<UStaticMeshComponent>(Owner);
+		C->SetMobility(EComponentMobility::Movable); C->SetStaticMesh(Cyl); C->SetMaterial(0, Mid);
+		C->SetCollisionEnabled(ECollisionEnabled::NoCollision); C->SetCollisionResponseToAllChannels(ECR_Ignore);
+		C->SetCastShadow(false); C->SetCanEverAffectNavigation(false);
+		C->SetLightingChannels(true, true, false);
+		C->SetupAttachment(Owner->GetRootComponent()); C->SetVisibility(false); C->RegisterComponent();
+		Lamp.Add(C);
+	}
+}
+
+void FS47Flashlight::PoseLamp(const FVector& LensUE, const FVector& Dir, bool bShow, double Glow)
+{
+	if (bShow && Lamp.IsEmpty()) MakeLamp();
+	if (bShow != bLampShown)
+	{
+		bLampShown = bShow;
+		for (const auto& C : Lamp) if (C.IsValid()) C->SetVisibility(bShow);
+	}
+	if (!bShow || Lamp.Num() < 3) return;
+	// the basic cylinder is a metre tall along its own Z, half a metre round: the body 3 cm across and 14 long, the head 3.6 and 4
+	// (18 cm in all), the glass a disc at the front; all along the beam (UE centimetres)
+	const FQuat Q = FQuat::FindBetweenNormals(FVector::UpVector, Dir);
+	struct FAlong { double Back, Across, Long; };
+	const FAlong Along[] = { { 11.0, .030, .14 }, { 2.1, .036, .04 }, { .12, .032, .003 } };
+	for (int32 I = 0; I < 3; ++I)
+		if (UStaticMeshComponent* C = Lamp[I].Get())
+			C->SetWorldTransform(FTransform(Q, LensUE - Dir * Along[I].Back, FVector(Along[I].Across, Along[I].Across, Along[I].Long)));
+	if (UMaterialInstanceDynamic* Glass = Lens.Get()) Glass->SetScalarParameterValue(TEXT("EmissivePower"), float(FMath::Clamp(Glow, 0.0, 2.0) * 3.0));
 }
 
 bool FS47Flashlight::SelfTest(TArray<FString>& Lines)
@@ -387,8 +457,14 @@ bool FS47Flashlight::SelfTest(TArray<FString>& Lines)
 			TEXT("a weak cell blinks the lamp by itself now and then, oftener near the end; a good one never"));
 		{
 			FS47Flashlight W(nullptr);
-			W.bHave = true; W.bDrains = true; W.Toggle(); W.SetBattery(0.12);
-			for (int32 I = 0; I < 6000; ++I) W.Update(1.0 / 60, I / 60.0, Cam, false);
+			W.bHave = true; W.bDrains = true; W.Toggle();
+			// (the cut-outs are drawn by chance: one 100 s window of a weak cell misses them about once in 3000 runs. Up to five
+			// windows, the cell set back to the same weak level at each, make that once in 10^17; a lamp that never cuts still fails)
+			for (int32 Round = 0, I = 0; Round < 5 && W.CutOuts() == 0; ++Round)
+			{
+				W.SetBattery(0.12);
+				for (const int32 End = I + 6000; I < End; ++I) W.Update(1.0 / 60, I / 60.0, Cam, false);
+			}
 			const int32 WeakCuts = W.CutOuts();
 			FS47Flashlight G(nullptr);
 			G.bHave = true; G.bDrains = true; G.Toggle();
@@ -396,14 +472,19 @@ bool FS47Flashlight::SelfTest(TArray<FString>& Lines)
 			Check(WeakCuts > 0 && G.CutOuts() == 0, TEXT("with nothing near, a weak cell still makes the lamp cut out; a good one does not"));
 			// NIGHT-20261110: with reduced flicker the same weak cell only dims; the lamp never falls below a fraction of its steady beam
 			FS47Flashlight C(nullptr);
-			C.bHave = true; C.bDrains = true; C.bCalm = true; C.Toggle(); C.SetBattery(0.12);
+			C.bHave = true; C.bDrains = true; C.bCalm = true; C.Toggle();
 			double CalmLeast = 1e9, NormalLeast = 1e9;
 			FS47Flashlight N2(nullptr);
-			N2.bHave = true; N2.bDrains = true; N2.Toggle(); N2.SetBattery(0.12);
-			for (int32 I = 0; I < 6000; ++I)
+			N2.bHave = true; N2.bDrains = true; N2.Toggle();
+			// (as above: windows of 100 s, the cells set back to the same weak level, until each lamp has had its chance drop)
+			for (int32 Round = 0, I = 0; Round < 5 && (C.CutOuts() == 0 || N2.CutOuts() == 0); ++Round)
 			{
-				C.Update(1.0 / 60, I / 60.0, Cam, false); N2.Update(1.0 / 60, I / 60.0, Cam, false);
-				if (I > 60) { CalmLeast = FMath::Min(CalmLeast, C.Intensity()); NormalLeast = FMath::Min(NormalLeast, N2.Intensity()); }
+				C.SetBattery(0.12); N2.SetBattery(0.12);
+				for (const int32 End = I + 6000; I < End; ++I)
+				{
+					C.Update(1.0 / 60, I / 60.0, Cam, false); N2.Update(1.0 / 60, I / 60.0, Cam, false);
+					if (I > 60) { CalmLeast = FMath::Min(CalmLeast, C.Intensity()); NormalLeast = FMath::Min(NormalLeast, N2.Intensity()); }
+				}
 			}
 			Check(C.CutOuts() > 0 && CalmLeast > NormalLeast && CalmLeast > 0.25 * C.Intensity(), TEXT("reduced flicker: a weak cell dips smoothly and never cuts out"));
 		}

@@ -35,6 +35,8 @@ Visuell referanse er Dean Cundeys beskrivelse av varme interiører, blå natt og
 S47_ONLY=picture "$HOME/.local/opt/UnrealEngine-5.8.4/Engine/Binaries/Linux/UnrealEditor-Cmd" unreal/Signal47/Signal47.uproject -run=pythonscript -script="$PWD/unreal/Signal47/Tools/webexport/import_web.py" -unattended -nullrhi
 ```
 
+Bodycam-lysblød (15. nov. 2026): `M_WebTone` erstatter tonemapperen, så Unreals bloom og lens flare vises bare når tonepasset legger til PostProcessInput2. `S47_ONLY=picture` legger `BodyGlow` i `MPC_Body` og kobler inngangen. Uten den setter spillet ingen bloom- eller flare-overstyringer. Verdiene settes på walkerens kamera og veies med linsens gate: `FS47Bodycam::Bleed` (Gaussian på alle profiler, mindre kjerne og bokeh på Low). Bilde: `-S47Picture=bodycam -S47GraphicsReview=<mappe> -S47GraphicsViews=bodycam-bleed`.
+
 Editor-målet må være bygget først. Deretter normal Linux-pakking. Eksisterende generert Content uten de nye MPC-feltene gir en tydelig advarsel fra ApplyPicture og må regenereres før levering.
 
 For kjøring og bilder:

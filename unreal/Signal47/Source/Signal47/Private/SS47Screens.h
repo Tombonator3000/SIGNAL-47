@@ -37,9 +37,8 @@ namespace S47Css
 // The title (the approved mockup, title.png): over the title camera drifting behind it, the shade
 // on the left, the tape's display (PLAY, SP, the date and the night's clock from 23:41:07), the
 // name with its red and cyan edges, the menu (Continue with where it would take you, New night,
-// Load case, Settings, Quit) and the keys. Gated the
-// first time: the menu waits behind "Press any key" until the first key or click (main.ts
-// firstTouch, the music).
+// Load case, Settings, Quit) and the keys. BUMPER-20261117: no "press any key" gate; while the
+// start tape (S47Bumper) still plays the menu is held, without the keys, and comes in when it is over.
 class SS47Title : public SCompoundWidget
 {
 public:
@@ -53,8 +52,7 @@ public:
 	virtual FReply OnKeyDown(const FGeometry& G, const FKeyEvent& E) override;
 	virtual FReply OnMouseButtonDown(const FGeometry& G, const FPointerEvent& E) override;
 	virtual FNavigationReply OnNavigation(const FGeometry& G, const FNavigationEvent& E) override;
-	void Ungate();
-	bool IsGated() const { return bGated; }
+	bool IsHeld() const { return bHeld; }
 	void FocusMenu();
 	void FocusStart();
 	struct FErase47Sample { float Opacity=1.f; FVector2f Offset=FVector2f::ZeroVector; FVector2f Scale=FVector2f(1,1); };
@@ -72,12 +70,17 @@ private:
 	FS47TitleOpts O;
 	TArray<FItem> Items;
 	int32 Sel = 0;
-	bool bGated = false;
-	float T = 0.f, InT = 1.f;  // the clock and the gate's blink, the menu's coming in
+	int32 BackSel = 0;         // the QUIT line (the dev line below it is not the way out)
+	int32 DevSel = -1;         // UI-TV-20261115: the DEV line, outside the up/down loop; -1: none (INVASION-20261116: INVASION is in the loop)
+	int32 InvasionSel = -1, LookSel = -1; // INVASION-20261116: the INVASION line and its LOOK line under it; -1: none
+	int32 ArenaSel = -1; // INVASION-EXTRAS-20261116: its ARENA line (S47InvasionArenas), its top ten beside the menu
+	FString InvasionLook = TEXT("bodycam");
+	void CycleLook(int32 Dir);
+	bool bHeld = false;        // behind the start tape (S47Bumper::Playing)
+	float T = 0.f, InT = 1.f;  // the clock, the menu's coming in
 	bool bFocusPending = true; // the menu is focused once the title is on the screen
 	float EraseT=0.f, PassT=0.f;
 	bool bEraseStarted=false, bEraseDone=false;
-	void First();
 	void Move(int32 Dir);
 	void Choose();
 };

@@ -1,4 +1,5 @@
 #include "S47Mail.h"
+#include "S47SaroKnows.h"
 #include "S47Audio.h"
 #include "S47Balloon.h"
 #include "S47Docs.h"
@@ -30,6 +31,13 @@
 #include "S47World.h"
 #include "CoreGlobals.h"
 #include "Engine/World.h"
+#include "Framework/Application/SlateApplication.h"
+#include "Styling/CoreStyle.h"
+#include "Widgets/Layout/SBorder.h"
+#include "Widgets/Layout/SBox.h"
+#include "Widgets/Layout/SScrollBox.h"
+#include "Widgets/SBoxPanel.h"
+#include "Widgets/SCompoundWidget.h"
 #include "UObject/GarbageCollection.h"
 
 namespace S47MailLocal
@@ -130,8 +138,16 @@ const TArray<FS47Mail::FLine>& FS47Mail::Catalog()
   {TEXT("foil"),TEXT("Shielding foil, 25-foot roll"),2},
   {TEXT("film"),TEXT("Film, 36 exposures"),7},
   {TEXT("drive_motor"),TEXT("Antenna drive motor, reconditioned"),27},
-  {TEXT("kit:geiger_tube"),TEXT("Geiger-Muller tube and a meter movement"),20},
+  // TOWN-SHOPS-20261114: the special orders (every "kit:" line): instruments and the operator's own field gear, which OPS no longer
+  // issues (FS47Openings::ByMail). They ship from the maker, a round later than the rest (SpecialRounds). Room for more: a better
+  // tube, a long lens, night film or a trail camera go here as "kit:" lines with their offer in FS47Openings.
+  {TEXT("kit:geiger_tube"),TEXT("Geiger-Muller tube and a meter movement"),22}, // ECON-R3-20261117: under the OPS price ($25, S47Openings.cpp): by mail is always cheaper
   {TEXT("kit:film"),TEXT("Fast film and a better lens"),24},
+  {TEXT("kit:magnetometer"),TEXT("Survey magnetometer, used, with case"),34},
+  {TEXT("kit:field_recorder"),TEXT("Field recorder with a gun microphone"),52},
+  {TEXT("kit:night_camera"),TEXT("Image intensifier, surplus, with camera adapter"),74},
+  // CAMERA-UPGRADES-20261116: a used 135 mm f/2.8 telephoto in the camera's mount, as the surplus houses sold them in 1986
+  {TEXT("kit:zoom_lens"),TEXT("Telephoto lens, 135 mm f/2.8, used, with caps"),48},
  };
  return Table;
 }
@@ -143,7 +159,7 @@ void FS47Mail::Begin(const S47J::FObj& Saved,bool bSavedGame)
  namespace L=S47MailLocal;
  Stop();Life=MakeShared<uint8>(0);
  Box.Reset();Pending.Reset();Fetched.Reset();Posted.Reset();ReadIssues.Reset();Orders.Reset();Coupons.Reset();Issues.Reset();Cart.Reset();Seen.Reset();Unread.Reset();Outbound.Reset();
- bFlag=bCatalog=bBound=bPrimed=false;LastRound=Rounds=NobodySent=0;NextSerial=1;SeenCount=-1;Drive=FDrive();
+ bFlag=bCatalog=bBound=bPrimed=bOldCheckPaid=false;LastRound=Rounds=NobodySent=0;NextSerial=1;SeenCount=-1;Drive=FDrive();
  const int32 Today=M&&M->Freeform?M->Freeform->Day():1;
  if(Saved.IsValid()&&Saved->Values.Num()>0)
  {
@@ -156,6 +172,7 @@ void FS47Mail::Begin(const S47J::FObj& Saved,bool bSavedGame)
   for(const FString& Id:S47J::Strs(Saved,TEXT("unread")))if(Fetched.ContainsByPredicate([&](const FPiece& Pc){return Pc.Id==Id;}))Unread.Add(Id);
   for(const FString& Id:S47J::Strs(Saved,TEXT("posted")))Posted.Add(Id);
   for(const FString& Id:S47J::Strs(Saved,TEXT("read")))ReadIssues.Add(Id);
+  for(FPiece& Pc:Box)DropOldCheckDollars(Pc);for(FPiece& Pc:Pending)DropOldCheckDollars(Pc);for(FPiece& Pc:Fetched)bOldCheckPaid|=DropOldCheckDollars(Pc); // LOOP-R3C-20261116
   for(const FPiece& Pc:Box)Posted.Add(Pc.Id);for(const FPiece& Pc:Pending)Posted.Add(Pc.Id);
   for(const auto& V:S47J::Arr(Saved,TEXT("orders")))
   {
@@ -392,7 +409,10 @@ void FS47Mail::Round(int32 OnDay)
  for(FOrder& Ord:Orders)if(Ord.Picked==0)
  {
   Ord.Picked=OnDay;int32 Due=OnDay;
-  for(int32 K=0,Tries=0;K<ShipRounds(Ses.Seed(),Ord.Serial)&&Tries<20;++Tries){++Due;if(RoundOn(Ses.DateOfDay(Due)))++K;}
+  // TOWN-SHOPS-20261114: a special order (a "kit:" line) ships from the maker, a round later
+  const bool bSpecial=[&Ord]{for(const auto& G:Ord.Goods)if(!S47MailLocal::KitOf(G.Key).IsEmpty())return true;return false;}();
+  const int32 Ship=ShipRounds(Ses.Seed(),Ord.Serial)+(bSpecial?SpecialRounds:0);
+  for(int32 K=0,Tries=0;K<Ship&&Tries<20;++Tries){++Due;if(RoundOn(Ses.DateOfDay(Due)))++K;}
   Ord.Due=Due;++Picked;
   UE_LOG(LogTemp,Display,TEXT("S47: mail: the carrier took order %d, due day %d"),Ord.Serial,Due);
  }
@@ -752,6 +772,7 @@ void FS47Mail::PrintLedger(int32 OnDay)
  for(const S47Ledger::FLogLine& Line:Log){K.Log.Add(Line.Text);K.LogAgo.Add(Line.Ago);}
  TakePhoto(K); // D46-1-20261110: if the world cannot be photographed now, Step tries again when it can
  Issues.Add(K);
+ if(Ses.SaroKnows)Ses.SaroKnows->LedgerPrinted(No); // SARO-KNOWS-20261114: this paper may carry the code word
  FPiece Pc;Pc.Id=FString::Printf(TEXT("ledger:%d"),No);Pc.Kind=TEXT("ledger");Pc.Ref=FString::FromInt(No);Pc.Day=OnDay;
  Box.Add(Pc);Posted.Add(Pc.Id);
  UE_LOG(LogTemp,Display,TEXT("S47: mail: the Ledger no. %d printed, day %d: %d facts from day %d to %d, front \"%s\" / \"%s\", %d in the sheriff's log"),No,OnDay,Facts.Num(),FromDay,OnDay-1,
@@ -820,6 +841,7 @@ bool FS47Mail::IssueOf(int32 No,S47Ledger::FIssue& Out) const
  for(int32 I=0;I<K->Log.Num();++I){S47Ledger::FLogLine Line;Line.Text=K->Log[I];Line.Ago=K->LogAgo[I];Out.Log.Add(Line);}
  Out.Photo=K->Photo;
  S47Ledger::Fill(Out,M->Freeform->Seed(),K->bThanks);
+ if(M->Freeform->SaroKnows)M->Freeform->SaroKnows->Classified(Out); // SARO-KNOWS-20261114: the code word in the classifieds
  return true;
 }
 FString FS47Mail::IssueText(int32 No) const
@@ -831,6 +853,7 @@ void FS47Mail::OpenLedger(int32 No,int32 Sheet)
 {
  if(!M||!M->UI||!M->Freeform)return;
  S47Ledger::FIssue Issue;if(!IssueOf(No,Issue))return;
+ if(M->Freeform->SaroKnows)M->Freeform->SaroKnows->LedgerOpened(No); // SARO-KNOWS-20261114
  const FString ReadKey=FString::Printf(TEXT("ledger:%d"),No);
  if(!ReadIssues.Contains(ReadKey))
  {
@@ -1113,7 +1136,7 @@ bool FS47Mail::LiftParcel(const FString& Id)
  {
   M->UI->Close();
   const FString Note=UnreadNote();
-  M->UI->Toast((Stock.IsEmpty()?FString(TEXT("Signed for. The gear is the station's now: see OPS, SUPPLIES.")):FString(TEXT("The parcel is in your hands. GARAGE RECEIVING unpacks it into stock, or load it on the truck.")))
+  M->UI->Toast((Stock.IsEmpty()?FString(TEXT("The gear is the station's now: see OPS, SUPPLIES.")):FString(TEXT("The parcel is in your hands. GARAGE RECEIVING unpacks it into stock, or load it on the truck.")))
    +(Note.IsEmpty()?FString():TEXT(" ")+Note),Note.IsEmpty()?6:9);
  }
  M->RequestAutosave();
@@ -1166,6 +1189,13 @@ void FS47Mail::OpenBox()
  for(const FOut& Sent:Outbound)Panel.Add(S47Kit::Small(Sent.What+TEXT(", in the box for the carrier, the flag up.")));
  if(M->Freeform->Balloon&&M->Freeform->Balloon->Carried())
   Panel.Add(S47Kit::Button(TEXT("Leave the balloon's instrument box for the carrier / postage paid, a finder's fee comes back"),[this,Guard]{if(Guard.IsValid()&&M&&M->Freeform&&M->Freeform->Balloon){M->Freeform->Balloon->Mail();OpenBox();}},true));
+ // LOOP-R2A-20261116: the Account 7 check in hand: cash it with the next money order, or keep it with the night file (FS47SaroKnows)
+ if(M->Freeform->SaroKnows&&M->Freeform->SaroKnows->CheckUndecided())
+ {
+  Panel.Add(S47Kit::Small(TEXT("The Account 7 check for $40 is still in its envelope, not endorsed.")));
+  Panel.Add(S47Kit::Button(TEXT("Endorse the check and send it in with the carrier / $40"),[this,Guard]{if(Guard.IsValid()&&M&&M->Freeform&&M->Freeform->SaroKnows&&M->Freeform->SaroKnows->CashCheck())OpenBox();}));
+  Panel.Add(S47Kit::Button(TEXT("Keep the check with the night file / uncashed"),[this,Guard]{if(Guard.IsValid()&&M&&M->Freeform&&M->Freeform->SaroKnows&&M->Freeform->SaroKnows->KeepCheck())OpenBox();}));
+ }
  if(bCatalog&&!Unread.Contains(TEXT("catalog")))Panel.Add(S47Kit::Button(TEXT("The Western Surplus catalog / order by mail"),[this,Guard]{if(Guard.IsValid())OpenCatalog();}));
  // Papers kept from before, to read again: the newest few.
  {
@@ -1200,6 +1230,8 @@ int32 FS47Mail::LinePrice(const FLine& Line) const
 {
  const int32 Today=M&&M->Freeform?M->Freeform->Day():1;int32 Best=Line.Price;
  for(const FClip& Cp:Coupons)if(Cp.What==FString(TEXT("mail:"))+Line.Id&&Cp.Until>=Today)Best=FMath::Min(Best,Cp.Price);
+ // TOWN-SHOPS-20261114: a price the station is let have at OPS (THE LOST HOURS' $25 magnetometer, KitPrice) holds by mail too
+ if(M&&M->Freeform){const FString Kit=S47MailLocal::KitOf(Line.Id);const FS47KitOffer* O=Kit.IsEmpty()?nullptr:FS47Openings::Def(Kit);if(O&&M->Freeform->KitPrice(Kit)<O->Price)Best=FMath::Min(Best,M->Freeform->KitPrice(Kit));}
  return Best;
 }
 int32 FS47Mail::OrderTotal(const TMap<FString,int32>& Lines,int32& OutPostage) const
@@ -1244,42 +1276,207 @@ void FS47Mail::TakeOrderBack()
  UE_LOG(LogTemp,Display,TEXT("S47: mail: order %d taken back, $%d back, flag down"),Ord.Serial,Ord.Paid);
  M->RequestAutosave();
 }
+namespace S47MailLocal
+{
+ // MAIL-LAYOUT-20261115: the catalog as one page that keeps the keys. D-pad (or stick, or the arrow keys) up and down pick a line,
+ // left and right (or X and Y) take one off and put one on, A puts one on, or presses ORDER or the way back; B goes back. The page
+ // rebuilds its own contents and takes the keys again, so the focus is never empty after a change.
+ class SCatalogView : public SCompoundWidget
+ {
+ public:
+  SLATE_BEGIN_ARGS(SCatalogView){}SLATE_END_ARGS()
+  void Construct(const FArguments&){}
+  void Init(TSharedRef<SWidget> Root){ChildSlot[Root];}
+  int32 Sel=0,Rows=0;                       // the lines 0..Rows-1, then ORDER (Rows), then the way back (Rows+1)
+  TSharedPtr<SBox> ListBox,FootBox;
+  TSharedPtr<SScrollBox> Scroll;
+  TArray<TSharedPtr<SWidget>> RowW;
+  TFunction<void()> Rebuild,Order,Back;
+  TFunction<void(int32,int32)> Adjust;
+  FString OrderWhy;                         // empty: ORDER can be pressed; else why it is grey
+  void Refresh()
+  {
+   Sel=FMath::Clamp(Sel,0,Rows+1);
+   if(Rebuild)Rebuild();
+   if(Scroll.IsValid()&&RowW.IsValidIndex(Sel)&&RowW[Sel].IsValid())Scroll->ScrollDescendantIntoView(RowW[Sel],false);
+   if(FSlateApplication::IsInitialized()&&!HasKeyboardFocus()&&!HasFocusedDescendants())FSlateApplication::Get().SetAllUserFocus(AsShared(),EFocusCause::SetDirectly);
+  }
+  virtual bool SupportsKeyboardFocus() const override{return true;}
+  virtual FReply OnPreviewKeyDown(const FGeometry&,const FKeyEvent& E) override
+  {
+   const FKey K=E.GetKey();
+   const bool bUp=K==EKeys::Up||K==EKeys::W||K==EKeys::Gamepad_DPad_Up||K==EKeys::Gamepad_LeftStick_Up;
+   const bool bDown=K==EKeys::Down||K==EKeys::S||K==EKeys::Gamepad_DPad_Down||K==EKeys::Gamepad_LeftStick_Down;
+   const bool bLeft=K==EKeys::Left||K==EKeys::A||K==EKeys::Gamepad_DPad_Left||K==EKeys::Gamepad_LeftStick_Left||K==EKeys::Gamepad_FaceButton_Left;
+   const bool bRight=K==EKeys::Right||K==EKeys::D||K==EKeys::Gamepad_DPad_Right||K==EKeys::Gamepad_LeftStick_Right||K==EKeys::Gamepad_FaceButton_Top;
+   const bool bAct=K==EKeys::Enter||K==EKeys::SpaceBar||K==EKeys::Gamepad_FaceButton_Bottom;
+   if(bUp||bDown){Sel=FMath::Clamp(Sel+(bDown?1:-1),0,Rows+1);Refresh();return FReply::Handled();}
+   if(bLeft||bRight)
+   {
+    if(Sel<Rows){if(Adjust)Adjust(Sel,bRight?1:-1);}
+    else{Sel=bRight?Rows+1:Rows;Refresh();}
+    return FReply::Handled();
+   }
+   if(bAct)
+   {
+    if(Sel<Rows){if(Adjust)Adjust(Sel,1);}
+    else if(Sel==Rows){if(Order)Order();}
+    else if(Back)Back();
+    return FReply::Handled();
+   }
+   if(K==EKeys::BackSpace||K==EKeys::Gamepad_FaceButton_Right){if(Back)Back();return FReply::Handled();}
+   return FReply::Unhandled();
+  }
+ };
+}
 void FS47Mail::OpenCatalog()
 {
  if(!M||!M->UI||!M->Freeform)return;
- auto& Ses=*M->Freeform;
  const TWeakPtr<uint8> Guard=Life;
- TArray<S47Kit::FW> Panel;
- Panel.Add(S47Kit::Paper(TEXT("WESTERN SURPLUS & RADIO SUPPLY\nP.O. BOX 2090, ALBUQUERQUE, NEW MEXICO\nSPRING 1986\n\nParts for radio, instrument and field work, tested where it says so. Send the order form with a money order; we ship the day it comes in. $2 postage on any order. Rural routes, allow one to three days.")));
- const bool bWaiting=Orders.ContainsByPredicate([](const FOrder& O){return O.Picked==0;});
- for(const FLine& Line:Catalog())
+ struct FItem{FString Id,Kit,Title,Detail;int32 Here=0,There=0;};
+ const TSharedRef<TArray<FItem>> Items=MakeShared<TArray<FItem>>();
+ for(int32 Pass=0;Pass<2;++Pass)for(const FLine& Line:Catalog())
  {
   if(!Offered(Line))continue;
-  const FString Id=Line.Id,Kit=S47MailLocal::KitOf(Id);
-  const int32 Here=LinePrice(Line);
-  const int32 There=Kit.IsEmpty()?FS47FreeformWorld::ShopPrice(Id):Ses.KitPrice(Kit);
-  const int32 Qty=Cart.FindRef(Id);
-  const FString Detail=Kit.IsEmpty()?FString::Printf(TEXT("$%d in Caliche"),There):FString::Printf(TEXT("$%d at OPS, SUPPLIES"),There);
-  Panel.Add(S47Kit::Status(Line.Title,Qty>0?FString::Printf(TEXT("%d x $%d"),Qty,Here):FString::Printf(TEXT("$%d"),Here),Qty>0?1:0,Detail));
-  const int32 Most=Kit.IsEmpty()?MostPerLine:1;
-  Panel.Add(S47Kit::Row({
-   S47Kit::Button(TEXT("Add one"),[this,Guard,Id]{if(Guard.IsValid()){++Cart.FindOrAdd(Id);OpenCatalog();}},false,!bWaiting&&Qty<Most),
-   S47Kit::Button(TEXT("Take one off"),[this,Guard,Id]{if(Guard.IsValid()){if(int32* Cnt=Cart.Find(Id)){if(--*Cnt<=0)Cart.Remove(Id);}OpenCatalog();}},false,Qty>0)}));
+  FItem It;It.Id=Line.Id;It.Kit=S47MailLocal::KitOf(Line.Id);It.Title=Line.Title;
+  if((Pass==1)!=!It.Kit.IsEmpty())continue;   // the stock first, then the special orders
+  It.Here=LinePrice(Line);
+  It.There=It.Kit.IsEmpty()?FS47FreeformWorld::ShopPrice(It.Id):M->Freeform->KitPrice(It.Kit);
+  // TOWN-SHOPS-20261114: the special orders say so; the personal field gear is not at OPS any more
+  It.Detail=It.Kit.IsEmpty()?FString():FS47Openings::ByMail(It.Kit)?FString(TEXT("special order / about a round longer")):FString::Printf(TEXT("special order / $%d at OPS, SUPPLIES"),It.There);
+  Items->Add(It);
  }
- int32 Stamp=0;const int32 Total=OrderTotal(Cart,Stamp);
- if(!Cart.IsEmpty())Panel.Add(S47Kit::Status(TEXT("ORDER FORM"),FString::Printf(TEXT("$%d"),Total),0,Stamp>0?FString::Printf(TEXT("with $%d postage"),Stamp):FString(TEXT("postage paid with the coupon"))));
- if(bWaiting)Panel.Add(S47Kit::Small(TEXT("An order is in the box already, waiting for the carrier.")));
- Panel.Add(S47Kit::Button(FString::Printf(TEXT("Buy a money order for $%d and leave the order in the box, flag up"),Total),[this,Guard]
+ const bool bWaiting=Orders.ContainsByPredicate([](const FOrder& O){return O.Picked==0;});
+ const TSharedRef<S47MailLocal::SCatalogView> Cat=SNew(S47MailLocal::SCatalogView);
+ const TWeakPtr<S47MailLocal::SCatalogView> W=Cat;
+ constexpr float PanelWidth=980.f,WrapWidth=(PanelWidth-44.f)*1.25f;
+ Cat->Rows=Items->Num();Cat->Sel=0;
+ Cat->ListBox=SNew(SBox);Cat->FootBox=SNew(SBox);
+ Cat->Scroll=SNew(SScrollBox)+SScrollBox::Slot()[Cat->ListBox.ToSharedRef()];
+ Cat->Adjust=[this,Guard,W,Items,bWaiting](int32 At,int32 Dir)
+ {
+  if(!Guard.IsValid()||!Items->IsValidIndex(At))return;
+  const FItem& It=(*Items)[At];
+  int32 Count=0;for(const auto& P:Cart)Count+=P.Value;
+  const int32 Most=It.Kit.IsEmpty()?MostPerLine:1;
+  const int32 Now=Cart.FindRef(It.Id);
+  if(Dir>0){if(!bWaiting&&Now<Most&&Count<MostPerOrder)Cart.FindOrAdd(It.Id)=Now+1;}
+  else if(Now>1)Cart[It.Id]=Now-1;
+  else if(Now==1)Cart.Remove(It.Id);
+  if(const TSharedPtr<S47MailLocal::SCatalogView> C=W.Pin()){C->Sel=At;C->Refresh();}
+ };
+ Cat->Back=[this,Guard]{if(Guard.IsValid())OpenBox();};
+ Cat->Order=[this,Guard]
  {
   if(!Guard.IsValid())return;
   FString Why;
   if(WriteOrder(Cart,Why)){if(M&&M->UI){const FString Note=UnreadNote();M->UI->Close();M->UI->Toast(FString(TEXT("The order is in the box and the flag is up. The carrier takes it around noon."))+(Note.IsEmpty()?FString():TEXT(" ")+Note),Note.IsEmpty()?5:8);}}
   else if(M&&M->UI)M->UI->Toast(TEXT("Not sent: ")+Why+TEXT("."),5);
- },true,!Cart.IsEmpty()&&!bWaiting&&Ses.Budget()>=Total));
- Panel.Add(S47Kit::Small(FString::Printf(TEXT("Station budget $%d."),Ses.Budget())));
- Panel.Add(S47Kit::Button(TEXT("Put the catalog back"),[this,Guard]{if(Guard.IsValid())OpenBox();}));
- M->UI->Open(S47Kit::Shell(M->UI,TEXT("WESTERN SURPLUS / ORDER BY MAIL"),S47Kit::Col(Panel),860));
+ };
+ Cat->Rebuild=[this,Guard,W,Items,bWaiting]
+ {
+  const TSharedPtr<S47MailLocal::SCatalogView> C=W.Pin();
+  if(!C.IsValid()||!Guard.IsValid()||!M||!M->Freeform)return;
+  auto& Ses=*M->Freeform;
+  const int32 Budget=Ses.Budget();
+  int32 Count=0;for(const auto& P:Cart)Count+=P.Value;
+  auto Mark=[](S47Kit::FW Inner,bool bOn)->S47Kit::FW
+  {
+   return SNew(SBorder).BorderImage(FCoreStyle::Get().GetBrush("GenericWhiteBox")).BorderBackgroundColor(bOn?S47Kit::Css(0xffb052):FLinearColor::Transparent).Padding(FMargin(3.f))[Inner];
+  };
+  TArray<S47Kit::FW> List;
+  C->RowW.Reset();
+  bool bStockHead=false,bSpecialHead=false;
+  for(int32 i=0;i<Items->Num();++i)
+  {
+   const FItem& It=(*Items)[i];
+   const bool bKit=!It.Kit.IsEmpty();
+   if(!bKit&&!bStockHead){bStockHead=true;List.Add(S47Kit::Section(TEXT("STOCK"),TEXT("from the shelf / a parcel in one to three days")));C->RowW.Add(nullptr);}
+   if(bKit&&!bSpecialHead){bSpecialHead=true;List.Add(S47Kit::Section(TEXT("SPECIAL ORDER"),TEXT("ships about a round later")));C->RowW.Add(nullptr);}
+   const int32 Qty=Cart.FindRef(It.Id);
+   const int32 Most=bKit?1:MostPerLine;
+   const FString State=bKit?FString::Printf(TEXT("$%d here"),It.Here):FString::Printf(TEXT("$%d here / $%d in Caliche"),It.Here,It.There);
+   const S47Kit::FW Ctl=SNew(SHorizontalBox)
+    +SHorizontalBox::Slot().AutoWidth().VAlign(VAlign_Center)[S47Kit::Button(TEXT("-"),[this,Guard,W,i]{if(Guard.IsValid())if(const auto V=W.Pin())V->Adjust(i,-1);},false,Qty>0)]
+    +SHorizontalBox::Slot().AutoWidth().VAlign(VAlign_Center).Padding(8,0)[SNew(SBox).MinDesiredWidth(48.f).HAlign(HAlign_Center)[S47Kit::Badge(FString::FromInt(Qty),Qty>0?1:0)]]
+    +SHorizontalBox::Slot().AutoWidth().VAlign(VAlign_Center)[S47Kit::Button(TEXT("+"),[this,Guard,W,i]{if(Guard.IsValid())if(const auto V=W.Pin())V->Adjust(i,1);},false,!bWaiting&&Qty<Most&&Count<MostPerOrder)];
+   const TSharedRef<SWidget> Row=SNew(SHorizontalBox)
+    +SHorizontalBox::Slot().FillWidth(1.f).VAlign(VAlign_Center)[S47Kit::Status(It.Title,State,Qty>0?1:0,It.Detail,false,C->Sel==i)]
+    +SHorizontalBox::Slot().AutoWidth().VAlign(VAlign_Center).Padding(10,0,0,0)[Ctl];
+   List.Add(Row);C->RowW.Add(Row);
+  }
+  const TSharedRef<SWidget> ListW=S47Kit::Col(List,4.f);
+  S47Kit::FirstFrameWrap(ListW,WrapWidth);
+  C->ListBox->SetContent(ListW);
+  // the footer: always in sight
+  int32 Stamp=0;const int32 Total=OrderTotal(Cart,Stamp);
+  FString Why;
+  if(bWaiting)Why=TEXT("An order is in the box already, waiting for the carrier");
+  else if(Cart.IsEmpty())Why=TEXT("Nothing on the order form yet");
+  else if(Total>Budget)Why=FString::Printf(TEXT("Budget $%d - the order is $%d"),Budget,Total);
+  C->OrderWhy=Why;
+  const FString Post=Stamp>0?FString::Printf(TEXT("postage $%d"),Stamp):FString(TEXT("postage paid with the coupon"));
+  const FString Name=Count>0?FString::Printf(TEXT("ORDER FORM / %d thing%s"),Count,Count==1?TEXT(""):TEXT("s")):FString(TEXT("ORDER FORM / empty"));
+  const FString Detail=Count>0?FString::Printf(TEXT("goods $%d + %s / station budget $%d"),Total-Stamp,*Post,Budget):FString::Printf(TEXT("$%d postage on any order / station budget $%d"),Postage,Budget);
+  const TSharedRef<SWidget> Foot=SNew(SVerticalBox)
+   +SVerticalBox::Slot().AutoHeight()[S47Kit::Status(Name,FString::Printf(TEXT("$%d"),Total),(Count>0&&Total>Budget)?-1:0,Detail)]
+   +SVerticalBox::Slot().AutoHeight().Padding(0,6,0,0)
+   [
+    SNew(SHorizontalBox)
+    +SHorizontalBox::Slot().FillWidth(1.f)[Mark(S47Kit::Button(Why.IsEmpty()?FString::Printf(TEXT("Buy a money order for $%d, flag up"),Total):Why,[C=W]{if(const auto V=C.Pin())if(V->Order)V->Order();},true,Why.IsEmpty()),C->Sel==C->Rows)]
+    +SHorizontalBox::Slot().AutoWidth().Padding(8,0,0,0)[Mark(S47Kit::Button(TEXT("Put the catalog back"),[C=W]{if(const auto V=C.Pin())if(V->Back)V->Back();}),C->Sel==C->Rows+1)]
+   ];
+  S47Kit::FirstFrameWrap(Foot,WrapWidth);
+  C->FootBox->SetContent(Foot);
+ };
+ Cat->Rebuild();
+ Cat->Init(S47Kit::ShellFixed(M->UI,TEXT("WESTERN SURPLUS / ORDER BY MAIL"),Cat->Scroll.ToSharedRef(),Cat->FootBox.ToSharedRef(),PanelWidth));
+ CatalogW=Cat;
+ M->UI->Open(Cat);
 }
+bool FS47Mail::TestCatalog(FString& Why)
+{
+ TestOn();
+ if(!M||!M->Freeform){Why=TEXT("no session");return false;}
+ auto& Ses=*M->Freeform;
+ Cart.Reset();OpenCatalog();
+ const TSharedPtr<SWidget> Raw=CatalogW.Pin();
+ if(!Raw.IsValid()){Why=TEXT("the catalog did not open");return false;}
+ S47MailLocal::SCatalogView& C=static_cast<S47MailLocal::SCatalogView&>(*Raw);
+ bool bOk=true;
+ auto Fail=[&](const FString& S){if(bOk)Why=S;bOk=false;};
+ if(C.Rows<2)Fail(TEXT("the catalog has fewer than two lines"));
+ else
+ {
+  C.Adjust(0,1);C.Adjust(0,1);C.Adjust(1,1);
+  int32 Sum=0;
+  for(const auto& P:Cart)Sum+=P.Value;
+  if(Sum!=3||Cart.Num()!=2)Fail(FString::Printf(TEXT("+ on two lines gave %d things on %d lines, not 3 on 2"),Sum,Cart.Num()));
+  C.Adjust(0,-1);
+  Sum=0;for(const auto& P:Cart)Sum+=P.Value;
+  if(Sum!=2)Fail(FString::Printf(TEXT("- on a line left %d things, not 2"),Sum));
+  C.Adjust(0,-1);C.Adjust(1,-1);C.Adjust(1,-1);
+  if(!Cart.IsEmpty())Fail(TEXT("taking every one off (and one more) did not empty the form"));
+  if(C.OrderWhy.IsEmpty())Fail(TEXT("ORDER is not grey on an empty form"));
+  // too little budget: leave $1 and put a line on the form
+  const int32 Had=Ses.Budget();
+  if(Had>1&&Ses.Spend(Had-1))
+  {
+   C.Adjust(0,1);
+   if(!C.OrderWhy.Contains(TEXT("Budget $1"))||!C.OrderWhy.Contains(TEXT("the order is $")))Fail(TEXT("ORDER is not grey with its reason on a short budget: ")+C.OrderWhy);
+   Ses.Earn(Had-1);
+  }
+  C.Adjust(0,-1);
+ }
+ Cart.Reset();
+ if(M->UI)M->UI->Close(true);
+ return bOk;
+}
+bool FS47Mail::DropOldCheckDollars(FPiece& Pc)
+{
+ return Pc.Id==TEXT("saro:payment")&&Pc.Goods.Remove(TEXT("dollars"))>0;
+}
+
 FString FS47Mail::SlipText(int32 Serial,const TMap<FString,int32>& Goods,int32 Paid)
 {
  FString Lines;
@@ -1392,7 +1589,7 @@ TArray<FString> FS47Mail::AllText()
  TArray<FString> Out;
  for(const FLine& Line:Catalog())Out.Add(Line.Title);
  for(int32 V=0;V<3;++V)Out.Add(NobodyText(V,TEXT("the windmill on the Baca lease")));
- TMap<FString,int32> Goods;Goods.Add(TEXT("cell"),2);Goods.Add(TEXT("kit:geiger_tube"),1);Out.Add(SlipText(3,Goods,28));
+ TMap<FString,int32> Goods;Goods.Add(TEXT("cell"),2);Goods.Add(TEXT("kit:geiger_tube"),1);Out.Add(SlipText(3,Goods,30));
  Out.Add(TowText(TEXT("THURSDAY, MAY 15"),40,true));Out.Add(TowText(TEXT("THURSDAY, MAY 15"),40,false));
  // What the box, its panel and the list say (the strings above are kept in step with these by hand).
  for(const TCHAR* Line:{TEXT("A rural box on a weathered four-by-four, the galvanizing gone dull and gray, rust in thin lines at the seams, SARO and BOX 19 painted by hand on the side. The door drops on its hinge."),
@@ -1463,6 +1660,11 @@ bool FS47Mail::SelfTest(TArray<FString>& Lines)
  }
  Check(bKnown,TEXT("every line in the catalog is a supply of the counter or gear of OPS"));
  Check(bCheaper,TEXT("by mail every line is cheaper than in Caliche or at OPS, before postage"));
+ {
+  // TOWN-SHOPS-20261114: every piece of personal field gear OPS no longer issues is a special order here
+  bool bAll=true;for(const FS47KitOffer& O:FS47Openings::Defs())if(FS47Openings::ByMail(O.Id))bAll&=Catalog().ContainsByPredicate([&O](const FLine& L){return S47MailLocal::KitOf(L.Id)==O.Id;});
+  Check(bAll,TEXT("TOWN-SHOPS: the magnetometer, the fast film and lens, the better recorder and the image intensifier are special orders in the catalog, a round longer"));
+ }
  bool bCoupons=true;
  for(const S47Ledger::FCoupon& Cp:S47Ledger::Coupons())
  {

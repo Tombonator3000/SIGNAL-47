@@ -4,11 +4,11 @@
 #include "Components/StaticMeshComponent.h"
 #include "Engine/World.h"
 #include "GameFramework/PlayerController.h"
-#include "HAL/IConsoleManager.h"
 #include "NiagaraComponent.h"
 #include "S47Flow.h"
 #include "S47Fx.h"
 #include "S47Main.h"
+#include "S47Moths.h"
 #include "S47NightLife.h"
 #include "S47Props.h"
 #include "S47Soundscape.h"
@@ -24,7 +24,6 @@ DEFINE_LOG_CATEGORY_STATIC(LogS47StationInsects, Log, All);
 // A named namespace, not an anonymous one: unity builds put several files in one translation unit.
 namespace S47StationInsectsLocal
 {
-	const TCHAR* InsectSystem = TEXT("/Game/Signal47/FX/NS_S47_Insects.NS_S47_Insects");
 	const TCHAR* CanopyId = TEXT("gasCanopyTubes");
 	// Config/Props/town.json gasCanopyTubes: its light's centre in the model's own terms (three metres), 16.2 m along z by 4.5 m
 	// across x, facing down. The swarm's box hangs 30 cm under it: Extent is its half-size in centimetres (x across, y along, z down).
@@ -32,10 +31,6 @@ namespace S47StationInsectsLocal
 	const FVector Extent(225, 810, 150);
 	// The old canopy lamps of the web export lie 3 m either side of the tubes' centre; nothing else of the town within 9 m.
 	constexpr double CedeRadius = 9;
-	// The light the specks catch: pale, a little warm, low. s47.insects.Gain scales it live for tuning against the fixed exposure.
-	const FLinearColor Tint(1.f, .84f, .62f, 1.f);
-	TAutoConsoleVariable<float> CVarInsectGain(TEXT("s47.insects.Gain"), 1.5f, TEXT("GAS-STATION-LIFT-01: the canopy insects' and motes' brightness, times (1.5 default)."));
-	const FName UCount(TEXT("User.Count")), UMotes(TEXT("User.Motes")), UExtent(TEXT("User.Extent")), UWind(TEXT("User.Wind")), UTint(TEXT("User.Tint"));
 }
 namespace SIL = S47StationInsectsLocal;
 
@@ -80,18 +75,13 @@ void FS47StationInsects::Build(UStaticMeshComponent* Canopy)
 	if (!W || !W->GetRootComponent()) return;
 	if (UNiagaraComponent* Old = Fx.Get()) Old->DestroyComponent();
 	bOn = false;
-	UNiagaraComponent* C = S47Fx::Make(W, W->GetRootComponent(), SIL::InsectSystem, *FString::Printf(TEXT("StationInsectsFx%d"), Builds++));
-	Fx = C;
-	if (!C) return; // Make has said why; the night life's moths at the canopy stay
 	// The canopy does not move: placed once, with its rotation, so the box's x runs across the canopy and y along the tubes.
 	const FTransform T = Canopy->GetComponentTransform();
 	const FVector At = T.TransformPosition(S47Three::ToUE(SIL::TubeAt));
-	C->SetWorldLocationAndRotation(At, T.GetRotation());
-	C->SetVariableVec3(SIL::UExtent, SIL::Extent);
-	C->SetVariableLinearColor(SIL::UTint, SIL::Tint);
-	C->SetVariableFloat(SIL::UCount, 0.f);
-	C->SetVariableFloat(SIL::UMotes, 0.f);
-	C->SetVariableVec3(SIL::UWind, FVector::ZeroVector);
+	UNiagaraComponent* C = S47Moths::Attach(W, W->GetRootComponent(), At, SIL::Extent, *FString::Printf(TEXT("StationInsectsFx%d"), Builds++));
+	Fx = C;
+	if (!C) return; // Make has said why; the night life's moths at the canopy stay
+	C->SetWorldRotation(T.GetRotation());
 	if (!bCeded && M->Life && M->Life->Life)
 	{
 		bCeded = true;
@@ -134,12 +124,7 @@ void FS47StationInsects::Step(double Dt)
 	SetOn(In.Lit > 0 && In.Moth > .01 && bTown && bNear, Why);
 	if (!bOn) return;
 
-	C->SetVariableFloat(SIL::UCount, float(InsectRate(In)));
-	C->SetVariableFloat(SIL::UMotes, float(MoteRate(In)));
-	// The wind in the box's own terms (three's x east, z south), slow enough to read as drift, not streaks.
-	const FVector Blow = S47Three::DirToUE(FVector(Live.DirX, 0, Live.DirZ)).GetSafeNormal2D() * (In.Wind * WindCmS);
-	C->SetVariableVec3(SIL::UWind, C->GetComponentTransform().InverseTransformVectorNoScale(Blow).GetClampedToMaxSize(WindCmS));
-	C->SetVariableLinearColor(SIL::UTint, SIL::Tint * (SIL::CVarInsectGain.GetValueOnGameThread() * float(In.Lit)));
+	S47Moths::Drive(C, In, 1.); // (the one swarm of the game: S47Moths, the lamps' too)
 }
 
 bool FS47StationInsects::SelfTest(TArray<FString>& Lines)

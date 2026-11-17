@@ -12,6 +12,8 @@
 #include "Rendering/SlateRenderer.h"
 #include "S47GameStyle.h"
 #include "S47Freeform.h"
+#include "S47FieldSamples.h"
+#include "S47Holdings.h"
 #include "S47FreeformCases.h"
 #include "S47Script.h"
 #include "S47StationFiles.h"
@@ -111,7 +113,7 @@ namespace
 	{
 		using namespace S47Game;
 		TSharedRef<SVerticalBox> B = SNew(SVerticalBox)
-			+ SVerticalBox::Slot().AutoHeight()[SNew(SBox).HeightOverride(P(56))[SNew(STextBlock).Text(FText::FromString(Title)).Font(Hand(52)).ColorAndOpacity(InkBlue())]];
+			+ SVerticalBox::Slot().AutoHeight()[SNew(SBox).MinDesiredHeight(P(56))[SNew(STextBlock).Text(FText::FromString(Title)).Font(Hand(52)).ColorAndOpacity(InkBlue())]];
 		if (!Line.IsEmpty()) B->AddSlot().AutoHeight().Padding(P(2), 0, 0, 0)[SNew(STextBlock).Text(FText::FromString(Line)).Font(Term(16, 1)).AutoWrapText(true).ColorAndOpacity(Ph2Red())];
 		return B;
 	}
@@ -256,6 +258,7 @@ namespace
 			Foot.Rows.Add({ KeysSaid(TEXT("notebook")), FString::Printf(TEXT("The notebook. %s: its map. %s: the kit. %s: these controls."), *KeySaid(TEXT("map")), *KeySaid(TEXT("kit")), *KeySaid(TEXT("controls"))) });
 			Foot.Rows.Add({ KeysSaid(TEXT("board")), TEXT("The case board, once there is one.") });
 			Foot.Rows.Add({ KeysSaid(TEXT("pause")), TEXT("Pause: settings, save and load.") });
+			Foot.Rows.Add({ KeysSaid(TEXT("mark")), TEXT("Freeform: mark this moment in the play log, with a screenshot.") }); // PLAYLOG-20261115 (S47PlayLog.h)
 			FCtlGroup Truck = { TEXT("In the truck"), {
 				{ First(TEXT("forward")) + TEXT(", ") + First(TEXT("back")), FString::Printf(TEXT("Throttle and brake. %s at a stop: reverse."), *KeySaid(TEXT("back"))) },
 				{ First(TEXT("left")) + TEXT(", ") + First(TEXT("right")), TEXT("Steer.") },
@@ -269,7 +272,9 @@ namespace
 				{ KeysSaid(TEXT("channel")), TEXT("The walkie's channel: 1 is Dale's, 2 the service band, 3 nobody's.") },
 				// M7-HUD-20261109: the field recorder and the counter, carried as the walkie is (TAPE-20261108, GEIGER-20261108)
 				{ KeysSaid(TEXT("tape")), TEXT("The field recorder, once you carry it: start or stop recording.") },
-				{ KeysSaid(TEXT("counter")), TEXT("The Geiger counter, once you have built it: hold it up, or put it away.") } } };
+				{ KeysSaid(TEXT("counter")), TEXT("The Geiger counter, once you have built it: hold it up, or put it away.") },
+				// DISCOVER-20261114: the sample kit's key was on no page; its row is the kit's own help (S47Samples::KeyHelp)
+				{ KeysSaid(TEXT("sample")), S47Samples::KeyHelp() } } };
 			return { TEXT("Keyboard and mouse"), { Foot, Truck, Low } };
 		}
 		static const FCtlPage Phone = { TEXT("Phone and tablet"), {
@@ -1123,8 +1128,14 @@ int32 SS47Notebook::Count() const
 	return 0;
 }
 
+bool SS47Notebook::KitGrouped() const
+{
+	return X.Kit && X.Kit->ContainsByPredicate([](const FS47KitItem& K) { return !K.Group.IsEmpty(); });
+}
+
 int32 SS47Notebook::Columns() const
 {
+	if (Tab == TEXT("kit") && KitGrouped()) return 1;
 	if (Tab == TEXT("kit") || (Tab == TEXT("people") && !X.bFreeform)) return 3;
 	if (Tab == TEXT("papers") || Tab == TEXT("photos")) return 2;
 	return 1;
@@ -1220,6 +1231,22 @@ void SS47Notebook::Build()
 		for (int32 I = 0; I < NowRows.Num(); ++I)
 		{
 			const FNowRow& R = NowRows[I];
+			if (R.Done > 0)
+			{
+				// TOM-DONE-20261117: the night's done lines as one struck count (Enter, or Show history, lists them)
+				const FLinearColor DoneInk = C(0x6d7895);
+				FTextBlockStyle DoneSt = FTextBlockStyle().SetFont(Hand(Px)).SetColorAndOpacity(DoneInk);
+				DoneSt.SetStrikeBrush(StrikeBrush(DoneInk));
+				const FString DoneLine = FString::Printf(TEXT("Done tonight: %d"), R.Done);
+				L->AddSlot().AutoHeight().Padding(0, P(I ? 10 : 0), 0, P(6))[Entry(I, SNew(SHorizontalBox)
+					+ SHorizontalBox::Slot().AutoWidth().VAlign(VAlign_Top).Padding(0, P(8), P(10), 0)[SNew(SBox).WidthOverride(P(26))
+						[SNew(SBox).WidthOverride(P(16)).HeightOverride(P(16))[SNew(SBorder).BorderImage(Box(FLinearColor::Transparent, DoneInk, 1.5f)).HAlign(HAlign_Center).VAlign(VAlign_Center).Padding(0)
+							[SNew(STextBlock).Text(FText::FromString(TEXT("x"))).Font(Term(16)).ColorAndOpacity(DoneInk)]]]]
+					+ SHorizontalBox::Slot().FillWidth(1.f)[SNew(STextBlock).Text(FText::FromString(DoneLine)).TextStyle(&DoneSt).LineHeightPercentage(LinePercent(Hand(Px), 32))])];
+				Group = TEXT("done");
+				Read.Add(DoneLine);
+				continue;
+			}
 			if (R.Line == INDEX_NONE)
 			{
 				if (!AllWorkItems.IsValidIndex(R.Item)) continue;
@@ -1540,6 +1567,37 @@ void SS47Notebook::Build()
 		SpreadSlot->SetContent(Spread);
 		Read = X.MapDescription;
 	}
+	else if (Tab == TEXT("kit") && X.Kit && KitGrouped())
+	{
+		// INVENTORY-VIEW-20261114 (Freeform, S47Holdings.h): what is had, under where it is kept (ON ME, FIELD CASE, IN THE TRUCK, AT
+		// SARO), one line each in the hand with its short state typed under it, the NOW pages' red heading over each group and their red
+		// stamp before what can be used now. The drawing stays on the right page.
+		TSharedRef<SVerticalBox> L = SNew(SVerticalBox);
+		const float Px = bLarge ? 29.f : 26.f;
+		FString Group;
+		for (int32 I = 0; I < X.Kit->Num(); ++I)
+		{
+			const FS47KitItem& K = (*X.Kit)[I];
+			if (K.Group != Group)
+			{
+				Group = K.Group;
+				L->AddSlot().AutoHeight().Padding(0, P(I ? 14 : 2), 0, P(3))[SNew(STextBlock).Text(FText::FromString(Group)).Font(Term(19, 2)).ColorAndOpacity(Ph2Red())];
+			}
+			L->AddSlot().AutoHeight().Padding(0, 0, 0, P(5))[Entry(I, SNew(SHorizontalBox)
+				+ SHorizontalBox::Slot().AutoWidth().VAlign(VAlign_Top).Padding(0, P(9), 0, 0)
+				[
+					SNew(SBox).MinDesiredWidth(P(46))[SNew(STextBlock).Visibility(K.bNow ? EVisibility::Visible : EVisibility::Hidden).Text(FText::FromString(TEXT("NOW"))).Font(Term(15, 2)).ColorAndOpacity(Ph2Red())]
+				]
+				+ SHorizontalBox::Slot().FillWidth(1.f)
+				[
+					SNew(SVerticalBox)
+					+ SVerticalBox::Slot().AutoHeight()[SNew(STextBlock).Text(FText::FromString(K.Name)).Font(Hand(Px)).ColorAndOpacity(InkBlue()).AutoWrapText(true).LineHeightPercentage(LinePercent(Hand(Px), 32))]
+					+ SVerticalBox::Slot().AutoHeight()[SNew(STextBlock).Visibility(K.State.IsEmpty() ? EVisibility::Collapsed : EVisibility::Visible).Text(FText::FromString(K.State)).Font(Term(15, 1)).ColorAndOpacity(StampRed()).AutoWrapText(true)]
+				])];
+			Read.Add((K.bNow ? TEXT("Now. ") : TEXT("")) + K.Name + (K.State.IsEmpty() ? FString() : TEXT(". ") + K.State));
+		}
+		LeftSlot->SetContent(Lay(Head(TEXT("Equipment and supplies"), FString::Printf(TEXT("KIT · %d %s"), X.Kit->Num(), X.Kit->Num() == 1 ? TEXT("THING") : TEXT("THINGS"))), L, LeftScroll));
+	}
 	else if (Tab == TEXT("kit") && X.Kit)
 	{
 		// the drawings taped to the page, three to a row, the name in the hand under each (.grid .it)
@@ -1694,14 +1752,14 @@ void SS47Notebook::BuildRight()
 		const FNowRow& R = NowRows[I];
 		const FS47NbNowLine* N = X.Now.IsValidIndex(R.Line) ? &X.Now[R.Line] : nullptr;
 		const FS47NbWorkItem* W = ChosenWork();
-		const FString Title = N ? N->What : W ? W->Title : FString();
+		const FString Title = N ? N->What : W ? W->Title : R.Done > 0 ? FString(TEXT("Done tonight")) : FString(); // TOM-DONE-20261117
 		TSharedRef<SVerticalBox> Pg = SNew(SVerticalBox);
 		TArray<FString> Said = { Title };
 		auto Row = [&](const TCHAR* Word, const FString& Text, TFunction<void()> Link = nullptr, const TCHAR* LinkWord = nullptr)
 		{
 			if (Text.TrimStartAndEnd().IsEmpty()) return;
 			TSharedRef<SHorizontalBox> H = SNew(SHorizontalBox)
-				+ SHorizontalBox::Slot().AutoWidth().Padding(0, P(2), P(10), 0)[SNew(SBox).WidthOverride(P(74))[SNew(STextBlock).Text(FText::FromString(Word)).Font(Term(20, 2)).ColorAndOpacity(StampRed())]]
+				+ SHorizontalBox::Slot().AutoWidth().Padding(0, P(2), P(10), 0)[SNew(SBox).MinDesiredWidth(P(74))[SNew(STextBlock).Text(FText::FromString(Word)).Font(Term(20, 2)).ColorAndOpacity(StampRed())]]
 				+ SHorizontalBox::Slot().FillWidth(1.f)[Typed(Text, bLarge ? 21.f : 18.f)];
 			if (Link) H->AddSlot().AutoWidth().Padding(P(8), P(2), 0, 0)[Click(SNew(STextBlock).Text(FText::FromString(FString::Printf(TEXT("[%s]"), LinkWord))).Font(Term(20, 2)).ColorAndOpacity(InkBlue()), Link)];
 			Pg->AddSlot().AutoHeight().Padding(0, P(10), 0, 0)[H];
@@ -1784,6 +1842,8 @@ void SS47Notebook::BuildRight()
 		TSharedRef<SVerticalBox> Rt = SNew(SVerticalBox)
 			+ SVerticalBox::Slot().AutoHeight()[SNew(STextBlock).Text(FText::FromString(K.Name)).Font(Type(30)).ColorAndOpacity(Ink()).AutoWrapText(true).ShadowOffset(FVector2D(P(0.8f), 0)).ShadowColorAndOpacity(Ink())];
 		if (!K.State.IsEmpty()) Rt->AddSlot().AutoHeight().Padding(0, P(6), 0, 0)[SNew(STextBlock).Text(FText::FromString(K.State.ToUpper())).Font(Term(22, 2)).ColorAndOpacity(StampRed()).AutoWrapText(true)];
+		// INVENTORY-VIEW-20261114: where it is kept, and whether it can be used now (Freeform)
+		if (!K.Group.IsEmpty()) Rt->AddSlot().AutoHeight().Padding(0, P(4), 0, 0)[SNew(STextBlock).Text(FText::FromString(K.bNow ? K.Group + TEXT(" · NOW") : K.Group)).Font(Term(17, 2)).ColorAndOpacity(Ph2Red())];
 		Rt->AddSlot().AutoHeight().Padding(0, P(10), 0, 0)[SNew(STextBlock).Text(FText::FromString(Lead)).Font(Hand(30)).ColorAndOpacity(InkBlue()).AutoWrapText(true).LineHeightPercentage(LinePercent(Hand(30), 31))];
 		TSharedRef<SCanvas> Pg = SNew(SCanvas)
 			+ SCanvas::Slot().Position(P2(Tx, 58)).Size(P2(580 - Tx, 270))[Rt]
@@ -1930,6 +1990,7 @@ void SS47Notebook::Activate()
 		// NOW: a fold opens or closes; a line with a work item follows it, as the work item does
 		if (!NowRows.IsValidIndex(I)) return;
 		const FNowRow R = NowRows[I];
+		if (R.Done > 0) { Section(1); return; } // TOM-DONE-20261117: the count opens the history (the night's done lines in full)
 		if (X.Now.IsValidIndex(R.Line) && !X.Now[R.Line].Fold.IsEmpty())
 		{
 			const FString Fold = X.Now[R.Line].Fold;
@@ -2017,8 +2078,12 @@ void SS47Notebook::FilterNow()
 {
 	// PT-NOTEBOOK-20261109: every line of the note, and under an open fold its work items (with history: the filed cards too)
 	NowRows.Reset();
+	// TOM-DONE-20261117 (Tom, d98, after the critic: «Done tonight: N», the list under Show history): without the history the night's
+	// done lines are one struck count where the first of them stood
+	int32 DoneCount = 0, DoneAt = INDEX_NONE;
 	for (int32 L = 0; L < X.Now.Num(); ++L)
 	{
+		if (!bShowHistory && X.Now[L].Group == TEXT("done")) { if (DoneAt == INDEX_NONE) DoneAt = NowRows.Num(); ++DoneCount; continue; }
 		NowRows.Add({ L, INDEX_NONE });
 		const FString& Fold = X.Now[L].Fold;
 		if (Fold.IsEmpty() || !OpenFolds.Contains(Fold)) continue;
@@ -2029,6 +2094,7 @@ void SS47Notebook::FilterNow()
 			if (bIn && (bShowHistory || It.bFollowed || (!It.bDone && !It.bEarlier))) NowRows.Add({ INDEX_NONE, W });
 		}
 	}
+	if (DoneCount > 0) NowRows.Insert({ INDEX_NONE, INDEX_NONE, DoneCount }, DoneAt);
 }
 
 const FS47NbWorkItem* SS47Notebook::ChosenWork() const
@@ -2333,7 +2399,9 @@ bool SS47Notebook::SelfTest(TArray<FString>& Lines)
 		Lines.Add(bPass ? FString::Printf(TEXT("ok  notebook: %s"), Name) : FString::Printf(TEXT("FAIL notebook: %s %s"), Name, *Got));
 		bOk &= bPass;
 	};
-	if (!FSlateApplication::IsInitialized()) { Check(TEXT("slate"), false); return bOk; }
+	bOk &= S47Holdings::SelfTest(Lines); // INVENTORY-VIEW-20261114: the kit page's groups (pure)
+	// (no Slate application, as in a run without a window: the widget checks are skipped, as the field map's and the HUDs' are)
+	if (!FSlateApplication::IsInitialized()) { Lines.Add(TEXT("NOTE notebook: no Slate application here: the widget checks are skipped")); return bOk; }
 	FS47Doc Log; Log.Id = TEXT("log"); Log.Title = TEXT("Dale's shift log"); Log.Kind = TEXT("hand"); Log.Page = TEXT("Kid,");
 	FS47Doc Typed; Typed.Id = TEXT("s03log"); Typed.Title = TEXT("S-03 / No command recorded"); Typed.Kind = TEXT("typed"); Typed.Page = TEXT("SARO ARRAY");
 	FS47Doc Find; Find.Id = TEXT("p01"); Find.Title = TEXT("P01 / One"); Find.Kind = TEXT("typed"); Find.Page = TEXT("P01  SUPPORTED / one");
@@ -2366,6 +2434,19 @@ bool SS47Notebook::SelfTest(TArray<FString>& Lines)
 	Check(TEXT("Enter opens the chosen paper"), Opened == TEXT("s03log"), Opened);
 	Nb->Show(TEXT("kit"));
 	Check(TEXT("each tab keeps its choice"), Nb->Chosen() == 3, FString::FromInt(Nb->Chosen()));
+	Check(TEXT("Story's kit is the drawings, three to a row"), !Nb->KitGrouped() && Nb->Columns() == 3);
+	{
+		// INVENTORY-VIEW-20261114: Freeform's kit, a line each under where it is kept; down goes to the next line
+		FS47NbExtras Gx; Gx.bFreeform = true;
+		FS47KitItem Jars{ TEXT("Sample jars"), TEXT("The case."), TEXT("6 jars: 2 full (ring soil, the windmill, night 4), 4 empty"), FString(), FString() }; Jars.Group = TEXT("FIELD CASE"); Jars.bNow = true;
+		FS47KitItem Fuses{ TEXT("Control fuses"), TEXT("Stock."), TEXT("3"), FString(), FString() }; Fuses.Group = TEXT("AT SARO");
+		FS47KitItem Lamp{ TEXT("Flashlight"), TEXT("Lamp."), TEXT("Off / 80%"), TEXT("flashlight"), FString() }; Lamp.Group = TEXT("ON ME");
+		Gx.Kit = TArray<FS47KitItem>{ Lamp, Jars, Fuses };
+		const auto Gk = SNew(SS47Notebook).Tasks(T).Docs({ Log }).Extras(Gx);
+		Gk->Show(TEXT("kit"));
+		Gk->OnKeyDown(FGeometry(), FKeyEvent(EKeys::Down, FModifierKeysState(), 0, false, 0, 0));
+		Check(TEXT("Freeform: the kit in groups, a line to a row"), Gk->KitGrouped() && Gk->Columns() == 1 && Gk->Count() == 3 && Gk->Chosen() == 1, FString::FromInt(Gk->Chosen()));
+	}
 	{
 		int32 Reveals = 0, Reads = 0;
 		FS47NbExtras Journal;
@@ -2491,6 +2572,8 @@ bool SS47Notebook::SelfTest(TArray<FString>& Lines)
 		}
 		Free->Show(TEXT("tasks"));
 		Check(TEXT("Freeform NOW: every line of the note is on it (so the note's \"+N more\" are all here), the job cards folded on one line"), Free->Count() == Fx.Now.Num(), FString::FromInt(Free->Count()));
+		// TOM-DONE-20261117: without the history the night's one done line is the struck count, last
+		Check(TEXT("Freeform NOW: DONE TONIGHT is one struck \"Done tonight: N\" line until the history is shown"), Free->NowRows.Num() && Free->NowRows.Last().Done == 1 && Free->NowRows.Last().Line == INDEX_NONE);
 		Free->Choose(3); Free->Activate();
 		Check(TEXT("Freeform NOW: the job cards' line opens them under it (the filed one waits for the history)"), Free->Count() == Fx.Now.Num() + 2 && Free->NowRows[4].Item == 0, FString::FromInt(Free->Count()));
 		Free->Section(1);

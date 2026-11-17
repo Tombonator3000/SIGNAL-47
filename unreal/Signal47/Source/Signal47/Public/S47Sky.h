@@ -55,8 +55,23 @@ public:
 	static double CirrusAt(double Clock);
 	/** The shared day/night response of the existing dome, stars, horizon and native lights. */
 	double Daylight() const { const double Base = FMath::Max(Dawn, Evening); return Base + (1.0 - Base) * Midday; }
-	/** Stars stay absent until civil twilight; the old morning star fade remains unchanged. */
-	double StarDimming() const { const double Base = Evening > 0 ? FMath::Min(1.0, Evening / 0.05) : Dawn; return Base + (1.0 - Base) * Midday; }
+	/** Sun height in degrees as SetClock last placed it (a chapter's own elevation included); drives the star fade by solar altitude. */
+	double SunElevNow = -60;
+	/** Star dimming by the sun's height, 0 (full night, sun at -18 or lower) to 1 (none visible, sun at -3 or higher): the faint stars go first, the brightest last. */
+	static double StarDimAtSunElev(double ElDeg);
+	/** What is left of the stars' strength for that sun height: 1 minus StarDimAtSunElev. */
+	static double StarStrengthAtSunElev(double ElDeg) { return 1.0 - StarDimAtSunElev(ElDeg); }
+	/** Stars follow the sun's height (gone by -3 degrees, none in daylight, faint ones gone near -12); the clock's old morning/evening fade only adds to it. */
+	double StarDimming() const
+	{
+		const double Base = Evening > 0 ? FMath::Min(1.0, Evening / 0.05) : Dawn;
+		double Elev = StarDimAtSunElev(SunElevNow);
+		// Tom 15 November: the evening sky is full of stars by 20:00 (the sun's own fade still rules the morning).
+		if (ClockOfDay >= 12 * 3600.0) Elev = FMath::Min(Elev, FMath::Clamp((20 * 3600.0 - ClockOfDay) / (60 * 60.0), 0.0, 1.0));
+		return FMath::Max(Base + (1.0 - Base) * Midday, Elev);
+	}
+	/** Seconds into the day of the last SetClock (for the evening star rule). */
+	double ClockOfDay = 0;
 	/** Rendering only: diameter multiplier on the private StarsMid's existing PR uniform. */
 	double FinaleStarScale = 1;
 	/** Local display-only dimming floor on StarsMid; never changes Dawn or StarDimming(). */
@@ -95,6 +110,25 @@ public:
 	 *  west; CloudCover >= 0 holds the sky's cover; Old draws the painted disc of 8 November for a before picture. Off: as the date has it. */
 	struct FDevMoon { bool bOn = false; double Az = 180, El = 40, Lit = .5, CloudCover = -1; bool bOld = false; };
 	static FDevMoon DevMoon;
+	/** STRIKE-FIELD-20261116: what the storm over Tafoya Flat puts on the sky (FS47StrikeField writes it each frame, all 0 without it):
+	 *  a strike's flash on the dome and the land (Flash, FlashDir in the sky's terms), its dark cell standing over the field (CellK 0 to 1,
+	 *  CentreThree the field's middle in three's terms; shown only from some way off), and the cover over the player when near (Cover). */
+	struct FStrikeSky { double Flash = 0; FVector FlashDir = FVector(0, 1, 0); double CellK = 0; FVector CentreThree = FVector::ZeroVector; double Cover = 0; };
+	static FStrikeSky Strike;
+	/** INVASION-20261116: the night's fill lifted while INVASION runs (1 as approved; S47DevWaves::NightLift), and its lightning's flash on
+	 *  the dome and the land (0 none; the sky's terms), both written by FS47InvasionStage and 1 / 0 again when it stops. */
+	static double InvasionLift, InvasionFlash;
+	/** INVASION-HUD-20261116 (Tom 16 Nov: «De svake blåtonene inn i vanlige spillet, det er generelt FOR svart om natta»): Freeform's
+	 *  own, milder night minimum. The moon's light out in the land (its blue directional lights, which cast shadows and stay out of the
+	 *  rooms; the sky fill and the rooms are as before) is lifted so that it is never under Floor times the night approved at a half moon,
+	 *  whatever the phase: terrain and shapes can just be made out, the flashlight is still needed. Floor is s47.night.Floor (default
+	 *  FreeNightFloor; 0 or 1 at a half moon: as before), FS47WorldLife writes FreeformLift each frame (1 outside Freeform) and the
+	 *  lighting takes it unless INVASION's own lift is on. MoonK is AS47Web::MoonLightNow (1 a half moon, .2 none, 2.5 full and high);
+	 *  the moon's light the game rules read (sight, thoughts) is not touched. */
+	static double FreeformLift;
+	static constexpr double FreeNightFloor = 1.8, FreeMostLift = 9.;
+	static double FreeformNightLift(double MoonK, double Floor) { return FMath::Clamp(FMath::Max(0.0, Floor) / FMath::Max(.05, MoonK), 1.0, FreeMostLift); }
+	static FVector InvasionFlashDir;
 	/** The moon's plane uses M_S47_Moon (NASA's near side, its phase shaded, hidden by clouds); false: the painted fallback. */
 	bool MoonTextured() const { return bMoonTex; }
 	/** PT-MOON: what the moon's plane draws this frame, read from the component itself: "M_S47_Moon" with its Map (size, mips, group,

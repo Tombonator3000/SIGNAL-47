@@ -7,7 +7,10 @@ class SIGNAL47_API FS47CosmicAmbient : public FS47AudioNode
 {
 public:
     explicit FS47CosmicAmbient(const TSharedRef<FS47AudioContext>& InCtx);
-    void Set(const FString& Cue, bool bHeld);
+    // Duck (0 to 1): the texture keeps playing at that part of its level (the receiver PC, FS47Score::MusicDuck). No reference
+    // recording starts under a duck, so nothing that sounds like a signal comes in under the search.
+    void Set(const FString& Cue, bool bHeld, double Duck = 1.);
+    double Level() const { return Synth.Gain(); }
     void Pause(bool On);
     void AddReference(const TSharedPtr<FS47AudioBuffer>& Buffer);
     static bool SelfTest(TArray<FString>& Lines);

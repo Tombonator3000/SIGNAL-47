@@ -1,4 +1,11 @@
 #include "S47DevFreeform.h"
+#include "S47FieldRadio.h"
+#include "S47Flashlight.h"
+#include "S47Happenings.h"
+#include "Misc/CommandLine.h"
+#include "Misc/Parse.h"
+#include "Misc/Paths.h"
+#include "UnrealClient.h"
 #include "S47DevEvents.h"
 #include "S47Fatigue.h"
 #include "S47Freeform.h"
@@ -307,6 +314,90 @@ void FS47DevFreeform::AddPhysics(FS47DevEvents& E)
 			const bool bStopped = M->Player->Pos.X >= Edge - .03;
 			AimAt(P);
 			Tell(bStopped, FString::Printf(TEXT("%s at x %.2f; the cot's edge plus the player's width is at %.2f."), bStopped ? TEXT("Stopped") : TEXT("WALKED INTO IT"), M->Player->Pos.X, Edge), 8);
+		});
+	});
+
+	// ---- VISIBLE-GEAR-20261114 (Tom: no hands, the things themselves show) ----
+	// -S47GearShots=/tmp/dir (and a /tmp UserDir, a developer run) runs this group in turn as the sweep does, and each line keeps its own
+	// picture as gear-<what>.png: the walkie and the counter, the lamp, the mug in the hand, a cigarette on the stoop at night.
+	static const TCHAR* const Gear = TEXT("Visible gear");
+	const auto Shot = [](const TCHAR* Name)
+	{
+		FString Dir;
+		if (!FParse::Value(FCommandLine::Get(), TEXT("S47GearShots="), Dir) && !FParse::Value(FCommandLine::Get(), TEXT("S47DevSweep="), Dir)) return;
+		if (Dir.IsEmpty()) return;
+		FScreenshotRequest::RequestScreenshot(Dir / FString::Printf(TEXT("gear-%s.png"), Name), false, false);
+		UE_LOG(LogTemp, Display, TEXT("S47: F10 visible gear picture %s"), Name);
+	};
+	const auto Lamp = [this]() -> FS47Flashlight* { return M->Night ? M->Night->Flashlight.Get() : nullptr; };
+	const auto Haps = [this]() -> FS47Happenings* { FS47FreeformSession* F = Session(); return F ? F->Happenings.Get() : nullptr; };
+	E.AddFreeform(Gear, TEXT("Walkie and counter"), TEXT("22:00 in the yard, the walkie held up on the left and the counter on the right, the lamp off"), [this, At, Shot, Lamp, Haps]
+	{
+		At(22, -10.6, 9.6, [this, Shot, Lamp, Haps](FS47Handling*)
+		{
+			if (FS47Flashlight* L = Lamp()) L->bOn = false;
+			if (M->FieldRadio) { M->FieldRadio->TestOwn(); M->FieldRadio->DevHoldUp(12); }
+			if (FS47Happenings* H = Haps()) H->DevGeiger(true, true);
+			AimAt(FVector(M->Player->Pos.X + 6, M->Player->FloorY + 1.2, M->Player->Pos.Z - 4));
+			After(1.5, [this, Shot, Haps]
+			{
+				FS47Happenings* H = Haps();
+				const bool bWalkie = M->FieldRadio && M->FieldRadio->UpInView(), bCounter = H && H->GeigerShown();
+				Shot(TEXT("walkie-geiger"));
+				Tell(bWalkie && bCounter, FString::Printf(TEXT("Walkie %s on the left, counter %s on the right."), bWalkie ? TEXT("up") : TEXT("NOT up"), bCounter ? TEXT("up") : TEXT("NOT up")), 8);
+			});
+		});
+	});
+	E.AddFreeform(Gear, TEXT("The lamp lit"), TEXT("23:00 in the yard, the lamp on: it shows in the lower left and the beam comes from its lens"), [this, At, Shot, Lamp, Haps]
+	{
+		At(23, -10.6, 9.6, [this, Shot, Lamp, Haps](FS47Handling*)
+		{
+			if (M->FieldRadio) M->FieldRadio->DevHoldUp(0);
+			if (FS47Happenings* H = Haps()) H->DevGeiger(false, false);
+			if (FS47Flashlight* L = Lamp()) { L->bHave = true; L->bOn = true; L->Refill(); }
+			AimAt(FVector(M->Player->Pos.X + 6, M->Player->FloorY, M->Player->Pos.Z - 4));
+			After(1.5, [this, Shot, Lamp]
+			{
+				FS47Flashlight* L = Lamp();
+				Shot(TEXT("lamp"));
+				Tell(L && L->InView(), L && L->InView() ? FString(TEXT("The lamp in the lower left, lit.")) : FString(TEXT("the lamp is NOT in the picture (the walkie in use, no lamp, or not Freeform)")), 8);
+			});
+		});
+	});
+	E.AddFreeform(Gear, TEXT("The mug in the hand"), TEXT("10:00 in the control room: a cup poured at the machine, the SARO mug in the right of the picture"), [this, At, Shot, Lamp]
+	{
+		At(10, .4, .6, [this, Shot, Lamp](FS47Handling* H)
+		{
+			if (FS47Flashlight* L = Lamp()) L->bOn = false;
+			if (FS47FreeformSession* F = Session(); F && F->Fatigue) F->Fatigue->Use(TEXT("coffeePot"));
+			After(1.2, [this, H, Shot]
+			{
+				if (H->HeldGear() != S47HeldView::EGear::Cup) H->DevMugInHand();
+				AimAt(FVector(M->Player->Pos.X, M->Player->FloorY + .9, M->Player->Pos.Z + 3));
+				After(1.0, [this, H, Shot]
+				{
+					const bool bMug = H->HeldGear() == S47HeldView::EGear::Cup;
+					Shot(TEXT("mug"));
+					Tell(bMug, FString::Printf(TEXT("%s; coffee in it: %s."), bMug ? TEXT("The mug in the hand") : TEXT("NO MUG in the hand"), H->Coffee() > 0 ? TEXT("yes") : TEXT("no")), 8);
+				});
+			});
+		});
+	});
+	E.AddFreeform(Gear, TEXT("A cigarette on the stoop"), TEXT("23:30 by the ashtray on the fire exit's stoop: one lit (F10's own, no pack needed), its coal in the picture"), [this, At, Find, Shot, Lamp]
+	{
+		At(23.5, -8.3, 5.3, [this, Find, Shot, Lamp](FS47Handling* H)
+		{
+			if (FS47Flashlight* L = Lamp()) L->bOn = false;
+			if (M->FieldRadio) M->FieldRadio->DevHoldUp(0);
+			const int32 Tray = Find(H, EKind::Ashtray);
+			if (Tray >= 0) AimAt(H->View(Tray).At + FVector(1.5, .6, 0));
+			const bool bLit = H->LightCigarette(true);
+			After(1.4, [this, H, Shot, bLit]
+			{
+				Shot(TEXT("cigarette"));
+				Tell(bLit && H->CigaretteLit(), FString::Printf(TEXT("%s; at the stoop: %s; ends in the ashtray: %d. Stand still twenty seconds: a pause (S47StressLog says so)."),
+					bLit ? TEXT("A cigarette lit") : TEXT("NOT LIT"), H->AtStoop() ? TEXT("yes") : TEXT("no"), H->Ashtray()), 9);
+			});
 		});
 	});
 }

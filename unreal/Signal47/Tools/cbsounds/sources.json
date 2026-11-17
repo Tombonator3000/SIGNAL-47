@@ -1,0 +1,22 @@
+{
+ "note": "CB-SOUND-20261115 (Tom 15 November: «CB-lyd ja, vi prøver»): the CB's and the walkie's real low chatter, cut from one archive.org recording, Public Domain Mark 1.0 by its uploader (KILDER.md). from/to: seconds in the original (mono, 8 kHz FLAC). kind: mumble (speech nobody makes out, 2-6 s), tail (the squelch closing after a carrier, under 1 s), bed (the channel open on nothing, 4-8 s). lufs: the clip's integrated loudness after the 300 Hz-3 kHz band. Picked by measurement (RMS, spectral flatness and centroid in 50 ms windows), not by ear.",
+ "source": {"id": "east-coast-cb-ch.-9-in-spanish-ch..-6.-high-power.-2023-09-19-t-17-50-12-z-27065.0k-hz", "file": "cb-ch9-ch6-20230919.flac", "sha1": "c337e814af084f486e5aa772f825808a4015f685"},
+ "clips": [
+  {"clip": "cbmumble0", "kind": "mumble", "from": 482.5, "to": 486.9, "lufs": -27},
+  {"clip": "cbmumble1", "kind": "mumble", "from": 494.6, "to": 499.0, "lufs": -27},
+  {"clip": "cbmumble2", "kind": "mumble", "from": 536.0, "to": 541.2, "lufs": -27},
+  {"clip": "cbmumble3", "kind": "mumble", "from": 623.0, "to": 627.0, "lufs": -27},
+  {"clip": "cbmumble4", "kind": "mumble", "from": 760.0, "to": 765.0, "lufs": -27},
+  {"clip": "cbmumble5", "kind": "mumble", "from": 857.5, "to": 862.0, "lufs": -27},
+  {"clip": "cbmumble6", "kind": "mumble", "from": 907.0, "to": 911.5, "lufs": -27},
+  {"clip": "cbmumble7", "kind": "mumble", "from": 31.0, "to": 35.0, "lufs": -28},
+  {"clip": "cbmumble8", "kind": "mumble", "from": 105.0, "to": 110.0, "lufs": -28},
+  {"clip": "cbtail0", "kind": "tail", "from": 488.0, "to": 488.8, "lufs": -30},
+  {"clip": "cbtail1", "kind": "tail", "from": 522.4, "to": 523.2, "lufs": -30},
+  {"clip": "cbtail2", "kind": "tail", "from": 738.0, "to": 738.8, "lufs": -30},
+  {"clip": "cbtail3", "kind": "tail", "from": 1065.15, "to": 1065.95, "lufs": -30},
+  {"clip": "cbbed0", "kind": "bed", "from": 977.0, "to": 984.0, "lufs": -32},
+  {"clip": "cbbed1", "kind": "bed", "from": 638.0, "to": 642.8, "lufs": -32},
+  {"clip": "cbbed2", "kind": "bed", "from": 112.5, "to": 117.0, "lufs": -32}
+ ]
+}

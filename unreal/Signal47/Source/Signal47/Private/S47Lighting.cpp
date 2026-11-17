@@ -85,7 +85,9 @@ namespace
 	}
 	// Diagnostic A/B uses the previous night fill with identical geometry and materials.
 	bool PreviousNight() { return FParse::Param(FCommandLine::Get(), TEXT("S47PreviousNight")); }
-	float NightBase() { return FMath::Max(0.f, CvNightBase.GetValueOnGameThread()); }
+	float NightBase() { return FMath::Max(0.f, CvNightBase.GetValueOnGameThread()) * float(FMath::Clamp(FS47Sky::InvasionLift, 1.0, 12.0)); } // INVASION-20261116
+	// INVASION-HUD-20261116: Freeform's milder night minimum on the moon's lights only (FS47Sky::FreeformLift); INVASION's lift rules while it runs
+	float MoonFloor() { return FS47Sky::InvasionLift > 1.0 ? 1.f : float(FMath::Clamp(FS47Sky::FreeformLift, 1.0, FS47Sky::FreeMostLift)); }
 	float NightSkyIntensity(float Dawn) { return FMath::Lerp(PreviousNight() ? 0.18f : 0.055f * NightBase(), 1.98f, FMath::Clamp(Dawn, 0.f, 1.f)); }
 }
 
@@ -811,7 +813,7 @@ void AS47Web::UpdateNativeLighting()
 	{
 		// Keep each area's original moon direction; the sun is driven by the living sky above.
 		// MOON-20261108: the moon's phase and height (SkyMoon, 1 at a half moon: the night as approved).
-		const float LocalMoon = SkyMoon * FMath::Lerp(PreviousNight() ? 0.16f : 0.055f * NightBase(), 0.24f, float(S47CalicheVisualWeight(HighwayMapEye(S47Three::ToThree(Eye)))));
+		const float LocalMoon = SkyMoon * FMath::Lerp(PreviousNight() ? 0.16f : 0.055f * NightBase() * MoonFloor(), 0.24f, float(S47CalicheVisualWeight(HighwayMapEye(S47Three::ToThree(Eye)))));
 		// Lightning keeps its authored brightness; only the moon baseline receives the gain.
 		const float MoonOwn = LocalMoon * (1.f - SkyDawn) * Look.MoonGain + SkyFlash * 0.8f;
 		Moon->SetIntensity(R.Base > 0 ? (MoonOwn + TwilightEach) * FinaleLight : 0.f);

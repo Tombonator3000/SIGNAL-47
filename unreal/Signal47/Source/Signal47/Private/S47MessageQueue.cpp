@@ -25,7 +25,10 @@ FString FS47MessageQueue::Speaker(const FString& Text)
 
 FS47MessageQueue::EPri FS47MessageQueue::Classify(const FString& Text, bool bSound)
 {
-	if (Text.StartsWith(TEXT("COUNTER / "))) return EPri::Danger;
+	// TEXT-CALM-20261115: an instrument's reading (the counter, the needle, the bearing slip) is below speech and above a thought; a
+	// line of real danger comes through US47UI::Alert. A thought starts with S47Thought::Mark ("~ ", S47UI.h).
+	if (Text.StartsWith(TEXT("COUNTER / ")) || Text.StartsWith(TEXT("NEEDLE / ")) || Text.StartsWith(TEXT("BEARING SLIP / "))) return EPri::Instrument;
+	if (Text.StartsWith(TEXT("~ "))) return EPri::Thought;
 	const FString Who = Speaker(Text).ToUpper();
 	if (!Who.IsEmpty())
 	{
@@ -44,6 +47,9 @@ int32 FS47MessageQueue::Push(const FString& Text, float Secs, EPri Pri, TFunctio
 	// the same line twice is noise: on screen already, it stays as it is; waiting, the two are one (the higher priority, the longer
 	// time, the newer clock and test)
 	for (const TOptional<FItem>& C : Current) if (C.IsSet() && C->Text == Text) { ++Merged; return C->Id; }
+	// TEXT-CALM-20261115: up a moment ago (within MergeWithin): the same line, not shown again. A line timed by its own sound (a
+	// recording said again) is not held back: its words go with its voice.
+	if (!Clock) if (const double* Was = Recent.Find(Text); Was && T - *Was <= MergeWithin) { ++Merged; return 0; }
 	for (FItem& W : Queue)
 	{
 		if (W.Text != Text) continue;
@@ -112,8 +118,16 @@ void FS47MessageQueue::Clear()
 {
 	Queue.Empty();
 	for (TOptional<FItem>& C : Current) C.Reset();
-	FreeAt[0] = FreeAt[1] = T;
+	for (double& F : FreeAt) F = T;
+	Recent.Empty();
 	bChanged = true;
+}
+
+int32 FS47MessageQueue::ShowingCount(ELane L) const
+{
+	int32 N = 0;
+	for (int32 S = 0; S < Slots; ++S) N += Current[S].IsSet() && LaneOfSlot(S) == L;
+	return N;
 }
 
 bool FS47MessageQueue::Step(double Now, double PlayDt)
@@ -125,23 +139,36 @@ bool FS47MessageQueue::Step(double Now, double PlayDt)
 	const int32 Before = Queue.Num();
 	Queue.RemoveAll([this](const FItem& I) { return Stale(I); });
 	Dropped += Before - Queue.Num();
-	for (int32 L = 0; L < 2; ++L)
+	// what has had its time goes first, every slot, so that what comes next sees the screen as it is
+	for (int32 S = 0; S < Slots; ++S)
 	{
-		TOptional<FItem>& C = Current[L];
+		TOptional<FItem>& C = Current[S];
 		if (C.IsSet() && (Over(C.GetValue()) || (C->Valid && !C->Valid())))
 		{
+			Recent.Add(C->Text, T);
 			C.Reset();
-			FreeAt[L] = T + Gap;
+			FreeAt[S] = T + Gap;
 			bDid = true;
 		}
-		if (C.IsSet() || T < FreeAt[L]) continue;
+	}
+	if (Recent.Num() > 64) for (auto It = Recent.CreateIterator(); It; ++It) if (T - It.Value() > MergeWithin) It.RemoveCurrent();
+	for (int32 S = 0; S < Slots; ++S)
+	{
+		TOptional<FItem>& C = Current[S];
+		const ELane L = LaneOfSlot(S);
+		if (C.IsSet() || T < FreeAt[S]) continue;
+		// TEXT-CALM-20261115: a thought waits while anybody speaks or is about to (a caption up or waiting), and one thought at a time
+		bool bThoughtUp = false;
+		for (int32 O = 1; O < Slots; ++O) bThoughtUp |= O != S && Current[O].IsSet() && Current[O]->Pri == EPri::Thought;
+		const bool bVoice = Current[0].IsSet() || Waiting(ELane::Speech) > 0;
 		// the next: the most pressing, and among equals the first to come
 		int32 Best = INDEX_NONE;
 		for (int32 K = 0; K < Queue.Num(); ++K)
 		{
 			const FItem& I = Queue[K];
-			if (int32(I.Lane()) != L) continue;
-			if (L == int32(ELane::Speech) && Hold && Hold(I)) continue;
+			if (I.Lane() != L) continue;
+			if (L == ELane::Speech && Hold && Hold(I)) continue;
+			if (I.Pri == EPri::Thought && (bThoughtUp || bVoice || (Hold && Hold(I)))) continue;
 			if (Best == INDEX_NONE || I.Pri < Queue[Best].Pri || (I.Pri == Queue[Best].Pri && I.Arrived < Queue[Best].Arrived)) Best = K;
 		}
 		if (Best == INDEX_NONE) continue;
@@ -164,9 +191,9 @@ bool FS47MessageQueue::SelfTest(TArray<FString>& Lines)
 	using E = EPri;
 	Check(Classify(TEXT("WALKIE 1, DALE: Come in.")) == E::Dale && Classify(TEXT("DALE: You there?")) == E::Dale && Classify(TEXT("CB: Breaker one-nine.")) == E::Radio
 		&& Classify(TEXT("RADIO, a boy: \"It had a tail.\"")) == E::Radio && Classify(TEXT("N. VEGA: \"Sierra Motor Court.\"")) == E::Radio && Classify(TEXT("YOU: SARO, come in.")) == E::Radio
-		&& Classify(TEXT("COUNTER / Pegged.")) == E::Danger && Classify(TEXT("CALICHE GAS STATION: south past the motel.")) == E::Hint && Classify(TEXT("PHOTO LAB: The print is dry.")) == E::Hint
+		&& Classify(TEXT("COUNTER / Pegged.")) == E::Instrument && Classify(TEXT("~ Somebody was here.")) == E::Thought && Classify(TEXT("CALICHE GAS STATION: south past the motel.")) == E::Hint && Classify(TEXT("PHOTO LAB: The print is dry.")) == E::Hint
 		&& Classify(TEXT("Locked, with a night window and a bell.")) == E::Hint && Classify(TEXT("Something faint."), true) == E::Radio,
-		TEXT("Dale, the CB, the radio and the telephone are speech; a sign's head or a plain line is a hint; the Geiger counter is danger"));
+		TEXT("Dale, the CB, the radio and the telephone are speech; a sign's head or a plain line is a hint; the Geiger counter is an instrument; a thought is a thought"));
 	{
 		// two at once: one, then the other, never both
 		FS47MessageQueue Q;
@@ -281,7 +308,91 @@ bool FS47MessageQueue::SelfTest(TArray<FString>& Lines)
 		H.Step(.5, .5);
 		Check(bHeld && Shows(H, ELane::Speech).StartsWith(TEXT("CB")), TEXT("while Dale's voice is on the set nobody else's caption starts"));
 	}
+	{
+		// TEXT-CALM-20261115: two short lines at most beside the caption, the most pressing first
+		FS47MessageQueue Q;
+		Q.Push(TEXT("The door is locked."), 3.f, E::Hint);
+		Q.Push(TEXT("A sign on the fence."), 3.f, E::Hint);
+		Q.Push(TEXT("~ Somebody was here."), 3.f, E::Thought);
+		Q.Push(TEXT("COUNTER / It's climbing."), 3.f, E::Instrument);
+		Q.Push(TEXT("WALKIE 1, DALE: You there?"), 3.f, E::Dale);
+		Q.Step(0, 0);
+		const FItem* A = Q.ShowingSlot(1);
+		const FItem* B = Q.ShowingSlot(2);
+		const bool bTwo = Q.ShowingCount(ELane::Hint) == 2 && Shows(Q, ELane::Speech).StartsWith(TEXT("WALKIE")) && A && B
+			&& A->Text.StartsWith(TEXT("COUNTER")) && B->Text == TEXT("The door is locked.") && Q.Waiting() == 2;
+		// the thought waits for Dale's line, then comes before the plain line still waiting
+		Q.Step(3.1, 3.1);
+		Q.Step(3.5, .4);
+		bool bThought = false;
+		for (int32 S = 1; S < Slots; ++S) if (const FItem* I = Q.ShowingSlot(S)) bThought |= I->Pri == E::Thought;
+		Check(bTwo && bThought && Q.ShowingCount(ELane::Hint) == 2 && Q.Waiting() == 0,
+			TEXT("at most two short lines beside the caption: the instrument before the plain line, the thought after Dale's line"));
+	}
+	{
+		// TEXT-CALM-20261115: the same line again within ten seconds of going is one with it; later it is shown again
+		FS47MessageQueue Q;
+		Q.Push(TEXT("NEEDLE / a small lean, east."), 3.f, E::Instrument);
+		Q.Step(0, 0);
+		Q.Step(3.1, 3.1);
+		const bool bGone = Q.ShowingCount(ELane::Hint) == 0;
+		Q.Push(TEXT("NEEDLE / a small lean, east."), 3.f, E::Instrument);
+		Q.Step(8, 4.9);
+		const bool bMerged = Q.ShowingCount(ELane::Hint) == 0 && Q.Waiting() == 0 && Q.Merged == 1;
+		Q.Step(14, 6);
+		Q.Push(TEXT("NEEDLE / a small lean, east."), 3.f, E::Instrument);
+		Q.Step(14.1, .1);
+		Check(bGone && bMerged && Shows(Q, ELane::Hint).StartsWith(TEXT("NEEDLE")), TEXT("the same line within ten seconds is not shown twice; after that it may come again"));
+		FS47MessageQueue T2;
+		T2.Push(TEXT("~ One."), 3.f, E::Thought);
+		T2.Push(TEXT("~ Two."), 3.f, E::Thought);
+		T2.Step(0, 0);
+		Check(T2.ShowingCount(ELane::Hint) == 1 && T2.Waiting() == 1, TEXT("one thought at a time"));
+	}
+	bOk &= S47TickText::SelfTest(Lines);
 	bOk &= S47TruckHint::SelfTest(Lines);
+	return bOk;
+}
+
+int32 S47TickText::WalkieBand(double Metres, double Near, double Mid)
+{
+	return Metres < Near ? 2 : Metres < Mid ? 1 : 0;
+}
+
+bool S47TickText::WalkieSays(bool bUp, int32 Band, int32 LastBand, double SinceSaid)
+{
+	return bUp && Band != LastBand && SinceSaid >= WalkieGap;
+}
+
+int32 S47TickText::CounterLevel(float Lifts, float Dose, int32 Prev)
+{
+	// up at .12 (climbing) and .85 (pegged), as before; down only a little under them
+	const float Climb = Prev >= 1 ? .09f : .12f, Peg = Prev >= 2 ? .8f : .85f;
+	if (Lifts <= Climb) return 0;
+	return Dose > Peg ? 2 : 1;
+}
+
+bool S47TickText::CounterSays(bool bHeld, int32 Level, int32& Said)
+{
+	if (!bHeld) { Said = 0; return false; }
+	if (Level > Said) { Said = Level; return true; }
+	Said = Level;
+	return false;
+}
+
+bool S47TickText::SelfTest(TArray<FString>& Lines)
+{
+	bool bOk = true;
+	auto Check = [&](bool bPass, const TCHAR* Name) { Lines.Add(FString::Printf(TEXT("%s tick text: %s"), bPass ? TEXT("ok  ") : TEXT("FAIL"), Name)); bOk &= bPass; };
+	Check(WalkieBand(100, 150, 450) == 2 && WalkieBand(300, 150, 450) == 1 && WalkieBand(800, 150, 450) == 0, TEXT("the walkie's three bands: near, between, far"));
+	Check(!WalkieSays(false, 1, -1, 1e9) && WalkieSays(true, 1, -1, 1e9) && !WalkieSays(true, 1, 1, 1e9) && !WalkieSays(true, 2, 1, 12) && WalkieSays(true, 2, 1, 31),
+		TEXT("the walkie's ticks in words only with the set up in hand, only when nearer or further, at most once in thirty seconds"));
+	int32 Said = 0;
+	const bool bPocket = !CounterSays(false, 1, Said);
+	const bool bUp = CounterSays(true, 1, Said), bSame = !CounterSays(true, 1, Said), bPeg = CounterSays(true, 2, Said);
+	const bool bDown = !CounterSays(true, 1, Said), bAgain = CounterSays(true, 2, Said);
+	Check(bPocket && bUp && bSame && bPeg && bDown && bAgain && CounterLevel(.1f, .1f, 1) == 1 && CounterLevel(.1f, .1f, 0) == 0 && CounterLevel(.5f, .82f, 2) == 2 && CounterLevel(.5f, .82f, 1) == 1,
+		TEXT("the counter in words only while held, and only when its level climbs; a little give at each threshold"));
 	return bOk;
 }
 

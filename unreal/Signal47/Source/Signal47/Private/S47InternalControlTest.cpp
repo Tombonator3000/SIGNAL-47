@@ -1,3 +1,4 @@
+#include "SS47ScreenView.h"
 #include "S47FreeformTest.h"
 #include "S47Main.h"
 #include "S47Freeform.h"
@@ -30,16 +31,39 @@ namespace
  // RX-ANOMALY-FLOW-20261113: a hand's click on the reel deck panel (it stands over the game, not on a CRT's glass): the pointer moves
  // there, the button goes down now and comes up a frame later, and Slate hit-tests the place, so an overlay, a clipped box or a
  // disabled key takes or drops the click as it would for Tom.
- void IcPointerAt(const FVector2D& At)
+ //
+ // RX74-20261116 (stage 74 failed in batch-q2 and batch-q3 with the same code that passed in batch-de: no PLAY, no stop reason, no
+ // toast, so the key's OnClicked never ran): SButton clicks on the up only while it is hovered and holds the capture, and between
+ // our down and our up a frame later Slate can synthesize a move from the real OS cursor (or lose capture when the window loses
+ // focus), which is wherever the person at the desk has it, not on the key. The hand stays where it pressed: the up is preceded by
+ // a move to the same place with the button held, as a held mouse does, and the hover and capture are logged either side.
+ void IcPointerAt(const FVector2D& At,const TSharedPtr<SWidget>& Key=nullptr)
  {
   FSlateApplication& App=FSlateApplication::Get();const TSet<FKey> None,Left={EKeys::LeftMouseButton};
   App.ProcessMouseMoveEvent(FPointerEvent(0,At,At-FVector2D(1,0),None,EKeys::Invalid,0.f,App.GetModifierKeys()));
+  // RX74-DIAG-20261116: Slate sends a down to the widget holding the capture, or to nobody while a drag-drop runs, instead of
+  // hit-testing; name both before and after the down, so a failed press says who took it
+  auto Who=[&App](const TCHAR* When)
+  {
+   const TSharedPtr<FSlateUser> U=App.GetCursorUser();if(!U.IsValid())return;
+   const TSharedPtr<SWidget> C=U->GetCursorCaptor();
+   if(C.IsValid()||U->IsDragDropping()||App.GetPressedMouseButtons().Num()>1)
+    UE_LOG(LogTemp,Display,TEXT("S47 reel deck pointer %s: captor %s, drag-drop %d, buttons held %d"),When,C.IsValid()?*C->ToString():TEXT("none"),U->IsDragDropping(),App.GetPressedMouseButtons().Num());
+  };
+  Who(TEXT("before the down"));
+  S47Startup::LogPointerState(TEXT("reel deck click")); // WINDOWED-CLICK-20261116: active 0 there was the stage-74 flake
   App.ProcessMouseButtonDownEvent(nullptr,FPointerEvent(0,At,At,Left,EKeys::LeftMouseButton,0.f,App.GetModifierKeys()));
-  FTSTicker::GetCoreTicker().AddTicker(FTickerDelegate::CreateLambda([At](float)
+  const TWeakPtr<SWidget> Weak=Key;const bool bDownCaptured=Key.IsValid()&&Key->HasMouseCapture();
+  if(Key.IsValid()&&!bDownCaptured)Who(TEXT("after the down (the key did not take it)"));
+  FTSTicker::GetCoreTicker().AddTicker(FTickerDelegate::CreateLambda([At,Weak,bDownCaptured](float)
   {
    if(!FSlateApplication::IsInitialized())return false;
-   FSlateApplication& UpApp=FSlateApplication::Get();
-   UpApp.ProcessMouseButtonUpEvent(FPointerEvent(0,At,At,TSet<FKey>(),EKeys::LeftMouseButton,0.f,UpApp.GetModifierKeys()));
+   FSlateApplication& UpApp=FSlateApplication::Get();const TSet<FKey> Held={EKeys::LeftMouseButton};
+   const TSharedPtr<SWidget> K=Weak.Pin();const bool bHoverWas=K&&K->IsHovered(),bCaptureWas=K&&K->HasMouseCapture();
+   UpApp.ProcessMouseMoveEvent(FPointerEvent(0,At,At,Held,EKeys::Invalid,0.f,UpApp.GetModifierKeys()));
+   const bool bHover=K&&K->IsHovered(),bCapture=K&&K->HasMouseCapture();
+   const bool bHandled=UpApp.ProcessMouseButtonUpEvent(FPointerEvent(0,At,At,TSet<FKey>(),EKeys::LeftMouseButton,0.f,UpApp.GetModifierKeys()));
+   if(K)UE_LOG(LogTemp,Display,TEXT("S47 reel deck pointer at %.1f,%.1f: down captured %d; a frame later hovered %d captured %d; held there hovered %d captured %d; up handled %d"),At.X,At.Y,bDownCaptured,bHoverWas,bCaptureWas,bHover,bCapture,bHandled);
    return false;
   }));
  }
@@ -58,7 +82,7 @@ namespace
 // på reel ... MARK IN og MARK OUT og også trykke på stedet der lyden har avvik ... referanselyd»): one unusual observation along its
 // steps, each one thing at one place, through the keys a player uses: ANOMALY DETECTED on the receiver, its RECORD tab due; START
 // RECORDING there; RETAIN TAKE / RECORD REFERENCE 8 s there; the reel deck: PLAY the take, MARK IN and MARK OUT at the tape head,
-// the reference on its own key, marks by clicks on the trace, RETAIN (refused while the marks miss the ticks); confirm at OPS; the
+// the reference on its own key, marks by clicks on the trace, RETAIN (refused while the marks miss the ticks) registers it there; the
 // packet at the printer (the binder is walked in the card player, S47DevFreeform). The receiver is clicked by SimulateClick (its
 // glass is a virtual window reached by the camera's ray); the reel deck panel by real Slate pointer events. (The name is the old
 // internal-control test's.)
@@ -66,6 +90,7 @@ void FS47FreeformTest::StepInternalControl(double Dt)
 {
  using J=FS47FreeformSession::EJobStage;
  static double TapeFrom=0;
+ static int32 PlayRepressed=0; // RX74-20261116 (stage 74)
  static double LookFrom=0;static bool bLookCalmWas=false; // RX-LOOK-20261113 (stages 101 to 107)
  static TArray<float> CalmPicture;static double CalmAt=0; // RX-LOOK gjennomgang 14 Nov (stages 102 and 103)
  Age+=FMath::Min(Dt,.2);if(Hold>0){Hold-=Dt;return;}
@@ -105,7 +130,7 @@ void FS47FreeformTest::StepInternalControl(double Dt)
   if(!Check(Found.Num()==1&&Found[0]->IsEnabled(),TEXT("reel deck: unique enabled key ")+Label))return false;
   const FGeometry G=Found[0]->GetCachedGeometry();const FVector2D Mid=G.LocalToAbsolute(G.GetLocalSize()*.5f);
   if(!Check(G.GetLocalSize().X>4&&IcUnderPointer(Found[0],Mid),TEXT("reel deck: the key is under the pointer at its own centre (nothing over it): ")+Label))return false;
-  IcPointerAt(Mid);return true;
+  IcPointerAt(Mid,Found[0]);return true;
  };
  auto FindScope=[&]
  {
@@ -120,7 +145,7 @@ void FS47FreeformTest::StepInternalControl(double Dt)
   const TSharedPtr<SS47TapeScope> Scope=FindScope();if(!Check(Scope.IsValid(),TEXT("the reel deck shows the signal trace")))return false;
   const FGeometry G=Scope->GetCachedGeometry();const FVector2D Mid=G.LocalToAbsolute(FVector2D(Scope->LocalAt(Seconds,FVector2f(G.GetLocalSize()))));
   if(!Check(IcUnderPointer(Scope.ToSharedRef(),Mid),FString::Printf(TEXT("reel deck: the trace is under the pointer at %.1f s"),Seconds)))return false;
-  IcPointerAt(Mid);return true;
+  IcPointerAt(Mid,Scope);return true;
  };
  // RX-LOOK gjennomgang 14 Nov: every line on the receiver's glass keeps to the text rule (S47RxLook::TextFault: no number that reads
  // 47, no lone capital C, none of the other words): every visible text of the page and the frame, read as Slate reads it (a live
@@ -183,7 +208,29 @@ void FS47FreeformTest::StepInternalControl(double Dt)
  if(Stage==1)
  {
   // 1: ANOMALY DETECTED, on the HUD's line and on the receiver's glass, once the card is tuned and the array steady; RECORD is due
-  if(!F.TerminalLines(1).Contains(TEXT("ANOMALY DETECTED")))return;
+  // (Tom 15 Nov: it comes after 3 to 5 s of ANALYSING, then blinks. The array slews for ~10 s first, so the 8 s are counted from
+  // the moment the receiver starts ANALYSING, not from this stage; the slew itself has the old open wait, bounded at 60 s.)
+  static double StageFrom=-1,AnalysingFrom=-1;if(StageFrom<0)StageFrom=Age;
+  const FS47FreeformSession::EAnomalyShow Show=F.AnomalyShow();
+  if(Show==FS47FreeformSession::EAnomalyShow::None)
+  {
+   if(Age-StageFrom>60){Check(false,TEXT("the tuned receiver did not begin ANALYSING within 60 s"));Finish(false,TEXT("no ANALYSING within 60 s"));}
+   return;
+  }
+  if(AnalysingFrom<0)AnalysingFrom=Age;
+  const TArray<FString> Glass=F.TerminalLines(1);
+  if(!Glass.Contains(TEXT("ANOMALY DETECTED")))
+  {
+   // never earlier: while ANALYSING the glass says so, not the anomaly. (The anomaly's line is not the glass's last: the
+   // ARRAY n/27 / RATE line follows it, TerminalLines; so any line, not Last().)
+   const bool bAnalysingShown=Glass.ContainsByPredicate([](const FString& Line){return Line.StartsWith(TEXT("ANALYSING"));});
+   if(Show==FS47FreeformSession::EAnomalyShow::Analysing&&!bAnalysingShown){Check(false,TEXT("the receiver's glass says ANALYSING before ANOMALY DETECTED: ")+FString::Join(Glass,TEXT(" | ")));Finish(false,TEXT("no ANALYSING on the glass"));return;}
+   if(Age-AnalysingFrom>8){Check(false,TEXT("ANOMALY DETECTED did not show on the receiver's glass within 8 s of ANALYSING"));Finish(false,TEXT("no ANOMALY DETECTED within 8 s"));}
+   return;
+  }
+  // shown in an on phase, and not before the take's own 3 to 5 s
+  const double Waited=F.AnomalyAgeSeconds(),Delay=FS47FreeformSession::AnomalyDelay(F.CurrentJob()->Id);
+  if(!Check(Show==FS47FreeformSession::EAnomalyShow::BlinkOn&&Waited>=Delay&&Delay>=3.&&Delay<=5.,FString::Printf(TEXT("ANOMALY DETECTED first blinks on after %.1f s of ANALYSING (the take's delay %.1f s)"),Waited,Delay)))return;
   const FString Said=F.JobNextAction(*F.CurrentJob());
   if(!Check(F.AnomalyAhead()&&Said.StartsWith(TEXT("RECEIVER"))&&Said.Contains(TEXT("ANOMALY DETECTED"))&&Said.Contains(TEXT("RECORD TAB")),TEXT("the tuned receiver says ANOMALY DETECTED and names its RECORD tab: ")+Said))return;
   M->Player->Place(0,-2.15,0);F.OpenReceiver();Go(10,1.);return;
@@ -207,10 +254,14 @@ void FS47FreeformTest::StepInternalControl(double Dt)
    // RX-LOOK gjennomgang 14 Nov: the step keys take no keyboard focus (a click on one took the arrows from the chart), and the chart has the keys
    bool bKeysFree=true;int32 StepKeys=0;
    for(const TCHAR* StepKey:{TEXT("UP 5°"),TEXT("LEFT 5°"),TEXT("DOWN 5°"),TEXT("RIGHT 5°")}){TArray<TSharedRef<SButton>> Keys;bool KeySeen=false;Scan(StepKey,Keys,KeySeen);StepKeys+=Keys.Num();for(const TSharedRef<SButton>& Key:Keys)bKeysFree&=!Key->SupportsKeyboardFocus();}
-   FString HasKeys;FSlateApplication::Get().ForEachUser([&](FSlateUser& User){if(const TSharedPtr<SWidget> W=User.GetFocusedWidget())HasKeys+=W->GetTypeAsString()+TEXT(" ");});
+   FString HasKeys;FSlateApplication::Get().ForEachUser([&](FSlateUser& User){if(const TSharedPtr<SWidget> W=User.GetFocusedWidget()){HasKeys+=W->GetTypeAsString()+TEXT(" ");
+    // (on the glass the screen keeps the focus and passes the keys to its page's target)
+    if(W->GetType()==TEXT("SS47ScreenView"))if(const TSharedPtr<SWidget> T=StaticCastSharedPtr<SS47ScreenView>(W)->KeyTarget())HasKeys+=TEXT("keys to ")+T->GetTypeAsString()+TEXT(" ");}});
    if(!Check(StepKeys==4&&bKeysFree&&HasKeys.Contains(TEXT("SS47SkyChart")),TEXT("RX-LOOK: the chart's four step keys take no keyboard focus, and the chart has the keys (focus: ")+HasKeys+TEXT(")")))return;
   }
-  if(!Words(TEXT("ACQUIRE while it searches"))||!Agree(TEXT("ACQUIRE while it searches")))return;
+  // (the fixture flagged the anomaly at stage 1, so the banner says ANOMALY DETECTED while ACQUIRE's own line, the chart's prompt
+  // by design, says how to steer; the banner and the line are checked against each other on RECORD and ARRAY below)
+  if(!Words(TEXT("ACQUIRE while it searches"))||(F.RxLive().State.Id!=S47RxLook::EState::Anomaly&&!Agree(TEXT("ACQUIRE while it searches"))))return;
   {
    // RX-LOOK gjennomgang 14 Nov: the tracking panel's rows stand whole at the height the page gives it (its last row, OFFSET, was cut)
    TSharedPtr<SWidget> Panel;
@@ -307,7 +358,7 @@ void FS47FreeformTest::StepInternalControl(double Dt)
   // 3: the take ended waits on RECORD: nothing retained by itself, no chart, no control asked for, the deck and OPS refuse it with the reason
   const auto* Take=F.CurrentJob();
   if(!Check(Take->Stage==J::Recorded&&FS47FreeformSession::RetainWaits(*Take)&&!Take->bPrinted&&Take->OriginalPage.IsEmpty()&&!Take->bControl&&!F.CanRecordControl()&&F.PrinterJobId()!=Take->Id,TEXT("the take ends on tape, waiting to be retained; no chart, nothing kept by itself")))return;
-  if(!Check(F.JobNextAction(*Take).Contains(TEXT("RECORD TAB, RETAIN THE TAKE"))&&F.JobLocation(*Take).Contains(TEXT("RECORD tab"))&&F.ReceiverDuePage()==-1&&F.TerminalLines(1).Contains(TEXT("ANOMALY DETECTED")),TEXT("hint and location name RETAIN on the RECORD tab: ")+F.JobNextAction(*Take)))return;
+  if(!Check(F.JobNextAction(*Take).Contains(TEXT("RECORD TAB, RETAIN THE TAKE"))&&F.JobLocation(*Take).Contains(TEXT("RECORD tab"))&&F.ReceiverDuePage()==-1&&F.AnomalyShow()>=FS47FreeformSession::EAnomalyShow::BlinkOn,TEXT("hint and location name RETAIN on the RECORD tab: ")+F.JobNextAction(*Take)))return;
   if(!Check(!F.AudioAction(TEXT("play"))&&F.FeedbackText().Contains(TEXT("RETAIN TAKE"))&&!F.RegisterComparison(TEXT("unresolved"))&&F.FeedbackText().Contains(TEXT("RECORD tab")),TEXT("the reel deck and OPS refuse a take not retained, and say where to retain it")))return;
   if(!Fits(TEXT("RETAIN TAKE / RECORD REFERENCE 8 s"),TEXT("RECORD after the take")))return;
   Shot(TEXT("record-retain-due.png"));
@@ -369,7 +420,12 @@ void FS47FreeformTest::StepInternalControl(double Dt)
   M->UI->Close(true);const FVector T=F.AudioDesk->InteractionPoint(TEXT("ff:audio:original"));
   M->Player->Place(T.X-.5,T.Z-1.45,UE_DOUBLE_PI);M->Player->Pitch=-.12;Go(71,6.);return; // the toast has gone
  }
- if(Stage==71){Shot(TEXT("deck-sign.png"));Go(710,.6);return;}
+ if(Stage==71)
+ {
+  // REEL-DIRECT-20261114: the take waits for the deck, and the sign's lamp says so across the room
+  if(!Check(F.CurrentJob()&&FS47FreeformSession::TapeWaits(*F.CurrentJob())&&F.AudioDesk->DueLit(),TEXT("the reel deck's due lamp is lit while the take waits for the deck")))return;
+  Shot(TEXT("deck-sign.png"));Go(710,.6);return;
+ }
  if(Stage==710)
  {
   // The receiver stack now stands on the table; looking at it leads to the same panel.
@@ -411,6 +467,14 @@ void FS47FreeformTest::StepInternalControl(double Dt)
  }
  if(Stage==74)
  {
+  // RX74-20261116: a click that never reached the key (nothing started, nothing stopped, the key still PLAY: see IcPointerAt) is
+  // pressed again once by the same pointer, hit-tested again, and on the record; a PLAY that started and stopped, or a held night,
+  // fails as before.
+  if(!F.AudioPlaying()&&!F.AudioPreparing()&&!F.Held()&&F.AudioStopReason().IsEmpty()&&PlayRepressed<1)
+  {
+   ++PlayRepressed;UE_LOG(LogTemp,Display,TEXT("S47 Freeform stage74: PLAY did not take (no start, no stop reason); pressing it again by the pointer (%d)"),PlayRepressed);
+   if(!Hand(TEXT("PLAY")))return;Go(74,3.);return;
+  }
   if(!Check((F.AudioPlaying()||F.AudioPreparing())&&!F.Held(),TEXT("PLAY by the pointer: the tape runs with the panel open")))return;
   if(!Check(F.AudioPlaying()&&F.AudioPosition()>0,FString::Printf(TEXT("tape position advances, %.1f s"),F.AudioPosition())))return;
   TapeFrom=F.AudioPosition();Shot(TEXT("deck-panel-playing.png"));Go(75);return;
@@ -488,8 +552,8 @@ void FS47FreeformTest::StepInternalControl(double Dt)
  if(Stage==81)
  {
   const auto* Take=F.CurrentJob();
-  if(!Check(Take->bAudioReviewed&&F.HasFinding(TEXT("pulse-review"))&&FMath::IsNearlyEqual(Take->MarkStart,9.,.1)&&FMath::IsNearlyEqual(Take->MarkEnd,13.,.1)&&F.FeedbackText().Contains(TEXT("Confirm anomaly")),TEXT("RETAIN confirms the anomaly, keeps the hand marks and names OPS")))return;
-  if(!Check(F.JobNextAction(*Take).StartsWith(TEXT("OPS"))&&Shows(TEXT("3 RETAINED: TO OPS")),TEXT("then OPS: ")+F.JobNextAction(*Take)))return;
+  if(!Check(Take->bAudioReviewed&&F.HasFinding(TEXT("pulse-review"))&&FMath::IsNearlyEqual(Take->MarkStart,9.,.1)&&FMath::IsNearlyEqual(Take->MarkEnd,13.,.1)&&Take->Stage==J::Registered&&!F.FeedbackText().Contains(TEXT("Confirm anomaly")),TEXT("RETAIN confirms the anomaly, keeps the hand marks and registers it at the deck (REEL-DIRECT-20261114): ")+F.FeedbackText()))return;
+  if(!Check(F.JobNextAction(*Take).Contains(TEXT("PRINTER"))&&Shows(TEXT("3 RETAINED AND REGISTERED"))&&!F.AudioDesk->DueLit(),TEXT("then the printer, the deck's third lamp says registered, and the due lamp is out: ")+F.JobNextAction(*Take)))return;
   Shot(TEXT("deck-panel-retained.png"));Go(82,.3);return;
  }
  if(Stage==82)
@@ -504,9 +568,8 @@ void FS47FreeformTest::StepInternalControl(double Dt)
   FSlateApplication& App=FSlateApplication::Get();const FKeyEvent Esc(EKeys::Escape,FModifierKeysState(),0,false,0,0);
   App.ProcessKeyDownEvent(Esc);App.ProcessKeyUpEvent(Esc);
   if(!Check(!F.TapePanelOpen()&&!M->ModalOpen()&&!M->bPausedByMenu,TEXT("a real Escape press leaves the panel without opening the pause menu")))return;
-  // 9: confirm at OPS, one button
-  if(!Check(!F.RegisterComparison(TEXT("sky"))&&F.CurrentJob()->Stage==J::Recorded,TEXT("OPS takes no origin it cannot show")))return;
-  if(!Check(F.RegisterComparison(TEXT("unresolved"))&&F.CurrentJob()->Stage==J::Registered,TEXT("Confirm anomaly registers it")))return;
+  // 9: nothing to confirm at OPS any more (REEL-DIRECT-20261114): the deck's RETAIN registered it; OPS takes no second registration
+  if(!Check(!F.RegisterComparison(TEXT("sky"))&&!F.RegisterComparison(TEXT("unresolved"))&&F.CurrentJob()->Stage==J::Registered,TEXT("OPS has nothing more to register and takes no origin it cannot show")))return;
   Go(84);return;
  }
  if(Stage==84)
@@ -517,6 +580,6 @@ void FS47FreeformTest::StepInternalControl(double Dt)
   // LOOP-SLIP-IN-PACKET-20261113: no separate bearing slip waits behind the anomaly's packet (its bearing, where there is one, is the packet's last page)
   if(!Check(!F.ResultSheets().ContainsByPredicate([](const FS47FreeformSession::FResultSheet& Sh){return FS47FreeformSession::IsBearingSlip(Sh);})&&!F.NextAction().Contains(TEXT("BEARING SLIP")),TEXT("no separate bearing slip after the anomaly's packet")))return;
   M->UI->Close(true);
-  Finish(true,TEXT("Unusual take: ANOMALY DETECTED, RECORD tab due, recorded and retained there with its 8-second reference, reel deck by the pointer (play, MARK IN / OUT, reference, marks by clicks, RETAIN), confirmed at OPS, packet printed; the binder is next."));return;
+  Finish(true,TEXT("Unusual take: ANOMALY DETECTED, RECORD tab due, recorded and retained there with its 8-second reference, reel deck by the pointer (play, MARK IN / OUT, reference, marks by clicks, RETAIN registers it at the deck), packet printed; the binder is next."));return;
  }
 }

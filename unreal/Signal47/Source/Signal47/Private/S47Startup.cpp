@@ -11,6 +11,7 @@
 #include "Engine/GameViewportClient.h"
 #include "Engine/World.h"
 #include "Framework/Application/SlateApplication.h"
+#include "Framework/Application/SlateUser.h"
 #include "GameFramework/PlayerController.h"
 #include "GameFramework/GameUserSettings.h"
 #include "HAL/FileManager.h"
@@ -25,6 +26,7 @@
 #include "PipelineStateCache.h"
 #include "PipelineFileCache.h"
 #include "S47Audio.h"
+#include "S47Bumper.h"
 #include "S47Main.h"
 #include "S47Theme.h"
 #include "S47Walker.h"
@@ -113,6 +115,7 @@ namespace
 		GS->SetScreenResolution(Requested);
 		// Resolution only: no ApplySettings/scalability reset, frame cap or V-sync mutation.
 		GS->ApplyResolutionSettings(false);
+		S47Startup::LogPointerState(TEXT("after the windowed resize"));
 	}
 
 	void WriteTrace(const FString& Line)
@@ -160,6 +163,8 @@ namespace
 					]
 				]
 				+ SOverlay::Slot()[S47Theme::Scanlines(0.1f)]
+				// BUMPER-20261117: the start tape over the text while it plays (collapsed after: the text shows again)
+				+ SOverlay::Slot()[S47Bumper::MakeLayer()]
 			];
 		}
 		virtual bool SupportsKeyboardFocus() const override { return true; }
@@ -243,6 +248,7 @@ namespace
 				}
 			}
 		}
+		S47Bumper::StartupReady(); // (the tape, if it still plays, goes on over the title; keys may skip it from now)
 		if (GStartup.Screen.IsValid() && GEngine && GEngine->GameViewport) GEngine->GameViewport->RemoveViewportWidgetContent(GStartup.Screen.ToSharedRef());
 		GStartup.Screen.Reset();
 		if (!GStartup.bBypass && !bNewMenuPause && FSlateApplication::IsInitialized())
@@ -270,7 +276,16 @@ namespace
 		const FString Path = Dir / TEXT("s47-instance.lock");
 		const int Handle = open(TCHAR_TO_UTF8(*Path), O_CREAT | O_RDWR | O_CLOEXEC, 0600);
 		if (Handle < 0) return false; // Never refuse a game over a file that cannot be opened.
-		return flock(Handle, LOCK_EX | LOCK_NB) != 0 && errno == EWOULDBLOCK; // Held until the process ends.
+		// A developer start from the title menu (US47Flow::DevRelaunch) is begun while the game that started it is still closing
+		// and still holds the lock: wait for it (up to 20 s) instead of taking the new game for a double click.
+		const bool bRelaunched = FParse::Param(FCommandLine::Get(), TEXT("S47Relaunched"));
+		for (int32 Try = 0;; ++Try)
+		{
+			if (flock(Handle, LOCK_EX | LOCK_NB) == 0) return false; // Held until the process ends.
+			if (errno != EWOULDBLOCK) return false;
+			if (!bRelaunched || Try >= 200) return true;
+			FPlatformProcess::Sleep(0.1f);
+		}
 	}
 }
 #endif
@@ -287,10 +302,12 @@ void S47Startup::Initialize()
 	}
 #endif
 	PreserveWindowedStartupSize();
+	AllowPointerCaptureWhileInactive();
 	// MoviePlayer keeps the same terminal visible during synchronous world construction. The
 	// viewport copy then covers the rendered warmup, so no unfinished world frame is exposed.
 	GPreLoadMap = FCoreUObjectDelegates::PreLoadMap.AddLambda([](const FString&)
 	{
+		S47Bumper::OnPreLoadMap(); // BUMPER-20261117: the first map load only; before the loading screen, which shows it
 		if (GIsEditor || FParse::Param(FCommandLine::Get(), TEXT("S47NoStartup")) || !IsMoviePlayerEnabled()) return;
 		FLoadingScreenAttributes Loading;
 		Loading.bMoviesAreSkippable = false;
@@ -302,6 +319,7 @@ void S47Startup::Initialize()
 
 void S47Startup::Shutdown()
 {
+	S47Bumper::Shutdown();
 	GRequestedWindowSize.Reset();
 	if (GPreLoadMap.IsValid()) FCoreUObjectDelegates::PreLoadMap.Remove(GPreLoadMap);
 	GPreLoadMap.Reset();
@@ -314,6 +332,7 @@ void S47Startup::Begin(UWorld* World)
 	if (GStartup.Screen.IsValid() && GEngine && GEngine->GameViewport) GEngine->GameViewport->RemoveViewportWidgetContent(GStartup.Screen.ToSharedRef());
 	GStartup = FStartupState();
 	GStartup.World = World;
+	AllowPointerCaptureWhileInactive();
 	GStartup.BeginAt = GStartup.LastFrameAt = FPlatformTime::Seconds();
 	GStartup.bStarted = true;
 	GStartup.bBypass = FParse::Param(FCommandLine::Get(), TEXT("S47NoStartup")) || !FApp::CanEverRender();
@@ -465,4 +484,38 @@ void S47Startup::Tick()
 bool S47Startup::Blocking() { return GStartup.bStarted && !GStartup.bBypass && (!GStartup.bReady || GFrameCounter == GStartup.ReadyFrame); }
 bool S47Startup::Ready() { return !GStartup.bStarted || GStartup.bReady; }
 double S47Startup::Elapsed() { return GStartup.bStarted ? FPlatformTime::Seconds() - GStartup.BeginAt : 0; }
+void S47Startup::AllowPointerCaptureWhileInactive()
+{
+	if (GIsEditor || !FSlateApplication::IsInitialized()) return;
+	FSlateApplication& App = FSlateApplication::Get();
+	if (App.GetHandleDeviceInputWhenApplicationNotActive()) return;
+	// The only other effect (SlateApplication.cpp, synthetic moves) is that Slate keeps its hover current from the
+	// OS cursor while inactive; SDL delivers real buttons and keys to the focused/hovered window only.
+	App.SetHandleDeviceInputWhenApplicationNotActive(true);
+	UE_LOG(LogS47Startup, Display, TEXT("S47: pointer capture allowed while the application is inactive (windowed clicks); active now %d"), int32(App.IsActive()));
+}
+
+void S47Startup::LogPointerState(const TCHAR* Where)
+{
+	if (!FSlateApplication::IsInitialized()) return;
+	FSlateApplication& App = FSlateApplication::Get();
+	const TSharedPtr<SWindow> Window = GEngine && GEngine->GameViewport ? GEngine->GameViewport->GetWindow() : nullptr;
+	FString Win = TEXT("no game window");
+	if (Window.IsValid())
+	{
+		const FVector2D Pos = Window->GetPositionInScreen(), Size = Window->GetSizeInScreen(), Client = Window->GetClientSizeInScreen();
+		Win = FString::Printf(TEXT("window at %.0f,%.0f size %.0fx%.0f client %.0fx%.0f mode %d dpi %.3f"),
+			Pos.X, Pos.Y, Size.X, Size.Y, Client.X, Client.Y, int32(Window->GetWindowMode()), Window->GetDPIScaleFactor());
+	}
+	FString Capture = TEXT("no viewport");
+	if (GEngine && GEngine->GameViewport)
+		Capture = FString::Printf(TEXT("viewport capture %d lock %d"), int32(GEngine->GameViewport->GetMouseCaptureMode()), int32(GEngine->GameViewport->GetMouseLockMode()));
+	const TSharedPtr<FSlateUser> User = App.GetCursorUser();
+	const TSharedPtr<SWidget> Captor = User.IsValid() ? User->GetCursorCaptor() : nullptr;
+	const FVector2D Cursor = App.GetCursorPos();
+	UE_LOG(LogS47Startup, Display, TEXT("S47 pointer state (%s): %s, app scale %.3f, active %d, capture when inactive %d, %s, captor %s, cursor %.1f,%.1f, buttons held %d"),
+		Where, *Win, App.GetApplicationScale(), int32(App.IsActive()), int32(App.GetHandleDeviceInputWhenApplicationNotActive()), *Capture,
+		Captor.IsValid() ? *Captor->GetTypeAsString() : TEXT("none"), Cursor.X, Cursor.Y, App.GetPressedMouseButtons().Num());
+}
+
 double S47Startup::SecondsSinceReady() { return GStartup.bReady ? FPlatformTime::Seconds() - GStartup.ReadyAt : 0; }

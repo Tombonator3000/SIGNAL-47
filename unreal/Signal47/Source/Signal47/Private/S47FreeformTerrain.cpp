@@ -1,4 +1,5 @@
 #include "S47FreeformTerrain.h"
+#include "S47Fab1116.h"
 #include "S47GroundEdits.h"
 #include "S47FarmWorld.h"
 #include "S47Geo.h"
@@ -247,6 +248,7 @@ namespace
 		}
 		To.bHasColorVertexData = Colors > 0; To.bBuffersInlined = true; To.bIsOptionalLOD = false;
 		To.SourceMeshBounds = Data->Bounds; To.MaxDeviation = 0;
+		To.IndexBuffer.TrySetAllowCPUAccess(true);   // (readable again, for whatever looks at this copy next: ROAD-FENCE-20261115)
 		To.IndexBuffer.SetIndices(Indices, EIndexBufferStride::Force32Bit);
 		Copy->SetRenderData(MoveTemp(Data));
 		Copy->SetExtendedBounds(FBoxSphereBounds(Bounds));
@@ -273,7 +275,10 @@ namespace
 					S.Wires.Add(MoveTemp(Entry));
 					S.Notes.Add(FString::Printf(TEXT("g%d wires follow the table at %d vertices"), N->Geo, Moved));
 				}
-				else if (Moved == 0 && Source && Source->bAllowCPUAccess) continue;
+				// ROAD-FENCE-20261115: a mesh whose indices are gone (a copy made without CPU access) is said out loud, not passed over:
+				// passed over, the highway's fence wires stood in Freeform with no word in the log.
+				else if (Moved == 0 && Source && Source->bAllowCPUAccess && Source->GetRenderData() && Source->GetRenderData()->LODResources.Num() == 1
+					&& Source->GetRenderData()->LODResources[0].IndexBuffer.GetIndexDataSize() > 0) continue;
 				else S.Notes.Add(FString::Printf(TEXT("g%d wires could not be copied (no CPU access) and stay where they were"), N->Geo));
 			}
 			else if (N->Geo >= 910 && N->Geo <= 914)
@@ -348,7 +353,9 @@ namespace
 		};
 		if (FParse::Param(FCommandLine::Get(), TEXT("S47ReliefOff"))) return Fail(TEXT("-S47ReliefOff"));
 		if (!S47Relief::Ready()) return Fail(TEXT("no usable relief table"));
-		UMaterialInterface* Material = LoadObject<UMaterialInterface>(nullptr, ReliefMaterialPath, nullptr, LOAD_NoWarn | LOAD_Quiet);
+		// FAB-1116: the same graph with Tom's Megascans ground scans in its layers, when that copy and its road edge are imported.
+		UMaterialInterface* Material = S47Fab1116::GroundMaterial();
+		if (!Material) Material = LoadObject<UMaterialInterface>(nullptr, ReliefMaterialPath, nullptr, LOAD_NoWarn | LOAD_Quiet);
 		if (!Material) return Fail(TEXT("the relief material is not installed"));
 		const struct { int32 Node, Geo; const TCHAR* Path; } Wanted[] = { { ReliefRoadNode, ReliefRoadGeo, ReliefRoadPath }, { ReliefSaroNode, ReliefSaroGeo, ReliefSaroPath } };
 		TArray<FS47FreeformTerrainState::FGroundSwap> Swaps;

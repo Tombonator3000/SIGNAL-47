@@ -4,6 +4,119 @@
 
 Dette dokumentet samler beslutninger som ellers ligger spredt i historiske notater. Det dokumenterer føringer, ikke at funksjonene er ferdig implementert. Se [STATUS](STATUS.md) for levering og [TODO](TODO.md) for arbeidet som gjenstår.
 
+## Tom 17. november: oppstartsbåndet
+
+Tom 17. november: oppstartsteksten («SARO / SYSTEM INITIALIZATION») og «PRESS ANY KEY» henger igjen fra webspillet og skal bort. I stedet starter spillet som en VHS-kassett sent på kvelden på 1980-tallet. Kode: `BUMPER-20261117`.
+
+- **Innhold:** en animert logo i typisk 1980-tallsstil for Toms spillfirma, «Toms happy happy funtimes emporium», med advarsel, sporingsfeil og litt skurring. Først var planen at den amerikanske nasjonalsangen skulle bryte inn før menyen; det ble endret, se under.
+- **Stil (Toms liste):** 3D-krom og gull, rutenett mot horisonten, lasere og stjernehimmel, lysspor etter bokstavene (Scanimate), fet retroskrift og neonskrift for «Home Video», syntfanfare med «whoosh», og båndets egne feil: sporingslinjer, flimring, fargeblødning og et varmt, litt uskarpt bilde.
+- **Toms referansebilder** (advarselskort, fargestolper, varselplakat, sign-off) gir stemningen. Ingen tekster, segl eller ansikter hentes derfra, og ingen ekte etatssegl brukes.
+- **Etter første utkast (Tom samme dag):** «Flott, nesten perfekt», men overgangen til nasjonalsangen fungerte ikke. Nasjonalsangen og flagget er tatt bort: logoen glitcher rett over til hovedmenyen. På veien glimter et romvesen av Roswell-typen inn to ganger, formet av selve TV-snøen, for uro og frempek: først stille, så nærmere, med munnen åpen mens ansiktet strekkes ut og glir vekk, som om det skriker.
+- **Slik er det løst:** båndet spilles mens spillet laster. Åpningen varer 14,3 s. Logoen holder seg så i en sløyfe på fire sekunder til spillet er klart, og avslutningen (1,9 s) fører over i menyen, uten «PRESS ANY KEY». Etter at spillet er klart, hopper en tast, et museklikk eller en knapp på kontrolleren over resten. Automatiske prøver kjører uten bånd.
+- **Gjenbruk:** bildepakken bygger på formatet til TV-programmet i spillet. Logoen, kortene, ansiktet og musikken lages av `Tools/bumper`.
+- **Navnet på skjermen:** «TOM'S HAPPY HAPPY FUNTIMES EMPORIUM» med engelsk apostrof, til Tom sier noe annet.
+
+## Tom 17. november: hendelser hver natt (hovedregel)
+
+Toms formulering, gjeldende fra 17. november. Kode: `loop-r15a`.
+
+**Hver natt skal spilleren få minst én merkbar hendelse å reagere på.** Det kan være et signal å undersøke, en endring å følge opp eller en trussel å håndtere.
+
+- **Planlagte oppdrag og sekvenser starter garantert** når de står på planen: «Signalet ved Alderete» første natt, de store sekvensene natt 2 og 3 og ukesaken. Regissørskript og de store sekvensene kan starte tidligere på natta når det er ønsket.
+- **Andre hendelser velges av den eksisterende hendelsesregissøren** ut fra situasjonen.
+- **Netter uten planlagt innhold:** regissøren sørger for at minst én hendelse når spilleren før natta er over. Har ingen hendelse nådd spilleren innen et fastsatt tidspunkt, velger regissøren en egnet reservehendelse. **Reserven kan være rolig, urovekkende eller farlig.**
+- **M1 er oppfylt når ingen netter er tomme.** En hendelse teller når den gir spilleren et merkbart signal eller en konkret endring de kan reagere på. Maskinprøven 14. november ga 3–7 hendelser per natt og ingen tomme netter; det er testresultatet. Minstekravet er én merkbar hendelse hver natt.
+
+I koden: det fastsatte tidspunktet er gulvet kl. 02:00 (`S47Happenings` `FloorOpen`/`StepFloor`, 02:00–05:30, fra natt 2, ikke på planlagte netter). Det tilbød til nå bare rolige og urovekkende hendelser. Fra `loop-r15a` kan reserven også være farlig: én gang per natt avgjør en trekning med ukas faretall (0 natt 1–4, 0,5 fra natt 5, se kurven) om farlige hendelser som passer der spilleren er, prøves først. De følger sine egne regler (første dag, ro etter fare, høyst ett farlig møte per natt); passer ingen, prøves de rolige og urovekkende som før.
+
+Utvidet samme dag (kode `loop-r16a`, `loop-r17b`, `loop-r18a`):
+
+- **Søvn hopper ikke over natta.** Har natta ikke hatt noe merkbart, brytes søvnen ved 02:00–02:20 (på stasjonen, i felt og på motellet) så reserven kan komme. Dette går foran «aldri to netter på rad». **Rolige netter får være i fred** (Tom 17. nov kl. 16:20): på en rolig natt brytes ikke søvnen; er spilleren våken, kommer fortsatt én liten ting (kode `loop-r20a`). Motellets egen natt (håndtak, bil på tomgang, telefon) teller som merkbar.
+- **Planlagt stor natt som ikke starter:** den holder reserven stengt bare til en time etter sin planlagte time (senest 04:30; 03:30 hvis timen er ukjent).
+- **Hendelser hvor som helst (ANYWHERE):** en landing ingen så, meldes samme natt – sjåførens egne ord på CB i bilen, eller gjennom Dale på walkien når han kan høres. En fastkjørt sjåfør kan også nå spilleren til fots gjennom Dale. Kartmerke, «kjent» og «merket» settes først når meldingen faktisk er hørt; peilingen er vag (minst ±15°, aldri nærmere enn 5°). På SARO gjelder fortsatt én utpeking per natt.
+- **Uro som forvarsel (UNEASE):** av og til (aldri natt 1, ~20 % i uke 1, ~40 % senere) kommer én uroting 10–25 spillminutter før en ekte hendelse den passer til (banking før øyne i vinduet, bilalarm før lys ved bilen, pust i telefonen før et anrop, fugler før en landing). Den teller mot nattas urogrenser. Reserven går alltid foran når natta ennå ikke har hatt noe merkbart.
+- **Nærkontakt, Toms svar 17. nov kl. 16 (kode `loop-r20a`):** «skal være sjelden før 22» – før kl. 22 kommer feltbesøk og stedsbesøk bare på et lite mindretall av nettene (15 %, ett tall i koden); fra kl. 22 gjelder reglene for mørket ute som før. Ellers gjelder regelen på 25–50 % per natt ute («bruk 25–50 % regel», Tom 17. nov kl. 16:20); det legges ikke noe tak på tiden mellom 22 og 02. Natt 2–4: Tom spurte hva som er best for spilløkka. Valgt: nærkontakt følger farekurven de første dagene, så ingen feltbesøk eller stedsbesøk natt 2–4, tidligst natt 5. Grunnen: de første nettene skal lære spilleren at det lønner seg å dra ut, natt 2 og 3 har de store planlagte sekvensene, og det er fortsatt skummelt ute (skikkelsen i horisonten, glimt langs veien, uro, reserven). Tom kan overstyre. Tvungne starter fra F10 og prøvene går forbi de to nye reglene. Glimt, hint, uro og den fjerne skikkelsen er ikke nærkontakt og er uendret.
+- **Kortere mottakeroverskrift (8a):** «tar senere» (Tom 17. nov kl. 16:20); uendret.
+- **Ordkontrollen:** «Ignorer forbudt ord fremover» – ordlista i hendelsene (navn, merker, britisk stavemåte) stopper ikke lenger et bygg; det den finner, noteres i loggen. Testbeskrivelser over flere linjer leses ikke lenger som spillertekst. Ordkontrollene på butikk-, radio- og besøkstekstene er uendret.
+- **Gratis lydeffekter:** «bruk mp3, ta de du synes er best, så mange som mulig, ikke nightjar» – CC0-opptak (Freesound) erstatter egne syntetiske effekter der målingene stemmer med tittelen; syntesen står igjen som reserve når fila mangler. Kilder og lisens i `Docs/Research/Assets/FREE_SFX_20261117.md` (kode `sfx-free-20261117`). Ingen har hørt på filene før Tom.
+
+## Tom 17. november kveld: rask vei om dagen og flyten
+
+Tom: «det har vært merkelig mye feil de siste dagene … Hva kan vi gjøre bedre så vi får tilbake den fine flyten vi hadde før?» og «vil ha rask vei om dagen, som gir omtrent halv leveringstid».
+
+- **Det loggene viste (d85–d96):** seks av tolv leveringer hadde minst ett mislykket forsøk, og to til sto bak en som feilet. Ingen av stoppene var en feil i spillet: ustabile eller foreldede prøver, ordkontrollen, verktøy (kompilatoren på 24 GB, håndlagde leveringsskript) og venting ingen fulgte med på. Selvtesten vokste fra 4159 til 6696 kontroller på en uke.
+- **Rask vei om dagen:** en levering om dagen går gjennom bygg og selvtest, og så pakking, prøve av kandidaten og installasjon. Mottakerprøven, bevisprøven, regresjonen og normalreisen kjøres én gang om kvelden på dagens siste bygg. Dette er regelen «iterer først» fra 30. oktober og 5. november brukt på flettegaten.
+- **Uendret:** hver agentendring leses av en uavhengig gjennomgang før den flettes (det er der de ekte feilene er funnet), og dagens grener samles i få leveringer.
+- **Verktøy:** ett fast leveringsskript, en vakt som sier fra når noe stopper, og én statuskommando (`Tools/mergegate/chain/`). En kandidatprøve som feiler etter bestått gate, prøves én gang til, og kontrollen føres opp for retting.
+- **Nærkontakt, bekreftet:** «mente 22, kl. ti på kvelden. Å ha kun skumle ting etter 02 er for begrenset og gjør spillet mindre morsomt.» Skumle ting skal altså også komme før kl. 02; bare nærkontakt før kl. 22 er sjelden.
+
+## Tom 17. november morgen: tallene fra nattskiftet
+
+Toms svar på morgenrapporten. Kode: `loop-r14b`.
+
+- **Økonomi runde 3:** «ta det du synes er best». Tallene under «Økonomi runde 3» gjelder som de står. Regningen over $80-taket varsles allerede to dager før og i ukeoppgjøret («WRITTEN OFF ABOVE THE $80 CARRY LIMIT»); ikke nytt varsel.
+- **Glimt:** «oftere glimt». Kurven får eget `glimpse`-tall (1,0 / 1,0 / 1,1 / 1,25 / 1,45, slutten av måneden 1,6) i stedet for nærværstallet, som i uke 1 holdt glimtene nede. `horizon_figure` kan komme hver natt (19:30–02:30), `beam_figure` fra natt 6, `road_glimpse` fra natt 2 og høyst én gang per natt. Modell: glimt per kveld ute i uke 1 fra ~0,14 til ~0,6, med fjerne syn ~0,9. Ingen av dem blir fulle møter; mellomrommet på 2–6 min og mørkeregelen gjelder som før.
+- **Fare:** «hev fare til 0,5». Kurven fra natt 5: 0,3 → 0,5; uke 2 0,4 → 0,6 og uke 3 0,6 → 0,7, så eskaleringen holder. Uke 4 0,85 og slutten av måneden 1,0 uendret.
+- **Ingen fast garantert fare.** Som avtalt før (1. nov regissøren, 15. nov planlagte stedsscenarier, M1 «noe hver natt»): hver natt skjer noe tilfeldig, valgt av regissøren etter sted og situasjon. Gulvet mot døde netter finnes (`S47Happenings` `FloorOpen`/`StepFloor`, 02:00–05:30); se «hendelser hver natt» over for reserven. Det som er garantert er de regisserte oppdragene (Alderete, store natt, ukesaken) som kan legges inn for å gi spilleren et bestemt oppdrag.
+- **Kortere mottakeroverskrift (8a):** vurderes; uendret til Tom bestemmer.
+- **Runde 9a** (tegnede dagsspor, ekstra lapp mellom Alderete og gruva, betalt vindmøllebilde): «ja». Levert i d90.
+- **Kjøring:** «litt fortere på grusvei og i naturen». Bilens toppfart på grus og løs mark er 17 % høyere (grus ~20 → ~23,5 m/s, mark ~12 → ~14 m/s); asfalt uendret. Lagt på bilens egen faktor (`S47Outfit` `StockLooseTop`), så underlagene og opptaksprøvene fra webversjonen står. Dekkene gir fortsatt mer.
+
+## Tom 17. november: etter Wards vurdering
+
+Tom svarte på kritikerens tre spørsmål om slutten av måneden i Freeform. Kode: `LOOP-R12A-20261117`.
+
+- **ROUTING 7-telex etter vurderingen:** «tydelig». Morgenen etter at vurderingsbrevet er lest kommer én telex fra MERIDIAN / ROUTING 7. Den sier rett ut at kontrakten ligger over Wards kontor, at den henter originalene av alt arrayet tar opp som ikke passer med en kjent kilde, og at nettene 1.–13. april ble hentet i sin helhet fra operatøren før. Ordlyden følger utfallet (blir: kontrakten fortsetter; stenging: originalene hentes etter skjema før stenging) og sjekkvalget i SARO-KNOWS. Hva som er der ute, sies fortsatt ikke.
+- **INVASION låses opp når vurderingsbrevet er lest** (alle utfall): «ja. (Men la være på Meny under utvikling)». Opplåsingen skrives til `S47Unlocks.json` og vises i en toast. Under utvikling står INVASION på tittelmenyen som før (`s47.invasion.Lock=0`). Andre store natt låser ikke lenger opp.
+- **Etter «Stays»:** «rulletekst, deretter continue mulighet». Rulleteksten (samme som Storys) kommer når brevet er lest, ved første rolige stund på SARO om dagen. Deretter kommer en Continue-side tilbake til samme spill; ingenting nullstilles. Stengingsutfallene får det samme, og varselet og stengingen gjelder som før.
+
+## Mørket åpner fylket, 17. november 2026
+
+Tom 17. november: «Spill må gradvis eskalere i fare og horror. Spiller må motiveres til å utforske miljøet utenfor saro, skumle ting kan skje så fort det mørkner ute ikke bastant 02 og utover natten.»
+
+Tidsnivåene fra 9. november (hint 18–24, glimt 24–02, fulle møter fra 02; uke 4 en time tidligere) gjelder nå bare på SARO (området og bygningene) og inne i andre bygninger. Ute i fylket, borte fra SARO og ikke under tak (til fots eller i bilen), åpner mørket nivåene:
+
+| Uke | Glimt ute | Fulle møter ute | På SARO og innendørs |
+|---|---|---|---|
+| 1 (natt 2–7) | fra mørkets frembrudd (19:00) | fra 00:00 | glimt 24, fullt 02 |
+| 2 (natt 8–14) | fra 19:00 | fra 23:00 | glimt 24, fullt 02 |
+| 3 (natt 15–21) | fra 19:00 | fra 22:00 | glimt 24, fullt 02 |
+| 4 (natt 22–) | fra 19:00 | fra mørkets frembrudd | glimt 23, fullt 01 |
+
+- Dette overstyrer 9. november-nivåene for spilleren ute borte fra SARO. SARO forblir det relativt trygge knutepunktet; faren og gevinsten ligger ute.
+- Første natt er forfattet og følger SARO-nivåene også ute; fylkets nivåer gjelder fra natt 2.
+- Motellets gårdsplass regnes som SARO (den ligger i SARO-området i spillverdenen). Et besøk som startet ute før SARO-tiden, følger ikke spilleren inn under tak: går spilleren inn før kl. 02 (01 i uke 4), er besøket over uten bortføring.
+- «Deres timer» ute starter like mye tidligere som det fulle nivået flytter seg ute, med nattens egne terninger; rolige netter er fortsatt rolige, og alt slutter fortsatt kl. 06.
+- Mørket er solnedgang 18:27 pluss skumringen, kl. 19:00 (samme grense som rytmens «night»-timer). Stjernehimmelen er ikke endret.
+- Hendelser som `director.json` holder til SARO alene (`areas: ["saro"]`, for eksempel tjenestegården, bilen på personalplassen og antennene) beholder SARO-tidene uansett hvor spilleren er. Forfattede tidlige starter (`early`) gjelder som før.
+- Trekkene i `director.json` (per_night, kurven og klokkeslettene for trekkene) er ikke endret. Kode: `DARK-OUT-20261117` i `S47NightTiers.h` (`AtPlace`, `AwayOutdoors`).
+
+## Økonomi runde 3 (17. nov, godkjent av Tom samme morgen)
+
+Foreløpige designvalg etter en uavhengig økonomikritikk (pulten ga ~$434/uke mot felttak $35, feltarbeid gikk i minus fra uke 2, startkassen gjorde første kjøp meningsløse, taket kunne fylles risikofritt). Tom ser over tallene. Mål: å dra ut skal være beste vei videre (penger, utstyr, mysterium), pulten et trygt gulv, penger knappe nok til at kjøp er valg i uke 1–2, og risiko skal betale. Kode: `ECON-R3-20261117`.
+
+- **Pultkort:** grunnsats $14 → $8 (eldre kort $6/$4/$2); bonusene som før. Godt kort $13, tre per natt ~$39. Opplæringskortet betaler fortsatt $20.
+- **Felttak:** $35 → $60/uke, for kildebevis (bilder, prøver, opptak, avstøpninger, nattbilder ved en hendelse). Overstyrer «taket på $35 står» fra 14. november (punkt 4).
+- **Småpenger:** souvenirkopier og radiotips betales utenfor taket, $3/dag samlet (lagres som `oddDay`/`oddPaid`, valgfritt).
+- **Nærarbeid:** +$10 utenfor taket for et bevis tatt mens kilden var aktiv (fra den ble møtt til `Until`, eller en time når `Until` mangler) eller med vesenet i bildet (figurbilde). Én gang per bevis; vises i lønnstoasten som «+$10 close work».
+- **Ukens nye slag:** «first of its kind» $15 beholdes; fra uke 2 gir første levering av hvert slag kilde i en uke +$10 utenfor taket (telles fra lagrede rader, ingen nye lagringsfelt).
+- **Startkasse:** $120 → $60. Blits $32 og linse $48 uendret.
+- **Strømregning:** feiltariff per antenne ute $1/$1,50/$2 → $2/$2,50/$3 (uke 1/2–3/4+). Østgreina (to reléer à $25, fire antenner) sparer $8–12/uke og betaler seg på 4–6 uker. Med alt ute $10–91. Første ukeregning med 12 antenner er $55; en ny pultspiller har ~$347 dag 7.
+- **Geiger:** $25 på OPS, $22 i postordrekatalogen (posten er alltid billigere enn disken og OPS, før porto).
+- **F10-turen** ga $5 gratis når kassa var under $5, og F10 kan åpnes i vanlig spill; gratispengene er fjernet.
+
+Modell (kritikerens `model.py` med uke-spesifikke engangsbeløp), netto uke 1 / uke 2: pult $401/$394 → $246/$239; ett felttur per natt $462/$345 → $387/$300; maks felt $486/$323 → $431/$318. Feltarbeid etter egne kostnader i uke 2: −$14/−$36 → +$82/+$100. Pulten er fortsatt største enkeltinntekt; neste steg kan være at feltturer koster pulttid.
+
+## Freeform er grunnspillet, 16. november 2026
+
+Tom 16. november: «Fjern Story-modus fra menyen. Vi fokuserer heretter kun på Freeform som grunnspill og lar Reyes' historie bare være noe man finner hint om gjennom Freeform, som det er i dag. INVASION skal etter hvert bli en bonus som kan låses opp.»
+
+- Story er fjernet fra tittelmenyen. «NEW GAME» starter Freeform. Story-koden beholdes (Freeform og prøvene bruker den) og utviklerflagg kan starte den; eksisterende Story-lagringer slettes ikke, men vises ikke i Continue eller LOAD CASE.
+- Reyes' historie finnes bare som hint i Freeform, som i dag. Story-punktene i [TODO](TODO.md) er merket lagt bort.
+- INVASION blir en bonus som låses opp senere (TODO: INVASION-UNLOCK).
+- Fiende-AI-en lages som felles modul for INVASION og Freeform (TODO: ALIEN-AI).
+- Dette overstyrer «Story fortsetter når Freeform er ferdig» (6. november) og Story-på-Freeform-retningen (11. november).
+
 ## Samlet game bible og UFO-feltundersøkelser, 6. november
 
 Tom bestiller alt spilldesign, gameplay og Story samlet i [GAME BIBLE](../Design/GAME_BIBLE.md) på GitHub. Hovedbibelen er samlet designfasit; gamle detaljplaner, originale kildepakker og produksjons-JSON bevares som sporbare vedlegg. Active beholder egne roller for status, oppgaver og vedtak.
@@ -245,3 +358,63 @@ Tom: «Heretter kalles den Sideband.» Navnet gjelder det iMUSE-aktige musikksys
 - **FLARES er den tredje delen:** en mørk bunn som bare finnes inne i en hendelse, og høyst ett musikalsk slag per hendelse, valgt etter tidstrinnene (hint, glimt, fullt). Den milde BROKEN gjelder. FLARES tar over bunnen og treffet fra den kjøpte møtelyden når filene finnes: én eier per jobb, aldri to bunner eller to treff for samme hendelse.
 - **Lisens:** Tom bekreftet 13. november at Function Loops-lisensen tillater kommersiell bruk. Råfilene fra pakken legges aldri i Git og følger aldri med spillet; bare bakte og bearbeidede former gjør det.
 - **Grenser:** fargingen skal aldri dekke tale eller signallyder, og det skal finnes en innstilling for å skru den av.
+
+## Tom 14. november: feltundersøkelser med kilder
+
+Tom la fram [forslaget om randomiserte feltundersøkelser](../Design/World/FreeformFieldResearch/FORBEDRINGSFORSLAG.md), tre kritikere vurderte det ([kritikken](../Design/World/FreeformFieldResearch/KRITIKK_20261114.md)), og Tom bestemte dette. Gjelder Freeform; Story beholder sine forfattede hendelser.
+
+1. **Nærkontakt og bortføring før kl. 02: ja, sjelden.** Nærkontakt blir vanligere utover natta. Går spilleren tett på et aktivt fenomen tidlig, kan det oppdage og forfølge, med bortføring som mulig utfall. Alltid lesbare tegn og en mulighet til å trekke seg unna. Dette endrer tidsnivåene fra 9. november for Freeform.
+2. **Høyst ett farlig nærmøte per natt** som startverdi, på tvers av feltet og SARO. Fjerne lys, spor etter en landing og de små grå som nysgjerrig undersøker SARO kommer i tillegg. Går et besøk over i jakt eller bortføring, bruker det samme grense.
+3. **Jobbkortene er grunnlønna.** Det sene nattkortet blir fleksibelt når det kolliderer med en aktiv feltundersøkelse: det kan tas senere uten lønnstrekk. Rutinen består, og et ferskt spor kan følges.
+4. **Feltgrensa på $35 i uka står** i første spillprøve. Mål hva film og drivstoff koster i en vanlig feltuke, og hev grensa hvis et par gode undersøkelser tømmer potten. Betaling én gang per kilde og bevistype; avstand gir ingen bonus.
+5. **Første time:** én vanlig signaljobb, så ekstra puls som første avvik å følge. I første spillprøve er årsaken den lokale senderen ute, så hele turen prøves (bånd og peiling, feltmåling, oppføring, betaling). I vanlig Freeform trekkes årsaken mellom utstyrsfeil, sender og ukjent fenomen. Landing eller bortføring den første timen er mulig, ikke garantert.
+6. **Når et bilde teller som bevis** (erstatter «fotokrav per møte»): et møte kan arkiveres med lyd og observasjon uten bilde; et brukbart bilde fyller ut utseendet i oppslagsverket. Et bilde tatt før en bortføring teller hvis originalen er sikret.
+7. **Bevis er mer enn bilder:** prøver fra bakken, blod, rester og lignende, med opphav (sted, tid, kilde).
+8. **Peilinger:** én peiling per kilde, med et samlet tak (erstatter «høyst én utpeking per natt» fra 9. november).
+9. **Rekkefølge:** kritikkens trinn 1–3 først (kilderegister, ekstra puls med tre årsaker, betaling per kilde og bevis med fenomenoppføring). Samme avvik prøves med alle tre årsakene.
+
+## Tom 14. november kveld: kaffe, søvn, røyk og gjenstander
+
+Etter tre kritikere på Toms notat om kaffe, røyking og søvn (oppsummert i [kritikken](../Design/World/FreeformFieldResearch/KRITIKK_20261114.md), seksjon «Kaffe, røyk, søvn og gjenstander»). Gjelder Freeform.
+
+1. **Ingen ufrivillige blunder i feltet.** Tretthet varsles med gjesp og tunge øyelokk; spilleren velger selv å sove. Ingenting tar styringen av mottakeren eller bilen.
+2. **Kaffe er gratis på SARO og kjøpes på Mesa Diner.** **Termos i bilen:** fylles gratis på SARO.
+3. **Nattkortet holdes bare av feltarbeid**, ikke av søvn.
+4. **Pause på trappa** (kaffe, røyk eller et stille minutt) gir et stressfall som merkes i pust og syn; uten at det merkes, kuttes det etter spillprøven. **Røykepausen** kommer sammen med koppen; gløden som kan røpe spilleren venter. Aldersgrense og butikkregler for røyking sjekkes før utgivelse.
+5. **Ingen hender:** bare gjenstandene vises i bildet når de er i bruk (walkie eller lykt til venstre, geiger, kopp, sigarett eller stein til høyre). Koppen kan tas opp og settes ned og står der den ble satt.
+6. **Inventaret** vises samlet i notatboka i fire grupper (på meg, feltkofferten, bilen, SARO), uten rutenett og uten ny lagring.
+7. Trinn 1–4 (plassering i bildet, synlige gjenstander, kopp og sigarett, inventarvisning) i nattskiftet 14.–15. november.
+
+## Tom 15. november: spillprøven av d74 og kvelden etter
+
+Toms valg under og etter spillprøven av d74. Funnene står i spillprøvenotatene, og rettelsene er flettet (STATUS, d75).
+
+- **Farlige møter:** fra dag 22 er to farlige møter per natt tillatt.
+- **Repoet:** satt privat igjen 15. november. Endres bare av Tom.
+- **CB-lyd:** «ja, vi prøver». Ekte mumling fra et offentlig CB-opptak i stedet for hvit sus; hver replikk er en egen sending med squelch og hale. Tom etter prøven: «CB virker greit nå.»
+- **Alt som sender spilleren ut** skal gi tydelig melding, en linje i NOW-lista og et kartmerke.
+- **Loggeren:** KISS-regelen. Fire steg, og grå knapper sier alltid hvorfor og hva man kan gjøre nå.
+- **Stjernehimmelen:** følger solhøyden om morgenen (ingen stjerner på blå himmel) og er full kl. 20 om kvelden.
+- **Bodycam-looken:** lysblød fra sterke lys (glød og objektivgjenskinn), etter et bilde Tom viste fra et annet spill. Bare stilen, ikke utseendet ellers.
+- **Planlagte stedsscenarier:** i tillegg til de tilfeldige hendelsene skal planlagte oppdrag kunne legges inn, spesielt første natt. Først «Signalet ved Alderete», når Alderete Farm V2 er ferdig og rutene er gått (TODO MISSION-ALDERETE-20261115).
+- **Tripo-modellene 15. november** (Alderete, Mesa Diner, single-wide, tre kyr) er grunnmodeller: plantegningene gir mål, interiør, dører og trapper. Kyrne og trailerhusene er i spillet; dineren og gården ligger bak flaggene `-S47DinerV2` og `-S47FarmV2` til de er gått og innredet. Kildene holdes utenfor Git.
+- **Jobbregel, effektivitet:** «vi må prøve å være effektive som mulig». Flett 4–5 grener per kjøring, stopp ved første feil, samle rettelser, la agenter jobbe mens motoren er opptatt.
+
+## Tom 15. november kveld: musikken
+
+- **Grunnlaget er de kjøpte loopene** (Function Loops: Neon Highway, Retrowave, Darkwave, ABYSS, Ambience), arrangert til egne stykker i `Tools/music/build_music.py`. Ikke prosedyral musikk fra bunnen. Aldri en kjøpt loop alene; råfilene holdes utenfor Git.
+- **«Sør mot Caliche»** (Codex) er favoritten: retro-synthwave og litt rar. Ett Neon Highway-sett, rundt 80 BPM, en akkordrunde med én lånt akkord, filtre som åpner seg sakte, kick bare som dyp puls.
+- **Stranger Things-retningen** er godkjent som sjanger (stilen, aldri melodien).
+- **Hvor stykkene brukes:** «Sør mot Caliche», «Vest mot mesaen» og «Nord mot Socorro» ved kjøring; «Sør for bylysene», «Etter siste avkjøring» og «Langt ute på sletta» (med ekte NASA-astronautopptak, bare nattambient) om natta; «Siste mil før gården» og «Feil lys over jordet» ved uro; «Hjem før gatelysene» ved utforsking av Caliche; «Under kraftlinjene» når som helst (natt, kjøring, by, daggry).
+- **Sniking:** egen horror-ambient når spilleren huker seg der noe kan være: «Stille bak låven» (holder pusten) og «Noe ved vindmølla» (når noe høres komme). Tom: «De to var helt bra.»
+- **Ingen hvit støy:** Tom hørte «høy brusing». Kilden var Cosmic Ambient (nesten hvit støy over 4 kHz). Laget er nå filtrert over 1,6 kHz, i spillet og i lyttekopiene. Nye stykker måles: 4–12 kHz minst like lavt som Cold Dish.
+
+## Skrekkrunde 4 (claude/loop-r4c), 16. november: regler som bøyes for spenningens skyld
+
+Toms føring: «spenning og skummelt slår faste regler». En uavhengig skrekk-kritiker fant at uka ble flat etter natt 4. Disse reglene bøyes, med vilje:
+
+- **«De rømmer når de blir sett.»** Fra natt 5 rømmer skikkelsen ikke lenger når spilleren ser lenge på den (over 2 s). Den fryser i minst 4 s og sniker seg nærmere bare mens spilleren ser bort, til 5 m (før 9 m). Den rømmer fortsatt når spilleren går helt inn på den (3,5 m), og den rører aldri spilleren. Natt 1–4 som før.
+- **«Uke 1 har ingen fare.»** Fra natt 5 har kurven litt fare (0,2) og mer nærvær (0,5): natteplassen, hund → dyr-kjeden og varselskiltene kan komme natt 5–7. Natt 1–4 er uendret, også månen. HABITS i saksmappa venter fortsatt på uke 2.
+- **«Dale svarer alltid på walkien når han er våken.»** På den store natta svarer han ikke fra 45 min før.
+- **Lyset under toalettdøra kommer fra gangen.** Fra natt 4 synes stripa med føttene i mens noe står ved døra, også når gangen er mørk.
+- **Musikken spiller etter 4–15 s pause.** Under 20 spillminutter før natteplassen eller den store natta blir pausen 60–120 s, og den brytes idet noe vises.

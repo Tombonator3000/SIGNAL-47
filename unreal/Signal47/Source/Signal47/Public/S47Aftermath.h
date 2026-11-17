@@ -23,6 +23,15 @@ public:
  // Kind as FS47Taken has it: 0 Roswell, 1 crab, 2 tall. SafeClock is the last time they are sure of.
  void AfterTaken(int32 Kind,double SafeClock);
  void AfterFarmVisit(double Clock);
+ // LOOP-R4C (the horror critic, 16 November): the take comes back. The next night, at the clock it took them (SafeClock), something
+ // is sure to happen where they are (FS47Happenings::EchoUnease), and a thought goes in the notebook. EchoWindow: how long past its
+ // minute it may still come; past that, only the thought.
+ static double EchoClock(double SafeClock){return SafeClock>0&&FMath::IsFinite(SafeClock)?SafeClock+86400.:-1.;}
+ static FString EchoLine(double SafeClock);
+ static constexpr double EchoWindow=20*60.;
+ double EchoDue() const{return EchoAt;}
+ // The night the player was last taken (FS47FreeformSession::NightOf of SafeClock), 0 never.
+ int32 TakenOn() const;
 
  bool PcStuck() const{return PcAt>=0;}
  double PcShown() const{return PcAt;}
@@ -52,7 +61,9 @@ private:
  FS47CowLift Lift;
  int32 Cows=0;
  FString Line;
+ double EchoAt=-1,EchoSafe=0,LastTaken=0,EchoTry=0; // LOOP-R4C
  float TestNote=-1,TestCow=-1;
+ void StepEcho(double Clock);
  float Roll(float Test) const;
  void StepCow(double Clock);
  void StepLift(double Dt,double Clock);

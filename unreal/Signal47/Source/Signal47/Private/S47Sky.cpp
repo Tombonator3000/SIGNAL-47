@@ -52,6 +52,10 @@ namespace
 }
 
 FS47Sky::FDevMoon FS47Sky::DevMoon;
+FS47Sky::FStrikeSky FS47Sky::Strike;
+double FS47Sky::InvasionLift = 1, FS47Sky::InvasionFlash = 0;
+double FS47Sky::FreeformLift = 1; // INVASION-HUD-20261116: Freeform's night minimum (S47Sky.h)
+FVector FS47Sky::InvasionFlashDir = FVector(0, 1, 0);
 
 FVector S47SkyDir(double Az, double El)
 {
@@ -620,9 +624,18 @@ bool FS47Sky::PassageSelfTest(TArray<FString>& Lines)
 	return bOk;
 }
 
+double FS47Sky::StarDimAtSunElev(double ElDeg)
+{
+	// -18 degrees and below: the night as it was. Squared fall-off so the faint stars are mostly gone near -12 and
+	// the brightest are gone by -3; from there up (and by day) nothing.
+	const double X = Smooth01((ElDeg + 18.0) / 15.0);
+	return 1.0 - FMath::Square(1.0 - X);
+}
+
 void FS47Sky::SetClock(double Clock, TOptional<double> SunElevDeg)
 {
 	const double S = FMath::Fmod(FMath::Fmod(Clock, 86400.0) + 86400.0, 86400.0);
+	ClockOfDay = S;
 	PureSkyWeight = PureSkyWeightAt(Clock);
 	const double K = S > 12 * 3600 ? 0 : Clamp01((S - (4 * 3600 + 40 * 60)) / (50 * 60));
 	const double D = FMath::Pow(K, 1.6) * DawnLift;
@@ -651,6 +664,9 @@ void FS47Sky::SetClock(double Clock, TOptional<double> SunElevDeg)
 	const double El = (SunElevDeg.IsSet() ? *SunElevDeg : 0.33 + (S - (5 * 3600 + 30 * 60)) / 60 * 0.18) * UE_DOUBLE_PI / 180, Az = 79 * UE_DOUBLE_PI / 180;
 	SunDir = FVector(FMath::Sin(Az) * FMath::Cos(El), FMath::Sin(El), -FMath::Cos(Az) * FMath::Cos(El));
 	Sun = S > 12 * 3600 ? 0 : SunElevDeg.IsSet() ? 1 : Clamp01((S - (5 * 3600 + 26 * 60)) / 240) * DawnLift;
+	// the sun's height for the stars: a set chapter height, else the morning's line, and after noon the evening's (sunset 18:27)
+	SunElevNow = SunElevDeg.IsSet() ? *SunElevDeg : S > 12 * 3600 ? FMath::Min(60.0, -0.33 + ((18 * 3600 + 27 * 60) - S) / 60 * 0.18) : El * 180 / UE_DOUBLE_PI;
+	if (!SunElevDeg.IsSet() && Midday > 0) SunElevNow = FMath::Max(SunElevNow, 5.0 * Midday);
 	if (Evening > 0)
 	{
 		const double Sunset = 18 * 3600 + 27 * 60;
@@ -1162,7 +1178,16 @@ void FS47Sky::DrawCell(AS47Web* W, const FVector& Eye, double Rain, double Day)
 	const S47Weather::FLive& Wx = S47Weather::Live();
 	FVector2D Off; double Show = 0;
 	CellPlace(Wx.DirX, Wx.DirZ, Wx.ShowerH, Off, Show);
-	const double K = Wx.bOn ? Clamp01(Rain) * Smooth01((Day - .1) / .5) * Show : 0.0;
+	double K = Wx.bOn ? Clamp01(Rain) * Smooth01((Day - .1) / .5) * Show : 0.0;
+	// STRIKE-FIELD-20261116: the storm over Tafoya Flat stands where the field is, its own cell, seen from a kilometre off and more
+	// (nearer, the cover over the player is the storm: FStrikeSky::Cover); darker and bluer than a shower's
+	bool bStrikeCell = false;
+	if (Strike.CellK > .02)
+	{
+		const FVector2D To(Strike.CentreThree.X - Eye.X, Strike.CentreThree.Z - Eye.Z);
+		const double SK = Clamp01(Strike.CellK) * Smooth01((To.Size() - 1000) / 1500) * Smooth01((Day - .05) / .4);
+		if (SK > K) { K = SK; Off = To; bStrikeCell = true; }
+	}
 	if (K < .02)
 	{
 		for (const TWeakObjectPtr<UStaticMeshComponent>& C : CellComp) if (C.IsValid() && C->IsVisible()) C->SetVisibility(false);
@@ -1220,7 +1245,7 @@ void FS47Sky::DrawCell(AS47Web* W, const FVector& Eye, double Rain, double Day)
 		UMaterialInstanceDynamic* D = CellMid[I].Get();
 		if (!C || !D) continue;
 		const FLayer& L = Layers[I];
-		D->SetVectorParameterValue(TEXT("Color"), FLinearColor(.26f, .27f, .30f) * Lit * float(L.Tone));
+		D->SetVectorParameterValue(TEXT("Color"), (bStrikeCell ? FLinearColor(.15f, .17f, .23f) : FLinearColor(.26f, .27f, .30f)) * Lit * float(L.Tone));
 		D->SetScalarParameterValue(TEXT("Opacity"), float(FMath::Min(1.0, 1.1 * K) * L.Solid));
 		const FVector2D At2 = Off + Fwd * L.Ahead + Right * (L.Aside * Width);
 		const double CardW = Width * L.Size, CardH = CellHeight * (.6 + .4 * L.Size);

@@ -443,6 +443,8 @@ Fargene er startverdier i sRGB og skal vurderes under spillets lys. De er ikke f
 | Varmt arbeidslys | `#E1AF69` | Lamper, vinduer og menneskelige møteplasser. |
 | Kaldt søkelys | `#DCE5DF` | Fremmed avsøkning og kontakt. |
 
+[Fargedesign for SIGNAL / 47](World/ColorDesign/FARGEDESIGN.md) viser den utvidede paletten som fargeprøver og beskriver lyssetting per sted, fremmed lys som spor og første testpass i Unreal.
+
 ### Lys som viser rom og fare
 
 Sen ettermiddag etablerer innkjøring, inngang og landemerker med varmt skrålys. Skumringen gir kjølig himmel mot varme vinduer. Nattens begrensede arbeidslys skal gjøre åpninger, terrengkanter og reelle skjul lesbare. Mørke er ikke en regel om automatisk usynlighet.

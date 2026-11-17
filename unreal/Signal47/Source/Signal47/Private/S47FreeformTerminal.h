@@ -13,8 +13,11 @@ namespace S47FreeformTerminal
  FW Text(TAttribute<FString> Value,TAttribute<int32> Tone);
  FW Paper(const FString& Value);
  FW Small(const FString& Value);
- FW Button(const FString& Label,TFunction<void()> Action,bool Primary=false,TAttribute<bool> Enabled=true);
- FW ButtonLive(TAttribute<FString> Label,TFunction<void()> Action,bool Primary=false,TAttribute<bool> Enabled=true);
+ // WHY-GREY-20261115 (Tom, d74 playtest: grey keys with no reason): Why, when given, is a small dimmed line under the key while it is
+ // grey, saying why and what can be done now; the pad's focus can land on it (S47Kit::Why). T::Why wraps a key built otherwise.
+ FW Button(const FString& Label,TFunction<void()> Action,bool Primary=false,TAttribute<bool> Enabled=true,TAttribute<FString> Why=TAttribute<FString>());
+ FW ButtonLive(TAttribute<FString> Label,TFunction<void()> Action,bool Primary=false,TAttribute<bool> Enabled=true,TAttribute<FString> Why=TAttribute<FString>());
+ FW Why(FW Key,TAttribute<bool> Enabled,TAttribute<FString> Reason);
  FW Pair(FW Left,FW Right);
  FW Knob(const FString& Label,TAttribute<FString> Shown,float Min,float Max,float Step,TAttribute<float> Value,TFunction<void(float)> OnChange);
  FW Frame(const FString& Title,FW Body,TSharedPtr<SWidget> Footer=nullptr);
@@ -35,10 +38,25 @@ namespace S47FreeformTerminal
  // CASES-OPS-20261109: the left-hand header ("SARO OPS V4.2  TERM 1  OPR NIGHT", as Story's operations system heads its screen).
  // Empty: the old "SARO / LOCAL WORKSTATION". The owner clears it with the clock.
  void SetStation(const FString& Station);
+ // D81-HEADERS-20261116: a painted header (SS47RxHeader, the receiver's) for the next Frame in place of its one-line station row; the
+ // page's title then stands in an amber box under it, as on the receiver. Null: the one-line row. The owner clears it with the clock.
+ void SetHeader(TSharedPtr<SWidget> Header);
+ // TOM-TRACK-20261117 (Tom, d98: «TRACKING / ARRAY CONTROL»-linja skal bort): the next Frame shows no amber title box under its painted
+ // header for a page of this title (the title still names the page for its sound, scroll and idle glass).
+ void HideTitleTab(const FString& Title);
  // FIX-20261110: the operator's feedback and the tube's own life (the look itself is unchanged).
  // Sound: one sink for every control on the station. Kind 0 key, 1 the amber/primary action,
  // 2 a menu line or tab, 3 a knob step, 4 the cursor arriving on a control.
+ // FEEL-TIERS-20261117: 5 a key pressed while it is off (its reason shows in the status line), 6 a primary action refused, 7 a
+ // primary action taken (the chip, after the action has answered: kind 1 is then only the key's own click).
  void SetSound(TFunction<void(int32 Kind)> Sink);
+ // A primary key's action says whether it went (false: the low no instead of the chip). Unsaid counts as went.
+ void Answer(bool bOk);
+ // LOOP-R7A-20261117: the action played its own phase or milestone sound (FS47FreeformSession::TierSound): its chip (7) is left out.
+ void Sounded();
+ bool RefusalShown();     // a key pressed while off, in the last 4 s
+ FString RefusalLine();   // "NOT NOW: <ITS REASON>", or "NOT AVAILABLE NOW" without one
+ bool RefusalSelfTest(TArray<FString>& Lines);
  // 0..1, what is on the air around the station: lines drop out and the picture tears with it.
  void SetInterference(TFunction<float()> Level);
  float Interference();
@@ -58,6 +76,8 @@ namespace S47FreeformTerminal
  // owner gives both while its terminal is open and clears them when it closes.
  void SetProbeSound(TFunction<void(float Near)> Sink);
  void SetNearness(TFunction<double(FVector2D AzEl)> Near);
+ // TOM-TRACK-20261117: one search tick at this nearness (the AZ/EL keys' step heard, as a drag is); nothing without a sink
+ void Probe(float Near);
  bool SelfTest(TArray<FString>& Report);
 
  // --- Workstation layout (UI-03) ---
@@ -105,17 +125,41 @@ namespace S47FreeformTerminal
  FW Heading(const FString& Value,int32 Size=30);    // amber section title
  FW Banner(TAttribute<FString> Value,TAttribute<bool> Urgent=true); // amber framed status line, pulses when urgent
  // Kind: 0 outline green, 1 primary amber outline, 2 filled green
- FW Big(TAttribute<FString> Label,TFunction<void()> Action,int32 Kind=0,TAttribute<bool> Enabled=true);
+ FW Big(TAttribute<FString> Label,TFunction<void()> Action,int32 Kind=0,TAttribute<bool> Enabled=true,TAttribute<FString> Why=TAttribute<FString>());
  struct FRow { TArray<FString> Cells; bool bSelected=false; TFunction<void()> Action; FString Badge; };
  // D48-20261110: Size is the rows' type size (the head stays 22); an empty Head draws no head row. A cell may hold a line break.
  FW Table(const TArray<FString>& Head,const TArray<float>& Widths,const TArray<FRow>& Rows,int32 Size=23);
+ // OPS-RECORDS-20261115 (Tom 15 November, d74 on the TV with a gamepad: «OPS findings må redesignes så den utnytter plassen bedre»):
+ // the records list that fills the glass down to its foot, with the whole record beside it (or under it when the type is too large
+ // for two columns). A column whose cells are all empty is left out; a cell too long for its column ends at a word, with "...".
+ // The list itself has the keys (the owner gives it to OpenTerminal as KeysTo): UP / DOWN (D-pad, left stick) move the marker,
+ // PAGE UP / DOWN and HOME / END jump, LB / RB (TAB, SHIFT+TAB) step the tabs, A / ENTER opens the row (OnOpen) or reads its record
+ // (RIGHT too: UP / DOWN and the right stick then scroll it; A, LEFT or another row back), LEFT goes on to the OPS menu. B leaves the
+ // screen, as everywhere on the glass (SS47ScreenView). Moving the marker builds nothing again; OnPick only tells the owner.
+ struct FRecordRow { FString Key; TArray<FString> Cells; int32 Group=0; bool bNew=false; FString Head,Body; TArray<FString> Facts; };
+ struct FRecordList
+ {
+  TArray<FString> Head;
+  TArray<float> Widths;   // per column: > 0 a share of the room left (the record's title), < 0 the cell's own width, at most -Width characters
+  TArray<FRecordRow> Rows;
+  int32 Selected=0,Size=23;
+  FString Empty,OpenLabel; // Empty: said when there are no rows; OpenLabel: what A does when OnOpen is given ("NEXT PAGE")
+  TFunction<void(int32)> OnPick,OnOpen,OnTab; // OnTab: -1 or +1
+  TFunction<FW(int32)> Detail; // the record's panel for a row; none: its Head, Facts and Body
+ };
+ FW RecordList(const FRecordList& In);
+ // The words of Text that fit Width ("..." after the last whole word that fits); Text itself when it fits. One word longer than
+ // the width is cut inside itself, the only time a word is (a place name of one long word in a narrow column).
+ FString FitWords(const FString& Text,float Width,TFunctionRef<float(const FString&)> Measure);
  FW Value(const FString& Label,TAttribute<FString> Shown,bool bAmber=false); // label left, value right
  FW Readout(const FString& Label,TAttribute<FString> Shown,TAttribute<float> Fill=-1.f); // big number, optional bar
  FW Meter(const FString& Label,TAttribute<FString> Shown,TAttribute<float> Fill); // one line (name left, value right) over a thin progress bar
  FW Display(const FString& Label,TAttribute<FString> Value,TAttribute<FString> State); // name and state on one line, the value large beneath
  FW Control(const FString& Label,TAttribute<FString> Shown,float Min,float Max,float Step,TAttribute<float> Value,TFunction<void(float)> OnChange);
  FW Spectrum(TFunction<FS47Rx()> Receiver,TFunction<FS47Profile()> Card,TFunction<double()> Quality);
- FW SkyPlot(TFunction<FVector2D()> Target,TFunction<FVector2D()> Current,const FString& Source,TFunction<void(FVector2D)> OnAim=nullptr,TFunction<bool()> OnTarget=nullptr);
+ // R8A-20261117: SourceAt, when given, is the selected source's AZ / EL, drawn as a labelled ring with a dashed line from the marker
+ // (TOM-TRACK-20261117: an X below 0 draws no ring and no legend line: the source is not found yet)
+ FW SkyPlot(TFunction<FVector2D()> Target,TFunction<FVector2D()> Current,const FString& Source,TFunction<void(FVector2D)> OnAim=nullptr,TFunction<bool()> OnTarget=nullptr,TFunction<FVector2D()> SourceAt=nullptr);
  FW FivePoint(TFunction<int32()> Done,TFunction<bool()> Running,TFunction<bool()> Required);
  // D48-20261110 (D46-14): the TUNE page's fine-tuning window (the spectrum zoomed on the target, the tuned marker moving as the dial turns,
  // the peak growing with the carrier lock) and the DATA page's spectrogram (Sample: time 0..1, frequency 0..1 to brightness 0..1; Has false: nothing yet).

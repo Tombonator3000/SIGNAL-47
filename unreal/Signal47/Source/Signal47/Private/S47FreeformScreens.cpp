@@ -4,6 +4,8 @@
 #include "S47FreeformDirector.h"
 #include "S47Aftermath.h"
 #include "S47FreeformTerminal.h"
+#include "S47RxLook.h"
+#include "SS47RxLook.h"
 #include "S47Flow.h"
 #include "S47FreeformWorld.h"
 #include "S47Docs.h"
@@ -35,12 +37,15 @@ namespace
  {
   if(!IsValid(A))return;
   if(Kind==4){A->Beep(1900.f,.012f,.025f,0,TEXT("square"));return;}                   // the cursor arrives on a control (critics, 10 Nov: 3.1 kHz for 4 ms was not heard at all)
+  // FEEL-TIERS-20261117: the station's no (as the drive check's, a key off or an action refused), and the action's chip once it went
+  if(Kind==5||Kind==6){A->Beep(220.f,.12f,.03f);return;}
+  if(Kind==7){A->Beep(1320.f,.030f,.040f,0,TEXT("square"));A->Beep(1760.f,.045f,.040f,.045f,TEXT("square"));return;}
   // FIX10-7 (14 Nov): the key's own click is the bundle's (S47UiSound) when it is staged; the chip's answer after it is kept. A
   // knob's detent is mechanical then, not a beep. Without the files, as before.
   namespace U=S47UiSound;
   if(Kind==3){if(!U::Play(A,U::EKind::Detent))A->Beep(2300.f,.007f,.028f,0,TEXT("square"));return;} // a knob's detent
   if(!U::Play(A,Kind==1?U::EKind::Action:Kind==2?U::EKind::Tab:U::EKind::Key))A->Play(TEXT("click"),Kind==1?.42f:.30f,FVector::ZeroVector,Kind==2?1.25f:1.5f);
-  if(Kind==1){A->Beep(1320.f,.030f,.040f,.01f,TEXT("square"));A->Beep(1760.f,.045f,.040f,.055f,TEXT("square"));} // the action taken
+  if(Kind==1){} // the action's chip comes as kind 7, once it has answered (S47FreeformTerminal::Act)
   else if(Kind==2)A->Beep(990.f,.020f,.030f,.01f,TEXT("square"));                      // a menu line or tab
   else A->Beep(1480.f,.016f,.030f,.01f,TEXT("square"));                                // any other key
  }
@@ -89,8 +94,12 @@ void FS47FreeformSession::OpenTerminal(int32 Screen,const FString& Title,TShared
 {
  if(!TerminalBegin(Screen,Title))return;
  S47FreeformTerminal::SetClock([this]{return TerminalClock();});S47FreeformTerminal::SetStation(TerminalStation(Screen));S47FreeformTerminal::SetHumScreen(Screen);
+ // D81-HEADERS-20261116 (Tom, d81: «har fremdeles ikke de forskjellige headere på PC av samme type og designspråk som SARO RECEIVER»):
+ // every Freeform terminal has the receiver's painted header (the dish, its own name large, the address, V4.2 / TERM n / OPR, the date
+ // and the array's pointing), and the page's title in the amber box under it
+ if(Screen>=0&&Screen<4)S47FreeformTerminal::SetHeader(SNew(SS47RxHeader).Feed(MakeShared<FS47RxFeed>([this,Screen]{return HeaderLive(Screen);})));
  auto Content=S47FreeformTerminal::Frame(Title,Body);
- S47FreeformTerminal::SetClock(nullptr);S47FreeformTerminal::SetStation(FString());S47FreeformTerminal::SetHumScreen(-1); // the frame keeps its own copy; Story screens show no stale Freeform clock
+ S47FreeformTerminal::SetClock(nullptr);S47FreeformTerminal::SetStation(FString());S47FreeformTerminal::SetHumScreen(-1);S47FreeformTerminal::SetHeader(nullptr); // the frame keeps its own copy; Story screens show no stale Freeform clock
  TerminalShow(Screen,Content,Live,KeysTo,false);
 }
 // RX-LOOK-20261113: OpenTerminal's two halves. Begin: the station's sinks, the relay's thump and the page's chatter; false when there
@@ -157,12 +166,25 @@ FString FS47FreeformSession::QueueLine(int32 Remaining,int32 Today,int32 Earlier
  if(Remaining==0)return Rejected>0?TEXT("QUEUE / NO WORK LEFT / OLD ORIGINALS KEPT, UNPAID / NEW JOBS 08:00"):TEXT("QUEUE / ALL OBSERVING WORK COMPLETE / NEW JOBS 08:00");
  return FString::Printf(TEXT("MORE WORK / %d OPEN TODAY / %d FROM EARLIER / NEW JOBS 08:00"),Today,Earlier);
 }
+FString FS47FreeformSession::TerminalName(int32 Screen)
+{
+ // Tom 16 Nov: the header names the terminal: SARO OPS, SARO ARRAY, SARO RECEIVER, SARO TRACKING (the printouts stay SARO OPS)
+ return Screen==0?TEXT("SARO ARRAY"):Screen==1?TEXT("SARO RECEIVER"):Screen==2?TEXT("SARO TRACKING"):TEXT("SARO OPS");
+}
 FString FS47FreeformSession::TerminalStation(int32 Screen)
 {
  // One operations system on every SARO terminal: OPS is terminal 1, then the array's, the receiver's and the tracking PC. The night
  // operator is new and has no name on the system yet; Reyes was the operator before (FS47Predecessor), never this one.
  const int32 Term=Screen==3?1:Screen==0?2:Screen==1?3:Screen==2?4:1;
- return FString::Printf(TEXT("SARO OPS V4.2  TERM %d  OPR NIGHT"),Term);
+ return FString::Printf(TEXT("%s V4.2  TERM %d  OPR NIGHT"),*TerminalName(Screen),Term);
+}
+FS47RxLive FS47FreeformSession::HeaderLive(int32 Screen) const
+{
+ // The receiver's own reading (clock, the array's pointing), with this terminal's name and its "V4.2  TERM n  OPR NIGHT"
+ FS47RxLive Look=RxLive();
+ Look.Name=TerminalName(Screen);
+ Look.Term=TerminalStation(Screen);Look.Term.RemoveFromStart(Look.Name+TEXT(" "));
+ return Look;
 }
 TArray<FString> FS47FreeformSession::TerminalLines(int32 Screen)const
 {
@@ -182,13 +204,15 @@ TArray<FString> FS47FreeformSession::TerminalLines(int32 Screen)const
   // D45-20261110: the array's state where the printer tray's static line was, so the line count stays the same
   // GAMEPLAY-LOOP-01 (Tom, 12 November): an unusual take says ANOMALY DETECTED on the receiver's glass, from the tuned card until the
   // reel deck has heard it, in the array line's place (the same count of lines).
-  const bool bOdd=J&&((J->Stage==EJobStage::Pointed&&ReceiverReady()&&AnomalyAhead())||(PlainAnomaly(*J)&&J->Stage>=EJobStage::Integrating&&J->Stage<=EJobStage::Recorded&&!J->bAudioReviewed));
-  const FString Array=bOdd?FString(TEXT("ANOMALY DETECTED")):!J?FString(TEXT("ARRAY / NO JOB")):PointReady()?FString(Settle>=1?TEXT("ARRAY / LOCKED"):TEXT("ARRAY / SETTLING")):J->Stage==EJobStage::New?FString(TEXT("ARRAY / NOT POINTED")):FString(TEXT("ARRAY / SLEWING"));
-  L={TEXT("RX BANK 3 / RECEIVER"),J?J->Id:TEXT("NO JOB SELECTED"),FString::Printf(TEXT("F %.3f MHz"),M->Story->Rx.Frequency),FString::Printf(TEXT("GAIN %.0f / BW %.0f"),M->Story->Rx.Gain,M->Story->Rx.Bandwidth),FString::Printf(TEXT("CARD %.3f / AZ %.1f"),P.F,(P.Az[0]+P.Az[1])*.5),J?FString::Printf(TEXT("REC %.1f / %.1f s / %d%%"),J->Elapsed,SourceSeconds(),SourceSeconds()>0?FMath::Clamp(int32(100*J->Elapsed/SourceSeconds()),0,100):0):FString(),Array};
+  // Tom 15 Nov: not at once: ANALYSING (with dots) first, then ANOMALY DETECTED blinking, then steady (AnomalyShow)
+  const EAnomalyShow Odd=AnomalyShow();
+  const FString Array=Odd==EAnomalyShow::Analysing?FString(TEXT("ANALYSING"))+FString::ChrN(int32(AnomalyAge*2.)%4,TEXT('.')):Odd==EAnomalyShow::BlinkOff?FString(TEXT(" ")):Odd!=EAnomalyShow::None?FString(TEXT("ANOMALY DETECTED")):!J?FString(TEXT("ARRAY / NO JOB")):PointReady()?FString(Settle>=1?TEXT("ARRAY / LOCKED"):TEXT("ARRAY / SETTLING")):J->Stage==EJobStage::New?FString(TEXT("ARRAY / NOT POINTED")):FString(TEXT("ARRAY / SLEWING"));
+  L={TEXT("RX BANK 3 / RECEIVER"),J?J->Id:TEXT("NO JOB SELECTED"),FString::Printf(TEXT("F %.3f MHz"),M->Story->Rx.Frequency),FString::Printf(TEXT("GAIN %.0f / BW %.0f"),M->Story->Rx.Gain,M->Story->Rx.Bandwidth),(SourceFound()?FString::Printf(TEXT("CARD %.3f / AZ %.1f"),P.F,(P.Az[0]+P.Az[1])*.5):FString::Printf(TEXT("CARD %.3f / AZ ---"),P.F)),J?FString::Printf(TEXT("REC %.1f / %.1f s / %d%%"),J->Elapsed,SourceSeconds(),SourceSeconds()>0?FMath::Clamp(int32(100*J->Elapsed/SourceSeconds()),0,100):0):FString(),Array};
  }
  else if(Screen==2)
  {
-  L={TEXT("TRACKING / POINTING"),J?J->Id:TEXT("NO JOB SELECTED"),FString::Printf(TEXT("TARGET AZ %.1f EL %.1f"),TargetAz(),TargetEl()),FString::Printf(TEXT("ACTUAL AZ %.1f EL %.1f"),M->Web->DishAz(0),M->Web->DishEl(0)),PointReady()?TEXT("ARRAY / ON TARGET"):TEXT("WAIT / TURNING OR FAULT"),TEXT("POINT AT THE SOURCE TO START"),PageLine.IsEmpty()?FString(TEXT("LET THE ARRAY SETTLE FIRST")):PageLine};
+  // TOM-TRACK-20261117: the idle glass gives the source's figures only once found (OpenTracking's rule)
+  L={TEXT("TRACKING / POINTING"),J?J->Id:TEXT("NO JOB SELECTED"),SourceFound()?FString::Printf(TEXT("TARGET AZ %.1f EL %.1f"),TargetAz(),TargetEl()):FString(TEXT("TARGET AZ --- EL ---")),FString::Printf(TEXT("ACTUAL AZ %.1f EL %.1f"),M->Web->DishAz(0),M->Web->DishEl(0)),PointReady()?TEXT("ARRAY / ON TARGET"):TEXT("WAIT / TURNING OR FAULT"),TEXT("POINT AT THE SOURCE TO START"),PageLine.IsEmpty()?FString(TEXT("LET THE ARRAY SETTLE FIRST")):PageLine};
  }
  else
  {
@@ -196,7 +220,7 @@ TArray<FString> FS47FreeformSession::TerminalLines(int32 Screen)const
   // To be seen from across the room: it is only ever on the glass when it is wrong.
   if(Aftermath&&Aftermath->PcStuck())L.Insert(FString::Printf(TEXT("SYSTEM CLOCK %s"),*FS47FreeformCases::Clock(FMath::Fmod(Aftermath->PcShown(),86400.))),1);
   for(const auto& W:Work)if(W.Stage!=EJobStage::Filed&&L.Num()<6)L.Add(W.Id+FString::Printf(TEXT(" / SRC%d %s"),W.Source,W.Stage==EJobStage::Filed?TEXT("FILED"):TEXT("OPEN")));
-  L.Add(ServiceGuide==1?TEXT("WORK ORDER OPEN / ARRAY PC"):TEXT("MAINTENANCE / AT ARRAY PC"));L.Add(PrintLine.IsEmpty()?FString(TEXT("ORIGINALS / RECORDS")):PrintLine); // D45-20261110: work orders are issued and signed there
+  L.Add(ServiceGuide==1?TEXT("WORK ORDER OPEN / ARRAY (LEFT PC)"):TEXT("MAINTENANCE / AT ARRAY (LEFT PC)"));L.Add(PrintLine.IsEmpty()?FString(TEXT("ORIGINALS / RECORDS")):PrintLine); // D45-20261110: work orders are issued and signed there
  }
  if(Screen>=0&&Screen<=2)L.Add(FString::Printf(TEXT("ARRAY %d/27 / RATE %.0f%% / %s"),AvailableDishCount(),100*ArrayMeasurementRate(),AvailableDishCount()<(Field&&Field->ArrayWear().bActive?FS47ArrayWear::MinDishes:24)?TEXT("BLOCKED - REPAIR"):AvailableDishCount()<27?(Field&&Field->ArrayWear().DownCount()>0?TEXT("WORN"):TEXT("DEGRADED")):TEXT("FULL")));
  if(const FString NextLine=TerminalNextLine(Objective(),Screen);!NextLine.IsEmpty())L.Insert(NextLine,1);
@@ -216,10 +240,10 @@ FString FS47FreeformSession::TerminalNextLine(const FString& Text,int32 Screen)
  FString Where=(Cut==INDEX_NONE?From:From.Left(Cut)).ToUpper();
  Where.RemoveFromEnd(TEXT("."));
  if(Where.IsEmpty()||Where.StartsWith(TEXT("PAUSE MENU")))return FString();
- if(Where.StartsWith(TEXT("ARRAY "))&&Where.Contains(TEXT("BLOCKED")))Where=TEXT("ARRAY STATUS (LEFT-HAND PC)");
+ if(Where.StartsWith(TEXT("ARRAY "))&&Where.Contains(TEXT("BLOCKED")))Where=TEXT("ARRAY (LEFT PC)");
  else if(Where.StartsWith(TEXT("EVENING OBSERVATION / ")))Where=Where.RightChop(22);
  else if(Where.StartsWith(TEXT("NIGHT WATCH / ")))Where=Where.RightChop(14); // LOOP-NIGHT-WATCH-20261113
- static const TCHAR* const Own[4]={TEXT("ARRAY STATUS"),TEXT("RECEIVER (CENTRE PC)"),TEXT("TRACKING (RIGHT-HAND PC)"),TEXT("OPS")};
+ static const TCHAR* const Own[4]={TEXT("ARRAY"),TEXT("RECEIVER (CENTRE PC)"),TEXT("TRACKING (RIGHT PC)"),TEXT("OPS")};
  if(Screen>=0&&Screen<4&&Where.StartsWith(Own[Screen]))return TEXT("NEXT / USE THIS PC");
  while(Where.Len()>MaxWhere)
  {
@@ -254,7 +278,7 @@ FS47Doc FS47FreeformSession::SopCard()
  FS47Doc D;D.Id=TEXT("freeform-ops-sop");D.Title=TEXT("SOP card: the OPS terminal");D.Kind=TEXT("typed");D.Stamp=TEXT("SARO / SOP 4");
  D.Page=TEXT("SARO / STANDING OPERATING PROCEDURE\nOPS TERMINAL (TERM 1)\n\n")
   TEXT("1. 08:00 each morning the system issues three observing jobs for that evening. The third is a choice of two sources.\n")
-  TEXT("2. DAILY WORK: select the job. TRACKING (right-hand PC) points the array, RECEIVER (centre PC) finds the source on its sky chart (ACQUIRE), tunes (TUNE) and records, the PRINTER gives the original. Register the result here; file its packet in the binder in the records room.\n") // RX-ACQUIRE-SKY-20261113
+  TEXT("2. DAILY WORK: select the job. TRACKING (right PC) points the array, RECEIVER (centre PC) finds the source on its sky chart (ACQUIRE), tunes (TUNE) and records, the PRINTER gives the original. Register the result here; file its packet in the binder in the records room.\n") // RX-ACQUIRE-SKY-20261113
   TEXT("3. Finish a recording or a control before you switch jobs. Unfinished jobs keep. They pay in full on their day and the next, then less.\n")
   TEXT("4. EARLIER WORK shows what is done and what is carried over. RECORDS keeps originals, field findings, service and closed cases. Read only.\n")
   TEXT("5. An unusual original is never registered on its own. Retain it on the receiver's RECORD tab with its 8-second station reference, compare the two at the reel deck (wall table), mark the extra ticks and RETAIN; the NEXT line gives each step. Registered, it opens a case on CASE BOARD; if the packet's last page is an OFF-BEAM BEARING, its circle is on your map. Payment follows the filing in the records-room binder.\n") // D45-20261110, RX-ANOMALY-FLOW-20261113

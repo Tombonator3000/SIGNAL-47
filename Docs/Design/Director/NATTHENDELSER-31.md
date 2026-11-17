@@ -4,6 +4,8 @@
 
 Inspirert av kjente UFO-mønstre i rapporter, bøker og film (Roswell, Socorro 1964, Levelland 1957, Hill-paret, Travis Walton, Cash–Landrum, kvegmutilasjonene i New Mexico på 70- og 80-tallet, *Close Encounters*, *Fire in the Sky*, *Signs*, *Nope*), uten sitater eller kopierte scener. Toms Google Drive er ikke lest.
 
+Fortsettelsen med hendelse 32–47 og fire større scener for Tom og AI i Director ligger i [Flere UFO-hendelser i Freeform](../World/FreeformUfoHendelser/HENDELSESLISTE.md).
+
 Merking: **S** = liten, kan skje hver natt; **O** = observasjon; **E** = etterforskning med belønning; **F** = fare (høyst én per natt); **H** = humor, sjelden.
 
 | # | Hendelse | Type | Hvor (trekkes) |

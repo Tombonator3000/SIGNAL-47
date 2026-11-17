@@ -109,6 +109,10 @@ public:
 	 *  warning, and chapter six's door); held at the wheel on waking (the key not offered). */
 	TFunction<bool()> CabStay, CabRunOffered, CabHeld;
 	TFunction<bool()> CabWantsKey; // main.ts: ch6.wantsKey, after trouble.wantsKey
+	/** FATIGUE-COFFEE-20261114: a second choice in the cab (the alt key, its prompt's second slot) when nothing of the night has it:
+	 *  Freeform's thermos (FS47Fatigue). Empty label: nothing offered. CabSecondUse: true when it took the press. */
+	TFunction<FString()> CabSecondLabel;
+	TFunction<bool()> CabSecondUse;
 	/** Chapter six takes over on the old road: the pedals and wheel (Input), or the camera (the
 	 *  pull-out at the end, while the truck stands). Cleared when the drive stops. */
 	struct FOldControl { TFunction<FS47DriveIn(double)> Input; TFunction<void(double, FS47View&)> Camera; };
@@ -372,6 +376,10 @@ private:
 	FS47Truck* IdleTruck = nullptr;
 	FString IdleArea;
 	bool RadioAimed() const;
+	/** CAB-CLICK-20261117 / CB-IN-CAB-20261117: the view's centre on the key in the ignition, or on the CB set under the dash. */
+	bool IgnitionAimed() const;
+	bool CbAimed() const;
+	bool EngineOn() const;
 	void Place(double X, double Z, double Yaw);
 	void PlaceAnchor(const FString& Path);
 	void Hold(bool bOn);

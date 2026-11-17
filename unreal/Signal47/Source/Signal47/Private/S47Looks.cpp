@@ -1,5 +1,7 @@
 // story/looks.ts
 #include "S47Looks.h"
+#include "Misc/CommandLine.h"
+#include "Misc/Parse.h"
 #include "S47SaroFixes.h"
 
 #include "S47Inter.h"
@@ -76,7 +78,7 @@ void S47Looks::BindLooks(const FS47LooksDeps& D)
 	Box(TEXT("b12Sign"), Say(TEXT("B-12, OPTICAL REFERENCE. A typed card behind plexiglass gone cloudy.")));
 	Box(TEXT("labSign"), Say(TEXT("PHOTOGRAPHIC LAB. PROCESS / EXAMINE / FILE. Under it, in marker: SHUT THE DOOR WHEN THE RED LIGHT IS ON.")));
 	Box(TEXT("siteSign"), Say(TEXT("SARO. SOUTHWEST ASTRONOMICAL RESEARCH OBSERVATORY. AUTHORIZED VEHICLES ONLY. NO VISITORS AFTER DARK. Sun-bleached on the side facing the highway.")), 20);
-	Box(TEXT("quietSign"), Say(TEXT("RADIO QUIET ZONE. NO TRANSMITTERS BEYOND THIS SIGN. The CB under the truck's dash is meant to stay off past here.")), 20);
+	// (the radio quiet zone sign across the road is taken away, D76-QUIET, Tom 16 Nov: the game runs on the walkie and the CB; S47SaroFixes)
 	// the stop sign where the service road meets the highway (taken away after Tom's test of d36, PT-STOP; S47SaroFixes)
 	if (S47SaroFixes::Before()) Box(TEXT("stopSign"), Say(TEXT("STOP. The highway is empty both ways, as far as the dark goes.")), 20);
 	Box(TEXT("wingLetters"), Say(TEXT("SARO, and under it SOUTHWEST ASTRONOMICAL RESEARCH OBSERVATORY. One bolt in the last word has rusted through.")), 30);
@@ -177,7 +179,8 @@ void S47Looks::BindLooks(const FS47LooksDeps& D)
 	Looks(TEXT("recPhone"), TEXT("A wall phone, beige, the cord stretched out long."));
 	Looks(TEXT("vending"), TEXT("Cola, orange soda, peanut butter crackers. The light inside flickers."));
 	Looks(TEXT("officeDoor"), TEXT("A frosted glass door, OPERATIONS in black. Dark behind it."));
-	Looks(TEXT("restroomDoor"), S47SaroFixes::Before() ? TEXT("MEN and WOMEN. The fan inside runs all night.") : TEXT("MEN and WOMEN. Locked. A note taped under the plate in Dale's hand: OUT OF ORDER, PLUMBER CALLED. The fan inside runs all night."));
+	// SARO-TOILET-20261116: the restroom is finished (S47SaroToilet answers on its own leaf; this is the old door's, with -S47SaroToiletOff)
+	Looks(TEXT("restroomDoor"), S47SaroFixes::Before() || !FParse::Param(FCommandLine::Get(), TEXT("S47SaroToiletOff")) ? TEXT("RESTROOMS. The fan inside runs all night.") : TEXT("MEN and WOMEN. Locked. A note taped under the plate in Dale's hand: OUT OF ORDER, PLUMBER CALLED. The fan inside runs all night."));
 
 	// ---------- STATION 01 (Chapter3.ts) ----------
 	Looks(TEXT("s1transit"), TEXT("A brass transit on a concrete pier, its cover off. The bubble still settles."));

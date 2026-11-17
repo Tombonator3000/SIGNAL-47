@@ -58,6 +58,8 @@ public:
  bool FeederOutage() const;
  bool FeederFaultVisible() const;
  void ApplyFeederPower(bool bOut);
+ // INVASION-R4: the feeder's outage holds SARO's lights down now (ApplyFeederPower(true) cut them; its false gives them back)
+ bool FeederPowerHeld() const { return bFeederPowerHeld; }
  // Completed work can advance a new night, never rewind a later clock or miss a reserved beat.
  void AdvanceClockTo(double Target, const FString& Reason);
  // Stable early-shift checkpoint: before the timed survey starts.

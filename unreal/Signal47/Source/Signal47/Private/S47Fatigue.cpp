@@ -9,6 +9,7 @@
 #include "S47Main.h"
 #include "S47RoswellBrain.h"
 #include "S47Sneak.h"
+#include "S47Story.h"
 #include "S47Stress.h"
 #include "S47Thoughts.h"
 #include "S47TownDay.h"
@@ -92,6 +93,13 @@ void FS47Fatigue::RollDay()
 	if (Day != CupDay) { CupDay = Day; Cups = 0; }
 }
 
+void FS47Fatigue::Drink(double Part)
+{
+	// D46-20261110: diminishing returns within a day. FATIGUE-COFFEE-20261114: the mug's and the thermos's cups, the same rule
+	RollDay();
+	Caf = FMath::Min(MostCaffeine, Caf + CupCaffeine * Part * CupStrengthOf(Cups)); Cups += Part;
+}
+
 void FS47Fatigue::TiredThought()
 {
 	// D46-20261110: now and then, in a heavy spell, the player's own thought (one through the queue; never twice in four minutes)
@@ -124,9 +132,10 @@ double FS47Fatigue::EdgeReachOf(double Tired, double InSpell)
 
 double FS47Fatigue::LidsOf(double Tired, double InSpell, double InDroop, double Waking)
 {
-	// heavy lids in a spell (more the more tired), shut for a moment when the eyes close, heavy for a while after a short sleep
+	// heavy lids in a spell (more the more tired), a short blink, heavy for a while after a short sleep. FATIGUE-COFFEE-20261114: the blink
+	// was the eyes shutting (0.95 of the view for most of a second); now it is a blink and the view is never more than MostLids covered
 	const double Heavy = FMath::Lerp(0.12, 0.30, S47FatigueLocal::TiredK(Tired)) * FMath::Clamp(InSpell, 0.0, 1.0) * (Tired >= 0.3 ? 1.0 : 0.0);
-	return FMath::Clamp(FMath::Max3(Heavy, 0.95 * FMath::Clamp(InDroop, 0.0, 1.0), 0.34 * FMath::Clamp(Waking, 0.0, 1.0)), 0.0, 0.97);
+	return FMath::Clamp(FMath::Max3(Heavy, BlinkLids * FMath::Clamp(InDroop, 0.0, 1.0), 0.34 * FMath::Clamp(Waking, 0.0, 1.0)), 0.0, MostLids);
 }
 
 double FS47Fatigue::SpellGapOf(double Tired, double U)
@@ -162,7 +171,9 @@ double FS47Fatigue::Lids() const
 		Waking = 1 - S47FatigueLocal::Smooth(0, WakeSeconds, WakeAge);
 		Shut = FMath::Max(Shut, 0.8 * FMath::Max(Blink(4), Blink(11)));
 	}
-	return LidsOf(Level(), Spell, Shut, Waking);
+	// FATIGUE-COFFEE-20261114: the warning's spell is plainly heavy, whatever the tiredness just then
+	const double L = LidsOf(Level(), Spell, Shut, Waking);
+	return bWarnSpell ? FMath::Clamp(FMath::Max(L, 0.28 * Spell), 0.0, MostLids) : L;
 }
 
 void FS47Fatigue::Begin(const TSharedPtr<FJsonObject>& Saved)
@@ -173,8 +184,12 @@ void FS47Fatigue::Begin(const TSharedPtr<FJsonObject>& Saved)
 	Mug = Saved.IsValid() ? FMath::Clamp(S47J::Int(Saved, TEXT("mug"), 0), 0, 2) : 0;
 	Cups = Saved.IsValid() ? FMath::Clamp(S47J::Num(Saved, TEXT("cups"), 0), 0.0, 20.0) : 0.0;
 	CupDay = Saved.IsValid() ? S47J::Int(Saved, TEXT("cupDay"), -100000) : -100000; ThoughtAt = -1e9; ThoughtNo = 0; // D46-20261110
+	// FATIGUE-COFFEE-20261114 (optional keys): the thermos came with the truck, filled by the day shift (a new game, or a save before it);
+	// the loose change from the Mesa's register
+	Thermos = Saved.IsValid() && Saved->HasField(TEXT("thermos")) ? FMath::Clamp(S47J::Int(Saved, TEXT("thermos"), ThermosHolds), 0, ThermosHolds) : ThermosHolds;
+	Change = Saved.IsValid() ? FMath::Clamp(S47J::Int(Saved, TEXT("change"), 0), 0, 99) : 0;
 	LastClock = -1; Droop = 0; DroopAge = -1; T = 0; bDev = false;
-	SpellIn = 30; SpellAge = -1; Spell = 0; bSpellDroop = false; WakeAge = -1; YawnIn = -1;
+	SpellIn = 30; SpellAge = -1; Spell = 0; bSpellDroop = false; bWarnSpell = false; WakeAge = -1; YawnIn = -1; SinceWarn = -1; bWarnYawn = false; bWarnDue = false;
 	Wind = 1; BreathIn = 0; HeardFor = 0; SinceRun = 1e9; bHaveFeet = false; DinerAt = -1e9;
 	ShowMug();
 }
@@ -186,6 +201,8 @@ TSharedRef<FJsonObject> FS47Fatigue::Save() const
 	if (Caf > 0.005) O->SetNumberField(TEXT("caffeine"), FMath::RoundToDouble(Caf * 100) / 100);
 	if (Mug > 0) O->SetNumberField(TEXT("mug"), Mug);
 	if (Cups > 0) { O->SetNumberField(TEXT("cups"), Cups); O->SetNumberField(TEXT("cupDay"), CupDay); } // D46-20261110
+	O->SetNumberField(TEXT("thermos"), Thermos); // FATIGUE-COFFEE-20261114: always, since a save without it finds the thermos full
+	if (Change > 0) O->SetNumberField(TEXT("change"), Change);
 	return O;
 }
 
@@ -194,6 +211,7 @@ void FS47Fatigue::Stop()
 	if (M && M->Player) M->Player->RunScale = 1;
 	if (M && M->Player) M->Player->TiredWalk = 1;
 	Droop = 0; DroopAge = -1; bDev = false; Spell = 0; SpellAge = -1; WakeAge = -1; YawnIn = -1; Wind = 1; HeardFor = 0; bHaveFeet = false;
+	SinceWarn = -1; bWarnYawn = false; bWarnSpell = false; bWarnDue = false;
 }
 
 void FS47Fatigue::ShowMug() const
@@ -208,12 +226,21 @@ void FS47Fatigue::StepLids(double Dt, double Tired, bool bPlay)
 	using namespace S47FatigueLocal;
 	if (!FMath::IsFinite(Dt) || Dt <= 0) return;
 	if (WakeAge >= 0 && (WakeAge += Dt) > WakeSeconds) WakeAge = -1;
-	// the eyes shut for a moment (only inside a heavy spell, at its heaviest)
+	// FATIGUE-COFFEE-20261114 (Tom: blunder alltid varslet og valgfrie): the first time the tiredness reaches WarnFrom, a clear warning at
+	// once, a full yawn and a long heavy spell (at once, or a moment after the one under way, which loses its blink); the blinks wait
+	// WarnLead seconds after it. Rested again (coffee, sleep) well under it, the next time warns again.
+	if (SinceWarn >= 0) { if (Tired < WarnFrom - 0.1) SinceWarn = -1; else SinceWarn += Dt; }
+	else if (bPlay && Tired >= WarnFrom)
+	{
+		SinceWarn = 0; YawnIn = 0.4; bWarnYawn = true; bWarnDue = true; bSpellDroop = false;
+		if (SpellAge < 0) SpellIn = 0;
+	}
+	// a short blink (only inside a heavy spell, at its heaviest): never the eyes shut
 	if (DroopAge >= 0)
 	{
 		DroopAge += Dt;
-		Droop = FMath::Sin(FMath::Clamp(DroopAge / 0.9, 0.0, 1.0) * UE_DOUBLE_PI);
-		if (DroopAge >= 0.9) { DroopAge = -1; Droop = 0; }
+		Droop = FMath::Sin(FMath::Clamp(DroopAge / BlinkSeconds, 0.0, 1.0) * UE_DOUBLE_PI);
+		if (DroopAge >= BlinkSeconds) { DroopAge = -1; Droop = 0; }
 	}
 	// a heavy spell now and then: the lids come down slowly over a few seconds and lift again; nothing between them
 	if (SpellAge >= 0)
@@ -222,16 +249,18 @@ void FS47Fatigue::StepLids(double Dt, double Tired, bool bPlay)
 		const double X = FMath::Clamp(SpellAge / SpellLen, 0.0, 1.0);
 		Spell = FMath::Square(FMath::Sin(X * UE_DOUBLE_PI));
 		if (bSpellDroop && X >= 0.5) { bSpellDroop = false; DroopAge = 0; }
-		if (X >= 1) { SpellAge = -1; Spell = 0; }
+		if (X >= 1) { SpellAge = -1; Spell = 0; bWarnSpell = false; if (bWarnDue) SpellIn = FMath::Min(SpellIn, 1.5); }
 		return;
 	}
 	if (Tired < 0.3 || !bPlay) { SpellIn = FMath::Max(SpellIn, 8.0); return; }
 	if ((SpellIn -= Dt) > 0) return;
 	SpellIn = SpellGapOf(Tired, Rng.FRand());
 	SpellAge = 0; Spell = 0; SpellLen = Rng.FRandRange(float(SpellLenMin), float(SpellLenMax));
-	bSpellDroop = Tired > 0.7 && Rng.FRand() < 0.8 * Smooth(0.7, 1.0, Tired);
+	bSpellDroop = Tired > BlinkFrom && SinceWarn >= WarnLead && Rng.FRand() < 0.8 * Smooth(BlinkFrom, 1.0, Tired);
+	// the warning's own spell: the longest, plainly heavy (Lids), no blink in it, with its full yawn already due
+	if (bWarnDue) { bWarnDue = false; bWarnSpell = true; SpellLen = SpellLenMax; bSpellDroop = false; return; }
 	// every other spell with a yawn, once it is more than a little
-	if (Tired > 0.45 && (++Spells % 2) == 1) YawnIn = 0.4;
+	if (Tired > 0.45 && (++Spells % 2) == 1) { YawnIn = 0.4; bWarnYawn = false; }
 }
 
 void FS47Fatigue::Yawn(double K) const
@@ -277,6 +306,7 @@ void FS47Fatigue::Step(double Dt)
 	using namespace S47FatigueLocal;
 	const FS47FreeformSession* F = M && M->IsFreeform() ? M->Freeform.Get() : nullptr;
 	if (!F || !F->Active()) return;
+	BindCab(); // FATIGUE-COFFEE-20261114: the thermos in the cab, once
 	// the hours awake go with the game's clock (a dig, a tow, a wait under two hours: lived through; the time taken: Lost)
 	const double Clock = F->Clock();
 	if (LastClock < 0) LastClock = Clock;
@@ -294,7 +324,7 @@ void FS47Fatigue::Step(double Dt)
 	const bool bWasSpell = SpellAge >= 0;
 	StepLids(Dt, Tired, bPlay);
 	if (!bWasSpell && SpellAge >= 0 && bPlay && Tired > 0.55) TiredThought(); // D46-20261110
-	if (YawnIn >= 0 && (YawnIn -= Dt) < 0) { YawnIn = -1; if (bPlay) Yawn(FMath::Lerp(0.6, 1.0, TiredK(Tired))); }
+	if (YawnIn >= 0 && (YawnIn -= Dt) < 0) { YawnIn = -1; if (bPlay) Yawn(bWarnYawn ? 1.0 : FMath::Lerp(0.6, 1.0, TiredK(Tired))); bWarnYawn = false; }
 	// the run: tired, it winds you; out of wind it eases off and the breath comes hard (heard a little way off), but it stays a run
 	if (HeardFor > 0) HeardFor -= Dt;
 	bool bRunning = false;
@@ -335,7 +365,7 @@ void FS47Fatigue::Slept(double Seconds, EBed Where)
 	Awake = AfterSleep(Awake, Seconds / 3600.0, Where, CafAtBed);
 	Cups = 0; // D46-20261110: a real sleep starts the day's cups over
 	const bool bWired = CafAtBed > WiredCaffeine;
-	Droop = 0; DroopAge = -1; Spell = 0; SpellAge = -1; SpellIn = 40; Wind = 1;
+	Droop = 0; DroopAge = -1; Spell = 0; SpellAge = -1; SpellIn = 40; Wind = 1; SinceWarn = -1; bWarnSpell = false; bWarnDue = false; // (warned again if needed)
 	UE_LOG(LogS47Fatigue, Display, TEXT("S47: fatigue: slept %.1f h (%d), awake %.1f h -> %.1f h"), Seconds / 3600.0, int32(Where), Was, Awake);
 	// waking from a short sleep: heavy-eyed for a while and a yawn, and a line that says why; no number
 	if (Awake > 3.0)
@@ -377,7 +407,16 @@ FString FS47Fatigue::BedLine(double Seconds, EBed Where) const
 	return FString::Printf(TEXT("SLEEP / %s: not much of a sleep. You will be tired before the night is out."), Bed);
 }
 
-void FS47Fatigue::AtDiner()
+int32 FS47Fatigue::DinerDollarsOf(int32 ChangeCents, int32& OutChangeAfter)
+{
+	// FATIGUE-COFFEE-20261114: the budget is whole dollars; the Mesa's cup is paid from the change, a dollar broken when it is short
+	int32 C = FMath::Clamp(ChangeCents, 0, 99), Dollars = 0;
+	if (C < DinerCupCents) { Dollars = 1; C += 100; }
+	OutChangeAfter = C - DinerCupCents;
+	return Dollars;
+}
+
+void FS47Fatigue::AtDiner(bool bCharge)
 {
 	if (!M || !M->IsFreeform() || !M->Freeform) return;
 	if (M->Evening && M->Evening->Commute()) return; // the evening's own supper scene
@@ -386,11 +425,59 @@ void FS47Fatigue::AtDiner()
 	const double Clock = M->Freeform->Clock();
 	// the pot is left in reach: one cup a visit, and a visit is a half hour or so
 	if (Clock - DinerAt < 30 * 60) return;
+	// FATIGUE-COFFEE-20261114 (Tom: kaffe gratis på SARO, kjøpes på Diner): Freeform's own counter charges for the cup; short of a dollar
+	// for it, no coffee (asked again at the next visit). The Story drive's supper has it in the meal (bCharge false).
+	const bool bPay = bCharge && M->Freeform->RulesLive();
+	int32 ChangeAfter = Change;
+	const int32 Dollars = bPay ? DinerDollarsOf(Change, ChangeAfter) : 0;
+	if (bPay && Dollars > 0 && (M->Freeform->Budget() < Dollars || !M->Freeform->Spend(Dollars)))
+	{
+		if (M->UI) M->UI->Toast(TEXT("Coffee is 35 cents at the Mesa, and there is not a dollar left in the budget. The pot at SARO costs nothing."), 4);
+		return;
+	}
+	if (bPay) Change = ChangeAfter;
 	DinerAt = Clock;
 	RollDay();
 	Caf = FMath::Min(MostCaffeine, Caf + CupCaffeine * CupStrengthOf(Cups)); Cups += 1; // D46-20261110
 	if (M->Audio) M->Audio->Pour(FVector::ZeroVector);
-	UE_LOG(LogS47Fatigue, Display, TEXT("S47: fatigue: the Mesa's coffee, caffeine %.2f"), Caf);
+	if (bPay && M->UI) M->UI->Toast(Dollars > 0 ? TEXT("Coffee, 35 cents. You break a dollar at the register.") : TEXT("Coffee, 35 cents from your change."), 3);
+	const FString Paid = bPay ? FString::Printf(TEXT(", paid (%d dollar broken, %d cents left)"), Dollars, Change) : FString();
+	UE_LOG(LogS47Fatigue, Display, TEXT("S47: fatigue: the Mesa's coffee, caffeine %.2f%s"), Caf, *Paid);
+}
+
+FString FS47Fatigue::CabLabel() const
+{
+	// FATIGUE-COFFEE-20261114: the thermos in the cab, when the truck stands and the night has no hold on the cab
+	if (Thermos <= 0 || !M || !M->IsFreeform() || !M->Freeform || !M->Freeform->Active() || M->Mode != US47Main::EMode::Play || M->ModalOpen() || M->bPausedByMenu) return FString();
+	const US47World* W = M->World;
+	if (!W || !W->bDriving || W->bBusy || FMath::Abs(W->DrivingSpeed()) > 0.6) return FString();
+	if ((W->CabHeld && W->CabHeld()) || (W->CabRunOffered && W->CabRunOffered()) || (W->CabStay && W->CabStay())) return FString();
+	if (M->Story && M->Story->IsCinematic()) return FString();
+	return Thermos == 1 ? TEXT("The last of the thermos") : TEXT("Coffee from the thermos");
+}
+
+bool FS47Fatigue::CabPour()
+{
+	if (CabLabel().IsEmpty()) return false;
+	Drink(1); // as the SARO mug's full cup
+	--Thermos;
+	if (M->Audio) M->Audio->Pour(FVector::ZeroVector);
+	if (M->UI) M->UI->Toast(Caf > WiredCaffeine ? TEXT("Another cup from the thermos. Your hands are not quite steady, and sleep will be slow to come.")
+		: Thermos == 0 ? TEXT("The last of the thermos, lukewarm. The pot at SARO fills it again.") : TEXT("Coffee in the thermos cap, still hot. It helps."), 3);
+	UE_LOG(LogS47Fatigue, Display, TEXT("S47: fatigue: the thermos in the cab, caffeine %.2f, %d cups left"), Caf, Thermos);
+	return true;
+}
+
+void FS47Fatigue::BindCab()
+{
+	if (bCabBound || !M || !M->World) return;
+	bCabBound = true;
+	US47Main* Owner = M;
+	const auto Body = [Owner]() -> FS47Fatigue* { return IsValid(Owner) && Owner->IsFreeform() && Owner->Freeform ? Owner->Freeform->Fatigue.Get() : nullptr; };
+	M->World->CabSecondLabel = [Body] { const FS47Fatigue* B = Body(); return B ? B->CabLabel() : FString(); };
+	M->World->CabSecondUse = [Body] { FS47Fatigue* B = Body(); return B && B->CabPour(); };
+	// the abduction's handler takes the alt key in the cab and passes it on (US47Away); this one answers where it is not bound
+	M->OnAction(TEXT("alt"), [Body] { FS47Fatigue* B = Body(); return B && B->CabPour(); });
 }
 
 bool FS47Fatigue::Use(const FString& Id)
@@ -398,31 +485,47 @@ bool FS47Fatigue::Use(const FString& Id)
 	if (!M || !M->IsFreeform() || !M->Web || M->Web->Area() != TEXT("saro")) return false;
 	if (Id == TEXT("coffeePot"))
 	{
-		if (Mug > 0) { if (M->UI) M->UI->Toast(TEXT("There is still coffee in your mug. The hot plate ticks."), 2.6f); return true; }
+		// FATIGUE-COFFEE-20261114: free, as it always was; the truck's thermos fills here too (with the mug when it is empty, or on its own)
+		if (Mug > 0)
+		{
+			if (Thermos >= ThermosHolds) { if (M->UI) M->UI->Toast(TEXT("There is still coffee in your mug, and the thermos is full. The hot plate ticks."), 2.6f); return true; }
+			if (M->Audio) M->Audio->Pour(M->Web->PropLocation(TEXT("coffeePot")));
+			FillThermos();
+			if (M->UI) M->UI->Toast(TEXT("You fill the truck's thermos from the pot and screw the cap down. It will be in the cab."), 3);
+			UE_LOG(LogS47Fatigue, Display, TEXT("S47: fatigue: thermos filled at the SARO pot"));
+			return true;
+		}
 		if (M->Audio) M->Audio->Pour(M->Web->PropLocation(TEXT("coffeePot")));
 		Mug = 1; ShowMug();
-		if (M->UI) M->UI->Toast(TEXT("You fill the SARO mug. The coffee has been on the hot plate since the day shift."), 3);
+		const bool bFlask = Thermos <= 0;
+		if (bFlask) FillThermos();
+		if (M->UI) M->UI->Toast(bFlask ? TEXT("You fill the SARO mug, and the empty thermos for the truck. The coffee has been on the hot plate since the day shift.")
+			: TEXT("You fill the SARO mug. The coffee has been on the hot plate since the day shift."), 3);
 		return true;
 	}
 	if (Id == TEXT("mug"))
 	{
 		if (Mug == 0) { if (M->UI) M->UI->Toast(TEXT("Empty. The coffee machine is in the corner."), 2.6f); return true; }
-		RollDay(); // D46-20261110: diminishing returns within a day
-		const double Part = Mug == 1 ? 1.0 : 0.5;
-		Caf = FMath::Min(MostCaffeine, Caf + CupCaffeine * Part * CupStrengthOf(Cups)); Cups += Part;
-		Mug = Mug == 1 ? 2 : 0; ShowMug();
-		if (M->Audio) M->Audio->Play(TEXT("thud_soft"), 0.25f, M->Web->PropLocation(TEXT("mug")));
-		if (M->UI) M->UI->Toast(Caf > WiredCaffeine ? TEXT("Another one. Your hands are not quite steady, and sleep will be slow to come.") : Mug == 2 ? TEXT("Burnt. It helps.") : TEXT("The last of it, gone cold."), 2.8f);
-		UE_LOG(LogS47Fatigue, Display, TEXT("S47: fatigue: coffee, caffeine %.2f"), Caf);
-		return true;
+		return Sip();
 	}
 	return false;
+}
+
+bool FS47Fatigue::Sip()
+{
+	if (!M || !M->IsFreeform() || Mug <= 0) return false;
+	Drink(Mug == 1 ? 1.0 : 0.5);
+	Mug = Mug == 1 ? 2 : 0; ShowMug();
+	if (M->Audio && M->Web) M->Audio->Play(TEXT("thud_soft"), 0.25f, M->Web->Area() == TEXT("saro") ? M->Web->PropLocation(TEXT("mug")) : (M->Player ? M->Player->EyeUE() : FVector::ZeroVector));
+	if (M->UI) M->UI->Toast(Caf > WiredCaffeine ? TEXT("Another one. Your hands are not quite steady, and sleep will be slow to come.") : Mug == 2 ? TEXT("Burnt. It helps.") : TEXT("The last of it, gone cold."), 2.8f);
+	UE_LOG(LogS47Fatigue, Display, TEXT("S47: fatigue: coffee, caffeine %.2f"), Caf);
+	return true;
 }
 
 FString FS47Fatigue::Label(const FString& Id) const
 {
 	if (!M || !M->IsFreeform() || !M->Web || M->Web->Area() != TEXT("saro")) return FString();
-	if (Id == TEXT("coffeePot")) return Mug == 0 ? TEXT("Pour a cup of coffee") : TEXT("Coffee machine");
+	if (Id == TEXT("coffeePot")) return Mug == 0 ? (Thermos <= 0 ? TEXT("Pour a cup of coffee and fill the thermos") : TEXT("Pour a cup of coffee")) : Thermos < ThermosHolds ? TEXT("Fill the truck's thermos") : TEXT("Coffee machine");
 	if (Id == TEXT("mug")) return !M->Web->IsMugVisible() ? FString() : Mug > 0 ? FString(TEXT("Drink the coffee")) : FString(TEXT("SARO mug"));
 	return FString();
 }
@@ -430,14 +533,14 @@ FString FS47Fatigue::Label(const FString& Id) const
 void FS47Fatigue::DevSet(double Hours)
 {
 	if (Hours < 0) { bDev = false; return; }
-	Awake = Hours; Caf = 0; bDev = true; SpellIn = 3;
+	Awake = Hours; Caf = 0; bDev = true; SpellIn = 3; SinceWarn = -1; // (the warning comes first, as in play)
 	if (M && M->Freeform) LastClock = M->Freeform->Clock();
 }
 
 FString FS47Fatigue::Describe() const
 {
-	return FString::Printf(TEXT("awake %.1f h, coffee %.2f, tired %.2f (%s), wind %.2f, run x%.2f, strain x%.2f"), Awake, Caf, Level(), Live() ? (bDev ? TEXT("F10") : TEXT("live")) : TEXT("off in a developer run"),
-		Wind, RunScaleOf(Level(), Wind), StressRateOf(Level()));
+	return FString::Printf(TEXT("awake %.1f h, coffee %.2f, tired %.2f (%s), wind %.2f, run x%.2f, strain x%.2f, thermos %d, change %d c, warned %s"), Awake, Caf, Level(), Live() ? (bDev ? TEXT("F10") : TEXT("live")) : TEXT("off in a developer run"),
+		Wind, RunScaleOf(Level(), Wind), StressRateOf(Level()), Thermos, Change, SinceWarn >= 0 ? *FString::Printf(TEXT("%.0f s ago"), SinceWarn) : TEXT("no"));
 }
 
 bool FS47Fatigue::SelfTest(TArray<FString>& Lines)
@@ -506,8 +609,8 @@ bool FS47Fatigue::SelfTest(TArray<FString>& Lines)
 	{
 		// the edge: nothing when rested; tired, a faint rim always lighter than a moderate strain's, so that the strain reads over it
 		bool bQuietRested = EdgeAlphaOf(0, 1) == 0 && EdgeReachOf(0.1, 1) == 0 && LidsOf(0.1, 1, 0, 0) == 0;
-		Check(bQuietRested && EdgeAlphaOf(1, 1) < FS47Stress::VignetteAlpha(0.5) && EdgeAlphaOf(1, 1) > 0 && LidsOf(0.9, 1, 0, 0) > 0.2 && LidsOf(0.9, 1, 1, 0) > 0.9 && LidsOf(0, 0, 0, 1) > 0.3,
-			TEXT("the edge: nothing when rested; tired, heavy lids in a spell and a rim lighter than the strain's; shut a moment when the eyes close; heavy on waking"));
+		Check(bQuietRested && EdgeAlphaOf(1, 1) < FS47Stress::VignetteAlpha(0.5) && EdgeAlphaOf(1, 1) > 0 && LidsOf(0.9, 1, 0, 0) > 0.2 && LidsOf(0.9, 1, 1, 0) >= BlinkLids - 1e-9 && LidsOf(1, 1, 1, 1) <= MostLids && LidsOf(0, 0, 0, 1) > 0.3,
+			TEXT("the edge: nothing when rested; tired, heavy lids in a spell and a rim lighter than the strain's; a short blink, never the eyes shut (FATIGUE-COFFEE-20261114); heavy on waking"));
 		// ten minutes worn out: the heavy spells come seldom (never closer than MinSpellGap) and slowly, no flicker between them
 		FS47Fatigue Body(nullptr); Body.Begin(nullptr);
 		const double Dt = 1 / 60.0, Minutes = 10;
@@ -530,6 +633,56 @@ bool FS47Fatigue::SelfTest(TArray<FString>& Lines)
 		FS47Fatigue Fresh(nullptr); Fresh.Begin(nullptr); int32 Any = 0;
 		for (double Tm = 0; Tm < 300; Tm += Dt) { Fresh.StepLids(Dt, 0.1, true); Any += Fresh.Spell > 0 ? 1 : 0; }
 		Check(Any == 0, TEXT("rested, no spells at all"));
+	}
+	{
+		// FATIGUE-COFFEE-20261114 (Tom: no involuntary dozes in the field, always warned of): the tiredness climbing from 0.5 to 1 in two
+		// minutes, far faster than any play: the warning (a full yawn, a long heavy spell) once, at WarnFrom and before the level where the
+		// eyes used to shut; no blink until WarnLead seconds after it; blinks after that; the view never more than MostLids covered.
+		FS47Fatigue Body(nullptr); Body.Begin(nullptr);
+		const double Dt = 1 / 60.0;
+		double WarnAt = -1, TiredAtWarn = -1, FirstBlink = -1, Most = 0;
+		int32 Warns = 0; bool bFull = false, bYawn = false;
+		for (double Tm = 0; Tm < 600; Tm += Dt)
+		{
+			const double Tired = FMath::Min(1.0, 0.5 + Tm / 240.0);
+			const double Was = Body.SinceWarn;
+			Body.StepLids(Dt, Tired, true);
+			if (Was < 0 && Body.SinceWarn >= 0 && ++Warns == 1) { WarnAt = Tm; TiredAtWarn = Tired; bYawn = Body.bWarnYawn && Body.YawnIn > 0; }
+			if (WarnAt >= 0 && Tm < WarnAt + 10 && Body.bWarnSpell && Body.SpellAge >= 0 && Body.SpellLen >= S47FatigueLocal::SpellLenMax - 1e-6 && !Body.bSpellDroop) bFull = true;
+			if (Body.Droop > 0 && FirstBlink < 0) FirstBlink = Tm;
+			Most = FMath::Max(Most, LidsOf(Tired, Body.Spell, Body.Droop, 0));
+		}
+		Check(Warns == 1 && bYawn && bFull && TiredAtWarn < BlinkFrom && FirstBlink >= WarnAt + WarnLead && Most <= MostLids,
+			FString::Printf(TEXT("FATIGUE-COFFEE: a yawn and a long heavy spell at %.2f tired, before %.2f; the first short blink %.0f s after it (at least %.0f); the view at most %.2f covered"),
+				TiredAtWarn, BlinkFrom, FirstBlink - WarnAt, WarnLead, Most));
+		// worn out from the first frame (a save, F10): the warning at once, the blinks only after the lead; coffee well under it warns again
+		FS47Fatigue Worn(nullptr); Worn.Begin(nullptr);
+		double Blink = -1;
+		for (double Tm = 0; Tm < 120; Tm += Dt) { Worn.StepLids(Dt, 0.95, true); if (Worn.Droop > 0 && Blink < 0) Blink = Tm; }
+		const bool bOnce = Worn.SinceWarn > 100;
+		Worn.StepLids(Dt, 0.4, true); const bool bCleared = Worn.SinceWarn < 0;
+		FS47Fatigue Paused(nullptr); Paused.Begin(nullptr);
+		for (double Tm = 0; Tm < 60; Tm += Dt) Paused.StepLids(Dt, 0.95, false);
+		Check((Blink < 0 || Blink >= WarnLead) && bOnce && bCleared && Paused.SinceWarn < 0 && Paused.Droop == 0,
+			TEXT("FATIGUE-COFFEE: worn out at once, the warning comes first and the blinks wait for it; rested by coffee it warns again next time; nothing out of play"));
+	}
+	{
+		// FATIGUE-COFFEE-20261114: the Mesa's cup is 35 cents from the change, a dollar broken when short; the thermos starts full and is saved
+		int32 C = 0, Paid = 0;
+		for (int32 Cup = 0; Cup < 3; ++Cup) { int32 After = 0; Paid += DinerDollarsOf(C, After); C = After; }
+		int32 After1 = 0; const int32 First = DinerDollarsOf(0, After1);
+		FS47Fatigue Fresh(nullptr); Fresh.Begin(nullptr);
+		Fresh.Thermos = 1; Fresh.Change = 30;
+		FS47Fatigue Back(nullptr); Back.Begin(Fresh.Save());
+		const TSharedRef<FJsonObject> Old = Fresh.Save(); Old->RemoveField(TEXT("thermos")); Old->RemoveField(TEXT("change"));
+		FS47Fatigue Before(nullptr); Before.Begin(Old);
+		Fresh.Thermos = 0; FS47Fatigue Empty(nullptr); Empty.Begin(Fresh.Save());
+		Check(First == 1 && After1 == 100 - DinerCupCents && Paid == 2 && C == 200 - 3 * DinerCupCents,
+			TEXT("FATIGUE-COFFEE: the Mesa's coffee is 35 cents: the first cup breaks a dollar, three cups take two dollars and leave the change"));
+		FS47Fatigue NoWorld(nullptr); NoWorld.Begin(nullptr);
+		Check(FS47Fatigue(nullptr).ThermosCups() == 0 && ThermosHolds == 3 && Back.Thermos == 1 && Back.Change == 30 && Before.Thermos == ThermosHolds && Before.Change == 0 && Empty.Thermos == 0
+			&& NoWorld.ThermosCups() == ThermosHolds && NoWorld.CabLabel().IsEmpty() && !NoWorld.CabPour() && NoWorld.ThermosCups() == ThermosHolds,
+			TEXT("FATIGUE-COFFEE: the thermos (three cups) starts full and is saved, empty as well; a save before it finds it full; no pour outside the cab"));
 	}
 	{
 		// a whole first night: arrived at eight, up all night, coffee at two, a morning's rest; nothing counts in a developer run's sense here

@@ -1,57 +1,27 @@
-# Verification, persistence and delivery
+# Testing, lagring og levering
 
-Read the relevant sections for the changed slice. Do not turn a minor prop adjustment into a full storage audit. Reuse valid evidence unless the change invalidates it.
+Velg sjekkene som dekker endringen. Bruk tidligere resultater når endringen lar det som ble testet være intakt.
 
-## Evidence is specific to a claim
+## Velg testen som svarer på spørsmålet
 
-| Evidence | What it supports | What it does not establish |
-| --- | --- | --- |
-| Concept or UI sketch | Intended visual/design direction | Implemented behavior |
-| Authoring render | Mesh/material/pose under recorded conditions | Engine import or in-game appearance |
-| Runtime capture | Visible state in a specific build | How a real user reached that state |
-| API-driven runtime scenario | State contracts, controlled errors, scene restoration | Mouse/keyboard/touch usability |
-| Real input journey | Actual navigation and central actions exercised | Performance on untested hardware |
-| Release measurement | Recorded conditions and build | Every device, preset or future revision |
+| Spørsmål | Egnet sjekk |
+| --- | --- |
+| Hvordan ser modellen ut under lys og fra ulike vinkler? | Blender-render med kjent revisjon, kamera og positur |
+| Hvordan ser den ut i det aktuelle bygget? | Opptak fra spillet |
+| Laster spillet riktig tilstand etter feil eller omstart? | Kontrollert test av lagring og gjenoppretting |
+| Klarer spilleren å utføre handlingen og gå videre? | Spill gjennom med de faktiske kontrollene |
+| Holder bygget ytelsesmålet? | Mål bygget på oppgitt maskin og med oppgitte innstillinger |
 
-Keep isolated tests separate from user saves. Opt-in fault injection needs an explicitly disposable profile and must not run in normal play. When copying real fixtures, preserve originals, record any relocation of paths or intentional payload changes, recompute required checksums and compare source hashes afterward. If photos/audio are part of the saved state, validate actual media load/decoding, not only file existence or JSON fields.
+Test fokus, bekreftelse, avbryt og tilbake i menyer som endres. Bruk aktuelle skjermstørrelser hvis oppsettet endres. For ytelse, oppgi maskinvare, renderer, oppløsning, kvalitetsnivå, oppvarming og måleperiode. Se etter lange enkeltbilder i tillegg til gjennomsnittlig FPS.
 
-## Persistence changes
+## Test lagring med en egen profil
 
-Define durable state, immutable originals, temporary writes, backup policy and the point an action becomes committed. Check the affected cases: no save, valid save, incompatible/corrupt primary, valid backup, unavailable media, write failure, in-flight save, canceled action, restart and scene reload.
+Bruk en testprofil som kan kastes når du fremprovoserer feil. Bevar ekte lagringer og sammenlign kildefilene etterpå hvis testen bruker kopier. Sjekk at eventuelle bilder og lydfiler faktisk kan åpnes.
 
-For destructive replacement or a new playthrough, preserve the required old files before clearing active references. Cancellation should not mutate durable state. An error must not silently advance the world or open an empty case. Keep failure feedback actionable and accurate about where preserved files are available.
+Bestem når en lagring er fullført, og hva som skal bevares hvis skrivingen feiler eller avbrytes. Prøv de tilfellene endringen berører, som manglende eller skadet hovedlagring, gyldig reservekopi, avbrutt skriving, scenebytte og omstart. Bevar gamle filer før en ny gjennomspilling tar over. Bruk bare reservekopier som tilhører den aktuelle gjennomspillingen, og kontroller at innlastingen bruker samme lagring som spilleren så i forhåndsvisningen. Hvis en lagring består av flere filer, prøv avbrudd mellom skrivingene og sjekk hvilke filer som er bevart.
 
-If a user reviews a selected saved item before confirming, restore the exact validated selection. Recheck identity/content when it could have changed; avoid separate reads that pair one payload with another preview. Validate paths and identifiers appropriate to the import boundary.
+## Prøv pakken som skal leveres
 
-Backups must belong to the active playthrough. Avoid silently falling back to an unrelated case after switching. Describe atomicity precisely: an atomic primary-file replacement does not prove an atomic transaction across backup, media and archive directories. Exercise failures at meaningful boundaries and verify the preserved bytes, not just an error return.
+Knytt pakken til kilderevisjonen og noter eventuelle lokale endringer. Kontroller filinnhold, arkivstier og kjøretillatelser. Bruk sjekksum for pakken som faktisk skal leveres. Pakk ut til en annen sti, start med pakkens starter og bruk en egen profil. Stopp testen hvis utpakking eller oppslag av starteren feiler. Kontroller hvilket bygg som faktisk kjørte.
 
-## Real-world input and performance
-
-Exercise the central action, its response, progression and restart/continue through actual controls when possible. For menus cover focus, enabled states, confirm/cancel, Escape/back and the requested input devices. Test the intended display size and additional sizes when the change affects layout. A synthetic state setup can supplement this, not replace it.
-
-If a screen is locked or required hardware is absent, do not bypass it or count captures as native input evidence. Continue permissible independent checks and keep the affected gates UNVERIFIED. Distinguish this situation from a failing product.
-
-Measure the relevant release build on the stated hardware, renderer, resolution and preset. Record warmup, capture duration, frame intervals and tail latency/stutters where relevant; an average FPS alone can hide stalls. Separate instrumented functional runs from performance runs. Do not reuse old performance figures after an affected visual/system change.
-
-## Match source, build and package
-
-Record a source revision plus relevant source-content identity when building with uncommitted changes. Hash the actual payload; a native launcher may be identical across different games/builds. Preserve a manifest covering the files and licenses that must ship. Keep known working packages immutable where the project already uses that convention.
-
-Validate the archive's paths, file types, contents and executable permissions. Extraction tools may normalize permissions: compare stored archive modes with the manifest, actual file bytes/paths with the package and required runtime access separately. Explain expected normalization instead of treating unequal modes as either corrupt content or an unconditional pass.
-
-Launch from the freshly extracted package at a different path, with the intended launcher and an isolated profile. A previous source-build run is not delivery proof. Make dependent shell steps fail closed: if extraction or launcher resolution fails, stop that attempt rather than falling back to the default development executable. Verify the actual launched artifact before recording PASS.
-
-## Release and handoff
-
-Keep functional, visual, input, performance and delivery gates separate. FAIL needs the observed defect; UNVERIFIED needs the missing evidence; N/A needs a reason. Passing API checks or merging a PR does not promote an unverified candidate automatically.
-
-Before pushing/publishing, confirm actual destination visibility and the authorization already present. Before an authorized merge, verify the intended head and relevant checks; after it, verify the resulting state. Do not invent a required approval, bypass a required check or claim CI ran when only local checks ran.
-
-A compact record can use:
-
-- Scope and accepted criteria; source/build/package identity.
-- Environment and exact procedure or reproducible script.
-- Evidence paths and per-gate results with their limits.
-- Candidate/default distinction, opening instructions and next dependency.
-
-Update the project's existing handoff. Preserve historical design documents and make the current record identify what supersedes them. Do not assume ignored local artifacts will exist in a fresh clone.
+Før resultatet i prosjektets eksisterende overlevering med bygg, framgangsmåte og testbevis. Bruk PASS for bestått sjekk, FAIL med observert feil, UNVERIFIED med manglende test og N/A med grunn. Behold fungerende standardbygg hvis en nødvendig test mangler for kandidaten. Sjekk mål og synlighet før autorisert publisering, og riktig gren og kontrollstatus ved en autorisert merge.

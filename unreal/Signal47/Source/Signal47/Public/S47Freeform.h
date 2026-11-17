@@ -8,6 +8,12 @@
 #include "S47FreeformCases.h"
 #include "S47RecordsBinder.h"
 #include "S47Dossier.h"
+#include "S47FieldSources.h"
+#include "S47FieldPay.h"
+#include "S47FieldSamples.h"
+#include "S47PlasterCast.h"
+#include "S47GreyErrand.h"
+#include "S47Feedback.h"
 class US47Main;
 class FS47FreeformDirector;
 class FS47FreeformWorld;
@@ -42,6 +48,9 @@ public:
   bool bGenerated=false;FS47FreeformJobs::FCard Card;
   bool bAnomaly=false,bControl=false,bAudioReviewed=false,bPrinted=false,bPaid=false;
   double ControlAt=0, OriginalCovered=0,ControlCovered=0, MarkStart=-1,MarkEnd=-1;
+  // R8C-REEL-20261117: the last unbroken stretch of the original heard at the deck (from, to; -1 none). Not saved: a repeat
+  // review heard across the tick window needs no full replay (TicksHeard), and a Continue mid-review only plays it again.
+  double HeardFrom=-1,HeardTo=-1;bool bTicksHeard=false; // (the latch: once a stretch covered the window, it stays heard)
   double ReceiverClock=0,ReferenceClock=0,ControlReceiverClock=0,ControlReferenceClock=0,DuplicateClock=0,DuplicateInterval=0;
   int32 BeamPoint=0;double BeamSettle=0,BeamSample=0;
   TArray<double> BeamAz,BeamEl,BeamAmplitude;
@@ -55,6 +64,8 @@ public:
   // Critic 12 Nov (GAMEPLAY-LOOP-01): what the take will be, decided once as the tuned receiver first shows it (DecideTake), so that
   // ANOMALY DETECTED and the take agree whatever the Director says later. -1 not yet, 0 routine, 1 unusual. Saved while Pointed.
   int32 TakeDecided=-1;bool bTakeOut=false;FString TakePhen;
+  // FIELD-SOURCES-20261114 trinn 1: the source the take was odd because of (bTakeOut); saved as "src" (optional).
+  FString SourceId;
   // RX-ACQUIRE-SKY-20261113: the source found on the receiver's sky chart (ACQUIRE) for this pointing. Saved while Pointed ("sky");
   // a save from before has none, and a job back at the start loses it.
   bool bSky=false;
@@ -64,6 +75,8 @@ public:
   int32 SkyBy=0;
   // LOOP-CAREFUL-PAYS-20261113: both reel-deck marks were the operator's own when the take was confirmed (none filled in). Saved ("ownMarks").
   bool bOwnMarks=false;
+  // FIELD-SOURCES-20261114 trinn 2 (LATE-CARD): the night watch held for field work (FS47FreeformSession::ShutFor). Saved ("heldLate").
+  bool bHeldLate=false;
  };
  explicit FS47FreeformSession(US47Main* Main);
  ~FS47FreeformSession();
@@ -83,6 +96,7 @@ public:
  static double MeasurementRateForCount(int32 Count);
  double ArrayMeasurementRate() const;
  FString ArrayMeasurementStatus() const;
+ FString TrackingArrayLine() const; // R8A-20261117: "12/27 ANTENNAS / 43% RATE" under TRACKING's state box
  int32 CommandFeedbackCount() const { return CommandClicks; }
  int32 ServiceFeedbackCount() const { return ServiceClicks; }
  int32 ActiveServiceGuide() const { return ServiceGuide; }
@@ -112,12 +126,26 @@ public:
  FString JobNextAction(const FJob& J) const;
  bool EveningGated(const FJob& Job) const;
  FString EveningLine(const FJob& Job) const;
+ // WHY-GREY-20261115 (Tom, d74 playtest 15 November, notes 17 and 31: POINT ARRAY grey at 03:27 with only «in view from 19:00» on the
+ // glass): a grey key or a held job always says why and what can be done now. WindowShut: an evening card held because tonight's
+ // window has shut (not begun before ShutFor; it opens again the next evening), not because it has not opened yet. GateWord: the
+ // held card's state in a few words for the job tables (OPENS 19:20, CLOSED / NEXT EVENING). WorkNow: the job that can be worked
+ // now instead (or the day's own work). PointWhy, RecordWhy, PhotoWhy: why POINT ARRAY, the receiver's recording key and the OPS
+ // photograph registration are grey; empty while they are not.
+ bool WindowShut(const FJob& Job) const;
+ FString GateWord(const FJob& Job) const;
+ FString GateWhy(const FJob& Job) const;
+ FString WorkNow() const;
+ FString PointWhy() const;
+ FString RecordWhy() const;
+ FString PhotoWhy() const;
  FString JobLocation(const FJob& J) const;
  bool ChargeEmergencyFeederFuse();
  bool CanRegisterPhotoEvidence() const;
  TArray<FS47Task> Tasks() const;
  void OpenOperations();
  void OpenTracking();
+ void OpenBearingPlot(); // LOOP-R5A-20261117: PLOT A BEARING FROM STATION, April's figure (FS47SaroKnows::PlotBearing)
  void OpenStatus();
  void OpenReceiver();
  // D48-20261110 (D46-16): the operator says the take sounds like a known reference (the reel deck's MATCH key, the DATA page's MATCH key).
@@ -163,6 +191,93 @@ public:
  // Night 0: today. TagPhotoClaim: a photograph claim ("strange.<group>.n<night>"), when its group is one of the five. Saved as
  // "dossier" once there is a tag; a save from before is rebuilt from what it kept (FS47Dossier::Rebuild).
  FS47Dossier Unknowns;
+ // FIELD-SOURCES-20261114 trinn 1 (S47FieldSources.h): the field's sources, saved as "sources" (optional). Nothing reads it to decide
+ // anything yet. SourcesLive: Freeform's own rules (RulesLive), never a Story night. SourceFor: Ensure for what is out tonight
+ // (FS47Happenings::OutTonight's Event; tonight's lead keeps its place id). SourceOutTonight: the same, asked now (the take's).
+ // SourceNear: a source of the night of Clock within reach of X, Z (road-local); SourceHere: of the player, now.
+ FS47FieldSources FieldSources;
+ bool SourcesLive() const;
+ FString SourceFor(int32 Night,const FString& Event,const FString& Place,double X,double Z);
+ FString SourceOutTonight();
+ FString SourceNear(double X,double Z,double AtClock) const;
+ FString SourceHere() const;
+ void SourceLink(const FString& Id,const FString& What,const FString& Ref,double At=-1);
+ static bool FieldSourcesSelfTest(TArray<FString>& Lines);
+ // FIELD-SOURCES-20261114 trinn 2 (S47FreeformSources.cpp; the causes in S47FieldSources.h). PulseSourceFor: the source of an
+ // unusual take with no instrument cause (the first pulse, one odd because of what is out tonight, or a local cause still standing),
+ // made with its cause when it is first decided; bInOut goes false unless the cause is the unknown out tonight (then it is the night's
+ // lead, as before). Empty outside SourcesLive (as trinn 1: the lead's when bInOut). PulseStanding: a local cause still on the pulsar
+ // card tonight (TakeAnomalous then makes the take odd). PulseRigAt: the transmitter's rig stands at that place now (FS47Places
+ // draws it); PulsePatchLoose: the equipment's feed cable under the printer is loose now. SettlePulse: the player put an end to it.
+ // PulsePacketLine: what the packet says of it when it gives no bearing of its own (empty: nothing).
+ FString PulseSourceFor(const FJob& J,bool& bInOut);
+ const FS47FieldSources::FSource* PulseStanding(const FJob& J) const;
+ FS47FieldSources::ECause PulseCauseFor(int32 Night,bool bFirst) const;
+ // LOOP-R1-20261116: the rule on a drawn cause: the first pulse a transmitter, the equipment's not before EquipmentFromNight.
+ static constexpr int32 EquipmentFromNight=3;
+ // LOOP-R2-SIDE-20261116: a night of the station's own cable sends the player out too: the side log's circle (S47FreeformSources.cpp).
+ // True when it was pencilled now (once a day).
+ bool SideLogCircle(int32 Night);
+ static constexpr double SideLogSpread=20;
+ static const TCHAR* SideLogToast(){return TEXT("SARO LOG / Apart from the ticks, the side log has a faint return off the main beam, out on the land. Circled on your map. The rack can wait for you.");}
+ static FS47FieldSources::ECause PulseCauseRule(FS47FieldSources::ECause Drawn,int32 Night,bool bFirst);
+ bool PulseRigAt(const FString& PlaceId) const;
+ bool PulsePatchLoose() const;
+ bool SettlePulse(FS47FieldSources::ECause Cause,const FString& Words,const FString& PlaceId=FString());
+ FString PulsePacketLine(const FJob& J) const;
+ // Each frame: the walkie near the rig, the click under the printer, the late card held for field work.
+ void StepPulse(double Dt);
+ // DISCOVER-20261114 (S47FreeformDiscover.cpp; a reader followed a new player through Freeform and found the new systems could not
+ // be found): each says itself once. StepDiscover: the first time within JarsReach of a field source with an empty jar to fill, one
+ // thought with the kit's key (JarsThought). SettledPay: a cause put right (the lead seated, the rig unclipped) pays once a source as
+ // the kind "settled" (SettlePulse; SettledLine is OPS's line in the notebook). NoteGeigerOpen: the first field record that opens the
+ // Geiger tube on OPS's list says what a counter is built from (RecordEvidence; Dale over the walkie when he hears, a toast always).
+ // PauseEased: the stress the pause brought down through the narrower view's mark, a thought at most once a night (FS47Stress).
+ // Discovered: the ones said ("jars", "geiger"), saved as "discovered"; PauseEasedNight: saved as "pauseEased". Both optional.
+ static constexpr double JarsReach=40;
+ static constexpr int32 SettledPay=6;
+ void StepDiscover(double Dt);
+ void NoteGeigerOpen(const FString& Id);
+ bool PauseEased();
+ bool Discovered(const TCHAR* Key) const{return DiscoveredSaid.Contains(Key);}
+ static FString JarsThought(const FString& KeyLabel);
+ static FString SettledLine(FS47FieldSources::ECause Cause,int32 Code);
+ static FString GeigerPartsLine();
+ static FString GeigerPartsDale();
+ static FString PauseThought();
+ static TArray<FString> DiscoverWords(); // every word of these (the lint), the notebook's sample row and the ashtray's prompt with them
+ static bool DiscoverSelfTest(TArray<FString>& Lines);
+ TSet<FString> DiscoveredSaid;
+ FString SettledSaid; // the last SettledLine, until the finder's toast takes it (TakeSettledLine)
+ FString TakeSettledLine(){FString Out=MoveTemp(SettledSaid);SettledSaid.Reset();return Out;}
+ int32 PauseEasedNight=0;
+ double DiscoverIn=0;
+ bool JarsToFill() const; // an empty jar (or a bag) for the next sample, as TakeSampleAt would find it
+ // LATE-CARD (Tom 14 November, point 3): the night watch held for field work. FieldWorkHolds: a source of tonight is a field
+ // investigation under way now (FS47FieldSources::HoldsFieldWork, with the player's place). A night watch card not begun, of tonight,
+ // is held (FJob::bHeldLate, saved "heldLate") once that is true while its window is open; held, it shuts at NightWatchHeldCloses
+ // (06:30 on the shift's clock, before the day turns), so it is the same shift's card and pays as one taken on time. ShutFor: the
+ // card's own shut, held or not.
+ static constexpr double NightWatchHeldCloses=30.5*3600.;
+ bool FieldWorkHolds() const;
+ bool AtSaroNow() const; // on SARO's grounds (its area), what lets a hold go before 04:00
+ // DARK-OUT-20261117: out in the county now, on foot or in the truck, off SARO's ground and not under a roof (S47NightTiers::AwayOutdoors):
+ // where the dark opens the tiers. False with no world.
+ // LOOP-R13A: asked every frame (SIDEBAND, the groups' stare): the answer is kept for AwayCacheSeconds of real time, and asked again at once
+ // when the area, the truck or the player's place (more than AwayCacheMoveM) changes. AwayCacheFresh: the rule, pure.
+ bool AwayOutdoorsNow() const;
+ static constexpr double AwayCacheSeconds=.25,AwayCacheMoveM=2.;
+ static bool AwayCacheFresh(double Now,double At,bool bSameArea,bool bSameDriving,double MovedM){return At>=0&&Now>=At&&Now-At<AwayCacheSeconds&&bSameArea&&bSameDriving&&MovedM<AwayCacheMoveM;}
+ mutable double AwayCacheAt=-1;mutable FString AwayCacheArea;mutable FVector2D AwayCachePos=FVector2D::ZeroVector;mutable bool bAwayCacheDriving=false,bAwayCache=false;
+ double ShutFor(const FJob& J) const{return NightWatch(J)&&J.bHeldLate?NightWatchHeldCloses:EveningShut(J);}
+ // Tests (pure): where the player is for FieldWorkHolds, -1 the world's, 0 at SARO, 1 away 1 km off a source, 2 out at it, 3 away 3 km off.
+ void TestFieldPlace(int32 Where){TestPlace=Where;}
+ static bool PulseCauseSelfTest(TArray<FString>& Lines);
+ // -S47PulseCauseTest: the same extra pulse with each of the three causes in one run, PASS or FAIL per cause, then the game exits
+ // (S47FreeformSources.cpp; called from StepPulse). TestCause: forces the cause as -S47PulseCause does (None: not).
+ void StepPulseCauseTest(double Dt);
+ FS47FieldSources::ECause TestCause=FS47FieldSources::ECause::None;
+ int32 PulseTestStage=-1;double PulseTestAge=0;
  // LOOP-DOSSIER-GIVES-20261113: bHere, the find was got where the player stands (its hour and place go in the tag); false for a bench's
  // (an enlargement in the darkroom). What each stage gives: the map's mark (DossierMap), the extra bearing (FS47Places::AfterRegistered
  // asks DossierExtraOpen and DossierSpendExtra), the hours on tonight's note (DossierTasks).
@@ -174,6 +289,9 @@ public:
  // The receiver's unusual take, heard (S47AlienKinds' kind as an int, the tier of its hour as ES47Allowed): the far two's TAPE.
  void DossierHeardTake(int32 SigNight,const FString& JobId,int32 AlienKind,int32 TierCode,double Cursor);
  static int32 DossierHabitsFrom(const FS47RhythmData& Rules); // the curve's first week with danger in it
+ // NEAR-CONTACT-20261117: the first night a field or site visit may come: their from_day, and not before the curve's first row with
+ // danger in it (FS47Rhythm::May's first_days; day 5 as shipped).
+ static int32 DossierVisitFrom(const FS47RhythmData& Rules);
  void DossierMap(FS47MapView& View) const;
  void DossierTasks(TArray<FS47Task>& Out) const;
  bool DossierExtraOpen(int32 Night) const;
@@ -203,6 +321,93 @@ public:
  FString TestMergeDossier();  // F10: the first pair kept side by side filed as one, or taken out again tonight
  FString TestFillDossier(); // F10: sample evidence for three files; what it says
  static bool DossierSelfTest(TArray<FString>& Lines);
+ // FIELD-SOURCES-20261114 trinn 3 (S47FieldPay.h, S47FieldSamples.h; the session's part is S47FreeformFieldEvidence.cpp).
+ // EarnFieldFor: field money once a Ref (a field source's id) and Type (the kind of evidence), through EarnSide and so under the
+ // week's cap; a second time pays 0 and is counted as refused. No Ref, or outside Freeform's rules: EarnSide as before. Each payment
+ // and each week's end is logged with what film and fuel cost that week (FieldPay.WeekLine). Distance gives no bonus.
+ FS47FieldPay FieldPay;
+ // OutWhy (review): what the player is told: Paid in full, Capped (the week's cap took some or all of it), Before (that source and
+ // kind were paid before: nothing, whatever the cap). PaidBeforeLine: the receipt's and the toast's words for Before.
+ enum class EFieldPay : uint8 { Paid, Capped, Before };
+ // ECON-R3-20261117 (foreløpig, Tom ser over tallene): TakenAt, the clock the evidence was got (-1: not known); bNearBeing: the being
+ // itself was in reach (a figure in the frame). Close work (CloseWork): got while the source was live (from when it was first met to
+ // its Until, or CloseWorkWindow after it when no Until is known) or near the being: CloseWorkPay outside the week's cap, once with
+ // the evidence's own payment (a second of the same Ref and Type is refused before it gets here). The week's new kinds
+ // (WeekKindPay): from week 2, the first delivery of each kind of source (FirstKindKey) in a week adds WeekKindPay outside the cap,
+ // when the first of its kind did not pay for it; counted from FieldPay's rows, so nothing new is saved.
+ static constexpr int32 CloseWorkPay=10,WeekKindPay=10;
+ static constexpr double CloseWorkWindow=3600;
+ static bool CloseWork(double From,double Until,double TakenAt,bool bNearBeing);
+ int32 EarnFieldFor(int32 Amount,const TCHAR* Kind,const FString& Ref,const FString& Type,EFieldPay* OutWhy=nullptr,double TakenAt=-1,bool bNearBeing=false);
+ int32 PayWeekKind(const FString& Ref,const FString& Type);
+ static FString PaidBeforeLine(const TCHAR* What);
+ // LOOP-R1-20261116 (Tom: «gameplay loop er viktigst»): what a toast says of field money paid: the sum, or that the week's allowance
+ // is used up, or (Before) that it was paid before. PayRecording: a field logger's tape or a cassette with something on it, once a
+ // tape (Type "logger", under the week's cap); returns the toast's words.
+ static FString FieldPayLine(int32 Paid,EFieldPay Why);
+ static constexpr int32 LoggerPay=6,TapePay=6;
+ FString PayRecording(const FString& Ref,const TCHAR* Kind,int32 Amount);
+ // LOOP-R1-20261116: NOW's row while Dr. Ward's reply on a jar read at the bench is still to come; empty with none.
+ FString WardDueRow() const;
+ static FString FogRefusal(); // OPS's words for a fogged frame
+ static TArray<FString> FieldEvidenceWords(); // the session's own words for trinn 3 (the lint)
+ bool FieldPaidFor(const FString& Ref,const FString& Type) const{return FieldPay.Has(Ref,Type);}
+ // Tom's rule for photographs (decision 6): a frame still on the roll in the camera (exposed, not yet in the developing tank) when
+ // the player is taken from the field is not secured: it is fogged in the light, counts for nothing at OPS, and its claim stays in
+ // the dossier as seen, never on film. A frame in the tank or further, at SARO, is secured and counts as any. FogFrames marks them
+ // (the count); SyncFog sets the dossier's lost photographs from the claims' prints. Saved as "fogged" (optional).
+ TSet<FString> FoggedShots;
+ bool PhotoFogged(const FString& ShotId) const{return FoggedShots.Contains(ShotId);}
+ int32 FogFrames(const TArray<FString>& ShotIds);
+ void SyncFog();
+ // The roll at the taking (review): the frames still in the camera fogged, once a taking, whoever asks first (FieldEvidenceStep
+ // at the lift, FS47Taken at the waking); the count for this taking either way (0: none on the roll, or not out in the field).
+ int32 FogTheRoll();
+ int32 LastFogCount=0;
+ // Samples (decision 7): the sample kit's key ("sample"): out on the land it takes the next sample the ground here holds
+ // (TakeSampleAt: road-local metres; the jar, 0 none, and the words either way); at SARO it puts the next jar on the TEST LAB bench
+ // (ReadNextSample), which sends it on to Dr. Ward; her reply comes on the telex the next morning and pays once a source and a
+ // kind of sample (WardReplies). Saved as "samples" (optional).
+ FS47FieldSamples Samples;
+ bool UseSampleKit();
+ int32 TakeSampleAt(double X,double Z,FString& Words);
+ int32 TakeSleeveSample(double X,double Z,FString& Words); // GEIGER-USE-20261114: the sleeve the counter read after coming to (S47GeigerSurvey.h)
+ bool ReadNextSample(FString& Words);
+ // The TEST LAB bench in the east wing (FS47FreeformWorld::AnalyzeJar, BenchJob "jar:<n>"): the jars carried in, the next one for
+ // the holder (0: none), and the bench's reading when its run is done (once a jar; false: no such jar or read already).
+ int32 JarsForBench();
+ int32 NextJarForBench();
+ bool ReadJar(int32 Jar,FString& Words);
+ int32 WardReplies();
+ // The phenomenon's entry for one field source on a dossier sheet: what came from that place and night (S47Dossier::EntryHead,
+ // EntryRow). Empty when the source has nothing to show.
+ FString SourceEntry(const FString& SourceId) const;
+ FString SourcePlaceTitle(const FS47FieldSources::FSource& Source) const;
+ // Every frame from DossierHabitStep: the sample key, the light on the roll, what film and fuel cost, Dr. Ward's replies, the week's line.
+ void FieldEvidenceStep();
+ void SaveFieldEvidence(const S47J::FObj& Record) const;
+ void LoadFieldEvidence(const S47J::FObj& Saved);
+ static bool FieldEvidenceSelfTest(TArray<FString>& Lines);
+ // PLASTER-CAST-20261114 (S47PlasterCast.h; the session's part is in S47PlasterCast.cpp): plaster casts of prints and marks, saved as
+ // "casts" (optional). PlasterInStock: casts' worth in the stock ("plaster"). CastRefusal: why none can be poured there now (empty:
+ // it can). PourCast: poured at G, with its field source (the one there that night, or one made for it); its number, 0 and Words
+ // why not. LiftCast: once set, into the field case, with its notebook line and its find filed with the source. ShelveCast: the next
+ // cast brought in onto the shelf in parts storage, paid once a source and the kind "cast". StepCasts: rain or the print going
+ // spoils plaster that has not set; a set cast never lifted is lost after LostAfter, a spoilt row goes with its puddle. RainIn: the
+ // first rain in (From, To], -1 none.
+ FS47PlasterCasts Casts;
+ // GREY-TRACES-20261115 (S47GreyErrand.h): what the small grey ones left at SARO and until when, saved as "greyTraces" (optional)
+ TArray<S47GreyErrand::FKeptTrace> GreyTraces;
+ int32 PlasterInStock() const;
+ FString CastRefusal(const S47Cast::FGround& G) const;
+ int32 PourCast(const S47Cast::FGround& G,const FString& Area,double RoadX,double RoadZ,FString& Words);
+ bool LiftCast(int32 N,FString& Words);
+ bool ShelveCast(FString& Words);
+ bool DiscardCast(FString& Words); // review: the oldest cast on a full shelf taken down and thrown out
+ int32 StepCasts();
+ double RainIn(double From,double To) const;
+ static bool PlasterCastSelfTest(TArray<FString>& Lines);
+ int32 FieldWeekLogged=0,FieldFramesSeen=-1;double FieldFuelSeen=-1,FieldEvidenceLast=-1e9;bool bFogDone=false,bSampleKey=false;
  // FIX-20261110: the station's files (S47StationFiles), a new one marks RECORDS. FIX10-10 (12 Nov): the files opened are saved
  // (stationFilesSeen, by key), so a released file stays marked until it is read, across days and Continue.
  uint32 StationFilesSeen=0;bool StationFileDue() const;
@@ -234,7 +439,7 @@ public:
  // M7-HUD-20261109: the objective as the HUD's card says it, at most S47HudGauges::CardMost characters: the place and the next thing
  // to do. Objective() stays whole for the pause menu and the notebook.
  FString HudObjective() const;
- // Dr. Ward's letter or his assessment waiting (FS47Predecessor::TaskLine "MAILBOX / ...", "OPS / There is a letter ...", "OPS / Dr.
+ // Dr. Ward's letter or her assessment waiting (FS47Predecessor::TaskLine "MAILBOX / ...", "OPS / There is a letter ...", "OPS / Dr.
  // Ward's assessment ..."): the next thing to do once the first shift is done.
  static bool LetterWaits(const FString& Line);
  // TASKS-TEN-20261113 (change 3): a line that says how things stand (SARO under review, the post's flag up, a parcel due, YOU / Tired):
@@ -316,6 +521,9 @@ public:
  double BodyStartHour(int32 Night) const;
  bool QuietNight(int32 Night) const;
  bool TheirHoursNow(double AtClock) const;
+ // DARK-OUT-20261117: the same where the player is: bAwayOutdoors (AwayOutdoorsNow) starts them as much earlier as the full tier moves out
+ // there (S47NightTiers::AwayStartHour), still until six and never on a calm night; false: TheirHoursNow(AtClock).
+ bool TheirHoursNow(double AtClock,bool bAwayOutdoors) const;
  // Past the night's start, calm or not: a call can come on a calm night too. Leads nowhere then.
  bool NightStarted(double AtClock) const;
  int32 TimesTaken() const{return TakenCount;}
@@ -326,7 +534,9 @@ public:
  // M7 (Tom, 9 November): less for a card, more for a card done well. The base by how old the card is, and on top of it $2 for a card
  // registered on its day or the next, $3 for a recording that reads (CleanRecordQuality), and $1 for an anomaly carried through its
  // check (the reel deck's one listen, or an instrument's control: GAMEPLAY-LOOP-01). A good card pays $19 against the old $20; a sloppy late one $10 or less. Quality pays better than quantity.
- static int32 PayAfterDays(int32 Days){return Days<=1?14:Days==2?10:Days==3?7:4;}
+ // ECON-R3-20261117 (foreløpig): the base $14 to $8 (and the older days in step), the bonuses as they were: a good card $13, three a night
+ // about $39, so that the field, not the desk, is the way on; the desk stays a safe floor.
+ static int32 PayAfterDays(int32 Days){return Days<=1?8:Days==2?6:Days==3?4:2;}
  static constexpr int32 OnTimeBonus=2,CleanBonus=3,ControlBonus=1;
  static constexpr double CleanRecordQuality=.6;
  // LOOP-CAREFUL-PAYS-20261113 (→ M3, M2): the clean bonus only for a sky fix the operator made himself (FJob::SkyBy 2: none). Hints cost nothing.
@@ -348,18 +558,27 @@ public:
  bool TrainingCard(const FJob& Job) const{return !TutorialJobId.IsEmpty()&&Job.Id==TutorialJobId;}
  // M7 (C's economy model): the county's power line is charged a base and a fault tariff for each antenna that is out of service.
  // CHAIN-5-20261109: it used to be a charge per antenna in service, so every repair made the sheet dearer; now every repair makes it
- // cheaper (a full array costs the base only). The tariff goes up with the weeks: $1 an antenna out on the first sheet, $1.50 on the
- // second and third, $2 from the fourth (UpkeepHalves, half-dollars). The same range as before: $10 to $64.
+ // cheaper (a full array costs the base only). The tariff goes up with the weeks (UpkeepHalves, half-dollars; ECON-R3 below).
  static constexpr int32 ReviewPowerBase=10,ReviewPowerPerDish=1,ReviewFuel=15,ArrearsCap=80,LostHoursDiscount=15;
- static int32 UpkeepHalves(int32 Week){return Week<=1?2:Week<=3?3:4;}
+ // ECON-R3-20261117 (foreløpig): doubled from the first sheet, $2 an antenna out, $2.50 on the second and third, $3 from the fourth, so
+ // that a repaired antenna pays for its relay in four to six weeks. $10 to $91 with every antenna out.
+ static int32 UpkeepHalves(int32 Week){return Week<=1?4:Week<=3?5:6;}
  static int32 ReviewPowerFor(int32 Week,int32 Dishes){return ReviewPowerBase+FMath::Clamp(27-Dishes,0,27)*UpkeepHalves(Week)/2;} // Dishes: antennas in service (CHAIN-5-20261109)
  int32 ReviewPowerNow() const{return ReviewPowerFor(ReviewWeek+1,AvailableDishCount());}
  // M7 (Tom, 9 November): money from the field work (copies sold to the souvenir man, the documentation credit for a photograph, a tip
  // read on 1420, the sky-watch van) is worth having, and capped so that it never beats the job: SideCap a week, the rest goes unpaid.
  // CHAIN-5-20261109: in the fiction the cap is the university's field allowance, a fixed sum a week that the weekly sheet names.
  // Returns what was paid. Kind is for the log.
- static constexpr int32 SideCap=35;
+ // ECON-R3-20261117 (foreløpig): $35 to $60, for evidence from a source or a happening (photographs, samples, recordings, casts, the
+ // night's field record). The small change of the town (a souvenir copy, a tip read on 1420) is paid outside it, OddCap a day in all
+ // (EarnOdd; saved as "oddDay", "oddPaid", optional). StartCash: what a new game begins with ($120 to $60: the first buys are choices).
+ static constexpr int32 SideCap=60,OddCap=3,StartCash=60;
  int32 EarnSide(int32 Amount,const TCHAR* Kind);
+ int32 EarnOdd(int32 Amount,const TCHAR* Kind);
+ int32 OddLeftToday() const{return OddDay==DayNumber?FMath::Max(0,OddCap-OddPaid):OddCap;}
+ int32 OddDay=0,OddPaid=0;
+ // Set by EarnFieldFor for the pay toast EarnSide makes ("+$10 close work"); not saved.
+ int32 CloseTail=0;
  int32 SideLeftThisWeek() const;
  // M7 (Tom, 9 November): time is the second currency. Each card registered takes time off the night and adds to how tired you are
  // (FS47Fatigue::Desk); a third card in one evening more. What the evening's cards took is on OPS.
@@ -383,18 +602,31 @@ public:
  struct FWeekCosts{int32 Wear=0,Film=0,Fee=0,Poor=0,Prints=0,Tapes=0,Tape=0,Repairs=0;double Km=0;int32 Total() const{return Wear+Film+Fee+Tape+Repairs;}};
  // For the review that falls at the end of this week (1-based): what it will charge besides power and stores.
  FWeekCosts WeekCosts(int32 Week) const;
+ // LOOP-R3C-20261116: the week's truck wear for Km driven (WeekCosts uses it; the self-test measures it)
+ static int32 WearFor(double Km){return FMath::IsFinite(Km)&&Km>0?FMath::Min(WearCap,int32(Km/2.)*WearPerTwoKm):0;}
  static int32 StandbyFor(double WaitSeconds){return FMath::Clamp(FMath::CeilToInt(WaitSeconds/(3*3600.)),0,4);}
  int32 StandbyPaid() const{return StandbyTotal;}
  int32 Arrears() const{return Carried;}
  int32 NextReviewDay() const{return (ReviewWeek+1)*7+1;}
  FString NextReviewText() const;
  void StepWeeklyReview();
+ // LOOP-R8B-20261117 (the week-two critic: what went over ArrearsCap was dropped without a word): the sheet names what it wrote off,
+ // and two days before a sheet (days 6, 13, ...) one toast says when what it comes to so far (as NextReviewText) is more than the
+ // budget holds. Nothing in the numbers changes; once a day, not saved (a Continue may say it again).
+ int32 ProjectedBill() const;
+ static bool BillWarnDue(int32 Day,int32 ReviewDay,int32 Bill,int32 InHand){return Day==ReviewDay-2&&Bill>InHand;}
+ static FString BillWarnText(int32 Bill,int32 InHand);
+ static FString ForgivenLine(int32 Forgiven);
+ bool StepBillWarning(); // true when the warning was said now
+ int32 BillWarnedDay=0;
  // Being taken costs (Tom, 7 November): cards docked, windows gone by, a case of its own. Secured work, money earned, film and originals stay.
  FString TakenCosts(double SafeClock);
  void LostTimeTrace(int32 Clue);
  bool CameraLeftOut() const;
  TSharedPtr<class FS47LeftGear> Gear;
  TSharedPtr<class FS47Places> Places;
+ // STRIKE-FIELD-20261116: Tafoya Flat, the lightning field (S47StrikeField.h); only with -S47StrikeField. Saved as "strike".
+ TSharedPtr<class FS47StrikeField> StrikeField;
  // D48-20261110: the balloon find's model, its blinking beacon and its instrument box, and what the box brings (S47Balloon.h).
  TSharedPtr<class FS47Balloon> Balloon;
  // Where a night's event happens: one list for the whole land, the farm one place on it (S47EventPlaces.h).
@@ -426,6 +658,8 @@ public:
  TSharedPtr<class FS47Happenings> Happenings;
  // WEEKLY-CASE-20261109: the week's authored case, one owner that whoever asks about danger sees (S47WeekCase.h).
  TSharedPtr<class FS47WeekCase> WeekCase;
+ // WEEK3-CASE-20261117: the same case once more in week three, at the empty post in town (S47WeekCasePost.h).
+ TSharedPtr<class FS47WeekCasePost> WeekPost;
  // DIRECTOR-TOOL-20261109: Tom's scripted events (Content/Director/scripted) and their editor behind F10: S47ScriptPlayer.h.
  TSharedPtr<class FS47ScriptPlayer> Scripts;
  // The night's typed log at 06:00, in the notebook and on the telex to Dr. Ward (NIGHTLOG-20261108): S47NightLog.h.
@@ -446,7 +680,7 @@ public:
  TSharedPtr<class FS47WeatherLive> Weather;
  // The hours awake, sleep and the coffee pot (FATIGUE-20261108): S47Fatigue.h.
  TSharedPtr<class FS47Fatigue> Fatigue;
- // Loose things in the hand, carried and thrown, and what hears them land (PHYSICS-20261108): S47Handling.h. Nothing of it is saved.
+ // Loose things in the hand, carried and thrown, and what hears them land (PHYSICS-20261108): S47Handling.h. Saved: only the mug's place and the ashtray (VISIBLE-GEAR-20261114).
  TSharedPtr<class FS47Handling> Handling;
  // The cot at SARO, the same rest as OPS (SARO-COT): S47SaroCot.h.
  TSharedPtr<class FS47SaroCot> Cot;
@@ -456,6 +690,8 @@ public:
  TSharedPtr<class FS47Attention> Attention;
  // N1110 (N1110-6): the door loop at SARO, the visit's other shape (S47DoorLoop.h). Nothing saved.
  TSharedPtr<class FS47DoorLoop> DoorLoop;
+ // SARO-KNOWS-20261114: the traces that somebody above the station knows more than it says (S47SaroKnows.h). Saved "saroKnows".
+ TSharedPtr<class FS47SaroKnows> SaroKnows;
  // A fault is drawn for today and has not yet come: what a round can still catch.
  bool FaultDueLater() const;
  int32 RecordsOnDay(int32 OnDay) const;
@@ -477,6 +713,11 @@ public:
  bool BuyKit(const FString& Id);
  // Gear that came by post, already paid for (FS47Mail): the station has it now. False: no such gear, or it has it already.
  bool ReceiveKit(const FString& Id);
+ // CAMERA-UPGRADES-20261116: kit sold over a counter in Caliche (FS47Openings::InTown: the flash at the film counter), paid for and
+ // in hand at once. False: not such kit, already in hand, or not the money (Feedback says).
+ bool BuyKitAtCounter(const FString& Id);
+ // The flash armed on the camera (S47CameraKit::ToggleFlash); saved as the optional "camFlash" (an older save: off).
+ bool bFlashArmed=false;
  void TestGiveKit(const FString& Id){Kit.Add(Id);}
  void TestTakeKit(const FString& Id){Kit.Remove(Id);}
  // Sleeping away from the station. At a motel nothing wakes you; on a cot out on the land whatever comes by does.
@@ -657,8 +898,16 @@ public:
  // thing at one place: ANOMALY DETECTED on the receiver, record it there, one listen at the reel deck, confirm at OPS, the packet at
  // the printer, the binder. No control to record, no second reel, no chart to fetch: the original is kept as the take ends.
  static bool PlainAnomaly(const FJob& J);
+ static bool TapeWaits(const FJob& J); // the retained take waits for the reel deck (REEL-DIRECT-20261114: public for the deck's due lamp)
  // One listen at the reel deck: the original heard from the start past its last extra tick.
  static bool TapeHeard(const FJob& J);
+ // R8C-REEL-20261117 (critics: the fifth full replay is a chore): once one anomaly has been reviewed in full in this save (its
+ // finding, pulse-review), a later take is heard when one unbroken stretch of play covers the tick window (MarkCoversTicks' ends).
+ static bool TicksHeard(const FJob& J);
+ // one step of listening at the deck from Was to At: the heard edge (OriginalCovered / ControlCovered) and the original's stretch
+ static void AdvanceHeard(FJob& J,double Was,double At,bool bOriginal);
+ bool RepeatReview() const;
+ bool ReviewHeard(const FJob& J) const;
  // RX-ANOMALY-FLOW-20261113 (-> M3, Tom 13 November: from RECORD on the receiver to the sound confirmed at the reel deck, with a
  // reference to hear it against). The extra-tick take, once it ends, waits on the receiver's RECORD tab until the operator retains it
  // there (RetainTake): its original page goes into the notebook and the 8-second station reference (antennas out, the internal
@@ -673,6 +922,16 @@ public:
  int32 ReceiverDuePage() const { return ReceiverDueTab(); }
  // The selected job, tuned and ready, would be an extra-tick take if recorded now (StartAcquisition decides the same way).
  bool AnomalyAhead() const;
+ // Tom 15 Nov: the receiver does not say ANOMALY DETECTED at once. From the moment the condition first holds for a take it shows
+ // ANALYSING for 3 to 5 s (the delay is the take's own, from its id), then ANOMALY DETECTED blinking 0.5 s on / 0.5 s off for
+ // 3.5 s, then steady. Only what the glass and the HUD line show is held back; RECORD, the take and the hints are as before.
+ enum class EAnomalyShow:uint8{None,Analysing,BlinkOn,BlinkOff,Steady};
+ static constexpr double AnomalyBlinkSpan=3.5;
+ static double AnomalyDelay(const FString& JobId);
+ static EAnomalyShow AnomalyShowAt(double Age,double Delay);
+ bool AnomalyCondition(const FJob& J) const; // tuned and ready, or the unusual take on tape before the reel deck has heard it
+ EAnomalyShow AnomalyShow() const; // the current job
+ double AnomalyAgeSeconds() const { return AnomalyAge; }
  // RX-ACQUIRE-SKY-20261113 (-> M3, Tom 13 November): the receiver's ACQUIRE page is a sky chart; the operator steers a reticle to where
  // the antennas' bearings cross and the receiver takes the fix, then TUNE is the frequency search (S47SkyAcquire.h the rule,
  // SS47SkyChart the picture, S47FreeformSky.cpp the session's part). Where the rule is live (a real game; a developer run only
@@ -696,6 +955,9 @@ public:
  // for the small scopes. Nothing is decided here. RxFeed: one reading a frame for every painted part. SiderealDeg: the station's
  // sidereal time from the world's clock and date, for the sky chart's stars.
  FS47RxLive RxLive() const;
+ // D81-HEADERS-20261116 (Tom, d81: the other PCs still lacked the receiver's header): the same header's reading for any of the four
+ // terminals (0 array, 1 receiver, 2 tracking, 3 OPS): its own name drawn large and its own TERM, the clock and the array's pointing.
+ FS47RxLive HeaderLive(int32 Screen) const;
  TSharedRef<FS47RxFeed> RxFeed() const;
  double SiderealDeg() const;
  bool AudioAction(const FString& Action);
@@ -717,6 +979,7 @@ public:
  FString FindingText(const FString& Id) const { return Findings.FindRef(Id); }
  // The day a finding was kept on (0: never), and every finding kept on or after a day: what the Ledger reads for its front page.
  int32 FindingDay(const FString& Id) const { return FindingDays.FindRef(Id); }
+ const TMap<FString,int32>& FindingDayMap() const { return FindingDays; } // SARO-KNOWS-20261114
  TArray<FString> FindingIdsFrom(int32 FromDay) const;
  // N1110 (pace, critic 3): the night's one big thing. A record is one if it is a taking on this day (taken-<day>-<clock>), the broken rule kept this
  // day, or the door loop or its chase on this day. The chase, the attention visit, the door loop and a landing the night did not plan wait when one has played.
@@ -743,12 +1006,99 @@ public:
  // weekly sheet as carried arrears (false, capped like any carried bill). Never refused and never touches the requisition.
  bool BillTow(int32 Fee);
  void Earn(int32 Amount);
+ // LOOP-R1-20261116: what of the last pay went to the requisition and the weekly sheet first (not saved), and the toast's words.
+ int32 LastHeld=0;
+ static FString HeldLine(int32 Amount,int32 Held);
+ // ---- LOOP-R2A-20261116 (Tom: «iterer gameplay-loopen til AAA»; S47FreeformRewards.cpp) ----
+ // Field money that matters: the first of each kind of source delivered (FirstKindKey: "landing", "carcass", "rv", "jar", "logger")
+ // pays FirstKindPay once in a game outside the week's $35 allowance (FieldPay.HasFirst, saved with "fieldPay"); the full Alderete
+ // report pays AldereteReportPay outside it too. EarnOutside: money outside the allowance (a toast says so).
+ static constexpr int32 FirstKindPay=15,AldereteReportPay=25;
+ static FString FirstKindKey(const FString& SourceKind,const FString& Type);
+ static FString FirstKindTitle(const FString& Key);
+ FString FirstKindOf(const FString& Ref,const FString& Type) const;
+ int32 PayFirstKind(const FString& Ref,const FString& Type);
+ int32 FirstKindsPaid() const{return FieldPay.FirstsPaid().Num()*FirstKindPay;}
+ int32 EarnOutside(int32 Amount,const TCHAR* Kind);
+ // The pay toast's tail for field money: "Allowance $27 of $35 left this week."
+ FString AllowanceLine() const;
+ // What the night paid, by kind (not saved: a Continue starts the night's count again), and the morning sheet at 08:00 that sums it
+ // up in the notebook ("morning-sheet-<night>") and a toast. Pay counts what Earn took in; Held what of it went to credit first.
+ enum class EPayAs:uint8{Desk,Field,Ward,Outside};
+ struct FNightPay{int32 Night=0,Desk=0,Field=0,Ward=0,Outside=0,Held=0;int32 Total() const{return Desk+Field+Ward+Outside;}};
+ FNightPay NightPay;EPayAs PayAs=EPayAs::Desk;double PaySoundAt=-1e9;
+ // SAVE-SAFETY-20261116: the fields of the loaded "freeform" this build does not know (a newer build's), put back by every Save
+ mutable TMap<FString,TSharedPtr<FJsonValue>> UnknownSaved;
+ // SAVE-SAFETY-20261117: the names this build knows: the list of what Save (and its helpers) can write, and everything a Save in this
+ // run has written. A name on it is never carried over from the loaded save (a field this build stopped writing, camFlash off,
+ // caseSheets empty, goes); the self test checks that Save writes nothing that is not on the list.
+ static const TSet<FString>& ListedSaveKeys();
+ static TSet<FString>& KnownSaveKeys();
+ static FString MorningSheetText(const FNightPay& P);
+ bool StepMorningSheet();
+ void PaySound();
+ // FEEL-TIERS-20261117 (S47Feedback): a milestone's card (three typed lines, lock_confirm, the pay stamp; other toasts wait 2 s),
+ // a tier's sound alone (bHint: a phase with the receiver's hint instead of the chip), a sound from Content/RxAcquire/Audio or Else.
+ void Milestone(const FString& L1,const FString& L2,const FString& L3=FString());
+ void TierSound(S47Feedback::ETier Tier,bool bHint=false);
+ void RxSfx(const TCHAR* Name,float Gain,float Rate,TFunctionRef<void()> Else);
+ // A mission's report filed whole (Mine, Rock, Alderete): the first of them in a game is a milestone (Findings has its report).
+ void MissionFiled(const FString& Title);
+ int32 PhotoToldDay=0; // the day the lab's instruction was last said after a frame (not saved: once more after a Continue)
+ // The catalog opened by what was done: offers open now that were not (KitWaits), each said once with a toast, a notebook line and a
+ // row in the mailbox. Saved as "kitOpen" (optional; an older save takes what is open as known, without a word).
+ TSet<FString> KitOpened;bool bKitOpenedKnown=false;double KitOpenLook=0;
+ static bool KitOpenedByField(const FString& Id);
+ static FString NewOnCatalogLine(const FString& Title,int32 Price,bool bField);
+ int32 StepKitOpenings();
+ // NOW's first row: tonight's one goal (the mission, the burst, the slip, Ward's reply, in that order), where, how far, what it gives.
+ // OutWhat: the row it names (LOOP-R3A-20261116: Tasks() leaves that row out below it, so it is not said twice)
+ FString TonightRow(FString* OutWhat=nullptr) const;
+ FString FieldOpensNext() const;
+ void StepRewards(double Dt);
+ static bool RewardsSelfTest(TArray<FString>& Lines);
+ // LOOP-R4A-20261117 (S47FreeformHorizons.cpp): goals on three horizons. StationKitLine: once the worn array is whole, the first station or
+ // truck gear not in hand, with its price and why it waits (KitGoalText). KitDay: the first day an offer can be had; the catalog's third
+ // step follows Dr. Ward's letter at the middle of the month (FS47Predecessor::LateCatalogDay). CatalogNextLine: NOW's NEXT row, the next
+ // big step on the catalog with its progress (CatalogProgress). CaseTotalLine: the case board's total and the later cases' day.
+ FString StationKitLine() const;
+ static FString KitGoalText(const FString& Title,const FString& Kind,int32 Price,const FString& Waits,int32 Cash);
+ int32 KitDay(const FString& Id) const;
+ FString CatalogNextLine() const;
+ static FString CatalogProgress(int32 Day,int32 EngineDay,int32 EngineKinds,int32 RdfDay,int32 RdfKinds,bool bEngineOpen,bool bRdfOpen,bool bHaveEngine,bool bHaveRdf);
+ int32 CasesConcluded() const;
+ static FString CaseTotalLine(int32 Concluded,int32 Day);
+ static bool HorizonsSelfTest(TArray<FString>& Lines);
+ // LOOP-R7B-20261116 (S47FreeformTempo.cpp): night 1 from 02:00 has REST UNTIL MORNING as NOW's next step (after Dale's or the OPS
+ // line that the night is quiet, FS47Happenings' night_over); and OPS's "Wait until <source> is up" from the notebook and the parked
+ // truck, with WaitUntil's own wake and refusals.
+ static constexpr double FirstNightRestHour=26;
+ static bool FirstNightRestAt(double AtClock,bool bTutorial,bool bLive,bool bStoryNight=false);
+ bool FirstNightRest() const;
+ static const TCHAR* FirstNightRestRow(){return TEXT("REST UNTIL MORNING / The night is quiet from here. Nothing more is on the schedule before 08:00.");}
+ static FString FieldWaitWhy(bool bLive,bool bTutorial,bool bDriving,bool bEvent,const FString& RestBlock,bool bHunted,bool bTarget);
+ bool FieldWaitTarget(double& At,FString& Source) const;
+ FString FieldWaitLabel(bool bTruck) const;
+ FString FieldWaitBlock() const;
+ bool WaitFromField(double At,bool bTruck);
+ void OpenFieldWait(bool bTruck);
+ static bool TempoSelfTest(TArray<FString>& Lines);
+ // LOOP-R1-20261116: the first shift may not hold the first night: NOW says so from 18:00, and at 19:00 Ward's office closes it as
+ // it stands (its job stays on the list as ordinary work). True when it was closed now.
+ // LOOP-R3A-20261116: the warning from 16:00 (was 18:00), with the hour it closes
+ static constexpr double FirstShiftWarnHour=16,FirstShiftEndHour=19;
+ static const TCHAR* FirstShiftRowText(){return TEXT("Finish the first-shift job by 19:00; tonight's work waits on it");}
+ FString FirstShiftRow() const;
+ bool StepFirstShiftDeadline();
  // Money handed back for something not had (a parcel that could not be handed over): to cash, never to the requisition.
  void Refund(int32 Amount);
  int32 InventoryCount(const FString& Id) const;
  void AddItem(const FString& Id,int32 Count);
  bool Consume(const FString& Id);
  void SetPowerFault(bool bFault);
+ // INVASION-SARO-POWER-20261116: the fault set or given back without the toast and the autosave (INVASION saves nothing); the county's
+ // restore time with it, so a lockout left by a passage is put back as it was.
+ void SetPowerFaultQuietly(bool bFault,double SkyUntil=0){bPowerFault=bFault;SkyFaultUntil=SkyUntil;}
  bool PowerFault() const { return bPowerFault; }
  // FIX-20261110 (Tom, point 2): what passes over SARO takes the mains with it. Sag seconds of dips and torn screens first (time to
  // get to the standby generator), then the mains are out for Out seconds. A running generator carries the station through it, and
@@ -807,6 +1157,7 @@ public:
  // CASES-OPS-20261109: the header's left side, as Story's operations system has it ("SARO OPS V4.2  TERM 1  OPR NIGHT"), and the
  // calendar date of a clock ("28-APR-86").
  static FString TerminalStation(int32 Screen);
+ static FString TerminalName(int32 Screen); // D81-HEADERS-20261116: "SARO OPS", "SARO ARRAY", "SARO RECEIVER", "SARO TRACKING"
  FString TerminalDate(double AtClock) const;
  // The procedure card taped to the desk by the OPS terminal: what the screens used to explain, to be read when wanted.
  static FS47Doc SopCard();
@@ -828,6 +1179,10 @@ public:
  double AimNearness(FVector2D AzEl) const;
  void SetAim(FVector2D AzEl);
  void AimAtSource(){SetAim(FVector2D(TargetAz(),TargetEl()));}
+ // TOM-TRACK-20261117 (Tom, d98: the source is found by ear): true once the current job's source has been found on the tracking plot
+ // (the marker on it, held for the job even if dragged off after), or the array is already pointed there. Until then no page gives
+ // the source's AZ / EL. Kept for the session, not saved (a Continue finds it again, or the job is already pointed).
+ bool SourceFound() const;
  TSharedPtr<FS47FreeformDirector> Director;
  TSharedPtr<FS47FreeformWorld> Field;
  TSharedPtr<FS47CaseFieldTests> CaseField;
@@ -838,9 +1193,12 @@ public:
 private:
  FString WorkActivities(FString* Card) const; // AvailableActivities without the letter
  FVector2D Aim=FVector2D::ZeroVector;FString AimJob;bool bAimLocked=false;
+ TSet<FString> FoundJobs; // TOM-TRACK-20261117 (SourceFound)
  FString ArrayJob; // D48-20261110: the job whose pointing the array and receiver last held (saved "arrayJob"; an older save has none)
  void ReleaseForNewJob(); // D48-20261110: a new job on the same target as the last starts from a released array and a stood-down receiver
  TSharedPtr<FS47CapturePlayer> LiveCapture,TapeCapture;
+ // REEL-GHOST-20261114: passes of each take's original played from its start, and the takes whose knocks have come (not saved)
+ TMap<FString,int32> TapePasses;TSet<FString> TapeGhostDone;
  bool UsesCapturedAudio() const;
  int32 CaptureStartStage=0; // 1 prepare; 2 discard build frame; 3 start on stable frame
  FString AudioStopWhy;
@@ -854,6 +1212,7 @@ private:
  US47Main* M=nullptr;
  bool bActive=false,bDeadly=false,bDead=false,bPowerFault=false,bAnomaly=false,bOldCalendar=false;
  double SkySag=0,SkySagAll=1,SkyOut=0,SkyDipAt=0,SkyDip=0,SkyDark=0;bool bSkyRode=false;int32 SkyTold=0;
+ bool bLightsBackOwed=false; // POWER-RESTORE-20261115: the station's power came back; the thought waits for the player inside (not saved)
  double SkyFaultUntil=0; // FIX10-10: game clock at which the county restores a lockout left by a passage; 0 = none
  void StepSky(double Dt);
  FString ArchiveNote;
@@ -886,16 +1245,35 @@ private:
  int32 ServiceGuide=0,GuideServiceBaseline=0,GuideSupplyBaseline=0;
  // First shift tutorial (0 done/off, 1 accept a job at OPS, 2.. follows the job to filing).
  int32 Tutorial=0;FString TutorialJobId;void StepTutorial();FString TutorialObjective()const;
+ // R8D-20261117 (first-hour critic): where the player is, for the first shift's words: 0 the control room (or away from SARO, or no
+ // rooms loaded), 1 outdoors at SARO, 2 the hall inside the visitor entrance (the dresser with the walkie).
+ int32 FirstShiftWhere()const;
+ // The first shift's steps, one count from the first step to the last (an older save's packet steps count as the last).
+ static constexpr int32 FirstShiftSteps=5;
+ // "FIRST SHIFT 1/5 (by 19:00) / VISITOR ENTRANCE, THEN CONTROL ROOM: OPS (corner PC): ..." and its HUD card (the walkie on the hall
+ // dresser after it while the player is in the hall and the line has room). Pure.
+ static FString FirstShiftLine(int32 Step,const FString& Next,int32 Where);
+ static FString FirstShiftCard(const FString& Full,int32 Step,int32 Where,bool bWalkieInHall);
+ // Day one with job cards up and a live slip: the cards first, then the slip's circle, in one ordered line. Pure.
+ static FString CardsThenSlip(int32 Up,const FString& Due,FString& Short);
+ // After POINT ARRAY: the next place first (the receiver) and how far the array still has to slew, or that it is settling. Pure.
+ static FString SlewLine(bool bOnTarget,double ErrorDeg);
+ // The first job's acceptance: the steps, the training rate and what regular cards pay (JobPay's numbers). Pure.
+ static FString TutorialAcceptLine(const FString& Id,int32 Training,int32 Regular);
  int32 FieldFocus=-1;
  // The case board's "file anyway?" for a filing with nothing behind it yet (critic round 5): its line and cause, -1 none. Not saved.
  int32 FileAskLine=-1,FileAskCause=-1;
  void ClearCompletedSelection();
  bool bGuideSupply=false,bGuideFocus=false;
- int32 DayNumber=1,Cash=120,Loan=0,Selected=0,AudioSourceIndex=0,SelectedDish=0;
+ int32 DayNumber=1,Cash=StartCash,Loan=0,Selected=0,AudioSourceIndex=0,SelectedDish=0;
  double WorldClock=8*3600,Settle=0,AudioCursor=0,AutosaveAt=0,IntegrationPulse=0;
  int32 WokenNight=0;
  int32 RousedNight=0; // the last night a rest was really broken: never two running
+ int32 FloorWokeNight=0; // FLOOR-SLEEP-20261117: the last night a rest was broken for the night's floor (FS47Happenings::FloorWakeAt)
+ bool bWokeForFloor=false; // FLOOR-MOTEL-20261117: the last rest broken was broken for the floor (WokeForFloor)
  bool bTestEvening=false,bTestFirstPulse=false,bTestRules=false;
+ // FIELD-SOURCES-20261114 trinn 2: TestFieldPlace's (-1: the world's), and the next walkie tick and the next click under the printer
+ int32 TestPlace=-1;double PulseRadioIn=0,PulsePatchIn=0;int32 PulseRadioBand=-1;double PulseRadioSaid=1e9; // TEXT-CALM-20261115: the band the walkie last said the ticks in (-1 none), seconds since
  int32 ReviewWeek=0,Carried=0,StandbyTotal=0,LastPay=20;
  // M7 (Tom, 9 November): the week the side money was counted for (1-based), what it has paid that week, and repairs for the next sheet.
  int32 SideWeek=0,SidePaid=0,Repairs=0;
@@ -912,6 +1290,8 @@ private:
  TSet<int32> WornTubes;
  int32 TubeWornDay=0,TubeRemarkDay=0;
 public:
+ // FLOOR-MOTEL-20261117: the last broken rest was the floor's wake (nothing of its own to tell: the generic wake only).
+ bool WokeForFloor() const{return bWokeForFloor;}
  bool TubeBroken(int32 K) const{return BrokenTubes.Contains(K);}
  int32 BrokenTubeCount() const{return BrokenTubes.Num();}
  // True when it was whole until now. Only tubes 2 to 7.
@@ -1036,7 +1416,7 @@ private:
  FJob* Job();
  void AddDay(int32 Number);
  int32 LapseUntakenCards(); // CHAIN-5-20261109: at the turn of the day (not TestAdvance) cards nobody began fall away
- void Changed(const FString& Text=FString());
+ void Changed(const FString& Text=FString(),S47Feedback::ETier Tier=S47Feedback::ETier::Info); // FEEL-TIERS-20261117
  void UpdateMysteries();
  bool PointReady() const;
  bool ReceiverReady() const;
@@ -1096,11 +1476,12 @@ private:
  void DecideTake(FJob& J);
  bool DecidedTake(const FJob& J,FString& Phen,bool& bOutThere) const;
  void RetainOriginal(FJob& J); // the original page kept as the take ends, with no chart to fetch
- bool ConfirmOnTape(FJob& J); // the reel deck's one listen: marks the ticks if they are not, keeps the review, names OPS
+ bool ConfirmOnTape(FJob& J); // the reel deck's one listen: marks the ticks if they are not, keeps the review, registers a plain anomaly (REEL-DIRECT-20261114)
  // Critic 12 Nov: an extra-tick take waiting for its one listen at the deck; and the deck threading the oldest of them when the
  // selected job is not one (OpenAudio, OpenTapePanel).
- static bool TapeWaits(const FJob& J);
  void FollowTapeJob();
+ double AnomalyAge=0;FString AnomalyAgeJob;bool bAnomalyBeeped=false; // seconds the anomaly condition has held for this take (not saved)
+ void StepAnomalyReveal(double Dt);
  FString DetectedJob; // the job whose ANOMALY DETECTED was last said aloud (once a take; not saved)
  void SetPanel(TSharedRef<class SWidget> Widget,bool bLive=false,bool bAudio=false);
  // KeysTo (RX-ACQUIRE-SKY-20261113): the widget on the page that has the keys first; none: the page itself, as before.

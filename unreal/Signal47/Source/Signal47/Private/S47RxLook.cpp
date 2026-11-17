@@ -167,8 +167,8 @@ bool S47RxLook::SelfTest(TArray<FString>& Lines)
 		Check(bGateFirst && bPrinter && bPacket && bFiled && bRecordedDark && bRegisteredDark && bCase && bCasePointed && bBlockedNew && bBlockedTake && bScan && bHeldTake && bUntunedScan,
 			TEXT("the banner follows the receiver's line in its order: the evening's gate, the printer, packet and file before the power, a case test's precondition and the blocked array before the pointing, the reference scan apart from a held take"));
 		// and the banner's words are the line's: each state's step is in the receiver's own words for it
-		Check(Agrees(EState::Scan, TEXT("TRACKING (right-hand PC): Automatic reference scan in progress. Wait for the samples; the take goes on, then RETAIN TAKE on the RECORD tab.")) && !Agrees(EState::RecordingHeld, TEXT("TRACKING (right-hand PC): Automatic reference scan in progress."))
-			&& Agrees(EState::Blocked, TEXT("ARRAY 20/27 / MEASUREMENT RATE 74% / BLOCKED: inspect ARRAY STATUS (left-hand PC); need 24")) && !Agrees(EState::Point, TEXT("ARRAY 20/27 / BLOCKED"))
+		Check(Agrees(EState::Scan, TEXT("TRACKING (right PC): Automatic reference scan in progress. Wait for the samples; the take goes on, then RETAIN TAKE on the RECORD tab.")) && !Agrees(EState::RecordingHeld, TEXT("TRACKING (right PC): Automatic reference scan in progress."))
+			&& Agrees(EState::Blocked, TEXT("ARRAY 20/27 / MEASUREMENT RATE 74% / BLOCKED: inspect ARRAY (left PC); need 24")) && !Agrees(EState::Point, TEXT("ARRAY 20/27 / BLOCKED"))
 			&& Agrees(EState::NoPower, TEXT("Restore the SARO feeder, or start the fuelled standby generator outside behind the control room.")) && !Agrees(EState::NoPower, TEXT("OPS (corner PC): REGISTER THE ROUTINE RESULT")),
 			TEXT("the banner's states and the receiver's own lines: a reference scan is not a held take, a blocked array is not a pointing to do"));
 	}

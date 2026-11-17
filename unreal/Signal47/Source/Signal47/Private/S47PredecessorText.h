@@ -38,6 +38,8 @@ namespace S47PredecessorText
  FString WalkieLine(const TCHAR* Id);
  const FPerson* Person(const FString& Id);
  FString Letter(bool bOlderGame,const FString& Dated,const FString& Assess);
+ // LOOP-R3A-20261116: how she assesses the station, the sheet in Monday's post after the new game's short first letter
+ FString RulesSheet(const FString& Dated,const FString& Assess);
  // Ward's Monday sheet. Her remark follows what the assessment will go by (FS47Predecessor::Points), not the count of cards, and it
  // names the hours in the log nobody can account for.
  // Land: kinds of record kept from the land at night (FS47FreeformSession::NightRecordKinds), which count too.
@@ -66,7 +68,7 @@ namespace S47PredecessorText
  // bBook: Reyes's notebook given to the deputy (T16-17).
  FString Followed(bool bWagon,bool bDeputy,bool bPayReturned,bool bThermos=false,bool bBook=false);
  FString Stays(const FString& Dated,int32 Filed,int32 Concluded,int32 Dishes,int32 Arrears,bool bKnowsMuch,const FString& FoundOut=FString());
- // Day 22: the county's inspector writes ahead of the assessment, about the one thing he will look at first.
+ // Day 25 (LOOP-R11A-20261117; was 22): the county's inspector writes ahead of the assessment, about the one thing he will look at first.
  // Weakest: 0 cases, 1 the array, 2 the work, 3 the carried line, 4 readable records, 5 nothing he can find.
  FString Inspector(const FString& Dated,const FString& Assess,int32 Weakest);
  FString KnowsEnough(const FString& Dated,int32 Filed,int32 Concluded,int32 Dishes,int32 Arrears,const FString& CloseOn);

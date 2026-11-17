@@ -109,13 +109,21 @@ void FS47DevFreeform::AddWeather(FS47DevEvents& E)
 		Tell(true, FString::Printf(TEXT("%s (%s)"), Say, *B->Describe()), 7);
 	};
 	E.AddFreeform(Group, TEXT("Tired: twenty hours awake"), TEXT("now and then the eyelids grow heavy for a few seconds, with a yawn; the strain comes faster; a run winds you and eases off"), [Awake] { Awake(20, TEXT("Twenty hours awake.")); });
-	E.AddFreeform(Group, TEXT("Worn out: twenty-eight hours awake"), TEXT("as tired as it gets: heavy spells more often, the eyes shutting a moment in them; winded, the breath is heard; coffee at the pot or the Mesa helps"), [Awake] { Awake(28, TEXT("Twenty-eight hours awake.")); });
+	E.AddFreeform(Group, TEXT("Worn out: twenty-eight hours awake"), TEXT("as tired as it gets: a full yawn and a long heavy spell first, then heavy spells more often with a short blink in them (never the eyes shut); winded, the breath is heard; coffee at the pot, the thermos or the Mesa helps"), [Awake] { Awake(28, TEXT("Twenty-eight hours awake.")); });
 	E.AddFreeform(Group, TEXT("Rested"), TEXT("felt in this run too: nothing shows"), [Awake] { Awake(0, TEXT("Rested.")); });
 	E.AddFreeform(Group, TEXT("The hours awake as the game has them"), TEXT("what F10 set is gone; a developer run feels none of it"), [this, Body]
 	{
 		FS47Fatigue* B = Body();
 		if (!B) { Tell(false, TEXT("Freeform only")); return; }
 		B->DevSet(-1);
+		Tell(true, B->Describe(), 6);
+	});
+	// FATIGUE-COFFEE-20261114
+	E.AddFreeform(Group, TEXT("Fill the truck's thermos"), TEXT("three cups; in the cab, stopped, the second choice pours one (as the SARO pot fills it)"), [this, Body]
+	{
+		FS47Fatigue* B = Body();
+		if (!B) { Tell(false, TEXT("Freeform only")); return; }
+		B->FillThermos();
 		Tell(true, B->Describe(), 6);
 	});
 	E.AddFreeform(Group, TEXT("What the body says now"), TEXT("hours awake, coffee, how tired, the run's wind, and what it does to the run and the strain"), [this, Body]

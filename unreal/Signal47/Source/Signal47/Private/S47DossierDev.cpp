@@ -90,7 +90,7 @@ void FS47DevFreeform::AddDossier(FS47DevEvents& E)
   const FS47RhythmData& R=M->Rhythm->Data();
   const auto From=[&R](const TCHAR* Id,int32 Else){const FS47RhythmEvent* Ev=R.Find(FName(Id));return Ev?Ev->FromDay:Else;};
   S47Dossier::FGates G;
-  G.Visit=FMath::Min(From(TEXT("site_visit"),2),From(TEXT("field_visit"),2));G.Glimpse=From(TEXT("road_glimpse"),3);G.Sky=From(TEXT("horizon_figure"),2);
+  G.Visit=FS47FreeformSession::DossierVisitFrom(R);G.Glimpse=From(TEXT("road_glimpse"),3);G.Sky=From(TEXT("horizon_figure"),2);
   G.Figure=From(TEXT("figure_near"),10);G.RuleBreak=FS47RuleBreak::FromNight;G.HabitsFrom=FS47FreeformSession::DossierHabitsFrom(R);G.Take=1;
   FString Said=FString::Printf(TEXT("HABITS from night %d. "),G.HabitsFrom);
   for(int32 K=0;K<int32(S47Dossier::EKind::Count);++K)

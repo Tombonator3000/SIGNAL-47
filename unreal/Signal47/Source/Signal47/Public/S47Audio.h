@@ -144,6 +144,9 @@ public:
 	TFunction<void(const FString&, const FS47Sound&)> Tap;
 	FString Or(const FString& Name, const FString& Old = FString()) const; // or(name, old)
 	TSharedPtr<FS47AudioBuffer> Lic(const FString& Name) const;            // lic(name)
+	/** FREE-SFX-20261117: a CC0 recording staged as Content/Audio/Raw/night/<Prefix><n>.wav (FS47Ambience::NightClip, one of them at random),
+	 *  kept as night:<Prefix> and named for Sfx/LoopSfx; Old when this build has none (the public repository has no audio). */
+	FString Recorded(const FString& Prefix, const FString& Old = FString());
 	FS47Play LoopSfx(const FString& Key, const FString& Name, const FS47Sound& O = FS47Sound()); // loop(key, name, o)
 
 	TOptional<FS47StaticSrc> StaticSrc();
@@ -186,7 +189,11 @@ public:
 	void TypeBar(const FVector& At, bool bCr = false, float Flat = 0.f); // Flat > 0: not placed, at this level (the HUD's location card)
 	void Radio(TOptional<FVector> At, float Level = 0.06f);
 	void RadioVoice(float Secs, float When = 0.f);
-	void CabRadio(const FString& Mode);      // 'talk' | 'carrier' | 'hiss' | '' (null: off)
+	void CabRadio(const FString& Mode);      // 'talk' | 'carrier' | 'hiss' | 'line' | '' (null: off)
+	// LOOP-R7B-20261116: what each mode mixes (talk, carrier, hiss, swell), so a test can read it. 'line' (Freeform's far channel
+	// in the truck, FS47RadioTips::StepCab): the talk under its caption, no static and no swells (Tom 15 Nov: no white noise).
+	struct FCabMix { double Talk = 0, Car = 0, Hiss = 0, Swell = 0; };
+	static FCabMix CabMix(const FString& Mode);
 	TSharedPtr<FS47AudioNode> RadioIn() const; // the cab speaker's input (null when the radio is off)
 	void CabLevel(float K);
 	void CabVoice(float Secs, float Formant);
@@ -322,6 +329,8 @@ private:
 	TMap<FString, TSharedPtr<FS47GainNode>> Hums;
 	TMap<FString, float> HumGain;
 	TMap<FString, TArray<TSharedPtr<FS47OscillatorNode>>> HumSources;
+	TArray<double> ThunderEnds; // FREE-SFX-20261117: when the recorded rolls sounding now end (at most two at once)
+	TMap<FString, TSharedPtr<FS47BufferSourceNode>> HumRecorded; // FREE-SFX-20261117: Hum's recorded fallback (Raw/night/hum0)
 	float HumK = 1.f;
 	struct FTelex { TSharedPtr<FS47GainNode> G; TFunction<void()> Stop; } TelexRun;
 	struct FRadioNodes { TSharedPtr<FS47GainNode> Out, Voice; TFunction<void()> Stop; } RadioNodes;

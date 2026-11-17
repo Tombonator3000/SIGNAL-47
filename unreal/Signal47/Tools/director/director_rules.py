@@ -45,8 +45,9 @@ def check(doc):
     limit = g.get('danger_per_night')
     if limit is not None and (not isinstance(limit, int) or limit < 0): bad('danger_per_night: null or a whole number')
     # LOOP-1-20261109: how many times a night SARO points the player out at the land (the bearing slip); S47Rhythm.cpp the same.
-    point = g.get('point_out_per_night', 1)
-    if not isinstance(point, int) or isinstance(point, bool) or not 0 <= point <= 3: bad('point_out_per_night: a whole number 0 to 3')
+    # FIELD-SOURCES-20261114 trinn 2: point_out_cap, the night's cap with one bearing per source (an older file's point_out_per_night)
+    point = g.get('point_out_cap', g.get('point_out_per_night', 1))
+    if not isinstance(point, int) or isinstance(point, bool) or not 0 <= point <= 3: bad('point_out_cap: a whole number 0 to 3')
     # The build-up (Tom's critics, 8 November): one row a week from day 1, in order; S47Rhythm.cpp turns away the same.
     weeks = g.get('curve', {}).get('weeks', [])
     last = 0
@@ -98,9 +99,11 @@ def check(doc):
         if 'early' in e and not isinstance(e['early'], bool): bad(i + ': early')
         if h == 'their_hours' and e.get('tier', 'full') != 'full': bad(i + ': what comes in their hours is full')
         # Tom, 9 November: the tiers hold every start; an hour window that opens before its tier says less than it seems.
+        # DARK-OUT-20261117: out in the county the dark (19:00) opens both from night 2 (full by week); what is held to SARO keeps SARO's.
         if e.get('tier') in ('glimpse', 'full') and isinstance(h, list) and not e.get('early'):
             start = h[0] + 24 if h[0] < 12 else h[0]
-            if start < (23 if e['tier'] == 'glimpse' else 25): warnings.append(i + f": its hours open before its tier ({e['tier']}) in any week; the tier holds it back until then")
+            saro = e.get('areas') == ['saro']
+            if start < ((23 if e['tier'] == 'glimpse' else 25) if saro else 19): warnings.append(i + f": its hours open before its tier ({e['tier']}) in any week; the tier holds it back until then")
         # Tom, 7 November: the evening is a normal job. It says so; it does not stop anything, since two o'clock is no longer absolute.
         if e.get('level') == 'danger' and isinstance(h, list) and (h[0] >= 18 or h[0] < 1): warnings.append(i + ': a danger in the evening goes against Tom\'s rule that the evening is work')
     for i in SAVED_IDS - seen:

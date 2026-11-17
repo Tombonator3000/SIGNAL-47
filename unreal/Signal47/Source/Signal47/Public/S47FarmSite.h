@@ -5,6 +5,8 @@
 #include "S47VisitAttention.h"
 #include "S47RuleBreak.h"
 #include "S47IdleLure.h"
+#include "S47FieldChase.h"
+#include "S47NightTiers.h"
 class US47Main;
 class AS47Web;
 class FS47FreeformSession;
@@ -14,6 +16,7 @@ class ULocalFogVolumeComponent;
 struct FS47EventPlace;
 struct FS47Truck;
 enum class ES47Clip : uint8;
+namespace S47Cast{struct FGround;}
 
 // Freeform only: what the lights leave behind until the next morning, at the farm or a place in town. Pressed
 // ground, a low local haze and an occasional sound from that spot; looking closer keeps a field record.
@@ -26,6 +29,9 @@ public:
  void Step(double Dt);
  S47J::FObj Save() const;
  void ArmFarm(double Clock);
+ // LOOP-R10B: the barn heard after the farm's lights: the marks by its door (Door, SARO's frame), and something waiting at them
+ // (a site_visit for whoever walks out there in their hours), unless a taking has just been. False: a visit is under way; nothing moved.
+ bool ArmBarn(double Clock,const FVector& Door);
  // Finds open ground beside Point, so the marks are never inside the building they name.
  void Arm(double Clock,const FString& InPlace,const FString& InTitle,const FString& InArea,const FVector& Point);
  bool Use();
@@ -41,7 +47,7 @@ public:
  // The warning has no body yet: what a radio breaks up on is the place itself.
  TOptional<FVector> VisitWarningAt() const{return Visit==1?TOptional<FVector>(Middle+FVector(0,1,0)):TOptional<FVector>();}
  // Test: a visit now, past the dice. The player counts as noticed whatever they do, for the tests of what happens if it reaches them.
- void TestVisit(int32 Who=0){Visit=1;VisitAge=0;VisitUntil=0;bVisitSeen=false;bVisitTaken=false;VisitWho=Who;bTestNoticed=true;}
+ void TestVisit(int32 Who=0){Visit=1;VisitAge=0;VisitUntil=0;bVisitSeen=false;bVisitTaken=false;VisitWho=Who;bTestNoticed=true;bTestSpotted=false;}
  int32 VisitKind() const{return VisitWho;}
  // EVIDENCE-DOSSIER slice 2 (14 November): who came to these marks, when a visit's body was out at them (0 the small ones, 1 the
  // crab, 2 the tall one; -1 nobody known, or marks laid since). The counter over them reads by it (S47Dossier::GeigerFactor), and by
@@ -68,6 +74,8 @@ public:
  void TestRollWho(float Roll){TestRoll=Roll;}
  // No body before about two in the morning (Tom, 28 October: the evening is a normal job). Lights and sounds may.
  static bool TheirHours(double Clock);
+ // DARK-OUT-20261117: where the player is (FS47FreeformSession::AwayOutdoorsNow), by the full tier of the clock's own night (every week).
+ static bool TheirHours(double Clock,bool bAwayOutdoors);
  // VISIT-DAWN-20261113 (play39 m1tour2: a field visit begun at 03:52 on night 9 held the ground through the day and took the
  // player at 20:19 on day 10, so the big night planned for night 10 was slept through): a visit is over by the clock it began
  // on, whatever its own real-second patience says: by the next six in the morning (FS47NightRhythm::EndHour), and never more
@@ -103,12 +111,17 @@ public:
  void YieldToDoors(){if(Visit>=1&&Visit<=3)EndVisit(true);}
  // After being taken, no new visit before this clock.
  void SetCalm(double Until){CalmUntil=Until;}
- void TestReadyVisit(){Visit=0;VisitDwell=0;}
+ // NEAR-CONTACT-20261117: a test's or F10's readied visit is forced: past the rhythm's two near-contact refusals (FS47Rhythm::May:
+ // first_days, near_rare), on any night and hour; everything else still asks. Spent when a visit begins.
+ void TestReadyVisit(){Visit=0;VisitDwell=0;bSiteForced=true;ForcedNight=-1;}
  FVector Centre() const{return Middle;}
  FString FindingId() const;
  // The second look the note asks for: what the marks are by daylight, the morning after. 0 ordinary, 1 undecided, 2 strange;
  // fixed by the game, the place and the day, so looking again never changes it.
  FString DaylightId() const;
+ // PLASTER-CAST-20261114 (S47PlasterCast.h): while the marks stand and are drawn (not raked, not a field visit's open ground), one of
+ // the nine pressed marks, and the prints of what came to them (MarksBy) in the middle, as ground a cast can be poured in.
+ void CastGround(TArray<S47Cast::FGround>& Out) const;
  static int32 DaylightRead(int32 Seed,const FString& InPlace,int32 Day);
  static FString DaylightText(int32 Read,bool bFarm);
  static bool ByDaylight(double Clock);
@@ -154,11 +167,36 @@ public:
  // Test: marks standing until Until with a visit still to come, as Arm leaves them, without a world.
  void TestArm(double Until){ClearAt=Until;Visit=0;bNudged=false;bFalseCall=false;bYielded=false;bCheckedEmpty=false;}
  // Test: the next field draw, in place of the game's own.
- void TestFieldRoll(float Roll){FieldRoll=Roll;}
+ // bForced (NEAR-CONTACT-20261117): a test's or F10's, past the two near-contact refusals as TestReadyVisit; the cot's wake is not forced.
+ void TestFieldRoll(float Roll,bool bForced=false){FieldRoll=Roll;if(bForced){bFieldForced=true;ForcedNight=-1;}}
  // IDLE-LURE-20261112 (Tom, 12 Nov): the truck left idling near a visit draws its body (S47IdleLure.h). Tests: what it is doing, and
  // its next draw (under FS47IdleLure::IrkChance it strikes the hood when left alone) in place of the dice.
  const FS47IdleLure& IdleLure() const{return Lure;}
  void TestLureRoll(float Roll){LureRoll=Roll;}
+ // FIELD-CHASE-20261114 (Tom, 14 November, «Jakt i feltet»; S47FieldChase.h): a body out at a visit knows only what it saw or heard.
+ // The low one and the tall one are FieldChase's here; the small ones' hunt is their brain's (FS47RoswellBrain::SearchFor), with the
+ // same signs. One chase a night (ChaseNight, saved): a second visit the same night may look at the player but does not hunt them.
+ const FS47FieldChase& FieldChase() const{return Chase;}
+ int32 ChaseNightNow() const{return ChaseNight;}
+ // Test: a visit now whose body has the player in sight as it comes out, with the sign shown, and nothing more: from then on it only
+ // knows what it sees and hears (TestVisit's player counts as noticed whatever they do).
+ void TestChase(int32 Who){TestVisit(Who);bTestNoticed=false;bTestSpotted=true;}
+ // CAMERA-UPGRADES-20261116 (S47CameraKit.h): the camera's flash went off at Eye (three metres) facing Yaw. The body out at a visit
+ // that has a clear line to it within S47CameraKit::SeenM knows where the player is at once and hunts, whatever tonight's chase was
+ // (the flash is the sign; the take still waits its seconds). True: it saw it. Defined in S47CameraKit.cpp.
+ bool FlashSeen(const FVector& Eye,double Yaw);
+ // LOOP-R13A (10). Pure: whether the roof over the player ends a visit begun out there (RoofEndsVisit), the barn's own excepted, and whether a take
+ // under that roof must wait (the barn before SARO's full hour: the visit ends at the door, nothing taken).
+ static bool RoofEnds(double HourOfDay,int32 Night,bool bUnderRoof,bool bDriving,bool bInOwnBarn){return !bInOwnBarn&&S47NightTiers::RoofEndsVisit(HourOfDay,Night,bUnderRoof,bDriving);}
+ static bool BarnStopsTake(double HourOfDay,int32 Night,bool bInOwnBarn){return bInOwnBarn&&!S47NightTiers::Allows(ES47Allowed::Full,HourOfDay,Night);}
+ // LOOP-R13A (11): week one's owed danger (FS47Rhythm::SlotAtLeast) out on foot: the night's field draw, when it would come to nothing,
+ // waits for the slot's county hour (OwedOut, FS47Happenings::SlotOutTonight) and then comes (StepFieldDraw). 0: the dice as always;
+ // 1: not yet, the draw is not spent; 2: it comes now. Not when the slot is taken already (bTaken), the player is not away outdoors, or a
+ // case holds the place (bHeld: FS47WeekCase::HoldsFarm, FS47WeekCasePost::HoldsPlace; the big night is held before the draw). Pure.
+ static int32 OwedField(double NightHour,double OwedOut,bool bOwed,bool bTaken,bool bAway,bool bHeld)
+ {if(!bOwed||OwedOut<=0||bTaken||!bAway||bHeld||NightHour>=29.)return 0;return NightHour<OwedOut?1:2;}
+ // A field visit that begins while an owed slot is pending (Owed > 0: by its own dice or forced) is the night's danger: the slot is taken.
+ static bool OwedTakesSlot(int32 Owed){return Owed>0;}
 private:
  US47Main* M=nullptr;
  TWeakObjectPtr<AS47Web> Scene;
@@ -175,6 +213,11 @@ private:
  double VisitUntil=0; // VISIT-DAWN-20261113: the clock this visit is over by; 0 until its first step (not saved: a saved visit is over on Continue)
  bool bVisitSeen=false,bVisitTaken=false;
  int32 VisitRounds=0;
+ // LOOP-R13A (10): the marks are the barn's (ArmBarn): its own roof does not end the visit (S47NightTiers::RoofEndsVisit); before
+ // SARO's full hour the light stops at its door instead of taking (BarnRoofM: within this of the marks, under a roof, is the barn).
+ bool bBarnArmed=false;
+ static constexpr double BarnRoofM=30.;
+ int32 OwedWaitNight=0;
  double CalmUntil=0;
  int32 VisitWho=0; // 0 Roswell, 1 crab, 2 tall
  // Crab and tall are moved here; the small ones have their own brain.
@@ -191,6 +234,8 @@ private:
  static constexpr double SitChance=.5;
  double FreezeLeft=0;
  bool bFreezeTried=false,bSitsFar=false,bSatLogged=false;
+ // LOOP-R3C-20261116: the flash has held it once this visit (FS47FarmSite::FlashSeen)
+ bool bFlashHeld=false;
  float SitRoll=-1;
  bool bBodyOut=false,bBodyComing=false;
  bool bStallSet=false,bNudged=false,bFalseCall=false;
@@ -208,6 +253,11 @@ private:
  int32 FieldMisses=0;
  double FieldDwell=0;int32 FieldHeldNight=0;
  float FieldRoll=-1;
+ // NEAR-CONTACT-20261117: a forced site visit (TestReadyVisit) and a forced field visit (TestFieldRoll(.., true)), each its own; for the
+ // night they were first seen on (ForcedNight), and let go by Arm (the site's), EndVisit, Begin and the next night (ForcedFor).
+ bool bSiteForced=false,bFieldForced=false;int32 ForcedNight=-1;
+ void ForcedFor(int32 Night){if(!bSiteForced&&!bFieldForced)return;if(ForcedNight<0)ForcedNight=Night;else if(ForcedNight!=Night){bSiteForced=bFieldForced=false;ForcedNight=-1;}}
+ void ClearForced(){bSiteForced=bFieldForced=false;ForcedNight=-1;}
  void StepFieldDraw(double Dt);
  void RestoreHome();
  bool Live() const{return Armed()||bField;}
@@ -248,6 +298,15 @@ private:
  bool bAttentionFeet=false,bWasDriving=false,bWasRunning=false,bTestHoldHunt=false,bTestNoticed=false,bSawTurn=false,bSawSetTurn=false;
  bool bHabitLampWas=false,bHabitLampUp=false; // EVIDENCE-DOSSIER slice 3: the lamp as it was, and raised this frame (LampRaised, every frame)
  int32 RadioSeen=0;
+ // FIELD-CHASE-20261114: the chase, the night it last hunted, and what the attention measured this frame for it.
+ FS47FieldChase Chase;
+ int32 ChaseNight=0;
+ double ChaseSignAge=-1e6,ChaseLostFor=0,ChasePace=0,ChaseSaidAt=-1e6;
+ bool bChaseDriveStart=false,bBeamOnBody=false,bSmallHunting=false,bSmallSearchSaid=false,bSmallGaveUp=false,bChaseRefused=false,bTestSpotted=false;
+ TOptional<FVector> ChaseGoal;
+ bool ChaseAllowed() const;
+ void SayChase(FS47FieldChase::ECue Cue,FS47FieldChase::EBy By,const FVector& At);
+ bool ChaseSees(const FVector& Feet,bool& bSeen,TOptional<FVector>& Heard,FS47FieldChase::EBy& By);
  bool PutBody(const FVector& Near);
  void StepBody(double Dt,double Speed);
  void HideBody();

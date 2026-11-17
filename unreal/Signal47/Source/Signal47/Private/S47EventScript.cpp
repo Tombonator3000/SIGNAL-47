@@ -343,7 +343,9 @@ bool GatesHold(const FS47EventGates& G,const FS47ScriptNow& Now,const FString& A
  if(G.DayFrom>0&&Now.Day<G.DayFrom){Why=FString::Printf(TEXT("the script waits for day %d"),G.DayFrom);return false;}
  if(G.DayTo>0&&Now.Day>G.DayTo){Why=FString::Printf(TEXT("the script ended on day %d"),G.DayTo);return false;}
  if(G.HourFrom>=0&&G.HourTo>=0&&!S47Script::InHours(Now.Hour(),G.HourFrom,G.HourTo)){Why=TEXT("not the script's hours");return false;}
- if(G.bTier&&!S47NightTiers::Allows(G.Tier,Now.Hour(),Now.Night,G.bEarly)){Why=FString::Printf(TEXT("the night's tier is not %s yet"),S47NightTiers::Name(G.Tier));return false;}
+ // DARK-OUT-20261117: the tier by the player's place (S47NightTiers::AtPlace); a script held to SARO's area alone keeps SARO's (as FS47Rhythm::HeldToSaro)
+ const bool bOutThere=Now.bAwayOutdoors&&!(G.Areas.Num()==1&&G.Areas[0]==TEXT("saro"));
+ if(G.bTier&&!S47NightTiers::AllowsAt(G.Tier,Now.Hour(),Now.Night,bOutThere,G.bEarly)){Why=FString::Printf(TEXT("the night's tier is not %s yet"),S47NightTiers::Name(G.Tier));return false;}
  if(G.Areas.Num()&&!G.Areas.Contains(Area)){Why=TEXT("not in the script's areas");return false;}
  if(Roll>=G.Odds){Why=TEXT("the script's odds say not tonight");return false;}
  for(const FS47ScriptCond& C:G.If)
@@ -366,7 +368,7 @@ const TArray<FString>& Wired()
 }
 const TArray<FString>& WordsOf(const FString& Id)
 {
- static const TArray<FString> Burst={TEXT("az"),TEXT("spread"),TEXT("target"),TEXT("burst_night")},Gone={TEXT("dir")},Ended={TEXT("place"),TEXT("seen"),TEXT("end")},
+ static const TArray<FString> Burst={TEXT("az"),TEXT("spread"),TEXT("target"),TEXT("burst_night"),TEXT("target_title")},Gone={TEXT("dir")},Ended={TEXT("place"),TEXT("seen"),TEXT("end")},
   Land={TEXT("az"),TEXT("spread"),TEXT("landing_night")},Lit={TEXT("outcome")},None;
  return Id==TEXT("array_burst")?Burst:Id==TEXT("horizon_figure_gone")?Gone:Id==TEXT("figure_near_end")?Ended:Id==TEXT("landing_seen_log")||Id==TEXT("landing_logged")?Land:Id==TEXT("car_light_end")?Lit:None;
 }
@@ -639,13 +641,14 @@ void FS47EventBeats::Fire(const FS47Beat& B,const FRun& R)
   Log(bSaid?B.Who:B.Who+TEXT(": not heard (no set, or busy)"));
   break;
  }
+ // BURST-FOLLOW-20261115: the log says the words put up (it said nothing, and Tom's log read as an empty toast)
  case ES47Beat::Thought:
   if(M->UI)M->UI->Thought(Text,float(B.Secs>0?B.Secs:4.5));
-  Log(TEXT(""));
+  Log(TEXT("\"")+Text+TEXT("\""));
   break;
  case ES47Beat::Toast:
   if(M->UI)M->UI->Toast(Text,float(B.Secs>0?B.Secs:4));
-  Log(TEXT(""));
+  Log(TEXT("\"")+Text+TEXT("\""));
   break;
  case ES47Beat::Evidence:
   if(!F)break;
@@ -784,7 +787,7 @@ bool FS47EventBeats::DevRun(const FString& Id,FString& Why)
  Ctx.bKeep=M->Flow&&M->Flow->bDevRun;
  // Sample words where the event's code would give its own.
  const FS47FreeformSession* F=M->Freeform.Get();
- Ctx.Words.Add(TEXT("az"),TEXT("120"));Ctx.Words.Add(TEXT("spread"),TEXT("18"));Ctx.Words.Add(TEXT("target"),FString());
+ Ctx.Words.Add(TEXT("az"),TEXT("120"));Ctx.Words.Add(TEXT("spread"),TEXT("18"));Ctx.Words.Add(TEXT("target"),FString());Ctx.Words.Add(TEXT("target_title"),TEXT("The windmill on the Baca lease"));
  Ctx.Words.Add(TEXT("burst_night"),FString::FromInt(F->Day()));
  // (N1110-5: and for the stages of horizon_figure, figure_near, landing and car_light)
  Ctx.Words.Add(TEXT("dir"),TEXT("north-east"));Ctx.Words.Add(TEXT("place"),TEXT("the open ground"));Ctx.Words.Add(TEXT("seen"),TEXT("a figure stood off to one side, about 60 metres off, dead still."));

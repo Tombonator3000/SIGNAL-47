@@ -544,7 +544,7 @@ void FS47DevFreeform::AddHappenings(FS47DevEvents& E)
  {
   FS47Happenings* H=Haps();if(!H){Tell(false,TEXT("Freeform only"));return;}
   H->DevGeiger(true,true);
-  Tell(H->GeigerBuilt(),TEXT("The counter is yours and held up: lower left. It ticks; near a ring, marks or a place a bearing found, faster."),6);
+  Tell(H->GeigerBuilt(),TEXT("The counter is yours and held up: lower right (lower left while the right hand holds something). It ticks; near a ring, marks or a place a bearing found, faster."),6);
  });
  E.AddFreeform(G,TEXT("Counter: at the scorched ring"),TEXT("on foot in the middle of it, the counter up; it pegs. Makes a ring first if there is none"),[this,Haps]
  {
@@ -632,7 +632,7 @@ void FS47DevFreeform::AddHappenings(FS47DevEvents& E)
   FString Seeds;
   for(int32 Seed=1;Seed<=8;++Seed){const FS47Happenings::FBigPlan Q=FS47Happenings::BigPlanFor(Seed);Seeds+=FString::Printf(TEXT(" seed %d: night %d %02d:%02d %s;"),Seed,Q.Night,int32(Q.Hour)-24,int32(FMath::Fmod(Q.Hour,1.)*60.),FS47Happenings::BigVariantName(Q.Variant));}
   UE_LOG(LogS47HappenDev,Display,TEXT("S47: F10 big night plan: night %d %02d:%02d %s, happened %d;%s"),P.Night,int32(P.Hour)-24,int32(FMath::Fmod(P.Hour,1.)*60.),FS47Happenings::BigVariantName(P.Variant),H->BigHappened(),*Seeds);
-  Tell(((P.Night>=2&&P.Night<=3)||(P.Night>=9&&P.Night<=12)||(P.Night>=16&&P.Night<=19))&&P.Hour>=26,FString::Printf(TEXT("This game: night %d from %02d:%02d, the %s. Happened on night %d (0: not yet)."),P.Night,int32(P.Hour)-24,int32(FMath::Fmod(P.Hour,1.)*60.),FS47Happenings::BigVariantName(P.Variant),H->BigHappened()),7);
+  Tell(((P.Night>=2&&P.Night<=3)||(P.Night>=11&&P.Night<=14)||(P.Night>=16&&P.Night<=19)||(P.Night>=23&&P.Night<=26))&&P.Hour>=26,FString::Printf(TEXT("This game: night %d from %02d:%02d, the %s. Happened on night %d (0: not yet)."),P.Night,int32(P.Hour)-24,int32(FMath::Fmod(P.Hour,1.)*60.),FS47Happenings::BigVariantName(P.Variant),H->BigHappened()),7);
  });
  E.AddFreeform(B,TEXT("Natural: the planner's own night and hour, from the yard"),TEXT("the clock to this game's night and hour, at SARO's yard; it starts by itself, or says why not"),[this,Haps,Shot,Report,Left]
  {

@@ -38,6 +38,9 @@ public:
  const TCHAR* Where() const { return bHall?TEXT("on the dresser in the hall"):TEXT("on the desk in the control room"); }
  // Dale is speaking on the set in his own voice just now.
  bool DaleSpeaking() const;
+ // LOOP-R10A: Dale's channel opens and nobody is on it: a breath of open squelch and the tail, on the carried set (channel 1, nothing
+ // else on it) or from the set on the desk within DeskHearing. False: not heard (no set to hear it on, or busy).
+ bool EmptyHiss();
  // MSG-ONE-20261109: Dale's voice is on the carried set now: a CB call does not start over him, it waits (one speaker at a time).
  static bool DaleOnAir(const US47Main* M);
  // How many times the set has made itself heard (a message, a hail, the player keying it), for whatever may hear it there too.
@@ -70,7 +73,8 @@ public:
  // CB-WALKIE-20261108: the CB is strangers, the walkie is Dale. A caller's own words go out on the CB (FS47Happenings::Cb, CbSay);
  // a summary of what somebody rang in (Tip: "a rancher reports lights...") is Dale's to pass on, over the walkie, in his own
  // words, on channel 1, and never read out on the CB. While he is busy or the set is off his channel it waits for him (HeldTips).
- static void Report(US47Main* M, const FString& Tip);
+ // ANYWHERE-20261108: OnHeard, once, when Dale has really said it on the set (never when it waits too long and is let go).
+ static void Report(US47Main* M, const FString& Tip, TFunction<void()> OnHeard = nullptr);
  // CB-TRUCK-20261109 (Tom, 9 November: «CB: er det mer logisk at den bare er i bilen?», yes): the CB is the set hung under the
  // truck's dash, its microphone on a hook. Only with the player sitting in the truck can it be heard or used; nowhere else, not at
  // SARO. The walkie is Dale's and goes on as it was.
@@ -94,6 +98,11 @@ public:
  bool LeftOut() const { return bLeftOut; }
  // In hand, not left out, on his channel: a DALE line said now is heard (Message would take it). CRIT9-20261109.
  bool HearsDale() const { return bOwned && !bLeftOut && Chan==1; }
+ // LOOP-R13B-20261117: Dale's bench is empty before the big night (FS47Happenings::DaleHushedForBig). His chatter asks
+ // HearsDaleNow (the night watch's held note, S47FreeformSources; the tube remark, S47Calm); the missions' and discoveries' lines,
+ // which are needed, still go through Message as before (FS47Predecessor::StepDale's own hush keeps his hail).
+ bool DaleSilent() const;
+ bool HearsDaleNow() const { return HearsDale() && !DaleSilent(); }
  // Something said, out of the air at this place, with no radio involved.
  void Talk(const FVector& At);
  struct FPresence { FVector At=FVector::ZeroVector; bool bActive=false,bVisible=false,bHunting=false; };
@@ -114,6 +123,13 @@ public:
  // N1110 (pace, critic 2): the game clock when a DALE line was last heard here (-1e9: none this session), for what waits on his quiet.
  double LastDaleAt() const { return LastDale; }
  bool InUse() const { return bOwned && !bLeftOut && (SinceMessage<20. || HailLeft>0 || TxLeft>0 || SinceTouch<8.); }
+ // VISIBLE-GEAR-20261114 (Tom: no hands, the things themselves show): the set held up in the lower left of the picture (S47HeldView),
+ // Freeform only, while it is carried and in use: the player talking on it, Dale's voice or a line coming over it, or the set just
+ // touched (a call, an answer, a turn of the channel). Not while it only hails: it is reached for when it is answered.
+ bool UpInView() const;
+ static constexpr double HeldUpAfterTouch=4.,HeldUpAfterLine=5.;
+ // F10 (Visible gear): held up for this long, as if just touched.
+ void DevHoldUp(double Seconds){HoldUp=FMath::Max(0.,Seconds);}
  // Signal strength for the HUD's wave while the line is up for its own reason, 0 to 1: what the set is hearing, distance from the
  // mast and low ground as much as anything near, and never steady, so that it cannot be read as a meter.
  double Strength() const { return StrengthNow; }
@@ -155,6 +171,14 @@ public:
 private:
  US47Main* M=nullptr;
  FS47Obj Root;
+ // VISIBLE-GEAR-20261114: the set in the picture: copies of the desk's model (Tom's Tripo walkie, or the web's three parts), each at
+ // its own place against the held set's middle (UE terms), moved there each frame; hidden when not in use.
+ TArray<TWeakObjectPtr<class UStaticMeshComponent>> HandParts;
+ TArray<FTransform> HandRel;
+ bool bHandShown=false;
+ double HoldUp=0;
+ void BuildHand(class AS47Web* W,const TArray<class UStaticMeshComponent*>& WebParts,class UStaticMesh* Tripo,const FTransform& SourceFrame);
+ void StepHandView(double Dt);
  TWeakObjectPtr<UBoxComponent> Hit;
  TArray<TWeakObjectPtr<class UStaticMeshComponent>> Copies;
  FS47EncounterSound Sound;
@@ -186,7 +210,7 @@ private:
  FHail HailWords;
  TFunction<void()> HailAnswer,HailMissed,Then;
  // Reports Dale could not pass on yet (busy, or no walkie on his channel). Said by him as soon as he can.
- struct FHeldTip { FString Tip; double Age=0; };
+ struct FHeldTip { FString Tip; double Age=0; TFunction<void()> OnHeard; };
  TArray<FHeldTip> HeldTips;
  bool Deliver(const FString& Tip);
  bool bKeysBound=false,bBandPending=false; // bBandPending: Then is only the look at the service band, and goes if the channel turns on

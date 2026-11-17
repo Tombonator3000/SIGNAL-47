@@ -2,6 +2,7 @@
 #include "S47Freeform.h"
 #include "S47NightRhythm.h"
 #include "S47TubeFlicker.h"
+#include "S47Keys.h"
 #include "HAL/FileManager.h"
 #include "Misc/FileHelper.h"
 #include "Misc/Paths.h"
@@ -51,6 +52,15 @@ bool S47EventScript::SelfTest(TArray<FString>& Lines)
   Check(Ev&&Ev->At==0&&Ev->Key==TEXT("array_burst_d{burst_night}")&&Ev->Text.Contains(TEXT("{az} degrees from SARO, give or take {spread}")),TEXT("array_burst: the finding at once, under the burst's night, with the bearing and the spread"));
   Check(To&&FMath::IsNearlyEqual(To->At,.8)&&FMath::IsNearlyEqual(To->Secs,5.)&&To->Text.Contains(TEXT("{map_key}")),TEXT("array_burst: the line on the screen after .8 s, for 5 s"));
   Check(Mp&&Mp->At==0&&Mp->Name==TEXT("{target}")&&S->Beats[0].Do==ES47Beat::Map,TEXT("array_burst: the place is heard of on the map first"));
+  // BURST-FOLLOW-20261115 (Tom's log: the toast at .8 s logged with no words): filled with the words S47Happenings gives, the toast and
+  // the thought after it have text and no word left in braces; the thought names the place.
+  {
+   TMap<FString,FString> Words;Words.Add(TEXT("az"),TEXT("173"));Words.Add(TEXT("spread"),TEXT("18"));Words.Add(TEXT("target"),TEXT("windmill"));Words.Add(TEXT("target_title"),TEXT("The windmill on the Baca lease"));
+   Words.Add(TEXT("burst_night"),TEXT("1"));Words.Add(TEXT("clock"),TEXT("22:58"));Words.Add(TEXT("map_key"),S47Keys::MapSaid());
+   const FS47Beat* Th=First(*S,ES47Beat::Thought);
+   const FString Toast=To?S47EventScript::Fill(To->Text,Words):FString(),Thought=Th?S47EventScript::Fill(Th->Text,Words):FString();
+   Check(!S47Keys::MapSaid().IsEmpty()&&To&&Toast.Contains(TEXT("about 173 degrees"))&&!Toast.Contains(TEXT("{"))&&Th&&Th->At>To->At&&Th->At<5&&Thought==TEXT("It's on my map. The windmill on the Baca lease."),TEXT("array_burst: the toast has its words, and a thought after it names the place on the map"));
+  }
  }
  if(const FS47EventScript* S=Built.Find(TEXT("town_blackout")))
  {
@@ -260,14 +270,25 @@ bool S47EventScript::SelfTest(TArray<FString>& Lines)
  }
 
  // ---- every file it reads: parses, known beats, clean; a wired one as it is built in, or said ----
+ // (only the shipped folder is held to it: a draft in Saved/Director/Events or under -S47EventDir is the user's, and is said in a NOTE)
  int32 Files=0;
+ FString Shipped=FPaths::ProjectContentDir()/TEXT("Director/Events");FPaths::NormalizeDirectoryName(Shipped);FPaths::CollapseRelativeDirectories(Shipped);
  for(const FString& Dir:ReadDirs())
  {
+  const bool bShipped=Dir==Shipped;
   TArray<FString> Names;
   IFileManager::Get().FindFiles(Names,*(Dir/TEXT("*.json")),true,false);
   for(const FString& Name:Names)
   {
    FString Text,Why;FS47EventScript S;
+   if(!bShipped)
+   {
+    const bool bOwnRead=FFileHelper::LoadFileToString(Text,*(Dir/Name))&&Read(Text,S,Why);
+    const TArray<FString> OwnErrors=bOwnRead?Lint(S):TArray<FString>();
+    if(!bOwnRead||OwnErrors.Num()||S.Id+TEXT(".json")!=Name)
+     Lines.Add(FString::Printf(TEXT("NOTE event scripts: %s in %s (not shipped) does not parse or keep to the rules%s"),*Name,*Dir,!bOwnRead?*(TEXT(": ")+Why):OwnErrors.Num()?*(TEXT(": ")+OwnErrors[0]):TEXT("")));
+    continue;
+   }
    ++Files;
    if(!FFileHelper::LoadFileToString(Text,*(Dir/Name))){Check(false,Name+TEXT(" could not be read"));continue;}
    const bool bRead=Read(Text,S,Why);
@@ -348,6 +369,10 @@ bool S47EventScript::SelfTest(TArray<FString>& Lines)
   Check(!GatesHold(G,At(2,23),TEXT("saro"),0,Why)&&GatesHold(G,At(3,23),TEXT("saro"),0,Why)&&GatesHold(G,At(3,3),TEXT("saro"),0,Why)&&!GatesHold(G,At(3,21),TEXT("saro"),0,Why),TEXT("days and hours past midnight"));
   G=FS47EventGates();G.bTier=true;G.Tier=ES47Allowed::Full;
   Check(!GatesHold(G,At(5,23.5),TEXT("road"),0,Why)&&GatesHold(G,At(5,2.5),TEXT("road"),0,Why)&&GatesHold(G,At(22,1.5),TEXT("road"),0,Why),TEXT("a full tier waits for two, one in the fourth week"));
+  {FS47ScriptNow Out=At(5,.5);Out.bAwayOutdoors=true;FS47ScriptNow Before=At(5,23.5);Before.bAwayOutdoors=true;
+   Check(GatesHold(G,Out,TEXT("road"),0,Why)&&!GatesHold(G,At(5,.5),TEXT("road"),0,Why)&&!GatesHold(G,Before,TEXT("road"),0,Why),TEXT("DARK-OUT-20261117: out in the county a full tier from midnight in the first week, at SARO from two"));
+   FS47EventGates Held=G;Held.Areas={TEXT("saro")};
+   Check(!GatesHold(Held,Out,TEXT("saro"),0,Why),TEXT("DARK-OUT-20261117: a script held to SARO's area keeps SARO's tier with the player out past its ground"));}
   G.bEarly=true;
   Check(GatesHold(G,At(5,23.5),TEXT("road"),0,Why),TEXT("early, on purpose, lets it come sooner"));
   G=FS47EventGates();G.Areas={TEXT("saro")};G.Odds=.4;

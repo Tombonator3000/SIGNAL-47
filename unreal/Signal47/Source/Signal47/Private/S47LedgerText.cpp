@@ -81,6 +81,12 @@ const TArray<S47LedgerText::FItemDef>& S47LedgerText::Locals()
   {TEXT("Members of the Caliche Homemakers will judge pies at the June fair and are taking applications from people who like pie."),nullptr,0,0},
   {TEXT("The Little League has two teams this year and one set of catcher's gear. Parents with a spare mask are asked to call the coach."),nullptr,0,0},
   {TEXT("The county fair board has set the dates for August and is looking for a new announcer. The old one says his voice has gone."),nullptr,0,0},
+  {TEXT("SAN ISIDRO FILES: The parish books list separate bell pulls for service and fire. The bell ringer had to stand outside for the second one, a former caretaker recalled."),nullptr,0,0},
+  {TEXT("PLAZA FILES: A 1961 print of the town picnic was missing its last six feet when it reached the booth. The projectionist's note says it arrived that way."),nullptr,0,0},
+  {TEXT("ESPERANZA FILES: A county survey lists the old mine scale as a mechanical beam scale. The second weight on a slip is the empty wagon, according to the surveyor's notes."),nullptr,0,0},
+  {TEXT("COUNTY RECORDS: Two spaces at the highway trailer park once shared a number. The assessor used a letter on one card. The telephone company used the name on the bill."),nullptr,0,0},
+  {TEXT("RADIO MAIL: Earl at 1420 AM asks listeners writing about lights to include a time and a landmark. A fence line is better than a guess about distance, he said."),nullptr,0,0},
+  {TEXT("CORRECTIONS: The church steps in last week's photograph were at San Isidro. The Methodist church has three steps and a rail on the other side."),nullptr,0,0},
   // REAL-1986-20261108 (14 Nov): the world outside the county, in a wire brief's words: facts only, no names, no quotes, nothing sold.
   // Each is printed on or after its real date (the paper is Thursday, May 1 and on); the raid, the shuttle and the price are already past.
   {TEXT("WIRE: The Soviet Union said April 28 that an accident at a nuclear power plant in the Ukraine damaged a reactor. Sweden measured higher than normal radiation in the air first."),nullptr,428,531},

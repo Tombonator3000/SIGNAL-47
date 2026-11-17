@@ -263,7 +263,7 @@ void FS47DevFreeform::AddDirector(FS47DevEvents& E)
   {Tools,TEXT("time_disagreement"),TEXT("Time disagreement"),TEXT("11:00, control room; shows on the next reading"),TEXT("Time disagreement armed. Two records of the next reading will not agree."),11,18,SControl,false},
   {Tools,TEXT("duplicate_print"),TEXT("Duplicate print"),TEXT("11:00, control room; shows on the next reading"),TEXT("Duplicate print armed. The printer gives one more than you asked for on the next reading."),11,18,SControl,false},
   {Tools,TEXT("unsigned_telex"),TEXT("Unsigned telex"),TEXT("11:00, control room; the printer runs"),TEXT("The printer runs: an unsigned telex at the machine."),11,18,SControl,false},
-  {Faults,TEXT("s03_failure"),TEXT("Antenna S-03 fails"),TEXT("11:00, control room; repair it to end it"),TEXT("S-03 is down. It is on ARRAY STATUS; repairing it ends this."),11,18,SControl,false},
+  {Faults,TEXT("s03_failure"),TEXT("Antenna S-03 fails"),TEXT("11:00, control room; repair it to end it"),TEXT("S-03 is down. It is on ARRAY (left PC); repairing it ends this."),11,18,SControl,false},
   {Faults,TEXT("feeder_fault"),TEXT("Feeder fault"),TEXT("11:00, control room; the power goes"),TEXT("The feeder is down and the power with it. Repair it at the road cabinet to end this."),11,18,SControl,false},
   {Faults,TEXT("landing_trace"),TEXT("Marked ground and fragment"),TEXT("11:00, control room; the place is out in the east yard"),TEXT("Marked ground and a fragment near the east yard, about x 12, z -12: out the door and to your right."),11,18,SControl,false},
   {Small,TEXT("roof_steps"),TEXT("Steps on the roof"),TEXT("22:00, control room"),TEXT("Steps overhead for 45 seconds. Go out to the service yard and they count as checked."),EveningFrom,EveningTo,SControl,false},
@@ -587,7 +587,7 @@ void FS47DevFreeform::AddSites(FS47DevEvents& E)
   Go(Stage,[this]
   {
    auto* S=Session();if(!S||!S->FarmSite)return;
-   S->FarmSite->TestFieldRoll(0.f);
+   S->FarmSite->TestFieldRoll(0.f,true); // NEAR-CONTACT-20261117: F10 forces it, any night and hour
    Tell(true,TEXT("Stay out here on foot for 60 seconds. The night's own draw is set to yes: then it comes, without any marks."),8);
   });
  });
@@ -1095,7 +1095,9 @@ void FS47DevFreeform::StepCards()
   CardsConclusion.Empty();
   const bool bWasAnomaly=Card.bAnomaly;
   // (Card is not read after this: registering a spoiled case test plans it again, which adds to the work list)
-  const bool bOk=F->RegisterComparison(Conclusion);
+  // REEL-DIRECT-20261114: a plain anomaly is registered by RETAIN at the deck already; registering again would be refused
+  const auto* Was=F->Jobs().FindByPredicate([&](const FS47FreeformSession::FJob& X){return X.Id==CardsId;});
+  const bool bOk=(Was&&Was->Stage>=J::Registered)||F->RegisterComparison(Conclusion);
   const auto* Now=F->Jobs().FindByPredicate([&](const FS47FreeformSession::FJob& X){return X.Id==CardsId;});
   const auto* B=F->Places&&F->Places->Bearings().Num()>Before?&F->Places->Bearings().Last():nullptr;
   // LOOP-SLIP-IN-PACKET-20261113: a discrepancy's bearing waits for its packet (on the map once the packet is collected)
@@ -1667,7 +1669,7 @@ void FS47DevFreeform::AddReyes(FS47DevEvents& E)
   E.AddFreeform(G,FString::Printf(TEXT("Talk: %s"),S47PredecessorText::Person(Id)->Title),TEXT("the words they have for the new operator"),[Pred,Id]{if(auto* P=Pred())P->Talk(Id);});
  }
  E.AddFreeform(G,TEXT("Dale on the walkie: the next line that is due"),TEXT("each once, at most one a day in play; gives you the set"),[Pred,this]{if(auto* P=Pred()){if(!P->TestBark())Tell(false,TEXT("Nothing is due from Dale yet: read the letter, open the locker, read a tag or file a job."));}});
- E.AddFreeform(G,TEXT("Phone: who to call"),TEXT("the same panel as the control room phone; Dale or Ward, and his slip if the walkie was not with you"),[Pred]{if(auto* P=Pred())P->UsePhone();});
+ E.AddFreeform(G,TEXT("Phone: who to call"),TEXT("the same panel as the control room phone; Dale or Ward (her office hours), and the walkie slip if the walkie was not with you"),[Pred]{if(auto* P=Pred())P->UsePhone();});
  E.AddFreeform(G,TEXT("The phone rings: Nora"),TEXT("once, in play, after five finds; pick up the control room phone"),[Pred,this]{if(auto* P=Pred()){P->TestRing();Tell(true,TEXT("It rings for 45 seconds. The control room phone answers it."),5);}});
  E.AddFreeform(W,TEXT("Ward's first letter"),TEXT("in play it lies in the OPS tray on the first day; the date of a new game is day 1 = Monday April 28"),[Pred]{if(auto* P=Pred())P->TestLetter();});
  E.AddFreeform(W,TEXT("Ward's Monday note"),TEXT("as it would be this week, by what you have filed"),[Pred]{if(auto* P=Pred())P->TestWeek();});
@@ -1837,6 +1839,8 @@ void FS47DevFreeform::StepSweep(double Dt)
  if(!bSweepInit)
  {
   bSweepInit=true;FParse::Value(FCommandLine::Get(),TEXT("S47DevSweep="),SweepDir);FParse::Value(FCommandLine::Get(),TEXT("S47DevSweepGroup="),SweepOnly);
+  // VISIBLE-GEAR-20261114: -S47GearShots=/tmp/dir is the sweep of the "Visible gear" group alone (S47PhysicsDev.cpp: gear-<what>.png)
+  if(SweepDir.IsEmpty()&&FParse::Value(FCommandLine::Get(),TEXT("S47GearShots="),SweepDir))SweepOnly=TEXT("Visible gear");
   FString User;FParse::Value(FCommandLine::Get(),TEXT("UserDir="),User);
   if(!SweepDir.IsEmpty()&&(!SweepDir.StartsWith(TEXT("/tmp/"))||!User.StartsWith(TEXT("/tmp/"))||!DevRun())){UE_LOG(LogS47DevFreeform,Error,TEXT("S47: F10 sweep needs a /tmp directory and profile, in a developer run"));SweepDir.Empty();FPlatformMisc::RequestExitWithStatus(false,1);}
  }
@@ -1862,8 +1866,10 @@ void FS47DevFreeform::StepSweep(double Dt)
  if(SweepWait>0)return;
  if(SweepIndex>=Lines.Num())
  {
-  UE_LOG(LogS47DevFreeform,Display,TEXT("S47: F10 sweep COMPLETE: %d started, %d refused, of %d"),SweepGood,SweepBad,Lines.Num());
-  SweepDir.Empty();FPlatformMisc::RequestExitWithStatus(false,SweepBad>0?1:0);return;
+  // Only reached with -S47DevSweep= / -S47GearShots= given (SweepDir is empty otherwise). Wait ~1.5 s so the last picture is written, then exit.
+  if(SweepIndex==Lines.Num()){UE_LOG(LogS47DevFreeform,Display,TEXT("S47: F10 sweep COMPLETE: %d started, %d refused, of %d"),SweepGood,SweepBad,Lines.Num());++SweepIndex;SweepWait=1.5;return;}
+  const int32 ExitCode=(SweepBad>0||Lines.IsEmpty())?1:0;
+  SweepDir.Empty();FPlatformMisc::RequestExitWithStatus(false,ExitCode);return;
  }
  ClearRunning();
  if(M->UI)M->UI->Close(true);

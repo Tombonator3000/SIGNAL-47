@@ -15,6 +15,7 @@
 #include "S47Walker.h"
 #include "S47World.h"
 #include "Components/InstancedStaticMeshComponent.h"
+#include "Containers/Ticker.h"
 #include "CoreGlobals.h"
 #include "Engine/World.h"
 #include "HAL/FileManager.h"
@@ -128,6 +129,8 @@ void AS47Web::BeginHighwayAudit()
     if(P->FloraCamera) M->Player->CameraOverride=MoveTemp(P->OriginalCamera);
    }
    UE_LOG(LogS47HighwayAudit,Display,TEXT("S47: highway audit %s %s: %s; elapsed=%.2f transitions=%d max_canonical_eye_step=%.4f"),*Mode,Pass?TEXT("PASS"):TEXT("FAIL"),*Why,Now-P->WallStart,P->Changes,P->MaxJump);
+   // BILDEPROVER-AVSLUTT-20261115: only reached with -S47HighwayAudit= given. End ~1.5 s later so a last picture (-S47HighwayShots=) is written.
+   FTSTicker::GetCoreTicker().AddTicker(FTickerDelegate::CreateLambda([Pass](float){FPlatformMisc::RequestExitWithStatus(false,Pass?0:1);return false;}),1.5f);
   };
   if(P->WallStart>0 && Now-P->WallStart>58) { Finish(false,TEXT("bounded ready-state drive/audio timeout")); return; }
   if(!W || !M || !M->World || !M->Player || !M->Flow || S47Startup::Blocking() || M->Flow->bStarting || M->Mode!=US47Main::EMode::Play) return;

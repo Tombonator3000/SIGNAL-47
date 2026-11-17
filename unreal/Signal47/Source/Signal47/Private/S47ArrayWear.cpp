@@ -3,10 +3,10 @@
 const TArray<FS47ArrayWear::FBranch>& FS47ArrayWear::Branches()
 {
  static const TArray<FBranch> B={
-  {TEXT("west"),TEXT("WEST BRANCH"),TEXT("S-13"),TEXT("Blown control fuses in the branch junction."),{TEXT("S-13"),TEXT("S-15"),TEXT("S-21")},{{TEXT("fuse"),2}}},
-  {TEXT("east"),TEXT("EAST BRANCH"),TEXT("S-16"),TEXT("Burned-out command relays in the branch junction."),{TEXT("S-16"),TEXT("S-20"),TEXT("S-23"),TEXT("S-26")},{{TEXT("relay"),2}}},
-  {TEXT("centre"),TEXT("CENTER BRANCH"),TEXT("S-14"),TEXT("Water in the feed cable. It needs a made-up splice from the workshop."),{TEXT("S-14"),TEXT("S-18"),TEXT("S-19"),TEXT("S-22")},{{TEXT("splice_kit"),1}}},
-  {TEXT("far"),TEXT("FAR BRANCH"),TEXT("S-17"),TEXT("Seized drive motor and its relay on the long run out."),{TEXT("S-17"),TEXT("S-24"),TEXT("S-25"),TEXT("S-27")},{{TEXT("drive_motor"),1},{TEXT("relay"),1}}}};
+  {TEXT("west"),TEXT("WEST BRANCH"),TEXT("S-13"),TEXT("Blown control fuses in the branch junction."),{TEXT("S-13"),TEXT("S-15"),TEXT("S-21")},{{TEXT("fuse"),2}},TEXT("the roof spotlight for the truck on the stores list")},
+  {TEXT("east"),TEXT("EAST BRANCH"),TEXT("S-16"),TEXT("Burned-out command relays in the branch junction."),{TEXT("S-16"),TEXT("S-20"),TEXT("S-23"),TEXT("S-26")},{{TEXT("relay"),2}},TEXT("$8 to $12 a week off the power bill")},
+  {TEXT("centre"),TEXT("CENTER BRANCH"),TEXT("S-14"),TEXT("Water in the feed cable. It needs a made-up splice from the workshop."),{TEXT("S-14"),TEXT("S-18"),TEXT("S-19"),TEXT("S-22")},{{TEXT("splice_kit"),1}},TEXT("bearings one step narrower")},
+  {TEXT("far"),TEXT("FAR BRANCH"),TEXT("S-17"),TEXT("Seized drive motor and its relay on the long run out."),{TEXT("S-17"),TEXT("S-24"),TEXT("S-25"),TEXT("S-27")},{{TEXT("drive_motor"),1},{TEXT("relay"),1}},TEXT("27 of 27, and two points with Dr. Ward")}};
  return B;
 }
 const FS47ArrayWear::FBranch* FS47ArrayWear::Branch(const FString& Id){return Branches().FindByPredicate([&](const FBranch& B){return Id==B.Id;});}
@@ -15,8 +15,10 @@ double FS47ArrayWear::RateForCount(int32 Count)
  const int32 N=FMath::Clamp(Count,0,27);
  if(N<MinDishes)return 0;
  if(N>=24)return double(N*(N-1))/(27.*26.);
- // Pairs alone would make early observing unbearably slow at 12 antennas (19%).
- return FMath::Lerp(.25,552./702.,double(N-MinDishes)/double(24-MinDishes));
+ // Pairs alone would make early observing unbearably slow at 12 antennas (19%). LOOP-R7B-20261116: the floor .25 -> .35 (the tempo
+ // critic: 42 s x 3 a night at 12 antennas); each branch still gives at least seven points (the self-test).
+ constexpr double Floor=.35;
+ return FMath::Lerp(Floor,552./702.,double(N-MinDishes)/double(24-MinDishes));
 }
 const FS47ArrayWear::FBranch* FS47ArrayWear::BranchOfDish(const FString& Dish) const
 {
@@ -102,7 +104,18 @@ bool FS47ArrayWear::SelfTest(TArray<FString>& Lines)
   C(R3.Plan.IsEmpty()&&R3.NextBranch()==Branch(TEXT("east")),TEXT("array wear: a save without a plan keeps the table order"));
  }
  FS47ArrayWear Old;Old.Load(nullptr);C(!Old.bActive&&Old.DownCount()==0,TEXT("array wear: older saves keep their fully working array"));
- C(RateForCount(5)==0&&FMath::IsNearlyEqual(RateForCount(6),.25)&&FMath::IsNearlyEqual(RateForCount(24),552./702.,1e-9)&&RateForCount(27)==1.,TEXT("array wear: measurement floor at six, joining the pair rate at twenty-four"));
+ // LOOP-R4A-20261117: each branch says what it gives
+ {
+  bool bGives=true;for(const auto& B:Branches())bGives&=B.Gives&&FCString::Strlen(B.Gives)>8;
+  C(bGives&&FString(Branch(TEXT("west"))->Gives).Contains(TEXT("spotlight"))&&FString(Branch(TEXT("east"))->Gives).Contains(TEXT("power bill"))
+   &&FString(Branch(TEXT("centre"))->Gives).Contains(TEXT("narrower"))&&FString(Branch(TEXT("far"))->Gives).Contains(TEXT("27 of 27")),TEXT("array wear: LOOP-R4A every branch says what it gives"));
+ }
+ C(RateForCount(5)==0&&FMath::IsNearlyEqual(RateForCount(6),.35)&&FMath::IsNearlyEqual(RateForCount(24),552./702.,1e-9)&&RateForCount(27)==1.,TEXT("array wear: measurement floor at six, joining the pair rate at twenty-four"));
+ {
+  // LOOP-R7B-20261116: from twelve, each branch in table order (3, 4, 4, 4 antennas) still gives a measurable gain
+  int32 N=12;bool bGain=true;FString Steps;for(const auto& B:Branches()){const int32 To=FMath::Min(N+B.Dishes.Num(),27);bGain&=RateForCount(To)-RateForCount(N)>=.07;Steps+=FString::Printf(TEXT(" %d->%d %.0f%%->%.0f%%"),N,To,100*RateForCount(N),100*RateForCount(To));N=To;}
+  C(bGain&&RateForCount(12)>.45&&RateForCount(12)<.55,*(FString(TEXT("array wear: LOOP-R7B twelve antennas measure at about half, every branch still gives 7 points or more"))+Steps));
+ }
  bool Rising=true;for(int32 N=6;N<27;++N)Rising&=RateForCount(N+1)>RateForCount(N);C(Rising,TEXT("array wear: every repaired antenna makes measuring faster"));
  return Good;
 }

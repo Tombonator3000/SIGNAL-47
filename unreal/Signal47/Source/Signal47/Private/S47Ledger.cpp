@@ -9,6 +9,7 @@
 #include "Math/RandomStream.h"
 #include "Misc/App.h"
 #include "Misc/Base64.h"
+#include "Misc/FileHelper.h"
 #include "Misc/Paths.h"
 #include "Rendering/DrawElements.h"
 #include "Styling/SlateStyle.h"
@@ -476,6 +477,28 @@ namespace S47LedgerLocal
   if(T)Made.Add(Key,TStrongObjectPtr<UTexture2D>(T));
   return T;
  }
+ // The normal photo path gives archive images the same ink screen as field photos.
+ UTexture2D* LoadArchivePhoto(const TCHAR* File)
+ {
+  TArray<uint8> Bytes;
+  if(!FFileHelper::LoadFileToArray(Bytes,*(FPaths::ProjectContentDir()/TEXT("Ledger")/File)))return nullptr;
+  return PhotoHalftone(FString(TEXT("data:image/jpeg;base64,"))+FBase64::Encode(Bytes));
+ }
+ UTexture2D* ArchivePhoto(const FString& Lead)
+ {
+  if(!FApp::CanEverRender())return nullptr;
+  if(Lead==TEXT("wagon"))
+  {
+   static UTexture2D* const Wagon=LoadArchivePhoto(TEXT("district-wagon.jpg"));
+   return Wagon;
+  }
+  if(Lead.IsEmpty())
+  {
+   static UTexture2D* const Valley=LoadArchivePhoto(TEXT("caliche-valley.jpg"));
+   return Valley;
+  }
+  return nullptr;
+ }
  FString Caption(const FString& Lead)
  {
   if(Lead==TEXT("wagon"))return Titled(WagonTitle)+PhotoLine;
@@ -487,14 +510,17 @@ namespace S47LedgerLocal
   FString Kind;
   if(Lead==TEXT("wagon"))Kind=Lead;else if(const FS47Places::FDef* D=FS47Places::Def(Lead))Kind=D->Kind;
   UTexture2D* T=World.IsEmpty()?nullptr:PhotoHalftone(World); // D46-1-20261110: the world's own photo; absent or unreadable, the drawn one
+  UTexture2D* const Archive=T?nullptr:ArchivePhoto(Lead);
+  if(Archive)T=Archive;
   if(!T)T=Halftone(Kind,Seed);
+  const FString Credit=Archive&&Lead.IsEmpty()?FString(TEXT("Looking south across the valley. Ledger file photo.")):Caption(Lead);
   const TSharedRef<SWidget> Pic=T?TSharedRef<SWidget>(SNew(SImage).Image(S47Game::Picture(T))):TSharedRef<SWidget>(SNew(SBorder).BorderImage(S47Game::Box(S47Game::C(0xa8a294))));
   return SNew(SVerticalBox)
    +SVerticalBox::Slot().AutoHeight()
    [
     SNew(SBox).WidthOverride(SpanW(2)).HeightOverride(float(PhotoH))[SNew(SBorder).BorderImage(S47Game::Box(FLinearColor::Transparent,Ink(),.8f)).Padding(1.f)[Pic]]
    ]
-   +SVerticalBox::Slot().AutoHeight().Padding(0,4,0,0)[Words(Caption(Lead),Serif(9.5f,EFace::Italic),SpanW(2),Ink())];
+   +SVerticalBox::Slot().AutoHeight().Padding(0,4,0,0)[Words(Credit,Serif(9.5f,EFace::Italic),SpanW(2),Ink())];
  }
 
  // The pencil ring round a story that points somewhere: faint while the pointer is on it (or the pad's focus), firm with a tick

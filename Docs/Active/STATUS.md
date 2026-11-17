@@ -1,10 +1,106 @@
 # Gjeldende status for SIGNAL / 47
 
-**Status:** Gjeldende. **Gjelder:** Unreal-utgaven, UE 5.8.4 på Linux/Vulkan. **Sist kontrollert:** 14. november 2026.
+**Status:** Gjeldende. **Gjelder:** Unreal-utgaven, UE 5.8.4 på Linux/Vulkan. **Sist kontrollert:** 17. november 2026.
 
 Dette er den samlede statusinngangen. [TODO](TODO.md) fører åpne oppgaver; [DECISIONS](DECISIONS.md) fører beslutningene som styrer dem. Leveringsrapporter og testbevis dokumenterer et bestemt bygg, ikke automatisk dagens installasjon eller alle senere feil.
 
-## Installert 14. november kl. 00:48 (d70): versjon 0.9.70, `b9e4b91a` på `claude/freeform-20261112`
+## Installert 17. november kl. 17:17 (d98): versjon 0.9.98, `2ad7bced` på `claude/freeform-20261112`
+
+Pakket, røyktestet som kandidat og installert (selvtest OK, 6706 kontroller) på **rask vei**: flettegaten kjørte bygg og selvtest. Mottakerprøven, bevisprøven, regresjonen og normalreisen er ikke kjørt på d98; de kjøres én gang om kvelden. Ikke spilt av Tom.
+
+- **Gratis lydopptak (SFX-FREE):** tolv lydgrupper, 36 CC0-klipp, i stedet for egne syntetiske lyder: bilalarm, banking, generator, telex-motor, torden, lastebil på hovedveien, transformatordur, kontaktor, geigerteller, kameralukker, metallbank og vindusskrangling. Valgt med målinger, ikke hørt av noen før Tom. Syntesen er reserve når fila mangler. Metallbanken (vindmølla, verkstedporten) er hørbar for første gang.
+- **Normalreisen:** fire foreldede steg rettet (ut av garasjen, registreringsknappen, kvitteringsteksten, dagskortet dag 2), og en fastkjørt bil gir feil etter 30 s. Ikke kjørt etter rettingen.
+- **Arbeidsmåte:** rask vei om dagen, ett leveringsskript og vakt på køen (`Tools/mergegate/chain/`, DECISIONS «rask vei om dagen og flyten»).
+
+## Tidligere: installert 17. november kl. 16:56 (d97): versjon 0.9.97, `e7a30c06` på `claude/freeform-20261112`
+
+Pakket, røyktestet som kandidat og installert, gjennom full flettegate (bygg, selvtest, mottaker, bevis, regresjon). Ikke spilt av Tom.
+
+- **Nærkontakt (Toms svar 17. nov):** feltbesøk og stedsbesøk kommer tidligst natt 5 (følger farekurven), og før kl. 22 bare på om lag 15 % av nettene; fra kl. 22 gjelder 25–50 % per natt ute som før. Tvungne starter fra F10 og prøvene går forbi de to reglene.
+- **Rolige netter får være i fred:** søvnen brytes ikke på en rolig natt; er spilleren våken, kommer fortsatt én liten ting.
+- **Prøvene:** ni ustabile selvtester gjort robuste; ordkontrollen i hendelsene noterer bare i loggen.
+- **Normalreisen** stoppet i fase 2 mot d96 (prøvens autopilot i garasjeveggen); rettet i neste bygg. Spilleren er ikke rammet.
+
+## Tidligere: installert 17. november kl. 16:08 (d96): versjon 0.9.96, `6df6d9c1` på `claude/freeform-20261112`
+
+Pakket, røyktestet som kandidat og installert (selvtest OK, 6696 kontroller). d94–d96 kom fra dagskiftet 17. november; hver gruppe gjennom flettemanuset, og hver agentendring gjennom uavhengig gjennomgang før fletting. Ikke spilt av Tom; ingen av de nye hendelsene er sett eller hørt i spillet.
+
+- **Hendelser hver natt (d94–d96, Toms hovedregel):** reserven kl. 02:00 kan være rolig, urovekkende eller farlig (aldri farlig natt 1–4); søvn brytes ved 02:00–02:20 når natta ikke har hatt noe merkbart, også på motellet; en planlagt stor natt som ikke starter, stenger reserven bare til en time etter sin time.
+- **Hendelser hvor som helst (d96):** en landing ingen så, meldes samme natt på CB eller gjennom Dale på walkien; en fastkjørt sjåfør kan nå spilleren til fots; kartmerke først når meldingen er hørt.
+- **Uro som forvarsel (d96):** av og til én uroting 10–25 spillminutter før en ekte hendelse den passer til.
+- **Dale (d94):** alle 99 replikkene i Freeform har stemme (`dale_de_design`); 26 nye, ikke hørt av Tom.
+- **Oppstartsbåndet (d95):** følger lagret hovedvolum; firmanavnet står i rulleteksten.
+- **Prøver:** bildeturene `-S47ProductionViews` og `-S47SaroViews` avslutter selv. Normalreisen er ikke kjørt ferdig mot noe bygg siden d86 (postkassetrinnet var foreldet, rettet i d94).
+
+## Tidligere: installert 17. november kl. 13:20 (d93): versjon 0.9.93, `87894bd2` på `claude/freeform-20261112`
+
+Pakket, røyktestet som kandidat og installert (delivery.py: freeze, package, test, install PASS). Leveransene d77–d93 kom fra dagskiftet 16. november og nattskiftet til 17. november; hver gruppe gikk gjennom flettemanuset. Ikke spilt av Tom.
+
+- **Oppstartsbåndet (d93):** et VHS-bånd fra en sen tv-kanal på 1980-tallet for «Toms happy happy funtimes emporium» erstatter oppstartsteksten og «PRESS ANY KEY». Logoen holder i sløyfe til spillet er klart; så avslutningen med ansiktet i snøen, og så menyen. Godkjent av Tom. Sjekket i pakka: klar etter 8,9 s, båndet ferdig etter 16,2 s, 15 av 471 bilder sene (i ett lastehakk), menymusikken starter etterpå. **Ikke prøvd:** å hoppe over båndet med en tast.
+- **Spilløkka (nattskiftet, runde 2–14):** klarere første time for ny spiller, økonomi runde 3 (godkjent av Tom 17. nov), skrekk og fare fra natt 5 (0,5), oftere glimt, forvarsel før store natta, tredje oppdrag «The ring at Saucer Rock», INVASION låses opp ved vurderingen, telex og ukesak i uke 3, tegnede dagsspor, raskere bil på grus og løs mark.
+- **SARO:** toalettet som gjemmested (d82), hint om at SARO vet mer (d83), dører og skjermer.
+- **Lagring:** atomisk skriving og sikkerhetskopier (d88); ustabil arkivtest rettet (d93).
+- **Bygg:** selvtesten kompileres uten optimalisering i pakka (clang brukte ~24 GB).
+
+## Tidligere: installert 16. november kl. 06:38 (d76): versjon 0.9.76, `67630fee` på `claude/freeform-20261112`
+
+Pakket, røyktestet og installert (delivery.py ALL PASS). Nattskiftet 15.–16. november; hver gruppe gjennom flettemanuset. Ikke spilt av Tom.
+
+- **«Signalet ved Alderete»:** første planlagte oppdrag, aktivt første natt i vanlig spill, på et lite rammeverk for planlagte stedsscenarier i Freeform Director (faser, scener, bevis, én kreditt per foto, venter på andre hendelser). Oppdragsprøven 30/30 med og uten `-S47FarmV2`. Plassholdere: notatkort, støvflekk, CB-mumling som stemme, tunge fottrinn på taket.
+- **Alderete Farm V2** (bak `-S47FarmV2`): ruteprøven 19/19 (alle ruter begge veier, D01 og T1 sperret, huking, trapper, lasting i plan 02, bilen). Rommene er ikke innredet.
+- **Mesa Diner V2** (bak `-S47DinerV2`): innredet etter Toms målbilder (himling, skolelamper, turkis flis, disk med krakker, kaffetrakter, kasse, båser, menytavle), fasade med rød gesims og turkis stripe; gjennomgangen `-S47MesaDinerAudit` består.
+- **Gange:** et gangsteg regnes over høyst 0,1 s, så spilleren hopper ikke når spillet hakker.
+- **Kontrollrommet:** innredningen importert på nytt (utskriften på gulvet).
+- **Kjent:** blind spilltest-agent kom ikke forbi tittelskjermen (vinduet mistet fokus).
+
+## Tidligere: installert 15. november kl. 21:05 (d75): versjon 0.9.75, `18cc40c4` på `claude/freeform-20261112`
+
+Pakket, røyktestet som kandidat og installert (delivery.py: freeze, package, test, install ALL PASS). Hver gruppe av grener gikk gjennom flettemanuset (bygg, selvtest, mottaker, bevis, regresjon). Ikke spilt av Tom; musikken er ikke hørt i spillet.
+
+- **Toms spillprøve av d74 (35 funn):** loggeren i fire steg; melding, NOW-linje og kartmerke når spilleren sendes ut; grå knapper sier hvorfor; telefonen kan besvares; kaffe med RT; ANOMALY DETECTED etter 3–5 s med blink; flere tanker; spillprøvelogg med F8-merke; gjerdeledningene langs veien borte; sheriffen etter UFO-en; taklysene på SARO etter trafoen; stolen ved OPS; D-pad i OPS Records; postordrekatalogen; pakker i hendene; troverdige dyr; summing nær lave lys.
+- **Himmel og bilde:** stjernene følger solhøyden om morgenen og er fulle kl. 20; bodycam-lysblød (glød og objektivgjenskinn) via filmtonen.
+- **Lyd:** CB-lyd fra ekte opptak; ti nye stykker fra Function Loops-loopene (Codex' tre, tre i runde tre, fire retro) i musikkvalget; snikemusikk når spilleren huker seg; Cosmic Ambient filtrert over 1,6 kHz (ingen hvit støy).
+- **Modeller:** tre Tripo-kyr ved kufunnene og felles trailerhus på de åtte tomtene. Mesa Diner V2 og Alderete Farm V2 bak `-S47DinerV2` / `-S47FarmV2`.
+- **Ikke prøvd av menneske:** alt over. Kjent: blind spilltest-agent stoppet ved tittelskjermen (fokus).
+
+## Tidligere: installert 15. november kl. 03:44 (d74): versjon 0.9.74, `cea9335f` på `claude/freeform-20261112`
+
+Pakket, røyktestet som kandidat og installert (selvtest OK, 5900 kontroller; Saved urørt, de gamle lagringene er tatt bort etter Toms ord, kopi i `~/scratch-bm/saves-archive-20261114`). Hver gren gikk gjennom flettemanuset (`Tools/mergegate`: bygg, selvtest, mottakerprøve, bevisprøve, regresjon, pluss egne prøver) og en uavhengig leser. Naturlig flernatt i editoren (23 netter, natt 6–28, uten flagg): ingen S47-feil, ingen døde netter, 7 ekstra pulser, 10 kilder, 4 besøk av de små, 4 jakter. Tilbakerulling: d73 (`79eea403`). Ledig disk: 119 GB. **Ikke spilt av noen.** Oppskrift for første spillprøve: [SPILLPROVE_20261115](Guides/SPILLPROVE_20261115.md).
+
+- **Feltundersøkelser med kilder (FIELD-SOURCES trinn 1–3, → M1, M3):** kilderegister; ekstra puls med tre årsaker (utstyr, sender, ukjent; `-S47PulseCause=`); én peiling per kilde med tak 2 per natt; holdt nattkort til 06:30 ved feltarbeid; betaling én gang per kilde og bevistype; prøvesett (O) og benken i østfløyen; bilderegelen; fenomenoppføring i bevismappene; $6 for avklart kilde.
+- **Feltet og SARO:** jakt med siste kjente sted, søk og tapt spor; de små grå på egne ærend med spor; oppmerksomhet per fenomen med skumlere besøk (tegn alltid først).
+- **Verktøy og ting:** geigertelleren (kartlegging, referanse, benk, ermet); gipsavstøpning; butikkene i Caliche (Feed & Hardware, filmdisk, katalogen, OPS bare stasjonsdeler); kaffe gratis på SARO og 35 cent på Mesa, termos; ingen ufrivillige blunder; synlige gjenstander uten hender (walkie, lykt, geiger, kopp, sigarett), pause på trappa; inventaret samlet i notatboka; oppdagbarhet (O på kontrollsiden, hint).
+- **Annet:** samme møll ved alle utelys som på bensinstasjonen; «WAVES (DEV)» på startmenyen; Codex: Earl, Night Line, CB, Ledger-tekster og to pressebilder.
+- **Ikke bekreftet:** møllene er ikke sett på bilde (for små på avstand); bølgeskyteren fra menyen er ikke prøvd i pakken (60 s uten inndata ga ingen bølgelinje i loggen); lykta, koppen og sigaretten er enkle former; Codex-tekstene er ikke lest eller hørt i spillet; plassering av rigg, løs ledning, askebeger og hyller er regnet, ikke sett.
+
+## Tidligere: installert 14. november kl. 16:57 (d73): versjon 0.9.73, `79eea403` på `claude/freeform-20261112`
+
+Pakket, røyktestet som kandidat og installert (selvtest og røyktest OK, Saved urørt). Editorprøvene på landstedene før pakkingen: selvtest OK (5681 kontroller), bildeprøvene for linjehytta, gruva og varden uten materialfeil. Tilbakerulling: d72 (`7071222a`). Ledig disk etterpå: 108 GB (arkivene fra Linux-utgaven 11. november slettet etter Toms valg; d70 og d71 sine pakkefiler pensjonert). Ikke spilt av Tom.
+
+- **Landstedene (LAND-PLACES, → M1, M6):** linjehytta, Esperanza-gruva inne i fjellet (Cosmos-hulen lastes hvis den finnes, `-S47MineCaveOff` som reserve) og varden. Gruva r5 og varden r2 er ikke vurdert av kritikere i spillet.
+- **Kjent:** ingen regresjon (`-S47FreeformTest`) kjørt på akkurat denne kilden etter at gruva ble lagt i fjellet; neste flettebygg kjører den.
+
+## Tidligere: installert 14. november kl. 12:51 (d72): versjon 0.9.72, `7071222a` på `claude/freeform-20261112`
+
+Editor BUILD 0, selvtest OK (5651 kontroller), mottakerprøven PASS 847, bevisprøven PASS 102, regresjon PASS 252 (i editoren på samme kilde), pakket, røyktestet som kandidat og installert (selvtest og røyktest OK, Saved urørt: 158 filer). Tilbakerulling: d71 (`27755a47`). Ledig disk etterpå: 105 GB (d69s pakkefiler pensjonert før pakkingen). Ikke spilt av Tom.
+
+- **Båndstasjonen (REEL-DIRECT, → M3):** RETAIN på båndet registrerer et vanlig avvik med en gang (ingen tur til OPS); saken åpnes og pakken skrives ut som før. Ravfarget lampe ved skiltet REEL DECK når opptaket venter der. Andre avspilling av originalen har tre dempede dunk som ikke var der første gang (én gang per opptak, aldri bevis).
+- **Mottakerprøven** er rettet for den nye flyten og for to kontroller fra gjennomgangen som ikke var kjørt; bevisprøvens PLAY-kontroll (rød siden 5. nov) er rettet.
+- **Kjent:** dunkene er ikke hørt av noen; lampen er sett i prøvebildet.
+
+## Tidligere: installert 14. november kl. 10:40 (d71): versjon 0.9.71, `27755a47` på `claude/freeform-20261112` (flettet i main, PR #515)
+
+Editor BUILD 0, selvtest OK (5652 kontroller), pakket, røyktestet som kandidat og installert (selvtest og røyktest OK i installasjonen, Saved urørt: 158 filer). Regresjonen og mottakerprøven er ikke kjørt på denne kandidaten. Tilbakerulling: d70 (`b9e4b91a`). Ledig disk etterpå: 114 GB. Ikke spilt av Tom.
+
+- **Vindmølla på Baca-leasen og gårdens vindmølle (→ M6, M1):** egen modell med gittermast, hjul med 18 blader, girhode, pumpehus med lokk som spilleren åpner, tank med vann; Baca-mølla står surret og går bare under bankingen. De gamle boksene er reserve (`-S47LandMillOff`).
+- **Landstedene (→ M1, M6):** linjehytta og varden virker mens de ennå er kodebokser; Reyes' lapp i skapet har en uferdig linje om lykta (FELT-WEEK1).
+- **Bevismappene trinn 3 (→ M3, M4)** og bydagens gjennomgang (lysrør, kokken, Dales walkie-linjer).
+- **Mottakerskjermen:** 15 av 16 funn fra en uavhengig leser rettet.
+- **UI-klikk og TV-snø fra lydbiblioteket** (FIX10-7), syv hinttekster rettet, seks korte 1986-notiser i Ledgeren.
+- **ADPCM-stammer:** dekoderen er med, men settet er ikke pakket; spillet spiller PCM som før til Tom har lyttet.
+- **Kjent:** ingen av de nye lydene, vindmølla eller natthendelsene er sett eller hørt av Tom.
+
+## Tidligere: installert 14. november kl. 00:48 (d70): versjon 0.9.70, `b9e4b91a` på `claude/freeform-20261112`
 
 Editor BUILD 0, selvtest OK (5535 kontroller), regresjon PASS 252, mottakerprøven PASS 321, oppgavebildeprøven PASS 7, pakket, røyktestet og installert. Tilbakerulling: d69 (`8fd3a2fb`). Ledig disk etterpå: 129 GB (pakkene d67 og d68 fjernet, kvitteringene beholdt). Ikke spilt av Tom.
 

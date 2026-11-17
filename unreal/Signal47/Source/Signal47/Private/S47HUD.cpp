@@ -1,5 +1,10 @@
 #include "S47HUD.h"
+#include "S47CameraKit.h"
+#include "S47PlayLog.h"
 #include "S47LandWindmill.h"
+#include "S47LandLineShack.h"
+#include "S47LandMine.h"
+#include "S47LandCairn.h"
 #include "S47GroundEdits.h"
 #include "Misc/FileHelper.h"
 #include "Misc/Paths.h"
@@ -19,6 +24,7 @@
 #include "S47DaleVoice.h"
 #include "S47HudGauges.h"
 #include "S47FreeformTerminal.h"
+#include "S47FreeformRecords.h"
 #include "S47MessageQueue.h"
 #include "S47Thoughts.h"
 #include "S47LocationCards.h"
@@ -80,6 +86,7 @@
 #include "S47Openings.h"
 #include "S47Happenings.h"
 #include "S47WeekCase.h"
+#include "S47WeekCasePost.h"
 #include "S47Script.h"
 #include "S47EventScript.h"
 #include "S47CameraMoment.h"
@@ -120,6 +127,7 @@
 
 #include "Engine/Engine.h"
 #include "Engine/GameViewportClient.h"
+#include "Widgets/SViewport.h"
 #include "Engine/TextureRenderTarget2D.h"
 #include "EngineUtils.h"
 #include "Framework/Application/SlateApplication.h"
@@ -132,6 +140,7 @@
 #include "S47Audio.h"
 #include "S47NightLife.h"
 #include "S47StationInsects.h"
+#include "S47Moths.h"
 #include "S47StationDressing.h"
 #include "S47PropCatalogue.h"
 #include "S47CookCoverage.h"
@@ -208,6 +217,9 @@
 #include "SS47Crt.h"
 #include "S47EyeGlint.h"
 #include "S47TripoNew.h"
+#include "S47MesaDinerV2.h"
+#include "S47Tripo1115.h"
+#include "S47Fab1116.h"
 #include "SS47ScreenView.h"
 #include "SS47Widgets.h"
 #include "S47UiSound.h"
@@ -215,6 +227,14 @@
 #include "Slate/WidgetRenderer.h"
 #include "TimerManager.h"
 #include "UnrealClient.h"
+#include "S47HoofPrints.h"
+#include "S47GreyErrand.h"
+#include "S47SaroToilet.h"
+#include "S47Mission.h"
+#include "S47MissionAlderete.h"
+#include "S47FxPass.h"
+#include "S47StrikeField.h"
+#include "S47Unlocks.h"
 
 DEFINE_LOG_CATEGORY_STATIC(LogS47HUD, Log, All);
 
@@ -275,10 +295,13 @@ void AS47HUD::Start()
 		bOk &= S47Keys::SelfTest(Lines) & S47Theme::SelfTest(Lines) & S47Gamepad::SelfTest(Lines); // (the keys' binding map; the menus' words: the chapter line, the tape's date)
 		bOk &= S47Game::SelfTest(Lines) & SS47Notebook::SelfTest(Lines); // (the HUD's day line, the captions' speakers; the notebook's keys)
 		bOk &= FS47ArrayShot::SelfTest(Lines) & FS47NightLife::SelfTest(Lines); // (Unreal only: the camera at the window while the array turns, the quicker turn; the moths' lamps)
-		bOk &= FS47StationInsects::SelfTest(Lines); // (GAS-STATION-LIFT-01: the canopy swarm's population by light, hour, weather and hush)
+		bOk &= FS47StationInsects::SelfTest(Lines) & S47Moths::SelfTest(Lines); // (MOTHS-SAME-20261115: the lamps' swarms by the canopy's rule) (GAS-STATION-LIFT-01: the canopy swarm's population by light, hour, weather and hush)
 		bOk &= FS47StationDressing::SelfTest(Lines); // (GAS-STATION-LIFT-01: the shop's Cosmos props: the file, their places; with or without the assets)
 		bOk &= S47RecordsRoom::SelfTest(Lines); // (RECORDS-ROOM-LIFT-20261113: the room's measures and what it stands on; with or without the assets)
+		bOk &= S47LandCairn::SelfTest(Lines); // (LAND-PLACES-CAIRN-20261114: its turn toward the array, walk box and truck circle, the clear zone, the can's recess, the hooks; with or without the assets)
+		bOk &= S47LandMine::SelfTest(Lines); // (LAND-PLACES-MINE-20261114: its frame, walk and truck boxes, the hooks, the apron; with or without the assets)
 		bOk &= S47LandWindmill::SelfTest(Lines); // (LAND-PLACES-WINDMILL-20261114: the model's walk boxes, its hooks, what moves, its seat; with or without the assets)
+		bOk &= S47LandLineShack::SelfTest(Lines); // (LAND-PLACES-LINESHACK-20261114: two ways out, the walk boxes, the seat, the hooks, the lamp's window; with or without the assets)
 		bOk &= S47PropCatalogue::SelfTest(Lines); // (PROPS-REUSE-20261113: the shared real models: ids, paths, sizes, fronts; with or without the assets)
 		bOk &= S47StreetLamps::SelfTest(Lines); // (STREETLAMP-GLOW: every LOD's lens, no WorldGrid slot, the spot in the head, the glow on and off)
 		// D37-SARO-EMPTY-20261109: the fleet cars keep their paint; no parked staff cars at SARO, no S-03 text on any car.
@@ -294,9 +317,14 @@ void AS47HUD::Start()
 		bOk &= FS47FreeformJobs::SelfTest(Lines);
 		bOk &= FS47FreeformCases::SelfTest(Lines);
 		bOk &= S47Binder::SelfTest(Lines) & FS47FreeformSession::BinderSelfTest(Lines); // (RECORDS-BINDER: the records-room binder's dividers, order, filing and stamps)
+		bOk &= S47Records::SelfTest(Lines); // (OPS-RECORDS-20261115: the records list's TIME, title, PLACE and kind of record)
+		bOk &= FS47FieldSources::SelfTest(Lines) & FS47FreeformSession::FieldSourcesSelfTest(Lines); // (FIELD-SOURCES-20261114 trinn 1: the register, its save, an older save, one source for the take and the bearing)
+		bOk &= FS47FieldSources::CauseSelfTest(Lines) & FS47FreeformSession::PulseCauseSelfTest(Lines); // (FIELD-SOURCES-20261114 trinn 2: the three causes, the flag, one bearing per source, the late card held)
 		bOk &= S47Dossier::SelfTest(Lines) & FS47FreeformSession::DossierSelfTest(Lines); // (EVIDENCE-DOSSIER: the files of the unknown, their stages, the save and an older save)
 		bOk &= FS47EastWing::SelfTest(Lines);
 		bOk &= FS47FreeformDirector::SelfTest(Lines);
+		bOk &= S47Mission::SelfTest(Lines) & FS47Missions::SelfTest(Lines); // MISSION-ALDERETE-20261115: the planned scenes' frame and its first mission
+		bOk &= S47Unlocks::SelfTest(Lines); // INVASION-UNLOCK-20261116
 		bOk &= FS47CaseFieldTests::SelfTest(Lines);
 		bOk &= FS47HighwayUfo::SelfTest(Lines);
 		bOk &= FS47FreeformWorld::SelfTest(Lines);
@@ -310,6 +338,7 @@ void AS47HUD::Start()
 		bOk &= FS47FieldRadio::SelfTest(Lines);
 		bOk &= FS47MessageQueue::SelfTest(Lines); // MSG-ONE-20261109, TRUCK-HINT-20261109
 		bOk &= S47Thoughts::SelfTest(Lines); // D46-5-20261110
+		bOk &= S47PlayLog::SelfTest(Lines); // PLAYLOG-20261115: the play log's line, its repeats, its file and Story
 		bOk &= S47LocationCards::SelfTest(Lines); // UI-20261112 (Tom): the location cards
 		bOk &= FS47DaleVoice::SelfTest(Lines); // (DALE-WIRE-20261109: Dale's own takes on the walkie and the service line)
 		bOk &= FS47Stress::SelfTest(Lines) & S47HudGauges::SelfTest(Lines) & S47Sneak::SelfTest(Lines);
@@ -325,10 +354,15 @@ void AS47HUD::Start()
 		bOk &= FS47Taken::SelfTest(Lines);
 		bOk &= FS47NightRhythm::SelfTest(Lines);
 		bOk &= S47NightTiers::SelfTest(Lines); // (TIERS-20261109: hint, glimpse, full by the clock and the week)
+		bOk &= S47GreyErrand::SelfTest(Lines); // (GREY-ERRAND-20261114: the small grey ones' round: the draw, the way, what they do about the player)
+		bOk &= S47SaroToilet::SelfTest(Lines); // (SARO-TOILET-20261116: the restroom as a hiding place: the cover, the visit that never opens a bolted door, the music)
+		bOk &= S47HoofPrints::SelfTest(Lines); // (HOOF-PRINTS-20261115: the cattle ring's hoof prints for the plaster cast: the map, the layout, only where the hook is live)
 		bOk &= S47TonightNote::SelfTest(Lines); // (TONIGHT-NOTE-20261109: the pause menu's note: the next step, done ticked, the spoiler limits)
 		bOk &= FS47DeputyRound::SelfTest(Lines);
 		bOk &= FS47LeftGear::SelfTest(Lines);
 		bOk &= FS47Places::SelfTest(Lines);
+		bOk &= S47StrikeField::SelfTest(Lines); // STRIKE-FIELD-20261116: Tafoya Flat's storms, thunder and danger (pure)
+		bOk &= S47FxPass::SelfTest(Lines); // NIAGARA-PASS-20261116: the seven systems' parameters, by tier (pure)
 		bOk &= S47LandPlaceFixes::SelfTest(Lines); // (LAND-PLACES-FIXES-20261114: the shack's lamp in its window, lights and marks outside, the cairn's tag and ring, the walk boxes)
 		bOk &= FS47Balloon::SelfTest(Lines); // (D48-20261110: the balloon find, its beacon and its instrument box)
 		bOk &= FS47EventPlaces::SelfTest(Lines);
@@ -339,9 +373,11 @@ void AS47HUD::Start()
 		bOk &= S47TownSites::SelfTest(Lines) & FS47TownUse::SelfTest(Lines) & FS47Townsfolk::SelfTest(Lines) & FS47Visitors::SelfTest(Lines) & FS47MotelNight::SelfTest(Lines); // (M4: the temporary boxes, Caliche's counters and its regulars)
 		bOk &= S47CalicheNewHomes::SelfTest(Lines); // (CALICHE-HOMES: no house in the road or in another, a home for each of the town's people)
 		bOk &= FS47Openings::SelfTest(Lines);
+		bOk &= S47CameraKit::SelfTest(Lines); // (CAMERA-UPGRADES-20261116: the long lens, the flash, the hunt it starts, buying and old saves)
 		bOk &= FS47YardAlarm::SelfTest(Lines);
 		bOk &= FS47Happenings::SelfTest(Lines);
 		bOk &= FS47WeekCase::SelfTest(Lines); // (WEEKLY-CASE-20261109: the week's case, its ways out, the gate on Story's minute)
+		bOk &= FS47WeekCasePost::SelfTest(Lines); // (WEEK3-CASE-20261117: the same case in week three at the empty post, its night, the tiers, old saves)
 		bOk &= S47Script::SelfTest(Lines); // (DIRECTOR-TOOL-20261109: the scripted events' JSON, triggers, the night's tiers and the lint)
 		bOk &= S47EventScript::SelfTest(Lines); // (D46-20261110: every event script parses, knows its beats and keeps to the rules)
 		bOk &= S47CameraMoment::SelfTest(Lines); // (N1110: the camera moment's curve, look-at and reduced motion)
@@ -350,6 +386,9 @@ void AS47HUD::Start()
 		bOk &= S47ShotStills::SelfTest(Lines); // (DIRECTOR-MODE-01 stills: picture names, frames, top height, warnings, the sheet)
 		bOk &= S47EyeGlint::SelfTest(Lines); // (ALIEN-EYES: the faint dot in the aliens' eyes, only in the dark and within 50 m)
 		bOk &= S47TripoNew::SelfTest(Lines); // (TRIPO-NEW: Tom's nine Tripo models of 9 November, private, with stand-ins when missing)
+		bOk &= S47MesaDinerV2::SelfTest(Lines); // (MESA-DINER-V2: the plan's openings, aisles and routes; today's diner when the parts are missing)
+		bOk &= S47Fab1116::SelfTest(Lines); // (FAB-1116: Tom's Megascans asphalt, ground and nature of 16 November, today's when missing)
+		bOk &= S47Tripo1115::SelfTest(Lines); // (TRIPO-1115: the three dead cows and the single-wide shell of 15 November, the old ones when missing)
 		bOk &= FS47TruckCare::SelfTest(Lines);
 		bOk &= FS47DevFreeform::SelfTest(Lines); // (F10-CLOSES-20261112: a sheet is put down unread only when nobody plays)
 		bOk &= FS47Outfit::SelfTest(Lines); // (M7: the truck's upgrades and the gear that opens the night)
@@ -370,6 +409,7 @@ void AS47HUD::Start()
 		bOk &= AS47Props::SelfTest(Lines); // (Unreal only: the free models' data files, Config/Props)
 		bOk &= S47CookCoverage::SelfTest(Lines); // (PACKAGE-GAS-TRIM-20261114: every /Game path the tables name has a cook rule; trims and patch meshes are here)
 		bOk &= FS47FreeformAudioDesk::SelfTest(Lines); // (review 14 Nov, B3: REFERENCE in the plain anomaly flow, CONTROL in Story, on the key, readout and toast)
+		bOk &= FS47ScreenUnder::SelfTest(Lines); // (OPS-READ-20261117: a paper read at a screen goes back to it)
 		bOk &= SS47ScreenView::SelfTest(Lines); // (the station's screens in use: the camera's aim, the glass's pixels; the board's cursor)
 		// Several modules prefix their failures ("props: FAIL ...") or put FAIL
 		// after the check name. Keep those diagnostics when the overall test fails.
@@ -885,6 +925,7 @@ void AS47HUD::Use(const FString& Id)
 {
 	if (Modal.IsValid()) return;
 	UE_LOG(LogS47HUD, Display, TEXT("S47: used %s"), *Id);
+	S47PlayLog::Use(US47Main::Get(this), Id); // PLAYLOG-20261115
 	if (US47Main* M = US47Main::Get(this); M && M->Inter) { if (!(M->IsFreeform() && M->Freeform && M->Freeform->Use(Id)) && !(M->Spine && M->Spine->Use(Id)) && !(M->Observing && M->Observing->Use(Id)) && !(M->Horror && M->Horror->Use(Id)) && !(M->Evening && M->Evening->Use(Id))) M->Inter->UseId(Id); }
 	else if (Story.IsValid()) Story->Use(Id);
 }
@@ -910,6 +951,8 @@ void AS47HUD::SetModal(TSharedPtr<SWidget> Widget, TFunction<void()> OnClosed)
 	UGameViewportClient* Viewport = GEngine ? GEngine->GameViewport : nullptr;
 	APlayerController* PC = GetOwningPlayerController();
 	if (!Viewport || !PC) return;
+	// OPS-READ-20261117: a panel other than a paper takes the screen under a paper away first
+	if (Under.Holds() && !bPaperOpening) DropUnder();
 	// A dialogue line replaced by the next one closes and reopens the panel. Keep the pointer where
 	// the player left it instead of where the brief game-mode capture parked it (FIX-06).
 	const bool bSwap = Modal.IsValid();
@@ -940,6 +983,39 @@ void AS47HUD::CloseModal()
 	LastModalClosedAt = FPlatformTime::Seconds();
 	Viewport->RemoveViewportWidgetContent(Modal.ToSharedRef());
 	Modal.Reset();
+	const bool bDown = bPaperDown;
+	bPaperDown = false;
+	// OPS-READ-20261117: a paper put down by itself goes back to the screen it was read from, on its page and scroll; the input stays
+	// the menus' with the pointer shown, the walker held and the night paused. The keys go to the screen on the next tick, so the
+	// character of the key that put the paper down (E) is not typed on the screen.
+	const FS47ScreenUnder::EClose After = FS47ScreenUnder::OnClose(bSwappingModal, bDown, Under.Holds());
+	if (After == FS47ScreenUnder::EClose::BackToScreen)
+	{
+		TFunction<void()> PaperFn = MoveTemp(ModalClosed);
+		ModalClosed = nullptr;
+		Under.Restore(Modal, ModalClosed);
+		PC->bShowMouseCursor = true;
+		PC->SetInputMode(FInputModeUIOnly());
+		const TWeakObjectPtr<AS47HUD> Self = this;
+		const TWeakPtr<SWidget> Back = Modal;
+		FTSTicker::GetCoreTicker().AddTicker(FTickerDelegate::CreateLambda([Self, Back](float)
+		{
+			const TSharedPtr<SWidget> W = Back.Pin();
+			if (Self.IsValid() && W.IsValid() && Self->Modal == W && FSlateApplication::IsInitialized()) FSlateApplication::Get().SetAllUserFocus(W, EFocusCause::SetDirectly);
+			return false;
+		}), 0.f);
+		UE_LOG(LogS47HUD, Display, TEXT("S47: paper put down, back on the screen"));
+		if (PaperFn) PaperFn();
+		return;
+	}
+	// any other close of a paper over a screen closes the screen too (back in the room, as before)
+	TFunction<void()> UnderFn;
+	if (After == FS47ScreenUnder::EClose::ScreenToo)
+	{
+		TSharedPtr<SWidget> Gone;
+		UnderFn = Under.Drop(Gone);
+		if (Gone.IsValid()) Viewport->RemoveViewportWidgetContent(Gone.ToSharedRef());
+	}
 	if (!bSwappingModal)
 	{
 		FInputModeGameOnly Mode;
@@ -952,7 +1028,99 @@ void AS47HUD::CloseModal()
 	if (Story.IsValid()) Story->SetPaused(false);
 	TFunction<void()> Fn = MoveTemp(ModalClosed);
 	ModalClosed = nullptr;
+	if (UnderFn) UnderFn();
 	if (Fn) Fn();
+}
+
+void AS47HUD::DropUnder()
+{
+	TSharedPtr<SWidget> Gone;
+	TFunction<void()> Fn = Under.Drop(Gone);
+	if (Gone.IsValid() && GEngine && GEngine->GameViewport) GEngine->GameViewport->RemoveViewportWidgetContent(Gone.ToSharedRef());
+	if (Fn) Fn();
+}
+
+bool FS47ScreenUnder::IsScreen(const TSharedPtr<SWidget>& W) { return W.IsValid() && W->GetType() == FName(TEXT("SS47ScreenView")); }
+
+bool FS47ScreenUnder::Park(TSharedPtr<SWidget>& Modal, TFunction<void()>& ModalClosed)
+{
+	if (Holds() || !IsScreen(Modal)) return false;
+	Screen = MoveTemp(Modal);
+	Modal.Reset();
+	Closed = MoveTemp(ModalClosed);
+	ModalClosed = nullptr;
+	// under the paper it takes no clicks (a click off its glass would step back from it), no keys, and lets go of the pointer
+	Screen->SetVisibility(EVisibility::HitTestInvisible);
+	StaticCastSharedPtr<SS47ScreenView>(Screen)->SetParked(true);
+	return true;
+}
+
+bool FS47ScreenUnder::Restore(TSharedPtr<SWidget>& Modal, TFunction<void()>& ModalClosed)
+{
+	if (!Holds()) return false;
+	Screen->SetVisibility(EVisibility::Visible);
+	StaticCastSharedPtr<SS47ScreenView>(Screen)->SetParked(false);
+	Modal = MoveTemp(Screen);
+	Screen.Reset();
+	ModalClosed = MoveTemp(Closed);
+	Closed = nullptr;
+	return true;
+}
+
+TFunction<void()> FS47ScreenUnder::Drop(TSharedPtr<SWidget>& Removed)
+{
+	Removed = MoveTemp(Screen);
+	Screen.Reset();
+	TFunction<void()> Fn = MoveTemp(Closed);
+	Closed = nullptr;
+	return Fn;
+}
+
+bool FS47ScreenUnder::SelfTest(TArray<FString>& Lines)
+{
+	bool bOk = true;
+	auto Check = [&](bool bPass, const TCHAR* Name) { Lines.Add(FString(bPass ? TEXT("ok  screen under paper: ") : TEXT("FAIL screen under paper: ")) + Name); bOk &= bPass; };
+	int32 ScreenClosed = 0, Left = 0;
+	FS47Doc D; D.Kind = TEXT("typed"); D.Title = TEXT("Read at the terminal"); D.Page = TEXT("A paper.");
+	const TSharedRef<SS47ScreenView> View = SNew(SS47ScreenView).OnLeft([&Left] { ++Left; });
+	const TSharedRef<SWidget> Page = SNew(SBox);
+	View->SetScreen(Page, Page);
+	// the terminal is the modal; a paper opens from it
+	TSharedPtr<SWidget> Modal = View;
+	TFunction<void()> ModalClosed = [&ScreenClosed] { ++ScreenClosed; };
+	FS47ScreenUnder U;
+	Check(U.Park(Modal, ModalClosed) && !Modal.IsValid() && !ModalClosed && U.Holds() && View->GetVisibility() == EVisibility::HitTestInvisible && View->Parked(), TEXT("the screen waits under the paper, taking no clicks"));
+	const auto KeyEv = [](const FKey& K, bool bRepeat) { return FKeyEvent(K, FModifierKeysState(), 0, bRepeat, 0, 0); };
+	Check(!View->OnKeyDown(FGeometry(), KeyEv(EKeys::Escape, false)).IsEventHandled() && Left == 0, TEXT("a parked screen takes no Esc (the paper has it)"));
+	Modal = SNew(SS47Document).Doc(D).UI(nullptr).OnClose([] {});
+	Check(!U.Park(Modal, ModalClosed) && FS47ScreenUnder::IsScreen(U.Screen) && !FS47ScreenUnder::IsScreen(Modal), TEXT("a second paper keeps the same screen under it"));
+	// the paper put down by itself: the same screen, on the same page, with its own close
+	Modal.Reset();
+	Check(U.Restore(Modal, ModalClosed) && Modal == TSharedPtr<SWidget>(View) && View->KeyTarget() == TSharedPtr<SWidget>(Page) && !U.Holds() && View->GetVisibility() == EVisibility::Visible && !View->Parked() && ScreenClosed == 0 && Left == 0, TEXT("putting the paper down gives back the same screen and page"));
+	View->OnKeyDown(FGeometry(), KeyEv(EKeys::Escape, false));
+	Check(Left == 0, TEXT("the moment after the paper is down, Esc does not step back from the screen too"));
+	View->OnKeyUp(FGeometry(), KeyEv(EKeys::Escape, false));
+	View->OnKeyDown(FGeometry(), KeyEv(EKeys::Escape, true));
+	Check(Left == 0, TEXT("a held key's repeat never steps back"));
+	View->OnKeyDown(FGeometry(), KeyEv(EKeys::Escape, false));
+	Check(Left == 1, TEXT("a second Esc, pressed again, steps back to the room"));
+	if (ModalClosed) ModalClosed();
+	Check(ScreenClosed == 1, TEXT("closing the screen afterwards is its own close, once (back to the room)"));
+	// another close of the paper: the screen goes with it
+	ModalClosed = [&ScreenClosed] { ++ScreenClosed; };
+	U.Park(Modal, ModalClosed);
+	TSharedPtr<SWidget> Gone;
+	TFunction<void()> Fn = U.Drop(Gone);
+	if (Fn) Fn();
+	Check(Gone == TSharedPtr<SWidget>(View) && !U.Holds() && ScreenClosed == 2 && !U.Restore(Modal, ModalClosed), TEXT("a game close of the paper closes the screen under it too"));
+	using EC = FS47ScreenUnder::EClose;
+	Check(FS47ScreenUnder::OnClose(false, true, true) == EC::BackToScreen && FS47ScreenUnder::OnClose(false, false, true) == EC::ScreenToo
+		&& FS47ScreenUnder::OnClose(true, true, true) == EC::Plain && FS47ScreenUnder::OnClose(false, true, false) == EC::Plain,
+		TEXT("CloseModal: put down goes back, a game close takes the screen too, a swap or no screen does neither"));
+	TSharedPtr<SWidget> NotScreen = Page;
+	TFunction<void()> NoFn;
+	Check(!U.Park(NotScreen, NoFn) && NotScreen == TSharedPtr<SWidget>(Page), TEXT("only a station screen is kept under a paper"));
+	return bOk;
 }
 
 void AS47HUD::ShowDocument(const FS47Doc& Doc, TFunction<void()> OnClose)
@@ -963,7 +1131,11 @@ void AS47HUD::ShowDocument(const FS47Doc& Doc, TFunction<void()> OnClose)
 	// reader (Read description) when it is on: the view's own actions (SS47Document)
 	US47UI* UI = US47Main::Get(this)->UI;
 	if (UI) UI->StopSpeech();
-	SetModal(SNew(SS47Document).Doc(Doc).UI(UI).OnClose([Self] { if (Self.IsValid()) Self->CloseModal(); }), MoveTemp(OnClose));
+	// OPS-READ-20261117: read from a station screen, the paper lies over it and its own close goes back to it (FS47ScreenUnder)
+	if (GEngine && GEngine->GameViewport && GetOwningPlayerController()) Under.Park(Modal, ModalClosed);
+	bPaperOpening = true;
+	SetModal(SNew(SS47Document).Doc(Doc).UI(UI).OnClose([Self] { if (Self.IsValid()) { Self->bPaperDown = true; Self->CloseModal(); Self->bPaperDown = false; } }), MoveTemp(OnClose));
+	bPaperOpening = false;
 	UE_LOG(LogS47HUD, Display, TEXT("S47: document %s"), *Doc.Id);
 }
 
@@ -1085,6 +1257,18 @@ void AS47HUD::Tick(float DeltaSeconds)
 	// delta to the story, audio or the newly scheduled smoke-test actions.
 	if (bWasStarting) { DrawCrts(DeltaSeconds); return; }
 	if (Audio) Audio->Tick(DeltaSeconds);
+	// UI-TV-20261115 (game-ui-ux): one check for every modal. When the keys belong to nobody (nothing
+	// focused, or only the game's viewport, as after a click on nothing), they go back to the open modal;
+	// a screen view passes them on to its own key target (SS47ScreenView::OnFocusReceived). The
+	// menus' own KeepFocus stays; this only acts when nothing has the keys, so it never takes them from
+	// a dialog or an ending laid over the modal.
+	if (Modal.IsValid() && FSlateApplication::IsInitialized() && !Modal->HasAnyUserFocusOrFocusedDescendants())
+	{
+		const TSharedPtr<SWidget> Focused = FSlateApplication::Get().GetUserFocusedWidget(0);
+		const TSharedPtr<SWidget> Game = GEngine && GEngine->GameViewport ? StaticCastSharedPtr<SWidget>(GEngine->GameViewport->GetGameViewportWidget()) : nullptr;
+		// OPS-READ-20261117: nor the screen under a paper (a click on its glass opened the paper and may have left it the keys)
+		if (!Focused.IsValid() || Focused == Game || (Under.Holds() && Under.Screen->HasAnyUserFocusOrFocusedDescendants())) FSlateApplication::Get().SetAllUserFocus(Modal, EFocusCause::SetDirectly);
+	}
 	APlayerController* PC = GetOwningPlayerController();
 	// (Tab and the notebook's other keys are the flow's, registered with M->OnKey)
 	// the prompt for what the player looks at (UI.prompt), unless something set its own this frame
@@ -1112,7 +1296,7 @@ void AS47HUD::Tick(float DeltaSeconds)
 			for (const FKey& Key : Ks)
 			{
 				if (!Key.IsValid() || Taken.Contains(Key) || !S47Keys::WasPressed(PC, Key)) continue;
-				if (K.Fn && K.Fn()) Taken.Add(Key);
+				if (K.Fn && K.Fn()) { Taken.Add(Key); S47PlayLog::Key(M, K.Action, Key); } // PLAYLOG-20261115
 				break;
 			}
 		}
@@ -1144,6 +1328,7 @@ void AS47HUD::DrawCrts(float DeltaSeconds)
 	{
 		if (!Crts[i].IsValid()) continue;
 		if (i < 3 && !Story->bPowered) continue;
+		const S47Style::FFixedText Fixed; // UI-TV-20261115: the CRTs are textures, no UI text size
 		if (UTextureRenderTarget2D* RT = Saro->CrtTarget(i)) Renderer->DrawWidget(RT, Crts[i].ToSharedRef(), FVector2D(AS47Web::CrtW, AS47Web::CrtH), Dt);
 	}
 	// the ops screen glows as soon as the station has power
@@ -1169,7 +1354,9 @@ void AS47HUD::EndPlay(const EEndPlayReason::Type Reason)
 	{
 		if (Hud.IsValid()) GEngine->GameViewport->RemoveViewportWidgetContent(Hud.ToSharedRef());
 		if (Modal.IsValid()) GEngine->GameViewport->RemoveViewportWidgetContent(Modal.ToSharedRef());
+		if (Under.Holds()) GEngine->GameViewport->RemoveViewportWidgetContent(Under.Screen.ToSharedRef());
 	}
+	Under = FS47ScreenUnder();
 	Hud.Reset();
 	Modal.Reset();
 	for (int32 i = 0; i < 4; ++i) Crts[i].Reset();

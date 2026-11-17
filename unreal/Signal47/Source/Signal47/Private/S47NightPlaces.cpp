@@ -1,5 +1,6 @@
 #include "S47Happenings.h"
 #include "S47LandWindmill.h"
+#include "S47LandLineShack.h"
 #include "S47Ambience.h"
 #include "S47Audio.h"
 #include "S47Drive.h"
@@ -7,6 +8,7 @@
 #include "S47Flashlight.h"
 #include "S47Flow.h"
 #include "S47Freeform.h"
+#include "S47FreeformDirector.h"
 #include "S47GasBayDoor.h"
 #include "S47Main.h"
 #include "S47Night.h"
@@ -86,6 +88,9 @@ namespace S47NightPlacesLocal
   if(Id==TEXT("trough_birds"))return TEXT("You looked at the dead birds around the trough.");
   return FString();
  }
+ // LOOP-R1-20261116 (as the burst, S47Happenings MISSION-PLACES-20261116): never at a place the planned mission holds tonight (the
+ // windmill knocking while the Alderete mission listens there for its fix). Forced (a developer's) still runs.
+ bool MissionHeld(const TCHAR* Place,const TArray<FString>& Held,bool bForced){return !bForced&&Place&&*Place&&Held.Contains(FString(Place));}
  // The ones whose record says there was no wind: only on a still night (FS47Happenings::PlaceStill).
  bool NeedsStill(const FString& Id){return Id==TEXT("windmill_knock")||Id==TEXT("school_swing");}
  // How long a mark stays out there: the cairn's until eight two evenings on, the birds' a day more, so that the evenings it may be
@@ -186,6 +191,7 @@ bool FS47Happenings::BeginPlace(const FString& Id,bool bForced,FString& Why)
  if(!PlaceMayRun(bForced,FS47StoryDirector::Of(M)!=nullptr))return No(TEXT("not on a Story night"));
  double Px=0,Pz=0;const bool bWhere=PlayerRoad(Px,Pz);
  const FS47EventPlace* P=nullptr;
+ if(MissionHeld(Def->Place,F->Director?F->Director->MissionPlaces(FS47FreeformSession::NightOf(Clock)):TArray<FString>(),bForced))return No(TEXT("the planned mission holds its place tonight"));
  if(*Def->Place)
  {
   P=F->EventPlaces?F->EventPlaces->Find(Def->Place):nullptr;
@@ -353,10 +359,13 @@ bool FS47Happenings::StepPlace(double Dt)
  else if(!S47LandPlaceFixes::LampPose(M,Now.Id,At,Turn))At.Y+=1.4; // LAND-PLACES-FIXES-20261114: the shack's lamp in its window, outside the wall
  const double Away=AwayFrom(At);
  const bool bBurning=Now.Stage<2||(bFlare&&Now.Age<Now.Dir.Y+3.);
- if(Pp){PoseProp(*Pp,At,Turn);ShowProp(*Pp,bBurning);}
+ // LAND-PLACES-LINESHACK-20261114: where the shack's model stands, its own lantern burns behind its window: the floating plate is not drawn
+ const bool bShackModel=Now.Id==TEXT("shack_lamp")&&S47LandLineShack::DrawsLamp();
+ if(Pp){PoseProp(*Pp,At,Turn);ShowProp(*Pp,bBurning&&!bShackModel);}
  float K=Flicker(Now.Id,Now.Age,M->Flow&&M->Flow->bCalmFlash);
  if(bFlare&&Now.Stage==2)K*=float(FMath::Clamp(1.-(Now.Age-Now.Dir.Y)/3.,0.,1.));
  if(Pp)PropLamps(*Pp,K);
+ if(Now.Id==TEXT("shack_lamp"))S47LandLineShack::Lamp(bBurning?K:0.f);
  if(!Now.bSeen&&Now.Stage<2&&SeenLit(At+FVector(0,.1,0),bFlare?750.:bGraves?480.:1350.,bFlare?30.:PlaceSeenDeg,LitOwn,*Kind))
  {
   Now.bSeen=true;Noticed(Now.Id,Away,TEXT("sight"));
@@ -506,6 +515,9 @@ bool FS47Happenings::PlaceSelfTest(TArray<FString>& Lines)
  using namespace S47NightPlacesLocal;
  bool OK=true;
  const auto Check=[&](bool B,const FString& What){OK&=B;Lines.Add(FString::Printf(TEXT("%s happenings places: %s"),B?TEXT("PASS"):TEXT("FAIL"),*What));};
+ Check(MissionHeld(PlaceDef(TEXT("windmill_knock"))->Place,{TEXT("windmill"),TEXT("farm")},false)&&!MissionHeld(PlaceDef(TEXT("windmill_knock"))->Place,{TEXT("windmill")},true)
+  &&!MissionHeld(PlaceDef(TEXT("windmill_knock"))->Place,{TEXT("farm")},false)&&!MissionHeld(PlaceDef(TEXT("road_flare"))->Place,{TEXT("windmill")},false),
+  TEXT("LOOP-R1: the windmill's knocking never starts while the planned mission holds the windmill (as the burst); a forced one still runs"));
  // Each is one of the night's, at a place the catalogue has, with a record the night counts, and never a danger.
  {
   FS47EventPlaces Catalogue(nullptr);
@@ -552,7 +564,7 @@ bool FS47Happenings::PlaceSelfTest(TArray<FString>& Lines)
     // PlanTonight's own draw: the file's chance for the night, times its week's worth for its level.
     float Base=E->PerNight>=0?float(E->PerNight):D.Usual;
     for(const TPair<int32,double>& Lt:E->Later)if(Night>=Lt.Key)Base=float(Lt.Value);
-    const float Chance=FMath::Clamp(Base*Data.Worth(E->Level,Night),0.f,1.f);
+    const float Chance=FMath::Clamp(Base*Data.WorthOf(*E,Night),0.f,1.f);
     const uint32 Salt=PlaceSalt(Id);
     if(!(Chance>0&&FS47NightRhythm::Roll(Seed,Night,Salt)<Chance))continue;
     ++Got;

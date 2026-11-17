@@ -2,6 +2,7 @@
 
 #include "CoreMinimal.h"
 #include "Engine/EngineTypes.h"
+#include "S47HeldView.h"
 
 class US47Main;
 class UStaticMeshComponent;
@@ -28,10 +29,27 @@ class UPrimitiveComponent;
 // before it looks for one on the ground. The player has it without a number on the screen: the stones knock together, quietly, when
 // running or jumping with them, and the notebook's kit has a line for them ("Two stones in your pocket."). Not saved: the pocket is
 // empty when a save is opened and when a new day begins.
+//
+// VISIBLE-GEAR-20261114 (Tom, 14 November: «Ikke lag hender, bare bruker objekter som synes»; kaffe og røykepause, trinn 3): what is
+// in the hand stands where S47HeldView's table puts it (the right), and goes out of the picture while the field camera is raised.
+// Two new things to hold, Freeform only, never in a Story night:
+// - SARO's mug (Cup): it stands where the web's mug stood on the control room desk (that one is hidden in Freeform) and is picked up
+//   like the can. With coffee in it (FS47Fatigue's own mug, filled at the machine as before) Use with nothing else in view drinks
+//   (FS47Fatigue::Use("mug"), its caffeine and its words); the throw key sets it down anywhere, upright, and there it stays: saved as
+//   the session's optional "mugAt" (an older save: on the desk; FS47Fatigue's "mug" still says how full it is). Thrown, it clatters
+//   and is heard as the can is (S47Noise). Run with it, jump, or throw it, and the coffee is gone. After ten minutes of the clock the
+//   coffee is cold: only its words change.
+// - A cigarette (Cigarette), from the pack bought at the gas station ("cigarettes", twenty to a pack, unpacked at GARAGE RECEIVING
+//   into SARO's stock), lit with the lighter at the glass ashtray on the fire exit's stoop (Ashtray): a click, a flame, then the
+//   coal at its end glowing in the picture, brighter at a draw (Use). It burns some three minutes of play; the end goes in the
+//   ashtray (it keeps them, saved as "ashtray") or anywhere, set down or flicked away. No glow seen by anything out there yet (Tom:
+//   it waits), no health and no strain taken off by itself.
+// The one thing it does: a pause. Standing still at the stoop, or standing still with the mug or a cigarette in the hand, for
+// PauseAfter seconds (PausedFor, read by FS47Stress), with nothing near and the night quiet, the strain falls twice as fast.
 class SIGNAL47_API FS47Handling
 {
 public:
-	enum class EKind : uint8 { Stone, Can, Box, Crate, Count };
+	enum class EKind : uint8 { Stone, Can, Box, Crate, Cup, Cigarette, Ashtray, Count };
 	enum class ESurface : uint8 { Dirt, Hard, Wood, Metal, Soft };
 	struct FKindDef
 	{
@@ -48,7 +66,10 @@ public:
 	explicit FS47Handling(US47Main* Main) : M(Main) {}
 	~FS47Handling();
 
-	void Begin();
+	/** Saved: the session's save (its optional "mugAt", "mugPoured" and "ashtray"); none: the mug on the desk, the ashtray empty. */
+	void Begin(const TSharedPtr<class FJsonObject>& Saved = nullptr);
+	/** VISIBLE-GEAR-20261114: the mug's place and the ends in the ashtray, into the session's save (optional keys, none when as new). */
+	void SaveInto(const TSharedPtr<class FJsonObject>& O) const;
 	void Stop();
 	void Step(double Dt);
 
@@ -58,6 +79,44 @@ public:
 	/** The prompt with nothing else in view while something is held (E sets it down; the walker offers "phys:put"). */
 	FString PutLabel() const;
 	bool Put();
+	/** Use with nothing else in view while something is held: a mouthful of the coffee, a draw on the cigarette, else set it down. */
+	bool UseHeld();
+	/** RT-DRINK-20261115: whether the pad's right trigger drinks or draws (else it is the shutter's, or nothing). */
+	static bool RtDrinks(EKind InHand, int32 CoffeeLeft, bool bLitCig, bool bCameraUp, bool bPad);
+	bool RtUse();
+
+	// ---------- VISIBLE-GEAR-20261114: the mug, the cigarette, the pause ----------
+	/** What is in the hand, as S47HeldView's table has it (Count: nothing). */
+	S47HeldView::EGear HeldGear() const;
+	static S47HeldView::EGear GearOf(EKind K);
+	/** Game seconds a cup stays hot; real seconds a cigarette burns (Tom's coordinator: real time, about three minutes, so that the
+	 *  pause comes while it burns); real seconds standing still before it is a pause. */
+	static constexpr double ColdAfter = 600, SmokeFor = 180, PauseAfter = 20;
+	/** Seconds the player has stood still at the stoop, or with the mug or a cigarette in the hand (0: not now). FS47Stress reads it. */
+	double PausedFor() const { return PauseStill; }
+	/** Out on the fire exit's stoop at SARO, by the ashtray. */
+	bool AtStoop() const;
+	/** The coffee the mug has now, as FS47Fatigue keeps it (0 none, 1 full, 2 half), none once it has been spilled. */
+	int32 Coffee() const;
+	bool Spilled() const { return bSpilled; }
+	bool CigaretteLit() const { return bLit; }
+	int32 Ashtray() const { return Stubs; }
+	/** A cigarette out of the pack and lit, into the empty hand (bFree: F10, without the pack). */
+	bool LightCigarette(bool bFree = false);
+	/** The cigarette in the hand put out in the ashtray, or its end dropped there. */
+	bool StubOut();
+	// the pure rules (tested)
+	/** Whether the coffee goes over the rim: running (faster than the walk by a quarter) or in the air. */
+	static bool Spills(double Mps, double WalkMps, bool bInAir);
+	static bool ColdNow(double PouredAt, double Now) { return PouredAt >= 0 && FMath::IsFinite(Now) && Now - PouredAt >= ColdAfter; }
+	/** How far the cigarette has burnt, 0 just lit to 1 the end (seconds of play, the game not held). */
+	static double Burnt(double LitAt, double Now) { return LitAt < 0 || !FMath::IsFinite(Now) ? 1.0 : FMath::Clamp((Now - LitAt) / SmokeFor, 0.0, 1.0); }
+	/** The coal's glow, 0 to 1: alive while it burns, brighter for a moment at a draw, gone at the end. */
+	static double CoalGlow(double Burn, double DrawLeft);
+	/** DISCOVER-20261114: the ashtray's prompt with no pack, so the cigarette can be found before one is bought (the session's lint). */
+	static const TCHAR* NoPackLabel() { return TEXT("Ashtray / out of cigarettes (the gas station sells them)"); }
+	/** F10 (Visible gear): the mug into the hand, wherever it stands, with whatever coffee FS47Fatigue says it has. */
+	bool DevMugInHand();
 
 	// ---------- the pure rules (tested) ----------
 	/** How much of a full throw, 0 to 1, after the key was held this long (a tap is none). */
@@ -117,6 +176,11 @@ private:
 	struct FItem
 	{
 		EKind Kind = EKind::Stone;
+		FVector Scale0 = FVector::OneVector; // as made (a cigarette's end is shorter)
+		// GEAR-MESHES-20261114: a free model drawn for it (the basic shape then only its box, hidden in game): moved with it (Apply)
+		TWeakObjectPtr<UStaticMeshComponent> Model;
+		FTransform ModelRel = FTransform::Identity;
+		bool bModel = false;
 		FString Id, Area;
 		TWeakObjectPtr<UStaticMeshComponent> Comp;
 		TArray<TWeakObjectPtr<UStaticMeshComponent>> Parts;
@@ -134,7 +198,7 @@ private:
 	TSharedPtr<uint8> Life = MakeShared<uint8>(0);
 	TArray<FItem> Items;
 	int32 Held = -1, Hits = 0, StoneCount = 0;
-	bool bBuilt = false, bDown = false, bPressTaken = false, bOwnSpeed = false, bPutAdded = false;
+	bool bBuilt = false, bDown = false, bPressTaken = false, bOwnSpeed = false, bPutAdded = false, bRtBound = false;
 	double DownFor = 0, Clock = 0, BaseSpeed = 1.9, AppliedSpeed = 1.9, ThrowLoud = -1;
 	FString LastHit;
 	UMaterialInterface* Base = nullptr;
@@ -146,11 +210,36 @@ private:
 	FVector PocketPos = FVector::ZeroVector;
 	void EmptyPocket();
 	void StepPocket(double Dt);
+	// VISIBLE-GEAR-20261114
+	int32 CupIndex = -1, CigIndex = -1, TrayIndex = -1, CoffeePart = -1, MugNode = -1, MugSeen = -1, Stubs = 0;
+	int32 SavedStubs = 0;
+	int32 TrayAsh = -1, TrayStub0 = -1, TrayPack = -1; // the ashtray's parts: the ash, the first of the ends, the pack beside it
+	TOptional<FVector4> SavedMug; // three: the bottom's x, y, z and the yaw
+	double SavedPoured = -1, MugPoured = -1, MugPoll = 0, SinceRun = 1e9, RunFor = 0, LitAt = -1, DrawLeft = 0, FlameLeft = 0, PauseStill = 0;
+	bool bTooClose = false;
+	bool bHidMug = false, bSpilled = false, bSpillReset = false, bLit = false, bHideHand = false, bPauseFeet = false, bColdSaid = false;
+	FVector PauseFeet = FVector::ZeroVector, LastFeet = FVector::ZeroVector;
+	bool bLastFeet = false;
+	TWeakObjectPtr<class UMaterialInstanceDynamic> Coal;
+	double Now() const;
+	void BuildGear();
+	void HideWebMug();
+	void PollMug(double Dt);
+	void ShowCoffee();
+	void Spill(const TCHAR* Why);
+	void StepSmoke(double Dt);
+	void StepPause(double Dt);
+	void ShowStubs();
+	bool Drink();
+	void MugInHand();
+	void Place(FItem& It, const FVector& BottomThree, double YawRad);
+	void CigaretteModel(FItem& It, bool bEnd);
 
 	bool Live() const;
+	bool CameraUp() const;
 	void Build();
 	void AddUse(int32 Index);
-	void Show(FItem& It) const;
+	void Show(FItem& It);
 	void Collide(FItem& It, bool bWorld) const;
 	void Apply(FItem& It) const;
 	void StepHeld(FItem& It, double Dt);

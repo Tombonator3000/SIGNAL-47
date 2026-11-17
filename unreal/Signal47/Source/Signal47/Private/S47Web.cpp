@@ -1369,7 +1369,7 @@ void AS47Web::SetCoffeeLevel(double Y) { CoffeeY = Y; ApplyCoffee(); }
 void AS47Web::ApplyCoffee()
 {
 	if (CoffeeNode < 0) return;
-	SetVisible(CoffeeNode, CoffeeState > 0);
+	SetVisible(CoffeeNode, CoffeeState > 0 && !bMugAway); // VISIBLE-GEAR-20261114: no coffee left floating where the mug was
 	const FS47WebNode& N = Nodes[CoffeeNode];
 	SetPosition(CoffeeNode, FVector(N.P.X, CoffeeY, N.P.Z));
 }
@@ -1378,6 +1378,38 @@ void AS47Web::DropMug()
 {
 	if (MugNode < 0 || !Nodes[MugNode].bVis || MugFall) return;
 	MugFall = FMugFall{ 0.f, FVector(0, 0, -0.5), 6.f + FMath::FRand() * 3.f, 0, EulerXYZ(Nodes[MugNode].Q) };
+}
+
+void AS47Web::SetMugAway(bool bAway)
+{
+	if (MugNode < 0 || bAway == bMugAway) return;
+	bMugAway = bAway;
+	SetVisible(MugNode, !bAway);
+	ApplyCoffee();
+	if (bAway)
+	{
+		// the mug's parts and its use's own node, and all under them: no ray stops on them while it is away
+		TArray<int32> Open = { MugNode };
+		if (const FS47WebItem* E = Item(TEXT("mug")); E && E->Node >= 0) Open.Add(E->Node);
+		TSet<int32> Seen;
+		while (!Open.IsEmpty())
+		{
+			const int32 N = Open.Pop(EAllowShrinking::No);
+			if (!Nodes.IsValidIndex(N) || Seen.Contains(N)) continue;
+			Seen.Add(N);
+			if (UPrimitiveComponent* P = Cast<UPrimitiveComponent>(Nodes[N].Comp.Get()))
+			{
+				MugAwayCollision.Add({ P, uint8(P->GetCollisionEnabled()) });
+				P->SetCollisionEnabled(ECollisionEnabled::NoCollision);
+			}
+			Open.Append(Nodes[N].Children);
+		}
+	}
+	else
+	{
+		for (const auto& Was : MugAwayCollision) if (UPrimitiveComponent* P = Was.Key.Get()) P->SetCollisionEnabled(ECollisionEnabled::Type(Was.Value));
+		MugAwayCollision.Reset();
+	}
 }
 
 void AS47Web::ResetMug()
@@ -1659,6 +1691,14 @@ TMap<FString, bool> AS47Web::DoorStates() const
 {
 	TMap<FString, bool> Out;
 	for (const FDoor& D : Doors) Out.Add(D.Id, D.bOpen);
+	return Out;
+}
+
+TArray<FBox> AS47Web::DoorwayBoxes(const FString& Area) const
+{
+	TArray<FBox> Out;
+	for (const FDoor& D : Doors)
+		if (D.Area == Area) if (const FS47WebItem* I = Item(D.Inter)) if (I->bBox) Out.Add(FBox(I->Min.ComponentMin(I->Max), I->Min.ComponentMax(I->Max)));
 	return Out;
 }
 

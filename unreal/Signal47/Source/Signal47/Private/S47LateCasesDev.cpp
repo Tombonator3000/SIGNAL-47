@@ -4,6 +4,7 @@
 #include "S47FreeformCases.h"
 #include "S47Main.h"
 #include "S47Predecessor.h"
+#include "S47WeekCasePost.h"
 
 // F10, "Late cases (M7)": weeks three and four (S47PredecessorLate.cpp). Each line sets up what play would bring, and the Go lines
 // stand you where the trace is kept: somebody gone from a post in Caliche, the Sky Watch's bulletin and its minute (at the rack, or at
@@ -33,6 +34,27 @@ void FS47DevFreeform::AddLateCases(FS47DevEvents& E)
  E.AddFreeform(G,TEXT("Wagon 23: the trip meter"),TEXT("the wagon's panel as from day 15 with the call-out read: somebody has wiped the dust off the trip meter"),[Do]{Do(TEXT("trip"));});
  E.AddFreeform(G,TEXT("The attendant: the thermos"),TEXT("his talk, once the trip meter has been read"),[Do]{Do(TEXT("thermos"));});
  E.AddFreeform(G,TEXT("The thermos's letter now"),TEXT("as three days after the thermos went to the district: by post, or the OPS tray"),[Do]{Do(TEXT("reply"));});
+ // WEEK3-CASE-20261117: the week-three case at the empty post, now: after midnight in front of the place, waiting for the player there.
+ E.AddFreeform(G,TEXT("Week three case: start now at the empty post"),TEXT("somebody gone first if nobody is; then in front of their place at 01:50, the case waiting there: walk up to it"),[this,Pred]
+ {
+  auto* P=Pred();auto* F=Session();if(!P||!F||!F->WeekPost)return;
+  FString Why;
+  if(!P->TestLate(TEXT("post"),Why)){Tell(false,Why,7);return;} // whoever is gone already stays the one
+  FString Area;double X=0,Z=0;
+  if(!P->LateSpot(TEXT("post"),Area,X,Z)){Tell(false,TEXT("Nowhere to go yet: set it up first."));return;}
+  FStage Stage;Stage.Area=Area;Stage.From=1+50/60.;Stage.To=3.5;Stage.Where=[X,Z]{return FVector2D(X+20,Z+20);};
+  Go(Stage,[this]
+  {
+   auto* S=Session();FString Said;
+   const bool bOk=S&&S->WeekPost&&S->WeekPost->DevStart(Said);
+   Tell(bOk,(Said.IsEmpty()?FString(TEXT("Freeform only")):Said)+TEXT(". Now: ")+(S&&S->WeekPost?S->WeekPost->StateText():FString()),8);
+  });
+ });
+ E.AddFreeform(G,TEXT("Week three case: stop"),TEXT("over at once and cleaned up; the case as it was before F10 touched it"),[this]
+ {
+  auto* F=Session();if(!F||!F->WeekPost){Tell(false,TEXT("Freeform only"));return;}
+  F->WeekPost->DevStop();Tell(true,TEXT("Stopped. Now: ")+F->WeekPost->StateText(),7);
+ });
  E.AddFreeform(G,TEXT("Open a late case on the case board"),TEXT("the board as it stands; the empty post if none is open"),[this]
  {
   auto* F=Session();if(!F){Tell(false,TEXT("Freeform only"));return;}

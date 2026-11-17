@@ -1,7 +1,9 @@
 #include "S47Flow.h"
+#include "S47Startup.h"
 #include "S47FieldLife.h"
 #include "S47DirectorCam.h"
 #include "S47DevWaves.h"
+#include "S47InvasionArenas.h"
 #include "S47StoryDirector.h"
 #include "S47NightLog.h"
 #include "S47RoomDecor.h"
@@ -29,6 +31,7 @@
 #include "SS47Dev.h"
 #include "S47DevEvents.h"
 #include "S47Taken.h"
+#include "S47Bumper.h"
 #include "Misc/App.h"
 #include "HAL/PlatformProcess.h"
 #include "HAL/FileManager.h"
@@ -89,6 +92,7 @@
 #include "S47Roadside.h"
 #include "S47TripRadio.h"
 #include "S47Score.h"
+#include "S47Media.h"
 #include "S47Sideband.h"
 #include "S47World.h"
 #include "S47Phones.h"
@@ -117,6 +121,10 @@
 #include "SS47FieldMap.h"
 #include "S47Places.h"
 #include "S47Tape.h"
+#include "S47Holdings.h"
+#include "S47CameraKit.h"
+#include "S47LeftGear.h"
+#include "S47Openings.h"
 #include "S47Happenings.h"
 #include "S47Predecessor.h"
 #include "S47WardReport.h"
@@ -124,9 +132,26 @@
 #include "SS47Notebook.h"
 #include "SS47SaveMenu.h"
 #include "SS47Screens.h"
+#include "SS47Settings.h"
+#include "SS47Widgets.h"
 #include "Sound/SoundBase.h"
+#include "S47StrikeField.h"
+#include "S47Unlocks.h"
 
 DEFINE_LOG_CATEGORY_STATIC(LogS47Flow, Log, All);
+
+// UI-TV-20261115 (game-ui-ux): the text size and the HUD's screen edge from the store, into S47Style (every font, the HUD).
+// A store from before the text size reads Large text as 150 %.
+namespace S47FlowUiPrefs
+{
+	static void Load(const S47J::FObj& Store, bool bLargeText, float& OutScale, float& OutEdge)
+	{
+		S47Style::SetUiScale(float(S47J::Num(Store, TEXT("uiScale"), bLargeText ? 1.5 : 1.0)));
+		S47Style::SetScreenEdge(float(S47J::Num(Store, TEXT("screenEdge"), 0.0)));
+		OutScale = S47Style::UiScale();
+		OutEdge = S47Style::ScreenEdge();
+	}
+}
 
 using EMode = US47Main::EMode;
 
@@ -177,18 +202,45 @@ namespace
 
 	FString StorePath() { return FPaths::ProjectSavedDir() / TEXT("SaveGames") / TEXT("settings.json"); }
 
-	// a test flag on the command line: any -S47... but the picture (a setting) and -S47Title
+	// A test flag on the command line: any -S47... but the switches Tom's launchers pass to play (TITLE-DEFAULT-20261117: a start
+	// with -S47DinerV2 and no -S47Title went straight into the old Story night at 23:41; Story is gone, a player start shows the title).
+	bool PlayerSwitch(const FString& Tok)
+	{
+		static const TCHAR* const Player[] = { TEXT("-S47Title"), TEXT("-S47Picture"), TEXT("-S47Quality"), TEXT("-S47DinerV2"), TEXT("-S47FarmV2"),
+			TEXT("-S47PulseCause"), TEXT("-S47DevWaves=play"), TEXT("-S47Look86"), TEXT("-S47Bumper"), TEXT("-S47NoBumper") };
+		for (const TCHAR* P : Player) if (Tok.StartsWith(P, ESearchCase::CaseSensitive)) return !Tok.StartsWith(TEXT("-S47Look86Views"), ESearchCase::CaseSensitive);
+		return false;
+	}
 	bool HasTestFlag()
 	{
 		const TCHAR* S = FCommandLine::Get();
 		FString Tok;
 		while (FParse::Token(S, Tok, false))
 		{
-			if (Tok.StartsWith(TEXT("-S47")) && !Tok.StartsWith(TEXT("-S47Picture")) && !Tok.StartsWith(TEXT("-S47Title"))) return true;
+			if (Tok.StartsWith(TEXT("-S47")) && !PlayerSwitch(Tok)) return true;
 		}
 		return false;
 	}
 	bool SmokeTest() { return FParse::Param(FCommandLine::Get(), TEXT("S47SmokeTest")); }
+
+	// MERGEGATE-BATCH-E-20261115: an automated run (any -S47...Test, -S47GraphicsReview=, -S47ShotStills=, -S47SmokeTest):
+	// the window losing the focus (someone using the computer, a stream started) must not pause it, or the run stands still
+	bool AutomatedRun()
+	{
+		static const bool bAutomated = []
+		{
+			const TCHAR* S = FCommandLine::Get();
+			FString Tok;
+			while (FParse::Token(S, Tok, false))
+			{
+				if (!Tok.StartsWith(TEXT("-S47"))) continue;
+				const FString Name = Tok.Left(Tok.Find(TEXT("=")) == INDEX_NONE ? Tok.Len() : Tok.Find(TEXT("=")));
+				if (Name.EndsWith(TEXT("Test")) || Name == TEXT("-S47GraphicsReview") || Name == TEXT("-S47ShotStills")) return true;
+			}
+			return false;
+		}();
+		return bAutomated;
+	}
 
 	// SAVE-SARO-20261108 / M7-E: a Freeform case that could be saved at all (not a developer run, not a contact, whose own words come
 	// first) and the player not inside SARO: nothing but the departure is filed (S47SaroSave::StationBlock)
@@ -324,6 +376,7 @@ void US47Flow::Init(US47Main* InM)
 	BaseFov = float(S47J::Num(Store, TEXT("fov"), 70));
 	bLargeText = S47J::Bool(Store, TEXT("largeText"), false);
 	if (M->UI) M->UI->bLargeText = bLargeText;
+	S47FlowUiPrefs::Load(Store, bLargeText, UiScale, ScreenEdge); // UI-TV-20261115
 	bCalmFlash = S47J::Bool(Store, TEXT("calmFlash"), false);
 	bStillShots = S47J::Bool(Store, TEXT("stillShots"), false);
 	bHeadMotion = S47J::Bool(Store, TEXT("headMotion"), true);
@@ -460,7 +513,8 @@ void US47Flow::Boot()
  if (FParse::Param(FCommandLine::Get(),TEXT("S47FreeformInWorldTest")) || FParse::Param(FCommandLine::Get(),TEXT("S47FreeformJourneyTest")) || FParse::Param(FCommandLine::Get(),TEXT("S47FreeformTest")) || FParse::Param(FCommandLine::Get(),TEXT("S47Freeform")))
  {
   FString User; FParse::Value(FCommandLine::Get(),TEXT("UserDir="),User);
-  if (User.StartsWith(TEXT("/tmp/"))) { FStart S; S.bDev=true; S.bFreeform=true; StartGame(S); return; }
+  // D76-MENU: also a DEVELOPER line's relaunch (-S47Relaunched: case 0, never saved), or its Freeform test run came up as Story
+  if (User.StartsWith(TEXT("/tmp/")) || FParse::Param(FCommandLine::Get(),TEXT("S47Relaunched"))) { FStart S; S.bDev=true; S.bFreeform=true; StartGame(S); return; }
  }
 	if (HasTestFlag() && !bTitle)
 	{
@@ -625,6 +679,30 @@ void US47Flow::MenuMusic()
 	if (M->Mode != EMode::Title || (Opening && Opening->Active())) return;
 	// audio.loop('music', 'titleMusic', { dest: audio.music, gain: 0.6 }): the one before stops
 	// Refreshing title controls must not restart the VHS texture.
+	// AMBIENT2-20261116 (Tom 16 Nov: «Mellom bølgene skal spille på STARTMENYEN»): INVASION's still bed between the waves, looped,
+	// when build_music.py invasion has staged it; a refresh of the title keeps it where it is. Without it, Tom's menu track as before.
+	const TCHAR* TitleBedFile = TEXT("music/s47_inv_mellom_bolgene.mp3");
+	if (M->Audio && M->Audio->Ctx && M->Audio->Music && (TitleBed || S47Score::MediaPresent(TitleBedFile)))
+	{
+		if (!TitleBed)
+		{
+			M->Audio->Stop(TEXT("music"), 0.05f);
+			TitleBed = FS47MediaSource::Open(M->Audio->Ctx.ToSharedRef(), TitleBedFile);
+			if (TitleBed)
+			{
+				TitleBedLevel = M->Audio->Ctx->CreateGain();
+				const double Now = M->Audio->Ctx->CurrentTime();
+				// (in over 2.5 s, as INVASION brings it in under its banner; a little over the score's 0.36, since here it is alone)
+				TitleBedLevel->Gain.SetValueAtTime(0., Now); TitleBedLevel->Gain.LinearRampToValueAtTime(.5, Now + 2.5);
+				TitleBed->Connect(TitleBedLevel); TitleBedLevel->Connect(M->Audio->Music);
+				const TWeakPtr<FS47MediaSource> Weak = TitleBed;
+				TitleBed->OnEnded = [Weak] { if (const TSharedPtr<FS47MediaSource> B = Weak.Pin()) { B->Seek(0); B->Play(); } };
+				TitleBed->Play();
+				UE_LOG(LogS47Flow, Display, TEXT("S47: title music: Mellom bølgene (%.0f s, looped)"), TitleBed->Duration());
+			}
+		}
+		if (TitleBed) { M->Audio->TitleTexture(true); return; }
+	}
 	if (M->Audio) M->Audio->Stop(TEXT("music"), 0.05f);
 	if (M->Audio)
 	{
@@ -637,7 +715,26 @@ void US47Flow::MenuMusic()
 void US47Flow::StopMusic(float Fade)
 {
 	// audio.stop('music', fade): setTargetAtTime(0, t, fade), gone after six of it
+	StopTitleBed(Fade);
 	if (M->Audio) { M->Audio->Stop(TEXT("music"), Fade); M->Audio->TitleTexture(false); }
+}
+
+void US47Flow::StopTitleBed(float Fade)
+{
+	if (!TitleBed) return;
+	const TSharedPtr<FS47MediaSource> Bed = MoveTemp(TitleBed);
+	const TSharedPtr<FS47GainNode> Level = MoveTemp(TitleBedLevel);
+	TitleBed.Reset(); TitleBedLevel.Reset();
+	Bed->OnEnded = nullptr;
+	if (Fade <= 0.f || !M || !M->Audio || !M->Audio->Ctx || !Level)
+	{
+		Bed->Stop(); Bed->Disconnect(); if (Level) Level->Disconnect();
+		return;
+	}
+	// down over the fade, then stopped and let go (the ticker's closure keeps both alive until then)
+	const double Now = M->Audio->Ctx->CurrentTime();
+	Level->Gain.CancelScheduledValues(Now); Level->Gain.SetValueAtTime(Level->Gain.ValueAt(Now), Now); Level->Gain.SetTargetAtTime(0., Now, FMath::Max(.05, Fade / 4.));
+	FTSTicker::GetCoreTicker().AddTicker(FTickerDelegate::CreateLambda([Bed, Level](float) { Bed->Stop(); Bed->Disconnect(); Level->Disconnect(); return false; }), Fade * 1.5f + .1f);
 }
 
 void US47Flow::StoryTitleTest(double Dt)
@@ -790,15 +887,26 @@ bool US47Flow::CompleteStoryTitle()
 void US47Flow::ShowTitle()
 {
  RememberTitleErasure();
-	// The first time the menu waits behind "Click or press any key", so that first key brings in
-	// the music; back from a night the sound is already going and it starts at once. Not for the
-	// tests, which click their way straight in.
-	const bool bGate = !bSoundUnlocked && !SmokeTest();
+	// BUMPER-20261117: no "press any key" gate (Unreal needs no first gesture for its sound). The first time, the music
+	// and the menu's keys wait for the start tape (S47Bumper) to end or be skipped; with no tape, and back from a night, at once.
 	if (bSoundUnlocked) MenuMusic();
-	const TOptional<FS47SaveMeta> Cont = Saves.ContinueSave();
+	else
+	{
+		TWeakObjectPtr<US47Flow> Unlock = this;
+		S47Bumper::WhenOver([Unlock] { if (!Unlock.IsValid()) return; Unlock->bSoundUnlocked = true; Unlock->MenuMusic(); });
+	}
+	// FREEFORM-ONLY (Tom 16 Nov): Story is put away; its saves stay on disk untouched but the title does not offer them
+	// (Continue and LOAD CASE start Freeform only; starting a Story save would be the one way back in).
+	TArray<FS47SaveMeta> Playable = Saves.List();
+	Playable.RemoveAll([this](const FS47SaveMeta& Mt) { return Saves.IsStorySave(Mt.Id); });
+	TOptional<FS47SaveMeta> Cont;
+	if (Playable.Num())
+	{
+		const int32 Active = Saves.Active();
+		const FS47SaveMeta* Pick = Playable.FindByPredicate([Active](const FS47SaveMeta& Mt) { return Mt.CaseId == Active; });
+		Cont = Pick ? *Pick : Playable[0];
+	}
 	FS47TitleOpts O;
-	O.bGate = bGate;
-	O.bTouch = false;
  O.bHide47=Saves.Title47Erased(); O.bErase47=Saves.StoryCompleted() && !O.bHide47;
  O.Erase47InitialTime=TitleEraseResume;
  TWeakObjectPtr<US47Flow> Self=this;
@@ -818,24 +926,52 @@ void US47Flow::ShowTitle()
 	O.Cont = Cont ? FString::Printf(TEXT("CASE %d \u00B7 %s \u00B7 %s \u00B7 %s"), Cont->CaseId, *(Cont->Chapter.StartsWith(TEXT("FREEFORM")) ? Cont->Chapter : S47Theme::ChapterLine(Cont->Chapter).Key), *Cont->Clock, *Cont->Place.ToUpper()) : FString();
 	// Quit: the desktop's way out
 	O.OnDev = [this] { OpenDev(); };
+	// INVASION (Tom 16 Nov: «Endre tittelen til INVASION i startmenyen»; was the DEV TOY wave shooter): the same entry as F10 but in a
+	// Freeform developer night (case 0, never saved), in every build now that it is stable; a bonus to be unlocked later (open now).
+	// Its look: Bodycam unless chosen on the title's LOOK line (kept in the settings store, never in a save); put on the screen as it
+	// starts and the player's own look given back as it stops (FS47DevWaves::LookHook).
+	{
+		const FString Kept = S47J::Str(Store, TEXT("invasionLook"));
+		FS47DevWaves::Look() = S47Picture::Normalize(Kept.IsEmpty() ? FString(TEXT("bodycam")) : Kept);
+		O.InvasionLook = FS47DevWaves::Look();
+		O.OnInvasionLook = [this](const FString& L) { FS47DevWaves::Look() = S47Picture::Normalize(L); StoreSet(TEXT("invasionLook"), FS47DevWaves::Look()); };
+		TSharedRef<FString> Own = MakeShared<FString>();
+		TWeakObjectPtr<US47Flow> Me = this;
+		FS47DevWaves::LookHook() = [Me, Own](const FString& L)
+		{
+			if (!Me.IsValid()) return;
+			if (!L.IsEmpty()) { if (Own->IsEmpty()) *Own = Me->Picture; Me->ApplyPicture(L, false); }
+			else if (!Own->IsEmpty()) { Me->ApplyPicture(*Own, false); Own->Empty(); }
+		};
+	}
+	// INVASION-UNLOCK-20261116 (S47Unlocks.h; replaces INVASION-EXTRAS' day rule): the second big night passed awake unlocks it for good
+	// (Saved/S47Unlocks.json); the rule is off unless s47.invasion.Lock=1 or -S47InvasionLock, and -S47InvasionOpen keeps it open.
+	// Locked, the title shows the line, not usable, and no LOOK or ARENA under it.
+	FS47DevWaves::bInvasionUnlocked = S47Unlocks::InvasionOpenNow();
+	O.bInvasionLocked = !FS47DevWaves::bInvasionUnlocked;
+	// D76-MENU (Tom 16 Nov): in this process, not a relaunch. The relaunched packaged game came up in a developer Story night
+	// (-S47Freeform starts Freeform only under a /tmp profile), where the shooter waited for Freeform for ever. Now a Freeform
+	// developer night (case 0, never saved) starts here and the shooter starts in it; the title's QUIT TO TITLE comes back here.
+	O.OnDevWaves = [this]
+	{
+		if (bStarting || M->Mode != EMode::Title || M->UI->Modal()) return;
+		UE_LOG(LogS47Flow, Display, TEXT("S47: INVASION: a Freeform developer night in this process, the shooter to start at SARO (look %s)"), *FS47DevWaves::Look());
+		FS47DevWaves::PlayNow(true);
+		FStart S; S.bDev = true; S.bFreeform = true;
+		StartGame(S);
+	};
 	O.OnQuit = [this] { UKismetSystemLibrary::QuitGame(M->Hud, M->Hud ? M->Hud->GetOwningPlayerController() : nullptr, EQuitPreference::Quit, false); };
 	FString Version;
 	if (!GConfig->GetString(TEXT("/Script/EngineSettings.GeneralProjectSettings"), TEXT("ProjectVersion"), Version, GGameIni)) GConfig->GetString(TEXT("/Script/EngineSettings.GeneralProjectSettings"), TEXT("ProjectVersion"), Version, GEngineIni);
 	O.Version = FString::Printf(TEXT("VERSION %s"), Version.IsEmpty() ? TEXT("0.0") : *Version); // D46: Tom wants the version on the start screen
-	O.OnContinue = [this] { const TOptional<FS47SaveMeta> C = Saves.ContinueSave(); if (C) OpenSave(*C); };
+	O.OnContinue = [this, Cont] { if (Cont) OpenSave(*Cont); };
 	O.OnFreeform = [this] { RequestNewFreeform(); };
-	O.OnStart = [this]
-	{
-		// STORY-ON-FREEFORM-01 (Tom 11 Nov): Story is Freeform's world and systems with a story on top.
-		// The legacy opening card and chapter engine stay reachable from DEVELOPER until the migration ends.
-		if (bStarting || Opening->Active() || M->UI->Modal()) return;
-		RequestNewFreeform(true);
-	};
-	O.bCanLoad = Saves.List().Num() > 0;
-	O.OnLoad = [this]
+	// (NEW STORY is gone from the title, Tom 16 Nov; RequestNewFreeform(true) and the legacy opening stay for DEVELOPER and the tests.)
+	O.bCanLoad = Playable.Num() > 0;
+	O.OnLoad = [this, Playable]
 	{
 		FS47SaveMenuOpts S;
-		S.Mode = TEXT("load"); S.Metas = Saves.List(); S.ActiveCase = Saves.Active(); S.bFallback = Saves.bFallback;
+		S.Mode = TEXT("load"); S.Metas = Playable; S.ActiveCase = Saves.Active(); S.bFallback = Saves.bFallback;
 		S.OnLoad = [this](const FS47SaveMeta& Mt) { OpenSave(Mt); };
 		S.OnDelete = [this](const FS47SaveMeta& Mt, FString& Err) { return Saves.Remove(Mt.Id, Err); };
 		S.OnBack = [this] { if (M->Mode == EMode::Title) ShowTitleAgain(); };
@@ -850,15 +986,18 @@ void US47Flow::ShowTitle()
 	// the warning before the night: flashing images near the end, or slow fades instead
 	O.bCalm = bCalmFlash;
 	O.OnFlashPick = [this](bool bCalm) { bCalmFlash = bCalm; ApplyPicture(Picture, false); StoreSet(TEXT("calmFlash"), bCalm); };
-	O.OnFirstTouch = [this] { bSoundUnlocked = true; MenuMusic(); };
  auto Leaving=[this](TFunction<void()> Fn)->TFunction<void()>{return [this,Fn=MoveTemp(Fn)]{RememberTitleErasure();if(Fn)Fn();};};
- O.OnStart=Leaving(MoveTemp(O.OnStart));O.OnContinue=Leaving(MoveTemp(O.OnContinue));
+ O.OnContinue=Leaving(MoveTemp(O.OnContinue));
  O.OnFreeform=Leaving(MoveTemp(O.OnFreeform));O.OnLoad=Leaving(MoveTemp(O.OnLoad));
- O.OnSettings=Leaving(MoveTemp(O.OnSettings));O.OnDev=Leaving(MoveTemp(O.OnDev));O.OnQuit=Leaving(MoveTemp(O.OnQuit));
+ O.OnSettings=Leaving(MoveTemp(O.OnSettings));O.OnDev=Leaving(MoveTemp(O.OnDev));O.OnDevWaves=Leaving(MoveTemp(O.OnDevWaves));O.OnQuit=Leaving(MoveTemp(O.OnQuit));
 	M->UI->RemoveScreen(TitleEl);
 	TitleEl = M->UI->Title(O);
 	TitleView(true);
-	UE_LOG(LogS47Flow, Display, TEXT("S47: title shown%s, %d saves"), bGate ? TEXT(" (gated)") : TEXT(""), Saves.List().Num());
+	// SAVE-SAFETY-20261116: what the save store set aside or recovered when it opened, said once on the title
+	for (const FString& Notice : Saves.TakeNotices()) M->UI->Toast(Notice, 8);
+	UE_LOG(LogS47Flow, Display, TEXT("S47: title shown%s, %d saves"), S47Bumper::Playing() ? TEXT(" (behind the start tape)") : TEXT(""), Saves.List().Num());
+	S47Startup::AllowPointerCaptureWhileInactive(); // WINDOWED-CLICK-20261116 (idempotent; Slate is surely up here)
+	S47Startup::LogPointerState(TEXT("title shown"));
 	// the developer screen straight away, for its screenshot (Scripts/screenshots.sh dev)
 	static bool bDevShown = false;
 	if (!bDevShown && FParse::Param(FCommandLine::Get(), TEXT("S47DevScreen"))) { bDevShown = true; OpenDev(); }
@@ -881,8 +1020,16 @@ void US47Flow::RequestNewFreeform(bool bStory)
   M->UI->Close();
   auto Start = [this,bLethal,bStory](int32 Id,bool bReplace)
   { FStart S; S.CaseId=Id; S.bReplaceCase=bReplace; S.bFreeform=true; S.bLethal=bLethal; S.bStoryNight=bStory; StartGame(S); };
-  const int32 Free = Saves.FreeCase();
-  if (Free) { Start(Free,false); return; }
+  // SAVE-SAFETY-20261116: a case of only Story saves is free for Freeform (its saves are archived at the first save, never deleted)
+  const int32 Free = Saves.FreeFreeformCase();
+  if (Free && !Saves.List(Free).Num()) { Start(Free,false); return; }
+  if (Free)
+  {
+   // SAVE-SAFETY-20261117: the case holds saves (Story ones): asked first, as they are archived at the new game's first save
+   FS47SaveMenuOpts O; O.Mode=TEXT("new"); O.bNewFreeform=true; O.Metas=Saves.List(); O.ActiveCase=Saves.Active(); O.AskCase=Free;
+   O.OnNewCase=[Start](int32 Id) { Start(Id,true); }; S47SaveMenu::Open(M->UI,O);
+   return;
+  }
   FS47SaveMenuOpts O; O.Mode=TEXT("new"); O.bNewFreeform=true; O.Metas=Saves.List(); O.ActiveCase=Saves.Active();
   O.OnNewCase=[Start](int32 Id) { Start(Id,true); }; S47SaveMenu::Open(M->UI,O);
  };
@@ -902,6 +1049,13 @@ void US47Flow::RequestNewNight(int32 InCaseId, bool bReplace)
 // Open a save: from the title, the pause menu or Continue.
 void US47Flow::OpenSave(const FS47SaveMeta& Meta)
 {
+	// SAVE-SAFETY-20261116: a save from a newer build is not opened (this build would drop what it does not know at the first autosave)
+	if (const FString Newer = Saves.NewerBuild(Meta.Id); !Newer.IsEmpty())
+	{
+		if (M->Mode != EMode::Play) ShowTitleAgain();
+		M->UI->Toast(FString::Printf(TEXT("Saved by a newer build (%s). Not opened."), *Newer), 6);
+		return;
+	}
 	const S47J::FObj State = Saves.Load(Meta.Id);
  if (State)
  {
@@ -938,6 +1092,8 @@ void US47Flow::StartGame(const FStart& O)
  { M->UI->Toast(TEXT("This Freeform save version cannot be opened safely."),5); return; }
  if (M->Freeform) M->Freeform->Stop();
  if (M->RoomLights) M->RoomLights->Stop();
+ // MISSION-LIGHT-20261116: lines still queued from before a load (Alderete's «You leave the barn behind») do not show in the game loaded.
+ if (M->UI) M->UI->ClearToasts();
  Journal.Load(S47J::Obj(O.State,TEXT("journal")));
  if(M->UI)M->UI->NbTab=TEXT("tasks");
  M->SessionMode = bFreeform ? ES47SessionMode::Freeform : ES47SessionMode::Story;
@@ -970,19 +1126,10 @@ void US47Flow::StartGame(const FStart& O)
 	// (TUNING RECEIVERS: the sounds are not decoded late here)
 	if (M->Audio) M->Audio->Silence(false);
 	StopMusic(1.2f); // the title screen's music
-	if (O.bReplaceCase)
-	{
-		FString Err;
-		if (!Saves.RemoveCase(O.CaseId, Err))
-		{
-			bStarting = false;
-			M->Mode = EMode::Title;
-			M->UI->Fade(false);
-			ShowTitleAgain();
-			M->UI->Toast(TEXT("The case could not be replaced. Choose a case or try again."), 5);
-			return;
-		}
-	}
+	// SAVE-SAFETY-20261116: replacing a case deletes nothing. Its saves stay until the new game's first save, which moves them to
+	// archive/ (S47Saves.h ReplaceOnFirstSave); a game started some other way first forgets a replacement not yet made.
+	Saves.CancelReplace();
+	if (O.bReplaceCase) Saves.ReplaceOnFirstSave(O.CaseId);
 	// a save made at the station or in room 6 needs that area (the exported world has them all)
 	const FString SavedArea = S47J::Str(O.State, TEXT("area"));
 	const FString Area = SavedArea == TEXT("station01") || SavedArea == TEXT("room6") || SavedArea == TEXT("diner") || SavedArea == TEXT("road") ? SavedArea : FString(TEXT("saro"));
@@ -1072,10 +1219,11 @@ void US47Flow::StartGame(const FStart& O)
   M->Freeform->Begin(S47J::Obj(O.State,TEXT("freeform")),O.bLethal,bStoryNight&&!O.State.IsValid());
   if (M->Night && M->Night->Flashlight) M->Night->Flashlight->bHave=true;
   // A new operator arrives on foot at the visitor entrance, the station shut and the Jeep in its garage.
-  // Tom 5 Nov. Saves and tests written for the old start keep theirs; the normal journey drives from the pad.
+  // Tom 5 Nov. Saves and tests written for the old start keep theirs. JOURNEY-MAILBOX-20261117: the normal journey (-S47NormalJourney)
+  // now takes the real player's start (mailbox, station locked and dark, Jeep shut in its garage); its stage 5 checks exactly that.
   // Story's one night starts with the station open and the Jeep on its pad, as the normal journey does (no mailbox start); the player
   // drives it up from Caliche (FS47StoryDirector::BeginDrive, below).
-  if(!O.State.IsValid()&&!bStoryNight&&!FParse::Param(FCommandLine::Get(),TEXT("S47NormalJourney"))&&(!bDevRun||FParse::Param(FCommandLine::Get(),TEXT("S47GarageStartTest"))||FParse::Param(FCommandLine::Get(),TEXT("S47FirstStartTest"))||FParse::Param(FCommandLine::Get(),TEXT("S47RescueJourneyTest"))))
+  if(!O.State.IsValid()&&!bStoryNight&&(!bDevRun||FParse::Param(FCommandLine::Get(),TEXT("S47GarageStartTest"))||FParse::Param(FCommandLine::Get(),TEXT("S47FirstStartTest"))||FParse::Param(FCommandLine::Get(),TEXT("S47RescueJourneyTest"))))
   {
    auto Pose=S47J::New();S47J::Set(Pose,TEXT("at"),TEXT("saro"));S47J::Set(Pose,TEXT("x"),35.4);S47J::Set(Pose,TEXT("y"),0.);S47J::Set(Pose,TEXT("z"),-.4);S47J::Set(Pose,TEXT("h"),UE_DOUBLE_PI);
    if(M->World)M->World->PlaceTruck(TEXT("saro"),Pose);
@@ -1149,6 +1297,8 @@ void US47Flow::StartGame(const FStart& O)
 		// Migrate changed native interior bounds before rejecting an old valid room pose.
 		if (M->Office) M->Office->MigrateRestoredPose(RestoredPose, M->Player->Radius);
 		const double X = RestoredPose.X, Z = RestoredPose.Z;
+		// (the saved floor first, so Place picks the storey the feet were on; older saves have none and keep the old way)
+		if (Pose->HasField(TEXT("y"))) M->Player->FloorY = S47J::Num(Pose, TEXT("y"));
 		// Old saves can have a closed door disabling the threshold under their pose.
 		// Recover that one doorway before applying the normal saved-pose walkability gate.
 		if (!M->Player->Walkable(X, Z) && M->Web) M->Web->RestoreDoorwayAt(FVector(X, 0, Z), M->Player->Radius);
@@ -1236,6 +1386,7 @@ void US47Flow::LeavePlay()
 void US47Flow::ToTitle()
 {
  if (StoryEnding.IsValid()) { StoryEnding->Dispose(); StoryEnding.Reset(); } // STORY steg 6: a Story night's end cards
+ FS47DevWaves::PlayNow(false); // D76-MENU: a WAVES (DEV) wish not yet met ends with the night
 	if (M->HighwayUfo) M->HighwayUfo->Stop();
 	if (M->Freeform) M->Freeform->Stop();
  if (M->RoomLights) M->RoomLights->Stop();
@@ -1484,6 +1635,7 @@ void US47Flow::OpenPause()
 	{
 		FS47SaveMenuOpts S;
 		S.Mode = TEXT("load"); S.Metas = Saves.List(); S.ActiveCase = CaseId; S.bFallback = Saves.bFallback;
+		AddArchive(S);
 		S.OnLoad = [this, Resume](const FS47SaveMeta& Mt) { Resume(); OpenSave(Mt); };
 		S.OnDelete = [this](const FS47SaveMeta& Mt, FString& Err) { return Saves.Remove(Mt.Id, Err); };
 		S.OnBack = [this] { M->bPausedByMenu = false; OpenPause(); };
@@ -1579,11 +1731,11 @@ namespace S47FlowNotebook
 					if (J.Stage == FS47FreeformSession::EJobStage::Filed || J.bDuplicateRejected || J.CaseTest >= 0) continue;
 					S47TonightNote::FIn::FCard C; C.Id = J.Id; C.Source = FS47Observing::Runs().IsValidIndex(J.Source) ? FString(FS47Observing::Runs()[J.Source].Source) : FString(); C.Pay = F.JobPay(J);
 					C.bNightWatch = FS47FreeformSession::NightWatch(J);
-					if (!F.EveningGated(J)) { C.bUp = true; C.Shut = J.Stage == FS47FreeformSession::EJobStage::New && J.Day >= 2 ? Base + FS47FreeformSession::EveningShut(J) : -1; In.Cards.Add(C); continue; }
+					if (!F.EveningGated(J)) { C.bUp = true; C.Shut = J.Stage == FS47FreeformSession::EJobStage::New && J.Day >= 2 ? Base + F.ShutFor(J) : -1; In.Cards.Add(C); continue; } // FIELD-SOURCES-20261114 trinn 2: a held night watch shuts later
 					double At = Base + FS47FreeformSession::EveningUp(J);
 					if (At <= Now) At += 86400.;
 					if (At >= Base + 32 * 3600.) continue; // not before 08:00: not tonight's
-					C.Up = At; C.Shut = At - FS47FreeformSession::EveningUp(J) + FS47FreeformSession::EveningShut(J);
+					C.Up = At; C.Shut = At - FS47FreeformSession::EveningUp(J) + F.ShutFor(J);
 					In.Cards.Add(C);
 				}
 			}
@@ -1604,6 +1756,24 @@ namespace S47FlowNotebook
 					const int32 Plus = Goal.Find(TEXT("(+"));
 					L.Worth = Plus != INDEX_NONE ? Goal.Mid(Plus + 1, Goal.Find(TEXT(")"), ESearchCase::CaseSensitive, ESearchDir::FromStart, Plus) - Plus - 1).ToLower() : FString(TEXT("the array"));
 					L.Span = FS47FreeformSession::GoalWaits(F.Clock()) ? TEXT("by daylight") : TEXT("open");
+					// LOOP-R4A-20261117: what the repair gives, beside the antennas (FS47ArrayWear::FBranch::Gives)
+					if (const FS47ArrayWear::FBranch* Next = F.Field && F.Field->ArrayWear().bActive ? F.Field->ArrayWear().NextBranch() : nullptr; Next && !Goal.IsEmpty() && Next->Gives && *Next->Gives)
+						L.Worth += FString(TEXT(", ")) + Next->Gives;
+					In.Matters.Add(L);
+				}
+				// LOOP-R4A-20261117: the array whole, the station's next gear; and the catalog's next big step with its progress
+				else if (const FString Kit = F.StationKitLine(); !Kit.IsEmpty())
+				{
+					FString Body = Kit; Body.RemoveFromStart(TEXT("STATION GOAL / "));
+					S47TonightNote::FLine L; L.Matter = TEXT("Station"); L.Key = TEXT("matter:station-kit"); L.Source = Kit; L.Giver = TEXT("STATION"); L.Where = TEXT("OPS SUPPLIES");
+					L.What = S47HudGauges::Handwritten(Body, false); L.Span = TEXT("open"); L.Worth = TEXT("the station");
+					In.Matters.Add(L);
+				}
+				if (const FString Next = F.CatalogNextLine(); !Next.IsEmpty())
+				{
+					FString Body = Next; Body.RemoveFromStart(TEXT("NEXT / "));
+					S47TonightNote::FLine L; L.Matter = TEXT("Next"); L.Key = TEXT("matter:catalog"); L.Source = Next; L.Giver = TEXT("CATALOG"); L.Where = TEXT("OPS SUPPLIES");
+					L.What = S47HudGauges::Handwritten(Body, false); L.Span = TEXT("open"); L.Worth = TEXT("the next gear");
 					In.Matters.Add(L);
 				}
 				if (F.WardReport)
@@ -1619,10 +1789,22 @@ namespace S47FlowNotebook
 				{
 					const FString Standing = F.Predecessor->TaskLine();
 					FString Rest;
-					if (Standing.StartsWith(TEXT("SARO under review / ")) && Standing.Split(TEXT(" / "), nullptr, &Rest))
+					// LOOP-R4A-20261117: her standing every day, also while a paper of hers waits in the tray or the box
+					const FString Points = F.Predecessor->StandingLine();
+					if ((Standing.StartsWith(TEXT("SARO under review / ")) && Standing.Split(TEXT(" / "), nullptr, &Rest)) || !Points.IsEmpty())
 					{
-						S47TonightNote::FLine L; L.Matter = TEXT("Ward"); L.Key = TEXT("matter:assessment"); L.Where = TEXT("OPS"); L.What = Rest; L.Source = Standing; L.Giver = TEXT("WARD");
+						S47TonightNote::FLine L; L.Matter = TEXT("Ward"); L.Key = TEXT("matter:assessment"); L.Where = TEXT("OPS"); L.What = Points.IsEmpty() ? Rest : S47HudGauges::Handwritten(Points, false);
+						L.Source = Standing.StartsWith(TEXT("SARO under review / ")) ? Standing : Points; L.Giver = TEXT("WARD");
 						L.Span = FString::Printf(TEXT("by day %d"), F.Predecessor->AssessmentDay()); L.Worth = TEXT("the review");
+						In.Matters.Add(L);
+					}
+					// LOOP-R4A-20261117: the week's order, a WEEK row
+					if (const FString WeekAsk = F.Predecessor->OrderLine(); !WeekAsk.IsEmpty())
+					{
+						FString Body = WeekAsk; Body.RemoveFromStart(TEXT("WEEK / "));
+						S47TonightNote::FLine L; L.Matter = TEXT("Week"); L.Key = FString::Printf(TEXT("matter:order-%d"), F.Predecessor->WeekOrder().Week); L.Where = TEXT("OPS");
+						L.What = S47HudGauges::Handwritten(Body, false); L.Source = WeekAsk; L.Giver = TEXT("WARD");
+						L.Span = FString::Printf(TEXT("by day %d"), F.Predecessor->WeekOrder().Due); L.Worth = FString::Printf(TEXT("$%d outside the allowance"), FS47Predecessor::OrderPay);
 						In.Matters.Add(L);
 					}
 				}
@@ -1659,7 +1841,7 @@ FS47PauseOpts US47Flow::PauseStatus(FS47PauseOpts O) const
 		if (M->IsFreeform() && M->Freeform) O.Objective=M->Freeform->Objective();
 		const TArray<FS47Task> Tasks = S->Tasks();
 		for (const FS47Task& T : Tasks) if (!T.bDone) O.OpenTasks.Add(T.Text);
-		if (S->Notes().Num()) O.LastNote = S->Notes().Last();
+		if (S->Notes().Num() && !M->IsFreeform()) O.LastNote = S->Notes().Last(); // Freeform: events (a camera collected) stay in the notebook, not as a standing line on the card
 		// TONIGHT-NOTE-20261109: the card as the night's plan, from the same list, the HUD's objective card and the case windows;
 		// PT-NOTEBOOK-20261109: built as the notebook's NOW builds it (S47FlowNotebook::TonightIn, S47TonightNote::Gather)
 		const S47TonightNote::FIn In = S47FlowNotebook::TonightIn(M, Tasks, O.Objective, O.Clock);
@@ -1719,6 +1901,11 @@ FS47PauseOpts US47Flow::Settings()
 	O.OnFov = [this](float V) { BaseFov = V; StoreSet(TEXT("fov"), double(V)); ApplyLook(); };
 	O.bLargeText = bLargeText;
 	O.OnLargeText = [this](bool V) { bLargeText = V; M->UI->bLargeText = V; StoreSet(TEXT("largeText"), V); };
+	// UI-TV-20261115: the text size (every screen font, S47Style::TextPx) and the HUD's screen edge, at once and kept
+	O.UiScale = FMath::RoundToInt32(UiScale * 100.f);
+	O.OnUiScale = [this](int32 Pct) { S47Style::SetUiScale(Pct / 100.f); UiScale = S47Style::UiScale(); StoreSet(TEXT("uiScale"), double(UiScale)); };
+	O.ScreenEdge = ScreenEdge;
+	O.OnScreenEdge = [this](float V) { S47Style::SetScreenEdge(V); ScreenEdge = S47Style::ScreenEdge(); StoreSet(TEXT("screenEdge"), double(ScreenEdge)); };
 	O.bCalmFlash = bCalmFlash;
 	O.OnCalmFlash = [this](bool V) { bCalmFlash = V; ApplyPicture(Picture, false); StoreSet(TEXT("calmFlash"), V); };
 	O.bStillShots = bStillShots;
@@ -1833,8 +2020,11 @@ void US47Flow::ApplyVolume()
 void US47Flow::Activation(bool bActive)
 {
 	// main.ts: the tab put away (a phone may close it in the background) or the pointer lock lost:
-	// save, and pause. (Not in the automated runs, where the window may never have the focus.)
-	if (bActive || !M || M->Mode != EMode::Play || SmokeTest()) return;
+	// save, and pause. (Not in the automated runs, where the window may never have the focus, or loses it to
+	// whoever uses the computer meanwhile: AutomatedRun.)
+	if (bActive || !M || M->Mode != EMode::Play) return;
+	if (SmokeTest() || AutomatedRun()) { UE_LOG(LogS47Flow, Display, TEXT("S47: window lost the focus; no pause in an automated run")); return; }
+	UE_LOG(LogS47Flow, Display, TEXT("S47: window lost the focus: autosave and pause"));
 	// M7-E: away from SARO it only pauses; the routine autosave waits until the player is back inside
 	if (!AwayFromSaro(M, CaseId, bDevRun)) AutosaveNow();
 	if (!M->bPausedByMenu) OpenPause();
@@ -2035,7 +2225,24 @@ void US47Flow::FlushAutosave()
 	FString Err;
 	const bool bSaved = WriteSave(TEXT("auto"), -1, Err).IsSet();
 	bReuseThumb = false;
-	if (!bSaved) M->UI->Toast(TEXT("Autosave failed: ") + Err, 5);
+	if (!bSaved) AutosaveFailed(Err);
+}
+
+void US47Flow::AutosaveFailed(const FString& Err)
+{
+	// SAVE-SAFETY-20261117: Freeform autosaves every 30 s; a lasting failure (every slot a newer build's) is said once, then logged
+	const double T = FPlatformTime::Seconds();
+	UE_LOG(LogS47Flow, Warning, TEXT("S47: autosave failed: %s"), *Err);
+	if (Err == AutoFailSaid && T - AutoFailSaidAt < 300) return;
+	AutoFailSaid = Err; AutoFailSaidAt = T;
+	if (M && M->UI) M->UI->Toast(TEXT("Autosave failed: ") + Err, 5);
+}
+
+void US47Flow::AddArchive(FS47SaveMenuOpts& S)
+{
+	S.Archive = Saves.ListArchive();
+	S.OnRestore = [this](const FS47ArchivedCase& A, int32& Into, FString& Err) { return Saves.RestoreArchived(A.Dir, Into, Err); };
+	S.OnRefresh = [this](TArray<FS47SaveMeta>& Metas, TArray<FS47ArchivedCase>& Archive) { Metas = Saves.List(); Archive = Saves.ListArchive(); };
 }
 
 bool US47Flow::AutosaveNow(FString* OutError)
@@ -2047,7 +2254,7 @@ bool US47Flow::AutosaveNow(FString* OutError)
 	FString Err;
 	const bool bSaved = WriteSave(TEXT("auto"), -1, Err).IsSet();
 	if (OutError) *OutError = Err;
-	else if (!bSaved && M->UI) M->UI->Toast(TEXT("Autosave failed: ") + Err, 5);
+	else if (!bSaved) AutosaveFailed(Err);
 	return bSaved;
 }
 
@@ -2101,6 +2308,9 @@ S47J::FObj US47Flow::GameState()
 		const S47J::FObj Pose = S47J::New();
 		S47J::Set(Pose, TEXT("x"), M->Player->Pos.X);
 		S47J::Set(Pose, TEXT("z"), M->Player->Pos.Z);
+		// ALDERETE-V2-20261115 (trinn 3): the feet's height too. Where two floors lie over the same x, z (the farmhouse's plan 02 over
+		// plan 01) the walker's floor is the one nearest its own (FloorAt's RefY); without it a load in plan 02 put the player downstairs.
+		S47J::Set(Pose, TEXT("y"), M->Player->FloorY);
 		S47J::Set(Pose, TEXT("yaw"), M->Player->Yaw);
 		S47J::Set(Pose, TEXT("pitch"), M->Player->Pitch);
 		S47J::Set(State, TEXT("pose"), Pose);
@@ -2462,7 +2672,7 @@ FS47NbExtras US47Flow::NotebookExtras() const
 				FString Why;
 				switch (J.Stage)
 				{
-				case FS47FreeformSession::EJobStage::New: Why = TEXT("Aim the antenna array before tuning the receiver. The tracking screen is the right-hand PC."); break;
+				case FS47FreeformSession::EJobStage::New: Why = TEXT("Aim the antenna array before tuning the receiver. The tracking screen is TRACKING (right PC)."); break;
 				case FS47FreeformSession::EJobStage::Pointed: Why = TEXT("Match frequency, gain and bandwidth to this work card. Start when reception reaches 100%."); break;
 				case FS47FreeformSession::EJobStage::Integrating: Why = TEXT("The recording keeps valid seconds. Automatic reference scans move the dishes between samples; wait for them to settle."); break;
 				case FS47FreeformSession::EJobStage::Chart: Why = TEXT("The measurement is finished. Collect its paper original before registering the result."); break;
@@ -2523,7 +2733,7 @@ FS47NbExtras US47Flow::NotebookExtras() const
 		{
 			FS47NbWorkItem W; W.Id = TEXT("service/") + FString::FromInt(F->ActiveServiceGuide()); W.Title = (F->Field ? F->Field->ServiceDishId() : FString(TEXT("Array"))) + TEXT(" service work order");
 			W.bDone = F->ActiveServiceGuide() == 2; W.bFollowed = F->ServiceGuideFocused(); W.Status = W.bDone ? TEXT("Archived") : W.bFollowed ? TEXT("Following / service") : TEXT("Open");
-			W.NextAction = F->ServiceObjective(); W.Location = TEXT("Status PC / local service box / ") + (F->Field ? F->Field->ServiceDishId() : FString(TEXT("named service antenna")));
+			W.NextAction = F->ServiceObjective(); W.Location = TEXT("ARRAY / left PC / local service box / ") + (F->Field ? F->Field->ServiceDishId() : FString(TEXT("named service antenna")));
 			if (!W.bDone) W.Hints = { TEXT("Start with the current service work order, then inspect the named physical panel."), TEXT("Supply parcels must be delivered at GARAGE RECEIVING before their parts become usable stock."), W.NextAction };
 			if (W.bFollowed) X.WorkItems.Insert(W, 0); else X.WorkItems.Add(W);
 		}
@@ -2559,6 +2769,15 @@ FS47NbExtras US47Flow::NotebookExtras() const
 			W.Status = Developed ? TEXT("Developed original / awaiting registration") : TEXT("Exposed original / needs developing");
 			W.NextAction = Developed ? FString::Printf(TEXT("OPS: Register the developed original for $%d field allowance. The image remains in the Album."), Claim.Reward) : TEXT("PHOTO LAB: Develop, fix and collect the original at the wet bench before registering it at OPS.");
 			W.Location = Developed ? TEXT("OPS / corner PC") : TEXT("PHOTO LAB / wet bench"); X.WorkItems.Add(W);
+		}
+		// LOOP-R7B-20261116: OPS's "Wait until <source> is up" from the notebook (its own line on NOW; Enter asks, as OPS does)
+		if (const FString Wait = F->FieldWaitLabel(false); !Wait.IsEmpty())
+		{
+			FS47NbWorkItem W; W.Id = TEXT("wait/card"); W.Title = Wait; W.bCanFollow = true; W.Location = TEXT("Anywhere you can stop");
+			const FString Why = F->FieldWaitBlock();
+			W.Status = Why.IsEmpty() ? TEXT("Ready") : Why;
+			W.NextAction = Why.IsEmpty() ? TEXT("Wait here until the card's source is up. The same rules as at OPS: anything close by wakes you, and a danger or something under way refuses it.") : Why;
+			X.WorkItems.Add(W);
 		}
 		// PT-NOTEBOOK-20261109: NOW is the pause menu's note at full length (S47TonightNote::Gather with no limit), in the same words:
 		// the next step, by the clock, to do, also open, done tonight. The work items stay for a line's details, hints and FOLLOW; the
@@ -2612,6 +2831,12 @@ FS47NbExtras US47Flow::NotebookExtras() const
 					if (!S47Script::LintText(W.Title).IsEmpty()) continue;
 					FS47NbNowLine N; N.Group = Kinds[K]; N.Rank = 2; N.Text = N.What = W.Title; N.Why = W.NextAction; N.Item = N.Key = W.Id; N.Tag = TEXT("STATION / until 08:00 / allowance"); X.Now.Add(N);
 				}
+				// PLAYTEST-D74-20261115 (Tom: «Hvor er logger?»): once the logger is authorized and until its first issue, where it is had.
+				if (M->Freeform->Field && M->Freeform->Field->LoggerAccess() && !M->Freeform->Field->FieldLogger().bLoanIssued)
+				{
+					FS47NbNowLine N; N.Group = Kinds[K]; N.Rank = 2; N.Text = N.What = S47Holdings::LoggerIssueLine(); N.Why = S47Holdings::LoggerIssueWhy();
+					N.Key = TEXT("logger:issue"); N.Tag = TEXT("EAST WING / CALIBRATION / REPAIR"); X.Now.Add(N);
+				}
 			}
 			for (const S47TonightNote::FLine& L : Note.Lines) if (L.Mark == EMark::Done) Add(TEXT("done"), L);
 			for (const S47TonightNote::FLine& L : Note.Matters) Add(TEXT("matter:") + L.Matter, L);
@@ -2661,12 +2886,13 @@ FS47NbExtras US47Flow::NotebookExtras() const
 		{
 			if (!Self->M || !Self->M->Freeform) return;
 			const auto F = Self->M->Freeform;
+			if (Id.StartsWith(TEXT("wait/"))) { F->OpenFieldWait(false); return; } // LOOP-R7B-20261116
 			if (Id.StartsWith(TEXT("photo-return/"))) { if (F->Director) F->Director->FollowPhotoControl(Id.Mid(13)); Self->OpenNotebook(); return; }
 			if (Id.StartsWith(TEXT("field-plan/"))) { F->FocusFieldCase(FCString::Atoi(*Id.Mid(11))); Self->OpenNotebook(); return; }
 			for (int32 I = 0; I < F->Jobs().Num(); ++I) if (Id.StartsWith(F->Jobs()[I].Id + TEXT("/"))) { F->SelectJob(I); break; }
 			Self->OpenNotebook();
 		};
-		X.GuideEntries.Add({ TEXT("guide:observation"), TEXT("An observing shift"), TEXT("OPS assigns work and registers retained results. The tracking PC points the array; requested coordinates and actual encoders must agree. The receiver tunes frequency, gain and bandwidth and records the signal. Wait for the recording to finish, then collect its original at the printer.\n\nRoutine results return to OPS for payment. If the work order asks for comparison, retain the original and complete the requested control or measurement first. The reel deck compares recorded material; a live signal alone is not a completed review. Register the reviewed packet at OPS, collect it from the printer and file it in the archive binder.") });
+		X.GuideEntries.Add({ TEXT("guide:observation"), TEXT("An observing shift"), TEXT("OPS assigns work and registers retained results. TRACKING (right PC) points the array; requested coordinates and actual encoders must agree. The receiver tunes frequency, gain and bandwidth and records the signal. Wait for the recording to finish, then collect its original at the printer.\n\nRoutine results return to OPS for payment. If the work order asks for comparison, retain the original and complete the requested control or measurement first. The reel deck compares recorded material; a live signal alone is not a completed review. Register the reviewed packet at OPS, collect it from the printer and file it in the archive binder.") });
 		if (HaveCamera && HaveCamera()) X.GuideEntries.Add({ TEXT("guide:photography"), TEXT("Field photography"), FString::Printf(TEXT("%s raises the physical field camera; %s takes a photograph while it is raised. Frame a visible subject clearly and keep the original image in Documents / Photos. The camera remains listed in Kit.\n\nDevelop exposed photographs physically at the PHOTO LAB wet bench. First close the lab door and switch on the safelight (the switch is by the door, inside); white light ruins a print until it is fixed. Then load the tank, transfer to fixer, and collect the print. A qualifying developed incident photograph earns $20 field allowance when registered at the physical OPS terminal. Now lists pending claims. Each incident pays once; duplicate photographs earn no extra credit. Unclear photographs do not qualify."), *S47Keys::Label(TEXT("camera")), *S47Keys::Label(TEXT("shutter"))) });
 		else X.GuideEntries.Add({ TEXT("guide:photography"), TEXT("Collect the field camera"), TEXT("The SARO field camera is on the dry archive bench in the PHOTO LAB, in the service yard east of the control room. Follow the PHOTOGRAPHIC LAB sign, enter the lab and look at the south end of the bench along its east wall. Approach the camera and use Collect field camera. It then appears in Kit.\n\nExpose a photograph with the camera, process it at the wet bench in this same lab, then take a qualifying developed incident photograph to the physical OPS terminal for registration.") });
 		X.GuideEntries.Add({ TEXT("guide:transport"), TEXT("Supplies and physical cargo"), TEXT("The service truck starts on its pad outside the SERVICE YARD exit. Check Kit for its current area before setting out. Caliche and its supply counter inside the gas station are south of SARO; the map shows the route and opening hours. Take the truck for the supply trip.\n\nBuy several items at the counter without leaving the shop menu. Paid items are packed together in one parcel beside the counter; collect it when your order is ready. A parcel at the shop, in your hands, in the truck or set down outside is not delivered stock. Carry it to the truck and secure it in the cargo rack. Back at SARO, unload and deliver it at GARAGE RECEIVING. Kit shows the current parcel separately from usable stock. Fuel in the vehicle and generator is separate from spare cans.") });
@@ -2722,6 +2948,7 @@ FS47MapView US47Flow::MapView() const
 	FS47MapView V;
 	V.At = MapAt();
 	if (M->IsFreeform() && M->Freeform && M->Freeform->Places) M->Freeform->Places->FillMap(V);
+	if (M->IsFreeform() && M->Freeform && M->Freeform->StrikeField) M->Freeform->StrikeField->FillMap(V); // STRIKE-FIELD-20261116: Tafoya Flat
 	if (M->IsFreeform() && M->Freeform && M->Freeform->Predecessor) M->Freeform->Predecessor->FillMap(V);
 	if (M->IsFreeform() && M->Freeform && M->Freeform->Happenings) M->Freeform->Happenings->FillMap(V);
 	if (M->IsFreeform() && M->Freeform && M->Freeform->TownUse) M->Freeform->TownUse->FillMap(V); // the saucer map's sites, lures set out
@@ -2789,7 +3016,10 @@ TArray<FString> US47Flow::TownSeen() const
 
 TArray<FS47KitItem> US47Flow::KitItems() const
 {
-	// main.ts kitItems
+	// main.ts kitItems. INVENTORY-VIEW-20261114 (S47Holdings.h): each thing is put with its id; in Freeform the page is then sorted
+	// into ON ME, FIELD CASE, IN THE TRUCK and AT SARO with the sample case, the casts and the stores read from their owners. Story's
+	// page is the drawings as before (no group, no Freeform thing).
+	using S47Holdings::EWhere;
 	const AS47Story* S = M->Story;
 	const TArray<FS47Doc> Docs = S ? S->Docs() : TArray<FS47Doc>();
 	int32 Photos = 0, Frames = 0;
@@ -2800,22 +3030,32 @@ TArray<FS47KitItem> US47Flow::KitItems() const
 	}
 	const int32 Papers = Docs.Num() - Photos;
 	const auto Truck = M->World ? M->World->TruckSave() : S47J::FObj();
-	const FString TruckAt = M->World && M->World->bDriving ? TEXT("Driving") : Truck ? TEXT("Parked / ") + S47J::Str(Truck, TEXT("area")) : TEXT("No retained vehicle position");
+	const bool bDriving = M->World && M->World->bDriving;
+	const FString TruckAt = bDriving ? TEXT("Driving") : Truck ? TEXT("Parked / ") + S47J::Str(Truck, TEXT("area")) : TEXT("No retained vehicle position");
 	const TArray<FString> Town = TownSeen();
+	const bool bFree = M->IsFreeform() && M->Freeform;
 	const bool bCh1 = M->IsFreeform() || ChapterNo(S) >= 1;
+	const bool bOut = bFree && !M->Freeform->AtSaroNow();
 	TArray<FS47KitItem> Kit;
-	Kit.Add({ TEXT("Notebook"), FString::Printf(TEXT("%s opens it. Now, Knowledge, Documents, Kit, Map and Field Guide."), *S47Keys::Said(TEXT("notebook"))), FString(), TEXT("notebook"), FString() });
-	if (bCh1 && !M->IsFreeform()) Kit.Add({ TEXT("SARO jacket"), TEXT("From the hook by the east door. The reflective band across the back."), TEXT("On"), TEXT("jacket"), FString() });
+	TArray<S47Holdings::FLine> Meta; // (Freeform) each one's id, whether it is usable now, and where it is when it says so itself
+	auto Put = [&Kit, &Meta](const TCHAR* Id, FS47KitItem&& Item, bool bNow = false, EWhere At = EWhere::None)
+	{
+		S47Holdings::FLine L; L.Id = Id; L.bNow = bNow; L.At = At;
+		Meta.Add(L); Kit.Add(MoveTemp(Item));
+	};
+	Put(TEXT("notebook"), { TEXT("Notebook"), FString::Printf(TEXT("%s opens it. Now, Knowledge, Documents, Kit, Map and Field Guide."), *S47Keys::Said(TEXT("notebook"))), FString(), TEXT("notebook"), FString() });
+	if (bCh1 && !M->IsFreeform()) Put(TEXT("jacket"), { TEXT("SARO jacket"), TEXT("From the hook by the east door. The reflective band across the back."), TEXT("On"), TEXT("jacket"), FString() });
 	if (HaveCamera && HaveCamera())
 	{
-		Kit.Add({ TEXT("Field camera"), FString::Printf(TEXT("The SARO field camera. %s raises it, %s takes the picture: the case frames on sheet film, anything else out of the instant back, into the album."), *S47Keys::Said(TEXT("camera")), *S47Keys::Said(TEXT("shutter"))),
-			FString::Printf(TEXT("%d case frames%s"), Frames, RollText ? *(TEXT(", ") + RollText()) : TEXT("")), TEXT("camera"), FString() });
+		Put(TEXT("camera"), { TEXT("Field camera"), FString::Printf(TEXT("The SARO field camera. %s raises it, %s takes the picture: the case frames on sheet film, anything else out of the instant back, into the album."), *S47Keys::Said(TEXT("camera")), *S47Keys::Said(TEXT("shutter"))),
+			FString::Printf(TEXT("%d case frames%s"), Frames, RollText ? *(TEXT(", ") + RollText()) : TEXT("")), TEXT("camera"), FString() }, !bDriving);
 	}
 	if (M->Night && M->Night->Flashlight && M->Night->Flashlight->bHave)
 	{
 		// D45-20261110 (Tom: where is the charger?): in Freeform its battery, whether it is charging, the dry cells, and where it charges
 		const FS47Flashlight& Lamp = *M->Night->Flashlight;
 		const TSharedPtr<FS47FreeformWorld> Field = M->IsFreeform() && M->Freeform ? M->Freeform->Field : nullptr;
+		const bool bLit = Lamp.BatteryLevel() > 0.01;
 		if (Field.IsValid())
 		{
 			const int32 Cells = Field->InventoryCount(TEXT("cell"));
@@ -2823,68 +3063,133 @@ TArray<FS47KitItem> US47Flow::KitItems() const
 				*S47Keys::Said(TEXT("light")), FMath::RoundToInt32(100 * Lamp.BatteryLevel()), Cells, *Field->FlashlightHelp());
 			const FString State = Lamp.bOn ? FString::Printf(TEXT("On / %d%%"), FMath::RoundToInt32(100 * Lamp.BatteryLevel())) : Field->LampCharging() ? FString::Printf(TEXT("Charging / %d%%"), FMath::RoundToInt32(100 * Lamp.BatteryLevel()))
 				: FString::Printf(TEXT("Off / %d%%"), FMath::RoundToInt32(100 * Lamp.BatteryLevel()));
-			Kit.Add({ TEXT("Flashlight"), Help, State, TEXT("flashlight"), FString() });
+			Put(TEXT("flashlight"), { TEXT("Flashlight"), Help, State, TEXT("flashlight"), FString() }, bLit);
 		}
-		else Kit.Add({ TEXT("Flashlight"), FString::Printf(TEXT("From the passenger seat of the truck. %s switches it."), *S47Keys::Said(TEXT("light"))), M->Night->Flashlight->bOn ? TEXT("On") : TEXT("Off"), TEXT("flashlight"), FString() });
+		else Put(TEXT("flashlight"), { TEXT("Flashlight"), FString::Printf(TEXT("From the passenger seat of the truck. %s switches it."), *S47Keys::Said(TEXT("light"))), M->Night->Flashlight->bOn ? TEXT("On") : TEXT("Off"), TEXT("flashlight"), FString() }, bLit);
 	}
-	if (bCh1) Kit.Add({ TEXT("Truck keys"), M->IsFreeform() ? TEXT("The service truck starts on the pad outside the SERVICE YARD exit. The keys stay in it. Its current area is recorded below.") : TEXT("The service truck. The keys stay in it."), TruckAt, TEXT("keys"), TEXT("SERVICE") });
-	if (Papers) Kit.Add({ TEXT("Papers"), TEXT("Folded into the notebook. Documents keeps the originals; Knowledge links retained evidence."), FString::FromInt(Papers), TEXT("papers"), FString() });
+	if (bCh1) Put(TEXT("truck_keys"), { TEXT("Truck keys"), M->IsFreeform() ? TEXT("The service truck starts on the pad outside the SERVICE YARD exit. The keys stay in it. Its current area is recorded below.") : TEXT("The service truck. The keys stay in it."), TruckAt, TEXT("keys"), TEXT("SERVICE") });
+	if (Papers) Put(TEXT("papers"), { TEXT("Papers"), TEXT("Folded into the notebook. Documents keeps the originals; Knowledge links retained evidence."), FString::FromInt(Papers), TEXT("papers"), FString() });
 	// PT-NOTEBOOK-20261109: Freeform's town calls never ring the payphone (its events wait for Story's chapters), but a key kept over from
 	// a Story run in the same session would bring the nickel along: there it shows no year, and not the drawing with the date on it.
-	if (Town.Contains(TEXT("nickel"))) Kit.Add({ TEXT("A nickel"), TEXT("From the coin return of the payphone in Caliche. Bright as the day it was struck."), M->IsFreeform() ? FString() : FString(TEXT("1947")), M->IsFreeform() ? FString() : FString(TEXT("nickel")), FString() });
+	if (Town.Contains(TEXT("nickel"))) Put(TEXT("nickel"), { TEXT("A nickel"), TEXT("From the coin return of the payphone in Caliche. Bright as the day it was struck."), M->IsFreeform() ? FString() : FString(TEXT("1947")), M->IsFreeform() ? FString() : FString(TEXT("nickel")), FString() });
 	// (story/archivePhone.ts: from the fire drawer behind the STATION 01 box)
 	if (Town.Contains(TEXT("arc:reel")))
 	{
-		Kit.Add({ TEXT("Reel 047"), TEXT("A reel of tape in a gray box, from the fire drawer behind the STATION 01 box. NOT FOR CATALOGUE, in pencil. It fits the deck on the signal processor."),
+		Put(TEXT("reel"), { TEXT("Reel 047"), TEXT("A reel of tape in a gray box, from the fire drawer behind the STATION 01 box. NOT FOR CATALOGUE, in pencil. It fits the deck on the signal processor."),
 			Town.Contains(TEXT("arc:heard")) ? TEXT("Heard") : TEXT("10-AUG-79"), FString(), FString() });
 	}
 	// WALKIE-USE-20261108: the set in the player's own hand, and its channel
-	if (M->FieldRadio && M->FieldRadio->Owned()) Kit.Add({ TEXT("Field radio"), FString::Printf(TEXT("Portable SARO field set. Channel 1 is Dale's. %s talks on it or answers him, %s turns the channel. Something you only heard on it doesn't count as a filed observation."), *S47Keys::Label(TEXT("walkie")), *S47Keys::Label(TEXT("channel"))), FString::Printf(TEXT("Carried / channel %d"), M->FieldRadio->Channel()), FString(), FString() });
+	if (M->FieldRadio && M->FieldRadio->Owned()) Put(TEXT("walkie"), { TEXT("Field radio"), FString::Printf(TEXT("Portable SARO field set. Channel 1 is Dale's. %s talks on it or answers him, %s turns the channel. Something you only heard on it doesn't count as a filed observation."), *S47Keys::Label(TEXT("walkie")), *S47Keys::Label(TEXT("channel"))), FString::Printf(TEXT("Carried / channel %d"), M->FieldRadio->Channel()), FString(), FString() }, true);
 	// TAPE-20261108: the field recorder, while it is carried; its cassettes either way, once there are any.
-	if (M->IsFreeform() && M->Freeform && M->Freeform->Tape && (M->Freeform->Tape->Carried() || M->Freeform->Tape->Takes().Num()))
+	if (bFree && M->Freeform->Tape && (M->Freeform->Tape->Carried() || M->Freeform->Tape->Takes().Num()))
 	{
 		const FS47Tape& Tp = *M->Freeform->Tape;
-		Kit.Add({ TEXT("Field recorder"), Tp.Carried()
+		Put(TEXT("recorder"), { TEXT("Field recorder"), Tp.Carried()
 			? FString::Printf(TEXT("A portable cassette recorder, SARO's field set, a C-60 in it. %s starts and stops it. Its place is %s; play the cassettes back there."), *S47Keys::Said(TEXT("tape")), Tp.Where())
 			: FString::Printf(TEXT("It is %s. Its cassettes play back there."), Tp.Where()),
 			Tp.Recording() ? FString(TEXT("Recording")) : Tp.Carried() ? FString::Printf(TEXT("Carried / %d %s"), Tp.Takes().Num(), Tp.Takes().Num() == 1 ? TEXT("tape") : TEXT("tapes")) : FString::Printf(TEXT("On the %s / %d %s"), Tp.Top(), Tp.Takes().Num(), Tp.Takes().Num() == 1 ? TEXT("tape") : TEXT("tapes")),
-			FString(), FString() });
+			FString(), FString() }, Tp.Carried(), Tp.Carried() ? EWhere::OnMe : EWhere::Saro);
 	}
 	// STONE-POCKET-20261109: the stones in the jacket pocket, said in words, not as a number
-	if (M->IsFreeform() && M->Freeform && M->Freeform->Handling && M->Freeform->Handling->PocketCount() > 0)
+	if (bFree && M->Freeform->Handling && M->Freeform->Handling->PocketCount() > 0)
 	{
-		Kit.Add({ TEXT("Stones"), FS47Handling::PocketLine(M->Freeform->Handling->PocketCount()) + FString::Printf(TEXT(" Off bare ground, each about the size of a fist. %s with an empty hand brings one out; a tap with a stone in your hand puts it in. Three fit. They knock together when you run."), *S47Keys::Said(TEXT("throw"))),
-			TEXT("Jacket pocket"), FString(), FString() });
+		Put(TEXT("stones"), { TEXT("Stones"), FS47Handling::PocketLine(M->Freeform->Handling->PocketCount()) + FString::Printf(TEXT(" Off bare ground, each about the size of a fist. %s with an empty hand brings one out; a tap with a stone in your hand puts it in. Three fit. They knock together when you run."), *S47Keys::Said(TEXT("throw"))),
+			TEXT("Jacket pocket"), FString(), FString() }, !bDriving);
 	}
-	if (M->IsFreeform() && M->Freeform && M->Freeform->Predecessor && M->Freeform->Predecessor->Live()) Kit.Add({ TEXT("Station keys"), TEXT("Your set, on a plain ring. The board by the lockers in the east wing takes them, if you are done here."), FString(), TEXT("keys"), TEXT("SARO") });
-	if (M->IsFreeform() && M->Freeform && M->Freeform->Field)
+	if (bFree && M->Freeform->Predecessor && M->Freeform->Predecessor->Live()) Put(TEXT("station_keys"), { TEXT("Station keys"), TEXT("Your set, on a plain ring. The board by the lockers in the east wing takes them, if you are done here."), FString(), TEXT("keys"), TEXT("SARO") });
+	if (!bFree || !M->Freeform->Field) return Kit;
+
+	// ---- Freeform: the rest from the owners, then the groups (S47Holdings)
+	FS47FreeformSession& Ses = *M->Freeform;
+	const auto F = Ses.Field;
+	Put(TEXT("budget"), { TEXT("Operating budget"), TEXT("Available funds and outstanding station advance. Register completed work and eligible photographs at OPS; repayments are deducted from earnings."), FString::Printf(TEXT("$%d available / $%d advance"), Ses.Budget(), Ses.Debt()), FString(), FString() });
+	// GEIGER-USE-20261114: the counter once it is built at the bench (its tube offer is parts, kept at SARO until then)
+	// PLAYTEST-D74-20261115 (Tom: «Hvor er logger?»): the field logger, once authorized, said where it is
+	if (F->LoggerAccess())
 	{
-		const auto F = M->Freeform->Field;
-		Kit.Add({ TEXT("Operating budget"), TEXT("Available funds and outstanding station advance. Register completed work and eligible photographs at OPS; repayments are deducted from earnings."), FString::Printf(TEXT("$%d available / $%d advance"), M->Freeform->Budget(), M->Freeform->Debt()), FString(), FString() });
-		for (const auto& Item : TArray<TPair<FString, FString>>{ {TEXT("fuse"), TEXT("Control fuses")}, {TEXT("relay"), TEXT("Compatible relays")}, {TEXT("donor"), TEXT("Donor controllers")}, {TEXT("fuel"), TEXT("Fuel cans")}, {TEXT("film"), TEXT("Film stock")}, {TEXT("recorder_donor"), TEXT("Used field recorders")}, {TEXT("cell"), TEXT("Dry cells")}, {TEXT("foil"), TEXT("Shielding foil")} })
-			if (F->InventoryCount(Item.Key) > 0 || (Item.Key != TEXT("recorder_donor") && Item.Key != TEXT("cell") && Item.Key != TEXT("foil"))
-				|| (Item.Key == TEXT("cell") && M->Night && M->Night->Flashlight && M->Night->Flashlight->bHave)) // D45-20261110: the lamp's cells, always while it is carried
-			Kit.Add({ Item.Value, TEXT("Usable delivered stock. Parcels still in transit are listed separately."), FString::FromInt(F->InventoryCount(Item.Key)), FString(), FString() });
-		if (F->InventoryCount(TEXT("fragment")) > 0) Kit.Add({ TEXT("Field samples"), TEXT("Retained samples for physical workbench comparison."), FString::FromInt(F->InventoryCount(TEXT("fragment"))), FString(), FString() });
-		if (F->InventoryCount(TEXT("archived_fragment")) > 0) Kit.Add({ TEXT("Archived samples"), TEXT("Sealed material retained after comparison."), FString::FromInt(F->InventoryCount(TEXT("archived_fragment"))), FString(), FString() });
-		{
-			// TRUCK-LOAD-20261112: what rides in the truck itself (the spare wheel and water it starts with, the tools behind the seat).
-			TArray<FString> Said;
-			for (const TPair<FString, FString>& Line : FS47TruckCare::LoadLines(F->InventoryCount(TEXT("spare")), F->InventoryCount(TEXT("water")), F->InventoryCount(TEXT("rope")), F->InventoryCount(TEXT("wire"))))
-				Said.Add(Line.Key + TEXT(": ") + Line.Value);
-			Kit.Add({ TEXT("In the truck"), FString::Join(Said, TEXT(". ")) + TEXT(". The cargo rack on the back of the parked truck shows the same, with the fuel and what to do when it is stuck."),
-				FString::Printf(TEXT("Spare %d / water %d"), F->InventoryCount(TEXT("spare")), F->InventoryCount(TEXT("water"))), FString(), FString() });
-		}
-		Kit.Add({ TEXT("Vehicle fuel"), TEXT("Fuel already in the truck tank; spare cans are separate."), FString::Printf(TEXT("%.1f / %.0f"), F->VehicleFuel(), F->TankCap()), FString(), FString() });
-		Kit.Add({ TEXT("Backup generator"), TEXT("Fuel already in the generator; spare cans are separate."), FString::Printf(TEXT("%s / %.1f hours"), F->GeneratorRunning() ? TEXT("Running") : TEXT("Stopped"), F->GeneratorHours()), FString(), FString() });
-		if (F->ParcelStage() > 0)
-		{
-			static const TCHAR* Places[] = { TEXT("None"), TEXT("Shop counter"), TEXT("Carried"), TEXT("Loaded in truck"), TEXT("Set down") };
-			Kit.Add({ TEXT("Paid parcel"), F->ParcelDescription()+TEXT(". One physical parcel, not yet delivered stock. Unpack it at GARAGE RECEIVING."), Places[FMath::Clamp(F->ParcelStage(), 0, 4)], FString(), FString() });
-		}
+		const FS47FieldLogger& Lg = F->FieldLogger();
+		Put(TEXT("fieldlogger"), { TEXT("Field logger"), S47Holdings::LoggerIssueWhy(), S47Holdings::LoggerState(Lg.bLoanIssued, Lg.bCheckedOut, Lg.Site >= 0), FString(), FString() },
+			!Lg.bLoanIssued, Lg.bCheckedOut && Lg.Site < 0 ? EWhere::OnMe : EWhere::Saro);
+	}
+	const bool bCounter = F->Workshop().IsBuilt(TEXT("geiger"));
+	if (bCounter) Put(TEXT("geiger"), { TEXT("Geiger counter"), TEXT("Built at the CALIBRATION / REPAIR bench: the tube, a recorder housing, a lead and a dry cell. Held up out on the land it ticks; over burned or pressed ground it ticks faster. A reading, never an answer."), FString(), FString(), FString() }, bOut);
+	// M7: the gear bought for the truck, the field and the station (FS47Openings), each where it is kept
+	for (const FS47KitOffer& O : FS47Openings::Defs())
+	{
+		if (!Ses.HasKit(O.Id) || (bCounter && FCString::Strcmp(O.Id, TEXT("geiger_tube")) == 0)) continue;
+		const FString Id = FString(TEXT("kit:")) + O.Id;
+		const FString Name = S47Holdings::Title(Id).IsEmpty() ? FString(O.Title) : S47Holdings::Title(Id);
+		// CAMERA-UPGRADES-20261116: the camera's pieces say how they stand (S47CameraKit::KitLines)
+		FString State = S47Holdings::Where(Id) == EWhere::Truck ? FString(TEXT("Fitted")) : FString();
+		for (const TPair<FString, FString>& L : S47CameraKit::KitLines(M)) if (L.Key == O.Id) State = L.Value;
+		Put(*Id, { Name, FString(O.Title) + TEXT(". ") + O.What, State, FString(), FString() });
+	}
+	// TODO(INVENTORY-VIEW, J's branch claude/fatigue-coffee): the thermos, once FS47Fatigue::ThermosCups() (0 to 3) is merged here. Under IN
+	// THE TRUCK (S47Holdings already places "thermos" there), only while there is coffee in it:
+	//   if (Ses.Fatigue) if (const int32 Cups = Ses.Fatigue->ThermosCups(); Cups > 0)
+	//     Put(TEXT("thermos"), { TEXT("Thermos"), TEXT("Coffee from the pot in the control room, in the truck."), FString::Printf(TEXT("%d %s"), Cups, Cups == 1 ? TEXT("cup") : TEXT("cups")), FString(), FString() }, true);
+	// TRUCK-LOAD-20261112: what rides in the truck itself (the spare wheel and water it starts with, the tools behind the seat); the
+	// line is S47Holdings' (only what it has), the note keeps what is missing and where it is bought.
+	{
+		TArray<FString> Said;
+		for (const TPair<FString, FString>& Line : FS47TruckCare::LoadLines(F->InventoryCount(TEXT("spare")), F->InventoryCount(TEXT("water")), F->InventoryCount(TEXT("rope")), F->InventoryCount(TEXT("wire"))))
+			Said.Add(Line.Key + TEXT(": ") + Line.Value);
+		Put(TEXT("load"), { TEXT("In the truck"), FString::Join(Said, TEXT(". ")) + TEXT(". The cargo rack on the back of the parked truck shows the same, with the fuel and what to do when it is stuck."), FString(), FString(), FString() });
+	}
+	const bool bTankLow = F->VehicleFuel() < 1.0;
+	Put(TEXT("vehicle_fuel"), { TEXT("Vehicle fuel"), TEXT("Fuel already in the truck tank; spare cans are separate."), FString::Printf(TEXT("%.1f / %.0f"), F->VehicleFuel(), F->TankCap()), FString(), FString() });
+	Put(TEXT("generator"), { TEXT("Backup generator"), TEXT("Fuel already in the generator; spare cans are separate."), FString::Printf(TEXT("%s / %.1f hours"), F->GeneratorRunning() ? TEXT("Running") : TEXT("Stopped"), F->GeneratorHours()), FString(), FString() });
+	if (F->ParcelStage() > 0)
+	{
+		static const TCHAR* Places[] = { TEXT("None"), TEXT("Shop counter"), TEXT("Carried"), TEXT("Loaded in truck"), TEXT("Set down") };
+		const int32 Stage = FMath::Clamp(F->ParcelStage(), 0, 4);
+		Put(TEXT("parcel"), { TEXT("Paid parcel"), F->ParcelDescription() + TEXT(". One physical parcel, not yet delivered stock. Unpack it at GARAGE RECEIVING."), Places[Stage], FString(), FString() },
+			Stage >= 2 && !bOut, Stage == 3 ? EWhere::Truck : Stage == 4 && !bOut ? EWhere::Saro : EWhere::OnMe);
 	}
 
-	return Kit;
+	S47Holdings::FInput In;
+	In.bOut = bOut;
+	for (int32 I = 0; I < Kit.Num(); ++I)
+	{
+		S47Holdings::FLine L = Meta[I];
+		L.Name = Kit[I].Name; L.Line = Kit[I].State; L.Note = Kit[I].Note;
+		In.Things.Add(MoveTemp(L));
+	}
+	for (const FString& Id : S47Holdings::Ids()) if (const int32 N = F->InventoryCount(Id); N > 0) In.Stock.Add(Id, N);
+	for (const FS47FieldSamples::FSample& Sm : Ses.Samples.All())
+	{
+		S47Holdings::FJar J; J.N = Sm.Jar; J.Kind = Sm.Kind; J.Trace = Sm.Trace; J.Place = Sm.Place; J.Night = Sm.Night; J.bIn = Sm.bIn; J.bRead = Sm.ReadAt >= 0;
+		In.Jars.Add(J);
+	}
+	for (const FS47PlasterCasts::FCast& Ct : Ses.Casts.All())
+	{
+		S47Holdings::FCast C; C.N = Ct.N; C.Shape = Ct.Shape; C.Stage = Ct.Stage; C.Place = Ct.Place; C.Night = Ct.Night; C.MinutesLeft = Ses.Casts.MinutesLeft(Ct, Ses.Clock());
+		In.Casts.Add(C);
+	}
+	In.CastRoom = FMath::Max(0, S47Cast::Carry - Ses.Casts.InHand());
+	if (Ses.Gear) for (const FS47LeftGear::FLeft& L : Ses.Gear->Items()) In.Left.Add(FString::Printf(TEXT("the %s (%s)"), *FS47LeftGear::NameOf(L.Item), *L.Title));
+	In.bLampLow = M->Night && M->Night->Flashlight && M->Night->Flashlight->bHave && M->Night->Flashlight->BatteryLevel() < 0.25;
+	In.bTankLow = bTankLow;
+	// (the reader) what a repair under way or the kit's state wants, said under AT SARO even when there is none: the next branch's
+	// parts short of what it needs, a fuse while the feeder is isolated, fuel cans for a low tank
+	if (const FS47ArrayWear::FBranch* Next = F->ArrayWear().NextBranch())
+		for (const FS47ArrayWear::FNeed& Need : Next->Needs) if (F->InventoryCount(Need.Item) < Need.Count) In.Wanted.AddUnique(Need.Item);
+	if (F->FeederIsolated()) In.Wanted.AddUnique(TEXT("fuse"));
+	if (bTankLow) In.Wanted.AddUnique(TEXT("fuel"));
+	if (F->StockLive()) In.Wanted.AddUnique(TEXT("plaster")); // DISCOVER-20261114: no plaster in the case says where it is sold
+	// the drawings and tags stay with their things; the rest is the table's
+	TMap<FString, FS47KitItem> Drawn;
+	for (int32 I = 0; I < Kit.Num(); ++I) Drawn.Add(Meta[I].Id, Kit[I]);
+	TArray<FS47KitItem> Out;
+	for (const S47Holdings::FGroup& G : S47Holdings::Gather(In))
+		for (const S47Holdings::FLine& L : G.Lines)
+		{
+			FS47KitItem It;
+			if (const FS47KitItem* Had = Drawn.Find(L.Id)) It = *Had;
+			It.Name = L.Name; It.Note = L.Note; It.State = L.Line; It.Group = S47Holdings::Heading(G.Where); It.bNow = L.bNow;
+			Out.Add(MoveTemp(It));
+		}
+	return Out;
 }
 
 TArray<FS47PersonCard> US47Flow::PeopleItems() const
@@ -2934,6 +3239,7 @@ bool US47Flow::OpenTestView(const FString& View)
 		S.OnSave = [this](int32 Slot, FString& Err) { return WriteSave(TEXT("manual"), Slot, Err); };
 		S.OnLoad = [this](const FS47SaveMeta& Mt) { OpenSave(Mt); };
 		S.OnDelete = [this](const FS47SaveMeta& Mt, FString& Err) { return Saves.Remove(Mt.Id, Err); };
+		if (View == TEXT("load")) AddArchive(S);
 		S47SaveMenu::Open(M->UI, S);
 		return true;
 	}
@@ -2955,6 +3261,7 @@ bool US47Flow::SelfTest(TArray<FString>& Out)
 	bool bOk = S47Picture::SelfTest(Out);
 	bOk &= FS47Bodycam::SelfTest(Out); // D45-20261110 (D45-19)
 	bOk &= FS47Rhythm::SelfTest(Out);
+	bOk &= S47Bumper::SelfTest(Out); // BUMPER-20261117: the start tape's pack header and its clock
 	auto Check = [&](const TCHAR* Name, bool bPass, const FString& Got = FString())
 	{
 		Out.Add(bPass ? FString::Printf(TEXT("ok  flow: %s"), Name) : FString::Printf(TEXT("FAIL flow: %s %s"), Name, *Got));
@@ -2973,6 +3280,48 @@ bool US47Flow::SelfTest(TArray<FString>& Out)
 		Key(EKeys::Gamepad_FaceButton_Right);
 		Key(EKeys::Gamepad_DPad_Up); Key(EKeys::Gamepad_FaceButton_Bottom);
 		Check(TEXT("quit warning supports Xbox cancellation and confirmation"), Cancelled == 3 && Left == 1);
+	}
+	// UI-TV-20261115: the text floor at each size with and without the controller; the screen edge set in Settings, kept and read back
+	{
+		Check(TEXT("text floor 18 px on a computer"), S47Style::TextPx(12.f, 1.f, false) == 18.f && S47Style::TextPx(24.f, 1.f, false) == 24.f);
+		Check(TEXT("text floor 26 px with the controller"), S47Style::TextPx(18.f, 1.f, true) == 26.f && S47Style::TextPx(30.f, 1.f, true) == 30.f);
+		Check(TEXT("text size scales above the floor"), S47Style::TextPx(20.f, 1.25f, false) == 25.f && S47Style::TextPx(20.f, 1.5f, false) == 30.f
+			&& S47Style::TextPx(20.f, 2.f, true) == 40.f && S47Style::TextPx(10.f, 2.f, true) == 26.f && S47Style::TextPx(10.f, 1.5f, false) == 18.f);
+		const float OldScale = S47Style::UiScale(), OldEdge = S47Style::ScreenEdge();
+		S47Style::SetUiScale(1.4f);
+		Check(TEXT("text size snaps to 100/125/150/200 %"), S47Style::UiScale() == 1.5f, FString::SanitizeFloat(S47Style::UiScale()));
+		S47Style::SetUiScale(2.f);
+		{
+			const S47Style::FFixedText Fixed;
+			Check(TEXT("text painted into a texture keeps its size"), S47Style::TextPx(12.f) == 12.f);
+		}
+		Check(TEXT("screen fonts get the text size and the floor"), S47Style::TextPx(12.f) >= 24.f
+			&& FMath::IsNearlyEqual(S47Style::Mono(20.f).Size, S47Style::FontRaw(TEXT("VT323-Regular.ttf"), 40.f).Size)
+			&& FMath::IsNearlyEqual(S47Theme::Term(20.f).Size, S47Style::FontRaw(TEXT("VT323-Regular.ttf"), 20.f * S47Theme::U * 2.f).Size));
+		S47J::FObj UiStore = MakeShared<FJsonObject>();
+		const TSharedRef<FS47PauseOpts> Opts = MakeShared<FS47PauseOpts>();
+		Opts->OnScreenEdge = [&UiStore](float V) { S47Style::SetScreenEdge(V); UiStore->SetNumberField(TEXT("screenEdge"), S47Style::ScreenEdge()); };
+		Opts->OnUiScale = [&UiStore](int32 Pct) { S47Style::SetUiScale(Pct / 100.f); UiStore->SetNumberField(TEXT("uiScale"), S47Style::UiScale()); };
+		{
+			const TSharedRef<SS47Settings> Panel = SNew(SS47Settings).Opts(Opts).Tab(TEXT("picture"));
+			auto Press = [&Panel](const FKey& K) { Panel->OnKeyDown(FGeometry(), FKeyEvent(K, FModifierKeysState(), 0, false, 0, 0)); };
+			for (int32 I = 0; I < 60 && Panel->SelectedRowLabel() != TEXT("Screen edge"); ++I) Press(EKeys::Down);
+			const bool bFound = Panel->SelectedRowLabel() == TEXT("Screen edge");
+			Press(EKeys::Right); Press(EKeys::Right); Press(EKeys::Right);
+			float Scale = 0.f, Edge = 0.f;
+			S47FlowUiPrefs::Load(S47J::Read(S47J::Write(UiStore)), false, Scale, Edge);
+			Check(TEXT("Settings > Picture > Screen edge is kept in the store and read back"), bFound && FMath::IsNearlyEqual(Edge, .03f) && FMath::IsNearlyEqual(Opts->ScreenEdge, .03f) && Scale == 1.f,
+				FString::Printf(TEXT("found=%d edge=%.3f scale=%.2f"), bFound ? 1 : 0, Edge, Scale));
+		}
+		UiStore->SetNumberField(TEXT("screenEdge"), .2);
+		UiStore->SetNumberField(TEXT("uiScale"), 2.);
+		float Scale = 0.f, Edge = 0.f;
+		S47FlowUiPrefs::Load(UiStore, false, Scale, Edge);
+		Check(TEXT("screen edge is held to 5 % and a stored text size comes back"), FMath::IsNearlyEqual(Edge, .05f) && Scale == 2.f);
+		S47FlowUiPrefs::Load(MakeShared<FJsonObject>(), true, Scale, Edge);
+		Check(TEXT("an old store's Large text reads as 150 %"), Scale == 1.5f && Edge == 0.f);
+		S47Style::SetUiScale(OldScale);
+		S47Style::SetScreenEdge(OldEdge);
 	}
 	Check(TEXT("played 0"), S47Css::Played(0) == TEXT("under a minute"));
 	Check(TEXT("played 59"), S47Css::Played(59) == TEXT("under a minute"));
@@ -3098,7 +3447,7 @@ void US47Flow::DevRelaunch(const FString& Args)
 	if (GIsEditor || FPaths::GetCleanFilename(Exe).StartsWith(TEXT("UnrealEditor"))) Lead = FString::Printf(TEXT("\"%s\" -game"), *FPaths::ConvertRelativePathToFull(FPaths::GetProjectFilePath()));
 	FString Keep, UserDir;
 	if (FParse::Value(FCommandLine::Get(), TEXT("UserDir="), UserDir)) Keep = FString::Printf(TEXT(" -UserDir=\"%s\""), *UserDir);
-	const FString Line = FString::Printf(TEXT("%s -S47Case=0 %s%s"), *Lead, *Args, *Keep);
+	const FString Line = FString::Printf(TEXT("%s -S47Case=0 -S47Relaunched %s%s"), *Lead, *Args, *Keep);
 	UE_LOG(LogS47Flow, Display, TEXT("S47: developer start: %s %s"), *Exe, *Line);
 	FProcHandle P = FPlatformProcess::CreateProc(*Exe, *Line, true, false, false, nullptr, 0, nullptr, nullptr);
 	if (!P.IsValid()) { M->UI->Toast(TEXT("The developer start could not launch a new game process."), 5); return; }

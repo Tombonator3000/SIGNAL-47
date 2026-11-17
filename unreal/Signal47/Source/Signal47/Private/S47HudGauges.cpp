@@ -276,10 +276,10 @@ FString S47HudGauges::CardLine(const FString& Task, int32 Most)
 	Most = FMath::Max(Most, 12);
 	// the screens and tables as the room's labels have them, without the way to them
 	static const TCHAR* Shorter[][2] = {
-		{ TEXT("TRACKING (right-hand PC)"), TEXT("TRACKING PC") }, { TEXT("RECEIVER (centre PC)"), TEXT("RECEIVER PC") },
+		{ TEXT("TRACKING (right PC)"), TEXT("TRACKING") }, { TEXT("RECEIVER (centre PC)"), TEXT("RECEIVER") },
 		{ TEXT("OPS (corner PC)"), TEXT("OPS") }, { TEXT("REEL DECK (wall table)"), TEXT("REEL DECK") },
-		{ TEXT("ARRAY STATUS (left-hand PC)"), TEXT("ARRAY STATUS") }, { TEXT(" (corner PC)"), TEXT("") }, { TEXT(" (right-hand PC)"), TEXT("") },
-		{ TEXT(" (centre PC)"), TEXT("") }, { TEXT(" (left-hand PC)"), TEXT("") }, { TEXT(" (wall table)"), TEXT("") },
+		{ TEXT("ARRAY (left PC)"), TEXT("ARRAY") }, { TEXT(" (corner PC)"), TEXT("") }, { TEXT(" (right PC)"), TEXT("") },
+		{ TEXT(" (centre PC)"), TEXT("") }, { TEXT(" (left PC)"), TEXT("") }, { TEXT(" (wall table)"), TEXT("") },
 	};
 	for (const auto& S : Shorter) T.ReplaceInline(S[0], S[1], ESearchCase::CaseSensitive);
 	while (T.ReplaceInline(TEXT("  "), TEXT(" ")) > 0) {}
@@ -301,14 +301,22 @@ FString S47HudGauges::CardLine(const FString& Task, int32 Most)
 	// when the whole would not fit ("OPS 1/5 // OPEN DAILY WORK ...")
 	if (!Head.IsEmpty() && Head.Len() + 4 + Body.Len() > Most)
 	{
+		// LOOP-R3A-20261116: a step's deadline after its count ("FIRST SHIFT 1/5 (BY 19:00)") goes with the count
+		FString Paren;
+		if (Head.EndsWith(TEXT(")")))
+		{
+			const int32 Open = Head.Find(TEXT(" ("), ESearchCase::CaseSensitive, ESearchDir::FromEnd);
+			if (Open > 0) { Paren = Head.Mid(Open); Head.LeftInline(Open); }
+		}
 		int32 Space = INDEX_NONE;
 		const FString Count = Head.FindLastChar(TEXT(' '), Space) ? Head.Mid(Space + 1) : FString();
 		const int32 Colon = Body.Find(TEXT(": "));
 		if (Count.Contains(TEXT("/")) && Count.Len() <= 5 && FChar::IsDigit(Count[0]) && Colon > 0 && Colon <= 20 && !Body.Left(Colon).Contains(TEXT(".")))
 		{
-			Head = Body.Left(Colon) + TEXT(" ") + Count;
+			Head = Body.Left(Colon) + TEXT(" ") + Count + Paren;
 			Body = Body.Mid(Colon + 2).TrimStartAndEnd();
 		}
+		else Head += Paren;
 	}
 	const FString Joint = Head.IsEmpty() ? FString() : Head + TEXT(" // ");
 	const int32 Room = Most - Joint.Len();
@@ -596,9 +604,9 @@ bool S47HudGauges::SelfTest(TArray<FString>& Lines)
 	Check(NoteScale(0) == 1 && NoteScale(NoteHold - 0.1) == 1 && NoteScale(NoteHold + NoteFade) == NoteSmall && NoteScale(600) == NoteSmall && NoteRest > 0.2 && NoteRest < 0.6 && NoteSmall < 1,
 		TEXT("the resting card is smaller and dimmer than the fresh one, and still (TASKS-TEN-20261113, change 1)"));
 	// D45-20261110: the recording's count going up is the same task (the card stood still), another place is a new one
-	Check(SameTask(TEXT("RECEIVER PC // Recording 37% at 100% measurement rate (27/27 antennas)."), TEXT("RECEIVER PC // Recording 38% at 100% measurement rate (27/27 antennas)."))
-		&& SameTask(TEXT("RECEIVER PC // Recording 9%"), TEXT("RECEIVER PC // Recording 10%")) && SameTask(TEXT("PRINTER // Feeding paper (40%)"), TEXT("PRINTER // Feeding paper (41%)"))
-		&& !SameTask(TEXT("RECEIVER PC // Recording 37%"), TEXT("PRINTER // Feeding paper (37%)")) && !SameTask(TEXT("TRACKING PC // POINT THE ARRAY"), TEXT("RECEIVER PC // KEEP IT TUNED"))
+	Check(SameTask(TEXT("RECEIVER // Recording 37% at 100% measurement rate (27/27 antennas)."), TEXT("RECEIVER // Recording 38% at 100% measurement rate (27/27 antennas)."))
+		&& SameTask(TEXT("RECEIVER // Recording 9%"), TEXT("RECEIVER // Recording 10%")) && SameTask(TEXT("PRINTER // Feeding paper (40%)"), TEXT("PRINTER // Feeding paper (41%)"))
+		&& !SameTask(TEXT("RECEIVER // Recording 37%"), TEXT("PRINTER // Feeding paper (37%)")) && !SameTask(TEXT("TRACKING // POINT THE ARRAY"), TEXT("RECEIVER // KEEP IT TUNED"))
 		&& !SameTask(FString(), TEXT("OPS // OPEN DAILY WORK")) && !SameTask(TEXT("OPS // OPEN DAILY WORK"), FString()) && !SameTask(TEXT("12"), TEXT("13")),
 		TEXT("a task whose figures change is the same task, so the card does not flicker with a count; a new place or task brings it in"));
 	Check(Handwritten(TEXT("CALICHE JUNCTION"), true) == TEXT("Caliche Junction") && Handwritten(TEXT("CONTROL ROOM"), true) == TEXT("Control Room")
@@ -611,13 +619,13 @@ bool S47HudGauges::SelfTest(TArray<FString>& Lines)
 	Check(Handwritten(TEXT("OPS"), true) == TEXT("OPS") && Handwritten(TEXT("TRACKING PC"), true) == TEXT("Tracking PC")
 		&& Handwritten(TEXT("REPAIR THE WEST BRANCH AT ANTENNA S-13"), false) == TEXT("Repair the west branch at antenna S-13")
 		&& Handwritten(TEXT("A LETTER FROM DR. WARD'S OFFICE"), false) == TEXT("A letter from Dr. Ward's office") && Handwritten(TEXT("DALE'S DESK"), true) == TEXT("Dale's Desk"),
-		TEXT("OPS and PC stay in capitals on the card, S-13 keeps its letter, Dr. Ward his title"));
+		TEXT("OPS and PC stay in capitals on the card, S-13 keeps its letter, Dr. Ward her title"));
 	{
 		const FString Long = TEXT("OPS (corner PC), DAILY WORK: SELECT ONE OF 2 UNFINISHED OBSERVATIONS; TRACK, TUNE AND REGISTER THE NEXT RESULT. COMPLETED RESULTS ARE IN EARLIER WORK. STATION GOAL: ARRAY 12 OF 27.");
 		const TCHAR* Tasks[] = {
-			TEXT("TRACKING (right-hand PC): POINT THE ARRAY AT 3C 286"),
+			TEXT("TRACKING (right PC): POINT THE ARRAY AT 3C 286"),
 			TEXT("RECEIVER (centre PC): KEEP TUNING; THEN THE ORIGINAL IS AT THE PRINTER"),
-			TEXT("FIRST SHIFT 2/5 / TRACKING (right-hand PC): POINT THE ARRAY AT 3C 286"),
+			TEXT("FIRST SHIFT 2/5 / TRACKING (right PC): POINT THE ARRAY AT 3C 286"),
 			TEXT("SERVICE TRUCK: TANK EMPTY. GET OUT AND USE THE TRUCK TO CALL ROADSIDE RETURN"),
 			TEXT("S-03 CABLE JUNCTION / LOCAL BOX: SWITCH TO LOCAL AND OPEN THE RELAY HATCH"),
 			TEXT("EAST-WING GARAGE: THE ROLL-UP DOOR IS DOWN. PRESS THE GREEN UP BUTTON BY THE DOOR (OR USE THE HAND CHAIN), THEN TAKE THE PARCEL TO THE RECEIVING TABLE"),
@@ -628,28 +636,29 @@ bool S47HudGauges::SelfTest(TArray<FString>& Lines)
 		bool bFits = CardLine(Long).Len() <= CardMost;
 		for (const TCHAR* Task : Tasks) bFits &= CardLine(Task).Len() <= CardMost && !CardLine(Task).IsEmpty();
 		Check(bFits && CardLine(FString()).IsEmpty(), TEXT("every task fits the card in seventy characters, however long it is"));
-		Check(CardLine(Tasks[0]) == TEXT("TRACKING PC // POINT THE ARRAY AT 3C 286") && CardLine(Tasks[1]) == TEXT("RECEIVER PC // KEEP TUNING. THEN THE ORIGINAL IS AT THE PRINTER")
+		Check(CardLine(Tasks[0]) == TEXT("TRACKING // POINT THE ARRAY AT 3C 286") && CardLine(Tasks[1]) == TEXT("RECEIVER // KEEP TUNING. THEN THE ORIGINAL IS AT THE PRINTER")
 			&& CardLine(Tasks[3]).StartsWith(TEXT("SERVICE TRUCK // TANK EMPTY. GET OUT AND USE THE TRUCK")) && CardLine(Tasks[3]).EndsWith(TEXT("..."))
 			&& CardLine(Tasks[6]) == TEXT("MAILBOX // A letter from Dr. Ward's office is in the box at the road.")
 			&& CardLine(TEXT("FRAME 01 // INSPECT THE PRINT")) == TEXT("FRAME 01 // INSPECT THE PRINT"),
 			TEXT("the card names the place and then the task in whole sentences; a doctor's title is no end of one"));
-		Check(CardLine(Tasks[2]) == TEXT("FIRST SHIFT 2/5 // TRACKING PC: POINT THE ARRAY AT 3C 286")
+		Check(CardLine(Tasks[2]) == TEXT("FIRST SHIFT 2/5 // TRACKING: POINT THE ARRAY AT 3C 286")
 			&& CardLine(TEXT("FIRST SHIFT 1/5 / OPS (corner PC): OPEN DAILY WORK AND ACCEPT YOUR FIRST JOB")) == TEXT("FIRST SHIFT 1/5 // OPS: OPEN DAILY WORK AND ACCEPT YOUR FIRST JOB")
-			&& CardLine(TEXT("FIRST SHIFT 3/5 / RECEIVER (centre PC): TUNE THE CARD AND PRESS START RECORDING")) == TEXT("RECEIVER PC 3/5 // TUNE THE CARD AND PRESS START RECORDING") && CardLine(Tasks[5]) == TEXT("EAST-WING GARAGE // THE ROLL-UP DOOR IS DOWN. PRESS THE GREEN UP...")
+			&& CardLine(TEXT("FIRST SHIFT 1/5 (by 19:00) / OPS (corner PC): OPEN DAILY WORK AND ACCEPT YOUR FIRST JOB")) == TEXT("OPS 1/5 (by 19:00) // OPEN DAILY WORK AND ACCEPT YOUR FIRST JOB") // LOOP-R3A-20261116
+			&& CardLine(TEXT("FIRST SHIFT 3/5 / RECEIVER (centre PC): TUNE THE CARD AND PRESS START RECORDING")) == TEXT("FIRST SHIFT 3/5 // RECEIVER: TUNE THE CARD AND PRESS START RECORDING") /* LOOP-R3A: "RECEIVER" without " PC" fits whole, so the step keeps the head */ && CardLine(Tasks[5]) == TEXT("EAST-WING GARAGE // THE ROLL-UP DOOR IS DOWN. PRESS THE GREEN UP...")
 			&& CardLine(Tasks[8]).EndsWith(TEXT("...")), TEXT("a sentence too long for the card is cut at a word and says so; the rest waits in the notebook and the pause menu"));
 		{
 			// Critic round 5: the first shift's card is never cut off. Its steps as FS47FreeformSession says them (TutorialObjective,
 			// JobNextAction), and the printer stays on it.
 			const TCHAR* Shift[] = {
 				TEXT("FIRST SHIFT 1/5 / OPS (corner PC): OPEN DAILY WORK AND ACCEPT YOUR FIRST JOB"),
-				TEXT("FIRST SHIFT 2/5 / TRACKING (right-hand PC): POINT THE ARRAY AT 3C 286"),
+				TEXT("FIRST SHIFT 2/5 / TRACKING (right PC): POINT THE ARRAY AT 3C 286"),
 				TEXT("FIRST SHIFT 3/5 / RECEIVER (centre PC): TUNE THE CARD AND PRESS START RECORDING"),
-				TEXT("FIRST SHIFT 3/5 / TRACKING (right-hand PC): WAIT FOR THE ARRAY TO SETTLE, THEN USE RECEIVER (centre PC)"),
+				TEXT("FIRST SHIFT 3/5 / RECEIVER (centre PC): ARRAY SLEWING, 128 DEGREES TO GO"), // R8D-20261117
 				TEXT("FIRST SHIFT 4/5 / RECEIVER (centre PC): KEEP TUNING; THEN THE ORIGINAL IS AT THE PRINTER"),
 				TEXT("FIRST SHIFT 4/5 / PRINTER: RETAIN THE ORIGINAL OBSERVATION CHART"),
 				TEXT("FIRST SHIFT 5/5 / OPS (corner PC): REGISTER THE ROUTINE RESULT"),
-				TEXT("FIRST SHIFT 6/6 / PRINTER: COLLECT THE LABELLED REGISTERED PACKET"),
-				TEXT("FIRST SHIFT 6/6 / RECORDS ROOM: PLACE THE ORIGINAL PACKET IN THE BINDER"),
+				TEXT("FIRST SHIFT 5/5 / PRINTER: COLLECT THE LABELLED REGISTERED PACKET"), // R8D: one count (an older save's packet steps)
+				TEXT("FIRST SHIFT 5/5 / RECORDS ROOM: PLACE THE ORIGINAL PACKET IN THE BINDER. UNUSUAL RESULTS GO IN THE BINDER; THIS ONE IS PRACTICE."),
 				TEXT("FIRST SHIFT 3/5 / RECEIVER (centre PC): ACQUIRE THE SOURCE ON THE SKY CHART, THEN TUNE"), // RX-ACQUIRE-SKY-20261113 (last, so the indexes above stay)
 			};
 			bool bWhole = true;

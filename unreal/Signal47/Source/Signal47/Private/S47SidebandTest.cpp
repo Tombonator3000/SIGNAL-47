@@ -7,6 +7,7 @@
 
 #include "S47ScoreStems.h"
 #include "HAL/FileManager.h"
+#include "Misc/Guid.h"
 #include "Misc/Paths.h"
 
 namespace S47SbTest
@@ -241,6 +242,10 @@ bool FS47Sideband::SelfTest(TArray<FString>& Lines)
 	}
 	Check(TierAt(21 * 3600., 1) == ETier::Hint && TierAt(24.5 * 3600., 1) == ETier::Glimpse && TierAt(26.5 * 3600., 1) == ETier::Full && TierAt(25.2 * 3600., 22) == ETier::Full && TierAt(38 * 3600., 2) == ETier::Hint,
 		TEXT("the tier is the game's own: hints to midnight, glimpses to two, full after; an hour earlier in the fourth week; hints again from noon"));
+	// LOOP-R13A (4): out in the county the county's tiers (night 9, the second week: full from 23:00; the first night stays SARO's).
+	Check(TierAt(8 * 86400. + 23.5 * 3600., 9, true) == ETier::Full && TierAt(8 * 86400. + 23.5 * 3600., 9) == ETier::Hint && TierAt(8 * 86400. + 20. * 3600., 9, true) == ETier::Glimpse
+		&& TierAt(23.5 * 3600., 1, true) == ETier::Hint && TierAt(8 * 86400. + 26.5 * 3600., 9, true) == ETier::Full,
+		TEXT("LOOP-R13A: away outdoors the score has the county's tiers (a meeting there at 23:30 in week two is full, a glimpse from dark), at SARO its own; the first night SARO's"));
 	Check(MomentTier(3, ETier::Full) == ETier::Glimpse && MomentTier(0, ETier::Full) == ETier::Full && MomentTier(1, ETier::Glimpse) == ETier::Glimpse && MomentTier(2, ETier::Hint) == ETier::Hint,
 		TEXT("a moment is what the clock allows, and a light far off never more than a glimpse"));
 	Check(OpenFor(TEXT("saro"), 30) == 0 && Near(OpenFor(TEXT("saro"), 140), .5) && OpenFor(TEXT("saro"), 400) == 1 && OpenFor(TEXT("road"), 0) == 1 && OpenFor(TEXT("diner"), 500) < .5,
@@ -435,7 +440,7 @@ bool FS47Sideband::SelfTest(TArray<FString>& Lines)
 			Check(bFlare && S.Bus->StingerSounding() && What.StartsWith(TEXT("full_")) && S.FarRise > 0, TEXT("an auditioned full flare plays a full stinger with the hit, and FAR is set to follow"));
 			Go(3.);
 			Check(S.AfterEncounter == 1 && S.AfterHold > 0, TEXT("2.6 s after a full moment the minute of FAR begins"));
-			const FString Path = FPaths::ConvertRelativePathToFull(FPaths::ProjectSavedDir() / TEXT("S47SidebandSelfTest.wav"));
+			const FString Path = FPaths::ConvertRelativePathToFull(FPaths::ProjectSavedDir() / FString::Printf(TEXT("S47SidebandSelfTest-%s.wav"), *FGuid::NewGuid().ToString(EGuidFormats::Digits)));
 			const bool bArmed = S.Record(1., Path), bTwice = S.Record(1., Path);
 			Go(1.3);
 			const int64 Size = IFileManager::Get().FileSize(*Path);

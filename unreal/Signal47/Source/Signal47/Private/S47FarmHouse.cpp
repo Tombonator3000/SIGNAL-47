@@ -1,4 +1,5 @@
 #include "S47FarmHouse.h"
+#include "S47FarmHouseV2.h"
 #include "S47RoadTerrain.h"
 #include "S47Audio.h"
 #include "S47DoorLoop.h"
@@ -77,7 +78,8 @@ namespace S47FarmHouse
  {
   // T16-15: one house. With the model, it stands for the cubes below, on the same plan and doors (S47FarmBuildings puts it here).
   static const bool bHave=FPackageName::DoesPackageExist(TEXT("/Game/Lived/Farm/SM_Lived_FarmHouse"));
-  return bHave;
+  // ALDERETE-V2-20261115: V2's meshes stand for the cubes too, on the same pivot (S47FarmHouseV2).
+  return bHave||S47FarmHouseV2::Has();
  }
 
  static TArray<FPiece> Blocks()
@@ -161,6 +163,9 @@ namespace S47FarmHouse
 
  TArray<FBox2D> Solids()
  {
+  // ALDERETE-V2-20261115: the two storeys' walls hold one on foot by height (FS47FarmHouseDoors, the walk's colliders); the truck's list
+  // gets the house and T2 whole, which US47World::OnLand lets one on foot through (S47FarmHouseV2::WalkOver).
+  if(S47FarmHouseV2::Has())return TArray<FBox2D>(S47FarmHouseV2::TruckBoxes());
   TArray<FBox2D> Out;
   auto Box=[&](double X0,double Y0,double X1,double Y1)
   {
@@ -187,6 +192,7 @@ namespace S47FarmHouse
 
  TArray<FDoorPlan> DoorPlans()
  {
+  if(S47FarmHouseV2::Has())return S47FarmHouseV2::DoorPlans(); // ALDERETE-V2-20261115: D01 to D09, D01 and D02 by v1's names
   TArray<FDoorPlan> Out;
   for(const FWall& W:Walls())
   {
@@ -200,7 +206,17 @@ namespace S47FarmHouse
   return Out;
  }
 
+ static bool SelfTestV1(TArray<FString>& Lines);
  bool SelfTest(TArray<FString>& Lines)
+ {
+  // ALDERETE-V2-20261115: v1's plan as it stands without V2's meshes, then V2's own.
+  S47FarmHouseV2::ForceReserve(true);
+  const bool bOld=SelfTestV1(Lines);
+  S47FarmHouseV2::ForceReserve(false);
+  return S47FarmHouseV2::SelfTest(Lines)&&bOld;
+ }
+
+ static bool SelfTestV1(TArray<FString>& Lines)
  {
   // Straight through the hall from the front door to the back door, nothing in the way.
   bool bHall=true;const auto Solid=Solids();
@@ -229,9 +245,12 @@ namespace S47FarmHouse
 namespace
 {
  const FVector SaroFrame(-24,0,300); // The house stands in the farm's part of the SARO area.
- constexpr double SwingDegrees=100,SwingSeconds=.55,LeafHeight=2.02,LeafThick=.05;
+ constexpr double SwingDegrees=100,SwingSeconds=.55,LeafHeightV2=2.08,LeafThick=.05;
  const TCHAR* const Walk=TEXT("saro");
  FString RectId(const FString& Name){return TEXT("door:oldhouse:")+Name;}
+ // ALDERETE-V2-20261115: V2's walls, each storey's holding only the feet on it (FS47Rect MinY/MaxY, as SCHOOL-V2's floors).
+ const TCHAR* const WallHead=TEXT("wall:alderete:");
+ bool Outside(const FString& Name){return Name.StartsWith(TEXT("north"))||Name.StartsWith(TEXT("south"))||S47FarmHouseV2::IsOuter(Name);}
 }
 
 int32 FS47FarmHouseDoors::IndexOf(const FString& Name) const{return Doors.IndexOfByPredicate([&](const FDoor& D){return D.Name==Name;});}
@@ -244,20 +263,32 @@ bool FS47FarmHouseDoors::Build()
  auto* Cube=LoadObject<UStaticMesh>(nullptr,TEXT("/Engine/BasicShapes/Cube.Cube"));
  auto* Wood=LoadObject<UMaterialInterface>(nullptr,TEXT("/Game/TownBuildings/Materials/M_Town_DarkWood.M_Town_DarkWood"));if(!Cube)return false;
  // A leaf with its panels and its handle: a metre cube, scaled to each door like the plain one.
- auto* Leaf=S47FarmHouse::HasModel()&&FPackageName::DoesPackageExist(TEXT("/Game/Lived/Farm/SM_Lived_HouseDoor"))?LoadObject<UStaticMesh>(nullptr,TEXT("/Game/Lived/Farm/SM_Lived_HouseDoor.SM_Lived_HouseDoor")):nullptr;
+ const bool bV2=S47FarmHouseV2::Has();
+ auto* Leaf=bV2?LoadObject<UStaticMesh>(nullptr,S47FarmHouseV2::LeafMesh()):S47FarmHouse::HasModel()&&FPackageName::DoesPackageExist(TEXT("/Game/Lived/Farm/SM_Lived_HouseDoor"))?LoadObject<UStaticMesh>(nullptr,TEXT("/Game/Lived/Farm/SM_Lived_HouseDoor.SM_Lived_HouseDoor")):nullptr;
  for(const auto& Plan:S47FarmHouse::DoorPlans())
  {
   FDoor D;D.Name=Plan.Name;D.Id=TEXT("ff:olddoor:")+Plan.Name;
   D.Hinge=Plan.From+SaroFrame;const FVector Span=Plan.To-Plan.From;D.Width=Span.Size();D.Along=Span.GetSafeNormal();
+  if(bV2)D.LeafH=LeafHeightV2; // V2's openings are 2.10 clear (Tools/alderetev2/plan.py)
   auto* C=NewObject<UStaticMeshComponent>(M->Web,*(TEXT("S47OldDoor")+Plan.Name));C->SetMobility(EComponentMobility::Movable);C->SetupAttachment(M->Web->GetRootComponent());C->SetStaticMesh(Leaf?Leaf:Cube);if(Wood&&!Leaf)C->SetMaterial(0,Wood);
   C->SetCollisionEnabled(ECollisionEnabled::QueryOnly);C->SetCollisionResponseToAllChannels(ECR_Ignore);C->SetCollisionResponseToChannel(ECC_Visibility,ECR_Block);C->SetCollisionResponseToChannel(ECC_GameTraceChannel1,ECR_Block);C->RegisterComponent();
   D.Leaf=C;D.Object=M->Web->ObjAt(M->Web->AdoptNode(C,Saro,D.Id));
-  C->SetWorldScale3D(FVector(D.Width,LeafThick,LeafHeight));
+  C->SetWorldScale3D(FVector(D.Width,LeafThick,D.LeafH));
   const FVector End=D.Hinge+Span;
   const double Half=.09;
   D.Closed=FBox2D(FVector2D(FMath::Min(D.Hinge.X,End.X)-Half,FMath::Min(D.Hinge.Z,End.Z)-Half),FVector2D(FMath::Max(D.Hinge.X,End.X)+Half,FMath::Max(D.Hinge.Z,End.Z)+Half));
-  FS47Rect R;R.MinX=R.MaxX=R.MinZ=R.MaxZ=1e9;R.Id=RectId(D.Name);M->Web->CollidersMutable(Walk).Add(R);
+  FS47Rect R;R.MinX=R.MaxX=R.MinZ=R.MaxZ=1e9;R.Id=RectId(D.Name);
+  // V2: a shut door holds only the feet on its own storey (D07 is over the kitchen, D08 and D09 over the rooms below).
+  if(bV2){R.MinY=D.Hinge.Y-1.4;R.MaxY=D.Hinge.Y+1.4;}
+  M->Web->CollidersMutable(Walk).Add(R);
   Doors.Add(D);
+ }
+ if(bV2)for(const auto& B:S47FarmHouseV2::WalkBoxes())
+ {
+  // The walls, rails and posts of V2, both storeys: the walker's list in the SARO area, at the heights of the feet each holds.
+  FS47Rect R;R.MinX=B.Road.Min.X+SaroFrame.X;R.MaxX=B.Road.Max.X+SaroFrame.X;R.MinZ=B.Road.Min.Y+SaroFrame.Z;R.MaxZ=B.Road.Max.Y+SaroFrame.Z;
+  R.MinY=B.MinH<-8?-1e9:S47FarmHouse::PadY()+B.MinH;R.MaxY=B.MaxH>8?1e9:S47FarmHouse::PadY()+B.MaxH;
+  R.Id=WallHead+B.Name;R.bEnabled=false;M->Web->CollidersMutable(Walk).Add(R);
  }
  bBuilt=true;return true;
 }
@@ -278,7 +309,7 @@ void FS47FarmHouseDoors::Pose(FDoor& D)
  auto* C=D.Leaf.Get();if(!C)return;
  const double A=FMath::DegreesToRadians(SwingDegrees)*(D.Over>=0?D.Over:D.K);
  const FVector Dir(D.Along.X*FMath::Cos(A)-D.Along.Z*FMath::Sin(A),0,D.Along.X*FMath::Sin(A)+D.Along.Z*FMath::Cos(A));
- C->SetWorldLocationAndRotation(S47Three::ToUE(D.Hinge+Dir*(D.Width*.5)+FVector(0,LeafHeight*.5,0)),S47Three::DirToUE(Dir).Rotation());
+ C->SetWorldLocationAndRotation(S47Three::ToUE(D.Hinge+Dir*(D.Width*.5)+FVector(0,D.LeafH*.5,0)),S47Three::DirToUE(Dir).Rotation());
 }
 
 void FS47FarmHouseDoors::Begin(const S47J::FObj& Saved)
@@ -288,12 +319,16 @@ void FS47FarmHouseDoors::Begin(const S47J::FObj& Saved)
  Scene=M->Web;Life=MakeShared<uint8>(0);bActive=true;
  if(!Build())return;
  const TArray<FString> Open=Saved.IsValid()?S47J::Strs(Saved,TEXT("open")):TArray<FString>();
+ // ALDERETE-V2-20261115: the doors the save knew. A save from before V2 knew v1's seven; a door it never had starts as a new one.
+ const bool bKnownList=Saved.IsValid()&&Saved->HasField(TEXT("doors"));
+ const TArray<FString> Known=bKnownList?S47J::Strs(Saved,TEXT("doors")):TArray<FString>{TEXT("north0"),TEXT("south0"),TEXT("hallW0"),TEXT("hallW1"),TEXT("hallE0"),TEXT("hallE1"),TEXT("bath0")};
  const TWeakPtr<uint8> Guard=Life;
+ for(FS47Rect& R:Scene->CollidersMutable(Walk))if(R.Id.StartsWith(WallHead))R.bEnabled=true;
  for(int32 I=0;I<Doors.Num();++I)
  {
   FDoor& D=Doors[I];
   // Left as they were: an empty house's inner doors stand open, its outer doors are shut.
-  D.bOpen=Saved.IsValid()&&Saved->HasField(TEXT("open"))?Open.Contains(D.Name):!D.Name.StartsWith(TEXT("north"))&&!D.Name.StartsWith(TEXT("south"));
+  D.bOpen=Saved.IsValid()&&Saved->HasField(TEXT("open"))&&Known.Contains(D.Name)?Open.Contains(D.Name):!Outside(D.Name);
   D.K=D.bOpen?1:0;D.Over=-1;
   if(auto* C=D.Leaf.Get()){C->SetVisibility(true);C->SetHiddenInGame(false);}
   Pose(D);SetCollider(D);
@@ -325,12 +360,13 @@ void FS47FarmHouseDoors::Stop()
 {
  bActive=false;Life.Reset();
  for(FDoor& D:Doors){D.Over=-1;SetCollider(D);if(auto* C=D.Leaf.Get()){C->SetVisibility(false);C->SetHiddenInGame(true);}}
+ if(!IsEngineExitRequested()&&!IsGarbageCollecting()&&Scene.IsValid())for(FS47Rect& R:Scene->CollidersMutable(Walk))if(R.Id.StartsWith(WallHead))R.bEnabled=false;
 }
 
 S47J::FObj FS47FarmHouseDoors::Save() const
 {
- const auto O=S47J::New();TArray<FString> Open;for(const FDoor& D:Doors)if(D.bOpen)Open.Add(D.Name);
- S47J::Set(O,TEXT("open"),Open);return O;
+ const auto O=S47J::New();TArray<FString> Open,All;for(const FDoor& D:Doors){All.Add(D.Name);if(D.bOpen)Open.Add(D.Name);}
+ S47J::Set(O,TEXT("open"),Open);S47J::Set(O,TEXT("doors"),All);return O;
 }
 
 bool FS47FarmHouseDoors::PlayerIn(const FDoor& D) const

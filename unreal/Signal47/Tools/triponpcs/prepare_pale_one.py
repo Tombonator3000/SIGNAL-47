@@ -15,6 +15,7 @@ import json
 import sys
 from pathlib import Path
 
+import bmesh
 import bpy
 import numpy as np
 from mathutils import Matrix, Vector
@@ -315,6 +316,14 @@ def main():
                 modifier.use_collapse_triangulate = True
                 bpy.ops.object.modifier_move_up(modifier=modifier.name)
                 bpy.ops.object.modifier_apply(modifier=modifier.name)
+                # Decimate leaves vertices without faces (Nordic LOD2: the probe extremes at hand and head were such points).
+                # Unreal drops them in the build, so the probes would point at nothing; remove them so Blender and Unreal agree.
+                mesh = bmesh.new()
+                mesh.from_mesh(copy.data)
+                bmesh.ops.delete(mesh, geom=[v for v in mesh.verts if not v.link_faces], context='VERTS')
+                bmesh.ops.delete(mesh, geom=[e for e in mesh.edges if not e.link_faces], context='EDGES')
+                mesh.to_mesh(copy.data)
+                mesh.free()
             copies.append(copy)
         path = output / (NAME + ('' if level == 0 else '_LOD' + str(level)) + '.fbx')
         PR.export(path, arm, copies)

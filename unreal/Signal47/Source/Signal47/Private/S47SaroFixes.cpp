@@ -1,5 +1,6 @@
 #include "S47SaroFixes.h"
 
+#include "S47Fab1116.h"
 #include "S47FreeformTerrain.h"
 #include "S47Main.h"
 #include "S47SaroLegacyCleanup.h"
@@ -61,6 +62,14 @@ namespace
  constexpr int32 StopPlaneNode = 633, StopPlaneGeo = 430, StopPoleGeo = 436;
  bool StopFoot(double X0, double X1, double Z0, double Z1)
  { return FMath::Abs(X0 + 19.15) < .02 && FMath::Abs(X1 + 18.85) < .02 && FMath::Abs(Z0 - 20.95) < .02 && FMath::Abs(Z1 - 21.25) < .02; }
+ // ---- D76-QUIET (Tom's test of d76, 16 November: the game uses the walkie and the CB all night): Grounds.ts signs()'s "RADIO QUIET
+ // ZONE / NO TRANSMITTERS / BEYOND THIS SIGN / CB OR TWO-WAY RADIOS" card on two posts across the road at x -12.5, z 28.3. The card is
+ // its own batch (node 647, geo 444: 6 vertices, x -12.55, y .525..1.375, z 27.65..28.95); the posts are in the pole batch with the
+ // stop sign's (geo 436: x -12.535..-12.465, y -.6..1.4, z 27.71..28.89, measured on the export's geo_003.glb). They carry nothing
+ // else, so they go with it, and the foot's walk and drive box x -12.7..-12.3, z 27.6..29.0. ----
+ constexpr int32 QuietCardNode = 647, QuietCardGeo = 444;
+ bool QuietFoot(double X0, double X1, double Z0, double Z1)
+ { return FMath::Abs(X0 + 12.7) < .02 && FMath::Abs(X1 + 12.3) < .02 && FMath::Abs(Z0 - 27.6) < .02 && FMath::Abs(Z1 - 29.0) < .02; }
  // ---- PT-HALL: Annex.ts's frame over the old Operations door (x -.08..0.98, y 2.065..2.135, z 6.54..6.60) stayed when the door
  // went back 0.5 m into the bay (S47Office): a black bar in the air before the bay. Its batch (node 531, geo 350) holds only that and
  // the restrooms' header, which the authored corridor (corridor_dressing.py, Restroom_steel_header) already has. ----
@@ -79,14 +88,14 @@ namespace
  {
   TWeakObjectPtr<AS47Web> Web;
   double Retry = 0;
-  bool bStop = false, bRamp = false, bWalks = false, bHeader = false, bPlates = false, bLight = false, bRestroom = false, bShelf = false;
+  bool bStop = false, bQuiet = false, bRamp = false, bWalks = false, bHeader = false, bPlates = false, bLight = false, bRestroom = false, bShelf = false;
   TMap<FString, FString> Why;
   TArray<TWeakObjectPtr<UPrimitiveComponent>> Outdoor, Indoor;
   TArray<int32> Hidden;
   TWeakObjectPtr<UMaterialInstanceDynamic> Edge, Glow;
   TWeakObjectPtr<URectLightComponent> OfficeLight;
   TWeakObjectPtr<UStaticMeshComponent> Lens, Body;
-  int32 EdgeVertices = 0, Joints = 0, StopCut = 0, Plates = 0, ShelfCut = 0, ShelfFeet = 0;
+  int32 EdgeVertices = 0, DoorRows = 0, DoorDust = -1, Joints = 0, StopCut = 0, Plates = 0, ShelfCut = 0, ShelfFeet = 0;
   bool bTripoFixture = false;
  };
  TMap<TWeakObjectPtr<US47Main>, FState> States;
@@ -278,6 +287,45 @@ namespace
   return true;
  }
 
+ // ---- D76-QUIET: the radio quiet zone sign, as the stop sign above ----
+ bool BuildQuiet(FState& S, US47Main* M, AS47Web* W)
+ {
+  const FS47WebNode* Card = W->Node(QuietCardNode);
+  if (!Card || Card->Geo != QuietCardGeo || !Card->Comp.IsValid()) { Say(S, TEXT("quiet zone sign"), TEXT("the export's card (node 647, geo 444) differs; the sign stays")); return true; }
+  FEdit Posts; Posts.Id = TEXT("d76-quiet-posts"); Posts.RootPath = TEXT("world.grounds.group"); Posts.GeometryIds = { StopPoleGeo };
+  Posts.ThreeBounds = FBox(FVector(-12.56, -.66, 27.66), FVector(-12.44, 1.46, 28.94)); Posts.MinTriangles = 24; Posts.MaxTriangles = 96;
+  FString Why;
+  const bool bCut = S47SaroLegacyCleanup::Apply(W, { Posts }, &Why);
+  if (!bCut)
+  {
+   if (NoCpuData(W, { StopPoleGeo }, Why)) { Say(S, TEXT("quiet zone sign"), TEXT("posts kept: no CPU data for g436 in this build: ") + Why); }
+   else { Say(S, TEXT("quiet zone sign"), TEXT("waiting: ") + Why); return false; }
+  }
+  W->SetVisible(QuietCardNode, false);
+  if (auto* C = Cast<UPrimitiveComponent>(Card->Comp.Get())) { C->SetVisibility(false); C->SetHiddenInGame(true); C->SetCollisionEnabled(ECollisionEnabled::NoCollision); }
+  S.Hidden.Add(QuietCardNode);
+  const int32 Walk = W->CollidersMutable(TEXT("saro")).RemoveAll([](const FS47Rect& R) { return QuietFoot(R.MinX, R.MaxX, R.MinZ, R.MaxZ); });
+  int32 Drive = 0;
+  const TSharedPtr<FJsonObject>& Data = W->DriveData(); const TSharedPtr<FJsonObject>* Legs = nullptr, *Leg = nullptr; const TArray<TSharedPtr<FJsonValue>>* Obs = nullptr;
+  if (Data.IsValid() && Data->TryGetObjectField(TEXT("legs"), Legs) && (*Legs)->TryGetObjectField(TEXT("saro"), Leg) && (*Leg)->TryGetArrayField(TEXT("obstacles"), Obs))
+  {
+   TArray<TSharedPtr<FJsonValue>> Kept;
+   for (const TSharedPtr<FJsonValue>& V : *Obs)
+   {
+    const TArray<TSharedPtr<FJsonValue>>& A = V->AsArray();
+    if (A.Num() == 4 && QuietFoot(A[0]->AsNumber(), A[1]->AsNumber(), A[2]->AsNumber(), A[3]->AsNumber())) { ++Drive; continue; }
+    Kept.Add(V);
+   }
+   (*Leg)->SetArrayField(TEXT("obstacles"), Kept);
+  }
+  // the live leg's own copy: parked far off in its slot, as the stop sign's (FARM-GATE-20261109)
+  if (M && M->World)
+   if (IS47DriveArea* Live = M->World->LegArea(TEXT("saro")))
+    for (FS47Obstacle& O : Live->Obstacles) if (!O.bCircle && QuietFoot(O.MinX, O.MaxX, O.MinZ, O.MaxZ)) { O = FS47Obstacle::Box(1e9, 1e9, 1e9, 1e9); ++Drive; }
+  Say(S, TEXT("quiet zone sign"), FString::Printf(TEXT("gone: card hidden, posts %s, walk feet %d and drive boxes %d removed"), bCut ? TEXT("cut from g436") : TEXT("kept"), Walk, Drive));
+  return true;
+ }
+
  // ---- PT-HALL: the floating header ----
  bool BuildHeader(FState& S, AS47Web* W)
  {
@@ -428,7 +476,9 @@ namespace
   S.Joints = JointCount;
   // The edge: the road edge's own ground-copy decal (Tools/roadedge), so the soil over the concrete's edge and the land past it are
   // the ground's own soil, with dust in tongues onto the slab, a lip of it over the edge and its fade a couple of metres out.
-  UMaterialInterface* EdgeMat = Material(TEXT("/Game/RoadEdge/M_S47_RoadEdge"), TEXT("M_S47_RoadEdge"));
+  // (FAB-1116: the edge made from the Megascans ground copy, when the ground is that copy)
+  UMaterialInterface* EdgeMat = S47Fab1116::GroundMaterial() ? S47Fab1116::RoadEdgeMaterial() : nullptr;
+  if (!EdgeMat) EdgeMat = Material(TEXT("/Game/RoadEdge/M_S47_RoadEdge"), TEXT("M_S47_RoadEdge"));
   UMaterialInstanceDynamic* GroundMid = S47FreeformTerrain::GroundMid(W);
   if (!EdgeMat || !GroundMid) { Say(S, TEXT("walks"), TEXT("worn concrete, sides and joints; no edge (no road-edge material or no Freeform ground)")); return true; }
   UMaterialInstanceDynamic* Edge = UMaterialInstanceDynamic::Create(EdgeMat, W);
@@ -438,6 +488,16 @@ namespace
   UWorld* World = W->GetWorld();
   FMeshData E;
   const double Cols[] = { -1, -.5, -.15, 0, .07, .2, .45, .8, 1.3, 1.9, EdgeOut };
+  // D81-DOORS-20261116 (Tom, d81: «noe foran dørene på SARO, akkurat som støv dekker døråpningen»): every walk ends at a door, and the
+  // edge at that end ran its soil 2.5 m out through the doorway, a brown veil over the sill and the foot of the leaf. No row of the
+  // edge whose dust would reach into a door's opening (the door's own box, DoorClear round it) is kept.
+  const TArray<FBox> Doorways = W->DoorwayBoxes(TEXT("saro"));
+  auto InDoorway = [&Doorways](const FVector& P, double Grow)
+  {
+   for (const FBox& B : Doorways) if (P.X >= B.Min.X - Grow && P.X <= B.Max.X + Grow && P.Z >= B.Min.Z - Grow && P.Z <= B.Max.Z + Grow) return true;
+   return false;
+  };
+  constexpr double DoorClear = .6;
   for (int32 RI = 0; RI + 1 < UE_ARRAY_COUNT(Walks); ++RI) // not the wing's apron strip, which lies between wall and forecourt
   {
    const FRect& R = Walks[RI];
@@ -456,7 +516,8 @@ namespace
      const double Along = Line.Len * Row / (Rows - 1);
      const FVector At = Line.From + Line.Dir * Along;
      const FVector Probe = At + Line.Out * .3;
-     const bool bKeep = Exposed(Probe.X, Probe.Z);
+     bool bKeep = Exposed(Probe.X, Probe.Z);
+     if (bKeep) for (const double Col : Cols) if (InDoorway(At + Line.Out * (Col < 0 ? Col * In : Col), DoorClear)) { bKeep = false; ++S.DoorRows; break; }
      bAny |= bKeep;
      const double World1D = FVector::DotProduct(At, Line.Dir);
      for (const double Col : Cols)
@@ -485,14 +546,21 @@ namespace
    }
   }
   S.EdgeVertices = E.V.Num();
+  // (the self-check: no vertex of the edge with any dust on it stands in a doorway)
+  S.DoorDust = 0;
+  for (const FVert& X : E.V) if (X.C.A > 0 && InDoorway(X.P, 0)) ++S.DoorDust;
+  Say(S, TEXT("walk edge doorways"), FString::Printf(TEXT("%s: %d doorways, %d edge rows kept out of them, %d dusty vertices in one"), S.DoorDust == 0 && Doorways.Num() > 0 ? TEXT("PASS") : TEXT("FAIL"), Doorways.Num(), S.DoorRows, S.DoorDust));
   if (UStaticMesh* M = Build(W, E, Edge, false, 2)) Place(S, W, Parent, TEXT("walkEdge"), M, Edge, false, true);
   Say(S, TEXT("walks"), FString::Printf(TEXT("worn concrete with %d tooled joints, 4 cm slab sides, and the ground's own dust over their edges (%d vertices)"), JointCount, S.EdgeVertices));
   return true;
  }
 
  // ---- PT-HALL: the restroom door is locked, with Dale's note on it ----
+ // SARO-TOILET-20261116: no longer. The restroom is finished (S47SaroToilet: its own leaf on a hinge where this note was taped), so the
+ // note is not put up; -S47SaroToiletOff keeps the old locked door and its note.
  bool BuildRestroom(FState& S, AS47Web* W)
  {
+  if (!FParse::Param(FCommandLine::Get(), TEXT("S47SaroToiletOff"))) { Say(S, TEXT("restroom"), TEXT("finished (S47SaroToilet); Dale's note is down")); return true; }
   const int32 Parent = W->Handle(TEXT("annex.group"));
   UStaticMesh* Cube = LoadObject<UStaticMesh>(nullptr, TEXT("/Engine/BasicShapes/Cube.Cube"));
   UMaterialInstanceDynamic* Paper = Flat(W, 0xd9d2b8, .95), *Tape = Flat(W, 0xc8bf9a, .6);
@@ -632,7 +700,7 @@ void Update(US47Main* M, double Dt)
  FState& S = States.FindOrAdd(TWeakObjectPtr<US47Main>(M));
  if (S.Web.Get() != W) { S = FState(); S.Web = W; }
  S.Retry -= Dt;
- if (S.Retry <= 0 && !(S.bStop && S.bRamp && S.bWalks && S.bHeader && S.bPlates && S.bLight && S.bRestroom && S.bShelf))
+ if (S.Retry <= 0 && !(S.bStop && S.bQuiet && S.bRamp && S.bWalks && S.bHeader && S.bPlates && S.bLight && S.bRestroom && S.bShelf))
  {
   S.Retry = 2;
   if (!S.bHeader) S.bHeader = BuildHeader(S, W);
@@ -643,6 +711,7 @@ void Update(US47Main* M, double Dt)
   if (!S.bRamp) S.bRamp = BuildRamp(S, W);
   if (!S.bWalks) S.bWalks = BuildWalks(S, W);
   if (!S.bStop) S.bStop = BuildStop(S, M, W);
+  if (!S.bQuiet) S.bQuiet = BuildQuiet(S, M, W);
  }
  Show(S, M, W);
 }

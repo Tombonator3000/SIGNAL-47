@@ -171,7 +171,7 @@ namespace
   {TEXT("Feeder interference"),TEXT("Local intermittent transmitter"),TEXT("Follows the sky source")},
   {TEXT("Feeder"),TEXT("Transmitter"),TEXT("Sky")},
   {{TEXT("Generator power"),EC::Generator,TEXT("Fuel and start the standby generator outside, behind the control room, then record the whole pulsar observation on generator power. One can of fuel runs it for six hours.")},
-   {TEXT("Off-source pointing"),EC::OffSource,TEXT("On TRACKING (right-hand PC), point the array as usual; for this test it aims 0.6 degrees beside the pulsar by itself. Record the full observation there.")},
+   {TEXT("Off-source pointing"),EC::OffSource,TEXT("On TRACKING (right PC), point the array as usual; for this test it aims 0.6 degrees beside the pulsar by itself. Record the full observation there.")},
    // Withdrawn (Tom, 13 November; Offered): kept only so that an older save's result reads as it did. Never offered or named.
    {TEXT("Repeat in the same window"),EC::Repeat,TEXT("")}},
   // Generator, OffSource (the withdrawn third column is read only for an older save's result). The two left tell all three apart.
@@ -226,7 +226,7 @@ namespace
   {TEXT("Someone at the feeder"),TEXT("A failing line insulator"),TEXT("Not accounted for")},
   {TEXT("Someone"),TEXT("Insulator"),TEXT("Unaccounted")},
   {{TEXT("Generator power"),EC::Generator,TEXT("Fuel and start the standby generator outside, behind the control room, then record the whole pulsar observation on generator power, off the feeder. One can of fuel runs it for six hours.")},
-   {TEXT("Off-source pointing"),EC::OffSource,TEXT("On TRACKING (right-hand PC), point the array as usual; for this test it aims 0.6 degrees beside the pulsar by itself. Record the full observation there.")},
+   {TEXT("Off-source pointing"),EC::OffSource,TEXT("On TRACKING (right PC), point the array as usual; for this test it aims 0.6 degrees beside the pulsar by itself. Record the full observation there.")},
    {TEXT("Repeat in the same window"),EC::Repeat,TEXT("")}}, // withdrawn (Tom, 13 November), as on the first case
   // Generator, OffSource (the third column: an older save's result only)
   {{true,true,false},   // a set keyed at the feeder is on the air, not on the mains or in the beam
@@ -274,7 +274,7 @@ namespace
   {TEXT("Somebody keying a set on time"),TEXT("A timer on the county line"),TEXT("Not accounted for")},
   {TEXT("Somebody"),TEXT("Timer"),TEXT("Unaccounted")},
   {{TEXT("Generator power"),EC::Generator,TEXT("Fuel and start the standby generator outside, behind the control room, then record the whole pulsar observation on generator power, off the feeder. One can of fuel runs it for six hours.")},
-   {TEXT("Off-source pointing"),EC::OffSource,TEXT("On TRACKING (right-hand PC), point the array as usual; for this test it aims 0.6 degrees beside the pulsar by itself. Record the full observation there.")},
+   {TEXT("Off-source pointing"),EC::OffSource,TEXT("On TRACKING (right PC), point the array as usual; for this test it aims 0.6 degrees beside the pulsar by itself. Record the full observation there.")},
    {TEXT("Repeat in the same window"),EC::Repeat,TEXT("")}}, // withdrawn (Tom, 13 November), as on the first case
   // Generator, OffSource (the third column: an older save's result only)
   {{true,true,false},   // a hand on a key is on the air, not on the mains or in the beam
@@ -309,8 +309,8 @@ namespace
   {TEXT("Animals and weather"),TEXT("People and vehicles"),TEXT("Not accounted for")},
   {TEXT("Animals"),TEXT("People"),TEXT("Unaccounted")},
   {{TEXT("Trip camera overnight"),EC::FieldWork,TEXT("Build the trip camera at the workshop on the east wing bench. Leave it out on the land where the last record was kept, and read it in the morning. What its frames show is the result."),TEXT("the ground lit, or a shape on the frames"),TEXT("nothing on the frames but what lives out here")},
-   {TEXT("Magnetometer and the survey"),EC::FieldWork,TEXT("Buy the magnetometer on OPS / SUPPLIES, take it to a place out on the land and read it there. OPS sets the reading against the county survey sheet for that ground."),TEXT("a reading off the survey sheet"),TEXT("the reading the survey sheet gives")},
-   {TEXT("Field logger that night"),EC::FieldWork,TEXT("Take the loan field logger from the east wing, run it at the array through a full window at night, then bring its tape back. OPS sets the tape against that night out on the land."),TEXT("a carrier on the tape that night"),TEXT("the tape quiet that night"),TEXT("access.fieldlogger")}},
+   {TEXT("Magnetometer and the survey"),EC::FieldWork,TEXT("Order the magnetometer from the Western Surplus catalog at the mailbox, take it to a place out on the land and read it there. OPS sets the reading against the county survey sheet for that ground."),TEXT("a reading off the survey sheet"),TEXT("the reading the survey sheet gives")},
+   {TEXT("Field logger that night"),EC::FieldWork,TEXT("Take the field logger at CALIBRATION / REPAIR in the east wing. Set it at a field post marked on your map at night; it records a full window by itself. Fetch it and lay it on the bench. OPS sets the tape against that night out on the land."),TEXT("a carrier on the tape that night"),TEXT("the tape quiet that night"),TEXT("access.fieldlogger")}},
   // Camera, Needle, Logger (present = Yes)
   {{false,false,false},  // animals and weather: nothing strange on the frames, no iron left on the ground, nothing on the air
    {false,true,true},    // people: no lit ground, but iron dropped or dragged (wire, tools, a vehicle), and a set or an engine on the air
@@ -363,6 +363,7 @@ bool FS47FreeformCases::IsCaseRecord(const FString& Key)
 }
 int32 FS47FreeformCases::LineForObservation(const FString& Event)
 {
+ if(Event==TEXT("alderete_signal"))return LandLine; // MISSION-ALDERETE-20261115: the light at the Alderete place is out on the land
  return Event==TEXT("roof_steps")||Event==TEXT("observer")||Event==TEXT("landing_trace")||Event==TEXT("feeder_presence")||Event==TEXT("array_presence")?2:-1;
 }
 bool FS47FreeformCases::AddLead(int32 Line,const FString& ObservationId,int32 Day,double DayClock)
@@ -573,6 +574,14 @@ FS47FreeformCases::EMatch FS47FreeformCases::MarkReference(int32 Line,int32 Feed
  C.RefRuled|=1<<SkyCause;return EMatch::Matched; // the hidden cause (0 or 1) is never the one struck
 }
 int32 FS47FreeformCases::RefTriesLeft(int32 Line) const{const FCase* C=Get(Line);return C&&C->bOpen&&!C->bConcluded&&Line==0?FMath::Max(0,RefTriesMax-C->RefTries):0;}
+bool FS47FreeformCases::FollowCause(int32 Line,int32 Cause)
+{
+ if(!Cases.IsValidIndex(Line)||Cause<0||Cause>=CauseCount||Cases[Line].bConcluded)return false;
+ FCase& C=Cases[Line];
+ if(C.Truth==Cause)return true;
+ for(const FResult& R:C.Results)if(R.bDone)return false;
+ C.Truth=Cause;C.RefRuled&=~(1<<Cause);return true;
+}
 void FS47FreeformCases::RuleOutWind(int32 Line)
 {
  // LOOP-3-20261109: OUT ON THE LAND strikes its first explanation (animals and weather) the same way, when the array had something in
@@ -676,7 +685,7 @@ FString FS47FreeformCases::ConclusionText(int32 Line) const
  else
   Text+=FString::Printf(TEXT("%s is supported among the explanations tested, and only by the controls listed above."),D.Causes[C->Conclusion]);
  Text+=TEXT("\n\nKeep the original observations and test records. Tests without a retained valid result establish neither presence nor absence.");
- if(Line==0)Text+=TEXT(" A field logger is approved on loan for an independent comparison; collect it at EQUIPMENT CHECKOUT in the parts store.");
+ if(Line==0)Text+=TEXT(" A field logger is approved on loan for an independent comparison; take it at CALIBRATION / REPAIR in the east wing and set it at a field post marked on your map.");
  return Text;
 }
 FString FS47FreeformCases::PredictionFor(int32 Line,int32 Test,int32 Cause)

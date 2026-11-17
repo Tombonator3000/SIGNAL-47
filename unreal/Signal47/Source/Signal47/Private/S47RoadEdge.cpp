@@ -1,4 +1,5 @@
 #include "S47RoadEdge.h"
+#include "S47Fab1116.h"
 #include "S47FreeformTerrain.h"
 #include "S47GrassWind.h"
 #include "S47GroundCover.h"
@@ -282,9 +283,14 @@ namespace
 	{
 		EdgeRun.bTried = true;
 		if (FParse::Param(FCommandLine::Get(), TEXT("S47RoadEdgeOff"))) { UE_LOG(LogS47RoadEdge, Display, TEXT("S47: road edge off by -S47RoadEdgeOff")); return; }
-		if (!FPackageName::DoesPackageExist(EdgeMaterialPackage)) { UE_LOG(LogS47RoadEdge, Display, TEXT("S47: road edge is not imported: the road stays as it was")); return; }
-		UMaterialInterface* Material = LoadObject<UMaterialInterface>(nullptr, EdgeMaterialPath);
 		const int32 RoadRoot = W->Handle(TEXT("world.legs.road.area.group")), Site = W->Handle(TEXT("ext.group"));
+		// FAB-1116: the asphalt scan on the strips and oil, patches and debris on the highway, when Tom's Megascans are imported.
+		S47Fab1116::DressHighway(W, EdgeStrips, UE_ARRAY_COUNT(EdgeStrips));
+		if (RoadRoot >= 0) S47Fab1116::AddRoadDecals(W, RoadRoot, -2000, 3400);
+		// (and the edge from the Megascans ground's copy, when the ground is that copy: S47Fab1116::GroundMaterial gives both or neither)
+		UMaterialInterface* Material = S47Fab1116::GroundMaterial() ? S47Fab1116::RoadEdgeMaterial() : nullptr;
+		if (!Material && !FPackageName::DoesPackageExist(EdgeMaterialPackage)) { UE_LOG(LogS47RoadEdge, Display, TEXT("S47: road edge is not imported: the road stays as it was")); return; }
+		if (!Material) Material = LoadObject<UMaterialInterface>(nullptr, EdgeMaterialPath);
 		if (!Material || RoadRoot < 0) { UE_LOG(LogS47RoadEdge, Warning, TEXT("S47: road edge: no material or no road node")); return; }
 		const auto NewMid = [&]() -> UMaterialInstanceDynamic*
 		{
@@ -367,6 +373,7 @@ namespace S47RoadEdge
 		if (EdgeRun.World.Get() != W) { EdgeRun = FEdgeState(); EdgeRun.World = W; }
 		bOn = bOn && S47FreeformTerrain::IsOn(W) && W->HighwayLandscapeReady();
 		if (bOn && !EdgeRun.bTried) EdgeBuild(W);
+		S47Fab1116::ShowRoadDecals(bOn); // (FAB-1116: none without the Megascans decals)
 		if (EdgeRun.Nodes.IsEmpty()) return;
 		if (bOn != EdgeRun.bShown)
 		{

@@ -8,6 +8,7 @@
 #include "HAL/FileManager.h"
 #include "HAL/PlatformProcess.h"
 #include "Misc/FileHelper.h"
+#include "Misc/Guid.h"
 #include "Misc/Paths.h"
 
 namespace
@@ -199,7 +200,7 @@ bool FS47DaleVoice::SelfTest(TArray<FString>& Lines)
 	const FString Relay = FString::Printf(TEXT("DALE: %s %s %s"), *Pre, *Tip, *Post);
 	Check(Hello.StartsWith(TEXT("Dale, field maintenance.")) && !Finally.IsEmpty() && !Pre.IsEmpty() && !Post.IsEmpty(), TEXT("his lines are the ones in S47PredecessorText"));
 	// One file stands for every take: the bank only asks that it is there (FS47RadioVoice::Valid).
-	const FString Root = FPaths::ConvertRelativePathToFull(FPlatformProcess::UserTempDir()), File = TEXT("S47DaleVoiceSelfTest.wav");
+	const FString Root = FPaths::ConvertRelativePathToFull(FPlatformProcess::UserTempDir()), File = FString::Printf(TEXT("S47DaleVoiceSelfTest-%s.wav"), *FGuid::NewGuid().ToString(EGuidFormats::Digits));
 	if (!FFileHelper::SaveStringToFile(TEXT("RIFF"), *(Root / File))) { Check(false, TEXT("test take written")); return false; }
 	auto Catalog = [&](const TArray<TArray<FString>>& Rows)
 	{

@@ -1,5 +1,6 @@
 #include "S47FarmBuildings.h"
 #include "S47FarmHouse.h"
+#include "S47FarmHouseV2.h"
 #include "S47RoadTerrain.h"
 #include "Misc/PackageName.h"
 
@@ -75,14 +76,23 @@ namespace S47FarmBuildings
  const TArray<FSite>& Sites()
  {
   static const bool bOne=S47FarmHouse::HasModel();
-  static const TArray<FSite> Data={
+  static const bool bV2=S47FarmHouseV2::Has();
+  static const TArray<FSite> Data=[]
+  {
+   TArray<FSite> Out={
    {TEXT("barn"),TEXT("/Game/FarmBuildings/SM_FarmBarn.SM_FarmBarn"),136,170,FarmYaw,.02},
+   // ALDERETE-V2-20261115: Tom's Tripo shell on v1's pivot (plan centre, floor of plan 01), its other parts after the four below.
+   bV2?FSite{TEXT("house"),S47FarmHouseV2::ShellMesh(),98,220.5,UE_DOUBLE_PI,0}:
    // T16-15: one house, the plan's own (S47FarmHouse), its front to the yard; the model stood 20 m off without an inside.
    bOne?FSite{TEXT("house"),TEXT("/Game/Lived/Farm/SM_Lived_FarmHouse.SM_Lived_FarmHouse"),98,220.5,UE_DOUBLE_PI,0}:
    // Two metres north of the old box: its porch would otherwise stand in the road.
    FSite{TEXT("house"),TEXT("/Game/FarmBuildings/SM_FarmHouse.SM_FarmHouse"),108,190,FarmYaw,.02},
    {TEXT("shedA"),TEXT("/Game/FarmBuildings/SM_FarmShedA.SM_FarmShedA"),116.5,170,FarmYaw,.02},
    {TEXT("shedB"),TEXT("/Game/FarmBuildings/SM_FarmShedB.SM_FarmShedB"),84.5,206.5,0,.03}};
+   static const TCHAR* const PartNames[]={TEXT("houseStructure"),TEXT("houseStairs"),TEXT("houseWalk"),TEXT("houseFrames"),TEXT("houseWindows")};
+   if(bV2)for(int32 I=0;I<S47FarmHouseV2::PartMeshes().Num()&&I<UE_ARRAY_COUNT(PartNames);++I)Out.Add({PartNames[I],S47FarmHouseV2::PartMeshes()[I],98,220.5,UE_DOUBLE_PI,0});
+   return Out;
+  }();
   return Data;
  }
 
@@ -103,7 +113,7 @@ namespace S47FarmBuildings
  FVector Anchor(const FSite& Site)
  {
   // The one house's floor is the plan's level floor; its walls carry on down into the ground under it.
-  if(S47FarmHouse::HasModel()&&FCString::Strcmp(Site.Name,TEXT("house"))==0)return FVector(Site.X,S47FarmHouse::PadY(),Site.Z);
+  if(S47FarmHouse::HasModel()&&FCString::Strncmp(Site.Name,TEXT("house"),5)==0)return FVector(Site.X,S47FarmHouse::PadY(),Site.Z); // (V2's parts too)
   return FVector(Site.X,S47RoadTerrain::SurfaceY(Site.X,Site.Z)-Site.Sink,Site.Z);
  }
 
@@ -168,6 +178,7 @@ namespace S47FarmBuildings
   // road_bounds_incl_overhang from placement.json.
   static const TArray<FBox2D> Data={
    FBox2D(FVector2D(126.83,162.9),FVector2D(145.24,177.42)),
+   S47FarmHouseV2::Has()?FBox2D(FVector2D(88.5,213),FVector2D(105,226)): // (ALDERETE-V2-20261115: T2 and the walk strip east of it)
    S47FarmHouse::HasModel()?FBox2D(FVector2D(91,213),FVector2D(105,226)):FBox2D(FVector2D(100.9,184.36),FVector2D(114.94,195.31)),
    FBox2D(FVector2D(111.24,166.3),FVector2D(121.79,173.93)),
    FBox2D(FVector2D(81.5,204.08),FVector2D(87.5,209.44))};
@@ -203,6 +214,9 @@ namespace S47FarmBuildings
  {
   // house.py: the east wall at local x=6, its lit window centred at y=-1, sill .95 and head 2.15.
   // The one house (build_house.py): the sitting room's window, plan x 12, y 6.2..7.5.
+  // FARM-V2-WINDOWS-20261116: V2 has no window there (T2's foot); its glow is on the dining room's real window, to the yard, outside the glass.
+  S47FarmHouseV2::FWindowSpot Dining;
+  if(S47FarmHouseV2::Has()&&S47FarmHouseV2::WindowSpot(TEXT("WindowDining"),Dining))return Dining.Glass+Dining.Outward*.17;
   if(S47FarmHouse::HasModel()){const FSite& H=Sites()[1];const FVector2D Q=ToRoad(H,6.05,-2.35);return FVector(Q.X,Anchor(H).Y+1.5,Q.Y);}
   const FSite& S=Sites()[1];const FVector2D P=ToRoad(S,6.05,-1);
   return FVector(P.X,Anchor(S).Y+1.55,P.Y);

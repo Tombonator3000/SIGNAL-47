@@ -67,6 +67,7 @@ TArray<TPair<FString, FString>> SS47Ending::CreditsRows(bool bBoughtSfx)
 	// Ending.ts CREDITS (Slate draws text directly, so HTML esc() is unnecessary).
 	TArray<TPair<FString, FString>> Rows = {
 		{ TEXT(""), TEXT("A night in New Mexico, 14 April 1986") },
+		{ TEXT("A production of"), TEXT("Toms happy happy funtimes emporium") },
 		{ TEXT("Story and direction"), TEXT("Tom") },
 		{ TEXT("Code, chapters and sound"), TEXT("Claude (Anthropic)") },
 		{ TEXT("Mesa Diner, Sierra Motor Court, room 6, art and textures"), TEXT("Codex and ChatGPT (OpenAI)") },
@@ -84,7 +85,7 @@ TArray<TPair<FString, FString>> SS47Ending::CreditsRows(bool bBoughtSfx)
 		{ TEXT("Radio observatory sounds"), TEXT("PSR B0329+54 data: Joseph W. Kania (WVU), Greenburst / Green Bank Telescope, doi:10.5281/zenodo.5570222 (CC BY 4.0), made audible for SIGNAL / 47. Felix Blume, satellite dish motor, New Mexico (CC0). awg, natural VLF radio reception (CC BY 4.0). Priwo, Star LC-10 printer (public domain)") },
 		{ TEXT("Space radio references"), TEXT("NASA/JPL/University of Iowa: Cassini RPWS at Jupiter, Saturn radio emissions PIA07966 and PIA07967; NASA/JPL-Caltech/University of Iowa: Saturn lightning PIA14310; NASA/Van Allen Probes EMFISIS (University of Iowa): Earth chorus. Radio and plasma measurements made audible; source links in CREDITS.txt.") },
 		{ TEXT("Out in the dark"), TEXT("Freesound: resourcemoon (CC BY 3.0), InSintesi (CC BY 4.0), superhalo, szegvari and JarredGibb (CC0)") },
-		{ TEXT("Sound effects, CC0"), TEXT("Freesound: deleted_user_1995570, kyles and craigsmith (the truck's engine and the rough ground), viertelnachvier, transitking, geraldfiebig, DarkShroom, FreethinkerAnon, Gamba_Studio, rvandemark, qubodup, sqeeeek, Yoyodaman234, matth3wc04, BlondPanda, GiocoSound, Notarget, cabled_mess, CastIronCarousel, JarredGibb, Lunardrive, wjtaylor, yatoimtop, LilMati. Kenney.") },
+		{ TEXT("Sound effects, CC0"), TEXT("Freesound: deleted_user_1995570, kyles and craigsmith (the truck's engine and the rough ground), viertelnachvier, transitking, geraldfiebig, DarkShroom, FreethinkerAnon, Gamba_Studio, rvandemark, qubodup, sqeeeek, Yoyodaman234, matth3wc04, BlondPanda, GiocoSound, Notarget, cabled_mess, CastIronCarousel, JarredGibb, Lunardrive, wjtaylor, yatoimtop, LilMati, aaron.drh, AUDACITIER, Flem0527, yahsay, TRP, tt_runscript, parabolix, LittleLuigi, Profispiesser. Kenney.") },
 	};
 	// Not asked for by their licence; named because the others are.
 	if (bBoughtSfx) Rows.Emplace(TEXT("Sound effects"), TEXT("Ultimate SFX for Games, Function Loops"));
@@ -296,7 +297,7 @@ void SS47Ending::LayoutCredits(const FVector2D& Size) const
 		// a value may be a list, one entry a line (the models' credits)
 		TArray<FString> Paragraphs;
 		Row.Value.ParseIntoArray(Paragraphs, TEXT("\n"), false);
-		for (const FString& Paragraph : Paragraphs) AddText(Paragraph, ValueFont, S47Css::C(0xd9d2c0), (bLargeText ? 22.f : 18.f) * S47Css::PX * 1.55f);
+		for (const FString& Paragraph : Paragraphs) AddText(Paragraph, ValueFont, S47Css::C(0xd9d2c0), ValueFont.Size / .75f * 1.55f); // the font as drawn (UI-TV-20261115: text size and floor)
 		Y += float(Size.Y) * .055f;
 	}
 	CreditsHeight = Y;
@@ -430,7 +431,7 @@ bool SS47Ending::SelfTest(TArray<FString>& Lines)
 	E->Advance(100);
 	Check(E->Disposed() && Done == 4 && !E->Skip(), TEXT("dispose cancels pending callbacks and the overlay"));
 	const TArray<TPair<FString, FString>> Free = CreditsRows(false), Bought = CreditsRows(true);
-	Check(Free.Num() == 23 && Bought.Num() == 24 && Bought[16].Value == TEXT("Ultimate SFX for Games, Function Loops"), TEXT("bought SFX credit is conditional and follows the recording credits"));
+	Check(Free.Num() == 24 && Bought.Num() == 25 && Bought[17].Value == TEXT("Ultimate SFX for Games, Function Loops"), TEXT("bought SFX credit is conditional and follows the recording credits"));
 	{
 		// MUSIC-20261113
 		FString Music; for (const TPair<FString, FString>& Row : Free) Music += Row.Value + TEXT("\n");

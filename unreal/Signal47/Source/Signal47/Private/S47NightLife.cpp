@@ -17,6 +17,11 @@
 #include "S47Glow.h"
 #include "S47Legs.h"
 #include "S47Main.h"
+#include "S47Moths.h"
+#include "S47FxPass.h"
+#include "NiagaraComponent.h"
+#include "S47Soundscape.h"
+#include "S47StationInsects.h"
 #include "S47Night.h"
 #include "S47Picture.h"
 #include "S47RoadShape.h"
@@ -201,6 +206,7 @@ void FS47NightLife::Build(US47Main* InM)
 			}
 			// round all the lamps in world terms, 60 m out: farther off nothing of them shows
 			C.Reach = C.Reach.ExpandBy(60);
+			C.K.Init(1.f, FMath::Max(1, C.Lamps.Num()));
 			const TArray<float> Pos = Floats(Mo, TEXT("pos")), Sd = Floats(Mo, TEXT("seed")), Li = Floats(Mo, TEXT("lamp")), Ki = Floats(Mo, TEXT("kind")), Co = Floats(Mo, TEXT("col")), Wa = Floats(Mo, TEXT("wall"));
 			const FS47WebNode* Nd = W->Node(C.Node);
 			const int32 Count = Pos.Num() / 3;
@@ -224,7 +230,6 @@ void FS47NightLife::Build(US47Main* InM)
 				I->SetVisibility(false);
 				C.Mesh = I;
 				const int32 Nl = FMath::Max(1, C.Lamps.Num());
-				C.K.Init(1.f, Nl);
 				UTexture2D* Kt = LampRow(C.K);
 				C.KTex = Kt;
 				if (UMaterialInstanceDynamic* D = C.Mid.Get()) { D->SetTextureParameterValue(TEXT("K"), Kt); D->SetScalarParameterValue(TEXT("Lamps"), float(Nl)); }
@@ -283,6 +288,8 @@ void FS47NightLife::Build(US47Main* InM)
 		Drops.Group = 6; Drops.Step = 0.055;
 		MotesBuild(Drops, 3000, 64, FVector(14, 9, 14), false);
 	}
+	SwarmsBuild(W);
+	PassBuild(W);
 	UE_LOG(LogS47Life2, Display, TEXT("S47: the life in the night: %d areas, moths %s, dust %s"), Areas.Num(), MothBase ? TEXT("yes") : TEXT("no"), MoteBase ? TEXT("yes") : TEXT("no"));
 }
 
@@ -318,6 +325,13 @@ bool FS47NightLife::SelfTest(TArray<FString>& Lines)
 	Check(FMath::IsNearlyEqual(S47LifeActivity(2.25 * 3600, 0).Moth, 1.0) && S47LifeActivity(5 * 3600, 0).Moth < 0.5 && S47LifeActivity(2 * 3600, 1).Moth == 0,
 		TEXT("the moths by the hour and the dawn"));
 	Check(S47LifeActivity(2 * 3600, 0).Bat == 1 && S47LifeActivity(4 * 3600, 0).Bat == 0 && S47LifeActivity(4.85 * 3600, 0).Bat > 0.5, TEXT("the bats by the hour"));
+	// MOTHS-SAME-20261115: the pool's lamps: the nearest lit ones within the reach, no more than the pool
+	{
+		const TArray<FVector> At = { FVector(50, 0, 0), FVector(5, 0, 0), FVector(20, 0, 0), FVector(2, 0, 0), FVector(30, 0, 0), FVector(10, 0, 0) };
+		const TArray<float> Kl = { 1.f, 1.f, 1.f, 0.f, 1.f, 1.f };
+		const TArray<int32> Two = SwarmPick(At, Kl, FVector::ZeroVector, 2, SwarmM), All = SwarmPick(At, Kl, FVector::ZeroVector, SwarmMax, SwarmM);
+		Check(Two == TArray<int32>({ 1, 5 }) && All == TArray<int32>({ 1, 5, 2, 4 }), TEXT("the lamp swarms go to the nearest lit lamps within 45 m, no more than the pool"));
+	}
 	return bOk;
 }
 
@@ -402,6 +416,7 @@ void FS47NightLife::Update(double Dt, double InT, const FS47Cam& Cam, double Daw
 		if (A.Moths) MothsUpdate(*A.Moths, T, bOn && A.Id == Here && bOut, bLow, Cam.Pos);
 		for (const FResting& R : A.Resting) W->SetVisible(R.Node, bOn && A.Id == Here && FVector::Dist(Cam.Pos, R.Centre) < R.Radius + 150);
 	}
+	SwarmsUpdate(Dt, Cam.Pos, bLow);
 	// the far lights and the car on the county road
 	CarStep(Dt, bQuiet, bOn && Night > 0.2);
 	for (FArea& A : Areas) if (A.Far) FarUpdate(*A.Far, A.Id, bOn && A.Id == Here, Act.Hour, Night, Cam.Pos);
@@ -413,16 +428,18 @@ void FS47NightLife::Update(double Dt, double InT, const FS47Cam& Cam, double Daw
 void FS47NightLife::MothsUpdate(FMoths& Mo, double InT, bool bOn, bool bLow, const FVector& Cam)
 {
 	UInstancedStaticMeshComponent* I = Mo.Mesh.Get();
-	if (!I) return;
 	const bool bVis = bOn && Act.Moth > 0.01 && Mo.Lamps.Num() > 0 && Mo.Reach.IsInside(Cam);
-	if (I->IsVisible() != bVis) I->SetVisibility(bVis);
+	Mo.bSeen = bVis;
+	if (I && I->IsVisible() != bVis) I->SetVisibility(bVis);
 	if (!bVis) { Mo.DrawnMoths = Mo.DrawnBats = 0; return; }
-	const int32 Bats = !bLow && Act.Bat > 0.01 ? Mo.Bats : 0;
-	Mo.DrawnMoths = bLow ? Mo.Low : Mo.Moths; Mo.DrawnBats = Bats;
+	const int32 Bats = I && !bLow && Act.Bat > 0.01 ? Mo.Bats : 0;
+	// MOTHS-SAME-20261115: with the canopy's swarm at the lamps the cloud keeps only its bats and the moths on the walls
+	const bool bSwarm = !bNoSwarm;
+	Mo.DrawnMoths = !I || bSwarm ? 0 : bLow ? Mo.Low : Mo.Moths; Mo.DrawnBats = Bats;
 	if (UMaterialInstanceDynamic* D = Mo.Mid.Get())
 	{
 		D->SetScalarParameterValue(TEXT("Time"), float(InT));
-		D->SetScalarParameterValue(TEXT("MothK"), float(Act.Moth));
+		D->SetScalarParameterValue(TEXT("MothK"), bSwarm ? 0.f : float(Act.Moth));
 		D->SetScalarParameterValue(TEXT("BatK"), Bats ? float(Act.Bat) : 0.f);
 		D->SetScalarParameterValue(TEXT("Low"), bLow ? 1.f : 0.f);
 		D->SetScalarParameterValue(TEXT("Lines"), float(Lines));
@@ -435,7 +452,7 @@ void FS47NightLife::MothsUpdate(FMoths& Mo, double InT, bool bOn, bool bLow, con
 		const FLamp& L = Mo.Lamps[i];
 		const FS47GlowPoints* G = W ? W->Glow(L.GlowNode) : nullptr;
 		const float K = L.bCeded ? 0.f : G && G->Col.IsValidIndex(L.GlowIndex) ? float(FMath::Clamp(G->Col[L.GlowIndex].R / FMath::Max(L.K0, 1e-6), 0.0, 1.0)) : 1.f;
-		if (Mo.K[i] != K) { Mo.K[i] = K; bChanged = true; }
+		if (Mo.K.IsValidIndex(i) && Mo.K[i] != K) { Mo.K[i] = K; bChanged = true; }
 	}
 	UTexture2D* Kt = Mo.KTex.Get();
 	if (!bChanged || !Kt || !Kt->GetPlatformData() || Kt->GetPlatformData()->Mips.Num() == 0) return;
@@ -443,6 +460,121 @@ void FS47NightLife::MothsUpdate(FMoths& Mo, double InT, bool bOn, bool bLow, con
 	for (int32 i = 0; i < Mo.K.Num(); ++i) Px[i] = Mo.K[i];
 	Kt->GetPlatformData()->Mips[0].BulkData.Unlock();
 	Kt->UpdateResource();
+}
+
+int32 FS47NightLife::SwarmsOn() const
+{
+	int32 N = 0;
+	for (const FSwarm& S : Swarms) N += S.Lamp >= 0 && S.bOn && S.C.IsValid();
+	return N;
+}
+
+TArray<int32> FS47NightLife::SwarmPick(const TArray<FVector>& At, const TArray<float>& K, const FVector& Cam, int32 N, double Radius)
+{
+	// the lamps lit (a ceded lamp's K is 0) within Radius of the camera, the nearest N, nearest first
+	TArray<TPair<double, int32>> Near;
+	for (int32 i = 0; i < At.Num(); ++i)
+	{
+		const double D = FVector::Dist(At[i], Cam);
+		if (K.IsValidIndex(i) && K[i] > .02f && D < Radius) Near.Emplace(D, i);
+	}
+	Near.Sort([](const TPair<double, int32>& X, const TPair<double, int32>& Y) { return X.Key < Y.Key; });
+	TArray<int32> Out;
+	for (int32 i = 0; i < Near.Num() && i < N; ++i) Out.Add(Near[i].Value);
+	return Out;
+}
+
+void FS47NightLife::SwarmsBuild(AS47Web* W)
+{
+	// MOTHS-SAME-20261115: the pool is made here, behind the loading screen (S47Fx::Make loads, warms and precaches), all inactive;
+	// in the game the swarms are only moved. Without the system or with -S47FxOff none is made, and the cloud's own moths stay.
+	bool bLamps = false;
+	for (const FArea& A : Areas) bLamps |= A.Moths && A.Moths->Lamps.Num() > 0;
+	for (int32 i = 0; bLamps && W && i < SwarmMax; ++i)
+	{
+		UNiagaraComponent* C = S47Moths::Attach(W, W->GetRootComponent(), FVector::ZeroVector, S47Moths::LampExtent(true), *FString::Printf(TEXT("LampMothsFx%d"), i));
+		if (!C) break; // (Make has said why)
+		Swarms.AddDefaulted_GetRef().C = C;
+	}
+	bNoSwarm = Swarms.Num() == 0;
+	UE_LOG(LogS47Life2, Display, TEXT("S47: lamp swarms: %d in the pool%s"), Swarms.Num(), bNoSwarm ? TEXT("; the night life's own moths stay") : TEXT(""));
+}
+
+void FS47NightLife::SwarmsUpdate(double Dt, const FVector& Cam, bool bLow)
+{
+	// MOTHS-SAME-20261115: the canopy's swarm (S47Moths) at the nearest lit lamps of the area shown, the pool moved from lamp to lamp.
+	if (bNoSwarm) return;
+	// the night's hush as under the canopy: no more come within a second and a half; after, they come back over ten
+	const bool bHush = M && M->Soundscape && M->Soundscape->Hushed();
+	if (FMath::IsFinite(Dt) && Dt > 0) SwarmQuiet = bHush ? FMath::Min(1., SwarmQuiet + Dt / 1.5) : FMath::Max(0., SwarmQuiet - Dt / 10.);
+	const bool bLowFx = bLow || (M && M->Flow && M->Flow->Graphics.Effects == 0);
+	FArea* A = Find(Here);
+	FMoths* Mo = A && A->Moths && A->Moths->bSeen ? &A->Moths.GetValue() : nullptr;
+
+	// which lamps: about four times a second, or at once when the area or its being seen changes
+	if (FMath::IsFinite(Dt) && Dt > 0) SwarmPickT -= Dt;
+	const bool bSeenNow = Mo != nullptr;
+	if (SwarmPickT <= 0 || SwarmArea != Here || bSeenNow != bSwarmSeen)
+	{
+		SwarmPickT = .25; SwarmArea = Here; bSwarmSeen = bSeenNow;
+		TArray<int32> Want;
+		if (Mo)
+		{
+			TArray<FVector> At;
+			for (const FLamp& L : Mo->Lamps) At.Add(L.W);
+			Want = SwarmPick(At, Mo->K, Cam, bLowFx ? SwarmMaxLow : SwarmMax, SwarmM);
+		}
+		// those already at a wanted lamp stay; the others fade out and are free
+		for (FSwarm& S : Swarms)
+		{
+			if (S.Lamp >= 0 && S.Area == Here && Want.Remove(S.Lamp) > 0) continue;
+			if (S.bOn) if (UNiagaraComponent* Off = S.C.Get()) Off->Deactivate();
+			S.Lamp = -1; S.bOn = false;
+		}
+		for (const int32 Li : Want)
+		{
+			FSwarm* S = Swarms.FindByPredicate([](const FSwarm& X) { return X.Lamp < 0 && X.C.IsValid(); });
+			if (!S) break;
+			const FLamp& L = Mo->Lamps[Li];
+			const FVector Ext = S47Moths::LampExtent(L.bBig);
+			UNiagaraComponent* C = S->C.Get();
+			// (any still fading at its old lamp go at once: they would jump with it)
+			C->DeactivateImmediate();
+			// the box hangs from just under a street lamp's bowl; round a porch light's bulb, a little above it
+			C->SetWorldLocation(S47Three::ToUE(L.W) + FVector(0, 0, L.bBig ? 0. : Ext.Z * .45));
+			C->SetVariableVec3(TEXT("User.Extent"), Ext);
+			S->Lamp = Li; S->Area = Here; S->bOn = false; S->bLogged = false;
+		}
+	}
+	if (!Mo) return;
+
+	// each one by the canopy's rule, its lamp's glow for the tubes' light; on only while any come (SetOn under the canopy)
+	const S47Weather::FLive& Live = S47Weather::Live();
+	for (int32 Si = 0; Si < Swarms.Num(); ++Si)
+	{
+		FSwarm& S = Swarms[Si];
+		UNiagaraComponent* C = S.C.Get();
+		if (!C || S.Lamp < 0 || !Mo->Lamps.IsValidIndex(S.Lamp) || !Mo->K.IsValidIndex(S.Lamp)) continue;
+		FS47StationInsects::FIn In;
+		In.Lit = Mo->K[S.Lamp];
+		In.Moth = Act.Moth;
+		In.Quiet = SwarmQuiet;
+		In.bLow = bLowFx;
+		if (Live.bOn) { In.Wind = Live.Wind; In.Rain = Live.Rain; In.Dust = Live.Dust; }
+		const bool bNow = FS47StationInsects::InsectRate(In) > 0;
+		if (bNow != S.bOn)
+		{
+			S.bOn = bNow;
+			if (bNow) C->Activate(true); else C->Deactivate();
+			if (bNow && !S.bLogged)
+			{
+				// one line per move of the swarm to a lamp, not per frame or per weather change
+				S.bLogged = true;
+				UE_LOG(LogS47Life2, Display, TEXT("S47: lamp swarm %d on at %.1f %.1f (%s), rate %.1f"), Si, Mo->Lamps[S.Lamp].W.X, Mo->Lamps[S.Lamp].W.Z, *S.Area, FS47StationInsects::InsectRate(In));
+			}
+		}
+		if (bNow) S47Moths::Drive(C, In, S47Moths::LampShare(Mo->Lamps[S.Lamp].bBig));
+	}
 }
 
 int32 FS47NightLife::Cede(const FString& Area, const FVector& At, double Radius)
@@ -737,6 +869,15 @@ bool FS47NightLife::TumbleNow(bool bAnywhere)
 
 // ---------- dust in the beams ----------
 
+void FS47NightLife::PassBuild(AS47Web* W)
+{
+	if (!W) return;
+	USceneComponent* Root = W->GetRootComponent();
+	BeamFx = S47FxPass::Make(W, Root, S47FxPass::BeamDust, TEXT("S47NightBeamDust"));
+	ExhaustFx = S47FxPass::Make(W, Root, S47FxPass::Smoke, TEXT("S47TruckExhaust"));
+	GravelFx = S47FxPass::Make(W, Root, S47FxPass::Smoke, TEXT("S47TruckGravelDust"));
+}
+
 void FS47NightLife::Beams(double Dt, const FS47Cam& Cam, bool bOn, bool bLow, bool bOut)
 {
 	// the flashlight's: a box round the near part of its beam, where the dust shows
@@ -745,8 +886,27 @@ void FS47NightLife::Beams(double Dt, const FS47Cam& Cam, bool bOn, bool bLow, bo
 	const double K = L ? M->Night->Flashlight->Intensity() / Full : 0;
 	auto Show = [](FMotes& Mo, bool bV) { if (Mo.Mesh.IsValid() && Mo.Mesh->IsVisible() != bV) Mo.Mesh->SetVisibility(bV); };
 	auto V4 = [](const FVector& V) { return FLinearColor(float(V.X), float(V.Y), float(V.Z), 0); };
-	Show(Flash, bOn && K > 0.01);
-	if (bOn && K > 0.01 && Flash.Mid.IsValid())
+	// NIAGARA-PASS-20261116: with NS_S47_BeamDust the lamp's dust is Niagara's, and the mote box stays hidden
+	UNiagaraComponent* BeamC = BeamFx.Get();
+	if (BeamC)
+	{
+		const bool bLamp = bOn && L && K > 0.01;
+		if (bLamp)
+		{
+			const S47Weather::FLive& Wx = S47Weather::Live();
+			const double SandK = bOut && Wx.bOn ? FMath::Clamp(Wx.Dust * 1.5, 0.0, 1.0) : 0.0;
+			const FVector Gale = Wx.bOn ? FVector(Wx.DirX, 0, Wx.DirZ) * (Wx.Mph * 0.447 * 0.6) : FVector::ZeroVector;
+			const FVector Drift = bOut ? WIND * 0.35 + Gale * SandK : FVector(0.01, 0.006, -0.004);
+			// the lit part of the beam: some fourteen metres, inside the cookie's corona (Beam * 1.12, as the motes' Cos)
+			const double Cone = FMath::Atan(0.85 * FMath::Tan(0.4)) * 1.12, Len = 1400;
+			BeamC->SetWorldLocationAndRotation(L->GetComponentLocation(), L->GetComponentRotation());
+			S47FxPass::Apply(BeamC, S47FxPass::BeamFrame(Len, Len * FMath::Tan(Cone), K, SandK, S47Three::DirToUE(Drift) * 100, bLow ? S47FxPass::ETier::Low : S47FxPass::Tier(M), FLinearColor(1.f, .9f, .75f)));
+			if (!BeamC->IsActive()) BeamC->Activate(true);
+		}
+		else if (BeamC->IsActive()) S47FxPass::Apply(BeamC, S47FxPass::BeamFrame(1400, 500, 0, 0, FVector::ZeroVector, S47FxPass::ETier::High, FLinearColor::Black));
+	}
+	Show(Flash, !BeamC && bOn && K > 0.01);
+	if (!BeamC && bOn && K > 0.01 && Flash.Mid.IsValid())
 	{
 		UMaterialInstanceDynamic* D = Flash.Mid.Get();
 		const FVector Center = Cam.Pos + Cam.Forward * 1.6;
@@ -784,6 +944,33 @@ void FS47NightLife::Beams(double Dt, const FS47Cam& Cam, bool bOn, bool bLow, bo
 	LastSpeed = Sp;
 	Cloud = FMath::Clamp(Cloud + (bLoose ? Slowing * 0.11 * FMath::Min(1.0, Specks * 1.5 + 0.3) : 0) - Dt * 0.09 * (0.4 + Cloud), 0.0, 1.0);
 	if (!Tk) Cloud = 0;
+	// NIAGARA-PASS-20261116: the exhaust while the truck is driven, and the dust off its back wheels on dirt (world space: it hangs
+	// behind the truck and drifts off, lit by what lights the land)
+	if (UNiagaraComponent* C = ExhaustFx.Get())
+	{
+		if (Tk && bOn)
+		{
+			const FQuat Gq = Tk->Group.WorldQuaternion();
+			C->SetWorldLocation(S47Three::ToUE(Tk->Group.LocalToWorld(FVector(0.6, 0.32, 2.55))));
+			S47FxPass::FSmoke S = S47FxPass::Exhaust(Sp, bLow ? S47FxPass::ETier::Low : S47FxPass::Tier(M));
+			S.Velocity = S47Three::DirToUE(Gq.RotateVector(FVector(0, -0.2, 1)).GetSafeNormal()) * 60;
+			S47FxPass::Apply(C, S47FxPass::SmokeFrame(S));
+			if (!C->IsActive()) C->Activate(true);
+		}
+		else if (C->IsActive()) { S47FxPass::Apply(C, S47FxPass::SmokeFrame(S47FxPass::FSmoke{ 0.f })); C->Deactivate(); }
+	}
+	if (UNiagaraComponent* C = GravelFx.Get())
+	{
+		if (Tk && bOn && bLoose)
+		{
+			const FQuat Gq = Tk->Group.WorldQuaternion();
+			C->SetWorldLocation(S47Three::ToUE(Tk->Group.LocalToWorld(FVector(0, 0.15, 1.7))));
+			const FVector Back = S47Three::DirToUE(Gq.RotateVector(FVector(0, 0, 1)));
+			S47FxPass::Apply(C, S47FxPass::SmokeFrame(S47FxPass::Gravel(Sp, true, Back, bLow ? S47FxPass::ETier::Low : S47FxPass::Tier(M))));
+			if (!C->IsActive()) C->Activate(true);
+		}
+		else if (C->IsActive()) { S47FxPass::Apply(C, S47FxPass::SmokeFrame(S47FxPass::FSmoke{ 0.f })); C->Deactivate(); }
+	}
 	const bool bHead = bOn && Tk && Tk->Beam() > 0.01;
 	Show(Head, bHead);
 	if (bHead && Head.Mid.IsValid())
@@ -908,6 +1095,7 @@ FString FS47NightLife::Stats() const
 		if (A.Weed) S += FString::Printf(TEXT(" weed %s"), A.Weed->bOn ? TEXT("rolling") : TEXT("-"));
 		S += TEXT("; ");
 	}
+	S += FString::Printf(TEXT("lamp swarms %d; "), SwarmsOn());
 	S += FString::Printf(TEXT("car %s; dust flash %s head %s"), Car ? TEXT("on the county road") : TEXT("-"),
 		Flash.Mesh.IsValid() && Flash.Mesh->IsVisible() ? TEXT("on") : TEXT("off"), Head.Mesh.IsValid() && Head.Mesh->IsVisible() ? TEXT("on") : TEXT("off"));
 	return S;

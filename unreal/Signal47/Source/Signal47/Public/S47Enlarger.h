@@ -18,6 +18,12 @@ public:
 	// F10: the enlargement of this print's part at this power, printed into the album; its id or empty.
 	FString DevMake(const FString& ShotId, int32 Part, int32 Power);
 	void DevSet(int32 Part, int32 Power) { Cell = FMath::Clamp(Part, 0, 8); Mag = Power >= 4 ? 4 : 2; }
+	// DEVELOP-FINDS-20261117 (Tom: «DETTE bør jo komme frem i fremkalling»): a frame just collected at the wet bench. The best
+	// enlargement this enlarger could have made of it is made by the developing: a small subject legible there is registered on the
+	// frame, its claim due at OPS as the enlargement's would have been (no paper). The line for the developed print, or empty.
+	FString Developed(const FString& ShotId);
+	// The same for every developed frame that still keeps its negative (frames developed before this rule; once each, it holds).
+	void DevelopedAll();
 
 	// ---------- the pure rules (tested) ----------
 	// The middle of each of the nine parts, as a share of the frame (u right, v down), and its words: "the upper right".
@@ -35,6 +41,7 @@ private:
 	TArray<const FS47AlbumShot*> Prints() const;
 	// The enlargement: from the negative where it is kept, else from the print. Seed: its grain.
 	bool Make(const FS47AlbumShot& S, int32 Part, int32 Power, TArray<FColor>& Out, int32& OutW, int32& OutH, bool& bFromNeg) const;
+	bool MakeAt(const FS47AlbumShot& S, const FVector2D& At, double Seed, int32 Power, TArray<FColor>& Out, int32& OutW, int32& OutH, bool& bFromNeg) const;
 	FString Caption(const FS47AlbumShot& S, int32 Part, int32 Power) const;
 	FString Print(const FS47AlbumShot& S, int32 Part, int32 Power);
 	bool DarkroomReady(bool bSay) const;

@@ -42,6 +42,28 @@ namespace S47CB
 	 *  down; the field radio's made engine until that is in), which coughs twice and dies, as the engine
 	 *  on Tomás' radio does (core/walkie.ts). The hiss goes with it and the channel stays open on nothing
 	 *  for three seconds; then the squelch tail, and shut. CB_ENGINE */
+	// ---------- CB-SOUND-20261115 (Tom 15 November: «CB-lyd ja, vi prøver»): real, low chatter in place of the white hiss ----------
+	/** One of the recorded clips (Tools/cbsounds, staged as Content/Audio/Raw/cb/<Prefix><n>.wav): "cbmumble" (speech nobody makes
+	 *  out, 2-6 s), "cbtail" (the squelch closing, under 1 s) or "cbbed" (the channel open on nothing, 4-8 s). Read once, at random,
+	 *  never the one given last for that prefix; null when the build has none (the made sounds below stand in). */
+	SIGNAL47_API TSharedPtr<FS47AudioBuffer> Clip(const FString& Prefix);
+	SIGNAL47_API int32 Clips(const FString& Prefix);
+	/** What an over is made of: the voice's pieces, played one after another until the over is done (empty: the static voice of
+	 *  the line, StaticLine, at a third of the old level), and the squelch tail as the carrier drops (unset: a short soft breath of
+	 *  the bed). */
+	struct FOverSound { TArray<TSharedPtr<FS47AudioBuffer>> Voice; TSharedPtr<FS47AudioBuffer> Tail; };
+	/** The recorded over when the build has the clips: mumble (or, bBed, the open channel's bed) and a tail. */
+	SIGNAL47_API FOverSound Recorded(bool bBed = false);
+	/** One over on the channel, into Dest from context time At, Secs long: a short soft squelch opening (20 ms up, gone in 80 ms:
+	 *  no more .55 burst), the voice at Level (Sound.Voice, else Text as StaticLine much lower, else nothing), and the tail. Nothing
+	 *  is left on after it: no hiss under the next line or after the last. Returns the context time its tail is done. The sources
+	 *  it starts are added to Sources. Call under the context's lock. */
+	SIGNAL47_API double Over(const TSharedRef<FS47AudioContext>& Ctx, const TSharedPtr<FS47AudioNode>& Dest, const FOverSound& Sound, const FStaticBed& Bed, const FString& Text, double Secs, double At, double Level, TArray<TSharedPtr<FS47BufferSourceNode>>& Sources);
+	/** CB-ONLY-REAL-20261116 (Tom 16 November: «Bruk kun CB-mumlingen når det kommer vanlig CB-tekst og hint»): the CB makes a sound
+	 *  only with words to show. A call is spoken when it has lines and every one of them has words in it; the channel never opens by
+	 *  itself (the self-driven channel of CB-SOUND-20261115 is gone). */
+	SIGNAL47_API bool Speakable(const TArray<FS47CBLine>& Lines);
+
 	struct FEngineTimes { double In = 0.5, Up = 1.4, Cough[2] = { 5.6, 6.9 }, Die = 8.0, Dead = 9.3, Tail = 12.3, End = 12.8; };
 	SIGNAL47_API const FEngineTimes& ENGINE();
 	/** The CB_ENGINE sequence from T0 (context time) into Dest, on any context (the tests render it
@@ -74,10 +96,11 @@ public:
 	double Engine(const TSharedPtr<FS47AudioBuffer>& Idle, const TSharedPtr<FS47AudioNode>& Dest);
 	/** At once: a new night, the title, a save opened. */
 	void Stop() { if (StopAll) { const TFunction<void()> F = StopAll; F(); } }
-
 	static bool SelfTest(TArray<FString>& Lines);
 
 private:
+	/** The dash speaker: narrow, overdriven, into Pan; returns its input. */
+	static TSharedRef<FS47GainNode> Speaker(const TSharedRef<FS47AudioContext>& Ctx, const TSharedPtr<FS47AudioNode>& Pan);
 	TWeakObjectPtr<US47Audio> Audio;
 	TFunction<void()> StopAll;
 	uint32 StopId = 0, Calls = 0; // which stop() is the current one (cb.ts compares the functions)

@@ -1,5 +1,6 @@
 // story/Chapter1.ts: chapter one, "The Second Exposure"
 #include "S47Chapter1.h"
+#include "S47CameraKit.h"
 #include "S47Enlarger.h"
 #include "S47Darkroom.h"
 #include "S47T02Photo.h"
@@ -793,14 +794,16 @@ void US47Chapter1::UseWetBench()
 			Toast(Stage == 0 ? TEXT("PHOTO LAB: Contact print ready. Transfer it to the fixer.") : Stage == 1 ? TEXT("PHOTO LAB: Print fixed. Collect the original.") : TEXT("OPS: Submit the developed field photograph. The original is retained in your album."), 4.5f);
 			M->RequestAutosave();
 			if (Stage < 2) { UseWetBench(); return; }
+			// DEVELOP-FINDS-20261117 (Tom: «DETTE bør jo komme frem i fremkalling»): what is too small on the negative comes out on the print.
+			const FString OnPrint = M->Freeform->Enlarger ? M->Freeform->Enlarger->Developed(Id) : FString();
 			const FS47AlbumShot* Finished = M->Night->Album->Shots().FindByPredicate([&Id](const FS47AlbumShot& S) { return S.Id == Id; });
 			TArray<S47Kit::FW> Done;
 			Done.Add(S47Kit::Section(TEXT("SARO / PHOTO LAB"), TEXT("FILM: ") + Id + TEXT("  /  DEVELOPED")));
 			Done.Add(S47Kit::Steps(LabSteps, LabSteps.Num())); // every step marked DONE
 			if (Finished) Done.Add(SNew(SBox).HAlign(HAlign_Center)[S47Kit::Image(S47Image::FromDataUrl(Finished->Url), 480.f)]);
+			if (!OnPrint.IsEmpty()) Done.Add(S47Kit::Text(OnPrint));
 			Done.Add(S47Kit::Text(TEXT("Original collected. Register eligible evidence at OPS; the original stays in your album.")));
 			if (M->Night->Album->PendingLabPhoto()) Done.Add(S47Kit::Button(TEXT("DEVELOP NEXT EXPOSED PHOTOGRAPH"), [this] { UseWetBench(); }, true));
-			Done.Add(S47Kit::Button(TEXT("THE ENLARGER: PART OF THIS PRINT, LARGER"), [this, Id] { if (M && M->Freeform && M->Freeform->Enlarger) M->Freeform->Enlarger->Open(Id); }));
 			if (Ui()) Ui()->Open(S47Kit::Shell(Ui(), TEXT("WET BENCH"), S47Kit::Col(Done)));
 		}));
 		if (Ui()) Ui()->Open(S47Kit::Shell(Ui(), TEXT("WET BENCH"), S47Kit::Col(Rows)));
@@ -1431,6 +1434,9 @@ void US47Chapter1::FreeLine(FS47Viewfinder& V) const
 	}
 	V.FreeText = bHere ? (Left ? FString::Printf(TEXT("FREE FRAME // %d LEFT"), Left) : FString(TEXT("NO FREE FRAMES LEFT"))) : FString::Printf(TEXT("%d FREE FRAMES LEFT"), Left);
 	V.bFreeOk = bHere && Left > 0;
+	// CAMERA-UPGRADES-20261116: the lens's length and whether the flash is armed (S47CameraKit.h)
+	const FString Kit = S47CameraKit::ViewfinderLine(M);
+	if (!Kit.IsEmpty()) V.FreeText += TEXT("  //  ") + Kit;
 }
 
 void US47Chapter1::Shutter()

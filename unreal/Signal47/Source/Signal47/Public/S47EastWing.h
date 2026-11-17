@@ -17,6 +17,9 @@ public:
  void TestDoorUp(){DoorOpen=1;bDoorUp=true;bDoorMoving=bDoorHand=false;} // S47FloodProbe: the big opening, at once
  // Freeform: the roll-up door is down (or on its way down), so a guide can say to raise it first.
  bool GarageShut() const{return DoorOpen<.85;}
+ // INVASION-R2 (Tom 16 Nov: the doors are to be open in INVASION): every door of the wing open at once while it runs, and as they
+ // were after (nothing of it reaches a save: saving waits while INVASION runs, and the states are given back before).
+ void HoldOpen(bool bHold);
  explicit FS47EastWing(US47Main* InM);
  ~FS47EastWing();
  void Init();
@@ -49,11 +52,24 @@ private:
  double DriveSince=0;
  double DoorOpen=1;bool bDoorUp=true,bDoorMoving=false,bDoorHand=false,bDoorControls=false,bWasFree=false;
  bool bLeafControls=false; bool LeafOpen[2]={true,true}; double LeafAmount[2]={1.,1.};
+ bool bHeldOpen=false,bHeldLeaf[2]={true,true},bHeldUp=true; double HeldDoor=1;
  bool LeafControls(); void UseLeaf(int32 Index); void DoorTest(); int32 DoorTestStage=0; double DoorTestAt=0;
  // FIX10-10: the ceiling tubes have a wall switch inside the lab door; Freeform starts with it off (no saved key = off).
  bool bTubesOn=false,bTubeSwitch=false;TWeakObjectPtr<class USceneComponent> TubeLever;
  bool TubeSwitchControls();void UseTubeSwitch();
- float TubeTarget(bool bIsShown,bool bIsFree,bool bIsPowered) const{return bIsShown&&bIsPowered&&(!bIsFree||bTubesOn)?1.f:0.f;}
+ // PLAYTEST-20261115 (Tom, d74): the garage's three tubes have their own switch inside by the roll-up door ("garageTubes"; an older
+ // save without it keeps them with the lab switch, as they were). bGarage: which switch a tube answers to.
+ bool bGarageTubesOn=false,bGarageSwitch=false;TWeakObjectPtr<class USceneComponent> GarageLever;
+ bool GarageSwitchControls();void UseGarageSwitch();
+ static constexpr double GarageSwitchX=32.85,GarageSwitchY=1.3; // on the south wall's inside face, west of the roll-up opening
+ // Tom d98 («Lysbryteren i garasjefløyen må også lyse i mørket som på SARO»): both levers carry SARO's amber locator (FS47RoomLights:
+ // Emissive ff8a1c, EmissivePower 4) by its rule exactly (FS47RoomLights::Apply: shown, the switch off, and not the story's dark),
+ // so they stay amber in a power cut as SARO's do; here also only in Freeform, where the switches work.
+ static constexpr uint32 SwitchGlowColour=0xff8a1c; static constexpr float SwitchGlowPower=4.f;
+ static bool SwitchGlows(bool bIsShown,bool bIsFree,bool bStoryDark,bool bTubesAreOn){return bIsShown&&bIsFree&&!bStoryDark&&!bTubesAreOn;}
+ TWeakObjectPtr<class UMaterialInstanceDynamic> TubeGlow,GarageGlow;
+ float TubeTarget(bool bIsShown,bool bIsFree,bool bIsPowered,bool bGarage=false) const{return bIsShown&&bIsPowered&&(!bIsFree||(bGarage?bGarageTubesOn:bTubesOn))?1.f:0.f;}
+ TArray<bool> TubeGarage;
  bool DoorControls();void StepDoor(float Dt,bool bFree,bool bPowered);
  FString DoorLabel() const;void UseDoor();
  TArray<TWeakObjectPtr<class URectLightComponent>> Tubes; TArray<float> TubeLumens; TArray<FS47TubeFlicker> TubeFlicker; // photo pass: deferred-decal dirt bands, floor dust, jamb scuffs, run-off streaks

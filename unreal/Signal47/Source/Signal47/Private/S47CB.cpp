@@ -2,6 +2,8 @@
 #include "S47CB.h"
 
 #include "S47Audio.h"
+#include "Misc/FileHelper.h"
+#include "Misc/Paths.h"
 
 namespace
 {
@@ -20,7 +22,14 @@ namespace
 	}
 	/** The engine on the channel's level (a few dB over the cab at 55 mph: tools/f_last_mile.py measures
 	 *  it), how much slower it runs than the truck's own idle, the recording's make-up, and the hiss under it. */
-	constexpr double CB_LEVEL = 0.6, CB_RATE = 0.9, CB_REC = 3.2, HISS = 0.035;
+	// CB-SOUND-20261115: the hiss under the engine was .035 and went on for as long as the channel was open; now only a breath of
+	// it while that over lasts, and the bursts round it soft (.55 and .5 before)
+	constexpr double CB_LEVEL = 0.6, CB_RATE = 0.9, CB_REC = 3.2, HISS = 0.01, CB_ENGINE_OPEN = 0.15, CB_ENGINE_TAIL = 0.15;
+	/** CB-SOUND-20261115, an over's levels (Level 1: a call to the truck): the recorded voice (the clips are -27 to -29 LUFS, so
+	 *  through the dash speaker a call comes out about -24 dB), the recorded tail,
+	 *  the static voice standing in without the clips (a third of what it was), and the made squelch's opening and closing breath
+	 *  (times the bed's make-up to white noise's level). */
+	constexpr double CB_VOICE = 1.2, CB_TAIL = 1.2, CB_FALLBACK = 0.35, CB_OPEN = 0.10, CB_TAIL_BREATH = 0.12;
 
 	// ---------- core/radio.ts ----------
 	/** A number from text, the same every time (a line mumbles the same way each time it is said). seed */
@@ -182,6 +191,111 @@ void S47CB::StaticLine(const TSharedRef<FS47AudioContext>& Ctx, const TSharedPtr
 	Src->Start(From, FMath::FRand() * FMath::Max(0.1, Bed.Buffer->Duration() - 1.0)); Src->Stop(LineAt + Secs + 0.15); Sources.Add(Src);
 }
 
+// ---------- CB-SOUND-20261115: recorded chatter, and overs with silence round them ----------
+// Tom (15 November): «CB-lyd ja, vi prøver.» Real low radio mumble in place of the hiss that annoyed: a short soft squelch, a
+// mumble (or the open channel's bed) at random, the squelch tail as the carrier drops, and then nothing. The clips are a real CB
+// channel (archive.org, Public Domain Mark; Tools/cbsounds/KILDER.md); without them the made sounds stand in, much lower.
+
+namespace
+{
+	TArray<TSharedPtr<FS47AudioBuffer>>& CbLoaded(const FString& Prefix)
+	{
+		// read once per kind, on first asking: sixteen small files
+		static TMap<FString, TArray<TSharedPtr<FS47AudioBuffer>>> Kept;
+		if (TArray<TSharedPtr<FS47AudioBuffer>>* Have = Kept.Find(Prefix)) return *Have;
+		TArray<TSharedPtr<FS47AudioBuffer>>& Into = Kept.Add(Prefix);
+		for (int32 I = 0; I < 16; ++I)
+		{
+			TArray<uint8> Bytes;
+			if (!FFileHelper::LoadFileToArray(Bytes, *(FPaths::ProjectContentDir() / FString::Printf(TEXT("Audio/Raw/cb/%s%d.wav"), *Prefix, I)), FILEREAD_Silent)) break;
+			if (TSharedPtr<FS47AudioBuffer> Rec = S47Wa::DecodeWav(Bytes); Rec.IsValid() && Rec->Length() > 0) Into.Add(Rec);
+		}
+		if (Into.Num()) UE_LOG(LogTemp, Display, TEXT("S47: cb: %d recorded %s clips"), Into.Num(), *Prefix);
+		return Into;
+	}
+}
+
+TSharedPtr<FS47AudioBuffer> S47CB::Clip(const FString& Prefix)
+{
+	const TArray<TSharedPtr<FS47AudioBuffer>>& All = CbLoaded(Prefix);
+	if (All.IsEmpty()) return nullptr;
+	static TMap<FString, int32> Last;
+	int32& Was = Last.FindOrAdd(Prefix, -1);
+	int32 Pick = FMath::RandRange(0, All.Num() - 1);
+	if (All.Num() > 1 && Pick == Was) Pick = (Pick + 1 + FMath::RandRange(0, All.Num() - 2)) % All.Num(); // never the same twice running
+	Was = Pick;
+	return All[Pick];
+}
+
+int32 S47CB::Clips(const FString& Prefix) { return CbLoaded(Prefix).Num(); }
+
+S47CB::FOverSound S47CB::Recorded(bool bBed)
+{
+	FOverSound Sound;
+	const FString Kind = bBed ? TEXT("cbbed") : TEXT("cbmumble");
+	// three pieces at most: enough for the longest line (7.5 s) from 2-6 s clips
+	for (int32 I = 0; I < 3; ++I) if (const TSharedPtr<FS47AudioBuffer> B = Clip(Kind)) Sound.Voice.Add(B);
+	Sound.Tail = Clip(TEXT("cbtail"));
+	return Sound;
+}
+
+double S47CB::Over(const TSharedRef<FS47AudioContext>& Ctx, const TSharedPtr<FS47AudioNode>& Dest, const FOverSound& Sound, const FStaticBed& Bed, const FString& Text, double Secs, double At, double Level, TArray<TSharedPtr<FS47BufferSourceNode>>& Sources)
+{
+	if (!Dest.IsValid() || Secs <= 0) return At;
+	// the made squelch: a short breath of the bed in a soft band (500 Hz-2.8 kHz, not the old 700 Hz high-pass alone), up and gone
+	auto Breath = [&](double From, double Gain, double Up, double Down)
+	{
+		if (!Bed.Buffer.IsValid() || Gain <= 0) return;
+		auto N = Ctx->CreateBufferSource(); N->Buffer = Bed.Buffer;
+		auto Hp = Ctx->CreateBiquadFilter(); Hp->SetType(TEXT("highpass")); Hp->Frequency.SetValue(500);
+		auto Lp = Ctx->CreateBiquadFilter(); Lp->SetType(TEXT("lowpass")); Lp->Frequency.SetValue(2800);
+		auto G = Ctx->CreateGain(); G->Gain.SetValue(0);
+		G->Gain.SetValueAtTime(0, From); G->Gain.LinearRampToValueAtTime(Gain, From + Up); G->Gain.LinearRampToValueAtTime(0, From + Up + Down);
+		N->Connect(Hp); Hp->Connect(Lp); Lp->Connect(G); G->Connect(Dest);
+		N->Start(From, FMath::FRand() * FMath::Max(0.0, Bed.Buffer->Duration() - Up - Down - 0.1)); N->Stop(From + Up + Down + 0.02); Sources.Add(N);
+	};
+	Breath(At, CB_OPEN * Level * Bed.Makeup, 0.02, 0.06);
+	const double V0 = At + 0.05, VEnd = V0 + Secs;
+	bool bVoice = false;
+	for (const TSharedPtr<FS47AudioBuffer>& B : Sound.Voice) bVoice |= B.IsValid() && B->Duration() >= 0.2;
+	if (bVoice)
+	{
+		// the pieces one after another under one fader (in 30 ms, out 40 ms); the first starts somewhere inside its clip when the
+		// over is shorter than it, so that the same clip is not the same words from the top each time
+		auto G = Ctx->CreateGain(); G->Gain.SetValue(0); G->Connect(Dest);
+		const double L = Level * CB_VOICE;
+		G->Gain.SetValueAtTime(0, V0); G->Gain.LinearRampToValueAtTime(L, V0 + 0.03); G->Gain.SetValueAtTime(L, FMath::Max(V0 + 0.03, VEnd - 0.04)); G->Gain.LinearRampToValueAtTime(0, VEnd);
+		double T = V0;
+		for (int32 I = 0, Played = 0; T < VEnd - 0.05 && I < 16; ++I)
+		{
+			const TSharedPtr<FS47AudioBuffer>& B = Sound.Voice[I % Sound.Voice.Num()];
+			if (!B.IsValid() || B->Duration() < 0.2) continue;
+			const double Len = FMath::Min(B->Duration(), VEnd - T);
+			const double Off = Played == 0 && B->Duration() > Len + 0.1 ? FMath::FRand() * (B->Duration() - Len) : 0.0;
+			auto S = Ctx->CreateBufferSource(); S->Buffer = B; S->Connect(G);
+			S->Start(T, Off, Len); S->Stop(T + Len + 0.02); Sources.Add(S);
+			T += Len; ++Played;
+		}
+	}
+	else if (Bed.Buffer.IsValid() && !Text.IsEmpty()) StaticLine(Ctx, Dest, Bed, nullptr, Text, Secs, V0, 0, Level * CB_FALLBACK, Sources);
+	if (Sound.Tail.IsValid() && Sound.Tail->Duration() > 0)
+	{
+		auto G = Ctx->CreateGain(); G->Gain.SetValue(Level * CB_TAIL); G->Connect(Dest);
+		auto S = Ctx->CreateBufferSource(); S->Buffer = Sound.Tail; S->Connect(G);
+		S->Start(VEnd); Sources.Add(S);
+		return VEnd + Sound.Tail->Duration();
+	}
+	Breath(VEnd, CB_TAIL_BREATH * Level * Bed.Makeup, 0.03, 0.15);
+	return VEnd + 0.2;
+}
+
+bool S47CB::Speakable(const TArray<FS47CBLine>& Lines)
+{
+	if (Lines.IsEmpty()) return false;
+	for (const FS47CBLine& L : Lines) if (L.Text.TrimStartAndEnd().IsEmpty()) return false;
+	return true;
+}
+
 const S47CB::FEngineTimes& S47CB::ENGINE()
 {
 	static const FEngineTimes E;
@@ -207,9 +321,9 @@ TFunction<void()> S47CB::EngineOnChannel(const TSharedRef<FS47AudioContext>& Ctx
 	auto Sq = Ctx->CreateGain(); Sq->Gain.SetValue(0);
 	N->Connect(Nh); Nh->Connect(Sq); Sq->Connect(Out);
 	FS47AudioParam& S = Sq->Gain;
-	S.SetValueAtTime(0, T0); S.LinearRampToValueAtTime(0.55, T0 + 0.02); S.SetTargetAtTime(HISS, T0 + 0.16, 0.06);
+	S.SetValueAtTime(0, T0); S.LinearRampToValueAtTime(CB_ENGINE_OPEN, T0 + 0.03); S.SetTargetAtTime(HISS, T0 + 0.12, 0.05);
 	S.SetValueAtTime(HISS, T0 + E.Die + 0.3); S.LinearRampToValueAtTime(0, T0 + E.Dead);
-	S.SetValueAtTime(0, T0 + E.Tail); S.LinearRampToValueAtTime(0.5, T0 + E.Tail + 0.03); S.SetTargetAtTime(0, T0 + E.Tail + 0.2, 0.03);
+	S.SetValueAtTime(0, T0 + E.Tail); S.LinearRampToValueAtTime(CB_ENGINE_TAIL, T0 + E.Tail + 0.03); S.SetTargetAtTime(0, T0 + E.Tail + 0.15, 0.04);
 	N->Start(T0); N->Stop(T0 + E.End + 0.2);
 	// the engine
 	auto Eng = Ctx->CreateGain(); Eng->Gain.SetValue(0); Eng->Connect(Out);
@@ -281,13 +395,25 @@ TFunction<void()> S47CB::EngineOnChannel(const TSharedRef<FS47AudioContext>& Ctx
 
 FS47CB::FS47CB(US47Audio* InAudio) : Audio(InAudio) {}
 
+TSharedRef<FS47GainNode> FS47CB::Speaker(const TSharedRef<FS47AudioContext>& Ctx, const TSharedPtr<FS47AudioNode>& Pan)
+{
+	// the speaker: narrow, overdriven, from the dash
+	auto Out0 = Ctx->CreateGain(); Out0->Gain.SetValue(0.85);
+	auto Bp = Ctx->CreateBiquadFilter(); Bp->SetType(TEXT("bandpass")); Bp->Frequency.SetValue(1500); Bp->Q.SetValue(1.1);
+	auto Lp = Ctx->CreateBiquadFilter(); Lp->SetType(TEXT("lowpass")); Lp->Frequency.SetValue(2900);
+	auto Sh = Ctx->CreateWaveShaper(); Sh->Curve = SHAPE();
+	Out0->Connect(Bp); Bp->Connect(Lp); Lp->Connect(Sh); Sh->Connect(Pan);
+	return Out0;
+}
+
 double FS47CB::Call(const TArray<FS47CBLine>& Lines, const TOptional<FVector>& At, TFunction<void(const FS47CBLine&, double)> OnLine, TFunction<void()> OnEnd)
 {
 	US47Audio* A = Audio.Get();
 	if (!A || !A->Ctx.IsValid()) return 0;
 	const TSharedRef<FS47AudioContext> Ctx = A->Ctx.ToSharedRef();
 	const TSharedPtr<FS47AudioBuffer> Noise = A->NoiseBuffer();
-	if (!Noise.IsValid() || bBusy || !Lines.Num()) return 0;
+	// CB-ONLY-REAL-20261116: no squelch, mumble or tail without words on the screen
+	if (!Noise.IsValid() || bBusy || !S47CB::Speakable(Lines)) return 0;
 	A->StopPhoneCalls();
 	if (A->OnPhoneCall) A->OnPhoneCall();
 	bBusy = true;
@@ -299,23 +425,14 @@ double FS47CB::Call(const TArray<FS47CBLine>& Lines, const TOptional<FVector>& A
 	bool bRecorded = false;
 	TArray<TSharedPtr<FS47BufferSourceNode>> Sources;
 	const double T0 = Ctx->CurrentTime() + 0.05;
-	// the speaker: narrow, overdriven, from the dash
-	auto Out0 = Ctx->CreateGain(); Out0->Gain.SetValue(0.85);
-	auto Bp = Ctx->CreateBiquadFilter(); Bp->SetType(TEXT("bandpass")); Bp->Frequency.SetValue(1500); Bp->Q.SetValue(1.1);
-	auto Lp = Ctx->CreateBiquadFilter(); Lp->SetType(TEXT("lowpass")); Lp->Frequency.SetValue(2900);
-	auto Sh = Ctx->CreateWaveShaper(); Sh->Curve = SHAPE();
 	const TSharedPtr<FS47AudioNode> RadioBus = A->RadioBus;
 	const TSharedPtr<FS47AudioNode> Pan = At ? A->Spatial(FVector(At->X, At->Y + 1.1, At->Z), 1.0f, RadioBus) : RadioBus;
 	if (!Pan.IsValid()) { bBusy = false; return 0; }
-	Out0->Connect(Bp); Bp->Connect(Lp); Lp->Connect(Sh); Sh->Connect(Pan);
-	// the voice (D45-20261110: the channel's static in the words' rhythm, no horn; StaticLine)
+	const TSharedRef<FS47GainNode> Out0 = Speaker(Ctx, Pan);
+	// the voice: each line its own over (CB-SOUND-20261115, S47CB::Over): a soft squelch, a recorded mumble at random under the
+	// caption (without the clips the static voice of D45-20261110, much lower), the squelch tail, and nothing between the lines
+	// (the hiss that sat under them at .035 for the whole call is gone)
 	const S47CB::FStaticBed Bed = S47CB::StaticBed(A);
-	const TSharedPtr<FS47AudioBuffer> Pop = A->Lic(TEXT("radio_crackle_short"));
-	// the squelch: hiss that bursts open, sits low under the voice, and bursts again at the end
-	auto N = Ctx->CreateBufferSource(); N->Buffer = Noise; N->bLoop = true;
-	auto Hp = Ctx->CreateBiquadFilter(); Hp->SetType(TEXT("highpass")); Hp->Frequency.SetValue(700);
-	auto Sq = Ctx->CreateGain(); Sq->Gain.SetValue(0);
-	N->Connect(Hp); Hp->Connect(Sq); Sq->Connect(Out0);
 	// the lines, one after the other
 	double At0 = LEAD;
 	TArray<double> Starts, Durations;
@@ -330,14 +447,11 @@ double FS47CB::Call(const TArray<FS47CBLine>& Lines, const TOptional<FVector>& A
 			auto Source = Ctx->CreateBufferSource(); Source->Buffer = Selected[I]; Source->Connect(Out0);
 			Source->Start(T0 + At0); Sources.Add(Source); At0 += Secs + GAP; continue;
 		}
-		S47CB::StaticLine(Ctx, Out0, Bed, Pop, L.Text, Secs, T0 + At0, 0, 1, Sources);
-		At0 += Secs + GAP;
+		const double Done = S47CB::Over(Ctx, Out0, S47CB::Recorded(), Bed, L.Text, Secs, T0 + At0, 1, Sources);
+		// the next speaker keys up after this one's tail, never into it
+		At0 = FMath::Max(At0 + Secs + GAP, Done - T0 + 0.25);
 	}
 	const double End = At0;
-	FS47AudioParam& S = Sq->Gain;
-	S.SetValueAtTime(0, T0); S.LinearRampToValueAtTime(0.55, T0 + 0.02); S.SetTargetAtTime(0.035, T0 + 0.16, 0.06);
-	S.SetValueAtTime(0.035, T0 + End); S.LinearRampToValueAtTime(0.5, T0 + End + 0.03); S.SetTargetAtTime(0, T0 + End + 0.2, 0.03);
-	N->Start(T0);
 	// Silent source-end markers use the same pausable clock as the speaker.
 	// No wall timer can caption the next sentence or finish the call during Pause.
 	TSharedRef<TArray<TSharedPtr<FS47BufferSourceNode>>> All = MakeShared<TArray<TSharedPtr<FS47BufferSourceNode>>>(Sources);
@@ -351,14 +465,12 @@ double FS47CB::Call(const TArray<FS47CBLine>& Lines, const TOptional<FVector>& A
 	};
 	const TWeakPtr<FS47CB> Self = AsShared();
 	const uint32 Id = ++Calls;
-	const TSharedPtr<FS47BufferSourceNode> NP = N;
 	const bool bOwnPan = Pan != RadioBus;
 	TSharedRef<FS47AudioContext> C = Ctx;
-	TFunction<void()> StopFn = [Self, Id, C, All, NP, Out0, Pan, bOwnPan]
+	TFunction<void()> StopFn = [Self, Id, C, All, Out0, Pan, bOwnPan]
 	{
 		FS47AudioContext::FBatch Bt(*C);
 		for (const TSharedPtr<FS47BufferSourceNode>& Source : *All) { Source->OnEnded = nullptr; Source->Stop(); Source->Disconnect(); }
-		NP->Stop();
 		Out0->Disconnect();
 		if (bOwnPan) Pan->Disconnect();
 		if (const TSharedPtr<FS47CB> P = Self.Pin(); P.IsValid() && P->StopId == Id) { P->bBusy = false; P->StopAll = nullptr; }
@@ -467,5 +579,50 @@ bool FS47CB::SelfTest(TArray<FString>& Lines)
 	double Apart = 0; for (int32 I = 0; I < FMath::Min(First.Num(), Second.Num()); ++I) Apart += FMath::Abs(First[I] - Second[I]);
 	const double PerSec = Crossings / 3.55;
 	Check(Started >= 1 && On > 0.01 && After < On * 0.05 && PerSec > 1000 && Loud > Quiet * 2 && Apart > 1, FString::Printf(TEXT("D45: the static voice: line %.4f, after it %.5f, %.0f crossings a second, syllables %.4f over %.4f, two takes apart by %.1f"), On, After, PerSec, Loud, Quiet, Apart));
+	// CB-SOUND-20261115: an over through the dash speaker, rendered offline, with made "clips" (the recorded path) and with none (the
+	// stand-in): heard while it lasts, its tail, and then silence: no hiss left on after the line
+	auto RenderOver = [&](const S47CB::FOverSound& Sound, double Secs, double& During, double& Silence, double& Done)
+	{
+		TSharedRef<FS47AudioContext> Oc = FS47AudioContext::Make(48000.f);
+		TArray<TSharedPtr<FS47BufferSourceNode>> Made;
+		S47CB::FStaticBed Bed; Bed.Buffer = Noise; Bed.Makeup = 1;
+		{
+			FS47AudioContext::FBatch Bt(*Oc);
+			const TSharedRef<FS47GainNode> Spk = Speaker(Oc, Oc->Destination);
+			Done = S47CB::Over(Oc, Spk, Sound, Bed, TEXT("SARO seven, this is Sierra. You hear me?"), Secs, 0.1, 1, Made);
+		}
+		const int32 Frames = int32((Done + 1.5) * 48000);
+		TArray<float> Two; Two.SetNumZeroed(Frames * 2); Oc->Render(Two.GetData(), Frames, 2);
+		auto Part = [&](double From, double To) { double Sum = 0; int32 Count = 0; for (int32 I = int32(From * 48000); I < FMath::Min(Frames, int32(To * 48000)); ++I, ++Count) Sum += double(Two[I * 2]) * Two[I * 2]; return FMath::Sqrt(Sum / FMath::Max(1, Count)); };
+		During = Part(0.3, 0.1 + Secs); Silence = Part(Done + 0.1, Done + 1.4);
+		Oc->Close();
+	};
+	{
+		// a made mumble: noise pulsed at syllable rate, two seconds (so a 3.5 s over chains two), and a made tail
+		S47CB::FOverSound Rec;
+		TSharedRef<FS47AudioContext> Mk = FS47AudioContext::Make(48000.f);
+		TSharedRef<FS47AudioBuffer> Mum = Mk->CreateBuffer(1, 48000 * 2, 48000.f), Tl = Mk->CreateBuffer(1, 48000 * 6 / 10, 48000.f);
+		for (int32 I = 0; I < Mum->Length(); ++I) Mum->GetChannelData(0)[I] = float((Rs.FRand() * 2 - 1) * 0.05 * (0.6 + 0.4 * FMath::Sin(I / 48000.0 * 2 * PI * 4)));
+		for (int32 I = 0; I < Tl->Length(); ++I) Tl->GetChannelData(0)[I] = float((Rs.FRand() * 2 - 1) * 0.03 * (1 - I / double(Tl->Length())));
+		Mk->Close();
+		Rec.Voice = { Mum, Mum }; Rec.Tail = Tl;
+		double During = 0, Silence = 0, Done = 0;
+		RenderOver(Rec, 3.5, During, Silence, Done);
+		Check(During > 0.005 && Silence < 1e-5 && FMath::IsNearlyEqual(Done, 0.1 + 0.05 + 3.5 + 0.6, 1e-6), FString::Printf(TEXT("CB-SOUND: a recorded over: %.4f while it lasts, %.6f after its tail (done at %.2f s): no hiss left on"), During, Silence, Done));
+		double FDuring = 0, FSilence = 0, FDone = 0;
+		RenderOver(S47CB::FOverSound(), 3.0, FDuring, FSilence, FDone);
+		Check(FDuring > 0.001 && FSilence < 1e-5 && FDone < 0.1 + 0.05 + 3.0 + 0.25, FString::Printf(TEXT("CB-SOUND: without the clips the static voice stands in: %.4f while it lasts, %.6f after it"), FDuring, FSilence));
+	}
+	{
+		// CB-ONLY-REAL-20261116: the channel never opens by itself; a call sounds only with words to show for every line
+		FS47CBLine Said; Said.Text = TEXT("Breaker one-nine, you got your ears on?"); Said.Who = TEXT("man");
+		FS47CBLine Blank = Said; Blank.Text = TEXT("  ");
+		FS47CB NoSet(nullptr);
+		Check(S47CB::Speakable({ Said }) && !S47CB::Speakable({}) && !S47CB::Speakable({ Blank }) && !S47CB::Speakable({ Said, Blank })
+			&& NoSet.Call({ Blank }, TOptional<FVector>(), nullptr) == 0 && !NoSet.bBusy,
+			TEXT("CB-ONLY-REAL: no squelch, mumble or tail without words: a call with no line, or a line with no words, is not played"));
+		Check(!S47CB::Clip(TEXT("cbnothing")).IsValid() && S47CB::Clips(TEXT("cbnothing")) == 0 && S47CB::Recorded(false).Voice.Num() == (S47CB::Clips(TEXT("cbmumble")) > 0 ? 3 : 0),
+			FString::Printf(TEXT("CB-SOUND: clips found when the build has them (%d mumble, %d tail, %d bed), none asked for that is not there"), S47CB::Clips(TEXT("cbmumble")), S47CB::Clips(TEXT("cbtail")), S47CB::Clips(TEXT("cbbed"))));
+	}
 	return bOk;
 }

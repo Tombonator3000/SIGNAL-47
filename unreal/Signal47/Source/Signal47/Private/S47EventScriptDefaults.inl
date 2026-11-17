@@ -5,7 +5,7 @@ static const TCHAR* const S47EventScriptBuiltIn[][2]={
   "version": 1,
   "id": "array_burst",
   "name": "The array catches a burst off the main beam",
-  "notes": "Played by S47Happenings when the burst starts. The code picks the place and the bearing; this file says what the player hears, sees and keeps. Words: {az} {spread} {target} {burst_night} {map_key} {clock} {day} {night}.",
+  "notes": "Played by S47Happenings when the burst starts. The code picks the place and the bearing; this file says what the player hears, sees and keeps. Words: {az} {spread} {target} {target_title} {burst_night} {map_key} {clock} {day} {night}.",
   "enabled": true,
   "gates": {},
   "beats": [
@@ -13,7 +13,8 @@ static const TCHAR* const S47EventScriptBuiltIn[][2]={
     { "at": 0, "do": "tone", "hz": 1400, "secs": 0.05, "gain": 0.06, "wave": "square", "repeat": 6, "every": 0.12 },
     { "at": 0, "do": "printer", "gain": 0.3, "delay": 1, "stop": 3 },
     { "at": 0, "do": "evidence", "key": "array_burst_d{burst_night}", "text": "At {clock} the array caught a short burst off the main beam, about {az} degrees from SARO, give or take {spread}. The printer ran a line by itself." },
-    { "at": 0.8, "do": "toast", "text": "ARRAY / Off the main beam: about {az} degrees. On your map ({map_key}).", "secs": 5 }
+    { "at": 0.8, "do": "toast", "text": "ARRAY / Off the main beam: about {az} degrees. On your map ({map_key}).", "secs": 5 },
+    { "at": 4.5, "do": "thought", "text": "It's on my map. {target_title}.", "secs": 5 }
   ]
 })S47JSON")},
  {TEXT("town_blackout"),TEXT(R"S47JSON({
@@ -62,9 +63,9 @@ static const TCHAR* const S47EventScriptBuiltIn[][2]={
   "version": 1,
   "id": "beam_figure",
   "name": "A figure at the end of the flashlight beam",
-  "notes": "N1110. Played by S47Happenings after midnight, out on foot with the flashlight on: at the far end of the beam somebody stands on the land, the view snaps to it, and it is gone. The night goes quiet first (silence), and the code draws the body 3 s later (S47Hap::SilenceLead) and takes it away 1.7 s after that; this file says what the camera, the lamp and the notebook do. Point: figure (its chest). The camera_snap plays only after 02:00 (the code leaves it out earlier: silence and the figure alone). It stands 24 m out. Words: {clock} {day} {night}.",
+  "notes": "N1110. Played by S47Happenings out on foot with the flashlight on, from dark out in the county and after midnight at SARO (DARK-OUT-20261117, round 12d): at the far end of the beam somebody stands on the land, the view snaps to it, and it is gone. The night goes quiet first (silence), and the code draws the body 3 s later (S47Hap::SilenceLead) and takes it away 1.7 s after that; this file says what the camera, the lamp and the notebook do. Point: figure (its chest). The camera_snap plays only after 02:00 (the code leaves it out earlier: silence and the figure alone). It stands 24 m out. Words: {clock} {day} {night}.",
   "enabled": true,
-  "gates": { "tier": "glimpse", "hours": [0, 4.5], "if": ["outdoors", "on_foot"] },
+  "gates": { "tier": "glimpse", "hours": [20, 4.5], "if": ["outdoors", "on_foot"] },
   "beats": [
     { "at": 0, "do": "silence", "secs": 6, "level": 0.03 },
     { "at": 3.3, "do": "camera_snap", "point": "figure", "fov": 42, "in": 0.3, "hold": 1.0, "out": 0.8, "shake": 0.15, "scare": "soft" },

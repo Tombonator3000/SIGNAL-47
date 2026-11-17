@@ -73,6 +73,10 @@ struct FS47AlbumShot
 	double Clock = 0;
 	FString Place, Text;
 	bool bOdd = false;
+	// LOOP-R2A-20261116: the flash fired for this frame (saved as "flash", only when it did): a figure in it pays $5 more at OPS
+	bool bFlash = false;
+	// DEVELOP-FINDS-20261117: the developing has looked for what is too small on it (FS47Enlarger::Developed); saved as "devChecked", only when set
+	bool bDevChecked = false;
 	// En lesbar erstatnings-JPEG er ikke det opprinnelige fotografiet.
 	bool bUnavailable = false;
 	/** ENLARGE-20261108: the negative, twice the print's size, as it was rendered (no grain): a data URL, or empty. Only the newest
@@ -120,6 +124,9 @@ struct FS47AlbumDeps
 	TFunction<void(const FS47AlbumShot&, bool, int32)> Done;
 	/** Attach only features actually framed at exposure time, before persistent storage. */
 	TFunction<void(FS47AlbumShot&)> Tag;
+	/** CAMERA-UPGRADES-20261116: the flash is in hand here (Freeform); and it went off at a free frame (S47CameraKit::Fired). */
+	TFunction<bool()> Flash;
+	TFunction<void()> Fired;
 	/** Keep each exposure's negative at twice the print's size, for the darkroom's enlarger (Freeform). */
 	TFunction<bool()> Negative;
 	/** A free frame taken here and now may keep the face (main.ts: chapter four, out of doors, on foot). */
@@ -191,6 +198,8 @@ public:
 	bool InSight(const FVector& From, const FVector& To, double Cap = 1e30) const { return !Blocked(From, To, 1, Cap); }
 
 	static FString RollText(int32 Left);
+	/** LOOP-R3C-20261116: the flash goes off (and is seen: FS47AlbumDeps::Fired) only with a frame that was really taken. */
+	static bool FlashGoesOff(bool bFlash, bool bRendered) { return bFlash && bRendered; }
 	static bool SelfTest(TArray<FString>& Lines);
 
 private:

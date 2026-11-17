@@ -44,6 +44,14 @@
 // all three (Tom, 13 November); a wrong one filed as one gives none until it is taken out again (REVIEW 14 Nov: that file; a kind's own file elsewhere still counts). Saved, all
 // optional: "names": { "<number>": { "n": "...", "d": day } }; "merged": [ { "into": n, "from": n, "night": k, "was": stage,
 // "name": "...", "nameDay": d, "had": b } ]; "paid": [numbers]. A save from slices 1 and 2 has neither and reads as it was.
+//
+// FIELD-SOURCES-20261114 trinn 3 (14 November; Tom's decisions 6, 7 and 9): the phenomenon's entry in its file. A tag may carry the
+// field source it was got at (FS47FieldSources' id; saved as the tag's "s"), and a file shows, for each source among its tags, one
+// entry of what came from that one place and night: the signal, the bearing, lights and marks, photographs, samples, statements
+// (the session gathers them: FFile::Entries, typed by EntryHead and EntryRow). A photograph whose original was not secured when the
+// player was taken from the field (the roll still in the camera; FS47FreeformSession::PhotoFogged) is Lost: it stays in the file as
+// seen, never as on film, and its print counts for nothing (saved as "lost": [claim ids]). Both optional: an older save reads as it
+// was. No counters, no empty boxes for what is missing, never what it is.
 namespace S47Dossier
 {
  enum class EKind : int32 { Small=0, Low, Tall, Silver, Shining, Count, None=-1 };
@@ -154,6 +162,9 @@ namespace S47Dossier
   FString Name,Named;
   bool bFiled=false;
   TArray<int32> Merged,MergedNight,Hours;
+  // trinn 3: the photographs in it whose original was lost in the light (not in Photos); the field sources among its tags, in the
+  // order first logged; the phenomenon's entries the session typed for them (Sheet prints them; empty: none)
+  TArray<FString> Lost,Sources,Entries;
  };
  // Slice 2: two files side by side, box by box: 0 one of them has nothing there, 1 they agree, 2 they differ.
  SIGNAL47_API TArray<int32> Agreement(const FFile& A,const FFile& B);
@@ -212,6 +223,17 @@ namespace S47Dossier
  SIGNAL47_API FString FiledWords();                      // the slip's line when a file is FILED: it goes to Dr. Ward's review
  SIGNAL47_API FString NameHint();                        // the empty field's hint
  SIGNAL47_API FString MergedLine(const TArray<int32>& Numbers); // THEM: "Filed in it as one: UNKNOWN 3."; empty for none
+
+ // ---------- FIELD-SOURCES-20261114 trinn 3: the phenomenon's entry ----------
+ // The entry's head ("FROM ONE PLACE AND NIGHT / NIGHT 03 / THE DRY WASH") and a row of it ("SAMPLE      JAR 2 / ..."): What one of
+ // EntryWhat's words. A photograph whose original was lost in the light, on the file's sheet.
+ // PLASTER-CAST-20261114: Cast, a plaster cast of a print or a mark (S47PlasterCast.h)
+ enum class ERow : int32 { Signal=0, Bearing, Light, Trace, Photo, Sample, Statement, Seen, Cast, Count };
+ SIGNAL47_API FString EntryHead(int32 Night,const FString& Place);
+ SIGNAL47_API FString EntryRow(ERow What,const FString& Said);
+ SIGNAL47_API FString EntryHeading(); // the line over the entries on the sheet
+ SIGNAL47_API FString LostLine(int32 Night,const FString& PhotoId);
+ SIGNAL47_API TArray<FString> EntryWords(); // every fixed word of the entry (in Words)
 }
 
 class SIGNAL47_API FS47Dossier
@@ -220,11 +242,12 @@ public:
  // LOOP-DOSSIER-GIVES-20261113: Hour, the whole hour of the clock it was logged at (0 to 23; -1: not kept, as in a save from before),
  // and where the player stood (road-local x east, z south; bWhere false: not kept, or logged at a bench and not where it was got).
  // Slice 2: File, the file it went into (0-based: its number less one).
- struct FTag { FString Key; S47Dossier::EKind Kind=S47Dossier::EKind::None; S47Dossier::EType Type=S47Dossier::EType::None; int32 Day=1; int32 Hour=-1; bool bWhere=false; double X=0,Z=0; int32 File=0; };
+ // Trinn 3 (FIELD-SOURCES-20261114): SourceId, the field source it was got at (empty: none known; saved as "s").
+ struct FTag { FString Key; S47Dossier::EKind Kind=S47Dossier::EKind::None; S47Dossier::EType Type=S47Dossier::EType::None; int32 Day=1; int32 Hour=-1; bool bWhere=false; double X=0,Z=0; int32 File=0; FString SourceId; };
  // What an older save kept, for Rebuild: a finding's key, its text and its day.
  struct FOld { FString Key,Text; int32 Day=0; };
 
- void Reset(){Sequence.Reset();Kept.Reset();Given.Reset();Spent.Reset();Same.Reset();Reached.Reset();Merges.Reset();Names.Reset();PaidFiles.Reset();}
+ void Reset(){Sequence.Reset();Kept.Reset();Given.Reset();Spent.Reset();Same.Reset();Reached.Reset();Merges.Reset();Names.Reset();PaidFiles.Reset();Lost.Reset();}
  bool IsEmpty() const{return Kept.IsEmpty();}
  // A tag on a find. False when the key has one already, when the kind has no file (the shade), or when that box gives nothing for
  // this one. Slice 2: it goes into the file it ties to (see the head of this file), else it opens the next.
@@ -308,6 +331,16 @@ public:
  int32 HabitHourFile(double Clock,const TMap<int32,int32>& Came,int32 Night,int32& OutHour) const;
  int32 HabitLampFile(S47Dossier::EKind Near,const TMap<int32,int32>& Came,int32 Night) const;
 
+ // ---------- FIELD-SOURCES-20261114 trinn 3 ----------
+ // The source a find was got at: set once it is known (false: no such tag, an id too long, or the same already); the sources of a
+ // file as it stands (its own and those filed in it as one), each once, in the order logged. A photograph's original lost in the
+ // light, or found again (a better frame of the same claim that was secured): false when nothing changed.
+ bool SetSource(const FString& Key,const FString& SourceId);
+ FString SourceOf(const FString& Key) const;
+ TArray<FString> SourcesOfFile(int32 Number) const;
+ bool SetLost(const FString& Key,bool bLost);
+ bool IsLost(const FString& Key) const{return Lost.Contains(Key);}
+
 private:
  TArray<S47Dossier::EKind> Sequence;
  TArray<FTag> Kept;
@@ -328,6 +361,7 @@ private:
  TMap<int32,FNamed> Names;
  TArray<FMerge> Merges;
  TSet<int32> PaidFiles;           // the files whose allowance for being FILED is paid (saved as "paid", their numbers)
+ TSet<FString> Lost;              // trinn 3: photograph tags whose original was lost in the light (saved as "lost")
  int32 Root(int32 File) const;    // the file it is in now, 0-based
  bool IsIn(const FTag& One,int32 File) const{return Root(One.File)==File;}
  bool HasMembers(int32 File) const{return Merges.ContainsByPredicate([File](const FMerge& One){return One.Into==File;});}

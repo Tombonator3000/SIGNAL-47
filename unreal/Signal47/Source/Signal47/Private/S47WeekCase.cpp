@@ -1,4 +1,5 @@
 #include "S47WeekCase.h"
+#include "S47WeekCasePost.h"
 #include "S47Drive.h"
 #include "S47FarmBuildings.h"
 #include "S47FarmSite.h"
@@ -172,7 +173,7 @@ FS47WeekCase::FOut FS47WeekCase::StepState(FState& S,const FPlan& P,const FIn& I
   if(In.Night>S.CaseNight){Over(EOutcome::A,true,TEXT("its night slept through"));break;}
   // CRIT9-20261109: the bearing slip on the case's own evening (the night before, the farm has nothing yet).
   if(!S.bForced&&In.Night==S.CaseNight&&In.Hour>=SlipFrom&&In.Hour<SlipUntil&&!S.bSlip)O.bSlip=true;
-  if(In.Night==S.CaseNight&&In.Hour>=NightCallAt)To(EPhase::Night,TEXT("ten to two"));
+  if(In.Night==S.CaseNight&&In.Hour>=P.CallAt)To(EPhase::Night,TEXT("ten to two"));
   break;
  case EPhase::Night:
  {
@@ -180,11 +181,11 @@ FS47WeekCase::FOut FS47WeekCase::StepState(FState& S,const FPlan& P,const FIn& I
   // CRIT9-20261109: too late is when phases one and two would no longer fit before the night's end (the case would end in B with
   // the player still at the door), not only four o'clock.
   const double Fits=(FMath::Max(Phase1Min,P.Phase1Auto)+FMath::Clamp(P.Phase2Len,30.,150.))*FMath::Clamp(In.Rate,0.,600.)/3600.;
-  const bool bTooLate=!S.bForced&&(In.Hour>=ArriveBy||(In.Hour>=ArriveFrom&&In.Hour+Fits>=LastHour));
+  const bool bTooLate=!S.bForced&&(In.Hour>=ArriveBy||(In.Hour>=P.ArriveAt&&In.Hour+Fits>=LastHour));
   if(In.Night>S.CaseNight||bTooLate){Over(EOutcome::A,true,TEXT("never came: let be"));break;}
-  if(!S.bForced&&!S.bNightCall&&In.Hour>=NightCallAt&&In.Hour<NightCallUntil)O.bNightCall=true;
+  if(!S.bForced&&!S.bNightCall&&In.Hour>=P.CallAt&&In.Hour<P.CallUntil)O.bNightCall=true;
   // Not on top of anything else on the ground: it waits for the ground to be free.
-  if(In.bAtFarm&&!In.bTaken&&In.bGroundFree&&(S.bForced||In.Hour>=ArriveFrom)){S.CaseAge=0;O.bBegan=true;To(EPhase::Phase1,TEXT("came to the farm"));}
+  if(In.bAtFarm&&!In.bTaken&&In.bGroundFree&&(S.bForced||In.Hour>=P.ArriveAt)){S.CaseAge=0;O.bBegan=true;To(EPhase::Phase1,TEXT("came to the farm"));}
   break;
  }
  case EPhase::Phase1:
@@ -199,7 +200,7 @@ FS47WeekCase::FOut FS47WeekCase::StepState(FState& S,const FPlan& P,const FIn& I
   if(!S.bForced&&In.Hour>=LastHour){S.bHeldForStory=false;O.bEscalated=true;To(EPhase::Phase2,TEXT("the night is ending: it wants out"));break;}
   const bool bReady=S.Age>=(In.bKnocked?Phase1Min:FMath::Max(Phase1Min,P.Phase1Auto));
   if(!bReady)break;
-  if(!MayEscalate(In.Hour,In.Rate)){S.bHeldForStory=true;break;}
+  if(!MayEscalate(In.Hour,In.Rate)||(!S.bForced&&!In.bTierOk)){S.bHeldForStory=true;break;}
   S.bHeldForStory=false;O.bEscalated=true;To(EPhase::Phase2,In.bKnocked?TEXT("knocked: it wants out"):TEXT("no knock: it wants out"));
   break;
  }
@@ -296,15 +297,40 @@ FS47FarmShedDoor::EMood FS47WeekCase::MoodFor(EPhase P)
 bool FS47WeekCase::Holds(const US47Main* M)
 {
  const FS47FreeformSession* F=M&&M->IsFreeform()&&M->Freeform?M->Freeform.Get():nullptr;
- return F&&F->WeekCase&&F->WeekCase->HoldsGround();
+ // WEEK3-CASE-20261117: the week-three case on the ground holds it the same way (S47WeekCasePost.h); the farm stays the shed's.
+ return F&&((F->WeekCase&&F->WeekCase->HoldsGround())||(F->WeekPost&&F->WeekPost->HoldsGround()));
 }
 bool FS47WeekCase::HoldsFarm(const US47Main* M)
 {
  const FS47FreeformSession* F=M&&M->IsFreeform()&&M->Freeform?M->Freeform.Get():nullptr;
  return F&&F->WeekCase&&F->WeekCase->HoldsFarm();
 }
+bool FS47WeekCase::NightHoldsState(const FState& S,int32 Night,double Hour)
+{
+ switch(S.Phase)
+ {
+  case EPhase::Day: return S.CaseNight>0&&Night==S.CaseNight&&Hour>=SlipFrom;
+  case EPhase::Night: case EPhase::Phase1: case EPhase::Phase2: case EPhase::Phase3: return true;
+  case EPhase::Out: return !S.bSettled; // still at the place after the search: a taking would change the way out
+  default: return false;
+ }
+}
+bool FS47WeekCase::WeekCaseNightHolds(const US47Main* M)
+{
+ const FS47FreeformSession* F=M&&M->IsFreeform()&&M->Freeform?M->Freeform.Get():nullptr;
+ if(!F)return false;
+ const double Clock=F->Clock();
+ const int32 Night=FS47FreeformSession::NightOf(Clock);const double Hour=FS47Happenings::NightHour(Clock);
+ return (F->WeekCase&&F->WeekCase->NightHolds(Night,Hour))||(F->WeekPost&&F->WeekPost->NightHolds(Night,Hour));
+}
 FString FS47WeekCase::DangerOf(const US47Main* M){return Holds(M)?FString(TEXT("the week's case on the ground")):FString();}
-FString FS47WeekCase::RestBlockOf(const US47Main* M){return Holds(M)?FString(TEXT("Not now. Not with that shed the way it is.")):FString();}
+FString FS47WeekCase::RestBlockOf(const US47Main* M)
+{
+ if(!Holds(M))return FString();
+ const bool bPost=M->Freeform->WeekPost&&M->Freeform->WeekPost->HoldsGround();
+ return RestBlockText(bPost);
+}
+FString FS47WeekCase::RestBlockText(bool bPost){return FString(bPost?TEXT("Not now. Not with that place the way it is."):TEXT("Not now. Not with that shed the way it is."));}
 
 FVector2D FS47WeekCase::ShedRoad()
 {
@@ -869,6 +895,18 @@ bool FS47WeekCase::SelfTest(TArray<FString>& Lines)
   Check(DangerOf(nullptr).IsEmpty()&&RestBlockOf(nullptr).IsEmpty()&&!Holds(nullptr),TEXT("with no game nothing is held"));
  }
  {
+  // LOOP-R13B-20261117: the case's whole night, from the slip hour (19:00) on its night to its end: field and site visits and the
+  // highway UFO ask WeekCaseNightHolds, so that neither a field visit nor a taking wrecks the case its slip sent the player out for.
+  FState S;S.CaseNight=5;
+  S.Phase=EPhase::Day;const bool bEvening=NightHoldsState(S,5,SlipFrom)&&NightHoldsState(S,5,23.5)&&!NightHoldsState(S,5,SlipFrom-.25)&&!NightHoldsState(S,4,20.)&&!NightHoldsState(S,6,20.);
+  bool bOn=true;for(const EPhase Ph:{EPhase::Night,EPhase::Phase1,EPhase::Phase2,EPhase::Phase3}){S.Phase=Ph;bOn&=NightHoldsState(S,5,26.5);}
+  S.Phase=EPhase::Out;S.bSettled=false;const bool bStill=NightHoldsState(S,5,27.);S.bSettled=true;const bool bLet=!NightHoldsState(S,5,27.);
+  S.Phase=EPhase::Hook;const bool bHook=!NightHoldsState(S,5,20.);S.Phase=EPhase::Done;const bool bDone=!NightHoldsState(S,5,20.);
+  FS47WeekCase C(nullptr);C.S=S;C.S.Phase=EPhase::Night;
+  Check(bEvening&&bOn&&bStill&&bLet&&bHook&&bDone&&C.NightHolds(5,26.)&&!FS47WeekCasePost(nullptr).NightHolds(5,20.)&&!WeekCaseNightHolds(nullptr),
+   TEXT("LOOP-R13B: a week case holds its night from the slip hour to its end (Day from 19:00 on its night, the night and the ground, Out until settled); not before, not other nights, not with no game"));
+ }
+ {
   // Saving: on the ground is saved as the night still waiting; a load never resumes on the ground.
   FState S;S.Phase=EPhase::Phase3;S.CaseNight=5;S.bDaleHook=S.bSlip=S.bNightCall=true;
   FState L=LoadState(SaveState(S));
@@ -1040,17 +1078,20 @@ bool FS47WeekCase::SelfTest(TArray<FString>& Lines)
   FS47MessageQueue Q;
   using FQ=FS47MessageQueue;
   Q.Push(TEXT("WALKIE 1, DALE: Listen."),3.f,FQ::EPri::Dale);
-  Q.Push(S47Thought::Line(ThoughtLocked()),4.f,FQ::EPri::Radio);
-  Q.Push(S47Thought::Line(ThoughtLockedIn()),4.5f,FQ::EPri::Radio);
+  // TEXT-CALM-20261115: a thought is EPri::Thought in the short lane; it still waits for the voice and comes one at a time
+  Q.Push(S47Thought::Line(ThoughtLocked()),4.f,FQ::EPri::Thought);
+  Q.Push(S47Thought::Line(ThoughtLockedIn()),4.5f,FQ::EPri::Thought);
   int32 Most=0;TArray<FString> Seen;double Now=0;
   for(int32 I=0;I<600;++I)
   {
    Now+=.05;Q.Step(Now,.05);
-   const FQ::FItem* Sp=Q.Showing(FQ::ELane::Speech);const FQ::FItem* Hi=Q.Showing(FQ::ELane::Hint);
-   Most=FMath::Max(Most,(Sp?1:0)+(Hi&&S47Thought::Is(Hi->Text)?1:0));
-   if(Sp&&(Seen.IsEmpty()||Seen.Last()!=Sp->Text))Seen.Add(Sp->Text);
+   const FQ::FItem* Sp=Q.Showing(FQ::ELane::Speech);int32 Thoughts=0;const FQ::FItem* Th=nullptr;
+   for(int32 S=1;S<FQ::Slots;++S)if(const FQ::FItem* X=Q.ShowingSlot(S);X&&S47Thought::Is(X->Text)){++Thoughts;Th=X;}
+   Most=FMath::Max(Most,(Sp?1:0)+Thoughts);
+   const FQ::FItem* Now1=Sp?Sp:Th;
+   if(Now1&&(Seen.IsEmpty()||Seen.Last()!=Now1->Text))Seen.Add(Now1->Text);
   }
-  Check(Most==1&&Seen.Num()==3&&Seen[0].Contains(TEXT("DALE"))&&Seen[1]==S47Thought::Line(ThoughtLocked())&&Seen[2]==S47Thought::Line(ThoughtLockedIn())&&FQ::Classify(Seen[1])==FQ::EPri::Hint&&S47Thought::Words(Seen[1])==ThoughtLocked(),
+  Check(Most==1&&Seen.Num()==3&&Seen[0].Contains(TEXT("DALE"))&&Seen[1]==S47Thought::Line(ThoughtLocked())&&Seen[2]==S47Thought::Line(ThoughtLockedIn())&&FQ::Classify(Seen[1])==FQ::EPri::Thought&&S47Thought::Words(Seen[1])==ThoughtLocked(),
    TEXT("the thoughts go through the one queue, one at a time, after a voice, in order"));
  }
  // Patch 3: Dale's morning follows the way out; every new line is clean.

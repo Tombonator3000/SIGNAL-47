@@ -151,7 +151,13 @@ void SS47ScreenView::SetScreen(const TSharedRef<SWidget>& InContent, const TShar
 {
 	S47_USING_THEME
 	Content = InContent;
+	const TSharedPtr<SWidget> WasKeys = KeysTo.Pin();
 	KeysTo = InKeysTo.IsValid() ? InKeysTo : TSharedPtr<SWidget>(InContent);
+	// OPS-RECORDS-FIX-20261115: a page built again on the glass (a tab, a pick) gives the keys to its new target once it has been
+	// laid out (drawn once). Before, the keys stayed where they were while the focus was anywhere in the window, and a first page
+	// whose target takes no focus (the frame's SOverlay) left the focus on the window itself: the pad's D-pad never reached the
+	// new page's list (Tom plays with the pad on the TV).
+	if (bWorld && KeysTo.Pin() != WasKeys) RefocusAfter = int64(DrawFrames);
 	// the way back, as the menus show their keys (.keys)
 	const TSharedRef<SWidget> Hints = KeyHints({ { TEXT("ESC"), TEXT("BACK"), [this] { Leave(); } } });
 	if (bWorld)
@@ -165,8 +171,9 @@ void SS47ScreenView::SetScreen(const TSharedRef<SWidget>& InContent, const TShar
 		 [SNew(SBox).Padding(FMargin(Units*ContentInset,Units*.75f*ContentInset))
 		  [SNew(SVerticalBox)
 		   +SVerticalBox::Slot().FillHeight(1)[InContent]
+		   // R8A-20261117 (the terminal critic: the key line was too faint and small to read on the glass): full phosphor, 20
 		   +SVerticalBox::Slot().AutoHeight().Padding(FMargin(14,8,4,6))
-		    [SNew(STextBlock).Text(FText::FromString(TEXT("ESC / RETURN TO ROOM     CLICK / SELECT     SCROLL / PAGE"))).Font(S47Style::Mono(18)).ColorAndOpacity(Css(0x8cffa4,.8f))]]]);
+		    [SNew(STextBlock).Text(FText::FromString(TEXT("ESC / RETURN TO ROOM     CLICK / SELECT     SCROLL / PAGE"))).Font(S47Style::Mono(20)).ColorAndOpacity(Css(0x8cffa4,1.f))]]]);
 		ChildSlot[SNew(SBox)];
 		return;
 	}
@@ -181,6 +188,29 @@ void SS47ScreenView::SetScreen(const TSharedRef<SWidget>& InContent, const TShar
 		]
 		+ SOverlay::Slot().HAlign(HAlign_Center).VAlign(VAlign_Bottom).Padding(0, 0, 0, Px(26))[Hints]
 	];
+}
+
+void SS47ScreenView::SetParked(bool bOn)
+{
+	if (bParked == bOn) return;
+	bParked = bOn;
+	if (bOn)
+	{
+		// the button that opened the paper is let go on the glass as well, and the real pointer is free for the paper
+		Held.Reset();
+		if (FSlateApplication::IsInitialized())
+		{
+			if (User.IsValid()) FSlateApplication::Get().ReleaseAllPointerCapture(User->GetUserIndex());
+			if (HasMouseCapture()) FSlateApplication::Get().ReleaseAllPointerCapture();
+		}
+		LeaveGraceUntil = 0;
+	}
+	else LeaveGraceUntil = FPlatformTime::Seconds() + .6;
+}
+
+bool SS47ScreenView::LeaveKeyCounts(const FKeyEvent& E) const
+{
+	return !bParked && !E.IsRepeat() && FPlatformTime::Seconds() >= LeaveGraceUntil;
 }
 
 void SS47ScreenView::Leave()
@@ -264,7 +294,7 @@ void SS47ScreenView::Tick(const FGeometry& G, const double InCurrentTime, const 
 	}
 	bGlassMoving = bMovingNow;
 	// opening the modal gave every user (this one too) the modal's focus: the keys go to the screen
-	if (!KeysInside()) FocusInside();
+	if (!KeysInside() || Refocus()) FocusInside();
 	Renderer->DrawWindow(Target.Get(), Window->GetHittestGrid(), Window.ToSharedRef(), PicW / Units, FVector2D(PicW, PicH), Dt);
  ++DrawFrames;
 	if (bLeaving && T <= 0.f) Finish();
@@ -305,6 +335,7 @@ void SS47ScreenView::FocusInside()
 	TSharedPtr<SWidget> K = KeysTo.Pin();
 	if (!K.IsValid()) K = Content;
 	if (!K.IsValid()) return;
+	RefocusAfter = -1;
 	FSlateApplication::Get().SetUserFocus(User->GetUserIndex(), K, EFocusCause::SetDirectly);
 	if (!bKeysLogged) UE_LOG(LogTemp, Display, TEXT("S47: screen %d keys to %s (%s)"), Screen, *K->GetTypeAsString(), KeysInside() ? TEXT("on the glass") : TEXT("NOT on the glass"));
 	bKeysLogged = true;
@@ -350,6 +381,7 @@ FWidgetPath SS47ScreenView::PathAt(const FVector2D& Px) const
 
 FReply SS47ScreenView::Route(const FGeometry& G, const FPointerEvent& E, int32 Kind)
 {
+	if (bParked) return FReply::Handled().ReleaseMouseCapture();
 	if (!bWorld || !bStarted || bLeft || !User.IsValid()) return FReply::Unhandled();
 	FVector2D Px(-PicW, -PicH);
 	const bool bRay = ToPicture(G, E.GetScreenSpacePosition(), Px);
@@ -377,6 +409,8 @@ FReply SS47ScreenView::Route(const FGeometry& G, const FPointerEvent& E, int32 K
 	default: App.RouteMouseWheelOrGestureEvent(Path, V, nullptr); break;
 	}
 	bForwarding = false;
+	// OPS-READ-20261117: the click opened a paper over the screen (SetParked): it keeps neither the pointer nor the button
+	if (bParked) return FReply::Handled().ReleaseMouseCapture();
 	// the real pointer stays with the screen while a button is held (a drag that leaves the window)
 	if (Kind == RDown || Kind == RDouble) return FReply::Handled().CaptureMouse(SharedThis(this));
 	if (Kind == RUp && Held.IsEmpty()) return FReply::Handled().ReleaseMouseCapture();
@@ -421,14 +455,15 @@ FReply SS47ScreenView::OnKeyDown(const FGeometry& G, const FKeyEvent& E)
 	if (bForwarding) return FReply::Unhandled();
 	const FKey K = E.GetKey();
 	// (use's other key, Enter, and Space press the key chosen on the screen)
+	if (bParked) return FReply::Unhandled(); // (OPS-READ-20261117: the paper over it has the keys)
 	if (K == EKeys::Escape || K == EKeys::Gamepad_FaceButton_Right || (bUseLeaves && !K.IsGamepadKey() && S47Keys::Is(TEXT("use"), K) && K != EKeys::Enter && K != EKeys::SpaceBar))
 	{
-		Leave();
+		if (LeaveKeyCounts(E)) Leave();
 		return FReply::Handled();
 	}
 	if (!bWorld) return FReply::Unhandled();
 	if (bLeaving || !User.IsValid()) return FReply::Handled();
-	if (!KeysInside()) FocusInside();
+	if (!KeysInside() || Refocus()) FocusInside();
 	bForwarding = true;
 	FSlateApplication::Get().ProcessKeyDownEvent(FKeyEvent(K, E.GetModifierKeys(), User->GetUserIndex(), E.IsRepeat(), E.GetCharacter(), E.GetKeyCode()));
 	bForwarding = false;
@@ -437,6 +472,8 @@ FReply SS47ScreenView::OnKeyDown(const FGeometry& G, const FKeyEvent& E)
 
 FReply SS47ScreenView::OnKeyUp(const FGeometry& G, const FKeyEvent& E)
 {
+	if (bParked) return FReply::Unhandled();
+	LeaveGraceUntil = 0; // (the key that put the paper down is up)
 	if (bForwarding || !bWorld || !User.IsValid()) return FReply::Unhandled();
 	bForwarding = true;
 	FSlateApplication::Get().ProcessKeyUpEvent(FKeyEvent(E.GetKey(), E.GetModifierKeys(), User->GetUserIndex(), E.IsRepeat(), E.GetCharacter(), E.GetKeyCode()));
@@ -446,6 +483,7 @@ FReply SS47ScreenView::OnKeyUp(const FGeometry& G, const FKeyEvent& E)
 
 FReply SS47ScreenView::OnKeyChar(const FGeometry& G, const FCharacterEvent& E)
 {
+	if (bParked) return FReply::Unhandled();
 	if (bForwarding || !bWorld || bLeaving || !User.IsValid()) return FReply::Unhandled();
 	bForwarding = true;
 	FSlateApplication::Get().ProcessKeyCharEvent(FCharacterEvent(E.GetCharacter(), E.GetModifierKeys(), User->GetUserIndex(), E.IsRepeat()));

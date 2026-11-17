@@ -8,6 +8,7 @@
 #include "Materials/MaterialInterface.h"
 #include "S47Bodycam.h"
 #include "S47Docs.h"
+#include "S47CameraKit.h"
 #include "S47FieldCamera.h"
 #include "S47FilmFace.h"
 #include "S47Image.h"
@@ -49,7 +50,7 @@ FS47Cam FS47Album::PhotoCam() const
 {
 	// fcam.photoCam: the player's eye, the photograph's lens (PHOTO_FOV, 16:10)
 	FS47Cam C;
-	C.Fov = US47FieldCamera::PHOTO_FOV;
+	C.Fov = D.Fcam ? D.Fcam->LensFov() : US47FieldCamera::PHOTO_FOV; // CAMERA-UPGRADES-20261116: the lens on now
 	C.Aspect = double(US47FieldCamera::PHOTO_W) / US47FieldCamera::PHOTO_H;
 	if (!D.Fcam) return C;
 	const FRotationMatrix R(D.Fcam->PhotoRot);
@@ -148,6 +149,8 @@ FS47AlbumShot FS47Album::Expose()
 	O.Seed = Seed;
 	O.W = bSmall ? 320 : 640;
 	O.Super = !bSmall && D.Negative && D.Negative() ? 2 : 1;
+	// CAMERA-UPGRADES-20261116: the flash, armed and in hand, fires for the player's own free frames (S47CameraKit.h)
+	O.bFlash = F && F->bFlashOn && D.Flash && D.Flash();
 	// D48-20261110 (D46-27): the data back's date in the corner of every frame, on the film before the grain (and on the face's frame too)
 	const FString Imprint = D.Date ? US47FieldCamera::DataBackText(D.Date(Clock)) : FString();
 	if (bFace || !Imprint.IsEmpty()) O.Post = [Seed, Side, bFace, Imprint](TArray<FColor>& Raw, int32 W, int32 H)
@@ -156,9 +159,10 @@ FS47AlbumShot FS47Album::Expose()
 		if (!Imprint.IsEmpty()) US47FieldCamera::DataBack(Raw, W, H, Imprint);
 	};
  FS47PhotoPose Pose;
- if(F&&D.Web){Pose.Scene=D.Web->Area();Pose.Eye=S47Three::ToThree(F->PhotoLoc);Pose.Forward=S47Three::ToThree(F->PhotoRot.Vector()).GetSafeNormal();Pose.Fov=US47FieldCamera::PHOTO_FOV;}
+ if(F&&D.Web){Pose.Scene=D.Web->Area();Pose.Eye=S47Three::ToThree(F->PhotoLoc);Pose.Forward=S47Three::ToThree(F->PhotoRot.Vector()).GetSafeNormal();Pose.Fov=F->LensFov();}
 	FS47Snap Snap;
-	if (F) Snap = F->Snap(O);
+	// LOOP-R3C-20261116: no flash (and nobody out there seeing one) for a frame that did not render
+	if (F) { Snap = F->Snap(O); if (FlashGoesOff(O.bFlash, Snap.bRendered) && D.Fired) D.Fired(); }
 	else { Snap.W = O.W; Snap.H = O.W * 400 / 640; Snap.Px.Init(FColor(0, 0, 0, 255), Snap.W * Snap.H); }
 	// (view.draw: the screen is never touched by the photograph here)
 	const FString Url = S47Image::ToDataUrl(Snap.Px, Snap.W, Snap.H, true, bSmall ? 62 : 74);
@@ -175,6 +179,7 @@ FS47AlbumShot FS47Album::Expose()
 	FS47AlbumShot Shot;
 	Shot.Id = FString::Printf(TEXT("free%d@%d"), N + 1, int32(FMath::FloorToDouble(Clock + 0.5)));
 	Shot.Url = Url; Shot.Clock = Clock; Shot.Place = Place;
+	Shot.bFlash = FlashGoesOff(O.bFlash, Snap.bRendered); // LOOP-R2A-20261116
 	if (Snap.Neg.Num()) Shot.Neg = S47Image::ToDataUrl(Snap.Neg, Snap.NegW, Snap.NegH, true, 64);
  if(Snap.bRendered&&Pose.Valid())Shot.Pose=Pose;
 	Shot.LabStage = D.RequiresLab && D.RequiresLab() ? 0 : -1;
@@ -225,7 +230,11 @@ bool FS47Album::ExposeFrom(const FVector& Eye, const FVector& Look, const FStrin
 	const FDateTime Day = D.Date ? D.Date(Clock) : FDateTime(1986, 4, 28);
 	const FString Stamp = FS47Bodycam::StampText(FS47Bodycam::Stamp(Day.GetMonth(), Day.GetDay(), Day.GetYear(), Clock));
 	O.Post = [Stamp, Seed = O.Seed](TArray<FColor>& Raw, int32 W, int32 H) { US47FieldCamera::TripCamLook(Raw, W, H, Seed, Stamp, TEXT("TRIP CAM 3")); };
+	// CAMERA-UPGRADES-20261116: the trip camera has its own wide lens, whatever the player's camera has on
+	const double OldZoom = F->Zoom; const bool bOldFlash = F->bLastFlash;
+	F->Zoom = 1;
 	const FS47Snap Snap = F->Snap(O);
+	F->Zoom = OldZoom; F->bLastFlash = bOldFlash;
 	F->PhotoLoc = OldLoc;
 	F->PhotoRot = OldRot;
 	if (!Snap.bRendered) return false;
@@ -337,7 +346,7 @@ void FS47Album::Restore(const S47J::FObj& V)
 			if (!Sv.IsValid() || !Sv->TryGetObject(O) || !O) continue;
 			FS47AlbumShot S;
 			S.Id = S47J::Str(*O, TEXT("id")); S.Url = S47J::Str(*O, TEXT("url")); S.Clock = S47J::Num(*O, TEXT("clock"));
-			S.Place = S47J::Str(*O, TEXT("place")); S.Text = S47J::Str(*O, TEXT("text")); S.bOdd = S47J::Bool(*O, TEXT("odd"));
+			S.Place = S47J::Str(*O, TEXT("place")); S.Text = S47J::Str(*O, TEXT("text")); S.bOdd = S47J::Bool(*O, TEXT("odd")); S.bFlash = S47J::Bool(*O, TEXT("flash")); S.bDevChecked = S47J::Bool(*O, TEXT("devChecked"));
 			S.bUnavailable = S47J::Bool(*O, TEXT("unavailable"));
 			S.Neg = S47J::Str(*O, TEXT("neg")); S.Enlarged = S47J::Str(*O, TEXT("enlarged")).Left(64);
 			if (!S.Neg.StartsWith(TEXT("data:image/"))) S.Neg.Empty();
@@ -377,6 +386,8 @@ S47J::FObj FS47Album::SaveData() const
    const auto& P=S.Pose.GetValue();auto V=S47J::New();S47J::Set(V,TEXT("scene"),P.Scene);S47J::Set(V,TEXT("eye"),TArray<double>{P.Eye.X,P.Eye.Y,P.Eye.Z});S47J::Set(V,TEXT("forward"),TArray<double>{P.Forward.X,P.Forward.Y,P.Forward.Z});S47J::Set(V,TEXT("fov"),P.Fov);S47J::Set(J,TEXT("shutterPose"),V);
   }
 		if (S.bOdd) S47J::Set(J, TEXT("odd"), true);
+		if (S.bFlash) S47J::Set(J, TEXT("flash"), true); // LOOP-R2A-20261116 (optional)
+		if (S.bDevChecked) S47J::Set(J, TEXT("devChecked"), true); // DEVELOP-FINDS-20261117 (optional)
 		if (S.bUnavailable) S47J::Set(J, TEXT("unavailable"), true);
 		if (!S.Neg.IsEmpty()) S47J::Set(J, TEXT("neg"), S.Neg);
 		if (!S.Enlarged.IsEmpty()) S47J::Set(J, TEXT("enlarged"), S.Enlarged);
@@ -490,8 +501,10 @@ TArray<FS47Album::FSeen> FS47Album::InFrame(const TArray<FS47Subject>& List) con
 		for (const FVector& P : S.At)
 		{
 			const double Dist = FVector::Dist(P, C);
-			if (Dist > S.Max.Get(120) || Dist < 0.25) continue;
-			if (S.H && *S.H / Dist * 400 / (2 * FMath::Tan(US47FieldCamera::PHOTO_FOV * UE_DOUBLE_PI / 360)) < 4) continue;
+			// CAMERA-UPGRADES-20261116: through the long lens things are named from farther, and stand bigger on the print
+			const double Zoom = F ? F->Zoom : 1.0;
+			if (Dist > S.Max.Get(120) * S47CameraKit::Reach(Zoom) || Dist < 0.25) continue;
+			if (S.H && *S.H / Dist * 400 / (2 * FMath::Tan((F ? F->LensFov() : US47FieldCamera::PHOTO_FOV) * UE_DOUBLE_PI / 360)) < 4) continue;
 			if (!F) continue;
 			const FS47Projection Q = F->Project(P);
 			if (!Q.bFront || Q.U < 0.01 || Q.U > 0.99 || Q.V < 0.01 || Q.V > 0.99) continue;
@@ -603,6 +616,7 @@ bool FS47Album::SelfTest(TArray<FString>& Lines)
 	Deps.Place = [] { return FString(TEXT("Service yard")); };
 	FS47Album A(Deps);
 	Check(A.Left() == 36 && RollText(36) == TEXT("36 of 36 free frames left"), TEXT("36 free frames"));
+	Check(FlashGoesOff(true, true) && !FlashGoesOff(true, false) && !FlashGoesOff(false, true), TEXT("LOOP-R3C: the flash goes off with a rendered frame only (none for a frame that failed)"));
 	// a save with two prints and the face, and back
 	const S47J::FObj V = S47J::Read(TEXT("{\"shots\":[{\"id\":\"free1@10800\",\"url\":\"data:image/jpeg;base64,AA==\",\"clock\":10800,\"place\":\"Service yard\",\"text\":\"The antennas.\"},")
 		TEXT("{\"id\":\"free2@10850\",\"url\":\"u\",\"clock\":10850,\"place\":\"Highway south\",\"text\":\"Nobody was there when I took it.\",\"odd\":true,\"targets\":{\"starhole\":[0.5,0.25]}}],\"ghosts\":1,\"face\":{\"id\":\"free2@10850\"}}"));

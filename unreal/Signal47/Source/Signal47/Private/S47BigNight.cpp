@@ -21,6 +21,7 @@
 #include "S47Rhythm.h"
 #include "S47SaroNight.h"
 #include "S47SaroPower.h"
+#include "S47SaroKnows.h"
 #include "S47ScriptPlayer.h"
 #include "S47Story.h"
 #include "S47Taken.h"
@@ -82,7 +83,10 @@ namespace S47Big
  constexpr uint32 SaltNight=0x42494731u,SaltHour=0x42494732u,SaltVar=0x42494733u;
  // CHAIN-4-20261109: the first night of each round's window of four (round 0 is nights 2 to 3), and the salt of its place.
  // M7-SPREAD-20261113 (M7): a fourth window, nights 23 to 26 (off Ward's Monday 22 and 29 and the three nights before the assessment).
- constexpr int32 RoundFrom[]={2,9,16,23},RoundSpan=4;
+ // LOOP-R8B-20261117 (the week-two critic: week two had its one round early, 9 to 12, and nothing of it on 13 and 14, as week one):
+ // week two's window is 11 to 14, so that the round or its days after are always on nights 13 and 14; the next round keeps clear
+ // of its days after (FS47Happenings::BigRoundNight).
+ constexpr int32 RoundFrom[]={2,11,16,23},RoundSpan=4;
  static_assert(UE_ARRAY_COUNT(RoundFrom)==FS47Happenings::BigRounds,"one window for each round");
  constexpr uint32 SaltPlace=0x42494737u;
  double Smooth(double A,double B,double X){const double T=FMath::Clamp((X-A)/FMath::Max(1e-6,B-A),0.,1.);return T*T*(3-2*T);}
@@ -187,7 +191,7 @@ namespace S47Big
  // place, distance and instruction in other words (he knows it has happened before; then he is worn and looks after the operator). A new text has
  // no recorded take (the bank is found by the whole text), so it plays as text only until it is recorded.
  enum EDale{DSee,DNudge,DArray,DGo,DWard,DFirst,DSlept,DLast,DSlip,DCount};
- const TCHAR* const DaleAlt[2][DCount]={
+ const TCHAR* const DaleAlt[3][DCount]={
   {TEXT("Again. Bearing {azwords} from the station, low on the horizon, out past {place}. The dishes went round to it by themselves, same as before. Look that way."),
    TEXT("Look {way} of the station, over {place}. Same sky as last time. Go and look, before it stops."),
    TEXT("Herrgott. The printer ran by itself again: all channels over range, nine seconds, every one on {azwords}. The array is looking there. I did not tell it to. I did not tell it last time either."),
@@ -205,9 +209,22 @@ namespace S47Big
    TEXT("Herrgott. Again. Every dish on remote is looking at {az} this morning, {el} degrees up. I am tired of saying it. Not on my log. Are you all right?"),
    TEXT("Herrgott. You slept through it. Good. Sleep when you can. Every dish on remote is looking at {az} this morning, {el} degrees up. Not on my log."),
    TEXT("Leave the array where it is until I have read the encoders. If you go out there, go by daylight and take the walkie. And call me if anything is wrong. Any hour. Out."),
-   TEXT("A slip by the phone, in a hard square hand: \"Array on remote all at {az} this morning, {el} up. Again. Not me. If you go out to {place}, go by day, take the walkie, and come back. D.\"")}};
+   TEXT("A slip by the phone, in a hard square hand: \"Array on remote all at {az} this morning, {el} up. Again. Not me. If you go out to {place}, go by day, take the walkie, and come back. D.\"")},
+  // LOOP-R11A-20261117 (the month's critic: the last round said round three's words again): round 3, the fourth and last, in his own
+  // voice once more: past worn, keeping his own record, and wanting it written down properly; no count said (a round put by without
+  // its night is a round that never came). Text only until it is recorded.
+  {TEXT("Bearing {azwords} from the station, past {place}, low on the horizon. The dishes did not wait, Mensch. Look that way."),
+   TEXT("Look {way} of the station, over {place}. Do not make me say it twice tonight. Look, and then you come back inside."),
+   TEXT("Herrgott. Printer: all channels over range, nine seconds, all on {azwords}. Strips are on my bench. The array looks there."),
+   TEXT("{place}, {miles} from the station. Put it on your map. Daylight, walkie, ground first. Bring me facts, not a story."),
+   TEXT("Write it in the night log now: the hour, the bearing, what you saw. All of it, before Ward reads it somewhere else first. Verstanden?"),
+   TEXT("Every dish on remote looks at {az}, {el} degrees up. Another morning. Not on my log. I keep my own."),
+   TEXT("Herrgott. Every dish on remote looks at {az}, {el} up, lamps full of moths. Not on my log. You slept."),
+   TEXT("Leave the array alone until I have read the encoders. Daylight, the walkie. Tell me first. Write it down. Out."),
+   TEXT("A slip by the phone, in a hard square hand: \"Array on remote all at {az} this morning, {el} up. Again. Not me. If you go out to {place}, go by day, take the walkie, write it all down. D.\"")}};
  const TCHAR* const Dale0[DCount]={DaleSee,DaleNudge,DaleArray,DaleGo,DaleWard,DaleFirst,DaleSlept,DaleLast,Slip};
- const TCHAR* DaleFor(int32 Round,int32 K){return Round<=0?Dale0[K]:DaleAlt[FMath::Min(Round,2)-1][K];}
+ const TCHAR* DaleFor(int32 Round,int32 K){return Round<=0?Dale0[K]:DaleAlt[FMath::Min(Round,int32(UE_ARRAY_COUNT(DaleAlt)))-1][K];}
+ static_assert(UE_ARRAY_COUNT(DaleAlt)==FS47Happenings::BigRounds-1,"his own words for every round after the first");
  // On the CB from somebody else out on the road, as the shape stands: first line, second line, for each shape.
  const TCHAR* const CbLive[3][2]={
   {TEXT("Breaker one-nine, anybody else seeing this? There's a light standing straight up out past {place}. I'm {from} and I can read my map by it."),TEXT("It's just standing there, like a post. And my radio's singing one note at me.")},
@@ -248,6 +265,14 @@ namespace S47Big
  }
  // CHAIN-4-20261109: where a later round stands, from the event places as the happenings draw them (PickFor): the same open land as
  // the first (BigSite), 900 m to 3600 m from SARO (anywhere when nothing is), by the seed, the night and the round; never one of Before.
+ // LOOP-R11A-20261117 (the month's critic: the threads never meet): the last round, once April's bearing is plotted on TRACKING
+ // (FS47SaroKnows BearingDay), stands at the place it points to (FS47SaroKnows::BearingPlace, the mine) unless a round stood there
+ // already; otherwise as drawn. Never said why: the lights are simply out there, on the line in the file.
+ FString RoundPlace(int32 Round,bool bBearing,const TArray<FString>& Before,const FString& Drawn)
+ {
+  const FString Bearing=FS47SaroKnows::BearingPlace;
+  return Round>=FS47Happenings::BigRounds-1&&bBearing&&!Before.Contains(Bearing)?Bearing:Drawn;
+ }
  FString PlaceFor(const FS47EventPlaces& E,int32 Seed,int32 Night,int32 Round,const FVector2D& Saro,const TArray<FString>& Before)
  {
   using T=ES47PlaceTrait;
@@ -422,6 +447,14 @@ FS47Happenings::FBigPlan FS47Happenings::BigPlanAt(int32 Seed,int32 Round,const 
  P.Variant=Left[FMath::Clamp(int32(FS47NightRhythm::Roll(Seed,R,S47Big::SaltVar)*Left.Num()),0,Left.Num()-1)];
  return P;
 }
+int32 FS47Happenings::BigRoundNight(int32 Planned,int32 Round,int32 PrevNight)
+{
+ if(Round<=0||PrevNight<=0)return Planned;
+ const int32 From=S47Big::RoundFrom[FMath::Min(Round,BigRounds-1)],Hi=From+S47Big::RoundSpan-1;
+ // StepBigDue puts the last round by on the fourth day after it: the next comes on that day's night at the earliest.
+ const int32 Lo=FMath::Max(From,PrevNight+BigDaysAfter+1);
+ return Lo>Hi?Lo:FMath::Clamp(Planned,Lo,Hi);
+}
 const TCHAR* FS47Happenings::BigVariantName(int32 Variant){return S47Big::Names[FMath::Clamp(Variant,0,2)];}
 int32 FS47Happenings::BigVariantOf(const FString& Name){for(int32 I=0;I<3;++I)if(Name==S47Big::Names[I])return I;return -1;}
 FS47Happenings::FBigPlan FS47Happenings::BigPlan() const
@@ -433,8 +466,12 @@ FS47Happenings::FBigPlan FS47Happenings::BigPlan() const
   TArray<int32> Had;for(const FBigPast& Was:BigPast)if(Was.Night>0)Had.Add(Was.Var);
   if(BigNight>0&&Round>BigRound)Had.Add(BigVar);
   FBigPlan Q=BigPlanAt(F?F->Seed():47,Round,Had);
-  const int32 From=S47Big::RoundFrom[FMath::Min(Round,BigRounds-1)];
-  for(int32 K=0;K<S47Big::RoundSpan-1&&F&&F->QuietNight(Q.Night);++K)Q.Night=From+(Q.Night-From+1)%S47Big::RoundSpan;
+  // LOOP-R8B-20261117: never inside the last round's days after (the one that came, or the one put by).
+  const int32 Prev=BigNight>0&&Round>BigRound?BigNight:!BigPast.IsEmpty()?BigPast.Last().Night:0;
+  const int32 From=S47Big::RoundFrom[FMath::Min(Round,BigRounds-1)],Hi=From+S47Big::RoundSpan-1;
+  const int32 Lo=BigRoundNight(From,Round,Prev),Span=Lo>Hi?1:Hi-Lo+1;
+  Q.Night=BigRoundNight(Q.Night,Round,Prev);
+  for(int32 K=0;K<Span-1&&F&&F->QuietNight(Q.Night);++K)Q.Night=Lo+(Q.Night-Lo+1)%Span;
   return Q;
  }
  FBigPlan P=BigPlanFor(F?F->Seed():47);
@@ -445,6 +482,29 @@ FS47Happenings::FBigPlan FS47Happenings::BigPlan() const
 bool FS47Happenings::BigWakes(int32 Night) const
 {
  return BigAhead()>=0&&M&&M->Freeform&&!M->Freeform->InTutorial()&&!(M->Flow&&M->Flow->bDevRun&&!bBigDevNatural)&&BigPlan().Night==Night;
+}
+bool FS47Happenings::DaleHushedForBig() const
+{
+ // LOOP-R4C: from three quarters of an hour before, his bench is empty: the walkie hisses and nobody comes back. Once it is on, his
+ // own words of it go out as before (BigDaleLines).
+ if(!M||!M->Freeform||BigLive()||BigNight!=0)return false;
+ const int32 Night=FS47FreeformSession::NightOf(M->Freeform->Clock());
+ if(!BigWakes(Night))return false;
+ const double H=HourOfNight(M->Freeform->Clock());
+ return DaleHushAt(H,BigPlan().Hour);
+}
+double FS47Happenings::MinutesToComing() const
+{
+ if(!M||!M->Freeform)return -1;
+ const double Clock=M->Freeform->Clock();
+ const int32 Night=FS47FreeformSession::NightOf(Clock);
+ const double H=HourOfNight(Clock);
+ double Best=-1;
+ const auto Take=[&Best,H](double At){if(At>0&&At>=H&&(Best<0||(At-H)*60.<Best))Best=(At-H)*60.;};
+ // LOOP-R13A (3): the slot where the player is, as the leads have it (StepLeadsWhere keeps bLeadAway): the county's sooner hour out there.
+ if(PlanNight==Night)Take(bLeadsMove?LeadWhere(DangerAt,LeadOutAt,bLeadAway):DangerAt);
+ if(BigNight==0&&!BigLive()&&BigWakes(Night))Take(BigPlan().Hour);
+ return Best;
 }
 bool FS47Happenings::BigOwns(int32 Night) const
 {
@@ -529,7 +589,8 @@ bool FS47Happenings::BigSite(int32 Night,double Clock)
  if(BigRound>0&&F->EventPlaces)
  {
   double Sx=0,Sz=0;S47OpenLand::RoadOf(TEXT("saro"),9,0,Sx,Sz);
-  const FString Id=S47Big::PlaceFor(*F->EventPlaces,F->Seed(),Night,BigRound,FVector2D(Sx,Sz),Before);
+  const bool bBearing=F->SaroKnows&&F->SaroKnows->State().BearingDay>0;
+  const FString Id=S47Big::RoundPlace(BigRound,bBearing,Before,S47Big::PlaceFor(*F->EventPlaces,F->Seed(),Night,BigRound,FVector2D(Sx,Sz),Before));
   if(const FS47EventPlace* E=Id.IsEmpty()?nullptr:F->EventPlaces->Find(Id)){S.Place=E->Id;S.Title=E->Title;S.X=E->X;S.Z=E->Z;S.bSet=true;}
  }
  const auto Again=[&](const FSpot& Got){return Got.bSet&&BigPast.ContainsByPredicate([&](const FBigPast& Was){return Was.Title==Got.Title;});};
@@ -584,7 +645,7 @@ bool FS47Happenings::BeginBig(const FString& Variant,bool bForced,FString& Why)
  // are, a record to find, but nothing more comes to them and no second call sends the player there; and it is the night's one
  // pointing-out (FS47FreeformDirector::MayPointOut), so no bearing slip sends the player anywhere else after it.
  if(F->FarmSite)F->FarmSite->YieldTo(TEXT("big_night"));
- if(!bForced&&F->Director&&F->Director->MayPointOut(Night))F->Director->NotePointOut(Night);
+ if(!bForced&&F->Director)F->Director->FillPointOuts(Night); // FIELD-SOURCES-20261114 trinn 2: the whole cap, not one of it
  UE_LOG(LogS47BigNight,Display,TEXT("S47: big night begins day %d %s, %s, in %s%s"),Night,*S47Hap::ClockText(F->Clock()),BigVariantName(BigVar),*M->Web->Area(),bForced?TEXT(", F10"):TEXT(""));
  return true;
 }
@@ -983,7 +1044,7 @@ void FS47Happenings::StepBigDue()
  // nights stay as they were. A real game, and -S47NormalJourney, have it.
  if(M->Flow&&M->Flow->bDevRun&&!bBigDevNatural)return;
  // CHAIN-4: the round that came waits out its three days after (1420 talks of it to the third); one that never could, at once.
- if(BigNight!=0){if(BigNight>0&&F->Day()<=BigNight+3)return;BigNextRound();}
+ if(BigNight!=0){if(BigNight>0&&F->Day()<=BigNight+BigDaysAfter)return;BigNextRound();}
  const FBigPlan P=BigPlan();
  const int32 Night=FS47FreeformSession::NightOf(F->Clock());
  const double H=HourOfNight(F->Clock());
@@ -1197,6 +1258,22 @@ bool FS47Happenings::BigSelfTest(TArray<FString>& Lines)
   Check(Var[0]>450&&Var[1]>450&&Var[2]>450,FString::Printf(TEXT("all three shapes come: column %d, fall %d, rise %d"),Var[0],Var[1],Var[2]));
   Check(bSame,TEXT("the same seed draws the same night, hour and shape"));
  }
+ // LOOP-R4C: it does not come cold. The dogs at 1.1 h before, Dale off the walkie from 0.75 h, the animals at 0.55 h, in that order,
+ // all on its night (after eight), and the lead beats what the night drew for them.
+ {
+  bool bLead=true;
+  for(int32 Seed=1;Seed<=200;++Seed)
+  {
+   const FBigPlan P=BigPlanFor(Seed);
+   TMap<FString,double> Pl;Pl.Add(TEXT("dogs_hush"),21.);
+   BigLead(Pl,P.Hour);
+   const double Dogs=Pl.FindRef(TEXT("dogs_hush")),Animals=Pl.FindRef(TEXT("animals_flee"));
+   const double DaleFrom=P.Hour-BigDaleLead;
+   bLead&=FMath::IsNearlyEqual(P.Hour-Dogs,1.1,1e-6)&&FMath::IsNearlyEqual(P.Hour-Animals,.55,1e-6)&&Dogs<DaleFrom&&DaleFrom<Animals&&Animals<P.Hour&&Dogs>20.;
+   bLead&=!DaleHushAt(DaleFrom-.05,P.Hour)&&DaleHushAt(DaleFrom+.01,P.Hour)&&DaleHushAt(P.Hour,P.Hour)&&!DaleHushAt(29.5,P.Hour);
+  }
+  Check(bLead,TEXT("the big night's lead: dogs quiet at -1:06, Dale silent from -0:45, the animals at -0:33, then it"));
+ }
  // Once: what is saved says it came, and a load does not bring it again.
  {
   FS47Happenings H(nullptr);H.ResetBig();
@@ -1210,32 +1287,43 @@ bool FS47Happenings::BigSelfTest(TArray<FString>& Lines)
  // CHAIN-4-20261109: three big nights in a month, one a week for three weeks, in three shapes and at three places.
  // M7-SPREAD-20261113 (M7): and a fourth in week four, nights 23 to 26, in a shape the third was not, at a fourth place.
  {
-  int32 Bad=0,Close=0,Same=0,Var1[3]={0,0,0},Var2[3]={0,0,0},Var4[3]={0,0,0};bool bSameSeed=true;
+  int32 Bad=0,Close=0,Same=0,Var1[3]={0,0,0},Var2[3]={0,0,0},Var4[3]={0,0,0},B13=0,Hit=0,Spaced=0;bool bSameSeed=true;
   for(int32 Seed=1;Seed<=2000;++Seed)
   {
-   const FBigPlan A=BigPlanFor(Seed),B=BigPlanAt(Seed,1,{A.Variant}),C=BigPlanAt(Seed,2,{A.Variant,B.Variant}),Fourth=BigPlanAt(Seed,3,{A.Variant,B.Variant,C.Variant});
+   const FBigPlan A=BigPlanFor(Seed),B=BigPlanAt(Seed,1,{A.Variant});
+   FBigPlan C=BigPlanAt(Seed,2,{A.Variant,B.Variant});C.Night=BigRoundNight(C.Night,2,B.Night);
+   FBigPlan Fourth=BigPlanAt(Seed,3,{A.Variant,B.Variant,C.Variant});Fourth.Night=BigRoundNight(Fourth.Night,3,C.Night);
+   // LOOP-R8B-20261117: week two's round on 13 or 14, or its days after reaching them.
+   // R8D-20261117 (review): counted, not assumed: the round's night or one of its days after on 13 or 14, and the third round only
+   // after those days are over
+   B13+=B.Night>=13?1:0;
+   bool bHits=false;for(int32 N=B.Night;N<=B.Night+BigDaysAfter;++N)bHits|=N==13||N==14;
+   Hit+=bHits?1:0;Spaced+=C.Night>B.Night+BigDaysAfter?1:0;
    for(const FBigPlan& P:{B,C,Fourth})
    {
     // Its window, after two and never in Story's minute; never a Monday (Ward's sheet, FS47FreeformSession::NextReviewDay: 8, 15,
     // 22), the week's case (two nights after the first) or the finale's nights before the assessment (day 30 less three).
-    const bool bWindow=(P.Night>=9&&P.Night<=12)||(P.Night>=16&&P.Night<=19)||(P.Night>=23&&P.Night<=26);
+    const bool bWindow=(P.Night>=11&&P.Night<=14)||(P.Night>=16&&P.Night<=19)||(P.Night>=23&&P.Night<=26);
     if(!bWindow||P.Hour<26.||P.Hour>=28.||(P.Hour>=26.33&&P.Hour<26.67)||P.Night%7==1||P.Night==FS47WeekCase::CaseNightFor(A.Night)||P.Night>=27)++Bad;
    }
-   if(B.Night>12||C.Night<16||C.Night>19||Fourth.Night<23)++Bad;
+   if(B.Night<11||B.Night>14||C.Night<16||C.Night>19||Fourth.Night<23)++Bad;
    // The days after (1420 to the third) are over before the next.
    if(B.Night<=A.Night+3||C.Night<=B.Night+3||Fourth.Night<=C.Night+3)++Close;
    if(A.Variant==B.Variant||A.Variant==C.Variant||B.Variant==C.Variant||Fourth.Variant==C.Variant)++Same;
    ++Var1[FMath::Clamp(B.Variant,0,2)];++Var2[FMath::Clamp(C.Variant,0,2)];++Var4[FMath::Clamp(Fourth.Variant,0,2)];
    const FBigPlan D=BigPlanAt(Seed,1,{A.Variant});bSameSeed&=D.Night==B.Night&&D.Hour==B.Hour&&D.Variant==B.Variant;
   }
-  Check(Bad==0&&Close==0&&bSameSeed,TEXT("CHAIN-4: four big nights a month: nights 2 to 3, 9 to 12, 16 to 19 and 23 to 26 (M7), after two, apart by more than their days after, never on Ward's Monday, the week's case or the finale"));
+  Check(Bad==0&&Close==0&&bSameSeed,TEXT("CHAIN-4: four big nights a month: nights 2 to 3, 11 to 14 (LOOP-R8B), 16 to 19 and 23 to 26 (M7), after two, apart by more than their days after, never on Ward's Monday, the week's case or the finale"));
+  Check(Hit==2000&&Spaced==2000&&B13>700&&B13<1300,FString::Printf(TEXT("LOOP-R8B: week two's round comes on night 13 or 14 in %d of 2000 games; it or its days after are on 13 or 14 in %d, and the next round waits them out in %d"),B13,Hit,Spaced));
+  // Moved out of the last one's days after, and never out of its window while there is room in it.
+  Check(BigRoundNight(16,2,14)==18&&BigRoundNight(19,2,14)==19&&BigRoundNight(16,2,12)==16&&BigRoundNight(12,1,3)==12&&BigRoundNight(17,2,0)==17&&BigRoundNight(2,0,0)==2,TEXT("LOOP-R8B: a round planned inside the last one's days after waits them out, inside its own window"));
   Check(Same==0&&Var1[0]>300&&Var1[1]>300&&Var1[2]>300&&Var2[0]>300&&Var2[1]>300&&Var2[2]>300&&Var4[0]>300&&Var4[1]>300&&Var4[2]>300,FString::Printf(TEXT("CHAIN-4: three shapes, never one twice in the first three, the fourth never the third's (week two column %d fall %d rise %d, week three %d %d %d, week four %d %d %d of 2000)"),Var1[0],Var1[1],Var1[2],Var2[0],Var2[1],Var2[2],Var4[0],Var4[1],Var4[2]));
   // The places: from SARO by the seed, the event places' own draw, never one already used.
   FS47EventPlaces E(nullptr);double SaroX=0,SaroZ=0;S47OpenLand::RoadOf(TEXT("saro"),9,0,SaroX,SaroZ);
   int32 Missing=0,Twice=0;
   for(int32 Seed=1;Seed<=300;++Seed)
   {
-   const FBigPlan A=BigPlanFor(Seed),B=BigPlanAt(Seed,1,{A.Variant}),C=BigPlanAt(Seed,2,{A.Variant,B.Variant});
+   const FBigPlan A=BigPlanFor(Seed),B=BigPlanAt(Seed,1,{A.Variant});FBigPlan C=BigPlanAt(Seed,2,{A.Variant,B.Variant});C.Night=BigRoundNight(C.Night,2,B.Night);
    const FString P0=S47Big::PlaceFor(E,Seed,A.Night,0,FVector2D(SaroX,SaroZ),{});
    const FString P1=S47Big::PlaceFor(E,Seed,B.Night,1,FVector2D(SaroX,SaroZ),{P0});
    const FString P2=S47Big::PlaceFor(E,Seed,C.Night,2,FVector2D(SaroX,SaroZ),{P0,P1});
@@ -1244,11 +1332,31 @@ bool FS47Happenings::BigSelfTest(TArray<FString>& Lines)
    Missing+=(P0.IsEmpty()||P1.IsEmpty()||P2.IsEmpty()||P3.IsEmpty())?1:0;Twice+=(P0==P1||P0==P2||P1==P2||P3==P0||P3==P1||P3==P2)?1:0;
   }
   Check(Missing==0&&Twice==0,FString::Printf(TEXT("CHAIN-4: four places, never one twice (300 games: %d without a place, %d with one twice)"),Missing,Twice));
+  // LOOP-R11A-20261117: with April's bearing plotted, the fourth round stands at the place it points to (unless a round stood there),
+  // the earlier rounds and an unplotted game as drawn; and that place is one the rounds can stand at.
+  {
+   const FString Mine=FS47SaroKnows::BearingPlace;
+   const FS47EventPlace* At=E.Find(Mine);
+   bool bMeet=At&&At->Id==Mine&&At->Has(ES47PlaceTrait::Open);
+   // BigSite puts the mark 55 m off the place's point, any way round: from SARO it stays in the rounds' own range (PlaceFor, 900 to
+   // 3600 m), and on the open land region
+   double Near=1e9,Far=0;
+   if(At)for(int32 Q=0;Q<72;++Q){const double A=Q*2*UE_DOUBLE_PI/72;const double D=FVector2D::Distance(FVector2D(SaroX,SaroZ),FVector2D(At->X+FMath::Cos(A)*55,At->Z+FMath::Sin(A)*55));Near=FMath::Min(Near,D);Far=FMath::Max(Far,D);}
+   bMeet&=Near>=900&&Far<=3600&&At&&At->Region==TEXT("land")&&!At->HasAny(ES47PlaceTrait::Town|ES47PlaceTrait::Saro|ES47PlaceTrait::Indoors|ES47PlaceTrait::Array|ES47PlaceTrait::People|ES47PlaceTrait::Road);
+   for(int32 Seed=1;Seed<=60;++Seed)
+   {
+    const FBigPlan A=BigPlanFor(Seed),Fourth=BigPlanAt(Seed,3,{A.Variant,(A.Variant+1)%3,(A.Variant+2)%3});
+    const FString Drawn=S47Big::PlaceFor(E,Seed,Fourth.Night,3,FVector2D(SaroX,SaroZ),{});
+    bMeet&=S47Big::RoundPlace(3,true,{},Drawn)==Mine&&S47Big::RoundPlace(3,false,{},Drawn)==Drawn&&S47Big::RoundPlace(2,true,{},Drawn)==Drawn
+     &&S47Big::RoundPlace(3,true,{Mine},Drawn)==Drawn&&S47Big::RoundPlace(0,true,{},Drawn)==Drawn;
+   }
+   Check(bMeet,*FString::Printf(TEXT("LOOP-R11A: with the April bearing plotted, the fourth round stands at its place, %.0f to %.0f m from the station on open land; otherwise, or once a round stood there, as drawn"),Near,Far));
+  }
   // An older save that has had the first: it gets the next two, and the first is still the first (the week's case is planned on it).
   S47J::FObj Old=S47J::New();S47J::Set(Old,TEXT("night"),2);S47J::Set(Old,TEXT("variant"),1);S47J::Set(Old,TEXT("saw"),true);S47J::Set(Old,TEXT("title"),FString(TEXT("the dry lake")));S47J::Set(Old,TEXT("place"),FString(TEXT("land:dry_lake")));
   FS47Happenings H(nullptr);H.ResetBig();H.LoadBig(Old);
   const FBigPlan Next=H.BigPlan();
-  bool bOld=H.BigRound==0&&H.BigPast.IsEmpty()&&H.BigHappened()==2&&H.BigAhead()==1&&Next.Night>=9&&Next.Night<=12&&Next.Variant!=1;
+  bool bOld=H.BigRound==0&&H.BigPast.IsEmpty()&&H.BigHappened()==2&&H.BigAhead()==1&&Next.Night>=11&&Next.Night<=14&&Next.Variant!=1;
   H.BigNextRound();
   const FBigPlan After=H.BigPlan();
   bOld&=H.BigRound==1&&H.BigNight==0&&H.BigHappened()==2&&H.BigLatest()==0&&H.BigAhead()==1&&After.Night==Next.Night&&After.Variant==Next.Variant;
@@ -1359,7 +1467,7 @@ bool FS47Happenings::BigSelfTest(TArray<FString>& Lines)
   // DALE-ROUNDS-20261110: three rounds, three wordings; each keeps the bearing, place, distance and way, and none says what it must not.
   using namespace S47Big;
   bool bFilled=true,bClean=true;FString Why;
-  for(int32 K=0;K<DCount;++K)for(int32 Rd=0;Rd<3;++Rd)
+  for(int32 K=0;K<DCount;++K)for(int32 Rd=0;Rd<FS47Happenings::BigRounds;++Rd)
   {
    const FString F=Fill(DaleFor(Rd,K),TEXT("the salt lick"),175,TEXT("south"),Miles(2018));
    const FString P=Put(DaleFor(Rd,K),TEXT("the salt lick"),FString(),FString(),175,4);
@@ -1370,9 +1478,13 @@ bool FS47Happenings::BigSelfTest(TArray<FString>& Lines)
    for(const TCHAR* Not:{TEXT("47"),TEXT("1947"),TEXT("8.15"),TEXT("cable"),TEXT("Tom"),TEXT("silhouette"),TEXT("taken"),TEXT("alien"),TEXT("UFO"),TEXT("saucer"),TEXT("Reyes")})if(F.Contains(Not)||P.Contains(Not)){bClean=false;Why=F.Left(40);}
    if(!S47Hap::Clean(F)||S47Hap::Concluding(F)){bClean=false;Why=F.Left(40);}
    if(Rd>0&&FString(DaleFor(Rd,K))==FString(DaleFor(0,K))){bFilled=false;Why=F.Left(40);}
+   // LOOP-R11A-20261117: no round says another round's words
+   for(int32 Was=1;Was<Rd;++Was)if(FString(DaleFor(Rd,K))==FString(DaleFor(Was,K))){bFilled=false;Why=F.Left(40);}
   }
-  Check(bFilled&&bClean&&FString(DaleFor(0,DSee))==FString(DaleSee)&&FString(DaleFor(1,DSee))!=FString(DaleFor(2,DSee))&&FString(DaleFor(0,DSee))!=FString(DaleFor(1,DSee))&&DaleFor(5,DGo)==DaleFor(2,DGo)&&DaleFor(-1,DGo)==DaleGo,
-   TEXT("BIG-ROUNDS: round 0 is as it was, rounds 2 and 3 have their own wording for every line on the walkie, all with bearing, place, distance and way filled, none saying what it must not ")+Why);
+  bool bFourth=true;for(int32 K=0;K<DCount;++K)bFourth&=FString(DaleFor(3,K))!=FString(DaleFor(2,K))&&FString(DaleFor(9,K))==FString(DaleFor(3,K));
+  Check(bFourth,TEXT("LOOP-R11A: the fourth round has its own words for every line on the walkie, never the third's, and later rounds keep the fourth's"));
+  Check(bFilled&&bClean&&FString(DaleFor(0,DSee))==FString(DaleSee)&&FString(DaleFor(1,DSee))!=FString(DaleFor(2,DSee))&&FString(DaleFor(0,DSee))!=FString(DaleFor(1,DSee))&&DaleFor(5,DGo)==DaleFor(3,DGo)&&DaleFor(-1,DGo)==DaleGo,
+   TEXT("BIG-ROUNDS: round 0 is as it was, rounds 2, 3 and 4 have their own wording for every line on the walkie, all with bearing, place, distance and way filled, none saying what it must not ")+Why);
  }
  {
   using namespace S47Big;

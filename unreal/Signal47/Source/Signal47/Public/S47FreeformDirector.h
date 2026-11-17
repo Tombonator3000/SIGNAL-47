@@ -6,6 +6,7 @@
 #include "S47NightTiers.h"
 class US47Main;
 struct FS47AlbumShot;
+class FS47Missions;
 
 // Freeform schedules contextual, bounded world events. Story's authored scenes remain separate.
 class FS47FreeformDirector
@@ -18,12 +19,16 @@ public:
  void NoteDanger();
  int32 DangerTonight() const;
  // LOOP-1-20261109 (HELHETLIG_LOKKE step 1): what at SARO points the player out at the land (the bearing slip a registration gives,
- // FS47Places::AfterRegistered) comes at most PointOutLimit times a night: director.json's globals.point_out_per_night, 1 without
- // it. Nights as FS47FreeformSession::NightOf; saved with the night, so a Continue does not give a second one.
+ // FS47Places::AfterRegistered) comes at most PointOutLimit times a night. Nights as FS47FreeformSession::NightOf; saved with the
+ // night, so a Continue does not give a second one. FIELD-SOURCES-20261114 trinn 2 (Tom 14 November, point 8: «én peiling per kilde,
+ // med et samlet tak»): the limit is the night's cap, director.json's globals.point_out_cap (point_out_per_night in an older file, 1
+ // without either); one bearing per source is FS47Places' (FS47FieldSources::Pointed). FillPointOuts: the night is spent whole (the
+ // week's case, FS47Places::PointAt, keeps its night to itself).
  int32 PointOutLimit() const;
  int32 PointOutsOn(int32 Night) const{return PointNight==Night?PointCount:0;}
  bool MayPointOut(int32 Night) const{return PointOutsOn(Night)<PointOutLimit();}
  void NotePointOut(int32 Night);
+ void FillPointOuts(int32 Night);
  // PT-FEEDER-20261109 (d37): whether lights may come tonight, past their own dice and hours. Neither kind on the big night's night
  // (FS47Happenings::BigOwns): it owns the night. And lights heard of (town_lights) send the player out, so they are the night's one
  // pointing-out: not after a bearing slip, and none after them (Start notes it).
@@ -32,7 +37,8 @@ public:
  // cabinet is mended): none starts then. Mended, or already out, it is as before.
  static bool FeederMayFail(bool bLeadTonight){return !bLeadTonight;}
  // Whether what an event left out on the land may be pointed at now: the event's tier in director.json against the hour
- // (S47NightTiers: before midnight only a hint). An event the file does not have counts as full.
+ // (S47NightTiers: before midnight only a hint). An event the file does not have counts as full. DARK-OUT-20261117: by the county's
+ // tiers (it is out there): a glimpse's place from dark, a full meeting's from midnight in the first week (AtPlace, away).
  bool MayPointAt(const FString& EventId,double Clock,int32 Night) const;
  static bool TierAllowsAt(ES47Allowed Need,double Clock,int32 Night);
  int32 PointNight=0,PointCount=0;
@@ -95,11 +101,14 @@ public:
  void EndForRest();
  // A task row while lights are reported somewhere, and while their marks stand. Empty otherwise.
  FString ReportedLine() const;
+ // BURST-FOLLOW-20261115 (Tom: what sends the player out has a map mark and a NOW row): the event place ReportedLine names; empty with none.
+ FString ReportedPlace() const;
  // D45-20261110 (D45-26: Tom rested at 21:02 and never saw the 21:15 visit). The first evening's appointment: from 19:00 on the first
  // night while the night's first visit of the low lights is still to come, a task row (and a toast once, as it goes on the note) that
  // they are seen over the dishes most evenings around nine. Empty otherwise. EveningLightsAt: the same, pure.
  FString EveningLightsLine() const;
  static FString EveningLightsAt(double Clock,int32 NightVisits,double NightDue);
+ static constexpr double EveningGap=5; // LOOP-R3A-20261116: seconds the YARD toast waits after its line first holds (not with FIRST SHIFT / 19:00)
  // PT-FEEDER-20261109 (d37: the feeder looked at, the line still open): the report on tonight's note is ticked off once the player
  // has been to the place and found something there, or found it gone over and empty (FS47FarmSite::Checked). Not while the lights
  // are still up, and not for a landing's report, which is its own.
@@ -110,6 +119,27 @@ public:
  // PT-NOTEBOOK-20261109 (Tom, d37: the feeder looked at, its line gone without a tick): the trail's rows while it can be found
  // (until MysteryClearAt), each clue's row ticked off once it is seen instead of dropped: the remote feeder, the receiver chart.
  TArray<TPair<FString,bool>> MysteryTrailRows() const;
+ // MISSION-ALDERETE-20261115: the planned scenes (S47MissionAlderete.h), on this Director's one event place. OtherDramatic: something
+ // dramatic of the Director's own is under way (not an instrument, a fault on the equipment or a small background hint), or a taking,
+ // a visit on the ground, the week's case or the road's craft: a planned scene waits for it. MissionRows/MissionMark: its NOW rows and map mark.
+ FS47Missions* Mission() const{return Missions.Get();}
+ bool OtherDramatic() const;
+ // MISSION-WAIT-PLACE-20261117: what a planned scene at the player waits for (S47Mission::EventHoldsScene): what holds the player
+ // anywhere, or the Director's own dramatic event near the player. OtherDramatic stays the whole land's answer.
+ bool OtherDramaticHere() const;
+ bool HoldsPlayerElsewhere() const; // a taking, the road's craft, a visit on the ground, the week's case
+ bool OwnDramatic() const;          // the Director's own event under way, not background
+ bool EventDistance(double& OutM) const; // its anchor from the player, in road terms (or on the same ground); false: not known
+ TArray<TPair<FString,bool>> MissionRows() const;
+ FString MissionGives() const; // LOOP-R3A-20261116: what the first open mission row pays (FS47Missions::Gives)
+ bool MissionMark(double& OutX,double& OutZ,FString& OutText) const;
+ // MISSION-CIRCLE-20261116: the first bearing followed up by the mission's second fix, and the farm's circle (FS47Missions).
+ bool MissionFollowed(const FString& Target,double BearingClock) const;
+ bool MissionCircle(double& OutX,double& OutZ,double& OutR,FString& OutLabel,bool& bOutChecked) const;
+ // MISSION-PLACES-20261116: the planned mission's places, kept from random events on this night (FS47Missions::HeldPlaces).
+ TArray<FString> MissionPlaces(int32 Night) const;
+ bool MissionHolds(const FString& Where,int32 Night) const{return MissionPlaces(Night).Contains(Where);}
+ void MissionExposure(bool bOn);
  explicit FS47FreeformDirector(US47Main* Main);
  ~FS47FreeformDirector();
  void Begin(const S47J::FObj& Saved);
@@ -138,7 +168,8 @@ public:
  FString PreviewPlace(const FString& Id) const;
  FVector LightPlacePoint(const FString& Place) const;
  FString LightPlaceTitle(const FString& Place) const;
- struct FPhotoClaim { FString Id,PhotoId,Title,ControlOriginalId,ControlPhotoId,LocalNoiseOriginalId; double ControlPlannedAt=-1,LocalNoisePlannedAt=-1; int32 Reward=20; double Quality=0; bool bPaid=false; };
+ // FIELD-SOURCES-20261114 trinn 1: SourceId, the field source of the place and night the claim was first made at (FS47FreeformSession::SourceHere); saved as "src", optional.
+ struct FPhotoClaim { FString Id,PhotoId,Title,ControlOriginalId,ControlPhotoId,LocalNoiseOriginalId; double ControlPlannedAt=-1,LocalNoisePlannedAt=-1; int32 Reward=20; double Quality=0; bool bPaid=false; FString SourceId; bool bClose=false; /* LOOP-R4C: close work (CloseShot), saved as "close" */ };
  // D48-20261110 (Tom: every photo of aliens, events and strange things pays, if it is good enough). A strange subject outside the
  // Director's own incidents (a visitor's body, a figure on the road, the lights in the high sky, a landing's ring, a dead cow, ...)
  // makes a claim named "strange.<group>.n<night>": one a group a night, the best frame stands, paid once at OPS through the same
@@ -147,7 +178,47 @@ public:
  // 20 for the Director's own incidents as before, base times 0.6 (just legible) to 1.25 (large in frame) for the rest.
  static FString StrangeGroupOf(const FString& PropKind);
  static int32 StrangeBase(const FString& Group);
+ static bool FigureClaim(const FString& ClaimId); // LOOP-R2A-20261116: a flash-lit figure pays S47CameraKit::FlashFigurePay more
  static int32 PhotoReward(const FString& ClaimId,double Quality);
+ // LOOP-R4C (round 3's +$10 close work could only come at a field source or with a figure in the frame): a frame of quality .25 or
+ // better, or a flash frame from CloseFlashM or nearer, is close work too (FS47FreeformSession::EarnFieldFor, its bNearBeing).
+ static constexpr double CloseQuality=.25,CloseFlashM=15.;
+ static bool CloseShot(double Quality,bool bFlash,double DistM){return (FMath::IsFinite(Quality)&&Quality>=CloseQuality)||(bFlash&&DistM>=0&&DistM<=CloseFlashM);}
+ // LOOP-R4C (the horror critic): lights over the land (farm_lights) are followed by a sound from the Alderete barn, sure to come within
+ // BarnLatest game seconds: from BarnSoonest, at once when the player is within BarnEarshotM of it; at BarnLatest wherever they are
+ // (from the barn's way, BarnFarM off, when they are further).
+ static constexpr double BarnSoonest=120.,BarnLatest=600.,BarnEarshotM=300.,BarnFarM=120.;
+ static bool BarnSoundNow(double Since,double DistM){return Since>=BarnSoonest&&(Since>=BarnLatest||(DistM>=0&&DistM<=BarnEarshotM));}
+ double BarnPending() const{return BarnFrom;}
+ // LOOP-R10B (the critic: the barn led nowhere): heard, the barn is where the night's marks are and something waits (FS47FarmSite::
+ // ArmBarn: a site_visit for whoever walks out to it); nobody within BarnMetM of the door by BarnTraceHour (06:00), and the barn's door
+ // is found bent the next morning (DuskOrb's "barn", FoundLeft). True: the morning trace is due now.
+ static constexpr double BarnMetM=55.,BarnTraceHour=6.;
+ static bool BarnTraceDue(double HeardClock,double Now,bool bMet){return HeardClock>=0&&!bMet&&Now>=FS47DuskOrb::MorningAfter(HeardClock)-(7.-BarnTraceHour)*3600.;}
+ bool BarnWatching() const{return BarnHeardAt>=0;}
+ // LOOP-R10B (the critic: service_door_open had no consequence): the service door the night opened (service_door_open), left standing
+ // open, draws tonight's yard visit (PendingThreatNight), and it comes in by that door; shut again before it comes, the draw it made
+ // is given back. 1: drawn by the open door, -1: given back, 0: nothing. DoorDay: the day the door was opened (0: none).
+ static int32 ServiceDoorDraw(int32 Day,bool bOpen,int32& DoorDay,int32& Prev,int32& Pending);
+ // One night tick at SARO: the door first, then the night's danger slot (M7 B1), so that a draw the door gives back is taken again
+ // by the slot when it is still open. Returns ServiceDoorDraw's.
+ static int32 NightThreatStep(int32 Day,bool bSlotOpen,bool bDoorOpen,int32& DoorDay,int32& Prev,int32& Pending);
+ // The yard's visit has begun: whatever door drew it is spent (nothing to give back once it has come).
+ void ServiceDoorSpent(){ServiceDoorDay=0;ServiceDoorPrev=-1;}
+ // LOOP-R10B: the yard's hunt gives way to another body come for the player (the restroom's visit): its body withdraws now, as
+ // when the player is safe inside. True if it did.
+ bool YieldYard(const TCHAR* Why);
+ // Outside the service door (doorEast), where a yard visit comes in when it stands open.
+ static FVector ServiceDoorWay(){return FVector(7.6,0,1.6);}
+ // FIELD-SOURCES-20261114 trinn 3: what a claim pays: at a field source (SourceId) its group's base, distance giving no bonus; else PhotoReward.
+ static int32 ClaimReward(const FPhotoClaim& Claim);
+ // Review (trinn 3): a print is secured when it is out of the camera (in the tank or further, or an instant print) and not fogged.
+ // A claim's print secured is never swapped for one that is not (MaySwap); a fogged one gives way to any secured print of the same
+ // claim (SecureClaims, from SyncFog: the claims changed). ShotCounts: whether OPS may register that print (RegisterPhotoClaim).
+ static bool Secured(const FS47AlbumShot& Shot,bool bFogged);
+ static bool MaySwap(const FS47AlbumShot* Current,bool bCurrentFogged,double CurrentQuality,double NewQuality);
+ static bool ShotCounts(const FS47AlbumShot& Shot,bool bFogged);
+ int32 SecureClaims(const TArray<FS47AlbumShot>& Shots,const TSet<FString>& Fogged);
  const TArray<FPhotoClaim>& PhotoClaims() const { return Claims; }
  bool RegisterPhotoClaim(const FString& Id);
  // LOOP-3-20261109 (HELHETLIG_LOKKE step 3): OPS's one way to register what came back from the field. A claim (one of the Director's
@@ -177,6 +248,18 @@ public:
  // and the target to put on the enlargement; empty when it shows nothing that pays. Pixels: the enlargement, for the light rule.
  FString EnlargedClaim(const FS47AlbumShot& Source,double U,double V,int32 Power,const TArray<FColor>& Pixels,int32 W,int32 H,FVector2D& OutAt,int32& OutReward);
  void ClaimEnlargement(const FString& ClaimId,const FString& EnlargedId,double Quality);
+ // DEVELOP-FINDS-20261117 (Tom: «DETTE bør jo komme frem i fremkalling»): the developing makes the best enlargement the enlarger
+ // could have made of each small subject (its nine parts, or the subject's own place, at 4x or 2x, kept in the frame). Pure: the
+ // window and power that make one legible at its largest; its claim, its size there, the window's middle, and where it is on the frame.
+ static FString PrintedSubject(const TArray<TPair<FString,FVector2D>>& Targets,double& OutSize,FVector2D& OutCentre,int32& OutPower,FVector2D& OutFrameAt);
+ // Every small subject so, each at its own best window, the largest first (the next is tried when one fails the light rule).
+ struct FPrintedFind { FString Claim; double Size=0; FVector2D Centre=FVector2D(.5,.5),FrameAt=FVector2D(.5,.5); int32 Power=0; };
+ static TArray<FPrintedFind> PrintedSubjects(const TArray<TPair<FString,FVector2D>>& Targets);
+ // A claim the developing brought out of this frame (its small mark is on it): paid as the enlargement print was, no flash bonus.
+ static bool FoundOnPrint(const FS47AlbumShot& Shot,const FString& ClaimId);
+ // The frame itself becomes the claim's photograph, as an enlargement would have (ClaimEnlargement: same pay, once a claim): its
+ // target goes on the frame. False when the claim is paid, already has as good a photograph, or is on this frame already.
+ bool PrintFind(FS47AlbumShot& Shot,const FString& ClaimId,double Size,const FVector2D& FrameAt);
  void TagPhoto(FS47AlbumShot& Shot); // rendered exposures only, before album persistence
  void Photo(const FS47AlbumShot& Shot);
  double LastPhotoSubjectMean() const { return PhotoSubjectMean; } // last non-emissive exposure, -1 if no valid region
@@ -184,6 +267,8 @@ public:
  const TArray<FS47FreeformObservation>& Observations() const { return FieldObservations; }
  // The live event's print, and the one waiting to be developed and registered.
  bool HoldsPhoto(const FString& Id) const { return Id==PhotoId||Id==TaggedShot; }
+ // STRIKE-FIELD-20261116 (its test): what the last photograph tagged was tagged as, if ShotId is that photograph.
+ bool TaggedFor(const FString& ShotId,FString& OutIncident) const { if(ShotId.IsEmpty()||ShotId!=TaggedShot)return false; OutIncident=TaggedIncident; return true; }
  void RetainObservation(const FS47FreeformObservation& Observation);
 
  const FString& ActiveEvent() const { return Event; }
@@ -217,6 +302,7 @@ private:
  struct FEffects;
  FS47DuskOrb DuskOrb;
  TUniquePtr<FEffects> Effects;
+ TUniquePtr<FS47Missions> Missions;
  US47Main* M=nullptr;
  bool bEnabled=false,bApplied=false,bEffectsApplied=false,bChoiceStored=false,bSeen=false,bPhoto=false,bControlled=false,bCompared=false;
  // Started by Force: a test fixture, which keeps the older life of an event across a change of area. Never in a real game.
@@ -225,6 +311,14 @@ private:
  // A fault lives in the equipment, not in Event. Its finding is written when the equipment says it is mended.
  bool bOwedArray=false,bOwedFeeder=false;
  void StepOwed();
+ void StepBarn(); // LOOP-R4C
+ double BarnFrom=-1; // LOOP-R4C: the clock farm_lights began, until the barn has been heard (not saved: a reload lets it go)
+ // LOOP-R10B: the barn heard (its clock, -1 none), where its door is (SARO), and whether the player went to it; saved ("barnWatch").
+ double BarnHeardAt=-1;FVector BarnDoorAt=FVector::ZeroVector;bool bBarnMet=false;
+ void ArmBarn();
+ // LOOP-R10B: the day service_door_open opened the door, and the pending threat night before the open door drew one (-1: it drew
+ // none); saved ("serviceDoorDay", "serviceDoorPrev").
+ int32 ServiceDoorDay=0,ServiceDoorPrev=-1;
  FString Event,PhotoId,Scene,IncidentId,TaggedShot,LightPlace,NextLightPlace;
  // The event's place from the list, saved; and the one F10 asked for next, not saved.
  FString PlaceId,NextPlace;
@@ -283,6 +377,7 @@ private:
  // The first shift was on at the last tick (Step): its end gives the scheduler an ordinary interval before its first draw.
  bool bWasFirstShift=false;
  bool bEveningTold=false; // D45-20261110: EveningLightsLine's toast said in this sitting (a Continue in the evening says it again)
+ double EveningSeenAt=-1; // LOOP-R3A-20261116: ActiveTime the line first held; its toast waits EveningGap after that (the first shift's close is up then)
  void RollTonight(int32 Day);
  bool SameScene() const;
  double OrbFleeAge=-1; // running, not saved: a Continue finds the lights where their route puts them

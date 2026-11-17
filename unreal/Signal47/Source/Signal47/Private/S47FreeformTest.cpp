@@ -74,6 +74,7 @@ void FS47FreeformTest::Shot(const FString& Name){FScreenshotRequest::RequestScre
 void FS47FreeformTest::Finish(bool Good,const FString& Why)
 {
  if(bDone)return;bDone=true;if(M&&M->Player)M->Player->TestMove.Reset();
+ UE_LOG(LogTemp,Display,TEXT("S47 Freeform result %s: %s"),Good?TEXT("PASS"):TEXT("FAIL"),*Why); // sluttlinja i loggen, for flettegatens regex
  auto O=S47J::New();S47J::Set(O,TEXT("status"),Good?TEXT("PASS"):TEXT("FAIL"));S47J::Set(O,TEXT("reason"),Why);S47J::Set(O,TEXT("checks"),Checks);S47J::Set(O,TEXT("diskFlowRestores"),Restores);S47J::Set(O,TEXT("scope"),FParse::Param(FCommandLine::Get(),TEXT("S47ServiceArrayTest"))?TEXT("all-array-service-native"):FParse::Param(FCommandLine::Get(),TEXT("S47TutorialContract"))?TEXT("first-shift-normal-routine"):FParse::Param(FCommandLine::Get(),TEXT("S47ArrayCapacityTest"))?TEXT("array-capacity-controlled-fixture"):FParse::Param(FCommandLine::Get(),TEXT("S47GuidanceTest"))?TEXT("guidance-state-fixtures"):FParse::Param(FCommandLine::Get(),TEXT("S47OpsNavigationTest"))?TEXT("ops-native-navigation"):FParse::Param(FCommandLine::Get(),TEXT("S47ShopBasketTest"))?TEXT("shop-multivare-native-fixture"):FParse::Param(FCommandLine::Get(),TEXT("S47CameraPickupTest"))?TEXT("camera-physical-pickup"):FParse::Param(FCommandLine::Get(),TEXT("S47PrinterTest"))?TEXT("printer-native-fixture"):FParse::Param(FCommandLine::Get(),TEXT("S47FreeformTripHoldTest"))?TEXT("actual-trip-work-hold"):FParse::Param(FCommandLine::Get(),TEXT("S47PhotoEconomyTest"))?TEXT("photo-economy-rendered-fixture"):bFieldResume?TEXT("field-and-events"):TEXT("full"));O->SetArrayField(TEXT("evidence"),Evidence);
  if(FParse::Param(FCommandLine::Get(),TEXT("S47FieldPlanTest")))S47J::Set(O,TEXT("scope"),TEXT("field-plan-disk-continue"));
  if(FParse::Param(FCommandLine::Get(),TEXT("S47PrinterLegacyQueueTest")))S47J::Set(O,TEXT("scope"),TEXT("legacy-printer-queue-regression"));
@@ -110,6 +111,7 @@ void FS47FreeformTest::Finish(bool Good,const FString& Why)
  if(FParse::Param(FCommandLine::Get(),TEXT("S47ArrayWearTest"))){S47J::Set(O,TEXT("scope"),TEXT("array-wear-native"));S47J::Set(O,TEXT("method"),TEXT("New worn game with explicit stock and player-placement fixtures; physical eye-ray at branch junctions, actual repair button, disk/Flow restore. No drive to the antennas or shop trip."));}
  if(FParse::Param(FCommandLine::Get(),TEXT("S47InternalControlTest"))){S47J::Set(O,TEXT("scope"),TEXT("internal-control-native"));S47J::Set(O,TEXT("method"),TEXT("Explicit discrepancy and tuning fixtures; real recording; receiver tabs and keys by SimulateClick (the glass is a virtual window); the reel deck by Slate pointer events through hit testing (move, down, up a frame later); no OS mouse."));}
  if(FParse::Param(FCommandLine::Get(),TEXT("S47GarageStartTest"))){S47J::Set(O,TEXT("scope"),TEXT("garage-start-native"));S47J::Set(O,TEXT("method"),TEXT("Real walking and driving input from the new-game start; door toggles and the wall control use production callbacks without aiming; the trip to the garage is a declared placement."));}
+ if(FParse::Param(FCommandLine::Get(),TEXT("S47OpsRecordsTest"))){S47J::Set(O,TEXT("scope"),TEXT("ops-records-glass"));S47J::Set(O,TEXT("method"),TEXT("Fixture: the fourth morning and 36 records written into the save. The OPS terminal by its own Use, the list moved by D-pad and RB key events, shots at 100 % and 200 % text size. Layout is judged from the pictures."));}
  if(FParse::Param(FCommandLine::Get(),TEXT("S47StationFilesTest"))){S47J::Set(O,TEXT("scope"),TEXT("station-files-native"));S47J::Set(O,TEXT("method"),TEXT("Developer start in the control room. The files are shown through the session's own records screen, on the OPS glass and as the binder's paper; the clock is advanced to the third morning."));}
  if(FParse::Param(FCommandLine::Get(),TEXT("S47TvChannelTest"))){S47J::Set(O,TEXT("scope"),TEXT("tv-channel-native"));S47J::Set(O,TEXT("method"),TEXT("Developer start in the control room, the operator set down in front of Dale's set in Operations. The switch is used through the player's own use callback; the interference is asked for as F10 asks for it; the clock is advanced to half a minute before two and the sign-off then comes by itself, in real time."));}
  if(FParse::Param(FCommandLine::Get(),TEXT("S47DevMenuTest"))){S47J::Set(O,TEXT("scope"),TEXT("dev-menu-native"));S47J::Set(O,TEXT("method"),TEXT("Developer start in the control room. F10 is opened as the key opens it; the keys and the typed search go to the screen's own key handlers; a line is started from a search and its effect read back from the station's channel."));}
@@ -223,7 +225,7 @@ void FS47FreeformTest::Step(double Dt)
  if(bDone)return;
  if(!bInit)
  {
-  bInit=true;if(!FParse::Param(FCommandLine::Get(),TEXT("S47FreeformTest"))&&!FParse::Param(FCommandLine::Get(),TEXT("S47ServiceArrayTest"))){bDone=true;return;}
+  bInit=true;if(!FParse::Param(FCommandLine::Get(),TEXT("S47FreeformTest"))&&!FParse::Param(FCommandLine::Get(),TEXT("S47ServiceArrayTest"))&&!FParse::Param(FCommandLine::Get(),TEXT("S47OpsRecordsTest"))&&!FParse::Param(FCommandLine::Get(),TEXT("S47TerminalShots"))){bDone=true;return;} // -S47Freeform -S47OpsRecordsTest (flettegatens ekstraprøve) kjører uten -S47FreeformTest
   FString User;FParse::Value(FCommandLine::Get(),TEXT("UserDir="),User);
   Root=FPaths::ProjectSavedDir()/TEXT("FreeformTest");IFileManager::Get().MakeDirectory(*Root,true);
   if(!Check(User.StartsWith(TEXT("/tmp/")),TEXT("explicit isolated temporary profile required")))return;
@@ -246,6 +248,8 @@ void FS47FreeformTest::Step(double Dt)
  {FString LandPlace;if(FParse::Value(FCommandLine::Get(),TEXT("S47LandPlaceShotTest="),LandPlace)){StepLandPlaceShots(Dt);return;}}
  if(FParse::Param(FCommandLine::Get(),TEXT("S47HighwayWallTest"))){StepHighwayWall(Dt);return;}
  if(FParse::Param(FCommandLine::Get(),TEXT("S47StationFilesTest"))){StepStationFiles(Dt);return;}
+ if(FParse::Param(FCommandLine::Get(),TEXT("S47TerminalShots"))){StepTerminalShots(Dt);return;}
+ if(FParse::Param(FCommandLine::Get(),TEXT("S47OpsRecordsTest"))){StepOpsRecords(Dt);return;} // OPS-RECORDS-20261115
  if(FParse::Param(FCommandLine::Get(),TEXT("S47InternalControlTest"))){StepInternalControl(Dt);return;}
  // D45-20261110 (-S47FreeformTest -S47SpineLeakTest): a Story night, then Freeform in the same run, as Tom played d45. The spine's
  // placeholder posts must stay hidden through an area pass, and the Freeform save must carry no "spine" block.
@@ -325,69 +329,46 @@ void FS47FreeformTest::Step(double Dt)
    TArray<FString> Access=S47J::Strs(Cases,TEXT("access"));Access.AddUnique(TEXT("access.fieldlogger"));S47J::Set(Cases,TEXT("access"),Access);
    F.Begin(State);F.Director->Stop();Go(9400,.4);return;
   }
+  // LOGGER-KISS-20261115: PARTS STORAGE can still hand the logger over, ready to set out; the bench's one press does the same.
   if(Stage==9400)
   {
    AtStation(TEXT("ff:depot"));
-   if(!Check(F.Field->LoggerAccess()&&F.Field->LoggerAction(TEXT("issue")),TEXT("access fixture unlocks first physical issue at PARTS STORAGE")))return;
+   if(!Check(F.Field->LoggerAccess()&&F.Field->LoggerAction(TEXT("issue")),TEXT("access fixture unlocks the optional issue at PARTS STORAGE")))return;
    const auto& L=F.Field->FieldLogger();
-   if(!Check(L.bLoanIssued&&L.bCheckedOut&&L.Checkouts==1&&L.Returns==0&&L.Assembly==0&&F.Field->ParcelStage()==2&&F.Field->ParcelItem()==TEXT("fieldlogger"),TEXT("first issue creates one carried unassembled fieldlogger01 kit")))return;
+   if(!Check(L.bLoanIssued&&L.bCheckedOut&&L.Checkouts==1&&L.Returns==0&&L.Assembly==3&&L.bCalibrated&&L.Battery==FS47FieldLogger::Capacity&&F.Field->ParcelStage()==2&&F.Field->ParcelItem()==TEXT("fieldlogger"),TEXT("issue at PARTS STORAGE carries one logger already charged and clock-checked")))return;
    if(!Check(!F.Field->LoggerAction(TEXT("issue"))&&L.Checkouts==1,TEXT("first-issue action cannot duplicate a carried logger")))return;
-   if(!Restore(TEXT("nightlogger-unassembled-carried")))return;Go(9401,.4);return;
+   if(!Restore(TEXT("nightlogger-ready-carried")))return;Go(9401,.4);return;
   }
   if(Stage==9401)
   {
    F.Director->Stop();const auto& L=F.Field->FieldLogger();
-   if(!Check(L.bLoanIssued&&L.bCheckedOut&&L.Checkouts==1&&L.Returns==0&&L.Assembly==0&&F.Field->ParcelStage()==2&&F.Field->ParcelItem()==TEXT("fieldlogger"),TEXT("disk Continue retains unassembled logger identity and first checkout")))return;
+   if(!Check(L.bLoanIssued&&L.bCheckedOut&&!L.bTapeAboard&&L.Checkouts==1&&L.Returns==0&&L.Assembly==3&&F.Field->ParcelStage()==2&&F.Field->ParcelItem()==TEXT("fieldlogger"),TEXT("disk Continue retains the carried logger and its first checkout")))return;
    AtStation(TEXT("ff:bench"));F.Field->Use(TEXT("ff:bench"));
-   if(!Check(!L.bCheckedOut&&L.Returns==1&&F.Field->ParcelStage()==0&&F.Field->ParcelItem().IsEmpty(),TEXT("physical calibration-bench use returns unassembled kit and updates the loan record once")))return;
+   if(!Check(!L.bCheckedOut&&L.Returns==1&&F.Field->ParcelStage()==0&&F.Field->ParcelItem().IsEmpty(),TEXT("laying it on the bench without a tape returns it and updates the loan record once")))return;
    M->UI->Close(true);
-   if(!Check(F.Field->LoggerAction(TEXT("connect"))&&F.Field->LoggerAction(TEXT("connect"))&&F.Field->LoggerAction(TEXT("connect"))&&L.Assembly==3&&!F.Field->LoggerAction(TEXT("connect")),TEXT("three production connections assemble one logger and reject a fourth")))return;
-   if(!Check(F.Field->LoggerAction(TEXT("calibrate"))&&!L.bCalibrated,TEXT("bench starts real timed clock calibration without granting immediate completion")))return;
-   Go(9402);return;
-  }
-  if(Stage==9402)
-  {
-   const auto& L=F.Field->FieldLogger();
-   if(!L.bCalibrated){if(Age-At>20)Check(false,TEXT("powered bench calibration completes within bounded active time"));return;}
-   if(!Check(L.Calibration==3&&L.Battery==FS47FieldLogger::Capacity&&L.Checkouts==1&&L.Returns==1,TEXT("actual three-second bench reference retains calibration and charges the same device")))return;
-   if(!Check(F.Field->LoggerAction(TEXT("take"))&&L.bCheckedOut&&L.Checkouts==2&&F.Field->ParcelStage()==2,TEXT("subsequent collection occurs at the calibration bench")))return;
+   if(!Check(F.Field->LoggerAction(TEXT("take"))&&L.bCheckedOut&&L.Checkouts==2&&L.Battery==FS47FieldLogger::Capacity&&F.Field->ParcelStage()==2,TEXT("step 1 at the bench: one press takes it again, charged")))return;
    AtStation(TEXT("ff:depot"));F.Field->Use(TEXT("ff:depot"));
-   if(!Check(L.bCheckedOut&&L.Checkouts==2&&L.Returns==1&&F.Field->ParcelStage()==2,TEXT("old depot return cannot consume the carried logger or alter its loan record")))return;
+   if(!Check(L.bCheckedOut&&L.Checkouts==2&&L.Returns==1&&F.Field->ParcelStage()==2,TEXT("depot cannot consume the carried logger or alter its loan record")))return;
    AtStation(TEXT("ff:bench"));F.Field->Use(TEXT("ff:bench"));M->UI->Close(true);
-   if(!Check(!L.bCheckedOut&&L.Checkouts==2&&L.Returns==2&&L.bCalibrated&&F.Field->ParcelStage()==0,TEXT("same-bench return retains prepared device and records one return")))return;
+   if(!Check(!L.bCheckedOut&&L.Checkouts==2&&L.Returns==2&&L.bCalibrated&&F.Field->ParcelStage()==0,TEXT("same-bench return keeps the ready device and records one return")))return;
    if(!Restore(TEXT("nightlogger-prepared-at-bench")))return;Go(9403,.4);return;
   }
   if(Stage==9403)
   {
-   // Explicit UI-state fixtures; no extra completed work or consumed battery is claimed.
-   Snapshot=S47J::Clone(F.Save());auto Empty=S47J::Clone(Snapshot);S47J::Set(Empty,TEXT("selected"),-1);S47J::Set(S47J::Obj(S47J::Obj(Empty,TEXT("field")),TEXT("fieldlogger")),TEXT("frequency"),1420.6);
+   // Explicit fixtures: no card selected, an empty battery, a full tape store. The one press handles the first two by itself.
+   Snapshot=S47J::Clone(F.Save());auto Empty=S47J::Clone(Snapshot);S47J::Set(Empty,TEXT("selected"),-1);auto LoggerFix=S47J::Obj(S47J::Obj(Empty,TEXT("field")),TEXT("fieldlogger"));S47J::Set(LoggerFix,TEXT("frequency"),1420.6);S47J::Set(LoggerFix,TEXT("battery"),0.);
    F.Begin(Empty);F.Director->Stop();AtStation(TEXT("ff:bench"));
-   const auto Before=S47J::Write(F.Field->FieldLogger().Save());
-   if(!Check(!F.CurrentJob()&&F.Field->LoggerPreparationBlock(TEXT("tune")).Contains(TEXT("DAILY WORK"))&&!F.Field->LoggerAction(TEXT("tune"))&&S47J::Write(F.Field->FieldLogger().Save())==Before,TEXT("missing selected card rejects tuning with next step and unchanged logger")))return;
-   F.Field->Use(TEXT("ff:bench"));Go(94030,.4);return;
+   if(!Check(!F.CurrentJob()&&F.Field->LoggerPreparationBlock(TEXT("take")).IsEmpty()&&F.Field->LoggerAction(TEXT("take"))&&FMath::IsNearlyEqual(F.Field->FieldLogger().Frequency,1420.6,1e-9)&&F.Field->FieldLogger().Battery==FS47FieldLogger::Capacity,TEXT("no card and an empty battery do not stop step 1: it charges itself and keeps its tuning")))return;
+   F.Begin(S47J::Clone(Snapshot));F.Director->Stop();AtStation(TEXT("ff:bench"));F.Field->Use(TEXT("ff:bench"));Go(94030,.4);return;
   }
   if(Stage==94030)
   {
-   const auto Buttons=LoggerButtons(TEXT("Tune logger to selected SARO work card"));
-   if(!Check(Buttons.Num()==1&&!Buttons[0]->IsEnabled(),TEXT("native tuning button is disabled without a selected SARO card")))return;
-   M->UI->Close(true);if(!Check(F.SelectJob(1)&&F.Field->LoggerPreparationBlock(TEXT("tune")).IsEmpty(),TEXT("explicit player card selection makes tuning available")))return;
-   F.Field->Use(TEXT("ff:bench"));Go(94031,.4);return;
-  }
-  if(Stage==94031)
-  {
-   const auto Buttons=LoggerButtons(TEXT("Tune logger to selected SARO work card"));
-   if(!Check(Buttons.Num()==1&&Buttons[0]->IsEnabled()&&F.ConsoleProfile()&&!FMath::IsNearlyEqual(F.Field->FieldLogger().Frequency,F.ConsoleProfile()->F,1e-6),TEXT("native tuning button becomes enabled for a card differing from explicit logger-frequency fixture")))return;
-#if !UE_BUILD_SHIPPING
-   Buttons[0]->SimulateClick();
-#endif
-   const auto* Profile=F.ConsoleProfile();if(!Check(Profile&&FMath::IsNearlyEqual(F.Field->FieldLogger().Frequency,Profile->F,1e-9),TEXT("native tune callback uses actual selected SARO frequency")))return;
+   const auto Buttons=LoggerButtons(TEXT("Take the field logger"));
+   if(!Check(Buttons.Num()==1&&Buttons[0]->IsEnabled(),TEXT("the bench shows one enabled native «Take the field logger» button")))return;
    M->UI->Close(true);const auto Baseline=S47J::Clone(F.Field->Save());
-   auto EmptyBattery=S47J::Clone(Baseline);S47J::Set(S47J::Obj(EmptyBattery,TEXT("fieldlogger")),TEXT("battery"),0.);F.Field->Begin(EmptyBattery);
-   const auto Before=S47J::Write(F.Field->FieldLogger().Save());
-   if(!Check(F.Field->LoggerPreparationBlock(TEXT("take")).Contains(TEXT("recharge"))&&!F.Field->LoggerAction(TEXT("take"))&&F.Field->ParcelStage()==0&&S47J::Write(F.Field->FieldLogger().Save())==Before,TEXT("explicit empty-battery fixture blocks collection without changing custody or originals")))return;
    auto Full=S47J::Clone(Baseline);auto Logger=S47J::Obj(Full,TEXT("fieldlogger"));TArray<TSharedPtr<FJsonValue>> Tapes;
    for(int I=0;I<256;++I){auto T=S47J::New();S47J::Set(T,TEXT("id"),FString::Printf(TEXT("capacity-fixture-%d"),I));Tapes.Add(MakeShared<FJsonValueObject>(T));}Logger->SetArrayField(TEXT("tapes"),Tapes);F.Field->Begin(Full);
-   if(!Check(F.Field->LoggerPreparationBlock(TEXT("take")).Contains(TEXT("capacity"))&&!F.Field->LoggerAction(TEXT("take"))&&F.Field->ParcelStage()==0&&F.Field->FieldLogger().Tapes.Num()==256,TEXT("explicit full-capacity fixture blocks collection without deleting retained tapes")))return;
+   if(!Check(F.Field->LoggerPreparationBlock(TEXT("take")).Contains(TEXT("capacity"))&&!F.Field->LoggerAction(TEXT("take"))&&F.Field->ParcelStage()==0&&F.Field->FieldLogger().Tapes.Num()==256,TEXT("explicit full-capacity fixture blocks taking it without deleting retained tapes")))return;
    F.Begin(S47J::Clone(Snapshot));F.Director->Stop();AtStation(TEXT("ff:bench"));
    if(!Check(F.Field->LoggerPreparationBlock(TEXT("take")).IsEmpty()&&F.Field->FieldLogger().Tapes.IsEmpty(),TEXT("restore real prepared logger after UI fixtures without new tapes or lost capacity")))return;
    Go(94032,.3);return;
@@ -971,11 +952,11 @@ void FS47FreeformTest::Step(double Dt)
   if(Stage==88031)
   {
    if(!Check(StillAtOps()&&F.OperationsSection()==0&&HasText(TEXT("WORK ORDERS ARE ISSUED AND SIGNED THERE"))&&!HasText(TEXT("ISSUE WORK ORDER")),TEXT("OPS points to the array PC's MAINTENANCE tab and issues nothing itself")))return;
-   if(!Click(TEXT("SHOW ON THE ARRAY PC")))return;Go(88032,.3);return;
+   if(!Click(TEXT("SHOW ON ARRAY (LEFT PC)")))return;Go(88032,.3);return;
   }
   if(Stage==88032)
   {
-   if(!Check(StillAtOps()&&F.OperationsSection()==0&&HasText(TEXT("is set to MAINTENANCE"))&&!F.Field->HasArrayFault()&&F.ActiveServiceGuide()!=1,TEXT("SHOW ON THE ARRAY PC keeps the same OPS screen open and starts no work order")))return;
+   if(!Check(StillAtOps()&&F.OperationsSection()==0&&HasText(TEXT("is set to MAINTENANCE"))&&!F.Field->HasArrayFault()&&F.ActiveServiceGuide()!=1,TEXT("SHOW ON ARRAY (LEFT PC) keeps the same OPS screen open and starts no work order")))return;
    // Explicit completed-work/retained-original fixture for the two alternate UI states.
    auto Save=S47J::Read(S47J::Write(F.Save()));auto Jobs=S47J::Arr(Save,TEXT("jobs"));
    for(const auto& V:Jobs)S47J::Set(V->AsObject(),TEXT("stage"),int32(J::Filed));
@@ -1042,6 +1023,7 @@ void FS47FreeformTest::Step(double Dt)
   if(Stage==0)
   {
    if(Age<3)return;
+   if(F.Budget()<70)F.Earn(70-F.Budget()); // ECON-R3-20261117: a new game starts with $60; the fixture's two baskets ($35, then $30) want $70
    if(!Check(M->Flow->bDevRun&&F.Field&&F.Field->ParcelStage()==0&&F.Budget()>=35,TEXT("isolated store fixture starts with funds and no parcel")))return;
    M->UI->Close(true);F.Director->Stop();const double Hour=FMath::Fmod(F.Clock(),86400.);
    if(!Check(F.TestAdvance(FMath::Fmod(10*3600.-Hour+86400.,86400.)),TEXT("store fixture advances real clock to trading hours")))return;
@@ -1648,7 +1630,7 @@ void FS47FreeformTest::Step(double Dt)
    bFieldResume=true;US47Flow::FStart Start;Start.bDev=true;Start.State=State;M->Flow->StartGame(Start);Go(20,.4);return;
   }
   if(!Check(M->IsFreeform()&&!M->Horror->Enabled()&&!M->Observing->Enabled()&&!M->Spine->Enabled()&&M->Story->ChapterKey==TEXT("freeform"),TEXT("Freeform starts without authored Story controllers")))return;
-  if(!Check(F.Day()==1&&F.Budget()==120&&F.Jobs().Num()==3&&F.Field&&F.Director,TEXT("day one has three jobs, starting budget and physical/director adapters")))return;
+  if(!Check(F.Day()==1&&F.Budget()==FS47FreeformSession::StartCash&&F.Jobs().Num()==3&&F.Field&&F.Director,TEXT("day one has three jobs, starting budget and physical/director adapters")))return;
   F.Director->Stop();F.OpenOperations();Shot(TEXT("operations"));Go(1,.4);return;
  }
  if(Stage==1)
@@ -1709,12 +1691,15 @@ void FS47FreeformTest::Step(double Dt)
  if(Stage==74){Finish(true,TEXT("Reel deck panel pictures taken; the journey was not continued."));return;}
  if(Stage==8)
  {
-  if(!Check(F.AudioAction(TEXT("confirm"))&&F.CurrentJob()->bAudioReviewed&&F.HasFinding(TEXT("pulse-review"))&&F.CurrentJob()->MarkStart>=0&&F.CurrentJob()->MarkEnd>F.CurrentJob()->MarkStart&&F.FeedbackText().Contains(TEXT("Confirm anomaly")),TEXT("RETAIN after the one listen confirms it, marks the ticks and names OPS")))return;
+  if(!Check(F.AudioAction(TEXT("confirm"))&&F.CurrentJob()->bAudioReviewed&&F.HasFinding(TEXT("pulse-review"))&&F.CurrentJob()->MarkStart>=0&&F.CurrentJob()->MarkEnd>F.CurrentJob()->MarkStart&&F.CurrentJob()->Stage==FS47FreeformSession::EJobStage::Registered&&!F.FeedbackText().Contains(TEXT("Confirm anomaly")),TEXT("RETAIN after the one listen confirms it, marks the ticks and registers it at the deck (REEL-DIRECT-20261114)")))return;
   M->UI->Close(true);if(!Restore(TEXT("reviewed-recordings")))return;F.Director->Stop();Go(9);return;
  }
  if(Stage==9)
  {
-  WorkBudget=F.Budget();if(!Check(F.RegisterComparison(JobIndex==1?TEXT("unresolved"):TEXT("normal")),TEXT("production registration accepts the supported finding")))return;
+  WorkBudget=F.Budget();
+  // REEL-DIRECT-20261114: the extra-tick take was registered by RETAIN at the deck; OPS has nothing more to register for it
+  if(JobIndex==1){if(!Check(F.CurrentJob()&&F.CurrentJob()->Stage>=FS47FreeformSession::EJobStage::Registered&&!F.RegisterComparison(TEXT("unresolved")),TEXT("the deck's RETAIN registered the supported finding; no second registration")))return;}
+  else if(!Check(F.RegisterComparison(TEXT("normal")),TEXT("production registration accepts the supported finding")))return;
   Go(9011);return;
  }
  if(Stage==9011)
@@ -1829,10 +1814,10 @@ void FS47FreeformTest::Step(double Dt)
   Place(TEXT("ff:depot"));
   if(!Check(F.Field->LoggerAccess()&&!F.Field->LoggerAction(TEXT("take"))&&F.Field->ParcelStage()==0,TEXT("issued logger is not collected again from the depot")))return;
   Place(TEXT("ff:depot"));
-  if(!Check(!F.Field->LoggerAction(TEXT("calibrate"))&&!F.Field->LoggerAction(TEXT("tune"))&&!F.Field->LoggerAction(TEXT("compare")),TEXT("depot cannot calibrate, tune or compare field originals")))return;
+  if(!Check(!F.Field->LoggerAction(TEXT("compare")),TEXT("depot cannot compare field originals")))return;
   Place(TEXT("ff:bench"));F.Field->Use(TEXT("ff:bench"));
   TArray<TSharedRef<SButton>> Buttons;const auto Modal=M->Hud?M->Hud->ModalWidget():nullptr;
-  if(Modal)PhotoButtons(Modal.ToSharedRef(),TEXT("Collect prepared field logger from bench"),Buttons);
+  if(Modal)PhotoButtons(Modal.ToSharedRef(),TEXT("Take the field logger"),Buttons);
   if(!Check(Buttons.Num()==1&&Buttons[0]->IsEnabled(),TEXT("calibration bench exposes one enabled native logger collection button")))return;
 #if !UE_BUILD_SHIPPING
   Buttons[0]->SimulateClick();

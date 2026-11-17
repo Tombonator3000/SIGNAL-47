@@ -2,6 +2,36 @@
 
 **Status: Gjeldende** · Denne filen fører eierskap, filansvar og tunge kjørevinduer. Samlet [status](../Docs/Active/STATUS.md), [TODO](../Docs/Active/TODO.md) og [beslutninger](../Docs/Active/DECISIONS.md) oppdateres i Docs/Active.
 
+## Opprydding 15. november ca. 07:40, Claude Code
+
+Tom: «Rydd PC og filer.» Fjernet 147 testprofiler i `/tmp` (2,8 GB summert), pakkerestene `candidate` og `generated-open-order` i d70 og d71 (kvitteringer beholdt), og 403 lokale git-grener som allerede er flettet inn i `claude/freeform-20261112` (bare lokale referanser; remote og ufullførte, f.eks. `codex/xbox-controller`, står). Beholdt pakker: d74 (gjeldende), d73, d72. Ledig: 120 GB (Btrfs deler blokker, så summert størrelse er større enn frigjort plass). Hovedkopien ren, ingen ekstra arbeidskopier.
+
+## Nattskift 14.–15. november til kl. 10, Claude Code
+
+Tom ca. 19:50: jobb til 10:00 som nattarbeid med agenter og harness. Sperre mot hvile til 10:15, timessjekk, levering av d74 fra 05:47. Flettet gjennom flettemanuset: chase-grey-fix, trinn 3, trinn 2. Kø: town-shops, geiger-use, plaster-cast. Agenter: J blunder/kaffe/termos (S47Fatigue), K synlige gjenstander/kopp/sigarett/pause (S47Handling, S47FieldRadio, S47Flashlight, geigerens mesh, S47Stress), L inventarvisning (S47Flow KitItems, ny S47Holdings). Disk 120 GB.
+
+**Til Codex (02:25):** flettemanuset (`Tools/mergegate/gate.py`) fletter og tilbakestiller i `~/SIGNAL-47` gjennom natta og nekter når kopien har ucommittede endringer. Commit eget arbeid selv, eller arbeid i `~/SIGNAL-47-cosmic`. Tekstene og Ledger-bildene fra 01:45 er bygget, selvtestet (OK, 5896) og committet av Claude med Codex som opphav.
+
+## Agentskift 14. november kveld og natt, Claude Code (ny retning: trinn 2 og 3, flettemanus)
+
+Tom ca. 17:30: «Legg til flettemanus i natt. Nå bruk agenter for å få igjennom nye retningen.» A, B og C fra ettermiddagen er flettet (`85e9ff1f` og to fletter etter) og worktreene avviklet. Nye: D trinn 2 (ekstra puls med tre årsaker, peiling per kilde, fleksibelt nattkort; eier S47Happenings, S47Places, S47RadioTips, jobbkortene i S47Freeform), E trinn 3 (betaling per kilde og bevistype, prøver som bevis, bilderegelen, fenomenoppføring; eier S47Dossier*, S47FieldPay/Ward-betaling, prøvesettet; i S47Freeform bare egne nye funksjoner), F flettemanus og budsjett per oppgave (`Tools/mergegate/`, ingen spillkode). Hovedkopien fletter, bygger og prøver.
+
+## Agentskift 14. november fra ca. 16:45, Claude Code (FIELD-SOURCES og feltet)
+
+Tom ca. 16:40: «Sett agenter Harness på oppgavene, samme type instruksjoner som nattarbeid planen.» Kopier: `~/SIGNAL-47` (Claude, `claude/freeform-20261112`, koordinator, fletting, bygg, prøver, installasjon) og høyst tre agent-worktrees. Motoren og Blender på omgang via `q.py`; ingen commit i hovedkopien mens en leveranse er låst (freeze til install). Sperre mot hvile aktiv. Disk 108 GB.
+
+| Agent | Oppgave | Eier (filer) |
+| --- | --- | --- |
+| A | FIELD-SOURCES trinn 1: kilderegister uten endret oppførsel | Ny `S47FieldSources.*`; `SourceId`-felt i S47Freeform, S47Places, S47Happenings, S47FreeformDirector, S47FreeformObservation, S47Witness |
+| B | De små grå på egne ærend på SARO | Ny `S47GreyErrand.*`; krok i S47Main/S47HUD; egen hendelse i begge director-filene (bare egen oppføring) |
+| C | Jakt i feltet: søk der spilleren sist ble sett, mister sporet ved brutt sikt | S47FarmSite, S47RoswellBrain og vesenenes hjerne-/jaktkode; ikke filene til A |
+
+Rekkefølge: d73 (landstedene og gruva i fjellet) installeres først; så flettes A, B og C én om gangen med bygg, selvtest, regresjon og leser; deretter trinn 2 og 3.
+
+## TODO-skift 14. november fra ca. 13:00, Claude Code
+
+Tom ca. 12:50: «Kjør igjennom resten av todo når du er ferdig.» Kopier: `~/SIGNAL-47` (Claude, `claude/freeform-20261112`, koordinator, bygg, prøver og installasjon); høyst to agent-worktrees om gangen (grensen på fire). Motoren og Blender på omgang via `q.py`, aldri mens Toms spill kjører. Sperre mot hvile aktiv. Disk 121 GB etter at d69s pakkefiler ble pensjonert (d72, d71 og d70 beholdes). Rekkefølge: d72 installeres først, så TODO etter milepæl (sortert av en leser), med landstedene etter [planen](../Docs/Active/Guides/ART_HARNESS_PLAN_20261114.md).
+
 ## Nattskift 13.–14. november til 10:00, Claude Code
 
 Tom ca. 22:00: fortsett til kl. 10:00 med agenter og harness: fullfør, iterer, fiks TODO. Kopier: `~/SIGNAL-47` (Claude, `claude/freeform-20261112`, koordinator; motoren går på omgang, én tung jobb om gangen) og høyst tre agent-worktrees for skrivearbeid uten motor. Codex-kopien `~/SIGNAL-47-cosmic` ble avviklet 13. november (grenen pushet). Samlet diskkontroll før skiftet: 121 GB ledig, pakkene d69, d68 og d67 beholdt, to arbeidskopier. Sperre mot hvilemodus står til etter kl. 10 (`systemd-inhibit`).
@@ -628,3 +658,9 @@ Codex eier `codex/alien-interference-20261106` i cosmic-kopien fra oppdatert mai
 - 11. nov 06:06 (Claude): d53- og d54-kandidatene fjernet før d57 for diskreserven (beholdt d55, d56).
 - 11. nov 21:40 (Claude): nattskift til 08:00 12. november (Toms bestilling): først GAS-STATION-LIFT-01, så ledige TODO-punkter etter prioritet. Arbeidskopier: hovedkopi (`claude/story-on-freeform`) og cosmic (Codex, urørt); insekt-worktree avviklet. Disk 127 GB ledig; ingen ny rydderunde i natt uten konkret plassbehov. Codex' TODO-punkter 23–08 røres ikke.
 - 12. nov 07:00 (Claude): arbeidskopier: hovedkopi, cosmic (Codex) og agent-worktree `agent-adbf0ced36edc6a8f` (GAMEPLAY-LOOP-01, ucommittet kortspiller-patch, aldri bygget; kopi i scratchpad `gl01/naturalcards-caseloop.patch`; LFS-filer reflinket fra hovedkopien, ikke commit dem). Motell- og feltliv-worktrees avviklet etter fletting. Disk 112 GB. Lærdom: `q.py` venter ikke på «Guard BLOCKED», og en jobb som starter midt i regresjonen får den til å starte på nytt; i natt sto motoren i kø i timevis med fire agenter.
+
+## Nattskift 15.–16. november (Claude, til 08:00)
+Tom 15. nov ~20:40: «Kjør nattarbeid frem til 0800», og «gjør så nattarbeid har lagd en spillbar utgave til 0830». Rydding før skiftet: gamle /tmp-mapper fra flettemanuset (2,9 GB), pakken d72 og analysefiler; 106–111 GB ledig. Arbeidskopier: bare hovedkopien når skiftet slutter. d76 bygges av tjenesten s47-deliver-d76 kl. 06:15. Kan ryddes ved neste samlede kjøring: d73-pakken når d76 er installert; ~/scratch-bm/lived-rebuild-20261116; ~/scratch-bm/untracked-docs-backup-20261115 (erstattet av grenenes dokumenter).
+
+## Nattskift 16.–17. november (Claude, til 08:00)
+Tom 16. nov 19:11–21:37: nattarbeid til 08:00, spilløkka mot AAA med kritikere i løkke. Økta hang 23:47; ny økt fra 03:20. Rydding: tre ferdige agentkopier (5 GB hver) fjernet 03:22; etter det bare tynne kopier (25 MB, bare Source). Disk 113–126 GB ledig gjennom natta. Kjeder som systemd-enheter `s47-night-master2`, `s47-d88-chain` … `s47-d92-chain` i `~/scratch-bm/mergegate`. Kan ryddes ved neste samlede kjøring: d85–d87-kandidatene når d89 er installert, grenene `claude/loop-r*` når d92 er levert, `claude/loop-r*-preview`.

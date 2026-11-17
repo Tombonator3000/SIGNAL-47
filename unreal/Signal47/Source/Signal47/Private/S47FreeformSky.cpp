@@ -281,7 +281,8 @@ FS47RxLive FS47FreeformSession::RxLive() const
 	Look.Clock = S47RxLook::ClockLine(TerminalClock());
 	// "SARO OPS V4.2  TERM 3  OPR NIGHT", less the name the header draws large
 	Look.Term = TerminalStation(1);
-	Look.Term.RemoveFromStart(TEXT("SARO OPS "));
+	Look.Name = TerminalName(1);
+	Look.Term.RemoveFromStart(Look.Name + TEXT(" "));
 	Look.bCalm = M && M->Flow && M->Flow->bCalmFlash;
 	// RX-LOOK gjennomgang 14 Nov: the chart's sidereal time, held at the card's (S47SkySphere::CardLst), so that the card's label, the
 	// readout and the stars agree whenever the player looks; with no card the station's own. The real sky outside is not this.
@@ -331,8 +332,10 @@ FS47RxLive FS47FreeformSession::RxLive() const
 		In.bPointReady = PointReady(); In.bSettled = Settle >= 1; In.bSky = bFixNow; In.bTuned = bTunedNow;
 		In.bSkyLocking = bChartLive && SkyFix->State() == FS47SkyAcquire::EPhase::Locking;
 		// (the idle picture's own two conditions for ANOMALY DETECTED, TerminalLines: never earlier, never longer)
-		In.bAnomalyAhead = LookJob->Stage == EJobStage::Pointed && ReceiverReady() && AnomalyAhead();
-		In.bPlainOnTape = PlainAnomaly(*LookJob) && LookJob->Stage >= EJobStage::Integrating && LookJob->Stage <= EJobStage::Recorded && !LookJob->bAudioReviewed;
+		// (Tom 15 Nov: the banner says it only from the reveal on, and blinks with the glass: AnomalyShow)
+		const bool bRevealed = AnomalyShow() >= EAnomalyShow::BlinkOn && AnomalyShow() != EAnomalyShow::BlinkOff;
+		In.bAnomalyAhead = bRevealed && LookJob->Stage == EJobStage::Pointed && ReceiverReady() && AnomalyAhead();
+		In.bPlainOnTape = bRevealed && PlainAnomaly(*LookJob) && LookJob->Stage >= EJobStage::Integrating && LookJob->Stage <= EJobStage::Recorded && !LookJob->bAudioReviewed;
 		In.bReference = LookJob->bControl && LookJob->ControlAt < 8 && LookJob->Phenomenon != TEXT("wrong_source");
 		In.Elapsed = LookJob->Elapsed; In.Seconds = SourceSeconds(); In.ReferenceAt = LookJob->ControlAt;
 		// (RX-LOOK gjennomgang 14 Nov: ReceiverNextAction's two other conditions)
@@ -359,7 +362,8 @@ TSharedRef<SWidget> FS47FreeformSession::SkyPage(TSharedPtr<SWidget>& KeysTo, TS
 		.OnKey([this](int32 Kind) { SkySound(0, Kind); })
 		.Calm([this] { return M && M->Flow && M->Flow->bCalmFlash; })
 		.Sidereal([this] { return S47SkyChartSidereal(SkyFix.Get(), SiderealDeg()); })
-		.Source(Name);
+		.Source(Name)
+		.CardShown([this] { return SourceFound(); }); // TOM-TRACK-20261117: the card's place unmarked until found by ear
 	// The chart has the keys first while there is a search to steer (the arrow keys, the walk keys, a d-pad).
 	if (SkyFix.IsValid() && !SkyFix->Locked()) KeysTo = Chart;
 	// Without a pointer: five-degree steps, the way the key points on the glass, always land near enough to be eased in
@@ -378,7 +382,7 @@ TSharedRef<SWidget> FS47FreeformSession::SkyPage(TSharedPtr<SWidget>& KeysTo, TS
 		+ SHorizontalBox::Slot().FillWidth(1).Padding(0, 0, 8, 0)
 		[
 			SkyT::RxPanel(TEXT("EQUATORIAL CELESTIAL SPHERE"), SNew(SBox).Clipping(EWidgetClipping::ClipToBounds)[Chart],
-				TAttribute<FString>::CreateLambda([this] { return FString::Printf(TEXT("CARD AZ %s  EL %s"), *S47RxLook::Num(TargetAz(), 1), *S47RxLook::Num(TargetEl(), 1)); }))
+				TAttribute<FString>::CreateLambda([this] { return SourceFound() ? FString::Printf(TEXT("CARD AZ %s  EL %s"), *S47RxLook::Num(TargetAz(), 1), *S47RxLook::Num(TargetEl(), 1)) : FString(TEXT("CARD AZ ---  EL ---")); })) // TOM-TRACK-20261117
 		]
 		+ SHorizontalBox::Slot().AutoWidth()
 		[

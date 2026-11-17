@@ -232,7 +232,7 @@ namespace S47TonightNoteLocal
   if (Up.StartsWith(TEXT("CASE /")) && !Up.Contains(TEXT(": RUN JOB ")) && !Up.Contains(TEXT("TEAR OFF THE REPLY")))
   { C.Matter = TEXT("Cases"); C.Span = TEXT("open"); C.Worth = TEXT("counts for the case"); return C; }
   // FOLLOW-UP: the land's
-  if (Up.StartsWith(TEXT("BEARING SLIP /")) || Up.StartsWith(TEXT("REPORTED:")) || Up.StartsWith(TEXT("WORTH A LOOK /"))) { Land(1, TEXT("until noon")); return C; }
+  if (Up.StartsWith(TEXT("BEARING SLIP /")) || Up.StartsWith(TEXT("ARRAY BURST /")) || Up.StartsWith(TEXT("REPORTED:")) || Up.StartsWith(TEXT("WORTH A LOOK /"))) { Land(1, TEXT("until noon")); return C; }
   if (Up.StartsWith(TEXT("DALE ASKED /")) || Up.StartsWith(TEXT("ARRAY / THE STATION KNOWS WHAT TO LISTEN FOR"))) { Land(1, TEXT("until 08:00")); return C; }
   if (Up.StartsWith(TEXT("YARD / LIGHTS"))) { Land(1, TEXT("around 21:00")); return C; }
   // YOUR OWN TIME
@@ -249,7 +249,7 @@ namespace S47TonightNoteLocal
   if (Up.Contains(TEXT("PAID WORK IS DONE")) || Up.Contains(TEXT("PAID WORK DONE")) || Up.Contains(TEXT("GO OUT WITH THE CAMERA"))) { Land(2, TEXT("until 08:00")); return C; }
   // D69-20261113: a dish's repair (diagnose, relay, out-and-back) has no clock: it is the player's own time, not WORK "now"; the
   // station's one row in OPEN MATTERS still stands for the chain
-  if (Up.Contains(TEXT("/ DIAGNOSE AT THE STATUS PC"))) { C.Kind = 2; C.Span = TEXT("open"); return C; }
+  if (Up.Contains(TEXT("/ DIAGNOSE AT ARRAY (LEFT PC)"))) { C.Kind = 2; C.Span = TEXT("open"); return C; }
   // WORK: the station's, with a clock (blocking now first)
   if (Up.StartsWith(TEXT("PRINTER")) || Up.StartsWith(TEXT("TELEX")) || Up.StartsWith(TEXT("FEEDER /")) || Up.StartsWith(TEXT("SERVICE TRUCK /")) || Up.StartsWith(TEXT("TRUCK /"))
    || Up.StartsWith(TEXT("SERVICE BAY")) || Up.StartsWith(TEXT("NO POWER")))
@@ -341,7 +341,7 @@ namespace S47TonightNoteLocal
   for (const FIn::FCard& Cd : In.Cards)
   {
    if (Cd.bUp || Cd.Up < 0 || (Cd.Shut >= 0 && Cd.Shut <= In.Clock)) continue;
-   FWork W; W.Order = In.Tasks.Num() + 2; W.Key = TEXT("card:") + Cd.Id; W.Start = Cd.Up; W.End = Cd.Shut; W.L.Where = TEXT("TRACKING PC"); W.L.Source = W.Key;
+   FWork W; W.Order = In.Tasks.Num() + 2; W.Key = TEXT("card:") + Cd.Id; W.Start = Cd.Up; W.End = Cd.Shut; W.L.Where = TEXT("TRACKING"); W.L.Source = W.Key;
    W.L.What = (Cd.bNightWatch ? TEXT("Night watch card: ") : TEXT("Evening card: ")) + S47HudGauges::Handwritten(Cd.Source, true) + TEXT(".");
    W.L.Giver = TEXT("STATION"); W.L.Worth = FString::Printf(TEXT("$%d"), Cd.Pay);
    All.Add(W);
@@ -541,7 +541,7 @@ uint8 S47TonightNote::RankOf(const FString& Source, bool bWindowOpen)
 {
  // D45-20261110: by the task's own words, as FS47FreeformSession::Tasks writes them (keep these heads when a line is reworded)
  const FString Up = Source.TrimStartAndEnd().ToUpper();
- if (bWindowOpen || Up.StartsWith(TEXT("FEEDER /")) || Up.StartsWith(TEXT("SERVICE TRUCK / TANK EMPTY")) || Up.StartsWith(TEXT("TRUCK /")) || Up.Contains(TEXT("/ DIAGNOSE AT THE STATUS PC"))) return 0;
+ if (bWindowOpen || Up.StartsWith(TEXT("FEEDER /")) || Up.StartsWith(TEXT("SERVICE TRUCK / TANK EMPTY")) || Up.StartsWith(TEXT("TRUCK /")) || Up.Contains(TEXT("/ DIAGNOSE AT ARRAY (LEFT PC)"))) return 0;
  static const TCHAR* const Later[] = { TEXT("STATION GOAL /"), TEXT("ROUND /"), TEXT("MAILBOX /"), TEXT("MAIL ORDER /"), TEXT("OPS / THERE IS A LETTER"), TEXT("OPS / DR. WARD"), TEXT("LEFT BEHIND /"), TEXT("SERVICE WORK ORDER") };
  for (const TCHAR* Head : Later) if (Up.StartsWith(Head)) return 2;
  if (Up.StartsWith(TEXT("CASE /")) && Up.Contains(TEXT("CHOOSE A TEST"))) return 2;
@@ -689,12 +689,12 @@ bool S47TonightNote::SelfTest(TArray<FString>& Lines)
   const FString Slip = TEXT("BEARING SLIP / New circle on your map, 1.1 miles south-southwest of SARO. Drive out and look before noon.");
   Check(RankOf(TEXT("FEEDER / Measure, isolate and replace the control fuse; restore SARO power."), false) == 0 && RankOf(Slip, false) == 1
    && RankOf(TEXT("STATION GOAL / ARRAY 19 OF 27: REPAIR THE WEST BRANCH AT ANTENNA S-13. YOU HAVE THE PARTS."), false) == 2 && RankOf(TEXT("PHOTO LAB: DEVELOP"), true) == 0
-   && RankOf(TEXT("S-13 / Diagnose at the status PC, replace the relay and run the local out-and-back test."), false) == 0 && RankOf(TEXT("ROUND / Today: the tank."), false) == 2,
+   && RankOf(TEXT("S-13 / Diagnose at ARRAY (left PC), replace the relay and run the local out-and-back test."), false) == 0 && RankOf(TEXT("ROUND / Today: the tank."), false) == 2,
    TEXT("DO FIRST the feeder and a dish's fault, TONIGHT the bearing slip, WHEN YOU CAN the station goal and the round; a window open now is first"));
   {
    // D69-20261113: a dish's repair with no clock is YOUR OWN TIME (open, no pay), not WORK "now"
    FIn Fix; Fix.bFreeform = true; Fix.Clock = Day2 + 21 * 3600.;
-   Fix.Tasks.Add({ TEXT("S-05 / Diagnose at the status PC, replace the relay and run the local out-and-back test."), false });
+   Fix.Tasks.Add({ TEXT("S-05 / Diagnose at ARRAY (left PC), replace the relay and run the local out-and-back test."), false });
    const FNote FixNote = Build(Fix); const int32 Row = Find(FixNote, TEXT("Diagnose"));
    Check(Row != INDEX_NONE && FixNote.Lines[Row].Kind == 2 && TagText(FixNote.Lines[Row]) == TEXT("STATION / open / no pay"),
     TEXT("a dish's diagnose-and-repair row has no clock: YOUR OWN TIME, STATION / open / no pay (D69)"));

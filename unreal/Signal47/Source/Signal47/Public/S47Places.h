@@ -2,6 +2,7 @@
 #include "CoreMinimal.h"
 #include "S47Json.h"
 #include "S47Obj.h"
+#include "S47FieldSources.h"
 class US47Main;
 class AS47Web;
 class UStaticMeshComponent;
@@ -24,6 +25,11 @@ public:
  // the needle's history and the counter read them as any place. Never on the map, never what a slip points at, no cot, no trip camera.
  static bool InOldHouse(const FString& Id){return Id==TEXT("kitchen")||Id==TEXT("backroom");}
  static bool AtSaro(const FString& Id){return Id==TEXT("motel")||InOldHouse(Id);}
+ // PT-D74-MOTEL-20261115 (Tom, d74: «kan leie rom med placeholder som er på parkeringsplassen»): the motel's room is taken at the
+ // office, at the night bell on its front wall beside the door (S47Geo::MOTEL_AT; the door at -41.1, 24.1 in the court's frame), not
+ // at a post on the lot. MotelDesk: where it stands (SARO's x and z); MotelLabel: what E says there.
+ static FVector2D MotelDesk();
+ static FString MotelLabel(bool bPaid,int32 Price);
  void Begin(const S47J::FObj& Saved);
  void Stop();
  void Step(double Dt);
@@ -47,7 +53,8 @@ public:
  // registered packet (HeldFor), whose last page it prints as (PacketSection). The map, the record and the toast come when the packet
  // is collected (ReleasePacket). LOOP-CAREFUL-PAYS-20261113 (→ M3, M2): a sky fix made by hand and reel-deck marks tight round the
  // ticks each take one step off the spread (SpreadFor) and so the circle (RingFor), down to the narrowest.
- struct FTake{FString Job;bool bHandFix=false,bTightMarks=false,bOut=false,bOwnMarks=false,bTicks=false;double MarkIn=-1,MarkOut=-1;};
+ // FIELD-SOURCES-20261114 trinn 1: SourceId, the source of the take's discrepancy (FS47FreeformSession::FJob::SourceId), when bOut.
+ struct FTake{FString Job;bool bHandFix=false,bTightMarks=false,bOut=false,bOwnMarks=false,bTicks=false;double MarkIn=-1,MarkOut=-1;FString SourceId;};
  bool AfterRegistered(bool bAnomaly=false,const FTake* Packet=nullptr);
  // Why bits: 1 a hand fix, 2 marks tight, 4 a take with extra ticks (bTicks: the reel-deck marks are possible). Steps: how many were taken off (clamped at the narrowest step the branches leave).
  struct FBearing; // (defined below; PacketSection names it)
@@ -80,8 +87,59 @@ public:
  // exactly) and the pencilled circle "look about here" round it (Ring, R metres), always on the land, inside the bearing's sector; and
  // whether the player has stood inside it while it was live. Saved with the bearing; an older save has none (the wedge alone).
  struct FBearing{int32 Day=0;double Az=0,Spread=0;FString Target;double Clock=-1,Until=-1;bool bCar=false;double FromX=0,FromZ=0;
-  bool bTo=false;double ToX=0,ToZ=0;bool bRing=false;double RingX=0,RingZ=0,RingR=0;bool bVisited=false;};
+  bool bTo=false;double ToX=0,ToZ=0;bool bRing=false;double RingX=0,RingZ=0,RingR=0;bool bVisited=false;
+  // FIELD-SOURCES-20261114 trinn 1: the field source the slip points at (what is out there tonight), saved as "src"; empty for others.
+  FString SourceId;
+  // LOOP-R2-NOTE-20261116: a circle pencilled from a paper, not printed by the array (NoteCircle): NoteFile, April's file's last line;
+  // NoteSide, the side log on a night of the station's own cable. Saved as "why"; empty for every slip (an older save has none).
+  FString Why;};
+ // LOOP-R2-NOTE-20261116 (critic, round 2: «SaroKnows skal sende spilleren UT», «Equipment-netter trenger feltmål»): a circle toward
+ // Target (road-local ToX, ToZ) from SARO that takes none of the night's pointing-out (never MayPointOut, LastFixDay or the printer's
+ // slip): on the map as any slip's circle, on NOW (SlipRows, its own words) until it has been stood in or LiveFor seconds have gone.
+ // Spread: the give or take (the circle is RingFor of it). Once a Why a day (HasNote). True when it was pencilled.
+ static constexpr const TCHAR* NoteFile=TEXT("file");
+ static constexpr const TCHAR* NoteSide=TEXT("side");
+ bool NoteCircle(const FString& Why,const FString& Target,double ToX,double ToZ,double Clock,int32 Day,double Spread,double LiveFor);
+ bool HasNote(const FString& Why,int32 Day=-1) const;
+ // Its NOW row, in plain words (pure).
+ static FString NoteRow(const FBearing& B);
+ // LOOP-R2-NOTE-20261116: the place the side log points at on Night: tonight's lead when it is at one of the land's places (LeadPlace,
+ // from FS47Happenings), else where tomorrow's daylight trace will be, else a place nobody has looked at, never the motel, the old
+ // house, the cairn or Saucer Rock. Pure but In (the unknown place).
+ static FString SidePlace(const FS47Places* In,int32 Seed,int32 Night,const FString& LeadPlace);
  const TArray<FBearing>& Bearings() const{return Fixes;}
+ // PLAYTEST-20261115: a circle this wide or wider (no branch mended, or one), searched this many seconds with the player never this
+ // near its place, gets the one thought (StepSlips).
+ static constexpr double WideRing=300.,WideSearch=75.,WideNear=60.;
+ static const TCHAR* WideThought(){return TEXT("The circle's wide. A better fix would narrow it.");}
+ // R9A-20261117 (paper-play critic 2: a 6 m place in a 450 m circle): the same search, when its slip points at a place not found or
+ // heard of yet, puts that place on the map with a question mark (Hear) and says so instead: once per slip (the search starts once, as
+ // the circle is first stood in). Pure: 1 the pin and WidePinThought, 2 WideThought (once a game), 0 nothing.
+ static const TCHAR* WidePinThought(){return TEXT("The circle's wide. The plotter's best guess is penciled on your map.");}
+ static int32 WideSays(bool bPinnable,bool bWideSaid){return bPinnable?1:bWideSaid?0:2;}
+ // R9A-20261117 (critic 1): the first look at the place a live slip from SARO points at says so, once (it is the find).
+ static const TCHAR* SlipFoundToast(){return TEXT("BEARING SLIP / This is what the array pointed at.");}
+ bool LiveSlipAt(const FString& Id,double Now) const;
+ // What Use toasts on a look at Id (bFirst: the find): SlipFoundToast when a live slip points there, else empty.
+ FString FoundToast(const FString& Id,bool bFirst,double Now) const;
+ // R9A-20261117 (review, critic 9): the line shack's tally up by one, as the Esperanza mission says it at the shack (S47MissionMine), and
+ // the shack's own words once that has been said (its record "esperanza-followup" holds the line): "four" for "three". Pure.
+ static const TCHAR* ShackTallyUp(){return TEXT(" The tally on the door frame is up by one since you were here: the last group has four now.");}
+ static FString ShackFinding(bool bTallyUp);
+ // R9A-20261117 (critic 8): a live slip toward the place of the next morning's daylight trace, looked at in the dark: the ground cannot
+ // be read yet. TraceSlipDay: the day of that trace when a live slip from SARO points at Id for one, else 0. TooDark: what is said
+ // then instead of NothingNew (Use: from 19:00 to 06:00, the trace not yet kept).
+ // OutWhen: that slip's NoonWords at Now ("before noon", "by noon tomorrow"). DarkAtTrace: whether TooDark is said at Hour (19:00 to 06:00,
+ // a trace day, not kept). Pure.
+ int32 TraceSlipDay(const FString& Id,int32 Seed,double Now,FString* OutWhen=nullptr) const;
+ static bool DarkAtTrace(double Hour,int32 TraceDay,bool bKept);
+ static FString TooDark(const FString& When);
+ // R9A-20261117 (critics 4 and 6): what a dead-end place points on to (a place it puts on the map: the stake's arrow read backwards,
+ // the trough's prints), the line said when it does, and the first find's footer. Pure.
+ static FString PointsOnTo(const FString& Id);
+ static FString PointsOnLine(const FString& Id,const FString& MapKey);
+ static FString FoundFooter(const FString& Id,bool bFirst);
+ static const TCHAR* MillOlderTracks(){return TEXT(" Under the new tracks, older ones, the same tread as the station truck.");}
  // D45-20261110: the circle's radius by the spread (the mended branches): 450 m with none, down to 140 m with four or more.
  static double RingFor(double Spread){return Spread>=40?450.:Spread>=20?320.:Spread>=12?240.:Spread>=7?180.:140.;}
  // Pure: the circle round B's To, its centre off To by up to .45 R (Roll 0 to 1), the whole circle inside the rim, not on a hill that
@@ -95,8 +153,14 @@ public:
  // The slip's own words under its line: what a branch is and what it does to the area, and where the circle is. Pure, upper case.
  static FString SlipNote(const FBearing& B,int32 Branches);
  // NOW and the task list (FS47FreeformSession::Tasks): each live slip from SARO, newest first, two at most, ticked off once the circle
- // has been stood in (or its place found). The words stay the same done or not, so the note's key holds.
+ // has been stood in (or its place found). The words stay the same done or not and over midnight (the noon words come from the
+ // slip's logged time), so the note's key and a pin hold.
  TArray<TPair<FString,bool>> SlipRows(double Now) const;
+ // R8D-20261117 (first-hour critic: a slip read at 12:30 as already missed): "before noon", or "by noon tomorrow" when Until falls on a
+ // later day than Now. Pure.
+ static FString NoonWords(double Until,double Now);
+ // R8D-20261117: the newest live slip from SARO not yet stood in (no truck line, no note row): its NoonWords at Now. Empty: none.
+ FString SlipDue(double Now) const;
  // LOOP-1-20261109: no branch mended is a wide sector (±40), never none; every mended branch narrows it.
  static double SpreadFor(int32 Branches){return Branches<=0?40.:Branches==1?20.:Branches==2?12.:Branches==3?7.:4.;}
  // Whether registered work points out at all: a discrepancy always, routine work with a mended branch.
@@ -193,9 +257,28 @@ public:
  static int32 SaucerTier(double Hour);
  static FString SaucerAt(int32 Tier,bool bMap);
  static bool SelfTest(TArray<FString>& Lines);
+ // FIELD-SOURCES-20261114 trinn 2: where an extra pulse's cause is (S47FieldSources.h). Equipment: SARO's own rack (PatchPlace, at
+ // SARO on the road's ground). Transmitter: one of the land's places by the seed and the night (RigPlace: never the motel, the old
+ // house, Saucer Rock, the cairn, the balloon or Avoid). Unknown: the first night's line (ArcPlace). X, Z road-local, from the built
+ // place when In has it (Spot), its planned spot otherwise. Empty: none. Pure but In.
+ static constexpr const TCHAR* PatchPlace=TEXT("saro_rack");
+ static bool RigFits(const FString& Id);
+ static FString RigPlace(int32 Seed,int32 Night,const FString& Avoid);
+ static FString PulsePlace(const FS47Places* In,FS47FieldSources::ECause Cause,int32 Seed,int32 Night,const FString& Avoid,double& OutX,double& OutZ);
+ // The rig's words when it is found, and the record's; the patch's. Pure.
+ static FString RigFound();
+ static FString RigRecord(const FString& Title);
+ static FString PatchFound();
+ // The rig's own thing to use (its parts, not the place's): "ff:place:<id>:rig". UseRig unclips it, only there.
+ static FString RigUseId(const FString& Id){return UseId(Id)+TEXT(":rig");}
+ bool UseRig(const FString& Id);
+ static FString RigNearby();
+ // Whether the rig's parts are drawn at a place now (the cause test).
+ bool RigShown(const FString& Id) const{const FBuilt* B=Built.FindByPredicate([&Id](const FBuilt& X){return X.Id==Id;});return B&&B->RigFrom>=0&&B->bRigOn;}
 private:
  US47Main* M=nullptr;
- struct FBuilt{FString Id;double X=0,Z=0,Y=0;bool bSeated=false;FVector2D Shift=FVector2D::ZeroVector;int32 ShiftDay=0;TArray<TWeakObjectPtr<UStaticMeshComponent>> Parts;TArray<FVector> Local;FS47Obj Hit;int32 TraceFrom=-1;bool bTraceOn=true;double HeadAz=0;};
+ // RigFrom (trinn 2): the first of the transmitter rig's parts (hidden until the rig stands there, bRigOn), -1 none.
+ struct FBuilt{FString Id;double X=0,Z=0,Y=0;bool bSeated=false;FVector2D Shift=FVector2D::ZeroVector;int32 ShiftDay=0;TArray<TWeakObjectPtr<UStaticMeshComponent>> Parts;TArray<FVector> Local;FS47Obj Hit;int32 TraceFrom=-1;bool bTraceOn=true;double HeadAz=0;int32 RigFrom=-1;bool bRigOn=false;};
  TArray<FBuilt> Built;
  TSet<FString> HeardOf;
  TArray<FBearing> Fixes;
@@ -210,13 +293,33 @@ private:
  bool bBuilt=false;
  double NeedleIn=0,SlipIn=0;
  bool bMillThought=false; // D48-20261110
+ // PLAYTEST-20261115 (Tom: nothing says the circle shrinks with a better bearing): the first long search in a wide circle that
+ // turns up nothing gets one thought (StepSlips); said once in a game, saved ("wideSaid").
+ // R9A-20261117 (review): the searched slip by its identity (WideKeyOf: day, clock, bearing, target, note), not an index into Fixes.
+ bool bWideSaid=false;FString WideKey;double WideIn=0;
+ static FString WideKeyOf(const FBearing& B);
  int32 LastFixDay=0;
  void StepSlips(double Dt); // D45-20261110: the player inside a live slip's circle checks it
+ // FIELD-SOURCES-20261114 trinn 2: the feed cable under the printer (built once SARO's room is there), usable while it is loose
+ void StepPatch();
+ TWeakObjectPtr<UStaticMeshComponent> Patch;bool bPatchTried=false;
  static void SaroRoad(double& X,double& Z);
  bool bHasFound(const FString& Id) const;
  // T16-17 (→ M1): a slip is ticked off once its circle is stood in, or its place found; a slip toward a place already found for the
  // trace the next morning leaves there (TracePlace), once that trace is kept.
  bool Checked(const FBearing& B) const;
+ // R9A-20261117 (paper-play critic 1: the row ticked on entering the circle with nothing found): Checked by its facts. A note's circle or
+ // a slip toward no place of the land (an event's, a source's) is checked by standing in it; a slip toward a place only once that place
+ // is found (standing in the circle only toasts); found before, once the next morning's trace there is kept (bTraceDue, bTraceKept).
+ // An older save's bVisited slip toward a place not found shows unticked until it is. Pure.
+ static bool CheckedBy(const FBearing& B,bool bFollowed,bool bFound,bool bTraceDue,bool bTraceKept);
+ // MISSION-CIRCLE-20261116 (Tom, d76): a slip the planned mission has followed up (its second fix is in): ticked, paled, no wedge or
+ // NOW row; the mission's own circle takes over (FS47FreeformDirector::MissionCircle).
+ bool Followed(const FBearing& B) const;
+ // LOOP-R1-20261116 (Tom: the circle stood at the windmill after the follow-up): any slip's circle within MillFollowM of the windmill
+ // is followed up with it, whatever place its slip points at (one taken before the fix; a later one stays open).
+ static constexpr double MillFollowM=300.;
+ static bool NearMill(const FBearing& B,const FVector2D& Mill){return B.bRing&&FVector2D::Distance(FVector2D(B.RingX,B.RingZ),Mill)<=MillFollowM;}
  bool Build();
  void Seat(FBuilt& B);
  void StepNeedle(double Dt);

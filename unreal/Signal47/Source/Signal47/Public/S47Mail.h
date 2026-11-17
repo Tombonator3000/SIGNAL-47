@@ -1,6 +1,7 @@
 #pragma once
 #include "CoreMinimal.h"
 #include "S47Json.h"
+#include "Widgets/SWidget.h"
 class US47Main;
 class FS47MailBoxModel;
 class FS47MailCarModel;
@@ -59,6 +60,11 @@ public:
  // False: posted before, or no reply to come.
  bool PostOut(const FString& Id,const FString& What,int32 InRounds,const FPiece& Reply);
  bool OutWaiting(const FString& Id) const;
+ // LOOP-R3C-20261116: SARO's Account 7 letter ("saro:payment") of a d83 save still carries its $40 as "dollars" and would cash itself
+ // when taken out, beside the check's own choice (FS47SaroKnows::CashCheck): the money is taken out of it at loading. True: it had some.
+ static bool DropOldCheckDollars(FPiece& Pc);
+ // True: this game's save had that letter taken out already with its dollars (d83 paid the $40 then).
+ bool OldCheckPaid() const{return bOldCheckPaid;}
  bool Holds(const FString& Id) const;
  bool Coming(const FString& Id) const;
  bool Ever(const FString& Id) const{return Posted.Contains(Id);}
@@ -121,6 +127,7 @@ public:
  // Something with no sender in the box now: 0 the blank sheet, 1 the map, 2 the postcard.
  void TestNobody(int32 Variant);
  bool TestOrder(const TMap<FString,int32>& Lines,FString& Why);
+ bool TestCatalog(FString& Why); // MAIL-LAYOUT-20261115: the catalog page: the count per line, the grey ORDER button with its reason
  // The first parcel on the box lifted down, as its button does. False: none, or the hands are full.
  bool TestLift();
  int32 OrdersOut() const{return Orders.Num();}
@@ -139,10 +146,12 @@ public:
  // what it is, and its price by mail.
  struct FLine{const TCHAR* Id;const TCHAR* Title;int32 Price;};
  static const TArray<FLine>& Catalog();
- static constexpr int32 Postage=2,MostPerLine=6,MostPerOrder=12;
+ // SpecialRounds (TOWN-SHOPS-20261114): an order with a special-order ("kit:") line comes this many rounds later.
+ static constexpr int32 Postage=2,MostPerLine=6,MostPerOrder=12,SpecialRounds=1;
 private:
  US47Main* M=nullptr;
  TSharedPtr<uint8> Life;
+ TWeakPtr<SWidget> CatalogW; // the open catalog page (tests)
  TUniquePtr<FS47MailBoxModel> Model;
  TUniquePtr<FS47MailCarModel> Car;
  struct FCarSound;
@@ -213,6 +222,7 @@ private:
  FString PieceText(const FPiece& Piece) const;
  static FString NobodyText(int32 Variant,const FString& Place);
  static FString SlipText(int32 Serial,const TMap<FString,int32>& Goods,int32 Paid);
+ bool bOldCheckPaid=false;
  static FString TowText(const FString& Date,int32 Fee,bool bPaidInCash);
  static TArray<FString> AllText();
  bool Build();

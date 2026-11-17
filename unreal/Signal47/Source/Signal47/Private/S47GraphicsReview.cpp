@@ -1,5 +1,7 @@
 #include "S47GraphicsReview.h"
+#include "S47StrangeLight.h"
 #include "S47Web.h"
+#include "S47MesaDinerV2.h"
 #include "S47Main.h"
 #include "S47Story.h"
 #include "S47Timeline.h"
@@ -28,6 +30,8 @@
 #include "RenderTimer.h"
 #include "DynamicRHI.h"
 #include "UnrealClient.h"
+#include "Camera/PlayerCameraManager.h"
+#include "GameFramework/PlayerController.h"
 #include "Components/SpotLightComponent.h"
 #include "Components/StaticMeshComponent.h"
 #include "Materials/MaterialInstanceDynamic.h"
@@ -42,7 +46,10 @@ enum class EState { World, RackOnline, RackDark, IndicatorsOnline, IndicatorsDar
  ExteriorOnline, ExteriorCut, ExteriorRestored };
 static bool ExteriorPowerState(EState State)
 { return State == EState::ExteriorOnline || State == EState::ExteriorCut || State == EState::ExteriorRestored; }
-struct FCamera { const TCHAR* Name; const TCHAR* Area; double X, Z, Yaw, Pitch; int32 Lab = -1; EState State = EState::World; };
+// Eye: metres above the floor (-1: the player's own). Drop > 0: a close-up of a lamp (LampX, LampH above the floor, LampZ): the lens
+// stands Drop metres under it, the yaw, pitch and eye height are worked out to look at it, and the shot waits longer for the moths.
+struct FCamera { const TCHAR* Name; const TCHAR* Area; double X, Z, Yaw, Pitch; int32 Lab = -1; EState State = EState::World;
+ double Eye = -1, LampX = 0, LampZ = 0, LampH = 0, Drop = 0; };
 static bool ReviewExteriorSources(AS47Web* W, const TCHAR* State, bool Online)
 {
  // Read the actual native emitters and lens material, not a computed desired feed.
@@ -85,6 +92,8 @@ static bool ReviewExteriorSources(AS47Web* W, const TCHAR* State, bool Online)
  return Pass;
 }
 static constexpr int32 WorldCameraCount = 20;
+// -S47GraphicsCam=<name>:<area>:<x>:<z>:<yaw deg>:<pitch deg>[:<eye m>]: the review's own cameras, after the built-in ones in the selection.
+struct FCustomCamera { FString Name, Area; double X = 0, Z = 0, Yaw = 0, Pitch = 0, Eye = -1; };
 // three.js metres, yaw and pitch in radians. Kept identical for baseline, candidate and PSO recording.
 static const FCamera Cameras[] = {
  { TEXT("control"), TEXT("saro"), 2.8, 3.5, 0.22, -0.10 },
@@ -168,10 +177,56 @@ static const FCamera Cameras[] = {
  { TEXT("sky-commute"), TEXT("road"), 8001.8, 2335, 0, 0.04 },
  { TEXT("sky-west"), TEXT("road"), 8001.8, 2335, 1.25, 0.10 },
  { TEXT("sky-up"), TEXT("road"), 8001.8, 2335, 0.35, 0.62 },
- { TEXT("sky-saro"), TEXT("saro"), 7, 19, 0.08, 0.16 }
+ { TEXT("sky-saro"), TEXT("saro"), 7, 19, 0.08, 0.16 },
+ // Moth close-ups (the lamp swarms of S47NightLife, pool within 45 m of the camera): the lens 0.9 m under the lamp, looking at it.
+ // moth-yard: SARO service yard, the cobra head of the post at (11.25, -6.0) turned to -x (S47StreetLamps Yard: arm root 4.18 m up,
+ // slipfitter 1.8 m out, emitter at +0.42 / -0.173) = (9.03, 4.457, -6.0); the camera 0.6 m south of it.
+ { TEXT("moth-yard"), TEXT("saro"), 9.03, -5.4, 0, 0, -1, EState::World, -1, 9.03, -6.0, 4.457, 0.9 },
+ // moth-gas: Caliche gas station, gasCanopyTubes at (7983.3441, 3.94, 2064.9075), the tubes' light at (6.406, 4.68, -9.907) in its model
+ // = (7989.75, 4.68 above the prop's floor, 2054.99); the camera 0.95 m west of the tube line's centre.
+ { TEXT("moth-gas"), TEXT("diner"), 7988.8, 2054.99, 0, 0, -1, EState::World, -1, 7989.75, 2054.99, 4.68, 0.9 },
+ // D45-20261115: Bodycam light bleed (with -S47Picture=bodycam): night, the flashlight on, 8 m south of the service yard's
+ // cobra head (9.03, 4.457 up, -6.0) looking north at it, the lamp in the upper third: halo and bokeh ghosts across the frame.
+ { TEXT("bodycam-bleed"), TEXT("saro"), 9.6, -14.0, UE_DOUBLE_PI, 0.22, -1, EState::FlashlightOn }
 };
-void Tick(AS47Web* W, float)
+static constexpr int32 BuiltInCount = int32(UE_ARRAY_COUNT(Cameras));
+// The review's own cameras from the command line: -S47GraphicsCam= may be repeated and each value may be a comma separated list.
+static bool ParseCustom(TArray<FCustomCamera>& Out)
 {
+ const TCHAR* Cmd = FCommandLine::Get();
+ const TCHAR* Key = TEXT("-S47GraphicsCam=");
+ TSet<FString> Areas; for (const FCamera& C : Cameras) Areas.Add(C.Area);
+ while ((Cmd = FCString::Stristr(Cmd, Key)) != nullptr)
+ {
+  FString Value; FParse::Value(Cmd, TEXT("S47GraphicsCam="), Value, false);
+  Cmd += FCString::Strlen(Key);
+  TArray<FString> Entries; Value.ParseIntoArray(Entries, TEXT(","));
+  for (const FString& E : Entries)
+  {
+   TArray<FString> P; E.ParseIntoArray(P, TEXT(":"), false);
+   FCustomCamera C;
+   bool bOk = P.Num() == 6 || P.Num() == 7;
+   for (int32 I = 2; bOk && I < P.Num(); ++I) bOk = P[I].IsNumeric();
+   if (bOk)
+   {
+    C.Name = P[0]; C.Area = P[1]; C.X = FCString::Atod(*P[2]); C.Z = FCString::Atod(*P[3]);
+    C.Yaw = FMath::DegreesToRadians(FCString::Atod(*P[4])); C.Pitch = FMath::DegreesToRadians(FCString::Atod(*P[5]));
+    if (P.Num() == 7) C.Eye = FCString::Atod(*P[6]);
+    bOk = !C.Name.IsEmpty() && Areas.Contains(C.Area) && (P.Num() == 6 || C.Eye > 0) && FMath::Abs(C.Pitch) < UE_DOUBLE_HALF_PI;
+    for (TCHAR Ch : C.Name) bOk &= FChar::IsAlnum(Ch) || Ch == TEXT('-') || Ch == TEXT('_');
+    for (const FCamera& B : Cameras) bOk &= C.Name != B.Name;
+    for (const FCustomCamera& O : Out) bOk &= C.Name != O.Name;
+   }
+   if (!bOk) { UE_LOG(LogTemp, Error, TEXT("S47: invalid/duplicate -S47GraphicsCam entry '%s' (name:area:x:z:yaw:pitch[:eye], degrees, known area)"), *E); return false; }
+   Out.Add(C);
+  }
+ }
+ return true;
+}
+void Tick(AS47Web* W, float Dt)
+{
+ // SKY-FX-20261115: -S47StrangeLightPreview, with this review or alone: lights low over the motel and a V overhead.
+ if (S47StrangeLight::PreviewWanted()) if (US47Main* PM = US47Main::Get(W)) S47StrangeLight::PreviewTick(PM, Dt);
  FString Directory;
  if (!FParse::Value(FCommandLine::Get(), TEXT("S47GraphicsReview="), Directory) || UGameplayStatics::IsGamePaused(W)) return;
  US47Main* M = US47Main::Get(W);
@@ -181,10 +236,12 @@ void Tick(AS47Web* W, float)
   double BeginAt = 0, CameraAt = 0, LastAt = 0, FirstSampleAt = 0, LastSampleAt = 0, InitialEye = 1.62;
   uint64 FirstFrame = 0, LastFrame = 0;
   int32 Step = -1, Slot = 0;
+  bool Failed = false; double ExitAt = 0;
   bool Shot = false, Done = false, CabReady = false, StaticWorld = false;
   FString Clock, Timeline;
   double ReviewClock = 0;
   TArray<int32> Selection;
+  TArray<FCustomCamera> Custom;
   TArray<float> MotelFeeds;
   float MotelScale = -1;
   TSharedPtr<SWidget> Title;
@@ -200,7 +257,7 @@ void Tick(AS47Web* W, float)
       !ClockParts[0].IsNumeric() || !ClockParts[1].IsNumeric() ||
       FCString::Atoi(*ClockParts[0]) < 0 || FCString::Atoi(*ClockParts[0]) >= 24 ||
       FCString::Atoi(*ClockParts[1]) < 0 || FCString::Atoi(*ClockParts[1]) >= 60) {
-   UE_LOG(LogTemp, Error, TEXT("S47: graphics clock must be HH:MM")); S.Done = true; return;
+   UE_LOG(LogTemp, Error, TEXT("S47: graphics clock must be HH:MM")); S.Done = true; S.Failed = true; S.ExitAt = Now + 1.5; return;
   }
   const double DayClock = FCString::Atoi(*ClockParts[0]) * 3600 + FCString::Atoi(*ClockParts[1]) * 60;
   S.Timeline = M->Story->bEveningTimeline ? TEXT("evening") : TEXT("legacy");
@@ -208,7 +265,7 @@ void Tick(AS47Web* W, float)
   FParse::Value(FCommandLine::Get(), TEXT("S47GraphicsTimeline="), RequestedTimeline);
   if ((RequestedTimeline != TEXT("evening") && RequestedTimeline != TEXT("legacy")) || RequestedTimeline != S.Timeline) {
    UE_LOG(LogTemp, Error, TEXT("S47: graphics timeline %s does not match bootstrapped story %s"), *RequestedTimeline, *S.Timeline);
-   S.Done = true; return;
+   S.Done = true; S.Failed = true; S.ExitAt = Now + 1.5; return;
   }
   // The evening axis represents the preceding afternoon/evening as negative seconds. Only
   // this diagnostic setter converts the requested wall clock; runtime SetClock stays untouched.
@@ -220,26 +277,36 @@ void Tick(AS47Web* W, float)
   FString Selected;
   if (!FParse::Value(FCommandLine::Get(), TEXT("S47GraphicsViews="), Selected, false))
    FParse::Value(FCommandLine::Get(), TEXT("S47GraphicsView="), Selected);
-  if (Selected.IsEmpty()) {
+  if (!ParseCustom(S.Custom)) { S.Done = true; S.Failed = true; S.ExitAt = Now + 1.5; return; }
+  if (Selected.IsEmpty() && S.Custom.IsEmpty()) {
    for (int32 I = 0; I < WorldCameraCount; ++I) S.Selection.Add(I);
-  } else {
+  } else if (!Selected.IsEmpty()) {
    TArray<FString> Names; Selected.ParseIntoArray(Names, TEXT(","));
    for (const FString& Name : Names) {
     int32 Found = INDEX_NONE;
     for (int32 I = 0; I < int32(UE_ARRAY_COUNT(Cameras)); ++I) if (Name == Cameras[I].Name) { Found = I; break; }
     if (Found == INDEX_NONE || S.Selection.Contains(Found)) {
      UE_LOG(LogTemp, Error, TEXT("S47: invalid/duplicate graphics camera %s"), *Name);
-     S.Done = true; return;
+     S.Done = true; S.Failed = true; S.ExitAt = Now + 1.5; return;
     }
     S.Selection.Add(Found);
    }
   }
+  for (int32 I = 0; I < S.Custom.Num(); ++I) S.Selection.Add(BuiltInCount + I);
   const FString Header = TEXT("view,clock,samples,sample_seconds,first_frame,last_frame,frame_sum_ms,mean_ms,p95_ms,game_ms,draw_ms,gpu_ms\n");
   if (!FFileHelper::SaveStringToFile(Header, *(Directory / TEXT("frames.csv")), FFileHelper::EEncodingOptions::ForceUTF8WithoutBOM)) {
-   UE_LOG(LogTemp, Error, TEXT("S47: could not write graphics frames.csv")); S.Done = true; return;
+   UE_LOG(LogTemp, Error, TEXT("S47: could not write graphics frames.csv")); S.Done = true; S.Failed = true; S.ExitAt = Now + 1.5; return;
   }
  }
- if (S.Done) return;
+ if (S.Done) {
+  // Exit only because -S47GraphicsReview was given (the whole Tick is gated on it). Delay so the last screenshot is written.
+  if (S.ExitAt > 0 && Now >= S.ExitAt) {
+   S.ExitAt = 0;
+   UE_LOG(LogTemp, Display, TEXT("S47: graphics review exit status=%d"), S.Failed ? 1 : 0);
+   FPlatformMisc::RequestExitWithStatus(false, S.Failed ? 1 : 0);
+  }
+  return;
+ }
  const double FrameMs = (Now - S.LastAt) * 1000;
  S.LastAt = Now;
  float Warmup = 8.f, Hold = 7.f;
@@ -260,20 +327,32 @@ void Tick(AS47Web* W, float)
   // Normally the next camera releases the title; a title-last batch has no next camera.
   if (M->UI) { M->UI->Close(true); if (S.Title) M->UI->RemoveScreen(S.Title); }
   S.Title.Reset();
-  S.Done = true;
+  S.Done = true; S.ExitAt = Now + 1.5;
+  UE_LOG(LogTemp, Display, TEXT("S47: graphics review COMPLETE (%d views)"), S.Selection.Num());
   UE_LOG(LogTemp, Display, TEXT("S47: graphics review complete; captured=%d clock=%s"), S.Selection.Num(), *Clock);
   return;
  }
  const int32 Next = S.Selection[S.Slot];
- const FCamera& V = Cameras[Next];
+ FCamera CustomV;
+ if (Next >= BuiltInCount) {
+  const FCustomCamera& C = S.Custom[Next - BuiltInCount];
+  CustomV = FCamera{ *C.Name, *C.Area, C.X, C.Z, C.Yaw, C.Pitch }; CustomV.Eye = C.Eye;
+ }
+ // MESA-DINER-V2-20261115: today's 'diner' view would stand in V2's mid booths; with V2 in, the front aisle facing the counter.
+ const bool bDinerV2 = Next < BuiltInCount && FString(Cameras[Next].Name) == TEXT("diner") && M->Web && M->Web->MesaDinerV2();
+ if (bDinerV2) { CustomV = Cameras[Next]; S47MesaDinerV2::ReviewCamera(CustomV.X, CustomV.Z, CustomV.Yaw, CustomV.Pitch); }
+ const FCamera& V = Next >= BuiltInCount || bDinerV2 ? CustomV : Cameras[Next];
+ const bool bMoth = V.Drop > 0;
+ if (bMoth) Hold = FMath::Max(Hold, 10.f); // Niagara needs seconds to spawn the swarm after the area and camera are set
+ auto StateOf = [](int32 Index) { return Index >= 0 && Index < BuiltInCount ? Cameras[Index].State : EState::World; };
  const bool TerminalFront = FString(V.Name) == TEXT("terminal-online") || FString(V.Name) == TEXT("terminal-dark");
- M->Player->Eye = TerminalFront ? 1.0 : S.InitialEye;
+ M->Player->Eye = TerminalFront ? 1.0 : V.Eye > 0 ? V.Eye : S.InitialEye;
  const bool InCab = FString(V.Name) == TEXT("cab") || FString(V.Name) == TEXT("cab-controls") || FString(V.Name) == TEXT("cab-mirrors") || FString(V.Name) == TEXT("cab-right") || FString(V.Name) == TEXT("cab-seat") || V.State == EState::HeadlightsOff || V.State == EState::HeadlightsOn;
  if (Next != S.Step) {
-  if (S.Step >= 0 && ExteriorPowerState(Cameras[S.Step].State) && !ExteriorPowerState(V.State)
+  if (S.Step >= 0 && ExteriorPowerState(StateOf(S.Step)) && !ExteriorPowerState(V.State)
       && M->SaroNight && M->SaroNight->Power) M->SaroNight->Power->Restore();
   auto SaroPowerState = [](EState State) { return State == EState::RackOnline || State == EState::RackDark || State == EState::IndicatorsOnline || State == EState::IndicatorsDark; };
-  if (S.Step >= 0 && SaroPowerState(Cameras[S.Step].State) && !SaroPowerState(V.State)) {
+  if (S.Step >= 0 && SaroPowerState(StateOf(S.Step)) && !SaroPowerState(V.State)) {
    M->Story->bPowered = true; M->Story->Rx.bPowered = true; M->Story->Rx.Stage = 3; M->Story->PowerOut(false);
    W->SetLightsScale(1.f, 1.f); W->SetTubes(true); W->SetLever(true); W->SetLeds(true);
    for (int32 I = 0; I < 4; ++I) W->SetCrtPowered(I, true);
@@ -310,14 +389,14 @@ void Tick(AS47Web* W, float)
   }
   if (V.State == EState::ReceiverOnline || V.State == EState::ReceiverDark) {
    US47Chapter3* Chapter = Cast<US47Chapter3>(M->Story->Chapter(TEXT("ch3")));
-   if (!Chapter || !Chapter->Station) { UE_LOG(LogTemp, Error, TEXT("S47: graphics receiver hook unavailable")); S.Done = true; return; }
+   if (!Chapter || !Chapter->Station) { UE_LOG(LogTemp, Error, TEXT("S47: graphics receiver hook unavailable")); S.Done = true; S.Failed = true; S.ExitAt = Now + 1.5; return; }
    Chapter->Station->SetReceiver(V.State == EState::ReceiverOnline);
   }
   if (V.State == EState::FlashlightOn && M->Night && M->Night->Flashlight) {
    M->Night->Flashlight->bHave = true; M->Night->Flashlight->bOn = true;
   }
   if (M->UI && M->Flow) {
-   if (V.State == EState::MenuTitle) { FS47TitleOpts O; O.bGate = false; S.Title = M->UI->Title(O); }
+   if (V.State == EState::MenuTitle) { FS47TitleOpts O; S.Title = M->UI->Title(O); }
    if (V.State == EState::MenuPause) M->UI->Pause(M->Flow->Settings());
    if (V.State == EState::MenuSettings) M->Flow->OpenTestView(TEXT("settings:picture"));
    if (V.State == EState::MenuSave) M->Flow->OpenTestView(TEXT("save"));
@@ -368,6 +447,12 @@ void Tick(AS47Web* W, float)
    M->Player->FloorY = Origin.Y + S47RoadTerrain::SurfaceY(V.X - Origin.X, V.Z - Origin.Z);
   }
   M->Player->Place(X, Z, Yaw); M->Player->Pitch = Pitch;
+  if (bMoth) {
+   // The lens Drop metres under the lamp's centre, looking straight at it.
+   M->Player->Eye = V.LampH - V.Drop;
+   const double Dx = V.LampX - X, Dz = V.LampZ - Z, Hor = FMath::Sqrt(Dx * Dx + Dz * Dz);
+   M->Player->Yaw = FMath::Atan2(-Dx, -Dz); M->Player->Pitch = FMath::Atan2(V.Drop, FMath::Max(Hor, .01));
+  }
  }
  const double Since = Now - S.CameraAt;
  const FString ShotPath = Directory / (FString(V.Name) + TEXT(".png"));
@@ -406,22 +491,31 @@ void Tick(AS47Web* W, float)
   Pass &= MotelUnchanged;
   UE_LOG(LogTemp, Display, TEXT("S47: fixture review native sources/lenses %s motelFeedsUnchanged=%d motelR34Width=%.5f motelFlickerInRange=%d %s"),
    V.Name, MotelUnchanged ? 1 : 0, R34, MotelFlicker ? 1 : 0, Pass ? TEXT("PASS") : TEXT("FAIL"));
-  if (!Pass) { UE_LOG(LogTemp, Error, TEXT("S47: fixture source, cone or power readback failed")); S.Done = true; return; }
+  if (!Pass) { UE_LOG(LogTemp, Error, TEXT("S47: fixture source, cone or power readback failed")); S.Done = true; S.Failed = true; S.ExitAt = Now + 1.5; return; }
  }
  const FVector ActualEye = S47Three::ToThree(M->Player->EyeUE());
  UE_LOG(LogTemp, Display, TEXT("S47: graphics actual pose %s area=%s floor=%.5f eyeThree=(%.5f,%.5f,%.5f)"),
   V.Name, V.Area, M->Player->FloorY, ActualEye.X, ActualEye.Y, ActualEye.Z);
+ {
+  // The camera the screenshot is taken with, not what was asked for.
+  FVector CamAt = FVector::ZeroVector; FRotator CamRot = FRotator::ZeroRotator;
+  if (const APlayerController* Pc = W->GetWorld() ? W->GetWorld()->GetFirstPlayerController() : nullptr)
+   if (Pc->PlayerCameraManager) { CamAt = Pc->PlayerCameraManager->GetCameraLocation(); CamRot = Pc->PlayerCameraManager->GetCameraRotation(); }
+  const FVector CamThree = S47Three::ToThree(CamAt);
+  UE_LOG(LogTemp, Display, TEXT("S47: graphics view %s area=%s camThree=(%.3f,%.3f,%.3f) eyeAboveFloor=%.3f yawDeg=%.2f pitchDeg=%.2f camRotUE(pitch=%.2f yaw=%.2f)"),
+   V.Name, V.Area, CamThree.X, CamThree.Y, CamThree.Z, M->Player->Eye, FMath::RadiansToDegrees(M->Player->Yaw), FMath::RadiansToDegrees(M->Player->Pitch), CamRot.Pitch, CamRot.Yaw);
+ }
  if (FString(V.Name).StartsWith(TEXT("street-"))) {
   const bool bWalkable = M->Player->Walkable(V.X, V.Z);
   const double EyeHeight = ActualEye.Y - M->Player->FloorY;
   UE_LOG(LogTemp, Display, TEXT("S47: graphics street pose %s walkable=%d eyeHeight=%.5f clockSeconds=%.0f timeline=%s cinematic=%d"),
    V.Name, bWalkable ? 1 : 0, EyeHeight, M->Story->Clock(), *S.Timeline, M->Story->IsCinematic() ? 1 : 0);
   if (!bWalkable || FMath::Abs(EyeHeight - S.InitialEye) > .08 || FMath::Abs(M->Story->Clock() - S.ReviewClock) > .01) {
-   UE_LOG(LogTemp, Error, TEXT("S47: graphics street camera is not at the requested player floor/clock")); S.Done = true; return;
+   UE_LOG(LogTemp, Error, TEXT("S47: graphics street camera is not at the requested player floor/clock")); S.Done = true; S.Failed = true; S.ExitAt = Now + 1.5; return;
   }
  }
  if (FString(V.Area) == TEXT("room6") && FMath::Abs(M->Player->FloorY) > 0.3) {
-  UE_LOG(LogTemp, Error, TEXT("S47: graphics room6 camera is outside authored floor height")); S.Done = true; return;
+  UE_LOG(LogTemp, Error, TEXT("S47: graphics room6 camera is outside authored floor height")); S.Done = true; S.Failed = true; S.ExitAt = Now + 1.5; return;
  }
  S.Shot = true;
  auto Mean = [](const TArray<float>& A) { double N = 0; for (float X : A) N += X; return N / A.Num(); };
@@ -433,13 +527,13 @@ void Tick(AS47Web* W, float)
   static_cast<unsigned long long>(S.FirstFrame), static_cast<unsigned long long>(S.LastFrame),
   Average * S.Frames.Num(), Average, P95, Mean(S.Game), Mean(S.Draw), Mean(S.Gpu));
  if (!FFileHelper::SaveStringToFile(Row, *(Directory / TEXT("frames.csv")), FFileHelper::EEncodingOptions::ForceUTF8WithoutBOM, &IFileManager::Get(), FILEWRITE_Append)) {
-  UE_LOG(LogTemp, Error, TEXT("S47: could not append graphics sample")); S.Done = true; return;
+  UE_LOG(LogTemp, Error, TEXT("S47: could not append graphics sample")); S.Done = true; S.Failed = true; S.ExitAt = Now + 1.5; return;
  }
  FString Readback;
  const auto Writer = TJsonWriterFactory<>::Create(&Readback);
  if (!FJsonSerializer::Serialize(W->GraphicsReadback().ToSharedRef(), Writer)
      || !FFileHelper::SaveStringToFile(Readback, *(Directory / (FString(V.Name) + TEXT(".json"))))) {
-  UE_LOG(LogTemp, Error, TEXT("S47: could not save graphics readback %s"), V.Name); S.Done = true; return;
+  UE_LOG(LogTemp, Error, TEXT("S47: could not save graphics readback %s"), V.Name); S.Done = true; S.Failed = true; S.ExitAt = Now + 1.5; return;
  }
  FScreenshotRequest::RequestScreenshot(ShotPath, true, false);
  UE_LOG(LogTemp, Display, TEXT("S47: graphics sample %s"), *Row.TrimEnd());

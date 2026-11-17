@@ -4,6 +4,8 @@
 #include "S47Obj.h"
 #include "S47RoswellWorld.h"
 #include "S47RoadGlimpse.h"
+#include "S47GeigerSurvey.h"
+#include "S47HoofPrints.h"
 class US47Main;
 class AS47Web;
 class FS47FreeformDirector;
@@ -12,8 +14,10 @@ class FS47Calm;
 class UStaticMeshComponent;
 class UPointLightComponent;
 class UPrimitiveComponent;
+namespace S47Cast{struct FGround;}
 struct FS47MapView;
 struct FS47RhythmNow;
+struct FS47RhythmData;
 struct FS47EventPlace;
 
 // Freeform only (Tom, 8 November: NIGHT31 proposals 1 to 8, and GEIGER). What can happen out in the night, each a real event in the
@@ -76,6 +80,16 @@ public:
  // A humorous one happened tonight: nothing dangerous may follow it (Tom: never the same night as a danger).
  bool HumorTonight() const;
  void FillMap(FS47MapView& View) const;
+ // BURST-FOLLOW-20261115 (Tom: «Fikk melding all array moved av seg selv, ingenting skjer videre»): the burst off the main beam sends
+ // the player out. From the burst until the noon after it: its place (a FS47Places id), the place's title, the clock it came and its
+ // night. The map has a pencil cross there, NOW a row (BurstRow, THE LAND / until noon / unknown), and the place a fresh mark
+ // (FS47Places::Use, BurstMark). False when there is none or it has gone cold.
+ bool BurstLead(double Clock,FString& OutPlace,FString& OutTitle,double& OutClock,int32& OutNight) const;
+ FString BurstRow(double Clock,bool& bOutDone) const;
+ static FString BurstMarkKey(int32 Night){return FString::Printf(TEXT("place_burst_d%d"),Night);}
+ // The fresh mark at the burst's place, in plain words (pure); and its noon: the first 12:00 after Clock.
+ static FString BurstMark(double Az);
+ static double BurstNoon(double Clock){const double Day=FMath::FloorToDouble(Clock/86400.)*86400.;return Clock<Day+12*3600.?Day+12*3600.:Day+36*3600.;}
  // What the dash clock shows: the game's own, or forty minutes ahead after a passing, until the morning.
  static FString DashClock(const US47Main* M,const FString& Usual);
  double DashAhead() const;
@@ -110,6 +124,10 @@ public:
  static bool LitBy(const FLightOn& L);
  // The night's hour, 8 to 32: from the morning the night is drawn in to the next (FS47FreeformSession::NightOf turns at eight).
  static double NightHour(double Clock);
+ // LOOP-R10A:/ One of tonight's draws as PlanTonight makes it (director.json's per_night times the week's worth, and its draw.at hours, or these):
+ // drawn or not, and its hour. R null: the numbers given. Pure on its inputs.
+ static bool DrawOne(const class FS47Rhythm* R,int32 Seed,int32 Night,const TCHAR* Id,uint32 Salt,int32 FirstNight,float Usual,double From,double Span,float AtLeast,double& OutHour);
+ static constexpr uint32 SaltHorizon=0x484f525au,SaltDishes=0x44534c54u;
  // A record one of these leaves (FS47FreeformCases, FieldRecordKept, the 30-day assessment). Humour and pay are not.
  static bool IsNightFinding(const FString& Id);
  // Its kind, for counting kinds: "cattle_ring_d4" -> "cattle_ring".
@@ -126,6 +144,17 @@ public:
  bool DevAgeRing(double Hours);
  // The bench's job for the counter (FS47FreeformWorld): empty when the tube is there.
  static FString GeigerBench(const US47Main* M);
+ // GEIGER-USE-20261114 (S47GeigerSurvey.h): the surveys, the station's background, the sleeve, kept hot spots.
+ const FS47GeigerSurvey& GeigerSurvey() const{return Survey;}
+ // At the TEST LAB bench: the counter held to field jar Jar, or to the fragment (sealed or not); the bench's words, and one notebook
+ // line a jar (or the fragment) a day. False: not built, no such jar at SARO, no fragment.
+ bool GeigerToJar(int32 Jar,FString& Words);
+ bool GeigerToFragment(FString& Words);
+ // When the bench has read jar Jar (FS47FreeformSession::ReadJar): a jar from within HotM of a hot spot reads more plainly; its line
+ // (and the notebook's "sample-hot.jar<n>"), empty for any other.
+ FString GeigerJarNote(int32 Jar);
+ // The sleeve read after coming to (its record) while a jar of it can still be taken; empty: none.
+ FString SleeveRecord(double Clock) const;
 
  // Unease (Docs/Design/Director/URO.md, TODO UNEASE-20261108, Tom 8 November): 25 small things with no danger, no reward and no
  // explanation, two or three a night, never two alike in a night, never just before or after a danger. The player is never quite
@@ -135,6 +164,10 @@ public:
  static const TCHAR* UneaseTitle(int32 I);
  // F10: this one now, as far as where the player stands allows. Why: what stopped it.
  bool DevUnease(int32 I,FString& Why);
+ // LOOP-R4C: the take's echo the next night (FS47Aftermath::StepEcho): the first piece of unease that can happen where the player is,
+ // tonight's order first, past the night's rules (as F10's), never the two strong ones nor those that wait for a moment. Why: what stopped it.
+ bool EchoUnease(FString& Why);
+ static bool EchoMayUse(int32 I){return I!=2&&I!=19&&I!=11&&I!=12&&I!=14;}
  bool UneaseLive() const{return Uneasy.I>=0;}
  int32 UneaseDoneTonight() const{return UneaseDone.Num();}
  // UNEASE-20261114 (URO.md's rules, pure): «høyst to til tre uroting per natt»: three at most, two on a calm night (its quiet is the
@@ -147,6 +180,28 @@ public:
  // LastNightOfIt: the night this piece last came (0 never); LastClock: the clock the last piece of any kind came (-1e9 none).
  static bool UneaseMayCome(int32 Night,int32 DoneTonight,bool bCalm,int32 LastNightOfIt,double LastClock,double Clock,FString* Why=nullptr);
  static bool UneaseRulesSelfTest(TArray<FString>& Lines);
+ // UNEASE-WARN-20261117 (URO.md: «noen få kan bli forvarsel om en ekte hendelse samme natt, men aldri alle»): now and then one piece of
+ // unease 10 to 25 game minutes before a real event drawn tonight that it fits (UneaseWarnRow), from the seed. It is one of the night's
+ // own (UneaseWant, the cap and the gap); with the budget spent there is none. Never on the first night, never for what cannot come
+ // tonight (from_day later, or come already today). Event: the plan's id; EventAt and At: hours of the night; Pieces: the row's that
+ // may still come, tried in order where the player is.
+ static constexpr double UneaseWarnLeadMin=10.,UneaseWarnLeadMax=25.;
+ struct FUneaseWarn{FString Event;double EventAt=-1,At=-1;TArray<int32> Pieces;bool bDone=false;bool IsSet() const{return At>0&&!Pieces.IsEmpty();}};
+ static TArray<int32> UneaseWarnRow(const FString& Event);
+ static float UneaseWarnChance(int32 Night){return Night<=1?0.f:Night<8?.2f:.4f;}
+ static FUneaseWarn DrawUneaseWarn(int32 Seed,int32 Night,const TMap<FString,double>& InPlan,const TMap<FString,int32>& FromDays,const TSet<FString>& DoneToday,
+  const TMap<int32,int32>& LastNights,const TArray<FString>& Once,const TArray<int32>& DoneTonight);
+ // Room for it now: inside tonight's want as well as UneaseMayCome's cap, gap and no-repeat.
+ static bool UneaseWarnRoom(int32 Night,int32 Want,int32 DoneTonight,bool bCalm,int32 LastNightOfIt,double LastClock,double Clock);
+ // What tonight's forewarning does now: None (not yet held, or none), Wait (holds the night's and the floor's unease, before its hour),
+ // Try (its hour has come: tried, still holding), LetGo (the event has left the plan or come, tonight's unease is spent, or the gap
+ // after the last piece ends too late: GapEndsH, the hour it ends). Tried no later than UneaseWarnCloseH before the event.
+ enum class EUneaseWarnStep:uint8{None,Wait,Try,LetGo};
+ static constexpr double UneaseWarnCloseH=5./60.;
+ static EUneaseWarnStep UneaseWarnStep(bool bPending,double H,double WarnAt,bool bInPlan,double EvAt,bool bCame,bool bSpent,double GapEndsH);
+ static bool UneaseWarnHeld(EUneaseWarnStep S){return S==EUneaseWarnStep::Wait||S==EUneaseWarnStep::Try;}
+ // The floor always wins: its unease is held for a forewarning only when the floor is shut or something has been noticed tonight.
+ static bool FloorUneaseHeld(bool bWarnHeld,bool bFloorOpen,bool bNoticedTonight){return bWarnHeld&&!(bFloorOpen&&!bNoticedTonight);}
  static bool SelfTest(TArray<FString>& Lines);
  // M1-MEASURE-20261113: another system's encounter, perceived by the player (its own seen/heard/told), into tonight's summary line
  // ("other noticed"). Kind is the summary's word for it; Key makes it once a night (a place, a serial). Measurement only.
@@ -167,18 +222,52 @@ public:
  static double FirstBurstHour(int32 Seed);
  static double FirstUneaseHour(int32 Seed);
  bool FirstBurstOwed(int32 Night) const;
+ // MISSION-PLACES-20261116: the first of these ways the burst may point that the planned mission does not hold (empty: it waits).
+ static FString BurstFree(const TArray<FString>& Ways,const TArray<FString>& Held);
  // M1-FLOOR-20261112 (TODO «Milepæler for Freeform», M1: something every night that the player notices). If by two on the night's
  // clock (M1-FLOOR-20261113: was three; the full tier's first hour, so that two hours are left for it before four) nothing the player
  // noticed has happened tonight (Noticed, the night's tally), the rhythm loosens (FS47Rhythm::Loosens) for one
  // small thing where the player is now: one of FloorOrder's events or a piece of unease (FloorUneaseFits), each asked by its own
- // conditions as the night would ask them, tiers and hours included. Never a danger, never on a Story night, the big night's night or
+ // conditions as the night would ask them, tiers and hours included. A danger only when tonight leans so (FloorLeansDanger), never on a Story night, the big night's night or
  // the first night (each is authored). Once a night at most, saved ("floorNight"; and "noticedNight", so that a Continue knows
  // something was noticed already). Until half past five; after that nothing more is made up for.
  static constexpr double FloorFrom=26.,FloorUntil=29.5;
  static bool FloorOpen(double Hour,int32 Night,bool bNoticedTonight,int32 FloorDone,bool bAuthored);
  // The events the floor may offer where the player is (SituationNow's bits), in tonight's order (the seed's): those heard or felt at
  // the player as they start first (FloorHeard), then those that must be seen. A calm night: only the small ones.
- static TArray<FString> FloorOrder(uint32 Sit,bool bQuiet,int32 Seed,int32 Night);
+ // FLOOR-DANGER-20261117 (Tom, 17 Nov: the reserve may be calm, unsettling or dangerous): bDangerFirst puts the dangers that fit
+ // where the player is (S47HapFloor::DangerFits; the voice on the CB only when it is armed, bEcho) ahead of the rest, in tonight's
+ // order; the rest is the calm order unchanged, for when none of them starts.
+ static TArray<FString> FloorOrder(uint32 Sit,bool bQuiet,int32 Seed,int32 Night,bool bDangerFirst=false,bool bEcho=false);
+ // FLOOR-DANGER-20261117: whether tonight's floor leans dangerous, once a night by the seed: a roll under the week's danger
+ // (director.json; 0 in the first days), never on a calm night.
+ static bool FloorLeansDanger(float WeekDanger,bool bQuiet,int32 Seed,int32 Night);
+ // FLOOR-DANGER-20261117 (review): StepFloor's own wiring, the week's danger read from the rules (FS47RhythmData::Week) for Night.
+ static bool FloorLeansTonight(const FS47RhythmData& Rules,bool bQuiet,int32 Seed,int32 Night);
+ // FLOOR-DANGER-20261117: the kind the floor's log names: "dangerous" (IsDanger), else "calm" (the small events heard or seen).
+ static const TCHAR* FloorKind(const FString& Id);
+ // FLOOR-SLEEP-20261117 (Tom: something noticed every night, before it ends): a sleep from SleptFrom to Target over the night whose
+ // midnight is Midnight is broken for the floor at 02:00 and a seeded 0-20 minutes (FloorFrom), or, asleep already inside the floor's
+ // hours, ten minutes and that after lying down; never later than a quarter to its close (05:15), never at or past Target. bWants:
+ // the floor would open for that night (FloorWakeFrom>=0). -1: no wake for it. FromHour: the floor's first hour for this sleeper
+ // (FloorWakeFrom: FloorFrom, or the big night's cut on its own night).
+ static double FloorWakeAt(double SleptFrom,double Target,double Midnight,int32 Night,bool bWants,int32 Seed,double FromHour=FloorFrom);
+ // FLOOR-SLEEP-20261117: the hour of the night from which the floor would open for this night if the player were awake for it, -1
+ // none: from the second night, nothing noticed on it yet, the floor not yet had, not a Story night, where the night's own rules run
+ // (not the tutorial). FLOOR-BIG-20261117 (review): on the big night's own night not before its cut (FloorBigCut, as StepFloor has
+ // it), never while it is under way. The rule by itself (FloorWakeRule) and as this game has it (FloorWakeFrom).
+ // CALM-SLEEP-20261117 (Tom, 17 November: «Rolige netter skal få være i fred»): never on a calm night (bQuiet: FS47NightRhythm::Quiet,
+ // FS47FreeformSession::QuietNight), at the station, out on the cot or at the motel; awake, the floor still offers its small thing.
+ static double FloorWakeRule(bool bRulesLive,bool bTutorial,bool bStory,bool bNoticed,int32 Night,int32 FloorDone,bool bBigOwns,bool bBigLive,double BigHour,bool bQuiet);
+ double FloorWakeFrom(int32 Night) const;
+ // FLOOR-MOTEL-20261117: something of another system's met the player at the player tonight (the motel's own night: the door handle,
+ // the car idling, the phone) counts for the floor as noticed (NoticedNight); the tally's counting is left as it is.
+ void FloorNoticed(int32 Night){if(Night>NoticedNight)NoticedNight=Night;}
+ // FLOOR-BIG-20261117: the big night owns its night for the floor only until it has had its chance: an hour past its planned hour
+ // (BigHour, on the night's clock; at most 04:30, when it no longer waits for the rhythm), 03:30 if unknown (<=0). Once it is under
+ // way it holds the ground itself (BigLive), and once it has come it was noticed (Noticed), which closes the floor anyway.
+ static double FloorBigCut(double BigHour);
+ static bool FloorBigHolds(bool bBigOwns,bool bBigLive,double Hour,double BigHour);
  static bool FloorHeard(const FString& Id);
  // The unease the floor may offer: heard or seen at the player at once (not the strong once-a-game ones, nor those that wait for a moment).
  static bool FloorUneaseFits(int32 I);
@@ -201,6 +290,8 @@ public:
  // none and draws it again). A calm night, or one with none of these drawn, has none: nothing is made up.
  struct FLead{int32 Night=0;FString Kind,Place;bool bPointed=false;bool IsSet() const{return Night>0&&!Kind.IsEmpty()&&!Place.IsEmpty();}};
  const FLead& Lead() const{return LeadNow;}
+ // FIELD-SOURCES-20261114 trinn 1: the night's lead written to the session's field sources once it is drawn (S47FieldSources.h).
+ void LeadSource(int32 Night);
  // Which of a night's draws it is: a landing before a carcass before a missing man's pickup, a camper, a stuck driver. Empty: none.
  static FString LeadKindOf(const TMap<FString,double>& Drawn);
  // Whether it may start at its drawn place with the player this far off (road-local metres, under 0: no player). Never on top of
@@ -231,11 +322,16 @@ public:
  struct FBigPlan{int32 Night=0;double Hour=0;int32 Variant=0;};
  // Pure, from the seed: the night (2 or 3), the hour of the night (26.1 to 27.6, never the 02:20s to 02:40s), the variant.
  static FBigPlan BigPlanFor(int32 Seed);
- // CHAIN-4-20261109 (SAMMENFLETTING step 4): the same night again in week two (Round 1, nights 9 to 12) and week three (Round 2, 16 to
- // 19), each in a shape the player has not had (Had: the shapes that came) and somewhere it has not stood. Round 0 is BigPlanFor.
+ // CHAIN-4-20261109 (SAMMENFLETTING step 4): the same night again in week two (Round 1, nights 11 to 14 since LOOP-R8B-20261117, was 9
+ // to 12) and week three (Round 2, 16 to 19), each in a shape the player has not had (Had: the shapes that came) and somewhere it has
+ // not stood. Round 0 is BigPlanFor.
  // M7-SPREAD-20261113: and week four (Round 3, nights 23 to 26), in any shape but the last one's once all three have come.
  static constexpr int32 BigRounds=4;
  static FBigPlan BigPlanAt(int32 Seed,int32 Round,const TArray<int32>& Had);
+ // The days after a round that are its own (1420 talks of it to the third); the next round waits them out.
+ static constexpr int32 BigDaysAfter=3;
+ // LOOP-R8B-20261117: a round's planned night moved out of the last one's days after (PrevNight, 0 or less: none), within its window.
+ static int32 BigRoundNight(int32 Planned,int32 Round,int32 PrevNight);
  static const TCHAR* BigVariantName(int32 Variant);
  static int32 BigVariantOf(const FString& Name);
  // This game's: from the seed, moved to the other of the two nights when the drawn one is calm and the other is not. CHAIN-4: the
@@ -245,12 +341,28 @@ public:
  int32 BigHappened() const{return BigPast.IsEmpty()?BigNight:BigPast[0].Night;}
  // CHAIN-4: the night the latest round came (its day after: 1420, the night log), 0 while the next waits; the round still to come, -1 none.
  int32 BigLatest() const{return BigNight;}
+ // LOOP-R11A-20261117: the round now (0 to BigRounds-1; BigLatest is its night once it has come)
+ int32 BigRoundNow() const{return BigRound;}
  int32 BigAhead() const{return BigNight==0?BigRound:BigRound+1<BigRounds?BigRound+1:-1;}
  bool BigLive() const{return Now.Id==TEXT("big_night");}
  // N1110 (pace, critic 2): clock seconds of the last false alarm (S47Calm), -1e9 if none: the animals' lone warning keeps clear of it.
  double LastFalseAlarmAt() const;
  // A sleeper on this night is woken for it (FS47FreeformDirector::DrawForNight).
  bool BigWakes(int32 Night) const;
+ // LOOP-R4C (the horror critic, 16 November: the big night came cold): its night leads up to it. The dogs go quiet 1.1 h before,
+ // Dale stops answering the walkie 0.75 h before, the animals run past 0.55 h before (PlanTonight, FS47Predecessor::AnswerWalkie).
+ static constexpr double BigDogsLead=1.1,BigDaleLead=.75,BigAnimalsLead=.55;
+ // Tonight is its night, it has not come yet, and its hour is less than BigDaleLead away (or past and it waits to start).
+ bool DaleHushedForBig() const;
+ static bool DaleHushAt(double HourOfNight,double BigHour){return HourOfNight>=BigHour-BigDaleLead&&HourOfNight<29.;}
+ static void BigLead(TMap<FString,double>& Plan,double BigHour){Plan.Add(TEXT("dogs_hush"),BigHour-BigDogsLead);Plan.Add(TEXT("animals_flee"),BigHour-BigAnimalsLead);}
+ // Game minutes to what comes tonight: the danger's slot (DangerAt) or the big night, the nearer; -1 when neither is still ahead.
+ // LOOP-R13A: the slot where the player is (LeadWhere): out in the county with an outdoor shape planned, the county's sooner hour.
+ double MinutesToComing() const;
+ // LOOP-R13A (11): the danger slot's county hour tonight (its hour out there, S47NightTiers::AwayStartHour; -1 none), as PlanTonight drew it.
+ double SlotOutTonight(int32 Night) const{return PlanNight==Night?DangerOutAt:-1;}
+ // Something on the ground of these now (an event, the big night among them).
+ bool EventOn() const{return !Now.Id.IsEmpty();}
  // PT-FEEDER-20261109 (d37): the big night's night is its own from dusk to morning, before it comes and after: no lights reported or
  // seen elsewhere (FS47FreeformDirector::LightsMayCome), no bearing slip (FS47Places), nothing more to marks already standing.
  bool BigOwns(int32 Night) const;
@@ -337,6 +449,10 @@ public:
  // D48-20261110: what the camera may find among the drawn props of this area: its kind, the box round its drawn parts (UE) and those parts.
  struct FPhotoSubject{FString Kind;FBox Box=FBox(ForceInit);TArray<const UPrimitiveComponent*> Parts;};
  void PhotoSubjects(TArray<FPhotoSubject>& Out) const;
+ // PLASTER-CAST-20261114 (S47PlasterCast.h): what out on the land here a cast can be poured in, while the site stands: the prints
+ // off the shoulder (one of the fours, or a long narrow one), the pressed feet of a landing's ring (not one the military raked),
+ // the cattle's hoof prints running out of their ring. In this area's scene; the clock each is gone by is the site's own.
+ void CastGround(TArray<S47Cast::FGround>& Out) const;
 private:
  US47Main* M=nullptr;
  TSharedPtr<uint8> Life;
@@ -376,6 +492,9 @@ private:
  bool bLate=false,bEchoArmed=false;
  // Tonight's draws: id -> the hour (of the night, 19 to 30) it may start from. Absent: not drawn. Never saved: from the seed.
  TMap<FString,double> Plan;
+ // LOOP-R10A (the critic's paper play of nights 3-7): which of tonight's draws are the lead up to the danger's slot or the big night
+ // (the dogs at -1.1 h, the animals at -0.55 h). Never saved: drawn with the plan.
+ TSet<FString> Leads;
  // When each may be tried again after a refusal (main's own seconds), so that a refusal is not asked again every frame.
  TMap<FString,double> TryAt;
  // Between 23 and 01: something else came (bLate), and when the fallback may next try (game clock).
@@ -385,13 +504,17 @@ private:
  struct FSay{FString Text;double In=0;float Secs=6;};
  TArray<FSay> Says;
  TArray<TUniquePtr<FProp>> Props;
+ // HOOF-PRINTS-20261115: the cattle ring's hoof prints where the cast hook points (S47HoofPrints.h; not saved: laid from the site)
+ FS47HoofPrintCards Hooves;
+ bool CattleHoofAt(const FSite& S,const FVector& At,FVector& Out,bool& bHard) const;
  // The passing over the truck, and the truck's electrics while it is over them.
  double DimLeft=0;bool bDimmed=false;
  // The counter.
  // D45-20261110: no tick debt any more (the counts are a Poisson process, S47Hap::PoissonCount): GmMeter is the dial's own count rate,
  // counts a second through its time constant, and bGmRoar whether the dense loop of counts is playing where it pegs.
- float Dose=0,Needle=0;double GmMeter=0,GeigerUpFor=0,GeigerNoteIn=0,GeigerReadFor=0; /* GeigerReadFor: EVIDENCE-DOSSIER slice 2, seconds out and near what came */ bool bGeigerUp=false,bGeigerHeld=false,bDevGeiger=false,bGeigerAway=false,bGmRoar=false;
+ float Dose=0,Needle=0;double GmMeter=0,GeigerUpFor=0,GeigerNoteIn=0,GeigerReadFor=0; /* GeigerReadFor: EVIDENCE-DOSSIER slice 2, seconds out and near what came */ bool bGeigerUp=false,bGeigerHeld=false,bDevGeiger=false,bGeigerAway=false,bGmRoar=false;int32 GeigerLevel=0,GeigerSaid=0; /* TEXT-CALM-20261115: the level the counter reads (S47TickText::CounterLevel) and the one last said */
  TSet<FString> GeigerNoted;
+ FS47GeigerSurvey Survey;int32 TakenSeen=-1;bool bSleeveSaid=false; // GEIGER-USE-20261114 (bSleeveSaid: the sleeve has lifted the counter once this taking; TakenSeen: FS47FreeformSession::TimesTaken last seen; -1 not yet)
  // ---- the night ----
  void PlanTonight(int32 Night);
  // CHAIN-1-20261109: tonight's lead (above), and its draw at the end of PlanTonight.
@@ -448,12 +571,34 @@ private:
  static uint32 NeedMask(const FString& Id);
  TArray<FString> SwapOrder(int32 Night) const;
  void StepSwap();
+ // LOOP-R10A: a lead the player cannot hear where they are (the dogs and the animals are out on foot only) is given, at its own hour
+ // and not an hour late, to a small thing of the Director's heard indoors (S47SmallHints): the crickets stop for the dogs, taps along
+ // the fence (at SARO) or the roof (elsewhere) for the animals. The night's forewarning goes with it (S47HapOmen::Forewarn).
+ // LeadIndoorAlt: pure, the hint for lead Id planned at At, at hour H in situation Sit; nullptr while it is not that.
+ static const TCHAR* LeadIndoorAlt(const FString& Id,double H,double At,uint32 Sit);
+ // The danger's lead, as PlanTonight draws it (Leads: what was added as a lead).
+ static void DangerLead(TMap<FString,double>& InPlan,TSet<FString>& InLeads,double InDangerAt,int32 Night);
+ // DARK-OUT-20261117: the hour the night's build-up (DangerLead, PlanCues) leads to: the slot's SARO hour, or the county's (Out) when one
+ // of the outdoor shapes is planned there, whichever is sooner, so that the dogs and the cues always come before it. Pure.
+ static double LeadHour(double At,double Out,bool bOutShape){return bOutShape&&Out>0?(At>0?FMath::Min(At,Out):Out):At;}
+ double LeadAt=-1; // tonight's LeadHour (PlanTonight), what PlanCues leads to
+ // LOOP-R13A (Tom's integration critic, 17 November: the leads and the hush followed different hours). The build-up follows the player:
+ // out in the county (bAway: AwayOutdoorsNow) with an outdoor shape planned (Out > 0), the county's sooner hour (LeadHour); at SARO and
+ // under a roof the slot's own SARO hour (At), so that a desk-stayer does not hear the dogs go quiet hours before anything can come. Pure.
+ static double LeadWhere(double At,double Out,bool bAway){return bAway?LeadHour(At,Out,Out>0):At;}
+ double DangerOutAt=-1,LeadOutAt=-1; // tonight's slot out there (raw), and the same when an outdoor shape is planned at it (else -1)
+ bool bLeadsMove=false,bLeadAway=false; // the leads are the slot's (DangerLead, not the big night's) and move; where the player was last
+ // Moves what is still to come of the slot's leads (dogs_hush, animals_flee) and the cues before it to LeadWhere now. StepSwap's pace.
+ void StepLeadsWhere(double H);
+ // Day: the game's day (LastDays, saved, so that a Continue inside its window does not hear it again). OutAlt: what it became.
+ // Without a game (the self-test) only the plan and LastDays move.
+ bool StepLeadIndoors(double H,uint32 Sit,int32 Night,int32 Day,FString* OutAlt=nullptr,FString* OutLead=nullptr);
  double SwapTry=0;
  void StepSays(double Dt);
  void Say(const FString& Text,double In=0,float Secs=6);
- void Cb(const TArray<FString>& Lines,const FString& Voice,bool bWrong);
+ void Cb(const TArray<FString>& Lines,const FString& Voice,bool bWrong,TFunction<void()> OnHeard=nullptr);
  // A stranger's word that need not be heard on a CB: on one if one is to hand, otherwise Dale passes Passed on over the walkie.
- void Tip(const TArray<FString>& Lines,const FString& Voice,const FString& Passed);
+ void Tip(const TArray<FString>& Lines,const FString& Voice,const FString& Passed,TFunction<void()> OnHeard=nullptr);
  // Dangers met in this game (saved): humour waits for the first. The humorous ones seen, so that the small man comes last.
  int32 MetTotal=0;TArray<FString> HumorSeen;
  // The night a figure was asked for on the next photograph: it is not carried into another night.
@@ -472,8 +617,12 @@ private:
  // What the spoken words call a place: never a sign's capitals.
  static FString Spoken(const FString& Title);
  // Before a danger that is drawn, one or two small things, closer each time; on other nights now and then the same with nothing after.
- struct FCue{double Hour=0;int32 Kind=0;bool bDone=false;};
+ // bCounty (round 12d): before a glimpse drawn for the county's dark (before SARO's glimpse hour): given only to one out there.
+ // Before (LOOP-R13A): hours ahead of the slot's lead hour, -1 not one.
+ struct FCue{double Hour=0;int32 Kind=0;bool bDone=false,bCounty=false;double Before=-1;};
  TArray<FCue> Cues;
+ // LOOP-R13A (3): the leads still ahead of hour H (and the cues before the slot) to lead hour To. Pure.
+ static void MoveLeads(TMap<FString,double>& InPlan,const TSet<FString>& InLeads,TArray<FCue>& InCues,double H,double To);
  void PlanCues(int32 Night);
  void StepCues();
  // A small thing that dips the room's hum or the lamp is undone at this (main's seconds); -1: nothing to undo.
@@ -501,6 +650,31 @@ private:
  bool BeginStranded(const FString& Variant,bool bForced,FString& Why);
  bool BeginEcho(bool bForced,FString& Why);
  bool BeginLanding(bool bForced,FString& Why);
+ // ANYWHERE-20261108: a landing that came down unseen and unlogged is called in by somebody out there who saw it, on the CB or
+ // through Dale on the walkie (CallNow). Nothing is marked until the call is really heard (CallHeard). False: nothing to hear it on.
+ bool CallInLanding(FSite& R);
+ // How a call from out there reaches the player now: the CB in the seat, Dale audible on the walkie in hand, or neither.
+ uint8 CallNow() const; // S47Hap::ECallBy
+ // The call about the site with this serial (a landing, a stuck driver's truck) has really been heard: OnHeard of Cb/Tip/Report.
+ void CallHeard(int32 Ser,uint32 Gen);
+ // The OnHeard for a call about this serial, of this session (CallGen).
+ TFunction<void()> HeardHook(int32 Ser);
+ // A site whose call is sent now: on the list first (a call heard at once finds it), then Send is given the OnHeard to pass on.
+ void PostCall(FSite&& Site,const TFunction<void(TFunction<void()>)>& Send);
+ // A stuck driver's truck whose call was never heard by Due (or has no call on its way: lost to a Continue) is let go. Pure.
+ static bool CallLapsed(const FSite& S,const double* Due,double PacedNow);
+ void StepCalls();
+ // Pure: how far off the true line a called-in bearing is drawn, within half the spread, at least CallMinOff degrees.
+ static double CallOffset(float Roll,double Spread);
+ static constexpr double CallMinOff=5,CallWaitS=600;
+ TMap<int32,double> CallsDue; // serial: Paced by which its call should have been heard (not saved)
+ uint32 CallGen=0;
+ // Pure. A call heard (bFresh: on the site's own night; after it, heard of and nothing on the map, a driver let go): the site is heard of; a truck goes on the map by that; a landing's bearing only when bPin (LOOP-4: at SARO
+ // only with the night's one pointing-out, CallPins), wide (at least Wide degrees) and drawn within that by Roll, never exact.
+ // True: something new went on the map. Never for one found or done.
+ static bool CallMarks(FSite& S,bool bFresh,bool bPin,const FVector2D& Saro,float Roll,double Wide);
+ static constexpr bool CallPins(bool bLanding,bool bAtSaro,bool bPointOutLeft){return !bLanding||!bAtSaro||bPointOutLeft;}
+ static constexpr double CallSpread=30;
  bool BeginAhead(bool bForced,FString& Why);
  bool BeginHitcher(bool bForced,FString& Why);
  bool BeginRv(bool bForced,FString& Why);
@@ -579,10 +753,12 @@ private:
  TArray<int32> UneasePool;    // tonight's draw, in order; the first ones wanted, the rest stand by
  TArray<double> UneaseAt;     // hour of the night (19 to 30) each of the wanted ones may come from
  int32 UneaseNight=0,UneaseWant=0,DangerSeen=0;
+ FUneaseWarn UneaseWarn;double UneaseWarnTry=0;bool bWarnTry=false;int32 UneaseWarnedNight=0; // UNEASE-WARN-20261117: tonight's forewarning; the night one came (saved)
+ EUneaseWarnStep UneaseWarnNow(double Clock) const;
  double DangerClock=-1e9,UneaseTry=0,OutsideSince=-1,TruckAwaySince=-1;
  bool bWasDriving=false,bWasIndoors=false,bChairUp=false;
  // Tips heard by nobody yet, kept until a CB (the stranger's own words) or Dale's walkie (his) is there to hear them.
- struct FHeldTip{TArray<FString> Lines;FString Voice,Passed;double Until=0;};
+ struct FHeldTip{TArray<FString> Lines;FString Voice,Passed;double Until=0;TFunction<void()> OnHeard;};
  TArray<FHeldTip> HeldTips;
  void StepTips();
  TFunction<FString()> ClockSay;double ClockRange=-1;bool bClockHeld=false;
@@ -638,6 +814,9 @@ private:
  void StepGeiger(double Dt);
  float DoseAt(const FVector& Foot,FString& Near,double& NearM) const;
  void PoseGeiger(bool bShow);
+ // GEIGER-USE-20261114: held up and walked, the survey; in the SARO yard, the station's background; after coming to, the sleeve.
+ void StepSurvey(double Dt);
+ void EndSurvey();
  // D45-20261110: a landing's coals and their smoke at its ring, Hot and SmokeK from 1 down to 0 over the hours after it came down.
  void StepEmbers(FProp& P,double Hot,double SmokeK);
  // ---- the first day's script (S47FirstDay.cpp, D46-20261110) ----

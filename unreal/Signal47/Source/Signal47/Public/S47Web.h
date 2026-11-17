@@ -113,6 +113,8 @@ public:
 	FS47Pose Pose(const FString& Path) const;         // an {x, z, yaw} the code holds (an anchor)
 	bool HasPath(const FString& Path) const;
 	bool MesaDinerReady() const { return bMesaDinerReady; }
+	// MESA-DINER-V2-20261115: V2 is in this world (only with -S47DinerV2 or s47.DinerV2 1, and every part imported).
+	bool MesaDinerV2() const { return bMesaDinerV2; }
 	bool HighwayLandscapeReady() const { return HighwayLandscapeRoot.IsValid(); }
 	bool IsHighwayShared(int32 InNode) const { return HighwaySharedNodes.Contains(InNode); }
 	TSharedPtr<FS47FreeformTerrainState> FreeformTerrain;   // S47FreeformTerrain: Freeform's rolling land, once it is asked for
@@ -277,6 +279,10 @@ public:
 	void SetCoffeeLevel(double Y);
 	void DropMug();
 	void ResetMug();
+	/** VISIBLE-GEAR-20261114: Freeform's own mug (S47Handling) stands in for this one: hidden with its coffee, and its use and its
+	 *  parts answer no ray (so that it neither blocks the new one on the desk nor can be drunk unseen). False: as it was. */
+	void SetMugAway(bool bAway);
+	bool MugAway() const { return bMugAway; }
 	TFunction<void(const FVector&)> OnMugShatter; // Unreal position
 	void SetJacketVisible(bool bOn);
 	void SetClock(double Seconds);
@@ -331,6 +337,8 @@ public:
 	// Doors.states / restore / set by the door's own id ('east', 'south', 'lab', 'exit', 'records'),
 	// and Doors.onChange: whenever a door changes, however it was moved
 	TMap<FString, bool> DoorStates() const;
+	// D81-DOORS-20261116: each door's own doorway in an area (its thing's box, three metres), for dressing that must keep out of it
+	TArray<FBox> DoorwayBoxes(const FString& Area) const;
 	void SetDoorById(const FString& Id, bool bOpen, bool bInstant);
 	TFunction<void(const FString&, bool)> OnDoorChanged;
 
@@ -360,6 +368,7 @@ private:
 	void BuildCalicheStreet();
 	void BuildMesaDiner();
 	bool bMesaDinerReady = false;
+	bool bMesaDinerV2 = false;
 	void BuildCalicheNature();
 	void BuildHighwayPower();
 	void BuildHighwayRanch();
@@ -598,6 +607,8 @@ private:
 	struct FMugFall { float T = 0; FVector V; float Spin = 0; int32 Stage = 0; FVector Rot; };
 	TOptional<FMugFall> MugFall;
 	void ApplyCoffee();
+	bool bMugAway = false;
+	TArray<TPair<TWeakObjectPtr<UPrimitiveComponent>, uint8>> MugAwayCollision; // what each answered before it went away
 
 	// the dishes: pointing and the instanced parts that draw them
 	struct FDish { FString Id; double X = 0, Z = 0, Scale = 1, CurAz = 18, CurEl = 48, TgtAz = 18, TgtEl = 48, Slew = 6; bool bRemoteAvailable = true; };

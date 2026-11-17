@@ -19,7 +19,7 @@
           "speech_start_seconds": 0.08,
           "speech_end_seconds": 7.6,
           "kind": "service_line",
-          "source": "unreal/Signal47/Source/Signal47/Private/S47PredecessorText.cpp:193",
+          "source": "unreal/Signal47/Source/Signal47/Private/S47PredecessorText.cpp:236",
           "reuse_of": null
         },
         {
@@ -36,7 +36,7 @@
           "speech_start_seconds": 0.08,
           "speech_end_seconds": 5.67,
           "kind": "service_line",
-          "source": "unreal/Signal47/Source/Signal47/Private/S47PredecessorText.cpp:196",
+          "source": "unreal/Signal47/Source/Signal47/Private/S47PredecessorText.cpp:239",
           "reuse_of": null
         },
         {
@@ -53,7 +53,7 @@
           "speech_start_seconds": 0.08,
           "speech_end_seconds": 9.14,
           "kind": "service_line",
-          "source": "unreal/Signal47/Source/Signal47/Private/S47PredecessorText.cpp:196",
+          "source": "unreal/Signal47/Source/Signal47/Private/S47PredecessorText.cpp:239",
           "reuse_of": null
         },
         {
@@ -70,7 +70,7 @@
           "speech_start_seconds": 0.08,
           "speech_end_seconds": 8.05,
           "kind": "service_line",
-          "source": "unreal/Signal47/Source/Signal47/Private/S47PredecessorText.cpp:198",
+          "source": "unreal/Signal47/Source/Signal47/Private/S47PredecessorText.cpp:241",
           "reuse_of": null
         },
         {
@@ -87,7 +87,7 @@
           "speech_start_seconds": 0.08,
           "speech_end_seconds": 4.75,
           "kind": "service_line",
-          "source": "unreal/Signal47/Source/Signal47/Private/S47PredecessorText.cpp:198",
+          "source": "unreal/Signal47/Source/Signal47/Private/S47PredecessorText.cpp:241",
           "reuse_of": null
         },
         {
@@ -104,7 +104,7 @@
           "speech_start_seconds": 0.08,
           "speech_end_seconds": 0.39,
           "kind": "service_line",
-          "source": "unreal/Signal47/Source/Signal47/Private/S47PredecessorText.cpp:200",
+          "source": "unreal/Signal47/Source/Signal47/Private/S47PredecessorText.cpp:243",
           "reuse_of": null
         },
         {
@@ -121,7 +121,7 @@
           "speech_start_seconds": 0.08,
           "speech_end_seconds": 3.29,
           "kind": "service_line",
-          "source": "unreal/Signal47/Source/Signal47/Private/S47PredecessorText.cpp:200",
+          "source": "unreal/Signal47/Source/Signal47/Private/S47PredecessorText.cpp:243",
           "reuse_of": null
         },
         {
@@ -138,7 +138,7 @@
           "speech_start_seconds": 0.08,
           "speech_end_seconds": 4.96,
           "kind": "service_line",
-          "source": "unreal/Signal47/Source/Signal47/Private/S47PredecessorText.cpp:202",
+          "source": "unreal/Signal47/Source/Signal47/Private/S47PredecessorText.cpp:245",
           "reuse_of": null
         },
         {
@@ -155,7 +155,7 @@
           "speech_start_seconds": 0.08,
           "speech_end_seconds": 7.36,
           "kind": "service_line",
-          "source": "unreal/Signal47/Source/Signal47/Private/S47PredecessorText.cpp:202",
+          "source": "unreal/Signal47/Source/Signal47/Private/S47PredecessorText.cpp:245",
           "reuse_of": null
         },
         {
@@ -172,7 +172,7 @@
           "speech_start_seconds": 0.08,
           "speech_end_seconds": 0.72,
           "kind": "service_line",
-          "source": "unreal/Signal47/Source/Signal47/Private/S47PredecessorText.cpp:202",
+          "source": "unreal/Signal47/Source/Signal47/Private/S47PredecessorText.cpp:245",
           "reuse_of": null
         },
         {
@@ -189,7 +189,7 @@
           "speech_start_seconds": 0.08,
           "speech_end_seconds": 4.24,
           "kind": "service_line",
-          "source": "unreal/Signal47/Source/Signal47/Private/S47PredecessorText.cpp:204",
+          "source": "unreal/Signal47/Source/Signal47/Private/S47PredecessorText.cpp:247",
           "reuse_of": null
         },
         {
@@ -206,7 +206,7 @@
           "speech_start_seconds": 0.09,
           "speech_end_seconds": 6.01,
           "kind": "service_line",
-          "source": "unreal/Signal47/Source/Signal47/Private/S47PredecessorText.cpp:204",
+          "source": "unreal/Signal47/Source/Signal47/Private/S47PredecessorText.cpp:247",
           "reuse_of": null
         },
         {
@@ -223,7 +223,7 @@
           "speech_start_seconds": 0.08,
           "speech_end_seconds": 6.71,
           "kind": "service_line",
-          "source": "unreal/Signal47/Source/Signal47/Private/S47PredecessorText.cpp:206",
+          "source": "unreal/Signal47/Source/Signal47/Private/S47PredecessorText.cpp:249",
           "reuse_of": null
         },
         {
@@ -240,7 +240,7 @@
           "speech_start_seconds": 0.08,
           "speech_end_seconds": 2.83,
           "kind": "service_line",
-          "source": "unreal/Signal47/Source/Signal47/Private/S47PredecessorText.cpp:206",
+          "source": "unreal/Signal47/Source/Signal47/Private/S47PredecessorText.cpp:249",
           "reuse_of": null
         },
         {
@@ -257,7 +257,7 @@
           "speech_start_seconds": 0.19,
           "speech_end_seconds": 4.01,
           "kind": "service_line",
-          "source": "unreal/Signal47/Source/Signal47/Private/S47PredecessorText.cpp:206",
+          "source": "unreal/Signal47/Source/Signal47/Private/S47PredecessorText.cpp:249",
           "reuse_of": null
         },
         {
@@ -274,7 +274,7 @@
           "speech_start_seconds": 0.08,
           "speech_end_seconds": 7.63,
           "kind": "service_line",
-          "source": "unreal/Signal47/Source/Signal47/Private/S47PredecessorText.cpp:208",
+          "source": "unreal/Signal47/Source/Signal47/Private/S47PredecessorText.cpp:251",
           "reuse_of": null
         },
         {
@@ -291,7 +291,7 @@
           "speech_start_seconds": 0.08,
           "speech_end_seconds": 5.58,
           "kind": "service_line",
-          "source": "unreal/Signal47/Source/Signal47/Private/S47PredecessorText.cpp:208",
+          "source": "unreal/Signal47/Source/Signal47/Private/S47PredecessorText.cpp:251",
           "reuse_of": null
         },
         {
@@ -308,7 +308,7 @@
           "speech_start_seconds": 0.25,
           "speech_end_seconds": 8.34,
           "kind": "service_line",
-          "source": "unreal/Signal47/Source/Signal47/Private/S47PredecessorText.cpp:210",
+          "source": "unreal/Signal47/Source/Signal47/Private/S47PredecessorText.cpp:253",
           "reuse_of": null
         },
         {
@@ -325,7 +325,7 @@
           "speech_start_seconds": 0.08,
           "speech_end_seconds": 5.47,
           "kind": "service_line",
-          "source": "unreal/Signal47/Source/Signal47/Private/S47PredecessorText.cpp:210",
+          "source": "unreal/Signal47/Source/Signal47/Private/S47PredecessorText.cpp:253",
           "reuse_of": null
         },
         {
@@ -342,7 +342,7 @@
           "speech_start_seconds": 0.08,
           "speech_end_seconds": 7.97,
           "kind": "service_line",
-          "source": "unreal/Signal47/Source/Signal47/Private/S47PredecessorText.cpp:212",
+          "source": "unreal/Signal47/Source/Signal47/Private/S47PredecessorText.cpp:255",
           "reuse_of": null
         },
         {
@@ -359,7 +359,7 @@
           "speech_start_seconds": 0.09,
           "speech_end_seconds": 2.65,
           "kind": "service_line",
-          "source": "unreal/Signal47/Source/Signal47/Private/S47PredecessorText.cpp:212",
+          "source": "unreal/Signal47/Source/Signal47/Private/S47PredecessorText.cpp:255",
           "reuse_of": null
         },
         {
@@ -376,7 +376,7 @@
           "speech_start_seconds": 0.08,
           "speech_end_seconds": 4.54,
           "kind": "service_line",
-          "source": "unreal/Signal47/Source/Signal47/Private/S47PredecessorText.cpp:214",
+          "source": "unreal/Signal47/Source/Signal47/Private/S47PredecessorText.cpp:257",
           "reuse_of": null
         },
         {
@@ -393,24 +393,41 @@
           "speech_start_seconds": 0.09,
           "speech_end_seconds": 4.46,
           "kind": "service_line",
-          "source": "unreal/Signal47/Source/Signal47/Private/S47PredecessorText.cpp:214",
+          "source": "unreal/Signal47/Source/Signal47/Private/S47PredecessorText.cpp:257",
           "reuse_of": null
         },
         {
           "id": "FF_BARK_hello",
-          "text": "Dale, field maintenance. You are the new one. Amber is NORMAL. Do not touch Bank Three. I do not care who you are. Dale out.",
+          "text": "Dale, field maintenance. You are the new one. Red on the array is mine to worry about, not yours. I do not care who you are. Dale out.",
           "voice": "dale",
           "channel": "walkie",
           "file": "FF_BARK_hello.wav",
           "asset": "v_FF_BARK_hello",
           "raw": "voice/dale/FF_BARK_hello.wav",
-          "duration": 6.54,
-          "frames": 313920,
-          "sha256": "ccecdefd5536e2834725e34d3db692604c75e48f7299b9fd7d10a3970837988c",
+          "duration": 6.94,
+          "frames": 333120,
+          "sha256": "464a6339157d6953f7cd417a3074862ba7c3b110af3c4a1d0ecbd42c6dd76a3e",
           "speech_start_seconds": 0.08,
-          "speech_end_seconds": 6.38,
+          "speech_end_seconds": 6.73,
           "kind": "bark",
-          "source": "unreal/Signal47/Source/Signal47/Private/S47PredecessorText.cpp:232",
+          "source": "unreal/Signal47/Source/Signal47/Private/S47PredecessorText.cpp:275",
+          "reuse_of": null
+        },
+        {
+          "id": "FF_BARK_turned",
+          "text": "Not my bench. My bench was off all night. Who put my whole array on one bearing at twenty to one? You write down the time, and you lock the door. Dale out.",
+          "voice": "dale",
+          "channel": "walkie",
+          "file": "FF_BARK_turned.wav",
+          "asset": "v_FF_BARK_turned",
+          "raw": "voice/dale/FF_BARK_turned.wav",
+          "duration": 8.03,
+          "frames": 385440,
+          "sha256": "ec6c6c4bb927cef20fa7eca1140b8bb9ceb10964552f976968bb2301e65200bb",
+          "speech_start_seconds": 0.08,
+          "speech_end_seconds": 7.83,
+          "kind": "bark",
+          "source": "unreal/Signal47/Source/Signal47/Private/S47PredecessorText.cpp:278",
           "reuse_of": null
         },
         {
@@ -427,7 +444,7 @@
           "speech_start_seconds": 0.09,
           "speech_end_seconds": 3.18,
           "kind": "bark",
-          "source": "unreal/Signal47/Source/Signal47/Private/S47PredecessorText.cpp:233",
+          "source": "unreal/Signal47/Source/Signal47/Private/S47PredecessorText.cpp:279",
           "reuse_of": null
         },
         {
@@ -444,7 +461,7 @@
           "speech_start_seconds": 0.08,
           "speech_end_seconds": 4.13,
           "kind": "bark",
-          "source": "unreal/Signal47/Source/Signal47/Private/S47PredecessorText.cpp:234",
+          "source": "unreal/Signal47/Source/Signal47/Private/S47PredecessorText.cpp:280",
           "reuse_of": null
         },
         {
@@ -461,7 +478,7 @@
           "speech_start_seconds": 0.08,
           "speech_end_seconds": 4.79,
           "kind": "bark",
-          "source": "unreal/Signal47/Source/Signal47/Private/S47PredecessorText.cpp:235",
+          "source": "unreal/Signal47/Source/Signal47/Private/S47PredecessorText.cpp:281",
           "reuse_of": null
         },
         {
@@ -478,7 +495,7 @@
           "speech_start_seconds": 0.08,
           "speech_end_seconds": 4.41,
           "kind": "bark",
-          "source": "unreal/Signal47/Source/Signal47/Private/S47PredecessorText.cpp:236",
+          "source": "unreal/Signal47/Source/Signal47/Private/S47PredecessorText.cpp:282",
           "reuse_of": null
         },
         {
@@ -495,7 +512,7 @@
           "speech_start_seconds": 0.09,
           "speech_end_seconds": 9.04,
           "kind": "bark",
-          "source": "unreal/Signal47/Source/Signal47/Private/S47PredecessorText.cpp:237",
+          "source": "unreal/Signal47/Source/Signal47/Private/S47PredecessorText.cpp:283",
           "reuse_of": null
         },
         {
@@ -512,7 +529,7 @@
           "speech_start_seconds": 0.09,
           "speech_end_seconds": 3.98,
           "kind": "bark",
-          "source": "unreal/Signal47/Source/Signal47/Private/S47PredecessorText.cpp:238",
+          "source": "unreal/Signal47/Source/Signal47/Private/S47PredecessorText.cpp:284",
           "reuse_of": null
         },
         {
@@ -529,7 +546,7 @@
           "speech_start_seconds": 0.08,
           "speech_end_seconds": 5.27,
           "kind": "bark",
-          "source": "unreal/Signal47/Source/Signal47/Private/S47PredecessorText.cpp:239",
+          "source": "unreal/Signal47/Source/Signal47/Private/S47PredecessorText.cpp:285",
           "reuse_of": null
         },
         {
@@ -546,7 +563,7 @@
           "speech_start_seconds": 0.08,
           "speech_end_seconds": 6.57,
           "kind": "bark",
-          "source": "unreal/Signal47/Source/Signal47/Private/S47PredecessorText.cpp:240",
+          "source": "unreal/Signal47/Source/Signal47/Private/S47PredecessorText.cpp:286",
           "reuse_of": null
         },
         {
@@ -563,7 +580,7 @@
           "speech_start_seconds": 0.08,
           "speech_end_seconds": 6.52,
           "kind": "bark",
-          "source": "unreal/Signal47/Source/Signal47/Private/S47PredecessorText.cpp:241",
+          "source": "unreal/Signal47/Source/Signal47/Private/S47PredecessorText.cpp:287",
           "reuse_of": null
         },
         {
@@ -580,7 +597,7 @@
           "speech_start_seconds": 0.09,
           "speech_end_seconds": 6.88,
           "kind": "bark",
-          "source": "unreal/Signal47/Source/Signal47/Private/S47PredecessorText.cpp:242",
+          "source": "unreal/Signal47/Source/Signal47/Private/S47PredecessorText.cpp:288",
           "reuse_of": null
         },
         {
@@ -597,7 +614,7 @@
           "speech_start_seconds": 0.08,
           "speech_end_seconds": 6.32,
           "kind": "bark",
-          "source": "unreal/Signal47/Source/Signal47/Private/S47PredecessorText.cpp:243",
+          "source": "unreal/Signal47/Source/Signal47/Private/S47PredecessorText.cpp:289",
           "reuse_of": null
         },
         {
@@ -614,7 +631,7 @@
           "speech_start_seconds": 0.08,
           "speech_end_seconds": 6.12,
           "kind": "bark",
-          "source": "unreal/Signal47/Source/Signal47/Private/S47PredecessorText.cpp:244",
+          "source": "unreal/Signal47/Source/Signal47/Private/S47PredecessorText.cpp:290",
           "reuse_of": null
         },
         {
@@ -631,7 +648,7 @@
           "speech_start_seconds": 0.08,
           "speech_end_seconds": 6.68,
           "kind": "bark",
-          "source": "unreal/Signal47/Source/Signal47/Private/S47PredecessorText.cpp:245",
+          "source": "unreal/Signal47/Source/Signal47/Private/S47PredecessorText.cpp:291",
           "reuse_of": null
         },
         {
@@ -648,7 +665,7 @@
           "speech_start_seconds": 0.08,
           "speech_end_seconds": 7.36,
           "kind": "bark",
-          "source": "unreal/Signal47/Source/Signal47/Private/S47PredecessorText.cpp:248",
+          "source": "unreal/Signal47/Source/Signal47/Private/S47PredecessorText.cpp:294",
           "reuse_of": null
         },
         {
@@ -665,7 +682,7 @@
           "speech_start_seconds": 0.09,
           "speech_end_seconds": 7.8,
           "kind": "bark",
-          "source": "unreal/Signal47/Source/Signal47/Private/S47PredecessorText.cpp:249",
+          "source": "unreal/Signal47/Source/Signal47/Private/S47PredecessorText.cpp:295",
           "reuse_of": null
         },
         {
@@ -682,7 +699,7 @@
           "speech_start_seconds": 0.08,
           "speech_end_seconds": 6.79,
           "kind": "bark",
-          "source": "unreal/Signal47/Source/Signal47/Private/S47PredecessorText.cpp:250",
+          "source": "unreal/Signal47/Source/Signal47/Private/S47PredecessorText.cpp:296",
           "reuse_of": null
         },
         {
@@ -699,7 +716,7 @@
           "speech_start_seconds": 0.08,
           "speech_end_seconds": 7.5,
           "kind": "bark",
-          "source": "unreal/Signal47/Source/Signal47/Private/S47PredecessorText.cpp:251",
+          "source": "unreal/Signal47/Source/Signal47/Private/S47PredecessorText.cpp:297",
           "reuse_of": null
         },
         {
@@ -716,7 +733,7 @@
           "speech_start_seconds": 0.08,
           "speech_end_seconds": 8.67,
           "kind": "bark",
-          "source": "unreal/Signal47/Source/Signal47/Private/S47PredecessorText.cpp:252",
+          "source": "unreal/Signal47/Source/Signal47/Private/S47PredecessorText.cpp:298",
           "reuse_of": null
         },
         {
@@ -733,7 +750,7 @@
           "speech_start_seconds": 0.08,
           "speech_end_seconds": 7.18,
           "kind": "bark",
-          "source": "unreal/Signal47/Source/Signal47/Private/S47PredecessorText.cpp:253",
+          "source": "unreal/Signal47/Source/Signal47/Private/S47PredecessorText.cpp:299",
           "reuse_of": null
         },
         {
@@ -750,7 +767,7 @@
           "speech_start_seconds": 0.1,
           "speech_end_seconds": 7.03,
           "kind": "bark",
-          "source": "unreal/Signal47/Source/Signal47/Private/S47PredecessorText.cpp:254",
+          "source": "unreal/Signal47/Source/Signal47/Private/S47PredecessorText.cpp:300",
           "reuse_of": null
         },
         {
@@ -767,7 +784,7 @@
           "speech_start_seconds": 0.08,
           "speech_end_seconds": 7.77,
           "kind": "bark",
-          "source": "unreal/Signal47/Source/Signal47/Private/S47PredecessorText.cpp:255",
+          "source": "unreal/Signal47/Source/Signal47/Private/S47PredecessorText.cpp:301",
           "reuse_of": null
         },
         {
@@ -784,7 +801,7 @@
           "speech_start_seconds": 0.08,
           "speech_end_seconds": 8.52,
           "kind": "bark",
-          "source": "unreal/Signal47/Source/Signal47/Private/S47PredecessorText.cpp:256",
+          "source": "unreal/Signal47/Source/Signal47/Private/S47PredecessorText.cpp:302",
           "reuse_of": null
         },
         {
@@ -801,7 +818,7 @@
           "speech_start_seconds": 0.08,
           "speech_end_seconds": 8.46,
           "kind": "bark",
-          "source": "unreal/Signal47/Source/Signal47/Private/S47PredecessorText.cpp:257",
+          "source": "unreal/Signal47/Source/Signal47/Private/S47PredecessorText.cpp:303",
           "reuse_of": null
         },
         {
@@ -818,7 +835,7 @@
           "speech_start_seconds": 0.08,
           "speech_end_seconds": 7.44,
           "kind": "bark",
-          "source": "unreal/Signal47/Source/Signal47/Private/S47PredecessorText.cpp:258",
+          "source": "unreal/Signal47/Source/Signal47/Private/S47PredecessorText.cpp:304",
           "reuse_of": null
         },
         {
@@ -835,7 +852,7 @@
           "speech_start_seconds": 0.08,
           "speech_end_seconds": 6.99,
           "kind": "bark",
-          "source": "unreal/Signal47/Source/Signal47/Private/S47PredecessorText.cpp:259",
+          "source": "unreal/Signal47/Source/Signal47/Private/S47PredecessorText.cpp:305",
           "reuse_of": null
         },
         {
@@ -852,7 +869,7 @@
           "speech_start_seconds": 0.09,
           "speech_end_seconds": 7.22,
           "kind": "bark",
-          "source": "unreal/Signal47/Source/Signal47/Private/S47PredecessorText.cpp:260",
+          "source": "unreal/Signal47/Source/Signal47/Private/S47PredecessorText.cpp:306",
           "reuse_of": null
         },
         {
@@ -869,7 +886,41 @@
           "speech_start_seconds": 0.08,
           "speech_end_seconds": 7.58,
           "kind": "bark",
-          "source": "unreal/Signal47/Source/Signal47/Private/S47PredecessorText.cpp:261",
+          "source": "unreal/Signal47/Source/Signal47/Private/S47PredecessorText.cpp:307",
+          "reuse_of": null
+        },
+        {
+          "id": "FF_BARK_oldhouse",
+          "text": "You were over in the old house on your break? Reyes did that. Every break. I said it was a waste of a break. That is all I said. Dale out.",
+          "voice": "dale",
+          "channel": "walkie",
+          "file": "FF_BARK_oldhouse.wav",
+          "asset": "v_FF_BARK_oldhouse",
+          "raw": "voice/dale/FF_BARK_oldhouse.wav",
+          "duration": 7.1,
+          "frames": 340800,
+          "sha256": "cac3307644839bd3c3de794dd03153acd6dfdf8d04cb9e6eb92056972172b561",
+          "speech_start_seconds": 0.08,
+          "speech_end_seconds": 6.9,
+          "kind": "bark",
+          "source": "unreal/Signal47/Source/Signal47/Private/S47PredecessorText.cpp:309",
+          "reuse_of": null
+        },
+        {
+          "id": "FF_BARK_notebook",
+          "text": "The deputy says you brought him a notebook. Good. That is where it goes. Not on my bench, not in your locker. Now do the card. Dale out.",
+          "voice": "dale",
+          "channel": "walkie",
+          "file": "FF_BARK_notebook.wav",
+          "asset": "v_FF_BARK_notebook",
+          "raw": "voice/dale/FF_BARK_notebook.wav",
+          "duration": 7.08,
+          "frames": 339840,
+          "sha256": "a51e8c61421bc07cc61421ed11323ac518583df6c410c87f4d29ee4e129f8ceb",
+          "speech_start_seconds": 0.08,
+          "speech_end_seconds": 6.87,
+          "kind": "bark",
+          "source": "unreal/Signal47/Source/Signal47/Private/S47PredecessorText.cpp:310",
           "reuse_of": null
         },
         {
@@ -886,7 +937,7 @@
           "speech_start_seconds": 0.08,
           "speech_end_seconds": 1.87,
           "kind": "walkie_line",
-          "source": "unreal/Signal47/Source/Signal47/Private/S47PredecessorText.cpp:269",
+          "source": "unreal/Signal47/Source/Signal47/Private/S47PredecessorText.cpp:318",
           "reuse_of": null
         },
         {
@@ -903,7 +954,7 @@
           "speech_start_seconds": 0.09,
           "speech_end_seconds": 2.33,
           "kind": "walkie_line",
-          "source": "unreal/Signal47/Source/Signal47/Private/S47PredecessorText.cpp:270",
+          "source": "unreal/Signal47/Source/Signal47/Private/S47PredecessorText.cpp:319",
           "reuse_of": null
         },
         {
@@ -920,7 +971,7 @@
           "speech_start_seconds": 0.09,
           "speech_end_seconds": 3.0,
           "kind": "walkie_line",
-          "source": "unreal/Signal47/Source/Signal47/Private/S47PredecessorText.cpp:271",
+          "source": "unreal/Signal47/Source/Signal47/Private/S47PredecessorText.cpp:320",
           "reuse_of": null
         },
         {
@@ -937,7 +988,24 @@
           "speech_start_seconds": 0.08,
           "speech_end_seconds": 2.31,
           "kind": "walkie_line",
-          "source": "unreal/Signal47/Source/Signal47/Private/S47PredecessorText.cpp:272",
+          "source": "unreal/Signal47/Source/Signal47/Private/S47PredecessorText.cpp:321",
+          "reuse_of": null
+        },
+        {
+          "id": "FF_WALKIE_bench",
+          "text": "One more thing. If the printer runs a line by itself tonight, that is my bench in the shop, running the array up and down. You ignore it. Dale out.",
+          "voice": "dale",
+          "channel": "walkie",
+          "file": "FF_WALKIE_bench.wav",
+          "asset": "v_FF_WALKIE_bench",
+          "raw": "voice/dale/FF_WALKIE_bench.wav",
+          "duration": 7.73,
+          "frames": 371040,
+          "sha256": "6d6c40a428514692ad008c332f15baee9621014fe548a349cc2ae4bc58941370",
+          "speech_start_seconds": 0.08,
+          "speech_end_seconds": 7.53,
+          "kind": "walkie_line",
+          "source": "unreal/Signal47/Source/Signal47/Private/S47PredecessorText.cpp:323",
           "reuse_of": null
         },
         {
@@ -954,7 +1022,7 @@
           "speech_start_seconds": 0.09,
           "speech_end_seconds": 3.62,
           "kind": "walkie_line",
-          "source": "unreal/Signal47/Source/Signal47/Private/S47PredecessorText.cpp:274",
+          "source": "unreal/Signal47/Source/Signal47/Private/S47PredecessorText.cpp:325",
           "reuse_of": null
         },
         {
@@ -971,7 +1039,7 @@
           "speech_start_seconds": 0.08,
           "speech_end_seconds": 5.54,
           "kind": "walkie_line",
-          "source": "unreal/Signal47/Source/Signal47/Private/S47PredecessorText.cpp:275",
+          "source": "unreal/Signal47/Source/Signal47/Private/S47PredecessorText.cpp:326",
           "reuse_of": null
         },
         {
@@ -988,7 +1056,7 @@
           "speech_start_seconds": 0.08,
           "speech_end_seconds": 5.37,
           "kind": "walkie_line",
-          "source": "unreal/Signal47/Source/Signal47/Private/S47PredecessorText.cpp:276",
+          "source": "unreal/Signal47/Source/Signal47/Private/S47PredecessorText.cpp:327",
           "reuse_of": null
         },
         {
@@ -1005,7 +1073,7 @@
           "speech_start_seconds": 0.08,
           "speech_end_seconds": 3.68,
           "kind": "walkie_line",
-          "source": "unreal/Signal47/Source/Signal47/Private/S47PredecessorText.cpp:277",
+          "source": "unreal/Signal47/Source/Signal47/Private/S47PredecessorText.cpp:328",
           "reuse_of": null
         },
         {
@@ -1022,7 +1090,7 @@
           "speech_start_seconds": 0.08,
           "speech_end_seconds": 4.85,
           "kind": "walkie_line",
-          "source": "unreal/Signal47/Source/Signal47/Private/S47PredecessorText.cpp:278",
+          "source": "unreal/Signal47/Source/Signal47/Private/S47PredecessorText.cpp:329",
           "reuse_of": null
         },
         {
@@ -1039,7 +1107,7 @@
           "speech_start_seconds": 0.08,
           "speech_end_seconds": 5.1,
           "kind": "walkie_line",
-          "source": "unreal/Signal47/Source/Signal47/Private/S47PredecessorText.cpp:279",
+          "source": "unreal/Signal47/Source/Signal47/Private/S47PredecessorText.cpp:330",
           "reuse_of": null
         },
         {
@@ -1056,7 +1124,7 @@
           "speech_start_seconds": 0.08,
           "speech_end_seconds": 4.13,
           "kind": "walkie_line",
-          "source": "unreal/Signal47/Source/Signal47/Private/S47PredecessorText.cpp:280",
+          "source": "unreal/Signal47/Source/Signal47/Private/S47PredecessorText.cpp:331",
           "reuse_of": null
         },
         {
@@ -1073,7 +1141,7 @@
           "speech_start_seconds": 0.08,
           "speech_end_seconds": 5.64,
           "kind": "walkie_line",
-          "source": "unreal/Signal47/Source/Signal47/Private/S47PredecessorText.cpp:281",
+          "source": "unreal/Signal47/Source/Signal47/Private/S47PredecessorText.cpp:332",
           "reuse_of": null
         },
         {
@@ -1090,7 +1158,7 @@
           "speech_start_seconds": 0.08,
           "speech_end_seconds": 4.9,
           "kind": "walkie_line",
-          "source": "unreal/Signal47/Source/Signal47/Private/S47PredecessorText.cpp:282",
+          "source": "unreal/Signal47/Source/Signal47/Private/S47PredecessorText.cpp:333",
           "reuse_of": null
         },
         {
@@ -1107,7 +1175,7 @@
           "speech_start_seconds": 0.09,
           "speech_end_seconds": 5.77,
           "kind": "walkie_line",
-          "source": "unreal/Signal47/Source/Signal47/Private/S47PredecessorText.cpp:283",
+          "source": "unreal/Signal47/Source/Signal47/Private/S47PredecessorText.cpp:334",
           "reuse_of": null
         },
         {
@@ -1124,7 +1192,7 @@
           "speech_start_seconds": 0.08,
           "speech_end_seconds": 4.93,
           "kind": "walkie_line",
-          "source": "unreal/Signal47/Source/Signal47/Private/S47PredecessorText.cpp:284",
+          "source": "unreal/Signal47/Source/Signal47/Private/S47PredecessorText.cpp:335",
           "reuse_of": null
         },
         {
@@ -1141,7 +1209,7 @@
           "speech_start_seconds": 0.09,
           "speech_end_seconds": 4.93,
           "kind": "walkie_line",
-          "source": "unreal/Signal47/Source/Signal47/Private/S47PredecessorText.cpp:285",
+          "source": "unreal/Signal47/Source/Signal47/Private/S47PredecessorText.cpp:336",
           "reuse_of": null
         },
         {
@@ -1158,7 +1226,7 @@
           "speech_start_seconds": 0.08,
           "speech_end_seconds": 3.59,
           "kind": "walkie_line",
-          "source": "unreal/Signal47/Source/Signal47/Private/S47PredecessorText.cpp:286",
+          "source": "unreal/Signal47/Source/Signal47/Private/S47PredecessorText.cpp:337",
           "reuse_of": null
         },
         {
@@ -1175,7 +1243,7 @@
           "speech_start_seconds": 0.08,
           "speech_end_seconds": 3.39,
           "kind": "walkie_line",
-          "source": "unreal/Signal47/Source/Signal47/Private/S47PredecessorText.cpp:288",
+          "source": "unreal/Signal47/Source/Signal47/Private/S47PredecessorText.cpp:339",
           "reuse_of": null
         },
         {
@@ -1192,7 +1260,7 @@
           "speech_start_seconds": 0.08,
           "speech_end_seconds": 1.9,
           "kind": "walkie_line",
-          "source": "unreal/Signal47/Source/Signal47/Private/S47PredecessorText.cpp:289",
+          "source": "unreal/Signal47/Source/Signal47/Private/S47PredecessorText.cpp:340",
           "reuse_of": null
         },
         {
@@ -1209,7 +1277,7 @@
           "speech_start_seconds": 0.1,
           "speech_end_seconds": 7.3,
           "kind": "big_night",
-          "source": "unreal/Signal47/Source/Signal47/Private/S47BigNight.cpp:138",
+          "source": "unreal/Signal47/Source/Signal47/Private/S47BigNight.cpp:159",
           "reuse_of": null
         },
         {
@@ -1226,7 +1294,7 @@
           "speech_start_seconds": 0.08,
           "speech_end_seconds": 1.4,
           "kind": "big_night",
-          "source": "unreal/Signal47/Source/Signal47/Private/S47BigNight.cpp:140",
+          "source": "unreal/Signal47/Source/Signal47/Private/S47BigNight.cpp:161",
           "reuse_of": null
         },
         {
@@ -1243,7 +1311,7 @@
           "speech_start_seconds": 0.08,
           "speech_end_seconds": 1.58,
           "kind": "big_night",
-          "source": "unreal/Signal47/Source/Signal47/Private/S47BigNight.cpp:141",
+          "source": "unreal/Signal47/Source/Signal47/Private/S47BigNight.cpp:162",
           "reuse_of": null
         },
         {
@@ -1260,7 +1328,364 @@
           "speech_start_seconds": 0.08,
           "speech_end_seconds": 2.11,
           "kind": "big_night",
-          "source": "unreal/Signal47/Source/Signal47/Private/S47BigNight.cpp:142",
+          "source": "unreal/Signal47/Source/Signal47/Private/S47BigNight.cpp:163",
+          "reuse_of": null
+        },
+        {
+          "id": "FF_BIG_DaleWard",
+          "text": "And write it in the night log while you still have it: the hour, the bearing, what you saw with your own eyes. Ward wants a case carried through, with times in it. Not stories.",
+          "voice": "dale",
+          "channel": "walkie",
+          "file": "FF_BIG_DaleWard.wav",
+          "asset": "v_FF_BIG_DaleWard",
+          "raw": "voice/dale/FF_BIG_DaleWard.wav",
+          "duration": 9.3,
+          "frames": 446400,
+          "sha256": "9204b5cf0000bc081e98b0436683dc42ab4a1dca371d35e9b569862471ee169c",
+          "speech_start_seconds": 0.09,
+          "speech_end_seconds": 9.1,
+          "kind": "big_night",
+          "source": "unreal/Signal47/Source/Signal47/Private/S47BigNight.cpp:189",
+          "reuse_of": null
+        },
+        {
+          "id": "FF_WEEK_HookLines_1",
+          "text": "One more thing. Since the dishes went over by themselves, something on the bearing past the Alderete place is chewing my signal.",
+          "voice": "dale",
+          "channel": "walkie",
+          "file": "FF_WEEK_HookLines_1.wav",
+          "asset": "v_FF_WEEK_HookLines_1",
+          "raw": "voice/dale/FF_WEEK_HookLines_1.wav",
+          "duration": 6.84,
+          "frames": 328320,
+          "sha256": "f793236f2f2b6d67b0d0d6f0a78885e283d9e754479a49a0edf4b7c2c6126ae2",
+          "speech_start_seconds": 0.08,
+          "speech_end_seconds": 6.64,
+          "kind": "week_case",
+          "source": "unreal/Signal47/Source/Signal47/Private/S47WeekCase.cpp:56",
+          "reuse_of": null
+        },
+        {
+          "id": "FF_WEEK_HookLines_2",
+          "text": "The last nights, a little after two, for a few minutes. Tomorrow night, I think. Where and when I can tell you. What, I cannot. Out.",
+          "voice": "dale",
+          "channel": "walkie",
+          "file": "FF_WEEK_HookLines_2.wav",
+          "asset": "v_FF_WEEK_HookLines_2",
+          "raw": "voice/dale/FF_WEEK_HookLines_2.wav",
+          "duration": 6.82,
+          "frames": 327360,
+          "sha256": "83c7c32a0d6479f5de9de26f15cf0a5787ce926af2e4c3c05d2aad20605dc1f2",
+          "speech_start_seconds": 0.08,
+          "speech_end_seconds": 6.66,
+          "kind": "week_case",
+          "source": "unreal/Signal47/Source/Signal47/Private/S47WeekCase.cpp:57",
+          "reuse_of": null
+        },
+        {
+          "id": "FF_WEEK_NightCall",
+          "text": "It's there again. Same bearing.",
+          "voice": "dale",
+          "channel": "walkie",
+          "file": "FF_WEEK_NightCall.wav",
+          "asset": "v_FF_WEEK_NightCall",
+          "raw": "voice/dale/FF_WEEK_NightCall.wav",
+          "duration": 1.93,
+          "frames": 92640,
+          "sha256": "9211acd8b5b32e047e81a705fe3605f2448aa1d490009e8bf80a9ad0024425d4",
+          "speech_start_seconds": 0.08,
+          "speech_end_seconds": 1.73,
+          "kind": "week_case",
+          "source": "unreal/Signal47/Source/Signal47/Private/S47WeekCase.cpp:65",
+          "reuse_of": null
+        },
+        {
+          "id": "FF_WEEK_MorningA_1",
+          "text": "Good morning. The Alderete feed shed. The door is lying in the yard in pieces, and it broke outward. From the inside.",
+          "voice": "dale",
+          "channel": "walkie",
+          "file": "FF_WEEK_MorningA_1.wav",
+          "asset": "v_FF_WEEK_MorningA_1",
+          "raw": "voice/dale/FF_WEEK_MorningA_1.wav",
+          "duration": 6.14,
+          "frames": 294720,
+          "sha256": "d4b82bec494c7bcf3ac739a8a8f8ac20299fc639acbf82cb73e7714070a256dc",
+          "speech_start_seconds": 0.08,
+          "speech_end_seconds": 5.94,
+          "kind": "week_case",
+          "source": "unreal/Signal47/Source/Signal47/Private/S47WeekCase.cpp:69",
+          "reuse_of": null
+        },
+        {
+          "id": "FF_WEEK_MorningA_2",
+          "text": "The padlock is still on its chain, still locked. And the floor in there has gone hard and shiny, like a pot out of the kiln.",
+          "voice": "dale",
+          "channel": "walkie",
+          "file": "FF_WEEK_MorningA_2.wav",
+          "asset": "v_FF_WEEK_MorningA_2",
+          "raw": "voice/dale/FF_WEEK_MorningA_2.wav",
+          "duration": 6.52,
+          "frames": 312960,
+          "sha256": "98641cfb588a0b998fa3c773b1dce8b150a7e64e5f24a2d1e606170163903b1b",
+          "speech_start_seconds": 0.09,
+          "speech_end_seconds": 6.32,
+          "kind": "week_case",
+          "source": "unreal/Signal47/Source/Signal47/Private/S47WeekCase.cpp:70",
+          "reuse_of": null
+        },
+        {
+          "id": "FF_WEEK_MorningA_3",
+          "text": "But you were busy, I am sure. Nobody pays for a door we did not look at. Out.",
+          "voice": "dale",
+          "channel": "walkie",
+          "file": "FF_WEEK_MorningA_3.wav",
+          "asset": "v_FF_WEEK_MorningA_3",
+          "raw": "voice/dale/FF_WEEK_MorningA_3.wav",
+          "duration": 3.93,
+          "frames": 188640,
+          "sha256": "b1258fdaaf88a2283ead82d9ca486938a392526f330cfb8cb8bbcf5145106508",
+          "speech_start_seconds": 0.08,
+          "speech_end_seconds": 3.75,
+          "kind": "week_case",
+          "source": "unreal/Signal47/Source/Signal47/Private/S47WeekCase.cpp:71",
+          "reuse_of": null
+        },
+        {
+          "id": "FF_WEEK_HailFirst",
+          "text": "SARO night. You are at the Alderete place, yes? Answer me.",
+          "voice": "dale",
+          "channel": "walkie",
+          "file": "FF_WEEK_HailFirst.wav",
+          "asset": "v_FF_WEEK_HailFirst",
+          "raw": "voice/dale/FF_WEEK_HailFirst.wav",
+          "duration": 3.18,
+          "frames": 152640,
+          "sha256": "48595421a6e8f662d295a8ed73c90e249e6e75a993b4b65895670ecf64f39a54",
+          "speech_start_seconds": 0.08,
+          "speech_end_seconds": 3.01,
+          "kind": "week_case",
+          "source": "unreal/Signal47/Source/Signal47/Private/S47WeekCase.cpp:75",
+          "reuse_of": null
+        },
+        {
+          "id": "FF_WEEK_HailAgain",
+          "text": "SARO night. Pick up. My needle is doing it again.",
+          "voice": "dale",
+          "channel": "walkie",
+          "file": "FF_WEEK_HailAgain.wav",
+          "asset": "v_FF_WEEK_HailAgain",
+          "raw": "voice/dale/FF_WEEK_HailAgain.wav",
+          "duration": 2.71,
+          "frames": 130080,
+          "sha256": "b6e492507072a0117f9299ad2bb7ba5b51dfc0b29e8a44da88dc605ba3e18ebb",
+          "speech_start_seconds": 0.08,
+          "speech_end_seconds": 2.58,
+          "kind": "week_case",
+          "source": "unreal/Signal47/Source/Signal47/Private/S47WeekCase.cpp:76",
+          "reuse_of": null
+        },
+        {
+          "id": "FF_WEEK_HailGiveUp",
+          "text": "Fine. Do not answer. Out.",
+          "voice": "dale",
+          "channel": "walkie",
+          "file": "FF_WEEK_HailGiveUp.wav",
+          "asset": "v_FF_WEEK_HailGiveUp",
+          "raw": "voice/dale/FF_WEEK_HailGiveUp.wav",
+          "duration": 1.86,
+          "frames": 89280,
+          "sha256": "e0d12db3895d23a6cc5da2958060152f4d7861ab3e4437a06846910e748164db",
+          "speech_start_seconds": 0.08,
+          "speech_end_seconds": 1.69,
+          "kind": "week_case",
+          "source": "unreal/Signal47/Source/Signal47/Private/S47WeekCase.cpp:77",
+          "reuse_of": null
+        },
+        {
+          "id": "FF_WEEK_HelpLines_1",
+          "text": "Listen. It is the small shed past the house, the one with the chain. My needle goes to it and stays there.",
+          "voice": "dale",
+          "channel": "walkie",
+          "file": "FF_WEEK_HelpLines_1.wav",
+          "asset": "v_FF_WEEK_HelpLines_1",
+          "raw": "voice/dale/FF_WEEK_HelpLines_1.wav",
+          "duration": 5.6,
+          "frames": 268800,
+          "sha256": "8b39b2b4ad53579772e1e89ba0338f07622a72f0bd4e71248cdd735aacd8fa24",
+          "speech_start_seconds": 0.09,
+          "speech_end_seconds": 5.41,
+          "kind": "week_case",
+          "source": "unreal/Signal47/Source/Signal47/Private/S47WeekCase.cpp:79",
+          "reuse_of": null
+        },
+        {
+          "id": "FF_WEEK_HelpLines_2",
+          "text": "If anything comes out of it, you are not standing in the open. The hay in the barn, under the tractor, behind the water tank, the ditch. Low, and no lamp.",
+          "voice": "dale",
+          "channel": "walkie",
+          "file": "FF_WEEK_HelpLines_2.wav",
+          "asset": "v_FF_WEEK_HelpLines_2",
+          "raw": "voice/dale/FF_WEEK_HelpLines_2.wav",
+          "duration": 8.04,
+          "frames": 385920,
+          "sha256": "27fe937111809447ab1ca73cd43d006f8909c5c7ec5c75de6abfb4585c0f53a6",
+          "speech_start_seconds": 0.09,
+          "speech_end_seconds": 7.82,
+          "kind": "week_case",
+          "source": "unreal/Signal47/Source/Signal47/Private/S47WeekCase.cpp:80",
+          "reuse_of": null
+        },
+        {
+          "id": "FF_WEEK_HelpLines_3",
+          "text": "And the truck: one turn of the key, then you wait. Do not flood the engine. Out.",
+          "voice": "dale",
+          "channel": "walkie",
+          "file": "FF_WEEK_HelpLines_3.wav",
+          "asset": "v_FF_WEEK_HelpLines_3",
+          "raw": "voice/dale/FF_WEEK_HelpLines_3.wav",
+          "duration": 4.17,
+          "frames": 200160,
+          "sha256": "90132883e6fbae01e0078c85539141add6fff4798dfe57ca47c985db70f8d971",
+          "speech_start_seconds": 0.08,
+          "speech_end_seconds": 4.02,
+          "kind": "week_case",
+          "source": "unreal/Signal47/Source/Signal47/Private/S47WeekCase.cpp:81",
+          "reuse_of": null
+        },
+        {
+          "id": "FF_WEEK_MorningB_1",
+          "text": "The Alderete feed shed. You were there, and you drove off before it broke. Smart, maybe.",
+          "voice": "dale",
+          "channel": "walkie",
+          "file": "FF_WEEK_MorningB_1.wav",
+          "asset": "v_FF_WEEK_MorningB_1",
+          "raw": "voice/dale/FF_WEEK_MorningB_1.wav",
+          "duration": 4.6,
+          "frames": 220800,
+          "sha256": "ac1bd837ffc357a796660a2ca1f7501d3c928e06d8c2f0cca0bbdd54d9f58b47",
+          "speech_start_seconds": 0.08,
+          "speech_end_seconds": 4.4,
+          "kind": "week_case",
+          "source": "unreal/Signal47/Source/Signal47/Private/S47WeekCase.cpp:84",
+          "reuse_of": null
+        },
+        {
+          "id": "FF_WEEK_MorningB_2",
+          "text": "On my side a burst, a few minutes after you left. So now we have a sound, a log and a door lying in the yard. Somebody out there will write to us about it, you will see. Out.",
+          "voice": "dale",
+          "channel": "walkie",
+          "file": "FF_WEEK_MorningB_2.wav",
+          "asset": "v_FF_WEEK_MorningB_2",
+          "raw": "voice/dale/FF_WEEK_MorningB_2.wav",
+          "duration": 8.85,
+          "frames": 424800,
+          "sha256": "189139aad2cfd28b7e5dc3a2143d7eb51e88177250ebc780be862d450b0964a8",
+          "speech_start_seconds": 0.08,
+          "speech_end_seconds": 8.65,
+          "kind": "week_case",
+          "source": "unreal/Signal47/Source/Signal47/Private/S47WeekCase.cpp:85",
+          "reuse_of": null
+        },
+        {
+          "id": "FF_WEEK_MorningC_1",
+          "text": "You stayed. You hid, and you drove when it let you. I did not think you had it in you.",
+          "voice": "dale",
+          "channel": "walkie",
+          "file": "FF_WEEK_MorningC_1.wav",
+          "asset": "v_FF_WEEK_MorningC_1",
+          "raw": "voice/dale/FF_WEEK_MorningC_1.wav",
+          "duration": 4.24,
+          "frames": 203520,
+          "sha256": "6f68c5c655e205a92415ac4e0802affd48daaa1a6f54941d59b4cd93c4751b0b",
+          "speech_start_seconds": 0.08,
+          "speech_end_seconds": 4.04,
+          "kind": "week_case",
+          "source": "unreal/Signal47/Source/Signal47/Private/S47WeekCase.cpp:87",
+          "reuse_of": null
+        },
+        {
+          "id": "FF_WEEK_MorningC_2",
+          "text": "On the array the same minute as at that shed. Write down every minute of it, now, before you sleep. Out.",
+          "voice": "dale",
+          "channel": "walkie",
+          "file": "FF_WEEK_MorningC_2.wav",
+          "asset": "v_FF_WEEK_MorningC_2",
+          "raw": "voice/dale/FF_WEEK_MorningC_2.wav",
+          "duration": 5.48,
+          "frames": 263040,
+          "sha256": "233ec93d47385e63045d7bc132ecb6ed3fdbbfebf789c050c794e381e5bacc3e",
+          "speech_start_seconds": 0.09,
+          "speech_end_seconds": 5.28,
+          "kind": "week_case",
+          "source": "unreal/Signal47/Source/Signal47/Private/S47WeekCase.cpp:88",
+          "reuse_of": null
+        },
+        {
+          "id": "FF_WEEK_MorningD_1",
+          "text": "Your truck is standing in the Alderete yard, and you walked home? At night? Out there?",
+          "voice": "dale",
+          "channel": "walkie",
+          "file": "FF_WEEK_MorningD_1.wav",
+          "asset": "v_FF_WEEK_MorningD_1",
+          "raw": "voice/dale/FF_WEEK_MorningD_1.wav",
+          "duration": 4.56,
+          "frames": 218880,
+          "sha256": "1c9fdba7a7e0e4eddd55d41b25fc16064e5676ecf184d108e78e40056a4bc912",
+          "speech_start_seconds": 0.08,
+          "speech_end_seconds": 4.36,
+          "kind": "week_case",
+          "source": "unreal/Signal47/Source/Signal47/Private/S47WeekCase.cpp:90",
+          "reuse_of": null
+        },
+        {
+          "id": "FF_WEEK_MorningD_2",
+          "text": "Fetch it in daylight. It costs you the morning, and while you are there, you look at that shed. Out.",
+          "voice": "dale",
+          "channel": "walkie",
+          "file": "FF_WEEK_MorningD_2.wav",
+          "asset": "v_FF_WEEK_MorningD_2",
+          "raw": "voice/dale/FF_WEEK_MorningD_2.wav",
+          "duration": 5.19,
+          "frames": 249120,
+          "sha256": "41bf5a4cf55900fb46c6c645e4f5f9f04d3dac3dc3fbca6e3e5a60e7fbd170dc",
+          "speech_start_seconds": 0.08,
+          "speech_end_seconds": 4.99,
+          "kind": "week_case",
+          "source": "unreal/Signal47/Source/Signal47/Private/S47WeekCase.cpp:91",
+          "reuse_of": null
+        },
+        {
+          "id": "FF_WEEK_MorningE_1",
+          "text": "Where were you? Hours, and nothing on the set. Your things are lying in the Alderete yard.",
+          "voice": "dale",
+          "channel": "walkie",
+          "file": "FF_WEEK_MorningE_1.wav",
+          "asset": "v_FF_WEEK_MorningE_1",
+          "raw": "voice/dale/FF_WEEK_MorningE_1.wav",
+          "duration": 4.58,
+          "frames": 219840,
+          "sha256": "a8219ef2168eb3c95093642b6bb616cdf3169a4357c73f3991b15e27f6645e55",
+          "speech_start_seconds": 0.08,
+          "speech_end_seconds": 4.37,
+          "kind": "week_case",
+          "source": "unreal/Signal47/Source/Signal47/Private/S47WeekCase.cpp:93",
+          "reuse_of": null
+        },
+        {
+          "id": "FF_WEEK_MorningE_2",
+          "text": "No. Do not tell me. Not over the radio. Fetch them in daylight, and then we talk. Out.",
+          "voice": "dale",
+          "channel": "walkie",
+          "file": "FF_WEEK_MorningE_2.wav",
+          "asset": "v_FF_WEEK_MorningE_2",
+          "raw": "voice/dale/FF_WEEK_MorningE_2.wav",
+          "duration": 4.47,
+          "frames": 214560,
+          "sha256": "b29a5a8344911bcb4387e4abcc256db42f482bd4802b635da98c7ee11781932b",
+          "speech_start_seconds": 0.08,
+          "speech_end_seconds": 4.31,
+          "kind": "week_case",
+          "source": "unreal/Signal47/Source/Signal47/Private/S47WeekCase.cpp:94",
           "reuse_of": null
         }
       ]
@@ -1268,8 +1693,8 @@
     "validation": {
       "pack_id": "signal47_dale_freeform",
       "voice": "dale",
-      "line_count": 74,
-      "clip_count": 74,
+      "line_count": 99,
+      "clip_count": 99,
       "skipped": {},
       "sample_rate_hz": 48000,
       "sample_format": "PCM16",

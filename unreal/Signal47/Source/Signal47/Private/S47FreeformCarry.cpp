@@ -6,6 +6,9 @@
 #include "S47Walker.h"
 #include "S47Three.h"
 #include "S47Audio.h"
+#include "S47Seen.h"
+#include "S47HeldView.h"
+#include "Engine/StaticMesh.h"
 #include "Components/BoxComponent.h"
 #include "Components/StaticMeshComponent.h"
 #include "Engine/World.h"
@@ -144,9 +147,15 @@ bool FS47FreeformCarry::Release(bool Drop)
  Scene=CurrentScene();bDynamic=true;bPaused=false;bSleep=false;Velocity=Angular=FVector::ZeroVector;
  if(!Drop)
  {
-  const FVector Target=SupportPoint+SupportNormal*(Extent().Z+2.5);bool Block=false;
-  const FVector At=Clearance(Start,Target,C->GetComponentQuat(),Block);if(Block&&FVector::Dist(At,Target)>6)return false;
-  Place(At,C->GetComponentQuat());
+  // PLAYTEST-D74-20261115: set down level (its yaw kept) and at its own measured half height on what is under it, so it stands on
+  // the bench or the floor (traced down), not a guessed 2.5 cm over it.
+  const FQuat Level=FRotator(0,C->GetComponentRotation().Yaw,0).Quaternion();
+  FVector Half=Extent();if(const UStaticMesh* Sm=C->GetStaticMesh())Half=Sm->GetBoundingBox().GetExtent()*C->GetComponentScale().GetAbs();
+  const FVector Target=SetDownAt(SupportPoint,SupportNormal,Level,Half);bool Block=false;
+  // swept down from straight over the spot (the view's place may be inside the bench's edge), not from the hands
+  const FVector Over=Target+SupportNormal*FMath::Max(0.,FMath::Min(Start.Z-Target.Z,60.));
+  const FVector At=Clearance(Over,Target,Level,Block);if(Block&&FVector::Dist(At,Target)>6)return false;
+  Place(At,Level);
  }
  else
  {
@@ -199,13 +208,14 @@ void FS47FreeformCarry::Step(double Dt,int32 State,const FString& Id,const FVect
   Scene=CurrentScene();if(M->Player&&bOwnSpeed)M->Player->Speed=AppliedSpeed;
   if(M->Freeform&&M->Freeform->Held()){SetShown(true);return;}
   if(!M->Player)return;ActiveAge+=FMath::Clamp(Dt,0.,.1);
-  const FVector Chest=M->Player->EyeUE()-FVector(0,0,60),Forward=M->Player->ForwardUE();
-  FVector Desired=Chest+FVector(Forward.X,Forward.Y,0).GetSafeNormal()*72.;
-  Desired.Z+=FMath::Sin(ActiveAge*5.)*1.2;
-  const FQuat Q=FMath::RInterpTo(Pose.GetRotation().Rotator(),FRotator(0,M->Player->ForwardUE().Rotation().Yaw,0),float(Dt),5.).Quaternion();
-  bool FromChest=false;Desired=Clearance(Chest,Desired,Q,FromChest);
-  bool FromBody=false;const FVector Smooth=FMath::VInterpTo(Pose.GetLocation(),Desired,float(Dt),Id==TEXT("donor")?6.f:8.f);
-  const FVector P=Clearance(Pose.GetLocation(),Smooth,Q,FromBody);bBlocked=FromChest||FromBody;Place(P,Q);SetShown(true);return;
+  // PLAYTEST-D74-20261115: in both hands, low in the middle of the picture, in the camera's own frame (S47HeldView's way), every
+  // frame. It was a world body eased toward the chest from where it was taken and swept on its way; a sweep that started inside the
+  // bench or the depot's drawers returned its own start (Clearance), so the case stood over the bench for good while "in hand".
+  // Near a wall it comes back toward the eye (S47HeldView::Fit) instead of going through.
+  const FS47Cam Cam=FS47Cam::Of(M->Player);
+  FVector At=CarriedAt(Cam);At+=Cam.Up*(FMath::Sin(ActiveAge*5.)*.008);
+  bool bPulled=false;S47HeldView::Fit(M,Cam,At,&bPulled);bBlocked=bPulled;
+  Place(S47Three::ToUE(At),CarriedTurnUE(Cam));SetShown(true);return;
  }
  if(State==4)
  {
@@ -241,9 +251,41 @@ void FS47FreeformCarry::Step(double Dt,int32 State,const FString& Id,const FVect
  }
 }
 FVector FS47FreeformCarry::Position()const{return S47Three::ToThree(Pose.GetLocation());}
+FVector FS47FreeformCarry::CarriedAt(const FS47Cam& Cam){return Cam.Pos+Cam.Forward*CarryForward-Cam.Up*CarryDown;}
+FQuat FS47FreeformCarry::CarriedTurnUE(const FS47Cam& Cam)
+{
+ const FVector F=S47Three::DirToUE(Cam.Forward).GetSafeNormal(),U=S47Three::DirToUE(Cam.Up).GetSafeNormal();
+ return F.IsNearlyZero()||U.IsNearlyZero()?FQuat::Identity:FRotationMatrix::MakeFromXZ(F,U).ToQuat();
+}
+FVector FS47FreeformCarry::SetDownAt(const FVector& G,const FVector& N0,const FQuat& Q,const FVector& E)
+{
+ const FVector N=N0.GetSafeNormal().IsNearlyZero()?FVector::UpVector:N0.GetSafeNormal();
+ const double Height=FMath::Abs(FVector::DotProduct(Q.GetAxisX(),N))*E.X+FMath::Abs(FVector::DotProduct(Q.GetAxisY(),N))*E.Y+FMath::Abs(FVector::DotProduct(Q.GetAxisZ(),N))*E.Z;
+ return G+N*(Height+.3);
+}
 bool FS47FreeformCarry::Simulating()const {auto* C=Body();return C&&C->IsSimulatingPhysics();}
 bool FS47FreeformCarry::SelfTest(TArray<FString>& Lines)
 {
  FS47FreeformCarry C(nullptr);auto S=S47J::New();S47J::Set(S,TEXT("v"),1);SetVec(S,TEXT("position"),FVector(12,.6,-3));S47J::Set(S,TEXT("rotation"),TArray<double>{0,0,0,1});S47J::Set(S,TEXT("scene"),TEXT("saro"));S47J::Set(S,TEXT("dynamic"),true);SetVec(S,TEXT("velocity"),FVector(20,0,-40));
- C.Restore(S,FVector::ZeroVector);auto Saved=S47J::Read(S47J::Write(C.Save()));bool OK=C.Position().Equals(FVector(12,.6,-3),.0001)&&S47J::Bool(Saved,TEXT("dynamic"))&&Vec(Saved,TEXT("velocity")).Equals(FVector(20,0,-40));Lines.Add(FString(OK?TEXT("PASS "):TEXT("FAIL "))+TEXT("Freeform dropped package pose, scene and velocity survive JSON"));return OK;
+ C.Restore(S,FVector::ZeroVector);auto Saved=S47J::Read(S47J::Write(C.Save()));bool OK=C.Position().Equals(FVector(12,.6,-3),.0001)&&S47J::Bool(Saved,TEXT("dynamic"))&&Vec(Saved,TEXT("velocity")).Equals(FVector(20,0,-40));Lines.Add(FString(OK?TEXT("PASS "):TEXT("FAIL "))+TEXT("Freeform dropped package pose, scene and velocity survive JSON"));
+ // PLAYTEST-D74-20261115: carried, low in the middle of the picture whichever way the player looks; set down, on what is under it.
+ bool InView=true;
+ for(const double Pitch:{-.6,-.2,0.,.3,.7})for(const double Yaw:{0.,1.3,-2.4})
+ {
+  FS47Cam Cam;Cam.Pos=FVector(4,1.6,-9);const FQuat Q=FQuat(FVector(0,1,0),Yaw)*FQuat(FVector(1,0,0),Pitch);
+  Cam.Forward=Q.RotateVector(FVector(0,0,-1));Cam.Up=Q.RotateVector(FVector(0,1,0));Cam.Right=Q.RotateVector(FVector(1,0,0));
+  const FVector Ndc=Cam.Project(CarriedAt(Cam));
+  InView&=FMath::Abs(Ndc.X)<.02&&Ndc.Y<-.45&&Ndc.Y>-.95&&Ndc.Z<1;
+  // and turned with the view: its long side across the picture's depth, never left behind
+  InView&=FVector::DotProduct(CarriedTurnUE(Cam).GetAxisX(),S47Three::DirToUE(Cam.Forward))>.999;
+ }
+ const bool InViewOk=InView;OK&=InViewOk;
+ Lines.Add(FString(InViewOk?TEXT("PASS "):TEXT("FAIL "))+TEXT("carried package stands low in the middle of the picture at every pitch and turn, in the camera's frame"));
+ const FVector E(23,19,16),Bench(120,-40,92);
+ const FVector Down=SetDownAt(Bench,FVector::UpVector,FQuat(FVector::UpVector,.7),E);
+ const FVector Tipped=SetDownAt(Bench,FVector::UpVector,FQuat(FVector::ForwardVector,UE_DOUBLE_PI/2),E);
+ const bool Stands=FMath::IsNearlyEqual(Down.Z-E.Z,Bench.Z,.5)&&Down.Z-E.Z>=Bench.Z&&FVector::Dist2D(Down,Bench)<.01&&FMath::IsNearlyEqual(Tipped.Z-E.Y,Bench.Z,.5);
+ OK&=Stands;
+ Lines.Add(FString(Stands?TEXT("PASS "):TEXT("FAIL "))+FString::Printf(TEXT("set down, its bottom %.1f cm over the bench top (not floating, not sunk)"),Down.Z-E.Z-Bench.Z));
+ return OK;
 }

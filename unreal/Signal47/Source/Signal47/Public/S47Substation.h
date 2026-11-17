@@ -180,6 +180,8 @@ private:
  TWeakObjectPtr<UPointLightComponent> FaultClimbLight;
  // Separate from the SC02 strike's own sparks: small showers while the feeder is in fault.
  TWeakObjectPtr<UNiagaraComponent> FaultSparks;
+ // NIAGARA-PASS-20261116: smoke off the hurt transformer while it is in fault (NS_S47_Smoke; none without it, as before).
+ TWeakObjectPtr<UNiagaraComponent> FaultSmoke;
  int64 FaultSparkSlot = -1;
  bool bBoltsOn = false;
  void StepBolts(bool bFault, bool bLow, bool bCalm, float Flicker);

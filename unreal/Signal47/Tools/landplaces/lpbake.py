@@ -35,7 +35,7 @@ def only(ob):
 # ---------------------------------------------------------------- meshes
 def mesh_object(name, geos, mats, offset_of=None):
     """One object from several (geo, atlas, pivot, group) rows: points less the pivot, plus offset_of(group) for a bake."""
-    V, T, UV, MI, A, REST, sharp = [], [], [], [], [], [], []
+    V, T, UV, MI, A, REST, GR, sharp = [], [], [], [], [], [], [], []
     names = []
     for geo, atlas, pivot, group in geos:
         base = len(V)
@@ -44,6 +44,7 @@ def mesh_object(name, geos, mats, offset_of=None):
             V.append((v[0] - pivot[0] + off[0], v[1] - pivot[1] + off[1], v[2] - pivot[2] + off[2]))
             REST.append(v)
         A.extend(geo.A)
+        GR.extend(geo.G if len(getattr(geo, 'G', ())) == len(geo.V) else geo.V)
         for t, uv, m in zip(geo.T, geo.UV, geo.M):
             T.append((t[0] + base, t[1] + base, t[2] + base))
             for ch, s, tt in uv:
@@ -69,6 +70,7 @@ def mesh_object(name, geos, mats, offset_of=None):
     flags = np.isin(keys, want)
     me.attributes.new('sharp_edge', 'BOOLEAN', 'EDGE').data.foreach_set('value', flags.tolist())
     me.attributes.new('rest', 'FLOAT_VECTOR', 'POINT').data.foreach_set('vector', [c for v in REST for c in v])
+    me.attributes.new('grain', 'FLOAT_VECTOR', 'POINT').data.foreach_set('vector', [c for v in GR for c in v])
     me.attributes.new('stain', 'FLOAT', 'POINT').data.foreach_set('value', [a[0] for a in A])
     me.attributes.new('tone', 'FLOAT', 'POINT').data.foreach_set('value', [a[1] for a in A])
     me.validate()
@@ -185,9 +187,12 @@ def occl(nt, dist, samples=8, normal=None):
 
 
 # ---------------------------------------------------------------- surfaces
-def surface(name, kind, rust=0.5, tint=(1, 1, 1), ground=0.0, inner=None):
+def surface(name, kind, rust=0.5, tint=(1, 1, 1), ground=0.0, inner=None, dust=1.0, splash=0.0):
     """kind: galv (galvanized sheet and angle), cast (cast iron), wood, conc. rust: how far it has gone. ground: the height the
-    dust of the ground reaches. inner: (x, y, radius, waterline) of a tank whose inside wall takes scale at the water."""
+    dust of the ground reaches. inner: (x, y, radius, waterline) of a tank whose inside wall takes scale at the water. dust: how much
+    of the settled dust on top faces and low down it takes (1: the windmill's; a roof or an indoor floor less). splash: the height
+    (metres over the model's ground) that soil thrown up by the rain reaches on a wall or a stone (0: none, as before). Kinds only the
+    line shack uses: board, tin, rock."""
     mat = bpy.data.materials.new(name)
     mat.use_nodes = True
     nt = mat.node_tree
@@ -256,6 +261,74 @@ def surface(name, kind, rust=0.5, tint=(1, 1, 1), ground=0.0, inner=None):
             m = mixf(nt, fmath(nt, 'MAXIMUM', band, wet), m, 0.1)
         height = fmath(nt, 'ADD', fmath(nt, 'MULTIPLY', lum, 0.55), fmath(nt, 'MULTIPLY', fmath(nt, 'MULTIPLY', rm, fine), 1.6))
         bump_d = 0.0006
+    elif kind == 'tin':
+        # rusted corrugated roofing (the line shack): orange-brown old rust over most of it, the zinc left in pale sun-faded patches
+        # and flecks, the rust darkest where water stands (crevices, under laps) and streaked down the fall
+        g = image(nt, co, TEX['galv'], 0.42)
+        lum = bw(nt, g)
+        rpic = image(nt, co, TEX['tin'], 1.1)
+        rlum = bw(nt, rpic)
+        fleck = ramp(nt, noise(nt, co, 11.0, 6.0, 0.7), 0.60, 0.72)
+        zinc = fmath(nt, 'MAXIMUM', ramp(nt, patch, 0.52, 0.70), fmath(nt, 'MULTIPLY', fleck, 0.8))
+        zinc = fmath(nt, 'MULTIPLY', zinc, fmath(nt, 'SUBTRACT', 1.0, fmath(nt, 'MULTIPLY', ramp(nt, streak, 0.40, 0.66), 0.7)), True)
+        zinc = fmath(nt, 'MULTIPLY', zinc, 1.0 - 0.45 * rust, True)
+        base = mixc(nt, 1.0, mixc(nt, 0.35, rpic, rlum), (1.45 * tint[0], 0.78 * tint[1], 0.46 * tint[2]), 'MULTIPLY')    # orange-brown old rust
+        col = mixc(nt, zinc, base, mixc(nt, 0.5, mixc(nt, 1.0, g, (0.86, 0.84, 0.80), 'MULTIPLY'), lum))
+        wet = fmath(nt, 'ADD', fmath(nt, 'MULTIPLY', crev, 0.7), fmath(nt, 'MULTIPLY', under, 0.25))
+        col = mixc(nt, fmath(nt, 'MULTIPLY', wet, 0.45, True), col, mixc(nt, 1.0, rpic, (0.42, 0.20, 0.10), 'MULTIPLY'))
+        r = mixf(nt, zinc, fmath(nt, 'ADD', 0.74, fmath(nt, 'MULTIPLY', rlum, 0.15)), 0.50)
+        m = mixf(nt, zinc, 0.05, 0.55)
+        height = fmath(nt, 'ADD', fmath(nt, 'MULTIPLY', rlum, 0.8), fmath(nt, 'MULTIPLY', fine, 0.6))
+        bump_d = 0.0008
+    elif kind == 'board':
+        # board-and-batten siding (the line shack): Tom's barn-wood picture, silver-grey, each board its own (the picture moved by the
+        # board's tone, so no two boards show the same grain); some boards gone brown or red-brown in streaks of their own width, rain
+        # run-off under the eaves and the nail lines, dark and damp toward the ground
+        off = nt.nodes.new('ShaderNodeCombineXYZ')
+        put(nt, fmath(nt, 'MULTIPLY', tone, 1.73), off.inputs[0])
+        put(nt, fmath(nt, 'MULTIPLY', tone, 2.31), off.inputs[1])
+        put(nt, fmath(nt, 'MULTIPLY', tone, 3.07), off.inputs[2])
+        va = nt.nodes.new('ShaderNodeVectorMath')
+        va.operation = 'ADD'
+        nt.links.new(co, va.inputs[0])
+        nt.links.new(off.outputs[0], va.inputs[1])
+        cob = va.outputs[0]
+        w = image(nt, cob, TEX['board'], 2.0)
+        lum = bw(nt, w)
+        col = mixc(nt, 1.0, mixc(nt, 0.45, w, lum), (0.84 * tint[0], 0.84 * tint[1], 0.83 * tint[2]), 'MULTIPLY')       # silver-grey
+        bstreak = ramp(nt, noise(nt, cob, 1.0, 4.0, 0.6, (38.0, 38.0, 1.3)), 0.40, 0.64)                                # the board's own streaks
+        brown = mixc(nt, 1.0, w, (0.66, 0.46, 0.32), 'MULTIPLY')
+        redb = mixc(nt, 1.0, w, (0.66, 0.36, 0.23), 'MULTIPLY')
+        fb = fmath(nt, 'MULTIPLY', ramp(nt, tone, 0.40, 0.70), fmath(nt, 'ADD', fmath(nt, 'MULTIPLY', bstreak, 0.55), 0.40), True)
+        fr = fmath(nt, 'MULTIPLY', ramp(nt, tone, 0.78, 0.95), fmath(nt, 'ADD', fmath(nt, 'MULTIPLY', bstreak, 0.65), 0.30), True)
+        col = mixc(nt, fmath(nt, 'MULTIPLY', bstreak, 0.22), col, brown)
+        col = mixc(nt, fb, col, brown)
+        col = mixc(nt, fr, col, redb)
+        col = mixc(nt, fmath(nt, 'MULTIPLY', crev, 0.75), col, (0.05, 0.04, 0.035))
+        low = ramp(nt, pz.outputs[2], 0.75, 0.05) if ground > 0 else 0.0
+        col = mixc(nt, fmath(nt, 'MULTIPLY', low, fmath(nt, 'ADD', fmath(nt, 'MULTIPLY', patch, 0.35), 0.35), True), col, mixc(nt, 1.0, w, (0.40, 0.31, 0.23), 'MULTIPLY'))
+        rain = fmath(nt, 'MULTIPLY', fmath(nt, 'ADD', under, fmath(nt, 'MULTIPLY', ramp(nt, pz.outputs[2], 1.6, 2.5), 0.6)), ramp(nt, streak, 0.42, 0.66), True)
+        col = mixc(nt, fmath(nt, 'MULTIPLY', rain, 0.45), col, (0.20, 0.15, 0.11))          # rain run-off
+        r, m = fmath(nt, 'SUBTRACT', 0.96, fmath(nt, 'MULTIPLY', lum, 0.14)), 0.0
+        height = fmath(nt, 'ADD', fmath(nt, 'MULTIPLY', lum, 1.5), fmath(nt, 'MULTIPLY', noise(nt, co, 14.0, 4.0, 0.6, (30.0, 30.0, 1.0)), 0.5))
+        bump_d = 0.0022
+    elif kind == 'rock':
+        # angular grey-tan limestone (the line shack's foundation): the concrete picture for grain only, laid in beds, darker iron and
+        # lichen spots, paler caliche crust, each stone its own shade
+        c = image(nt, co, TEX['conc'], 0.55)
+        lum = bw(nt, c)
+        col = mixc(nt, 1.0, mixc(nt, 0.65, c, lum), (0.68 * tint[0], 0.56 * tint[1], 0.40 * tint[2]), 'MULTIPLY')
+        beds = ramp(nt, noise(nt, co, 1.0, 3.0, 0.5, (2.0, 2.0, 30.0)), 0.40, 0.65)
+        col = mixc(nt, fmath(nt, 'MULTIPLY', beds, 0.30), col, (0.19, 0.17, 0.14))
+        spot = ramp(nt, noise(nt, co, 9.0, 4.0, 0.6), 0.62, 0.74)
+        col = mixc(nt, fmath(nt, 'MULTIPLY', spot, 0.55), col, (0.13, 0.12, 0.10))
+        crust = ramp(nt, patch, 0.62, 0.80)
+        col = mixc(nt, fmath(nt, 'MULTIPLY', crust, 0.40), col, (0.42, 0.39, 0.34))
+        col = mixc(nt, 1.0, col, mixf(nt, tone, 0.78, 1.18), 'MULTIPLY')
+        col = mixc(nt, fmath(nt, 'MULTIPLY', crev, 0.6), col, (0.06, 0.05, 0.04))
+        r, m = fmath(nt, 'SUBTRACT', 0.95, fmath(nt, 'MULTIPLY', lum, 0.10)), 0.0
+        height = fmath(nt, 'ADD', fmath(nt, 'MULTIPLY', lum, 1.6), fmath(nt, 'MULTIPLY', fine, 0.7))
+        bump_d = 0.003
     elif kind == 'wood':
         w = image(nt, co, TEX['wood'], 0.9, True, (0, 0, math.radians(90)))
         lum = bw(nt, w)
@@ -275,8 +348,12 @@ def surface(name, kind, rust=0.5, tint=(1, 1, 1), ground=0.0, inner=None):
         r, m = fmath(nt, 'SUBTRACT', 0.97, fmath(nt, 'MULTIPLY', lum, 0.12)), 0.0
         height = fmath(nt, 'ADD', fmath(nt, 'MULTIPLY', lum, 1.6), fmath(nt, 'MULTIPLY', fine, 0.5))
         bump_d = 0.0025
-    col = mixc(nt, fmath(nt, 'MULTIPLY', dustk, 0.75), col, dust_col)
-    r = mixf(nt, dustk, r, 0.95)
+    if splash > 0:
+        sp = fmath(nt, 'MULTIPLY', ramp(nt, pz.outputs[2], splash, 0.0), fmath(nt, 'ADD', fmath(nt, 'MULTIPLY', patch, 0.5), 0.6), True)
+        col = mixc(nt, fmath(nt, 'MULTIPLY', sp, 0.85), col, (0.34, 0.27, 0.19))
+        r = mixf(nt, sp, r, 0.96)
+    col = mixc(nt, fmath(nt, 'MULTIPLY', dustk, 0.75 * dust), col, dust_col)
+    r = mixf(nt, fmath(nt, 'MULTIPLY', dustk, dust), r, 0.95)
     m = fmath(nt, 'MULTIPLY', m, fmath(nt, 'SUBTRACT', 1.0, fmath(nt, 'MULTIPLY', dustk, 0.85)), True)
     tonev = fmath(nt, 'ADD', fmath(nt, 'MULTIPLY', noise(nt, co, 1.3, 3.0, 0.5), 0.22), fmath(nt, 'SUBTRACT', 0.93, fmath(nt, 'MULTIPLY', tone, 0.12)))
     col = mixc(nt, 1.0, col, tonev, 'MULTIPLY')

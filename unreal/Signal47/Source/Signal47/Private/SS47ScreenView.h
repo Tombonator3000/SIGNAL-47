@@ -48,6 +48,15 @@ public:
 	/** Step back from the screen (the content's own close). */
 	void Leave();
 	bool OnGlass() const { return bWorld; }
+	/** OPS-READ-20261117: a paper read from this screen lies over it (FS47ScreenUnder). Parked, it lets go of the pointer and its held
+	 *  buttons and takes no keys; back from under the paper, its leave keys wait a moment (a held key's repeat, the key that put the
+	 *  paper down) before they step back. */
+	void SetParked(bool bOn);
+	bool Parked() const { return bParked; }
+	/** A leave key now steps back (not a repeat, not in the moment after a paper was put down). */
+	bool LeaveKeyCounts(const FKeyEvent& E) const;
+	/** The widget the screen gives its keys to (on the glass the screen keeps the focus and passes the keys on). */
+	TSharedPtr<SWidget> KeyTarget() const { return KeysTo.Pin(); }
  uint64 RenderedFrames() const { return DrawFrames; }
 	/** Shared by the physical material mask and pointer hit testing (normalised glass UVs). */
 	static constexpr float ApertureInset = .035f, ApertureRadius = .06f;
@@ -79,11 +88,15 @@ public:
 private:
 	struct FEye { FVector Eye = FVector::ZeroVector; double Yaw = 0, Pitch = 0; };
 	uint64 DrawFrames=0;
+	int64 RefocusAfter = -1; // a new page's key target: given the keys once the picture has been drawn after this frame (-1: none waiting)
+	bool Refocus() const { return RefocusAfter >= 0 && int64(DrawFrames) > RefocusAfter; }
  int32 Screen = 1;
 	TWeakObjectPtr<AS47Web> Web;
 	TWeakObjectPtr<AS47Walker> Walker;
 	bool bUseLeaves = true, bWorld = false, bLeaving = false, bLeft = false, bStarted = false, bForwarding = false, bKeysLogged = false;
 	bool bCountedActive = false;
+	bool bParked = false;
+	double LeaveGraceUntil = 0; // (SetParked(false)): until then, or a key's release, a leave key does nothing
 	TFunction<void()> OnLeft;
 	// the glass: its centre, the way it faces (to the eye), its right and up as the picture runs, its size (cm)
 	FVector Centre = FVector::ZeroVector, Normal = FVector::ForwardVector, Right = FVector::RightVector, Up = FVector::UpVector;

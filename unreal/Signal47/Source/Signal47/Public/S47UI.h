@@ -16,7 +16,7 @@ struct FS47Task;
 // UI.title
 struct FS47TitleOpts
 {
-	TFunction<void()> OnStart, OnContinue, OnLoad, OnSettings, OnFreeform;
+	TFunction<void()> OnContinue, OnLoad, OnSettings, OnFreeform;
 	FString Cont;                         // "chapter · place · clock · played"; empty: nothing to continue
 	bool bCanLoad = false;
 	bool bCalm = false;                   // flash: { calm, onPick }
@@ -24,10 +24,10 @@ struct FS47TitleOpts
 	float Erase47InitialTime = 0.f;        // resume a pending presentation after a title rebuild
 	TFunction<void()> OnErase47Start, OnErase47Done;
 	TFunction<void(bool)> OnFlashPick;
-	bool bGate = false, bTouch = false;
-	TFunction<void()> OnFirstTouch;       // main.ts firstTouch: the first key or click on the title (the music)
+	bool bInvasionLocked = false;         // INVASION-UNLOCK-20261116: INVASION shown locked (S47Unlocks)
+	// (BUMPER-20261117: no first-key gate and no first-touch callback; the start tape, S47Bumper, holds the menu and the music)
 	TFunction<void()> OnQuit;             // the desktop's Quit; unset: not offered
-	TFunction<void()> OnDev;              // the developer screen; unset: not offered
+	TFunction<void()> OnDev, OnDevWaves; FString InvasionLook = TEXT("bodycam"); TFunction<void(const FString&)> OnInvasionLook; // the developer screen; unset: not offered. OnDevWaves: INVASION (INVASION-20261116), with its look (S47Picture id) chosen on its LOOK line (same line: UHT line numbers)
 	TFunction<void(const FString&)> OnSettingsAt; // the settings at a tab (the note's link; US47UI::Title sets it)
 	FString Version;                      // the corner's "UNREAL 0.0.1 · TAPE B"
 };
@@ -59,7 +59,7 @@ struct FS47PauseOpts
 	float PadLookSpeed = 1.f; TFunction<void(float)> OnPadLookSpeed;
 	bool bPadInvertY = false; TFunction<void(bool)> OnPadInvertY;
 	float Fov = 70.f; TFunction<void(float)> OnFov;
-	bool bLargeText = false; TFunction<void(bool)> OnLargeText;
+	bool bLargeText = false; TFunction<void(bool)> OnLargeText; int32 UiScale = 100; TFunction<void(int32)> OnUiScale; float ScreenEdge = 0.f; TFunction<void(float)> OnScreenEdge; // UI-TV-20261115: text size 100/125/150/200 %, the HUD's screen edge 0..0.05
 	bool bCalmFlash = false; TFunction<void(bool)> OnCalmFlash;
 	bool bStillShots = false; TFunction<void(bool)> OnStillShots;
 	bool bHeadMotion = true; TFunction<void(bool)> OnHeadMotion; bool bCameraMoments = true; TFunction<void(bool)> OnCameraMoments; // N1110: the short snaps of the view in events (FS47CameraMoment)
@@ -106,7 +106,7 @@ struct FS47MapView
 	TArray<FS47MapNote> Notes;
 	TArray<FS47MapJob> Jobs;
 };
-struct FS47KitItem { FString Name, Note, State, Art, Tag; }; // Art: a kit drawing (ui/kitArt.ts), empty for none
+struct FS47KitItem { FString Name, Note, State, Art, Tag, Group; bool bNow = false; }; // Art: a kit drawing (ui/kitArt.ts), empty for none. INVENTORY-VIEW-20261114 (S47Holdings.h): Group, the heading it is kept under in Freeform ("ON ME", "FIELD CASE", "IN THE TRUCK", "AT SARO"; empty in Story, whose page is the drawings as before); bNow: usable now
 struct FS47PersonCard { FString Name, Role, Note, Portrait; }; struct FS47NbScribble { FString Side, Box, Role, Text, Follow, FollowText; bool bStruck = false; }; struct FS47NbUnknown { FString Title, Stage, Next, Gave; struct FBox { FString Label, How, Note; bool bFilled = false; TArray<FString> Struck; }; TArray<FBox> Boxes; FString Name, Merged; int32 StageN = 0, Build = 0, Prints = 0; TArray<int32> Hours; bool bFiled = false; }; struct FS47NbUnknownPair { FString Left, Right, Said; TArray<FString> Labels; TArray<bool> LeftFilled, RightFilled; TArray<int32> Marks; }; // EVIDENCE-DOSSIER-20261113: a file of the unknown on THEM (S47Dossier::FFile). Slice 3: the player's Name (empty: none), what is filed in it as one (Merged, one line), FILED, and the pencil sketches: StageN (1 OUTLINE to 3 HABITS), Build (S47Dossier::ESketch), Prints (S47Dossier::PrintsOf), Hours (the clock face): "UNKNOWN 2", its stage, how it is kept from here, six boxes. LOOP-DOSSIER-GIVES-20261113: Gave, what reaching the stage gave, one line under it. Portrait: a picture's art name, empty while there is none. MARGINALIA-20261109: a scribble in WHO & WHAT (S47Marginalia): Side "people" or "them", the box it is in, the line, where it points (Follow "map" or "board"), struck when proved wrong
 // the album as the notebook shows it (core/album.ts AlbumView): the roll, and each free print as far
 // as it has come up (Dev, 0..1); Look is told each time a print is opened big
@@ -193,6 +193,11 @@ public:
 	// (S47LocationCards has what and when; SS47Hud draws and ticks it). False when there is no HUD to show it or one is still up.
 	bool LocationCard(const FString& Line1, const FString& Line2, const FString& Line3 = FString());
 	void ClearToasts();
+	// FEEL-TIERS-20261117: plain toasts (not alerts or thoughts) given in the next Secs wait until then (a milestone's card stands alone)
+	// LOOP-R7A-20261117: Secs of the card's own clock (while playing, no modal open); ClearToasts drops what waits
+	void HoldToasts(double Secs);
+	double ToastHeldFor() const;
+	double ToastHoldLeft = 0; // (HoldToasts), seconds of play
 	FString LastDescription() const;                 // the last toast that was not a caption (V)
 	void Objective(const FString& Text);             // empty hides it
 	void Examine(const FString& Text);               // a closer look; empty hides it
@@ -220,7 +225,7 @@ public:
 	// ---------- the screens (S47UIScreens.cpp) ----------
 	// UI.title: the title over the game (not a modal); RemoveScreen takes it away (titleEl.remove())
 	TSharedPtr<SWidget> Title(const FS47TitleOpts& O);
-	void Ungate(const TSharedPtr<SWidget>& El); // the first key or click: the menu comes in
+	// (UI.ungate is gone with the title's gate, BUMPER-20261117; the line stays for the UHT line numbers below)
 	void RemoveScreen(const TSharedPtr<SWidget>& El);
 	// UI.openingCard: a modal; the view closes it and shows the narration's state
 	FS47OpeningView OpeningCard(const FS47OpeningActions& A);
@@ -292,12 +297,17 @@ private:
 	bool bExamineActive = false, bDescriptionActive = false;
 	FTSTicker::FDelegateHandle ExamineTimer;
 	void ClearExamineTimer();
+	// LOOP-R7A-20261117 (HoldToasts): the toasts waiting behind a milestone's card, and the one ticker that counts the hold down
+	struct FHeldToast { FString Text; float Secs = 3.2f; TFunction<double()> Clock; };
+	TArray<FHeldToast> HeldToasts;
+	FTSTicker::FDelegateHandle HoldTimer;
+	bool StepToastHold(float Dt);
 	void UpdateDescriptionButton();
 	void PlayDescription(const FString& Text, bool bAutomatic = false);
 };
 
 // WEEKLY-CASE-20261109, patch 3: the player's own thoughts. A line that starts with Mark goes through the one queue (FS47MessageQueue)
-// in its speech lane, below Dale and danger (EPri::Radio), so that it is one at a time with every voice and never over one; the HUD
+// as EPri::Thought (TEXT-CALM-20261115): one at a time, never while a voice is up or waiting, below the instruments; the HUD
 // draws it as a thought, not a caption: no speaker, no box, the hand in pencil, slanted, at the foot. "~ " is the papers' pencil mark.
 namespace S47Thought
 {

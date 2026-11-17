@@ -16,7 +16,7 @@ bool FS47Witness::Add(const FRec& In)
 		Kept.RemoveAt(Old);
 	}
 	FRec R = In;
-	R.Id = R.Id.Left(32); R.Who = R.Who.Left(48); R.PlaceId = R.PlaceId.Left(64); R.Text = R.Text.Left(MaxText);
+	R.Id = R.Id.Left(32); R.Who = R.Who.Left(48); R.SourceId = R.SourceId.Left(40); R.PlaceId = R.PlaceId.Left(64); R.Text = R.Text.Left(MaxText);
 	Kept.Add(R);
 	return true;
 }
@@ -59,6 +59,7 @@ S47J::FObj FS47Witness::Save() const
 		S47J::Set(X, TEXT("id"), R.Id); S47J::Set(X, TEXT("who"), R.Who); S47J::Set(X, TEXT("place"), R.PlaceId);
 		S47J::Set(X, TEXT("text"), R.Text); S47J::Set(X, TEXT("clock"), R.Clock);
 		if (R.bPaid) S47J::Set(X, TEXT("paid"), 1);
+		if (!R.SourceId.IsEmpty()) S47J::Set(X, TEXT("src"), R.SourceId); // FIELD-SOURCES-20261114 trinn 1 (optional)
 		List.Add(MakeShared<FJsonValueObject>(X));
 	}
 	O->SetArrayField(TEXT("list"), List);
@@ -76,6 +77,7 @@ void FS47Witness::Load(const S47J::FObj& Saved)
 		FRec R;
 		R.Id = S47J::Str(O, TEXT("id")); R.Who = S47J::Str(O, TEXT("who")); R.PlaceId = S47J::Str(O, TEXT("place"));
 		R.Text = S47J::Str(O, TEXT("text")); R.Clock = S47J::Num(O, TEXT("clock")); R.bPaid = S47J::Int(O, TEXT("paid")) != 0;
+		R.SourceId = S47J::Str(O, TEXT("src")); // absent: none
 		const bool bPaid = R.bPaid;
 		if (Add(R) && bPaid) Kept.Last().bPaid = true;
 	}
@@ -95,12 +97,15 @@ int32 FS47Witness::PayPhoto(US47Main* Main, const FS47AlbumShot& Shot)
 	const int32 Index = W.Match(Eye.X, Eye.Z, Fwd.X, Fwd.Z, Shot.Clock);
 	if (Index < 0 || !W.MarkPaid(Index)) return -1;
 	const FRec R = W.Records()[Index];
-	const int32 Paid = Main->Freeform->EarnSide(Bonus, TEXT("witness corroboration"));
+	FS47FreeformSession::EFieldPay Why = FS47FreeformSession::EFieldPay::Paid;
+	const int32 Paid = Main->Freeform->EarnFieldFor(Bonus, TEXT("witness corroboration"), R.SourceId, TEXT("witness"), &Why); // FIELD-SOURCES-20261114 trinn 3: once a source (no source: as before)
+	const bool bBefore = Why == FS47FreeformSession::EFieldPay::Before;
 	const FS47Places::FDef* Def = FS47Places::Def(R.PlaceId);
 	Main->Freeform->RecordEvidence(TEXT("witness-corroboration.") + R.Id,
 		FString::Printf(TEXT("OPS CORROBORATION NOTE\nStatement: %s, %s\nPlace: %s\nPhotograph: %s\nThe statement and your own photograph are of the same place. Field allowance: $%d%s.\nPaid once per statement."),
-			*R.Who, *FS47Places::SlipClock(R.Clock), Def ? Def->Title : TEXT("the place named"), *Shot.Id, Paid, Paid < Bonus ? TEXT(" (this week's field allowance is used up)") : TEXT("")));
+			*R.Who, *FS47Places::SlipClock(R.Clock), Def ? Def->Title : TEXT("the place named"), *Shot.Id, Paid, bBefore ? *(FString(TEXT(". ")) + FS47FreeformSession::PaidBeforeLine(TEXT("statement")).LeftChop(1)) : Paid < Bonus ? TEXT(" (this week's field allowance is used up)") : TEXT("")));
 	if (Main->UI) Main->UI->Toast(Paid > 0 ? FString::Printf(TEXT("Your photograph backs up what %s told you: $%d field allowance."), *R.Who, Paid)
+		: bBefore ? FString(TEXT("Your photograph backs up a statement. ")) + FS47FreeformSession::PaidBeforeLine(TEXT("statement"))
 		: FString(TEXT("Your photograph backs up a statement. This week's field allowance is used up: no payment.")), 5);
 	UE_LOG(LogTemp, Display, TEXT("S47: witness %s corroborated by %s, $%d (N1110)"), *R.Id, *Shot.Id, Paid);
 	return Paid;

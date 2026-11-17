@@ -4,7 +4,9 @@
 #include "Brushes/SlateColorBrush.h"
 #include "Brushes/SlateRoundedBoxBrush.h"
 #include "Components/MaterialBillboardComponent.h"
+#include "Components/StaticMeshComponent.h"
 #include "Components/SpotLightComponent.h"
+#include "Engine/StaticMesh.h"
 #include "Engine/TextureRenderTarget2D.h"
 #include "Engine/World.h"
 #include "Fonts/FontMeasure.h"
@@ -296,6 +298,8 @@ void FS47Truck::Bind(US47Main* InM, const FString& InPath, int32 InCabSet, UObje
 	// without the imported meshes nothing is added
 	Bobble.Reset();
 	if (bJeepCab) Bobble = FS47Bobblehead::Install(Web, Body, Path, DriverEye);
+	// CB-IN-CAB-20261117 (Tom, d98: «CB-en må inn i bilen»): the CB the cab's calls come from, hung under the Jeep's dash
+	if (bJeepCab) InstallCbSet();
 	SetDriving(false);
 	Update(0, 0);
 	ApplyLights();
@@ -652,6 +656,7 @@ void FS47Truck::Update(double Dt, double Speed, double InWheelAngle)
 void FS47Truck::DrawDash()
 {
 	if (!Renderer || !Dash.IsValid() || !DashRT.IsValid()) return;
+	const S47Style::FFixedText Fixed; // UI-TV-20261115: a texture, no UI text size
 	Renderer->DrawWidget(DashRT.Get(), Dash.ToSharedRef(), FVector2D(512, 256), 0.f);
 }
 
@@ -661,6 +666,74 @@ bool FS47Truck::RadioHit(const FVector& From, const FVector& Dir, double Far) co
 	const FQuat Box = bJeepCab?FQuat::Identity:Euler(0.2, 0, 0);
 	const FVector C=bJeepCab?FVector(.20,1.095,-.125):FVector(0.14,1.06,-0.4)+(TripoJeep()?FVector(0,.115,.242):FVector::ZeroVector);
 	const FVector Half=bJeepCab?FVector(.15,.028125,.025):FVector(.23,.07,.045);
+	return BoxHit(From, Dir, Far, C, Half, Box);
+}
+
+bool FS47Truck::IgnitionHit(const FVector& From, const FVector& Dir, double Far) const
+{
+	// CAB-CLICK-20261117: the key hanging from the barrel (the ring's pivot, wherever the cab put it), 3 cm round it.
+	// Review 17 Nov: the key sits just past the wheel's lower rim, so a ray that crosses the rim first is the wheel's
+	// (Use there gets out, as before), not the key's.
+	if (!Keys) return false;
+	double TKey = 0;
+	if (!BoxHit(From, Dir, Far, IgnitionAt(), FVector(.03, .03, .03), FQuat::Identity, &TKey)) return false;
+	if (!bJeepCab) return true;
+	// the authored Jeep wheel (S47TripoFleet: hub (-.41, 1.29, .08), axis three (0, .5615, .8275), rim radius .185)
+	const FVector Hub(-.41, 1.29, .08), Axis = FVector(0, .561501419, .827475774).GetSafeNormal();
+	const FVector O = WorldToLocal(From), D = Quat().UnrotateVector(Dir);
+	const double Dn = FVector::DotProduct(D, Axis);
+	if (FMath::Abs(Dn) < 1e-9) return true;
+	const double TRim = FVector::DotProduct(Hub - O, Axis) / Dn;
+	if (TRim <= 0 || TRim >= TKey) return true;
+	const double R = FVector::Dist(O + D * TRim, Hub);
+	return R < .185 - .022 || R > .185 + .022;
+}
+
+FVector FS47Truck::IgnitionAt() const
+{
+	return Keys ? WorldToLocal(Keys.WorldPosition()) + FVector(0, -.015, 0) : FVector::ZeroVector;
+}
+
+bool FS47Truck::CbHit(const FVector& From, const FVector& Dir, double Far) const
+{
+	// CB-IN-CAB-20261117: the set as InstallCbSet hangs it (20.9 x 7.7 x 25 cm, its face toward the seat)
+	if (!CbSet) return false;
+	return BoxHit(From, Dir, Far, FVector(.10, .995, -.09), FVector(.11, .05, .13), FQuat::Identity);
+}
+
+void FS47Truck::InstallCbSet()
+{
+	// CB-IN-CAB-20261117 (Tom, d98): the Cobra 139 mobile set (free model, CC BY, credited) hung under the dash lip right of the
+	// column, as a 1986 work truck's was: below the AM radio, clear of the shifters, its face tipped a little up to the driver.
+	// Truck-local metres (Y up, nose -Z); the mesh's face is its +Y (glTF +Z), which is three's +Z, toward the seat.
+	if (!Web || !Body || CbSet) return;
+	const FString Name = TEXT("cb:") + Path;
+	if (FS47Obj Old = Body.Find(Name)) { CbSet = Old; return; }
+	UStaticMesh* Set = LoadObject<UStaticMesh>(nullptr, TEXT("/Game/Free/Radio/cb_cobra_139/StaticMeshes/cb_cobra_139.cb_cobra_139"));
+	const FS47WebNode* N = Web->Node(Body.I);
+	if (!Set || !N || !N->Comp.IsValid()) { UE_LOG(LogTemp, Display, TEXT("S47: no CB set in the cab of %s (cb_cobra_139 not imported)"), *Path); return; }
+	const FVector At(.10, .958, -.10);
+	const FQuat Tip = Euler(-.15, 0, 0);
+	UStaticMeshComponent* C = NewObject<UStaticMeshComponent>(Web);
+	C->SetStaticMesh(Set);
+	C->SetupAttachment(N->Comp.Get());
+	C->SetMobility(EComponentMobility::Movable);
+	C->SetCollisionEnabled(ECollisionEnabled::NoCollision);
+	C->SetCastShadow(true);
+	C->RegisterComponent();
+	double E[16];
+	Compose(At, Tip, FVector::OneVector, E);
+	C->SetRelativeTransform(MatToUE(E));
+	const int32 Node = Web->AdoptNode(C, Body.I, Name);
+	if (Node < 0) { C->DestroyComponent(); return; }
+	CbSet = Web->ObjAt(Node);
+	CbSet.SetPosition(At);
+	CbSet.SetQuaternion(Tip);
+	UE_LOG(LogTemp, Display, TEXT("S47: CB set hung under the dash of %s"), *Path);
+}
+
+bool FS47Truck::BoxHit(const FVector& From, const FVector& Dir, double Far, const FVector& C, const FVector& Half, const FQuat& Box, double* TAt) const
+{
 	const FVector O = Box.UnrotateVector(WorldToLocal(From) - C);
 	const FVector D = Box.UnrotateVector(Quat().UnrotateVector(Dir));
 	double T0 = 0, T1 = Far;
@@ -672,6 +745,7 @@ bool FS47Truck::RadioHit(const FVector& From, const FVector& Dir, double Far) co
 		T0 = FMath::Max(T0, Ta); T1 = FMath::Min(T1, Tb);
 		if (T0 > T1) return false;
 	}
+	if (TAt) *TAt = T0;
 	return true;
 }
 
@@ -690,6 +764,19 @@ bool FS47Truck::AuditProductionArt(TArray<FString>& Lines)const
  }
  // D45-20261110 (D45-29): the dashboard bobblehead when it is imported (-S47ProductionCab: its head moved on the drive);
  // absent, a note only: the truck is as it was
+ // CAB-CLICK-20261117 / CB-IN-CAB-20261117: from the driver's eye a ray at the key turns it, one at the wheel's rim in
+ // front of it does not (the wheel's: Use gets out), and one at the CB set finds the set
+ if(bJeepCab&&Keys)
+ {
+  const FVector Eye=LocalToWorld(DriverEye),Key=IgnitionAt(),Hub(-.41,1.29,.08),Axis=FVector(0,.561501419,.827475774).GetSafeNormal();
+  FVector Out=Key-Hub;Out-=Axis*FVector::DotProduct(Out,Axis);
+  const FVector Rim=Hub+Out.GetSafeNormal()*.185;
+  auto Ray=[&](const FVector& To){return Quat().RotateVector(To-DriverEye).GetSafeNormal();};
+  Check(IgnitionHit(Eye,Ray(Key),1.6),TEXT("a click on the key in the ignition turns it"));
+  Check(!IgnitionHit(Eye,Ray(Rim),1.6),TEXT("a click on the steering wheel's rim in front of the key is not the key"));
+  if(CbSet)Check(CbHit(Eye,Ray(FVector(.10,.995,-.09)),1.6)&&!CbHit(Eye,Ray(Rim),1.6),TEXT("a click on the CB set under the dash finds it, the wheel does not"));
+  else Lines.Add(TEXT("NOTE truck CB set: cb_cobra_139 not imported; no set under the dash"));
+ }
  if(Bobble)Ok&=Bobble->Audit(Lines,bDriving,M&&M->IsFreeform());
  else Lines.Add(bJeepCab?TEXT("NOTE truck bobblehead: not imported (Tools/alienbubblehead/import_assets.sh); cab as it was"):TEXT("NOTE truck bobblehead: not on this cab"));
  return Ok;

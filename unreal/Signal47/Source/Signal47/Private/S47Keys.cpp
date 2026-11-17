@@ -54,7 +54,9 @@ namespace S47KeysLocal
 			A(TEXT("devevents"), TEXT("Developer events"), Panels, TEXT("Make something happen now: aliens, sky, weather, time. Nothing is saved."), EKeys::F10),
 			A(TEXT("devstart"), TEXT("Developer start point"), Panels, TEXT("Keep a start point here for the title's Developer screen. Your cases are not touched."), EKeys::F9),
 			// DIRECTOR-MODE-01: the director's free camera (S47DirectorCam.h), a developer's run only, as the two above
-			A(TEXT("director"), TEXT("Director mode"), Panels, TEXT("Developer: fly a free camera and place shots and trigger points into the script being edited. The night waits meanwhile."), EKeys::F8),
+			A(TEXT("director"), TEXT("Director mode"), Panels, TEXT("Developer: fly a free camera and place shots and trigger points into the script being edited. The night waits meanwhile."), EKeys::F7),
+			// PLAYLOG-20261115 (Tom, 15 November): a mark in the play log, with a screenshot (S47PlayLog.h). F8 was the director's, which moved to F7.
+			A(TEXT("mark"), TEXT("Mark in play log"), Panels, TEXT("Freeform: write MARK in the play log (Saved/Logs/S47Play-...) with the clock, the place, the open panel and the last few things you did, and take a screenshot. For play tests: press it when something looks wrong."), EKeys::F8),
 			A(TEXT("pause"), TEXT("Pause"), Panels, TEXT("Pause: settings, save and load. Escape always pauses, and lowers the camera first when it is raised."), EKeys::Escape, EKeys::P, true),
 			// SNEAK-20261108 and WALKIE-USE-20261108 (Tom, 8 November): keep low, and the walkie in the player's own hand. Last, so that a
 			// key a player has already given to something else stays theirs (Normalize keeps the first).
@@ -65,6 +67,8 @@ namespace S47KeysLocal
 			A(TEXT("counter"), TEXT("Counter"), Low, TEXT("Hold the Geiger counter up, or put it away, once you have built it. Put away, it stays down even where it climbs."), EKeys::Z),
 			// TAPE-20261108: the field recorder off the desk by the array's PC, as the counter is
 			A(TEXT("tape"), TEXT("Field recorder"), Low, TEXT("Start or stop the field recorder once you carry it. A side runs about half an hour of the night; play it back where the recorder is kept at SARO."), EKeys::U),
+			// FIELD-SOURCES-20261114 trinn 3: the sample kit (FS47FreeformSession::UseSampleKit): a jar of what the ground holds here; at SARO, the next jar on the TEST LAB bench
+			A(TEXT("sample"), TEXT("Sample kit"), Low, TEXT("Freeform: out where something left its mark, take a sample of what is there, a jar each. At SARO the jars are read in the sample holder on the GENERAL TEST LAB bench in the east wing, then go on to Dr. Ward."), EKeys::O),
 			// PHYSICS-20261108: loose things in the hand (S47Handling): hold to throw, tap to set down, and empty-handed a stone off the ground.
 			// STONE-POCKET-20261109: a tap puts a stone in the pocket (three fit); empty-handed, the key takes one out first.
 			A(TEXT("throw"), TEXT("Throw / set down"), Foot, TEXT("Hold to throw what you carry, harder the longer you hold. Tap to set it down; a stone goes in your pocket instead while there is room (three fit), and looking at bare ground you pick up the next. Empty-handed: a stone out of your pocket, or outdoors, looking at bare ground, one off it. The Use key picks up loose things."), EKeys::X, EKeys::MiddleMouseButton),
@@ -355,6 +359,8 @@ void S47Keys::Load(const TSharedPtr<FJsonObject>& O)
 	{
 		const TArray<TSharedPtr<FJsonValue>>* V = nullptr;
 		if (!O->TryGetArrayField(A.Id.ToString(), V) || !V || V->Num() != 2) continue;
+		// PLAYLOG-20261115: the director's old default F8 is the mark's now; a file that still has it keeps the director's new default
+		if (A.Id == TEXT("director") && (*V)[0].IsValid() && (*V)[0]->AsString() == TEXT("F8")) continue;
 		TStaticArray<FKey, 2>& K = S47KeysLocal::St().Map.FindChecked(A.Id);
 		for (int32 i = 0; i < 2; ++i)
 		{
@@ -462,8 +468,36 @@ bool S47Keys::SelfTest(TArray<FString>& Out)
 			TArray<FString> Rows;
 			if (!FFileHelper::LoadFileToStringArray(Rows, *FPaths::Combine(Dir, N))) continue;
 			++Files;
+			// (only the text in TEXT("...") literals counts, and not a self-test's or a log's own words: a Check( or a UE_LOG line,
+			// with the lines it runs on over until one ends with ");" (at most a few, so a call that ends otherwise cannot hide the
+			// rest of a file), comments aside)
+			int32 Skip = 0;
 			for (int32 i = 0; i < Rows.Num() && Hit.IsEmpty(); ++i)
-				if (Rows[i].Contains(Tab, ESearchCase::CaseSensitive) && !Rows[i].Contains(TEXT("UE_LOG")) && !Rows[i].TrimStart().StartsWith(TEXT("//"))) Hit = FString::Printf(TEXT("%s:%d"), *N, i + 1);
+			{
+				const FString Row = Rows[i].TrimStartAndEnd();
+				if (Skip == 0 && (Row.Contains(TEXT("Check(")) || Row.Contains(TEXT("UE_LOG")))) Skip = 12;
+				if (Skip > 0)
+				{
+					// (a trailing // comment that starts outside a string literal does not hide the call's end)
+					FString Code = Row;
+					bool bInString = false;
+					for (int32 C = 0; C + 1 < Row.Len(); ++C)
+					{
+						if (Row[C] == TCHAR('"') && (C == 0 || Row[C - 1] != TCHAR('\\'))) bInString = !bInString;
+						else if (!bInString && Row[C] == TCHAR('/') && Row[C + 1] == TCHAR('/')) { Code = Row.Left(C).TrimEnd(); break; }
+					}
+					Skip = Code.EndsWith(TEXT(");")) ? 0 : Skip - 1;
+					continue;
+				}
+				if (Row.StartsWith(TEXT("//")) || !Row.Contains(Tab, ESearchCase::CaseSensitive)) continue;
+				for (int32 At = Row.Find(TEXT("TEXT(\""), ESearchCase::CaseSensitive); At != INDEX_NONE && Hit.IsEmpty();
+					At = Row.Find(TEXT("TEXT(\""), ESearchCase::CaseSensitive, ESearchDir::FromStart, At + 1))
+				{
+					int32 End = At + 6;
+					while (End < Row.Len() && (Row[End] != TCHAR('"') || Row[End - 1] == TCHAR('\\'))) ++End;
+					if (Row.Mid(At + 6, End - At - 6).Contains(Tab, ESearchCase::CaseSensitive)) Hit = FString::Printf(TEXT("%s:%d"), *N, i + 1);
+				}
+			}
 		}
 		Out.Add(FString::Printf(TEXT("     keys: %d source files read for a fixed key in the player's texts"), Files));
 		Check(Hit.IsEmpty(), *FString::Printf(TEXT("no known player's text says %s%s%s"), *Tab, Hit.IsEmpty() ? TEXT("") : TEXT(": "), *Hit));

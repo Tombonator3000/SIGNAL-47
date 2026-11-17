@@ -53,6 +53,21 @@ bool FS47FreeformSession::TagEvidenceAt(const FString& Key,S47Dossier::EKind Kin
  const bool bNewFile=Number>FilesBefore;
  const S47Dossier::EStage Before=bNewFile?S47Dossier::EStage::NoFile:Stages[Number-1],After=Unknowns.StageOfFile(Number);
  const S47Dossier::EKind Opener=Unknowns.Order().IsValidIndex(Number-1)?Unknowns.Order()[Number-1]:Kind;
+ // FIELD-SOURCES-20261114 trinn 3: the field source it was got at (a photograph's claim knows it; else where it was got, that night),
+ // and a photograph whose print was fogged in the light stays as seen
+ {
+  FString Src;
+  if(S47Dossier::PhotoKey(Key)&&Director)
+  {
+   if(const FS47FreeformDirector::FPhotoClaim* Claim=Director->PhotoClaims().FindByPredicate([&Key](const FS47FreeformDirector::FPhotoClaim& One){return One.Id==Key;}))
+   {
+    Src=Claim->SourceId;
+    if(!Claim->PhotoId.IsEmpty()&&FoggedShots.Contains(Claim->PhotoId))Unknowns.SetLost(Key,true);
+   }
+  }
+  if(Src.IsEmpty()&&Where)Src=SourceNear(Where->X,Where->Y,Night>0?(Night-1)*double(SecondsInDay)+20*3600.:Clock());
+  if(!Src.IsEmpty())Unknowns.SetSource(Key,Src);
+ }
  // MARKS reached: one more bearing than the night allows, for this night, or from five in the morning the coming one (FS47Places).
  // Once a kind, whichever of its files gets there first.
  if(int32(Before)<int32(S47Dossier::EStage::Marks)&&int32(After)>=int32(S47Dossier::EStage::Marks)&&Unknowns.Grant(Opener,S47Dossier::ExtraNightFor(Clock())))
@@ -70,8 +85,16 @@ bool FS47FreeformSession::TagEvidenceAt(const FString& Key,S47Dossier::EKind Kin
 int32 FS47FreeformSession::DossierHabitsFrom(const FS47RhythmData& Rules)
 {
  // EVIDENCE-DOSSIER slice 2 (M7): HABITS waits for the curve's first week with danger in it (director.json curve.weeks: the second)
- for(const FS47RhythmWeek& Week:Rules.Weeks)if(Week.Danger>0.f)return FMath::Max(1,Week.FromDay);
+ // LOOP-R4C: a row inside week one (from day 5, a little danger) is no week of its own; HABITS keeps to the second week.
+ for(const FS47RhythmWeek& Week:Rules.Weeks)if(Week.Danger>0.f&&(Week.FromDay-1)%7==0)return FMath::Max(1,Week.FromDay);
  return 1;
+}
+int32 FS47FreeformSession::DossierVisitFrom(const FS47RhythmData& Rules)
+{
+ const auto From=[&Rules](const TCHAR* Id){const FS47RhythmEvent* E=Rules.Find(FName(Id));return E?E->FromDay:2;};
+ int32 Danger=0;
+ for(const FS47RhythmWeek& Week:Rules.Weeks)if(Week.Danger>0.f){Danger=FMath::Max(1,Week.FromDay);break;}
+ return FMath::Max(FMath::Min(From(TEXT("site_visit")),From(TEXT("field_visit"))),Danger);
 }
 void FS47FreeformSession::DossierHeardTake(int32 SigNight,const FString& JobId,int32 AlienKind,int32 TierCode,double Cursor)
 {
@@ -82,6 +105,8 @@ void FS47FreeformSession::DossierHeardTake(int32 SigNight,const FString& JobId,i
  if(Kind==S47Dossier::EKind::None)return;
  const FString Key=TEXT("take_")+JobId;
  if(!Unknowns.HasTag(Key))TagEvidence(Key,Kind,S47Dossier::EType::Tape,SigNight,false);
+ // FIELD-SOURCES-20261114 trinn 3: the take carries the source it was odd because of (FJob::SourceId)
+ if(const FJob* Job=Work.FindByPredicate([&JobId](const FJob& One){return One.Id==JobId;});Job&&!Job->SourceId.IsEmpty())Unknowns.SetSource(Key,Job->SourceId);
 }
 bool FS47FreeformSession::TagPhotoClaim(const FString& ClaimId,bool bHere)
 {
@@ -126,6 +151,7 @@ void FS47FreeformSession::DossierTasks(TArray<FS47Task>& Out) const
 void FS47FreeformSession::LoadDossier(const S47J::FObj& Saved)
 {
  Unknowns.Reset();HabitThought.Reset();HabitLastCheck=-1e9;
+ LoadFieldEvidence(Saved); // FIELD-SOURCES-20261114 trinn 3: "fieldPay", "samples", "fogged" (all optional)
  Unknowns.SetHabitsFrom(M&&M->Rhythm?DossierHabitsFrom(M->Rhythm->Data()):1); // slice 2: not saved; the rhythm's curve
  if(!Saved.IsValid())return;
  // slice 3 (REVIEW 14 Nov): the habits that came to mind tonight, so that a Continue the same night does not bring them again
@@ -150,6 +176,7 @@ void FS47FreeformSession::SaveDossier(const S47J::FObj& Record) const
 {
  // Nothing tagged writes nothing: an older save reads the same, and is rebuilt the same the next time.
  if(!Unknowns.IsEmpty())S47J::Set(Record,TEXT("dossier"),Unknowns.Save());
+ SaveFieldEvidence(Record); // FIELD-SOURCES-20261114 trinn 3
  // slice 3 (REVIEW 14 Nov): tonight's habits that have come to mind (LoadDossier)
  TArray<double> Came;
  const int32 Tonight=NightOf(Clock());
@@ -173,8 +200,17 @@ void FS47FreeformSession::BinderUnknowns(S47Binder::FSource& Src) const
     ?FString::Printf(TEXT("DAY %02d / ORIGINAL %s / %s"),S47Dossier::ShownNight(Night),*Claim->PhotoId,Claim->bPaid?TEXT("REGISTERED AT OPS"):TEXT("NOT YET REGISTERED AT OPS"))
     :FString::Printf(TEXT("DAY %02d / THE FRAME IS NOT IN THE ALBUM"),S47Dossier::ShownNight(Night)));
   }
+  // FIELD-SOURCES-20261114 trinn 3: a photograph fogged in the light, by its print; one entry for each source among the finds
+  S47Dossier::FFile Typed=File;
+  for(const FString& ClaimId:File.Lost)
+  {
+   S47Dossier::EKind Kind=S47Dossier::EKind::None;int32 Night=0;S47Dossier::ClaimKind(ClaimId,Kind,Night);
+   const FS47FreeformDirector::FPhotoClaim* Claim=Director?Director->PhotoClaims().FindByPredicate([&ClaimId](const FS47FreeformDirector::FPhotoClaim& One){return One.Id==ClaimId;}):nullptr;
+   PhotoLines.Add(S47Dossier::LostLine(Night,Claim?Claim->PhotoId:FString(TEXT("ON THE ROLL"))));
+  }
+  for(const FString& SourceId:File.Sources){const FString Entry=SourceEntry(SourceId);if(!Entry.IsEmpty())Typed.Entries.Add(Entry);}
   S47Binder::FUnknownIn Sheet;Sheet.Number=File.Number;Sheet.Title=File.Title;Sheet.Stage=File.Stage;Sheet.Opened=File.Opened;Sheet.Latest=File.Latest;Sheet.bAtMarks=File.bAtMarks;
-  Sheet.Body=S47Dossier::Sheet(File,PhotoLines,Src.bAtBinder); // REVIEW (14 Nov): the reading copy says where a name is written
+  Sheet.Body=S47Dossier::Sheet(Typed,PhotoLines,Src.bAtBinder); // REVIEW (14 Nov): the reading copy says where a name is written
   // slice 3: its name and the suggestion; the files it could be filed as one with (those kept beside it first); what can come out again
   Sheet.Name=File.Name;Sheet.Suggest=S47Dossier::Suggest(File);Sheet.bFiled=File.bFiled;
   for(const bool bBeside:{true,false})for(const S47Dossier::FFile& Other:All)
@@ -248,6 +284,7 @@ int32 FS47FreeformSession::DossierPayFiled()
 }
 void FS47FreeformSession::DossierHabitStep()
 {
+ FieldEvidenceStep(); // FIELD-SOURCES-20261114 trinn 3: the sample key, the light on the roll, the week's costs, Dr. Ward's replies
  // Once a game minute at most: out of the building, a file at HABITS whose dark hour is coming up comes to mind, once a night.
  if(!M||!RulesLive()||Unknowns.IsEmpty()||FMath::Abs(Clock()-HabitLastCheck)<60.)return;
  HabitLastCheck=Clock();
@@ -515,7 +552,7 @@ bool FS47FreeformSession::DossierSelfTest(TArray<FString>& Lines)
   const FS47RhythmData& R=Rules.Data();
   const auto From=[&R](const TCHAR* Id,int32 Else){const FS47RhythmEvent* E=R.Find(FName(Id));return E?E->FromDay:Else;};
   S47Dossier::FGates G;
-  G.Visit=FMath::Min(From(TEXT("site_visit"),2),From(TEXT("field_visit"),2));G.Glimpse=From(TEXT("road_glimpse"),3);G.Sky=From(TEXT("horizon_figure"),2);
+  G.Visit=DossierVisitFrom(R);G.Glimpse=From(TEXT("road_glimpse"),3);G.Sky=From(TEXT("horizon_figure"),2);
   G.Figure=From(TEXT("figure_near"),10);G.RuleBreak=FS47RuleBreak::FromNight;G.HabitsFrom=DossierHabitsFrom(R);
   // the receiver's take is the far two's from the first night (the unusual take has no week gate), past midnight's tier
   G.Take=1;
@@ -532,5 +569,6 @@ bool FS47FreeformSession::DossierSelfTest(TArray<FString>& Lines)
   Check(G.HabitsFrom==8&&bWeek1&&bWeek4&&bFar&&FirstMarks<=14,*FString::Printf(TEXT("slice 2 pacing (%s): nothing at HABITS in week 1 (it waits for night %d), the near three can by week 4, the far two stop at MARKS, the first MARKS by night %d:%s"),
    *Rules.Source(),G.HabitsFrom,FirstMarks,*Nights));
  }
+ bOk&=FieldEvidenceSelfTest(Lines); // FIELD-SOURCES-20261114 trinn 3: pay by source, samples, the photograph rule, the phenomenon's entry
  return bOk;
 }

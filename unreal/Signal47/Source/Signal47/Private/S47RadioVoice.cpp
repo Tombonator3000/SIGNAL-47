@@ -4,6 +4,7 @@
 #include "Dom/JsonObject.h"
 #include "HAL/FileManager.h"
 #include "Misc/FileHelper.h"
+#include "Misc/Guid.h"
 #include "Misc/Paths.h"
 #include "Serialization/JsonReader.h"
 #include "Serialization/JsonSerializer.h"
@@ -178,7 +179,7 @@ bool FS47RadioVoice::SelfTest(TArray<FString>& Lines)
 	auto Check = [&Lines, &bOk](bool b, const TCHAR* T) { Lines.Add(FString::Printf(TEXT("%s radioVoice: %s"), b ? TEXT("PASS") : TEXT("FAIL"), T)); bOk &= b; };
 	Check(Clean(TEXT(" \tThe\n night  line. \r")) == TEXT("The night line."), TEXT("exact whitespace normalization"));
 	FS47RadioVoice V; V.Clips.Reset(); V.ById.Reset(); V.ByText.Reset(); V.Templates.Reset(); V.Hours.Reset(); V.Minutes.Reset();
-	V.Root = FPaths::ProjectSavedDir(); const FString File = TEXT("S47RadioVoiceSelfTest.wav"), Path = V.Root / File;
+	V.Root = FPaths::ProjectSavedDir(); const FString File = FString::Printf(TEXT("S47RadioVoiceSelfTest-%s.wav"), *FGuid::NewGuid().ToString(EGuidFormats::Digits)), Path = V.Root / File;
 	TArray<uint8> Wav; Wav.SetNumZeroed(46); FMemory::Memcpy(Wav.GetData(), "RIFF", 4); FMemory::Memcpy(Wav.GetData() + 8, "WAVEfmt ", 8); FMemory::Memcpy(Wav.GetData() + 36, "data", 4);
 	auto Set16 = [&Wav](int32 At, uint16 N) { Wav[At] = uint8(N); Wav[At + 1] = uint8(N >> 8); }; auto Set32 = [&Set16](int32 At, uint32 N) { Set16(At, uint16(N)); Set16(At + 2, uint16(N >> 16)); };
 	Set32(4, 38); Set32(16, 16); Set16(20, 1); Set16(22, 1); Set32(24, 48000); Set32(28, 96000); Set16(32, 2); Set16(34, 16); Set32(40, 2);

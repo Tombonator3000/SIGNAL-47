@@ -1,7 +1,11 @@
 #include "S47FreeformTerminal.h"
 #include "S47Kit.h"
 #include "S47RxLook.h"
+#include "S47Gamepad.h"
 #include "SS47Widgets.h"
+#include "Fonts/FontMeasure.h"
+#include "Framework/Application/SlateApplication.h"
+#include "Rendering/SlateRenderer.h"
 #include "Brushes/SlateColorBrush.h"
 #include "Brushes/SlateRoundedBoxBrush.h"
 #include "Rendering/DrawElements.h"
@@ -27,7 +31,8 @@ namespace S47FreeformTerminal
  // near-black ink on filled amber/green, red only for an isolated element.
  // FReelLook swaps these while one panel is built; widgets copy what they need at that moment.
  FLinearColor Green=S47Kit::Css(0x8cffa4),Amber=S47Kit::Css(0xffb84a),Line=S47Kit::Css(0x3f9a5a),Dim=S47Kit::Css(0x1d4a2b),Black=S47Kit::Css(0x020a05);
- const FLinearColor Ink=S47Kit::Css(0x000000),Red=S47Kit::Css(0xff5a44);
+ // R8A-20261117 (the terminal critic: the grid's red and amber shouted): the antenna grid's isolated red and selected amber, toned down
+ const FLinearColor Ink=S47Kit::Css(0x000000),Red=S47Kit::Css(0xc8533a),GridAmber=S47Kit::Css(0xe0a640);
  static bool bReel=false;
  FReelLook::FReelLook()
  {
@@ -41,6 +46,8 @@ namespace S47FreeformTerminal
  {
   TFunction<FString()> ClockSource;
   FString StationSource; // CASES-OPS-20261109 (SetStation)
+  TSharedPtr<SWidget> HeaderSource; // D81-HEADERS-20261116 (SetHeader)
+  TSet<FString> NoTabTitles; // TOM-TRACK-20261117 (HideTitleTab)
   double Now(){return FPlatformTime::Seconds();}
   // FIX-20261110 (Tom: more effects, feedback and sound on the screens; the look stays).
   // The operator's hand on the station: every control reports its kind here and the owner's sink
@@ -56,8 +63,45 @@ namespace S47FreeformTerminal
    const double T=Now();if(Kind==3&&T-KeyAt<.07)return; // a dragged knob ticks, it does not buzz
    KeyAt=T;if(SoundSink)SoundSink(Kind);
   }
+  // FEEL-TIERS-20261117 (the game-feel critic: a grey key swallowed the click without a sound). A press on a key that is off is
+  // answered with the station's no (kind 5, 220 Hz) and its reason in the status line for a few seconds; the key stays off.
+  // A primary key's chip waits for its action's answer (Answer): kind 7 the chip when it went, kind 6 the low no when it did not.
+  double RefusedAt=-10;FString RefusedWhy;int32 Verdict=-1;
+  bool bTierSounded=false; // LOOP-R7A-20261117: the action played its own phase or milestone sound (Sounded): no chip on top of it
+  TAttribute<FString> NextWhy; // the reason a key with a why-line hands its own button (ButtonLive, Big)
+  TAttribute<FString> TakeWhy(){TAttribute<FString> R=NextWhy;NextWhy=TAttribute<FString>();return R;}
+  void Act(int32 Kind,const TFunction<void()>& Action)
+  {
+   Key(Kind);
+   if(Kind!=1){if(Action)Action();return;}
+   const TFunction<void(int32)> Sink=SoundSink; // (the action may close the terminal and clear the sink)
+   Verdict=-1;bTierSounded=false;if(Action)Action();
+   if(Sink&&(Verdict==0||!bTierSounded))Sink(Verdict==0?6:7);
+   bTierSounded=false;
+   Verdict=-1;
+  }
+  void Refuse(const FString& Why)
+  {
+   RefusedAt=Now();RefusedWhy=Why.TrimStartAndEnd().ToUpper(); // (empty: RefusalLine says "NOT AVAILABLE NOW")
+   Key(5);
+  }
+  // Around a key that can be off: the off key lets the press through to here (SButton answers only when enabled)
+  TSharedRef<SWidget> Refusable(TSharedRef<SWidget> Inner,TAttribute<bool> Enabled,TAttribute<FString> Why)
+  {
+   if(!Enabled.IsBound()&&Enabled.Get())return Inner;
+   return SNew(SBorder).BorderImage(FStyleDefaults::GetNoBrush()).Padding(0)
+    .OnMouseButtonDown_Lambda([Enabled,Why](const FGeometry&,const FPointerEvent& E)
+    {
+     if(Enabled.Get()||E.GetEffectingButton()!=EKeys::LeftMouseButton)return FReply::Unhandled();
+     Refuse(Why.IsSet()?Why.Get():FString());return FReply::Handled();
+    })[Inner];
+  }
   void Hover(){const double T=Now();if(T-KeyAt<.2||T-HoverAt<.06)return;HoverAt=T;if(SoundSink)SoundSink(4);}
   float Pulse(double Speed=3.){return .55f+.45f*float(FMath::Sin(Now()*Speed));}
+  // R8A-20261117 (the terminal critic: a grey key's own words were near black on black): an off key's label and face on the green
+  // look; the reel deck keeps its own dim olive
+  FLinearColor OffText(){return bReel?Dim*1.6f:S47Kit::Css(0x2f7a45);}
+  FLinearColor OffFace(){return bReel?FLinearColor::Transparent:S47Kit::Css(0x0a2a14);}
   const FSlateBrush* Fill(){static const FSlateColorBrush B(FLinearColor::White);return &B;}
   const FSlateBrush* Outline(){static const FSlateRoundedBoxBrush B(FLinearColor::Transparent,2.f,FLinearColor::White,2.f);return &B;}
   // RX-TABS-DUE-20261113: the due cue's own frame. A rounded box draws its outline in the brush's own colour whatever the tint, so the
@@ -68,7 +112,7 @@ namespace S47FreeformTerminal
   {
    return FButtonStyle()
     .SetNormal(FSlateRoundedBoxBrush(Normal,2.f,Edge,EdgeWidth)).SetHovered(FSlateRoundedBoxBrush(Hover,2.f,Edge,EdgeWidth)).SetPressed(FSlateRoundedBoxBrush(Pressed,2.f,Edge,EdgeWidth))
-    .SetDisabled(FSlateRoundedBoxBrush(FLinearColor::Transparent,2.f,Dim,EdgeWidth)).SetNormalPadding(FMargin(12,8)).SetPressedPadding(FMargin(12,9,12,7));
+    .SetDisabled(FSlateRoundedBoxBrush(OffFace(),2.f,Dim,EdgeWidth)).SetNormalPadding(FMargin(12,8)).SetPressedPadding(FMargin(12,9,12,7));
   }
   const FButtonStyle& ReelOutline(){static const FButtonStyle S=MakeStyle(S47Kit::Css(0x24271b),S47Kit::Css(0x3a3e2b),S47Kit::Css(0x4b5038),S47Kit::Css(0xf1e8cf),2.f);return S;}
   const FButtonStyle& ReelPrimary(){static const FButtonStyle S=MakeStyle(S47Kit::Css(0x24271b),S47Kit::Css(0x423617),S47Kit::Css(0x57471c),S47Kit::Css(0xf0b040),3.f);return S;}
@@ -115,10 +159,15 @@ namespace S47FreeformTerminal
  FW Text(const FString& Value,int32 Tone){return Text(TAttribute<FString>(Value),TAttribute<int32>(Tone));}
  FW Paper(const FString& Value){return Text(Value);}
  FW Small(const FString& Value){return SNew(STextBlock).Text(FText::FromString(Value)).Font(S47Style::Mono(20)).ColorAndOpacity(Green*.8f).AutoWrapText(true).AddMetaData(MakeShared<FS47WrapMark>()).Margin(FMargin(0,6));}
- FW ButtonLive(TAttribute<FString> Text,TFunction<void()> Action,bool Primary,TAttribute<bool> Enabled)
+ // WHY-GREY-20261115: the reason line in the workstation's own look: the small mono size, amber frame on focus. R8A-20261117 (the
+ // terminal critic: the reason under a grey key read as dim noise): it says what to do next, so it is the next action's amber.
+ FW Why(FW Inner,TAttribute<bool> Enabled,TAttribute<FString> Reason){return S47Kit::WhyStyled(Inner,Enabled,Reason,S47Style::Mono(20),Amber,Amber);}
+ FW ButtonLive(TAttribute<FString> Text,TFunction<void()> Action,bool Primary,TAttribute<bool> Enabled,TAttribute<FString> WhyGrey)
  {
-  return SNew(SButton).ButtonStyle(Primary?&PrimaryStyle():&OutlineStyle()).ContentPadding(FMargin(12,7)).IsEnabled(Enabled).OnHovered_Lambda([]{Hover();}).OnClicked_Lambda([Action,Primary]{Key(Primary?1:0);if(Action)Action();return FReply::Handled();})
-  [SNew(STextBlock).Text_Lambda([Text]{return FText::FromString(Text.Get());}).Font(S47Style::Mono(24)).ColorAndOpacity_Lambda([Primary,Enabled,AmberNow=Amber,GreenNow=Green,DimNow=Dim]{return FSlateColor(!Enabled.Get()?DimNow*1.6f:Primary?AmberNow:GreenNow);}).AutoWrapText(true).AddMetaData(MakeShared<FS47WrapMark>())];
+  if(WhyGrey.IsSet()){NextWhy=WhyGrey;const FW Inner=ButtonLive(Text,Action,Primary,Enabled);return Why(Inner,Enabled,WhyGrey);}
+  const TAttribute<FString> Reason=TakeWhy();
+  return Refusable(SNew(SButton).ButtonStyle(Primary?&PrimaryStyle():&OutlineStyle()).ContentPadding(FMargin(12,7)).IsEnabled(Enabled).OnHovered_Lambda([]{Hover();}).OnClicked_Lambda([Action,Primary]{Act(Primary?1:0,Action);return FReply::Handled();})
+  [SNew(STextBlock).Text_Lambda([Text]{return FText::FromString(Text.Get());}).Font(S47Style::Mono(24)).ColorAndOpacity_Lambda([Primary,Enabled,AmberNow=Amber,GreenNow=Green,OffNow=OffText()]{return FSlateColor(!Enabled.Get()?OffNow:Primary?AmberNow:GreenNow);}).AutoWrapText(true).AddMetaData(MakeShared<FS47WrapMark>())],Enabled,Reason);
  }
  FW Toggle(const FString& Text,TAttribute<bool> On,TFunction<void()> Action,TAttribute<bool> Enabled)
  {
@@ -127,15 +176,15 @@ namespace S47FreeformTerminal
   return SNew(SOverlay)
    +SOverlay::Slot()[SNew(SBox).Visibility(Off)[Button(Text,Action,false,Enabled)]]
    +SOverlay::Slot()[SNew(SBox).Visibility(Lit)
-    [SNew(SButton).ButtonStyle(bReel?&ReelFilled():&FilledStyle()).ContentPadding(FMargin(12,7)).IsEnabled(Enabled).OnHovered_Lambda([]{Hover();}).OnClicked_Lambda([Action]{Key(0);if(Action)Action();return FReply::Handled();})
-     [SNew(STextBlock).Text(FText::FromString(Text)).Font(S47Style::Mono(24)).ColorAndOpacity(Ink)]]];
+    [Refusable(SNew(SButton).ButtonStyle(bReel?&ReelFilled():&FilledStyle()).ContentPadding(FMargin(12,7)).IsEnabled(Enabled).OnHovered_Lambda([]{Hover();}).OnClicked_Lambda([Action]{Key(0);if(Action)Action();return FReply::Handled();})
+     [SNew(STextBlock).Text(FText::FromString(Text)).Font(S47Style::Mono(24)).ColorAndOpacity(Ink)],Enabled,TAttribute<FString>())]];
  }
  FW Filled(const FString& Text,TFunction<void()> Action,TAttribute<bool> Enabled)
  {
-  return SNew(SButton).ButtonStyle(&SelectedStyle()).ContentPadding(FMargin(12,7)).HAlign(HAlign_Center).IsEnabled(Enabled).OnHovered_Lambda([]{Hover();}).OnClicked_Lambda([Action]{Key(1);if(Action)Action();return FReply::Handled();})
-   [SNew(STextBlock).Text(FText::FromString(Text)).Font(S47Style::Mono(26)).ColorAndOpacity_Lambda([Enabled,DimNow=Dim]{return FSlateColor(Enabled.Get()?Ink:DimNow*1.6f);})];
+  return Refusable(SNew(SButton).ButtonStyle(&SelectedStyle()).ContentPadding(FMargin(12,7)).HAlign(HAlign_Center).IsEnabled(Enabled).OnHovered_Lambda([]{Hover();}).OnClicked_Lambda([Action]{Act(1,Action);return FReply::Handled();})
+   [SNew(STextBlock).Text(FText::FromString(Text)).Font(S47Style::Mono(26)).ColorAndOpacity_Lambda([Enabled,OffNow=OffText()]{return FSlateColor(Enabled.Get()?Ink:OffNow);})],Enabled,TAttribute<FString>());
  }
- FW Button(const FString& Text,TFunction<void()> Action,bool Primary,TAttribute<bool> Enabled){return ButtonLive(TAttribute<FString>(Text),Action,Primary,Enabled);}
+ FW Button(const FString& Text,TFunction<void()> Action,bool Primary,TAttribute<bool> Enabled,TAttribute<FString> WhyGrey){return ButtonLive(TAttribute<FString>(Text),Action,Primary,Enabled,WhyGrey);}
  FW Pair(FW Left,FW Right)
  {return SNew(SHorizontalBox)+SHorizontalBox::Slot().FillWidth(1).Padding(0,0,12,0)[Left]+SHorizontalBox::Slot().FillWidth(1)[Right];}
  FW Control(const FString& Name,TAttribute<FString> Shown,float Min,float Max,float Step,TAttribute<float> Value,TFunction<void(float)> OnChange)
@@ -163,13 +212,38 @@ namespace S47FreeformTerminal
  {return Control(Name,Shown,Min,Max,Step,Value,OnChange);}
  void SetClock(TFunction<FString()> Clock){ClockSource=MoveTemp(Clock);}
  void SetStation(const FString& Station){StationSource=Station;}
- void SetSound(TFunction<void(int32)> Sink){SoundSink=MoveTemp(Sink);}
+ void SetHeader(TSharedPtr<SWidget> Header){HeaderSource=MoveTemp(Header);}
+ void HideTitleTab(const FString& Title){NoTabTitles.Add(Title);}
+ void SetSound(TFunction<void(int32)> Sink){SoundSink=MoveTemp(Sink);RefusedAt=-10;} // LOOP-R7A-20261117: a terminal opening or closing drops the last refusal
+ // FEEL-TIERS-20261117: a primary key's answer (Act), and the refusal line of a key pressed while off (Refuse)
+ void Answer(bool bOk){Verdict=bOk?1:0;}
+ void Sounded(){bTierSounded=true;}
+ bool RefusalShown(){return Now()-RefusedAt<4.;}
+ FString RefusalLine(){return RefusedWhy.IsEmpty()?FString(TEXT("NOT AVAILABLE NOW")):TEXT("NOT NOW: ")+RefusedWhy;}
+ bool RefusalSelfTest(TArray<FString>& Lines)
+ {
+  const TFunction<void(int32)> Was=SoundSink;TArray<int32> Heard;SoundSink=[&Heard](int32 K){Heard.Add(K);};KeyAt=-10;
+  RefusedAt=-10;Refuse(TEXT("Accept a job at OPS first"));
+  const bool bWhy=RefusalShown()&&RefusalLine()==TEXT("NOT NOW: ACCEPT A JOB AT OPS FIRST")&&Heard==TArray<int32>({5});
+  KeyAt=-10;Refuse(FString());const bool bPlain=RefusalLine()==TEXT("NOT AVAILABLE NOW");
+  Heard.Reset();KeyAt=-10;Act(1,[]{Answer(false);});const bool bNo=Heard==TArray<int32>({1,6});
+  Heard.Reset();KeyAt=-10;Act(1,[]{Answer(true);});const bool bYes=Heard==TArray<int32>({1,7});
+  Heard.Reset();KeyAt=-10;Act(1,[]{});const bool bUnsaid=Heard==TArray<int32>({1,7});
+  Heard.Reset();KeyAt=-10;Act(1,[]{Sounded();});const bool bOwn=Heard==TArray<int32>({1}); // LOOP-R7A-20261117: the phase sound alone
+  RefusedAt=-10;Refuse(TEXT("x"));SetSound(SoundSink);const bool bDropped=!RefusalShown();
+  SoundSink=Was;RefusedAt=-10;bTierSounded=false;
+  Lines.Add(FString(bWhy&&bPlain?TEXT("PASS"):TEXT("FAIL"))+TEXT(" FEEL-TIERS: a press on a key that is off says no (220 Hz) and its reason in the status line"));
+  Lines.Add(FString(bNo&&bYes&&bUnsaid?TEXT("PASS"):TEXT("FAIL"))+TEXT(" FEEL-TIERS: a primary key's chip waits for the action: 220 Hz when it refused, the chip when it went"));
+  Lines.Add(FString(bOwn&&bDropped?TEXT("PASS"):TEXT("FAIL"))+TEXT(" FEEL-TIERS: no chip on top of the action's own phase sound; a terminal opening or closing drops the refusal line"));
+  return bWhy&&bPlain&&bNo&&bYes&&bUnsaid&&bOwn&&bDropped;
+ }
  void SetInterference(TFunction<float()> Level){JamSource=MoveTemp(Level);}
  void PowerOn(){PowerAt=Now();}
  double PowerAge(){return Now()-PowerAt;}
  void SetHumScreen(int32 Screen){HumScreen=Screen;}
  void SetProbeSound(TFunction<void(float)> Sink){ProbeSink=MoveTemp(Sink);}
  void SetNearness(TFunction<double(FVector2D)> Near){NearSource=MoveTemp(Near);}
+ void Probe(float Near){if(ProbeSink)ProbeSink(FMath::Clamp(Near,0.f,1.f));}
  float Interference(){return JamSource?FMath::Clamp(JamSource(),0.f,1.f):0.f;}
  // D45-20261110 (Tom: the band was too big and always there, and the picture jumped on every menu; a real CRT does not). A real
  // 1986 set holds a still picture. Now and then a hum bar, the mains beating against the field rate, drifts up the tube: soft,
@@ -256,7 +330,13 @@ namespace S47FreeformTerminal
   }
   const bool bSafe=HumBar(std::numeric_limits<double>::quiet_NaN(),0,900).A==0&&HumBar(1000,0,0).A==0;
   Report.Add(FString::Printf(TEXT("%s freeform terminal: no hum bar for a clock that is not a number or a screen with no height"),bSafe?TEXT("ok"):TEXT("FAIL")));
-  return bOk&&bSafe&&bDueOk;
+  // OPS-RECORDS-20261115: a cell too narrow ends at a whole word with "...", never inside one (one character a unit here)
+  const auto Len=[](const FString& S){return float(S.Len());};
+  const FString Walkie=TEXT("At 09:47 the walkie went to hiss, out on the open land");
+  const FString Cut=FitWords(Walkie,30,Len),Whole=FitWords(Walkie,200,Len),Word=FitWords(TEXT("ALDERETE"),6,Len);
+  const bool bFit=Cut==TEXT("At 09:47 the walkie went to...")&&Whole==Walkie&&Word==TEXT("ALD...")&&FitWords(Walkie,0,Len).IsEmpty();
+  Report.Add(FString::Printf(TEXT("%s freeform terminal: a record's title ends at a word (\"%s\"), whole when it fits"),bFit?TEXT("ok"):TEXT("FAIL"),*Cut));
+  return bOk&&bSafe&&bDueOk&&bFit;
  }
  // What a tube does that a drawing of one does not: the picture opens from a line when the set comes on, a faint hum bar drifts
  // through it now and then, and what is on the air tonight tears lines out of it. A page change is just the new page, as on a real
@@ -322,23 +402,39 @@ namespace S47FreeformTerminal
    const float Shift=S47RxLook::TearShift(Now(),Jam?FMath::Clamp(Jam(),0.f,1.f):0.f,CalmNow());
    return Shift!=0.f?TOptional<FSlateRenderTransform>(FSlateRenderTransform(FVector2f(Shift,0))):TOptional<FSlateRenderTransform>();
   });
+  // A slow block cursor: the station is live even while nothing is selected.
+  auto Cursor=[]{return SNew(STextBlock).Text(FText::FromString(TEXT("_"))).Font(S47Style::Mono(30)).ColorAndOpacity_Lambda([AmberNow=Amber]{return FSlateColor(AmberNow*(FMath::Fmod(Now(),1.1)<.6?1.f:0.f));});};
+  // D81-HEADERS-20261116: the receiver's painted header, then the page's title in its amber box (SRxFrame's tab row)
+  const bool bTab=!NoTabTitles.Contains(Title); // TOM-TRACK-20261117 (HideTitleTab)
+  const TSharedRef<SWidget> Head=HeaderSource.IsValid()
+   ?S47Kit::FW(SNew(SVerticalBox)
+    +SVerticalBox::Slot().AutoHeight()[SNew(SBox).HeightOverride(68)[HeaderSource.ToSharedRef()]]
+    +SVerticalBox::Slot().AutoHeight().Padding(0,4,0,0)
+     [!bTab?S47Kit::FW(SNullWidget::NullWidget):S47Kit::FW(SNew(SHorizontalBox)
+      +SHorizontalBox::Slot().AutoWidth().VAlign(VAlign_Center)[SNew(SBorder).BorderImage(Outline()).BorderBackgroundColor(Amber).Padding(FMargin(10,1))[Label(Title,26,Amber)]]
+      +SHorizontalBox::Slot().AutoWidth().VAlign(VAlign_Center).Padding(6,0,0,0)[Cursor()])])
+   :S47Kit::FW(SNullWidget::NullWidget);
   return SNew(SOverlay)
   +SOverlay::Slot()
   [SNew(SBorder).BorderImage(Fill()).BorderBackgroundColor(Black).Padding(FMargin(12,6)).RenderTransform(Tear)
   [SNew(SVerticalBox)
+   +SVerticalBox::Slot().AutoHeight()[Head]
    +SVerticalBox::Slot().AutoHeight()
-    [SNew(SHorizontalBox)
+    [HeaderSource.IsValid()?S47Kit::FW(SNullWidget::NullWidget):S47Kit::FW(SNew(SHorizontalBox)
      +SHorizontalBox::Slot().AutoWidth().VAlign(VAlign_Center)[Label(Station,22,Green)]
      +SHorizontalBox::Slot().AutoWidth().VAlign(VAlign_Center).Padding(14,0)[Bar()]
      +SHorizontalBox::Slot().FillWidth(1).HAlign(HAlign_Center).VAlign(VAlign_Center)
       [SNew(SHorizontalBox)
        +SHorizontalBox::Slot().AutoWidth()[Label(Title,30,Amber)]
-       // A slow block cursor: the station is live even while nothing is selected.
-       +SHorizontalBox::Slot().AutoWidth().Padding(4,0,0,0)[SNew(STextBlock).Text(FText::FromString(TEXT("_"))).Font(S47Style::Mono(30)).ColorAndOpacity_Lambda([AmberNow=Amber]{return FSlateColor(AmberNow*(FMath::Fmod(Now(),1.1)<.6?1.f:0.f));})]]
+       +SHorizontalBox::Slot().AutoWidth().Padding(4,0,0,0)[Cursor()]]
      +SHorizontalBox::Slot().AutoWidth().VAlign(VAlign_Center).Padding(14,0)[Bar()]
-     +SHorizontalBox::Slot().AutoWidth().VAlign(VAlign_Center)[Label(TAttribute<FString>::CreateLambda([Clock]{return Clock?Clock():FString(TEXT("SIGNAL / 47"));}),24,Green)]]
+     +SHorizontalBox::Slot().AutoWidth().VAlign(VAlign_Center)[Label(TAttribute<FString>::CreateLambda([Clock]{return Clock?Clock():FString(TEXT("SIGNAL / 47"));}),24,Green)])]
    +SVerticalBox::Slot().AutoHeight().Padding(0,4,0,8)[Rule(Green)]
    +SVerticalBox::Slot().FillHeight(1)[Scroll]
+   // FEEL-TIERS-20261117: the status line: why a key that is off did not go, for a few seconds after it was pressed
+   +SVerticalBox::Slot().AutoHeight().Padding(0,6,0,0)
+    [SNew(STextBlock).Visibility_Lambda([]{return RefusalShown()?EVisibility::HitTestInvisible:EVisibility::Collapsed;})
+     .Text_Lambda([]{return FText::FromString(RefusalLine());}).Font(S47Style::Mono(22)).ColorAndOpacity(Amber).WrapTextAt(1150.f)]
    // Below the scroll area, so the way out stays in view however long the page is.
    +SVerticalBox::Slot().AutoHeight().Padding(0,8,0,0)[Footer.IsValid()?Footer.ToSharedRef():SNullWidget::NullWidget]]]
   +SOverlay::Slot()[bReel?S47Kit::FW(SNullWidget::NullWidget):S47Kit::FW(Fx)];
@@ -425,8 +521,8 @@ namespace S47FreeformTerminal
  }
  FW RxKey(const FString& Text,TFunction<void()> Action,bool Primary,TAttribute<bool> Enabled,int32 Size,bool bFocusable)
  {
-  return SNew(SButton).ButtonStyle(Primary?&RxKeyPrimary():&RxKeyOutline()).ContentPadding(FMargin(2,0)).HAlign(HAlign_Center).VAlign(VAlign_Center).IsEnabled(Enabled).IsFocusable(bFocusable).OnHovered_Lambda([]{Hover();}).OnClicked_Lambda([Action,Primary]{Key(Primary?1:0);if(Action)Action();return FReply::Handled();})
-   [SNew(STextBlock).Text(FText::FromString(Text)).Font(S47Style::Mono(Size)).ColorAndOpacity_Lambda([Primary,Enabled,AmberNow=Amber,GreenNow=Green,DimNow=Dim]{return FSlateColor(!Enabled.Get()?DimNow*1.6f:Primary?AmberNow:GreenNow);})];
+  return Refusable(SNew(SButton).ButtonStyle(Primary?&RxKeyPrimary():&RxKeyOutline()).ContentPadding(FMargin(2,0)).HAlign(HAlign_Center).VAlign(VAlign_Center).IsEnabled(Enabled).IsFocusable(bFocusable).OnHovered_Lambda([]{Hover();}).OnClicked_Lambda([Action,Primary]{Act(Primary?1:0,Action);return FReply::Handled();})
+   [SNew(STextBlock).Text(FText::FromString(Text)).Font(S47Style::Mono(Size)).ColorAndOpacity_Lambda([Primary,Enabled,AmberNow=Amber,GreenNow=Green,OffNow=OffText()]{return FSlateColor(!Enabled.Get()?OffNow:Primary?AmberNow:GreenNow);})],Enabled,TAttribute<FString>());
  }
  class SRxFrame:public SCompoundWidget
  {
@@ -474,7 +570,7 @@ namespace S47FreeformTerminal
     [SNew(STextBlock).Text_Lambda([Prompt,Area,Tall]
      {
       if(const TSharedPtr<SScrollBox> Box=Area.Pin();Box.IsValid()&&Tall.IsValid()){const float H=float(Box->GetTickSpaceGeometry().GetLocalSize().Y);if(H>50.f)*Tall=H;}
-      return FText::FromString(Prompt.Get());
+      return FText::FromString(RefusalShown()?RefusalLine():Prompt.Get()); // FEEL-TIERS-20261117: a refused key says why here
      }).Font(S47Style::Mono(RxSmall)).ColorAndOpacity(AmberNow).Justification(ETextJustify::Center).WrapTextAt(1040.f)];
    // The key row: the keys that work on this terminal, and nothing else.
    const TSharedRef<SHorizontalBox> KeyRow=SNew(SHorizontalBox);
@@ -545,12 +641,14 @@ namespace S47FreeformTerminal
   return SNew(SBorder).BorderImage(Outline()).BorderBackgroundColor_Lambda([Urgent]{return FSlateColor(Amber*(Urgent.Get()?Pulse(4):1.f));}).Padding(FMargin(14,8))
    [SNew(STextBlock).Text_Lambda([V]{return FText::FromString(V.Get());}).Font(S47Style::Mono(28)).ColorAndOpacity(Amber).Justification(ETextJustify::Center).AutoWrapText(true).AddMetaData(MakeShared<FS47WrapMark>())];
  }
- FW Big(TAttribute<FString> V,TFunction<void()> Action,int32 Kind,TAttribute<bool> Enabled)
+ FW Big(TAttribute<FString> V,TFunction<void()> Action,int32 Kind,TAttribute<bool> Enabled,TAttribute<FString> WhyGrey)
  {
+  if(WhyGrey.IsSet()){NextWhy=WhyGrey;const FW Inner=Big(V,Action,Kind,Enabled);return Why(Inner,Enabled,WhyGrey);}
   const FButtonStyle* S=Kind==2?&FilledStyle():Kind==1?&PrimaryStyle():&OutlineStyle();
-  return SNew(SButton).ButtonStyle(S).ContentPadding(FMargin(16,9)).HAlign(HAlign_Center).IsEnabled(Enabled).OnHovered_Lambda([]{Hover();}).OnClicked_Lambda([Action,Kind]{Key(Kind?1:0);if(Action)Action();return FReply::Handled();})
+  const TAttribute<FString> Reason=TakeWhy();
+  return Refusable(SNew(SButton).ButtonStyle(S).ContentPadding(FMargin(16,9)).HAlign(HAlign_Center).IsEnabled(Enabled).OnHovered_Lambda([]{Hover();}).OnClicked_Lambda([Action,Kind]{Act(Kind?1:0,Action);return FReply::Handled();})
    [SNew(STextBlock).Text_Lambda([V]{return FText::FromString(V.Get());}).Font(S47Style::Mono(28)).Justification(ETextJustify::Center).AutoWrapText(true).AddMetaData(MakeShared<FS47WrapMark>())
-    .ColorAndOpacity_Lambda([Kind,Enabled]{return FSlateColor(!Enabled.Get()?Dim*1.8f:Kind==2?Ink:Kind==1?Amber:Green);})];
+    .ColorAndOpacity_Lambda([Kind,Enabled,OffNow=OffText(),AmberNow=Amber,GreenNow=Green]{return FSlateColor(!Enabled.Get()?OffNow:Kind==2?Ink:Kind==1?AmberNow:GreenNow);})],Enabled,Reason);
  }
  FW Picture(UTexture2D* Image,float Width,const FString& Caption,bool bSelected,TFunction<void()> Action,bool bDue)
  {
@@ -586,8 +684,10 @@ namespace S47FreeformTerminal
  FW Value(const FString& Name,TAttribute<FString> Shown,bool bAmber)
  {
   return SNew(SHorizontalBox)
-   +SHorizontalBox::Slot().FillWidth(1).Padding(0,3)[SNew(STextBlock).Text(FText::FromString(Name)).Font(S47Style::Mono(26)).ColorAndOpacity(Green)]
-   +SHorizontalBox::Slot().AutoWidth().Padding(12,3,0,3)[SNew(STextBlock).Text_Lambda([Shown]{return FText::FromString(Shown.Get());}).Font(S47Style::Mono(26)).ColorAndOpacity(bAmber?Amber:Green)];
+   // FEEL-TIERS-20261117 (the critic's OPS at 16:9: "NEXT RE DAY 8"): the name keeps its width; a long value wraps under itself
+   // at the right instead of pushing the name off the column
+   +SHorizontalBox::Slot().AutoWidth().Padding(0,3)[SNew(STextBlock).Text(FText::FromString(Name)).Font(S47Style::Mono(26)).ColorAndOpacity(Green)]
+   +SHorizontalBox::Slot().FillWidth(1).Padding(12,3,0,3)[SNew(STextBlock).Text_Lambda([Shown]{return FText::FromString(Shown.Get());}).Font(S47Style::Mono(26)).ColorAndOpacity(bAmber?Amber:Green).Justification(ETextJustify::Right).AutoWrapText(true)];
  }
  class SBar:public SLeafWidget
  {
@@ -757,8 +857,19 @@ namespace S47FreeformTerminal
     Lines(Out,L+3,G,{{Tune,Y0},{Tune,Y0+H}},Amber,2.5f);
     Text2(Out,L+3,G,TEXT("TUNED ")+S47RxLook::Num(R.Frequency,3),FMath::Clamp(Tune+8,X0,X0+W-140),Y0+H-26,RxSmall,Amber);
    }
-   else Text2(Out,L+3,G,R.Frequency<Lo?TEXT("<< TUNED BELOW THIS WINDOW"):TEXT("TUNED ABOVE THIS WINDOW >>"),R.Frequency<Lo?X0+8:X0+W-8-S47RxLook::TextWide(26,RxSmall),Y0+8,RxSmall,Amber);
-   return L+4;
+   else
+   {
+    // R8A-20261117 (the terminal critic: «<< TUNED BELOW THIS WINDOW» did not say which way to turn): the way to turn the dial and how
+    // far, on a dark plate at the side the target lies towards (higher frequencies to the right)
+    const bool bUp=R.Frequency<Lo;
+    const FString Cue=bUp?TEXT("TUNE UP >>  ")+S47RxLook::Num(P.F-R.Frequency,3)+TEXT(" MHz"):TEXT("<< TUNE DOWN  ")+S47RxLook::Num(R.Frequency-P.F,3)+TEXT(" MHz");
+    constexpr int32 CueSize=26;const float Wide=S47RxLook::TextWide(Cue.Len(),CueSize);
+    const float Cx=bUp?X0+W-Wide-18:X0+18,Cy=Y0+10;
+    Rect(Out,L+3,G,FVector2f(Cx-10,Cy-5),FVector2f(Wide+20,float(CueSize)+16),Black,true);
+    Rect(Out,L+4,G,FVector2f(Cx-10,Cy-5),FVector2f(Wide+20,float(CueSize)+16),Amber*.8f,false);
+    Text2(Out,L+4,G,Cue,Cx,Cy,CueSize,Amber);
+   }
+   return L+5;
   }
  };
  FW TuneZoom(TFunction<FS47Rx()> Receiver,TFunction<FS47Profile()> Card,TFunction<double()> Quality,float Height)
@@ -795,6 +906,7 @@ namespace S47FreeformTerminal
   TFunction<FVector2D()> Target,Current;FString Source;
   // Freeform: the marker the player drags. Without these the plot only shows the target.
   TFunction<void(FVector2D)> OnAim;TFunction<bool()> OnTarget;
+  TFunction<FVector2D()> SourceAt; // R8A-20261117: the selected source, drawn as a ring (none: not drawn)
   mutable FVector2D Shown=FVector2D(-1,-1);mutable double LastPaint=0;
   // D45-20261110 (Tom: no green flash while hunting with the mouse; a pointer and a sound that say you are getting closer).
   // Over the plot the tube draws its own cursor: a wide, thin frame far from the source that closes into a small bright square
@@ -820,8 +932,9 @@ namespace S47FreeformTerminal
    if(!OnAim)return FReply::Unhandled();Track(G,E.GetScreenSpacePosition());
    if(!E.IsMouseButtonDown(EKeys::LeftMouseButton))return FReply::Unhandled();AimFrom(G,E.GetScreenSpacePosition());return FReply::Handled();
   }
-  virtual FCursorReply OnCursorQuery(const FGeometry&,const FPointerEvent&)const override
-  {return OnAim&&IsHovered()?FCursorReply::Cursor(EMouseCursor::None):FCursorReply::Unhandled();}
+  // TOM-TRACK-20261117 (Tom, d98: «musepekeren forsvinner når du har funnet det du tracker»): the system pointer was hidden over the
+  // plot (EMouseCursor::None) in favour of the drawn frame, and on the source that frame shrinks to an amber square on top of the
+  // amber marker and its ring, so the pointer was gone. The system pointer now always shows; the drawn frame stays around it.
   virtual int32 OnPaint(const FPaintArgs&,const FGeometry& G,const FSlateRect&,FSlateWindowElementList& Out,int32 L,const FWidgetStyle&,bool)const override
   {
    // Half-sky plot: zenith at the centre of the base line, horizon on the rim,
@@ -844,16 +957,24 @@ namespace S47FreeformTerminal
    const FVector2D Want=Current?Current():FVector2D(0,0),Aim=Target?Target():FVector2D(0,0);
    if(Shown.X<0)Shown=Want;Shown+=(Want-Shown)*FMath::Min(1.,Dt*8.);
    const FVector2f Tp=At(Aim),Cp=At(Shown);
-   if(FVector2D::Distance(Shown,Aim)>.3)Dashed(Out,L+1,G,Cp,Tp,Amber*.6f,5,1.5f);
-   if(OnTarget&&OnTarget())
+   auto Circle=[](FVector2f Centre,float Radius){TArray<FVector2f> Ring;for(int32 I=0;I<=40;++I){const float A=2*PI*I/40;Ring.Add(Centre+FVector2f(FMath::Cos(A),FMath::Sin(A))*Radius);}return Ring;};
+   if(FVector2D::Distance(Shown,Aim)>.3)Dashed(Out,L+1,G,Cp,Tp,Green*.45f,5,1.5f);
+   // R8A-20261117 (the terminal critic: the plot never showed where to drag to): the selected source as a pale amber ring with its
+   // name (no guide line, so pointing stays a task)
+   const bool bMarkerOn=OnTarget&&OnTarget();
+   // TOM-TRACK-20261117 (Tom: the ring made it too easy): SourceAt gives X<0 until the player has found the source by ear
+   const FVector2D SrcAzEl=SourceAt?SourceAt():FVector2D(-1,-1);const bool bSrc=SrcAzEl.X>=0;
+   if(bSrc)
    {
-    const float Ring=16+10*Pulse(3);TArray<FVector2f> Circle;
-    for(int32 I=0;I<=32;++I){const float A=2*PI*I/32;Circle.Add(Tp+FVector2f(FMath::Cos(A),FMath::Sin(A))*Ring);}
-    Lines(Out,L+2,G,Circle,Amber,2.f);
+    const FLinearColor Sun=S47Kit::Css(0xffd060);const FVector2f Sp=At(SrcAzEl);
+    Lines(Out,L+1,G,Circle(Sp,18),Sun,2.f);
+    Text2(Out,L+1,G,TEXT("SOURCE"),Sp.X+24,Sp.Y-30,18,Sun);
+    // no line from the + to the ring: finding the way there stays the player's task (review 17 Nov)
    }
-   const float Arm=9+3*Pulse(4);
-   Lines(Out,L+2,G,{Tp-FVector2f(Arm,0),Tp+FVector2f(Arm,0)},Amber,2.5f);Lines(Out,L+2,G,{Tp-FVector2f(0,Arm),Tp+FVector2f(0,Arm)},Amber,2.5f);
-   Rect(Out,L+2,G,Tp-FVector2f(4,4),FVector2f(8,8),Amber,false);
+   if(bMarkerOn)Lines(Out,L+2,G,Circle(Tp,22+8*Pulse(3)),Amber,2.f);
+   const float Arm=13+3*Pulse(4);
+   Lines(Out,L+2,G,{Tp-FVector2f(Arm,0),Tp+FVector2f(Arm,0)},Amber,3.f);Lines(Out,L+2,G,{Tp-FVector2f(0,Arm),Tp+FVector2f(0,Arm)},Amber,3.f);
+   Rect(Out,L+2,G,Tp-FVector2f(6,6),FVector2f(12,12),Amber,false);
    Rect(Out,L+3,G,Cp-FVector2f(8,8),FVector2f(16,16),Green,false);Lines(Out,L+3,G,{Cp-FVector2f(5,5),Cp+FVector2f(5,5)},Green,1.5f);
    // D45-20261110: the operator's own cursor and the search tick, while the pointer is on the plot
    if(OnAim&&IsHovered()&&MovedAt>0) // (not before the pointer has moved: HoverLocal is still the corner)
@@ -869,11 +990,12 @@ namespace S47FreeformTerminal
    }
    Lines(Out,L+1,G,{{10,14},{26,14}},Amber,2.5f);Lines(Out,L+1,G,{{18,6},{18,22}},Amber,2.5f);Text2(Out,L+1,G,OnAim?FString(TEXT("YOUR MARKER")):TEXT("TARGET ")+Source.Left(12),34,3,18,Green);
    Rect(Out,L+1,G,FVector2f(12,32),FVector2f(12,12),Green,false);Text2(Out,L+1,G,TEXT("ARRAY (CURRENT)"),34,28,18,Green);
+   if(bSrc){const FLinearColor Sun=S47Kit::Css(0xffd060);Lines(Out,L+1,G,Circle(FVector2f(18,62),7),Sun,1.5f);Text2(Out,L+1,G,TEXT("SOURCE"),34,53,18,Sun);}
    return L+5;
   }
  };
- FW SkyPlot(TFunction<FVector2D()> Target,TFunction<FVector2D()> Current,const FString& Source,TFunction<void(FVector2D)> OnAim,TFunction<bool()> OnTarget)
- {const auto W=SNew(SSkyPlot);W->Target=Target;W->Current=Current;W->Source=Source;W->OnAim=OnAim;W->OnTarget=OnTarget;return SNew(SBox).HeightOverride(400)[W];}
+ FW SkyPlot(TFunction<FVector2D()> Target,TFunction<FVector2D()> Current,const FString& Source,TFunction<void(FVector2D)> OnAim,TFunction<bool()> OnTarget,TFunction<FVector2D()> SourceAt)
+ {const auto W=SNew(SSkyPlot);W->Target=Target;W->Current=Current;W->Source=Source;W->OnAim=OnAim;W->OnTarget=OnTarget;W->SourceAt=SourceAt;return SNew(SBox).HeightOverride(400)[W];}
 
  class SFivePoint:public SLeafWidget
  {
@@ -916,7 +1038,7 @@ namespace S47FreeformTerminal
   virtual int32 OnPaint(const FPaintArgs&,const FGeometry& G,const FSlateRect&,FSlateWindowElementList& Out,int32 L,const FWidgetStyle&,bool)const override
   {
    const FVector2f S(G.GetLocalSize());const int32 St=State?State():0;
-   const FLinearColor C=St==1?Amber:St==2?Red:St==3?Green*Pulse(7):Green;const bool Filled=St==1||St==2;
+   const FLinearColor C=St==1?GridAmber:St==2?Red:St==3?Green*Pulse(7):Green;const bool Filled=St==1||St==2;
    Rect(Out,L,G,FVector2f(2,2),S-FVector2f(4,4),C,Filled);if(Filled)Rect(Out,L+1,G,FVector2f(2,2),S-FVector2f(4,4),C,false);
    const FString T=Label?Label():FString();const float Tw=float(T.Len())*12.f;
    Text2(Out,L+2,G,T,(S.X-Tw)*.5f,(S.Y-30)*.5f,26,Filled?Ink:C);
@@ -963,4 +1085,234 @@ namespace S47FreeformTerminal
   if(bWrap)Block->AddMetadata(MakeShared<FS47WrapMark>());
   return Block;
  }
+ // ---- OPS-RECORDS-20261115: the records list that fills the glass (see the header) ----------------------------------------------
+ FString FitWords(const FString& Text,float Width,TFunctionRef<float(const FString&)> Measure)
+ {
+  if(Width<=0)return FString();
+  if(Measure(Text)<=Width)return Text;
+  static const FString Dots=TEXT("...");
+  FString Cut=Text;
+  for(;;)
+  {
+   int32 Space=INDEX_NONE;Cut.FindLastChar(TEXT(' '),Space);
+   if(Space<=0)break;
+   Cut.LeftInline(Space);
+   FString Try=Cut;Try.TrimEndInline();
+   while(!Try.IsEmpty()&&(Try[Try.Len()-1]==TEXT(',')||Try[Try.Len()-1]==TEXT(';')||Try[Try.Len()-1]==TEXT(':')||Try[Try.Len()-1]==TEXT('/')||Try[Try.Len()-1]==TEXT('-')||Try[Try.Len()-1]==TEXT('.'))){Try.LeftChopInline(1);Try.TrimEndInline();}
+   if(!Try.IsEmpty()&&Measure(Try+Dots)<=Width)return Try+Dots;
+  }
+  // one word longer than the cell
+  FString Word=Text;int32 Space=INDEX_NONE;if(Word.FindChar(TEXT(' '),Space))Word.LeftInline(Space);
+  while(Word.Len()>1&&Measure(Word+Dots)>Width)Word.LeftChopInline(1);
+  return Measure(Word+Dots)<=Width?Word+Dots:FString();
+ }
+ namespace
+ {
+  float MeasureX(const FString& S,const FSlateFontInfo& F)
+  {
+   if(!FSlateApplication::IsInitialized()||!FSlateApplication::Get().GetRenderer())return .4f*F.Size/.75f*S.Len();
+   return float(FSlateApplication::Get().GetRenderer()->GetFontMeasureService()->Measure(S,F).X);
+  }
+  const FButtonStyle& RowStyle(){static const FButtonStyle S=MakeStyle(FLinearColor::Transparent,S47Kit::Css(0x8cffa4,.10f),S47Kit::Css(0x8cffa4,.18f),FLinearColor::Transparent,0.f).SetNormalPadding(FMargin(0)).SetPressedPadding(FMargin(0));return S;}
+  // A line of text that ends at a word when its column is too narrow for it (FitWords), measured again when the column changes.
+  class SFitText:public SCompoundWidget
+  {
+  public:
+   SLATE_BEGIN_ARGS(SFitText){} SLATE_ARGUMENT(FString,Value) SLATE_ARGUMENT(FSlateFontInfo,Font) SLATE_ATTRIBUTE(FSlateColor,Colour) SLATE_END_ARGS()
+   void Construct(const FArguments& A)
+   {
+    Full=A._Value;FontNow=A._Font;SetClipping(EWidgetClipping::ClipToBounds);
+    ChildSlot[SAssignNew(Block,STextBlock).Text(FText::FromString(Full)).Font(FontNow).ColorAndOpacity(A._Colour)];
+   }
+   virtual void Tick(const FGeometry& G,const double InNow,const float InDt)override
+   {
+    SCompoundWidget::Tick(G,InNow,InDt);
+    const float W=float(G.GetLocalSize().X);
+    if(W<=1.f||FMath::Abs(W-FitW)<.5f)return;
+    FitW=W;const FSlateFontInfo F=FontNow;
+    Block->SetText(FText::FromString(FitWords(Full,W,[&F](const FString& S){return MeasureX(S,F);})));
+   }
+   virtual FVector2D ComputeDesiredSize(float Scale)const override{const FVector2D D=SCompoundWidget::ComputeDesiredSize(Scale);return FVector2D(FMath::Min(D.X,24.),D.Y);}
+  private:
+   FString Full;FSlateFontInfo FontNow;TSharedPtr<STextBlock> Block;float FitW=-1.f;
+  };
+  class SRecordList:public SCompoundWidget
+  {
+  public:
+   SLATE_BEGIN_ARGS(SRecordList){} SLATE_END_ARGS()
+   void Construct(const FArguments&,const FRecordList& InList)
+   {
+    In=InList;Sel=In.Rows.IsEmpty()?-1:FMath::Clamp(In.Selected,0,In.Rows.Num()-1);
+    FontNow=S47Style::Mono(float(In.Size));HeadFont=S47Style::Mono(20.f);
+    CharW=FMath::Max(4.f,MeasureX(TEXT("0000000000"),FontNow)/10.f);
+    GreenNow=Green;AmberNow=Amber;LineNow=Line;DimNow=Dim;
+    // which columns have something to show
+    const int32 Cols=In.Head.Num();Shown.Init(false,Cols);Chars.Init(1,Cols);
+    for(int32 C=0;C<Cols;++C)
+    {
+     const float Wd=In.Widths.IsValidIndex(C)?In.Widths[C]:1.f;
+     int32 Longest=0;bool bAny=false;
+     for(const FRecordRow& R:In.Rows)if(R.Cells.IsValidIndex(C)&&!R.Cells[C].IsEmpty()){bAny=true;Longest=FMath::Max(Longest,R.Cells[C].Len());}
+     Shown[C]=bAny||(Wd>0&&In.Rows.IsEmpty());
+     Chars[C]=Wd>0?0:FMath::Clamp(FMath::Max(Longest,In.Head[C].Len()),1,FMath::Max(1,FMath::RoundToInt(-Wd)));
+    }
+    Build(900.f);
+   }
+   virtual bool SupportsKeyboardFocus()const override{return true;}
+   virtual FReply OnKeyDown(const FGeometry&,const FKeyEvent& E)override
+   {
+    const FKey K=E.GetKey();
+    const bool Up=K==EKeys::Up||K==EKeys::Gamepad_DPad_Up||K==EKeys::Gamepad_LeftStick_Up;
+    const bool Down=K==EKeys::Down||K==EKeys::Gamepad_DPad_Down||K==EKeys::Gamepad_LeftStick_Down;
+    const bool Left=K==EKeys::Left||K==EKeys::Gamepad_DPad_Left||K==EKeys::Gamepad_LeftStick_Left;
+    const bool Right=K==EKeys::Right||K==EKeys::Gamepad_DPad_Right||K==EKeys::Gamepad_LeftStick_Right;
+    const bool Accept=K==EKeys::Enter||K==EKeys::SpaceBar||K==EKeys::Gamepad_FaceButton_Bottom;
+    if(K==EKeys::Gamepad_LeftShoulder||K==EKeys::Gamepad_RightShoulder||K==EKeys::Tab)
+    {
+     if(!In.OnTab)return FReply::Unhandled();
+     const int32 Dir=K==EKeys::Gamepad_LeftShoulder||(K==EKeys::Tab&&E.IsShiftDown())?-1:1;
+     Key(2);const TFunction<void(int32)> Fn=In.OnTab;Fn(Dir);return FReply::Handled(); // (the owner builds the page again: nothing of this is touched after)
+    }
+    if(K==EKeys::Gamepad_RightStick_Up||K==EKeys::Gamepad_RightStick_Down){ScrollDetail(K==EKeys::Gamepad_RightStick_Up?-1:1);return FReply::Handled();}
+    if(bReading)
+    {
+     if(Up||Down){ScrollDetail(Up?-1:1);return FReply::Handled();}
+     if(K==EKeys::PageUp||K==EKeys::PageDown){ScrollDetail(K==EKeys::PageUp?-6:6);return FReply::Handled();}
+     if(Left||Accept){bReading=false;Key(0);return FReply::Handled();}
+     return FReply::Unhandled();
+    }
+    if(Sel<0)return Left?FReply::Unhandled():FReply::Handled(); // nothing to choose; the keys stay here, LEFT goes to the menu
+    if(Up||Down){Pick(FMath::Clamp(Sel+(Up?-1:1),0,In.Rows.Num()-1));return FReply::Handled();}
+    if(K==EKeys::PageUp||K==EKeys::PageDown||K==EKeys::Gamepad_LeftTrigger||K==EKeys::Gamepad_RightTrigger){Pick(FMath::Clamp(Sel+(K==EKeys::PageUp||K==EKeys::Gamepad_LeftTrigger?-1:1)*PageRows(),0,In.Rows.Num()-1));return FReply::Handled();}
+    if(K==EKeys::Home||K==EKeys::End){Pick(K==EKeys::Home?0:In.Rows.Num()-1);return FReply::Handled();}
+    if(Accept){Open();return FReply::Handled();}
+    if(Right){bReading=true;Key(0);return FReply::Handled();}
+    return FReply::Unhandled(); // LEFT: on to the OPS menu
+   }
+   virtual void Tick(const FGeometry& G,const double InNow,const float InDt)override
+   {
+    SCompoundWidget::Tick(G,InNow,InDt);
+    // The height left on the glass under the list's top: the frame's own scroll box, less what stands above this.
+    if(!Outer.IsValid())for(TSharedPtr<SWidget> P=GetParentWidget();P.IsValid();P=P->GetParentWidget())if(P->GetType()==FName(TEXT("SScrollBox"))){Outer=StaticCastSharedPtr<SScrollBox>(P);break;}
+    if(const TSharedPtr<SScrollBox> S=Outer.Pin())
+    {
+     const FGeometry& SG=S->GetTickSpaceGeometry();
+     const float Top=float(SG.AbsoluteToLocal(G.GetAbsolutePosition()).Y)+S->GetScrollOffset();
+     const float Want=FMath::Max(MinHigh(),float(SG.GetLocalSize().Y)-Top-4.f);
+     if(float(SG.GetLocalSize().Y)>50.f&&FMath::Abs(Want-High)>1.f){High=Want;Invalidate(EInvalidateWidgetReason::Layout);}
+    }
+    const float W=float(G.GetLocalSize().X);
+    if(W>50.f&&Side(W)!=bSide)Build(W);
+    if(bScrollTo&&List.IsValid()&&RowWidgets.IsValidIndex(Sel)){bScrollTo=false;List->ScrollDescendantIntoView(RowWidgets[Sel],false,EDescendantScrollDestination::IntoView);}
+   }
+  private:
+   FRecordList In;int32 Sel=-1;bool bReading=false,bSide=true,bScrollTo=true;float High=560.f,CharW=10.f;
+   FSlateFontInfo FontNow,HeadFont;FLinearColor GreenNow,AmberNow,LineNow,DimNow;
+   TArray<bool> Shown;TArray<int32> Chars;TArray<TSharedRef<SWidget>> RowWidgets;
+   TSharedPtr<SScrollBox> List,DetailScroll;TSharedPtr<SBox> DetailHolder;TWeakPtr<SScrollBox> Outer;
+   float MinHigh()const{return 8*(CharW*2.6f+10.f);}
+   float CellPx(int32 C)const{return Chars[C]*CharW+12.f;}
+   float FixedPx(bool bDrop)const{float Px=CharW*1.5f+16.f;for(int32 C=0;C<Chars.Num();++C)if(Shown[C]&&Chars[C]>0&&!(bDrop&&Optional(C)))Px+=CellPx(C);return Px;}
+   // the columns a narrow list gives up first: those between the first and the title (TIME, PLACE), the detail still says them
+   bool Optional(int32 C)const{return C>0&&Chars[C]>0&&C+1<Chars.Num()&&In.Widths.IsValidIndex(C+1)&&(In.Widths[C+1]>0||Optional(C+1));}
+   float DetailPx(float W)const{return FMath::Max(28.f*CharW+28.f,.34f*W);}
+   bool Side(float W)const{return W-DetailPx(W)-14.f>=FixedPx(false)+20.f*CharW;}
+   int32 PageRows()const{const float H=List.IsValid()?float(List->GetTickSpaceGeometry().GetLocalSize().Y):400.f;return FMath::Max(1,int32(H/(CharW*2.6f+10.f))-1);}
+   void ScrollDetail(int32 Lines){if(DetailScroll.IsValid())DetailScroll->SetScrollOffset(FMath::Clamp(DetailScroll->GetScrollOffset()+Lines*CharW*2.5f*1.6f,0.f,DetailScroll->GetScrollOffsetOfEnd()));}
+   void Pick(int32 I)
+   {
+    if(I==Sel||!In.Rows.IsValidIndex(I))return;
+    Sel=I;bReading=false;bScrollTo=true;Hover();ShowDetail();
+    if(In.OnPick){const TFunction<void(int32)> Fn=In.OnPick;Fn(I);} // (last: an owner may build the page again)
+   }
+   void Open()
+   {
+    if(!In.Rows.IsValidIndex(Sel))return;
+    Key(2);
+    if(In.OnOpen){const TFunction<void(int32)> Fn=In.OnOpen;Fn(Sel);return;}
+    bReading=!bReading;
+   }
+   void ShowDetail()
+   {
+    if(!DetailHolder.IsValid())return;
+    if(DetailScroll.IsValid())DetailScroll->SetScrollOffset(0);
+    if(!In.Rows.IsValidIndex(Sel)){DetailHolder->SetContent(SNullWidget::NullWidget);return;}
+    if(In.Detail){DetailHolder->SetContent(In.Detail(Sel));return;}
+    const FRecordRow& R=In.Rows[Sel];
+    TSharedRef<SVerticalBox> V=SNew(SVerticalBox);
+    auto Wrap=[](const FString& S,FLinearColor C,const FSlateFontInfo& F){return SNew(STextBlock).Text(FText::FromString(S)).Font(F).ColorAndOpacity(C).AutoWrapText(true);};
+    if(!R.Head.IsEmpty())V->AddSlot().AutoHeight().Padding(0,0,0,4)[Wrap(R.Head,AmberNow,FontNow)];
+    for(const FString& F:R.Facts)if(!F.IsEmpty())V->AddSlot().AutoHeight().Padding(0,1)[Wrap(F,GreenNow*.82f,HeadFont)];
+    if(!R.Body.IsEmpty())V->AddSlot().AutoHeight().Padding(0,8,0,0)[Wrap(R.Body,GreenNow,FontNow)];
+    DetailHolder->SetContent(V);
+   }
+   TSharedRef<SWidget> Cells(int32 Index,bool bHead)
+   {
+    TSharedRef<SHorizontalBox> H=SNew(SHorizontalBox);
+    const TAttribute<FSlateColor> Ink2=bHead?TAttribute<FSlateColor>(FSlateColor(GreenNow*.8f)):TAttribute<FSlateColor>::CreateLambda([this,Index]
+     {return FSlateColor(Index==Sel&&!bReading?Ink:In.Rows.IsValidIndex(Index)&&In.Rows[Index].bNew?AmberNow:GreenNow);});
+    // the marker: always there for the row chosen, so the eye finds it on a TV across the room
+    H->AddSlot().AutoWidth().VAlign(VAlign_Center)[SNew(SBox).WidthOverride(CharW*1.5f+4.f)
+     [SNew(STextBlock).Font(bHead?HeadFont:FontNow).ColorAndOpacity(Ink2).Text_Lambda([this,Index,bHead]{return FText::FromString(!bHead&&Index==Sel?TEXT(">"):TEXT(""));})]];
+    for(int32 C=0;C<In.Head.Num();++C)
+    {
+     if(!Shown[C]||(bCompact&&Optional(C)))continue;
+     const FString Value=bHead?In.Head[C]:In.Rows[Index].Cells.IsValidIndex(C)?In.Rows[Index].Cells[C]:FString();
+     const TSharedRef<SWidget> Cell=SNew(SFitText).Value(Value).Font(bHead?HeadFont:FontNow).Colour(Ink2);
+     if(Chars[C]>0)H->AddSlot().AutoWidth().VAlign(VAlign_Center).Padding(6,0)[SNew(SBox).WidthOverride(CellPx(C)-12.f)[Cell]];
+     else H->AddSlot().FillWidth(FMath::Max(.1f,In.Widths.IsValidIndex(C)?In.Widths[C]:1.f)).VAlign(VAlign_Center).Padding(6,0)[Cell];
+    }
+    return H;
+   }
+   bool bCompact=false;
+   void Build(float W)
+   {
+    bSide=Side(W);
+    // below the list, the title column must still have room: give up TIME and PLACE there (the record beside says them)
+    bCompact=!bSide&&W-FixedPx(false)<22.f*CharW;
+    RowWidgets.Reset();
+    TSharedRef<SVerticalBox> Rows=SNew(SVerticalBox);
+    for(int32 I=0;I<In.Rows.Num();++I)
+    {
+     if(I>0&&In.Rows[I].Group!=In.Rows[I-1].Group)Rows->AddSlot().AutoHeight().Padding(CharW*1.5f,3,4,3)[Rule(LineNow,1.f)]; // a thin line between nights
+     const TSharedRef<SWidget> Row=SNew(SBorder).BorderImage(Fill()).Padding(0)
+      .BorderBackgroundColor_Lambda([this,I]{return FSlateColor(I==Sel?(bReading?LineNow*.7f:AmberNow):FLinearColor::Transparent);})
+      [SNew(SButton).ButtonStyle(&RowStyle()).IsFocusable(false).ContentPadding(FMargin(2,4)).OnHovered_Lambda([]{Hover();})
+       .OnClicked_Lambda([this,I]{if(I==Sel)Open();else Pick(I);return FReply::Handled();})[Cells(I,false)]];
+     RowWidgets.Add(Row);Rows->AddSlot().AutoHeight()[Row];
+    }
+    if(In.Rows.IsEmpty())Rows->AddSlot().AutoHeight().Padding(10,8)[SNew(STextBlock).Text(FText::FromString(In.Empty)).Font(FontNow).ColorAndOpacity(GreenNow*.8f).AutoWrapText(true)];
+    SAssignNew(List,SScrollBox).ScrollBarThickness(FVector2D(5,5))+SScrollBox::Slot()[Rows];
+    const TSharedRef<SWidget> Hint=SNew(STextBlock).Font(HeadFont).ColorAndOpacity(GreenNow*.75f).AutoWrapText(true).Text_Lambda([this]
+    {
+     const bool Pad=S47Gamepad::UsingGamepad();const int32 N=In.Rows.Num();
+     const FString Where=N?FString::Printf(TEXT("%d OF %d"),Sel+1,N):FString(TEXT("NONE"));
+     const FString OpenWord=In.OnOpen?In.OpenLabel:FString(TEXT("READ"));
+     if(bReading)return FText::FromString(Where+(Pad?TEXT("   UP DOWN SCROLL   A LIST"):TEXT("   UP DOWN SCROLL   ENTER LIST")));
+     return FText::FromString(Where+(Pad?TEXT("   LB RB TAB   UP DOWN   A "):TEXT("   TAB   UP DOWN   ENTER "))+OpenWord);
+    });
+    const TSharedRef<SWidget> ListPanel=SNew(SBorder).BorderImage(Outline()).BorderBackgroundColor(LineNow).Padding(2)
+     [SNew(SVerticalBox)
+      +SVerticalBox::Slot().AutoHeight().Padding(2,4)[Cells(0,true)]
+      +SVerticalBox::Slot().AutoHeight()[Rule()]
+      +SVerticalBox::Slot().FillHeight(1).Padding(0,2)[List.ToSharedRef()]
+      +SVerticalBox::Slot().AutoHeight()[Rule(DimNow)]
+      +SVerticalBox::Slot().AutoHeight().Padding(10,3)[Hint]];
+    SAssignNew(DetailHolder,SBox);
+    SAssignNew(DetailScroll,SScrollBox).ScrollBarThickness(FVector2D(5,5))+SScrollBox::Slot().Padding(12,8)[DetailHolder.ToSharedRef()];
+    const TSharedRef<SWidget> DetailPanel=SNew(SBorder).BorderImage(Outline()).Padding(2)
+     .BorderBackgroundColor_Lambda([this]{return FSlateColor(bReading?AmberNow:LineNow);})[DetailScroll.ToSharedRef()];
+    TSharedRef<SWidget> Body=SNullWidget::NullWidget;
+    if(bSide)Body=SNew(SHorizontalBox)
+     +SHorizontalBox::Slot().FillWidth(1)[ListPanel]
+     +SHorizontalBox::Slot().AutoWidth().Padding(14,0,0,0)[SNew(SBox).WidthOverride(DetailPx(W))[DetailPanel]];
+    else Body=SNew(SVerticalBox)
+     +SVerticalBox::Slot().FillHeight(.62f)[ListPanel]
+     +SVerticalBox::Slot().FillHeight(.38f).Padding(0,10,0,0)[DetailPanel];
+    ChildSlot[SNew(SBox).HeightOverride_Lambda([this]{return FOptionalSize(High);})[Body]];
+    ShowDetail();bScrollTo=true;
+   }
+  };
+ }
+ FW RecordList(const FRecordList& In){return SNew(SRecordList,In);}
 }
