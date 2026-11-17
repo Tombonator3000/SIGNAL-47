@@ -75,6 +75,8 @@ struct FS47AlbumShot
 	bool bOdd = false;
 	// LOOP-R2A-20261116: the flash fired for this frame (saved as "flash", only when it did): a figure in it pays $5 more at OPS
 	bool bFlash = false;
+	// DEVELOP-FINDS-20261117: the developing has looked for what is too small on it (FS47Enlarger::Developed); saved as "devChecked", only when set
+	bool bDevChecked = false;
 	// En lesbar erstatnings-JPEG er ikke det opprinnelige fotografiet.
 	bool bUnavailable = false;
 	/** ENLARGE-20261108: the negative, twice the print's size, as it was rendered (no grain): a data URL, or empty. Only the newest
