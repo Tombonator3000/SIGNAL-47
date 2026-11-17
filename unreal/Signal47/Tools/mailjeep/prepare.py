@@ -113,6 +113,10 @@ def main():
             bpy.data.objects.remove(o)
     # Modifikatorer (speil, geometrinoder) brukes, så alt er vanlig geometri i verdensrom.
     meshes = list(bpy.data.objects)
+    # To av hjulene har nøkkelrammer på posisjonen i kilden: de ville hoppe tilbake ved eksport og render.
+    for o in meshes:
+        o.animation_data_clear()
+        o.data.animation_data_clear() if o.data.animation_data else None
     for o in meshes:
         o.hide_set(False); o.hide_viewport = False; o.select_set(True)
     bpy.context.view_layer.objects.active = meshes[0]
