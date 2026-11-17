@@ -447,7 +447,17 @@ void FS47FreeformSession::StepPulseCauseTest(double Dt)
    if(M->Inter&&M->Inter->Get(TEXT("ff:pulse-patch")))M->Inter->UseId(TEXT("ff:pulse-patch"));else{SettlePulse(Cause,TEXT("(the cause test: the cable seated by hand)"));TakeSettledLine();} // (no toast: OPS's line is dropped)
    Need(!PulsePatchLoose(),TEXT("seated, the cable is no longer loose"));
   }
-  if(Cause==ECause::Transmitter&&S){const FString Place=S->Place;Places->UseRig(Place);Places->Step(.02);Need(!PulseRigAt(Place)&&!Places->RigShown(Place),TEXT("unclipped, the rig is gone"));}
+  if(Cause==ECause::Transmitter&&S)
+  {
+   const FString Place=S->Place;Places->UseRig(Place);Places->Step(.02);Need(!PulseRigAt(Place)&&!Places->RigShown(Place),TEXT("unclipped, the rig is gone"));
+   // TOM-SLIP-20261117: the slip that pointed at the rig is done with once it is unclipped (ticked on the notebook, off the map)
+   FS47MapView View;Places->FillMap(View);bool bCircle=false;
+   for(const FS47Places::FBearing& B:Places->Bearings())if(B.SourceId==Id&&B.bRing)
+   {
+    for(const FS47MapMark& Mk:View.Marks)bCircle|=Mk.Kind==TEXT("slip_circle")&&Mk.At.IsSet()&&FMath::IsNearlyEqual(Mk.At->T,B.RingX,1.)&&FMath::IsNearlyEqual(Mk.At->M,B.RingZ,1.);
+   }
+   Need(!bCircle,TEXT("unclipped, the rig's bearing slip has no circle left on the map"));
+  }
   if(FS47FieldSources::Local(Cause))Need(PulseStanding(Next)==nullptr,TEXT("settled, the next take is clean"));
   J->Stage=EJobStage::Filed;J->bPaid=true;
   TestCause=ECause::None;
