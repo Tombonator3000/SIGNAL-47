@@ -4,6 +4,7 @@
 #include "S47RoswellWorld.h"
 #include "S47TripoCreature.h"
 #include "S47DoorVisit.h"
+#include "S47PaleBody.h"
 
 class US47Main;
 class AS47Web;
@@ -60,6 +61,30 @@ public:
  void DevCancel();
  static bool SelfTest(TArray<FString>& Lines);
 
+ // SCREEN-TALL-20261117 (Tom, 17 November: «we SHOULD put in a tall one to scare players at random when they look at the PC
+ // screen»). At a SARO screen (any terminal on the glass), at night, rarely: the tall one stands at the left edge of the view, in
+ // the room behind the desk or out at the window, still, looking at the player. When the player steps back from the screen it is
+ // gone, and nothing says it was there (no night log, no record, no sound). A glimpse (the tiers' Glimpse at SARO), not near
+ // contact: no chase, no taking, not the night's danger slot. Never night 1, at most once a night, about one night in eight
+ // (by the game's seed), only after 20 s at the screen, never during a danger, a scripted scene or the big night's night.
+ struct FScreenTallIn
+ {
+  int32 Seed=0,Night=1,ShownNight=0;
+  double Hour=12,AtScreenFor=0; // hour of the day (0 to 24); seconds at the glass this sitting
+  bool bAtScreen=false,bQuiet=true,bDanger=false,bBig=false;
+ };
+ static constexpr float ScreenTallShare=.125f;
+ static constexpr double ScreenTallAfter=20.;
+ static constexpr double ScreenTallFrom=22.; // night hour it may come from (weeks 1 to 3; the fourth: from dark)
+ // Whether tonight is one of its nights (pure, by the seed; never night 1).
+ static bool ScreenTallTonight(int32 Seed,int32 Night);
+ // Whether it may stand there now (pure): every rule above but where it can stand.
+ static bool ScreenTallMay(const FScreenTallIn& In);
+ bool ScreenTallShown() const{return bScreenTall;}
+ int32 ScreenTallNightOf() const{return ScreenTallNight;}
+ // Developer menu: the next sitting at a SARO screen shows it after a few seconds, whatever the night (where it stands still measured).
+ void DevScreenTall(){bScreenTallDev=true;ScreenSitFor=0;ScreenSitWait=3;}
+
  // Something at a shut door (FS47DoorVisit), which shares the body and goes in turn with the rest of this.
  FS47DoorVisit& Door(){return *DoorVisit;}
  bool DoorPressed(const FString& DoorKey){return DoorVisit->Pressed(DoorKey);}
@@ -113,6 +138,19 @@ private:
  double FloodClock=0,FloodFor=0;
  int32 FloodWho=0,FloodRollDay=0,FloodCount=0;
 
+ // SCREEN-TALL-20261117: the tall one at the screen's edge.
+ TSharedPtr<FS47PaleBody> ScreenTallBody;
+ TWeakObjectPtr<AS47Web> ScreenTallScene;
+ bool bScreenTall=false,bScreenTallDev=false,bScreenTallFailed=false,bWasAtScreen=false;
+ int32 ScreenTallNight=0,ScreenTallTries=0;
+ double ScreenSitFor=0,ScreenSitWait=0,ScreenTallClock=0,ScreenTallYaw=0,ScreenTallRetry=0;
+ FVector ScreenTallFeet=FVector::ZeroVector;
+ bool AtSaroScreen() const;
+ bool ScreenTallDanger() const;
+ bool ScreenTallMustGo() const;
+ bool PlaceScreenTall(const FS47Cam& Cam,FVector& OutFeet) const;
+ void StepScreenTall(double Dt);
+ void HideScreenTall(const TCHAR* Why);
  bool Quiet() const;
  bool BuildBody();
  void StepPeek(double Dt);
