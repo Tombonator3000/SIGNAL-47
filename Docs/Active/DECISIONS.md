@@ -16,6 +16,19 @@ Tom 17. november: oppstartsteksten («SARO / SYSTEM INITIALIZATION») og «PRESS
 - **Gjenbruk:** bildepakken bygger på formatet til TV-programmet i spillet. Logoen, kortene, ansiktet og musikken lages av `Tools/bumper`.
 - **Navnet på skjermen:** «TOM'S HAPPY HAPPY FUNTIMES EMPORIUM» med engelsk apostrof, til Tom sier noe annet.
 
+## Tom 17. november: hendelser hver natt (hovedregel)
+
+Toms formulering, gjeldende fra 17. november. Kode: `loop-r15a`.
+
+**Hver natt skal spilleren få minst én merkbar hendelse å reagere på.** Det kan være et signal å undersøke, en endring å følge opp eller en trussel å håndtere.
+
+- **Planlagte oppdrag og sekvenser starter garantert** når de står på planen: «Signalet ved Alderete» første natt, de store sekvensene natt 2 og 3 og ukesaken. Regissørskript og de store sekvensene kan starte tidligere på natta når det er ønsket.
+- **Andre hendelser velges av den eksisterende hendelsesregissøren** ut fra situasjonen.
+- **Netter uten planlagt innhold:** regissøren sørger for at minst én hendelse når spilleren før natta er over. Har ingen hendelse nådd spilleren innen et fastsatt tidspunkt, velger regissøren en egnet reservehendelse. **Reserven kan være rolig, urovekkende eller farlig.**
+- **M1 er oppfylt når ingen netter er tomme.** En hendelse teller når den gir spilleren et merkbart signal eller en konkret endring de kan reagere på. Maskinprøven 14. november ga 3–7 hendelser per natt og ingen tomme netter; det er testresultatet. Minstekravet er én merkbar hendelse hver natt.
+
+I koden: det fastsatte tidspunktet er gulvet kl. 02:00 (`S47Happenings` `FloorOpen`/`StepFloor`, 02:00–05:30, fra natt 2, ikke på planlagte netter). Det tilbød til nå bare rolige og urovekkende hendelser. Fra `loop-r15a` kan reserven også være farlig: én gang per natt avgjør en trekning med ukas faretall (0 natt 1–4, 0,5 fra natt 5, se kurven) om farlige hendelser som passer der spilleren er, prøves først. De følger sine egne regler (første dag, ro etter fare, høyst ett farlig møte per natt); passer ingen, prøves de rolige og urovekkende som før.
+
 ## Tom 17. november morgen: tallene fra nattskiftet
 
 Toms svar på morgenrapporten. Kode: `loop-r14b`.
@@ -23,7 +36,7 @@ Toms svar på morgenrapporten. Kode: `loop-r14b`.
 - **Økonomi runde 3:** «ta det du synes er best». Tallene under «Økonomi runde 3» gjelder som de står. Regningen over $80-taket varsles allerede to dager før og i ukeoppgjøret («WRITTEN OFF ABOVE THE $80 CARRY LIMIT»); ikke nytt varsel.
 - **Glimt:** «oftere glimt». Kurven får eget `glimpse`-tall (1,0 / 1,0 / 1,1 / 1,25 / 1,45, slutten av måneden 1,6) i stedet for nærværstallet, som i uke 1 holdt glimtene nede. `horizon_figure` kan komme hver natt (19:30–02:30), `beam_figure` fra natt 6, `road_glimpse` fra natt 2 og høyst én gang per natt. Modell: glimt per kveld ute i uke 1 fra ~0,14 til ~0,6, med fjerne syn ~0,9. Ingen av dem blir fulle møter; mellomrommet på 2–6 min og mørkeregelen gjelder som før.
 - **Fare:** «hev fare til 0,5». Kurven fra natt 5: 0,3 → 0,5; uke 2 0,4 → 0,6 og uke 3 0,6 → 0,7, så eskaleringen holder. Uke 4 0,85 og slutten av måneden 1,0 uendret.
-- **Ingen fast garantert fare.** Som avtalt før (1. nov regissøren, 15. nov planlagte stedsscenarier, M1 «noe hver natt»): hver natt skjer noe tilfeldig, valgt av regissøren etter sted og situasjon. Gulvet mot døde netter finnes (`S47Happenings` `FloorOpen`/`StepFloor`, 02:00–05:30, aldri fare). Det som er garantert er de regisserte oppdragene (Alderete, store natt, ukesaken) som kan legges inn for å gi spilleren et bestemt oppdrag.
+- **Ingen fast garantert fare.** Som avtalt før (1. nov regissøren, 15. nov planlagte stedsscenarier, M1 «noe hver natt»): hver natt skjer noe tilfeldig, valgt av regissøren etter sted og situasjon. Gulvet mot døde netter finnes (`S47Happenings` `FloorOpen`/`StepFloor`, 02:00–05:30); se «hendelser hver natt» over for reserven. Det som er garantert er de regisserte oppdragene (Alderete, store natt, ukesaken) som kan legges inn for å gi spilleren et bestemt oppdrag.
 - **Kortere mottakeroverskrift (8a):** vurderes; uendret til Tom bestemmer.
 - **Runde 9a** (tegnede dagsspor, ekstra lapp mellom Alderete og gruva, betalt vindmøllebilde): «ja». Levert i d90.
 - **Kjøring:** «litt fortere på grusvei og i naturen». Bilens toppfart på grus og løs mark er 17 % høyere (grus ~20 → ~23,5 m/s, mark ~12 → ~14 m/s); asfalt uendret. Lagt på bilens egen faktor (`S47Outfit` `StockLooseTop`), så underlagene og opptaksprøvene fra webversjonen står. Dekkene gir fortsatt mer.
