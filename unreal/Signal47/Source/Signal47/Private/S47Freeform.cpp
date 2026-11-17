@@ -210,7 +210,7 @@ void FS47FreeformSession::Begin(const S47J::FObj& Saved,bool bLethal,bool bOneNi
  // A new Freeform game opens with the first-shift tutorial; dev/test runs opt in with -S47FreeformTutorial.
  Tutorial=!Saved&&M&&M->Flow&&(!M->Flow->bDevRun||FParse::Param(FCommandLine::Get(),TEXT("S47FreeformTutorial")))?1:0;
  DriveCheckAt=-1;DriveCheckDay=DriveCheckDish=DriveCheckTone=0;DriveCheckResult.Reset();TutorialJobId.Empty();FieldFocus=-1;bMailboxStart=false;bStationLocked=bDarkTold=false;
- DayNumber=1;WorldClock=8*3600;Cash=StartCash;Loan=0;Selected=AudioSourceIndex=SelectedDish=0;WokenNight=RousedNight=0;WakeClock=0;ReviewWeek=Carried=StandbyTotal=0;LastPay=20;SideWeek=SidePaid=Repairs=0;OddDay=OddPaid=0;CloseTail=0;
+ DayNumber=1;WorldClock=8*3600;Cash=StartCash;BillWarnedDay=0;Loan=0;Selected=AudioSourceIndex=SelectedDish=0;WokenNight=RousedNight=0;WakeClock=0;ReviewWeek=Carried=StandbyTotal=0;LastPay=20;SideWeek=SidePaid=Repairs=0;OddDay=OddPaid=0;CloseTail=0;
  Settle=CrossSample=AudioCursor=AutosaveAt=IntegrationPulse=0;CrossPoint=0;bCrossRunning=false;ArrayJob.Empty();
  SkyFix.Reset();SkyFixJob.Empty();SkyTabKey.Empty();SkyHandAt=-1; // RX-ACQUIRE-SKY-20261113: no chart, page or hand-over carried from another game
  if(!Saved&&bOneNight){Tutorial=0;WorldClock=17*3600+20*60;} // Story's one night: day 1, from the drive to SARO at 17:20 (Tom 12 Nov: like the old Story; at SARO about 18:00), nothing to teach
@@ -884,6 +884,7 @@ void FS47FreeformSession::Step(double Dt)
   AutosaveAt+=D;if(AutosaveAt>=30){AutosaveAt=0;Changed();}
   StepCaseReplies();
   StepWeeklyReview();
+  StepBillWarning(); // LOOP-R8B-20261117
   StepRewards(D); // LOOP-R2A-20261116: the morning sheet at 08:00, the catalog opened by field work
  }
  if(!ArrayMotionHeld())StepWork(D);
@@ -4400,8 +4401,27 @@ void FS47FreeformSession::BreakGear(const FString& What,int32 Fee)
 }
 FString FS47FreeformSession::NextReviewText()const
 {
- const FWeekCosts X=WeekCosts(ReviewWeek+1);
- return FString::Printf(TEXT("DAY %d / $%d SO FAR"),NextReviewDay(),ReviewPowerNow()+ReviewFuel+X.Total()+Carried);
+ return FString::Printf(TEXT("DAY %d / $%d SO FAR"),NextReviewDay(),ProjectedBill());
+}
+int32 FS47FreeformSession::ProjectedBill()const{return ReviewPowerNow()+ReviewFuel+WeekCosts(ReviewWeek+1).Total()+Carried;}
+FString FS47FreeformSession::BillWarnText(int32 Bill,int32 InHand)
+{
+ return FString::Printf(TEXT("Weekly sheet in two days: $%d so far, $%d in the budget. What is short is carried, up to $%d."),Bill,InHand,int32(ArrearsCap));
+}
+FString FS47FreeformSession::ForgivenLine(int32 Forgiven)
+{
+ return Forgiven>0?FString::Printf(TEXT("\nWRITTEN OFF ABOVE THE $%d CARRY LIMIT $%d"),int32(ArrearsCap),Forgiven):FString();
+}
+void FS47FreeformSession::StepBillWarning()
+{
+ if(!RulesLive()||Tutorial>0||BillWarnedDay==DayNumber)return;
+ // Not on top of the morning's new cards (08:00): half an hour into the day.
+ if(FMath::Fmod(FMath::Max(0.,WorldClock-8*3600.),SecondsPerDay)<1800.)return;
+ BillWarnedDay=DayNumber;
+ const int32 Bill=ProjectedBill();
+ if(!BillWarnDue(DayNumber,NextReviewDay(),Bill,Cash))return;
+ if(M&&M->UI)M->UI->Toast(BillWarnText(Bill,Cash),6);
+ UE_LOG(LogTemp,Display,TEXT("S47: weekly sheet warning on day %d: $%d so far, $%d in hand (review day %d)"),DayNumber,Bill,Cash,NextReviewDay());
 }
 FS47FreeformSession::FWeekCosts FS47FreeformSession::WeekCosts(int32 Week)const
 {
@@ -4434,6 +4454,7 @@ void FS47FreeformSession::StepWeeklyReview()
   const int32 Before=Carried,Bill=ReviewPowerFor(ReviewWeek,AvailableDishCount())+ReviewFuel+X.Total()+Before;
   const int32 Paid=FMath::Min(Cash,Bill);
   Cash-=Paid;Carried=FMath::Min(ArrearsCap,Bill-Paid);
+  const int32 Forgiven=Bill-Paid-Carried; // LOOP-R8B-20261117: named on the sheet, no longer dropped without a word
   if(Care)Care->WeekBilled();
   Repairs=0;
   FString Running=FString::Printf(TEXT("\nTRUCK: TIRES, OIL AND WEAR, %.0f KM $%d\nFILM AND DARKROOM CHEMICALS, %d %s $%d"),X.Km,X.Wear,X.Prints,X.Prints==1?TEXT("PRINT"):TEXT("PRINTS"),X.Film);
@@ -4441,15 +4462,17 @@ void FS47FreeformSession::StepWeeklyReview()
   if(X.Tapes>0)Running+=FString::Printf(TEXT("\nCASSETTES, %d %s $%d"),X.Tapes,X.Tapes==1?TEXT("TAKE"):TEXT("TAKES"),X.Tape);
   if(X.Repairs>0)Running+=FString::Printf(TEXT("\nREPAIRS TO GEAR DAMAGED IN THE FIELD $%d"),X.Repairs);
   if(X.Poor>0)Running+=FString::Printf(TEXT("\nDR. WARD: RE-CHECK OF %d %s NOBODY CAN READ $%d. Tune before you record."),X.Poor,X.Poor==1?TEXT("RECORDING"):TEXT("RECORDINGS"),X.Fee);
-  RecordEvidence(FString::Printf(TEXT("week-review-%d"),ReviewWeek),FString::Printf(TEXT("SARO OPERATIONS / WEEKLY REVIEW / WEEK %d\nCOUNTY LINE AND FAULT TARIFF, %d ANTENNAS OUT OF SERVICE AT $%d.%02d $%d\nFUEL AND STORES ACCOUNT $%d%s\nCARRIED FROM LAST REVIEW $%d\nPAID FROM THE BUDGET $%d\nCARRIED TO THE NEXT REVIEW $%d\nWhat is carried stays on this sheet. It does not touch the requisition and nothing is cut off.%s"),ReviewWeek,27-AvailableDishCount(),UpkeepHalves(ReviewWeek)/2,UpkeepHalves(ReviewWeek)%2*50,ReviewPowerFor(ReviewWeek,AvailableDishCount()),ReviewFuel,*Running,Before,Paid,Carried,Predecessor?*Predecessor->ReviewLine():TEXT("")));
+  RecordEvidence(FString::Printf(TEXT("week-review-%d"),ReviewWeek),FString::Printf(TEXT("SARO OPERATIONS / WEEKLY REVIEW / WEEK %d\nCOUNTY LINE AND FAULT TARIFF, %d ANTENNAS OUT OF SERVICE AT $%d.%02d $%d\nFUEL AND STORES ACCOUNT $%d%s\nCARRIED FROM LAST REVIEW $%d\nPAID FROM THE BUDGET $%d\nCARRIED TO THE NEXT REVIEW $%d%s\nWhat is carried stays on this sheet. It does not touch the requisition and nothing is cut off.%s"),ReviewWeek,27-AvailableDishCount(),UpkeepHalves(ReviewWeek)/2,UpkeepHalves(ReviewWeek)%2*50,ReviewPowerFor(ReviewWeek,AvailableDishCount()),ReviewFuel,*Running,Before,Paid,Carried,*ForgivenLine(Forgiven),Predecessor?*Predecessor->ReviewLine():TEXT("")));
   // The statement comes by post as well (FS47Mail): the same figures, on paper.
   if(Mail)Mail->PostWeekStatement(ReviewWeek);
-  // FEEL-TIERS-20261117: the first is a milestone; the rest a phase, the printer's sheet for a second and the pay stamp
-  {const FString Said=FString::Printf(TEXT("Weekly review: $%d paid%s. Next one day %d."),Paid,Carried>0?*FString::Printf(TEXT(", $%d carried"),Carried):TEXT(""),NextReviewDay());
-   if(ReviewWeek==1)Milestone(TEXT("FIRST WEEKLY REVIEW"),FString::Printf(TEXT("$%d paid%s"),Paid,Carried>0?*FString::Printf(TEXT(", $%d carried"),Carried):TEXT("")),FString::Printf(TEXT("Next one day %d"),NextReviewDay()));
+  // FEEL-TIERS-20261117: the first is a milestone; the rest a phase, the printer's sheet for a second and the pay stamp.
+  // R8B-20261117: what the $80 carry limit wrote off is said, not dropped silently.
+  {const FString Owed=FString::Printf(TEXT("%s%s"),Carried>0?*FString::Printf(TEXT(", $%d carried"),Carried):TEXT(""),Forgiven>0?*FString::Printf(TEXT(", $%d written off"),Forgiven):TEXT(""));
+   const FString Said=FString::Printf(TEXT("Weekly review: $%d paid%s. Next one day %d."),Paid,*Owed,NextReviewDay());
+   if(ReviewWeek==1)Milestone(TEXT("FIRST WEEKLY REVIEW"),FString::Printf(TEXT("$%d paid%s"),Paid,*Owed),FString::Printf(TEXT("Next one day %d"),NextReviewDay()));
    else{if(M&&M->Audio){FS47Sound O{.Gain=.4f,.Dur=1.f};if(M->Web){const FVector P=M->Web->PropLocation(TEXT("printer"));if(!P.IsNearlyZero())O.At=S47Three::ToThree(P);}M->Audio->Sfx(TEXT("printer"),O);} /* LOOP-R7A-20261117: at the printer */ PaySoundAt=-1e9;PaySound();Changed(Said,S47Feedback::TierOf(S47Feedback::EEvent::WeekReview));}
    if(ReviewWeek==1)Changed();}
-  UE_LOG(LogTemp,Display,TEXT("S47: weekly review %d: bill %d, paid %d, carried %d, cash %d"),ReviewWeek,Bill,Paid,Carried,Cash);
+  UE_LOG(LogTemp,Display,TEXT("S47: weekly review %d: bill %d, paid %d, carried %d, written off %d, cash %d"),ReviewWeek,Bill,Paid,Carried,Forgiven,Cash);
  }
 }
 bool FS47FreeformSession::BillTow(int32 Fee)
@@ -7266,6 +7289,21 @@ bool FS47FreeformSession::SelfTest(TArray<FString>& Lines)
   auto OldEcon=Econ.Save();OldEcon->RemoveField(TEXT("reviewWeek"));OldEcon->RemoveField(TEXT("carried"));S47J::Set(OldEcon,TEXT("cash"),60);
   FS47FreeformSession OldGame(nullptr);OldGame.Begin(OldEcon);OldGame.TestLiveRules();OldGame.StepWeeklyReview();
   Check(OldGame.Budget()==60&&OldGame.Arrears()==0,TEXT("Time: an older save on day fifteen is not charged for the weeks behind it"));
+  {
+   // LOOP-R8B-20261117: what goes over the carry limit is written off on the sheet, by name, not dropped without a word.
+   FS47FreeformSession Over(nullptr);Over.Begin(nullptr);Over.TestLiveRules();
+   Over.Carried=ArrearsCap;Over.Cash=5;const int32 Due=Over.ProjectedBill();Over.TestAdvance(7*86400);Over.StepWeeklyReview();
+   const FString Sheet=Over.FindingText(TEXT("week-review-1"));const int32 Off=Due-5-ArrearsCap;
+   Check(Off>0&&Over.Arrears()==ArrearsCap&&Over.Budget()==0&&Sheet.Contains(FString::Printf(TEXT("WRITTEN OFF ABOVE THE $%d CARRY LIMIT $%d"),int32(ArrearsCap),Off)),*FString::Printf(TEXT("LOOP-R8B: $%d over the carry limit is written off on the sheet, by name"),Off));
+   Check(!Econ.FindingText(TEXT("week-review-1")).Contains(TEXT("WRITTEN OFF"))&&ForgivenLine(0).IsEmpty(),TEXT("LOOP-R8B: a sheet with nothing written off has no such line"));
+   Over.Stop();
+   // Two days before a sheet, when it comes to more than the budget holds: days 6 and 13, not 5, 7 or 8, and not when it is covered.
+   Check(BillWarnDue(6,8,90,60)&&BillWarnDue(13,15,90,60)&&!BillWarnDue(6,8,50,60)&&!BillWarnDue(5,8,90,60)&&!BillWarnDue(7,8,90,60)&&!BillWarnDue(8,8,90,60)&&!BillWarnDue(14,15,90,60),TEXT("LOOP-R8B: the sheet's warning on days 6 and 13, only when it comes to more than the budget"));
+   FS47FreeformSession Warn(nullptr);Warn.Begin(nullptr);Warn.TestLiveRules();Warn.Cash=0;Warn.TestAdvance(5*86400+3600);
+   const int32 Was=Warn.BillWarnedDay;Warn.StepBillWarning();
+   Check(Warn.Day()==6&&Was!=6&&Warn.BillWarnedDay==6&&Warn.ProjectedBill()>0&&BillWarnText(Warn.ProjectedBill(),0).Contains(TEXT("$0 in the budget")),TEXT("LOOP-R8B: on day 6, short of money, the warning is said once and names the sheet so far and the budget"));
+   Warn.Stop();
+  }
   Econ.Stop();EconAgain.Stop();OldGame.Stop();
   // The running costs: a recording nobody can read costs Ward's re-check on the sheet.
   FS47FreeformSession Fees(nullptr);Fees.Begin(nullptr);Fees.TestLiveRules();
