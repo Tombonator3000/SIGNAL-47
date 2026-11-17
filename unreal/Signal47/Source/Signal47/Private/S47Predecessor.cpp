@@ -1028,19 +1028,23 @@ FString FS47Predecessor::StandingLine() const
  if(!Live()||Outcome!=EOutcome::None||!Seen.Contains(TEXT("letter")))return FString();
  return StandingText(AssessDay,Count());
 }
-FString FS47Predecessor::MidText(const FString& Dated,bool bKeeps,int32 P,int32 Needed,const FString& Missing)
+FString FS47Predecessor::MidText(const FString& Dated,bool bKeeps,int32 P,int32 Needed,const FString& Missing,int32 Today)
 {
+ // LOOP-R6B-20261116 (sekvenstest 8): a letter that comes later than day 14 says the sale's day as it is then
+ const FString Sale=bKeeps?(Today<MidKeptOpens?FString::Printf(TEXT("The county's surplus sale is open to you from tomorrow, day %d, on my say-so."),MidKeptOpens):FString(TEXT("The county's surplus sale is open to you now, on my say-so.")))
+  :(Today<MidNotOpens?FString::Printf(TEXT("The county's surplus sale waits until day %d. Show me the station is worth the money first."),MidNotOpens):FString(TEXT("The county's surplus sale is open to you now all the same. Show me the station is worth the money.")));
  return FString::Printf(TEXT("UNIVERSITY OF NEW MEXICO / OFFICE OF DR. E. WARD\n%s\n\nTo the night operator, SARO.\n\nHalf the month is gone. On what I have today, %d points of the %d I need, I %s keep the station open.%s\n\n%s\n\nDr. E. Ward"),
   *Dated,P,Needed,bKeeps?TEXT("would"):TEXT("would not"),Missing.IsEmpty()?TEXT(""):*FString::Printf(TEXT(" What I do not have yet: %s."),*Missing),
-  bKeeps?TEXT("The county's surplus sale is open to you from tomorrow, day 15, on my say-so."):TEXT("The county's surplus sale waits until day 22. Show me the station is worth the money first."));
+  *Sale);
 }
 void FS47Predecessor::StepMid(int32 Today)
 {
- // only a game that began with her (an older save's month began later), and on day 14, or 15 if her office was shut all of the 14th
- if(bOlder||Outcome!=EOutcome::None||Seen.Contains(TEXT("midterm"))||Today<MidDay||Today>MidDay+1||!M||!M->Freeform)return;
+ // only a game that began with her (an older save's month began later), from day 14, at the first time her office is open
+ // (LOOP-R6B-20261116, sekvenstest 8: a rest over the 14th and the 15th no longer loses it)
+ if(!MidDue(Today,bOlder,Outcome!=EOutcome::None,Seen.Contains(TEXT("midterm")))||!M||!M->Freeform)return;
  const FTally C=Count();const bool bKeeps=MidKeeps(C);
  Seen.Add(TEXT("midterm"));if(!bKeeps)Seen.Add(TEXT("midterm-not"));
- M->Freeform->RecordEvidence(TEXT("ward-midterm"),MidText(DateText(Today),bKeeps,Points(C),PointsToStay,MissingWords(C)));
+ M->Freeform->RecordEvidence(TEXT("ward-midterm"),MidText(DateText(Today),bKeeps,Points(C),PointsToStay,MissingWords(C),Today));
  const bool bByPost=M->Freeform->Mail&&M->Freeform->Mail->Live();
  Send(TEXT("midterm"));
  if(M->UI&&!bByPost)M->UI->Toast(TEXT("Dr. Ward's letter at the middle of the month is in the OPS tray."),5);
@@ -1067,14 +1071,14 @@ void FS47Predecessor::PlaceOrder(int32 Week,const FTally& C,int32 Due)
 }
 bool FS47Predecessor::StepOrder(const FTally& C,int32 Today)
 {
- if(Order.Kind<0||Order.bDone||Today>=Order.Due||OrderMeasure(C,Order.Kind)<=Order.Base)return false;
+ if(Order.Kind<0||Order.bDone||Today>Order.Due||OrderMeasure(C,Order.Kind)<=Order.Base)return false; // LOOP-R6B-20261116: «by Monday» takes Monday too
  Order.bDone=true;OrdersDone=FMath::Min(OrdersDone+1,10);
  return true;
 }
 FString FS47Predecessor::OrderLine() const
 {
  if(Order.Kind<0||Order.bDone||Outcome!=EOutcome::None)return FString();
- if(M&&M->Freeform&&M->Freeform->Day()>=Order.Due)return FString();
+ if(M&&M->Freeform&&M->Freeform->Day()>Order.Due)return FString();
  return FString::Printf(TEXT("WEEK / DR. WARD ASKS FOR %s BY DAY %d. $%d AND HER TRUST."),*FString(OrderWords(Order.Kind)).ToUpper(),Order.Due,OrderPay);
 }
 FString FS47Predecessor::MondayExtra(int32 Week,const FTally& C,int32 Today)
@@ -2172,19 +2176,25 @@ bool FS47Predecessor::HorizonSelfTest(TArray<FString>& Lines)
  FS47Predecessor P(nullptr);P.Begin(nullptr,false,1);P.PlaceOrder(1,W,15);
  const bool bPlaced=P.WeekOrder().Kind==2&&P.WeekOrder().Base==4&&P.WeekOrder().Due==15&&P.OrderLine().StartsWith(TEXT("WEEK / DR. WARD ASKS FOR MORE OBSERVATIONS FILED BY DAY 15."));
  const bool bNotYet=!P.StepOrder(W,10);
- FS47Predecessor Q(nullptr);Q.Begin(nullptr,false,1);Q.PlaceOrder(1,W,15);const bool bLate=!Q.StepOrder(More,15)&&Q.OrdersKept()==0;
+ FS47Predecessor Q(nullptr);Q.Begin(nullptr,false,1);Q.PlaceOrder(1,W,15);const bool bLate=!Q.StepOrder(More,16)&&Q.OrdersKept()==0;
+ // LOOP-R6B-20261116 (sekvenstest 5): the note says «by Monday, day 15»: brought up on the Monday itself it is met
+ FS47Predecessor Mon(nullptr);Mon.Begin(nullptr,false,1);Mon.PlaceOrder(1,W,15);const bool bMonday=Mon.StepOrder(More,15)&&Mon.OrdersKept()==1;
  FS47Predecessor R(nullptr);R.Begin(S47J::Read(S47J::Write(P.Save())),false,9);
  const bool bSaved=R.WeekOrder().Kind==2&&R.WeekOrder().Base==4&&R.WeekOrder().Due==15&&!R.WeekOrder().bDone;
  const bool bPaid=R.StepOrder(More,12)&&R.OrdersKept()==1&&!R.StepOrder(More,13)&&R.OrderLine().IsEmpty();
  FS47Predecessor Back(nullptr);Back.Begin(S47J::Read(S47J::Write(R.Save())),false,12);
  FS47Predecessor Old(nullptr);Old.Begin(nullptr,false,12);const auto OldSave=Old.Save();
- Check(bPlaced&&bNotYet&&bLate&&bSaved&&bPaid&&Back.OrdersKept()==1&&Back.WeekOrder().bDone&&Old.WeekOrder().Kind<0&&!OldSave->HasField(TEXT("order"))&&!OldSave->HasField(TEXT("ordersKept")),
-  TEXT("6: the Monday order asks for the weakest point; brought up before Monday it is met once (on the due day not); kept over a Continue; an older save has none"));
+ Check(bPlaced&&bNotYet&&bLate&&bMonday&&bSaved&&bPaid&&Back.OrdersKept()==1&&Back.WeekOrder().bDone&&Old.WeekOrder().Kind<0&&!OldSave->HasField(TEXT("order"))&&!OldSave->HasField(TEXT("ordersKept")),
+  TEXT("6: the Monday order asks for the weakest point; brought up by Monday it is met once (on the Monday too, the day after not); kept over a Continue; an older save has none"));
  FTally Met=W;Met.Trust=0;
  Check(Weakest(FTally())==0&&OrderMeasure(W,3)==-W.Arrears&&FCString::Strlen(OrderWords(5))>10&&OrderPay==20&&FS47WardReport::PointsFor(Met.Trust+2)>FS47WardReport::PointsFor(Met.Trust),
   TEXT("6: the order's measure and words for every weak point; $20, and kept orders count as trust"));
  auto Seen=S47J::New();S47J::Set(Seen,TEXT("seen"),TArray<FString>{TEXT("midterm"),TEXT("midterm-not")});
  FS47Predecessor N(nullptr);N.Begin(Seen,false,16);FS47Predecessor K(nullptr);K.Begin(nullptr,false,16);
  Check(N.LateCatalogDay()==22&&N.MidDone()&&K.LateCatalogDay()==15&&!K.MidDone(),TEXT("4: the letter at the middle of the month decides the surplus sale's day, saved with what she has seen"));
+ // LOOP-R6B-20261116 (sekvenstest 8): a rest over days 14 and 15 does not lose the letter: it comes at the first open hour from day 14
+ Check(!MidDue(13,false,false,false)&&MidDue(14,false,false,false)&&MidDue(15,false,false,false)&&MidDue(16,false,false,false)&&!MidDue(16,true,false,false)&&!MidDue(16,false,true,false)&&!MidDue(16,false,false,true)
+  &&MidText(TEXT("June 16"),true,6,6,FString(),16).Contains(TEXT("open to you now"))&&MidText(TEXT("June 14"),true,6,6,FString(),14).Contains(TEXT("from tomorrow, day 15"))&&MidText(TEXT("June 16"),false,2,6,TEXT("x"),16).Contains(TEXT("waits until day 22")),
+  TEXT("LOOP-R6B 8: resting over days 14 and 15, Dr. Ward's letter at the middle of the month comes on day 16, and says the sale's day as it is then"));
  return bAll;
 }

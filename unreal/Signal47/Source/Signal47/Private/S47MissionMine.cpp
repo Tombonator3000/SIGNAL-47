@@ -50,13 +50,14 @@ namespace S47MMine
   const TCHAR* Done=TEXT("The mine is quiet. Nothing comes out. You can go.");
   const TCHAR* Left=TEXT("You leave the adit behind. The cold air keeps coming.");
   const TCHAR* Dawn=TEXT("First light. The adit is only a hole in a hill.");
-  FString Report(int32 Night,const FString& Follow,bool bWatched,bool bFile)
+  FString Report(int32 Night,const FString& Follow,bool bWatched,bool bFile,const FString& Boards=FString())
   {
    FString T=FString::Printf(TEXT("FIELD REPORT / ESPERANZA MINE / NIGHT %d\nSTATUS: COMPLETE\n"),Night);
    T+=FString::Printf(TEXT("Signal: ticks in threes on the log, traced from the line shack to the Esperanza mine. %s\n"),*Follow);
    T+=TEXT("Mine: a steady draught out of the adit, colder than the night. The boards stacked by the mouth.\n");
    if(bWatched)T+=TEXT("Watched from off the mouth: a hum, three breaths of air, a light deep in the adit in threes. Nothing came out.\n");
    if(bFile)T+=TEXT("The mine lies on the bearing in April's night file, copy 2.\n");
+   T+=Boards; // LOOP-R5A-20261117: the pencil on the boards, when it was found
    T+=TEXT("Filed. Not entered: not alone, not at night.");
    return T;
   }
@@ -211,7 +212,8 @@ void FS47MissionMine::Report()
  const FString Follow=!F?FString(TEXT("No fix on file.")):F->Kind==TEXT("field")?FString::Printf(TEXT("Fix measured in the field at the line shack, %s."),*S47MMine::Clock(F->Clock))
   :FString::Printf(TEXT("Fix in the SARO log, %s. No field credit."),*S47MMine::Clock(F->Clock));
  const bool bFile=M->Freeform->SaroKnows&&M->Freeform->SaroKnows->State().BearingDay>0;
- Record(TEXT("esperanza-report"),S47MMine::Say::Report(Night,Follow,St.Find(TEXT("watched"))!=nullptr,bFile));
+ const FString Boards=M->Freeform->SaroKnows&&M->Freeform->SaroKnows->MineFound()?FS47SaroKnows::MineReportLine(M->Freeform->SaroKnows->BackBearing()):FString(); // LOOP-R5A-20261117
+ {const bool bNew=!M->Freeform->HasFinding(TEXT("esperanza-report"));Record(TEXT("esperanza-report"),S47MMine::Say::Report(Night,Follow,St.Find(TEXT("watched"))!=nullptr,bFile,Boards));if(bNew)M->Freeform->MissionFiled(TEXT("The Esperanza report"));} // FEEL-TIERS-20261117
  St.ReportLevel=2;St.ReportNight=Night;St.Phase=TEXT("done");
  FString Pay;
  if(St.Credit(TEXT("mission.esperanza.report")))
