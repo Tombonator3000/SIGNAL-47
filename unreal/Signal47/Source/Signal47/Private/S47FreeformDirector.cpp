@@ -17,6 +17,7 @@
 #include "S47FarmBuildings.h"
 #include "S47GreyErrand.h"
 #include "S47EventPlaces.h"
+#include "S47Places.h"
 #include "S47OpenLand.h"
 #include "S47Visitors.h"
 #include "S47NightRhythm.h"
@@ -2053,7 +2054,7 @@ int32 FS47FreeformDirector::StrangeBase(const FString& G)
  static const TPair<const TCHAR*,int32> Table[]={
   {TEXT("sky"),14},{TEXT("marks"),12},{TEXT("prints"),12},{TEXT("scorch"),14},{TEXT("cattle"),16},{TEXT("bigmark"),28},{TEXT("bigglow"),35},
   {TEXT("shade"),20},{TEXT("shadow"),22},{TEXT("tallfigure"),26},{TEXT("crawler"),24},{TEXT("nordic"),28},{TEXT("cosmic"),30},
-  {TEXT("roswell"),24},{TEXT("pale"),30},{TEXT("tall"),32},{TEXT("aftermath"),24},{TEXT("cowlift"),34},{TEXT("strike"),18},{TEXT("fulgurite"),12}}; // (STRIKE-FIELD-20261116: Tafoya Flat)
+  {TEXT("roswell"),24},{TEXT("pale"),30},{TEXT("tall"),32},{TEXT("aftermath"),24},{TEXT("cowlift"),34},{TEXT("strike"),18},{TEXT("fulgurite"),12},{TEXT("place"),FS47Places::PlacePhotoPay}}; // (STRIKE-FIELD-20261116: Tafoya Flat)
  for(const auto& T:Table)if(G==T.Key)return T.Value;
  return 0;
 }
@@ -2068,7 +2069,7 @@ namespace
    {TEXT("nordic"),TEXT("still figure")},{TEXT("cosmic"),TEXT("lit figure")},{TEXT("tallfigure"),TEXT("tall figure")},{TEXT("shadow"),TEXT("shadow figure")},
    {TEXT("crawler"),TEXT("low shape on four legs")},{TEXT("shade"),TEXT("figure on the height")},{TEXT("cattle"),TEXT("dead cow")},{TEXT("scorch"),TEXT("scorched ring")},
    {TEXT("prints"),TEXT("prints on the shoulder")},{TEXT("cowlift"),TEXT("cow in the light")},{TEXT("bigglow"),TEXT("big light")},{TEXT("bigmark"),TEXT("big night marks")},
-   {TEXT("strike"),TEXT("lightning on the flat")},{TEXT("fulgurite"),TEXT("fused sand on the flat")}};
+   {TEXT("strike"),TEXT("lightning on the flat")},{TEXT("fulgurite"),TEXT("fused sand on the flat")},{TEXT("place"),TEXT("the place the slip pointed at")}};
   for(const auto& N:Names)if(G==N.Key)return N.Value;
   return G;
  }
@@ -2235,7 +2236,7 @@ void FS47FreeformDirector::TagPhoto(FS47AlbumShot& Shot)
    TaggedQuality=0;TaggedRegion=FBox2D(ForceInit);
   };
   // Boxes of drawn props (UE centimetres), any of whose parts may stand in the line.
-  auto Boxed=[&](const FString& Group,const FString& Title,const FBox& Box,const TArray<const UPrimitiveComponent*>& Parts,bool bLamps)
+  auto Boxed=[&](const FString& Group,const FString& Title,const FBox& Box,const TArray<const UPrimitiveComponent*>& Parts,bool bLamps,const FString& Extra=FString())
   {
    if(!Box.IsValid)return;
    const double Height=FMath::Max(.1,Box.GetSize().Z*.01);
@@ -2255,8 +2256,8 @@ void FS47FreeformDirector::TagPhoto(FS47AlbumShot& Shot)
    if(Size<SmallSubject)return;
    FHitResult Hit;FCollisionQueryParams Params(SCENE_QUERY_STAT(FreeformPhotoSight),true);if(M->Player)Params.AddIgnoredActor(M->Player);
    if(M->Web->GetWorld()->LineTraceSingleByChannel(Hit,Camera->PhotoLoc,S47Three::ToUE(At),ECC_Visibility,Params)&&!Parts.Contains(Hit.Component.Get()))return;
-   if(Size<.025){Small(Group,Size,FVector2D(P.U,P.V));return;}
-   Offer(Group,Title,bLamps,Size,Bounds);
+   if(Size<.025){if(Extra.IsEmpty())Small(Group,Size,FVector2D(P.U,P.V));return;}
+   Offer(Group,Title,bLamps,Size,Bounds,Extra);
   };
   // The small ones: the glimpses' bodies, wherever they came from (the base, the cabinets, a site's cover, a window).
   if(M->Night&&M->Night->Glimpses)for(const auto& I:M->Night->Glimpses->Individuals())if(I.bRendered)
@@ -2293,6 +2294,15 @@ void FS47FreeformDirector::TagPhoto(FS47AlbumShot& Shot)
   {
    TArray<FS47StrikeField::FPhotoSubject> Bolts;M->Freeform->StrikeField->PhotoSubjects(Bolts);
    for(const auto& P:Bolts)Boxed(P.Group,StrangeTitleOf(P.Group),P.Box,P.Parts,P.bLamps);
+  }
+  // TOM-SLIPFINDS-20261117 (Tom: «at du kan fotografere stedet også, ikke mye belønning, kanskje 1 dollar»): a place of the land a slip
+  // has pointed at, itself in the frame: PlacePhotoPay once a place (its Ref, PlacePhotoRef), one claim a place whatever the night. It
+  // is the lowest offer, so anything stranger in the same frame is the claim.
+  if(M->Freeform->Places)for(const FString& Id:M->Freeform->Places->SlipPlaces())
+  {
+   if(M->Freeform->FieldPaidFor(FS47Places::PlacePhotoRef(Id),TEXT("photo"))||Claims.ContainsByPredicate([&Id,NightNo](const FPhotoClaim& C){return C.Id!=FS47Places::PlaceClaimKey(NightNo,Id)&&FS47Places::PlaceOfClaim(C.Id)==Id;}))continue;
+   FBox Box(ForceInit);TArray<const UPrimitiveComponent*> Parts;const FS47Places::FDef* D=FS47Places::Def(Id);
+   if(D&&M->Freeform->Places->PhotoBody(Id,Box,Parts))Boxed(TEXT("place"),D->Title,Box,Parts,false,TEXT(".")+Id);
   }
   // The marks a landing left at a place (the pressed ground, the scorch): one group a night and place.
   if(M->Freeform->FarmSite)
@@ -2362,11 +2372,12 @@ void FS47FreeformDirector::Photo(const FS47AlbumShot& Shot)
  }
  auto* Existing=Claims.FindByPredicate([&](const FPhotoClaim& C){return C.Id==TaggedIncident;});
  if(!Existing){FPhotoClaim C;C.Id=TaggedIncident;C.PhotoId=Shot.Id;C.Title=TaggedTitle;C.Quality=TaggedQuality;C.Reward=PhotoReward(C.Id,C.Quality);
-  if(M&&M->Freeform){C.SourceId=M->Freeform->SourceHere();M->Freeform->SourceLink(C.SourceId,TEXT("photo"),C.Id);} // FIELD-SOURCES-20261114 trinn 1: taken at tonight's source
+  if(const FString Place=FS47Places::PlaceOfClaim(C.Id);!Place.IsEmpty())C.SourceId=FS47Places::PlacePhotoRef(Place); // TOM-SLIPFINDS-20261117: once a place, never a source's
+  else if(M&&M->Freeform){C.SourceId=M->Freeform->SourceHere();M->Freeform->SourceLink(C.SourceId,TEXT("photo"),C.Id);} // FIELD-SOURCES-20261114 trinn 1: taken at tonight's source
   C.Reward=ClaimReward(C); // trinn 3: at a source, distance gives no bonus
   Claims.Add(C);Existing=&Claims.Last();}
  // LOOP-R4C: close work by the frame itself (CloseShot): good enough, or the flash from near
- if(!Existing->bPaid&&CloseShot(TaggedQuality,Shot.bFlash,ShotDist))Existing->bClose=true;
+ if(!Existing->bPaid&&CloseShot(TaggedQuality,Shot.bFlash,ShotDist)&&FS47Places::PlaceOfClaim(Existing->Id).IsEmpty())Existing->bClose=true; // (TOM-SLIPFINDS-20261117: a place's photograph is never close work)
  else if(!Existing->bPaid)
  {
   // review (trinn 3): a print already out of the camera is never swapped for this one still on the roll; a fogged one gives way
@@ -2399,7 +2410,7 @@ bool FS47FreeformDirector::RegisterPhotoClaim(const FString& Id)
  // M7 (Tom, 9 November): the documentation credit is field-work money: inside the week's cap (FS47FreeformSession::EarnSide)
  // Trinn 3: at a field source, once a source for photographs (EarnFieldFor), at the group's flat rate
  FS47FreeformSession::EFieldPay Why=FS47FreeformSession::EFieldPay::Paid;
- C->Reward=ClaimReward(*C);C->bPaid=true;const int32 Credit=M->Freeform->EarnFieldFor(C->Reward+(M->Freeform->HasKit(TEXT("film"))?5:0)+(Shot->bFlash&&FigureClaim(C->Id)?S47CameraKit::FlashFigurePay:0),TEXT("photo credit"),C->SourceId,TEXT("photo"),&Why,Shot->Clock,FigureClaim(C->Id)||C->bClose); // ECON-R3: close work by the frame's clock or the being in it (LOOP-R4C: or the frame, CloseShot)
+ C->Reward=ClaimReward(*C);C->bPaid=true;const int32 Credit=M->Freeform->EarnFieldFor(C->Reward+(M->Freeform->HasKit(TEXT("film"))&&FS47Places::PlaceOfClaim(C->Id).IsEmpty()?5:0)+(Shot->bFlash&&FigureClaim(C->Id)?S47CameraKit::FlashFigurePay:0),TEXT("photo credit"),C->SourceId,TEXT("photo"),&Why,Shot->Clock,FigureClaim(C->Id)||C->bClose); // ECON-R3: close work by the frame's clock or the being in it (LOOP-R4C: or the frame, CloseShot)
  const bool bBefore=Why==FS47FreeformSession::EFieldPay::Before; // review (trinn 3): paid before for this place and night, not the cap
  FS47Witness::PayPhoto(M,*Shot); // N1110 PHOTO-03: a statement of the same place, backed by this photograph, pays a small bonus once
  M->Freeform->RecordEvidence(TEXT("photo-registration.")+C->Id,FString::Printf(TEXT("OPS FIELD PHOTOGRAPH RECEIPT\nIncident: %s\nRetained original: %s\nField allowance: $%d%s.\nThe subject is in frame and visible. %s"),*C->Title,*C->PhotoId,Credit,

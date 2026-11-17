@@ -45,6 +45,7 @@
 #include "UObject/GarbageCollection.h"
 #include "S47StrikeField.h"
 #include "S47Dossier.h"
+#include "S47FieldPay.h"
 
 // CRIT9: the key that opens the notebook at its map, as the player has it (the pad's button with a gamepad, a rebound key), never a
 // fixed one; the notebook's own key when the map has none.
@@ -214,7 +215,7 @@ bool FS47Places::Followed(const FBearing& B) const
 }
 bool FS47Places::CheckedBy(const FBearing& B,bool bFollowed,bool bFound,bool bTraceDue,bool bTraceKept)
 {
- if(bFollowed)return true;
+ if(bFollowed||B.bResolved)return true; // TOM-SLIPFINDS-20261117: its place looked at while it was live
  if(!B.Why.IsEmpty())return B.bVisited; // LOOP-R2-NOTE-20261116: a pencilled circle is looked at by standing in it, whatever was found there before
  if(!Def(B.Target))return B.bVisited;   // R9A-20261117: an event's place, a source's: what is there is found by standing in its circle
  if(!bFound)return false;                // R9A-20261117: a place's slip is checked by finding the place, not by entering the circle
@@ -229,7 +230,7 @@ bool FS47Places::Checked(const FBearing& B) const
 }
 bool FS47Places::LiveSlipAt(const FString& Id,double Now) const
 {
- for(const FBearing& B:Fixes)if(!B.bCar&&B.Why.IsEmpty()&&B.Until>=0&&B.Target==Id&&Live(B,Now)&&!Followed(B))return true;
+ for(const FBearing& B:Fixes)if(!B.bCar&&!B.bResolved&&B.Why.IsEmpty()&&B.Until>=0&&B.Target==Id&&Live(B,Now)&&!Followed(B))return true;
  return false;
 }
 int32 FS47Places::TraceSlipDay(const FString& Id,int32 Seed,double Now,FString* OutWhen) const
@@ -276,6 +277,172 @@ FString FS47Places::FoundFooter(const FString& Id,bool bFirst)
  return AtSaro(Id)?FString(TEXT("In your field records now. People in town talk more easily to somebody who has been out looking."))
   :FString(TEXT("On your map now, and in your field records. People in town talk more easily to somebody who has been out there."));
 }
+// TOM-SLIPFINDS-20261117 (Tom, d99: a long drive on a bearing slip to Saucer Rock, and nothing there to do or find; the dead cow the
+// same): what the night a slip was pointed out leaves at the place. Each is one of the things the land already shows (the pressed
+// ground and scorch of a landing's marks, the rig's battery and coax, a tape, a survey tag, a carrier on the walkie as at a rig), set
+// down as a find of its own. Places: the ids it fits (empty: every place of the land but Saucer Rock). Causes: bits of the slip's cause
+// it fits (1 none, 2 equipment, 4 transmitter, 8 the unknown).
+namespace S47SlipFindLocal
+{
+ struct FFind{FS47Places::ESlipFind Kind;const TCHAR* Tag;const TCHAR* Places;uint8 Causes;const TCHAR* Words;const TCHAR* Button;};
+ using EK=FS47Places::ESlipFind;
+ const FFind Finds[]={
+  {EK::Trace,TEXT("pressed"),TEXT("windmill tank balloon cow stake trough"),1|8,TEXT("A few paces off, three shallow marks are pressed into the ground in a triangle, each about the size of a dinner plate. The dirt in them is packed hard; the dirt around them is loose. They are not in your record of this place."),TEXT("Note the marks in the ground")},
+  {EK::Trace,TEXT("scorch"),TEXT("balloon stake trough cairn tank"),1|8,TEXT("Off to one side, a patch of ground no bigger than your hand is scorched black. No ash, no match, no glass, nothing that could have burned. The brush around it is green."),TEXT("Note the scorched patch")},
+  {EK::Trace,TEXT("birds"),TEXT("cow trough tank windmill"),8,TEXT("In the grass a few paces off, five small birds lie dead in a rough ring, heads in. There is not a mark on any of them."),TEXT("Note the dead birds")},
+  {EK::Trace,TEXT("pebbles"),TEXT("saucer_rock"),1|2|4|8,TEXT("At the foot of the stem, outside the ring of stones, five pebbles are set in a short straight line on the sand. It points back toward SARO. Your own prints are the only ones near it."),TEXT("Note the line of pebbles")},
+  {EK::Object,TEXT("tag"),TEXT("mine stake cairn windmill shack"),1|4|8,TEXT("Hung on a nail where nobody could miss it: an aluminum survey tag on a loop of new wire, stamped with a number and nothing else. Every other tag here is weathered. This one is bright."),TEXT("Take the tag")},
+  {EK::Object,TEXT("battery"),TEXT(""),1|2|4,TEXT("Standing upright in the dirt, as if set down with care: a nine-volt battery, new, its terminals still bright. No wire, no box, nothing it could have been for."),TEXT("Take the battery")},
+  {EK::Object,TEXT("cassette"),TEXT("shack tank windmill balloon"),1|4|8,TEXT("Wedged where the wind cannot take it: a cassette with no label and no case, the tape wound all to one side. Nobody leaves a tape out here by accident."),TEXT("Take the cassette")},
+  {EK::Object,TEXT("coax"),TEXT("windmill tank trough mine"),1|2|4,TEXT("A length of coaxial cable lies coiled in the brush, the kind SARO runs out to its dishes. Both ends are cut clean, and the cuts are new."),TEXT("Take the cable")},
+  {EK::Recording,TEXT("carrier"),TEXT(""),1|2|4,TEXT("On the walkie, between the channels, there is a carrier here with nothing on it: a flat hiss that thins as you walk away and comes back as you return. It is strongest where you stand."),TEXT("")},
+  {EK::Recording,TEXT("tick"),TEXT("windmill cairn mine shack tank cow"),1|8,TEXT("On the walkie, under the hiss, a slow tick, about one a second, steady as a clock. It is only here. A hundred paces off it is gone."),TEXT("")},
+ };
+ bool Fits(const FFind& F,const FString& Id)
+ {
+  if(!FS47Places::Def(Id)||FS47Places::AtSaro(Id))return false;
+  if(!*F.Places)return Id!=TEXT("saucer_rock");
+  TArray<FString> Ids;FString(F.Places).ParseIntoArrayWS(Ids);return Ids.Contains(Id);
+ }
+ uint8 Bit(FS47FieldSources::ECause C){using EC=FS47FieldSources::ECause;return C==EC::Equipment?2:C==EC::Transmitter?4:C==EC::Unknown?8:1;}
+ const FFind* ByTag(const FString& Tag){for(const FFind& F:Finds)if(Tag==F.Tag)return &F;return nullptr;}
+}
+TArray<FString> FS47Places::SlipFindTags(const FString& Id,FS47FieldSources::ECause Cause)
+{
+ TArray<FString> Any,Caused;
+ for(const S47SlipFindLocal::FFind& F:S47SlipFindLocal::Finds)if(S47SlipFindLocal::Fits(F,Id)){Any.Add(F.Tag);if(F.Causes&S47SlipFindLocal::Bit(Cause))Caused.Add(F.Tag);}
+ return Caused.IsEmpty()?Any:Caused;
+}
+FS47Places::FSlipFind FS47Places::SlipFindFor(const FString& Id,int32 Seed,int32 Day,FS47FieldSources::ECause Cause)
+{
+ FSlipFind S;
+ if(Day<2)return S; // the first day's find is authored (the windmill's traces: MillTraces)
+ const TArray<FString> Tags=SlipFindTags(Id,Cause);if(Tags.IsEmpty())return S;
+ const int32 Pick=int32(FS47NightRhythm::Roll(Seed,Day,0x534c4946u^FCrc::StrCrc32(*Id))*Tags.Num())%Tags.Num();
+ const S47SlipFindLocal::FFind* F=S47SlipFindLocal::ByTag(Tags[Pick]);if(!F)return S;
+ S.Kind=F->Kind;S.Id=Id;S.Tag=F->Tag;S.Day=Day;S.Key=SlipFindKey(Id,Day);S.Words=F->Words;S.Button=F->Button;
+ return S;
+}
+FString FS47Places::SlipFindButton(const FSlipFind& S,bool bRecorder)
+{
+ if(S.Kind==ESlipFind::Recording)return bRecorder?FString(TEXT("Record it on the field recorder")):FString(TEXT("Listen on the walkie"));
+ return S.Button;
+}
+FString FS47Places::SlipFindRecord(const FSlipFind& S,const FString& Title)
+{
+ const FString At=FString::Printf(TEXT("At %s, where the bearing slip of day %d pointed. "),*Title,S.Day);
+ switch(S.Kind)
+ {
+  case ESlipFind::Object:return At+S.Words+TEXT(" I took it. It is in the truck.");
+  case ESlipFind::Recording:return At+S.Words+TEXT(" On the field recorder's tape now.");
+  case ESlipFind::Trace:return At+S.Words;
+  default:return FString();
+ }
+}
+FString FS47Places::ResolvedToast(const FSlipFind& S)
+{
+ const FString Head=SlipFoundToast();
+ switch(S.Kind)
+ {
+  case ESlipFind::Trace:return Head+TEXT(" Something in the ground near here. Look closer.");
+  case ESlipFind::Object:return Head+TEXT(" Something has been left here. Look closer.");
+  case ESlipFind::Recording:return Head+TEXT(" The walkie hisses differently here. Look closer.");
+  default:return Head;
+ }
+}
+TArray<FString> FS47Places::SlipFindWords()
+{
+ TArray<FString> Out;
+ for(const S47SlipFindLocal::FFind& F:S47SlipFindLocal::Finds){Out.Add(F.Words);if(*F.Button)Out.Add(F.Button);}
+ FSlipFind S;S.Day=4;S.Words=TEXT("x");
+ for(const ESlipFind K:{ESlipFind::Trace,ESlipFind::Object,ESlipFind::Recording}){S.Kind=K;Out.Add(ResolvedToast(S));Out.Add(SlipFindRecord(S,TEXT("the line shack")));Out.Add(SlipFindButton(S,true));Out.Add(SlipFindButton(S,false));}
+ Out.Add(TEXT("Noted in your field records. On the field recorder's tape it would go to OPS."));
+ Out.Add(TEXT("In your field records now."));
+ return Out;
+}
+FString FS47Places::PlaceOfClaim(const FString& ClaimId)
+{
+ static const FString Head(TEXT("strange.place.n"));
+ if(!ClaimId.StartsWith(Head))return FString();
+ int32 Dot=INDEX_NONE;const FString Rest=ClaimId.Mid(Head.Len());
+ if(!Rest.FindChar(TEXT('.'),Dot)||Dot<1)return FString();
+ const FString Id=Rest.Mid(Dot+1);
+ return Def(Id)&&!AtSaro(Id)?Id:FString();
+}
+bool FS47Places::ResolvesAt(const FBearing& B,const FString& Id,double Now,bool bFollowed,bool bTraceOpen)
+{
+ return !B.bCar&&!B.bResolved&&B.Target==Id&&Def(Id)&&!AtSaro(Id)&&Live(B,Now)&&!bFollowed&&!bTraceOpen;
+}
+int32 FS47Places::ResolveAt(const FString& Id,double Now)
+{
+ int32 N=0;
+ const bool bSession=M&&M->Freeform;
+ for(FBearing& B:Fixes)
+ {
+  // a trace slip waits for the next morning's trace there, kept (CheckedBy's rule): that trace is its find
+  const bool bTraceOpen=bSession&&!DayTrace(Id,M->Freeform->Seed(),B.Day+1).IsEmpty()&&!M->Freeform->HasFinding(FString::Printf(TEXT("place_trace_d%d"),B.Day+1));
+  if(!ResolvesAt(B,Id,Now,Followed(B),bTraceOpen))continue;
+  B.bResolved=B.bVisited=true;++N;
+  UE_LOG(LogTemp,Display,TEXT("S47: slip of day %d resolved at %s"),B.Day,*Id);
+ }
+ if(N>0&&M)M->RequestAutosave();
+ return N;
+}
+FS47Places::FSlipFind FS47Places::SlipFindAt(const FString& Id) const
+{
+ if(!M||!M->Freeform)return FSlipFind();
+ const auto& F=*M->Freeform;
+ // a mission holding the place tonight keeps it its own (MISSION-PLACES-20261116)
+ if(F.Director&&F.Director->MissionHolds(Id,FS47FreeformSession::NightOf(F.Clock())))return FSlipFind();
+ for(int32 I=Fixes.Num()-1;I>=0;--I)
+ {
+  const FBearing& B=Fixes[I];
+  if(B.bCar||!B.bResolved||B.Target!=Id)continue;
+  const FS47FieldSources::FSource* Src=B.SourceId.IsEmpty()?nullptr:F.FieldSources.Find(B.SourceId);
+  const FSlipFind S=SlipFindFor(Id,F.Seed(),B.Day,Src?FS47FieldSources::CauseOf(Src->Cause):FS47FieldSources::ECause::None);
+  if(S.Kind!=ESlipFind::None&&!F.HasFinding(S.Key))return S;
+ }
+ return FSlipFind();
+}
+bool FS47Places::TakeSlipFind(const FString& Id,bool bRecorder)
+{
+ const FSlipFind S=SlipFindAt(Id);const FDef* D=Def(Id);
+ if(S.Kind==ESlipFind::None||!D||!M||!M->Freeform)return false;
+ auto& F=*M->Freeform;
+ if(S.Kind==ESlipFind::Recording&&!bRecorder)
+ {
+  // heard, not taped: in the records, and still there for the field recorder
+  F.RecordEvidence(S.Key+TEXT("_heard"),FString::Printf(TEXT("At %s, where the bearing slip of day %d pointed. "),D->Title,S.Day)+S.Words);
+  if(M->UI)M->UI->Toast(TEXT("Noted in your field records. On the field recorder's tape it would go to OPS."),5);
+  return true;
+ }
+ F.RecordEvidence(S.Key,SlipFindRecord(S,D->Title));
+ FString Said=TEXT("In your field records now.");
+ // a tape of it is a field recording: once (the key is the Ref), under the week's cap, at the logger's rate
+ if(S.Kind==ESlipFind::Recording)
+ {
+  FS47FreeformSession::EFieldPay Why=FS47FreeformSession::EFieldPay::Paid;
+  const int32 Paid=F.EarnFieldFor(FS47FreeformSession::LoggerPay,TEXT("slip recording"),S.Key,TEXT("recording"),&Why,F.Clock());
+  Said+=TEXT(" ")+FS47FreeformSession::FieldPayLine(Paid,Why);
+ }
+ UE_LOG(LogTemp,Display,TEXT("S47: slip find taken at %s: %s (day %d)"),*Id,*S.Tag,S.Day);
+ if(M->UI)M->UI->Toast(Said,5);
+ M->RequestAutosave();
+ return true;
+}
+TArray<FString> FS47Places::SlipPlaces() const
+{
+ TArray<FString> Out;
+ for(const FBearing& B:Fixes)if(!B.bCar&&Def(B.Target)&&!AtSaro(B.Target))Out.AddUnique(B.Target);
+ return Out;
+}
+bool FS47Places::PhotoBody(const FString& Id,FBox& OutBox,TArray<const UPrimitiveComponent*>& OutParts) const
+{
+ OutBox=FBox(ForceInit);OutParts.Reset();
+ const FBuilt* B=Built.FindByPredicate([&Id](const FBuilt& X){return X.Id==Id;});if(!B)return false;
+ for(const TWeakObjectPtr<UStaticMeshComponent>& W:B->Parts)if(const UStaticMeshComponent* C=W.Get())if(C->IsVisible()){OutBox+=C->Bounds.GetBox();OutParts.Add(C);}
+ return OutParts.Num()>0;
+}
 FString FS47Places::TracePlace(int32 Seed,int32 Day)
 {
  for(const FDef& D:Defs())if(FString(D.Id)!=Motel&&!DayTrace(D.Id,Seed,Day).IsEmpty())return D.Id;
@@ -299,6 +466,7 @@ bool FS47Places::ReadFix(const S47J::FObj& O,FBearing& B)
  B.bCar=S47J::Bool(O,TEXT("car"));SaroRoad(B.FromX,B.FromZ);
  B.SourceId=S47J::Str(O,TEXT("src")).Left(FS47FieldSources::MaxIdLen); // FIELD-SOURCES-20261114 trinn 1 (absent: none)
  {const FString Why=S47J::Str(O,TEXT("why"));if(Why==NoteFile||Why==NoteSide)B.Why=Why;} // LOOP-R2-NOTE-20261116 (absent: a slip)
+ B.bResolved=!B.bCar&&S47J::Bool(O,TEXT("resolved")); // TOM-SLIPFINDS-20261117 (absent: not yet)
  if(B.bCar)
  {
   const TArray<double> From=S47J::Nums(O,TEXT("from"));
@@ -322,6 +490,7 @@ S47J::FObj FS47Places::WriteFix(const FBearing& B)
  if(B.Until>=0)S47J::Set(X,TEXT("until"),B.Until);
  if(!B.SourceId.IsEmpty())S47J::Set(X,TEXT("src"),B.SourceId); // FIELD-SOURCES-20261114 trinn 1 (optional)
  if(!B.Why.IsEmpty())S47J::Set(X,TEXT("why"),B.Why); // LOOP-R2-NOTE-20261116 (optional)
+ if(B.bResolved)S47J::Set(X,TEXT("resolved"),true); // TOM-SLIPFINDS-20261117 (optional)
  if(B.bCar){S47J::Set(X,TEXT("car"),true);S47J::Set(X,TEXT("from"),TArray<double>{FMath::RoundToDouble(B.FromX*10)/10,FMath::RoundToDouble(B.FromZ*10)/10});}
  // D45-20261110: new keys, written only when there is something (an older save reads as before)
  if(B.bTo)S47J::Set(X,TEXT("to"),TArray<double>{FMath::RoundToDouble(B.ToX*10)/10,FMath::RoundToDouble(B.ToZ*10)/10});
@@ -774,6 +943,13 @@ void FS47Places::Panel(const FDef& D,bool bFirst,const FString& Extra)
  const bool bTallyUp=FString(D.Id)==TEXT("shack")&&M->Freeform->FindingText(TEXT("esperanza-followup")).Contains(ShackTallyUp());
  Rows.Add(S47Kit::Text(bTallyUp?ShackFinding(true):FString(D.Finding)));
  if(!Extra.IsEmpty())Rows.Add(S47Kit::Text(Extra));
+ // TOM-SLIPFINDS-20261117: what the night of a slip left here, with its button, until it is taken
+ if(const FSlipFind Find=SlipFindAt(D.Id);Find.Kind!=ESlipFind::None)
+ {
+  const bool bRecorder=M->Freeform->HasKit(TEXT("field_recorder"));const FString PlaceId=D.Id;
+  Rows.Add(S47Kit::Text(Find.Words));
+  Rows.Add(S47Kit::Button(SlipFindButton(Find,bRecorder),[this,PlaceId,bRecorder]{if(M->UI)M->UI->Close(true);TakeSlipFind(PlaceId,bRecorder);},true));
+ }
  Rows.Add(S47Kit::Small(FoundFooter(D.Id,bFirst))); // D45-20261110: plain words (R9A-20261117: what the find does)
  auto* F=M->Freeform.Get();
  // T16-17 (→ M3/M7): a page of Reyes's notebook left here, when its turn has come (S47PredecessorBook.cpp).
@@ -826,8 +1002,8 @@ bool FS47Places::Use(const FString& Id)
   F.RecordEvidence(Key,Page);
   UE_LOG(LogTemp,Display,TEXT("S47: place found: %s"),*Id);
   M->RequestAutosave();
-  // R9A-20261117 (critic 1): found where a live slip pointed: that is what ticks its row, and it says so, once (the find is once)
-  if(const FString Found=FoundToast(Id,bFirst,F.Clock());!Found.IsEmpty()&&M->UI)M->UI->Toast(Found,5);
+  // R9A-20261117 (critic 1): found where a live slip pointed: that is what ticks its row, and it says so (TOM-SLIPFINDS-20261117:
+  // below, on every look while a slip is live there, with what the night left: ResolveAt)
  }
  FString Extra;
  if(!bFirst&&Drifts(Id)&&!DriftOf(Id,F.Seed(),F.Day()).IsNearlyZero(.5))
@@ -922,6 +1098,9 @@ bool FS47Places::Use(const FString& Id)
   const bool bDark=DarkAtTrace(FMath::Fmod(F.Clock(),86400.)/3600.,TraceDay,TraceDay>0&&F.HasFinding(FString::Printf(TEXT("place_trace_d%d"),TraceDay)));
   Extra+=(Extra.IsEmpty()?FString():TEXT("\n"))+(bDark?TooDark(When):NothingNew(InOldHouse(Id)));
  }
+ // TOM-SLIPFINDS-20261117: looked at while a slip points here (after the morning's trace is kept, for a trace slip): the slip is done
+ // with, off the map and ticked, and the toast points at what its night left here (the panel's own row and button)
+ if(ResolveAt(Id,F.Clock())>0)M->UI->Toast(ResolvedToast(SlipFindAt(Id)),6);
  Panel(*D,bFirst,Extra);return true;
 }
 FString FS47Places::DayTrace(const FString& Id,int32 Seed,int32 Day)
@@ -1207,6 +1386,8 @@ void FS47Places::FillMapAt(FS47MapView& View,double Now) const
    }
    continue;
   }
+  // TOM-SLIPFINDS-20261117 (Tom: the red circle stayed after Saucer Rock was found): a slip whose place has been looked at is done with
+  if(B.bResolved)continue;
   View.Sectors.Add(S);
   // D45-20261110: the slip's circle on the sheet, with the wedge's own label, ticked once stood in (or its place found)
   if(!B.bCar&&B.bRing)
@@ -1587,6 +1768,60 @@ bool FS47Places::SelfTest(TArray<FString>& Lines)
  TSet<FString> Ids;bool bWords=true,bParts=true;
  for(const FDef& D:Defs()){Ids.Add(D.Id);bWords&=FCString::Strlen(D.Finding)>40&&FCString::Strlen(D.Finding)<320&&FCString::Strlen(D.Needle)>4&&!FString(D.Finding).Contains(TEXT("alien"));bParts&=PartsOf(D.Kind).Num()>0||(FString(D.Id)==TEXT("balloon")&&FS47Balloon::HaveModel());} // (D48: the balloon's model draws the place itself)
  Check(Ids.Num()==Defs().Num()&&Defs().Num()>=9&&Defs().Num()<=13,TEXT("eight to ten places on the land besides the motel and the old house's two, each once"));
+ { // TOM-SLIPFINDS-20261117: every place of the land a slip can lead to has a find for every cause, the same for a seed, none on day 1
+  using EC=FS47FieldSources::ECause;
+  const EC Causes[]={EC::None,EC::Equipment,EC::Transmitter,EC::Unknown};
+  bool bEvery=true,bSame=true,bDay1=true,bPlain=true,bRock=true;int32 Places=0;
+  for(const FDef& D:Defs())if(!AtSaro(D.Id))
+  {
+   ++Places;
+   for(const EC C:Causes)
+   {
+    bEvery&=!SlipFindTags(D.Id,C).IsEmpty();
+    for(const int32 Seed:{1,77,4242})for(int32 Day=2;Day<16;++Day)
+    {
+     const FSlipFind A=SlipFindFor(D.Id,Seed,Day,C),B=SlipFindFor(D.Id,Seed,Day,C);
+     bEvery&=A.Kind!=ESlipFind::None&&!A.Words.IsEmpty()&&A.Key==SlipFindKey(D.Id,Day)&&A.Id==D.Id&&A.Day==Day&&!SlipFindButton(A,false).IsEmpty();
+     bSame&=A.Tag==B.Tag&&A.Kind==B.Kind;
+    }
+   }
+   bDay1&=SlipFindFor(D.Id,7,1,EC::Unknown).Kind==ESlipFind::None&&SlipFindFor(D.Id,7,0,EC::None).Kind==ESlipFind::None;
+  }
+  for(const EC C:Causes){const TArray<FString> Rock=SlipFindTags(TEXT("saucer_rock"),C);bRock&=Rock.Num()==1&&Rock[0]==TEXT("pebbles");}
+  bRock&=SlipFindTags(TEXT("motel"),EC::None).IsEmpty()&&SlipFindTags(TEXT("kitchen"),EC::None).IsEmpty()&&SlipFindTags(TEXT("nowhere"),EC::None).IsEmpty();
+  TSet<FString> Seen;for(int32 Day=2;Day<40;++Day)Seen.Add(SlipFindFor(TEXT("tank"),Day*31,Day,EC::None).Tag);
+  for(const FString& W:SlipFindWords())bPlain&=!W.IsEmpty()&&S47Script::LintText(W).IsEmpty()&&!W.Contains(TEXT("47"))&&!W.Contains(TEXT("alien"));
+  bPlain&=ResolvedToast(FSlipFind()).Equals(SlipFoundToast())&&ResolvedToast(SlipFindFor(TEXT("tank"),3,4,EC::None)).StartsWith(SlipFoundToast());
+  Check(bEvery&&bSame&&bDay1&&bRock&&bPlain&&Places>=9&&Seen.Num()>=3,TEXT("TOM-SLIPFINDS: every place of the land a slip leads to has a find for any cause, the same for the same seed and day, varied by the seed, none on day 1 (authored), Saucer Rock only the pebbles at its foot, plain words"));
+ }
+ { // TOM-SLIPFINDS-20261117: looking at the place while its slip is live resolves it, find taken or not: off the map, ticked, saved
+  FS47Places P(nullptr);const double Now=4*86400.+21*3600.;
+  FBearing B;B.Day=5;B.Az=120;B.Spread=12;B.Target=TEXT("tank");B.Clock=Now-3600;B.Until=ColdAt(B.Clock);B.bTo=true;B.ToX=-190;B.ToZ=1010;B.bRing=true;B.RingX=-190;B.RingZ=1010;B.RingR=240;
+  P.Fixes.Add(B);
+  FS47MapView Before;P.FillMapAt(Before,Now);
+  const bool bWas=S47FieldMap::SlipCircles(Before).Num()==1&&Before.Sectors.Num()==1&&!P.Fixes[0].bResolved;
+  const bool bRes=P.ResolveAt(TEXT("mine"),Now)==0&&P.ResolveAt(TEXT("tank"),Now)==1&&P.ResolveAt(TEXT("tank"),Now+60)==0&&P.Fixes[0].bResolved&&!P.LiveSlipAt(TEXT("tank"),Now+60);
+  FS47MapView After;P.FillMapAt(After,Now+60);
+  const bool bGone=S47FieldMap::SlipCircles(After).IsEmpty()&&After.Sectors.IsEmpty();
+  const TArray<TPair<FString,bool>> Rows=P.SlipRows(Now+60);const bool bTick=Rows.Num()==1&&Rows[0].Value;
+  FBearing Back;const bool bSave=ReadFix(S47J::Read(S47J::Write(WriteFix(P.Fixes[0]))),Back)&&Back.bResolved&&ReadFix(S47J::Read(S47J::Write(WriteFix(B))),Back)&&!Back.bResolved;
+  FBearing Car=B;Car.bCar=true;FBearing Note=B;Note.Why=NoteSide;
+  const bool bRule=!ResolvesAt(B,TEXT("tank"),B.Until+1,false,false)&&!ResolvesAt(B,TEXT("tank"),Now,true,false)&&!ResolvesAt(B,TEXT("tank"),Now,false,true)
+   &&!ResolvesAt(Car,TEXT("tank"),Now,false,false)&&!ResolvesAt(B,TEXT("mine"),Now,false,false)&&ResolvesAt(Note,TEXT("tank"),Now,false,false)&&ResolvesAt(B,TEXT("tank"),Now,false,false);
+  // no session here: no find to take (SlipFindAt), and the slip is resolved and checked all the same
+  const bool bNoFind=P.SlipFindAt(TEXT("tank")).Kind==ESlipFind::None&&CheckedBy(P.Fixes[0],false,false,true,false)&&P.SlipPlaces()==TArray<FString>{TEXT("tank")};
+  Check(bWas&&bRes&&bGone&&bTick&&bSave&&bRule&&bNoFind,TEXT("TOM-SLIPFINDS: a slip resolved at its place has no circle or wedge on the map and a ticked row, find taken or not; once, live only, never the mission's or a trace slip still waiting, kept over a save"));
+ }
+ { // TOM-SLIPFINDS-20261117: never paid twice; the place's photograph $1 once a place
+  FS47FieldPay Pay;const FString Key=SlipFindKey(TEXT("tank"),5),Ref=PlacePhotoRef(TEXT("saucer_rock"));
+  const bool bRec=Pay.Note(Key,TEXT("recording"),TEXT("slip recording"),6,6,1,0)&&!Pay.Note(Key,TEXT("recording"),TEXT("slip recording"),6,6,1,10)&&Pay.PaidFor(Key)==6;
+  const bool bPhoto=Pay.Note(Ref,TEXT("photo"),TEXT("photo credit"),1,1,1,0)&&!Pay.Note(Ref,TEXT("photo"),TEXT("photo credit"),1,1,2,0)&&Pay.PaidFor(Ref)==1&&Pay.Note(PlacePhotoRef(TEXT("tank")),TEXT("photo"),TEXT("photo credit"),1,1,1,0);
+  bool bOne=PlacePhotoPay==1;for(const double Q:{.025,.1,.25,.9})bOne&=FS47FreeformDirector::PhotoReward(PlaceClaimKey(9,TEXT("saucer_rock")),Q)==1;
+  FS47FreeformDirector::FPhotoClaim C;C.Id=PlaceClaimKey(9,TEXT("saucer_rock"));C.SourceId=Ref;C.Quality=.5;bOne&=FS47FreeformDirector::ClaimReward(C)==1&&!FS47FreeformDirector::FigureClaim(C.Id);
+  const bool bKey=PlaceOfClaim(PlaceClaimKey(9,TEXT("saucer_rock")))==TEXT("saucer_rock")&&PlaceOfClaim(PlaceClaimKey(3,TEXT("tank")))==TEXT("tank")&&PlaceOfClaim(TEXT("strange.scorch.n3")).IsEmpty()
+   &&PlaceOfClaim(PlaceClaimKey(3,TEXT("motel"))).IsEmpty()&&PlaceOfClaim(TEXT("strange.place.n3")).IsEmpty();
+  Check(bRec&&bPhoto&&bOne&&bKey,TEXT("TOM-SLIPFINDS: a slip's recording and a place's photograph pay once each; the place's photograph is $1 at any quality, once a place, never close work or a figure"));
+ }
  { // LOOP-R2-NOTE-20261116: a pencilled circle: on NOW with its own words, once a Why a day, no pointing-out spent, kept over a save
   FS47Places P(nullptr);const FDef* Mine=Def(TEXT("mine"));const double Now=3*86400.+22*3600.;
   const bool bMade=Mine&&P.NoteCircle(NoteFile,TEXT("mine"),Mine->X,Mine->Z,Now,4,7,2*86400.);

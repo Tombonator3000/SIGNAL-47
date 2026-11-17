@@ -6,6 +6,7 @@
 class US47Main;
 class AS47Web;
 class UStaticMeshComponent;
+class UPrimitiveComponent;
 struct FS47MapView;
 
 // Freeform only: somewhere to drive to (Tom, 7 November). Small places out on the land, each with one thing to find, and a place
@@ -92,7 +93,10 @@ public:
   FString SourceId;
   // LOOP-R2-NOTE-20261116: a circle pencilled from a paper, not printed by the array (NoteCircle): NoteFile, April's file's last line;
   // NoteSide, the side log on a night of the station's own cable. Saved as "why"; empty for every slip (an older save has none).
-  FString Why;};
+  FString Why;
+  // TOM-SLIPFINDS-20261117 (Tom: «sirkelen forsvant ikke da jeg hadde vært på Saucer Rock»): the place it points at has been looked at
+  // while the slip was live (ResolveAt): its circle and wedge are off the map, its row ticked. Saved as "resolved"; an older save has none.
+  bool bResolved=false;};
  // LOOP-R2-NOTE-20261116 (critic, round 2: «SaroKnows skal sende spilleren UT», «Equipment-netter trenger feltmål»): a circle toward
  // Target (road-local ToX, ToZ) from SARO that takes none of the night's pointing-out (never MayPointOut, LastFixDay or the printer's
  // slip): on the map as any slip's circle, on NOW (SlipRows, its own words) until it has been stood in or LiveFor seconds have gone.
@@ -139,6 +143,36 @@ public:
  static FString PointsOnTo(const FString& Id);
  static FString PointsOnLine(const FString& Id,const FString& MapKey);
  static FString FoundFooter(const FString& Id,bool bFirst);
+ // TOM-SLIPFINDS-20261117 (Tom, d99: followed a slip to Saucer Rock and «there was nothing to do or find»): every place of the land a
+ // slip leads to has one concrete thing left there by the night it was pointed out, chosen by the seed from what fits the place and
+ // the slip's cause (FS47FieldSources): a trace in the ground to note, a small thing to take, or a sound on the walkie to record. It
+ // is shown in the place's panel with its own button (the look closer at the place is the prompt; the resolving toast points at it),
+ // and goes in the field records once (SlipFindKey). A recording on the field recorder pays LoggerPay once (EarnFieldFor, Ref the
+ // key, under the week's cap); notes and things taken pay nothing of their own. The place itself in a photograph pays PlacePhotoPay
+ // once a place (FS47FreeformDirector: "strange.place.n<night>.<id>", Ref PlacePhotoRef). Day 1 keeps its authored find (the
+ // windmill's traces), the morning's trace is a trace slip's find, a mission's place keeps the mission's. Pure but ResolveAt/TakeSlipFind.
+ enum class ESlipFind : uint8 { None, Trace, Object, Recording };
+ struct FSlipFind{ESlipFind Kind=ESlipFind::None;FString Id,Tag,Key,Words,Button;int32 Day=0;};
+ static FSlipFind SlipFindFor(const FString& Id,int32 Seed,int32 Day,FS47FieldSources::ECause Cause);
+ static TArray<FString> SlipFindTags(const FString& Id,FS47FieldSources::ECause Cause); // what may be found there (the cause's, else any that fits)
+ static FString SlipFindKey(const FString& Id,int32 Day){return FString::Printf(TEXT("slipfind_%s_d%d"),*Id,Day);}
+ static FString SlipFindRecord(const FSlipFind& S,const FString& Title); // the field record's words
+ static FString ResolvedToast(const FSlipFind& S); // SlipFoundToast, and where to look when there is a find
+ static FString SlipFindButton(const FSlipFind& S,bool bRecorder);
+ static TArray<FString> SlipFindWords(); // every word of these (the lint)
+ // Whether looking at Id now resolves B: a live slip from SARO (or a pencilled circle) toward that place, not resolved yet, not the
+ // mission's (bFollowed), and not waiting for the next morning's trace there (bTraceOpen). Pure.
+ static bool ResolvesAt(const FBearing& B,const FString& Id,double Now,bool bFollowed,bool bTraceOpen);
+ int32 ResolveAt(const FString& Id,double Now); // how many it resolved
+ FSlipFind SlipFindAt(const FString& Id) const; // the newest resolved slip's find there not yet taken (None: nothing)
+ bool TakeSlipFind(const FString& Id,bool bRecorder);
+ // The places of the land slips have pointed at (the photograph's), and a place's drawn parts in the clear (false before it is built).
+ static constexpr int32 PlacePhotoPay=1;
+ static FString PlacePhotoRef(const FString& Id){return TEXT("place:")+Id;}
+ static FString PlaceClaimKey(int32 Night,const FString& Id){return FString::Printf(TEXT("strange.place.n%d.%s"),Night,*Id);}
+ static FString PlaceOfClaim(const FString& ClaimId); // "saucer_rock" for "strange.place.n9.saucer_rock"; empty for any other claim
+ TArray<FString> SlipPlaces() const;
+ bool PhotoBody(const FString& Id,FBox& OutBox,TArray<const UPrimitiveComponent*>& OutParts) const;
  static const TCHAR* MillOlderTracks(){return TEXT(" Under the new tracks, older ones, the same tread as the station truck.");}
  // D45-20261110: the circle's radius by the spread (the mended branches): 450 m with none, down to 140 m with four or more.
  static double RingFor(double Spread){return Spread>=40?450.:Spread>=20?320.:Spread>=12?240.:Spread>=7?180.:140.;}
