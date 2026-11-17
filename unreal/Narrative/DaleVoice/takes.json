@@ -625,10 +625,17 @@
     },
     "FF_BARK_hello": {
       "file": "DaleVoice/FF_BARK_hello.wav",
-      "sha256": "ccecdefd5536e2834725e34d3db692604c75e48f7299b9fd7d10a3970837988c",
-      "duration_seconds": 6.54,
+      "sha256": "464a6339157d6953f7cd417a3074862ba7c3b110af3c4a1d0ecbd42c6dd76a3e",
+      "duration_seconds": 6.94,
       "speech_start_seconds": 0.08,
-      "speech_end_seconds": 6.38
+      "speech_end_seconds": 6.73
+    },
+    "FF_BARK_turned": {
+      "file": "DaleVoice/FF_BARK_turned.wav",
+      "sha256": "ec6c6c4bb927cef20fa7eca1140b8bb9ceb10964552f976968bb2301e65200bb",
+      "duration_seconds": 8.03,
+      "speech_start_seconds": 0.08,
+      "speech_end_seconds": 7.83
     },
     "FF_BARK_filed1": {
       "file": "DaleVoice/FF_BARK_filed1.wav",
@@ -819,6 +826,20 @@
       "speech_start_seconds": 0.08,
       "speech_end_seconds": 7.58
     },
+    "FF_BARK_oldhouse": {
+      "file": "DaleVoice/FF_BARK_oldhouse.wav",
+      "sha256": "cac3307644839bd3c3de794dd03153acd6dfdf8d04cb9e6eb92056972172b561",
+      "duration_seconds": 7.1,
+      "speech_start_seconds": 0.08,
+      "speech_end_seconds": 6.9
+    },
+    "FF_BARK_notebook": {
+      "file": "DaleVoice/FF_BARK_notebook.wav",
+      "sha256": "a51e8c61421bc07cc61421ed11323ac518583df6c410c87f4d29ee4e129f8ceb",
+      "duration_seconds": 7.08,
+      "speech_start_seconds": 0.08,
+      "speech_end_seconds": 6.87
+    },
     "FF_WALKIE_hail": {
       "file": "DaleVoice/FF_WALKIE_hail.wav",
       "sha256": "c4d8897586cd4fa23d083e45802cba17ded562301a9750b676fa2d212d9004db",
@@ -846,6 +867,13 @@
       "duration_seconds": 2.52,
       "speech_start_seconds": 0.08,
       "speech_end_seconds": 2.31
+    },
+    "FF_WALKIE_bench": {
+      "file": "DaleVoice/FF_WALKIE_bench.wav",
+      "sha256": "6d6c40a428514692ad008c332f15baee9621014fe548a349cc2ae4bc58941370",
+      "duration_seconds": 7.73,
+      "speech_start_seconds": 0.08,
+      "speech_end_seconds": 7.53
     },
     "FF_WALKIE_again": {
       "file": "DaleVoice/FF_WALKIE_again.wav",
@@ -979,6 +1007,125 @@
       "duration_seconds": 2.26,
       "speech_start_seconds": 0.08,
       "speech_end_seconds": 2.11
+    },
+    "FF_BIG_DaleWard": {
+      "file": "DaleVoice/FF_BIG_DaleWard.wav",
+      "sha256": "9204b5cf0000bc081e98b0436683dc42ab4a1dca371d35e9b569862471ee169c",
+      "duration_seconds": 9.3,
+      "speech_start_seconds": 0.09,
+      "speech_end_seconds": 9.1
+    },
+    "FF_WEEK_HookLines_2": {
+      "file": "DaleVoice/FF_WEEK_HookLines_2.wav",
+      "sha256": "83c7c32a0d6479f5de9de26f15cf0a5787ce926af2e4c3c05d2aad20605dc1f2",
+      "duration_seconds": 6.82,
+      "speech_start_seconds": 0.08,
+      "speech_end_seconds": 6.66
+    },
+    "FF_WEEK_NightCall": {
+      "file": "DaleVoice/FF_WEEK_NightCall.wav",
+      "sha256": "9211acd8b5b32e047e81a705fe3605f2448aa1d490009e8bf80a9ad0024425d4",
+      "duration_seconds": 1.93,
+      "speech_start_seconds": 0.08,
+      "speech_end_seconds": 1.73
+    },
+    "FF_WEEK_MorningA_2": {
+      "file": "DaleVoice/FF_WEEK_MorningA_2.wav",
+      "sha256": "98641cfb588a0b998fa3c773b1dce8b150a7e64e5f24a2d1e606170163903b1b",
+      "duration_seconds": 6.52,
+      "speech_start_seconds": 0.09,
+      "speech_end_seconds": 6.32
+    },
+    "FF_WEEK_MorningA_3": {
+      "file": "DaleVoice/FF_WEEK_MorningA_3.wav",
+      "sha256": "b1258fdaaf88a2283ead82d9ca486938a392526f330cfb8cb8bbcf5145106508",
+      "duration_seconds": 3.93,
+      "speech_start_seconds": 0.08,
+      "speech_end_seconds": 3.75
+    },
+    "FF_WEEK_HailAgain": {
+      "file": "DaleVoice/FF_WEEK_HailAgain.wav",
+      "sha256": "b6e492507072a0117f9299ad2bb7ba5b51dfc0b29e8a44da88dc605ba3e18ebb",
+      "duration_seconds": 2.71,
+      "speech_start_seconds": 0.08,
+      "speech_end_seconds": 2.58
+    },
+    "FF_WEEK_HailGiveUp": {
+      "file": "DaleVoice/FF_WEEK_HailGiveUp.wav",
+      "sha256": "e0d12db3895d23a6cc5da2958060152f4d7861ab3e4437a06846910e748164db",
+      "duration_seconds": 1.86,
+      "speech_start_seconds": 0.08,
+      "speech_end_seconds": 1.69
+    },
+    "FF_WEEK_HelpLines_1": {
+      "file": "DaleVoice/FF_WEEK_HelpLines_1.wav",
+      "sha256": "8b39b2b4ad53579772e1e89ba0338f07622a72f0bd4e71248cdd735aacd8fa24",
+      "duration_seconds": 5.6,
+      "speech_start_seconds": 0.09,
+      "speech_end_seconds": 5.41
+    },
+    "FF_WEEK_HelpLines_2": {
+      "file": "DaleVoice/FF_WEEK_HelpLines_2.wav",
+      "sha256": "27fe937111809447ab1ca73cd43d006f8909c5c7ec5c75de6abfb4585c0f53a6",
+      "duration_seconds": 8.04,
+      "speech_start_seconds": 0.09,
+      "speech_end_seconds": 7.82
+    },
+    "FF_WEEK_HelpLines_3": {
+      "file": "DaleVoice/FF_WEEK_HelpLines_3.wav",
+      "sha256": "90132883e6fbae01e0078c85539141add6fff4798dfe57ca47c985db70f8d971",
+      "duration_seconds": 4.17,
+      "speech_start_seconds": 0.08,
+      "speech_end_seconds": 4.02
+    },
+    "FF_WEEK_MorningB_2": {
+      "file": "DaleVoice/FF_WEEK_MorningB_2.wav",
+      "sha256": "189139aad2cfd28b7e5dc3a2143d7eb51e88177250ebc780be862d450b0964a8",
+      "duration_seconds": 8.85,
+      "speech_start_seconds": 0.08,
+      "speech_end_seconds": 8.65
+    },
+    "FF_WEEK_MorningC_1": {
+      "file": "DaleVoice/FF_WEEK_MorningC_1.wav",
+      "sha256": "6f68c5c655e205a92415ac4e0802affd48daaa1a6f54941d59b4cd93c4751b0b",
+      "duration_seconds": 4.24,
+      "speech_start_seconds": 0.08,
+      "speech_end_seconds": 4.04
+    },
+    "FF_WEEK_MorningC_2": {
+      "file": "DaleVoice/FF_WEEK_MorningC_2.wav",
+      "sha256": "233ec93d47385e63045d7bc132ecb6ed3fdbbfebf789c050c794e381e5bacc3e",
+      "duration_seconds": 5.48,
+      "speech_start_seconds": 0.09,
+      "speech_end_seconds": 5.28
+    },
+    "FF_WEEK_MorningD_1": {
+      "file": "DaleVoice/FF_WEEK_MorningD_1.wav",
+      "sha256": "1c9fdba7a7e0e4eddd55d41b25fc16064e5676ecf184d108e78e40056a4bc912",
+      "duration_seconds": 4.56,
+      "speech_start_seconds": 0.08,
+      "speech_end_seconds": 4.36
+    },
+    "FF_WEEK_MorningD_2": {
+      "file": "DaleVoice/FF_WEEK_MorningD_2.wav",
+      "sha256": "41bf5a4cf55900fb46c6c645e4f5f9f04d3dac3dc3fbca6e3e5a60e7fbd170dc",
+      "duration_seconds": 5.19,
+      "speech_start_seconds": 0.08,
+      "speech_end_seconds": 4.99
+    },
+    "FF_WEEK_MorningE_1": {
+      "file": "DaleVoice/FF_WEEK_MorningE_1.wav",
+      "sha256": "a8219ef2168eb3c95093642b6bb616cdf3169a4357c73f3991b15e27f6645e55",
+      "duration_seconds": 4.58,
+      "speech_start_seconds": 0.08,
+      "speech_end_seconds": 4.37
+    },
+    "FF_WEEK_MorningE_2": {
+      "file": "DaleVoice/FF_WEEK_MorningE_2.wav",
+      "sha256": "b29a5a8344911bcb4387e4abcc256db42f482bd4802b635da98c7ee11781932b",
+      "duration_seconds": 4.47,
+      "speech_start_seconds": 0.08,
+      "speech_end_seconds": 4.31
     }
   },
   "voice": "dale"
