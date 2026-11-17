@@ -534,9 +534,25 @@ void FS47Predecessor::StepBench()
  const bool bSaid=M->FieldRadio->Message(FString(TEXT("DALE: "))+X::WalkieLine(TEXT("bench")));
  UE_LOG(LogTemp,Display,TEXT("S47: predecessor: Dale on the walkie: his bench%s"),bSaid?TEXT(""):TEXT(" (not heard: the set is not on his channel)"));
 }
+bool FS47Predecessor::BigHissDue(double H,double BigHour,bool bAtDesk,int32 HissNight,int32 Night)
+{
+ return bAtDesk&&HissNight!=Night&&FS47Happenings::DaleHushAt(H,BigHour);
+}
 void FS47Predecessor::StepDale()
 {
  auto& F=*M->Freeform;
+ // LOOP-R10A (9): his bench is empty before the big night. No hail with his due line now; at the desk, once, his channel opens on nobody.
+ if(F.Happenings&&F.Happenings->DaleHushedForBig())
+ {
+  const int32 Night=FS47FreeformSession::NightOf(F.Clock());
+  const double H=FS47Happenings::NightHour(F.Clock()),Big=F.Happenings->BigPlan().Hour;
+  if(!M->ModalOpen()&&M->FieldRadio&&BigHissDue(H,Big,FS47FieldRadio::InSaroBuilding(M),DaleHissNight,Night)&&M->FieldRadio->EmptyHiss())
+  {
+   DaleHissNight=Night; // (by the night, not DaleDay: past midnight that would hold back the next day's hail)
+   UE_LOG(LogTemp,Display,TEXT("S47: predecessor: Dale's channel opens at the desk and nobody is on it, %.2f h before the big night (%.2f h); his due line waits"),Big-H,H);
+  }
+  return;
+ }
  const bool bSecond=SecondBarkToday(); // D45-20261110
  if(F.InTutorial()||(DaleDay==F.Day()&&!bSecond)||!M->FieldRadio||M->ModalOpen())return;
  // One hail out at a time, and after one that nobody answered, a while before the next.
@@ -2159,6 +2175,26 @@ bool FS47Predecessor::SelfTest(TArray<FString>& Lines)
  const auto Stamp=[](int32 Day,double Hour){return double(Day)*86400.+Hour*3600.;};
  Check(WardHours(Stamp(0,8))&&WardHours(Stamp(3,12))&&WardHours(Stamp(3,20.99))&&!WardHours(Stamp(3,21))&&!WardHours(Stamp(3,23.5))&&!WardHours(Stamp(4,0))&&!WardHours(Stamp(4,7.99))&&WardHours(Stamp(4,8)),TEXT("Dr. Ward is on the phone from 08:00 to 21:00 and not at night, on any day"));
  Check(Shut.WardAvailable(),TEXT("without a game running the office is not claimed to be shut"));
+ // LOOP-R10A (9): a desk-stayer on the big night (its seeded hour, FS47Happenings::BigPlanFor) hears his empty channel once, at the
+ // hour his bench goes empty (0.75 h before), stepped a minute at a time as StepDale asks; away from the desk, not at all.
+ {
+  int32 Games=0,Right=0;double Worst=0;FString First;
+  for(int32 Seed=1;Seed<=50;++Seed)
+  {
+   const FS47Happenings::FBigPlan P=FS47Happenings::BigPlanFor(Seed);
+   int32 Heard=0,HissNight=0,Away=0;double At=-1;
+   for(double H=19.;H<29.5;H+=1./60.)
+   {
+    if(BigHissDue(H,P.Hour,true,HissNight,P.Night)){++Heard;HissNight=P.Night;if(At<0)At=H;}
+    Away+=BigHissDue(H,P.Hour,false,0,P.Night)?1:0;
+   }
+   const double Before=P.Hour-At;Worst=FMath::Max(Worst,FMath::Abs(Before-FS47Happenings::BigDaleLead));
+   if(First.IsEmpty())First=FString::Printf(TEXT("big night %d at %.2f h, the hiss at %.2f h (%.2f h before)"),P.Night,P.Hour,At,Before);
+   ++Games;Right+=Heard==1&&Away==0&&FMath::Abs(Before-FS47Happenings::BigDaleLead)<1.5/60.?1:0;
+  }
+  const FString Why=FString::Printf(TEXT("LOOP-R10A: on the big night his empty channel at the desk once, %d of %d games at -0.75 h (worst %.1f min off; %s); away from the desk not at all"),Right,Games,Worst*60.,*First);
+  Check(Right==Games,*Why);
+ }
  return OK;
 }
 
