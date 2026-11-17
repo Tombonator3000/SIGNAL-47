@@ -63,6 +63,9 @@ public:
 		// source for the corner readout.
 		SLATE_ARGUMENT(TFunction<double()>, Sidereal)
 		SLATE_ARGUMENT(FString, Source)
+		// TOM-TRACK-20261117 (Tom, d98: the source is found by ear): false while the card's source is not found yet: its box is drawn as
+		// any other's and not named CARD. None: always shown.
+		SLATE_ARGUMENT(TFunction<bool()>, CardShown)
 	SLATE_END_ARGS()
 	void Construct(const FArguments& Args);
 	virtual FVector2D ComputeDesiredSize(float) const override { return FVector2D(716, 440); }
@@ -133,6 +136,7 @@ private:
 	TSharedPtr<FS47SkyAcquire> Sky;
 	TFunction<void(double)> StepFn;
 	TFunction<bool()> CalmFn;
+	TFunction<bool()> CardShownFn; // TOM-TRACK-20261117
 	TFunction<void(int32)> KeyFn;
 	TFunction<double()> SiderealFn;
 	FString SourceName;

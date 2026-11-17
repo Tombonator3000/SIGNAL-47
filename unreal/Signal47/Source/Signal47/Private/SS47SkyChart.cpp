@@ -163,7 +163,7 @@ namespace
 
 void SS47SkyChart::Construct(const FArguments& Args)
 {
-	Sky = Args._Model; StepFn = Args._OnStep; CalmFn = Args._Calm; KeyFn = Args._OnKey; SiderealFn = Args._Sidereal; SourceName = Args._Source;
+	Sky = Args._Model; StepFn = Args._OnStep; CalmFn = Args._Calm; KeyFn = Args._OnKey; SiderealFn = Args._Sidereal; SourceName = Args._Source; CardShownFn = Args._CardShown;
 	ForceVolatile(true);
 }
 
@@ -677,13 +677,14 @@ int32 SS47SkyChart::OnPaint(const FPaintArgs&, const FGeometry& G, const FSlateR
 			return;
 		}
 	};
+	const bool bCardShown = !CardShownFn || CardShownFn(); // TOM-TRACK-20261117
 	for (const FSky::FSource& Src : FSky::Catalogue())
 	{
 		FVector2f Mark;
 		if (!At(Src.At, Mark) || !InRim(Mark, .97)) continue;
 		if (Src.bMajor)
 		{
-			const bool bCard = Src.Run == K.CardRun();
+			const bool bCard = bCardShown && Src.Run == K.CardRun();
 			// its box: the rule's own circle of BoxRadius round it, as it lies on the sphere
 			TArray<FVector2f> BoxPath; BoxPath.Reserve(25);
 			for (int32 I = 0; I <= 24; ++I)
