@@ -990,6 +990,13 @@ public:
  enum class EPayAs:uint8{Desk,Field,Ward,Outside};
  struct FNightPay{int32 Night=0,Desk=0,Field=0,Ward=0,Outside=0,Held=0;int32 Total() const{return Desk+Field+Ward+Outside;}};
  FNightPay NightPay;EPayAs PayAs=EPayAs::Desk;double PaySoundAt=-1e9;
+ // SAVE-SAFETY-20261116: the fields of the loaded "freeform" this build does not know (a newer build's), put back by every Save
+ mutable TMap<FString,TSharedPtr<FJsonValue>> UnknownSaved;
+ // SAVE-SAFETY-20261117: the names this build knows: the list of what Save (and its helpers) can write, and everything a Save in this
+ // run has written. A name on it is never carried over from the loaded save (a field this build stopped writing, camFlash off,
+ // caseSheets empty, goes); the self test checks that Save writes nothing that is not on the list.
+ static const TSet<FString>& ListedSaveKeys();
+ static TSet<FString>& KnownSaveKeys();
  static FString MorningSheetText(const FNightPay& P);
  bool StepMorningSheet();
  void PaySound();

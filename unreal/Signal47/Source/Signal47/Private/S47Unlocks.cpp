@@ -3,6 +3,8 @@
 #include "S47Main.h"
 #include "S47Flow.h"
 #include "S47UI.h"
+#include "S47Saves.h"
+#include "HAL/PlatformProcess.h"
 #include "HAL/IConsoleManager.h"
 #include "HAL/FileManager.h"
 #include "Misc/CommandLine.h"
@@ -24,10 +26,21 @@ namespace
 }
 
 FString S47Unlocks::Path(){return FPaths::ProjectSavedDir()/TEXT("S47Unlocks.json");}
+namespace
+{
+ bool ReadList(const FString& Text,TArray<TSharedPtr<FJsonValue>>& A){return FJsonSerializer::Deserialize(TJsonReaderFactory<>::Create(Text),A);}
+ bool GoodList(const FString& Text){TArray<TSharedPtr<FJsonValue>> A;return ReadList(Text,A);}
+}
 bool S47Unlocks::ReadFile(const FString& File,TSet<FString>& Out)
 {
+ // SAVE-SAFETY-20261116: a damaged file falls back on its .bak (the list before the last write)
  FString Text;TArray<TSharedPtr<FJsonValue>> A;
- if(!FFileHelper::LoadFileToString(Text,*File)||!FJsonSerializer::Deserialize(TJsonReaderFactory<>::Create(Text),A))return false;
+ if(!FFileHelper::LoadFileToString(Text,*File)||!ReadList(Text,A))
+ {
+  A.Reset();
+  if(!FFileHelper::LoadFileToString(Text,*(File+TEXT(".bak")))||!ReadList(Text,A))return false;
+  UE_LOG(LogS47Unlocks,Warning,TEXT("S47: %s could not be read; its .bak was used"),*File);
+ }
  for(const TSharedPtr<FJsonValue>& V:A){FString S;if(V.IsValid()&&V->TryGetString(S)&&!S.IsEmpty())Out.Add(S.Left(64));}
  return true;
 }
@@ -37,7 +50,7 @@ bool S47Unlocks::WriteFile(const FString& File,const TSet<FString>& Ids)
  TArray<TSharedPtr<FJsonValue>> A;for(const FString& S:Sorted)A.Add(MakeShared<FJsonValueString>(S));
  FString Out;
  TSharedRef<TJsonWriter<TCHAR,TCondensedJsonPrintPolicy<TCHAR>>> W=TJsonWriterFactory<TCHAR,TCondensedJsonPrintPolicy<TCHAR>>::Create(&Out);
- return FJsonSerializer::Serialize(A,W)&&FFileHelper::SaveStringToFile(Out,*File);
+ return FJsonSerializer::Serialize(A,W)&&S47Saves::WriteAtomic(File,Out,GoodList); // SAVE-SAFETY-20261116: .tmp, fsync, rename; the good list before as .bak
 }
 bool S47Unlocks::Has(const FString& Id){Load();return Cache().Contains(Id);}
 bool S47Unlocks::Unlock(const FString& Id)
@@ -74,12 +87,19 @@ bool S47Unlocks::SelfTest(TArray<FString>& Lines)
   TEXT("unlocked when the second big night (round 1) has passed with the player awake; not the first, not slept through, not F10's, not while it is on"));
  // the file: written and read back, an unknown or broken file reads as nothing
  {
-  const FString File=FPaths::ProjectSavedDir()/TEXT("S47UnlocksSelfTest.json");
+  const FString File=FPaths::Combine(FPlatformProcess::UserTempDir(),FString::Printf(TEXT("S47UnlocksSelfTest-%s"),*FGuid::NewGuid().ToString(EGuidFormats::Digits)),TEXT("S47Unlocks.json")); // SAVE-SAFETY-20261116: never under Saved
   TSet<FString> In;In.Add(InvasionId());In.Add(TEXT("other"));
   const bool bW=WriteFile(File,In);TSet<FString> Back;const bool bR=ReadFile(File,Back);
   FFileHelper::SaveStringToFile(FString(TEXT("{not a list")),*File);TSet<FString> Broken;const bool bBad=!ReadFile(File,Broken)&&Broken.IsEmpty();
-  IFileManager::Get().Delete(*File);TSet<FString> None;const bool bNone=!ReadFile(File,None)&&None.IsEmpty();
+  IFileManager::Get().Delete(*File);IFileManager::Get().Delete(*(File+TEXT(".bak")));TSet<FString> None;const bool bNone=!ReadFile(File,None)&&None.IsEmpty();
   Check(bW&&bR&&Back.Contains(InvasionId())&&Back.Num()==2&&bBad&&bNone&&Path().EndsWith(TEXT("S47Unlocks.json")),TEXT("Saved/S47Unlocks.json is written and read back; a broken or missing file is nothing unlocked"));
+  // SAVE-SAFETY-20261116: written atomically (a stop between the .tmp and the rename leaves the old list); damaged, the .bak is read
+  TSet<FString> One;One.Add(InvasionId());TSet<FString> Two=One;Two.Add(TEXT("second"));
+  WriteFile(File,One);S47Saves::TestStopBeforeRename()=TEXT("S47Unlocks.json");const bool bStopped=!WriteFile(File,Two);
+  TSet<FString> AfterStop;ReadFile(File,AfterStop);
+  WriteFile(File,Two);FFileHelper::SaveStringToFile(FString(TEXT("[\"inva")),*File);TSet<FString> FromBak;const bool bBak=ReadFile(File,FromBak);
+  Check(bStopped&&AfterStop.Num()==1&&AfterStop.Contains(InvasionId())&&bBak&&FromBak.Num()==1&&FromBak.Contains(InvasionId()),TEXT("S47Unlocks.json is written atomically; a damaged file is read from its .bak"));
+  IFileManager::Get().DeleteDirectory(*FPaths::GetPath(File),false,true);
  }
  Check(FString(LockedLabel()).Contains(TEXT("LOCKED: THE SECOND BIG NIGHT"))&&FString(NewOnTitle())==TEXT("Something new on the title menu."),TEXT("the title's locked line and the toast"));
  return bAll;
