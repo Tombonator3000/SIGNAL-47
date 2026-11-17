@@ -30,6 +30,11 @@
 #include "S47Three.h"
 #include "S47Startup.h"
 #include "S47Props.h"
+#include "S47Mission.h"
+#include "S47MissionAlderete.h"
+#include "S47Places.h"
+#include "S47OpenLand.h"
+#include "S47FarmWorld.h"
 #include "Framework/Application/SlateApplication.h"
 #include "Framework/Application/SlateUser.h"
 #include "Widgets/Input/SButton.h"
@@ -65,7 +70,7 @@ namespace
   bool Finish(bool Good,const FString& Why)
   {
    auto R=S47J::New();S47J::Set(R,TEXT("status"),Good?TEXT("PASS"):TEXT("FAIL"));S47J::Set(R,TEXT("reason"),Why);S47J::Set(R,TEXT("phase"),Phase);S47J::Set(R,TEXT("stage"),Stage);S47J::Set(R,TEXT("checks"),Checks);
-   S47J::Set(R,TEXT("method"),TEXT("Normal case from title input, actual save menu and separate process per phase. Explicit player placement, synthetic Slate button/slider input, actual motors/recording/photo/lab/purchases; production DriveToDiner/DriveBack callbacks with autopilot. Phase 2 opens Save Case at the Caliche counter and is refused there (Freeform files the log only inside SARO), drives back and saves at OPS; phase 3 drives out again for the paid basket. No human walking/driving claim, phases4/5 natural dusk invitation and once-only event-photo credit, no injected job/stock/cash/image state."));if(Phase>=6)S47J::Set(R,TEXT("method"),TEXT("Ordinary case1, title Continue and manual Save Case across separate processes. Explicit existing pulsar selection/anomaly/dial/approach fixtures; actual pointing, acquisition, printer eye ray, control, source rendering and transport. No fabricated job, elapsed, recipe, sample completion or listening coverage; no natural anomaly discovery or human listening claim."));R->SetArrayField(TEXT("evidence"),Evidence);
+   S47J::Set(R,TEXT("method"),TEXT("Normal case from title input, actual save menu and separate process per phase. Explicit player placement, synthetic Slate button/slider input, actual motors/recording/photo/lab/purchases; production DriveToDiner/DriveBack callbacks with autopilot. Phase 2 opens Save Case at the Caliche counter and is refused there (Freeform files the log only inside SARO), drives back and saves at OPS; phase 3 drives out again for the paid basket. Phase 1 starts at the road mailbox (keys from Ward's letter). Phase 4: the Alderete mission opening by itself from 19:45 (OPS wait to dusk when offered), explicit placement at the windmill and the pasture fence, the barn photographed in its own light series, the full report in SARO, the original developed and registered at OPS; phase 5: no second payment after a restart, rest until morning and the 08:00 sheet. Named pictures in shots/. No human walking/driving claim, no injected job/stock/cash/image/mission state."));if(Phase>=6)S47J::Set(R,TEXT("method"),TEXT("Ordinary case1, title Continue and manual Save Case across separate processes. Explicit existing pulsar selection/anomaly/dial/approach fixtures; actual pointing, acquisition, printer eye ray, control, source rendering and transport. No fabricated job, elapsed, recipe, sample completion or listening coverage; no natural anomaly discovery or human listening claim."));R->SetArrayField(TEXT("evidence"),Evidence);
    if(!Root.IsEmpty())FFileHelper::SaveStringToFile(S47J::Write(R,true),*(Root/FString::Printf(TEXT("phase-%d.json"),Phase)));
    UE_LOG(LogTemp,Display,TEXT("S47 normal journey %s phase%d stage%d: %s"),Good?TEXT("PASS"):TEXT("FAIL"),Phase,Stage,*Why);Done=true;FPlatformMisc::RequestExitWithStatus(false,Good?0:1);return false;
   }
@@ -76,6 +81,46 @@ namespace
    TArray<TSharedRef<SWidget>> Out;TSet<const SWidget*> Seen;auto M=Main.Get();if(M->Hud&&M->Hud->ModalWidget()){auto W=M->Hud->ModalWidget();Seen.Add(W.Get());Out.Add(W.ToSharedRef());}
    if(M->Freeform->TerminalOnGlass())FSlateApplication::Get().ForEachUser([&](FSlateUser& U){auto W=U.GetFocusedWidget();if(!W)return;while(auto P=W->GetParentWidget())W=P;if(!Seen.Contains(W.Get())){Seen.Add(W.Get());Out.Add(W.ToSharedRef());}},true);return Out;
   }
+  // JOURNEY-FIX-20261117: a named picture at each main step, Saved/NormalJourney/shots/<name>.png
+  void Snap(const FString& Name){FScreenshotRequest::RequestScreenshot(Root/TEXT("shots")/(Name+TEXT(".png")),true,false);UE_LOG(LogTemp,Display,TEXT("S47 journey shot: %s"),*Name);}
+  // A button whose label starts with Prefix (the amounts on OPS follow the economy, ECON-R3-20261117): the label read back.
+  static bool Starts(const TSharedRef<SWidget>& W,const FString& Prefix,FString& Out)
+  {
+   if(!W->GetVisibility().IsVisible())return false;
+   if(W->GetTypeAsString()==TEXT("STextBlock")){const FString L=StaticCastSharedRef<STextBlock>(W)->GetText().ToString();if(L.StartsWith(Prefix)){Out=L;return true;}}
+   auto* C=W->GetChildren();for(int I=0;C&&I<C->Num();++I)if(Starts(C->GetChildAt(I),Prefix,Out))return true;return false;
+  }
+  static void PrefixButtons(const TSharedRef<SWidget>& W,const FString& Prefix,TArray<TPair<TSharedRef<SButton>,FString>>& Out)
+  {
+   if(!W->GetVisibility().IsVisible())return;FString L;
+   if(W->GetTypeAsString()==TEXT("SButton")&&Starts(W,Prefix,L)&&!Out.ContainsByPredicate([&](const TPair<TSharedRef<SButton>,FString>& P){return &P.Key.Get()==&W.Get();}))Out.Add({StaticCastSharedRef<SButton>(W),L});
+   auto* C=W->GetChildren();for(int I=0;C&&I<C->Num();++I)PrefixButtons(C->GetChildAt(I),Prefix,Out);
+  }
+  bool HasPrefix(const FString& Prefix){TArray<TPair<TSharedRef<SButton>,FString>> B;for(auto W:Roots())PrefixButtons(W,Prefix,B);return B.Num()>0;}
+  // Clicks the one enabled button starting with Prefix; Dollars: the first $N in its label (-1 none).
+  bool ClickPrefix(const FString& Prefix,int32& Dollars)
+  {
+   TArray<TPair<TSharedRef<SButton>,FString>> Found;for(auto W:Roots())PrefixButtons(W,Prefix,Found);
+   if(!Check(Found.Num()==1&&Found[0].Key->IsEnabled(),FString::Printf(TEXT("unique enabled native button starting '%s' (%d found)"),*Prefix,Found.Num())))return false;
+   Dollars=-1;const FString& L=Found[0].Value;const int32 Sign=L.Find(TEXT("$"));
+   if(Sign>=0){FString N;for(int32 I=Sign+1;I<L.Len()&&FChar::IsDigit(L[I]);++I)N.AppendChar(L[I]);if(!N.IsEmpty())Dollars=FCString::Atoi(*N);}
+   UE_LOG(LogTemp,Display,TEXT("S47 normal journey: clicks '%s' ($%d)"),*L,Dollars);
+#if !UE_BUILD_SHIPPING
+   Found[0].Key->SimulateClick();return true;
+#else
+   return Check(false,TEXT("development binary required for native Slate button activation"));
+#endif
+  }
+  double Cash()const{return Main->Freeform->Budget()+Main->Freeform->StandbyPaid();}
+  // The night's hour, past midnight counted on (02:00 is 26), as the mission counts it.
+  double Hour()const{const double H=FMath::Fmod(FMath::Max(0.,Main->Freeform->Clock()),86400.)/3600.;return H<12?H+24:H;}
+  FS47Missions* Mis()const{auto M=Main.Get();return M&&M->Freeform&&M->Freeform->Director?M->Freeform->Director->Mission():nullptr;}
+  FString MisPhase()const{const auto* X=Mis();return X?X->State().Phase:FString(TEXT("<no mission>"));}
+  // The farm's own placement (as S47MissionAldereteTest): road-local points into the area the player is in.
+  void PutAt(const FVector& Road){auto M=Main.Get();const FVector A=S47OpenLand::FromRoad(M->Web->Area(),Road.X,Road.Z);M->UI->Close(true);M->Player->TestMove.Reset();M->Player->FloorY=Road.Y;M->Player->Place(A.X,A.Z,0);}
+  void AimRoad(const FVector& Road){auto M=Main.Get();const FVector Flat=S47OpenLand::FromRoad(M->Web->Area(),Road.X,Road.Z);Aim(FVector(Flat.X,Road.Y,Flat.Z));}
+  static FVector Ground(double X,double Z){return FVector(X,S47FarmWorld::FloorRoad(X,Z),Z);}
+  int32 OpsWaits=0;double MissionCash=0;
   bool Enabled(const FString& Label){TArray<TSharedRef<SButton>> B;for(auto W:Roots())Buttons(W,Label,B);return B.Num()==1&&B[0]->IsEnabled();}
   // A held mouse button swept over the screen, through the same routing as a player's: the array
   // cannot be commanded until this reaches the plot on the terminal's glass.
@@ -161,7 +206,7 @@ namespace
   {
    auto& F=*Main->Freeform;const auto* P=EventShot();const FString Id=S47J::Str(Base,TEXT("eventClaim"));
    const auto* C=F.Director->PhotoClaims().FindByPredicate([&](const auto& X){return X.Id==Id;});
-   return Check(P&&P->Id!=Photo&&!P->bUnavailable&&P->IsDeveloped()&&P->Pose.IsSet()&&P->Pose->Valid()&&P->Pose->Scene==TEXT("saro")&&Hash(P->Url)==S47J::Str(Base,TEXT("eventHash"))&&P->Clock==S47J::Num(Base,TEXT("eventClock"))&&C&&C->PhotoId==P->Id&&C->bPaid==Paid&&C->Reward==20,TEXT("separate authentic developed event original and exact incident/payment retained"))&&Retained();
+   return Check(P&&P->Id!=Photo&&!P->bUnavailable&&P->IsDeveloped()&&P->Pose.IsSet()&&P->Pose->Valid()&&P->Pose->Scene==TEXT("saro")&&Hash(P->Url)==S47J::Str(Base,TEXT("eventHash"))&&P->Clock==S47J::Num(Base,TEXT("eventClock"))&&C&&C->PhotoId==P->Id&&C->bPaid==Paid&&(!Paid||C->Reward==S47J::Int(Base,TEXT("eventReward"))),TEXT("separate authentic developed barn original and exact claim/payment retained"))&&Retained();
   }
   void SaveMenu()
   {
@@ -219,7 +264,9 @@ namespace
    {
     if(Age<5)return true;
     if(!Check(M->Mode==US47Main::EMode::Title,TEXT("ordinary title before normal case start/Continue")))return false;
-    if(Phase==1){if(!Check(M->Flow->Saves.List().IsEmpty(),TEXT("new journey requires empty isolated profile")))return false;S47Keys::TestPresses(TEXT("Down,Enter,Wait,Wait,Enter"),.5f);}
+    // JOURNEY-FIX-20261117: FREEFORM-ONLY put NEW GAME on the second line, where the title starts (SS47Title: Sel 1 with no save).
+    // The old Down went past the greyed LOAD CASE to SETTINGS and the run sat in the settings screen until the timeout (d84).
+    if(Phase==1){if(!Check(M->Flow->Saves.List().IsEmpty(),TEXT("new journey requires empty isolated profile")))return false;Snap(TEXT("01-title"));S47Keys::TestPresses(TEXT("Enter,Wait,Wait,Enter"),.5f);}
     else
     {
      const auto Selected=M->Flow->Saves.ContinueSave();
@@ -231,6 +278,7 @@ namespace
    }
    if(Stage==1)
    {
+    if(M->Mode==US47Main::EMode::Title&&Age-At>25)return Finish(false,FString::Printf(TEXT("still on the title %.0f s after the start keys%s; NEW GAME and its start choice should have begun case1"),Age-At,M->ModalOpen()?TEXT(" (a screen is open on it)"):TEXT("")));
     if(M->Mode!=US47Main::EMode::Play||M->Flow->bStarting||M->Flow->bRestoringNow)return true;
     if(!Check(M->Flow->CaseId==1&&!M->Flow->bDevRun&&M->IsFreeform()&&M->Freeform&&M->Freeform->Active(),TEXT("normal case1, never developer case0")))return false;
     auto& F=*M->Freeform;
@@ -238,14 +286,15 @@ namespace
     {
      if(!Check(F.InTutorial()&&F.CurrentJob()&&F.Field&&F.Field->ParcelStage()==0,TEXT("untouched tutorial and no parcel")))return false;
      Job=F.CurrentJob()->Id;S47J::Set(Base,TEXT("job"),Job);S47J::Set(Base,TEXT("cash"),F.Budget());S47J::Set(Base,TEXT("fuse"),F.InventoryCount(TEXT("fuse")));S47J::Set(Base,TEXT("relay"),F.InventoryCount(TEXT("relay")));S47J::Set(Base,TEXT("delivered"),F.Field->DeliveredParcels());S47J::Set(Base,TEXT("cargo"),F.Field->CargoDeliveries());
-     if(!Place(TEXT("opsTerminal"),FVector(1,0,0)))return false;Go(10);
+     Go(5); // SPAWN-MAILBOX: a new operator stands at the box at the road, facing it; the keys are in Ward's envelope
     }
     else if(Phase>=4)
     {
      Job=S47J::Str(Base,TEXT("job"));Photo=S47J::Str(Base,TEXT("photo"));
-     if(!Retained()||!Check(F.Director&&Shot()->IsDeveloped()&&!F.InTutorial()&&F.Budget()+F.StandbyPaid()==S47J::Num(Base,TEXT("cash"))+(Phase>=5?5:-15)&&F.InventoryCount(TEXT("fuse"))==S47J::Int(Base,TEXT("fuse"))+2&&F.InventoryCount(TEXT("relay"))==S47J::Int(Base,TEXT("relay"))+1&&F.Field->ParcelStage()==0&&F.Field->DeliveredParcels()==S47J::Int(Base,TEXT("delivered"))+1&&F.Field->CargoDeliveries()==S47J::Int(Base,TEXT("cargo"))+1,TEXT("later restart preserves completed delivery and phase-specific exact economy")))return false;
+     if(!Retained()||!Check(F.Director&&Shot()->IsDeveloped()&&!F.InTutorial()&&Cash()==S47J::Num(Base,TEXT("cashAfter"))&&F.InventoryCount(TEXT("fuse"))==S47J::Int(Base,TEXT("fuse"))+2&&F.InventoryCount(TEXT("relay"))==S47J::Int(Base,TEXT("relay"))+1&&F.Field->ParcelStage()==0&&F.Field->DeliveredParcels()==S47J::Int(Base,TEXT("delivered"))+1&&F.Field->CargoDeliveries()==S47J::Int(Base,TEXT("cargo"))+1,TEXT("later restart preserves completed delivery and phase-specific exact economy")))return false;
      if(Phase>=5&&!EventRetained(true))return false;
-     if(!Place(TEXT("opsTerminal"),FVector(1,0,0)))return false;Go(Phase>=6?(Phase==6?600:700):(Phase==4?400:430));
+     if(Phase==4){MissionCash=Cash();Go(4500);return true;}
+     if(!Place(TEXT("opsTerminal"),FVector(1,0,0)))return false;Go(Phase>=6?(Phase==6?600:700):4600);
     }
     else {Job=S47J::Str(Base,TEXT("job"));Photo=S47J::Str(Base,TEXT("photo"));if(!Retained()||!Check(F.Budget()+F.StandbyPaid()==S47J::Num(Base,TEXT("cash"))+(Phase==2?20:-15)&&F.InventoryCount(TEXT("fuse"))==S47J::Int(Base,TEXT("fuse"))&&F.InventoryCount(TEXT("relay"))==S47J::Int(Base,TEXT("relay")),TEXT("restart preserves exact earned/spent cash and not-yet-delivered stock")))return false;if(Phase==2){if(!Check(Shot()->LabStage==1,TEXT("normal Continue retains processed-film stage"))||!Place(TEXT("wetBench")))return false;Go(40);}else {if(!Check(Shot()->IsDeveloped(),TEXT("second process restart retains the actually developed original")))return false;Go(56);}}
     return true;
@@ -322,19 +371,25 @@ namespace
     S47J::Set(Base,TEXT("captureOriginal"),J->CaptureOriginal.Save());S47J::Set(Base,TEXT("captureControl"),J->CaptureControl.Save());
     S47J::Set(Base,TEXT("captureDocumentHash"),Hash(J->OriginalPage));S47J::Set(Base,TEXT("captureStamp"),J->OriginalStamp);S47J::Set(Base,TEXT("captureTicks"),J->TraceTicks);
     S47J::Set(Base,TEXT("captureOriginalCovered"),J->OriginalCovered);S47J::Set(Base,TEXT("captureControlCovered"),J->ControlCovered);
-    if(!CaptureRetained()||!EventRetained(true)||!Check(F.Budget()+F.StandbyPaid()==S47J::Num(Base,TEXT("cash"))+5&&!F.AudioPlaying(),TEXT("capture/listening grants no payment and transport has stopped before normal save")))return false;
+    if(!CaptureRetained()||!EventRetained(true)||!Check(Cash()==S47J::Num(Base,TEXT("cashAfter"))&&!F.AudioPlaying(),TEXT("capture/listening grants no payment and transport has stopped before normal save")))return false;
     SaveMenu();return true;
    }
     return !Done;
    }
    switch(Stage)
    {
-    case 10:if(!Use(TEXT("opsTerminal")))return false;Go(11);break;
+    case 5:if(!Check(F.bMailboxStart&&F.bStationLocked,TEXT("a new game starts at the box at the road with the station locked")))return false;Snap(TEXT("02-postkasse"));if(!Use(TEXT("ff:mailbox")))return false;Go(6);break;
+    case 6:if(!Check(!F.bStationLocked,TEXT("the keys came out of the mailbox with Ward's letter")))return false;Snap(TEXT("02b-postkasse-noekler"));Go(7);break;
+    case 7:if(Age-At<1.2)return true;if(!Place(TEXT("opsTerminal"),FVector(1,0,0)))return false;Go(10);break;
+    case 10:if(!Use(TEXT("opsTerminal")))return false;Go(101);break;
+    case 101:Snap(TEXT("03-ops-forside"));Go(11);break;
     case 11:if(!Click(TEXT("DAILY WORK")))return false;Go(12);break;
     case 12:if(!Click(TEXT("Accept this job and start the shift"))||!Place(TEXT("crtRight")))return false;Go(13);break;
-    case 13:if(!Use(TEXT("crtRight")))return false;Go(14);break;
+    case 13:if(!Use(TEXT("crtRight")))return false;Go(131);break;
+    case 131:Snap(TEXT("04-tracking"));Go(14);break;
     case 14:if(FParse::Param(FCommandLine::Get(),TEXT("S47JourneyTrackingDrag"))){if(!DragMarker())return true;}else Main->Freeform->AimAtSource();if(!Enabled(TEXT("POINT ARRAY")))return true;/* A button's state follows on the next frame. */if(!Click(TEXT("POINT ARRAY"))||!Place(TEXT("crtCenter")))return false;Go(15);break;
-    case 15:if(!Use(TEXT("crtCenter")))return false;Go(16);break;
+    case 15:if(!Use(TEXT("crtCenter")))return false;Go(151);break;
+    case 151:Snap(TEXT("05-receiver"));Go(16);break;
     case 16:if(!F.AcquireSky())return true;Go(161);break; // RX-ACQUIRE-SKY-20261113: the fix once the array has settled (FS47FreeformSession::AcquireSky); the page goes over to TUNE by itself
     case 161:if(Tune())Go(17);break;
     case 17:if(!Enabled(TEXT("START RECORDING")))return true;if(!Click(TEXT("START RECORDING")))return false;M->UI->Close(true);Go(18);break;
@@ -345,7 +400,7 @@ namespace
      S47J::Set(Base,TEXT("originalHash"),Hash(F.CurrentJob()->OriginalPage));S47J::Set(Base,TEXT("stamp"),F.CurrentJob()->OriginalStamp);if(!Place(TEXT("opsTerminal"),FVector(1,0,0)))return false;Go(21);break;
     case 21:if(!Use(TEXT("opsTerminal")))return false;Go(22);break;
     case 22:if(!Click(TEXT("DAILY WORK")))return false;Go(23);break;
-    case 23:if(!Click(TEXT("Register routine result / $20")))return false;Go(24);break;
+    case 23:{int32 Pay=-1;if(!ClickPrefix(TEXT("Register routine result / $"),Pay))return false;if(!Check(Pay==20,FString::Printf(TEXT("the training card still pays $20 (ECON-R3: desk cards $8, the training card $20); OPS offers $%d"),Pay)))return false;Go(24);break;}
     case 24:if(!Check(!F.InTutorial()&&F.Budget()+F.StandbyPaid()==S47J::Num(Base,TEXT("cash"))+20,TEXT("earned routine payment exactly once"))||!Place(TEXT("fieldCamera"),FVector(-1.3,0,0)))return false;Go(25);break;
     case 25:if(!Use(TEXT("fieldCamera")))return false;if(M->Night->Album->Left()<=0){if(!Place(TEXT("ff:film"),FVector(-1.3,0,0)))return false;Go(250);}else Go(26);break;
     case 250:if(!Use(TEXT("ff:film")))return false;Go(26);break;
@@ -418,6 +473,103 @@ namespace
     case 65:if(!Use(TEXT("ff:delivery")))return false;Go(66);break;
     case 66:
      if(!Check(W.ParcelStage()==0&&W.ParcelContents().IsEmpty()&&F.InventoryCount(TEXT("fuse"))==S47J::Int(Base,TEXT("fuse"))+2&&F.InventoryCount(TEXT("relay"))==S47J::Int(Base,TEXT("relay"))+1&&W.DeliveredParcels()==S47J::Int(Base,TEXT("delivered"))+1&&W.CargoDeliveries()==S47J::Int(Base,TEXT("cargo"))+1&&F.Budget()+F.StandbyPaid()==S47J::Num(Base,TEXT("cash"))-15,TEXT("actual transport and one delivery preserve exact economy"))||!Retained())return false;SaveMenu();break;
+    // JOURNEY-FIX-20261117, phase 4: the evening's mission (S47MissionAlderete). It opens from 19:45 once the first shift is done; the
+    // windmill's fix ($15 field pay), the Alderete barn's light photographed from the pasture fence, back in SARO the full report
+    // ($25 outside the allowance), the barn original developed and registered at OPS (the claim's own amount). Explicit placement
+    // as in S47MissionAldereteTest; no Force, no TestAdvance, no injected mission state.
+    case 4500:
+    {
+     if(!Mis())return Finish(false,TEXT("no Alderete mission in this Freeform session"));
+     if(!MisPhase().IsEmpty()){Go(4510);break;}
+     // Before 19:45 the game's own wait at OPS, when it offers one (dusk on day 1 is 18:20); otherwise the clock runs on by itself.
+     if(Hour()<19.75&&OpsWaits<2&&Age-At>2){++OpsWaits;if(!Place(TEXT("opsTerminal"),FVector(1,0,0)))return false;Go(4501);break;}
+     if(FMath::Fmod(Age,30.)<Dt)UE_LOG(LogTemp,Display,TEXT("S47 normal journey: waiting for the mission, clock %.2f h, tutorial %d"),Hour(),F.InTutorial()?1:0);
+     if(Age-At>590)return Finish(false,FString::Printf(TEXT("the Alderete mission did not open by itself (clock %.2f h, tutorial %d)"),Hour(),F.InTutorial()?1:0));
+     return true;
+    }
+    case 4501:if(!Use(TEXT("opsTerminal")))return false;Go(4502);break;
+    case 4502:
+     if(HasPrefix(TEXT("Wait until dusk"))){int32 Unused=-1;if(!ClickPrefix(TEXT("Wait until dusk"),Unused))return false;Go(4503);break;}
+     UE_LOG(LogTemp,Display,TEXT("S47 normal journey: OPS offers no wait to dusk at %.2f h; the clock runs on"),Hour());M->UI->Close(true);Go(4500);break;
+    case 4503:if(!Click(TEXT("Wait until the stated time")))return false;M->UI->Close(true);Go(4500);break;
+    case 4510:
+    {
+     const auto Rows=F.Director->MissionRows();
+     if(!Check(MisPhase()==TEXT("signal")&&Rows.Num()>=1&&Rows[0].Key.Contains(TEXT("Baca windmill")),TEXT("the evening opens the mission at SARO: NOW/TONIGHT row toward the Baca windmill")))return false;
+     Place(TEXT("opsTerminal"),FVector(1,0,0));M->UI->Close(true);Go(4511);break;
+    }
+    case 4511:
+    {
+     if(Age-At<1.5)return true;Snap(TEXT("06-tonight-now"));
+     double X=0,Z=0;if(!F.Places||!F.Places->Spot(TEXT("windmill"),X,Z)){const FS47Places::FDef* D=FS47Places::Def(TEXT("windmill"));if(!Check(D!=nullptr,TEXT("the windmill is a place")))return false;X=D->X;Z=D->Z;}
+     PutAt(Ground(X+12,Z+6));AimRoad(Ground(X,Z)+FVector(0,6,0));Go(4512);break;
+    }
+    case 4512:
+     if(Age-At>=2&&Age-At<2+Dt*1.5)Snap(TEXT("07-vindmolle"));
+     if(MisPhase()!=TEXT("farm")){if(Age-At>60)return Finish(false,TEXT("no fix at the windmill within a minute: ")+Mis()->Status());return true;}
+     {
+      const auto* E=Mis()->State().Find(TEXT("followup"));
+      UE_LOG(LogTemp,Display,TEXT("S47 normal journey: windmill fix paid $%.0f"),Cash()-MissionCash);
+      if(!Check(E&&E->Kind==TEXT("field")&&Cash()==MissionCash+15,FString::Printf(TEXT("the field fix at the windmill pays $15 field pay (paid $%.0f)"),Cash()-MissionCash)))return false;
+     }
+     Snap(TEXT("07b-vindmolle-fix"));PutAt(FS47Missions::Vantage(0));AimRoad(FS47Missions::Light(0,1));Go(4520);break;
+    case 4520:
+     if(Mis()->State().Active!=TEXT("barn")){if(Age-At>30)return Finish(false,TEXT("the barn's light did not start from the pasture fence: ")+Mis()->Status());return true;}
+     Go(4521);break;
+    case 4521:
+    {
+     if(Mis()->Series()<1||Mis()->LightShow()<.9){if(Age-At>45)return Finish(false,TEXT("the barn's light never came up full: ")+Mis()->Status());return true;}
+     if(!Check(M->FieldCamera->bHave&&M->Night->Album->Left()>0,TEXT("owned camera with film at the barn")))return false;
+     M->FieldCamera->Raise(true);M->FieldCamera->Sync();const auto P=M->Night->Album->Expose();M->FieldCamera->Raise(false);M->UI->Viewfinder(false);
+     const auto* E=Mis()->State().Find(TEXT("photo"));
+     if(!Check(!P.bUnavailable&&P.Url.StartsWith(TEXT("data:image/"))&&P.Pose.IsSet()&&P.Pose->Valid()&&E&&E->PhotoId==P.Id,TEXT("a rendered photograph of the barn's light, taken as the mission's evidence")))return false;
+     const auto* C=F.Director->PhotoClaims().FindByPredicate([&](const auto& X){return X.PhotoId==P.Id;});
+     S47J::Set(Base,TEXT("eventPhoto"),P.Id);S47J::Set(Base,TEXT("eventHash"),Hash(P.Url));S47J::Set(Base,TEXT("eventClock"),P.Clock);S47J::Set(Base,TEXT("eventClaim"),C?C->Id:FString(FS47Missions::ClaimId()));
+     Snap(TEXT("08-laave"));Go(4522);break;
+    }
+    case 4522:
+     if(!Mis()->State().Active.IsEmpty()||MisPhase()!=TEXT("report")){if(Age-At>70)return Finish(false,TEXT("the barn's series did not end in the report phase: ")+Mis()->Status());return true;}
+     {const FS47Area R=M->Web->Rect(TEXT("room.bounds"));M->UI->Close(true);M->Player->TestMove.Reset();M->Player->Place((R.MinX+R.MaxX)*.5,(R.MinZ+R.MaxZ)*.5,0);}
+     Go(4523);break;
+    case 4523:
+     if(Mis()->State().ReportLevel<2){if(Age-At>20)return Finish(false,TEXT("back in SARO the full report was not filed: ")+Mis()->Status());return true;}
+     UE_LOG(LogTemp,Display,TEXT("S47 normal journey: mission paid $%.0f so far (fix + report)"),Cash()-MissionCash);
+     if(!Check(MisPhase()==TEXT("done")&&F.HasFinding(TEXT("alderete-report"))&&Cash()==MissionCash+15+FS47FreeformSession::AldereteReportPay,FString::Printf(TEXT("the full report pays $%d outside the allowance (mission so far $%.0f)"),FS47FreeformSession::AldereteReportPay,Cash()-MissionCash)))return false;
+     Go(4524);break;
+    case 4524:if(Age-At<1)return true;Snap(TEXT("09-lonnstoast"));if(F.Darkroom&&!F.Darkroom->SafelightOn()){if(!Place(FS47Darkroom::SwitchId,FVector(.9,0,0)))return false;Go(4530);}else{if(!Place(TEXT("wetBench")))return false;Go(4532);}break;
+    case 4530:if(!Use(FS47Darkroom::SwitchId))return false;Go(4531);break;
+    case 4531:if(!Check(F.Darkroom->SafelightOn(),TEXT("actual safelight switch input before the barn print"))||!Place(TEXT("wetBench")))return false;Go(4532);break;
+    case 4532:if(!Check(!M->Web->IsDoorOpen(TEXT("labDoor")),TEXT("lab door must already be closed; no forced door state"))||!Use(TEXT("wetBench")))return false;Go(4533);break;
+    case 4533:if(!Click(TEXT("LOAD SEALED FILM INTO TANK")))return false;Go(4534);break;
+    case 4534:if(!Check(EventShot()&&EventShot()->LabStage==1,TEXT("barn film processed"))||!Click(TEXT("TRANSFER CONTACT PRINT TO FIXER")))return false;Go(4535);break;
+    case 4535:if(!Check(EventShot()&&EventShot()->LabStage==2,TEXT("barn print fixed"))||!Click(TEXT("COLLECT AND EXAMINE PRINT")))return false;Go(4536);break;
+    case 4536:if(!Check(EventShot()&&EventShot()->IsDeveloped(),TEXT("barn original developed"))||!Place(TEXT("opsTerminal"),FVector(1,0,0)))return false;Go(4540);break;
+    case 4540:if(!Use(TEXT("opsTerminal")))return false;Go(4541);break;
+    case 4541:if(!Click(TEXT("PHOTOGRAPHS")))return false;Go(4542);break;
+    case 4542:{const double Before=Cash();int32 Reward=-1;if(!ClickPrefix(TEXT("Register photograph / $"),Reward))return false;S47J::Set(Base,TEXT("eventReward"),Reward);S47J::Set(Base,TEXT("cashBeforePhoto"),Before);Go(4543);break;}
+    case 4543:
+    {
+     const double Paid=Cash()-S47J::Num(Base,TEXT("cashBeforePhoto"));const int32 Reward=S47J::Int(Base,TEXT("eventReward"));
+     UE_LOG(LogTemp,Display,TEXT("S47 normal journey: barn photograph registered: label $%d, paid $%.0f (first of its kind / close work may add outside the allowance)"),Reward,Paid);
+     auto E=S47J::New();S47J::Set(E,TEXT("barnPhotoLabel"),Reward);S47J::Set(E,TEXT("barnPhotoPaid"),Paid);S47J::Set(E,TEXT("missionPaid"),Cash()-MissionCash);Evidence.Add(MakeShared<FJsonValueObject>(E));
+     if(!EventRetained(true)||!Check(Reward>0&&Paid>=Reward&&!HasPrefix(TEXT("Register photograph / $")),TEXT("OPS registers the barn original once and pays at least the stated amount")))return false;
+     Snap(TEXT("09b-foto-betalt"));SaveMenu();break;
+    }
+    // Phase 5: the registered original stays paid after a restart, rest until morning, the morning sheet at 08:00, night 2's day.
+    case 4600:if(!Use(TEXT("opsTerminal")))return false;Go(4601);break;
+    case 4601:if(!Click(TEXT("PHOTOGRAPHS")))return false;Go(4602);break;
+    case 4602:
+     if(!EventRetained(true)||!Check(Cash()==S47J::Num(Base,TEXT("cashAfter"))&&VisibleText(TEXT("ORIGINAL REGISTERED / Field allowance already received."))&&!HasPrefix(TEXT("Register photograph / $")),TEXT("reopened OPS keeps the barn original paid and offers no second payment after a restart")))return false;
+     if(!Place(TEXT("opsTerminal"),FVector(1,0,0)))return false;Go(4603);break;
+    case 4603:if(!Use(TEXT("opsTerminal")))return false;Go(4604);break;
+    case 4604:if(!Click(TEXT("REST UNTIL MORNING")))return false;Go(4605);break;
+    case 4605:if(!Click(TEXT("Wait until the stated time")))return false;S47J::Set(Base,TEXT("dayBeforeRest"),F.Day());Go(4606);break;
+    case 4606:
+     if(!(F.Day()>S47J::Int(Base,TEXT("dayBeforeRest"))&&FMath::Fmod(F.Clock(),86400.)>=8*3600.)){if(Age-At>30)return Finish(false,FString::Printf(TEXT("rest did not reach the morning (day %d, %.2f h)"),F.Day(),Hour()));return true;}
+     if(Age-At<1.5)return true;M->UI->Close(true);Snap(TEXT("10-morgenark"));
+     if(!Check(F.HasFinding(TEXT("morning-sheet-1"))&&Cash()>=S47J::Num(Base,TEXT("cashAfter")),TEXT("08:00 brings night 1's morning sheet into the notebook; day 2 (night 2) begins")))return false;
+     Go(4607);break;
+    case 4607:if(Age-At<1)return true;if(!Place(TEXT("opsTerminal"),FVector(1,0,0)))return false;SaveMenu();break;
     case 399:
     {
      if(F.Director->EventId()==TEXT("dusk_orb")&&F.Director->EventAge()<20){M->UI->Close(true);Go(405);break;} // one long under way (a night's visit) is waited out below: nine metres south is only clear of them early on
@@ -545,7 +697,7 @@ namespace
      Evidence.Add(MakeShared<FJsonValueObject>(F.CaptureSoundState()));
      if(!CaptureRetained())return false;
      if(Stage==702){F.AudioAction(TEXT("control"));if(!Check(F.AudioAction(TEXT("play")),TEXT("normal retained internal-control transport starts after process restart")))return false;Go(703);break;}
-     if(!EventRetained(true)||!Check(F.Budget()+F.StandbyPaid()==S47J::Num(Base,TEXT("cash"))+5&&F.InventoryCount(TEXT("fuse"))==S47J::Int(Base,TEXT("fuse"))+2&&F.InventoryCount(TEXT("relay"))==S47J::Int(Base,TEXT("relay"))+1,TEXT("actual restarted playback preserves older photo/economy and delivered stock")))return false;
+     if(!EventRetained(true)||!Check(Cash()==S47J::Num(Base,TEXT("cashAfter"))&&F.InventoryCount(TEXT("fuse"))==S47J::Int(Base,TEXT("fuse"))+2&&F.InventoryCount(TEXT("relay"))==S47J::Int(Base,TEXT("relay"))+1,TEXT("actual restarted playback preserves older photo/economy and delivered stock")))return false;
      S47J::Set(Base,TEXT("completedPhase"),7);if(!Check(FFileHelper::SaveStringToFile(S47J::Write(Base,true),*(Root/TEXT("journey.json"))),TEXT("final verification receipt written without an extra manual save")))return false;
      return Finish(true,TEXT("ordinary Save Case, separate process and exact title Continue preserve actual v3 original/control; both render through real transport again"));
     }
@@ -565,7 +717,7 @@ namespace
       const auto Other=M->Flow->Saves.Load(Pair.Key);
       if(!Check(Other.IsValid(),TEXT("non-target manual save readable after overwrite: ")+Pair.Key)||!Check(Hash(S47J::Write(Other))==Pair.Value,TEXT("non-target manual save unchanged: ")+Pair.Key))return false;
      }
-     S47J::Set(Base,TEXT("completedPhase"),Phase);S47J::Set(Base,TEXT("save"),Saved->Id);S47J::Set(Base,TEXT("saveAt"),Saved->SavedAt);FFileHelper::SaveStringToFile(S47J::Write(Base,true),*(Root/TEXT("journey.json")));
+     S47J::Set(Base,TEXT("completedPhase"),Phase);S47J::Set(Base,TEXT("cashAfter"),Cash());S47J::Set(Base,TEXT("save"),Saved->Id);S47J::Set(Base,TEXT("saveAt"),Saved->SavedAt);FFileHelper::SaveStringToFile(S47J::Write(Base,true),*(Root/TEXT("journey.json")));
      FScreenshotRequest::RequestScreenshot(Root/FString::Printf(TEXT("phase-%d-save.png"),Phase),true,false);Go(901);break;
     }
     case 901:
@@ -589,7 +741,7 @@ void S47NormalJourney::Start(US47Main* M)
  if(R->User.Contains(TEXT(".."))||!R->User.StartsWith(TEXT("/tmp/S47-normal-journey-"))||!FPaths::IsUnderDirectory(Saved,Dir)||R->Phase<1||R->Phase>7||!FParse::Param(FCommandLine::Get(),TEXT("S47Title"))||!FParse::Param(FCommandLine::Get(),TEXT("S47SmokeTest"))||FParse::Param(FCommandLine::Get(),TEXT("S47Freeform"))||FParse::Param(FCommandLine::Get(),TEXT("S47FreeformTest")))
  {R->Finish(false,TEXT("requires isolated normal-journey UserDir, title+smoke, phase1..7 and no developer Freeform flags"));return;}
  if(R->Phase>=6&&(!FParse::Param(FCommandLine::Get(),TEXT("S47JourneyCapture"))||FParse::Param(FCommandLine::Get(),TEXT("NoSound"))||FParse::Param(FCommandLine::Get(),TEXT("S47CaptureSoundTest")))){R->Finish(false,TEXT("capture phases require explicit S47JourneyCapture, real audio, and no parallel capture driver"));return;}
- R->Root=Saved/TEXT("NormalJourney");IFileManager::Get().MakeDirectory(*R->Root,true);
+ R->Root=Saved/TEXT("NormalJourney");IFileManager::Get().MakeDirectory(*(R->Root/TEXT("shots")),true);
  if(R->Phase>1){FString Text;if(!FFileHelper::LoadFileToString(Text,*(R->Root/TEXT("journey.json")))||!(R->Base=S47J::Read(Text))||S47J::Int(R->Base,TEXT("completedPhase"))!=R->Phase-1){R->Finish(false,TEXT("previous process checkpoint receipt missing"));return;}}
  FTSTicker::GetCoreTicker().AddTicker(FTickerDelegate::CreateLambda([R](float Dt){return R->Tick(Dt);}));
 }

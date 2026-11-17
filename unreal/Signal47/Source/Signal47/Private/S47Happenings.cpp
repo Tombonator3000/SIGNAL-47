@@ -87,6 +87,7 @@
 #include "NiagaraComponent.h"
 #include "S47StoryDirector.h"
 #include "S47PlasterCast.h"
+#include "S47Unlocks.h"
 
 DEFINE_LOG_CATEGORY_STATIC(LogS47Happen,Log,All);
 
@@ -2185,6 +2186,12 @@ void FS47Happenings::PlanTonight(int32 Night)
   if(!Plan.Contains(TEXT("dogs_hush")))Plan.Add(TEXT("dogs_hush"),DangerAt-1.1);
   if(!Plan.Contains(TEXT("animals_flee"))&&Night>=4)Plan.Add(TEXT("animals_flee"),DangerAt-.55);
  }
+ // LOOP-R4C (the horror critic: the big night came cold): on its night the same chain leads up to it, at its own hour and before
+ // anything else drawn for them (the dogs, then Dale's silence on the walkie, DaleHushedForBig, then the animals).
+ if(BigNight==0&&BigWakes(Night))
+ {
+  BigLead(Plan,BigPlan().Hour);
+ }
  TArray<FString> Parts;for(const auto& KV:Plan)Parts.Add(FString::Printf(TEXT("%s %s"),*KV.Key,*S47Hap::ClockText(FMath::Fmod(KV.Value,24.)*3600.)));
  UE_LOG(LogS47Happen,Display,TEXT("S47: happenings night %d drawn: %s; reserve %s%s; week from day %d: danger %.2f, near %.2f%s"),Night,Parts.IsEmpty()?TEXT("none"):*FString::Join(Parts,TEXT(", ")),*S47Hap::ClockText(FMath::Fmod(LateAt,24.)*3600.),bLateHush?TEXT(" (a hush)"):TEXT(""),Week.FromDay,Week.Danger,NearK,DangerAt>0?*FString::Printf(TEXT(", the danger's slot %s"),*S47Hap::ClockText(FMath::Fmod(DangerAt,24.)*3600.)):TEXT(""));
  DrawLead(Night); // CHAIN-1-20261109
@@ -2641,6 +2648,7 @@ void FS47Happenings::Step(double Dt)
 {
  auto* F=M?M->Freeform.Get():nullptr;
  if(!F||!F->Active()||!M->IsFreeform()||!M->Web||!M->Player||!M->World||!Life.IsValid())return;
+ S47Unlocks::Watch(M,BigRound,BigNight,BigLive(),BigHas(TEXT("unseen")),BigHas(TEXT("forced"))); // INVASION-UNLOCK-20261116 (the rule behind its switch)
  if(Scene.Get()!=M->Web.Get()){Props.Reset();Scene=M->Web;Sight.Init(M);if(M->Audio)for(const FString& K:LoopsOn)M->Audio->Stop(K,.3f);LoopsOn.Reset();} // (AFTER-TAKEN-20261109: a new scene stops what was looping, the projector or the generator, instead of forgetting it still plays)
  // The Cosmic one breathes and its stars drift while it is out there.
  for(const auto& P:Props)if(P&&P->bShown)for(S47TripoNew::FCosmicGlow& G:P->Cosmic)S47TripoNew::StepCosmicGlow(G,Dt);
@@ -5497,6 +5505,22 @@ void FS47Happenings::EndUneasy()
  if(I>=0&&!bForced&&Life.IsValid()&&M&&M->Rhythm)M->Rhythm->Ended(TEXT("unease"));
 }
 bool FS47Happenings::DevUnease(int32 I,FString& Why){return FireUnease(I,true,Why);}
+bool FS47Happenings::EchoUnease(FString& Why)
+{
+ auto* F=M?M->Freeform.Get():nullptr;
+ if(!F||!F->Active()){Why=TEXT("Freeform only");return false;}
+ if(!Now.Id.IsEmpty()){Why=TEXT("something else is on");return false;}
+ if(Uneasy.I>=0){Why=TEXT("unease is on already");return false;}
+ TArray<int32> Order=UneasePool;for(int32 I=0;I<UneaseCount();++I)Order.AddUnique(I);
+ for(const int32 I:Order)
+ {
+  if(!EchoMayUse(I))continue;
+  FString W;
+  if(FireUnease(I,true,W)){UE_LOG(LogS47Happen,Display,TEXT("S47: happenings: the take comes back: unease %d (%s)"),I+1,UneaseId(I));return true;}
+  Why=W;
+ }
+ return false;
+}
 // UNEASE-20261114: URO.md's rules by themselves (FireUnease asks them of every piece but F10's).
 int32 FS47Happenings::UneaseWantFor(int32 Night,float Many,bool bCalm)
 {

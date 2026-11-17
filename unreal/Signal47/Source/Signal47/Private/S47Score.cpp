@@ -6,6 +6,9 @@
 #include "S47Audio.h"
 #include "S47DecoderDesk.h"
 #include "S47Freeform.h"
+#include "S47FreeformDirector.h"
+#include "S47Happenings.h"
+#include "S47Aftermath.h"
 #include "S47Main.h"
 #include "S47Media.h"
 #include "S47ScoreStems.h"
@@ -105,17 +108,19 @@ namespace S47Score
 	};
 	const TMap<FString, TArray<FString>> CUES = {
 		// (every pool starts with the pieces whose files are in Git; the optional ones follow)
-		{ TEXT("night"), { TEXT("cylEight"), TEXT("floating"), TEXT("ossuary1"), TEXT("longNote"), TEXT("lightless"), TEXT("shadows"), TEXT("phantom"), TEXT("cylTwo"), TEXT("standby"), TEXT("coldDish"), TEXT("dryLake"), TEXT("sorForBylysene"), TEXT("etterSisteAvkjoring"), TEXT("langtUtePaSletta"), TEXT("underKraftlinjene"), TEXT("ambLyttepost"), TEXT("ambBanenOverOss"), TEXT("ambGammelKassett"), TEXT("invMellomBolgene"), TEXT("invVuggevise") } },
+		{ TEXT("night"), { TEXT("cylEight"), TEXT("floating"), TEXT("ossuary1"), TEXT("longNote"), TEXT("lightless"), TEXT("shadows"), TEXT("phantom"), TEXT("cylTwo"), TEXT("standby"), TEXT("coldDish"), TEXT("dryLake"), TEXT("sorForBylysene"), TEXT("etterSisteAvkjoring"), TEXT("langtUtePaSletta"), TEXT("underKraftlinjene"), TEXT("ambLyttepost"), TEXT("ambBanenOverOss"), TEXT("ambGammelKassett"), TEXT("invVuggevise") } },
 		// ("Standing Wave" is the still one, made for the archive and for waiting: SARO indoors is this pool, the archive with it.
 		// The title screen keeps Tom's own piece, and a pause freezes the score where it is.)
-		{ TEXT("eerie"), { TEXT("ossuary5"), TEXT("decoherence"), TEXT("longNote"), TEXT("standby"), TEXT("routine"), TEXT("coldDish"), TEXT("thirdShift"), TEXT("standingWave"), TEXT("sisteMilForGarden"), TEXT("feilLysOverJordet"), TEXT("ambNoeILufta"), TEXT("ambKaldtSignal"), TEXT("invMellomBolgene"), TEXT("invLavPuls") } },
+		{ TEXT("eerie"), { TEXT("ossuary5"), TEXT("decoherence"), TEXT("longNote"), TEXT("standby"), TEXT("routine"), TEXT("coldDish"), TEXT("thirdShift"), TEXT("standingWave"), TEXT("sisteMilForGarden"), TEXT("feilLysOverJordet"), TEXT("ambNoeILufta"), TEXT("ambKaldtSignal"), TEXT("invLavPuls") } },
 		{ TEXT("tension"), { TEXT("oldOnes"), TEXT("longNote"), TEXT("lightless"), TEXT("phantom"), TEXT("routine"), TEXT("carrierLock"), TEXT("invLavPuls"), TEXT("invTrykk") } },
 		{ TEXT("motel"), { TEXT("solitude"), TEXT("ossuary5"), TEXT("cylTwo"), TEXT("vacancy"), TEXT("ambGammelKassett"), TEXT("invVuggevise") } },
 		{ TEXT("drive"), { TEXT("neon"), TEXT("cylTwo"), TEXT("floating"), TEXT("cylEight"), TEXT("lookBack"), TEXT("stumping"), S47Score::IntroDriveId, TEXT("countyRoad"), TEXT("nightFreight"), TEXT("sorMotCaliche"), TEXT("vestMotMesaen"), TEXT("nordMotSocorro"), TEXT("underKraftlinjene"), TEXT("ambRadiofyr") } },
 		// Tom 13 November (d67): "Signs To Nowhere" was jazz too and is gone from the town. Without the staged steel guitar the town
 		// has "Neon" alone, with the score's own quiet between its turns.
 		{ TEXT("town"), { TEXT("neon"), TEXT("lookBack"), TEXT("stumping"), TEXT("hjemForGatelysene"), TEXT("underKraftlinjene"), TEXT("ambGammelKassett") } },
-		{ TEXT("dawn"), { TEXT("hymn"), TEXT("cylEight"), TEXT("floating"), TEXT("greyHour"), TEXT("underKraftlinjene"), TEXT("ambGammelKassett") } },
+		// LOOP-R4C: «Mellom bølgene» is out of the night's and the eerie pools: it is the dawn after a take or the big night (FitPool),
+		// and INVASION's own. «Vuggevise» stays in the night's and the motel's, seldom, and the night's only after three.
+		{ TEXT("dawn"), { TEXT("hymn"), TEXT("cylEight"), TEXT("floating"), TEXT("greyHour"), TEXT("underKraftlinjene"), TEXT("ambGammelKassett"), TEXT("invMellomBolgene") } },
 		// MUSIC-SNEAK: keeping low where something may be (FS47Score::SneakPlace). The one pool with no piece in Git: without the
 		// staged files it is never wanted, and the place's own cue plays on (MusicWant). AMBIENT2: «Pust i mørket» takes turns with
 		// «Stille bak låven» while nothing is heard (Pick).
@@ -373,7 +378,14 @@ void FS47Score::Update(double Dt, const FString& InWant, bool bHeld)
 	if (Want == Playing) { Pending.Empty(); Candidate.Empty(); return; }
 	if (Playing.IsEmpty())
 	{
+		// LOOP-R4C: the long quiet before what comes is broken the moment something shows
+		if (bLongHush && (bUrgent || Want == TEXT("tension") || bSneakNear || Shown()))
+		{
+			UE_LOG(LogTemp, Display, TEXT("S47: score: the quiet is broken (%s)"), *Want);
+			Rest = 0; bLongHush = false;
+		}
 		if (!bUrgent) { Rest -= Dt; if (Rest > 0) return; }
+		bLongHush = false;
 		Start(Want); return;
 	}
 	if (Want != Candidate)
@@ -415,6 +427,15 @@ FString FS47Score::Pick(const FString& Cue) const
 		for (const TCHAR* K : { S47Score::SneakStill, S47Score::SneakBreath })
 			if (List.Contains(K) && (Hush.IsEmpty() || (Last.Contains(K) ? Last.FindChecked(K) : -1e9) < (Last.Contains(Hush) ? Last.FindChecked(Hush) : -1e9))) Hush = K;
 		return Hush.IsEmpty() ? List[0] : Hush;
+	}
+	// LOOP-R4C: the between-waves piece and the lullaby only where they mean something (FitPool); never emptying the pool
+	{
+		TArray<FString> Fit = List;
+		const double Clock = M && M->IsFreeform() && M->Freeform ? M->Freeform->Clock() : -1;
+		const double Hour = HourNow ? HourNow() : Clock >= 0 ? FMath::Fmod(Clock, 86400.) / 3600. : -1;
+		const bool bMotel = AtMotelNow ? AtMotelNow() : M && M->World && M->Player && M->World->Area == TEXT("saro") && M->World->AtMotel(M->Player->Pos);
+		FitPool(Fit, Cue, AfterNight(), Hour, bMotel, FMath::FRand());
+		if (!Fit.IsEmpty()) List = MoveTemp(Fit);
 	}
 	SpareRare(List, FMath::FRand());
 	TArray<FString> Fresh;
@@ -494,7 +515,7 @@ void FS47Score::Begin(const FString& Cue, const FString& InTrack, double FadeSec
 	G->Gain.SetValueAtTime(0, Now); G->Gain.LinearRampToValueAtTime(C->Gain, Now + FadeSeconds);
 	RampUntil = Now + FadeSeconds; TargetGain = C->Gain;
 	const TWeakPtr<FS47MediaSource> WeakEl = NewEl;
-	NewEl->OnEnded = [this, Alive = bAlive, WeakEl] { if (*Alive && El == WeakEl.Pin()) Done(Rnd(4, 15)); };
+	NewEl->OnEnded = [this, Alive = bAlive, WeakEl] { if (*Alive && El == WeakEl.Pin()) PieceEnded(); };
 	NewEl->OnError = [this, Alive = bAlive, WeakEl] { if (*Alive && El == WeakEl.Pin()) Done(120); };
 	El = NewEl; Gain = G; Playing = Cue; Track = InTrack; Last.Add(InTrack, T);
 	// MUSIC-20261113 (Tom heard a soft piano at night and could not name it): every piece change, with the clock and the cue
@@ -580,7 +601,55 @@ void FS47Score::Done(double Quiet)
 	// A natural track gap keeps the same texture, seed and reference timeline.
 	const bool WasPaused = bPaused;
 	auto KeepCosmic = MoveTemp(Cosmic);
-	StopNow(); Cosmic = MoveTemp(KeepCosmic); bPaused = WasPaused; Rest = Quiet;
+	StopNow(); Cosmic = MoveTemp(KeepCosmic); bPaused = WasPaused; Rest = Quiet; bLongHush = false;
+}
+
+// LOOP-R4C: the quiet after a piece, and what it waits for
+double FS47Score::QuietAfterPiece(double MinutesToComing, double Roll)
+{
+	const double R = FMath::IsFinite(Roll) ? FMath::Clamp(Roll, 0., 1.) : .5;
+	return FMath::IsFinite(MinutesToComing) && MinutesToComing >= 0 && MinutesToComing < HushBeforeMinutes ? 60. + 60. * R : 4. + 11. * R;
+}
+
+void FS47Score::PieceEnded()
+{
+	const double Ahead = Coming();
+	const double Quiet = QuietAfterPiece(Ahead, FMath::FRand());
+	Done(Quiet);
+	bLongHush = Quiet >= 60.;
+	if (bLongHush) UE_LOG(LogTemp, Display, TEXT("S47: score: %.0f s of quiet: what comes tonight is %.0f game minutes off"), Quiet, Ahead);
+}
+
+double FS47Score::Coming() const
+{
+	if (ComingNow) return ComingNow();
+	return M && M->IsFreeform() && M->Freeform && M->Freeform->Happenings ? M->Freeform->Happenings->MinutesToComing() : -1.;
+}
+
+bool FS47Score::Shown() const
+{
+	if (ShownNow) return ShownNow();
+	if (!M || !M->IsFreeform() || !M->Freeform) return false;
+	return (M->Freeform->Happenings && M->Freeform->Happenings->EventOn()) || (M->Freeform->Director && !M->Freeform->Director->ActiveEvent().IsEmpty());
+}
+
+bool FS47Score::AfterNight() const
+{
+	if (AfterNightNow) return AfterNightNow();
+	if (!M || !M->IsFreeform() || !M->Freeform) return false;
+	// the night just over, at dawn (05 to 12): the one that began the evening before
+	const int32 Just = FS47FreeformSession::NightOf(M->Freeform->Clock() - 8 * 3600.);
+	const bool bBig = M->Freeform->Happenings && M->Freeform->Happenings->BigLatest() == Just;
+	const bool bTaken = M->Freeform->Aftermath && M->Freeform->Aftermath->TakenOn() == Just;
+	return bBig || bTaken;
+}
+
+void FS47Score::FitPool(TArray<FString>& List, const FString& Cue, bool bAfterNight, double Hour, bool bAtMotel, double Roll)
+{
+	const FString Pool = PoolFor(Cue);
+	if (!(Pool == TEXT("dawn") && bAfterNight)) List.Remove(TEXT("invMellomBolgene"));
+	const bool bLate = FMath::IsFinite(Hour) && Hour >= 3. && Hour < 6.;
+	if (!(Pool == TEXT("motel") || bAtMotel || bLate) || Roll >= LullabyKeep) List.Remove(TEXT("invVuggevise"));
 }
 
 // main.ts musicWant: keep these tests in the same order as the original.
@@ -717,7 +786,7 @@ bool FS47Score::SelfTest(TArray<FString>& Lines)
 			{ TEXT("ambNoeILufta"), { TEXT("eerie") } }, { TEXT("ambKaldtSignal"), { TEXT("eerie") } },
 			{ S47Score::SneakBreath, { S47Score::SneakCue } }, { TEXT("ambRadiofyr"), { TEXT("drive") } },
 			{ TEXT("ambGammelKassett"), { TEXT("night"), TEXT("motel"), TEXT("town"), TEXT("dawn") } },
-			{ TEXT("invMellomBolgene"), { TEXT("night"), TEXT("eerie") } }, { TEXT("invLavPuls"), { TEXT("eerie"), TEXT("tension") } },
+			{ TEXT("invMellomBolgene"), { TEXT("dawn") } }, { TEXT("invLavPuls"), { TEXT("eerie"), TEXT("tension") } }, // LOOP-R4C: between waves at dawn only
 			{ TEXT("invTrykk"), { TEXT("tension") } }, { TEXT("invVuggevise"), { TEXT("night"), TEXT("motel") } },
 			{ TEXT("invModerskipet"), {} }, { TEXT("invKaldUtgang"), {} },
 		};
@@ -739,6 +808,42 @@ bool FS47Score::SelfTest(TArray<FString>& Lines)
 		SpareRare(Alone, 0); SpareRare(Shared, 0);
 		const bool bAlone = Alone.Num() == 1 && Shared.Num() == 1 && Shared[0] == TEXT("oldOnes");
 		Check(Trykk > 0 && Trykk < 100 && bAlone, TEXT("AMBIENT2: an INVASION piece in a Freeform pool comes now and then (under a third of the picks there), and alone it plays"));
+	}
+	// LOOP-R4C: the quiet before what comes (3), and the between-waves piece and the lullaby where they mean something (4)
+	{
+		const bool bQuiet = QuietAfterPiece(-1, 0) == 4. && QuietAfterPiece(-1, 1) == 15. && QuietAfterPiece(25, .5) < 16. && QuietAfterPiece(19.9, 0) == 60. && QuietAfterPiece(0, 1) == 120.;
+		bool bShownNow = false;
+		FS47Score H(nullptr, C, C->Destination);
+		H.ComingNow = [] { return 12.; }; H.ShownNow = [&bShownNow] { return bShownNow; };
+		H.TestPieceEnded();
+		const bool bLong = H.LongHush() && H.RestLeft() >= 60.;
+		H.Update(.5, TEXT("night"), false);
+		const bool bHolds = H.LongHush() && H.RestLeft() >= 59.;
+		bShownNow = true;
+		H.Update(.1, TEXT("night"), false);
+		const bool bBroken = !H.LongHush();
+		FS47Score Far(nullptr, C, C->Destination);
+		Far.ComingNow = [] { return 45.; };
+		Far.TestPieceEnded();
+		Check(bQuiet && bLong && bHolds && bBroken && !Far.LongHush() && Far.RestLeft() <= 15.,
+			TEXT("LOOP-R4C: under 20 game minutes before what comes, a piece is followed by 60 to 120 s of quiet, broken the moment something shows; otherwise 4 to 15 s"));
+		const auto Has = [](const FString& Cue, bool bAfter, double Hour, bool bMotel, double Roll, const TCHAR* Piece)
+		{
+			TArray<FString> L = S47Score::CUES.FindChecked(PoolFor(Cue));
+			FitPool(L, Cue, bAfter, Hour, bMotel, Roll);
+			return L.Contains(Piece);
+		};
+		bool bBetween = !S47Score::CUES.FindChecked(TEXT("night")).Contains(TEXT("invMellomBolgene")) && !S47Score::CUES.FindChecked(TEXT("eerie")).Contains(TEXT("invMellomBolgene"));
+		bBetween &= Has(TEXT("dawn"), true, 6, false, 0, TEXT("invMellomBolgene")) && !Has(TEXT("dawn"), false, 6, false, 0, TEXT("invMellomBolgene"));
+		bBetween &= S47Score::INVASION.FindChecked(S47Score::InvBetween)[0] == TEXT("invMellomBolgene") && S47Score::INVASION.FindChecked(S47Score::InvMenu)[0] == TEXT("invVuggevise");
+		bool bLullaby = Has(TEXT("motel"), false, 23, true, 0, TEXT("invVuggevise")) && Has(TEXT("night"), false, 3.5, false, 0, TEXT("invVuggevise"))
+			&& !Has(TEXT("night"), false, 1, false, 0, TEXT("invVuggevise")) && !Has(TEXT("night"), false, 22, false, 0, TEXT("invVuggevise")) && !Has(TEXT("motel"), false, 23, true, .9, TEXT("invVuggevise"));
+		int32 Lull = 0;
+		FS47Score Pk(nullptr, C, C->Destination);
+		Pk.HasFile = [](const FS47ScoreTrack&) { return true; }; Pk.HourNow = [] { return 3.5; }; Pk.AtMotelNow = [] { return true; }; Pk.AfterNightNow = [] { return false; };
+		for (int32 I = 0; I < 600; ++I) Lull += Pk.Pick(TEXT("motel")) == TEXT("invVuggevise");
+		bLullaby &= Lull > 0 && Lull < 60;
+		Check(bBetween && bLullaby, *FString::Printf(TEXT("LOOP-R4C: «Mellom bølgene» out of the night's pools, at dawn only after a take or the big night (and INVASION's); «Vuggevise» only at the motel or after three, %d of 600 motel picks"), Lull));
 	}
 	// INVASION-MUSIC-20261116: INVASION's pool, its six cues and the stand-ins
 	{

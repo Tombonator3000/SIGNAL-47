@@ -38,7 +38,8 @@ public:
  // taken when "Not yet" gave the nights back; only a taking after that sends somebody else.
  // EVIDENCE-DOSSIER-20261113 slice 3: Archived, of the near three, how many are FILED each in a file of its own (FS47Dossier::KindsFiled):
  // one point for two, two for all three (Tom, 13 November; S47Dossier::WardPoints). The threshold of PointsToStay is unchanged.
- struct FTally{int32 Filed=0,Clean=0,Concluded=0,Dishes=27,Arrears=0,Originals=0,Photos=0,Known=0,Taken=0,Land=0,Logs=0,Tapes=0,Trust=0,Guessed=0,Reprieved=0,Field=0,Archived=0;bool bWagon=false,bGap=false;};
+ // LOOP-R4A-20261117: bWhole, the worn array mended to its far branch (27 of 27, FS47ArrayWear "far"): two points (Points).
+ struct FTally{int32 Filed=0,Clean=0,Concluded=0,Dishes=27,Arrears=0,Originals=0,Photos=0,Known=0,Taken=0,Land=0,Logs=0,Tapes=0,Trust=0,Guessed=0,Reprieved=0,Field=0,Archived=0;bool bWagon=false,bGap=false,bWhole=false;};
  // CHAIN-2-20261109: Field, of the cases carried through, those with something brought in from out there (FS47FreeformSession::
  // CaseFromField); FieldToStay of them, or the station is not kept, however good the rest. The Monday note has the line every week.
  static constexpr int32 FieldToStay=1;
@@ -192,7 +193,36 @@ public:
  // A topic's or a bark's condition: a thing found, or how far things have gone. Public for the self-test.
  bool Meets(const TCHAR* Needs) const;
  static bool SelfTest(TArray<FString>& Lines);
+ // ---- LOOP-R4A-20261117 (critic, round 4: goals on three horizons, nights 5 to 8 empty) ----
+ // Her standing every day, not only on Monday: "DR. WARD / DAY 30: 4 OF 6. MISSING: A CASE FROM THE LAND." (Points, Decide).
+ static FString MissingWords(const FTally& T);
+ static FString StandingText(int32 AssessDay,const FTally& T);
+ FString StandingLine() const;
+ // Day 14: her letter at the middle of the month, would or would not keep it on Points; kept, the county's surplus sale (the catalog's
+ // third step) opens on day 15, not, on day 22 (LateCatalogDay). Said on the Monday note of week 2. Seen "midterm" (and "midterm-not").
+ static constexpr int32 MidDay=14,MidKeptOpens=15,MidNotOpens=22;
+ static bool MidKeeps(const FTally& T){return Points(T)>=PointsToStay;}
+ static FString MidText(const FString& Dated,bool bKeeps,int32 Points,int32 Needed,const FString& Missing);
+ int32 LateCatalogDay() const{return Seen.Contains(TEXT("midterm-not"))?MidNotOpens:MidKeptOpens;}
+ bool MidDone() const{return Seen.Contains(TEXT("midterm"));}
+ // Each Monday note asks for the weakest point (as the inspector would: Weakest); brought up by the next Monday it pays OrderPay outside
+ // the field allowance and one point of trust (FTally::Trust). Saved under "order" and "ordersKept", optional.
+ static constexpr int32 OrderPay=20;
+ static int32 Weakest(const FTally& T);
+ static int32 OrderMeasure(const FTally& T,int32 Kind);
+ static const TCHAR* OrderWords(int32 Kind);
+ struct FOrder{int32 Week=0,Kind=-1,Base=0,Due=0;bool bDone=false;};
+ const FOrder& WeekOrder() const{return Order;}
+ int32 OrdersKept() const{return OrdersDone;}
+ FString OrderLine() const; // "WEEK / DR. WARD ASKS FOR ... BY DAY 15. $20 AND HER TRUST."; empty: none open
+ void PlaceOrder(int32 Week,const FTally& T,int32 Due);
+ bool StepOrder(const FTally& T,int32 Today); // true: delivered now (paid)
+ void TestMid(int32 Today){StepMid(Today);}
+ static bool HorizonSelfTest(TArray<FString>& Lines);
 private:
+ FOrder Order;int32 OrdersDone=0;double OrderLook=0;
+ void StepMid(int32 Today);
+ FString MondayExtra(int32 Week,const FTally& T,int32 Today);
  US47Main* M=nullptr;
  TSharedPtr<uint8> Life;
  TWeakObjectPtr<AS47Web> Scene;

@@ -1004,6 +1004,18 @@ public:
  FString FieldOpensNext() const;
  void StepRewards(double Dt);
  static bool RewardsSelfTest(TArray<FString>& Lines);
+ // LOOP-R4A-20261117 (S47FreeformHorizons.cpp): goals on three horizons. StationKitLine: once the worn array is whole, the first station or
+ // truck gear not in hand, with its price and why it waits (KitGoalText). KitDay: the first day an offer can be had; the catalog's third
+ // step follows Dr. Ward's letter at the middle of the month (FS47Predecessor::LateCatalogDay). CatalogNextLine: NOW's NEXT row, the next
+ // big step on the catalog with its progress (CatalogProgress). CaseTotalLine: the case board's total and the later cases' day.
+ FString StationKitLine() const;
+ static FString KitGoalText(const FString& Title,const FString& Kind,int32 Price,const FString& Waits,int32 Cash);
+ int32 KitDay(const FString& Id) const;
+ FString CatalogNextLine() const;
+ static FString CatalogProgress(int32 Day,int32 EngineDay,int32 EngineKinds,int32 RdfDay,int32 RdfKinds,bool bEngineOpen,bool bRdfOpen,bool bHaveEngine,bool bHaveRdf);
+ int32 CasesConcluded() const;
+ static FString CaseTotalLine(int32 Concluded,int32 Day);
+ static bool HorizonsSelfTest(TArray<FString>& Lines);
  // LOOP-R1-20261116: the first shift may not hold the first night: NOW says so from 18:00, and at 19:00 Ward's office closes it as
  // it stands (its job stays on the list as ordinary work). True when it was closed now.
  // LOOP-R3A-20261116: the warning from 16:00 (was 18:00), with the hour it closes

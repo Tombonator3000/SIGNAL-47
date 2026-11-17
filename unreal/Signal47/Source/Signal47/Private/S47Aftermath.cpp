@@ -3,6 +3,8 @@
 #include "S47FreeformDirector.h"
 #include "S47Flow.h"
 #include "S47Freeform.h"
+#include "S47Happenings.h"
+#include "S47Taken.h"
 #include "S47Herd.h"
 #include "S47Main.h"
 #include "S47Story.h"
@@ -59,6 +61,10 @@ void FS47Aftermath::Begin(const S47J::FObj& Saved)
  if(!FMath::IsFinite(CowFrom)||!FMath::IsFinite(CowUntil)||CowFrom<=0||CowUntil<=CowFrom)CowFrom=CowUntil=0;
  bCowOut=CowFrom>0&&S47J::Bool(Saved,TEXT("cowOut"));bCowNoted=S47J::Bool(Saved,TEXT("cowNoted"));
  Cows=FMath::Max(0,S47J::Int(Saved,TEXT("cows")));
+ // LOOP-R4C: the take's echo the next night, and the night of the last take (both absent in older saves: nothing comes back)
+ EchoAt=S47J::Num(Saved,TEXT("echoAt"),-1);EchoSafe=S47J::Num(Saved,TEXT("echoSafe"));LastTaken=S47J::Num(Saved,TEXT("lastTaken"));EchoTry=0;
+ if(!FMath::IsFinite(EchoAt)||EchoAt<=0||!FMath::IsFinite(EchoSafe)||EchoSafe<=0)EchoAt=-1,EchoSafe=0;
+ if(!FMath::IsFinite(LastTaken)||LastTaken<0)LastTaken=0;
  // Only a lift that goes with a cow still planned: a lift under way without her plan is nothing.
  Lift.Begin(CowFrom>0&&!bCowOut?S47J::Obj(Saved,TEXT("lift")):S47J::FObj());
 }
@@ -77,6 +83,8 @@ S47J::FObj FS47Aftermath::Save() const
  if(PcAt>=0){S47J::Set(O,TEXT("pcAt"),PcAt);S47J::Set(O,TEXT("pcUntil"),PcUntil);}
  if(CowFrom>0){S47J::Set(O,TEXT("cowFrom"),CowFrom);S47J::Set(O,TEXT("cowUntil"),CowUntil);if(bCowOut)S47J::Set(O,TEXT("cowOut"),true);if(bCowNoted)S47J::Set(O,TEXT("cowNoted"),true);}
  if(Cows>0)S47J::Set(O,TEXT("cows"),Cows);
+ if(EchoAt>0){S47J::Set(O,TEXT("echoAt"),EchoAt);S47J::Set(O,TEXT("echoSafe"),EchoSafe);}
+ if(LastTaken>0)S47J::Set(O,TEXT("lastTaken"),LastTaken);
  {const auto L=Lift.Save();if(L->Values.Num()>0)S47J::Set(O,TEXT("lift"),L);}
  return O;
 }
@@ -85,6 +93,9 @@ void FS47Aftermath::AfterTaken(int32 Kind,double SafeClock)
 {
  if(!M||!M->Freeform||!FMath::IsFinite(SafeClock))return;
  PcAt=FMath::Max(0.,SafeClock);PcUntil=M->Freeform->Clock()+PcDays*AftermathDay;LogOn=0;
+ // LOOP-R4C: the next night at the same minute (EchoClock)
+ LastTaken=FMath::Max(0.,SafeClock);EchoSafe=LastTaken;EchoAt=EchoClock(SafeClock);EchoTry=0;
+ if(EchoAt>0)UE_LOG(LogTemp,Display,TEXT("S47: aftermath: the take comes back at clock %.0f"),EchoAt);
  Line.Empty();
  if(!M->Story)return;
  Line=NoteFor(Kind,SafeClock,Roll(TestNote),M->Story->Notes());
@@ -119,6 +130,36 @@ void FS47Aftermath::Step(double Dt)
  }
  StepLift(Dt,Clock);
  StepCow(Clock);
+ StepEcho(Clock);
+}
+
+FString FS47Aftermath::EchoLine(double SafeClock)
+{
+ const int32 S=int32(FMath::Fmod(FMath::Max(0.,SafeClock),AftermathDay));
+ return FString::Printf(TEXT("%02d:%02d again. Last night is gone from there on."),S/3600,(S/60)%60);
+}
+
+int32 FS47Aftermath::TakenOn() const{return LastTaken>0?FS47FreeformSession::NightOf(LastTaken):0;}
+
+void FS47Aftermath::StepEcho(double Clock)
+{
+ if(EchoAt<=0||Clock<EchoAt||!M||!M->Freeform)return;
+ // Not in the middle of another take, a menu or the first shift: it waits, within its window.
+ const bool bBusy=M->ModalOpen()||M->bPausedByMenu||M->Freeform->InTutorial()||(M->Freeform->Taken&&M->Freeform->Taken->Busy());
+ bool bCame=false;
+ if(!bBusy&&Clock>=EchoTry&&Clock<EchoAt+EchoWindow&&M->Freeform->Happenings)
+ {
+  EchoTry=Clock+5;FString Why;
+  bCame=M->Freeform->Happenings->EchoUnease(Why);
+  if(!bCame)UE_LOG(LogTemp,Verbose,TEXT("S47: aftermath: the take's echo waits: %s"),*Why);
+ }
+ if(!bCame&&Clock<EchoAt+EchoWindow)return;
+ // The thought, in the player's own notes: the time, and nothing that explains it.
+ const FString Text=EchoLine(EchoSafe);
+ if(M->Story&&!M->Story->Notes().Contains(Text))M->Story->NotesMutable().Add(Text);
+ if(M->UI)M->UI->Toast(Text,5);
+ UE_LOG(LogTemp,Display,TEXT("S47: aftermath: the take came back at %.0f (%s): %s"),Clock,bCame?TEXT("something where they are"):TEXT("nothing could come there"),*Text);
+ EchoAt=-1;EchoTry=0;M->RequestAutosave();
 }
 
 bool FS47Aftermath::CowWatched() const
@@ -226,6 +267,19 @@ bool FS47Aftermath::SelfTest(TArray<FString>& Lines)
   const auto Bad=S47J::New();S47J::Set(Bad,TEXT("pcAt"),-5.);S47J::Set(Bad,TEXT("cowFrom"),9.);S47J::Set(Bad,TEXT("cowUntil"),2.);S47J::Set(Bad,TEXT("cowOut"),true);
   FS47Aftermath Broken(nullptr);Broken.Begin(Bad);
   Check(!Broken.PcStuck()&&!Broken.CowOut()&&!Broken.CowPlanned(),TEXT("nonsense in a save means nothing is wrong"));
+ }
+ {
+  // LOOP-R4C: the take comes back the next night at its own minute, saved and loaded; an old save has none, and the line explains nothing
+  const double Safe=2*AftermathDay+2*3600.+14*60.;
+  const auto E=S47J::New();S47J::Set(E,TEXT("echoAt"),EchoClock(Safe));S47J::Set(E,TEXT("echoSafe"),Safe);S47J::Set(E,TEXT("lastTaken"),Safe);
+  FS47Aftermath Echo(nullptr);Echo.Begin(S47J::Read(S47J::Write(E)));
+  FS47Aftermath Old(nullptr);Old.Begin(S47J::FObj());
+  const FString L=EchoLine(Safe);
+  bool bPlain=L.StartsWith(TEXT("02:14"))&&L.Len()<=48;
+  for(const TCHAR* Word:{TEXT("light"),TEXT("alien"),TEXT("taken"),TEXT("took"),TEXT("remember")})bPlain&=!L.Contains(Word);
+  Check(EchoClock(Safe)==Safe+AftermathDay&&EchoClock(0)<0&&Echo.EchoDue()==Safe+AftermathDay&&Echo.TakenOn()==FS47FreeformSession::NightOf(Safe)&&S47J::Write(Echo.Save())==S47J::Write(E)
+   &&Old.EchoDue()<0&&Old.TakenOn()==0&&Old.Save()->Values.Num()==0&&bPlain&&EchoWindow>=10*60.,
+   TEXT("LOOP-R4C: the next night at the minute they were taken something comes, with a line in the notes; kept over a Continue, absent in an old save"));
  }
  {
   // PHOTO-02: a lift under way is saved with her plan, and only with her plan.

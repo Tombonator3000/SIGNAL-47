@@ -135,6 +135,7 @@
 #include "SS47Widgets.h"
 #include "Sound/SoundBase.h"
 #include "S47StrikeField.h"
+#include "S47Unlocks.h"
 
 DEFINE_LOG_CATEGORY_STATIC(LogS47Flow, Log, All);
 
@@ -933,9 +934,11 @@ void US47Flow::ShowTitle()
 			else if (!Own->IsEmpty()) { Me->ApplyPicture(*Own, false); Own->Empty(); }
 		};
 	}
-	// INVASION-EXTRAS-20261116: the lock's rule (S47InvasionArenas::bLockRule, off: INVASION stays open), by the best Freeform day saved
-	{ int32 BestDay = 0; for (const FS47SaveMeta& Mt : Playable) BestDay = FMath::Max(BestDay, S47InvasionArenas::DayOfChapter(Mt.Chapter)); FS47DevWaves::bInvasionUnlocked = S47InvasionArenas::Unlocked(BestDay); }
-	if (FS47DevWaves::bInvasionUnlocked)
+	// INVASION-UNLOCK-20261116 (S47Unlocks.h; replaces INVASION-EXTRAS' day rule): the second big night passed awake unlocks it for good
+	// (Saved/S47Unlocks.json); the rule is off unless s47.invasion.Lock=1 or -S47InvasionLock, and -S47InvasionOpen keeps it open.
+	// Locked, the title shows the line, not usable, and no LOOK or ARENA under it.
+	FS47DevWaves::bInvasionUnlocked = S47Unlocks::InvasionOpenNow();
+	O.bInvasionLocked = !FS47DevWaves::bInvasionUnlocked;
 	// D76-MENU (Tom 16 Nov): in this process, not a relaunch. The relaunched packaged game came up in a developer Story night
 	// (-S47Freeform starts Freeform only under a /tmp profile), where the shooter waited for Freeform for ever. Now a Freeform
 	// developer night (case 0, never saved) starts here and the shooter starts in it; the title's QUIT TO TITLE comes back here.
@@ -1734,6 +1737,24 @@ namespace S47FlowNotebook
 					const int32 Plus = Goal.Find(TEXT("(+"));
 					L.Worth = Plus != INDEX_NONE ? Goal.Mid(Plus + 1, Goal.Find(TEXT(")"), ESearchCase::CaseSensitive, ESearchDir::FromStart, Plus) - Plus - 1).ToLower() : FString(TEXT("the array"));
 					L.Span = FS47FreeformSession::GoalWaits(F.Clock()) ? TEXT("by daylight") : TEXT("open");
+					// LOOP-R4A-20261117: what the repair gives, beside the antennas (FS47ArrayWear::FBranch::Gives)
+					if (const FS47ArrayWear::FBranch* Next = F.Field && F.Field->ArrayWear().bActive ? F.Field->ArrayWear().NextBranch() : nullptr; Next && !Goal.IsEmpty() && Next->Gives && *Next->Gives)
+						L.Worth += FString(TEXT(", ")) + Next->Gives;
+					In.Matters.Add(L);
+				}
+				// LOOP-R4A-20261117: the array whole, the station's next gear; and the catalog's next big step with its progress
+				else if (const FString Kit = F.StationKitLine(); !Kit.IsEmpty())
+				{
+					FString Body = Kit; Body.RemoveFromStart(TEXT("STATION GOAL / "));
+					S47TonightNote::FLine L; L.Matter = TEXT("Station"); L.Key = TEXT("matter:station-kit"); L.Source = Kit; L.Giver = TEXT("STATION"); L.Where = TEXT("OPS SUPPLIES");
+					L.What = S47HudGauges::Handwritten(Body, false); L.Span = TEXT("open"); L.Worth = TEXT("the station");
+					In.Matters.Add(L);
+				}
+				if (const FString Next = F.CatalogNextLine(); !Next.IsEmpty())
+				{
+					FString Body = Next; Body.RemoveFromStart(TEXT("NEXT / "));
+					S47TonightNote::FLine L; L.Matter = TEXT("Next"); L.Key = TEXT("matter:catalog"); L.Source = Next; L.Giver = TEXT("CATALOG"); L.Where = TEXT("OPS SUPPLIES");
+					L.What = S47HudGauges::Handwritten(Body, false); L.Span = TEXT("open"); L.Worth = TEXT("the next gear");
 					In.Matters.Add(L);
 				}
 				if (F.WardReport)
@@ -1749,10 +1770,22 @@ namespace S47FlowNotebook
 				{
 					const FString Standing = F.Predecessor->TaskLine();
 					FString Rest;
-					if (Standing.StartsWith(TEXT("SARO under review / ")) && Standing.Split(TEXT(" / "), nullptr, &Rest))
+					// LOOP-R4A-20261117: her standing every day, also while a paper of hers waits in the tray or the box
+					const FString Points = F.Predecessor->StandingLine();
+					if ((Standing.StartsWith(TEXT("SARO under review / ")) && Standing.Split(TEXT(" / "), nullptr, &Rest)) || !Points.IsEmpty())
 					{
-						S47TonightNote::FLine L; L.Matter = TEXT("Ward"); L.Key = TEXT("matter:assessment"); L.Where = TEXT("OPS"); L.What = Rest; L.Source = Standing; L.Giver = TEXT("WARD");
+						S47TonightNote::FLine L; L.Matter = TEXT("Ward"); L.Key = TEXT("matter:assessment"); L.Where = TEXT("OPS"); L.What = Points.IsEmpty() ? Rest : S47HudGauges::Handwritten(Points, false);
+						L.Source = Standing.StartsWith(TEXT("SARO under review / ")) ? Standing : Points; L.Giver = TEXT("WARD");
 						L.Span = FString::Printf(TEXT("by day %d"), F.Predecessor->AssessmentDay()); L.Worth = TEXT("the review");
+						In.Matters.Add(L);
+					}
+					// LOOP-R4A-20261117: the week's order, a WEEK row
+					if (const FString WeekAsk = F.Predecessor->OrderLine(); !WeekAsk.IsEmpty())
+					{
+						FString Body = WeekAsk; Body.RemoveFromStart(TEXT("WEEK / "));
+						S47TonightNote::FLine L; L.Matter = TEXT("Week"); L.Key = FString::Printf(TEXT("matter:order-%d"), F.Predecessor->WeekOrder().Week); L.Where = TEXT("OPS");
+						L.What = S47HudGauges::Handwritten(Body, false); L.Source = WeekAsk; L.Giver = TEXT("WARD");
+						L.Span = FString::Printf(TEXT("by day %d"), F.Predecessor->WeekOrder().Due); L.Worth = FString::Printf(TEXT("$%d outside the allowance"), FS47Predecessor::OrderPay);
 						In.Matters.Add(L);
 					}
 				}

@@ -85,7 +85,8 @@ bool FS47FreeformSession::TagEvidenceAt(const FString& Key,S47Dossier::EKind Kin
 int32 FS47FreeformSession::DossierHabitsFrom(const FS47RhythmData& Rules)
 {
  // EVIDENCE-DOSSIER slice 2 (M7): HABITS waits for the curve's first week with danger in it (director.json curve.weeks: the second)
- for(const FS47RhythmWeek& Week:Rules.Weeks)if(Week.Danger>0.f)return FMath::Max(1,Week.FromDay);
+ // LOOP-R4C: a row inside week one (from day 5, a little danger) is no week of its own; HABITS keeps to the second week.
+ for(const FS47RhythmWeek& Week:Rules.Weeks)if(Week.Danger>0.f&&(Week.FromDay-1)%7==0)return FMath::Max(1,Week.FromDay);
  return 1;
 }
 void FS47FreeformSession::DossierHeardTake(int32 SigNight,const FString& JobId,int32 AlienKind,int32 TierCode,double Cursor)

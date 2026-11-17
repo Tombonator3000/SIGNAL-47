@@ -90,20 +90,33 @@ S47AlienAI::FIntent S47AlienAI::Think(FBrain& B, EKind K, const FSense& S, EUse 
  if (Use == EUse::Freeform)
  {
   if (S.bStruck) { Play(B, P.Hit, .6); Set(B, EState::Flee); }
+  // LOOP-R4C: from the fifth night it holds its ground when stared at, and comes in while you look away (BoldFrom)
+  const bool bBold = S.Night >= BoldFrom;
+  const double NearM = bBold ? BoldNearM : FreeformNearM, KeepM = bBold ? BoldKeepM : WatchKeepM;
+  const bool bWatched = bSees && S.PlayerLook > .93;
   switch (B.State)
   {
   case EState::Lurk:
    if (B.Aware > .4 && B.Wait <= 0) Set(B, EState::Watch);
    break;
   case EState::Watch:
-   // stands where it is and looks; too near, or looked at too long, and it goes
-   if (S.Dist < FreeformNearM || B.LookedAt > 2.) Set(B, EState::Flee);
-   else if (S.Dist < WatchKeepM) Set(B, EState::Stalk);
+   // stands where it is and looks; too near, or looked at too long, and it goes (from night five: it freezes instead)
+   if (S.Dist < NearM || (!bBold && B.LookedAt > 2.)) Set(B, EState::Flee);
+   else if (bBold && B.LookedAt > 2.) Set(B, EState::Ambush);
+   else if (S.Dist < KeepM) Set(B, EState::Stalk);
    else if (B.StateT > 8. && S.Dist > 16.) Set(B, EState::Stalk);
+   else if (bBold && B.StateT > 3. && S.PlayerLook < LookAwayBelow) Set(B, EState::Stalk);
    break;
   case EState::Stalk:
-   if (S.Dist < FreeformNearM || B.LookedAt > 2.) Set(B, EState::Flee);
-   else if (S.Dist >= 10. && S.Dist <= 16. && B.StateT > 1.5) Set(B, EState::Watch);
+   if (S.Dist < NearM || (!bBold && B.LookedAt > 2.)) Set(B, EState::Flee);
+   else if (bBold && B.LookedAt > 2.) Set(B, EState::Ambush);
+   else if (!bBold && S.Dist >= 10. && S.Dist <= 16. && B.StateT > 1.5) Set(B, EState::Watch);
+   else if (bBold && B.StateT > 40.) Set(B, EState::Vanish); // (it has stood at the edge of the light long enough)
+   break;
+  case EState::Ambush:
+   // LOOP-R4C: frozen where the stare caught it, FreezeSeconds at least; then in again the moment the player looks away
+   if (S.Dist < NearM) Set(B, EState::Flee);
+   else if (B.StateT >= FreezeSeconds && S.PlayerLook < LookAwayBelow) { B.LookedAt = 0; Set(B, EState::Stalk); }
    break;
   case EState::Flee:
    if (B.StateT > 2.5) Set(B, EState::Vanish);
@@ -114,10 +127,18 @@ S47AlienAI::FIntent S47AlienAI::Think(FBrain& B, EKind K, const FSense& S, EUse 
   switch (B.State)
   {
   case EState::Stalk:
+   if (bBold)
+   {
+    // LOOP-R4C: straight in, low and slow, only while it is not looked at; at KeepM it stands
+    I.Heading = S.Face + Zig * .15;
+    I.Pace = bWatched || S.Dist <= KeepM ? 0. : .45; I.Low = FMath::Max(P.Low, .6);
+    break;
+   }
    // round the side, low: away when too near, in a little when far
-   I.Heading = S.Dist < WatchKeepM ? Away(Sign * .6 + Zig * .4) : S.Face + Sign * 1.15;
+   I.Heading = S.Dist < KeepM ? Away(Sign * .6 + Zig * .4) : S.Face + Sign * 1.15;
    I.Pace = .55; I.Low = FMath::Max(P.Low, .5);
    break;
+  case EState::Ambush: I.Heading = S.Face; I.Pace = 0; break;
   case EState::Flee: I.Heading = Away(Sign * .35); I.Pace = 1.05; I.bRun = true; break;
   case EState::Vanish: I.Heading = Away(0); I.Pace = .3; I.Shown = FMath::Max(0., 1. - B.StateT); break;
   default: I.Pace = 0; break;
@@ -487,6 +508,34 @@ bool S47AlienAI::SelfTest(TArray<FString>& Lines)
   }
   Check(bNever && bGoes && !MayEverHurt(EUse::Freeform) && MayEverHurt(EUse::Invasion),
    TEXT("in Freeform no kind ever rushes, attacks or touches, and one the player walks up to slips away and is gone"));
+ }
+ // LOOP-R4C: from night five a stare no longer sends it off. It freezes four seconds, creeps in while the player looks away (and
+ // never while looked at), stands at five metres; on night four it still runs. It never touches.
+ {
+  const auto Run = [](int32 Night, bool& bFled, double& Nearest, double& FrozeFor, bool& bMovedSeen, bool& bHurt)
+  {
+   FBrain B; Begin(B, EKind::Pale, 3, EUse::Freeform);
+   double Dist = 20.; bFled = false; Nearest = Dist; FrozeFor = 0; bMovedSeen = false; bHurt = false;
+   for (int32 F = 0; F < 60 * 40; ++F)
+   {
+    // looked at for the first six seconds, away for six, at it for three, away again
+    const double T = F / 60.;
+    const bool bLook = T < 6. || (T >= 12. && T < 15.);
+    FSense S; S.Dist = Dist; S.PlayerLook = bLook ? 1. : .1; S.Night = Night; S.PlayerLit = 1;
+    const FIntent I = Think(B, EKind::Pale, S, EUse::Freeform, 1. / 60.);
+    bHurt |= I.bMayHurt;
+    if (B.State == EState::Flee || B.State == EState::Vanish) bFled = true;
+    if (B.State == EState::Ambush) FrozeFor = FMath::Max(FrozeFor, B.StateT);
+    if (bLook && B.State == EState::Stalk && I.Pace > 0) bMovedSeen = true;
+    // its pace toward the player (straight in when bold), a metre and a half a second at full pace
+    if (B.State == EState::Stalk) Dist = FMath::Max(.5, Dist - I.Pace * 1.5 / 60. * FMath::Cos(I.Heading - S.Face));
+    Nearest = FMath::Min(Nearest, Dist);
+   }
+  };
+  bool bFled4, bFled5, bSeen4, bSeen5, bHurt4, bHurt5; double Near4, Near5, Froze4, Froze5;
+  Run(4, bFled4, Near4, Froze4, bSeen4, bHurt4); Run(5, bFled5, Near5, Froze5, bSeen5, bHurt5);
+  Check(bFled4 && !bFled5 && Froze5 >= FreezeSeconds - .05 && Near5 < 12. && Near5 >= BoldKeepM - .1 && !bSeen5 && !bHurt5 && !bHurt4 && BoldKeepM < WatchKeepM,
+   *FString::Printf(TEXT("night four a stare sends it off; from night five it freezes %.1f s, creeps in while unseen to %.1f m (keeps %.0f), never moves while looked at"), Froze5, Near5, BoldKeepM));
  }
  // INVASION: what each does
  {

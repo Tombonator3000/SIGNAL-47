@@ -1,0 +1,86 @@
+// INVASION-UNLOCK-20261116: what is unlocked on this machine (S47Unlocks.h).
+#include "S47Unlocks.h"
+#include "S47Main.h"
+#include "S47Flow.h"
+#include "S47UI.h"
+#include "HAL/IConsoleManager.h"
+#include "HAL/FileManager.h"
+#include "Misc/CommandLine.h"
+#include "Misc/FileHelper.h"
+#include "Misc/Paths.h"
+#include "Serialization/JsonReader.h"
+#include "Serialization/JsonSerializer.h"
+#include "Serialization/JsonWriter.h"
+
+DEFINE_LOG_CATEGORY_STATIC(LogS47Unlocks,Log,All);
+
+namespace
+{
+ TAutoConsoleVariable<int32> CVarInvasionLock(TEXT("s47.invasion.Lock"),0,
+  TEXT("INVASION's unlock rule (proposal, waiting on Tom): 1 locks INVASION on the title until the second big night has passed with the player awake; 0 (default) keeps it open."));
+ TSet<FString>& Cache(){static TSet<FString> S;return S;}
+ bool& Loaded(){static bool b=false;return b;}
+ void Load(){if(!Loaded()){Loaded()=true;S47Unlocks::ReadFile(S47Unlocks::Path(),Cache());}}
+}
+
+FString S47Unlocks::Path(){return FPaths::ProjectSavedDir()/TEXT("S47Unlocks.json");}
+bool S47Unlocks::ReadFile(const FString& File,TSet<FString>& Out)
+{
+ FString Text;TArray<TSharedPtr<FJsonValue>> A;
+ if(!FFileHelper::LoadFileToString(Text,*File)||!FJsonSerializer::Deserialize(TJsonReaderFactory<>::Create(Text),A))return false;
+ for(const TSharedPtr<FJsonValue>& V:A){FString S;if(V.IsValid()&&V->TryGetString(S)&&!S.IsEmpty())Out.Add(S.Left(64));}
+ return true;
+}
+bool S47Unlocks::WriteFile(const FString& File,const TSet<FString>& Ids)
+{
+ TArray<FString> Sorted=Ids.Array();Sorted.Sort();
+ TArray<TSharedPtr<FJsonValue>> A;for(const FString& S:Sorted)A.Add(MakeShared<FJsonValueString>(S));
+ FString Out;
+ TSharedRef<TJsonWriter<TCHAR,TCondensedJsonPrintPolicy<TCHAR>>> W=TJsonWriterFactory<TCHAR,TCondensedJsonPrintPolicy<TCHAR>>::Create(&Out);
+ return FJsonSerializer::Serialize(A,W)&&FFileHelper::SaveStringToFile(Out,*File);
+}
+bool S47Unlocks::Has(const FString& Id){Load();return Cache().Contains(Id);}
+bool S47Unlocks::Unlock(const FString& Id)
+{
+ Load();if(Id.IsEmpty()||Cache().Contains(Id))return false;
+ Cache().Add(Id);
+ const bool bKept=WriteFile(Path(),Cache());
+ UE_LOG(LogS47Unlocks,Display,TEXT("S47: unlocked %s on this machine%s"),*Id,bKept?TEXT(""):TEXT(" (the file could not be written)"));
+ return true;
+}
+bool S47Unlocks::LockRuleOn(){return CVarInvasionLock.GetValueOnGameThread()>0||FParse::Param(FCommandLine::Get(),TEXT("S47InvasionLock"));}
+bool S47Unlocks::DevOpen(){return FParse::Param(FCommandLine::Get(),TEXT("S47InvasionOpen"));}
+bool S47Unlocks::InvasionOpenNow(){return InvasionOpen(LockRuleOn(),DevOpen(),Has(InvasionId()));}
+
+void S47Unlocks::Watch(US47Main* M,int32 Round,int32 BigNight,bool bLive,bool bUnseen,bool bForced)
+{
+ if(!M||(M->Flow&&M->Flow->bDevRun)||!SecondBigPassedAwake(Round,BigNight,bLive,bUnseen,bForced)||Has(InvasionId()))return;
+ Unlock(InvasionId());
+ UE_LOG(LogS47Unlocks,Display,TEXT("S47: INVASION unlocked: the second big night (night %d) passed with the player awake (rule %s)"),BigNight,LockRuleOn()?TEXT("on"):TEXT("off"));
+ if(LockRuleOn()&&M->UI)M->UI->Toast(NewOnTitle(),6);
+}
+
+bool S47Unlocks::SelfTest(TArray<FString>& Lines)
+{
+ bool bAll=true;
+ const auto Check=[&](bool b,const FString& What){bAll&=b;Lines.Add(FString::Printf(TEXT("%s S47Unlocks: INVASION-UNLOCK-20261116 %s"),b?TEXT("PASS"):TEXT("FAIL"),*What));};
+ // the switch: off, always open; on, locked until unlocked, then open for good; the developer flag always open
+ Check(InvasionOpen(false,false,false)&&InvasionOpen(false,false,true)&&!InvasionOpen(true,false,false)&&InvasionOpen(true,false,true)&&InvasionOpen(true,true,false),
+  TEXT("the rule off (the default, s47.invasion.Lock=0): INVASION always open; on: locked until the second big night, then open; -S47InvasionOpen: always open"));
+ Check(LockRuleOn()||InvasionOpenNow(),TEXT("with the switch off (the default) INVASION is open in this run"));
+ // the moment: the second round, come and gone, awake; never the first, never slept through, never F10's, never while it is on
+ Check(SecondBigPassedAwake(1,10,false,false,false)&&!SecondBigPassedAwake(0,2,false,false,false)&&!SecondBigPassedAwake(1,0,false,false,false)&&!SecondBigPassedAwake(1,-1,false,false,false)
+  &&!SecondBigPassedAwake(1,10,true,false,false)&&!SecondBigPassedAwake(1,10,false,true,false)&&!SecondBigPassedAwake(1,10,false,false,true)&&!SecondBigPassedAwake(2,17,false,false,false),
+  TEXT("unlocked when the second big night (round 1) has passed with the player awake; not the first, not slept through, not F10's, not while it is on"));
+ // the file: written and read back, an unknown or broken file reads as nothing
+ {
+  const FString File=FPaths::ProjectSavedDir()/TEXT("S47UnlocksSelfTest.json");
+  TSet<FString> In;In.Add(InvasionId());In.Add(TEXT("other"));
+  const bool bW=WriteFile(File,In);TSet<FString> Back;const bool bR=ReadFile(File,Back);
+  FFileHelper::SaveStringToFile(FString(TEXT("{not a list")),*File);TSet<FString> Broken;const bool bBad=!ReadFile(File,Broken)&&Broken.IsEmpty();
+  IFileManager::Get().Delete(*File);TSet<FString> None;const bool bNone=!ReadFile(File,None)&&None.IsEmpty();
+  Check(bW&&bR&&Back.Contains(InvasionId())&&Back.Num()==2&&bBad&&bNone&&Path().EndsWith(TEXT("S47Unlocks.json")),TEXT("Saved/S47Unlocks.json is written and read back; a broken or missing file is nothing unlocked"));
+ }
+ Check(FString(LockedLabel()).Contains(TEXT("LOCKED: THE SECOND BIG NIGHT"))&&FString(NewOnTitle())==TEXT("Something new on the title menu."),TEXT("the title's locked line and the toast"));
+ return bAll;
+}
