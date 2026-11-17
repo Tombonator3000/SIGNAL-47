@@ -2,9 +2,9 @@
   "version": 1,
   "id": "alarm_cow",
   "name": "False alarm: a cow at the fence",
-  "notes": "N1110 (rhythm, item 5). Played by FS47Calm (S47Calm.cpp), once or twice a night in the evening hours, when nothing else is on. It sounds like the start of something and is a cow leaning on the wire. Silence first, then the ordinary reveal. No finding, no map mark, no danger, no camera.",
+  "notes": "N1110 (rhythm, item 5). Played by FS47Calm (S47Calm.cpp), once or twice a night in the evening hours, when nothing else is on. It sounds like the start of something and is a cow leaning on the wire. Silence first, then the ordinary reveal. No finding, no map mark, no danger, no camera. CALMGATE-20261117 (Tom, d98, heard from the control room): outdoors only, and only with a real cow of the Alderete herd within 40 m in sight (cow_in_view); FS47Calm asks the place again before each thought, and the player gone inside ends it quietly.",
   "enabled": true,
-  "gates": { "from_day": 2, "hours": ["19:30", "01:30"], "tier": "hint", "areas": ["saro", "road"], "if": ["outdoors"] },
+  "gates": { "from_day": 2, "hours": ["19:30", "01:30"], "tier": "hint", "areas": ["saro", "road"], "if": ["outdoors", "cow_in_view"] },
   "beats": [
     { "at": 0, "do": "silence", "secs": 4 },
     { "at": 1.2, "do": "sound", "sound": "metalTap", "gain": 0.35, "lp": 1400 },

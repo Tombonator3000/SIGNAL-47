@@ -4,6 +4,7 @@
 #include "S47CameraMoment.h"
 #include "S47DevEvents.h"
 #include "S47FieldRadio.h"
+#include "S47Herd.h"
 #include "S47Flashlight.h"
 #include "S47Flow.h"
 #include "S47Freeform.h"
@@ -19,11 +20,13 @@
 #include "S47Shot.h"
 #include "S47StoryDirector.h"
 #include "S47StoryScene.h"
+#include "S47Three.h"
 #include "S47Town.h"
 #include "S47TownLayer.h"
 #include "S47UI.h"
 #include "S47Walker.h"
 #include "S47Web.h"
+#include "S47World.h"
 #include "HAL/FileManager.h"
 #include "Misc/CommandLine.h"
 #include "Misc/FileHelper.h"
@@ -40,7 +43,14 @@ namespace S47EventScriptLocal
  const TCHAR* const Names[int32(ES47Beat::Count)]={TEXT("sound"),TEXT("tone"),TEXT("printer"),TEXT("light"),TEXT("tv"),TEXT("line"),TEXT("thought"),TEXT("toast"),TEXT("evidence"),TEXT("map"),TEXT("prop"),TEXT("show"),TEXT("hide"),TEXT("shake"),TEXT("camera_snap"),TEXT("silence"),TEXT("tube"),TEXT("flag"),TEXT("start"),TEXT("clock"),TEXT("objective"),TEXT("scene"),TEXT("shot"),TEXT("telex"),TEXT("end")};
  // Besides the scripted events' conditions (S47Script::CondKinds): in the SARO building, and the scene's area by name.
  // STORY-ON-FREEFORM-01 (step 4): and the story's flags, read by every script but let through only by the story store's lint.
- bool OwnCond(const FString& If){return If==TEXT("in_saro")||If==TEXT("area")||S47EventScript::StoryOnlyCond(If);}
+ // CALMGATE-20261117: and cow_in_view (S47EventScript::CowInViewNow), the cow alarm's: a real cow in sight.
+ bool OwnCond(const FString& If){return If==TEXT("in_saro")||If==TEXT("area")||If==TEXT("cow_in_view")||S47EventScript::StoryOnlyCond(If);}
+ // The own conditions in play, as Allows and the runner ask them.
+ bool OwnHolds(US47Main* M,const FString& Area,const FS47ScriptCond& C)
+ {
+  return C.If==TEXT("in_saro")?FS47FieldRadio::InSaroBuilding(M):C.If==TEXT("cow_in_view")?S47EventScript::CowInViewNow(M)
+   :S47EventScript::StoryOnlyCond(C.If)?FS47StoryDirector::CondHolds(M,C):C.If==TEXT("area")&&Area==C.Arg;
+ }
  bool CondKnown(const FString& If){return OwnCond(If)||S47Script::CondKinds().Contains(If);}
  // The printer at the rack, where the night's events have always run it (scene metres at SARO).
  const FVector PrinterAt(-4,1,2);
@@ -346,14 +356,59 @@ bool GatesHold(const FS47EventGates& G,const FS47ScriptNow& Now,const FString& A
  // DARK-OUT-20261117: the tier by the player's place (S47NightTiers::AtPlace); a script held to SARO's area alone keeps SARO's (as FS47Rhythm::HeldToSaro)
  const bool bOutThere=Now.bAwayOutdoors&&!(G.Areas.Num()==1&&G.Areas[0]==TEXT("saro"));
  if(G.bTier&&!S47NightTiers::AllowsAt(G.Tier,Now.Hour(),Now.Night,bOutThere,G.bEarly)){Why=FString::Printf(TEXT("the night's tier is not %s yet"),S47NightTiers::Name(G.Tier));return false;}
- if(G.Areas.Num()&&!G.Areas.Contains(Area)){Why=TEXT("not in the script's areas");return false;}
  if(Roll>=G.Odds){Why=TEXT("the script's odds say not tonight");return false;}
+ return HereHolds(G,Now,Area,Why,Extra);
+}
+
+bool HereHolds(const FS47EventGates& G,const FS47ScriptNow& Now,const FString& Area,FString& Why,TFunction<bool(const FS47ScriptCond&)> Extra)
+{
+ using namespace S47EventScriptLocal;
+ if(G.Areas.Num()&&!G.Areas.Contains(Area)){Why=TEXT("not in the script's areas");return false;}
  for(const FS47ScriptCond& C:G.If)
  {
   const bool bOk=OwnCond(C.If)?(Extra&&Extra(C)):S47Script::CondHolds(C,Now);
   if(!bOk){Why=FString::Printf(TEXT("the script's condition %s"),*C.If);return false;}
  }
  return true;
+}
+
+bool EndsQuietly(ES47Beat Do,bool bKeepGates,bool bHereHolds)
+{
+ return bKeepGates&&!bHereHolds&&(Do==ES47Beat::Thought||Do==ES47Beat::Line||Do==ES47Beat::Toast);
+}
+
+bool CowInView(const FVector& Eye,const TArray<FVector>& Cows,double MostM,TFunctionRef<bool(const FVector&,const FVector&)> Clear)
+{
+ for(const FVector& Cow:Cows)
+ {
+  if(!FMath::IsFinite(Cow.X)||!FMath::IsFinite(Cow.Z)||FVector2D::Distance(FVector2D(Eye.X,Eye.Z),FVector2D(Cow.X,Cow.Z))>MostM)continue;
+  if(Clear(Eye,Cow))return true;
+ }
+ return false;
+}
+
+bool CowInViewNow(US47Main* M)
+{
+ if(!M||!M->Player||!M->Web||!M->TownLayer||(M->World&&M->World->bDriving))return false;
+ const FString Here=M->Web->Area();
+ TArray<FVector> Cows;
+ for(const TSharedPtr<FS47Herd>& H:M->TownLayer->Herds)
+ {
+  if(!H||H->Area!=Here)continue;
+  const bool bLift=H->LiftHeight()>.05;const FVector Lifted=bLift?H->LiftGround():FVector::ZeroVector;
+  for(int32 I=0;I<H->Count();++I){FVector At;if(H->CowAt(I,At)&&!(bLift&&FVector2D::Distance(FVector2D(At.X,At.Z),FVector2D(Lifted.X,Lifted.Z))<.5))Cows.Add(At);} // (not the one in the air)
+ }
+ UWorld* W=M->Web->GetWorld();
+ if(Cows.IsEmpty()||!W)return false;
+ const FVector Eye(M->Player->Pos.X,M->Player->FloorY+1.6,M->Player->Pos.Z);
+ return CowInView(Eye,Cows,CowViewM,[W](const FVector& From,const FVector& To)
+ {
+  // To her flank, short of her own body (about a metre and a half), so that only what stands between is asked.
+  const FVector Way=To-From;const double Len=Way.Size();
+  if(Len<1.6)return true;
+  FHitResult Hit;FCollisionQueryParams Q(SCENE_QUERY_STAT(S47CowInView),true);
+  return !W->LineTraceSingleByChannel(Hit,S47Three::ToUE(From),S47Three::ToUE(From+Way*((Len-1.5)/Len)),ECC_Visibility,Q);
+ });
 }
 
 // N1110: eyes_window, beam_figure and dish_lights are the camera moments' (FS47Happenings::BeginMore), each with one named point.
@@ -445,7 +500,7 @@ bool Allows(US47Main* M,const FString& Id,FString& Why)
  const FS47ScriptNow Now=P->Now();
  const double Roll=FS47NightRhythm::Roll(F->Seed(),Now.Night,GetTypeHash(Id)^0x45565453u);
  const FString Area=M->Web?M->Web->Area():FString();
- return GatesHold(S->Gates,Now,Area,Roll,Why,[M,&Area](const FS47ScriptCond& C){return C.If==TEXT("in_saro")?FS47FieldRadio::InSaroBuilding(M):StoryOnlyCond(C.If)?FS47StoryDirector::CondHolds(M,C):C.If==TEXT("area")&&Area==C.Arg;});
+ return GatesHold(S->Gates,Now,Area,Roll,Why,[M,&Area](const FS47ScriptCond& C){return S47EventScriptLocal::OwnHolds(M,Area,C);});
 }
 
 bool Play(US47Main* M,const FString& Id,const FS47EventCtx& Ctx)
@@ -536,6 +591,16 @@ bool FS47EventBeats::Advance(FRun& R,double Dt)
    UE_LOG(LogS47EventScript,Display,TEXT("S47: event script %s: beat %d (%s) waited %.0f s and is left out"),*R.S.Id,R.Next+1,S47EventScript::BeatName(B.Do),B.Max);
    ++R.Next;R.Waited=0;continue;
   }
+  // CALMGATE-20261117: a run that keeps its gates asks the place again before it tells the player anything; gone: it ends here.
+  if(R.Ctx.bKeepGates&&(B.Do==ES47Beat::Thought||B.Do==ES47Beat::Line||B.Do==ES47Beat::Toast))
+  {
+   FString Why;
+   if(S47EventScript::EndsQuietly(B.Do,true,HereHoldsNow(R.S.Gates,Why)))
+   {
+    UE_LOG(LogS47EventScript,Display,TEXT("S47: event script %s ends quietly at %.1f s before beat %d (%s): %s"),*R.S.Id,R.T,R.Next+1,S47EventScript::BeatName(B.Do),*Why);
+    return true;
+   }
+  }
   ++R.Next;R.Waited=0;
   if(B.If.IsEmpty()||Holds(B.If))Fire(B,R);
  }
@@ -550,11 +615,18 @@ bool FS47EventBeats::Holds(const TArray<FS47ScriptCond>& Conds) const
  const FString Area=M->Web?M->Web->Area():FString();
  for(const FS47ScriptCond& C:Conds)
  {
-  const bool bOk=C.If==TEXT("in_saro")?FS47FieldRadio::InSaroBuilding(M):C.If==TEXT("area")?Area==C.Arg
-   :S47EventScript::StoryOnlyCond(C.If)?FS47StoryDirector::CondHolds(M,C):S47Script::CondHolds(C,Now); // STORY-ON-FREEFORM-01 (step 4)
+  const bool bOk=S47EventScriptLocal::OwnCond(C.If)?S47EventScriptLocal::OwnHolds(M,Area,C):S47Script::CondHolds(C,Now); // STORY-ON-FREEFORM-01 (step 4); CALMGATE-20261117
   if(!bOk)return false;
  }
  return true;
+}
+
+bool FS47EventBeats::HereHoldsNow(const FS47EventGates& G,FString& Why) const
+{
+ const FS47ScriptPlayer* P=FS47ScriptPlayer::Of(M);
+ if(!P){Why=TEXT("no player");return false;}
+ const FString Area=M->Web?M->Web->Area():FString();
+ return S47EventScript::HereHolds(G,P->Now(),Area,Why,[this,&Area](const FS47ScriptCond& C){return S47EventScriptLocal::OwnHolds(M,Area,C);});
 }
 
 bool FS47EventBeats::PosOf(const FS47Beat& B,const FRun& R,FVector& Out) const

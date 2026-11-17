@@ -57,7 +57,7 @@ class FS47CameraMoment;
 //              screen goes black, the end cards play (SS47Ending: the title, the credits, the 1947 photograph), the Story is marked
 //              completed for the title (FS47SaveStore::MarkStoryCompleted) and the game returns to it (US47Flow::StoryNightEnd)
 // Any beat: "if": conditions that must hold when its time comes (else it is left out); "wait": conditions it waits for, at most
-// "max" seconds (else it is left out). Conditions are the scripted events' (S47Script::CondKinds), and in_saro, area;
+// "max" seconds (else it is left out). Conditions are the scripted events' (S47Script::CondKinds), and in_saro, area, cow_in_view;
 // in the story store also story_flag and no_story_flag ({"if":"story_flag","flag":"<id>"}).
 // Gates (all optional): from_day, to_day, hours [from, to] (clock hours, from > to past midnight), tier (hint, glimpse, full: the
 // least the night's tier must allow at that hour, S47NightTiers), early, areas (the scene's area names), odds (0 to 1, the game's
@@ -124,6 +124,10 @@ struct FS47EventCtx
  TMap<FString,FVector> Points;
  bool bNoSnap=false;          // N1110: a camera_snap beat is left out (the sting too): not the hour for it yet
  bool bKeep=true;             // what it records is kept (an F10 run in a real game keeps nothing)
+ // CALMGATE-20261117 (Tom, d98: "inside SARO: SOMETHING AT THE FENCE. JUST A COW"): the script's place gates (its areas and its "if"
+ // conditions, not its hours) are asked again before each thought, line and toast; when they no longer hold (the player went inside
+ // between the beats) the run ends there, quietly. FS47Calm's false alarms set it.
+ bool bKeepGates=false;
 };
 
 namespace S47EventScript
@@ -146,6 +150,16 @@ namespace S47EventScript
  SIGNAL47_API FString Fill(const FString& Text,const TMap<FString,FString>& Words);
  // Pure: whether the gates hold. Roll: this game's 0 to 1 for this event and night (odds); Area: the scene's area.
  SIGNAL47_API bool GatesHold(const FS47EventGates& G,const FS47ScriptNow& Now,const FString& Area,double Roll,FString& Why,TFunction<bool(const FS47ScriptCond&)> Extra=nullptr);
+ // CALMGATE-20261117: pure, the gates of the player's place alone: the areas and the "if" conditions (GatesHold asks them last).
+ SIGNAL47_API bool HereHolds(const FS47EventGates& G,const FS47ScriptNow& Now,const FString& Area,FString& Why,TFunction<bool(const FS47ScriptCond&)> Extra=nullptr);
+ // CALMGATE-20261117: pure, whether a run that keeps its gates (FS47EventCtx::bKeepGates) ends before this beat: a thought, a line or
+ // a toast told where the place gates no longer hold.
+ SIGNAL47_API bool EndsQuietly(ES47Beat Do,bool bKeepGates,bool bHereHolds);
+ // CALMGATE-20261117: the condition cow_in_view: a cow of the Alderete herd (S47Herd: in the player's area, not away, not lifted)
+ // within CowViewM metres of the eye with nothing in between. Pure: the eye and the cows three-space, Clear(From, To) the sight line.
+ constexpr double CowViewM=40;
+ SIGNAL47_API bool CowInView(const FVector& Eye,const TArray<FVector>& Cows,double MostM,TFunctionRef<bool(const FVector&,const FVector&)> Clear);
+ SIGNAL47_API bool CowInViewNow(US47Main* M);
  // The events whose code plays its script, and the words and points each gives (besides clock, day and night).
  SIGNAL47_API const TArray<FString>& Wired();
  SIGNAL47_API const TArray<FString>& WordsOf(const FString& Id);
@@ -212,5 +226,6 @@ private:
  bool Advance(FRun& R,double Dt);
  void Fire(const FS47Beat& B,const FRun& R);
  bool Holds(const TArray<FS47ScriptCond>& Conds) const;
+ bool HereHoldsNow(const FS47EventGates& G,FString& Why) const; // CALMGATE-20261117: HereHolds, the player's place now
  bool PosOf(const FS47Beat& B,const FRun& R,FVector& Out) const;
 };
