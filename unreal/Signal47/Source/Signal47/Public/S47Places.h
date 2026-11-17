@@ -163,15 +163,23 @@ public:
  // Whether looking at Id now resolves B: a live slip from SARO (or a pencilled circle) toward that place, not resolved yet, not the
  // mission's (bFollowed), and not waiting for the next morning's trace there (bTraceOpen). Pure.
  static bool ResolvesAt(const FBearing& B,const FString& Id,double Now,bool bFollowed,bool bTraceOpen);
- int32 ResolveAt(const FString& Id,double Now); // how many it resolved
+ // OnSheet: live, or its circle still on the sheet (a day past its noon). ResolveAt: how many it resolved; OutWaiting, how many it
+ // would have but for the morning's trace (TraceWaitToast). The With forms take the session (null: none), for the tests.
+ static bool OnSheet(const FBearing& B,double Now);
+ static bool TraceOpen(const FBearing& B,const FString& Id,const class FS47FreeformSession* F);
+ int32 ResolveAt(const FString& Id,double Now,int32* OutWaiting=nullptr);
+ int32 ResolveWith(const FString& Id,double Now,const class FS47FreeformSession* F,int32* OutWaiting=nullptr);
+ static FString TraceWaitToast(const FString& When);
  FSlipFind SlipFindAt(const FString& Id) const; // the newest resolved slip's find there not yet taken (None: nothing)
+ FSlipFind SlipFindWith(const FString& Id,const class FS47FreeformSession& F) const;
  bool TakeSlipFind(const FString& Id,bool bRecorder);
+ bool TakeWith(const FString& Id,bool bRecorder,class FS47FreeformSession& F,FString& OutSaid);
  // The places of the land slips have pointed at (the photograph's), and a place's drawn parts in the clear (false before it is built).
  static constexpr int32 PlacePhotoPay=1;
  static FString PlacePhotoRef(const FString& Id){return TEXT("place:")+Id;}
  static FString PlaceClaimKey(int32 Night,const FString& Id){return FString::Printf(TEXT("strange.place.n%d.%s"),Night,*Id);}
  static FString PlaceOfClaim(const FString& ClaimId); // "saucer_rock" for "strange.place.n9.saucer_rock"; empty for any other claim
- TArray<FString> SlipPlaces() const;
+ TArray<FString> SlipPlaces(double Now) const;
  bool PhotoBody(const FString& Id,FBox& OutBox,TArray<const UPrimitiveComponent*>& OutParts) const;
  static const TCHAR* MillOlderTracks(){return TEXT(" Under the new tracks, older ones, the same tread as the station truck.");}
  // D45-20261110: the circle's radius by the spread (the mended branches): 450 m with none, down to 140 m with four or more.
