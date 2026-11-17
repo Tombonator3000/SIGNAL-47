@@ -261,6 +261,14 @@ public:
  static constexpr double NightWatchHeldCloses=30.5*3600.;
  bool FieldWorkHolds() const;
  bool AtSaroNow() const; // on SARO's grounds (its area), what lets a hold go before 04:00
+ // DARK-OUT-20261117: out in the county now, on foot or in the truck, off SARO's ground and not under a roof (S47NightTiers::AwayOutdoors):
+ // where the dark opens the tiers. False with no world.
+ // LOOP-R13A: asked every frame (SIDEBAND, the groups' stare): the answer is kept for AwayCacheSeconds of real time, and asked again at once
+ // when the area, the truck or the player's place (more than AwayCacheMoveM) changes. AwayCacheFresh: the rule, pure.
+ bool AwayOutdoorsNow() const;
+ static constexpr double AwayCacheSeconds=.25,AwayCacheMoveM=2.;
+ static bool AwayCacheFresh(double Now,double At,bool bSameArea,bool bSameDriving,double MovedM){return At>=0&&Now>=At&&Now-At<AwayCacheSeconds&&bSameArea&&bSameDriving&&MovedM<AwayCacheMoveM;}
+ mutable double AwayCacheAt=-1;mutable FString AwayCacheArea;mutable FVector2D AwayCachePos=FVector2D::ZeroVector;mutable bool bAwayCacheDriving=false,bAwayCache=false;
  double ShutFor(const FJob& J) const{return NightWatch(J)&&J.bHeldLate?NightWatchHeldCloses:EveningShut(J);}
  // Tests (pure): where the player is for FieldWorkHolds, -1 the world's, 0 at SARO, 1 away 1 km off a source, 2 out at it, 3 away 3 km off.
  void TestFieldPlace(int32 Where){TestPlace=Where;}
@@ -428,7 +436,7 @@ public:
  // M7-HUD-20261109: the objective as the HUD's card says it, at most S47HudGauges::CardMost characters: the place and the next thing
  // to do. Objective() stays whole for the pause menu and the notebook.
  FString HudObjective() const;
- // Dr. Ward's letter or his assessment waiting (FS47Predecessor::TaskLine "MAILBOX / ...", "OPS / There is a letter ...", "OPS / Dr.
+ // Dr. Ward's letter or her assessment waiting (FS47Predecessor::TaskLine "MAILBOX / ...", "OPS / There is a letter ...", "OPS / Dr.
  // Ward's assessment ..."): the next thing to do once the first shift is done.
  static bool LetterWaits(const FString& Line);
  // TASKS-TEN-20261113 (change 3): a line that says how things stand (SARO under review, the post's flag up, a parcel due, YOU / Tired):
@@ -510,6 +518,9 @@ public:
  double BodyStartHour(int32 Night) const;
  bool QuietNight(int32 Night) const;
  bool TheirHoursNow(double AtClock) const;
+ // DARK-OUT-20261117: the same where the player is: bAwayOutdoors (AwayOutdoorsNow) starts them as much earlier as the full tier moves out
+ // there (S47NightTiers::AwayStartHour), still until six and never on a calm night; false: TheirHoursNow(AtClock).
+ bool TheirHoursNow(double AtClock,bool bAwayOutdoors) const;
  // Past the night's start, calm or not: a call can come on a calm night too. Leads nowhere then.
  bool NightStarted(double AtClock) const;
  int32 TimesTaken() const{return TakenCount;}
@@ -644,6 +655,8 @@ public:
  TSharedPtr<class FS47Happenings> Happenings;
  // WEEKLY-CASE-20261109: the week's authored case, one owner that whoever asks about danger sees (S47WeekCase.h).
  TSharedPtr<class FS47WeekCase> WeekCase;
+ // WEEK3-CASE-20261117: the same case once more in week three, at the empty post in town (S47WeekCasePost.h).
+ TSharedPtr<class FS47WeekCasePost> WeekPost;
  // DIRECTOR-TOOL-20261109: Tom's scripted events (Content/Director/scripted) and their editor behind F10: S47ScriptPlayer.h.
  TSharedPtr<class FS47ScriptPlayer> Scripts;
  // The night's typed log at 06:00, in the notebook and on the telex to Dr. Ward (NIGHTLOG-20261108): S47NightLog.h.

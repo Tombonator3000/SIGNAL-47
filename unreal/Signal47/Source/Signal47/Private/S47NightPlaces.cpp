@@ -564,7 +564,7 @@ bool FS47Happenings::PlaceSelfTest(TArray<FString>& Lines)
     // PlanTonight's own draw: the file's chance for the night, times its week's worth for its level.
     float Base=E->PerNight>=0?float(E->PerNight):D.Usual;
     for(const TPair<int32,double>& Lt:E->Later)if(Night>=Lt.Key)Base=float(Lt.Value);
-    const float Chance=FMath::Clamp(Base*Data.Worth(E->Level,Night),0.f,1.f);
+    const float Chance=FMath::Clamp(Base*Data.WorthOf(*E,Night),0.f,1.f);
     const uint32 Salt=PlaceSalt(Id);
     if(!(Chance>0&&FS47NightRhythm::Roll(Seed,Night,Salt)<Chance))continue;
     ++Got;

@@ -299,7 +299,9 @@ public:
 	static bool SelfTest(TArray<FString>& Lines);
 	static bool WriteWav(const FString& Path, const TArray<float>& Stereo, int32 Rate = 48000);
 	// Pure pieces of Step, for the tests.
-	static S47Sideband::ETier TierAt(double Clock, int32 Night);
+	// LOOP-R13A (4): bAwayOutdoors (FS47FreeformSession::AwayOutdoorsNow): the county's tiers (S47NightTiers::AtClockPlace), so that a
+	// meeting out there before two is scored as the meeting it is.
+	static S47Sideband::ETier TierAt(double Clock, int32 Night, bool bAwayOutdoors = false);
 	static double OpenFor(const FString& Area, double FromStation);
 	static S47Sideband::ETier MomentTier(int32 Scare, S47Sideband::ETier Clock);
 	static bool SpeechNow(const US47Main* M);

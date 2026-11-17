@@ -60,6 +60,7 @@
 #include "Engine/World.h"
 #include "Materials/MaterialInstanceDynamic.h"
 #include "S47PlasterCast.h"
+#include "S47WeekCasePost.h"
 
 namespace
 {
@@ -71,10 +72,13 @@ namespace
 }
 
 // The full tier of the first weeks (S47NightTiers) until six: a session's own night (FS47FreeformSession::TheirHoursNow) creeps in the fourth.
-bool FS47FarmSite::TheirHours(double Clock)
+// DARK-OUT-20261117: the two-argument form asks the full tier of the clock's own night where the player is (the county's out there).
+bool FS47FarmSite::TheirHours(double Clock){return TheirHours(Clock,false);}
+bool FS47FarmSite::TheirHours(double Clock,bool bAwayOutdoors)
 {
+ // (the clock's own night, so that the weeks' edges hold: out there 23:00 in the second week, at SARO 01:00 in the fourth)
  const double Hour=FMath::Fmod(FMath::Max(0.,Clock),86400.)/3600.;
- return S47NightTiers::Allows(ES47Allowed::Full,Hour,1)&&Hour<FS47NightRhythm::EndHour;
+ return S47NightTiers::AllowsAt(ES47Allowed::Full,Hour,FS47FreeformSession::NightOf(Clock),bAwayOutdoors)&&(Hour<FS47NightRhythm::EndHour||Hour>=12.);
 }
 
 double FS47FarmSite::VisitDeadline(double StartClock)
@@ -105,11 +109,12 @@ void FS47FarmSite::StepFieldDraw(double Dt)
  auto& F=*M->Freeform;
  if(!F.RulesLive()||bField||(Visit>=1&&Visit<=3)||!M->Player||!M->Web||!M->World||!F.Taken)return;
  const double Clock=F.Clock();const int32 Night=FS47FreeformSession::NightOf(Clock);
- if(FieldNight==Night||Night<2||!F.TheirHoursNow(Clock)||Clock<CalmUntil){FieldDwell=0;return;}
+ // DARK-OUT-20261117: out past the fence their hours are the county's (earlier each week; OutOnFoot below holds the place).
+ if(FieldNight==Night||Night<2||!F.TheirHoursNow(Clock,F.AwayOutdoorsNow())||Clock<CalmUntil){FieldDwell=0;return;}
  const auto G=M->Night?M->Night->Glimpses:TSharedPtr<FS47Glimpses>();
  const FVector2D Foot(M->Player->Pos.X,M->Player->Pos.Z);
  const bool bAtMarks=Armed()&&Here()&&FVector2D(Foot.X-Middle.X,Foot.Y-Middle.Z).Size()<140; // Those marks have their own visit.
- const bool bQuiet=G&&F.Director&&F.Director->ActiveEvent().IsEmpty()&&G->Individuals().IsEmpty()&&!F.Taken->Busy()&&!(F.IndoorDread&&F.IndoorDread->DoorActive())&&!FS47WeekCase::HoldsFarm(M);
+ const bool bQuiet=G&&F.Director&&F.Director->ActiveEvent().IsEmpty()&&G->Individuals().IsEmpty()&&!F.Taken->Busy()&&!(F.IndoorDread&&F.IndoorDread->DoorActive())&&!FS47WeekCase::WeekCaseNightHolds(M);
  if(bAtMarks||!bQuiet||M->ModalOpen()||!OutOnFoot(M->Web->Area(),Foot.Size(),M->World->bDriving,F.Taken->Indoors())){FieldDwell=0;return;}
  // NIGHT-20261110: not on the big night's own night, and not ahead of the landing tonight's slip is out for: the night's one pointing-out
  // comes first (the visit held the slot from 02:14 to morning and the big night and the pointed landing never came, play n14).
@@ -129,14 +134,26 @@ void FS47FarmSite::StepFieldDraw(double Dt)
  // Before the draw: a night's one is not spent on a moment the rules would not let it come.
  if(M->Rhythm&&!M->Rhythm->Allow(TEXT("field_visit")))return;
  // One draw a night, the game's own: going indoors and out again does not throw it twice.
- FieldNight=Night;FieldDwell=0;
+ const int32 WasFieldNight=FieldNight;FieldNight=Night;FieldDwell=0;
  const float Roll=FieldRoll>=0?FieldRoll:FS47NightRhythm::Roll(F.Seed(),Night,0x4649454cu);FieldRoll=-1;
- M->RequestAutosave();
  const bool bLit=F.TruckLamp&&F.TruckLamp->LitTonight(Night);
  const float Chance=FieldChanceFor(Night,FieldMisses,bLit);
- if(Roll>=Chance){++FieldMisses;UE_LOG(LogTemp,Display,TEXT("S47: field visit: nothing comes tonight, night %d (roll %.2f of %.2f, %d out since the last)"),Night,Roll,Chance,FieldMisses);return;}
+ // LOOP-R13A (11): week one's owed danger reaches the player out on foot too, at its county hour, through this same visit.
+ const bool bOwedTonight=M->Rhythm&&M->Rhythm->SlotAtLeast(F.Seed(),Night)>0&&F.Happenings;
+ const int32 Owed=!bOwedTonight?0:OwedField(FS47Happenings::NightHour(Clock),F.Happenings->SlotOutTonight(Night),true,
+  F.Director&&(F.Director->SlotNight==Night||F.Director->DangerTonight()>0),F.AwayOutdoorsNow(),FS47WeekCase::HoldsFarm(M)||FS47WeekCasePost::HoldsPlace(M));
+ if(Roll>=Chance&&Owed==1)
+ {
+  FieldNight=WasFieldNight;FieldRoll=Roll; // not spent: the same roll when the hour has come
+  if(OwedWaitNight!=Night){OwedWaitNight=Night;UE_LOG(LogTemp,Display,TEXT("S47: field visit: the owed danger waits for its hour out here, %s, night %d"),*FString::Printf(TEXT("%.2f h"),FMath::Fmod(F.Happenings->SlotOutTonight(Night),24.)),Night);}
+  return;
+ }
+ M->RequestAutosave();
+ if(Roll>=Chance&&Owed==2){UE_LOG(LogTemp,Display,TEXT("S47: field visit: the week's owed danger comes out here at its hour, night %d (roll %.2f of %.2f)"),Night,Roll,Chance);}
+ else if(Roll>=Chance){++FieldMisses;UE_LOG(LogTemp,Display,TEXT("S47: field visit: nothing comes tonight, night %d (roll %.2f of %.2f, %d out since the last)"),Night,Roll,Chance,FieldMisses);return;}
  FieldMisses=0;
  if(M->Rhythm)M->Rhythm->Began(TEXT("field_visit"));
+ if(OwedTakesSlot(Owed)&&F.Director)F.Director->SlotNight=Night; // LOOP-R13A (11): the owed slot is this (forced or by its own dice), SARO's cannot come too
  Home={Place,Title,AreaId,Middle,Visit};bField=true;
  const FString Area=M->Web->Area();
  Place=TEXT("field");AreaId=Area;Middle=FVector(M->Player->Pos.X,M->Player->FloorY,M->Player->Pos.Z);
@@ -159,7 +176,8 @@ void FS47FarmSite::RestoreHome()
  if(!bField)return;
  bField=false;Place=Home.Place;Title=Home.Title;AreaId=Home.Area;Middle=Home.Middle;Visit=ClearAt>0?Home.Visit:4;VisitDwell=0;
 }
-bool FS47FarmSite::Hours(double Clock) const{return M&&M->Freeform?M->Freeform->TheirHoursNow(Clock):TheirHours(Clock);}
+// DARK-OUT-20261117: their hours where the player is (out at the marks, the county's).
+bool FS47FarmSite::Hours(double Clock) const{return M&&M->Freeform?M->Freeform->TheirHoursNow(Clock,M->Freeform->AwayOutdoorsNow()):TheirHours(Clock);}
 FString FS47FarmSite::SecondCallLine(int32 Index,const FString& About)
 {
  // Written as dispatch would pass them on: nobody at the other end knows anything.
@@ -355,6 +373,7 @@ bool FS47FarmSite::ArmBarn(double Clock,const FVector& Door)
 {
  if(bField||(Visit>=1&&Visit<=3))return false;
  Arm(Clock,TEXT("farm"),TEXT("the Alderete barn"),TEXT("saro"),Door);
+ bBarnArmed=true; // LOOP-R13A (10)
  // Not the dice's: the barn was heard, so something is there (site_waiting), as long as a taking is not still fresh.
  if(Clock>=CalmUntil){Visit=0;VisitDwell=0;bFalseCall=false;}
  UE_LOG(LogTemp,Display,TEXT("S47: barn: the marks by the barn door, %s"),Visit==0?TEXT("a site visit waits there"):TEXT("calm after a taking: nothing waits"));
@@ -366,6 +385,7 @@ void FS47FarmSite::Arm(double Clock,const FString& InPlace,const FString& InTitl
  // Gone by the next noon: time for the second look by daylight that the note asks for.
  static constexpr double Day=86400,Morning=12*3600;
  if(Visit>=1&&Visit<=3)EndVisit(false);
+ bBarnArmed=false; // LOOP-R13A (10): ArmBarn says so again after
  ClearAt=FMath::FloorToDouble((Clock-Morning)/Day+1)*Day+Morning;
  Place=InPlace;Title=InTitle;AreaId=InArea;Middle=Point;
  bYielded=bCheckedEmpty=bFigureAsked=false;FigureIn=0;
@@ -648,7 +668,8 @@ void FS47FarmSite::StepVisit(double Dt,double Dist)
   const bool bDark=M->Life&&M->Life->Sky.IsValid()&&M->Life->Sky->Daylight()<.1;
   // Something at a door indoors counts too: it goes first, and this waits its turn.
   // WEEKLY-CASE-20261109: nor the week's case, from its call at ten to two to its end (an ordinary visit would start on top of it).
-  const bool bQuiet=M->Freeform->Director&&M->Freeform->Director->ActiveEvent().IsEmpty()&&G->Individuals().IsEmpty()&&!Tk->Busy()&&!(M->Freeform->IndoorDread&&M->Freeform->IndoorDread->DoorActive())&&!FS47WeekCase::HoldsFarm(M);
+  // LOOP-R13B-20261117: either case, from its slip hour on its night (FS47WeekCase::WeekCaseNightHolds).
+  const bool bQuiet=M->Freeform->Director&&M->Freeform->Director->ActiveEvent().IsEmpty()&&G->Individuals().IsEmpty()&&!Tk->Busy()&&!(M->Freeform->IndoorDread&&M->Freeform->IndoorDread->DoorActive())&&!FS47WeekCase::WeekCaseNightHolds(M);
   const double Clock=M->Freeform->Clock();
   // Parked with a spotlight on, they know about it from further off.
   const bool bLampOut=bDriving&&M->Freeform->TruckLamp&&M->Freeform->TruckLamp->On()&&M->World->CabDrive()&&FMath::Abs(M->World->CabDrive()->Speed)<.5;
@@ -693,7 +714,22 @@ void FS47FarmSite::StepVisit(double Dt,double Dist)
  // FIELD-CHASE-20261114 (review): a low or tall body out with its chase on brings the light only in a hunt that may take (the sign
  // stood three seconds, the player in sight): never after it looked and went, nor while it searches or goes away.
  const bool bChaseLetsLight=VisitWho==0||!bBodyOut||bTestHoldHunt||bTestNoticed||Chase.MayTake();
- if(VisitRounds<2&&!bDriving&&!Tk->Busy()&&bRoofNear&&bChaseLetsLight&&!RuleBreak.Active()&&FMath::Fmod(VisitAge,1.)<=Dt&&Tk->Indoors()&&Tk->Begin(Who,Title))++VisitRounds; // (N1110-6: not while it is breaking the rule: going inside is the way out)
+ // DARK-OUT-20261117: begun out in the county before SARO's full hour, it does not follow the player inside: going in ends it, nothing
+ // taken (a developer's forced visit keeps its own way).
+ const double RoofHour=FMath::Fmod(FMath::Max(0.,M->Freeform->Clock()),86400.)/3600.;const int32 RoofNight=FS47FreeformSession::NightOf(M->Freeform->Clock());
+ // LOOP-R13A (10): the barn's own roof excepted (ArmBarn's marks: the payoff waits at its door and goes on inside it).
+ const bool bInOwnBarn=bBarnArmed&&!bField&&Tk->Indoors()&&FVector2D::Distance(FVector2D(Feet.X,Feet.Z),FVector2D(Middle.X,Middle.Z))<BarnRoofM;
+ if(!bTestNoticed&&!bTestHoldHunt&&!bDriving&&!Tk->Busy()&&!S47NightTiers::Allows(ES47Allowed::Full,RoofHour,RoofNight)&&RoofEnds(RoofHour,RoofNight,Tk->Indoors(),bDriving,bInOwnBarn))
+ {
+  UE_LOG(LogTemp,Display,TEXT("S47: site visit: the player went under a roof before the full hour there, it is over"));EndVisit(false);return;
+ }
+ const bool bTakeNow=VisitRounds<2&&!bDriving&&!Tk->Busy()&&bRoofNear&&bChaseLetsLight&&!RuleBreak.Active()&&FMath::Fmod(VisitAge,1.)<=Dt&&Tk->Indoors();
+ // LOOP-R13A (10): no take under a roof before SARO's full hour, the barn's either: the light comes to its door and goes, nothing taken.
+ if(bTakeNow&&!bTestNoticed&&!bTestHoldHunt&&BarnStopsTake(RoofHour,RoofNight,bInOwnBarn))
+ {
+  UE_LOG(LogTemp,Display,TEXT("S47: site visit: the light stops at the barn's door before the full hour, nothing taken, it is over"));EndVisit(false);return;
+ }
+ if(bTakeNow&&Tk->Begin(Who,Title))++VisitRounds; // (N1110-6: not while it is breaking the rule: going inside is the way out)
  if(Visit==1)
  {
   // The warning: the sound of the place, now close, and any radio breaking up. Time enough to go.
@@ -809,7 +845,7 @@ void FS47FarmSite::StepVisit(double Dt,double Dist)
    const double Clock=M->Freeform->Clock();
    Rule.Night=FS47FreeformSession::NightOf(Clock);Rule.Hour=FMath::Fmod(Clock,86400.)/3600.;Rule.bPale=VisitWho==1;Rule.bTall=VisitWho==2;
    Rule.bLearned=M->Freeform->HasFinding(TEXT("rule-still-held"));Rule.bSpent=bRuleBrokenThisSession||M->Freeform->HasFinding(TEXT("rule-pale-broken"));
-   Rule.bStillDark=bNothingToGoOn;Rule.bInside=Tk->Indoors();Rule.Dist=To;
+   Rule.bStillDark=bNothingToGoOn;Rule.bInside=Tk->Indoors();Rule.Dist=To;Rule.bAwayOutdoors=M->Freeform->AwayOutdoorsNow(); // DARK-OUT-20261117
    RuleBreak.Step(Dt,Rule);
    if(RuleBreak.TakeBroke())
    {
@@ -1278,7 +1314,7 @@ void FS47FarmSite::StepArrival(double Dist)
  const int32 Night=SiteNight();const FString Key=ArrivalKey(Place,Night);
  if(F.HasFinding(Key))return;
  const double Clock=F.Clock();
- const int32 Tier=ByDaylight(Clock)?3:int32(S47NightTiers::AtClock(Clock,FS47FreeformSession::NightOf(Clock)));
+ const int32 Tier=ByDaylight(Clock)?3:int32(S47NightTiers::AtClockPlace(Clock,FS47FreeformSession::NightOf(Clock),F.AwayOutdoorsNow())); // DARK-OUT-20261117
  const int32 Pick=FMath::Clamp(int32(FS47NightRhythm::Roll(F.Seed(),Night,FCrc::StrCrc32(*Place)^0x41525256u)*ArrivalPicks),0,ArrivalPicks-1);
  F.RecordEvidence(Key,ArrivalText(Tier,Pick,Title,FMath::Fmod(FMath::Max(0.,Clock),86400.)/3600.));
  if(M->UI)M->UI->Toast(ArrivalToast(Tier),7);
@@ -1292,7 +1328,7 @@ void FS47FarmSite::StepFigure(double Dt,double Dist)
  // Once for these marks. Not when the big night has the night (YieldTo).
  if(bFigureAsked||bField||bYielded||Visit!=4||!Armed()||Raked()||!M||!M->Freeform||!M->World||M->World->bDriving||Dist>60)return;
  auto& F=*M->Freeform;const double Clock=F.Clock();
- if(ByDaylight(Clock)||!S47NightTiers::Allows(ES47Allowed::Glimpse,FMath::Fmod(Clock,86400.)/3600.,FS47FreeformSession::NightOf(Clock)))return;
+ if(ByDaylight(Clock)||!S47NightTiers::AllowsAt(ES47Allowed::Glimpse,FMath::Fmod(Clock,86400.)/3600.,FS47FreeformSession::NightOf(Clock),F.AwayOutdoorsNow()))return; // DARK-OUT-20261117
  if(!F.HasFinding(ArrivalKey(Place,SiteNight()))){FigureIn=0;return;}
  FigureIn+=Dt;if(FigureIn<20)return;
  bFigureAsked=true;
@@ -1339,7 +1375,7 @@ void FS47FarmSite::StepLure(double Dt)
  FS47IdleLure::FIn In;
  In.bIdling=Truck!=nullptr;
  // Inside a visit already in their hours; this says so again by the tiers (a developer's test visit is let through).
- In.bHours=bTestNoticed||S47NightTiers::Allows(ES47Allowed::Full,FMath::Fmod(FMath::Max(0.,Clock),86400.)/3600.,FS47FreeformSession::NightOf(Clock));
+ In.bHours=bTestNoticed||S47NightTiers::AllowsAt(ES47Allowed::Full,FMath::Fmod(FMath::Max(0.,Clock),86400.)/3600.,FS47FreeformSession::NightOf(Clock),M->Freeform->AwayOutdoorsNow()); // DARK-OUT-20261117
  In.bFree=Body.IsSet()&&Visit==2&&!bHunting&&!RuleBreak.Active()&&(VisitWho==0||BodyClock>=(VisitWho==2?TallStands:1.6));
  In.bPlayerNear=M->World->bDriving||(Truck&&Flat(Feet,Mid)<FS47IdleLure::PlayerNear);
  In.BodyToTruck=Truck&&Body?Flat(*Body,Mid):100.;

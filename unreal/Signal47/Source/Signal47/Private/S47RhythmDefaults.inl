@@ -12,13 +12,13 @@ static const TCHAR* S47RhythmDefaultJson=TEXT(R"S47JSON({
     "point_out_cap": 2,
     "curve": {
       "weeks": [
-        { "from_day": 1, "hint": 1.0, "observation": 0.7, "presence": 0.35, "danger": 0.0, "near": 1.0 },
-        { "from_day": 5, "hint": 1.0, "observation": 0.7, "presence": 0.5, "danger": 0.3, "near": 1.0 },
-        { "from_day": 8, "hint": 1.0, "observation": 1.0, "presence": 0.8, "danger": 0.4, "near": 0.7, "invest": [1, 2] },
-        { "from_day": 15, "hint": 1.0, "observation": 1.2, "presence": 1.2, "danger": 0.6, "near": 0.5 },
-        { "from_day": 22, "hint": 1.05, "observation": 1.5, "presence": 1.6, "danger": 0.85, "near": 0.38, "danger_per_night": 2 }
+        { "from_day": 1, "hint": 1.0, "observation": 0.7, "presence": 0.35, "glimpse": 1.0, "danger": 0.0, "near": 1.0 },
+        { "from_day": 5, "hint": 1.0, "observation": 0.7, "presence": 0.5, "glimpse": 1.0, "danger": 0.5, "near": 1.0 },
+        { "from_day": 8, "hint": 1.0, "observation": 1.0, "presence": 0.8, "glimpse": 1.1, "danger": 0.6, "near": 0.7, "invest": [1, 2] },
+        { "from_day": 15, "hint": 1.0, "observation": 1.2, "presence": 1.2, "glimpse": 1.25, "danger": 0.7, "near": 0.5 },
+        { "from_day": 22, "hint": 1.05, "observation": 1.5, "presence": 1.6, "glimpse": 1.45, "danger": 0.85, "near": 0.38, "danger_per_night": 2 }
       ],
-      "finale": { "before_assess": 3, "hint": 1.1, "observation": 1.7, "presence": 1.9, "danger": 1.0, "near": 0.3, "danger_per_night": 2 }
+      "finale": { "before_assess": 3, "hint": 1.1, "observation": 1.7, "presence": 1.9, "glimpse": 1.6, "danger": 1.0, "near": 0.3, "danger_per_night": 2 }
     },
     "moon": { "full": 0.75, "new": 1.3 }
   },
@@ -77,11 +77,11 @@ static const TCHAR* S47RhythmDefaultJson=TEXT(R"S47JSON({
     { "id": "phone_empty", "system": "night", "slot": "ground", "level": "hint", "from_day": 2, "tier": "hint", "hours": "night", "draw": { "per_night": 0.2, "at": [21, 1] }, "cooldown_days": [2, 4], "needs": [], "enforce": true },
     { "id": "carcass", "system": "night", "slot": "background", "level": "observation", "from_day": 22, "tier": "hint", "hours": "night", "draw": { "per_night": 0.12, "at": [20.5, 2] }, "cooldown_days": [4, 7], "needs": [], "enforce": true },
     { "id": "house_lit", "system": "night", "slot": "background", "level": "observation", "from_day": 2, "tier": "hint", "hours": "night", "draw": { "per_night": 0.25, "at": [21.5, 3] }, "cooldown_days": [2, 4], "needs": [], "enforce": true },
-    { "id": "horizon_figure", "system": "night", "slot": "ground", "level": "presence", "from_day": 2, "tier": "glimpse", "hours": [23, 4.5], "draw": { "per_night": 0.45, "at": [0.5, 4.5] }, "later": [{ "from_day": 8, "per_night": 0.2 }], "cooldown_days": [2, 4], "needs": ["not_driving"], "enforce": true },
+    { "id": "horizon_figure", "system": "night", "slot": "ground", "level": "presence", "from_day": 2, "tier": "glimpse", "hours": [19, 4.5], "draw": { "per_night": 1.0, "at": [19.5, 2.5] }, "cooldown_days": [1, 1], "needs": ["not_driving"], "enforce": true },
     { "id": "eyes_window", "system": "night", "slot": "ground", "level": "presence", "from_day": 6, "tier": "full", "hours": [2, 4.5], "draw": { "per_night": 0.22, "at": [2, 4.5] }, "cooldown_days": [2, 4], "needs": ["indoors"], "enforce": true },
-    { "id": "beam_figure", "system": "night", "slot": "ground", "level": "presence", "from_day": 9, "tier": "glimpse", "hours": [0, 4.5], "draw": { "per_night": 0.25, "at": [0, 4] }, "cooldown_days": [2, 4], "needs": ["outdoors", "on_foot"], "enforce": true },
+    { "id": "beam_figure", "system": "night", "slot": "ground", "level": "presence", "from_day": 6, "tier": "glimpse", "hours": [20, 4.5], "draw": { "per_night": 0.5, "at": [20, 2] }, "cooldown_days": [2, 3], "needs": ["outdoors", "on_foot"], "enforce": true },
     { "id": "dish_lights", "system": "night", "slot": "ground", "level": "presence", "from_day": 4, "tier": "glimpse", "hours": [1, 4.5], "draw": { "per_night": 0.2, "at": [1, 4.5] }, "cooldown_days": [2, 4], "needs": ["not_driving"], "enforce": true },
-    { "id": "road_glimpse", "system": "night", "slot": "ground", "level": "presence", "from_day": 3, "tier": "glimpse", "hours": [23, 2], "draw": { "per_night": 0.3, "at": [0, 1.75] }, "min_nights_between": 7, "needs": ["driving"], "enforce": true },
+    { "id": "road_glimpse", "system": "night", "slot": "ground", "level": "presence", "from_day": 2, "tier": "glimpse", "hours": [19, 2], "draw": { "per_night": 0.8, "at": [19.5, 0.5] }, "min_nights_between": 1, "needs": ["driving"], "enforce": true },
     { "id": "cinema_film", "system": "night", "slot": "background", "level": "observation", "from_day": 2, "tier": "hint", "hours": "night", "draw": { "per_night": 0.15, "at": [22, 1] }, "cooldown_days": [3, 6], "needs": [], "enforce": true },
     { "id": "room6_tv", "system": "night", "slot": "ground", "level": "observation", "from_day": 16, "tier": "hint", "hours": "night", "draw": { "per_night": 0.1, "at": [23, 3] }, "cooldown_days": [4, 7], "needs": [], "enforce": true },
     { "id": "town_blackout", "system": "night", "slot": "ground", "level": "hint", "from_day": 18, "tier": "hint", "hours": "night", "draw": { "per_night": 0.12, "at": [22, 0.5] }, "cooldown_days": [3, 6], "needs": [], "enforce": true },
@@ -100,7 +100,7 @@ static const TCHAR* S47RhythmDefaultJson=TEXT(R"S47JSON({
     { "id": "bay_door", "system": "night", "slot": "ground", "level": "hint", "from_day": 3, "tier": "hint", "hours": [21, 3], "draw": { "per_night": 0.15, "at": [21, 2] }, "cooldown_days": [5, 9], "needs": ["on_foot"], "enforce": true },
     { "id": "cemetery_lamp", "system": "night", "slot": "ground", "level": "observation", "from_day": 4, "tier": "hint", "hours": [21, 1.5], "draw": { "per_night": 0.18, "at": [21.5, 1] }, "cooldown_days": [4, 7], "needs": ["on_foot"], "enforce": true },
     { "id": "shack_lamp", "system": "night", "slot": "ground", "level": "observation", "from_day": 2, "tier": "hint", "hours": [20.5, 2], "draw": { "per_night": 0.18, "at": [21, 1.5] }, "cooldown_days": [3, 6], "needs": [], "enforce": true },
-    { "id": "road_flare", "system": "night", "slot": "ground", "level": "observation", "from_day": 2, "tier": "hint", "hours": [20.5, 3], "draw": { "per_night": 0.2, "at": [21, 2.5] }, "cooldown_days": [3, 6], "needs": ["driving"], "enforce": true },
+    { "id": "road_flare", "system": "night", "slot": "ground", "level": "observation", "from_day": 2, "tier": "hint", "hours": [19.5, 3], "draw": { "per_night": 0.35, "at": [20, 2.5] }, "cooldown_days": [3, 6], "needs": ["driving"], "enforce": true },
     { "id": "cairn_stones", "system": "night", "slot": "background", "level": "observation", "from_day": 5, "tier": "glimpse", "hours": [0, 4], "draw": { "per_night": 0.16, "at": [0.5, 3.5] }, "cooldown_days": [5, 9], "needs": [], "enforce": true },
     { "id": "trough_birds", "system": "night", "slot": "background", "level": "observation", "from_day": 9, "tier": "full", "hours": [2, 5], "draw": { "per_night": 0.14, "at": [2.25, 4.5] }, "cooldown_days": [5, 9], "needs": [], "enforce": true },
     { "id": "grey_errand", "system": "night", "slot": "ground", "level": "observation", "from_day": 2, "tier": "hint", "hours": [21, 4.5], "draw": { "per_night": 0.2, "at": [21, 3.5] }, "cooldown_days": [2, 4], "needs": [], "enforce": true },

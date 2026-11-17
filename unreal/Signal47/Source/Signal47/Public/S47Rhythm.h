@@ -40,7 +40,9 @@ struct FS47RhythmEvent
 // to the assessment, so that the last nights before Dr. Ward comes are the fullest.
 // LOOP-R8B-20261117 (the week-two critic: week two drew the same small things as week one): invest, the day's budget of investigation
 // hints from the row's day on ([min, max], 0 to 2); a row without it keeps the one before it, and with none the globals' (InvestRange).
-struct FS47RhythmWeek{int32 FromDay=1;float Hint=1,Observation=1,Presence=1,Danger=.35f;double Near=1;int32 DangerPerNight=-1;int32 InvestMin=-1,InvestMax=-1;bool bFinale=false;};
+// TUNE-20261117 (Tom, 17 November: more frequent glimpses): Glimpse, what a presence in the glimpse tier (the figure on the rise, in
+// the beam, across the road, the lights over the dishes) is worth that week; -1 (the row has none): the row's presence.
+struct FS47RhythmWeek{int32 FromDay=1;float Hint=1,Observation=1,Presence=1,Glimpse=-1,Danger=.35f;double Near=1;int32 DangerPerNight=-1;int32 InvestMin=-1,InvestMax=-1;bool bFinale=false;};
 struct FS47RhythmData
 {
  // RestDanger: a pause after a danger, not the rest of the night (Tom's critics, 8 November: was 480 s, two hours of the clock).
@@ -88,8 +90,11 @@ struct FS47RhythmData
  int32 DangerLimit(int32 Day,int32 Assess) const;
  // What a level is worth that night. A danger (M7: the curve reached only the night system): the row's danger against the third
  // week's .6, so that week one (0) shuts the door, the lit room and the yard's presence, and week four is worth more than its chance.
+ // (TUNE-20261117: the pivot stays the old third week's .6 while the rows' danger rose, so that every week's doors and yards rise too.)
  static constexpr float DangerPivot=.6f;
  float Worth(ES47RhythmLevel Level,int32 Day) const;
+ // TUNE-20261117: an event's worth that night: a presence in the glimpse tier by the row's glimpse (FS47RhythmWeek::Glimpse), the rest by Worth.
+ float WorthOf(const FS47RhythmEvent& E,int32 Day) const;
  // LOOP-R8B-20261117: the day's investigation budget, from the curve's rows (FS47RhythmWeek::InvestMin) or the globals'.
  void InvestRange(int32 Day,int32& Min,int32& Max) const;
  // LOOP-R8B-20261117: what an event without a draw of its own (the Director's small things and hints, picked from what may come) is
@@ -104,6 +109,10 @@ struct FS47RhythmData
 struct FS47RhythmNow
 {
  bool bFreeform=true,bTutorial=false,bTheirHours=false,bQuiet=false;
+ // DARK-OUT-20261117: the player out in the county (FS47FreeformSession::AwayOutdoorsNow): the tier is the place's (S47NightTiers::AtPlace),
+ // and their hours are the county's (bTheirHoursAway, FS47FreeformSession::TheirHoursNow with the place), except for what the file holds
+ // to SARO's area alone (FS47Rhythm::HeldToSaro: SARO's yard, its car, its array), which keeps SARO's.
+ bool bAwayOutdoors=false,bTheirHoursAway=false;
  // Something humorous came tonight (FS47Happenings): Tom, 8 November, never on the same night as a danger.
  bool bHumorTonight=false;
  int32 Day=1,MinorLeft=0,InvestLeft=0,SkyLeft=0,DangerTonight=0;
@@ -123,6 +132,11 @@ class SIGNAL47_API FS47Rhythm
 {
 public:
  explicit FS47Rhythm(US47Main* Main):M(Main){}
+ // DARK-OUT-20261117: an event the file holds to SARO's area alone ("areas": ["saro"]) happens at SARO and keeps SARO's tiers and
+ // hours wherever the player is; everything else is asked by the player's place (S47NightTiers::AtPlace).
+ static bool HeldToSaro(const FS47RhythmEvent* E){return E&&E->Areas.Num()==1&&E->Areas[0]==TEXT("saro");}
+ // Whether an event is asked by the county's tiers now: the player away outdoors and the event not held to SARO.
+ static bool OutThere(const FS47RhythmEvent* E,bool bAwayOutdoors){return bAwayOutdoors&&!HeldToSaro(E);}
  // From the packaged file, or what is embedded if that is missing or broken. An override only with -S47DirectorOverride.
  void Load();
  void LoadRules();
@@ -174,7 +188,8 @@ public:
  // Taken: the first that comes near the ground while it is open (Began, presence or danger), or any danger tonight. Grace: hours
  // after its hour before this asker may have it, so that what fits better goes first (the peek waits for the yard's presence).
  // LOOP-R10A (5): AtLeast, as an event's own AtLeast (FS47Happenings::PlanTonight's Draw): the slot's chance is at least this much.
- static double DangerSlotHour(int32 Seed,int32 Night,float SlotChance,double StartHour,bool bCalm,float AtLeast=0.f);
+ // LOOP-R13A (11): OwedFrom, the night hour an owed slot (AtLeast) is never before: SARO's full hour, the county's out there.
+ static double DangerSlotHour(int32 Seed,int32 Night,float SlotChance,double StartHour,bool bCalm,float AtLeast=0.f,double OwedFrom=26.);
  // LOOP-R10A (5, the critic: half of all games met no danger slot in nights five to seven): week one owes one. On night seven when
  // five and six had none (night six instead when seven is calm, and five had none), the slot's own roll is made sure (AtLeast 1),
  // after two as always. ChanceOf: the week's danger for a night; CalmOf: whether a night is calm. Pure.

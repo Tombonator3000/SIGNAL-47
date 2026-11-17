@@ -203,7 +203,7 @@ void FS47FreeformTest::StepFreeLife(double Dt)
   const double Late=double(C-1)*86400.+22*3600.;
   F.TestAdvance(FMath::Max(0.,Late-F.Clock()));
   const double Next=(FMath::FloorToDouble((F.Clock()-8*3600)/86400.)+1)*86400.+8*3600;const int32 Cots=F.Budget();
-  if(!Check(F.RestAt(Next,FS47FreeformSession::ERest::Field)&&F.Clock()<Next&&F.LastWakeClock()==F.Clock()&&F.TheirHoursNow(F.Clock())&&F.Budget()==Cots,TEXT("a cot out on the land: woken in their hours, at no charge")))return;
+  if(!Check(F.RestAt(Next,FS47FreeformSession::ERest::Field)&&F.Clock()<Next&&F.LastWakeClock()==F.Clock()&&F.TheirHoursNow(F.Clock(),true)&&F.Budget()==Cots,TEXT("a cot out on the land: woken in their hours out there (DARK-OUT-20261117: the county's, earlier each week), at no charge")))return;
   UE_LOG(LogTemp,Display,TEXT("S47: free life: stores, places, alarm, motel and cot PASS"));
   // The truck: each kind of trouble has its own way out, and the county is there for all of them.
   auto& Care=*F.Care;const int32 Spare=F.InventoryCount(TEXT("spare")),Water=F.InventoryCount(TEXT("water"));const double Before=F.Clock();

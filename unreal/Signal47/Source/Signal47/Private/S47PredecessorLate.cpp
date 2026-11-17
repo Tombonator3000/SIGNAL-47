@@ -129,7 +129,7 @@ void FS47Predecessor::StepLateMinute(int32 Today)
  const int32 Line=FS47FreeformCases::MinuteLine;
  if(LateBulletinDay==0)
  {
-  // After the van has been at the Mesa once in the third week, whatever was said to them; by BulletinBy (day 13, M7-SPREAD-20261113) in any case. No Sky Watch in a
+  // After the van has been at the Mesa once in the third week, whatever was said to them; by BulletinBy (day 15, LOOP-R11A-20261117; was 13, M7-SPREAD-20261113) in any case. No Sky Watch in a
   // game without them.
   if(!F.Visitors)return;
   const bool bVan=F.Visitors->Has(TEXT("let_in"))||F.Visitors->Has(TEXT("turned_away"))||F.Visitors->Has(TEXT("tie_seen"));

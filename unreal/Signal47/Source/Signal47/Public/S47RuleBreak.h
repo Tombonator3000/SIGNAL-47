@@ -27,6 +27,7 @@ public:
   bool bSpent = false;   // "rule-pale-broken" is kept: once in the game
   bool bStillDark = false; // lamp off, standing still (the visit's bNothingToGoOn)
   bool bInside = false;  // the player is under a roof
+  bool bAwayOutdoors = false; // DARK-OUT-20261117: out in the county (FS47FreeformSession::AwayOutdoorsNow): the county's full tier
   double Dist = 100;     // the body from the player, metres
  };
  static constexpr int32 FromNight = 4;

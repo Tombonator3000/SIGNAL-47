@@ -241,6 +241,7 @@ FS47ScriptNow FS47ScriptPlayer::Now() const
  if(N.bHasRoad&&M->Player)N.FloorUp=M->Player->FloorY-S47FarmWorld::FloorRoad(Here.X,Here.Z);
  if(M->Player&&M->World)N.bIndoors=M->World->Indoors(M->Player->Pos);
  N.bInTruck=M->World&&M->World->bDriving;
+ N.bAwayOutdoors=F->AwayOutdoorsNow(); // DARK-OUT-20261117
  // The weather and the moon as the world shows them now (SkyNow): the calendar day's, not the shift day's.
  SkyNow(F->Seed(),N.Clock,N.Day,F->DateOfDay(CalendarDayOf(N.Clock)),N);
  N.HasFinding=[F](const FString& Id)

@@ -1067,7 +1067,7 @@ FString FS47Places::SlipNote(const FBearing& B,int32 Branches)
  return Arms+TEXT(" A BRANCH IS ONE ARM OF THE ANTENNA ARRAY. EVERY BRANCH YOU REPAIR MAKES THE AREA SMALLER.\n")
   // PLAYTEST-20261115 (Tom: nothing says the circle shrinks with a better bearing): the circle is drawn from the give or take (RingFor)
   // R8D-20261117: a slip logged after noon says the next day's noon
-  +(B.bRing?FString::Printf(TEXT("THE AREA TO SEARCH IS CIRCLED ON YOUR MAP (%s): %s. DRIVE OUT AND LOOK %s.\nTHE CIRCLE IS AS WIDE AS THE GIVE OR TAKE. A NARROWER BEARING DRAWS A SMALLER CIRCLE."),*Map,*SlipWhere(B).ToUpper(),*NoonWords(B.Until,B.Clock).ToUpper())
+  +(B.bRing?FString::Printf(TEXT("THE AREA TO SEARCH IS CIRCLED ON YOUR MAP (%s): %s. DRIVE OUT AND LOOK %s.\nTHE CIRCLE IS AS WIDE AS THE BEARING IS UNSURE. A NARROWER BEARING DRAWS A SMALLER CIRCLE."),*Map,*SlipWhere(B).ToUpper(),*NoonWords(B.Until,B.Clock).ToUpper())
    :FString::Printf(TEXT("THE DIRECTION IS PENCILED ON YOUR MAP (%s) UNTIL NOON%s."),*Map,NoonWords(B.Until,B.Clock).EndsWith(TEXT("tomorrow"))?TEXT(" TOMORROW"):TEXT("")));
 }
 FString FS47Places::NoonWords(double Until,double Now)

@@ -35,9 +35,10 @@ namespace S47OutfitLocal
 FS47TruckTune FS47Outfit::TuneOf(bool bEngine,bool bTires,bool bTank,bool bRack)
 {
  FS47TruckTune T;
+ T.LooseTop=StockLooseTop; // TUNE-20261117: gravel and dirt a sixth faster on the stock truck (dirt 12 m/s about 14, the track's gravel 20 about 23.4)
  if(bEngine){T.Pull=1.3;T.Top=1.15;T.Burn=1.1;}
- // tires: the dirt's grip .55 becomes about .69 and its top 12 m/s about 15.6 (LOOP-R7B: 10 before); the sand digs in half as fast
- if(bTires){T.LooseGrip=1.25;T.LooseTop=1.3;T.Bog=.5;}
+ // tires: the dirt's grip .55 becomes about .69 and its top 12 m/s about 15.6 over the stock truck's (LOOP-R7B: 10 before); the sand digs in half as fast
+ if(bTires){T.LooseGrip=1.25;T.LooseTop=1.3*StockLooseTop;T.Bog=.5;}
  T.Tank=bTank?BigTank:StockTank;
  T.Load=bRack?RackLoad:StockLoad;
  return T;
@@ -58,7 +59,7 @@ FString FS47Outfit::RdfLine(double Metres,const TCHAR* Way)
 FString FS47Outfit::Compare(const FS47TruckTune& Now)
 {
  using namespace S47OutfitLocal;
- const FS47TruckTune Stock;
+ const FS47TruckTune Stock=TuneOf(false,false,false,false);
  double TopA0=0,SecA0=0,TopA1=0,SecA1=0,TopD0=0,SecD0=0,TopD1=0,SecD1=0;
  FS47DriveController::StraightRun(Blacktop(),Stock.Pull,Stock.Top,Stock.LooseGrip,Stock.LooseTop,40/Mph,TopA0,SecA0);
  FS47DriveController::StraightRun(Blacktop(),Now.Pull,Now.Top,Now.LooseGrip,Now.LooseTop,40/Mph,TopA1,SecA1);
@@ -175,6 +176,17 @@ bool FS47Outfit::SelfTest(TArray<FString>& Lines)
  Check(TopA1>TopA0*1.08&&SecA1<SecA0*.85,FString::Printf(TEXT("the engine rebuild: %.0f mph (was %.0f), 0-40 in %.1f s (was %.1f)"),TopA1*Mph,TopA0*Mph,SecA1,SecA0));
  Check(TopD1>TopD0&&SecD1<SecD0,FString::Printf(TEXT("the engine rebuild on dirt: %.0f mph (was %.0f)"),TopD1*Mph,TopD0*Mph));
  Check(TopDT>TopD0*1.15&&SecDT<SecD0,FString::Printf(TEXT("the tires on dirt: %.0f mph (was %.0f), 0-20 in %.1f s (was %.1f)"),TopDT*Mph,TopD0*Mph,SecDT,SecD0));
+ {
+  // TUNE-20261117: the stock truck a sixth faster on dirt and gravel than the surfaces' own top, the same on the blacktop.
+  FS47Surface Gravel;Gravel.Kind=ES47SurfaceKind::Gravel;Gravel.Grip=.75;Gravel.Top=20;Gravel.Rough=.4;
+  double TopDS,SecDS,TopG0,SecG0,TopGS,SecGS,TopAS,SecAS;
+  FS47DriveController::StraightRun(Track(),Stock.Pull,Stock.Top,Stock.LooseGrip,Stock.LooseTop,20/Mph,TopDS,SecDS);
+  FS47DriveController::StraightRun(Gravel,1,1,1,1,20/Mph,TopG0,SecG0);
+  FS47DriveController::StraightRun(Gravel,Stock.Pull,Stock.Top,Stock.LooseGrip,Stock.LooseTop,20/Mph,TopGS,SecGS);
+  FS47DriveController::StraightRun(Blacktop(),Stock.Pull,Stock.Top,Stock.LooseGrip,Stock.LooseTop,40/Mph,TopAS,SecAS);
+  Check(TopDS>TopD0*1.12&&TopDS<TopD0*1.25&&TopGS>TopG0*1.12&&TopGS<TopG0*1.25&&FMath::IsNearlyEqual(TopAS,TopA0,1e-6)&&TopDT>TopDS*1.15,
+   FString::Printf(TEXT("TUNE-20261117: the stock truck on dirt %.0f mph (the surface's own %.0f), on gravel %.0f (%.0f), on the blacktop as it was (%.0f); the tires over it %.0f"),TopDS*Mph,TopD0*Mph,TopGS*Mph,TopG0*Mph,TopAS*Mph,TopDT*Mph));
+ }
  double TopAT,SecAT;FS47DriveController::StraightRun(Blacktop(),Tires.Pull,Tires.Top,Tires.LooseGrip,Tires.LooseTop,40/Mph,TopAT,SecAT);
  Check(FMath::IsNearlyEqual(TopAT,TopA0,1e-6)&&FMath::IsNearlyEqual(SecAT,SecA0,1e-6),TEXT("the tires change nothing on the blacktop"));
  Check(Stock.Tank==4&&All.Tank==6&&All.Tank*12/All.Burn>60&&Stock.Load==8&&All.Load==20&&All.Bog<1&&Stock.Bog==1,TEXT("the tank (four units to six), the rack (eight items to twenty) and the sand"));
