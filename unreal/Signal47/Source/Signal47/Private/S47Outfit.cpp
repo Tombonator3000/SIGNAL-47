@@ -28,7 +28,7 @@ namespace S47OutfitLocal
  constexpr double Mph=2.23694;
  // The two surfaces the F10 line and the self-test compare on: the county blacktop and a dirt track (S47RoadArea's own values).
  FS47Surface Blacktop(){FS47Surface S;S.Kind=ES47SurfaceKind::Asphalt;S.Grip=1;S.Top=30;S.Rough=.05;return S;}
- FS47Surface Track(){FS47Surface S;S.Kind=ES47SurfaceKind::Dirt;S.Grip=.55;S.Top=10;S.Rough=.8;return S;}
+ FS47Surface Track(){FS47Surface S;S.Kind=ES47SurfaceKind::Dirt;S.Grip=.55;S.Top=12;S.Rough=.8;return S;}
  bool NightHour(double Clock){const double H=FMath::Fmod(Clock,86400.)/3600.;return H>=19||H<6;}
 }
 
@@ -36,7 +36,7 @@ FS47TruckTune FS47Outfit::TuneOf(bool bEngine,bool bTires,bool bTank,bool bRack)
 {
  FS47TruckTune T;
  if(bEngine){T.Pull=1.3;T.Top=1.15;T.Burn=1.1;}
- // tires: the dirt's grip .55 becomes about .69 and its top 10 m/s 13; the sand digs in half as fast
+ // tires: the dirt's grip .55 becomes about .69 and its top 12 m/s about 15.6 (LOOP-R7B: 10 before); the sand digs in half as fast
  if(bTires){T.LooseGrip=1.25;T.LooseTop=1.3;T.Bog=.5;}
  T.Tank=bTank?BigTank:StockTank;
  T.Load=bRack?RackLoad:StockLoad;

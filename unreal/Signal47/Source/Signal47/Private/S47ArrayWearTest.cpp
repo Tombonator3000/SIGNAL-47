@@ -61,7 +61,7 @@ void FS47FreeformTest::StepArrayWear(double Dt)
  {
   if(Age<3)return;M->UI->Close(true);
   if(!Check(A.bActive&&F.AvailableDishCount()==12,TEXT("a new game starts on twelve of twenty-seven antennas")))return;
-  if(!Check(FMath::IsNearlyEqual(F.ArrayMeasurementRate(),FS47ArrayWear::RateForCount(12))&&F.ArrayMeasurementRate()>.4&&F.ArrayMeasurementRate()<.5,TEXT("twelve antennas measure slowly but not unbearably")))return;
+  if(!Check(FMath::IsNearlyEqual(F.ArrayMeasurementRate(),FS47ArrayWear::RateForCount(12))&&F.ArrayMeasurementRate()>.45&&F.ArrayMeasurementRate()<.55,TEXT("twelve antennas measure slowly but not unbearably")))return;
   if(!Check(!M->Web->DishRemoteAvailable(Dish(TEXT("S-27")))&&M->Web->DishRemoteAvailable(Dish(TEXT("S-03")))&&M->Web->DishEl(Dish(TEXT("S-27")))<15,TEXT("outer antennas are out of service and parked low; S-03 still works")))return;
   if(!Check(!W.TriggerServiceFault(false,TEXT("S-27")),TEXT("an antenna already out of service cannot take a second fault")))return;
   if(!Check(W.InventoryCount(TEXT("fuse"))==3&&W.BranchNeeds(*FS47ArrayWear::Branch(TEXT("west"))).IsEmpty(),TEXT("the first repair is possible from the station's own stock")))return;

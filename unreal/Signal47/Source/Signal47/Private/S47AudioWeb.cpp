@@ -924,12 +924,22 @@ void US47Audio::CabRadio(const FString& Mode)
 		Cab.Stop = [Sources, O] { for (const TSharedPtr<FS47ScheduledSourceNode>& X : Sources) if (X.IsValid()) X->Stop(); O->Disconnect(); };
 	}
 	const double T = Ctx->CurrentTime();
-	const bool bTalk = Mode == TEXT("talk"), bCarrier = Mode == TEXT("carrier");
+	const FCabMix Mix = CabMix(Mode);
 	Cab.Out->Gain.SetTargetAtTime(0.09, T, 0.2);
-	Cab.Talk->Gain.SetTargetAtTime(bTalk ? 0.55 : 0, T, bTalk ? 0.4 : 0.01);
-	Cab.Car->Gain.SetTargetAtTime(bCarrier ? 0.22 : 0, T, 0.01);
-	Cab.Hiss->Gain.SetTargetAtTime(bTalk ? 0.22 : bCarrier ? 0.08 : 0.35, T, 0.02);
-	Cab.Swell->Gain.SetTargetAtTime(bTalk ? 0.5 : 0, T, 0.05);   // the swells only under the morning talk, not in THE EVENT
+	Cab.Talk->Gain.SetTargetAtTime(Mix.Talk, T, Mix.Talk > 0 ? 0.4 : 0.01);
+	Cab.Car->Gain.SetTargetAtTime(Mix.Car, T, 0.01);
+	Cab.Hiss->Gain.SetTargetAtTime(Mix.Hiss, T, 0.02);
+	Cab.Swell->Gain.SetTargetAtTime(Mix.Swell, T, 0.05);   // the swells only under the morning talk, not in THE EVENT
+}
+
+US47Audio::FCabMix US47Audio::CabMix(const FString& Mode)
+{
+	FCabMix X;
+	if (Mode == TEXT("talk")) { X.Talk = 0.55; X.Hiss = 0.22; X.Swell = 0.5; }
+	else if (Mode == TEXT("carrier")) { X.Car = 0.22; X.Hiss = 0.08; }
+	else if (Mode == TEXT("line")) { X.Talk = 0.55; } // LOOP-R7B-20261116: words only, under their caption
+	else if (!Mode.IsEmpty()) X.Hiss = 0.35;
+	return X;
 }
 
 /** The cab speaker's input (unset when the radio is off): sounds played here come out of it. */
