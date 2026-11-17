@@ -1,4 +1,5 @@
 #include "S47UI.h"
+#include "Containers/Ticker.h"
 #include "S47PlayLog.h"
 #include "S47Keys.h"
 
@@ -300,8 +301,36 @@ void US47UI::ReadLastDescription()
 	else PlayDescription(!ExamineText.IsEmpty() ? ExamineText : LastDescription());
 }
 
+void US47UI::HoldToasts(double Secs)
+{
+	if (!FMath::IsFinite(Secs) || Secs <= 0.) return;
+	ToastHoldLeft = FMath::Max(ToastHoldLeft, Secs);
+	if (HoldTimer.IsValid()) return;
+	const TWeakObjectPtr<US47UI> Self = this;
+	HoldTimer = FTSTicker::GetCoreTicker().AddTicker(FTickerDelegate::CreateLambda([Self](float Dt)
+	{
+		return Self.IsValid() && !IsEngineExitRequested() && Self->StepToastHold(Dt);
+	}));
+}
+double US47UI::ToastHeldFor() const { return FMath::Max(0., ToastHoldLeft); }
+bool US47UI::StepToastHold(float Dt)
+{
+	// LOOP-R7A-20261117: the hold runs on the card's clock (SS47Hud ticks the card only while playing with no modal open)
+	SS47Hud* H = Hud ? Hud->HudWidget() : nullptr;
+	if (!H || H->ToastsRun()) ToastHoldLeft -= FMath::Max(0.f, Dt);
+	if (ToastHoldLeft > 0.) return true;
+	ToastHoldLeft = 0;
+	HoldTimer.Reset(); // (returning false removes the ticker)
+	TArray<FHeldToast> Due = MoveTemp(HeldToasts);
+	HeldToasts.Reset();
+	for (FHeldToast& T : Due) Toast(T.Text, T.Secs, MoveTemp(T.Clock));
+	return false;
+}
+
 void US47UI::Toast(const FString& Text, float Secs, TFunction<double()> Clock)
 {
+	// FEEL-TIERS-20261117: behind a milestone's card a plain line waits its turn (then the queue has it as before)
+	if (ToastHoldLeft > 0. && HoldTimer.IsValid()) { HeldToasts.Add({ Text, Secs, MoveTemp(Clock) }); return; }
 	S47PlayLog::Note(US47Main::Get(this), TEXT("TOAST"), Text); // PLAYLOG-20261115
 	if (SS47Hud* H = Hud ? Hud->HudWidget() : nullptr) H->Toast(Text, Secs, MoveTemp(Clock));
 }
@@ -329,6 +358,9 @@ void US47UI::ClearToasts()
 {
 	// (and lastDescription with them, SS47Hud's; the closer look's words; the button)
 	if (SS47Hud* H = Hud ? Hud->HudWidget() : nullptr) H->ClearToasts();
+	// LOOP-R7A-20261117: what waited behind a milestone's card goes with them (a load, NEW GAME); the ticker stops on its next step
+	HeldToasts.Reset();
+	ToastHoldLeft = 0;
 	Examine(FString());
 	UpdateDescriptionButton();
 }

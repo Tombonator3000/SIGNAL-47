@@ -16,6 +16,10 @@
 #include "S47UI.h"
 #include "S47World.h"
 #include "Misc/Crc.h"
+#include "S47Audio.h"
+#include "S47FreeformDirector.h"
+#include "S47Happenings.h"
+#include "S47Rhythm.h"
 
 // Written for April 1986: drivers, ranch hands and night callers in Socorro County. Nobody real. Short, dry, and most of it about
 // nothing. A place id means it points somewhere; Needs is a finding the player must already hold, for the ones that talk about
@@ -284,8 +288,57 @@ bool FS47RadioTips::Ready(const TCHAR* Needs,int32 Trust) const
  if(Needs&&FString(Needs).StartsWith(TEXT("visit:")))return F.Visitors&&F.Visitors->Has(FString(Needs).Mid(6));
  return !Needs||F.HasFinding(Needs);
 }
+FS47RadioTips::ECabTurn FS47RadioTips::CabTurn(double Drive,bool bHush,bool bBusy,bool bOn,double Gap,bool bHaveText)
+{
+ if(bHush||Drive<CabAfter)return ECabTurn::Off;
+ if(bOn&&bBusy)return ECabTurn::Off; // LOOP-R7B fix 17 Nov: the CB or Dale on the air takes the far channel off
+ if(bOn||bBusy||Gap>0||!bHaveText)return ECabTurn::Wait;
+ return ECabTurn::Say;
+}
+void FS47RadioTips::CabOff()
+{
+ if(bCabOn&&M&&IsValid(M->Audio))M->Audio->CabRadio(FString());
+ bCabOn=false;CabLeft=0;
+}
+bool FS47RadioTips::CabHush() const
+{
+ // Something is under way or coming: the radio goes quiet first (the night's one danger slot open, a presence seen, what holds a rest).
+ if(M->OneAtATime())return true;
+ if(M->Rhythm&&M->Rhythm->DangerSlotOpen())return true;
+ if(M->FieldRadio&&(M->FieldRadio->PresenceSeen()||M->FieldRadio->PresenceHunting()))return true;
+ if(M->Freeform->Director&&!M->Freeform->Director->RestBlock().IsEmpty())return true;
+ if(M->Freeform->Happenings&&!M->Freeform->Happenings->Ground().IsEmpty())return true; // LOOP-R7B fix 17 Nov: one on the ground
+ return false;
+}
+void FS47RadioTips::StepCab(double Dt)
+{
+ const bool bDrive=M&&M->Freeform&&M->World&&M->World->bDriving&&M->Freeform->RulesLive()&&FS47FieldRadio::CbAtHand(M);
+ if(!bDrive){DriveFor=0;CabOff();return;}
+ if(M->ModalOpen()){CabOff();return;} // LOOP-R7B fix 17 Nov: a panel open takes the far channel off (its line ran on)
+ DriveFor+=Dt;CabGap-=Dt;
+ if(bCabOn){CabLeft-=Dt;if(CabLeft<=0){CabOff();CabGap=FMath::FRandRange(60.f,120.f);}}
+ const bool bHush=CabHush();
+ const bool bBusy=(M->CB.IsValid()&&M->CB->bBusy)||FS47FieldRadio::DaleOnAir(M);
+ const int32 Num=CbTalk().Num();
+ const int32 N=Num>0?PickTalk(TalkRecent,Num,uint32(FMath::Rand())):INDEX_NONE;
+ switch(CabTurn(DriveFor,bHush,bBusy,bCabOn,CabGap,N!=INDEX_NONE))
+ {
+ case ECabTurn::Off:
+  if(bCabOn)UE_LOG(LogTemp,Display,TEXT("S47: cab radio hushed"));
+  CabOff();if(bHush)CabGap=FMath::Max(CabGap,CabHushHold);return;
+ case ECabTurn::Wait:return;
+ case ECabTurn::Say:break;
+ }
+ if(!IsValid(M->Audio)||!M->UI)return;
+ const FString Text=CbTalk()[N];const double Secs=CabSecs(Text);
+ M->Audio->CabRadio(TEXT("line"));M->Audio->CabLevel(.45f);bCabOn=true;CabLeft=Secs;
+ M->UI->Toast(TEXT("CB, ANOTHER CHANNEL, FAINT: ")+Text,float(Secs)+1.f);
+ NoteTalk(TalkRecent,N,Num);
+ UE_LOG(LogTemp,Display,TEXT("S47: cab radio, far channel line %d after %.0f s at the wheel"),N,DriveFor);
+}
 void FS47RadioTips::Step(double Dt)
 {
+ StepCab(Dt);
  if(!M||!M->Freeform||!M->World||!M->World->bDriving||M->ModalOpen()||!M->Freeform->RulesLive())return;
  CbIn-=Dt;AmIn-=Dt;
  if(CbIn<=0){CbIn=FMath::FRandRange(70.f,150.f);StepCb();}
@@ -382,6 +435,17 @@ bool FS47RadioTips::SelfTest(TArray<FString>& Lines)
 {
  bool OK=true;
  const auto Check=[&](bool B,const TCHAR* Why){OK&=B;Lines.Add(FString::Printf(TEXT("%s radio tips: %s"),B?TEXT("PASS"):TEXT("FAIL"),Why));};
+ {
+  // LOOP-R7B-20261116: the far channel in the truck: only after a minute at the wheel, only with words, off before something comes
+  using E=ECabTurn;
+  Check(CabTurn(59,false,false,false,0,true)==E::Off&&CabTurn(61,false,false,false,0,true)==E::Say&&CabTurn(61,false,false,false,0,false)==E::Wait
+   &&CabTurn(300,true,false,true,0,true)==E::Off&&CabTurn(300,false,true,false,0,true)==E::Wait&&CabTurn(300,false,false,true,0,true)==E::Wait&&CabTurn(300,false,false,false,5,true)==E::Wait&&CabTurn(300,false,true,true,0,true)==E::Off,
+   TEXT("LOOP-R7B cab radio: on after 60 s of driving, a line only with its words, never over the CB or Dale, off when something is coming"));
+  const US47Audio::FCabMix Line=US47Audio::CabMix(TEXT("line")),Off=US47Audio::CabMix(FString());
+  Check(Line.Talk>0&&Line.Hiss==0&&Line.Swell==0&&Line.Car==0&&Off.Talk==0&&Off.Hiss==0&&US47Audio::CabMix(TEXT("talk")).Hiss>0,TEXT("LOOP-R7B cab radio: the far channel's mix has no static, only the words' voice"));
+  bool bWords=CbTalk().Num()>3;for(const TCHAR* T:CbTalk())bWords&=FCString::Strlen(T)>8&&CabSecs(T)>=4&&CabSecs(T)<=10;
+  Check(bWords,TEXT("LOOP-R7B cab radio: every far-channel line is real CB talk, captioned for 4 to 10 s"));
+ }
  int32 Plain=0,Telling=0;TSet<FString> Ids;bool bPlaces=true,bClean=true,bPlainWords=true;FString Offender;
  // The text critic, 8 November: every word of the lines as they are said, the callers' and Earl's answers too. No make of car or
  // drink, and the county's own American spelling.

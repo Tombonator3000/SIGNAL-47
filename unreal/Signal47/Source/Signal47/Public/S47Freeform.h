@@ -13,6 +13,7 @@
 #include "S47FieldSamples.h"
 #include "S47PlasterCast.h"
 #include "S47GreyErrand.h"
+#include "S47Feedback.h"
 class US47Main;
 class FS47FreeformDirector;
 class FS47FreeformWorld;
@@ -990,9 +991,24 @@ public:
  enum class EPayAs:uint8{Desk,Field,Ward,Outside};
  struct FNightPay{int32 Night=0,Desk=0,Field=0,Ward=0,Outside=0,Held=0;int32 Total() const{return Desk+Field+Ward+Outside;}};
  FNightPay NightPay;EPayAs PayAs=EPayAs::Desk;double PaySoundAt=-1e9;
+ // SAVE-SAFETY-20261116: the fields of the loaded "freeform" this build does not know (a newer build's), put back by every Save
+ mutable TMap<FString,TSharedPtr<FJsonValue>> UnknownSaved;
+ // SAVE-SAFETY-20261117: the names this build knows: the list of what Save (and its helpers) can write, and everything a Save in this
+ // run has written. A name on it is never carried over from the loaded save (a field this build stopped writing, camFlash off,
+ // caseSheets empty, goes); the self test checks that Save writes nothing that is not on the list.
+ static const TSet<FString>& ListedSaveKeys();
+ static TSet<FString>& KnownSaveKeys();
  static FString MorningSheetText(const FNightPay& P);
  bool StepMorningSheet();
  void PaySound();
+ // FEEL-TIERS-20261117 (S47Feedback): a milestone's card (three typed lines, lock_confirm, the pay stamp; other toasts wait 2 s),
+ // a tier's sound alone (bHint: a phase with the receiver's hint instead of the chip), a sound from Content/RxAcquire/Audio or Else.
+ void Milestone(const FString& L1,const FString& L2,const FString& L3=FString());
+ void TierSound(S47Feedback::ETier Tier,bool bHint=false);
+ void RxSfx(const TCHAR* Name,float Gain,float Rate,TFunctionRef<void()> Else);
+ // A mission's report filed whole (Mine, Rock, Alderete): the first of them in a game is a milestone (Findings has its report).
+ void MissionFiled(const FString& Title);
+ int32 PhotoToldDay=0; // the day the lab's instruction was last said after a frame (not saved: once more after a Continue)
  // The catalog opened by what was done: offers open now that were not (KitWaits), each said once with a toast, a notebook line and a
  // row in the mailbox. Saved as "kitOpen" (optional; an older save takes what is open as known, without a word).
  TSet<FString> KitOpened;bool bKitOpenedKnown=false;double KitOpenLook=0;
@@ -1017,6 +1033,20 @@ public:
  int32 CasesConcluded() const;
  static FString CaseTotalLine(int32 Concluded,int32 Day);
  static bool HorizonsSelfTest(TArray<FString>& Lines);
+ // LOOP-R7B-20261116 (S47FreeformTempo.cpp): night 1 from 02:00 has REST UNTIL MORNING as NOW's next step (after Dale's or the OPS
+ // line that the night is quiet, FS47Happenings' night_over); and OPS's "Wait until <source> is up" from the notebook and the parked
+ // truck, with WaitUntil's own wake and refusals.
+ static constexpr double FirstNightRestHour=26;
+ static bool FirstNightRestAt(double AtClock,bool bTutorial,bool bLive,bool bStoryNight=false);
+ bool FirstNightRest() const;
+ static const TCHAR* FirstNightRestRow(){return TEXT("REST UNTIL MORNING / The night is quiet from here. Nothing more is on the schedule before 08:00.");}
+ static FString FieldWaitWhy(bool bLive,bool bTutorial,bool bDriving,bool bEvent,const FString& RestBlock,bool bHunted,bool bTarget);
+ bool FieldWaitTarget(double& At,FString& Source) const;
+ FString FieldWaitLabel(bool bTruck) const;
+ FString FieldWaitBlock() const;
+ bool WaitFromField(double At,bool bTruck);
+ void OpenFieldWait(bool bTruck);
+ static bool TempoSelfTest(TArray<FString>& Lines);
  // LOOP-R1-20261116: the first shift may not hold the first night: NOW says so from 18:00, and at 19:00 Ward's office closes it as
  // it stands (its job stays on the list as ordinary work). True when it was closed now.
  // LOOP-R3A-20261116: the warning from 16:00 (was 18:00), with the hour it closes
@@ -1326,7 +1356,7 @@ private:
  FJob* Job();
  void AddDay(int32 Number);
  int32 LapseUntakenCards(); // CHAIN-5-20261109: at the turn of the day (not TestAdvance) cards nobody began fall away
- void Changed(const FString& Text=FString());
+ void Changed(const FString& Text=FString(),S47Feedback::ETier Tier=S47Feedback::ETier::Info); // FEEL-TIERS-20261117
  void UpdateMysteries();
  bool PointReady() const;
  bool ReceiverReady() const;

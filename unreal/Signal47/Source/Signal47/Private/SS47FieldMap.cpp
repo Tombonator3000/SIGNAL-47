@@ -1464,6 +1464,8 @@ int32 SS47FieldMap::OnPaint(const FPaintArgs& Args, const FGeometry& G, const FS
 		Pen.Lines(Pen.Circle(Ctr, Rp, 64), Red, 3.2f, LPencil);
 		Pen.Lines(Pen.Circle(Ctr, Rp + 2.5f, 64), Red, 1.4f, LPencil);
 		if (Ring.bChecked) Pen.Lines({ Ctr + FVector2f(-7, 0), Ctr + FVector2f(-2, 6), Ctr + FVector2f(9, -9) }, Red, 2.6f, LPencil);
+		// FEEL-TIERS-20261117 (the critic: a done circle looked like one still to do): struck through, one pencil stroke corner to corner
+		if (Ring.bChecked) Pen.Lines({ Ctr + FVector2f(-Rp * .8f, Rp * .55f), Ctr + FVector2f(Rp * .8f, -Rp * .55f) }, Red, 2.2f, LPencil);
 		else Pen.Text(TEXT("?"), Ctr + FVector2f(0, 1), Pencil(Rp >= 14.f ? 28.f : 22.f), Red, LPencilWords, .5f, .5f);
 		const FVector2f Size = FPen::Measure(Ring.Label, Pencil(24));
 		const float Out45 = Rp * .72f + 6.f;

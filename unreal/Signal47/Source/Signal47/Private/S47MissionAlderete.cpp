@@ -539,7 +539,8 @@ void FS47Missions::Report()
  if(As==2)
  {
   const bool bCredit=St.Credit(ClaimId());
-  Record(TEXT("alderete-report"),Text);St.Phase=TEXT("done");Toast(S47MAld::Say::FiledFull,7);
+  {const bool bNew=!M->Freeform->HasFinding(TEXT("alderete-report"));Record(TEXT("alderete-report"),Text);if(bNew)M->Freeform->MissionFiled(TEXT("The Alderete report"));} // FEEL-TIERS-20261117
+  St.Phase=TEXT("done");Toast(S47MAld::Say::FiledFull,7);
   // LOOP-R2A-20261116: the full report pays once, outside the field allowance (saved as the mission's var "reportPaid")
   if(St.Var(TEXT("reportPaid"))<=0){St.Vars.Add(TEXT("reportPaid"),1);const int32 Paid=M->Freeform->EarnOutside(FS47FreeformSession::AldereteReportPay,TEXT("Alderete report"));Toast(S47MAld::Say::ReportPaid(Paid),6);}
   UE_LOG(LogS47Mission,Display,TEXT("S47 mission alderete: full report filed (photo %s, credited %s)"),*P->PhotoId,bCredit?TEXT("now"):TEXT("before"));

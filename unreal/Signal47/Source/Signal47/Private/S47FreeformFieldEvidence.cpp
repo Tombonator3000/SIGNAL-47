@@ -1,4 +1,5 @@
 #include "S47Freeform.h"
+#include "S47FreeformTerminal.h"
 #include "S47Album.h"
 #include "S47Dossier.h"
 #include "S47EventPlaces.h"
@@ -232,6 +233,7 @@ int32 FS47FreeformSession::TakeSampleAt(double X,double Z,FString& Words)
   if(bBag)Words+=BagNote();
   if(bStock&&(K==EKind::Fluid||K==EKind::Blood)&&Field->InventoryCount(TEXT("gloves"))<=0)Words+=BareHandsNote();
   if(bStock&&!C.Source.IsEmpty())Words+=Field->TieFlagging(X,Z,C.Place); // a strip of flagging at the place, onto the map, once a place
+  TierSound(S47Feedback::TierOf(S47Feedback::EEvent::SampleJar)); // FEEL-TIERS-20261117: the jar is a receipt, heard
   Changed();
   return Jar;
  }
@@ -429,6 +431,8 @@ void FS47FreeformSession::SaveFieldEvidence(const S47J::FObj& Record) const
  if(const S47J::FObj Cs=Casts.Save();Cs.IsValid())S47J::Set(Record,TEXT("casts"),Cs); // PLASTER-CAST-20261114
  if(const S47J::FObj Gt=S47GreyErrand::SaveTraces(GreyTraces);Gt.IsValid())S47J::Set(Record,TEXT("greyTraces"),Gt); // GREY-TRACES-20261115
  if(!FoggedShots.IsEmpty()){TArray<FString> Ids=FoggedShots.Array();Ids.Sort();S47J::Set(Record,TEXT("fogged"),Ids);}
+ // SAVE-SAFETY-20261116: the night's pay for the morning sheet (optional; absent in an older save: counted from the load on)
+ if(NightPay.Night>0){const auto P=S47J::New();S47J::Set(P,TEXT("night"),NightPay.Night);S47J::Set(P,TEXT("desk"),NightPay.Desk);S47J::Set(P,TEXT("field"),NightPay.Field);S47J::Set(P,TEXT("ward"),NightPay.Ward);S47J::Set(P,TEXT("outside"),NightPay.Outside);S47J::Set(P,TEXT("held"),NightPay.Held);S47J::Set(Record,TEXT("nightPay"),P);}
  if(bKitOpenedKnown&&!KitOpened.IsEmpty()){TArray<FString> Ids=KitOpened.Array();Ids.Sort();S47J::Set(Record,TEXT("kitOpen"),Ids);} // LOOP-R2A-20261116 (optional)
 }
 void FS47FreeformSession::LoadFieldEvidence(const S47J::FObj& Saved)
@@ -437,6 +441,12 @@ void FS47FreeformSession::LoadFieldEvidence(const S47J::FObj& Saved)
  FieldWeekLogged=0;FieldFramesSeen=-1;FieldFuelSeen=-1;FieldEvidenceLast=-1e9;bFogDone=false;
  KitOpened.Reset();bKitOpenedKnown=false;KitOpenLook=0;NightPay=FNightPay();PayAs=EPayAs::Desk; // LOOP-R2A-20261116
  if(!Saved.IsValid())return;
+ if(const S47J::FObj P=S47J::Obj(Saved,TEXT("nightPay"));P.IsValid())
+ {
+  auto Amount=[&P](const TCHAR* K){return FMath::Clamp(S47J::Int(P,K),0,100000);};
+  NightPay.Night=FMath::Clamp(S47J::Int(P,TEXT("night")),0,100000);NightPay.Desk=Amount(TEXT("desk"));NightPay.Field=Amount(TEXT("field"));
+  NightPay.Ward=Amount(TEXT("ward"));NightPay.Outside=Amount(TEXT("outside"));NightPay.Held=Amount(TEXT("held"));
+ }
  if(Saved->HasField(TEXT("kitOpen"))){bKitOpenedKnown=true;for(const FString& Id:S47J::Strs(Saved,TEXT("kitOpen")))if(!Id.IsEmpty()&&KitOpened.Num()<64)KitOpened.Add(Id.Left(32));}
  FieldPay.Load(S47J::Obj(Saved,TEXT("fieldPay")));
  Samples.Load(S47J::Obj(Saved,TEXT("samples")));
@@ -449,7 +459,7 @@ void FS47FreeformSession::LoadFieldEvidence(const S47J::FObj& Saved)
 bool FS47FreeformSession::FieldEvidenceSelfTest(TArray<FString>& Lines)
 {
  using namespace S47Samples;
- bool bOk=FS47FieldPay::SelfTest(Lines)&FS47FieldSamples::SelfTest(Lines)&PlasterCastSelfTest(Lines)&DiscoverSelfTest(Lines)&RewardsSelfTest(Lines); // LOOP-R2A-20261116: RewardsSelfTest // PLASTER-CAST-20261114, DISCOVER-20261114
+ bool bOk=FS47FieldPay::SelfTest(Lines)&FS47FieldSamples::SelfTest(Lines)&PlasterCastSelfTest(Lines)&DiscoverSelfTest(Lines)&RewardsSelfTest(Lines)&S47Feedback::SelfTest(Lines)&S47FreeformTerminal::RefusalSelfTest(Lines); // FEEL-TIERS-20261117: S47Feedback, the refused key // LOOP-R2A-20261116: RewardsSelfTest // PLASTER-CAST-20261114, DISCOVER-20261114
  const auto Check=[&bOk,&Lines](bool bGood,const TCHAR* Name){bOk&=bGood;Lines.Add(FString(bGood?TEXT("PASS "):TEXT("FAIL "))+TEXT("FIELD-SOURCES trinn 3: ")+Name);};
  const double Night3=2*86400.;
  { // field money once a source and a kind, under the week's cap; outside the rules as before; over a Continue

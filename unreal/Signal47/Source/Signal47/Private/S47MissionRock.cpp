@@ -273,7 +273,7 @@ void FS47MissionRock::Report()
  const FString Follow=!F?FString(TEXT("No heading on file.")):F->Kind==TEXT("field")?FString::Printf(TEXT("Heading by magnetometer at the cairn, %s."),*S47MRock::Clock(F->Clock))
   :FString::Printf(TEXT("Heading in the SARO log, %s. No field credit."),*S47MRock::Clock(F->Clock));
  const bool bTag=M->Freeform->Predecessor&&M->Freeform->Predecessor->Found(TEXT("tag_stake"));
- Record(TEXT("saucer-report"),S47MRock::Say::Report(Night,Follow,St.Find(TEXT("reading"))!=nullptr,bTag));
+ {const bool bNew=!M->Freeform->HasFinding(TEXT("saucer-report"));Record(TEXT("saucer-report"),S47MRock::Say::Report(Night,Follow,St.Find(TEXT("reading"))!=nullptr,bTag));if(bNew)M->Freeform->MissionFiled(TEXT("The Saucer Rock report"));} // FEEL-TIERS-20261117
  St.ReportLevel=2;St.ReportNight=Night;St.Phase=TEXT("done");
  FString Pay;
  if(St.Var(TEXT("reportPaid"))<=0){St.Vars.Add(TEXT("reportPaid"),1);Pay=TEXT(" ")+S47MRock::Say::ReportPaid(M->Freeform->EarnOutside(ReportPay,TEXT("Saucer Rock report")));}

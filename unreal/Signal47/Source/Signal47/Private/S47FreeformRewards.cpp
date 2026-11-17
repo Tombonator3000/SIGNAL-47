@@ -11,7 +11,9 @@
 #include "S47Openings.h"
 #include "S47Places.h"
 #include "S47Story.h"
+#include "S47Three.h"
 #include "S47UI.h"
+#include "S47Web.h"
 
 // LOOP-R2A-20261116 (Tom: «iterer gameplay-loopen til AAA», runde 2 del A). What the field pays and when it is said: the first of each
 // kind of source outside the week's allowance, the pay's own sound and toast, the morning sheet at 08:00, the catalog opened by field
@@ -47,7 +49,8 @@ int32 FS47FreeformSession::PayFirstKind(const FString& Ref,const FString& Type)
  if(Key.IsEmpty()||FieldPay.HasFirst(Key)||!FieldPay.NoteFirst(Key))return 0;
  UE_LOG(LogTemp,Display,TEXT("S47: first of its kind: %s (%s / %s), $%d outside the allowance"),*Key,*Ref,*Type,int32(FirstKindPay));
  const int32 Paid=EarnOutside(FirstKindPay,TEXT("first of its kind"));
- if(Paid>0&&M&&M->UI)M->UI->Toast(FString::Printf(TEXT("The first %s on file: Dr. Ward's office adds $%d, outside the field allowance."),*FirstKindTitle(Key),Paid),5);
+ // FEEL-TIERS-20261117: a milestone, the card and lock_confirm (S47Feedback)
+ if(Paid>0&&M)Milestone(FString::Printf(TEXT("FIRST %s ON FILE"),*FirstKindTitle(Key).ToUpper()),FString::Printf(TEXT("Dr. Ward's office adds $%d"),Paid),TEXT("outside the field allowance"));
  return Paid;
 }
 int32 FS47FreeformSession::PayWeekKind(const FString& Ref,const FString& Type)
@@ -61,7 +64,7 @@ int32 FS47FreeformSession::PayWeekKind(const FString& Ref,const FString& Type)
  for(const FS47FieldPay::FPaid& P:FieldPay.All())if(P.Week==Week&&FirstKindOf(P.Ref,P.Type)==Key)++Same;
  if(Same!=1)return 0;
  const int32 Paid=EarnOutside(WeekKindPay,TEXT("new kind this week"));
- if(Paid>0&&M&&M->UI)M->UI->Toast(FString::Printf(TEXT("The week's first %s: Dr. Ward's office adds $%d, outside the field allowance."),*FirstKindTitle(Key),Paid),5);
+ if(Paid>0&&M)Milestone(FString::Printf(TEXT("THE WEEK'S FIRST %s"),*FirstKindTitle(Key).ToUpper()),FString::Printf(TEXT("Dr. Ward's office adds $%d"),Paid),TEXT("outside the field allowance"));
  return Paid;
 }
 int32 FS47FreeformSession::EarnOutside(int32 Amount,const TCHAR* Kind)
@@ -100,6 +103,9 @@ bool FS47FreeformSession::StepMorningSheet()
  if(Was.Total()<=0)return false;
  const FString Text=MorningSheetText(Was);
  RecordEvidence(FString::Printf(TEXT("morning-sheet-%d"),Was.Night),Text);
+ // FEEL-TIERS-20261117: a phase (S47Feedback): the printer runs the sheet for a second, the pay stamp, the rack and the chip
+ if(M&&M->Audio){FS47Sound O{.Gain=.4f,.Dur=1.f};if(M->Web){const FVector P=M->Web->PropLocation(TEXT("printer"));if(!P.IsNearlyZero())O.At=S47Three::ToThree(P);}M->Audio->Sfx(TEXT("printer"),O);PaySoundAt=-1e9;PaySound();} // LOOP-R7A-20261117: heard at the printer
+ if(M)TierSound(S47Feedback::TierOf(S47Feedback::EEvent::MorningSheet));
  if(M&&M->UI)M->UI->Toast(FString::Printf(TEXT("08:00. Night %d paid $%d: cards $%d, field $%d, Ward $%d%s. The sheet is in your notebook."),Was.Night,Was.Total(),Was.Desk,Was.Field+Was.Outside,Was.Ward,
   Was.Held>0?*FString::Printf(TEXT(", $%d held against credit"),Was.Held):TEXT("")),7);
  UE_LOG(LogTemp,Display,TEXT("S47: morning sheet night %d: desk %d field %d ward %d outside %d held %d"),Was.Night,Was.Desk,Was.Field,Was.Ward,Was.Outside,Was.Held);
@@ -281,6 +287,34 @@ bool FS47FreeformSession::RewardsSelfTest(TArray<FString>& Lines)
   Check(bLine&&P.Night==3&&P.Desk==30&&P.Ward==8&&P.Field==6&&P.Outside==15&&P.Held==4&&bQuiet&&bSheet&&S47Dossier::LintWords({MorningSheetText(P),S.AllowanceLine()}).IsEmpty(),
    TEXT("the night's pay is counted by kind (cards, field, Ward, outside, held credit) and summed once on the morning sheet at 08:00"));
   S.Stop();
+ }
+ { // SAVE-SAFETY-20261116: the night's pay is kept over a Continue, and fields a newer build wrote survive this build's Save
+  FS47FreeformSession S(nullptr);S.Begin(nullptr);S.TestLiveRules();S.WorldClock=Night3+22*3600.;S.DayNumber=3;
+  S.Earn(20);S.EarnSide(8,TEXT("sample to Dr. Ward"));S.EarnOutside(15,TEXT("first"));
+  const FNightPay P=S.NightPay;
+  const S47J::FObj Saved=S47J::Read(S47J::Write(S.Save()));
+  S47J::Set(Saved,TEXT("fromANewerBuild"),TEXT("kept"));
+  FS47FreeformSession Back(nullptr);Back.Begin(Saved);Back.TestLiveRules();
+  const FNightPay Q=Back.NightPay;
+  const S47J::FObj Again=Back.Save();
+  Back.WorldClock=Night3+32*3600.+30;Back.DayNumber=4;
+  const bool bSheet=Back.StepMorningSheet()&&Back.HasFinding(TEXT("morning-sheet-3"));
+  Check(Q.Night==P.Night&&Q.Desk==P.Desk&&Q.Ward==P.Ward&&Q.Outside==P.Outside&&Q.Held==P.Held&&bSheet&&S47J::Str(Again,TEXT("fromANewerBuild"))==TEXT("kept")&&Back.UnknownSaved.Contains(TEXT("fromANewerBuild")),
+   TEXT("SAVE-SAFETY: the night's pay (nightPay) is saved, so the morning sheet comes after a Continue; a field this build does not know survives its Save"));
+  // SAVE-SAFETY-20261117: a known field this build no longer writes (the flash off, no sheets waiting) is not carried over
+  const S47J::FObj Stale=S47J::Read(S47J::Write(S.Save()));S47J::Set(Stale,TEXT("camFlash"),true);{TArray<FString> K=S47J::Strs(Stale,TEXT("kit"));K.Remove(TEXT("flash"));S47J::Set(Stale,TEXT("kit"),K);}Stale->SetArrayField(TEXT("caseSheets"),TArray<TSharedPtr<FJsonValue>>{MakeShared<FJsonValueString>(TEXT("x"))});
+  S47J::Set(Stale,TEXT("attention"),S47J::New());S47J::Set(Stale,TEXT("answer"),S47J::New()); // LOOP-R6A-20261117: written only when not empty
+  FS47FreeformSession Tidy(nullptr);Tidy.Begin(Stale);Tidy.TestLiveRules();const S47J::FObj Tidied=Tidy.Save();
+  FString Unlisted;
+  for(const S47J::FObj& One:{S.Save(),Again,Tidied})for(const auto& KV:One->Values)if(!ListedSaveKeys().Contains(FString(*KV.Key))&&FString(*KV.Key)!=TEXT("fromANewerBuild"))Unlisted+=FString(*KV.Key)+TEXT(" ");
+  if(!Unlisted.IsEmpty())UE_LOG(LogTemp,Warning,TEXT("S47: freeform: Save writes fields not on ListedSaveKeys: %s"),*Unlisted);
+  Check(!Tidied->HasField(TEXT("camFlash"))&&!Tidied->HasField(TEXT("caseSheets"))&&!Tidy.UnknownSaved.Contains(TEXT("camFlash"))&&Unlisted.IsEmpty(),
+   TEXT("SAVE-SAFETY: known fields are listed, not found by a round trip (camFlash, caseSheets cleared stay cleared); Save writes nothing unlisted"));
+  // LOOP-R6A-20261117: the optional fields Save writes only some nights (the dish angles, the visit's attention, the sky's answer) are listed
+  // too, so a stale one in the file is never carried over as a newer build's
+  Check(ListedSaveKeys().Contains(TEXT("angles"))&&ListedSaveKeys().Contains(TEXT("attention"))&&ListedSaveKeys().Contains(TEXT("answer"))&&!Tidy.UnknownSaved.Contains(TEXT("attention"))&&!Tidy.UnknownSaved.Contains(TEXT("answer")),
+   TEXT("SAVE-SAFETY: angles, attention and answer are on ListedSaveKeys; a stale attention or answer is not kept as unknown"));
+  S.Stop();Back.Stop();Tidy.Stop();
  }
  { // 3: Dr. Ward's reply waits when the telex is full, and comes when there is room
   FS47FreeformSession S(nullptr);S.Begin(nullptr);S.TestLiveRules();S.WorldClock=Night3+23*3600.;S.DayNumber=3;

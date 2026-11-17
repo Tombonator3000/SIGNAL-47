@@ -5,6 +5,7 @@
 #include "S47Kit.h"
 #include "S47Theme.h"
 #include "S47UI.h"
+#include "S47Feedback.h"
 #include "Widgets/Images/SImage.h"
 #include "Widgets/Layout/SBorder.h"
 #include "Widgets/Layout/SBox.h"
@@ -28,6 +29,21 @@ FString S47SaveMenu::When(double Ms)
 FString S47SaveMenu::KindName(const FS47SaveMeta& M)
 {
 	return M.Kind == TEXT("auto") ? FString::Printf(TEXT("AUTOSAVE %d"), M.Slot + 1) : FString::Printf(TEXT("SAVE %d"), M.Slot + 1);
+}
+
+FString S47SaveMenu::CaseLabel(int32 CaseId, const TArray<FS47SaveMeta>& Metas)
+{
+	const FS47SaveMeta* Newest = nullptr;
+	for (const FS47SaveMeta& M : Metas) if (M.CaseId == CaseId && (!Newest || M.SavedAt > Newest->SavedAt)) Newest = &M;
+	if (!Newest) return FString::Printf(TEXT("CASE %d"), CaseId);
+	const int32 At = Newest->Chapter.Find(TEXT("DAY "));
+	const FString Day = At != INDEX_NONE ? Newest->Chapter.Mid(At) : Newest->Chapter;
+	return Day.IsEmpty() ? FString::Printf(TEXT("CASE %d"), CaseId) : FString::Printf(TEXT("CASE %d (%s)"), CaseId, *Day);
+}
+
+FString S47SaveMenu::ArchiveQuestion(int32 CaseId, const TArray<FS47SaveMeta>& Metas)
+{
+	return FString::Printf(TEXT("This archives %s. It can be restored from LOAD CASE \u2192 ARCHIVE."), *CaseLabel(CaseId, Metas));
 }
 
 void S47SaveMenu::Open(US47UI* UI, const FS47SaveMenuOpts& O)
@@ -86,6 +102,15 @@ void SS47SaveMenu::Construct(const FArguments& InArgs)
 	{
 		Card = FMath::Clamp(O.ActiveCase - 1, 0, 2);
 		if (!CardMetas(Card).Num()) for (int32 C = 0; C < 3; ++C) if (CardMetas(C).Num()) { Card = C; break; }
+	}
+	Archive = O.Archive;
+	if (O.Mode == TEXT("new") && O.AskCase >= 1 && O.AskCase <= 3)
+	{
+		// SAVE-SAFETY-20261117: NEW GAME over a case with saves asks first (they are archived, never deleted)
+		Card = O.AskCase - 1;
+		const int32 Cs = O.AskCase;
+		Ask = FAsk{ S47SaveMenu::ArchiveQuestion(Cs, Metas), O.bNewFreeform ? TEXT("START NEW FREEFORM") : TEXT("START NEW NIGHT"),
+			[this, Cs] { TFunction<void(int32)> Fn = O.OnNewCase; Close(true); if (Fn) Fn(Cs); } };
 	}
 	if (Saving() && !O.Block.IsEmpty()) { Status = O.Block; bStatusWarn = true; }
 	else if (Saving()) Status = !O.Note.IsEmpty() ? O.Note : FString::Printf(TEXT("Case %d. Autosaves are made at each new chapter, area and finding. Manual saves stay until you overwrite them."), SaveCase());
@@ -213,7 +238,9 @@ TSharedRef<SWidget> SS47SaveMenu::CardWidget(int32 C)
 						]
 						+ SHorizontalBox::Slot().FillWidth(1.f).Padding(0, 1 * U)
 						[
-							SNew(STextBlock).Text(FText::FromString(M.Clock + TEXT(" · ") + M.Place.ToUpper())).Font(Term(21, 1)).ColorAndOpacity_Lambda([Lit] { return FSlateColor(Lit() ? Css(0xd9b27f) : Mute()); })
+							// SAVE-SAFETY-20261117: a newer build's save is shown as such (not opened, not written over)
+							SNew(STextBlock).Text(FText::FromString(M.Newer() ? FString::Printf(TEXT("NEWER BUILD (%s)"), *(M.Build.IsEmpty() ? FString(TEXT("?")) : M.Build)) : M.Clock + TEXT(" · ") + M.Place.ToUpper()))
+							.Font(Term(21, 1)).ColorAndOpacity_Lambda([Lit] { return FSlateColor(Lit() ? Css(0xd9b27f) : Mute()); })
 						]
 					]
 				]
@@ -242,15 +269,17 @@ TSharedRef<SWidget> SS47SaveMenu::CardWidget(int32 C)
 void SS47SaveMenu::Render()
 {
 	S47_USING_THEME
-	const FString TitleText = Saving() ? TEXT("SAVE CASE") : O.Mode == TEXT("new") ? (O.bNewFreeform ? TEXT("NEW FREEFORM / CHOOSE CASE") : TEXT("NEW NIGHT")) : TEXT("LOAD CASE");
+	const FString TitleText = Saving() ? TEXT("SAVE CASE") : O.Mode == TEXT("new") ? (O.bNewFreeform ? TEXT("NEW FREEFORM / CHOOSE CASE") : TEXT("NEW NIGHT")) : bArchive ? TEXT("LOAD CASE / ARCHIVE") : TEXT("LOAD CASE");
 	const FString Id = Saving() ? FString::Printf(TEXT("CASE %d // MANUAL SAVES"), SaveCase()) : O.Mode == TEXT("new") ? TEXT("EVERY CASE IS IN USE // CHOOSE ONE TO REPLACE") : TEXT("CASE FILES // SARO ARCHIVE");
 	TArray<S47Theme::FHint> Keys;
 	// SAVE-SARO-20261108: a Freeform menu that cannot save offers no SAVE (the station rule); the Story's keeps its keys as they were
 	if (Saving() && O.bFreeform && !O.Block.IsEmpty()) Keys.Add(S47Theme::FHint{ TEXT("ESC"), TEXT("BACK"), [this] { Close(); } });
 	else if (Saving()) Keys = { { TEXT("LEFT RIGHT"), TEXT("SLOT"), nullptr }, { TEXT("ENTER"), TEXT("SAVE"), [this] { Activate(); } }, { TEXT("ESC"), TEXT("BACK"), [this] { Close(); } } };
 	else if (O.Mode == TEXT("new")) Keys = { { TEXT("LEFT RIGHT"), TEXT("CASE"), nullptr }, { TEXT("ENTER"), TEXT("REPLACE"), [this] { Activate(); } }, { TEXT("ESC"), TEXT("BACK"), [this] { Close(); } } };
+	else if (bArchive) Keys = { { TEXT("UP DOWN"), TEXT("CASE"), nullptr }, { TEXT("ENTER"), TEXT("RESTORE"), [this] { Restore(); } },
+		{ TEXT("TAB"), TEXT("CASES"), [this] { ToggleArchive(); } }, { TEXT("ESC"), TEXT("BACK"), [this] { Close(); } } };
 	else Keys = { { TEXT("LEFT RIGHT"), TEXT("CASE"), nullptr }, { TEXT("UP DOWN"), TEXT("SAVE"), nullptr }, { TEXT("ENTER"), TEXT("LOAD"), [this] { Activate(); } },
-		{ TEXT("DEL"), TEXT("ERASE"), [this] { Erase(); } }, { TEXT("ESC"), TEXT("BACK"), [this] { Close(); } } };
+		{ TEXT("DEL"), TEXT("ERASE"), [this] { Erase(); } }, { TEXT("TAB"), TEXT("ARCHIVE"), [this] { ToggleArchive(); } }, { TEXT("ESC"), TEXT("BACK"), [this] { Close(); } } };
 
 	TSharedRef<SHorizontalBox> Cards = SNew(SHorizontalBox);
 	for (int32 C = 0; C < 3; ++C) Cards->AddSlot().FillWidth(1.f).VAlign(VAlign_Top).Padding(C ? 28 * U : 0.f, 0, 0, 0)[CardWidget(C)];
@@ -266,7 +295,7 @@ void SS47SaveMenu::Render()
 		[
 			SNew(STextBlock).Text(FText::FromString(Id)).Font(Term(22, 2)).ColorAndOpacity(Sage())
 		]
-		+ SOverlay::Slot().VAlign(VAlign_Top).Padding(Pad(110, 170, 110, 0))[Cards]
+		+ SOverlay::Slot().VAlign(VAlign_Top).Padding(Pad(110, 170, 110, 0))[bArchive ? ArchiveWidget() : TSharedRef<SWidget>(Cards)]
 		+ SOverlay::Slot().HAlign(HAlign_Left).VAlign(VAlign_Bottom).Padding(Pad(110, 0, 110, 70))
 		[
 			SNew(STextBlock).Text_Lambda([this] { return FText::FromString(Status); }).Font(Term(22, 1)).AutoWrapText(true)
@@ -344,6 +373,8 @@ void SS47SaveMenu::Activate()
 				Metas.RemoveAll([&](const FS47SaveMeta& X) { return X.Id == M->Id; });
 				Metas.Add(*M);
 				Status = FString::Printf(TEXT("Saved to save %d."), S + 1); bStatusWarn = false;
+				// FEEL-TIERS-20261117: a small quiet receipt, seen when the menu is left (an autosave says nothing)
+				if (UI.IsValid()) UI->Toast(S47Feedback::SavedLine(true), S47Feedback::SavedSecs);
 			}
 			else { Status = Err.IsEmpty() ? TEXT("The save failed. Your earlier saves are unchanged.") : Err; bStatusWarn = true; }
 			Render();
@@ -356,21 +387,81 @@ void SS47SaveMenu::Activate()
 	{
 		const int32 Cs = Card + 1;
 		auto Go = [this, Cs] { TFunction<void(int32)> Fn = O.OnNewCase; Close(true); if (Fn) Fn(Cs); };
-		if (L.Num()) Confirm(FString::Printf(TEXT("Case %d and all its saves will be deleted."), Cs), O.bNewFreeform ? TEXT("START NEW FREEFORM") : TEXT("START NEW NIGHT"), Go);
+		// SAVE-SAFETY-20261117: nothing is deleted; the case is archived at the new game's first save
+		if (L.Num()) Confirm(S47SaveMenu::ArchiveQuestion(Cs, Metas), O.bNewFreeform ? TEXT("START NEW FREEFORM") : TEXT("START NEW NIGHT"), Go);
 		else Go();
 		return;
 	}
+	if (bArchive) { Restore(); return; }
 	const FS47SaveMeta* M = Shown(Card);
 	if (!M) { Status = FString::Printf(TEXT("There is no tape in case %d."), Card + 1); bStatusWarn = false; return; }
+	if (M->Newer()) { Status = FString::Printf(TEXT("Saved by a newer build (%s). Not opened."), *(M->Build.IsEmpty() ? FString(TEXT("unknown")) : M->Build)); bStatusWarn = true; return; }
 	const FS47SaveMeta Chosen = *M;
 	TFunction<void(const FS47SaveMeta&)> Fn = O.OnLoad;
 	Close(true);
 	if (Fn) Fn(Chosen);
 }
 
-void SS47SaveMenu::Erase()
+void SS47SaveMenu::ToggleArchive()
 {
 	if (Ask || O.Mode != TEXT("load")) return;
+	bArchive = !bArchive;
+	ArcRow = 0;
+	Status = bArchive ? (Archive.Num() ? TEXT("Cases put away by NEW GAME. ENTER moves one back into an empty case, with its pictures.") : TEXT("The archive is empty.")) : FString();
+	bStatusWarn = false;
+	Render();
+}
+
+void SS47SaveMenu::Restore()
+{
+	if (Ask || !bArchive || !Archive.IsValidIndex(ArcRow)) return;
+	const FS47ArchivedCase A = Archive[ArcRow];
+	Confirm(FString::Printf(TEXT("Move %s back from the archive?"), *S47SaveMenu::CaseLabel(A.CaseId, { A.Newest })), TEXT("RESTORE"), [this, A]
+	{
+		Ask.Reset();
+		int32 Into = 0;
+		FString Err;
+		if (O.OnRestore && O.OnRestore(A, Into, Err))
+		{
+			if (O.OnRefresh) O.OnRefresh(Metas, Archive);
+			ArcRow = FMath::Clamp(ArcRow, 0, FMath::Max(0, Archive.Num() - 1));
+			Status = FString::Printf(TEXT("Restored as CASE %d."), Into); bStatusWarn = false;
+		}
+		else { Status = Err.IsEmpty() ? TEXT("That case could not be restored. Nothing was changed.") : Err; bStatusWarn = true; }
+		Render();
+	});
+}
+
+TSharedRef<SWidget> SS47SaveMenu::ArchiveWidget()
+{
+	S47_USING_THEME
+	using S47SaveMenuLocal::SS47Pick;
+	TSharedRef<SVerticalBox> L = SNew(SVerticalBox);
+	if (!Archive.Num())
+		L->AddSlot().AutoHeight()[SNew(STextBlock).Text(FText::FromString(TEXT("NOTHING IN THE ARCHIVE"))).Font(Term(26, 3)).ColorAndOpacity(Css(0x4d483f))];
+	for (int32 R = 0; R < Archive.Num(); ++R)
+	{
+		const FS47ArchivedCase& A = Archive[R];
+		auto Lit = [this, R] { return bArchive && ArcRow == R && !Ask.IsSet(); };
+		const FString Line = FString::Printf(TEXT("%s  ·  %s  ·  %s  ·  PUT AWAY FROM CASE %d  ·  %d SAVE%s"), *S47SaveMenu::CaseLabel(A.CaseId, { A.Newest }),
+			*A.Newest.Place.ToUpper(), *SavedWhen(A.Newest.SavedAt), A.CaseId, A.Saves, A.Saves == 1 ? TEXT("") : TEXT("S"));
+		L->AddSlot().AutoHeight().Padding(0, 0, 0, 6 * U)
+		[
+			SNew(SS47Pick).OnHover([this, R] { if (!Ask) ArcRow = R; }).OnClick([this] { Restore(); })
+			[
+				SNew(SBorder).Padding(Pad(10, 6, 10, 6)).BorderImage_Lambda([Lit] { return Lit() ? Box(Amber(0.1f), Amber(), 1.f) : Box(Css(0x080b13, 0.88f), Paper(0.14f), 1.f); })
+				[
+					SNew(STextBlock).Text(FText::FromString(Line)).Font(Term(22, 1)).AutoWrapText(true).ColorAndOpacity_Lambda([Lit] { return FSlateColor(Lit() ? Amber() : Body()); })
+				]
+			]
+		];
+	}
+	return L;
+}
+
+void SS47SaveMenu::Erase()
+{
+	if (Ask || O.Mode != TEXT("load") || bArchive) return;
 	const FS47SaveMeta* Found = Shown(Card);
 	if (!Found) return;
 	const FS47SaveMeta M = *Found;
@@ -395,6 +486,9 @@ FReply SS47SaveMenu::OnKeyDown(const FGeometry& G, const FKeyEvent& E)
 		else if (K == EKeys::Escape || K == EKeys::BackSpace || K == EKeys::Gamepad_FaceButton_Right) { Ask.Reset(); Render(); }
 		return FReply::Handled();
 	}
+	if (K == EKeys::Tab || K == EKeys::Gamepad_FaceButton_Top) { ToggleArchive(); return FReply::Handled(); }
+	if (bArchive && (K == EKeys::Up || K == EKeys::W || K == EKeys::Gamepad_DPad_Up)) { ArcRow = FMath::Max(0, ArcRow - 1); return FReply::Handled(); }
+	if (bArchive && (K == EKeys::Down || K == EKeys::S || K == EKeys::Gamepad_DPad_Down)) { ArcRow = FMath::Clamp(ArcRow + 1, 0, FMath::Max(0, Archive.Num() - 1)); return FReply::Handled(); }
 	if (K == EKeys::Left || K == EKeys::A || K == EKeys::Gamepad_DPad_Left) { Pick(Card - 1, 0); return FReply::Handled(); }
 	if (K == EKeys::Right || K == EKeys::D || K == EKeys::Gamepad_DPad_Right) { Pick(Card + 1, 0); return FReply::Handled(); }
 	if (K == EKeys::Up || K == EKeys::W || K == EKeys::Gamepad_DPad_Up) { Pick(Card, Row - 1); return FReply::Handled(); }
@@ -410,6 +504,12 @@ FNavigationReply SS47SaveMenu::OnNavigation(const FGeometry& G, const FNavigatio
 {
 	// a gamepad's stick
 	if (Ask) return FNavigationReply::Stop();
+	if (bArchive)
+	{
+		if (E.GetNavigationType() == EUINavigation::Up) ArcRow = FMath::Max(0, ArcRow - 1);
+		if (E.GetNavigationType() == EUINavigation::Down) ArcRow = FMath::Clamp(ArcRow + 1, 0, FMath::Max(0, Archive.Num() - 1));
+		return FNavigationReply::Stop();
+	}
 	switch (E.GetNavigationType())
 	{
 	case EUINavigation::Left: Pick(Card - 1, 0); break;
