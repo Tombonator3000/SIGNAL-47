@@ -152,7 +152,7 @@ bool FS47FreeformSession::NightSubjectShown(const FString& RecordId,const TArray
   else continue;
   for(const FString& W:Whats)
   {
-   if(!W.StartsWith(Head))continue;
+   if(*Head&&!W.StartsWith(Head))continue; // (FString::StartsWith is false for an empty prefix: a NightTarget subject has none)
    const FString What=W.Mid(FCString::Strlen(Head));
    if(*Head==0&&What.StartsWith(TEXT("place:")))continue;
    if(What.EndsWith(TEXT("*"))?Seen.StartsWith(What.LeftChop(1)):Seen==What)return true;
