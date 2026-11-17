@@ -27,7 +27,9 @@ public:
  FS47RoswellGroup(US47Main* Main,USceneComponent* FirstRoot,FS47TripoCreature* FirstBody);
  ~FS47RoswellGroup();
  void Update(double Dt,const FS47GlimpsesIn& Input);
- int32 Spawn(int32 Count,FS47RoswellBrain::EMode Mode,bool bRoof=false,bool bNatural=false,bool bControlled=false);
+ // LOOP-R10B: Near, a controlled body's way in (an open door): the places nearest it first, within NearReach of it, else none.
+ static constexpr double NearReach=9.;
+ int32 Spawn(int32 Count,FS47RoswellBrain::EMode Mode,bool bRoof=false,bool bNatural=false,bool bControlled=false,const TOptional<FVector>& Near=TOptional<FVector>());
  S47J::FObj Save() const;
  bool Restore(const S47J::FObj& Saved);
  void ReleaseControlled();

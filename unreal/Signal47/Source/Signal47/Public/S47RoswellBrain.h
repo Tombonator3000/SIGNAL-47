@@ -39,6 +39,9 @@ public:
   TOptional<FVector> HoldLook;
   double HoldBack = 0.;
   bool bHoldHeard = false; // a sound, not a lamp: it now also knows where to look next
+  // LOOP-R10B: the stare rule holds this body now (S47Stare::Applies, from the owner: a meeting's own body, night five on, full
+  // hours). Stared at too long it freezes instead of running, and moves in again only while looked away. Off: as before.
+  bool bStareFreeze = false;
  };
  struct FWorld
  {
@@ -94,7 +97,13 @@ public:
  double SearchFor = 0, SearchRadius = 3.5;
  int32 GaveUps = 0;
  bool Searching() const { return SearchLeft >= 0; }
+ // LOOP-R10B (S47Stare): how many times a stare has frozen it, and whether it stands frozen or creeps in now. Not saved, as a visit's
+ // search is not: a restored body starts unfrozen.
+ int32 Freezes = 0;
+ bool Frozen() const { return FrozenFor >= 0; }
+ bool Creeping() const { return CreepAge >= 0; }
 private:
+ double StareLooked = 0, FrozenFor = -1, CreepAge = -1;
  FRandomStream Random;
  TArray<FVector> Path;
  int32 NextPoint = 0, ChoiceCursor = 0;

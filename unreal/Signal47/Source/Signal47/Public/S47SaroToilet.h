@@ -64,6 +64,14 @@ namespace S47SaroToilet
  SIGNAL47_API bool NearForMusic(bool bInside,bool bShut,bool bVisit,double VisitDist);
  // How much of the corridor's light under the door a pair of feet at (X, Z) takes from the strip at StripZ (0 none, 1 all).
  SIGNAL47_API double FootShade(double StripZ,double FeetX,double FeetZ);
+ // LOOP-R10B (the critic: the hide was the grey errand's only): a meeting live at SARO (a door visit, the yard's hunt) also comes
+ // down the corridor to a player bolted in here, in the full tier's hours (from 02:00); once a night, as the errand's.
+ SIGNAL47_API bool MeetingComes(bool bDoorVisit,bool bYardHunt,bool bBolted,bool bFullHours);
+ // Which visit begins now, if any, for a player shut in there InsideFor seconds: forced (-S47SaroToiletVisit, after 2 s), the grey
+ // errand's night (after 12 s, its own dice), else a live meeting's (MeetingComes, after 4 s). The errand's night keeps its own rule:
+ // a meeting does not come in on it. bDone: this night has had its one.
+ enum class EVisitWhy : uint8 { None, Forced, Errand, Meeting };
+ SIGNAL47_API EVisitWhy VisitWhy(bool bForce,double InsideFor,bool bDone,bool bNight,bool bErrand,bool bMeeting);
 
  // ---- the game ----
  SIGNAL47_API void Update(US47Main* M,double Dt);

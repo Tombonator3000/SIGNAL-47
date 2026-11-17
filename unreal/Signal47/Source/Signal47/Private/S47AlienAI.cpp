@@ -79,7 +79,7 @@ S47AlienAI::FIntent S47AlienAI::Think(FBrain& B, EKind K, const FSense& S, EUse 
  const bool bSees = S.Dist < Sight, bHears = S.Noise > 0 && S.Dist < P.HearM * FMath::Clamp(S.Noise, 0., 1.);
  if (bSees || bHears || S.bStruck) B.Aware = FMath::Min(1., B.Aware + Dt * (bSees ? 1.2 : 0.) + (bHears ? .25 : 0.) + (S.bStruck ? 1. : 0.));
  else B.Aware = FMath::Max(0., B.Aware - Dt * .08);
- B.LookedAt = bSees && S.PlayerLook > .93 ? B.LookedAt + Dt : FMath::Max(0., B.LookedAt - Dt * 2.);
+ B.LookedAt = S47Stare::Look(B.LookedAt, bSees && S.PlayerLook > .93, Dt);
  B.ActLeft -= Dt;
  if (B.ActLeft <= 0) B.Act = ES47Clip::Num;
  const double Sign = B.Serial % 2 ? 1. : -1.;
@@ -91,7 +91,7 @@ S47AlienAI::FIntent S47AlienAI::Think(FBrain& B, EKind K, const FSense& S, EUse 
  {
   if (S.bStruck) { Play(B, P.Hit, .6); Set(B, EState::Flee); }
   // LOOP-R4C: from the fifth night it holds its ground when stared at, and comes in while you look away (BoldFrom)
-  const bool bBold = S.Night >= BoldFrom;
+  const bool bBold = S47Stare::Bold(S.Night);
   const double NearM = bBold ? BoldNearM : FreeformNearM, KeepM = bBold ? BoldKeepM : WatchKeepM;
   const bool bWatched = bSees && S.PlayerLook > .93;
   switch (B.State)
@@ -101,22 +101,22 @@ S47AlienAI::FIntent S47AlienAI::Think(FBrain& B, EKind K, const FSense& S, EUse 
    break;
   case EState::Watch:
    // stands where it is and looks; too near, or looked at too long, and it goes (from night five: it freezes instead)
-   if (S.Dist < NearM || (!bBold && B.LookedAt > 2.)) Set(B, EState::Flee);
-   else if (bBold && B.LookedAt > 2.) Set(B, EState::Ambush);
+   if (S.Dist < NearM || (!bBold && S47Stare::Caught(B.LookedAt))) Set(B, EState::Flee);
+   else if (bBold && S47Stare::Caught(B.LookedAt)) Set(B, EState::Ambush);
    else if (S.Dist < KeepM) Set(B, EState::Stalk);
    else if (B.StateT > 8. && S.Dist > 16.) Set(B, EState::Stalk);
    else if (bBold && B.StateT > 3. && S.PlayerLook < LookAwayBelow) Set(B, EState::Stalk);
    break;
   case EState::Stalk:
-   if (S.Dist < NearM || (!bBold && B.LookedAt > 2.)) Set(B, EState::Flee);
-   else if (bBold && B.LookedAt > 2.) Set(B, EState::Ambush);
+   if (S.Dist < NearM || (!bBold && S47Stare::Caught(B.LookedAt))) Set(B, EState::Flee);
+   else if (bBold && S47Stare::Caught(B.LookedAt)) Set(B, EState::Ambush);
    else if (!bBold && S.Dist >= 10. && S.Dist <= 16. && B.StateT > 1.5) Set(B, EState::Watch);
    else if (bBold && B.StateT > 40.) Set(B, EState::Vanish); // (it has stood at the edge of the light long enough)
    break;
   case EState::Ambush:
    // LOOP-R4C: frozen where the stare caught it, FreezeSeconds at least; then in again the moment the player looks away
    if (S.Dist < NearM) Set(B, EState::Flee);
-   else if (B.StateT >= FreezeSeconds && S.PlayerLook < LookAwayBelow) { B.LookedAt = 0; Set(B, EState::Stalk); }
+   else if (S47Stare::LetGo(B.StateT, S.PlayerLook < LookAwayBelow)) { B.LookedAt = 0; Set(B, EState::Stalk); }
    break;
   case EState::Flee:
    if (B.StateT > 2.5) Set(B, EState::Vanish);
