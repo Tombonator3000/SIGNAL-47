@@ -6585,8 +6585,11 @@ bool FS47FreeformSession::SelfTest(TArray<FString>& Lines)
     &&OutCard.Contains(TEXT("VISITOR ENTRANCE, THEN THE CONTROL ROOM"))&&OutCard.StartsWith(TEXT("OPS 1/5"))&&OutCard.Len()<=S47HudGauges::CardMost&&RoomCard==S47HudGauges::CardLine(Tut),
     TEXT("R8D 6: out at SARO the first step says the visitor entrance, then the control room (the letter's words); in the control room as before"));
    const FString StepTwo=FirstShiftLine(2,TEXT("TRACKING (right PC): POINT THE ARRAY AT 3C 286"),2);
+   // The walkie line comes after the step only where the card has room for it (CardWith); a long step keeps its own words whole.
+   const FString TwoCard=FirstShiftCard(StepTwo,2,2,true),TwoBare=S47HudGauges::CardLine(StepTwo);
+   const bool bTwoFits=TwoBare.Len()+FCString::Strlen(TEXT(" WALKIE: ON THE HALL DRESSER."))<=S47HudGauges::CardMost;
    Check(HallCard.Contains(TEXT("CONTROL ROOM"))&&HallCard.EndsWith(TEXT(" WALKIE: ON THE HALL DRESSER."))&&HallCard.Len()<=S47HudGauges::CardMost
-    &&FirstShiftCard(StepTwo,2,2,true).EndsWith(TEXT(" WALKIE: ON THE HALL DRESSER."))&&!FirstShiftCard(StepTwo,2,0,true).Contains(TEXT("WALKIE"))&&!FirstShiftCard(StepTwo,2,2,false).Contains(TEXT("WALKIE"))
+    &&(bTwoFits?TwoCard.EndsWith(TEXT(" WALKIE: ON THE HALL DRESSER.")):TwoCard==TwoBare)&&TwoCard.Len()<=S47HudGauges::CardMost&&!FirstShiftCard(StepTwo,2,0,true).Contains(TEXT("WALKIE"))&&!FirstShiftCard(StepTwo,2,2,false).Contains(TEXT("WALKIE"))
     &&!FirstShiftCard(Out,1,1,true).Contains(TEXT("WALKIE")),
     TEXT("R8D 3: in the hall during the first shift the card says WALKIE: ON THE HALL DRESSER. (only there, only while it lies there)"));
    const FString Slew=SlewLine(false,30.2),Card30=S47HudGauges::CardLine(FirstShiftLine(3,Slew,0));
