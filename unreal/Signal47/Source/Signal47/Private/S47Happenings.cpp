@@ -6741,7 +6741,10 @@ bool FS47Happenings::SelfTest(TArray<FString>& Lines)
   // LOOP-R13A (11): week one's owed slot out on foot: the field draw waits for its county hour, then comes; never when taken, indoors or held.
   const bool bOwe=FS47FarmSite::OwedField(24.5,24.8,true,false,true,false)==1&&FS47FarmSite::OwedField(25.,24.8,true,false,true,false)==2
    &&FS47FarmSite::OwedField(25.,24.8,true,true,true,false)==0&&FS47FarmSite::OwedField(25.,24.8,true,false,false,false)==0&&FS47FarmSite::OwedField(25.,24.8,true,false,true,true)==0
-   &&FS47FarmSite::OwedField(25.,24.8,false,false,true,false)==0&&FS47FarmSite::OwedField(25.,-1,true,false,true,false)==0&&FS47FarmSite::OwedField(29.2,24.8,true,false,true,false)==0;
+   &&FS47FarmSite::OwedField(25.,24.8,false,false,true,false)==0&&FS47FarmSite::OwedField(25.,-1,true,false,true,false)==0&&FS47FarmSite::OwedField(29.2,24.8,true,false,true,false)==0
+   &&FS47FarmSite::OwedTakesSlot(1)&&FS47FarmSite::OwedTakesSlot(2)&&!FS47FarmSite::OwedTakesSlot(0)
+   &&FS47FreeformSession::AwayCacheFresh(10.1,10.,true,true,.5)&&!FS47FreeformSession::AwayCacheFresh(10.3,10.,true,true,.5)&&!FS47FreeformSession::AwayCacheFresh(10.1,10.,false,true,.5)
+   &&!FS47FreeformSession::AwayCacheFresh(10.1,10.,true,false,.5)&&!FS47FreeformSession::AwayCacheFresh(10.1,10.,true,true,3.)&&!FS47FreeformSession::AwayCacheFresh(10.1,-1,true,true,0.);
   int32 Owed=0,OwedEarly=0,SaroEarly=0;
   for(int32 OweSeed=1;OweSeed<=200;++OweSeed)for(int32 OweNight:{6,7})
   {

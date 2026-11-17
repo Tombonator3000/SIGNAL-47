@@ -153,7 +153,7 @@ void FS47FarmSite::StepFieldDraw(double Dt)
  else if(Roll>=Chance){++FieldMisses;UE_LOG(LogTemp,Display,TEXT("S47: field visit: nothing comes tonight, night %d (roll %.2f of %.2f, %d out since the last)"),Night,Roll,Chance,FieldMisses);return;}
  FieldMisses=0;
  if(M->Rhythm)M->Rhythm->Began(TEXT("field_visit"));
- if(Owed==2&&F.Director)F.Director->SlotNight=Night; // LOOP-R13A (11): the owed slot is this, before SARO's own hour of it
+ if(OwedTakesSlot(Owed)&&F.Director)F.Director->SlotNight=Night; // LOOP-R13A (11): the owed slot is this (forced or by its own dice), SARO's cannot come too
  Home={Place,Title,AreaId,Middle,Visit};bField=true;
  const FString Area=M->Web->Area();
  Place=TEXT("field");AreaId=Area;Middle=FVector(M->Player->Pos.X,M->Player->FloorY,M->Player->Pos.Z);

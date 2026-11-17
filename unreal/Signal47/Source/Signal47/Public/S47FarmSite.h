@@ -192,6 +192,8 @@ public:
  // case holds the place (bHeld: FS47WeekCase::HoldsFarm, FS47WeekCasePost::HoldsPlace; the big night is held before the draw). Pure.
  static int32 OwedField(double NightHour,double OwedOut,bool bOwed,bool bTaken,bool bAway,bool bHeld)
  {if(!bOwed||OwedOut<=0||bTaken||!bAway||bHeld||NightHour>=29.)return 0;return NightHour<OwedOut?1:2;}
+ // A field visit that begins while an owed slot is pending (Owed > 0: by its own dice or forced) is the night's danger: the slot is taken.
+ static bool OwedTakesSlot(int32 Owed){return Owed>0;}
 private:
  US47Main* M=nullptr;
  TWeakObjectPtr<AS47Web> Scene;
