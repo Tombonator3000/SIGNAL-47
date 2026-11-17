@@ -947,6 +947,17 @@ FString FS47Happenings::Synth(const TCHAR* Name)
  const FString Key=FString(TEXT("hap:"))+Name;
  US47Audio* A=M&&IsValid(M->Audio)?M->Audio.Get():nullptr;
  if(!A||!A->Ctx.IsValid()||A->Buf.Contains(Key))return Key;
+ // FREE-SFX-20261117: a recording where this build has one (Content/Audio/Raw/night, CC0, Docs/Research/Assets/FREE_SFX_20261117.md), none
+ // louder than the made sound: the truck's alarm (caralarm0, Freesound 513942), the Geiger counter's four counts and its pegged roar (gmclick0-3,
+ // geigerroar0: a Lionel 6B civil defence counter, Freesound 417424). Otherwise, and in the tests (S47Hap::Make), the sound is made.
+ {
+  const FString Nm(Name);
+  TSharedPtr<FS47AudioBuffer> Rec;
+  if(Nm==TEXT("alarm"))Rec=FS47Ambience::NightClip(TEXT("caralarm"));
+  else if(Nm==TEXT("gmroar"))Rec=FS47Ambience::NightClip(TEXT("geigerroar"));
+  else if(Nm.StartsWith(TEXT("gmclick")))Rec=FS47Ambience::NightClipAt(TEXT("gmclick"),FCString::Atoi(*Nm.RightChop(7)));
+  if(Rec.IsValid()){A->Buf.Add(Key,Rec);UE_LOG(LogS47Happen,Display,TEXT("S47: happening sound %s recorded, %.2f s"),*Key,Rec->Duration());return Key;}
+ }
  const float Hz=A->Ctx->SampleRate;
  const TArray<float> S=S47Hap::Make(Name,Hz);
  if(S.IsEmpty())return Key;

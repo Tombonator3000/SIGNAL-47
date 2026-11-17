@@ -410,7 +410,7 @@ void FS47InvasionExtras::Begin()
   Hud = SNew(S47InvasionExtrasLocal::SS47InvasionExtrasHud).Source(HudData);
   GEngine->GameViewport->AddViewportWidgetContent(Hud.ToSharedRef(), 28);
  }
- if (A.bPost && !bSaro && M->Audio) { FS47Sound O; O.At = PostAt + FVector(0, .5, 0); O.Gain = .32f; O.bLoop = true; M->Audio->LoopSfx(TEXT("invasionGen"), M->Audio->Or(TEXT("obsGenerator"), TEXT("engineIdle")), O); bGenSound = true; }
+ if (A.bPost && !bSaro && M->Audio) { FS47Sound O; O.At = PostAt + FVector(0, .5, 0); O.Gain = .32f; O.bLoop = true; M->Audio->LoopSfx(TEXT("invasionGen"), M->Audio->Or(TEXT("obsGenerator"), M->Audio->Recorded(TEXT("generator"), TEXT("engineIdle"))), O); bGenSound = true; }
  UE_LOG(LogS47InvasionExtras, Display, TEXT("S47: INVASION extras: %s (middle %.1f %.1f, power %s, lightning %s, best wave %d score %d)"), A.Label, A.X, A.Z, bSaro ? TEXT("SARO's own") : A.bPost ? TEXT("a stand-in generator") : TEXT("none"), A.bStrikes ? TEXT("yes") : TEXT("no"), BestWaveWas, BestScoreWas);
 }
 
@@ -687,7 +687,7 @@ void FS47InvasionExtras::StepPost(double Dt)
  {
   Say(S47InvasionExtrasLocal::Walkie(S47InvasionExtrasLocal::SayPowerBack), 4);
  }
- if (Power.bOn && !bGenSound && M->Audio) { FS47Sound O; O.At = PostAt + FVector(0, .5, 0); O.Gain = .32f; O.bLoop = true; M->Audio->LoopSfx(TEXT("invasionGen"), M->Audio->Or(TEXT("obsGenerator"), TEXT("engineIdle")), O); bGenSound = true; }
+ if (Power.bOn && !bGenSound && M->Audio) { FS47Sound O; O.At = PostAt + FVector(0, .5, 0); O.Gain = .32f; O.bLoop = true; M->Audio->LoopSfx(TEXT("invasionGen"), M->Audio->Or(TEXT("obsGenerator"), M->Audio->Recorded(TEXT("generator"), TEXT("engineIdle"))), O); bGenSound = true; }
  if (!Power.bOn && bGenSound && M->Audio) { M->Audio->Stop(TEXT("invasionGen"), .4f); bGenSound = false; }
  // the arena's lamps follow the power (out the step it goes, a stutter as it comes back: StepBoss), the generator's lamp and its smoke
  if (Turn > 0) LampPower = .4;

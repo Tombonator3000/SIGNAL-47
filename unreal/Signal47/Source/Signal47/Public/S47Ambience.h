@@ -118,6 +118,8 @@ public:
 	 *  <Prefix>0.wav, <Prefix>1.wav ... at random ("coyote", "train", "mill", "wires", "flush"). Null when this build has none:
 	 *  the sound is then made here, as before. Read once and kept. */
 	static TSharedPtr<FS47AudioBuffer> NightClip(const FString& Prefix);
+	/** The same, that one of them (Index modulo how many there are): FREE-SFX-20261117, the Geiger counter's four counts. */
+	static TSharedPtr<FS47AudioBuffer> NightClipAt(const FString& Prefix, int32 Index);
 	static int32 NightClips(const FString& Prefix);
 	/** How many of the far-off ones have been heard, by kind, since the night began (tests, F10). */
 	int32 FarHeard(const FString& Kind) const { return FarCounts.FindRef(Kind); }
