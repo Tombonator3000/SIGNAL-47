@@ -215,7 +215,7 @@ void FS47FreeformSession::Begin(const S47J::FObj& Saved,bool bLethal,bool bOneNi
  // A new Freeform game opens with the first-shift tutorial; dev/test runs opt in with -S47FreeformTutorial.
  Tutorial=!Saved&&M&&M->Flow&&(!M->Flow->bDevRun||FParse::Param(FCommandLine::Get(),TEXT("S47FreeformTutorial")))?1:0;
  DriveCheckAt=-1;DriveCheckDay=DriveCheckDish=DriveCheckTone=0;DriveCheckResult.Reset();TutorialJobId.Empty();FieldFocus=-1;bMailboxStart=false;bStationLocked=bDarkTold=false;
- DayNumber=1;WorldClock=8*3600;Cash=StartCash;BillWarnedDay=0;Loan=0;Selected=AudioSourceIndex=SelectedDish=0;WokenNight=RousedNight=0;WakeClock=0;ReviewWeek=Carried=StandbyTotal=0;LastPay=20;SideWeek=SidePaid=Repairs=0;OddDay=OddPaid=0;CloseTail=0;
+ DayNumber=1;WorldClock=8*3600;Cash=StartCash;BillWarnedDay=0;Loan=0;Selected=AudioSourceIndex=SelectedDish=0;WokenNight=RousedNight=FloorWokeNight=0;WakeClock=0;ReviewWeek=Carried=StandbyTotal=0;LastPay=20;SideWeek=SidePaid=Repairs=0;OddDay=OddPaid=0;CloseTail=0;
  Settle=CrossSample=AudioCursor=AutosaveAt=IntegrationPulse=0;CrossPoint=0;bCrossRunning=false;ArrayJob.Empty();
  SkyFix.Reset();SkyFixJob.Empty();SkyTabKey.Empty();SkyHandAt=-1; // RX-ACQUIRE-SKY-20261113: no chart, page or hand-over carried from another game
  if(!Saved&&bOneNight){Tutorial=0;WorldClock=17*3600+20*60;} // Story's one night: day 1, from the drive to SARO at 17:20 (Tom 12 Nov: like the old Story; at SARO about 18:00), nothing to teach
@@ -4166,27 +4166,39 @@ bool FS47FreeformSession::WakeBefore(double Target,double& Out)
  for(double Midnight=FMath::FloorToDouble(WorldClock/SecondsPerDay)*SecondsPerDay;Midnight<Target;Midnight+=SecondsPerDay)
  {
   const int32 Night=NightOf(Midnight);
+  // FLOOR-SLEEP-20261117 (Tom: something noticed every night): a night with nothing noticed yet, which the floor would open for, is
+  // not slept through. Where the night's own wake says no (calm, the night before was broken, nothing drawn), the floor's hour does;
+  // once a night, and only if nothing else wakes the player first.
+  const double FloorAt=FloorWokeNight==Night?-1.:FS47Happenings::FloorWakeAt(WorldClock,Target,Midnight,Night,Happenings&&Happenings->FloorWantsWake(Night),JobSeed);
+  const auto FloorWake=[&]()
+  {
+   if(FloorAt<0)return false;
+   FloorWokeNight=Night;WokenNight=Night;Out=FloorAt;
+   UE_LOG(LogTemp,Display,TEXT("S47: a rest is broken for the night's floor, night %d, nothing noticed yet"),Night);
+   return true;
+  };
   // DARK-OUT-20261117: a cot out on the land is in the county: their hours there start as much earlier as its full tier does.
   const double Two=Midnight+(RestPlace==ERest::Field?S47NightTiers::AwayStartHour(BodyStartHour(Night),Night)-24.:BodyStartHour(Night))*3600.;
-  if(Two<=WorldClock)continue;
-  if(Two>=Target)break;
-  if(Night<2||Night==WokenNight||QuietNight(Night))continue;
+  if(Two<=WorldClock){if(FloorWake())return true;continue;}
+  if(Two>=Target){if(FloorWake())return true;break;}
+  if(Night<2||Night==WokenNight||QuietNight(Night)){if(FloorWake())return true;continue;}
   if(RestPlace==ERest::Field)
   {
    WokenNight=Night;RousedNight=Night;Out=Two+FMath::FRandRange(60.f,900.f);
-   if(Out>=Target)continue;
+   if(Out>=Target){if(FloorWake())return true;continue;}
    FarmSite->TestFieldRoll(0.f); // Whatever it was is still out here: the night's field draw is theirs.
    return true;
   }
   // The night's own dice, thrown here because the scheduler would have slept through them. Spent whatever they say.
   WokenNight=Night;
   // Never two nights running: a night that always ends the same way is no longer a night.
-  if(RousedNight>0&&Night-RousedNight<=1)continue;
+  if(RousedNight>0&&Night-RousedNight<=1){if(FloorWake())return true;continue;}
   const double Wake=Two+FMath::FRandRange(300.f,3600.f);
   const bool bDue=Director->DrawForNight(Night,Wake)||FarmSite->WillStandAt(Two);
-  if(!bDue)continue;
+  if(!bDue){if(FloorWake())return true;continue;}
   Out=Wake;
   if(Out<Target){RousedNight=Night;return true;}
+  if(FloorWake())return true;
  }
  return false;
 }
