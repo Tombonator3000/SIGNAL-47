@@ -35,7 +35,18 @@ public:
  // LOOP-R2A-20261116: Check: what was done with the Account 7 check (0 not yet, 1 cashed, 2 kept as evidence, 3 cashed and Meridian
  // has said it knows), CheckDay the day it was decided, CheckAd the Ledger issue that carries the kept check's notice. Saved only when set.
  // BearingDay (LOOP-R2-SARO-OUT-20261116): the day April's file's last line was read as a bearing and its circle pencilled; 0 not yet.
- struct FState{TMap<FString,int32> Fired,Met;int32 AdIssue=0,WardNight=0,Check=0,CheckDay=0,CheckAd=0,BearingDay=0;};
+ // ReyesDay (LOOP-R4A-20261117): the day all eight were met and a page of Reyes's turned up behind April's file; 0 not yet.
+ struct FState{TMap<FString,int32> Fired,Met;int32 AdIssue=0,WardNight=0,Check=0,CheckDay=0,CheckAd=0,BearingDay=0,ReyesDay=0;};
+ // LOOP-R4A-20261117 (critic, round 4: the traces are there but not counted): a notebook sheet "CANDLEWOOD n OF 8" over the threads met;
+ // at eight of eight a page in Reyes's hand is filed in the records room, behind April's file, and counts two toward what is known of
+ // the operator before (FS47Predecessor::Known). A hint, never an explanation.
+ static int32 MetCount(const FState& St){int32 N=0;for(int32 I=0;I<int32(EClue::Count);++I)N+=Met(St,EClue(I))?1:0;return N;}
+ static FString CountTitle(int32 N){return FString::Printf(TEXT("CANDLEWOOD %d OF %d"),FMath::Clamp(N,0,int32(EClue::Count)),int32(EClue::Count));}
+ static FString CountText(const FState& St);
+ static FString ReyesPageText();
+ static bool ReyesDue(const FState& St){return St.ReyesDay<=0&&MetCount(St)>=int32(EClue::Count);}
+ static int32 KnownBonus(const FState& St){return St.ReyesDay>0?2:0;}
+ static bool CountSelfTest(TArray<FString>& Lines);
  static bool Fired(const FState& S,EClue C){return S.Fired.Contains(IdOf(C));}
  static bool Met(const FState& S,EClue C){return S.Met.Contains(IdOf(C));}
  // Pure: whether a clue not yet fired may come now. Never before its own condition, and never twice.
@@ -103,6 +114,7 @@ private:
  US47Main* M=nullptr;
  FState S;
  bool bLive=false,bSynced=false,bCallNight=true;
+ void NoteCount(int32 Day);
  double Look=0;
  bool Gather(FIn& Out) const;
  void Deliver(EClue C,const FIn& In);
