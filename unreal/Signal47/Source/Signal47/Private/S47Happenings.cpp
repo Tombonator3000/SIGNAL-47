@@ -2922,6 +2922,24 @@ bool FS47Happenings::FloorLeansDanger(float WeekDanger,bool bQuiet,int32 Seed,in
  return !bQuiet&&WeekDanger>0.f&&FS47NightRhythm::Roll(Seed,Night,0x464c4447u)<WeekDanger;
 }
 const TCHAR* FS47Happenings::FloorKind(const FString& Id){return IsDanger(Id)?TEXT("dangerous"):TEXT("calm");}
+double FS47Happenings::FloorWakeAt(double SleptFrom,double Target,double Midnight,int32 Night,bool bWants,int32 Seed)
+{
+ if(!bWants||Night<2)return -1;
+ const double Off=20.*60.*FS47NightRhythm::Roll(Seed,Night,0x464c5741u);
+ double At=Midnight+(FloorFrom-24.)*3600.+Off;
+ if(At<=SleptFrom)At=SleptFrom+600.+Off;
+ const double Latest=Midnight+(FloorUntil-24.)*3600.-15.*60.;
+ return At>Latest||At>=Target?-1.:At;
+}
+bool FS47Happenings::FloorWantsWake(int32 Night) const
+{
+ if(!M||!M->Freeform||!M->Freeform->RulesLive()||M->Freeform->InTutorial())return false;
+ const bool bAuthored=FS47StoryDirector::Of(M)!=nullptr||BigOwns(Night);
+ const bool bNoticed=NoticedNight==Night||(Tally.Night==Night&&Tally.NNoticed>0);
+ return FloorOpen(FloorFrom,Night,bNoticed,FloorNight,bAuthored);
+}
+double FS47Happenings::FloorBigCut(double BigHour){return BigHour>0?FMath::Min(BigHour+1.,28.5):27.5;}
+bool FS47Happenings::FloorBigHolds(bool bBigOwns,bool bBigLive,double Hour,double BigHour){return bBigLive||(bBigOwns&&Hour<FloorBigCut(BigHour));}
 bool FS47Happenings::FloorUneaseFits(int32 I){return FloorUneaseWhere(I)!=0;}
 uint32 FS47Happenings::FloorUneaseWhere(int32 I)
 {
@@ -2951,7 +2969,9 @@ void FS47Happenings::StepFloor()
  const int32 Night=FS47FreeformSession::NightOf(Clock);
  const double H=HourOfNight(Clock);
  // A Story night, the big night's own night and the first night are authored: left as they are.
- const bool bAuthored=FS47StoryDirector::Of(M)!=nullptr||BigOwns(Night)||BigLive();
+ // FLOOR-BIG-20261117: the big night's own night only until it has had its chance (FloorBigCut); not come by then, the floor may open.
+ const FBigPlan BigTonight=BigPlan();
+ const bool bAuthored=FS47StoryDirector::Of(M)!=nullptr||FloorBigHolds(BigOwns(Night),BigLive(),H,BigTonight.Night==Night?BigTonight.Hour:0.);
  const bool bNoticed=NoticedNight==Night||(Tally.Night==Night&&Tally.NNoticed>0);
  if(!FloorOpen(H,Night,bNoticed,FloorNight,bAuthored)||Clock<FloorTryClock)return;
  // Asked again every minute and a half of the clock: what holds the ground now, or a rest, may let go.
@@ -6332,6 +6352,32 @@ bool FS47Happenings::FloorSelfTest(TArray<FString>& Lines)
   Check(FCString::Strcmp(FloorKind(TEXT("car_light")),TEXT("dangerous"))==0&&FCString::Strcmp(FloorKind(TEXT("dogs_hush")),TEXT("calm"))==0&&FloorHeard(TEXT("car_light"))&&!FloorHeard(TEXT("figure_near")),
    TEXT("the floor's log names the kind: dangerous or calm (unease: unsettling)"));
  }
+ // FLOOR-SLEEP-20261117: a sleep over a night with nothing noticed is broken for the floor at 02:00 and up to twenty minutes; what
+ // FloorWantsWake asks is FloorOpen at the floor's first hour (noticed, the first night, authored, already had: no wake).
+ {
+  const double Mid=5*86400.,Hr=3600.;
+  bool bAtTwo=true,bInside=true;
+  for(const int32 Seed:{1,47,123456})for(int32 Night=2;Night<=30;++Night)
+  {
+   const double MidN=Night*86400.;
+   const double At=FloorWakeAt(MidN-2*Hr,MidN+8*Hr,MidN,Night,true,Seed);
+   bAtTwo&=At>=MidN+2*Hr&&At<=MidN+2*Hr+20*60;
+   const double Late=FloorWakeAt(MidN+3*Hr,MidN+8*Hr,MidN,Night,true,Seed);
+   bInside&=Late>=MidN+3*Hr+600&&Late<=MidN+3*Hr+1800;
+  }
+  Check(bAtTwo,TEXT("asleep before two with nothing noticed: woken between 02:00 and 02:20 for the floor"));
+  Check(bInside,TEXT("asleep inside the floor's hours with nothing noticed: woken ten to thirty minutes later"));
+  Check(FloorWakeAt(Mid-2*Hr,Mid+8*Hr,Mid,5,false,47)<0&&FloorWakeAt(Mid-2*Hr,Mid+8*Hr,Mid,1,true,47)<0&&FloorWakeAt(Mid+5.6*Hr,Mid+8*Hr,Mid,5,true,47)<0
+   &&FloorWakeAt(Mid-2*Hr,Mid+1.5*Hr,Mid,5,true,47)<0&&FloorWakeAt(Mid+5.1*Hr,Mid+8*Hr,Mid,5,true,47)<0,
+   TEXT("no wake for it when the floor does not want one, on the first night, asleep after half past five, up before two, or too late to offer"));
+  Check(FloorOpen(FloorFrom,5,false,0,false)&&!FloorOpen(FloorFrom,5,true,0,false)&&!FloorOpen(FloorFrom,1,false,0,false)&&!FloorOpen(FloorFrom,5,false,0,true)&&!FloorOpen(FloorFrom,5,false,5,false),
+   TEXT("what the sleep asks (FloorWantsWake): something noticed, the first night, an authored night or a floor already had wakes nobody"));
+ }
+ // FLOOR-BIG-20261117: the big night owns its night for the floor only until an hour past its hour (at most 04:30; 03:30 unknown).
+ Check(FloorBigHolds(true,false,26.5,26.1)&&!FloorBigHolds(true,false,27.11,26.1)&&FloorBigHolds(true,false,28.4,27.6)&&!FloorBigHolds(true,false,28.5,27.6)
+  &&FloorBigHolds(true,false,27.4,0.)&&!FloorBigHolds(true,false,27.5,0.)&&FloorBigHolds(true,true,29.,26.1)&&!FloorBigHolds(false,false,26.5,26.1)
+  &&FloorOpen(28.6,2,false,0,FloorBigHolds(true,false,28.6,27.6))&&!FloorOpen(26.5,2,false,0,FloorBigHolds(true,false,26.5,26.1)),
+  TEXT("the big night's night is shut to the floor until it has had its hour; not come by then, the floor may open; under way it holds"));
  // Saved: a Continue after the floor does not offer it again, nor after something was noticed; an older save has neither.
  {
   FS47Happenings A(nullptr);A.Begin(nullptr);A.FloorNight=6;A.NoticedNight=5;

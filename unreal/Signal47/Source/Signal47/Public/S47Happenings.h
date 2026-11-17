@@ -221,6 +221,19 @@ public:
  static bool FloorLeansDanger(float WeekDanger,bool bQuiet,int32 Seed,int32 Night);
  // FLOOR-DANGER-20261117: the kind the floor's log names: "dangerous" (IsDanger), else "calm" (the small events heard or seen).
  static const TCHAR* FloorKind(const FString& Id);
+ // FLOOR-SLEEP-20261117 (Tom: something noticed every night, before it ends): a sleep from SleptFrom to Target over the night whose
+ // midnight is Midnight is broken for the floor at 02:00 and a seeded 0-20 minutes (FloorFrom), or, asleep already inside the floor's
+ // hours, ten minutes and that after lying down; never later than a quarter to its close (05:15), never at or past Target. bWants:
+ // the floor would open for that night (FloorWantsWake). -1: no wake for it.
+ static double FloorWakeAt(double SleptFrom,double Target,double Midnight,int32 Night,bool bWants,int32 Seed);
+ // FLOOR-SLEEP-20261117: the floor would open for this night if the player were awake for it: from the second night, nothing noticed
+ // on it yet, the floor not yet had, not a Story night nor one the big night owns, where the night's own rules run.
+ bool FloorWantsWake(int32 Night) const;
+ // FLOOR-BIG-20261117: the big night owns its night for the floor only until it has had its chance: an hour past its planned hour
+ // (BigHour, on the night's clock; at most 04:30, when it no longer waits for the rhythm), 03:30 if unknown (<=0). Once it is under
+ // way it holds the ground itself (BigLive), and once it has come it was noticed (Noticed), which closes the floor anyway.
+ static double FloorBigCut(double BigHour);
+ static bool FloorBigHolds(bool bBigOwns,bool bBigLive,double Hour,double BigHour);
  static bool FloorHeard(const FString& Id);
  // The unease the floor may offer: heard or seen at the player at once (not the strong once-a-game ones, nor those that wait for a moment).
  static bool FloorUneaseFits(int32 I);

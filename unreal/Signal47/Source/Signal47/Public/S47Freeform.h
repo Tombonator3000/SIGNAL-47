@@ -1261,6 +1261,7 @@ private:
  double WorldClock=8*3600,Settle=0,AudioCursor=0,AutosaveAt=0,IntegrationPulse=0;
  int32 WokenNight=0;
  int32 RousedNight=0; // the last night a rest was really broken: never two running
+ int32 FloorWokeNight=0; // FLOOR-SLEEP-20261117: the last night a rest was broken for the night's floor (FS47Happenings::FloorWakeAt)
  bool bTestEvening=false,bTestFirstPulse=false,bTestRules=false;
  // FIELD-SOURCES-20261114 trinn 2: TestFieldPlace's (-1: the world's), and the next walkie tick and the next click under the printer
  int32 TestPlace=-1;double PulseRadioIn=0,PulsePatchIn=0;int32 PulseRadioBand=-1;double PulseRadioSaid=1e9; // TEXT-CALM-20261115: the band the walkie last said the ticks in (-1 none), seconds since
