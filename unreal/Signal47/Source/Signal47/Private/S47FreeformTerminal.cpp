@@ -47,7 +47,7 @@ namespace S47FreeformTerminal
   TFunction<FString()> ClockSource;
   FString StationSource; // CASES-OPS-20261109 (SetStation)
   TSharedPtr<SWidget> HeaderSource; // D81-HEADERS-20261116 (SetHeader)
-  bool bNoTitleTab=false; // TOM-TRACK-20261117 (HideTitleTab)
+  TSet<FString> NoTabTitles; // TOM-TRACK-20261117 (HideTitleTab)
   double Now(){return FPlatformTime::Seconds();}
   // FIX-20261110 (Tom: more effects, feedback and sound on the screens; the look stays).
   // The operator's hand on the station: every control reports its kind here and the owner's sink
@@ -213,7 +213,7 @@ namespace S47FreeformTerminal
  void SetClock(TFunction<FString()> Clock){ClockSource=MoveTemp(Clock);}
  void SetStation(const FString& Station){StationSource=Station;}
  void SetHeader(TSharedPtr<SWidget> Header){HeaderSource=MoveTemp(Header);}
- void HideTitleTab(){bNoTitleTab=true;}
+ void HideTitleTab(const FString& Title){NoTabTitles.Add(Title);}
  void SetSound(TFunction<void(int32)> Sink){SoundSink=MoveTemp(Sink);RefusedAt=-10;} // LOOP-R7A-20261117: a terminal opening or closing drops the last refusal
  // FEEL-TIERS-20261117: a primary key's answer (Act), and the refusal line of a key pressed while off (Refuse)
  void Answer(bool bOk){Verdict=bOk?1:0;}
@@ -405,7 +405,7 @@ namespace S47FreeformTerminal
   // A slow block cursor: the station is live even while nothing is selected.
   auto Cursor=[]{return SNew(STextBlock).Text(FText::FromString(TEXT("_"))).Font(S47Style::Mono(30)).ColorAndOpacity_Lambda([AmberNow=Amber]{return FSlateColor(AmberNow*(FMath::Fmod(Now(),1.1)<.6?1.f:0.f));});};
   // D81-HEADERS-20261116: the receiver's painted header, then the page's title in its amber box (SRxFrame's tab row)
-  const bool bTab=!bNoTitleTab;bNoTitleTab=false; // TOM-TRACK-20261117 (HideTitleTab): this Frame only
+  const bool bTab=!NoTabTitles.Contains(Title); // TOM-TRACK-20261117 (HideTitleTab)
   const TSharedRef<SWidget> Head=HeaderSource.IsValid()
    ?S47Kit::FW(SNew(SVerticalBox)
     +SVerticalBox::Slot().AutoHeight()[SNew(SBox).HeightOverride(68)[HeaderSource.ToSharedRef()]]

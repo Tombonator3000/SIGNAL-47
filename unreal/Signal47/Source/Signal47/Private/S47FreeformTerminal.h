@@ -42,8 +42,8 @@ namespace S47FreeformTerminal
  // page's title then stands in an amber box under it, as on the receiver. Null: the one-line row. The owner clears it with the clock.
  void SetHeader(TSharedPtr<SWidget> Header);
  // TOM-TRACK-20261117 (Tom, d98: «TRACKING / ARRAY CONTROL»-linja skal bort): the next Frame shows no amber title box under its painted
- // header (the title still names the page for its sound, scroll and idle glass). One Frame only: Frame clears it.
- void HideTitleTab();
+ // header for a page of this title (the title still names the page for its sound, scroll and idle glass).
+ void HideTitleTab(const FString& Title);
  // FIX-20261110: the operator's feedback and the tube's own life (the look itself is unchanged).
  // Sound: one sink for every control on the station. Kind 0 key, 1 the amber/primary action,
  // 2 a menu line or tab, 3 a knob step, 4 the cursor arriving on a control.
