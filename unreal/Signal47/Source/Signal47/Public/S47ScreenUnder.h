@@ -13,6 +13,13 @@ struct SIGNAL47_API FS47ScreenUnder
 	TSharedPtr<SWidget> Screen;
 	TFunction<void()> Closed;
 	static bool IsScreen(const TSharedPtr<SWidget>& W);
+	/** What a modal's close does (AS47HUD::CloseModal): nothing more, the screen under it back, or the screen closed with it. */
+	enum class EClose : uint8 { Plain, BackToScreen, ScreenToo };
+	static EClose OnClose(bool bSwapping, bool bPutDown, bool bHolds)
+	{
+		if (bSwapping || !bHolds) return EClose::Plain;
+		return bPutDown ? EClose::BackToScreen : EClose::ScreenToo;
+	}
 	bool Holds() const { return Screen.IsValid(); }
 	/** A paper is opening over Modal: a screen is kept under it (Modal empties; its close waits with it). False: nothing kept. */
 	bool Park(TSharedPtr<SWidget>& Modal, TFunction<void()>& ModalClosed);

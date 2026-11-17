@@ -988,7 +988,8 @@ void AS47HUD::CloseModal()
 	// OPS-READ-20261117: a paper put down by itself goes back to the screen it was read from, on its page and scroll; the input stays
 	// the menus' with the pointer shown, the walker held and the night paused. The keys go to the screen on the next tick, so the
 	// character of the key that put the paper down (E) is not typed on the screen.
-	if (!bSwappingModal && bDown && Under.Holds())
+	const FS47ScreenUnder::EClose After = FS47ScreenUnder::OnClose(bSwappingModal, bDown, Under.Holds());
+	if (After == FS47ScreenUnder::EClose::BackToScreen)
 	{
 		TFunction<void()> PaperFn = MoveTemp(ModalClosed);
 		ModalClosed = nullptr;
@@ -1009,7 +1010,7 @@ void AS47HUD::CloseModal()
 	}
 	// any other close of a paper over a screen closes the screen too (back in the room, as before)
 	TFunction<void()> UnderFn;
-	if (!bSwappingModal && Under.Holds())
+	if (After == FS47ScreenUnder::EClose::ScreenToo)
 	{
 		TSharedPtr<SWidget> Gone;
 		UnderFn = Under.Drop(Gone);
@@ -1048,8 +1049,9 @@ bool FS47ScreenUnder::Park(TSharedPtr<SWidget>& Modal, TFunction<void()>& ModalC
 	Modal.Reset();
 	Closed = MoveTemp(ModalClosed);
 	ModalClosed = nullptr;
-	// under the paper it takes no clicks (a click off its glass would step back from it)
+	// under the paper it takes no clicks (a click off its glass would step back from it), no keys, and lets go of the pointer
 	Screen->SetVisibility(EVisibility::HitTestInvisible);
+	StaticCastSharedPtr<SS47ScreenView>(Screen)->SetParked(true);
 	return true;
 }
 
@@ -1057,6 +1059,7 @@ bool FS47ScreenUnder::Restore(TSharedPtr<SWidget>& Modal, TFunction<void()>& Mod
 {
 	if (!Holds()) return false;
 	Screen->SetVisibility(EVisibility::Visible);
+	StaticCastSharedPtr<SS47ScreenView>(Screen)->SetParked(false);
 	Modal = MoveTemp(Screen);
 	Screen.Reset();
 	ModalClosed = MoveTemp(Closed);
@@ -1086,12 +1089,21 @@ bool FS47ScreenUnder::SelfTest(TArray<FString>& Lines)
 	TSharedPtr<SWidget> Modal = View;
 	TFunction<void()> ModalClosed = [&ScreenClosed] { ++ScreenClosed; };
 	FS47ScreenUnder U;
-	Check(U.Park(Modal, ModalClosed) && !Modal.IsValid() && !ModalClosed && U.Holds() && View->GetVisibility() == EVisibility::HitTestInvisible, TEXT("the screen waits under the paper, taking no clicks"));
+	Check(U.Park(Modal, ModalClosed) && !Modal.IsValid() && !ModalClosed && U.Holds() && View->GetVisibility() == EVisibility::HitTestInvisible && View->Parked(), TEXT("the screen waits under the paper, taking no clicks"));
+	const auto KeyEv = [](const FKey& K, bool bRepeat) { return FKeyEvent(K, FModifierKeysState(), 0, bRepeat, 0, 0); };
+	Check(!View->OnKeyDown(FGeometry(), KeyEv(EKeys::Escape, false)).IsEventHandled() && Left == 0, TEXT("a parked screen takes no Esc (the paper has it)"));
 	Modal = SNew(SS47Document).Doc(D).UI(nullptr).OnClose([] {});
 	Check(!U.Park(Modal, ModalClosed) && FS47ScreenUnder::IsScreen(U.Screen) && !FS47ScreenUnder::IsScreen(Modal), TEXT("a second paper keeps the same screen under it"));
 	// the paper put down by itself: the same screen, on the same page, with its own close
 	Modal.Reset();
-	Check(U.Restore(Modal, ModalClosed) && Modal == TSharedPtr<SWidget>(View) && View->KeyTarget() == TSharedPtr<SWidget>(Page) && !U.Holds() && View->GetVisibility() == EVisibility::Visible && ScreenClosed == 0 && Left == 0, TEXT("putting the paper down gives back the same screen and page"));
+	Check(U.Restore(Modal, ModalClosed) && Modal == TSharedPtr<SWidget>(View) && View->KeyTarget() == TSharedPtr<SWidget>(Page) && !U.Holds() && View->GetVisibility() == EVisibility::Visible && !View->Parked() && ScreenClosed == 0 && Left == 0, TEXT("putting the paper down gives back the same screen and page"));
+	View->OnKeyDown(FGeometry(), KeyEv(EKeys::Escape, false));
+	Check(Left == 0, TEXT("the moment after the paper is down, Esc does not step back from the screen too"));
+	View->OnKeyUp(FGeometry(), KeyEv(EKeys::Escape, false));
+	View->OnKeyDown(FGeometry(), KeyEv(EKeys::Escape, true));
+	Check(Left == 0, TEXT("a held key's repeat never steps back"));
+	View->OnKeyDown(FGeometry(), KeyEv(EKeys::Escape, false));
+	Check(Left == 1, TEXT("a second Esc, pressed again, steps back to the room"));
 	if (ModalClosed) ModalClosed();
 	Check(ScreenClosed == 1, TEXT("closing the screen afterwards is its own close, once (back to the room)"));
 	// another close of the paper: the screen goes with it
@@ -1101,6 +1113,10 @@ bool FS47ScreenUnder::SelfTest(TArray<FString>& Lines)
 	TFunction<void()> Fn = U.Drop(Gone);
 	if (Fn) Fn();
 	Check(Gone == TSharedPtr<SWidget>(View) && !U.Holds() && ScreenClosed == 2 && !U.Restore(Modal, ModalClosed), TEXT("a game close of the paper closes the screen under it too"));
+	using EC = FS47ScreenUnder::EClose;
+	Check(FS47ScreenUnder::OnClose(false, true, true) == EC::BackToScreen && FS47ScreenUnder::OnClose(false, false, true) == EC::ScreenToo
+		&& FS47ScreenUnder::OnClose(true, true, true) == EC::Plain && FS47ScreenUnder::OnClose(false, true, false) == EC::Plain,
+		TEXT("CloseModal: put down goes back, a game close takes the screen too, a swap or no screen does neither"));
 	TSharedPtr<SWidget> NotScreen = Page;
 	TFunction<void()> NoFn;
 	Check(!U.Park(NotScreen, NoFn) && NotScreen == TSharedPtr<SWidget>(Page), TEXT("only a station screen is kept under a paper"));
@@ -1250,7 +1266,8 @@ void AS47HUD::Tick(float DeltaSeconds)
 	{
 		const TSharedPtr<SWidget> Focused = FSlateApplication::Get().GetUserFocusedWidget(0);
 		const TSharedPtr<SWidget> Game = GEngine && GEngine->GameViewport ? StaticCastSharedPtr<SWidget>(GEngine->GameViewport->GetGameViewportWidget()) : nullptr;
-		if (!Focused.IsValid() || Focused == Game) FSlateApplication::Get().SetAllUserFocus(Modal, EFocusCause::SetDirectly);
+		// OPS-READ-20261117: nor the screen under a paper (a click on its glass opened the paper and may have left it the keys)
+		if (!Focused.IsValid() || Focused == Game || (Under.Holds() && Under.Screen->HasAnyUserFocusOrFocusedDescendants())) FSlateApplication::Get().SetAllUserFocus(Modal, EFocusCause::SetDirectly);
 	}
 	APlayerController* PC = GetOwningPlayerController();
 	// (Tab and the notebook's other keys are the flow's, registered with M->OnKey)
