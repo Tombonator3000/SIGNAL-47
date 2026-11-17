@@ -14,6 +14,7 @@
 #include "S47Audio.h"
 #include "S47FieldRadio.h"
 #include "S47Script.h"
+#include "S47Dossier.h"
 
 DEFINE_LOG_CATEGORY_STATIC(LogS47MissionMine,Log,All);
 
@@ -41,6 +42,9 @@ namespace S47MMine
   const TCHAR* Opens=TEXT("SARO LOG / Ticks in threes off the main beam, low on the west side, toward the line shack. A fix there would say where they point. Marked on your map.");
   const TCHAR* DaleOpens=TEXT("Your log has ticks out west again. Threes. Go out to the line shack and listen, if you want the pay. Not further than you have to.");
   const TCHAR* Shack=TEXT("At the line shack the walkie picks up the ticks, three and a gap, three and a gap. The fix points on west, to the Esperanza mine. Circled on your map. Nothing more to do at the shack.");
+  // R9A-20261117 (paper-play critic 9): back at a line shack already looked at (place_shack), its door-frame tally has moved on by one
+  const TCHAR* ShackTally=TEXT(" The tally on the door frame is up by one since you were here: the last group has four now.");
+  FString ShackWords(bool bSeenBefore){return FString(Shack)+(bSeenBefore?ShackTally:TEXT(""));}
   FString Log(const FString& At){return FString::Printf(TEXT("SARO LOG / %s: ticks in threes, twice. The fix points on west, to the Esperanza mine. Circled on your map. No field credit."),*At);}
   const TCHAR* Mouth=TEXT("Cold air comes out of the adit, steady as a fan. The boards are stacked neat beside it, the way somebody left them. Watch it from a little way off, out of the draught.");
   const TCHAR* MouthFile=TEXT(" April's file put a bearing on this hillside.");
@@ -182,7 +186,7 @@ void FS47MissionMine::Ended(const FString& Sc,bool bWhole)
  {
   const bool bField=Sc==TEXT("followup_shack");
   FS47MissionEvidence E;E.Id=TEXT("followup");E.Kind=bField?TEXT("field"):TEXT("log");E.Night=Night;E.Clock=Now;E.Where=bField?TEXT("shack"):TEXT("saro");St.Note(E);
-  const FString Words=bField?FString(S47MMine::Say::Shack):S47MMine::Say::Log(S47MMine::Clock(Now));
+  const FString Words=bField?S47MMine::Say::ShackWords(M->Freeform->HasFinding(TEXT("place_shack"))):S47MMine::Say::Log(S47MMine::Clock(Now));
   Toast(Words,8);Record(TEXT("esperanza-followup"),Words);
  }
  if(Sc==TEXT("mouth"))
@@ -315,7 +319,7 @@ bool FS47MissionMine::SelfTest(TArray<FString>& Lines)
   using namespace S47MMine::Say;
   TArray<FString> All;
   for(const TCHAR* W:{RowSignal,RowMine,RowWatch,RowWatchUp,RowReport,S47MMine::Say::Opens,DaleOpens,Shack,Mouth,Hum,Breath,Light,Done,Left,Dawn,Filed})All.Add(W);
-  All.Add(Log(TEXT("02:10")));All.Add(FString(Mouth)+MouthFile);All.Add(S47MMine::Say::Report(4,TEXT("Fix."),true,true));
+  All.Add(Log(TEXT("02:10")));All.Add(FString(Mouth)+MouthFile);All.Add(ShackWords(true));All.Add(S47MMine::Say::Report(4,TEXT("Fix."),true,true));
   bool bLint=true;FString Why;
   for(const FString& T:All)
   {
@@ -323,6 +327,9 @@ bool FS47MissionMine::SelfTest(TArray<FString>& Lines)
    for(const TCHAR* W:{TEXT("Reyes"),TEXT("47"),TEXT("alien"),TEXT("UFO"),TEXT("taken"),TEXT("government")})if(T.Contains(W))bLint=false,Why=W;
   }
   Check(bLint,Why.IsEmpty()?FString(TEXT("every word keeps to Freeform's limits: no name for the one before, no 47, nothing said of what it is")):TEXT("a word over the line: ")+Why);
+  const FS47Places::FDef* ShackDef=FS47Places::Def(TEXT("shack"));
+  Check(ShackWords(false)==Shack&&ShackWords(true).StartsWith(Shack)&&ShackWords(true).Contains(TEXT("door frame"))&&ShackDef&&FString(ShackDef->Finding).Contains(TEXT("tally on the door frame"))&&FString(ShackDef->Finding).Contains(TEXT("stops at three"))
+   &&S47Dossier::LintWords({ShackWords(true)}).IsEmpty(),TEXT("R9A 9: at a line shack already looked at, the tally on its door frame (the place's own record) is up by one"));
  }
  return bAll;
 }
