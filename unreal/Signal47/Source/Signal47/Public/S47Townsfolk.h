@@ -49,6 +49,8 @@ public:
 	bool Away(const FString& Who) const;
 	// The day Who went (0: not gone). M7-SPREAD-20261113: the late case's rack log the day after (FS47Predecessor::LateRackDue).
 	int32 GoneDay(const FString& Who) const { const FGone* G = Gone.FindByPredicate([&Who](const FGone& Each) { return Each.Who == Who; }); return G ? G->Day : 0; }
+	// WEEK3-CASE-20261117: the day Who is back, from 08:00 (0: not gone). The week-three case's night is before it (FS47WeekCasePost).
+	int32 BackDay(const FString& Who) const { const FGone* G = Gone.FindByPredicate([&Who](const FGone& Each) { return Each.Who == Who; }); return G ? G->Back : 0; }
 	// Whoever is gone in the running game (one game at a time).
 	static bool AwayNow(const FString& Who);
 	// What the town has seen, for FS47RadioTips' "town:" lines: "away_deputy" while the deputy is gone, "back_deputy" for three

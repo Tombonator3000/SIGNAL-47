@@ -28,6 +28,7 @@
 #include "S47Happenings.h"
 #include "S47EventScript.h"
 #include "S47WeekCase.h"
+#include "S47WeekCasePost.h"
 #include "S47StoryDirector.h"
 #include "S47CaseFieldTests.h"
 #include "S47RoomLights.h"
@@ -219,7 +220,7 @@ namespace
    // LOOP-R10B: the barn heard after the farm's lights, and nobody went
    Seen=TEXT("The barn's tin door is bent outward at the bottom. The dirt in front of it is pressed flat.");
    Key=FString::Printf(TEXT("farm_barn_d%d_visit"),Day);
-   Record=FString::Printf(TEXT("The lower edge of the Alderete barn's tin door is bent outward, as if pushed from inside, at about knee height. The dirt in front of it is pressed flat in a ring a few metres across. The knock from the barn was heard at %s; nobody went to look."),*HourText(L.Clock));
+   Record=FString::Printf(TEXT("The lower edge of the Alderete barn's tin door is bent outward, as if pushed from inside, at about knee height. The dirt in front of it is pressed flat in a ring a few yards across. The knock from the barn was heard at %s; nobody went to look."),*HourText(L.Clock));
   }
   else
   {
@@ -767,7 +768,8 @@ bool FS47FreeformDirector::Eligible(const FString& Id,bool Forced,double At)cons
  if(S47DirectorCam::On(M)||FS47DevWaves::On(M))return false; // (and the F10 wave shooter, a dev toy)
  const auto* D=Definition(Id);if(!bEnabled||!D||!M||!M->Freeform||!M->Freeform->Active()||!M->Web||!M->Web->IsLoaded()||!Event.IsEmpty()||M->Freeform->Held())return false;
  // CRIT9-20261109: from ten to two the night is the week's case's: no threat, major or presence on the ground before it begins.
- if(!Forced&&FS47WeekCase::HoldsFarm(M))
+ // WEEK3-CASE-20261117: the same from the week-three case's call until it begins at its place in town (FS47WeekCasePost::HoldsPlace).
+ if(!Forced&&(FS47WeekCase::HoldsFarm(M)||FS47WeekCasePost::HoldsPlace(M)))
  {
   const FS47RhythmEvent* E=M->Rhythm?M->Rhythm->Data().Find(FName(*Id)):nullptr;
   if(D->Family==TEXT("threat")||D->Family==TEXT("major")||(E&&E->bGround&&E->Level>=ES47RhythmLevel::Presence))return false;
@@ -800,7 +802,9 @@ bool FS47FreeformDirector::Eligible(const FString& Id,bool Forced,double At)cons
   // The evening is a normal job: hints, sounds, lights in the sky. What the rhythm file calls full (TIERS-20261109: a body, and the
   // close pass, a hull beside the player) waits for their hours, which never begin before the full tier (S47NightTiers).
   const bool bFull=M->Rhythm?M->Rhythm->TierOf(FName(*Id))==ES47Allowed::Full:(Id==TEXT("observer")||Id==TEXT("service_presence")||Id==TEXT("feeder_presence")||Id==TEXT("array_presence")||Id==TEXT("close_pass"));
-  if(bFull&&!M->Freeform->TheirHoursNow(Clock))return false;
+  // DARK-OUT-20261117: out in the county (the feeder line on the road) their hours come earlier; what is SARO's own keeps SARO's.
+  // Asked for a later hour (At), the player's place then is not known: what is out on the land is asked as out there.
+  if(bFull&&!M->Freeform->TheirHoursNow(Clock,FS47Rhythm::OutThere(M->Rhythm?M->Rhythm->Data().Find(FName(*Id)):nullptr,At>=0||M->Freeform->AwayOutdoorsNow())))return false;
   if(Id!=TEXT("dusk_orb"))if(const int32* Last=LastDays.Find(Id))if(Today-*Last<CoolFor(Id,*Last))return false;
   // PT-FEEDER-20261109: the big night's night is its own, and a report is the night's one pointing-out.
   if(Id==TEXT("town_lights")||Id==TEXT("farm_lights"))
@@ -1281,10 +1285,11 @@ void FS47FreeformDirector::FillPointOuts(int32 Night)
  if(M)Changed();
 }
 bool FS47FreeformDirector::TierAllowsAt(ES47Allowed Need,double Clock,int32 Night){return S47NightTiers::Allows(Need,FMath::Fmod(FMath::Max(0.,Clock),86400.)/3600.,Night);}
+// DARK-OUT-20261117: what a slip points at is out on the land, where the player would go: the county's tier (S47NightTiers::AtPlace).
 bool FS47FreeformDirector::MayPointAt(const FString& EventId,double Clock,int32 Night) const
 {
  const FS47RhythmEvent* E=M&&M->Rhythm?M->Rhythm->Data().Find(FName(*EventId)):nullptr;
- return TierAllowsAt(E?E->Tier:ES47Allowed::Full,Clock,Night);
+ return S47NightTiers::AllowsAt(E?E->Tier:ES47Allowed::Full,FMath::Fmod(FMath::Max(0.,Clock),86400.)/3600.,Night,true);
 }
 void FS47FreeformDirector::FillRhythm(FS47RhythmNow& Out) const
 {
@@ -2703,8 +2708,9 @@ bool FS47FreeformDirector::SelfTest(TArray<FString>& Lines)
   FS47FreeformDirector Back(nullptr);Back.Begin(S47J::Read(S47J::Write(Point.Save())));
   const double Evening=3*86400.+21*3600.,Late=4*86400.+3*3600.;
   Check(bFirst&&!Point.MayPointOut(4)&&!Back.MayPointOut(4)&&Back.MayPointOut(5)&&!S47J::Write(Saved).Contains(TEXT("pointNight"))
-   &&TierAllowsAt(ES47Allowed::Hint,Evening,4)&&!TierAllowsAt(ES47Allowed::Full,Evening,4)&&!TierAllowsAt(ES47Allowed::Glimpse,Evening,4)&&TierAllowsAt(ES47Allowed::Full,Late,4)&&!Point.MayPointAt(TEXT("no_such_event"),Evening,4),
-   TEXT("at most one pointing-out a night, kept over a Continue and new the next night; before midnight only a hint may be pointed at"));
+   &&TierAllowsAt(ES47Allowed::Hint,Evening,4)&&!TierAllowsAt(ES47Allowed::Full,Evening,4)&&!TierAllowsAt(ES47Allowed::Glimpse,Evening,4)&&TierAllowsAt(ES47Allowed::Full,Late,4)&&!Point.MayPointAt(TEXT("no_such_event"),Evening,4)
+   &&Point.MayPointAt(TEXT("no_such_event"),4*86400.+.5*3600.,4)&&!TierAllowsAt(ES47Allowed::Full,4*86400.+.5*3600.,4),
+   TEXT("at most one pointing-out a night, kept over a Continue and new the next night; before midnight only a hint may be pointed at, a full meeting's place out on the land from midnight in the first week (DARK-OUT-20261117)"));
  }
  {
   // LOOP-4-20261109: the array's burst and a landing the array logs take the night's one pointing-out too (FS47Happenings::

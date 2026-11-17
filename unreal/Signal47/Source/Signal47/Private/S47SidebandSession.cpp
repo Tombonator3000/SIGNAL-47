@@ -90,9 +90,9 @@ FS47Sideband::~FS47Sideband()
 	*bAlive = false;
 }
 
-S47Sideband::ETier FS47Sideband::TierAt(double Clock, int32 Night)
+S47Sideband::ETier FS47Sideband::TierAt(double Clock, int32 Night, bool bAwayOutdoors)
 {
-	const ES47Allowed A = S47NightTiers::AtClock(Clock, Night);
+	const ES47Allowed A = S47NightTiers::AtClockPlace(Clock, Night, bAwayOutdoors);
 	return A == ES47Allowed::Full ? S47Sideband::ETier::Full : A == ES47Allowed::Glimpse ? S47Sideband::ETier::Glimpse : S47Sideband::ETier::Hint;
 }
 
@@ -144,7 +144,7 @@ S47Sideband::FDrive FS47Sideband::Read() const
 	const FS47FreeformSession& F = *M->Freeform;
 	D.bFreeform = true;
 	const double Clock = F.Clock();
-	D.Tier = TierAt(Clock, FS47FreeformSession::NightOf(Clock));
+	D.Tier = TierAt(Clock, FS47FreeformSession::NightOf(Clock), F.AwayOutdoorsNow()); // LOOP-R13A (4): where the player is
 	D.NightHour = S47NightTiers::NightHour(FMath::Fmod(FMath::Max(0., Clock), 86400.) / 3600.);
 	D.Fatigue = F.Fatigue ? F.Fatigue->Level() : 0.;
 	D.Stress = M->Stress ? M->Stress->Level() : 0.;
@@ -193,7 +193,7 @@ bool FS47Sideband::MomentFor(int32 Scare, double Strength, bool bAudition)
 	(void)Strength;
 	if (bAudition || !CanOwn() || SceneRunning()) return false;
 	const double Clock = M->Freeform->Clock();
-	const S47Sideband::ETier Tier = MomentTier(Scare, TierAt(Clock, FS47FreeformSession::NightOf(Clock)));
+	const S47Sideband::ETier Tier = MomentTier(Scare, TierAt(Clock, FS47FreeformSession::NightOf(Clock), M->Freeform->AwayOutdoorsNow())); // LOOP-R13A (4)
 	FString Why;
 	FireMoment(Tier, false, -1, Why);
 	LastWhy = Why;

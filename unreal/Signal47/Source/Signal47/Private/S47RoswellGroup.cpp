@@ -210,7 +210,8 @@ void FS47RoswellGroup::Update(double Dt,const FS47GlimpsesIn& Input)
  if (M->Freeform)
  {
   const double Clock=M->Freeform->Clock(); StareNight=FS47FreeformSession::NightOf(Clock);
-  bStare=S47Stare::ForGroup(P->bControlled,M->IsFreeform(),M->Freeform->RulesLive(),Clock,StareNight);
+  // LOOP-R13A (5): out in the county the county's full hour, as the meeting's own (asked only for a meeting's body)
+  bStare=S47Stare::ForGroup(P->bControlled,M->IsFreeform(),M->Freeform->RulesLive(),Clock,StareNight,P->bControlled&&M->Freeform->AwayOutdoorsNow());
  }
  if (!bHeld && !P->bDev && !P->bControlled && Input.bOk && !Input.Scene.IsEmpty() && Active==0 && NightCount<8 && Input.May!=TOptional<bool>(false))
  {

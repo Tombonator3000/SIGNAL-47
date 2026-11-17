@@ -1,4 +1,5 @@
 #include "S47Freeform.h"
+#include "HAL/PlatformTime.h"
 #include "S47EventPlaces.h"
 #include "S47FieldSources.h"
 #include "S47Flow.h"
@@ -18,6 +19,9 @@
 #include "S47UI.h"
 #include "S47Walker.h"
 #include "S47Web.h"
+#include "S47World.h"
+#include "S47Taken.h"
+#include "S47NightTiers.h"
 #include "HAL/PlatformMisc.h"
 #include "Misc/CommandLine.h"
 #include "Misc/Parse.h"
@@ -269,6 +273,17 @@ FString FS47FreeformSession::PulsePacketLine(const FJob& J) const
  }
 }
 bool FS47FreeformSession::AtSaroNow() const{return M&&M->Web&&M->Web->Area()==TEXT("saro");}
+bool FS47FreeformSession::AwayOutdoorsNow() const
+{
+ if(!M||!M->Web||!M->Player)return false;
+ const bool bDriving=M->World&&M->World->bDriving;
+ const FString Area=M->Web->Area();const FVector2D Pos(M->Player->Pos.X,M->Player->Pos.Z);const double Now=FPlatformTime::Seconds();
+ if(AwayCacheFresh(Now,AwayCacheAt,Area==AwayCacheArea,bDriving==bAwayCacheDriving,FVector2D::Distance(Pos,AwayCachePos)))return bAwayCache;
+ // By the area and where in it first; the roof's trace only when that leaves it open (on foot, out of SARO's ground).
+ bAwayCache=S47NightTiers::AwayOutdoors(Area,Pos.X,Pos.Y,bDriving,[this]{return Taken&&Taken->Indoors();});
+ AwayCacheAt=Now;AwayCacheArea=Area;AwayCachePos=Pos;bAwayCacheDriving=bDriving;
+ return bAwayCache;
+}
 bool FS47FreeformSession::FieldWorkHolds() const
 {
  if(!SourcesLive())return false;
@@ -300,7 +315,8 @@ void FS47FreeformSession::StepPulse(double Dt)
   {
    Card->bHeldLate=true;
    UE_LOG(LogTemp,Display,TEXT("S47: night watch %s held for field work until 06:30 (night %d)"),*Card->Id,Night);
-   const bool bDale=M&&M->FieldRadio&&M->FieldRadio->HearsDale()&&M->FieldRadio->Message(TEXT("DALE: ")+HeldWords());
+   // LOOP-R13B-20261117: not while Dale's bench is empty before the big night (HearsDaleNow); the toast says it alone then
+   const bool bDale=M&&M->FieldRadio&&M->FieldRadio->HearsDaleNow()&&M->FieldRadio->Message(TEXT("DALE: ")+HeldWords());
    if(M&&M->UI)M->UI->Toast(HeldNote(),bDale?6:8);
    Changed();
   }

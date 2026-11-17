@@ -92,6 +92,7 @@
 #include "S47Flow.h"
 #include "S47Happenings.h"
 #include "S47WeekCase.h"
+#include "S47WeekCasePost.h"
 #include "S47Fatigue.h"
 #include "S47WeatherLive.h"
 #include "S47Observing.h"
@@ -439,6 +440,7 @@ void FS47FreeformSession::Begin(const S47J::FObj& Saved,bool bLethal,bool bOneNi
  if(!RoadCar)RoadCar=MakeShared<FS47RoadsideCar>(M);RoadCar->Begin(S47J::Obj(Saved,TEXT("roadCar")));
  if(!Happenings)Happenings=MakeShared<FS47Happenings>(M);Happenings->Begin(S47J::Obj(Saved,TEXT("happenings")));
  if(!WeekCase)WeekCase=MakeShared<FS47WeekCase>(M);WeekCase->Begin(S47J::Obj(Saved,TEXT("weekCase")));
+ if(!WeekPost)WeekPost=MakeShared<FS47WeekCasePost>(M);WeekPost->Begin(S47J::Obj(Saved,TEXT("weekPost")));
  if(!Scripts)Scripts=MakeShared<FS47ScriptPlayer>(M);Scripts->Begin(S47J::Obj(Saved,TEXT("scripts")));
  if(!NightLog)NightLog=MakeShared<FS47NightLog>(M);NightLog->Begin(S47J::Obj(Saved,TEXT("nightLog")));
  if(!Tape)Tape=MakeShared<FS47Tape>(M);Tape->Begin(S47J::Obj(Saved,TEXT("tape")));
@@ -486,6 +488,7 @@ void FS47FreeformSession::Stop()
  if(Director)Director->Stop();if(AudioDesk)AudioDesk->Stop();if(Decor)Decor->Stop();if(IndoorDread)IndoorDread->Stop();if(Taken)Taken->Stop();if(Aftermath)Aftermath->Stop();if(Deputy)Deputy->Stop();if(Gear)Gear->Stop();if(Places)Places->Stop();if(StrikeField)StrikeField->Stop();if(Balloon)Balloon->Stop();if(Predecessor)Predecessor->Stop();if(TruckLamp)TruckLamp->Stop();if(YardAlarm)YardAlarm->Stop();if(TripCamera)TripCamera->Stop();if(RoadCar)RoadCar->Stop();if(FarmSite)FarmSite->Stop();if(FarmNight)FarmNight->Stop();if(HouseDoors)HouseDoors->Stop();if(Field)Field->Stop();
  if(Happenings)Happenings->Stop();
  if(WeekCase)WeekCase->Stop();
+ if(WeekPost)WeekPost->Stop();
  if(Scripts&&bCanRestore)Scripts->Stop();
  // CRIT6-20261109: the cab's controller is in the world, which the purge may already have taken.
  if(Outfit&&bCanRestore)Outfit->Stop();
@@ -920,6 +923,7 @@ void FS47FreeformSession::Step(double Dt)
  if(RoadCar)RoadCar->Step(D);
  if(Happenings)Happenings->Step(D);
  if(WeekCase)WeekCase->Step(D);
+ if(WeekPost)WeekPost->Step(D);
  if(Scripts)Scripts->Step(D);
  if(NightLog)NightLog->Step(D);
  if(Tape)Tape->Step(Dt);
@@ -4162,7 +4166,8 @@ bool FS47FreeformSession::WakeBefore(double Target,double& Out)
  for(double Midnight=FMath::FloorToDouble(WorldClock/SecondsPerDay)*SecondsPerDay;Midnight<Target;Midnight+=SecondsPerDay)
  {
   const int32 Night=NightOf(Midnight);
-  const double Two=Midnight+BodyStartHour(Night)*3600.;
+  // DARK-OUT-20261117: a cot out on the land is in the county: their hours there start as much earlier as its full tier does.
+  const double Two=Midnight+(RestPlace==ERest::Field?S47NightTiers::AwayStartHour(BodyStartHour(Night),Night)-24.:BodyStartHour(Night))*3600.;
   if(Two<=WorldClock)continue;
   if(Two>=Target)break;
   if(Night<2||Night==WokenNight||QuietNight(Night))continue;
@@ -4504,8 +4509,8 @@ void FS47FreeformSession::StepWeeklyReview()
   Running+=FString::Printf(TEXT("\nFIELD ALLOWANCE FROM THE UNIVERSITY, FIXED AT $%d A WEEK, NOT A DOLLAR MORE. RECEIVED $%d THIS WEEK"),int32(SideCap),SideWeek==ReviewWeek?SidePaid:0); // CHAIN-5-20261109
   if(X.Tapes>0)Running+=FString::Printf(TEXT("\nCASSETTES, %d %s $%d"),X.Tapes,X.Tapes==1?TEXT("TAKE"):TEXT("TAKES"),X.Tape);
   if(X.Repairs>0)Running+=FString::Printf(TEXT("\nREPAIRS TO GEAR DAMAGED IN THE FIELD $%d"),X.Repairs);
-  if(X.Poor>0)Running+=FString::Printf(TEXT("\nDR. WARD: RE-CHECK OF %d %s NOBODY CAN READ $%d. Tune before you record."),X.Poor,X.Poor==1?TEXT("RECORDING"):TEXT("RECORDINGS"),X.Fee);
-  RecordEvidence(FString::Printf(TEXT("week-review-%d"),ReviewWeek),FString::Printf(TEXT("SARO OPERATIONS / WEEKLY REVIEW / WEEK %d\nCOUNTY LINE AND FAULT TARIFF, %d ANTENNAS OUT OF SERVICE AT $%d.%02d $%d\nFUEL AND STORES ACCOUNT $%d%s\nCARRIED FROM LAST REVIEW $%d\nPAID FROM THE BUDGET $%d\nCARRIED TO THE NEXT REVIEW $%d%s\nWhat is carried stays on this sheet. It does not touch the requisition and nothing is cut off.%s"),ReviewWeek,27-AvailableDishCount(),UpkeepHalves(ReviewWeek)/2,UpkeepHalves(ReviewWeek)%2*50,ReviewPowerFor(ReviewWeek,AvailableDishCount()),ReviewFuel,*Running,Before,Paid,Carried,*ForgivenLine(Forgiven),Predecessor?*Predecessor->ReviewLine():TEXT("")));
+  if(X.Poor>0)Running+=FString::Printf(TEXT("\nDR. WARD: RE-CHECK OF %d %s NOBODY CAN READ $%d. TUNE BEFORE YOU RECORD."),X.Poor,X.Poor==1?TEXT("RECORDING"):TEXT("RECORDINGS"),X.Fee);
+  RecordEvidence(FString::Printf(TEXT("week-review-%d"),ReviewWeek),FString::Printf(TEXT("SARO OPERATIONS / WEEKLY REVIEW / WEEK %d\nCOUNTY LINE AND FAULT TARIFF, %d ANTENNAS OUT OF SERVICE AT $%d.%02d EACH, TOTAL $%d\nFUEL AND STORES ACCOUNT $%d%s\nCARRIED FROM LAST REVIEW $%d\nPAID FROM THE BUDGET $%d\nCARRIED TO THE NEXT REVIEW $%d%s\nWHAT IS CARRIED STAYS ON THIS SHEET. IT DOES NOT TOUCH THE REQUISITION AND NOTHING IS CUT OFF.%s"),ReviewWeek,27-AvailableDishCount(),UpkeepHalves(ReviewWeek)/2,UpkeepHalves(ReviewWeek)%2*50,ReviewPowerFor(ReviewWeek,AvailableDishCount()),ReviewFuel,*Running,Before,Paid,Carried,*ForgivenLine(Forgiven),Predecessor?*Predecessor->ReviewLine():TEXT("")));
   // The statement comes by post as well (FS47Mail): the same figures, on paper.
   if(Mail)Mail->PostWeekStatement(ReviewWeek);
   // FEEL-TIERS-20261117: the first is a milestone; the rest a phase, the printer's sheet for a second and the pay stamp.
@@ -4677,6 +4682,14 @@ bool FS47FreeformSession::NightStarted(double AtClock)const
  return Hour>=BodyStartHour(NightOf(AtClock))&&Hour<FS47NightRhythm::EndHour;
 }
 bool FS47FreeformSession::TheirHoursNow(double AtClock)const{return !QuietNight(NightOf(AtClock))&&NightStarted(AtClock);}
+bool FS47FreeformSession::TheirHoursNow(double AtClock,bool bAwayOutdoors)const
+{
+ if(!bAwayOutdoors)return TheirHoursNow(AtClock);
+ const int32 Night=NightOf(AtClock);
+ if(QuietNight(Night))return false;
+ const double H=S47NightTiers::NightHour(FMath::Fmod(FMath::Max(0.,AtClock),SecondsPerDay)/3600.);
+ return H>=S47NightTiers::AwayStartHour(BodyStartHour(Night),Night)&&H<24.+FS47NightRhythm::EndHour;
+}
 float FS47FreeformSession::SiteVisitChance()const{return RulesLive()?FS47NightRhythm::VisitChance(DayNumber):.6f;}
 bool FS47FreeformSession::FaultDueLater()const
 {
@@ -4812,7 +4825,7 @@ bool FS47FreeformSession::LetterWaits(const FString& Line)
 }
 FString FS47FreeformSession::AvailableActivities(FString* Card)const
 {
- // M7-HUD-20261109: Dr. Ward's letter (why the player is here at all) or his assessment, once the first shift is done: that comes
+ // M7-HUD-20261109: Dr. Ward's letter (why the player is here at all) or her assessment, once the first shift is done: that comes
  // first, and the day's work after it. Not out to the box at the road in the small hours, when it can wait for the morning.
  if(Predecessor&&Tutorial==0)
  {
@@ -6135,7 +6148,7 @@ const TSet<FString>& FS47FreeformSession::ListedSaveKeys()
  TEXT("roadCar"),TEXT("round"),TEXT("rousedNight"),TEXT("saroKnows"),TEXT("scripts"),TEXT("selected"),TEXT("serviceGuide"),TEXT("settle"),
  TEXT("sidePaid"),TEXT("sideWeek"),TEXT("skyFaultUntil"),TEXT("sources"),TEXT("standbyPaid"),TEXT("stationFilesSeen"),TEXT("stationLocked"),
  TEXT("strike"),TEXT("tape"),TEXT("tips"),TEXT("townsfolk"),TEXT("townUse"),TEXT("tripCamera"),TEXT("tubeRemarkDay"),TEXT("tubeWornDay"),
- TEXT("tutorial"),TEXT("tutorialJobId"),TEXT("upgrades"),TEXT("v"),TEXT("visitors"),TEXT("wardReport"),TEXT("weekCase"),TEXT("wokenNight"),
+ TEXT("tutorial"),TEXT("tutorialJobId"),TEXT("upgrades"),TEXT("v"),TEXT("visitors"),TEXT("wardReport"),TEXT("weekCase"),TEXT("weekPost"),TEXT("wokenNight"),
  TEXT("wornTubes"),TEXT("notePlan"),TEXT("binderFiled"),TEXT("dossier"),TEXT("habitCame"),TEXT("casts"),TEXT("fieldPay"),TEXT("fogged"),
  TEXT("greyTraces"),TEXT("kitOpen"),TEXT("nightPay"),TEXT("samples"),TEXT("minutes"),TEXT("telex"),TEXT("mugAt"),TEXT("mugPoured"),TEXT("ashtray"),
  TEXT("locationCards"),TEXT("dayCard"),TEXT("angles"),TEXT("attention"),TEXT("answer")};
@@ -6206,6 +6219,7 @@ S47J::FObj FS47FreeformSession::Save()const
  if(!bOldCalendar)S47J::Set(O,TEXT("calendar"),2);
  if(Happenings){const auto Nights=Happenings->Save();if(Nights->Values.Num()>0)S47J::Set(O,TEXT("happenings"),Nights);}
  if(WeekCase){const S47J::FObj Week=WeekCase->Save();if(Week.IsValid())S47J::Set(O,TEXT("weekCase"),Week);}
+ if(WeekPost){const S47J::FObj Week=WeekPost->Save();if(Week.IsValid())S47J::Set(O,TEXT("weekPost"),Week);}
  if(Scripts){const auto Played=Scripts->Save();if(Played->Values.Num()>0)S47J::Set(O,TEXT("scripts"),Played);}
  if(NightLog){const auto Sheets=NightLog->Save();if(Sheets->Values.Num()>0)S47J::Set(O,TEXT("nightLog"),Sheets);}
  if(Tape){const auto Cassettes=Tape->Save();if(Cassettes->Values.Num()>0)S47J::Set(O,TEXT("tape"),Cassettes);}
@@ -7674,7 +7688,7 @@ bool FS47FreeformSession::SelfTest(TArray<FString>& Lines)
   Check(bFits,*(FString(TEXT("HUD card: every job step and the first shift fit in seventy characters "))+Longest));
   Check(LetterWaits(TEXT("MAILBOX / A letter from Dr. Ward's office is in the box at the road."))&&LetterWaits(TEXT("OPS / There is a letter from Dr. Ward's office in the tray."))
    &&LetterWaits(TEXT("OPS / Dr. Ward's assessment is in the tray."))&&!LetterWaits(TEXT("SARO under review / Dr. Ward assesses the station on May 12."))&&!LetterWaits(FString()),
-   TEXT("HUD card: Ward's letter or his assessment, in the box or the tray, comes before the day's work"));
+   TEXT("HUD card: Ward's letter or her assessment, in the box or the tray, comes before the day's work"));
   G.Stop();
  }
  auto Future=S47J::New();S47J::Set(Future,TEXT("v"),2);R.Begin(Future);Check(!R.Active(),TEXT("Unknown Freeform save revisions do not restart a fresh session"));

@@ -45,15 +45,17 @@ public:
  static constexpr int32 FieldToStay=1;
  // CasesToStay: routine alone does not keep the station (M7): the county wants at least one case carried through. LogsForPoint: the
  // night sheets count once, a little. CarriedWarn: from here Ward names the limit of the carried line in her own words.
- static constexpr int32 FiledFloor=10,PointsToStay=6,KnownEnough=10,TakenTooOften=3,FirstAssess=30,NoticeDays=7,CasesToStay=1,LogsForPoint=15,CarriedWarn=40,InspectorAfter=21,PayReplyDays=3;
+ static constexpr int32 FiledFloor=10,PointsToStay=6,KnownEnough=10,TakenTooOften=3,FirstAssess=30,NoticeDays=7,CasesToStay=1,LogsForPoint=15,CarriedWarn=40,InspectorAfter=24,PayReplyDays=3;
+ // LOOP-R11A-20261117 (critic: days 15 and 22 crowded, 27 to 29 empty): the inspector writes on day 25 (was 22).
  static constexpr double CleanQuality=.6;
  // M7, weeks three and four (S47PredecessorLate.cpp): the late cases from LateCaseDay, somebody gone from a post in town between
  // PostFrom and PostUntil when nobody has gone since AwayRest days, the Sky Watch's bulletin from LateCaseDay (from BulletinBy
  // whatever the van saw), wagon 23's trip meter from LateTripDay, and the thermos's letter ThermosReplyDays after it went.
- // M7-SPREAD-20261113 (M7): the bulletin by day 13 (its minute the night of day 15, not 17); and a late case nobody has gone to see
+ // M7-SPREAD-20261113 (M7): the bulletin by day 13 (its minute the night of day 15, not 17); LOOP-R11A-20261117 (the month's critic: day
+ // 15 is crowded since week two's round moved to 11 to 14) by day 15 again, its minute the night of day 17; and a late case nobody has gone to see
  // opens at the rack, the receiver log printing by itself, from PostOpenBy (somebody gone since an earlier day) and from RakedOpenBy
  // (the military in the last three nights, gone, and their ground not read): StepLateRack, LateRackDue.
- static constexpr int32 LateCaseDay=12,PostFrom=15,PostUntil=20,AwayRest=7,BulletinBy=13,LateTripDay=15,ThermosReplyDays=3,PostOpenBy=12,RakedOpenBy=18;
+ static constexpr int32 LateCaseDay=12,PostFrom=15,PostUntil=20,AwayRest=7,BulletinBy=15,LateTripDay=15,ThermosReplyDays=3,PostOpenBy=12,RakedOpenBy=18;
  static_assert(PostOpenBy>=LateCaseDay&&RakedOpenBy>=LateCaseDay&&BulletinBy>=LateCaseDay,"never before the late cases' own day");
  // What the station can show the county: cases carried through, the array mended, records that can be read, a few photographs,
  // and the work, which counts once it is there and no more for being piled up.
@@ -82,10 +84,49 @@ public:
  EOutcome Result() const{return Outcome;}
  bool HasLeft() const{return bLeft;}
  bool Ringing() const{return bRinging;}
- // Dr. Ward keeps office hours (WARD-PHONE-20261108): no call to or from him from 21:00 until 08:00. His letters, sheets and
+ // Dr. Ward keeps office hours (WARD-PHONE-20261108): no call to or from her from 21:00 until 08:00. Her letters, sheets and
  // answers wait in the tray and are told the next morning. Clock: the Freeform world clock in seconds.
  static bool WardHours(double Clock){const double H=FMath::Fmod(FMath::Max(0.,Clock),86400.)/3600.;return H>=8.&&H<21.;}
  bool WardAvailable() const;
+ // LOOP-R11A-20261117 (critic: the assessment came at any hour, by post): she decides on the day, in her hours, never at night;
+ // the morning of it she rings the operations phone first, and her letter follows (AssessSteps: "call", then "letter"). The day
+ // itself is FirstAssess, as it was. bMuted: the outcome told at once (EOutcome::Gone), the letter only.
+ static bool AssessDue(int32 Today,int32 AssessOn,double Clock){return Today>=AssessOn&&WardHours(Clock);}
+ static TArray<FString> AssessSteps(bool bMuted){return bMuted?TArray<FString>{TEXT("letter")}:TArray<FString>{TEXT("call"),TEXT("letter")};}
+ static FString AssessCall(bool bByPost);
+ // LOOP-R11A-20261117 (review): the operations phone rings only for a player in the building, not driving, and not over another ring
+ // (the rule of Dale's slip); otherwise no ring and no call, only a word that a message waits at SARO, and the letter as ever.
+ static bool AssessRings(bool bAtSaro,bool bDriving,bool bRinging){return bAtSaro&&!bDriving&&!bRinging;}
+ static FString AssessNotice(bool bRings,bool bByPost){return bRings?AssessCall(bByPost):FString(AwayNotice());}
+ static const TCHAR* AwayNotice(){return TEXT("A message from Dr. Ward's office is waiting at SARO.");}
+ // LOOP-R12A-20261117 (Tom, 17 November: «tydelig»): after the assessment letter is read, the morning after, one telex from MERIDIAN /
+ // ROUTING 7 that says it plainly: the contract sits above Ward's office, it collects the array's originals that match no known source,
+ // and April 1 to 13 went to it in full. By outcome (Stays: the contract goes on; a closing one: the originals collected on schedule
+ // before the station shuts), coloured by the Account 7 check (FS47SaroKnows::FState::Check: 0 none, 1 or 3 cashed, 2 kept). Never
+ // after "Gone". Once ("routing7" in Seen); ReadDay: the day the letter was first read (saved "readDay"; an older save: its AssessDay).
+ static bool RoutingDue(EOutcome O,bool bRead,int32 ReadOn,bool bSent,int32 Today,double Hour){return O!=EOutcome::None&&O!=EOutcome::Gone&&bRead&&!bSent&&ReadOn>0&&Today>ReadOn&&Hour>=8;}
+ // bClosed: the closing order has already taken effect (StationClosed): past tense. Check 1: cashed, not yet presented; 3: presented.
+ static FString RoutingText(EOutcome O,int32 Check,const FString& AssessOn,const FString& CloseOn,bool bClosed=false);
+ // LOOP-R12A-20261117 (Tom: «rulletekst, deretter continue mulighet»): the end credits (SS47Ending's roll, as Story's) once the letter
+ // is read, at a calm moment (at SARO, by day, nothing open, nothing on), then a Continue page back into the same game: nothing is
+ // reset; a closing outcome keeps its notice and its closing. Never after "Gone" or with the keys on the board. Once ("end-credits").
+ // Review (round 12a): only once ROUTING 7's telex is out (bRouted), so that the plain word comes first. bCalm: CreditsCalm.
+ static bool CreditsDue(EOutcome O,bool bRead,bool bSeen,bool bLeftKeys,bool bRouted,bool bAtSaro,double Hour,bool bCalm){return O!=EOutcome::None&&O!=EOutcome::Gone&&bRead&&!bSeen&&!bLeftKeys&&bRouted&&bAtSaro&&Hour>=8&&Hour<19&&bCalm;}
+ // Nothing open or running: no page, no scripted beat, no pause, no drive, no phone ringing, nothing hunting or visiting the player,
+ // no lost time under way, no big night on, and not in the middle of Dale's array run.
+ static bool CreditsCalm(bool bModal,bool bOneAtATime,bool bPaused,bool bHeld,bool bDriving,bool bRinging,bool bThreat,bool bRolling,bool bSalute){return !bModal&&!bOneAtATime&&!bPaused&&!bHeld&&!bDriving&&!bRinging&&!bThreat&&!bRolling&&!bSalute;}
+ // LOOP-R13B-20261117: ROUTING 7's telex is read once it is off the machine (torn off into the notebook): queued is not enough.
+ static const TCHAR* RoutingDoc(){return TEXT("telex-routing7-after");}
+ // Never torn off: two days after the letter was read the credits may come all the same (ReadDay+2), so that they are never lost.
+ static bool RoutingRead(bool bQueued,bool bOnMachine,int32 ReadDay=0,int32 Day=0){return bQueued&&(!bOnMachine||(ReadDay>0&&Day>=ReadDay+2));}
+ // LOOP-R13B-20261117: the roll closed before its end by the pause menu (or a lost focus) is not seen, and rolls again; closed any
+ // other way, or ended, it is. The score stays paused while the pause menu is over it.
+ static bool CreditsClosedSeen(bool bEnded,bool bPausedByMenu){return bEnded||!bPausedByMenu;}
+ static bool CreditsScoreResumes(bool bPausedByMenu){return !bPausedByMenu;}
+ // Review (round 13b): the score paused by the roll comes back once no roll is open and the pause menu is gone (Step).
+ static bool CreditsScoreDue(bool bPausedByCredits,bool bRollOpen,bool bPausedByMenu){return bPausedByCredits&&!bRollOpen&&!bPausedByMenu;}
+ static FString AfterCreditsText(EOutcome O,const FString& CloseOn,bool bClosed=false);
+ bool CreditsRolling() const{return Ending.IsValid();}
  int32 TrayCount() const{return Tray.Num();}
  // Whether this paper of hers waits unread in the OPS tray (ReadDoc takes it out).
  bool InTray(const FString& Id) const{return Tray.Contains(Id);}
@@ -238,6 +279,13 @@ private:
  // M7: the times taken at "Not yet", the day a third taking was noticed, and the day the Stays letter was read.
  int32 TakenAtReprieve=0,GoneNoticed=0,KeptDay=0;
  bool bOutcomeRead=false;
+ int32 ReadDay=0; // LOOP-R12A-20261117
+ TSharedPtr<class SS47Ending> Ending; // LOOP-R12A-20261117: the end credits while they roll (not saved)
+ void StepAfterAssess();
+ void RollCredits();
+ bool bScorePausedByCredits=false; // LOOP-R13B-20261117: the roll paused SIDEBAND and has not let it go yet (Step does, CreditsScoreDue)
+ bool bCreditsEnded=false; // set by the roll's own end; the Continue page opens on the next Step (not from inside SS47Ending::Tick)
+ void AfterCredits();
  // Critic round 5: a save from before M7 has no word of the reprieve or of the letter being read. Settled on the first Step,
  // once the post is loaded (SettleLegacy): its "Not yet" kept, its letter not yet taken out of the box unread, its KEPT OPEN finale.
  bool bLegacyReprieve=false,bLegacyRead=false;

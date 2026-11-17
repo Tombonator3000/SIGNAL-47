@@ -4,7 +4,48 @@
 
 Dette dokumentet samler beslutninger som ellers ligger spredt i historiske notater. Det dokumenterer føringer, ikke at funksjonene er ferdig implementert. Se [STATUS](STATUS.md) for levering og [TODO](TODO.md) for arbeidet som gjenstår.
 
-## Økonomi runde 3 (foreløpig, 17. nov)
+## Tom 17. november morgen: tallene fra nattskiftet
+
+Toms svar på morgenrapporten. Kode: `loop-r14b`.
+
+- **Økonomi runde 3:** «ta det du synes er best». Tallene under «Økonomi runde 3» gjelder som de står. Regningen over $80-taket varsles allerede to dager før og i ukeoppgjøret («WRITTEN OFF ABOVE THE $80 CARRY LIMIT»); ikke nytt varsel.
+- **Glimt:** «oftere glimt». Kurven får eget `glimpse`-tall (1,0 / 1,0 / 1,1 / 1,25 / 1,45, slutten av måneden 1,6) i stedet for nærværstallet, som i uke 1 holdt glimtene nede. `horizon_figure` kan komme hver natt (19:30–02:30), `beam_figure` fra natt 6, `road_glimpse` fra natt 2 og høyst én gang per natt. Modell: glimt per kveld ute i uke 1 fra ~0,14 til ~0,6, med fjerne syn ~0,9. Ingen av dem blir fulle møter; mellomrommet på 2–6 min og mørkeregelen gjelder som før.
+- **Fare:** «hev fare til 0,5». Kurven fra natt 5: 0,3 → 0,5; uke 2 0,4 → 0,6 og uke 3 0,6 → 0,7, så eskaleringen holder. Uke 4 0,85 og slutten av måneden 1,0 uendret.
+- **Ingen fast garantert fare.** Som avtalt før (1. nov regissøren, 15. nov planlagte stedsscenarier, M1 «noe hver natt»): hver natt skjer noe tilfeldig, valgt av regissøren etter sted og situasjon. Gulvet mot døde netter finnes (`S47Happenings` `FloorOpen`/`StepFloor`, 02:00–05:30, aldri fare). Det som er garantert er de regisserte oppdragene (Alderete, store natt, ukesaken) som kan legges inn for å gi spilleren et bestemt oppdrag.
+- **Kortere mottakeroverskrift (8a):** vurderes; uendret til Tom bestemmer.
+- **Runde 9a** (tegnede dagsspor, ekstra lapp mellom Alderete og gruva, betalt vindmøllebilde): «ja». Levert i d90.
+- **Kjøring:** «litt fortere på grusvei og i naturen». Bilens toppfart på grus og løs mark er 17 % høyere (grus ~20 → ~23,5 m/s, mark ~12 → ~14 m/s); asfalt uendret. Lagt på bilens egen faktor (`S47Outfit` `StockLooseTop`), så underlagene og opptaksprøvene fra webversjonen står. Dekkene gir fortsatt mer.
+
+## Tom 17. november: etter Wards vurdering
+
+Tom svarte på kritikerens tre spørsmål om slutten av måneden i Freeform. Kode: `LOOP-R12A-20261117`.
+
+- **ROUTING 7-telex etter vurderingen:** «tydelig». Morgenen etter at vurderingsbrevet er lest kommer én telex fra MERIDIAN / ROUTING 7. Den sier rett ut at kontrakten ligger over Wards kontor, at den henter originalene av alt arrayet tar opp som ikke passer med en kjent kilde, og at nettene 1.–13. april ble hentet i sin helhet fra operatøren før. Ordlyden følger utfallet (blir: kontrakten fortsetter; stenging: originalene hentes etter skjema før stenging) og sjekkvalget i SARO-KNOWS. Hva som er der ute, sies fortsatt ikke.
+- **INVASION låses opp når vurderingsbrevet er lest** (alle utfall): «ja. (Men la være på Meny under utvikling)». Opplåsingen skrives til `S47Unlocks.json` og vises i en toast. Under utvikling står INVASION på tittelmenyen som før (`s47.invasion.Lock=0`). Andre store natt låser ikke lenger opp.
+- **Etter «Stays»:** «rulletekst, deretter continue mulighet». Rulleteksten (samme som Storys) kommer når brevet er lest, ved første rolige stund på SARO om dagen. Deretter kommer en Continue-side tilbake til samme spill; ingenting nullstilles. Stengingsutfallene får det samme, og varselet og stengingen gjelder som før.
+
+## Mørket åpner fylket, 17. november 2026
+
+Tom 17. november: «Spill må gradvis eskalere i fare og horror. Spiller må motiveres til å utforske miljøet utenfor saro, skumle ting kan skje så fort det mørkner ute ikke bastant 02 og utover natten.»
+
+Tidsnivåene fra 9. november (hint 18–24, glimt 24–02, fulle møter fra 02; uke 4 en time tidligere) gjelder nå bare på SARO (området og bygningene) og inne i andre bygninger. Ute i fylket, borte fra SARO og ikke under tak (til fots eller i bilen), åpner mørket nivåene:
+
+| Uke | Glimt ute | Fulle møter ute | På SARO og innendørs |
+|---|---|---|---|
+| 1 (natt 2–7) | fra mørkets frembrudd (19:00) | fra 00:00 | glimt 24, fullt 02 |
+| 2 (natt 8–14) | fra 19:00 | fra 23:00 | glimt 24, fullt 02 |
+| 3 (natt 15–21) | fra 19:00 | fra 22:00 | glimt 24, fullt 02 |
+| 4 (natt 22–) | fra 19:00 | fra mørkets frembrudd | glimt 23, fullt 01 |
+
+- Dette overstyrer 9. november-nivåene for spilleren ute borte fra SARO. SARO forblir det relativt trygge knutepunktet; faren og gevinsten ligger ute.
+- Første natt er forfattet og følger SARO-nivåene også ute; fylkets nivåer gjelder fra natt 2.
+- Motellets gårdsplass regnes som SARO (den ligger i SARO-området i spillverdenen). Et besøk som startet ute før SARO-tiden, følger ikke spilleren inn under tak: går spilleren inn før kl. 02 (01 i uke 4), er besøket over uten bortføring.
+- «Deres timer» ute starter like mye tidligere som det fulle nivået flytter seg ute, med nattens egne terninger; rolige netter er fortsatt rolige, og alt slutter fortsatt kl. 06.
+- Mørket er solnedgang 18:27 pluss skumringen, kl. 19:00 (samme grense som rytmens «night»-timer). Stjernehimmelen er ikke endret.
+- Hendelser som `director.json` holder til SARO alene (`areas: ["saro"]`, for eksempel tjenestegården, bilen på personalplassen og antennene) beholder SARO-tidene uansett hvor spilleren er. Forfattede tidlige starter (`early`) gjelder som før.
+- Trekkene i `director.json` (per_night, kurven og klokkeslettene for trekkene) er ikke endret. Kode: `DARK-OUT-20261117` i `S47NightTiers.h` (`AtPlace`, `AwayOutdoors`).
+
+## Økonomi runde 3 (17. nov, godkjent av Tom samme morgen)
 
 Foreløpige designvalg etter en uavhengig økonomikritikk (pulten ga ~$434/uke mot felttak $35, feltarbeid gikk i minus fra uke 2, startkassen gjorde første kjøp meningsløse, taket kunne fylles risikofritt). Tom ser over tallene. Mål: å dra ut skal være beste vei videre (penger, utstyr, mysterium), pulten et trygt gulv, penger knappe nok til at kjøp er valg i uke 1–2, og risiko skal betale. Kode: `ECON-R3-20261117`.
 

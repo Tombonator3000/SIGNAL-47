@@ -4,7 +4,7 @@
 // N1110 (N1110-6): see S47RuleBreak.h.
 bool FS47RuleBreak::Eligible(const FIn& In)
 {
- return (In.bPale || In.bTall) && In.bLearned && !In.bSpent && !In.bInside && In.Night >= FromNight && S47NightTiers::Allows(ES47Allowed::Full, In.Hour, In.Night)
+ return (In.bPale || In.bTall) && In.bLearned && !In.bSpent && !In.bInside && In.Night >= FromNight && S47NightTiers::AllowsAt(ES47Allowed::Full, In.Hour, In.Night, In.bAwayOutdoors)
   && In.Dist >= NearestStart && In.Dist <= FarthestStart;
 }
 
@@ -50,6 +50,9 @@ bool FS47RuleBreak::SelfTest(TArray<FString>& Lines)
  Check(Eligible(In), TEXT("N1110-6: night 4, after two, a Pale One, the rule learned, 20 m off: it may break the rule"));
  FIn X = In; X.Night = 3; Check(!Eligible(X), TEXT("N1110-6: not before night 4"));
  X = In; X.Hour = 0.5; Check(!Eligible(X), TEXT("N1110-6: not before two in the morning"));
+ // DARK-OUT-20261117: out in the county from the full tier there (midnight in the first week), still not before it
+ X = In; X.Hour = 0.5; X.bAwayOutdoors = true; Check(Eligible(X), TEXT("DARK-OUT: out in the county at 00:30 in the first week"));
+ X.Hour = 23.5; Check(!Eligible(X), TEXT("DARK-OUT: not at 23:30 in the first week, even out there"));
  X = In; X.bLearned = false; Check(!Eligible(X), TEXT("N1110-6: not until the rule has been learned"));
  X = In; X.bSpent = true; Check(!Eligible(X), TEXT("N1110-6: once in the whole game"));
  X = In; X.bPale = false; Check(!Eligible(X), TEXT("N1110-6: only the Pale One or the Tall One"));

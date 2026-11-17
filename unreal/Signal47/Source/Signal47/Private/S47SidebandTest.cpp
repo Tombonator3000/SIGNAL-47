@@ -241,6 +241,10 @@ bool FS47Sideband::SelfTest(TArray<FString>& Lines)
 	}
 	Check(TierAt(21 * 3600., 1) == ETier::Hint && TierAt(24.5 * 3600., 1) == ETier::Glimpse && TierAt(26.5 * 3600., 1) == ETier::Full && TierAt(25.2 * 3600., 22) == ETier::Full && TierAt(38 * 3600., 2) == ETier::Hint,
 		TEXT("the tier is the game's own: hints to midnight, glimpses to two, full after; an hour earlier in the fourth week; hints again from noon"));
+	// LOOP-R13A (4): out in the county the county's tiers (night 9, the second week: full from 23:00; the first night stays SARO's).
+	Check(TierAt(8 * 86400. + 23.5 * 3600., 9, true) == ETier::Full && TierAt(8 * 86400. + 23.5 * 3600., 9) == ETier::Hint && TierAt(8 * 86400. + 20. * 3600., 9, true) == ETier::Glimpse
+		&& TierAt(23.5 * 3600., 1, true) == ETier::Hint && TierAt(8 * 86400. + 26.5 * 3600., 9, true) == ETier::Full,
+		TEXT("LOOP-R13A: away outdoors the score has the county's tiers (a meeting there at 23:30 in week two is full, a glimpse from dark), at SARO its own; the first night SARO's"));
 	Check(MomentTier(3, ETier::Full) == ETier::Glimpse && MomentTier(0, ETier::Full) == ETier::Full && MomentTier(1, ETier::Glimpse) == ETier::Glimpse && MomentTier(2, ETier::Hint) == ETier::Hint,
 		TEXT("a moment is what the clock allows, and a light far off never more than a glimpse"));
 	Check(OpenFor(TEXT("saro"), 30) == 0 && Near(OpenFor(TEXT("saro"), 140), .5) && OpenFor(TEXT("saro"), 400) == 1 && OpenFor(TEXT("road"), 0) == 1 && OpenFor(TEXT("diner"), 500) < .5,

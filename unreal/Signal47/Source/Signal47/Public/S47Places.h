@@ -115,7 +115,7 @@ public:
  // R9A-20261117 (paper-play critic 2: a 6 m place in a 450 m circle): the same search, when its slip points at a place not found or
  // heard of yet, puts that place on the map with a question mark (Hear) and says so instead: once per slip (the search starts once, as
  // the circle is first stood in). Pure: 1 the pin and WidePinThought, 2 WideThought (once a game), 0 nothing.
- static const TCHAR* WidePinThought(){return TEXT("The circle's wide. The plotter's best guess is pencilled on your map.");}
+ static const TCHAR* WidePinThought(){return TEXT("The circle's wide. The plotter's best guess is penciled on your map.");}
  static int32 WideSays(bool bPinnable,bool bWideSaid){return bPinnable?1:bWideSaid?0:2;}
  // R9A-20261117 (critic 1): the first look at the place a live slip from SARO points at says so, once (it is the find).
  static const TCHAR* SlipFoundToast(){return TEXT("BEARING SLIP / This is what the array pointed at.");}

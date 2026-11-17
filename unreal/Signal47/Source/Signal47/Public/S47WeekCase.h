@@ -60,6 +60,9 @@ public:
   double Phase1Auto=300;  // with no knock, phase two comes by itself after this (about five minutes)
   double Phase2Len=90;    // it wants out (about a minute and a half)
   int32 Rhythm=0;         // the answer's rhythm to a knock, from the seed (patch 2 plays it)
+  // WEEK3-CASE-20261117 (S47WeekCasePost.h): the same machine run again in week three at another place, with its own hours: Dale's
+  // call, its window and the first hour it may begin on arrival. The shed keeps these.
+  double CallAt=NightCallAt,CallUntil=NightCallUntil,ArriveAt=ArriveFrom;
  };
  // From the seed and the big night's night: two nights after it; none when the big night has not come or never will.
  static FPlan PlanFor(int32 Seed,int32 BigNight);
@@ -99,6 +102,9 @@ public:
  // waits for it, and the night's window still ends in A.
  bool bGroundFree=true;
   bool bAtFarm=false,bAtSaro=false,bDriving=false,bTaken=false,bKnocked=false;
+  // WEEK3-CASE-20261117: the night's tiers let phase two begin now (S47NightTiers: its breach lands where a full meeting may be). The
+  // shed's hours are inside them already; the week-three case asks the tiers each step. bAtFarm there is "at its place".
+  bool bTierOk=true;
   // Patch 3: something at the truck, for the cab's rules (StepCab). Patch 4's searcher fills these through SearcherFeed; until it
   // is in, a plain reserve does (ReserveSearcher): in the shed until the breach, then to the truck after a turn of its key.
   bool bSearcherNear=false;
@@ -181,9 +187,18 @@ public:
  bool HoldsFarm() const{return S.Phase==EPhase::Night||HoldsGround();}
  static bool Holds(const US47Main* M);
  static bool HoldsFarm(const US47Main* M);
+ // LOOP-R13B-20261117: the case's whole night (the shed's or the week-three post's), from the slip hour (SlipFrom, the slip sends the
+ // player out from 19:00) on its own night until the case is over (Out settled): the county's own field visits, the farm's site
+ // visit and the highway UFO wait, so that neither a field visit nor a taking wrecks it. Pure: S, the night and NightHour now.
+ static bool NightHoldsState(const FState& S,int32 Night,double Hour);
+ bool NightHolds(int32 Night,double Hour) const{return NightHoldsState(S,Night,Hour);}
+ // Either case, now (FS47FarmSite's field draw and site visit, FS47HighwayUfo::CanStart ask).
+ static bool WeekCaseNightHolds(const US47Main* M);
  // S47SaroSave::Danger's word, and the Director's RestBlock's. Empty when the case does not hold the ground.
  static FString DangerOf(const US47Main* M);
  static FString RestBlockOf(const US47Main* M);
+ // WEEK3-CASE-20261117: the words RestBlockOf gives, by whose ground it is (the shed's, or the week-three case's place in town).
+ static FString RestBlockText(bool bPost);
 
  explicit FS47WeekCase(US47Main* Main):M(Main){}
  ~FS47WeekCase();

@@ -28,6 +28,10 @@ public:
  S47J::FObj Save() const;
  static constexpr double StockTank=4,BigTank=6;
  static constexpr int32 StockLoad=8,RackLoad=20;
+ // TUNE-20261117 (Tom, 17 November: a bit faster on gravel and in nature): the stock truck's top on loose ground (gravel and dirt, the
+ // roads' and the land's own Top, FS47DriveController::Tuned), asphalt as it was; the tires multiply on it. The areas' surfaces keep
+ // the web version's numbers, so that S47Drive's measured runs stand.
+ static constexpr double StockLooseTop=1.17;
  // The truck as these upgrades leave it (pure).
  static FS47TruckTune TuneOf(bool bEngine,bool bTires,bool bTank,bool bRack);
  // The truck the session has (stock with no session).

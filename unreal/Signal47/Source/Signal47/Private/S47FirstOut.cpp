@@ -54,7 +54,7 @@ FString FS47FirstOut::PhotoLine(bool bClaim)
  // R9A-20261117 (paper-play critic 3): OPS pays for a frame that tagged a claim (or a night's record); a place is no photograph subject,
  // and its print says NOTHING TO CLAIM, so the line never promises pay for it
  return bClaim?FString(TEXT("That's on the roll. The film gets developed in the photo lab, and the print registered at OPS."))
-  :FString(TEXT("That's on the roll, for the file. The photo lab develops it; OPS pays for what the night leaves out there."));
+  :FString(TEXT("That's on the roll, for the file. The photo lab develops it; OPS pays only for what the night leaves out there on film."));
 }
 bool FS47FirstOut::FrameClaims(const FString& ShotId,const FString& ShotText,const TArray<FString>& ClaimedPhotoIds,bool bNightRecord)
 {
@@ -139,7 +139,7 @@ bool FS47FirstOut::SelfTest(TArray<FString>& Lines)
   TEXT("LOOP-R6B 9: the lines say the photo lab and OPS, fuel and [M], the jars and [O]; they pass LintWords")+Bad);
  {
   const FString Paid=PhotoLine(true),Plain=PhotoLine(false);const FString Bad2=S47Dossier::LintWords({Paid,Plain});
-  Check(Paid==Photo&&Paid.Contains(TEXT("registered at OPS"))&&!Plain.Contains(TEXT("registered"))&&Plain.Contains(TEXT("photo lab"))&&Plain.Contains(TEXT("OPS pays for what the night leaves"))&&Bad2.IsEmpty(),
+  Check(Paid==Photo&&Paid.Contains(TEXT("registered at OPS"))&&!Plain.Contains(TEXT("registered"))&&Plain.Contains(TEXT("photo lab"))&&Plain.Contains(TEXT("OPS pays only for what the night leaves"))&&Bad2.IsEmpty(),
    TEXT("R9A 3: the first photograph's line promises OPS pay only for a frame that tagged a claim; otherwise it is for the file")+Bad2);
   const TArray<FString> Claimed={TEXT("album3"),TEXT("album9")};
   Check(FrameClaims(TEXT("album9"),TEXT("The windmill."),Claimed,false)&&!FrameClaims(TEXT("album4"),TEXT("The windmill."),Claimed,false)&&FrameClaims(TEXT("album4"),TEXT("Trip camera, the tank."),Claimed,false)
