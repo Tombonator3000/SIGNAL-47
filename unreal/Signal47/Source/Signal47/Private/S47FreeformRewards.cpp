@@ -282,6 +282,34 @@ bool FS47FreeformSession::RewardsSelfTest(TArray<FString>& Lines)
    TEXT("the night's pay is counted by kind (cards, field, Ward, outside, held credit) and summed once on the morning sheet at 08:00"));
   S.Stop();
  }
+ { // SAVE-SAFETY-20261116: the night's pay is kept over a Continue, and fields a newer build wrote survive this build's Save
+  FS47FreeformSession S(nullptr);S.Begin(nullptr);S.TestLiveRules();S.WorldClock=Night3+22*3600.;S.DayNumber=3;
+  S.Earn(20);S.EarnSide(8,TEXT("sample to Dr. Ward"));S.EarnOutside(15,TEXT("first"));
+  const FNightPay P=S.NightPay;
+  const S47J::FObj Saved=S47J::Read(S47J::Write(S.Save()));
+  S47J::Set(Saved,TEXT("fromANewerBuild"),TEXT("kept"));
+  FS47FreeformSession Back(nullptr);Back.Begin(Saved);Back.TestLiveRules();
+  const FNightPay Q=Back.NightPay;
+  const S47J::FObj Again=Back.Save();
+  Back.WorldClock=Night3+32*3600.+30;Back.DayNumber=4;
+  const bool bSheet=Back.StepMorningSheet()&&Back.HasFinding(TEXT("morning-sheet-3"));
+  Check(Q.Night==P.Night&&Q.Desk==P.Desk&&Q.Ward==P.Ward&&Q.Outside==P.Outside&&Q.Held==P.Held&&bSheet&&S47J::Str(Again,TEXT("fromANewerBuild"))==TEXT("kept")&&Back.UnknownSaved.Contains(TEXT("fromANewerBuild")),
+   TEXT("SAVE-SAFETY: the night's pay (nightPay) is saved, so the morning sheet comes after a Continue; a field this build does not know survives its Save"));
+  // SAVE-SAFETY-20261117: a known field this build no longer writes (the flash off, no sheets waiting) is not carried over
+  const S47J::FObj Stale=S47J::Read(S47J::Write(S.Save()));S47J::Set(Stale,TEXT("camFlash"),true);{TArray<FString> K=S47J::Strs(Stale,TEXT("kit"));K.Remove(TEXT("flash"));S47J::Set(Stale,TEXT("kit"),K);}Stale->SetArrayField(TEXT("caseSheets"),TArray<TSharedPtr<FJsonValue>>{MakeShared<FJsonValueString>(TEXT("x"))});
+  S47J::Set(Stale,TEXT("attention"),S47J::New());S47J::Set(Stale,TEXT("answer"),S47J::New()); // LOOP-R6A-20261117: written only when not empty
+  FS47FreeformSession Tidy(nullptr);Tidy.Begin(Stale);Tidy.TestLiveRules();const S47J::FObj Tidied=Tidy.Save();
+  FString Unlisted;
+  for(const S47J::FObj& One:{S.Save(),Again,Tidied})for(const auto& KV:One->Values)if(!ListedSaveKeys().Contains(FString(*KV.Key))&&FString(*KV.Key)!=TEXT("fromANewerBuild"))Unlisted+=FString(*KV.Key)+TEXT(" ");
+  if(!Unlisted.IsEmpty())UE_LOG(LogTemp,Warning,TEXT("S47: freeform: Save writes fields not on ListedSaveKeys: %s"),*Unlisted);
+  Check(!Tidied->HasField(TEXT("camFlash"))&&!Tidied->HasField(TEXT("caseSheets"))&&!Tidy.UnknownSaved.Contains(TEXT("camFlash"))&&Unlisted.IsEmpty(),
+   TEXT("SAVE-SAFETY: known fields are listed, not found by a round trip (camFlash, caseSheets cleared stay cleared); Save writes nothing unlisted"));
+  // LOOP-R6A-20261117: the optional fields Save writes only some nights (the dish angles, the visit's attention, the sky's answer) are listed
+  // too, so a stale one in the file is never carried over as a newer build's
+  Check(ListedSaveKeys().Contains(TEXT("angles"))&&ListedSaveKeys().Contains(TEXT("attention"))&&ListedSaveKeys().Contains(TEXT("answer"))&&!Tidy.UnknownSaved.Contains(TEXT("attention"))&&!Tidy.UnknownSaved.Contains(TEXT("answer")),
+   TEXT("SAVE-SAFETY: angles, attention and answer are on ListedSaveKeys; a stale attention or answer is not kept as unknown"));
+  S.Stop();Back.Stop();Tidy.Stop();
+ }
  { // 3: Dr. Ward's reply waits when the telex is full, and comes when there is room
   FS47FreeformSession S(nullptr);S.Begin(nullptr);S.TestLiveRules();S.WorldClock=Night3+23*3600.;S.DayNumber=3;
   const int32 Jar=S.Samples.Take(S47Samples::EKind::Soil,S47Samples::ETrace::Ordinary,TEXT("src.x"),TEXT("src.x"),TEXT("the dry wash"),0,0,S.WorldClock,3);S.Samples.BringIn();
