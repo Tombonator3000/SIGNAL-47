@@ -173,7 +173,14 @@ public:
  // may take it (FS47DoorVisit at a door indoors, the peek at SARO; the Director's service_presence, B2). Pure on its inputs.
  // Taken: the first that comes near the ground while it is open (Began, presence or danger), or any danger tonight. Grace: hours
  // after its hour before this asker may have it, so that what fits better goes first (the peek waits for the yard's presence).
- static double DangerSlotHour(int32 Seed,int32 Night,float SlotChance,double StartHour,bool bCalm);
+ // LOOP-R10A (5): AtLeast, as an event's own AtLeast (FS47Happenings::PlanTonight's Draw): the slot's chance is at least this much.
+ static double DangerSlotHour(int32 Seed,int32 Night,float SlotChance,double StartHour,bool bCalm,float AtLeast=0.f);
+ // LOOP-R10A (5, the critic: half of all games met no danger slot in nights five to seven): week one owes one. On night seven when
+ // five and six had none (night six instead when seven is calm, and five had none), the slot's own roll is made sure (AtLeast 1),
+ // after two as always. ChanceOf: the week's danger for a night; CalmOf: whether a night is calm. Pure.
+ static bool SlotOwed(int32 Seed,int32 Night,TFunctionRef<float(int32)> ChanceOf,TFunctionRef<bool(int32)> CalmOf);
+ // The same for this game (FS47Happenings::PlanTonight and SlotHourTonight ask it alike).
+ float SlotAtLeast(int32 Seed,int32 Night) const;
  double SlotHourTonight() const;
  bool DangerSlotOpen(double Grace=0) const;
  // The night (FS47FreeformSession::NightOf) this last began on in this game, 0 never (not saved: for tonight's questions). The peek

@@ -1,4 +1,5 @@
 #include "S47Freeform.h"
+#include "S47CameraKit.h"
 #include "S47DirectorCam.h"
 #include "S47DevWaves.h"
 #include "S47SaroWallWatch.h"
@@ -205,6 +206,7 @@ FS47FreeformSession::~FS47FreeformSession() { Stop(); }
 void FS47FreeformSession::Begin(const S47J::FObj& Saved,bool bLethal,bool bOneNight)
 {
  Stop();
+ S47CameraKit::ForgetFirstVoice(); // LOOP-R10A: a first voice held in another game is not this one's
  bOldCalendar=Saved.IsValid()&&!Saved->HasField(TEXT("calendar"));
  bActive=true;bDeadly=bLethal;bDead=bPowerFault=bAnomaly=bTelemetry=bAudioOpen=bAudioPlaying=bRecovering=false;
  SkySag=SkyOut=SkyDip=SkyDipAt=SkyDark=SkyFaultUntil=0;bSkyRode=false;SkyTold=0;StationFilesSeen=0;
@@ -412,7 +414,7 @@ void FS47FreeformSession::Begin(const S47J::FObj& Saved,bool bLethal,bool bOneNi
  WornTubes=TubesFrom(S47J::Nums(Saved,TEXT("wornTubes")));WornTubes=WornTubes.Intersect(BrokenTubes); // PLAY-31-34 (14 Nov): optional, absent = none
  TubeWornDay=WornTubes.IsEmpty()?0:FMath::Clamp(S47J::Int(Saved,TEXT("tubeWornDay")),0,1000000);TubeRemarkDay=FMath::Clamp(S47J::Int(Saved,TEXT("tubeRemarkDay")),0,1000000);
  // DISCOVER-20261114: what has said itself once (optional, absent = nothing yet; an unknown key is dropped)
- DiscoveredSaid.Reset();for(const FString& Said:S47J::Strs(Saved,TEXT("discovered")))if(Said==TEXT("jars")||Said==TEXT("geiger"))DiscoveredSaid.Add(Said);
+ DiscoveredSaid.Reset();for(const FString& Said:S47J::Strs(Saved,TEXT("discovered")))if(Said==TEXT("jars")||Said==TEXT("geiger")||Said==TEXT("first_voice")||Said==TEXT("flash"))DiscoveredSaid.Add(Said);
  PauseEasedNight=FMath::Clamp(S47J::Int(Saved,TEXT("pauseEased")),0,1000000);DiscoverIn=0;
  if(!Places)Places=MakeShared<FS47Places>(M);Places->Begin(S47J::Obj(Saved,TEXT("places")));
  if(!EventPlaces)EventPlaces=MakeShared<FS47EventPlaces>(M);EventPlaces->Begin(S47J::Obj(Saved,TEXT("eventPlaces")));

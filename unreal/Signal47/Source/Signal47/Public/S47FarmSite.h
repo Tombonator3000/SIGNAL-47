@@ -28,6 +28,9 @@ public:
  void Step(double Dt);
  S47J::FObj Save() const;
  void ArmFarm(double Clock);
+ // LOOP-R10B: the barn heard after the farm's lights: the marks by its door (Door, SARO's frame), and something waiting at them
+ // (a site_visit for whoever walks out there in their hours), unless a taking has just been. False: a visit is under way; nothing moved.
+ bool ArmBarn(double Clock,const FVector& Door);
  // Finds open ground beside Point, so the marks are never inside the building they name.
  void Arm(double Clock,const FString& InPlace,const FString& InTitle,const FString& InArea,const FVector& Point);
  bool Use();

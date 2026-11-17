@@ -2,6 +2,7 @@
 #include "S47TripoCreature.h"
 #include "S47Sneak.h"
 #include "S47FieldChase.h"
+#include "S47Stare.h"
 
 namespace
 {
@@ -43,6 +44,7 @@ void FS47RoswellBrain::Start(EMode InMode,const FVector& At,double FacingYaw,int
  Path.Reset(); NextPoint=ChoiceCursor=0; bPlanningDeferred=false; TargetId.Reset(); Mode=InMode; State=EState::Idle;
  DecisionAt=Random.FRandRange(1.0f,2.3f); RepathAt=0;
  NoiseAt=Pos; NoiseAge=1e6; bLurePending=bGoLook=false; LookTry=0; SearchLeft=-1; SearchTurn=0; GaveUps=0;
+ StareLooked=0; FrozenFor=CreepAge=-1; Freezes=0;
 }
 
 void FS47RoswellBrain::SetMode(EMode InMode)
@@ -54,6 +56,7 @@ void FS47RoswellBrain::SetMode(EMode InMode)
  bTargetCover=bTargetRoof=bTargetWindow=false; TargetId.Reset();
  LastListenAt=Age-10.; HeardAge=1e6; NoiseAge=1e6; bLurePending=bGoLook=false; LookTry=0;
  State=EState::Idle; StateAge=0; ChoiceCursor=0; bPlanningDeferred=false; DecisionAt=Age+1.; RepathAt=Age;
+ StareLooked=0; FrozenFor=CreepAge=-1;
 }
 
 void FS47RoswellBrain::Enter(EState NewState)
@@ -347,6 +350,33 @@ void FS47RoswellBrain::Step(double Dt,const FInput& In,const FWorld& World)
   return;
  }
  bStandDone=false;
+ // LOOP-R10B (S47Stare): stared at too long, a meeting's body from night five freezes where it stands instead of running; at least
+ // FreezeSeconds, and then only once the player looks away (a hunt, after FreezeSeconds whatever: it is a hunt). Near is still near.
+ if (In.bStareFreeze)
+ {
+  StareLooked=S47Stare::Look(StareLooked,bPlayerSeesMe,Dt);
+  const bool bClose=bSeesPlayer && Distance(Pos,In.PlayerFeet)<S47Stare::NearM;
+  if (FrozenFor<0 && S47Stare::Caught(StareLooked) && State!=EState::Contact && !(Mode==EMode::Curious && bClose))
+  { FrozenFor=0; CreepAge=-1; ++Freezes; Noticed=0; }
+  if (FrozenFor>=0)
+  {
+   FrozenFor+=Dt;
+   const bool bGo=Mode==EMode::Hunt?FrozenFor>=S47Stare::FreezeSeconds:S47Stare::LetGo(FrozenFor,!bPlayerSeesMe);
+   if (Mode==EMode::Curious && bClose) { FrozenFor=-1; StareLooked=0; } // too near: it runs, as before (below)
+   else if (bGo) { FrozenFor=-1; StareLooked=0; if (Mode==EMode::Curious && bHasPlayerMemory) { CreepAge=0; RepathAt=Age; } }
+   else
+   {
+    // Stock still, low, looking back at the one who looks at it.
+    Path.Reset(); NextPoint=0; bAtGoal=true; Velocity=FVector::ZeroVector;
+    Enter(EState::Listen); DecisionAt=Age+1.;
+    if (bSeesPlayer) LookTarget=In.PlayerEye;
+    HeadYaw=Facing(Eye(),LookTarget);
+    Crouch+=FMath::Clamp(.45-Crouch,-Dt*.9,Dt*.9);
+    return;
+   }
+  }
+ }
+ else { StareLooked=0; FrozenFor=CreepAge=-1; }
  // Hunt is explicit (developer control or a warned Freeform event), never an escalation of ordinary curiosity.
  if (Mode==EMode::Hunt)
  {
@@ -405,8 +435,9 @@ void FS47RoswellBrain::Step(double Dt,const FInput& In,const FWorld& World)
   // magically tell the alien where the player is; light or a perceived sound can.
   const bool Alarm=bPlayerSeesMe && (bSeesPlayer || HeardAge<2. || In.bFlashlight);
   Noticed=Alarm?Noticed+Dt*(In.bFlashlight?1.5:1.):FMath::Max(0.,Noticed-Dt*.5);
-  const bool TooNear=bSeesPlayer && Distance(Pos,LastKnownPlayer)<3.;
-  if (Age>1.4 && (Noticed>.65 || TooNear) && State!=EState::Flee && State!=EState::Hide)
+  const bool TooNear=bSeesPlayer && Distance(Pos,LastKnownPlayer)<(In.bStareFreeze?S47Stare::NearM:3.);
+  // LOOP-R10B: under the stare rule a look does not send it off (it freezes, above); only coming near does.
+  if (Age>1.4 && ((Noticed>.65 && !In.bStareFreeze) || TooNear) && State!=EState::Flee && State!=EState::Hide)
   {
    Enter(EState::Flee); Path.Reset(); NextPoint=0; bAtGoal=false;
    Choose(In,World,true,true); RepathAt=Age+(bPlanningDeferred?.05:.25);
@@ -419,6 +450,30 @@ void FS47RoswellBrain::Step(double Dt,const FInput& In,const FWorld& World)
    else if (!bPlanningDeferred) bGoLook=false;
   }
   else if (State==EState::Flee || State==EState::Hide) bGoLook=false;
+  if (State==EState::Flee || State==EState::Hide) CreepAge=-1;
+  // LOOP-R10B: let go from a stare, it comes in towards where it last saw the player, low and slow, only while not looked at, to
+  // KeepM short of them; CreepFor seconds, then it keeps to its own ways again.
+  if (CreepAge>=0)
+  {
+   CreepAge+=Dt;
+   if (CreepAge>S47Stare::CreepFor || !bHasPlayerMemory) CreepAge=-1;
+   else
+   {
+    Enter(EState::Stalk); DecisionAt=Age+1.;
+    const double Far=Distance(Pos,LastKnownPlayer);
+    DesiredCrouch=.6; DesiredSpeed=bPlayerSeesMe || Far<=S47Stare::KeepM?0.:.45;
+    if (DesiredSpeed>0 && Age>=RepathAt)
+    {
+     FVector To=LastKnownPlayer+FVector(Pos.X-LastKnownPlayer.X,0,Pos.Z-LastKnownPlayer.Z).GetSafeNormal()*S47Stare::KeepM;
+     if (World.GroundedStep) { const auto Grounded=World.GroundedStep(To,To); if (Grounded.IsSet() && Finite(Grounded.GetValue())) To=Grounded.GetValue(); }
+     const bool Planned=Plan(To,TEXT("stare-creep"),World);
+     RepathAt=Age+(Planned?2.5:(bPlanningDeferred?.05:2.)); // no route there: wait a while before asking again
+    }
+    Crouch+=FMath::Clamp(DesiredCrouch-Crouch,-Dt*.9,Dt*.9);
+    Move(Dt,World);
+    return;
+   }
+  }
   switch (State)
   {
    case EState::Flee:
@@ -518,6 +573,43 @@ bool FS47RoswellBrain::SelfTest(TArray<FString>& Lines)
  for (int32 I=0; I<24; ++I) Shy.Tick(.1,In,World);
  Check((Shy.State==EState::Flee || Shy.State==EState::Hide) && Shy.Mode==EMode::Curious && !Shy.bContact,
   TEXT("a watched ordinary Roswell flees or hides instead of becoming a hunter"));
+ {
+  // LOOP-R10B (S47Stare): a meeting's body on night five stared at three seconds freezes instead of running, stands while looked at,
+  // creeps in to KeepM once looked away and never runs from the look; the same body before night five (no rule) runs, as before. A
+  // hunt freezes too, and goes on after FreezeSeconds whatever. The owner's gate holds the night, the hour (full tier) and the body.
+  FInput Stare=In; Stare.PlayerFeet=FVector(0,0,9); Stare.PlayerEye=Stare.PlayerFeet+FVector(0,1.62,0); Stare.PlayerForward=FVector(0,0,-1);
+  FInput Night4=Stare; Stare.bStareFreeze=true;
+  FS47RoswellBrain Bold; Bold.Start(EMode::Curious,FVector::ZeroVector,0,28);
+  FS47RoswellBrain Old; Old.Start(EMode::Curious,FVector::ZeroVector,0,28);
+  bool bRan=false;
+  for (int32 I=0; I<30; ++I) { Bold.Tick(.1,Stare,World); Old.Tick(.1,Night4,World); bRan|=Bold.State==EState::Flee || Bold.State==EState::Hide; }
+  const bool bFroze=Bold.Frozen() && Bold.Freezes==1 && Bold.Velocity.IsNearlyZero();
+  const bool bOldRan=Old.State==EState::Flee || Old.State==EState::Hide;
+  const FVector FrozeAt=Bold.Pos;
+  for (int32 I=0; I<40; ++I) { Bold.Tick(.1,Stare,World); bRan|=Bold.State==EState::Flee || Bold.State==EState::Hide; }
+  const bool bHeld=Bold.Frozen() && Bold.Pos.Equals(FrozeAt);
+  FInput Away=Stare; Away.PlayerForward=FVector(0,0,1);
+  for (int32 I=0; I<5; ++I) Bold.Tick(.1,Away,World);
+  const bool bLetGo=!Bold.Frozen() && Bold.Creeping();
+  for (int32 I=0; I<300; ++I) { Bold.Tick(.1,Away,World); bRan|=Bold.State==EState::Flee || Bold.State==EState::Hide; }
+  const double Near=Distance(Bold.Pos,Stare.PlayerFeet);
+  Check(bFroze && bOldRan && bHeld && bLetGo && !bRan && Near<Distance(FrozeAt,Stare.PlayerFeet)-.5 && Near>=S47Stare::KeepM-.3 && !Bold.bContact,
+   *FString::Printf(TEXT("LOOP-R10B: night five stared at 3 s it freezes (ambush), not flees; held while looked at; looked away it creeps in to %.1f m (keeps %.0f); before night five it runs"),Near,S47Stare::KeepM));
+  FS47RoswellBrain Hunt; Hunt.Start(EMode::Hunt,FVector(0,0,-14),0,9);
+  bool bHuntFroze=false; FVector HuntAt;
+  for (int32 I=0; I<26; ++I) { Hunt.Tick(.1,Stare,World); if (Hunt.Frozen() && !bHuntFroze) { bHuntFroze=true; HuntAt=Hunt.Pos; } }
+  const bool bStill=Hunt.Frozen() && Hunt.Pos.Equals(HuntAt);
+  for (int32 I=0; I<45; ++I) Hunt.Tick(.1,Stare,World);
+  Check(bHuntFroze && bStill && !Hunt.Frozen() && Distance(Hunt.Pos,Stare.PlayerFeet)<Distance(HuntAt,Stare.PlayerFeet),
+   TEXT("LOOP-R10B: the yard's hunt stared at freezes too, and after four seconds comes on even while looked at"));
+  Check(S47Stare::Applies(true,true,5,3.) && !S47Stare::Applies(true,true,4,3.) && !S47Stare::Applies(true,true,5,1.) && !S47Stare::Applies(true,true,5,23.)
+   && !S47Stare::Applies(false,true,5,3.) && !S47Stare::Applies(true,false,5,3.) && S47Stare::Applies(true,true,22,1.5),
+   TEXT("LOOP-R10B: the stare rule holds only a meeting's body in a live Freeform night, night five on, in the full tier's hours (02:00; 01:00 in week four)"));
+  const double At3=4*86400.+3*3600.; // 03:00 on the fifth night's clock
+  Check(S47Stare::ForGroup(true,true,true,At3,5) && !S47Stare::ForGroup(false,true,true,At3,5) && !S47Stare::ForGroup(true,false,true,At3,5)
+   && !S47Stare::ForGroup(true,true,false,At3,5) && !S47Stare::ForGroup(true,true,true,At3,4) && !S47Stare::ForGroup(true,true,true,4*86400.+1*3600.,5),
+   TEXT("LOOP-R10B: the group's gate: a controlled group, in Freeform, rules live, night five, 03:00; a wandering or developer group, Story, a fixture, night four or 01:00, not"));
+ }
  const FVector Remembered=Shy.LastKnownPlayer; Shy.SetMode(EMode::Hunt);
  World.Sight=[](const FVector&,const FVector&) { return false; }; Shy.Tick(.1,In,World);
  Check(Shy.bHasPlayerMemory && Shy.LastKnownPlayer.Equals(Remembered),TEXT("explicit hunt keeps a genuinely perceived recent target after the observer turns away"));
@@ -788,5 +880,5 @@ bool FS47RoswellBrain::Restore(const S47J::FObj& O)
  bHasPlayerMemory=S47J::Bool(O,TEXT("memory"));bContact=S47J::Bool(O,TEXT("contact"));bStandDone=S47J::Bool(O,TEXT("standDone"));bAtGoal=S47J::Bool(O,TEXT("atGoal"));
  bTargetCover=S47J::Bool(O,TEXT("targetCover"));bTargetRoof=S47J::Bool(O,TEXT("targetRoof"));bTargetWindow=S47J::Bool(O,TEXT("targetWindow"));
  TargetId=S47J::Str(O,TEXT("target"));Path.Reset();for(int32 I=0;I<R.Num();I+=3)Path.Add(FVector(R[I],R[I+1],R[I+2]));NextPoint=FMath::Clamp(S47J::Int(O,TEXT("next")),0,Path.Num());ChoiceCursor=S47J::Int(O,TEXT("choice"));
- bPlanningDeferred=false;bPlayerSeesMe=bSeesPlayer=false;NoiseAge=1e6;bLurePending=bGoLook=false;LookTry=0;SearchLeft=-1;GaveUps=0;return true;
+ bPlanningDeferred=false;bPlayerSeesMe=bSeesPlayer=false;NoiseAge=1e6;bLurePending=bGoLook=false;LookTry=0;SearchLeft=-1;GaveUps=0;StareLooked=0;FrozenFor=CreepAge=-1;return true;
 }

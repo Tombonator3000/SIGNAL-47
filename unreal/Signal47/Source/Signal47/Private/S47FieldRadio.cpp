@@ -81,6 +81,20 @@ namespace S47FieldRadioSet
   Src->Connect(Hp);Hp->Connect(Lp);Lp->Connect(Amp);Amp->Connect(Audio->SfxBus);
   Src->Start(From,FMath::FRand()*.5);Src->Stop(From+Seconds+.05);
  }
+ // LOOP-R10A: the set on the desk opening on nobody: the made squelch, placed there and muffled as its call is (DeskCall)
+ void DeskHiss(US47Audio* Audio,const FVector& At,double Seconds)
+ {
+  if(!Audio||!Audio->Ctx.IsValid()||!Audio->SfxBus.IsValid())return;
+  const TSharedPtr<FS47AudioNode> Out=Audio->Spatial(At,1.5f);if(!Out.IsValid())return;
+  const TSharedPtr<FS47AudioBuffer> Hiss=Audio->NoiseBuffer();if(!Hiss.IsValid())return;
+  FS47AudioContext::FBatch Batch(*Audio->Ctx);
+  const double T=Audio->Ctx->CurrentTime()+.05;
+  auto Src=Audio->Ctx->CreateBufferSource();Src->Buffer=Hiss;
+  auto Hp=Audio->Ctx->CreateBiquadFilter();Hp->SetType(TEXT("highpass"));Hp->Frequency.SetValue(500);
+  auto Lp=Audio->Ctx->CreateBiquadFilter();Lp->SetType(TEXT("lowpass"));Lp->Frequency.SetValue(1700);
+  auto G=Audio->Ctx->CreateGain();G->Gain.SetValueAtTime(0,T);G->Gain.LinearRampToValueAtTime(.03,T+.025);G->Gain.SetValueAtTime(.03,T+Seconds-.3);G->Gain.LinearRampToValueAtTime(0,T+Seconds);
+  Src->Connect(Hp);Hp->Connect(Lp);Lp->Connect(G);G->Connect(Out);Src->Start(T,FMath::FRand()*.5);Src->Stop(T+Seconds+.05);
+ }
  // CB-SOUND-20261115: a far voice on the set's channel, as on the CB (S47CB::Over): a soft squelch, a recorded mumble, the tail, then
  // nothing; through the set's own small speaker, under the radios' level. False without the recorded mumble: the set's made
  // chatter (FS47EncounterSound::Message) stands in as before.
@@ -466,6 +480,24 @@ bool FS47FieldRadio::Hail(const FHail& Words,TFunction<void()> OnAnswer,TFunctio
  // The first few times, what answers it.
  if(HintsShown<3&&M->UI){++HintsShown;M->UI->Toast(FString::Printf(TEXT("%s answers the walkie."),*S47Keys::Label(TEXT("walkie"))),5);}
  UE_LOG(LogTemp,Display,TEXT("S47: walkie: Dale hails on channel 1"));
+ return true;
+}
+bool FS47FieldRadio::EmptyHiss()
+{
+ if(!M||!M->Audio||bLeftOut)return false;
+ if(bOwned)
+ {
+  if(Chan!=1||HailLeft>0||TxLeft>0||ThenIn>=0||DaleSpeaking())return false;
+  S47FieldRadioSet::Squelch(M->Audio,0,2.6,.6);S47FieldRadioSet::Squelch(M->Audio,2.6,.5,.6,true);
+  SinceLoud=0;
+  UE_LOG(LogTemp,Display,TEXT("S47: walkie: channel 1 opens on nobody (the set in hand)"));
+  return true;
+ }
+ if(!Root||!M->Player)return false;
+ const FVector At=Root.WorldPosition();
+ if(FVector::Distance(S47Three::ToThree(M->Player->EyeUE()),At)>DeskHearing)return false;
+ S47FieldRadioSet::DeskHiss(M->Audio,At,2.6);
+ UE_LOG(LogTemp,Display,TEXT("S47: walkie: channel 1 opens on nobody (the set %s)"),Where());
  return true;
 }
 void FS47FieldRadio::DeskCall(const FHail& Words)
