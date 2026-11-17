@@ -202,7 +202,9 @@ public:
  // third step) opens on day 15, not, on day 22 (LateCatalogDay). Said on the Monday note of week 2. Seen "midterm" (and "midterm-not").
  static constexpr int32 MidDay=14,MidKeptOpens=15,MidNotOpens=22;
  static bool MidKeeps(const FTally& T){return Points(T)>=PointsToStay;}
- static FString MidText(const FString& Dated,bool bKeeps,int32 Points,int32 Needed,const FString& Missing);
+ static FString MidText(const FString& Dated,bool bKeeps,int32 Points,int32 Needed,const FString& Missing,int32 Today=MidDay);
+ // LOOP-R6B-20261116 (sekvenstest 8): due from day 14 on, at the first hour her office is open (pure)
+ static bool MidDue(int32 Today,bool bOlderGame,bool bOver,bool bDone){return !bOlderGame&&!bOver&&!bDone&&Today>=MidDay;}
  int32 LateCatalogDay() const{return Seen.Contains(TEXT("midterm-not"))?MidNotOpens:MidKeptOpens;}
  bool MidDone() const{return Seen.Contains(TEXT("midterm"));}
  // Each Monday note asks for the weakest point (as the inspector would: Weakest); brought up by the next Monday it pays OrderPay outside
