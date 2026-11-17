@@ -24,6 +24,7 @@
 #include "S47Walker.h"
 #include "S47Web.h"
 #include "S47World.h"
+#include "S47WeekCase.h"
 #include "Components/BoxComponent.h"
 #include "Components/PointLightComponent.h"
 #include "Components/SpotLightComponent.h"
@@ -372,6 +373,8 @@ bool FS47HighwayUfo::CanStart(bool Forced)const
  // A full hull beside the truck is not an evening's small hint: in Freeform it waits as a body does (DARK-OUT-20261117: out on
  // the road, as their hours are out there; S47NightTiers::AtPlace).
  if(M->IsFreeform()&&(!M->Freeform||!M->Freeform->TheirHoursNow(Clock(),M->Freeform->AwayOutdoorsNow())))return false;
+ // LOOP-R13B-20261117: a week case's night is the case's, from the slip hour to its end (a taking on the road would wreck it).
+ if(M->IsFreeform()&&FS47WeekCase::WeekCaseNightHolds(M))return false;
  // A lit roof spotlight is seen from a long way off: that night it need not wait its usual turn.
  const bool bRoofLit=M->IsFreeform()&&M->Freeform&&M->Freeform->TruckLamp&&M->Freeform->TruckLamp->LitTonight(NightId());
  if(M->IsFreeform()?NightId()-LastNight<(bRoofLit?1:3):LastNight>=0)return false;

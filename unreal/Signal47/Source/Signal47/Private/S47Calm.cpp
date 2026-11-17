@@ -117,10 +117,11 @@ void FS47Calm::Step(double Dt)
 	}
 
 	// PLAY-31-34 (14 Nov): Dale's dry word, the evening after the day shift put in a new tube for one that burned out (once; on the
-	// walkie when it can be heard; not on a Story night, not over a panel or anything the Director holds).
+	// walkie when it can be heard; not on a Story night, not over a panel or anything the Director holds). LOOP-R13B-20261117: not while
+	// his bench is empty before the big night (FS47FieldRadio::DaleSilent): the remark waits.
 	const bool bStory = FS47StoryDirector::Of(M) != nullptr;
 	if (!bStory && F->TubeRemarkDue(F->Day()) && !bDriving && TubeRemarkHour(NightHourOf(Clock)) && M->T >= NextTry
-		&& M->FieldRadio && DaleMayRemark(M->FieldRadio->HearsDale(), M->FieldRadio->Hailing(), M->FieldRadio->DaleSpeaking(), M->FieldRadio->PresenceLevel(), F->Taken && F->Taken->Busy())
+		&& M->FieldRadio && DaleMayRemark(M->FieldRadio->HearsDaleNow(), M->FieldRadio->Hailing(), M->FieldRadio->DaleSpeaking(), M->FieldRadio->PresenceLevel(), F->Taken && F->Taken->Busy())
 		&& !F->Held() && !M->ModalOpen() && !M->OneAtATime())
 	{
 		NextTry = M->T + 5.;

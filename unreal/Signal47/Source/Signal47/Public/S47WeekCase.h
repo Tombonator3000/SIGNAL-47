@@ -187,6 +187,13 @@ public:
  bool HoldsFarm() const{return S.Phase==EPhase::Night||HoldsGround();}
  static bool Holds(const US47Main* M);
  static bool HoldsFarm(const US47Main* M);
+ // LOOP-R13B-20261117: the case's whole night (the shed's or the week-three post's), from the slip hour (SlipFrom, the slip sends the
+ // player out from 19:00) on its own night until the case is over (Out settled): the county's own field visits, the farm's site
+ // visit and the highway UFO wait, so that neither a field visit nor a taking wrecks it. Pure: S, the night and NightHour now.
+ static bool NightHoldsState(const FState& S,int32 Night,double Hour);
+ bool NightHolds(int32 Night,double Hour) const{return NightHoldsState(S,Night,Hour);}
+ // Either case, now (FS47FarmSite's field draw and site visit, FS47HighwayUfo::CanStart ask).
+ static bool WeekCaseNightHolds(const US47Main* M);
  // S47SaroSave::Danger's word, and the Director's RestBlock's. Empty when the case does not hold the ground.
  static FString DangerOf(const US47Main* M);
  static FString RestBlockOf(const US47Main* M);

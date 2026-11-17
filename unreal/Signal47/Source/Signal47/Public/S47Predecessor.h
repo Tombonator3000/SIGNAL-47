@@ -115,6 +115,16 @@ public:
  // Nothing open or running: no page, no scripted beat, no pause, no drive, no phone ringing, nothing hunting or visiting the player,
  // no lost time under way, no big night on, and not in the middle of Dale's array run.
  static bool CreditsCalm(bool bModal,bool bOneAtATime,bool bPaused,bool bHeld,bool bDriving,bool bRinging,bool bThreat,bool bRolling,bool bSalute){return !bModal&&!bOneAtATime&&!bPaused&&!bHeld&&!bDriving&&!bRinging&&!bThreat&&!bRolling&&!bSalute;}
+ // LOOP-R13B-20261117: ROUTING 7's telex is read once it is off the machine (torn off into the notebook): queued is not enough.
+ static const TCHAR* RoutingDoc(){return TEXT("telex-routing7-after");}
+ // Never torn off: two days after the letter was read the credits may come all the same (ReadDay+2), so that they are never lost.
+ static bool RoutingRead(bool bQueued,bool bOnMachine,int32 ReadDay=0,int32 Day=0){return bQueued&&(!bOnMachine||(ReadDay>0&&Day>=ReadDay+2));}
+ // LOOP-R13B-20261117: the roll closed before its end by the pause menu (or a lost focus) is not seen, and rolls again; closed any
+ // other way, or ended, it is. The score stays paused while the pause menu is over it.
+ static bool CreditsClosedSeen(bool bEnded,bool bPausedByMenu){return bEnded||!bPausedByMenu;}
+ static bool CreditsScoreResumes(bool bPausedByMenu){return !bPausedByMenu;}
+ // Review (round 13b): the score paused by the roll comes back once no roll is open and the pause menu is gone (Step).
+ static bool CreditsScoreDue(bool bPausedByCredits,bool bRollOpen,bool bPausedByMenu){return bPausedByCredits&&!bRollOpen&&!bPausedByMenu;}
  static FString AfterCreditsText(EOutcome O,const FString& CloseOn,bool bClosed=false);
  bool CreditsRolling() const{return Ending.IsValid();}
  int32 TrayCount() const{return Tray.Num();}
@@ -273,6 +283,7 @@ private:
  TSharedPtr<class SS47Ending> Ending; // LOOP-R12A-20261117: the end credits while they roll (not saved)
  void StepAfterAssess();
  void RollCredits();
+ bool bScorePausedByCredits=false; // LOOP-R13B-20261117: the roll paused SIDEBAND and has not let it go yet (Step does, CreditsScoreDue)
  bool bCreditsEnded=false; // set by the roll's own end; the Continue page opens on the next Step (not from inside SS47Ending::Tick)
  void AfterCredits();
  // Critic round 5: a save from before M7 has no word of the reprieve or of the letter being read. Settled on the first Step,

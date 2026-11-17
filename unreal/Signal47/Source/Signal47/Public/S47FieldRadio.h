@@ -97,6 +97,11 @@ public:
  bool LeftOut() const { return bLeftOut; }
  // In hand, not left out, on his channel: a DALE line said now is heard (Message would take it). CRIT9-20261109.
  bool HearsDale() const { return bOwned && !bLeftOut && Chan==1; }
+ // LOOP-R13B-20261117: Dale's bench is empty before the big night (FS47Happenings::DaleHushedForBig). His chatter asks
+ // HearsDaleNow (the night watch's held note, S47FreeformSources; the tube remark, S47Calm); the missions' and discoveries' lines,
+ // which are needed, still go through Message as before (FS47Predecessor::StepDale's own hush keeps his hail).
+ bool DaleSilent() const;
+ bool HearsDaleNow() const { return HearsDale() && !DaleSilent(); }
  // Something said, out of the air at this place, with no radio involved.
  void Talk(const FVector& At);
  struct FPresence { FVector At=FVector::ZeroVector; bool bActive=false,bVisible=false,bHunting=false; };

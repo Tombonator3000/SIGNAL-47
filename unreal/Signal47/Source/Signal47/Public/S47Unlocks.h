@@ -42,6 +42,9 @@ namespace S47Unlocks
  // shows LockedLabel() until this unlock is in the file.
  inline bool AssessUnlockDue(bool bOutcomeRead,bool bDevRun,bool bHas){return bOutcomeRead&&!bDevRun&&!bHas;}
  inline const TCHAR* AssessToast(){return TEXT("INVASION is unlocked on the title menu.");}
+ // LOOP-R13B-20261117: the unlock is always written; the toast only while the lock rule is on (release) and the menu was locked
+ // (not -S47InvasionOpen). In development (the rule off) INVASION was never locked, so the toast would contradict the menu: a log only.
+ inline bool AssessToastDue(bool bRule,bool bDev){return bRule&&!bDev;}
  SIGNAL47_API void AssessmentRead(US47Main* M,bool bOutcomeRead);
  SIGNAL47_API bool SelfTest(TArray<FString>& Lines);
 }

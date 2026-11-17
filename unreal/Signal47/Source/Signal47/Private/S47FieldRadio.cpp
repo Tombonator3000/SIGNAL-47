@@ -1,6 +1,7 @@
 #include "S47FieldRadio.h"
 #include "S47Freeform.h"
 #include "S47GearFlicker.h"
+#include "S47Happenings.h"
 #include "S47FarmSite.h"
 #include "S47IndoorDread.h"
 #include "S47Taken.h"
@@ -288,6 +289,10 @@ void FS47FieldRadio::Rest(double Dt)
   UE_LOG(LogTemp,Display,TEXT("S47: field radio: on the hall dresser (%.2f %.2f %.2f)"),C.X+.34,B.Max.Z/100.+.06,C.Z-.03);
  }
  else{Root.SetPosition(FVector(3.18,.840,2.70));Root.SetRotation(FVector(0,.2,0));}
+}
+bool FS47FieldRadio::DaleSilent() const
+{
+ return M&&M->IsFreeform()&&M->Freeform&&M->Freeform->Happenings&&M->Freeform->Happenings->DaleHushedForBig();
 }
 bool FS47FieldRadio::Message(const FString& Text,bool bDeskToo)
 {
@@ -1028,5 +1033,7 @@ bool FS47FieldRadio::SelfTest(TArray<FString>& Lines)
   C(S47HudGauges::RadioKind(true,CbHeardAt(false,true,false),false,false,false,0)!=1&&S47HudGauges::RadioKind(true,CbHeardAt(true,false,false),false,false,false,0)==1,
    TEXT("the HUD's CB 19 line shows a call only in the truck"));
  }
+ // LOOP-R13B-20261117: Dale's chatter waits while his bench is empty before the big night (HearsDaleNow); mission lines go through
+ C(!FS47FieldRadio(nullptr).DaleSilent()&&!FS47FieldRadio(nullptr).HearsDaleNow(),TEXT("LOOP-R13B: Dale's silence before the big night: with no game, nothing silent and nothing heard"));
  return Ok;
 }

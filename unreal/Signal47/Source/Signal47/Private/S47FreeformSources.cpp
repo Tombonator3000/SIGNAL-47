@@ -315,7 +315,8 @@ void FS47FreeformSession::StepPulse(double Dt)
   {
    Card->bHeldLate=true;
    UE_LOG(LogTemp,Display,TEXT("S47: night watch %s held for field work until 06:30 (night %d)"),*Card->Id,Night);
-   const bool bDale=M&&M->FieldRadio&&M->FieldRadio->HearsDale()&&M->FieldRadio->Message(TEXT("DALE: ")+HeldWords());
+   // LOOP-R13B-20261117: not while Dale's bench is empty before the big night (HearsDaleNow); the toast says it alone then
+   const bool bDale=M&&M->FieldRadio&&M->FieldRadio->HearsDaleNow()&&M->FieldRadio->Message(TEXT("DALE: ")+HeldWords());
    if(M&&M->UI)M->UI->Toast(HeldNote(),bDale?6:8);
    Changed();
   }
