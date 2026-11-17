@@ -25,6 +25,7 @@
 #include "S47Geo.h"
 #include "S47Json.h"
 #include "S47Lookdev.h"
+#include "S47Look86.h"
 #include "S47StreetLamps.h"
 #include "Materials/MaterialParameterCollectionInstance.h"
 #include "HAL/FileManager.h"
@@ -561,6 +562,8 @@ void AS47Web::UpdateFinaleSkyCapture()
 void AS47Web::SetSkyLighting(float Daylight, const FVector& SunDirection, float Sun, float Flash, float Evening, float Twilight)
 {
 	SkyDawn = Daylight; SkySun = Sun; SkyFlash = Flash; SkyEvening = Evening; SkyTwilight = Twilight;
+	// LOOK86-20261117: the test look (off by default) follows the same sun factor; it never writes this world's own post-process volume
+	FS47Look86::Step(this, Daylight, SunDirection.Y);
 	const auto Look = LookdevEnvironmentNow();
 	// Only the active Roswell view loses native ground fill; the living sky keeps its own curves.
 	const float FinaleLight = CurrentArea == TEXT("roswell") ? 1.f - FinaleGroundShade : 1.f;
