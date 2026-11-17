@@ -66,6 +66,8 @@ public:
 	static constexpr float ContentInset = .042f;
 	static bool PictureContains(const FVector2D& Pixel);
 	static bool AnyWorldScreenActive();
+	/** SCREEN-TALL-20261117: a screen in the room has the camera at its glass and stays there (not on the way up or back, no paper over it). */
+	static bool AnyWorldScreenSettled();
 	/** The camera's turn towards the glass, the glass's pixels and the steps' easing. */
 	static bool SelfTest(TArray<FString>& Lines);
 
@@ -95,6 +97,8 @@ private:
 	TWeakObjectPtr<AS47Walker> Walker;
 	bool bUseLeaves = true, bWorld = false, bLeaving = false, bLeft = false, bStarted = false, bForwarding = false, bKeysLogged = false;
 	bool bCountedActive = false;
+	bool bCountedSettled = false;
+	void CountSettled(bool bOn);
 	bool bParked = false;
 	double LeaveGraceUntil = 0; // (SetParked(false)): until then, or a key's release, a leave key does nothing
 	TFunction<void()> OnLeft;
