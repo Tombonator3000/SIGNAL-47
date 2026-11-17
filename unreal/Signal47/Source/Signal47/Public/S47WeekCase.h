@@ -60,6 +60,9 @@ public:
   double Phase1Auto=300;  // with no knock, phase two comes by itself after this (about five minutes)
   double Phase2Len=90;    // it wants out (about a minute and a half)
   int32 Rhythm=0;         // the answer's rhythm to a knock, from the seed (patch 2 plays it)
+  // WEEK3-CASE-20261117 (S47WeekCasePost.h): the same machine run again in week three at another place, with its own hours: Dale's
+  // call, its window and the first hour it may begin on arrival. The shed keeps these.
+  double CallAt=NightCallAt,CallUntil=NightCallUntil,ArriveAt=ArriveFrom;
  };
  // From the seed and the big night's night: two nights after it; none when the big night has not come or never will.
  static FPlan PlanFor(int32 Seed,int32 BigNight);
@@ -99,6 +102,9 @@ public:
  // waits for it, and the night's window still ends in A.
  bool bGroundFree=true;
   bool bAtFarm=false,bAtSaro=false,bDriving=false,bTaken=false,bKnocked=false;
+  // WEEK3-CASE-20261117: the night's tiers let phase two begin now (S47NightTiers: its breach lands where a full meeting may be). The
+  // shed's hours are inside them already; the week-three case asks the tiers each step. bAtFarm there is "at its place".
+  bool bTierOk=true;
   // Patch 3: something at the truck, for the cab's rules (StepCab). Patch 4's searcher fills these through SearcherFeed; until it
   // is in, a plain reserve does (ReserveSearcher): in the shed until the breach, then to the truck after a turn of its key.
   bool bSearcherNear=false;

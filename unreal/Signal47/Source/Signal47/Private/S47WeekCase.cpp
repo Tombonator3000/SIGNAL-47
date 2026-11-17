@@ -1,4 +1,5 @@
 #include "S47WeekCase.h"
+#include "S47WeekCasePost.h"
 #include "S47Drive.h"
 #include "S47FarmBuildings.h"
 #include "S47FarmSite.h"
@@ -172,7 +173,7 @@ FS47WeekCase::FOut FS47WeekCase::StepState(FState& S,const FPlan& P,const FIn& I
   if(In.Night>S.CaseNight){Over(EOutcome::A,true,TEXT("its night slept through"));break;}
   // CRIT9-20261109: the bearing slip on the case's own evening (the night before, the farm has nothing yet).
   if(!S.bForced&&In.Night==S.CaseNight&&In.Hour>=SlipFrom&&In.Hour<SlipUntil&&!S.bSlip)O.bSlip=true;
-  if(In.Night==S.CaseNight&&In.Hour>=NightCallAt)To(EPhase::Night,TEXT("ten to two"));
+  if(In.Night==S.CaseNight&&In.Hour>=P.CallAt)To(EPhase::Night,TEXT("ten to two"));
   break;
  case EPhase::Night:
  {
@@ -180,11 +181,11 @@ FS47WeekCase::FOut FS47WeekCase::StepState(FState& S,const FPlan& P,const FIn& I
   // CRIT9-20261109: too late is when phases one and two would no longer fit before the night's end (the case would end in B with
   // the player still at the door), not only four o'clock.
   const double Fits=(FMath::Max(Phase1Min,P.Phase1Auto)+FMath::Clamp(P.Phase2Len,30.,150.))*FMath::Clamp(In.Rate,0.,600.)/3600.;
-  const bool bTooLate=!S.bForced&&(In.Hour>=ArriveBy||(In.Hour>=ArriveFrom&&In.Hour+Fits>=LastHour));
+  const bool bTooLate=!S.bForced&&(In.Hour>=ArriveBy||(In.Hour>=P.ArriveAt&&In.Hour+Fits>=LastHour));
   if(In.Night>S.CaseNight||bTooLate){Over(EOutcome::A,true,TEXT("never came: let be"));break;}
-  if(!S.bForced&&!S.bNightCall&&In.Hour>=NightCallAt&&In.Hour<NightCallUntil)O.bNightCall=true;
+  if(!S.bForced&&!S.bNightCall&&In.Hour>=P.CallAt&&In.Hour<P.CallUntil)O.bNightCall=true;
   // Not on top of anything else on the ground: it waits for the ground to be free.
-  if(In.bAtFarm&&!In.bTaken&&In.bGroundFree&&(S.bForced||In.Hour>=ArriveFrom)){S.CaseAge=0;O.bBegan=true;To(EPhase::Phase1,TEXT("came to the farm"));}
+  if(In.bAtFarm&&!In.bTaken&&In.bGroundFree&&(S.bForced||In.Hour>=P.ArriveAt)){S.CaseAge=0;O.bBegan=true;To(EPhase::Phase1,TEXT("came to the farm"));}
   break;
  }
  case EPhase::Phase1:
@@ -199,7 +200,7 @@ FS47WeekCase::FOut FS47WeekCase::StepState(FState& S,const FPlan& P,const FIn& I
   if(!S.bForced&&In.Hour>=LastHour){S.bHeldForStory=false;O.bEscalated=true;To(EPhase::Phase2,TEXT("the night is ending: it wants out"));break;}
   const bool bReady=S.Age>=(In.bKnocked?Phase1Min:FMath::Max(Phase1Min,P.Phase1Auto));
   if(!bReady)break;
-  if(!MayEscalate(In.Hour,In.Rate)){S.bHeldForStory=true;break;}
+  if(!MayEscalate(In.Hour,In.Rate)||(!S.bForced&&!In.bTierOk)){S.bHeldForStory=true;break;}
   S.bHeldForStory=false;O.bEscalated=true;To(EPhase::Phase2,In.bKnocked?TEXT("knocked: it wants out"):TEXT("no knock: it wants out"));
   break;
  }
@@ -296,7 +297,8 @@ FS47FarmShedDoor::EMood FS47WeekCase::MoodFor(EPhase P)
 bool FS47WeekCase::Holds(const US47Main* M)
 {
  const FS47FreeformSession* F=M&&M->IsFreeform()&&M->Freeform?M->Freeform.Get():nullptr;
- return F&&F->WeekCase&&F->WeekCase->HoldsGround();
+ // WEEK3-CASE-20261117: the week-three case on the ground holds it the same way (S47WeekCasePost.h); the farm stays the shed's.
+ return F&&((F->WeekCase&&F->WeekCase->HoldsGround())||(F->WeekPost&&F->WeekPost->HoldsGround()));
 }
 bool FS47WeekCase::HoldsFarm(const US47Main* M)
 {
@@ -304,7 +306,12 @@ bool FS47WeekCase::HoldsFarm(const US47Main* M)
  return F&&F->WeekCase&&F->WeekCase->HoldsFarm();
 }
 FString FS47WeekCase::DangerOf(const US47Main* M){return Holds(M)?FString(TEXT("the week's case on the ground")):FString();}
-FString FS47WeekCase::RestBlockOf(const US47Main* M){return Holds(M)?FString(TEXT("Not now. Not with that shed the way it is.")):FString();}
+FString FS47WeekCase::RestBlockOf(const US47Main* M)
+{
+ if(!Holds(M))return FString();
+ const bool bPost=M->Freeform->WeekPost&&M->Freeform->WeekPost->HoldsGround();
+ return FString(bPost?TEXT("Not now. Not with that place the way it is."):TEXT("Not now. Not with that shed the way it is."));
+}
 
 FVector2D FS47WeekCase::ShedRoad()
 {
