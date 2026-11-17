@@ -175,7 +175,8 @@ bool FS47Rhythm::Parse(const FString& Json,FS47RhythmData& Out,FString& Why)
     if(E.DrawFrom<18||E.DrawTo>30||E.DrawTo<=E.DrawFrom){Why=Id+TEXT(": draw.at is not in the night, or ends before it starts");return false;}
    }
   }
-  // later: the same event more often from a day on, after its own from_day and in order (M7).
+  // later: the same event more often from a day on, after its own from_day and in order (M7). Its per_night is the chance for an event
+  // with a draw of its own, and only a pick weight for one without (the small things picked by weight; R8D-20261117 review).
   for(const auto& LV:S47J::Arr(O,TEXT("later")))
   {
    const S47J::FObj* LPtr=nullptr;if(!LV.IsValid()||!LV->TryGetObject(LPtr)||!LPtr){Why=Id+TEXT(": later is not a list of objects");return false;}
@@ -1060,8 +1061,13 @@ bool FS47Rhythm::SelfTest(TArray<FString>& Lines)
   // LOOP-R8B-20261117: the desk in week two (the safest and best-paying place) meets something most nights after two. The night's
   // danger slot (DangerSlotHour, the door, the window, the yard) or the yard's own draw (service_presence, from day 8 its later row,
   // with the Director's growing factor, FS47FreeformDirector::RollTonight), never on a calm night and never before their hours.
-  int32 Met=0,Before=0,Nights=0;bool bLate=true;
-  for(int32 Seed=1;Seed<=400;++Seed)for(int32 Night=8;Night<=14;++Night)
+  // R8D-20261117 (review): the yard's draw here is per night without its cooldown, so Share is an upper bound; Cooled keeps the
+  // default two-to-four days between two yard visits (CoolDays) and is only said, and held under the bound.
+  int32 Met=0,Before=0,Nights=0,Cooled=0;bool bLate=true;
+  for(int32 Seed=1;Seed<=400;++Seed)
+  {
+  int32 LastYard=-100;
+  for(int32 Night=8;Night<=14;++Night)
   {
    ++Nights;
    const bool bCalm=FS47NightRhythm::Quiet(Seed,Night);
@@ -1072,9 +1078,13 @@ bool FS47Rhythm::SelfTest(TArray<FString>& Lines)
    const float Yard=R.PerNight(TEXT("service_presence"),.35f,Night)*float(FS47NightRhythm::Threat(Night));
    const float Old=FMath::Clamp(.35f*D.Worth(ES47RhythmLevel::Danger,Night),0.f,1.f)*float(FS47NightRhythm::Threat(Night));
    Met+=!bCalm&&(bSlot||U<Yard)?1:0;Before+=!bCalm&&(bSlot||U<Old)?1:0;
+   const bool bYard=!bCalm&&U<Yard&&Night-LastYard>=FS47Rhythm::CoolDays(TEXT("service_presence"),LastYard);
+   if(bYard)LastYard=Night;
+   Cooled+=!bCalm&&(bSlot||bYard)?1:0;
   }
-  const double Share=double(Met)/Nights,Was=double(Before)/Nights;
-  Check(bLate&&Share>=.55&&Share>Was+.05,FString::Printf(TEXT("LOOP-R8B: a long desk shift in week two meets a threat after two on %.0f%% of nights (was %.0f%%), calm nights none"),100.*Share,100.*Was));
+  }
+  const double Share=double(Met)/Nights,Was=double(Before)/Nights,WithCool=double(Cooled)/Nights;
+  Check(bLate&&Share>=.55&&Share>Was+.05&&Cooled<=Met,FString::Printf(TEXT("LOOP-R8B: week two at the desk, the danger slot or the yard's raised nightly chance after two, calm nights none: at most %.0f%% of nights before the yard's cooldown (was %.0f%%); with its two to four days, %.0f%%"),100.*Share,100.*Was,100.*WithCool));
  }
  OK&=S47SmallHints::SelfTest(Lines);
  Check(CoolDays(TEXT("flyover"),3)>=2&&CoolDays(TEXT("flyover"),3)<=4&&CoolDays(TEXT("flyover"),3)==CoolDays(TEXT("flyover"),3),TEXT("cooldown two to four days, the same each time"));

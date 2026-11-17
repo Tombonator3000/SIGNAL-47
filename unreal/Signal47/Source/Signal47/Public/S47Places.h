@@ -125,8 +125,14 @@ public:
  // The slip's own words under its line: what a branch is and what it does to the area, and where the circle is. Pure, upper case.
  static FString SlipNote(const FBearing& B,int32 Branches);
  // NOW and the task list (FS47FreeformSession::Tasks): each live slip from SARO, newest first, two at most, ticked off once the circle
- // has been stood in (or its place found). The words stay the same done or not, so the note's key holds.
+ // has been stood in (or its place found). The words stay the same done or not and over midnight (the noon words come from the
+ // slip's logged time), so the note's key and a pin hold.
  TArray<TPair<FString,bool>> SlipRows(double Now) const;
+ // R8D-20261117 (first-hour critic: a slip read at 12:30 as already missed): "before noon", or "by noon tomorrow" when Until falls on a
+ // later day than Now. Pure.
+ static FString NoonWords(double Until,double Now);
+ // R8D-20261117: the newest live slip from SARO not yet stood in (no truck line, no note row): its NoonWords at Now. Empty: none.
+ FString SlipDue(double Now) const;
  // LOOP-1-20261109: no branch mended is a wide sector (±40), never none; every mended branch narrows it.
  static double SpreadFor(int32 Branches){return Branches<=0?40.:Branches==1?20.:Branches==2?12.:Branches==3?7.:4.;}
  // Whether registered work points out at all: a discrepancy always, routine work with a mended branch.
