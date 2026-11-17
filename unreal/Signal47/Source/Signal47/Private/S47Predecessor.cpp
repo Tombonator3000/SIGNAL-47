@@ -2342,7 +2342,7 @@ bool FS47Predecessor::SelfTest(TArray<FString>& Lines)
    bool bOk=T.Contains(TEXT("FM   MERIDIAN / ROUTING 7"))&&T.Contains(TEXT("ABOVE THE DISTRICT OFFICE"))&&T.Contains(TEXT("MATCHES NO KNOWN SOURCE"))&&T.Contains(TEXT("APRIL 1 TO 13 WERE COLLECTED IN FULL"))
     &&T.Contains(TEXT("FRIDAY, MAY 30"))&&!T.Contains(TEXT("REYES"))&&T.EndsWith(TEXT("NNNN"));
    bOk&=Oc==EOutcome::Stays?T.Contains(TEXT("SERVICES CONTINUE"))&&!T.Contains(TEXT("SCHEDULE B")):T.Contains(TEXT("SCHEDULE B"))&&T.Contains(TEXT("FRIDAY, JUNE 6"))&&!T.Contains(TEXT("SERVICES CONTINUE"));
-   bOk&=Ch==0?!T.Contains(TEXT("NO. 0002")):Ch==2?T.Contains(TEXT("HAS NOT BEEN PRESENTED")):T.Contains(TEXT("WAS PRESENTED. YOU ARE ON THE SCHEDULE"));
+   bOk&=Ch==0?!T.Contains(TEXT("NO. 0002")):Ch==2?T.Contains(TEXT("HAS NOT BEEN PRESENTED")):Ch==1?T.Contains(TEXT("HAS BEEN CASHED. YOU ARE ON THE SCHEDULE")):T.Contains(TEXT("WAS PRESENTED. YOU ARE ON THE SCHEDULE"));
    bOk&=S47Script::LintText(T).IsEmpty();
    for(const TCHAR* W:{TEXT("alien"),TEXT("ufo"),TEXT("saucer"),TEXT("47"),TEXT("taken")})bOk&=!T.Contains(W);
    if(!bOk){bText=false;Why=FString(NameOf(Oc))+TEXT(" ")+FString::FromInt(Ch);}
