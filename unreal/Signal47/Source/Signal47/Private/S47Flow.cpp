@@ -2760,6 +2760,15 @@ FS47NbExtras US47Flow::NotebookExtras() const
 			W.NextAction = Developed ? FString::Printf(TEXT("OPS: Register the developed original for $%d field allowance. The image remains in the Album."), Claim.Reward) : TEXT("PHOTO LAB: Develop, fix and collect the original at the wet bench before registering it at OPS.");
 			W.Location = Developed ? TEXT("OPS / corner PC") : TEXT("PHOTO LAB / wet bench"); X.WorkItems.Add(W);
 		}
+		// LOOP-R7B-20261116: OPS's "Wait until <source> is up" from the notebook (its own line on NOW; Enter asks, as OPS does)
+		if (const FString Wait = F->FieldWaitLabel(false); !Wait.IsEmpty())
+		{
+			FS47NbWorkItem W; W.Id = TEXT("wait/card"); W.Title = Wait; W.bCanFollow = true; W.Location = TEXT("Anywhere you can stop");
+			const FString Why = F->FieldWaitBlock();
+			W.Status = Why.IsEmpty() ? TEXT("Ready") : Why;
+			W.NextAction = Why.IsEmpty() ? TEXT("Wait here until the card's source is up. The same rules as at OPS: anything close by wakes you, and a danger or something under way refuses it.") : Why;
+			X.WorkItems.Add(W);
+		}
 		// PT-NOTEBOOK-20261109: NOW is the pause menu's note at full length (S47TonightNote::Gather with no limit), in the same words:
 		// the next step, by the clock, to do, also open, done tonight. The work items stay for a line's details, hints and FOLLOW; the
 		// job cards fold under one line, and work with no line of its own on the note is a line under ALSO OPEN.
@@ -2867,6 +2876,7 @@ FS47NbExtras US47Flow::NotebookExtras() const
 		{
 			if (!Self->M || !Self->M->Freeform) return;
 			const auto F = Self->M->Freeform;
+			if (Id.StartsWith(TEXT("wait/"))) { F->OpenFieldWait(false); return; } // LOOP-R7B-20261116
 			if (Id.StartsWith(TEXT("photo-return/"))) { if (F->Director) F->Director->FollowPhotoControl(Id.Mid(13)); Self->OpenNotebook(); return; }
 			if (Id.StartsWith(TEXT("field-plan/"))) { F->FocusFieldCase(FCString::Atoi(*Id.Mid(11))); Self->OpenNotebook(); return; }
 			for (int32 I = 0; I < F->Jobs().Num(); ++I) if (Id.StartsWith(F->Jobs()[I].Id + TEXT("/"))) { F->SelectJob(I); break; }

@@ -16,7 +16,7 @@ namespace
 	{
 		static const FSurf V = {
 			S(ES47SurfaceKind::Asphalt, 1, 30, 0.05), S(ES47SurfaceKind::Gravel, 0.85, 22, 0.3), S(ES47SurfaceKind::Gravel, 0.75, 20, 0.4),
-			S(ES47SurfaceKind::Gravel, 0.8, 20, 1), S(ES47SurfaceKind::Dirt, 0.6, 12, 0.6), S(ES47SurfaceKind::Dirt, 0.55, 10, 0.8),
+			S(ES47SurfaceKind::Gravel, 0.8, 20, 1), S(ES47SurfaceKind::Dirt, 0.6, 12, 0.6), S(ES47SurfaceKind::Dirt, 0.55, 12, 0.8), // LOOP-R7B-20261116: top 10 -> 12 m/s (the tempo critic: dirt was a crawl)
 		};
 		return V;
 	}
