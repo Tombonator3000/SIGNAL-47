@@ -57,6 +57,9 @@ namespace S47MRock
   const TCHAR* Left=TEXT("You step back from the ring. The needle swings home to the rock.");
   const TCHAR* Dawn=TEXT("First light. A rock, a ring of stones, cans.");
   const TCHAR* NoTool=TEXT("Without the magnetometer there is nothing here to read.");
+  // LOOP-R6B-20261116 (sekvenstest 3): once, the night it would open but for the needle
+  const TCHAR* NoToolDale=TEXT("There's something on your log tonight, a slow swing, south and west. But without a survey magnetometer there's no line to it. Stores has one.");
+  const TCHAR* NoToolOps=TEXT("SARO LOG / A slow swing on the main beam, south and west. Without a survey magnetometer there is no line to it. The stores list at OPS has one.");
   FString Report(int32 Night,const FString& Follow,bool bRead,bool bTag)
   {
    FString T=FString::Printf(TEXT("FIELD REPORT / SAUCER ROCK / NIGHT %d\nSTATUS: COMPLETE\n"),Night);
@@ -148,6 +151,15 @@ void FS47MissionRock::Step(double Dt,int32 MineLevel,int32 MineNight,bool bOther
   if(Sc.Id==TEXT("followup_cairn")||Sc.Id==TEXT("reading"))return HasTool(); // the needle is what reads it
   return true;
  };
+ // LOOP-R6B-20261116 (sekvenstest 3): the night it would open but for the needle, the word once
+ if(St.Phase.IsEmpty()&&!M->Freeform->InTutorial()&&ToolWord(F.Night,S47MRock::NightHour(Clock),MineLevel,MineNight,bOtherOpen,HasTool(),St.Var(TEXT("toolTold"))>0))
+ {
+  St.Vars.Add(TEXT("toolTold"),F.Night);
+  if(M->FieldRadio&&M->FieldRadio->HearsDale())M->FieldRadio->Message(FString(TEXT("DALE: "))+S47MRock::Say::NoToolDale);
+  else Toast(S47MRock::Say::NoToolOps,8);
+  UE_LOG(LogS47MissionRock,Display,TEXT("S47 mission saucer: no magnetometer on night %d: told once, NEXT points at it"),F.Night);
+  M->RequestAutosave();
+ }
  const FString PhaseWas=St.Phase;
  FString Sc;const ES47MissionStep R=S47Mission::Step(Def(),St,F,Dt,Sc);
  if(PhaseWas.IsEmpty()&&!St.Phase.IsEmpty())
@@ -261,7 +273,7 @@ void FS47MissionRock::Report()
  const FString Follow=!F?FString(TEXT("No heading on file.")):F->Kind==TEXT("field")?FString::Printf(TEXT("Heading by magnetometer at the cairn, %s."),*S47MRock::Clock(F->Clock))
   :FString::Printf(TEXT("Heading in the SARO log, %s. No field credit."),*S47MRock::Clock(F->Clock));
  const bool bTag=M->Freeform->Predecessor&&M->Freeform->Predecessor->Found(TEXT("tag_stake"));
- Record(TEXT("saucer-report"),S47MRock::Say::Report(Night,Follow,St.Find(TEXT("reading"))!=nullptr,bTag));
+ {const bool bNew=!M->Freeform->HasFinding(TEXT("saucer-report"));Record(TEXT("saucer-report"),S47MRock::Say::Report(Night,Follow,St.Find(TEXT("reading"))!=nullptr,bTag));if(bNew)M->Freeform->MissionFiled(TEXT("The Saucer Rock report"));} // FEEL-TIERS-20261117
  St.ReportLevel=2;St.ReportNight=Night;St.Phase=TEXT("done");
  FString Pay;
  if(St.Var(TEXT("reportPaid"))<=0){St.Vars.Add(TEXT("reportPaid"),1);Pay=TEXT(" ")+S47MRock::Say::ReportPaid(M->Freeform->EarnOutside(ReportPay,TEXT("Saucer Rock report")));}
@@ -299,6 +311,11 @@ TArray<FString> FS47MissionRock::HeldPlaces(int32 Night) const{return bOn?S47Mis
 void FS47MissionRock::Toast(const FString& Text,double Secs) const{if(M&&M->UI)M->UI->Toast(Text,float(Secs));}
 void FS47MissionRock::Record(const FString& Key,const FString& Text) const{if(M&&M->Freeform&&!M->Freeform->HasFinding(Key))M->Freeform->RecordEvidence(Key,Text);}
 
+FString FS47MissionRock::ToolNext(int32 Price,const FString& Waits)
+{
+ return FString::Printf(TEXT("NEXT / SURVEY MAGNETOMETER, $%d. THE SLOW SWING ON THE LOG HAS NO LINE WITHOUT IT. %s"),Price,
+  Waits.IsEmpty()?TEXT("ON THE STORES LIST AT OPS."):*(TEXT("WAITS FOR ")+Waits.ToUpper()+TEXT(".")));
+}
 bool FS47MissionRock::SelfTest(TArray<FString>& Lines)
 {
  bool bAll=true;
@@ -351,6 +368,15 @@ bool FS47MissionRock::SelfTest(TArray<FString>& Lines)
   b&=Back.Phase==TEXT("report")&&Back.Has(TEXT("followup_cairn"))&&Back.Has(TEXT("ring"))&&Back.Has(TEXT("reading"));
   const TArray<FString> Held=S47Mission::HeldPlaces(D,S,10);b&=Held.Contains(TEXT("saucer_rock"))&&Held.Contains(TEXT("cairn"));
   Check(b,TEXT("in order only, the magnetometer as the gate: opens, the heading at the cairn, the ring, the reading at the edge (it waits for a dramatic event, is interrupted by leaving and comes again), then the report; paid once; kept over a save; its places held"));
+ }
+ { // LOOP-R6B-20261116 (sekvenstest 3): without the needle, the word once and NEXT toward it
+  bool b=ToolWord(10,22,2,5,false,false,false)&&!ToolWord(10,22,2,5,false,false,true)&&!ToolWord(10,22,2,5,false,true,false)&&!ToolWord(8,22,2,5,false,false,false)&&!ToolWord(10,22,0,0,false,false,false)&&!ToolWord(10,22,2,5,true,false,false);
+  FS47MissionState S;S.Vars.Add(TEXT("toolTold"),10);
+  FS47MissionState Back;Back.Load(S47J::Read(S47J::Write(S.Save())),Def());b&=Back.Phase.IsEmpty()&&Back.Var(TEXT("toolTold"))==10;
+  const FString Next=ToolNext(40,FString());
+  b&=Next.StartsWith(TEXT("NEXT / SURVEY MAGNETOMETER, $40."))&&ToolNext(40,TEXT("a record")).EndsWith(TEXT("WAITS FOR A RECORD."))&&FString(S47MRock::Say::NoToolDale).Contains(TEXT("without a survey magnetometer there's no line to it"));
+  b&=S47Script::LintText(S47MRock::Say::NoToolDale).IsEmpty()&&S47Script::LintText(S47MRock::Say::NoToolOps).IsEmpty()&&S47Script::LintText(Next).IsEmpty();
+  Check(b,TEXT("LOOP-R6B 3: from night 9 with Esperanza filed and no magnetometer, Dale or OPS says it once (kept over a save, unopened), and NEXT names the magnetometer with its price"));
  }
  { // the log instead of the cairn
   const double Day=86400.;

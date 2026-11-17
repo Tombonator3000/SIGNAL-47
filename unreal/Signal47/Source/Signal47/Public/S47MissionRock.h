@@ -49,6 +49,13 @@ public:
  static bool Opens(int32 Night,double NightHour,int32 MineLevel,int32 MineNight,bool bOtherOpen,bool bHasTool)
  {return bHasTool&&!bOtherOpen&&MineLevel>=1&&MineNight>0&&Night>MineNight&&Night>=FirstNight&&NightHour>=OpenHour&&NightHour<30;}
  static bool LogGate(double Clock,int32 Night,int32 OpenedNight);
+ // LOOP-R6B-20261116 (sekvenstest 3): without the magnetometer it would never be seen. On the night it would open but for the tool,
+ // Dale (or OPS, without the walkie) says once that there is something on the log and no line to it without the needle (saved as
+ // the var "toolTold", the mission still unopened); from then NOW's NEXT row points at the magnetometer with its price (ToolNext).
+ static bool ToolWord(int32 Night,double NightHour,int32 MineLevel,int32 MineNight,bool bOtherOpen,bool bHasTool,bool bTold)
+ {return !bHasTool&&!bTold&&Opens(Night,NightHour,MineLevel,MineNight,bOtherOpen,true);}
+ bool WantsTool() const{return bOn&&St.Phase.IsEmpty()&&St.Var(TEXT("toolTold"))>0&&!HasTool();}
+ static FString ToolNext(int32 Price,const FString& Waits);
  static constexpr int32 ReadingPay=15,ReportPay=25;
  // Road-local: the ring's edge, a little off the rock (the reading is taken there).
  static FVector2D EdgeOff(){return FVector2D(9,-6);}
