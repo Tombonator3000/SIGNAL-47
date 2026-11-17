@@ -497,36 +497,68 @@ double US47Audio::FutureCall()
 	return 4.3;
 }
 
-void US47Audio::StartMotors(double Level)
+// PT-DISHMOTOR-20261117: one made motor, many who want it (Freeform's equipment, the big night, the first day, the work, Story, the
+// array's return): each asks its own level, the voice plays the loudest asked, and it stops only when nobody wants it.
+double US47Audio::MotorWanted(const TMap<FString, double>& Want)
 {
-	if (!Ctx.IsValid() || Motor.Osc.IsValid()) return;
-	FBatch Batch(*Ctx);
-	auto Osc = Ctx->CreateOscillator(); Osc->SetType(TEXT("sawtooth")); Osc->Frequency.SetValue(46);
-	auto Lp = Ctx->CreateBiquadFilter(); Lp->SetType(TEXT("lowpass")); Lp->Frequency.SetValue(240);
-	auto Gain = Ctx->CreateGain(); Gain->Gain.SetValue(0);
-	Osc->Connect(Lp); Lp->Connect(Gain); Gain->Connect(Amb); Osc->Start();
-	const double T = Ctx->CurrentTime();
-	Gain->Gain.SetTargetAtTime(0.16 * FMath::Clamp(Level, 0.0, 1.0), T, 0.8);
-	Osc->Frequency.SetTargetAtTime(58, T, 2);
-	Motor = { Gain, Osc };
+	double L = 0;
+	for (const TPair<FString, double>& W : Want) L = FMath::Max(L, W.Value);
+	return L;
 }
 
-void US47Audio::MotorLevel(double Level)
+bool US47Audio::MotorStepWorth(double From, double To) { return From < 0 || FMath::Abs(To - From) > MotorStep; }
+
+void US47Audio::StartMotors(const TCHAR* Who, double Level)
 {
-	if (!Motor.Gain.IsValid() || !Ctx.IsValid() || !FMath::IsFinite(Level)) return;
-	FBatch Batch(*Ctx);
-	Motor.Gain->Gain.SetTargetAtTime(0.16 * FMath::Clamp(Level, 0.0, 1.0), Ctx->CurrentTime(), 0.25);
+	if (!Who) return;
+	MotorWant.Add(Who, FMath::IsFinite(Level) ? FMath::Clamp(Level, 0.0, 1.0) : 0.0);
+	ApplyMotors();
 }
 
-void US47Audio::StopMotors()
+void US47Audio::MotorLevel(const TCHAR* Who, double Level)
 {
-	if (!Motor.Osc.IsValid() || !Ctx.IsValid()) return;
+	if (!Who || !MotorWant.Contains(Who) || !FMath::IsFinite(Level)) return;
+	MotorWant[Who] = FMath::Clamp(Level, 0.0, 1.0);
+	ApplyMotors();
+}
+
+void US47Audio::StopMotors(const TCHAR* Who)
+{
+	if (Who) MotorWant.Remove(Who); else MotorWant.Reset(); // unset: a reset, everyone's
+	ApplyMotors();
+}
+
+void US47Audio::ApplyMotors()
+{
+	if (!Ctx.IsValid()) return;
+	if (MotorWant.IsEmpty())
+	{
+		if (!Motor.Osc.IsValid()) return;
+		FBatch Batch(*Ctx);
+		const double T = Ctx->CurrentTime();
+		Motor.Gain->Gain.SetTargetAtTime(0, T, 0.6);
+		Motor.Osc->Frequency.SetTargetAtTime(30, T, 0.8);
+		Motor.Osc->Stop(T + 4);
+		Motor = FMotor(); MotorNow = -1;
+		return;
+	}
+	const double L = MotorWanted(MotorWant);
 	FBatch Batch(*Ctx);
 	const double T = Ctx->CurrentTime();
-	Motor.Gain->Gain.SetTargetAtTime(0, T, 0.6);
-	Motor.Osc->Frequency.SetTargetAtTime(30, T, 0.8);
-	Motor.Osc->Stop(T + 4);
-	Motor = FMotor();
+	if (!Motor.Osc.IsValid())
+	{
+		auto Osc = Ctx->CreateOscillator(); Osc->SetType(TEXT("sawtooth")); Osc->Frequency.SetValue(46);
+		auto Lp = Ctx->CreateBiquadFilter(); Lp->SetType(TEXT("lowpass")); Lp->Frequency.SetValue(240);
+		auto Gain = Ctx->CreateGain(); Gain->Gain.SetValue(0);
+		Osc->Connect(Lp); Lp->Connect(Gain); Gain->Connect(Amb); Osc->Start();
+		Gain->Gain.SetTargetAtTime(0.16 * L, T, 0.8);
+		Osc->Frequency.SetTargetAtTime(58, T, 2);
+		Motor = { Gain, Osc }; MotorNow = L;
+		return;
+	}
+	if (!MotorStepWorth(MotorNow, L)) return; // only a change worth hearing is scheduled
+	Motor.Gain->Gain.SetTargetAtTime(0.16 * L, T, 0.25);
+	MotorNow = L;
 }
 
 // An ordinary phone call on the handset: line hiss for `secs`, a click at each end.

@@ -221,8 +221,8 @@ void FS47SaroWork::Step(double Dt, bool bPause)
 void FS47SaroWork::Sound(bool bMoving)
 {
  if (!M || !M->Audio) { bMotorSound=false; return; }
- if (bMoving && !bMotorSound) { M->Audio->StartMotors(); bMotorSound=true; }
- else if (!bMoving && bMotorSound) { M->Audio->StopMotors(); bMotorSound=false; }
+ if (bMoving && !bMotorSound) { M->Audio->StartMotors(TEXT("saroWork")); bMotorSound=true; }
+ else if (!bMoving && bMotorSound) { M->Audio->StopMotors(TEXT("saroWork")); bMotorSound=false; }
 }
 
 FVector FS47SaroWork::ServicePoint() const

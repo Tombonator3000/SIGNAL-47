@@ -662,7 +662,7 @@ void FS47Happenings::BigTurnArray(bool bSnap)
   if(bSnap)W->SnapDish(I,BigAz,BigEl);
   if(W->PointDish(I,BigAz,BigEl,bSnap?9.:3.5))++Turned;
  }
- if(!bSnap&&Turned>0&&M->Audio&&!bBigMotors){M->Audio->StartMotors();bBigMotors=true;}
+ if(!bSnap&&Turned>0&&M->Audio&&!bBigMotors){M->Audio->StartMotors(TEXT("bigNight"));bBigMotors=true;}
  if(Turned>0)BigFollow.Add(TEXT("turned"));
  UE_LOG(LogS47BigNight,Display,TEXT("S47: big night: %d dishes on remote %s %.0f, %.0f up"),Turned,bSnap?TEXT("found at"):TEXT("turn to"),BigAz,BigEl);
 }
@@ -685,7 +685,7 @@ void FS47Happenings::EndBigEffects()
 {
  if(IsEngineExitRequested()||GExitPurge||!IsValid(M)){bBigPower=bBigMotors=bBigDimmed=bBigToneOn=false;return;}
  if(bBigPower&&IsValid(M->SaroNight)&&M->SaroNight->Power)M->SaroNight->Power->Restore();
- if(bBigMotors&&IsValid(M->Audio))M->Audio->StopMotors();
+ if(bBigMotors&&IsValid(M->Audio))M->Audio->StopMotors(TEXT("bigNight"));
  if(bBigDimmed&&IsValid(M->World))M->World->Trouble.Dim=1;
  if(bBigToneOn&&IsValid(M->Audio)){M->Audio->HoldRoomTone(1.f,.8f);M->Audio->Stop(TEXT("hapBigTone"),.3f);}
  bBigPower=bBigMotors=bBigDimmed=bBigToneOn=false;
@@ -775,7 +775,7 @@ void FS47Happenings::StepBig(double Dt)
  if(bDrive&&Age>=Turn&&Age<Climax&&M->T>=BigFlick){BigFlick=M->T+FMath::FRandRange(3.f,6.f);FS47TroubleOpts O;O.Count=2.;O.Per=.3;M->World->Trouble.Start(ES47Trouble::Blink,O);}
  if(Crossed(Flick+1.5)&&bHere&&M->UI)M->UI->Alert(Fill(AlertGlow,Place,BigAz,DirectionFrom(Eye(),Ground)),6);
  if(Crossed(Turn))BigTurnArray(false);
- if(bBigMotors&&Age>Turn+3&&M->Web&&!M->Web->DishesMoving()){if(A)A->StopMotors();bBigMotors=false;}
+ if(bBigMotors&&Age>Turn+3&&M->Web&&!M->Web->DishesMoving()){if(A)A->StopMotors(TEXT("bigNight"));bBigMotors=false;}
  // Dale, as the array turns: where to look. Then, while it waits for the eyes and nobody looks, once more.
  if(Crossed(Turn+2.5)&&!B.bSee){B.bSee=true;QueueBig(0,{Dale(Fill(DaleFor(BigRound,DSee),Place,BigAz))},FString(),0,25);}
  if(!B.Hold.bReleased&&!B.bNudge&&B.Hold.Held>=14&&!bLooking){B.bNudge=true;QueueBig(0,{Dale(Fill(DaleFor(BigRound,DNudge),Place,BigAz,S47Hap::Compass(BigAz)))},FString(),0,20);}

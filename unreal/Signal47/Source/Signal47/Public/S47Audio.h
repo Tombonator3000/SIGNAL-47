@@ -105,9 +105,15 @@ public:
 	void SetCarrier(float Level, float PitchOffset, float StaticLevel);
 	void SignalFrame(float Clarity, float Level); // the time is main.ts's t (US47Main::T)
 	void SignalOff();
-	void StartMotors(double Level = 1.0); // Level scales the made motor's 0.16 (PT-DISHMOTOR-20261117: Freeform places it by distance)
-	void MotorLevel(double Level); // the running motor's level now (1: as StartMotors has it), eased
-	void StopMotors();
+	// PT-DISHMOTOR-20261117: the made motor (a 58 Hz saw at 0.16 times Level) is asked for by name: Who's level, the loudest heard,
+	// stopped when nobody wants it (StopMotors(nullptr): a reset, everyone's). MotorScene: the scenes' level, about the generator's
+	// near level (0.032 RMS against its 0.033; at 1 it was 0.0845). MotorWanted and MotorStepWorth are pure (Freeform's SelfTest).
+	static constexpr double MotorScene = 0.38, MotorStep = 0.01;
+	void StartMotors(const TCHAR* Who, double Level = MotorScene);
+	void MotorLevel(const TCHAR* Who, double Level);
+	void StopMotors(const TCHAR* Who = nullptr);
+	static double MotorWanted(const TMap<FString, double>& Want);
+	static bool MotorStepWorth(double From, double To);
 	void Boom(float Strength = 1.f, TSharedPtr<FS47AudioNode> Dest = nullptr, float When = 0.f);
 	void HoldRoomTone(float Level, float Tau = 0.1f);
 	void StartRoomTone();
@@ -323,6 +329,7 @@ private:
 	TSharedPtr<FS47SignalVoice> Signal;
 	TSharedPtr<FS47GainNode> RoomTone, ToneHold, ThunderBus;
 	struct FMotor { TSharedPtr<FS47GainNode> Gain; TSharedPtr<FS47OscillatorNode> Osc; } Motor;
+	TMap<FString, double> MotorWant; double MotorNow = -1; void ApplyMotors();
 	struct FAm { FVector At=FVector::ZeroVector; TSharedPtr<FS47GainNode> Out, MusicGain, Hiss; TFunction<void()> Stop; } Am;
 	struct FTv { TSharedPtr<FS47BufferSourceNode> Src; TSharedPtr<FS47GainNode> Gain; } Tv;
 	struct FPhoneSession { TArray<TSharedPtr<FS47ScheduledSourceNode>> Sources; TArray<TSharedPtr<FS47AudioNode>> Nodes; };

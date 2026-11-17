@@ -122,6 +122,7 @@
 
 namespace
 {
+ const TCHAR* const MotorKey=TEXT("freeform"); // PT-DISHMOTOR-20261117: this session's own request on the shared motor voice
  constexpr double SecondsPerDay=86400., RealDay=1800., RealNight=2700.;
  constexpr double PulsarPeriod=1.1879;
  bool UseCapturedSound(const S47CaptureSound::FTrack* Capture,bool NoSound) { return !NoSound&&Capture&&Capture->Playable(); }
@@ -1075,13 +1076,14 @@ void FS47FreeformSession::StepPrinter(double Dt)
  if(Audible&&!bPrinterFeedback){M->Audio->Loop(TEXT("ffPrinter"),TEXT("printer"),.8f,M->Web->PropLocation(TEXT("printer")));bPrinterFeedback=true;}
  else if(!Audible)StopPrinterFeedback();
 }
-double FS47FreeformSession::MotorHeard(double Dist)
+double FS47FreeformSession::MotorHeard(double Dist,int32 Turning)
 {
- return FMath::IsFinite(Dist)?MotorNear*FS47FreeformWorld::GenHeard(FMath::Max(0.,Dist),false):0.;
+ const double Floor=MotorFloor*FMath::Clamp(Turning/10.,0.,1.); // no distance: the array turning, heard all over SARO
+ return FMath::Max(Floor,FMath::IsFinite(Dist)?MotorNear*FS47FreeformWorld::GenHeard(FMath::Max(0.,Dist),false):0.);
 }
 void FS47FreeformSession::StopEquipmentFeedback()
 {
- if(bMotorFeedback&&!IsEngineExitRequested()&&!IsGarbageCollecting()&&IsValid(M)&&!M->HasAnyFlags(RF_BeginDestroyed|RF_FinishDestroyed)&&IsValid(M->Audio))M->Audio->StopMotors();
+ if(bMotorFeedback&&!IsEngineExitRequested()&&!IsGarbageCollecting()&&IsValid(M)&&!M->HasAnyFlags(RF_BeginDestroyed|RF_FinishDestroyed)&&IsValid(M->Audio))M->Audio->StopMotors(MotorKey);
  bMotorFeedback=false;
 }
 void FS47FreeformSession::CommandFeedback()
@@ -1096,18 +1098,18 @@ void FS47FreeformSession::StepEquipmentFeedback()
  const bool Available=M&&M->Web&&M->Web->IsLoaded()&&M->Web->Area()==TEXT("saro")&&M->World&&M->World->Area==TEXT("saro")&&M->Mode==US47Main::EMode::Play&&!ArrayMotionHeld()&&HasPower();
  TArray<FVector2D> Current;
  if(M&&M->Web&&M->Web->IsLoaded())for(int32 I=0;I<M->Web->DishCount();++I)Current.Add({M->Web->DishAz(I),M->Web->DishEl(I)});
- bool Moved=false;double Nearest=TNumericLimits<double>::Max();
+ bool Moved=false;double Nearest=TNumericLimits<double>::Max();int32 Turning=0;
  if(Available&&Current.Num()==FeedbackEncoders.Num())for(int32 I=0;I<Current.Num();++I)if(EncoderChanged(FeedbackEncoders[I],Current[I]))
  {
-  Moved=true; // PT-DISHMOTOR-20261117: the motor is heard from the nearest dish that turns, not everywhere at once
+  Moved=true;++Turning; // PT-DISHMOTOR-20261117: the motor is heard from the nearest dish that turns, not everywhere at once
   if(M->Player)Nearest=FMath::Min(Nearest,FVector2D(M->Player->Pos.X-M->Web->DishX(I),M->Player->Pos.Z-M->Web->DishZ(I)).Size());
  }
  // Rebaseline even while held: restoring an encoder pose or returning to SARO
  // must not sound like a movement that occurred in front of the player.
  FeedbackEncoders=MoveTemp(Current);
- const double Heard=Moved?MotorHeard(M&&M->Player?Nearest:0.):0.;
- if(Moved&&M->Audio&&!bMotorFeedback){M->Audio->StartMotors(Heard);bMotorFeedback=true;}
- else if(Moved&&M->Audio)M->Audio->MotorLevel(Heard);
+ const double Heard=Moved?MotorHeard(M&&M->Player?Nearest:0.,Turning):0.;
+ if(Moved&&M->Audio&&!bMotorFeedback){M->Audio->StartMotors(MotorKey,Heard);bMotorFeedback=true;}
+ else if(Moved&&M->Audio)M->Audio->MotorLevel(MotorKey,Heard);
  else if(!Moved)StopEquipmentFeedback();
  if(Field)
  {
@@ -6410,9 +6412,17 @@ bool FS47FreeformSession::SelfTest(TArray<FString>& Lines)
  {
   // PT-DISHMOTOR-20261117: the drive motor placed as the generator is, and below it. RMS measured: the made motor (58 Hz saw, 240 Hz
   // low-pass) 0.0845 at its 0.16; the recorded generator0.wav 0.0663 at its loop level .5. Before: 0.0845 everywhere, 2D (8 dB over the generator).
-  constexpr double MotorRms=.0845,GenRms=.0663*.5;bool bUnder=true;for(double D=0;D<=70;D+=.5)bUnder&=MotorHeard(D)*MotorRms<=FS47FreeformWorld::GenHeard(D,false)*GenRms;
-  Check(FMath::IsNearlyEqual(MotorHeard(0),MotorNear)&&FMath::IsNearlyEqual(MotorHeard(4),MotorNear)&&FMath::IsNearlyEqual(MotorHeard(20),MotorNear*.2,1e-6)&&MotorHeard(40)>0&&MotorHeard(55)==0&&MotorHeard(240)==0&&bUnder,
-   *FString::Printf(TEXT("PT-DISHMOTOR: the drive motor is full within 4 m of the turning dish (%.3f), falls to %.3f at 20 m and %.3f at 40 m, gone by 55, never over the generator"),MotorHeard(0),MotorHeard(20),MotorHeard(40)));
+  // One dish: under the generator as placed, to 40 m. The whole array: never over the generator heard close to.
+  constexpr double MotorRms=.0845,GenRms=.0663*.5;bool bUnder=true;
+  for(double D=0;D<=70;D+=.5){if(D<=40)bUnder&=MotorHeard(D,1)*MotorRms<=FS47FreeformWorld::GenHeard(D,false)*GenRms;bUnder&=MotorHeard(D,27)*MotorRms<=GenRms;}
+  Check(FMath::IsNearlyEqual(MotorHeard(0,1),MotorNear)&&FMath::IsNearlyEqual(MotorHeard(4,1),MotorNear)&&FMath::IsNearlyEqual(MotorHeard(20,0),MotorNear*.2,1e-6)&&MotorHeard(40,1)>0&&MotorHeard(55,0)==0&&MotorHeard(240,0)==0
+   &&FMath::IsNearlyEqual(MotorHeard(55,27),MotorFloor)&&FMath::IsNearlyEqual(MotorHeard(240,10),MotorFloor)&&FMath::IsNearlyEqual(MotorHeard(240,5),MotorFloor*.5)&&bUnder,
+   *FString::Printf(TEXT("PT-DISHMOTOR: the drive motor is full within 4 m of the turning dish (%.3f), %.3f at 20 m and %.3f at 40 m; past 55 m only the array's floor (%.3f with 27 turning, 0 with none); never over the generator"),MotorHeard(0,1),MotorHeard(20,0),MotorHeard(40,0),MotorHeard(55,27)));
+  // one voice, many who want it: the loudest is heard, and only a change worth hearing is scheduled
+  TMap<FString,double> Want;const double None=US47Audio::MotorWanted(Want);Want.Add(TEXT("bigNight"),US47Audio::MotorScene);Want.Add(TEXT("freeform"),.004);
+  const double Both=US47Audio::MotorWanted(Want);Want.Remove(TEXT("bigNight"));
+  Check(None==0&&FMath::IsNearlyEqual(Both,US47Audio::MotorScene)&&FMath::IsNearlyEqual(US47Audio::MotorWanted(Want),.004)&&US47Audio::MotorStepWorth(-1,0)&&!US47Audio::MotorStepWorth(.3,.305)&&US47Audio::MotorStepWorth(.3,.32)&&US47Audio::MotorScene*MotorRms<=GenRms,
+   TEXT("PT-DISHMOTOR: Freeform's motor level does not pull down the big night's; the voice holds the loudest wanted, steps under 0.01 are not scheduled, the scenes' level is under the generator"));
  }
  auto Close=[](double A,double B){return FMath::Abs(A-B)<.00001;};
  Check(Close(AdvanceClock(6*3600.,1800),19*3600.),TEXT("Freeform daylight lasts thirty active minutes"));
