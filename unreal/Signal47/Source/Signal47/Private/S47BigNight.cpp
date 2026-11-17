@@ -446,6 +446,28 @@ bool FS47Happenings::BigWakes(int32 Night) const
 {
  return BigAhead()>=0&&M&&M->Freeform&&!M->Freeform->InTutorial()&&!(M->Flow&&M->Flow->bDevRun&&!bBigDevNatural)&&BigPlan().Night==Night;
 }
+bool FS47Happenings::DaleHushedForBig() const
+{
+ // LOOP-R4C: from three quarters of an hour before, his bench is empty: the walkie hisses and nobody comes back. Once it is on, his
+ // own words of it go out as before (BigDaleLines).
+ if(!M||!M->Freeform||BigLive()||BigNight!=0)return false;
+ const int32 Night=FS47FreeformSession::NightOf(M->Freeform->Clock());
+ if(!BigWakes(Night))return false;
+ const double H=HourOfNight(M->Freeform->Clock());
+ return DaleHushAt(H,BigPlan().Hour);
+}
+double FS47Happenings::MinutesToComing() const
+{
+ if(!M||!M->Freeform)return -1;
+ const double Clock=M->Freeform->Clock();
+ const int32 Night=FS47FreeformSession::NightOf(Clock);
+ const double H=HourOfNight(Clock);
+ double Best=-1;
+ const auto Take=[&Best,H](double At){if(At>0&&At>=H&&(Best<0||(At-H)*60.<Best))Best=(At-H)*60.;};
+ if(PlanNight==Night)Take(DangerAt);
+ if(BigNight==0&&!BigLive()&&BigWakes(Night))Take(BigPlan().Hour);
+ return Best;
+}
 bool FS47Happenings::BigOwns(int32 Night) const
 {
  if(!M||!M->Freeform||M->Freeform->InTutorial())return false;
@@ -1196,6 +1218,22 @@ bool FS47Happenings::BigSelfTest(TArray<FString>& Lines)
   Check(Bad==0,TEXT("never between 02:20 and 02:40, where Story's dark minute is"));
   Check(Var[0]>450&&Var[1]>450&&Var[2]>450,FString::Printf(TEXT("all three shapes come: column %d, fall %d, rise %d"),Var[0],Var[1],Var[2]));
   Check(bSame,TEXT("the same seed draws the same night, hour and shape"));
+ }
+ // LOOP-R4C: it does not come cold. The dogs at 1.1 h before, Dale off the walkie from 0.75 h, the animals at 0.55 h, in that order,
+ // all on its night (after eight), and the lead beats what the night drew for them.
+ {
+  bool bLead=true;
+  for(int32 Seed=1;Seed<=200;++Seed)
+  {
+   const FBigPlan P=BigPlanFor(Seed);
+   TMap<FString,double> Pl;Pl.Add(TEXT("dogs_hush"),21.);
+   BigLead(Pl,P.Hour);
+   const double Dogs=Pl.FindRef(TEXT("dogs_hush")),Animals=Pl.FindRef(TEXT("animals_flee"));
+   const double DaleFrom=P.Hour-BigDaleLead;
+   bLead&=FMath::IsNearlyEqual(P.Hour-Dogs,1.1,1e-6)&&FMath::IsNearlyEqual(P.Hour-Animals,.55,1e-6)&&Dogs<DaleFrom&&DaleFrom<Animals&&Animals<P.Hour&&Dogs>20.;
+   bLead&=!DaleHushAt(DaleFrom-.05,P.Hour)&&DaleHushAt(DaleFrom+.01,P.Hour)&&DaleHushAt(P.Hour,P.Hour)&&!DaleHushAt(29.5,P.Hour);
+  }
+  Check(bLead,TEXT("the big night's lead: dogs quiet at -1:06, Dale silent from -0:45, the animals at -0:33, then it"));
  }
  // Once: what is saved says it came, and a load does not bring it again.
  {

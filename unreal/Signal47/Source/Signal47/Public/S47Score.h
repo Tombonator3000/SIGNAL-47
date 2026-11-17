@@ -105,6 +105,21 @@ public:
 	static bool SneakPlace(bool bDriving, const FString& Area, const FString& Space, bool bAtMotel, double Hour, bool bHeard);
 	static constexpr double SneakIn = 3.0, SneakOut = 6.0;
 	TFunction<double()> LowNow; // the self-test's stand-in for the player's lowness; unset: M->Player->Sneak()
+	// LOOP-R4C (the horror critic, 16 November: the pieces came at random and the big things came cold). The quiet after a piece:
+	// 4 to 15 s, or 60 to 120 s when what comes tonight (the danger's slot, the big night) is under HushBeforeMinutes away; that long
+	// quiet ends the moment something shows (an event on the ground, the danger asked of the score, something heard coming).
+	static constexpr double HushBeforeMinutes = 20.;
+	static double QuietAfterPiece(double MinutesToComing, double Roll);
+	// Which of a pool's pieces may play now: «Mellom bølgene» only at dawn after a take or the big night (and INVASION's own, the menu),
+	// «Vuggevise» seldom, and only at the motel or after three in the night.
+	static void FitPool(TArray<FString>& List, const FString& Cue, bool bAfterNight, double Hour, bool bAtMotel, double Roll);
+	static constexpr double LullabyKeep = .5; // of the picks the lullaby could be in, the share it stays in (on top of SpareRare)
+	// Stand-ins for the self-test; unset: the game (FS47Happenings::MinutesToComing and its event, the night just over, the hour, the motel)
+	TFunction<double()> ComingNow, HourNow;
+	TFunction<bool()> ShownNow, AfterNightNow, AtMotelNow;
+	bool LongHush() const { return bLongHush; }
+	double RestLeft() const { return Rest; }
+	void TestPieceEnded() { PieceEnded(); }
 	struct FHeldHooks
 	{
 		TFunction<bool()> RoadsideSilent, MotelTvHeard, AbductionBusy, RecWalkBusy;
@@ -168,6 +183,11 @@ private:
 	TSharedRef<bool> bAlive = MakeShared<bool>(true);
 	TFunction<bool(const FS47ScoreTrack&)> HasFile; // the self-test's stand-in for the files on disk; unset: MediaPresent
 	void Done(double Quiet);
+	bool bLongHush = false;
+	double Coming() const;
+	bool Shown() const;
+	bool AfterNight() const;
+	void PieceEnded();
 	void StopNow();
 	FString OwnTrack, OwnCue; bool bOwnStemsTried = false;
 	void RetireOutgoing();

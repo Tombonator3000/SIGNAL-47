@@ -620,6 +620,12 @@ FString FS47Predecessor::AnswerWalkie()
  C.bFarOut=!C.bInside&&!C.bDriving&&M->Web&&M->Web->Area()!=TEXT("saro");
  C.bMissed=bDaleMissed;C.bLostTime=F.TimesTaken()>DaleHoursTold;C.bArrayDown=F.AvailableDishCount()<24;
  C.SinceLast=ClockNow-DaleLastClock;C.Answered=DaleAnswered;
+ // LOOP-R4C: on the big night's night, from three quarters of an hour before it, nobody comes back (FS47Happenings::DaleHushedForBig).
+ if(F.Happenings&&F.Happenings->DaleHushedForBig())
+ {
+  UE_LOG(LogTemp,Display,TEXT("S47: predecessor: Dale does not answer the walkie at %.1f h: the big night is close"),C.Hour);
+  return FString();
+ }
  const TCHAR* Id=DaleReply(C);
  if(!Id)
  {

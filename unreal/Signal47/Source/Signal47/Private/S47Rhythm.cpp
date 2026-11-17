@@ -463,6 +463,20 @@ const FS47RhythmWeek& FS47RhythmData::Row(int32 Day,int32 Assess,int32* SpanFrom
   if(SpanFrom)*SpanFrom=Block;
   if(SpanTo)*SpanTo=Block+6;
  }
+ // LOOP-R4C: a row that splits a week (from day 5 in week one) has its moon measured against the whole week, as before the split,
+ // so that the nights before it keep their numbers.
+ else if(At!=INDEX_NONE&&Weeks.IsValidIndex(At+1)&&Weeks[At+1].FromDay-Weeks[At].FromDay<7)
+ {
+  const int32 Block=1+7*((Day-1)/7);
+  if(SpanFrom)*SpanFrom=Block;
+  if(SpanTo)*SpanTo=Block+6;
+ }
+ else if(At>0&&Weeks[At].FromDay-Weeks[At-1].FromDay<7)
+ {
+  const int32 Block=1+7*((Day-1)/7);
+  if(SpanFrom)*SpanFrom=Block;
+  if(SpanTo)*SpanTo=Block+6;
+ }
  return At==INDEX_NONE?Plain:Weeks[At];
 }
 int32 FS47RhythmData::DangerLimit(int32 Day,int32 Assess) const
@@ -830,6 +844,27 @@ bool FS47Rhythm::SelfTest(TArray<FString>& Lines)
    double Sum=0;for(int32 Dd=8;Dd<=14;++Dd)Sum+=Mn.Week(Dd).Presence;
    Check(D.MoonNew>1.f&&D.MoonFull<1.f&&NewNight.Presence>FullNight.Presence&&NewNight.Danger>FullNight.Danger&&FMath::IsNearlyEqual(float(Sum/7.),Plain.Presence,1e-3f)&&NewNight.Near==FullNight.Near,
     TEXT("the moon: a new one darker and busier, a full one brighter and quieter, the week as a whole and how near things come the week's"));
+  }
+  {
+   // LOOP-R4C (the horror critic, 16 November: all danger was off in week one, and the week went flat after night four): from night
+   // five a little danger and more near. Nights one to four as they were, the moon too: against the file without the new row.
+   FS47RhythmData Old;FString Wo;
+   const bool bOld=Parse(FString(S47RhythmDefaultJson).Replace(TEXT("        { \"from_day\": 5, \"hint\": 1.0, \"observation\": 0.7, \"presence\": 0.5, \"danger\": 0.2, \"near\": 1.0 },\n"),TEXT("")),Old,Wo);
+   FS47RhythmData NewM=D;const auto Lit=[](int32 Day){return .5+.5*FMath::Sin(double(Day));};NewM.LitOf=Lit;Old.LitOf=Lit;
+   bool bSame=bOld&&Old.Weeks.Num()+1==D.Weeks.Num();
+   for(int32 Dd=1;Dd<=4;++Dd)
+   {
+    const FS47RhythmWeek A=NewM.Week(Dd),B=Old.Week(Dd);
+    bSame&=A.Danger==0.f&&B.Danger==0.f&&FMath::IsNearlyEqual(A.Presence,B.Presence)&&FMath::IsNearlyEqual(A.Hint,B.Hint)&&FMath::IsNearlyEqual(A.Observation,B.Observation)&&A.Near==B.Near
+     &&D.Worth(ES47RhythmLevel::Danger,Dd)==0.f;
+   }
+   bool bLater=true;
+   for(int32 Dd=5;Dd<=7;++Dd)bLater&=D.Week(Dd).Danger>=.15f&&D.Week(Dd).Presence>D.Week(4).Presence&&D.Worth(ES47RhythmLevel::Danger,Dd)>0.f&&D.Week(Dd).Danger<D.Week(8).Danger;
+   Check(bSame&&bLater,TEXT("week one: nights one to four as before (no danger, the moon's numbers the same); from night five a little danger, under the second week's"));
+   // The night's slot (FS47Rhythm::DangerSlotHour) can come on nights five to seven now, never on one to four.
+   int32 Slots57=0,Slots14=0;
+   for(int32 Sd=1;Sd<=400;++Sd)for(int32 Dd=1;Dd<=7;++Dd)if(DangerSlotHour(Sd*7919,Dd,D.Week(Dd).Danger,19.5,false)>0)(Dd>=5?Slots57:Slots14)++;
+   Check(Slots14==0&&Slots57>=120&&Slots57<=360,FString::Printf(TEXT("the danger slot: none on nights one to four, %d of 1200 on five to seven"),Slots57));
   }
   {
    // M7, the rhythm review: every new game starts on 28 April 1986, the new moon on day 11 and the full one on day 26, and the moon

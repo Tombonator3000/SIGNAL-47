@@ -154,5 +154,7 @@ bool FS47InvasionVoices::SelfTest(TArray<FString>& Lines)
  Check(FreeformMay(100, 0, 20, .2) && !FreeformMay(100, 90, 20, .2) && !FreeformMay(100, 0, 3, .2) && !FreeformMay(100, 0, VoiceReach + 1, .2) && !FreeformMay(100, 0, 20, .9)
   && FreeformScale < 1. && FreeformGap >= 20.,
   TEXT("Freeform's figures speak sparingly: one voice in 25 s at most, one time in two, quieter than in INVASION, never from right beside you nor past the reach"));
+ Check(FreeformFirstMay(20, 0) && FreeformFirstMay(15, .1) && !FreeformFirstMay(12, 0) && !FreeformFirstMay(30, .9) && !FreeformFirstMay(30, .5) && FirstFromM > FreeformNearM,
+  TEXT("LOOP-R4C: the first voice of a game comes from behind: fifteen metres off or more, never where the player looks"));
  return bOk;
 }

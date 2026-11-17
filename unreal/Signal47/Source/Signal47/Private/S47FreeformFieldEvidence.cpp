@@ -57,6 +57,13 @@ int32 FS47FreeformSession::EarnFieldFor(int32 Amount,const TCHAR* Kind,const FSt
  {
   const int32 Paid=EarnSide(Amount,Kind);
   if(SourcesLive())FieldPay.Plain(Week,Amount,Paid);
+  // LOOP-R4C: close work could only be had at a field source; a frame got near the being (or good, or flashed from near:
+  // FS47FreeformDirector::CloseShot) away from one is close work too
+  if(bNearBeing&&SourcesLive())
+  {
+   EarnOutside(CloseWorkPay,TEXT("close work"));
+   if(M&&M->UI)M->UI->Toast(FString::Printf(TEXT("+$%d close work, outside the field allowance."),int32(CloseWorkPay)),4);
+  }
   return Said(Paid);
  }
  if(FieldPay.Has(Ref,Type))

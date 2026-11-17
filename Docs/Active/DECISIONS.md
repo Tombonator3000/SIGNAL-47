@@ -321,3 +321,13 @@ Toms valg under og etter spillprøven av d74. Funnene står i spillprøvenotaten
 - **Hvor stykkene brukes:** «Sør mot Caliche», «Vest mot mesaen» og «Nord mot Socorro» ved kjøring; «Sør for bylysene», «Etter siste avkjøring» og «Langt ute på sletta» (med ekte NASA-astronautopptak, bare nattambient) om natta; «Siste mil før gården» og «Feil lys over jordet» ved uro; «Hjem før gatelysene» ved utforsking av Caliche; «Under kraftlinjene» når som helst (natt, kjøring, by, daggry).
 - **Sniking:** egen horror-ambient når spilleren huker seg der noe kan være: «Stille bak låven» (holder pusten) og «Noe ved vindmølla» (når noe høres komme). Tom: «De to var helt bra.»
 - **Ingen hvit støy:** Tom hørte «høy brusing». Kilden var Cosmic Ambient (nesten hvit støy over 4 kHz). Laget er nå filtrert over 1,6 kHz, i spillet og i lyttekopiene. Nye stykker måles: 4–12 kHz minst like lavt som Cold Dish.
+
+## Skrekkrunde 4 (claude/loop-r4c), 16. november: regler som bøyes for spenningens skyld
+
+Toms føring: «spenning og skummelt slår faste regler». En uavhengig skrekk-kritiker fant at uka ble flat etter natt 4. Disse reglene bøyes, med vilje:
+
+- **«De rømmer når de blir sett.»** Fra natt 5 rømmer skikkelsen ikke lenger når spilleren ser lenge på den (over 2 s). Den fryser i minst 4 s og sniker seg nærmere bare mens spilleren ser bort, til 5 m (før 9 m). Den rømmer fortsatt når spilleren går helt inn på den (3,5 m), og den rører aldri spilleren. Natt 1–4 som før.
+- **«Uke 1 har ingen fare.»** Fra natt 5 har kurven litt fare (0,2) og mer nærvær (0,5): natteplassen, hund → dyr-kjeden og varselskiltene kan komme natt 5–7. Natt 1–4 er uendret, også månen. HABITS i saksmappa venter fortsatt på uke 2.
+- **«Dale svarer alltid på walkien når han er våken.»** På den store natta svarer han ikke fra 45 min før.
+- **Lyset under toalettdøra kommer fra gangen.** Fra natt 4 synes stripa med føttene i mens noe står ved døra, også når gangen er mørk.
+- **Musikken spiller etter 4–15 s pause.** Under 20 spillminutter før natteplassen eller den store natta blir pausen 60–120 s, og den brytes idet noe vises.
