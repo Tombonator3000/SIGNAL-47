@@ -69,7 +69,7 @@ namespace
  {
   int TapeRestarts=0;bool bHitchDone=false;
   // JOURNEY-FAIL-FAST-20261117: a truck under the autopilot that has not moved a metre in StuckAfter seconds; rests broken by the night
-  FVector StuckFrom=FVector::ZeroVector;double StuckAt=-1;int32 RestTries=0;static constexpr double StuckAfter=30;
+  FVector StuckFrom=FVector::ZeroVector;double StuckAt=-1;FString StuckLeg;int32 RestTries=0;static constexpr double StuckAfter=30;
   TWeakObjectPtr<US47Main> Main;int Phase=0,Stage=0,Knob=0,Checks=0;bool Done=false;double Age=0,At=0,SaveAt=0,TravelAt=0;FString Root,User,Photo,Job;TMap<FString,FString> PreservedSaves;int Waits=0;S47J::FObj Base=S47J::New();TArray<TSharedPtr<FJsonValue>> Evidence;TWeakPtr<SSlider> Locked;bool ChangedDials=false;FString CaptureJob,Original,Control,Document;TArray<double> Ticks;int LoadingSeen=-1,LoadingChecked=-1;
   // JOURNEY-FAIL-FAST-20261117: every FAIL says where it happened: phase, stage, area, the player's position and the game clock.
   FString Where()const
@@ -204,19 +204,21 @@ namespace
    return Check(J&&J->bPaid&&J->Stage==FS47FreeformSession::EJobStage::Filed&&Hash(J->OriginalPage)==S47J::Str(Base,TEXT("originalHash"))&&J->OriginalStamp==S47J::Str(Base,TEXT("stamp"))&&Shot()&&!Shot()->bUnavailable&&Shot()->Pose.IsSet()&&Shot()->Pose->Valid()&&Shot()->Url.StartsWith(TEXT("data:image/"))&&Hash(Shot()->Url)==S47J::Str(Base,TEXT("photoHash"))&&M->Night->Album->Left()==S47J::Int(Base,TEXT("film"))-(S47J::Str(Base,TEXT("eventPhoto")).IsEmpty()?0:1),TEXT("same paid routine document and original photograph survive normal Continue"));
   }
   // Phase 6's card (day 2): untouched, of today, long enough for the mid-recording dial change and the seek (at least 12 s), not the
-  // small hours' night watch; the old pulsar line (source 1, slot 1) when today has it, else the one up soonest.
+  // small hours' night watch. The card OPS's "Wait until <source> is up" key names (NextEveningCard, the soonest) when it qualifies,
+  // so that one ordinary wait reaches it; else the qualifying card that is up soonest.
+  bool Capturable(const FS47FreeformSession::FJob& J)const
+  {
+   return J.bGenerated&&J.Day==Main->Freeform->Day()&&J.CaseTest<0&&!J.bDuplicateRejected&&J.Stage==FS47FreeformSession::EJobStage::New&&J.Elapsed==0&&!J.CaptureOriginal.Enabled()&&J.Card.Seconds>=12&&!FS47FreeformJobs::NightWatch(J.Card);
+  }
   int32 CaptureIndex()const
   {
-   const auto& Jobs=Main->Freeform->Jobs();const int32 Today=Main->Freeform->Day();int32 Best=INDEX_NONE;
-   for(int32 I=0;I<Jobs.Num();++I)
-   {
-    const auto& J=Jobs[I];
-    if(!J.bGenerated||J.Day!=Today||J.CaseTest>=0||J.bDuplicateRejected||J.Stage!=FS47FreeformSession::EJobStage::New||J.Elapsed!=0||J.CaptureOriginal.Enabled()||J.Card.Seconds<12||FS47FreeformJobs::NightWatch(J.Card))continue;
-    if(J.Source==1&&J.Slot==1)return I;
-    if(Best==INDEX_NONE||FS47FreeformSession::EveningUp(J)<FS47FreeformSession::EveningUp(Jobs[Best]))Best=I;
-   }
+   const auto& Jobs=Main->Freeform->Jobs();
+   double Up=0;if(const auto* Soon=Main->Freeform->NextEveningCard(Up))if(Capturable(*Soon))return Jobs.IndexOfByPredicate([Soon](const auto& J){return &J==Soon;});
+   int32 Best=INDEX_NONE;
+   for(int32 I=0;I<Jobs.Num();++I)if(Capturable(Jobs[I])&&(Best==INDEX_NONE||FS47FreeformSession::EveningUp(Jobs[I])<FS47FreeformSession::EveningUp(Jobs[Best])))Best=I;
    return Best;
   }
+  FString NextCardName()const{double Up=0;const auto* Soon=Main->Freeform->NextEveningCard(Up);return Soon?FString::Printf(TEXT("%s at %.2f h"),*Soon->Id,FMath::Fmod(Up,86400.)/3600.):FString(TEXT("no card"));}
   FString CardList()const
   {
    FString Out;for(const auto& J:Main->Freeform->Jobs())Out+=FString::Printf(TEXT("%s%s day %d slot %d source %d stage %d %.0f s"),Out.IsEmpty()?TEXT(""):TEXT("; "),*J.Id,J.Day,J.Slot,J.Source,int32(J.Stage),J.Card.Seconds);
@@ -285,17 +287,19 @@ namespace
   // A trip by the production callbacks with the test autopilot (players drive by hand).
   void Depart(bool bToDiner){auto* W=Main->World.Get();if(bToDiner)W->DriveToDiner(nullptr);else W->DriveBack();W->Autopilot=12.;TravelAt=Age;StuckAt=-1;}
   // JOURNEY-FAIL-FAST-20261117: 600 s only where a stage really waits (a drive of about 3.5 minutes, the evening's mission); else 180 s.
-  double StageLimit()const{return Stage==44||Stage==54||Stage==57||Stage==63||Stage==4500?600.:180.;}
+  // 601-608 and 702-703 play the card's own length (recording, reference, tape): that and a margin for tape readiness and restarts.
+  double StageLimit()const{return Stage==44||Stage==54||Stage==57||Stage==63||Stage==4500?600.:(Stage>=601&&Stage<=608)||Stage==702||Stage==703?3*Secs()+60.:180.;}
   bool Travel(const FString& To)
   {
-   auto W=Main->World.Get();if(W->bBusy)return false;
+   auto W=Main->World.Get();if(W->bBusy||!W->bDriving)StuckAt=-1; // a fade or other busy time is not standing still
+   if(W->bBusy)return false;
    if(W->bDriving)
    {
     // JOURNEY-FAIL-FAST-20261117: under the autopilot, a truck that has not moved a metre in StuckAfter seconds ends the run at once,
     // with where it stands and what last stopped it (FS47DriveController::LastStop), instead of sitting out the stage's timeout.
     if(W->Autopilot)if(const auto* D=W->CabDrive())
     {
-     if(StuckAt<0||FVector2D::Distance(FVector2D(D->Pos.X,D->Pos.Z),FVector2D(StuckFrom.X,StuckFrom.Z))>=1.){StuckFrom=D->Pos;StuckAt=Age;}
+     if(StuckAt<0||W->Leg!=StuckLeg||FVector2D::Distance(FVector2D(D->Pos.X,D->Pos.Z),FVector2D(StuckFrom.X,StuckFrom.Z))>=1.){StuckFrom=D->Pos;StuckAt=Age;StuckLeg=W->Leg;}
      else if(Age-StuckAt>StuckAfter){Finish(false,FString::Printf(TEXT("truck stuck toward %s: under 1 m in %.0f s at %.1f %.1f (heading %.2f, %.1f m/s); last knock: %s"),*To,StuckAfter,D->Pos.X,D->Pos.Z,D->Heading,D->Speed,D->LastStop.IsEmpty()?TEXT("none this trip"):*D->LastStop));return false;}
     }
     // Autopilot brakes at the route endpoint; only attempt to get out after
@@ -647,9 +651,9 @@ namespace
     // and every day-2 card is the evening's (EveningGated): as a player, the operator waits at OPS until today's card is up, then works it.
     case 600:
     {
-     // New games start worn (twelve of twenty-seven); a normal day may take more off (a day's fault), so at most twelve, said by count.
+     // New games start worn (twelve of twenty-seven); a normal day's fault may take a few more off, never down to under eight.
      const int32 Dishes=F.AvailableDishCount();
-     if(!Check(F.Field->ArrayWear().bActive&&Dishes>0&&Dishes<=12,FString::Printf(TEXT("new game still on its worn array: at most twelve of twenty-seven (%d up)"),Dishes)))return false;
+     if(!Check(F.Field->ArrayWear().bActive&&Dishes>=8&&Dishes<=12,FString::Printf(TEXT("new game still on its worn array: 8 to 12 of twenty-seven up (a day's fault may take a few; %d up)"),Dishes)))return false;
      const int32 Index=CaptureIndex();
      if(!Check(F.Jobs().IsValidIndex(Index),FString::Printf(TEXT("an untouched card of today (day %d) to capture: %s"),F.Day(),*CardList())))return false;
      CaptureJob=F.Jobs()[Index].Id;S47J::Set(Base,TEXT("captureJob"),CaptureJob);S47J::Set(Base,TEXT("captureSeconds"),F.Jobs()[Index].Card.Seconds);
@@ -661,7 +665,7 @@ namespace
      const auto* J=CaptureCard();if(!J)return Finish(false,TEXT("the capture card is gone before its window"));
      if(Waits>0&&Age-At<3)return true; // the wait's own fade
      if(!F.EveningGated(*J)){Go(6005);break;}
-     if(!Check(++Waits<=3,FString::Printf(TEXT("at most three ordinary waits at OPS for the card's window (%.2f h now)"),Hour())))return false;
+     if(!Check(++Waits<=3,FString::Printf(TEXT("the capture card %s is still not up after three ordinary waits at OPS (%.2f h now; OPS next names %s)"),*CaptureJob,Hour(),*NextCardName())))return false;
      if(!Place(TEXT("opsTerminal"),FVector(1,0,0)))return false;Go(6002);break;
     }
     case 6002:if(!Use(TEXT("opsTerminal")))return false;Go(6003);break;

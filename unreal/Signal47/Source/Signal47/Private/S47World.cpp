@@ -1793,8 +1793,12 @@ FS47DriveIn US47World::AutoInput(double Dt)
 	static TArray<FVector> GarageOut;
 	if (Route && Id == TEXT("saro") && Key == TEXT("road") && !Visitor && D.Pos.X > 14. && D.Pos.X < 40. && D.Pos.Z > -6. && D.Pos.Z < 23.)
 	{
-		if (GarageOut.IsEmpty())
+		// built afresh for each trip (and whenever the route it continues on is another one), never a tail left from an earlier trip
+		static int32 GarageTrip = -1; static const TArray<FVector>* GarageFrom = nullptr;
+		const int32 ThisTrip = Trip ? Trip->N : -1;
+		if (GarageOut.IsEmpty() || GarageTrip != ThisTrip || GarageFrom != Route)
 		{
+			GarageOut.Reset(); GarageTrip = ThisTrip; GarageFrom = Route;
 			for (const FVector2D& P : { FVector2D(35.4, 1.), FVector2D(35.4, 5.5), FVector2D(35.4, 9.5), FVector2D(35.4, 14.5), FVector2D(35.2, 16.05),
 				FVector2D(34.6, 17.5), FVector2D(33.64, 18.74), FVector2D(32.4, 19.7), FVector2D(30.95, 20.3), FVector2D(29.4, 20.5), FVector2D(25., 20.5),
 				FVector2D(20., 20.5), FVector2D(15., 20.5) })
