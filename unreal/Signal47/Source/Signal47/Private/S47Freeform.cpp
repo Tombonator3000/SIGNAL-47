@@ -3323,7 +3323,9 @@ void FS47FreeformSession::OpenReceiver()
  Fr.Prompt=TAttribute<FString>::CreateLambda([this]
  {
   if(ReceiverTab==RxAcquire)return SkyPrompt();
-  if(ReceiverTab==RxTune&&!ReceiverReady()&&!CanRecordControl()&&!RecordWhy().IsEmpty())
+  // Only while the next step is at TRACKING (the array not yet pointed): after a take the reel deck's own steps stay in the line
+  // (rx stage 21, d89 gate 17 Nov).
+  if(ReceiverTab==RxTune&&!ReceiverReady()&&!CanRecordControl()&&!RecordWhy().IsEmpty()&&ReceiverNextAction().StartsWith(TEXT("TRACKING")))
   {const FString Next=TerminalNextLine(ReceiverNextAction(),1);if(!Next.IsEmpty())return Next;}
   return ReceiverNextAction().ToUpper();
  });
