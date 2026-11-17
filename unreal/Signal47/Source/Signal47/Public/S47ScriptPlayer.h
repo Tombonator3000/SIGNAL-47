@@ -72,8 +72,9 @@ public:
 
  // CALMGATE-20261117 (Tom, d98: a cow at the fence heard from the control room): the conditions indoors and outdoors. World.indoors
  // knows the hut, the motel room and the diner only, never SARO's own rooms; the acoustic space (US47Main::Space, the control room,
- // the annex, the restroom, the office, the photo lab) does. In the truck: outdoors, as before. Pure.
- static bool IndoorsOf(bool bWorldIndoors,const FString& Space,bool bDriving){return bWorldIndoors||(!bDriving&&(Space==TEXT("room")||Space==TEXT("lab")));}
+ // the annex, the restroom, the office, the photo lab) does, at SARO only: elsewhere it tests SARO's rects in another area's terms
+ // (US47Main's space), so there World.indoors alone decides. In the truck: outdoors, as before. Pure.
+ static bool IndoorsOf(bool bWorldIndoors,const FString& Space,bool bDriving,const FString& Area){return bWorldIndoors||(!bDriving&&Area==TEXT("saro")&&(Space==TEXT("room")||Space==TEXT("lab")));}
 
  // ---- for everyone else ----
  // The session's player, or null outside Freeform.

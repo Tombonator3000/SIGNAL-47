@@ -176,7 +176,11 @@ void FS47Calm::Step(double Dt)
 		if (Id == TEXT("alarm_fridge") && !FridgeMay(F->Day(), LastFridgeDay)) continue;
 		FString Why;
 		if (!S47EventScript::Allows(M, Id, Why)) continue;
-		if (!S47EventScript::Play(M, Id, AlarmCtx())) continue;
+		FS47EventCtx Ctx = AlarmCtx();
+		// CALMGATE-20261117: the cow's taps and thud come from the cow the gate saw (its sound beats' point)
+		FVector Cow;
+		if (Id == TEXT("alarm_cow") && S47EventScript::CowInViewNow(M, &Cow)) Ctx.Points.Add(TEXT("cow"), Cow);
+		if (!S47EventScript::Play(M, Id, Ctx)) continue;
 		++Played;
 		LastAlarm = Clock;
 		if (Id == TEXT("alarm_fridge")) LastFridgeDay = F->Day();
@@ -302,13 +306,16 @@ bool FS47Calm::SelfTest(TArray<FString>& Lines)
 	{
 		// CALMGATE-20261117 (Tom, d98: the cow at the fence heard from the control room). World.indoors never knew SARO's rooms, so
 		// "outdoors" held in the control room (and the indoor alarms never could at SARO). Now the acoustic space decides there.
-		Check(FS47ScriptPlayer::IndoorsOf(false, TEXT("room"), false) && FS47ScriptPlayer::IndoorsOf(false, TEXT("lab"), false) && !FS47ScriptPlayer::IndoorsOf(false, TEXT("yard"), false)
-			&& !FS47ScriptPlayer::IndoorsOf(false, TEXT("lab"), true) && FS47ScriptPlayer::IndoorsOf(true, TEXT("yard"), false),
+		const FString Saro(TEXT("saro")), Road(TEXT("road"));
+		Check(FS47ScriptPlayer::IndoorsOf(false, TEXT("room"), false, Saro) && FS47ScriptPlayer::IndoorsOf(false, TEXT("lab"), false, Saro) && !FS47ScriptPlayer::IndoorsOf(false, TEXT("yard"), false, Saro)
+			&& !FS47ScriptPlayer::IndoorsOf(false, TEXT("lab"), true, Saro) && FS47ScriptPlayer::IndoorsOf(true, TEXT("yard"), false, Saro),
 			TEXT("indoors: SARO's rooms and the photo lab (its acoustic space) or World.indoors; in the truck outdoors, as before"));
+		Check(!FS47ScriptPlayer::IndoorsOf(false, TEXT("room"), false, Road) && !FS47ScriptPlayer::IndoorsOf(false, TEXT("lab"), false, Road) && FS47ScriptPlayer::IndoorsOf(true, TEXT("yard"), false, TEXT("diner")),
+			TEXT("on the road SARO's rects in the acoustic space do not count: a road position is outdoors (World.indoors alone decides off SARO)"));
 		const auto NowAt = [](bool bInside)
 		{
 			FS47ScriptNow N; N.Day = 3; N.Clock = 2 * 86400. + 23 * 3600.; N.Night = FS47FreeformSession::NightOf(N.Clock);
-			N.bIndoors = FS47ScriptPlayer::IndoorsOf(false, bInside ? TEXT("room") : TEXT("yard"), false);
+			N.bIndoors = FS47ScriptPlayer::IndoorsOf(false, bInside ? TEXT("room") : TEXT("yard"), false, TEXT("saro"));
 			return N;
 		};
 		const FS47ScriptNow Inside = NowAt(true), Outside = NowAt(false);
@@ -318,25 +325,30 @@ bool FS47Calm::SelfTest(TArray<FString>& Lines)
 		const bool bCowGates = S && S->Gates.If.ContainsByPredicate([](const FS47ScriptCond& C) { return C.If == TEXT("outdoors"); }) && S->Gates.If.ContainsByPredicate([](const FS47ScriptCond& C) { return C.If == TEXT("cow_in_view"); });
 		Check(bCowGates && !S47EventScript::GatesHold(S->Gates, Inside, TEXT("saro"), 0, Why, Cow(true)) && Why.Contains(TEXT("outdoors"))
 			&& S47EventScript::GatesHold(S->Gates, Outside, TEXT("saro"), 0, Why, Cow(true)) && !S47EventScript::GatesHold(S->Gates, Outside, TEXT("saro"), 0, Why, Cow(false)),
-			TEXT("alarm_cow: not started indoors (the control room), and outdoors only with a real cow of the herd in sight within 40 m"));
-		// started outdoors, then the player goes in before the reveal: every thought ends the run there, nothing said
-		bool bQuiet = S != nullptr, bTold = S != nullptr;
-		int32 Told = 0;
+			TEXT("alarm_cow: not started indoors (the control room), and outdoors only with a real cow of the herd in sight within 80 m"));
+		// started outdoors, then the player goes in before the reveal: every sound and thought ends the run there, nothing said; still
+		// outdoors (the cow out of sight by now or not: only the place is asked again), every one comes
+		bool bQuiet = S != nullptr, bTold = S != nullptr, bSounds = S != nullptr;
+		int32 Told = 0, Heard = 0;
 		if (S) for (const FS47Beat& B : S->Beats)
 		{
-			if (B.Do != ES47Beat::Thought) continue;
-			++Told;
-			bQuiet &= S47EventScript::EndsQuietly(B.Do, AlarmCtx().bKeepGates, S47EventScript::HereHolds(S->Gates, Inside, TEXT("saro"), Why, Cow(true)));
-			bTold &= !S47EventScript::EndsQuietly(B.Do, AlarmCtx().bKeepGates, S47EventScript::HereHolds(S->Gates, Outside, TEXT("saro"), Why, Cow(true)));
+			if (B.Do == ES47Beat::Sound) { ++Heard; bSounds &= B.Point == TEXT("cow"); }
+			if (B.Do != ES47Beat::Thought && B.Do != ES47Beat::Sound) continue;
+			Told += B.Do == ES47Beat::Thought;
+			bQuiet &= S47EventScript::EndsQuietly(B.Do, AlarmCtx().bKeepGates, S47EventScript::PlaceHolds(S->Gates, Inside, Saro, Why));
+			bTold &= !S47EventScript::EndsQuietly(B.Do, AlarmCtx().bKeepGates, S47EventScript::PlaceHolds(S->Gates, Outside, Saro, Why));
 		}
-		Check(bQuiet && bTold && Told == 2 && !S47EventScript::EndsQuietly(ES47Beat::Sound, true, false) && !S47EventScript::EndsQuietly(ES47Beat::Thought, false, false),
-			TEXT("alarm_cow started outdoors: the player inside before the reveal, the run ends quietly (no thought); still outdoors, both thoughts come"));
+		Check(bQuiet && bTold && Told == 2 && Heard == 3 && bSounds && !S47EventScript::EndsQuietly(ES47Beat::Silence, true, false) && !S47EventScript::EndsQuietly(ES47Beat::Thought, false, false),
+			TEXT("alarm_cow started outdoors: the player inside before a sound or the reveal, the run ends quietly; still outdoors, all of it comes (cow_in_view is not asked again); its sounds come from the cow"));
 		const FVector Eye(0, 1.6, 0);
 		const auto Open = [](const FVector&, const FVector&) { return true; };
 		const auto Wall = [](const FVector&, const FVector&) { return false; };
-		Check(S47EventScript::CowInView(Eye, { FVector(30, 1.1, 20) }, S47EventScript::CowViewM, Open) && !S47EventScript::CowInView(Eye, { FVector(30, 1.1, 30) }, S47EventScript::CowViewM, Open)
-			&& !S47EventScript::CowInView(Eye, { FVector(10, 1.1, 0) }, S47EventScript::CowViewM, Wall) && !S47EventScript::CowInView(Eye, {}, S47EventScript::CowViewM, Open),
-			TEXT("cow_in_view: a cow within 40 m with a clear sight line; not past 40 m, not behind a wall, not with no cow"));
+		const auto OverWire = [](const FVector& From, const FVector& To) { return From.Y > 1.4 && To.Y > 1.4; }; // a fence 1.4 m high between
+		FVector Seen;
+		Check(S47EventScript::CowInView(Eye, { FVector(70, 1.1, 20), FVector(50, 1.1, 10) }, S47EventScript::CowViewM, Open, &Seen) && Seen.X == 50 && !S47EventScript::CowInView(Eye, { FVector(70, 1.1, 50) }, S47EventScript::CowViewM, Open)
+			&& !S47EventScript::CowInView(Eye, { FVector(10, 1.1, 0) }, S47EventScript::CowViewM, Wall) && !S47EventScript::CowInView(Eye, {}, S47EventScript::CowViewM, Open)
+			&& S47EventScript::CowInView(Eye, { FVector(10, 1.1, 0) }, S47EventScript::CowViewM, OverWire) && S47EventScript::CowSightTarget(FVector(0, 1.1, 0)).Y >= 2.,
+			TEXT("cow_in_view: the nearest cow within 80 m with a clear sight line over the wire (to a metre over her back); not past 80 m, not behind a wall, not with no cow"));
 		// where each alarm may start: the indoor ones only indoors, the outdoor ones only outdoors (the shed door is heard from both)
 		bool bPlaces = true;
 		for (const TCHAR* Id : AlarmIds)

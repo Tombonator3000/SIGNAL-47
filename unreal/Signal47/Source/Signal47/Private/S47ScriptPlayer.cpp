@@ -239,7 +239,7 @@ FS47ScriptNow FS47ScriptPlayer::Now() const
  if(HereRoad(Here)){N.bHasRoad=true;N.Road=Here.Road();}
  // DIRECTOR-MODE-01 (slice 3): the feet's height over the ground there, as a point's Up (WorldOf) reads it.
  if(N.bHasRoad&&M->Player)N.FloorUp=M->Player->FloorY-S47FarmWorld::FloorRoad(Here.X,Here.Z);
- if(M->Player&&M->World)N.bIndoors=IndoorsOf(M->World->Indoors(M->Player->Pos),M->Space,M->World->bDriving); // CALMGATE-20261117
+ if(M->Player&&M->World)N.bIndoors=IndoorsOf(M->World->Indoors(M->Player->Pos),M->Space,M->World->bDriving,M->World->Area); // CALMGATE-20261117
  N.bInTruck=M->World&&M->World->bDriving;
  N.bAwayOutdoors=F->AwayOutdoorsNow(); // DARK-OUT-20261117
  // The weather and the moon as the world shows them now (SkyNow): the calendar day's, not the shift day's.

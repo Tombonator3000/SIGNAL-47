@@ -372,22 +372,39 @@ bool HereHolds(const FS47EventGates& G,const FS47ScriptNow& Now,const FString& A
  return true;
 }
 
-bool EndsQuietly(ES47Beat Do,bool bKeepGates,bool bHereHolds)
+bool PlaceHolds(const FS47EventGates& G,const FS47ScriptNow& Now,const FString& Area,FString& Why)
 {
- return bKeepGates&&!bHereHolds&&(Do==ES47Beat::Thought||Do==ES47Beat::Line||Do==ES47Beat::Toast);
+ if(G.Areas.Num()&&!G.Areas.Contains(Area)){Why=TEXT("not in the script's areas");return false;}
+ for(const FS47ScriptCond& C:G.If)
+ {
+  if(C.If!=TEXT("indoors")&&C.If!=TEXT("outdoors"))continue;
+  if(!S47Script::CondHolds(C,Now)){Why=FString::Printf(TEXT("the script's condition %s"),*C.If);return false;}
+ }
+ return true;
 }
 
-bool CowInView(const FVector& Eye,const TArray<FVector>& Cows,double MostM,TFunctionRef<bool(const FVector&,const FVector&)> Clear)
+bool EndsQuietly(ES47Beat Do,bool bKeepGates,bool bPlaceHolds)
 {
+ return bKeepGates&&!bPlaceHolds&&(Do==ES47Beat::Sound||Do==ES47Beat::Tone||Do==ES47Beat::Thought||Do==ES47Beat::Line||Do==ES47Beat::Toast);
+}
+
+FVector CowSightTarget(const FVector& Cow){return Cow+FVector(0,1,0);} // CowAt is 1.1 m over her ground: a metre over her back
+
+bool CowInView(const FVector& Eye,const TArray<FVector>& Cows,double MostM,TFunctionRef<bool(const FVector&,const FVector&)> Clear,FVector* Where)
+{
+ double Best=MostM;bool bSeen=false;
  for(const FVector& Cow:Cows)
  {
-  if(!FMath::IsFinite(Cow.X)||!FMath::IsFinite(Cow.Z)||FVector2D::Distance(FVector2D(Eye.X,Eye.Z),FVector2D(Cow.X,Cow.Z))>MostM)continue;
-  if(Clear(Eye,Cow))return true;
+  if(!FMath::IsFinite(Cow.X)||!FMath::IsFinite(Cow.Z))continue;
+  const double D=FVector2D::Distance(FVector2D(Eye.X,Eye.Z),FVector2D(Cow.X,Cow.Z));
+  if(D>Best||!Clear(Eye,CowSightTarget(Cow)))continue;
+  Best=D;bSeen=true;
+  if(Where)*Where=Cow;
  }
- return false;
+ return bSeen;
 }
 
-bool CowInViewNow(US47Main* M)
+bool CowInViewNow(US47Main* M,FVector* Where)
 {
  if(!M||!M->Player||!M->Web||!M->TownLayer||(M->World&&M->World->bDriving))return false;
  const FString Here=M->Web->Area();
@@ -403,12 +420,10 @@ bool CowInViewNow(US47Main* M)
  const FVector Eye(M->Player->Pos.X,M->Player->FloorY+1.6,M->Player->Pos.Z);
  return CowInView(Eye,Cows,CowViewM,[W](const FVector& From,const FVector& To)
  {
-  // To her flank, short of her own body (about a metre and a half), so that only what stands between is asked.
-  const FVector Way=To-From;const double Len=Way.Size();
-  if(Len<1.6)return true;
-  FHitResult Hit;FCollisionQueryParams Q(SCENE_QUERY_STAT(S47CowInView),true);
-  return !W->LineTraceSingleByChannel(Hit,S47Three::ToUE(From),S47Three::ToUE(From+Way*((Len-1.5)/Len)),ECC_Visibility,Q);
- });
+  // Simple collision, over the wire and the posts (To is a metre over her back): the barn, a wall or the ground between blocks it.
+  FHitResult Hit;FCollisionQueryParams Q(SCENE_QUERY_STAT(S47CowInView),false);
+  return !W->LineTraceSingleByChannel(Hit,S47Three::ToUE(From),S47Three::ToUE(To),ECC_Visibility,Q);
+ },Where);
 }
 
 // N1110: eyes_window, beam_figure and dish_lights are the camera moments' (FS47Happenings::BeginMore), each with one named point.
@@ -429,8 +444,8 @@ const TArray<FString>& WordsOf(const FString& Id)
 }
 const TArray<FString>& PointsOf(const FString& Id)
 {
- static const TArray<FString> Truck={TEXT("truck")},Eyes={TEXT("eyes")},Figure={TEXT("figure")},Lights={TEXT("lights")},Roof={TEXT("roof")},None;
- return Id==TEXT("hood_warm")?Truck:Id==TEXT("eyes_window")?Eyes:Id==TEXT("beam_figure")||Id==TEXT("figure_near_steps")||Id==TEXT("figure_near_close")||Id==TEXT("figure_near_light")?Figure:Id==TEXT("dish_lights")?Lights:Id==TEXT("roof_steps_yard")?Roof:None;
+ static const TArray<FString> Truck={TEXT("truck")},Eyes={TEXT("eyes")},Figure={TEXT("figure")},Lights={TEXT("lights")},Roof={TEXT("roof")},Cow={TEXT("cow")},None; // CALMGATE-20261117: cow, FS47Calm's alarm_cow
+ return Id==TEXT("hood_warm")?Truck:Id==TEXT("eyes_window")?Eyes:Id==TEXT("beam_figure")||Id==TEXT("figure_near_steps")||Id==TEXT("figure_near_close")||Id==TEXT("figure_near_light")?Figure:Id==TEXT("dish_lights")?Lights:Id==TEXT("roof_steps_yard")?Roof:Id==TEXT("alarm_cow")?Cow:None;
 }
 const TArray<TPair<FString,FString>>& BuiltIn()
 {
@@ -591,11 +606,11 @@ bool FS47EventBeats::Advance(FRun& R,double Dt)
    UE_LOG(LogS47EventScript,Display,TEXT("S47: event script %s: beat %d (%s) waited %.0f s and is left out"),*R.S.Id,R.Next+1,S47EventScript::BeatName(B.Do),B.Max);
    ++R.Next;R.Waited=0;continue;
   }
-  // CALMGATE-20261117: a run that keeps its gates asks the place again before it tells the player anything; gone: it ends here.
-  if(R.Ctx.bKeepGates&&(B.Do==ES47Beat::Thought||B.Do==ES47Beat::Line||B.Do==ES47Beat::Toast))
+  // CALMGATE-20261117: a run that keeps its gates asks its place again before the player hears or is told anything; gone: it ends here.
+  if(R.Ctx.bKeepGates&&S47EventScript::EndsQuietly(B.Do,true,false))
   {
    FString Why;
-   if(S47EventScript::EndsQuietly(B.Do,true,HereHoldsNow(R.S.Gates,Why)))
+   if(S47EventScript::EndsQuietly(B.Do,true,PlaceHoldsNow(R.S.Gates,Why)))
    {
     UE_LOG(LogS47EventScript,Display,TEXT("S47: event script %s ends quietly at %.1f s before beat %d (%s): %s"),*R.S.Id,R.T,R.Next+1,S47EventScript::BeatName(B.Do),*Why);
     return true;
@@ -621,12 +636,11 @@ bool FS47EventBeats::Holds(const TArray<FS47ScriptCond>& Conds) const
  return true;
 }
 
-bool FS47EventBeats::HereHoldsNow(const FS47EventGates& G,FString& Why) const
+bool FS47EventBeats::PlaceHoldsNow(const FS47EventGates& G,FString& Why) const
 {
  const FS47ScriptPlayer* P=FS47ScriptPlayer::Of(M);
  if(!P){Why=TEXT("no player");return false;}
- const FString Area=M->Web?M->Web->Area():FString();
- return S47EventScript::HereHolds(G,P->Now(),Area,Why,[this,&Area](const FS47ScriptCond& C){return S47EventScriptLocal::OwnHolds(M,Area,C);});
+ return S47EventScript::PlaceHolds(G,P->Now(),M->Web?M->Web->Area():FString(),Why);
 }
 
 bool FS47EventBeats::PosOf(const FS47Beat& B,const FRun& R,FVector& Out) const
