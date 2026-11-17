@@ -2755,6 +2755,7 @@ void FS47FreeformSession::PhotoDeskRows(TArray<TSharedRef<SWidget>>& Rows)
 void FS47FreeformSession::OpenPhotos()
 {
  if(!RequirePower()||!M||!M->UI)return;
+ if(Enlarger)Enlarger->DevelopedAll(); // DEVELOP-FINDS-20261117: frames developed before the developing brought small things out
  static const TArray<FS47AlbumShot> None;
  const TArray<FS47AlbumShot>& Shots=M->Night&&M->Night->Album?M->Night->Album->Shots():None;
  auto Lost=[](const FS47AlbumShot& P){return P.bUnavailable||P.Url.IsEmpty();};
@@ -2785,7 +2786,9 @@ void FS47FreeformSession::OpenPhotos()
  {
   const FS47AlbumShot& P=Shots[Pick];const bool bRead=!Lost(P)&&P.IsDeveloped();
   const int32 Seconds=int32(FMath::Fmod(FMath::Max(0.,P.Clock),86400.)),Day=FMath::Max(1,int32(FMath::FloorToDouble((P.Clock-28800.)/86400.))+1);
-  const auto* Claim=Director?Director->PhotoClaims().FindByPredicate([&P](const auto& K){return K.PhotoId==P.Id;}):nullptr;
+  // DEVELOP-FINDS-20261117: a frame may be the photograph of more than one claim (one the developing brought out): the unpaid one first
+  const auto* Claim=Director?Director->PhotoClaims().FindByPredicate([&P](const auto& K){return K.PhotoId==P.Id&&!K.bPaid;}):nullptr;
+  if(!Claim&&Director)Claim=Director->PhotoClaims().FindByPredicate([&P](const auto& K){return K.PhotoId==P.Id;});
   const bool bClaimDue=Claim&&!Claim->bPaid&&bRead,bRecordDue=!Claim&&bRead&&FieldRecordDue(P);
   // the place in plain words: the album writes "DAY 2 / Service yard"; a frame of one named thing ("Alderete farm.") puts its name first
   FString Where=P.Place;int32 Slash=INDEX_NONE;
@@ -2820,8 +2823,8 @@ void FS47FreeformSession::OpenPhotos()
    if(!P.IsDeveloped())return T::Button(TEXT("GO TO THE DARKROOM"),[StandUp]{StandUp(TEXT("PHOTO LAB / Develop, fix and collect the film at the wet bench."));},true);
    if(bClaimDue){const FString ClaimId=Claim->Id;return T::Button(FString::Printf(TEXT("REGISTER / $%d"),Claim->Reward),[this,ClaimId]{if(Director)Director->RegisterPhotoClaim(ClaimId);OpenPhotos();},true,CanRegisterPhotoEvidence(),PhotoWhy());}
    if(bRecordDue){const FString ShotId=P.Id;return T::Button(FString::Printf(TEXT("REGISTER RECORD / $%d"),int32(FieldRecordPay)),[this,ShotId]{if(Director)Director->RegisterFieldRecord(ShotId);OpenPhotos();},true,CanRegisterPhotoEvidence(),PhotoWhy());}
-   if(P.Enlarged.IsEmpty())return T::Button(TEXT("MAKE A PRINT"),[StandUp]{StandUp(TEXT("DARKROOM / Put this frame in the enlarger for a print."));},true);
-   return T::Small(TEXT("A print. Nothing further to do with it here."));
+   // DEVELOP-FINDS-20261117 (Tom): what the enlarger could find, the developing has found; no print to make for it
+   return T::Small(P.Enlarged.IsEmpty()?TEXT("Developed. Nothing on it for OPS to register."):TEXT("A print. Nothing further to do with it here."));
   }();
   auto Fact=[](const FString& Name,const FString& Shown){return S47Kit::Col({T::Small(Name),T::Text(Shown)},0);};
   TArray<S47Kit::FW> Facts;

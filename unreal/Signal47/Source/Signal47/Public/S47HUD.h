@@ -3,10 +3,10 @@
 #include "CoreMinimal.h"
 #include "GameFramework/HUD.h"
 #include "S47Docs.h"
+#include "S47ScreenUnder.h"
 #include "S47HUD.generated.h"
 
-class SS47Hud;
-class SS47Crt;
+class SS47Hud; class SS47Crt;
 class SWidget;
 class AS47Story;
 class AS47Web;
@@ -66,6 +66,9 @@ private:
 	TSharedPtr<SWidget> Modal;
 	FVector2D LastModalCursor = FVector2D::ZeroVector; double LastModalClosedAt = -1; bool bSwappingModal = false; // FIX-06: the pointer across a dialogue line change
 	TFunction<void()> ModalClosed;
+	FS47ScreenUnder Under;                       // OPS-READ-20261117: the screen a paper was opened from
+	bool bPaperOpening = false, bPaperDown = false; // a paper opening over it / a paper put down by its own close
+	void DropUnder();                            // the screen under a paper goes (its close called)
 	// UI.prompt: what E does (the label) and the second thing (Q); bPromptOwn: set by a module this
 	// frame (UI->Prompt), not taken from what the walker looks at
 	FString PromptLabel, PromptAlt;
