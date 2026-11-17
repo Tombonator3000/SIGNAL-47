@@ -6951,12 +6951,16 @@ bool FS47Happenings::SelfTest(TArray<FString>& Lines)
    for(const FString& L:SrcLines)
    {
     // A Check's words may run over several lines: every one of them is the test's, not what the player is told (d96, 17 Nov).
-    // Its end is read without a trailing comment (the last // after the last quote) or spaces: "); // ..." and ";}" end it too.
+    // Its end is read without a trailing comment (the first // outside a string literal) or spaces: "); // ..." and ";}" end it too.
     if(bCheckRuns||L.Contains(TEXT("Check(")))
     {
-     int32 LastQuote=INDEX_NONE;L.FindLastChar(TEXT('"'),LastQuote);
-     const int32 Comment=L.Find(TEXT("//"),ESearchCase::CaseSensitive,ESearchDir::FromEnd);
-     const FString Code=(Comment!=INDEX_NONE&&Comment>LastQuote?L.Left(Comment):L).TrimEnd();
+     int32 Cut=L.Len();bool bInString=false;
+     for(int32 I=0;I<L.Len();++I)
+     {
+      if(L[I]==TEXT('"')&&(I==0||(L[I-1]!=TEXT('\\')&&L[I-1]!=TEXT('\''))))bInString=!bInString; // not an escaped quote, nor the quote character
+      else if(!bInString&&L[I]==TEXT('/')&&I+1<L.Len()&&L[I+1]==TEXT('/')){Cut=I;break;}
+     }
+     const FString Code=L.Left(Cut).TrimEnd();
      bCheckRuns=!(Code.EndsWith(TEXT(");"))||Code.EndsWith(TEXT(";}")));
      continue;
     }
