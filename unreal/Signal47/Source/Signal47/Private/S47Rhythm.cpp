@@ -589,19 +589,35 @@ int32 FS47Rhythm::BeganOn(FName Id) const
  if(Id==TEXT("peek"))return M&&M->Freeform&&M->Freeform->Director?M->Freeform->Director->PeekNight:0;
  return SameGame()?BeganNight.FindRef(Id):0;
 }
-double FS47Rhythm::DangerSlotHour(int32 Seed,int32 Night,float SlotChance,double StartHour,bool bCalm)
+double FS47Rhythm::DangerSlotHour(int32 Seed,int32 Night,float SlotChance,double StartHour,bool bCalm,float AtLeast)
 {
  // Until five, from an hour in their hours: the same dice FS47Happenings has always thrown for it.
- if(bCalm||Night<2||SlotChance<=0||FS47NightRhythm::Roll(Seed,Night,0x534c4f54u)>=SlotChance)return -1;
- const double Start=StartHour+24;
+ const float Chance=FMath::Max(SlotChance,AtLeast);
+ if(bCalm||Night<2||Chance<=0||FS47NightRhythm::Roll(Seed,Night,0x534c4f54u)>=Chance)return -1;
+ // (one owed is never before two, whatever the night's start: the full tier, S47NightTiers)
+ const double Start=AtLeast>SlotChance?FMath::Max(StartHour+24,26.):StartHour+24;
  return Start+FMath::Max(0.,27.8-Start)*FS47NightRhythm::Roll(Seed,Night,0x534c4f55u);
+}
+bool FS47Rhythm::SlotOwed(int32 Seed,int32 Night,TFunctionRef<float(int32)> ChanceOf,TFunctionRef<bool(int32)> CalmOf)
+{
+ if(Night!=6&&Night!=7)return false;
+ const auto Had=[&](int32 N){return DangerSlotHour(Seed,N,ChanceOf(N),2.,CalmOf(N))>0;};
+ if(CalmOf(Night))return false;
+ if(Night==7)return !Had(5)&&!Had(6);
+ return CalmOf(7)&&!Had(5)&&!Had(6);
+}
+float FS47Rhythm::SlotAtLeast(int32 Seed,int32 Night) const
+{
+ const auto* F=M&&M->Freeform?M->Freeform.Get():nullptr;
+ if(!F)return 0.f;
+ return SlotOwed(Seed,Night,[this](int32 N){return Rules.Week(N).Danger;},[F](int32 N){return F->QuietNight(N);})?1.f:0.f;
 }
 double FS47Rhythm::SlotHourTonight() const
 {
  const auto* F=M&&M->IsFreeform()&&M->Freeform&&M->Freeform->Active()?M->Freeform.Get():nullptr;
  if(!F||!F->RulesLive()||F->InTutorial())return -1;
  const int32 Night=FS47FreeformSession::NightOf(F->Clock());
- return DangerSlotHour(F->Seed(),Night,Rules.Week(Night).Danger,F->BodyStartHour(Night),F->QuietNight(Night));
+ return DangerSlotHour(F->Seed(),Night,Rules.Week(Night).Danger,F->BodyStartHour(Night),F->QuietNight(Night),SlotAtLeast(F->Seed(),Night));
 }
 bool FS47Rhythm::DangerSlotOpen(double Grace) const
 {
@@ -899,7 +915,7 @@ bool FS47Rhythm::SelfTest(TArray<FString>& Lines)
    // LOOP-R4C (the horror critic, 16 November: all danger was off in week one, and the week went flat after night four): from night
    // five a little danger and more near. Nights one to four as they were, the moon too: against the file without the new row.
    FS47RhythmData Old;FString Wo;
-   const bool bOld=Parse(FString(S47RhythmDefaultJson).Replace(TEXT("        { \"from_day\": 5, \"hint\": 1.0, \"observation\": 0.7, \"presence\": 0.5, \"danger\": 0.2, \"near\": 1.0 },\n"),TEXT("")),Old,Wo);
+   const bool bOld=Parse(FString(S47RhythmDefaultJson).Replace(TEXT("        { \"from_day\": 5, \"hint\": 1.0, \"observation\": 0.7, \"presence\": 0.5, \"danger\": 0.3, \"near\": 1.0 },\n"),TEXT("")),Old,Wo);
    FS47RhythmData NewM=D;const auto Lit=[](int32 Day){return .5+.5*FMath::Sin(double(Day));};NewM.LitOf=Lit;Old.LitOf=Lit;
    bool bSame=bOld&&Old.Weeks.Num()+1==D.Weeks.Num();
    for(int32 Dd=1;Dd<=4;++Dd)
@@ -914,7 +930,46 @@ bool FS47Rhythm::SelfTest(TArray<FString>& Lines)
    // The night's slot (FS47Rhythm::DangerSlotHour) can come on nights five to seven now, never on one to four.
    int32 Slots57=0,Slots14=0;
    for(int32 Sd=1;Sd<=400;++Sd)for(int32 Dd=1;Dd<=7;++Dd)if(DangerSlotHour(Sd*7919,Dd,D.Week(Dd).Danger,19.5,false)>0)(Dd>=5?Slots57:Slots14)++;
-   Check(Slots14==0&&Slots57>=120&&Slots57<=360,FString::Printf(TEXT("the danger slot: none on nights one to four, %d of 1200 on five to seven"),Slots57));
+   Check(Slots14==0&&Slots57>=240&&Slots57<=480,FString::Printf(TEXT("the danger slot: none on nights one to four, %d of 1200 on five to seven (LOOP-R10A: week one's danger .3)"),Slots57));
+   // LOOP-R10A (5): every game meets one in nights five to seven: what the dice did not give, night seven owes (night six when seven is
+   // calm), through the slot's own roll, after two. As PlanTonight and SlotHourTonight draw it (SlotOwed, AtLeast), calm nights as the game has them.
+   int32 Games=0,Some=0,Raw=0,Owed=0;bool bOwedLate=true;
+   for(int32 Sd=1;Sd<=1000;++Sd)
+   {
+    const int32 Seed=Sd*7919;bool bAny=false,bRaw=false;
+    for(int32 Dd=5;Dd<=7;++Dd)
+    {
+     const bool bCalm=FS47NightRhythm::Quiet(Seed,Dd);
+     const bool bOwe=SlotOwed(Seed,Dd,[&D](int32 N){return D.Week(N).Danger;},[Seed](int32 N){return FS47NightRhythm::Quiet(Seed,N);});
+     const double Start=FS47NightRhythm::StartHour(Seed,Dd);
+     const double Slot=DangerSlotHour(Seed,Dd,D.Week(Dd).Danger,Start,bCalm,bOwe?1.f:0.f);
+     const bool bDice=DangerSlotHour(Seed,Dd,D.Week(Dd).Danger,Start,bCalm)>0;
+     bAny|=Slot>0;bRaw|=bDice;
+     if(bOwe&&!bDice){++Owed;bOwedLate&=Slot>=26.&&Slot<=27.8;}
+    }
+    ++Games;Some+=bAny?1:0;Raw+=bRaw?1:0;
+   }
+   Check(Some==Games&&bOwedLate&&Owed==Games-Raw,FString::Printf(TEXT("LOOP-R10A: a danger slot in nights five to seven in %d of %d games (by the dice alone %d, %.0f%%; %d owed, each after two)"),Some,Games,Raw,100.*Raw/Games,Owed));
+  }
+  {
+   // LOOP-R10A (4, the critic: the desk from midnight to two was flat): the figure on the rise (0.45 a night in week one, 0.2 after) and
+   // the lights over the dishes (SARO's own, from night four), drawn as PlanTonight draws them (FS47Happenings::DrawOne, director.json),
+   // fifty games, calm nights left out (they draw neither).
+   int32 Nights=0,Any=0,Dishes=0,Before=0;
+   for(int32 Seed=1;Seed<=50;++Seed)for(int32 Night=3;Night<=7;++Night)
+   {
+    if(FS47NightRhythm::Quiet(Seed,Night))continue;
+    double At=0;
+    const bool bFig=FS47Happenings::DrawOne(&C,Seed,Night,TEXT("horizon_figure"),FS47Happenings::SaltHorizon,2,.2f,24.5,4.,0.f,At);
+    const bool bDish=FS47Happenings::DrawOne(&C,Seed,Night,TEXT("dish_lights"),FS47Happenings::SaltDishes,2,.2f,25.,3.5,0.f,At);
+    // (before: the figure at 0.2 and no lights in week one)
+    const float WasFig=FMath::Clamp(.2f*C.Rules.Worth(ES47RhythmLevel::Presence,Night),0.f,1.f);
+    ++Nights;Any+=bFig||bDish?1:0;Dishes+=bDish?1:0;Before+=FS47NightRhythm::Roll(Seed,Night,FS47Happenings::SaltHorizon)<WasFig?1:0;
+   }
+   const float Fig1=C.PerNight(TEXT("horizon_figure"),.2f,5),Fig8=C.PerNight(TEXT("horizon_figure"),.2f,9);
+   Check(Any>Before&&Dishes>0&&C.PerNight(TEXT("dish_lights"),.2f,3)==0.f&&C.PerNight(TEXT("dish_lights"),.2f,4)>0.f&&FMath::IsNearlyEqual(Fig1,.45f*C.Rules.Worth(ES47RhythmLevel::Presence,5))&&FMath::IsNearlyEqual(Fig8,.2f*C.Rules.Worth(ES47RhythmLevel::Presence,9))&&C.TierOf(TEXT("dish_lights"))==ES47Allowed::Glimpse,
+    FString::Printf(TEXT("LOOP-R10A: a glimpse drawn at SARO (the figure on the rise or the lights over the dishes) on %d of %d non-calm nights three to seven (%.0f%%; the lights alone %d, the figure alone before %d, %.0f%%); the figure %.2f a night on night five, %.2f in week two"),
+     Any,Nights,100.*Any/FMath::Max(1,Nights),Dishes,Before,100.*Before/FMath::Max(1,Nights),Fig1,Fig8));
   }
   {
    // M7, the rhythm review: every new game starts on 28 April 1986, the new moon on day 11 and the full one on day 26, and the moon

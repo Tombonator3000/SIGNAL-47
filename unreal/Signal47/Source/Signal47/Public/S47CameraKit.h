@@ -60,6 +60,18 @@ namespace S47CameraKit
  // The voice and the words when one of them has seen the flash (Who: FS47FarmSite's 0 small, 1 the low one, 2 the tall one).
  SIGNAL47_API FString SeenThought(int32 Who);
  SIGNAL47_API void Voice(US47Main* M, int32 Who, const FVector& At);
+ // LOOP-R10A (3, the critic: the game's first voice was the flash's, at full level and in front). The first time in a game one of them
+ // would speak at the flash it does not; it speaks once it is behind or well off to the side and fifteen metres or more away
+ // (S47InvasionVoice::FreeformFirstMay), at Freeform's level, within FirstWaitSeconds of the flash; then the game has had its first
+ // voice (DiscoveredSaid FirstVoiceKey, saved). Lapsed (the body gone, never behind): the next encounter is the first again.
+ inline const TCHAR* const FirstVoiceKey = TEXT("first_voice");
+ inline constexpr double FirstWaitSeconds = 90;
+ // How squarely a player facing Yaw (the walker's) at Ear looks at From: 0 away or to the side .. 1 straight at it (as INVASION's
+ // PlayerLook). And whether the first voice may come from there now.
+ SIGNAL47_API double LookAt(double Yaw, const FVector& Ear, const FVector& From);
+ SIGNAL47_API bool FirstVoiceMay(double Dist, double Look);
+ // Every frame in Freeform (US47Phones::LookStep): the held first voice, said once it may be.
+ SIGNAL47_API void StepFirstVoice(US47Main* M);
 
  // ---- in the game ----
  // Freeform with the piece in hand.

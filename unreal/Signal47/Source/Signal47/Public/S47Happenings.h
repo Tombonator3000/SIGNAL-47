@@ -123,6 +123,10 @@ public:
  static bool LitBy(const FLightOn& L);
  // The night's hour, 8 to 32: from the morning the night is drawn in to the next (FS47FreeformSession::NightOf turns at eight).
  static double NightHour(double Clock);
+ // LOOP-R10A:/ One of tonight's draws as PlanTonight makes it (director.json's per_night times the week's worth, and its draw.at hours, or these):
+ // drawn or not, and its hour. R null: the numbers given. Pure on its inputs.
+ static bool DrawOne(const class FS47Rhythm* R,int32 Seed,int32 Night,const TCHAR* Id,uint32 Salt,int32 FirstNight,float Usual,double From,double Span,float AtLeast,double& OutHour);
+ static constexpr uint32 SaltHorizon=0x484f525au,SaltDishes=0x44534c54u;
  // A record one of these leaves (FS47FreeformCases, FieldRecordKept, the 30-day assessment). Humour and pay are not.
  static bool IsNightFinding(const FString& Id);
  // Its kind, for counting kinds: "cattle_ring_d4" -> "cattle_ring".
@@ -428,6 +432,9 @@ private:
  bool bLate=false,bEchoArmed=false;
  // Tonight's draws: id -> the hour (of the night, 19 to 30) it may start from. Absent: not drawn. Never saved: from the seed.
  TMap<FString,double> Plan;
+ // LOOP-R10A (the critic's paper play of nights 3-7): which of tonight's draws are the lead up to the danger's slot or the big night
+ // (the dogs at -1.1 h, the animals at -0.55 h). Never saved: drawn with the plan.
+ TSet<FString> Leads;
  // When each may be tried again after a refusal (main's own seconds), so that a refusal is not asked again every frame.
  TMap<FString,double> TryAt;
  // Between 23 and 01: something else came (bLate), and when the fallback may next try (game clock).
@@ -504,6 +511,14 @@ private:
  static uint32 NeedMask(const FString& Id);
  TArray<FString> SwapOrder(int32 Night) const;
  void StepSwap();
+ // LOOP-R10A: a lead the player cannot hear where they are (the dogs and the animals are out on foot only) is given, at its own hour
+ // and not an hour late, to a small thing of the Director's heard indoors (S47SmallHints): the crickets stop for the dogs, taps along
+ // the fence (at SARO) or the roof (elsewhere) for the animals. The night's forewarning goes with it (S47HapOmen::Forewarn).
+ // LeadIndoorAlt: pure, the hint for lead Id planned at At, at hour H in situation Sit; nullptr while it is not that.
+ static const TCHAR* LeadIndoorAlt(const FString& Id,double H,double At,uint32 Sit);
+ // The danger's lead, as PlanTonight draws it (Leads: what was added as a lead).
+ static void DangerLead(TMap<FString,double>& InPlan,TSet<FString>& InLeads,double InDangerAt,int32 Night);
+ bool StepLeadIndoors(double H,uint32 Sit,int32 Night);
  double SwapTry=0;
  void StepSays(double Dt);
  void Say(const FString& Text,double In=0,float Secs=6);

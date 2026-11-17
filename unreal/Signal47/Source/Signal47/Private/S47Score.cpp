@@ -375,6 +375,8 @@ void FS47Score::Update(double Dt, const FString& InWant, bool bHeld)
 		}
 	}
 	if (bFading) return; // Listening holds and explicit developer fades own their whole fade.
+	// LOOP-R10A: the quiet before what comes is made, not waited for (a piece ends on its own only now and then)
+	if (!Playing.IsEmpty() && !bUrgent && Want != TEXT("tension") && Playing != TEXT("tension") && Playing != TEXT("action") && !bRecovering && !bSneakNear) StepHush();
 	if (Want == Playing) { Pending.Empty(); Candidate.Empty(); return; }
 	if (Playing.IsEmpty())
 	{
@@ -481,6 +483,7 @@ void FS47Score::RetireOutgoing()
 
 void FS47Score::Begin(const FString& Cue, const FString& InTrack, double FadeSeconds)
 {
+	HushQuiet = -1; // (LOOP-R10A: a hush cut short by a new piece is not carried to its end)
 	const FS47ScoreTrack* C = S47Score::TRACKS.Find(InTrack);
 	if (!C || !Dest) return;
 	// A piece may suit two moods. Recategorize it without replaying its intro.
@@ -602,6 +605,31 @@ void FS47Score::Done(double Quiet)
 	const bool WasPaused = bPaused;
 	auto KeepCosmic = MoveTemp(Cosmic);
 	StopNow(); Cosmic = MoveTemp(KeepCosmic); bPaused = WasPaused; Rest = Quiet; bLongHush = false;
+	// LOOP-R10A: a fade into the long quiet (StepHush) holds it, and the next thing that shows breaks it (Update)
+	if (HushQuiet > 0) { Rest = FMath::Max(Rest, HushQuiet); bLongHush = true; HushQuiet = -1; }
+}
+
+bool FS47Score::HushNow(double MinutesToComing, bool& bArmed)
+{
+	const bool bUnder = FMath::IsFinite(MinutesToComing) && MinutesToComing >= 0 && MinutesToComing < HushBeforeMinutes;
+	if (!bUnder) { bArmed = true; return false; }
+	if (!bArmed) return false;
+	bArmed = false;
+	return true;
+}
+
+void FS47Score::StepHush()
+{
+	// (looked at once a second: the coming is the happenings' own sum)
+	if (T < HushLook) return;
+	HushLook = T + 1;
+	const double Ahead = Coming();
+	if (!HushNow(Ahead, bHushArmed)) return;
+	HushQuiet = QuietAfterPiece(Ahead, FMath::FRand());
+	UE_LOG(LogTemp, Display, TEXT("S47: score: the hush before what comes: %s faded into %.0f s of quiet, %.0f game minutes off"), *Playing, HushQuiet, Ahead);
+	// Nothing sounding to fade (a deck not yet made): straight into the quiet
+	if (!El || !Gain) { Done(4); return; }
+	Fade(2, 4);
 }
 
 // LOOP-R4C: the quiet after a piece, and what it waits for
@@ -827,6 +855,28 @@ bool FS47Score::SelfTest(TArray<FString>& Lines)
 		Far.TestPieceEnded();
 		Check(bQuiet && bLong && bHolds && bBroken && !Far.LongHush() && Far.RestLeft() <= 15.,
 			TEXT("LOOP-R4C: under 20 game minutes before what comes, a piece is followed by 60 to 120 s of quiet, broken the moment something shows; otherwise 4 to 15 s"));
+		// LOOP-R10A (6): a piece still playing as the coming drops under the window is faded into that quiet (Update's own path),
+		// once for each coming; something showing breaks it.
+		{
+			double Ahead = 45.; bool bShown = false;
+			FS47Score A(nullptr, C, C->Destination);
+			A.ComingNow = [&Ahead] { return Ahead; }; A.ShownNow = [&bShown] { return bShown; };
+			A.TestPlaying(TEXT("night"));
+			A.Update(1.5, TEXT("night"), false);
+			const bool bFarOn = !A.LongHush();
+			Ahead = 19.;
+			A.Update(1.5, TEXT("night"), false);
+			const bool bHushed = A.LongHush() && A.RestLeft() >= 58.;
+			A.Update(1.5, TEXT("night"), false);
+			const bool bStill = A.LongHush();
+			bShown = true;
+			A.Update(.1, TEXT("night"), false);
+			const bool bOver = !A.LongHush();
+			bool bArm = true;
+			const bool bOnce = !HushNow(30, bArm) && HushNow(10, bArm) && !HushNow(8, bArm) && !HushNow(-1, bArm) && HushNow(5, bArm);
+			Check(bFarOn && bHushed && bStill && bOver && bOnce,
+				TEXT("LOOP-R10A: 45 game minutes off the piece plays on; at 19 it is faded into a long quiet that holds, broken when something shows; once for each coming"));
+		}
 		const auto Has = [](const FString& Cue, bool bAfter, double Hour, bool bMotel, double Roll, const TCHAR* Piece)
 		{
 			TArray<FString> L = S47Score::CUES.FindChecked(PoolFor(Cue));

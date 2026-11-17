@@ -110,6 +110,10 @@ public:
 	// quiet ends the moment something shows (an event on the ground, the danger asked of the score, something heard coming).
 	static constexpr double HushBeforeMinutes = 20.;
 	static double QuietAfterPiece(double MinutesToComing, double Roll);
+	// LOOP-R10A (6, the critic: the quiet came only when a piece happened to end): once a night's coming drops under
+	// HushBeforeMinutes, a piece still playing is faded out (2 s) into that long quiet, once for each coming. Armed: not yet for
+	// this one; it is armed again when nothing is under the window. Pure.
+	static bool HushNow(double MinutesToComing, bool& bArmed);
 	// Which of a pool's pieces may play now: «Mellom bølgene» only at dawn after a take or the big night (and INVASION's own, the menu),
 	// «Vuggevise» seldom, and only at the motel or after three in the night.
 	static void FitPool(TArray<FString>& List, const FString& Cue, bool bAfterNight, double Hour, bool bAtMotel, double Roll);
@@ -120,6 +124,7 @@ public:
 	bool LongHush() const { return bLongHush; }
 	double RestLeft() const { return Rest; }
 	void TestPieceEnded() { PieceEnded(); }
+	void TestPlaying(const FString& Cue) { Playing = Cue; }
 	struct FHeldHooks
 	{
 		TFunction<bool()> RoadsideSilent, MotelTvHeard, AbductionBusy, RecWalkBusy;
@@ -184,6 +189,9 @@ private:
 	TFunction<bool(const FS47ScoreTrack&)> HasFile; // the self-test's stand-in for the files on disk; unset: MediaPresent
 	void Done(double Quiet);
 	bool bLongHush = false;
+	// LOOP-R10A: the active hush (HushNow): armed for the next coming, the quiet it holds once the fade is done, the next look at it
+	bool bHushArmed = true; double HushQuiet = -1, HushLook = 0;
+	void StepHush();
 	double Coming() const;
 	bool Shown() const;
 	bool AfterNight() const;

@@ -409,6 +409,7 @@ void US47Phones::LookStep(double Dt)
 	if (US47FieldCamera* Fc = M->FieldCamera)
 	{
 		Fc->StepFlash(Dt);
+		S47CameraKit::StepFirstVoice(M); // LOOP-R10A: the game's first voice, held back at the flash, from behind
 		if (bRaised)
 		{
 			int32 Wheel = 0;
