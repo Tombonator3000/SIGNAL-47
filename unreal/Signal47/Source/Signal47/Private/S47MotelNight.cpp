@@ -78,6 +78,9 @@ void FS47MotelNight::AfterRest(double Morning, double SleptFrom, double Until)
 	// FS47FreeformSession::WakeBefore). The night is not over: nothing of the motel's own is told yet, and no panel stands in the way.
 	if (Until > 0 && F.Clock() < Until - 60)
 	{
+		// FLOOR-MOTEL-20261117: broken for the night's floor, not the big night: no dogs. The generic wake (WaitUntil's "Something woke
+		// you") is all that is told; what the floor offers comes after.
+		if (F.WokeForFloor()) { UE_LOG(LogS47MotelNight, Display, TEXT("S47: motel night: woken for the night's floor, before the night's own hour")); return; }
 		const int32 Woke = int32(FMath::Fmod(F.Clock(), 86400.));
 		M->UI->Toast(FString::Printf(TEXT("%d:%02d. Awake all at once, and you could not say why. Outside, every dog in town is barking."), Woke / 3600, (Woke / 60) % 60), 9);
 		UE_LOG(LogS47MotelNight, Display, TEXT("S47: motel night: woken at %d:%02d, before the night's own hour"), Woke / 3600, (Woke / 60) % 60);

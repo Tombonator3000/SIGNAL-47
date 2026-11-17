@@ -4143,6 +4143,7 @@ FString FS47FreeformSession::WaitConsequences(double Target) const
 }
 bool FS47FreeformSession::WakeBefore(double Target,double& Out)
 {
+ bWokeForFloor=false;
  if(Tutorial>0||!Director||!FarmSite||!M||!M->Flow||(M->Flow->bDevRun&&!bTestWake&&!bTestRules))return false;
  // Behind a motel door nothing does, but the first big night (PT-BIGNIGHT-20261109, Tom): it wakes whoever sleeps anywhere on its
  // night, the motel too, so that it comes while the player is there (FS47Happenings::BigWakes, FS47MotelNight::BigWakeAt). On a cot
@@ -4172,7 +4173,7 @@ bool FS47FreeformSession::WakeBefore(double Target,double& Out)
    const double FloorAt=FS47Happenings::FloorWakeAt(WorldClock,Target,Midnight,Night,From>=0,JobSeed,From);
    if(FloorAt>=0)
    {
-    FloorWokeNight=Night;Out=FloorAt;
+    FloorWokeNight=Night;bWokeForFloor=true;Out=FloorAt;
     UE_LOG(LogTemp,Display,TEXT("S47: a night at the motel is broken for the night's floor, night %d, nothing noticed yet"),Night);
     return true;
    }
@@ -4191,7 +4192,7 @@ bool FS47FreeformSession::WakeBefore(double Target,double& Out)
   const auto FloorWake=[&]()
   {
    if(FloorAt<0)return false;
-   FloorWokeNight=Night;WokenNight=Night;Out=FloorAt;
+   FloorWokeNight=Night;WokenNight=Night;bWokeForFloor=true;Out=FloorAt;
    UE_LOG(LogTemp,Display,TEXT("S47: a rest is broken for the night's floor, night %d, nothing noticed yet"),Night);
    return true;
   };
