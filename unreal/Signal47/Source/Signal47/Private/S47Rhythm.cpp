@@ -592,13 +592,13 @@ int32 FS47Rhythm::BeganOn(FName Id) const
  if(Id==TEXT("peek"))return M&&M->Freeform&&M->Freeform->Director?M->Freeform->Director->PeekNight:0;
  return SameGame()?BeganNight.FindRef(Id):0;
 }
-double FS47Rhythm::DangerSlotHour(int32 Seed,int32 Night,float SlotChance,double StartHour,bool bCalm,float AtLeast)
+double FS47Rhythm::DangerSlotHour(int32 Seed,int32 Night,float SlotChance,double StartHour,bool bCalm,float AtLeast,double OwedFrom)
 {
  // Until five, from an hour in their hours: the same dice FS47Happenings has always thrown for it.
  const float Chance=FMath::Max(SlotChance,AtLeast);
  if(bCalm||Night<2||Chance<=0||FS47NightRhythm::Roll(Seed,Night,0x534c4f54u)>=Chance)return -1;
  // (one owed is never before two, whatever the night's start: the full tier, S47NightTiers)
- const double Start=AtLeast>SlotChance?FMath::Max(StartHour+24,26.):StartHour+24;
+ const double Start=AtLeast>SlotChance?FMath::Max(StartHour+24,OwedFrom):StartHour+24;
  return Start+FMath::Max(0.,27.8-Start)*FS47NightRhythm::Roll(Seed,Night,0x534c4f55u);
 }
 bool FS47Rhythm::SlotOwed(int32 Seed,int32 Night,TFunctionRef<float(int32)> ChanceOf,TFunctionRef<bool(int32)> CalmOf)

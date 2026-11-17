@@ -6,6 +6,7 @@
 #include "S47RuleBreak.h"
 #include "S47IdleLure.h"
 #include "S47FieldChase.h"
+#include "S47NightTiers.h"
 class US47Main;
 class AS47Web;
 class FS47FreeformSession;
@@ -181,6 +182,16 @@ public:
  // that has a clear line to it within S47CameraKit::SeenM knows where the player is at once and hunts, whatever tonight's chase was
  // (the flash is the sign; the take still waits its seconds). True: it saw it. Defined in S47CameraKit.cpp.
  bool FlashSeen(const FVector& Eye,double Yaw);
+ // LOOP-R13A (10). Pure: whether the roof over the player ends a visit begun out there (RoofEndsVisit), the barn's own excepted, and whether a take
+ // under that roof must wait (the barn before SARO's full hour: the visit ends at the door, nothing taken).
+ static bool RoofEnds(double HourOfDay,int32 Night,bool bUnderRoof,bool bDriving,bool bInOwnBarn){return !bInOwnBarn&&S47NightTiers::RoofEndsVisit(HourOfDay,Night,bUnderRoof,bDriving);}
+ static bool BarnStopsTake(double HourOfDay,int32 Night,bool bInOwnBarn){return bInOwnBarn&&!S47NightTiers::Allows(ES47Allowed::Full,HourOfDay,Night);}
+ // LOOP-R13A (11): week one's owed danger (FS47Rhythm::SlotAtLeast) out on foot: the night's field draw, when it would come to nothing,
+ // waits for the slot's county hour (OwedOut, FS47Happenings::SlotOutTonight) and then comes (StepFieldDraw). 0: the dice as always;
+ // 1: not yet, the draw is not spent; 2: it comes now. Not when the slot is taken already (bTaken), the player is not away outdoors, or a
+ // case holds the place (bHeld: FS47WeekCase::HoldsFarm, FS47WeekCasePost::HoldsPlace; the big night is held before the draw). Pure.
+ static int32 OwedField(double NightHour,double OwedOut,bool bOwed,bool bTaken,bool bAway,bool bHeld)
+ {if(!bOwed||OwedOut<=0||bTaken||!bAway||bHeld||NightHour>=29.)return 0;return NightHour<OwedOut?1:2;}
 private:
  US47Main* M=nullptr;
  TWeakObjectPtr<AS47Web> Scene;
@@ -197,6 +208,11 @@ private:
  double VisitUntil=0; // VISIT-DAWN-20261113: the clock this visit is over by; 0 until its first step (not saved: a saved visit is over on Continue)
  bool bVisitSeen=false,bVisitTaken=false;
  int32 VisitRounds=0;
+ // LOOP-R13A (10): the marks are the barn's (ArmBarn): its own roof does not end the visit (S47NightTiers::RoofEndsVisit); before
+ // SARO's full hour the light stops at its door instead of taking (BarnRoofM: within this of the marks, under a roof, is the barn).
+ bool bBarnArmed=false;
+ static constexpr double BarnRoofM=30.;
+ int32 OwedWaitNight=0;
  double CalmUntil=0;
  int32 VisitWho=0; // 0 Roswell, 1 crab, 2 tall
  // Crab and tall are moved here; the small ones have their own brain.

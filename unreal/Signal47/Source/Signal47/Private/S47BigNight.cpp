@@ -501,7 +501,8 @@ double FS47Happenings::MinutesToComing() const
  const double H=HourOfNight(Clock);
  double Best=-1;
  const auto Take=[&Best,H](double At){if(At>0&&At>=H&&(Best<0||(At-H)*60.<Best))Best=(At-H)*60.;};
- if(PlanNight==Night)Take(DangerAt);
+ // LOOP-R13A (3): the slot where the player is, as the leads have it (StepLeadsWhere keeps bLeadAway): the county's sooner hour out there.
+ if(PlanNight==Night)Take(bLeadsMove?LeadWhere(DangerAt,LeadOutAt,bLeadAway):DangerAt);
  if(BigNight==0&&!BigLive()&&BigWakes(Night))Take(BigPlan().Hour);
  return Best;
 }
