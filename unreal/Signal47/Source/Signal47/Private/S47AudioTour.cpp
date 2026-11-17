@@ -94,7 +94,7 @@ void US47Audio::Tour(const FString& Path)
 			for (int32 I = 0; I < 60 * 14; ++I) { A->SignalFrame(FMath::Min(1.0, 0.02 + I / (60.0 * 9)), 0.9f, T); T += 1.0 / 60; Run(1.0 / 60, false); }
 			A->SignalOff(); Run(1.2, false);
 		}
-		Part(TEXT("motors")); A->StartMotors(); Run(4.0, false); A->StopMotors(); Run(3.0, false);
+		Part(TEXT("motors")); A->StartMotors(TEXT("tour")); Run(4.0, false); A->StopMotors(TEXT("tour")); Run(3.0, false);
 		Part(TEXT("hums")); A->Hum(TEXT("s03"), Right, 0.07f, 60); A->Hum(TEXT("safelight"), Left, 0.025f, 120); Run(4.0, false); A->HumLevel(0); Run(1.0, false); A->HumLevel(1); Run(1.5, false); A->StopHums(); Run(1.5, false);
 		Part(TEXT("pour (bought or made), gasp, cup")); A->PourThree(Ahead); Run(2.2, false); A->Gasp(); Run(0.8, false); A->CupDown(); Run(0.6, false);
 		Part(TEXT("steps on each surface"));

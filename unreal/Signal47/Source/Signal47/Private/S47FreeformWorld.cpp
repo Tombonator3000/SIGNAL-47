@@ -1460,14 +1460,17 @@ void FS47FreeformWorld::FinishBranch(const FString& BranchId)
  for(const auto& N:B->Needs)for(int32 I=0;I<N.Count;++I)Consume(N.Item);
  Wear.Restore(BranchId);
  FVector2D Aim(180,45);for(int32 I=0;I<M->Web->DishCount();++I)if(M->Web->DishRemoteAvailable(I)){Aim=FVector2D(M->Web->DishAz(I),M->Web->DishEl(I));break;}
+ double Turn=0;
  for(const TCHAR* D:B->Dishes)for(int32 I=0;I<M->Web->DishCount();++I)if(M->Web->DishId(I)==D)
  {
-  M->Web->SetDishRemoteAvailable(I,true);M->Web->PointDish(I,Aim.X,Aim.Y,2.2,true); // visibly comes back up
+  // PT-DISHMOTOR-20261117: the test slew at the normal rate, quicker only as far as needed to be back with the array in 15 s
+  const double DAz=Aim.X-M->Web->DishAz(I),DEl=Aim.Y-M->Web->DishEl(I);Turn=FMath::Max(Turn,FS47ArrayWear::SlewSeconds(DAz,DEl,FS47ArrayWear::RepairSlew(DAz,DEl)));
+  M->Web->SetDishRemoteAvailable(I,true);M->Web->PointDish(I,Aim.X,Aim.Y,FS47ArrayWear::RepairSlew(DAz,DEl),true); // visibly comes back up
   WearPose.Remove(I);
  }
  const int32 Up=M->Freeform->ArrayUpCount(); // D45-20261110: the one live count, as the station goal shows it
  M->Freeform->RecordEvidence(TEXT("service-branch-")+BranchId,FString(B->Title)+FString::Printf(TEXT(" repaired and tested at its junction. %d of 27 antennas in service."),Up));
- Change(FString::Printf(TEXT("%s back in service. ARRAY %d/27 / MEASUREMENT %.0f%%."),B->Title,Up,100*FS47ArrayWear::RateForCount(Up))+(Wear.DownCount()==0?TEXT(" SARO is whole again."):TEXT("")));
+ Change(FString::Printf(TEXT("%s back in service. ARRAY %d/27 / MEASUREMENT %.0f%%."),B->Title,Up,100*FS47ArrayWear::RateForCount(Up))+(Turn>=1?FString::Printf(TEXT(" Drives turning back to the array, about %.0f s."),FMath::CeilToDouble(Turn)):FString())+(Wear.DownCount()==0?TEXT(" SARO is whole again."):TEXT("")));
 }
 bool FS47FreeformWorld::PlanBranch(const FString& BranchId,int32 To)
 {
