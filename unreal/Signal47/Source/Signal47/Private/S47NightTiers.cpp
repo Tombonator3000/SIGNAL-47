@@ -105,6 +105,10 @@ bool SelfTest(TArray<FString>& Lines)
    bSame&=bAt20==NearContactMay(20.,Night,.85f,Seed)&&bAt20==NearEarlyNight(Seed,Night)&&NearContactMay(19.5,Night,.85f,Seed)==NearContactMay(21.9,Night,.85f,Seed);
    for(double H:{22.,22.5,23.9,0.,1.5,4.,5.9})bLate&=NearContactMay(H,Night,.85f,Seed)&&NearContactMay(H,Night-14,.7f,Seed);
   }
+  // Not one answer for every game: two seeds part somewhere over two hundred nights.
+  bool bSeedsPart=false;
+  for(int32 Night=5;Night<205&&!bSeedsPart;++Night)bSeedsPart|=NearEarlyNight(1,Night)!=NearEarlyNight(2,Night);
+  bSame&=bSeedsPart;
   const double Share=double(Early)/FMath::Max(1,Nights);
   Check(Share>=.08&&Share<=.25&&bSame,*FString::Printf(TEXT("near contact before 22:00 on about %.0f %% of nights (%.1f %% over %d), the same seed the same answer"),NearEarlyShare*100.f,Share*100.,Nights));
   Check(bLate&&NearContactMay(23.,5,.5f,0)&&NearContactMay(2.,8,.6f,0),TEXT("near contact from 22:00 as the tiers have it, from night 5"));

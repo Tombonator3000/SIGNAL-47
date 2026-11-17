@@ -132,10 +132,10 @@ void FS47FarmSite::StepFieldDraw(double Dt)
  // of standing out there never came (krit9field: nine nights in the open, no draw at all).
  FieldDwell+=Dt*(F.Director?F.Director->TestPaceNow():1.);if(FieldDwell<FieldDwellSeconds)return;
  // Before the draw: a night's one is not spent on a moment the rules would not let it come.
- if(M->Rhythm&&!M->Rhythm->Allow(TEXT("field_visit")))return;
+ if(M->Rhythm&&!M->Rhythm->Allow(TEXT("field_visit"),NAME_None,bNearForced))return;
  // One draw a night, the game's own: going indoors and out again does not throw it twice.
  const int32 WasFieldNight=FieldNight;FieldNight=Night;FieldDwell=0;
- const float Roll=FieldRoll>=0?FieldRoll:FS47NightRhythm::Roll(F.Seed(),Night,0x4649454cu);FieldRoll=-1;
+ const float Roll=FieldRoll>=0?FieldRoll:FS47NightRhythm::Roll(F.Seed(),Night,0x4649454cu);FieldRoll=-1;bNearForced=false;
  const bool bLit=F.TruckLamp&&F.TruckLamp->LitTonight(Night);
  const float Chance=FieldChanceFor(Night,FieldMisses,bLit);
  // LOOP-R13A (11): week one's owed danger reaches the player out on foot too, at its county hour, through this same visit.
@@ -675,7 +675,8 @@ void FS47FarmSite::StepVisit(double Dt,double Dist)
   const bool bLampOut=bDriving&&M->Freeform->TruckLamp&&M->Freeform->TruckLamp->On()&&M->World->CabDrive()&&FMath::Abs(M->World->CabDrive()->Speed)<.5;
   VisitDwell=(bLampOut?Dist<130:Dist<55&&!bDriving)&&bDark&&bQuiet&&Hours(Clock)&&Clock>=CalmUntil&&!M->ModalOpen()?VisitDwell+Dt:0;
   if(VisitDwell<12)return;
-  if(M->Rhythm&&!M->Rhythm->Allow(TEXT("site_visit")))return;
+  if(M->Rhythm&&!M->Rhythm->Allow(TEXT("site_visit"),NAME_None,bNearForced))return;
+  bNearForced=false;
   if(M->Rhythm)M->Rhythm->Began(TEXT("site_visit"));
   const bool bNaturalWho=TestRoll<0;const float Roll=TestRoll>=0?TestRoll:FMath::FRand();TestRoll=-1;
   Visit=1;VisitUntil=0;VisitAge=0;bVisitSeen=false;bVisitTaken=false;VisitWho=PickWho(GroundKind(),FMath::Fmod(Clock,86400.)/3600.,Roll);

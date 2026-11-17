@@ -6951,7 +6951,15 @@ bool FS47Happenings::SelfTest(TArray<FString>& Lines)
    for(const FString& L:SrcLines)
    {
     // A Check's words may run over several lines: every one of them is the test's, not what the player is told (d96, 17 Nov).
-    if(bCheckRuns||L.Contains(TEXT("Check("))){bCheckRuns=!L.TrimEnd().EndsWith(TEXT(");"));continue;}
+    // Its end is read without a trailing comment (the last // after the last quote) or spaces: "); // ..." and ";}" end it too.
+    if(bCheckRuns||L.Contains(TEXT("Check(")))
+    {
+     int32 LastQuote=INDEX_NONE;L.FindLastChar(TEXT('"'),LastQuote);
+     const int32 Comment=L.Find(TEXT("//"),ESearchCase::CaseSensitive,ESearchDir::FromEnd);
+     const FString Code=(Comment!=INDEX_NONE&&Comment>LastQuote?L.Left(Comment):L).TrimEnd();
+     bCheckRuns=!(Code.EndsWith(TEXT(");"))||Code.EndsWith(TEXT(";}")));
+     continue;
+    }
     // The lists of what is not said, the log, and the test's own words are not what the player is told.
     if(L.Contains(TEXT("FarSide"))||L.Contains(TEXT("NotSaid"))||L.Contains(TEXT("Concludes"))||L.Contains(TEXT("UE_LOG"))||L.Contains(TEXT("Check("))||L.Contains(TEXT("Bad.Add"))||L.Contains(TEXT("Tells.Add")))continue;
     for(int32 At=L.Find(TEXT("TEXT(\""));At!=INDEX_NONE;At=L.Find(TEXT("TEXT(\""),ESearchCase::CaseSensitive,ESearchDir::FromStart,At+6))

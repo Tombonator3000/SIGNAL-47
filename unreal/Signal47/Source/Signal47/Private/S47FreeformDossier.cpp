@@ -89,6 +89,13 @@ int32 FS47FreeformSession::DossierHabitsFrom(const FS47RhythmData& Rules)
  for(const FS47RhythmWeek& Week:Rules.Weeks)if(Week.Danger>0.f&&(Week.FromDay-1)%7==0)return FMath::Max(1,Week.FromDay);
  return 1;
 }
+int32 FS47FreeformSession::DossierVisitFrom(const FS47RhythmData& Rules)
+{
+ const auto From=[&Rules](const TCHAR* Id){const FS47RhythmEvent* E=Rules.Find(FName(Id));return E?E->FromDay:2;};
+ int32 Danger=0;
+ for(const FS47RhythmWeek& Week:Rules.Weeks)if(Week.Danger>0.f){Danger=FMath::Max(1,Week.FromDay);break;}
+ return FMath::Max(FMath::Min(From(TEXT("site_visit")),From(TEXT("field_visit"))),Danger);
+}
 void FS47FreeformSession::DossierHeardTake(int32 SigNight,const FString& JobId,int32 AlienKind,int32 TierCode,double Cursor)
 {
  // EVIDENCE-DOSSIER slice 2: the receiver's unusual take carries the night's visitor (S47AlienKinds). The table gives its tape to
@@ -545,7 +552,7 @@ bool FS47FreeformSession::DossierSelfTest(TArray<FString>& Lines)
   const FS47RhythmData& R=Rules.Data();
   const auto From=[&R](const TCHAR* Id,int32 Else){const FS47RhythmEvent* E=R.Find(FName(Id));return E?E->FromDay:Else;};
   S47Dossier::FGates G;
-  G.Visit=FMath::Min(From(TEXT("site_visit"),2),From(TEXT("field_visit"),2));G.Glimpse=From(TEXT("road_glimpse"),3);G.Sky=From(TEXT("horizon_figure"),2);
+  G.Visit=DossierVisitFrom(R);G.Glimpse=From(TEXT("road_glimpse"),3);G.Sky=From(TEXT("horizon_figure"),2);
   G.Figure=From(TEXT("figure_near"),10);G.RuleBreak=FS47RuleBreak::FromNight;G.HabitsFrom=DossierHabitsFrom(R);
   // the receiver's take is the far two's from the first night (the unusual take has no week gate), past midnight's tier
   G.Take=1;

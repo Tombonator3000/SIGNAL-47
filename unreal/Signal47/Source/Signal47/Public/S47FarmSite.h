@@ -111,7 +111,9 @@ public:
  void YieldToDoors(){if(Visit>=1&&Visit<=3)EndVisit(true);}
  // After being taken, no new visit before this clock.
  void SetCalm(double Until){CalmUntil=Until;}
- void TestReadyVisit(){Visit=0;VisitDwell=0;}
+ // NEAR-CONTACT-20261117: a test's or F10's readied visit is forced: past the rhythm's two near-contact refusals (FS47Rhythm::May:
+ // first_days, near_rare), on any night and hour; everything else still asks. Spent when a visit begins.
+ void TestReadyVisit(){Visit=0;VisitDwell=0;bNearForced=true;}
  FVector Centre() const{return Middle;}
  FString FindingId() const;
  // The second look the note asks for: what the marks are by daylight, the morning after. 0 ordinary, 1 undecided, 2 strange;
@@ -165,7 +167,8 @@ public:
  // Test: marks standing until Until with a visit still to come, as Arm leaves them, without a world.
  void TestArm(double Until){ClearAt=Until;Visit=0;bNudged=false;bFalseCall=false;bYielded=false;bCheckedEmpty=false;}
  // Test: the next field draw, in place of the game's own.
- void TestFieldRoll(float Roll){FieldRoll=Roll;}
+ // bForced (NEAR-CONTACT-20261117): a test's or F10's, past the two near-contact refusals as TestReadyVisit; the cot's wake is not forced.
+ void TestFieldRoll(float Roll,bool bForced=false){FieldRoll=Roll;bNearForced|=bForced;}
  // IDLE-LURE-20261112 (Tom, 12 Nov): the truck left idling near a visit draws its body (S47IdleLure.h). Tests: what it is doing, and
  // its next draw (under FS47IdleLure::IrkChance it strikes the hood when left alone) in place of the dice.
  const FS47IdleLure& IdleLure() const{return Lure;}
@@ -250,6 +253,7 @@ private:
  int32 FieldMisses=0;
  double FieldDwell=0;int32 FieldHeldNight=0;
  float FieldRoll=-1;
+ bool bNearForced=false; // NEAR-CONTACT-20261117: TestReadyVisit, TestFieldRoll(.., true)
  void StepFieldDraw(double Dt);
  void RestoreHome();
  bool Live() const{return Armed()||bField;}

@@ -118,6 +118,8 @@ struct FS47RhythmNow
  int32 Day=1,MinorLeft=0,InvestLeft=0,SkyLeft=0,DangerTonight=0;
  // NEAR-CONTACT-20261117: the game's seed (FS47FreeformSession::Seed), for the night's draw of near contact before 22:00.
  int32 Seed=0;
+ // NEAR-CONTACT-20261117: a forced near contact (a test's, F10's): first_days and near_rare are not asked; everything else is.
+ bool bNearForced=false;
  // The assessment's day while it is ahead (0: none, or decided): the finale row and its danger limit.
  int32 AssessDay=0;
  double Clock=0,RestLeft=0;
@@ -165,7 +167,8 @@ public:
  // A system's own question, at the moment it would start, after its dice. True when nothing stops it or its "enforce" is off; with it off,
  // what would have stopped it goes to the log. Fixtures on a developer run's fixed rules are not asked.
  // Within: the event that this one is part of (the car whose light it is), whose ground does not count against it either.
- bool Allow(FName Id,FName Within=NAME_None);
+ // bNearForced (NEAR-CONTACT-20261117): a test's or F10's forced near contact (FS47FarmSite::TestReadyVisit) passes first_days and near_rare.
+ bool Allow(FName Id,FName Within=NAME_None,bool bNearForced=false);
  // M1-FLOOR-20261112 (FS47Happenings::StepFloor): a night with nothing noticed by two (until 13 Nov: three) loosens the rhythm for one small thing. What
  // it loosens: the event's cooldown, the night's budgets and its draw. Never the tier, the hours, the rest after something, the spacing
  // after a start, what holds the ground, the danger limits or where it may be.

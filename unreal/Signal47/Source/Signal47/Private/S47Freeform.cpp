@@ -4213,8 +4213,10 @@ bool FS47FreeformSession::WakeBefore(double Target,double& Out)
     if(!(M->Rhythm->Data().Week(Night).Danger>0.f)){if(FloorWake())return true;continue;}
     if(!S47NightTiers::NearEarlyNight(JobSeed,Night))FieldFrom=FMath::Max(Two,Midnight+(S47NightTiers::NearFreeHour-24.)*3600.);
    }
-   WokenNight=Night;RousedNight=Night;Out=FieldFrom+FMath::FRandRange(60.f,900.f);
-   if(Out>=Target){if(FloorWake())return true;continue;}
+   // Marked spent only when it wakes: a rest that ends before it (now later, from 22:00) leaves the night's roust for the next rest.
+   const double Roust=FieldFrom+FMath::FRandRange(60.f,900.f);
+   if(Roust>=Target){if(FloorWake())return true;continue;}
+   WokenNight=Night;RousedNight=Night;Out=Roust;
    FarmSite->TestFieldRoll(0.f); // Whatever it was is still out here: the night's field draw is theirs.
    return true;
   }

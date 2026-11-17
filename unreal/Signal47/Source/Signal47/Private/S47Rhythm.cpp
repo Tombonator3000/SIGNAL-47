@@ -301,7 +301,7 @@ FS47Verdict FS47Rhythm::May(FName Id,const FS47RhythmNow& Now,TFunction<bool(FNa
  // NEAR-CONTACT-20261117 (Tom, 17 November): near contact (the field visit, the site visit) follows the week's danger curve, as the
  // floor's dangerous reserve reads it (FS47Happenings::FloorLeansTonight: Week(Night).Danger), and before 22:00 is rare
  // (S47NightTiers::NearContactMay). Not drawn and not started while it says no; the field draw is not spent (FS47FarmSite::StepFieldDraw).
- if(IsNearContact(Id))
+ if(IsNearContact(Id)&&!Now.bNearForced)
  {
   const int32 Night=FS47FreeformSession::NightOf(Now.Clock);
   const float WeekDanger=Rules.Week(Night).Danger;
@@ -369,7 +369,7 @@ FS47RhythmNow FS47Rhythm::ReadNow() const
  return N;
 }
 
-bool FS47Rhythm::Allow(FName Id,FName Within)
+bool FS47Rhythm::Allow(FName Id,FName Within,bool bNearForced)
 {
  // DIRECTOR-MODE-01: no dangerous meeting begins while the developer flies the director's camera (S47DirectorCam.h).
  if(S47DirectorCam::On(M)||FS47DevWaves::On(M))return false;
@@ -378,7 +378,7 @@ bool FS47Rhythm::Allow(FName Id,FName Within)
  const auto* E=Rules.Find(Id);
  if(!E)return true;
  // Its own ground does not count against it, and its own needs it has just answered itself.
- FS47RhythmNow Now=ReadNow();
+ FS47RhythmNow Now=ReadNow();Now.bNearForced=bNearForced;
  if(Now.Busy==Id||(!Within.IsNone()&&Now.Busy==Within))Now.Busy=NAME_None;
  const FS47Verdict V=May(Id,Now);
  if(V.bMay){ShadowSaid.Remove(Id);return true;}
@@ -907,6 +907,11 @@ bool FS47Rhythm::SelfTest(TArray<FString>& Lines)
     &&Says(TEXT("site_visit"),OutSeed(23,21.9,LateSeed))==TEXT("near_rare")&&R.May(TEXT("field_visit"),OutSeed(23,22.,LateSeed)).bMay&&R.May(TEXT("site_visit"),OutSeed(23,23.5,LateSeed)).bMay
     &&R.May(TEXT("hitchhiker"),OutSeed(23,20.,LateSeed)).bMay,
     TEXT("in the fourth week a field or site visit before 22:00 only on a night drawn for it; at 22:00 as before; the road's other dangers untouched"));
+   // A test's or F10's forced visit (FS47FarmSite::TestReadyVisit, TestFieldRoll(.., true)) is past these two, and only these two.
+   const auto Forced=[](FS47RhythmNow A){A.bNearForced=true;return A;};
+   Check(R.May(TEXT("field_visit"),Forced(Out(3,.5))).bMay&&R.May(TEXT("site_visit"),Forced(OutSeed(23,20.,LateSeed))).bMay&&Says(TEXT("field_visit"),Forced(Out(3,23.5)))==TEXT("tier")
+    &&[&]{FS47RhythmNow A=Forced(Out(3,.5));A.RestLeft=100;return Says(TEXT("field_visit"),A)==TEXT("rest");}(),
+    TEXT("a forced field or site visit comes on nights 2 to 4 and before 22:00; the tier and the rest still hold it"));
   }
   Check(R.May(TEXT("hitchhiker"),Out(22,19.5)).bMay&&Says(TEXT("hitchhiker"),At(22,19.5))==TEXT("tier")&&Says(TEXT("door_visit"),At(22,23.5))==TEXT("tier")&&R.May(TEXT("road_glimpse"),Out(3,23.5)).bMay&&Says(TEXT("road_glimpse"),At(3,23.5))==TEXT("tier"),
    TEXT("in the fourth week out there at dark; indoors at SARO the door still waits for 01:00; a glimpse on the road before midnight only out there"));
@@ -1287,14 +1292,16 @@ bool FS47Rhythm::SelfTest(TArray<FString>& Lines)
   // The game's own field roll (FS47FarmSite::StepFieldDraw) over thirty nights and many games; calm nights draw nothing.
   // NEAR-CONTACT-20261117: nor the nights the week's danger is 0 (days 1 to 4: the rhythm says no before the draw, so it is not
   // thrown and no miss is counted); the rate is over the nights from the first that may have one.
+  // Asked of the real gate (May, out there at 01:30, past the tier and the hour), so that this fails if the gate goes.
+  const auto FieldMay=[&](int32 Seed,int32 Night){FS47RhythmNow A=N;A.Day=Night;A.Clock=double(Night)*86400.+1.5*3600.;A.Seed=Seed;A.bTheirHours=A.bAwayOutdoors=A.bTheirHoursAway=true;return R.May(TEXT("field_visit"),A).bMay;};
   int32 Visits=0,Nights=0,FirstOpen=0;
-  for(int32 Night=2;Night<=31&&FirstOpen==0;++Night)if(D.Week(Night).Danger>0.f)FirstOpen=Night;
+  for(int32 Night=2;Night<=31&&FirstOpen==0;++Night)if(FieldMay(1,Night))FirstOpen=Night;
   for(int32 Seed=1;Seed<=200;++Seed)
   {
    int32 Misses=0;
    for(int32 Night=2;Night<=31;++Night)
    {
-    if(!(D.Week(Night).Danger>0.f))continue;
+    if(!FieldMay(Seed,Night))continue;
     ++Nights;if(FS47NightRhythm::Quiet(Seed,Night))continue;
     if(FS47NightRhythm::Roll(Seed,Night,0x4649454cu)<FS47FarmSite::FieldChanceFor(Night,Misses,false)){++Visits;Misses=0;}else ++Misses;
    }
