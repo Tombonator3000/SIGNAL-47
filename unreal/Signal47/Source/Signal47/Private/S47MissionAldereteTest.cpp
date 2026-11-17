@@ -134,7 +134,10 @@ namespace S47MissionAldTest
   else
   {
    if(FarmRing->bChecked!=bFarmTicked)Bad.Add(bFarmTicked?TEXT("the farm's circle not ticked"):TEXT("the farm's circle ticked too soon"));
-   if(!bFarmTicked&&Rings.Num()&&&Rings.Last()!=FarmRing)Bad.Add(TEXT("the farm's circle is not the newest"));
+   // TOM-BURST-20261117: the array burst's own circle («Night N array, HH:MM», FS47Happenings::FillMap) is not a slip's; newest of the rest
+   const S47FieldMap::FSlipCircle* Newest=nullptr;
+   for(const S47FieldMap::FSlipCircle& R:Rings)if(!S47FieldMap::IsBurstCircle(R))Newest=&R;
+   if(!bFarmTicked&&Newest!=FarmRing)Bad.Add(TEXT("the farm's circle is not the newest"));
   }
   for(const FS47MapSector& Sec:V.Sectors)if(!Sec.bFrom&&Sec.Label.StartsWith(TEXT("Day 1 slip, 15:")))Bad.Add(TEXT("the followed slip's wedge still drawn"));
   const FString Now=M->Freeform->DeadlineLine();
@@ -277,14 +280,15 @@ namespace S47MissionAldTest
   Do(TEXT("B other event"),[](US47Main* M)
   {
    FS47FreeformDirector& D=*M->Freeform->Director;
-   const bool bGo=D.TestBegin(TEXT("quiet_zone"))||D.Force(TEXT("flyover"))||D.Force(TEXT("farm_lights"));
+   // MISSION-WAIT-PLACE-20261117: one at the farm itself (an event over SARO no longer holds the barn)
+   const bool bGo=D.ForceAt(TEXT("farm_lights"),TEXT("farm"))||D.Force(TEXT("close_pass"));
    UE_LOG(LogTemp,Display,TEXT("S47 Mission Alderete: another event %s (%s)"),bGo?TEXT("started"):TEXT("refused"),*D.ActiveEvent());
    PutAt(M,FS47Missions::Vantage(1));Aim(M,FS47Missions::Light(1,1));
   });
   Pause(TEXT("B waits"),2.5);
   Do(TEXT("B wait checks"),[](US47Main* M)
   {
-   Check(M,M->Freeform->Director->OtherDramatic()&&Mis(M)->State().Active.IsEmpty()&&Mis(M)->State().Pending==TEXT("barn")&&!Mis(M)->HoldsSlot(),FString::Printf(TEXT("planlagt scene venter mens en annen dramatisk hendelse er aktiv (%s)"),*M->Freeform->Director->ActiveEvent()));
+   Check(M,M->Freeform->Director->OtherDramaticHere()&&Mis(M)->State().Active.IsEmpty()&&Mis(M)->State().Pending==TEXT("barn")&&!Mis(M)->HoldsSlot(),FString::Printf(TEXT("planlagt scene venter mens en annen dramatisk hendelse er aktiv (%s)"),*M->Freeform->Director->ActiveEvent()));
    Photo(TEXT("B-sideapning-venter"));M->Freeform->Director->CancelForTest();
   });
   Wait(TEXT("B barn starts"),[](US47Main* M){return Active(M,TEXT("barn"));},6);

@@ -139,7 +139,7 @@ void FS47MissionMine::Step(double Dt,int32 AldLevel,int32 AldNight)
  FS47MissionFacts F;F.Clock=Clock;F.Night=FS47FreeformSession::NightOf(Clock);F.bNight=S47MMine::IsNight(Clock);
  F.bDriving=M->World&&M->World->bDriving;
  F.bOpen=!M->Freeform->InTutorial()&&Opens(M->Freeform->Seed(),F.Night,S47MMine::NightHour(Clock),AldLevel,AldNight);
- F.bBusy=M->Freeform->Director&&M->Freeform->Director->OtherDramatic();
+ F.bBusy=M->Freeform->Director&&M->Freeform->Director->OtherDramaticHere(); // MISSION-WAIT-PLACE-20261117
  F.Near=[this](const FString& A,double R){return Near(A,R);};
  F.Gate=[this,Clock,Night=F.Night](const FS47MissionScene& Sc)->bool
  {

@@ -143,18 +143,40 @@ namespace S47SaroToiletLocal
 
  // ---- a mesh made here (as S47SaroFixes' walks): three-metre vertices, triangles turned to their normal, UVs in metres ----
  struct FVert { FVector P, N, T; FVector2f UV; };
+ // SARO-TOILET d98 (Tom: «tilbygget har fortsatt ikke SARO sine veggteksturer utvendig»): the UVs the SARO skin has
+ // (/Game/Lived/Saro/SM_Lived_SaroExterior, ArtSource/Lived/geo.py build(): a three point is Blender (x, -z, y), the face's largest
+ // normal axis picks the other two, divided by the material's uvscale; the FBX import turns V over). The tangent runs where U grows.
+ FVector2f LivedUV(const FVector& P, const FVector& N, double K, FVector& OutT)
+ {
+  const FVector B(P.X, -P.Z, P.Y), Bn(FMath::Abs(N.X), FMath::Abs(N.Z), FMath::Abs(N.Y));
+  const int32 Ax = Bn.X >= Bn.Y && Bn.X >= Bn.Z ? 0 : Bn.Y >= Bn.Z ? 1 : 2;
+  const FVector2D T = Ax == 0 ? FVector2D(B.Y, B.Z) : Ax == 1 ? FVector2D(B.X, B.Z) : FVector2D(B.X, B.Y);
+  OutT = Ax == 0 ? FVector(0, 0, -1) : FVector(1, 0, 0);
+  return FVector2f(float(T.X / K), float(1. - T.Y / K));
+ }
  struct FMeshData
  {
   TArray<FVert> V; TArray<uint32> I;
+  double Proj = 0; // > 0: UVs as the SARO skin lays them (LivedUV), this many metres a tile
   void Quad(const FVector& A, const FVector& B, const FVector& C, const FVector& D, const FVector& N, double Tile)
   {
    // U along the quad's first edge, V along its second: tiles laid square to the wall.
    const FVector Along = (B - A).GetSafeNormal(), Across = (D - A).GetSafeNormal();
+   FVector2f UVs[4]; FVector T = Along;
+   const FVector Corners[4] = { A, B, C, D };
+   for (int32 K = 0; K < 4; ++K)
+    UVs[K] = Proj > 0 ? LivedUV(Corners[K], N, Proj, T)
+     : FVector2f(float(FVector::DotProduct(Corners[K], Along) / Tile), float(FVector::DotProduct(Corners[K], Across) / Tile));
+   QuadUV(A, B, C, D, N, T, UVs);
+  }
+  // A quad with its own UVs (the skin's grime bands: a strip of their atlas each).
+  void QuadUV(const FVector& A, const FVector& B, const FVector& C, const FVector& D, const FVector& N, const FVector& T, const FVector2f (&UVs)[4])
+  {
    const uint32 Base = uint32(V.Num());
-   for (const FVector& Corner : { A, B, C, D })
+   const FVector Corners[4] = { A, B, C, D };
+   for (int32 K = 0; K < 4; ++K)
    {
-    FVert X; X.P = Corner; X.N = N; X.T = Along;
-    X.UV = FVector2f(float(FVector::DotProduct(Corner, Along) / Tile), float(FVector::DotProduct(Corner, Across) / Tile));
+    FVert X; X.P = Corners[K]; X.N = N; X.T = T; X.UV = UVs[K];
     V.Add(X);
    }
    auto Tri = [this, &N](uint32 Ia, uint32 Ib, uint32 Ic)
@@ -377,6 +399,8 @@ namespace S47SaroToiletLocal
  // The room-side casing round the opening (a painted steel stop, as the corridor's surround): legs just outside the reveals, a head
  // over it, standing proud of the tiles. Never inside the opening.
  constexpr double CasingW = .07, CasingD = .025;
+ // The annex's roof line (Annex.ts: walls 2.8, the slab .4 over them; build_saro.py: the skin and the coping to 3.2): the addition's too.
+ constexpr double AnnexTop = 3.2;
 
  struct FBody
  {
@@ -410,6 +434,9 @@ namespace S47SaroToiletLocal
   // S47SaroSite has its trimmed asset in): it lies across the doorway 12 mm off the old wall and faces the room
   TArray<TWeakObjectPtr<UStaticMeshComponent>> Outside;
   TWeakObjectPtr<UStaticMeshComponent> Grime; int32 GrimeNode = -1; bool bGrimeHidden = false;
+  // SARO-TOILET d98: the SARO skin (S47Lived's SM_Lived_SaroExterior, no CPU copy to cut), its block 6 mm off the annex's east face
+  // right across the doorway: hidden in game while the player is where it could be seen from (SkinHidden)
+  TWeakObjectPtr<UStaticMeshComponent> Skin; bool bSkinHidden = false; double SkinLook = 0;
   double DoorK = 0, DoorTarget = 0, Shake = 0, Spin = 0, TubeStart = 0, T = 0;
   bool bBolted = false, bLight = true, bLeafMesh = false;
   // the fan's sound, and the tube's hum
@@ -611,25 +638,65 @@ namespace S47SaroToiletLocal
   // finishes (S47SaroSite's SM_SaroSite_Facade: M_SaroSite_Stucco on the walls, M_SaroSite_Concrete on the slab, M_SaroSite_Roof on
   // top), with Tools/sarosite/meshkit.py's UVs (stucco 1 m a tile, concrete 2 m), not the export's annex batch material spread over
   // new faces. The export's material and flat colours only where a package is missing (a public clone).
+  // SARO-TOILET d98 (Tom, d98: «tilbygget ... har fortsatt ikke SARO sine veggteksturer utvendig, og matcher heller ikke høyden»):
+  // the stucco above was SM_SaroSite_Facade's, the east wing's; the annex it stands against wears the painted block skin
+  // (SM_Lived_SaroExterior, ArtSource/Lived/saro/build_saro.py: M_Lived_BlockSaro 1.6 m a tile from y -.6 to the annex's roof at
+  // 3.2, M_Lived_Coping 2 m round the roof's edge at 3.2, M_Lived_OutGrime bands at the foot and under the coping). So the addition's
+  // two outer faces are that block, laid by the same projection (the joints run on from the annex's), from -.66 to 3.2, its roof
+  // level with the annex's (Annex.ts: H 2.8 and the 0.4 slab), coping on the open edges as the annex's (build_saro coping(): .34 wide,
+  // .055 thick, a .05 lip outside, its line .12 off the wall), the dust and the rain bands as the skin's. The SaroSite and export
+  // materials, and flat colours, only where a package is missing (a public clone).
   {
-   UMaterialInterface* Stucco = LoadMat(TEXT("/Game/SaroSite/Materials/M_SaroSite_Stucco"));
-   UMaterialInterface* Slab = LoadMat(TEXT("/Game/SaroSite/Materials/M_SaroSite_Concrete"));
+   constexpr double Foot = -.66, Top = AnnexTop, CopW = .34, CopT = .055, CopLip = .05, CopOut = .12;
+   UMaterialInterface* Block = LoadMat(TEXT("/Game/Lived/Saro/Materials/M_Lived_BlockSaro"));
+   UMaterialInterface* Coping = LoadMat(TEXT("/Game/Lived/Saro/Materials/M_Lived_Coping"));
+   UMaterialInterface* Dirt = LoadMat(TEXT("/Game/Lived/Saro/Materials/M_Lived_OutGrime"));
    UMaterialInterface* RoofTop = LoadMat(TEXT("/Game/SaroSite/Materials/M_SaroSite_Roof"));
-   const double StuccoTile = Stucco ? 1. : 2.;
-   if (!Stucco) Stucco = Ext;
-   if (!Slab) Slab = Ext;
+   if (!Block) Block = LoadMat(TEXT("/Game/SaroSite/Materials/M_SaroSite_Stucco"));
+   if (!Block) Block = Ext;
+   if (!Coping) Coping = Flat(W, 0x8d8f8a, .45f, .6f);
    if (!RoofTop) RoofTop = Flat(W, 0x3a3b36, .95f);
-   FMeshData Sl, Wa, Ro;
-   Sl.Box(FVector(2.30, -.66, 4.80), FVector(4.45, 0, 7.00), 2., 1 | 4 | 8 | 16);          // its slab, level with the corridor, on the yard
-   Wa.Box(FVector(4.30, 0, 4.80), FVector(4.45, 2.62, 7.00), StuccoTile, 1 | 4 | 8 | 16);  // east wall (the inside is tiled)
-   Wa.Box(FVector(2.30, 0, 6.85), FVector(4.30, 2.62, 7.00), StuccoTile, 1 | 2 | 4 | 8 | 16); // south wall
-   Wa.Box(FVector(2.25, 2.62, 4.80), FVector(4.55, 2.86, 7.10), StuccoTile, 1 | 8 | 16);   // its roof's edge, a little over the walls
-   Ro.Face(1, 1, 2.86, 2.25, 4.55, 4.80, 7.10, 2.);                                        // and its top
-   St.Outside.Add(MeshPart(W, Group, TEXT("slab"), Sl, Slab));
-   St.Outside.Add(MeshPart(W, Group, TEXT("shell"), Wa, Stucco));
-   St.Outside.Add(MeshPart(W, Group, TEXT("roof"), Ro, RoofTop ? RoofTop : Stucco));
+   FMeshData Wa, Co, Ro;
+   Wa.Proj = 1.6; Co.Proj = 2.;
+   Wa.Box(FVector(4.30, Foot, 4.80), FVector(4.45, Top, 7.00), 1., 1 | 4 | 8 | 16);        // east wall (the inside is tiled)
+   Wa.Box(FVector(2.30, Foot, 6.85), FVector(4.30, Top, 7.00), 1., 1 | 2 | 4 | 8 | 16);    // south wall
+   // the coping: east edge from the control room's wall (z 4.8) round the corner, south edge to the annex's own (its outer edge x 2.59)
+   const double Ex = 4.45 + CopOut, Sz = 7.00 + CopOut;
+   Co.Box(FVector(Ex - CopW * .5, Top, 4.81), FVector(Ex + CopW * .5, Top + CopT, Sz + CopW * .5), 1., 16);
+   Co.Box(FVector(2.30 + CopOut + CopW * .5, Top, Sz - CopW * .5), FVector(Ex - CopW * .5, Top + CopT, Sz + CopW * .5), 1., 1 | 2);
+   Co.Box(FVector(Ex + CopW * .5 + .006, Top - CopLip, 4.81), FVector(Ex + CopW * .5 + .018, Top, Sz + CopW * .5 + .018), 1., 16);
+   Co.Box(FVector(2.30 + CopOut + CopW * .5, Top - CopLip, Sz + CopW * .5 + .006), FVector(Ex + CopW * .5 + .006, Top, Sz + CopW * .5 + .018), 1., 1 | 2);
+   Ro.Face(1, 1, Top, 2.30, 4.45, 4.80, 7.00, 2.);                                          // the roof, under the coping's inner edge
+   St.Outside.Add(MeshPart(W, Group, TEXT("shell"), Wa, Block));
+   St.Outside.Add(MeshPart(W, Group, TEXT("coping"), Co, Coping));
+   St.Outside.Add(MeshPart(W, Group, TEXT("roof"), Ro, RoofTop));
    FMeshData An; An.Face(0, 1, 2.30, 0, 2.80, 7.00, 10.80, 2.);                           // the annex wall's outer face, south of it, as before
    St.Outside.Add(MeshPart(W, Group, TEXT("annexFace"), An, Ext));
+   if (Dirt)
+   {
+    // build_saro.py band(): 12 mm off the wall, U the length / 3 from a random start, V a strip of the atlas (after the import's turn:
+    // dust .25 at the foot to 0 at its top, rain .5 at its foot to .25 under the coping)
+    FMeshData Gr;
+    FRandomStream R(4711);
+    auto AddBand = [&](bool bEast, double Y0, double Y1, float VFoot, float VTop)
+    {
+     const float U = R.FRand(), L = float((bEast ? 7.00 + .012 - 4.80 : 4.45 + .012 - 2.30) / 3.);
+     if (bEast)
+     {
+      const double X = 4.45 + .012;   // along z; U grows toward -z as the skin's
+      Gr.QuadUV(FVector(X, Y0, 7.012), FVector(X, Y0, 4.80), FVector(X, Y1, 4.80), FVector(X, Y1, 7.012), FVector(1, 0, 0), FVector(0, 0, -1),
+       { FVector2f(U, VFoot), FVector2f(U + L, VFoot), FVector2f(U + L, VTop), FVector2f(U, VTop) });
+     }
+     else
+     {
+      const double Z = 7.00 + .012;
+      Gr.QuadUV(FVector(2.30, Y0, Z), FVector(4.462, Y0, Z), FVector(4.462, Y1, Z), FVector(2.30, Y1, Z), FVector(0, 0, 1), FVector(1, 0, 0),
+       { FVector2f(U, VFoot), FVector2f(U + L, VFoot), FVector2f(U + L, VTop), FVector2f(U, VTop) });
+     }
+    };
+    for (const bool bEast : { true, false }) { AddBand(bEast, -.5, 1.15, .25f, 0.f); AddBand(bEast, Top - 1.0, Top - .02, .5f, .25f); }
+    if (UStaticMeshComponent* GrimeC = MeshPart(W, Group, TEXT("grime"), Gr, Dirt)) GrimeC->SetCastShadow(false);
+   }
   }
   {
    FMeshData D;
@@ -1271,8 +1338,12 @@ namespace S47SaroToiletLocal
       }
   }
   Line(bTrace, TEXT("nothing that blocks stands in the open doorway, from either side"));
-  const bool bWear = !St.Grime.IsValid() || !St.Grime->IsVisible();
+  bool bWear = !St.Grime.IsValid() || !St.Grime->IsVisible();
   Line(bWear, St.Grime.IsValid() ? TEXT("the site's wear across the doorway is not drawn from in here") : TEXT("no site wear (g455) in this world"));
+  // SARO-TOILET d98: nor the SARO skin's block in the opening (the wall Tom saw from in here in d98)
+  const bool bSkin = !St.Skin.IsValid() || St.Skin->bHiddenInGame || !St.Skin->IsVisible();
+  Line(bSkin, St.Skin.IsValid() ? TEXT("the SARO skin's block across the doorway is not drawn from in here") : TEXT("no SARO skin (SM_Lived_SaroExterior) in this world"));
+  bWear &= bSkin;
   St.bTPassage = bWalk && bTrace && bWear;
   bool bMats = St.Outside.Num() == 4;
   FString Names;
@@ -1403,6 +1474,34 @@ namespace S47SaroToiletLocal
 // it can only be seen through the doorway, where it stood as a wall (d81), and nothing of the outside it dresses can be seen at all.
 // Everywhere else it is as the site has it.
 bool NearRestroom(double X, double Z) { return X >= -1.0 && X <= RoomX1 + .1 && Z >= RoomZ0 - .1 && Z <= RoomZ1 + .1; }
+// SARO-TOILET d98 (Tom: «Do er murt igjen innenfra»): the wall in the doorway was the SARO skin (S47Lived: SM_Lived_SaroExterior,
+// ArtSource/Lived/saro/build_saro.py wall('x', 2.3, 1, 4.8, 10.8, -.6, 3.2): painted block 6 mm off the annex's east face, its dust band
+// 12 mm off, whole across z 5.22..6.18). It faces east, into the restroom: from the corridor it is a back face and not drawn, from the
+// room and the doorway it stood in the opening. It has no CPU copy to cut, so it is hidden in game while the player stands where it
+// could be seen through the opening (from the corridor's end, x 1.6, into the room); from there no other part of it can be seen (the
+// restroom has no window, the fire exit's opening looks out west past faces that turn away). Everywhere else it is as S47Lived has it.
+bool SkinHidden(double X, double Z) { return X >= 1.6 && X <= RoomX1 + .1 && Z >= RoomZ0 - .1 && Z <= RoomZ1 + .1; }
+// What Skin writes each frame: the skin hidden in game while SARO is the area and the player stands where SkinHidden says.
+void ApplySkin(UStaticMeshComponent* C, bool& bHidden, bool bAtSaro, const FVector2D* Player)
+{
+ if (!C) return;
+ const bool bHide = bAtSaro && Player && SkinHidden(Player->X, Player->Y);
+ if (bHide != bHidden) { bHidden = bHide; C->SetHiddenInGame(bHide); }
+}
+void Skin(US47Main* M, FState& St, double Dt)
+{
+ AS47Web* W = M ? M->Web.Get() : nullptr;
+ if (!W) return;
+ if (!St.Skin.IsValid() && AtSaro(M) && (St.SkinLook -= Dt) <= 0)
+ {
+  St.SkinLook = 1.;   // (S47Lived places it when ext.group is there: looked for once a second until then)
+  for (int32 I = 0; I < W->PartCount(); ++I)
+   if (const FS47WebNode* N = W->Node(I))
+    if (auto* C = Cast<UStaticMeshComponent>(N->Comp.Get()); C && C->GetStaticMesh() && C->GetStaticMesh()->GetName() == TEXT("SM_Lived_SaroExterior")) { St.Skin = C; St.bSkinHidden = false; break; }
+ }
+ const FVector2D At = M && M->Player ? FVector2D(M->Player->Pos.X, M->Player->Pos.Z) : FVector2D::ZeroVector;
+ ApplySkin(St.Skin.Get(), St.bSkinHidden, AtSaro(M), M && M->Player ? &At : nullptr);
+}
 void Grime(US47Main* M, FState& St)
 {
  UStaticMeshComponent* C = St.Grime.Get();
@@ -1487,6 +1586,7 @@ void UpdateImpl(US47Main* M, double Dt)
  }
  Pose(M, St, Dt);
  Grime(M, St);
+ Skin(M, St, Dt);
  // the player: inside, still or not; the bolt drawn back when nobody is in there (a load, a rest elsewhere)
  AS47Walker* P = M->Player;
  if (P)
@@ -1595,6 +1695,30 @@ bool SelfTestImpl(TArray<FString>& Lines)
    TEXT("the casing stands outside the opening, under the ceiling, clear of the switch"));
   Check(!NearRestroom(-3., 5.7) && NearRestroom(1.5, 5.7) && NearRestroom(3.3, 5.8) && !NearRestroom(3.3, 9.),
    TEXT("the site's wear is hidden only at the restroom's end of the annex"));
+  // SARO-TOILET d98: the SARO skin's block (x 2.306, the whole east face) is not drawn wherever the opening shows it: every point of
+  // the room and the doorway, the way in from the corridor's end; drawn from the corridor's west, the yard and the pocket
+  // (through ApplySkin, what the game writes each frame, on a component of its own: walked in along the way and back out, and every
+  // point of the room and the doorway; then the corridor's west, the yard, the pocket, and SARO not the area)
+  bool bSkinAll = true; FVector Tmp;
+  UStaticMeshComponent* SkinC = NewObject<UStaticMeshComponent>(GetTransientPackage());
+  bool bSkinHid = false;
+  auto Walk = [&](const FVector2D& P, bool bAt) { ApplySkin(SkinC, bSkinHid, bAt, &P); return SkinC->bHiddenInGame && bSkinHid; };
+  for (const bool bFwd : { true, false })
+   for (int32 K = 0; K + 1 < int32(UE_ARRAY_COUNT(Passage)); ++K)
+    for (int32 I = 0; I <= 20; ++I)
+    {
+     const int32 N = UE_ARRAY_COUNT(Passage);
+     const FVector2D P = FMath::Lerp(bFwd ? Passage[K] : Passage[N - 1 - K], bFwd ? Passage[K + 1] : Passage[N - 2 - K], I / 20.);
+     if (P.X >= 1.6) bSkinAll &= Walk(P, true);
+    }
+  for (double X = WallX0; X <= RoomX1; X += .05) for (double Z = RoomZ0; Z <= RoomZ1; Z += .05) if (InRoom(X, Z) || InDoorway(X, Z)) bSkinAll &= Walk(FVector2D(X, Z), true);
+  const bool bOut = !Walk(FVector2D(-3., 5.7), true) && !Walk(FVector2D(1.0, 5.45), true) && !Walk(FVector2D(5.0, 6.5), true) && !Walk(FVector2D(3.3, 9.), true)
+   && Walk(FVector2D(3.3, 5.8), true) && !Walk(FVector2D(3.3, 5.8), false);
+  Check(bSkinAll && bOut && 2.306 > WallX0 && 2.306 < RoomX0,
+   TEXT("the SARO skin (its block 6 mm off the annex's east face, across the doorway) is hidden from the room, the doorway and its approach, drawn elsewhere"));
+  Check(FMath::IsNearlyEqual(AnnexTop, 2.8 + .4) && LivedUV(FVector(4.45, 1.6, 5.0), FVector(1, 0, 0), 1.6, Tmp).Equals(FVector2f(-5.0f / 1.6f, 0.f), 1e-5f)
+   && LivedUV(FVector(3.2, 0, 7.0), FVector(0, 0, 1), 1.6, Tmp).Equals(FVector2f(2.f, 1.f), 1e-5f) && Tmp.Equals(FVector(1, 0, 0)),
+   TEXT("the addition's walls rise to the annex's roof line (3.2), their block laid by the SARO skin's projection (1.6 m, V turned as imported)"));
  }
  const FString Bad = S47Dossier::LintWords({ TEXT("Open the door"), TEXT("Close the door"), TEXT("Bolt the door"), TEXT("Unbolt the door"), TEXT("Unbolt and open"),
   TEXT("Switch the light off"), TEXT("Switch the light on"), TEXT("Step back from the door."), TEXT("RESTROOM"), TEXT("RESTROOM. Bolted from this side."),

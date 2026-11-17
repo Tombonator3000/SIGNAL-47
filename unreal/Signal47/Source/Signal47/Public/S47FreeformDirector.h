@@ -124,6 +124,12 @@ public:
  // a visit on the ground, the week's case or the road's craft: a planned scene waits for it. MissionRows/MissionMark: its NOW rows and map mark.
  FS47Missions* Mission() const{return Missions.Get();}
  bool OtherDramatic() const;
+ // MISSION-WAIT-PLACE-20261117: what a planned scene at the player waits for (S47Mission::EventHoldsScene): what holds the player
+ // anywhere, or the Director's own dramatic event near the player. OtherDramatic stays the whole land's answer.
+ bool OtherDramaticHere() const;
+ bool HoldsPlayerElsewhere() const; // a taking, the road's craft, a visit on the ground, the week's case
+ bool OwnDramatic() const;          // the Director's own event under way, not background
+ bool EventDistance(double& OutM) const; // its anchor from the player, in road terms (or on the same ground); false: not known
  TArray<TPair<FString,bool>> MissionRows() const;
  FString MissionGives() const; // LOOP-R3A-20261116: what the first open mission row pays (FS47Missions::Gives)
  bool MissionMark(double& OutX,double& OutZ,FString& OutText) const;
@@ -242,6 +248,18 @@ public:
  // and the target to put on the enlargement; empty when it shows nothing that pays. Pixels: the enlargement, for the light rule.
  FString EnlargedClaim(const FS47AlbumShot& Source,double U,double V,int32 Power,const TArray<FColor>& Pixels,int32 W,int32 H,FVector2D& OutAt,int32& OutReward);
  void ClaimEnlargement(const FString& ClaimId,const FString& EnlargedId,double Quality);
+ // DEVELOP-FINDS-20261117 (Tom: «DETTE bør jo komme frem i fremkalling»): the developing makes the best enlargement the enlarger
+ // could have made of each small subject (its nine parts, or the subject's own place, at 4x or 2x, kept in the frame). Pure: the
+ // window and power that make one legible at its largest; its claim, its size there, the window's middle, and where it is on the frame.
+ static FString PrintedSubject(const TArray<TPair<FString,FVector2D>>& Targets,double& OutSize,FVector2D& OutCentre,int32& OutPower,FVector2D& OutFrameAt);
+ // Every small subject so, each at its own best window, the largest first (the next is tried when one fails the light rule).
+ struct FPrintedFind { FString Claim; double Size=0; FVector2D Centre=FVector2D(.5,.5),FrameAt=FVector2D(.5,.5); int32 Power=0; };
+ static TArray<FPrintedFind> PrintedSubjects(const TArray<TPair<FString,FVector2D>>& Targets);
+ // A claim the developing brought out of this frame (its small mark is on it): paid as the enlargement print was, no flash bonus.
+ static bool FoundOnPrint(const FS47AlbumShot& Shot,const FString& ClaimId);
+ // The frame itself becomes the claim's photograph, as an enlargement would have (ClaimEnlargement: same pay, once a claim): its
+ // target goes on the frame. False when the claim is paid, already has as good a photograph, or is on this frame already.
+ bool PrintFind(FS47AlbumShot& Shot,const FString& ClaimId,double Size,const FVector2D& FrameAt);
  void TagPhoto(FS47AlbumShot& Shot); // rendered exposures only, before album persistence
  void Photo(const FS47AlbumShot& Shot);
  double LastPhotoSubjectMean() const { return PhotoSubjectMean; } // last non-emissive exposure, -1 if no valid region
