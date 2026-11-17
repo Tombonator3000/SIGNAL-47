@@ -286,6 +286,8 @@ public:
  int32 BigHappened() const{return BigPast.IsEmpty()?BigNight:BigPast[0].Night;}
  // CHAIN-4: the night the latest round came (its day after: 1420, the night log), 0 while the next waits; the round still to come, -1 none.
  int32 BigLatest() const{return BigNight;}
+ // LOOP-R11A-20261117: the round now (0 to BigRounds-1; BigLatest is its night once it has come)
+ int32 BigRoundNow() const{return BigRound;}
  int32 BigAhead() const{return BigNight==0?BigRound:BigRound+1<BigRounds?BigRound+1:-1;}
  bool BigLive() const{return Now.Id==TEXT("big_night");}
  // N1110 (pace, critic 2): clock seconds of the last false alarm (S47Calm), -1e9 if none: the animals' lone warning keeps clear of it.

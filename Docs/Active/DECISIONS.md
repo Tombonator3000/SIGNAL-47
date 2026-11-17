@@ -4,6 +4,14 @@
 
 Dette dokumentet samler beslutninger som ellers ligger spredt i historiske notater. Det dokumenterer føringer, ikke at funksjonene er ferdig implementert. Se [STATUS](STATUS.md) for levering og [TODO](TODO.md) for arbeidet som gjenstår.
 
+## Tom 17. november: etter Wards vurdering
+
+Tom svarte på kritikerens tre spørsmål om slutten av måneden i Freeform. Kode: `LOOP-R12A-20261117`.
+
+- **ROUTING 7-telex etter vurderingen:** «tydelig». Morgenen etter at vurderingsbrevet er lest kommer én telex fra MERIDIAN / ROUTING 7. Den sier rett ut at kontrakten ligger over Wards kontor, at den henter originalene av alt arrayet tar opp som ikke passer med en kjent kilde, og at nettene 1.–13. april ble hentet i sin helhet fra operatøren før. Ordlyden følger utfallet (blir: kontrakten fortsetter; stenging: originalene hentes etter skjema før stenging) og sjekkvalget i SARO-KNOWS. Hva som er der ute, sies fortsatt ikke.
+- **INVASION låses opp når vurderingsbrevet er lest** (alle utfall): «ja. (Men la være på Meny under utvikling)». Opplåsingen skrives til `S47Unlocks.json` og vises i en toast. Under utvikling står INVASION på tittelmenyen som før (`s47.invasion.Lock=0`). Andre store natt låser ikke lenger opp.
+- **Etter «Stays»:** «rulletekst, deretter continue mulighet». Rulleteksten (samme som Storys) kommer når brevet er lest, ved første rolige stund på SARO om dagen. Deretter kommer en Continue-side tilbake til samme spill; ingenting nullstilles. Stengingsutfallene får det samme, og varselet og stengingen gjelder som før.
+
 ## Mørket åpner fylket, 17. november 2026
 
 Tom 17. november: «Spill må gradvis eskalere i fare og horror. Spiller må motiveres til å utforske miljøet utenfor saro, skumle ting kan skje så fort det mørkner ute ikke bastant 02 og utover natten.»
