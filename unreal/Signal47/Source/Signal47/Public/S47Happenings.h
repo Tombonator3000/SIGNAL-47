@@ -132,6 +132,8 @@ public:
  static bool IsNightFinding(const FString& Id);
  // Its kind, for counting kinds: "cattle_ring_d4" -> "cattle_ring".
  static FString NightFindingKind(const FString& Id);
+ // TOM-PHOTOCLAIM-20261117: every kind NightKeys has (for the photo desk's self-test: each one a decision)
+ static TArray<FString> NightFindingKinds();
  // The counter.
  bool GeigerBuilt() const;
  // Its own key: held up, or put away. False when it is not built.
@@ -447,7 +449,8 @@ public:
  struct FSpot{FString Place,Title;double X=0,Z=0;bool bSet=false;};
  struct FProp;
  // D48-20261110: what the camera may find among the drawn props of this area: its kind, the box round its drawn parts (UE) and those parts.
- struct FPhotoSubject{FString Kind;FBox Box=FBox(ForceInit);TArray<const UPrimitiveComponent*> Parts;};
+ // TOM-PHOTOCLAIM-20261117: Lights, its lamps lit now (UE world): a lantern, a flare or a lit window reads on the print by its glow.
+ struct FPhotoSubject{FString Kind;FBox Box=FBox(ForceInit);TArray<const UPrimitiveComponent*> Parts;TArray<FVector> Lights;};
  void PhotoSubjects(TArray<FPhotoSubject>& Out) const;
  // PLASTER-CAST-20261114 (S47PlasterCast.h): what out on the land here a cast can be poured in, while the site stands: the prints
  // off the shoulder (one of the fours, or a long narrow one), the pressed feet of a landing's ring (not one the military raked),
