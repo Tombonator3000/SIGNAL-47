@@ -572,9 +572,9 @@ private:
  double SwapTry=0;
  void StepSays(double Dt);
  void Say(const FString& Text,double In=0,float Secs=6);
- void Cb(const TArray<FString>& Lines,const FString& Voice,bool bWrong);
+ void Cb(const TArray<FString>& Lines,const FString& Voice,bool bWrong,TFunction<void()> OnHeard=nullptr);
  // A stranger's word that need not be heard on a CB: on one if one is to hand, otherwise Dale passes Passed on over the walkie.
- void Tip(const TArray<FString>& Lines,const FString& Voice,const FString& Passed);
+ void Tip(const TArray<FString>& Lines,const FString& Voice,const FString& Passed,TFunction<void()> OnHeard=nullptr);
  // Dangers met in this game (saved): humour waits for the first. The humorous ones seen, so that the small man comes last.
  int32 MetTotal=0;TArray<FString> HumorSeen;
  // The night a figure was asked for on the next photograph: it is not carried into another night.
@@ -626,9 +626,19 @@ private:
  bool BeginStranded(const FString& Variant,bool bForced,FString& Why);
  bool BeginEcho(bool bForced,FString& Why);
  bool BeginLanding(bool bForced,FString& Why);
- // ANYWHERE-20261108: a landing that came down unseen and unlogged is called in at once by somebody out there who saw it, on the
- // CB or through Dale on the walkie (S47Hap::CallBy), and its bearing goes on the map. False: nothing to hear it on tonight.
+ // ANYWHERE-20261108: a landing that came down unseen and unlogged is called in by somebody out there who saw it, on the CB or
+ // through Dale on the walkie (CallNow). Nothing is marked until the call is really heard (CallHeard). False: nothing to hear it on.
  bool CallInLanding(FSite& R);
+ // How a call from out there reaches the player now: the CB in the seat, Dale audible on the walkie in hand, or neither.
+ uint8 CallNow() const; // S47Hap::ECallBy
+ // The call about the site with this serial (a landing, a stuck driver's truck) has really been heard: OnHeard of Cb/Tip/Report.
+ void CallHeard(int32 Ser);
+ // Pure. A call heard: the site is heard of; a truck goes on the map by that; a landing's bearing only when bPin (LOOP-4: at SARO
+ // only with the night's one pointing-out, CallPins), wide (at least Wide degrees) and drawn within that by Roll, never exact.
+ // True: something new went on the map. Never for one found or done.
+ static bool CallMarks(FSite& S,bool bPin,const FVector2D& Saro,float Roll,double Wide);
+ static constexpr bool CallPins(bool bLanding,bool bAtSaro,bool bPointOutLeft){return !bLanding||!bAtSaro||bPointOutLeft;}
+ static constexpr double CallSpread=30;
  bool BeginAhead(bool bForced,FString& Why);
  bool BeginHitcher(bool bForced,FString& Why);
  bool BeginRv(bool bForced,FString& Why);
@@ -710,7 +720,7 @@ private:
  double DangerClock=-1e9,UneaseTry=0,OutsideSince=-1,TruckAwaySince=-1;
  bool bWasDriving=false,bWasIndoors=false,bChairUp=false;
  // Tips heard by nobody yet, kept until a CB (the stranger's own words) or Dale's walkie (his) is there to hear them.
- struct FHeldTip{TArray<FString> Lines;FString Voice,Passed;double Until=0;};
+ struct FHeldTip{TArray<FString> Lines;FString Voice,Passed;double Until=0;TFunction<void()> OnHeard;};
  TArray<FHeldTip> HeldTips;
  void StepTips();
  TFunction<FString()> ClockSay;double ClockRange=-1;bool bClockHeld=false;

@@ -139,6 +139,9 @@ namespace S47Hap
  constexpr uint32 NeedDrive=1,NeedFoot=2,NeedIndoors=4,NeedSaro=8,NeedTown=16,NeedMotel=32,NeedSmall=64;
  // Near: it happens at the player, seen or heard where they stand (the reserve between 23 and 01 takes only these).
  constexpr uint32 NeedNear=128;
+ // ANYWHERE-20261108: Dale can be heard on the walkie in hand (not at the wheel, where the CB is): a call from out there reaches the
+ // player on foot through him (CallNow).
+ constexpr uint32 NeedWalkie=256;
  // Near enough to the player to count as near them, metres (the tally, and the reserve's "something near").
  constexpr double NearByM=400;
  // LEAD-FELT-20261110: a pointed lead (a slip printed toward it) is there to be reached. A landing's own 36 s, and how long one a slip
@@ -2394,42 +2397,40 @@ void FS47Happenings::Deed(const FString& Text,bool bEcho)
  Deeds.Remove(Text);Deeds.Add(Text);
  while(Deeds.Num()>5)Deeds.RemoveAt(0);
 }
-void FS47Happenings::Cb(const TArray<FString>& Lines,const FString& Voice,bool bWrong)
+void FS47Happenings::Cb(const TArray<FString>& Lines,const FString& Voice,bool bWrong,TFunction<void()> OnHeard)
 {
  if(!M||Lines.IsEmpty())return;
  static_cast<void>(bWrong);
+ // ANYWHERE-20261108: OnHeard goes with the call wherever it waits, and is called once its first line is really heard; a call let
+ // go unheard never calls it (S47Hap::CallMarks: nothing goes on the map for what nobody heard).
+ const auto Hold=[this,&Lines,&Voice](TFunction<void()> Then){FHeldTip Held;Held.Lines=Lines;Held.Voice=Voice;Held.Until=Paced+240;Held.OnHeard=MoveTemp(Then);if(HeldTips.Num()>=3)HeldTips.RemoveAt(0);HeldTips.Add(MoveTemp(Held));};
  // CB-TRUCK-20261109: the CB is under the truck's dash and nowhere else. Away from it, a call waits a while for the player to sit in
  // the truck (StepTips), as a stranger's tip does; it is never put on the screen as a CB line out of the truck.
- if(!CanHearCb())
- {
-  FHeldTip Held;Held.Lines=Lines;Held.Voice=Voice;Held.Until=Paced+240;
-  if(HeldTips.Num()>=3)HeldTips.RemoveAt(0);
-  HeldTips.Add(Held);
-  return;
- }
+ if(!CanHearCb()){Hold(MoveTemp(OnHeard));return;}
  // The set's own sound and its HUD line, from the dash.
- if(FS47FieldRadio::CbSay(M,Lines,Voice))return;
+ if(FS47FieldRadio::CbSay(M,Lines,Voice,OnHeard))return;
  // MSG-ONE-20261109: Dale's voice on the walkie: the call waits for him (StepTips), as one away from the CB does, not as text over him.
- if(FS47FieldRadio::DaleOnAir(M)){FHeldTip Held;Held.Lines=Lines;Held.Voice=Voice;Held.Until=Paced+240;if(HeldTips.Num()>=3)HeldTips.RemoveAt(0);HeldTips.Add(Held);return;}
+ if(FS47FieldRadio::DaleOnAir(M)){Hold(MoveTemp(OnHeard));return;}
  // Busy, or no sound to play it with: the words, one after another.
  double In=0;for(const FString& L:Lines){Say(TEXT("CB: ")+L,In,float(S47CB::SecsOf(L))+1.5f);In+=S47CB::SecsOf(L)+.6;}
+ if(OnHeard)OnHeard();
 }
-void FS47Happenings::Tip(const TArray<FString>& Lines,const FString& Voice,const FString& Passed)
+void FS47Happenings::Tip(const TArray<FString>& Lines,const FString& Voice,const FString& Passed,TFunction<void()> OnHeard)
 {
  // CB-WALKIE: on the CB a stranger says it himself, in his own words; away from any CB Dale passes the gist on over the walkie.
  // With neither, it waits a while here for one of them: the gist is never read out over the CB in a driver's voice (the text critic).
- if(CanHearCb()){Cb(Lines,Voice,false);return;}
- if(M&&M->FieldRadio.IsValid()&&M->FieldRadio->Owned()&&!Passed.IsEmpty()){FS47FieldRadio::Report(M,Passed);return;}
- FHeldTip H;H.Lines=Lines;H.Voice=Voice;H.Passed=Passed;H.Until=Paced+240;
+ if(CanHearCb()){Cb(Lines,Voice,false,MoveTemp(OnHeard));return;}
+ if(M&&M->FieldRadio.IsValid()&&M->FieldRadio->Owned()&&!Passed.IsEmpty()){FS47FieldRadio::Report(M,Passed,MoveTemp(OnHeard));return;}
+ FHeldTip H;H.Lines=Lines;H.Voice=Voice;H.Passed=Passed;H.Until=Paced+240;H.OnHeard=MoveTemp(OnHeard);
  if(HeldTips.Num()>=3)HeldTips.RemoveAt(0);
- HeldTips.Add(H);
+ HeldTips.Add(MoveTemp(H));
 }
 void FS47Happenings::StepTips()
 {
  if(HeldTips.IsEmpty()||!M||M->ModalOpen())return;
  if(HeldTips[0].Until<Paced){HeldTips.RemoveAt(0);return;}
- if(CanHearCb()&&!(M->CB.IsValid()&&M->CB->bBusy)&&!FS47FieldRadio::DaleOnAir(M)){const FHeldTip H=HeldTips[0];HeldTips.RemoveAt(0);Cb(H.Lines,H.Voice,false);}
- else if(M->FieldRadio.IsValid()&&M->FieldRadio->Owned()&&!HeldTips[0].Passed.IsEmpty()){const FHeldTip H=HeldTips[0];HeldTips.RemoveAt(0);FS47FieldRadio::Report(M,H.Passed);}
+ if(CanHearCb()&&!(M->CB.IsValid()&&M->CB->bBusy)&&!FS47FieldRadio::DaleOnAir(M)){FHeldTip H=MoveTemp(HeldTips[0]);HeldTips.RemoveAt(0);Cb(H.Lines,H.Voice,false,MoveTemp(H.OnHeard));}
+ else if(M->FieldRadio.IsValid()&&M->FieldRadio->Owned()&&!HeldTips[0].Passed.IsEmpty()){FHeldTip H=MoveTemp(HeldTips[0]);HeldTips.RemoveAt(0);FS47FieldRadio::Report(M,H.Passed,MoveTemp(H.OnHeard));}
 }
 FString FS47Happenings::Spoken(const FString& Title)
 {
@@ -2685,7 +2686,9 @@ bool FS47Happenings::StartEvent(const FString& Id,const FString& Variant,bool bF
  const double Away=AwayNow(Id);
  static const TCHAR* const AtOnce[]={TEXT("car_dies"),TEXT("clock_ahead"),TEXT("dogs_hush"),TEXT("town_blackout"),TEXT("hood_warm"),TEXT("truck_tracks"),TEXT("animals_flee")};
  for(const TCHAR* A:AtOnce)if(Id==A)Noticed(Id,Id==TEXT("dogs_hush")?Away:-1.,Id==TEXT("dogs_hush")?TEXT("sound"):TEXT("here"),Serial);
- if(Id==TEXT("cb_stranded")||Id==TEXT("array_burst")||Id==TEXT("am_caller"))Noticed(Id,1e6,TEXT("the radio"),Serial);
+ // (ANYWHERE-20261108: a stuck driver passed on by Dale is noticed when Dale has said it, CallHeard; his truck is not heard of till then.)
+ const FSite* Rig=Id==TEXT("cb_stranded")?SiteOf(TEXT("truck")):nullptr;
+ if((Id==TEXT("cb_stranded")&&!(Rig&&!Rig->bHeard))||Id==TEXT("array_burst")||Id==TEXT("am_caller"))Noticed(Id,1e6,TEXT("the radio"),Serial);
  if(Made&&Made->bHeard)Noticed(Id,1e6,TEXT("the radio"),Made->Serial);
  if(Id==TEXT("phone_empty")&&Away>=0&&Away<60)Noticed(Id,Away,TEXT("sound"),Serial);
  // Where it is: the place it stands at or was heard of, for the log (the catalogue logs its own draws).
@@ -2883,6 +2886,8 @@ namespace S47HapFloor
  struct FFit{const TCHAR* Id;uint32 Where;bool bHeard;};
  const FFit Fits[]={
   {TEXT("car_dies"),S47Hap::NeedDrive,true},{TEXT("cb_stranded"),S47Hap::NeedDrive,true},
+  // ANYWHERE-20261108: the stuck driver through Dale on the walkie in hand, on foot or under a roof (noticed once Dale has said it).
+  {TEXT("cb_stranded"),S47Hap::NeedWalkie,true},
   // M1-FLOOR-20261113: the county's word on the missing man, on the CB in the seat or from Dale over the walkie at SARO (its own
   // gate: nothing to hear it on, no call). The tour's nights 7 and 15: in the truck after four, the CB's stranded driver was past his
   // hours and the passing needs speed, and nothing else the floor had could be heard in a cab.
@@ -3065,6 +3070,7 @@ uint32 FS47Happenings::SituationNow() const
  using S47Hap::NeedDrive;using S47Hap::NeedFoot;using S47Hap::NeedIndoors;using S47Hap::NeedSaro;using S47Hap::NeedTown;using S47Hap::NeedMotel;using S47Hap::NeedSmall;
  uint32 Sit=0;
  if(Driving())Sit|=NeedDrive;else if(Outdoors())Sit|=NeedFoot;else Sit|=NeedIndoors;
+ if(!Driving()&&M&&M->FieldRadio.IsValid()&&M->FieldRadio->HearsDaleNow())Sit|=S47Hap::NeedWalkie; // ANYWHERE-20261108
  const FString Area=M&&M->Web?M->Web->Area():FString();
  if(Area==TEXT("saro"))Sit|=NeedSaro;
  double X=0,Z=0;
@@ -3088,11 +3094,14 @@ uint32 FS47Happenings::NeedMask(const FString& Id)
  if(Id==TEXT("eyes_window"))return NeedIndoors|NeedSaro;
  if(Id==TEXT("beam_figure"))return NeedFoot;
  if(Id==TEXT("dish_lights"))return NeedFoot|NeedIndoors|NeedSaro;
- if(Id==TEXT("landing"))return NeedFoot|NeedDrive|NeedSaro;
+ // ANYWHERE-20261108: under a roof away from SARO a landing can still come when Dale can call it in (CallInLanding).
+ if(Id==TEXT("landing"))return NeedFoot|NeedDrive|NeedSaro|S47Hap::NeedWalkie;
  // CB-TRUCK-20261109: the stuck driver and the voice come over the CB, and the CB is in the truck only. The missing man's word can
  // also come from Dale over the walkie at SARO.
  if(Id==TEXT("missing_person"))return NeedDrive|NeedSaro;
- if(Id==TEXT("cb_stranded")||Id==TEXT("cb_echo"))return NeedDrive;
+ // ANYWHERE-20261108: the stuck driver also reaches one on foot through Dale on the walkie; the voice is the CB's own.
+ if(Id==TEXT("cb_stranded"))return NeedDrive|S47Hap::NeedWalkie;
+ if(Id==TEXT("cb_echo"))return NeedDrive;
  if(Id==TEXT("stranded_rv")||Id==TEXT("carcass")||Id==TEXT("cinema_film"))return NeedFoot|NeedDrive|NeedIndoors|NeedSaro|NeedTown;
  if(Id==TEXT("house_lit"))return NeedFoot|NeedDrive|NeedTown;
  if(Id==TEXT("phone_empty")||Id==TEXT("town_blackout"))return NeedTown|NeedNear|(Id==TEXT("town_blackout")?NeedSmall:0u);
@@ -3335,7 +3344,7 @@ void FS47Happenings::StepSites(double Dt)
    M->RequestAutosave();
   }
   // What nobody saw or heard of comes back as talk the next evening: on the CB in the words of whoever saw it, from Dale otherwise.
-  const bool bUnseenRing=S.Kind==TEXT("landing")&&!S.bKnown&&!S.bFound,bUnheardCow=S.Kind==TEXT("carcass")&&!S.bHeard&&!S.bFound;
+  const bool bUnseenRing=S.Kind==TEXT("landing")&&!S.bKnown&&!S.bHeard&&!S.bFound,bUnheardCow=S.Kind==TEXT("carcass")&&!S.bHeard&&!S.bFound;
   if((bUnseenRing||bUnheardCow)&&S.Night<F->Day()&&H>=20&&H<23&&Now.Id.IsEmpty()&&Uneasy.I<0&&Paced>=RumorTry)
   {
    RumorTry=Paced+40;
@@ -3701,7 +3710,7 @@ bool FS47Happenings::BeginStranded(const FString& Variant,bool bForced,FString& 
  // NIGHT-20261110: what a slip has pointed at is out there whether or not anyone hears the call.
  const bool bPromised=LeadNow.bPointed&&LeadNow.Kind==TEXT("cb_stranded")&&LeadNow.Night==FS47FreeformSession::NightOf(F->Clock());
  // ANYWHERE-20261108: on the CB in the truck in his own words, or on foot through Dale on the walkie in hand (S47Hap::CallBy).
- const S47Hap::ECallBy By=S47Hap::CallBy(CanHearCb(),M->FieldRadio.IsValid()&&M->FieldRadio->Owned());
+ const S47Hap::ECallBy By=S47Hap::ECallBy(CallNow());
  if(By==S47Hap::ECallBy::None&&!bForced&&!bPromised){Why=TEXT("nothing to hear it on: the CB in the truck or the walkie");return false;}
  if(const FSite* Old=SiteOf(TEXT("truck")))if(!Old->bDone){Why=TEXT("a driver is still waiting out there");return false;}
  using S47Hap::Bit;
@@ -3726,15 +3735,18 @@ bool FS47Happenings::BeginStranded(const FString& Variant,bool bForced,FString& 
  const FString Voice=bWrong?TEXT("roswell"):FS47NightRhythm::Roll(F->Seed(),F->Day(),0x564f4943u)<.5f?TEXT("man"):TEXT("old");
  // On foot with the walkie: the county rang it through to Dale's bench and he passes it on (the CB is the callers' own voices).
  const bool bByWalkie=By==S47Hap::ECallBy::Walkie;
- if(bByWalkie)Tip(Lines,Voice,FString::Printf(TEXT("A driver's rig is sunk to the axles in sand out toward %s, and he's asking for help. Says he'll pay for the trouble."),*Spoken(S.Title)));
+ // Nothing of him is on the map, and he is not noticed, until Dale has really said it (CallHeard).
+ const TWeakObjectPtr<US47Main> WeakMain=M;const int32 RigSerial=Serial+1;
+ if(bByWalkie)Tip(Lines,Voice,FString::Printf(TEXT("A driver's rig is sunk to the axles in sand out toward %s, and he's asking for help. Says he'll pay for the trouble."),*Spoken(S.Title)),
+  [WeakMain,RigSerial]{if(WeakMain.IsValid()&&WeakMain->Freeform&&WeakMain->Freeform->Happenings)WeakMain->Freeform->Happenings->CallHeard(RigSerial);});
  else Cb(Lines,Voice,bWrong);
  double Secs=0;for(const FString& L:Lines)Secs+=S47CB::SecsOf(L)+.6;
  Now.Len=Secs+3;
- Say(bByWalkie?FString::Printf(TEXT("On your map: where Dale said the driver is (%s)."),*S47Keys::MapSaid()):FString::Printf(TEXT("On your map: where the driver said he is (%s)."),*S47Keys::MapSaid()),Secs+1,5);
+ if(!bByWalkie)Say(FString::Printf(TEXT("On your map: where the driver said he is (%s)."),*S47Keys::MapSaid()),Secs+1,5);
  UE_LOG(LogS47Happen,Display,TEXT("S47: happening cb_stranded at %s called in %s"),*S.Place,bByWalkie?TEXT("through Dale on the walkie"):TEXT("on the CB"));
  // His rig is a few metres off the place itself, beside it.
  const double A=FS47NightRhythm::Roll(F->Seed(),F->Day(),0x52494753u)*2*UE_DOUBLE_PI;
- FSite T;T.Kind=TEXT("truck");T.Variant=Kind;T.Place=S.Place;T.Title=S.Title;T.Night=F->Day();T.Serial=Serial+1;T.X=S.X+FMath::Cos(A)*14;T.Z=S.Z+FMath::Sin(A)*14;T.Yaw=A+.4;T.bHeard=true;
+ FSite T;T.Kind=TEXT("truck");T.Variant=Kind;T.Place=S.Place;T.Title=S.Title;T.Night=F->Day();T.Serial=Serial+1;T.X=S.X+FMath::Cos(A)*14;T.Z=S.Z+FMath::Sin(A)*14;T.Yaw=A+.4;T.bHeard=!bByWalkie;
  // Until noon tomorrow.
  T.Until=(FMath::FloorToDouble((F->Clock()-8*3600)/86400.)+1)*86400.+12*3600.;
  Sites.Add(T);UsedPlace(S.Place,TEXT("cb_stranded"));
@@ -3767,7 +3779,7 @@ bool FS47Happenings::BeginLanding(bool bForced,FString& Why)
  auto* F=M->Freeform.Get();
  const bool bAtSaro=M->Web->Area()==TEXT("saro");
  // ANYWHERE-20261108: indoors away from the array it can still come, when somebody out there can call it in (CallInLanding).
- const bool bCalled=S47Hap::CallBy(CanHearCb(),M->FieldRadio.IsValid()&&M->FieldRadio->Owned())!=S47Hap::ECallBy::None;
+ const bool bCalled=S47Hap::ECallBy(CallNow())!=S47Hap::ECallBy::None;
  if(!bForced&&!Outdoors()&&!bAtSaro&&!bCalled){Why=TEXT("indoors, away from the array, and nothing to hear it called in on");return false;}
  // Nearer as the weeks go: past the low ground at first, then in plain sight from where the player stands.
  const FS47PlaceNeed Need=S47Hap::LandingNeed(NearK,bForced);
@@ -3903,20 +3915,53 @@ bool FS47Happenings::CallInLanding(FSite& R)
 {
  auto* F=M?M->Freeform.Get():nullptr;
  if(!F||R.Kind!=TEXT("landing"))return false;
- const S47Hap::ECallBy By=S47Hap::CallBy(CanHearCb(),M->FieldRadio.IsValid()&&M->FieldRadio->Owned());
+ const S47Hap::ECallBy By=S47Hap::ECallBy(CallNow());
  if(By==S47Hap::ECallBy::None)return false;
  const FString Named=Spoken(R.Title);
- // A stranger's own words on the CB; on foot, Dale passes the gist on over the walkie (Tip, CB-WALKIE-20261108).
+ // A stranger's own words on the CB; on foot, Dale passes the gist on over the walkie (Tip, CB-WALKIE-20261108). Its bearing goes on
+ // the map, and it is noticed, only once it is really heard (CallHeard); let go unheard, it is talked of the next evening (StepSites).
+ const TWeakObjectPtr<US47Main> WeakMain=M;const int32 RingSerial=R.Serial;
  Tip({FString::Printf(TEXT("Breaker one-nine. Anybody else just see that? Lights came down slow out toward %s and went out on the ground."),*Named),
   TEXT("I'm not driving out there to look. Somebody ought to.")},FS47NightRhythm::Roll(F->Seed(),R.Night,0x4c43414cu)<.5f?TEXT("man"):TEXT("old"),
-  FString::Printf(TEXT("A driver on nineteen says he just saw lights come down out toward %s. Nobody has gone to look."),*Named));
- // Where he saw it from is not where it is: the bearing goes on the map wide, as a word the next evening's would.
- R.bKnown=true;R.bHeard=true;R.Spread=FMath::Max(R.Spread,30.);
- Noticed(TEXT("landing"),1e6,TEXT("the radio"),R.Serial);
- Say(FString::Printf(TEXT("On your map: the way he said it came down (%s)."),*S47Keys::MapSaid()),By==S47Hap::ECallBy::Cb?9.:12.,5);
- UE_LOG(LogS47Happen,Display,TEXT("S47: happening landing at %s called in tonight %s"),*R.Place,By==S47Hap::ECallBy::Cb?TEXT("on the CB"):TEXT("through Dale on the walkie"));
- M->RequestAutosave();
+  FString::Printf(TEXT("A driver on nineteen says he just saw lights come down out toward %s. Nobody has gone to look."),*Named),
+  [WeakMain,RingSerial]{if(WeakMain.IsValid()&&WeakMain->Freeform&&WeakMain->Freeform->Happenings)WeakMain->Freeform->Happenings->CallHeard(RingSerial);});
+ UE_LOG(LogS47Happen,Display,TEXT("S47: happening landing at %s called in %s"),*R.Place,By==S47Hap::ECallBy::Cb?TEXT("on the CB"):TEXT("through Dale on the walkie"));
  return true;
+}
+uint8 FS47Happenings::CallNow() const
+{
+ return uint8(S47Hap::CallBy(CanHearCb(),M&&M->FieldRadio.IsValid()&&M->FieldRadio->HearsDaleNow()));
+}
+bool FS47Happenings::CallMarks(FSite& S,bool bPin,const FVector2D& Saro,float Roll,double Wide)
+{
+ if(S.bFound||S.bDone)return false;
+ const bool bWas=S.bHeard;S.bHeard=true;
+ // A stuck driver's truck is on the map by being heard of (SiteView).
+ if(S.Kind!=TEXT("landing"))return !bWas;
+ if(!bPin||S.bKnown)return false;
+ // Where he saw it from is not where it is: wide, and not on the true line.
+ S.Spread=FMath::Max(S.Spread,Wide);
+ S.Az=S47Hap::Bearing(FS47Places::AzimuthOf(Saro.X,Saro.Y,S.X,S.Z)+(FMath::Clamp(double(Roll),0.,1.)-.5)*S.Spread);
+ S.bKnown=true;
+ return true;
+}
+void FS47Happenings::CallHeard(int32 Ser)
+{
+ auto* F=M?M->Freeform.Get():nullptr;
+ if(!F||Ser<=0)return;
+ FSite* S=nullptr;for(FSite& X:Sites)if(X.Serial==Ser&&(X.Kind==TEXT("landing")||X.Kind==TEXT("truck")))S=&X;
+ if(!S||S->bHeard||S->bFound||S->bDone)return;
+ const bool bLanding=S->Kind==TEXT("landing");
+ const int32 Night=FS47FreeformSession::NightOf(F->Clock());
+ const bool bAtSaro=M->Web&&M->Web->Area()==TEXT("saro");
+ // LOOP-4: at SARO a landing's bearing on the map is the night's one pointing-out at the land; with none left it is only heard.
+ const bool bPin=CallPins(bLanding,bAtSaro,bLanding&&bAtSaro&&!BigOwns(Night)&&TakePointOut(F->Director.Get(),Night));
+ double SaroX=0,SaroZ=0;S47OpenLand::RoadOf(TEXT("saro"),9,0,SaroX,SaroZ);
+ const bool bMapped=CallMarks(*S,bPin,FVector2D(SaroX,SaroZ),FS47NightRhythm::Roll(F->Seed(),S->Night,0x43414c4cu^uint32(Ser)),CallSpread);
+ Noticed(bLanding?TEXT("landing"):TEXT("cb_stranded"),1e6,TEXT("the radio"),Ser);
+ if(bMapped)Say(bLanding?FString::Printf(TEXT("On your map: the way he said it came down (%s)."),*S47Keys::MapSaid()):FString::Printf(TEXT("On your map: where Dale said the driver is (%s)."),*S47Keys::MapSaid()),3,5);
+ UE_LOG(LogS47Happen,Display,TEXT("S47: happening %s at %s: the call was heard%s"),bLanding?TEXT("landing"):TEXT("cb_stranded"),*S->Place,bMapped?TEXT(", on the map"):TEXT(", nothing on the map (the night's pointing-out is spent)"));
+ M->RequestAutosave();
 }
 void FS47Happenings::UseSite(const FString& Kind)
 {
@@ -6821,7 +6866,9 @@ bool FS47Happenings::SelfTest(TArray<FString>& Lines)
   for(const FString& Id:Ids())if(IsDanger(Id)){const uint32 Need=NeedMask(Id);bAll&=Need!=0;bFoot|=(Need&S47Hap::NeedFoot)!=0;bDrive|=(Need&S47Hap::NeedDrive)!=0;}
   Check(bAll&&bFoot&&bDrive,TEXT("the night's dangers fit somewhere the player is: one on foot, one at the wheel"));
   // CB-TRUCK-20261109: the CB is under the truck's dash, so its calls are drawn only for a player sitting in the truck.
-  Check(NeedMask(TEXT("cb_stranded"))==S47Hap::NeedDrive&&NeedMask(TEXT("cb_echo"))==S47Hap::NeedDrive&&(NeedMask(TEXT("missing_person"))&S47Hap::NeedSaro),TEXT("the stuck driver and the voice on the CB come only in the truck; the missing man's word can also come over Dale's walkie at SARO"));
+  // ANYWHERE-20261108: the stuck driver also through Dale on the walkie in hand (NeedWalkie), never on foot without it; the voice only in the truck.
+  Check(NeedMask(TEXT("cb_stranded"))==(S47Hap::NeedDrive|S47Hap::NeedWalkie)&&!(NeedMask(TEXT("cb_stranded"))&(S47Hap::NeedFoot|S47Hap::NeedIndoors|S47Hap::NeedSaro))&&NeedMask(TEXT("cb_echo"))==S47Hap::NeedDrive&&(NeedMask(TEXT("missing_person"))&S47Hap::NeedSaro),
+   TEXT("the stuck driver comes in the truck or through Dale on the walkie, never otherwise; the voice on the CB only in the truck; the missing man's word can also come over Dale's walkie at SARO"));
  }
  // The draws are the seed's: the same night draws the same, and something most nights.
  {
@@ -6900,10 +6947,33 @@ bool FS47Happenings::SelfTest(TArray<FString>& Lines)
    if(P){Seen.Add(P->Id);bLand|=P->Region==TEXT("land");}
   }
   Check(bFits&&bSame&&bLand&&Seen.Num()>=4,FString::Printf(TEXT("ANYWHERE: a landing is drawn by the seed to open ground from the shared list, never town, SARO, indoors or where people live, the same twice, at %d places over a month %s"),Seen.Num(),*Bad));
-  using S47Hap::ECallBy;
-  Check(S47Hap::CallBy(true,false)==ECallBy::Cb&&S47Hap::CallBy(true,true)==ECallBy::Cb&&S47Hap::CallBy(false,true)==ECallBy::Walkie&&S47Hap::CallBy(false,false)==ECallBy::None
-   &&S47Hap::CallBy(FS47FieldRadio::CbHeardAt(false,true,true),true)==ECallBy::Walkie&&S47Hap::CallBy(FS47FieldRadio::CbHeardAt(false,true,false),false)==ECallBy::None,
-   TEXT("ANYWHERE: a call from out there is the stranger's own on the CB in the truck, Dale's on the walkie on foot (also in SARO), and not heard without either"));
+  // The floor and the swap offer the stuck driver on foot only with Dale audible on the walkie; a landing under a roof likewise.
+  {
+   const uint32 Foot=S47Hap::NeedFoot,Roof=S47Hap::NeedIndoors,Walk=S47Hap::NeedWalkie;
+   const TArray<FString> Bare=FloorOrder(Foot,false,47,5),Talk=FloorOrder(Foot|Walk,false,47,5),RoofTalk=FloorOrder(Roof|S47Hap::NeedSaro|Walk,false,47,5);
+   Check(!Bare.Contains(TEXT("cb_stranded"))&&Talk.Contains(TEXT("cb_stranded"))&&RoofTalk.Contains(TEXT("cb_stranded"))&&!FloorOrder(Roof,false,47,5).Contains(TEXT("cb_stranded"))
+    &&!(NeedMask(TEXT("landing"))&Roof)&&(NeedMask(TEXT("landing"))&Walk)&&!FloorOrder(Foot|Walk,true,47,5).Contains(TEXT("cb_stranded")),
+    TEXT("ANYWHERE: on foot or under a roof the stuck driver is offered only with Dale on the walkie, never on a calm night; a landing under a roof only so"));
+  }
+  // Nothing goes on the map for a call until it is heard (CallMarks, after OnHeard): a landing's bearing wide and off the true line,
+  // the same for the same roll; none at SARO with the night's pointing-out spent; a truck by being heard of; never twice, never one found.
+  {
+   FS47Happenings H(nullptr);H.Begin(nullptr);
+   FSite L;L.Kind=TEXT("landing");L.Night=4;L.Serial=9;L.X=SaroX+600;L.Z=SaroZ-600;L.Az=S47Hap::Bearing(FS47Places::AzimuthOf(SaroX,SaroZ,L.X,L.Z));L.Spread=4;
+   FSite T;T.Kind=TEXT("truck");T.Night=4;T.Serial=11;T.X=SaroX-900;T.Z=SaroZ+300;
+   H.Sites={L,T};
+   const auto Shown=[&H](int32& Sectors,int32& Pins){FS47MapView V;H.FillMap(V);Sectors=V.Sectors.Num();Pins=V.Pins.Num();};
+   int32 Sec0=0,Pin0=0;Shown(Sec0,Pin0);
+   const double TrueAz=FS47Places::AzimuthOf(SaroX,SaroZ,L.X,L.Z);
+   FSite A=L,B=L,C=L,Spent=L,Found=L;Found.bFound=true;
+   const bool bA=CallMarks(A,CallPins(true,false,false),Saro,.9f,CallSpread),bB=CallMarks(B,true,Saro,.9f,CallSpread),bC=CallMarks(C,true,Saro,.1f,CallSpread);
+   const bool bSpent=CallMarks(Spent,CallPins(true,true,false),Saro,.9f,CallSpread),bAgain=CallMarks(A,true,Saro,.2f,CallSpread),bFound=CallMarks(Found,true,Saro,.9f,CallSpread);
+   const double Off=FMath::Abs(FMath::Fmod(A.Az-TrueAz+540.,360.)-180.);
+   H.Sites[0]=A;const bool bTruck=CallMarks(H.Sites[1],true,Saro,.5f,CallSpread)&&H.Sites[1].bHeard;
+   int32 Sec1=0,Pin1=0;Shown(Sec1,Pin1);
+   Check(Sec0==0&&Pin0==0&&bA&&A.bKnown&&A.bHeard&&A.Spread>=CallSpread&&A.Az==B.Az&&A.Az!=C.Az&&Off>=5&&Off<=CallSpread*.5+1&&!bSpent&&!Spent.bKnown&&Spent.bHeard&&!bAgain&&!bFound&&!Found.bHeard&&bTruck&&Sec1==1&&Pin1==1,
+    FString::Printf(TEXT("ANYWHERE: a call puts nothing on the map until heard; heard, a landing's bearing is wide (%.0f) and %.0f degrees off the true line by the seed; at SARO with the pointing-out spent only heard; a truck by being heard"),A.Spread,Off));
+  }
  }
  // M1-MEASURE-20261113: the other systems' encounters in the summary, behind the fields the tour reads.
  {
