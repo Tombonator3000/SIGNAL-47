@@ -31,7 +31,8 @@ namespace S47FreeformTerminal
  // near-black ink on filled amber/green, red only for an isolated element.
  // FReelLook swaps these while one panel is built; widgets copy what they need at that moment.
  FLinearColor Green=S47Kit::Css(0x8cffa4),Amber=S47Kit::Css(0xffb84a),Line=S47Kit::Css(0x3f9a5a),Dim=S47Kit::Css(0x1d4a2b),Black=S47Kit::Css(0x020a05);
- const FLinearColor Ink=S47Kit::Css(0x000000),Red=S47Kit::Css(0xff5a44);
+ // R8A-20261117 (the terminal critic: the grid's red and amber shouted): the antenna grid's isolated red and selected amber, toned down
+ const FLinearColor Ink=S47Kit::Css(0x000000),Red=S47Kit::Css(0xc8533a),GridAmber=S47Kit::Css(0xe0a640);
  static bool bReel=false;
  FReelLook::FReelLook()
  {
@@ -96,6 +97,10 @@ namespace S47FreeformTerminal
   }
   void Hover(){const double T=Now();if(T-KeyAt<.2||T-HoverAt<.06)return;HoverAt=T;if(SoundSink)SoundSink(4);}
   float Pulse(double Speed=3.){return .55f+.45f*float(FMath::Sin(Now()*Speed));}
+  // R8A-20261117 (the terminal critic: a grey key's own words were near black on black): an off key's label and face on the green
+  // look; the reel deck keeps its own dim olive
+  FLinearColor OffText(){return bReel?Dim*1.6f:S47Kit::Css(0x2f7a45);}
+  FLinearColor OffFace(){return bReel?FLinearColor::Transparent:S47Kit::Css(0x0a2a14);}
   const FSlateBrush* Fill(){static const FSlateColorBrush B(FLinearColor::White);return &B;}
   const FSlateBrush* Outline(){static const FSlateRoundedBoxBrush B(FLinearColor::Transparent,2.f,FLinearColor::White,2.f);return &B;}
   // RX-TABS-DUE-20261113: the due cue's own frame. A rounded box draws its outline in the brush's own colour whatever the tint, so the
@@ -106,7 +111,7 @@ namespace S47FreeformTerminal
   {
    return FButtonStyle()
     .SetNormal(FSlateRoundedBoxBrush(Normal,2.f,Edge,EdgeWidth)).SetHovered(FSlateRoundedBoxBrush(Hover,2.f,Edge,EdgeWidth)).SetPressed(FSlateRoundedBoxBrush(Pressed,2.f,Edge,EdgeWidth))
-    .SetDisabled(FSlateRoundedBoxBrush(FLinearColor::Transparent,2.f,Dim,EdgeWidth)).SetNormalPadding(FMargin(12,8)).SetPressedPadding(FMargin(12,9,12,7));
+    .SetDisabled(FSlateRoundedBoxBrush(OffFace(),2.f,Dim,EdgeWidth)).SetNormalPadding(FMargin(12,8)).SetPressedPadding(FMargin(12,9,12,7));
   }
   const FButtonStyle& ReelOutline(){static const FButtonStyle S=MakeStyle(S47Kit::Css(0x24271b),S47Kit::Css(0x3a3e2b),S47Kit::Css(0x4b5038),S47Kit::Css(0xf1e8cf),2.f);return S;}
   const FButtonStyle& ReelPrimary(){static const FButtonStyle S=MakeStyle(S47Kit::Css(0x24271b),S47Kit::Css(0x423617),S47Kit::Css(0x57471c),S47Kit::Css(0xf0b040),3.f);return S;}
@@ -153,14 +158,15 @@ namespace S47FreeformTerminal
  FW Text(const FString& Value,int32 Tone){return Text(TAttribute<FString>(Value),TAttribute<int32>(Tone));}
  FW Paper(const FString& Value){return Text(Value);}
  FW Small(const FString& Value){return SNew(STextBlock).Text(FText::FromString(Value)).Font(S47Style::Mono(20)).ColorAndOpacity(Green*.8f).AutoWrapText(true).AddMetaData(MakeShared<FS47WrapMark>()).Margin(FMargin(0,6));}
- // WHY-GREY-20261115: the reason line in the workstation's own look: the small mono size, dimmed phosphor, amber frame on focus
- FW Why(FW Inner,TAttribute<bool> Enabled,TAttribute<FString> Reason){return S47Kit::WhyStyled(Inner,Enabled,Reason,S47Style::Mono(20),Green*.72f,Amber);}
+ // WHY-GREY-20261115: the reason line in the workstation's own look: the small mono size, amber frame on focus. R8A-20261117 (the
+ // terminal critic: the reason under a grey key read as dim noise): it says what to do next, so it is the next action's amber.
+ FW Why(FW Inner,TAttribute<bool> Enabled,TAttribute<FString> Reason){return S47Kit::WhyStyled(Inner,Enabled,Reason,S47Style::Mono(20),Amber,Amber);}
  FW ButtonLive(TAttribute<FString> Text,TFunction<void()> Action,bool Primary,TAttribute<bool> Enabled,TAttribute<FString> WhyGrey)
  {
   if(WhyGrey.IsSet()){NextWhy=WhyGrey;const FW Inner=ButtonLive(Text,Action,Primary,Enabled);return Why(Inner,Enabled,WhyGrey);}
   const TAttribute<FString> Reason=TakeWhy();
   return Refusable(SNew(SButton).ButtonStyle(Primary?&PrimaryStyle():&OutlineStyle()).ContentPadding(FMargin(12,7)).IsEnabled(Enabled).OnHovered_Lambda([]{Hover();}).OnClicked_Lambda([Action,Primary]{Act(Primary?1:0,Action);return FReply::Handled();})
-  [SNew(STextBlock).Text_Lambda([Text]{return FText::FromString(Text.Get());}).Font(S47Style::Mono(24)).ColorAndOpacity_Lambda([Primary,Enabled,AmberNow=Amber,GreenNow=Green,DimNow=Dim]{return FSlateColor(!Enabled.Get()?DimNow*1.6f:Primary?AmberNow:GreenNow);}).AutoWrapText(true).AddMetaData(MakeShared<FS47WrapMark>())],Enabled,Reason);
+  [SNew(STextBlock).Text_Lambda([Text]{return FText::FromString(Text.Get());}).Font(S47Style::Mono(24)).ColorAndOpacity_Lambda([Primary,Enabled,AmberNow=Amber,GreenNow=Green,OffNow=OffText()]{return FSlateColor(!Enabled.Get()?OffNow:Primary?AmberNow:GreenNow);}).AutoWrapText(true).AddMetaData(MakeShared<FS47WrapMark>())],Enabled,Reason);
  }
  FW Toggle(const FString& Text,TAttribute<bool> On,TFunction<void()> Action,TAttribute<bool> Enabled)
  {
@@ -175,7 +181,7 @@ namespace S47FreeformTerminal
  FW Filled(const FString& Text,TFunction<void()> Action,TAttribute<bool> Enabled)
  {
   return Refusable(SNew(SButton).ButtonStyle(&SelectedStyle()).ContentPadding(FMargin(12,7)).HAlign(HAlign_Center).IsEnabled(Enabled).OnHovered_Lambda([]{Hover();}).OnClicked_Lambda([Action]{Act(1,Action);return FReply::Handled();})
-   [SNew(STextBlock).Text(FText::FromString(Text)).Font(S47Style::Mono(26)).ColorAndOpacity_Lambda([Enabled,DimNow=Dim]{return FSlateColor(Enabled.Get()?Ink:DimNow*1.6f);})],Enabled,TAttribute<FString>());
+   [SNew(STextBlock).Text(FText::FromString(Text)).Font(S47Style::Mono(26)).ColorAndOpacity_Lambda([Enabled,OffNow=OffText()]{return FSlateColor(Enabled.Get()?Ink:OffNow);})],Enabled,TAttribute<FString>());
  }
  FW Button(const FString& Text,TFunction<void()> Action,bool Primary,TAttribute<bool> Enabled,TAttribute<FString> WhyGrey){return ButtonLive(TAttribute<FString>(Text),Action,Primary,Enabled,WhyGrey);}
  FW Pair(FW Left,FW Right)
@@ -512,7 +518,7 @@ namespace S47FreeformTerminal
  FW RxKey(const FString& Text,TFunction<void()> Action,bool Primary,TAttribute<bool> Enabled,int32 Size,bool bFocusable)
  {
   return Refusable(SNew(SButton).ButtonStyle(Primary?&RxKeyPrimary():&RxKeyOutline()).ContentPadding(FMargin(2,0)).HAlign(HAlign_Center).VAlign(VAlign_Center).IsEnabled(Enabled).IsFocusable(bFocusable).OnHovered_Lambda([]{Hover();}).OnClicked_Lambda([Action,Primary]{Act(Primary?1:0,Action);return FReply::Handled();})
-   [SNew(STextBlock).Text(FText::FromString(Text)).Font(S47Style::Mono(Size)).ColorAndOpacity_Lambda([Primary,Enabled,AmberNow=Amber,GreenNow=Green,DimNow=Dim]{return FSlateColor(!Enabled.Get()?DimNow*1.6f:Primary?AmberNow:GreenNow);})],Enabled,TAttribute<FString>());
+   [SNew(STextBlock).Text(FText::FromString(Text)).Font(S47Style::Mono(Size)).ColorAndOpacity_Lambda([Primary,Enabled,AmberNow=Amber,GreenNow=Green,OffNow=OffText()]{return FSlateColor(!Enabled.Get()?OffNow:Primary?AmberNow:GreenNow);})],Enabled,TAttribute<FString>());
  }
  class SRxFrame:public SCompoundWidget
  {
@@ -638,7 +644,7 @@ namespace S47FreeformTerminal
   const TAttribute<FString> Reason=TakeWhy();
   return Refusable(SNew(SButton).ButtonStyle(S).ContentPadding(FMargin(16,9)).HAlign(HAlign_Center).IsEnabled(Enabled).OnHovered_Lambda([]{Hover();}).OnClicked_Lambda([Action,Kind]{Act(Kind?1:0,Action);return FReply::Handled();})
    [SNew(STextBlock).Text_Lambda([V]{return FText::FromString(V.Get());}).Font(S47Style::Mono(28)).Justification(ETextJustify::Center).AutoWrapText(true).AddMetaData(MakeShared<FS47WrapMark>())
-    .ColorAndOpacity_Lambda([Kind,Enabled]{return FSlateColor(!Enabled.Get()?Dim*1.8f:Kind==2?Ink:Kind==1?Amber:Green);})],Enabled,Reason);
+    .ColorAndOpacity_Lambda([Kind,Enabled,OffNow=OffText(),AmberNow=Amber,GreenNow=Green]{return FSlateColor(!Enabled.Get()?OffNow:Kind==2?Ink:Kind==1?AmberNow:GreenNow);})],Enabled,Reason);
  }
  FW Picture(UTexture2D* Image,float Width,const FString& Caption,bool bSelected,TFunction<void()> Action,bool bDue)
  {
@@ -847,8 +853,19 @@ namespace S47FreeformTerminal
     Lines(Out,L+3,G,{{Tune,Y0},{Tune,Y0+H}},Amber,2.5f);
     Text2(Out,L+3,G,TEXT("TUNED ")+S47RxLook::Num(R.Frequency,3),FMath::Clamp(Tune+8,X0,X0+W-140),Y0+H-26,RxSmall,Amber);
    }
-   else Text2(Out,L+3,G,R.Frequency<Lo?TEXT("<< TUNED BELOW THIS WINDOW"):TEXT("TUNED ABOVE THIS WINDOW >>"),R.Frequency<Lo?X0+8:X0+W-8-S47RxLook::TextWide(26,RxSmall),Y0+8,RxSmall,Amber);
-   return L+4;
+   else
+   {
+    // R8A-20261117 (the terminal critic: «<< TUNED BELOW THIS WINDOW» did not say which way to turn): the way to turn the dial and how
+    // far, on a dark plate at the side the target lies towards (higher frequencies to the right)
+    const bool bUp=R.Frequency<Lo;
+    const FString Cue=bUp?TEXT("TUNE UP >>  ")+S47RxLook::Num(P.F-R.Frequency,3)+TEXT(" MHz"):TEXT("<< TUNE DOWN  ")+S47RxLook::Num(R.Frequency-P.F,3)+TEXT(" MHz");
+    constexpr int32 CueSize=26;const float Wide=S47RxLook::TextWide(Cue.Len(),CueSize);
+    const float Cx=bUp?X0+W-Wide-18:X0+18,Cy=Y0+10;
+    Rect(Out,L+3,G,FVector2f(Cx-10,Cy-5),FVector2f(Wide+20,float(CueSize)+16),Black,true);
+    Rect(Out,L+4,G,FVector2f(Cx-10,Cy-5),FVector2f(Wide+20,float(CueSize)+16),Amber*.8f,false);
+    Text2(Out,L+4,G,Cue,Cx,Cy,CueSize,Amber);
+   }
+   return L+5;
   }
  };
  FW TuneZoom(TFunction<FS47Rx()> Receiver,TFunction<FS47Profile()> Card,TFunction<double()> Quality,float Height)
@@ -885,6 +902,7 @@ namespace S47FreeformTerminal
   TFunction<FVector2D()> Target,Current;FString Source;
   // Freeform: the marker the player drags. Without these the plot only shows the target.
   TFunction<void(FVector2D)> OnAim;TFunction<bool()> OnTarget;
+  TFunction<FVector2D()> SourceAt; // R8A-20261117: the selected source, drawn as a ring (none: not drawn)
   mutable FVector2D Shown=FVector2D(-1,-1);mutable double LastPaint=0;
   // D45-20261110 (Tom: no green flash while hunting with the mouse; a pointer and a sound that say you are getting closer).
   // Over the plot the tube draws its own cursor: a wide, thin frame far from the source that closes into a small bright square
@@ -934,16 +952,22 @@ namespace S47FreeformTerminal
    const FVector2D Want=Current?Current():FVector2D(0,0),Aim=Target?Target():FVector2D(0,0);
    if(Shown.X<0)Shown=Want;Shown+=(Want-Shown)*FMath::Min(1.,Dt*8.);
    const FVector2f Tp=At(Aim),Cp=At(Shown);
-   if(FVector2D::Distance(Shown,Aim)>.3)Dashed(Out,L+1,G,Cp,Tp,Amber*.6f,5,1.5f);
-   if(OnTarget&&OnTarget())
+   auto Circle=[](FVector2f Centre,float Radius){TArray<FVector2f> Ring;for(int32 I=0;I<=40;++I){const float A=2*PI*I/40;Ring.Add(Centre+FVector2f(FMath::Cos(A),FMath::Sin(A))*Radius);}return Ring;};
+   if(FVector2D::Distance(Shown,Aim)>.3)Dashed(Out,L+1,G,Cp,Tp,Green*.45f,5,1.5f);
+   // R8A-20261117 (the terminal critic: the plot never showed where to drag to): the selected source as a pale amber ring with its
+   // name (no guide line, so pointing stays a task)
+   const bool bMarkerOn=OnTarget&&OnTarget();
+   if(SourceAt)
    {
-    const float Ring=16+10*Pulse(3);TArray<FVector2f> Circle;
-    for(int32 I=0;I<=32;++I){const float A=2*PI*I/32;Circle.Add(Tp+FVector2f(FMath::Cos(A),FMath::Sin(A))*Ring);}
-    Lines(Out,L+2,G,Circle,Amber,2.f);
+    const FLinearColor Sun=S47Kit::Css(0xffd060);const FVector2f Sp=At(SourceAt());
+    Lines(Out,L+1,G,Circle(Sp,18),Sun,2.f);
+    Text2(Out,L+1,G,TEXT("SOURCE"),Sp.X+24,Sp.Y-30,18,Sun);
+    // no line from the + to the ring: finding the way there stays the player's task (review 17 Nov)
    }
-   const float Arm=9+3*Pulse(4);
-   Lines(Out,L+2,G,{Tp-FVector2f(Arm,0),Tp+FVector2f(Arm,0)},Amber,2.5f);Lines(Out,L+2,G,{Tp-FVector2f(0,Arm),Tp+FVector2f(0,Arm)},Amber,2.5f);
-   Rect(Out,L+2,G,Tp-FVector2f(4,4),FVector2f(8,8),Amber,false);
+   if(bMarkerOn)Lines(Out,L+2,G,Circle(Tp,22+8*Pulse(3)),Amber,2.f);
+   const float Arm=13+3*Pulse(4);
+   Lines(Out,L+2,G,{Tp-FVector2f(Arm,0),Tp+FVector2f(Arm,0)},Amber,3.f);Lines(Out,L+2,G,{Tp-FVector2f(0,Arm),Tp+FVector2f(0,Arm)},Amber,3.f);
+   Rect(Out,L+2,G,Tp-FVector2f(6,6),FVector2f(12,12),Amber,false);
    Rect(Out,L+3,G,Cp-FVector2f(8,8),FVector2f(16,16),Green,false);Lines(Out,L+3,G,{Cp-FVector2f(5,5),Cp+FVector2f(5,5)},Green,1.5f);
    // D45-20261110: the operator's own cursor and the search tick, while the pointer is on the plot
    if(OnAim&&IsHovered()&&MovedAt>0) // (not before the pointer has moved: HoverLocal is still the corner)
@@ -959,11 +983,12 @@ namespace S47FreeformTerminal
    }
    Lines(Out,L+1,G,{{10,14},{26,14}},Amber,2.5f);Lines(Out,L+1,G,{{18,6},{18,22}},Amber,2.5f);Text2(Out,L+1,G,OnAim?FString(TEXT("YOUR MARKER")):TEXT("TARGET ")+Source.Left(12),34,3,18,Green);
    Rect(Out,L+1,G,FVector2f(12,32),FVector2f(12,12),Green,false);Text2(Out,L+1,G,TEXT("ARRAY (CURRENT)"),34,28,18,Green);
+   if(SourceAt){const FLinearColor Sun=S47Kit::Css(0xffd060);Lines(Out,L+1,G,Circle(FVector2f(18,62),7),Sun,1.5f);Text2(Out,L+1,G,TEXT("SOURCE"),34,53,18,Sun);}
    return L+5;
   }
  };
- FW SkyPlot(TFunction<FVector2D()> Target,TFunction<FVector2D()> Current,const FString& Source,TFunction<void(FVector2D)> OnAim,TFunction<bool()> OnTarget)
- {const auto W=SNew(SSkyPlot);W->Target=Target;W->Current=Current;W->Source=Source;W->OnAim=OnAim;W->OnTarget=OnTarget;return SNew(SBox).HeightOverride(400)[W];}
+ FW SkyPlot(TFunction<FVector2D()> Target,TFunction<FVector2D()> Current,const FString& Source,TFunction<void(FVector2D)> OnAim,TFunction<bool()> OnTarget,TFunction<FVector2D()> SourceAt)
+ {const auto W=SNew(SSkyPlot);W->Target=Target;W->Current=Current;W->Source=Source;W->OnAim=OnAim;W->OnTarget=OnTarget;W->SourceAt=SourceAt;return SNew(SBox).HeightOverride(400)[W];}
 
  class SFivePoint:public SLeafWidget
  {
@@ -1006,7 +1031,7 @@ namespace S47FreeformTerminal
   virtual int32 OnPaint(const FPaintArgs&,const FGeometry& G,const FSlateRect&,FSlateWindowElementList& Out,int32 L,const FWidgetStyle&,bool)const override
   {
    const FVector2f S(G.GetLocalSize());const int32 St=State?State():0;
-   const FLinearColor C=St==1?Amber:St==2?Red:St==3?Green*Pulse(7):Green;const bool Filled=St==1||St==2;
+   const FLinearColor C=St==1?GridAmber:St==2?Red:St==3?Green*Pulse(7):Green;const bool Filled=St==1||St==2;
    Rect(Out,L,G,FVector2f(2,2),S-FVector2f(4,4),C,Filled);if(Filled)Rect(Out,L+1,G,FVector2f(2,2),S-FVector2f(4,4),C,false);
    const FString T=Label?Label():FString();const float Tw=float(T.Len())*12.f;
    Text2(Out,L+2,G,T,(S.X-Tw)*.5f,(S.Y-30)*.5f,26,Filled?Ink:C);

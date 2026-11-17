@@ -93,6 +93,7 @@ public:
  static double MeasurementRateForCount(int32 Count);
  double ArrayMeasurementRate() const;
  FString ArrayMeasurementStatus() const;
+ FString TrackingArrayLine() const; // R8A-20261117: "12/27 ANTENNAS / 43% RATE" under TRACKING's state box
  int32 CommandFeedbackCount() const { return CommandClicks; }
  int32 ServiceFeedbackCount() const { return ServiceClicks; }
  int32 ActiveServiceGuide() const { return ServiceGuide; }

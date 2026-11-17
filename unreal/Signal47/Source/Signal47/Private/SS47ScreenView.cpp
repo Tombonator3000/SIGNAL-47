@@ -171,8 +171,9 @@ void SS47ScreenView::SetScreen(const TSharedRef<SWidget>& InContent, const TShar
 		 [SNew(SBox).Padding(FMargin(Units*ContentInset,Units*.75f*ContentInset))
 		  [SNew(SVerticalBox)
 		   +SVerticalBox::Slot().FillHeight(1)[InContent]
+		   // R8A-20261117 (the terminal critic: the key line was too faint and small to read on the glass): full phosphor, 20
 		   +SVerticalBox::Slot().AutoHeight().Padding(FMargin(14,8,4,6))
-		    [SNew(STextBlock).Text(FText::FromString(TEXT("ESC / RETURN TO ROOM     CLICK / SELECT     SCROLL / PAGE"))).Font(S47Style::Mono(18)).ColorAndOpacity(Css(0x8cffa4,.8f))]]]);
+		    [SNew(STextBlock).Text(FText::FromString(TEXT("ESC / RETURN TO ROOM     CLICK / SELECT     SCROLL / PAGE"))).Font(S47Style::Mono(20)).ColorAndOpacity(Css(0x8cffa4,1.f))]]]);
 		ChildSlot[SNew(SBox)];
 		return;
 	}
