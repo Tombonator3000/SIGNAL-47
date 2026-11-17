@@ -38,6 +38,9 @@ public:
  const TCHAR* Where() const { return bHall?TEXT("on the dresser in the hall"):TEXT("on the desk in the control room"); }
  // Dale is speaking on the set in his own voice just now.
  bool DaleSpeaking() const;
+ // LOOP-R10A: Dale's channel opens and nobody is on it: a breath of open squelch and the tail, on the carried set (channel 1, nothing
+ // else on it) or from the set on the desk within DeskHearing. False: not heard (no set to hear it on, or busy).
+ bool EmptyHiss();
  // MSG-ONE-20261109: Dale's voice is on the carried set now: a CB call does not start over him, it waits (one speaker at a time).
  static bool DaleOnAir(const US47Main* M);
  // How many times the set has made itself heard (a message, a hail, the player keying it), for whatever may hear it there too.

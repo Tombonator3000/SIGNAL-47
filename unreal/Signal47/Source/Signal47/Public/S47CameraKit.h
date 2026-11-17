@@ -60,6 +60,28 @@ namespace S47CameraKit
  // The voice and the words when one of them has seen the flash (Who: FS47FarmSite's 0 small, 1 the low one, 2 the tall one).
  SIGNAL47_API FString SeenThought(int32 Who);
  SIGNAL47_API void Voice(US47Main* M, int32 Who, const FVector& At);
+ // LOOP-R10A (3, the critic: the game's first voice was the flash's, at full level and in front). The first time in a game one of them
+ // would speak at the flash it does not; it speaks once it is behind or well off to the side and fifteen metres or more away
+ // (S47InvasionVoice::FreeformFirstMay), at Freeform's level, within FirstWaitSeconds of the flash (game seconds: about ninety of
+ // play at the night's rate, and held still when the night is); then the game has had its first
+ // voice (DiscoveredSaid FirstVoiceKey, saved). Lapsed (the body gone, never behind): the next encounter is the first again.
+ inline const TCHAR* const FirstVoiceKey = TEXT("first_voice");
+ inline constexpr double FirstWaitSeconds = 25 * 60;
+ // How squarely a player facing Yaw (the walker's) at Ear looks at From: 0 away or to the side .. 1 straight at it (as INVASION's
+ // PlayerLook). And whether the first voice may come from there now.
+ SIGNAL47_API double LookAt(double Yaw, const FVector& Ear, const FVector& From);
+ SIGNAL47_API bool FirstVoiceMay(double Dist, double Look);
+ // Every frame (US47Phones::LookStep): the held first voice, said once it may be. bMayNow: in play, no panel, no cinematic (the
+ // abduction is asked here). Begin of a game (FS47FreeformSession::Begin) forgets one held from another.
+ SIGNAL47_API void StepFirstVoice(US47Main* M, bool bMayNow);
+ SIGNAL47_API void ForgetFirstVoice();
+ // The rule itself, which Voice and StepFirstVoice ask (and the self-test): HoldFirst at the flash (true: held, say nothing now; the
+ // game's first already had: false). FirstStep each frame at the game's Clock with where it is now (no Mouth: not out): Wait, Say
+ // (and the hold is over) or Lapse (its time gone: the next encounter is the first). Who: the held one's kind, -1 none.
+ enum class EFirst : uint8 { None, Wait, Say, Lapse };
+ SIGNAL47_API bool HoldFirst(bool bFirstHad, int32 Who, double Clock);
+ SIGNAL47_API EFirst FirstStep(double Clock, bool bMayNow, const TOptional<FVector>& Mouth, const FVector& Ear, double Yaw, double& OutDist, double& OutLook);
+ SIGNAL47_API int32 FirstHeldWho();
 
  // ---- in the game ----
  // Freeform with the piece in hand.
