@@ -4,6 +4,7 @@
 #include "S47CalicheGround.h"
 #include "S47DevEvents.h"
 #include "S47FarmWorld.h"
+#include "S47Look86.h"
 #include "S47Main.h"
 #include "S47SaroClip.h"
 #include "S47StreetLamps.h"
@@ -29,6 +30,12 @@ DEFINE_LOG_CATEGORY_STATIC(LogS47Looks, Log, All);
 // -S47DevSweep=/tmp/dir -S47DevSweepGroup="Looks (M6)" runs the group in turn, a picture after each line.
 void FS47DevFreeform::AddLooks(FS47DevEvents& E)
 {
+ // LOOK86-20261117: the 1986 test look (S47Look86.h) on and off, in a group of its own so the Looks (M6) sweep never switches it
+ E.AddFreeform(TEXT("Look 86"), TEXT("Look 86: on / off"), TEXT("the 1986 film look for testing (s47.Look86 0/1; .Grade .Film .Lens 0..1 in the console); nothing saved"), [this]
+ {
+  const bool bOn = FS47Look86::Toggle();
+  Tell(true, bOn ? TEXT("Look 86 on: grade, film and lens over the game's picture.") : TEXT("Look 86 off: the picture as before."), 4);
+ });
  static const TCHAR* const Group = TEXT("Looks (M6)");
  const auto Log = [](const TArray<FString>& Lines) { for (const FString& L : Lines) UE_LOG(LogS47Looks, Display, TEXT("S47: M6 %s"), *L); };
  // Stand at a place given in the road's terms (as the relief probe's views are), at an hour, and look at another, Lift metres over the eye.
