@@ -619,7 +619,7 @@ bool S47HudGauges::SelfTest(TArray<FString>& Lines)
 	Check(Handwritten(TEXT("OPS"), true) == TEXT("OPS") && Handwritten(TEXT("TRACKING PC"), true) == TEXT("Tracking PC")
 		&& Handwritten(TEXT("REPAIR THE WEST BRANCH AT ANTENNA S-13"), false) == TEXT("Repair the west branch at antenna S-13")
 		&& Handwritten(TEXT("A LETTER FROM DR. WARD'S OFFICE"), false) == TEXT("A letter from Dr. Ward's office") && Handwritten(TEXT("DALE'S DESK"), true) == TEXT("Dale's Desk"),
-		TEXT("OPS and PC stay in capitals on the card, S-13 keeps its letter, Dr. Ward his title"));
+		TEXT("OPS and PC stay in capitals on the card, S-13 keeps its letter, Dr. Ward her title"));
 	{
 		const FString Long = TEXT("OPS (corner PC), DAILY WORK: SELECT ONE OF 2 UNFINISHED OBSERVATIONS; TRACK, TUNE AND REGISTER THE NEXT RESULT. COMPLETED RESULTS ARE IN EARLIER WORK. STATION GOAL: ARRAY 12 OF 27.");
 		const TCHAR* Tasks[] = {

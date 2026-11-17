@@ -261,6 +261,9 @@ public:
  static constexpr double NightWatchHeldCloses=30.5*3600.;
  bool FieldWorkHolds() const;
  bool AtSaroNow() const; // on SARO's grounds (its area), what lets a hold go before 04:00
+ // DARK-OUT-20261117: out in the county now, on foot or in the truck, off SARO's ground and not under a roof (S47NightTiers::AwayOutdoors):
+ // where the dark opens the tiers. False with no world.
+ bool AwayOutdoorsNow() const;
  double ShutFor(const FJob& J) const{return NightWatch(J)&&J.bHeldLate?NightWatchHeldCloses:EveningShut(J);}
  // Tests (pure): where the player is for FieldWorkHolds, -1 the world's, 0 at SARO, 1 away 1 km off a source, 2 out at it, 3 away 3 km off.
  void TestFieldPlace(int32 Where){TestPlace=Where;}
@@ -428,7 +431,7 @@ public:
  // M7-HUD-20261109: the objective as the HUD's card says it, at most S47HudGauges::CardMost characters: the place and the next thing
  // to do. Objective() stays whole for the pause menu and the notebook.
  FString HudObjective() const;
- // Dr. Ward's letter or his assessment waiting (FS47Predecessor::TaskLine "MAILBOX / ...", "OPS / There is a letter ...", "OPS / Dr.
+ // Dr. Ward's letter or her assessment waiting (FS47Predecessor::TaskLine "MAILBOX / ...", "OPS / There is a letter ...", "OPS / Dr.
  // Ward's assessment ..."): the next thing to do once the first shift is done.
  static bool LetterWaits(const FString& Line);
  // TASKS-TEN-20261113 (change 3): a line that says how things stand (SARO under review, the post's flag up, a parcel due, YOU / Tired):
@@ -510,6 +513,9 @@ public:
  double BodyStartHour(int32 Night) const;
  bool QuietNight(int32 Night) const;
  bool TheirHoursNow(double AtClock) const;
+ // DARK-OUT-20261117: the same where the player is: bAwayOutdoors (AwayOutdoorsNow) starts them as much earlier as the full tier moves out
+ // there (S47NightTiers::AwayStartHour), still until six and never on a calm night; false: TheirHoursNow(AtClock).
+ bool TheirHoursNow(double AtClock,bool bAwayOutdoors) const;
  // Past the night's start, calm or not: a call can come on a calm night too. Leads nowhere then.
  bool NightStarted(double AtClock) const;
  int32 TimesTaken() const{return TakenCount;}

@@ -18,6 +18,9 @@
 #include "S47UI.h"
 #include "S47Walker.h"
 #include "S47Web.h"
+#include "S47World.h"
+#include "S47Taken.h"
+#include "S47NightTiers.h"
 #include "HAL/PlatformMisc.h"
 #include "Misc/CommandLine.h"
 #include "Misc/Parse.h"
@@ -269,6 +272,13 @@ FString FS47FreeformSession::PulsePacketLine(const FJob& J) const
  }
 }
 bool FS47FreeformSession::AtSaroNow() const{return M&&M->Web&&M->Web->Area()==TEXT("saro");}
+bool FS47FreeformSession::AwayOutdoorsNow() const
+{
+ if(!M||!M->Web||!M->Player)return false;
+ const bool bDriving=M->World&&M->World->bDriving;
+ // By the area and where in it first; the roof's trace only when that leaves it open (on foot, out of SARO's ground).
+ return S47NightTiers::AwayOutdoors(M->Web->Area(),M->Player->Pos.X,M->Player->Pos.Z,bDriving,[this]{return Taken&&Taken->Indoors();});
+}
 bool FS47FreeformSession::FieldWorkHolds() const
 {
  if(!SourcesLive())return false;

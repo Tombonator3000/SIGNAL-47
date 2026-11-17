@@ -286,6 +286,8 @@ public:
  int32 BigHappened() const{return BigPast.IsEmpty()?BigNight:BigPast[0].Night;}
  // CHAIN-4: the night the latest round came (its day after: 1420, the night log), 0 while the next waits; the round still to come, -1 none.
  int32 BigLatest() const{return BigNight;}
+ // LOOP-R11A-20261117: the round now (0 to BigRounds-1; BigLatest is its night once it has come)
+ int32 BigRoundNow() const{return BigRound;}
  int32 BigAhead() const{return BigNight==0?BigRound:BigRound+1<BigRounds?BigRound+1:-1;}
  bool BigLive() const{return Now.Id==TEXT("big_night");}
  // N1110 (pace, critic 2): clock seconds of the last false alarm (S47Calm), -1e9 if none: the animals' lone warning keeps clear of it.
@@ -518,6 +520,10 @@ private:
  static const TCHAR* LeadIndoorAlt(const FString& Id,double H,double At,uint32 Sit);
  // The danger's lead, as PlanTonight draws it (Leads: what was added as a lead).
  static void DangerLead(TMap<FString,double>& InPlan,TSet<FString>& InLeads,double InDangerAt,int32 Night);
+ // DARK-OUT-20261117: the hour the night's build-up (DangerLead, PlanCues) leads to: the slot's SARO hour, or the county's (Out) when one
+ // of the outdoor shapes is planned there, whichever is sooner, so that the dogs and the cues always come before it. Pure.
+ static double LeadHour(double At,double Out,bool bOutShape){return bOutShape&&Out>0?(At>0?FMath::Min(At,Out):Out):At;}
+ double LeadAt=-1; // tonight's LeadHour (PlanTonight), what PlanCues leads to
  // Day: the game's day (LastDays, saved, so that a Continue inside its window does not hear it again). OutAlt: what it became.
  // Without a game (the self-test) only the plan and LastDays move.
  bool StepLeadIndoors(double H,uint32 Sit,int32 Night,int32 Day,FString* OutAlt=nullptr,FString* OutLead=nullptr);

@@ -68,7 +68,7 @@ namespace S47PredecessorText
  // bBook: Reyes's notebook given to the deputy (T16-17).
  FString Followed(bool bWagon,bool bDeputy,bool bPayReturned,bool bThermos=false,bool bBook=false);
  FString Stays(const FString& Dated,int32 Filed,int32 Concluded,int32 Dishes,int32 Arrears,bool bKnowsMuch,const FString& FoundOut=FString());
- // Day 22: the county's inspector writes ahead of the assessment, about the one thing he will look at first.
+ // Day 25 (LOOP-R11A-20261117; was 22): the county's inspector writes ahead of the assessment, about the one thing he will look at first.
  // Weakest: 0 cases, 1 the array, 2 the work, 3 the carried line, 4 readable records, 5 nothing he can find.
  FString Inspector(const FString& Dated,const FString& Assess,int32 Weakest);
  FString KnowsEnough(const FString& Dated,int32 Filed,int32 Concluded,int32 Dishes,int32 Arrears,const FString& CloseOn);

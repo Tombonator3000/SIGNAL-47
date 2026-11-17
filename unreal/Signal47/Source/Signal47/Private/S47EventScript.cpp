@@ -343,7 +343,9 @@ bool GatesHold(const FS47EventGates& G,const FS47ScriptNow& Now,const FString& A
  if(G.DayFrom>0&&Now.Day<G.DayFrom){Why=FString::Printf(TEXT("the script waits for day %d"),G.DayFrom);return false;}
  if(G.DayTo>0&&Now.Day>G.DayTo){Why=FString::Printf(TEXT("the script ended on day %d"),G.DayTo);return false;}
  if(G.HourFrom>=0&&G.HourTo>=0&&!S47Script::InHours(Now.Hour(),G.HourFrom,G.HourTo)){Why=TEXT("not the script's hours");return false;}
- if(G.bTier&&!S47NightTiers::Allows(G.Tier,Now.Hour(),Now.Night,G.bEarly)){Why=FString::Printf(TEXT("the night's tier is not %s yet"),S47NightTiers::Name(G.Tier));return false;}
+ // DARK-OUT-20261117: the tier by the player's place (S47NightTiers::AtPlace); a script held to SARO's area alone keeps SARO's (as FS47Rhythm::HeldToSaro)
+ const bool bOutThere=Now.bAwayOutdoors&&!(G.Areas.Num()==1&&G.Areas[0]==TEXT("saro"));
+ if(G.bTier&&!S47NightTiers::AllowsAt(G.Tier,Now.Hour(),Now.Night,bOutThere,G.bEarly)){Why=FString::Printf(TEXT("the night's tier is not %s yet"),S47NightTiers::Name(G.Tier));return false;}
  if(G.Areas.Num()&&!G.Areas.Contains(Area)){Why=TEXT("not in the script's areas");return false;}
  if(Roll>=G.Odds){Why=TEXT("the script's odds say not tonight");return false;}
  for(const FS47ScriptCond& C:G.If)

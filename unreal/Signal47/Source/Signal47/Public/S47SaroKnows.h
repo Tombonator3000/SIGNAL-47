@@ -30,7 +30,9 @@ public:
  // LandingDay: the first day a landing was logged (0 none). UnsentDay: the first night with a landing, prints or a figure that has
  // gone to Ward neither in a night file nor in a weekly report (0 none).
  // UnsentKind (LOOP-R5A-20261117): the finding's key of that night, so that Ward's telex names it in the player's own words.
- struct FIn{int32 Day=1,Filed=0,LandingDay=0,UnsentDay=0;double Hour=12;bool bAtSaro=false,bWardHours=false;FString UnsentKind;};
+ // LOOP-R11A-20261117: BigRound, BigNight: the big night's round and its night while its days after run (0 none); bBigSent: that
+ // night has gone to Ward (a night file or a weekly report).
+ struct FIn{int32 Day=1,Filed=0,LandingDay=0,UnsentDay=0,BigRound=0,BigNight=0;double Hour=12;bool bAtSaro=false,bWardHours=false,bBigSent=false;FString UnsentKind;};
  // Fired: delivered (on the telex, in the box, the number rung, the folder opened, the car heard, the paper printed), with its day.
  // Met: the player has it in hand (torn off, out of the box, read), with its day; then the notebook has its thread.
  // LOOP-R2A-20261116: Check: what was done with the Account 7 check (0 not yet, 1 cashed, 2 kept as evidence, 3 cashed and Meridian
@@ -41,7 +43,9 @@ public:
  // TRACKING; BearingDay is then the day it was plotted and circled). Calls/CallDay: how far the number has gone (0 none at night, 1 the
  // voice about April, 2 the breathing, 3 the second voice) and the day of the last; GateDay/GateMet: the envelope left in the box the
  // morning after the car; MineDay: the pencil on the boards at the mine, found after the plotted bearing. All saved only when set.
- struct FState{TMap<FString,int32> Fired,Met;int32 AdIssue=0,WardNight=0,Check=0,CheckDay=0,CheckAd=0,BearingDay=0,ReyesDay=0,BearingSeen=0,Calls=0,CallDay=0,GateDay=0,GateMet=0,MineDay=0;};
+ // LOOP-R11A-20261117: AheadRound, the big round (counted from 1) whose night Ward's office noted before it was sent; 0 not yet. Saved
+ // only when set ("aheadRound").
+ struct FState{TMap<FString,int32> Fired,Met;int32 AdIssue=0,WardNight=0,Check=0,CheckDay=0,CheckAd=0,BearingDay=0,ReyesDay=0,BearingSeen=0,Calls=0,CallDay=0,GateDay=0,GateMet=0,MineDay=0,AheadRound=0;};
  // LOOP-R4A-20261117 (critic, round 4: the traces are there but not counted): a notebook sheet "CANDLEWOOD n OF 8" over the threads met;
  // at eight of eight a page in Reyes's hand is filed in the records room, behind April's file, and counts two toward what is known of
  // the operator before (FS47Predecessor::Known). A hint, never an explanation.
@@ -56,6 +60,13 @@ public:
  static bool Met(const FState& S,EClue C){return S.Met.Contains(IdOf(C));}
  // Pure: whether a clue not yet fired may come now. Never before its own condition, and never twice.
  static bool Due(EClue C,const FState& S,const FIn& In);
+ // LOOP-R11A-20261117 (the month's critic: weeks three and four have no beat of theirs): Ward's office notes once more a night not
+ // sent her, the big night of round three or four, the day after it in her hours, after AheadAgainAfter; once in a game (the first
+ // note too, when it never came: then it is that one).
+ static constexpr int32 AheadAgainAfter=16;
+ // AheadAgainTo: puts it on F's telex; false (and nothing changed) when it does not go (the telex full): the rest is not held up.
+ static bool AheadAgainTo(class FS47FreeformSession& F,FState& S,const FIn& In,const FString& Date);
+ static bool AheadAgainDue(const FState& S,const FIn& In){return S.AheadRound<=0&&Met(S,EClue::Meridian)&&In.Day>AheadAgainAfter&&In.BigRound>=2&&In.BigNight>0&&In.Day>In.BigNight&&!In.bBigSent&&In.bWardHours;}
  // LOOP-R2-SARO-OUT-20261116 (critic, round 2: «SaroKnows skal sende spilleren UT»): every trace is at SARO, so one of them points out.
  // Once the code word is met, April's file held to the lamp shows one figure through the black of the last line (04/13): a bearing from
  // the station, toward the Esperanza mine, where Reyes's last survey tag is. Opening the file then pencils its circle on the map, once
@@ -146,6 +157,7 @@ public:
  // LOOP-R5A-20261117: an observation, no link made for the player
  static const TCHAR* CodewordThought(){return TEXT("CANDLEWOOD, in the classifieds. Signed R.7.");}
  // Kind: the finding's key of the night (FIn::UnsentKind); it is named as the player wrote it down; empty, "your observation".
+ // LOOP-R11A-20261117: Kind "big_night": the array turning by itself (AheadAgainDue).
  static FString AheadText(const FString& Date,const FString& Kind=FString());
  static FString CheckText();
  static FString ThreadText(EClue C,bool bNight=true);
@@ -166,6 +178,7 @@ private:
  double Look=0;
  bool Gather(FIn& Out) const;
  void Deliver(EClue C,const FIn& In);
+ bool DeliverAgain(const FIn& In);
  void Meet(EClue C,int32 Day);
  void Note(EClue C) const;
  FString DateOf(int32 Day) const;

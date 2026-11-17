@@ -124,6 +124,7 @@ struct FS47ScriptNow
  double Clock=8*3600.;         // the session's world clock (seconds since the first day's midnight)
  bool bHasRoad=false;FVector2D Road=FVector2D::ZeroVector; // the player, road-local
  bool bIndoors=false,bInTruck=false;
+ bool bAwayOutdoors=false;     // DARK-OUT-20261117: out in the county (FS47FreeformSession::AwayOutdoorsNow): an event script's tier gate is the county's
  TArray<FString> Weather;      // the words that hold now: clear or cloudy, windy or calm, dust, shower, storm
  double MoonLit=.5;bool bMoonUp=false;
  bool bBigEvent=false;FString BigWhy;
