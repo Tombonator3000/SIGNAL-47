@@ -7298,7 +7298,7 @@ bool FS47Happenings::SelfTest(TArray<FString>& Lines)
    const double In=FVector2D::Distance(FVector2D(C.X,C.Z),FVector2D(Tx,Tz));
    FS47MapView V;if(bC)S47FieldMap::AddSlipCircle(V,C);
    const TArray<S47FieldMap::FSlipCircle> Back=S47FieldMap::SlipCircles(V);
-   Check(bC&&!bBefore&&!bNoon&&bDone&&Done.bChecked&&!C.bChecked&&!bOff&&C.R>0&&In>1&&In<C.R*.5&&C.Label==TEXT("Night 1 array, 00:04")&&C.Where.EndsWith(TEXT("of SARO"))
+   Check(bC&&!bBefore&&!bNoon&&bDone&&Done.bChecked&&!C.bChecked&&!bOff&&C.R>0&&In>1&&In<C.R*.5&&C.Label==TEXT("Night 1 array, 00:04")&&S47FieldMap::IsBurstCircle(C)&&C.Where.EndsWith(TEXT("of SARO"))
     &&Back.Num()==1&&Back[0].Label==C.Label&&FMath::IsNearlyEqual(Back[0].R,C.R),
     FString::Printf(TEXT("TOM-BURST: the burst's «on your map» is a red circle round its place (%.0f m in, %s), until the noon after, ticked once found"),In,*C.Where));
   }
