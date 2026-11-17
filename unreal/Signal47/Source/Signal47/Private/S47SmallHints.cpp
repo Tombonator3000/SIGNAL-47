@@ -139,7 +139,8 @@ void S47SmallHints::Play(US47Main* M,const FString& Id,const FVector& Anchor)
    A.Sfx(Latch,O);O.When=.4f;O.Rate=.92f;A.Sfx(Latch,O);
    UE_LOG(LogTemp,Display,TEXT("S47: small hint service_door_open: the service door is locked; its handle is tried"));
   }
-  else if(M->Web)M->Web->SetDoorById(ServiceDoor,true,false);
+  // TOM-LOCKS-20261117: by its item id (SetDoorById takes the door's own id, "east", and so never opened it)
+  else if(M->Web)M->Web->SetDoorOpen(ServiceDoor,true,false);
  }
  else if(Id==TEXT("antenna_creak"))
  {

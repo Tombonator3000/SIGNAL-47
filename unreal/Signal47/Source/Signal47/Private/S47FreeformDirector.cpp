@@ -70,6 +70,7 @@
 #include "CoreGlobals.h"
 #include "UObject/UObjectGlobals.h"
 #include "UObject/GarbageCollection.h"
+#include "S47SaroLocks.h"
 #include "../../../../Narrative/Freeform/generated/FreeformEvents.inl"
 
 DEFINE_LOG_CATEGORY_STATIC(LogS47FreeformDirector,Log,All);
@@ -1056,6 +1057,14 @@ void FS47FreeformDirector::Apply()
    if(M->Audio)M->Audio->Sfx(TEXT("thudSoft"),FS47Sound{.Gain=.6f,.At=Anchor});
    const bool bDoorOpen=M->Web&&M->Web->IsDoorOpen(TEXT("doorEast")); // LOOP-R10B: the service door standing open is its way in
    if(bDoorOpen)UE_LOG(LogS47FreeformDirector,Display,TEXT("S47: service_presence: the service door stands open; it comes in by it"));
+   // TOM-LOCKS-20261117 (S47SaroLocks): locked, its handle is tried from the landing and the lock holds; the yard's visit keeps to its
+   // usual places (the windows, the roof, the yard: the building rule's other ways stay)
+   if(!bDoorOpen&&!S47SaroLocks::VisitorMayOpen(S47SaroLocks::LockedNow(M,TEXT("doorEast")))&&M->Audio&&M->Web)if(const FS47WebItem* Door=M->Web->Item(TEXT("doorEast")))
+   {
+    const FVector At=M->Web->ObjAt(Door->Node).WorldPosition();const FString Latch=M->Audio->Or(TEXT("door_latch"),TEXT("switch"));
+    M->Audio->Sfx(Latch,FS47Sound{.Gain=.45f,.Rate=.85f,.At=At,.When=1.2f});M->Audio->Sfx(Latch,FS47Sound{.Gain=.4f,.Rate=.92f,.At=At,.When=1.6f});
+    UE_LOG(LogS47FreeformDirector,Display,TEXT("S47: service_presence: the service door is locked; its handle is tried, it keeps to the yard"));
+   }
    if(HeardHere(M,Anchor,20,false)){if(M->UI)M->UI->Toast(bDoorOpen?TEXT("A heavy scrape at the service door. It is standing open."):TEXT("A heavy scrape beyond the service door. Something moves against the yard fence."),5);}
    else DuskOrb.LeaveFor(TEXT("gate"),FString(),Anchor,M->Freeform->Clock());
   }
@@ -1810,7 +1819,7 @@ void FS47FreeformDirector::Step(double Dt)
    const auto Mode=Event==TEXT("service_presence")?FS47RoswellBrain::EMode::Hunt:FS47RoswellBrain::EMode::Curious;
    // LOOP-R10B: the yard's visit comes in by the service door when it stands open (its places by the door first; none in reach for
    // twenty seconds, the usual places)
-   const bool bByDoor=Event==TEXT("service_presence")&&M->Web->IsDoorOpen(TEXT("doorEast"))&&Age<20;
+   const bool bByDoor=Event==TEXT("service_presence")&&M->Web->IsDoorOpen(TEXT("doorEast"))&&S47SaroLocks::VisitorMayOpen(S47SaroLocks::LockedNow(M,TEXT("doorEast")))&&Age<20;
    if(G->ControlledSpawn(1,Mode,false,bByDoor?TOptional<FVector>(ServiceDoorWay()):TOptional<FVector>())>0)
    {Stage=1;Changed();if(bByDoor)UE_LOG(LogS47FreeformDirector,Display,TEXT("S47: service_presence: picks the service door, the body outside it"));}
    else if(Age>35)Finish(false);return;

@@ -38,6 +38,12 @@ namespace S47SaroLocks
  SIGNAL47_API bool HandleOpens(bool bLocked,bool bOpen);
  // Whatever would open a door at night by itself: not a locked one (it may try the handle).
  SIGNAL47_API bool VisitorMayOpen(bool bLocked);
+ // A lock holds against the handle and whatever comes to the door: in a live session, locked, the door shut.
+ SIGNAL47_API bool LockHolds(bool bLive,bool bLocked,bool bShut);
+ // Never a lock nobody can turn: a locked door whose keyhole could not be put on it (given up, or not there after GraceSeconds of
+ // trying) is unlocked again.
+ inline constexpr double GraceSeconds=8.;
+ SIGNAL47_API bool DropUnusable(bool bLocked,bool bGaveUp,double UnbuiltFor);
  SIGNAL47_API FString PartLabel(EPart Part,bool bLocked,bool bKeys,bool bShut);
  SIGNAL47_API FString LockedHandleLabel(bool bOutside);
  // The saved set: only known doors, sorted; Write leaves nothing when none is locked.
@@ -57,6 +63,7 @@ namespace S47SaroLocks
  SIGNAL47_API FString HandleLabel(const US47Main* M,const FString& DoorId);
  // FS47FreeformSession::Begin / Save. Load(nullptr game) is ignored (a session made only to read a save).
  SIGNAL47_API void Load(const US47Main* M,const S47J::FObj& Saved);
+ SIGNAL47_API void LoadState(const S47J::FObj& Saved); // the state itself, whatever the game (Load and the self test)
  SIGNAL47_API void Save(const S47J::FObj& O);
  SIGNAL47_API bool SelfTest(TArray<FString>& Lines);
 }

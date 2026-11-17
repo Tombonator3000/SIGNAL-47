@@ -39,6 +39,7 @@ namespace S47SaroLocksLocal
   TWeakObjectPtr<UStaticMeshComponent> Pick[2], Turn;
   FQuat TurnOpen = FQuat::Identity, TurnShut = FQuat::Identity;
   bool bTurnShown = false;
+  double Unbuilt = 0; // seconds without a usable keyhole on it
  };
  struct FState
  {
@@ -269,6 +270,8 @@ const FDoorSpec& Door(int32 I) { return Specs[FMath::Clamp(I, 0, DoorCount() - 1
 int32 Find(const FString& Id) { for (int32 I = 0; I < DoorCount(); ++I) if (Id == Specs[I].Id) return I; return INDEX_NONE; }
 
 bool OutsideOf(const FDoorSpec& D, double X, double Z) { return ((D.bPlaneX ? X : Z) - D.Plane) * D.Out > 0; }
+bool LockHolds(bool bLive, bool bLocked, bool bShut) { return bLive && bLocked && bShut; }
+bool DropUnusable(bool bLocked, bool bGaveUp, double UnbuiltFor) { return bLocked && (bGaveUp || UnbuiltFor >= GraceSeconds); }
 bool MayTurn(EPart Part, bool bKeys, bool bShut) { return bShut && (Part == EPart::ThumbTurn || bKeys); }
 bool HandleOpens(bool bLocked, bool bOpen) { return bOpen || !bLocked; }
 bool VisitorMayOpen(bool bLocked) { return !bLocked; }
@@ -301,12 +304,12 @@ bool IsLocked(const FString& DoorId) { return State().Locked.Contains(DoorId); }
 bool LockedNow(const US47Main* M, const FString& DoorId)
 {
  const int32 D = Find(DoorId);
- return D != INDEX_NONE && Session(M) && IsLocked(DoorId) && Shut(M, D);
+ return D != INDEX_NONE && LockHolds(Session(M) != nullptr, IsLocked(DoorId), Shut(M, D));
 }
 bool RefuseHandle(US47Main* M, const FString& DoorId)
 {
  const int32 D = Find(DoorId);
- if (D == INDEX_NONE || !Session(M) || HandleOpens(IsLocked(DoorId), !Shut(M, D))) return false;
+ if (D == INDEX_NONE || !LockedNow(M, DoorId)) return false; // LockHolds: the handle does not open it (HandleOpens)
  Rattle(M, D);
  const bool bOut = PlayerOutside(M, D);
  if (M->UI) M->UI->Toast(bOut ? FString(TEXT("Locked. The key goes in the lock above the handle.")) : FString(TEXT("Locked. The thumb-turn above the handle opens it.")), 3.f);
@@ -327,10 +330,11 @@ FString HandleLabel(const US47Main* M, const FString& DoorId)
  if (D == INDEX_NONE || !LockedNow(M, DoorId)) return FString();
  return LockedHandleLabel(PlayerOutside(M, D));
 }
+void LoadState(const S47J::FObj& Saved) { State().Locked = Read(Saved); }
 void Load(const US47Main* M, const S47J::FObj& Saved)
 {
  if (!M) return;
- State().Locked = Read(Saved);
+ LoadState(Saved);
  if (State().Locked.Num()) UE_LOG(LogS47SaroLocks, Display, TEXT("S47: saro locks: %d door(s) locked in the save"), State().Locked.Num());
 }
 void Save(const S47J::FObj& O) { Write(State().Locked, O); }
@@ -351,8 +355,19 @@ void Update(US47Main* M, double Dt)
  {
   FBuilt& B = S.Built[I];
   if (B.bBuilt && !B.Pick[0].IsValid() && !B.Pick[1].IsValid()) B = FBuilt();
-  if (B.bBuilt && !M->Inter->Get(PartId(I, EPart::Cylinder))) AddItems(M, I, B); // a new interaction list: the parts again
-  if (!B.bBuilt && !B.bGaveUp && bTry) B.bBuilt = Build(M, I, B);
+  if (bTry)
+  {
+   if (B.bBuilt && !M->Inter->Get(PartId(I, EPart::Cylinder))) AddItems(M, I, B); // a new interaction list: the parts again
+   if (!B.bBuilt && !B.bGaveUp) B.bBuilt = Build(M, I, B);
+  }
+  // Never a trap: a lock with no keyhole to turn it by does not stay locked.
+  const bool bUsable = B.bBuilt && (B.Pick[0].IsValid() || B.Pick[1].IsValid());
+  B.Unbuilt = bUsable ? 0. : B.Unbuilt + Dt;
+  if (DropUnusable(IsLocked(Specs[I].Id), B.bGaveUp, B.Unbuilt))
+  {
+   S.Locked.Remove(Specs[I].Id);
+   UE_LOG(LogS47SaroLocks, Warning, TEXT("S47: saro locks: %s unlocked: no keyhole could be put on it (%s), and a lock nobody can turn is not kept"), Specs[I].Id, B.bGaveUp ? TEXT("given up") : TEXT("not built in time"));
+  }
   // the thumb-turn: upright open, across locked
   const bool bOpenTurn = !IsLocked(Specs[I].Id);
   if (B.Turn.IsValid() && B.bTurnShown != bOpenTurn) { B.bTurnShown = bOpenTurn; B.Turn->SetRelativeRotation(bOpenTurn ? B.TurnOpen : B.TurnShut); }
@@ -388,6 +403,24 @@ bool SelfTest(TArray<FString>& Lines)
   const S47J::FObj None = S47J::New(); Write(TSet<FString>(), None);
   Check(Back.Num() == 2 && Back.Contains(TEXT("doorEast")) && Back.Contains(TEXT("eastwing:service-door")) && !None->HasField(TEXT("doorLocks")) && Read(S47J::FObj()).IsEmpty(),
    TEXT("the locks round-trip through the save per door; an unknown id is dropped; none locked writes nothing, an older save reads all unlocked"));
+ }
+ // The real state: Load, IsLocked, Save, and the rule LockedNow/RefuseHandle decide by; put back as it was afterwards.
+ {
+  const TSet<FString> Was = State().Locked;
+  const S47J::FObj In = S47J::New(); S47J::Set(In, TEXT("doorLocks"), TArray<FString>{ TEXT("exitDoor"), TEXT("bogus") });
+  LoadState(S47J::Read(S47J::Write(In)));
+  const bool bLoaded = IsLocked(TEXT("exitDoor")) && !IsLocked(TEXT("doorEast")) && !IsLocked(TEXT("bogus"));
+  const S47J::FObj Out = S47J::New(); Save(Out);
+  const bool bSaved = S47J::Strs(Out, TEXT("doorLocks")) == TArray<FString>{ TEXT("exitDoor") };
+  LoadState(S47J::FObj());
+  const bool bCleared = !IsLocked(TEXT("exitDoor")) && State().Locked.IsEmpty();
+  State().Locked = Was;
+  Check(bLoaded && bSaved && bCleared, TEXT("the live lock state loads from a save, writes back per door, and a new game (no save) clears it"));
+  Check(LockHolds(true, true, true) && !LockHolds(false, true, true) && !LockHolds(true, false, true) && !LockHolds(true, true, false)
+   && LockHolds(true, true, true) == !HandleOpens(true, false) && !LockHolds(true, true, false) == HandleOpens(true, true),
+   TEXT("the handle is refused, and a visitor kept out, only in a live game, locked and shut (the same rule as HandleOpens)"));
+  Check(!DropUnusable(true, false, GraceSeconds * .5) && DropUnusable(true, true, 0) && DropUnusable(true, false, GraceSeconds) && !DropUnusable(false, true, 99),
+   TEXT("never a trap: a locked door with no keyhole (given up, or none after the grace) is unlocked; a working one is not"));
  }
  Check(!VisitorMayOpen(true) && VisitorMayOpen(false), TEXT("what comes to a door at night does not open a locked one (it may try the handle)"));
  {

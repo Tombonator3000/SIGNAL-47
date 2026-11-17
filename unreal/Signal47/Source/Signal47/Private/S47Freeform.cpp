@@ -5818,7 +5818,7 @@ bool FS47FreeformSession::Use(const FString& Id)
  const bool bLoopLive=DoorLoop&&DoorLoop->Active(); // TOM-LOCKS-20261117: the loop has the doors while it lasts
  if(DoorLoop&&DoorLoop->Use(Id))return true; // N1110 (N1110-6): an outer door of SARO that lets the player in at the other
  // TOM-LOCKS-20261117: a locked door: its handle rattles, from either side; only the keyhole (S47SaroLocks) turns the lock
- if(bLoopLive)S47SaroLocks::LoopReleases(M,Id);
+ if(bLoopLive||(DoorLoop&&DoorLoop->Active()))S47SaroLocks::LoopReleases(M,Id); // live before or after the call: its way out is not held
  if(S47SaroLocks::RefuseHandle(M,Id))return true;
  if(Fatigue&&Id==TEXT("diner:waitress"))Fatigue->AtDiner(true); // the cup she pours is drunk (M5 critic 3; FS47Fatigue checks she is there), 35 cents (FATIGUE-COFFEE-20261114)
  if(Townsfolk&&Townsfolk->Use(Id))return true; // the Mesa's waitress (TOWNSFOLK-20261108)
