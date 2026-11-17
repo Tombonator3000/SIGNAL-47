@@ -28,6 +28,7 @@
 #include "S47Attention.h"
 #include "S47DoorLoop.h"
 #include "S47SaroKnows.h"
+#include "S47SaroLocks.h"
 #include "S47PinBoard.h"
 #include "S47Enlarger.h"
 #include "S47Darkroom.h"
@@ -226,6 +227,7 @@ void FS47FreeformSession::Begin(const S47J::FObj& Saved,bool bLethal,bool bOneNi
  Work.Reset();Findings.Reset();FindingDays.Reset();MysterySteps={0,0,0};Upgrades={false,false,false};SavedAngles.Reset();bRestoreAngles=false;Feedback.Empty();PhenomenonId.Empty();
  LoadBinder(Saved); // RECORDS-BINDER: when each packet went in ("binderFiled"); a save from before has none
  FieldSources.Begin(S47J::Obj(Saved,TEXT("sources"))); // FIELD-SOURCES-20261114 trinn 1 (optional; an older save: an empty register). Before the happenings, which draw the night's lead
+ S47SaroLocks::Load(M,Saved); // TOM-LOCKS-20261117: which of SARO's doors are locked ("doorLocks"; a new game, an older save: none)
  S47LocationCards::Load(this,Saved); // critic 12 Nov: today's location cards ("locationCards"; a save from before has none)
  if(Saved)
  {
@@ -5813,7 +5815,11 @@ bool FS47FreeformSession::Use(const FString& Id)
 {
  if(!bActive)return false;
  if(RefuseLocked(Id))return true; // FIX-20261110: the station's doors, before the keys are out of the mailbox
+ const bool bLoopLive=DoorLoop&&DoorLoop->Active(); // TOM-LOCKS-20261117: the loop has the doors while it lasts
  if(DoorLoop&&DoorLoop->Use(Id))return true; // N1110 (N1110-6): an outer door of SARO that lets the player in at the other
+ // TOM-LOCKS-20261117: a locked door: its handle rattles, from either side; only the keyhole (S47SaroLocks) turns the lock
+ if(bLoopLive)S47SaroLocks::LoopReleases(M,Id);
+ if(S47SaroLocks::RefuseHandle(M,Id))return true;
  if(Fatigue&&Id==TEXT("diner:waitress"))Fatigue->AtDiner(true); // the cup she pours is drunk (M5 critic 3; FS47Fatigue checks she is there), 35 cents (FATIGUE-COFFEE-20261114)
  if(Townsfolk&&Townsfolk->Use(Id))return true; // the Mesa's waitress (TOWNSFOLK-20261108)
  if(AudioDesk&&AudioDesk->Use(Id))return true;
@@ -5849,6 +5855,7 @@ bool FS47FreeformSession::Use(const FString& Id)
 FString FS47FreeformSession::Label(const FString& Id)const
 {
  if(!bActive)return FString();
+ {const FString Locked=S47SaroLocks::HandleLabel(M,Id);if(!Locked.IsEmpty())return Locked;} // TOM-LOCKS-20261117
  // TELEX-20261109
  if(Id==TEXT("telex")&&TelexReady())return TEXT("Tear off the telex");
  if(Id==TEXT("telex")&&!TelexSheets.IsEmpty()&&HasPower())return TEXT("The telex is printing");
@@ -6206,7 +6213,7 @@ const TSet<FString>& FS47FreeformSession::ListedSaveKeys()
  static const TSet<FString> Listed={
  TEXT("aftermath"),TEXT("alarm"),TEXT("anomaly"),TEXT("arrayJob"),TEXT("audioCursor"),TEXT("audioSource"),TEXT("balloon"),TEXT("brokenTubes"),
  TEXT("calendar"),TEXT("camFlash"),TEXT("care"),TEXT("carried"),TEXT("cases"),TEXT("caseSheets"),TEXT("cash"),TEXT("clock"),TEXT("cross"),
- TEXT("crossRunning"),TEXT("crossSample"),TEXT("darkroom"),TEXT("dead"),TEXT("decor"),TEXT("deputy"),TEXT("director"),TEXT("discovered"),
+ TEXT("crossRunning"),TEXT("crossSample"),TEXT("darkroom"),TEXT("dead"),TEXT("decor"),TEXT("deputy"),TEXT("director"),TEXT("discovered"),TEXT("doorLocks"),
  TEXT("driveCheck"),TEXT("economyRevision"),TEXT("eventPlaces"),TEXT("farmSite"),TEXT("fatigue"),TEXT("field"),TEXT("fieldFocus"),TEXT("fieldTests"),
  TEXT("findingDays"),TEXT("findings"),TEXT("floorWokeNight"),TEXT("gear"),TEXT("guideFocus"),TEXT("guideServiceBaseline"),TEXT("guideSupply"),TEXT("guideSupplyBaseline"),
  TEXT("happenings"),TEXT("houseDoors"),TEXT("indoorDread"),TEXT("jobs"),TEXT("jobSeed"),TEXT("journal"),TEXT("kit"),TEXT("lethal"),TEXT("loan"),
@@ -6229,6 +6236,7 @@ S47J::FObj FS47FreeformSession::Save()const
  SaveBinder(O); // RECORDS-BINDER: "binderFiled", only when a packet has gone in
  SaveDossier(O); // EVIDENCE-DOSSIER: "dossier", only once something is tagged
  if(const S47J::FObj Src=FieldSources.Save();Src.IsValid())S47J::Set(O,TEXT("sources"),Src); // FIELD-SOURCES-20261114 trinn 1, only once there is one
+ if(M)S47SaroLocks::Save(O); // TOM-LOCKS-20261117: "doorLocks", only while one is locked
  S47LocationCards::Save(this,DayNumber,O); // critic 12 Nov: "locationCards", today's only
  S47J::Set(O,TEXT("selected"),Selected);S47J::Set(O,TEXT("audioSource"),AudioSourceIndex);S47J::Set(O,TEXT("audioCursor"),AudioCursor);S47J::Set(O,TEXT("settle"),Settle);if(!ArrayJob.IsEmpty())S47J::Set(O,TEXT("arrayJob"),ArrayJob);S47J::Set(O,TEXT("cross"),CrossPoint);S47J::Set(O,TEXT("crossSample"),CrossSample);S47J::Set(O,TEXT("crossRunning"),bCrossRunning);
  TArray<TSharedPtr<FJsonValue>> Jobs;
@@ -6353,6 +6361,7 @@ bool FS47FreeformSession::SelfTest(TArray<FString>& Lines)
  }
  OK&=SS47TapeScope::SelfTest(Lines); // D45-20261110: each take's own look on the reel deck's displays
  OK&=FS47Attention::SelfTest(Lines); // N1110: the attention curve, its thresholds, sabotage and the visit
+ OK&=S47SaroLocks::SelfTest(Lines); // TOM-LOCKS-20261117: the locks turn at the keyhole only, the key outside, the thumb-turn inside, saved per door
  OK&=FS47DoorLoop::SelfTest(Lines); // N1110 (N1110-6): the door loop's steps, cap, reset and words
  OK&=FS47SaroKnows::SelfTest(Lines); // SARO-KNOWS-20261114: the order, the gates, once, the save and the words
  OK&=S47GoalLine::SelfTest(Lines); // N1110 (N1110-9): the three goal lines on NOW
