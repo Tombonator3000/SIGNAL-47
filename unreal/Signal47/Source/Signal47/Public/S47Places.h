@@ -112,6 +112,34 @@ public:
  // near its place, gets the one thought (StepSlips).
  static constexpr double WideRing=300.,WideSearch=75.,WideNear=60.;
  static const TCHAR* WideThought(){return TEXT("The circle's wide. A better fix would narrow it.");}
+ // R9A-20261117 (paper-play critic 2: a 6 m place in a 450 m circle): the same search, when its slip points at a place not found or
+ // heard of yet, puts that place on the map with a question mark (Hear) and says so instead: once per slip (the search starts once, as
+ // the circle is first stood in). Pure: 1 the pin and WidePinThought, 2 WideThought (once a game), 0 nothing.
+ static const TCHAR* WidePinThought(){return TEXT("The circle's wide. The plotter's best guess is pencilled on your map.");}
+ static int32 WideSays(bool bPinnable,bool bWideSaid){return bPinnable?1:bWideSaid?0:2;}
+ // R9A-20261117 (critic 1): the first look at the place a live slip from SARO points at says so, once (it is the find).
+ static const TCHAR* SlipFoundToast(){return TEXT("BEARING SLIP / This is what the array pointed at.");}
+ bool LiveSlipAt(const FString& Id,double Now) const;
+ // What Use toasts on a look at Id (bFirst: the find): SlipFoundToast when a live slip points there, else empty.
+ FString FoundToast(const FString& Id,bool bFirst,double Now) const;
+ // R9A-20261117 (review, critic 9): the line shack's tally up by one, as the Esperanza mission says it at the shack (S47MissionMine), and
+ // the shack's own words once that has been said (its record "esperanza-followup" holds the line): "four" for "three". Pure.
+ static const TCHAR* ShackTallyUp(){return TEXT(" The tally on the door frame is up by one since you were here: the last group has four now.");}
+ static FString ShackFinding(bool bTallyUp);
+ // R9A-20261117 (critic 8): a live slip toward the place of the next morning's daylight trace, looked at in the dark: the ground cannot
+ // be read yet. TraceSlipDay: the day of that trace when a live slip from SARO points at Id for one, else 0. TooDark: what is said
+ // then instead of NothingNew (Use: from 19:00 to 06:00, the trace not yet kept).
+ // OutWhen: that slip's NoonWords at Now ("before noon", "by noon tomorrow"). DarkAtTrace: whether TooDark is said at Hour (19:00 to 06:00,
+ // a trace day, not kept). Pure.
+ int32 TraceSlipDay(const FString& Id,int32 Seed,double Now,FString* OutWhen=nullptr) const;
+ static bool DarkAtTrace(double Hour,int32 TraceDay,bool bKept);
+ static FString TooDark(const FString& When);
+ // R9A-20261117 (critics 4 and 6): what a dead-end place points on to (a place it puts on the map: the stake's arrow read backwards,
+ // the trough's prints), the line said when it does, and the first find's footer. Pure.
+ static FString PointsOnTo(const FString& Id);
+ static FString PointsOnLine(const FString& Id,const FString& MapKey);
+ static FString FoundFooter(const FString& Id,bool bFirst);
+ static const TCHAR* MillOlderTracks(){return TEXT(" Under the new tracks, older ones, the same tread as the station truck.");}
  // D45-20261110: the circle's radius by the spread (the mended branches): 450 m with none, down to 140 m with four or more.
  static double RingFor(double Spread){return Spread>=40?450.:Spread>=20?320.:Spread>=12?240.:Spread>=7?180.:140.;}
  // Pure: the circle round B's To, its centre off To by up to .45 R (Roll 0 to 1), the whole circle inside the rim, not on a hill that
@@ -267,7 +295,9 @@ private:
  bool bMillThought=false; // D48-20261110
  // PLAYTEST-20261115 (Tom: nothing says the circle shrinks with a better bearing): the first long search in a wide circle that
  // turns up nothing gets one thought (StepSlips); said once in a game, saved ("wideSaid").
- bool bWideSaid=false;int32 WideFix=-1;double WideIn=0;
+ // R9A-20261117 (review): the searched slip by its identity (WideKeyOf: day, clock, bearing, target, note), not an index into Fixes.
+ bool bWideSaid=false;FString WideKey;double WideIn=0;
+ static FString WideKeyOf(const FBearing& B);
  int32 LastFixDay=0;
  void StepSlips(double Dt); // D45-20261110: the player inside a live slip's circle checks it
  // FIELD-SOURCES-20261114 trinn 2: the feed cable under the printer (built once SARO's room is there), usable while it is loose
@@ -278,6 +308,11 @@ private:
  // T16-17 (→ M1): a slip is ticked off once its circle is stood in, or its place found; a slip toward a place already found for the
  // trace the next morning leaves there (TracePlace), once that trace is kept.
  bool Checked(const FBearing& B) const;
+ // R9A-20261117 (paper-play critic 1: the row ticked on entering the circle with nothing found): Checked by its facts. A note's circle or
+ // a slip toward no place of the land (an event's, a source's) is checked by standing in it; a slip toward a place only once that place
+ // is found (standing in the circle only toasts); found before, once the next morning's trace there is kept (bTraceDue, bTraceKept).
+ // An older save's bVisited slip toward a place not found shows unticked until it is. Pure.
+ static bool CheckedBy(const FBearing& B,bool bFollowed,bool bFound,bool bTraceDue,bool bTraceKept);
  // MISSION-CIRCLE-20261116 (Tom, d76): a slip the planned mission has followed up (its second fix is in): ticked, paled, no wedge or
  // NOW row; the mission's own circle takes over (FS47FreeformDirector::MissionCircle).
  bool Followed(const FBearing& B) const;

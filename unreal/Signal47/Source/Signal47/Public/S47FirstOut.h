@@ -26,6 +26,11 @@ public:
  static TArray<TPair<FString,bool>> RowsFor(const FHave& H);
  // The lines, by id ("photo", "truck", "jar"); MapKey, SampleKey: the keys' labels ("M", "O").
  static FString Line(const FString& Id,const FString& MapKey,const FString& SampleKey);
+ // R9A-20261117: the first photograph's line, by whether the frame tagged a claim (pay at OPS) or not (for the file). Line("photo"): bClaim.
+ static FString PhotoLine(bool bClaim);
+ // Pure: whether a frame has something OPS pays for (as the photo desk: FS47FreeformSession::FieldRecordDue and the Director's claims):
+ // a claim tagged on it (ClaimedPhotoIds: every claim's photo), a trip camera's frame, or a night's record at its clock (bNightRecord).
+ static bool FrameClaims(const FString& ShotId,const FString& ShotText,const TArray<FString>& ClaimedPhotoIds,bool bNightRecord);
  bool Said(const FString& Id) const{return Told.Contains(Id);}
  // Marks Id said; true the first time.
  bool Tell(const FString& Id);

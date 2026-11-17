@@ -117,7 +117,10 @@ namespace S47MAld
   const TCHAR* MissFrame=TEXT("the barn is not in the frame");
   const TCHAR* MissDark=TEXT("the light was out at that moment");
   const TCHAR* MissSmall=TEXT("the barn is too small in the frame");
-  FString Report(bool bFull,int32 Night,const FString& Follow,const FString& NoteText,const FString& PrintText,const FString& BarnText,const FString& Photo,const FString& Missed)
+  // R9A-20261117 (paper-play critic 4: the dead cow's brand led nowhere): with the dead cow by the fence found (place_cow), one line ties
+  // her to the place, as the Saucer Rock report's flagging ties the stake
+  const TCHAR* CowLine=TEXT("Cattle: a dead cow with this place's brand lies by a fence out on the open land, a long way from the herd. Not reported missing.\n");
+  FString Report(bool bFull,int32 Night,const FString& Follow,const FString& NoteText,const FString& PrintText,const FString& BarnText,const FString& Photo,const FString& Missed,bool bCow=false)
   {
    FString T=FString::Printf(TEXT("FIELD REPORT / ALDERETE PLACE / NIGHT %d\n%s\n"),Night,bFull?TEXT("STATUS: COMPLETE"):TEXT("STATUS: PROVISIONAL"));
    T+=FString::Printf(TEXT("Signal: three short pulses on the log, traced to the Baca windmill. %s\n"),*Follow);
@@ -126,6 +129,7 @@ namespace S47MAld
    if(!BarnText.IsEmpty())T+=FString::Printf(TEXT("Barn: %s\n"),*BarnText);
    if(!Photo.IsEmpty())T+=FString::Printf(TEXT("Photograph: %s It shows where the light was seen, not what it was.\n"),*Photo);
    if(!Missed.IsEmpty())T+=FString::Printf(TEXT("Not on film: %s.\n"),*Missed);
+   if(bCow)T+=CowLine;
    T+=bFull?TEXT("Filed with the original. The same case takes a later photograph without a second credit."):TEXT("Filed without a usable photograph. A new nightly measurement may give another chance at the barn.");
    return T;
   }
@@ -534,7 +538,7 @@ void FS47Missions::Report()
  FString Barn;
  if(St.Has(TEXT("barn"))||P)Barn=FString::Printf(TEXT("light in threes at the barn, seen from %s."),P?S47MAld::WhereName(P->Where):TEXT("the yard"));
  const FString Photo=bOriginal?FString::Printf(TEXT("%s, %s, from %s, with the barn's frame in the picture."),*P->PhotoId,*Clock(P->Clock),S47MAld::WhereName(P->Where)):FString();
- const FString Text=S47MAld::Say::Report(Level==2,Night,Follow,Note?Note->Note:FString(),Print?Print->Note:FString(),Barn,Photo,Level==2?FString():St.Find(TEXT("miss"))?St.Find(TEXT("miss"))->Note:FString());
+ const FString Text=S47MAld::Say::Report(Level==2,Night,Follow,Note?Note->Note:FString(),Print?Print->Note:FString(),Barn,Photo,Level==2?FString():St.Find(TEXT("miss"))?St.Find(TEXT("miss"))->Note:FString(),M->Freeform->HasFinding(TEXT("place_cow")));
  St.ReportLevel=Level;St.ReportNight=Night;
  if(As==2)
  {
@@ -940,7 +944,12 @@ bool FS47Missions::SelfTest(TArray<FString>& Lines)
  TArray<FString> Words={S47MAld::Say::RowSignal,S47MAld::Say::RowFarm,S47MAld::Say::RowBarn,S47MAld::Say::RowBarnUp,S47MAld::Say::RowReport,S47MAld::Say::RowRetry,S47MAld::Say::Mill,S47MAld::Say::Log(TEXT("23:05")),S47MAld::Say::Again(TEXT("21:30")),S47MAld::Say::Yard,S47MAld::Say::Window,S47MAld::Say::Steps,S47MAld::Say::OneStep,S47MAld::Say::VoiceLine,
   S47MAld::Say::BarnUp,S47MAld::Say::BarnAgain,S47MAld::Say::BarnDone,S47MAld::Say::Still,S47MAld::Say::Left,S47MAld::Say::Dawn,S47MAld::Say::GoodFrame,S47MAld::Say::NoteLabel,S47MAld::Say::Note,S47MAld::Say::PrintLabel,S47MAld::Say::Print,S47MAld::Say::MissWall,S47MAld::Say::MissFar,S47MAld::Say::MissFrame,S47MAld::Say::MissDark,S47MAld::Say::MissSmall,S47MAld::Say::FiledFull,S47MAld::Say::FiledPart,S47MAld::Say::Opens,S47MAld::Say::DaleOpens,S47MAld::Say::NoCredit(),
   S47MAld::Say::Report(true,1,TEXT("Fix measured in the field at the windmill, 22:10."),TEXT("the time note on the kitchen bench."),TEXT("a fresh print."),TEXT("light in threes at the barn."),TEXT("shot-3, 22:31, from the pasture fence."),FString()),
-  S47MAld::Say::Report(false,2,TEXT("No fix on file."),FString(),FString(),FString(),FString(),TEXT("a frame from the pasture fence: a wall stands between the lens and the light")),D.Title};
+  S47MAld::Say::Report(false,2,TEXT("No fix on file."),FString(),FString(),FString(),FString(),TEXT("a frame from the pasture fence: a wall stands between the lens and the light")),D.Title,
+  S47MAld::Say::Report(true,3,TEXT("Fix."),FString(),FString(),FString(),FString(),FString(),true)};
+ {
+  const FString With=S47MAld::Say::Report(true,3,TEXT("Fix."),FString(),FString(),FString(),FString(),FString(),true),Without=S47MAld::Say::Report(true,3,TEXT("Fix."),FString(),FString(),FString(),FString(),FString());
+  Check(With.Contains(TEXT("dead cow with this place's brand"))&&!Without.Contains(TEXT("cow"))&&With.Replace(S47MAld::Say::CowLine,TEXT(""))==Without,TEXT("R9A 4: the Alderete report has the dead cow's brand once she is found by the fence, and only then"));
+ }
  for(const FS47MissionPhase& P:D.Phases)Words.Add(P.MarkText);
  Words.Add(TEXT("Fix, 19:21"));Words.Add(TEXT("Day 1 slip, 15:59, followed up")); // MISSION-CIRCLE-20261116: the map's circles
  const FString Bad=S47Dossier::LintWords(Words);
