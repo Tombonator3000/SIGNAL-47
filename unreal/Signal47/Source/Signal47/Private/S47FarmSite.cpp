@@ -351,6 +351,16 @@ S47J::FObj FS47FarmSite::Save() const
 
 void FS47FarmSite::ArmFarm(double Clock){Arm(Clock,TEXT("farm"),TEXT("the Alderete place"),TEXT("saro"),FarmCentre());}
 
+bool FS47FarmSite::ArmBarn(double Clock,const FVector& Door)
+{
+ if(bField||(Visit>=1&&Visit<=3))return false;
+ Arm(Clock,TEXT("farm"),TEXT("the Alderete barn"),TEXT("saro"),Door);
+ // Not the dice's: the barn was heard, so something is there (site_waiting), as long as a taking is not still fresh.
+ if(Clock>=CalmUntil){Visit=0;VisitDwell=0;bFalseCall=false;}
+ UE_LOG(LogTemp,Display,TEXT("S47: barn: the marks by the barn door, %s"),Visit==0?TEXT("a site visit waits there"):TEXT("calm after a taking: nothing waits"));
+ return true;
+}
+
 void FS47FarmSite::Arm(double Clock,const FString& InPlace,const FString& InTitle,const FString& InArea,const FVector& Point)
 {
  // Gone by the next noon: time for the second look by daylight that the note asks for.

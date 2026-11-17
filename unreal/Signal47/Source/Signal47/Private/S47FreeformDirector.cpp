@@ -214,6 +214,13 @@ namespace
    Key=FString::Printf(TEXT("array_fence_d%d_visit"),Day);
    Record=TEXT("Two posts of the yard fence toward the array lean outward, and the wire between them is rubbed bright at about chest height. The ground under it is soft and shows no prints.");
   }
+  else if(L.Kind==TEXT("barn"))
+  {
+   // LOOP-R10B: the barn heard after the farm's lights, and nobody went
+   Seen=TEXT("The barn's tin door is bent outward at the bottom. The dirt in front of it is pressed flat.");
+   Key=FString::Printf(TEXT("farm_barn_d%d_visit"),Day);
+   Record=FString::Printf(TEXT("The lower edge of the Alderete barn's tin door is bent outward, as if pushed from inside, at about knee height. The dirt in front of it is pressed flat in a ring a few metres across. The knock from the barn was heard at %s; nobody went to look."),*HourText(L.Clock));
+  }
   else
   {
    Seen=TEXT("The lower rail of the service gate is bowed inward.");
@@ -457,6 +464,7 @@ void FS47FreeformDirector::Begin(const S47J::FObj& O)
  Stop();if(Missions)Missions->Begin(S47J::Obj(O,TEXT("missions"))); // MISSION-ALDERETE-20261115
  DuskOrb.Begin(S47J::Obj(O,TEXT("duskOrb")));bCarLight=bCarTaken=false;CarStage=0;CarLightClock=-1;bForcedEvent=bOwedArray=bOwedFeeder=false;SkyLeft=0;ReactiveRoom.Empty();ReactiveSerial=0;ReactiveAge=ReactiveOffClock=ReactiveOnClock=0;bReactiveLeft=bReactiveApplied=bReactiveInspected=false;bEnabled=true;bEffectsApplied=false;bEveningTold=false;EveningSeenAt=-1;Event.Empty();PhotoId.Empty();PlaceId.Empty();NextPlace.Empty();bTracePlaced=false;Scene=TEXT("saro");DangerNight=DangerCount=SlotNight=PeekNight=0;PointNight=PointCount=0;Stage=Variant=SeenDay=MinorLeft=MinorBudget=InvestLeft=ThreatRollDay=MajorRollDay=LastThreatDay=0;LastMajorDay=-3;
  MysteryRollDay=PendingMysteryNight=MysterySeen=0;MysteryClue=-1;MysteryAfter=MysteryClearAt=MysteryAge=0;
+ BarnHeardAt=-1;BarnDoorAt=FVector::ZeroVector;bBarnMet=false;ServiceDoorDay=0;ServiceDoorPrev=-1; // LOOP-R10B
  PendingThreatNight=PendingMajorNight=LightRollDay=PendingLightNight=0;LightAfter=0;bLightOwed=false;ObserverRollDay=PendingObserverNight=SiteRollDay=PendingSiteNight=0;SiteCheckAt=0;IncidentSerial=0;IncidentId.Empty();TaggedShot.Empty();TaggedQuality=0;Claims.Reset();PhotoControlFocus.Empty();FieldObservations.Reset();
  Age=ActiveTime=0;NextAt=90;RestUntil=SoundAt=0;bWasFirstShift=false;LastPhotoAt=-10;LastDays.Reset();bSeen=bPhoto=bControlled=bCompared=false;Anchor=FVector::ZeroVector;Random.Initialize(M && M->Flow && !M->Flow->bDevRun ? int32(FDateTime::UtcNow().GetTicks() ^ FPlatformTime::Cycles64()) : 4701986);
  if(O)
@@ -504,6 +512,13 @@ void FS47FreeformDirector::Begin(const S47J::FObj& O)
   ObserverRollDay=FMath::Max(0,S47J::Int(O,TEXT("observerRollDay")));PendingObserverNight=FMath::Max(0,S47J::Int(O,TEXT("pendingObserverNight")));
   SiteRollDay=FMath::Max(0,S47J::Int(O,TEXT("siteRollDay")));PendingSiteNight=FMath::Max(0,S47J::Int(O,TEXT("pendingSiteNight")));
   PendingMajorNight=FMath::Max(0,S47J::Int(O,TEXT("pendingMajorNight")));
+  // LOOP-R10B: older saves have neither: no barn waited on, no service door left open by the night.
+  if(const auto W=S47J::Obj(O,TEXT("barnWatch")))
+  {
+   const double C=S47J::Num(W,TEXT("clock"),-1);const FVector At=ReadVector(W,TEXT("at"));
+   if(FMath::IsFinite(C)&&C>=0&&C<3153600000.&&!At.ContainsNaN()){BarnHeardAt=C;BarnDoorAt=At;bBarnMet=S47J::Bool(W,TEXT("met"));}
+  }
+  ServiceDoorDay=FMath::Max(0,S47J::Int(O,TEXT("serviceDoorDay")));ServiceDoorPrev=ServiceDoorDay>0?FMath::Max(-1,S47J::Int(O,TEXT("serviceDoorPrev"),-1)):-1;
   // Older saves have none: a mystery still to come, nothing waiting.
   if(const auto Y=S47J::Obj(O,TEXT("mystery")))
   {
@@ -565,6 +580,8 @@ S47J::FObj FS47FreeformDirector::Save()const
  S47J::Set(O,TEXT("seenDay"),SeenDay);if(DangerNight>0){S47J::Set(O,TEXT("dangerNight"),DangerNight);S47J::Set(O,TEXT("danger"),DangerCount);}if(SlotNight>0)S47J::Set(O,TEXT("slotNight"),SlotNight);if(PeekNight>0)S47J::Set(O,TEXT("peekNight"),PeekNight);if(PointNight>0){S47J::Set(O,TEXT("pointNight"),PointNight);S47J::Set(O,TEXT("pointOut"),PointCount);}S47J::Set(O,TEXT("minorLeft"),MinorLeft);S47J::Set(O,TEXT("minorBudget"),MinorBudget);S47J::Set(O,TEXT("investLeft"),InvestLeft);S47J::Set(O,TEXT("threatRollDay"),ThreatRollDay);S47J::Set(O,TEXT("majorRollDay"),MajorRollDay);S47J::Set(O,TEXT("lastThreatDay"),LastThreatDay);S47J::Set(O,TEXT("lastMajorDay"),LastMajorDay);
  S47J::Set(O,TEXT("lightRollDay"),LightRollDay);S47J::Set(O,TEXT("pendingLightNight"),PendingLightNight);if(LightAfter>0)S47J::Set(O,TEXT("lightAfter"),LightAfter);if(bLightOwed)S47J::Set(O,TEXT("lightOwed"),true);if(ObserverRollDay>0)S47J::Set(O,TEXT("observerRollDay"),ObserverRollDay);if(PendingObserverNight>0)S47J::Set(O,TEXT("pendingObserverNight"),PendingObserverNight);if(SiteRollDay>0)S47J::Set(O,TEXT("siteRollDay"),SiteRollDay);if(PendingSiteNight>0)S47J::Set(O,TEXT("pendingSiteNight"),PendingSiteNight);S47J::Set(O,TEXT("pendingThreatNight"),PendingThreatNight);S47J::Set(O,TEXT("pendingMajorNight"),PendingMajorNight);
  if(bCarLight){S47J::Set(O,TEXT("carLight"),true);if(CarLightClock>=0)S47J::Set(O,TEXT("carLightClock"),CarLightClock);}
+ if(BarnHeardAt>=0){auto W=S47J::New();S47J::Set(W,TEXT("clock"),BarnHeardAt);S47J::Set(W,TEXT("at"),TArray<double>{BarnDoorAt.X,BarnDoorAt.Y,BarnDoorAt.Z});if(bBarnMet)S47J::Set(W,TEXT("met"),true);S47J::Set(O,TEXT("barnWatch"),W);} // LOOP-R10B
+ if(ServiceDoorDay>0){S47J::Set(O,TEXT("serviceDoorDay"),ServiceDoorDay);S47J::Set(O,TEXT("serviceDoorPrev"),ServiceDoorPrev);}
  if(SkyLeft>0)S47J::Set(O,TEXT("skyLeft"),SkyLeft);if(bOwedArray)S47J::Set(O,TEXT("owedArray"),true);if(bOwedFeeder)S47J::Set(O,TEXT("owedFeeder"),true);if(bForcedEvent)S47J::Set(O,TEXT("forced"),true);
  if(MysteryRollDay>0)
  {
@@ -817,6 +834,7 @@ bool FS47FreeformDirector::Eligible(const FString& Id,bool Forced,double At)cons
 bool FS47FreeformDirector::Start(const FString& Id,bool Forced)
 {
  Effects->Build(this);if(!Eligible(Id,Forced))return false;
+ if(Id==TEXT("service_presence"))ServiceDoorSpent(); // LOOP-R10B: it has come; the door that drew it has nothing to give back
  IncidentSerial=FMath::Min(1000000000,IncidentSerial+1);IncidentId=FString::Printf(TEXT("%s.day%d.%d"),*Id,M->Freeform->Day(),IncidentSerial);TaggedShot.Empty();TaggedQuality=0;
  for(int32& Logged:OrbStopLogged)Logged=-1;
  bForcedEvent=Forced;OrbFleeAge=-1;Event=Id;Age=SoundAt=0;Stage=0;Variant=Random.RandRange(0,2);bSeen=bPhoto=bControlled=bCompared=false;PhotoId.Empty();bApplied=bEffectsApplied=bChoiceStored=false;Scene=M->Web->Area();
@@ -1009,11 +1027,15 @@ void FS47FreeformDirector::Apply()
   if(Event==TEXT("service_presence")&&Stage==0)
   {
    if(M->Audio)M->Audio->Sfx(TEXT("thudSoft"),FS47Sound{.Gain=.6f,.At=Anchor});
-   if(HeardHere(M,Anchor,20,false)){if(M->UI)M->UI->Toast(TEXT("A heavy scrape beyond the service door. Something moves against the yard fence."),5);}
+   const bool bDoorOpen=M->Web&&M->Web->IsDoorOpen(TEXT("doorEast")); // LOOP-R10B: the service door standing open is its way in
+   if(bDoorOpen)UE_LOG(LogS47FreeformDirector,Display,TEXT("S47: service_presence: the service door stands open; it comes in by it"));
+   if(HeardHere(M,Anchor,20,false)){if(M->UI)M->UI->Toast(bDoorOpen?TEXT("A heavy scrape at the service door. It is standing open."):TEXT("A heavy scrape beyond the service door. Something moves against the yard fence."),5);}
    else DuskOrb.LeaveFor(TEXT("gate"),FString(),Anchor,M->Freeform->Clock());
   }
   if(Event==TEXT("unsigned_telex")&&M->Audio)M->Audio->Sfx(TEXT("printer"),FS47Sound{.Gain=.25f,.At=FVector(-4,1,2)});
   if(S47SmallHints::Is(Event))S47SmallHints::Play(M,Event,Anchor);
+  // LOOP-R10B: the service door the night opened: left standing so, it is tonight's way in for the yard (ServiceDoorDraw)
+  if(Event==TEXT("service_door_open")&&M->Web&&M->Web->IsDoorOpen(TEXT("doorEast"))){ServiceDoorDay=M->Freeform->Day();ServiceDoorPrev=-1;UE_LOG(LogS47FreeformDirector,Display,TEXT("S47: service door open on day %d: left so, the yard comes in by it tonight"),ServiceDoorDay);}
   Changed();
  }
  // Rehydrate only presentation. Existing encounter brains, field originals,
@@ -1517,8 +1539,56 @@ void FS47FreeformDirector::StepMystery(double Dt)
  MysteryClue=Here;MysteryAge=0;PendingMysteryNight=0;Changed();
  NoticeMystery(Here,bFirst);
 }
+int32 FS47FreeformDirector::ServiceDoorDraw(int32 Day,bool bOpen,int32& DoorDay,int32& Prev,int32& Pending)
+{
+ if(DoorDay<=0)return 0;
+ // Another night's door is spent: whatever it drew was that night's.
+ if(DoorDay!=Day){DoorDay=0;Prev=-1;return 0;}
+ if(bOpen&&Prev<0&&Pending!=Day){Prev=Pending;Pending=Day;return 1;}
+ if(!bOpen&&Prev>=0){Pending=Prev;Prev=-1;DoorDay=0;return -1;}
+ if(!bOpen)DoorDay=0; // shut before it drew anything (or the night had drawn it anyway): that was the choice
+ return 0;
+}
+int32 FS47FreeformDirector::NightThreatStep(int32 Day,bool bSlotOpen,bool bDoorOpen,int32& DoorDay,int32& Prev,int32& Pending)
+{
+ const int32 Was=ServiceDoorDraw(Day,bDoorOpen,DoorDay,Prev,Pending);
+ if(bSlotOpen&&Pending!=Day)Pending=Day;
+ return Was;
+}
+bool FS47FreeformDirector::YieldYard(const TCHAR* Why)
+{
+ if(Event!=TEXT("service_presence")||Stage!=1||!M||!M->Night||!M->Night->Glimpses)return false;
+ M->Night->Glimpses->ControlledRelease();Stage=2;Changed();
+ UE_LOG(LogS47FreeformDirector,Display,TEXT("S47: service_presence gives way: %s"),Why);
+ return true;
+}
+void FS47FreeformDirector::ArmBarn()
+{
+ if(!M||!M->Freeform||!M->Freeform->FarmSite||BarnHeardAt<0)return;
+ FS47FarmSite& Site=*M->Freeform->FarmSite;
+ // Only over the farm's own marks, or none: lights that left their marks somewhere else keep them there.
+ if(Site.Armed()&&!Site.Raked()&&Site.PlaceId()!=TEXT("farm"))return;
+ Site.ArmBarn(M->Freeform->Clock(),BarnDoorAt);
+}
 void FS47FreeformDirector::StepBarn()
 {
+ // LOOP-R10B: the barn heard: whether the player goes out to it, and if nobody does by six, what is found there in the morning
+ if(BarnHeardAt>=0&&M&&M->Freeform)
+ {
+  const double Now=M->Freeform->Clock();
+  if(Now<BarnHeardAt){BarnHeardAt=-1;Changed();}
+  else
+  {
+   if(!bBarnMet&&M->Web&&M->Web->Area()==TEXT("saro")&&M->Player&&FVector2D::Distance(FVector2D(M->Player->Pos.X,M->Player->Pos.Z),FVector2D(BarnDoorAt.X,BarnDoorAt.Z))<BarnMetM)
+   {bBarnMet=true;Changed();UE_LOG(LogS47FreeformDirector,Display,TEXT("S47: barn: the player came out to it"));}
+   if(BarnTraceDue(BarnHeardAt,Now,bBarnMet))
+   {
+    DuskOrb.LeaveFor(TEXT("barn"),FString(),BarnDoorAt,BarnHeardAt);BarnHeardAt=-1;Changed();
+    UE_LOG(LogS47FreeformDirector,Display,TEXT("S47: barn: nobody went; the barn door is found in the morning"));
+   }
+   else if(bBarnMet&&Now>=FS47DuskOrb::MorningAfter(BarnHeardAt)){BarnHeardAt=-1;Changed();}
+  }
+ }
  if(BarnFrom<0||!M||!M->Freeform)return;
  const double Since=M->Freeform->Clock()-BarnFrom;
  if(Since<0){BarnFrom=-1;return;}
@@ -1535,6 +1605,11 @@ void FS47FreeformDirector::StepBarn()
  FS47Sound B;B.At=At;B.Gain=.8f;B.Lp=2200;B.When=.7f;M->Audio->Sfx(TEXT("doorMetal"),B);
  FS47Sound C;C.At=At;C.Gain=.7f;C.Lp=520;C.When=1.6f;C.Rate=.8f;M->Audio->Sfx(TEXT("thudSoft"),C);
  UE_LOG(LogS47FreeformDirector,Display,TEXT("S47: farm lights: the barn, %.0f s after them, %.0f m off"),Since,Dist);
+ // LOOP-R10B: and it leads somewhere: the marks and what waits at them by the barn door (the lights' own marks, if they are still
+ // over, go there when they end: Finish), and a morning trace if nobody goes
+ BarnHeardAt=M->Freeform->Clock();BarnDoorAt=Door;bBarnMet=Dist>=0&&Dist<BarnMetM;
+ if(Event!=TEXT("farm_lights"))ArmBarn();
+ Changed();
 }
 void FS47FreeformDirector::Step(double Dt)
 {
@@ -1593,7 +1668,13 @@ void FS47FreeformDirector::Step(double Dt)
   {
    RollTonight(Day);
    // M7 (B1): on SARO at night the shared danger slot can be taken by something at the service yard (the window face waits 9 minutes for it)
-   if(M->Rhythm&&M->Rhythm->DangerSlotOpen()&&PendingThreatNight!=Day&&M->Web&&M->Web->Area()==TEXT("saro"))PendingThreatNight=Day;
+   // LOOP-R10B: before it, the service door the night opened, still standing open, draws the yard's visit tonight; shut, the draw is
+   // given back (and the slot, still open, takes it again)
+   if(M->Web&&M->Web->Area()==TEXT("saro"))
+   {
+    const int32 Was=NightThreatStep(Day,M->Rhythm&&M->Rhythm->DangerSlotOpen(),M->Web->IsDoorOpen(TEXT("doorEast")),ServiceDoorDay,ServiceDoorPrev,PendingThreatNight);
+    if(Was!=0){UE_LOG(LogS47FreeformDirector,Display,TEXT("S47: service door %s"),Was>0?TEXT("left open: the yard's visit is drawn tonight, by that door"):TEXT("shut again: the draw it made is given back"));Changed();}
+   }
    if(StartPendingNightChoice(TEXT("service_presence"),Day,PendingThreatNight))return;
    if(StartPendingNightChoice(TEXT("close_pass"),Day,PendingMajorNight))return;
    if(StartPendingNightChoice(TEXT("observer"),Day,PendingObserverNight))return;
@@ -1699,7 +1780,11 @@ void FS47FreeformDirector::Step(double Dt)
   {
    if((Event==TEXT("feeder_presence")||Event==TEXT("array_presence"))&&!Near(Anchor,12)){Finish(false);return;}
    const auto Mode=Event==TEXT("service_presence")?FS47RoswellBrain::EMode::Hunt:FS47RoswellBrain::EMode::Curious;
-   if(G->ControlledSpawn(1,Mode,false)>0){Stage=1;Changed();}
+   // LOOP-R10B: the yard's visit comes in by the service door when it stands open (its places by the door first; none in reach for
+   // twenty seconds, the usual places)
+   const bool bByDoor=Event==TEXT("service_presence")&&M->Web->IsDoorOpen(TEXT("doorEast"))&&Age<20;
+   if(G->ControlledSpawn(1,Mode,false,bByDoor?TOptional<FVector>(ServiceDoorWay()):TOptional<FVector>())>0)
+   {Stage=1;Changed();if(bByDoor)UE_LOG(LogS47FreeformDirector,Display,TEXT("S47: service_presence: picks the service door, the body outside it"));}
    else if(Age>35)Finish(false);return;
   }
   const auto Views=G->Individuals();
@@ -1826,7 +1911,9 @@ void FS47FreeformDirector::Finish(bool Evidence,const FString& Text)
  {
   // Their marks where they were, at whichever place that was: the farm's pasture as any other.
   const FS47EventPlaces* Places=PlacesOf(M);const FS47EventPlace* P=Places?Places->Find(LightPlace):nullptr;
-  M->Freeform->FarmSite->Arm(M->Freeform->Clock(),LightPlace,LightPlaceTitle(LightPlace),P?FS47EventPlaces::AreaOf(*P):Scene,LightPlacePoint(LightPlace));
+  // LOOP-R10B: the barn already heard: the farm's marks are by its door, and something waits there
+  if(BarnHeardAt>=0&&LightPlace==TEXT("farm"))ArmBarn();
+  else M->Freeform->FarmSite->Arm(M->Freeform->Clock(),LightPlace,LightPlaceTitle(LightPlace),P?FS47EventPlaces::AreaOf(*P):Scene,LightPlacePoint(LightPlace));
  }
  // After the first photograph a visit pays nothing more: what it gives is what it leaves at the antenna it was over (M7).
  if(Event==TEXT("dusk_orb")&&DuskOrb.VisitAfterPhoto()&&M&&M->Freeform)
@@ -2536,6 +2623,45 @@ bool FS47FreeformDirector::SelfTest(TArray<FString>& Lines)
   bool bBarn=!BarnSoundNow(60,10)&&BarnSoundNow(120,10)&&BarnSoundNow(300,BarnEarshotM)&&!BarnSoundNow(300,BarnEarshotM+1)&&!BarnSoundNow(599,-1)&&BarnSoundNow(600,-1)&&BarnSoundNow(600,5000)&&BarnLatest<=600.;
   for(double T=0;T<=600.;T+=1.)if(T>=BarnLatest&&!BarnSoundNow(T,1e6))bBarn=false;
   Check(bBarn,TEXT("LOOP-R4C: the barn is heard 2 to 10 game minutes after the lights: at once within 300 m, and at ten minutes wherever the player is"));
+ }
+ // LOOP-R10B: the barn heard leaves a morning trace by six when nobody went; going to it, none. Kept over a save.
+ {
+  const double Day=86400.,Heard=4*Day+23.5*3600.;
+  bool bTrace=!BarnTraceDue(Heard,Heard+3600.,false)&&!BarnTraceDue(Heard,5*Day+5.9*3600.,false)&&BarnTraceDue(Heard,5*Day+6*3600.,false)&&!BarnTraceDue(Heard,5*Day+9*3600.,true)
+   &&BarnTraceDue(5*Day+2.5*3600.,5*Day+6.01*3600.,false)&&!BarnTraceDue(-1,5*Day+6*3600.,false);
+  FS47FreeformDirector W(nullptr);W.Begin(nullptr);W.BarnHeardAt=Heard;W.BarnDoorAt=FVector(-60,0,40);W.ServiceDoorDay=5;W.ServiceDoorPrev=0;
+  FS47FreeformDirector WB(nullptr);WB.Begin(S47J::Read(S47J::Write(W.Save())));
+  FS47FreeformDirector Old(nullptr);Old.Begin(nullptr);FS47FreeformDirector OldB(nullptr);OldB.Begin(S47J::Read(S47J::Write(Old.Save())));
+  bTrace&=WB.BarnHeardAt==Heard&&WB.BarnDoorAt.Equals(W.BarnDoorAt)&&!WB.bBarnMet&&WB.ServiceDoorDay==5&&WB.ServiceDoorPrev==0&&OldB.BarnHeardAt<0&&OldB.ServiceDoorDay==0&&OldB.ServiceDoorPrev==-1;
+  // what is found: the "barn" kind is kept and found by its door from the next morning
+  FS47DuskOrb Orb;Orb.Begin(nullptr);Orb.LeaveFor(TEXT("barn"),FString(),FVector(-60,0,40),Heard);
+  bTrace&=Orb.LeftNear(5*Day+6*3600.,FVector2D(-60,40))<0&&Orb.LeftNear(5*Day+8*3600.,FVector2D(-58,41))==0&&Orb.Left()[0].Kind==TEXT("barn");
+  Check(bTrace,TEXT("LOOP-R10B: the barn heard and nobody went: a trace by its door from the next morning (by six it is laid); going there, none; kept over a save, older saves none"));
+ }
+ // LOOP-R10B: the service door the night left open draws the yard's visit tonight; shut again first, the draw is given back
+ {
+  // The real tick's order (NightThreatStep) and the real start's hook (ServiceDoorSpent, as Start calls it), on a director.
+  FS47FreeformDirector D(nullptr);D.Begin(nullptr);
+  const auto Tick=[&D](bool bSlot,bool bOpen){return NightThreatStep(5,bSlot,bOpen,D.ServiceDoorDay,D.ServiceDoorPrev,D.PendingThreatNight);};
+  // open, drawn, the visit starts (StartPendingNightChoice: pending spent, Start: the door spent), then shut: nothing given back
+  D.ServiceDoorDay=5;
+  bool bDoor=Tick(false,true)==1&&D.PendingThreatNight==5&&D.ServiceDoorPrev==0;
+  bDoor&=Tick(false,true)==0&&D.PendingThreatNight==5;
+  D.PendingThreatNight=0;D.ServiceDoorSpent();
+  bDoor&=Tick(false,false)==0&&D.PendingThreatNight==0&&D.ServiceDoorDay==0;
+  // open, drawn, shut before it starts: given back
+  D.ServiceDoorDay=5;D.ServiceDoorPrev=-1;D.PendingThreatNight=0;
+  bDoor&=Tick(false,true)==1&&Tick(false,false)==-1&&D.PendingThreatNight==0&&D.ServiceDoorPrev==-1&&D.ServiceDoorDay==0;
+  // open, drawn while the danger slot is open too, shut before it starts: the slot's own draw stands
+  D.ServiceDoorDay=5;D.ServiceDoorPrev=-1;D.PendingThreatNight=0;
+  bDoor&=Tick(true,true)==1&&D.PendingThreatNight==5&&Tick(true,false)==-1&&D.PendingThreatNight==5;
+  // drawn by the night itself first: the door adds nothing, and shutting it takes nothing away
+  D.ServiceDoorDay=5;D.ServiceDoorPrev=-1;D.PendingThreatNight=5;
+  bDoor&=Tick(false,true)==0&&D.PendingThreatNight==5&&Tick(false,false)==0&&D.PendingThreatNight==5&&D.ServiceDoorDay==0;
+  // yesterday's door is spent
+  int32 DoorDay=4,Prev=0,Pending=4;
+  bDoor&=ServiceDoorDraw(5,true,DoorDay,Prev,Pending)==0&&DoorDay==0&&Prev==-1;
+  Check(bDoor,TEXT("LOOP-R10B: service door left open: tonight's yard visit is drawn; shut before it comes, given back (the danger slot's own draw stands); once it has come, nothing given back"));
  }
  {
   constexpr int32 W=100,H=100;const FBox2D Region(FVector2D(.4,.4),FVector2D(.6,.6));

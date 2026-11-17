@@ -19,13 +19,14 @@
 #include "S47Weather.h"
 #include "S47WorldLife.h"
 #include "S47Sky.h"
+#include "S47Stare.h"
 #include "Components/PoseableMeshComponent.h"
 
 struct FS47RoswellGroup::FImpl
 {
  struct FIndividual
  {
-  int32 Id=0,Contacts=0;
+  int32 Id=0,Contacts=0,LoggedFreezes=0;
   bool bActive=false,bRoof=false,bNatural=false;
   TWeakObjectPtr<USceneComponent> Root;
   FS47TripoCreature OwnedBody; FS47TripoCreature* Body=nullptr;
@@ -112,7 +113,7 @@ void FS47RoswellGroup::SetMode(FS47RoswellBrain::EMode Mode,double SearchFor,dou
 {
  for (auto& A:P->Actors) if (A->bActive && !A->bNatural) { A->Brain.SetMode(Mode); A->Brain.SearchFor=SearchFor; A->Brain.SearchRadius=SearchRadius; }
 }
-int32 FS47RoswellGroup::Spawn(int32 Count,FS47RoswellBrain::EMode Mode,bool bRoof,bool bNatural,bool bControlled)
+int32 FS47RoswellGroup::Spawn(int32 Count,FS47RoswellBrain::EMode Mode,bool bRoof,bool bNatural,bool bControlled,const TOptional<FVector>& Near)
 {
  auto* M=P->M;
  if (!M || !M->Player || !M->Web || !M->Night || !M->Night->Glimpses || !M->Night->Glimpses->HasNativeBody()) return 0;
@@ -120,7 +121,15 @@ int32 FS47RoswellGroup::Spawn(int32 Count,FS47RoswellBrain::EMode Mode,bool bRoo
  P->Scene=M->Web->Area(); P->IgnoreBodies();
  const FVector Feet(M->Player->Pos.X,M->Player->FloorY,M->Player->Pos.Z);
  const auto Cam=M->Night->GlimpseIn(true).Cam;
- auto Places=P->World.Candidates(Feet,P->Scene,bRoof);
+ const bool bNear=bControlled&&!bRoof&&Near.IsSet();
+ auto Places=P->World.Candidates(bNear?Near.GetValue():Feet,P->Scene,bRoof);
+ if (bNear)
+ {
+  // LOOP-R10B: it comes by its way in (the service door left open): only the places by it, the nearest first
+  const FVector2D Way(Near->X,Near->Z);
+  Places.RemoveAll([&](const FS47RoswellWorld::FPoint& Pt){return FVector2D::Distance(FVector2D(Pt.Pos.X,Pt.Pos.Z),Way)>NearReach;});
+  Places.Sort([&](const FS47RoswellWorld::FPoint& A,const FS47RoswellWorld::FPoint& B){return FVector2D::DistSquared(FVector2D(A.Pos.X,A.Pos.Z),Way)<FVector2D::DistSquared(FVector2D(B.Pos.X,B.Pos.Z),Way);});
+ }
  // Dev ground placements are in front of the actual player; no wall/floor bypass.
  if (!bRoof && !bNatural && !bControlled)
  {
@@ -194,6 +203,15 @@ void FS47RoswellGroup::Update(double Dt,const FS47GlimpsesIn& Input)
   const double Daylight=M->Life && M->Life->Sky.IsValid() ? M->Life->Sky->Daylight() : 0.;
   SightK=S47Weather::SightScale(M->Web->MoonLightNow(),Wx.bOn?Wx.Dust:0.,Daylight,Input.bFlashlight);
  }
+ // LOOP-R10B (S47Stare): a meeting's own body (the director's watcher and yard hunt, a field visit: bControlled) in a live Freeform
+ // night from night five, in the full tier's hours, freezes under a long stare instead of running. The shy ones that come by on
+ // their own, a developer's group and Story keep to running.
+ bool bStare=false; int32 StareNight=0;
+ if (M->Freeform)
+ {
+  const double Clock=M->Freeform->Clock(); StareNight=FS47FreeformSession::NightOf(Clock);
+  bStare=S47Stare::ForGroup(P->bControlled,M->IsFreeform(),M->Freeform->RulesLive(),Clock,StareNight);
+ }
  if (!bHeld && !P->bDev && !P->bControlled && Input.bOk && !Input.Scene.IsEmpty() && Active==0 && NightCount<8 && Input.May!=TOptional<bool>(false))
  {
   P->Wait-=FMath::Min(Dt,.25)*Input.Pace.Get(1.);
@@ -261,7 +279,13 @@ void FS47RoswellGroup::Update(double Dt,const FS47GlimpsesIn& Input)
   if (const S47Weather::FLive& Wx=S47Weather::Live(); Wx.bOn) In.HearScale=1.-.5*FMath::Clamp(Wx.Wind,0.,1.);
   In.SightScale=SightK;
   if (P->HoldId==INDEX_NONE || P->HoldId==A.Id) { In.HoldLook=P->HoldLook; In.HoldBack=P->HoldBack; In.bHoldHeard=P->bHoldHeard; }
+  In.bStareFreeze=bStare;
   A.Brain.Tick(Dt,In,W);
+  if (A.Brain.Freezes!=A.LoggedFreezes)
+  {
+   A.LoggedFreezes=A.Brain.Freezes;
+   UE_LOG(LogTemp,Display,TEXT("S47: Roswell %d stare: ambush/freeze (night %d, %s, %.1f m), not flee"),A.Id,StareNight,FS47RoswellBrain::ModeName(A.Brain.Mode),FVector::Dist(A.Brain.Pos,Feet));
+  }
   A.Root->SetWorldLocation(S47Three::ToUE(A.Brain.Pos));
   A.Root->SetWorldRotation(FRotationMatrix::MakeFromX(S47Three::DirToUE(FVector(FMath::Sin(A.Brain.Yaw),0,FMath::Cos(A.Brain.Yaw)))).Rotator());
   FS47RoswellPose Pose; Pose.bHeld=Held; Pose.SpeedMps=A.Brain.Velocity.Size();
