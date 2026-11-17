@@ -4,7 +4,9 @@
 #include "Brushes/SlateColorBrush.h"
 #include "Brushes/SlateRoundedBoxBrush.h"
 #include "Components/MaterialBillboardComponent.h"
+#include "Components/StaticMeshComponent.h"
 #include "Components/SpotLightComponent.h"
+#include "Engine/StaticMesh.h"
 #include "Engine/TextureRenderTarget2D.h"
 #include "Engine/World.h"
 #include "Fonts/FontMeasure.h"
@@ -296,6 +298,8 @@ void FS47Truck::Bind(US47Main* InM, const FString& InPath, int32 InCabSet, UObje
 	// without the imported meshes nothing is added
 	Bobble.Reset();
 	if (bJeepCab) Bobble = FS47Bobblehead::Install(Web, Body, Path, DriverEye);
+	// CB-IN-CAB-20261117 (Tom, d98: «CB-en må inn i bilen»): the CB the cab's calls come from, hung under the Jeep's dash
+	if (bJeepCab) InstallCbSet();
 	SetDriving(false);
 	Update(0, 0);
 	ApplyLights();
@@ -662,6 +666,58 @@ bool FS47Truck::RadioHit(const FVector& From, const FVector& Dir, double Far) co
 	const FQuat Box = bJeepCab?FQuat::Identity:Euler(0.2, 0, 0);
 	const FVector C=bJeepCab?FVector(.20,1.095,-.125):FVector(0.14,1.06,-0.4)+(TripoJeep()?FVector(0,.115,.242):FVector::ZeroVector);
 	const FVector Half=bJeepCab?FVector(.15,.028125,.025):FVector(.23,.07,.045);
+	return BoxHit(From, Dir, Far, C, Half, Box);
+}
+
+bool FS47Truck::IgnitionHit(const FVector& From, const FVector& Dir, double Far) const
+{
+	// CAB-CLICK-20261117: the barrel and the keys hanging from it (the ring's pivot, wherever the cab put it), a hand's width
+	// round, so the small key can be clicked without a pixel hunt
+	if (!Keys) return false;
+	const FVector C = WorldToLocal(Keys.WorldPosition()) + FVector(0, -.02, .01);
+	return BoxHit(From, Dir, Far, C, FVector(.045, .045, .05), FQuat::Identity);
+}
+
+bool FS47Truck::CbHit(const FVector& From, const FVector& Dir, double Far) const
+{
+	// CB-IN-CAB-20261117: the set as InstallCbSet hangs it (20.9 x 7.7 x 25 cm, its face toward the seat)
+	if (!CbSet) return false;
+	return BoxHit(From, Dir, Far, FVector(.10, .995, -.09), FVector(.11, .05, .13), FQuat::Identity);
+}
+
+void FS47Truck::InstallCbSet()
+{
+	// CB-IN-CAB-20261117 (Tom, d98): the Cobra 139 mobile set (free model, CC BY, credited) hung under the dash lip right of the
+	// column, as a 1986 work truck's was: below the AM radio, clear of the shifters, its face tipped a little up to the driver.
+	// Truck-local metres (Y up, nose -Z); the mesh's face is its +Y (glTF +Z), which is three's +Z, toward the seat.
+	if (!Web || !Body || CbSet) return;
+	const FString Name = TEXT("cb:") + Path;
+	if (FS47Obj Old = Body.Find(Name)) { CbSet = Old; return; }
+	UStaticMesh* Set = LoadObject<UStaticMesh>(nullptr, TEXT("/Game/Free/Radio/cb_cobra_139/StaticMeshes/cb_cobra_139.cb_cobra_139"));
+	const FS47WebNode* N = Web->Node(Body.I);
+	if (!Set || !N || !N->Comp.IsValid()) { UE_LOG(LogTemp, Display, TEXT("S47: no CB set in the cab of %s (cb_cobra_139 not imported)"), *Path); return; }
+	const FVector At(.10, .958, -.10);
+	const FQuat Tip = Euler(-.15, 0, 0);
+	UStaticMeshComponent* C = NewObject<UStaticMeshComponent>(Web);
+	C->SetStaticMesh(Set);
+	C->SetupAttachment(N->Comp.Get());
+	C->SetMobility(EComponentMobility::Movable);
+	C->SetCollisionEnabled(ECollisionEnabled::NoCollision);
+	C->SetCastShadow(true);
+	C->RegisterComponent();
+	double E[16];
+	Compose(At, Tip, FVector::OneVector, E);
+	C->SetRelativeTransform(MatToUE(E));
+	const int32 Node = Web->AdoptNode(C, Body.I, Name);
+	if (Node < 0) { C->DestroyComponent(); return; }
+	CbSet = Web->ObjAt(Node);
+	CbSet.SetPosition(At);
+	CbSet.SetQuaternion(Tip);
+	UE_LOG(LogTemp, Display, TEXT("S47: CB set hung under the dash of %s"), *Path);
+}
+
+bool FS47Truck::BoxHit(const FVector& From, const FVector& Dir, double Far, const FVector& C, const FVector& Half, const FQuat& Box) const
+{
 	const FVector O = Box.UnrotateVector(WorldToLocal(From) - C);
 	const FVector D = Box.UnrotateVector(Quat().UnrotateVector(Dir));
 	double T0 = 0, T1 = Far;
