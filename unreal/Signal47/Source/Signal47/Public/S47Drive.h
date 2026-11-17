@@ -98,6 +98,8 @@ public:
 	double Power = 1;
 	/** m/s² of something holding the truck back (story/truckTaken.ts); 0 normally. */
 	double Held = 0;
+	/** JOURNEY-FAIL-FAST-20261117: the last head-on stop in words (HitWhy at the knock, where, when); empty until one. */
+	FString LastStop;
 	/** WEATHER-20261108: the surface's grip times this (wet dirt after a shower: FS47TruckCare); 1 normally. */
 	double GripScale = 1;
 	/** M7 (Tom, 9 November): what has been done to the player's own truck (FS47Outfit, bought at OPS): the engine's pull and its top
