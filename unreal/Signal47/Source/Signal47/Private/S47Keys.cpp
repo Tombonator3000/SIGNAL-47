@@ -476,7 +476,19 @@ bool S47Keys::SelfTest(TArray<FString>& Out)
 			{
 				const FString Row = Rows[i].TrimStartAndEnd();
 				if (Skip == 0 && (Row.Contains(TEXT("Check(")) || Row.Contains(TEXT("UE_LOG")))) Skip = 12;
-				if (Skip > 0) { Skip = Row.EndsWith(TEXT(");")) ? 0 : Skip - 1; continue; }
+				if (Skip > 0)
+				{
+					// (a trailing // comment that starts outside a string literal does not hide the call's end)
+					FString Code = Row;
+					bool bInString = false;
+					for (int32 C = 0; C + 1 < Row.Len(); ++C)
+					{
+						if (Row[C] == TCHAR('"') && (C == 0 || Row[C - 1] != TCHAR('\\'))) bInString = !bInString;
+						else if (!bInString && Row[C] == TCHAR('/') && Row[C + 1] == TCHAR('/')) { Code = Row.Left(C).TrimEnd(); break; }
+					}
+					Skip = Code.EndsWith(TEXT(");")) ? 0 : Skip - 1;
+					continue;
+				}
 				if (Row.StartsWith(TEXT("//")) || !Row.Contains(Tab, ESearchCase::CaseSensitive)) continue;
 				for (int32 At = Row.Find(TEXT("TEXT(\""), ESearchCase::CaseSensitive); At != INDEX_NONE && Hit.IsEmpty();
 					At = Row.Find(TEXT("TEXT(\""), ESearchCase::CaseSensitive, ESearchDir::FromStart, At + 1))

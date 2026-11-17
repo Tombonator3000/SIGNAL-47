@@ -295,12 +295,14 @@ bool S47Stems::SelfTest(TArray<FString>& Lines)
 		// (a quantum at a time; before each, wait for the reader's thread to have brought in the chunks it needs: on a loaded
 		// machine the thread can starve for a while, and a deck without its samples stands still and is silent. Only a wait past
 		// its wall-clock deadline counts against the test)
+		// (bounded in all: once a wait has timed out, or 30 s have gone on waits in all, it waits no more and the check below fails)
 		bool bBuffered = true;
-		const auto Render = [&C, &Pcm, &Two, &bBuffered](int32 N)
+		const double WaitUntil = FPlatformTime::Seconds() + 30.;
+		const auto Render = [&C, &Pcm, &Two, &bBuffered, WaitUntil](int32 N)
 		{
 			for (int32 Done = 0; Done < N; Done += S47Quantum)
 			{
-				bBuffered &= FS47MediaSource::WaitBuffered(Two);
+				if (bBuffered) bBuffered = FS47MediaSource::WaitBuffered(Two, FMath::Clamp(WaitUntil - FPlatformTime::Seconds(), 0., 10.));
 				C->Render(Pcm.GetData(), S47Quantum, 2);
 			}
 			C->Tick(double(N) / 48000);
