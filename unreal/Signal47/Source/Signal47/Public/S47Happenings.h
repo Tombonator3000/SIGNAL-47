@@ -6,6 +6,7 @@
 #include "S47RoadGlimpse.h"
 #include "S47GeigerSurvey.h"
 #include "S47HoofPrints.h"
+#include "S47ImpactSite.h"
 class US47Main;
 class AS47Web;
 class FS47FreeformDirector;
@@ -144,6 +145,9 @@ public:
  // D45-20261110 (F10): the ring's coals as they are now (shown, heat, smoke and how it is drawn, crackle), and the ring made Hours older.
  bool DevEmbers(FString& Out) const;
  bool DevAgeRing(double Hours);
+ // IMPACT-SITE-20261117: the big night's mark made this many hours old (as if it came down that long ago), and what is drawn on it now.
+ bool DevMarkAge(double Hours);
+ FString DevImpact() const{return Impact.Report();}
  // The bench's job for the counter (FS47FreeformWorld): empty when the tube is there.
  static FString GeigerBench(const US47Main* M);
  // GEIGER-USE-20261114 (S47GeigerSurvey.h): the surveys, the station's background, the sleeve, kept hot spots.
@@ -509,6 +513,8 @@ private:
  TArray<TUniquePtr<FProp>> Props;
  // HOOF-PRINTS-20261115: the cattle ring's hoof prints where the cast hook points (S47HoofPrints.h; not saved: laid from the site)
  FS47HoofPrintCards Hooves;
+ // IMPACT-SITE-20261117: what the big night's mark is dressed in while it is hot and after (S47ImpactSite.h; not saved: from the site)
+ FS47ImpactSiteFx Impact;
  bool CattleHoofAt(const FSite& S,const FVector& At,FVector& Out,bool& bHard) const;
  // The passing over the truck, and the truck's electrics while it is over them.
  double DimLeft=0;bool bDimmed=false;

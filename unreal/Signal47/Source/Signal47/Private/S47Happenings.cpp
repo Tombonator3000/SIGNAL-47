@@ -66,8 +66,10 @@
 #include "S47Walker.h"
 #include "S47Sneak.h"
 #include "S47StrikeField.h"
+#include "S47Weather.h"
 #include "S47Web.h"
 #include "S47World.h"
+#include "S47WorldLife.h"
 #include "S47Story.h"
 #include "S47Theme.h"
 #include "S47TvProgramme.h"
@@ -637,13 +639,13 @@ bool Concluding(const FString& Text){const FString L=Text.ToLower();for(const TC
   return Out;
  }
  // The furrow: burnt along its bottom, a lip of thrown caliche either side, deepest at its end with nothing there, the brush laid flat.
+ // IMPACT-SITE-20261117 (Tom: two tan capsules and flat ovals on a black disc read as a placeholder): the lips, the laid brush, the
+ // rim, the scorch and the heat are S47ImpactSite's now, laid on the ground under themselves. Left here: the hollow's floor (the part
+ // E finds) and the burnt line along the furrow's bottom, both under the scorch, so that the camera's subject is as long as it was.
  TArray<FPiece> BigMarkFall()
  {
-  const uint32 Floor=0x16120e,Lip=0x4e4234,Pit=0x0c0a09,Brush=0x33291e;
-  TArray<FPiece> Out={{Cube,FVector(0,.008,9),FVector(1.2,.016,18),0,0,0,Floor,0,false},{Ball,FVector(.95,0,9),FVector(.7,.22,18.4),0,0,0,Lip,0,false},
-   {Ball,FVector(-.95,0,9),FVector(.7,.22,18.4),0,0,0,Lip,0,false},{Cyl,FVector(0,.01,0),FVector(2.6,.014,2.6),0,0,0,Pit,0,true}};
-  for(int32 I=0;I<12;++I){const double Side=I%2?1.:-1.,Z=1.5+I*1.4;Out.Add({Ball,FVector(Side*(2.4+(I%3)*.5),.01,Z),FVector(1.5,.06,.55),Side*.5,0,0,Brush,0,false});}
-  return Out;
+  const uint32 Floor=0x16120e,Pit=0x0c0a09;
+  return {{Cube,FVector(0,.008,9),FVector(.5,.016,18),0,0,0,Floor,0,false},{Cyl,FVector(0,.01,0),FVector(2.6,.014,2.6),0,0,0,Pit,0,true}};
  }
  // Stones turned over: a ring of them dark side up round a middle swept bare, and cattle tracks running out of it every way.
  TArray<FPiece> BigMarkRise()
@@ -2149,6 +2151,7 @@ void FS47Happenings::HideAll()
  if(!M||!IsValid(M->Web.Get()))return;
  for(const auto& P:Props)if(P){P->bShown=true;ShowProp(*P,false);}
  Hooves.Hide(); // HOOF-PRINTS-20261115
+ Impact.Hide(); // IMPACT-SITE-20261117
 }
 // HOOF-PRINTS-20261115: where the cattle ring's hoof prints are (just outside the ring of cows, CattleParts stand at about 4.6 m),
 // on the ground there once it can be measured, and whether that is hard ground (the highway, SARO's own, the town's streets)
@@ -3485,6 +3488,18 @@ void FS47Happenings::SiteSounds()
     else A->LoopLevel(Key,Level,1.f);
    }
   }
+  // IMPACT-SITE-20261117: the big night's mark the same while its coals last, a little louder (there are more of them) and from further.
+  if(S.Kind==TEXT("bigmark")&&Away<32&&M->Freeform&&S47ImpactSite::ShapeOf(S.Variant).bHeat)
+  {
+   const double Hot=S47ImpactSite::LevelsOf(S47ImpactSite::AgeOf(M->Freeform->Clock(),S.Until)).Heat;
+   if(Hot>.06)
+   {
+    const FString Key=FString::Printf(TEXT("hapImpact%d"),S.Serial);Want.Add(Key);
+    const float Level=float(.36*FMath::Pow(Hot,.8));
+    if(!LoopsOn.Contains(Key)){FS47Sound O;O.At=At+FVector(0,.2,0);O.Gain=Level;O.bLoop=true;A->LoopSfx(Key,Synth(TEXT("crackle")),O);LoopsOn.Add(Key);}
+    else A->LoopLevel(Key,Level,1.f);
+   }
+  }
  }
  // The singer by the pool, while he sings.
  if(Now.Id==TEXT("humor")&&Now.Variant==TEXT("singer"))
@@ -3508,6 +3523,7 @@ void FS47Happenings::PlaceSites()
  // site's own X and Z, which are saved: idempotent, and only the values change in the save, not its fields.)
  for(FSite& S:Sites)if(S.Kind==TEXT("cairnring"))S47LandPlaceFixes::Follow(M,S.Place,S.X,S.Z);
  bool bHooves=false; // HOOF-PRINTS-20261115
+ bool bImpact=false; // IMPACT-SITE-20261117
  for(const FSite& S:Sites)
  {
   FVector At;if(!WorldOf(S.X,S.Z,At))continue;
@@ -3598,6 +3614,24 @@ void FS47Happenings::PlaceSites()
    }
    const FString Mark=TEXT("bigmark_")+S.Variant;
    if(FProp* P=Prop(Mark)){PoseProp(*P,At,S.Yaw,Tilt);ShowProp(*P,true);Want.Add(Mark);}
+   // IMPACT-SITE-20261117: the rim, the scorch, the glass, and while it is hot the coals, the smoke leaning with the wind and the
+   // arcs from what is buried (their crackle here). The effects only from within 300 m; the scar as far as the mark is drawn.
+   if(S47ImpactSite::ShapeOf(S.Variant).bHeat&&M->Web&&M->Freeform)
+   {
+    FS47ImpactSiteFx::FIn In;In.W=M->Web.Get();In.Key=FString::Printf(TEXT("bigmark_%s_%d_%d"),*S.Variant,S.Night,S.Serial);In.Variant=S.Variant;
+    In.Center=At;In.Yaw=S.Yaw;In.Tilt=Tilt;In.Seed=S.Night*131+S.Serial;if(M->Player)In.Floor=M->Player->Floor;In.bMeasured=Away<300;
+    In.AgeS=S47ImpactSite::AgeOf(M->Freeform->Clock(),S.Until);In.AwayM=Away;In.T=M->T;In.Tier=S47FxPass::Tier(M);In.bCalm=M->Flow&&M->Flow->bCalmFlash;
+    const S47Weather::FLive& Air=S47Weather::Live();
+    if(Air.bOn)In.WindUE=S47Three::DirToUE(FVector(Air.DirX,0,Air.DirZ)).GetSafeNormal2D()*(Air.Mph*44.7);
+    if(M->Life)In.Flora=&M->Life->Flora;
+    FS47ImpactSiteFx::FOut Burst;Impact.Show(In,Burst);bImpact=true;
+    if(Burst.bSpark&&M->Audio)
+    {
+     // A snap out of the coals' own crackle: sharp and short for an arc, smaller for a coal that pops.
+     FS47Sound O;O.At=Burst.At;O.Gain=Burst.bArc?.5f:.22f;O.Rate=FMath::FRandRange(1.5f,2.1f);O.From=FMath::FRandRange(0.f,3.4f);O.Dur=Burst.bArc?.24f:.12f;
+     M->Audio->Sfx(Synth(TEXT("crackle")),O);
+    }
+   }
   }
   else if(S.Kind==TEXT("truck")&&!S.bDone)
   {
@@ -3617,6 +3651,7 @@ void FS47Happenings::PlaceSites()
   }
  }
  if(!bHooves)Hooves.Hide(); // HOOF-PRINTS-20261115
+ if(!bImpact)Impact.Hide(); // IMPACT-SITE-20261117
  for(const TCHAR* K:{TEXT("ring"),TEXT("embers"),TEXT("cattle"),TEXT("rig"),TEXT("driver"),TEXT("handset"),TEXT("rv"),TEXT("litwin"),TEXT("cinemalight"),TEXT("deadcow"),TEXT("deadcow_angus"),TEXT("deadcow_charolais"),TEXT("pickup"),TEXT("tracks"),TEXT("roadtracks_low"),TEXT("roadtracks_tall"),TEXT("bigmark_column"),TEXT("bigmark_fall"),TEXT("bigmark_rise"),TEXT("cairnring"),TEXT("deadbirds")})if(!Want.Contains(K))if(FProp* P=FindProp(K))ShowProp(*P,false);
 }
 // D45-20261110: a ring's coals now (Hot, S47Hap::EmberHeat): each material's glow at that heat, flickering slowly and out of step with the
@@ -6141,6 +6176,13 @@ bool FS47Happenings::DevEmbers(FString& Out) const
 bool FS47Happenings::DevAgeRing(double Hours)
 {
  for(FSite& S:Sites)if(S.Kind==TEXT("landing")){S.Until-=Hours*3600.;return true;}
+ return false;
+}
+// IMPACT-SITE-20261117: the mark as it is this many hours after it came down, whatever the clock has been set to since.
+bool FS47Happenings::DevMarkAge(double Hours)
+{
+ if(!M||!M->Freeform)return false;
+ for(FSite& S:Sites)if(S.Kind==TEXT("bigmark")){S.Until=M->Freeform->Clock()+S47ImpactSite::MarkLastS-FMath::Clamp(Hours,0.,160.)*3600.;return true;}
  return false;
 }
 bool FS47Happenings::GeigerBuilt() const
