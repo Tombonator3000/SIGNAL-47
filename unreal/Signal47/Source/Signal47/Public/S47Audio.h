@@ -144,6 +144,9 @@ public:
 	TFunction<void(const FString&, const FS47Sound&)> Tap;
 	FString Or(const FString& Name, const FString& Old = FString()) const; // or(name, old)
 	TSharedPtr<FS47AudioBuffer> Lic(const FString& Name) const;            // lic(name)
+	/** FREE-SFX-20261117: a CC0 recording staged as Content/Audio/Raw/night/<Prefix><n>.wav (FS47Ambience::NightClip, one of them at random),
+	 *  kept as night:<Prefix> and named for Sfx/LoopSfx; Old when this build has none (the public repository has no audio). */
+	FString Recorded(const FString& Prefix, const FString& Old = FString());
 	FS47Play LoopSfx(const FString& Key, const FString& Name, const FS47Sound& O = FS47Sound()); // loop(key, name, o)
 
 	TOptional<FS47StaticSrc> StaticSrc();
@@ -326,6 +329,7 @@ private:
 	TMap<FString, TSharedPtr<FS47GainNode>> Hums;
 	TMap<FString, float> HumGain;
 	TMap<FString, TArray<TSharedPtr<FS47OscillatorNode>>> HumSources;
+	TMap<FString, TSharedPtr<FS47BufferSourceNode>> HumRecorded; // FREE-SFX-20261117: Hum's recorded fallback (Raw/night/hum0)
 	float HumK = 1.f;
 	struct FTelex { TSharedPtr<FS47GainNode> G; TFunction<void()> Stop; } TelexRun;
 	struct FRadioNodes { TSharedPtr<FS47GainNode> Out, Voice; TFunction<void()> Stop; } RadioNodes;

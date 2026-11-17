@@ -398,7 +398,9 @@ bool FS47DoorLoop::Arm(const TCHAR* Why,bool bDev)
  if(M->Audio)
  {
   const FVector At=DoorAt;
-  for(int32 K=0;K<3;++K)M->Audio->Sfx(TEXT("thudSoft"),FS47Sound{.Gain=.55f,.Rate=.9f,.At=At,.When=4.f+.5f*K});
+  // FREE-SFX-20261117: three recorded knocks on a wooden door (Raw/night/knock<n>, Freesound 621234 and 629987, CC0, each a different one,
+  // at thudSoft's level); thudSoft as before when this build has none
+  for(int32 K=0;K<3;++K){const FString Knock=M->Audio->Recorded(TEXT("knock"),TEXT("thudSoft"));M->Audio->Sfx(Knock,FS47Sound{.Gain=.55f,.Rate=Knock==TEXT("thudSoft")?.9f:FMath::FRandRange(.96f,1.03f),.At=At,.When=4.f+.5f*K});}
  }
  // N1110 (pace): the knocks end at 5 s; the thought follows, so the player is drawn to try a door (not from the far end of the building)
  if(M->Player&&FVector2D::Distance(FVector2D(M->Player->Pos.X,M->Player->Pos.Z),FVector2D(DoorAt.X,DoorAt.Z))<=S47DoorLoopLocal::ThoughtNear)Think(S47DoorLoopLocal::FrontDoors[FMath::Abs(F->Day())%3],5.6);

@@ -514,6 +514,17 @@ void FS47Ambience::Rattle(double Now, double K)
 	// a loose pane or the cab's door in a gust: a few quick knocks of glass in its frame, dying away
 	if (!Noise.IsValid() || !Shelter.IsValid()) return;
 	FS47AudioContext& C = *Ctx;
+	// FREE-SFX-20261117: a wooden window rattling in the wind, recorded (Freesound 583058, CC0: Raw/night/rattle<n>), at the made one's level
+	if (const TSharedPtr<FS47AudioBuffer> Rec = NightClip(TEXT("rattle")))
+	{
+		auto Src = C.CreateBufferSource(); Src->Buffer = Rec; Src->PlaybackRate.SetValue(Rnd(0.94, 1.06));
+		auto G = C.CreateGain(); G->Gain.SetValue(0.017 * K * Rnd(0.7, 1.0));
+		auto P = C.CreateStereoPanner(); P->Pan.SetValue(Rnd(-0.7, 0.7));
+		Src->Connect(G); G->Connect(P); P->Connect(Shelter); Src->Start(Now + 0.02);
+		Ctx->SetTimeout(Rec->Duration() + 0.5, [P] { P->Disconnect(); });
+		++Rattles;
+		return;
+	}
 	const int32 N = FMath::RoundToInt(Rnd(4, 9));
 	const double Freq = Rnd(900, 1500), Pan = Rnd(-0.7, 0.7);
 	double At = Now + 0.02;
@@ -682,12 +693,23 @@ void FS47Ambience::Truck()
 {
 	// A truck on the highway: tyres and a diesel coming up out of nothing and going away.
 	FS47AudioContext& C = *Ctx;
-	const double T0 = C.CurrentTime(), Len = Rnd(14, 22), Mid = T0 + Len * 0.5;
+	// FREE-SFX-20261117: a truck passing far off in the middle of the night, recorded (Freesound 567745, CC0: Raw/night/truck0), at the made
+	// pass's level, panned across as it goes
+	const TSharedPtr<FS47AudioBuffer> Rec = NightClip(TEXT("truck"));
+	const double T0 = C.CurrentTime(), Len = Rec.IsValid() ? Rec->Duration() : Rnd(14, 22), Mid = T0 + Len * 0.5;
 	auto Pan = C.CreateStereoPanner();
 	const double Dir = FMath::FRand() < 0.5 ? -1 : 1;
 	Pan->Pan.SetValueAtTime(-0.9 * Dir, T0); Pan->Pan.LinearRampToValueAtTime(0.9 * Dir, T0 + Len);
 	auto L = C.CreateBiquadFilter(); L->SetType(TEXT("lowpass")); L->Frequency.SetValue(900);
 	Pan->Connect(L); L->Connect(Out);
+	if (Rec.IsValid())
+	{
+		auto Src = C.CreateBufferSource(); Src->Buffer = Rec;
+		auto G = C.CreateGain(); G->Gain.SetValue(0.055);
+		Src->Connect(G); G->Connect(Pan); Src->Start(T0);
+		Ctx->SetTimeout(Len + 1, [Pan] { Pan->Disconnect(); });
+		return;
+	}
 	auto Env = [&](const TSharedRef<FS47GainNode>& G, double Peak) { G->Gain.SetValueAtTime(0, T0); G->Gain.LinearRampToValueAtTime(Peak, Mid); G->Gain.LinearRampToValueAtTime(0, T0 + Len); G->Connect(Pan); };
 	auto N = C.CreateBufferSource(); N->Buffer = Noise; N->bLoop = true;
 	auto Bp = C.CreateBiquadFilter(); Bp->SetType(TEXT("bandpass")); Bp->Frequency.SetValue(700); Bp->Q.SetValue(0.6);
@@ -763,6 +785,11 @@ TSharedPtr<FS47BufferSourceNode> FS47Ambience::PlayBufferAt(const TSharedPtr<FS4
 
 TSharedPtr<FS47AudioBuffer> FS47Ambience::NightClip(const FString& Prefix)
 {
+	return NightClipAt(Prefix, INDEX_NONE);
+}
+
+TSharedPtr<FS47AudioBuffer> FS47Ambience::NightClipAt(const FString& Prefix, int32 Index)
+{
 	// Read once per kind, on first asking: the files are small, a few seconds each.
 	static TMap<FString, TArray<TSharedPtr<FS47AudioBuffer>>> Loaded;
 	TArray<TSharedPtr<FS47AudioBuffer>>* Kept = Loaded.Find(Prefix);
@@ -777,7 +804,7 @@ TSharedPtr<FS47AudioBuffer> FS47Ambience::NightClip(const FString& Prefix)
 		}
 	}
 	if (Kept->IsEmpty()) return nullptr;
-	return (*Kept)[FMath::RandRange(0, Kept->Num() - 1)];
+	return (*Kept)[Index < 0 ? FMath::RandRange(0, Kept->Num() - 1) : Index % Kept->Num()];
 }
 
 int32 FS47Ambience::NightClips(const FString& Prefix)
