@@ -4,6 +4,17 @@
 
 Dette dokumentet samler beslutninger som ellers ligger spredt i historiske notater. Det dokumenterer føringer, ikke at funksjonene er ferdig implementert. Se [STATUS](STATUS.md) for levering og [TODO](TODO.md) for arbeidet som gjenstår.
 
+## Tom 17. november: oppstartsbåndet
+
+Tom 17. november: oppstartsteksten («SARO / SYSTEM INITIALIZATION») og «PRESS ANY KEY» henger igjen fra webspillet og skal bort. I stedet starter spillet som en VHS-kassett sent på kvelden på 1980-tallet. Kode: `BUMPER-20261117`.
+
+- **Innhold:** en animert logo i typisk 1980-tallsstil for Toms spillfirma, «Toms happy happy funtimes emporium», med advarsel, sporingsfeil og litt skurring. Så bryter den amerikanske nasjonalsangen inn, med skurring og hvit støy, og deretter kommer spillmenyen.
+- **Stil (Toms liste):** 3D-krom og gull, rutenett mot horisonten, lasere og stjernehimmel, lysspor etter bokstavene (Scanimate), fet retroskrift og neonskrift for «Home Video», syntfanfare med «whoosh», og båndets egne feil: sporingslinjer, flimring, fargeblødning og et varmt, litt uskarpt bilde.
+- **Toms referansebilder** (advarselskort, fargestolper, varselplakat, sign-off) gir stemningen. Ingen tekster, segl eller ansikter hentes derfra, og ingen ekte etatssegl brukes.
+- **Slik er det løst:** båndet spilles mens spillet laster (lastingen tar 21–25 s, båndet 22 s), så starten blir ikke lengre. Når lastingen er ferdig, hopper en tast, et museklikk eller en knapp på kontrolleren over resten. Menyen kommer rett etter, uten «PRESS ANY KEY». Automatiske prøver kjører uten bånd.
+- **Gjenbruk:** bildepakken har samme format som TV-programmet i spillet, og nasjonalsangen er opptaket som TV-stasjonens sign-off allerede bruker (U.S. Navy Band, fritt å bruke). Logoen, kortene og musikken lages av `Tools/bumper`.
+- **Navnet på skjermen:** «TOM'S HAPPY HAPPY FUNTIMES EMPORIUM» med engelsk apostrof, til Tom sier noe annet.
+
 ## Tom 17. november morgen: tallene fra nattskiftet
 
 Toms svar på morgenrapporten. Kode: `loop-r14b`.
