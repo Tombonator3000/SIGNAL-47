@@ -98,6 +98,13 @@ void FS47DevEvents::AddBuiltIn()
   const bool bStarted=M&&M->Freeform&&M->Freeform->IndoorDread&&M->Freeform->IndoorDread->DevPeek();
   Say(bStarted?TEXT("looking for a window"):TEXT("no indoors Freeform night here"));
  });
+ // SCREEN-TALL-20261117: armed for the next sitting at a SARO screen (the menu cannot be open over the glass).
+ Add(TEXT("Aliens"),TEXT("At the screen: tall one"),TEXT("sit at a SARO screen: after 3 s it stands at the left edge of the view; step back and it is gone"),[this,Say]
+ {
+  const bool bArmed=M&&M->Freeform&&M->Freeform->IndoorDread;
+  if(bArmed)M->Freeform->IndoorDread->DevScreenTall();
+  Say(bArmed?TEXT("armed: sit at a SARO screen"):TEXT("Freeform only"));
+ });
  Add(TEXT("Roswell aliens"),TEXT("Number: 1"),TEXT("cycle 1, 2, 3 or 6 individuals"),[this]
  {
   RoswellNumber=RoswellNumber==1?2:RoswellNumber==2?3:RoswellNumber==3?6:1;

@@ -15,6 +15,7 @@
 #include "S47HighwayUfo.h"
 #include "S47Main.h"
 #include "S47Night.h"
+#include "S47NightTiers.h"
 #include "S47Seen.h"
 #include "S47Sky.h"
 #include "S47Taken.h"
@@ -94,6 +95,7 @@ void FS47IndoorDread::Begin(const S47J::FObj& Saved)
  }
  if(M)Sight.Init(M);
  DoorVisit->Begin(S47J::Obj(Saved,TEXT("door")));
+ ScreenTallNight=S47J::Int(Saved,TEXT("screenTallNight"));bScreenTallDev=bWasAtScreen=false;ScreenSitFor=ScreenSitWait=0;
 }
 
 void FS47IndoorDread::Stop()
@@ -101,6 +103,7 @@ void FS47IndoorDread::Stop()
  const bool bLive=!IsEngineExitRequested()&&!IsGarbageCollecting()&&IsValid(M)&&!M->HasAnyFlags(RF_BeginDestroyed|RF_FinishDestroyed);
  DoorVisit->Stop();
  if(bLive&&Scene.Get()==M->Web.Get()&&Body.Ready())Body.Peek(false,1,0,0);
+ if(bLive)HideScreenTall(TEXT("the night stopped"));else bScreenTall=false;
  Stage=EStage::None;T=Noticed=0;Withdraw=-1;ExposureNow=0;
 }
 
@@ -111,6 +114,7 @@ S47J::FObj FS47IndoorDread::Save() const
  if(PeekRollDay>0)S47J::Set(O,TEXT("peekRollDay"),PeekRollDay);
  if(PeekCount>0)S47J::Set(O,TEXT("peeks"),PeekCount);
  if(bPeekTonight)S47J::Set(O,TEXT("peekTonight"),true);
+ if(ScreenTallNight>0)S47J::Set(O,TEXT("screenTallNight"),ScreenTallNight);
  if(!FloodArea.IsEmpty())
  {
   const auto R=S47J::New();
@@ -512,6 +516,9 @@ void FS47IndoorDread::Step(double Dt)
  if(!M||!M->Freeform||!M->Freeform->Active()||Dt<=0||!M->Web)return;
  // Nothing moves and nothing is counted behind a menu; the body stays as it was. A screen in the world is not a menu.
  if(M->Freeform->Held())return;
+ // SCREEN-TALL-20261117: while the tall one stands at the screen's edge nothing else of this starts.
+ StepScreenTall(Dt);
+ if(bScreenTall)return;
  if(Stage!=EStage::None){StepPeek(Dt);return;}
  if(DoorVisit->Step(Dt))return;
  StepPeekDraw(Dt);
@@ -541,11 +548,32 @@ bool FS47IndoorDread::SelfTest(TArray<FString>& Lines)
  const auto Saved=S47J::New();const auto Room=S47J::New();
  S47J::Set(Room,TEXT("area"),TEXT("diner"));S47J::Set(Room,TEXT("title"),TEXT("the church"));S47J::Set(Room,TEXT("at"),TArray<double>{1.,2.,3.});
  S47J::Set(Room,TEXT("clock"),90000.);S47J::Set(Room,TEXT("who"),2);S47J::Set(Room,TEXT("rollDay"),3);S47J::Set(Room,TEXT("count"),1);
- S47J::Set(Saved,TEXT("floodRoom"),Room);S47J::Set(Saved,TEXT("peekRollDay"),4);
+ S47J::Set(Saved,TEXT("floodRoom"),Room);S47J::Set(Saved,TEXT("peekRollDay"),4);S47J::Set(Saved,TEXT("screenTallNight"),6);
  FS47IndoorDread Copy(nullptr);Copy.Begin(S47J::Read(S47J::Write(Saved)));
- Check(Copy.HasFloodRoom()&&Copy.FloodRoomClock()==90000&&Copy.FloodRoomAt().Equals(FVector(1,2,3))&&Copy.FloodRoomRollDay()==3&&Copy.PeekRollDayOf()==4,TEXT("the lit room and the night's draws survive Continue"));
+ Check(Copy.HasFloodRoom()&&Copy.FloodRoomClock()==90000&&Copy.FloodRoomAt().Equals(FVector(1,2,3))&&Copy.FloodRoomRollDay()==3&&Copy.PeekRollDayOf()==4&&Copy.ScreenTallNightOf()==6,TEXT("the lit room and the night's draws survive Continue"));
  FS47IndoorDread Again(nullptr);Again.Begin(Copy.Save());
  Check(S47J::Write(Copy.Save())==S47J::Write(Again.Save()),TEXT("saving again changes nothing"));
+ // SCREEN-TALL-20261117: the tall one at the screen's edge, its rules alone.
+ {
+  FScreenTallIn In;In.Seed=47;In.Hour=1.;In.AtScreenFor=30;In.bAtScreen=true;
+  int32 Tonight=0,Nights=0,FirstOpen=0;bool bNightOne=true;
+  for(int32 Seed:{0,1,47,123456})for(int32 H=0;H<24;++H){FScreenTallIn N=In;N.Seed=Seed;N.Night=1;N.Hour=H+.5;bNightOne&=!ScreenTallMay(N)&&!ScreenTallTonight(Seed,1);}
+  for(int32 Night=2;Night<2002;++Night){++Nights;if(ScreenTallTonight(47,Night)){++Tonight;if(!FirstOpen)FirstOpen=Night;}}
+  Check(bNightOne,TEXT("screen tall: never on night 1"));
+  const float Share=float(Tonight)/float(FMath::Max(1,Nights));
+  Check(Share>.09f&&Share<.16f,*FString::Printf(TEXT("screen tall: about one night in eight (%.3f)"),Share));
+  In.Night=FirstOpen;
+  Check(FirstOpen>0&&ScreenTallMay(In),TEXT("screen tall: on one of its nights at 01:00, 30 s at the screen, quiet: it may stand there"));
+  FScreenTallIn X=In;X.ShownNight=In.Night;Check(!ScreenTallMay(X),TEXT("screen tall: at most once a night"));
+  X=In;X.ShownNight=In.Night-1;Check(ScreenTallMay(X),TEXT("screen tall: last night's does not hold tonight's"));
+  X=In;X.bDanger=true;bool bHeld=!ScreenTallMay(X);X=In;X.bBig=true;bHeld&=!ScreenTallMay(X);X=In;X.bQuiet=false;bHeld&=!ScreenTallMay(X);
+  Check(bHeld,TEXT("screen tall: never during a danger, a scripted scene or the big night's night"));
+  X=In;X.bAtScreen=false;bool bScreen=!ScreenTallMay(X);X=In;X.AtScreenFor=19.;bScreen&=!ScreenTallMay(X);
+  Check(bScreen,TEXT("screen tall: only at a screen, and only after 20 s there"));
+  bool bTier=true;for(double H:{12.,18.5,20.75,22.,23.5,6.5,9.})if(In.Night<S47NightTiers::LateFromNight){X=In;X.Hour=H;bTier&=!ScreenTallMay(X);}
+  X=In;X.Hour=5.5;bTier&=ScreenTallMay(X);
+  Check(bTier,TEXT("screen tall: SARO's glimpse tier only (midnight to six in the first three weeks)"));
+ }
  OK&=FS47DoorVisit::SelfTest(Lines);
  OK&=FS47VisitAttention::SelfTest(Lines);
  return OK;
