@@ -96,7 +96,7 @@ def main():
     tex = {'Labels': texture(root / 'textures/T_Jeep2_Labels.png'), 'LiveAtlas': texture(root / 'textures/T_Jeep2_LivePreview.png')}
     tex['LedRed'] = tex['Labels']; tex['Decal'] = texture(root / 'textures/T_Jeep2_Decal.png'); tris = gather(); (root / 'stills').mkdir(exist_ok=True)
     eye = (-.41, -.65, 1.70)
-    shots = [('ref', (0, -1.12, 1.38), (0, .12, 1.2), 72), ('eye-dash', eye, (-.12, .12, 1.27), 75), ('eye-ahead', eye, (-.41, 3., 1.62), 75)]
+    shots = [('ref', (0, -1.3, 1.52), (0, .12, 1.12), 68), ('eye-dash', eye, (-.12, .12, 1.27), 75), ('eye-ahead', eye, (-.41, 3., 1.62), 75)]
     if '--ext' in args: shots = [('eye-ahead', eye, (-.41, 3., 1.62), 75), ('ext-34', (-4.2, 4.6, 2.5), (0, -.1, .95), 40), ('ext-side', (-9, -.1, 1.1), (0, -.1, 1.0), 28), ('ext-rear34', (3.9, -5.2, 2.3), (0, -.2, .95), 40)]
     for name, at, target, fov in shots:
         draw(tris, at, target, fov, root / 'stills' / ('%s-soft-%s.png' % (tag, name)), tex)

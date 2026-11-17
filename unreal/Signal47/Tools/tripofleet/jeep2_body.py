@@ -47,10 +47,10 @@ def wheel(part, M):
     """Road wheel about local X, outer face +X, hub at the origin."""
     R = TYRE_R
     lathe(part, [(.25, -.11), (.36, -.13), (.42, -.125), (R - .012, -.10), (R, -.07), (R, .07), (R - .012, .10), (.42, .125), (.36, .13), (.25, .11)],
-          (0, 0, 0), (1, 0, 0), 32, 'Rubber', wear=.2)
+          (0, 0, 0), (1, 0, 0), 32, 'Tyre', wear=.2)
     for i in range(32):                                                   # staggered shoulder lugs
         a = 2 * math.pi * i / 32; side = 1 if i % 2 else -1
-        box(part, (side * .062, (R + .004) * math.cos(a), (R + .004) * math.sin(a)), (.105, .022, .052), 'Rubber', .004, rot=Euler((a, 0, 0)))
+        box(part, (side * .062, (R + .004) * math.cos(a), (R + .004) * math.sin(a)), (.105, .022, .052), 'Tyre', .004, rot=Euler((a, 0, 0)))
     lathe(part, [(.25, .11), (.243, .095), (.225, .075), (.20, .062), (.10, .05), (.085, .058), (.07, .082), (.045, .09), (0, .09)], (0, 0, 0), (1, 0, 0), 32, 'Cream', wear=.3)
     lathe(part, [(0, -.06), (.25, -.11)], (0, 0, 0), (1, 0, 0), 16, 'DashBlack')
     for i in range(8):                                                    # the rim's round openings, dark insets
@@ -166,6 +166,8 @@ def main():
     ap = argparse.ArgumentParser(); ap.add_argument('--out', type=Path, default=K.OUT); ap.add_argument('--render', default='')
     ap.add_argument('--no-export', action='store_true'); ap.add_argument('--bake', action='store_true')
     ap.add_argument('--bake-preview', type=int, default=0, help='small bake size for a pipeline test')
+    ap.add_argument('--bake-group', default='', help='bake only this group and stop (keeps each Blender run short)')
+    ap.add_argument('--bake-reuse', action='store_true', help='use the group textures already baked; no baking')
     opt = ap.parse_args(sys.argv[sys.argv.index('--') + 1:] if '--' in sys.argv else [])
     K.OUT = opt.out; K.LABELS.update(json.loads((K.OUT / 'labels.json').read_text()))
     for o in list(bpy.data.objects): bpy.data.objects.remove(o, do_unlink=True)
@@ -174,8 +176,10 @@ def main():
     rows = K.emit(mats); K.anchors(rows)
     K.GROUPS.pop('Shell'); K.GROUPS['Body'] = (4096, ('Body',)); K.GROUPS['Wheels'] = (2048, ('WheelFR',), ('WheelFL', 'WheelRL', 'WheelRR', 'SpareWheel'))
     K.unwrap(); baked = {}
-    if opt.bake or opt.bake_preview:
-        baked = K.bake(opt.bake_preview)
+    if opt.bake_group:
+        K.bake(opt.bake_preview, only=opt.bake_group); return
+    if opt.bake or opt.bake_preview or opt.bake_reuse:
+        baked = K.bake(opt.bake_preview, reuse=opt.bake_reuse)
         for name, row in rows.items(): row['materials'] = [s.material.name for s in bpy.data.objects[name].material_slots]
     body = dict(wheels={name: dict(part=PREFIX + 'Wheel' + name, hub_three_m=K.three((side * HUB_X, HUB_Y[end], HUB_Z)), rolling_radius_m=TYRE_R,
                                    spin_axis_three=[1, 0, 0], mesh_pivot='hub') for name, (side, end) in WHEELS.items()},

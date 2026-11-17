@@ -40,7 +40,7 @@ TOGGLE_Z, KEY = 1.19, (-.104, 1.172)
 LAMPS = [(-.30 + .045 * i, 1.20) for i in range(4)]
 CLOCK = dict(x=-.498, z=GAUGE_Z, w=.066, h=.034)
 MATS = ['DashBlack', 'Cream', 'Vinyl', 'Rubber', 'Steel', 'Chrome', 'Plastic', 'Glass', 'Lens',
-        'Labels', 'LiveAtlas', 'LedRed', 'MirrorRear', 'HeadLens', 'Amber', 'TailRed', 'Decal', 'MirrorL', 'MirrorR']
+        'Labels', 'LiveAtlas', 'LedRed', 'MirrorRear', 'HeadLens', 'Amber', 'TailRed', 'Decal', 'MirrorL', 'MirrorR', 'Tyre']
 MI = {name: i for i, name in enumerate(MATS)}
 RAKE = math.radians(28.)   # windscreen rake from vertical (the Tripo cab had 37.6; the four-view is more upright)
 WS = Matrix(((1, 0, 0, 0), (0, math.cos(RAKE), -math.sin(RAKE), .32), (0, math.sin(RAKE), math.cos(RAKE), 1.48), (0, 0, 0, 1)))  # windscreen plane
@@ -82,7 +82,7 @@ def bevel(bm, w, seg=2):
     made = bmesh.ops.bevel(bm, geom=edges, offset=w, offset_type='OFFSET', segments=seg, profile=.5,
                            affect='EDGES', clamp_overlap=True)
     lay = bm.faces.layers.float['wearf']
-    for f in made['faces']: f[lay] = 1.
+    for f in made['faces']: f[lay] = min(1., .0035 / w)   # wide soft bevels are form, not worn arrises
 
 
 def rotm(rot):
@@ -428,9 +428,9 @@ def build_steering():
         A, B = rings[i], rings[(i + 1) % seg]
         for k in range(sides):
             j = (k + 1) % sides; bm.faces.new((A[k], B[k], B[j], A[j]))
-    put(s, bm, 'Vinyl', None, .15)
+    put(s, bm, 'Vinyl', None, .9)
     # hub with a large domed pad
-    lathe(s, [(0, -.034), (.046, -.034), (.062, -.02), (.068, .004), (.068, .012), (.064, .016)], (0, 0, 0), (0, 0, 1), 36, 'DashBlack', wear=.3)
+    lathe(s, [(0, -.034), (.046, -.034), (.062, -.02), (.068, .004), (.068, .012), (.064, .016)], (0, 0, 0), (0, 0, 1), 36, 'Plastic', wear=.3)
     lathe(s, [(.064, .016), (.063, .024), (.054, .031), (.034, .0355), (0, .037)], (0, 0, 0), (0, 0, 1), 36, 'Vinyl', wear=.2)
     # three drilled flat spokes, T layout so the upper half stays open for the gauges
     s0, s1, t = .058, R - tube_r * .55, .0042; cells = 3; cl = (s1 - s0) / cells
@@ -463,7 +463,7 @@ def build_steering():
                 if long_edge or end_edge:   # closed solid, so the normals can be made consistent below
                     f = bm.faces.new((pT[0], pB[0], pB[1], pT[1])); f[lay] = 1.
         bmesh.ops.recalc_face_normals(bm, faces=bm.faces)
-        put(s, bm, 'DashBlack', Matrix.Rotation(math.radians(phi), 4, 'Z'))
+        put(s, bm, 'Plastic', Matrix.Rotation(math.radians(phi), 4, 'Z'))
     for f in s.bm.faces: pass
     bmesh.ops.transform(s.bm, matrix=Vector((0, 0, 1)).rotation_difference(AXIS).to_matrix().to_4x4(), verts=s.bm.verts)
     bmesh.ops.translate(s.bm, vec=HUB, verts=s.bm.verts)
@@ -500,11 +500,11 @@ def build_seats():
         Rc = Euler((math.radians(5), 0, 0)); cc = Vector((x, -.75, .86))
         box(s, cc, (.50, .52, .15), 'Vinyl', .045, 3, rot=Rc)
         for i in range(6):
-            box(s, cc + Rc.to_matrix() @ Vector((-.1625 + i * .065, -.01, .072)), (.06, .38, .03), 'Vinyl', .012, 2, rot=Rc)
+            box(s, cc + Rc.to_matrix() @ Vector((-.1625 + i * .065, -.01, .072)), (.06, .38, .03), 'Vinyl', .012, 2, rot=Rc, wear=.88)
         Rb = Euler((math.radians(13), 0, 0)); bc = Vector((x, -1.045, 1.215))
         box(s, bc, (.50, .13, .60), 'Vinyl', .05, 3, rot=Rb)
         for i in range(6):
-            box(s, bc + Rb.to_matrix() @ Vector((-.1625 + i * .065, -.062, -.02)), (.06, .03, .44), 'Vinyl', .012, 2, rot=Rb)
+            box(s, bc + Rb.to_matrix() @ Vector((-.1625 + i * .065, -.062, -.02)), (.06, .03, .44), 'Vinyl', .012, 2, rot=Rb, wear=.88)
 
 
 def build_shell(provisional=True, nose=2.0, tilt=-1.6):
@@ -546,7 +546,7 @@ def build_shell(provisional=True, nose=2.0, tilt=-1.6):
 def materials():
     made = {}
 
-    def worn(name, base, rough, metal=0., edge=(.3, .3, .3), edge_metal=0., wear=.5, chips=.3, dust=.4, bump=.3, bscale=900., dustcol=(.30, .235, .15)):
+    def worn(name, base, rough, metal=0., edge=(.3, .3, .3), edge_metal=0., wear=.5, chips=.3, dust=.4, bump=.3, bscale=900., dustcol=(.30, .235, .15), ground=0.):
         m = bpy.data.materials.new('M_Jeep2_' + name); m.use_nodes = True; nt = m.node_tree; N, L = nt.nodes, nt.links; p = N['Principled BSDF']
 
         def node(kind, **kw):
@@ -578,18 +578,23 @@ def materials():
 
         att = node('ShaderNodeAttribute', attribute_name='Wear'); sep = node('ShaderNodeSeparateColor'); L.new(att.outputs['Color'], sep.inputs[0])
         big, mid, fine, chip = noise(6, 5), noise(48, 4), noise(bscale, 2), noise(230, 3)
-        edge_mask = math_('MULTIPLY', math_('ADD', sep.outputs[0], math_('MULTIPLY_ADD', mid, 1.6, -.8 - (1 - wear))), 5., clamp=True)
-        chip_mask = math_('MULTIPLY', math_('SUBTRACT', chip, .78 - .12 * chips), 14., clamp=True)
+        breakup = math_('MULTIPLY', math_('ADD', mid, chip), .5)
+        edge_mask = math_('MULTIPLY', math_('SUBTRACT', math_('MULTIPLY', sep.outputs[0], breakup), .62 - .2 * wear), 6., clamp=True)
+        chip_mask = math_('MULTIPLY', math_('SUBTRACT', chip, .76 - .12 * chips), 16., clamp=True)
         worn_mask = math_('MAXIMUM', edge_mask, chip_mask)
         ao = node('ShaderNodeAmbientOcclusion'); ao.inputs['Distance'].default_value = .07; ao.samples = 8
         geo = node('ShaderNodeNewGeometry'); xyz = node('ShaderNodeSeparateXYZ'); L.new(geo.outputs['Normal'], xyz.inputs[0])
         up = math_('MAXIMUM', xyz.outputs[2], 0.)
-        cavity = math_('MULTIPLY', math_('SUBTRACT', 1., ao.outputs['AO']), 2.2)
-        dust_mask = math_('MULTIPLY', math_('ADD', math_('ADD', cavity, math_('MULTIPLY', up, .5)), math_('MULTIPLY_ADD', big, 1.3, -.57)), dust, clamp=True)
+        cavity = math_('POWER', math_('SUBTRACT', 1., ao.outputs['AO']), 1.6)
+        dust_mask = math_('MULTIPLY', math_('ADD', math_('ADD', math_('MULTIPLY', cavity, 1.4), math_('MULTIPLY', up, .55)), math_('MULTIPLY_ADD', big, .9, -.5)), dust, clamp=True)
+        if ground:   # road dust thrown up on the lower body and the wheels (object Z is the truck's Z, or the hub's)
+            oz = node('ShaderNodeSeparateXYZ'); L.new(tc.outputs['Object'], oz.inputs[0])
+            low = math_('MULTIPLY', math_('SUBTRACT', 1.12, oz.outputs[2]), 1.1, clamp=True)
+            dust_mask = math_('ADD', dust_mask, math_('MULTIPLY', math_('MULTIPLY', low, math_('ADD', big, .25)), ground), clamp=True)
         c0 = mixc(big, tuple(v * .78 for v in base), tuple(min(1, v * 1.18) for v in base))
-        c2 = mixc(math_('MULTIPLY', dust_mask, .85), mixc(worn_mask, c0, edge), dustcol)
+        c2 = mixc(math_('MULTIPLY', dust_mask, .7), mixc(worn_mask, c0, edge), dustcol)
         L.new(c2, p.inputs['Base Color']); c2.node.name = 'BAKE_base'
-        r0 = math_('MULTIPLY_ADD', mid, .22, rough - .11)
+        r0 = math_('ADD', math_('MULTIPLY_ADD', mid, .22, rough - .11), math_('MULTIPLY_ADD', big, .26, -.13))
         r1 = math_('MULTIPLY_ADD', worn_mask, (.42 if edge_metal else rough + .18) - rough, r0)
         r2 = math_('ADD', r1, math_('MULTIPLY', dust_mask, .35), clamp=True); r2.node.name = 'BAKE_rough'; L.new(r2, p.inputs['Roughness'])
         m1 = math_('MULTIPLY_ADD', worn_mask, edge_metal - metal, metal)
@@ -598,13 +603,14 @@ def materials():
         L.new(math_('SUBTRACT', fine, math_('MULTIPLY', worn_mask, .6)), bmp.inputs['Height']); L.new(bmp.outputs[0], p.inputs['Normal'])
         made[name] = m; return m
 
-    worn('DashBlack', (.017, .017, .016), .52, edge=(.26, .245, .22), edge_metal=.85, wear=.5, chips=.55, dust=.5, bump=.35)
-    worn('Cream', (.70, .655, .53), .5, edge=(.085, .05, .032), wear=.38, chips=.25, dust=.55, bump=.12, bscale=500)
-    worn('Vinyl', (.02, .019, .018), .5, edge=(.085, .072, .06), wear=.55, chips=.5, dust=.6, bump=.5, bscale=420)
-    worn('Rubber', (.014, .014, .014), .82, edge=(.045, .043, .04), wear=.5, chips=.2, dust=.85, bump=.3)
-    worn('Steel', (.33, .33, .32), .42, 1., edge=(.5, .5, .49), edge_metal=1., wear=.5, chips=.3, dust=.45, bump=.15)
-    worn('Chrome', (.72, .72, .71), .16, 1., edge=(.6, .58, .55), edge_metal=1., wear=.3, chips=.5, dust=.35, bump=.08)
-    worn('Plastic', (.016, .016, .016), .36, edge=(.07, .07, .068), wear=.5, chips=.35, dust=.45, bump=.15)
+    worn('DashBlack', (.011, .011, .0105), .5, edge=(.17, .16, .145), edge_metal=.7, wear=.68, chips=.85, dust=.46, bump=.35, dustcol=(.16, .125, .085), ground=.55)
+    worn('Cream', (.70, .655, .53), .5, edge=(.11, .065, .04), wear=.62, chips=.7, dust=.36, bump=.12, bscale=500, dustcol=(.38, .30, .2), ground=1.)
+    worn('Vinyl', (.013, .012, .0115), .48, edge=(.06, .05, .042), wear=.72, chips=.75, dust=.36, bump=.6, bscale=420, dustcol=(.16, .125, .085))
+    worn('Rubber', (.011, .011, .011), .8, edge=(.035, .033, .03), wear=.5, chips=.3, dust=.6, bump=.3, dustcol=(.17, .135, .09), ground=.5)
+    worn('Tyre', (.012, .012, .012), .85, edge=(.04, .038, .035), wear=.5, chips=.2, dust=.5, bump=.4, dustcol=(.2, .16, .11), ground=.9)
+    worn('Steel', (.33, .33, .32), .42, 1., edge=(.5, .5, .49), edge_metal=1., wear=.5, chips=.3, dust=.3, bump=.15)
+    worn('Chrome', (.72, .72, .71), .16, 1., edge=(.6, .58, .55), edge_metal=1., wear=.3, chips=.5, dust=.22, bump=.08)
+    worn('Plastic', (.012, .012, .012), .36, edge=(.055, .055, .053), wear=.6, chips=.6, dust=.3, bump=.15, dustcol=(.16, .125, .085))
 
     def plain(name, color, rough=.5, metal=0., alpha=1., emit=0.):
         m = bpy.data.materials.new(name); m.use_nodes = True; p = m.node_tree.nodes['Principled BSDF']
@@ -614,7 +620,7 @@ def materials():
         return m, p
 
     made['Glass'], _ = plain('M_Jeep2_Glass', (.82, .88, .9), .06, alpha=.07)
-    made['Lens'], _ = plain('M_Jeep2_Lens', (.9, .92, .92), .04, alpha=.05)
+    made['Lens'], lens = plain('M_Jeep2_Lens', (.9, .92, .92), .03, alpha=.03); lens.inputs['Specular IOR Level'].default_value = .15
     made['MirrorRear'], _ = plain('MI_JeepMirrorGlass_Rear', (.75, .77, .78), .04, 1.)
     made['MirrorL'], _ = plain('MI_JeepMirrorGlass_L', (.75, .77, .78), .04, 1.)
     made['MirrorR'], _ = plain('MI_JeepMirrorGlass_R', (.75, .77, .78), .04, 1.)
@@ -668,7 +674,7 @@ GROUPS = {'Dash': (4096, ('Cab', 'Steering', 'IgnitionKey', 'Toggle0', 'Toggle1'
                           'RadioKnobVolume', 'RadioKnobTune', 'CBKnobSquelch', 'CBMic', 'CBCord', 'TurnStalk', 'WiperL', 'WiperR')),
           'Floor': (2048, ('CabFloor', 'Seats', 'PedalClutch', 'PedalBrake', 'PedalGas', 'GearLever', 'TransferLever')),
           'Shell': (2048, ('CabShell',))}
-WORN = ['M_Jeep2_' + n for n in ('DashBlack', 'Cream', 'Vinyl', 'Rubber', 'Steel', 'Chrome', 'Plastic')]
+WORN = ['M_Jeep2_' + n for n in ('DashBlack', 'Cream', 'Vinyl', 'Rubber', 'Steel', 'Chrome', 'Plastic', 'Tyre')]
 
 
 def unwrap():
@@ -697,10 +703,15 @@ def unwrap():
             for a, b in zip(src, dst): b.uv = a.uv
 
 
-def bake(preview=0):
+def bake(preview=0, only=None, reuse=False):
     """Cycles CPU bake of the procedural worn shaders into base colour, normal and AO/roughness/metal per group."""
     import numpy as np
     scene = bpy.context.scene; scene.render.engine = 'CYCLES'; scene.cycles.device = 'CPU'; scene.cycles.samples = 12
+    try:   # the GPU keeps each gated Blender run short; CPU if it is not there
+        prefs = bpy.context.preferences.addons['cycles'].preferences; prefs.compute_device_type = 'OPTIX'; prefs.get_devices()
+        for device in prefs.devices: device.use = device.type == 'OPTIX'
+        if any(device.use for device in prefs.devices): scene.cycles.device = 'GPU'
+    except Exception as error: print('S47_JEEP2_BAKE_CPU', error)
     scene.render.threads_mode = 'FIXED'; scene.render.threads = 10; scene.render.bake.margin = 8
     scene.render.bake.use_selected_to_active = False
     dummy = bpy.data.images.new('Jeep2 bake dummy', 8, 8); targets = {}; emits = {}
@@ -717,7 +728,11 @@ def bake(preview=0):
         bpy.ops.object.select_all(action='DESELECT')
         for o in objs: o.select_set(True)
         bpy.context.view_layer.objects.active = objs[0]; passes = {}
-        for kind in ('base', 'rough', 'metal', 'normal', 'ao'):
+        files = [OUT / 'textures' / ('T_Jeep2_%s_%s.png' % (group, suffix)) for suffix in ('BaseColor', 'Normal', 'ORM')]
+        if only and group != only and not reuse: continue
+        do_bake = not reuse and (not only or group == only)
+        if not do_bake and not all(f.is_file() for f in files): continue      # not baked yet: the group stays procedural
+        for kind in ('base', 'rough', 'metal', 'normal', 'ao') if do_bake else ():
             image = bpy.data.images.new('T_Jeep2_%s_%s' % (group, kind), size, size, alpha=False)
             image.colorspace_settings.name = 'sRGB' if kind == 'base' else 'Non-Color'
             for name in WORN: targets[name].image = image
@@ -736,10 +751,13 @@ def bake(preview=0):
             if kind in ('base', 'normal'):
                 image.filepath_raw = str(OUT / 'textures' / ('T_Jeep2_%s_%s.png' % (group, 'BaseColor' if kind == 'base' else 'Normal')))
                 image.file_format = 'PNG'; image.save()
-        orm = bpy.data.images.new('T_Jeep2_%s_ORM' % group, size, size, alpha=False); orm.colorspace_settings.name = 'Non-Color'
-        px = np.ones((size, size, 4), dtype=np.float32)
-        px[..., 0] = passes['ao'][..., 0]; px[..., 1] = passes['rough'][..., 0]; px[..., 2] = passes['metal'][..., 0]
-        orm.pixels.foreach_set(px.ravel()); orm.filepath_raw = str(OUT / 'textures' / ('T_Jeep2_%s_ORM.png' % group)); orm.file_format = 'PNG'; orm.save()
+        if do_bake:
+            orm = bpy.data.images.new('T_Jeep2_%s_ORM' % group, size, size, alpha=False); orm.colorspace_settings.name = 'Non-Color'
+            px = np.ones((size, size, 4), dtype=np.float32)
+            px[..., 0] = passes['ao'][..., 0]; px[..., 1] = passes['rough'][..., 0]; px[..., 2] = passes['metal'][..., 0]
+            orm.pixels.foreach_set(px.ravel()); orm.filepath_raw = str(OUT / 'textures' / ('T_Jeep2_%s_ORM.png' % group)); orm.file_format = 'PNG'; orm.save()
+            print('S47_JEEP2_BAKED', group, size, flush=True)
+            if only: continue                                              # a one-group run only writes its three textures
         # the baked material replaces every worn slot of the group
         m = bpy.data.materials.new('M_Jeep2_Baked' + group); m.use_nodes = True; nt = m.node_tree; p = nt.nodes['Principled BSDF']
         def tex(suffix, srgb):
@@ -771,7 +789,7 @@ def bake(preview=0):
 PROTECTED = ('M_Jeep2_Labels', 'M_Jeep2_LiveAtlas', 'M_Jeep2_LedRed', 'M_Jeep2_Decal', 'M_Jeep2_Glass', 'M_Jeep2_Lens',
              'M_Jeep2_HeadLens', 'M_Jeep2_TailRed', 'M_Jeep2_Amber', 'MI_JeepMirrorGlass_Rear', 'MI_JeepMirrorGlass_L', 'MI_JeepMirrorGlass_R')
 FLAT = {'DashBlack': ((.03, .03, .029), .55, 0.), 'Cream': ((.62, .58, .47), .55, 0.), 'Vinyl': ((.03, .028, .026), .55, 0.),
-        'Rubber': ((.02, .02, .02), .85, 0.), 'Steel': ((.33, .33, .32), .45, 1.), 'Chrome': ((.72, .72, .71), .2, 1.), 'Plastic': ((.02, .02, .02), .4, 0.)}
+        'Rubber': ((.02, .02, .02), .85, 0.), 'Steel': ((.33, .33, .32), .45, 1.), 'Chrome': ((.72, .72, .71), .2, 1.), 'Plastic': ((.02, .02, .02), .4, 0.), 'Tyre': ((.02, .02, .02), .85, 0.)}
 DEST = '/Game/Licensed/TripoFleet/jeep2'
 
 
@@ -904,20 +922,20 @@ def render(tag, extra=()):
     scene.eevee.taa_render_samples = 32
     try: scene.eevee.use_raytracing = True
     except Exception: pass
-    scene.view_settings.view_transform = 'AgX'
+    scene.view_settings.view_transform = 'Standard'
     world = bpy.data.worlds.new('Jeep2 studio'); world.use_nodes = True; scene.world = world
-    bg = world.node_tree.nodes['Background']; bg.inputs['Color'].default_value = (.42, .42, .43, 1); bg.inputs['Strength'].default_value = 1.1
+    bg = world.node_tree.nodes['Background']; bg.inputs['Color'].default_value = (.22, .22, .225, 1); bg.inputs['Strength'].default_value = 1.
     def light(kind, at, target, energy, size=1.):
         data = bpy.data.lights.new('Jeep2 ' + kind, kind); data.energy = energy
         if kind == 'AREA': data.size = size
         obj = bpy.data.objects.new(data.name, data); scene.collection.objects.link(obj); obj.location = at
         obj.rotation_euler = (Vector(target) - Vector(at)).to_track_quat('-Z', 'Y').to_euler()
-    light('SUN', (-2, -3, 6), (0, 0, 1.2), 2.2)
-    light('AREA', (0, -1.6, 2.3), (0, .1, 1.25), 220, 2.2)
-    light('AREA', (0, -.9, 1.1), (0, .1, 1.0), 40, 1.2)
+    light('SUN', (-2.5, -3, 5), (0, 0, 1.2), 2.6)
+    light('AREA', (0, -1.6, 2.4), (0, .1, 1.25), 160, 2.2)
+    light('AREA', (0, -.9, 1.15), (0, .1, 1.0), 25, 1.2)
     cam = bpy.data.cameras.new('Jeep2 camera'); cam.clip_start = .02; cam.clip_end = 200; cam.sensor_fit = 'HORIZONTAL'
     obj = bpy.data.objects.new(cam.name, cam); scene.collection.objects.link(obj); scene.camera = obj
-    shots = [('ref', (0, -1.12, 1.38), (0, .12, 1.2), 72), ('eye-dash', tuple(EYE), (-.12, .12, 1.27), 75), ('eye-ahead', tuple(EYE), (-.41, 3., 1.62), 75)] + list(extra)
+    shots = [('ref', (0, -1.3, 1.52), (0, .12, 1.12), 68), ('eye-dash', tuple(EYE), (-.12, .12, 1.27), 75), ('eye-ahead', tuple(EYE), (-.41, 3., 1.62), 75)] + list(extra)
     (OUT / 'stills').mkdir(exist_ok=True)
     for name, at, target, fov in shots:
         cam.angle = math.radians(fov); obj.location = at
