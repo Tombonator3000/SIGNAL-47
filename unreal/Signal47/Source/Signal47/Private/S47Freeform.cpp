@@ -2854,18 +2854,23 @@ void FS47FreeformSession::OpenTracking()
  if(!RequirePower()||!M||!M->UI||!M->Web)return;
  if(!CurrentJob()){if(SaroKnows&&SaroKnows->PlotOpen())OpenBearingPlot();return;} // LOOP-R5A-20261117: the plot needs no job
  const auto P=EffectiveProfile(*CurrentJob());const FString Name=FS47Observing::Runs()[CurrentJob()->Source].Source;
+ // TOM-TRACK-20261117 (Tom, d98: «den gule sirkelen gjør det for lett ... SOURCE kommer først når du har funnet riktig sted»): the
+ // source's place (ring, AZ / EL figures, TARGET box) is shown once it is found: the marker on it, or the array already pointed there.
+ // Until then the player hunts by the search tick (drag over the plot, or the AZ / EL keys, which tick too).
+ auto Found=[this]{const FJob* J=CurrentJob();return J&&(AimOnTarget()||J->Stage>=EJobStage::Pointed);};
+ auto Hidden=[this,Found](double V){return Found()?FString::Printf(TEXT("%.1f°"),V):FString(TEXT("---"));};
  auto ArrayAzEl=[this]{double Az=0,El=0;int32 N=0;for(int32 I=0;I<M->Web->DishCount();++I)if(M->Web->DishRemoteAvailable(I)){Az+=M->Web->DishAz(I);El+=M->Web->DishEl(I);++N;}return N?FVector2D(Az/N,El/N):FVector2D(0,0);};
  auto Source=T::Panel(TEXT("SOURCE"),S47Kit::Col({T::Value(TEXT("TARGET"),Name,true),T::Value(TEXT("FREQ"),FString::Printf(TEXT("%.3f MHz"),P.F)),
-  T::Value(TEXT("AZ"),TAttribute<FString>::CreateLambda([this]{return FString::Printf(TEXT("%.1f°"),TargetAz());})),T::Value(TEXT("EL"),TAttribute<FString>::CreateLambda([this]{return FString::Printf(TEXT("%.1f°"),TargetEl());}))}),true);
+  T::Value(TEXT("AZ"),TAttribute<FString>::CreateLambda([this,Hidden]{return Hidden(TargetAz());})),T::Value(TEXT("EL"),TAttribute<FString>::CreateLambda([this,Hidden]{return Hidden(TargetEl());}))}),true);
  auto Done=[this]{const FJob* J=CurrentJob();if(!J||J->Source!=0)return 0;return J->Stage>=EJobStage::Chart?5:bCrossRunning?CrossPoint:0;};
  auto Cal=T::Panel(TEXT("CALIBRATION / 5-POINT"),S47Kit::Col({T::FivePoint(Done,[this]{return bCrossRunning;},[this]{return CurrentJob()&&CurrentJob()->Source==0;}),
   T::Value(TEXT("PROGRESS"),TAttribute<FString>::CreateLambda([Done]{return FString::Printf(TEXT("%d / 5"),Done());}))}),true);
- auto Nudge=[this](double Az,double El){return [this,Az,El]{const FVector2D A=AimAzEl();SetAim(FVector2D(A.X+Az,A.Y+El));};};
- auto Plot=T::Panel(FString::Printf(TEXT("AZ / EL PLOT (TARGET %s)"),*Name),S47Kit::Col({T::SkyPlot([this]{return AimAzEl();},ArrayAzEl,Name,[this](FVector2D At){SetAim(At);},[this]{return AimOnTarget();},[this]{return FVector2D(TargetAz(),TargetEl());}),
+ auto Nudge=[this](double Az,double El){return [this,Az,El]{const FVector2D A=AimAzEl();SetAim(FVector2D(A.X+Az,A.Y+El));T::Probe(float(AimNearness(Aim)));};};
+ auto Plot=T::Panel(FString::Printf(TEXT("AZ / EL PLOT (TARGET %s)"),*Name),S47Kit::Col({T::SkyPlot([this]{return AimAzEl();},ArrayAzEl,Name,[this](FVector2D At){SetAim(At);},[this]{return AimOnTarget();},[this,Found]{return Found()?FVector2D(TargetAz(),TargetEl()):FVector2D(-1,-1);}),
   // Without a mouse: 5° steps always land within the marker's 3° of the source.
   T::Columns({{1.f,T::Button(TEXT("AZ -5"),Nudge(-5,0))},{1.f,T::Button(TEXT("AZ +5"),Nudge(5,0))},{1.f,T::Button(TEXT("EL -5"),Nudge(0,-5))},{1.f,T::Button(TEXT("EL +5"),Nudge(0,5))}},6)}),true);
  auto Current=T::Panel(TEXT("CURRENT (ARRAY)"),S47Kit::Col({T::Value(TEXT("AZ"),TAttribute<FString>::CreateLambda([ArrayAzEl]{return FString::Printf(TEXT("%.1f°"),ArrayAzEl().X);}),true),T::Value(TEXT("EL"),TAttribute<FString>::CreateLambda([ArrayAzEl]{return FString::Printf(TEXT("%.1f°"),ArrayAzEl().Y);}),true)}),true);
- auto Target=T::Panel(TEXT("TARGET"),S47Kit::Col({T::Value(TEXT("AZ"),TAttribute<FString>::CreateLambda([this]{return FString::Printf(TEXT("%.1f°"),TargetAz());}),true),T::Value(TEXT("EL"),TAttribute<FString>::CreateLambda([this]{return FString::Printf(TEXT("%.1f°"),TargetEl());}),true)}),true);
+ auto Target=T::Panel(TEXT("TARGET"),S47Kit::Col({T::Value(TEXT("AZ"),TAttribute<FString>::CreateLambda([this,Hidden]{return Hidden(TargetAz());}),true),T::Value(TEXT("EL"),TAttribute<FString>::CreateLambda([this,Hidden]{return Hidden(TargetEl());}),true)}),true);
  TArray<S47Kit::FW> Right={Current,Target,
   // R8A-20261117 (the terminal critic: the orange box wrapped into six lines and pushed POINT ARRAY's reason off the glass): the
   // state alone in the box, the array's count and rate on one small line under it (the repair itself is ARRAY's to say)
@@ -2886,6 +2891,7 @@ void FS47FreeformSession::OpenTracking()
  // R8A-20261117: the right column a little wider, so POINT ARRAY's reason takes two lines and not four
  Rows.Add(T::Columns({{.26f,S47Kit::Col({Source,Cal})},{.44f,Plot},{.30f,S47Kit::Col(Right)}},12));
  Rows.Add(T::Small(TEXT("Watch the actual dishes through the window. Up to three isolated antennas permit slower acquisition (24/27: 79% rate); fewer than 24 block array measurements until repaired.")));
+ T::HideTitleTab(); // TOM-TRACK-20261117: no «TRACKING / ARRAY CONTROL» box under SARO TRACKING
  OpenTerminal(2,TEXT("TRACKING / ARRAY CONTROL"),S47Kit::Col(Rows),true);
 }
 // LOOP-R5A-20261117 (paper test: «oppdagelsen gjøres for spilleren»): April's figure is the player's to plot. The dial is its own,
@@ -4781,7 +4787,8 @@ FString FS47FreeformSession::PointWhy()const
  if(J->Stage==EJobStage::Integrating)return TEXT("ALREADY POINTED: THIS TAKE IS RECORDING AT THE RECEIVER (centre PC).");
  if(J->Stage>EJobStage::Pointed)return FString::Printf(TEXT("%s IS ALREADY POINTED AND RECORDED. WORK NOW: %s"),*J->Id,*WorkNow());
  // R8A-20261117: where to drag it, in the source's own figures
- if(!AimOnTarget())return FString::Printf(TEXT("DRAG THE YELLOW + TO THE SOURCE: AZ %.0f EL %.0f"),FMath::Clamp<double>(TargetAz(),0,180),FMath::Clamp<double>(TargetEl(),0,90)); // the plot and AimOnTarget clamp the same way
+ // TOM-TRACK-20261117: the figures are found by ear, not read here
+ if(!AimOnTarget())return TEXT("FIND THE SOURCE BY EAR: MOVE THE YELLOW + (DRAG, OR AZ / EL KEYS) UNTIL THE TICK RUNS FAST.");
  if(!HasPower())return TEXT("NO POWER: RESTORE THE FEEDER OR START THE STANDBY GENERATOR.");
  return FString();
 }

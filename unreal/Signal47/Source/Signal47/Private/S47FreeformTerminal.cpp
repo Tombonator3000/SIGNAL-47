@@ -47,6 +47,7 @@ namespace S47FreeformTerminal
   TFunction<FString()> ClockSource;
   FString StationSource; // CASES-OPS-20261109 (SetStation)
   TSharedPtr<SWidget> HeaderSource; // D81-HEADERS-20261116 (SetHeader)
+  bool bNoTitleTab=false; // TOM-TRACK-20261117 (HideTitleTab)
   double Now(){return FPlatformTime::Seconds();}
   // FIX-20261110 (Tom: more effects, feedback and sound on the screens; the look stays).
   // The operator's hand on the station: every control reports its kind here and the owner's sink
@@ -212,6 +213,7 @@ namespace S47FreeformTerminal
  void SetClock(TFunction<FString()> Clock){ClockSource=MoveTemp(Clock);}
  void SetStation(const FString& Station){StationSource=Station;}
  void SetHeader(TSharedPtr<SWidget> Header){HeaderSource=MoveTemp(Header);}
+ void HideTitleTab(){bNoTitleTab=true;}
  void SetSound(TFunction<void(int32)> Sink){SoundSink=MoveTemp(Sink);RefusedAt=-10;} // LOOP-R7A-20261117: a terminal opening or closing drops the last refusal
  // FEEL-TIERS-20261117: a primary key's answer (Act), and the refusal line of a key pressed while off (Refuse)
  void Answer(bool bOk){Verdict=bOk?1:0;}
@@ -241,6 +243,7 @@ namespace S47FreeformTerminal
  void SetHumScreen(int32 Screen){HumScreen=Screen;}
  void SetProbeSound(TFunction<void(float)> Sink){ProbeSink=MoveTemp(Sink);}
  void SetNearness(TFunction<double(FVector2D)> Near){NearSource=MoveTemp(Near);}
+ void Probe(float Near){if(ProbeSink)ProbeSink(FMath::Clamp(Near,0.f,1.f));}
  float Interference(){return JamSource?FMath::Clamp(JamSource(),0.f,1.f):0.f;}
  // D45-20261110 (Tom: the band was too big and always there, and the picture jumped on every menu; a real CRT does not). A real
  // 1986 set holds a still picture. Now and then a hum bar, the mains beating against the field rate, drifts up the tube: soft,
@@ -402,13 +405,14 @@ namespace S47FreeformTerminal
   // A slow block cursor: the station is live even while nothing is selected.
   auto Cursor=[]{return SNew(STextBlock).Text(FText::FromString(TEXT("_"))).Font(S47Style::Mono(30)).ColorAndOpacity_Lambda([AmberNow=Amber]{return FSlateColor(AmberNow*(FMath::Fmod(Now(),1.1)<.6?1.f:0.f));});};
   // D81-HEADERS-20261116: the receiver's painted header, then the page's title in its amber box (SRxFrame's tab row)
+  const bool bTab=!bNoTitleTab;bNoTitleTab=false; // TOM-TRACK-20261117 (HideTitleTab): this Frame only
   const TSharedRef<SWidget> Head=HeaderSource.IsValid()
    ?S47Kit::FW(SNew(SVerticalBox)
     +SVerticalBox::Slot().AutoHeight()[SNew(SBox).HeightOverride(68)[HeaderSource.ToSharedRef()]]
     +SVerticalBox::Slot().AutoHeight().Padding(0,4,0,0)
-     [SNew(SHorizontalBox)
+     [!bTab?S47Kit::FW(SNullWidget::NullWidget):S47Kit::FW(SNew(SHorizontalBox)
       +SHorizontalBox::Slot().AutoWidth().VAlign(VAlign_Center)[SNew(SBorder).BorderImage(Outline()).BorderBackgroundColor(Amber).Padding(FMargin(10,1))[Label(Title,26,Amber)]]
-      +SHorizontalBox::Slot().AutoWidth().VAlign(VAlign_Center).Padding(6,0,0,0)[Cursor()]])
+      +SHorizontalBox::Slot().AutoWidth().VAlign(VAlign_Center).Padding(6,0,0,0)[Cursor()])])
    :S47Kit::FW(SNullWidget::NullWidget);
   return SNew(SOverlay)
   +SOverlay::Slot()
@@ -928,8 +932,9 @@ namespace S47FreeformTerminal
    if(!OnAim)return FReply::Unhandled();Track(G,E.GetScreenSpacePosition());
    if(!E.IsMouseButtonDown(EKeys::LeftMouseButton))return FReply::Unhandled();AimFrom(G,E.GetScreenSpacePosition());return FReply::Handled();
   }
-  virtual FCursorReply OnCursorQuery(const FGeometry&,const FPointerEvent&)const override
-  {return OnAim&&IsHovered()?FCursorReply::Cursor(EMouseCursor::None):FCursorReply::Unhandled();}
+  // TOM-TRACK-20261117 (Tom, d98: «musepekeren forsvinner når du har funnet det du tracker»): the system pointer was hidden over the
+  // plot (EMouseCursor::None) in favour of the drawn frame, and on the source that frame shrinks to an amber square on top of the
+  // amber marker and its ring, so the pointer was gone. The system pointer now always shows; the drawn frame stays around it.
   virtual int32 OnPaint(const FPaintArgs&,const FGeometry& G,const FSlateRect&,FSlateWindowElementList& Out,int32 L,const FWidgetStyle&,bool)const override
   {
    // Half-sky plot: zenith at the centre of the base line, horizon on the rim,
@@ -957,9 +962,11 @@ namespace S47FreeformTerminal
    // R8A-20261117 (the terminal critic: the plot never showed where to drag to): the selected source as a pale amber ring with its
    // name (no guide line, so pointing stays a task)
    const bool bMarkerOn=OnTarget&&OnTarget();
-   if(SourceAt)
+   // TOM-TRACK-20261117 (Tom: the ring made it too easy): SourceAt gives X<0 until the player has found the source by ear
+   const FVector2D SrcAzEl=SourceAt?SourceAt():FVector2D(-1,-1);const bool bSrc=SrcAzEl.X>=0;
+   if(bSrc)
    {
-    const FLinearColor Sun=S47Kit::Css(0xffd060);const FVector2f Sp=At(SourceAt());
+    const FLinearColor Sun=S47Kit::Css(0xffd060);const FVector2f Sp=At(SrcAzEl);
     Lines(Out,L+1,G,Circle(Sp,18),Sun,2.f);
     Text2(Out,L+1,G,TEXT("SOURCE"),Sp.X+24,Sp.Y-30,18,Sun);
     // no line from the + to the ring: finding the way there stays the player's task (review 17 Nov)
@@ -983,7 +990,7 @@ namespace S47FreeformTerminal
    }
    Lines(Out,L+1,G,{{10,14},{26,14}},Amber,2.5f);Lines(Out,L+1,G,{{18,6},{18,22}},Amber,2.5f);Text2(Out,L+1,G,OnAim?FString(TEXT("YOUR MARKER")):TEXT("TARGET ")+Source.Left(12),34,3,18,Green);
    Rect(Out,L+1,G,FVector2f(12,32),FVector2f(12,12),Green,false);Text2(Out,L+1,G,TEXT("ARRAY (CURRENT)"),34,28,18,Green);
-   if(SourceAt){const FLinearColor Sun=S47Kit::Css(0xffd060);Lines(Out,L+1,G,Circle(FVector2f(18,62),7),Sun,1.5f);Text2(Out,L+1,G,TEXT("SOURCE"),34,53,18,Sun);}
+   if(bSrc){const FLinearColor Sun=S47Kit::Css(0xffd060);Lines(Out,L+1,G,Circle(FVector2f(18,62),7),Sun,1.5f);Text2(Out,L+1,G,TEXT("SOURCE"),34,53,18,Sun);}
    return L+5;
   }
  };

@@ -211,7 +211,8 @@ TArray<FString> FS47FreeformSession::TerminalLines(int32 Screen)const
  }
  else if(Screen==2)
  {
-  L={TEXT("TRACKING / POINTING"),J?J->Id:TEXT("NO JOB SELECTED"),FString::Printf(TEXT("TARGET AZ %.1f EL %.1f"),TargetAz(),TargetEl()),FString::Printf(TEXT("ACTUAL AZ %.1f EL %.1f"),M->Web->DishAz(0),M->Web->DishEl(0)),PointReady()?TEXT("ARRAY / ON TARGET"):TEXT("WAIT / TURNING OR FAULT"),TEXT("POINT AT THE SOURCE TO START"),PageLine.IsEmpty()?FString(TEXT("LET THE ARRAY SETTLE FIRST")):PageLine};
+  // TOM-TRACK-20261117: the idle glass gives the source's figures only once found (OpenTracking's rule)
+  L={TEXT("TRACKING / POINTING"),J?J->Id:TEXT("NO JOB SELECTED"),J&&(AimOnTarget()||J->Stage>=EJobStage::Pointed)?FString::Printf(TEXT("TARGET AZ %.1f EL %.1f"),TargetAz(),TargetEl()):FString(TEXT("TARGET AZ --- EL ---")),FString::Printf(TEXT("ACTUAL AZ %.1f EL %.1f"),M->Web->DishAz(0),M->Web->DishEl(0)),PointReady()?TEXT("ARRAY / ON TARGET"):TEXT("WAIT / TURNING OR FAULT"),TEXT("POINT AT THE SOURCE TO START"),PageLine.IsEmpty()?FString(TEXT("LET THE ARRAY SETTLE FIRST")):PageLine};
  }
  else
  {

@@ -41,6 +41,9 @@ namespace S47FreeformTerminal
  // D81-HEADERS-20261116: a painted header (SS47RxHeader, the receiver's) for the next Frame in place of its one-line station row; the
  // page's title then stands in an amber box under it, as on the receiver. Null: the one-line row. The owner clears it with the clock.
  void SetHeader(TSharedPtr<SWidget> Header);
+ // TOM-TRACK-20261117 (Tom, d98: «TRACKING / ARRAY CONTROL»-linja skal bort): the next Frame shows no amber title box under its painted
+ // header (the title still names the page for its sound, scroll and idle glass). One Frame only: Frame clears it.
+ void HideTitleTab();
  // FIX-20261110: the operator's feedback and the tube's own life (the look itself is unchanged).
  // Sound: one sink for every control on the station. Kind 0 key, 1 the amber/primary action,
  // 2 a menu line or tab, 3 a knob step, 4 the cursor arriving on a control.
@@ -73,6 +76,8 @@ namespace S47FreeformTerminal
  // owner gives both while its terminal is open and clears them when it closes.
  void SetProbeSound(TFunction<void(float Near)> Sink);
  void SetNearness(TFunction<double(FVector2D AzEl)> Near);
+ // TOM-TRACK-20261117: one search tick at this nearness (the AZ/EL keys' step heard, as a drag is); nothing without a sink
+ void Probe(float Near);
  bool SelfTest(TArray<FString>& Report);
 
  // --- Workstation layout (UI-03) ---
@@ -153,6 +158,7 @@ namespace S47FreeformTerminal
  FW Control(const FString& Label,TAttribute<FString> Shown,float Min,float Max,float Step,TAttribute<float> Value,TFunction<void(float)> OnChange);
  FW Spectrum(TFunction<FS47Rx()> Receiver,TFunction<FS47Profile()> Card,TFunction<double()> Quality);
  // R8A-20261117: SourceAt, when given, is the selected source's AZ / EL, drawn as a labelled ring with a dashed line from the marker
+ // (TOM-TRACK-20261117: an X below 0 draws no ring and no legend line: the source is not found yet)
  FW SkyPlot(TFunction<FVector2D()> Target,TFunction<FVector2D()> Current,const FString& Source,TFunction<void(FVector2D)> OnAim=nullptr,TFunction<bool()> OnTarget=nullptr,TFunction<FVector2D()> SourceAt=nullptr);
  FW FivePoint(TFunction<int32()> Done,TFunction<bool()> Running,TFunction<bool()> Required);
  // D48-20261110 (D46-14): the TUNE page's fine-tuning window (the spectrum zoomed on the target, the tuned marker moving as the dial turns,
