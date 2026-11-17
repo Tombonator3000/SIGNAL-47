@@ -705,7 +705,7 @@ void FS47Ambience::Truck()
 	if (Rec.IsValid())
 	{
 		auto Src = C.CreateBufferSource(); Src->Buffer = Rec;
-		auto G = C.CreateGain(); G->Gain.SetValue(0.055);
+		auto G = C.CreateGain(); G->Gain.SetValue(0.049); // peak 0.035, as the made pass's
 		Src->Connect(G); G->Connect(Pan); Src->Start(T0);
 		Ctx->SetTimeout(Len + 1, [Pan] { Pan->Disconnect(); });
 		return;

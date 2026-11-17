@@ -97,6 +97,15 @@ FS47Play US47Audio::Sfx(const FString& Name, const FS47Sound& O)
 	TSharedPtr<FS47AudioBuffer> B = Buf.FindRef(Name);
 	// FREE-SFX-20261117: metalTap, which no index has (it fell silent), is a recorded tap on metal (Raw/night/metaltap<n>, Freesound 364785, CC0)
 	if (!B.IsValid() && Name == TEXT("metalTap")) B = FS47Ambience::NightClip(TEXT("metaltap"));
+	// and a night:<prefix> name (Recorded) resolves on its own, also from a tape saved before a load (FS47Tape replays the names it heard);
+	// without the file, the sound it stood in for
+	if (!B.IsValid() && Name.StartsWith(TEXT("night:")))
+	{
+		const FString Prefix = Name.RightChop(6);
+		B = FS47Ambience::NightClip(Prefix);
+		static const TMap<FString, FString> Was = { { TEXT("knock"), TEXT("thudSoft") }, { TEXT("generator"), TEXT("engineIdle") } };
+		if (!B.IsValid()) if (const FString* Old = Was.Find(Prefix)) B = Buf.FindRef(*Old);
+	}
 	if (!Ctx.IsValid() || !B.IsValid()) return {};
 	if (Tap) Tap(Name, O);
 	FBatch Batch(*Ctx);
@@ -391,7 +400,11 @@ void US47Audio::Thunder(float Strength)
 	if (!ThunderBus.IsValid()) { ThunderBus = Ctx->CreateGain(); ThunderBus->Connect(Amb); }
 	const TSharedPtr<FS47GainNode> Bus = ThunderBus;
 	// FREE-SFX-20261117: distant rolling thunder, recorded (Freesound 572443, CC0: Raw/night/thunder<n>), no louder than the made rolls
-	if (const TSharedPtr<FS47AudioBuffer> Rec = FS47Ambience::NightClip(TEXT("thunder"))) { PlayRec(*Ctx, Rec, Bus, 0.5 * Strength, 0.94 + 0.1 * FMath::FRand(), 0); return; }
+	ThunderEnds.RemoveAll([T](double End) { return End <= T; });
+	if (const TSharedPtr<FS47AudioBuffer> Rec = FS47Ambience::NightClip(TEXT("thunder")))
+	{
+		 if (ThunderEnds.Num() >= 2) return; // at most two rolls at once: a third while two still sound is let go
+		ThunderEnds.Add(T + Rec->Duration() / 0.94); PlayRec(*Ctx, Rec, Bus, 0.44 * Strength, 0.94 + 0.1 * FMath::FRand(), 0); return; }
 	auto Roll = [this, T, &Bus](double At, double Dur, double F0, double F1, double V)
 	{
 		auto N = NoiseSrc(true, false); auto Lp = Ctx->CreateBiquadFilter(); Lp->SetType(TEXT("lowpass"));
@@ -673,7 +686,7 @@ void US47Audio::Hum(const FString& Key, const FVector& At, float Gain, float Bas
 	{
 		// FREE-SFX-20261117: no bank: a transformer's 60 Hz hum, recorded (Freesound 453445, CC0: Raw/night/hum0), at the made hum's level
 		auto Src = Ctx->CreateBufferSource(); Src->Buffer = Rec; Src->bLoop = true;
-		auto Rg = Ctx->CreateGain(); Rg->Gain.SetValue(6.0);
+		auto Rg = Ctx->CreateGain(); Rg->Gain.SetValue(2.6); // peak 1.40, under the made hum's 1.45
 		Src->Connect(Rg); Rg->Connect(Out); Src->Start(Ctx->CurrentTime(), FMath::FRand() * Rec->Duration());
 		HumRecorded.Add(Key, Src);
 	}
@@ -745,7 +758,7 @@ void US47Audio::Contactor(const FVector& At, float Gain)
 	const TSharedPtr<FS47AudioNode> Dest = Panner(At, 6);
 	// FREE-SFX-20261117: a real contactor pulling in or dropping out (Freesound 807384, CC0: Raw/night/contactor<n>), through the floor's
 	// low-pass, no louder than the made knock; else the made one
-	if (const TSharedPtr<FS47AudioBuffer> Rec = FS47Ambience::NightClip(TEXT("contactor"))) { PlayRec(*Ctx, Rec, Dest, 1.2 * Gain, 0.9 + 0.12 * FMath::FRand(), 0, 1400); return; }
+	if (const TSharedPtr<FS47AudioBuffer> Rec = FS47Ambience::NightClip(TEXT("contactor"))) { PlayRec(*Ctx, Rec, Dest, 0.9 * Gain, 0.9 + 0.12 * FMath::FRand(), 0, 900); return; }
 	FS47Sound A; A.Gain = 0.9f * Gain; A.Rate = 0.42f; A.DestNode = Dest; A.Lp = 900.f;
 	Sfx(TEXT("thudSoft"), A);
 	auto O = Ctx->CreateOscillator(); O->Frequency.SetValueAtTime(58, T); O->Frequency.ExponentialRampToValueAtTime(31, T + 0.5);
@@ -809,7 +822,7 @@ void US47Audio::TelexMotor(TOptional<FVector> At)
 	if (const TSharedPtr<FS47AudioBuffer> Rec = FS47Ambience::NightClip(TEXT("telex")))
 	{
 		auto Src = Ctx->CreateBufferSource(); Src->Buffer = Rec; Src->bLoop = true;
-		auto Rg = Ctx->CreateGain(); Rg->Gain.SetValue(0.14 / 0.06);
+		auto Rg = Ctx->CreateGain(); Rg->Gain.SetValue(0.07 / 0.06); // peak 0.039, as the made motor's
 		Src->Connect(Rg); Rg->Connect(G); Src->Start(Ctx->CurrentTime(), FMath::FRand() * Rec->Duration());
 		G->Gain.SetTargetAtTime(0.06, Ctx->CurrentTime(), 0.12);
 		TSharedPtr<FS47BufferSourceNode> Rs = Src;
@@ -1131,7 +1144,7 @@ void US47Audio::Shutter(TSharedPtr<FS47AudioNode> Dest, float When)
 	const double T = Ctx->CurrentTime() + When;
 	const TSharedPtr<FS47AudioNode> Out = Node(Dest, SfxBus);
 	// FREE-SFX-20261117: a film camera's two curtains, recorded (Freesound 338219, CC0: Raw/night/shutter0), at the made shutter's level
-	if (const TSharedPtr<FS47AudioBuffer> Rec = FS47Ambience::NightClip(TEXT("shutter"))) { PlayRec(*Ctx, Rec, Out, 0.35, 1, When); return; }
+	if (const TSharedPtr<FS47AudioBuffer> Rec = FS47Ambience::NightClip(TEXT("shutter"))) { PlayRec(*Ctx, Rec, Out, 0.32, 1, When); return; }
 	auto Click = [this, T, &Out](double W, double F, double G)
 	{
 		auto N = NoiseSrc(false, false); auto Bp = Ctx->CreateBiquadFilter(); Bp->SetType(TEXT("bandpass")); Bp->Frequency.SetValue(F); Bp->Q.SetValue(2.5);

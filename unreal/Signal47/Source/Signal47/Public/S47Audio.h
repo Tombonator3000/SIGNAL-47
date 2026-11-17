@@ -329,6 +329,7 @@ private:
 	TMap<FString, TSharedPtr<FS47GainNode>> Hums;
 	TMap<FString, float> HumGain;
 	TMap<FString, TArray<TSharedPtr<FS47OscillatorNode>>> HumSources;
+	TArray<double> ThunderEnds; // FREE-SFX-20261117: when the recorded rolls sounding now end (at most two at once)
 	TMap<FString, TSharedPtr<FS47BufferSourceNode>> HumRecorded; // FREE-SFX-20261117: Hum's recorded fallback (Raw/night/hum0)
 	float HumK = 1.f;
 	struct FTelex { TSharedPtr<FS47GainNode> G; TFunction<void()> Stop; } TelexRun;
