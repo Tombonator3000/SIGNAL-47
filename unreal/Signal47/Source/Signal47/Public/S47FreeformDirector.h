@@ -242,6 +242,13 @@ public:
  // and the target to put on the enlargement; empty when it shows nothing that pays. Pixels: the enlargement, for the light rule.
  FString EnlargedClaim(const FS47AlbumShot& Source,double U,double V,int32 Power,const TArray<FColor>& Pixels,int32 W,int32 H,FVector2D& OutAt,int32& OutReward);
  void ClaimEnlargement(const FString& ClaimId,const FString& EnlargedId,double Quality);
+ // DEVELOP-FINDS-20261117 (Tom: «DETTE bør jo komme frem i fremkalling»): the developing makes the best enlargement the enlarger
+ // could have made of each small subject (its nine parts, or the subject's own place, at 4x or 2x, kept in the frame). Pure: the
+ // window and power that make one legible at its largest; its claim, its size there, the window's middle, and where it is on the frame.
+ static FString PrintedSubject(const TArray<TPair<FString,FVector2D>>& Targets,double& OutSize,FVector2D& OutCentre,int32& OutPower,FVector2D& OutFrameAt);
+ // The frame itself becomes the claim's photograph, as an enlargement would have (ClaimEnlargement: same pay, once a claim): its
+ // target goes on the frame. False when the claim is paid, already has as good a photograph, or is on this frame already.
+ bool PrintFind(FS47AlbumShot& Shot,const FString& ClaimId,double Size,const FVector2D& FrameAt);
  void TagPhoto(FS47AlbumShot& Shot); // rendered exposures only, before album persistence
  void Photo(const FS47AlbumShot& Shot);
  double LastPhotoSubjectMean() const { return PhotoSubjectMean; } // last non-emissive exposure, -1 if no valid region

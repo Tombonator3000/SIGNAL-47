@@ -71,16 +71,19 @@ TArray<const FS47AlbumShot*> FS47Enlarger::Prints() const
 
 bool FS47Enlarger::Make(const FS47AlbumShot& Sh, int32 Part, int32 Power, TArray<FColor>& Out, int32& OutW, int32& OutH, bool& bFromNeg) const
 {
+	return MakeAt(Sh, PartCentre(Part), FMath::FloorToDouble(Sh.Clock * 1000) + Part * 131 + Power * 7, Power, Out, OutW, OutH, bFromNeg);
+}
+
+bool FS47Enlarger::MakeAt(const FS47AlbumShot& Sh, const FVector2D& At, double Seed, int32 Power, TArray<FColor>& Out, int32& OutW, int32& OutH, bool& bFromNeg) const
+{
 	using namespace S47EnlargerLocal;
 	TArray<FColor> Src;
 	int32 SW = 0, SH = 0;
 	bFromNeg = !Sh.Neg.IsEmpty() && S47Image::DecodePixels(Sh.Neg, Src, SW, SH) && SW > 0 && SH > 0;
 	if (!bFromNeg && !S47Image::DecodePixels(Sh.Url, Src, SW, SH)) return false;
-	const FVector2D At = PartCentre(Part);
 	OutW = OutW <= 0 ? PrintW : OutW; OutH = OutH <= 0 ? PrintH : OutH;
 	Crop(Src, SW, SH, At.X, At.Y, 1.0 / FMath::Max(1, Power), OutW, OutH, Out);
 	if (Out.IsEmpty()) return false;
-	const double Seed = FMath::FloorToDouble(Sh.Clock * 1000) + Part * 131 + Power * 7;
 	if (bFromNeg) US47FieldCamera::FilmLook(Out, OutW, OutH, Seed); // the paper's own grain, as any print
 	else
 	{
@@ -141,6 +144,43 @@ FString FS47Enlarger::Print(const FS47AlbumShot& Sh, int32 Part, int32 Power)
 		M->RequestAutosave();
 	}
 	return Id;
+}
+
+// DEVELOP-FINDS-20261117: the developing does what the enlarger did, on the frame itself.
+FString FS47Enlarger::Developed(const FString& ShotId)
+{
+	if (!M || !M->Night || !M->Night->Album || !M->Freeform || !M->Freeform->Director) return FString();
+	const FS47AlbumShot* Found = M->Night->Album->Shots().FindByPredicate([&ShotId](const FS47AlbumShot& X) { return X.Id == ShotId; });
+	if (!Found || Found->bUnavailable || Found->Url.IsEmpty() || Found->Neg.IsEmpty() || !Found->Enlarged.IsEmpty() || !Found->IsDeveloped()) return FString();
+	const FS47AlbumShot From = *Found; // the album may be read again below: keep a copy
+	double Size = 0; FVector2D Centre, OnFrame; int32 Power = 0;
+	const FString Small = FS47FreeformDirector::PrintedSubject(From.Targets, Size, Centre, Power, OnFrame);
+	if (Small.IsEmpty() || From.Targets.ContainsByPredicate([&Small](const TPair<FString, FVector2D>& T) { return T.Key == TEXT("freeform:") + Small; })) return FString();
+	// Paid, or as good a photograph already: nothing to make of it (PrintFind holds the rule; this spares the negative a decode).
+	if (M->Freeform->Director->PhotoClaims().ContainsByPredicate([&Small, Size](const FS47FreeformDirector::FPhotoClaim& C) { return C.Id == Small && (C.bPaid || C.Quality >= Size); })) return FString();
+	// The enlargement the developing makes, off the negative only (the print has nothing more in it), for the light rule (EnlargedClaim).
+	TArray<FColor> Px; int32 Wd = 0, Hgt = 0; bool bNeg = false;
+	if (!MakeAt(From, Centre, FMath::FloorToDouble(From.Clock * 1000) + Power * 7, Power, Px, Wd, Hgt, bNeg) || !bNeg) return FString();
+	FVector2D ClaimAt(.5, .5); int32 Reward = 0;
+	const FString Claim = M->Freeform->Director->EnlargedClaim(From, Centre.X, Centre.Y, Power, Px, Wd, Hgt, ClaimAt, Reward);
+	if (Claim != Small) return FString();
+	FS47AlbumShot* Frame = M->Night->Album->Data.Shots.FindByPredicate([&ShotId](const FS47AlbumShot& X) { return X.Id == ShotId; });
+	if (!Frame || !M->Freeform->Director->PrintFind(*Frame, Claim, Size, OnFrame)) return FString();
+	const FS47FreeformDirector::FPhotoClaim* Made = M->Freeform->Director->PhotoClaims().FindByPredicate([&Claim](const FS47FreeformDirector::FPhotoClaim& C) { return C.Id == Claim; });
+	const int32 Part = FMath::Clamp(int32(OnFrame.Y * 3), 0, 2) * 3 + FMath::Clamp(int32(OnFrame.X * 3), 0, 2);
+	UE_LOG(LogS47Enlarger, Display, TEXT("S47: developing %s brings out %s at %dx ($%d)"), *ShotId, *Claim, Power, Reward);
+	M->RequestAutosave();
+	return FString::Printf(TEXT("On the print, small, in %s of the frame: %s. It is on the frame's record at OPS, for $%d."), *PartWords(Part), Made ? *Made->Title : TEXT("something"), Made ? Made->Reward : Reward);
+}
+
+void FS47Enlarger::DevelopedAll()
+{
+	if (!M || !M->Night || !M->Night->Album) return;
+	TArray<FString> Ids;
+	for (const FS47AlbumShot& Sh : M->Night->Album->Shots())
+		if (!Sh.Neg.IsEmpty() && Sh.Enlarged.IsEmpty() && Sh.IsDeveloped() && Sh.Targets.ContainsByPredicate([](const TPair<FString, FVector2D>& T) { return T.Key.StartsWith(FS47FreeformDirector::SmallPrefix); }))
+			Ids.Add(Sh.Id);
+	for (const FString& Id : Ids) Developed(Id);
 }
 
 void FS47Enlarger::Open(const FString& ShotId)

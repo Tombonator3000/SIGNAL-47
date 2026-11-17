@@ -334,6 +334,7 @@ void FS47DevFreeform::AddMapLog(FS47DevEvents& E)
 			FString ShotId;
 			const bool bShot = M->Night->Album->ExposeFrom(EyeAt, EyeAt + FVector(0, 6, -100), TEXT("F10: the array from the yard."), TEXT("the yard"), ShotId);
 			for (int32 Stage = 0; Stage < 3; ++Stage) M->Night->Album->AdvanceLabPhoto(ShotId, Stage);
+			const FString OnPrint = Fs->Enlarger->Developed(ShotId); // DEVELOP-FINDS-20261117: as the wet bench's collect does
 			const FS47AlbumShot* Frame = M->Night->Album->Shots().FindByPredicate([&ShotId](const FS47AlbumShot& X) { return X.Id == ShotId; });
 			const bool bNeg = Frame && !Frame->Neg.IsEmpty();
 			Fs->Enlarger->DevSet(2, 4);
@@ -343,7 +344,7 @@ void FS47DevFreeform::AddMapLog(FS47DevEvents& E)
 			if (Fs->Darkroom) Fs->Darkroom->SetSafelight(true, true);
 			const FString Made = Fs->Enlarger->DevMake(ShotId, 2, 4);
 			Pictured(TEXT("enlarge"), 1.2f);
-			Tell(bShot && bNeg && !Made.IsEmpty(), FString::Printf(TEXT("Frame %s: negative %s, enlargement %s"), *ShotId, bNeg ? TEXT("kept") : TEXT("missing"), Made.IsEmpty() ? TEXT("not printed") : *Made));
+			Tell(bShot && bNeg && !Made.IsEmpty(), FString::Printf(TEXT("Frame %s: negative %s, enlargement %s"), *ShotId, bNeg ? TEXT("kept") : TEXT("missing"), Made.IsEmpty() ? TEXT("not printed") : *Made) + (OnPrint.IsEmpty() ? FString() : TEXT(". ") + OnPrint));
 		});
 	});
 	E.AddFreeform(EnlargeGroup, TEXT("Enlarger: the same frame, the middle at 2x"), TEXT("the newest developed print, its middle at twice"), [this, Pictured]
