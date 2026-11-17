@@ -494,7 +494,7 @@ def build_seats():
             box(s, bc + Rb.to_matrix() @ Vector((-.1625 + i * .065, -.062, -.02)), (.06, .03, .44), 'Vinyl', .012, 2, rot=Rb)
 
 
-def build_shell(provisional=True, nose=2.0):
+def build_shell(provisional=True, nose=2.0, tilt=-1.6):
     """Windscreen frame, cowl and bonnet; with provisional=True also stand-in slabs for the body (milestone 2 replaces them)."""
     b = Part(PREFIX + 'CabShell')
     W, H = 1.49, .688
@@ -510,17 +510,16 @@ def build_shell(provisional=True, nose=2.0):
             if seglen < .05 and k: continue
             rivet(b, WS @ Vector((x + (nx - x) * f, -.016, H / 2 + z + (nz - z) * f)), nrm, .0052, 'Cream'); count += 1
     box(b, (0, .385, 1.425), (1.60, .15, .11), 'Cream', .02, 3)                       # cowl
-    mid, length = (.44 + nose) / 2, nose - .44
-    box(b, (0, mid, 1.355), (1.50, length, .17), 'Cream', .035, 3, rot=Euler((math.radians(-1.6), 0, 0)))  # bonnet
+    mid, length = (.44 + nose) / 2, nose - .44; Rh = Euler((math.radians(tilt), 0, 0)); drop = math.sin(math.radians(-tilt - 1.6)) * length / 2
+    box(b, (0, mid, 1.355 - drop), (1.50, length, .17), 'Cream', .035, 3, rot=Rh)  # bonnet
     for side in (-1, 1):
         if provisional:
             box(b, (side * .80, .17, 1.04), (.05, .34, .90), 'Cream', .012, 2)       # hinge pillar
             box(b, (side * .80, -.55, .665), (.05, 1.10, .17), 'Cream', .012, 2)     # sill
             box(b, (side * .80, -1.36, .92), (.05, .54, .68), 'Cream', .012, 2)      # rear quarter
-        box(b, (side * .79, mid, 1.30), (.12, length, .14), 'Cream', .04, 3)         # wing top
+        box(b, (side * .79, mid, 1.30 - drop), (.12, length, .14), 'Cream', .04, 3, rot=Rh)   # wing top
     if provisional: box(b, (0, -1.63, .92), (1.60, .04, .68), 'Cream', .01, 2)
-    Rh = Euler((math.radians(-1.6), 0, 0))
-    box(b, (0, mid, 1.438), (.52, length - .12, .022), 'Cream', .009, 2, rot=Rh)            # pressed centre of the bonnet
+    box(b, (0, mid, 1.438 - drop), (.52, length - .12, .022), 'Cream', .009, 2, rot=Rh)            # pressed centre of the bonnet
     for x in (-.5, .5): box(b, (x, .50, 1.452), (.07, .05, .012), 'Steel', .003)       # bonnet hinges
     box(b, (0, .40, 1.481), (.56, .075, .004), 'Plastic', .001)                       # cowl vent
     for i in range(16): box(b, (-.255 + i * .034, .40, 1.484), (.022, .06, .004), 'Cream', .001)

@@ -28,7 +28,7 @@ NOSE_Y, TAIL_Y = HUB_Y['F'] + .66, -1.93
 BELT_Z = 1.38
 FY, RY = HUB_Y['F'], HUB_Y['R']
 SIDE_PIECES = [   # convex pieces of the side profile (y, z), counter-clockwise seen from the right
-    [(NOSE_Y, 1.03), (NOSE_Y, 1.30), (NOSE_Y - .12, 1.36), (.36, 1.44), (.30, 1.44), (.176, 1.03)],
+    [(NOSE_Y, 1.03), (NOSE_Y, 1.22), (NOSE_Y - .10, 1.275), (.36, 1.44), (.30, 1.44), (.176, 1.03)],
     [(-1.93, 1.03), (-1.001, 1.03), (-1.10, BELT_Z), (TAIL_Y, BELT_Z)],
     [(FY + .56, .62), (NOSE_Y, .62), (NOSE_Y, 1.03), (FY + .32, 1.03), (FY + .50, .90)],
     [(.10, .56), (FY - .55, .56), (FY - .49, .90), (FY - .31, 1.03), (.176, 1.03), (.10, .78)],
@@ -71,7 +71,7 @@ def build_wheels():
 
 
 def build_body():
-    b = K.build_shell(provisional=False, nose=NOSE_Y - .02)
+    b = K.build_shell(provisional=False, nose=NOSE_Y - .02, tilt=-5.5)
     del Part.all[b.name]; b.name = PREFIX + 'Body'; Part.all[b.name] = b
     # tub sides from the side profile, with angular wheel arches and the door cut-outs
     for side in (-1, 1):
@@ -83,7 +83,7 @@ def build_body():
             tube(b, [(side * (SIDE_X + .012), y, z) for y, z in arch], .018, 6, 'Cream')
         tube(b, [(side * (SIDE_X - .015), y, z + .012) for y, z in DOOR], .016, 8, 'Cream')          # door and belt rail
         quad(b, None, .58, .145, 'Decal', (0, 0, 1, 1), M=Matrix.Translation((side * (SIDE_X + .0008), -1.42, 1.215)) @ M)
-        box(b, (side * (SIDE_X + .004), NOSE_Y - .22, 1.16), (.012, .11, .05), 'Amber', .003)          # front side marker
+        box(b, (side * (SIDE_X + .004), NOSE_Y - .22, 1.12), (.012, .11, .05), 'Amber', .003)          # front side marker
         box(b, (side * (SIDE_X + .004), -1.80, 1.16), (.012, .11, .05), 'TailRed', .003)       # rear side marker
         box(b, (side * .62, -1.25, .98), (.36, 1.16, .12), 'Cream', .02, 2)                    # rear wheel housing
         box(b, (side * .62, FY, .98), (.36, 1.16, .12), 'DashBlack', .02, 2)                 # front inner wing
@@ -94,13 +94,13 @@ def build_body():
         quad(b, None, .140, .198, 'MirrorL' if side < 0 else 'MirrorR', M=Matrix.Translation(c + n * .0046) @ R)
         tube(b, [c - n * .026, (side * .86, .24, 1.56), (side * .79, .30, 1.50)], .009, 8, 'Steel')
     # nose: panel, grille bar, lamps, bumper
-    box(b, (0, NOSE_Y - .02, .99), (1.66, .06, .74), 'Cream', .012, 2)
-    box(b, (0, NOSE_Y + .012, 1.135), (1.36, .02, .215), 'Plastic', .004)
-    for i in range(3): box(b, (0, NOSE_Y + .024, 1.075 + i * .06), (.82, .012, .022), 'DashBlack', .003)
+    box(b, (0, NOSE_Y - .02, .945), (1.66, .06, .65), 'Cream', .012, 2)
+    box(b, (0, NOSE_Y + .012, 1.09), (1.36, .02, .215), 'Plastic', .004)
+    for i in range(3): box(b, (0, NOSE_Y + .024, 1.03 + i * .06), (.82, .012, .022), 'DashBlack', .003)
     for side in (-1, 1):
-        plate(b, rrect(.215, .16, .03), (side * .555, NOSE_Y + .034, 1.135), .03, 'Steel', .004, rot=Euler((0, 0, math.pi)))
-        plate(b, rrect(.19, .135, .024), (side * .555, NOSE_Y + .038, 1.135), .004, 'HeadLens', .002, rot=Euler((0, 0, math.pi)), back=False)
-        box(b, (side * .79, NOSE_Y + .012, 1.16), (.06, .02, .09), 'Amber', .004)
+        plate(b, rrect(.215, .16, .03), (side * .555, NOSE_Y + .034, 1.09), .03, 'Steel', .004, rot=Euler((0, 0, math.pi)))
+        plate(b, rrect(.19, .135, .024), (side * .555, NOSE_Y + .038, 1.09), .004, 'HeadLens', .002, rot=Euler((0, 0, math.pi)), back=False)
+        box(b, (side * .79, NOSE_Y + .012, 1.10), (.06, .02, .09), 'Amber', .004)
         box(b, (side * .45, NOSE_Y + .05, .72), (.07, .10, .09), 'DashBlack', .004)            # bumper irons
     box(b, (0, NOSE_Y + .12, .72), (1.80, .075, .15), 'Steel', .012, 2)
     # tail: gate, lamps, bumper, spare carrier
@@ -173,7 +173,7 @@ def main():
     K.unwrap()
     body = dict(wheels={name: dict(part=PREFIX + 'Wheel' + name, hub_three_m=K.three((side * HUB_X, HUB_Y[end], HUB_Z)), rolling_radius_m=TYRE_R,
                                    spin_axis_three=[1, 0, 0], mesh_pivot='hub') for name, (side, end) in WHEELS.items()},
-                headlamps_three_m=[K.three((s * .555, NOSE_Y + .04, 1.135)) for s in (-1, 1)],
+                headlamps_three_m=[K.three((s * .555, NOSE_Y + .04, 1.09)) for s in (-1, 1)],
                 tail_lamps_three_m=[K.three((s * .755, TAIL_Y - .02, 1.07)) for s in (-1, 1)],
                 side_mirrors=dict(slots=['MI_JeepMirrorGlass_L', 'MI_JeepMirrorGlass_R'], centres_three_m=[[-.876, 1.665, -.12], [.876, 1.665, -.12]]),
                 lamp_slots=['M_Jeep2_HeadLens', 'M_Jeep2_Amber', 'M_Jeep2_TailRed'], decal='textures/T_Jeep2_Decal.png',
