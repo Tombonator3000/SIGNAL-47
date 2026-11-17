@@ -790,6 +790,27 @@ void FS47DevFreeform::AddHappenings(FS47DevEvents& E)
    WaitFor([Haps]{FS47Happenings* Hw=Haps();return Hw&&Hw->BigHas(TEXT("radio"));},55,[this,Report]{Tell(true,Report(TEXT("on 1420")),6);},[this,Report]{Tell(false,TEXT("the program never gave the caller a turn: ")+Report(TEXT("on 1420")));});
   });
  });
+ // IMPACT-SITE-20261117 (Tom: «the impact site must be fancier, something epic»): the fall's mark by night at three ages, from a
+ // little way off, looking at it: the night it came down (coals, the smoke column, arcs), the next evening (wisps only), three days on.
+ for(const double Hours:{.5,20.,72.})
+ {
+  E.AddFreeform(B,FString::Printf(TEXT("Impact site by night: %s"),Hours<1?TEXT("fresh"):Hours<30?TEXT("the next evening"):TEXT("three days on")),
+   Hours<1?TEXT("23:30, 14 m off the fall's mark half an hour after it came down: rim, scorch, glass, coals, smoke with the wind, arcs and their crackle")
+   :Hours<30?TEXT("the same mark twenty hours old: thin wisps, the coals out, the glass still bright in the lamp"):TEXT("the same mark three days old: the scar, the rim and the marks only"),[this,Haps,Shot,Hours]
+  {
+   FS47Happenings* H=Haps();FString Why;
+   if(!H||!H->DevBigSlept(TEXT("fall"),Why)){Tell(false,Why.IsEmpty()?FString(TEXT("Freeform only")):Why);return;}
+   FStage Stage;Stage.From=23.5;Stage.To=4.5;Stage.Area=TEXT("road");Stage.Yaw=0;Stage.Pitch=-.2;
+   Stage.Where=[Haps]{FVector At;FS47Happenings* Hs=Haps();if(Hs&&Hs->SiteHere(TEXT("bigmark"),At))return FVector2D(At.X+5,At.Z-13);return FVector2D(8000,0);};
+   Go(Stage,[this,Haps,Shot,Hours]
+   {
+    FS47Happenings* Hn=Haps();FVector At;
+    if(!Hn||!Hn->SiteHere(TEXT("bigmark"),At)){Tell(false,TEXT("the mark is not in this area"));return;}
+    Hn->DevMarkAge(Hours);AimAt(At);
+    After(6,[this,Haps,Shot,Hours]{FS47Happenings* Hu=Haps();Shot(FString::Printf(TEXT("impact-%dh"),int32(Hours)));Tell(Hu!=nullptr,Hu?Hu->DevImpact():FString(TEXT("Freeform only")),8);});
+   });
+  });
+ }
  for(const TCHAR* Shape:{TEXT("column"),TEXT("fall"),TEXT("rise")})
  {
   const FString V=Shape;

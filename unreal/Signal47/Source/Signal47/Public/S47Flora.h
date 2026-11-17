@@ -71,6 +71,9 @@ public:
 	/** Keep a bounded circle of plants around the eye; refill after movement or quality changes.
 	 *  CamPos is in world terms, three's; bLow: the Low tier. Camera turns retain the same plants. */
 	void Follow(const FVector& CamPos, bool bLow);
+	/** IMPACT-SITE-20261117: nothing grows on a square of ground (its middle in world terms, three's; HalfM either way in the
+	 *  patch's own axes): burnt off. Its cells are made again; it stays bare until the patch itself is made again. */
+	void Burn(const FVector& WorldAt, double HalfM);
 	/** The wind's way in this patch's terms, on its materials (world/wind.ts, turned with the group). */
 	void SetWind(const FVector2D& Dir);
 	/** Freeform's rules of nature on or off; the cells are made again when it changes. */
