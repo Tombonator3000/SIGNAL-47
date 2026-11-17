@@ -703,7 +703,7 @@ def unwrap():
             for a, b in zip(src, dst): b.uv = a.uv
 
 
-def bake(preview=0, only=None, reuse=False):
+def bake(preview=0, only=None, reuse=False, kinds=None):
     """Cycles CPU bake of the procedural worn shaders into base colour, normal and AO/roughness/metal per group."""
     import numpy as np
     scene = bpy.context.scene; scene.render.engine = 'CYCLES'; scene.cycles.device = 'CPU'; scene.cycles.samples = 8
@@ -714,6 +714,8 @@ def bake(preview=0, only=None, reuse=False):
     except Exception as error: print('S47_JEEP2_BAKE_CPU', error)
     scene.render.threads_mode = 'FIXED'; scene.render.threads = 10; scene.render.bake.margin = 8
     scene.render.bake.use_selected_to_active = False
+    if not scene.world: scene.world = bpy.data.worlds.new('Jeep2 bake world')
+    scene.world.light_settings.distance = .18     # contact occlusion only: the cab is a closed box at the default distance
     dummy = bpy.data.images.new('Jeep2 bake dummy', 8, 8); targets = {}; emits = {}
     for m in bpy.data.materials:
         if not m.node_tree: continue
@@ -732,7 +734,7 @@ def bake(preview=0, only=None, reuse=False):
         if only and group != only and not reuse: continue
         do_bake = not reuse and (not only or group == only)
         if not do_bake and not all(f.is_file() for f in files): continue      # not baked yet: the group stays procedural
-        for kind in ('base', 'rough', 'metal', 'normal', 'ao') if do_bake else ():
+        for kind in (kinds or ('base', 'rough', 'metal', 'normal', 'ao')) if do_bake else ():
             image = bpy.data.images.new('T_Jeep2_%s_%s' % (group, kind), size, size, alpha=False)
             image.colorspace_settings.name = 'sRGB' if kind == 'base' else 'Non-Color'
             for name in WORN: targets[name].image = image
@@ -747,17 +749,30 @@ def bake(preview=0, only=None, reuse=False):
                     nt.links.new(nt.nodes['Principled BSDF'].outputs[0], nt.nodes['Material Output'].inputs['Surface'])
             else:
                 bpy.ops.object.bake(type='NORMAL' if kind == 'normal' else 'AO')
-            passes[kind] = np.array(image.pixels[:], dtype=np.float32).reshape(size, size, 4)
-            if kind in ('base', 'normal'):
-                image.filepath_raw = str(OUT / 'textures' / ('T_Jeep2_%s_%s.png' % (group, 'BaseColor' if kind == 'base' else 'Normal')))
-                image.file_format = 'PNG'; image.save()
-        if do_bake:
+            suffix = {'base': 'BaseColor', 'normal': 'Normal'}.get(kind, 'pass_' + kind)   # single passes wait on disk for the ORM
+            image.filepath_raw = str(OUT / 'textures' / ('T_Jeep2_%s_%s.png' % (group, suffix))); image.file_format = 'PNG'; image.save()
+            print('S47_JEEP2_BAKED_PASS', group, kind, size, flush=True)
+        singles = {kind: OUT / 'textures' / ('T_Jeep2_%s_pass_%s.png' % (group, kind)) for kind in ('ao', 'rough', 'metal')}
+        have = {kind: path for kind, path in singles.items() if path.is_file()}
+        if do_bake and have and (len(have) == 3 or files[2].is_file()):
+            # pack occlusion/roughness/metal; a pass rebaked alone replaces only its channel of the existing ORM
+            px = None
+            if files[2].is_file():
+                old = bpy.data.images.load(str(files[2])); old.colorspace_settings.name = 'Non-Color'; size = old.size[0]
+                px = np.array(old.pixels[:], dtype=np.float32).reshape(size, size, 4); bpy.data.images.remove(old)
+            for kind, path in have.items():
+                loaded = bpy.data.images.load(str(path)); loaded.colorspace_settings.name = 'Non-Color'; size = loaded.size[0]
+                data = np.array(loaded.pixels[:], dtype=np.float32).reshape(size, size, 4); bpy.data.images.remove(loaded)
+                if px is None or px.shape != data.shape: px = np.ones((size, size, 4), dtype=np.float32)
+                px[..., {'ao': 0, 'rough': 1, 'metal': 2}[kind]] = data[..., 0]
+            px[..., 3] = 1.
             orm = bpy.data.images.new('T_Jeep2_%s_ORM' % group, size, size, alpha=False); orm.colorspace_settings.name = 'Non-Color'
-            px = np.ones((size, size, 4), dtype=np.float32)
-            px[..., 0] = passes['ao'][..., 0]; px[..., 1] = passes['rough'][..., 0]; px[..., 2] = passes['metal'][..., 0]
-            orm.pixels.foreach_set(px.ravel()); orm.filepath_raw = str(OUT / 'textures' / ('T_Jeep2_%s_ORM.png' % group)); orm.file_format = 'PNG'; orm.save()
-            print('S47_JEEP2_BAKED', group, size, flush=True)
-            if only: continue                                              # a one-group run only writes its three textures
+            orm.pixels.foreach_set(px.ravel()); orm.filepath_raw = str(files[2]); orm.file_format = 'PNG'; orm.save()
+            print('S47_JEEP2_BAKED', group, size, sorted(have), flush=True)
+            for path in have.values(): path.unlink()
+            if only: continue                                              # a one-group run only writes its textures
+        elif do_bake:
+            continue                                                          # more passes to come in later runs
         # the baked material replaces every worn slot of the group
         m = bpy.data.materials.new('M_Jeep2_Baked' + group); m.use_nodes = True; nt = m.node_tree; p = nt.nodes['Principled BSDF']
         def tex(suffix, srgb):

@@ -168,6 +168,7 @@ def main():
     ap.add_argument('--bake-preview', type=int, default=0, help='small bake size for a pipeline test')
     ap.add_argument('--bake-group', default='', help='bake only this group and stop (keeps each Blender run short)')
     ap.add_argument('--bake-reuse', action='store_true', help='use the group textures already baked; no baking')
+    ap.add_argument('--bake-pass', default='', help='with --bake-group: comma list of base,rough,metal,normal,ao (one short run each for 4K)')
     opt = ap.parse_args(sys.argv[sys.argv.index('--') + 1:] if '--' in sys.argv else [])
     K.OUT = opt.out; K.LABELS.update(json.loads((K.OUT / 'labels.json').read_text()))
     for o in list(bpy.data.objects): bpy.data.objects.remove(o, do_unlink=True)
@@ -177,7 +178,7 @@ def main():
     K.GROUPS.pop('Shell'); K.GROUPS['Body'] = (4096, ('Body',)); K.GROUPS['Wheels'] = (2048, ('WheelFR',), ('WheelFL', 'WheelRL', 'WheelRR', 'SpareWheel'))
     K.unwrap(); baked = {}
     if opt.bake_group:
-        K.bake(opt.bake_preview, only=opt.bake_group); return
+        K.bake(opt.bake_preview, only=opt.bake_group, kinds=opt.bake_pass.split(',') if opt.bake_pass else None); return
     if opt.bake or opt.bake_preview or opt.bake_reuse:
         baked = K.bake(opt.bake_preview, reuse=opt.bake_reuse)
         for name, row in rows.items(): row['materials'] = [s.material.name for s in bpy.data.objects[name].material_slots]
