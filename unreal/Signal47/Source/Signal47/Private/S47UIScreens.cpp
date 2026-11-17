@@ -1,4 +1,4 @@
-// ui/UI.ts: the screens (title, ungate, openingCard, pause, chapterCard, chapterCut, notebook).
+// ui/UI.ts: the screens (title, openingCard, pause, chapterCard, chapterCut, notebook).
 // The widgets are in SS47Screens and SS47Notebook; this is the UI's side of them.
 #include "S47UI.h"
 
@@ -43,11 +43,6 @@ TSharedPtr<SWidget> US47UI::Title(const FS47TitleOpts& InO)
 	}
 	El->FocusMenu();
 	return El;
-}
-
-void US47UI::Ungate(const TSharedPtr<SWidget>& El)
-{
-	if (El.IsValid() && El->GetType() == TEXT("SS47Title")) StaticCastSharedPtr<SS47Title>(El)->Ungate();
 }
 
 void US47UI::RemoveScreen(const TSharedPtr<SWidget>& El)
