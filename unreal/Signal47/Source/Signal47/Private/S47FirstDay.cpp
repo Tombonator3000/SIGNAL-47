@@ -302,7 +302,7 @@ bool FS47Happenings::FirstDaySelfTest(TArray<FString>& Lines)
   for(const FFirstBeat& B:Beats){if(FCString::Strcmp(B.Id,TEXT("night_over"))==0&&B.From==FS47FreeformSession::FirstNightRestHour&&B.Until<=26.33&&!B.bHint)++Over;if(FCString::Strcmp(B.Id,TEXT("late_stir"))==0&&B.From>=27.&&B.Until<=27.5&&!B.bHint)++Stir;}
   Check(Over==1&&Stir==1,TEXT("LOOP-R7B the night's last word once on night 1 (02:00 to 02:20, the hour NOW's rest begins), and one late stir 03:00 to 03:30"));
   Check(S47Hap::Clean(FString(FdNightOver).Mid(6))&&S47Hap::Clean(FdNightOverOps)&&FString(FdNightOver).StartsWith(TEXT("DALE: "))&&FString(FdNightOverOps).Contains(TEXT("REST UNTIL MORNING"))&&!FString(FdNightOver).Contains(TEXT("47")),
-   TEXT("LOOP-R7B the night's last word in plain words, Dale's on his channel, the OPS line with REST UNTIL MORNING"));
+   TEXT("LOOP-R7B the night's last word in plain words, the walkie's on his channel, the OPS line with REST UNTIL MORNING")); // no name in a test line the word check reads
   Check(bClock,TEXT("no beat opens or closes at a :47, at 08:15 or 20:15"));
   Check(S47Hap::ClockText(FirstTurnHour*3600.)==TEXT("00:41")&&FirstTurnHour>FirstBurstFrom+FirstBurstSpan&&FirstTurnLive<=FirstBurstUntil&&FirstFoundUntil==42.,
    TEXT("the array turns at 00:41, after the burst's window; live until 01:30, found until 18:00 on day 2"));
