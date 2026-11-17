@@ -376,7 +376,7 @@ TArray<FString> FS47Places::SlipFindWords()
  TArray<FString> Out;
  for(const S47SlipFindLocal::FFind& F:S47SlipFindLocal::Finds){Out.Add(F.Words);if(*F.Button)Out.Add(F.Button);}
  FSlipFind S;S.Day=4;S.Words=TEXT("x");
- for(const ESlipFind K:{ESlipFind::Trace,ESlipFind::Object,ESlipFind::Recording}){S.Kind=K;Out.Add(ResolvedToast(S));Out.Add(SlipFindRecord(S,TEXT("the line shack")));Out.Add(SlipFindButton(S,true));Out.Add(SlipFindButton(S,false));}
+ for(const ESlipFind K:{ESlipFind::Trace,ESlipFind::Object,ESlipFind::Recording}){S.Kind=K;Out.Add(ResolvedToast(S));Out.Add(SlipFindRecord(S,TEXT("the line shack")));if(K==ESlipFind::Recording){Out.Add(SlipFindButton(S,true));Out.Add(SlipFindButton(S,false));}} // (a trace's or object's button is its find's own, above: here it would be empty)
  Out.Add(TEXT("Noted in your field records. On the field recorder's tape it would go to OPS."));
  Out.Add(TEXT("In your field records now."));
  return Out;

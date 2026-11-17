@@ -601,7 +601,9 @@ private:
  void Say(const FString& Text,double In=0,float Secs=6);
  void Cb(const TArray<FString>& Lines,const FString& Voice,bool bWrong,TFunction<void()> OnHeard=nullptr);
  // A stranger's word that need not be heard on a CB: on one if one is to hand, otherwise Dale passes Passed on over the walkie.
- void Tip(const TArray<FString>& Lines,const FString& Voice,const FString& Passed,TFunction<void()> OnHeard=nullptr);
+ // OnDale (DALEHINT-20261117): called as well once Dale has passed it on, never for the CB (FS47Predecessor::WillAsk: what he sent
+ // the player to check).
+ void Tip(const TArray<FString>& Lines,const FString& Voice,const FString& Passed,TFunction<void()> OnHeard=nullptr,TFunction<void()> OnDale=nullptr);
  // Dangers met in this game (saved): humour waits for the first. The humorous ones seen, so that the small man comes last.
  int32 MetTotal=0;TArray<FString> HumorSeen;
  // The night a figure was asked for on the next photograph: it is not carried into another night.
@@ -761,7 +763,7 @@ private:
  double DangerClock=-1e9,UneaseTry=0,OutsideSince=-1,TruckAwaySince=-1;
  bool bWasDriving=false,bWasIndoors=false,bChairUp=false;
  // Tips heard by nobody yet, kept until a CB (the stranger's own words) or Dale's walkie (his) is there to hear them.
- struct FHeldTip{TArray<FString> Lines;FString Voice,Passed;double Until=0;TFunction<void()> OnHeard;};
+ struct FHeldTip{TArray<FString> Lines;FString Voice,Passed;double Until=0;TFunction<void()> OnHeard,OnDale;};
  TArray<FHeldTip> HeldTips;
  void StepTips();
  TFunction<FString()> ClockSay;double ClockRange=-1;bool bClockHeld=false;
