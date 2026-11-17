@@ -905,7 +905,8 @@ bool FS47Score::SelfTest(TArray<FString>& Lines)
 		FS47Score Pk(nullptr, C, C->Destination);
 		Pk.HasFile = [](const FS47ScoreTrack&) { return true; }; Pk.HourNow = [] { return 3.5; }; Pk.AtMotelNow = [] { return true; }; Pk.AfterNightNow = [] { return false; };
 		for (int32 I = 0; I < 600; ++I) Lull += Pk.Pick(TEXT("motel")) == TEXT("invVuggevise");
-		bLullaby &= Lull > 0 && Lull < 60;
+		// A plain sixth of the motel pool would be 100 of 600; kept half the time it is about 50 (sd about 7). 60 was 1.5 sd off and failed d95's candidate at 61.
+		bLullaby &= Lull > 0 && Lull < 90;
 		Check(bBetween && bLullaby, *FString::Printf(TEXT("LOOP-R4C: «Mellom bølgene» out of the night's pools, at dawn only after a take or the big night (and INVASION's); «Vuggevise» only at the motel or after three, %d of 600 motel picks"), Lull));
 	}
 	// INVASION-MUSIC-20261116: INVASION's pool, its six cues and the stand-ins
