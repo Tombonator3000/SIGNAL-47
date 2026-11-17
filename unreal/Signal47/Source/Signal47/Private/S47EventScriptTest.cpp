@@ -358,6 +358,8 @@ bool S47EventScript::SelfTest(TArray<FString>& Lines)
   Check(!GatesHold(G,At(2,23),TEXT("saro"),0,Why)&&GatesHold(G,At(3,23),TEXT("saro"),0,Why)&&GatesHold(G,At(3,3),TEXT("saro"),0,Why)&&!GatesHold(G,At(3,21),TEXT("saro"),0,Why),TEXT("days and hours past midnight"));
   G=FS47EventGates();G.bTier=true;G.Tier=ES47Allowed::Full;
   Check(!GatesHold(G,At(5,23.5),TEXT("road"),0,Why)&&GatesHold(G,At(5,2.5),TEXT("road"),0,Why)&&GatesHold(G,At(22,1.5),TEXT("road"),0,Why),TEXT("a full tier waits for two, one in the fourth week"));
+  {FS47ScriptNow Out=At(5,.5);Out.bAwayOutdoors=true;FS47ScriptNow Before=At(5,23.5);Before.bAwayOutdoors=true;
+   Check(GatesHold(G,Out,TEXT("road"),0,Why)&&!GatesHold(G,At(5,.5),TEXT("road"),0,Why)&&!GatesHold(G,Before,TEXT("road"),0,Why),TEXT("DARK-OUT-20261117: out in the county a full tier from midnight in the first week, at SARO from two"));}
   G.bEarly=true;
   Check(GatesHold(G,At(5,23.5),TEXT("road"),0,Why),TEXT("early, on purpose, lets it come sooner"));
   G=FS47EventGates();G.Areas={TEXT("saro")};G.Odds=.4;

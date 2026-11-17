@@ -4,6 +4,25 @@
 
 Dette dokumentet samler beslutninger som ellers ligger spredt i historiske notater. Det dokumenterer føringer, ikke at funksjonene er ferdig implementert. Se [STATUS](STATUS.md) for levering og [TODO](TODO.md) for arbeidet som gjenstår.
 
+## Mørket åpner fylket, 17. november 2026
+
+Tom 17. november: «Spill må gradvis eskalere i fare og horror. Spiller må motiveres til å utforske miljøet utenfor saro, skumle ting kan skje så fort det mørkner ute ikke bastant 02 og utover natten.»
+
+Tidsnivåene fra 9. november (hint 18–24, glimt 24–02, fulle møter fra 02; uke 4 en time tidligere) gjelder nå bare på SARO (området og bygningene) og inne i andre bygninger. Ute i fylket, borte fra SARO og ikke under tak (til fots eller i bilen), åpner mørket nivåene:
+
+| Uke | Glimt ute | Fulle møter ute | På SARO og innendørs |
+|---|---|---|---|
+| 1 (natt 1–7) | fra mørkets frembrudd (19:00) | fra 00:00 | glimt 24, fullt 02 |
+| 2 (natt 8–14) | fra 19:00 | fra 23:00 | glimt 24, fullt 02 |
+| 3 (natt 15–21) | fra 19:00 | fra 22:00 | glimt 24, fullt 02 |
+| 4 (natt 22–) | fra 19:00 | fra mørkets frembrudd | glimt 23, fullt 01 |
+
+- Dette overstyrer 9. november-nivåene for spilleren ute borte fra SARO. SARO forblir det relativt trygge knutepunktet; faren og gevinsten ligger ute.
+- «Deres timer» ute starter like mye tidligere som det fulle nivået flytter seg ute, med nattens egne terninger; rolige netter er fortsatt rolige, og alt slutter fortsatt kl. 06.
+- Mørket er solnedgang 18:27 pluss skumringen, kl. 19:00 (samme grense som rytmens «night»-timer). Stjernehimmelen er ikke endret.
+- Hendelser som `director.json` holder til SARO alene (`areas: ["saro"]`, for eksempel tjenestegården, bilen på personalplassen og antennene) beholder SARO-tidene uansett hvor spilleren er. Forfattede tidlige starter (`early`) gjelder som før.
+- Trekkene i `director.json` (per_night, kurven og klokkeslettene for trekkene) er ikke endret. Kode: `DARK-OUT-20261117` i `S47NightTiers.h` (`AtPlace`, `AwayOutdoors`).
+
 ## Økonomi runde 3 (foreløpig, 17. nov)
 
 Foreløpige designvalg etter en uavhengig økonomikritikk (pulten ga ~$434/uke mot felttak $35, feltarbeid gikk i minus fra uke 2, startkassen gjorde første kjøp meningsløse, taket kunne fylles risikofritt). Tom ser over tallene. Mål: å dra ut skal være beste vei videre (penger, utstyr, mysterium), pulten et trygt gulv, penger knappe nok til at kjøp er valg i uke 1–2, og risiko skal betale. Kode: `ECON-R3-20261117`.

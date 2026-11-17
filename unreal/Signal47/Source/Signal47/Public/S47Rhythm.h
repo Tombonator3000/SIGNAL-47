@@ -104,6 +104,10 @@ struct FS47RhythmData
 struct FS47RhythmNow
 {
  bool bFreeform=true,bTutorial=false,bTheirHours=false,bQuiet=false;
+ // DARK-OUT-20261117: the player out in the county (FS47FreeformSession::AwayOutdoorsNow): the tier is the place's (S47NightTiers::AtPlace),
+ // and their hours are the county's (bTheirHoursAway, FS47FreeformSession::TheirHoursNow with the place), except for what the file holds
+ // to SARO's area alone (FS47Rhythm::HeldToSaro: SARO's yard, its car, its array), which keeps SARO's.
+ bool bAwayOutdoors=false,bTheirHoursAway=false;
  // Something humorous came tonight (FS47Happenings): Tom, 8 November, never on the same night as a danger.
  bool bHumorTonight=false;
  int32 Day=1,MinorLeft=0,InvestLeft=0,SkyLeft=0,DangerTonight=0;
@@ -123,6 +127,11 @@ class SIGNAL47_API FS47Rhythm
 {
 public:
  explicit FS47Rhythm(US47Main* Main):M(Main){}
+ // DARK-OUT-20261117: an event the file holds to SARO's area alone ("areas": ["saro"]) happens at SARO and keeps SARO's tiers and
+ // hours wherever the player is; everything else is asked by the player's place (S47NightTiers::AtPlace).
+ static bool HeldToSaro(const FS47RhythmEvent* E){return E&&E->Areas.Num()==1&&E->Areas[0]==TEXT("saro");}
+ // Whether an event is asked by the county's tiers now: the player away outdoors and the event not held to SARO.
+ static bool OutThere(const FS47RhythmEvent* E,bool bAwayOutdoors){return bAwayOutdoors&&!HeldToSaro(E);}
  // From the packaged file, or what is embedded if that is missing or broken. An override only with -S47DirectorOverride.
  void Load();
  void LoadRules();

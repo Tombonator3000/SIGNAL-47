@@ -53,7 +53,7 @@ bool FS47FreeformSession::FieldWaitTarget(double& At,FString& Source) const
  double Up=0;const FJob* Later=NextEveningCard(Up);
  if(!Later||!FMath::IsFinite(Up)||Up<=WorldClock+60)return false;
  // LOOP-R7B fix 17 Nov: not through their hours (WakeBefore skips tonight once its start has passed), and not past the next 08:00
- if(Up>NextShiftMorning(WorldClock)||TheirHoursNow(WorldClock))return false;
+ if(Up>NextShiftMorning(WorldClock)||TheirHoursNow(WorldClock,AwayOutdoorsNow()))return false; // (DARK-OUT-20261117: theirs where the player waits)
  At=Up;Source=FS47Observing::Runs()[FMath::Clamp(Later->Source,0,FS47Observing::Runs().Num()-1)].Source;
  return true;
 }

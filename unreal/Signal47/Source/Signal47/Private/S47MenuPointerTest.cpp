@@ -293,7 +293,8 @@ namespace
    const int32 L=FS47FreeformCases::MysteryLine;const auto& Def=FS47FreeformCases::Def(L);const auto* C=F.CaseFile().Get(L);
    if(!Def.Mystery||!C)return Fail(TEXT("the mystery's line must be there"));
    const double Hour=FMath::Fmod(F.Clock(),86400.)/3600.,Late=Hour<12?Hour+24:Hour;
-   if(!FS47FarmSite::TheirHours(F.Clock())&&(!M->Night->Glimpses->Individuals().IsEmpty()||F.IndoorDread->PeekActive()))return Fail(TEXT("no body before two in the morning"));
+   // DARK-OUT-20261117: before their hours where the player is (out at the feeder, the county's: from midnight in the first week)
+   if(!FS47FarmSite::TheirHours(F.Clock(),F.AwayOutdoorsNow())&&(!M->Night->Glimpses->Individuals().IsEmpty()||F.IndoorDread->PeekActive()))return Fail(TEXT("no body before their hours where the player is"));
    // Nothing else crowds it. An event stopped this soon has not touched anything, but a fault must not hide the reply's.
    if(!D.ActiveEvent().IsEmpty())
    {
@@ -553,7 +554,7 @@ namespace
    auto& F=*M->Freeform;auto& Site=*F.FarmSite;auto& D=*F.Director;
    const double Hour=FMath::Fmod(F.Clock(),86400.)/3600.,Late=Hour<12?Hour+24:Hour;
    const auto Marks=Site.Centre();
-   const bool bTheirs=FS47FarmSite::TheirHours(F.Clock());
+   const bool bTheirs=FS47FarmSite::TheirHours(F.Clock(),F.AwayOutdoorsNow()); // DARK-OUT-20261117: where the player is
    if(!bTheirs&&(!M->Night->Glimpses->Individuals().IsEmpty()||(Site.VisitStage()>=1&&Site.VisitStage()<=3)||F.IndoorDread->PeekActive()))
     return Fail(TEXT("no body before two in the morning"));
    if(Stage==460)

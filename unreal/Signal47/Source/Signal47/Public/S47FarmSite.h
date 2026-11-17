@@ -73,6 +73,8 @@ public:
  void TestRollWho(float Roll){TestRoll=Roll;}
  // No body before about two in the morning (Tom, 28 October: the evening is a normal job). Lights and sounds may.
  static bool TheirHours(double Clock);
+ // DARK-OUT-20261117: the same where the player is: out in the county (FS47FreeformSession::AwayOutdoorsNow) by the county's full tier.
+ static bool TheirHours(double Clock,bool bAwayOutdoors);
  // VISIT-DAWN-20261113 (play39 m1tour2: a field visit begun at 03:52 on night 9 held the ground through the day and took the
  // player at 20:19 on day 10, so the big night planned for night 10 was slept through): a visit is over by the clock it began
  // on, whatever its own real-second patience says: by the next six in the morning (FS47NightRhythm::EndHour), and never more

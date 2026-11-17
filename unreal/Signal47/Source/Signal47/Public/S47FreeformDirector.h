@@ -37,7 +37,8 @@ public:
  // cabinet is mended): none starts then. Mended, or already out, it is as before.
  static bool FeederMayFail(bool bLeadTonight){return !bLeadTonight;}
  // Whether what an event left out on the land may be pointed at now: the event's tier in director.json against the hour
- // (S47NightTiers: before midnight only a hint). An event the file does not have counts as full.
+ // (S47NightTiers: before midnight only a hint). An event the file does not have counts as full. DARK-OUT-20261117: by the county's
+ // tiers (it is out there): a glimpse's place from dark, a full meeting's from midnight in the first week (AtPlace, away).
  bool MayPointAt(const FString& EventId,double Clock,int32 Night) const;
  static bool TierAllowsAt(ES47Allowed Need,double Clock,int32 Night);
  int32 PointNight=0,PointCount=0;

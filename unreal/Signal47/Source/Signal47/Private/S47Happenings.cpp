@@ -2168,6 +2168,11 @@ void FS47Happenings::PlanTonight(int32 Night)
  // systems' too (FS47Rhythm::DangerSlotOpen): a player who keeps inside meets it at a door, at the window, or in the yard.
  // LOOP-R10A (5): week one owes one by night seven (FS47Rhythm::SlotOwed), through the slot's own roll.
  DangerAt=FS47Rhythm::DangerSlotHour(Seed,Night,Week.Danger,F->BodyStartHour(Night),bCalm,M->Rhythm?M->Rhythm->SlotAtLeast(Seed,Night):0.f);
+ // DARK-OUT-20261117 (Tom, 17 November): the four shapes are met out in the county (on foot outdoors, in the truck, on its CB), where their
+ // hours start as much earlier as the full tier does there (S47NightTiers::AwayStartHour): the same slot, by the same dice, from that
+ // start. It waits until five as before; at SARO the rhythm still holds it to SARO's tiers. The indoor systems, the leads and the cues
+ // keep the slot's SARO hour (DangerAt).
+ const double DangerOut=FS47Rhythm::DangerSlotHour(Seed,Night,Week.Danger,S47NightTiers::AwayStartHour(F->BodyStartHour(Night),Night)-24.,bCalm,M->Rhythm?M->Rhythm->SlotAtLeast(Seed,Night):0.f);
  if(DangerAt>0)
  {
   const bool bEcho=bEchoArmed&&Night>EchoFrom&&Night<=EchoFrom+3;
@@ -2178,7 +2183,7 @@ void FS47Happenings::PlanTonight(int32 Night)
    if(M->Rhythm)if(const FS47RhythmEvent* Shp=M->Rhythm->Data().Find(FName(Id)))if(Night<Shp->FromDay)continue;
    // The shape's own number, not the curve's: the slot's chance has the week's danger in it already.
    const float Shape=M->Rhythm?M->Rhythm->PerNight(FName(Id),.6f,-1):.6f;
-   if(FS47NightRhythm::Roll(Seed,Night,S47Hap::SaltOf(Id)^0x53484150u)<Shape)Plan.Add(Id,DangerAt);
+   if(FS47NightRhythm::Roll(Seed,Night,S47Hap::SaltOf(Id)^0x53484150u)<Shape)Plan.Add(Id,DangerOut>0?DangerOut:DangerAt);
   }
   // The night leads up to it, closer each time: the dogs go quiet, then the animals run past (a chain on one night, as the critics
   // asked). Where the player cannot hear them they give their place to what fits (StepSwap).
@@ -2298,13 +2303,17 @@ bool FS47Happenings::Due(const FString& Id) const
  const bool bPromised=LeadNow.bPointed&&LeadNow.Night==PlanNight&&LeadNow.Kind==Id;
  // LEAD-FELT-20261110: and from now, once the player is out near its place (S47Hap::LeadEarly): who went at once does not stand waiting.
  double Start=*From;
+ // DARK-OUT-20261117: a landing's lit ground is a glimpse: from midnight, or from dark for one out there at its place (S47NightTiers::AtPlace).
+ bool bOutAtIt=false;
  if(bPromised&&H<Start&&M->Freeform->EventPlaces)if(const FS47EventPlace* E=M->Freeform->EventPlaces->Find(LeadNow.Place))
  {
   double Px=0,Pz=0;
-  if(PlayerRoad(Px,Pz)&&S47Hap::LeadEarly(FVector2D::Distance(FVector2D(E->X,E->Z),FVector2D(Px,Pz)),FS47FieldRadio::InSaroBuilding(M),H)&&(LeadNow.Kind!=TEXT("landing")||H>=24.))Start=H; // (a landing never before midnight: the evening has hints only)
+  const bool bNear=PlayerRoad(Px,Pz)&&S47Hap::LeadEarly(FVector2D::Distance(FVector2D(E->X,E->Z),FVector2D(Px,Pz)),FS47FieldRadio::InSaroBuilding(M),H);
+  bOutAtIt=bNear&&M->Freeform->AwayOutdoorsNow();
+  if(bNear&&(LeadNow.Kind!=TEXT("landing")||H>=(bOutAtIt?S47NightTiers::AwayGlimpseHour(PlanNight):24.)))Start=H; // (a landing never before its glimpse: the evening at SARO has hints only)
  }
  // NIGHT-20261110: the landing a slip pointed at sits lit on the ground; drawn for the evening it waits for midnight (hints only before).
- if(bPromised&&LeadNow.Kind==TEXT("landing"))Start=FMath::Max(Start,24.);
+ if(bPromised&&LeadNow.Kind==TEXT("landing"))Start=FMath::Max(Start,bOutAtIt?S47NightTiers::AwayGlimpseHour(PlanNight):24.);
  // LEAD-FIX-20261110: and as long again as a pointed landing sitting on the ground held it back (SitHeld): it comes after, not never.
  // D45-20261110 (D45-26): the first night's burst waits for the player in the building until half past one (FirstBurstUntil).
  const double Window=IsDanger(Id)||bPromised?DangerUntil:*From+DrawWindow;
@@ -3719,7 +3728,7 @@ void FS47Happenings::StepLanding(double Dt)
   UE_LOG(LogS47Happen,Display,TEXT("S47: happening landing seen at %.0f m%s"),FVector::Dist(Eye(),At),bPane?TEXT(" through a SARO window"):TEXT(""));
  }
  // LEAD-FELT-20261110: sitting, it goes as the player comes up to it (S47Hap::LeadSitGone, by the tier): the pulse now, and out.
- if(Sit>0&&bHere&&Down>=20&&Down<20+Sit&&AwayFrom(Ground)<S47Hap::LeadSitGone(S47NightTiers::AtClock(M->Freeform->Clock(),FS47FreeformSession::NightOf(M->Freeform->Clock()))))
+ if(Sit>0&&bHere&&Down>=20&&Down<20+Sit&&AwayFrom(Ground)<S47Hap::LeadSitGone(S47NightTiers::AtClockPlace(M->Freeform->Clock(),FS47FreeformSession::NightOf(M->Freeform->Clock()),M->Freeform->AwayOutdoorsNow())))
  {
   Now.Len=FMath::Min(Now.Len,Now.Age+6.);
   UE_LOG(LogS47Happen,Display,TEXT("S47: happening landing: the player came up to it (%.0f m), it goes"),AwayFrom(Ground));
@@ -4312,7 +4321,8 @@ void FS47Happenings::StepFigure(double Dt)
   bool bScripted=false;
   {
    FS47EventCtx Step;Step.Points.Add(TEXT("figure"),Now.At+FVector(0,1.4,0));
-   Step.bNoSnap=!Now.bForced&&NightHour(F->Clock())<26.;
+   // DARK-OUT-20261117: the view is taken from the full tier where the player is (out in the county from 00, 23, 22 or dark by week)
+   Step.bNoSnap=!Now.bForced&&!S47NightTiers::AllowsAt(ES47Allowed::Full,S47Hap::HourOf(F->Clock()),FS47FreeformSession::NightOf(F->Clock()),F->AwayOutdoorsNow());
    bScripted=S47EventScript::Play(M,Now.Stage==2?TEXT("figure_near_steps"):TEXT("figure_near_close"),Step);
   }
   if(A&&!bScripted)
@@ -4350,7 +4360,8 @@ void FS47Happenings::StepFigure(double Dt)
 namespace S47HapTiers
 {
  // TIERS-20261109: the moment holds a glimpse but not yet a full meeting (S47NightTiers, on the night the clock belongs to).
- bool GlimpseOnly(double Clock){return S47NightTiers::AtClock(Clock,FS47FreeformSession::NightOf(Clock))==ES47Allowed::Glimpse;}
+ // DARK-OUT-20261117: bAway, out in the county (FS47FreeformSession::AwayOutdoorsNow): the county's tiers.
+ bool GlimpseOnly(double Clock,bool bAway){return S47NightTiers::AtClockPlace(Clock,FS47FreeformSession::NightOf(Clock),bAway)==ES47Allowed::Glimpse;}
  // How near the player comes before a glimpse on the horizon is gone (a full night's figure waits until 90 m).
  constexpr double GlimpseGoneAt=130.;
  // CHAIN-5B-20261109 (SAMMENFLETTING, dead time at SARO): the way out through the nearest of the control room's windows (the peeker's,
@@ -4484,7 +4495,7 @@ bool FS47Happenings::BeginMore(const FString& Id,const FString& Variant,bool bFo
   if(!Prop(S47Hap::ShadeKind(Body)))return No(TEXT("nothing to draw it with"));
   // On the rise at the edge of the view, a long way off; nearer as the weeks go. Before the full tier (TIERS-20261109: a glimpse, from
   // midnight) it keeps farther off, never nearer than 170 m, and is gone sooner when the player comes (GlimpseGoneAt).
-  const bool bGlimpse=GlimpseOnly(Clock);
+  const bool bGlimpse=GlimpseOnly(Clock,F->AwayOutdoorsNow()); // DARK-OUT-20261117: out on foot, the county's tiers
   const double Off=bForced?.15:.5,Far=bForced?110:FMath::Max(FMath::Clamp(190.*NearK,100.,190.),bGlimpse||bPane?170.:0.);
   // From the window: along the line out through its glass, never nearer than a glimpse's 170 m, whatever the hour.
   FVector At=bPane&&!bForced?Feet+Through*Far:Feet+(Fwd*FMath::Cos(Off)+Side*FMath::Sin(Off))*Far;
@@ -4525,7 +4536,8 @@ bool FS47Happenings::BeginMore(const FString& Id,const FString& Variant,bool bFo
   if(!RoadOfWorld(Stand,X,Z)||!WorldOf(X,Z,Stand))return No(TEXT("no ground there"));
   Arm(TEXT("beam_figure"),3.+S47Hap::SilenceLead);Now.Variant=Body;Now.At=Stand;Now.X=X;Now.Z=Z;
   FS47EventCtx Beats;Beats.Words.Add(TEXT("clock"),S47Hap::ClockText(Clock));Beats.Points.Add(TEXT("figure"),Stand+FVector(0,1.4,0));
-  Beats.bNoSnap=!bForced&&NightHour(Clock)<26.; // N1110 (critic): before 02:00 the quiet and the figure alone, the view is not taken
+  // N1110 (critic): before 02:00 the quiet and the figure alone, the view is not taken (DARK-OUT-20261117: before the full tier where the player is)
+  Beats.bNoSnap=!bForced&&!S47NightTiers::AllowsAt(ES47Allowed::Full,S47Hap::HourOf(Clock),FS47FreeformSession::NightOf(Clock),F->AwayOutdoorsNow());
   S47EventScript::Play(M,TEXT("beam_figure"),Beats);
   return true;
  }
@@ -4809,7 +4821,7 @@ bool FS47Happenings::StepMore(double Dt)
    if(Now.bInside)Now.Len=FMath::Min(Now.Len,Now.Age+S47Hap::PaneWatchS);
   }
   const bool bPaneGone=Now.bInside&&Now.bSeen&&Now.Age>=Now.Len-1.;
-  if(Now.Stage==0&&(bLamp||bPaneGone||Away<(S47HapTiers::GlimpseOnly(Now.Clock)?S47HapTiers::GlimpseGoneAt:90.)))
+  if(Now.Stage==0&&(bLamp||bPaneGone||Away<(S47HapTiers::GlimpseOnly(Now.Clock,M->Freeform&&M->Freeform->AwayOutdoorsNow())?S47HapTiers::GlimpseGoneAt:90.)))
   {
    Now.Stage=1;Now.Len=Now.Age+1;
    if(Now.bSeen)

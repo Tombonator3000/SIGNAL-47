@@ -282,16 +282,18 @@ FS47Verdict FS47Rhythm::May(FName Id,const FS47RhythmNow& Now,TFunction<bool(FNa
  switch(E->Hours)
  {
  case ES47RhythmHours::Night:if(!(Hour>=19||Hour<6))return No(TEXT("outside_hours"),TEXT("19 to 06"));break;
- case ES47RhythmHours::Theirs:if(!Now.bTheirHours)return No(TEXT("outside_hours"),Now.bQuiet?TEXT("a calm night"):TEXT("not yet their hours"));break;
+ case ES47RhythmHours::Theirs:if(!(OutThere(E,Now.bAwayOutdoors)?Now.bTheirHoursAway:Now.bTheirHours))return No(TEXT("outside_hours"),Now.bQuiet?TEXT("a calm night"):TEXT("not yet their hours"));break;
  case ES47RhythmHours::Window:if(!InWindow(Hour,E->From,E->To))return No(TEXT("outside_hours"),FString::Printf(TEXT("%.1f to %.1f"),E->From,E->To));break;
  default:break;
  }
  // The night's tier (TIERS-20261109): a glimpse waits for midnight, a full meeting for two (an hour sooner in the fourth week), unless
  // the file sets it early on purpose. Being taken is the end of a meeting that was let start in its own tier: not held again here.
+ // DARK-OUT-20261117: out in the county the place's tier (S47NightTiers::AtPlace): glimpses from dark, full from 00/23/22 and dark by week.
  {
   const int32 Night=FS47FreeformSession::NightOf(Now.Clock);
-  if(Id!=TEXT("taken")&&!S47NightTiers::Allows(E->Tier,Hour,Night,E->bEarly))
-   return No(TEXT("tier"),FString::Printf(TEXT("%s from %s"),S47NightTiers::Name(E->Tier),*ClockText(S47NightTiers::FromClockHour(E->Tier,Night)*3600.)));
+  const bool bOut=OutThere(E,Now.bAwayOutdoors);
+  if(Id!=TEXT("taken")&&!S47NightTiers::AllowsAt(E->Tier,Hour,Night,bOut,E->bEarly))
+   return No(TEXT("tier"),FString::Printf(TEXT("%s from %s"),S47NightTiers::Name(E->Tier),*ClockText(S47NightTiers::FromClockHourAt(E->Tier,Night,bOut)*3600.)));
  }
  const FString IdText=Id.ToString();
  if(const int32* Last=bLoosened?nullptr:Now.LastDays.Find(Id))
@@ -330,7 +332,8 @@ FS47RhythmNow FS47Rhythm::ReadNow() const
  if(!F){N.bFreeform=false;return N;}
  N.Clock=F->Clock();N.Day=F->Day();N.bTutorial=F->InTutorial();N.AssessDay=Rules.AssessNow();
  N.SinceStart=N.Clock-LastStartClock;N.StartGap=StartGap;
- N.bQuiet=F->QuietNight(FS47FreeformSession::NightOf(N.Clock));N.bTheirHours=F->TheirHoursNow(N.Clock);
+ N.bAwayOutdoors=F->AwayOutdoorsNow(); // DARK-OUT-20261117
+ N.bQuiet=F->QuietNight(FS47FreeformSession::NightOf(N.Clock));N.bTheirHours=F->TheirHoursNow(N.Clock);N.bTheirHoursAway=N.bAwayOutdoors&&F->TheirHoursNow(N.Clock,true);
  N.Area=M->Web?M->Web->Area():FString();
  if(F->Director)F->Director->FillRhythm(N);
  if(F->IndoorDread)
@@ -866,6 +869,16 @@ bool FS47Rhythm::SelfTest(TArray<FString>& Lines)
   FS47Rhythm Ex(nullptr);FString W;const bool bExParsed=Parse(FString(S47RhythmDefaultJson).Replace(TEXT("\"id\": \"door_visit\","),TEXT("\"id\": \"door_visit\", \"early\": true,")),Ex.Rules,W);
   Check(bExParsed&&Ex.Rules.Find(TEXT("door_visit"))&&Ex.Rules.Find(TEXT("door_visit"))->bEarly&&Ex.May(TEXT("door_visit"),At(5,23.5)).bMay&&Says(TEXT("door_visit"),At(5,23.5))==TEXT("tier"),TEXT("an authored early start may come before its tier only when the file sets it"));
   FS47RhythmData Bad2;Check(!Parse(FString(S47RhythmDefaultJson).Replace(TEXT("\"tier\": \"glimpse\""),TEXT("\"tier\": \"near\"")),Bad2,W),TEXT("an unknown tier is turned away"));
+  // DARK-OUT-20261117 (Tom, 17 November): out in the county the dark opens the tiers, earlier each week; at SARO they stand.
+  const auto Out=[&](int32 Night,double Hour){FS47RhythmNow A=At(Night,Hour);A.bAwayOutdoors=A.bTheirHoursAway=true;return A;};
+  Check(Says(TEXT("car_light"),At(5,.5))==TEXT("tier")&&Says(TEXT("car_light"),Out(5,23.5))==TEXT("tier")&&R.May(TEXT("car_light"),Out(5,.5)).bMay,
+   TEXT("the light over the truck: at 00:30 in the first week out on the road, not at SARO, and not at 23:30 out there"));
+  Check(R.May(TEXT("figure_near"),Out(10,23+10/60.)).bMay&&Says(TEXT("figure_near"),At(10,23+10/60.))==TEXT("tier")&&R.May(TEXT("field_visit"),Out(16,22+10/60.)).bMay&&Says(TEXT("field_visit"),Out(16,21.9))==TEXT("tier"),
+   TEXT("on foot out there a full meeting from 23:00 in the second week and 22:00 in the third"));
+  Check(R.May(TEXT("hitchhiker"),Out(22,19.5)).bMay&&Says(TEXT("hitchhiker"),At(22,19.5))==TEXT("tier")&&Says(TEXT("door_visit"),At(22,23.5))==TEXT("tier")&&R.May(TEXT("road_glimpse"),Out(3,23.5)).bMay&&Says(TEXT("road_glimpse"),At(3,23.5))==TEXT("tier"),
+   TEXT("in the fourth week out there at dark; indoors at SARO the door still waits for 01:00; a glimpse on the road before midnight only out there"));
+  {FS47RhythmNow A=Out(10,.5);A.bTheirHours=false;Check(Says(TEXT("service_presence"),A)==TEXT("outside_hours")&&Says(TEXT("service_presence"),Out(10,1.5))==TEXT("tier")&&[&]{FS47RhythmNow B=Out(3,.5);B.Area=TEXT("road");return R.May(TEXT("feeder_presence"),B).bMay;}()&&HeldToSaro(D.Find(TEXT("observer")))&&!HeldToSaro(D.Find(TEXT("figure_near"))),
+   TEXT("what the file holds to SARO (its yard) keeps SARO's hours and tier with the player out at the array; the feeder line out on the road does not"));}
  }
  {FS47RhythmNow A=N;A.LastDays.Add(TEXT("service_presence"),5);Check(Says(TEXT("service_presence"),A)==TEXT("cooldown"),TEXT("not on the day it was last"));A.LastDays.Add(TEXT("service_presence"),1);Check(R.May(TEXT("service_presence"),A).bMay,TEXT("and may four days on"));}
  {FS47RhythmNow A=N;A.Busy=TEXT("door_visit");Check(Says(TEXT("service_presence"),A)==TEXT("slot_taken:door_visit"),TEXT("one on the ground at a time"));Check(R.May(TEXT("sky_formation"),A).bMay==(A.Clock>=0&&InWindow(HourOf(A.Clock),21.5,5.5)),TEXT("the sky may run under it"));}

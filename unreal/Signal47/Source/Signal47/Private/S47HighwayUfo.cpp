@@ -369,8 +369,9 @@ bool FS47HighwayUfo::CanStart(bool Forced)const
  if(Forced)return RoomAhead(P.Z,Way);
  double Hour=FMath::Fmod(Clock(),86400.)/3600.;if(Hour<0)Hour+=24;
  if(Hour>=6&&Hour<19)return false;
- // A full hull beside the truck is not an evening's small hint: in Freeform it waits as a body does.
- if(M->IsFreeform()&&(!M->Freeform||!M->Freeform->TheirHoursNow(Clock())))return false;
+ // A full hull beside the truck is not an evening's small hint: in Freeform it waits as a body does (DARK-OUT-20261117: out on
+ // the road, as their hours are out there; S47NightTiers::AtPlace).
+ if(M->IsFreeform()&&(!M->Freeform||!M->Freeform->TheirHoursNow(Clock(),M->Freeform->AwayOutdoorsNow())))return false;
  // A lit roof spotlight is seen from a long way off: that night it need not wait its usual turn.
  const bool bRoofLit=M->IsFreeform()&&M->Freeform&&M->Freeform->TruckLamp&&M->Freeform->TruckLamp->LitTonight(NightId());
  if(M->IsFreeform()?NightId()-LastNight<(bRoofLit?1:3):LastNight>=0)return false;

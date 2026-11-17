@@ -4160,7 +4160,8 @@ bool FS47FreeformSession::WakeBefore(double Target,double& Out)
  for(double Midnight=FMath::FloorToDouble(WorldClock/SecondsPerDay)*SecondsPerDay;Midnight<Target;Midnight+=SecondsPerDay)
  {
   const int32 Night=NightOf(Midnight);
-  const double Two=Midnight+BodyStartHour(Night)*3600.;
+  // DARK-OUT-20261117: a cot out on the land is in the county: their hours there start as much earlier as its full tier does.
+  const double Two=Midnight+(RestPlace==ERest::Field?S47NightTiers::AwayStartHour(BodyStartHour(Night),Night)-24.:BodyStartHour(Night))*3600.;
   if(Two<=WorldClock)continue;
   if(Two>=Target)break;
   if(Night<2||Night==WokenNight||QuietNight(Night))continue;
@@ -4675,6 +4676,14 @@ bool FS47FreeformSession::NightStarted(double AtClock)const
  return Hour>=BodyStartHour(NightOf(AtClock))&&Hour<FS47NightRhythm::EndHour;
 }
 bool FS47FreeformSession::TheirHoursNow(double AtClock)const{return !QuietNight(NightOf(AtClock))&&NightStarted(AtClock);}
+bool FS47FreeformSession::TheirHoursNow(double AtClock,bool bAwayOutdoors)const
+{
+ if(!bAwayOutdoors)return TheirHoursNow(AtClock);
+ const int32 Night=NightOf(AtClock);
+ if(QuietNight(Night))return false;
+ const double H=S47NightTiers::NightHour(FMath::Fmod(FMath::Max(0.,AtClock),SecondsPerDay)/3600.);
+ return H>=S47NightTiers::AwayStartHour(BodyStartHour(Night),Night)&&H<24.+FS47NightRhythm::EndHour;
+}
 float FS47FreeformSession::SiteVisitChance()const{return RulesLive()?FS47NightRhythm::VisitChance(DayNumber):.6f;}
 bool FS47FreeformSession::FaultDueLater()const
 {
