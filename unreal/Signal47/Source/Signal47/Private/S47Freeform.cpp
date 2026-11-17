@@ -4651,7 +4651,7 @@ FString FS47FreeformSession::PointWhy()const
  if(J->Stage==EJobStage::Integrating)return TEXT("ALREADY POINTED: THIS TAKE IS RECORDING AT THE RECEIVER (centre PC).");
  if(J->Stage>EJobStage::Pointed)return FString::Printf(TEXT("%s IS ALREADY POINTED AND RECORDED. WORK NOW: %s"),*J->Id,*WorkNow());
  // R8A-20261117: where to drag it, in the source's own figures
- if(!AimOnTarget())return FString::Printf(TEXT("DRAG THE YELLOW + TO THE SOURCE: AZ %.0f EL %.0f"),TargetAz(),TargetEl());
+ if(!AimOnTarget())return FString::Printf(TEXT("DRAG THE YELLOW + TO THE SOURCE: AZ %.0f EL %.0f"),FMath::Clamp<double>(TargetAz(),0,180),FMath::Clamp<double>(TargetEl(),0,90)); // the plot and AimOnTarget clamp the same way
  if(!HasPower())return TEXT("NO POWER: RESTORE THE FEEDER OR START THE STANDBY GENERATOR.");
  return FString();
 }

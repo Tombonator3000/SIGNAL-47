@@ -949,14 +949,14 @@ namespace S47FreeformTerminal
    auto Circle=[](FVector2f Centre,float Radius){TArray<FVector2f> Ring;for(int32 I=0;I<=40;++I){const float A=2*PI*I/40;Ring.Add(Centre+FVector2f(FMath::Cos(A),FMath::Sin(A))*Radius);}return Ring;};
    if(FVector2D::Distance(Shown,Aim)>.3)Dashed(Out,L+1,G,Cp,Tp,Green*.45f,5,1.5f);
    // R8A-20261117 (the terminal critic: the plot never showed where to drag to): the selected source as a pale amber ring with its
-   // name, and a dashed line from the yellow + to it until the + is on it
+   // name (no guide line, so pointing stays a task)
    const bool bMarkerOn=OnTarget&&OnTarget();
    if(SourceAt)
    {
     const FLinearColor Sun=S47Kit::Css(0xffd060);const FVector2f Sp=At(SourceAt());
     Lines(Out,L+1,G,Circle(Sp,18),Sun,2.f);
     Text2(Out,L+1,G,TEXT("SOURCE"),Sp.X+24,Sp.Y-30,18,Sun);
-    if(!bMarkerOn&&FVector2f::Distance(Sp,Tp)>22)Dashed(Out,L+1,G,Tp+(Sp-Tp).GetSafeNormal()*14,Sp-(Sp-Tp).GetSafeNormal()*20,Sun*.75f,7,1.5f);
+    // no line from the + to the ring: finding the way there stays the player's task (review 17 Nov)
    }
    if(bMarkerOn)Lines(Out,L+2,G,Circle(Tp,22+8*Pulse(3)),Amber,2.f);
    const float Arm=13+3*Pulse(4);
