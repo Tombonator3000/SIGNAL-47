@@ -328,7 +328,7 @@ FS47MissionFacts FS47Missions::Facts(bool bWithGate)
  F.bDriving=M->World&&M->World->bDriving;
  // LOOP-R3A-20261116: not at 19:00 with the first shift's close and the YARD note, but from 19:45: one thing said at a time
  F.bOpen=FarmReady()&&!M->Freeform->InTutorial()&&F.bNight&&S47MAld::NightHour(Clock)>=S47MAld::OpensFrom;
- F.bBusy=(M->Freeform->Director&&M->Freeform->Director->OtherDramatic())||(Scares&&Scares->Busy());
+ F.bBusy=(M->Freeform->Director&&M->Freeform->Director->OtherDramaticHere())||(Scares&&Scares->Busy()); // MISSION-WAIT-PLACE-20261117: not for an event elsewhere
  F.Near=[this](const FString& A,double R){return Near(A,R);};
  if(bWithGate)F.Gate=[this,Clock,Night=F.Night](const FS47MissionScene& Sc)->bool
  {

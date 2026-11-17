@@ -75,7 +75,9 @@ private:
 	void FilterWork();
 	// PT-NOTEBOOK-20261109 (Freeform): NOW's rows, each a line of the note (X.Now) or, under an open fold, one of the work items (the job
 	// cards, the cases waiting); the night each paper belongs to (its "DAY n" stamp, or the one before it), newest night first.
-	struct FNowRow { int32 Line = INDEX_NONE, Item = INDEX_NONE; };
+	// TOM-DONE-20261117 (Tom, d98: DONE TONIGHT shrunk): Done > 0 is the one struck line «Done tonight: N» standing for the night's done
+	// lines while the history is hidden (Show history lists them in full)
+	struct FNowRow { int32 Line = INDEX_NONE, Item = INDEX_NONE, Done = 0; };
 	TArray<FNowRow> NowRows;
 	TSet<FString> OpenFolds;
 	TMap<FString, int32> DocNight;

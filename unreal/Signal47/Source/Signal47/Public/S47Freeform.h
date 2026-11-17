@@ -1192,6 +1192,10 @@ public:
  double AimNearness(FVector2D AzEl) const;
  void SetAim(FVector2D AzEl);
  void AimAtSource(){SetAim(FVector2D(TargetAz(),TargetEl()));}
+ // TOM-TRACK-20261117 (Tom, d98: the source is found by ear): true once the current job's source has been found on the tracking plot
+ // (the marker on it, held for the job even if dragged off after), or the array is already pointed there. Until then no page gives
+ // the source's AZ / EL. Kept for the session, not saved (a Continue finds it again, or the job is already pointed).
+ bool SourceFound() const;
  TSharedPtr<FS47FreeformDirector> Director;
  TSharedPtr<FS47FreeformWorld> Field;
  TSharedPtr<FS47CaseFieldTests> CaseField;
@@ -1202,6 +1206,7 @@ public:
 private:
  FString WorkActivities(FString* Card) const; // AvailableActivities without the letter
  FVector2D Aim=FVector2D::ZeroVector;FString AimJob;bool bAimLocked=false;
+ TSet<FString> FoundJobs; // TOM-TRACK-20261117 (SourceFound)
  FString ArrayJob; // D48-20261110: the job whose pointing the array and receiver last held (saved "arrayJob"; an older save has none)
  void ReleaseForNewJob(); // D48-20261110: a new job on the same target as the last starts from a released array and a stood-down receiver
  TSharedPtr<FS47CapturePlayer> LiveCapture,TapeCapture;

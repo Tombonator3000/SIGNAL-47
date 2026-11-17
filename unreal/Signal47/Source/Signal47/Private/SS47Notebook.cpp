@@ -1231,6 +1231,22 @@ void SS47Notebook::Build()
 		for (int32 I = 0; I < NowRows.Num(); ++I)
 		{
 			const FNowRow& R = NowRows[I];
+			if (R.Done > 0)
+			{
+				// TOM-DONE-20261117: the night's done lines as one struck count (Enter, or Show history, lists them)
+				const FLinearColor DoneInk = C(0x6d7895);
+				FTextBlockStyle DoneSt = FTextBlockStyle().SetFont(Hand(Px)).SetColorAndOpacity(DoneInk);
+				DoneSt.SetStrikeBrush(StrikeBrush(DoneInk));
+				const FString DoneLine = FString::Printf(TEXT("Done tonight: %d"), R.Done);
+				L->AddSlot().AutoHeight().Padding(0, P(I ? 10 : 0), 0, P(6))[Entry(I, SNew(SHorizontalBox)
+					+ SHorizontalBox::Slot().AutoWidth().VAlign(VAlign_Top).Padding(0, P(8), P(10), 0)[SNew(SBox).WidthOverride(P(26))
+						[SNew(SBox).WidthOverride(P(16)).HeightOverride(P(16))[SNew(SBorder).BorderImage(Box(FLinearColor::Transparent, DoneInk, 1.5f)).HAlign(HAlign_Center).VAlign(VAlign_Center).Padding(0)
+							[SNew(STextBlock).Text(FText::FromString(TEXT("x"))).Font(Term(16)).ColorAndOpacity(DoneInk)]]]]
+					+ SHorizontalBox::Slot().FillWidth(1.f)[SNew(STextBlock).Text(FText::FromString(DoneLine)).TextStyle(&DoneSt).LineHeightPercentage(LinePercent(Hand(Px), 32))])];
+				Group = TEXT("done");
+				Read.Add(DoneLine);
+				continue;
+			}
 			if (R.Line == INDEX_NONE)
 			{
 				if (!AllWorkItems.IsValidIndex(R.Item)) continue;
@@ -1736,7 +1752,7 @@ void SS47Notebook::BuildRight()
 		const FNowRow& R = NowRows[I];
 		const FS47NbNowLine* N = X.Now.IsValidIndex(R.Line) ? &X.Now[R.Line] : nullptr;
 		const FS47NbWorkItem* W = ChosenWork();
-		const FString Title = N ? N->What : W ? W->Title : FString();
+		const FString Title = N ? N->What : W ? W->Title : R.Done > 0 ? FString(TEXT("Done tonight")) : FString(); // TOM-DONE-20261117
 		TSharedRef<SVerticalBox> Pg = SNew(SVerticalBox);
 		TArray<FString> Said = { Title };
 		auto Row = [&](const TCHAR* Word, const FString& Text, TFunction<void()> Link = nullptr, const TCHAR* LinkWord = nullptr)
@@ -1974,6 +1990,7 @@ void SS47Notebook::Activate()
 		// NOW: a fold opens or closes; a line with a work item follows it, as the work item does
 		if (!NowRows.IsValidIndex(I)) return;
 		const FNowRow R = NowRows[I];
+		if (R.Done > 0) { Section(1); return; } // TOM-DONE-20261117: the count opens the history (the night's done lines in full)
 		if (X.Now.IsValidIndex(R.Line) && !X.Now[R.Line].Fold.IsEmpty())
 		{
 			const FString Fold = X.Now[R.Line].Fold;
@@ -2061,8 +2078,12 @@ void SS47Notebook::FilterNow()
 {
 	// PT-NOTEBOOK-20261109: every line of the note, and under an open fold its work items (with history: the filed cards too)
 	NowRows.Reset();
+	// TOM-DONE-20261117 (Tom, d98, after the critic: «Done tonight: N», the list under Show history): without the history the night's
+	// done lines are one struck count where the first of them stood
+	int32 DoneCount = 0, DoneAt = INDEX_NONE;
 	for (int32 L = 0; L < X.Now.Num(); ++L)
 	{
+		if (!bShowHistory && X.Now[L].Group == TEXT("done")) { if (DoneAt == INDEX_NONE) DoneAt = NowRows.Num(); ++DoneCount; continue; }
 		NowRows.Add({ L, INDEX_NONE });
 		const FString& Fold = X.Now[L].Fold;
 		if (Fold.IsEmpty() || !OpenFolds.Contains(Fold)) continue;
@@ -2073,6 +2094,7 @@ void SS47Notebook::FilterNow()
 			if (bIn && (bShowHistory || It.bFollowed || (!It.bDone && !It.bEarlier))) NowRows.Add({ INDEX_NONE, W });
 		}
 	}
+	if (DoneCount > 0) NowRows.Insert({ INDEX_NONE, INDEX_NONE, DoneCount }, DoneAt);
 }
 
 const FS47NbWorkItem* SS47Notebook::ChosenWork() const
@@ -2550,6 +2572,8 @@ bool SS47Notebook::SelfTest(TArray<FString>& Lines)
 		}
 		Free->Show(TEXT("tasks"));
 		Check(TEXT("Freeform NOW: every line of the note is on it (so the note's \"+N more\" are all here), the job cards folded on one line"), Free->Count() == Fx.Now.Num(), FString::FromInt(Free->Count()));
+		// TOM-DONE-20261117: without the history the night's one done line is the struck count, last
+		Check(TEXT("Freeform NOW: DONE TONIGHT is one struck \"Done tonight: N\" line until the history is shown"), Free->NowRows.Num() && Free->NowRows.Last().Done == 1 && Free->NowRows.Last().Line == INDEX_NONE);
 		Free->Choose(3); Free->Activate();
 		Check(TEXT("Freeform NOW: the job cards' line opens them under it (the filed one waits for the history)"), Free->Count() == Fx.Now.Num() + 2 && Free->NowRows[4].Item == 0, FString::FromInt(Free->Count()));
 		Free->Section(1);

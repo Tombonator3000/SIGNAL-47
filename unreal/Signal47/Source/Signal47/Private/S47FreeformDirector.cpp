@@ -607,14 +607,37 @@ S47J::FObj FS47FreeformDirector::Save()const
  return O;
 }
 bool FS47FreeformDirector::Busy()const{return bEnabled&&!Event.IsEmpty();}
-bool FS47FreeformDirector::OtherDramatic()const
+bool FS47FreeformDirector::HoldsPlayerElsewhere()const
 {
  if(M&&M->HighwayUfo&&M->HighwayUfo->Busy())return true;
  if(M&&M->Freeform&&((M->Freeform->Taken&&M->Freeform->Taken->Busy())||(M->Freeform->FarmSite&&M->Freeform->FarmSite->VisitWantsGround())))return true;
- if(FS47WeekCase::Holds(M))return true;
+ return FS47WeekCase::Holds(M);
+}
+bool FS47FreeformDirector::OwnDramatic()const
+{
  if(!Busy())return false;
  // Innocent background goes on (OPPDRAG_ALDERETE.md): what is on the receiver, a fault in the equipment, a small hint.
  return !Instrument(Event)&&!S47SmallHints::Is(Event)&&Event!=TEXT("s03_failure")&&Event!=TEXT("feeder_fault")&&Event!=TEXT("unsigned_telex");
+}
+bool FS47FreeformDirector::OtherDramatic()const{return HoldsPlayerElsewhere()||OwnDramatic();}
+bool FS47FreeformDirector::EventDistance(double& OutM)const
+{
+ OutM=0;if(!M||!M->Player||!M->Web||!M->Freeform)return false;
+ // The anchor's own ground: the place's area when it was given one from the list; the orb's is always SARO's array (SaroFloorAt).
+ FString Ground=Scene;
+ if(Event==TEXT("dusk_orb"))Ground=TEXT("saro");
+ else if(!PlaceId.IsEmpty()&&M->Freeform->EventPlaces)if(const FS47EventPlace* P=M->Freeform->EventPlaces->Find(PlaceId))Ground=FS47EventPlaces::AreaOf(*P);
+ const FString Here=M->Web->Area();const FVector P=M->Player->Pos;
+ double AX=0,AZ=0,PX=0,PZ=0;
+ if(S47OpenLand::RoadOf(Ground,Anchor.X,Anchor.Z,AX,AZ)&&S47OpenLand::RoadOf(Here,P.X,P.Z,PX,PZ)){OutM=FVector2D::Distance(FVector2D(AX,AZ),FVector2D(PX,PZ));return true;}
+ if(Ground==Here){OutM=FVector2D::Distance(FVector2D(Anchor.X,Anchor.Z),FVector2D(P.X,P.Z));return true;}
+ return false;
+}
+bool FS47FreeformDirector::OtherDramaticHere()const
+{
+ const bool bHeld=HoldsPlayerElsewhere(),bOwn=!bHeld&&OwnDramatic();
+ double D=0;const bool bKnown=bOwn&&EventDistance(D);
+ return S47Mission::EventHoldsScene(bHeld,bOwn,bKnown,D);
 }
 TArray<TPair<FString,bool>> FS47FreeformDirector::MissionRows()const{return bEnabled&&Missions?Missions->Rows():TArray<TPair<FString,bool>>();}
 FString FS47FreeformDirector::MissionGives()const{return bEnabled&&Missions?Missions->Gives():FString();}
@@ -2463,7 +2486,7 @@ bool FS47FreeformDirector::RegisterPhotoClaim(const FString& Id)
  // M7 (Tom, 9 November): the documentation credit is field-work money: inside the week's cap (FS47FreeformSession::EarnSide)
  // Trinn 3: at a field source, once a source for photographs (EarnFieldFor), at the group's flat rate
  FS47FreeformSession::EFieldPay Why=FS47FreeformSession::EFieldPay::Paid;
- C->Reward=ClaimReward(*C);C->bPaid=true;const int32 Credit=M->Freeform->EarnFieldFor(C->Reward+(M->Freeform->HasKit(TEXT("film"))&&FS47Places::PlaceOfClaim(C->Id).IsEmpty()?5:0)+(Shot->bFlash&&FigureClaim(C->Id)?S47CameraKit::FlashFigurePay:0),TEXT("photo credit"),C->SourceId,TEXT("photo"),&Why,Shot->Clock,FigureClaim(C->Id)||C->bClose); // ECON-R3: close work by the frame's clock or the being in it (LOOP-R4C: or the frame, CloseShot)
+ C->Reward=ClaimReward(*C);C->bPaid=true;const int32 Credit=M->Freeform->EarnFieldFor(C->Reward+(M->Freeform->HasKit(TEXT("film"))&&FS47Places::PlaceOfClaim(C->Id).IsEmpty()?5:0)+(Shot->bFlash&&FigureClaim(C->Id)&&!FoundOnPrint(*Shot,C->Id)?S47CameraKit::FlashFigurePay:0),TEXT("photo credit"),C->SourceId,TEXT("photo"),&Why,Shot->Clock,FigureClaim(C->Id)||C->bClose); // ECON-R3: close work by the frame's clock or the being in it (LOOP-R4C: or the frame, CloseShot)
  const bool bBefore=Why==FS47FreeformSession::EFieldPay::Before; // review (trinn 3): paid before for this place and night, not the cap
  if(FS47Places::PlaceOfClaim(C->Id).IsEmpty())FS47Witness::PayPhoto(M,*Shot); // (TOM-SLIPFINDS-20261117: never on a place's $1) N1110 PHOTO-03: a statement of the same place, backed by this photograph, pays a small bonus once
  M->Freeform->RecordEvidence(TEXT("photo-registration.")+C->Id,FString::Printf(TEXT("OPS FIELD PHOTOGRAPH RECEIPT\nIncident: %s\nRetained original: %s\nField allowance: $%d%s.\nThe subject is in frame and visible. %s"),*C->Title,*C->PhotoId,Credit,
@@ -2542,6 +2565,55 @@ void FS47FreeformDirector::ClaimEnlargement(const FString& ClaimId,const FString
  UE_LOG(LogS47FreeformDirector,Display,TEXT("S47: enlargement %s is the photograph of %s now ($%d)"),*EnlargedId,*ClaimId,Existing->Reward);
  Changed();
  if(M&&M->Freeform)M->Freeform->TagPhotoClaim(ClaimId,false); // EVIDENCE-DOSSIER-20261113: an enlargement that makes it out is its photograph (LOOP-DOSSIER-GIVES: made at the bench, so no hour or place of its own)
+}
+// DEVELOP-FINDS-20261117: what the enlarger would have found, found by the developing.
+TArray<FS47FreeformDirector::FPrintedFind> FS47FreeformDirector::PrintedSubjects(const TArray<TPair<FString,FVector2D>>& Targets)
+{
+ TArray<FPrintedFind> Out;
+ TArray<FVector2D> Windows;
+ for(int32 Part=0;Part<9;++Part)Windows.Add(FVector2D((Part%3+.5)/3.,(Part/3+.5)/3.)); // FS47Enlarger::PartCentre
+ for(const auto& T:Targets)if(T.Key.StartsWith(SmallPrefix))Windows.Add(T.Value);
+ for(const auto& T:Targets)
+ {
+  if(!T.Key.StartsWith(SmallPrefix))continue;
+  const TArray<TPair<FString,FVector2D>> One={T};FPrintedFind Find;
+  for(const int32 Power:{4,2})for(const FVector2D& Window:Windows)
+  {
+   double Size=0;FVector2D In;
+   const FString Claim=EnlargedSubject(One,Window.X,Window.Y,Power,Size,In);
+   if(Claim.IsEmpty()||Size<=Find.Size)continue;
+   Find.Claim=Claim;Find.Size=Size;Find.Centre=Window;Find.Power=Power;Find.FrameAt=T.Value;
+  }
+  if(Find.Claim.IsEmpty())continue;
+  if(FPrintedFind* Same=Out.FindByPredicate([&Find](const FPrintedFind& F){return F.Claim==Find.Claim;})){if(Same->Size<Find.Size)*Same=Find;continue;}
+  Out.Add(Find);
+ }
+ Out.StableSort([](const FPrintedFind& A,const FPrintedFind& B){return A.Size>B.Size;});
+ return Out;
+}
+FString FS47FreeformDirector::PrintedSubject(const TArray<TPair<FString,FVector2D>>& Targets,double& OutSize,FVector2D& OutCentre,int32& OutPower,FVector2D& OutFrameAt)
+{
+ const TArray<FPrintedFind> All=PrintedSubjects(Targets);
+ const FPrintedFind Best=All.Num()?All[0]:FPrintedFind();
+ OutSize=Best.Size;OutCentre=Best.Centre;OutPower=Best.Power;OutFrameAt=Best.FrameAt;
+ return Best.Claim;
+}
+bool FS47FreeformDirector::FoundOnPrint(const FS47AlbumShot& Shot,const FString& ClaimId)
+{
+ if(ClaimId.IsEmpty())return false;
+ const FString Tail=TEXT(":")+ClaimId;
+ return Shot.Enlarged.IsEmpty()&&Shot.Targets.ContainsByPredicate([&Tail](const TPair<FString,FVector2D>& T){return T.Key.StartsWith(SmallPrefix)&&T.Key.EndsWith(Tail);});
+}
+bool FS47FreeformDirector::PrintFind(FS47AlbumShot& Shot,const FString& ClaimId,double Size,const FVector2D& FrameAt)
+{
+ if(ClaimId.IsEmpty()||Shot.Id.IsEmpty()||!Shot.Enlarged.IsEmpty()||Shot.bUnavailable)return false;
+ const FString Key=TEXT("freeform:")+ClaimId;
+ if(Shot.Targets.ContainsByPredicate([&Key](const TPair<FString,FVector2D>& T){return T.Key==Key;}))return false;
+ const auto* Have=Claims.FindByPredicate([&](const FPhotoClaim& C){return C.Id==ClaimId;});
+ if(Have&&(Have->bPaid||Have->Quality>=Size))return false; // an old enlargement of it, paid or as good, stays its photograph
+ Shot.Targets.Add({Key,FrameAt});
+ ClaimEnlargement(ClaimId,Shot.Id,Size);
+ return true;
 }
 // Public declaration: bool PlanPhotoControl(const FString& Id);
 bool FS47FreeformDirector::PlanPhotoControl(const FString& Id)
@@ -2913,6 +2985,39 @@ bool FS47FreeformDirector::SelfTest(TArray<FString>& Lines)
    Check(LabCopy.Claims.Num()==1&&LabCopy.Claims[0].PhotoId==TEXT("enl7@9000")&&LabCopy.Claims[0].Title==TEXT("low shape on the ground")&&!LabCopy.Claims[0].bPaid&&LabCopy.Claims[0].Reward==PhotoReward(TEXT("strange.pale.n3"),.048),TEXT("ENLARGE: the enlargement is the claim's photograph, due at OPS, and survives a Continue"));
    Lab.Claims[0].bPaid=true;Lab.ClaimEnlargement(TEXT("strange.pale.n3"),TEXT("enl8@9000"),.09);
    Check(Lab.Claims.Num()==1&&Lab.Claims[0].PhotoId==TEXT("enl7@9000"),TEXT("ENLARGE: a claim already paid is not paid again for a new enlargement"));
+   // DEVELOP-FINDS-20261117: the developing finds it on the frame itself, at the enlarger's best, and the frame is its photograph.
+   {
+    const FString PaleKey=TEXT("freeform:strange.pale.n3");
+    auto HasKey=[&PaleKey](const FS47AlbumShot& S){return S.Targets.ContainsByPredicate([&PaleKey](const TPair<FString,FVector2D>& T){return T.Key==PaleKey;});};
+    FS47AlbumShot Frame;Frame.Id=TEXT("shot5@9000");Frame.LabStage=3;Frame.Targets=Small;
+    double PSz=0;FVector2D Mid,OnFrame;int32 Pow=0;
+    const FString Found=PrintedSubject(Frame.Targets,PSz,Mid,Pow,OnFrame);
+    FS47FreeformDirector Bench(nullptr);Bench.Begin(nullptr);
+    const bool bFirst=!Found.IsEmpty()&&Bench.PrintFind(Frame,Found,PSz,OnFrame);
+    const bool bOnce=!Bench.PrintFind(Frame,Found,PSz,OnFrame)&&Bench.Claims.Num()==1&&Frame.Targets.Num()==2;
+    Check(Found==TEXT("strange.pale.n3")&&Pow==4&&FMath::IsNearlyEqual(PSz,.048,1e-6)&&OnFrame.Equals(FVector2D(.82,.2),1e-9)&&bFirst&&bOnce&&HasKey(Frame)&&Frame.HasSeenTarget()
+     &&Bench.Claims[0].PhotoId==Frame.Id&&!Bench.Claims[0].bPaid&&Bench.Claims[0].Reward==PhotoReward(Found,.048),
+     TEXT("DEVELOP-FINDS: a frame with a small subject comes out of the developing with it registered on the frame, its claim due once, at the enlargement's pay"));
+    FS47AlbumShot Bare;Bare.Id=TEXT("shot6@9100");Bare.LabStage=3;
+    Check(PrintedSubject(Bare.Targets,PSz,Mid,Pow,OnFrame).IsEmpty()&&PrintedSubject(Junk,PSz,Mid,Pow,OnFrame).IsEmpty()&&!Bare.HasSeenTarget()&&!Bench.PrintFind(Bare,FString(),.05,OnFrame),
+     TEXT("DEVELOP-FINDS: a frame with nothing small on it develops to nothing registered and no claim"));
+    // An older save: the enlarger already made it out, paid, or not paid and as good. The developing takes nothing from it.
+    FS47FreeformDirector Old(nullptr);Old.Begin(nullptr);Old.ClaimEnlargement(TEXT("strange.pale.n3"),TEXT("enl7@9000"),.048);
+    FS47AlbumShot Again;Again.Id=TEXT("shot5@9000");Again.LabStage=3;Again.Targets=Small;
+    const bool bKeptUnpaid=!Old.PrintFind(Again,TEXT("strange.pale.n3"),.048,OnFrame)&&Old.Claims[0].PhotoId==TEXT("enl7@9000");
+    Old.Claims[0].bPaid=true;
+    Check(bKeptUnpaid&&!Old.PrintFind(Again,TEXT("strange.pale.n3"),.09,OnFrame)&&Old.Claims.Num()==1&&Old.Claims[0].PhotoId==TEXT("enl7@9000")&&Old.Claims[0].bPaid&&!HasKey(Again),
+     TEXT("DEVELOP-FINDS: a claim an older save's enlargement already made (paid, or as good) is not made or paid again"));
+    // Two small subjects: each at its own best, the largest first, so the next is tried when the first fails the light rule.
+    const TArray<TPair<FString,FVector2D>> Two={{FString::Printf(TEXT("%s%d:strange.pale.n3"),SmallPrefix,120),FVector2D(.82,.2)},{FString::Printf(TEXT("%s%d:strange.roswell.n3"),SmallPrefix,180),FVector2D(.2,.75)}};
+    const TArray<FPrintedFind> Order=PrintedSubjects(Two);
+    Check(Order.Num()==2&&Order[0].Claim==TEXT("strange.roswell.n3")&&FMath::IsNearlyEqual(Order[0].Size,.072,1e-6)&&Order[0].FrameAt.Equals(FVector2D(.2,.75),1e-9)&&Order[1].Claim==TEXT("strange.pale.n3")&&Order[1].Power==4,
+     TEXT("DEVELOP-FINDS: every small subject is a candidate at its own best window, the largest first"));
+    Check(FoundOnPrint(Frame,TEXT("strange.pale.n3"))&&!FoundOnPrint(Bare,TEXT("strange.pale.n3"))&&!FoundOnPrint(Frame,TEXT("strange.roswell.n3")),
+     TEXT("DEVELOP-FINDS: a claim the developing brought out is known by its small mark on the frame (no flash bonus for it at OPS)"));
+    FS47AlbumShot Print=Again;Print.Id=TEXT("enl9@9000");Print.Enlarged=TEXT("shot5@9000");
+    Check(!Bench.PrintFind(Print,TEXT("strange.pale.n4"),.05,OnFrame),TEXT("DEVELOP-FINDS: an enlargement print finds nothing of its own"));
+   }
   }
  }
  // Pure selection/serialization fixtures: not native image/render qualification.

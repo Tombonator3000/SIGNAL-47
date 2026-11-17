@@ -93,7 +93,18 @@ namespace
   // D48-20261110: the balloon's model where Tools/balloon imported it (FS47Balloon draws every piece then, and the place's "look closer"
   // with it); otherwise the rubber, the chute and the cord as basic shapes. The instrument box with its beacon is always FS47Balloon's.
   if(Kind==TEXT("balloon"))return FS47Balloon::HaveModel()?TArray<FPart>{}:TArray<FPart>{{Ball,{0,.1,0},{3,.16,2.2},Pale,20,0},{Ball,{1.8,.08,1.2},{1.6,.1,.9},Pale,70,0},{Cube,{-.8,.02,-.6},{1.9,.015,.015},Dark,38,0}};
-  if(Kind==TEXT("cow"))return {{CowBody,{0,.42,0},{1,1,1},0,30,86},{CowHead,{0,.42,0},{1,1,1},0,30,86}};
+  // PT-COWTAG-20261117 (Tom, d98: "a signal leads to a dead cow and Reyes marked it long ago?"): she is tonight's, fresh, with no tag.
+  // Ten yards up the fence lies what is left of the one Reyes found on April 7 (tag_cow stands at its head, S47PredecessorText::Tags):
+  // a hide gone to leather, the skull, the ribs fallen in, two leg bones. The place repeats; nothing has eaten either of them.
+  if(Kind==TEXT("cow"))
+  {
+   const uint32 Bone=0xcfc6ad,Hide=0x5a4632;
+   TArray<FPart> P={{CowBody,{0,.42,0},{1,1,1},0,30,86},{CowHead,{0,.42,0},{1,1,1},0,30,86},
+    {Ball,{-10.2,.04,3.},{2.4,.08,1.1},Hide,0,0},{Ball,{-8.75,.12,3.},{.55,.22,.3},Bone,0,0},
+    {Cyl,{-11.6,.05,2.5},{.07,.7,.07},Bone,20,90},{Cyl,{-9.6,.05,3.7},{.07,.6,.07},Bone,-15,90}};
+   for(int32 I=0;I<5;++I)P.Add({Cyl,{-10.9+I*.32,.1,3.},{.05,.85,.05},Bone,float(90+(I%2?8:-6)),90});
+   return P;
+  }
   if(Kind==TEXT("stake"))return {{Cube,{0,.65,0},{.05,1.3,.05},Wood,0,2},{Cube,{.13,1.15,0},{.26,.13,.012},Flag,0,0},{Cube,{.6,.04,.3},{.04,.08,.04},Wood,0,0}};
   if(Kind==TEXT("shack"))return {{Cube,{0,1.2,0},{4.5,2.4,3.2},Wood,0,0},{Cube,{0,2.6,0},{5,.12,3.8},Rust,0,8},{Cube,{2.26,1,.2},{.05,2,.9},Dark,0,0},{Cube,{-2.265,1.3,0},{.03,1,1.2},Dark,0,0}}; // LAND-PLACES-FIXES-20261114: the window on the west wall (toward the highway and SARO), where shack_lamp lights it
   if(Kind==TEXT("trough"))return {{Cube,{0,.32,0},{3.2,.64,.9},Rust,0,0},{Cube,{0,.62,0},{3,.03,.7},Dark,0,0},{Cube,{2.6,.2,.8},{.4,.4,.4},Pale,12,0},{Cube,{-3,.6,-1},{.1,1.2,.1},Wood,0,5}};
@@ -187,7 +198,7 @@ const TArray<FS47Places::FDef>& FS47Places::Defs()
   {TEXT("tank"),TEXT("the water tank on the old grade"),TEXT("tank"),-190,1010,TEXT("A corrugated stock tank, a third full. The water has a skin on it and nothing drinks here: no prints at the rim in any direction, and it is the only water for miles. Rivets on the old riser carry a railroad's initials and an 1890s date. The rails were never laid; the grade runs west and stops."),TEXT("The needle swings as you walk around the tank, as it should. It takes longer to settle on the far side.")},
   {TEXT("mine"),TEXT("the Esperanza mine on the west side"),TEXT("mine"),-560,1340,TEXT("The Esperanza mine, the deepest working of the silver years. An adit with its boards pulled off and laid in a neat stack. Cold air comes out of it at a steady rate. Old survey tags on the timbers, the dates weathered off. Nobody has mined anything here since."),TEXT("Ore in the tailings pulls the needle; the heading wanders. It wanders less at the mouth than it should.")},
   {TEXT("balloon"),TEXT("the balloon remains east of the highway"),TEXT("balloon"),300,1270,TEXT("Neoprene and a parachute of orange cloth, and a cardboard instrument box with a weather service return label. It has been out here a while. Ordinary, as far as it goes. The label asks the finder to mail it in, and the box is empty."),TEXT("Nothing. A cardboard box, a wire and some rubber.")},
-  {TEXT("cow"),TEXT("the dead cow by the fence"),TEXT("cow"),110,1590,TEXT("A dead cow with a brand from the Alderete place, a long way from it. No scavengers have touched her and the flies have not found her. She has been dead a few days by the smell. The ground under her is dry."),TEXT("The needle dips over her, about as much as for a belt buckle. There is a tag in her ear and that may be all it is.")},
+  {TEXT("cow"),TEXT("the dead cow by the fence"),TEXT("cow"),110,1590,TEXT("A dead cow with a brand from the Alderete place, a long way from it. Not long dead, by the smell. Nothing has touched her, not even the flies. The ground under her is dry. Ten yards up the fence lies what is left of another, hide gone to leather over the bones, and a SARO survey lath by its head."),TEXT("The needle dips over her, about as much as for a belt buckle. There is a tag in her ear and that may be all it is.")},
   {TEXT("stake"),TEXT("the survey stake off the track"),TEXT("stake"),-130,650,TEXT("A hub stake with orange flagging, freshly driven, and a witness stake beside it. Written on it in grease pencil: an arrow, and a bearing of 026. The arrow points the other way from the number, as if the line was shot from somewhere out there back to this stake. There is no line of stakes. There is just this one."),TEXT("A nail in the hub moves the needle a hair. Nothing else.")},
   {TEXT("shack"),TEXT("the line shack"),TEXT("shack"),440,930,TEXT("A line camp, one room, with a cot frame and a calendar for 1971. Coffee in a can, gone solid. Someone has been keeping a tally on the door frame in pencil, in fours and a stroke. The last group stops at three."),TEXT("Stove, nails, a bed frame. The needle has plenty to say and none of it is anything.")},
   {TEXT("trough"),TEXT("the salt lick and trough"),TEXT("trough"),240,1740,TEXT("A rusted trough and a block of stock salt, licked hollow on one side only. The hoof prints all stop about ten feet short of the trough, and go back the way they came."),TEXT("Iron in the trough. The needle settles on it from any side.")},
@@ -222,8 +233,18 @@ bool FS47Places::CheckedBy(const FBearing& B,bool bFollowed,bool bFound,bool bTr
  // T16-17 (→ M1): a place already found, pointed at for the trace the next morning leaves there: checked once that trace is kept
  return !bTraceDue||bTraceKept;
 }
+// TOM-SLIP-20261117 (Tom, d98: «den røde sirkelen fjernes ikke selv om jeg fant det som var der (tok rør-mast-greia)»): a slip toward a
+// field source whose cause the player has put right (the rig's battery unclipped, the patch seated: FSource::Settled) is done with:
+// its circle and wedge leave the map, its notebook row is ticked.
+static bool S47SlipSettled(const US47Main* Main,const FS47Places::FBearing& B)
+{
+ if(B.SourceId.IsEmpty()||!Main||!Main->Freeform)return false;
+ const FS47FieldSources::FSource* Src=Main->Freeform->FieldSources.Find(B.SourceId);
+ return Src&&Src->Settled>=0;
+}
 bool FS47Places::Checked(const FBearing& B) const
 {
+ if(S47SlipSettled(M,B))return true; // TOM-SLIP-20261117
  const bool bFound=Def(B.Target)&&bHasFound(B.Target);
  const bool bTraceDue=bFound&&M&&M->Freeform&&!DayTrace(B.Target,M->Freeform->Seed(),B.Day+1).IsEmpty();
  return CheckedBy(B,Followed(B),bFound,bTraceDue,bTraceDue&&M->Freeform->HasFinding(FString::Printf(TEXT("place_trace_d%d"),B.Day+1)));
@@ -836,7 +857,9 @@ void FS47Places::Seat(FBuilt& B)
   // FIELD-SOURCES-20261114 trinn 2: the rig stands some metres off the place's middle, each part on its own ground (the player's own
   // floor where it is measured, as above, otherwise the road's surface; not a line trace, which finds the top of a bush)
   double PartY=Y;
-  if(B.RigFrom>=0&&I>=B.RigFrom&&!bMotel)
+  // PT-COWTAG-20261117: the old remains lie ten yards up the fence from the cow, each part on its own ground too (as Reyes's tag is)
+  const bool bRemains=B.Id==TEXT("cow")&&FVector2D(B.Local[I].X,B.Local[I].Z).Size()>3.;
+  if(((B.RigFrom>=0&&I>=B.RigFrom)||bRemains)&&!bMotel)
   {
    const double Px=World.X+B.Local[I].X,Pz=World.Z+B.Local[I].Z;
    const double Floor=bSameLand?M->Player->Floor(Px,Pz):0.;
@@ -1388,7 +1411,7 @@ void FS47Places::FillMapAt(FS47MapView& View,double Now) const
 {
  // The live bearings, newest last, at most six: a cold one is off the map (LOOP-1-20261109: cold by noon).
  TArray<int32> Shown;
- for(int32 I=Fixes.Num()-1;I>=0&&Shown.Num()<6;--I)if(Live(Fixes[I],Now))Shown.Insert(I,0);
+ for(int32 I=Fixes.Num()-1;I>=0&&Shown.Num()<6;--I)if(Live(Fixes[I],Now)&&!S47SlipSettled(M,Fixes[I]))Shown.Insert(I,0); // TOM-SLIP-20261117: a settled source's slip is off the map
  double SaroX=0,SaroZ=0;SaroRoad(SaroX,SaroZ);
  Shown.RemoveAll([this](int32 I){return Fixes[I].bResolved;}); // TOM-SLIPFINDS-20261117: a resolved slip is off the map, wedge and pins
  for(const FBuilt& B:Built)
@@ -1404,7 +1427,7 @@ void FS47Places::FillMapAt(FS47MapView& View,double Now) const
  // without its wedge; at most two, older than the live ones, so the newest unlooked circle is still the last.
  {
   TArray<int32> Kept;
-  for(int32 I=Fixes.Num()-1;I>=0&&Kept.Num()<2;--I)if(!Shown.Contains(I)&&!Live(Fixes[I],Now)&&FS47PlacesLocalCircleOnSheet(Fixes[I],Now,Checked(Fixes[I])))Kept.Insert(I,0);
+  for(int32 I=Fixes.Num()-1;I>=0&&Kept.Num()<2;--I)if(!Shown.Contains(I)&&!Live(Fixes[I],Now)&&!S47SlipSettled(M,Fixes[I])&&FS47PlacesLocalCircleOnSheet(Fixes[I],Now,Checked(Fixes[I])))Kept.Insert(I,0);
   for(const int32 I:Kept)
   {
    const FBearing& B=Fixes[I];

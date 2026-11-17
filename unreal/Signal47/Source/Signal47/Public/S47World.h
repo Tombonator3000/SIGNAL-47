@@ -376,6 +376,10 @@ private:
 	FS47Truck* IdleTruck = nullptr;
 	FString IdleArea;
 	bool RadioAimed() const;
+	/** CAB-CLICK-20261117 / CB-IN-CAB-20261117: the view's centre on the key in the ignition, or on the CB set under the dash. */
+	bool IgnitionAimed() const;
+	bool CbAimed() const;
+	bool EngineOn() const;
 	void Place(double X, double Z, double Yaw);
 	void PlaceAnchor(const FString& Path);
 	void Hold(bool bOn);
