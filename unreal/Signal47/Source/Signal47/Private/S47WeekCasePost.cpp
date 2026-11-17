@@ -76,7 +76,9 @@ namespace S47WeekPost
  const TCHAR* const NightRecord=TEXT("{place} after midnight, with nobody at the post: every light inside on, nobody at the counter, and {sound}.");
  const TCHAR* const Phone=TEXT("a telephone ringing on and on that nobody comes to");
  const TCHAR* const Radio=TEXT("a radio playing to the empty room");
- const TCHAR* const PadRecord=TEXT("The empty post in town, after the glass of its door went outward: on the counter, the message pad, the top sheet in the missing one's hand. \"Line man again after closing. Not the phone company. ROUTING 7 on his clipboard. Asked which nights it rings with nobody on.\"");
+ const TCHAR* const PadRecord=TEXT("The empty post in town, after the glass of its door went outward: on the counter, the message pad, the top sheet in the missing one's hand. ");
+ const TCHAR* const PadPhone=TEXT("\"Lineman again after closing. Not the phone company. ROUTING 7 on his clipboard. Asked which nights it rings with nobody on.\"");
+ const TCHAR* const PadRadio=TEXT("\"Lineman again after closing. Not the power company. ROUTING 7 on his clipboard. Asked which nights the radio comes on by itself.\"");
  const TCHAR* const PadToast=TEXT("On the counter, under the glass, the message pad. The top sheet is in their hand.");
  const TCHAR* const NightToast=TEXT("Every light on. Nobody at the counter. You note the minute.");
  const TCHAR* const KnockThought=TEXT("Someone is knocking. From the inside.");
@@ -97,12 +99,14 @@ namespace S47WeekPost
 
 // ---------------------------------------------------------------- the plan
 bool FS47WeekCasePost::Counts(int32 GoneDay){return GoneDay>=FS47Predecessor::PostFrom&&GoneDay<=FS47Predecessor::PostUntil;}
-int32 FS47WeekCasePost::PlanNight(int32 Seed,int32 GoneDay,int32 BigNight)
+int32 FS47WeekCasePost::PlanNight(int32 Seed,int32 GoneDay,int32 BackDay,int32 BigNight,int32 MinNight)
 {
  if(GoneDay<=0)return 0;
- const int32 Lo=FMath::Max(FirstNight,GoneDay+1);
+ const int32 Lo=FMath::Max3(FirstNight,GoneDay+1,MinNight);
+ // Still away the whole night: they are back at 08:00 on BackDay, the morning that ends the night before it.
+ const int32 Hi=BackDay>0?FMath::Min(LastNight,BackDay-1):LastNight;
  TArray<int32> Clear,NotOn;
- for(int32 N=Lo;N<=LastNight;++N)
+ for(int32 N=Lo;N<=Hi;++N)
  {
   if(BigNight<=0||FMath::Abs(N-BigNight)>=BigClear)Clear.Add(N);
   if(N!=BigNight)NotOn.Add(N);
@@ -122,7 +126,7 @@ FS47WeekCase::FPlan FS47WeekCasePost::PlanFor(int32 Seed,int32 Night)
  // The tiers say when: arrival from the glimpse hour (glimpses may be had in town; the breach waits for a full one, TierLets), and
  // Dale's call half an hour before it.
  const double Glimpse=S47NightTiers::GlimpseHour(N);
- P.ArriveAt=Glimpse;P.CallAt=Glimpse-.5;P.CallUntil=Glimpse+.5;
+ P.ArriveAt=FMath::Max(Glimpse,FS47WeekCase::AfterStory-P.Phase1Auto*UsualRate/3600.);P.CallAt=P.ArriveAt-.5;P.CallUntil=P.ArriveAt+.5;
  return P;
 }
 int32 FS47WeekCasePost::AnchorFor(int32 PlannedNight,int32 Night)
@@ -145,7 +149,7 @@ S47J::FObj FS47WeekCasePost::SaveState(const FS47WeekCase::FState& S,const FPost
  if(!O.IsValid())O=S47J::New();
  // Done with nothing set (a game past week three) is saved too, so that it is asked once.
  if(!O->HasField(TEXT("phase")))S47J::Set(O,TEXT("phase"),FS47WeekCase::PhaseName(FS47WeekCase::SavedPhase(S)));
- if(!P.Who.IsEmpty()){S47J::Set(O,TEXT("who"),P.Who);S47J::Set(O,TEXT("gone"),P.Gone);S47J::Set(O,TEXT("plan"),P.Night);}
+ if(!P.Who.IsEmpty()){S47J::Set(O,TEXT("who"),P.Who);S47J::Set(O,TEXT("gone"),P.Gone);S47J::Set(O,TEXT("plan"),P.Night);if(P.Back>0)S47J::Set(O,TEXT("back"),P.Back);}
  return O;
 }
 void FS47WeekCasePost::LoadState(const S47J::FObj& O,FS47WeekCase::FState& S,FPost& P)
@@ -157,6 +161,7 @@ void FS47WeekCasePost::LoadState(const S47J::FObj& O,FS47WeekCase::FState& S,FPo
  P.Place=FS47Townsfolk::WorksAt(P.Who);
  P.Gone=P.Who.IsEmpty()?0:FMath::Clamp(S47J::Int(O,TEXT("gone")),0,100000);
  P.Night=P.Who.IsEmpty()?0:FMath::Clamp(S47J::Int(O,TEXT("plan")),0,LastNight);
+ P.Back=P.Who.IsEmpty()?0:FMath::Clamp(S47J::Int(O,TEXT("back")),0,100000);
 }
 
 // ---------------------------------------------------------------- asked by everyone else
@@ -165,6 +170,12 @@ bool FS47WeekCasePost::Holds(const US47Main* M)
  const FS47FreeformSession* F=M&&M->IsFreeform()&&M->Freeform?M->Freeform.Get():nullptr;
  return F&&F->WeekPost&&F->WeekPost->HoldsGround();
 }
+bool FS47WeekCasePost::HoldsPlace(const US47Main* M)
+{
+ const FS47FreeformSession* F=M&&M->IsFreeform()&&M->Freeform?M->Freeform.Get():nullptr;
+ return F&&F->WeekPost&&F->WeekPost->HoldsPlace();
+}
+FString FS47WeekCasePost::PadText(bool bPhone){return FString(S47WeekPost::PadRecord)+(bPhone?S47WeekPost::PadPhone:S47WeekPost::PadRadio);}
 
 // ---------------------------------------------------------------- in the game
 FS47WeekCasePost::~FS47WeekCasePost(){Stop();}
@@ -205,13 +216,39 @@ void FS47WeekCasePost::Find()
   if(!F->Townsfolk->Away(Who))continue;
   const int32 Gone=F->Townsfolk->GoneDay(Who);
   if(!Counts(Gone))continue;
-  const int32 Night=PlanNight(F->Seed(),Gone,BigWeekThree());
+  const int32 Back=F->Townsfolk->BackDay(Who);
+  const int32 Night=PlanNight(F->Seed(),Gone,Back,BigWeekThree());
   if(Night<=0)continue;
-  Post.Who=Who;Post.Place=FS47Townsfolk::WorksAt(Who);Post.Gone=Gone;Post.Night=Night;
+  Post.Who=Who;Post.Place=FS47Townsfolk::WorksAt(Who);Post.Gone=Gone;Post.Night=Night;Post.Back=Back;
   UE_LOG(LogS47WeekPost,Display,TEXT("S47: week three case: %s went from %s on day %d; the case is night %d (week three's big night %d)"),*Who,*Post.Place,Gone,Night,BigWeekThree());
   M->RequestAutosave();
   return;
  }
+}
+// Before it begins: the one who went is still away (back early, it is let go quietly), and week three's big night has not moved onto
+// it since it was planned (in its hook days it shifts to a night still clear; on its own day it is let go). False: let go now.
+bool FS47WeekCasePost::Recheck(int32 Night)
+{
+ auto* F=M->Freeform.Get();
+ if(S.bForced||Post.Who.IsEmpty()||(S.Phase!=EPhase::Hook&&S.Phase!=EPhase::Day&&S.Phase!=EPhase::Night))return true;
+ if(F->Townsfolk&&!F->Townsfolk->Away(Post.Who))
+ {UE_LOG(LogS47WeekPost,Display,TEXT("S47: week three case: %s is back before it: let go"),*Post.Who);return false;}
+ const int32 Big=BigWeekThree();
+ if(Big<=0||FMath::Abs(Big-Post.Night)>=BigClear)return true;
+ if(S.Phase!=EPhase::Hook)
+ {
+  if(Big!=Post.Night)return true;
+  UE_LOG(LogS47WeekPost,Display,TEXT("S47: week three case: the big night has moved onto night %d: let go"),Big);return false;
+ }
+ const int32 Back=Post.Back>0?Post.Back:F->Townsfolk?F->Townsfolk->BackDay(Post.Who):0;
+ const int32 Moved=PlanNight(F->Seed(),Post.Gone,Back,Big,Night+1);
+ if(Moved<=0){UE_LOG(LogS47WeekPost,Display,TEXT("S47: week three case: the big night has moved onto it and no night is left: let go"));return false;}
+ if(Moved!=Post.Night)
+ {
+  UE_LOG(LogS47WeekPost,Display,TEXT("S47: week three case: the big night moved to %d: the case moves from night %d to %d"),Big,Post.Night,Moved);
+  Post.Night=Moved;S.CaseNight=Moved;M->RequestAutosave();
+ }
+ return true;
 }
 bool FS47WeekCasePost::PlaceAt(FVector& Door,double& Dist) const
 {
@@ -240,7 +277,8 @@ FS47WeekCase::FIn FS47WeekCasePost::ReadIn(double Dt,const FS47WeekCase::FPlan& 
  In.bAtFarm=PlaceAt(Door,D)&&D<((bOnGround||(S.Phase==EPhase::Out&&!S.bSettled))?Leave:Reach);
  {
   const FName Busy=M->Rhythm?M->Rhythm->ReadNow().Busy:NAME_None;
-  In.bGroundFree=(Busy.IsNone()||Busy==FName(TEXT("week_case")))&&!(F->Director&&F->Director->Busy())&&!(F->Taken&&F->Taken->Busy())
+  // Only something at this place holds it back (the night's own events are held by HoldsPlace): a glimpse elsewhere does not.
+  In.bGroundFree=(Busy.IsNone()||Busy==FName(TEXT("week_case")))&&!(F->Director&&F->Director->OtherDramatic()&&F->Director->EventPlace()==Post.Place)&&!(F->Taken&&F->Taken->Busy())
    &&!(F->FarmSite&&F->FarmSite->VisitWantsGround())&&!(M->HighwayUfo&&M->HighwayUfo->Busy())&&!(F->Happenings&&F->Happenings->BigLive());
  }
  In.bAtSaro=FS47FieldRadio::InSaroBuilding(M);
@@ -265,6 +303,7 @@ void FS47WeekCasePost::Step(double Dt)
  if(S.Phase!=EPhase::Done)
  {
   Find();
+  if(!Recheck(Night)){S.Phase=EPhase::Done;S.bHeldForStory=false;Clean(TEXT("let go before it began"));M->RequestAutosave();return;}
   const FS47WeekCase::FPlan P=PlanFor(F->Seed(),S.bForced?S.CaseNight:Post.Night);
   const EPhase Was=S.Phase;
   const FS47WeekCase::FIn In=ReadIn(Dt,P);
@@ -347,7 +386,8 @@ void FS47WeekCasePost::Apply(const FS47WeekCase::FOut& O,EPhase Was)
  const bool bSawIt=(O.bOver||O.bSettled)&&(Was==EPhase::Phase3||Was==EPhase::Out)&&S.Outcome!=EOutcome::E&&S.Outcome!=EOutcome::None;
  if(bSawIt&&!F->HasFinding(S47WeekPost::Key(TEXT("pad"),S.CaseNight)))
  {
-  Keep(S47WeekPost::Key(TEXT("pad"),S.CaseNight),S47WeekPost::PadRecord,S47WeekPost::PadToast);
+  const FS47EventPlace* Pl=F->EventPlaces?F->EventPlaces->Find(Post.Place):nullptr;
+  Keep(S47WeekPost::Key(TEXT("pad"),S.CaseNight),PadText(!Pl||Pl->Has(ES47PlaceTrait::Phone)),S47WeekPost::PadToast);
   if(F->RulesLive()&&!S.bForced)
   {
    F->EarnOutside(FS47FreeformSession::CloseWorkPay,TEXT("close work"));
@@ -541,7 +581,7 @@ TArray<FString> FS47WeekCasePost::AllWords()
  All.Add(S47WeekPost::HailFirst);All.Add(S47WeekPost::HailAgain);All.Add(S47WeekPost::HailGiveUp);
  All.Add(S47WeekPost::NightText(TEXT("The gas station"),true));
  All.Add(S47WeekPost::NightText(TEXT("The souvenir shop"),false));
- All.Add(S47WeekPost::PadRecord);All.Add(S47WeekPost::PadToast);All.Add(S47WeekPost::NightToast);All.Add(S47WeekPost::KnockThought);
+ All.Add(PadText(true));All.Add(PadText(false));All.Add(S47WeekPost::PadToast);All.Add(S47WeekPost::NightToast);All.Add(S47WeekPost::KnockThought);
  return All;
 }
 
@@ -550,9 +590,10 @@ bool FS47WeekCasePost::DevStart(FString& Why)
 {
  auto* F=M&&M->Freeform?M->Freeform.Get():nullptr;
  if(!F||!F->Active()||!M->IsFreeform()){Why=TEXT("Freeform only");return false;}
- FPost Use=Post;
- if(Use.Who.IsEmpty()&&F->Townsfolk)
-  for(const FString& Who:FS47Townsfolk::People())if(F->Townsfolk->Away(Who)){Use.Who=Who;Use.Place=FS47Townsfolk::WorksAt(Who);Use.Gone=F->Townsfolk->GoneDay(Who);break;}
+ // The first of the four who is away, as FS47Predecessor::LateAway has it, so that F10's Go stands you at the same place.
+ FPost Use;
+ if(F->Townsfolk)
+  for(const FString& Who:FS47Townsfolk::People())if(F->Townsfolk->Away(Who)){Use.Who=Who;Use.Place=FS47Townsfolk::WorksAt(Who);Use.Gone=F->Townsfolk->GoneDay(Who);Use.Back=F->Townsfolk->BackDay(Who);break;}
  if(Use.Who.IsEmpty()){Why=TEXT("nobody is gone from a post: set up the empty post first");return false;}
  if(!bDevBefore){DevBefore=S;DevPost=Post;bDevBefore=true;}
  Clean(TEXT("F10 start"));
@@ -581,31 +622,49 @@ bool FS47WeekCasePost::SelfTest(TArray<FString>& Lines)
  const auto Check=[&](bool B,const FString& Why){OK&=B;Lines.Add(FString::Printf(TEXT("%s week three case: %s"),B?TEXT("PASS"):TEXT("FAIL"),*Why));};
  // The plan: inside nights 16 to 21, after the day they went, never on week three's big night and two clear of it, over 500 seeds.
  {
-  bool bIn=true,bAfter=true,bOff=true,bClear=true,bSame=true;int32 Planned=0;
+  bool bIn=true,bAfter=true,bOff=true,bClear=true,bSame=true,bAway=true,bShift=true;int32 Planned=0;
   for(int32 Seed=1;Seed<=500;++Seed)
   {
    const FS47Happenings::FBigPlan B=FS47Happenings::BigPlanAt(Seed,BigRound,{});
    // The round may be pushed later by the one before it (its days after): try both the drawn night and a pushed one.
    for(const int32 Big:{B.Night,FS47Happenings::BigRoundNight(B.Night,BigRound,14)})
     for(int32 Gone=FS47Predecessor::PostFrom;Gone<=FS47Predecessor::PostUntil;++Gone)
-    {
-     const int32 N=PlanNight(Seed,Gone,Big);
-     if(N<=0){bIn=false;continue;}
-     ++Planned;
-     bIn&=N>=FirstNight&&N<=LastNight;bAfter&=N>Gone;bOff&=N!=Big;bClear&=FMath::Abs(N-Big)>=BigClear||Gone>=LastNight-BigClear;
-     bSame&=N==PlanNight(Seed,Gone,Big);
-    }
+     for(const FString& Who:FS47Townsfolk::People())
+     {
+      // Back as FS47Townsfolk::Vanish sets it: the case is a night they are still away, all of it.
+      const int32 Back=Gone+FS47Townsfolk::DaysAway(Seed,Who,Gone);
+      const int32 N=PlanNight(Seed,Gone,Back,Big);
+      // None only when the one night they are away is the big night's.
+      const int32 Lo=FMath::Max(FirstNight,Gone+1),Hi=FMath::Min(LastNight,Back-1);
+      if(N<=0){bIn&=Lo==Hi&&Lo==Big;continue;}
+      bool bAnyClear=false;for(int32 K=Lo;K<=Hi;++K)bAnyClear|=FMath::Abs(K-Big)>=BigClear;
+      ++Planned;
+      bIn&=N>=FirstNight&&N<=LastNight;bAfter&=N>Gone;bOff&=N!=Big;bAway&=N<Back;
+      bClear&=!bAnyClear||FMath::Abs(N-Big)>=BigClear;
+      bSame&=N==PlanNight(Seed,Gone,Back,Big);
+      // A big night that moves onto it later: the shift is to a night still in the window, still away, never on it.
+      const int32 Moved=PlanNight(Seed,Gone,Back,N,Gone+1);
+      bShift&=Moved==0||(Moved!=N&&Moved>=FirstNight&&Moved<=LastNight&&Moved<Back);
+     }
   }
   Check(bIn&&Planned>0,TEXT("over 500 seeds the case night always falls in nights 16 to 21"));
   Check(bAfter,TEXT("the case night is always after the day they went"));
-  Check(bOff&&bClear,TEXT("never on week three's big night, and two nights clear of it where the window lets it"));
+  Check(bOff&&bClear,TEXT("never on week three's big night, and two nights clear of it whenever their days away allow"));
+  Check(bAway,TEXT("over 500 seeds the one who went is still away on the case night"));
+  Check(bShift&&PlanNight(3,18,20,0)==19&&PlanNight(3,18,19,0)==0,TEXT("a big night moving onto it shifts it inside the window, and no night left before they are back means no case"));
   Check(bSame,TEXT("the same seed plans the same night"));
-  Check(PlanNight(9,0,17)==0&&!Counts(14)&&!Counts(21)&&Counts(15)&&Counts(20),TEXT("only someone gone from a post on days 15 to 20 makes the case"));
+  Check(PlanNight(9,0,0,17)==0&&!Counts(14)&&!Counts(21)&&Counts(15)&&Counts(20),TEXT("only someone gone from a post on days 15 to 20 makes the case"));
  }
  // The hours come from the tiers: arrival from the glimpse hour, the call half an hour before; the breach only where a full meeting may be.
  {
   const FS47WeekCase::FPlan P=PlanFor(7,18);
-  Check(P.ArriveAt==S47NightTiers::GlimpseHour(18)&&P.CallAt<P.ArriveAt&&P.CallUntil>P.CallAt,TEXT("arrival from the glimpse hour by the tiers, the call before it"));
+  bool bArrive=true;
+  for(int32 Seed=1;Seed<=200;++Seed)
+  {
+   const FS47WeekCase::FPlan Q=PlanFor(Seed,18);
+   bArrive&=Q.ArriveAt>=S47NightTiers::GlimpseHour(18)&&Q.CallAt<Q.ArriveAt&&Q.CallUntil>Q.CallAt&&Q.ArriveAt+Q.Phase1Auto*UsualRate/3600.>=FS47WeekCase::AfterStory-1e-6;
+  }
+  Check(bArrive,TEXT("arrival never before the glimpse hour, late enough that phase one's own wait ends after Story's minute, the call before it"));
   bool bTier=true;
   for(double H=P.ArriveAt;H<29.;H+=1./60.)if(TierLets(H,14.67,P,18))
    bTier&=S47NightTiers::Allows(ES47Allowed::Full,FMath::Fmod(H+P.Phase2Len*14.67/3600.,24.),18);
@@ -626,22 +685,26 @@ bool FS47WeekCasePost::SelfTest(TArray<FString>& Lines)
   FIn Arrive=At(18,P.ArriveAt+.05);Arrive.bAtFarm=true;Arrive.bTierOk=TierLets(Arrive.Hour,14.67,P,Night);O=FS47WeekCase::StepState(S,P,Arrive);
   const bool bBegan=O.bBegan&&S.Phase==EPhase::Phase1;
   Check(bHook&&bDay&&bSlip&&bNight&&bCall&&bWaits&&bBegan,TEXT("hook the morning before, its day, the evening slip, the call, arrival from the glimpse hour"));
-  // Phase one held by the tiers past its own wait, then phase two, the breach and the search, through the shed's machine.
-  FIn Run=Arrive;Run.Dt=1;FOut Any;bool bHeldEarly=false;
+  // Phase one, a few minutes from an arrival on time, then phase two, the breach and the search, through the shed's machine.
+  FIn Run=Arrive;Run.Dt=1;FOut Any;double Took=0;
   for(int32 T=0;T<1400&&S.Phase==EPhase::Phase1;++T)
   {
    Run.Hour+=Run.Rate/3600.;Run.bTierOk=TierLets(Run.Hour,Run.Rate,P,Night);
-   O=FS47WeekCase::StepState(S,P,Run);Any.bEscalated|=O.bEscalated;
-   if(S.Phase==EPhase::Phase1&&S.Age>P.Phase1Auto&&!Run.bTierOk)bHeldEarly=true;
+   Took=S.Age;O=FS47WeekCase::StepState(S,P,Run);Any.bEscalated|=O.bEscalated;
   }
-  const bool bTwo=Any.bEscalated&&S.Phase==EPhase::Phase2&&bHeldEarly&&S47NightTiers::Allows(ES47Allowed::Full,FMath::Fmod(Run.Hour+P.Phase2Len*Run.Rate/3600.,24.),Night);
+  const bool bTwo=Any.bEscalated&&S.Phase==EPhase::Phase2&&Took<=P.Phase1Auto+60.&&S47NightTiers::Allows(ES47Allowed::Full,FMath::Fmod(Run.Hour+P.Phase2Len*Run.Rate/3600.,24.),Night);
+  // The tiers alone hold phase one (past its wait and Story's minute): not yet, then at once.
+  FState Tq;Tq.Phase=EPhase::Phase1;Tq.CaseNight=Night;Tq.Age=P.Phase1Auto+5;FIn Ti=At(Night,27.);Ti.bAtFarm=true;Ti.Dt=1;Ti.bTierOk=false;
+  FS47WeekCase::StepState(Tq,P,Ti);const bool bTierHeld=Tq.Phase==EPhase::Phase1&&Tq.bHeldForStory;
+  Ti.bTierOk=true;FS47WeekCase::StepState(Tq,P,Ti);
+  Check(bTierHeld&&Tq.Phase==EPhase::Phase2,TEXT("phase one waits while the tiers say no, and goes on when they say yes"));
   for(int32 T=0;T<200&&S.Phase==EPhase::Phase2;++T){Run.Hour+=Run.Rate/3600.;O=FS47WeekCase::StepState(S,P,Run);Any.bBreach|=O.bBreach;}
   const bool bThree=Any.bBreach&&S.Phase==EPhase::Phase3&&S47NightTiers::Allows(ES47Allowed::Full,FMath::Fmod(Run.Hour,24.),Night);
   FIn Car=Run;Car.bAtFarm=false;Car.bDriving=true;O=FS47WeekCase::StepState(S,P,Car);
   const bool bC=S.Outcome==EOutcome::C&&S.bSettled&&O.bOver;
   FIn Saro=At(19,10.);Saro.bAtSaro=true;O=FS47WeekCase::StepState(S,P,Saro);const bool bMorning=O.bMorning;
   S.bMorning=true;O=FS47WeekCase::StepState(S,P,Saro);
-  Check(bTwo,TEXT("phase one waits for the tiers, then phase two"));
+  Check(bTwo,TEXT("arriving on time, phase two comes after phase one's own few minutes, its breach in the full tier"));
   Check(bThree&&bC&&bMorning&&S.Phase==EPhase::Done,TEXT("the breach in the full tier, away in the truck is C, its morning at the station, then done"));
   // A: never came.
   FState A;A.Phase=EPhase::Night;A.CaseNight=Night;A.bNightCall=true;
@@ -657,7 +720,7 @@ bool FS47WeekCasePost::SelfTest(TArray<FString>& Lines)
   for(int32 Night=LastNight+1;Night<=30;++Night)
    for(int32 Gone=FS47Predecessor::PostFrom;Gone<=FS47Predecessor::PostUntil;++Gone)
    {
-    const int32 N=PlanNight(5,Gone,17);
+    const int32 N=PlanNight(5,Gone,Gone+3,17);
     FState T;FIn In;In.Night=Night;In.Hour=10;In.BigNight=AnchorFor(N,Night);
     FS47WeekCase::StepState(T,PlanFor(5,N),In);
     bNone&=T.Phase==EPhase::Done;
@@ -673,6 +736,20 @@ bool FS47WeekCasePost::SelfTest(TArray<FString>& Lines)
   Check(LD.Phase==EPhase::Done,TEXT("done with nobody is kept done"));
   const FString K=S47WeekPost::Key(TEXT("pad"),19);
   Check(FS47FreeformCases::LineForFinding(K)==FS47FreeformCases::LandLine&&!FS47Happenings::IsNightFinding(K),TEXT("what it leaves is a lead on the land, not a night record"));
+ }
+ // Who holds what: on the ground holds (Holds, the rest refused in its words), the Night phase holds the place's night, Out and Done
+ // let go; weekPost is a listed save key.
+ {
+  FS47WeekCasePost C(nullptr);
+  C.S.Phase=EPhase::Phase2;const bool bGround=C.HoldsGround()&&!C.HoldsPlace();
+  C.S.Phase=EPhase::Night;const bool bNightHeld=!C.HoldsGround()&&C.HoldsPlace();
+  C.S.Phase=EPhase::Out;const bool bOut=!C.HoldsGround()&&!C.HoldsPlace();
+  C.S.Phase=EPhase::Done;const bool bDone=!C.HoldsGround()&&!C.HoldsPlace();
+  Check(bGround&&bNightHeld&&bOut&&bDone,TEXT("on the ground it holds the ground, from the call the night, and both let go when it is over"));
+  Check(!Holds(nullptr)&&!HoldsPlace(nullptr)&&!FS47WeekCase::Holds(nullptr)&&FS47WeekCase::RestBlockOf(nullptr).IsEmpty()
+   &&FS47WeekCase::RestBlockText(true).Contains(TEXT("place"))&&FS47WeekCase::RestBlockText(false).Contains(TEXT("shed")),TEXT("with no game nothing is held; the rest refused names this case's place, not the shed"));
+  Check(FS47FreeformSession::ListedSaveKeys().Contains(TEXT("weekPost")),TEXT("weekPost is on the listed save keys"));
+  Check(PadText(true).Contains(TEXT("rings"))&&!PadText(false).Contains(TEXT("rings"))&&!PadText(false).Contains(TEXT("phone"))&&PadText(false).Contains(TEXT("radio")),TEXT("the pad's words follow the place's own line"));
  }
  // The words: clean, no names, no brands, no Story's number or clock, and nothing of what it is before it.
  {

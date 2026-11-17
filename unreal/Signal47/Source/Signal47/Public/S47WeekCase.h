@@ -190,6 +190,8 @@ public:
  // S47SaroSave::Danger's word, and the Director's RestBlock's. Empty when the case does not hold the ground.
  static FString DangerOf(const US47Main* M);
  static FString RestBlockOf(const US47Main* M);
+ // WEEK3-CASE-20261117: the words RestBlockOf gives, by whose ground it is (the shed's, or the week-three case's place in town).
+ static FString RestBlockText(bool bPost);
 
  explicit FS47WeekCase(US47Main* Main):M(Main){}
  ~FS47WeekCase();

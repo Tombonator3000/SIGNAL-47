@@ -310,8 +310,9 @@ FString FS47WeekCase::RestBlockOf(const US47Main* M)
 {
  if(!Holds(M))return FString();
  const bool bPost=M->Freeform->WeekPost&&M->Freeform->WeekPost->HoldsGround();
- return FString(bPost?TEXT("Not now. Not with that place the way it is."):TEXT("Not now. Not with that shed the way it is."));
+ return RestBlockText(bPost);
 }
+FString FS47WeekCase::RestBlockText(bool bPost){return FString(bPost?TEXT("Not now. Not with that place the way it is."):TEXT("Not now. Not with that shed the way it is."));}
 
 FVector2D FS47WeekCase::ShedRoad()
 {
