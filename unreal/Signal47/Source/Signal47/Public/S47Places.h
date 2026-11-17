@@ -120,11 +120,20 @@ public:
  // R9A-20261117 (critic 1): the first look at the place a live slip from SARO points at says so, once (it is the find).
  static const TCHAR* SlipFoundToast(){return TEXT("BEARING SLIP / This is what the array pointed at.");}
  bool LiveSlipAt(const FString& Id,double Now) const;
+ // What Use toasts on a look at Id (bFirst: the find): SlipFoundToast when a live slip points there, else empty.
+ FString FoundToast(const FString& Id,bool bFirst,double Now) const;
+ // R9A-20261117 (review, critic 9): the line shack's tally up by one, as the Esperanza mission says it at the shack (S47MissionMine), and
+ // the shack's own words once that has been said (its record "esperanza-followup" holds the line): "four" for "three". Pure.
+ static const TCHAR* ShackTallyUp(){return TEXT(" The tally on the door frame is up by one since you were here: the last group has four now.");}
+ static FString ShackFinding(bool bTallyUp);
  // R9A-20261117 (critic 8): a live slip toward the place of the next morning's daylight trace, looked at in the dark: the ground cannot
  // be read yet. TraceSlipDay: the day of that trace when a live slip from SARO points at Id for one, else 0. TooDark: what is said
  // then instead of NothingNew (Use: from 19:00 to 06:00, the trace not yet kept).
- int32 TraceSlipDay(const FString& Id,int32 Seed,double Now) const;
- static const TCHAR* TooDark(){return TEXT("Too dark to read the ground. Come back by daylight before noon.");}
+ // OutWhen: that slip's NoonWords at Now ("before noon", "by noon tomorrow"). DarkAtTrace: whether TooDark is said at Hour (19:00 to 06:00,
+ // a trace day, not kept). Pure.
+ int32 TraceSlipDay(const FString& Id,int32 Seed,double Now,FString* OutWhen=nullptr) const;
+ static bool DarkAtTrace(double Hour,int32 TraceDay,bool bKept);
+ static FString TooDark(const FString& When);
  // R9A-20261117 (critics 4 and 6): what a dead-end place points on to (a place it puts on the map: the stake's arrow read backwards,
  // the trough's prints), the line said when it does, and the first find's footer. Pure.
  static FString PointsOnTo(const FString& Id);
@@ -286,7 +295,9 @@ private:
  bool bMillThought=false; // D48-20261110
  // PLAYTEST-20261115 (Tom: nothing says the circle shrinks with a better bearing): the first long search in a wide circle that
  // turns up nothing gets one thought (StepSlips); said once in a game, saved ("wideSaid").
- bool bWideSaid=false;int32 WideFix=-1;double WideIn=0;
+ // R9A-20261117 (review): the searched slip by its identity (WideKeyOf: day, clock, bearing, target, note), not an index into Fixes.
+ bool bWideSaid=false;FString WideKey;double WideIn=0;
+ static FString WideKeyOf(const FBearing& B);
  int32 LastFixDay=0;
  void StepSlips(double Dt); // D45-20261110: the player inside a live slip's circle checks it
  // FIELD-SOURCES-20261114 trinn 2: the feed cable under the printer (built once SARO's room is there), usable while it is loose

@@ -56,11 +56,13 @@ static FString FS47PlacesLocalMapKey()
 // MAP-D62-20261112 (Tom, d62: a slip printed at 11:36 had its circle gone from the map at 12:00, when its line went cold): a slip's circle
 // that has not been stood in stays on the sheet a day past the line's noon, so it is there every time the map opens until it is looked
 // at. Its line still goes at noon, as the slip says. A slip with no time (an older save's) is never cold anyway.
-static bool FS47PlacesLocalCircleOnSheet(const FS47Places::FBearing& B,double Now)
+// R9A-20261117 (review): "looked at" is the slip checked (FS47Places::CheckedBy: a place's slip once the place is found), not the circle
+// stood in, so a circle stood in with nothing found stays on the sheet while NOW still has its row open.
+static bool FS47PlacesLocalCircleOnSheet(const FS47Places::FBearing& B,double Now,bool bChecked)
 {
  if(B.bCar||!B.bRing)return false;
  if(FS47Places::Live(B,Now))return true;
- return !B.bVisited&&B.Until>=0&&Now<B.Until+86400.;
+ return !bChecked&&B.Until>=0&&Now<B.Until+86400.;
 }
 
 namespace
@@ -230,10 +232,27 @@ bool FS47Places::LiveSlipAt(const FString& Id,double Now) const
  for(const FBearing& B:Fixes)if(!B.bCar&&B.Why.IsEmpty()&&B.Until>=0&&B.Target==Id&&Live(B,Now)&&!Followed(B))return true;
  return false;
 }
-int32 FS47Places::TraceSlipDay(const FString& Id,int32 Seed,double Now) const
+int32 FS47Places::TraceSlipDay(const FString& Id,int32 Seed,double Now,FString* OutWhen) const
 {
- for(int32 I=Fixes.Num()-1;I>=0;--I){const FBearing& B=Fixes[I];if(!B.bCar&&B.Why.IsEmpty()&&B.Until>=0&&B.Target==Id&&Live(B,Now)&&!Followed(B)&&!DayTrace(Id,Seed,B.Day+1).IsEmpty())return B.Day+1;}
+ for(int32 I=Fixes.Num()-1;I>=0;--I)
+ {
+  const FBearing& B=Fixes[I];
+  if(!B.bCar&&B.Why.IsEmpty()&&B.Until>=0&&B.Target==Id&&Live(B,Now)&&!Followed(B)&&!DayTrace(Id,Seed,B.Day+1).IsEmpty()){if(OutWhen)*OutWhen=NoonWords(B.Until,Now);return B.Day+1;}
+ }
  return 0;
+}
+bool FS47Places::DarkAtTrace(double Hour,int32 TraceDay,bool bKept){return FMath::IsFinite(Hour)&&(Hour<6.||Hour>=19.)&&TraceDay>0&&!bKept;}
+FString FS47Places::TooDark(const FString& When)
+{
+ return FString::Printf(TEXT("Too dark to read the ground. Come back by daylight %s."),When.IsEmpty()?TEXT("before noon"):*When);
+}
+FString FS47Places::FoundToast(const FString& Id,bool bFirst,double Now) const{return bFirst&&LiveSlipAt(Id,Now)?FString(SlipFoundToast()):FString();}
+FString FS47Places::WideKeyOf(const FBearing& B){return FString::Printf(TEXT("%d|%.1f|%.1f|%s|%s"),B.Day,B.Clock,B.Az,*B.Target,*B.Why);}
+FString FS47Places::ShackFinding(bool bTallyUp)
+{
+ const FDef* D=Def(TEXT("shack"));FString T=D?FString(D->Finding):FString();
+ if(bTallyUp)T.ReplaceInline(TEXT("The last group stops at three."),TEXT("The last group has four now."));
+ return T;
 }
 FString FS47Places::PointsOnTo(const FString& Id)
 {
@@ -312,7 +331,7 @@ S47J::FObj FS47Places::WriteFix(const FBearing& B)
 void FS47Places::Begin(const S47J::FObj& Saved)
 {
  Stop();Life=MakeShared<uint8>(0);HeardOf.Reset();Fixes.Reset();LastFixDay=0;NeedleIn=0;Marks.Reset();
- bWideSaid=S47J::Bool(Saved,TEXT("wideSaid"));WideFix=-1;WideIn=0; // PLAYTEST-20261115
+ bWideSaid=S47J::Bool(Saved,TEXT("wideSaid"));WideKey.Reset();WideIn=0; // PLAYTEST-20261115
  for(const FString& H:S47J::Strs(Saved,TEXT("heard")))if(Def(H))HeardOf.Add(H);
  {
   // The player's own marks on the map: x and z, two numbers each, inside the rim.
@@ -685,7 +704,7 @@ void FS47Places::StepSlips(double Dt)
  if(!S47FieldMap::Me(M,Px,Pz,Facing,Area,bWheel))return;
  const double Now=M->Freeform->Clock();
  for(FBearing& B:Fixes)
-  if(!B.bCar&&B.bRing&&!B.bVisited&&FS47PlacesLocalCircleOnSheet(B,Now)&&!Followed(B)&&FVector2D::Distance(FVector2D(Px,Pz),FVector2D(B.RingX,B.RingZ))<B.RingR)
+  if(!B.bCar&&B.bRing&&!B.bVisited&&FS47PlacesLocalCircleOnSheet(B,Now,Checked(B))&&!Followed(B)&&FVector2D::Distance(FVector2D(Px,Pz),FVector2D(B.RingX,B.RingZ))<B.RingR)
   {
    B.bVisited=true;
    if(M->UI)M->UI->Toast(TEXT("BEARING SLIP / You are inside the circle on your map. Look around here."),5);
@@ -693,17 +712,21 @@ void FS47Places::StepSlips(double Dt)
    M->RequestAutosave();
    // PLAYTEST-20261115: a wide circle (no branch mended, or one) starts the one search that may end in WideThought
    // R9A-20261117: or, toward a place not found or heard of, in the plotter's guess on the map (WideSays): once per slip, as this is
-   if(B.RingR>=WideRing&&B.bTo&&WideSays(Def(B.Target)&&!AtSaro(B.Target)&&!bHasFound(B.Target)&&!HeardOf.Contains(B.Target),bWideSaid)!=0){WideFix=int32(&B-Fixes.GetData());WideIn=WideSearch;}
+   if(B.RingR>=WideRing&&B.bTo&&WideSays(Def(B.Target)&&!AtSaro(B.Target)&&!bHasFound(B.Target)&&!HeardOf.Contains(B.Target),bWideSaid)!=0){WideKey=WideKeyOf(B);WideIn=WideSearch;}
   }
  // PLAYTEST-20261115 (Tom: nothing tells him the circle shrinks with a better bearing): searched a while inside a wide circle and never
  // near its place, the player thinks it once. Leaving the circle, or coming near the place, ends the search without a word.
- if(Fixes.IsValidIndex(WideFix))
+ // R9A-20261117 (review): the search follows its slip by what the slip is (WideKeyOf), never by its place in Fixes, which the
+ // truck's lines shift; a slip gone from the list ends it. Not saved: after a Continue mid-search it starts again on entering a circle.
+ const int32 WideFix=WideKey.IsEmpty()?INDEX_NONE:Fixes.IndexOfByPredicate([this](const FBearing& X){return WideKeyOf(X)==WideKey;});
+ if(WideFix==INDEX_NONE)WideKey.Reset();
+ else
  {
   const FBearing& B=Fixes[WideFix];const FVector2D P(Px,Pz);
-  if(!B.bRing||FVector2D::Distance(P,FVector2D(B.RingX,B.RingZ))>=B.RingR||FVector2D::Distance(P,FVector2D(B.ToX,B.ToZ))<WideNear)WideFix=-1;
+  if(!B.bRing||FVector2D::Distance(P,FVector2D(B.RingX,B.RingZ))>=B.RingR||FVector2D::Distance(P,FVector2D(B.ToX,B.ToZ))<WideNear)WideKey.Reset();
   else if((WideIn-=.5)<=0)
   {
-   WideFix=-1;
+   WideKey.Reset();
    const FString Target=B.Target;const int32 Day=B.Day;const double R=B.RingR;
    const int32 Says=WideSays(Def(Target)&&!AtSaro(Target)&&!bHasFound(Target)&&!HeardOf.Contains(Target),bWideSaid);
    if(Says==1){Hear(Target);if(M->UI)M->UI->Thought(WidePinThought(),5.f);} // R9A-20261117: the plotter's guess, a question mark on the map
@@ -747,7 +770,9 @@ void FS47Places::Panel(const FDef& D,bool bFirst,const FString& Extra)
 {
  if(!M||!M->UI||!M->Freeform)return;
  TArray<S47Kit::FW> Rows;
- Rows.Add(S47Kit::Text(D.Finding));
+ // R9A-20261117 (review): once the Esperanza mission has said the tally went up (its record), the shack's own words say four
+ const bool bTallyUp=FString(D.Id)==TEXT("shack")&&M->Freeform->FindingText(TEXT("esperanza-followup")).Contains(ShackTallyUp());
+ Rows.Add(S47Kit::Text(bTallyUp?ShackFinding(true):FString(D.Finding)));
  if(!Extra.IsEmpty())Rows.Add(S47Kit::Text(Extra));
  Rows.Add(S47Kit::Small(FoundFooter(D.Id,bFirst))); // D45-20261110: plain words (R9A-20261117: what the find does)
  auto* F=M->Freeform.Get();
@@ -802,7 +827,7 @@ bool FS47Places::Use(const FString& Id)
   UE_LOG(LogTemp,Display,TEXT("S47: place found: %s"),*Id);
   M->RequestAutosave();
   // R9A-20261117 (critic 1): found where a live slip pointed: that is what ticks its row, and it says so, once (the find is once)
-  if(LiveSlipAt(Id,F.Clock()))M->UI->Toast(SlipFoundToast(),5);
+  if(const FString Found=FoundToast(Id,bFirst,F.Clock());!Found.IsEmpty()&&M->UI)M->UI->Toast(Found,5);
  }
  FString Extra;
  if(!bFirst&&Drifts(Id)&&!DriftOf(Id,F.Seed(),F.Day()).IsNearlyZero(.5))
@@ -893,10 +918,9 @@ bool FS47Places::Use(const FString& Id)
  if(!bFirst&&!bNews&&Id!=Motel&&Id!=TEXT("saucer_rock"))
  {
   // R9A-20261117 (critic 8): in the dark, where a slip points for the next morning's trace, it is the ground that cannot be read yet
-  const double Hd=FMath::Fmod(F.Clock(),86400.)/3600.;
-  const int32 TraceDay=TraceSlipDay(Id,F.Seed(),F.Clock());
-  const bool bDark=(Hd<6.||Hd>=19.)&&TraceDay>0&&!F.HasFinding(FString::Printf(TEXT("place_trace_d%d"),TraceDay));
-  Extra+=(Extra.IsEmpty()?FString():TEXT("\n"))+(bDark?FString(TooDark()):NothingNew(InOldHouse(Id)));
+  FString When;const int32 TraceDay=TraceSlipDay(Id,F.Seed(),F.Clock(),&When);
+  const bool bDark=DarkAtTrace(FMath::Fmod(F.Clock(),86400.)/3600.,TraceDay,TraceDay>0&&F.HasFinding(FString::Printf(TEXT("place_trace_d%d"),TraceDay)));
+  Extra+=(Extra.IsEmpty()?FString():TEXT("\n"))+(bDark?TooDark(When):NothingNew(InOldHouse(Id)));
  }
  Panel(*D,bFirst,Extra);return true;
 }
@@ -1152,7 +1176,7 @@ void FS47Places::FillMapAt(FS47MapView& View,double Now) const
  // without its wedge; at most two, older than the live ones, so the newest unlooked circle is still the last.
  {
   TArray<int32> Kept;
-  for(int32 I=Fixes.Num()-1;I>=0&&Kept.Num()<2;--I)if(!Shown.Contains(I)&&!Live(Fixes[I],Now)&&FS47PlacesLocalCircleOnSheet(Fixes[I],Now)&&!Checked(Fixes[I]))Kept.Insert(I,0);
+  for(int32 I=Fixes.Num()-1;I>=0&&Kept.Num()<2;--I)if(!Shown.Contains(I)&&!Live(Fixes[I],Now)&&FS47PlacesLocalCircleOnSheet(Fixes[I],Now,Checked(Fixes[I])))Kept.Insert(I,0);
   for(const int32 I:Kept)
   {
    const FBearing& B=Fixes[I];
@@ -1759,10 +1783,15 @@ bool FS47Places::SelfTest(TArray<FString>& Lines)
    {
     const TArray<S47FieldMap::FSlipCircle> Stays=S47FieldMap::SlipCircles(Cold);
     FS47MapView Again,Gone,Done;Map.FillMapAt(Again,ColdAt(Clock)+3600);Map.FillMapAt(Gone,ColdAt(Clock)+86400+1);
-    FS47Places Looked(nullptr);Looked.Begin(nullptr);FBearing Seen=B;Seen.bVisited=true;Looked.Fixes.Add(Seen);Looked.FillMapAt(Done,ColdAt(Clock)+1);
+    // R9A-20261117 (review): "looked at" is checked: an event's circle stood in goes with the line; a place's circle stood in with the
+    // place not found stays (NOW still has its row open)
+    FS47Places Looked(nullptr);Looked.Begin(nullptr);FBearing Seen=B;Seen.bVisited=true;Seen.Target=TEXT("event:test");Looked.Fixes.Add(Seen);Looked.FillMapAt(Done,ColdAt(Clock)+1);
+    FS47MapView StoodIn;FS47Places Unfound(nullptr);Unfound.Begin(nullptr);FBearing InNoFind=B;InNoFind.bVisited=true;Unfound.Fixes.Add(InNoFind);Unfound.FillMapAt(StoodIn,ColdAt(Clock)+1);
     Check(Cold.Sectors.IsEmpty()&&Stays.Num()==1&&Stays[0].Label==Circles[0].Label&&!Stays[0].bChecked&&Stays[0].Fade<Circles[0].Fade&&FMath::IsNearlyEqual(Stays[0].R,B.RingR)
-     &&S47FieldMap::SlipCircles(Again).Num()==1&&S47FieldMap::SlipCircles(Gone).IsEmpty()&&S47FieldMap::SlipCircles(Done).IsEmpty()&&Done.Sectors.IsEmpty(),
-     TEXT("a slip's circle not yet looked at stays on the map after its line goes cold at noon, on every opening, for a day; looked at, it goes with the line"));
+     &&S47FieldMap::SlipCircles(Again).Num()==1&&S47FieldMap::SlipCircles(Gone).IsEmpty()&&S47FieldMap::SlipCircles(Done).IsEmpty()&&Done.Sectors.IsEmpty()&&S47FieldMap::SlipCircles(StoodIn).Num()==1
+     &&!Unfound.SlipRows(Clock+60).IsEmpty()&&!Unfound.SlipRows(Clock+60)[0].Value,
+     TEXT("a slip's circle not yet looked at stays on the map after its line goes cold at noon, on every opening, for a day; checked, it goes with the line; a place's circle stood in with nothing found stays, its NOW row open"));
+    Looked.Stop();Unfound.Stop();
    }
    // The slip on NOW: one row, plain words, ticked once stood in, the same words either way, gone at noon; the truck's line is no slip.
    FS47Places Rows(nullptr);Rows.Begin(nullptr);Rows.Fixes.Add(B);
@@ -1786,8 +1815,13 @@ bool FS47Places::SelfTest(TArray<FString>& Lines)
      TEXT("R9A 1: a place's slip is ticked by finding the place (an older save's stood-in circle stays open until then), by the next morning's trace kept when it was found before, or followed up; a note's or an event's circle by standing in it"));
     FS47Places Lives(nullptr);Lives.Begin(nullptr);Lives.Fixes.Add(B);FBearing Truck2=B;Truck2.bCar=true;Truck2.Target=TEXT("tank");Lives.Fixes.Add(Truck2);
     Check(Lives.LiveSlipAt(TEXT("windmill"),Clock+60)&&!Lives.LiveSlipAt(TEXT("windmill"),ColdAt(Clock)+1)&&!Lives.LiveSlipAt(TEXT("tank"),Clock+60)&&!Lives.LiveSlipAt(TEXT("mine"),Clock+60)
-     &&S47Dossier::LintWords({SlipFoundToast(),WidePinThought(),TooDark()}).IsEmpty()&&FString(SlipFoundToast()).StartsWith(TEXT("BEARING SLIP / ")),
+     &&S47Dossier::LintWords({SlipFoundToast(),WidePinThought(),TooDark(TEXT("before noon")),TooDark(TEXT("by noon tomorrow"))}).IsEmpty()&&FString(SlipFoundToast()).StartsWith(TEXT("BEARING SLIP / "))
+     &&Lives.FoundToast(TEXT("windmill"),true,Clock+60)==SlipFoundToast()&&Lives.FoundToast(TEXT("windmill"),false,Clock+60).IsEmpty()&&Lives.FoundToast(TEXT("windmill"),true,ColdAt(Clock)+1).IsEmpty()&&Lives.FoundToast(TEXT("tank"),true,Clock+60).IsEmpty(),
      TEXT("R9A 1: the first look at a live slip's place says it is what the array pointed at (never for a cold slip or the truck's line); the words pass LintWords"));
+    // R9A-20261117 (review): the wide search follows its slip by identity: the same slip keys the same, another slip (or a truck's line
+    // added before it) does not
+    FBearing ElseSlip=B;ElseSlip.Target=TEXT("tank");FBearing LaterSlip=B;LaterSlip.Clock=B.Clock+60;
+    Check(WideKeyOf(B)==WideKeyOf(Lives.Fixes[0])&&WideKeyOf(B)!=WideKeyOf(ElseSlip)&&WideKeyOf(B)!=WideKeyOf(LaterSlip),TEXT("R9A 2: the wide search's slip is found again by what it is, whatever the truck's lines do to the list"));
     Lives.Stop();
    }
    // R9A-20261117 (critics 2, 4, 6, 7, 8): the wide search's pin, the dead ends that point on, the find's footer, the windmill's older
@@ -1815,10 +1849,13 @@ bool FS47Places::SelfTest(TArray<FString>& Lines)
      const FString There=TracePlace(Seed,4);if(There.IsEmpty())continue;
      const double At=2*86400.+22*3600.;FS47Places Night(nullptr);Night.Begin(nullptr);Night.Fixes.Add(StationFix(3,At,0,Sx,Sz,Sx+500,Sz,.5f,There));
      FString Other;for(const FDef& D:Defs())if(FString(D.Id)!=There&&!AtSaro(D.Id)){Other=D.Id;break;}
-     bDark=Night.TraceSlipDay(There,Seed,At+60)==4&&Night.TraceSlipDay(Other,Seed,At+60)==0&&Night.TraceSlipDay(There,Seed,ColdAt(At)+1)==0;
+     FString Evening,Morning;
+     bDark=Night.TraceSlipDay(There,Seed,At+60,&Evening)==4&&Night.TraceSlipDay(Other,Seed,At+60)==0&&Night.TraceSlipDay(There,Seed,ColdAt(At)+1)==0
+      &&Night.TraceSlipDay(There,Seed,ColdAt(At)-10*3600.,&Morning)==4&&Evening==TEXT("by noon tomorrow")&&Morning==TEXT("before noon");
      Night.Stop();
     }
-    Check(bDark&&S47Script::LintText(TooDark()).IsEmpty()&&FString(TooDark()).Contains(TEXT("before noon")),TEXT("R9A 8: a live slip toward the place of the next morning's trace is known there (its day), so the dark says come back by daylight, not nothing new"));
+    Check(bDark&&TooDark(TEXT("by noon tomorrow")).EndsWith(TEXT("daylight by noon tomorrow."))&&TooDark(FString()).Contains(TEXT("before noon"))
+     &&DarkAtTrace(19.,4,false)&&DarkAtTrace(23.5,4,false)&&DarkAtTrace(2.,4,false)&&DarkAtTrace(5.99,4,false)&&!DarkAtTrace(6.,4,false)&&!DarkAtTrace(18.99,4,false)&&!DarkAtTrace(22.,4,true)&&!DarkAtTrace(22.,0,false),TEXT("R9A 8: a live slip toward the place of the next morning's trace is known there (its day), so the dark says come back by daylight, not nothing new"));
    }
    // R8D-20261117 (first-hour critic 1): logged in the afternoon or evening, the noon is tomorrow's; after midnight it is today's
    {

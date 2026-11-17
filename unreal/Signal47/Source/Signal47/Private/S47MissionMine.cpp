@@ -42,9 +42,11 @@ namespace S47MMine
   const TCHAR* Opens=TEXT("SARO LOG / Ticks in threes off the main beam, low on the west side, toward the line shack. A fix there would say where they point. Marked on your map.");
   const TCHAR* DaleOpens=TEXT("Your log has ticks out west again. Threes. Go out to the line shack and listen, if you want the pay. Not further than you have to.");
   const TCHAR* Shack=TEXT("At the line shack the walkie picks up the ticks, three and a gap, three and a gap. The fix points on west, to the Esperanza mine. Circled on your map. Nothing more to do at the shack.");
-  // R9A-20261117 (paper-play critic 9): back at a line shack already looked at (place_shack), its door-frame tally has moved on by one
-  const TCHAR* ShackTally=TEXT(" The tally on the door frame is up by one since you were here: the last group has four now.");
-  FString ShackWords(bool bSeenBefore){return FString(Shack)+(bSeenBefore?ShackTally:TEXT(""));}
+  // R9A-20261117 (paper-play critic 9): back at a line shack looked at on an earlier day (place_shack's day before today's: never the
+  // look of this same visit), its door-frame tally has moved on by one; the shack's own words then say four (FS47Places::ShackFinding)
+  FString ShackWords(bool bSeenBefore){return FString(Shack)+(bSeenBefore?FS47Places::ShackTallyUp():TEXT(""));}
+  // Pure: seen on an earlier day. FoundDay: the finding's day (0: an older save's finding with no day, kept before), -1: not found.
+  bool SeenBefore(int32 FoundDay,int32 Today){return FoundDay>=0&&FoundDay<Today;}
   FString Log(const FString& At){return FString::Printf(TEXT("SARO LOG / %s: ticks in threes, twice. The fix points on west, to the Esperanza mine. Circled on your map. No field credit."),*At);}
   const TCHAR* Mouth=TEXT("Cold air comes out of the adit, steady as a fan. The boards are stacked neat beside it, the way somebody left them. Watch it from a little way off, out of the draught.");
   const TCHAR* MouthFile=TEXT(" April's file put a bearing on this hillside.");
@@ -186,7 +188,7 @@ void FS47MissionMine::Ended(const FString& Sc,bool bWhole)
  {
   const bool bField=Sc==TEXT("followup_shack");
   FS47MissionEvidence E;E.Id=TEXT("followup");E.Kind=bField?TEXT("field"):TEXT("log");E.Night=Night;E.Clock=Now;E.Where=bField?TEXT("shack"):TEXT("saro");St.Note(E);
-  const FString Words=bField?S47MMine::Say::ShackWords(M->Freeform->HasFinding(TEXT("place_shack"))):S47MMine::Say::Log(S47MMine::Clock(Now));
+  const FString Words=bField?S47MMine::Say::ShackWords(S47MMine::Say::SeenBefore(M->Freeform->HasFinding(TEXT("place_shack"))?M->Freeform->FindingDay(TEXT("place_shack")):-1,M->Freeform->Day())):S47MMine::Say::Log(S47MMine::Clock(Now));
   Toast(Words,8);Record(TEXT("esperanza-followup"),Words);
  }
  if(Sc==TEXT("mouth"))
@@ -329,7 +331,9 @@ bool FS47MissionMine::SelfTest(TArray<FString>& Lines)
   Check(bLint,Why.IsEmpty()?FString(TEXT("every word keeps to Freeform's limits: no name for the one before, no 47, nothing said of what it is")):TEXT("a word over the line: ")+Why);
   const FS47Places::FDef* ShackDef=FS47Places::Def(TEXT("shack"));
   Check(ShackWords(false)==Shack&&ShackWords(true).StartsWith(Shack)&&ShackWords(true).Contains(TEXT("door frame"))&&ShackDef&&FString(ShackDef->Finding).Contains(TEXT("tally on the door frame"))&&FString(ShackDef->Finding).Contains(TEXT("stops at three"))
-   &&S47Dossier::LintWords({ShackWords(true)}).IsEmpty(),TEXT("R9A 9: at a line shack already looked at, the tally on its door frame (the place's own record) is up by one"));
+   &&S47Dossier::LintWords({ShackWords(true),FS47Places::ShackFinding(true)}).IsEmpty()&&SeenBefore(2,3)&&SeenBefore(0,3)&&!SeenBefore(3,3)&&!SeenBefore(-1,3)
+   &&FS47Places::ShackFinding(true).Contains(TEXT("has four now"))&&!FS47Places::ShackFinding(true).Contains(TEXT("stops at three"))&&FS47Places::ShackFinding(false)==ShackDef->Finding,
+   TEXT("R9A 9: at a line shack looked at on an earlier day (never this same visit), the tally on its door frame is up by one, and the shack then says four"));
  }
  return bAll;
 }
