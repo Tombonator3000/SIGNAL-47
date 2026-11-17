@@ -1477,11 +1477,12 @@ void FS47Predecessor::StepAfterAssess()
  const bool bAtSaro=IsValid(M->Web.Get())&&M->Web->Area()==TEXT("saro");
  // The roll has ended: its Continue page, here and not from inside its own Tick (review, round 12a).
  // LOOP-R13B-20261117: seen only now, at the roll's end (a pause over it rolls it again); never over the pause menu.
+ if(CreditsScoreDue(bScorePausedByCredits,Ending.IsValid(),M->bPausedByMenu)){bScorePausedByCredits=false;if(M->Score)M->Score->Pause(false);}
  if(bCreditsEnded&&!M->bPausedByMenu){bCreditsEnded=false;Seen.Add(TEXT("end-credits"));M->RequestAutosave(true);AfterCredits();return;}
  if(bCreditsEnded)return;
  const bool bThreat=(F.FarmSite&&F.FarmSite->VisitWantsGround())||(F.Attention&&F.Attention->Visiting())||(M->FieldRadio.IsValid()&&M->FieldRadio->PresenceHunting())||(F.Taken&&F.Taken->Busy())||(F.Happenings&&F.Happenings->BigLive());
  const bool bCalm=CreditsCalm(M->ModalOpen(),M->OneAtATime(),M->bPausedByMenu,F.Held()||(M->World&&M->World->bBusy)||(M->Flow&&M->Flow->bStarting),M->World&&M->World->bDriving,bRinging,bThreat,Ending.IsValid(),SaluteStage!=0||(Outcome==EOutcome::Stays&&!Seen.Contains(TEXT("kept-salute"))));
- if(CreditsDue(Outcome,bOutcomeRead,Seen.Contains(TEXT("end-credits")),bLeft,RoutingRead(Seen.Contains(TEXT("routing7")),F.OnTelex(RoutingDoc())),bAtSaro,Hour,bCalm))RollCredits();
+ if(CreditsDue(Outcome,bOutcomeRead,Seen.Contains(TEXT("end-credits")),bLeft,RoutingRead(Seen.Contains(TEXT("routing7")),F.OnTelex(RoutingDoc()),ReadDay,F.Day()),bAtSaro,Hour,bCalm))RollCredits();
 }
 void FS47Predecessor::RollCredits()
 {
@@ -1493,7 +1494,7 @@ void FS47Predecessor::RollCredits()
  const TWeakPtr<uint8> Guard=Life;
  // As a page of its own (FS47FreeformSession::Held: the night stands while it rolls); closed any way, it is put away.
  // SIDEBAND holds under the roll (as Story's credits: the score paused), and comes back with the page closed.
- if(M->Score)M->Score->Pause(true);
+ if(M->Score){M->Score->Pause(true);bScorePausedByCredits=true;}
  bCreditsEnded=false;
  M->UI->Open(Ending.ToSharedRef(),[this,Guard]
  {
@@ -1503,7 +1504,7 @@ void FS47Predecessor::RollCredits()
   const bool bPaused=M&&M->bPausedByMenu;
   if(!bCreditsEnded&&CreditsClosedSeen(false,bPaused)&&!Seen.Contains(TEXT("end-credits"))){Seen.Add(TEXT("end-credits"));if(M)M->RequestAutosave(true);}
   // The pause menu over the roll keeps the score paused; its Resume lets it go.
-  if(M&&M->Score&&CreditsScoreResumes(bPaused))M->Score->Pause(false);
+  if(M&&M->Score&&CreditsScoreResumes(bPaused)){M->Score->Pause(false);bScorePausedByCredits=false;}
  });
  Ending->Black(true,1400);
  if(M->Audio){FS47Sound O;O.DestNode=M->Audio->Music;O.Gain=.9f;M->Audio->LoopSfx(TEXT("ff-credits"),TEXT("titleMusic"),O);}
@@ -2401,9 +2402,15 @@ bool FS47Predecessor::SelfTest(TArray<FString>& Lines)
    const bool bWaits=bQueued&&X.OnTelex(RoutingDoc())&&!RoutingRead(true,X.OnTelex(RoutingDoc()))
     &&!CreditsDue(EOutcome::Stays,true,false,false,RoutingRead(true,X.OnTelex(RoutingDoc())),true,12,true);
    X.Stop();
-   const bool bRead=RoutingRead(true,false)&&!RoutingRead(false,false)&&CreditsDue(EOutcome::Stays,true,false,false,RoutingRead(true,false),true,12,true);
+   const bool bRead=RoutingRead(true,false)&&!RoutingRead(false,false)&&!RoutingRead(true,true,30,31)&&RoutingRead(true,true,30,32)&&!RoutingRead(true,true,0,40)&&!RoutingRead(false,true,30,40)&&CreditsDue(EOutcome::Stays,true,false,false,RoutingRead(true,false),true,12,true);
    const bool bPause=!CreditsClosedSeen(false,true)&&CreditsClosedSeen(true,true)&&CreditsClosedSeen(false,false)&&CreditsClosedSeen(true,false)&&!CreditsScoreResumes(true)&&CreditsScoreResumes(false);
-   Check(bWaits&&bRead&&bPause,TEXT("LOOP-R13B: the credits wait until ROUTING 7's telex is torn off the machine; a pause over the roll rolls it again and keeps the score paused"));
+   // The sequence: roll (score paused by it) -> pause menu -> the roll closes under it (score kept) -> menu closes -> Step resumes it
+   bool bFlag=true,bScore=true;const bool bMenu1=true;
+   if(CreditsScoreResumes(bMenu1)){bScore=false;bFlag=false;}
+   const bool bHeldUnderMenu=bScore&&bFlag&&!CreditsScoreDue(bFlag,false,bMenu1)&&!CreditsScoreDue(bFlag,true,false);
+   if(CreditsScoreDue(bFlag,false,false)){bScore=false;bFlag=false;}
+   const bool bSeq=bHeldUnderMenu&&!bScore&&!bFlag&&!CreditsScoreDue(false,false,false);
+   Check(bWaits&&bRead&&bPause&&bSeq,TEXT("LOOP-R13B: the credits wait until ROUTING 7's telex is torn off (or two days after the letter); a pause over the roll rolls it again; the score stays paused under the menu and comes back after it"));
   }
   // Saved: the day it was read, and what has come of it; INVASION's unlock only once the letter is read
   const auto Make=[](bool bRead,bool bDay){auto J=S47J::New();S47J::Set(J,TEXT("opens"),1);S47J::Set(J,TEXT("assess"),30);S47J::Set(J,TEXT("outcome"),FString(NameOf(EOutcome::Stays)));S47J::Set(J,TEXT("outcomeRead"),bRead);if(bDay)S47J::Set(J,TEXT("readDay"),31);return J;};

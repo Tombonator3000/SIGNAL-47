@@ -121,7 +121,7 @@ void FS47Calm::Step(double Dt)
 	// his bench is empty before the big night (FS47FieldRadio::DaleSilent): the remark waits.
 	const bool bStory = FS47StoryDirector::Of(M) != nullptr;
 	if (!bStory && F->TubeRemarkDue(F->Day()) && !bDriving && TubeRemarkHour(NightHourOf(Clock)) && M->T >= NextTry
-		&& M->FieldRadio && DaleMayRemark(M->FieldRadio->HearsDale() && !M->FieldRadio->DaleSilent(), M->FieldRadio->Hailing(), M->FieldRadio->DaleSpeaking(), M->FieldRadio->PresenceLevel(), F->Taken && F->Taken->Busy())
+		&& M->FieldRadio && DaleMayRemark(M->FieldRadio->HearsDaleNow(), M->FieldRadio->Hailing(), M->FieldRadio->DaleSpeaking(), M->FieldRadio->PresenceLevel(), F->Taken && F->Taken->Busy())
 		&& !F->Held() && !M->ModalOpen() && !M->OneAtATime())
 	{
 		NextTry = M->T + 5.;
