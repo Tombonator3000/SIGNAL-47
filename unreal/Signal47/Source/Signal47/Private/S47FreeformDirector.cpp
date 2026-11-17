@@ -2222,6 +2222,8 @@ void FS47FreeformDirector::TagPhoto(FS47AlbumShot& Shot)
   OutCentre=FVector2D(P.U,P.V);OutBounds=Bounds;
   return Size;
  };
+ // TOM-PHOTOCLAIM-20261117: this frame was read by the rule below (an older save's frames have no mark: the clock still rules them).
+ if(!Shot.Targets.ContainsByPredicate([](const TPair<FString,FVector2D>& T){return T.Key==FS47FreeformSession::NightReadTarget;}))Shot.Targets.Add({FS47FreeformSession::NightReadTarget,FVector2D(.5,.5)});
  // TOM-PHOTOCLAIM-20261117 (Tom: OPS paid "From the night's record: animals flee" on a frame of Saucer Rock): the drawn things of the
  // night's happenings legible in the frame are kept on it (FS47FreeformSession::NightTarget + kind), whatever else it claims. A night's
  // record is registered by a frame only with its own subject among them (NightPhotoShows); the clock alone is no longer enough.
@@ -2232,7 +2234,19 @@ void FS47FreeformDirector::TagPhoto(FS47AlbumShot& Shot)
   {
    FVector2D Centre(.5,.5);FBox2D Bounds(ForceInit);
    const FString Key=FString(FS47FreeformSession::NightTarget)+D.Kind;
-   if(BoxSight(D.Box,D.Parts,Centre,Bounds)>=.025&&!Shot.Targets.ContainsByPredicate([&Key](const TPair<FString,FVector2D>& T){return T.Key==Key;}))Shot.Targets.Add({Key,Centre});
+   if(Shot.Targets.ContainsByPredicate([&Key](const TPair<FString,FVector2D>& T){return T.Key==Key;}))continue;
+   bool bIn=BoxSight(D.Box,D.Parts,Centre,Bounds)>=.025;
+   // A light reads by its glow, not its fitting: a lamp lit, in the frame, in the clear and no farther than LightSeenM (a lantern
+   // or a flare is far under the size floor from any sensible distance; the TV's and the cinema's light have no body at all).
+   for(int32 I=0;!bIn&&I<D.Lights.Num();++I)
+   {
+    const FVector Lamp=D.Lights[I];const auto P=Camera->Project(S47Three::ToThree(Lamp));
+    if(!P.bFront||P.U<.04||P.U>.96||P.V<.04||P.V>.96||FVector::Dist(Camera->PhotoLoc,Lamp)>FS47FreeformSession::LightSeenM*100.)continue;
+    FHitResult Hit;FCollisionQueryParams Params(SCENE_QUERY_STAT(FreeformPhotoSight),true);if(M->Player)Params.AddIgnoredActor(M->Player);
+    if(M->Web->GetWorld()->LineTraceSingleByChannel(Hit,Camera->PhotoLoc,Lamp,ECC_Visibility,Params)&&!D.Parts.Contains(Hit.Component.Get())&&FVector::Dist(Hit.ImpactPoint,Lamp)>40.)continue;
+    bIn=true;Centre=FVector2D(P.U,P.V);
+   }
+   if(bIn)Shot.Targets.Add({Key,Centre});
   }
  }
  // TOM-PHOTOCLAIM-20261117: the place of the land largest and legible in the frame, for PLACE on the photo desk (FS47Places::FramePlace).

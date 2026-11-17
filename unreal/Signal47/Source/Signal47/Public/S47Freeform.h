@@ -839,6 +839,10 @@ public:
  // see (the animals have gone, the dogs went quiet) is claimed by no photograph. Empty: none.
  FString NightPhotoShows(double ShotClock,const TArray<TPair<FString,FVector2D>>& Targets) const;
  static constexpr const TCHAR* NightTarget=TEXT("freeform-night:");
+ // On every frame TagPhoto has read for it. A frame without it (an older save's) keeps the clock rule (NightPhotoFrom), so a print
+ // already on the roll still pays once. LightSeenM: how far a lit lamp is made out on the print by its glow.
+ static constexpr const TCHAR* NightReadTarget=TEXT("freeform-read");
+ static constexpr double LightSeenM=90;
  // Pure: whether one of the drawn things of the record's happening (by its kind, FS47Happenings::NightFindingKind) is in Targets.
  static bool NightSubjectShown(const FString& RecordId,const TArray<TPair<FString,FVector2D>>& Targets);
  // Sets a field time against the array's log once (RecordId: the photograph, the tape): the telex, the record, the case. True when

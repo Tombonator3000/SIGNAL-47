@@ -2061,7 +2061,9 @@ void FS47Happenings::PhotoSubjects(TArray<FPhotoSubject>& Out) const
    if(!IsValid(C)||!C->IsRegistered()||!C->IsVisible()||C->bHiddenInGame)continue;
    S.Box+=C->Bounds.GetBox();S.Parts.Add(C);
   }
-  if(S.Box.IsValid&&S.Parts.Num())Out.Add(MoveTemp(S));
+  // TOM-PHOTOCLAIM-20261117: a lamp-only prop (the TV's light, the cinema's) is in the photograph by its light
+  for(const FProp::FLamp& L:P->Lamps)if(const UPointLightComponent* Lit=L.L.Get())if(Lit->IsRegistered()&&Lit->IsVisible()&&Lit->Intensity>0)S.Lights.Add(Lit->GetComponentLocation());
+  if((S.Box.IsValid&&S.Parts.Num())||S.Lights.Num())Out.Add(MoveTemp(S));
  }
 }
 void FS47Happenings::ShowProp(FProp& P,bool bOn)
@@ -2596,6 +2598,12 @@ bool FS47Happenings::IsNightFinding(const FString& Id)
 {
  for(const TCHAR* K:S47Hap::NightKeys)if(Id.StartsWith(K))return true;
  return false;
+}
+TArray<FString> FS47Happenings::NightFindingKinds()
+{
+ TArray<FString> Out;
+ for(const TCHAR* K:S47Hap::NightKeys){FString Kind=K;Kind.RemoveFromEnd(TEXT("_d"));Kind.RemoveFromEnd(TEXT("_"));Out.AddUnique(Kind);}
+ return Out;
 }
 FString FS47Happenings::NightFindingKind(const FString& Id)
 {
