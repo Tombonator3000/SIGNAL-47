@@ -6,7 +6,7 @@ class US47Main;
 // is unlocked on this machine, for good and for every game: a small file under Saved (S47Unlocks.json, a list of ids, the same pattern
 // as S47Hints.json, S47Chapter1.cpp). Not in a save: deleting a case does not lock it again.
 //
-// The proposed rule (FORSLAG, venter på Tom): INVASION unlocks when the second big night (Round 1, nights 9 to 12, S47Happenings.h) has
+// The proposed rule (FORSLAG, venter på Tom): INVASION unlocks when the second big night (Round 1, nights 11 to 14, S47Happenings.h) has
 // passed with the player awake (seen, or felt and kept from it; not slept through, not F10's). The rule is behind a switch that is OFF
 // by default (console variable s47.invasion.Lock=0, or the flag -S47InvasionLock): off, INVASION is open as today. -S47InvasionOpen (a
 // developer flag) keeps it open whatever the rule. The unlock is written to the file whether the rule is on or not (so a game played
