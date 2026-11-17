@@ -54,7 +54,7 @@ FString FS47FirstOut::PhotoLine(bool bClaim)
  // R9A-20261117 (paper-play critic 3): OPS pays for a frame that tagged a claim (or a night's record); a place is no photograph subject,
  // and its print says NOTHING TO CLAIM, so the line never promises pay for it
  return bClaim?FString(TEXT("That's on the roll. The film gets developed in the photo lab, and the print registered at OPS."))
-  :FString(TEXT("That's on the roll, for the file. The photo lab develops it; OPS pays for what the night leaves out there."));
+  :FString(TEXT("That's on the roll, for the file. The photo lab develops it; OPS pays only for what the night leaves out there on film."));
 }
 bool FS47FirstOut::FrameClaims(const FString& ShotId,const FString& ShotText,const TArray<FString>& ClaimedPhotoIds,bool bNightRecord)
 {

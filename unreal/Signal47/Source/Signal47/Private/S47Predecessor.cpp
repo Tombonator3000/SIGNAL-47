@@ -854,7 +854,7 @@ void FS47Predecessor::Decided()
 }
 FString FS47Predecessor::AssessCall(bool bByPost)
 {
- return FString::Printf(TEXT("The operations phone rings. Dr. Ward, short: \"I've made my assessment. %s Read all of it before you call me back.\" She hangs up."),bByPost?TEXT("The letter is in the mail this morning."):TEXT("The letter is in your tray."));
+ return FString::Printf(TEXT("The operations phone rings. Dr. Ward, short: \"I have made my assessment. %s Read all of it before you call me back.\" She hangs up."),bByPost?TEXT("The letter is in the mail this morning."):TEXT("The letter is in your tray."));
 }
 
 // ---------- dates and papers ----------

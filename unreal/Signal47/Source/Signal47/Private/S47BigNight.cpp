@@ -213,14 +213,14 @@ namespace S47Big
   // LOOP-R11A-20261117 (the month's critic: the last round said round three's words again): round 3, the fourth and last, in his own
   // voice once more: past worn, keeping his own record, and wanting it written down properly; no count said (a round put by without
   // its night is a round that never came). Text only until it is recorded.
-  {TEXT("Bearing {azwords} from the station, out past {place}, low on the horizon. The dishes did not wait for me this time either, Mensch. Look that way, and remember what you see."),
+  {TEXT("Bearing {azwords} from the station, past {place}, low on the horizon. The dishes did not wait, Mensch. Look that way."),
    TEXT("Look {way} of the station, over {place}. Do not make me say it twice tonight. Look, and then you come back inside."),
    TEXT("Herrgott. The printer, all channels over range, nine seconds, every one on {azwords}. Same as before. I have the strips on my bench in a row now. The array is still looking there."),
    TEXT("Out at {place}, {miles} from the station. Put it on your map. Daylight, the walkie on you, the ground first. And this time you bring me back what you find, not a story."),
    TEXT("Write it in the night log now: the hour, the bearing, what you saw. All of it, before Ward reads it somewhere else first. Verstanden?"),
    TEXT("Herrgott. Every dish on remote is looking at {az} this morning, {el} degrees up. Another morning like this. Not on my log. Not on yours. I am starting to keep my own."),
    TEXT("Herrgott. You slept through it. Every dish on remote is looking at {az} this morning, {el} degrees up, the yard lamps full of moths. Same as before. Not on my log."),
-   TEXT("Leave the array where it is until I have read the encoders. Daylight, the walkie, and you tell me before you go. This one I want written down properly. Out."),
+   TEXT("Leave the array alone until I have read the encoders. Daylight, the walkie. Tell me first. Write it down. Out."),
    TEXT("A slip by the phone, in a hard square hand: \"Array on remote all at {az} this morning, {el} up. Again. Not me. If you go out to {place}, go by day, take the walkie, write it all down. D.\"")}};
  const TCHAR* const Dale0[DCount]={DaleSee,DaleNudge,DaleArray,DaleGo,DaleWard,DaleFirst,DaleSlept,DaleLast,Slip};
  const TCHAR* DaleFor(int32 Round,int32 K){return Round<=0?Dale0[K]:DaleAlt[FMath::Min(Round,int32(UE_ARRAY_COUNT(DaleAlt)))-1][K];}

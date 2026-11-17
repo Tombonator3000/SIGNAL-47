@@ -47,9 +47,9 @@ namespace S47WeekPost
  const TCHAR* const OmenId=TEXT("weekcase:post");
  // The morning before: where and when, never what. Stiff, no contractions, as he is.
  const TCHAR* const HookLines[]={
-  TEXT("One more thing. That empty place in town, where nobody is at the counter now. It has been on my needle after midnight, a little longer every night."),
+  TEXT("That empty place in town, nobody at the counter now. After midnight it is on my needle, longer every night."),
   TEXT("Tomorrow night, I think. Where and when I can tell you. What, I still cannot. Out.")};
- const TCHAR* const HookSlipWords=TEXT("\"That empty place in town, where nobody is at the counter now: it has been on my needle after midnight, a little longer every night. Tomorrow night, I think. Where and when, yes. What, no. D.\"");
+ const TCHAR* const HookSlipWords=TEXT("\"That empty place in town, nobody at the counter now: after midnight it is on my needle, longer every night. Tomorrow night, I think. Where and when, yes. What, no. D.\"");
  const TCHAR* const NightCall=TEXT("The empty place in town. It is on my needle again.");
  const TCHAR* const NightDesk=TEXT("WALKIE / From the set on the desk, his voice, flat: \"The empty place in town. It is on my needle again.\"");
  const TCHAR* const MorningA[]={
@@ -63,23 +63,23 @@ namespace S47WeekPost
   TEXT("You stayed, and you saw it go. Good. Whatever you found in there goes in the file before you sleep, every word of it."),
   TEXT("And the minute. Write down the minute. Out.")};
  const TCHAR* const MorningD[]={
-  TEXT("Your truck is standing in town and you walked home? In the dark? Fetch it in daylight. It costs you the morning. Out.")};
+  TEXT("Herrgott, your truck is standing in town and you walked home? In the dark? Fetch it in daylight. It costs you the morning. Out.")};
  const TCHAR* const MorningE[]={
   TEXT("Hours, and nothing on the set. No. Not over the radio. Come in, and then we talk. Out.")};
- const TCHAR* const HailFirst=TEXT("SARO night. You are at that empty place, yes? Answer me.");
+ const TCHAR* const HailFirst=TEXT("SARO night. Mensch, you are at that empty place? Answer me.");
  const TCHAR* const HailAgain=TEXT("SARO night. Pick up. My needle is on it.");
  const TCHAR* const HailGiveUp=TEXT("Fine. Do not answer. Out.");
  const TCHAR* const HelpLines[]={
   TEXT("Listen. It is inside, behind the door. My needle goes to it and stays there."),
-  TEXT("If the glass goes, you are not standing in front of it. Round the side, behind the truck, low and no lamp. Out.")};
+  TEXT("If the glass goes, you are not standing in front of it. Around the side, behind the truck. Low, no lamp. Out.")};
  // What the player keeps: the place at night, the pad on the counter after the breach (the quiet link to the contractor).
  const TCHAR* const NightRecord=TEXT("{place} after midnight, with nobody at the post: every light inside on, nobody at the counter, and {sound}.");
  const TCHAR* const Phone=TEXT("a telephone ringing on and on that nobody comes to");
  const TCHAR* const Radio=TEXT("a radio playing to the empty room");
- const TCHAR* const PadRecord=TEXT("The empty post in town, after the glass of its door went outward: on the counter, the message pad, the top sheet in the missing one's hand. ");
+ const TCHAR* const PadRecord=TEXT("The empty post in town, after the glass of its door went outward: on the counter, the message pad, the top sheet in the hand of whoever worked the counter. ");
  const TCHAR* const PadPhone=TEXT("\"Lineman again after closing. Not the phone company. ROUTING 7 on his clipboard. Asked which nights it rings with nobody on.\"");
  const TCHAR* const PadRadio=TEXT("\"Lineman again after closing. Not the power company. ROUTING 7 on his clipboard. Asked which nights the radio comes on by itself.\"");
- const TCHAR* const PadToast=TEXT("On the counter, under the glass, the message pad. The top sheet is in their hand.");
+ const TCHAR* const PadToast=TEXT("On the counter, under the glass, the message pad. The top sheet is in the hand of whoever worked the counter.");
  const TCHAR* const NightToast=TEXT("Every light on. Nobody at the counter. You note the minute.");
  const TCHAR* const KnockThought=TEXT("Someone is knocking. From the inside.");
  FString Dale(const FString& Text){return FString(TEXT("DALE"))+TEXT(": ")+Text;}
@@ -391,7 +391,7 @@ void FS47WeekCasePost::Apply(const FS47WeekCase::FOut& O,EPhase Was)
   if(F->RulesLive()&&!S.bForced)
   {
    F->EarnOutside(FS47FreeformSession::CloseWorkPay,TEXT("close work"));
-   if(M->UI)M->UI->Toast(FString::Printf(TEXT("+$%d close work, outside the field allowance."),int32(FS47FreeformSession::CloseWorkPay)),4);
+   if(M->UI)M->UI->Toast(FString::Printf(TEXT("+$%d for working close. Not part of your field pay."),int32(FS47FreeformSession::CloseWorkPay)),4);
   }
  }
  if(O.bSettled)UE_LOG(LogS47WeekPost,Display,TEXT("S47: week three case: way out %s"),FS47WeekCase::OutcomeName(S.Outcome));

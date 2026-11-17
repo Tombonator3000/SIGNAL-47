@@ -220,7 +220,7 @@ namespace
    // LOOP-R10B: the barn heard after the farm's lights, and nobody went
    Seen=TEXT("The barn's tin door is bent outward at the bottom. The dirt in front of it is pressed flat.");
    Key=FString::Printf(TEXT("farm_barn_d%d_visit"),Day);
-   Record=FString::Printf(TEXT("The lower edge of the Alderete barn's tin door is bent outward, as if pushed from inside, at about knee height. The dirt in front of it is pressed flat in a ring a few metres across. The knock from the barn was heard at %s; nobody went to look."),*HourText(L.Clock));
+   Record=FString::Printf(TEXT("The lower edge of the Alderete barn's tin door is bent outward, as if pushed from inside, at about knee height. The dirt in front of it is pressed flat in a ring a few yards across. The knock from the barn was heard at %s; nobody went to look."),*HourText(L.Clock));
   }
   else
   {
