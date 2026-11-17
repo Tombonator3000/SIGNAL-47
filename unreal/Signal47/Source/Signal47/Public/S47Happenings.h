@@ -632,11 +632,23 @@ private:
  // How a call from out there reaches the player now: the CB in the seat, Dale audible on the walkie in hand, or neither.
  uint8 CallNow() const; // S47Hap::ECallBy
  // The call about the site with this serial (a landing, a stuck driver's truck) has really been heard: OnHeard of Cb/Tip/Report.
- void CallHeard(int32 Ser);
- // Pure. A call heard: the site is heard of; a truck goes on the map by that; a landing's bearing only when bPin (LOOP-4: at SARO
+ void CallHeard(int32 Ser,uint32 Gen);
+ // The OnHeard for a call about this serial, of this session (CallGen).
+ TFunction<void()> HeardHook(int32 Ser);
+ // A site whose call is sent now: on the list first (a call heard at once finds it), then Send is given the OnHeard to pass on.
+ void PostCall(FSite&& Site,const TFunction<void(TFunction<void()>)>& Send);
+ // A stuck driver's truck whose call was never heard by Due (or has no call on its way: lost to a Continue) is let go. Pure.
+ static bool CallLapsed(const FSite& S,const double* Due,double PacedNow);
+ void StepCalls();
+ // Pure: how far off the true line a called-in bearing is drawn, within half the spread, at least CallMinOff degrees.
+ static double CallOffset(float Roll,double Spread);
+ static constexpr double CallMinOff=5,CallWaitS=600;
+ TMap<int32,double> CallsDue; // serial: Paced by which its call should have been heard (not saved)
+ uint32 CallGen=0;
+ // Pure. A call heard (bFresh: on the site's own night; after it, heard of and nothing on the map, a driver let go): the site is heard of; a truck goes on the map by that; a landing's bearing only when bPin (LOOP-4: at SARO
  // only with the night's one pointing-out, CallPins), wide (at least Wide degrees) and drawn within that by Roll, never exact.
  // True: something new went on the map. Never for one found or done.
- static bool CallMarks(FSite& S,bool bPin,const FVector2D& Saro,float Roll,double Wide);
+ static bool CallMarks(FSite& S,bool bFresh,bool bPin,const FVector2D& Saro,float Roll,double Wide);
  static constexpr bool CallPins(bool bLanding,bool bAtSaro,bool bPointOutLeft){return !bLanding||!bAtSaro||bPointOutLeft;}
  static constexpr double CallSpread=30;
  bool BeginAhead(bool bForced,FString& Why);
