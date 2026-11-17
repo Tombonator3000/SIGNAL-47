@@ -661,3 +661,6 @@ Codex eier `codex/alien-interference-20261106` i cosmic-kopien fra oppdatert mai
 
 ## Nattskift 15.–16. november (Claude, til 08:00)
 Tom 15. nov ~20:40: «Kjør nattarbeid frem til 0800», og «gjør så nattarbeid har lagd en spillbar utgave til 0830». Rydding før skiftet: gamle /tmp-mapper fra flettemanuset (2,9 GB), pakken d72 og analysefiler; 106–111 GB ledig. Arbeidskopier: bare hovedkopien når skiftet slutter. d76 bygges av tjenesten s47-deliver-d76 kl. 06:15. Kan ryddes ved neste samlede kjøring: d73-pakken når d76 er installert; ~/scratch-bm/lived-rebuild-20261116; ~/scratch-bm/untracked-docs-backup-20261115 (erstattet av grenenes dokumenter).
+
+## Nattskift 16.–17. november (Claude, til 08:00)
+Tom 16. nov 19:11–21:37: nattarbeid til 08:00, spilløkka mot AAA med kritikere i løkke. Økta hang 23:47; ny økt fra 03:20. Rydding: tre ferdige agentkopier (5 GB hver) fjernet 03:22; etter det bare tynne kopier (25 MB, bare Source). Disk 113–126 GB ledig gjennom natta. Kjeder som systemd-enheter `s47-night-master2`, `s47-d88-chain` … `s47-d92-chain` i `~/scratch-bm/mergegate`. Kan ryddes ved neste samlede kjøring: d85–d87-kandidatene når d89 er installert, grenene `claude/loop-r*` når d92 er levert, `claude/loop-r*-preview`.
