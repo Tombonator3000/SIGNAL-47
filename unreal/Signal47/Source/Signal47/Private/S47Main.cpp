@@ -42,6 +42,7 @@
 #include "S47RoomLights.h"
 #include "S47SaroInterior.h"
 #include "S47SaroToilet.h"
+#include "S47SaroLocks.h"
 #include "S47T02Test.h"
 #include "S47GraphicsTest.h"
 #include "S47SkyVisitors.h"
@@ -349,6 +350,7 @@ void US47Main::Step(double Dt)
 		// Tom's test of d36 at SARO (PT-RAMP, PT-PATHS, PT-STOP, PT-HALL, PT-DALE-LIGHT, PT-SWITCH; PT-RECORDS in its own file).
 		S47SaroFixes::Update(this, Dt);
 		S47SaroToilet::Update(this, Dt); // SARO-TOILET-20261116: the restroom finished, a place to hide (S47SaroToilet.h)
+		S47SaroLocks::Update(this, Dt); // TOM-LOCKS-20261117: the keyholes on the station's outside doors (S47SaroLocks.h)
 		S47RecordsDressing::Update(this, Dt);
 		S47RecordsRoom::Update(this, Dt); // RECORDS-ROOM-LIFT-20261113: after the dressing it re-houses
 		S47Lookdev::Update(this, Dt);
