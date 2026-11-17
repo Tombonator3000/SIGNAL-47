@@ -409,6 +409,7 @@ void AS47HUD::Start()
 		bOk &= AS47Props::SelfTest(Lines); // (Unreal only: the free models' data files, Config/Props)
 		bOk &= S47CookCoverage::SelfTest(Lines); // (PACKAGE-GAS-TRIM-20261114: every /Game path the tables name has a cook rule; trims and patch meshes are here)
 		bOk &= FS47FreeformAudioDesk::SelfTest(Lines); // (review 14 Nov, B3: REFERENCE in the plain anomaly flow, CONTROL in Story, on the key, readout and toast)
+		bOk &= FS47ScreenUnder::SelfTest(Lines); // (OPS-READ-20261117: a paper read at a screen goes back to it)
 		bOk &= SS47ScreenView::SelfTest(Lines); // (the station's screens in use: the camera's aim, the glass's pixels; the board's cursor)
 		// Several modules prefix their failures ("props: FAIL ...") or put FAIL
 		// after the check name. Keep those diagnostics when the overall test fails.
@@ -950,6 +951,8 @@ void AS47HUD::SetModal(TSharedPtr<SWidget> Widget, TFunction<void()> OnClosed)
 	UGameViewportClient* Viewport = GEngine ? GEngine->GameViewport : nullptr;
 	APlayerController* PC = GetOwningPlayerController();
 	if (!Viewport || !PC) return;
+	// OPS-READ-20261117: a panel other than a paper takes the screen under a paper away first
+	if (Under.Holds() && !bPaperOpening) DropUnder();
 	// A dialogue line replaced by the next one closes and reopens the panel. Keep the pointer where
 	// the player left it instead of where the brief game-mode capture parked it (FIX-06).
 	const bool bSwap = Modal.IsValid();
@@ -980,6 +983,38 @@ void AS47HUD::CloseModal()
 	LastModalClosedAt = FPlatformTime::Seconds();
 	Viewport->RemoveViewportWidgetContent(Modal.ToSharedRef());
 	Modal.Reset();
+	const bool bDown = bPaperDown;
+	bPaperDown = false;
+	// OPS-READ-20261117: a paper put down by itself goes back to the screen it was read from, on its page and scroll; the input stays
+	// the menus' with the pointer shown, the walker held and the night paused. The keys go to the screen on the next tick, so the
+	// character of the key that put the paper down (E) is not typed on the screen.
+	if (!bSwappingModal && bDown && Under.Holds())
+	{
+		TFunction<void()> PaperFn = MoveTemp(ModalClosed);
+		ModalClosed = nullptr;
+		Under.Restore(Modal, ModalClosed);
+		PC->bShowMouseCursor = true;
+		PC->SetInputMode(FInputModeUIOnly());
+		const TWeakObjectPtr<AS47HUD> Self = this;
+		const TWeakPtr<SWidget> Back = Modal;
+		FTSTicker::GetCoreTicker().AddTicker(FTickerDelegate::CreateLambda([Self, Back](float)
+		{
+			const TSharedPtr<SWidget> W = Back.Pin();
+			if (Self.IsValid() && W.IsValid() && Self->Modal == W && FSlateApplication::IsInitialized()) FSlateApplication::Get().SetAllUserFocus(W, EFocusCause::SetDirectly);
+			return false;
+		}), 0.f);
+		UE_LOG(LogS47HUD, Display, TEXT("S47: paper put down, back on the screen"));
+		if (PaperFn) PaperFn();
+		return;
+	}
+	// any other close of a paper over a screen closes the screen too (back in the room, as before)
+	TFunction<void()> UnderFn;
+	if (!bSwappingModal && Under.Holds())
+	{
+		TSharedPtr<SWidget> Gone;
+		UnderFn = Under.Drop(Gone);
+		if (Gone.IsValid()) Viewport->RemoveViewportWidgetContent(Gone.ToSharedRef());
+	}
 	if (!bSwappingModal)
 	{
 		FInputModeGameOnly Mode;
@@ -992,7 +1027,84 @@ void AS47HUD::CloseModal()
 	if (Story.IsValid()) Story->SetPaused(false);
 	TFunction<void()> Fn = MoveTemp(ModalClosed);
 	ModalClosed = nullptr;
+	if (UnderFn) UnderFn();
 	if (Fn) Fn();
+}
+
+void AS47HUD::DropUnder()
+{
+	TSharedPtr<SWidget> Gone;
+	TFunction<void()> Fn = Under.Drop(Gone);
+	if (Gone.IsValid() && GEngine && GEngine->GameViewport) GEngine->GameViewport->RemoveViewportWidgetContent(Gone.ToSharedRef());
+	if (Fn) Fn();
+}
+
+bool FS47ScreenUnder::IsScreen(const TSharedPtr<SWidget>& W) { return W.IsValid() && W->GetType() == FName(TEXT("SS47ScreenView")); }
+
+bool FS47ScreenUnder::Park(TSharedPtr<SWidget>& Modal, TFunction<void()>& ModalClosed)
+{
+	if (Holds() || !IsScreen(Modal)) return false;
+	Screen = MoveTemp(Modal);
+	Modal.Reset();
+	Closed = MoveTemp(ModalClosed);
+	ModalClosed = nullptr;
+	// under the paper it takes no clicks (a click off its glass would step back from it)
+	Screen->SetVisibility(EVisibility::HitTestInvisible);
+	return true;
+}
+
+bool FS47ScreenUnder::Restore(TSharedPtr<SWidget>& Modal, TFunction<void()>& ModalClosed)
+{
+	if (!Holds()) return false;
+	Screen->SetVisibility(EVisibility::Visible);
+	Modal = MoveTemp(Screen);
+	Screen.Reset();
+	ModalClosed = MoveTemp(Closed);
+	Closed = nullptr;
+	return true;
+}
+
+TFunction<void()> FS47ScreenUnder::Drop(TSharedPtr<SWidget>& Removed)
+{
+	Removed = MoveTemp(Screen);
+	Screen.Reset();
+	TFunction<void()> Fn = MoveTemp(Closed);
+	Closed = nullptr;
+	return Fn;
+}
+
+bool FS47ScreenUnder::SelfTest(TArray<FString>& Lines)
+{
+	bool bOk = true;
+	auto Check = [&](bool bPass, const TCHAR* Name) { Lines.Add(FString(bPass ? TEXT("ok  screen under paper: ") : TEXT("FAIL screen under paper: ")) + Name); bOk &= bPass; };
+	int32 ScreenClosed = 0, Left = 0;
+	FS47Doc D; D.Kind = TEXT("typed"); D.Title = TEXT("Read at the terminal"); D.Page = TEXT("A paper.");
+	const TSharedRef<SS47ScreenView> View = SNew(SS47ScreenView).OnLeft([&Left] { ++Left; });
+	const TSharedRef<SWidget> Page = SNew(SBox);
+	View->SetScreen(Page, Page);
+	// the terminal is the modal; a paper opens from it
+	TSharedPtr<SWidget> Modal = View;
+	TFunction<void()> ModalClosed = [&ScreenClosed] { ++ScreenClosed; };
+	FS47ScreenUnder U;
+	Check(U.Park(Modal, ModalClosed) && !Modal.IsValid() && !ModalClosed && U.Holds() && View->GetVisibility() == EVisibility::HitTestInvisible, TEXT("the screen waits under the paper, taking no clicks"));
+	Modal = SNew(SS47Document).Doc(D).UI(nullptr).OnClose([] {});
+	Check(!U.Park(Modal, ModalClosed) && FS47ScreenUnder::IsScreen(U.Screen) && !FS47ScreenUnder::IsScreen(Modal), TEXT("a second paper keeps the same screen under it"));
+	// the paper put down by itself: the same screen, on the same page, with its own close
+	Modal.Reset();
+	Check(U.Restore(Modal, ModalClosed) && Modal == TSharedPtr<SWidget>(View) && View->KeyTarget() == TSharedPtr<SWidget>(Page) && !U.Holds() && View->GetVisibility() == EVisibility::Visible && ScreenClosed == 0 && Left == 0, TEXT("putting the paper down gives back the same screen and page"));
+	if (ModalClosed) ModalClosed();
+	Check(ScreenClosed == 1, TEXT("closing the screen afterwards is its own close, once (back to the room)"));
+	// another close of the paper: the screen goes with it
+	ModalClosed = [&ScreenClosed] { ++ScreenClosed; };
+	U.Park(Modal, ModalClosed);
+	TSharedPtr<SWidget> Gone;
+	TFunction<void()> Fn = U.Drop(Gone);
+	if (Fn) Fn();
+	Check(Gone == TSharedPtr<SWidget>(View) && !U.Holds() && ScreenClosed == 2 && !U.Restore(Modal, ModalClosed), TEXT("a game close of the paper closes the screen under it too"));
+	TSharedPtr<SWidget> NotScreen = Page;
+	TFunction<void()> NoFn;
+	Check(!U.Park(NotScreen, NoFn) && NotScreen == TSharedPtr<SWidget>(Page), TEXT("only a station screen is kept under a paper"));
+	return bOk;
 }
 
 void AS47HUD::ShowDocument(const FS47Doc& Doc, TFunction<void()> OnClose)
@@ -1003,7 +1115,11 @@ void AS47HUD::ShowDocument(const FS47Doc& Doc, TFunction<void()> OnClose)
 	// reader (Read description) when it is on: the view's own actions (SS47Document)
 	US47UI* UI = US47Main::Get(this)->UI;
 	if (UI) UI->StopSpeech();
-	SetModal(SNew(SS47Document).Doc(Doc).UI(UI).OnClose([Self] { if (Self.IsValid()) Self->CloseModal(); }), MoveTemp(OnClose));
+	// OPS-READ-20261117: read from a station screen, the paper lies over it and its own close goes back to it (FS47ScreenUnder)
+	if (GEngine && GEngine->GameViewport && GetOwningPlayerController()) Under.Park(Modal, ModalClosed);
+	bPaperOpening = true;
+	SetModal(SNew(SS47Document).Doc(Doc).UI(UI).OnClose([Self] { if (Self.IsValid()) { Self->bPaperDown = true; Self->CloseModal(); Self->bPaperDown = false; } }), MoveTemp(OnClose));
+	bPaperOpening = false;
 	UE_LOG(LogS47HUD, Display, TEXT("S47: document %s"), *Doc.Id);
 }
 
@@ -1221,7 +1337,9 @@ void AS47HUD::EndPlay(const EEndPlayReason::Type Reason)
 	{
 		if (Hud.IsValid()) GEngine->GameViewport->RemoveViewportWidgetContent(Hud.ToSharedRef());
 		if (Modal.IsValid()) GEngine->GameViewport->RemoveViewportWidgetContent(Modal.ToSharedRef());
+		if (Under.Holds()) GEngine->GameViewport->RemoveViewportWidgetContent(Under.Screen.ToSharedRef());
 	}
+	Under = FS47ScreenUnder();
 	Hud.Reset();
 	Modal.Reset();
 	for (int32 i = 0; i < 4; ++i) Crts[i].Reset();
