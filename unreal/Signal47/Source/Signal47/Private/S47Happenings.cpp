@@ -1105,7 +1105,7 @@ void FS47Happenings::Begin(const S47J::FObj& Saved)
  LeadNow=FLead();WordNight=0;WordTry=0; // CHAIN-5B-20261109
  PlaceWordNight.Reset(); // NIGHT31-PLACES review
  FloorNight=NoticedNight=FloorNoneNight=0;FloorTryClock=0;bFloorTry=false;FloorWarned.Empty(); // M1-FLOOR-20261112
- HoodNight=0;Uneasy=FUneasy();UneaseOnce.Reset();UneaseDone.Reset();UneasePool.Reset();UneaseAt.Reset();UneaseNight=UneaseWant=DangerSeen=0;DangerClock=-1e9;UneaseTry=0;UneaseClock=-1e9;OutsideSince=TruckAwaySince=-1;bWasDriving=bWasIndoors=bChairUp=false;
+ HoodNight=0;Uneasy=FUneasy();UneaseOnce.Reset();UneaseDone.Reset();UneasePool.Reset();UneaseAt.Reset();UneaseNight=UneaseWant=DangerSeen=0;DangerClock=-1e9;UneaseTry=0;UneaseClock=-1e9;UneaseWarn=FUneaseWarn();UneaseWarnTry=0;bWarnTry=false;UneaseWarnedNight=0;OutsideSince=TruckAwaySince=-1;bWasDriving=bWasIndoors=bChairUp=false;
  Serial=0;HumorNight=-100;EchoFrom=0;LateNight=0;PlanNight=0;AheadNight=0;AheadSeconds=0;bLate=false;bEchoArmed=false;HumorKind.Empty();LastArea.Empty();
  MetTotal=0;HumorSeen.Reset();GhostNight=0;UneaseLast.Reset();Cues.Reset();LateAt=24.5;bLateHush=false;ReturnedAt=-1e9;ReturnedAway=0;
  Glimpse=S47RoadGlimpse::FPlan();Paced=0;NearK=1;DangerAt=-1;Tally=FTally();NoticedSerials.Reset();RefusedSaid.Reset();LateDrawSaid.Reset();LoopsOn.Reset();SoundNext=0;HeldTips.Reset();CallsDue.Reset();CallGen=S47Hap::NextCallGen();FigureSeen.Reset();FigureSeenFor=0;SwapTry=0;RumorTry=0;
@@ -1128,6 +1128,7 @@ void FS47Happenings::Begin(const S47J::FObj& Saved)
   UneaseNight=FMath::Max(0,S47J::Int(Saved,TEXT("uneaseNight")));
   // UNEASE-20261114: when the last piece came, for the gap between two; an older save has none (the gap holds from now on).
   {const double Uc=S47J::Num(Saved,TEXT("uneaseClock"),-1e9);UneaseClock=FMath::IsFinite(Uc)&&Uc>=0&&Uc<1e8?Uc:-1e9;}
+  UneaseWarnedNight=FMath::Clamp(S47J::Int(Saved,TEXT("uneaseWarned")),0,100000); // UNEASE-WARN-20261117
   LateNight=FMath::Max(0,S47J::Int(Saved,TEXT("lateNight")));bLate=S47J::Bool(Saved,TEXT("late"));
   MetTotal=FMath::Clamp(S47J::Int(Saved,TEXT("met")),0,10000);GhostNight=FMath::Max(0,S47J::Int(Saved,TEXT("ghostNight")));
   for(const FString& H:S47J::Strs(Saved,TEXT("humorSeen")))if((H==TEXT("car")||H==TEXT("singer")||H==TEXT("crossing")||H==TEXT("pump"))&&!HumorSeen.Contains(H))HumorSeen.Add(H);
@@ -1211,6 +1212,7 @@ S47J::FObj FS47Happenings::Save() const
  if(!UneaseOnce.IsEmpty())S47J::Set(O,TEXT("uneaseOnce"),UneaseOnce);
  if(!UneaseDone.IsEmpty()){TArray<double> Done;for(const int32 U:UneaseDone)Done.Add(U);S47J::Set(O,TEXT("uneaseNight"),UneaseNight);S47J::Set(O,TEXT("uneaseDone"),Done);}
  if(UneaseClock>=0)S47J::Set(O,TEXT("uneaseClock"),UneaseClock); // UNEASE-20261114
+ if(UneaseWarnedNight>0)S47J::Set(O,TEXT("uneaseWarned"),UneaseWarnedNight); // UNEASE-WARN-20261117: the night tonight's forewarning came
  if(!UneaseLast.IsEmpty()){auto U=S47J::New();for(const auto& KV:UneaseLast)S47J::Set(U,*FString::FromInt(KV.Key),KV.Value);S47J::Set(O,TEXT("uneaseLast"),U);}
  if(LateNight>0){S47J::Set(O,TEXT("lateNight"),LateNight);if(bLate)S47J::Set(O,TEXT("late"),true);}
  if(MetTotal>0)S47J::Set(O,TEXT("met"),MetTotal);
@@ -3068,7 +3070,9 @@ void FS47Happenings::StepFloor()
  for(;K<Order.Num()&&FloorHeard(Order[K]);++K)if(TryEvent(Order[K]))return;
  // Then a piece of unease at the player, in tonight's order. Unease is not counted by the tally of its own (it has no serial):
  // the floor's is, so that the night's summary says what the player met.
- for(const int32 I:UneasePool)
+ // UNEASE-WARN-20261117: not while tonight's forewarning holds the night's unease (its events may still come).
+ const bool bWarnHolds=UneaseWarnHeld(UneaseWarnNow(Clock));
+ if(!bWarnHolds)for(const int32 I:UneasePool)
  {
   if(UneaseDone.Contains(I)||!FloorUneaseFits(I))continue;
   FString Why;
@@ -5342,7 +5346,8 @@ void FS47Happenings::PlanUnease(int32 Night)
    if(M->Rhythm)if(const FS47RhythmEvent* E=M->Rhythm->Data().Find(FName(*KV.Key)))FromDays.Add(KV.Key,E->FromDay);
    if(const int32* Last=LastDays.Find(KV.Key);Last&&*Last==F->Day())DoneToday.Add(KV.Key);
   }
-  UneaseWarn=DrawUneaseWarn(Seed,Night,Plan,FromDays,DoneToday,UneaseLast,UneaseOnce,UneaseDone);UneaseWarnTry=0;
+  // Not drawn again on a Continue after tonight's has come (saved "uneaseWarned").
+  UneaseWarn=UneaseWarnedNight==Night?FUneaseWarn():DrawUneaseWarn(Seed,Night,Plan,FromDays,DoneToday,UneaseLast,UneaseOnce,UneaseDone);UneaseWarnTry=0;bWarnTry=false;
   if(UneaseWarn.IsSet())UE_LOG(LogS47Happen,Display,TEXT("S47: unease night %d: a forewarning of %s (%s) from %s"),Night,*UneaseWarn.Event,
    *S47Hap::ClockText(FMath::Fmod(UneaseWarn.EventAt,24.)*3600.),*S47Hap::ClockText(FMath::Fmod(UneaseWarn.At,24.)*3600.));
  }
@@ -5395,33 +5400,36 @@ void FS47Happenings::StepUnease(double Dt)
   }()&&FireUnease(12,false,Why)){}
  }
  if(bSaroIn)OutsideSince=-1;
- // UNEASE-WARN-20261117: tonight's forewarning, from its hour until five minutes before the event; let go once the event has come or
- // gone from the plan, or tonight's want is spent (it is one of them, not one more).
- if(UneaseWarn.IsSet()&&!UneaseWarn.bDone&&Uneasy.I<0&&H>=UneaseWarn.At&&Paced>=UneaseWarnTry)
+ // UNEASE-WARN-20261117: tonight's forewarning (UneaseWarnStep): from its hour until five minutes before the event; let go at once
+ // when the event has come or gone from the plan, tonight's want is spent, or the gap after the last piece outlasts its window. The
+ // night's own (and the floor's unease) wait in the three quarters of an hour before it, so as not to spend it or its gap first.
  {
-  UneaseWarnTry=Paced+4;
-  const double* EvAt=Plan.Find(UneaseWarn.Event);const int32* EvLast=LastDays.Find(UneaseWarn.Event);
-  const int32 Nt=FS47FreeformSession::NightOf(Clock);
-  if(!EvAt||H>=*EvAt-5./60.||(EvLast&&*EvLast==F->Day())||Now.Id==UneaseWarn.Event||UneaseDone.Num()>=FMath::Min(UneaseWant,UneaseMost))
+  const EUneaseWarnStep Ws=UneaseWarnNow(Clock);
+  if(Ws==EUneaseWarnStep::LetGo)
   {
    UneaseWarn.bDone=true;
-   UE_LOG(LogS47Happen,Display,TEXT("S47: unease forewarning of %s let go (%s)"),*UneaseWarn.Event,!EvAt?TEXT("gone from the plan"):UneaseDone.Num()>=FMath::Min(UneaseWant,UneaseMost)?TEXT("tonight's unease is spent"):TEXT("too late, or it has come"));
+   UE_LOG(LogS47Happen,Display,TEXT("S47: unease forewarning of %s let go (no room left before it, or it has come or gone)"),*UneaseWarn.Event);
   }
-  else if(UneaseWarnRoom(Nt,UneaseWant,UneaseNight==Nt?UneaseDone.Num():0,F->QuietNight(Nt),0,UneaseClock,Clock))
+  else if(Ws==EUneaseWarnStep::Try&&Uneasy.I<0&&Paced>=UneaseWarnTry)
   {
-   bWarnTry=true;
-   for(const int32 I:UneaseWarn.Pieces)if(!UneaseDone.Contains(I)&&FireUnease(I,false,Why))
+   UneaseWarnTry=Paced+4;
+   const int32 Nt=FS47FreeformSession::NightOf(Clock);
+   const double* EvAt=Plan.Find(UneaseWarn.Event);
+   if(EvAt&&UneaseWarnRoom(Nt,UneaseWant,UneaseNight==Nt?UneaseDone.Num():0,F->QuietNight(Nt),0,UneaseClock,Clock))
    {
-    UneaseWarn.bDone=true;
-    UE_LOG(LogS47Happen,Display,TEXT("S47: unease %d forewarns %s at %s"),I+1,*UneaseWarn.Event,*S47Hap::ClockText(FMath::Fmod(*EvAt,24.)*3600.));
-    break;
+    const double EvHour=*EvAt;
+    bWarnTry=true;
+    for(const int32 I:UneaseWarn.Pieces)if(!UneaseDone.Contains(I)&&FireUnease(I,false,Why))
+    {
+     UneaseWarn.bDone=true;UneaseWarnedNight=Nt;
+     UE_LOG(LogS47Happen,Display,TEXT("S47: unease %d forewarns %s at %s"),I+1,*UneaseWarn.Event,*S47Hap::ClockText(FMath::Fmod(EvHour,24.)*3600.));
+     break;
+    }
+    bWarnTry=false;
    }
-   bWarnTry=false;
   }
-  if(UneaseWarn.bDone)return;
+  if(UneaseWarnHeld(Ws))return;
  }
- // The night's own wait in the three quarters of an hour before a forewarning still to come, so as not to spend it or its gap first.
- if(UneaseWarn.IsSet()&&!UneaseWarn.bDone&&H>=UneaseWarn.At-UneaseGapS/3600.)return;
  // Otherwise, once its hour has come, the first in tonight's order that fits where the player is, every few seconds until one does.
  if(!bSlot||Uneasy.I>=0||Paced<UneaseTry)return;
  UneaseTry=Paced+4;
@@ -5930,6 +5938,24 @@ bool FS47Happenings::UneaseWarnRoom(int32 Night,int32 Want,int32 DoneTonight,boo
 {
  return DoneTonight<FMath::Min(Want,UneaseMost)&&UneaseMayCome(Night,DoneTonight,bCalm,LastNightOfIt,LastClock,Clock);
 }
+FS47Happenings::EUneaseWarnStep FS47Happenings::UneaseWarnStep(bool bPending,double H,double WarnAt,bool bInPlan,double EvAt,bool bCame,bool bSpent,double GapEndsH)
+{
+ if(!bPending)return EUneaseWarnStep::None;
+ const double Last=EvAt-UneaseWarnCloseH;
+ if(!bInPlan||bCame||bSpent||H>=Last||GapEndsH>=Last)return EUneaseWarnStep::LetGo;
+ if(H<WarnAt-UneaseGapS/3600.)return EUneaseWarnStep::None;
+ return H<WarnAt?EUneaseWarnStep::Wait:EUneaseWarnStep::Try;
+}
+FS47Happenings::EUneaseWarnStep FS47Happenings::UneaseWarnNow(double Clock) const
+{
+ if(!UneaseWarn.IsSet()||UneaseWarn.bDone||!M||!M->Freeform)return EUneaseWarnStep::None;
+ const double H=HourOfNight(Clock);
+ const double* EvAt=Plan.Find(UneaseWarn.Event);const int32* EvLast=LastDays.Find(UneaseWarn.Event);
+ const bool bCame=(EvLast&&*EvLast==M->Freeform->Day())||Now.Id==UneaseWarn.Event;
+ const bool bSpent=UneaseDone.Num()>=FMath::Min(UneaseWant,UneaseMost);
+ const double GapEndsH=H+FMath::Max(0.,UneaseClock+UneaseGapS-Clock)/3600.;
+ return UneaseWarnStep(true,H,UneaseWarn.At,EvAt!=nullptr,EvAt?*EvAt:0.,bCame,bSpent,GapEndsH);
+}
 bool FS47Happenings::UneaseRulesSelfTest(TArray<FString>& Lines)
 {
  bool OK=true;
@@ -5959,7 +5985,7 @@ bool FS47Happenings::UneaseRulesSelfTest(TArray<FString>& Lines)
  {
   TMap<FString,double> P;P.Add(TEXT("figure_near"),26.5);P.Add(TEXT("landing"),24.2);P.Add(TEXT("eyes_window"),27.);P.Add(TEXT("car_dies"),23.);
   const TMap<FString,int32> NoFrom;const TSet<FString> NoDone;const TMap<int32,int32> NoLast;const TArray<FString> NoOnce;const TArray<int32> NoTonight;
-  bool bSame=true,bFirst=true,bLead=true,bKnown=true,bFrom=true,bToday=true;int32 Some=0,Tries=0;
+  bool bSame=true,bFirst=true,bLead=true,bKnown=true,bFrom=true,bToday=true;int32 Some=0,Tries=0;int32 Week1=0,Week1Tries=0;
   TMap<FString,int32> Later;Later.Add(TEXT("figure_near"),99);Later.Add(TEXT("landing"),99);Later.Add(TEXT("eyes_window"),99);
   TSet<FString> Came;Came.Add(TEXT("figure_near"));Came.Add(TEXT("landing"));Came.Add(TEXT("eyes_window"));
   for(int32 Sd=1;Sd<=60;++Sd)for(int32 Night=1;Night<=31;++Night)
@@ -5968,6 +5994,7 @@ bool FS47Happenings::UneaseRulesSelfTest(TArray<FString>& Lines)
    bSame&=W.Event==W2.Event&&W.At==W2.At&&W.Pieces==W2.Pieces;
    if(Night==1)bFirst&=!W.IsSet();
    if(Night>=8){++Tries;Some+=W.IsSet()?1:0;}
+   else if(Night>=2){++Week1Tries;Week1+=W.IsSet()?1:0;}
    if(W.IsSet())
    {
     const double Ahead=(W.EventAt-W.At)*60.;
@@ -5977,7 +6004,7 @@ bool FS47Happenings::UneaseRulesSelfTest(TArray<FString>& Lines)
    bFrom&=!DrawUneaseWarn(Sd,Night,P,Later,NoDone,NoLast,NoOnce,NoTonight).IsSet();
    bToday&=!DrawUneaseWarn(Sd,Night,P,NoFrom,Came,NoLast,NoOnce,NoTonight).IsSet();
   }
-  Check(bSame&&bFirst,TEXT("a forewarning is the seed's alone, and never on the first night"));
+  Check(bSame&&bFirst&&Week1>Week1Tries/10&&Week1<Week1Tries*7/20,*FString::Printf(TEXT("a forewarning is the seed's alone, never on the first night, and rarer in the first week (%d of %d nights 2 to 7)"),Week1,Week1Tries));
   Check(bLead&&bKnown&&Some>Tries/5&&Some<Tries*3/5,*FString::Printf(TEXT("a forewarning comes 10 to 25 minutes ahead of a drawn event, with a piece of its row, now and then (%d of %d nights from the second week)"),Some,Tries));
   Check(bFrom&&bToday,TEXT("never a forewarning of what cannot come tonight (its from_day later, or come already today)"));
   // Its pieces each fit the event's own places (one at least can be had where the event can), and none is the strong once-a-game two.
@@ -6007,6 +6034,21 @@ bool FS47Happenings::UneaseRulesSelfTest(TArray<FString>& Lines)
    bSpent&=!W1.IsSet()||W1.Pieces==TArray<int32>({3});
   }
   Check(bSpent,TEXT("a forewarning never uses last night's piece or one come tonight"));
+  // The hold and its release (UneaseWarnStep): event at 26.5, forewarning from 26.2.
+  using ES=EUneaseWarnStep;
+  const auto St=[](double H,bool bIn=true,bool bCame=false,bool bSpent=false,double Gap=0){return UneaseWarnStep(true,H,26.2,bIn,26.5,bCame,bSpent,Gap>0?Gap:H);};
+  Check(St(25.)==ES::None&&St(25.5)==ES::Wait&&St(26.1)==ES::Wait&&St(26.25)==ES::Try&&St(26.5-UneaseWarnCloseH)==ES::LetGo&&UneaseWarnStep(false,26.25,26.2,true,26.5,false,false,26.25)==ES::None,
+   TEXT("a forewarning holds the night's unease only in the three quarters of an hour before it, and is tried from its hour to five minutes before the event"));
+  Check(St(26.25,false)==ES::LetGo&&St(25.6,true,true)==ES::LetGo&&St(25.6,true,false,true)==ES::LetGo&&St(25.6,true,false,false,26.45)==ES::LetGo&&St(25.6,true,false,false,26.3)==ES::Wait,
+   TEXT("the hold is let go at once when the event has left the plan or come, tonight's unease is spent, or the last piece's gap outlasts its window"));
+  Check(UneaseWarnHeld(ES::Wait)&&UneaseWarnHeld(ES::Try)&&!UneaseWarnHeld(ES::None)&&!UneaseWarnHeld(ES::LetGo),
+   TEXT("while a forewarning holds, neither the night's own nor the floor's unease comes (the floor's events may)"));
+  {
+   FS47Happenings A(nullptr);A.Begin(nullptr);A.UneaseWarnedNight=9;
+   FS47Happenings B(nullptr);B.Begin(S47J::Read(S47J::Write(A.Save())));
+   FS47Happenings C(nullptr);C.Begin(nullptr);
+   Check(B.UneaseWarnedNight==9&&C.UneaseWarnedNight==0&&!C.Save()->HasField(TEXT("uneaseWarned"))&&!C.UneaseWarn.IsSet(),TEXT("a forewarning that came tonight survives a Continue and is not drawn again"));
+  }
  }
  return OK;
 }

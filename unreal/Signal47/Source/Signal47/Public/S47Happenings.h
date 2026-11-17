@@ -193,6 +193,13 @@ public:
   const TMap<int32,int32>& LastNights,const TArray<FString>& Once,const TArray<int32>& DoneTonight);
  // Room for it now: inside tonight's want as well as UneaseMayCome's cap, gap and no-repeat.
  static bool UneaseWarnRoom(int32 Night,int32 Want,int32 DoneTonight,bool bCalm,int32 LastNightOfIt,double LastClock,double Clock);
+ // What tonight's forewarning does now: None (not yet held, or none), Wait (holds the night's and the floor's unease, before its hour),
+ // Try (its hour has come: tried, still holding), LetGo (the event has left the plan or come, tonight's unease is spent, or the gap
+ // after the last piece ends too late: GapEndsH, the hour it ends). Tried no later than UneaseWarnCloseH before the event.
+ enum class EUneaseWarnStep:uint8{None,Wait,Try,LetGo};
+ static constexpr double UneaseWarnCloseH=5./60.;
+ static EUneaseWarnStep UneaseWarnStep(bool bPending,double H,double WarnAt,bool bInPlan,double EvAt,bool bCame,bool bSpent,double GapEndsH);
+ static bool UneaseWarnHeld(EUneaseWarnStep S){return S==EUneaseWarnStep::Wait||S==EUneaseWarnStep::Try;}
  static bool SelfTest(TArray<FString>& Lines);
  // M1-MEASURE-20261113: another system's encounter, perceived by the player (its own seen/heard/told), into tonight's summary line
  // ("other noticed"). Kind is the summary's word for it; Key makes it once a night (a place, a serial). Measurement only.
@@ -742,7 +749,8 @@ private:
  TArray<int32> UneasePool;    // tonight's draw, in order; the first ones wanted, the rest stand by
  TArray<double> UneaseAt;     // hour of the night (19 to 30) each of the wanted ones may come from
  int32 UneaseNight=0,UneaseWant=0,DangerSeen=0;
- FUneaseWarn UneaseWarn;double UneaseWarnTry=0;bool bWarnTry=false; // UNEASE-WARN-20261117: tonight's forewarning (drawn again on a Continue)
+ FUneaseWarn UneaseWarn;double UneaseWarnTry=0;bool bWarnTry=false;int32 UneaseWarnedNight=0; // UNEASE-WARN-20261117: tonight's forewarning; the night one came (saved)
+ EUneaseWarnStep UneaseWarnNow(double Clock) const;
  double DangerClock=-1e9,UneaseTry=0,OutsideSince=-1,TruckAwaySince=-1;
  bool bWasDriving=false,bWasIndoors=false,bChairUp=false;
  // Tips heard by nobody yet, kept until a CB (the stranger's own words) or Dale's walkie (his) is there to hear them.
