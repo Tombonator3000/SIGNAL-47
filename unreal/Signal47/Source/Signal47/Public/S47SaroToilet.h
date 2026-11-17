@@ -64,6 +64,9 @@ namespace S47SaroToilet
  SIGNAL47_API bool NearForMusic(bool bInside,bool bShut,bool bVisit,double VisitDist);
  // How much of the corridor's light under the door a pair of feet at (X, Z) takes from the strip at StripZ (0 none, 1 all).
  SIGNAL47_API double FootShade(double StripZ,double FeetX,double FeetZ);
+ // LOOP-R10B (the critic: the hide was the grey errand's only): a meeting live at SARO (a door visit, the yard's hunt) also comes
+ // down the corridor to a player bolted in here, in the full tier's hours (from 02:00); once a night, as the errand's.
+ SIGNAL47_API bool MeetingComes(bool bDoorVisit,bool bYardHunt,bool bBolted,bool bFullHours);
 
  // ---- the game ----
  SIGNAL47_API void Update(US47Main* M,double Dt);

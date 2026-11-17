@@ -183,6 +183,18 @@ public:
  static constexpr double BarnSoonest=120.,BarnLatest=600.,BarnEarshotM=300.,BarnFarM=120.;
  static bool BarnSoundNow(double Since,double DistM){return Since>=BarnSoonest&&(Since>=BarnLatest||(DistM>=0&&DistM<=BarnEarshotM));}
  double BarnPending() const{return BarnFrom;}
+ // LOOP-R10B (the critic: the barn led nowhere): heard, the barn is where the night's marks are and something waits (FS47FarmSite::
+ // ArmBarn: a site_visit for whoever walks out to it); nobody within BarnMetM of the door by BarnTraceHour (06:00), and the barn's door
+ // is found bent the next morning (DuskOrb's "barn", FoundLeft). True: the morning trace is due now.
+ static constexpr double BarnMetM=55.,BarnTraceHour=6.;
+ static bool BarnTraceDue(double HeardClock,double Now,bool bMet){return HeardClock>=0&&!bMet&&Now>=FS47DuskOrb::MorningAfter(HeardClock)-(7.-BarnTraceHour)*3600.;}
+ bool BarnWatching() const{return BarnHeardAt>=0;}
+ // LOOP-R10B (the critic: service_door_open had no consequence): the service door the night opened (service_door_open), left standing
+ // open, draws tonight's yard visit (PendingThreatNight), and it comes in by that door; shut again before it comes, the draw it made
+ // is given back. 1: drawn by the open door, -1: given back, 0: nothing. DoorDay: the day the door was opened (0: none).
+ static int32 ServiceDoorDraw(int32 Day,bool bOpen,bool bYardLive,int32& DoorDay,int32& Prev,int32& Pending);
+ // Outside the service door (doorEast), where a yard visit comes in when it stands open.
+ static FVector ServiceDoorWay(){return FVector(7.6,0,1.6);}
  // FIELD-SOURCES-20261114 trinn 3: what a claim pays: at a field source (SourceId) its group's base, distance giving no bonus; else PhotoReward.
  static int32 ClaimReward(const FPhotoClaim& Claim);
  // Review (trinn 3): a print is secured when it is out of the camera (in the tank or further, or an instant print) and not fogged.
@@ -274,6 +286,12 @@ private:
  void StepOwed();
  void StepBarn(); // LOOP-R4C
  double BarnFrom=-1; // LOOP-R4C: the clock farm_lights began, until the barn has been heard (not saved: a reload lets it go)
+ // LOOP-R10B: the barn heard (its clock, -1 none), where its door is (SARO), and whether the player went to it; saved ("barnWatch").
+ double BarnHeardAt=-1;FVector BarnDoorAt=FVector::ZeroVector;bool bBarnMet=false;
+ void ArmBarn();
+ // LOOP-R10B: the day service_door_open opened the door, and the pending threat night before the open door drew one (-1: it drew
+ // none); saved ("serviceDoorDay", "serviceDoorPrev").
+ int32 ServiceDoorDay=0,ServiceDoorPrev=-1;
  FString Event,PhotoId,Scene,IncidentId,TaggedShot,LightPlace,NextLightPlace;
  // The event's place from the list, saved; and the one F10 asked for next, not saved.
  FString PlaceId,NextPlace;

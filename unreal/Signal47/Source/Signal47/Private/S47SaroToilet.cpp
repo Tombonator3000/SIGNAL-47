@@ -21,6 +21,9 @@
 #include "S47GreyErrand.h"
 #include "S47Score.h"
 #include "S47Sneak.h"
+#include "S47FreeformDirector.h"
+#include "S47IndoorDread.h"
+#include "S47NightTiers.h"
 #include "S47Dossier.h"
 #include "S47TripoCreature.h"
 #include "S47CreatureClips.h"
@@ -89,6 +92,8 @@ double S47SaroToilet::FootShade(double StripZ, double FeetX, double FeetZ)
  const double Near = FMath::Clamp(1. - (D - .3) / 1.3, 0., 1.);
  return Near * FMath::Exp(-FMath::Square((StripZ - FeetZ) / .16));
 }
+
+bool S47SaroToilet::MeetingComes(bool bDoorVisit, bool bYardHunt, bool bBolted, bool bFullHours) { return (bDoorVisit || bYardHunt) && bBolted && bFullHours; }
 
 // ---------------------------------------------------------------- the room ----------------------------------------------------------------
 
@@ -1499,6 +1504,16 @@ void UpdateImpl(US47Main* M, double Dt)
    if (FMath::FRand() < .65f) BeginVisit(M, St, FMath::FRand() < StopChance(Lit(M, St), St.StillFor > 2.), false);
    else UE_LOG(LogS47SaroToilet, Display, TEXT("S47: saro toilet: the errand's night, nobody comes in"));
   }
+  // LOOP-R10B: what is out there tonight comes looking in here too: a door visit or the yard's hunt live, the player bolted in
+  else if (F && St.InsideFor > 4. && St.VisitNight != Night
+   && S47SaroToilet::MeetingComes(F->IndoorDread && F->IndoorDread->DoorActive(), F->Director && F->Director->ActiveEvent() == TEXT("service_presence"), St.bBolted,
+    S47NightTiers::AtClock(F->Clock(), Night) == ES47Allowed::Full))
+  {
+   St.VisitNight = Night;
+   const bool bDoor = F->IndoorDread && F->IndoorDread->DoorActive();
+   UE_LOG(LogS47SaroToilet, Display, TEXT("S47: saro toilet: visit, the %s is live and the player is bolted in (night %d)"), bDoor ? TEXT("door visit") : TEXT("yard's hunt"), Night);
+   BeginVisit(M, St, FMath::FRand() < StopChance(Lit(M, St), St.StillFor > 2.), false);
+  }
  }
  StepVisit(M, St, Dt);
  StepTest(M, St, Dt);
@@ -1523,6 +1538,8 @@ bool SelfTestImpl(TArray<FString>& Lines)
   TEXT("LOOP-R4C: from night four it stands 12 s at a dark door, 20 s at a lit one, its feet in the line under the door; before, as it was"));
  Check(AfterTry(true) == EAfterTry::Wait && AfterTry(false) == EAfterTry::Peek && TrySeconds >= 2.5 && PeekK < .2,
   TEXT("a bolted door is never opened; unbolted, the handle tried first (the warning, long enough to reach the bolt), then a crack only"));
+ Check(S47SaroToilet::MeetingComes(true, false, true, true) && S47SaroToilet::MeetingComes(false, true, true, true) && !S47SaroToilet::MeetingComes(false, false, true, true) && !S47SaroToilet::MeetingComes(true, true, false, true) && !S47SaroToilet::MeetingComes(true, true, true, false),
+  TEXT("LOOP-R10B: a door visit or the yard's hunt live comes to the restroom too, but only to a player bolted in, and only from 02:00"));
  Check(SeenThroughCrack(true, 3.5, 6.6) && SeenThroughCrack(false, 2.8, 5.4) && !SeenThroughCrack(false, 3.45, 6.35) && !SeenThroughCrack(false, 4.1, 6.6),
   TEXT("through the crack: lit, anywhere; dark, only in its line (the south half by the hinge is out of it)"));
  Check(NearForMusic(true, true, true, 3.) && !NearForMusic(false, true, true, 3.) && !NearForMusic(true, false, true, 3.) && !NearForMusic(true, true, false, 3.) && !NearForMusic(true, true, true, 12.),

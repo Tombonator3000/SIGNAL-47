@@ -73,7 +73,7 @@ public:
 
 	void Attach(US47Main* Main);
 	int32 DevSpawn(int32 Number, FS47RoswellBrain::EMode Mode, bool bRoof=false);
-	int32 ControlledSpawn(int32 Number, FS47RoswellBrain::EMode Mode, bool bRoof=false);
+	int32 ControlledSpawn(int32 Number, FS47RoswellBrain::EMode Mode, bool bRoof=false, const TOptional<FVector>& Near=TOptional<FVector>()); // LOOP-R10B: Near, its way in
 	void ControlledStep(double Dt, const FS47GlimpsesIn& Input);
 	void ControlledRelease();
 	S47J::FObj SaveControlled() const;

@@ -2,6 +2,7 @@
 #include "CoreMinimal.h"
 #include "S47AlienKinds.h"
 #include "S47CreatureClips.h"
+#include "S47Stare.h"
 
 // ALIEN-AI-20261116 (Tom 16 November: «Vi må utvikle AI-en så den blir smartere og bruker mer av animasjonene» and «Fiende-AI-en må
 // også kunne brukes i normalt spill»). One brain for the figures, apart from any body or world: what a body perceives goes in (FSense,
@@ -44,9 +45,10 @@ namespace S47AlienAI
  inline constexpr double DarkSight=.45, LungeTimes=1.12, TouchReach=1.1, WatchKeepM=9., FreeformNearM=7.;
  // LOOP-R4C (the horror critic, 16 November): from night BoldFrom a Freeform watcher looked at too long no longer runs. It freezes
  // FreezeSeconds, and while the player looks away it creeps in, to BoldKeepM; it moves only while not looked at, and runs only from
- // BoldNearM. Bends the rule «they run when they are seen» (Docs/Active/DECISIONS.md).
- inline constexpr int32 BoldFrom=5;
- inline constexpr double BoldKeepM=5., BoldNearM=3.5, FreezeSeconds=4., LookAwayBelow=.6;
+ // BoldNearM. Bends the rule «they run when they are seen» (Docs/Active/DECISIONS.md). LOOP-R10B: the rule's numbers and steps are
+ // S47Stare's, shared with the real Freeform bodies (FS47RoswellBrain); these are the same numbers under their old names.
+ inline constexpr int32 BoldFrom=S47Stare::BoldFrom;
+ inline constexpr double BoldKeepM=S47Stare::KeepM, BoldNearM=S47Stare::NearM, FreezeSeconds=S47Stare::FreezeSeconds, LookAwayBelow=S47Stare::LookAwayBelow;
  SIGNAL47_API const FProfile& Profile(EKind K);
  SIGNAL47_API EKind FromAlienKind(ES47AlienKind K);
  SIGNAL47_API const TCHAR* KindName(EKind K);
