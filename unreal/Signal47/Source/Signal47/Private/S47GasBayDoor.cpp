@@ -29,6 +29,10 @@ namespace
 	constexpr double StoopX0 = 7982.6, StoopX1 = 7983.5, StoopZ0 = 2081.2, StoopZ1 = 2084.8;
 	// The dock in front (gas_station.py: BFX to -16.42, z 2080.95..2085.05, its top at F2 + .012), from the bay floor's edge.
 	constexpr double DockX0 = -0.744, DockX1 = 0.236, DockZ0 = 16.0425, DockZ1 = 20.1425, DockY = 2.22;
+	// Tom d98 («Garasjeporten på bensinstasjonen kan ikke gås gjennom når den er åpen»): the station's own walk block over that dock
+	// (town.json gasStation blocks[1], prop:gasStation:1, x -0.744..0.336, z 16.043..20.143, the stations' metres) stood in front of the
+	// opening, so the lock's piece was lifted and the way still held a step outside it. It follows the door now, as the lock does.
+	constexpr double DockBlockX0 = -0.744, DockBlockX1 = 0.336, DockBlockZ0 = 16.043, DockBlockZ1 = 20.143;
 	constexpr double LeafX = -0.689, LeafT = .032, MidZ = 18.0925, Width = 3.604;
 
 	struct FState
@@ -38,7 +42,8 @@ namespace
 		bool bBuilt = false, bFailed = false, bWant = false, bMoving = false;
 		double K = 0, Last = -1;
 		int32 Applied = -1;   // the lock as last written: -1 not yet
-		FS47Rect Door;
+		FS47Rect Door, Dock;
+		bool bDock = false;   // the dock's block was found (its Id in Dock.Id)
 		int32 Tries = 0;
 	};
 	FState S;
@@ -95,16 +100,15 @@ namespace
 	void ApplyWalk(US47Main* M)
 	{
 		if (!M || !M->Web) return;
-		bool bWantShut = Blocks(S.K);
-		// (it does not come down on one standing under it: the lock waits till they are out of the way)
-		if (bWantShut && M->Player)
-		{
-			const double R = M->Player->Radius + .05, X = M->Player->Pos.X, Z = M->Player->Pos.Z;
-			if (X > S.Door.MinX - R && X < S.Door.MaxX + R && Z > S.Door.MinZ - R && Z < S.Door.MaxZ + R) bWantShut = false;
-		}
+		const bool bWantShut = LockNow(S.K, S.Applied, M->Player != nullptr, M->Player ? FVector2D(M->Player->Pos.X, M->Player->Pos.Z) : FVector2D::ZeroVector,
+			M->Player ? M->Player->Radius : 0., S.Door, S.bDock ? &S.Dock : nullptr);
 		if (S.Applied == int32(bWantShut)) return;
 		S.Applied = int32(bWantShut);
-		for (FS47Rect& C : M->Web->CollidersMutable(Walk)) if (C.Id == DoorRect) C.bEnabled = bWantShut;
+		for (FS47Rect& C : M->Web->CollidersMutable(Walk))
+		{
+			if (C.Id == DoorRect) C.bEnabled = bWantShut;
+			else if (S.bDock && C.Id == S.Dock.Id && Near(C.MinX, S.Dock.MinX) && Near(C.MinZ, S.Dock.MinZ)) C.bEnabled = bWantShut;
+		}
 	}
 	void UseDoor()
 	{
@@ -154,6 +158,17 @@ namespace
 		S.Bar = Part(C, TEXT("S47GasBayBar"), Cube, Mat(TEXT("M_Galv")));
 		S.Handle = Part(C, TEXT("S47GasBayHandle"), Cube, Mat(TEXT("M_SteelDark")));
 		S.Strap = Part(C, TEXT("S47GasBayStrap"), Cube, Mat(TEXT("M_Rubber")));
+		// the dock's block (before the rows below are added: WallIndex and this one index Rects as found)
+		{
+			const FS47Rect DockWant = WalkBox(C, DockBlockX0, DockBlockX1, DockBlockZ0, DockBlockZ1);
+			const int32 DockIndex = Rects.IndexOfByPredicate([&DockWant](const FS47Rect& R)
+			{
+				return R.Id.StartsWith(TEXT("prop:gasStation:")) && Near(R.MinX, DockWant.MinX) && Near(R.MaxX, DockWant.MaxX) && Near(R.MinZ, DockWant.MinZ) && Near(R.MaxZ, DockWant.MaxZ);
+			});
+			S.bDock = DockIndex != INDEX_NONE;
+			if (S.bDock) S.Dock = Rects[DockIndex];
+			else UE_LOG(LogS47GasBay, Warning, TEXT("S47: gas station bay door: the dock's walk block (prop:gasStation, x %.2f..%.2f z %.2f..%.2f) not found; it stays as it is"), DockWant.MinX, DockWant.MaxX, DockWant.MinZ, DockWant.MaxZ);
+		}
 		Rects[WallIndex] = South;
 		Rects.Add(North);
 		Door.bEnabled = Blocks(S.K);
@@ -191,6 +206,15 @@ namespace S47GasBayDoor
 {
 	double LeafHeight(double K) { return (Top - Bottom) * (1.0 - .96 * FMath::Clamp(K, 0.0, 1.0)); }
 	bool Blocks(double K) { return K < WalkAt; }
+	bool LockNow(double K, int32 Applied, bool bWalker, const FVector2D& P, double R, const FS47Rect& Door, const FS47Rect* Dock)
+	{
+		if (!Blocks(K)) return false;
+		// held already: it stays held (a walker flush against it, a radius off, is outside it and is kept there)
+		if (Applied == 1 || !bWalker) return true;
+		// coming down: not on one whose body is in the door's or the dock's piece; once they are out, it locks
+		auto In = [&P, R](const FS47Rect& Q) { const double E = .005; return P.X + R > Q.MinX + E && P.X - R < Q.MaxX - E && P.Y + R > Q.MinZ + E && P.Y - R < Q.MaxZ - E; };
+		return !(In(Door) || (Dock && In(*Dock)));
+	}
 	bool SplitWall(const FS47Rect& Wall, double Z0, double Z1, FS47Rect& OutSouth, FS47Rect& OutDoor, FS47Rect& OutNorth)
 	{
 		if (Wall.MaxX - Wall.MinX > .6 || !(Wall.MinZ < Z0 && Z0 < Z1 && Z1 < Wall.MaxZ)) return false;
@@ -248,6 +272,34 @@ namespace S47GasBayDoor
 			TEXT("the bay's east wall cut in three round the opening, the door's piece its own"));
 		Check(!SplitWall(Wall, 2077.0, 2084.8, So, Dr, No) && !SplitWall(Wall, 2084.8, 2081.2, So, Dr, No), TEXT("a wall the opening does not lie across is left whole"));
 		Check(FMath::IsNearlyEqual(OpenZ1 - OpenZ0, 3.6) && FMath::IsNearlyEqual(Top - Bottom, 3.1) && WallX0 < Face && Face < WallX1 + .03, TEXT("the opening as the model has it: 3.6 m wide, 3.1 m high, in the wall's line"));
+		// Tom d98: open, a walker (radius .27) goes from the apron over the dock, through the opening and into the bay along its middle;
+		// shut, the lock holds it (the station's own metres: the wall's three pieces, the dock's block, as Build has them)
+		{
+			FS47Rect W0; W0.MinX = WallX0; W0.MaxX = WallX1; W0.MinZ = WallZ0; W0.MaxZ = WallZ1; W0.Id = TEXT("prop:gasStation:18");
+			FS47Rect DockB; DockB.MinX = DockBlockX0; DockB.MaxX = DockBlockX1; DockB.MinZ = DockBlockZ0; DockB.MaxZ = DockBlockZ1;
+			FS47Rect Ws, Wd, Wn;
+			const bool bSplit = SplitWall(W0, OpenZ0, OpenZ1, Ws, Wd, Wn);
+			auto Clear = [&](double K)
+			{
+				const bool bShut = Blocks(K);
+				for (double X = 1.2; X >= -2.5; X -= .02)
+					for (const FS47Rect* Q : { &Ws, &Wd, &Wn, &DockB })
+					{
+						const bool bOn = (Q == &Wd || Q == &DockB) ? bShut : true;
+						if (bOn && X + .27 > Q->MinX && X - .27 < Q->MaxX && MidZ + .27 > Q->MinZ && MidZ - .27 < Q->MaxZ) return false;
+					}
+				return true;
+			};
+			Check(bSplit && Clear(1) && Clear(WalkAt) && !Clear(0) && !Clear(.5) && DockB.MinX <= DockX0 && DockB.MaxX >= DockX1 && DockB.MinZ < OpenZ0 && DockB.MaxZ > OpenZ1,
+				TEXT("open, the way in over the dock and through the opening is clear (the dock's block lifts with the lock); shut, it is held"));
+			// the lock as ApplyWalk writes it (LockNow): held, a walker flush against the dock (a radius off its outer edge) keeps it held;
+			// coming down on one standing on the dock or in the opening it waits, and locks once they are a radius clear
+			const FVector2D Flush(DockB.MaxX + .27, MidZ), OnDock((DockB.MinX + DockB.MaxX) * .5, MidZ), Under((WallX0 + WallX1) * .5, MidZ), Away(DockB.MaxX + 1., MidZ);
+			Check(LockNow(0, 1, true, Flush, .27, Wd, &DockB) && LockNow(.5, 1, true, OnDock, .27, Wd, &DockB) && LockNow(0, 0, true, Flush, .27, Wd, &DockB)
+				&& !LockNow(0, 0, true, OnDock, .27, Wd, &DockB) && !LockNow(0, -1, true, Under, .27, Wd, &DockB) && LockNow(0, 0, true, Away, .27, Wd, &DockB)
+				&& !LockNow(1, 1, true, Flush, .27, Wd, &DockB) && !LockNow(WalkAt, 0, true, Away, .27, Wd, &DockB),
+				TEXT("the lock never lifts for one pressed against the shut dock or door; coming down it waits for one standing in the way; up, it is off"));
+		}
 		return bOk;
 	}
 }
