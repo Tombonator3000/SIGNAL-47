@@ -35,6 +35,9 @@
 #include "S47Script.h"
 #include "S47Story.h"
 #include "S47Taken.h"
+#include "S47Attention.h"
+#include "S47FarmSite.h"
+#include "S47Score.h"
 #include "S47Three.h"
 #include "S47UI.h"
 #include "S47Walker.h"
@@ -1428,23 +1431,27 @@ void FS47Predecessor::OpenKept()
  M->UI->Open(S47Kit::Shell(M->UI,TEXT("SARO STAYS OPEN"),S47Kit::Col(Rows),940));
 }
 // ---------- after the assessment (LOOP-R12A-20261117) ----------
-FString FS47Predecessor::RoutingText(EOutcome O,int32 Check,const FString& AssessOn,const FString& CloseOn)
+FString FS47Predecessor::RoutingText(EOutcome O,int32 Check,const FString& AssessOn,const FString& CloseOn,bool bClosed)
 {
  const bool bStays=O==EOutcome::Stays;
  FString Out=FString::Printf(TEXT("ZCZC MRD 0702\nTO   SARO CALICHE / NIGHT DESK\nFM   MERIDIAN / ROUTING 7\nRE   CANDLEWOOD, SERVICES CONTRACT\n\n1. THE COUNTY ASSESSMENT OF %s IS NOTED HERE. "),*AssessOn.ToUpper());
  Out+=bStays?FString(TEXT("THE STATION STAYS OPEN. SERVICES CONTINUE UNDER THE CONTRACT ON FILE.\n"))
-  :FString::Printf(TEXT("THE STATION CLOSES ON %s. THE CONTRACT DOES NOT CLOSE WITH IT.\n"),*CloseOn.ToUpper());
+  :bClosed?FString::Printf(TEXT("THE STATION CLOSED ON %s. THE CONTRACT DID NOT CLOSE WITH IT.\n"),*CloseOn.ToUpper()):FString::Printf(TEXT("THE STATION CLOSES ON %s. THE CONTRACT DOES NOT CLOSE WITH IT.\n"),*CloseOn.ToUpper());
  Out+=TEXT("2. ROUTING 7 HOLDS THE CONTRACT. IT SITS ABOVE THE DISTRICT OFFICE. DR. WARD ASSESSES THE STATION. THIS OFFICE COLLECTS FROM IT.\n");
  Out+=TEXT("3. WHAT IS COLLECTED: THE ORIGINAL OF EVERY RECORDING THE ARRAY MAKES THAT MATCHES NO KNOWN SOURCE. RECEIVER LOGS, STRIP CHARTS, TAPES, PRINTS. COPY 2 OF EACH NIGHT FILE COMES HERE.\n");
  Out+=TEXT("4. THE NIGHTS OF APRIL 1 TO 13 WERE COLLECTED IN FULL FROM THE NIGHT OPERATOR BEFORE YOU, ORIGINALS INCLUDED. THEY ARE NOT AVAILABLE TO THE COUNTY, TO THE DISTRICT OR TO YOU.\n");
  Out+=bStays?FString(TEXT("5. KEEP RECORDING. KEEP YOUR ORIGINALS IN ORDER AND DATED. THEY WILL BE COLLECTED AS BEFORE.\n"))
+  :bClosed?FString(TEXT("5. UNDER SCHEDULE B THE ORIGINALS ARE COLLECTED FROM THE CLOSED STATION. A CAR CALLS FOR THEM. WHAT IS BOXED IS COLLECTED. WHAT IS NOT BOXED IS COLLECTED ALSO.\n"))
   :FString(TEXT("5. UNDER SCHEDULE B THE ORIGINALS ARE COLLECTED BEFORE CLOSING. A CAR CALLS ON THE LAST DAY. WHAT IS BOXED IS COLLECTED. WHAT IS NOT BOXED IS COLLECTED ALSO.\n"));
- if(Check==1||Check==3)Out+=TEXT("6. PAYMENT NO. 0002 WAS PRESENTED. YOU ARE ON THE SCHEDULE AS A PAID SOURCE.\n");
+ // The check as SARO-KNOWS has it: 1 cashed (its own "NO. 0002 PRESENTED" telex not out yet), 3 presented, 2 kept.
+ if(Check==3)Out+=TEXT("6. PAYMENT NO. 0002 WAS PRESENTED. YOU ARE ON THE SCHEDULE AS A PAID SOURCE.\n");
+ else if(Check==1)Out+=TEXT("6. PAYMENT NO. 0002 HAS BEEN CASHED. YOU ARE ON THE SCHEDULE AS A PAID SOURCE.\n");
  else if(Check==2)Out+=TEXT("6. PAYMENT NO. 0002 HAS NOT BEEN PRESENTED. IT IS NOT REQUIRED. THE SCHEDULE DOES NOT WAIT FOR CONSENT.\n");
  return Out+TEXT("\nNNNN");
 }
-FString FS47Predecessor::AfterCreditsText(EOutcome O,const FString& CloseOn)
+FString FS47Predecessor::AfterCreditsText(EOutcome O,const FString& CloseOn,bool bClosed)
 {
+ if(O!=EOutcome::Stays&&bClosed)return FString::Printf(TEXT("SARO closed on %s. The array is stowed and the county power is off, and the key on your ring still opens the door."),*CloseOn);
  if(O==EOutcome::Stays)return TEXT("The station is still yours. The log goes on from tonight, the array where you left it, and the jobs come up on the OPS terminal at 08:00 as before.");
  return FString::Printf(TEXT("SARO closes on %s. Until then the station is yours, and the notice runs as it was written."),*CloseOn);
 }
@@ -1459,7 +1466,7 @@ void FS47Predecessor::StepAfterAssess()
  if(RoutingDue(Outcome,bOutcomeRead,ReadDay,Seen.Contains(TEXT("routing7")),F.Day(),Hour))
  {
   const int32 Check=F.SaroKnows?F.SaroKnows->State().Check:0;
-  if(F.QueueTelex(TEXT("telex-routing7-after"),TEXT("Telex: MERIDIAN / ROUTING 7"),TEXT("MERIDIAN / ROUTING 7"),RoutingText(Outcome,Check,DateText(AssessDay),DateText(CloseDay))))
+  if(F.QueueTelex(TEXT("telex-routing7-after"),TEXT("Telex: MERIDIAN / ROUTING 7"),TEXT("MERIDIAN / ROUTING 7"),RoutingText(Outcome,Check,DateText(AssessDay),DateText(CloseDay),bClosed)))
   {
    Seen.Add(TEXT("routing7"));
    UE_LOG(LogTemp,Display,TEXT("S47: predecessor: ROUTING 7's telex after the assessment (%s, check %d), day %d"),NameOf(Outcome),Check,F.Day());
@@ -1468,8 +1475,11 @@ void FS47Predecessor::StepAfterAssess()
  }
  // The credits: at a calm moment at the station, by day; kept open, after Dale's run of the array (StepKept), not over it.
  const bool bAtSaro=IsValid(M->Web.Get())&&M->Web->Area()==TEXT("saro");
- const bool bCalm=!M->ModalOpen()&&!M->OneAtATime()&&!M->bPausedByMenu&&!F.Held()&&!(M->World&&(M->World->bDriving||M->World->bBusy))&&!(M->Flow&&M->Flow->bStarting)&&!Ending.IsValid()&&SaluteStage==0&&(Outcome!=EOutcome::Stays||Seen.Contains(TEXT("kept-salute")));
- if(CreditsDue(Outcome,bOutcomeRead,Seen.Contains(TEXT("end-credits")),bLeft,bAtSaro,Hour,bCalm))RollCredits();
+ // The roll has ended: its Continue page, here and not from inside its own Tick (review, round 12a).
+ if(bCreditsEnded){bCreditsEnded=false;AfterCredits();return;}
+ const bool bThreat=(F.FarmSite&&F.FarmSite->VisitWantsGround())||(F.Attention&&F.Attention->Visiting())||(M->FieldRadio.IsValid()&&M->FieldRadio->PresenceHunting())||(F.Taken&&F.Taken->Busy())||(F.Happenings&&F.Happenings->BigLive());
+ const bool bCalm=CreditsCalm(M->ModalOpen(),M->OneAtATime(),M->bPausedByMenu,F.Held()||(M->World&&M->World->bBusy)||(M->Flow&&M->Flow->bStarting),M->World&&M->World->bDriving,bRinging,bThreat,Ending.IsValid(),SaluteStage!=0||(Outcome==EOutcome::Stays&&!Seen.Contains(TEXT("kept-salute"))));
+ if(CreditsDue(Outcome,bOutcomeRead,Seen.Contains(TEXT("end-credits")),bLeft,Seen.Contains(TEXT("routing7")),bAtSaro,Hour,bCalm))RollCredits();
 }
 void FS47Predecessor::RollCredits()
 {
@@ -1480,19 +1490,22 @@ void FS47Predecessor::RollCredits()
  Ending=SNew(SS47Ending).BoughtSfx(M->Audio&&M->Audio->BoughtSfx()).LargeText(M->UI->bLargeText);
  const TWeakPtr<uint8> Guard=Life;
  // As a page of its own (FS47FreeformSession::Held: the night stands while it rolls); closed any way, it is put away.
- M->UI->Open(Ending.ToSharedRef(),[this,Guard]{if(!Guard.IsValid())return;if(Ending.IsValid())Ending->Dispose();Ending.Reset();if(M&&M->Audio)M->Audio->Stop(TEXT("ff-credits"),2.f);});
+ // SIDEBAND holds under the roll (as Story's credits: the score paused), and comes back with the page closed.
+ if(M->Score)M->Score->Pause(true);
+ bCreditsEnded=false;
+ M->UI->Open(Ending.ToSharedRef(),[this,Guard]{if(!Guard.IsValid())return;if(Ending.IsValid())Ending->Dispose();Ending.Reset();if(M&&M->Audio)M->Audio->Stop(TEXT("ff-credits"),2.f);if(M&&M->Score)M->Score->Pause(false);});
  Ending->Black(true,1400);
  if(M->Audio){FS47Sound O;O.DestNode=M->Audio->Music;O.Gain=.9f;M->Audio->LoopSfx(TEXT("ff-credits"),TEXT("titleMusic"),O);}
  UE_LOG(LogTemp,Display,TEXT("S47: predecessor: end credits after the assessment (%s), day %d"),NameOf(Outcome),M->Freeform->Day());
  const TWeakPtr<SS47Ending> Weak=Ending;
- Ending->Credits([this,Guard,Weak]{const TSharedPtr<SS47Ending> E=Weak.Pin();if(Guard.IsValid()&&E.IsValid()&&!E->Disposed())AfterCredits();});
+ Ending->Credits([this,Guard,Weak]{const TSharedPtr<SS47Ending> E=Weak.Pin();if(Guard.IsValid()&&E.IsValid()&&!E->Disposed())bCreditsEnded=true;});
 }
 void FS47Predecessor::AfterCredits()
 {
  if(!M||!M->UI||!M->Freeform)return;
  if(M->Audio)M->Audio->Stop(TEXT("ff-credits"),2.5f);
  TArray<S47Kit::FW> Rows;
- Rows.Add(Para(AfterCreditsText(Outcome,DateText(CloseDay)),760.f));
+ Rows.Add(Para(AfterCreditsText(Outcome,DateText(CloseDay),bClosed),760.f));
  Rows.Add(S47Kit::Button(TEXT("Continue"),[this]{if(M&&M->UI)M->UI->Close();},true));
  UE_LOG(LogTemp,Display,TEXT("S47: predecessor: after the credits, Continue"));
  // Opening the page closes the credits' own (and with it the roll, OnClose above).
@@ -1953,7 +1966,7 @@ TArray<FString> FS47Predecessor::AllText()
  for(const X::FBookStep& S:X::Book()){if(S.Find)Out.Add(S.Find);if(S.Take)Out.Add(S.Take);}
  for(int32 W=0;W<6;++W)Out.Add(X::Inspector(D,D,W));
  Out.Add(TEXT("Return to the title. Continue goes back to the log filed when you left SARO"));
- for(const EOutcome O:{EOutcome::Stays,EOutcome::KnowsEnough,EOutcome::ClosedOriginals,EOutcome::ClosedNothing}){for(const int32 Ch:{0,1,2,3})Out.Add(RoutingText(O,Ch,D,D));Out.Add(AfterCreditsText(O,D));} // LOOP-R12A-20261117
+ for(const EOutcome O:{EOutcome::Stays,EOutcome::KnowsEnough,EOutcome::ClosedOriginals,EOutcome::ClosedNothing}){for(const int32 Ch:{0,1,2,3}){Out.Add(RoutingText(O,Ch,D,D));Out.Add(RoutingText(O,Ch,D,D,true));}Out.Add(AfterCreditsText(O,D));Out.Add(AfterCreditsText(O,D,true));} // LOOP-R12A-20261117
  return Out;
 }
 bool FS47Predecessor::SelfTest(TArray<FString>& Lines)
@@ -2326,11 +2339,49 @@ bool FS47Predecessor::SelfTest(TArray<FString>& Lines)
   bool bWhen=RoutingDue(EOutcome::Stays,true,30,false,31,8)&&!RoutingDue(EOutcome::Stays,true,30,false,30,12)&&!RoutingDue(EOutcome::Stays,true,30,false,31,7.5)&&!RoutingDue(EOutcome::Stays,false,30,false,31,9)
    &&!RoutingDue(EOutcome::Stays,true,30,true,31,9)&&!RoutingDue(EOutcome::Gone,true,30,false,31,9)&&!RoutingDue(EOutcome::None,true,30,false,31,9)&&RoutingDue(EOutcome::ClosedNothing,true,30,false,33,15)&&!RoutingDue(EOutcome::Stays,true,0,false,31,9);
   Check(bWhen,TEXT("LOOP-R12A: the telex comes the morning after the letter is read (from 08:00), once, never unread, never after Gone"));
-  bool bRoll=CreditsDue(EOutcome::Stays,true,false,false,true,10,true)&&CreditsDue(EOutcome::ClosedOriginals,true,false,false,true,18.9,true)&&!CreditsDue(EOutcome::Stays,false,false,false,true,10,true)
-   &&!CreditsDue(EOutcome::Stays,true,true,false,true,10,true)&&!CreditsDue(EOutcome::Stays,true,false,true,true,10,true)&&!CreditsDue(EOutcome::Stays,true,false,false,false,10,true)
-   &&!CreditsDue(EOutcome::Stays,true,false,false,true,22,true)&&!CreditsDue(EOutcome::Stays,true,false,false,true,7,true)&&!CreditsDue(EOutcome::Stays,true,false,false,true,10,false)&&!CreditsDue(EOutcome::Gone,true,false,false,true,10,true);
-  bRoll&=AfterCreditsText(EOutcome::Stays,ShutOn).Contains(TEXT("still yours"))&&AfterCreditsText(EOutcome::ClosedNothing,ShutOn).Contains(TEXT("SARO closes on Friday, June 6"))&&SS47Ending::CreditsSeconds>0;
-  Check(bRoll,TEXT("LOOP-R12A: the credits roll once, after the letter is read, at the station by day with nothing else on, never after Gone or the keys; then a Continue page that keeps the notice"));
+  // The flow, step by step through the rules Step goes by: the letter read on day 30 at 10:00; the telex the next morning; the credits
+  // only after it, at the station by day with nothing on; once; then the Continue page; a Continue keeps every bit of it.
+  {
+   bool bFlow=true;FString Where;
+   for(const EOutcome Oc:{EOutcome::Stays,EOutcome::ClosedOriginals})
+   {
+    const auto Calm=[](bool bRing,bool bThreat,bool bModal){return CreditsCalm(bModal,false,false,false,false,bRing,bThreat,false,false);};
+    bool bRouted=false,bSeen=false;int32 Rolled=0,RouteDay=0;
+    for(int32 Day=30;Day<=33;++Day)for(int32 Q=0;Q<48;++Q)
+    {
+     const double Hour=Q*.5;
+     if(Day==30&&Hour<10)continue; // read at 10:00 on day 30
+     if(RoutingDue(Oc,true,30,bRouted,Day,Hour)){bRouted=true;RouteDay=Day;bFlow&=Day==31&&Hour==8;}
+     // At the station all day, but on day 31 a phone rings till noon and something visits at 15:00
+     const bool bRing=Day==31&&Hour<12,bThreat=Day==31&&Hour==15;
+     if(CreditsDue(Oc,true,bSeen,false,bRouted,true,Hour,Calm(bRing,bThreat,false)))
+     {
+      ++Rolled;bSeen=true;
+      bFlow&=bRouted&&Day==31&&Hour==12; // not before the telex, not over the ringing
+     }
+    }
+    bFlow&=Rolled==1&&RouteDay==31;
+    // Never before the telex, never over a threat, a ring, a page, by night or away
+    bFlow&=!CreditsDue(Oc,true,false,false,false,true,12,true)&&!CreditsDue(Oc,true,false,false,true,true,12,Calm(false,true,false))&&!CreditsDue(Oc,true,false,false,true,true,12,Calm(true,false,false))
+     &&!CreditsDue(Oc,true,false,false,true,true,12,Calm(false,false,true))&&!CreditsDue(Oc,true,false,false,true,true,22,true)&&!CreditsDue(Oc,true,false,false,true,false,12,true)&&!CreditsDue(Oc,true,false,true,true,true,12,true);
+    if(!bFlow&&Where.IsEmpty())Where=NameOf(Oc);
+   }
+   bFlow&=!CreditsDue(EOutcome::Gone,true,false,false,true,true,12,true)&&!CreditsDue(EOutcome::None,true,false,false,true,true,12,true)&&!CreditsCalm(false,false,false,false,false,false,false,false,true);
+   // The page after: Stays goes on; a closing one keeps its notice (future), or says it closed (past); the telex likewise
+   bFlow&=AfterCreditsText(EOutcome::Stays,ShutOn).Contains(TEXT("still yours"))&&AfterCreditsText(EOutcome::ClosedNothing,ShutOn).Contains(TEXT("SARO closes on Friday, June 6"))
+    &&AfterCreditsText(EOutcome::ClosedNothing,ShutOn,true).Contains(TEXT("SARO closed on Friday, June 6"))&&!AfterCreditsText(EOutcome::ClosedNothing,ShutOn,true).Contains(TEXT("Until then"))
+    &&RoutingText(EOutcome::KnowsEnough,0,On,ShutOn,true).Contains(TEXT("THE STATION CLOSED ON FRIDAY, JUNE 6"))&&!RoutingText(EOutcome::KnowsEnough,0,On,ShutOn,true).Contains(TEXT("CLOSES ON"))
+    &&!RoutingText(EOutcome::KnowsEnough,0,On,ShutOn,true).Contains(TEXT("LAST DAY"))&&RoutingText(EOutcome::Stays,1,On,ShutOn).Contains(TEXT("HAS BEEN CASHED"))&&!RoutingText(EOutcome::Stays,1,On,ShutOn).Contains(TEXT("WAS PRESENTED"));
+   // A Continue after it all: the outcome, the reading, the telex and the credits stand; nothing is reset or due again
+   auto J=S47J::New();S47J::Set(J,TEXT("opens"),1);S47J::Set(J,TEXT("assess"),30);S47J::Set(J,TEXT("outcome"),FString(NameOf(EOutcome::ClosedOriginals)));S47J::Set(J,TEXT("outcomeRead"),true);
+   S47J::Set(J,TEXT("readDay"),30);S47J::Set(J,TEXT("closeDay"),37);S47J::Set(J,TEXT("seen"),TArray<FString>{TEXT("routing7"),TEXT("end-credits")});
+   FS47Predecessor After(nullptr);After.Begin(S47J::Read(S47J::Write(J)),false,32);
+   const EOutcome Kept=After.Result();
+   bFlow&=Kept==EOutcome::ClosedOriginals&&After.OutcomeRead()&&After.ClosingDay()==37&&After.ReadDay==30&&After.Found(TEXT("routing7"))&&After.Found(TEXT("end-credits"))
+    &&!RoutingDue(After.Result(),After.OutcomeRead(),After.ReadDay,After.Found(TEXT("routing7")),33,9)&&!CreditsDue(After.Result(),After.OutcomeRead(),After.Found(TEXT("end-credits")),false,true,true,12,true);
+   After.Stop();
+   Check(bFlow,*(TEXT("LOOP-R12A: letter read, ROUTING 7 the next morning, the credits once after it at a calm daytime moment at the station, then Continue; past tense once closed; a Continue keeps it all ")+Where));
+  }
   // Saved: the day it was read, and what has come of it; INVASION's unlock only once the letter is read
   const auto Make=[](bool bRead,bool bDay){auto J=S47J::New();S47J::Set(J,TEXT("opens"),1);S47J::Set(J,TEXT("assess"),30);S47J::Set(J,TEXT("outcome"),FString(NameOf(EOutcome::Stays)));S47J::Set(J,TEXT("outcomeRead"),bRead);if(bDay)S47J::Set(J,TEXT("readDay"),31);return J;};
   FS47Predecessor Unread(nullptr);Unread.Begin(S47J::Read(S47J::Write(Make(false,false))),false,31);

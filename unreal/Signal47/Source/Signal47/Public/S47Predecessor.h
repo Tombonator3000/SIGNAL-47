@@ -105,12 +105,17 @@ public:
  // before the station shuts), coloured by the Account 7 check (FS47SaroKnows::FState::Check: 0 none, 1 or 3 cashed, 2 kept). Never
  // after "Gone". Once ("routing7" in Seen); ReadDay: the day the letter was first read (saved "readDay"; an older save: its AssessDay).
  static bool RoutingDue(EOutcome O,bool bRead,int32 ReadOn,bool bSent,int32 Today,double Hour){return O!=EOutcome::None&&O!=EOutcome::Gone&&bRead&&!bSent&&ReadOn>0&&Today>ReadOn&&Hour>=8;}
- static FString RoutingText(EOutcome O,int32 Check,const FString& AssessOn,const FString& CloseOn);
+ // bClosed: the closing order has already taken effect (StationClosed): past tense. Check 1: cashed, not yet presented; 3: presented.
+ static FString RoutingText(EOutcome O,int32 Check,const FString& AssessOn,const FString& CloseOn,bool bClosed=false);
  // LOOP-R12A-20261117 (Tom: «rulletekst, deretter continue mulighet»): the end credits (SS47Ending's roll, as Story's) once the letter
  // is read, at a calm moment (at SARO, by day, nothing open, nothing on), then a Continue page back into the same game: nothing is
  // reset; a closing outcome keeps its notice and its closing. Never after "Gone" or with the keys on the board. Once ("end-credits").
- static bool CreditsDue(EOutcome O,bool bRead,bool bSeen,bool bLeftKeys,bool bAtSaro,double Hour,bool bCalm){return O!=EOutcome::None&&O!=EOutcome::Gone&&bRead&&!bSeen&&!bLeftKeys&&bAtSaro&&Hour>=8&&Hour<19&&bCalm;}
- static FString AfterCreditsText(EOutcome O,const FString& CloseOn);
+ // Review (round 12a): only once ROUTING 7's telex is out (bRouted), so that the plain word comes first. bCalm: CreditsCalm.
+ static bool CreditsDue(EOutcome O,bool bRead,bool bSeen,bool bLeftKeys,bool bRouted,bool bAtSaro,double Hour,bool bCalm){return O!=EOutcome::None&&O!=EOutcome::Gone&&bRead&&!bSeen&&!bLeftKeys&&bRouted&&bAtSaro&&Hour>=8&&Hour<19&&bCalm;}
+ // Nothing open or running: no page, no scripted beat, no pause, no drive, no phone ringing, nothing hunting or visiting the player,
+ // no lost time under way, no big night on, and not in the middle of Dale's array run.
+ static bool CreditsCalm(bool bModal,bool bOneAtATime,bool bPaused,bool bHeld,bool bDriving,bool bRinging,bool bThreat,bool bRolling,bool bSalute){return !bModal&&!bOneAtATime&&!bPaused&&!bHeld&&!bDriving&&!bRinging&&!bThreat&&!bRolling&&!bSalute;}
+ static FString AfterCreditsText(EOutcome O,const FString& CloseOn,bool bClosed=false);
  bool CreditsRolling() const{return Ending.IsValid();}
  int32 TrayCount() const{return Tray.Num();}
  // Whether this paper of hers waits unread in the OPS tray (ReadDoc takes it out).
@@ -268,6 +273,7 @@ private:
  TSharedPtr<class SS47Ending> Ending; // LOOP-R12A-20261117: the end credits while they roll (not saved)
  void StepAfterAssess();
  void RollCredits();
+ bool bCreditsEnded=false; // set by the roll's own end; the Continue page opens on the next Step (not from inside SS47Ending::Tick)
  void AfterCredits();
  // Critic round 5: a save from before M7 has no word of the reprieve or of the letter being read. Settled on the first Step,
  // once the post is loaded (SettleLegacy): its "Not yet" kept, its letter not yet taken out of the box unread, its KEPT OPEN finale.

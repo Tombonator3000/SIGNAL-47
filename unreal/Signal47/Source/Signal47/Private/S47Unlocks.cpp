@@ -108,6 +108,6 @@ bool S47Unlocks::SelfTest(TArray<FString>& Lines)
   Check(bStopped&&AfterStop.Num()==1&&AfterStop.Contains(InvasionId())&&bBak&&FromBak.Num()==1&&FromBak.Contains(InvasionId()),TEXT("S47Unlocks.json is written atomically; a damaged file is read from its .bak"));
   IFileManager::Get().DeleteDirectory(*FPaths::GetPath(File),false,true);
  }
- Check(FString(LockedLabel()).Contains(TEXT("LOCKED: THE SECOND BIG NIGHT"))&&FString(NewOnTitle())==TEXT("Something new on the title menu."),TEXT("the title's locked line and the toast"));
+ Check(FString(LockedLabel()).Contains(TEXT("LOCKED: WARD'S ASSESSMENT"))&&FString(NewOnTitle())==TEXT("Something new on the title menu."),TEXT("the title's locked line and the toast"));
  return bAll;
 }
