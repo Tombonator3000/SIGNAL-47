@@ -33,6 +33,7 @@ namespace
 	constexpr float Fill = 0.86f;       // how much of the view's height the glass takes
 	constexpr int32 VirtualSlot = 4;    // the screens' virtual user (Unreal's widget interaction uses 0)
 	int32 ActiveWorldScreens = 0;
+	int32 SettledWorldScreens = 0; // SCREEN-TALL-20261117
 	enum ERoute { RMove, RDown, RUp, RDouble, RWheel };
 
 	// a direction in Unreal's space as the walker's yaw and pitch (three.js: the camera looks down -z,
@@ -55,6 +56,8 @@ namespace
 }
 
 bool SS47ScreenView::AnyWorldScreenActive(){return ActiveWorldScreens>0;}
+bool SS47ScreenView::AnyWorldScreenSettled(){return SettledWorldScreens>0;}
+void SS47ScreenView::CountSettled(bool bOn){if(bOn==bCountedSettled)return;bCountedSettled=bOn;SettledWorldScreens+=bOn?1:-1;}
 bool SS47ScreenView::PictureContains(const FVector2D& P)
 {
 	if(!FMath::IsFinite(P.X)||!FMath::IsFinite(P.Y))return false;
@@ -134,6 +137,7 @@ SS47ScreenView::~SS47ScreenView()
 {
 	ReleasePointer();
 	if(bCountedActive){--ActiveWorldScreens;bCountedActive=false;}
+	CountSettled(false);
 	if (!bWorld) return;
 	if (bStarted && !bLeft)
 	{
@@ -219,6 +223,7 @@ void SS47ScreenView::Leave()
 	if (bWorld && bStarted)
 	{
 		bLeaving = true;
+		CountSettled(false); // (the moment the step back begins)
 		return;
 	}
 	Finish();
@@ -230,6 +235,7 @@ void SS47ScreenView::Finish()
 	bLeft = true;
 	ReleasePointer();
 	if(bCountedActive){--ActiveWorldScreens;bCountedActive=false;}
+	CountSettled(false);
 	if (bStarted)
 	{
 		if (AS47Walker* W = Walker.Get()) W->CameraOverride = Before;
@@ -281,6 +287,7 @@ void SS47ScreenView::Tick(const FGeometry& G, const double InCurrentTime, const 
 		UE_LOG(LogTemp, Display, TEXT("S47: screen %d in use on the glass (%.0f x %.0f cm)"), Screen, Size.X, Size.Y);
 	}
 	T = bLeaving ? FMath::Max(0.f, T - Dt / StepSecs) : FMath::Min(1.f, T + Dt / StepSecs);
+	CountSettled(!bLeaving && !bParked && T >= 1.f);
 	HoldPointer();
 	// D48-20261110 (D46-21): while the camera is still going up to the glass or back, the glass slides under a pointer that sends no
 	// move of its own, so the screen kept showing the pointer where the glass had been (the sky plot's reticle stood off from the

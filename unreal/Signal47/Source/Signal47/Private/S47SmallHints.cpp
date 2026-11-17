@@ -10,6 +10,7 @@
 #include "S47Walker.h"
 #include "S47Web.h"
 #include "S47World.h"
+#include "S47SaroLocks.h"
 
 namespace
 {
@@ -131,7 +132,15 @@ void S47SmallHints::Play(US47Main* M,const FString& Id,const FVector& Anchor)
  }
  else if(Id==TEXT("service_door_open"))
  {
-  if(M->Web)M->Web->SetDoorById(ServiceDoor,true,false);
+  // TOM-LOCKS-20261117 (S47SaroLocks): locked, it does not come open; its handle is tried from the landing, twice, and that is all
+  if(!S47SaroLocks::VisitorMayOpen(S47SaroLocks::LockedNow(M,ServiceDoor)))
+  {
+   FS47Sound O;O.At=Anchor;O.Gain=.4f;O.Rate=.85f;const FString Latch=A.Or(TEXT("door_latch"),TEXT("switch"));
+   A.Sfx(Latch,O);O.When=.4f;O.Rate=.92f;A.Sfx(Latch,O);
+   UE_LOG(LogTemp,Display,TEXT("S47: small hint service_door_open: the service door is locked; its handle is tried"));
+  }
+  // TOM-LOCKS-20261117: by its item id (SetDoorById takes the door's own id, "east", and so never opened it)
+  else if(M->Web)M->Web->SetDoorOpen(ServiceDoor,true,false);
  }
  else if(Id==TEXT("antenna_creak"))
  {

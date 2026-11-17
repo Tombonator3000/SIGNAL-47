@@ -1,0 +1,164 @@
+// SCREEN-TALL-20261117: the tall one at the edge of a SARO screen's view (S47IndoorDread.h, FScreenTallIn).
+#include "S47IndoorDread.h"
+#include "S47CreatureClips.h"
+#include "S47Freeform.h"
+#include "S47FreeformDirector.h"
+#include "S47Happenings.h"
+#include "S47HighwayUfo.h"
+#include "S47Main.h"
+#include "S47NightRhythm.h"
+#include "S47NightTiers.h"
+#include "S47ScriptPlayer.h"
+#include "S47Seen.h"
+#include "S47Taken.h"
+#include "S47Three.h"
+#include "S47Walker.h"
+#include "S47WeekCase.h"
+#include "S47Web.h"
+#include "SS47ScreenView.h"
+
+namespace
+{
+ // The tall one's height to its face and to its chest (FS47FarmScares looks at 2.2 m for its head).
+ constexpr double TallFaceM=2.15,TallChestM=1.45,TallTopM=2.4;
+ // Where in the view it stands: its chest this far across the left half (normalised device x), so it is at the edge, not in the middle.
+ constexpr double EdgeFrom=-.97,EdgeTo=-.70,EdgeBest=-.86;
+}
+
+bool FS47IndoorDread::ScreenTallTonight(int32 Seed,int32 Night)
+{
+ return Night>=2&&FS47NightRhythm::Roll(Seed,Night,0x5354414cu)<ScreenTallShare;
+}
+
+bool FS47IndoorDread::ScreenTallMay(const FScreenTallIn& In)
+{
+ if(In.Night<2||In.ShownNight==In.Night)return false;
+ if(!In.bAtScreen||In.AtScreenFor<ScreenTallAfter||!In.bQuiet||In.bDanger||In.bBig)return false;
+ // Tom, 17 November (only after 00/02 is too limiting): from 22:00 to six; in the fourth week from dark.
+ if(!S47NightTiers::Dark(In.Hour)||S47NightTiers::NightHour(In.Hour)<(S47NightTiers::Late(In.Night)?S47NightTiers::DarkFrom:ScreenTallFrom))return false;
+ return ScreenTallTonight(In.Seed,In.Night);
+}
+
+bool FS47IndoorDread::AtSaroScreen() const
+{
+ return M&&M->Freeform&&M->Web&&M->Player&&M->Web->Area()==TEXT("saro")&&InSaroBuilding()&&M->Freeform->TerminalOnGlass()&&SS47ScreenView::AnyWorldScreenSettled();
+}
+
+bool FS47IndoorDread::ScreenTallDanger() const
+{
+ if(!M||!M->Freeform)return true;
+ const FS47FreeformSession& F=*M->Freeform;
+ if(Stage!=EStage::None||(DoorVisit&&DoorVisit->Active()))return true;
+ if(F.Taken&&F.Taken->Busy())return true;
+ if(F.Director&&F.Director->Busy())return true;
+ if(F.Happenings&&F.Happenings->EventOn())return true;
+ if(FS47ScriptPlayer::Busy(M)||FS47WeekCase::Holds(M))return true;
+ return M->HighwayUfo&&M->HighwayUfo->Busy();
+}
+
+bool FS47IndoorDread::PlaceScreenTall(const FS47Cam& Cam,FVector& OutFeet) const
+{
+ if(!M||!M->Player)return false;
+ FVector Ahead(Cam.Forward.X,0,Cam.Forward.Z);
+ if(!Ahead.Normalize())return false;
+ const FVector Left=FVector::CrossProduct(FVector(0,1,0),Ahead).GetSafeNormal(); // three-space: y up; (0,1,0) x forward is to the left
+ const double Floor=M->Player->FloorY;
+ double BestScore=1e9;bool bFound=false;
+ for(double Deg=24;Deg<=50;Deg+=4)
+ {
+  const double A=FMath::DegreesToRadians(Deg);
+  const FVector Dir=Ahead*FMath::Cos(A)+Left*FMath::Sin(A);
+  for(double D:{1.8,2.4,3.0,3.8,4.8,6.0,7.5,9.5})
+  {
+   const FVector P=Cam.Pos+Dir*D;
+   const TOptional<double> Ground=GroundUnder(P.X,P.Z,Floor+2.2,Floor-2.);
+   if(!Ground||*Ground<Floor-1.6||*Ground>Floor+.35)continue;
+   const FVector Feet(P.X,*Ground,P.Z);
+   const FVector Face=Feet+FVector(0,TallFaceM,0),Chest=Feet+FVector(0,TallChestM,0);
+   const FVector NF=Cam.Project(Face),NC=Cam.Project(Chest);
+   if(NC.Z>=1||NF.Z>=1||NC.X<EdgeFrom||NC.X>EdgeTo||FMath::Abs(NF.X)>.98||FMath::Abs(NF.Y)>.9||FMath::Abs(NC.Y)>.95)continue;
+   // In sight from the glass, face and chest; room for its body where it stands (nothing in its column, nothing at its sides).
+   if(!Sight.ClearSight(Cam.Pos,Face)||!Sight.ClearSight(Cam.Pos,Chest))continue;
+   if(!Sight.ClearSight(Feet+FVector(0,.25,0),Feet+FVector(0,TallTopM,0)))continue;
+   const FVector Side=FVector::CrossProduct(FVector(0,1,0),Dir).GetSafeNormal()*.32,Back=Dir*.32,Mid=Feet+FVector(0,1.2,0);
+   if(!Sight.ClearSight(Mid,Mid+Side)||!Sight.ClearSight(Mid,Mid-Side)||!Sight.ClearSight(Mid,Mid+Back))continue;
+   const double Score=FMath::Abs(NC.X-EdgeBest)+.02*D;
+   if(Score<BestScore){BestScore=Score;OutFeet=Feet;bFound=true;}
+  }
+ }
+ return bFound;
+}
+
+bool FS47IndoorDread::ScreenTallMustGo() const
+{
+ return !M||!M->Web||!AtSaroScreen()||ScreenTallScene.Get()!=M->Web.Get()||ScreenTallDanger()||!Quiet();
+}
+
+void FS47IndoorDread::HideScreenTall(const TCHAR* Why)
+{
+ if(!bScreenTall)return;
+ bScreenTall=false;
+ if(ScreenTallBody&&ScreenTallBody->bBuilt&&ScreenTallScene.IsValid())ScreenTallBody->Apply(false,FVector::ZeroVector,0,0,0,0,0,FS47PaleBody::EPose::Walk);
+ UE_LOG(LogTemp,Display,TEXT("S47: screen tall: gone (%s)"),Why);
+}
+
+void FS47IndoorDread::StepScreenTall(double Dt)
+{
+ if(!M||!M->Freeform||!M->Web||!M->Player)return;
+ const bool bAtScreen=AtSaroScreen();
+ if(bScreenTall)
+ {
+  // Gone the moment the player steps back from the glass (or the place changes under it): that is the whole of it.
+  if(ScreenTallMustGo()){HideScreenTall(!bAtScreen?TEXT("the player stepped back from the screen"):TEXT("the night is taken"));return;}
+  const double Clock=M->Freeform->Clock();
+  ScreenTallBody->Act=ES47Clip::Num;ScreenTallBody->Stand=ES47Clip::Idle;
+  ScreenTallBody->Apply(true,ScreenTallFeet,ScreenTallYaw,ScreenTallYaw,0,0,Clock-ScreenTallClock,FS47PaleBody::EPose::Walk);
+  return;
+ }
+ if(bAtScreen!=bWasAtScreen)
+ {
+  bWasAtScreen=bAtScreen;ScreenSitFor=0;ScreenTallTries=0;ScreenTallRetry=0;
+  // A sitting's own wait past the first 20 s, so that it is not the same moment every time.
+  if(bAtScreen&&!bScreenTallDev)ScreenSitWait=ScreenTallAfter+FMath::FRandRange(0.f,40.f);
+ }
+ if(!bAtScreen)return;
+ ScreenSitFor+=Dt;
+ if(ScreenSitFor<ScreenSitWait)return;
+ const double Clock=M->Freeform->Clock();
+ const int32 Night=FS47FreeformSession::NightOf(Clock);
+ if(!bScreenTallDev)
+ {
+  FScreenTallIn In;
+  In.Seed=M->Freeform->Seed();In.Night=Night;In.ShownNight=ScreenTallNight;
+  In.Hour=FMath::Fmod(FMath::Max(0.,Clock),86400.)/3600.;In.AtScreenFor=ScreenSitFor;In.bAtScreen=true;
+  In.bQuiet=Quiet();In.bDanger=ScreenTallDanger();In.bBig=M->Freeform->Happenings&&M->Freeform->Happenings->BigOwns(Night);
+  if(!ScreenTallMay(In))return;
+ }
+ if(ScreenTallTries>=6)return; // (this sitting gave it nowhere to stand)
+ if(ScreenTallRetry>0){ScreenTallRetry-=Dt;return;}
+ // The body: the game's tall one, its own Tripo mesh, clips and eyes' glint, as the farm's tall one is built.
+ AS47Web* W=M->Web.Get();
+ if(ScreenTallScene.Get()!=W){ScreenTallScene=W;ScreenTallBody.Reset();bScreenTallFailed=false;}
+ if(bScreenTallFailed)return;
+ if(!ScreenTallBody){ScreenTallBody=MakeShared<FS47PaleBody>();ScreenTallBody->CreatureAsset=S47KindBody::Tall;ScreenTallBody->Style=ES47PaleStyle::Tall;}
+ if(!ScreenTallBody->bBuilt&&!ScreenTallBody->Build(W,TEXT("#root"),TEXT("S47ScreenTall")))
+ {bScreenTallFailed=true;UE_LOG(LogTemp,Display,TEXT("S47: screen tall: no tall body in this build"));return;}
+ const FS47Cam Cam=FS47Cam::Of(M->Player);
+ FVector Feet;
+ if(!PlaceScreenTall(Cam,Feet))
+ {
+  ++ScreenTallTries;ScreenTallRetry=2;
+  if(ScreenTallTries==1)UE_LOG(LogTemp,Display,TEXT("S47: screen tall: nowhere at the left of the view from %s"),*Cam.Pos.ToCompactString());
+  return;
+ }
+ // Facing the glass, as FS47FarmScares turns its tall one to the player (three-space atan2 of z over x).
+ ScreenTallFeet=Feet;ScreenTallYaw=FMath::Atan2(Cam.Pos.Z-Feet.Z,Cam.Pos.X-Feet.X);ScreenTallClock=Clock;
+ bScreenTall=true;
+ const bool bDev=bScreenTallDev;bScreenTallDev=false;
+ if(!bDev)ScreenTallNight=Night; // (the developer's does not spend the night's own)
+ ScreenTallBody->Act=ES47Clip::Num;ScreenTallBody->Stand=ES47Clip::Idle;
+ ScreenTallBody->Apply(true,ScreenTallFeet,ScreenTallYaw,ScreenTallYaw,0,0,0,FS47PaleBody::EPose::Walk);
+ UE_LOG(LogTemp,Display,TEXT("S47: screen tall: stands at the left of screen %d, %.1f m from the glass, night %d%s"),M->Freeform->ActiveTerminalScreen(),
+  FVector::Dist(Cam.Pos,Feet+FVector(0,TallChestM,0)),Night,bDev?TEXT(" (developer)"):TEXT(""));
+ if(!bDev)M->RequestAutosave();
+}

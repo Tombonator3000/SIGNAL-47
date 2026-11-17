@@ -26,6 +26,7 @@
 #include "S47HighwayUfo.h"
 #include "S47Freeform.h"
 #include "S47Happenings.h"
+#include "S47VisitShape.h"
 #include "S47EventScript.h"
 #include "S47WeekCase.h"
 #include "S47WeekCasePost.h"
@@ -70,6 +71,7 @@
 #include "CoreGlobals.h"
 #include "UObject/UObjectGlobals.h"
 #include "UObject/GarbageCollection.h"
+#include "S47SaroLocks.h"
 #include "../../../../Narrative/Freeform/generated/FreeformEvents.inl"
 
 DEFINE_LOG_CATEGORY_STATIC(LogS47FreeformDirector,Log,All);
@@ -835,6 +837,11 @@ bool FS47FreeformDirector::Eligible(const FString& Id,bool Forced,double At)cons
    const int32 LightNight=FS47FreeformSession::NightOf(Clock);
    if(!LightsMayCome(Id,M->Freeform->Happenings&&M->Freeform->Happenings->BigOwns(LightNight),MayPointOut(LightNight)))return false;
   }
+  // VISIT-SHAPE-20261117 (Tom's d98, night 3: the watcher came at 02:19 in the middle of the big night's fall): the big night's
+  // night is its own, before it comes and after; no small one's body comes to SARO on it (S47VisitShape::BodyMay). The director's
+  // own draws only: this is inside !Forced, so F10 (Force) and a story beat (StartForStory: night_hunt, night_array) go past it.
+  if((Id==TEXT("observer")||Id==TEXT("service_presence")||Id==TEXT("feeder_presence")||Id==TEXT("array_presence"))&&M->Freeform->Happenings&&
+   !S47VisitShape::BodyMay(M->Freeform->Happenings->BigLive(),M->Freeform->Happenings->BigOwns(FS47FreeformSession::NightOf(Clock))))return false;
   if(D->Family==TEXT("threat")&&(LastThreatDay==Today||Clock<86400.+19*3600.))return false;
   // Asked at the moment it would start: one dangerous meeting a night, across every system (Tom, 7 November).
   if(At<0&&D->Family==TEXT("threat")&&M->Rhythm&&!M->Rhythm->Allow(FName(*Id)))return false;
@@ -1056,6 +1063,14 @@ void FS47FreeformDirector::Apply()
    if(M->Audio)M->Audio->Sfx(TEXT("thudSoft"),FS47Sound{.Gain=.6f,.At=Anchor});
    const bool bDoorOpen=M->Web&&M->Web->IsDoorOpen(TEXT("doorEast")); // LOOP-R10B: the service door standing open is its way in
    if(bDoorOpen)UE_LOG(LogS47FreeformDirector,Display,TEXT("S47: service_presence: the service door stands open; it comes in by it"));
+   // TOM-LOCKS-20261117 (S47SaroLocks): locked, its handle is tried from the landing and the lock holds; the yard's visit keeps to its
+   // usual places (the windows, the roof, the yard: the building rule's other ways stay)
+   if(!bDoorOpen&&!S47SaroLocks::VisitorMayOpen(S47SaroLocks::LockedNow(M,TEXT("doorEast")))&&M->Audio&&M->Web)if(const FS47WebItem* Door=M->Web->Item(TEXT("doorEast")))
+   {
+    const FVector At=M->Web->ObjAt(Door->Node).WorldPosition();const FString Latch=M->Audio->Or(TEXT("door_latch"),TEXT("switch"));
+    M->Audio->Sfx(Latch,FS47Sound{.Gain=.45f,.Rate=.85f,.At=At,.When=1.2f});M->Audio->Sfx(Latch,FS47Sound{.Gain=.4f,.Rate=.92f,.At=At,.When=1.6f});
+    UE_LOG(LogS47FreeformDirector,Display,TEXT("S47: service_presence: the service door is locked; its handle is tried, it keeps to the yard"));
+   }
    if(HeardHere(M,Anchor,20,false)){if(M->UI)M->UI->Toast(bDoorOpen?TEXT("A heavy scrape at the service door. It is standing open."):TEXT("A heavy scrape beyond the service door. Something moves against the yard fence."),5);}
    else DuskOrb.LeaveFor(TEXT("gate"),FString(),Anchor,M->Freeform->Clock());
   }
@@ -1810,9 +1825,14 @@ void FS47FreeformDirector::Step(double Dt)
    const auto Mode=Event==TEXT("service_presence")?FS47RoswellBrain::EMode::Hunt:FS47RoswellBrain::EMode::Curious;
    // LOOP-R10B: the yard's visit comes in by the service door when it stands open (its places by the door first; none in reach for
    // twenty seconds, the usual places)
-   const bool bByDoor=Event==TEXT("service_presence")&&M->Web->IsDoorOpen(TEXT("doorEast"))&&Age<20;
+   const bool bByDoor=Event==TEXT("service_presence")&&M->Web->IsDoorOpen(TEXT("doorEast"))&&S47SaroLocks::VisitorMayOpen(S47SaroLocks::LockedNow(M,TEXT("doorEast")))&&Age<20;
    if(G->ControlledSpawn(1,Mode,false,bByDoor?TOptional<FVector>(ServiceDoorWay()):TOptional<FVector>())>0)
-   {Stage=1;Changed();if(bByDoor)UE_LOG(LogS47FreeformDirector,Display,TEXT("S47: service_presence: picks the service door, the body outside it"));}
+   {
+    Stage=1;Changed();if(bByDoor)UE_LOG(LogS47FreeformDirector,Display,TEXT("S47: service_presence: picks the service door, the body outside it"));
+    // VISIT-SHAPE-20261117: the watcher's visit has a shape: it peers in, runs once looked at long or come close to, and leaves.
+    // Not the feeder's or the array's: their body has to reach the cabinet for the fault, and they keep their own ends.
+    if(Event==TEXT("observer"))G->ControlledShape(true);
+   }
    else if(Age>35)Finish(false);return;
   }
   const auto Views=G->Individuals();
@@ -1833,6 +1853,10 @@ void FS47FreeformDirector::Step(double Dt)
   const bool Safe=M->Web->Rect(TEXT("room.bounds")).Contains(M->Player->Pos)&&!M->Web->IsDoorOpen(TEXT("doorSouth"))&&!M->Web->IsDoorOpen(TEXT("doorEast"));
   if(Stage==1&&((Event==TEXT("service_presence")&&Safe&&Age>15)||Age>Def->Duration))
   {G->ControlledRelease();Stage=2;Changed();}
+  // VISIT-SHAPE-20261117: it has run and gone out of sight before its time: the visit is over (not waiting out Duration with nothing).
+  // Not while a loaded group still waits to be put back (GroupRestore, or its area: ControlledPending).
+  else if(Stage==1&&Event==TEXT("observer")&&Views.IsEmpty()&&!GroupRestore&&!G->ControlledPending())
+  {UE_LOG(LogS47FreeformDirector,Display,TEXT("S47: %s: the body has gone, %.0f s in"),*Event,Age);G->ControlledRelease();Stage=2;Changed();}
   if(Stage==2&&(Views.IsEmpty()||Age>Def->Duration+30))
   {
    // End pressure after a bounded withdrawal even if the player keeps watching.

@@ -102,7 +102,14 @@ public:
  int32 Freezes = 0;
  bool Frozen() const { return FrozenFor >= 0; }
  bool Creeping() const { return CreepAge >= 0; }
+ // VISIT-SHAPE-20261117 (S47VisitShape): it goes now, away from From (where the player is), cover to cover, never back to peek, no
+ // stare, no lamp holds it; the owner takes it away out of the player's view. Not saved: a restored body that was leaving is let go
+ // again by its owner (life spent, or the visit's release).
+ void Leave(const FVector& From);
+ bool Leaving() const { return bLeaving; }
 private:
+ bool bLeaving = false;
+ FVector LeaveFrom = FVector::ZeroVector;
  double StareLooked = 0, FrozenFor = -1, CreepAge = -1;
  FRandomStream Random;
  TArray<FVector> Path;
