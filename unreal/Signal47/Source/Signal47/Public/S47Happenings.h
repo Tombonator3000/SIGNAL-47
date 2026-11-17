@@ -205,14 +205,22 @@ public:
  // clock (M1-FLOOR-20261113: was three; the full tier's first hour, so that two hours are left for it before four) nothing the player
  // noticed has happened tonight (Noticed, the night's tally), the rhythm loosens (FS47Rhythm::Loosens) for one
  // small thing where the player is now: one of FloorOrder's events or a piece of unease (FloorUneaseFits), each asked by its own
- // conditions as the night would ask them, tiers and hours included. Never a danger, never on a Story night, the big night's night or
+ // conditions as the night would ask them, tiers and hours included. A danger only when tonight leans so (FloorLeansDanger), never on a Story night, the big night's night or
  // the first night (each is authored). Once a night at most, saved ("floorNight"; and "noticedNight", so that a Continue knows
  // something was noticed already). Until half past five; after that nothing more is made up for.
  static constexpr double FloorFrom=26.,FloorUntil=29.5;
  static bool FloorOpen(double Hour,int32 Night,bool bNoticedTonight,int32 FloorDone,bool bAuthored);
  // The events the floor may offer where the player is (SituationNow's bits), in tonight's order (the seed's): those heard or felt at
  // the player as they start first (FloorHeard), then those that must be seen. A calm night: only the small ones.
- static TArray<FString> FloorOrder(uint32 Sit,bool bQuiet,int32 Seed,int32 Night);
+ // FLOOR-DANGER-20261117 (Tom, 17 Nov: the reserve may be calm, unsettling or dangerous): bDangerFirst puts the dangers that fit
+ // where the player is (S47HapFloor::DangerFits; the voice on the CB only when it is armed, bEcho) ahead of the rest, in tonight's
+ // order; the rest is the calm order unchanged, for when none of them starts.
+ static TArray<FString> FloorOrder(uint32 Sit,bool bQuiet,int32 Seed,int32 Night,bool bDangerFirst=false,bool bEcho=false);
+ // FLOOR-DANGER-20261117: whether tonight's floor leans dangerous, once a night by the seed: a roll under the week's danger
+ // (director.json; 0 in the first days), never on a calm night.
+ static bool FloorLeansDanger(float WeekDanger,bool bQuiet,int32 Seed,int32 Night);
+ // FLOOR-DANGER-20261117: the kind the floor's log names: "dangerous" (IsDanger), else "calm" (the small events heard or seen).
+ static const TCHAR* FloorKind(const FString& Id);
  static bool FloorHeard(const FString& Id);
  // The unease the floor may offer: heard or seen at the player at once (not the strong once-a-game ones, nor those that wait for a moment).
  static bool FloorUneaseFits(int32 I);
