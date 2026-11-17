@@ -467,7 +467,7 @@ void FS47RoswellBrain::Step(double Dt,const FInput& In,const FWorld& World)
      FVector To=LastKnownPlayer+FVector(Pos.X-LastKnownPlayer.X,0,Pos.Z-LastKnownPlayer.Z).GetSafeNormal()*S47Stare::KeepM;
      if (World.GroundedStep) { const auto Grounded=World.GroundedStep(To,To); if (Grounded.IsSet() && Finite(Grounded.GetValue())) To=Grounded.GetValue(); }
      const bool Planned=Plan(To,TEXT("stare-creep"),World);
-     RepathAt=Age+(Planned?2.5:(bPlanningDeferred?.05:.4));
+     RepathAt=Age+(Planned?2.5:(bPlanningDeferred?.05:2.)); // no route there: wait a while before asking again
     }
     Crouch+=FMath::Clamp(DesiredCrouch-Crouch,-Dt*.9,Dt*.9);
     Move(Dt,World);
@@ -605,6 +605,10 @@ bool FS47RoswellBrain::SelfTest(TArray<FString>& Lines)
   Check(S47Stare::Applies(true,true,5,3.) && !S47Stare::Applies(true,true,4,3.) && !S47Stare::Applies(true,true,5,1.) && !S47Stare::Applies(true,true,5,23.)
    && !S47Stare::Applies(false,true,5,3.) && !S47Stare::Applies(true,false,5,3.) && S47Stare::Applies(true,true,22,1.5),
    TEXT("LOOP-R10B: the stare rule holds only a meeting's body in a live Freeform night, night five on, in the full tier's hours (02:00; 01:00 in week four)"));
+  const double At3=4*86400.+3*3600.; // 03:00 on the fifth night's clock
+  Check(S47Stare::ForGroup(true,true,true,At3,5) && !S47Stare::ForGroup(false,true,true,At3,5) && !S47Stare::ForGroup(true,false,true,At3,5)
+   && !S47Stare::ForGroup(true,true,false,At3,5) && !S47Stare::ForGroup(true,true,true,At3,4) && !S47Stare::ForGroup(true,true,true,4*86400.+1*3600.,5),
+   TEXT("LOOP-R10B: the group's gate: a controlled group, in Freeform, rules live, night five, 03:00; a wandering or developer group, Story, a fixture, night four or 01:00, not"));
  }
  const FVector Remembered=Shy.LastKnownPlayer; Shy.SetMode(EMode::Hunt);
  World.Sight=[](const FVector&,const FVector&) { return false; }; Shy.Tick(.1,In,World);

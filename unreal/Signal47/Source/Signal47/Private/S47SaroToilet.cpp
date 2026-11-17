@@ -95,6 +95,14 @@ double S47SaroToilet::FootShade(double StripZ, double FeetX, double FeetZ)
 
 bool S47SaroToilet::MeetingComes(bool bDoorVisit, bool bYardHunt, bool bBolted, bool bFullHours) { return (bDoorVisit || bYardHunt) && bBolted && bFullHours; }
 
+S47SaroToilet::EVisitWhy S47SaroToilet::VisitWhy(bool bForce, double InsideFor, bool bDone, bool bNight, bool bErrand, bool bMeeting)
+{
+ if (bForce) return InsideFor > 2. ? EVisitWhy::Forced : EVisitWhy::None;
+ if (bDone) return EVisitWhy::None;
+ if (bErrand) return bNight && InsideFor > 12. ? EVisitWhy::Errand : EVisitWhy::None;
+ return bMeeting && InsideFor > 4. ? EVisitWhy::Meeting : EVisitWhy::None;
+}
+
 // ---------------------------------------------------------------- the room ----------------------------------------------------------------
 
 namespace S47SaroToiletLocal
@@ -1497,20 +1505,23 @@ void UpdateImpl(US47Main* M, double Dt)
  {
   FS47FreeformSession* F = Session(M);
   const int32 Night = F ? FS47FreeformSession::NightOf(F->Clock()) : 0;
-  if (St.bForceFlag && St.InsideFor > 2.) { St.bForceFlag = false; BeginVisit(M, St, true, true); }
-  else if (F && St.InsideFor > 12. && St.VisitNight != Night && NightNow(F->Clock()) && S47GreyErrand::Active(M))
+  const bool bDoor = F && F->IndoorDread && F->IndoorDread->DoorActive();
+  const bool bYard = F && F->Director && F->Director->ActiveEvent() == TEXT("service_presence");
+  const S47SaroToilet::EVisitWhy Why = S47SaroToilet::VisitWhy(St.bForceFlag, St.InsideFor, !F || St.VisitNight == Night, F && NightNow(F->Clock()), F && S47GreyErrand::Active(M),
+   F && S47SaroToilet::MeetingComes(bDoor, bYard, St.bBolted, S47NightTiers::AtClock(F->Clock(), Night) == ES47Allowed::Full));
+  if (Why == S47SaroToilet::EVisitWhy::Forced) { St.bForceFlag = false; BeginVisit(M, St, true, true); }
+  else if (Why == S47SaroToilet::EVisitWhy::Errand)
   {
    St.VisitNight = Night;
    if (FMath::FRand() < .65f) BeginVisit(M, St, FMath::FRand() < StopChance(Lit(M, St), St.StillFor > 2.), false);
    else UE_LOG(LogS47SaroToilet, Display, TEXT("S47: saro toilet: the errand's night, nobody comes in"));
   }
-  // LOOP-R10B: what is out there tonight comes looking in here too: a door visit or the yard's hunt live, the player bolted in
-  else if (F && St.InsideFor > 4. && St.VisitNight != Night
-   && S47SaroToilet::MeetingComes(F->IndoorDread && F->IndoorDread->DoorActive(), F->Director && F->Director->ActiveEvent() == TEXT("service_presence"), St.bBolted,
-    S47NightTiers::AtClock(F->Clock(), Night) == ES47Allowed::Full))
+  // LOOP-R10B: what is out there tonight comes looking in here too: a door visit or the yard's hunt live, the player bolted in. One
+  // body at a time: the yard's hunt withdraws, and what comes down the corridor is it.
+  else if (Why == S47SaroToilet::EVisitWhy::Meeting)
   {
    St.VisitNight = Night;
-   const bool bDoor = F->IndoorDread && F->IndoorDread->DoorActive();
+   if (bYard) F->Director->YieldYard(TEXT("it comes down the corridor to the restroom instead"));
    UE_LOG(LogS47SaroToilet, Display, TEXT("S47: saro toilet: visit, the %s is live and the player is bolted in (night %d)"), bDoor ? TEXT("door visit") : TEXT("yard's hunt"), Night);
    BeginVisit(M, St, FMath::FRand() < StopChance(Lit(M, St), St.StillFor > 2.), false);
   }
@@ -1540,6 +1551,11 @@ bool SelfTestImpl(TArray<FString>& Lines)
   TEXT("a bolted door is never opened; unbolted, the handle tried first (the warning, long enough to reach the bolt), then a crack only"));
  Check(S47SaroToilet::MeetingComes(true, false, true, true) && S47SaroToilet::MeetingComes(false, true, true, true) && !S47SaroToilet::MeetingComes(false, false, true, true) && !S47SaroToilet::MeetingComes(true, true, false, true) && !S47SaroToilet::MeetingComes(true, true, true, false),
   TEXT("LOOP-R10B: a door visit or the yard's hunt live comes to the restroom too, but only to a player bolted in, and only from 02:00"));
+ Check(S47SaroToilet::VisitWhy(false, 5., false, true, false, true) == S47SaroToilet::EVisitWhy::Meeting && S47SaroToilet::VisitWhy(false, 3.9, false, true, false, true) == S47SaroToilet::EVisitWhy::None
+  && S47SaroToilet::VisitWhy(false, 5., true, true, false, true) == S47SaroToilet::EVisitWhy::None && S47SaroToilet::VisitWhy(false, 5., false, true, false, false) == S47SaroToilet::EVisitWhy::None
+  && S47SaroToilet::VisitWhy(false, 5., false, true, true, true) == S47SaroToilet::EVisitWhy::None && S47SaroToilet::VisitWhy(false, 12.5, false, true, true, true) == S47SaroToilet::EVisitWhy::Errand
+  && S47SaroToilet::VisitWhy(false, 12.5, false, false, true, true) == S47SaroToilet::EVisitWhy::None && S47SaroToilet::VisitWhy(true, 2.5, true, false, false, false) == S47SaroToilet::EVisitWhy::Forced,
+  TEXT("LOOP-R10B: the branch: a live meeting after 4 s bolted in, once a night; on the errand's night only the errand's own rule (12 s, its dice); forced first"));
  Check(SeenThroughCrack(true, 3.5, 6.6) && SeenThroughCrack(false, 2.8, 5.4) && !SeenThroughCrack(false, 3.45, 6.35) && !SeenThroughCrack(false, 4.1, 6.6),
   TEXT("through the crack: lit, anywhere; dark, only in its line (the south half by the hinge is out of it)"));
  Check(NearForMusic(true, true, true, 3.) && !NearForMusic(false, true, true, 3.) && !NearForMusic(true, false, true, 3.) && !NearForMusic(true, true, false, 3.) && !NearForMusic(true, true, true, 12.),

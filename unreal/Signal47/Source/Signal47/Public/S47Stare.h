@@ -22,4 +22,8 @@ namespace S47Stare
  // Whether a body holds the rule now: a meeting's own body in a live Freeform night, from night BoldFrom, in the full tier's hours.
  inline bool Applies(bool bMeetingBody,bool bFreeformLive,int32 Night,double HourOfDay)
  {return bMeetingBody&&bFreeformLive&&Bold(Night)&&S47NightTiers::At(HourOfDay,Night)==ES47Allowed::Full;}
+ // The group's gate (FS47RoswellGroup::Update): a controlled group (a meeting's) in Freeform with its rules live, at the world clock
+ // Clock on night Night (FS47FreeformSession::NightOf).
+ inline bool ForGroup(bool bControlled,bool bFreeform,bool bRulesLive,double Clock,int32 Night)
+ {return bFreeform&&Applies(bControlled,bRulesLive,Night,FMath::Fmod(FMath::Max(0.,Clock),86400.)/3600.);}
 }

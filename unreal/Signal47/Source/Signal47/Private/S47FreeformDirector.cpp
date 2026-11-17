@@ -834,6 +834,7 @@ bool FS47FreeformDirector::Eligible(const FString& Id,bool Forced,double At)cons
 bool FS47FreeformDirector::Start(const FString& Id,bool Forced)
 {
  Effects->Build(this);if(!Eligible(Id,Forced))return false;
+ if(Id==TEXT("service_presence"))ServiceDoorSpent(); // LOOP-R10B: it has come; the door that drew it has nothing to give back
  IncidentSerial=FMath::Min(1000000000,IncidentSerial+1);IncidentId=FString::Printf(TEXT("%s.day%d.%d"),*Id,M->Freeform->Day(),IncidentSerial);TaggedShot.Empty();TaggedQuality=0;
  for(int32& Logged:OrbStopLogged)Logged=-1;
  bForcedEvent=Forced;OrbFleeAge=-1;Event=Id;Age=SoundAt=0;Stage=0;Variant=Random.RandRange(0,2);bSeen=bPhoto=bControlled=bCompared=false;PhotoId.Empty();bApplied=bEffectsApplied=bChoiceStored=false;Scene=M->Web->Area();
@@ -1538,16 +1539,28 @@ void FS47FreeformDirector::StepMystery(double Dt)
  MysteryClue=Here;MysteryAge=0;PendingMysteryNight=0;Changed();
  NoticeMystery(Here,bFirst);
 }
-int32 FS47FreeformDirector::ServiceDoorDraw(int32 Day,bool bOpen,bool bYardLive,int32& DoorDay,int32& Prev,int32& Pending)
+int32 FS47FreeformDirector::ServiceDoorDraw(int32 Day,bool bOpen,int32& DoorDay,int32& Prev,int32& Pending)
 {
  if(DoorDay<=0)return 0;
  // Another night's door is spent: whatever it drew was that night's.
  if(DoorDay!=Day){DoorDay=0;Prev=-1;return 0;}
- if(bYardLive)return 0; // it has come: the door was its way
  if(bOpen&&Prev<0&&Pending!=Day){Prev=Pending;Pending=Day;return 1;}
  if(!bOpen&&Prev>=0){Pending=Prev;Prev=-1;DoorDay=0;return -1;}
  if(!bOpen)DoorDay=0; // shut before it drew anything (or the night had drawn it anyway): that was the choice
  return 0;
+}
+int32 FS47FreeformDirector::NightThreatStep(int32 Day,bool bSlotOpen,bool bDoorOpen,int32& DoorDay,int32& Prev,int32& Pending)
+{
+ const int32 Was=ServiceDoorDraw(Day,bDoorOpen,DoorDay,Prev,Pending);
+ if(bSlotOpen&&Pending!=Day)Pending=Day;
+ return Was;
+}
+bool FS47FreeformDirector::YieldYard(const TCHAR* Why)
+{
+ if(Event!=TEXT("service_presence")||Stage!=1||!M||!M->Night||!M->Night->Glimpses)return false;
+ M->Night->Glimpses->ControlledRelease();Stage=2;Changed();
+ UE_LOG(LogS47FreeformDirector,Display,TEXT("S47: service_presence gives way: %s"),Why);
+ return true;
 }
 void FS47FreeformDirector::ArmBarn()
 {
@@ -1655,11 +1668,11 @@ void FS47FreeformDirector::Step(double Dt)
   {
    RollTonight(Day);
    // M7 (B1): on SARO at night the shared danger slot can be taken by something at the service yard (the window face waits 9 minutes for it)
-   if(M->Rhythm&&M->Rhythm->DangerSlotOpen()&&PendingThreatNight!=Day&&M->Web&&M->Web->Area()==TEXT("saro"))PendingThreatNight=Day;
-   // LOOP-R10B: the service door the night opened, still standing open, draws the yard's visit tonight; shut, the draw is given back
-   if(ServiceDoorDay>0&&M->Web&&M->Web->Area()==TEXT("saro"))
+   // LOOP-R10B: before it, the service door the night opened, still standing open, draws the yard's visit tonight; shut, the draw is
+   // given back (and the slot, still open, takes it again)
+   if(M->Web&&M->Web->Area()==TEXT("saro"))
    {
-    const int32 Was=ServiceDoorDraw(Day,M->Web->IsDoorOpen(TEXT("doorEast")),Event==TEXT("service_presence"),ServiceDoorDay,ServiceDoorPrev,PendingThreatNight);
+    const int32 Was=NightThreatStep(Day,M->Rhythm&&M->Rhythm->DangerSlotOpen(),M->Web->IsDoorOpen(TEXT("doorEast")),ServiceDoorDay,ServiceDoorPrev,PendingThreatNight);
     if(Was!=0){UE_LOG(LogS47FreeformDirector,Display,TEXT("S47: service door %s"),Was>0?TEXT("left open: the yard's visit is drawn tonight, by that door"):TEXT("shut again: the draw it made is given back"));Changed();}
    }
    if(StartPendingNightChoice(TEXT("service_presence"),Day,PendingThreatNight))return;
@@ -2627,17 +2640,28 @@ bool FS47FreeformDirector::SelfTest(TArray<FString>& Lines)
  }
  // LOOP-R10B: the service door the night left open draws the yard's visit tonight; shut again first, the draw is given back
  {
-  int32 DoorDay=5,Prev=-1,Pending=0;
-  bool bDoor=ServiceDoorDraw(5,true,false,DoorDay,Prev,Pending)==1&&Pending==5&&Prev==0;
-  bDoor&=ServiceDoorDraw(5,true,false,DoorDay,Prev,Pending)==0&&Pending==5;
-  bDoor&=ServiceDoorDraw(5,false,false,DoorDay,Prev,Pending)==-1&&Pending==0&&Prev==-1&&DoorDay==0;
-  DoorDay=5;Prev=-1;Pending=5; // drawn by the night itself: the door adds nothing, and shutting it takes nothing away
-  bDoor&=ServiceDoorDraw(5,true,false,DoorDay,Prev,Pending)==0&&Pending==5&&ServiceDoorDraw(5,false,false,DoorDay,Prev,Pending)==0&&Pending==5&&DoorDay==0;
-  DoorDay=5;Prev=-1;Pending=0; // the yard came by the open door: nothing more of it
-  bDoor&=ServiceDoorDraw(5,true,true,DoorDay,Prev,Pending)==0&&Pending==0;
-  DoorDay=4;Prev=0;Pending=4; // yesterday's door is spent
-  bDoor&=ServiceDoorDraw(5,true,false,DoorDay,Prev,Pending)==0&&DoorDay==0&&Prev==-1;
-  Check(bDoor,TEXT("LOOP-R10B: service door left open: tonight's yard visit is drawn and comes in by it; shut before it comes, the draw is given back; the night's own draw is not touched"));
+  // The real tick's order (NightThreatStep) and the real start's hook (ServiceDoorSpent, as Start calls it), on a director.
+  FS47FreeformDirector D(nullptr);D.Begin(nullptr);
+  const auto Tick=[&D](bool bSlot,bool bOpen){return NightThreatStep(5,bSlot,bOpen,D.ServiceDoorDay,D.ServiceDoorPrev,D.PendingThreatNight);};
+  // open, drawn, the visit starts (StartPendingNightChoice: pending spent, Start: the door spent), then shut: nothing given back
+  D.ServiceDoorDay=5;
+  bool bDoor=Tick(false,true)==1&&D.PendingThreatNight==5&&D.ServiceDoorPrev==0;
+  bDoor&=Tick(false,true)==0&&D.PendingThreatNight==5;
+  D.PendingThreatNight=0;D.ServiceDoorSpent();
+  bDoor&=Tick(false,false)==0&&D.PendingThreatNight==0&&D.ServiceDoorDay==0;
+  // open, drawn, shut before it starts: given back
+  D.ServiceDoorDay=5;D.ServiceDoorPrev=-1;D.PendingThreatNight=0;
+  bDoor&=Tick(false,true)==1&&Tick(false,false)==-1&&D.PendingThreatNight==0&&D.ServiceDoorPrev==-1&&D.ServiceDoorDay==0;
+  // open, drawn while the danger slot is open too, shut before it starts: the slot's own draw stands
+  D.ServiceDoorDay=5;D.ServiceDoorPrev=-1;D.PendingThreatNight=0;
+  bDoor&=Tick(true,true)==1&&D.PendingThreatNight==5&&Tick(true,false)==-1&&D.PendingThreatNight==5;
+  // drawn by the night itself first: the door adds nothing, and shutting it takes nothing away
+  D.ServiceDoorDay=5;D.ServiceDoorPrev=-1;D.PendingThreatNight=5;
+  bDoor&=Tick(false,true)==0&&D.PendingThreatNight==5&&Tick(false,false)==0&&D.PendingThreatNight==5&&D.ServiceDoorDay==0;
+  // yesterday's door is spent
+  int32 DoorDay=4,Prev=0,Pending=4;
+  bDoor&=ServiceDoorDraw(5,true,DoorDay,Prev,Pending)==0&&DoorDay==0&&Prev==-1;
+  Check(bDoor,TEXT("LOOP-R10B: service door left open: tonight's yard visit is drawn; shut before it comes, given back (the danger slot's own draw stands); once it has come, nothing given back"));
  }
  {
   constexpr int32 W=100,H=100;const FBox2D Region(FVector2D(.4,.4),FVector2D(.6,.6));

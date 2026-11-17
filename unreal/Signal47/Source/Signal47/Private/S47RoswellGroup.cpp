@@ -207,10 +207,10 @@ void FS47RoswellGroup::Update(double Dt,const FS47GlimpsesIn& Input)
  // night from night five, in the full tier's hours, freezes under a long stare instead of running. The shy ones that come by on
  // their own, a developer's group and Story keep to running.
  bool bStare=false; int32 StareNight=0;
- if (P->bControlled && M->IsFreeform() && M->Freeform)
+ if (M->Freeform)
  {
   const double Clock=M->Freeform->Clock(); StareNight=FS47FreeformSession::NightOf(Clock);
-  bStare=S47Stare::Applies(true,M->Freeform->RulesLive(),StareNight,FMath::Fmod(FMath::Max(0.,Clock),86400.)/3600.);
+  bStare=S47Stare::ForGroup(P->bControlled,M->IsFreeform(),M->Freeform->RulesLive(),Clock,StareNight);
  }
  if (!bHeld && !P->bDev && !P->bControlled && Input.bOk && !Input.Scene.IsEmpty() && Active==0 && NightCount<8 && Input.May!=TOptional<bool>(false))
  {

@@ -192,7 +192,15 @@ public:
  // LOOP-R10B (the critic: service_door_open had no consequence): the service door the night opened (service_door_open), left standing
  // open, draws tonight's yard visit (PendingThreatNight), and it comes in by that door; shut again before it comes, the draw it made
  // is given back. 1: drawn by the open door, -1: given back, 0: nothing. DoorDay: the day the door was opened (0: none).
- static int32 ServiceDoorDraw(int32 Day,bool bOpen,bool bYardLive,int32& DoorDay,int32& Prev,int32& Pending);
+ static int32 ServiceDoorDraw(int32 Day,bool bOpen,int32& DoorDay,int32& Prev,int32& Pending);
+ // One night tick at SARO: the door first, then the night's danger slot (M7 B1), so that a draw the door gives back is taken again
+ // by the slot when it is still open. Returns ServiceDoorDraw's.
+ static int32 NightThreatStep(int32 Day,bool bSlotOpen,bool bDoorOpen,int32& DoorDay,int32& Prev,int32& Pending);
+ // The yard's visit has begun: whatever door drew it is spent (nothing to give back once it has come).
+ void ServiceDoorSpent(){ServiceDoorDay=0;ServiceDoorPrev=-1;}
+ // LOOP-R10B: the yard's hunt gives way to another body come for the player (the restroom's visit): its body withdraws now, as
+ // when the player is safe inside. True if it did.
+ bool YieldYard(const TCHAR* Why);
  // Outside the service door (doorEast), where a yard visit comes in when it stands open.
  static FVector ServiceDoorWay(){return FVector(7.6,0,1.6);}
  // FIELD-SOURCES-20261114 trinn 3: what a claim pays: at a field source (SourceId) its group's base, distance giving no bonus; else PhotoReward.
