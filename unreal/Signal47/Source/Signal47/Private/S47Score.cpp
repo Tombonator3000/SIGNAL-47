@@ -1196,6 +1196,13 @@ bool FS47Score::SelfTest(TArray<FString>& Lines)
 	// Optional content-backed checks use the real imported recording through the context, with
 	// half a second rendered in total. Import-free self tests keep the checks above unchanged.
 	const FString MediaPath = FPaths::ProjectContentDir() / TEXT("Audio/Raw/media/music/neon.wav");
+	{
+		// (which of the optional sets runs on this machine, said once: a run without the private recordings passes on fewer checks)
+		const bool bNeon = IFileManager::Get().FileExists(*MediaPath);
+		const bool bOld = bNeon && IFileManager::Get().FileExists(*(FPaths::ProjectContentDir() / TEXT("Audio/Raw/media/music/the_old_ones.wav")));
+		Lines.Add(FString::Printf(TEXT("INFO score: recording checks run here: %s"),
+			bOld ? TEXT("neon.wav and the two-deck set with the_old_ones.wav") : bNeon ? TEXT("neon.wav only (no the_old_ones.wav)") : TEXT("none (no neon.wav)")));
+	}
 	if (IFileManager::Get().FileExists(*MediaPath))
 	{
 		const TSharedRef<FS47AudioContext> MediaCtx = FS47AudioContext::Make();

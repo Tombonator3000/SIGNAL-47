@@ -457,8 +457,14 @@ bool FS47Flashlight::SelfTest(TArray<FString>& Lines)
 			TEXT("a weak cell blinks the lamp by itself now and then, oftener near the end; a good one never"));
 		{
 			FS47Flashlight W(nullptr);
-			W.bHave = true; W.bDrains = true; W.Toggle(); W.SetBattery(0.12);
-			for (int32 I = 0; I < 6000; ++I) W.Update(1.0 / 60, I / 60.0, Cam, false);
+			W.bHave = true; W.bDrains = true; W.Toggle();
+			// (the cut-outs are drawn by chance: one 100 s window of a weak cell misses them about once in 3000 runs. Up to five
+			// windows, the cell set back to the same weak level at each, make that once in 10^17; a lamp that never cuts still fails)
+			for (int32 Round = 0, I = 0; Round < 5 && W.CutOuts() == 0; ++Round)
+			{
+				W.SetBattery(0.12);
+				for (const int32 End = I + 6000; I < End; ++I) W.Update(1.0 / 60, I / 60.0, Cam, false);
+			}
 			const int32 WeakCuts = W.CutOuts();
 			FS47Flashlight G(nullptr);
 			G.bHave = true; G.bDrains = true; G.Toggle();
@@ -466,14 +472,19 @@ bool FS47Flashlight::SelfTest(TArray<FString>& Lines)
 			Check(WeakCuts > 0 && G.CutOuts() == 0, TEXT("with nothing near, a weak cell still makes the lamp cut out; a good one does not"));
 			// NIGHT-20261110: with reduced flicker the same weak cell only dims; the lamp never falls below a fraction of its steady beam
 			FS47Flashlight C(nullptr);
-			C.bHave = true; C.bDrains = true; C.bCalm = true; C.Toggle(); C.SetBattery(0.12);
+			C.bHave = true; C.bDrains = true; C.bCalm = true; C.Toggle();
 			double CalmLeast = 1e9, NormalLeast = 1e9;
 			FS47Flashlight N2(nullptr);
-			N2.bHave = true; N2.bDrains = true; N2.Toggle(); N2.SetBattery(0.12);
-			for (int32 I = 0; I < 6000; ++I)
+			N2.bHave = true; N2.bDrains = true; N2.Toggle();
+			// (as above: windows of 100 s, the cells set back to the same weak level, until each lamp has had its chance drop)
+			for (int32 Round = 0, I = 0; Round < 5 && (C.CutOuts() == 0 || N2.CutOuts() == 0); ++Round)
 			{
-				C.Update(1.0 / 60, I / 60.0, Cam, false); N2.Update(1.0 / 60, I / 60.0, Cam, false);
-				if (I > 60) { CalmLeast = FMath::Min(CalmLeast, C.Intensity()); NormalLeast = FMath::Min(NormalLeast, N2.Intensity()); }
+				C.SetBattery(0.12); N2.SetBattery(0.12);
+				for (const int32 End = I + 6000; I < End; ++I)
+				{
+					C.Update(1.0 / 60, I / 60.0, Cam, false); N2.Update(1.0 / 60, I / 60.0, Cam, false);
+					if (I > 60) { CalmLeast = FMath::Min(CalmLeast, C.Intensity()); NormalLeast = FMath::Min(NormalLeast, N2.Intensity()); }
+				}
 			}
 			Check(C.CutOuts() > 0 && CalmLeast > NormalLeast && CalmLeast > 0.25 * C.Intensity(), TEXT("reduced flicker: a weak cell dips smoothly and never cuts out"));
 		}

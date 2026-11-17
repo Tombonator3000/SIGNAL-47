@@ -14,6 +14,7 @@
 #include "Dom/JsonObject.h"
 #include "HAL/FileManager.h"
 #include "Misc/FileHelper.h"
+#include "Misc/Guid.h"
 #include "Misc/Paths.h"
 #include "Serialization/JsonReader.h"
 #include "Serialization/JsonSerializer.h"
@@ -538,7 +539,7 @@ bool S47InvasionArenas::SelfTest(TArray<FString>& Lines)
   const int32 PLow = R.PlaceFor(TEXT("saro"), 50), PZero = R.PlaceFor(TEXT("caliche"), 0), PTop = R.PlaceFor(TEXT("saro"), 5000);
   R.Add(TEXT("tafoya"), 6, 300, TEXT("ABA"), TEXT("16 NOV 23:40"), bW, bS);
   R.Chosen = TEXT("tafoya");
-  const FString Path = FPaths::Combine(FPlatformProcess::UserTempDir(), TEXT("S47_invasion_selftest_records.json"));
+  const FString Path = FPaths::Combine(FPlatformProcess::UserTempDir(), FString::Printf(TEXT("S47_invasion_selftest_records-%s.json"), *FGuid::NewGuid().ToString(EGuidFormats::Digits)));
   FRecords Back;
   const bool bFile = SaveRecords(R, Path) && LoadRecords(Path, Back);
   IFileManager::Get().Delete(*Path, false, true, true);

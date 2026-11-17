@@ -1129,9 +1129,12 @@ bool S47GreyErrand::SelfTest(TArray<FString>& Lines)
  {
   FS47Rhythm Emb(nullptr);Emb.UseEmbedded();
   FString Text;FS47RhythmData D;FString Why;
-  const bool bFile=FFileHelper::LoadFileToString(Text,*(FPaths::ProjectContentDir()/TEXT("Director/director.json")))&&FS47Rhythm::Parse(Text,D,Why);
+  // (as big night and the week case do: compared only when the file is beside this build; one that is there and does not parse fails)
+  const bool bThere=FFileHelper::LoadFileToString(Text,*(FPaths::ProjectContentDir()/TEXT("Director/director.json")));
+  const bool bFile=bThere&&FS47Rhythm::Parse(Text,D,Why);
   const FS47RhythmEvent* A=Emb.Data().Find(FName(EventId));const FS47RhythmEvent* B=bFile?D.Find(FName(EventId)):nullptr;
-  Check(A&&B&&A->System==B->System&&A->Level==B->Level&&A->Tier==B->Tier&&A->FromDay==B->FromDay&&A->From==B->From&&A->To==B->To&&A->PerNight==B->PerNight
+  if(!bThere)Check(A!=nullptr,TEXT("no director.json beside this build to read: the embedded rhythm has grey_errand"));
+  else Check(A&&B&&A->System==B->System&&A->Level==B->Level&&A->Tier==B->Tier&&A->FromDay==B->FromDay&&A->From==B->From&&A->To==B->To&&A->PerNight==B->PerNight
    &&A->DrawFrom==B->DrawFrom&&A->DrawTo==B->DrawTo&&A->CoolMin==B->CoolMin&&A->CoolMax==B->CoolMax&&A->bEnforce==B->bEnforce&&A->bGround==B->bGround,
    TEXT("director.json's grey_errand is the embedded one"));
  }

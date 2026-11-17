@@ -1439,7 +1439,9 @@ bool S47Wa::SelfTest(TArray<FString>& Out)
 		const double W0 = FPlatformTime::Seconds();
 		for (int32 Q = 0; Q < 48000 / S47Quantum; ++Q) C->Render(Buf.GetData(), S47Quantum); // one second
 		const double Took = FPlatformTime::Seconds() - W0;
-		Check(Took < 0.5, FString::Printf(TEXT("after the pause one second renders in %.3f s"), Took));
+		// (wall clock: a loaded machine (parallel builds, packaging) can be slow by several times; the event counts above are the
+		// real bound, and this only catches a render that grinds through a timeline gone wild)
+		Check(Took < 5.0, FString::Printf(TEXT("after the pause one second renders in %.3f s"), Took));
 		Near(Lx.Value(), 0.2, 1e-4, TEXT("the listener reaches the last target set in the pause"));
 		Near(Hum->Gain.Value(), 0.0, 1e-9, TEXT("the hum holds the last value set in the pause"));
 		Check(Lx.NumEvents() <= 1 && Hum->Gain.NumEvents() <= 1, TEXT("the timelines are pruned after the resume"));

@@ -5,6 +5,7 @@
 #include "HAL/FileManager.h"
 #include "Internationalization/Regex.h"
 #include "Misc/FileHelper.h"
+#include "Misc/Guid.h"
 #include "Misc/Paths.h"
 #include "S47Audio.h"
 #include "S47Docs.h"
@@ -579,7 +580,7 @@ bool FS47ReadAloud::SelfTest(TArray<FString>& Lines)
 	// a reading with sound: two made-up recordings of a hundredth of a second, written as WAVE files
 	US47Audio* A = NewObject<US47Audio>();
 	A->Ctx = FS47AudioContext::Make(); A->Master = A->Ctx->CreateGain(); A->Master->Connect(A->Ctx->Destination);
-	const FString Wav = FPaths::ProjectSavedDir() / TEXT("S47ReadAloudSelfTest.wav");
+	const FString Wav = FPaths::ProjectSavedDir() / FString::Printf(TEXT("S47ReadAloudSelfTest-%s.wav"), *FGuid::NewGuid().ToString(EGuidFormats::Digits));
 	{
 		TArray<uint8> W; W.SetNumZeroed(44 + 960);
 		FMemory::Memcpy(W.GetData(), "RIFF", 4); FMemory::Memcpy(W.GetData() + 8, "WAVEfmt ", 8); FMemory::Memcpy(W.GetData() + 36, "data", 4);

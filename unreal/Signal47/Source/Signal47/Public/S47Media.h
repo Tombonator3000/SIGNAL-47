@@ -38,6 +38,10 @@ public:
 	bool Grouped() const { return Sync.IsValid(); }
 	bool Adpcm() const; // the file is IMA ADPCM (S47Adpcm.h), not 16-bit PCM
 	static bool SelfTest(TArray<FString>& Lines);
+	// Self-tests only (the game never waits on the reader): waits up to Seconds of wall clock, polling, until every deck has in
+	// memory the samples its next quantum needs (asking the reader's thread for those it lacks). False if a deck failed or the
+	// deadline passed. A loaded machine can starve the reader for a while; a test that needs streamed samples waits here first.
+	static bool WaitBuffered(const TArray<TSharedPtr<FS47MediaSource>>& Decks, double Seconds = 10.);
 
 protected:
 	virtual void Process(int64 Quantum) override;

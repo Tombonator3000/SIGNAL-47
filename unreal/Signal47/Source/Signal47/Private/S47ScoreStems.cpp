@@ -7,6 +7,7 @@
 #include "S47Score.h"
 #include "Misc/CommandLine.h"
 #include "Misc/FileHelper.h"
+#include "Misc/Guid.h"
 #include "Misc/Parse.h"
 #include "Misc/Paths.h"
 
@@ -266,7 +267,9 @@ bool S47Stems::SelfTest(TArray<FString>& Lines)
 		Check(bStagedOk, TEXT("every staged piece has a working level, and a low-pass between 9 and 12 kHz or none"));
 	}
 	// decks as stems: the group, the tape curve over the sum, a change waiting for its bar line
-	const FString Path = FPaths::ProjectSavedDir() / TEXT("S47StemsSelfTest.wav");
+	// (every run's own files: two self-tests at once must not delete each other's)
+	const FString Run = FGuid::NewGuid().ToString(EGuidFormats::Digits);
+	const FString Path = FPaths::ProjectSavedDir() / FString::Printf(TEXT("S47StemsSelfTest-%s.wav"), *Run);
 	{
 		constexpr int32 Frames = 48000 * 4;
 		TArray<uint8> Bytes; Bytes.SetNumZeroed(44 + Frames * 2);
@@ -289,13 +292,16 @@ bool S47Stems::SelfTest(TArray<FString>& Lines)
 		S->Out()->Connect(C->Destination);
 		S->Leader()->Play();
 		TArray<float> Pcm; Pcm.SetNumZeroed(48000 * 2);
-		// (a quantum at a time with a breath now and then: the reader's thread brings the next chunks in)
-		const auto Render = [&C, &Pcm](int32 N)
+		// (a quantum at a time; before each, wait for the reader's thread to have brought in the chunks it needs: on a loaded
+		// machine the thread can starve for a while, and a deck without its samples stands still and is silent. Only a wait past
+		// its wall-clock deadline counts against the test)
+		bool bBuffered = true;
+		const auto Render = [&C, &Pcm, &Two, &bBuffered](int32 N)
 		{
-			for (int32 Done = 0, K = 0; Done < N; Done += S47Quantum, ++K)
+			for (int32 Done = 0; Done < N; Done += S47Quantum)
 			{
+				bBuffered &= FS47MediaSource::WaitBuffered(Two);
 				C->Render(Pcm.GetData(), S47Quantum, 2);
-				if (K % 8 == 7) FPlatformProcess::Sleep(0.001f);
 			}
 			C->Tick(double(N) / 48000);
 			return double(Pcm[(S47Quantum - 1) * 2]);
@@ -312,6 +318,7 @@ bool S47Stems::SelfTest(TArray<FString>& Lines)
 		const double After = Render(int32(48000 * .8));   // 3.8 s: in
 		Check(FMath::Abs(Before - One) < 2e-4 && Rising > One + .005 && Rising < Both - .005 && FMath::Abs(After - Both) < 3e-4,
 			TEXT("it waits for the bar line, comes in over its fade, and both then pass the curve together"));
+		Check(bBuffered, TEXT("the reader's thread brought every streamed chunk in within its deadline"));
 		Check(Two[0]->CurrentTime() == Two[1]->CurrentTime() && Two[0]->CurrentTime() > 3., TEXT("the stems are on one position"));
 		S->Step(.1);
 		Check(!S->In(1) && S->ChangeAt(1) > C->CurrentTime(), TEXT("and it is set to leave when the tension has gone"));
@@ -323,7 +330,7 @@ bool S47Stems::SelfTest(TArray<FString>& Lines)
 		constexpr int32 Frames = 48000 * 4;
 		TArray<int16> Steady; Steady.Init(int16(3277), Frames);
 		TArray<uint8> Coded; S47Adpcm::Test::Encode(Steady.GetData(), Frames, 1, 512, Coded);
-		const FString AdpcmPath = FPaths::ProjectSavedDir() / TEXT("S47StemsSelfTestAdpcm.wav");
+		const FString AdpcmPath = FPaths::ProjectSavedDir() / FString::Printf(TEXT("S47StemsSelfTestAdpcm-%s.wav"), *Run);
 		FFileHelper::SaveArrayToFile(S47Adpcm::Test::Wave(Coded, 1, 48000, 512, Frames), *AdpcmPath);
 		const TSharedPtr<FS47MediaSource> A = FS47MediaSource::Open(C, FPaths::ConvertRelativePathToFull(AdpcmPath)), Pcm = FS47MediaSource::Open(C, Full);
 		Check(A.IsValid() && Pcm.IsValid() && A->Adpcm() && !Pcm->Adpcm() && FMath::IsNearlyEqual(A->Duration(), Pcm->Duration(), 1e-6),
@@ -339,7 +346,7 @@ bool S47Stems::SelfTest(TArray<FString>& Lines)
 	{
 		// a one-channel stem beside a two-channel one (the staged form may fold a stem whose sides are far under its middle), and
 		// a file at another rate
-		const FString WidePath = FPaths::ProjectSavedDir() / TEXT("S47StemsSelfTestWide.wav"), SlowPath = FPaths::ProjectSavedDir() / TEXT("S47StemsSelfTestSlow.wav");
+		const FString WidePath = FPaths::ProjectSavedDir() / FString::Printf(TEXT("S47StemsSelfTestWide-%s.wav"), *Run), SlowPath = FPaths::ProjectSavedDir() / FString::Printf(TEXT("S47StemsSelfTestSlow-%s.wav"), *Run);
 		const auto Tone = [](const FString& To, int32 Channels, int32 Rate)
 		{
 			constexpr int32 Frames = 48000 * 4; // (the same count of frames in each, whatever the rate)

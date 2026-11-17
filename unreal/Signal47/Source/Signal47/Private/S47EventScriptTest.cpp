@@ -270,14 +270,25 @@ bool S47EventScript::SelfTest(TArray<FString>& Lines)
  }
 
  // ---- every file it reads: parses, known beats, clean; a wired one as it is built in, or said ----
+ // (only the shipped folder is held to it: a draft in Saved/Director/Events or under -S47EventDir is the user's, and is said in a NOTE)
  int32 Files=0;
+ FString Shipped=FPaths::ProjectContentDir()/TEXT("Director/Events");FPaths::NormalizeDirectoryName(Shipped);FPaths::CollapseRelativeDirectories(Shipped);
  for(const FString& Dir:ReadDirs())
  {
+  const bool bShipped=Dir==Shipped;
   TArray<FString> Names;
   IFileManager::Get().FindFiles(Names,*(Dir/TEXT("*.json")),true,false);
   for(const FString& Name:Names)
   {
    FString Text,Why;FS47EventScript S;
+   if(!bShipped)
+   {
+    const bool bOwnRead=FFileHelper::LoadFileToString(Text,*(Dir/Name))&&Read(Text,S,Why);
+    const TArray<FString> OwnErrors=bOwnRead?Lint(S):TArray<FString>();
+    if(!bOwnRead||OwnErrors.Num()||S.Id+TEXT(".json")!=Name)
+     Lines.Add(FString::Printf(TEXT("NOTE event scripts: %s in %s (not shipped) does not parse or keep to the rules%s"),*Name,*Dir,!bOwnRead?*(TEXT(": ")+Why):OwnErrors.Num()?*(TEXT(": ")+OwnErrors[0]):TEXT("")));
+    continue;
+   }
    ++Files;
    if(!FFileHelper::LoadFileToString(Text,*(Dir/Name))){Check(false,Name+TEXT(" could not be read"));continue;}
    const bool bRead=Read(Text,S,Why);
