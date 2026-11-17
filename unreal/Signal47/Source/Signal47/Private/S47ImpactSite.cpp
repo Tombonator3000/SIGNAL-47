@@ -490,36 +490,67 @@ void FS47ImpactSiteFx::Lay(const FIn& In)
  if(UNiagaraComponent* C=RootFx.Get())C->SetWorldLocation(S47Three::ToUE(Ground(.2,-.3)));
  if(UNiagaraComponent* C=TrailFx.Get())C->SetWorldLocation(S47Three::ToUE(Up5-FVector(0,.2,0)));
  if(UNiagaraComponent* C=SparkFx.Get())C->SetWorldLocation(S47Three::ToUE(ArcAt));
- LaidKey=In.Key;bLaidMeasured=In.bMeasured;NextSpark=-1;
+ // A shape with fewer cards than the last one (the key changed while it was drawn): the rest are put away.
+ for(int32 I=CardsUsed;I<Cards.Num();++I)if(UStaticMeshComponent* C=Cards[I].Get())C->SetVisibility(false);
+ for(int32 I=0;I<CardsUsed;++I)if(UStaticMeshComponent* C=Cards[I].Get())C->SetVisibility(bVisible);
+ LaidKey=In.Key;bLaidMeasured=In.bMeasured;NextSpark=-1;GlassWas=ScarWas=-1;
  UE_LOG(LogS47Impact,Display,TEXT("S47: impact site %s laid (%s): %d pieces, %d scorch cards, the ground %s"),*In.Key,*In.Variant,Laid,CardsUsed,In.bMeasured?TEXT("read"):TEXT("not read yet"));
 }
 
 // No bush growing up through it. The ground cover's own patches are told nothing grows there (they make those cells again); Caliche's
-// and the route's plants are shrunk to nothing as the town's are under its boxes (FS47TownSites::HidePlants), and put back when the
-// site goes.
+// and the route's plants are shrunk to nothing as the town's are under its boxes (FS47TownSites::HidePlants), and put back whenever
+// the site is not drawn. Which plants those are is found once for a site and kept (Hidden: each with where it stood), so that the
+// mark coming back into view costs a handful of writes; the batches are gone through again only when one of them has changed.
+namespace S47ImpactLocal
+{
+ bool IsPlants(const UInstancedStaticMeshComponent* C){const FString Name=C?C->GetName():FString();return C&&(Name.StartsWith(TEXT("Nature_"))||Name.StartsWith(TEXT("RouteNature_")));}
+ void Rebuilt(const TSet<UInstancedStaticMeshComponent*>& Touched)
+ {
+  for(UInstancedStaticMeshComponent* C:Touched){C->MarkRenderStateDirty();if(auto* Tree=Cast<UHierarchicalInstancedStaticMeshComponent>(C))Tree->BuildTreeIfOutdated(false,true);}
+ }
+ // The instance of C that stands where Was stood: at Index if the batch is as it was, else looked for (the batch was made again).
+ int32 Find(UInstancedStaticMeshComponent* C,int32 Index,const FTransform& Was)
+ {
+  FTransform T;
+  if(Index<C->GetInstanceCount()&&C->GetInstanceTransform(Index,T,true)&&T.GetLocation().Equals(Was.GetLocation(),1.))return Index;
+  for(int32 I=0;I<C->GetInstanceCount();++I)if(C->GetInstanceTransform(I,T,true)&&T.GetLocation().Equals(Was.GetLocation(),1.))return I;
+  return INDEX_NONE;
+ }
+}
 void FS47ImpactSiteFx::Plants(const FIn& In)
 {
  using namespace S47ImpactSite;
  AS47Web* W=In.W;
  const FQuat Turn=S47Three::Euler(0,In.Yaw,0);
  // (The ground cover is told once for a site, also when the site is hidden and shown again: its blocks stay until the patch is made again.)
- if(BurntKey!=In.Key){RestorePlants();BurntFlora.Reset();BurntKey=In.Key;PlantTries=0;PlantIn=0;}
+ if(BurntKey!=In.Key){RestorePlants();Hidden.Reset();Scanned.Reset();BurntFlora.Reset();BurntKey=In.Key;PlantIn=0;}
  if(In.Flora)for(const TSharedPtr<FS47Flora>& F:*In.Flora)
  {
   if(!F||BurntFlora.ContainsByPredicate([&F](const TWeakPtr<FS47Flora>& Was){return Was.Pin()==F;}))continue;
   for(const FVector& Sq:BurnSquares(Shape))F->Burn(In.Center+Turn.RotateVector(FVector(Sq.X,0,Sq.Y)),Sq.Z);
   BurntFlora.Add(F);
  }
- // The scene's plant batches may come after the site: a few tries, a few seconds apart, until some have been seen.
- if(PlantTries>=6||In.T<PlantIn)return;
- PlantIn=In.T+5;++PlantTries;
+ // Every few seconds: are the plant batches the ones that were gone through, each with as many plants as it had? (The scene's
+ // batches may come after the site, or be made again.) Then nothing more than putting the kept ones away again if they are out.
+ if(In.T<PlantIn)return;
+ PlantIn=In.T+4;
  TArray<UInstancedStaticMeshComponent*> All;W->GetComponents<UInstancedStaticMeshComponent>(All);
- int32 Kinds=0,Gone=0;
+ All.RemoveAll([](const UInstancedStaticMeshComponent* C){return !S47ImpactLocal::IsPlants(C);});
+ bool bSame=All.Num()==Scanned.Num();
+ for(int32 I=0;bSame&&I<All.Num();++I){const int32* N=Scanned.Find(All[I]);bSame=N&&*N==All[I]->GetInstanceCount();}
+ // (A batch filled again with as many plants as before has them at their own size: the first kept one tells.)
+ if(bSame&&bShrunk&&Hidden.Num())
+ {
+  UInstancedStaticMeshComponent* C=Hidden[0].C.Get();FTransform T;
+  bSame=C&&Hidden[0].Index<C->GetInstanceCount()&&C->GetInstanceTransform(Hidden[0].Index,T,true)&&T.GetScale3D().GetMax()<.001&&T.GetLocation().Equals(Hidden[0].Was.GetLocation(),1.);
+ }
+ if(bSame&&(bShrunk||ShrinkPlants()))return;
+ // Changed, or one of the kept plants is no longer where it stood: put back what can be found, and go through them all again.
+ RestorePlants();Hidden.Reset();Scanned.Reset();
+ TSet<UInstancedStaticMeshComponent*> Touched;
  for(UInstancedStaticMeshComponent* C:All)
  {
-  const FString Name=C?C->GetName():FString();
-  if(!C||!(Name.StartsWith(TEXT("Nature_"))||Name.StartsWith(TEXT("RouteNature_"))))continue;
-  ++Kinds;bool bAny=false;
+  Scanned.Add(C,C->GetInstanceCount());
   for(int32 I=0;I<C->GetInstanceCount();++I)
   {
    FTransform T;
@@ -529,26 +560,49 @@ void FS47ImpactSiteFx::Plants(const FIn& In)
    if(!Burnt(Shape,Rel.X,Rel.Z))continue;
    FHidden H;H.C=C;H.Index=I;H.Was=T;Hidden.Add(H);
    FTransform Small=T;Small.SetScale3D(FVector(.0001));
-   C->UpdateInstanceTransform(I,Small,true,false,true);bAny=true;++Gone;
+   C->UpdateInstanceTransform(I,Small,true,false,true);Touched.Add(C);
   }
-  if(bAny){C->MarkRenderStateDirty();if(auto* Tree=Cast<UHierarchicalInstancedStaticMeshComponent>(C))Tree->BuildTreeIfOutdated(false,true);}
  }
- if(Kinds>0)PlantTries=6;
- if(Gone>0)UE_LOG(LogS47Impact,Display,TEXT("S47: impact site %s: %d plants on the burnt ground shrunk away (%d plant batches)"),*In.Key,Gone,Kinds);
+ S47ImpactLocal::Rebuilt(Touched);
+ bShrunk=true;
+ if(Hidden.Num())UE_LOG(LogS47Impact,Display,TEXT("S47: impact site %s: %d plants on the burnt ground shrunk away (%d plant batches)"),*In.Key,Hidden.Num(),All.Num());
 }
-void FS47ImpactSiteFx::RestorePlants()
+// The kept plants put away again. False: one of them is not where it stood (its batch was made again): they must be found anew.
+bool FS47ImpactSiteFx::ShrinkPlants()
 {
  TSet<UInstancedStaticMeshComponent*> Touched;
- for(const FHidden& H:Hidden)if(UInstancedStaticMeshComponent* C=H.C.Get()){if(H.Index<C->GetInstanceCount()){C->UpdateInstanceTransform(H.Index,H.Was,true,false,true);Touched.Add(C);}}
- for(UInstancedStaticMeshComponent* C:Touched){C->MarkRenderStateDirty();if(auto* Tree=Cast<UHierarchicalInstancedStaticMeshComponent>(C))Tree->BuildTreeIfOutdated(false,true);}
- Hidden.Reset();
+ bool bAll=true;
+ for(const FHidden& H:Hidden)
+ {
+  UInstancedStaticMeshComponent* C=H.C.Get();FTransform T;
+  if(!C||H.Index>=C->GetInstanceCount()||!C->GetInstanceTransform(H.Index,T,true)||!T.GetLocation().Equals(H.Was.GetLocation(),1.)){bAll=false;break;}
+  FTransform Small=H.Was;Small.SetScale3D(FVector(.0001));
+  C->UpdateInstanceTransform(H.Index,Small,true,false,true);Touched.Add(C);
+ }
+ S47ImpactLocal::Rebuilt(Touched);
+ bShrunk=true; // (also when one was missing: RestorePlants then puts back the ones that were put away just now)
+ return bAll;
+}
+// Every plant that was put away, back as it stood: found by where it stood, never by its number alone, so that a batch made again or
+// in another order gets no plant's transform on another plant. One that is nowhere any more went with its batch, at its own size.
+void FS47ImpactSiteFx::RestorePlants()
+{
+ if(!bShrunk)return;
+ TSet<UInstancedStaticMeshComponent*> Touched;
+ for(const FHidden& H:Hidden)if(UInstancedStaticMeshComponent* C=H.C.Get())
+ {
+  const int32 At=S47ImpactLocal::Find(C,H.Index,H.Was);
+  if(At!=INDEX_NONE){C->UpdateInstanceTransform(At,H.Was,true,false,true);Touched.Add(C);}
+ }
+ S47ImpactLocal::Rebuilt(Touched);
+ bShrunk=false;
 }
 
 void FS47ImpactSiteFx::StopFx()
 {
  for(TWeakObjectPtr<UNiagaraComponent>* P:{&ColumnFx,&TrailFx,&RootFx,&SparkFx})if(UNiagaraComponent* C=P->Get())if(C->IsActive())C->Deactivate();
  for(TWeakObjectPtr<UPointLightComponent>* P:{&GlowLamp,&TrailLamp,&FlashLamp})if(UPointLightComponent* L=P->Get()){L->SetIntensity(0);L->SetVisibility(false);}
- bFx=false;NextSpark=-1;
+ bFx=false;bFlashOn=false;bSmokeSet[0]=bSmokeSet[1]=false;NextSpark=-1;SlowAt=-1e9;
 }
 
 void FS47ImpactSiteFx::Show(const FIn& In,FOut& Out)
@@ -560,10 +614,11 @@ void FS47ImpactSiteFx::Show(const FIn& In,FOut& Out)
  if(!W||!W->GetRootComponent()||!ShapeOf(In.Variant).bHeat){Hide();return;}
  if(For.Get()!=W)
  {
-  // A new area's actor: what was made went with the old one.
+  // A new area's actor: what was made went with the old one. Its plants first, back as they stood, if it is still there.
+  RestorePlants();Scanned.Reset();GlassWas=ScarWas=-1;bFlashOn=false;bSmokeSet[0]=bSmokeSet[1]=false;
   for(auto& Row:Ism)for(auto& C:Row)C.Reset();
   for(auto& M:Mat)M.Reset();
-  Cards.Reset();ScorchMap.Reset();FurrowMap.Reset();Hidden.Reset();BurntFlora.Reset();BurntKey.Reset();LaidKey.Reset();
+  Cards.Reset();ScorchMap.Reset();FurrowMap.Reset();Hidden.Reset();BurntFlora.Reset();BurntKey.Reset();LaidKey.Reset();CardsUsed=0;
   GlowLamp.Reset();TrailLamp.Reset();FlashLamp.Reset();ColumnFx.Reset();TrailFx.Reset();RootFx.Reset();SparkFx.Reset();
   For=W;bMade=false;bVisible=false;bFx=false;
  }
@@ -583,16 +638,27 @@ void FS47ImpactSiteFx::Show(const FIn& In,FOut& Out)
   if(C->IsVisible()!=bOn)C->SetVisibility(bOn);
  }
  Plants(In);
- // The glass dusts over, the scorch greys.
- if(UMaterialInstanceDynamic* G=Mat[int32(ETone::Glass)].Get())
+ // The glass dusts over, the scorch greys: written when they have changed (over hours), so a cold mark is written once.
+ if(FMath::Abs(L.Glass-GlassWas)>.004)
  {
-  G->SetScalarParameterValue(TEXT("Roughness"),float(FMath::Lerp(.42,.07,L.Glass)));
-  G->SetVectorParameterValue(TEXT("Color"),FMath::Lerp(PaleCol*.35f,GlassCol,float(L.Glass)));
+  GlassWas=L.Glass;
+  if(UMaterialInstanceDynamic* G=Mat[int32(ETone::Glass)].Get())
+  {
+   G->SetScalarParameterValue(TEXT("Roughness"),float(FMath::Lerp(.42,.07,L.Glass)));
+   G->SetVectorParameterValue(TEXT("Color"),FMath::Lerp(PaleCol*.35f,GlassCol,float(L.Glass)));
+  }
  }
- for(int32 I=0;I<CardsUsed;++I)if(UStaticMeshComponent* C=Cards.IsValidIndex(I)?Cards[I].Get():nullptr)if(auto* Mid=Cast<UMaterialInstanceDynamic>(C->GetMaterial(0)))
-  Mid->SetVectorParameterValue(TEXT("Color"),FMath::Lerp(PaleCol*.6f,AshCol,float((L.Scar-.75)/.25)));
+ if(FMath::Abs(L.Scar-ScarWas)>.004)
+ {
+  ScarWas=L.Scar;
+  for(int32 I=0;I<CardsUsed;++I)if(UStaticMeshComponent* C=Cards.IsValidIndex(I)?Cards[I].Get():nullptr)if(auto* Mid=Cast<UMaterialInstanceDynamic>(C->GetMaterial(0)))
+   Mid->SetVectorParameterValue(TEXT("Color"),FMath::Lerp(PaleCol*.6f,AshCol,float((L.Scar-.75)/.25)));
+ }
+ // The coals and their glow breathe slowly: twenty times a second is as smooth as every frame.
+ const bool bSlow=In.T-SlowAt>=.05||In.T<SlowAt;
+ if(bSlow)SlowAt=In.T;
  // The coals: each tone glowing and fading out of step with the others, duller red as they cool (as the ring's, StepEmbers).
- if(bHot)for(int32 E=0;E<3;++E)if(UMaterialInstanceDynamic* Mid=Mat[int32(ETone::EmberDull)+E].Get())
+ if(bHot&&bSlow)for(int32 E=0;E<3;++E)if(UMaterialInstanceDynamic* Mid=Mat[int32(ETone::EmberDull)+E].Get())
  {
   const double Flick=.72+.18*FMath::Sin(In.T*1.7+E*2.3)+.1*FMath::Sin(In.T*4.3+E*4.4);
   Mid->SetScalarParameterValue(TEXT("EmissivePower"),EmberGlow[E]*float(FMath::Clamp(L.Heat*Flick,0.,1.2)));
@@ -603,17 +669,26 @@ void FS47ImpactSiteFx::Show(const FIn& In,FOut& Out)
  if(!bNear){if(bFx)StopFx();return;}
  bFx=true;
  const auto SetLamp=[](UPointLightComponent* Lc,float Lm){if(!Lc)return;Lc->SetIntensity(Lm);const bool bOn=Lm>.5f;if(Lc->IsVisible()!=bOn)Lc->SetVisibility(bOn);};
- SetLamp(GlowLamp.Get(),GlowLumens(L.Heat,In.T));
- SetLamp(TrailLamp.Get(),Shape.bFurrow?float(TrailLm*L.Heat*(.8+.2*FMath::Sin(In.T*2.3+1.))):0.f);
- const auto Smoke=[](UNiagaraComponent* C,const S47FxPass::FSmoke& S)
+ if(bSlow)
+ {
+  SetLamp(GlowLamp.Get(),GlowLumens(L.Heat,In.T));
+  SetLamp(TrailLamp.Get(),Shape.bFurrow?float(TrailLm*L.Heat*(.8+.2*FMath::Sin(In.T*2.3+1.))):0.f);
+ }
+ // The smoke's parameters go to its system only when they have changed (the heat over hours, the wind over minutes), or it starts.
+ const auto Smoke=[this](int32 Which,UNiagaraComponent* C,const S47FxPass::FSmoke& S)
  {
   if(!C)return;
-  if(S.Rate<=0){if(C->IsActive())C->Deactivate();return;}
+  if(S.Rate<=0){if(C->IsActive())C->Deactivate();bSmokeSet[Which]=false;return;}
+  const S47FxPass::FSmoke& Was=SmokeWas[Which];
+  const bool bSame=bSmokeSet[Which]&&C->IsActive()&&FMath::Abs(S.Rate-Was.Rate)<.05f&&S.Velocity.Equals(Was.Velocity,3.)&&FMath::Abs(S.Rise-Was.Rise)<.5f&&FMath::Abs(S.Spread-Was.Spread)<.5f
+   &&FMath::Abs(S.Size-Was.Size)<.5f&&FMath::Abs(S.Grow-Was.Grow)<2.f&&FMath::Abs(S.Life-Was.Life)<.05f&&S.Color.Equals(Was.Color,.004f);
+  if(bSame)return;
   S47FxPass::Apply(C,S47FxPass::SmokeFrame(S));
+  SmokeWas[Which]=S;bSmokeSet[Which]=true;
   if(!C->IsActive()){C->SetVisibility(true);C->Activate(true);}
  };
- Smoke(ColumnFx.Get(),Column(L,In.WindUE,In.Tier));
- Smoke(TrailFx.Get(),Shape.bFurrow?Trail(L,In.WindUE,In.Tier):S47FxPass::FSmoke{});
+ Smoke(0,ColumnFx.Get(),Column(L,In.WindUE,In.Tier));
+ Smoke(1,TrailFx.Get(),Shape.bFurrow?Trail(L,In.WindUE,In.Tier):S47FxPass::FSmoke{});
  if(UNiagaraComponent* C=RootFx.Get())
  {
   // Tom's chimney smoke at the column's root while it is a column (not for the next day's wisps).
@@ -624,7 +699,7 @@ void FS47ImpactSiteFx::Show(const FIn& In,FOut& Out)
  // Now and then it arcs from what is buried (blue-white, a flash on the ground, a crackle), or a coal pops.
  float Flash=0;
  if(In.T-FlashAt<FlashS&&!In.bCalm)Flash=FlashLm*float(FMath::Square(1.-(In.T-FlashAt)/FlashS))*(FMath::Fmod(In.T*31.,1.)<.3?.4f:1.f);
- SetLamp(FlashLamp.Get(),Flash);
+ if(Flash>0||bFlashOn){SetLamp(FlashLamp.Get(),Flash);bFlashOn=Flash>0;}
  if(L.Sparks<=.02){NextSpark=-1;return;}
  if(NextSpark<0||NextSpark>In.T+40)NextSpark=In.T+SparkGap(L.Sparks,FMath::FRand())*.5;
  if(In.T<NextSpark)return;
@@ -649,8 +724,8 @@ void FS47ImpactSiteFx::Show(const FIn& In,FOut& Out)
 void FS47ImpactSiteFx::Hide()
 {
  if(bFx)StopFx();
- if(!Hidden.IsEmpty())RestorePlants();
- PlantTries=0;PlantIn=0;
+ RestorePlants(); // (kept in Hidden: put away again, without going through the batches, when it is drawn again)
+ PlantIn=0;
  if(!bVisible)return;
  for(auto& Row:Ism)for(auto& W:Row)if(UInstancedStaticMeshComponent* C=W.Get())C->SetVisibility(false);
  for(auto& W:Cards)if(UStaticMeshComponent* C=W.Get())C->SetVisibility(false);

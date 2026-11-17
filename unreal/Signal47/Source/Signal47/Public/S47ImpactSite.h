@@ -123,13 +123,18 @@ private:
  FString LaidKey,BurntKey;
  S47ImpactSite::FShape Shape;
  S47ImpactSite::FLevels Last;
- double NextSpark=-1,FlashAt=-1e9,PlantIn=0,LastAge=0;
- int32 Laid=0,CardsUsed=0,Fired=0,PlantTries=0;
- bool bLaidMeasured=false,bVisible=false,bFx=false,bMade=false;
+ // The plant batches as they were when they were last gone through (each one's count): gone through again only when one has changed.
+ TMap<TWeakObjectPtr<UInstancedStaticMeshComponent>,int32> Scanned;
+ // What was last written, so that a value is written only when it has changed: the glass and the scorch, and each smoke's parameters.
+ S47FxPass::FSmoke SmokeWas[2];
+ double NextSpark=-1,FlashAt=-1e9,PlantIn=0,LastAge=0,GlassWas=-1,ScarWas=-1,SlowAt=-1e9;
+ int32 Laid=0,CardsUsed=0,Fired=0;
+ bool bLaidMeasured=false,bVisible=false,bFx=false,bMade=false,bShrunk=false,bFlashOn=false,bSmokeSet[2]={false,false};
  void Make(AS47Web* W);
  void Lay(const FIn& In);
  void Plants(const FIn& In);
  void RestorePlants();
+ bool ShrinkPlants();
  void StopFx();
  UStaticMeshComponent* Card(AS47Web* W,int32 I,bool bFurrow);
  UTexture2D* MapFor(bool bFurrow);

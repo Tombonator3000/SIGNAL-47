@@ -3603,7 +3603,7 @@ void FS47Happenings::PlaceSites()
    if(S47ImpactSite::ShapeOf(S.Variant).bHeat&&M->Web&&M->Freeform)
    {
     FS47ImpactSiteFx::FIn In;In.W=M->Web.Get();In.Key=FString::Printf(TEXT("bigmark_%s_%d_%d"),*S.Variant,S.Night,S.Serial);In.Variant=S.Variant;
-    In.Center=At;In.Yaw=S.Yaw;In.Tilt=Tilt;In.Seed=S.Night*131+S.Serial;In.Floor=M->Player->Floor;In.bMeasured=Away<300;
+    In.Center=At;In.Yaw=S.Yaw;In.Tilt=Tilt;In.Seed=S.Night*131+S.Serial;if(M->Player)In.Floor=M->Player->Floor;In.bMeasured=Away<300;
     In.AgeS=S47ImpactSite::AgeOf(M->Freeform->Clock(),S.Until);In.AwayM=Away;In.T=M->T;In.Tier=S47FxPass::Tier(M);In.bCalm=M->Flow&&M->Flow->bCalmFlash;
     const S47Weather::FLive& Air=S47Weather::Live();
     if(Air.bOn)In.WindUE=S47Three::DirToUE(FVector(Air.DirX,0,Air.DirZ)).GetSafeNormal2D()*(Air.Mph*44.7);
