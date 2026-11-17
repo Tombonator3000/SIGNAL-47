@@ -148,3 +148,24 @@ Kabinens gamle gulv- og seteryggflater klippes lokalt før nye seter og gulv til
 Etter kabingenerering kjøres `split_jeep_wheels.py --source <kandidat>/classic_jeep --output <hjulderivat> --strategy reference --export` i Blender gjennom samme produksjonsreservasjon. LOD1s målte hjuløyer styrer klassifiseringen av originale flater i LOD0 og LOD2. Karosseriet og de fire hjulene utgjør en fullstendig, komplementær deling; ingen erstatningsdekk lages. Hvert hjul eksporteres relativt til sitt målte nav, med opprinnelige UV-er, materialer og hjørnedata. Det private `wheel_anchors.json` angir nav, radius og kontroller per LOD. Kildeblenden forblir urørt.
 
 Hjulmanifestets fem deler importeres med den eksisterende `import_assets.py`, etter kabinens sju deler via `import_interior.py`. Runtime velger hjulfritt karosseri og alle fire hjul samlet; ved manglende del beholdes det komplette karosseriet med faste hjul. Den eksisterende kjøredriveren leverer rulling, styring og fjæring. Blender-kontroller alene beviser ikke bevegelser eller materialuttrykk i Unreal; målrettet native kjøring og visuell kontroll kreves før levering.
+
+## Jeep 2: ny, egen SARO-bil etter Toms referanser (17. november 2026)
+
+**Status:** Blender-leveranse og kode klar; ikke importert eller prøvd i spillet. Egen design uten merker; ingen kildemodell.
+
+`jeep2_labels.py` (vanlig python3 med PIL) tegner etikettatlas, «SARO 07»-dekal og en forhåndsvisning av det levende dashbordlerretet. `jeep2_cab.py` bygger kupé og dashbord, `jeep2_body.py` hele bilen (karosseri, hjul, veltebøyle, rack) og skriver leveransen. `jeep2_soft.py` er en ren CPU-visning for layout, `jeep2_sheet.py` setter stillbilder ved siden av referansen. Alt privat havner i `~/scratch-bm/jeep-model-20261117`, aldri i Git.
+
+Hver Blender-kjøring er kort og går bare når ingen leveranse pågår (ingen `mergegate/DELIVERING`, ingen motor-/leveransejobb). Rekkefølge:
+
+```bash
+python3 jeep2_labels.py
+blender -b --factory-startup -P jeep2_body.py -- --no-export --bake-group Dash     # så Floor, Body, Wheels: én gruppe per kjøring
+blender -b --factory-startup -P jeep2_body.py -- --bake-reuse --render kontroll    # leveranse med tre LOD-er + fire stillbilder
+python3 import_jeep2.py --manifest ~/scratch-bm/jeep-model-20261117/delivery/manifest.json   # bare plan, utenfor Unreal
+```
+
+Leveransen følger formatet til `import_assets.py` (manifest, `model_contract.json`, `materials.json`, tre målte LOD-er per del). Slitte flater er bakt til BaseColor/Normal/ORM per gruppe (Dash 4K, Floor 2K, Body 4K, Wheels 2K, hjulene deler ett sett); etiketter, dekal, levende flater, glass, speil og lykter er egne slots. Lyktene har hjørnefarger for `S47Headlamp`/`S47Taillamp` slik den gamle Jeepen har.
+
+Native import (root, i et motorvindu): `S47_JEEP2_MANIFEST`, `S47_JEEP2_REPORT` og `S47_JEEP2_APPLY=1`, deretter `UnrealEditor-Cmd Signal47.uproject -run=pythonscript -script=Tools/tripofleet/import_jeep2.py -EnablePlugins=GeometryScripting -unattended -nullrhi -nosplash`. Delene havner i `/Game/Licensed/TripoFleet/jeep2`.
+
+Spillet (`S47TripoFleet.cpp`, `InstallJeep2`) binder den nye bilen bare når alle 34 delene finnes; ellers, og med `-S47OldJeep`, står den forrige Jeepen urørt. Førerøye, ratthub og -akse, måleplan, kompass, bobblehead og speilankere er de samme. Nytt: viserpunkter, lamper og nøkler på det nye dashbordet, 0–100 på speedometeret, treffbokser for radio, CB og tenningsnøkkel, symmetriske nav og 2,2 m akselavstand (framakselen 0,41 m lenger bak). Ankerne står i leveransens `anchors.json`.

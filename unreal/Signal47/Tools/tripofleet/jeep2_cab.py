@@ -606,8 +606,8 @@ def materials():
     worn('DashBlack', (.011, .011, .0105), .5, edge=(.17, .16, .145), edge_metal=.7, wear=.68, chips=.85, dust=.46, bump=.35, dustcol=(.16, .125, .085), ground=.55)
     worn('Cream', (.70, .655, .53), .5, edge=(.11, .065, .04), wear=.62, chips=.7, dust=.36, bump=.12, bscale=500, dustcol=(.38, .30, .2), ground=1.)
     worn('Vinyl', (.013, .012, .0115), .48, edge=(.06, .05, .042), wear=.72, chips=.75, dust=.36, bump=.6, bscale=420, dustcol=(.16, .125, .085))
-    worn('Rubber', (.011, .011, .011), .8, edge=(.035, .033, .03), wear=.5, chips=.3, dust=.6, bump=.3, dustcol=(.17, .135, .09), ground=.5)
-    worn('Tyre', (.012, .012, .012), .85, edge=(.04, .038, .035), wear=.5, chips=.2, dust=.5, bump=.4, dustcol=(.2, .16, .11), ground=.9)
+    worn('Rubber', (.011, .011, .011), .8, edge=(.035, .033, .03), wear=.5, chips=.3, dust=.6, bump=.3, dustcol=(.17, .135, .09), ground=.3)
+    worn('Tyre', (.012, .012, .012), .85, edge=(.04, .038, .035), wear=.5, chips=.2, dust=.5, bump=.4, dustcol=(.2, .16, .11), ground=.6)
     worn('Steel', (.33, .33, .32), .42, 1., edge=(.5, .5, .49), edge_metal=1., wear=.5, chips=.3, dust=.3, bump=.15)
     worn('Chrome', (.72, .72, .71), .16, 1., edge=(.6, .58, .55), edge_metal=1., wear=.3, chips=.5, dust=.22, bump=.08)
     worn('Plastic', (.012, .012, .012), .36, edge=(.055, .055, .053), wear=.6, chips=.6, dust=.3, bump=.15, dustcol=(.16, .125, .085))
@@ -706,7 +706,7 @@ def unwrap():
 def bake(preview=0, only=None, reuse=False):
     """Cycles CPU bake of the procedural worn shaders into base colour, normal and AO/roughness/metal per group."""
     import numpy as np
-    scene = bpy.context.scene; scene.render.engine = 'CYCLES'; scene.cycles.device = 'CPU'; scene.cycles.samples = 12
+    scene = bpy.context.scene; scene.render.engine = 'CYCLES'; scene.cycles.device = 'CPU'; scene.cycles.samples = 8
     try:   # the GPU keeps each gated Blender run short; CPU if it is not there
         prefs = bpy.context.preferences.addons['cycles'].preferences; prefs.compute_device_type = 'OPTIX'; prefs.get_devices()
         for device in prefs.devices: device.use = device.type == 'OPTIX'
