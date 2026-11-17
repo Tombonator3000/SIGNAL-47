@@ -396,7 +396,7 @@ void Tick(AS47Web* W, float Dt)
    M->Night->Flashlight->bHave = true; M->Night->Flashlight->bOn = true;
   }
   if (M->UI && M->Flow) {
-   if (V.State == EState::MenuTitle) { FS47TitleOpts O; O.bGate = false; S.Title = M->UI->Title(O); }
+   if (V.State == EState::MenuTitle) { FS47TitleOpts O; S.Title = M->UI->Title(O); }
    if (V.State == EState::MenuPause) M->UI->Pause(M->Flow->Settings());
    if (V.State == EState::MenuSettings) M->Flow->OpenTestView(TEXT("settings:picture"));
    if (V.State == EState::MenuSave) M->Flow->OpenTestView(TEXT("save"));

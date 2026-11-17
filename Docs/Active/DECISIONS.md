@@ -4,6 +4,18 @@
 
 Dette dokumentet samler beslutninger som ellers ligger spredt i historiske notater. Det dokumenterer føringer, ikke at funksjonene er ferdig implementert. Se [STATUS](STATUS.md) for levering og [TODO](TODO.md) for arbeidet som gjenstår.
 
+## Tom 17. november: oppstartsbåndet
+
+Tom 17. november: oppstartsteksten («SARO / SYSTEM INITIALIZATION») og «PRESS ANY KEY» henger igjen fra webspillet og skal bort. I stedet starter spillet som en VHS-kassett sent på kvelden på 1980-tallet. Kode: `BUMPER-20261117`.
+
+- **Innhold:** en animert logo i typisk 1980-tallsstil for Toms spillfirma, «Toms happy happy funtimes emporium», med advarsel, sporingsfeil og litt skurring. Først var planen at den amerikanske nasjonalsangen skulle bryte inn før menyen; det ble endret, se under.
+- **Stil (Toms liste):** 3D-krom og gull, rutenett mot horisonten, lasere og stjernehimmel, lysspor etter bokstavene (Scanimate), fet retroskrift og neonskrift for «Home Video», syntfanfare med «whoosh», og båndets egne feil: sporingslinjer, flimring, fargeblødning og et varmt, litt uskarpt bilde.
+- **Toms referansebilder** (advarselskort, fargestolper, varselplakat, sign-off) gir stemningen. Ingen tekster, segl eller ansikter hentes derfra, og ingen ekte etatssegl brukes.
+- **Etter første utkast (Tom samme dag):** «Flott, nesten perfekt», men overgangen til nasjonalsangen fungerte ikke. Nasjonalsangen og flagget er tatt bort: logoen glitcher rett over til hovedmenyen. På veien glimter et romvesen av Roswell-typen inn to ganger, formet av selve TV-snøen, for uro og frempek: først stille, så nærmere, med munnen åpen mens ansiktet strekkes ut og glir vekk, som om det skriker.
+- **Slik er det løst:** båndet spilles mens spillet laster. Åpningen varer 14,3 s. Logoen holder seg så i en sløyfe på fire sekunder til spillet er klart, og avslutningen (1,9 s) fører over i menyen, uten «PRESS ANY KEY». Etter at spillet er klart, hopper en tast, et museklikk eller en knapp på kontrolleren over resten. Automatiske prøver kjører uten bånd.
+- **Gjenbruk:** bildepakken bygger på formatet til TV-programmet i spillet. Logoen, kortene, ansiktet og musikken lages av `Tools/bumper`.
+- **Navnet på skjermen:** «TOM'S HAPPY HAPPY FUNTIMES EMPORIUM» med engelsk apostrof, til Tom sier noe annet.
+
 ## Tom 17. november morgen: tallene fra nattskiftet
 
 Toms svar på morgenrapporten. Kode: `loop-r14b`.

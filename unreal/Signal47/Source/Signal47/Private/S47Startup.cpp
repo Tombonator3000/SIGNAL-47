@@ -26,6 +26,7 @@
 #include "PipelineStateCache.h"
 #include "PipelineFileCache.h"
 #include "S47Audio.h"
+#include "S47Bumper.h"
 #include "S47Main.h"
 #include "S47Theme.h"
 #include "S47Walker.h"
@@ -162,6 +163,8 @@ namespace
 					]
 				]
 				+ SOverlay::Slot()[S47Theme::Scanlines(0.1f)]
+				// BUMPER-20261117: the start tape over the text while it plays (collapsed after: the text shows again)
+				+ SOverlay::Slot()[S47Bumper::MakeLayer()]
 			];
 		}
 		virtual bool SupportsKeyboardFocus() const override { return true; }
@@ -245,6 +248,7 @@ namespace
 				}
 			}
 		}
+		S47Bumper::StartupReady(); // (the tape, if it still plays, goes on over the title; keys may skip it from now)
 		if (GStartup.Screen.IsValid() && GEngine && GEngine->GameViewport) GEngine->GameViewport->RemoveViewportWidgetContent(GStartup.Screen.ToSharedRef());
 		GStartup.Screen.Reset();
 		if (!GStartup.bBypass && !bNewMenuPause && FSlateApplication::IsInitialized())
@@ -303,6 +307,7 @@ void S47Startup::Initialize()
 	// viewport copy then covers the rendered warmup, so no unfinished world frame is exposed.
 	GPreLoadMap = FCoreUObjectDelegates::PreLoadMap.AddLambda([](const FString&)
 	{
+		S47Bumper::OnPreLoadMap(); // BUMPER-20261117: the first map load only; before the loading screen, which shows it
 		if (GIsEditor || FParse::Param(FCommandLine::Get(), TEXT("S47NoStartup")) || !IsMoviePlayerEnabled()) return;
 		FLoadingScreenAttributes Loading;
 		Loading.bMoviesAreSkippable = false;
@@ -314,6 +319,7 @@ void S47Startup::Initialize()
 
 void S47Startup::Shutdown()
 {
+	S47Bumper::Shutdown();
 	GRequestedWindowSize.Reset();
 	if (GPreLoadMap.IsValid()) FCoreUObjectDelegates::PreLoadMap.Remove(GPreLoadMap);
 	GPreLoadMap.Reset();

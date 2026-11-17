@@ -31,6 +31,7 @@
 #include "SS47Dev.h"
 #include "S47DevEvents.h"
 #include "S47Taken.h"
+#include "S47Bumper.h"
 #include "Misc/App.h"
 #include "HAL/PlatformProcess.h"
 #include "HAL/FileManager.h"
@@ -878,11 +879,14 @@ bool US47Flow::CompleteStoryTitle()
 void US47Flow::ShowTitle()
 {
  RememberTitleErasure();
-	// The first time the menu waits behind "Click or press any key", so that first key brings in
-	// the music; back from a night the sound is already going and it starts at once. Not for the
-	// tests, which click their way straight in.
-	const bool bGate = !bSoundUnlocked && !SmokeTest();
+	// BUMPER-20261117: no "press any key" gate (Unreal needs no first gesture for its sound). The first time, the music
+	// and the menu's keys wait for the start tape (S47Bumper) to end or be skipped; with no tape, and back from a night, at once.
 	if (bSoundUnlocked) MenuMusic();
+	else
+	{
+		TWeakObjectPtr<US47Flow> Unlock = this;
+		S47Bumper::WhenOver([Unlock] { if (!Unlock.IsValid()) return; Unlock->bSoundUnlocked = true; Unlock->MenuMusic(); });
+	}
 	// FREEFORM-ONLY (Tom 16 Nov): Story is put away; its saves stay on disk untouched but the title does not offer them
 	// (Continue and LOAD CASE start Freeform only; starting a Story save would be the one way back in).
 	TArray<FS47SaveMeta> Playable = Saves.List();
@@ -895,8 +899,6 @@ void US47Flow::ShowTitle()
 		Cont = Pick ? *Pick : Playable[0];
 	}
 	FS47TitleOpts O;
-	O.bGate = bGate;
-	O.bTouch = false;
  O.bHide47=Saves.Title47Erased(); O.bErase47=Saves.StoryCompleted() && !O.bHide47;
  O.Erase47InitialTime=TitleEraseResume;
  TWeakObjectPtr<US47Flow> Self=this;
@@ -976,7 +978,6 @@ void US47Flow::ShowTitle()
 	// the warning before the night: flashing images near the end, or slow fades instead
 	O.bCalm = bCalmFlash;
 	O.OnFlashPick = [this](bool bCalm) { bCalmFlash = bCalm; ApplyPicture(Picture, false); StoreSet(TEXT("calmFlash"), bCalm); };
-	O.OnFirstTouch = [this] { bSoundUnlocked = true; MenuMusic(); };
  auto Leaving=[this](TFunction<void()> Fn)->TFunction<void()>{return [this,Fn=MoveTemp(Fn)]{RememberTitleErasure();if(Fn)Fn();};};
  O.OnContinue=Leaving(MoveTemp(O.OnContinue));
  O.OnFreeform=Leaving(MoveTemp(O.OnFreeform));O.OnLoad=Leaving(MoveTemp(O.OnLoad));
@@ -986,7 +987,7 @@ void US47Flow::ShowTitle()
 	TitleView(true);
 	// SAVE-SAFETY-20261116: what the save store set aside or recovered when it opened, said once on the title
 	for (const FString& Notice : Saves.TakeNotices()) M->UI->Toast(Notice, 8);
-	UE_LOG(LogS47Flow, Display, TEXT("S47: title shown%s, %d saves"), bGate ? TEXT(" (gated)") : TEXT(""), Saves.List().Num());
+	UE_LOG(LogS47Flow, Display, TEXT("S47: title shown%s, %d saves"), S47Bumper::Playing() ? TEXT(" (behind the start tape)") : TEXT(""), Saves.List().Num());
 	S47Startup::AllowPointerCaptureWhileInactive(); // WINDOWED-CLICK-20261116 (idempotent; Slate is surely up here)
 	S47Startup::LogPointerState(TEXT("title shown"));
 	// the developer screen straight away, for its screenshot (Scripts/screenshots.sh dev)
@@ -3252,6 +3253,7 @@ bool US47Flow::SelfTest(TArray<FString>& Out)
 	bool bOk = S47Picture::SelfTest(Out);
 	bOk &= FS47Bodycam::SelfTest(Out); // D45-20261110 (D45-19)
 	bOk &= FS47Rhythm::SelfTest(Out);
+	bOk &= S47Bumper::SelfTest(Out); // BUMPER-20261117: the start tape's pack header and its clock
 	auto Check = [&](const TCHAR* Name, bool bPass, const FString& Got = FString())
 	{
 		Out.Add(bPass ? FString::Printf(TEXT("ok  flow: %s"), Name) : FString::Printf(TEXT("FAIL flow: %s %s"), Name, *Got));

@@ -24,8 +24,8 @@ struct FS47TitleOpts
 	float Erase47InitialTime = 0.f;        // resume a pending presentation after a title rebuild
 	TFunction<void()> OnErase47Start, OnErase47Done;
 	TFunction<void(bool)> OnFlashPick;
-	bool bGate = false, bTouch = false, bInvasionLocked = false; // INVASION-UNLOCK-20261116: INVASION shown locked (S47Unlocks)
-	TFunction<void()> OnFirstTouch;       // main.ts firstTouch: the first key or click on the title (the music)
+	bool bInvasionLocked = false;         // INVASION-UNLOCK-20261116: INVASION shown locked (S47Unlocks)
+	// (BUMPER-20261117: no first-key gate and no first-touch callback; the start tape, S47Bumper, holds the menu and the music)
 	TFunction<void()> OnQuit;             // the desktop's Quit; unset: not offered
 	TFunction<void()> OnDev, OnDevWaves; FString InvasionLook = TEXT("bodycam"); TFunction<void(const FString&)> OnInvasionLook; // the developer screen; unset: not offered. OnDevWaves: INVASION (INVASION-20261116), with its look (S47Picture id) chosen on its LOOK line (same line: UHT line numbers)
 	TFunction<void(const FString&)> OnSettingsAt; // the settings at a tab (the note's link; US47UI::Title sets it)
@@ -225,7 +225,7 @@ public:
 	// ---------- the screens (S47UIScreens.cpp) ----------
 	// UI.title: the title over the game (not a modal); RemoveScreen takes it away (titleEl.remove())
 	TSharedPtr<SWidget> Title(const FS47TitleOpts& O);
-	void Ungate(const TSharedPtr<SWidget>& El); // the first key or click: the menu comes in
+	// (UI.ungate is gone with the title's gate, BUMPER-20261117; the line stays for the UHT line numbers below)
 	void RemoveScreen(const TSharedPtr<SWidget>& El);
 	// UI.openingCard: a modal; the view closes it and shows the narration's state
 	FS47OpeningView OpeningCard(const FS47OpeningActions& A);
