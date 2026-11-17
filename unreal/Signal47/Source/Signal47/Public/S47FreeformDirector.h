@@ -124,6 +124,12 @@ public:
  // a visit on the ground, the week's case or the road's craft: a planned scene waits for it. MissionRows/MissionMark: its NOW rows and map mark.
  FS47Missions* Mission() const{return Missions.Get();}
  bool OtherDramatic() const;
+ // MISSION-WAIT-PLACE-20261117: what a planned scene at the player waits for (S47Mission::EventHoldsScene): what holds the player
+ // anywhere, or the Director's own dramatic event near the player. OtherDramatic stays the whole land's answer.
+ bool OtherDramaticHere() const;
+ bool HoldsPlayerElsewhere() const; // a taking, the road's craft, a visit on the ground, the week's case
+ bool OwnDramatic() const;          // the Director's own event under way, not background
+ bool EventDistance(double& OutM) const; // its anchor from the player, in road terms (or on the same ground); false: not known
  TArray<TPair<FString,bool>> MissionRows() const;
  FString MissionGives() const; // LOOP-R3A-20261116: what the first open mission row pays (FS47Missions::Gives)
  bool MissionMark(double& OutX,double& OutZ,FString& OutText) const;

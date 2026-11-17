@@ -19,6 +19,7 @@
 #include "S47EveningVisual.h"
 #include "S47Timeline.h"
 #include "S47CalicheAccess.h"
+#include "S47CB.h"
 #include "S47Keys.h"
 
 #include "Engine/TextureRenderTarget2D.h"
@@ -2140,6 +2141,31 @@ bool US47World::RadioAimed() const
 	return T->RadioHit(LastView.Eye, Q.RotateVector(FVector(0, 0, -1)), 1.6);
 }
 
+bool US47World::IgnitionAimed() const
+{
+	// CAB-CLICK-20261117 (Tom, d98: «tenningen må også kunne brukes med museklikk»): as RadioAimed, on the key
+	// (review 17 Nov: not while the cab holds the player at the wheel, keeps him in it, or chapter six has the truck)
+	if (OldControl || (CabStay && CabStay()) || (CabHeld && CabHeld())) return false;
+	const FS47Truck* T = bDriving ? TruckHere() : nullptr;
+	if (!T || !bHaveView) return false;
+	const FQuat Q = S47Three::Euler(LastView.Pitch, LastView.Yaw, LastView.Roll, TEXT("YXZ"));
+	return T->IgnitionHit(LastView.Eye, Q.RotateVector(FVector(0, 0, -1)), 1.6);
+}
+
+bool US47World::CbAimed() const
+{
+	const FS47Truck* T = bDriving ? TruckHere() : nullptr;
+	if (!T || !bHaveView || !T->HasCbSet()) return false;
+	const FQuat Q = S47Three::Euler(LastView.Pitch, LastView.Yaw, LastView.Roll, TEXT("YXZ"));
+	return T->CbHit(LastView.Eye, Q.RotateVector(FVector(0, 0, -1)), 1.6);
+}
+
+bool US47World::EngineOn() const
+{
+	const FLegRec* L = Leg.IsEmpty() ? nullptr : Legs.Find(Leg);
+	return L && L->Drive && L->Drive->bEngine;
+}
+
 bool US47World::CabUse()
 {
 	// main.ts useCurrent, in the truck: Use turns the key when the engine has died and waits for
@@ -2148,6 +2174,15 @@ bool US47World::CabUse()
 	if (OnCabUse && OnCabUse()) return true;
 	if (Trouble.TurnKey()) return true;
 	if (OnRadio && RadioAimed()) { OnRadio(); return true; }
+	// CAB-CLICK-20261117: a click (or Use) on the key turns it, as the ignition key does
+	if (IgnitionAimed()) return CabIgnition();
+	// CB-IN-CAB-20261117: the CB set under the dash: it is on, on 19, and its calls come in by themselves
+	if (CbAimed())
+	{
+		const bool bOnAir = M->CB.IsValid() && M->CB->bBusy;
+		Toast(bOnAir ? TEXT("The CB. Someone on channel 19: you listen.") : TEXT("The CB under the dash: on, channel 19, squelch up. Anyone calling the truck comes in here."), 3.f);
+		return true;
+	}
 	// (not out in the middle of the truck's count on B, nor by Use in its warning on B: main.ts useCurrent)
 	if (CabStay && CabStay()) return true;
 	CabGetOut();
@@ -2428,11 +2463,11 @@ bool US47World::Frame(double Dt, const FVector2D& Move, const FVector2D& LookIn,
 	if (bDriving && M->UI && !(M->Story && M->Story->IsCinematic()))
 	{
 		// (held at the wheel on waking: no key; in the truck's warning on B, Q gets out: story/abduction.ts, truckTaken.ts)
-		const bool bKey = (Trouble.WantsKey() || (CabWantsKey && CabWantsKey())) && !(CabHeld && CabHeld()), bRadio = !bKey && OnRadio && RadioAimed(), bOut = !bKey && !bRadio && !(CabStay && CabStay()) && CanGetOut();
+		const bool bKey = (Trouble.WantsKey() || (CabWantsKey && CabWantsKey())) && !(CabHeld && CabHeld()), bRadio = !bKey && OnRadio && RadioAimed(), bIgn = !bKey && !bRadio && IgnitionAimed(), bCb = !bKey && !bRadio && !bIgn && CbAimed(), bOut = !bKey && !bRadio && !bIgn && !bCb && !(CabStay && CabStay()) && CanGetOut();
 		const bool bRun = CabRunOffered && CabRunOffered();
 		// FATIGUE-COFFEE-20261114: the second slot is the thermos when the night does not want it (CabSecondLabel)
 		const FString Second = bRun ? FString(TEXT("Get out")) : CabSecondLabel ? CabSecondLabel() : FString();
-		M->UI->Prompt(bKey ? TEXT("Turn the key") : bRadio ? (!M->CarRadio || !M->CarRadio->bOn ? TEXT("Turn the radio on") : M->CarRadio->Station == TEXT("far") ? TEXT("Turn the radio off") : FString::Printf(TEXT("AM %d: next station"), S47Radio::Freq(M->CarRadio->Station))) : bOut ? TEXT("Get out") : TEXT(""), Second);
+		M->UI->Prompt(bKey ? TEXT("Turn the key") : bRadio ? (!M->CarRadio || !M->CarRadio->bOn ? TEXT("Turn the radio on") : M->CarRadio->Station == TEXT("far") ? TEXT("Turn the radio off") : FString::Printf(TEXT("AM %d: next station"), S47Radio::Freq(M->CarRadio->Station))) : bIgn ? (EngineOn() ? TEXT("Turn the key off") : TEXT("Start the engine")) : bCb ? TEXT("CB, channel 19") : bOut ? TEXT("Get out") : TEXT(""), Second);
 	}
 	return bView;
 }

@@ -606,14 +606,37 @@ S47J::FObj FS47FreeformDirector::Save()const
  return O;
 }
 bool FS47FreeformDirector::Busy()const{return bEnabled&&!Event.IsEmpty();}
-bool FS47FreeformDirector::OtherDramatic()const
+bool FS47FreeformDirector::HoldsPlayerElsewhere()const
 {
  if(M&&M->HighwayUfo&&M->HighwayUfo->Busy())return true;
  if(M&&M->Freeform&&((M->Freeform->Taken&&M->Freeform->Taken->Busy())||(M->Freeform->FarmSite&&M->Freeform->FarmSite->VisitWantsGround())))return true;
- if(FS47WeekCase::Holds(M))return true;
+ return FS47WeekCase::Holds(M);
+}
+bool FS47FreeformDirector::OwnDramatic()const
+{
  if(!Busy())return false;
  // Innocent background goes on (OPPDRAG_ALDERETE.md): what is on the receiver, a fault in the equipment, a small hint.
  return !Instrument(Event)&&!S47SmallHints::Is(Event)&&Event!=TEXT("s03_failure")&&Event!=TEXT("feeder_fault")&&Event!=TEXT("unsigned_telex");
+}
+bool FS47FreeformDirector::OtherDramatic()const{return HoldsPlayerElsewhere()||OwnDramatic();}
+bool FS47FreeformDirector::EventDistance(double& OutM)const
+{
+ OutM=0;if(!M||!M->Player||!M->Web||!M->Freeform)return false;
+ // The anchor's own ground: the place's area when it was given one from the list; the orb's is always SARO's array (SaroFloorAt).
+ FString Ground=Scene;
+ if(Event==TEXT("dusk_orb"))Ground=TEXT("saro");
+ else if(!PlaceId.IsEmpty()&&M->Freeform->EventPlaces)if(const FS47EventPlace* P=M->Freeform->EventPlaces->Find(PlaceId))Ground=FS47EventPlaces::AreaOf(*P);
+ const FString Here=M->Web->Area();const FVector P=M->Player->Pos;
+ double AX=0,AZ=0,PX=0,PZ=0;
+ if(S47OpenLand::RoadOf(Ground,Anchor.X,Anchor.Z,AX,AZ)&&S47OpenLand::RoadOf(Here,P.X,P.Z,PX,PZ)){OutM=FVector2D::Distance(FVector2D(AX,AZ),FVector2D(PX,PZ));return true;}
+ if(Ground==Here){OutM=FVector2D::Distance(FVector2D(Anchor.X,Anchor.Z),FVector2D(P.X,P.Z));return true;}
+ return false;
+}
+bool FS47FreeformDirector::OtherDramaticHere()const
+{
+ const bool bHeld=HoldsPlayerElsewhere(),bOwn=!bHeld&&OwnDramatic();
+ double D=0;const bool bKnown=bOwn&&EventDistance(D);
+ return S47Mission::EventHoldsScene(bHeld,bOwn,bKnown,D);
 }
 TArray<TPair<FString,bool>> FS47FreeformDirector::MissionRows()const{return bEnabled&&Missions?Missions->Rows():TArray<TPair<FString,bool>>();}
 FString FS47FreeformDirector::MissionGives()const{return bEnabled&&Missions?Missions->Gives():FString();}

@@ -400,10 +400,13 @@ def build(source, destination, preview=False):
                       (.711,top_y,top_z-.015),(-.711,top_y,top_z-.015)],[],[(0,1,2,3)])
     mesh.materials.append(pane);window=bpy.data.objects.new('Single flat windshield pane',mesh)
     bpy.context.collection.objects.link(window);objects.append(window)
+    # WIPERS-PARKED-20261117 (Tom, d98: «vindusviskerne er i veien»): the arms stood up across the glass with the
+    # blades at eye height (z 1.685, eye 1.70). Parked as a stopped wiper rests: arm and blade lying along the
+    # lower rail on the glass plane (y = .32 - .771 (z - 1.48)), just clear of the rail, low in the view.
     for x in (-.36,.36):
         rod('Wiper spindle',(x,.298,1.492),(x,.285,1.507),.012,'Plastic',12)
-        rod('Straight wiper arm',(x,.285,1.507),(x+.10,.176,1.655),.005,'Steel',10)
-        rod('Wiper rubber blade',(x+.035,.158,1.685),(x+.22,.158,1.685),.005,'Plastic',10)
+        rod('Parked wiper arm',(x,.285,1.507),(x+.17,.293,1.522),.005,'Steel',10)
+        rod('Parked wiper rubber blade',(x+.06,.297,1.530),(x+.27,.297,1.530),.005,'Plastic',10)
     interior=join(PREFIX+'Interior',objects[:]);objects.clear()
 
     # Separate steering: geometry is baked around local zero and its real axis.
