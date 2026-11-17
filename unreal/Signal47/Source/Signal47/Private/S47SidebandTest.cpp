@@ -7,6 +7,7 @@
 
 #include "S47ScoreStems.h"
 #include "HAL/FileManager.h"
+#include "Misc/Guid.h"
 #include "Misc/Paths.h"
 
 namespace S47SbTest
@@ -439,7 +440,7 @@ bool FS47Sideband::SelfTest(TArray<FString>& Lines)
 			Check(bFlare && S.Bus->StingerSounding() && What.StartsWith(TEXT("full_")) && S.FarRise > 0, TEXT("an auditioned full flare plays a full stinger with the hit, and FAR is set to follow"));
 			Go(3.);
 			Check(S.AfterEncounter == 1 && S.AfterHold > 0, TEXT("2.6 s after a full moment the minute of FAR begins"));
-			const FString Path = FPaths::ConvertRelativePathToFull(FPaths::ProjectSavedDir() / TEXT("S47SidebandSelfTest.wav"));
+			const FString Path = FPaths::ConvertRelativePathToFull(FPaths::ProjectSavedDir() / FString::Printf(TEXT("S47SidebandSelfTest-%s.wav"), *FGuid::NewGuid().ToString(EGuidFormats::Digits)));
 			const bool bArmed = S.Record(1., Path), bTwice = S.Record(1., Path);
 			Go(1.3);
 			const int64 Size = IFileManager::Get().FileSize(*Path);

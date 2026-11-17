@@ -587,7 +587,7 @@ void FS47DevFreeform::AddSites(FS47DevEvents& E)
   Go(Stage,[this]
   {
    auto* S=Session();if(!S||!S->FarmSite)return;
-   S->FarmSite->TestFieldRoll(0.f);
+   S->FarmSite->TestFieldRoll(0.f,true); // NEAR-CONTACT-20261117: F10 forces it, any night and hour
    Tell(true,TEXT("Stay out here on foot for 60 seconds. The night's own draw is set to yes: then it comes, without any marks."),8);
   });
  });

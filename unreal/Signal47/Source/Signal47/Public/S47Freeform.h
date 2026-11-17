@@ -289,6 +289,9 @@ public:
  // The receiver's unusual take, heard (S47AlienKinds' kind as an int, the tier of its hour as ES47Allowed): the far two's TAPE.
  void DossierHeardTake(int32 SigNight,const FString& JobId,int32 AlienKind,int32 TierCode,double Cursor);
  static int32 DossierHabitsFrom(const FS47RhythmData& Rules); // the curve's first week with danger in it
+ // NEAR-CONTACT-20261117: the first night a field or site visit may come: their from_day, and not before the curve's first row with
+ // danger in it (FS47Rhythm::May's first_days; day 5 as shipped).
+ static int32 DossierVisitFrom(const FS47RhythmData& Rules);
  void DossierMap(FS47MapView& View) const;
  void DossierTasks(TArray<FS47Task>& Out) const;
  bool DossierExtraOpen(int32 Night) const;

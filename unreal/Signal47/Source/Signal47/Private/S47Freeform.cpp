@@ -51,6 +51,7 @@
 #include "S47MotelNight.h"
 #include "S47FieldLife.h"
 #include "S47NightRhythm.h"
+#include "S47Rhythm.h"
 #include "S47AlienKinds.h"
 #include "S47ScriptPlayer.h"
 #include "S47Aftermath.h"
@@ -4185,7 +4186,8 @@ bool FS47FreeformSession::WakeBefore(double Target,double& Out)
  {
   const int32 Night=NightOf(Midnight);
   // FLOOR-SLEEP-20261117 (Tom: something noticed every night): a night with nothing noticed yet, which the floor would open for, is
-  // not slept through. Where the night's own wake says no (calm, the night before was broken, nothing drawn), the floor's hour does;
+  // not slept through. Where the night's own wake says no (the night before was broken, nothing drawn), the floor's hour does;
+  // CALM-SLEEP-20261117 (Tom: «Rolige netter skal få være i fred»): never on a calm night (FS47Happenings::FloorWakeRule says no);
   // once a night, and only if nothing else wakes the player first.
   const double FloorFromH=FloorWokeNight==Night||!Happenings?-1.:Happenings->FloorWakeFrom(Night);
   const double FloorAt=FS47Happenings::FloorWakeAt(WorldClock,Target,Midnight,Night,FloorFromH>=0,JobSeed,FloorFromH);
@@ -4203,8 +4205,18 @@ bool FS47FreeformSession::WakeBefore(double Target,double& Out)
   if(Night<2||Night==WokenNight||QuietNight(Night)){if(FloorWake())return true;continue;}
   if(RestPlace==ERest::Field)
   {
-   WokenNight=Night;RousedNight=Night;Out=Two+FMath::FRandRange(60.f,900.f);
-   if(Out>=Target){if(FloorWake())return true;continue;}
+   // NEAR-CONTACT-20261117 (Tom, 17 November): the cot is roused only for a field visit that may come (FS47Rhythm::May): none while
+   // the week's danger is 0 (days 1 to 4; the set roll would otherwise be kept for night 5), and before 22:00 only on a night drawn for it.
+   double FieldFrom=Two;
+   if(RulesLive()&&M&&M->Rhythm)
+   {
+    if(!(M->Rhythm->Data().Week(Night).Danger>0.f)){if(FloorWake())return true;continue;}
+    if(!S47NightTiers::NearEarlyNight(JobSeed,Night))FieldFrom=FMath::Max(Two,Midnight+(S47NightTiers::NearFreeHour-24.)*3600.);
+   }
+   // Marked spent only when it wakes: a rest that ends before it (now later, from 22:00) leaves the night's roust for the next rest.
+   const double Roust=FieldFrom+FMath::FRandRange(60.f,900.f);
+   if(Roust>=Target){if(FloorWake())return true;continue;}
+   WokenNight=Night;RousedNight=Night;Out=Roust;
    FarmSite->TestFieldRoll(0.f); // Whatever it was is still out here: the night's field draw is theirs.
    return true;
   }

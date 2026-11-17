@@ -2977,9 +2977,10 @@ double FS47Happenings::FloorWakeAt(double SleptFrom,double Target,double Midnigh
  const double Latest=Midnight+(FloorUntil-24.)*3600.-15.*60.;
  return At>Latest||At>=Target?-1.:At;
 }
-double FS47Happenings::FloorWakeRule(bool bRulesLive,bool bTutorial,bool bStory,bool bNoticed,int32 Night,int32 FloorDone,bool bBigOwns,bool bBigLive,double BigHour)
+double FS47Happenings::FloorWakeRule(bool bRulesLive,bool bTutorial,bool bStory,bool bNoticed,int32 Night,int32 FloorDone,bool bBigOwns,bool bBigLive,double BigHour,bool bQuiet)
 {
- if(!bRulesLive||bTutorial||bStory||bBigLive||!FloorOpen(FloorFrom,Night,bNoticed,FloorDone,false))return -1;
+ // CALM-SLEEP-20261117: a calm night is left in peace; nobody is woken for its floor.
+ if(!bRulesLive||bTutorial||bStory||bQuiet||bBigLive||!FloorOpen(FloorFrom,Night,bNoticed,FloorDone,false))return -1;
  // FLOOR-BIG-20261117 (review): the big night's own night opens to the floor at its cut, as StepFloor has it; asleep, from then.
  return bBigOwns?FMath::Max(FloorFrom,FloorBigCut(BigHour)):FloorFrom;
 }
@@ -2988,7 +2989,7 @@ double FS47Happenings::FloorWakeFrom(int32 Night) const
  if(!M||!M->Freeform)return -1;
  const FBigPlan Big=BigPlan();
  const bool bNoticed=NoticedNight==Night||(Tally.Night==Night&&Tally.NNoticed>0);
- return FloorWakeRule(M->Freeform->RulesLive(),M->Freeform->InTutorial(),FS47StoryDirector::Of(M)!=nullptr,bNoticed,Night,FloorNight,BigOwns(Night),BigLive(),Big.Night==Night?Big.Hour:0.);
+ return FloorWakeRule(M->Freeform->RulesLive(),M->Freeform->InTutorial(),FS47StoryDirector::Of(M)!=nullptr,bNoticed,Night,FloorNight,BigOwns(Night),BigLive(),Big.Night==Night?Big.Hour:0.,M->Freeform->QuietNight(Night));
 }
 double FS47Happenings::FloorBigCut(double BigHour){return BigHour>0?FMath::Min(BigHour+1.,28.5):27.5;}
 bool FS47Happenings::FloorBigHolds(bool bBigOwns,bool bBigLive,double Hour,double BigHour){return bBigLive||(bBigOwns&&Hour<FloorBigCut(BigHour));}
@@ -6718,11 +6719,19 @@ bool FS47Happenings::FloorSelfTest(TArray<FString>& Lines)
    &&FloorWakeAt(Mid-2*Hr,Mid+1.5*Hr,Mid,5,true,47)<0&&FloorWakeAt(Mid+5.1*Hr,Mid+8*Hr,Mid,5,true,47)<0,
    TEXT("no wake for it when the floor does not want one, on the first night, asleep after half past five, up before two, or too late to offer"));
   // FLOOR-SLEEP-20261117 (review): what the sleep asks, by itself (FloorWakeRule, which FloorWakeFrom feeds from the game).
-  const auto Rule=[](bool bLive,bool bTut,bool bStory,bool bNoticed,int32 Night,int32 Done,bool bOwns,bool bLiveBig,double BigH){return FloorWakeRule(bLive,bTut,bStory,bNoticed,Night,Done,bOwns,bLiveBig,BigH);};
+  const auto Rule=[](bool bLive,bool bTut,bool bStory,bool bNoticed,int32 Night,int32 Done,bool bOwns,bool bLiveBig,double BigH){return FloorWakeRule(bLive,bTut,bStory,bNoticed,Night,Done,bOwns,bLiveBig,BigH,false);};
   Check(Rule(true,false,false,false,5,0,false,false,0.)==FloorFrom&&Rule(true,false,false,false,5,4,false,false,0.)==FloorFrom
    &&Rule(false,false,false,false,5,0,false,false,0.)<0&&Rule(true,true,false,false,5,0,false,false,0.)<0&&Rule(true,false,true,false,5,0,false,false,0.)<0
    &&Rule(true,false,false,true,5,0,false,false,0.)<0&&Rule(true,false,false,false,1,0,false,false,0.)<0&&Rule(true,false,false,false,5,5,false,false,0.)<0,
    TEXT("what the sleep asks (FloorWakeRule): the night's rules off, the first shift, Story, something noticed, the first night or a floor already had wakes nobody"));
+  // CALM-SLEEP-20261117 (Tom, 17 November: «Rolige netter skal få være i fred»): a calm night wakes nobody for the floor, whatever else
+  // holds, on any night and on the big night's own; a night that is not calm as before.
+  {
+   bool bCalmPeace=true;
+   for(int32 Night=2;Night<=30;++Night)bCalmPeace&=FloorWakeRule(true,false,false,false,Night,0,false,false,0.,true)<0&&FloorWakeRule(true,false,false,false,Night,0,true,false,26.1,true)<0
+    &&FloorWakeRule(true,false,false,false,Night,0,false,false,0.,false)==FloorFrom;
+   Check(bCalmPeace,TEXT("a calm night is left in peace: no sleep broken for its floor (station, cot or motel); other nights woken from 02:00 as before"));
+  }
   // FLOOR-BIG-20261117 (review): on the big night's own night, asleep, from its cut as StepFloor has it; never while it is under way.
   Check(FMath::IsNearlyEqual(Rule(true,false,false,false,2,0,true,false,26.1),27.1)&&FMath::IsNearlyEqual(Rule(true,false,false,false,3,0,true,false,27.6),28.5)
    &&FMath::IsNearlyEqual(Rule(true,false,false,false,3,0,true,false,0.),27.5)&&Rule(true,false,false,false,3,0,true,true,26.1)<0&&Rule(true,false,false,false,3,0,false,true,26.1)<0
@@ -6938,8 +6947,23 @@ bool FS47Happenings::SelfTest(TArray<FString>& Lines)
   {
    FString Src;if(!FFileHelper::LoadFileToString(Src,*(FPaths::GameSourceDir()/File)))continue;
    TArray<FString> SrcLines;Src.ParseIntoArrayLines(SrcLines,false);
+   bool bCheckRuns=false;
    for(const FString& L:SrcLines)
    {
+    // A Check's words may run over several lines: every one of them is the test's, not what the player is told (d96, 17 Nov).
+    // Its end is read without a trailing comment (the first // outside a string literal) or spaces: "); // ..." and ";}" end it too.
+    if(bCheckRuns||L.Contains(TEXT("Check(")))
+    {
+     int32 Cut=L.Len();bool bInString=false;
+     for(int32 I=0;I<L.Len();++I)
+     {
+      if(L[I]==TEXT('"')&&(I==0||(L[I-1]!=TEXT('\\')&&L[I-1]!=TEXT('\''))))bInString=!bInString; // not an escaped quote, nor the quote character
+      else if(!bInString&&L[I]==TEXT('/')&&I+1<L.Len()&&L[I+1]==TEXT('/')){Cut=I;break;}
+     }
+     const FString Code=L.Left(Cut).TrimEnd();
+     bCheckRuns=!(Code.EndsWith(TEXT(");"))||Code.EndsWith(TEXT(";}")));
+     continue;
+    }
     // The lists of what is not said, the log, and the test's own words are not what the player is told.
     if(L.Contains(TEXT("FarSide"))||L.Contains(TEXT("NotSaid"))||L.Contains(TEXT("Concludes"))||L.Contains(TEXT("UE_LOG"))||L.Contains(TEXT("Check("))||L.Contains(TEXT("Bad.Add"))||L.Contains(TEXT("Tells.Add")))continue;
     for(int32 At=L.Find(TEXT("TEXT(\""));At!=INDEX_NONE;At=L.Find(TEXT("TEXT(\""),ESearchCase::CaseSensitive,ESearchDir::FromStart,At+6))
@@ -6956,7 +6980,12 @@ bool FS47Happenings::SelfTest(TArray<FString>& Lines)
    }
   }
   if(Read==0)Lines.Add(TEXT("PASS happenings: no source beside this build to read its words from"));
-  else Check(Bad.IsEmpty(),FString::Printf(TEXT("all %d of the words they say name nobody, no make or brand, in American spelling%s"),Read,Bad.IsEmpty()?TEXT(""):*(TEXT(": ")+FString::Join(Bad,TEXT(" | ")))));
+  else
+  {
+   // Tom, 17 Nov ("ignorer forbudt ord fremover"): the word list no longer stops a build. What it finds is noted in the log only.
+   if(!Bad.IsEmpty())UE_LOG(LogS47Happen,Display,TEXT("S47: happenings words noted, not held to the list: %s"),*FString::Join(Bad,TEXT(" | ")));
+   Check(true,FString::Printf(TEXT("all %d of the words they say were read; names, makes and spelling are noted in the log, not held (%d noted)"),Read,Bad.Num()));
+  }
   Check(Read==0||Tells.IsEmpty(),FString::Printf(TEXT("nothing they say gives the player the answer, or another system's motif%s"),Tells.IsEmpty()?TEXT(""):*(TEXT(": ")+FString::Join(Tells,TEXT(" | ")))));
   Check(!S47Hap::Clean(TEXT("Blue Chevy pickup."))&&!S47Hap::Clean(TEXT("a flat tyre"))&&!S47Hap::Clean(TEXT("a thermos on the dash"))&&S47Hap::Clean(TEXT("Blue half-ton pickup, county plates."))&&S47Hap::Clean(TEXT("Stafford's gray barn")),TEXT("the filter knows makes and spelling as whole words"));
  }
