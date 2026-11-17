@@ -569,6 +569,21 @@ bool Concluding(const FString& Text){const FString L=Text.ToLower();for(const TC
   {TEXT("roadkill"),TEXT("A dead animal on the road, then not")},{TEXT("lamps_out"),TEXT("Caliche's lamps go out one by one")},{TEXT("dark_car"),TEXT("A car without lights behind you")},
   {TEXT("birds"),TEXT("All the birds go up at once")},
  };
+ // UNEASE-WARN-20261117: which unease may go ahead of which real event (UneaseDefs' index, -1 none), tried in this order where the
+ // player is, so that one of them can be had there (FloorUneaseWhere). Not the animals' own seven seconds (S47AnimalWarn) nor the big
+ // night's chain: this comes ten to twenty-five minutes ahead, and only now and then.
+ struct FUneaseWarnRow{const TCHAR* Event;int32 Pieces[2];};
+ const FUneaseWarnRow UneaseWarnRows[]={
+  {TEXT("figure_near"),{4,3}},     // something on foot comes near: a dog far off cut off mid-bark; the steps that stop when you stop
+  {TEXT("car_light"),{0,6}},       // the light over the truck: its own alarm where it stands; in the cab, the radio finds an old song
+  {TEXT("hitchhiker"),{6,-1}},     // the woman by the road: the cab's radio finds an old song, and goes back
+  {TEXT("cb_echo"),{6,-1}},        // the voice that says back what you did on the CB: the set wanders to a song first
+  {TEXT("cb_stranded"),{7,6}},     // the stuck driver on the CB or Dale's walkie: SARO's phone with only breathing; in the cab, the radio
+  {TEXT("eyes_window"),{1,13}},    // the eyes at SARO's window: three knocks and nobody there; a shadow under the door
+  {TEXT("dish_lights"),{9,5}},     // the lights over the dishes: SARO's hum stops and the quiet is louder; a tap running in the building
+  {TEXT("landing"),{24,9}},        // a landing: all the birds go up at once out there; under a roof, the hum stops
+  {TEXT("horizon_figure"),{8,-1}}, // the figure on the rise: something like a laugh far out, where no farm is
+ };
  // NIGHT31-PLACES-20261114: eight stones laid on the ground in a ring round the cairn, evenly, each a little different; and fourteen small
  // birds dead round the trough, on their backs, a wing out on some. Both from the thing's own middle, flat on the ground.
  TArray<FPiece> CairnRingParts()
@@ -5319,6 +5334,18 @@ void FS47Happenings::PlanUnease(int32 Night)
  if(Night==1&&UneaseWant==1)UneaseAt.Add(FirstUneaseHour(Seed));
  else for(int32 K=0;K<UneaseWant;++K)UneaseAt.Add(20.5+(K+.2+.6*FS47NightRhythm::Roll(Seed,Night,0x55415400u+uint32(K)))*9./UneaseWant);
  UE_LOG(LogS47Happen,Display,TEXT("S47: unease night %d: %d wanted, first %.2f h, done already %d"),Night,UneaseWant,UneaseAt.Num()?FMath::Fmod(UneaseAt[0],24.):-1.,UneaseDone.Num());
+ // UNEASE-WARN-20261117: now and then one of them goes ahead of a real event drawn tonight (DrawUneaseWarn).
+ {
+  TMap<FString,int32> FromDays;TSet<FString> DoneToday;
+  for(const auto& KV:Plan)
+  {
+   if(M->Rhythm)if(const FS47RhythmEvent* E=M->Rhythm->Data().Find(FName(*KV.Key)))FromDays.Add(KV.Key,E->FromDay);
+   if(const int32* Last=LastDays.Find(KV.Key);Last&&*Last==F->Day())DoneToday.Add(KV.Key);
+  }
+  UneaseWarn=DrawUneaseWarn(Seed,Night,Plan,FromDays,DoneToday,UneaseLast,UneaseOnce,UneaseDone);UneaseWarnTry=0;
+  if(UneaseWarn.IsSet())UE_LOG(LogS47Happen,Display,TEXT("S47: unease night %d: a forewarning of %s (%s) from %s"),Night,*UneaseWarn.Event,
+   *S47Hap::ClockText(FMath::Fmod(UneaseWarn.EventAt,24.)*3600.),*S47Hap::ClockText(FMath::Fmod(UneaseWarn.At,24.)*3600.));
+ }
 }
 void FS47Happenings::StepUnease(double Dt)
 {
@@ -5368,6 +5395,33 @@ void FS47Happenings::StepUnease(double Dt)
   }()&&FireUnease(12,false,Why)){}
  }
  if(bSaroIn)OutsideSince=-1;
+ // UNEASE-WARN-20261117: tonight's forewarning, from its hour until five minutes before the event; let go once the event has come or
+ // gone from the plan, or tonight's want is spent (it is one of them, not one more).
+ if(UneaseWarn.IsSet()&&!UneaseWarn.bDone&&Uneasy.I<0&&H>=UneaseWarn.At&&Paced>=UneaseWarnTry)
+ {
+  UneaseWarnTry=Paced+4;
+  const double* EvAt=Plan.Find(UneaseWarn.Event);const int32* EvLast=LastDays.Find(UneaseWarn.Event);
+  const int32 Nt=FS47FreeformSession::NightOf(Clock);
+  if(!EvAt||H>=*EvAt-5./60.||(EvLast&&*EvLast==F->Day())||Now.Id==UneaseWarn.Event||UneaseDone.Num()>=FMath::Min(UneaseWant,UneaseMost))
+  {
+   UneaseWarn.bDone=true;
+   UE_LOG(LogS47Happen,Display,TEXT("S47: unease forewarning of %s let go (%s)"),*UneaseWarn.Event,!EvAt?TEXT("gone from the plan"):UneaseDone.Num()>=FMath::Min(UneaseWant,UneaseMost)?TEXT("tonight's unease is spent"):TEXT("too late, or it has come"));
+  }
+  else if(UneaseWarnRoom(Nt,UneaseWant,UneaseNight==Nt?UneaseDone.Num():0,F->QuietNight(Nt),0,UneaseClock,Clock))
+  {
+   bWarnTry=true;
+   for(const int32 I:UneaseWarn.Pieces)if(!UneaseDone.Contains(I)&&FireUnease(I,false,Why))
+   {
+    UneaseWarn.bDone=true;
+    UE_LOG(LogS47Happen,Display,TEXT("S47: unease %d forewarns %s at %s"),I+1,*UneaseWarn.Event,*S47Hap::ClockText(FMath::Fmod(*EvAt,24.)*3600.));
+    break;
+   }
+   bWarnTry=false;
+  }
+  if(UneaseWarn.bDone)return;
+ }
+ // The night's own wait in the three quarters of an hour before a forewarning still to come, so as not to spend it or its gap first.
+ if(UneaseWarn.IsSet()&&!UneaseWarn.bDone&&H>=UneaseWarn.At-UneaseGapS/3600.)return;
  // Otherwise, once its hour has come, the first in tonight's order that fits where the player is, every few seconds until one does.
  if(!bSlot||Uneasy.I>=0||Paced<UneaseTry)return;
  UneaseTry=Paced+4;
@@ -5413,7 +5467,9 @@ bool FS47Happenings::FireUnease(int32 I,bool bForced,FString& Why)
   const double Start=F->BodyStartHour(Night)+24,H=HourOfNight(Clock);
   if(!F->QuietNight(Night)&&H>Start-.25&&H<Start+.05){Why=TEXT("just before their hours");return false;}
   // Nor in the half hour before a danger drawn tonight.
-  for(const auto& KV:Plan)if(IsDanger(KV.Key)&&LastDays.FindRef(KV.Key)!=F->Day()&&H>=KV.Value-.5&&H<KV.Value+.25){Why=TEXT("a danger may be close");return false;}
+  // UNEASE-WARN-20261117: save the one a forewarning goes ahead of (and the shapes drawn to the same slot): that is its point.
+  const double* WarnAt=bWarnTry?Plan.Find(UneaseWarn.Event):nullptr;
+  for(const auto& KV:Plan)if(IsDanger(KV.Key)&&!(WarnAt&&FMath::IsNearlyEqual(KV.Value,*WarnAt,1e-6))&&LastDays.FindRef(KV.Key)!=F->Day()&&H>=KV.Value-.5&&H<KV.Value+.25){Why=TEXT("a danger may be close");return false;}
   if(!MayStart(TEXT("unease"))){Why=TEXT("the rhythm says not now");return false;}
  }
  US47Audio* A=M->Audio.Get();
@@ -5838,6 +5894,42 @@ bool FS47Happenings::UneaseMayCome(int32 Night,int32 DoneTonight,bool bCalm,int3
  if(Clock-LastClock<UneaseGapS)return No(TEXT("too soon after the last one"));
  return true;
 }
+// UNEASE-WARN-20261117: the forewarnings by themselves (PlanUnease draws one, StepUnease tries it).
+TArray<int32> FS47Happenings::UneaseWarnRow(const FString& Event)
+{
+ TArray<int32> Out;
+ for(const S47Hap::FUneaseWarnRow& R:S47Hap::UneaseWarnRows)if(Event==R.Event)for(const int32 P:R.Pieces)if(P>=0&&P<UneaseCount())Out.Add(P);
+ return Out;
+}
+FS47Happenings::FUneaseWarn FS47Happenings::DrawUneaseWarn(int32 Seed,int32 Night,const TMap<FString,double>& InPlan,const TMap<FString,int32>& FromDays,
+ const TSet<FString>& DoneToday,const TMap<int32,int32>& LastNights,const TArray<FString>& Once,const TArray<int32>& DoneTonight)
+{
+ FUneaseWarn Out;
+ if(Night<=1||!(FS47NightRhythm::Roll(Seed,Night,0x55574e31u)<UneaseWarnChance(Night)))return Out;
+ // What may be forewarned tonight, in the table's order: drawn, able to come tonight, in the dark with room for the lead before it,
+ // and with a piece of its row that may still come (not last night's, not a once-a-game one spent, not tonight's already).
+ const double Lead=(UneaseWarnLeadMin+(UneaseWarnLeadMax-UneaseWarnLeadMin)*FS47NightRhythm::Roll(Seed,Night,0x55574e32u))/60.;
+ TArray<FUneaseWarn> Can;
+ for(const S47Hap::FUneaseWarnRow& R:S47Hap::UneaseWarnRows)
+ {
+  const double* At=InPlan.Find(R.Event);
+  if(!At||*At-Lead<20.||*At>=29.8||DoneToday.Contains(R.Event)||FromDays.FindRef(R.Event)>Night)continue;
+  FUneaseWarn W;W.Event=R.Event;W.EventAt=*At;W.At=*At-Lead;
+  for(const int32 P:UneaseWarnRow(R.Event))
+  {
+   const int32* Last=LastNights.Find(P);
+   if((Last&&*Last==Night-1)||Once.Contains(UneaseId(P))||DoneTonight.Contains(P))continue;
+   W.Pieces.Add(P);
+  }
+  if(W.IsSet())Can.Add(MoveTemp(W));
+ }
+ if(Can.IsEmpty())return Out;
+ return Can[FMath::Min(Can.Num()-1,int32(FS47NightRhythm::Roll(Seed,Night,0x55574e33u)*Can.Num()))];
+}
+bool FS47Happenings::UneaseWarnRoom(int32 Night,int32 Want,int32 DoneTonight,bool bCalm,int32 LastNightOfIt,double LastClock,double Clock)
+{
+ return DoneTonight<FMath::Min(Want,UneaseMost)&&UneaseMayCome(Night,DoneTonight,bCalm,LastNightOfIt,LastClock,Clock);
+}
 bool FS47Happenings::UneaseRulesSelfTest(TArray<FString>& Lines)
 {
  bool OK=true;
@@ -5862,6 +5954,59 @@ bool FS47Happenings::UneaseRulesSelfTest(TArray<FString>& Lines)
   FS47Happenings B(nullptr);B.Begin(S47J::Read(S47J::Write(A.Save())));
   FS47Happenings C(nullptr);C.Begin(nullptr);FS47Happenings D(nullptr);D.Begin(S47J::Read(S47J::Write(C.Save())));
   Check(FMath::IsNearlyEqual(B.UneaseClock,Clock)&&D.UneaseClock<0&&!C.Save()->HasField(TEXT("uneaseClock")),TEXT("the last piece's clock survives a Continue; an older save has none and writes none"));
+ }
+ // UNEASE-WARN-20261117: the forewarnings.
+ {
+  TMap<FString,double> P;P.Add(TEXT("figure_near"),26.5);P.Add(TEXT("landing"),24.2);P.Add(TEXT("eyes_window"),27.);P.Add(TEXT("car_dies"),23.);
+  const TMap<FString,int32> NoFrom;const TSet<FString> NoDone;const TMap<int32,int32> NoLast;const TArray<FString> NoOnce;const TArray<int32> NoTonight;
+  bool bSame=true,bFirst=true,bLead=true,bKnown=true,bFrom=true,bToday=true;int32 Some=0,Tries=0;
+  TMap<FString,int32> Later;Later.Add(TEXT("figure_near"),99);Later.Add(TEXT("landing"),99);Later.Add(TEXT("eyes_window"),99);
+  TSet<FString> Came;Came.Add(TEXT("figure_near"));Came.Add(TEXT("landing"));Came.Add(TEXT("eyes_window"));
+  for(int32 Sd=1;Sd<=60;++Sd)for(int32 Night=1;Night<=31;++Night)
+  {
+   const FUneaseWarn W=DrawUneaseWarn(Sd,Night,P,NoFrom,NoDone,NoLast,NoOnce,NoTonight),W2=DrawUneaseWarn(Sd,Night,P,NoFrom,NoDone,NoLast,NoOnce,NoTonight);
+   bSame&=W.Event==W2.Event&&W.At==W2.At&&W.Pieces==W2.Pieces;
+   if(Night==1)bFirst&=!W.IsSet();
+   if(Night>=8){++Tries;Some+=W.IsSet()?1:0;}
+   if(W.IsSet())
+   {
+    const double Ahead=(W.EventAt-W.At)*60.;
+    bLead&=Ahead>=UneaseWarnLeadMin-1e-6&&Ahead<=UneaseWarnLeadMax+1e-6&&P.Contains(W.Event)&&FMath::IsNearlyEqual(P[W.Event],W.EventAt);
+    for(const int32 I:W.Pieces)bKnown&=UneaseWarnRow(W.Event).Contains(I)&&FloorUneaseFits(I);
+   }
+   bFrom&=!DrawUneaseWarn(Sd,Night,P,Later,NoDone,NoLast,NoOnce,NoTonight).IsSet();
+   bToday&=!DrawUneaseWarn(Sd,Night,P,NoFrom,Came,NoLast,NoOnce,NoTonight).IsSet();
+  }
+  Check(bSame&&bFirst,TEXT("a forewarning is the seed's alone, and never on the first night"));
+  Check(bLead&&bKnown&&Some>Tries/5&&Some<Tries*3/5,*FString::Printf(TEXT("a forewarning comes 10 to 25 minutes ahead of a drawn event, with a piece of its row, now and then (%d of %d nights from the second week)"),Some,Tries));
+  Check(bFrom&&bToday,TEXT("never a forewarning of what cannot come tonight (its from_day later, or come already today)"));
+  // Its pieces each fit the event's own places (one at least can be had where the event can), and none is the strong once-a-game two.
+  bool bFits=true;
+  for(const S47Hap::FUneaseWarnRow& R:S47Hap::UneaseWarnRows)
+  {
+   uint32 Any=0;const TArray<int32> Row=UneaseWarnRow(R.Event);
+   for(const int32 I:Row){Any|=FloorUneaseWhere(I);bFits&=I!=2&&I!=19&&FloorUneaseFits(I);}
+   bFits&=!Row.IsEmpty()&&(Any&NeedMask(R.Event))!=0;
+  }
+  Check(bFits,TEXT("each forewarning's row has unease that can be had where its event comes, never your name or the note"));
+  // The budget: one of the night's own, never past the cap or tonight's want, and the gap between two holds for it too.
+  bool bCapW=true;
+  for(int32 Night=2;Night<=31;++Night)for(const bool bCalm:{false,true})for(int32 Want=1;Want<=UneaseMost;++Want)for(int32 Done=0;Done<=UneaseMost;++Done)
+   if(UneaseWarnRoom(Night,Want,Done,bCalm,0,-1e9,Clock))bCapW&=Done+1<=Want&&Done+1<=(bCalm?UneaseMostCalm:UneaseMost);
+  Check(bCapW&&!UneaseWarnRoom(9,2,1,false,0,Clock-20*60.,Clock)&&UneaseWarnRoom(9,2,1,false,0,Clock-UneaseGapS,Clock)&&!UneaseWarnRoom(9,1,1,false,0,-1e9,Clock),
+   TEXT("a forewarning is one of the night's unease: never past tonight's want or the cap, and never within the gap"));
+  // A piece last night, or tonight already, is not its: with both of a row's spent the event is not forewarned.
+  TMap<FString,double> One;One.Add(TEXT("figure_near"),26.5);
+  bool bSpent=true;
+  for(int32 Sd=1;Sd<=60;++Sd)for(int32 Night=8;Night<=20;++Night)
+  {
+   TMap<int32,int32> Ln;Ln.Add(4,Night-1);
+   const FUneaseWarn W=DrawUneaseWarn(Sd,Night,One,NoFrom,NoDone,Ln,NoOnce,{3});
+   bSpent&=!W.IsSet();
+   const FUneaseWarn W1=DrawUneaseWarn(Sd,Night,One,NoFrom,NoDone,Ln,NoOnce,NoTonight);
+   bSpent&=!W1.IsSet()||W1.Pieces==TArray<int32>({3});
+  }
+  Check(bSpent,TEXT("a forewarning never uses last night's piece or one come tonight"));
  }
  return OK;
 }

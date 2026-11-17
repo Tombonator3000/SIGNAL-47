@@ -180,6 +180,19 @@ public:
  // LastNightOfIt: the night this piece last came (0 never); LastClock: the clock the last piece of any kind came (-1e9 none).
  static bool UneaseMayCome(int32 Night,int32 DoneTonight,bool bCalm,int32 LastNightOfIt,double LastClock,double Clock,FString* Why=nullptr);
  static bool UneaseRulesSelfTest(TArray<FString>& Lines);
+ // UNEASE-WARN-20261117 (URO.md: «noen få kan bli forvarsel om en ekte hendelse samme natt, men aldri alle»): now and then one piece of
+ // unease 10 to 25 game minutes before a real event drawn tonight that it fits (UneaseWarnRow), from the seed. It is one of the night's
+ // own (UneaseWant, the cap and the gap); with the budget spent there is none. Never on the first night, never for what cannot come
+ // tonight (from_day later, or come already today). Event: the plan's id; EventAt and At: hours of the night; Pieces: the row's that
+ // may still come, tried in order where the player is.
+ static constexpr double UneaseWarnLeadMin=10.,UneaseWarnLeadMax=25.;
+ struct FUneaseWarn{FString Event;double EventAt=-1,At=-1;TArray<int32> Pieces;bool bDone=false;bool IsSet() const{return At>0&&!Pieces.IsEmpty();}};
+ static TArray<int32> UneaseWarnRow(const FString& Event);
+ static float UneaseWarnChance(int32 Night){return Night<=1?0.f:Night<8?.2f:.4f;}
+ static FUneaseWarn DrawUneaseWarn(int32 Seed,int32 Night,const TMap<FString,double>& InPlan,const TMap<FString,int32>& FromDays,const TSet<FString>& DoneToday,
+  const TMap<int32,int32>& LastNights,const TArray<FString>& Once,const TArray<int32>& DoneTonight);
+ // Room for it now: inside tonight's want as well as UneaseMayCome's cap, gap and no-repeat.
+ static bool UneaseWarnRoom(int32 Night,int32 Want,int32 DoneTonight,bool bCalm,int32 LastNightOfIt,double LastClock,double Clock);
  static bool SelfTest(TArray<FString>& Lines);
  // M1-MEASURE-20261113: another system's encounter, perceived by the player (its own seen/heard/told), into tonight's summary line
  // ("other noticed"). Kind is the summary's word for it; Key makes it once a night (a place, a serial). Measurement only.
@@ -729,6 +742,7 @@ private:
  TArray<int32> UneasePool;    // tonight's draw, in order; the first ones wanted, the rest stand by
  TArray<double> UneaseAt;     // hour of the night (19 to 30) each of the wanted ones may come from
  int32 UneaseNight=0,UneaseWant=0,DangerSeen=0;
+ FUneaseWarn UneaseWarn;double UneaseWarnTry=0;bool bWarnTry=false; // UNEASE-WARN-20261117: tonight's forewarning (drawn again on a Continue)
  double DangerClock=-1e9,UneaseTry=0,OutsideSince=-1,TruckAwaySince=-1;
  bool bWasDriving=false,bWasIndoors=false,bChairUp=false;
  // Tips heard by nobody yet, kept until a CB (the stranger's own words) or Dale's walkie (his) is there to hear them.
