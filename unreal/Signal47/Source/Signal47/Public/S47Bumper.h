@@ -56,6 +56,8 @@ namespace S47Bumper
 		// The next piece, at most Max samples and never across a section's edge: false when the tape's sound is over.
 		bool Next(double SwitchAt, int64 Max, int64& From, int64& Count);
 	};
+	// The saved master volume (the settings file's "vol", 0..1, default 0.8 as US47Flow reads it; music is a separate gain under it).
+	float MasterVolumeFrom(const FString& SettingsJson);
 	bool SelfTest(TArray<FString>& Out);
 
 	// ---------- the running tape (game thread unless said) ----------
