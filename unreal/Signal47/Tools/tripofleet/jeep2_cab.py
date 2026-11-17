@@ -40,7 +40,7 @@ TOGGLE_Z, KEY = 1.19, (-.104, 1.172)
 LAMPS = [(-.30 + .045 * i, 1.20) for i in range(4)]
 CLOCK = dict(x=-.498, z=GAUGE_Z, w=.066, h=.034)
 MATS = ['DashBlack', 'Cream', 'Vinyl', 'Rubber', 'Steel', 'Chrome', 'Plastic', 'Glass', 'Lens',
-        'Labels', 'LiveAtlas', 'LedRed', 'MirrorRear']
+        'Labels', 'LiveAtlas', 'LedRed', 'MirrorRear', 'HeadLens', 'Amber', 'TailRed', 'Decal', 'MirrorL', 'MirrorR']
 MI = {name: i for i, name in enumerate(MATS)}
 WS = Matrix(((1, 0, 0, 0), (0, .792, -.610, .32), (0, .610, .792, 1.48), (0, 0, 0, 1)))  # windscreen plane
 random.seed(4707)
@@ -299,6 +299,13 @@ def build_dash():
     box(d, (0, .315, .87), (1.55, .02, .56), 'DashBlack', .003)
     for x in (-.55, -.18, .2, .56): box(d, (x, .302, .87), (.012, .012, .5), 'DashBlack', .004)
     box(d, (0, -.65, .59), (1.55, 1.95, .02), 'DashBlack', .003)
+    # under-dash harness, fuse box and column bracket (seen when the player looks down)
+    for k, (x0, x1, sag) in enumerate(((-.66, -.50, .05), (-.36, -.12, .07), (-.08, .22, .06))):
+        pts = [(x0 + (x1 - x0) * i / 8, .20 + .012 * k, 1.118 - sag * math.sin(math.pi * i / 8)) for i in range(9)]
+        tube(d, pts, .006 + .002 * (k % 2), 6, 'Rubber')
+    box(d, (-.66, .297, 1.0), (.12, .03, .085), 'Plastic', .006)
+    for i in range(2): box(d, (-.66, .281, .985 + i * .03), (.09, .004, .012), 'Steel', .001)
+    box(d, (-.41, .215, 1.105), (.11, .15, .008), 'Steel', .002, rot=Euler((math.radians(34), 0, 0)))
     box(d, (.055, -.45, .64), (.34, 1.5, .11), 'DashBlack', .03, 3)
     box(d, (.44, .25, .96), (.46, .12, .22), 'DashBlack', .02, 3)
     for x in (.33, .55):
@@ -487,8 +494,8 @@ def build_seats():
             box(s, bc + Rb.to_matrix() @ Vector((-.1625 + i * .065, -.062, -.02)), (.06, .03, .44), 'Vinyl', .012, 2, rot=Rb)
 
 
-def build_shell():
-    """Provisional body parts the cab view needs; milestone 2 replaces them with the real body."""
+def build_shell(provisional=True, nose=2.0):
+    """Windscreen frame, cowl and bonnet; with provisional=True also stand-in slabs for the body (milestone 2 replaces them)."""
     b = Part(PREFIX + 'CabShell')
     W, H = 1.49, .688
     plate(b, rrect(W + .07, H + .07, .075, 5), None, .032, 'Cream', .004, inner=rrect(W - .05, H - .05, .045, 5), M=WS @ Matrix.Translation((0, -.016, H / 2)))
@@ -503,20 +510,24 @@ def build_shell():
             if seglen < .05 and k: continue
             rivet(b, WS @ Vector((x + (nx - x) * f, -.016, H / 2 + z + (nz - z) * f)), nrm, .0052, 'Cream'); count += 1
     box(b, (0, .385, 1.425), (1.60, .15, .11), 'Cream', .02, 3)                       # cowl
-    box(b, (0, 1.22, 1.355), (1.50, 1.56, .17), 'Cream', .035, 3, rot=Euler((math.radians(-1.6), 0, 0)))  # bonnet
+    mid, length = (.44 + nose) / 2, nose - .44
+    box(b, (0, mid, 1.355), (1.50, length, .17), 'Cream', .035, 3, rot=Euler((math.radians(-1.6), 0, 0)))  # bonnet
     for side in (-1, 1):
-        box(b, (side * .80, .17, 1.04), (.05, .34, .90), 'Cream', .012, 2)           # hinge pillar
-        box(b, (side * .80, -.55, .665), (.05, 1.10, .17), 'Cream', .012, 2)         # sill
-        box(b, (side * .80, -1.36, .92), (.05, .54, .68), 'Cream', .012, 2)          # rear quarter
-        box(b, (side * .79, 1.22, 1.30), (.12, 1.56, .14), 'Cream', .04, 3)          # wing top
-    box(b, (0, -1.63, .92), (1.60, .04, .68), 'Cream', .01, 2)
+        if provisional:
+            box(b, (side * .80, .17, 1.04), (.05, .34, .90), 'Cream', .012, 2)       # hinge pillar
+            box(b, (side * .80, -.55, .665), (.05, 1.10, .17), 'Cream', .012, 2)     # sill
+            box(b, (side * .80, -1.36, .92), (.05, .54, .68), 'Cream', .012, 2)      # rear quarter
+        box(b, (side * .79, mid, 1.30), (.12, length, .14), 'Cream', .04, 3)         # wing top
+    if provisional: box(b, (0, -1.63, .92), (1.60, .04, .68), 'Cream', .01, 2)
     Rh = Euler((math.radians(-1.6), 0, 0))
-    box(b, (0, 1.22, 1.438), (.52, 1.44, .022), 'Cream', .009, 2, rot=Rh)            # pressed centre of the bonnet
+    box(b, (0, mid, 1.438), (.52, length - .12, .022), 'Cream', .009, 2, rot=Rh)            # pressed centre of the bonnet
     for x in (-.5, .5): box(b, (x, .50, 1.452), (.07, .05, .012), 'Steel', .003)       # bonnet hinges
     box(b, (0, .40, 1.481), (.56, .075, .004), 'Plastic', .001)                       # cowl vent
     for i in range(16): box(b, (-.255 + i * .034, .40, 1.484), (.022, .06, .004), 'Cream', .001)
     for side in (-1, 1):
-        for i in range(6): rivet(b, (side * .774, .04 + i * .05, 1.40 - i * .0), (-side, 0, 0), .0048, 'Cream')
+        if provisional:
+            for i in range(6): rivet(b, (side * .774, .04 + i * .05, 1.40), (-side, 0, 0), .0048, 'Cream')
+    return b
 
 
 # ---------------------------------------------------------------- materials
@@ -576,7 +587,7 @@ def materials():
         made[name] = m; return m
 
     worn('DashBlack', (.017, .017, .016), .52, edge=(.26, .245, .22), edge_metal=.85, wear=.5, chips=.55, dust=.5, bump=.35)
-    worn('Cream', (.60, .535, .385), .5, edge=(.085, .05, .032), wear=.38, chips=.25, dust=.55, bump=.12, bscale=500)
+    worn('Cream', (.70, .655, .53), .5, edge=(.085, .05, .032), wear=.38, chips=.25, dust=.55, bump=.12, bscale=500)
     worn('Vinyl', (.02, .019, .018), .5, edge=(.085, .072, .06), wear=.55, chips=.5, dust=.6, bump=.5, bscale=420)
     worn('Rubber', (.014, .014, .014), .82, edge=(.045, .043, .04), wear=.5, chips=.2, dust=.85, bump=.3)
     worn('Steel', (.33, .33, .32), .42, 1., edge=(.5, .5, .49), edge_metal=1., wear=.5, chips=.3, dust=.45, bump=.15)
@@ -593,6 +604,11 @@ def materials():
     made['Glass'], _ = plain('M_Jeep2_Glass', (.82, .88, .9), .06, alpha=.07)
     made['Lens'], _ = plain('M_Jeep2_Lens', (.9, .92, .92), .04, alpha=.05)
     made['MirrorRear'], _ = plain('MI_JeepMirrorGlass_Rear', (.75, .77, .78), .04, 1.)
+    made['MirrorL'], _ = plain('MI_JeepMirrorGlass_L', (.75, .77, .78), .04, 1.)
+    made['MirrorR'], _ = plain('MI_JeepMirrorGlass_R', (.75, .77, .78), .04, 1.)
+    made['HeadLens'], _ = plain('M_Jeep2_HeadLens', (.86, .86, .80), .12)
+    made['Amber'], _ = plain('M_Jeep2_Amber', (.80, .30, .02), .25)
+    made['TailRed'], _ = plain('M_Jeep2_TailRed', (.55, .02, .015), .25)
 
     def textured(key, name, image, emit=0., alpha=False):
         m, p = plain(name, (1, 1, 1), .5); nt = m.node_tree
@@ -607,6 +623,7 @@ def materials():
     textured('Labels', 'M_Jeep2_Labels', OUT / 'textures/T_Jeep2_Labels.png', alpha=True)
     textured('LiveAtlas', 'M_Jeep2_LiveAtlas', OUT / 'textures/T_Jeep2_LivePreview.png', emit=.25)
     textured('LedRed', 'M_Jeep2_LedRed', OUT / 'textures/T_Jeep2_Labels.png', emit=2.2)
+    textured('Decal', 'M_Jeep2_Decal', OUT / 'textures/T_Jeep2_Decal.png', alpha=True)
     return [made[name] for name in MATS]
 
 

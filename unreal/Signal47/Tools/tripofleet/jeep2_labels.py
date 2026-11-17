@@ -204,6 +204,9 @@ def main():
         atlas.paste(image, (x0, y0))
     atlas.save(OUT / 'textures/T_Jeep2_Labels.png')
     live_preview().save(OUT / 'textures/T_Jeep2_LivePreview.png')
+    decal = Image.new('RGBA', (2048, 512), (0, 0, 0, 0)); d = ImageDraw.Draw(decal)   # body lettering, its own texture
+    text(d, (1024, 256), 'SARO 07', 400, fill=(24, 92, 52, 255), spacing=14)
+    decal.resize((1024, 256), Image.LANCZOS).save(OUT / 'textures/T_Jeep2_Decal.png')
     (OUT / 'labels.json').write_text(json.dumps({'size': SIZE, 'rects': RECTS}, indent=1))
     print('S47_JEEP2_LABELS', OUT / 'textures/T_Jeep2_Labels.png')
 

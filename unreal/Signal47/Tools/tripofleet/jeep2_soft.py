@@ -16,7 +16,7 @@ W, H = 1280, 720
 CULL = '--cull' in sys.argv   # paint back faces magenta (Unreal culls them)
 BASE = {'DashBlack': (.24, .24, .235), 'Cream': (.80, .75, .62), 'Vinyl': (.17, .16, .15), 'Rubber': (.11, .11, .11),
         'Steel': (.50, .50, .49), 'Chrome': (.74, .74, .73), 'Plastic': (.13, .13, .14), 'MirrorGlass': (.55, .6, .65),
-        'Tyre': (.07, .07, .07), 'Lamp': (.9, .88, .8), 'Amber': (.9, .5, .1), 'Red': (.7, .1, .08), 'Grey': (.35, .35, .35), 'Green': (.1, .35, .2)}
+        'Tyre': (.07, .07, .07), 'Lamp': (.9, .88, .8), 'Amber': (.9, .5, .1), 'Red': (.7, .1, .08), 'Grey': (.35, .35, .35), 'HeadLens': (.9, .9, .85), 'TailRed': (.7, .1, .08), 'Green': (.1, .35, .2)}
 SKIP = ('Glass', 'Lens')
 
 
@@ -49,7 +49,7 @@ def draw(tris, at, target, fov, out, tex):
     R = np.array([r, u, f]); k = (W / 2) / math.tan(math.radians(fov) / 2)
     color = np.tile(np.array([.56, .56, .57], dtype=np.float32), (H, W, 1)); zbuf = np.full((H, W), 1e9, dtype=np.float32)
     light = np.array(Vector((-.35, -.5, .8)).normalized())
-    order = sorted(tris, key=lambda t: t[1] in ('Labels', 'LiveAtlas', 'LedRed'))
+    order = sorted(tris, key=lambda t: t[1] in ('Labels', 'LiveAtlas', 'LedRed', 'Decal'))
     for P, name, uvs in order:
         c = (P - np.array(at)) @ R.T
         if (c[:, 2] < .04).any(): continue
@@ -74,9 +74,9 @@ def draw(tris, at, target, fov, out, tex):
             uu = (a / c[0, 2] * uv[0, 0] + b / c[1, 2] * uv[1, 0] + g / c[2, 2] * uv[2, 0]) * z
             vv = (a / c[0, 2] * uv[0, 1] + b / c[1, 2] * uv[1, 1] + g / c[2, 2] * uv[2, 1]) * z
             px = image[np.clip((vv * image.shape[0]).astype(int), 0, image.shape[0] - 1), np.clip((uu * image.shape[1]).astype(int), 0, image.shape[1] - 1)]
-            alpha = px[..., 3:4] if name == 'Labels' else np.ones_like(px[..., 3:4])
+            alpha = px[..., 3:4] if name in ('Labels', 'Decal') else np.ones_like(px[..., 3:4])
             sub_c[hit] = (sub_c * (1 - alpha) + px[..., :3] * alpha)[hit]
-            if name != 'Labels': sub_z[hit] = z[hit]
+            if name not in ('Labels', 'Decal'): sub_z[hit] = z[hit]
         else:
             n = np.cross(P[1] - P[0], P[2] - P[0]); ln = np.linalg.norm(n)
             if ln < 1e-12: continue
@@ -94,7 +94,7 @@ def draw(tris, at, target, fov, out, tex):
 def main():
     args = sys.argv[sys.argv.index('--') + 1:]; tag = args[0]; root = Path(bpy.data.filepath).parent
     tex = {'Labels': texture(root / 'textures/T_Jeep2_Labels.png'), 'LiveAtlas': texture(root / 'textures/T_Jeep2_LivePreview.png')}
-    tex['LedRed'] = tex['Labels']; tris = gather(); (root / 'stills').mkdir(exist_ok=True)
+    tex['LedRed'] = tex['Labels']; tex['Decal'] = texture(root / 'textures/T_Jeep2_Decal.png'); tris = gather(); (root / 'stills').mkdir(exist_ok=True)
     eye = (-.41, -.65, 1.70)
     shots = [('ref', (0, -1.12, 1.38), (0, .12, 1.2), 72), ('eye-dash', eye, (-.12, .12, 1.27), 75), ('eye-ahead', eye, (-.41, 3., 1.62), 75)]
     if '--ext' in args: shots = [('ext-34', (-4.2, 4.6, 2.5), (0, -.1, .95), 40), ('ext-side', (-9, -.1, 1.1), (0, -.1, 1.0), 28), ('ext-rear34', (3.9, -5.2, 2.3), (0, -.2, .95), 40)]
