@@ -97,6 +97,10 @@ public:
  bool LeftOut() const { return bLeftOut; }
  // In hand, not left out, on his channel: a DALE line said now is heard (Message would take it). CRIT9-20261109.
  bool HearsDale() const { return bOwned && !bLeftOut && Chan==1; }
+ // LOOP-R13B-20261117: Dale's bench is empty before the big night (FS47Happenings::DaleHushedForBig): no DALE line goes out on the set
+ // then, whoever sends it (Message holds it back; FS47Predecessor::StepDale's own hush keeps his hail). DaleLineHeld is the pure rule.
+ bool DaleSilent() const;
+ static bool DaleLineHeld(const FString& Text,bool bSilent){return bSilent&&Text.StartsWith(TEXT("DALE: "));}
  // Something said, out of the air at this place, with no radio involved.
  void Talk(const FVector& At);
  struct FPresence { FVector At=FVector::ZeroVector; bool bActive=false,bVisible=false,bHunting=false; };

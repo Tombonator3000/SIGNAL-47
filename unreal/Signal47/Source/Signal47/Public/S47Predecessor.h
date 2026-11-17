@@ -115,6 +115,13 @@ public:
  // Nothing open or running: no page, no scripted beat, no pause, no drive, no phone ringing, nothing hunting or visiting the player,
  // no lost time under way, no big night on, and not in the middle of Dale's array run.
  static bool CreditsCalm(bool bModal,bool bOneAtATime,bool bPaused,bool bHeld,bool bDriving,bool bRinging,bool bThreat,bool bRolling,bool bSalute){return !bModal&&!bOneAtATime&&!bPaused&&!bHeld&&!bDriving&&!bRinging&&!bThreat&&!bRolling&&!bSalute;}
+ // LOOP-R13B-20261117: ROUTING 7's telex is read once it is off the machine (torn off into the notebook): queued is not enough.
+ static const TCHAR* RoutingDoc(){return TEXT("telex-routing7-after");}
+ static bool RoutingRead(bool bQueued,bool bOnMachine){return bQueued&&!bOnMachine;}
+ // LOOP-R13B-20261117: the roll closed before its end by the pause menu (or a lost focus) is not seen, and rolls again; closed any
+ // other way, or ended, it is. The score stays paused while the pause menu is over it.
+ static bool CreditsClosedSeen(bool bEnded,bool bPausedByMenu){return bEnded||!bPausedByMenu;}
+ static bool CreditsScoreResumes(bool bPausedByMenu){return !bPausedByMenu;}
  static FString AfterCreditsText(EOutcome O,const FString& CloseOn,bool bClosed=false);
  bool CreditsRolling() const{return Ending.IsValid();}
  int32 TrayCount() const{return Tray.Num();}

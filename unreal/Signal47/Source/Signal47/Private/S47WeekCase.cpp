@@ -305,6 +305,24 @@ bool FS47WeekCase::HoldsFarm(const US47Main* M)
  const FS47FreeformSession* F=M&&M->IsFreeform()&&M->Freeform?M->Freeform.Get():nullptr;
  return F&&F->WeekCase&&F->WeekCase->HoldsFarm();
 }
+bool FS47WeekCase::NightHoldsState(const FState& S,int32 Night,double Hour)
+{
+ switch(S.Phase)
+ {
+  case EPhase::Day: return S.CaseNight>0&&Night==S.CaseNight&&Hour>=SlipFrom;
+  case EPhase::Night: case EPhase::Phase1: case EPhase::Phase2: case EPhase::Phase3: return true;
+  case EPhase::Out: return !S.bSettled; // still at the place after the search: a taking would change the way out
+  default: return false;
+ }
+}
+bool FS47WeekCase::WeekCaseNightHolds(const US47Main* M)
+{
+ const FS47FreeformSession* F=M&&M->IsFreeform()&&M->Freeform?M->Freeform.Get():nullptr;
+ if(!F)return false;
+ const double Clock=F->Clock();
+ const int32 Night=FS47FreeformSession::NightOf(Clock);const double Hour=FS47Happenings::NightHour(Clock);
+ return (F->WeekCase&&F->WeekCase->NightHolds(Night,Hour))||(F->WeekPost&&F->WeekPost->NightHolds(Night,Hour));
+}
 FString FS47WeekCase::DangerOf(const US47Main* M){return Holds(M)?FString(TEXT("the week's case on the ground")):FString();}
 FString FS47WeekCase::RestBlockOf(const US47Main* M)
 {
@@ -875,6 +893,18 @@ bool FS47WeekCase::SelfTest(TArray<FString>& Lines)
   C.S.Phase=EPhase::Done;const bool bDone=!C.HoldsGround()&&!C.HoldsFarm();
   Check(bHolds&&bFarm&&bOut&&bDone,TEXT("Busy and Danger hold on the ground only, the farm from ten to two, and both let go when it is over"));
   Check(DangerOf(nullptr).IsEmpty()&&RestBlockOf(nullptr).IsEmpty()&&!Holds(nullptr),TEXT("with no game nothing is held"));
+ }
+ {
+  // LOOP-R13B-20261117: the case's whole night, from the slip hour (19:00) on its night to its end: field and site visits and the
+  // highway UFO ask WeekCaseNightHolds, so that neither a field visit nor a taking wrecks the case its slip sent the player out for.
+  FState S;S.CaseNight=5;
+  S.Phase=EPhase::Day;const bool bEvening=NightHoldsState(S,5,SlipFrom)&&NightHoldsState(S,5,23.5)&&!NightHoldsState(S,5,SlipFrom-.25)&&!NightHoldsState(S,4,20.)&&!NightHoldsState(S,6,20.);
+  bool bOn=true;for(const EPhase Ph:{EPhase::Night,EPhase::Phase1,EPhase::Phase2,EPhase::Phase3}){S.Phase=Ph;bOn&=NightHoldsState(S,5,26.5);}
+  S.Phase=EPhase::Out;S.bSettled=false;const bool bStill=NightHoldsState(S,5,27.);S.bSettled=true;const bool bLet=!NightHoldsState(S,5,27.);
+  S.Phase=EPhase::Hook;const bool bHook=!NightHoldsState(S,5,20.);S.Phase=EPhase::Done;const bool bDone=!NightHoldsState(S,5,20.);
+  FS47WeekCase C(nullptr);C.S=S;C.S.Phase=EPhase::Night;
+  Check(bEvening&&bOn&&bStill&&bLet&&bHook&&bDone&&C.NightHolds(5,26.)&&!FS47WeekCasePost(nullptr).NightHolds(5,20.)&&!WeekCaseNightHolds(nullptr),
+   TEXT("LOOP-R13B: a week case holds its night from the slip hour to its end (Day from 19:00 on its night, the night and the ground, Out until settled); not before, not other nights, not with no game"));
  }
  {
   // Saving: on the ground is saved as the night still waiting; a load never resumes on the ground.

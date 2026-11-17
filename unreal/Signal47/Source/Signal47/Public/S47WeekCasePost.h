@@ -67,6 +67,8 @@ public:
  // the farm is held for the shed (FS47WeekCase::HoldsFarm; the Director's and the night's events ask).
  bool HoldsPlace() const{return S.Phase==EPhase::Night;}
  static bool HoldsPlace(const US47Main* M);
+ // LOOP-R13B-20261117: its whole night, from the slip hour to the end (FS47WeekCase::NightHoldsState, WeekCaseNightHolds).
+ bool NightHolds(int32 Night,double Hour) const{return FS47WeekCase::NightHoldsState(S,Night,Hour);}
  // The message pad's words, by the place's own line: a telephone, or a radio.
  static FString PadText(bool bPhone);
 

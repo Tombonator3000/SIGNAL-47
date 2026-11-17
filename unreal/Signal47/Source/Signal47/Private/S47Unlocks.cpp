@@ -75,7 +75,8 @@ void S47Unlocks::AssessmentRead(US47Main* M,bool bOutcomeRead)
  if(!M||!AssessUnlockDue(bOutcomeRead,M->Flow&&M->Flow->bDevRun,Has(InvasionId())))return;
  Unlock(InvasionId());
  UE_LOG(LogS47Unlocks,Display,TEXT("S47: INVASION unlocked: Dr. Ward's assessment was read (lock rule %s; off, the menu shows it anyway)"),LockRuleOn()?TEXT("on"):TEXT("off"));
- if(M->UI)M->UI->Toast(AssessToast(),6);
+ if(M->UI&&AssessToastDue(LockRuleOn(),DevOpen()))M->UI->Toast(AssessToast(),6);
+ else UE_LOG(LogS47Unlocks,Display,TEXT("S47: INVASION unlock not announced: the lock rule is off (development), so it was never locked"));
 }
 
 bool S47Unlocks::SelfTest(TArray<FString>& Lines)
@@ -88,6 +89,8 @@ bool S47Unlocks::SelfTest(TArray<FString>& Lines)
  Check(LockRuleOn()||InvasionOpenNow(),TEXT("with the switch off (the default) INVASION is open in this run"));
  Check(!AssessUnlockDue(false,false,false)&&AssessUnlockDue(true,false,false)&&!AssessUnlockDue(true,true,false)&&!AssessUnlockDue(true,false,true)&&FString(LockedLabel()).Contains(TEXT("ASSESSMENT")),
   TEXT("LOOP-R12A: INVASION unlocks once the assessment letter is read, never before it, never in a developer run, once; the locked label names the assessment"));
+ Check(AssessToastDue(true,false)&&!AssessToastDue(false,false)&&!AssessToastDue(true,true)&&!AssessToastDue(false,true)&&(LockRuleOn()||!AssessToastDue(LockRuleOn(),DevOpen())),
+  TEXT("LOOP-R13B: the unlock is written always; its toast only with the lock rule on (release) and not opened by -S47InvasionOpen; in development none"));
  // the moment: the second round, come and gone, awake; never the first, never slept through, never F10's, never while it is on
  Check(SecondBigPassedAwake(1,10,false,false,false)&&!SecondBigPassedAwake(0,2,false,false,false)&&!SecondBigPassedAwake(1,0,false,false,false)&&!SecondBigPassedAwake(1,-1,false,false,false)
   &&!SecondBigPassedAwake(1,10,true,false,false)&&!SecondBigPassedAwake(1,10,false,true,false)&&!SecondBigPassedAwake(1,10,false,false,true)&&!SecondBigPassedAwake(2,17,false,false,false),

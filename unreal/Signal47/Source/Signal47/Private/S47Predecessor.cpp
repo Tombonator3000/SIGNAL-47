@@ -1466,7 +1466,7 @@ void FS47Predecessor::StepAfterAssess()
  if(RoutingDue(Outcome,bOutcomeRead,ReadDay,Seen.Contains(TEXT("routing7")),F.Day(),Hour))
  {
   const int32 Check=F.SaroKnows?F.SaroKnows->State().Check:0;
-  if(F.QueueTelex(TEXT("telex-routing7-after"),TEXT("Telex: MERIDIAN / ROUTING 7"),TEXT("MERIDIAN / ROUTING 7"),RoutingText(Outcome,Check,DateText(AssessDay),DateText(CloseDay),bClosed)))
+  if(F.QueueTelex(RoutingDoc(),TEXT("Telex: MERIDIAN / ROUTING 7"),TEXT("MERIDIAN / ROUTING 7"),RoutingText(Outcome,Check,DateText(AssessDay),DateText(CloseDay),bClosed)))
   {
    Seen.Add(TEXT("routing7"));
    UE_LOG(LogTemp,Display,TEXT("S47: predecessor: ROUTING 7's telex after the assessment (%s, check %d), day %d"),NameOf(Outcome),Check,F.Day());
@@ -1476,16 +1476,18 @@ void FS47Predecessor::StepAfterAssess()
  // The credits: at a calm moment at the station, by day; kept open, after Dale's run of the array (StepKept), not over it.
  const bool bAtSaro=IsValid(M->Web.Get())&&M->Web->Area()==TEXT("saro");
  // The roll has ended: its Continue page, here and not from inside its own Tick (review, round 12a).
- if(bCreditsEnded){bCreditsEnded=false;AfterCredits();return;}
+ // LOOP-R13B-20261117: seen only now, at the roll's end (a pause over it rolls it again); never over the pause menu.
+ if(bCreditsEnded&&!M->bPausedByMenu){bCreditsEnded=false;Seen.Add(TEXT("end-credits"));M->RequestAutosave(true);AfterCredits();return;}
+ if(bCreditsEnded)return;
  const bool bThreat=(F.FarmSite&&F.FarmSite->VisitWantsGround())||(F.Attention&&F.Attention->Visiting())||(M->FieldRadio.IsValid()&&M->FieldRadio->PresenceHunting())||(F.Taken&&F.Taken->Busy())||(F.Happenings&&F.Happenings->BigLive());
  const bool bCalm=CreditsCalm(M->ModalOpen(),M->OneAtATime(),M->bPausedByMenu,F.Held()||(M->World&&M->World->bBusy)||(M->Flow&&M->Flow->bStarting),M->World&&M->World->bDriving,bRinging,bThreat,Ending.IsValid(),SaluteStage!=0||(Outcome==EOutcome::Stays&&!Seen.Contains(TEXT("kept-salute"))));
- if(CreditsDue(Outcome,bOutcomeRead,Seen.Contains(TEXT("end-credits")),bLeft,Seen.Contains(TEXT("routing7")),bAtSaro,Hour,bCalm))RollCredits();
+ if(CreditsDue(Outcome,bOutcomeRead,Seen.Contains(TEXT("end-credits")),bLeft,RoutingRead(Seen.Contains(TEXT("routing7")),F.OnTelex(RoutingDoc())),bAtSaro,Hour,bCalm))RollCredits();
 }
 void FS47Predecessor::RollCredits()
 {
  if(!M||!M->UI||!M->Freeform)return;
- // Seen at once and saved: a quit halfway through does not roll them again, and the game goes on from here.
- Seen.Add(TEXT("end-credits"));M->RequestAutosave(true);
+ // LOOP-R13B-20261117: seen at the roll's end (Step), not here: the pause menu (or a lost focus) takes the page away, and then the
+ // roll comes again from the top at the next calm moment, with its Continue page after it. Closed any other way, it is seen.
  if(Ending.IsValid())Ending->Dispose();
  Ending=SNew(SS47Ending).BoughtSfx(M->Audio&&M->Audio->BoughtSfx()).LargeText(M->UI->bLargeText);
  const TWeakPtr<uint8> Guard=Life;
@@ -1493,7 +1495,16 @@ void FS47Predecessor::RollCredits()
  // SIDEBAND holds under the roll (as Story's credits: the score paused), and comes back with the page closed.
  if(M->Score)M->Score->Pause(true);
  bCreditsEnded=false;
- M->UI->Open(Ending.ToSharedRef(),[this,Guard]{if(!Guard.IsValid())return;if(Ending.IsValid())Ending->Dispose();Ending.Reset();if(M&&M->Audio)M->Audio->Stop(TEXT("ff-credits"),2.f);if(M&&M->Score)M->Score->Pause(false);});
+ M->UI->Open(Ending.ToSharedRef(),[this,Guard]
+ {
+  if(!Guard.IsValid())return;
+  if(Ending.IsValid())Ending->Dispose();Ending.Reset();
+  if(M&&M->Audio)M->Audio->Stop(TEXT("ff-credits"),2.f);
+  const bool bPaused=M&&M->bPausedByMenu;
+  if(!bCreditsEnded&&CreditsClosedSeen(false,bPaused)&&!Seen.Contains(TEXT("end-credits"))){Seen.Add(TEXT("end-credits"));if(M)M->RequestAutosave(true);}
+  // The pause menu over the roll keeps the score paused; its Resume lets it go.
+  if(M&&M->Score&&CreditsScoreResumes(bPaused))M->Score->Pause(false);
+ });
  Ending->Black(true,1400);
  if(M->Audio){FS47Sound O;O.DestNode=M->Audio->Music;O.Gain=.9f;M->Audio->LoopSfx(TEXT("ff-credits"),TEXT("titleMusic"),O);}
  UE_LOG(LogTemp,Display,TEXT("S47: predecessor: end credits after the assessment (%s), day %d"),NameOf(Outcome),M->Freeform->Day());
@@ -2381,6 +2392,18 @@ bool FS47Predecessor::SelfTest(TArray<FString>& Lines)
     &&!RoutingDue(After.Result(),After.OutcomeRead(),After.ReadDay,After.Found(TEXT("routing7")),33,9)&&!CreditsDue(After.Result(),After.OutcomeRead(),After.Found(TEXT("end-credits")),false,true,true,12,true);
    After.Stop();
    Check(bFlow,*(TEXT("LOOP-R12A: letter read, ROUTING 7 the next morning, the credits once after it at a calm daytime moment at the station, then Continue; past tense once closed; a Continue keeps it all ")+Where));
+  }
+  {
+   // LOOP-R13B-20261117: the credits wait for ROUTING 7's telex to be torn off (read), not only queued; a pause over the roll does not
+   // count it seen (it rolls again, then Continue), and the score stays paused under the pause menu.
+   FS47FreeformSession X(nullptr);X.Begin(nullptr);
+   const bool bQueued=X.QueueTelex(RoutingDoc(),TEXT("Telex: MERIDIAN / ROUTING 7"),TEXT("MERIDIAN / ROUTING 7"),TEXT("PAGE"));
+   const bool bWaits=bQueued&&X.OnTelex(RoutingDoc())&&!RoutingRead(true,X.OnTelex(RoutingDoc()))
+    &&!CreditsDue(EOutcome::Stays,true,false,false,RoutingRead(true,X.OnTelex(RoutingDoc())),true,12,true);
+   X.Stop();
+   const bool bRead=RoutingRead(true,false)&&!RoutingRead(false,false)&&CreditsDue(EOutcome::Stays,true,false,false,RoutingRead(true,false),true,12,true);
+   const bool bPause=!CreditsClosedSeen(false,true)&&CreditsClosedSeen(true,true)&&CreditsClosedSeen(false,false)&&CreditsClosedSeen(true,false)&&!CreditsScoreResumes(true)&&CreditsScoreResumes(false);
+   Check(bWaits&&bRead&&bPause,TEXT("LOOP-R13B: the credits wait until ROUTING 7's telex is torn off the machine; a pause over the roll rolls it again and keeps the score paused"));
   }
   // Saved: the day it was read, and what has come of it; INVASION's unlock only once the letter is read
   const auto Make=[](bool bRead,bool bDay){auto J=S47J::New();S47J::Set(J,TEXT("opens"),1);S47J::Set(J,TEXT("assess"),30);S47J::Set(J,TEXT("outcome"),FString(NameOf(EOutcome::Stays)));S47J::Set(J,TEXT("outcomeRead"),bRead);if(bDay)S47J::Set(J,TEXT("readDay"),31);return J;};

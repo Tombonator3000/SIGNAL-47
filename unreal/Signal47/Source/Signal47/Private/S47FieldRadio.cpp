@@ -1,6 +1,7 @@
 #include "S47FieldRadio.h"
 #include "S47Freeform.h"
 #include "S47GearFlicker.h"
+#include "S47Happenings.h"
 #include "S47FarmSite.h"
 #include "S47IndoorDread.h"
 #include "S47Taken.h"
@@ -289,8 +290,14 @@ void FS47FieldRadio::Rest(double Dt)
  }
  else{Root.SetPosition(FVector(3.18,.840,2.70));Root.SetRotation(FVector(0,.2,0));}
 }
+bool FS47FieldRadio::DaleSilent() const
+{
+ return M&&M->IsFreeform()&&M->Freeform&&M->Freeform->Happenings&&M->Freeform->Happenings->DaleHushedForBig();
+}
 bool FS47FieldRadio::Message(const FString& Text,bool bDeskToo)
 {
+ // LOOP-R13B-20261117: before the big night his bench is empty; nothing of his comes over the set, from anyone's call.
+ if(DaleLineHeld(Text,DaleSilent())){UE_LOG(LogTemp,Display,TEXT("S47: field radio: a line of Dale's held back, his bench is empty before the big night"));return false;}
  // NIGHT-20261110: a set never taken off the SARO desk is still on, and is heard in the building (the big night's Dale, play n18).
  if(!M||bLeftOut||(!bOwned&&!(bDeskToo&&OnDesk()&&InSaroBuilding(M))))return false;
  // CB-WALKIE-20261108: the walkie is Dale's. His come on channel 1 only, under the set's own caption head; a voice that is too
@@ -1028,5 +1035,8 @@ bool FS47FieldRadio::SelfTest(TArray<FString>& Lines)
   C(S47HudGauges::RadioKind(true,CbHeardAt(false,true,false),false,false,false,0)!=1&&S47HudGauges::RadioKind(true,CbHeardAt(true,false,false),false,false,false,0)==1,
    TEXT("the HUD's CB 19 line shows a call only in the truck"));
  }
+ // LOOP-R13B-20261117: Dale's bench empty before the big night holds back every DALE line on the set (Message), not his hail only
+ C(DaleLineHeld(TEXT("DALE: Held for field work."),true)&&!DaleLineHeld(TEXT("DALE: Held for field work."),false)&&!DaleLineHeld(TEXT("SARO: on the air."),true)&&!DaleLineHeld(TEXT("Dale"),true)
+  &&!FS47FieldRadio(nullptr).DaleSilent(),TEXT("LOOP-R13B: while his bench is empty before the big night no DALE line goes out on the set, whoever sends it; other voices do"));
  return Ok;
 }
