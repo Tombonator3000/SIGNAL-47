@@ -717,7 +717,25 @@ FString FS47FreeformSession::ArrayMeasurementStatus()const
 {
  const int32 N=AvailableDishCount();const bool Worn=Field&&Field->ArrayWear().bActive;const int32 Least=Worn?FS47ArrayWear::MinDishes:24;
  // (RX-LOOK gjennomgang 14 Nov: the receiver's prompt says this while the array is blocked; its numbers by the glass's formatter)
- return FString::Printf(TEXT("ARRAY %s/27 / MEASUREMENT RATE %s%% / %s"),*S47RxLook::Num(double(N)),*S47RxLook::Num(100*ArrayMeasurementRate()),N<Least?*FString::Printf(TEXT("BLOCKED: inspect ARRAY (left PC); need %s"),*S47RxLook::Num(double(Least))):N<27?(Worn&&Field->ArrayWear().DownCount()>0?TEXT("WORN: restore the outer branches to speed up measuring"):TEXT("DEGRADED: repair restores rate")):TEXT("FULL RATE"));
+ // R8A-20261117 (the terminal critic: «restore the outer branches» named nothing to go to): worn names the branch next in the order
+ FString State;
+ if(N<Least)State=FString::Printf(TEXT("BLOCKED: inspect ARRAY (left PC); need %s"),*S47RxLook::Num(double(Least)));
+ else if(N>=27)State=TEXT("FULL RATE");
+ else if(const auto* Next=Worn&&Field->ArrayWear().DownCount()>0?Field->ArrayWear().NextBranch():nullptr)State=FString::Printf(TEXT("WORN: repair the %s at %s"),*FString(Next->Title).ToLower(),Next->Junction);
+ else State=TEXT("DEGRADED: repair restores rate");
+ return FString::Printf(TEXT("ARRAY %s/27 / MEASUREMENT RATE %s%% / %s"),*S47RxLook::Num(double(N)),*S47RxLook::Num(100*ArrayMeasurementRate()),*State);
+}
+// R8A-20261117 (the terminal critic: S13 on the grid, S-13 beside it): ARRAY STATUS writes antenna ids as its grid does, S13
+static FString R8aGridIds(FString Text)
+{
+ for(int32 I=Text.Len()-3;I>=0;--I)if(Text[I]==TEXT('S')&&Text[I+1]==TEXT('-')&&FChar::IsDigit(Text[I+2])&&(I==0||!FChar::IsAlpha(Text[I-1])))Text.RemoveAt(I+1);
+ return Text;
+}
+FString FS47FreeformSession::TrackingArrayLine()const
+{
+ // R8A-20261117: ArrayMeasurementStatus's figures on one short line for TRACKING's state box; blocked says so, the fix is ARRAY's
+ const int32 N=AvailableDishCount();const int32 Least=Field&&Field->ArrayWear().bActive?FS47ArrayWear::MinDishes:24;
+ return FString::Printf(TEXT("%s/27 ANTENNAS / %s%% RATE%s"),*S47RxLook::Num(double(N)),*S47RxLook::Num(100*ArrayMeasurementRate()),N<Least?TEXT(" / BLOCKED: SEE ARRAY (left PC)"):TEXT(""));
 }
 FVector2D FS47FreeformSession::AimAzEl()
 {
@@ -2360,14 +2378,15 @@ void FS47FreeformSession::OpenOperations()
  for(const auto& X:Work)if(X.Stage!=EJobStage::Filed&&!X.bDuplicateRejected){++Remaining;if(X.Day==DayNumber)++TodayRemaining;else if(X.Day<DayNumber)++EarlierRemaining;}
  const FString QueueExplanation=QueueLine(Remaining,TodayRemaining,EarlierRemaining,Rejected); // CASES-OPS-20261109: a system line
  const FJob* J=CurrentJob();
+ // R8A-20261117 (the terminal critic: NEXT STEP sat below the fold at the foot of this panel): the next step leads it
  auto Account=T::Panel(TEXT("STATION ACCOUNT"),S47Kit::Col({
+  T::Small(TEXT("NEXT STEP")),T::Banner(TAttribute<FString>::CreateLambda([this]{return Objective().ToUpper();}),true),
   T::Value(TEXT("OPERATING BUDGET"),FString::Printf(TEXT("$%d"),Cash)),T::Value(TEXT("REQUISITION"),FString::Printf(TEXT("$%d"),Loan)),
   T::Value(TEXT("SARO"),Predecessor?Predecessor->AccountLine():FString(TEXT("IN SERVICE"))),
   // LOOP-R3A-20261116: "DAY 8 / $40 SO FAR" was cut in the value column: the day and the sheet on rows of their own
   [this]{FString Day,Sheet;if(!NextReviewText().Split(TEXT(" / "),&Day,&Sheet)){Day=NextReviewText();}Sheet.RemoveFromEnd(TEXT(" SO FAR"));
    return S47Kit::Col({T::Value(TEXT("NEXT REVIEW"),Day),T::Value(TEXT("WEEKLY SHEET"),Sheet.IsEmpty()?FString():Sheet+TEXT(" so far"))});}(),
-  T::Value(TEXT("SELECTED JOB"),FieldFocus>=0?FString(TEXT("FIELD CASE: "))+FS47FreeformCases::Def(FieldFocus).Title:J?FString(FS47Observing::Runs()[J->Source].Source):FString(TEXT("NONE")),true),
-  T::Small(TEXT("NEXT STEP")),T::Banner(TAttribute<FString>::CreateLambda([this]{return Objective().ToUpper();}),true)}));
+  T::Value(TEXT("SELECTED JOB"),FieldFocus>=0?FString(TEXT("FIELD CASE: "))+FS47FreeformCases::Def(FieldFocus).Title:J?FString(FS47Observing::Runs()[J->Source].Source):FString(TEXT("NONE")),true)}));
  if(Section==0)
  {
   {
@@ -2434,9 +2453,10 @@ void FS47FreeformSession::OpenOperations()
   if(!Work.ContainsByPredicate([](const FJob& X){return X.Source==0&&X.Stage==EJobStage::Filed;}))
    Rows.Add(T::Small(TEXT("OPTIONAL / 3C 286 CALIBRATION CROSS / A NORMAL REFERENCE FOR LATER COMPARISONS")));
   auto Today=T::Panel(TEXT("TODAY'S WORK"),S47Kit::Col({T::Table({TEXT("JOB"),TEXT("SOURCE"),TEXT("STATUS")},{1.25f,1.35f,1.f},Rows4(false))}));
-  Rows.Add(T::Columns({{.6f,Today},{.4f,Account}},12));
-  // FEEL-TIERS-20261117 (the critic's OPS at 16:9: the key row under the jobs was cut): the two keys on a row of their own, full width
-  Rows.Add(T::Columns({{.6f,T::Big(FString(TEXT("OPEN SELECTED JOB")),[this]{OpsSection=1;OpenOperations();},1)},{.4f,T::Big(FString(TEXT("EARLIER WORK")),[this]{bShowEarlierJobs=true;OpsSection=1;OpenOperations();})}},12));
+  // FEEL-TIERS-20261117 (the critic's OPS at 16:9: the key row under the jobs was cut). R8A-20261117: the keys straight under the job
+  // table, one above the other, so the taller account panel beside them no longer pushes OPEN SELECTED JOB below the fold
+  auto JobKeys=S47Kit::Col({T::Big(FString(TEXT("OPEN SELECTED JOB")),[this]{OpsSection=1;OpenOperations();},1),T::Button(TEXT("EARLIER WORK"),[this]{bShowEarlierJobs=true;OpsSection=1;OpenOperations();})});
+  Rows.Add(T::Columns({{.6f,S47Kit::Col({Today,JobKeys})},{.4f,Account}},12));
   Rows.Add(Actions());
   if(const FString Plan=TonightPlan();!Plan.IsEmpty())Rows.Add(T::Panel(FString(),T::Small(Plan)));
   if(!Feedback.IsEmpty())Rows.Add(T::Small(Feedback));
@@ -2800,14 +2820,17 @@ void FS47FreeformSession::OpenTracking()
  auto Cal=T::Panel(TEXT("CALIBRATION / 5-POINT"),S47Kit::Col({T::FivePoint(Done,[this]{return bCrossRunning;},[this]{return CurrentJob()&&CurrentJob()->Source==0;}),
   T::Value(TEXT("PROGRESS"),TAttribute<FString>::CreateLambda([Done]{return FString::Printf(TEXT("%d / 5"),Done());}))}),true);
  auto Nudge=[this](double Az,double El){return [this,Az,El]{const FVector2D A=AimAzEl();SetAim(FVector2D(A.X+Az,A.Y+El));};};
- auto Plot=T::Panel(FString::Printf(TEXT("AZ / EL PLOT (TARGET %s)"),*Name),S47Kit::Col({T::SkyPlot([this]{return AimAzEl();},ArrayAzEl,Name,[this](FVector2D At){SetAim(At);},[this]{return AimOnTarget();}),
+ auto Plot=T::Panel(FString::Printf(TEXT("AZ / EL PLOT (TARGET %s)"),*Name),S47Kit::Col({T::SkyPlot([this]{return AimAzEl();},ArrayAzEl,Name,[this](FVector2D At){SetAim(At);},[this]{return AimOnTarget();},[this]{return FVector2D(TargetAz(),TargetEl());}),
   // Without a mouse: 5° steps always land within the marker's 3° of the source.
   T::Columns({{1.f,T::Button(TEXT("AZ -5"),Nudge(-5,0))},{1.f,T::Button(TEXT("AZ +5"),Nudge(5,0))},{1.f,T::Button(TEXT("EL -5"),Nudge(0,-5))},{1.f,T::Button(TEXT("EL +5"),Nudge(0,5))}},6)}),true);
  auto Current=T::Panel(TEXT("CURRENT (ARRAY)"),S47Kit::Col({T::Value(TEXT("AZ"),TAttribute<FString>::CreateLambda([ArrayAzEl]{return FString::Printf(TEXT("%.1f°"),ArrayAzEl().X);}),true),T::Value(TEXT("EL"),TAttribute<FString>::CreateLambda([ArrayAzEl]{return FString::Printf(TEXT("%.1f°"),ArrayAzEl().Y);}),true)}),true);
  auto Target=T::Panel(TEXT("TARGET"),S47Kit::Col({T::Value(TEXT("AZ"),TAttribute<FString>::CreateLambda([this]{return FString::Printf(TEXT("%.1f°"),TargetAz());}),true),T::Value(TEXT("EL"),TAttribute<FString>::CreateLambda([this]{return FString::Printf(TEXT("%.1f°"),TargetEl());}),true)}),true);
  TArray<S47Kit::FW> Right={Current,Target,
-  T::Banner(TAttribute<FString>::CreateLambda([this]{if(const FJob* G=CurrentJob();G&&EveningGated(*G))return EveningLine(*G);const FString State=PointReady()?Settle>=1?TEXT("ON TARGET / STEADY"):TEXT("ON TARGET / SETTLING"):CurrentJob()&&CurrentJob()->Stage==EJobStage::Pointed?TEXT("ARRAY MOVING"):TEXT("READY TO POINT");return State+TEXT("\n")+ArrayMeasurementStatus();}),TAttribute<bool>::CreateLambda([this]{return !PointReady();})),
-  T::Text(TAttribute<FString>::CreateLambda([this]{AimAzEl();return FString::Printf(TEXT("YELLOW MARKER AZ %.1f° EL %.1f°\n%s"),Aim.X,Aim.Y,AimOnTarget()?TEXT("ON THE SOURCE"):TEXT("DRAG IT ONTO THE SOURCE'S AZ / EL"));}),TAttribute<int32>(0)),
+  // R8A-20261117 (the terminal critic: the orange box wrapped into six lines and pushed POINT ARRAY's reason off the glass): the
+  // state alone in the box, the array's count and rate on one small line under it (the repair itself is ARRAY's to say)
+  T::Banner(TAttribute<FString>::CreateLambda([this]{if(const FJob* G=CurrentJob();G&&EveningGated(*G))return EveningLine(*G);return FString(PointReady()?Settle>=1?TEXT("ON TARGET / STEADY"):TEXT("ON TARGET / SETTLING"):CurrentJob()&&CurrentJob()->Stage==EJobStage::Pointed?TEXT("ARRAY MOVING"):TEXT("READY TO POINT"));}),TAttribute<bool>::CreateLambda([this]{return !PointReady();})),
+  T::Note(TAttribute<FString>::CreateLambda([this]{return TrackingArrayLine();}),20,TAttribute<FLinearColor>(S47Kit::Css(0x8cffa4)*.85f)),
+  T::Text(TAttribute<FString>::CreateLambda([this]{AimAzEl();return FString::Printf(TEXT("YELLOW + AZ %.1f° EL %.1f°%s"),Aim.X,Aim.Y,AimOnTarget()?TEXT("\nON THE SOURCE"):TEXT(""));}),TAttribute<int32>(0)),
   T::Big(FString(TEXT("POINT ARRAY")),[this]{const bool bGo=PointSelected();T::Answer(bGo);if(bGo)M->UI->Close();},1,TAttribute<bool>::CreateLambda([this]{AimAzEl();const auto* J=CurrentJob();return J&&J->Stage<=EJobStage::Pointed&&AimOnTarget()&&!EveningGated(*J);}),
    TAttribute<FString>::CreateLambda([this]{AimAzEl();return PointWhy();}))}; // WHY-GREY-20261115
  if(SaroKnows&&SaroKnows->PlotOpen())Right.Add(T::Button(TEXT("PLOT A BEARING FROM STATION"),[this]{OpenBearingPlot();})); // LOOP-R5A-20261117
@@ -2819,7 +2842,8 @@ void FS47FreeformSession::OpenTracking()
   Right.Add(T::Button(TEXT("Measure west, east and centre beams"),[this]{if(StartControl())M->UI->Close();},true,!CurrentJob()->bControl,FString(TEXT("BEAMS ALREADY MEASURED FOR THIS JOB.")))); // WHY-GREY-20261115
  }
  TArray<S47Kit::FW> Rows;
- Rows.Add(T::Columns({{.28f,S47Kit::Col({Source,Cal})},{.46f,Plot},{.26f,S47Kit::Col(Right)}},12));
+ // R8A-20261117: the right column a little wider, so POINT ARRAY's reason takes two lines and not four
+ Rows.Add(T::Columns({{.26f,S47Kit::Col({Source,Cal})},{.44f,Plot},{.30f,S47Kit::Col(Right)}},12));
  Rows.Add(T::Small(TEXT("Watch the actual dishes through the window. Up to three isolated antennas permit slower acquisition (24/27: 79% rate); fewer than 24 block array measurements until repaired.")));
  OpenTerminal(2,TEXT("TRACKING / ARRAY CONTROL"),S47Kit::Col(Rows),true);
 }
@@ -2925,11 +2949,17 @@ void FS47FreeformSession::OpenStatus()
   T::Value(TEXT("RELAY"),TAttribute<FString>::CreateLambda([this,Dish]{return Field&&M->Web->DishId(Dish)==Field->ServiceDishId()&&Field->HasArrayFault()?FString(TEXT("FAULT")):FString(TEXT("OK"));}),true)}),true);
  TArray<S47Kit::FW> Service;
  // D45-20261110: the fault list and the work orders are on the MAINTENANCE tab; here only what is open and the way there
- Service.Add(T::Text(TAttribute<FString>::CreateLambda([this]{return MaintenanceLine();}),TAttribute<int32>::CreateLambda([this]{return Field&&(Field->HasArrayFault()||Field->ArrayWear().DownCount()>0||ServiceGuide==1)?-1:0;})));
+ Service.Add(T::Text(TAttribute<FString>::CreateLambda([this]{return R8aGridIds(MaintenanceLine());}),TAttribute<int32>::CreateLambda([this]{return Field&&(Field->HasArrayFault()||Field->ArrayWear().DownCount()>0||ServiceGuide==1)?-1:0;})));
  Service.Add(T::Big(FString(TEXT("OPEN MAINTENANCE")),[this]{StatusTab=1;OpenStatus();},1));
  Service.Add(T::Big(FString(TEXT("INSPECT SERVICE RECORD")),[this]{OpenArchive(false);},2));
  TArray<S47Kit::FW> Rows;Rows.Add(T::Tabs(TabItems));
- Rows.Add(T::Text(TAttribute<FString>::CreateLambda([this]{return ArrayMeasurementStatus();}),TAttribute<int32>(0)));
+ // R8A-20261117: on this PC the worn line says where to start: "Repair the west branch at S13 (OPEN MAINTENANCE)"
+ Rows.Add(T::Text(TAttribute<FString>::CreateLambda([this]
+ {
+  FString Line=R8aGridIds(ArrayMeasurementStatus()).Replace(TEXT("MEASUREMENT RATE"),TEXT("RATE"));
+  if(Line.ReplaceInline(TEXT(" / WORN: repair "),TEXT(" / Repair "))>0)Line+=TEXT(" (OPEN MAINTENANCE)");
+  return Line;
+ }),TAttribute<int32>(0)));
  // FIX-20261110: what the array has been pulled toward (FS47Places' bearings, as the slips print them) and what it is picking up
  // out of band right now (the same interference the screens tear with).
  TArray<S47Kit::FW> Beam;
@@ -3296,7 +3326,15 @@ void FS47FreeformSession::OpenReceiver()
  auto KeyFree=[](const FKey& K){for(const S47Keys::FAction& A:S47Keys::Actions())if(S47Keys::Is(A.Id,K))return false;return true;};
  T::FRxFrame Fr;Fr.Title=PageTitle;Fr.Tabs=TabItems;Fr.Body=S47Kit::Col(Rows,6);Fr.BodyHeight=BodyHigh;
  Fr.Header=SNew(SS47RxHeader).Feed(Feed);Fr.Banner=SNew(SS47RxBanner).Feed(Feed);
- Fr.Prompt=TAttribute<FString>::CreateLambda([this]{return ReceiverTab==RxAcquire?SkyPrompt():ReceiverNextAction().ToUpper();});
+ // R8A-20261117 (the terminal critic: the same sentence under START RECORDING and in the frame's line): on TUNE, while the key is grey
+ // and says why under itself, the frame's line only names where the next step is ("NEXT / TRACKING (RIGHT PC)")
+ Fr.Prompt=TAttribute<FString>::CreateLambda([this]
+ {
+  if(ReceiverTab==RxAcquire)return SkyPrompt();
+  if(ReceiverTab==RxTune&&!ReceiverReady()&&!CanRecordControl()&&!RecordWhy().IsEmpty())
+  {const FString Next=TerminalNextLine(ReceiverNextAction(),1);if(!Next.IsEmpty())return Next;}
+  return ReceiverNextAction().ToUpper();
+ });
  Fr.Urgent=TAttribute<bool>::CreateLambda([this]{return ReceiverTab==RxAcquire?SkyFix.IsValid()&&SkyFix->State()==FS47SkyAcquire::EPhase::Search:!ReceiverReady();});
  for(int32 I=0;I<5;++I)if(KeyFree(TabKeys[I]))Fr.Keys.Add(FString::Printf(TEXT("F%d %s"),I+1,TabNames[I]));
  if(ReceiverTab==RxAcquire&&SkyKeys.IsValid())Fr.Keys.Add(TEXT("ARROWS STEER"));
@@ -4620,7 +4658,8 @@ FString FS47FreeformSession::PointWhy()const
  if(EveningGated(*J))return GateWhy(*J);
  if(J->Stage==EJobStage::Integrating)return TEXT("ALREADY POINTED: THIS TAKE IS RECORDING AT THE RECEIVER (centre PC).");
  if(J->Stage>EJobStage::Pointed)return FString::Printf(TEXT("%s IS ALREADY POINTED AND RECORDED. WORK NOW: %s"),*J->Id,*WorkNow());
- if(!AimOnTarget())return TEXT("NOT ON THE SOURCE: DRAG THE YELLOW MARKER ONTO ITS AZ / EL.");
+ // R8A-20261117: where to drag it, in the source's own figures
+ if(!AimOnTarget())return FString::Printf(TEXT("DRAG THE YELLOW + TO THE SOURCE: AZ %.0f EL %.0f"),FMath::Clamp<double>(TargetAz(),0,180),FMath::Clamp<double>(TargetEl(),0,90)); // the plot and AimOnTarget clamp the same way
  if(!HasPower())return TEXT("NO POWER: RESTORE THE FEEDER OR START THE STANDBY GENERATOR.");
  return FString();
 }
@@ -6442,6 +6481,12 @@ bool FS47FreeformSession::SelfTest(TArray<FString>& Lines)
   N.Stop();
  }
  Check(TerminalNextLine(TEXT("ARRAY 12/27 / MEASUREMENT RATE 43% / BLOCKED: inspect ARRAY (left PC); need 24"),0)==TEXT("NEXT / USE THIS PC")&&TerminalNextLine(TEXT("ARRAY 12/27 / MEASUREMENT RATE 43% / BLOCKED: inspect ARRAY (left PC); need 24"),1)==TEXT("NEXT / ARRAY (LEFT PC)"),TEXT("A blocked array sends every workstation to ARRAY (left PC)"));
+ // R8A-20261117: ARRAY STATUS writes ids as its grid (S13); the receiver's frame line on TUNE names only the place while START
+ // RECORDING says why it is grey; TRACKING's small array line under the state box is one short line
+ Check(R8aGridIds(TEXT("MAINTENANCE / 4 FAULTS / NEXT S-13"))==TEXT("MAINTENANCE / 4 FAULTS / NEXT S13")&&R8aGridIds(TEXT("S-03 CABLE JUNCTION, BOS-12"))==TEXT("S03 CABLE JUNCTION, BOS-12")
+  &&TerminalNextLine(TEXT("TRACKING (right PC): Point the array at the selected source."),1)==TEXT("NEXT / TRACKING (RIGHT PC)")
+  &&Workflow.TrackingArrayLine().Contains(TEXT("/27 ANTENNAS / "))&&!Workflow.TrackingArrayLine().Contains(TEXT("\n")),
+  TEXT("R8A: S13 not S-13 on ARRAY STATUS, NEXT / TRACKING (RIGHT PC) under a grey START RECORDING, one short array line on TRACKING"));
  Check(TerminalNextLine(TEXT("EVENING OBSERVATION / 3C 286 IN VIEW FROM 19:20. TILL THEN: DAY WORK, REPAIRS, SUPPLIES, OR OUT WITH THE CAMERA. AFTER 02:00 IT IS BETTER INSIDE: ADVICE, NOT A RULE."),2)==TEXT("NEXT / 3C 286 IN VIEW FROM 19:20")&&TerminalNextLine(Workflow.EveningLine(*WJ),2).Contains(TEXT("IN VIEW FROM")),TEXT("An evening observation shows its time, and a clock's colon does not cut the line"));
  Check(TerminalNextLine(TEXT("S-03 CABLE JUNCTION / LOCAL BOX: SWITCH TO LOCAL AND OPEN THE RELAY HATCH"),1)==TEXT("NEXT / S-03 CABLE JUNCTION / LOCAL BOX")&&TerminalNextLine(TEXT("A very long sentence with no station in it that cannot fit on the glass at all"),1).IsEmpty()&&TerminalNextLine(TEXT("PAUSE MENU: LOAD A SAVED CASE TO CONTINUE AFTER CONTACT"),3).IsEmpty()&&TerminalNextLine(FString(),3).IsEmpty(),TEXT("NEXT line keeps a place that fits and says nothing rather than half a sentence"));
  {
