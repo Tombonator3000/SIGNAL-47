@@ -18,6 +18,7 @@
 #include "Misc/Crc.h"
 #include "S47Audio.h"
 #include "S47FreeformDirector.h"
+#include "S47Happenings.h"
 #include "S47Rhythm.h"
 
 // Written for April 1986: drivers, ranch hands and night callers in Socorro County. Nobody real. Short, dry, and most of it about
@@ -290,6 +291,7 @@ bool FS47RadioTips::Ready(const TCHAR* Needs,int32 Trust) const
 FS47RadioTips::ECabTurn FS47RadioTips::CabTurn(double Drive,bool bHush,bool bBusy,bool bOn,double Gap,bool bHaveText)
 {
  if(bHush||Drive<CabAfter)return ECabTurn::Off;
+ if(bOn&&bBusy)return ECabTurn::Off; // LOOP-R7B fix 17 Nov: the CB or Dale on the air takes the far channel off
  if(bOn||bBusy||Gap>0||!bHaveText)return ECabTurn::Wait;
  return ECabTurn::Say;
 }
@@ -305,13 +307,14 @@ bool FS47RadioTips::CabHush() const
  if(M->Rhythm&&M->Rhythm->DangerSlotOpen())return true;
  if(M->FieldRadio&&(M->FieldRadio->PresenceSeen()||M->FieldRadio->PresenceHunting()))return true;
  if(M->Freeform->Director&&!M->Freeform->Director->RestBlock().IsEmpty())return true;
+ if(M->Freeform->Happenings&&!M->Freeform->Happenings->Ground().IsEmpty())return true; // LOOP-R7B fix 17 Nov: one on the ground
  return false;
 }
 void FS47RadioTips::StepCab(double Dt)
 {
  const bool bDrive=M&&M->Freeform&&M->World&&M->World->bDriving&&M->Freeform->RulesLive()&&FS47FieldRadio::CbAtHand(M);
  if(!bDrive){DriveFor=0;CabOff();return;}
- if(M->ModalOpen())return;
+ if(M->ModalOpen()){CabOff();return;} // LOOP-R7B fix 17 Nov: a panel open takes the far channel off (its line ran on)
  DriveFor+=Dt;CabGap-=Dt;
  if(bCabOn){CabLeft-=Dt;if(CabLeft<=0){CabOff();CabGap=FMath::FRandRange(60.f,120.f);}}
  const bool bHush=CabHush();
@@ -436,7 +439,7 @@ bool FS47RadioTips::SelfTest(TArray<FString>& Lines)
   // LOOP-R7B-20261116: the far channel in the truck: only after a minute at the wheel, only with words, off before something comes
   using E=ECabTurn;
   Check(CabTurn(59,false,false,false,0,true)==E::Off&&CabTurn(61,false,false,false,0,true)==E::Say&&CabTurn(61,false,false,false,0,false)==E::Wait
-   &&CabTurn(300,true,false,true,0,true)==E::Off&&CabTurn(300,false,true,false,0,true)==E::Wait&&CabTurn(300,false,false,true,0,true)==E::Wait&&CabTurn(300,false,false,false,5,true)==E::Wait,
+   &&CabTurn(300,true,false,true,0,true)==E::Off&&CabTurn(300,false,true,false,0,true)==E::Wait&&CabTurn(300,false,false,true,0,true)==E::Wait&&CabTurn(300,false,false,false,5,true)==E::Wait&&CabTurn(300,false,true,true,0,true)==E::Off,
    TEXT("LOOP-R7B cab radio: on after 60 s of driving, a line only with its words, never over the CB or Dale, off when something is coming"));
   const US47Audio::FCabMix Line=US47Audio::CabMix(TEXT("line")),Off=US47Audio::CabMix(FString());
   Check(Line.Talk>0&&Line.Hiss==0&&Line.Swell==0&&Line.Car==0&&Off.Talk==0&&Off.Hiss==0&&US47Audio::CabMix(TEXT("talk")).Hiss>0,TEXT("LOOP-R7B cab radio: the far channel's mix has no static, only the words' voice"));

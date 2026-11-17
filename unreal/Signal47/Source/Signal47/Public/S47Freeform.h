@@ -1021,9 +1021,9 @@ public:
  // line that the night is quiet, FS47Happenings' night_over); and OPS's "Wait until <source> is up" from the notebook and the parked
  // truck, with WaitUntil's own wake and refusals.
  static constexpr double FirstNightRestHour=26;
- static bool FirstNightRestAt(double AtClock,bool bTutorial,bool bLive);
+ static bool FirstNightRestAt(double AtClock,bool bTutorial,bool bLive,bool bStoryNight=false);
  bool FirstNightRest() const;
- static const TCHAR* FirstNightRestRow(){return TEXT("REST UNTIL MORNING / The night is quiet from here. Nothing more is due before 08:00.");}
+ static const TCHAR* FirstNightRestRow(){return TEXT("REST UNTIL MORNING / The night is quiet from here. Nothing more is on the schedule before 08:00.");}
  static FString FieldWaitWhy(bool bLive,bool bTutorial,bool bDriving,bool bEvent,const FString& RestBlock,bool bHunted,bool bTarget);
  bool FieldWaitTarget(double& At,FString& Source) const;
  FString FieldWaitLabel(bool bTruck) const;
