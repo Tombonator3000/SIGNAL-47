@@ -60,6 +60,19 @@ namespace S47NightTiers
  inline bool CountyOpen(int32 Night){return Night>=CountyFrom;}
  inline double AwayGlimpseHour(int32 /*Night*/){return DarkFrom;}
  inline double AwayFullHour(int32 Night){const int32 W=WeekOf(Night);return W>=4?DarkFrom:W==3?22.:W==2?23.:24.;}
+ // NEAR-CONTACT-20261117 (Tom, 17 November: «nærkontakt skal være sjelden før 22», and «Ja»: it follows the week's danger curve).
+ // Near contact is the field visit and the site visit (FS47FarmSite; the rhythm's field_visit and site_visit, FS47Rhythm::May): one
+ // of them coming toward the player on foot. Beyond the tiers above: never while the week's danger for the night is 0 (director.json's
+ // curve, FS47RhythmData::Week(Night).Danger, as the floor's dangerous reserve reads it: days 1 to 4), and before NearFreeHour only on
+ // the share NearEarlyShare of nights, by the game's seed (NearEarlyNight); on the others it waits for NearFreeHour. From NearFreeHour
+ // the tiers alone, as before. Only the county opens a full meeting before 22:00 (AwayFullHour: at dark in the fourth week).
+ // Glimpses, hints, unease and the far figure are not near contact. The designer's two numbers:
+ inline constexpr double NearFreeHour=22.;   // night hours (as NightHour counts them): from 22:00 near contact as the tiers have it
+ inline constexpr float NearEarlyShare=.15f; // the share of nights on which it may come before NearFreeHour
+ // Whether tonight is one of the nights near contact may come before NearFreeHour: once a night, by the seed.
+ SIGNAL47_API bool NearEarlyNight(int32 Seed,int32 Night);
+ // Whether near contact may start at this hour of the day (0 to 24) on this night, the week's danger for it WeekDanger, beyond the tiers.
+ SIGNAL47_API bool NearContactMay(double HourOfDay,int32 Night,float WeekDanger,int32 Seed);
  // What the hour holds where the player is: bAwayOutdoors (AwayOutdoors) the county's tiers, otherwise SARO's (At). Never less than At.
  inline ES47Allowed AtPlace(double HourOfDay,int32 Night,bool bAwayOutdoors)
  {

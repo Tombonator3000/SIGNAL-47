@@ -18,6 +18,12 @@ bool AwayOutdoors(const FString& Area,double X,double Z,bool bDriving,TFunctionR
  if(bSaroGround)return false;
  return bDriving||!RoofAsk();
 }
+bool NearEarlyNight(int32 Seed,int32 Night){return FS47NightRhythm::Roll(Seed,Night,0x4e454152u)<NearEarlyShare;}
+bool NearContactMay(double HourOfDay,int32 Night,float WeekDanger,int32 Seed)
+{
+ if(!(WeekDanger>0.f))return false;
+ return NightHour(HourOfDay)>=NearFreeHour||NearEarlyNight(Seed,Night);
+}
 const TCHAR* Name(ES47Allowed Tier){return Tier==ES47Allowed::Full?TEXT("full"):Tier==ES47Allowed::Glimpse?TEXT("glimpse"):TEXT("hint");}
 bool FromName(const FString& Text,ES47Allowed& Out)
 {
@@ -86,6 +92,30 @@ bool SelfTest(TArray<FString>& Lines)
    bAwayStart&=Night<CountyFrom?FMath::IsNearlyEqual(A,S+24.):A>=AwayFullHour(Night)-1e-9&&A<=S+24.+1e-9&&FMath::IsNearlyEqual(S+24.-A,FullHour(Night)-AwayFullHour(Night));
   }
   Check(bAwayStart,TEXT("their hours out there start as much earlier as the full tier does, from midnight (dark in the fourth week)"));
+ }
+ // NEAR-CONTACT-20261117 (Tom, 17 November): near contact never while the week's danger is 0, before 22:00 only on a few nights.
+ {
+  bool bFirstDays=true;
+  for(int32 Seed:{0,1,47,123456})for(int32 Night=2;Night<=4;++Night)for(double H=0;H<24;H+=.25)bFirstDays&=!NearContactMay(H,Night,0.f,Seed);
+  Check(bFirstDays,TEXT("near contact: no field or site visit while the week's danger is 0 (nights 2 to 4), at any hour"));
+  int32 Early=0,Nights=0;bool bSame=true,bLate=true;
+  for(int32 Seed=1;Seed<=500;++Seed)for(int32 Night=22;Night<=28;++Night)
+  {
+   ++Nights;const bool bAt20=NearContactMay(20.,Night,.85f,Seed);Early+=bAt20?1:0;
+   bSame&=bAt20==NearContactMay(20.,Night,.85f,Seed)&&bAt20==NearEarlyNight(Seed,Night)&&NearContactMay(19.5,Night,.85f,Seed)==NearContactMay(21.9,Night,.85f,Seed);
+   for(double H:{22.,22.5,23.9,0.,1.5,4.,5.9})bLate&=NearContactMay(H,Night,.85f,Seed)&&NearContactMay(H,Night-14,.7f,Seed);
+  }
+  // Not one answer for every game: two seeds part somewhere over two hundred nights.
+  bool bSeedsPart=false;
+  for(int32 Night=5;Night<205&&!bSeedsPart;++Night)bSeedsPart|=NearEarlyNight(1,Night)!=NearEarlyNight(2,Night);
+  bSame&=bSeedsPart;
+  const double Share=double(Early)/FMath::Max(1,Nights);
+  Check(Share>=.08&&Share<=.25&&bSame,*FString::Printf(TEXT("near contact before 22:00 on about %.0f %% of nights (%.1f %% over %d), the same seed the same answer"),NearEarlyShare*100.f,Share*100.,Nights));
+  Check(bLate&&NearContactMay(23.,5,.5f,0)&&NearContactMay(2.,8,.6f,0),TEXT("near contact from 22:00 as the tiers have it, from night 5"));
+  // Only the county opens a full meeting before 22:00, and only in the fourth week: SARO's and indoors' full tier is never before it.
+  bool bOnlyFourth=true;
+  for(int32 Night=1;Night<=40;++Night)bOnlyFourth&=FullHour(Night)>=NearFreeHour&&(AwayFullHour(Night)<NearFreeHour)==(WeekOf(Night)>=4);
+  Check(bOnlyFourth,TEXT("before 22:00 near contact is open only out in the county in the fourth week; SARO's and indoors' tiers unchanged"));
  }
  // From the session's clock: the small hours belong to the evening before (FS47FreeformSession::NightOf).
  {

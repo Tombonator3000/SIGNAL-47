@@ -4,7 +4,18 @@
 
 Dette er den samlede statusinngangen. [TODO](TODO.md) fører åpne oppgaver; [DECISIONS](DECISIONS.md) fører beslutningene som styrer dem. Leveringsrapporter og testbevis dokumenterer et bestemt bygg, ikke automatisk dagens installasjon eller alle senere feil.
 
-## Installert 17. november kl. 13:20 (d93): versjon 0.9.93, `87894bd2` på `claude/freeform-20261112`
+## Installert 17. november kl. 16:08 (d96): versjon 0.9.96, `6df6d9c1` på `claude/freeform-20261112`
+
+Pakket, røyktestet som kandidat og installert (selvtest OK, 6696 kontroller). d94–d96 kom fra dagskiftet 17. november; hver gruppe gjennom flettemanuset, og hver agentendring gjennom uavhengig gjennomgang før fletting. Ikke spilt av Tom; ingen av de nye hendelsene er sett eller hørt i spillet.
+
+- **Hendelser hver natt (d94–d96, Toms hovedregel):** reserven kl. 02:00 kan være rolig, urovekkende eller farlig (aldri farlig natt 1–4); søvn brytes ved 02:00–02:20 når natta ikke har hatt noe merkbart, også på motellet; en planlagt stor natt som ikke starter, stenger reserven bare til en time etter sin time.
+- **Hendelser hvor som helst (d96):** en landing ingen så, meldes samme natt på CB eller gjennom Dale på walkien; en fastkjørt sjåfør kan nå spilleren til fots; kartmerke først når meldingen er hørt.
+- **Uro som forvarsel (d96):** av og til én uroting 10–25 spillminutter før en ekte hendelse den passer til.
+- **Dale (d94):** alle 99 replikkene i Freeform har stemme (`dale_de_design`); 26 nye, ikke hørt av Tom.
+- **Oppstartsbåndet (d95):** følger lagret hovedvolum; firmanavnet står i rulleteksten.
+- **Prøver:** bildeturene `-S47ProductionViews` og `-S47SaroViews` avslutter selv. Normalreisen er ikke kjørt ferdig mot noe bygg siden d86 (postkassetrinnet var foreldet, rettet i d94).
+
+## Tidligere: installert 17. november kl. 13:20 (d93): versjon 0.9.93, `87894bd2` på `claude/freeform-20261112`
 
 Pakket, røyktestet som kandidat og installert (delivery.py: freeze, package, test, install PASS). Leveransene d77–d93 kom fra dagskiftet 16. november og nattskiftet til 17. november; hver gruppe gikk gjennom flettemanuset. Ikke spilt av Tom.
 

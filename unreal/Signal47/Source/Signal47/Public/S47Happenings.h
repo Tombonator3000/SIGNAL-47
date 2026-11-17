@@ -256,7 +256,9 @@ public:
  // none: from the second night, nothing noticed on it yet, the floor not yet had, not a Story night, where the night's own rules run
  // (not the tutorial). FLOOR-BIG-20261117 (review): on the big night's own night not before its cut (FloorBigCut, as StepFloor has
  // it), never while it is under way. The rule by itself (FloorWakeRule) and as this game has it (FloorWakeFrom).
- static double FloorWakeRule(bool bRulesLive,bool bTutorial,bool bStory,bool bNoticed,int32 Night,int32 FloorDone,bool bBigOwns,bool bBigLive,double BigHour);
+ // CALM-SLEEP-20261117 (Tom, 17 November: «Rolige netter skal få være i fred»): never on a calm night (bQuiet: FS47NightRhythm::Quiet,
+ // FS47FreeformSession::QuietNight), at the station, out on the cot or at the motel; awake, the floor still offers its small thing.
+ static double FloorWakeRule(bool bRulesLive,bool bTutorial,bool bStory,bool bNoticed,int32 Night,int32 FloorDone,bool bBigOwns,bool bBigLive,double BigHour,bool bQuiet);
  double FloorWakeFrom(int32 Night) const;
  // FLOOR-MOTEL-20261117: something of another system's met the player at the player tonight (the motel's own night: the door handle,
  // the car idling, the phone) counts for the floor as noticed (NoticedNight); the tally's counting is left as it is.
