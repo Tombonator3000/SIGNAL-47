@@ -6040,9 +6040,9 @@ bool FS47Happenings::UneaseRulesSelfTest(TArray<FString>& Lines)
   using ES=EUneaseWarnStep;
   const auto St=[](double H,bool bIn=true,bool bCame=false,bool bSpent=false,double Gap=0){return UneaseWarnStep(true,H,26.2,bIn,26.5,bCame,bSpent,Gap>0?Gap:H);};
   Check(St(25.)==ES::None&&St(25.5)==ES::Wait&&St(26.1)==ES::Wait&&St(26.25)==ES::Try&&St(26.5-UneaseWarnCloseH)==ES::LetGo&&UneaseWarnStep(false,26.25,26.2,true,26.5,false,false,26.25)==ES::None,
-   TEXT("a forewarning holds the night's unease only in the three quarters of an hour before it, and is tried from its hour to five minutes before the event"));
+   TEXT("a forewarning holds the night's unease only in the three quarters of an hour before it, and is tried from its hour to five minutes before what it warns of"));
   Check(St(26.25,false)==ES::LetGo&&St(25.6,true,true)==ES::LetGo&&St(25.6,true,false,true)==ES::LetGo&&St(25.6,true,false,false,26.45)==ES::LetGo&&St(25.6,true,false,false,26.3)==ES::Wait,
-   TEXT("the hold is let go at once when the event has left the plan or come, tonight's unease is spent, or the last piece's gap outlasts its window"));
+   TEXT("the hold is let go at once when what it warns of has left the plan or come, tonight's unease is spent, or the last piece's gap outlasts its window"));
   Check(UneaseWarnHeld(ES::Wait)&&UneaseWarnHeld(ES::Try)&&!UneaseWarnHeld(ES::None)&&!UneaseWarnHeld(ES::LetGo),
    TEXT("while a forewarning holds, the night's own unease does not come"));
   Check(!FloorUneaseHeld(true,true,false)&&FloorUneaseHeld(true,true,true)&&FloorUneaseHeld(true,false,false)&&!FloorUneaseHeld(false,true,true),
@@ -7114,7 +7114,7 @@ bool FS47Happenings::SelfTest(TArray<FString>& Lines)
   // CB-TRUCK-20261109: the CB is under the truck's dash, so its calls are drawn only for a player sitting in the truck.
   // ANYWHERE-20261108: the stuck driver also through Dale on the walkie in hand (NeedWalkie), never on foot without it; the voice only in the truck.
   Check(NeedMask(TEXT("cb_stranded"))==(S47Hap::NeedDrive|S47Hap::NeedWalkie)&&!(NeedMask(TEXT("cb_stranded"))&(S47Hap::NeedFoot|S47Hap::NeedIndoors|S47Hap::NeedSaro))&&NeedMask(TEXT("cb_echo"))==S47Hap::NeedDrive&&(NeedMask(TEXT("missing_person"))&S47Hap::NeedSaro),
-   TEXT("the stuck driver comes in the truck or through Dale on the walkie, never otherwise; the voice on the CB only in the truck; the missing man's word can also come over Dale's walkie at SARO"));
+   TEXT("the stuck driver comes in the truck or through the bench on the walkie, never otherwise; the voice on the CB only in the truck; the missing man's word can also come over Dale's walkie at SARO"));
  }
  // The draws are the seed's: the same night draws the same, and something most nights.
  {
@@ -7199,7 +7199,7 @@ bool FS47Happenings::SelfTest(TArray<FString>& Lines)
    const TArray<FString> Bare=FloorOrder(Foot,false,47,5),Talk=FloorOrder(Foot|Walk,false,47,5),RoofTalk=FloorOrder(Roof|S47Hap::NeedSaro|Walk,false,47,5);
    Check(!Bare.Contains(TEXT("cb_stranded"))&&Talk.Contains(TEXT("cb_stranded"))&&RoofTalk.Contains(TEXT("cb_stranded"))&&!FloorOrder(Roof,false,47,5).Contains(TEXT("cb_stranded"))
     &&!(NeedMask(TEXT("landing"))&Roof)&&(NeedMask(TEXT("landing"))&Walk)&&!FloorOrder(Foot|Walk,true,47,5).Contains(TEXT("cb_stranded")),
-    TEXT("ANYWHERE: on foot or under a roof the stuck driver is offered only with Dale on the walkie, never on a calm night; a landing under a roof only so"));
+    TEXT("ANYWHERE: on foot or under a roof the stuck driver is offered only with the bench on the walkie, never on a calm night; a landing under a roof only so"));
   }
   // Nothing goes on the map for a call until it is heard (CallMarks, after OnHeard): a landing's bearing wide and off the true line,
   // the same for the same roll; none at SARO with the night's pointing-out spent; a truck by being heard of; never twice, never one found.
