@@ -381,7 +381,7 @@ TSharedRef<SWidget> FS47FreeformSession::SkyPage(TSharedPtr<SWidget>& KeysTo, TS
 		+ SHorizontalBox::Slot().FillWidth(1).Padding(0, 0, 8, 0)
 		[
 			SkyT::RxPanel(TEXT("EQUATORIAL CELESTIAL SPHERE"), SNew(SBox).Clipping(EWidgetClipping::ClipToBounds)[Chart],
-				TAttribute<FString>::CreateLambda([this] { return FString::Printf(TEXT("CARD AZ %s  EL %s"), *S47RxLook::Num(TargetAz(), 1), *S47RxLook::Num(TargetEl(), 1)); }))
+				TAttribute<FString>::CreateLambda([this] { return SourceFound() ? FString::Printf(TEXT("CARD AZ %s  EL %s"), *S47RxLook::Num(TargetAz(), 1), *S47RxLook::Num(TargetEl(), 1)) : FString(TEXT("CARD AZ ---  EL ---")); })) // TOM-TRACK-20261117
 		]
 		+ SHorizontalBox::Slot().AutoWidth()
 		[

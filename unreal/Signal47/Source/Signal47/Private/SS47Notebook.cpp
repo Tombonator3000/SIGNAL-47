@@ -1752,7 +1752,7 @@ void SS47Notebook::BuildRight()
 		const FNowRow& R = NowRows[I];
 		const FS47NbNowLine* N = X.Now.IsValidIndex(R.Line) ? &X.Now[R.Line] : nullptr;
 		const FS47NbWorkItem* W = ChosenWork();
-		const FString Title = N ? N->What : W ? W->Title : FString();
+		const FString Title = N ? N->What : W ? W->Title : R.Done > 0 ? FString(TEXT("Done tonight")) : FString(); // TOM-DONE-20261117
 		TSharedRef<SVerticalBox> Pg = SNew(SVerticalBox);
 		TArray<FString> Said = { Title };
 		auto Row = [&](const TCHAR* Word, const FString& Text, TFunction<void()> Link = nullptr, const TCHAR* LinkWord = nullptr)
