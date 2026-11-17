@@ -246,6 +246,11 @@ public:
  // could have made of each small subject (its nine parts, or the subject's own place, at 4x or 2x, kept in the frame). Pure: the
  // window and power that make one legible at its largest; its claim, its size there, the window's middle, and where it is on the frame.
  static FString PrintedSubject(const TArray<TPair<FString,FVector2D>>& Targets,double& OutSize,FVector2D& OutCentre,int32& OutPower,FVector2D& OutFrameAt);
+ // Every small subject so, each at its own best window, the largest first (the next is tried when one fails the light rule).
+ struct FPrintedFind { FString Claim; double Size=0; FVector2D Centre=FVector2D(.5,.5),FrameAt=FVector2D(.5,.5); int32 Power=0; };
+ static TArray<FPrintedFind> PrintedSubjects(const TArray<TPair<FString,FVector2D>>& Targets);
+ // A claim the developing brought out of this frame (its small mark is on it): paid as the enlargement print was, no flash bonus.
+ static bool FoundOnPrint(const FS47AlbumShot& Shot,const FString& ClaimId);
  // The frame itself becomes the claim's photograph, as an enlargement would have (ClaimEnlargement: same pay, once a claim): its
  // target goes on the frame. False when the claim is paid, already has as good a photograph, or is on this frame already.
  bool PrintFind(FS47AlbumShot& Shot,const FString& ClaimId,double Size,const FVector2D& FrameAt);
