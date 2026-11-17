@@ -29,6 +29,14 @@ Toms formulering, gjeldende fra 17. november. Kode: `loop-r15a`.
 
 I koden: det fastsatte tidspunktet er gulvet kl. 02:00 (`S47Happenings` `FloorOpen`/`StepFloor`, 02:00–05:30, fra natt 2, ikke på planlagte netter). Det tilbød til nå bare rolige og urovekkende hendelser. Fra `loop-r15a` kan reserven også være farlig: én gang per natt avgjør en trekning med ukas faretall (0 natt 1–4, 0,5 fra natt 5, se kurven) om farlige hendelser som passer der spilleren er, prøves først. De følger sine egne regler (første dag, ro etter fare, høyst ett farlig møte per natt); passer ingen, prøves de rolige og urovekkende som før.
 
+Utvidet samme dag (kode `loop-r16a`, `loop-r17b`, `loop-r18a`):
+
+- **Søvn hopper ikke over natta.** Har natta ikke hatt noe merkbart, brytes søvnen ved 02:00–02:20 (på stasjonen, i felt og på motellet) så reserven kan komme. Dette går foran «rolig natt» og «aldri to netter på rad»; Tom kan be om at rolige netter får være i fred. Motellets egen natt (håndtak, bil på tomgang, telefon) teller som merkbar.
+- **Planlagt stor natt som ikke starter:** den holder reserven stengt bare til en time etter sin planlagte time (senest 04:30; 03:30 hvis timen er ukjent).
+- **Hendelser hvor som helst (ANYWHERE):** en landing ingen så, meldes samme natt – sjåførens egne ord på CB i bilen, eller gjennom Dale på walkien når han kan høres. En fastkjørt sjåfør kan også nå spilleren til fots gjennom Dale. Kartmerke, «kjent» og «merket» settes først når meldingen faktisk er hørt; peilingen er vag (minst ±15°, aldri nærmere enn 5°). På SARO gjelder fortsatt én utpeking per natt.
+- **Uro som forvarsel (UNEASE):** av og til (aldri natt 1, ~20 % i uke 1, ~40 % senere) kommer én uroting 10–25 spillminutter før en ekte hendelse den passer til (banking før øyne i vinduet, bilalarm før lys ved bilen, pust i telefonen før et anrop, fugler før en landing). Den teller mot nattas urogrenser. Reserven går alltid foran når natta ennå ikke har hatt noe merkbart.
+- **Åpent for Tom:** (1) nærkontakt før 02 var «sjelden» 14. nov, men er vanlig ute med regelen «skummelt ute fra mørket» (25–50 % per natt ute); (2) feltbesøk følger ikke farekurven og kan komme fra natt 2 kl. 00, mens reserven aldri er farlig natt 1–4. Uendret til Tom svarer.
+
 ## Tom 17. november morgen: tallene fra nattskiftet
 
 Toms svar på morgenrapporten. Kode: `loop-r14b`.
