@@ -19,6 +19,7 @@
 #include "HAL/RunnableThread.h"
 #include "IImageWrapper.h"
 #include "IImageWrapperModule.h"
+#include "ImageUtils.h"
 #include "Misc/App.h"
 #include "Misc/CommandLine.h"
 #include "Misc/CoreDelegates.h"
@@ -63,7 +64,7 @@ namespace S47BumperLocal
 			if (!Tok.StartsWith(TEXT("-S47"))) continue;
 			const int32 Eq = Tok.Find(TEXT("="));
 			const FString Name = Eq == INDEX_NONE ? Tok : Tok.Left(Eq);
-			if (Name == TEXT("-S47Bumper") || Name == TEXT("-S47NoBumper")) continue;
+			if (Name == TEXT("-S47Bumper") || Name == TEXT("-S47NoBumper") || Name == TEXT("-S47BumperShot")) continue;
 			if (Name.StartsWith(TEXT("-S47Picture")) && !Name.Contains(TEXT("Test"))) continue;
 			return true;
 		}
@@ -83,6 +84,8 @@ namespace S47BumperLocal
 		USoundWaveProcedural* Wave = nullptr;
 		int32 WaveBytes = 0;
 		bool bSoundChecked = false;
+		bool bShot = false;               // -S47BumperShot=: the one picture of the window is taken (or not asked for)
+		int32 ShotTicks = 0;
 		TSharedPtr<SWidget> Layer;        // the copy over the title after READY
 		TSharedPtr<class FInput> Input;
 		TSet<FKey> Held;                  // pressed while the tape was up: their repeats and releases stay swallowed
@@ -284,11 +287,39 @@ namespace S47BumperLocal
 		R.Decoder = nullptr;
 	}
 
+	// -S47BumperShot=<png>: the game window as Slate draws it, once, a few live frames after the game thread is back
+	// (the tape is still running then): the proof that the picture reaches the screen. Not for players.
+	void DebugShot()
+	{
+		FRun& R = Run();
+		if (R.bShot) return;
+		FString Path;
+		if (!FParse::Value(FCommandLine::Get(), TEXT("S47BumperShot="), Path)) { R.bShot = true; return; }
+		if (!R.bHasFrame.load() || !S47Bumper::Showing() || !GEngine || !GEngine->GameViewport || !FSlateApplication::IsInitialized()) return;
+		if (++R.ShotTicks < 4) return;
+		const TSharedPtr<SWindow> Window = GEngine->GameViewport->GetWindow();
+		if (!Window.IsValid()) return;
+		R.bShot = true;
+		TArray<FColor> Pixels;
+		FIntVector Size(0, 0, 0);
+		bool bSaved = false;
+		if (FSlateApplication::Get().TakeScreenshot(Window.ToSharedRef(), Pixels, Size) && Size.X > 0 && Size.Y > 0 && Pixels.Num() == Size.X * Size.Y)
+		{
+			for (FColor& C : Pixels) C.A = 255;
+			TArray64<uint8> Png;
+			FImageUtils::PNGCompressImageArray(Size.X, Size.Y, Pixels, Png);
+			bSaved = FFileHelper::SaveArrayToFile(Png, *Path);
+		}
+		Say(FString::Printf(TEXT("S47: bumper shot %s t=%.2f frame=%d %dx%d: %s"), bSaved ? TEXT("saved") : TEXT("FAILED"), Now(),
+			S47Bumper::FrameAt(Now(), R.Pack.Fps, R.Pack.Frames), Size.X, Size.Y, *Path));
+	}
+
 	bool Tick(float)
 	{
 		FRun& R = Run();
 		if (R.bActive)
 		{
+			DebugShot();
 			// The sound is only started by an audio device update. If the one forced at the start did not take, it would come in
 			// some twenty seconds late, out of step with the picture: then the picture plays alone.
 			if (!R.bSoundChecked && R.Wave && Now() > 1)
