@@ -2977,9 +2977,10 @@ double FS47Happenings::FloorWakeAt(double SleptFrom,double Target,double Midnigh
  const double Latest=Midnight+(FloorUntil-24.)*3600.-15.*60.;
  return At>Latest||At>=Target?-1.:At;
 }
-double FS47Happenings::FloorWakeRule(bool bRulesLive,bool bTutorial,bool bStory,bool bNoticed,int32 Night,int32 FloorDone,bool bBigOwns,bool bBigLive,double BigHour)
+double FS47Happenings::FloorWakeRule(bool bRulesLive,bool bTutorial,bool bStory,bool bNoticed,int32 Night,int32 FloorDone,bool bBigOwns,bool bBigLive,double BigHour,bool bQuiet)
 {
- if(!bRulesLive||bTutorial||bStory||bBigLive||!FloorOpen(FloorFrom,Night,bNoticed,FloorDone,false))return -1;
+ // CALM-SLEEP-20261117: a calm night is left in peace; nobody is woken for its floor.
+ if(!bRulesLive||bTutorial||bStory||bQuiet||bBigLive||!FloorOpen(FloorFrom,Night,bNoticed,FloorDone,false))return -1;
  // FLOOR-BIG-20261117 (review): the big night's own night opens to the floor at its cut, as StepFloor has it; asleep, from then.
  return bBigOwns?FMath::Max(FloorFrom,FloorBigCut(BigHour)):FloorFrom;
 }
@@ -2988,7 +2989,7 @@ double FS47Happenings::FloorWakeFrom(int32 Night) const
  if(!M||!M->Freeform)return -1;
  const FBigPlan Big=BigPlan();
  const bool bNoticed=NoticedNight==Night||(Tally.Night==Night&&Tally.NNoticed>0);
- return FloorWakeRule(M->Freeform->RulesLive(),M->Freeform->InTutorial(),FS47StoryDirector::Of(M)!=nullptr,bNoticed,Night,FloorNight,BigOwns(Night),BigLive(),Big.Night==Night?Big.Hour:0.);
+ return FloorWakeRule(M->Freeform->RulesLive(),M->Freeform->InTutorial(),FS47StoryDirector::Of(M)!=nullptr,bNoticed,Night,FloorNight,BigOwns(Night),BigLive(),Big.Night==Night?Big.Hour:0.,M->Freeform->QuietNight(Night));
 }
 double FS47Happenings::FloorBigCut(double BigHour){return BigHour>0?FMath::Min(BigHour+1.,28.5):27.5;}
 bool FS47Happenings::FloorBigHolds(bool bBigOwns,bool bBigLive,double Hour,double BigHour){return bBigLive||(bBigOwns&&Hour<FloorBigCut(BigHour));}
@@ -6718,11 +6719,19 @@ bool FS47Happenings::FloorSelfTest(TArray<FString>& Lines)
    &&FloorWakeAt(Mid-2*Hr,Mid+1.5*Hr,Mid,5,true,47)<0&&FloorWakeAt(Mid+5.1*Hr,Mid+8*Hr,Mid,5,true,47)<0,
    TEXT("no wake for it when the floor does not want one, on the first night, asleep after half past five, up before two, or too late to offer"));
   // FLOOR-SLEEP-20261117 (review): what the sleep asks, by itself (FloorWakeRule, which FloorWakeFrom feeds from the game).
-  const auto Rule=[](bool bLive,bool bTut,bool bStory,bool bNoticed,int32 Night,int32 Done,bool bOwns,bool bLiveBig,double BigH){return FloorWakeRule(bLive,bTut,bStory,bNoticed,Night,Done,bOwns,bLiveBig,BigH);};
+  const auto Rule=[](bool bLive,bool bTut,bool bStory,bool bNoticed,int32 Night,int32 Done,bool bOwns,bool bLiveBig,double BigH){return FloorWakeRule(bLive,bTut,bStory,bNoticed,Night,Done,bOwns,bLiveBig,BigH,false);};
   Check(Rule(true,false,false,false,5,0,false,false,0.)==FloorFrom&&Rule(true,false,false,false,5,4,false,false,0.)==FloorFrom
    &&Rule(false,false,false,false,5,0,false,false,0.)<0&&Rule(true,true,false,false,5,0,false,false,0.)<0&&Rule(true,false,true,false,5,0,false,false,0.)<0
    &&Rule(true,false,false,true,5,0,false,false,0.)<0&&Rule(true,false,false,false,1,0,false,false,0.)<0&&Rule(true,false,false,false,5,5,false,false,0.)<0,
    TEXT("what the sleep asks (FloorWakeRule): the night's rules off, the first shift, Story, something noticed, the first night or a floor already had wakes nobody"));
+  // CALM-SLEEP-20261117 (Tom, 17 November: «Rolige netter skal få være i fred»): a calm night wakes nobody for the floor, whatever else
+  // holds, on any night and on the big night's own; a night that is not calm as before.
+  {
+   bool bCalmPeace=true;
+   for(int32 Night=2;Night<=30;++Night)bCalmPeace&=FloorWakeRule(true,false,false,false,Night,0,false,false,0.,true)<0&&FloorWakeRule(true,false,false,false,Night,0,true,false,26.1,true)<0
+    &&FloorWakeRule(true,false,false,false,Night,0,false,false,0.,false)==FloorFrom;
+   Check(bCalmPeace,TEXT("a calm night is left in peace: no sleep broken for its floor (station, cot or motel); other nights woken from 02:00 as before"));
+  }
   // FLOOR-BIG-20261117 (review): on the big night's own night, asleep, from its cut as StepFloor has it; never while it is under way.
   Check(FMath::IsNearlyEqual(Rule(true,false,false,false,2,0,true,false,26.1),27.1)&&FMath::IsNearlyEqual(Rule(true,false,false,false,3,0,true,false,27.6),28.5)
    &&FMath::IsNearlyEqual(Rule(true,false,false,false,3,0,true,false,0.),27.5)&&Rule(true,false,false,false,3,0,true,true,26.1)<0&&Rule(true,false,false,false,3,0,false,true,26.1)<0

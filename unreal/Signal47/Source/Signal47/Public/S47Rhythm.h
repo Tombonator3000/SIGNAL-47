@@ -116,6 +116,8 @@ struct FS47RhythmNow
  // Something humorous came tonight (FS47Happenings): Tom, 8 November, never on the same night as a danger.
  bool bHumorTonight=false;
  int32 Day=1,MinorLeft=0,InvestLeft=0,SkyLeft=0,DangerTonight=0;
+ // NEAR-CONTACT-20261117: the game's seed (FS47FreeformSession::Seed), for the night's draw of near contact before 22:00.
+ int32 Seed=0;
  // The assessment's day while it is ahead (0: none, or decided): the finale row and its danger limit.
  int32 AssessDay=0;
  double Clock=0,RestLeft=0;
@@ -137,6 +139,9 @@ public:
  static bool HeldToSaro(const FS47RhythmEvent* E){return E&&E->Areas.Num()==1&&E->Areas[0]==TEXT("saro");}
  // Whether an event is asked by the county's tiers now: the player away outdoors and the event not held to SARO.
  static bool OutThere(const FS47RhythmEvent* E,bool bAwayOutdoors){return bAwayOutdoors&&!HeldToSaro(E);}
+ // NEAR-CONTACT-20261117: near contact, one of them coming toward the player on foot (FS47FarmSite's two visits): held to the week's
+ // danger curve and rare before 22:00 (S47NightTiers::NearContactMay). Glimpses, hints, unease and the far figure are not.
+ static bool IsNearContact(FName Id){return Id==TEXT("field_visit")||Id==TEXT("site_visit");}
  // From the packaged file, or what is embedded if that is missing or broken. An override only with -S47DirectorOverride.
  void Load();
  void LoadRules();
@@ -149,7 +154,7 @@ public:
  // Days before an event comes again: from Min to Max (cooldown_days), always the same answer for one event's one last day. The
  // Director asks this too (FS47FreeformDirector::CoolFor), so that the panel and the night agree.
  static int32 CoolDays(const FString& Id,int32 Last,int32 Min=2,int32 Max=4);
- // Fixed order, so that the panel and the log say the same: off, tutorial, too_early_day, outside_hours, tier, cooldown, slot_taken:<id>, rest,
+ // Fixed order, so that the panel and the log say the same: off, tutorial, too_early_day, outside_hours, tier, first_days, near_rare (NEAR-CONTACT-20261117), cooldown, slot_taken:<id>, rest,
  // budget, danger_night, humor_night, not_here, needs:<name>, not_drawn_tonight. Need answers for a name; unset: every need holds.
  // bLoosened (critic 12 Nov): what Loosens names is not asked at all, so that the verdict says the first of the hard rules that holds it.
  FS47Verdict May(FName Id,const FS47RhythmNow& Now,TFunction<bool(FName)> Need=nullptr,bool bLoosened=false) const;
