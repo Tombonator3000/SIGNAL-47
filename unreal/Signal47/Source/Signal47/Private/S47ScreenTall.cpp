@@ -89,6 +89,11 @@ bool FS47IndoorDread::PlaceScreenTall(const FS47Cam& Cam,FVector& OutFeet) const
  return bFound;
 }
 
+bool FS47IndoorDread::ScreenTallMustGo() const
+{
+ return !M||!M->Web||!AtSaroScreen()||ScreenTallScene.Get()!=M->Web.Get()||ScreenTallDanger()||!Quiet();
+}
+
 void FS47IndoorDread::HideScreenTall(const TCHAR* Why)
 {
  if(!bScreenTall)return;
@@ -104,7 +109,7 @@ void FS47IndoorDread::StepScreenTall(double Dt)
  if(bScreenTall)
  {
   // Gone the moment the player steps back from the glass (or the place changes under it): that is the whole of it.
-  if(!bAtScreen||ScreenTallScene.Get()!=M->Web.Get()){HideScreenTall(TEXT("the player stepped back from the screen"));return;}
+  if(ScreenTallMustGo()){HideScreenTall(!bAtScreen?TEXT("the player stepped back from the screen"):TEXT("the night is taken"));return;}
   const double Clock=M->Freeform->Clock();
   ScreenTallBody->Act=ES47Clip::Num;ScreenTallBody->Stand=ES47Clip::Idle;
   ScreenTallBody->Apply(true,ScreenTallFeet,ScreenTallYaw,ScreenTallYaw,0,0,Clock-ScreenTallClock,FS47PaleBody::EPose::Walk);

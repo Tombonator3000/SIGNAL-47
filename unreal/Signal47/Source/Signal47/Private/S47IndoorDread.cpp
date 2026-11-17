@@ -514,6 +514,8 @@ void FS47IndoorDread::StepFloodRoom(double Dt)
 void FS47IndoorDread::Step(double Dt)
 {
  if(!M||!M->Freeform||!M->Freeform->Active()||Dt<=0||!M->Web)return;
+ // SCREEN-TALL-20261117: the tall one is gone at once when the glass is left or anything else takes the night, held or not.
+ if(bScreenTall&&ScreenTallMustGo())HideScreenTall(TEXT("the screen was left, or the night is taken"));
  // Nothing moves and nothing is counted behind a menu; the body stays as it was. A screen in the world is not a menu.
  if(M->Freeform->Held())return;
  // SCREEN-TALL-20261117: while the tall one stands at the screen's edge nothing else of this starts.
@@ -572,7 +574,9 @@ bool FS47IndoorDread::SelfTest(TArray<FString>& Lines)
   Check(bScreen,TEXT("screen tall: only at a screen, and only after 20 s there"));
   bool bTier=true;for(double H:{12.,18.5,20.75,21.9,6.5,9.})if(In.Night<S47NightTiers::LateFromNight){X=In;X.Hour=H;bTier&=!ScreenTallMay(X);}
   for(double H:{22.,23.5,5.5}){X=In;X.Hour=H;bTier&=ScreenTallMay(X);}
-  X=In;X.Night=S47NightTiers::LateFromNight;X.Hour=19.5;const bool bLate=!ScreenTallTonight(X.Seed,X.Night)||ScreenTallMay(X);
+  int32 LateNight=S47NightTiers::LateFromNight;while(!ScreenTallTonight(In.Seed,LateNight)&&LateNight<S47NightTiers::LateFromNight+400)++LateNight;
+  X=In;X.Night=LateNight;X.Hour=19.5;bool bLate=ScreenTallTonight(In.Seed,LateNight)&&ScreenTallMay(X);
+  X.Hour=18.75;bLate&=!ScreenTallMay(X);
   Check(bTier&&bLate,TEXT("screen tall: from 22:00 to six (from dark in the fourth week)"));
  }
  OK&=FS47DoorVisit::SelfTest(Lines);

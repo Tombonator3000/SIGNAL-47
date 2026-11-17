@@ -147,6 +147,7 @@ private:
  FVector ScreenTallFeet=FVector::ZeroVector;
  bool AtSaroScreen() const;
  bool ScreenTallDanger() const;
+ bool ScreenTallMustGo() const;
  bool PlaceScreenTall(const FS47Cam& Cam,FVector& OutFeet) const;
  void StepScreenTall(double Dt);
  void HideScreenTall(const TCHAR* Why);
