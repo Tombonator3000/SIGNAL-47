@@ -60,6 +60,7 @@
 #include "Engine/World.h"
 #include "Materials/MaterialInstanceDynamic.h"
 #include "S47PlasterCast.h"
+#include "S47WeekCasePost.h"
 
 namespace
 {
@@ -133,14 +134,26 @@ void FS47FarmSite::StepFieldDraw(double Dt)
  // Before the draw: a night's one is not spent on a moment the rules would not let it come.
  if(M->Rhythm&&!M->Rhythm->Allow(TEXT("field_visit")))return;
  // One draw a night, the game's own: going indoors and out again does not throw it twice.
- FieldNight=Night;FieldDwell=0;
+ const int32 WasFieldNight=FieldNight;FieldNight=Night;FieldDwell=0;
  const float Roll=FieldRoll>=0?FieldRoll:FS47NightRhythm::Roll(F.Seed(),Night,0x4649454cu);FieldRoll=-1;
- M->RequestAutosave();
  const bool bLit=F.TruckLamp&&F.TruckLamp->LitTonight(Night);
  const float Chance=FieldChanceFor(Night,FieldMisses,bLit);
- if(Roll>=Chance){++FieldMisses;UE_LOG(LogTemp,Display,TEXT("S47: field visit: nothing comes tonight, night %d (roll %.2f of %.2f, %d out since the last)"),Night,Roll,Chance,FieldMisses);return;}
+ // LOOP-R13A (11): week one's owed danger reaches the player out on foot too, at its county hour, through this same visit.
+ const bool bOwedTonight=M->Rhythm&&M->Rhythm->SlotAtLeast(F.Seed(),Night)>0&&F.Happenings;
+ const int32 Owed=!bOwedTonight?0:OwedField(FS47Happenings::NightHour(Clock),F.Happenings->SlotOutTonight(Night),true,
+  F.Director&&(F.Director->SlotNight==Night||F.Director->DangerTonight()>0),F.AwayOutdoorsNow(),FS47WeekCase::HoldsFarm(M)||FS47WeekCasePost::HoldsPlace(M));
+ if(Roll>=Chance&&Owed==1)
+ {
+  FieldNight=WasFieldNight;FieldRoll=Roll; // not spent: the same roll when the hour has come
+  if(OwedWaitNight!=Night){OwedWaitNight=Night;UE_LOG(LogTemp,Display,TEXT("S47: field visit: the owed danger waits for its hour out here, %s, night %d"),*FString::Printf(TEXT("%.2f h"),FMath::Fmod(F.Happenings->SlotOutTonight(Night),24.)),Night);}
+  return;
+ }
+ M->RequestAutosave();
+ if(Roll>=Chance&&Owed==2){UE_LOG(LogTemp,Display,TEXT("S47: field visit: the week's owed danger comes out here at its hour, night %d (roll %.2f of %.2f)"),Night,Roll,Chance);}
+ else if(Roll>=Chance){++FieldMisses;UE_LOG(LogTemp,Display,TEXT("S47: field visit: nothing comes tonight, night %d (roll %.2f of %.2f, %d out since the last)"),Night,Roll,Chance,FieldMisses);return;}
  FieldMisses=0;
  if(M->Rhythm)M->Rhythm->Began(TEXT("field_visit"));
+ if(OwedTakesSlot(Owed)&&F.Director)F.Director->SlotNight=Night; // LOOP-R13A (11): the owed slot is this (forced or by its own dice), SARO's cannot come too
  Home={Place,Title,AreaId,Middle,Visit};bField=true;
  const FString Area=M->Web->Area();
  Place=TEXT("field");AreaId=Area;Middle=FVector(M->Player->Pos.X,M->Player->FloorY,M->Player->Pos.Z);
@@ -360,6 +373,7 @@ bool FS47FarmSite::ArmBarn(double Clock,const FVector& Door)
 {
  if(bField||(Visit>=1&&Visit<=3))return false;
  Arm(Clock,TEXT("farm"),TEXT("the Alderete barn"),TEXT("saro"),Door);
+ bBarnArmed=true; // LOOP-R13A (10)
  // Not the dice's: the barn was heard, so something is there (site_waiting), as long as a taking is not still fresh.
  if(Clock>=CalmUntil){Visit=0;VisitDwell=0;bFalseCall=false;}
  UE_LOG(LogTemp,Display,TEXT("S47: barn: the marks by the barn door, %s"),Visit==0?TEXT("a site visit waits there"):TEXT("calm after a taking: nothing waits"));
@@ -371,6 +385,7 @@ void FS47FarmSite::Arm(double Clock,const FString& InPlace,const FString& InTitl
  // Gone by the next noon: time for the second look by daylight that the note asks for.
  static constexpr double Day=86400,Morning=12*3600;
  if(Visit>=1&&Visit<=3)EndVisit(false);
+ bBarnArmed=false; // LOOP-R13A (10): ArmBarn says so again after
  ClearAt=FMath::FloorToDouble((Clock-Morning)/Day+1)*Day+Morning;
  Place=InPlace;Title=InTitle;AreaId=InArea;Middle=Point;
  bYielded=bCheckedEmpty=bFigureAsked=false;FigureIn=0;
@@ -701,11 +716,19 @@ void FS47FarmSite::StepVisit(double Dt,double Dist)
  // DARK-OUT-20261117: begun out in the county before SARO's full hour, it does not follow the player inside: going in ends it, nothing
  // taken (a developer's forced visit keeps its own way).
  const double RoofHour=FMath::Fmod(FMath::Max(0.,M->Freeform->Clock()),86400.)/3600.;const int32 RoofNight=FS47FreeformSession::NightOf(M->Freeform->Clock());
- if(!bTestNoticed&&!bTestHoldHunt&&!bDriving&&!Tk->Busy()&&!S47NightTiers::Allows(ES47Allowed::Full,RoofHour,RoofNight)&&S47NightTiers::RoofEndsVisit(RoofHour,RoofNight,Tk->Indoors(),bDriving))
+ // LOOP-R13A (10): the barn's own roof excepted (ArmBarn's marks: the payoff waits at its door and goes on inside it).
+ const bool bInOwnBarn=bBarnArmed&&!bField&&Tk->Indoors()&&FVector2D::Distance(FVector2D(Feet.X,Feet.Z),FVector2D(Middle.X,Middle.Z))<BarnRoofM;
+ if(!bTestNoticed&&!bTestHoldHunt&&!bDriving&&!Tk->Busy()&&!S47NightTiers::Allows(ES47Allowed::Full,RoofHour,RoofNight)&&RoofEnds(RoofHour,RoofNight,Tk->Indoors(),bDriving,bInOwnBarn))
  {
   UE_LOG(LogTemp,Display,TEXT("S47: site visit: the player went under a roof before the full hour there, it is over"));EndVisit(false);return;
  }
- if(VisitRounds<2&&!bDriving&&!Tk->Busy()&&bRoofNear&&bChaseLetsLight&&!RuleBreak.Active()&&FMath::Fmod(VisitAge,1.)<=Dt&&Tk->Indoors()&&Tk->Begin(Who,Title))++VisitRounds; // (N1110-6: not while it is breaking the rule: going inside is the way out)
+ const bool bTakeNow=VisitRounds<2&&!bDriving&&!Tk->Busy()&&bRoofNear&&bChaseLetsLight&&!RuleBreak.Active()&&FMath::Fmod(VisitAge,1.)<=Dt&&Tk->Indoors();
+ // LOOP-R13A (10): no take under a roof before SARO's full hour, the barn's either: the light comes to its door and goes, nothing taken.
+ if(bTakeNow&&!bTestNoticed&&!bTestHoldHunt&&BarnStopsTake(RoofHour,RoofNight,bInOwnBarn))
+ {
+  UE_LOG(LogTemp,Display,TEXT("S47: site visit: the light stops at the barn's door before the full hour, nothing taken, it is over"));EndVisit(false);return;
+ }
+ if(bTakeNow&&Tk->Begin(Who,Title))++VisitRounds; // (N1110-6: not while it is breaking the rule: going inside is the way out)
  if(Visit==1)
  {
   // The warning: the sound of the place, now close, and any radio breaking up. Time enough to go.

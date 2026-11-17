@@ -1,4 +1,5 @@
 #include "S47Freeform.h"
+#include "HAL/PlatformTime.h"
 #include "S47EventPlaces.h"
 #include "S47FieldSources.h"
 #include "S47Flow.h"
@@ -276,8 +277,12 @@ bool FS47FreeformSession::AwayOutdoorsNow() const
 {
  if(!M||!M->Web||!M->Player)return false;
  const bool bDriving=M->World&&M->World->bDriving;
+ const FString Area=M->Web->Area();const FVector2D Pos(M->Player->Pos.X,M->Player->Pos.Z);const double Now=FPlatformTime::Seconds();
+ if(AwayCacheFresh(Now,AwayCacheAt,Area==AwayCacheArea,bDriving==bAwayCacheDriving,FVector2D::Distance(Pos,AwayCachePos)))return bAwayCache;
  // By the area and where in it first; the roof's trace only when that leaves it open (on foot, out of SARO's ground).
- return S47NightTiers::AwayOutdoors(M->Web->Area(),M->Player->Pos.X,M->Player->Pos.Z,bDriving,[this]{return Taken&&Taken->Indoors();});
+ bAwayCache=S47NightTiers::AwayOutdoors(Area,Pos.X,Pos.Y,bDriving,[this]{return Taken&&Taken->Indoors();});
+ AwayCacheAt=Now;AwayCacheArea=Area;AwayCachePos=Pos;bAwayCacheDriving=bDriving;
+ return bAwayCache;
 }
 bool FS47FreeformSession::FieldWorkHolds() const
 {

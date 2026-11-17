@@ -263,7 +263,12 @@ public:
  bool AtSaroNow() const; // on SARO's grounds (its area), what lets a hold go before 04:00
  // DARK-OUT-20261117: out in the county now, on foot or in the truck, off SARO's ground and not under a roof (S47NightTiers::AwayOutdoors):
  // where the dark opens the tiers. False with no world.
+ // LOOP-R13A: asked every frame (SIDEBAND, the groups' stare): the answer is kept for AwayCacheSeconds of real time, and asked again at once
+ // when the area, the truck or the player's place (more than AwayCacheMoveM) changes. AwayCacheFresh: the rule, pure.
  bool AwayOutdoorsNow() const;
+ static constexpr double AwayCacheSeconds=.25,AwayCacheMoveM=2.;
+ static bool AwayCacheFresh(double Now,double At,bool bSameArea,bool bSameDriving,double MovedM){return At>=0&&Now>=At&&Now-At<AwayCacheSeconds&&bSameArea&&bSameDriving&&MovedM<AwayCacheMoveM;}
+ mutable double AwayCacheAt=-1;mutable FString AwayCacheArea;mutable FVector2D AwayCachePos=FVector2D::ZeroVector;mutable bool bAwayCacheDriving=false,bAwayCache=false;
  double ShutFor(const FJob& J) const{return NightWatch(J)&&J.bHeldLate?NightWatchHeldCloses:EveningShut(J);}
  // Tests (pure): where the player is for FieldWorkHolds, -1 the world's, 0 at SARO, 1 away 1 km off a source, 2 out at it, 3 away 3 km off.
  void TestFieldPlace(int32 Where){TestPlace=Where;}

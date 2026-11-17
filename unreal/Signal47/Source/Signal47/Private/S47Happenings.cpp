@@ -2101,7 +2101,7 @@ double FS47Happenings::NightPace() const{return M&&M->Freeform&&M->Freeform->Dir
 void FS47Happenings::PlanTonight(int32 Night)
 {
  CloseTally(Night);
- Plan.Reset();Leads.Reset();PlanNight=Night;bLate=false;HumorKind.Empty();DangerAt=-1;LeadAt=-1;RefusedSaid.Reset();LateDrawSaid.Reset();
+ Plan.Reset();Leads.Reset();PlanNight=Night;bLate=false;HumorKind.Empty();DangerAt=-1;LeadAt=-1;DangerOutAt=-1;LeadOutAt=-1;bLeadsMove=false;RefusedSaid.Reset();LateDrawSaid.Reset();
  FloorWarned.Empty();FloorTryClock=0; // M1-FLOOR-20261112
  SitHeld.Reset();SitHeldClock=-1; // LEAD-FIX-20261110
  auto* F=M?M->Freeform.Get():nullptr;if(!F)return;
@@ -2148,7 +2148,7 @@ void FS47Happenings::PlanTonight(int32 Night)
   Draw(TEXT("eyes_window"),0x45594553u,2,.22f,26.,2.5);
   Draw(TEXT("beam_figure"),0x4245414du,2,.25f,24.,4.);
   Draw(TEXT("dish_lights"),SaltDishes,2,.2f,25.,3.5);
-  // GLIMPSE-ROAD-20261109: something across the road far ahead, in the glimpse tier's hours, at most once a week (director.json).
+  // GLIMPSE-ROAD-20261109: something across the road far ahead, in the glimpse tier's hours (out there from dark, round 12d), at most every third night (director.json).
   Draw(TEXT("road_glimpse"),0x52474c4du,3,.3f,24.,1.75);
   Draw(TEXT("cinema_film"),0x43494e45u,2,.15f,22.,3.);
   Draw(TEXT("room6_tv"),0x524f4f4du,3,.1f,23.,4.);
@@ -2175,12 +2175,18 @@ void FS47Happenings::PlanTonight(int32 Night)
  // hours start as much earlier as the full tier does there (S47NightTiers::AwayStartHour): the same slot, by the same dice, from that
  // start. It waits until five as before; at SARO the rhythm still holds it to SARO's tiers. The indoor systems keep the slot's SARO
  // hour (DangerAt); the leads and the cues lead to the sooner of the two when an outdoor shape is planned (LeadHour).
- const double DangerOut=FS47Rhythm::DangerSlotHour(Seed,Night,Week.Danger,S47NightTiers::AwayStartHour(F->BodyStartHour(Night),Night)-24.,bCalm,M->Rhythm?M->Rhythm->SlotAtLeast(Seed,Night):0.f);
+ // LOOP-R13A (11): one owed is never before the full hour where it is met: out there the county's.
+ const double DangerOut=FS47Rhythm::DangerSlotHour(Seed,Night,Week.Danger,S47NightTiers::AwayStartHour(F->BodyStartHour(Night),Night)-24.,bCalm,M->Rhythm?M->Rhythm->SlotAtLeast(Seed,Night):0.f,
+  S47NightTiers::CountyOpen(Night)?FMath::Min(26.,S47NightTiers::AwayFullHour(Night)):26.);
  if(DangerAt>0)
  {
   const bool bEcho=bEchoArmed&&Night>EchoFrom&&Night<=EchoFrom+3;bool bOutShape=false;
+  // LOOP-R13A (6): on the big night its own chain owns the dogs and the animals (BigLead, below): the four shapes wait for another
+  // night rather than come with no lead of their own.
+  const bool bBigTonight=BigNight==0&&BigWakes(Night);
   for(const TCHAR* Id:{TEXT("figure_near"),TEXT("hitchhiker"),TEXT("car_light"),TEXT("cb_echo")})
   {
+   if(bBigTonight)break;
    if(FString(Id)==TEXT("cb_echo")&&!bEcho)continue;
    // M7-SPREAD-20261113: a shape the file holds back to a later week (director.json from_day) is not drawn before it.
    if(M->Rhythm)if(const FS47RhythmEvent* Shp=M->Rhythm->Data().Find(FName(Id)))if(Night<Shp->FromDay)continue;
@@ -2191,7 +2197,10 @@ void FS47Happenings::PlanTonight(int32 Night)
   // The night leads up to it, closer each time: the dogs go quiet, then the animals run past (a chain on one night, as the critics
   // asked). Where the player cannot hear them they give their place to what fits (StepSwap).
   LeadAt=LeadHour(DangerAt,DangerOut,bOutShape);
-  DangerLead(Plan,Leads,LeadAt,Night);
+  // LOOP-R13A (3): drawn at the slot's SARO hour; StepLeadsWhere moves them to the county's sooner one while the player is out there.
+  DangerOutAt=DangerOut;LeadOutAt=bOutShape?DangerOut:-1;bLeadAway=false;
+  DangerLead(Plan,Leads,DangerAt,Night);
+  bLeadsMove=Leads.Num()>0&&!bBigTonight;
  }
  // LOOP-R4C (the horror critic: the big night came cold): on its night the same chain leads up to it, at its own hour and before
  // anything else drawn for them (the dogs, then Dale's silence on the walkie, DaleHushedForBig, then the animals).
@@ -2216,6 +2225,25 @@ bool FS47Happenings::DrawOne(const FS47Rhythm* R,int32 Seed,int32 Night,const TC
  OutHour=A+(B-A)*FS47NightRhythm::Roll(Seed,Night,Salt+1);
  return true;
 }
+void FS47Happenings::MoveLeads(TMap<FString,double>& InPlan,const TSet<FString>& InLeads,TArray<FCue>& InCues,double H,double To)
+{
+ // What has come (its hour gone by) stays where it was; what is still ahead goes to the hour here, never into the past.
+ for(const TCHAR* Lead:{TEXT("dogs_hush"),TEXT("animals_flee")})
+  if(double* At=InLeads.Contains(Lead)?InPlan.Find(Lead):nullptr)
+   if(*At>H)*At=FMath::Max(H,To-(FCString::Strcmp(Lead,TEXT("dogs_hush"))==0?BigDogsLead:BigAnimalsLead));
+ for(FCue& C:InCues)if(!C.bDone&&C.Before>0&&C.Hour>H)C.Hour=FMath::Max(H,To-C.Before);
+ InCues.Sort([](const FCue& A,const FCue& B){return A.Hour<B.Hour;});
+}
+void FS47Happenings::StepLeadsWhere(double H)
+{
+ if(!bLeadsMove||DangerAt<=0||!M||!M->Freeform)return;
+ const bool bAway=LeadOutAt>0&&M->Freeform->AwayOutdoorsNow();
+ if(bAway==bLeadAway)return;
+ bLeadAway=bAway;
+ const double To=LeadWhere(DangerAt,LeadOutAt,bAway);
+ MoveLeads(Plan,Leads,Cues,H,To);
+ UE_LOG(LogS47Happen,Display,TEXT("S47: happenings: the build-up leads to %s now (%s)"),*S47Hap::ClockText(FMath::Fmod(To,24.)*3600.),bAway?TEXT("out in the county"):TEXT("SARO's hour"));
+}
 void FS47Happenings::DangerLead(TMap<FString,double>& InPlan,TSet<FString>& InLeads,double InDangerAt,int32 Night)
 {
  if(InDangerAt<=0)return;
@@ -2231,9 +2259,11 @@ void FS47Happenings::PlanCues(int32 Night)
  bool bAny=false;
  if(DangerAt>0)
  {
-  const double Lead=(20.+20.*FS47NightRhythm::Roll(Seed,Night,0x43554531u))/60.,To=LeadAt>0?LeadAt:DangerAt; // DARK-OUT-20261117: to the sooner hour
-  FCue Far;Far.Hour=To-Lead;Far.Kind=0;Cues.Add(Far);
-  if(FS47NightRhythm::Roll(Seed,Night,0x43554532u)<.6f){FCue Close;Close.Hour=To-Lead*.4;Close.Kind=1;Cues.Add(Close);}
+  const double Lead=(20.+20.*FS47NightRhythm::Roll(Seed,Night,0x43554531u))/60.;
+  // LOOP-R13A (3): from the slot's own hour where the player is (StepLeadsWhere moves them as the leads move).
+  const double Here=LeadWhere(DangerAt,LeadOutAt,bLeadAway);
+  FCue Far;Far.Hour=Here-Lead;Far.Kind=0;Far.Before=Lead;Cues.Add(Far);
+  if(FS47NightRhythm::Roll(Seed,Night,0x43554532u)<.6f){FCue Close;Close.Hour=Here-Lead*.4;Close.Kind=1;Close.Before=Lead*.4;Cues.Add(Close);}
   bAny=true;
  }
  for(const auto& KV:Plan)
@@ -2241,7 +2271,8 @@ void FS47Happenings::PlanCues(int32 Night)
   const FS47RhythmEvent* E=M->Rhythm?M->Rhythm->Data().Find(FName(*KV.Key)):nullptr;
   if(!E||IsDanger(KV.Key)||(E->Level!=ES47RhythmLevel::Observation&&E->Level!=ES47RhythmLevel::Presence))continue;
   if(FS47NightRhythm::Roll(Seed,Night,S47Hap::SaltOf(KV.Key)^0x43554536u)>=.45f)continue;
-  FCue Far;Far.Hour=KV.Value-(10.+15.*FS47NightRhythm::Roll(Seed,Night,S47Hap::SaltOf(KV.Key)^0x43554537u))/60.;Far.Kind=0;Cues.Add(Far);
+  FCue Far;Far.Hour=KV.Value-(10.+15.*FS47NightRhythm::Roll(Seed,Night,S47Hap::SaltOf(KV.Key)^0x43554537u))/60.;Far.Kind=0;
+  Far.bCounty=!S47NightTiers::Allows(E->Tier,FMath::Fmod(KV.Value,24.),Night,E->bEarly);Cues.Add(Far);
  }
  if(!bAny&&FS47NightRhythm::Roll(Seed,Night,0x43554533u)<.3f)
  {
@@ -2281,8 +2312,9 @@ void FS47Happenings::StepCues()
  {
   if(C.bDone||H<C.Hour)continue;
   C.bDone=true;
-  // Slept through, or something else had the night: gone, not made up for.
-  if(H>C.Hour+.5||!Now.Id.IsEmpty())continue;
+  // Slept through, or something else had the night: gone, not made up for. Round 12d: one before a glimpse of the county's dark is not
+  // heard at SARO or under a roof, where that glimpse does not come.
+  if(H>C.Hour+.5||!Now.Id.IsEmpty()||(C.bCounty&&!M->Freeform->AwayOutdoorsNow()))continue;
   if(C.Kind==0)
   {
    // Far off first: the crickets go quiet a while.
@@ -3030,14 +3062,19 @@ void FS47Happenings::StepSwap()
  const double H=HourOfNight(F->Clock());
  // Only in the night's own hours: in the morning, when the night is drawn, nothing is stale yet (S47Hap::StaleAt).
  if(H<19||H>=29.5)return;
+ StepLeadsWhere(H); // LOOP-R13A (3)
  const uint32 Sit=SituationNow();
  if(StepLeadIndoors(H,Sit,Night,F->Day()))return;
  FString Stale;double StaleFrom=H;
+ // DARK-OUT-20261117, round 12d: a glimpse drawn for the county's dark (before SARO's own glimpse hour, director.json draw.at) is not
+ // handed on at SARO or under a roof: there it does not come at all, so that SARO's evening is what it was.
+ const bool bAway=F->AwayOutdoorsNow();
  for(const auto& KV:Plan)
  {
   const uint32 Need=NeedMask(KV.Key);
   if(Need==0||IsDanger(KV.Key)||LastDays.FindRef(KV.Key)==F->Day()||!S47Hap::StaleAt(H,KV.Value)||(Need&Sit))continue;
   if(Night==1&&KV.Key==TEXT("array_burst"))continue; // D45-20261110: the first night's burst waits at SARO (Due), never given away
+  if(!bAway&&M->Rhythm)if(const FS47RhythmEvent* Ev=M->Rhythm->Data().Find(FName(*KV.Key)))if(!S47NightTiers::Allows(Ev->Tier,FMath::Fmod(KV.Value,24.),Night,Ev->bEarly))continue;
   Stale=KV.Key;StaleFrom=KV.Value;break;
  }
  if(Stale.IsEmpty())return;
@@ -6346,7 +6383,7 @@ bool FS47Happenings::SelfTest(TArray<FString>& Lines)
   }
   // GLIMPSE-ROAD-20261109: the crossing far ahead is a glimpse, at the wheel, at most once a week, and no danger.
   const FS47RhythmEvent* Cross=D.Find(TEXT("road_glimpse"));
-  Check(Cross&&Cross->Tier==ES47Allowed::Glimpse&&!Cross->bEarly&&Cross->MinNights>=7&&Cross->Needs.Contains(FName(TEXT("driving")))&&Cross->Level!=ES47RhythmLevel::Danger,TEXT("something crossing the road far ahead is a glimpse, at the wheel, at most once a week"));
+  Check(Cross&&Cross->Tier==ES47Allowed::Glimpse&&!Cross->bEarly&&Cross->MinNights>=3&&Cross->Needs.Contains(FName(TEXT("driving")))&&Cross->Level!=ES47RhythmLevel::Danger,TEXT("something crossing the road far ahead is a glimpse, at the wheel, at most every third night (round 12d: from dark out there; it was once a week)"));
   // D45-20261110 (D45-26): the array's burst may come from the first night, as a hint that can be explained away, and not two nights running.
   const FS47RhythmEvent* FirstBurst=D.Find(TEXT("array_burst"));
   Check(FirstBurst&&FirstBurst->FromDay==1&&FirstBurst->Level==ES47RhythmLevel::Observation&&FirstBurst->Tier==ES47Allowed::Hint&&!FirstBurst->bEarly&&FirstBurst->CoolMin>=2&&!IsDanger(TEXT("array_burst")),
@@ -6678,6 +6715,45 @@ bool FS47Happenings::SelfTest(TArray<FString>& Lines)
    DarkBefore+=SlotOut>0&&DogsAt<SlotOut&&CueAt<SlotOut&&LeadTo<=SlotSaro&&(DarkNight<4||LeadPlan.FindRef(TEXT("animals_flee"))<SlotOut)&&LeadHour(SlotSaro,SlotOut,false)==SlotSaro?1:0;
   }
   Check(DarkNights>2000&&DarkBefore==DarkNights,FString::Printf(TEXT("DARK-OUT: the build-up comes before the outdoor shape at the county's hour on %d of %d seeded slot nights (the indoor slot alone keeps its own)"),DarkBefore,DarkNights));
+  }
+  {
+  // LOOP-R13A (3): the build-up follows the player. Drawn at the slot's SARO hour; out in the county with an outdoor shape planned it
+  // moves to the county's sooner hour (dogs, animals, the cues), and back for what is still ahead when the player comes in again.
+  const double Saro=26.5,Out=24.6;
+  TMap<FString,double> P;TSet<FString> L;DangerLead(P,L,Saro,5);
+  TArray<FCue> C;{FCue Far;Far.Hour=Saro-.5;Far.Before=.5;C.Add(Far);FCue Free;Free.Hour=25.;C.Add(Free);}
+  const bool bWhere=LeadWhere(Saro,Out,false)==Saro&&LeadWhere(Saro,Out,true)==Out&&LeadWhere(Saro,-1,true)==Saro&&LeadWhere(Saro,27.,true)==Saro;
+  MoveLeads(P,L,C,23.,LeadWhere(Saro,Out,true));
+  const bool bMovedOut=FMath::IsNearlyEqual(P.FindRef(TEXT("dogs_hush")),Out-BigDogsLead)&&FMath::IsNearlyEqual(P.FindRef(TEXT("animals_flee")),Out-BigAnimalsLead)
+   &&FMath::IsNearlyEqual(C[0].Hour,Out-.5)&&FMath::IsNearlyEqual(C[1].Hour,25.);
+  MoveLeads(P,L,C,23.8,LeadWhere(Saro,Out,false));
+  const bool bBack=FMath::IsNearlyEqual(P.FindRef(TEXT("dogs_hush")),Out-BigDogsLead)&&FMath::IsNearlyEqual(P.FindRef(TEXT("animals_flee")),Saro-BigAnimalsLead)&&FMath::IsNearlyEqual(C.Last().Hour,Saro-.5);
+  TMap<FString,double> Late;TSet<FString> LateL;DangerLead(Late,LateL,Saro,5);MoveLeads(Late,LateL,C,24.3,Out);
+  const bool bNow=FMath::IsNearlyEqual(Late.FindRef(TEXT("dogs_hush")),24.3)&&FMath::IsNearlyEqual(Late.FindRef(TEXT("animals_flee")),24.3);
+  Check(bWhere&&bMovedOut&&bBack&&bNow,FString::Printf(TEXT("LOOP-R13A: the leads follow the player: at the desk the slot's SARO hour, out there the county's (dogs %.2f, animals %.2f), back in what is still ahead goes back, what has come stays, late out it comes at once (%d%d%d%d)"),
+   Out-BigDogsLead,Out-BigAnimalsLead,int32(bWhere),int32(bMovedOut),int32(bBack),int32(bNow)));
+  }
+  {
+  // LOOP-R13A (10): the barn's own roof does not end its visit; before SARO's full hour the light stops at its door, nothing taken.
+  const bool bBarn=FS47FarmSite::RoofEnds(.25,3,true,false,false)&&!FS47FarmSite::RoofEnds(.25,3,true,false,true)&&!FS47FarmSite::RoofEnds(2.5,3,true,false,false)
+   &&FS47FarmSite::BarnStopsTake(.25,3,true)&&!FS47FarmSite::BarnStopsTake(2.5,3,true)&&!FS47FarmSite::BarnStopsTake(.25,3,false)&&!FS47FarmSite::BarnStopsTake(1.5,22,true);
+  Check(bBarn,TEXT("LOOP-R13A: under the barn's own roof the visit goes on; any other roof before two ends it; a take in the barn waits for SARO's full hour (01:00 in week four), until then the visit ends at its door"));
+  // LOOP-R13A (11): week one's owed slot out on foot: the field draw waits for its county hour, then comes; never when taken, indoors or held.
+  const bool bOwe=FS47FarmSite::OwedField(24.5,24.8,true,false,true,false)==1&&FS47FarmSite::OwedField(25.,24.8,true,false,true,false)==2
+   &&FS47FarmSite::OwedField(25.,24.8,true,true,true,false)==0&&FS47FarmSite::OwedField(25.,24.8,true,false,false,false)==0&&FS47FarmSite::OwedField(25.,24.8,true,false,true,true)==0
+   &&FS47FarmSite::OwedField(25.,24.8,false,false,true,false)==0&&FS47FarmSite::OwedField(25.,-1,true,false,true,false)==0&&FS47FarmSite::OwedField(29.2,24.8,true,false,true,false)==0
+   &&FS47FarmSite::OwedTakesSlot(1)&&FS47FarmSite::OwedTakesSlot(2)&&!FS47FarmSite::OwedTakesSlot(0)
+   &&FS47FreeformSession::AwayCacheFresh(10.1,10.,true,true,.5)&&!FS47FreeformSession::AwayCacheFresh(10.3,10.,true,true,.5)&&!FS47FreeformSession::AwayCacheFresh(10.1,10.,false,true,.5)
+   &&!FS47FreeformSession::AwayCacheFresh(10.1,10.,true,false,.5)&&!FS47FreeformSession::AwayCacheFresh(10.1,10.,true,true,3.)&&!FS47FreeformSession::AwayCacheFresh(10.1,-1,true,true,0.);
+  int32 Owed=0,OwedEarly=0,SaroEarly=0;
+  for(int32 OweSeed=1;OweSeed<=200;++OweSeed)for(int32 OweNight:{6,7})
+  {
+   const double Start=FS47NightRhythm::StartHour(OweSeed,OweNight);
+   const double Here=FS47Rhythm::DangerSlotHour(OweSeed,OweNight,0.f,Start,false,1.f),Out=FS47Rhythm::DangerSlotHour(OweSeed,OweNight,0.f,S47NightTiers::AwayStartHour(Start,OweNight)-24.,false,1.f,FMath::Min(26.,S47NightTiers::AwayFullHour(OweNight)));
+   if(Here<=0||Out<=0)continue;
+   ++Owed;OwedEarly+=Out>=S47NightTiers::AwayFullHour(OweNight)-1e-9&&Out<26.?1:0;SaroEarly+=Here<26.?1:0;
+  }
+  Check(bOwe&&Owed==400&&OwedEarly>0&&SaroEarly==0,FString::Printf(TEXT("LOOP-R13A: the owed danger out on foot waits for its county hour and comes then (%d of %d owed slots before two out there, never before midnight; at SARO none before two)"),OwedEarly,Owed));
   }
  }
  return OK;

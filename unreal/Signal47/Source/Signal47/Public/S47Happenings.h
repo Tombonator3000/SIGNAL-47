@@ -302,7 +302,10 @@ public:
  static bool DaleHushAt(double HourOfNight,double BigHour){return HourOfNight>=BigHour-BigDaleLead&&HourOfNight<29.;}
  static void BigLead(TMap<FString,double>& Plan,double BigHour){Plan.Add(TEXT("dogs_hush"),BigHour-BigDogsLead);Plan.Add(TEXT("animals_flee"),BigHour-BigAnimalsLead);}
  // Game minutes to what comes tonight: the danger's slot (DangerAt) or the big night, the nearer; -1 when neither is still ahead.
+ // LOOP-R13A: the slot where the player is (LeadWhere): out in the county with an outdoor shape planned, the county's sooner hour.
  double MinutesToComing() const;
+ // LOOP-R13A (11): the danger slot's county hour tonight (its hour out there, S47NightTiers::AwayStartHour; -1 none), as PlanTonight drew it.
+ double SlotOutTonight(int32 Night) const{return PlanNight==Night?DangerOutAt:-1;}
  // Something on the ground of these now (an event, the big night among them).
  bool EventOn() const{return !Now.Id.IsEmpty();}
  // PT-FEEDER-20261109 (d37): the big night's night is its own from dusk to morning, before it comes and after: no lights reported or
@@ -524,6 +527,14 @@ private:
  // of the outdoor shapes is planned there, whichever is sooner, so that the dogs and the cues always come before it. Pure.
  static double LeadHour(double At,double Out,bool bOutShape){return bOutShape&&Out>0?(At>0?FMath::Min(At,Out):Out):At;}
  double LeadAt=-1; // tonight's LeadHour (PlanTonight), what PlanCues leads to
+ // LOOP-R13A (Tom's integration critic, 17 November: the leads and the hush followed different hours). The build-up follows the player:
+ // out in the county (bAway: AwayOutdoorsNow) with an outdoor shape planned (Out > 0), the county's sooner hour (LeadHour); at SARO and
+ // under a roof the slot's own SARO hour (At), so that a desk-stayer does not hear the dogs go quiet hours before anything can come. Pure.
+ static double LeadWhere(double At,double Out,bool bAway){return bAway?LeadHour(At,Out,Out>0):At;}
+ double DangerOutAt=-1,LeadOutAt=-1; // tonight's slot out there (raw), and the same when an outdoor shape is planned at it (else -1)
+ bool bLeadsMove=false,bLeadAway=false; // the leads are the slot's (DangerLead, not the big night's) and move; where the player was last
+ // Moves what is still to come of the slot's leads (dogs_hush, animals_flee) and the cues before it to LeadWhere now. StepSwap's pace.
+ void StepLeadsWhere(double H);
  // Day: the game's day (LastDays, saved, so that a Continue inside its window does not hear it again). OutAlt: what it became.
  // Without a game (the self-test) only the plan and LastDays move.
  bool StepLeadIndoors(double H,uint32 Sit,int32 Night,int32 Day,FString* OutAlt=nullptr,FString* OutLead=nullptr);
@@ -551,8 +562,12 @@ private:
  // What the spoken words call a place: never a sign's capitals.
  static FString Spoken(const FString& Title);
  // Before a danger that is drawn, one or two small things, closer each time; on other nights now and then the same with nothing after.
- struct FCue{double Hour=0;int32 Kind=0;bool bDone=false;};
+ // bCounty (round 12d): before a glimpse drawn for the county's dark (before SARO's glimpse hour): given only to one out there.
+ // Before (LOOP-R13A): hours ahead of the slot's lead hour, -1 not one.
+ struct FCue{double Hour=0;int32 Kind=0;bool bDone=false,bCounty=false;double Before=-1;};
  TArray<FCue> Cues;
+ // LOOP-R13A (3): the leads still ahead of hour H (and the cues before the slot) to lead hour To. Pure.
+ static void MoveLeads(TMap<FString,double>& InPlan,const TSet<FString>& InLeads,TArray<FCue>& InCues,double H,double To);
  void PlanCues(int32 Night);
  void StepCues();
  // A small thing that dips the room's hum or the lamp is undone at this (main's seconds); -1: nothing to undo.

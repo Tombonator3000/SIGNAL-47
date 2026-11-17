@@ -183,7 +183,8 @@ public:
  // Taken: the first that comes near the ground while it is open (Began, presence or danger), or any danger tonight. Grace: hours
  // after its hour before this asker may have it, so that what fits better goes first (the peek waits for the yard's presence).
  // LOOP-R10A (5): AtLeast, as an event's own AtLeast (FS47Happenings::PlanTonight's Draw): the slot's chance is at least this much.
- static double DangerSlotHour(int32 Seed,int32 Night,float SlotChance,double StartHour,bool bCalm,float AtLeast=0.f);
+ // LOOP-R13A (11): OwedFrom, the night hour an owed slot (AtLeast) is never before: SARO's full hour, the county's out there.
+ static double DangerSlotHour(int32 Seed,int32 Night,float SlotChance,double StartHour,bool bCalm,float AtLeast=0.f,double OwedFrom=26.);
  // LOOP-R10A (5, the critic: half of all games met no danger slot in nights five to seven): week one owes one. On night seven when
  // five and six had none (night six instead when seven is calm, and five had none), the slot's own roll is made sure (AtLeast 1),
  // after two as always. ChanceOf: the week's danger for a night; CalmOf: whether a night is calm. Pure.

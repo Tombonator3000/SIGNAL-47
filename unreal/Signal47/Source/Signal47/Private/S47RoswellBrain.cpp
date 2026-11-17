@@ -609,6 +609,10 @@ bool FS47RoswellBrain::SelfTest(TArray<FString>& Lines)
   Check(S47Stare::ForGroup(true,true,true,At3,5) && !S47Stare::ForGroup(false,true,true,At3,5) && !S47Stare::ForGroup(true,false,true,At3,5)
    && !S47Stare::ForGroup(true,true,false,At3,5) && !S47Stare::ForGroup(true,true,true,At3,4) && !S47Stare::ForGroup(true,true,true,4*86400.+1*3600.,5),
    TEXT("LOOP-R10B: the group's gate: a controlled group, in Freeform, rules live, night five, 03:00; a wandering or developer group, Story, a fixture, night four or 01:00, not"));
+  // LOOP-R13A (5): out in the county from its full hour (night 9, week two: 23:00), at SARO still from 02:00; night four never.
+  Check(S47Stare::Applies(true,true,9,23.5,true) && !S47Stare::Applies(true,true,9,23.5) && !S47Stare::Applies(true,true,4,23.5,true) && !S47Stare::Applies(true,true,9,21.,true)
+   && S47Stare::ForGroup(true,true,true,8*86400.+23.5*3600.,9,true) && !S47Stare::ForGroup(true,true,true,8*86400.+23.5*3600.,9,false) && !S47Stare::ForGroup(false,true,true,8*86400.+23.5*3600.,9,true),
+   TEXT("LOOP-R13A: a meeting's body out in the county freezes from the county's full hour (23:30 in week two), at SARO only from 02:00; before night five, before that hour, or a wandering group, not"));
  }
  const FVector Remembered=Shy.LastKnownPlayer; Shy.SetMode(EMode::Hunt);
  World.Sight=[](const FVector&,const FVector&) { return false; }; Shy.Tick(.1,In,World);
