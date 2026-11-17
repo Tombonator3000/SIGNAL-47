@@ -48,6 +48,9 @@ public:
   bool bGenerated=false;FS47FreeformJobs::FCard Card;
   bool bAnomaly=false,bControl=false,bAudioReviewed=false,bPrinted=false,bPaid=false;
   double ControlAt=0, OriginalCovered=0,ControlCovered=0, MarkStart=-1,MarkEnd=-1;
+  // R8C-REEL-20261117: the last unbroken stretch of the original heard at the deck (from, to; -1 none). Not saved: a repeat
+  // review heard across the tick window needs no full replay (TicksHeard), and a Continue mid-review only plays it again.
+  double HeardFrom=-1,HeardTo=-1;
   double ReceiverClock=0,ReferenceClock=0,ControlReceiverClock=0,ControlReferenceClock=0,DuplicateClock=0,DuplicateInterval=0;
   int32 BeamPoint=0;double BeamSettle=0,BeamSample=0;
   TArray<double> BeamAz,BeamEl,BeamAmplitude;
@@ -882,6 +885,11 @@ public:
  static bool TapeWaits(const FJob& J); // the retained take waits for the reel deck (REEL-DIRECT-20261114: public for the deck's due lamp)
  // One listen at the reel deck: the original heard from the start past its last extra tick.
  static bool TapeHeard(const FJob& J);
+ // R8C-REEL-20261117 (critics: the fifth full replay is a chore): once one anomaly has been reviewed in full in this save (its
+ // finding, pulse-review), a later take is heard when one unbroken stretch of play covers the tick window (MarkCoversTicks' ends).
+ static bool TicksHeard(const FJob& J);
+ bool RepeatReview() const;
+ bool ReviewHeard(const FJob& J) const;
  // RX-ANOMALY-FLOW-20261113 (-> M3, Tom 13 November: from RECORD on the receiver to the sound confirmed at the reel deck, with a
  // reference to hear it against). The extra-tick take, once it ends, waits on the receiver's RECORD tab until the operator retains it
  // there (RetainTake): its original page goes into the notebook and the 8-second station reference (antennas out, the internal
