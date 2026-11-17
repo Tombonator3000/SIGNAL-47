@@ -33,7 +33,9 @@ void AS47Web::BeginSaroArrivalViews()
   if(P->Done)return;
   AS47Web* W=Self.Get();US47Main* M=W?US47Main::Get(W):nullptr;
   if(!M||!M->Flow||!M->Story||!M->World||!M->Player||S47Startup::Blocking()||M->Flow->bStarting||M->World->bBusy||M->Mode!=US47Main::EMode::Play)return;
-  auto Fail=[P](const TCHAR* Why){P->Done=true;UE_LOG(LogS47ArrivalViews,Error,TEXT("S47: SARO arrival views FAIL: %s"),Why);};
+  // BILDEPROVER-AVSLUTT-20261115: the tour ends the game itself, a second after the last picture (the file is written on the next frame), also on failure.
+  const auto QuitSoon=[W](int32 Code){FTimerHandle QuitTimer;W->GetWorldTimerManager().SetTimer(QuitTimer,[Code]{FPlatformMisc::RequestExitWithStatus(false,Code);},1.f,false);};
+  auto Fail=[P,QuitSoon](const TCHAR* Why){P->Done=true;UE_LOG(LogS47ArrivalViews,Error,TEXT("S47: SARO arrival views FAIL: %s"),Why);QuitSoon(1);};
   FString UserDir;
   if(!M->Flow->bDevRun||M->Flow->CaseId!=0||!FParse::Value(FCommandLine::Get(),TEXT("UserDir="),UserDir)||
    !FPaths::IsUnderDirectory(FPaths::ConvertRelativePathToFull(M->Flow->Saves.Dir),FPaths::ConvertRelativePathToFull(UserDir))||P->Shots.IsEmpty())
@@ -86,7 +88,7 @@ void AS47Web::BeginSaroArrivalViews()
   if(P->Index==ViewCount*(SurfaceViews?1:UE_ARRAY_COUNT(Lights)))
   {
    P->Done=true;UE_LOG(LogS47ArrivalViews,Display,TEXT("S47: SARO arrival views PASS %d player-height fixtures; driving and input checked separately"),P->Index);
-   if(SurfaceViews){FTimerHandle Exit;W->GetWorldTimerManager().SetTimer(Exit,[]{FPlatformMisc::RequestExit(false);},1.f,false);}
+   QuitSoon(0);
   }
  },.1f,true);
 }
