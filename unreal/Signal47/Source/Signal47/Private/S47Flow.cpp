@@ -135,6 +135,7 @@
 #include "SS47Widgets.h"
 #include "Sound/SoundBase.h"
 #include "S47StrikeField.h"
+#include "S47Unlocks.h"
 
 DEFINE_LOG_CATEGORY_STATIC(LogS47Flow, Log, All);
 
@@ -933,9 +934,11 @@ void US47Flow::ShowTitle()
 			else if (!Own->IsEmpty()) { Me->ApplyPicture(*Own, false); Own->Empty(); }
 		};
 	}
-	// INVASION-EXTRAS-20261116: the lock's rule (S47InvasionArenas::bLockRule, off: INVASION stays open), by the best Freeform day saved
-	{ int32 BestDay = 0; for (const FS47SaveMeta& Mt : Playable) BestDay = FMath::Max(BestDay, S47InvasionArenas::DayOfChapter(Mt.Chapter)); FS47DevWaves::bInvasionUnlocked = S47InvasionArenas::Unlocked(BestDay); }
-	if (FS47DevWaves::bInvasionUnlocked)
+	// INVASION-UNLOCK-20261116 (S47Unlocks.h; replaces INVASION-EXTRAS' day rule): the second big night passed awake unlocks it for good
+	// (Saved/S47Unlocks.json); the rule is off unless s47.invasion.Lock=1 or -S47InvasionLock, and -S47InvasionOpen keeps it open.
+	// Locked, the title shows the line, not usable, and no LOOK or ARENA under it.
+	FS47DevWaves::bInvasionUnlocked = S47Unlocks::InvasionOpenNow();
+	O.bInvasionLocked = !FS47DevWaves::bInvasionUnlocked;
 	// D76-MENU (Tom 16 Nov): in this process, not a relaunch. The relaunched packaged game came up in a developer Story night
 	// (-S47Freeform starts Freeform only under a /tmp profile), where the shooter waited for Freeform for ever. Now a Freeform
 	// developer night (case 0, never saved) starts here and the shooter starts in it; the title's QUIT TO TITLE comes back here.

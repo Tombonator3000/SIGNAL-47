@@ -21,6 +21,7 @@
 #include "Widgets/SOverlay.h"
 #include "Widgets/SWindow.h"
 #include "Widgets/Text/STextBlock.h"
+#include "S47Unlocks.h"
 
 namespace S47MenusLocal
 {
@@ -84,7 +85,8 @@ void SS47Title::Construct(const FArguments& InArgs)
 	Items.Add({ TEXT("LOAD CASE"), O.bCanLoad, [this] { if (O.OnLoad) O.OnLoad(); } });
 	Items.Add({ TEXT("SETTINGS"), true, [this] { if (O.OnSettings) O.OnSettings(); } });
 	InvasionLook = S47Picture::Normalize(O.InvasionLook.IsEmpty() ? FString(TEXT("bodycam")) : O.InvasionLook);
-	if (O.OnDevWaves)
+	if (O.OnDevWaves && O.bInvasionLocked) Items.Add({ S47Unlocks::LockedLabel(), false, [] {} }); // INVASION-UNLOCK-20261116
+	else if (O.OnDevWaves)
 	{
 		InvasionSel = Items.Num();
 		Items.Add({ TEXT("INVASION"), true, [this] { if (O.OnDevWaves) O.OnDevWaves(); } });
