@@ -248,7 +248,14 @@ void US47Night::Init(US47Main* InM)
 			Self->Saw(TEXT("face"), TEXT("on film"), O);
 		}
 		else if (L && L->bGhost && L->Odd.Num()) { FS47SawOpts O; O.bLookingSet = true; Self->Saw(TEXT("glimpse"), TEXT("on film"), O); }
-		if (Mn->IsFreeform()) Mn->UI->Toast(FString::Printf(TEXT("PHOTO LAB: Develop this exposure at the wet bench before submitting it at OPS. %d frames left."), Left), 4.4f);
+		// FEEL-TIERS-20261117: the lab's instruction once a day; after it the count only at 5, 1 and 0; the roll's last frame heavier
+		if (Mn->IsFreeform() && Mn->Freeform)
+		{
+			const bool bFirstToday = Mn->Freeform->PhotoToldDay != Mn->Freeform->Day();
+			Mn->Freeform->PhotoToldDay = Mn->Freeform->Day();
+			if (const FString Line = S47Feedback::PhotoLine(bFirstToday, Left); !Line.IsEmpty()) Mn->UI->Toast(Line, bFirstToday ? 4.4f : 3.f);
+			if (S47Feedback::LastFrame(Left) && Mn->Audio) Mn->Audio->Sfx(TEXT("click"), FS47Sound{ .Gain = .55f, .Rate = .55f, .When = .12f });
+		}
 		else if (bFirst) Mn->UI->Toast(FString::Printf(TEXT("A free frame, out of the instant back. The print goes in the album in the notebook. %d left."), Left), 4.4f);
 		else if (Left == 5 || Left == 0) Mn->UI->Toast(Left ? TEXT("5 free frames left on the roll.") : TEXT("That was the last free frame on the roll."), 3.f);
 		UE_LOG(LogS47Night, Display, TEXT("S47: free frame %s: %s (%d left)"), *Shot.Id, *Shot.Text, Left);

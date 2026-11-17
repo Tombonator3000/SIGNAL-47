@@ -5,6 +5,7 @@
 #include "S47Kit.h"
 #include "S47Theme.h"
 #include "S47UI.h"
+#include "S47Feedback.h"
 #include "Widgets/Images/SImage.h"
 #include "Widgets/Layout/SBorder.h"
 #include "Widgets/Layout/SBox.h"
@@ -344,6 +345,8 @@ void SS47SaveMenu::Activate()
 				Metas.RemoveAll([&](const FS47SaveMeta& X) { return X.Id == M->Id; });
 				Metas.Add(*M);
 				Status = FString::Printf(TEXT("Saved to save %d."), S + 1); bStatusWarn = false;
+				// FEEL-TIERS-20261117: a small quiet receipt, seen when the menu is left (an autosave says nothing)
+				if (UI.IsValid()) UI->Toast(S47Feedback::SavedLine(true), S47Feedback::SavedSecs);
 			}
 			else { Status = Err.IsEmpty() ? TEXT("The save failed. Your earlier saves are unchanged.") : Err; bStatusWarn = true; }
 			Render();
