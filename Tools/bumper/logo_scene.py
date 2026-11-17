@@ -17,7 +17,9 @@ FONTS = os.path.join(HERE, 'fonts')
 argv = sys.argv[sys.argv.index('--') + 1:]
 OUT, PASS = argv[0], argv[1]
 STILLS = [int(a) for a in argv[2:]]
-FPS, FRAMES = 30, 270
+FPS, ANIM, LOOP = 30, 270, 120
+FRAMES = ANIM + LOOP   # the animation, then one turn of the hold (it repeats: everything in it comes round in LOOP frames)
+TURN = 2 * math.pi / LOOP
 W, H = 960, 720
 
 # ---------- an empty scene ----------
@@ -74,6 +76,12 @@ def span(f, a, b):
 
 def lerp(a, b, t):
     return a + (b - a) * t
+
+
+def again(f):
+    """The hold repeats the animation's last LOOP frames: what happens once there (the light over the chrome, the
+    stars) happens again every turn."""
+    return f if f <= ANIM else ANIM - LOOP + 1 + (f - ANIM - 1) % LOOP
 
 
 def key(owner, path, fn, index=-1):
@@ -401,7 +409,7 @@ def neon(name, body, size, col, at, tilt, on, font='MrDafoe-Regular.ttf'):
         for k, lv in flick:
             if d >= k:
                 v = lv
-        return v if d < 16 else 1.3 + 0.1 * math.sin(f * 2.1)
+        return v if d < 16 else 1.3 + 0.1 * math.sin(f * TURN * 40)
     key(strength, 'default_value', level)
     return ob
 
@@ -427,10 +435,10 @@ def sparkle(at, when, size):
     ob.location = (at[0], -DEPTH - 0.15, at[1])
 
     def sc(f):
-        v = max(0.0, 1 - abs(f - when) / 9.0) ** 1.4 * size
+        v = max(0.0, 1 - abs(again(f) - when) / 9.0) ** 1.4 * size
         return (max(v, 0.0001),) * 3
     key_xyz(ob, 'scale', sc)
-    key_xyz(ob, 'rotation_euler', lambda f: (0, (f - when) * 0.05, 0))
+    key_xyz(ob, 'rotation_euler', lambda f: (0, (again(f) - when) * 0.05, 0))
 
 
 sparkle((-4.25, 1.98), LAND1 + 3, 1.25)
@@ -443,6 +451,7 @@ sparkle((3.3, 0.66), 224, 1.25)
 # the light band over the chrome, twice
 for at in GLINTS:
     def band(f):
+        f = again(f)
         if f < 186:
             return lerp(-9.0, 9.0, span(f, LAND3 + 6, LAND3 + 30)) if f < LAND3 + 30 else 40.0
         return lerp(-9.0, 9.0, span(f, 196, 232)) if f < 232 else 40.0
@@ -477,7 +486,7 @@ if PASS == 'fg':
     wbg.inputs['Strength'].default_value = 1.0
     rot = mp.inputs['Rotation']
     for f in range(1, FRAMES + 1):
-        rot.default_value = (0.5 * math.sin(f * 0.035), 0.35 * math.sin(f * 0.021 + 1), 0)
+        rot.default_value = (0.5 * math.sin(f * TURN), 0.35 * math.sin(f * TURN + 1), 0)
         rot.keyframe_insert('default_value', frame=f)
 else:
     wbg.inputs['Color'].default_value = (0, 0, 0, 1)
@@ -507,7 +516,7 @@ gme.from_pydata(verts, [], faces)
 grid = bpy.data.objects.new('grid', gme)
 bg.objects.link(grid)
 gme.materials.append(grid_mat)
-key_xyz(grid, 'location', lambda f: (0, -((f * 0.16) % CELL), FLOOR))
+key_xyz(grid, 'location', lambda f: (0, -((f / 6.0) % CELL), FLOOR))
 
 # the glow along the horizon
 hm, hnt, hout = new_mat('horizon')
@@ -533,7 +542,7 @@ cols = [(0.1, 0.95, 1.0), (1.0, 0.12, 0.9), (1.0, 0.85, 0.1)]
 fans = [parent('fan%d' % k, bg) for k in range(2)]
 for k, fan in enumerate(fans):
     fan.location = SRC
-    key_xyz(fan, 'rotation_euler', lambda f, k=k: (0, (0.34 if k else -0.34) * math.sin(f * 0.045 + k * 1.3), 0))
+    key_xyz(fan, 'rotation_euler', lambda f, k=k: (0, (0.34 if k else -0.34) * math.sin(f * TURN + k * 1.3), 0))
 beam_mats = [glow_mat('beam%d' % i, c, 1.15)[0] for i, c in enumerate(cols)]
 for i in range(10):
     a = math.radians(14 + i * 17)
@@ -560,7 +569,7 @@ AIM = 0.62
 
 
 def cam_loc(f):
-    return (0, lerp(-12.4, -10.6, out_cubic(span(f, 1, FRAMES))), -1.35)
+    return (0, lerp(-12.4, -10.6, out_cubic(span(f, 1, ANIM))), -1.35)
 
 
 for f in range(1, FRAMES + 1):

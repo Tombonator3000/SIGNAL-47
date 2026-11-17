@@ -1,19 +1,20 @@
 #!/usr/bin/env python3
 """The start-up bumper of SIGNAL / 47: a worn home-video cassette from Tom's Happy Happy Funtimes
-Emporium that a late station's sign-off breaks into.
+Emporium, which holds on its logo while the game loads and then tears over into the menu, with
+something in the snow on the way.
 
-  tape start (PLAY) > the warning card > the logo (logo_scene.py, Blender) > the tracking goes >
-  the flag and the anthem from somewhere else > snow
+  intro:  tape start (PLAY) > the warning card > the logo (logo_scene.py, Blender)
+  loop:   the logo holding, four seconds that repeat until the game is ready
+  outro:  the tracking goes > a face in the snow > snow > the face again, pulled long > snow
 
-Writes  OUT/bumper.s47tv   'S47TV001', fps, width, height, frame count, the offsets, the JPEGs
-        OUT/bumper.wav     PCM16 stereo, as long as the pictures
-        OUT/preview.mp4    the same for looking at outside the game
+Writes  OUT/bumper.s47tv   'S47TV002', fps, width, height, frame count, loop start, loop frames,
+                           the offsets, the JPEGs (intro, loop, outro one after the other)
+        OUT/bumper.wav     PCM16 stereo, laid out the same way
+        OUT/preview.mp4    intro, the loop twice, outro: for looking at outside the game
 and with --install copies the pack and the sound to the game's Content (both ignored by Git and
 staged as loose files, as the TV programme's are).
 
 Needs: the rendered passes in frames/fg and frames/bg (logo_scene.py), numpy, scipy, Pillow, ffmpeg.
-The anthem is the U.S. Navy Band's recording already used for the in-game sign-off
-(Content/Audio/Raw/tv/anthem.wav, public domain, Tools/anthem/fetch.sh); without it the section is hiss.
 Fonts: fonts/ (SIL OFL), VT323 from Content/Fonts, Liberation Sans from the system."""
 import argparse
 import io
@@ -43,14 +44,14 @@ a.out.mkdir(parents=True, exist_ok=True)
 
 FPS, W, H, BW, BH = 30, 640, 480, 960, 720
 # the running order, in frames
-N_PLAY, N_WARN, N_LOGO, N_TEAR, N_ANTHEM, N_SNOW = 39, 120, 270, 24, 195, 24
+N_PLAY, N_WARN, N_LOGO, N_LOOP, N_OUT = 39, 120, 270, 120, 57
 A_PLAY = 0
 A_WARN = A_PLAY + N_PLAY
 A_LOGO = A_WARN + N_WARN
-A_TEAR = A_LOGO + N_LOGO
-A_ANTHEM = A_TEAR + N_TEAR
-A_SNOW = A_ANTHEM + N_ANTHEM
-TOTAL = A_SNOW + N_SNOW
+A_LOOP = A_LOGO + N_LOGO   # the intro ends here
+A_OUT = A_LOOP + N_LOOP
+TOTAL = A_OUT + N_OUT
+FACE_A, FACE_B, N_FACE_A, N_FACE_B = 9, 25, 5, 16   # the two faces, frames into the outro
 rng = np.random.default_rng(47)
 
 
@@ -138,59 +139,64 @@ def warning_card():
     return to_f(img)
 
 
-# ---------- the flag of the sign-off ----------
-def flat_flag():
-    fw, fh = 760, 400
-    img = Image.new('RGB', (fw, fh), (236, 232, 224))
+# ---------- the face in the snow ----------
+def face_map(scale=1.0, cx=0.5, cy=0.44, mouth=0.0, stretch=1.0, slide=0.0):
+    """A grey's face as a signed map, 480 x 640: +1 where the snow thickens (skin), -1 where it thins (eyes, mouth),
+    0 where it is left alone. mouth: 0 shut .. 1 wide; stretch: everything under the eyes pulled down by this much;
+    slide: 0..1, the lower face smeared down and dragged sideways (it goes as it screams)."""
+    S2 = 2  # drawn at twice the size
+    img = Image.new('L', (W * S2, H * S2), 128)
     d = ImageDraw.Draw(img)
-    sh = fh / 13
-    for i in range(0, 13, 2):
-        d.rectangle([0, round(i * sh), fw, round((i + 1) * sh) - 1], fill=(178, 34, 52))
-    cw, ch = round(fw * 0.4), round(sh * 7)
-    d.rectangle([0, 0, cw, ch - 1], fill=(48, 46, 110))
+    ox, oy, k = cx * W * S2, cy * H * S2, scale * S2
 
-    def star(cx, cy, r):
+    def pt(x, y):  # face units (the head about 300 tall, the eyes' line at y = 0) to pixels; under the eyes pulled long
+        return (ox + x * k, oy + (y * stretch if y > 0 else y) * k)
+
+    def blob(x0, y0, rx, ry, rot, val, n=40):
         pts = []
-        for k in range(10):
-            ang = -math.pi / 2 + k * math.pi / 5
-            rad = r if k % 2 == 0 else r * 0.4
-            pts.append((cx + rad * math.cos(ang), cy + rad * math.sin(ang)))
-        d.polygon(pts, fill=(240, 238, 232))
-    for row in range(9):
-        n = 6 if row % 2 == 0 else 5
-        for col in range(n):
-            x = cw * (col * 2 + (1 if n == 6 else 2)) / 12
-            y = ch * (row + 1) / 10
-            star(x, y, 8.6)
-    return to_f(img)
+        for i in range(n):
+            a = 2 * math.pi * i / n
+            x, y = rx * math.cos(a), ry * math.sin(a)
+            pts.append(pt(x0 + x * math.cos(rot) - y * math.sin(rot), y0 + x * math.sin(rot) + y * math.cos(rot)))
+        d.polygon(pts, fill=val)
+
+    def head(grow, val):
+        pts = []
+        for i in range(41):   # the great skull over the eyes
+            a = math.pi + math.pi * i / 40
+            pts.append(pt(108 * grow * math.cos(a), -38 + 122 * grow * math.sin(a)))
+        for i in range(1, 41):  # down the cheek to the small chin
+            u = i / 40
+            pts.append(pt(108 * grow * (1 - u ** 1.7) ** 0.85 + 9 * grow * (1 - u), -38 + 196 * grow * u))
+        for i in range(39, 0, -1):
+            u = i / 40
+            pts.append(pt(-108 * grow * (1 - u ** 1.7) ** 0.85 - 9 * grow * (1 - u), -38 + 196 * grow * u))
+        d.polygon(pts, fill=val)
+
+    d.polygon([pt(-150, 300), pt(-70, 205), pt(-17, 185), pt(17, 185), pt(70, 205), pt(150, 300)], fill=168)  # shoulders
+    d.polygon([pt(-17, 130), pt(17, 130), pt(21, 200), pt(-21, 200)], fill=176)                                  # the thin neck
+    head(1.0, 196)
+    head(0.8, 232)
+    for sx in (-1, 1):
+        blob(sx * 50, 14, 46, 23 + 5 * (stretch - 1), -sx * 0.42, 0)      # the eyes: the outer corners high
+        blob(sx * 6, 86, 2.6, 4, 0, 60, 12)                               # the nostrils
+    blob(0, 116 + 26 * mouth, 15 + 9 * mouth, 2.5 + 46 * mouth, 0, 0)     # the mouth
+    m = (np.asarray(img.resize((W, H), Image.LANCZOS), dtype=np.float32) - 128) / 127
+    m = gaussian_filter(m, 2.2)
+    if slide > 0:
+        eye = int(cy * H)
+        w = np.clip((np.arange(H) - eye) / max(1, H - eye), 0, 1).astype(np.float32) * slide
+        m = m * (1 - 0.8 * w[:, None]) + gaussian_filter1d(m, 3 + 26 * slide, axis=0) * (0.8 * w[:, None]) * 1.5
+        for r in range(eye, H):
+            m[r] = np.roll(m[r], int(22 * w[r] ** 1.6 * math.sin(r * 0.05) + 95 * w[r] ** 2))
+    return np.clip(m, -1, 1)
 
 
-FLAG = flat_flag()
-
-
-def flag_frame(t):
-    """The flag in a slow wind against a night sky, t seconds in; up from black."""
-    fh, fw = FLAG.shape[:2]
-    ox, oy = (BW - fw) // 2, (BH - fh) // 2 + 6
-    out = np.zeros((BH, BW, 3), np.float32)
-    out[..., 2] = np.linspace(0.11, 0.03, BH, dtype=np.float32)[:, None]
-    out[..., 0] = out[..., 2] * 0.25
-    out[..., 1] = out[..., 2] * 0.3
-    ys, xs = np.mgrid[0:fh + 60, 0:fw].astype(np.float32)
-    ys -= 30
-    u = xs / fw
-    phase = 9.0 * u - 3.3 * t
-    dy = (5 + 26 * u) * np.sin(phase) * 0.55 + 6 * u * np.sin(phase * 2.3 + 1.0)
-    dx = 7 * u * np.cos(phase)
-    sy, sx = ys + dy, xs + dx
-    shade = 0.8 + 0.26 * np.cos(phase + 0.6) * (0.35 + 0.65 * u)
-    inside = (sy >= 0) & (sy <= fh - 1) & (sx >= 0) & (sx <= fw - 1)
-    patch = out[oy - 30:oy + fh + 30, ox:ox + fw]
-    for c in range(3):
-        v = map_coordinates(FLAG[..., c], [sy, sx], order=1, mode='nearest') * shade
-        patch[..., c] = np.where(inside, v, patch[..., c])
-    out[oy - 40:oy + fh + 70, ox - 12:ox - 4] = (0.55, 0.55, 0.5)  # the pole
-    return out * smooth(t / 0.7)
+def static_face(S):
+    """Snow that is thicker where the face is and nearly none where its eyes are: the face is only in the grain."""
+    n = gaussian_filter1d(rng.random((H, W), dtype=np.float32), 0.9, axis=1)
+    y = np.clip((n - 0.5) * (3.4 - 1.5 * np.abs(S)) + 0.44 + 0.34 * S, 0, 1)
+    return np.stack([y * 0.84, y * 0.97, y * 1.1], axis=-1).astype(np.float32)
 
 
 # ---------- the logo: both passes, stars, light trails, glow ----------
@@ -199,7 +205,7 @@ star_x = rng.integers(0, BW, STAR_N)
 star_y = (rng.random(STAR_N) ** 1.25 * BH * 0.6).astype(int)
 star_b = 0.25 + 0.75 * rng.random(STAR_N) ** 2.2
 star_p = rng.random(STAR_N) * 6.28
-star_s = 0.05 + rng.random(STAR_N) * 0.25
+star_s = 2 * math.pi * rng.integers(1, 7, STAR_N) / N_LOOP   # whole turns in a loop, so the hold repeats
 star_c = np.stack([0.8 + 0.2 * rng.random(STAR_N), 0.85 + 0.15 * rng.random(STAR_N), np.ones(STAR_N)], 1).astype(np.float32)
 TINTS = np.array([(1.0, 0.1, 0.62), (0.72, 0.12, 1.0), (0.22, 0.3, 1.0), (0.1, 0.8, 1.0), (0.1, 1.0, 0.5), (1.0, 0.92, 0.1), (1.0, 0.42, 0.08)], np.float32)
 GAINS = [0.5, 0.42, 0.34, 0.27, 0.2, 0.14, 0.09]
@@ -221,9 +227,12 @@ def stars(f):
 
 
 def logo_frame(f):
-    """Logo frame f (1..N_LOGO) at 960 x 720. Called in order: the light trails remember the frames before."""
-    bg = to_f(Image.open(a.frames / 'bg' / ('bg_%04d.png' % f)))
-    fg = np.asarray(Image.open(a.frames / 'fg' / ('fg_%04d.png' % f)).convert('RGBA'), dtype=np.float32) / 255.0
+    """Logo frame f (1..N_LOGO, then N_LOOP more: the hold) at 960 x 720. Called in order: the trails remember."""
+    src = f
+    while src > 1 and not (a.frames / 'fg' / ('fg_%04d.png' % src)).exists():
+        src -= 1
+    bg = to_f(Image.open(a.frames / 'bg' / ('bg_%04d.png' % src)))
+    fg = np.asarray(Image.open(a.frames / 'fg' / ('fg_%04d.png' % src)).convert('RGBA'), dtype=np.float32) / 255.0
     al = fg[..., 3:4]
     rgb = fg[..., :3]
     out = bg + stars(f) * (1 - np.clip(bg.max(axis=2, keepdims=True) * 4, 0, 1))
@@ -327,7 +336,7 @@ def bump(n, at, width):
 
 
 def frame(n, memo={}):
-    """Picture n of the whole tape (called in order)."""
+    """Picture n of the tape: intro, the loop, the outro (called in order)."""
     if n < A_WARN:  # ---- the tape starts
         k = n
         if 'play' not in memo:
@@ -338,32 +347,33 @@ def frame(n, memo={}):
         if 'warn' not in memo:
             memo['warn'] = down(warning_card())
         return tape(memo['warn'], n, wear=0.22, roll=0.22 * clamp01(1 - k / 5) ** 2, track=0.9 * bump(k, 97, 9), band=0.25 + (k - 88) * 0.03, tear=0.22 * bump(k, 97, 5))
-    if n < A_TEAR:  # ---- the logo
+    if n < A_OUT:  # ---- the logo, and then the logo holding
         f = n - A_LOGO + 1
         img = down(logo_frame(f))
         memo['last'] = img
         return tape(img, n, wear=0.16 + 0.25 * clamp01(1 - f / 10), roll=0.12 * clamp01(1 - f / 4) ** 2, track=0.5 * bump(f, 236, 10), band=0.86 - (f - 226) * 0.012)
-    if n < A_ANTHEM:  # ---- the tracking goes; something else is on this channel
-        k = n - A_TEAR
-        t = k / N_TEAR
-        other = down(flag_frame(0.25 + k / FPS))
-        mix = memo['last'] * (1 - 0.75 * t) + other * (0.75 * t)
-        return tape(mix, n, wear=0.7, track=1.0, band=(0.2 + t * 1.3) % 1.0, tear=0.4 + 0.6 * math.sin(t * math.pi), snow=0.25 + 0.4 * math.sin(t * math.pi), grey=0.5 * t, roll=0.5 * t * t)
-    if n < A_SNOW:  # ---- the sign-off: the flag and the anthem, less and less of them
-        k = n - A_ANTHEM
-        t = k / FPS
-        img = down(flag_frame(1.05 + t))
-        if 'last' in memo:  # the cassette still under it for a moment
-            img = img + memo['last'] * 0.3 * clamp01(1 - t / 1.2)
-        fall = smooth((t - 4.3) / 2.2)  # from 4.3 s it goes
-        hit = max(bump(k, 52, 7), bump(k, 104, 8), 0.8 * fall)
-        return tape(img, n, wear=0.45 + 0.4 * fall, ghost=0.5, grey=0.35 + 0.3 * math.sin(t * 2.1) + 0.5 * fall, roll=(0.3 * clamp01(1 - t / 0.5) ** 2 + 0.6 * fall * fall) % 1.0, track=hit, band=(0.15 + t * 0.19) % 1.0, snow=0.1 + 0.9 * fall ** 1.6, tear=0.5 * fall)
-    return tape(np.zeros((H, W, 3), np.float32), n, wear=1.0, snow=1.0)
+    # ---- the outro: the tracking goes, and there is something in the snow
+    k = n - A_OUT
+    logo = memo.get('last', np.zeros((H, W, 3), np.float32))
+    if k < FACE_A:  # the logo torn away
+        t = k / FACE_A
+        return tape(logo, n, wear=0.7, track=1.0, band=(0.25 + t * 0.9) % 1.0, tear=0.3 + 0.7 * t, snow=0.12 + 0.55 * t, grey=0.6 * t, roll=0.35 * t * t)
+    if k < FACE_A + N_FACE_A:  # it is there, still, looking
+        j = k - FACE_A
+        return tape(static_face(face_map(1.0, 0.5 + 0.004 * math.sin(j * 2.2), 0.43)), n, wear=0.55, track=0.35, band=0.8 - j * 0.05, tear=0.06)
+    if k < FACE_B:  # snow, the logo rolling under it
+        t = (k - FACE_A - N_FACE_A) / (FACE_B - FACE_A - N_FACE_A)
+        return tape(logo * 0.55, n, wear=0.9, track=1.0, band=(0.1 + t * 1.1) % 1.0, snow=0.72 + 0.2 * math.sin(t * math.pi), roll=(0.2 + 0.7 * t) % 1.0, grey=0.7, tear=0.5)
+    if k < FACE_B + N_FACE_B:  # nearer; the mouth opens and the face is pulled long and slides away
+        t = (k - FACE_B) / (N_FACE_B - 1)
+        S = face_map(1.05 + 0.12 * t, 0.5, 0.4 - 0.16 * t, mouth=smooth(t * 1.7), stretch=1 + 1.0 * t ** 1.5, slide=smooth((t - 0.45) / 0.55))
+        return tape(static_face(S), n, wear=0.6 + 0.3 * t, track=0.5 * t, band=0.55 + 0.4 * t, tear=0.08 + 0.5 * t * t)
+    t = (k - FACE_B - N_FACE_B) / max(1, N_OUT - FACE_B - N_FACE_B - 1)  # snow to the end
+    return tape(np.zeros((H, W, 3), np.float32), n, wear=1.0, snow=1.0, track=0.8 * (1 - t), band=(0.3 + t * 0.8) % 1.0)
 
 
 # ---------- the sound ----------
 SR = 32000
-NS = TOTAL * SR // FPS
 srng = np.random.default_rng(1986)
 
 
@@ -470,22 +480,45 @@ def warp(x, rate):
     return np.stack([np.interp(pos, idx, ch, right=0.0) for ch in x]).astype(np.float32)
 
 
-def sound():
-    music = np.zeros((2, NS), np.float32)   # the cassette's own programme
-    air = np.zeros((2, NS), np.float32)     # what breaks in
-    fx = np.zeros((2, NS), np.float32)      # the machine: static, clunks, crackle
+def vamp(bus, t0):
+    """One turn of the hold's music at t0: four seconds, two bars in C (C, then F and G over it), bells running,
+    and the light over the chrome with its two stars at the same places every turn."""
+    for at, d, chord in ((0.0, 2.0, (60, 64, 67, 71)), (2.0, 1.0, (60, 65, 69)), (3.0, 1.0, (59, 62, 67))):
+        for m in chord:
+            put(bus, saw(m, d + 0.25, 1500) * env(int((d + 0.25) * SR), 0.22, 0.3), t0 + at, 0.11, pan=(m - 64) / 16)
+    for i, m in enumerate((36, 36, 48, 36, 36, 36, 48, 43, 41, 41, 53, 41, 43, 43, 55, 47)):
+        put(bus, saw(m, 0.22, 420) * env(int(0.22 * SR), 0.005, 0.06), t0 + i * 0.25, 0.42)
+    run = (72, 76, 79, 83, 84, 83, 79, 76) * 2 + (72, 77, 81, 84, 89, 84, 81, 77) + (71, 74, 79, 83, 86, 83, 79, 74)
+    for i, m in enumerate(run):
+        put(bus, bell(m, 0.34, 2.0, 1.3), t0 + i * 0.125, 0.065, pan=0.6 * math.sin(i * 0.9))
+    put(bus, bell(96, 1.2), t0, 0.07)
+    n = int(1.2 * SR)   # the light running over the chrome (loop frames 46 to 82)
+    put(bus, highp(vnoise(n), 5000) * np.sin(np.linspace(0, math.pi, n)) ** 2, t0 + 46 / FPS, 0.24)
+    for fr, m in ((56, 103), (74, 108)):
+        put(bus, bell(m, 0.9, 5.4, 1.2), t0 + fr / FPS, 0.13, pan=0.5 if m % 2 else -0.5)
+
+
+VN = np.random.default_rng(7).normal(0, 0.35, SR * 2).astype(np.float32)
+
+
+def vnoise(n):
+    """The same noise every time it is asked for: what the hold's music uses, so every turn of it is the same."""
+    return VN[:n].copy()
+
+
+def programme(seconds):
+    """The cassette's own sound from the start for this long: the logo's fanfare, then the hold's music turn after turn."""
+    ns = int(seconds * SR)
+    music = np.zeros((2, ns), np.float32)
     TL = t_of(A_LOGO)
     L1, L2, L3 = TL + 50 / FPS, TL + 65 / FPS, TL + 96 / FPS
 
-    # the logo: a pedal and a quickening arpeggio under the letters coming in
+    # a pedal and a quickening arpeggio under the letters coming in
     arp = [48, 55, 60, 55, 48, 55, 63, 55]
-    step = 0.125
-    k = 0
-    tt = TL + 0.1
+    k, tt = 0, TL + 0.1
     while tt < L3 - 0.05:
-        g = 0.1 + 0.3 * (tt - TL) / (L3 - TL)
-        put(music, bell(arp[k % 8] + 12, 0.3, 2.0, 1.4), tt, g, pan=0.5 * math.sin(k * 0.8))
-        tt += step
+        put(music, bell(arp[k % 8] + 12, 0.3, 2.0, 1.4), tt, 0.1 + 0.3 * (tt - TL) / (L3 - TL), pan=0.5 * math.sin(k * 0.8))
+        tt += 0.125
         k += 1
     put(music, saw(36, L3 - TL, 380) * env(int((L3 - TL) * SR), 1.2, 0.1), TL, 0.5)
     w = sweep(L1 - TL, 180, 5200)
@@ -503,31 +536,30 @@ def sound():
     # the rise into the big word
     n = int((L3 - L2 - 0.45) * SR)
     t = np.arange(n) / SR
-    rise = np.sin(2 * np.pi * np.cumsum(midi(60) * 2 ** (t / t[-1])) / SR + 2.2 * np.sin(2 * np.pi * np.cumsum(midi(60) * 2 ** (t / t[-1])) / SR))
-    put(music, rise.astype(np.float32) * np.linspace(0, 1, n) ** 1.5, L2 + 0.45, 0.2)
+    ph = 2 * np.pi * np.cumsum(midi(60) * 2 ** (t / t[-1])) / SR
+    put(music, np.sin(ph + 2.2 * np.sin(ph)).astype(np.float32) * np.linspace(0, 1, n) ** 1.5, L2 + 0.45, 0.2)
     roll = noise(n) * (0.5 + 0.5 * np.sign(np.sin(2 * np.pi * np.cumsum(8 + 22 * t / t[-1]) / SR))) * np.linspace(0, 1, n) ** 2
     put(music, highp(roll, 1800), L2 + 0.45, 0.4)
-    # FUNTIMES: C major, held
-    hold = t_of(A_TEAR) - L3 + 0.6
+    # FUNTIMES: C major, held until the hold's music has taken over
+    hold = TL + 7.4 - L3
     for m, g in ((48, 0.3), (55, 0.28), (60, 0.34), (64, 0.3), (67, 0.3), (72, 0.26)):
-        put(music, brass(m, hold, 1.15) * np.exp(-np.arange(int(hold * SR)) / (3.6 * SR)), L3, g, pan=(m - 60) / 30)
-        put(music, saw(m, hold, 2600) * env(int(hold * SR), 0.03, 0.8) * np.exp(-np.arange(int(hold * SR)) / (4.5 * SR)), L3, g * 0.6, pan=-(m - 60) / 30)
-    put(music, saw(24 + 12, hold, 420) * env(int(hold * SR), 0.01, 1.0), L3, 0.5)
+        put(music, brass(m, hold, 1.15) * np.exp(-np.arange(int(hold * SR)) / (2.6 * SR)) * env(int(hold * SR), 0.01, 1.2), L3, g, pan=(m - 60) / 30)
+        put(music, saw(m, hold, 2600) * env(int(hold * SR), 0.03, 1.2) * np.exp(-np.arange(int(hold * SR)) / (3.2 * SR)), L3, g * 0.6, pan=-(m - 60) / 30)
+    put(music, saw(36, 1.7, 420) * env(int(1.7 * SR), 0.01, 0.5), L3, 0.5)
     n = int(1.2 * SR)
     t = np.arange(n) / SR
     put(music, (np.sin(2 * np.pi * np.cumsum(60 + 50 * np.exp(-t / 0.06)) / SR) * np.exp(-t / 0.4)).astype(np.float32), L3, 0.9)  # the drum under it
     n = int(2.2 * SR)
     put(music, highp(noise(n), 3500) * np.exp(-np.arange(n) / (0.7 * SR)), L3, 0.55)  # the crash
-    # the fanfare over it
-    for at, m, d in ((0.0, 72, 0.22), (0.25, 76, 0.22), (0.5, 79, 0.45), (1.0, 84, 1.5)):
+    for at, m, d in ((0.0, 72, 0.22), (0.25, 76, 0.22), (0.5, 79, 0.45), (1.0, 84, 0.9)):  # the fanfare over it
         put(music, brass(m, d + 0.15, 1.5), L3 + at, 0.34)
         put(music, bell(m + 12, d + 0.5), L3 + at, 0.12)
-    # EMPORIUM closing up: bells running down and up
-    E0 = TL + 112 / FPS
+    for fr, m in ((53, 100), (68, 103), (99, 96), (105, 103)):  # the stars where the words land
+        put(music, bell(m, 0.9, 5.4, 1.2), TL + fr / FPS, 0.14, pan=0.5 if m % 2 else -0.5)
+    E0 = TL + 112 / FPS  # EMPORIUM closing up: bells running down and up
     for i, m in enumerate((96, 91, 88, 84, 88, 91, 96, 100)):
         put(music, bell(m, 0.5), E0 + i * 0.125, 0.16, pan=-0.7 + 0.2 * i)
-    # the neon signs catching: a tube's buzz with each flicker
-    for on, pan in ((TL + 150 / FPS, -0.6), (TL + 172 / FPS, 0.6)):
+    for on, pan in ((TL + 150 / FPS, -0.6), (TL + 172 / FPS, 0.6)):  # the neon signs catching: a tube's buzz with each flicker
         for fr, ln in ((1, 2), (7, 2), (12, 1), (16, 40)):
             n = int(ln / FPS * SR)
             t = np.arange(n) / SR
@@ -535,87 +567,109 @@ def sound():
             buzz = highp(buzz.astype(np.float32), 300) * (np.exp(-t / 0.5) if ln > 5 else 1)
             put(music, buzz, on + fr / FPS, 0.1 if ln > 5 else 0.2, pan)
             put(music, noise(300) * np.linspace(1, 0, 300), on + fr / FPS, 0.3, pan)
-    # the light running over the chrome, and the stars it leaves
-    G0 = TL + 196 / FPS
-    n = int(1.2 * SR)
-    sh = highp(noise(n), 5000) * np.sin(np.linspace(0, math.pi, n)) ** 2
-    put(music, sh, G0, 0.3)
-    for fr, m in ((206, 103), (224, 108), (53, 100), (68, 103), (99, 96), (105, 103)):
-        put(music, bell(m, 0.9, 5.4, 1.2), TL + fr / FPS, 0.14, pan=0.5 if m % 2 else -0.5)
-    # the closing chord again, softer, with the ninth
-    C2 = TL + 6.3
-    for m in (60, 64, 67, 74, 79):
-        d = t_of(A_TEAR) - C2 + 0.5
-        put(music, saw(m, d, 1800) * env(int(d * SR), 0.5, 0.5), C2, 0.16, pan=(m - 67) / 20)
-        put(music, bell(m + 12, 1.6), C2 + 0.02 * (m - 60), 0.07)
+    # the hold's music: its first turn is the logo's last four seconds, and then it goes round
+    t0 = TL + 5.0
+    while t0 < seconds:
+        vamp(music, t0)
+        t0 += N_LOOP / FPS
 
-    # a hall round the music
+    # a hall round the music, then the tape's wow and flutter (both come round with the loop)
     ir_n = int(1.6 * SR)
-    wet = np.stack([fftconvolve(music[c], srng.normal(0, 1, ir_n).astype(np.float32) * np.exp(-np.arange(ir_n) / (0.42 * SR)), mode='full')[:NS] for c in range(2)])
+    hall = np.random.default_rng(3)
+    wet = np.stack([fftconvolve(music[c], hall.normal(0, 1, ir_n).astype(np.float32) * np.exp(-np.arange(ir_n) / (0.42 * SR)), mode='full')[:ns] for c in range(2)])
     music = music + wet.astype(np.float32) * 0.012
-    # the tape: wow and flutter all through, and at the end it drags down and dies
-    tsec = np.arange(NS) / SR
-    rate = 1 + 0.0022 * np.sin(2 * np.pi * 0.55 * tsec) + 0.0009 * np.sin(2 * np.pi * 7.3 * tsec)
-    drag = np.clip((tsec - (t_of(A_TEAR) - 0.05)) / 0.75, 0, 1)
-    rate = rate * (1 - 0.42 * drag + 0.1 * drag * np.sin(2 * np.pi * 9 * tsec))
-    music = warp(music, rate.astype(np.float64))
-    gate = np.clip((tsec - t_of(A_TEAR) - 0.25) / 0.55, 0, 1)
-    gate = 1 - gate * gate * (3 - 2 * gate)
-    music = music * gate.astype(np.float32)
+    tsec = np.arange(ns) / SR
+    return warp(music, (1 + 0.0022 * np.sin(2 * np.pi * 0.5 * tsec) + 0.0009 * np.sin(2 * np.pi * 7.5 * tsec)).astype(np.float64))
 
-    # the machine
+
+def machine(seconds):
+    """The deck and the tape under the programme: the start, hiss and hum, the crackle of the tracking bands."""
+    ns = int(seconds * SR)
+    fx = np.zeros((2, ns), np.float32)
+    tsec = np.arange(ns) / SR
     n = int(0.35 * SR)
     t = np.arange(n) / SR
     put(fx, (np.sin(2 * np.pi * 62 * t) * np.exp(-t / 0.07)).astype(np.float32), 0.0, 0.9)   # the deck takes the tape
     put(fx, noise(400) * np.linspace(1, 0, 400), 0.0, 0.8)
     put(fx, band(noise(int(0.45 * SR)), 300, 6000) * np.linspace(1, 0, int(0.45 * SR)) ** 0.6, 0.0, 0.55)   # the snow before the picture
-    hiss = highp(noise(NS), 2500) * 0.03 + lowp(noise(NS), 900) * 0.012
+    hiss = highp(noise(ns), 2500) * 0.03 + lowp(noise(ns), 900) * 0.012
     hum = (0.006 * np.sin(2 * np.pi * 60 * tsec) + 0.003 * np.sin(2 * np.pi * 180 * tsec)).astype(np.float32)
     fx[0] += hiss + hum
     fx[1] += np.roll(hiss, 911) + hum
+    put(fx, crackle(0.6), t_of(A_WARN + 88), 0.5)      # the warning's tracking band
+    put(fx, crackle(0.65), t_of(A_LOGO + 226), 0.3)    # the logo's
+    return fx
 
-    def crackle(at, dur, gain):
-        n = int(dur * SR)
-        c = band(noise(n), 500, 7000) * (srng.random(n) < 0.35) * np.sin(np.linspace(0, math.pi, n)) ** 0.5
-        t = np.arange(n) / SR
-        put(fx, c + 0.25 * np.sign(np.sin(2 * np.pi * 60 * t)).astype(np.float32) * np.sin(np.linspace(0, math.pi, n)), at, gain)
-    crackle(t_of(A_WARN + 88), 0.6, 0.5)      # the warning's tracking band
-    crackle(t_of(A_LOGO + 226), 0.65, 0.3)    # the logo's
-    crackle(t_of(A_TEAR) - 0.05, 1.0, 0.9)    # the tracking goes
 
-    # what breaks in: the sign-off's anthem, as a far station gives it
-    T0 = t_of(A_TEAR) + 0.35
-    dur = t_of(A_SNOW) - T0
-    src = a.content / 'Audio' / 'Raw' / 'tv' / 'anthem.wav'
-    if src.exists():
-        raw = subprocess.run(['ffmpeg', '-hide_banner', '-loglevel', 'error', '-i', str(src), '-ac', '1', '-ar', str(SR), '-t', '%.3f' % (dur + 1.5), '-f', 'f32le', '-'], check=True, capture_output=True).stdout
-        an = np.frombuffer(raw, np.float32).copy()
-        an = an / max(1e-6, np.abs(an).max())
-        an = band(an, 260, 3600)
-        tt = np.arange(len(an)) / SR
-        an = warp(an[None], (1 + 0.006 * np.sin(2 * np.pi * 0.7 * tt) + 0.002 * np.sin(2 * np.pi * 6.1 * tt)).astype(np.float64))[0]
-        an = an[:int(dur * SR)]
-        tt = np.arange(len(an)) / SR
-        fade = np.clip(tt / 0.7, 0, 1) * (0.72 + 0.28 * np.sin(2 * np.pi * 0.31 * tt + 1.0))   # in, and the far station's fading
-        fall = np.clip((tt - (dur - 2.4)) / 2.2, 0, 1)
-        an = an * fade * (1 - fall ** 1.5)
-        an = an + 0.35 * np.roll(an, int(0.045 * SR))   # the ghost
-        put(air, an.astype(np.float32), T0, 0.95)
-        st = band(noise(len(an)), 400, 8000) * (0.06 + 0.9 * fall ** 1.4)
-        put(air, st, T0, 0.7)
+def crackle(dur):
+    n = int(dur * SR)
+    t = np.arange(n) / SR
+    c = band(noise(n), 500, 7000) * (srng.random(n) < 0.35) * np.sin(np.linspace(0, math.pi, n)) ** 0.5
+    return (c + 0.25 * np.sign(np.sin(2 * np.pi * 60 * t)) * np.sin(np.linspace(0, math.pi, n))).astype(np.float32)
+
+
+def outro_sound():
+    """The end: the tape dragged down, a hole where the first face is, snow, and the second face's shriek pulled long."""
+    n = N_OUT * SR // FPS
+    o = np.zeros((2, n), np.float32)
+    fa0, fa1 = FACE_A / FPS, (FACE_A + N_FACE_A) / FPS
+    fb0, fb1 = FACE_B / FPS, (FACE_B + N_FACE_B) / FPS
+    # the hold's chord, slowing and sinking as the tape is dragged
+    d = 0.75
+    chord = sum(saw(m, d, 1500) for m in (36, 48, 60, 64, 67, 71))
+    t = np.arange(len(chord)) / SR
+    rate = 1 - 0.62 * np.clip(t / (fa0 * 1.6), 0, 1) + 0.08 * np.sin(2 * np.pi * 11 * t)
+    drag = warp(np.stack([chord, chord]), rate.astype(np.float64))[:, :int(fa0 * SR)]
+    drag *= np.linspace(1, 0.2, drag.shape[1]) ** 0.7
+    o[:, :drag.shape[1]] += drag * 0.3
+    put(o, crackle(fa0 + 0.05), 0.0, 0.85)
+    # the first face: the sound falls into a hole; only a low hum (47 cycles) and a thin tone are left
+    m = int((fa1 - fa0) * SR)
+    t = np.arange(m) / SR
+    hole = (np.sin(2 * np.pi * 47 * t) * 0.6 + np.sin(2 * np.pi * 94 * t) * 0.2 + np.sin(2 * np.pi * 3150 * t) * 0.035) * env(m, 0.004, 0.01)
+    put(o, hole.astype(np.float32), fa0, 0.7)
+    # snow between the faces, and under the second
+    m = int((fb0 - fa1) * SR)
+    put(o, lowp(noise(m), 9000) * env(m, 0.003, 0.02), fa1, 0.9)
+    put(o, crackle(fb0 - fa1), fa1, 0.5)
+    m = int((fb1 - fb0) * SR)
+    put(o, lowp(noise(m), 6000), fb0, 0.25)
+    # the second face: a shriek in the static, dragged down as the face is dragged long
+    d = fb1 - fb0 + 0.1
+    sh = sweep(d, 2900, 540, q=0.15) * 3.2 + sweep(d, 4300, 800, q=0.12) * 1.6 + sweep(d, 1450, 270, q=0.2) * 1.4
+    t = np.arange(len(sh)) / SR
+    sh = sh * (0.62 + 0.38 * np.sign(np.sin(2 * np.pi * 47 * t))) * np.clip(t / 0.05, 0, 1) * (0.55 + 0.45 * t / t[-1])
+    put(o, sh.astype(np.float32), fb0, 1.0, pan=-0.25)
+    put(o, np.roll(sh, 180).astype(np.float32), fb0, 0.7, pan=0.5)
     # snow to the end
-    S0 = t_of(A_SNOW) - 0.05
-    n = NS - int(S0 * SR)
-    put(air, lowp(noise(n), 9000), S0, 0.62)
-    put(air, lowp(noise(n), 9000), S0, 0.3, pan=0.8)
+    m = n - int(fb1 * SR)
+    put(o, lowp(noise(m), 9000), fb1, 0.8)
+    put(o, lowp(noise(m), 9000), fb1, 0.35, pan=0.8)
+    return o
 
-    mix = music * 0.7 + air * 1.55 + fx
-    mix = np.stack([highp(lowp(ch, 9500, 3), 45) for ch in mix])
-    mix = np.tanh(mix * 1.25) / math.tanh(1.25)
-    mix = mix / max(1e-6, np.abs(mix).max()) * 0.86
+
+def master(x):
+    x = np.stack([highp(lowp(ch, 9500, 3), 45) for ch in x])
+    return np.tanh(x * 1.25) / math.tanh(1.25)
+
+
+def sound():
+    """The three parts as the game plays them: the intro, one turn of the loop, the outro. The intro and the loop are cut
+    from one unbroken take (the intro and three turns), the loop being the second turn after the intro: by then the
+    first turn's echoes are in it, so it joins both the intro and itself."""
+    turn = N_LOOP / FPS
+    cut = t_of(A_LOOP)
+    take = master(programme(cut + 3 * turn) * 0.7 + machine(cut + 3 * turn))
+    i0, i1, i2, i3 = int(cut * SR), int((cut + turn) * SR), int((cut + 2 * turn) * SR), int((cut + 3 * turn) * SR)
+    intro, before, loop = take[:, :i0], take[:, i0:i1], take[:, i1:i2]   # (the third turn only gives the second its tail)
+    seam = float(np.abs(lowp(before[0] - loop[0], 2000)).max() / max(1e-9, np.abs(loop[0]).max()))
+    print('the loop against the turn before it (hiss apart): %.3f of its peak' % seam)
+    out = master(outro_sound() + machine(N_OUT / FPS + 0.5)[:, int(0.5 * SR):])
+    gain = 0.86 / max(np.abs(intro).max(), np.abs(loop).max(), np.abs(out).max())
+    out = out * gain
     edge = int(0.004 * SR)
-    mix[:, -edge:] *= np.linspace(1, 0, edge)
-    return mix
+    out[:, -edge:] *= np.linspace(1, 0, edge)
+    return intro * gain, loop * gain, out
 
 
 def write_wav(path, mix):
@@ -629,13 +683,19 @@ def write_wav(path, mix):
 
 # ---------- out ----------
 if a.stills is not None:
-    want = a.stills or [20, 60, 140, 230, 280, 340, 410, 440, 480, 560, 640, 660]
+    O = A_OUT
+    want = a.stills or [20, 140, 300, 425, 470, O + 4, O + 8, O + 10, O + 12, O + 19, O + 26, O + 30, O + 34, O + 37, O + 40, O + 50]
     got = {}
-    for n in range(max(want) + 1):
-        if n in want or A_LOGO <= n < A_TEAR:   # the logo's trails need every frame before
-            pic = frame(n)
-            if n in want:
-                got[n] = pic
+    if min(want) >= A_OUT:   # only the end: one logo picture is enough to tear
+        frame(A_OUT - 1)
+        for n in want:
+            got[n] = frame(n)
+    else:
+        for n in range(max(want) + 1):
+            if n in want or A_LOGO <= n < A_OUT:   # the logo's trails need every frame before
+                pic = frame(n)
+                if n in want:
+                    got[n] = pic
     cols = 4
     sheet = Image.new('RGB', (W * cols, H * ((len(want) + cols - 1) // cols)))
     for i, n in enumerate(want):
@@ -644,25 +704,24 @@ if a.stills is not None:
     print('stills:', a.out / 'stills.jpg')
     raise SystemExit
 
-mix = sound()
-write_wav(a.out / 'bumper.wav', mix)
-print('sound: %.2f s' % (mix.shape[1] / SR))
+intro, loop, outro = sound()
+write_wav(a.out / 'bumper.wav', np.concatenate([intro, loop, outro], axis=1))
+write_wav(a.out / 'preview.wav', np.concatenate([intro, loop, loop, outro], axis=1))
+print('sound: intro %.2f s, loop %.2f s, outro %.2f s' % (intro.shape[1] / SR, loop.shape[1] / SR, outro.shape[1] / SR))
 if not a.no_video:
-    jpegs = []
-    raw = (a.out / 'frames.rgb').open('wb')
+    jpegs, raws = [], []
     for n in range(TOTAL):
         pic = frame(n)
-        raw.write(pic.tobytes())
+        raws.append(pic.tobytes())
         b = io.BytesIO()
         Image.fromarray(pic).save(b, 'JPEG', quality=a.quality)
         jpegs.append(b.getvalue())
         if n % 60 == 0:
             print('frame', n, flush=True)
-    raw.close()
     pack = io.BytesIO()
-    pack.write(b'S47TV001')
-    pack.write(struct.pack('<IIII', FPS, W, H, len(jpegs)))
-    off = 24 + 4 * (len(jpegs) + 1)
+    pack.write(b'S47TV002')
+    pack.write(struct.pack('<IIIIII', FPS, W, H, len(jpegs), A_LOOP, N_LOOP))
+    off = 32 + 4 * (len(jpegs) + 1)
     for j in jpegs:
         pack.write(struct.pack('<I', off))
         off += len(j)
@@ -670,9 +729,12 @@ if not a.no_video:
     for j in jpegs:
         pack.write(j)
     (a.out / 'bumper.s47tv').write_bytes(pack.getvalue())
-    print('pack: %d frames, %.2f s, %.1f MB' % (len(jpegs), len(jpegs) / FPS, len(pack.getvalue()) / 1e6))
+    print('pack: %d frames (intro %d, loop %d, outro %d), %.1f MB' % (len(jpegs), A_LOOP, N_LOOP, N_OUT, len(pack.getvalue()) / 1e6))
+    with (a.out / 'frames.rgb').open('wb') as raw:   # the preview: as a load of about 24 s would show it
+        for r in raws[:A_OUT] + raws[A_LOOP:A_OUT] + raws[A_OUT:]:
+            raw.write(r)
     subprocess.run(['ffmpeg', '-hide_banner', '-loglevel', 'error', '-y', '-f', 'rawvideo', '-pix_fmt', 'rgb24', '-s', '%dx%d' % (W, H), '-r', str(FPS), '-i', str(a.out / 'frames.rgb'),
-                    '-i', str(a.out / 'bumper.wav'), '-c:v', 'libx264', '-preset', 'slow', '-crf', '25', '-pix_fmt', 'yuv420p', '-c:a', 'aac', '-b:a', '192k', '-shortest', str(a.out / 'preview.mp4')], check=True)
+                    '-i', str(a.out / 'preview.wav'), '-c:v', 'libx264', '-preset', 'slow', '-crf', '25', '-pix_fmt', 'yuv420p', '-c:a', 'aac', '-b:a', '192k', '-shortest', str(a.out / 'preview.mp4')], check=True)
     (a.out / 'frames.rgb').unlink()
     print('preview:', a.out / 'preview.mp4')
 if a.install:
