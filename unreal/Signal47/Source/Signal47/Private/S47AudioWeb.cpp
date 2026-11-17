@@ -622,13 +622,14 @@ void US47Audio::StopPhoneCalls()
 }
 
 // Touch-tone dialling. Returns how long it takes.
-float US47Audio::Dial(const FString& Number)
+float US47Audio::Dial(const FString& Number, float Start, TSharedPtr<FS47AudioNode> Dest, TArray<TSharedPtr<FS47ScheduledSourceNode>>* Made)
 {
-	if (!Ctx.IsValid()) return 1.5f;
+	if (!Ctx.IsValid()) return Start + 1.5f;
 	FBatch Batch(*Ctx);
 	static const int32 Rows[] = { 697, 770, 852, 941 }, Cols[] = { 1209, 1336, 1477 };
 	const FString Keys = TEXT("123456789*0#");
-	double When = 0.25;
+	const TSharedPtr<FS47AudioNode> Out = Node(Dest, SfxBus);
+	double When = Start + 0.25;
 	for (const TCHAR Ch : Number)
 	{
 		int32 K = INDEX_NONE;
@@ -639,7 +640,8 @@ float US47Audio::Dial(const FString& Number)
 			auto O = Ctx->CreateOscillator(); O->Frequency.SetValue(F);
 			auto G = Ctx->CreateGain();
 			G->Gain.SetValueAtTime(0, T); G->Gain.LinearRampToValueAtTime(0.05, T + 0.01); G->Gain.SetValueAtTime(0.05, T + 0.09); G->Gain.LinearRampToValueAtTime(0, T + 0.1);
-			O->Connect(G); G->Connect(SfxBus); O->Start(T); O->Stop(T + 0.12);
+			O->Connect(G); G->Connect(Out); O->Start(T); O->Stop(T + 0.12);
+			if (Made) Made->Add(O);
 		}
 		When += 0.16;
 	}
@@ -647,10 +649,11 @@ float US47Audio::Dial(const FString& Number)
 }
 
 // North American ringback in the earpiece: 440 and 480 Hz together, on for 1.6 s.
-float US47Audio::Ringback(int32 Times, float Start)
+float US47Audio::Ringback(int32 Times, float Start, TSharedPtr<FS47AudioNode> Dest, TArray<TSharedPtr<FS47ScheduledSourceNode>>* Made)
 {
 	if (!Ctx.IsValid()) return Start + Times * 3.2f;
 	FBatch Batch(*Ctx);
+	const TSharedPtr<FS47AudioNode> Out = Node(Dest, SfxBus);
 	for (int32 I = 0; I < Times; ++I)
 	{
 		const double T = Ctx->CurrentTime() + Start + I * 3.2;
@@ -659,7 +662,8 @@ float US47Audio::Ringback(int32 Times, float Start)
 			auto O = Ctx->CreateOscillator(); O->Frequency.SetValue(F);
 			auto G = Ctx->CreateGain();
 			G->Gain.SetValueAtTime(0, T); G->Gain.LinearRampToValueAtTime(0.04, T + 0.03); G->Gain.SetValueAtTime(0.04, T + 1.6); G->Gain.LinearRampToValueAtTime(0, T + 1.65);
-			O->Connect(G); G->Connect(SfxBus); O->Start(T); O->Stop(T + 1.7);
+			O->Connect(G); G->Connect(Out); O->Start(T); O->Stop(T + 1.7);
+			if (Made) Made->Add(O);
 		}
 	}
 	return Start + Times * 3.2f;

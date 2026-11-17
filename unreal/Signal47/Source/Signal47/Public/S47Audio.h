@@ -175,8 +175,9 @@ public:
 	TOptional<FS47CallTimeline> PhoneCall(const TArray<FS47PhoneCue>& Lines, float Lead = 0.3f, float Gap = 0.45f);
 	TSharedPtr<FS47AudioBuffer> LineBuffer(const FString& By, const FString& Text) const;
 	void StopPhoneCalls();
-	float Dial(const FString& Number);       // seconds the dialling takes
-	float Ringback(int32 Times, float Start = 0.f); // seconds
+	// NUMBER-CALL-20261117: Dest (default the effects bus) and Made (the oscillators, so that a hang-up can stop them) for a call on the handset
+	float Dial(const FString& Number, float Start = 0.f, TSharedPtr<FS47AudioNode> Dest = nullptr, TArray<TSharedPtr<FS47ScheduledSourceNode>>* Made = nullptr); // seconds the dialling takes (from now, Start included)
+	float Ringback(int32 Times, float Start = 0.f, TSharedPtr<FS47AudioNode> Dest = nullptr, TArray<TSharedPtr<FS47ScheduledSourceNode>>* Made = nullptr); // seconds
 	void Hum(const FString& Key, const FVector& At, float Gain = 0.05f, float Base = 60.f);
 	void StopHums();
 	void HumLevel(float K, float Tau = 0.08f);
