@@ -3070,8 +3070,10 @@ void FS47Happenings::StepFloor()
  for(;K<Order.Num()&&FloorHeard(Order[K]);++K)if(TryEvent(Order[K]))return;
  // Then a piece of unease at the player, in tonight's order. Unease is not counted by the tally of its own (it has no serial):
  // the floor's is, so that the night's summary says what the player met.
- // UNEASE-WARN-20261117: not while tonight's forewarning holds the night's unease (its events may still come).
- const bool bWarnHolds=UneaseWarnHeld(UneaseWarnNow(Clock));
+ // UNEASE-WARN-20261117: the floor always wins: a forewarning's hold never keeps its unease from an open floor on an unnoticed night
+ // (FloorUneaseHeld; the floor is only here when that is so, the hold is for nights where something has been noticed).
+ const bool bWarnHolds=FloorUneaseHeld(UneaseWarnHeld(UneaseWarnNow(Clock)),true,bNoticed);
+ if(bWarnHolds)Tried.Add(FString::Printf(TEXT("unease held for the forewarning of %s"),*UneaseWarn.Event));
  if(!bWarnHolds)for(const int32 I:UneasePool)
  {
   if(UneaseDone.Contains(I)||!FloorUneaseFits(I))continue;
@@ -5921,7 +5923,7 @@ FS47Happenings::FUneaseWarn FS47Happenings::DrawUneaseWarn(int32 Seed,int32 Nigh
  for(const S47Hap::FUneaseWarnRow& R:S47Hap::UneaseWarnRows)
  {
   const double* At=InPlan.Find(R.Event);
-  if(!At||*At-Lead<20.||*At>=29.8||DoneToday.Contains(R.Event)||FromDays.FindRef(R.Event)>Night)continue;
+  if(!At||*At-Lead<20.||*At>FloorUntil-.25||DoneToday.Contains(R.Event)||FromDays.FindRef(R.Event)>Night)continue;
   FUneaseWarn W;W.Event=R.Event;W.EventAt=*At;W.At=*At-Lead;
   for(const int32 P:UneaseWarnRow(R.Event))
   {
@@ -6042,7 +6044,15 @@ bool FS47Happenings::UneaseRulesSelfTest(TArray<FString>& Lines)
   Check(St(26.25,false)==ES::LetGo&&St(25.6,true,true)==ES::LetGo&&St(25.6,true,false,true)==ES::LetGo&&St(25.6,true,false,false,26.45)==ES::LetGo&&St(25.6,true,false,false,26.3)==ES::Wait,
    TEXT("the hold is let go at once when the event has left the plan or come, tonight's unease is spent, or the last piece's gap outlasts its window"));
   Check(UneaseWarnHeld(ES::Wait)&&UneaseWarnHeld(ES::Try)&&!UneaseWarnHeld(ES::None)&&!UneaseWarnHeld(ES::LetGo),
-   TEXT("while a forewarning holds, neither the night's own nor the floor's unease comes (the floor's events may)"));
+   TEXT("while a forewarning holds, the night's own unease does not come"));
+  Check(!FloorUneaseHeld(true,true,false)&&FloorUneaseHeld(true,true,true)&&FloorUneaseHeld(true,false,false)&&!FloorUneaseHeld(false,true,true),
+   TEXT("the floor always wins: open on an unnoticed night its unease is never held for a forewarning"));
+  {
+   TMap<FString,double> Late;Late.Add(TEXT("figure_near"),FloorUntil-.2);Late.Add(TEXT("landing"),29.7);
+   bool bLate=true;
+   for(int32 Sd=1;Sd<=60;++Sd)for(int32 Night=2;Night<=31;++Night)bLate&=!DrawUneaseWarn(Sd,Night,Late,NoFrom,NoDone,NoLast,NoOnce,NoTonight).IsSet();
+   Check(bLate,TEXT("never a forewarning of an event later than a quarter of an hour before the floor closes"));
+  }
   {
    FS47Happenings A(nullptr);A.Begin(nullptr);A.UneaseWarnedNight=9;
    FS47Happenings B(nullptr);B.Begin(S47J::Read(S47J::Write(A.Save())));

@@ -200,6 +200,8 @@ public:
  static constexpr double UneaseWarnCloseH=5./60.;
  static EUneaseWarnStep UneaseWarnStep(bool bPending,double H,double WarnAt,bool bInPlan,double EvAt,bool bCame,bool bSpent,double GapEndsH);
  static bool UneaseWarnHeld(EUneaseWarnStep S){return S==EUneaseWarnStep::Wait||S==EUneaseWarnStep::Try;}
+ // The floor always wins: its unease is held for a forewarning only when the floor is shut or something has been noticed tonight.
+ static bool FloorUneaseHeld(bool bWarnHeld,bool bFloorOpen,bool bNoticedTonight){return bWarnHeld&&!(bFloorOpen&&!bNoticedTonight);}
  static bool SelfTest(TArray<FString>& Lines);
  // M1-MEASURE-20261113: another system's encounter, perceived by the player (its own seen/heard/told), into tonight's summary line
  // ("other noticed"). Kind is the summary's word for it; Key makes it once a night (a place, a serial). Measurement only.
