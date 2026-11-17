@@ -17,6 +17,7 @@ class UPrimitiveComponent;
 namespace S47Cast{struct FGround;}
 struct FS47MapView;
 struct FS47RhythmNow;
+struct FS47RhythmData;
 struct FS47EventPlace;
 
 // Freeform only (Tom, 8 November: NIGHT31 proposals 1 to 8, and GEIGER). What can happen out in the night, each a real event in the
@@ -219,16 +220,25 @@ public:
  // FLOOR-DANGER-20261117: whether tonight's floor leans dangerous, once a night by the seed: a roll under the week's danger
  // (director.json; 0 in the first days), never on a calm night.
  static bool FloorLeansDanger(float WeekDanger,bool bQuiet,int32 Seed,int32 Night);
+ // FLOOR-DANGER-20261117 (review): StepFloor's own wiring, the week's danger read from the rules (FS47RhythmData::Week) for Night.
+ static bool FloorLeansTonight(const FS47RhythmData& Rules,bool bQuiet,int32 Seed,int32 Night);
  // FLOOR-DANGER-20261117: the kind the floor's log names: "dangerous" (IsDanger), else "calm" (the small events heard or seen).
  static const TCHAR* FloorKind(const FString& Id);
  // FLOOR-SLEEP-20261117 (Tom: something noticed every night, before it ends): a sleep from SleptFrom to Target over the night whose
  // midnight is Midnight is broken for the floor at 02:00 and a seeded 0-20 minutes (FloorFrom), or, asleep already inside the floor's
  // hours, ten minutes and that after lying down; never later than a quarter to its close (05:15), never at or past Target. bWants:
- // the floor would open for that night (FloorWantsWake). -1: no wake for it.
- static double FloorWakeAt(double SleptFrom,double Target,double Midnight,int32 Night,bool bWants,int32 Seed);
- // FLOOR-SLEEP-20261117: the floor would open for this night if the player were awake for it: from the second night, nothing noticed
- // on it yet, the floor not yet had, not a Story night nor one the big night owns, where the night's own rules run.
- bool FloorWantsWake(int32 Night) const;
+ // the floor would open for that night (FloorWakeFrom>=0). -1: no wake for it. FromHour: the floor's first hour for this sleeper
+ // (FloorWakeFrom: FloorFrom, or the big night's cut on its own night).
+ static double FloorWakeAt(double SleptFrom,double Target,double Midnight,int32 Night,bool bWants,int32 Seed,double FromHour=FloorFrom);
+ // FLOOR-SLEEP-20261117: the hour of the night from which the floor would open for this night if the player were awake for it, -1
+ // none: from the second night, nothing noticed on it yet, the floor not yet had, not a Story night, where the night's own rules run
+ // (not the tutorial). FLOOR-BIG-20261117 (review): on the big night's own night not before its cut (FloorBigCut, as StepFloor has
+ // it), never while it is under way. The rule by itself (FloorWakeRule) and as this game has it (FloorWakeFrom).
+ static double FloorWakeRule(bool bRulesLive,bool bTutorial,bool bStory,bool bNoticed,int32 Night,int32 FloorDone,bool bBigOwns,bool bBigLive,double BigHour);
+ double FloorWakeFrom(int32 Night) const;
+ // FLOOR-MOTEL-20261117: something of another system's met the player at the player tonight (the motel's own night: the door handle,
+ // the car idling, the phone) counts for the floor as noticed (NoticedNight); the tally's counting is left as it is.
+ void FloorNoticed(int32 Night){if(Night>NoticedNight)NoticedNight=Night;}
  // FLOOR-BIG-20261117: the big night owns its night for the floor only until it has had its chance: an hour past its planned hour
  // (BigHour, on the night's clock; at most 04:30, when it no longer waits for the rhythm), 03:30 if unknown (<=0). Once it is under
  // way it holds the ground itself (BigLive), and once it has come it was noticed (Noticed), which closes the floor anyway.

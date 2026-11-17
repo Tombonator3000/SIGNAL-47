@@ -2,6 +2,7 @@
 #include "S47Audio.h"
 #include "S47EventPlaces.h"
 #include "S47Freeform.h"
+#include "S47Happenings.h"
 #include "S47Kit.h"
 #include "S47Main.h"
 #include "S47NightRhythm.h"
@@ -89,6 +90,9 @@ void FS47MotelNight::AfterRest(double Morning, double SleptFrom, double Until)
 	if (bNight) LastNight = Night;
 	const EKind K = bNight ? Tonight(Night) : EKind::Quiet;
 	ForcedKind = -1;
+	// FLOOR-MOTEL-20261117: woken by the night's own at its hour, the player has met tonight's thing: the floor (FS47Happenings) does not
+	// make up for it again, nor wake a second sleep for it.
+	if (Wakes(K) && F.Clock() < Morning - 600 && F.Happenings) F.Happenings->FloorNoticed(Night);
 	const int32 Secs = int32(FMath::Fmod(F.Clock(), 86400.));
 	const FString Time = FString::Printf(TEXT("%d:%02d"), Secs / 3600, (Secs / 60) % 60);
 	const FVector Door = M->Player ? FVector(M->Player->Pos.X + 1.5, M->Player->FloorY + 1, M->Player->Pos.Z) : FVector::ZeroVector;
@@ -233,6 +237,24 @@ bool FS47MotelNight::SelfTest(TArray<FString>& Lines)
 		Check(PaidFor(Morning, 4 * 86400. + 22 * 3600.) && PaidFor(Morning, 5 * 86400. + 2 * 3600. + 40 * 60.) && PaidFor(Morning, 5 * 86400. + 5 * 3600.)
 			&& !PaidFor(Morning, Morning) && !PaidFor(Morning, 5 * 86400. + 22 * 3600.) && !PaidFor(0, 5 * 86400. + 2 * 3600.),
 			TEXT("woken in the night and back at the desk, the room is the one already paid for; the next night's is not"));
+	}
+	{
+		// FLOOR-MOTEL-20261117: a room from 22:00 on a night with nothing noticed is woken for the floor between 02:00 and 02:20, as the
+		// station is, unless the motel's own wakes the player at its hour (the rest ends there: SleepUntil), which then counts for it.
+		const double Mid = 5 * 86400., Hr = 3600., Morning = Mid + 8 * Hr;
+		bool bQuietWoken = true, bOwnLeft = true;
+		for (int32 Night = 2; Night <= 60; ++Night)
+		{
+			const double MidN = Night * 86400.;
+			const EKind K = KindOf(47, Night, true);
+			const double Until = Wakes(K) ? MidN + 3 * Hr : MidN + 8 * Hr;
+			const bool bEnds = OwnWakeEndsRest(Wakes(K), Until, MidN);
+			const double At = FS47Happenings::FloorWakeAt(MidN - 2 * Hr, Until, MidN, Night, !bEnds, 47);
+			if (Wakes(K)) bOwnLeft &= bEnds && At < 0;
+			else bQuietWoken &= !bEnds && At >= MidN + 2 * Hr && At <= MidN + 2 * Hr + 20 * 60;
+		}
+		Check(bQuietWoken && bOwnLeft && !OwnWakeEndsRest(true, Morning, Mid) && OwnWakeEndsRest(true, Mid + 3 * Hr, Mid) && !OwnWakeEndsRest(false, Mid + 3 * Hr, Mid),
+			TEXT("a night at the motel with nothing of its own to wake you is broken for the floor at 02:00-02:20; the handle, the car or the phone wake you themselves"));
 	}
 	FS47MotelNight A(nullptr); A.LastNight = 6; A.PaidUntil = 5 * 86400. + 8 * 3600.; FS47MotelNight B(nullptr); B.Begin(S47J::Read(S47J::Write(A.Save())));
 	Check(B.LastNight == 6 && !B.Unfiled(), TEXT("a Continue starts with the motel night filed: no save was written during one"));
