@@ -99,6 +99,19 @@ public:
  static bool AssessRings(bool bAtSaro,bool bDriving,bool bRinging){return bAtSaro&&!bDriving&&!bRinging;}
  static FString AssessNotice(bool bRings,bool bByPost){return bRings?AssessCall(bByPost):FString(AwayNotice());}
  static const TCHAR* AwayNotice(){return TEXT("A message from Dr. Ward's office is waiting at SARO.");}
+ // LOOP-R12A-20261117 (Tom, 17 November: «tydelig»): after the assessment letter is read, the morning after, one telex from MERIDIAN /
+ // ROUTING 7 that says it plainly: the contract sits above Ward's office, it collects the array's originals that match no known source,
+ // and April 1 to 13 went to it in full. By outcome (Stays: the contract goes on; a closing one: the originals collected on schedule
+ // before the station shuts), coloured by the Account 7 check (FS47SaroKnows::FState::Check: 0 none, 1 or 3 cashed, 2 kept). Never
+ // after "Gone". Once ("routing7" in Seen); ReadDay: the day the letter was first read (saved "readDay"; an older save: its AssessDay).
+ static bool RoutingDue(EOutcome O,bool bRead,int32 ReadOn,bool bSent,int32 Today,double Hour){return O!=EOutcome::None&&O!=EOutcome::Gone&&bRead&&!bSent&&ReadOn>0&&Today>ReadOn&&Hour>=8;}
+ static FString RoutingText(EOutcome O,int32 Check,const FString& AssessOn,const FString& CloseOn);
+ // LOOP-R12A-20261117 (Tom: «rulletekst, deretter continue mulighet»): the end credits (SS47Ending's roll, as Story's) once the letter
+ // is read, at a calm moment (at SARO, by day, nothing open, nothing on), then a Continue page back into the same game: nothing is
+ // reset; a closing outcome keeps its notice and its closing. Never after "Gone" or with the keys on the board. Once ("end-credits").
+ static bool CreditsDue(EOutcome O,bool bRead,bool bSeen,bool bLeftKeys,bool bAtSaro,double Hour,bool bCalm){return O!=EOutcome::None&&O!=EOutcome::Gone&&bRead&&!bSeen&&!bLeftKeys&&bAtSaro&&Hour>=8&&Hour<19&&bCalm;}
+ static FString AfterCreditsText(EOutcome O,const FString& CloseOn);
+ bool CreditsRolling() const{return Ending.IsValid();}
  int32 TrayCount() const{return Tray.Num();}
  // Whether this paper of hers waits unread in the OPS tray (ReadDoc takes it out).
  bool InTray(const FString& Id) const{return Tray.Contains(Id);}
@@ -251,6 +264,11 @@ private:
  // M7: the times taken at "Not yet", the day a third taking was noticed, and the day the Stays letter was read.
  int32 TakenAtReprieve=0,GoneNoticed=0,KeptDay=0;
  bool bOutcomeRead=false;
+ int32 ReadDay=0; // LOOP-R12A-20261117
+ TSharedPtr<class SS47Ending> Ending; // LOOP-R12A-20261117: the end credits while they roll (not saved)
+ void StepAfterAssess();
+ void RollCredits();
+ void AfterCredits();
  // Critic round 5: a save from before M7 has no word of the reprieve or of the letter being read. Settled on the first Step,
  // once the post is loaded (SettleLegacy): its "Not yet" kept, its letter not yet taken out of the box unread, its KEPT OPEN finale.
  bool bLegacyReprieve=false,bLegacyRead=false;

@@ -19,7 +19,7 @@ DEFINE_LOG_CATEGORY_STATIC(LogS47Unlocks,Log,All);
 namespace
 {
  TAutoConsoleVariable<int32> CVarInvasionLock(TEXT("s47.invasion.Lock"),0,
-  TEXT("INVASION's unlock rule (proposal, waiting on Tom): 1 locks INVASION on the title until the second big night has passed with the player awake; 0 (default) keeps it open."));
+  TEXT("INVASION's unlock rule (Tom, 17 November): 1 locks INVASION on the title until Dr. Ward's assessment letter has been read in Freeform; 0 (default, the development override) keeps it on the menu."));
  TSet<FString>& Cache(){static TSet<FString> S;return S;}
  bool& Loaded(){static bool b=false;return b;}
  void Load(){if(!Loaded()){Loaded()=true;S47Unlocks::ReadFile(S47Unlocks::Path(),Cache());}}
@@ -67,10 +67,15 @@ bool S47Unlocks::InvasionOpenNow(){return InvasionOpen(LockRuleOn(),DevOpen(),Ha
 
 void S47Unlocks::Watch(US47Main* M,int32 Round,int32 BigNight,bool bLive,bool bUnseen,bool bForced)
 {
- if(!M||(M->Flow&&M->Flow->bDevRun)||!SecondBigPassedAwake(Round,BigNight,bLive,bUnseen,bForced)||Has(InvasionId()))return;
+ // LOOP-R12A-20261117: Tom chose the assessment (AssessmentRead); the second big night unlocks nothing now.
+ (void)M;(void)Round;(void)BigNight;(void)bLive;(void)bUnseen;(void)bForced;
+}
+void S47Unlocks::AssessmentRead(US47Main* M,bool bOutcomeRead)
+{
+ if(!M||!AssessUnlockDue(bOutcomeRead,M->Flow&&M->Flow->bDevRun,Has(InvasionId())))return;
  Unlock(InvasionId());
- UE_LOG(LogS47Unlocks,Display,TEXT("S47: INVASION unlocked: the second big night (night %d) passed with the player awake (rule %s)"),BigNight,LockRuleOn()?TEXT("on"):TEXT("off"));
- if(LockRuleOn()&&M->UI)M->UI->Toast(NewOnTitle(),6);
+ UE_LOG(LogS47Unlocks,Display,TEXT("S47: INVASION unlocked: Dr. Ward's assessment was read (lock rule %s; off, the menu shows it anyway)"),LockRuleOn()?TEXT("on"):TEXT("off"));
+ if(M->UI)M->UI->Toast(AssessToast(),6);
 }
 
 bool S47Unlocks::SelfTest(TArray<FString>& Lines)
@@ -79,8 +84,10 @@ bool S47Unlocks::SelfTest(TArray<FString>& Lines)
  const auto Check=[&](bool b,const FString& What){bAll&=b;Lines.Add(FString::Printf(TEXT("%s S47Unlocks: INVASION-UNLOCK-20261116 %s"),b?TEXT("PASS"):TEXT("FAIL"),*What));};
  // the switch: off, always open; on, locked until unlocked, then open for good; the developer flag always open
  Check(InvasionOpen(false,false,false)&&InvasionOpen(false,false,true)&&!InvasionOpen(true,false,false)&&InvasionOpen(true,false,true)&&InvasionOpen(true,true,false),
-  TEXT("the rule off (the default, s47.invasion.Lock=0): INVASION always open; on: locked until the second big night, then open; -S47InvasionOpen: always open"));
+  TEXT("the rule off (the default, s47.invasion.Lock=0): INVASION always open; on: locked until unlocked (LOOP-R12A: the assessment read), then open; -S47InvasionOpen: always open"));
  Check(LockRuleOn()||InvasionOpenNow(),TEXT("with the switch off (the default) INVASION is open in this run"));
+ Check(!AssessUnlockDue(false,false,false)&&AssessUnlockDue(true,false,false)&&!AssessUnlockDue(true,true,false)&&!AssessUnlockDue(true,false,true)&&FString(LockedLabel()).Contains(TEXT("ASSESSMENT")),
+  TEXT("LOOP-R12A: INVASION unlocks once the assessment letter is read, never before it, never in a developer run, once; the locked label names the assessment"));
  // the moment: the second round, come and gone, awake; never the first, never slept through, never F10's, never while it is on
  Check(SecondBigPassedAwake(1,10,false,false,false)&&!SecondBigPassedAwake(0,2,false,false,false)&&!SecondBigPassedAwake(1,0,false,false,false)&&!SecondBigPassedAwake(1,-1,false,false,false)
   &&!SecondBigPassedAwake(1,10,true,false,false)&&!SecondBigPassedAwake(1,10,false,true,false)&&!SecondBigPassedAwake(1,10,false,false,true)&&!SecondBigPassedAwake(2,17,false,false,false),

@@ -46,6 +46,8 @@
 #include "Components/TextRenderComponent.h"
 #include "CoreGlobals.h"
 #include "S47DaleVoice.h"
+#include "S47Unlocks.h"
+#include "SS47Ending.h"
 #include "Engine/StaticMesh.h"
 #include "Engine/World.h"
 #include "Materials/MaterialInstanceDynamic.h"
@@ -202,7 +204,7 @@ int32 FS47Predecessor::Known() const
 void FS47Predecessor::Begin(const S47J::FObj& Saved,bool bOlderGame,int32 Today)
 {
  Stop();Life=MakeShared<uint8>(0);
- Seen.Reset();HeardOf.Reset();Tray.Reset();Outcome=EOutcome::None;bLeft=bPayReturned=bLetterTold=bRinging=bClosed=bStowed=bSawTutorial=bLegacyReprieve=bLegacyRead=false;CloseDay=0;LeftDay=0;LeftClock=0;NewsIn=8;TakenAtReprieve=GoneNoticed=KeptDay=0;bOutcomeRead=false;Salute.Reset();SaluteTime=0;SaluteStage=0;RingLeft=0;NoraNext=0;RadioOffDay=-1;NoraState=0;DaleDay=0;bBound=bBoundLand=false;
+ Seen.Reset();HeardOf.Reset();Tray.Reset();Outcome=EOutcome::None;bLeft=bPayReturned=bLetterTold=bRinging=bClosed=bStowed=bSawTutorial=bLegacyReprieve=bLegacyRead=false;CloseDay=0;LeftDay=0;LeftClock=0;NewsIn=8;TakenAtReprieve=GoneNoticed=KeptDay=0;bOutcomeRead=false;ReadDay=0;Salute.Reset();SaluteTime=0;SaluteStage=0;RingLeft=0;NoraNext=0;RadioOffDay=-1;NoraState=0;DaleDay=0;bBound=bBoundLand=false;
  DaleAnswered=DaleAnsweredDay=DaleMisses=DaleMissDay=DaleHoursTold=0;DaleLastClock=-1e9;DaleRetryClock=0;bDaleMissed=false;
  Order=FOrder();OrdersDone=0;OrderLook=0; // LOOP-R4A-20261117
  if(Saved.IsValid())
@@ -233,6 +235,8 @@ void FS47Predecessor::Begin(const S47J::FObj& Saved,bool bOlderGame,int32 Today)
   // road or with the postman, which the first Step looks at once the post is loaded (SettleLegacy).
   bOutcomeRead=Outcome!=EOutcome::None&&(Saved->HasField(TEXT("outcomeRead"))?S47J::Bool(Saved,TEXT("outcomeRead")):!Tray.Contains(TEXT("assessment")));
   bLegacyRead=Outcome!=EOutcome::None&&!Saved->HasField(TEXT("outcomeRead"));
+  // LOOP-R12A-20261117: the day the letter was read; a save from before, read already, counts its assessment day
+  ReadDay=FMath::Clamp(S47J::Int(Saved,TEXT("readDay")),0,36500);if(ReadDay<=0&&bOutcomeRead)ReadDay=AssessDay;if(!bOutcomeRead)ReadDay=0;
   // A "Not yet" from before M7 moved only the day (critic round 5): the times taken it gave the nights back at are taken on the first
   // Step, so that it is not undone the next morning.
   bLegacyReprieve=!Saved->HasField(TEXT("reprieve"))&&Outcome==EOutcome::None&&AssessDay>FirstAssessDay();
@@ -255,6 +259,7 @@ void FS47Predecessor::Stop()
 {
  Life.Reset();bRinging=false;bBound=bBoundLand=false;
  BackTo.Empty();LateRackAt=-1;bCairnHeard=false;
+ if(Ending.IsValid()){Ending->Dispose();Ending.Reset();} // LOOP-R12A-20261117: no credits rolling on into the title
  // The UObject purge may have taken the scene before this plain C++ object goes, as in FS47FreeformSession::Stop.
  if(IsEngineExitRequested()||IsGarbageCollecting()||!IsValid(M)||M->HasAnyFlags(RF_BeginDestroyed|RF_FinishDestroyed))return;
  if(IsValid(M->Audio)){if(bRadioLoop)M->Audio->Stop(RadioKey,.2f);M->Audio->Stop(RingKey,.1f);}
@@ -292,6 +297,7 @@ S47J::FObj FS47Predecessor::Save() const
  if(GoneNoticed>0)S47J::Set(O,TEXT("goneNoticed"),GoneNoticed);
  if(KeptDay>0)S47J::Set(O,TEXT("keptDay"),KeptDay);
  if(Outcome!=EOutcome::None)S47J::Set(O,TEXT("outcomeRead"),bOutcomeRead);
+ if(ReadDay>0)S47J::Set(O,TEXT("readDay"),ReadDay); // LOOP-R12A-20261117 (optional)
  if(LateBulletinDay>0)S47J::Set(O,TEXT("bulletin"),LateBulletinDay);
  if(LateThermosDay>0)S47J::Set(O,TEXT("thermosDay"),LateThermosDay);
  if(LatePostDay>0)S47J::Set(O,TEXT("postDay"),LatePostDay);
@@ -362,6 +368,7 @@ void FS47Predecessor::Step(double Dt)
  StepRing(Dt);
  StepClosing();
  StepKept(Dt);
+ StepAfterAssess(); // LOOP-R12A-20261117
  if(F.Held())return;
  StepNews(Dt);
  StepLate(Dt);
@@ -1348,6 +1355,8 @@ void FS47Predecessor::OpenAssessment()
  // of the closing order's), and the station's finale follows (StepKept).
  const bool bFirstRead=!bOutcomeRead&&Outcome!=EOutcome::None;
  bOutcomeRead=Outcome!=EOutcome::None;
+ if(bFirstRead&&!bTest)ReadDay=F.Day(); // LOOP-R12A-20261117
+ S47Unlocks::AssessmentRead(M,bOutcomeRead&&!bTest); // LOOP-R12A-20261117 (Tom): INVASION, once the letter is read
  if(bFirstRead&&Outcome==EOutcome::Stays&&!Seen.Contains(TEXT("kept")))
  {
   Seen.Add(TEXT("kept"));KeptDay=F.Day();
@@ -1400,7 +1409,7 @@ void FS47Predecessor::NotYet()
  // A real reprieve (M7): only a further stretch of lost time sends somebody else; otherwise the review goes by the work. Never
  // sooner than the first assessment was set for.
  TakenAtReprieve=M->Freeform->TimesTaken();GoneNoticed=0;
- Outcome=EOutcome::None;bOutcomeRead=false;AssessDay=FMath::Max(M->Freeform->Day()+14,FirstAssessDay());
+ Outcome=EOutcome::None;bOutcomeRead=false;ReadDay=0;AssessDay=FMath::Max(M->Freeform->Day()+14,FirstAssessDay());
  UE_LOG(LogTemp,Display,TEXT("S47: predecessor: gone taken back at %d takings: next assessment day %d"),TakenAtReprieve,AssessDay);
  M->RequestAutosave();
 }
@@ -1417,6 +1426,77 @@ void FS47Predecessor::OpenKept()
  Rows.Add(S47Kit::Button(TitleButton(),[this,Guard]{if(Guard.IsValid())ToTitle(false);}));
  UE_LOG(LogTemp,Display,TEXT("S47: predecessor: the page after KEPT OPEN"));
  M->UI->Open(S47Kit::Shell(M->UI,TEXT("SARO STAYS OPEN"),S47Kit::Col(Rows),940));
+}
+// ---------- after the assessment (LOOP-R12A-20261117) ----------
+FString FS47Predecessor::RoutingText(EOutcome O,int32 Check,const FString& AssessOn,const FString& CloseOn)
+{
+ const bool bStays=O==EOutcome::Stays;
+ FString Out=FString::Printf(TEXT("ZCZC MRD 0702\nTO   SARO CALICHE / NIGHT DESK\nFM   MERIDIAN / ROUTING 7\nRE   CANDLEWOOD, SERVICES CONTRACT\n\n1. THE COUNTY ASSESSMENT OF %s IS NOTED HERE. "),*AssessOn.ToUpper());
+ Out+=bStays?FString(TEXT("THE STATION STAYS OPEN. SERVICES CONTINUE UNDER THE CONTRACT ON FILE.\n"))
+  :FString::Printf(TEXT("THE STATION CLOSES ON %s. THE CONTRACT DOES NOT CLOSE WITH IT.\n"),*CloseOn.ToUpper());
+ Out+=TEXT("2. ROUTING 7 HOLDS THE CONTRACT. IT SITS ABOVE THE DISTRICT OFFICE. DR. WARD ASSESSES THE STATION. THIS OFFICE COLLECTS FROM IT.\n");
+ Out+=TEXT("3. WHAT IS COLLECTED: THE ORIGINAL OF EVERY RECORDING THE ARRAY MAKES THAT MATCHES NO KNOWN SOURCE. RECEIVER LOGS, STRIP CHARTS, TAPES, PRINTS. COPY 2 OF EACH NIGHT FILE COMES HERE.\n");
+ Out+=TEXT("4. THE NIGHTS OF APRIL 1 TO 13 WERE COLLECTED IN FULL FROM THE NIGHT OPERATOR BEFORE YOU, ORIGINALS INCLUDED. THEY ARE NOT AVAILABLE TO THE COUNTY, TO THE DISTRICT OR TO YOU.\n");
+ Out+=bStays?FString(TEXT("5. KEEP RECORDING. KEEP YOUR ORIGINALS IN ORDER AND DATED. THEY WILL BE COLLECTED AS BEFORE.\n"))
+  :FString(TEXT("5. UNDER SCHEDULE B THE ORIGINALS ARE COLLECTED BEFORE CLOSING. A CAR CALLS ON THE LAST DAY. WHAT IS BOXED IS COLLECTED. WHAT IS NOT BOXED IS COLLECTED ALSO.\n"));
+ if(Check==1||Check==3)Out+=TEXT("6. PAYMENT NO. 0002 WAS PRESENTED. YOU ARE ON THE SCHEDULE AS A PAID SOURCE.\n");
+ else if(Check==2)Out+=TEXT("6. PAYMENT NO. 0002 HAS NOT BEEN PRESENTED. IT IS NOT REQUIRED. THE SCHEDULE DOES NOT WAIT FOR CONSENT.\n");
+ return Out+TEXT("\nNNNN");
+}
+FString FS47Predecessor::AfterCreditsText(EOutcome O,const FString& CloseOn)
+{
+ if(O==EOutcome::Stays)return TEXT("The station is still yours. The log goes on from tonight, the array where you left it, and the jobs come up on the OPS terminal at 08:00 as before.");
+ return FString::Printf(TEXT("SARO closes on %s. Until then the station is yours, and the notice runs as it was written."),*CloseOn);
+}
+void FS47Predecessor::StepAfterAssess()
+{
+ auto& F=*M->Freeform;
+ if(!bOutcomeRead)ReadDay=0;else if(ReadDay<=0)ReadDay=F.Day();
+ S47Unlocks::AssessmentRead(M,bOutcomeRead&&!bTest);
+ if(bTest)return;
+ const double Hour=FMath::Fmod(FMath::Max(0.,F.Clock()),86400.)/3600.;
+ // The telex: the morning after the letter was read (a full machine: the next look).
+ if(RoutingDue(Outcome,bOutcomeRead,ReadDay,Seen.Contains(TEXT("routing7")),F.Day(),Hour))
+ {
+  const int32 Check=F.SaroKnows?F.SaroKnows->State().Check:0;
+  if(F.QueueTelex(TEXT("telex-routing7-after"),TEXT("Telex: MERIDIAN / ROUTING 7"),TEXT("MERIDIAN / ROUTING 7"),RoutingText(Outcome,Check,DateText(AssessDay),DateText(CloseDay))))
+  {
+   Seen.Add(TEXT("routing7"));
+   UE_LOG(LogTemp,Display,TEXT("S47: predecessor: ROUTING 7's telex after the assessment (%s, check %d), day %d"),NameOf(Outcome),Check,F.Day());
+   M->RequestAutosave();
+  }
+ }
+ // The credits: at a calm moment at the station, by day; kept open, after Dale's run of the array (StepKept), not over it.
+ const bool bAtSaro=IsValid(M->Web.Get())&&M->Web->Area()==TEXT("saro");
+ const bool bCalm=!M->ModalOpen()&&!M->OneAtATime()&&!M->bPausedByMenu&&!F.Held()&&!(M->World&&(M->World->bDriving||M->World->bBusy))&&!(M->Flow&&M->Flow->bStarting)&&!Ending.IsValid()&&SaluteStage==0&&(Outcome!=EOutcome::Stays||Seen.Contains(TEXT("kept-salute")));
+ if(CreditsDue(Outcome,bOutcomeRead,Seen.Contains(TEXT("end-credits")),bLeft,bAtSaro,Hour,bCalm))RollCredits();
+}
+void FS47Predecessor::RollCredits()
+{
+ if(!M||!M->UI||!M->Freeform)return;
+ // Seen at once and saved: a quit halfway through does not roll them again, and the game goes on from here.
+ Seen.Add(TEXT("end-credits"));M->RequestAutosave(true);
+ if(Ending.IsValid())Ending->Dispose();
+ Ending=SNew(SS47Ending).BoughtSfx(M->Audio&&M->Audio->BoughtSfx()).LargeText(M->UI->bLargeText);
+ const TWeakPtr<uint8> Guard=Life;
+ // As a page of its own (FS47FreeformSession::Held: the night stands while it rolls); closed any way, it is put away.
+ M->UI->Open(Ending.ToSharedRef(),[this,Guard]{if(!Guard.IsValid())return;if(Ending.IsValid())Ending->Dispose();Ending.Reset();if(M&&M->Audio)M->Audio->Stop(TEXT("ff-credits"),2.f);});
+ Ending->Black(true,1400);
+ if(M->Audio){FS47Sound O;O.DestNode=M->Audio->Music;O.Gain=.9f;M->Audio->LoopSfx(TEXT("ff-credits"),TEXT("titleMusic"),O);}
+ UE_LOG(LogTemp,Display,TEXT("S47: predecessor: end credits after the assessment (%s), day %d"),NameOf(Outcome),M->Freeform->Day());
+ const TWeakPtr<SS47Ending> Weak=Ending;
+ Ending->Credits([this,Guard,Weak]{const TSharedPtr<SS47Ending> E=Weak.Pin();if(Guard.IsValid()&&E.IsValid()&&!E->Disposed())AfterCredits();});
+}
+void FS47Predecessor::AfterCredits()
+{
+ if(!M||!M->UI||!M->Freeform)return;
+ if(M->Audio)M->Audio->Stop(TEXT("ff-credits"),2.5f);
+ TArray<S47Kit::FW> Rows;
+ Rows.Add(Para(AfterCreditsText(Outcome,DateText(CloseDay)),760.f));
+ Rows.Add(S47Kit::Button(TEXT("Continue"),[this]{if(M&&M->UI)M->UI->Close();},true));
+ UE_LOG(LogTemp,Display,TEXT("S47: predecessor: after the credits, Continue"));
+ // Opening the page closes the credits' own (and with it the roll, OnClose above).
+ M->UI->Open(S47Kit::Shell(M->UI,TEXT("SARO"),S47Kit::Col(Rows),760));
 }
 void FS47Predecessor::OpenKeys()
 {
@@ -1873,6 +1953,7 @@ TArray<FString> FS47Predecessor::AllText()
  for(const X::FBookStep& S:X::Book()){if(S.Find)Out.Add(S.Find);if(S.Take)Out.Add(S.Take);}
  for(int32 W=0;W<6;++W)Out.Add(X::Inspector(D,D,W));
  Out.Add(TEXT("Return to the title. Continue goes back to the log filed when you left SARO"));
+ for(const EOutcome O:{EOutcome::Stays,EOutcome::KnowsEnough,EOutcome::ClosedOriginals,EOutcome::ClosedNothing}){for(const int32 Ch:{0,1,2,3})Out.Add(RoutingText(O,Ch,D,D));Out.Add(AfterCreditsText(O,D));} // LOOP-R12A-20261117
  return Out;
 }
 bool FS47Predecessor::SelfTest(TArray<FString>& Lines)
@@ -2224,6 +2305,41 @@ bool FS47Predecessor::SelfTest(TArray<FString>& Lines)
   bool bDate=X::WhatYouKnow().Contains(TEXT("until the night of April 13"))&&!X::WhatYouKnow().Contains(TEXT("April 14"));
   for(const FString& T:AllText())bDate&=!T.Contains(TEXT("until April 14"));
   Check(bDate,TEXT("LOOP-R11A: the end page and every paper of hers say the nights ended the night of April 13"));
+ }
+ // LOOP-R12A-20261117 (Tom, 17 November): ROUTING 7's telex after the letter, plain, by outcome and by the check; the credits and
+ // Continue; INVASION once the letter is read.
+ {
+  const FString On=TEXT("Friday, May 30"),ShutOn=TEXT("Friday, June 6");
+  bool bText=true;FString Why;
+  for(const EOutcome Oc:{EOutcome::Stays,EOutcome::KnowsEnough,EOutcome::ClosedOriginals,EOutcome::ClosedNothing})for(const int32 Ch:{0,1,2,3})
+  {
+   const FString T=RoutingText(Oc,Ch,On,ShutOn);
+   bool bOk=T.Contains(TEXT("FM   MERIDIAN / ROUTING 7"))&&T.Contains(TEXT("ABOVE THE DISTRICT OFFICE"))&&T.Contains(TEXT("MATCHES NO KNOWN SOURCE"))&&T.Contains(TEXT("APRIL 1 TO 13 WERE COLLECTED IN FULL"))
+    &&T.Contains(TEXT("FRIDAY, MAY 30"))&&!T.Contains(TEXT("REYES"))&&T.EndsWith(TEXT("NNNN"));
+   bOk&=Oc==EOutcome::Stays?T.Contains(TEXT("SERVICES CONTINUE"))&&!T.Contains(TEXT("SCHEDULE B")):T.Contains(TEXT("SCHEDULE B"))&&T.Contains(TEXT("FRIDAY, JUNE 6"))&&!T.Contains(TEXT("SERVICES CONTINUE"));
+   bOk&=Ch==0?!T.Contains(TEXT("NO. 0002")):Ch==2?T.Contains(TEXT("HAS NOT BEEN PRESENTED")):T.Contains(TEXT("WAS PRESENTED. YOU ARE ON THE SCHEDULE"));
+   bOk&=S47Script::LintText(T).IsEmpty();
+   for(const TCHAR* W:{TEXT("alien"),TEXT("ufo"),TEXT("saucer"),TEXT("47"),TEXT("taken")})bOk&=!T.Contains(W);
+   if(!bOk){bText=false;Why=FString(NameOf(Oc))+TEXT(" ")+FString::FromInt(Ch);}
+  }
+  Check(bText,*(TEXT("LOOP-R12A: ROUTING 7's telex says plainly who collects what and where April went, by outcome and by the check, lint-clean ")+Why));
+  bool bWhen=RoutingDue(EOutcome::Stays,true,30,false,31,8)&&!RoutingDue(EOutcome::Stays,true,30,false,30,12)&&!RoutingDue(EOutcome::Stays,true,30,false,31,7.5)&&!RoutingDue(EOutcome::Stays,false,30,false,31,9)
+   &&!RoutingDue(EOutcome::Stays,true,30,true,31,9)&&!RoutingDue(EOutcome::Gone,true,30,false,31,9)&&!RoutingDue(EOutcome::None,true,30,false,31,9)&&RoutingDue(EOutcome::ClosedNothing,true,30,false,33,15)&&!RoutingDue(EOutcome::Stays,true,0,false,31,9);
+  Check(bWhen,TEXT("LOOP-R12A: the telex comes the morning after the letter is read (from 08:00), once, never unread, never after Gone"));
+  bool bRoll=CreditsDue(EOutcome::Stays,true,false,false,true,10,true)&&CreditsDue(EOutcome::ClosedOriginals,true,false,false,true,18.9,true)&&!CreditsDue(EOutcome::Stays,false,false,false,true,10,true)
+   &&!CreditsDue(EOutcome::Stays,true,true,false,true,10,true)&&!CreditsDue(EOutcome::Stays,true,false,true,true,10,true)&&!CreditsDue(EOutcome::Stays,true,false,false,false,10,true)
+   &&!CreditsDue(EOutcome::Stays,true,false,false,true,22,true)&&!CreditsDue(EOutcome::Stays,true,false,false,true,7,true)&&!CreditsDue(EOutcome::Stays,true,false,false,true,10,false)&&!CreditsDue(EOutcome::Gone,true,false,false,true,10,true);
+  bRoll&=AfterCreditsText(EOutcome::Stays,ShutOn).Contains(TEXT("still yours"))&&AfterCreditsText(EOutcome::ClosedNothing,ShutOn).Contains(TEXT("SARO closes on Friday, June 6"))&&SS47Ending::CreditsSeconds>0;
+  Check(bRoll,TEXT("LOOP-R12A: the credits roll once, after the letter is read, at the station by day with nothing else on, never after Gone or the keys; then a Continue page that keeps the notice"));
+  // Saved: the day it was read, and what has come of it; INVASION's unlock only once the letter is read
+  const auto Make=[](bool bRead,bool bDay){auto J=S47J::New();S47J::Set(J,TEXT("opens"),1);S47J::Set(J,TEXT("assess"),30);S47J::Set(J,TEXT("outcome"),FString(NameOf(EOutcome::Stays)));S47J::Set(J,TEXT("outcomeRead"),bRead);if(bDay)S47J::Set(J,TEXT("readDay"),31);return J;};
+  FS47Predecessor Unread(nullptr);Unread.Begin(S47J::Read(S47J::Write(Make(false,false))),false,31);
+  FS47Predecessor ReadNow(nullptr);ReadNow.Begin(S47J::Read(S47J::Write(Make(true,true))),false,32);
+  FS47Predecessor ReadOld(nullptr);ReadOld.Begin(S47J::Read(S47J::Write(Make(true,false))),false,32);
+  const bool bSave=Unread.ReadDay==0&&!Unread.Save()->HasField(TEXT("readDay"))&&ReadNow.ReadDay==31&&S47J::Int(ReadNow.Save(),TEXT("readDay"))==31&&ReadOld.ReadDay==30;
+  const bool bUnlock=!S47Unlocks::AssessUnlockDue(Unread.OutcomeRead(),false,false)&&S47Unlocks::AssessUnlockDue(ReadNow.OutcomeRead(),false,false)&&S47Unlocks::AssessUnlockDue(ReadOld.OutcomeRead(),false,false);
+  Check(bSave&&bUnlock,TEXT("LOOP-R12A: the day the letter was read survives a Continue (an older save: its assessment day); INVASION unlocks only once it is read"));
+  Unread.Stop();ReadNow.Stop();ReadOld.Stop();
  }
  // LOOP-R10A (9): a desk-stayer on the big night (its seeded hour, FS47Happenings::BigPlanFor) hears his empty channel once, at the
  // hour his bench goes empty (0.75 h before), stepped a minute at a time as StepDale asks; away from the desk, not at all.
