@@ -967,25 +967,29 @@ bool FS47Rhythm::SelfTest(TArray<FString>& Lines)
   {
    // LOOP-R10A (4, the critic: the desk from midnight to two was flat): the figure on the rise and the lights over the dishes (SARO's
    // own, from night four), drawn as PlanTonight draws them (FS47Happenings::DrawOne, director.json), fifty games, calm nights left out
-   // (they draw neither). Round 12d: the figure is drawn from 19:30 (the county's dark) at 1.0 a night in week one and 0.55 in week two,
-   // so that what is drawn after midnight, which SARO's window can have, is still about R10A's 0.45 and 0.2 (LateFig against R10A).
-   int32 Nights=0,Any=0,Dishes=0,Before=0,LateFig=0,R10A=0;
-   for(int32 Seed=1;Seed<=50;++Seed)for(int32 Night=3;Night<=7;++Night)
+   // (they draw neither). Round 12d: the figure is drawn from 20:00 (the county's dark) at 1.0 a night in week one, 0.42 from the
+   // second and 0.4 from the fourth, so that what is drawn after midnight, which SARO's window can have, stays within about a tenth of
+   // R10A's (0.45 in week one, 0.2 after, all after midnight) in each of weeks one to five (LateFig against R10A, nights 3 to 35).
+   int32 Nights=0,Any=0,Dishes=0,Before=0,LateFig[5]={},R10A[5]={};
+   for(int32 Seed=1;Seed<=50;++Seed)for(int32 Night=3;Night<=35;++Night)
    {
     if(FS47NightRhythm::Quiet(Seed,Night))continue;
+    const int32 Wk=FMath::Min(4,(Night-1)/7);
     double At=0,AtFig=0;
     const bool bFig=FS47Happenings::DrawOne(&C,Seed,Night,TEXT("horizon_figure"),FS47Happenings::SaltHorizon,2,.2f,24.5,4.,0.f,AtFig);
     const bool bDish=FS47Happenings::DrawOne(&C,Seed,Night,TEXT("dish_lights"),FS47Happenings::SaltDishes,2,.2f,25.,3.5,0.f,At);
-    // (before: the figure at 0.2 and no lights in week one)
     const float WasFig=FMath::Clamp(.2f*C.Rules.Worth(ES47RhythmLevel::Presence,Night),0.f,1.f);
+    LateFig[Wk]+=bFig&&AtFig>=24.?1:0;R10A[Wk]+=FS47NightRhythm::Roll(Seed,Night,FS47Happenings::SaltHorizon)<(Night<8?FMath::Clamp(.45f*C.Rules.Worth(ES47RhythmLevel::Presence,Night),0.f,1.f):WasFig)?1:0;
+    if(Night>7)continue;
+    // (before: the figure at 0.2 and no lights in week one)
     ++Nights;Any+=bFig||bDish?1:0;Dishes+=bDish?1:0;Before+=FS47NightRhythm::Roll(Seed,Night,FS47Happenings::SaltHorizon)<WasFig?1:0;
-    LateFig+=bFig&&AtFig>=24.?1:0;R10A+=FS47NightRhythm::Roll(Seed,Night,FS47Happenings::SaltHorizon)<FMath::Clamp(.45f*C.Rules.Worth(ES47RhythmLevel::Presence,Night),0.f,1.f)?1:0;
    }
+   bool bLateKept=true;for(int32 Wk=0;Wk<5;++Wk)bLateKept&=LateFig[Wk]*20>=R10A[Wk]*17&&LateFig[Wk]*20<=R10A[Wk]*23;
    const float Fig1=C.PerNight(TEXT("horizon_figure"),.2f,5),Fig8=C.PerNight(TEXT("horizon_figure"),.2f,9);
-   Check(Any>Before&&Dishes>0&&C.PerNight(TEXT("dish_lights"),.2f,3)==0.f&&C.PerNight(TEXT("dish_lights"),.2f,4)>0.f&&FMath::IsNearlyEqual(Fig1,FMath::Min(1.f,C.Rules.Worth(ES47RhythmLevel::Presence,5)))&&FMath::IsNearlyEqual(Fig8,.55f*C.Rules.Worth(ES47RhythmLevel::Presence,9))&&C.TierOf(TEXT("dish_lights"))==ES47Allowed::Glimpse
-    &&LateFig*5>=R10A*4,
-    FString::Printf(TEXT("LOOP-R10A: a glimpse drawn at SARO (the figure on the rise or the lights over the dishes) on %d of %d non-calm nights three to seven (%.0f%%; the lights alone %d, the figure alone before %d, %.0f%%); the figure %.2f a night on night five, %.2f in week two; drawn after midnight %d (R10A %d)"),
-     Any,Nights,100.*Any/FMath::Max(1,Nights),Dishes,Before,100.*Before/FMath::Max(1,Nights),Fig1,Fig8,LateFig,R10A));
+   Check(Any>Before&&Dishes>0&&C.PerNight(TEXT("dish_lights"),.2f,3)==0.f&&C.PerNight(TEXT("dish_lights"),.2f,4)>0.f&&FMath::IsNearlyEqual(Fig1,FMath::Min(1.f,C.Rules.Worth(ES47RhythmLevel::Presence,5)))&&FMath::IsNearlyEqual(Fig8,.42f*C.Rules.Worth(ES47RhythmLevel::Presence,9))&&C.TierOf(TEXT("dish_lights"))==ES47Allowed::Glimpse
+    &&bLateKept&&C.PerNight(TEXT("horizon_figure"),.2f,25)<.9f&&C.PerNight(TEXT("road_glimpse"),.3f,25)<1.f,
+    FString::Printf(TEXT("LOOP-R10A: a glimpse drawn at SARO (the figure on the rise or the lights over the dishes) on %d of %d non-calm nights three to seven (%.0f%%; the lights alone %d, the figure alone before %d, %.0f%%); the figure %.2f a night on night five, %.2f in week two; drawn after midnight by week %d, %d, %d, %d, %d (R10A %d, %d, %d, %d, %d)"),
+     Any,Nights,100.*Any/FMath::Max(1,Nights),Dishes,Before,100.*Before/FMath::Max(1,Nights),Fig1,Fig8,LateFig[0],LateFig[1],LateFig[2],LateFig[3],LateFig[4],R10A[0],R10A[1],R10A[2],R10A[3],R10A[4]));
   }
   {
    // DARK-OUT-20261117, round 12d (Tom, 17 November: «skumle ting kan skje så fort det mørkner ute»): the evening out in the county
@@ -993,8 +997,8 @@ bool FS47Rhythm::SelfTest(TArray<FString>& Lines)
    // SARO: what PlanTonight draws for the evening (its own dice, FS47Happenings::DrawOne, director.json) and what the rhythm then lets
    // start out there (May with the place, cooldowns from the nights met). Glimpses: the figure on the rise, in the beam, across the
    // road. Far sights: a landing, the cattle's ring, a dust devil, a lit house, a flare on the road, the shack's lamp. 200 games; the
-   // round's Python model of the same dice: on foot 0.17, 0.31, 0.45, 0.59 glimpses and 0.49, 0.74, 0.92, 1.19 with the sights a
-   // night by week, at the wheel 0.15, 0.26, 0.30, 0.28 and 0.41, 0.58, 0.67, 0.75. The same draws asked at SARO: no glimpse before
+   // round's Python model of the same dice: on foot 0.14, 0.23, 0.32, 0.38 glimpses and 0.46, 0.67, 0.80, 0.97 with the sights a
+   // night by week, at the wheel 0.11, 0.21, 0.27, 0.25 and 0.37, 0.53, 0.64, 0.73. The same draws asked at SARO: no glimpse before
    // its midnight (23:00 in the fourth week), and no full meeting anywhere before its hour (S47NightTiers::AwayFullHour, FullHour).
    struct FEve{const TCHAR* Id;uint32 Salt;int32 First;float Usual;double From,Span;bool bNotCalm,bFoot,bDrive,bGlimpse;};
    const FEve Eve[]={
@@ -1035,7 +1039,7 @@ bool FS47Rhythm::SelfTest(TArray<FString>& Lines)
    bool bBuilds=true;
    for(int32 Mode=0;Mode<2;++Mode)
    {
-    bBuilds&=G[Mode][1]>=.1&&All[Mode][1]>=(Mode==0?.4:.35);
+    bBuilds&=G[Mode][1]>=.08&&All[Mode][1]>=(Mode==0?.4:.35);
     for(int32 Wk=2;Wk<=4;++Wk)bBuilds&=G[Mode][Wk]>G[Mode][1]*1.5&&All[Mode][Wk]>All[Mode][Wk-1];
    }
    // Nothing full before its hour: every full meeting in the file, asked out there (their hours granted) from 19:00 to the county's full
