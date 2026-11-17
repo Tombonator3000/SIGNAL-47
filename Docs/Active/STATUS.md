@@ -4,7 +4,15 @@
 
 Dette er den samlede statusinngangen. [TODO](TODO.md) fører åpne oppgaver; [DECISIONS](DECISIONS.md) fører beslutningene som styrer dem. Leveringsrapporter og testbevis dokumenterer et bestemt bygg, ikke automatisk dagens installasjon eller alle senere feil.
 
-## Installert 17. november kl. 16:56 (d97): versjon 0.9.97, `e7a30c06` på `claude/freeform-20261112`
+## Installert 17. november kl. 17:17 (d98): versjon 0.9.98, `2ad7bced` på `claude/freeform-20261112`
+
+Pakket, røyktestet som kandidat og installert (selvtest OK, 6706 kontroller) på **rask vei**: flettegaten kjørte bygg og selvtest. Mottakerprøven, bevisprøven, regresjonen og normalreisen er ikke kjørt på d98; de kjøres én gang om kvelden. Ikke spilt av Tom.
+
+- **Gratis lydopptak (SFX-FREE):** tolv lydgrupper, 36 CC0-klipp, i stedet for egne syntetiske lyder: bilalarm, banking, generator, telex-motor, torden, lastebil på hovedveien, transformatordur, kontaktor, geigerteller, kameralukker, metallbank og vindusskrangling. Valgt med målinger, ikke hørt av noen før Tom. Syntesen er reserve når fila mangler. Metallbanken (vindmølla, verkstedporten) er hørbar for første gang.
+- **Normalreisen:** fire foreldede steg rettet (ut av garasjen, registreringsknappen, kvitteringsteksten, dagskortet dag 2), og en fastkjørt bil gir feil etter 30 s. Ikke kjørt etter rettingen.
+- **Arbeidsmåte:** rask vei om dagen, ett leveringsskript og vakt på køen (`Tools/mergegate/chain/`, DECISIONS «rask vei om dagen og flyten»).
+
+## Tidligere: installert 17. november kl. 16:56 (d97): versjon 0.9.97, `e7a30c06` på `claude/freeform-20261112`
 
 Pakket, røyktestet som kandidat og installert, gjennom full flettegate (bygg, selvtest, mottaker, bevis, regresjon). Ikke spilt av Tom.
 
