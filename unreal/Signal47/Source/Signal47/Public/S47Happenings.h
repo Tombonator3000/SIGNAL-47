@@ -626,6 +626,9 @@ private:
  bool BeginStranded(const FString& Variant,bool bForced,FString& Why);
  bool BeginEcho(bool bForced,FString& Why);
  bool BeginLanding(bool bForced,FString& Why);
+ // ANYWHERE-20261108: a landing that came down unseen and unlogged is called in at once by somebody out there who saw it, on the
+ // CB or through Dale on the walkie (S47Hap::CallBy), and its bearing goes on the map. False: nothing to hear it on tonight.
+ bool CallInLanding(FSite& R);
  bool BeginAhead(bool bForced,FString& Why);
  bool BeginHitcher(bool bForced,FString& Why);
  bool BeginRv(bool bForced,FString& Why);

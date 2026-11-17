@@ -195,6 +195,21 @@ namespace S47Hap
  // Seconds it stands there once seen through the glass, before it is gone (a long look, never the two minutes it waits unseen).
  constexpr double PaneWatchS=20;
  constexpr uint32 Bit(ES47PlaceTrait T){return uint32(T);}
+ // ANYWHERE-20261108: what a landing asks of the shared place list: open ground or a dry wash, never in town, at SARO, indoors, on
+ // the array or where people live; nearer as the weeks go (NearK). One need for the dusk lead (DrawLead) and the landing itself.
+ FS47PlaceNeed LandingNeed(double NearK,bool bForced=false)
+ {
+  FS47PlaceNeed N;N.Kind=TEXT("landing");
+  N.Any=ES47PlaceTrait(Bit(ES47PlaceTrait::Open)|Bit(ES47PlaceTrait::Wash));
+  N.Not=ES47PlaceTrait(Bit(ES47PlaceTrait::Town)|Bit(ES47PlaceTrait::Saro)|Bit(ES47PlaceTrait::Indoors)|Bit(ES47PlaceTrait::Array)|Bit(ES47PlaceTrait::People));
+  N.MinM=bForced?250.:FMath::Max(180.,350.*NearK);N.MaxM=FMath::Max(900.,2800.*NearK);N.FarShare=.3f*float(NearK);
+  return N;
+ }
+ // ANYWHERE-20261108: how a call from out on the land reaches the player tonight. Cb: a stranger's own words on the CB under the dash
+ // (only sitting in the truck, CB-TRUCK-20261109); Walkie: Dale passing the gist on over the walkie in hand (CB-WALKIE-20261108);
+ // None: it is not heard tonight (what nobody heard of is talked of the next evening, StepSites).
+ enum class ECallBy:uint8{None,Cb,Walkie};
+ constexpr ECallBy CallBy(bool bCbAtHand,bool bWalkieOwned){return bCbAtHand?ECallBy::Cb:bWalkieOwned?ECallBy::Walkie:ECallBy::None;}
  // What the stores and the land call them in the log: never a name, never Story's far side.
  const TCHAR* const FarSide[]={TEXT("forty-seven"),TEXT("forty seven"),TEXT("47"),TEXT("tomas"),TEXT("tomás"),TEXT("silhouette"),TEXT("cable"),TEXT("kinski"),TEXT("alien"),TEXT("ufo"),TEXT("saucer"),TEXT("abduct"),TEXT("8.15"),TEXT("the event"),TEXT("elvis"),TEXT("bigfoot"),TEXT("sasquatch"),TEXT("heisenberg"),TEXT("cadillac"),TEXT("thermos"),TEXT("cut clean"),TEXT("cleanly cut"),TEXT("this records")};
 // As whole words: a name of Story's (Magdalena is a town), makes and brands nobody here names, and British spelling in an American 1986.
@@ -1515,7 +1530,7 @@ void FS47Happenings::DrawLead(int32 Night)
  using S47Hap::Bit;
  FS47PlaceNeed N;N.Kind=Kind;
  const uint32 Away=Bit(ES47PlaceTrait::Town)|Bit(ES47PlaceTrait::Saro);
- if(Kind==TEXT("landing")){N.Any=ES47PlaceTrait(Bit(ES47PlaceTrait::Open)|Bit(ES47PlaceTrait::Wash));N.Not=ES47PlaceTrait(Away|Bit(ES47PlaceTrait::Indoors)|Bit(ES47PlaceTrait::Array)|Bit(ES47PlaceTrait::People));N.MinM=FMath::Max(180.,350.*NearK);N.MaxM=FMath::Max(900.,2800.*NearK);N.FarShare=.3f*float(NearK);}
+ if(Kind==TEXT("landing"))N=S47Hap::LandingNeed(NearK); // (as BeginLanding asks it)
  else if(Kind==TEXT("carcass")){N.Any=ES47PlaceTrait(Bit(ES47PlaceTrait::Farm)|Bit(ES47PlaceTrait::Open));N.Not=ES47PlaceTrait(Away|Bit(ES47PlaceTrait::Indoors));N.MinM=FMath::Max(100.,250.*NearK);N.FarShare=.5f*float(NearK);}
  else if(Kind==TEXT("missing_person")){N.All=ES47PlaceTrait::Far;N.Any=ES47PlaceTrait(Bit(ES47PlaceTrait::Open)|Bit(ES47PlaceTrait::Road)|Bit(ES47PlaceTrait::Wash));N.Not=ES47PlaceTrait(Away);N.MinM=FMath::Max(250.,500.*NearK);N.FarShare=1.f;}
  else if(Kind==TEXT("stranded_rv")){N.All=ES47PlaceTrait::Far;N.Any=ES47PlaceTrait(Bit(ES47PlaceTrait::Open)|Bit(ES47PlaceTrait::Wash));N.Not=ES47PlaceTrait(Away|Bit(ES47PlaceTrait::People)|Bit(ES47PlaceTrait::Indoors));N.MinM=FMath::Max(250.,600.*NearK);N.FarShare=1.f;}
@@ -3685,7 +3700,9 @@ bool FS47Happenings::BeginStranded(const FString& Variant,bool bForced,FString& 
  auto* F=M->Freeform.Get();
  // NIGHT-20261110: what a slip has pointed at is out there whether or not anyone hears the call.
  const bool bPromised=LeadNow.bPointed&&LeadNow.Kind==TEXT("cb_stranded")&&LeadNow.Night==FS47FreeformSession::NightOf(F->Clock());
- if(!CanHearCb()&&!bForced&&!bPromised){Why=TEXT("no CB to hear it on: only sitting in the truck");return false;}
+ // ANYWHERE-20261108: on the CB in the truck in his own words, or on foot through Dale on the walkie in hand (S47Hap::CallBy).
+ const S47Hap::ECallBy By=S47Hap::CallBy(CanHearCb(),M->FieldRadio.IsValid()&&M->FieldRadio->Owned());
+ if(By==S47Hap::ECallBy::None&&!bForced&&!bPromised){Why=TEXT("nothing to hear it on: the CB in the truck or the walkie");return false;}
  if(const FSite* Old=SiteOf(TEXT("truck")))if(!Old->bDone){Why=TEXT("a driver is still waiting out there");return false;}
  using S47Hap::Bit;
  FSpot S=Where(TEXT("cb_stranded"),Bit(ES47PlaceTrait::Far),Bit(ES47PlaceTrait::Open)|Bit(ES47PlaceTrait::Road)|Bit(ES47PlaceTrait::Wash),Bit(ES47PlaceTrait::Town)|Bit(ES47PlaceTrait::Saro)|Bit(ES47PlaceTrait::Indoors),bForced?0:450,0,1.f,Serial);
@@ -3706,17 +3723,23 @@ bool FS47Happenings::BeginStranded(const FString& Variant,bool bForced,FString& 
   FString::Printf(TEXT("Break one-nine, break one-nine. Anybody out toward %s?"),*Spoken(S.Title)),
   TEXT("Got my rig sunk to the axles in sand out here, and no shovel worth a darn."),
   bWrong?TEXT("I'll pay for the trouble. I'm not going anywhere. Come on back. Come on back."):TEXT("I'll pay for the trouble. I'm not going anywhere. Come on back.")};
- Cb(Lines,bWrong?TEXT("roswell"):FS47NightRhythm::Roll(F->Seed(),F->Day(),0x564f4943u)<.5f?TEXT("man"):TEXT("old"),bWrong);
+ const FString Voice=bWrong?TEXT("roswell"):FS47NightRhythm::Roll(F->Seed(),F->Day(),0x564f4943u)<.5f?TEXT("man"):TEXT("old");
+ // On foot with the walkie: the county rang it through to Dale's bench and he passes it on (the CB is the callers' own voices).
+ const bool bByWalkie=By==S47Hap::ECallBy::Walkie;
+ if(bByWalkie)Tip(Lines,Voice,FString::Printf(TEXT("A driver's rig is sunk to the axles in sand out toward %s, and he's asking for help. Says he'll pay for the trouble."),*Spoken(S.Title)));
+ else Cb(Lines,Voice,bWrong);
  double Secs=0;for(const FString& L:Lines)Secs+=S47CB::SecsOf(L)+.6;
  Now.Len=Secs+3;
- Say(FString::Printf(TEXT("On your map: where the driver said he is (%s)."),*S47Keys::MapSaid()),Secs+1,5);
+ Say(bByWalkie?FString::Printf(TEXT("On your map: where Dale said the driver is (%s)."),*S47Keys::MapSaid()):FString::Printf(TEXT("On your map: where the driver said he is (%s)."),*S47Keys::MapSaid()),Secs+1,5);
+ UE_LOG(LogS47Happen,Display,TEXT("S47: happening cb_stranded at %s called in %s"),*S.Place,bByWalkie?TEXT("through Dale on the walkie"):TEXT("on the CB"));
  // His rig is a few metres off the place itself, beside it.
  const double A=FS47NightRhythm::Roll(F->Seed(),F->Day(),0x52494753u)*2*UE_DOUBLE_PI;
  FSite T;T.Kind=TEXT("truck");T.Variant=Kind;T.Place=S.Place;T.Title=S.Title;T.Night=F->Day();T.Serial=Serial+1;T.X=S.X+FMath::Cos(A)*14;T.Z=S.Z+FMath::Sin(A)*14;T.Yaw=A+.4;T.bHeard=true;
  // Until noon tomorrow.
  T.Until=(FMath::FloorToDouble((F->Clock()-8*3600)/86400.)+1)*86400.+12*3600.;
  Sites.Add(T);UsedPlace(S.Place,TEXT("cb_stranded"));
- if(bWrong){bEchoArmed=true;EchoFrom=F->Day();}
+ // The voice that is not right comes back only to one who heard it himself (cb_echo is the CB's own).
+ if(bWrong&&!bByWalkie){bEchoArmed=true;EchoFrom=F->Day();}
  return true;
 }
 
@@ -3743,10 +3766,12 @@ bool FS47Happenings::BeginLanding(bool bForced,FString& Why)
 {
  auto* F=M->Freeform.Get();
  const bool bAtSaro=M->Web->Area()==TEXT("saro");
- if(!bForced&&!Outdoors()&&!bAtSaro){Why=TEXT("indoors, away from the array");return false;}
- using S47Hap::Bit;
+ // ANYWHERE-20261108: indoors away from the array it can still come, when somebody out there can call it in (CallInLanding).
+ const bool bCalled=S47Hap::CallBy(CanHearCb(),M->FieldRadio.IsValid()&&M->FieldRadio->Owned())!=S47Hap::ECallBy::None;
+ if(!bForced&&!Outdoors()&&!bAtSaro&&!bCalled){Why=TEXT("indoors, away from the array, and nothing to hear it called in on");return false;}
  // Nearer as the weeks go: past the low ground at first, then in plain sight from where the player stands.
- FSpot S=Where(TEXT("landing"),0,Bit(ES47PlaceTrait::Open)|Bit(ES47PlaceTrait::Wash),Bit(ES47PlaceTrait::Town)|Bit(ES47PlaceTrait::Saro)|Bit(ES47PlaceTrait::Indoors)|Bit(ES47PlaceTrait::Array)|Bit(ES47PlaceTrait::People),bForced?250:FMath::Max(180.,350.*NearK),FMath::Max(900.,2800.*NearK),.3f*float(NearK),Serial);
+ const FS47PlaceNeed Need=S47Hap::LandingNeed(NearK,bForced);
+ FSpot S=Where(TEXT("landing"),uint32(Need.All),uint32(Need.Any),uint32(Need.Not),Need.MinM,Need.MaxM,Need.FarShare,Serial);
  if(!S.bSet){Why=TEXT("no open ground for it");return false;}
  if(!bForced&&!MayStart(TEXT("landing"))){Why=TEXT("the rhythm says not now");return false;}
  if(!bForced&&F->BigThingToday()){Why=TEXT("one big thing a night: another has played");return false;} // N1110 (pace, critic 3)
@@ -3869,7 +3894,29 @@ void FS47Happenings::StepLanding(double Dt)
   else F->RecordEvidence(FString::Printf(TEXT("landing_logged_d%d"),R->Night),FString::Printf(TEXT("At %s the array logged something low on the horizon coming down, about %.0f degrees from SARO, give or take %.0f."),*S47Hap::ClockText(Now.Clock),R->Az,R->Spread));
   if(Now.bSeen)Deed(TEXT("You watched the lights come down."));
  }
- if(bEnd)EndEvent(Now.bSeen||bLogged);
+ // ANYWHERE-20261108: down where nobody saw it and the array did not point it out: somebody out on the land did, and calls it in now,
+ // while it is fresh (or, sitting, while it is still out there). Not heard tonight: talked of the next evening as before (StepSites).
+ const bool bCalledIn=bFirstLog&&R&&!R->bKnown&&!Now.bSeen&&!Now.bForced&&CallInLanding(*R);
+ if(bEnd)EndEvent(Now.bSeen||bLogged||bCalledIn);
+}
+bool FS47Happenings::CallInLanding(FSite& R)
+{
+ auto* F=M?M->Freeform.Get():nullptr;
+ if(!F||R.Kind!=TEXT("landing"))return false;
+ const S47Hap::ECallBy By=S47Hap::CallBy(CanHearCb(),M->FieldRadio.IsValid()&&M->FieldRadio->Owned());
+ if(By==S47Hap::ECallBy::None)return false;
+ const FString Named=Spoken(R.Title);
+ // A stranger's own words on the CB; on foot, Dale passes the gist on over the walkie (Tip, CB-WALKIE-20261108).
+ Tip({FString::Printf(TEXT("Breaker one-nine. Anybody else just see that? Lights came down slow out toward %s and went out on the ground."),*Named),
+  TEXT("I'm not driving out there to look. Somebody ought to.")},FS47NightRhythm::Roll(F->Seed(),R.Night,0x4c43414cu)<.5f?TEXT("man"):TEXT("old"),
+  FString::Printf(TEXT("A driver on nineteen says he just saw lights come down out toward %s. Nobody has gone to look."),*Named));
+ // Where he saw it from is not where it is: the bearing goes on the map wide, as a word the next evening's would.
+ R.bKnown=true;R.bHeard=true;R.Spread=FMath::Max(R.Spread,30.);
+ Noticed(TEXT("landing"),1e6,TEXT("the radio"),R.Serial);
+ Say(FString::Printf(TEXT("On your map: the way he said it came down (%s)."),*S47Keys::MapSaid()),By==S47Hap::ECallBy::Cb?9.:12.,5);
+ UE_LOG(LogS47Happen,Display,TEXT("S47: happening landing at %s called in tonight %s"),*R.Place,By==S47Hap::ECallBy::Cb?TEXT("on the CB"):TEXT("through Dale on the walkie"));
+ M->RequestAutosave();
+ return true;
 }
 void FS47Happenings::UseSite(const FString& Kind)
 {
@@ -6833,6 +6880,31 @@ bool FS47Happenings::SelfTest(TArray<FString>& Lines)
  // UNEASE-20261114: URO.md's caps, gap and no repeat on the next night; NIGHT31-PLACES-20261114: the nine at their places.
  OK&=UneaseRulesSelfTest(Lines);
  OK&=PlaceSelfTest(Lines);
+ // ANYWHERE-20261108: a landing is drawn from the shared place list to open ground out on the land, the same for the same seed and
+ // night, at more than a few places over a month; and a call from out there (a landing called in, a driver stuck) reaches the player
+ // only where it can be heard: the CB in the truck, or Dale on the walkie in hand. On foot without the walkie: not tonight.
+ {
+  FS47EventPlaces Catalogue(nullptr);
+  double SaroX=0,SaroZ=0;S47OpenLand::RoadOf(TEXT("saro"),9,0,SaroX,SaroZ);
+  const FVector2D Saro(SaroX,SaroZ);
+  bool bFits=true,bSame=true,bLand=false;TSet<FString> Seen;FString Bad;
+  for(const double K:{1.,.6,.3})for(int32 Seed:{47,1986,7})for(int32 Night=2;Night<=29;++Night)
+  {
+   const FS47PlaceNeed N=S47Hap::LandingNeed(K);
+   const FS47PlacePick A=Catalogue.PickFor(N,Seed,Night,Saro,FVector2D::ZeroVector,0x4c454144u),B=Catalogue.PickFor(N,Seed,Night,Saro,FVector2D::ZeroVector,0x4c454144u);
+   bSame&=A.Id==B.Id;
+   const FS47EventPlace* P=Catalogue.Find(A.Id);
+   const bool bOk=P&&P->HasAny(N.Any)&&!P->HasAny(N.Not)&&A.DistanceM>=N.MinM-1e-6&&A.DistanceM<=N.MaxM+1e-6;
+   if(!bOk&&!Bad.Contains(A.Id))Bad+=(A.Id.IsEmpty()?FString(TEXT("(none)")):A.Id)+TEXT(" ");
+   bFits&=bOk;
+   if(P){Seen.Add(P->Id);bLand|=P->Region==TEXT("land");}
+  }
+  Check(bFits&&bSame&&bLand&&Seen.Num()>=4,FString::Printf(TEXT("ANYWHERE: a landing is drawn by the seed to open ground from the shared list, never town, SARO, indoors or where people live, the same twice, at %d places over a month %s"),Seen.Num(),*Bad));
+  using S47Hap::ECallBy;
+  Check(S47Hap::CallBy(true,false)==ECallBy::Cb&&S47Hap::CallBy(true,true)==ECallBy::Cb&&S47Hap::CallBy(false,true)==ECallBy::Walkie&&S47Hap::CallBy(false,false)==ECallBy::None
+   &&S47Hap::CallBy(FS47FieldRadio::CbHeardAt(false,true,true),true)==ECallBy::Walkie&&S47Hap::CallBy(FS47FieldRadio::CbHeardAt(false,true,false),false)==ECallBy::None,
+   TEXT("ANYWHERE: a call from out there is the stranger's own on the CB in the truck, Dale's on the walkie on foot (also in SARO), and not heard without either"));
+ }
  // M1-MEASURE-20261113: the other systems' encounters in the summary, behind the fields the tour reads.
  {
   FS47Happenings H(nullptr);H.Tally.Night=4;H.Tally.NStarted=2;H.Tally.NNoticed=1;
