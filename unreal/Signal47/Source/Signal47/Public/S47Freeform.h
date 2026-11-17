@@ -140,6 +140,7 @@ public:
  TArray<FS47Task> Tasks() const;
  void OpenOperations();
  void OpenTracking();
+ void OpenBearingPlot(); // LOOP-R5A-20261117: PLOT A BEARING FROM STATION, April's figure (FS47SaroKnows::PlotBearing)
  void OpenStatus();
  void OpenReceiver();
  // D48-20261110 (D46-16): the operator says the take sounds like a known reference (the reel deck's MATCH key, the DATA page's MATCH key).

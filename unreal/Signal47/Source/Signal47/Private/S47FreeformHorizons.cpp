@@ -6,6 +6,9 @@
 #include "S47ArrayWear.h"
 #include "S47FieldSources.h"
 #include "S47FreeformCases.h"
+#include "S47FreeformDirector.h"
+#include "S47MissionAlderete.h"
+#include "S47MissionRock.h"
 #include "S47FreeformWorld.h"
 #include "S47Openings.h"
 #include "S47Places.h"
@@ -48,6 +51,9 @@ FString FS47FreeformSession::CatalogProgress(int32 Day,int32 EngineDay,int32 Eng
 FString FS47FreeformSession::CatalogNextLine() const
 {
  if(!RulesLive())return FString();
+ // LOOP-R6B-20261116 (sekvenstest 3): Saucer Rock waits for the magnetometer, said once on the log: that first
+ if(const FS47MissionRock* Rock=Director&&Director->Mission()?Director->Mission()->Rock():nullptr;Rock&&Rock->WantsTool())
+  return FS47MissionRock::ToolNext(KitPrice(FS47MissionRock::Tool()),KitWaits(FS47MissionRock::Tool()));
  // the first step (what a first field record opens) is TONIGHT's (FieldOpensNext); then the engine, then the direction finder
  if(const FString First=FieldOpensNext();!First.IsEmpty())return TEXT("NEXT / A FIELD RECORD OPENS THE ")+First.ToUpper()+TEXT(".");
  const FString Step=CatalogProgress(DayNumber,KitDay(TEXT("truck_engine")),NightRecordKinds(),KitDay(TEXT("rdf")),NightRecordKinds(),

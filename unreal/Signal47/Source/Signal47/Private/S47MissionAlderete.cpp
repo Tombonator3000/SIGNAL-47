@@ -30,6 +30,7 @@
 #include "S47MissionMine.h"
 #include "S47MissionRock.h"
 #include "S47FieldRadio.h"
+#include "S47FirstOut.h"
 #include "Components/StaticMeshComponent.h"
 #include "Materials/MaterialInstanceDynamic.h"
 #include "Engine/StaticMesh.h"
@@ -139,6 +140,13 @@ namespace S47MAld
   constexpr double LogFirstNight=26,LogLater=21;
   double LogFrom(int32 Night,int32 OpenNight){return Night<=FMath::Max(1,OpenNight)?LogFirstNight:LogLater;}
   const TCHAR* FiledPart=TEXT("Field report filed as provisional. SARO listens again tomorrow night for another chance at the barn.");
+  // LOOP-R6B-20261116 (sekvenstest 6, 7, 2): the camera's place when the player has none, the light seen from inside, and the close.
+  const TCHAR* RowBarnNoCam=TEXT("Alderete barn: no camera on you. It is in the PHOTO LAB / ARCHIVE BENCH at SARO");
+  const TCHAR* RowBarnUpNoCam=TEXT("Alderete barn: the light is up, and no camera. It is in the PHOTO LAB / ARCHIVE BENCH");
+  const TCHAR* NoCam=TEXT("No camera on me. It's on the archive bench in the photo lab.");
+  const TCHAR* Inside=TEXT("Seen from inside. The report wants a photograph from outside: the pasture fence or the side opening.");
+  const TCHAR* Closed=TEXT("DR. WARD: File the Alderete place as it stands, provisional. Two nights of listening and nothing on film. It stays on the shelf.");
+  FString ClosedRecord(int32 Night){return FString::Printf(TEXT("FIELD REPORT / ALDERETE PLACE / NIGHT %d\nSTATUS: FILED PROVISIONAL\nTwo further nights of measurement gave no usable photograph of the barn. Closed on Dr. Ward's word as it stands."),Night);}
  }
 }
 
@@ -229,7 +237,7 @@ struct FS47Missions::FLook
  TSharedPtr<uint8> Life=MakeShared<uint8>(0);
 };
 
-FS47Missions::FS47Missions(US47Main* Main):Look(MakeUnique<FLook>()),M(Main){Scares=MakeUnique<FS47FarmScares>(Main,this);Esperanza=MakeUnique<FS47MissionMine>(Main);Saucer=MakeUnique<FS47MissionRock>(Main);}
+FS47Missions::FS47Missions(US47Main* Main):Look(MakeUnique<FLook>()),M(Main){Scares=MakeUnique<FS47FarmScares>(Main,this);Esperanza=MakeUnique<FS47MissionMine>(Main);Saucer=MakeUnique<FS47MissionRock>(Main);Before=MakeUnique<FS47FirstOut>(Main);}
 FS47Missions::~FS47Missions(){}
 
 void FS47Missions::Begin(const S47J::FObj& Saved)
@@ -240,6 +248,7 @@ void FS47Missions::Begin(const S47J::FObj& Saved)
  if(Scares)Scares->Begin(S47J::Obj(Saved,TEXT("farm")));
  if(Esperanza)Esperanza->Begin(S47J::Obj(Saved,TEXT("mine"))); // MISSION-ESPERANZA-20261116 (optional, absent: not opened)
  if(Saucer)Saucer->Begin(S47J::Obj(Saved,TEXT("rock"))); // MISSION-SAUCER-20261116 (optional, absent: not opened)
+ if(Before)Before->Begin(S47J::Obj(Saved,TEXT("firstOut"))); // LOOP-R6B-20261116 (optional, absent: nothing said yet)
 }
 void FS47Missions::Stop()
 {
@@ -252,7 +261,9 @@ void FS47Missions::Stop()
  if(Look->bRig)Look->Rig.Hide();Look->Sound.Stop();
  for(auto& F:Look->Film)if(F.IsValid())F->SetVisibility(false);
 }
-S47J::FObj FS47Missions::Save() const{auto O=St.Save();if(Scares)S47J::Set(O,TEXT("farm"),Scares->Save());if(Esperanza&&!Esperanza->State().Phase.IsEmpty())S47J::Set(O,TEXT("mine"),Esperanza->Save());if(Saucer&&!Saucer->State().Phase.IsEmpty())S47J::Set(O,TEXT("rock"),Saucer->Save());return O;}
+S47J::FObj FS47Missions::Save() const{auto O=St.Save();if(Scares)S47J::Set(O,TEXT("farm"),Scares->Save());if(Esperanza&&!Esperanza->State().Phase.IsEmpty())S47J::Set(O,TEXT("mine"),Esperanza->Save());if(Saucer&&(!Saucer->State().Phase.IsEmpty()||Saucer->State().Vars.Num()>0))S47J::Set(O,TEXT("rock"),Saucer->Save()); // LOOP-R6B: also the tool's word before it opens
+ if(Before)if(const S47J::FObj F=Before->Save())S47J::Set(O,TEXT("firstOut"),F);
+ return O;}
 
 bool FS47Missions::RoadPos(FVector2D& Out) const
 {
@@ -349,6 +360,9 @@ void FS47Missions::Step(double Dt)
 {
  if(!bOn||!M||!M->Freeform||!M->Freeform->Active()||!FMath::IsFinite(Dt)||Dt<0)return;
  Build();
+ if(Before)Before->Step(Dt); // LOOP-R6B-20261116
+ // LOOP-R6B-20261116 (sekvenstest 2): the retry nights spent, the barn is filed as it stands
+ if(CloseProvisional(St,FS47FreeformSession::NightOf(M->Freeform->Clock())))CloseAsProvisional(FS47FreeformSession::NightOf(M->Freeform->Clock()));
  {int32 W=-1;NearBarnFor=St.Active.IsEmpty()&&NearBarnSight(W)?NearBarnFor+Dt:0;} // (a few seconds there, after any scene)
  const FString PhaseWas=St.Phase;const FS47MissionFacts F=Facts(true);
  FString Sc;const ES47MissionStep R=S47Mission::Step(Def(),St,F,Dt,Sc);
@@ -384,14 +398,22 @@ void FS47Missions::Step(double Dt)
  if(Esperanza)Esperanza->Step(Dt,St.ReportLevel,St.ReportNight); // MISSION-ESPERANZA-20261116: opened by this report
  // MISSION-SAUCER-20261116: opened by the Esperanza report, never while this one or the mine is still open
  if(Saucer&&Esperanza)Saucer->Step(Dt,Esperanza->State().ReportLevel,Esperanza->State().ReportNight,OtherThanSaucerOpen(bOn?St.Phase:FString(),Esperanza->State().Phase));
- if(St.Phase!=PhaseWas){UE_LOG(LogS47Mission,Display,TEXT("S47 mission alderete: phase %s -> %s"),*PhaseWas,*St.Phase);M->RequestAutosave();}
+ if(St.Phase!=PhaseWas)
+ {
+  UE_LOG(LogS47Mission,Display,TEXT("S47 mission alderete: phase %s -> %s"),*PhaseWas,*St.Phase);M->RequestAutosave();
+  if(St.Phase==TEXT("barn")&&St.Active.IsEmpty()&&M->FieldCamera&&!M->FieldCamera->bHave&&!M->Freeform->CameraLeftOut()&&M->UI)M->UI->Thought(S47MAld::Say::NoCam,6); // LOOP-R6B (sekvenstest 6)
+ }
  Draw(Dt);
 }
 void FS47Missions::Begun(const FString& Sc)
 {
  UE_LOG(LogS47Mission,Display,TEXT("S47 mission alderete: scene %s starts at %s"),*Sc,*Clock(M->Freeform->Clock()));
  bVoiced=bSwept=bToldWindow=bReacted=bPhotoThisScene=false;bStepped[0]=bStepped[1]=false;SeriesNo=0;Miss.Empty();
- if(Sc==TEXT("barn")){int32 W=-1;if(!AtVantage(W))NearBarnSight(W);Vantaged=FMath::Max(0,W);Toast(S47MAld::Say::BarnUp,6);}
+ if(Sc==TEXT("barn"))
+ {
+  int32 W=-1;if(!AtVantage(W))NearBarnSight(W);Vantaged=FMath::Max(0,W);Toast(S47MAld::Say::BarnUp,6);
+  if(M->FieldCamera&&!M->FieldCamera->bHave&&!M->Freeform->CameraLeftOut()&&M->UI)M->UI->Thought(S47MAld::Say::NoCam,6); // LOOP-R6B (sekvenstest 6)
+ }
  if(Sc==TEXT("yard")){Voice(S47MAld::Barn(1.8,-5,3.2),3.5);bVoiced=true;Toast(S47MAld::Say::Yard,6);}
  if(Sc==TEXT("followup_mill")||Sc==TEXT("remeasure")||Sc==TEXT("followup_log"))if(M->Audio)
  {
@@ -425,6 +447,7 @@ void FS47Missions::Ended(const FString& Sc,bool bWhole)
  if(Sc==TEXT("remeasure")&&bWhole)
  {
   FS47MissionEvidence E;E.Id=FString::Printf(TEXT("remeasure.n%d"),Night);E.Kind=TEXT("log");E.Night=Night;E.Clock=Now;E.Where=TEXT("saro");St.Note(E);
+  St.Vars.Add(TEXT("retries"),St.Var(TEXT("retries"))+1);St.Vars.Add(TEXT("remeasureNight"),Night); // LOOP-R6B-20261116: the retry nights, counted
   Toast(S47MAld::Say::Again(Clock(Now)),8);Record(FString::Printf(TEXT("alderete-remeasure.n%d"),Night),S47MAld::Say::Again(Clock(Now)));
  }
  if(Sc==TEXT("house"))Observe(FString::Printf(TEXT("alderete.house.n%d"),Night),TEXT("the house on the Alderete place"),true,FString());
@@ -496,15 +519,15 @@ void FS47Missions::Report()
  if(!bReportArmed||!St.Active.IsEmpty())return;
  if(St.Phase!=TEXT("barn")&&St.Phase!=TEXT("report")&&St.Phase!=TEXT("retry"))return;
  const FS47MissionEvidence* P=St.Find(TEXT("photo"));
- bool bOriginal=false;
- if(P&&M->Night&&M->Night->Album)
-  if(const FS47AlbumShot* Shot=M->Night->Album->Shots().FindByPredicate([P](const FS47AlbumShot& S){return S.Id==P->PhotoId;}))
-   bOriginal=!Shot->bUnavailable&&!Shot->Url.IsEmpty()&&!M->Freeform->PhotoFogged(Shot->Id);
+ const bool bOriginal=P&&PhotoUsable(P->PhotoId);
  const FS47MissionEvidence* Note=St.Find(TEXT("kitchen-note"));const FS47MissionEvidence* Print=St.Find(TEXT("print"));
  const bool bFarm=Note||Print||St.Has(TEXT("barn"))||St.Has(TEXT("house"))||St.Has(TEXT("yard"));
  const int32 Level=bOriginal?2:bFarm?1:0;
- if(Level<=St.ReportLevel)return;
+ // LOOP-R6B-20261116 (sekvenstest 1): a second provisional from "report" moves on (never stuck there), RetryNights spent closes it
+ const int32 As=FileAs(St.Phase,Level,St.ReportLevel,int32(St.Var(TEXT("retries"))));
+ if(As==0)return;
  const double Now=M->Freeform->Clock();const int32 Night=FS47FreeformSession::NightOf(Now);
+ if(As==3){CloseAsProvisional(Night);return;}
  const FS47MissionEvidence* F=St.Find(TEXT("followup"));
  const FString Follow=!F?FString(TEXT("No fix on file.")):F->Kind==TEXT("field")?FString::Printf(TEXT("Fix measured in the field at the windmill, %s: three short pulses toward the Alderete place."),*Clock(F->Clock))
   :FString::Printf(TEXT("Fix in the SARO log, %s: three short pulses toward the Alderete place. No field credit."),*Clock(F->Clock));
@@ -513,7 +536,7 @@ void FS47Missions::Report()
  const FString Photo=bOriginal?FString::Printf(TEXT("%s, %s, from %s, with the barn's frame in the picture."),*P->PhotoId,*Clock(P->Clock),S47MAld::WhereName(P->Where)):FString();
  const FString Text=S47MAld::Say::Report(Level==2,Night,Follow,Note?Note->Note:FString(),Print?Print->Note:FString(),Barn,Photo,Level==2?FString():St.Find(TEXT("miss"))?St.Find(TEXT("miss"))->Note:FString());
  St.ReportLevel=Level;St.ReportNight=Night;
- if(Level==2)
+ if(As==2)
  {
   const bool bCredit=St.Credit(ClaimId());
   Record(TEXT("alderete-report"),Text);St.Phase=TEXT("done");Toast(S47MAld::Say::FiledFull,7);
@@ -570,7 +593,8 @@ void FS47Missions::Photographed(const FString& Claim,const FString& ShotId,doubl
  const double Now=M->Freeform->Clock();const int32 Night=FS47FreeformSession::NightOf(Now);
  FS47MissionEvidence E;E.Id=TEXT("photo");E.Kind=TEXT("photo");E.Event=FString::Printf(TEXT("alderete.barn.n%d"),Night);E.PhotoId=ShotId;E.Night=Night;E.Clock=Now;E.Quality=FMath::Clamp(Quality,0.,1.);
  E.Where=Vantaged==1?TEXT("side"):Vantaged==2?TEXT("near"):TEXT("fence");
- const bool bNew=St.Note(E);
+ const FS47MissionEvidence* Had=St.Find(TEXT("photo"));
+ const bool bNew=KeepPhoto(St,E,Had&&PhotoUsable(Had->PhotoId)); // LOOP-R6B-20261116: a fogged or lost first photograph gives way
  if(St.Active==TEXT("barn")){bPhotoThisScene=true;}
  if(bNew){Toast(S47MAld::Say::GoodFrame,4);Observe(FString::Printf(TEXT("alderete.barn.n%d"),Night),TEXT("the Alderete barn"),false,ShotId);}
  UE_LOG(LogS47Mission,Display,TEXT("S47 mission alderete: photograph %s registered %s (%s, size %.3f)"),*ShotId,bNew?TEXT("new"):TEXT("again: the first is kept"),*E.Where,Quality);
@@ -649,6 +673,7 @@ void FS47Missions::BarnInside()
  const double Now=M->Freeform->Clock();const int32 Night=FS47FreeformSession::NightOf(Now);
  if(const int32* SeenAt=St.Seen.Find(TEXT("barn")))if(*SeenAt==Night)return;
  St.Seen.Add(TEXT("barn"),Night);St.Phase=TEXT("report");
+ Toast(S47MAld::Say::Inside,7); // LOOP-R6B-20261116 (sekvenstest 7): why the report will be provisional
  Observe(FString::Printf(TEXT("alderete.barn.n%d"),Night),TEXT("inside the Alderete barn"),true,FString());
  UE_LOG(LogS47Mission,Display,TEXT("S47 mission alderete: the barn's light seen from inside at %s: phase report"),*Clock(Now));
  M->RequestAutosave();
@@ -660,7 +685,10 @@ TArray<TPair<FString,bool>> FS47Missions::Rows() const
  if(Esperanza)Out=Esperanza->Rows(); // MISSION-ESPERANZA-20261116 (only once this one's report is in, so never two at once in practice)
  if(Saucer)Out.Append(Saucer->Rows()); // MISSION-SAUCER-20261116 (opens only when the other two are closed)
  if(!bOn||St.Phase.IsEmpty())return Out;
- if(St.Active==TEXT("barn")){Out.Add({S47MAld::Say::RowBarnUp,false});return Out;}
+ // LOOP-R6B-20261116 (sekvenstest 6): no camera on the player, the barn's row says where it is
+ const bool bNoCam=M&&M->FieldCamera&&!M->FieldCamera->bHave&&M->Freeform&&!M->Freeform->CameraLeftOut();
+ if(St.Active==TEXT("barn")){Out.Add({bNoCam?S47MAld::Say::RowBarnUpNoCam:S47MAld::Say::RowBarnUp,false});return Out;}
+ if(St.Phase==TEXT("barn")&&bNoCam){Out.Add({S47MAld::Say::RowBarnNoCam,false});return Out;}
  if(const FS47MissionPhase* P=Def().Phase(St.Phase))if(!P->Row.IsEmpty())Out.Add({P->Row,false});
  return Out;
 }
@@ -695,6 +723,40 @@ TArray<FString> FS47Missions::HeldPlaces(int32 Night) const
  if(Esperanza)for(const FString& P:Esperanza->HeldPlaces(Night))Out.AddUnique(P); // MISSION-ESPERANZA-20261116
  if(Saucer)for(const FString& P:Saucer->HeldPlaces(Night))Out.AddUnique(P); // MISSION-SAUCER-20261116
  return Out;
+}
+// ---------------------------------------------------------------- LOOP-R6B-20261116: the photograph, the report, the close
+bool FS47Missions::KeepPhoto(FS47MissionState& S,const FS47MissionEvidence& E,bool bHadUsable)
+{
+ const FS47MissionEvidence* Had=S.Find(E.Id);
+ if(Had&&!bHadUsable&&Had->PhotoId!=E.PhotoId)S.Evidence.RemoveAll([&E](const FS47MissionEvidence& X){return X.Id==E.Id;});
+ return S.Note(E);
+}
+bool FS47Missions::PhotoUsable(const FString& ShotId) const
+{
+ if(ShotId.IsEmpty()||!M||!M->Night||!M->Night->Album||!M->Freeform)return false;
+ const FS47AlbumShot* Shot=M->Night->Album->Shots().FindByPredicate([&ShotId](const FS47AlbumShot& X){return X.Id==ShotId;});
+ return Shot&&!Shot->bUnavailable&&!Shot->Url.IsEmpty()&&!M->Freeform->PhotoFogged(Shot->Id);
+}
+int32 FS47Missions::FileAs(const FString& Phase,int32 Level,int32 Had,int32 Retries)
+{
+ if(Phase!=TEXT("barn")&&Phase!=TEXT("report")&&Phase!=TEXT("retry"))return 0;
+ if(Level>=2&&Had<2)return 2;
+ const int32 Provisional=Retries>=RetryNights?3:1;
+ if(Level==1&&Had<1)return Provisional;
+ if(Level==1&&Had==1&&Phase==TEXT("report"))return Provisional;
+ return 0;
+}
+bool FS47Missions::CloseProvisional(const FS47MissionState& S,int32 Night)
+{
+ return S.ReportLevel==1&&S.Active.IsEmpty()&&(S.Phase==TEXT("retry")||S.Phase==TEXT("barn"))&&S.Var(TEXT("retries"))>=RetryNights&&Night>int32(S.Var(TEXT("remeasureNight")));
+}
+void FS47Missions::CloseAsProvisional(int32 Night)
+{
+ St.Phase=TEXT("done");St.ReportLevel=FMath::Max(1,St.ReportLevel);St.ReportNight=Night;St.Vars.Add(TEXT("closedProvisional"),Night);
+ Record(TEXT("alderete-report-closed"),S47MAld::Say::ClosedRecord(Night));
+ Toast(S47MAld::Say::Closed,8);
+ UE_LOG(LogS47Mission,Display,TEXT("S47 mission alderete: closed as filed provisional, night %d (%d retry nights)"),Night,int32(St.Var(TEXT("retries"))));
+ if(M)M->RequestAutosave();
 }
 bool FS47Missions::Circle(double& X,double& Z,double& R,FString& Label,bool& bChecked) const
 {
@@ -903,9 +965,48 @@ bool FS47Missions::SelfTest(TArray<FString>& Lines)
  Check(Clock(22*3600.+47*60.)==TEXT("22:48")&&Clock(26*3600.+5*60.)==TEXT("02:05"),TEXT("a clock never prints 47"));
  bAll&=FS47MissionMine::SelfTest(Lines); // MISSION-ESPERANZA-20261116
  // MISSION-SAUCER-20261116: one mission open at a time; the third's mark, like the second's, never over Alderete's retry
- Check(OtherThanSaucerOpen(TEXT("retry"),TEXT("done"))&&OtherThanSaucerOpen(TEXT("done"),TEXT("watch"))&&!OtherThanSaucerOpen(TEXT("done"),TEXT("done"))&&!OtherThanSaucerOpen(FString(),FString())
+ Check(OtherThanSaucerOpen(TEXT("barn"),TEXT("done"))&&OtherThanSaucerOpen(TEXT("report"),TEXT("done"))&&OtherThanSaucerOpen(TEXT("done"),TEXT("watch"))&&!OtherThanSaucerOpen(TEXT("done"),TEXT("done"))&&!OtherThanSaucerOpen(FString(),FString())
   &&FS47MissionRock::Def().Phase(TEXT("signal"))&&!FS47MissionRock::Def().Phase(TEXT("signal"))->Mark.IsEmpty(),
-  TEXT("MISSION-SAUCER: the third waits while Alderete's (its retry) or the mine is open; never two open at once"));
+  TEXT("MISSION-SAUCER: the third waits while Alderete's barn or report or the mine is open; never two open at once"));
+ // LOOP-R6B-20261116 (sekvenstest 1): a fogged first photograph gives way to a new one, and that one files the full report from
+ // "report"; a provisional from "report" always moves on; never an endless retry
+ {
+  FS47MissionState S;S.Phase=TEXT("barn");
+  FS47MissionEvidence A;A.Id=TEXT("photo");A.Kind=TEXT("photo");A.PhotoId=TEXT("album3");A.Night=1;A.Clock=80000;A.Quality=.3;
+  FS47MissionEvidence B=A;B.PhotoId=TEXT("album9");B.Night=2;B.Clock=170000;B.Quality=.4;
+  bool b=KeepPhoto(S,A,false)&&S.Find(TEXT("photo"))->PhotoId==TEXT("album3");
+  b&=!KeepPhoto(S,B,true)&&S.Find(TEXT("photo"))->PhotoId==TEXT("album3");          // a good first one is kept
+  b&=KeepPhoto(S,B,false)&&S.Find(TEXT("photo"))->PhotoId==TEXT("album9")&&S.Find(TEXT("photo"))->Night==2&&S.Evidence.Num()==1; // a fogged one gives way
+  b&=FileAs(TEXT("report"),2,1,1)==2&&FileAs(TEXT("barn"),2,1,0)==2&&FileAs(TEXT("retry"),2,1,0)==2&&FileAs(TEXT("done"),2,1,0)==0&&FileAs(TEXT("report"),2,2,0)==0;
+  b&=FileAs(TEXT("report"),1,0,0)==1&&FileAs(TEXT("report"),1,1,0)==1&&FileAs(TEXT("barn"),1,1,1)==0&&FileAs(TEXT("retry"),1,1,1)==0&&FileAs(TEXT("report"),0,0,0)==0;
+  Check(b,TEXT("LOOP-R6B 1: a fogged barn photograph gives way to a new one, which files the full report also from report; a second provisional moves on"));
+  // the whole run on the data: provisional night 1, two retry nights without film, then closed as filed provisional
+  FS47MissionState Q;FS47MissionFacts F;F.bOpen=F.bNight=true;F.Night=1;FString Where=TEXT("saro");
+  F.Near=[&Where](const FString& A2,double){return A2==Where;};
+  F.Gate=[&](const FS47MissionScene& Sc){if(Sc.Id==TEXT("barn"))return Where==TEXT("barn");if(Sc.Id==TEXT("remeasure"))return F.Night>Q.ReportNight;if(Sc.Id==TEXT("house"))return false;return true;};
+  const FS47MissionDef& D2=Def();FString Sc;
+  Q.Phase=TEXT("report");Q.Seen.Add(TEXT("barn"),1);
+  int32 Closed=0,Filings=0;
+  for(int32 Night=1;Night<=6&&Q.Phase!=TEXT("done");++Night)
+  {
+   F.Night=Night;
+   if(CloseProvisional(Q,Night)){Q.Phase=TEXT("done");Closed=Night;break;}
+   Where=TEXT("saro");
+   if(Q.Phase==TEXT("retry")){S47Mission::Step(D2,Q,F,.1,Sc);if(!Q.Active.IsEmpty()){S47Mission::Step(D2,Q,F,2,Sc);Q.Vars.Add(TEXT("retries"),Q.Var(TEXT("retries"))+1);Q.Vars.Add(TEXT("remeasureNight"),Night);}}
+   if(Q.Phase==TEXT("barn")){Where=TEXT("barn");S47Mission::Step(D2,Q,F,.1,Sc);S47Mission::Step(D2,Q,F,60,Sc);}
+   const int32 As=FileAs(Q.Phase,1,Q.ReportLevel,int32(Q.Var(TEXT("retries"))));
+   if(As==1){Q.ReportLevel=1;Q.ReportNight=Night;Q.Phase=TEXT("retry");++Filings;}
+   if(As==3){Q.Phase=TEXT("done");Closed=Night;}
+  }
+  Check(Q.Phase==TEXT("done")&&Closed==3&&Filings==2&&Q.Var(TEXT("retries"))==RetryNights&&!OtherThanSaucerOpen(TEXT("retry"),FString()),
+   FString::Printf(TEXT("LOOP-R6B 2: no endless retry: provisional, two retry nights without film, closed as filed provisional on night %d; retry never holds Saucer Rock back"),Closed));
+  FS47MissionState C;C.Phase=TEXT("barn");C.ReportLevel=1;C.Vars.Add(TEXT("retries"),2);C.Vars.Add(TEXT("remeasureNight"),3);
+  const bool bLeft=!CloseProvisional(C,3)&&CloseProvisional(C,4);C.Phase=TEXT("report");
+  Check(bLeft&&!CloseProvisional(C,4)&&S47Dossier::LintWords({S47MAld::Say::Closed,S47MAld::Say::ClosedRecord(3),S47MAld::Say::Inside,S47MAld::Say::NoCam,S47MAld::Say::RowBarnNoCam,S47MAld::Say::RowBarnUpNoCam}).IsEmpty()
+   &&FString(S47MAld::Say::RowBarnNoCam).Contains(TEXT("PHOTO LAB / ARCHIVE BENCH"))&&FString(S47MAld::Say::RowBarnUpNoCam).Contains(TEXT("PHOTO LAB / ARCHIVE BENCH")),
+   TEXT("LOOP-R6B 2, 6, 7: a barn left alone after the second retry night closes the next night; the words (Ward's close, inside the barn, no camera) pass LintWords"));
+ }
+ bAll&=FS47FirstOut::SelfTest(Lines); // LOOP-R6B-20261116 (sekvenstest 9)
  bAll&=FS47MissionRock::SelfTest(Lines); // MISSION-SAUCER-20261116
  return bAll;
 }
