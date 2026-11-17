@@ -4810,7 +4810,7 @@ bool FS47FreeformSession::LetterWaits(const FString& Line)
 }
 FString FS47FreeformSession::AvailableActivities(FString* Card)const
 {
- // M7-HUD-20261109: Dr. Ward's letter (why the player is here at all) or his assessment, once the first shift is done: that comes
+ // M7-HUD-20261109: Dr. Ward's letter (why the player is here at all) or her assessment, once the first shift is done: that comes
  // first, and the day's work after it. Not out to the box at the road in the small hours, when it can wait for the morning.
  if(Predecessor&&Tutorial==0)
  {
@@ -7667,7 +7667,7 @@ bool FS47FreeformSession::SelfTest(TArray<FString>& Lines)
   Check(bFits,*(FString(TEXT("HUD card: every job step and the first shift fit in seventy characters "))+Longest));
   Check(LetterWaits(TEXT("MAILBOX / A letter from Dr. Ward's office is in the box at the road."))&&LetterWaits(TEXT("OPS / There is a letter from Dr. Ward's office in the tray."))
    &&LetterWaits(TEXT("OPS / Dr. Ward's assessment is in the tray."))&&!LetterWaits(TEXT("SARO under review / Dr. Ward assesses the station on May 12."))&&!LetterWaits(FString()),
-   TEXT("HUD card: Ward's letter or his assessment, in the box or the tray, comes before the day's work"));
+   TEXT("HUD card: Ward's letter or her assessment, in the box or the tray, comes before the day's work"));
   G.Stop();
  }
  auto Future=S47J::New();S47J::Set(Future,TEXT("v"),2);R.Begin(Future);Check(!R.Active(),TEXT("Unknown Freeform save revisions do not restart a fresh session"));

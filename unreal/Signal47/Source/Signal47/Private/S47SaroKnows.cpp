@@ -4,6 +4,7 @@
 #include "S47Audio.h"
 #include "S47Docs.h"
 #include "S47Freeform.h"
+#include "S47Happenings.h"
 #include "S47Ledger.h"
 #include "S47Mail.h"
 #include "S47Main.h"
@@ -25,6 +26,7 @@ namespace S47SaroKnowsLocal
  constexpr int32 NClue=int32(FS47SaroKnows::EClue::Count);
  const TCHAR* const MeridianDoc=TEXT("telex-saro-meridian");
  const TCHAR* const AheadDoc=TEXT("telex-saro-wardahead");
+ const TCHAR* const AheadAgainDoc=TEXT("telex-saro-wardahead-big"); // LOOP-R11A-20261117
  const TCHAR* const ContractPiece=TEXT("saro:contract");
  const TCHAR* const CheckPiece=TEXT("saro:payment");
  const TCHAR* const GatePiece=TEXT("saro:gate"); // LOOP-R5A-20261117
@@ -99,6 +101,7 @@ S47J::FObj FS47SaroKnows::SaveState(const FState& St)
  if(St.GateDay>0)S47J::Set(O,TEXT("gate"),St.GateDay);
  if(St.GateMet>0)S47J::Set(O,TEXT("gateMet"),St.GateMet);
  if(St.MineDay>0)S47J::Set(O,TEXT("mine"),St.MineDay);
+ if(St.AheadRound>0)S47J::Set(O,TEXT("aheadRound"),St.AheadRound); // LOOP-R11A-20261117 (optional)
  return O;
 }
 FS47SaroKnows::FState FS47SaroKnows::LoadState(const S47J::FObj& O,bool bOldLetterPaid)
@@ -139,6 +142,7 @@ FS47SaroKnows::FState FS47SaroKnows::LoadState(const S47J::FObj& O,bool bOldLett
  St.GateDay=Fired(St,EClue::NoCar)?FMath::Clamp(S47J::Int(O,TEXT("gate")),0,36500):0;
  St.GateMet=St.GateDay>0?FMath::Clamp(S47J::Int(O,TEXT("gateMet")),0,36500):0;
  St.MineDay=St.BearingDay>0?FMath::Clamp(S47J::Int(O,TEXT("mine")),0,36500):0;
+ St.AheadRound=FMath::Clamp(S47J::Int(O,TEXT("aheadRound")),0,FS47Happenings::BigRounds); // LOOP-R11A-20261117: absent, not yet
  return St;
 }
 
@@ -171,6 +175,14 @@ bool FS47SaroKnows::Gather(FIn& Out) const
   if(F.NightLog)for(const auto& Sh:F.NightLog->Sheets())bSent|=Sh.Night==P.Value&&Sh.Sent>=0;
   if(F.WardReport)for(const auto& R:F.WardReport->Reports())bSent|=R.Sent>=0&&R.First<=P.Value&&P.Value<=R.Last;
   if(!bSent&&(Out.UnsentDay==0||P.Value<Out.UnsentDay)){Out.UnsentDay=P.Value;Out.UnsentKind=P.Key;}
+ }
+ // LOOP-R11A-20261117: the big night whose days after are running, and whether it has gone to her
+ Out.BigRound=0;Out.BigNight=0;Out.bBigSent=false;
+ if(F.Happenings&&F.Happenings->BigLatest()>0)
+ {
+  Out.BigRound=F.Happenings->BigRoundNow();Out.BigNight=F.Happenings->BigLatest();
+  if(F.NightLog)for(const auto& Sh:F.NightLog->Sheets())Out.bBigSent|=Sh.Night==Out.BigNight&&Sh.Sent>=0;
+  if(F.WardReport)for(const auto& R:F.WardReport->Reports())Out.bBigSent|=R.Sent>=0&&R.First<=Out.BigNight&&Out.BigNight<=R.Last;
  }
  return true;
 }
@@ -221,7 +233,21 @@ void FS47SaroKnows::Step(double Dt)
  // LOOP-R2A-20261116: a cashed check is seen where it went: two days on, Meridian's telex says it was presented
  if(S.Check==1&&In.Day>=S.CheckDay+PresentedAfter&&F.QueueTelex(TEXT("telex-saro-presented"),TEXT("Telex: MERIDIAN / ROUTING 7"),TEXT("MERIDIAN / ROUTING 7"),PresentedText(DateOf(S.CheckDay))))
  {S.Check=3;UE_LOG(LogS47SaroKnows,Display,TEXT("S47: saro knows: Meridian has the cashed check"));M->RequestAutosave();}
+ // LOOP-R11A-20261117: weeks three and four: her office has the big night before the player sent it, once
+ if(AheadAgainDue(S,In)){DeliverAgain(In);return;}
  for(const EClue C:{EClue::Meridian,EClue::Contract,EClue::WardAhead,EClue::NoCar,EClue::Payment})if(Due(C,S,In)){Deliver(C,In);break;}
+}
+void FS47SaroKnows::DeliverAgain(const FIn& In)
+{
+ using namespace S47SaroKnowsLocal;
+ if(!M||!M->Freeform)return;
+ // The first note never came: this is it (met as that one is, when its telex is in hand); otherwise a second telex of its own.
+ const bool bFirst=!Fired(S,EClue::WardAhead);
+ if(!M->Freeform->QueueTelex(bFirst?AheadDoc:AheadAgainDoc,TEXT("Telex: Dr. Ward's office"),TEXT("DISTRICT OFFICE / DR. WARD"),AheadText(DateOf(In.BigNight),TEXT("big_night"))))return;
+ S.AheadRound=In.BigRound+1;
+ if(bFirst){S.Fired.Add(IdOf(EClue::WardAhead),In.Day);S.WardNight=In.BigNight;}
+ UE_LOG(LogS47SaroKnows,Display,TEXT("S47: saro knows: Ward's office notes the big night of round %d (night %d) before it was sent, day %d"),S.AheadRound,In.BigNight,In.Day);
+ M->RequestAutosave();
 }
 bool FS47SaroKnows::CashCheck()
 {
@@ -302,8 +328,8 @@ FString FS47SaroKnows::CountText(const FState& St)
 }
 FString FS47SaroKnows::ReyesPageText()
 {
- return TEXT("A sheet from a shift pad, folded in four, behind April's file where copy 2 should be. Reyes's hand.\n\n")
-  TEXT("\"Eight. Meridian, the carbon, the number, the check, the car with no plates, the file, Ward knowing first, the paper. ")
+ return TEXT("A sheet from a shift pad, folded in four, behind April's folder where copy 2 should be. Reyes's hand.\n\n")
+  TEXT("\"Eight. Meridian, the carbon, the number, the check, the car with no plates, the copy 2 slip, Ward knowing first, the paper. ")
   TEXT("I wrote them down so I would stop going over them.\n\n")
   TEXT("Whoever has this desk now: you counted too. Don't call the number twice. Keep your originals where you can see them.\"");
 }
@@ -340,6 +366,8 @@ bool FS47SaroKnows::CountSelfTest(TArray<FString>& Lines)
   TEXT("at eight of eight a page of Reyes's turns up once, counts two known, and survives a Continue; a save without it has none"));
  Check(S47Script::LintText(ReyesPageText()).IsEmpty()&&S47Script::LintText(CountText(St)).IsEmpty()&&!ReyesPageText().Contains(TEXT("alien"),ESearchCase::IgnoreCase)&&!ReyesPageText().Contains(TEXT("1947")),
   TEXT("the page and the sheet hint and explain nothing (lint-clean)"));
+ // LOOP-R11A-20261117 (critic: the night file is April 13's and cannot be on a list written before it): the eighth is the copy 2 slip
+ Check(!ReyesPageText().Contains(TEXT("file"))&&ReyesPageText().Contains(TEXT("the copy 2 slip")),TEXT("LOOP-R11A: the page from before names no file, only the copy 2 slip"));
  return bAll;
 }
 void FS47SaroKnows::Note(EClue C) const
@@ -562,7 +590,7 @@ FString FS47SaroKnows::AheadText(const FString& Date,const FString& Kind)
  // LOOP-R5A-20261117 (paper test: the words must be the player's own): what the night's finding said, as the night file has it
  const auto Is=[&Kind](const TCHAR* P){return Kind.StartsWith(P,ESearchCase::CaseSensitive);};
  const TCHAR* What=Is(TEXT("landing_seen_d"))||Is(TEXT("lights_trace_landing_d"))?TEXT("THE LIGHTS THAT CAME DOWN ON THE FLAT"):Is(TEXT("road_tracks_d"))?TEXT("THE PRINTS ON THE HIGHWAY SHOULDER")
-  :Is(TEXT("horizon_figure_d"))?TEXT("THE FIGURE ON THE RISE"):Is(TEXT("figure_near_d"))?TEXT("THE STEPS IN THE GRAVEL"):TEXT("YOUR OBSERVATION");
+  :Is(TEXT("horizon_figure_d"))?TEXT("THE FIGURE ON THE RISE"):Is(TEXT("figure_near_d"))?TEXT("THE STEPS IN THE GRAVEL"):Is(TEXT("big_night"))?TEXT("THE ARRAY TURNING BY ITSELF ON REMOTE"):TEXT("YOUR OBSERVATION");
  return FString::Printf(TEXT("TO   SARO NIGHT DESK\nFM   DISTRICT OFFICE / DR. WARD\n\nRE %s, THE NIGHT OF %s.\nNOTED HERE ALREADY. NO NEED TO TELEX IT SEPARATELY.\nKEEP IT IN THE NIGHT FILE AS WRITTEN. NOTHING FURTHER.\n\nWARD"),What,*Date);
 }
 FString FS47SaroKnows::CheckText()
@@ -604,7 +632,7 @@ FString FS47SaroKnows::ThreadText(EClue C,bool bNight)
 TArray<FString> FS47SaroKnows::AllText()
 {
  TArray<FString> Out={MeridianText(TEXT("MONDAY, APRIL 28, 1986")),ContractText(),CallText(true,false),CallText(false,false),CallText(true,true),FolderText(),FolderText(251.),PlottedToast(251.),MissToast(230.),PlotRow(),CodewordThought(),AheadText(TEXT("MONDAY, APRIL 28, 1986")),
-  AheadText(TEXT("MONDAY, APRIL 28, 1986"),TEXT("landing_seen_d3")),AheadText(TEXT("MONDAY, APRIL 28, 1986"),TEXT("road_tracks_d3")),AheadText(TEXT("MONDAY, APRIL 28, 1986"),TEXT("horizon_figure_d3")),AheadText(TEXT("MONDAY, APRIL 28, 1986"),TEXT("figure_near_d3")),
+  AheadText(TEXT("MONDAY, APRIL 28, 1986"),TEXT("landing_seen_d3")),AheadText(TEXT("MONDAY, APRIL 28, 1986"),TEXT("road_tracks_d3")),AheadText(TEXT("MONDAY, APRIL 28, 1986"),TEXT("horizon_figure_d3")),AheadText(TEXT("MONDAY, APRIL 28, 1986"),TEXT("figure_near_d3")),AheadText(TEXT("MONDAY, APRIL 28, 1986"),TEXT("big_night")),
   GateText(TEXT("THURSDAY, MAY 1, 1986")),GateThread(),MineText(71.),MineThread(71.),MineReportLine(71.),CheckText(),AdHead(),AdBody(),PresentedText(TEXT("MONDAY, APRIL 28, 1986")),CheckAdHead(),CheckAdBody(),CashedLine(),KeptLine()};
  for(int32 I=0;I<S47SaroKnowsLocal::NClue;++I){Out.Add(ThreadTitle(EClue(I)));Out.Add(ThreadText(EClue(I),true));Out.Add(ThreadText(EClue(I),false));}
  for(const ECall C:{ECall::Tone,ECall::April,ECall::Breath,ECall::Second,ECall::NoAnswer,ECall::Dead})for(const int32 Ch:{1,2})Out.Add(CallWords(C,Ch));
@@ -794,6 +822,30 @@ bool FS47SaroKnows::SelfTest(TArray<FString>& Lines)
   {FState All;for(int32 I=0;I<N;++I){All.Fired.Add(IdOf(EClue(I)),2);All.Met.Add(IdOf(EClue(I)),3);}Note.Add(CountText(All));Note.Add(CountText(FState()));}
   bool bAsk=true;FString Asks;for(const FString& L:Note)if(L.Contains(TEXT("?"))){bAsk=false;Asks=L.Left(40);}
   Check(bAsk&&FString(ThreadText(EClue::Meridian)).StartsWith(TEXT("Telex copy line: MERIDIAN / ROUTING 7.")),Asks.IsEmpty()?FString(TEXT("LOOP-R5A: every notebook line notes a fact and asks nothing")):TEXT("LOOP-R5A: a question in the notebook: ")+Asks);
+ }
+ // LOOP-R11A-20261117: weeks three and four. Rounds on nights 18 and 24 (3 and 4), nothing sent to Ward, every hour of days 1 to 30
+ // looked at as Step does: her office notes the big night once, after day 16, the day after its night, in her hours, never twice;
+ // a sent night, a round before the third, or no MERIDIAN yet, never; and the note survives a Continue.
+ {
+  FState Ag;Ag.Fired.Add(TEXT("meridian"),2);Ag.Met.Add(TEXT("meridian"),3);Ag.Fired.Add(TEXT("wardahead"),5);Ag.Met.Add(TEXT("wardahead"),5);
+  int32 Count=0,At=0,Twice=0;
+  for(int32 Day=1;Day<=30;++Day)for(int32 Hour=0;Hour<24;++Hour)
+  {
+   FIn In;In.Day=Day;In.Hour=Hour;In.bWardHours=FS47Predecessor::WardHours(Day*86400.+Hour*3600.);
+   // Round 2's days after from 12, round 3's (the third) from 18 to 21, round 4's from 24 to 27
+   if(Day>=12&&Day<=15){In.BigRound=1;In.BigNight=12;}else if(Day>=18&&Day<=21){In.BigRound=2;In.BigNight=18;}else if(Day>=24&&Day<=27){In.BigRound=3;In.BigNight=24;}
+   if(!AheadAgainDue(Ag,In))continue;
+   if(Hour<8||Hour>=21||Day<=AheadAgainAfter||Day<=In.BigNight)++Twice;
+   ++Count;At=Day;Ag.AheadRound=In.BigRound+1;
+  }
+  FIn Sent;Sent.Day=19;Sent.BigRound=2;Sent.BigNight=18;Sent.bWardHours=true;Sent.bBigSent=true;
+  FIn Early=Sent;Early.bBigSent=false;Early.BigRound=1;Early.Day=17;Early.BigNight=16;
+  FIn Open=Sent;Open.bBigSent=false;
+  FState NoMeridian;FState Fresh=Ag;Fresh.AheadRound=0;
+  const FState Back=LoadState(S47J::Read(S47J::Write(SaveState(Ag))));
+  Check(Count==1&&At==19&&Twice==0&&Ag.AheadRound==3&&!AheadAgainDue(Fresh,Sent)&&!AheadAgainDue(Fresh,Early)&&AheadAgainDue(Fresh,Open)&&!AheadAgainDue(NoMeridian,Open)&&Back.AheadRound==3&&!AheadAgainDue(Back,Open)
+   &&!SaveState(Fresh)->HasField(TEXT("aheadRound"))&&AheadText(TEXT("X"),TEXT("big_night")).Contains(TEXT("THE ARRAY TURNING BY ITSELF ON REMOTE")),
+   FString::Printf(TEXT("LOOP-R11A: Ward's office notes the third or fourth big night once before it is sent (day %d, %d times), never twice, never at night, kept over a save"),At,Count));
  }
  return bAll;
 }

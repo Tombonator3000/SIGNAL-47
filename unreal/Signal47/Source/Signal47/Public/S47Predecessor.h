@@ -45,15 +45,17 @@ public:
  static constexpr int32 FieldToStay=1;
  // CasesToStay: routine alone does not keep the station (M7): the county wants at least one case carried through. LogsForPoint: the
  // night sheets count once, a little. CarriedWarn: from here Ward names the limit of the carried line in her own words.
- static constexpr int32 FiledFloor=10,PointsToStay=6,KnownEnough=10,TakenTooOften=3,FirstAssess=30,NoticeDays=7,CasesToStay=1,LogsForPoint=15,CarriedWarn=40,InspectorAfter=21,PayReplyDays=3;
+ static constexpr int32 FiledFloor=10,PointsToStay=6,KnownEnough=10,TakenTooOften=3,FirstAssess=30,NoticeDays=7,CasesToStay=1,LogsForPoint=15,CarriedWarn=40,InspectorAfter=24,PayReplyDays=3;
+ // LOOP-R11A-20261117 (critic: days 15 and 22 crowded, 27 to 29 empty): the inspector writes on day 25 (was 22).
  static constexpr double CleanQuality=.6;
  // M7, weeks three and four (S47PredecessorLate.cpp): the late cases from LateCaseDay, somebody gone from a post in town between
  // PostFrom and PostUntil when nobody has gone since AwayRest days, the Sky Watch's bulletin from LateCaseDay (from BulletinBy
  // whatever the van saw), wagon 23's trip meter from LateTripDay, and the thermos's letter ThermosReplyDays after it went.
- // M7-SPREAD-20261113 (M7): the bulletin by day 13 (its minute the night of day 15, not 17); and a late case nobody has gone to see
+ // M7-SPREAD-20261113 (M7): the bulletin by day 13 (its minute the night of day 15, not 17); LOOP-R11A-20261117 (the month's critic: day
+ // 15 is crowded since week two's round moved to 11 to 14) by day 15 again, its minute the night of day 17; and a late case nobody has gone to see
  // opens at the rack, the receiver log printing by itself, from PostOpenBy (somebody gone since an earlier day) and from RakedOpenBy
  // (the military in the last three nights, gone, and their ground not read): StepLateRack, LateRackDue.
- static constexpr int32 LateCaseDay=12,PostFrom=15,PostUntil=20,AwayRest=7,BulletinBy=13,LateTripDay=15,ThermosReplyDays=3,PostOpenBy=12,RakedOpenBy=18;
+ static constexpr int32 LateCaseDay=12,PostFrom=15,PostUntil=20,AwayRest=7,BulletinBy=15,LateTripDay=15,ThermosReplyDays=3,PostOpenBy=12,RakedOpenBy=18;
  static_assert(PostOpenBy>=LateCaseDay&&RakedOpenBy>=LateCaseDay&&BulletinBy>=LateCaseDay,"never before the late cases' own day");
  // What the station can show the county: cases carried through, the array mended, records that can be read, a few photographs,
  // and the work, which counts once it is there and no more for being piled up.
@@ -82,10 +84,16 @@ public:
  EOutcome Result() const{return Outcome;}
  bool HasLeft() const{return bLeft;}
  bool Ringing() const{return bRinging;}
- // Dr. Ward keeps office hours (WARD-PHONE-20261108): no call to or from him from 21:00 until 08:00. His letters, sheets and
+ // Dr. Ward keeps office hours (WARD-PHONE-20261108): no call to or from her from 21:00 until 08:00. Her letters, sheets and
  // answers wait in the tray and are told the next morning. Clock: the Freeform world clock in seconds.
  static bool WardHours(double Clock){const double H=FMath::Fmod(FMath::Max(0.,Clock),86400.)/3600.;return H>=8.&&H<21.;}
  bool WardAvailable() const;
+ // LOOP-R11A-20261117 (critic: the assessment came at any hour, by post): she decides on the day, in her hours, never at night;
+ // the morning of it she rings the operations phone first, and her letter follows (AssessSteps: "call", then "letter"). The day
+ // itself is FirstAssess, as it was. bMuted: the outcome told at once (EOutcome::Gone), the letter only.
+ static bool AssessDue(int32 Today,int32 AssessOn,double Clock){return Today>=AssessOn&&WardHours(Clock);}
+ static TArray<FString> AssessSteps(bool bMuted){return bMuted?TArray<FString>{TEXT("letter")}:TArray<FString>{TEXT("call"),TEXT("letter")};}
+ static FString AssessCall(bool bByPost);
  int32 TrayCount() const{return Tray.Num();}
  // Whether this paper of hers waits unread in the OPS tray (ReadDoc takes it out).
  bool InTray(const FString& Id) const{return Tray.Contains(Id);}

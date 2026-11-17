@@ -379,7 +379,7 @@ void FS47Predecessor::StepNews(double Dt)
  // LOOP-R3A-20261116: the new game's letter is short; how she assesses the station comes on its own sheet with the day's round (Monday,
  // the first day), never twice (read: Seen; waiting: the tray, the box or the carrier's bag)
  {const FString Rules=TEXT("rules");if(!bOlder&&!Seen.Contains(Rules)&&!Tray.Contains(Rules)&&!InMailbox(Rules)&&!(F.Mail&&F.Mail->Coming(TEXT("ward:")+Rules)))Send(Rules);}
- // Ward's office is shut from 21:00 to 08:00: his letter and his answers wait in the tray and are told the next morning.
+ // Ward's office is shut from 21:00 to 08:00: her letter and her answers wait in the tray and are told the next morning.
  const bool bWardOpen=WardAvailable();
  // Not during the first shift, which clears its own messages at the end: told after it, wherever the letter lies (M7).
  if(bWardOpen&&!bLetterTold&&!F.InTutorial()&&(Tray.Contains(Letter)||InMailbox(Letter)))
@@ -412,7 +412,7 @@ void FS47Predecessor::StepNews(double Dt)
   UE_LOG(LogTemp,Display,TEXT("S47: predecessor: week %d note, filed %d, pace %.2f, points %d of %d, taken %d"),Week,C.Filed,Pace,Points(C),PointsToStay,C.Taken);
   M->RequestAutosave();
  }
- // Day 22: the county's inspector writes ahead of the assessment (M7), about the first thing he will look at.
+ // Day 25 (LOOP-R11A-20261117; was 22): the county's inspector writes ahead of the assessment (M7), about the first thing he will look at.
  if(bWardOpen&&Outcome==EOutcome::None&&Today>=OpensDay+InspectorAfter&&Today<AssessDay&&!Seen.Contains(TEXT("inspector")))
  {
   Seen.Add(TEXT("inspector"));
@@ -472,7 +472,8 @@ void FS47Predecessor::StepNews(double Dt)
  StepBench();
  StepDale();
  // The assessment. It costs nothing that was secured; it only reads it.
- if(Today>=AssessDay&&Outcome==EOutcome::None&&!F.InTutorial()&&!M->OneAtATime()&&!(M->World&&M->World->bDriving))
+ // LOOP-R11A-20261117: in her hours only (AssessDue), so that her call can come first.
+ if(AssessDue(Today,AssessDay,F.Clock())&&Outcome==EOutcome::None&&!F.InTutorial()&&!M->OneAtATime()&&!(M->World&&M->World->bDriving))
  {
   Outcome=Decide(Count());Decided();
   M->RequestAutosave(true);
@@ -826,13 +827,23 @@ void FS47Predecessor::Decided()
  F.RecordEvidence(AssessKey(),Text);
  // The assessment comes by post like her other letters; the one to the next operator is read at once, as before.
  const bool bByPost=!bMutedOutcome&&F.Mail&&F.Mail->Live();
- if(bMutedOutcome)Tray.AddUnique(TEXT("assessment"));else Send(TEXT("assessment"));
- UE_LOG(LogTemp,Display,TEXT("S47: predecessor: assessment day %d: %s (filed %d, concluded %d, dishes %d, arrears %d, originals %d, photos %d, known %d, taken %d); nothing removed%s"),F.Day(),NameOf(Outcome),C.Filed,C.Concluded,C.Dishes,C.Arrears,C.Originals,C.Photos,C.Known,C.Taken,bByPost?TEXT(", by post"):TEXT(""));
- if(M->UI)
+ // LOOP-R11A-20261117: her call first, the letter after it
+ for(const FString& Step:AssessSteps(bMutedOutcome))
  {
-  if(bMutedOutcome)OpenAssessment();
-  else M->UI->Toast(bByPost?TEXT("Dr. Ward has made her assessment. It comes in the mail."):TEXT("Dr. Ward's assessment is in the OPS tray."),6);
+  if(Step==TEXT("call"))
+  {
+   if(M->Audio){FS47Sound O;O.Gain=.4f;M->Audio->Sfx(TEXT("phoneRing"),O);}
+   if(M->UI)M->UI->Toast(AssessCall(bByPost),8);
+   UE_LOG(LogTemp,Display,TEXT("S47: predecessor: Dr. Ward rings about the assessment, day %d"),F.Day());
+  }
+  else if(bMutedOutcome)Tray.AddUnique(TEXT("assessment"));else Send(TEXT("assessment"));
  }
+ UE_LOG(LogTemp,Display,TEXT("S47: predecessor: assessment day %d: %s (filed %d, concluded %d, dishes %d, arrears %d, originals %d, photos %d, known %d, taken %d); nothing removed%s"),F.Day(),NameOf(Outcome),C.Filed,C.Concluded,C.Dishes,C.Arrears,C.Originals,C.Photos,C.Known,C.Taken,bByPost?TEXT(", by post"):TEXT(""));
+ if(M->UI&&bMutedOutcome)OpenAssessment();
+}
+FString FS47Predecessor::AssessCall(bool bByPost)
+{
+ return FString::Printf(TEXT("The operations phone rings. Dr. Ward, short: \"I've made my assessment. %s Read all of it before you call me back.\" She hangs up."),bByPost?TEXT("The letter is in the mail this morning."):TEXT("The letter is in your tray."));
 }
 
 // ---------- dates and papers ----------
@@ -2140,7 +2151,27 @@ bool FS47Predecessor::SelfTest(TArray<FString>& Lines)
     TEXT("the empty post's log prints by itself from day 12, the day after somebody went, never with nobody gone"));
    Check(!LateRackDue(Raked,17,0,true,false)&&LateRackDue(Raked,18,0,true,false)&&!LateRackDue(Raked,20,0,false,false)&&!LateRackDue(Raked,20,0,true,true)&&!LateRackDue(FS47FreeformCases::MinuteLine,25,3,true,false),
     TEXT("the raked ground's log from day 18, only after the military came and their ground was not read; the printed minute keeps its chart"));
-   Check(BulletinBy>=LateCaseDay&&BulletinBy+2<=15&&PostOpenBy==12&&RakedOpenBy==18,TEXT("the bulletin by day 13, its minute by the night of day 15"));
+   Check(BulletinBy>=LateCaseDay&&BulletinBy+2==17&&PostOpenBy==12&&RakedOpenBy==18,TEXT("the bulletin by day 15, its minute by the night of day 17 (LOOP-R11A)"));
+   // LOOP-R11A-20261117 (the month's critic: day 15 and 22 crowded, 27 to 29 empty): from day 15 to 30, for any seed, never more than
+   // two days in a row with nothing of the month's own: Ward's Monday sheet, a big night and its three days after, the printed minute,
+   // her office's note of the big night, the inspector, the last week's and the last three days' word, the assessment.
+   {
+    constexpr int32 OpensDay1=1; // a new game's trail opens on day 1 (Begin)
+    int32 Bad=0,Worst=0;
+    for(int32 Seed=1;Seed<=500;++Seed)
+    {
+     TArray<int32> Days={BulletinBy+2,OpensDay1+InspectorAfter,FirstAssess-7,FirstAssess-3,FirstAssess};
+     for(int32 D=15;D<=30;++D)if(D%7==1)Days.Add(D);
+     const FS47Happenings::FBigPlan A=FS47Happenings::BigPlanFor(Seed);
+     FS47Happenings::FBigPlan B=FS47Happenings::BigPlanAt(Seed,1,{A.Variant});B.Night=FS47Happenings::BigRoundNight(B.Night,1,A.Night);
+     FS47Happenings::FBigPlan C=FS47Happenings::BigPlanAt(Seed,2,{A.Variant,B.Variant});C.Night=FS47Happenings::BigRoundNight(C.Night,2,B.Night);
+     FS47Happenings::FBigPlan Dd=FS47Happenings::BigPlanAt(Seed,3,{A.Variant,B.Variant,C.Variant});Dd.Night=FS47Happenings::BigRoundNight(Dd.Night,3,C.Night);
+     for(const int32 N:{B.Night,C.Night,Dd.Night})for(int32 K=0;K<=FS47Happenings::BigDaysAfter;++K)Days.Add(N+K);
+     Days.Add(FMath::Max(C.Night+1,FS47SaroKnows::AheadAgainAfter+1));
+     if(!FS47SaroKnows::SpreadOk(Days,15,30)){++Bad;Worst=Seed;}
+    }
+    Check(Bad==0&&InspectorAfter+OpensDay1==25,*FString::Printf(TEXT("LOOP-R11A: from day 15 to 30 never more than two quiet days in a row (500 seeds, %d over, the last seed %d); the inspector on day 25"),Bad,Worst));
+   }
   }
   // The trail after wagon 23: the trip meter, the attendant's thermos once it has been read, and the letter that answers it.
   const X::FPerson* Att=X::Person(TEXT("attendant"));
@@ -2175,6 +2206,21 @@ bool FS47Predecessor::SelfTest(TArray<FString>& Lines)
  const auto Stamp=[](int32 Day,double Hour){return double(Day)*86400.+Hour*3600.;};
  Check(WardHours(Stamp(0,8))&&WardHours(Stamp(3,12))&&WardHours(Stamp(3,20.99))&&!WardHours(Stamp(3,21))&&!WardHours(Stamp(3,23.5))&&!WardHours(Stamp(4,0))&&!WardHours(Stamp(4,7.99))&&WardHours(Stamp(4,8)),TEXT("Dr. Ward is on the phone from 08:00 to 21:00 and not at night, on any day"));
  Check(Shut.WardAvailable(),TEXT("without a game running the office is not claimed to be shut"));
+ // LOOP-R11A-20261117: the assessment is decided in her hours on its day or after, never at night; her call before her letter
+ {
+  bool bHours=!AssessDue(29,FirstAssess,Stamp(29,12))&&!AssessDue(30,FirstAssess,Stamp(30,7.99))&&AssessDue(30,FirstAssess,Stamp(30,8))&&!AssessDue(31,FirstAssess,Stamp(31,22));
+  for(int32 Day=25;Day<=35;++Day)for(int32 Q=0;Q<96;++Q){const double Clock=Stamp(Day,Q*.25);if(AssessDue(Day,FirstAssess,Clock)){const double H=Q*.25;bHours&=H>=8&&H<21&&Day>=FirstAssess;}}
+  const TArray<FString> Told=AssessSteps(false),Muted=AssessSteps(true);
+  bHours&=Told.Num()==2&&Told[0]==TEXT("call")&&Told[1]==TEXT("letter")&&Muted.Num()==1&&Muted[0]==TEXT("letter")&&FirstAssess==30;
+  bHours&=AssessCall(true).Contains(TEXT("in the mail"))&&AssessCall(false).Contains(TEXT("tray"))&&!AssessCall(true).Contains(TEXT("47"));
+  Check(bHours,TEXT("LOOP-R11A: the assessment is decided on day 30 or after, from 08:00 to 21:00 only, and she rings before the letter"));
+ }
+ // LOOP-R11A-20261117: Reyes had the nights until the night of the 13th, as everything else says; nothing says "until April 14"
+ {
+  bool bDate=X::WhatYouKnow().Contains(TEXT("until the night of April 13"))&&!X::WhatYouKnow().Contains(TEXT("April 14"));
+  for(const FString& T:AllText())bDate&=!T.Contains(TEXT("until April 14"));
+  Check(bDate,TEXT("LOOP-R11A: the end page and every paper of hers say the nights ended the night of April 13"));
+ }
  // LOOP-R10A (9): a desk-stayer on the big night (its seeded hour, FS47Happenings::BigPlanFor) hears his empty channel once, at the
  // hour his bench goes empty (0.75 h before), stepped a minute at a time as StepDale asks; away from the desk, not at all.
  {

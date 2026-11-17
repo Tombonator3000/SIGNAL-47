@@ -21,6 +21,7 @@
 #include "S47Rhythm.h"
 #include "S47SaroNight.h"
 #include "S47SaroPower.h"
+#include "S47SaroKnows.h"
 #include "S47ScriptPlayer.h"
 #include "S47Story.h"
 #include "S47Taken.h"
@@ -190,7 +191,7 @@ namespace S47Big
  // place, distance and instruction in other words (he knows it has happened before; then he is worn and looks after the operator). A new text has
  // no recorded take (the bank is found by the whole text), so it plays as text only until it is recorded.
  enum EDale{DSee,DNudge,DArray,DGo,DWard,DFirst,DSlept,DLast,DSlip,DCount};
- const TCHAR* const DaleAlt[2][DCount]={
+ const TCHAR* const DaleAlt[3][DCount]={
   {TEXT("Again. Bearing {azwords} from the station, low on the horizon, out past {place}. The dishes went round to it by themselves, same as before. Look that way."),
    TEXT("Look {way} of the station, over {place}. Same sky as last time. Go and look, before it stops."),
    TEXT("Herrgott. The printer ran by itself again: all channels over range, nine seconds, every one on {azwords}. The array is looking there. I did not tell it to. I did not tell it last time either."),
@@ -208,9 +209,21 @@ namespace S47Big
    TEXT("Herrgott. Again. Every dish on remote is looking at {az} this morning, {el} degrees up. I am tired of saying it. Not on my log. Are you all right?"),
    TEXT("Herrgott. You slept through it. Good. Sleep when you can. Every dish on remote is looking at {az} this morning, {el} degrees up. Not on my log."),
    TEXT("Leave the array where it is until I have read the encoders. If you go out there, go by daylight and take the walkie. And call me if anything is wrong. Any hour. Out."),
-   TEXT("A slip by the phone, in a hard square hand: \"Array on remote all at {az} this morning, {el} up. Again. Not me. If you go out to {place}, go by day, take the walkie, and come back. D.\"")}};
+   TEXT("A slip by the phone, in a hard square hand: \"Array on remote all at {az} this morning, {el} up. Again. Not me. If you go out to {place}, go by day, take the walkie, and come back. D.\"")},
+  // LOOP-R11A-20261117 (the month's critic: the last round said round three's words again): round 3, the fourth and last, in his own
+  // voice once more: past worn, keeping his own count, and wanting it written down properly. Text only until it is recorded.
+  {TEXT("Bearing {azwords} from the station, out past {place}, low on the horizon. Four times this month, Mensch. The dishes did not wait for me. Look that way, and remember what you see."),
+   TEXT("Look {way} of the station, over {place}. Do not make me say it twice tonight. Look, and then you come back inside."),
+   TEXT("Herrgott. The printer, all channels over range, nine seconds, every one on {azwords}. Same as the other three. I have the strips on my bench in a row now. The array is still looking there."),
+   TEXT("Out at {place}, {miles} from the station. Put it on your map. Daylight, the walkie on you, the ground first. And this time you bring me back what you find, not a story."),
+   TEXT("Write it in the night log now: the hour, the bearing, what you saw. All of it, before Ward reads it somewhere else first. Verstanden?"),
+   TEXT("Herrgott. Every dish on remote is looking at {az} this morning, {el} degrees up. Four mornings like this. Not on my log. Not on yours. I am starting to keep my own."),
+   TEXT("Herrgott. You slept through it. Every dish on remote is looking at {az} this morning, {el} degrees up, the yard lamps full of moths. Four times now. Not on my log."),
+   TEXT("Leave the array where it is until I have read the encoders. Daylight, the walkie, and you tell me before you go. This one I want written down properly. Out."),
+   TEXT("A slip by the phone, in a hard square hand: \"Array on remote all at {az} this morning, {el} up. Fourth time. Not me. If you go out to {place}, go by day, take the walkie, write it all down. D.\"")}};
  const TCHAR* const Dale0[DCount]={DaleSee,DaleNudge,DaleArray,DaleGo,DaleWard,DaleFirst,DaleSlept,DaleLast,Slip};
- const TCHAR* DaleFor(int32 Round,int32 K){return Round<=0?Dale0[K]:DaleAlt[FMath::Min(Round,2)-1][K];}
+ const TCHAR* DaleFor(int32 Round,int32 K){return Round<=0?Dale0[K]:DaleAlt[FMath::Min(Round,int32(UE_ARRAY_COUNT(DaleAlt)))-1][K];}
+ static_assert(UE_ARRAY_COUNT(DaleAlt)==FS47Happenings::BigRounds-1,"his own words for every round after the first");
  // On the CB from somebody else out on the road, as the shape stands: first line, second line, for each shape.
  const TCHAR* const CbLive[3][2]={
   {TEXT("Breaker one-nine, anybody else seeing this? There's a light standing straight up out past {place}. I'm {from} and I can read my map by it."),TEXT("It's just standing there, like a post. And my radio's singing one note at me.")},
@@ -251,6 +264,14 @@ namespace S47Big
  }
  // CHAIN-4-20261109: where a later round stands, from the event places as the happenings draw them (PickFor): the same open land as
  // the first (BigSite), 900 m to 3600 m from SARO (anywhere when nothing is), by the seed, the night and the round; never one of Before.
+ // LOOP-R11A-20261117 (the month's critic: the threads never meet): the last round, once April's bearing is plotted on TRACKING
+ // (FS47SaroKnows BearingDay), stands at the place it points to (FS47SaroKnows::BearingPlace, the mine) unless a round stood there
+ // already; otherwise as drawn. Never said why: the lights are simply out there, on the line in the file.
+ FString RoundPlace(int32 Round,bool bBearing,const TArray<FString>& Before,const FString& Drawn)
+ {
+  const FString Bearing=FS47SaroKnows::BearingPlace;
+  return Round>=FS47Happenings::BigRounds-1&&bBearing&&!Before.Contains(Bearing)?Bearing:Drawn;
+ }
  FString PlaceFor(const FS47EventPlaces& E,int32 Seed,int32 Night,int32 Round,const FVector2D& Saro,const TArray<FString>& Before)
  {
   using T=ES47PlaceTrait;
@@ -566,7 +587,8 @@ bool FS47Happenings::BigSite(int32 Night,double Clock)
  if(BigRound>0&&F->EventPlaces)
  {
   double Sx=0,Sz=0;S47OpenLand::RoadOf(TEXT("saro"),9,0,Sx,Sz);
-  const FString Id=S47Big::PlaceFor(*F->EventPlaces,F->Seed(),Night,BigRound,FVector2D(Sx,Sz),Before);
+  const bool bBearing=F->SaroKnows&&F->SaroKnows->State().BearingDay>0;
+  const FString Id=S47Big::RoundPlace(BigRound,bBearing,Before,S47Big::PlaceFor(*F->EventPlaces,F->Seed(),Night,BigRound,FVector2D(Sx,Sz),Before));
   if(const FS47EventPlace* E=Id.IsEmpty()?nullptr:F->EventPlaces->Find(Id)){S.Place=E->Id;S.Title=E->Title;S.X=E->X;S.Z=E->Z;S.bSet=true;}
  }
  const auto Again=[&](const FSpot& Got){return Got.bSet&&BigPast.ContainsByPredicate([&](const FBigPast& Was){return Was.Title==Got.Title;});};
@@ -1308,6 +1330,21 @@ bool FS47Happenings::BigSelfTest(TArray<FString>& Lines)
    Missing+=(P0.IsEmpty()||P1.IsEmpty()||P2.IsEmpty()||P3.IsEmpty())?1:0;Twice+=(P0==P1||P0==P2||P1==P2||P3==P0||P3==P1||P3==P2)?1:0;
   }
   Check(Missing==0&&Twice==0,FString::Printf(TEXT("CHAIN-4: four places, never one twice (300 games: %d without a place, %d with one twice)"),Missing,Twice));
+  // LOOP-R11A-20261117: with April's bearing plotted, the fourth round stands at the place it points to (unless a round stood there),
+  // the earlier rounds and an unplotted game as drawn; and that place is one the rounds can stand at.
+  {
+   const FString Mine=FS47SaroKnows::BearingPlace;
+   const FS47EventPlace* At=E.Find(Mine);
+   bool bMeet=At&&At->Id==Mine;
+   for(int32 Seed=1;Seed<=60;++Seed)
+   {
+    const FBigPlan A=BigPlanFor(Seed),Fourth=BigPlanAt(Seed,3,{A.Variant,(A.Variant+1)%3,(A.Variant+2)%3});
+    const FString Drawn=S47Big::PlaceFor(E,Seed,Fourth.Night,3,FVector2D(SaroX,SaroZ),{});
+    bMeet&=S47Big::RoundPlace(3,true,{},Drawn)==Mine&&S47Big::RoundPlace(3,false,{},Drawn)==Drawn&&S47Big::RoundPlace(2,true,{},Drawn)==Drawn
+     &&S47Big::RoundPlace(3,true,{Mine},Drawn)==Drawn&&S47Big::RoundPlace(0,true,{},Drawn)==Drawn;
+   }
+   Check(bMeet,TEXT("LOOP-R11A: with the April bearing plotted, the fourth round stands at its place; otherwise, or once a round stood there, as drawn"));
+  }
   // An older save that has had the first: it gets the next two, and the first is still the first (the week's case is planned on it).
   S47J::FObj Old=S47J::New();S47J::Set(Old,TEXT("night"),2);S47J::Set(Old,TEXT("variant"),1);S47J::Set(Old,TEXT("saw"),true);S47J::Set(Old,TEXT("title"),FString(TEXT("the dry lake")));S47J::Set(Old,TEXT("place"),FString(TEXT("land:dry_lake")));
   FS47Happenings H(nullptr);H.ResetBig();H.LoadBig(Old);
@@ -1423,7 +1460,7 @@ bool FS47Happenings::BigSelfTest(TArray<FString>& Lines)
   // DALE-ROUNDS-20261110: three rounds, three wordings; each keeps the bearing, place, distance and way, and none says what it must not.
   using namespace S47Big;
   bool bFilled=true,bClean=true;FString Why;
-  for(int32 K=0;K<DCount;++K)for(int32 Rd=0;Rd<3;++Rd)
+  for(int32 K=0;K<DCount;++K)for(int32 Rd=0;Rd<FS47Happenings::BigRounds;++Rd)
   {
    const FString F=Fill(DaleFor(Rd,K),TEXT("the salt lick"),175,TEXT("south"),Miles(2018));
    const FString P=Put(DaleFor(Rd,K),TEXT("the salt lick"),FString(),FString(),175,4);
@@ -1434,9 +1471,13 @@ bool FS47Happenings::BigSelfTest(TArray<FString>& Lines)
    for(const TCHAR* Not:{TEXT("47"),TEXT("1947"),TEXT("8.15"),TEXT("cable"),TEXT("Tom"),TEXT("silhouette"),TEXT("taken"),TEXT("alien"),TEXT("UFO"),TEXT("saucer"),TEXT("Reyes")})if(F.Contains(Not)||P.Contains(Not)){bClean=false;Why=F.Left(40);}
    if(!S47Hap::Clean(F)||S47Hap::Concluding(F)){bClean=false;Why=F.Left(40);}
    if(Rd>0&&FString(DaleFor(Rd,K))==FString(DaleFor(0,K))){bFilled=false;Why=F.Left(40);}
+   // LOOP-R11A-20261117: no round says another round's words
+   for(int32 Was=1;Was<Rd;++Was)if(FString(DaleFor(Rd,K))==FString(DaleFor(Was,K))){bFilled=false;Why=F.Left(40);}
   }
-  Check(bFilled&&bClean&&FString(DaleFor(0,DSee))==FString(DaleSee)&&FString(DaleFor(1,DSee))!=FString(DaleFor(2,DSee))&&FString(DaleFor(0,DSee))!=FString(DaleFor(1,DSee))&&DaleFor(5,DGo)==DaleFor(2,DGo)&&DaleFor(-1,DGo)==DaleGo,
-   TEXT("BIG-ROUNDS: round 0 is as it was, rounds 2 and 3 have their own wording for every line on the walkie, all with bearing, place, distance and way filled, none saying what it must not ")+Why);
+  bool bFourth=true;for(int32 K=0;K<DCount;++K)bFourth&=FString(DaleFor(3,K))!=FString(DaleFor(2,K))&&FString(DaleFor(9,K))==FString(DaleFor(3,K));
+  Check(bFourth,TEXT("LOOP-R11A: the fourth round has its own words for every line on the walkie, never the third's, and later rounds keep the fourth's"));
+  Check(bFilled&&bClean&&FString(DaleFor(0,DSee))==FString(DaleSee)&&FString(DaleFor(1,DSee))!=FString(DaleFor(2,DSee))&&FString(DaleFor(0,DSee))!=FString(DaleFor(1,DSee))&&DaleFor(5,DGo)==DaleFor(3,DGo)&&DaleFor(-1,DGo)==DaleGo,
+   TEXT("BIG-ROUNDS: round 0 is as it was, rounds 2, 3 and 4 have their own wording for every line on the walkie, all with bearing, place, distance and way filled, none saying what it must not ")+Why);
  }
  {
   using namespace S47Big;

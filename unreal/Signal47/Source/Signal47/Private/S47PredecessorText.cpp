@@ -301,7 +301,7 @@ const TArray<FBark>& Barks()
   {TEXT("copter"),TEXT("visit:military_seen"),8,TEXT("Helicopter low over the land this morning, and two cars that are not the county's. You did not see them. No. You write down that you did, with the time.")},
   {TEXT("thermos"),TEXT("talk_attendant_thermos"),15,TEXT("The attendant says you have the thermos from unit 23. Tag it and put it in the outgoing tray; the district runs it to Socorro. Do not drink from it, Mensch.")},
   {TEXT("trip"),TEXT("trip"),15,TEXT("You were out at wagon 23 again, reading the dash? The deputy read it in April. He wrote down the number and not one word of what he thought. Do the same.")},
-  {TEXT("inspector"),TEXT("inspector"),22,TEXT("The county inspector wrote to you? He wrote to my bench too. He wants to know whether the array moves. I said ask the operator. So make it move.")},
+  {TEXT("inspector"),TEXT("inspector"),25,TEXT("The county inspector wrote to you? He wrote to my bench too. He wants to know whether the array moves. I said ask the operator. So make it move.")},
   {TEXT("skywatch"),TEXT("visit:let_in"),5,TEXT("You let the people with the van into my station? They read my logbooks. I know, because the logbooks are in order now, and they never are.")},
   {TEXT("filed"),TEXT("filed:case"),8,TEXT("You filed an assessment. Now the county reads it and rings my bench to ask what it means, and I say ask the operator. Do not make me a liar.")},
   {TEXT("halfway"),TEXT("array_low"),14,TEXT("Two weeks, and half my array is still lying on its back. Ward reads that line first, the county second, and I read it every morning. Mend something.")},
@@ -468,7 +468,7 @@ FString KnowsEnough(const FString& Dated,int32 Filed,int32 Concluded,int32 Dishe
 }
 FString WhatYouKnow()
 {
- return TEXT("What you have, in your hand and in Reyes's: Reyes had the nights at SARO until April 14. Mara Ortiz was called out that same night. The originals of that night are gone from the file. Neither of them has been seen since. Nobody you have spoken to says anything else, and nobody says why.");
+ return TEXT("What you have, in your hand and in Reyes's: Reyes had the nights at SARO until the night of April 13. Mara Ortiz was called out that same night. The originals of that night are gone from the file. Neither of them has been seen since. Nobody you have spoken to says anything else, and nobody says why.");
 }
 FString ClosedOriginals(const FString& Dated,int32 Filed,int32 Concluded,int32 Dishes,int32 Arrears,int32 Originals,int32 Photos,const FString& CloseOn)
 {
