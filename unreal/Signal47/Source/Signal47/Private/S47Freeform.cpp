@@ -2914,7 +2914,12 @@ void FS47FreeformSession::OpenTracking()
  TArray<S47Kit::FW> Rows;
  // R8A-20261117: the right column a little wider, so POINT ARRAY's reason takes two lines and not four
  Rows.Add(T::Columns({{.26f,S47Kit::Col({Source,Cal})},{.44f,Plot},{.30f,S47Kit::Col(Right)}},12));
- Rows.Add(T::Small(TEXT("Watch the actual dishes through the window. Up to three isolated antennas permit slower acquisition (24/27: 79% rate); fewer than 24 block array measurements until repaired.")));
+ {
+  // PT-RATECURVE-20261117: the numbers from the rate itself, not written in (with the wear on, six is the least and each repair is faster)
+  const bool bWear=Field&&Field->ArrayWear().bActive;const int32 Least=bWear?FS47ArrayWear::MinDishes:24,Now=AvailableDishCount();
+  auto Rate=[bWear](int32 N){return 100*(bWear?FS47ArrayWear::RateForCount(N):MeasurementRateForCount(N));};
+  Rows.Add(T::Small(FString::Printf(TEXT("Watch the actual dishes through the window. Fewer antennas mean slower acquisition (%d/27 now: %.0f%% rate; %d/27: %.0f%%; 27/27: 100%%); fewer than %d block array measurements until repaired."),Now,Rate(Now),Least,Rate(Least),Least)));
+ }
  const FString Page=TEXT("TRACKING / ARRAY CONTROL");
  T::HideTitleTab(Page); // TOM-TRACK-20261117: no «TRACKING / ARRAY CONTROL» box under SARO TRACKING
  OpenTerminal(2,Page,S47Kit::Col(Rows),true);

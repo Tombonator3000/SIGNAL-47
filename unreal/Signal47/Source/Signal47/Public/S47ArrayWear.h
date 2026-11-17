@@ -16,7 +16,7 @@ public:
  static constexpr int32 MinDishes=6;
  static const TArray<FBranch>& Branches();
  static const FBranch* Branch(const FString& Id);
- static double RateForCount(int32 Count); // joins the existing pair-count rate at 24 antennas
+ static double RateForCount(int32 Count); // 0 under six, half at twelve, rising early to 1 at 27 (PT-RATECURVE-20261117)
  // PT-DISHMOTOR-20261117 (Tom, d98: after the S-16 repair the dish turned "veeery slowly"): the test slew after a repair. AS47Web turns a
  // dish at Slew deg/s in azimuth and 0.6 of it in elevation, along the raw difference (no wrap), so from the parked el 12 at the normal
  // 2.2 a turn back to the array took 25 s for the elevation alone and up to 160 s across the azimuth. SlewSeconds: that turn's length;
