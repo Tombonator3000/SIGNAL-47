@@ -6247,6 +6247,8 @@ FString FS47FreeformSession::TraceBookLine(int32 Day,double Clock,const FString&
  if(!Place.IsEmpty())Out+=TEXT(" / ")+Place.ToUpper();
  return Out+FString::Printf(TEXT(" / %s / %s"),Kind,*Text.Left(150));
 }
+// The self-test is one 1400-line function; optimising it in packaged builds took clang to ~24 GB and starved d89 packaging.
+UE_DISABLE_OPTIMIZATION_SHIP
 bool FS47FreeformSession::SelfTest(TArray<FString>& Lines)
 {
  bool OK=S47CaptureSound::SelfTest(Lines);auto Check=[&](bool B,const TCHAR* Name){OK&=B;Lines.Add(FString(B?TEXT("PASS "):TEXT("FAIL "))+Name);};
@@ -7678,6 +7680,7 @@ bool FS47FreeformSession::SelfTest(TArray<FString>& Lines)
  OK&=SkySelfTest(Lines); // RX-ACQUIRE-SKY-20261113 (S47FreeformSky.cpp, S47SkyAcquire.cpp, SS47SkyChart.cpp)
  S.Stop();R.Stop();return OK;
 }
+UE_ENABLE_OPTIMIZATION_SHIP
 
 bool FS47FreeformSession::ValidJournalHint(const FString& Id)const
 {
