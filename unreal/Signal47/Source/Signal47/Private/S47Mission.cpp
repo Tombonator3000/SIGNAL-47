@@ -102,6 +102,11 @@ namespace S47Mission
   if(!Sc||!Sc->bDramatic||F.bDriving)return false;
   return Sc->Anchor.IsEmpty()||!F.Near||F.Near(Sc->Anchor,LeaveOf(*Sc));
  }
+ bool EventHoldsScene(bool bHoldsPlayer,bool bOwnDramatic,bool bWhereKnown,double DistanceM,double RangeM)
+ {
+  if(bHoldsPlayer)return true;
+  return bOwnDramatic&&bWhereKnown&&FMath::IsFinite(DistanceM)&&DistanceM>=0&&DistanceM<=RangeM;
+ }
  TArray<FString> HeldPlaces(const FS47MissionDef& Def,const FS47MissionState& S,int32 Night)
  {
   TArray<FString> Out;
@@ -168,6 +173,9 @@ namespace S47Mission
   F.bBusy=true;Check(Step(D,St,F,.1,Sc)==ES47MissionStep::Waiting&&St.Active.IsEmpty()&&St.Pending==TEXT("big")&&!HoldsSlot(D,St,F),TEXT("a dramatic scene waits while another dramatic event has the place"));
   F.bBusy=false;Check(Step(D,St,F,.1,Sc)==ES47MissionStep::Started&&St.Active==TEXT("big")&&St.Pending.IsEmpty()&&HoldsSlot(D,St,F),TEXT("and starts when the place is free, holding it"));
   F.bDriving=true;Check(!HoldsSlot(D,St,F),TEXT("never holds the place while the player drives"));
+  // MISSION-WAIT-PLACE-20261117: the dusk orb at the array (~575 m from the farm) no longer holds the barn; one at the scene does
+  Check(!EventHoldsScene(false,true,true,575)&&!EventHoldsScene(false,true,false,0)&&!EventHoldsScene(false,false,true,10)&&!EventHoldsScene(false,true,true,TNumericLimits<double>::Max()),TEXT("an event at another place (far, or in another area) does not hold a planned scene"));
+  Check(EventHoldsScene(false,true,true,30)&&EventHoldsScene(false,true,true,HoldRangeM)&&EventHoldsScene(true,false,false,0)&&HoldRangeM>=100&&HoldRangeM<=400,TEXT("one at the same place holds it, and so does a danger holding the player anywhere"));
   Check(Step(D,St,F,.1,Sc)==ES47MissionStep::Interrupted&&St.Active.IsEmpty()&&!St.Has(TEXT("big"))&&St.Phase==TEXT("b"),TEXT("driving off interrupts it, not seen, the phase kept"));
   F.bDriving=false;Step(D,St,F,.1,Sc);Dist=31;Check(!HoldsSlot(D,St,F)&&Step(D,St,F,.1,Sc)==ES47MissionStep::Interrupted&&!St.Has(TEXT("big")),TEXT("going away interrupts it and frees the place"));
   Dist=5;Step(D,St,F,.1,Sc);F.bNight=false;Check(Step(D,St,F,.1,Sc)==ES47MissionStep::Interrupted&&St.Active.IsEmpty()&&St.Phase==TEXT("b"),TEXT("dawn ends what is under way, the phase and notes kept"));
