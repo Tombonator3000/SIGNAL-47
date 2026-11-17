@@ -103,6 +103,12 @@ namespace S47Mission
  SIGNAL47_API void End(const FS47MissionDef& Def,FS47MissionState& S,bool bWhole,int32 Night);
  // The Director's event place is held: a dramatic scene under way, the player there and not driving.
  SIGNAL47_API bool HoldsSlot(const FS47MissionDef& Def,const FS47MissionState& S,const FS47MissionFacts& F);
+ // MISSION-WAIT-PLACE-20261117 (Tom's d99 test: the dusk orb at SARO's array held the barn scene at the farm, ~575 m away, for its whole
+ // visit): what makes a planned scene wait (FS47MissionFacts::bBusy). Something holding the player (a taking, the road's craft, a visit on
+ // the ground, the week's case) holds it anywhere; the Director's own dramatic event only where it is known to be within RangeM of the
+ // player (scenes start only at their anchor, so the player stands for the scene). An event elsewhere, or in another area, never does.
+ inline constexpr double HoldRangeM=200;
+ SIGNAL47_API bool EventHoldsScene(bool bHoldsPlayer,bool bOwnDramatic,bool bWhereKnown,double DistanceM,double RangeM=HoldRangeM);
  // MISSION-PLACES-20261116: the places random events keep away from on this night (FS47MissionPlace).
  SIGNAL47_API TArray<FString> HeldPlaces(const FS47MissionDef& Def,const FS47MissionState& S,int32 Night);
  // -S47SelfTest: phases, gates, waiting, interruptions, the save, one credit per photograph.

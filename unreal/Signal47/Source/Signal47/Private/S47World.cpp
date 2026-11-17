@@ -19,6 +19,7 @@
 #include "S47EveningVisual.h"
 #include "S47Timeline.h"
 #include "S47CalicheAccess.h"
+#include "S47CB.h"
 #include "S47Keys.h"
 
 #include "Engine/TextureRenderTarget2D.h"
@@ -48,6 +49,7 @@
 #include "S47Obj.h"
 #include "S47OldRoad.h"
 #include "S47TownSites.h"
+#include "S47LandLineShack.h"
 #include "S47OpenLand.h"
 #include "S47RoadArea.h"
 #include "S47RoadShape.h"
@@ -1636,18 +1638,23 @@ bool US47World::OnLand(double X, double Z, const FString& InArea)
 	if (A == TEXT("diner") && S47Relief::HillStops(X - ROAD_ORIGIN.X, Z, R) && !S47Relief::HillStops(M->Player->MoveFrom.X - ROAD_ORIGIN.X, M->Player->MoveFrom.Z, R)) return false;
 	if (const FLegRec* G = Legs.Find(L->Leg))
 	{
-		for (const FS47Obstacle& O : G->Area->Obstacles)
-		{
-			// SARO-GEN-RAMP-20261109: the truck ramp's open sides hold the truck, not one on foot (S47OpenLand::TruckRampSide).
-			if (!O.bCircle && A == TEXT("saro") && S47OpenLand::TruckRampSide(O.MinX, O.MaxX, O.MinZ, O.MaxZ)) continue;
-			// SCHOOL-V2 (Tom, d60: "en usynlig vegg rundt hele skolen"): a standing model's pad and yard hold the truck, not one on foot.
-			if (!O.bCircle && (A == TEXT("road") || A == TEXT("diner")) && S47TownSites::WalkOver(O.MinX, O.MaxX, O.MinZ, O.MaxZ)) continue;
-			// ALDERETE-V2-20261115: the farmhouse's whole footprint holds the truck; on foot in SARO its storeys' walls hold (FS47FarmHouseDoors).
-			if (!O.bCircle && Farm && A == TEXT("saro") && S47FarmHouseV2::WalkOver(O.MinX - FarmOrigin.X, O.MaxX - FarmOrigin.X, O.MinZ - FarmOrigin.Z, O.MaxZ - FarmOrigin.Z)) continue;
-			if (O.bCircle ? FMath::Square(X - O.X) + FMath::Square(Z - O.Z) < FMath::Square(O.R + R) : X > O.MinX - R && X < O.MaxX + R && Z > O.MinZ - R && Z < O.MaxZ + R) return false;
-		}
+		for (const FS47Obstacle& O : G->Area->Obstacles) if (S47OpenLand::ObstacleHoldsOnFoot(A, O, X, Z, R, Farm, FarmOrigin)) return false;
 	}
 	return GroundUnder(A, *L, X, Z);
+}
+
+bool S47OpenLand::ObstacleHoldsOnFoot(const FString& A, const FS47Obstacle& O, double X, double Z, double R, bool Farm, const FVector& FarmOrigin)
+{
+	// SARO-GEN-RAMP-20261109: the truck ramp's open sides hold the truck, not one on foot (S47OpenLand::TruckRampSide).
+	if (!O.bCircle && A == TEXT("saro") && S47OpenLand::TruckRampSide(O.MinX, O.MaxX, O.MinZ, O.MaxZ)) return false;
+	// SCHOOL-V2 (Tom, d60: "en usynlig vegg rundt hele skolen"): a standing model's pad and yard hold the truck, not one on foot.
+	if (!O.bCircle && (A == TEXT("road") || A == TEXT("diner")) && S47TownSites::WalkOver(O.MinX, O.MaxX, O.MinZ, O.MaxZ)) return false;
+	// Tom d98 («Man kan ikke gå inn i line shack»): the line shack's footprint holds the truck; on foot its walls, furniture and shut
+	// doorway are walk boxes of their own (S47LandLineShack::WalkBoxes).
+	if (!O.bCircle && (A == TEXT("road") || A == TEXT("diner")) && S47LandLineShack::WalkOver(O.MinX, O.MaxX, O.MinZ, O.MaxZ)) return false;
+	// ALDERETE-V2-20261115: the farmhouse's whole footprint holds the truck; on foot in SARO its storeys' walls hold (FS47FarmHouseDoors).
+	if (!O.bCircle && Farm && A == TEXT("saro") && S47FarmHouseV2::WalkOver(O.MinX - FarmOrigin.X, O.MaxX - FarmOrigin.X, O.MinZ - FarmOrigin.Z, O.MaxZ - FarmOrigin.Z)) return false;
+	return O.bCircle ? FMath::Square(X - O.X) + FMath::Square(Z - O.Z) < FMath::Square(O.R + R) : X > O.MinX - R && X < O.MaxX + R && Z > O.MinZ - R && Z < O.MaxZ + R;
 }
 
 bool US47World::GroundUnder(const FString& InArea, const FLand& L, double X, double Z)
@@ -2134,6 +2141,31 @@ bool US47World::RadioAimed() const
 	return T->RadioHit(LastView.Eye, Q.RotateVector(FVector(0, 0, -1)), 1.6);
 }
 
+bool US47World::IgnitionAimed() const
+{
+	// CAB-CLICK-20261117 (Tom, d98: «tenningen må også kunne brukes med museklikk»): as RadioAimed, on the key
+	// (review 17 Nov: not while the cab holds the player at the wheel, keeps him in it, or chapter six has the truck)
+	if (OldControl || (CabStay && CabStay()) || (CabHeld && CabHeld())) return false;
+	const FS47Truck* T = bDriving ? TruckHere() : nullptr;
+	if (!T || !bHaveView) return false;
+	const FQuat Q = S47Three::Euler(LastView.Pitch, LastView.Yaw, LastView.Roll, TEXT("YXZ"));
+	return T->IgnitionHit(LastView.Eye, Q.RotateVector(FVector(0, 0, -1)), 1.6);
+}
+
+bool US47World::CbAimed() const
+{
+	const FS47Truck* T = bDriving ? TruckHere() : nullptr;
+	if (!T || !bHaveView || !T->HasCbSet()) return false;
+	const FQuat Q = S47Three::Euler(LastView.Pitch, LastView.Yaw, LastView.Roll, TEXT("YXZ"));
+	return T->CbHit(LastView.Eye, Q.RotateVector(FVector(0, 0, -1)), 1.6);
+}
+
+bool US47World::EngineOn() const
+{
+	const FLegRec* L = Leg.IsEmpty() ? nullptr : Legs.Find(Leg);
+	return L && L->Drive && L->Drive->bEngine;
+}
+
 bool US47World::CabUse()
 {
 	// main.ts useCurrent, in the truck: Use turns the key when the engine has died and waits for
@@ -2142,6 +2174,15 @@ bool US47World::CabUse()
 	if (OnCabUse && OnCabUse()) return true;
 	if (Trouble.TurnKey()) return true;
 	if (OnRadio && RadioAimed()) { OnRadio(); return true; }
+	// CAB-CLICK-20261117: a click (or Use) on the key turns it, as the ignition key does
+	if (IgnitionAimed()) return CabIgnition();
+	// CB-IN-CAB-20261117: the CB set under the dash: it is on, on 19, and its calls come in by themselves
+	if (CbAimed())
+	{
+		const bool bOnAir = M->CB.IsValid() && M->CB->bBusy;
+		Toast(bOnAir ? TEXT("The CB. Someone on channel 19: you listen.") : TEXT("The CB under the dash: on, channel 19, squelch up. Anyone calling the truck comes in here."), 3.f);
+		return true;
+	}
 	// (not out in the middle of the truck's count on B, nor by Use in its warning on B: main.ts useCurrent)
 	if (CabStay && CabStay()) return true;
 	CabGetOut();
@@ -2422,11 +2463,11 @@ bool US47World::Frame(double Dt, const FVector2D& Move, const FVector2D& LookIn,
 	if (bDriving && M->UI && !(M->Story && M->Story->IsCinematic()))
 	{
 		// (held at the wheel on waking: no key; in the truck's warning on B, Q gets out: story/abduction.ts, truckTaken.ts)
-		const bool bKey = (Trouble.WantsKey() || (CabWantsKey && CabWantsKey())) && !(CabHeld && CabHeld()), bRadio = !bKey && OnRadio && RadioAimed(), bOut = !bKey && !bRadio && !(CabStay && CabStay()) && CanGetOut();
+		const bool bKey = (Trouble.WantsKey() || (CabWantsKey && CabWantsKey())) && !(CabHeld && CabHeld()), bRadio = !bKey && OnRadio && RadioAimed(), bIgn = !bKey && !bRadio && IgnitionAimed(), bCb = !bKey && !bRadio && !bIgn && CbAimed(), bOut = !bKey && !bRadio && !bIgn && !bCb && !(CabStay && CabStay()) && CanGetOut();
 		const bool bRun = CabRunOffered && CabRunOffered();
 		// FATIGUE-COFFEE-20261114: the second slot is the thermos when the night does not want it (CabSecondLabel)
 		const FString Second = bRun ? FString(TEXT("Get out")) : CabSecondLabel ? CabSecondLabel() : FString();
-		M->UI->Prompt(bKey ? TEXT("Turn the key") : bRadio ? (!M->CarRadio || !M->CarRadio->bOn ? TEXT("Turn the radio on") : M->CarRadio->Station == TEXT("far") ? TEXT("Turn the radio off") : FString::Printf(TEXT("AM %d: next station"), S47Radio::Freq(M->CarRadio->Station))) : bOut ? TEXT("Get out") : TEXT(""), Second);
+		M->UI->Prompt(bKey ? TEXT("Turn the key") : bRadio ? (!M->CarRadio || !M->CarRadio->bOn ? TEXT("Turn the radio on") : M->CarRadio->Station == TEXT("far") ? TEXT("Turn the radio off") : FString::Printf(TEXT("AM %d: next station"), S47Radio::Freq(M->CarRadio->Station))) : bIgn ? (EngineOn() ? TEXT("Turn the key off") : TEXT("Start the engine")) : bCb ? TEXT("CB, channel 19") : bOut ? TEXT("Get out") : TEXT(""), Second);
 	}
 	return bView;
 }

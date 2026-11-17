@@ -207,11 +207,12 @@ TArray<FString> FS47FreeformSession::TerminalLines(int32 Screen)const
   // Tom 15 Nov: not at once: ANALYSING (with dots) first, then ANOMALY DETECTED blinking, then steady (AnomalyShow)
   const EAnomalyShow Odd=AnomalyShow();
   const FString Array=Odd==EAnomalyShow::Analysing?FString(TEXT("ANALYSING"))+FString::ChrN(int32(AnomalyAge*2.)%4,TEXT('.')):Odd==EAnomalyShow::BlinkOff?FString(TEXT(" ")):Odd!=EAnomalyShow::None?FString(TEXT("ANOMALY DETECTED")):!J?FString(TEXT("ARRAY / NO JOB")):PointReady()?FString(Settle>=1?TEXT("ARRAY / LOCKED"):TEXT("ARRAY / SETTLING")):J->Stage==EJobStage::New?FString(TEXT("ARRAY / NOT POINTED")):FString(TEXT("ARRAY / SLEWING"));
-  L={TEXT("RX BANK 3 / RECEIVER"),J?J->Id:TEXT("NO JOB SELECTED"),FString::Printf(TEXT("F %.3f MHz"),M->Story->Rx.Frequency),FString::Printf(TEXT("GAIN %.0f / BW %.0f"),M->Story->Rx.Gain,M->Story->Rx.Bandwidth),FString::Printf(TEXT("CARD %.3f / AZ %.1f"),P.F,(P.Az[0]+P.Az[1])*.5),J?FString::Printf(TEXT("REC %.1f / %.1f s / %d%%"),J->Elapsed,SourceSeconds(),SourceSeconds()>0?FMath::Clamp(int32(100*J->Elapsed/SourceSeconds()),0,100):0):FString(),Array};
+  L={TEXT("RX BANK 3 / RECEIVER"),J?J->Id:TEXT("NO JOB SELECTED"),FString::Printf(TEXT("F %.3f MHz"),M->Story->Rx.Frequency),FString::Printf(TEXT("GAIN %.0f / BW %.0f"),M->Story->Rx.Gain,M->Story->Rx.Bandwidth),(SourceFound()?FString::Printf(TEXT("CARD %.3f / AZ %.1f"),P.F,(P.Az[0]+P.Az[1])*.5):FString::Printf(TEXT("CARD %.3f / AZ ---"),P.F)),J?FString::Printf(TEXT("REC %.1f / %.1f s / %d%%"),J->Elapsed,SourceSeconds(),SourceSeconds()>0?FMath::Clamp(int32(100*J->Elapsed/SourceSeconds()),0,100):0):FString(),Array};
  }
  else if(Screen==2)
  {
-  L={TEXT("TRACKING / POINTING"),J?J->Id:TEXT("NO JOB SELECTED"),FString::Printf(TEXT("TARGET AZ %.1f EL %.1f"),TargetAz(),TargetEl()),FString::Printf(TEXT("ACTUAL AZ %.1f EL %.1f"),M->Web->DishAz(0),M->Web->DishEl(0)),PointReady()?TEXT("ARRAY / ON TARGET"):TEXT("WAIT / TURNING OR FAULT"),TEXT("POINT AT THE SOURCE TO START"),PageLine.IsEmpty()?FString(TEXT("LET THE ARRAY SETTLE FIRST")):PageLine};
+  // TOM-TRACK-20261117: the idle glass gives the source's figures only once found (OpenTracking's rule)
+  L={TEXT("TRACKING / POINTING"),J?J->Id:TEXT("NO JOB SELECTED"),SourceFound()?FString::Printf(TEXT("TARGET AZ %.1f EL %.1f"),TargetAz(),TargetEl()):FString(TEXT("TARGET AZ --- EL ---")),FString::Printf(TEXT("ACTUAL AZ %.1f EL %.1f"),M->Web->DishAz(0),M->Web->DishEl(0)),PointReady()?TEXT("ARRAY / ON TARGET"):TEXT("WAIT / TURNING OR FAULT"),TEXT("POINT AT THE SOURCE TO START"),PageLine.IsEmpty()?FString(TEXT("LET THE ARRAY SETTLE FIRST")):PageLine};
  }
  else
  {
