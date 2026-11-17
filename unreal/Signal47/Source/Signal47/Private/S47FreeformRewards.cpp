@@ -11,7 +11,9 @@
 #include "S47Openings.h"
 #include "S47Places.h"
 #include "S47Story.h"
+#include "S47Three.h"
 #include "S47UI.h"
+#include "S47Web.h"
 
 // LOOP-R2A-20261116 (Tom: «iterer gameplay-loopen til AAA», runde 2 del A). What the field pays and when it is said: the first of each
 // kind of source outside the week's allowance, the pay's own sound and toast, the morning sheet at 08:00, the catalog opened by field
@@ -102,7 +104,7 @@ bool FS47FreeformSession::StepMorningSheet()
  const FString Text=MorningSheetText(Was);
  RecordEvidence(FString::Printf(TEXT("morning-sheet-%d"),Was.Night),Text);
  // FEEL-TIERS-20261117: a phase (S47Feedback): the printer runs the sheet for a second, the pay stamp, the rack and the chip
- if(M&&M->Audio){M->Audio->Sfx(TEXT("printer"),FS47Sound{.Gain=.4f,.Dur=1.f});PaySoundAt=-1e9;PaySound();}
+ if(M&&M->Audio){FS47Sound O{.Gain=.4f,.Dur=1.f};if(M->Web){const FVector P=M->Web->PropLocation(TEXT("printer"));if(!P.IsNearlyZero())O.At=S47Three::ToThree(P);}M->Audio->Sfx(TEXT("printer"),O);PaySoundAt=-1e9;PaySound();} // LOOP-R7A-20261117: heard at the printer
  if(M)TierSound(S47Feedback::TierOf(S47Feedback::EEvent::MorningSheet));
  if(M&&M->UI)M->UI->Toast(FString::Printf(TEXT("08:00. Night %d paid $%d: cards $%d, field $%d, Ward $%d%s. The sheet is in your notebook."),Was.Night,Was.Total(),Was.Desk,Was.Field+Was.Outside,Was.Ward,
   Was.Held>0?*FString::Printf(TEXT(", $%d held against credit"),Was.Held):TEXT("")),7);

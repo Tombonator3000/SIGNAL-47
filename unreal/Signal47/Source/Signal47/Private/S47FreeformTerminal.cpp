@@ -65,6 +65,7 @@ namespace S47FreeformTerminal
   // answered with the station's no (kind 5, 220 Hz) and its reason in the status line for a few seconds; the key stays off.
   // A primary key's chip waits for its action's answer (Answer): kind 7 the chip when it went, kind 6 the low no when it did not.
   double RefusedAt=-10;FString RefusedWhy;int32 Verdict=-1;
+  bool bTierSounded=false; // LOOP-R7A-20261117: the action played its own phase or milestone sound (Sounded): no chip on top of it
   TAttribute<FString> NextWhy; // the reason a key with a why-line hands its own button (ButtonLive, Big)
   TAttribute<FString> TakeWhy(){TAttribute<FString> R=NextWhy;NextWhy=TAttribute<FString>();return R;}
   void Act(int32 Kind,const TFunction<void()>& Action)
@@ -72,13 +73,14 @@ namespace S47FreeformTerminal
    Key(Kind);
    if(Kind!=1){if(Action)Action();return;}
    const TFunction<void(int32)> Sink=SoundSink; // (the action may close the terminal and clear the sink)
-   Verdict=-1;if(Action)Action();
-   if(Sink)Sink(Verdict==0?6:7);
+   Verdict=-1;bTierSounded=false;if(Action)Action();
+   if(Sink&&(Verdict==0||!bTierSounded))Sink(Verdict==0?6:7);
+   bTierSounded=false;
    Verdict=-1;
   }
   void Refuse(const FString& Why)
   {
-   RefusedAt=Now();RefusedWhy=Why.TrimStartAndEnd().IsEmpty()?FString(TEXT("NOT AVAILABLE NOW")):Why.TrimStartAndEnd().ToUpper();
+   RefusedAt=Now();RefusedWhy=Why.TrimStartAndEnd().ToUpper(); // (empty: RefusalLine says "NOT AVAILABLE NOW")
    Key(5);
   }
   // Around a key that can be off: the off key lets the press through to here (SButton answers only when enabled)
@@ -204,24 +206,28 @@ namespace S47FreeformTerminal
  void SetClock(TFunction<FString()> Clock){ClockSource=MoveTemp(Clock);}
  void SetStation(const FString& Station){StationSource=Station;}
  void SetHeader(TSharedPtr<SWidget> Header){HeaderSource=MoveTemp(Header);}
- void SetSound(TFunction<void(int32)> Sink){SoundSink=MoveTemp(Sink);}
+ void SetSound(TFunction<void(int32)> Sink){SoundSink=MoveTemp(Sink);RefusedAt=-10;} // LOOP-R7A-20261117: a terminal opening or closing drops the last refusal
  // FEEL-TIERS-20261117: a primary key's answer (Act), and the refusal line of a key pressed while off (Refuse)
  void Answer(bool bOk){Verdict=bOk?1:0;}
+ void Sounded(){bTierSounded=true;}
  bool RefusalShown(){return Now()-RefusedAt<4.;}
- FString RefusalLine(){return TEXT("NOT NOW: ")+RefusedWhy;}
+ FString RefusalLine(){return RefusedWhy.IsEmpty()?FString(TEXT("NOT AVAILABLE NOW")):TEXT("NOT NOW: ")+RefusedWhy;}
  bool RefusalSelfTest(TArray<FString>& Lines)
  {
   const TFunction<void(int32)> Was=SoundSink;TArray<int32> Heard;SoundSink=[&Heard](int32 K){Heard.Add(K);};KeyAt=-10;
   RefusedAt=-10;Refuse(TEXT("Accept a job at OPS first"));
   const bool bWhy=RefusalShown()&&RefusalLine()==TEXT("NOT NOW: ACCEPT A JOB AT OPS FIRST")&&Heard==TArray<int32>({5});
-  KeyAt=-10;Refuse(FString());const bool bPlain=RefusalLine().EndsWith(TEXT("NOT AVAILABLE NOW"));
+  KeyAt=-10;Refuse(FString());const bool bPlain=RefusalLine()==TEXT("NOT AVAILABLE NOW");
   Heard.Reset();KeyAt=-10;Act(1,[]{Answer(false);});const bool bNo=Heard==TArray<int32>({1,6});
   Heard.Reset();KeyAt=-10;Act(1,[]{Answer(true);});const bool bYes=Heard==TArray<int32>({1,7});
   Heard.Reset();KeyAt=-10;Act(1,[]{});const bool bUnsaid=Heard==TArray<int32>({1,7});
-  SoundSink=Was;RefusedAt=-10;
+  Heard.Reset();KeyAt=-10;Act(1,[]{Sounded();});const bool bOwn=Heard==TArray<int32>({1}); // LOOP-R7A-20261117: the phase sound alone
+  RefusedAt=-10;Refuse(TEXT("x"));SetSound(SoundSink);const bool bDropped=!RefusalShown();
+  SoundSink=Was;RefusedAt=-10;bTierSounded=false;
   Lines.Add(FString(bWhy&&bPlain?TEXT("PASS"):TEXT("FAIL"))+TEXT(" FEEL-TIERS: a press on a key that is off says no (220 Hz) and its reason in the status line"));
   Lines.Add(FString(bNo&&bYes&&bUnsaid?TEXT("PASS"):TEXT("FAIL"))+TEXT(" FEEL-TIERS: a primary key's chip waits for the action: 220 Hz when it refused, the chip when it went"));
-  return bWhy&&bPlain&&bNo&&bYes&&bUnsaid;
+  Lines.Add(FString(bOwn&&bDropped?TEXT("PASS"):TEXT("FAIL"))+TEXT(" FEEL-TIERS: no chip on top of the action's own phase sound; a terminal opening or closing drops the refusal line"));
+  return bWhy&&bPlain&&bNo&&bYes&&bUnsaid&&bOwn&&bDropped;
  }
  void SetInterference(TFunction<float()> Level){JamSource=MoveTemp(Level);}
  void PowerOn(){PowerAt=Now();}

@@ -1617,6 +1617,8 @@ bool FS47FreeformSession::CollectChart()
  FieldFocus=-1;bGuideFocus=false;StopPrinterFeedback();StepPrinter(0);
  // FEEL-TIERS-20261117: the sheet torn off at the printer is heard there (as S47Observing's paper), and said shortly
  if(M&&M->Audio&&M->Web)M->Audio->Play(TEXT("paper0"),.5f,M->Web->PropLocation(TEXT("printer")));
+ // LOOP-R7A-20261117: a duplicate has said itself (its page opens): no second line on top of it
+ if(Kind==2){Changed();return true;}
  Changed(Kind==0?TEXT("Chart collected."):TEXT("Packet collected."),S47Feedback::TierOf(S47Feedback::EEvent::ChartCollected));return true;
 }
 
@@ -2194,6 +2196,7 @@ void FS47FreeformSession::TierSound(S47Feedback::ETier Tier,bool bHint)
  if(Tier==ETier::Receipt){A->Sfx(TEXT("click"),FS47Sound{.Gain=.32f,.Rate=1.1f});return;}
  if(Tier==ETier::Phase)
  {
+  S47FreeformTerminal::Sounded(); // LOOP-R7A-20261117: a key's chip does not follow this
   A->Sfx(TEXT("rack_switch"),FS47Sound{.Gain=.30f,.Rate=1.f});
   if(bHint)RxSfx(TEXT("hint"),.5f,1.f,[A]{A->Beep(990.f,.05f,.030f,.05f,TEXT("sine"));A->Beep(990.f,.05f,.030f,.19f,TEXT("sine"));});
   else{A->Beep(1320.f,.030f,.035f,.06f,TEXT("square"));A->Beep(1760.f,.045f,.035f,.105f,TEXT("square"));}
@@ -2201,6 +2204,7 @@ void FS47FreeformSession::TierSound(S47Feedback::ETier Tier,bool bHint)
  }
  if(Tier==ETier::Milestone)
  {
+  S47FreeformTerminal::Sounded();
   RxSfx(TEXT("lock_confirm"),.6f,1.f,[A]{A->Beep(1320.f,.10f,.040f,0,TEXT("sine"));A->Beep(1760.f,.22f,.036f,.12f,TEXT("sine"));});
   PaySoundAt=-1e9;PaySound();
  }
@@ -4401,7 +4405,7 @@ void FS47FreeformSession::StepWeeklyReview()
   // FEEL-TIERS-20261117: the first is a milestone; the rest a phase, the printer's sheet for a second and the pay stamp
   {const FString Said=FString::Printf(TEXT("Weekly review: $%d paid%s. Next one day %d."),Paid,Carried>0?*FString::Printf(TEXT(", $%d carried"),Carried):TEXT(""),NextReviewDay());
    if(ReviewWeek==1)Milestone(TEXT("FIRST WEEKLY REVIEW"),FString::Printf(TEXT("$%d paid%s"),Paid,Carried>0?*FString::Printf(TEXT(", $%d carried"),Carried):TEXT("")),FString::Printf(TEXT("Next one day %d"),NextReviewDay()));
-   else{if(M&&M->Audio)M->Audio->Sfx(TEXT("printer"),FS47Sound{.Gain=.4f,.Dur=1.f});PaySoundAt=-1e9;PaySound();Changed(Said,S47Feedback::TierOf(S47Feedback::EEvent::WeekReview));}
+   else{if(M&&M->Audio){FS47Sound O{.Gain=.4f,.Dur=1.f};if(M->Web){const FVector P=M->Web->PropLocation(TEXT("printer"));if(!P.IsNearlyZero())O.At=S47Three::ToThree(P);}M->Audio->Sfx(TEXT("printer"),O);} /* LOOP-R7A-20261117: at the printer */ PaySoundAt=-1e9;PaySound();Changed(Said,S47Feedback::TierOf(S47Feedback::EEvent::WeekReview));}
    if(ReviewWeek==1)Changed();}
   UE_LOG(LogTemp,Display,TEXT("S47: weekly review %d: bill %d, paid %d, carried %d, cash %d"),ReviewWeek,Bill,Paid,Carried,Cash);
  }

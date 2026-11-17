@@ -98,6 +98,8 @@ public:
 	FDescButton DescButton;
 	/** html.at-line (main.ts, during THE EVENT): the prompt sits lower (.at-line .prompt { top: 64% }). */
 	bool bAtLine = false;
+	// LOOP-R7A-20261117: the clock the toasts and the location card run on (US47UI's held toasts count the same time)
+	bool ToastsRun() const { return Playing() && !ModalOpen(); }
 
 private:
 	// what is on screen of the queue's lines: the one each lane shows, and the ones fading out (Id: the queue's; bCorner: a plain line

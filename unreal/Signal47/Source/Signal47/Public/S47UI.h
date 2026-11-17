@@ -194,9 +194,10 @@ public:
 	bool LocationCard(const FString& Line1, const FString& Line2, const FString& Line3 = FString());
 	void ClearToasts();
 	// FEEL-TIERS-20261117: plain toasts (not alerts or thoughts) given in the next Secs wait until then (a milestone's card stands alone)
+	// LOOP-R7A-20261117: Secs of the card's own clock (while playing, no modal open); ClearToasts drops what waits
 	void HoldToasts(double Secs);
 	double ToastHeldFor() const;
-	double ToastHoldUntil = 0; // (HoldToasts), FPlatformTime
+	double ToastHoldLeft = 0; // (HoldToasts), seconds of play
 	FString LastDescription() const;                 // the last toast that was not a caption (V)
 	void Objective(const FString& Text);             // empty hides it
 	void Examine(const FString& Text);               // a closer look; empty hides it
@@ -296,6 +297,11 @@ private:
 	bool bExamineActive = false, bDescriptionActive = false;
 	FTSTicker::FDelegateHandle ExamineTimer;
 	void ClearExamineTimer();
+	// LOOP-R7A-20261117 (HoldToasts): the toasts waiting behind a milestone's card, and the one ticker that counts the hold down
+	struct FHeldToast { FString Text; float Secs = 3.2f; TFunction<double()> Clock; };
+	TArray<FHeldToast> HeldToasts;
+	FTSTicker::FDelegateHandle HoldTimer;
+	bool StepToastHold(float Dt);
 	void UpdateDescriptionButton();
 	void PlayDescription(const FString& Text, bool bAutomatic = false);
 };
