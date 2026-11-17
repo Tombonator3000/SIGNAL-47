@@ -43,6 +43,11 @@ namespace S47FieldMap
 	struct FSlipCircle { double X = 0, Z = 0, R = 0; FString Label, Where; bool bChecked = false; float Fade = 1.f; };
 	void AddSlipCircle(FS47MapView& V, const FSlipCircle& C);
 	TArray<FSlipCircle> SlipCircles(const FS47MapView& V);
+	// TOM-BURST-20261117: the array burst's circle («Night 1 array, 00:04», FS47Happenings::FillMap), not a slip's or the mission's. Pure.
+	bool IsBurstCircle(const FSlipCircle& C);
+	// The circle the sheet frames when it opens: the newest not yet stood in, a slip's or the mission's before the burst's (the burst's
+	// only when no other is open); INDEX_NONE when none is open. Pure.
+	int32 FramedCircle(const TArray<FSlipCircle>& Circles);
 	// LOOP-DOSSIER-GIVES-20261113 (→ M3): where a file of the unknown was first logged out on the land, in pencil with its title beside it
 	// ("UNKNOWN 2"; FS47FreeformSession::DossierMap). It rides in FS47MapView::Marks as Kind "first_logged", as the slips' circles do.
 	struct FFirstLogged { double X = 0, Z = 0; FString Label; };
