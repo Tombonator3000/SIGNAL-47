@@ -735,6 +735,7 @@ def bake(preview=0, only=None, reuse=False, kinds=None):
         do_bake = not reuse and (not only or group == only)
         if not do_bake and not all(f.is_file() for f in files): continue      # not baked yet: the group stays procedural
         for kind in (kinds or ('base', 'rough', 'metal', 'normal', 'ao')) if do_bake else ():
+            if kind == 'pack': continue                                     # only pack the passes already on disk
             image = bpy.data.images.new('T_Jeep2_%s_%s' % (group, kind), size, size, alpha=False)
             image.colorspace_settings.name = 'sRGB' if kind == 'base' else 'Non-Color'
             for name in WORN: targets[name].image = image
