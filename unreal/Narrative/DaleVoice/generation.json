@@ -5461,7 +5461,7 @@
       "actor": "DALE",
       "channel": "walkie",
       "voice_profile": "dale",
-      "text": "Dale, field maintenance. You are the new one. Amber is NORMAL. Do not touch Bank Three. I do not care who you are. Dale out.",
+      "text": "Dale, field maintenance. You are the new one. Red on the array is mine to worry about, not yours. I do not care who you are. Dale out.",
       "request": {
         "language": "en",
         "engine": "omnivoice",
@@ -5472,42 +5472,42 @@
         "stream": true,
         "effect_preset": "broadcast",
         "profile_id": "e19d9024",
-        "text": "Dale, field maintenance. You are the new one. Amber is NORMAL. Do not touch Bank Three. I do not care who you are. Dale out."
+        "text": "Dale, field maintenance. You are the new one. Red on the array is mine to worry about, not yours. I do not care who you are. Dale out."
       },
       "pronunciation_override": false,
       "response": {
         "type": "done",
-        "id": "9839a033",
-        "audio_path": "9839a033.wav",
-        "duration": 6.6,
-        "gen_time": 1.7,
+        "id": "174531c3",
+        "audio_path": "174531c3.wav",
+        "duration": 7.04,
+        "gen_time": 3.23,
         "seed": 42,
         "sample_rate": 24000,
         "dropped_chunks": 0
       },
-      "raw_sha256": "f6eab0e0e447feab1d39cfd38dff559a24e50ea1881ccc2316f6f85c18c41cc8",
+      "raw_sha256": "da3b6ab03890afd136b032709ba802ede738d6d03cc53548d6bc75a7e7e87d1b",
       "file": "FF_BARK_hello.wav",
       "audio": {
-        "duration_seconds": 6.54,
-        "peak_dbfs": -4.020698430921027,
-        "rms_dbfs": -20.800660987984596,
-        "nonsilent_rms_dbfs": -19.984956827410894,
-        "nonsilent_seconds": 5.42,
+        "duration_seconds": 6.94,
+        "peak_dbfs": -3.7937609928097533,
+        "rms_dbfs": -20.504249284893525,
+        "nonsilent_rms_dbfs": -19.986542724271562,
+        "nonsilent_seconds": 6.16,
         "speech_start_seconds": 0.08,
-        "speech_end_seconds": 6.38,
-        "longest_internal_pause_seconds": 0.44,
+        "speech_end_seconds": 6.73,
+        "longest_internal_pause_seconds": 0.15,
         "first_2ms_peak": 6.103515625e-05,
         "last_2ms_peak": 0.0,
         "samples_at_or_above_full_scale": 0,
         "trim_seconds": [
-          0.06,
-          6.6
+          0.1,
+          7.04
         ],
-        "raw_duration_seconds": 6.6,
-        "constant_gain_db": -2.0018,
-        "integrated_lufs": -20.4,
-        "bytes": 627884,
-        "sha256": "ccecdefd5536e2834725e34d3db692604c75e48f7299b9fd7d10a3970837988c",
+        "raw_duration_seconds": 7.04,
+        "constant_gain_db": -1.8856,
+        "integrated_lufs": -20.3,
+        "bytes": 666284,
+        "sha256": "464a6339157d6953f7cd417a3074862ba7c3b110af3c4a1d0ecbd42c6dd76a3e",
         "ffprobe": {
           "codec_name": "pcm_s16le",
           "sample_rate": "48000",
@@ -5515,7 +5515,69 @@
           "bits_per_sample": 16
         }
       },
-      "take_identity": "68c28f895c23e85d",
+      "take_identity": "b90add7e0ad0de6f",
+      "reference_sha256": "00b8b1306c2bdff416ba3924a9cc6e7ad12c9b2125e296484638a233b5892961"
+    },
+    "FF_BARK_turned": {
+      "line_id": "FF_BARK_turned",
+      "actor": "DALE",
+      "channel": "walkie",
+      "voice_profile": "dale",
+      "text": "Not my bench. My bench was off all night. Who put my whole array on one bearing at twenty to one? You write down the time, and you lock the door. Dale out.",
+      "request": {
+        "language": "en",
+        "engine": "omnivoice",
+        "num_step": 32,
+        "seed": 42,
+        "speed": 1,
+        "denoise": true,
+        "stream": true,
+        "effect_preset": "broadcast",
+        "profile_id": "e19d9024",
+        "text": "Not my bench. My bench was off all night. Who put my whole array on one bearing at twenty to one? You write down the time, and you lock the door. Dale out."
+      },
+      "pronunciation_override": false,
+      "response": {
+        "type": "done",
+        "id": "9a0c61d3",
+        "audio_path": "9a0c61d3.wav",
+        "duration": 8.17,
+        "gen_time": 2.41,
+        "seed": 42,
+        "sample_rate": 24000,
+        "dropped_chunks": 0
+      },
+      "raw_sha256": "5a01d3c775e4d1e3424aa924ccf3211823abc7328602b87b96bec32f7c32f404",
+      "file": "FF_BARK_turned.wav",
+      "audio": {
+        "duration_seconds": 8.03,
+        "peak_dbfs": -5.088025832309858,
+        "rms_dbfs": -20.584064411128118,
+        "nonsilent_rms_dbfs": -19.975547828198504,
+        "nonsilent_seconds": 6.98,
+        "speech_start_seconds": 0.08,
+        "speech_end_seconds": 7.83,
+        "longest_internal_pause_seconds": 0.32,
+        "first_2ms_peak": 0.0001220703125,
+        "last_2ms_peak": 0.0,
+        "samples_at_or_above_full_scale": 0,
+        "trim_seconds": [
+          0.14,
+          8.17
+        ],
+        "raw_duration_seconds": 8.17,
+        "constant_gain_db": -3.0546,
+        "integrated_lufs": -20.2,
+        "bytes": 770924,
+        "sha256": "ec6c6c4bb927cef20fa7eca1140b8bb9ceb10964552f976968bb2301e65200bb",
+        "ffprobe": {
+          "codec_name": "pcm_s16le",
+          "sample_rate": "48000",
+          "channels": 1,
+          "bits_per_sample": 16
+        }
+      },
+      "take_identity": "0752c6dad711f50d",
       "reference_sha256": "00b8b1306c2bdff416ba3924a9cc6e7ad12c9b2125e296484638a233b5892961"
     },
     "FF_BARK_filed1": {
@@ -7192,6 +7254,130 @@
       "take_identity": "afb35353e9fc9b0c",
       "reference_sha256": "00b8b1306c2bdff416ba3924a9cc6e7ad12c9b2125e296484638a233b5892961"
     },
+    "FF_BARK_oldhouse": {
+      "line_id": "FF_BARK_oldhouse",
+      "actor": "DALE",
+      "channel": "walkie",
+      "voice_profile": "dale",
+      "text": "You were over in the old house on your break? Reyes did that. Every break. I said it was a waste of a break. That is all I said. Dale out.",
+      "request": {
+        "language": "en",
+        "engine": "omnivoice",
+        "num_step": 32,
+        "seed": 42,
+        "speed": 1,
+        "denoise": true,
+        "stream": true,
+        "effect_preset": "broadcast",
+        "profile_id": "e19d9024",
+        "text": "You were over in the old house on your break? Reyes did that. Every break. I said it was a waste of a break. That is all I said. Dale out."
+      },
+      "pronunciation_override": false,
+      "response": {
+        "type": "done",
+        "id": "8d204b20",
+        "audio_path": "8d204b20.wav",
+        "duration": 7.24,
+        "gen_time": 2.04,
+        "seed": 42,
+        "sample_rate": 24000,
+        "dropped_chunks": 0
+      },
+      "raw_sha256": "21030eb8e8a71995367a33a839ba563e552272019d42077099fd2eeef7424a1c",
+      "file": "FF_BARK_oldhouse.wav",
+      "audio": {
+        "duration_seconds": 7.1,
+        "peak_dbfs": -4.838325096168404,
+        "rms_dbfs": -20.834412110478596,
+        "nonsilent_rms_dbfs": -19.89594858829028,
+        "nonsilent_seconds": 5.72,
+        "speech_start_seconds": 0.08,
+        "speech_end_seconds": 6.9,
+        "longest_internal_pause_seconds": 0.25,
+        "first_2ms_peak": 0.000244140625,
+        "last_2ms_peak": 0.0,
+        "samples_at_or_above_full_scale": 0,
+        "trim_seconds": [
+          0.14,
+          7.24
+        ],
+        "raw_duration_seconds": 7.24,
+        "constant_gain_db": -2.8227,
+        "integrated_lufs": -20.2,
+        "bytes": 681644,
+        "sha256": "cac3307644839bd3c3de794dd03153acd6dfdf8d04cb9e6eb92056972172b561",
+        "ffprobe": {
+          "codec_name": "pcm_s16le",
+          "sample_rate": "48000",
+          "channels": 1,
+          "bits_per_sample": 16
+        }
+      },
+      "take_identity": "a782ee1187e67692",
+      "reference_sha256": "00b8b1306c2bdff416ba3924a9cc6e7ad12c9b2125e296484638a233b5892961"
+    },
+    "FF_BARK_notebook": {
+      "line_id": "FF_BARK_notebook",
+      "actor": "DALE",
+      "channel": "walkie",
+      "voice_profile": "dale",
+      "text": "The deputy says you brought him a notebook. Good. That is where it goes. Not on my bench, not in your locker. Now do the card. Dale out.",
+      "request": {
+        "language": "en",
+        "engine": "omnivoice",
+        "num_step": 32,
+        "seed": 42,
+        "speed": 1,
+        "denoise": true,
+        "stream": true,
+        "effect_preset": "broadcast",
+        "profile_id": "e19d9024",
+        "text": "The deputy says you brought him a notebook. Good. That is where it goes. Not on my bench, not in your locker. Now do the card. Dale out."
+      },
+      "pronunciation_override": false,
+      "response": {
+        "type": "done",
+        "id": "04a5122d",
+        "audio_path": "04a5122d.wav",
+        "duration": 7.23,
+        "gen_time": 1.99,
+        "seed": 42,
+        "sample_rate": 24000,
+        "dropped_chunks": 0
+      },
+      "raw_sha256": "bac072a158b8df5ffe034c1d432cfc34acda7bec6828d85e52b235eef6e24b63",
+      "file": "FF_BARK_notebook.wav",
+      "audio": {
+        "duration_seconds": 7.08,
+        "peak_dbfs": -5.245147301625482,
+        "rms_dbfs": -20.807180910984453,
+        "nonsilent_rms_dbfs": -19.911238683066056,
+        "nonsilent_seconds": 5.76,
+        "speech_start_seconds": 0.08,
+        "speech_end_seconds": 6.87,
+        "longest_internal_pause_seconds": 0.31,
+        "first_2ms_peak": 0.000152587890625,
+        "last_2ms_peak": 0.0,
+        "samples_at_or_above_full_scale": 0,
+        "trim_seconds": [
+          0.15,
+          7.23
+        ],
+        "raw_duration_seconds": 7.23,
+        "constant_gain_db": -3.2252,
+        "integrated_lufs": -20.2,
+        "bytes": 679724,
+        "sha256": "a51e8c61421bc07cc61421ed11323ac518583df6c410c87f4d29ee4e129f8ceb",
+        "ffprobe": {
+          "codec_name": "pcm_s16le",
+          "sample_rate": "48000",
+          "channels": 1,
+          "bits_per_sample": 16
+        }
+      },
+      "take_identity": "708870d6c3ecba39",
+      "reference_sha256": "00b8b1306c2bdff416ba3924a9cc6e7ad12c9b2125e296484638a233b5892961"
+    },
     "FF_WALKIE_hail": {
       "line_id": "FF_WALKIE_hail",
       "actor": "DALE",
@@ -7438,6 +7624,68 @@
         }
       },
       "take_identity": "c2e0970ba4900640",
+      "reference_sha256": "00b8b1306c2bdff416ba3924a9cc6e7ad12c9b2125e296484638a233b5892961"
+    },
+    "FF_WALKIE_bench": {
+      "line_id": "FF_WALKIE_bench",
+      "actor": "DALE",
+      "channel": "walkie",
+      "voice_profile": "dale",
+      "text": "One more thing. If the printer runs a line by itself tonight, that is my bench in the shop, running the array up and down. You ignore it. Dale out.",
+      "request": {
+        "language": "en",
+        "engine": "omnivoice",
+        "num_step": 32,
+        "seed": 42,
+        "speed": 1,
+        "denoise": true,
+        "stream": true,
+        "effect_preset": "broadcast",
+        "profile_id": "e19d9024",
+        "text": "One more thing. If the printer runs a line by itself tonight, that is my bench in the shop, running the array up and down. You ignore it. Dale out."
+      },
+      "pronunciation_override": false,
+      "response": {
+        "type": "done",
+        "id": "c5457545",
+        "audio_path": "c5457545.wav",
+        "duration": 7.84,
+        "gen_time": 2.11,
+        "seed": 42,
+        "sample_rate": 24000,
+        "dropped_chunks": 0
+      },
+      "raw_sha256": "78c28eaafa59bc0de3fb4c48e2dde9777feedd49a376a0dffcacd31f2ceb9127",
+      "file": "FF_WALKIE_bench.wav",
+      "audio": {
+        "duration_seconds": 7.73,
+        "peak_dbfs": -4.841564459399772,
+        "rms_dbfs": -20.888795761920523,
+        "nonsilent_rms_dbfs": -19.972867290809056,
+        "nonsilent_seconds": 6.26,
+        "speech_start_seconds": 0.08,
+        "speech_end_seconds": 7.53,
+        "longest_internal_pause_seconds": 0.26,
+        "first_2ms_peak": 6.103515625e-05,
+        "last_2ms_peak": 0.0,
+        "samples_at_or_above_full_scale": 0,
+        "trim_seconds": [
+          0.11,
+          7.84
+        ],
+        "raw_duration_seconds": 7.84,
+        "constant_gain_db": -2.8279,
+        "integrated_lufs": -20.5,
+        "bytes": 742124,
+        "sha256": "6d6c40a428514692ad008c332f15baee9621014fe548a349cc2ae4bc58941370",
+        "ffprobe": {
+          "codec_name": "pcm_s16le",
+          "sample_rate": "48000",
+          "channels": 1,
+          "bits_per_sample": 16
+        }
+      },
+      "take_identity": "a5884ff32fe722f4",
       "reference_sha256": "00b8b1306c2bdff416ba3924a9cc6e7ad12c9b2125e296484638a233b5892961"
     },
     "FF_WALKIE_again": {
@@ -8617,6 +8865,1308 @@
       },
       "take_identity": "586e0129f3282b63",
       "reference_sha256": "00b8b1306c2bdff416ba3924a9cc6e7ad12c9b2125e296484638a233b5892961"
+    },
+    "FF_BIG_DaleWard": {
+      "line_id": "FF_BIG_DaleWard",
+      "actor": "DALE",
+      "channel": "walkie",
+      "voice_profile": "dale",
+      "text": "And write it in the night log while you still have it: the hour, the bearing, what you saw with your own eyes. Ward wants a case carried through, with times in it. Not stories.",
+      "request": {
+        "language": "en",
+        "engine": "omnivoice",
+        "num_step": 32,
+        "seed": 42,
+        "speed": 1,
+        "denoise": true,
+        "stream": true,
+        "effect_preset": "broadcast",
+        "profile_id": "e19d9024",
+        "text": "And write it in the night log while you still have it: the hour, the bearing, what you saw with your own eyes. Ward wants a case carried through, with times in it. Not stories."
+      },
+      "pronunciation_override": false,
+      "response": {
+        "type": "done",
+        "id": "32bc8e91",
+        "audio_path": "32bc8e91.wav",
+        "duration": 9.37,
+        "gen_time": 2.32,
+        "seed": 42,
+        "sample_rate": 24000,
+        "dropped_chunks": 0
+      },
+      "raw_sha256": "3cc73d36e0070067e37b267b0600b92eebdae5d4d7b8b14d8d2211dee64277a2",
+      "file": "FF_BIG_DaleWard.wav",
+      "audio": {
+        "duration_seconds": 9.3,
+        "peak_dbfs": -4.078583450233383,
+        "rms_dbfs": -20.787119942819785,
+        "nonsilent_rms_dbfs": -19.989785687913233,
+        "nonsilent_seconds": 7.74,
+        "speech_start_seconds": 0.09,
+        "speech_end_seconds": 9.1,
+        "longest_internal_pause_seconds": 0.48,
+        "first_2ms_peak": 6.103515625e-05,
+        "last_2ms_peak": 0.0,
+        "samples_at_or_above_full_scale": 0,
+        "trim_seconds": [
+          0.07,
+          9.37
+        ],
+        "raw_duration_seconds": 9.37,
+        "constant_gain_db": -2.1375,
+        "integrated_lufs": -19.9,
+        "bytes": 892844,
+        "sha256": "9204b5cf0000bc081e98b0436683dc42ab4a1dca371d35e9b569862471ee169c",
+        "ffprobe": {
+          "codec_name": "pcm_s16le",
+          "sample_rate": "48000",
+          "channels": 1,
+          "bits_per_sample": 16
+        }
+      },
+      "take_identity": "d9250cf9d026b232",
+      "reference_sha256": "00b8b1306c2bdff416ba3924a9cc6e7ad12c9b2125e296484638a233b5892961"
+    },
+    "FF_WEEK_HookLines_1": {
+      "line_id": "FF_WEEK_HookLines_1",
+      "actor": "DALE",
+      "channel": "walkie",
+      "voice_profile": "dale",
+      "text": "One more thing. Since the dishes went over by themselves, something on the bearing past the Alderete place is chewing my signal.",
+      "request": {
+        "language": "en",
+        "engine": "omnivoice",
+        "num_step": 32,
+        "seed": 47,
+        "speed": 1,
+        "denoise": true,
+        "stream": true,
+        "effect_preset": "broadcast",
+        "profile_id": "e19d9024",
+        "text": "One more thing. Since the dishes went over by themselves, something on the bearing past the Alderete place is chewing my signal."
+      },
+      "pronunciation_override": false,
+      "response": {
+        "type": "done",
+        "id": "506e8b5d",
+        "audio_path": "506e8b5d.wav",
+        "duration": 7.04,
+        "gen_time": 1.72,
+        "seed": 47,
+        "sample_rate": 24000,
+        "dropped_chunks": 0
+      },
+      "raw_sha256": "2f8052fafaa4d0d74b7e8201438505e673bfa6d72e13a175eb08b32499c8d612",
+      "file": "FF_WEEK_HookLines_1.wav",
+      "audio": {
+        "duration_seconds": 6.84,
+        "peak_dbfs": -4.764610001305598,
+        "rms_dbfs": -20.44228944771877,
+        "nonsilent_rms_dbfs": -19.97346975548505,
+        "nonsilent_seconds": 6.14,
+        "speech_start_seconds": 0.08,
+        "speech_end_seconds": 6.64,
+        "longest_internal_pause_seconds": 0.27,
+        "first_2ms_peak": 0.0001220703125,
+        "last_2ms_peak": 0.0,
+        "samples_at_or_above_full_scale": 0,
+        "trim_seconds": [
+          0.18,
+          7.02
+        ],
+        "raw_duration_seconds": 7.04,
+        "constant_gain_db": -2.7675,
+        "integrated_lufs": -19.3,
+        "bytes": 656684,
+        "sha256": "f793236f2f2b6d67b0d0d6f0a78885e283d9e754479a49a0edf4b7c2c6126ae2",
+        "ffprobe": {
+          "codec_name": "pcm_s16le",
+          "sample_rate": "48000",
+          "channels": 1,
+          "bits_per_sample": 16
+        }
+      },
+      "take_identity": "aece421063a82836",
+      "reference_sha256": "00b8b1306c2bdff416ba3924a9cc6e7ad12c9b2125e296484638a233b5892961"
+    },
+    "FF_WEEK_HookLines_2": {
+      "line_id": "FF_WEEK_HookLines_2",
+      "actor": "DALE",
+      "channel": "walkie",
+      "voice_profile": "dale",
+      "text": "The last nights, a little after two, for a few minutes. Tomorrow night, I think. Where and when I can tell you. What, I cannot. Out.",
+      "request": {
+        "language": "en",
+        "engine": "omnivoice",
+        "num_step": 32,
+        "seed": 44,
+        "speed": 1,
+        "denoise": true,
+        "stream": true,
+        "effect_preset": "broadcast",
+        "profile_id": "e19d9024",
+        "text": "The last nights, a little after two, for a few minutes. Tomorrow night, I think. Where and when I can tell you. What, I cannot. Out."
+      },
+      "pronunciation_override": false,
+      "response": {
+        "type": "done",
+        "id": "4280956c",
+        "audio_path": "4280956c.wav",
+        "duration": 7.0,
+        "gen_time": 1.69,
+        "seed": 44,
+        "sample_rate": 24000,
+        "dropped_chunks": 0
+      },
+      "raw_sha256": "5f731cbfdc6228ba7918d851ea76385b6ef2bf098148d270d4441ce9d7b63245",
+      "file": "FF_WEEK_HookLines_2.wav",
+      "audio": {
+        "duration_seconds": 6.82,
+        "peak_dbfs": -3.8518002315291477,
+        "rms_dbfs": -20.825940985408803,
+        "nonsilent_rms_dbfs": -19.970116330430162,
+        "nonsilent_seconds": 5.6,
+        "speech_start_seconds": 0.08,
+        "speech_end_seconds": 6.66,
+        "longest_internal_pause_seconds": 0.43,
+        "first_2ms_peak": 0.0001220703125,
+        "last_2ms_peak": 0.0,
+        "samples_at_or_above_full_scale": 0,
+        "trim_seconds": [
+          0.18,
+          7.0
+        ],
+        "raw_duration_seconds": 7.0,
+        "constant_gain_db": -1.8934,
+        "integrated_lufs": -20.2,
+        "bytes": 654764,
+        "sha256": "83c7c32a0d6479f5de9de26f15cf0a5787ce926af2e4c3c05d2aad20605dc1f2",
+        "ffprobe": {
+          "codec_name": "pcm_s16le",
+          "sample_rate": "48000",
+          "channels": 1,
+          "bits_per_sample": 16
+        }
+      },
+      "take_identity": "e982a078481a0deb",
+      "reference_sha256": "00b8b1306c2bdff416ba3924a9cc6e7ad12c9b2125e296484638a233b5892961"
+    },
+    "FF_WEEK_NightCall": {
+      "line_id": "FF_WEEK_NightCall",
+      "actor": "DALE",
+      "channel": "walkie",
+      "voice_profile": "dale",
+      "text": "It's there again. Same bearing.",
+      "request": {
+        "language": "en",
+        "engine": "omnivoice",
+        "num_step": 32,
+        "seed": 42,
+        "speed": 1,
+        "denoise": true,
+        "stream": true,
+        "effect_preset": "broadcast",
+        "profile_id": "e19d9024",
+        "text": "It's there again. Same bearing."
+      },
+      "pronunciation_override": false,
+      "response": {
+        "type": "done",
+        "id": "2b411e85",
+        "audio_path": "2b411e85.wav",
+        "duration": 2.04,
+        "gen_time": 1.18,
+        "seed": 42,
+        "sample_rate": 24000,
+        "dropped_chunks": 0
+      },
+      "raw_sha256": "cc8955d9743ced382e6df4acd49b5edc89708a0088368ae51378802ef1d29b3a",
+      "file": "FF_WEEK_NightCall.wav",
+      "audio": {
+        "duration_seconds": 1.93,
+        "peak_dbfs": -4.940715807663512,
+        "rms_dbfs": -20.925649458223287,
+        "nonsilent_rms_dbfs": -19.88861077918874,
+        "nonsilent_seconds": 1.52,
+        "speech_start_seconds": 0.08,
+        "speech_end_seconds": 1.73,
+        "longest_internal_pause_seconds": 0.15,
+        "first_2ms_peak": 0.000152587890625,
+        "last_2ms_peak": 0.0,
+        "samples_at_or_above_full_scale": 0,
+        "trim_seconds": [
+          0.11,
+          2.04
+        ],
+        "raw_duration_seconds": 2.04,
+        "constant_gain_db": -3.0337,
+        "integrated_lufs": -19.3,
+        "bytes": 185324,
+        "sha256": "9211acd8b5b32e047e81a705fe3605f2448aa1d490009e8bf80a9ad0024425d4",
+        "ffprobe": {
+          "codec_name": "pcm_s16le",
+          "sample_rate": "48000",
+          "channels": 1,
+          "bits_per_sample": 16
+        }
+      },
+      "take_identity": "1ef8bcb02946d588",
+      "reference_sha256": "00b8b1306c2bdff416ba3924a9cc6e7ad12c9b2125e296484638a233b5892961"
+    },
+    "FF_WEEK_MorningA_1": {
+      "line_id": "FF_WEEK_MorningA_1",
+      "actor": "DALE",
+      "channel": "walkie",
+      "voice_profile": "dale",
+      "text": "Good morning. The Alderete feed shed. The door is lying in the yard in pieces, and it broke outward. From the inside.",
+      "request": {
+        "language": "en",
+        "engine": "omnivoice",
+        "num_step": 32,
+        "seed": 47,
+        "speed": 1,
+        "denoise": true,
+        "stream": true,
+        "effect_preset": "broadcast",
+        "profile_id": "e19d9024",
+        "text": "Good morning. The Alderete feed shed. The door is lying in the yard in pieces, and it broke outward. From the inside."
+      },
+      "pronunciation_override": false,
+      "response": {
+        "type": "done",
+        "id": "89549801",
+        "audio_path": "89549801.wav",
+        "duration": 6.38,
+        "gen_time": 1.66,
+        "seed": 47,
+        "sample_rate": 24000,
+        "dropped_chunks": 0
+      },
+      "raw_sha256": "b0f68f9ddfee26753a878ba649cf12b38f72491c6891048754567eed81a1fb19",
+      "file": "FF_WEEK_MorningA_1.wav",
+      "audio": {
+        "duration_seconds": 6.14,
+        "peak_dbfs": -4.215742045826569,
+        "rms_dbfs": -20.607283665236036,
+        "nonsilent_rms_dbfs": -19.984789189646705,
+        "nonsilent_seconds": 5.32,
+        "speech_start_seconds": 0.08,
+        "speech_end_seconds": 5.94,
+        "longest_internal_pause_seconds": 0.29,
+        "first_2ms_peak": 0.000152587890625,
+        "last_2ms_peak": 0.0,
+        "samples_at_or_above_full_scale": 0,
+        "trim_seconds": [
+          0.23,
+          6.37
+        ],
+        "raw_duration_seconds": 6.38,
+        "constant_gain_db": -2.159,
+        "integrated_lufs": -19.9,
+        "bytes": 589484,
+        "sha256": "d4b82bec494c7bcf3ac739a8a8f8ac20299fc639acbf82cb73e7714070a256dc",
+        "ffprobe": {
+          "codec_name": "pcm_s16le",
+          "sample_rate": "48000",
+          "channels": 1,
+          "bits_per_sample": 16
+        }
+      },
+      "take_identity": "58792d7a4d106232",
+      "reference_sha256": "00b8b1306c2bdff416ba3924a9cc6e7ad12c9b2125e296484638a233b5892961"
+    },
+    "FF_WEEK_MorningA_2": {
+      "line_id": "FF_WEEK_MorningA_2",
+      "actor": "DALE",
+      "channel": "walkie",
+      "voice_profile": "dale",
+      "text": "The padlock is still on its chain, still locked. And the floor in there has gone hard and shiny, like a pot out of the kiln.",
+      "request": {
+        "language": "en",
+        "engine": "omnivoice",
+        "num_step": 32,
+        "seed": 42,
+        "speed": 1,
+        "denoise": true,
+        "stream": true,
+        "effect_preset": "broadcast",
+        "profile_id": "e19d9024",
+        "text": "The padlock is still on its chain, still locked. And the floor in there has gone hard and shiny, like a pot out of the kiln."
+      },
+      "pronunciation_override": false,
+      "response": {
+        "type": "done",
+        "id": "8fd1335f",
+        "audio_path": "8fd1335f.wav",
+        "duration": 6.59,
+        "gen_time": 1.72,
+        "seed": 42,
+        "sample_rate": 24000,
+        "dropped_chunks": 0
+      },
+      "raw_sha256": "d1a70591f21923af1912d1d1db9a3f7c1937e9175784a8139b8d41f6aa836a6f",
+      "file": "FF_WEEK_MorningA_2.wav",
+      "audio": {
+        "duration_seconds": 6.52,
+        "peak_dbfs": -4.601003413145754,
+        "rms_dbfs": -20.539526598298224,
+        "nonsilent_rms_dbfs": -19.925350843402818,
+        "nonsilent_seconds": 5.66,
+        "speech_start_seconds": 0.09,
+        "speech_end_seconds": 6.32,
+        "longest_internal_pause_seconds": 0.11,
+        "first_2ms_peak": 6.103515625e-05,
+        "last_2ms_peak": 0.0,
+        "samples_at_or_above_full_scale": 0,
+        "trim_seconds": [
+          0.07,
+          6.59
+        ],
+        "raw_duration_seconds": 6.59,
+        "constant_gain_db": -2.5333,
+        "integrated_lufs": -19.6,
+        "bytes": 625964,
+        "sha256": "98641cfb588a0b998fa3c773b1dce8b150a7e64e5f24a2d1e606170163903b1b",
+        "ffprobe": {
+          "codec_name": "pcm_s16le",
+          "sample_rate": "48000",
+          "channels": 1,
+          "bits_per_sample": 16
+        }
+      },
+      "take_identity": "cb9d0b47c3e0e134",
+      "reference_sha256": "00b8b1306c2bdff416ba3924a9cc6e7ad12c9b2125e296484638a233b5892961"
+    },
+    "FF_WEEK_MorningA_3": {
+      "line_id": "FF_WEEK_MorningA_3",
+      "actor": "DALE",
+      "channel": "walkie",
+      "voice_profile": "dale",
+      "text": "But you were busy, I am sure. Nobody pays for a door we did not look at. Out.",
+      "request": {
+        "language": "en",
+        "engine": "omnivoice",
+        "num_step": 32,
+        "seed": 42,
+        "speed": 1,
+        "denoise": true,
+        "stream": true,
+        "effect_preset": "broadcast",
+        "profile_id": "e19d9024",
+        "text": "But you were busy, I am sure. Nobody pays for a door we did not look at. Out."
+      },
+      "pronunciation_override": false,
+      "response": {
+        "type": "done",
+        "id": "d98853b3",
+        "audio_path": "d98853b3.wav",
+        "duration": 4.08,
+        "gen_time": 1.56,
+        "seed": 42,
+        "sample_rate": 24000,
+        "dropped_chunks": 0
+      },
+      "raw_sha256": "f990b2586302133b0fb9700fc9a34e63f42e18df39fac8f69ab07be9c65b9f90",
+      "file": "FF_WEEK_MorningA_3.wav",
+      "audio": {
+        "duration_seconds": 3.93,
+        "peak_dbfs": -3.2153076200997868,
+        "rms_dbfs": -20.553721679916674,
+        "nonsilent_rms_dbfs": -20.000641087228747,
+        "nonsilent_seconds": 3.46,
+        "speech_start_seconds": 0.08,
+        "speech_end_seconds": 3.75,
+        "longest_internal_pause_seconds": 0.14,
+        "first_2ms_peak": 0.00018310546875,
+        "last_2ms_peak": 3.0517578125e-05,
+        "samples_at_or_above_full_scale": 0,
+        "trim_seconds": [
+          0.15,
+          4.08
+        ],
+        "raw_duration_seconds": 4.08,
+        "constant_gain_db": -1.5281,
+        "integrated_lufs": -20.0,
+        "bytes": 377324,
+        "sha256": "b1258fdaaf88a2283ead82d9ca486938a392526f330cfb8cb8bbcf5145106508",
+        "ffprobe": {
+          "codec_name": "pcm_s16le",
+          "sample_rate": "48000",
+          "channels": 1,
+          "bits_per_sample": 16
+        }
+      },
+      "take_identity": "f49177f5c62955e2",
+      "reference_sha256": "00b8b1306c2bdff416ba3924a9cc6e7ad12c9b2125e296484638a233b5892961"
+    },
+    "FF_WEEK_HailFirst": {
+      "line_id": "FF_WEEK_HailFirst",
+      "actor": "DALE",
+      "channel": "walkie",
+      "voice_profile": "dale",
+      "text": "SARO night. You are at the Alderete place, yes? Answer me.",
+      "request": {
+        "language": "en",
+        "engine": "omnivoice",
+        "num_step": 32,
+        "seed": 47,
+        "speed": 1,
+        "denoise": true,
+        "stream": true,
+        "effect_preset": "broadcast",
+        "profile_id": "e19d9024",
+        "text": "SARO night. You are at the Alderete place, yes? Answer me."
+      },
+      "pronunciation_override": false,
+      "response": {
+        "type": "done",
+        "id": "80711902",
+        "audio_path": "80711902.wav",
+        "duration": 3.24,
+        "gen_time": 1.39,
+        "seed": 47,
+        "sample_rate": 24000,
+        "dropped_chunks": 0
+      },
+      "raw_sha256": "933189787388a434d8f1941b60a70757b9ad572ecf0c4716eca2238f624050eb",
+      "file": "FF_WEEK_HailFirst.wav",
+      "audio": {
+        "duration_seconds": 3.18,
+        "peak_dbfs": -4.236870886501521,
+        "rms_dbfs": -20.712196548891953,
+        "nonsilent_rms_dbfs": -19.837818952604533,
+        "nonsilent_seconds": 2.6,
+        "speech_start_seconds": 0.08,
+        "speech_end_seconds": 3.01,
+        "longest_internal_pause_seconds": 0.19,
+        "first_2ms_peak": 6.103515625e-05,
+        "last_2ms_peak": 0.0,
+        "samples_at_or_above_full_scale": 0,
+        "trim_seconds": [
+          0.06,
+          3.24
+        ],
+        "raw_duration_seconds": 3.24,
+        "constant_gain_db": -2.3538,
+        "integrated_lufs": -19.5,
+        "bytes": 305324,
+        "sha256": "48595421a6e8f662d295a8ed73c90e249e6e75a993b4b65895670ecf64f39a54",
+        "ffprobe": {
+          "codec_name": "pcm_s16le",
+          "sample_rate": "48000",
+          "channels": 1,
+          "bits_per_sample": 16
+        }
+      },
+      "take_identity": "56fc82941a4d4af9",
+      "reference_sha256": "00b8b1306c2bdff416ba3924a9cc6e7ad12c9b2125e296484638a233b5892961"
+    },
+    "FF_WEEK_HailAgain": {
+      "line_id": "FF_WEEK_HailAgain",
+      "actor": "DALE",
+      "channel": "walkie",
+      "voice_profile": "dale",
+      "text": "SARO night. Pick up. My needle is doing it again.",
+      "request": {
+        "language": "en",
+        "engine": "omnivoice",
+        "num_step": 32,
+        "seed": 47,
+        "speed": 1,
+        "denoise": true,
+        "stream": true,
+        "effect_preset": "broadcast",
+        "profile_id": "e19d9024",
+        "text": "SARO night. Pick up. My needle is doing it again."
+      },
+      "pronunciation_override": false,
+      "response": {
+        "type": "done",
+        "id": "a429c635",
+        "audio_path": "a429c635.wav",
+        "duration": 2.76,
+        "gen_time": 1.22,
+        "seed": 47,
+        "sample_rate": 24000,
+        "dropped_chunks": 0
+      },
+      "raw_sha256": "7abc736544aaa6db6f1e3edfb06184c3cede411a9376db31618ec297d96863e2",
+      "file": "FF_WEEK_HailAgain.wav",
+      "audio": {
+        "duration_seconds": 2.71,
+        "peak_dbfs": -4.42099700099814,
+        "rms_dbfs": -20.750914859300217,
+        "nonsilent_rms_dbfs": -19.923840146943707,
+        "nonsilent_seconds": 2.24,
+        "speech_start_seconds": 0.08,
+        "speech_end_seconds": 2.58,
+        "longest_internal_pause_seconds": 0.12,
+        "first_2ms_peak": 3.0517578125e-05,
+        "last_2ms_peak": 0.0,
+        "samples_at_or_above_full_scale": 0,
+        "trim_seconds": [
+          0.05,
+          2.76
+        ],
+        "raw_duration_seconds": 2.76,
+        "constant_gain_db": -2.535,
+        "integrated_lufs": -20.1,
+        "bytes": 260204,
+        "sha256": "b6e492507072a0117f9299ad2bb7ba5b51dfc0b29e8a44da88dc605ba3e18ebb",
+        "ffprobe": {
+          "codec_name": "pcm_s16le",
+          "sample_rate": "48000",
+          "channels": 1,
+          "bits_per_sample": 16
+        }
+      },
+      "take_identity": "770b8918a53d95db",
+      "reference_sha256": "00b8b1306c2bdff416ba3924a9cc6e7ad12c9b2125e296484638a233b5892961"
+    },
+    "FF_WEEK_HailGiveUp": {
+      "line_id": "FF_WEEK_HailGiveUp",
+      "actor": "DALE",
+      "channel": "walkie",
+      "voice_profile": "dale",
+      "text": "Fine. Do not answer. Out.",
+      "request": {
+        "language": "en",
+        "engine": "omnivoice",
+        "num_step": 32,
+        "seed": 42,
+        "speed": 1,
+        "denoise": true,
+        "stream": true,
+        "effect_preset": "broadcast",
+        "profile_id": "e19d9024",
+        "text": "Fine. Do not answer. Out."
+      },
+      "pronunciation_override": false,
+      "response": {
+        "type": "done",
+        "id": "9a96eb4b",
+        "audio_path": "9a96eb4b.wav",
+        "duration": 1.92,
+        "gen_time": 1.27,
+        "seed": 42,
+        "sample_rate": 24000,
+        "dropped_chunks": 0
+      },
+      "raw_sha256": "4bd204129eebca45a7f4cb0f06cee9679f0bb27dc1baa765f3b2d1498d1f4aef",
+      "file": "FF_WEEK_HailGiveUp.wav",
+      "audio": {
+        "duration_seconds": 1.86,
+        "peak_dbfs": -4.064181796310117,
+        "rms_dbfs": -21.052772331196913,
+        "nonsilent_rms_dbfs": -19.94140401935868,
+        "nonsilent_seconds": 1.44,
+        "speech_start_seconds": 0.08,
+        "speech_end_seconds": 1.69,
+        "longest_internal_pause_seconds": 0.17,
+        "first_2ms_peak": 6.103515625e-05,
+        "last_2ms_peak": 3.0517578125e-05,
+        "samples_at_or_above_full_scale": 0,
+        "trim_seconds": [
+          0.06,
+          1.92
+        ],
+        "raw_duration_seconds": 1.92,
+        "constant_gain_db": -1.6509,
+        "integrated_lufs": -19.8,
+        "bytes": 178604,
+        "sha256": "e0d12db3895d23a6cc5da2958060152f4d7861ab3e4437a06846910e748164db",
+        "ffprobe": {
+          "codec_name": "pcm_s16le",
+          "sample_rate": "48000",
+          "channels": 1,
+          "bits_per_sample": 16
+        }
+      },
+      "take_identity": "5ff7d38a99541dfc",
+      "reference_sha256": "00b8b1306c2bdff416ba3924a9cc6e7ad12c9b2125e296484638a233b5892961"
+    },
+    "FF_WEEK_HelpLines_1": {
+      "line_id": "FF_WEEK_HelpLines_1",
+      "actor": "DALE",
+      "channel": "walkie",
+      "voice_profile": "dale",
+      "text": "Listen. It is the small shed past the house, the one with the chain. My needle goes to it and stays there.",
+      "request": {
+        "language": "en",
+        "engine": "omnivoice",
+        "num_step": 32,
+        "seed": 42,
+        "speed": 1,
+        "denoise": true,
+        "stream": true,
+        "effect_preset": "broadcast",
+        "profile_id": "e19d9024",
+        "text": "Listen. It is the small shed past the house, the one with the chain. My needle goes to it and stays there."
+      },
+      "pronunciation_override": false,
+      "response": {
+        "type": "done",
+        "id": "ad04c9fd",
+        "audio_path": "ad04c9fd.wav",
+        "duration": 5.72,
+        "gen_time": 1.6,
+        "seed": 42,
+        "sample_rate": 24000,
+        "dropped_chunks": 0
+      },
+      "raw_sha256": "1ecc21f46fea00e36ae549206555e7e5e5a44d392c5f7d37d0965ba01e8797ab",
+      "file": "FF_WEEK_HelpLines_1.wav",
+      "audio": {
+        "duration_seconds": 5.6,
+        "peak_dbfs": -4.709731350019621,
+        "rms_dbfs": -20.970668158801587,
+        "nonsilent_rms_dbfs": -19.962728116136745,
+        "nonsilent_seconds": 4.44,
+        "speech_start_seconds": 0.09,
+        "speech_end_seconds": 5.41,
+        "longest_internal_pause_seconds": 0.39,
+        "first_2ms_peak": 0.000213623046875,
+        "last_2ms_peak": 0.0,
+        "samples_at_or_above_full_scale": 0,
+        "trim_seconds": [
+          0.12,
+          5.72
+        ],
+        "raw_duration_seconds": 5.72,
+        "constant_gain_db": -2.6618,
+        "integrated_lufs": -19.6,
+        "bytes": 537644,
+        "sha256": "8b39b2b4ad53579772e1e89ba0338f07622a72f0bd4e71248cdd735aacd8fa24",
+        "ffprobe": {
+          "codec_name": "pcm_s16le",
+          "sample_rate": "48000",
+          "channels": 1,
+          "bits_per_sample": 16
+        }
+      },
+      "take_identity": "a312de89d7b6cd65",
+      "reference_sha256": "00b8b1306c2bdff416ba3924a9cc6e7ad12c9b2125e296484638a233b5892961"
+    },
+    "FF_WEEK_HelpLines_2": {
+      "line_id": "FF_WEEK_HelpLines_2",
+      "actor": "DALE",
+      "channel": "walkie",
+      "voice_profile": "dale",
+      "text": "If anything comes out of it, you are not standing in the open. The hay in the barn, under the tractor, behind the water tank, the ditch. Low, and no lamp.",
+      "request": {
+        "language": "en",
+        "engine": "omnivoice",
+        "num_step": 32,
+        "seed": 42,
+        "speed": 1,
+        "denoise": true,
+        "stream": true,
+        "effect_preset": "broadcast",
+        "profile_id": "e19d9024",
+        "text": "If anything comes out of it, you are not standing in the open. The hay in the barn, under the tractor, behind the water tank, the ditch. Low, and no lamp."
+      },
+      "pronunciation_override": false,
+      "response": {
+        "type": "done",
+        "id": "50649b89",
+        "audio_path": "50649b89.wav",
+        "duration": 8.16,
+        "gen_time": 2.14,
+        "seed": 42,
+        "sample_rate": 24000,
+        "dropped_chunks": 0
+      },
+      "raw_sha256": "7c3ac5e59cab8b6573661293944f46db9a0a298a87ae57fbb5fa02b502716a45",
+      "file": "FF_WEEK_HelpLines_2.wav",
+      "audio": {
+        "duration_seconds": 8.04,
+        "peak_dbfs": -4.737584666984039,
+        "rms_dbfs": -20.715096405065797,
+        "nonsilent_rms_dbfs": -19.94923536269609,
+        "nonsilent_seconds": 6.74,
+        "speech_start_seconds": 0.09,
+        "speech_end_seconds": 7.82,
+        "longest_internal_pause_seconds": 0.57,
+        "first_2ms_peak": 3.0517578125e-05,
+        "last_2ms_peak": 0.0,
+        "samples_at_or_above_full_scale": 0,
+        "trim_seconds": [
+          0.11,
+          8.15
+        ],
+        "raw_duration_seconds": 8.16,
+        "constant_gain_db": -2.6359,
+        "integrated_lufs": -20.1,
+        "bytes": 771884,
+        "sha256": "27fe937111809447ab1ca73cd43d006f8909c5c7ec5c75de6abfb4585c0f53a6",
+        "ffprobe": {
+          "codec_name": "pcm_s16le",
+          "sample_rate": "48000",
+          "channels": 1,
+          "bits_per_sample": 16
+        }
+      },
+      "take_identity": "1c31c213c9b0a06a",
+      "reference_sha256": "00b8b1306c2bdff416ba3924a9cc6e7ad12c9b2125e296484638a233b5892961"
+    },
+    "FF_WEEK_HelpLines_3": {
+      "line_id": "FF_WEEK_HelpLines_3",
+      "actor": "DALE",
+      "channel": "walkie",
+      "voice_profile": "dale",
+      "text": "And the truck: one turn of the key, then you wait. Do not flood the engine. Out.",
+      "request": {
+        "language": "en",
+        "engine": "omnivoice",
+        "num_step": 32,
+        "seed": 42,
+        "speed": 1,
+        "denoise": true,
+        "stream": true,
+        "effect_preset": "broadcast",
+        "profile_id": "e19d9024",
+        "text": "And the truck: one turn of the key, then you wait. Do not flood the engine. Out."
+      },
+      "pronunciation_override": false,
+      "response": {
+        "type": "done",
+        "id": "a719b917",
+        "audio_path": "a719b917.wav",
+        "duration": 4.28,
+        "gen_time": 1.47,
+        "seed": 42,
+        "sample_rate": 24000,
+        "dropped_chunks": 0
+      },
+      "raw_sha256": "015f19f0010d34a84c159de279132aa9d9e16f6b4847c02799a3fb3d33e75776",
+      "file": "FF_WEEK_HelpLines_3.wav",
+      "audio": {
+        "duration_seconds": 4.17,
+        "peak_dbfs": -4.993780364842148,
+        "rms_dbfs": -20.761398640119168,
+        "nonsilent_rms_dbfs": -19.900434128495373,
+        "nonsilent_seconds": 3.42,
+        "speech_start_seconds": 0.08,
+        "speech_end_seconds": 4.02,
+        "longest_internal_pause_seconds": 0.23,
+        "first_2ms_peak": 6.103515625e-05,
+        "last_2ms_peak": 0.0,
+        "samples_at_or_above_full_scale": 0,
+        "trim_seconds": [
+          0.11,
+          4.28
+        ],
+        "raw_duration_seconds": 4.28,
+        "constant_gain_db": -3.0969,
+        "integrated_lufs": -20.0,
+        "bytes": 400364,
+        "sha256": "90132883e6fbae01e0078c85539141add6fff4798dfe57ca47c985db70f8d971",
+        "ffprobe": {
+          "codec_name": "pcm_s16le",
+          "sample_rate": "48000",
+          "channels": 1,
+          "bits_per_sample": 16
+        }
+      },
+      "take_identity": "4c27321b2c525ebc",
+      "reference_sha256": "00b8b1306c2bdff416ba3924a9cc6e7ad12c9b2125e296484638a233b5892961"
+    },
+    "FF_WEEK_MorningB_1": {
+      "line_id": "FF_WEEK_MorningB_1",
+      "actor": "DALE",
+      "channel": "walkie",
+      "voice_profile": "dale",
+      "text": "The Alderete feed shed. You were there, and you drove off before it broke. Smart, maybe.",
+      "request": {
+        "language": "en",
+        "engine": "omnivoice",
+        "num_step": 32,
+        "seed": 47,
+        "speed": 1,
+        "denoise": true,
+        "stream": true,
+        "effect_preset": "broadcast",
+        "profile_id": "e19d9024",
+        "text": "The Alderete feed shed. You were there, and you drove off before it broke. Smart, maybe."
+      },
+      "pronunciation_override": false,
+      "response": {
+        "type": "done",
+        "id": "282e2603",
+        "audio_path": "282e2603.wav",
+        "duration": 4.72,
+        "gen_time": 1.47,
+        "seed": 47,
+        "sample_rate": 24000,
+        "dropped_chunks": 0
+      },
+      "raw_sha256": "d738223c7f08b9701288a201932da39f57682191092e93ac447360a32d799ffb",
+      "file": "FF_WEEK_MorningB_1.wav",
+      "audio": {
+        "duration_seconds": 4.6,
+        "peak_dbfs": -3.716973732063982,
+        "rms_dbfs": -20.830694394845743,
+        "nonsilent_rms_dbfs": -19.97813456650777,
+        "nonsilent_seconds": 3.78,
+        "speech_start_seconds": 0.08,
+        "speech_end_seconds": 4.4,
+        "longest_internal_pause_seconds": 0.24,
+        "first_2ms_peak": 6.103515625e-05,
+        "last_2ms_peak": 0.0,
+        "samples_at_or_above_full_scale": 0,
+        "trim_seconds": [
+          0.11,
+          4.71
+        ],
+        "raw_duration_seconds": 4.72,
+        "constant_gain_db": -1.6396,
+        "integrated_lufs": -20.3,
+        "bytes": 441644,
+        "sha256": "ac1bd837ffc357a796660a2ca1f7501d3c928e06d8c2f0cca0bbdd54d9f58b47",
+        "ffprobe": {
+          "codec_name": "pcm_s16le",
+          "sample_rate": "48000",
+          "channels": 1,
+          "bits_per_sample": 16
+        }
+      },
+      "take_identity": "3b15ac5b222a322f",
+      "reference_sha256": "00b8b1306c2bdff416ba3924a9cc6e7ad12c9b2125e296484638a233b5892961"
+    },
+    "FF_WEEK_MorningB_2": {
+      "line_id": "FF_WEEK_MorningB_2",
+      "actor": "DALE",
+      "channel": "walkie",
+      "voice_profile": "dale",
+      "text": "On my side a burst, a few minutes after you left. So now we have a sound, a log and a door lying in the yard. Somebody out there will write to us about it, you will see. Out.",
+      "request": {
+        "language": "en",
+        "engine": "omnivoice",
+        "num_step": 32,
+        "seed": 42,
+        "speed": 1,
+        "denoise": true,
+        "stream": true,
+        "effect_preset": "broadcast",
+        "profile_id": "e19d9024",
+        "text": "On my side a burst, a few minutes after you left. So now we have a sound, a log and a door lying in the yard. Somebody out there will write to us about it, you will see. Out."
+      },
+      "pronunciation_override": false,
+      "response": {
+        "type": "done",
+        "id": "e3810fa2",
+        "audio_path": "e3810fa2.wav",
+        "duration": 9.06,
+        "gen_time": 2.49,
+        "seed": 42,
+        "sample_rate": 24000,
+        "dropped_chunks": 0
+      },
+      "raw_sha256": "c6082e9957540f3e544dcc71685f3c0f927b1d0a1af93ec35ee4cde511172970",
+      "file": "FF_WEEK_MorningB_2.wav",
+      "audio": {
+        "duration_seconds": 8.85,
+        "peak_dbfs": -2.788415064630753,
+        "rms_dbfs": -20.527362917695054,
+        "nonsilent_rms_dbfs": -19.96783715260804,
+        "nonsilent_seconds": 7.78,
+        "speech_start_seconds": 0.08,
+        "speech_end_seconds": 8.65,
+        "longest_internal_pause_seconds": 0.36,
+        "first_2ms_peak": 0.00042724609375,
+        "last_2ms_peak": 0.0,
+        "samples_at_or_above_full_scale": 0,
+        "trim_seconds": [
+          0.2,
+          9.05
+        ],
+        "raw_duration_seconds": 9.06,
+        "constant_gain_db": -0.867,
+        "integrated_lufs": -19.6,
+        "bytes": 849644,
+        "sha256": "189139aad2cfd28b7e5dc3a2143d7eb51e88177250ebc780be862d450b0964a8",
+        "ffprobe": {
+          "codec_name": "pcm_s16le",
+          "sample_rate": "48000",
+          "channels": 1,
+          "bits_per_sample": 16
+        }
+      },
+      "take_identity": "4cb5f3458e865cc9",
+      "reference_sha256": "00b8b1306c2bdff416ba3924a9cc6e7ad12c9b2125e296484638a233b5892961"
+    },
+    "FF_WEEK_MorningC_1": {
+      "line_id": "FF_WEEK_MorningC_1",
+      "actor": "DALE",
+      "channel": "walkie",
+      "voice_profile": "dale",
+      "text": "You stayed. You hid, and you drove when it let you. I did not think you had it in you.",
+      "request": {
+        "language": "en",
+        "engine": "omnivoice",
+        "num_step": 32,
+        "seed": 42,
+        "speed": 1,
+        "denoise": true,
+        "stream": true,
+        "effect_preset": "broadcast",
+        "profile_id": "e19d9024",
+        "text": "You stayed. You hid, and you drove when it let you. I did not think you had it in you."
+      },
+      "pronunciation_override": false,
+      "response": {
+        "type": "done",
+        "id": "214da71d",
+        "audio_path": "214da71d.wav",
+        "duration": 4.37,
+        "gen_time": 1.58,
+        "seed": 42,
+        "sample_rate": 24000,
+        "dropped_chunks": 0
+      },
+      "raw_sha256": "d3ba851fbcc03f6420f6b3b9df2286c38f09e5421fc015ce1c38290c3051ee90",
+      "file": "FF_WEEK_MorningC_1.wav",
+      "audio": {
+        "duration_seconds": 4.24,
+        "peak_dbfs": -2.993999097096587,
+        "rms_dbfs": -20.592282976772474,
+        "nonsilent_rms_dbfs": -19.977186394424734,
+        "nonsilent_seconds": 3.68,
+        "speech_start_seconds": 0.08,
+        "speech_end_seconds": 4.04,
+        "longest_internal_pause_seconds": 0.26,
+        "first_2ms_peak": 3.0517578125e-05,
+        "last_2ms_peak": 3.0517578125e-05,
+        "samples_at_or_above_full_scale": 0,
+        "trim_seconds": [
+          0.13,
+          4.37
+        ],
+        "raw_duration_seconds": 4.37,
+        "constant_gain_db": -0.9751,
+        "integrated_lufs": -20.3,
+        "bytes": 407084,
+        "sha256": "6f68c5c655e205a92415ac4e0802affd48daaa1a6f54941d59b4cd93c4751b0b",
+        "ffprobe": {
+          "codec_name": "pcm_s16le",
+          "sample_rate": "48000",
+          "channels": 1,
+          "bits_per_sample": 16
+        }
+      },
+      "take_identity": "4d22bf30d215b23c",
+      "reference_sha256": "00b8b1306c2bdff416ba3924a9cc6e7ad12c9b2125e296484638a233b5892961"
+    },
+    "FF_WEEK_MorningC_2": {
+      "line_id": "FF_WEEK_MorningC_2",
+      "actor": "DALE",
+      "channel": "walkie",
+      "voice_profile": "dale",
+      "text": "On the array the same minute as at that shed. Write down every minute of it, now, before you sleep. Out.",
+      "request": {
+        "language": "en",
+        "engine": "omnivoice",
+        "num_step": 32,
+        "seed": 42,
+        "speed": 1,
+        "denoise": true,
+        "stream": true,
+        "effect_preset": "broadcast",
+        "profile_id": "e19d9024",
+        "text": "On the array the same minute as at that shed. Write down every minute of it, now, before you sleep. Out."
+      },
+      "pronunciation_override": false,
+      "response": {
+        "type": "done",
+        "id": "3b690e1b",
+        "audio_path": "3b690e1b.wav",
+        "duration": 5.59,
+        "gen_time": 1.52,
+        "seed": 42,
+        "sample_rate": 24000,
+        "dropped_chunks": 0
+      },
+      "raw_sha256": "fddee4b2dec5158df0a64831fe59f1eaca6e9d08cdfd66c56bfb9208fa020ae1",
+      "file": "FF_WEEK_MorningC_2.wav",
+      "audio": {
+        "duration_seconds": 5.48,
+        "peak_dbfs": -4.852216595511844,
+        "rms_dbfs": -20.649301638408623,
+        "nonsilent_rms_dbfs": -19.945458043614572,
+        "nonsilent_seconds": 4.66,
+        "speech_start_seconds": 0.09,
+        "speech_end_seconds": 5.28,
+        "longest_internal_pause_seconds": 0.2,
+        "first_2ms_peak": 6.103515625e-05,
+        "last_2ms_peak": 0.0,
+        "samples_at_or_above_full_scale": 0,
+        "trim_seconds": [
+          0.11,
+          5.59
+        ],
+        "raw_duration_seconds": 5.59,
+        "constant_gain_db": -3.0195,
+        "integrated_lufs": -19.7,
+        "bytes": 526124,
+        "sha256": "233ec93d47385e63045d7bc132ecb6ed3fdbbfebf789c050c794e381e5bacc3e",
+        "ffprobe": {
+          "codec_name": "pcm_s16le",
+          "sample_rate": "48000",
+          "channels": 1,
+          "bits_per_sample": 16
+        }
+      },
+      "take_identity": "93652f0a9c17fb5f",
+      "reference_sha256": "00b8b1306c2bdff416ba3924a9cc6e7ad12c9b2125e296484638a233b5892961"
+    },
+    "FF_WEEK_MorningD_1": {
+      "line_id": "FF_WEEK_MorningD_1",
+      "actor": "DALE",
+      "channel": "walkie",
+      "voice_profile": "dale",
+      "text": "Your truck is standing in the Alderete yard, and you walked home? At night? Out there?",
+      "request": {
+        "language": "en",
+        "engine": "omnivoice",
+        "num_step": 32,
+        "seed": 42,
+        "speed": 1,
+        "denoise": true,
+        "stream": true,
+        "effect_preset": "broadcast",
+        "profile_id": "e19d9024",
+        "text": "Your truck is standing in the Alderete yard, and you walked home? At night? Out there?"
+      },
+      "pronunciation_override": false,
+      "response": {
+        "type": "done",
+        "id": "bd5162e2",
+        "audio_path": "bd5162e2.wav",
+        "duration": 4.73,
+        "gen_time": 1.52,
+        "seed": 42,
+        "sample_rate": 24000,
+        "dropped_chunks": 0
+      },
+      "raw_sha256": "f3e32c826f0266ca6bf3bec6b1c18208e7d808acb6994bcf4efbd18de6da9532",
+      "file": "FF_WEEK_MorningD_1.wav",
+      "audio": {
+        "duration_seconds": 4.56,
+        "peak_dbfs": -3.2368282850215744,
+        "rms_dbfs": -20.86119525969794,
+        "nonsilent_rms_dbfs": -19.95372992167889,
+        "nonsilent_seconds": 3.7,
+        "speech_start_seconds": 0.08,
+        "speech_end_seconds": 4.36,
+        "longest_internal_pause_seconds": 0.21,
+        "first_2ms_peak": 6.103515625e-05,
+        "last_2ms_peak": 3.0517578125e-05,
+        "samples_at_or_above_full_scale": 0,
+        "trim_seconds": [
+          0.17,
+          4.73
+        ],
+        "raw_duration_seconds": 4.73,
+        "constant_gain_db": -1.2292,
+        "integrated_lufs": -20.4,
+        "bytes": 437804,
+        "sha256": "1c9fdba7a7e0e4eddd55d41b25fc16064e5676ecf184d108e78e40056a4bc912",
+        "ffprobe": {
+          "codec_name": "pcm_s16le",
+          "sample_rate": "48000",
+          "channels": 1,
+          "bits_per_sample": 16
+        }
+      },
+      "take_identity": "2a3094bc594787bd",
+      "reference_sha256": "00b8b1306c2bdff416ba3924a9cc6e7ad12c9b2125e296484638a233b5892961"
+    },
+    "FF_WEEK_MorningD_2": {
+      "line_id": "FF_WEEK_MorningD_2",
+      "actor": "DALE",
+      "channel": "walkie",
+      "voice_profile": "dale",
+      "text": "Fetch it in daylight. It costs you the morning, and while you are there, you look at that shed. Out.",
+      "request": {
+        "language": "en",
+        "engine": "omnivoice",
+        "num_step": 32,
+        "seed": 42,
+        "speed": 1,
+        "denoise": true,
+        "stream": true,
+        "effect_preset": "broadcast",
+        "profile_id": "e19d9024",
+        "text": "Fetch it in daylight. It costs you the morning, and while you are there, you look at that shed. Out."
+      },
+      "pronunciation_override": false,
+      "response": {
+        "type": "done",
+        "id": "5e686049",
+        "audio_path": "5e686049.wav",
+        "duration": 5.25,
+        "gen_time": 1.54,
+        "seed": 42,
+        "sample_rate": 24000,
+        "dropped_chunks": 0
+      },
+      "raw_sha256": "0f55d1c79b6d1ccdc851f61668cab03f3d46e7476d688c7e033922f4114d2c39",
+      "file": "FF_WEEK_MorningD_2.wav",
+      "audio": {
+        "duration_seconds": 5.19,
+        "peak_dbfs": -3.5179824826809307,
+        "rms_dbfs": -20.620226053360874,
+        "nonsilent_rms_dbfs": -19.961999027673578,
+        "nonsilent_seconds": 4.46,
+        "speech_start_seconds": 0.08,
+        "speech_end_seconds": 4.99,
+        "longest_internal_pause_seconds": 0.22,
+        "first_2ms_peak": 6.103515625e-05,
+        "last_2ms_peak": 0.0,
+        "samples_at_or_above_full_scale": 0,
+        "trim_seconds": [
+          0.06,
+          5.25
+        ],
+        "raw_duration_seconds": 5.25,
+        "constant_gain_db": -1.4754,
+        "integrated_lufs": -19.9,
+        "bytes": 498284,
+        "sha256": "41bf5a4cf55900fb46c6c645e4f5f9f04d3dac3dc3fbca6e3e5a60e7fbd170dc",
+        "ffprobe": {
+          "codec_name": "pcm_s16le",
+          "sample_rate": "48000",
+          "channels": 1,
+          "bits_per_sample": 16
+        }
+      },
+      "take_identity": "ca25689ae06da20d",
+      "reference_sha256": "00b8b1306c2bdff416ba3924a9cc6e7ad12c9b2125e296484638a233b5892961"
+    },
+    "FF_WEEK_MorningE_1": {
+      "line_id": "FF_WEEK_MorningE_1",
+      "actor": "DALE",
+      "channel": "walkie",
+      "voice_profile": "dale",
+      "text": "Where were you? Hours, and nothing on the set. Your things are lying in the Alderete yard.",
+      "request": {
+        "language": "en",
+        "engine": "omnivoice",
+        "num_step": 32,
+        "seed": 44,
+        "speed": 1,
+        "denoise": true,
+        "stream": true,
+        "effect_preset": "broadcast",
+        "profile_id": "e19d9024",
+        "text": "Where were you? Hours, and nothing on the set. Your things are lying in the Alderete yard."
+      },
+      "pronunciation_override": false,
+      "response": {
+        "type": "done",
+        "id": "c3fd52f4",
+        "audio_path": "c3fd52f4.wav",
+        "duration": 4.7,
+        "gen_time": 1.53,
+        "seed": 44,
+        "sample_rate": 24000,
+        "dropped_chunks": 0
+      },
+      "raw_sha256": "4fc168b5dac0936ff82fc2f08a57fa11ae7c262aa27699e341ea03d653939750",
+      "file": "FF_WEEK_MorningE_1.wav",
+      "audio": {
+        "duration_seconds": 4.58,
+        "peak_dbfs": -4.769657936252521,
+        "rms_dbfs": -20.524047752560026,
+        "nonsilent_rms_dbfs": -19.936106066112007,
+        "nonsilent_seconds": 4.0,
+        "speech_start_seconds": 0.08,
+        "speech_end_seconds": 4.37,
+        "longest_internal_pause_seconds": 0.13,
+        "first_2ms_peak": 6.103515625e-05,
+        "last_2ms_peak": 0.0,
+        "samples_at_or_above_full_scale": 0,
+        "trim_seconds": [
+          0.12,
+          4.7
+        ],
+        "raw_duration_seconds": 4.7,
+        "constant_gain_db": -2.8086,
+        "integrated_lufs": -19.9,
+        "bytes": 439724,
+        "sha256": "a8219ef2168eb3c95093642b6bb616cdf3169a4357c73f3991b15e27f6645e55",
+        "ffprobe": {
+          "codec_name": "pcm_s16le",
+          "sample_rate": "48000",
+          "channels": 1,
+          "bits_per_sample": 16
+        }
+      },
+      "take_identity": "97e1c77b3928e91f",
+      "reference_sha256": "00b8b1306c2bdff416ba3924a9cc6e7ad12c9b2125e296484638a233b5892961"
+    },
+    "FF_WEEK_MorningE_2": {
+      "line_id": "FF_WEEK_MorningE_2",
+      "actor": "DALE",
+      "channel": "walkie",
+      "voice_profile": "dale",
+      "text": "No. Do not tell me. Not over the radio. Fetch them in daylight, and then we talk. Out.",
+      "request": {
+        "language": "en",
+        "engine": "omnivoice",
+        "num_step": 32,
+        "seed": 42,
+        "speed": 1,
+        "denoise": true,
+        "stream": true,
+        "effect_preset": "broadcast",
+        "profile_id": "e19d9024",
+        "text": "No. Do not tell me. Not over the radio. Fetch them in daylight, and then we talk. Out."
+      },
+      "pronunciation_override": false,
+      "response": {
+        "type": "done",
+        "id": "aaaec08e",
+        "audio_path": "aaaec08e.wav",
+        "duration": 4.6,
+        "gen_time": 1.5,
+        "seed": 42,
+        "sample_rate": 24000,
+        "dropped_chunks": 0
+      },
+      "raw_sha256": "cc4bce7a56e6b907e5f5d4af05dd7c0c41512df09bd4f71230f6fa695085fdb1",
+      "file": "FF_WEEK_MorningE_2.wav",
+      "audio": {
+        "duration_seconds": 4.47,
+        "peak_dbfs": -5.601460251149623,
+        "rms_dbfs": -20.526507812372657,
+        "nonsilent_rms_dbfs": -19.911858220543902,
+        "nonsilent_seconds": 3.88,
+        "speech_start_seconds": 0.08,
+        "speech_end_seconds": 4.31,
+        "longest_internal_pause_seconds": 0.17,
+        "first_2ms_peak": 0.0001220703125,
+        "last_2ms_peak": 0.0,
+        "samples_at_or_above_full_scale": 0,
+        "trim_seconds": [
+          0.13,
+          4.6
+        ],
+        "raw_duration_seconds": 4.6,
+        "constant_gain_db": -3.3847,
+        "integrated_lufs": -20.2,
+        "bytes": 429164,
+        "sha256": "b29a5a8344911bcb4387e4abcc256db42f482bd4802b635da98c7ee11781932b",
+        "ffprobe": {
+          "codec_name": "pcm_s16le",
+          "sample_rate": "48000",
+          "channels": 1,
+          "bits_per_sample": 16
+        }
+      },
+      "take_identity": "78c0cb19610a9a43",
+      "reference_sha256": "00b8b1306c2bdff416ba3924a9cc6e7ad12c9b2125e296484638a233b5892961"
     }
   },
   "base_settings": {
@@ -8645,5 +10195,5 @@
   "human_listened": false,
   "speaker_similarity": "UNVERIFIED",
   "emotional_delivery": "UNVERIFIED",
-  "updated_utc": "2026-11-09T13:40:02.018010+00:00"
+  "updated_utc": "2026-11-17T12:33:46.838125+00:00"
 }

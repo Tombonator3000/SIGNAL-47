@@ -1,10 +1,20 @@
 # Gjeldende status for SIGNAL / 47
 
-**Status:** Gjeldende. **Gjelder:** Unreal-utgaven, UE 5.8.4 på Linux/Vulkan. **Sist kontrollert:** 16. november 2026.
+**Status:** Gjeldende. **Gjelder:** Unreal-utgaven, UE 5.8.4 på Linux/Vulkan. **Sist kontrollert:** 17. november 2026.
 
 Dette er den samlede statusinngangen. [TODO](TODO.md) fører åpne oppgaver; [DECISIONS](DECISIONS.md) fører beslutningene som styrer dem. Leveringsrapporter og testbevis dokumenterer et bestemt bygg, ikke automatisk dagens installasjon eller alle senere feil.
 
-## Installert 16. november kl. 06:38 (d76): versjon 0.9.76, `67630fee` på `claude/freeform-20261112`
+## Installert 17. november kl. 13:20 (d93): versjon 0.9.93, `87894bd2` på `claude/freeform-20261112`
+
+Pakket, røyktestet som kandidat og installert (delivery.py: freeze, package, test, install PASS). Leveransene d77–d93 kom fra dagskiftet 16. november og nattskiftet til 17. november; hver gruppe gikk gjennom flettemanuset. Ikke spilt av Tom.
+
+- **Oppstartsbåndet (d93):** et VHS-bånd fra en sen tv-kanal på 1980-tallet for «Toms happy happy funtimes emporium» erstatter oppstartsteksten og «PRESS ANY KEY». Logoen holder i sløyfe til spillet er klart; så avslutningen med ansiktet i snøen, og så menyen. Godkjent av Tom. Sjekket i pakka: klar etter 8,9 s, båndet ferdig etter 16,2 s, 15 av 471 bilder sene (i ett lastehakk), menymusikken starter etterpå. **Ikke prøvd:** å hoppe over båndet med en tast.
+- **Spilløkka (nattskiftet, runde 2–14):** klarere første time for ny spiller, økonomi runde 3 (godkjent av Tom 17. nov), skrekk og fare fra natt 5 (0,5), oftere glimt, forvarsel før store natta, tredje oppdrag «The ring at Saucer Rock», INVASION låses opp ved vurderingen, telex og ukesak i uke 3, tegnede dagsspor, raskere bil på grus og løs mark.
+- **SARO:** toalettet som gjemmested (d82), hint om at SARO vet mer (d83), dører og skjermer.
+- **Lagring:** atomisk skriving og sikkerhetskopier (d88); ustabil arkivtest rettet (d93).
+- **Bygg:** selvtesten kompileres uten optimalisering i pakka (clang brukte ~24 GB).
+
+## Tidligere: installert 16. november kl. 06:38 (d76): versjon 0.9.76, `67630fee` på `claude/freeform-20261112`
 
 Pakket, røyktestet og installert (delivery.py ALL PASS). Nattskiftet 15.–16. november; hver gruppe gjennom flettemanuset. Ikke spilt av Tom.
 

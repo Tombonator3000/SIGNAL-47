@@ -2882,15 +2882,28 @@ namespace S47HapFloor
   // the old mine, heard on foot out there.
   {TEXT("bay_door"),S47Hap::NeedTown,true},{TEXT("mine_knock"),S47Hap::NeedFoot,true},
  };
+ // FLOOR-DANGER-20261117: the dangers a night that leans so may have as its floor, each met at the player as it starts (StartEvent's
+ // own conditions): the light over the cab (in the truck), the woman on the shoulder ahead (on the highway at speed), the voice
+ // on the CB (in the seat, only once it is armed), the figure on the open ground (out on foot).
+ const FFit DangerFits[]={
+  {TEXT("car_light"),S47Hap::NeedDrive,true},{TEXT("hitchhiker"),S47Hap::NeedDrive,false},
+  {TEXT("cb_echo"),S47Hap::NeedDrive,true},{TEXT("figure_near"),S47Hap::NeedFoot,false},
+ };
 }
 bool FS47Happenings::FloorHeard(const FString& Id)
 {
  for(const S47HapFloor::FFit& Fit:S47HapFloor::Fits)if(Id==Fit.Id)return Fit.bHeard;
+ for(const S47HapFloor::FFit& Fit:S47HapFloor::DangerFits)if(Id==Fit.Id)return Fit.bHeard;
  return false;
 }
-TArray<FString> FS47Happenings::FloorOrder(uint32 Sit,bool bQuiet,int32 Seed,int32 Night)
+TArray<FString> FS47Happenings::FloorOrder(uint32 Sit,bool bQuiet,int32 Seed,int32 Night,bool bDangerFirst,bool bEcho)
 {
- TArray<FString> ByEar,ByEye;
+ TArray<FString> Dangers,ByEar,ByEye;
+ if(bDangerFirst&&!bQuiet)for(const S47HapFloor::FFit& Fit:S47HapFloor::DangerFits)
+ {
+  if((Sit&Fit.Where)!=Fit.Where||(!bEcho&&FString(Fit.Id)==TEXT("cb_echo")))continue;
+  Dangers.AddUnique(Fit.Id);
+ }
  for(const S47HapFloor::FFit& Fit:S47HapFloor::Fits)
  {
   const FString Id=Fit.Id;
@@ -2900,10 +2913,33 @@ TArray<FString> FS47Happenings::FloorOrder(uint32 Sit,bool bQuiet,int32 Seed,int
   if(Fit.bHeard)ByEar.AddUnique(Id);else ByEye.AddUnique(Id);
  }
  const auto ByNight=[Seed,Night](const FString& A,const FString& B){return FS47NightRhythm::Roll(Seed,Night,S47Hap::SaltOf(A)^0x464c4f52u)<FS47NightRhythm::Roll(Seed,Night,S47Hap::SaltOf(B)^0x464c4f52u);};
- ByEar.Sort(ByNight);ByEye.Sort(ByNight);
- ByEar.Append(ByEye);
- return ByEar;
+ Dangers.Sort(ByNight);ByEar.Sort(ByNight);ByEye.Sort(ByNight);
+ Dangers.Append(ByEar);Dangers.Append(ByEye);
+ return Dangers;
 }
+bool FS47Happenings::FloorLeansDanger(float WeekDanger,bool bQuiet,int32 Seed,int32 Night)
+{
+ return !bQuiet&&WeekDanger>0.f&&FS47NightRhythm::Roll(Seed,Night,0x464c4447u)<WeekDanger;
+}
+const TCHAR* FS47Happenings::FloorKind(const FString& Id){return IsDanger(Id)?TEXT("dangerous"):TEXT("calm");}
+double FS47Happenings::FloorWakeAt(double SleptFrom,double Target,double Midnight,int32 Night,bool bWants,int32 Seed)
+{
+ if(!bWants||Night<2)return -1;
+ const double Off=20.*60.*FS47NightRhythm::Roll(Seed,Night,0x464c5741u);
+ double At=Midnight+(FloorFrom-24.)*3600.+Off;
+ if(At<=SleptFrom)At=SleptFrom+600.+Off;
+ const double Latest=Midnight+(FloorUntil-24.)*3600.-15.*60.;
+ return At>Latest||At>=Target?-1.:At;
+}
+bool FS47Happenings::FloorWantsWake(int32 Night) const
+{
+ if(!M||!M->Freeform||!M->Freeform->RulesLive()||M->Freeform->InTutorial())return false;
+ const bool bAuthored=FS47StoryDirector::Of(M)!=nullptr||BigOwns(Night);
+ const bool bNoticed=NoticedNight==Night||(Tally.Night==Night&&Tally.NNoticed>0);
+ return FloorOpen(FloorFrom,Night,bNoticed,FloorNight,bAuthored);
+}
+double FS47Happenings::FloorBigCut(double BigHour){return BigHour>0?FMath::Min(BigHour+1.,28.5):27.5;}
+bool FS47Happenings::FloorBigHolds(bool bBigOwns,bool bBigLive,double Hour,double BigHour){return bBigLive||(bBigOwns&&Hour<FloorBigCut(BigHour));}
 bool FS47Happenings::FloorUneaseFits(int32 I){return FloorUneaseWhere(I)!=0;}
 uint32 FS47Happenings::FloorUneaseWhere(int32 I)
 {
@@ -2933,7 +2969,9 @@ void FS47Happenings::StepFloor()
  const int32 Night=FS47FreeformSession::NightOf(Clock);
  const double H=HourOfNight(Clock);
  // A Story night, the big night's own night and the first night are authored: left as they are.
- const bool bAuthored=FS47StoryDirector::Of(M)!=nullptr||BigOwns(Night)||BigLive();
+ // FLOOR-BIG-20261117: the big night's own night only until it has had its chance (FloorBigCut); not come by then, the floor may open.
+ const FBigPlan BigTonight=BigPlan();
+ const bool bAuthored=FS47StoryDirector::Of(M)!=nullptr||FloorBigHolds(BigOwns(Night),BigLive(),H,BigTonight.Night==Night?BigTonight.Hour:0.);
  const bool bNoticed=NoticedNight==Night||(Tally.Night==Night&&Tally.NNoticed>0);
  if(!FloorOpen(H,Night,bNoticed,FloorNight,bAuthored)||Clock<FloorTryClock)return;
  // Asked again every minute and a half of the clock: what holds the ground now, or a rest, may let go.
@@ -2949,14 +2987,20 @@ void FS47Happenings::StepFloor()
   if(!Holder.IsNone())return;
  }
  const uint32 Sit=SituationNow();
- const TArray<FString> Order=FloorOrder(Sit,F->QuietNight(Night),F->Seed(),Night);
+ // FLOOR-DANGER-20261117: some nights, by the week's danger, the floor first asks the dangers that fit here; refused, the calm order.
+ const bool bQuiet=F->QuietNight(Night);
+ const float WeekDanger=M->Rhythm?M->Rhythm->Data().Week(Night).Danger:0.f;
+ const bool bDangerFirst=FloorLeansDanger(WeekDanger,bQuiet,F->Seed(),Night);
+ const bool bEcho=bEchoArmed&&Night>EchoFrom&&Night<=EchoFrom+3;
+ const TArray<FString> Order=FloorOrder(Sit,bQuiet,F->Seed(),Night,bDangerFirst,bEcho);
  TArray<FString> Tried;
  // Critic 12 Nov: the night has had its floor only once something has started. The one the animals go ahead of is marked when it
  // comes (Step, FloorStarted); refused then, or lost to a Continue during the lead, the floor offers again.
- const auto Offer=[&](const FString& What,const TCHAR* How,bool bStarted)
+ const auto Offer=[&](const FString& What,const TCHAR* How,bool bStarted,const TCHAR* Kind)
  {
   if(bStarted)FloorStarted(Night);
-  UE_LOG(LogS47Happen,Display,TEXT("S47: happenings night %d: quiet so far, the floor offers %s (%s, day %d %s in %s)"),Night,*What,How,F->Day(),*S47Hap::ClockText(Clock),*M->Web->Area());
+  UE_LOG(LogS47Happen,Display,TEXT("S47: happenings night %d: quiet so far, the floor offers %s (%s, day %d %s in %s), %s%s"),Night,*What,How,F->Day(),*S47Hap::ClockText(Clock),*M->Web->Area(),Kind,
+   bDangerFirst?TEXT(", tonight leans dangerous"):TEXT(""));
  };
  const auto TryEvent=[&](const FString& Id)
  {
@@ -2965,12 +3009,13 @@ void FS47Happenings::StepFloor()
   if(M->Rhythm)if(const FS47RhythmEvent* Ev=M->Rhythm->Data().Find(FName(*Id)))if(F->Day()<Ev->FromDay){Tried.Add(FString::Printf(TEXT("%s: from day %d"),*Id,Ev->FromDay));return false;}
   FString Why;
   bFloorTry=true;const bool bWent=StartEvent(Id,FString(),false,Why);bFloorTry=false;
-  if(bWent){Offer(Id,FloorHeard(Id)?TEXT("heard at the player"):TEXT("to be seen"),true);return true;}
+  if(bWent){Offer(Id,FloorHeard(Id)?TEXT("heard at the player"):TEXT("to be seen"),true,FloorKind(Id));return true;}
   // The animals go first (S47AnimalWarn): that is the thing noticed, and the event follows, let through as loosened (Step).
-  if(Why==TEXT("the animals first")){FloorWarned=Id;Offer(Id,TEXT("the animals first"),false);return true;}
+  if(Why==TEXT("the animals first")){FloorWarned=Id;Offer(Id,TEXT("the animals first"),false,FloorKind(Id));return true;}
   Tried.Add(Id+TEXT(": ")+Why);return false;
  };
  int32 K=0;
+ for(;K<Order.Num()&&IsDanger(Order[K]);++K)if(TryEvent(Order[K]))return;
  for(;K<Order.Num()&&FloorHeard(Order[K]);++K)if(TryEvent(Order[K]))return;
  // Then a piece of unease at the player, in tonight's order. Unease is not counted by the tally of its own (it has no serial):
  // the floor's is, so that the night's summary says what the player met.
@@ -2979,7 +3024,7 @@ void FS47Happenings::StepFloor()
   if(UneaseDone.Contains(I)||!FloorUneaseFits(I))continue;
   FString Why;
   bFloorTry=true;const bool bWent=FireUnease(I,false,Why);bFloorTry=false;
-  if(bWent){Noticed(UneaseId(I),-1,TEXT("unease"),++Serial);Offer(FString::Printf(TEXT("unease %d %s"),I+1,UneaseId(I)),TEXT("at the player"),true);return;}
+  if(bWent){Noticed(UneaseId(I),-1,TEXT("unease"),++Serial);Offer(FString::Printf(TEXT("unease %d %s"),I+1,UneaseId(I)),TEXT("at the player"),true,TEXT("unsettling"));return;}
   Tried.Add(FString::Printf(TEXT("unease %d: %s"),I+1,*Why));
  }
  for(;K<Order.Num();++K)if(TryEvent(Order[K]))return;
@@ -6242,6 +6287,97 @@ bool FS47Happenings::FloorSelfTest(TArray<FString>& Lines)
   }
   Check(bTiers&&!MayAt(TEXT("horizon_figure"),5,23.5)&&MayAt(TEXT("horizon_figure"),5,26.),TEXT("the floor offers hints and glimpses only, each in its own tier (the figure on the rise not before midnight)"));
  }
+ // FLOOR-DANGER-20261117 (Tom, 17 Nov: the reserve may be calm, unsettling or dangerous; week 1 stays without danger). The week's
+ // danger from the embedded file decides, once a night by the seed, whether the floor asks a danger first; each is still asked by
+ // its own first day (TryEvent), and refused, the night falls to the calm order as before.
+ {
+  FS47Rhythm RulesD(nullptr);RulesD.UseEmbedded();
+  const FS47RhythmData& DD=RulesD.Data();
+  const auto FirstGoes=[&DD](const TArray<FString>& Order,int32 Day,const TArray<FString>& Refused)->FString
+  {
+   // As StepFloor walks it: the dangers ahead, then the rest; the first day held as TryEvent holds it, the world's refusals given.
+   for(const FString& Id:Order)
+   {
+    if(Refused.Contains(Id))continue;
+    if(const FS47RhythmEvent* Ev=DD.Find(FName(*Id)))if(Day<Ev->FromDay)continue;
+    return Id;
+   }
+   return FString();
+  };
+  bool bWeekOne=true,bNeverDanger=true;
+  for(int32 Day=1;Day<=4;++Day)bWeekOne&=DD.Week(Day).Danger<=0.f;
+  for(const int32 Seed:{1,47,123456})for(int32 Night=2;Night<=30;++Night)
+  {
+   const float Wd=DD.Week(Night).Danger;
+   const bool bLean=FloorLeansDanger(Wd,false,Seed,Night);
+   if(Wd<=0.f)
+   {
+    bNeverDanger&=!bLean;
+    for(const uint32 Sit:{SaroIn,InTruck,OnFoot,InTown})for(const FString& Id:FloorOrder(Sit,false,Seed,Night,bLean,true))bNeverDanger&=!IsDanger(Id);
+   }
+   bNeverDanger&=!FloorLeansDanger(Wd,true,Seed,Night)&&!FloorLeansDanger(0.f,false,Seed,Night);
+  }
+  Check(bWeekOne&&bNeverDanger,TEXT("a day with the week's danger at 0 (days 1-4), or a calm night, never has a danger from the floor"));
+  // A spread of rolls at danger .5: about half the nights lean, not all and not none.
+  int32 Half=0;for(int32 Night=1;Night<=400;++Night)Half+=FloorLeansDanger(.5f,false,47,Night)?1:0;
+  Check(Half>120&&Half<280,*FString::Printf(TEXT("at danger 0.5 about half the nights lean dangerous (%d of 400)"),Half));
+  // Driving, from day 3, a night that leans dangerous: the light over the cab comes first (the woman by the road waits for day 12,
+  // the voice for a wrong answer on the CB); on foot the figure, from day 10.
+  bool bCab=true,bFoot=true,bAhead=true,bFall=true;
+  for(const int32 Seed:{1,47,123456})for(int32 Day=3;Day<=30;++Day)
+  {
+   const TArray<FString> Cab=FloorOrder(InTruck,false,Seed,Day,true,false);
+   bCab&=FirstGoes(Cab,Day,{})==TEXT("car_light")||(Day>=12&&FirstGoes(Cab,Day,{})==TEXT("hitchhiker"));
+   bCab&=!Cab.Contains(TEXT("cb_echo"))&&FloorOrder(InTruck,false,Seed,Day,true,true).Contains(TEXT("cb_echo"))&&!Cab.Contains(TEXT("figure_near"));
+   const TArray<FString> Out=FloorOrder(OnFoot,false,Seed,Day,true,true);
+   bFoot&=Day>=10?FirstGoes(Out,Day,{})==TEXT("figure_near"):!IsDanger(FirstGoes(Out,Day,{}));
+   bFoot&=!Out.Contains(TEXT("car_light"))&&!Out.Contains(TEXT("hitchhiker"))&&!Out.Contains(TEXT("cb_echo"));
+   // The dangers stand ahead of everything else, and are dropped on a calm night.
+   for(const uint32 Sit:{InTruck,OnFoot,InTown,SaroIn})
+   {
+    const TArray<FString> Lean=FloorOrder(Sit,false,Seed,Day,true,true),Plain=FloorOrder(Sit,false,Seed,Day);
+    int32 K=0;while(K<Lean.Num()&&IsDanger(Lean[K]))++K;
+    bool bRestPlain=Lean.Num()-K==Plain.Num();
+    for(int32 J=0;bRestPlain&&J<Plain.Num();++J)bRestPlain&=Lean[K+J]==Plain[J];
+    bAhead&=bRestPlain&&FloorOrder(Sit,true,Seed,Day,true,true)==FloorOrder(Sit,true,Seed,Day);
+    // Every danger refused (the rhythm, no highway, today already): the first to go is the calm order's own.
+    TArray<FString> AllDanger;for(const FString& Id:Lean)if(IsDanger(Id))AllDanger.Add(Id);
+    bFall&=FirstGoes(Lean,Day,AllDanger)==FirstGoes(Plain,Day,{});
+   }
+  }
+  Check(bCab,TEXT("driving from day 3 on a night that leans dangerous, the floor starts with the light over the cab (the woman from day 12; the CB's voice only when armed)"));
+  Check(bFoot,TEXT("on foot the figure on the open ground comes first from day 10, and nothing of the truck's"));
+  Check(bAhead,TEXT("the dangers stand ahead of the calm order, which is otherwise unchanged; a calm night has none"));
+  Check(bFall,TEXT("a danger refused falls back to the calm order: the same first event as a night that does not lean"));
+  Check(FCString::Strcmp(FloorKind(TEXT("car_light")),TEXT("dangerous"))==0&&FCString::Strcmp(FloorKind(TEXT("dogs_hush")),TEXT("calm"))==0&&FloorHeard(TEXT("car_light"))&&!FloorHeard(TEXT("figure_near")),
+   TEXT("the floor's log names the kind: dangerous or calm (unease: unsettling)"));
+ }
+ // FLOOR-SLEEP-20261117: a sleep over a night with nothing noticed is broken for the floor at 02:00 and up to twenty minutes; what
+ // FloorWantsWake asks is FloorOpen at the floor's first hour (noticed, the first night, authored, already had: no wake).
+ {
+  const double Mid=5*86400.,Hr=3600.;
+  bool bAtTwo=true,bInside=true;
+  for(const int32 Seed:{1,47,123456})for(int32 Night=2;Night<=30;++Night)
+  {
+   const double MidN=Night*86400.;
+   const double At=FloorWakeAt(MidN-2*Hr,MidN+8*Hr,MidN,Night,true,Seed);
+   bAtTwo&=At>=MidN+2*Hr&&At<=MidN+2*Hr+20*60;
+   const double Late=FloorWakeAt(MidN+3*Hr,MidN+8*Hr,MidN,Night,true,Seed);
+   bInside&=Late>=MidN+3*Hr+600&&Late<=MidN+3*Hr+1800;
+  }
+  Check(bAtTwo,TEXT("asleep before two with nothing noticed: woken between 02:00 and 02:20 for the floor"));
+  Check(bInside,TEXT("asleep inside the floor's hours with nothing noticed: woken ten to thirty minutes later"));
+  Check(FloorWakeAt(Mid-2*Hr,Mid+8*Hr,Mid,5,false,47)<0&&FloorWakeAt(Mid-2*Hr,Mid+8*Hr,Mid,1,true,47)<0&&FloorWakeAt(Mid+5.6*Hr,Mid+8*Hr,Mid,5,true,47)<0
+   &&FloorWakeAt(Mid-2*Hr,Mid+1.5*Hr,Mid,5,true,47)<0&&FloorWakeAt(Mid+5.1*Hr,Mid+8*Hr,Mid,5,true,47)<0,
+   TEXT("no wake for it when the floor does not want one, on the first night, asleep after half past five, up before two, or too late to offer"));
+  Check(FloorOpen(FloorFrom,5,false,0,false)&&!FloorOpen(FloorFrom,5,true,0,false)&&!FloorOpen(FloorFrom,1,false,0,false)&&!FloorOpen(FloorFrom,5,false,0,true)&&!FloorOpen(FloorFrom,5,false,5,false),
+   TEXT("what the sleep asks (FloorWantsWake): something noticed, the first night, an authored night or a floor already had wakes nobody"));
+ }
+ // FLOOR-BIG-20261117: the big night owns its night for the floor only until an hour past its hour (at most 04:30; 03:30 unknown).
+ Check(FloorBigHolds(true,false,26.5,26.1)&&!FloorBigHolds(true,false,27.11,26.1)&&FloorBigHolds(true,false,28.4,27.6)&&!FloorBigHolds(true,false,28.5,27.6)
+  &&FloorBigHolds(true,false,27.4,0.)&&!FloorBigHolds(true,false,27.5,0.)&&FloorBigHolds(true,true,29.,26.1)&&!FloorBigHolds(false,false,26.5,26.1)
+  &&FloorOpen(28.6,2,false,0,FloorBigHolds(true,false,28.6,27.6))&&!FloorOpen(26.5,2,false,0,FloorBigHolds(true,false,26.5,26.1)),
+  TEXT("the big night's night is shut to the floor until it has had its hour; not come by then, the floor may open; under way it holds"));
  // Saved: a Continue after the floor does not offer it again, nor after something was noticed; an older save has neither.
  {
   FS47Happenings A(nullptr);A.Begin(nullptr);A.FloorNight=6;A.NoticedNight=5;
