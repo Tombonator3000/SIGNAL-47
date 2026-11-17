@@ -54,6 +54,13 @@ namespace S47LandLineShack
  SIGNAL47_API double Seat(const double Corner[4],double DoorGround);
  // The door stone's top over the place's ground: halfway between the floor and its own ground (each step <= .3 m).
  SIGNAL47_API double StepAt(double ShackUp,double StepGround);
+ // Tom d98 («Man kan ikke gå inn i line shack»): the truck's box for the shack (its walls and a hand round them, where the truck must
+ // not go) is its whole footprint, and US47World::OnLand kept one on foot out of every truck obstacle: the room could not be walked
+ // into at either door. As the school's pad (S47TownSites::WalkOver), the walker passes over this one box; the walls, the furniture
+ // and the shut doorway are walk boxes of their own (WalkBoxes). TruckFoot: that box for a shack standing at Stand (x, z).
+ SIGNAL47_API FBox2D TruckFoot(const FVector2D& Stand);
+ // Whether this truck obstacle is the shack's footprint as held now (the model drawn).
+ SIGNAL47_API bool WalkOver(double MinX,double MaxX,double MinZ,double MaxZ);
  SIGNAL47_API bool SelfTest(TArray<FString>& Lines);
 
  // ---- for the pictures and the tests ----
