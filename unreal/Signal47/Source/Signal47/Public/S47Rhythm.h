@@ -46,7 +46,11 @@ struct FS47RhythmData
  // globals.tiers, clock hours (S47NightTiers has the same; the self-test holds them equal): glimpses from, full from, and the same
  // from the fourth week's first night.
  double TierGlimpse=0,TierFull=2,TierLateGlimpse=23,TierLateFull=1;int32 TierLateNight=22;
- int32 MinorMin=2,MinorMax=4,InvestMin=0,InvestMax=2,SkyMin=0,SkyMax=1,DangerPerNight=-1; // -1: no limit
+ // LOOP-R7B-20261116 (the tempo critic: 20:45 to 01:15 often empty from night 2): globals.tick_evening, a shorter longest wait between
+ // the Director's ticks from its day, between its hours (21:00 to 23:30); absent: TickMax all night. After midnight unchanged.
+ double EveningFrom=21,EveningTo=23.5,EveningTickMax=300;int32 EveningFromDay=2;
+ double TickMaxAt(int32 Day,double Clock) const{const double H=FMath::Fmod(FMath::Max(Clock,0.),86400.)/3600.;return Day>=EveningFromDay&&H>=EveningFrom&&H<EveningTo?FMath::Max(TickMin,FMath::Min(TickMax,EveningTickMax)):TickMax;}
+ int32 MinorMin=3,MinorMax=4,InvestMin=0,InvestMax=2,SkyMin=0,SkyMax=1,DangerPerNight=-1; // -1: no limit
  // LOOP-1-20261109: how many times a night something at SARO points the player out at the land (the bearing slip;
  // FS47FreeformDirector::MayPointOut). FIELD-SOURCES-20261114 trinn 2: globals.point_out_cap, the night's cap with one bearing per
  // source (an older file's point_out_per_night when it has no cap). 0 to 3; absent: 1.

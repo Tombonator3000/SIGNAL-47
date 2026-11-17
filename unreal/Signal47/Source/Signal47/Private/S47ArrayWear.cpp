@@ -15,8 +15,10 @@ double FS47ArrayWear::RateForCount(int32 Count)
  const int32 N=FMath::Clamp(Count,0,27);
  if(N<MinDishes)return 0;
  if(N>=24)return double(N*(N-1))/(27.*26.);
- // Pairs alone would make early observing unbearably slow at 12 antennas (19%).
- return FMath::Lerp(.25,552./702.,double(N-MinDishes)/double(24-MinDishes));
+ // Pairs alone would make early observing unbearably slow at 12 antennas (19%). LOOP-R7B-20261116: the floor .25 -> .35 (the tempo
+ // critic: 42 s x 3 a night at 12 antennas); each branch still gives at least seven points (the self-test).
+ constexpr double Floor=.35;
+ return FMath::Lerp(Floor,552./702.,double(N-MinDishes)/double(24-MinDishes));
 }
 const FS47ArrayWear::FBranch* FS47ArrayWear::BranchOfDish(const FString& Dish) const
 {
@@ -108,7 +110,12 @@ bool FS47ArrayWear::SelfTest(TArray<FString>& Lines)
   C(bGives&&FString(Branch(TEXT("west"))->Gives).Contains(TEXT("spotlight"))&&FString(Branch(TEXT("east"))->Gives).Contains(TEXT("power bill"))
    &&FString(Branch(TEXT("centre"))->Gives).Contains(TEXT("narrower"))&&FString(Branch(TEXT("far"))->Gives).Contains(TEXT("27 of 27")),TEXT("array wear: LOOP-R4A every branch says what it gives"));
  }
- C(RateForCount(5)==0&&FMath::IsNearlyEqual(RateForCount(6),.25)&&FMath::IsNearlyEqual(RateForCount(24),552./702.,1e-9)&&RateForCount(27)==1.,TEXT("array wear: measurement floor at six, joining the pair rate at twenty-four"));
+ C(RateForCount(5)==0&&FMath::IsNearlyEqual(RateForCount(6),.35)&&FMath::IsNearlyEqual(RateForCount(24),552./702.,1e-9)&&RateForCount(27)==1.,TEXT("array wear: measurement floor at six, joining the pair rate at twenty-four"));
+ {
+  // LOOP-R7B-20261116: from twelve, each branch in table order (3, 4, 4, 4 antennas) still gives a measurable gain
+  int32 N=12;bool bGain=true;FString Steps;for(const auto& B:Branches()){const int32 To=FMath::Min(N+B.Dishes.Num(),27);bGain&=RateForCount(To)-RateForCount(N)>=.07;Steps+=FString::Printf(TEXT(" %d->%d %.0f%%->%.0f%%"),N,To,100*RateForCount(N),100*RateForCount(To));N=To;}
+  C(bGain&&RateForCount(12)>.45&&RateForCount(12)<.55,*(FString(TEXT("array wear: LOOP-R7B twelve antennas measure at about half, every branch still gives 7 points or more"))+Steps));
+ }
  bool Rising=true;for(int32 N=6;N<27;++N)Rising&=RateForCount(N+1)>RateForCount(N);C(Rising,TEXT("array wear: every repaired antenna makes measuring faster"));
  return Good;
 }
