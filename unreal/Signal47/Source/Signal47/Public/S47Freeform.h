@@ -650,6 +650,8 @@ public:
  TSharedPtr<class FS47Happenings> Happenings;
  // WEEKLY-CASE-20261109: the week's authored case, one owner that whoever asks about danger sees (S47WeekCase.h).
  TSharedPtr<class FS47WeekCase> WeekCase;
+ // WEEK3-CASE-20261117: the same case once more in week three, at the empty post in town (S47WeekCasePost.h).
+ TSharedPtr<class FS47WeekCasePost> WeekPost;
  // DIRECTOR-TOOL-20261109: Tom's scripted events (Content/Director/scripted) and their editor behind F10: S47ScriptPlayer.h.
  TSharedPtr<class FS47ScriptPlayer> Scripts;
  // The night's typed log at 06:00, in the notebook and on the telex to Dr. Ward (NIGHTLOG-20261108): S47NightLog.h.
