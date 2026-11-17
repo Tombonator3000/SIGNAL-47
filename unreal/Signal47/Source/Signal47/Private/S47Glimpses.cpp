@@ -370,6 +370,7 @@ int32 FS47Glimpses::ControlledSpawn(int32 Number,FS47RoswellBrain::EMode Mode,bo
 void FS47Glimpses::ControlledStep(double Dt,const FS47GlimpsesIn& Input)
 { if(Group){Group->Update(Dt,Input);SyncGroup();} }
 void FS47Glimpses::ControlledRelease(){if(Group)Group->ReleaseControlled();}
+void FS47Glimpses::ControlledShape(bool bOn){if(Group)Group->SetShaped(bOn);}
 S47J::FObj FS47Glimpses::SaveControlled()const{return Group?Group->Save():S47J::FObj();}
 bool FS47Glimpses::RestoreControlled(const S47J::FObj& Saved)
 {const bool Good=Group&&Group->Restore(Saved);if(Group)SyncGroup();return Good;}
