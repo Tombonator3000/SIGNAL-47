@@ -39,6 +39,7 @@
 #include "S47Omen.h"
 #include "S47OpenLand.h"
 #include "S47Places.h"
+#include "SS47FieldMap.h"
 #include "S47LandPlaceFixes.h"
 #include "S47Radio.h"
 #include "S47Rhythm.h"
@@ -1354,6 +1355,24 @@ FString FS47Happenings::BurstMark(double Az)
  return FString::Printf(TEXT("Fresh since the burst: the brush is pressed flat in a ring a few yards across, the dust inside it smooth as if swept, and three small holes at its edge, evenly spaced. Standing in it, SARO's dishes are about %.0f degrees behind you, every one of them facing this way."),S47Hap::Bearing(Az+180.));
 }
 
+// TOM-BURST-20261117 (Tom, d98: «ARRAY / ... On your map (M).», the map opened twice, nothing to be seen): the burst's place was only a
+// small pencil pin and a pale wedge; the sheet opens on the player and frames only a red circle (SS47FieldMap::Construct), and a pin
+// off the sheet has no arrow toward it. So whatever the toast promises is a red circle too, round the place, until the noon after:
+// framed on the next opening, an arrow at the edge when off it, ticked once its mark is found. Its middle is a step toward SARO, so
+// that the place's own question mark is not under the circle's. Pure: false (nothing drawn) outside [At, the noon after) or off the land.
+static bool S47HapBurstCircle(double SaroX,double SaroZ,double X,double Z,int32 Night,double At,double Now,bool bDone,S47FieldMap::FSlipCircle& Out)
+{
+ Out=S47FieldMap::FSlipCircle();
+ if(!FMath::IsFinite(X)||!FMath::IsFinite(Z)||!FMath::IsFinite(Now)||Now<At||Now>=FS47Happenings::BurstNoon(At))return false;
+ constexpr double BurstRingR=140.; // the narrowest slip's circle (FS47Places::RingFor): the place itself is known
+ const FVector2D BurstTo(X,Z),BurstFrom(SaroX,SaroZ);
+ const FVector2D BurstMid=BurstTo+(BurstFrom-BurstTo).GetSafeNormal()*FMath::Min(BurstRingR*.4,FVector2D::Distance(BurstFrom,BurstTo));
+ FS47Places::FBearing B;B.bTo=B.bRing=true;B.ToX=X;B.ToZ=Z;B.RingX=BurstMid.X;B.RingZ=BurstMid.Y;B.RingR=BurstRingR;
+ Out.X=BurstMid.X;Out.Z=BurstMid.Y;Out.R=BurstRingR;Out.bChecked=bDone;Out.Where=FS47Places::SlipWhere(B);
+ Out.Label=FString::Printf(TEXT("Night %d array, %s"),Night,*S47Hap::ClockText(At));
+ return true;
+}
+
 void FS47Happenings::FillMap(FS47MapView& View) const
 {
  double SaroX=0,SaroZ=0;S47OpenLand::RoadOf(TEXT("saro"),9,0,SaroX,SaroZ);
@@ -1380,6 +1399,8 @@ void FS47Happenings::FillMap(FS47MapView& View) const
    // BURST-FOLLOW-20261115 (Tom's map: nothing new after the burst): a pencil cross at its place, «array, 22:58», until the noon after.
    const double At=S.Until-4*86400.;
    if(M&&M->Freeform&&M->Freeform->Clock()<BurstNoon(At)){FS47MapPin P;P.East=S.X;P.South=S.Z-SaroZ;P.Label=TEXT("array, ")+S47Hap::ClockText(At);P.bInSector=true;View.Pins.Add(P);}
+   S47FieldMap::FSlipCircle Ring;
+   if(M&&M->Freeform&&S47HapBurstCircle(SaroX,SaroZ,S.X,S.Z,S.Night,At,M->Freeform->Clock(),M->Freeform->HasFinding(BurstMarkKey(S.Night)),Ring))S47FieldMap::AddSlipCircle(View,Ring); // TOM-BURST-20261117
   }
   // The cattle seen in a ring: where they stood and which way their heads were turned, in the player's pencil. The map can be
   // laid against a landing's bearing; nothing says they agree.
@@ -7265,6 +7286,21 @@ bool FS47Happenings::SelfTest(TArray<FString>& Lines)
    Check(Sec0==0&&Pin0==0&&bA&&A.bKnown&&A.bHeard&&A.Spread>=CallSpread&&A.Az==B.Az&&A.Az!=C.Az&&bMid&&bOffs&&!bSpent&&!Spent.bKnown&&Spent.bHeard&&!bAgain&&!bFound&&!Found.bHeard&&bTruck&&Sec1==1&&Pin1==1
     &&!bLate&&Late.bHeard&&!Late.bKnown&&!bLateRig&&LateRig.bDone,
     FString::Printf(TEXT("ANYWHERE: a call puts nothing on the map until heard; heard, a landing's bearing is wide (%.0f) and %.0f (at the middle roll %.0f) degrees off the true line by the seed; at SARO with the pointing-out spent only heard; a truck by being heard; heard after its night nothing on the map and the driver let go"),A.Spread,Off,OffMid));
+  }
+  // TOM-BURST-20261117: what the burst's toast calls «on your map» is a red circle round its place, framed when the sheet opens, from the
+  // burst until the noon after, ticked once its mark is found; never before the burst, gone at noon.
+  {
+   const double At=86400.+4*60.,Tx=SaroX-130,Tz=SaroZ+950;
+   S47FieldMap::FSlipCircle C,Before,Noon,Done,Off;
+   const bool bC=S47HapBurstCircle(SaroX,SaroZ,Tx,Tz,1,At,At+60,false,C),bBefore=S47HapBurstCircle(SaroX,SaroZ,Tx,Tz,1,At,At-1,false,Before);
+   const bool bNoon=S47HapBurstCircle(SaroX,SaroZ,Tx,Tz,1,At,BurstNoon(At),false,Noon),bDone=S47HapBurstCircle(SaroX,SaroZ,Tx,Tz,1,At,BurstNoon(At)-1,true,Done);
+   const bool bOff=S47HapBurstCircle(SaroX,SaroZ,std::numeric_limits<double>::quiet_NaN(),Tz,1,At,At+60,false,Off);
+   const double In=FVector2D::Distance(FVector2D(C.X,C.Z),FVector2D(Tx,Tz));
+   FS47MapView V;if(bC)S47FieldMap::AddSlipCircle(V,C);
+   const TArray<S47FieldMap::FSlipCircle> Back=S47FieldMap::SlipCircles(V);
+   Check(bC&&!bBefore&&!bNoon&&bDone&&Done.bChecked&&!C.bChecked&&!bOff&&C.R>0&&In>1&&In<C.R*.5&&C.Label==TEXT("Night 1 array, 00:04")&&C.Where.EndsWith(TEXT("of SARO"))
+    &&Back.Num()==1&&Back[0].Label==C.Label&&FMath::IsNearlyEqual(Back[0].R,C.R),
+    FString::Printf(TEXT("TOM-BURST: the burst's «on your map» is a red circle round its place (%.0f m in, %s), until the noon after, ticked once found"),In,*C.Where));
   }
   // Through the call itself: the site is on the list before the call goes, so a call heard at once (Dale free: Report delivers at
   // once) finds it; a call from an earlier session is let go; a driver whose call never came is let go and does not hold the next.
