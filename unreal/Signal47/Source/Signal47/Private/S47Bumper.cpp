@@ -56,23 +56,9 @@ namespace S47BumperLocal
 
 	uint32 U32(const uint8* B) { return uint32(B[0]) | (uint32(B[1]) << 8) | (uint32(B[2]) << 16) | (uint32(B[3]) << 24); }
 
-	// any -S47 switch but the picture setting and the bumper's own two is a test or a tool run: no tape there
-	bool AutomatedRun()
-	{
-		if (FApp::IsUnattended()) return true;
-		const TCHAR* S = FCommandLine::Get();
-		FString Tok;
-		while (FParse::Token(S, Tok, false))
-		{
-			if (!Tok.StartsWith(TEXT("-S47"))) continue;
-			const int32 Eq = Tok.Find(TEXT("="));
-			const FString Name = Eq == INDEX_NONE ? Tok : Tok.Left(Eq);
-			if (Name == TEXT("-S47Bumper") || Name == TEXT("-S47NoBumper") || Name == TEXT("-S47BumperShot")) continue;
-			if (Name.StartsWith(TEXT("-S47Picture")) && !Name.Contains(TEXT("Test"))) continue;
-			return true;
-		}
-		return false;
-	}
+	// BUMPER-PLAY-20261117: until d98 any -S47 switch counted as a test, and Tom's own launchers always pass one (Play.sh -S47Title,
+	// the shortcut -S47DinerV2 -S47FarmV2), so the tape never played for him. Now only a test or tool run is spared it (IsToolRun).
+	bool AutomatedRun() { return S47Bumper::IsToolRun(FCommandLine::Get(), FApp::IsUnattended()); }
 
 	class FDecoder;
 
@@ -550,6 +536,24 @@ namespace S47BumperLocal
 
 // ---------- the pure parts ----------
 
+bool S47Bumper::IsToolRun(const FString& CommandLine, bool bUnattended)
+{
+	if (bUnattended) return true;
+	static const TCHAR* const Marks[] = { TEXT("Test"), TEXT("Shot"), TEXT("Views"), TEXT("Review"), TEXT("Audit"), TEXT("Journey"), TEXT("Smoke"),
+		TEXT("Seconds"), TEXT("Export"), TEXT("Capture"), TEXT("Sweep"), TEXT("Contract"), TEXT("Tour"), TEXT("Probe"), TEXT("Bench"), TEXT("Relaunched") };
+	const TCHAR* S = *CommandLine;
+	FString Tok;
+	while (FParse::Token(S, Tok, false))
+	{
+		if (!Tok.StartsWith(TEXT("-S47"), ESearchCase::CaseSensitive)) continue;
+		const int32 Eq = Tok.Find(TEXT("="));
+		const FString Name = (Eq == INDEX_NONE ? Tok : Tok.Left(Eq)).Mid(4);
+		if (Name == TEXT("Bumper") || Name == TEXT("NoBumper") || Name == TEXT("BumperShot")) continue;
+		for (const TCHAR* Mark : Marks) if (Name.Contains(Mark, ESearchCase::CaseSensitive)) return true;
+	}
+	return false;
+}
+
 float S47Bumper::MasterVolumeFrom(const FString& SettingsJson)
 {
 	const S47J::FObj Store = SettingsJson.IsEmpty() ? S47J::FObj() : S47J::Read(SettingsJson);
@@ -771,6 +775,18 @@ bool S47Bumper::SelfTest(TArray<FString>& Out)
 		Check(TEXT("the sound of a 001 tape: straight through, then nothing"), H.Fed == 200 && H.Section == 3);
 	}
 	{
+		// BUMPER-PLAY-20261117: Tom's launchers get the tape; tests, tools and relaunches do not.
+		const bool bPlayer = !IsToolRun(TEXT(""), false) && !IsToolRun(TEXT("-S47Title"), false) && !IsToolRun(TEXT("-S47Title -S47DinerV2 -S47FarmV2"), false)
+			&& !IsToolRun(TEXT("-S47Title -S47PulseCause=transmitter"), false) && !IsToolRun(TEXT("-S47Title -S47Quality=low -S47Picture=off -windowed -ResX=1280 -ResY=720"), false)
+			&& !IsToolRun(TEXT("-S47Title -S47DinerV2 -S47FarmV2 -S47DevWaves=play"), false) && !IsToolRun(TEXT("-S47Title -S47BumperShot=/tmp/b.png"), false);
+		Check(TEXT("Tom's launchers (Play.sh, Play-Low.sh, the desktop shortcuts) get the tape"), bPlayer);
+		const bool bTool = IsToolRun(TEXT("-S47Title"), true)
+			&& IsToolRun(TEXT("-S47Title -S47SelfTest -S47SmokeTest -S47Seconds=10 -S47Shot=/tmp/a.png"), false)
+			&& IsToolRun(TEXT("-S47Title -S47SmokeTest -S47NormalJourney -S47JourneyPhase=2"), false)
+			&& IsToolRun(TEXT("-S47Case=0 -S47Relaunched -S47Freeform -S47DevWaves=play"), false)
+			&& IsToolRun(TEXT("-S47ProductionViews"), false) && IsToolRun(TEXT("-S47Freeform -S47FreeformTest"), false)
+			&& IsToolRun(TEXT("-S47GraphicsReview"), false) && IsToolRun(TEXT("-S47HighwayAudit"), false) && IsToolRun(TEXT("-S47ExportSounds"), false);
+		Check(TEXT("unattended runs, tests, tools and relaunches get no tape"), bTool);
 		Check(TEXT("volume: no file or no key reads the default 0.8"), FMath::IsNearlyEqual(MasterVolumeFrom(FString()), 0.8f) && FMath::IsNearlyEqual(MasterVolumeFrom(TEXT("{\"music\":0.2}")), 0.8f));
 		Check(TEXT("volume: the saved master is read, mute is 0"), FMath::IsNearlyEqual(MasterVolumeFrom(TEXT("{\"vol\":0.35}")), 0.35f) && MasterVolumeFrom(TEXT("{\"vol\":0}")) == 0.f);
 		Check(TEXT("volume: out of range is clamped"), MasterVolumeFrom(TEXT("{\"vol\":3}")) == 1.f && MasterVolumeFrom(TEXT("{\"vol\":-1}")) == 0.f);
@@ -791,7 +807,7 @@ void S47Bumper::OnPreLoadMap()
 		: FParse::Param(Cmd, TEXT("S47NoStartup")) ? TEXT("-S47NoStartup")
 		: !IsMoviePlayerEnabled() ? TEXT("no MoviePlayer")
 		: !FApp::CanEverRender() ? TEXT("no rendering")
-		: !bForced && S47BumperLocal::AutomatedRun() ? TEXT("an automated run")
+		: !bForced && S47BumperLocal::AutomatedRun() ? TEXT("a test or tool run")
 		: nullptr;
 	if (Off) { S47BumperLocal::Say(FString::Printf(TEXT("S47: bumper END reason=disabled t=0.00 shown=0 late=0 ready_at=-1.00 (%s)"), Off)); return; }
 	S47BumperLocal::Start();
