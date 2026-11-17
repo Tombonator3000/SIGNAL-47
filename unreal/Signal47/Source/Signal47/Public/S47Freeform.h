@@ -600,7 +600,7 @@ public:
  static bool BillWarnDue(int32 Day,int32 ReviewDay,int32 Bill,int32 InHand){return Day==ReviewDay-2&&Bill>InHand;}
  static FString BillWarnText(int32 Bill,int32 InHand);
  static FString ForgivenLine(int32 Forgiven);
- void StepBillWarning();
+ bool StepBillWarning(); // true when the warning was said now
  int32 BillWarnedDay=0;
  // Being taken costs (Tom, 7 November): cards docked, windows gone by, a case of its own. Secured work, money earned, film and originals stay.
  FString TakenCosts(double SafeClock);

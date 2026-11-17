@@ -4413,16 +4413,17 @@ FString FS47FreeformSession::ForgivenLine(int32 Forgiven)
 {
  return Forgiven>0?FString::Printf(TEXT("\nWRITTEN OFF ABOVE THE $%d CARRY LIMIT $%d"),int32(ArrearsCap),Forgiven):FString();
 }
-void FS47FreeformSession::StepBillWarning()
+bool FS47FreeformSession::StepBillWarning()
 {
- if(!RulesLive()||Tutorial>0||BillWarnedDay==DayNumber)return;
+ if(!RulesLive()||Tutorial>0||BillWarnedDay==DayNumber)return false;
  // Not on top of the morning's new cards (08:00): half an hour into the day.
- if(FMath::Fmod(FMath::Max(0.,WorldClock-8*3600.),SecondsPerDay)<1800.)return;
+ if(FMath::Fmod(FMath::Max(0.,WorldClock-8*3600.),SecondsPerDay)<1800.)return false;
  BillWarnedDay=DayNumber;
  const int32 Bill=ProjectedBill();
- if(!BillWarnDue(DayNumber,NextReviewDay(),Bill,Cash))return;
+ if(!BillWarnDue(DayNumber,NextReviewDay(),Bill,Cash))return false;
  if(M&&M->UI)M->UI->Toast(BillWarnText(Bill,Cash),6);
  UE_LOG(LogTemp,Display,TEXT("S47: weekly sheet warning on day %d: $%d so far, $%d in hand (review day %d)"),DayNumber,Bill,Cash,NextReviewDay());
+ return true;
 }
 FS47FreeformSession::FWeekCosts FS47FreeformSession::WeekCosts(int32 Week)const
 {
@@ -4916,6 +4917,8 @@ bool FS47FreeformSession::PinnedStep(FString& Full,FString& Short)const
  if(PinKey==TEXT("cards"))
  {
   const int32 Up=CardsUp();if(Up<=0)return false;
+  // R8D-20261117: day one with a live slip, the same ordered line as WorkActivities
+  if(DayNumber<=1&&Places)if(const FString Due=Places->SlipDue(WorldClock);!Due.IsEmpty()){Full=CardsThenSlip(Up,Due,Short);return true;}
   Full=FString::Printf(TEXT("OPS (corner PC), DAILY WORK: SELECT ONE OF %d UNFINISHED OBSERVATIONS; TRACK, TUNE AND REGISTER THE NEXT RESULT. COMPLETED RESULTS ARE IN EARLIER WORK."),Up);
   Short=FString::Printf(TEXT("OPS // %d JOB CARD%s UP."),Up,Up==1?TEXT(""):TEXT("S"));return true;
  }
@@ -5827,11 +5830,12 @@ bool FS47FreeformSession::RefuseLocked(const FString& DoorId)
 FString FS47FreeformSession::TutorialObjective()const
 {
  // LOOP-R3A-20261116: the deadline is on the step itself (StepFirstShiftDeadline closes it at 19:00), not only on NOW from 16:00
- if(Tutorial==1)return FirstShiftLine(1,TEXT("OPS (corner PC): OPEN DAILY WORK AND ACCEPT YOUR FIRST JOB"),FirstShiftWhere()); // whole on the HUD's card (critic round 5)
+ // R8D-20261117 (review): the words never follow the player (a pin holds by them); the way in is the HUD card's (HudObjective)
+ if(Tutorial==1)return FirstShiftLine(1,TEXT("OPS (corner PC): OPEN DAILY WORK AND ACCEPT YOUR FIRST JOB"),0); // whole on the HUD's card (critic round 5)
  const FJob* J=CurrentJob();if(!J)return FString();
  // R8D-20261117 (first-hour critic 8): an older save's practice packet says what the binder is for
  const FString Next=J->Stage==EJobStage::Packet?JobNextAction(*J)+TEXT(". UNUSUAL RESULTS GO IN THE BINDER; THIS ONE IS PRACTICE."):JobNextAction(*J);
- return FirstShiftLine(Tutorial,Next,FirstShiftWhere());
+ return FirstShiftLine(Tutorial,Next,0);
 }
 int32 FS47FreeformSession::FirstShiftWhere()const
 {
@@ -6593,8 +6597,8 @@ bool FS47FreeformSession::SelfTest(TArray<FString>& Lines)
    Check(Short==TEXT("OPS // 2 CARDS, THEN THE SLIP'S CIRCLE (BY NOON TOMORROW).")&&Short.Len()<=S47HudGauges::CardMost&&!Ordered.Contains(TEXT("EARLIER WORK"))&&Ordered.StartsWith(TEXT("OPS (corner PC), DAILY WORK: 2 "))
     &&Ordered.Contains(TEXT("THEN DRIVE TO THE SLIP'S CIRCLE"))&&Ordered.Contains(TEXT("(BY NOON TOMORROW)")),
     TEXT("R8D 4: day one with cards up and a live slip: one ordered line, the cards, then the slip's circle by noon tomorrow; no EARLIER WORK there"));
-   const FString Accept=TutorialAcceptLine(TEXT("FF-D0001-J1"),N.JobPay(N.Work[0]),PayAfterDays(0));
-   Check(Accept.Contains(TEXT("$20 training rate; regular cards pay $8, more for good work."))&&Accept.Contains(TEXT("register it here at OPS")),
+   const FString Accept=N.Work.IsValidIndex(0)?TutorialAcceptLine(TEXT("FF-D0001-J1"),N.JobPay(N.Work[0]),PayAfterDays(0)):FString();
+   Check(N.Work.IsValidIndex(0)&&Accept.Contains(TEXT("$20 training rate; regular cards pay $8, more for good work."))&&Accept.Contains(TEXT("register it here at OPS")),
     TEXT("R8D 7: the first job's acceptance says the $20 training rate and that regular cards pay $8, more for good work"));
    Check(PacketLine.Contains(TEXT("UNUSUAL RESULTS GO IN THE BINDER; THIS ONE IS PRACTICE."))&&PacketLine.Contains(TEXT("RECORDS ROOM: PLACE THE ORIGINAL PACKET IN THE BINDER")),
     TEXT("R8D 8: the first shift's binder step says unusual results go in the binder and this one is practice"));
@@ -6996,10 +7000,17 @@ bool FS47FreeformSession::SelfTest(TArray<FString>& Lines)
   Sl.CaseSheets[0].Feed=PrinterSeconds;
   Check(Sl.CollectChart()&&Sl.CaseSheets.IsEmpty()&&Sl.BoardLine<0&&Sl.FeedbackText().StartsWith(TEXT("BEARING SLIP"))&&Sl.FeedbackText().Contains(TEXT("before noon")),TEXT("Bearing slip: collected at the printer like a result sheet, with no case board to open on"));
   {
-   // R8D-20261117 (first-hour critic 4): day one with cards up and the slip live, the card says both in order
+   // R8D-20261117 (first-hour critic 4): day one with cards up and the slip live, the card says both in order (set up so that nothing
+   // else on the ladder comes first: no telex, no pin, every card a day-one card waiting)
+   Sl.TelexSheets.Empty();Sl.DayNumber=1;Sl.PinKey.Reset();Sl.PinText.Reset();Sl.bPinLive=false;
+   for(FJob& J:Sl.Work){J.Stage=EJobStage::New;J.bDuplicateRejected=false;J.CaseTest=-1;J.Day=1;}
    FString SlipCard;const FString SlipFull=Sl.WorkActivities(&SlipCard);
-   const bool bReach=Sl.Places&&Sl.CardsUp()>0&&Sl.TelexLine().IsEmpty()&&Sl.DayNumber<=1&&!Sl.Places->SlipDue(Sl.WorldClock).IsEmpty();
-   Check(Sl.Places&&Sl.Places->SlipDue(Sl.WorldClock)==TEXT("before noon")&&(!bReach||(SlipCard==FString::Printf(TEXT("OPS // %d CARD%s, THEN THE SLIP'S CIRCLE (BEFORE NOON)."),Sl.CardsUp(),Sl.CardsUp()==1?TEXT(""):TEXT("S"))&&!SlipFull.Contains(TEXT("EARLIER WORK")))),
+   const int32 Up=Sl.CardsUp();
+   const bool bReach=Sl.Places&&Up>0&&Sl.TelexLine().IsEmpty()&&!Sl.Places->SlipDue(Sl.WorldClock).IsEmpty();
+   const FString Want=FString::Printf(TEXT("OPS // %d CARD%s, THEN THE SLIP'S CIRCLE (BEFORE NOON)."),Up,Up==1?TEXT(""):TEXT("S"));
+   Sl.PinKey=TEXT("cards");Sl.bPinLive=true;FString PinFull,PinShort;const bool bPinned=Sl.PinnedStep(PinFull,PinShort);
+   Sl.PinKey.Reset();Sl.bPinLive=false;
+   Check(bReach&&Sl.Places->SlipDue(Sl.WorldClock)==TEXT("before noon")&&SlipCard==Want&&!SlipFull.Contains(TEXT("EARLIER WORK"))&&bPinned&&PinShort==Want&&PinFull==SlipFull,
     TEXT("R8D 4: on day one the desk's cards and the live slip are one ordered line on the card, cards first"));
   }
   Sl.Stop();SlR.Stop();
@@ -7405,9 +7416,13 @@ bool FS47FreeformSession::SelfTest(TArray<FString>& Lines)
    // Two days before a sheet, when it comes to more than the budget holds: days 6 and 13, not 5, 7 or 8, and not when it is covered.
    Check(BillWarnDue(6,8,90,60)&&BillWarnDue(13,15,90,60)&&!BillWarnDue(6,8,50,60)&&!BillWarnDue(5,8,90,60)&&!BillWarnDue(7,8,90,60)&&!BillWarnDue(8,8,90,60)&&!BillWarnDue(14,15,90,60),TEXT("LOOP-R8B: the sheet's warning on days 6 and 13, only when it comes to more than the budget"));
    FS47FreeformSession Warn(nullptr);Warn.Begin(nullptr);Warn.TestLiveRules();Warn.Cash=0;Warn.TestAdvance(5*86400+3600);
-   const int32 Was=Warn.BillWarnedDay;Warn.StepBillWarning();
-   Check(Warn.Day()==6&&Was!=6&&Warn.BillWarnedDay==6&&Warn.ProjectedBill()>0&&BillWarnText(Warn.ProjectedBill(),0).Contains(TEXT("$0 in the budget")),TEXT("LOOP-R8B: on day 6, short of money, the warning is said once and names the sheet so far and the budget"));
-   Warn.Stop();
+   const int32 Was=Warn.BillWarnedDay;const bool bFired=Warn.StepBillWarning();const bool bAgain=Warn.StepBillWarning();
+   // R8D-20261117 (review): fired or not, as StepBillWarning says it; and not with the money to cover the sheet
+   FS47FreeformSession Covered(nullptr);Covered.Begin(nullptr);Covered.TestLiveRules();Covered.TestAdvance(5*86400+3600);Covered.Cash=Covered.ProjectedBill()+100;
+   const bool bCovered=Covered.StepBillWarning();
+   Check(Warn.Day()==6&&Was!=6&&bFired&&!bAgain&&Warn.BillWarnedDay==6&&Covered.Day()==6&&!bCovered&&Warn.ProjectedBill()>0&&BillWarnText(Warn.ProjectedBill(),0).Contains(TEXT("$0 in the budget")),
+    TEXT("LOOP-R8B: the warning fires once on day 6 when short, not again the same day, not when the budget covers the sheet; it names the sheet so far and the budget"));
+   Warn.Stop();Covered.Stop();
   }
   Econ.Stop();EconAgain.Stop();OldGame.Stop();
   // The running costs: a recording nobody can read costs Ward's re-check on the sheet.

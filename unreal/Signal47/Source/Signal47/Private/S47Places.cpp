@@ -1011,9 +1011,11 @@ TArray<TPair<FString,bool>> FS47Places::SlipRows(double Now) const
   const FBearing& B=Fixes[I];if(B.bCar||B.Until<0||!Live(B,Now))continue;
   const bool bDone=Checked(B);
   if(!B.Why.IsEmpty()){Out.Add({NoteRow(B),bDone});continue;} // LOOP-R2-NOTE-20261116
-  // R8D-20261117: "by noon tomorrow" while the noon is a day ahead (the words change once, at midnight)
-  Out.Add({B.bRing?FString::Printf(TEXT("BEARING SLIP / New circle on your map, %s. Drive out and look %s."),*SlipWhere(B),*NoonWords(B.Until,Now))
-   :FString::Printf(TEXT("BEARING SLIP / New line on your map, %s. Drive out along it and look %s."),*SlipWhere(B),*NoonWords(B.Until,Now)),bDone});
+  // R8D-20261117: "by noon tomorrow" for a slip logged after noon, from its own logged time (as SlipNote), so the row's words never
+  // change while it is live (a pin holds by the row's text: FS47FreeformSession::StepPin)
+  const FString When=NoonWords(B.Until,B.Clock);
+  Out.Add({B.bRing?FString::Printf(TEXT("BEARING SLIP / New circle on your map, %s. Drive out and look %s."),*SlipWhere(B),*When)
+   :FString::Printf(TEXT("BEARING SLIP / New line on your map, %s. Drive out along it and look %s."),*SlipWhere(B),*When),bDone});
  }
  // D48-20261110 (D46-18): the windmill found on the first day: the wire was put there on purpose, and the bearing may come back tonight
  for(const FBearing& B:Fixes)
@@ -1717,11 +1719,13 @@ bool FS47Places::SelfTest(TArray<FString>& Lines)
    {
     const double Day1=0,At1230=Day1+12.5*3600.,At0200=ColdAt(Clock)-10*3600.;
     FS47Places Due(nullptr);Due.Begin(nullptr);FBearing Noonish=StationFix(1,At1230,0,Sx,Sz,Sx+500,Sz,.5f,TEXT("windmill"));Due.Fixes.Add(Noonish);
-    const TArray<TPair<FString,bool>> Afternoon=Due.SlipRows(At1230+60),AtTwo=Map.SlipRows(At0200);
+    FS47Places Early(nullptr);Early.Begin(nullptr);Early.Fixes.Add(StationFix(5,At0200,0,Sx,Sz,Sx+500,Sz,.5f,TEXT("windmill")));
+    const TArray<TPair<FString,bool>> Afternoon=Due.SlipRows(At1230+60),AtTwo=Early.SlipRows(At0200+60),Evening=Map.SlipRows(Clock+60),Night=Map.SlipRows(At0200);
     Check(Noonish.Until==ColdAt(At1230)&&Afternoon.Num()==1&&Afternoon[0].Key.Contains(TEXT("TOMORROW"),ESearchCase::IgnoreCase)&&Due.SlipDue(At1230+60)==TEXT("by noon tomorrow")
-     &&AtTwo.Num()==1&&!AtTwo[0].Key.Contains(TEXT("TOMORROW"),ESearchCase::IgnoreCase)&&AtTwo[0].Key.EndsWith(TEXT("look before noon."))&&Map.SlipDue(At0200)==TEXT("before noon")
+     &&AtTwo.Num()==1&&!AtTwo[0].Key.Contains(TEXT("TOMORROW"),ESearchCase::IgnoreCase)&&AtTwo[0].Key.EndsWith(TEXT("look before noon."))&&Early.SlipDue(At0200+60)==TEXT("before noon")
+     &&Evening.Num()==1&&Night.Num()==1&&Evening[0].Key==Night[0].Key&&Map.SlipDue(At0200)==TEXT("before noon")
      &&NoonWords(ColdAt(At1230),At1230)==TEXT("by noon tomorrow")&&NoonWords(ColdAt(2*3600.),2*3600.)==TEXT("before noon")&&Due.SlipDue(ColdAt(At1230)+1).IsEmpty(),
-     TEXT("R8D: a slip row at 12:30 says by noon tomorrow, at 02:00 before noon; SlipDue says the same and nothing once the slip is cold"));
+     TEXT("R8D: a slip logged at 12:30 reads by noon tomorrow, one logged at 02:00 before noon; a row's words hold past midnight (pins), SlipDue follows the clock"));
    }
    // Saved with the bearing and back; a bearing from an older save has no circle and still loads (see the next block).
    FS47Places Again(nullptr);Again.Begin(S47J::Read(S47J::Write(Rows.Save())));
