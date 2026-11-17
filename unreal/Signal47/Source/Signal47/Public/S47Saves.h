@@ -193,6 +193,7 @@ private:
 	void RecoverPhotos(const TArray<FString>& Keys);
 	void WriteSeen();
 	bool ArchiveBak(const FString& Bak, const FS47SaveMeta& M);
+	FString BakStamp;         // one folder for every backup one opening puts away (the clock's second can turn between two)
 
 	int32 NextAuto(int32 CaseId);
 	int32 NextTimed(int32 CaseId) const;
