@@ -65,7 +65,7 @@ void FS47RoswellBrain::Leave(const FVector& From)
  if (bLeaving) return;
  Mode=EMode::Curious; bLeaving=true; LeaveFrom=Finite(From)?From:Pos-Forward(Yaw)*5.;
  bContact=bStandDone=false; SearchLeft=-1; StareLooked=0; FrozenFor=CreepAge=-1; bLurePending=bGoLook=false;
- Path.Reset(); NextPoint=0; Enter(EState::Flee); bAtGoal=false; RepathAt=Age;
+ Path.Reset(); NextPoint=0; ChoiceCursor=0; Enter(EState::Flee); bAtGoal=false; RepathAt=Age;
 }
 
 void FS47RoswellBrain::Enter(EState NewState)
@@ -194,7 +194,13 @@ bool FS47RoswellBrain::Choose(const FInput&,const FWorld& World,bool bFlee,bool 
   const bool Concealed=World.Sight && !World.Sight(KnownEye,P.Pos+FVector(0,P.bWindow?.65:.78,0));
   double Score=Random.FRandRange(0.f,1.4f)-D*.08-Occupancy*7.;
   if (P.Id==TargetId) Score-=4.;
-  if (bFlee)
+  // VISIT-SHAPE: leaving, only places no nearer the player than it stands, the farthest first, hidden from them better still.
+  if (bLeaving)
+  {
+   if (Distance(P.Pos,Known)<Distance(Pos,Known)-.25) continue;
+   Score=Random.FRandRange(0.f,.5f)+Distance(P.Pos,Known)+(Concealed?7.:0.)+(P.bCover?2.:0.)-D*.05-Occupancy*7.;
+  }
+  else if (bFlee)
    Score+=Distance(P.Pos,Known)*.42+(Concealed?7.:0.)+(P.bCover?3.:0.);
   else
   {
@@ -227,6 +233,7 @@ bool FS47RoswellBrain::Choose(const FInput&,const FWorld& World,bool bFlee,bool 
  // retry this candidate once the group scheduler grants this individual a turn.
  if (!bPlanningDeferred) ChoiceCursor=(ChoiceCursor+1)%Candidates.Num();
  if (!bPlanned) return false;
+ if (bLeaving) ChoiceCursor=0; // the next hop starts again from the best place, not the next one down
  bTargetCover=P.bCover; bTargetRoof=P.bRoof; bTargetWindow=P.bWindow;
  return true;
 }
@@ -930,10 +937,41 @@ bool FS47RoswellBrain::SelfTest(TArray<FString>& Lines)
     !V::OnScreen(Cam,Ahead,FVector(0,1,V::ScreenReach+5),true) && !V::OnScreen(Cam,Ahead,FVector(10,1,1),true),
     TEXT("visit shape: on screen is in front, in reach and in clear sight; behind, to the side or behind a wall is not"));
    double U=0; bool bGoneInView=false, bGone=false;
-   for (int32 I=0; I<40; ++I) { U=V::Unseen(U,true,.1); bGoneInView|=V::Gone(true,true,U); }
-   for (int32 I=0; I<20 && !bGone; ++I) { U=V::Unseen(U,false,.1); bGone=V::Gone(false,true,U); }
-   Check(!bGoneInView && bGone && U>=V::UnseenHold-1e-6 && U<V::UnseenHold+.11 && V::Gone(false,false,0) && !V::Gone(true,false,10),
-    TEXT("visit shape: a leaving body is never taken away on screen; behind cover at once, in the open after UnseenHold off screen"));
+   for (int32 I=0; I<40; ++I) { U=V::Unseen(U,true,.1); bGoneInView|=V::Gone(true,true,U,I*.1); }
+   for (int32 I=0; I<20 && !bGone; ++I) { U=V::Unseen(U,false,.1); bGone=V::Gone(false,true,U,4.+I*.1); }
+   Check(!bGoneInView && bGone && U>=V::UnseenHold-1e-6 && U<V::UnseenHold+.11 && V::Gone(false,false,0,0) && !V::Gone(true,false,10,V::LeaveSoft+1) &&
+    V::Gone(false,true,0,V::LeaveSoft) && V::Gone(true,true,0,V::LeaveHard) && V::Gone(true,true,0,NAN),
+    TEXT("visit shape: a leaving body is not taken away on screen before LeaveHard; behind cover at once, in the open after UnseenHold off screen, after LeaveSoft at once off screen"));
+   // The group's own flow (FS47RoswellGroup::Update: ShouldLeave -> Step -> Leave -> Gone), with the brain and the screen as they are.
+   const auto Run=[&](const FWorld& W,bool bTurnAway,double& OutLeft,double& OutGone,bool& bOutGoneOnScreen)
+   {
+    FS47RoswellBrain Body; Body.Start(EMode::Curious,FVector::ZeroVector,0,77);
+    FInput Look; Look.PlayerFeet=FVector(0,0,7); Look.PlayerEye=FVector(0,1.62,7); Look.PlayerForward=FVector(0,0,-1); Look.PlayerSpeed=1.3;
+    V::FLeave L; OutLeft=OutGone=-1; bOutGoneOnScreen=false; double T=0;
+    for (int32 I=0; I<1000 && OutGone<0; ++I)
+    {
+     Body.Tick(.1,Look,W); T+=.1;
+     const bool bClear=W.Sight(Look.PlayerEye,Body.Eye());
+     const bool bOn=L.bLeaving && V::OnScreen(Look.PlayerEye,Look.PlayerForward,Body.Eye(),bClear);
+     switch (V::Step(L,V::ShouldLeave(true,Body.State==EState::Flee,Body.Age),bOn,bClear,.1))
+     {
+      case V::EStep::Began: Body.Leave(Look.PlayerFeet); OutLeft=T; if (bTurnAway) Look.PlayerForward=FVector(0,0,1); break;
+      case V::EStep::Gone: OutGone=T; bOutGoneOnScreen=bOn; break;
+      default: break;
+     }
+    }
+   };
+   double Left=0, GoneAt=0; bool bOnWhenGone=false;
+   Run(Yard,true,Left,GoneAt,bOnWhenGone);
+   Check(Left>0 && GoneAt>Left && GoneAt-Left<=V::UnseenHold+.25 && !bOnWhenGone,
+    *FString::Printf(TEXT("visit shape (group flow): seen, it runs (%.1f s), and once the player turns away it is gone off screen (%.1f s later)"),Left,GoneAt-Left));
+   Run(Yard,false,Left,GoneAt,bOnWhenGone);
+   Check(Left>0 && GoneAt>Left && GoneAt-Left<=V::LeaveHard+.25,
+    *FString::Printf(TEXT("visit shape (group flow): watched all along, it still goes within LeaveHard (%.1f s)"),GoneAt-Left));
+   FWorld Pen=Yard; Pen.Points.Reset(); Pen.CanStand=[](const FVector& P){return Finite(P) && P.SizeSquared()<.01;};
+   Run(Pen,false,Left,GoneAt,bOnWhenGone);
+   Check(Left>0 && GoneAt>Left && GoneAt-Left<=V::LeaveHard+.25,
+    TEXT("visit shape (group flow): with nowhere to run, in plain sight, it is still taken away by LeaveHard"));
    Check(V::BodyMay(false,false) && !V::BodyMay(true,false) && !V::BodyMay(false,true),
     TEXT("visit shape: no small one's body comes while the big night is on or on its night"));
   }

@@ -35,7 +35,7 @@ struct FS47RoswellGroup::FImpl
   TArray<FS47RoswellBrain::FPoint> Points;
   double Refresh=0,Life=120;
   // VISIT-SHAPE-20261117 (S47VisitShape): going now (its brain leaves), and how long it has been off the player's screen.
-  bool bLeaving=false; double Unseen=0;
+  S47VisitShape::FLeave Leave;
  };
  US47Main* M=nullptr; FS47RoswellWorld World;
  TOptional<FVector> HoldLook; double HoldBack=0; bool bHoldHeard=false; int32 HoldId=INDEX_NONE;
@@ -70,7 +70,7 @@ struct FS47RoswellGroup::FImpl
  }
  void Hide(FIndividual& A)
  {
-  A.bActive=false; A.bLeaving=false; A.Unseen=0; A.Foley.Reset(); A.Motion.Reset(); A.Points.Reset();
+  A.bActive=false; A.Leave=S47VisitShape::FLeave(); A.Foley.Reset(); A.Motion.Reset(); A.Points.Reset();
   if (A.Body && A.Body->Mesh.IsValid()) A.Body->Mesh->SetVisibility(false,true);
  }
  double Occupied(const FVector& At,const FIndividual* Except=nullptr) const
@@ -164,7 +164,7 @@ int32 FS47RoswellGroup::Spawn(int32 Count,FS47RoswellBrain::EMode Mode,bool bRoo
   }
   auto* A=P->Slot(); if (!A || !A->Body || !A->Body->Ready()) break;
   A->Id=++P->Serial; A->bActive=true; A->bRoof=bRoof; A->bNatural=bNatural;
-  A->Contacts=0; A->Refresh=0; A->Life=bControlled?120:90+FMath::FRand()*90; A->bLeaving=false; A->Unseen=0;
+  A->Contacts=0; A->Refresh=0; A->Life=bControlled?120:90+FMath::FRand()*90; A->Leave=S47VisitShape::FLeave();
   A->Motion.Reset(); A->Foley.Reset();
   A->Brain.Start(bNatural?FS47RoswellBrain::EMode::Curious:Mode,Place.Pos,
    FMath::Atan2(Feet.X-Place.Pos.X,Feet.Z-Place.Pos.Z),A->Id*491+317);
@@ -315,25 +315,28 @@ void FS47RoswellGroup::Update(double Dt,const FS47GlimpsesIn& Input)
   // VISIT-SHAPE-20261117 (Tom's d98 night 3: a released watcher ran round the yard in plain sight and never went): a shy one whose
   // time is spent, and a shaped visit's body that has run from the player or outstayed VisitMax, leaves (FS47RoswellBrain::Leave),
   // and is taken away once off the player's screen, not only once out of every line of sight (an open yard has no such place).
-  if (!Held && !A.bLeaving)
+  if (!Held)
   {
-   if (A.bNatural) A.Life-=FMath::Min(Dt,.25);
+   if (A.bNatural && !A.Leave.bLeaving) A.Life-=FMath::Min(Dt,.25);
    const bool bShapedBody=!A.bNatural && P->bControlled && P->bShaped && A.Brain.Mode==FS47RoswellBrain::EMode::Curious;
-   if ((A.bNatural && A.Life<=0) || S47VisitShape::ShouldLeave(bShapedBody,A.Brain.State==FS47RoswellBrain::EState::Flee,A.Brain.Age))
+   const bool bBegin=(A.bNatural && A.Life<=0) || S47VisitShape::ShouldLeave(bShapedBody,A.Brain.State==FS47RoswellBrain::EState::Flee,A.Brain.Age);
+   bool bClear=false,bOnScreen=false;
+   if (A.Leave.bLeaving) { bClear=P->World.ClearSight(Input.Cam.Pos,A.Brain.Eye()); bOnScreen=S47VisitShape::OnScreen(Input.Cam.Pos,Input.Cam.Forward,A.Brain.Eye(),bClear); }
+   switch (S47VisitShape::Step(A.Leave,bBegin,bOnScreen,bClear,FMath::Min(Dt,.25)))
    {
-    A.bLeaving=true; A.Unseen=0; A.Brain.Leave(Feet);
-    UE_LOG(LogTemp,Display,TEXT("S47: Roswell %d leaves (%s, %.0f s, %.1f m)"),A.Id,A.bNatural?TEXT("its time spent"):A.Brain.Age<S47VisitShape::VisitMax?TEXT("it ran"):TEXT("the visit's time up"),A.Brain.Age,FVector::Dist(A.Brain.Pos,Feet));
+    case S47VisitShape::EStep::Began:
+     A.Brain.Leave(Feet);
+     UE_LOG(LogTemp,Display,TEXT("S47: Roswell %d leaves (%s, %.0f s, %.1f m)"),A.Id,A.bNatural?TEXT("its time spent"):A.Brain.Age<S47VisitShape::VisitMax?TEXT("it ran"):TEXT("the visit's time up"),A.Brain.Age,FVector::Dist(A.Brain.Pos,Feet));
+     break;
+    case S47VisitShape::EStep::Gone:
+     UE_LOG(LogTemp,Display,TEXT("S47: Roswell %d gone (%s, %.0f s leaving)"),A.Id,!bOnScreen?(bClear?TEXT("off the screen"):TEXT("behind cover")):TEXT("leaving too long"),A.Leave.Age);
+     P->Hide(A);
+     break;
+    default:
+     if (!A.Leave.bLeaving && !A.bNatural && A.Brain.bStandDone) P->Hide(A);
+     break;
    }
   }
-  if (!Held && A.bLeaving)
-  {
-   const bool bClear=P->World.ClearSight(Input.Cam.Pos,A.Brain.Eye());
-   const bool bOnScreen=S47VisitShape::OnScreen(Input.Cam.Pos,Input.Cam.Forward,A.Brain.Eye(),bClear);
-   A.Unseen=S47VisitShape::Unseen(A.Unseen,bOnScreen,FMath::Min(Dt,.25));
-   if (S47VisitShape::Gone(bOnScreen,bClear,A.Unseen))
-   { UE_LOG(LogTemp,Display,TEXT("S47: Roswell %d gone out of sight (%s)"),A.Id,bClear?TEXT("off the screen"):TEXT("behind cover")); P->Hide(A); }
-  }
-  else if (!Held && !A.bNatural && A.Brain.bStandDone) P->Hide(A);
  }
  if (P->bDev && !P->Actors.ContainsByPredicate([](const auto& A){return A->bActive;})) P->bDev=false;
 }
@@ -373,6 +376,7 @@ bool FS47RoswellGroup::Restore(const S47J::FObj& Saved)
  P->IgnoreBodies();return true;
 }
 void FS47RoswellGroup::SetShaped(bool bOn){P->bShaped=bOn&&P->bControlled;}
+bool FS47RoswellGroup::RestorePending() const{return P->PendingRestore.IsValid();}
 void FS47RoswellGroup::ReleaseControlled()
 {
  P->bControlled=false; P->bShaped=false;

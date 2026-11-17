@@ -837,7 +837,8 @@ bool FS47FreeformDirector::Eligible(const FString& Id,bool Forced,double At)cons
    if(!LightsMayCome(Id,M->Freeform->Happenings&&M->Freeform->Happenings->BigOwns(LightNight),MayPointOut(LightNight)))return false;
   }
   // VISIT-SHAPE-20261117 (Tom's d98, night 3: the watcher came at 02:19 in the middle of the big night's fall): the big night's
-  // night is its own, before it comes and after; no small one's body comes to SARO on it (S47VisitShape::BodyMay).
+  // night is its own, before it comes and after; no small one's body comes to SARO on it (S47VisitShape::BodyMay). The director's
+  // own draws only: this is inside !Forced, so F10 (Force) and a story beat (StartForStory: night_hunt, night_array) go past it.
   if((Id==TEXT("observer")||Id==TEXT("service_presence")||Id==TEXT("feeder_presence")||Id==TEXT("array_presence"))&&M->Freeform->Happenings&&
    !S47VisitShape::BodyMay(M->Freeform->Happenings->BigLive(),M->Freeform->Happenings->BigOwns(FS47FreeformSession::NightOf(Clock))))return false;
   if(D->Family==TEXT("threat")&&(LastThreatDay==Today||Clock<86400.+19*3600.))return false;
@@ -1819,8 +1820,9 @@ void FS47FreeformDirector::Step(double Dt)
    if(G->ControlledSpawn(1,Mode,false,bByDoor?TOptional<FVector>(ServiceDoorWay()):TOptional<FVector>())>0)
    {
     Stage=1;Changed();if(bByDoor)UE_LOG(LogS47FreeformDirector,Display,TEXT("S47: service_presence: picks the service door, the body outside it"));
-    // VISIT-SHAPE-20261117: a curious one's visit has a shape: it peers in, runs once looked at long or come close to, and leaves.
-    if(Mode==FS47RoswellBrain::EMode::Curious)G->ControlledShape(true);
+    // VISIT-SHAPE-20261117: the watcher's visit has a shape: it peers in, runs once looked at long or come close to, and leaves.
+    // Not the feeder's or the array's: their body has to reach the cabinet for the fault, and they keep their own ends.
+    if(Event==TEXT("observer"))G->ControlledShape(true);
    }
    else if(Age>35)Finish(false);return;
   }
@@ -1843,7 +1845,8 @@ void FS47FreeformDirector::Step(double Dt)
   if(Stage==1&&((Event==TEXT("service_presence")&&Safe&&Age>15)||Age>Def->Duration))
   {G->ControlledRelease();Stage=2;Changed();}
   // VISIT-SHAPE-20261117: it has run and gone out of sight before its time: the visit is over (not waiting out Duration with nothing).
-  else if(Stage==1&&Views.IsEmpty()&&Event!=TEXT("service_presence"))
+  // Not while a loaded group still waits to be put back (GroupRestore, or its area: ControlledPending).
+  else if(Stage==1&&Event==TEXT("observer")&&Views.IsEmpty()&&!GroupRestore&&!G->ControlledPending())
   {UE_LOG(LogS47FreeformDirector,Display,TEXT("S47: %s: the body has gone, %.0f s in"),*Event,Age);G->ControlledRelease();Stage=2;Changed();}
   if(Stage==2&&(Views.IsEmpty()||Age>Def->Duration+30))
   {

@@ -27,8 +27,27 @@ namespace S47VisitShape
   return L<ScreenReach&&FVector::DotProduct(CamForward.GetSafeNormal(),D/L)>ScreenDot;
  }
  inline double Unseen(double Was,bool bOnScreen,double Dt){return bOnScreen?0.:Was+(FMath::IsFinite(Dt)?FMath::Max(0.,Dt):0.);}
- // A leaving body is taken away only off the player's screen: behind something at once, in the open after UnseenHold.
- inline bool Gone(bool bOnScreen,bool bClearSight,double UnseenFor){return !bOnScreen&&(!bClearSight||UnseenFor>=UnseenHold);}
+ // Seconds of leaving after which it goes once off screen whatever the line of sight (LeaveSoft), and goes whatever (LeaveHard: a
+ // body with nowhere left to run must not stand in plain sight for ever).
+ inline constexpr double LeaveSoft=20.,LeaveHard=40.;
+ // A leaving body is taken away off the player's screen: behind something at once, in the open after UnseenHold, after LeaveSoft
+ // at once; after LeaveHard whatever.
+ inline bool Gone(bool bOnScreen,bool bClearSight,double UnseenFor,double LeaveAge)
+ {
+  if(!(LeaveAge<LeaveHard))return true;
+  return !bOnScreen&&(!bClearSight||UnseenFor>=UnseenHold||!(LeaveAge<LeaveSoft));
+ }
+ // One body's leaving as FS47RoswellGroup runs it each unheld tick: bBegin (its time spent, or ShouldLeave) starts it (Began: the
+ // owner sends its brain off); from then the seconds off screen and of leaving count, and Gone says when to take it away.
+ struct FLeave{bool bLeaving=false;double Unseen=0,Age=0;};
+ enum class EStep:uint8{Stay,Began,Gone};
+ inline EStep Step(FLeave& L,bool bBegin,bool bOnScreen,bool bClearSight,double Dt)
+ {
+  if(!L.bLeaving){if(!bBegin)return EStep::Stay;L.bLeaving=true;L.Unseen=L.Age=0;return EStep::Began;}
+  const double D=FMath::IsFinite(Dt)?FMath::Max(0.,Dt):0.;
+  L.Age+=D;L.Unseen=Unseen(L.Unseen,bOnScreen,D);
+  return Gone(bOnScreen,bClearSight,L.Unseen,L.Age)?EStep::Gone:EStep::Stay;
+ }
  // Whether a small one's body may come to SARO now: not while the big night is on, nor on its night (FS47Happenings::BigOwns).
  inline bool BodyMay(bool bBigLive,bool bBigOwnsNight){return !bBigLive&&!bBigOwnsNight;}
 }

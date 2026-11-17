@@ -76,6 +76,7 @@ public:
 	int32 ControlledSpawn(int32 Number, FS47RoswellBrain::EMode Mode, bool bRoof=false, const TOptional<FVector>& Near=TOptional<FVector>()); // LOOP-R10B: Near, its way in
 	void ControlledStep(double Dt, const FS47GlimpsesIn& Input);
 	void ControlledRelease();
+	bool ControlledPending() const; // a controlled group's restore waits for its area
 	void ControlledShape(bool bOn); // VISIT-SHAPE-20261117: the controlled visit's body leaves once it has run or its time is up (S47VisitShape)
 	S47J::FObj SaveControlled() const;
 	bool RestoreControlled(const S47J::FObj& Saved);
