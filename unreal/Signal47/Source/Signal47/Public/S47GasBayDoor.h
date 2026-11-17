@@ -37,6 +37,9 @@ namespace S47GasBayDoor
 	/** How tall the leaf still hangs when it is K up (0 shut, 1 up): it rolls into the hood, a hand's breadth left. */
 	double LeafHeight(double K);
 	bool Blocks(double K);
+	/** Whether the walk is locked now (the door's piece and the dock's block, ApplyWalk): Blocks(K); once held (Applied 1) it stays
+	 *  held; while coming down (Applied 0 or -1) not over a walker at P (radius R) whose body is in the door's or the dock's piece. */
+	bool LockNow(double K, int32 Applied, bool bWalker, const FVector2D& P, double R, const FS47Rect& Door, const FS47Rect* Dock);
 	/** The bay's east wall cut round the opening (Z0..Z1): its south and north pieces and the door's. False: not across it. */
 	bool SplitWall(const FS47Rect& Wall, double Z0, double Z1, FS47Rect& OutSouth, FS47Rect& OutDoor, FS47Rect& OutNorth);
 	bool SelfTest(TArray<FString>& Lines);

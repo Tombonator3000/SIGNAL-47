@@ -1481,6 +1481,13 @@ bool NearRestroom(double X, double Z) { return X >= -1.0 && X <= RoomX1 + .1 && 
 // could be seen through the opening (from the corridor's end, x 1.6, into the room); from there no other part of it can be seen (the
 // restroom has no window, the fire exit's opening looks out west past faces that turn away). Everywhere else it is as S47Lived has it.
 bool SkinHidden(double X, double Z) { return X >= 1.6 && X <= RoomX1 + .1 && Z >= RoomZ0 - .1 && Z <= RoomZ1 + .1; }
+// What Skin writes each frame: the skin hidden in game while SARO is the area and the player stands where SkinHidden says.
+void ApplySkin(UStaticMeshComponent* C, bool& bHidden, bool bAtSaro, const FVector2D* Player)
+{
+ if (!C) return;
+ const bool bHide = bAtSaro && Player && SkinHidden(Player->X, Player->Y);
+ if (bHide != bHidden) { bHidden = bHide; C->SetHiddenInGame(bHide); }
+}
 void Skin(US47Main* M, FState& St, double Dt)
 {
  AS47Web* W = M ? M->Web.Get() : nullptr;
@@ -1492,10 +1499,8 @@ void Skin(US47Main* M, FState& St, double Dt)
    if (const FS47WebNode* N = W->Node(I))
     if (auto* C = Cast<UStaticMeshComponent>(N->Comp.Get()); C && C->GetStaticMesh() && C->GetStaticMesh()->GetName() == TEXT("SM_Lived_SaroExterior")) { St.Skin = C; St.bSkinHidden = false; break; }
  }
- UStaticMeshComponent* C = St.Skin.Get();
- if (!C) return;
- const bool bHide = AtSaro(M) && M->Player && SkinHidden(M->Player->Pos.X, M->Player->Pos.Z);
- if (bHide != St.bSkinHidden) { St.bSkinHidden = bHide; C->SetHiddenInGame(bHide); }
+ const FVector2D At = M && M->Player ? FVector2D(M->Player->Pos.X, M->Player->Pos.Z) : FVector2D::ZeroVector;
+ ApplySkin(St.Skin.Get(), St.bSkinHidden, AtSaro(M), M && M->Player ? &At : nullptr);
 }
 void Grime(US47Main* M, FState& St)
 {
@@ -1692,10 +1697,24 @@ bool SelfTestImpl(TArray<FString>& Lines)
    TEXT("the site's wear is hidden only at the restroom's end of the annex"));
   // SARO-TOILET d98: the SARO skin's block (x 2.306, the whole east face) is not drawn wherever the opening shows it: every point of
   // the room and the doorway, the way in from the corridor's end; drawn from the corridor's west, the yard and the pocket
+  // (through ApplySkin, what the game writes each frame, on a component of its own: walked in along the way and back out, and every
+  // point of the room and the doorway; then the corridor's west, the yard, the pocket, and SARO not the area)
   bool bSkinAll = true; FVector Tmp;
-  for (double X = WallX0; X <= RoomX1; X += .05) for (double Z = RoomZ0; Z <= RoomZ1; Z += .05) if (InRoom(X, Z) || InDoorway(X, Z)) bSkinAll &= SkinHidden(X, Z);
-  for (const FVector2D& P : Passage) if (P.X > 1.6) bSkinAll &= SkinHidden(P.X, P.Y);
-  Check(bSkinAll && !SkinHidden(-3., 5.7) && !SkinHidden(1.0, 5.45) && !SkinHidden(5.0, 6.5) && !SkinHidden(3.3, 9.) && 2.306 > WallX0 && 2.306 < RoomX0,
+  UStaticMeshComponent* SkinC = NewObject<UStaticMeshComponent>(GetTransientPackage());
+  bool bSkinHid = false;
+  auto Walk = [&](const FVector2D& P, bool bAt) { ApplySkin(SkinC, bSkinHid, bAt, &P); return SkinC->bHiddenInGame && bSkinHid; };
+  for (const bool bFwd : { true, false })
+   for (int32 K = 0; K + 1 < int32(UE_ARRAY_COUNT(Passage)); ++K)
+    for (int32 I = 0; I <= 20; ++I)
+    {
+     const int32 N = UE_ARRAY_COUNT(Passage);
+     const FVector2D P = FMath::Lerp(bFwd ? Passage[K] : Passage[N - 1 - K], bFwd ? Passage[K + 1] : Passage[N - 2 - K], I / 20.);
+     if (P.X >= 1.6) bSkinAll &= Walk(P, true);
+    }
+  for (double X = WallX0; X <= RoomX1; X += .05) for (double Z = RoomZ0; Z <= RoomZ1; Z += .05) if (InRoom(X, Z) || InDoorway(X, Z)) bSkinAll &= Walk(FVector2D(X, Z), true);
+  const bool bOut = !Walk(FVector2D(-3., 5.7), true) && !Walk(FVector2D(1.0, 5.45), true) && !Walk(FVector2D(5.0, 6.5), true) && !Walk(FVector2D(3.3, 9.), true)
+   && Walk(FVector2D(3.3, 5.8), true) && !Walk(FVector2D(3.3, 5.8), false);
+  Check(bSkinAll && bOut && 2.306 > WallX0 && 2.306 < RoomX0,
    TEXT("the SARO skin (its block 6 mm off the annex's east face, across the doorway) is hidden from the room, the doorway and its approach, drawn elsewhere"));
   Check(FMath::IsNearlyEqual(AnnexTop, 2.8 + .4) && LivedUV(FVector(4.45, 1.6, 5.0), FVector(1, 0, 0), 1.6, Tmp).Equals(FVector2f(-5.0f / 1.6f, 0.f), 1e-5f)
    && LivedUV(FVector(3.2, 0, 7.0), FVector(0, 0, 1), 1.6, Tmp).Equals(FVector2f(2.f, 1.f), 1e-5f) && Tmp.Equals(FVector(1, 0, 0)),

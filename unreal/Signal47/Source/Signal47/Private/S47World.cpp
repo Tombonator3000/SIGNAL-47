@@ -1637,21 +1637,23 @@ bool US47World::OnLand(double X, double Z, const FString& InArea)
 	if (A == TEXT("diner") && S47Relief::HillStops(X - ROAD_ORIGIN.X, Z, R) && !S47Relief::HillStops(M->Player->MoveFrom.X - ROAD_ORIGIN.X, M->Player->MoveFrom.Z, R)) return false;
 	if (const FLegRec* G = Legs.Find(L->Leg))
 	{
-		for (const FS47Obstacle& O : G->Area->Obstacles)
-		{
-			// SARO-GEN-RAMP-20261109: the truck ramp's open sides hold the truck, not one on foot (S47OpenLand::TruckRampSide).
-			if (!O.bCircle && A == TEXT("saro") && S47OpenLand::TruckRampSide(O.MinX, O.MaxX, O.MinZ, O.MaxZ)) continue;
-			// SCHOOL-V2 (Tom, d60: "en usynlig vegg rundt hele skolen"): a standing model's pad and yard hold the truck, not one on foot.
-			if (!O.bCircle && (A == TEXT("road") || A == TEXT("diner")) && S47TownSites::WalkOver(O.MinX, O.MaxX, O.MinZ, O.MaxZ)) continue;
-			// Tom d98 («Man kan ikke gå inn i line shack»): the line shack's footprint holds the truck; on foot its walls, furniture and shut
-			// doorway are walk boxes of their own (S47LandLineShack::WalkBoxes).
-			if (!O.bCircle && (A == TEXT("road") || A == TEXT("diner")) && S47LandLineShack::WalkOver(O.MinX, O.MaxX, O.MinZ, O.MaxZ)) continue;
-			// ALDERETE-V2-20261115: the farmhouse's whole footprint holds the truck; on foot in SARO its storeys' walls hold (FS47FarmHouseDoors).
-			if (!O.bCircle && Farm && A == TEXT("saro") && S47FarmHouseV2::WalkOver(O.MinX - FarmOrigin.X, O.MaxX - FarmOrigin.X, O.MinZ - FarmOrigin.Z, O.MaxZ - FarmOrigin.Z)) continue;
-			if (O.bCircle ? FMath::Square(X - O.X) + FMath::Square(Z - O.Z) < FMath::Square(O.R + R) : X > O.MinX - R && X < O.MaxX + R && Z > O.MinZ - R && Z < O.MaxZ + R) return false;
-		}
+		for (const FS47Obstacle& O : G->Area->Obstacles) if (S47OpenLand::ObstacleHoldsOnFoot(A, O, X, Z, R, Farm, FarmOrigin)) return false;
 	}
 	return GroundUnder(A, *L, X, Z);
+}
+
+bool S47OpenLand::ObstacleHoldsOnFoot(const FString& A, const FS47Obstacle& O, double X, double Z, double R, bool Farm, const FVector& FarmOrigin)
+{
+	// SARO-GEN-RAMP-20261109: the truck ramp's open sides hold the truck, not one on foot (S47OpenLand::TruckRampSide).
+	if (!O.bCircle && A == TEXT("saro") && S47OpenLand::TruckRampSide(O.MinX, O.MaxX, O.MinZ, O.MaxZ)) return false;
+	// SCHOOL-V2 (Tom, d60: "en usynlig vegg rundt hele skolen"): a standing model's pad and yard hold the truck, not one on foot.
+	if (!O.bCircle && (A == TEXT("road") || A == TEXT("diner")) && S47TownSites::WalkOver(O.MinX, O.MaxX, O.MinZ, O.MaxZ)) return false;
+	// Tom d98 («Man kan ikke gå inn i line shack»): the line shack's footprint holds the truck; on foot its walls, furniture and shut
+	// doorway are walk boxes of their own (S47LandLineShack::WalkBoxes).
+	if (!O.bCircle && (A == TEXT("road") || A == TEXT("diner")) && S47LandLineShack::WalkOver(O.MinX, O.MaxX, O.MinZ, O.MaxZ)) return false;
+	// ALDERETE-V2-20261115: the farmhouse's whole footprint holds the truck; on foot in SARO its storeys' walls hold (FS47FarmHouseDoors).
+	if (!O.bCircle && Farm && A == TEXT("saro") && S47FarmHouseV2::WalkOver(O.MinX - FarmOrigin.X, O.MaxX - FarmOrigin.X, O.MinZ - FarmOrigin.Z, O.MaxZ - FarmOrigin.Z)) return false;
+	return O.bCircle ? FMath::Square(X - O.X) + FMath::Square(Z - O.Z) < FMath::Square(O.R + R) : X > O.MinX - R && X < O.MaxX + R && Z > O.MinZ - R && Z < O.MaxZ + R;
 }
 
 bool US47World::GroundUnder(const FString& InArea, const FLand& L, double X, double Z)

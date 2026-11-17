@@ -17,6 +17,7 @@
 #include "S47Walker.h"
 #include "S47Web.h"
 #include "S47World.h"
+#include "S47OpenLand.h"
 #include "CollisionQueryParams.h"
 #include "Components/HierarchicalInstancedStaticMeshComponent.h"
 #include "Components/InstancedStaticMeshComponent.h"
@@ -447,9 +448,19 @@ bool SelfTest(TArray<FString>& Lines)
   // (the walls, the cot, the stove, the table and the shut doorway; the barrel and the rail stand outside, on the truck's own list)
   bool bBoxesIn=Shut.Num()==12;
   for(int32 K=0;K<Shut.Num();++K)if(K<9||K==11)bBoxesIn&=Foot.IsInside(Shut[K].GetCenter());
-  const FBox2D Moved=TruckFoot(FVector2D(440,930));
-  Check(Within>=3&&bBoxesIn&&Moved.Min.Equals(Foot.Min+FVector2D(440,930))&&Moved.Max.Equals(Foot.Max+FVector2D(440,930))&&FMath::IsNearlyEqual(Foot.GetSize().X,2*(HalfX+.04)),
-   FString::Printf(TEXT("the truck's box is the shack's whole footprint (%d of %d points of the way through inside it): on foot it is passed over, the walls and the furniture hold"),Within,int32(UE_ARRAY_COUNT(Through))));
+  // through the walk's own test (US47World::OnLand's per-obstacle rule) with the shack held at road 440 930: the truck's box as Solid
+  // writes it does not hold one on foot inside the room while the model is drawn, it does when not, and any other box still holds
+  const FVector2D At(440,930);const FBox2D Held=TruckFoot(At);
+  const FS47Obstacle Box=FS47Obstacle::Box(Held.Min.X,Held.Max.X,Held.Min.Y,Held.Max.Y),Other=FS47Obstacle::Box(Held.Min.X+.5,Held.Max.X,Held.Min.Y,Held.Max.Y);
+  const bool bWasOn=Shack.bSolidOn;const FVector WasStand=Shack.Stand;
+  Shack.bSolidOn=true;Shack.Stand=FVector(At.X,0,At.Y);
+  bool bIn=true;for(const FVector2D& P:Through)bIn&=!S47OpenLand::ObstacleHoldsOnFoot(TEXT("road"),Box,At.X+P.X,At.Y+P.Y,Walker,false,FVector::ZeroVector);
+  const bool bOther=S47OpenLand::ObstacleHoldsOnFoot(TEXT("road"),Other,At.X-1.6,At.Y-.85,Walker,false,FVector::ZeroVector);
+  Shack.bSolidOn=false;
+  const bool bGone=S47OpenLand::ObstacleHoldsOnFoot(TEXT("road"),Box,At.X-1.6,At.Y-.85,Walker,false,FVector::ZeroVector);
+  Shack.bSolidOn=bWasOn;Shack.Stand=WasStand;
+  Check(Within>=3&&bBoxesIn&&bIn&&bOther&&bGone&&FMath::IsNearlyEqual(Foot.GetSize().X,2*(HalfX+.04)),
+   FString::Printf(TEXT("the truck's box is the shack's whole footprint (%d of %d points of the way through inside it): OnLand lets one on foot over it while the model is drawn (the walls and the furniture hold), not otherwise"),Within,int32(UE_ARRAY_COUNT(Through))));
  }
  const FVector2D Back[]={FVector2D(1.125,2.6),FVector2D(1.125,1.0),FVector2D(-1.2,-.4),FVector2D(-1.4,-1.2)};
  Check(Route(Shut,Back)>=Walker&&Route(Shut,Through)<Walker,TEXT("with the front door shut the back door still lets a walker in to the calendar wall, and the doorway itself is closed"));

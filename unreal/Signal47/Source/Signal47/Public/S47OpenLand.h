@@ -2,6 +2,8 @@
 #include "CoreMinimal.h"
 #include "S47Legs.h"
 
+struct FS47Obstacle;
+
 class AS47Web;
 
 // Freeform's open land (Tom, 7 November 2026: "usynlige vegger rundt hele spillet"). Story's areas are three places with roads
@@ -57,4 +59,8 @@ namespace S47OpenLand
 	SIGNAL47_API int32 FencePosts();
 	/** HWY-FENCE-GONE-20261113: nothing of the highway's fence stays in Freeform; the pasture's remnants do. */
 	SIGNAL47_API bool SelfTest(TArray<FString>& Lines);
+	/** US47World::OnLand's test of one of the drive leg's obstacles against one on foot at (X, Z), radius R, in area A (S47World.cpp):
+	 *  true, it holds them off. The truck ramp's sides, the school's pad, the line shack's and the farmhouse's footprints hold only the
+	 *  truck (Tom d98: the line shack's). */
+	SIGNAL47_API bool ObstacleHoldsOnFoot(const FString& A, const FS47Obstacle& O, double X, double Z, double R, bool bFarm, const FVector& FarmOrigin);
 }

@@ -607,9 +607,10 @@ bool FS47EastWing::Step(float Dt)
    for(int32 I=0;I<Tubes.Num();++I)if(URectLightComponent* L=Tubes[I].Get())
    {const float K=TubeFlicker[I].Apply(Now,TubeTarget(Shown,Free,Powered,TubeGarage.IsValidIndex(I)&&TubeGarage[I]),uint32(I+11)); /* PLAYTEST-20261115: the garage's own switch */L->SetIntensity(TubeLumens[I]*K);L->SetVisibility(Shown&&K>1e-4f);Sum+=K;++N;}
    if(USceneComponent* Lv=TubeLever.Get()){const FVector Rest=S47Three::ToUE(FVector(22.9,bTubesOn?1.325:1.275,Z1-T-.031));if(!Lv->GetComponentLocation().Equals(Rest,.01))Lv->SetWorldLocation(Rest);} // lever up = on
-   // the levers' locators: lit while their tubes are off and the station has current (FS47RoomLights' rule at SARO)
-   if(UMaterialInstanceDynamic* G=TubeGlow.Get())G->SetScalarParameterValue(TEXT("EmissivePower"),SwitchGlows(Shown,Free,Powered,bTubesOn)?SwitchGlowPower:0.f);
-   if(UMaterialInstanceDynamic* G=GarageGlow.Get())G->SetScalarParameterValue(TEXT("EmissivePower"),SwitchGlows(Shown,Free,Powered,bGarageTubesOn)?SwitchGlowPower:0.f);
+   // the levers' locators: FS47RoomLights' rule at SARO (lit while their tubes are switched off, unless the story's dark)
+   const bool StoryDark=M->Story&&M->Story->bDark;
+   if(UMaterialInstanceDynamic* G=TubeGlow.Get())G->SetScalarParameterValue(TEXT("EmissivePower"),SwitchGlows(Shown,Free,StoryDark,bTubesOn)?SwitchGlowPower:0.f);
+   if(UMaterialInstanceDynamic* G=GarageGlow.Get())G->SetScalarParameterValue(TEXT("EmissivePower"),SwitchGlows(Shown,Free,StoryDark,bGarageTubesOn)?SwitchGlowPower:0.f);
    if(USceneComponent* Lv=GarageLever.Get()){const FVector Rest=S47Three::ToUE(FVector(GarageSwitchX,GarageSwitchY+(bGarageTubesOn?.025:-.025),Z1-T-.031));if(!Lv->GetComponentLocation().Equals(Rest,.01))Lv->SetWorldLocation(Rest);}
    if(PropsHelper){PropsHelper->SetLevel(N?Sum/N:Target);if(Shown)PropsHelper->UpdateCalendar(M);}
   }
@@ -754,10 +755,10 @@ bool FS47EastWing::SelfTest(TArray<FString>& Lines)
  Lines.Add(FString::Printf(TEXT("%s / East wing: four rooms on the exported footprint, garage wide and deep enough for the Jeep"),Good?TEXT("PASS"):TEXT("FAIL")));
  // Tom d98: the wing's two light switches glow in the dark as SARO's do (FS47RoomLights: amber, EmissivePower 4, lights off and current on)
  {
-  const bool Ok=SwitchGlows(true,true,true,false)&&!SwitchGlows(true,true,true,true)&&!SwitchGlows(true,true,false,false)&&!SwitchGlows(false,true,true,false)&&!SwitchGlows(true,false,true,false)
+  const bool Ok=SwitchGlows(true,true,false,false)&&!SwitchGlows(true,true,false,true)&&!SwitchGlows(true,true,true,false)&&!SwitchGlows(false,true,false,false)&&!SwitchGlows(true,false,false,false)
    &&SwitchGlowColour==0xff8a1c&&SwitchGlowPower==4.f;
   Good&=Ok;
-  Lines.Add(FString::Printf(TEXT("%s / East wing: the lab and garage switches show SARO's amber locator while their tubes are off and the station has current"),Ok?TEXT("PASS"):TEXT("FAIL")));
+  Lines.Add(FString::Printf(TEXT("%s / East wing: the lab and garage switches show SARO's amber locator by its rule (tubes switched off, not the story's dark; a power cut keeps it)"),Ok?TEXT("PASS"):TEXT("FAIL")));
  }
  // Shared fluorescent tube behaviour: first frame steady, switch-on strikes then holds, switch-off dies off,
  // and fast authored flicker (< 0.6 s dark) passes straight through.
