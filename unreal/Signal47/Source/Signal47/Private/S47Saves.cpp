@@ -439,7 +439,10 @@ bool FS47SaveStore::ArchiveBak(const FString& Bak, const FS47SaveMeta& M)
 {
 	// a backup whose save is gone and that this build did not see removed (an older build deleted the case): put away, not revived
 	IPlatformFile& P = IPlatformFile::GetPlatformPhysical();
-	const FString Arc = Dir / TEXT("archive") / FString::Printf(TEXT("%s-case%d-bak"), *Stamp(), M.CaseId);
+	// one folder a case for the whole opening: named by the second the opening began, not by the second each file is moved
+	// (d92: the second turned between two backups, two folders of one save each)
+	if (BakStamp.IsEmpty()) BakStamp = Stamp();
+	const FString Arc = Dir / TEXT("archive") / FString::Printf(TEXT("%s-case%d-bak"), *BakStamp, M.CaseId);
 	const FString To = Arc / FPaths::GetCleanFilename(Bak).LeftChop(4); // (save-1-auto-0.json: a save in the archive like any other)
 	if (!P.CreateDirectoryTree(*Arc)) return false;
 	for (const FString& K : RawKeys(Bak))
@@ -456,6 +459,7 @@ bool FS47SaveStore::ArchiveBak(const FString& Bak, const FS47SaveMeta& M)
 
 void FS47SaveStore::Init()
 {
+	BakStamp.Reset();
  bStoryCompleted=bTitle47Erased=false; bCompletionWritable=true;
  const FString Progress=Dir/TEXT("story-completion.json"); FString CompletionText;
  if(IFileManager::Get().FileExists(*Progress))
