@@ -263,11 +263,16 @@ public:
  struct FBigPlan{int32 Night=0;double Hour=0;int32 Variant=0;};
  // Pure, from the seed: the night (2 or 3), the hour of the night (26.1 to 27.6, never the 02:20s to 02:40s), the variant.
  static FBigPlan BigPlanFor(int32 Seed);
- // CHAIN-4-20261109 (SAMMENFLETTING step 4): the same night again in week two (Round 1, nights 9 to 12) and week three (Round 2, 16 to
- // 19), each in a shape the player has not had (Had: the shapes that came) and somewhere it has not stood. Round 0 is BigPlanFor.
+ // CHAIN-4-20261109 (SAMMENFLETTING step 4): the same night again in week two (Round 1, nights 11 to 14 since LOOP-R8B-20261117, was 9
+ // to 12) and week three (Round 2, 16 to 19), each in a shape the player has not had (Had: the shapes that came) and somewhere it has
+ // not stood. Round 0 is BigPlanFor.
  // M7-SPREAD-20261113: and week four (Round 3, nights 23 to 26), in any shape but the last one's once all three have come.
  static constexpr int32 BigRounds=4;
  static FBigPlan BigPlanAt(int32 Seed,int32 Round,const TArray<int32>& Had);
+ // The days after a round that are its own (1420 talks of it to the third); the next round waits them out.
+ static constexpr int32 BigDaysAfter=3;
+ // LOOP-R8B-20261117: a round's planned night moved out of the last one's days after (PrevNight, 0 or less: none), within its window.
+ static int32 BigRoundNight(int32 Planned,int32 Round,int32 PrevNight);
  static const TCHAR* BigVariantName(int32 Variant);
  static int32 BigVariantOf(const FString& Name);
  // This game's: from the seed, moved to the other of the two nights when the drawn one is calm and the other is not. CHAIN-4: the
