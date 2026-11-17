@@ -14,6 +14,9 @@ class UTextRenderComponent;
 class FS47FreeformCarry;
 class FS47BufferSourceNode;
 class FS47GainNode;
+class FS47PannerNode;
+class FS47BiquadFilterNode;
+class FS47AudioNode;
 
 // Freeform-only physical supply, service and transport layer. No Story facts.
 class FS47FreeformWorld
@@ -163,6 +166,15 @@ public:
  FS47Obj StageBox(const FString& Name,const FVector& At,const FVector& Size,uint32 Colour,int32 Parent)
  {FS47Obj O=Box(Name,At,Size,Colour,Parent);if(O)O.SetScale(Size);Parts.RemoveAll([&](const FS47Obj& P){return P==O;});return O;}
  static bool SelfTest(TArray<FString>& Lines);
+ // PT-GENSOUND-20261117 (pure, SelfTest): what the generator's running loop does this frame. Running: the generator runs with fuel in
+ // its tank; AtSaro: the player's area is SARO; Audio: a sound context; Playing: a loop is held; Gone: it was stopped by someone else.
+ enum class EGenLoop : uint8 { Keep, Start, Stop };
+ static EGenLoop GenLoopNext(bool bRunning,bool bAtSaro,bool bAudio,bool bPlaying,bool bGone);
+ // its placing: full within GenRef metres, the inverse law beyond, gone by GenGoneAt; in the building through the walls (GenWallIn,
+ // GenWallLp). GenWallGain: the walls and the far fade; GenHeard: the whole level at Dist metres, 0 to 1.
+ static constexpr double GenRef=4,GenRoll=1,GenFadeFrom=40,GenGoneAt=55,GenWallIn=.33,GenWallLp=500;
+ static double GenWallGain(double Dist,bool bIndoors);
+ static double GenHeard(double Dist,bool bIndoors);
  // D45-20261110 (Tom: where is the flashlight's charger?): a charger on the hall dresser, beside the walkie and the recorder. The rule
  // is the old one (S47Night::FlashlightStep: the lamp off, indoors at SARO, on station power); the charger is the place it points to.
  // Its pilot: 0 dark (no station power), 1 amber (charging), 2 green (full, or nothing on it). Without the dresser there is no charger.
@@ -304,6 +316,13 @@ private:
  double GenCoughIn = 0, GenLoopDelay = 0;
  TSharedPtr<FS47BufferSourceNode> GenSrc;
  TSharedPtr<FS47GainNode> GenGain;
+ // PT-GENSOUND-20261117: the loop's own placing (GenPlace: a panner at the generator, behind a wall gain and low-pass the frame steps)
+ TSharedPtr<FS47PannerNode> GenPan;
+ TSharedPtr<FS47GainNode> GenWall;
+ TSharedPtr<FS47BiquadFilterNode> GenWallFilter;
+ double GenRateNow = 1, GenLevelNow = 0; // the playing loop's own rate and level (the recording's, or the old made sound's)
+ TSharedPtr<FS47AudioNode> GenPlace(bool bLoop);
+ void GenUnplace(double After);
  bool ParcelUse();
  bool CargoUse();
  bool Deposit(const FString& Station);

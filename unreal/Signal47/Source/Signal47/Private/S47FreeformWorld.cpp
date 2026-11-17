@@ -30,6 +30,8 @@
 #include "S47Album.h"
 #include "S47SaroNight.h"
 #include "S47SaroPower.h"
+#include "S47FieldRadio.h"
+#include "S47WebAudio.h"
 #include "Components/StaticMeshComponent.h"
 #include "Components/TextRenderComponent.h"
 #include "Engine/StaticMesh.h"
@@ -2134,6 +2136,26 @@ bool FS47FreeformWorld::SelfTest(TArray<FString>& Lines)
   const double Body=.27,Stand=At.X+GeneratorBox.X*.5+Body+.05;
   C(Stand>=2.65+Body&&Stand<=6.55-Body&&Stand>=4.9+Body&&FMath::Abs(Stand-At.X)<2.9&&FMath::Abs(-.6-At.Y)<3.,TEXT("SARO-GEN: one standing on the ground beside the box can start and fuel it"));
  }
+ // PT-GENSOUND-20261117 (Tom, d98: started the generator and heard nothing): the running loop starts with it, keeps while it runs,
+ // stops when it is stopped or runs dry or the player leaves SARO, comes back after a load, a Continue or a lost context; heard
+ // out to 35-40 m, gone by 55, and through the building's walls quieter than in the open at the same distance.
+ {
+  using L=EGenLoop;
+  const bool bLogic=GenLoopNext(true,true,true,false,false)==L::Start&&GenLoopNext(true,true,true,true,false)==L::Keep
+   &&GenLoopNext(false,true,true,true,false)==L::Stop&&GenLoopNext(false,true,true,false,false)==L::Keep
+   &&GenLoopNext(true,false,true,true,false)==L::Stop&&GenLoopNext(true,false,true,false,false)==L::Keep
+   &&GenLoopNext(true,true,true,true,true)==L::Start&&GenLoopNext(true,true,false,false,false)==L::Keep&&GenLoopNext(false,true,true,true,true)==L::Stop;
+  C(bLogic,TEXT("PT-GENSOUND: the generator's loop starts on start and after a load, keeps while it runs, stops when stopped, dry or away from SARO"));
+  // a session saved running comes back running (Begin), and its loop then starts on the first frame
+  FS47FreeformWorld Run(nullptr);Run.Begin();Run.bGenerator=true;Run.GeneratorSeconds=3000;
+  FS47FreeformWorld Back(nullptr);Back.Begin(Run.Save());
+  FS47FreeformWorld Dry(nullptr);Dry.Begin();Dry.bGenerator=true;Dry.GeneratorSeconds=0;
+  C(GenLoopNext(Back.GeneratorRunning(),true,true,false,false)==L::Start&&GenLoopNext(Dry.GeneratorRunning(),true,true,true,false)==L::Stop,TEXT("PT-GENSOUND: after a Continue the running generator is heard again; a dry tank is not"));
+  Run.Stop();Back.Stop();Dry.Stop();
+  C(GenHeard(2,false)>.99&&GenHeard(35,false)>.08&&GenHeard(40,false)>.07&&GenHeard(55,false)==0&&GenHeard(80,false)==0
+   &&GenHeard(8,true)<GenHeard(8,false)*.4&&GenHeard(8,true)>0&&GenHeard(20,false)<GenHeard(10,false),
+   TEXT("PT-GENSOUND: the generator is full beside it, heard at 35-40 m, gone by 55 m, and a third as loud through SARO's walls"));
+ }
  // SARO-GEN-RAMP-20261109: nothing on the way down off the truck ramp's sides for one on foot; the truck's lines and the pad stay.
  C(S47OpenLand::TruckRampSide(6.6,6.6,12.4,16.6)&&S47OpenLand::TruckRampSide(13,13,12.4,16.6),TEXT("SARO-RAMP: the truck ramp's west and east sides do not hold one on foot"));
  C(!S47OpenLand::TruckRampSide(6.6,6.6,3.4,12.4)&&!S47OpenLand::TruckRampSide(13,13,3.4,12.4)&&!S47OpenLand::TruckRampSide(6.6,6.6,3.4,16.6)&&!S47OpenLand::TruckRampSide(6.6,13,3.4,3.4)&&!S47OpenLand::TruckRampSide(6.15,6.45,16.75,17.05),
@@ -2288,58 +2310,116 @@ void FS47FreeformWorld::StepLogger(double Dt,double WorldDelta)
  if(Was&&!Logger.bRecording)Change(FS47FieldLogger::PostName(Logger.Site)+TEXT(": the logger's two hours are up. Fetch it and lay it on the CALIBRATION / REPAIR bench."));
 }
 
-// D45-20261110 (Tom's test of d45: the backup generator needs sound). No generator recording in the free or the bought sounds, so the
-// truck's Jeep clips (engineStart, engineIdle, engineOff; Freesound, credited) played slower and through the housing, as the RV's
-// generator (FS47Happenings) and Story's standby diesel (FS47Observing) do, placed at the control box behind the control room.
-namespace { const TCHAR* const GenLoopKey=TEXT("ffGenerator"); constexpr double GenRate=.62,GenLevel=.34; }
+// D45-20261110 (Tom's test of d45: the backup generator needs sound): the truck's Jeep clips (engineStart, engineIdle, engineOff;
+// Freesound, credited), slower and through the housing, placed at the control box behind the control room.
+// PT-GENSOUND-20261117 (Tom, d98: started it and heard nothing): the loop was there, but the Jeep's idle at .62 of its speed under a
+// 900 Hz low-pass and a 1.2 m reference fell to a hum under the score a few steps off. Now the recorded diesel (Raw/night/generator,
+// as Story's standby and INVASION's have it; the old made sound without the file), on its own placing: full within 4 m, heard to
+// 35-40 m and gone by 55, through a wall (in the building) a third as loud and dull. GenLoopNext and GenHeard are pure (SelfTest).
+namespace { const TCHAR* const GenLoopKey=TEXT("ffGenerator"); constexpr double GenRate=.62,GenLevel=.34,GenRecLevel=.5; }
+FS47FreeformWorld::EGenLoop FS47FreeformWorld::GenLoopNext(bool bRunning,bool bAtSaro,bool bAudio,bool bPlaying,bool bGone)
+{
+ const bool bWant=bRunning&&bAtSaro&&bAudio;
+ const bool bHas=bPlaying&&!bGone;
+ if(bWant&&!bHas)return EGenLoop::Start;   // started, or after a load, a Continue, a new audio context, coming back to SARO
+ if(!bWant&&bPlaying)return EGenLoop::Stop; // stopped, run dry, a jump that drained it, leaving SARO
+ return EGenLoop::Keep;
+}
+double FS47FreeformWorld::GenWallGain(double Dist,bool bIndoors)
+{
+ const double Fade=Dist<=GenFadeFrom?1.:FMath::Max(0.,1.-(Dist-GenFadeFrom)/(GenGoneAt-GenFadeFrom));
+ return (bIndoors?GenWallIn:1.)*Fade;
+}
+double FS47FreeformWorld::GenHeard(double Dist,bool bIndoors)
+{
+ // the panner's inverse law (Web Audio: the distance held at least the reference), times the walls and the far fade
+ const double D=FMath::Max(Dist,GenRef);
+ return GenRef/(GenRef+GenRoll*(D-GenRef))*GenWallGain(Dist,bIndoors);
+}
+TSharedPtr<FS47AudioNode> FS47FreeformWorld::GenPlace(bool bLoop)
+{
+ US47Audio* A=M&&IsValid(M->Audio)?M->Audio.Get():nullptr;
+ if(!A||!A->Ctx.IsValid()||!A->SfxBus.IsValid())return nullptr;
+ FS47AudioContext::FBatch B(*A->Ctx);
+ auto Pan=A->Ctx->CreatePanner();
+ Pan->PanningModel=TEXT("equalpower");Pan->DistanceModel=ES47DistanceModel::Inverse;Pan->RefDistance=GenRef;Pan->RolloffFactor=GenRoll;Pan->MaxDistance=GenGoneAt;
+ Pan->SetPosition(GeneratorAt.X,GeneratorAt.Y+.4,GeneratorAt.Z);Pan->Connect(A->SfxBus);
+ auto Wall=A->Ctx->CreateGain();auto WallLp=A->Ctx->CreateBiquadFilter();WallLp->SetType(TEXT("lowpass"));
+ const bool bIn=FS47FieldRadio::InSaroBuilding(M);
+ const double Dist=M->Player?FVector2D(M->Player->Pos.X-GeneratorAt.X,M->Player->Pos.Z-GeneratorAt.Z).Size():0;
+ Wall->Gain.SetValue(GenWallGain(Dist,bIn));WallLp->Frequency.SetValue(bIn?GenWallLp:18000.);
+ WallLp->Connect(Wall);Wall->Connect(Pan);
+ if(bLoop){GenPan=Pan;GenWall=Wall;GenWallFilter=WallLp;}
+ else{TSharedPtr<FS47PannerNode> P=Pan;A->Ctx->SetTimeout(8.,[P]{P->Disconnect();});}
+ return WallLp;
+}
+void FS47FreeformWorld::GenUnplace(double After)
+{
+ US47Audio* A=M&&IsValid(M->Audio)?M->Audio.Get():nullptr;
+ if(A&&A->Ctx.IsValid()&&GenPan.IsValid()){TSharedPtr<FS47PannerNode> P=GenPan;A->Ctx->SetTimeout(After,[P]{P->Disconnect();});}
+ GenPan.Reset();GenWall.Reset();GenWallFilter.Reset();
+}
 void FS47FreeformWorld::GeneratorSound(EGenSound Kind)
 {
  US47Audio* A=M&&IsValid(M->Audio)?M->Audio.Get():nullptr;
  if(!A||!A->Ctx.IsValid()||!M->Web||M->Web->Area()!=TEXT("saro"))return; // heard only at SARO; elsewhere the loop is already gone
  FS47Sound O;O.At=GeneratorAt;O.Lp=2400;O.Rate=.82f;O.Gain=.6f; // a bigger, slower engine than the truck's, through its housing
+ O.DestNode=GenPlace(false); // PT-GENSOUND-20261117: placed as the loop is, through the same walls
  switch(Kind)
  {
  case EGenSound::Start:A->Sfx(TEXT("engineStart"),O);GenLoopDelay=2.3/.82;break; // the loop takes over as the clip settles (2.3 s of it)
  case EGenSound::Dry: // the starter turns it twice (the clip's cranking, 0-1.4 s, before it catches) and it does not catch
   O.Dur=1.4f;A->Sfx(TEXT("engineStart"),O);O.When=1.9f;O.Rate=.76f;O.Dur=1.2f;A->Sfx(TEXT("engineStart"),O);break;
- case EGenSound::Off:O.Gain=.5f;A->Sfx(TEXT("engineOff"),O);A->Stop(GenLoopKey,.35f);bGenSound=false;GenSrc.Reset();GenGain.Reset();break;
+ case EGenSound::Off:O.Gain=.5f;A->Sfx(TEXT("engineOff"),O);A->Stop(GenLoopKey,.35f);bGenSound=false;GenSrc.Reset();GenGain.Reset();GenUnplace(1.);break;
  case EGenSound::Stall: // dry: it chugs and winds down (the rate falls as the CB's engine dies, S47CB.cpp)
   O.Gain=.5f;O.Rate=.72f;A->Sfx(TEXT("engineOff"),O);
   if(GenSrc.IsValid()){FS47AudioContext::FBatch B(*A->Ctx);const double T=A->Ctx->CurrentTime();GenSrc->PlaybackRate.CancelAndHoldAtTime(T);GenSrc->PlaybackRate.ExponentialRampToValueAtTime(.22,T+1.2);}
-  A->Stop(GenLoopKey,.45f);bGenSound=false;GenSrc.Reset();GenGain.Reset();break;
+  A->Stop(GenLoopKey,.45f);bGenSound=false;GenSrc.Reset();GenGain.Reset();GenUnplace(1.5);break;
  }
 }
 void FS47FreeformWorld::StepGeneratorSound(double Dt)
 {
  US47Audio* A=M&&IsValid(M->Audio)?M->Audio.Get():nullptr;
  GenLoopDelay=FMath::Max(0.,GenLoopDelay-Dt);
- if(bGenSound) // stopped by someone else (a new audio context, a stop-all): start it again
+ bool bGone=false; // stopped by someone else (a new audio context, a stop-all): start it again
+ if(bGenSound){bGone=!A||!A->Ctx.IsValid()||!GenSrc.IsValid();if(!bGone){FS47AudioContext::FBatch B(*A->Ctx);bGone=GenSrc->Ended();}}
+ const EGenLoop Next=GenLoopNext(GeneratorRunning(),M&&M->Web&&M->Web->Area()==TEXT("saro"),A&&A->Ctx.IsValid(),bGenSound,bGone);
+ if(bGone&&Next!=EGenLoop::Stop){bGenSound=false;GenSrc.Reset();GenGain.Reset();GenUnplace(0);}
+ if(Next==EGenLoop::Start)
  {
-  bool bGone=!A||!A->Ctx.IsValid()||!GenSrc.IsValid();if(!bGone){FS47AudioContext::FBatch B(*A->Ctx);bGone=GenSrc->Ended();}
-  if(bGone){bGenSound=false;GenSrc.Reset();GenGain.Reset();}
- }
- const bool bWant=A&&A->Ctx.IsValid()&&GeneratorRunning()&&M->Web&&M->Web->Area()==TEXT("saro");
- if(bWant&&!bGenSound)
- {
-  FS47Sound O;O.At=GeneratorAt;O.Gain=float(GenLevel);O.Rate=float(GenRate);O.Lp=900;O.bLoop=true;O.When=float(GenLoopDelay);
-  const FS47Play P=A->LoopSfx(GenLoopKey,TEXT("engineIdle"),O);bGenSound=P.IsValid();GenSrc=P.Src;GenGain=P.Gain;GenCoughIn=FMath::FRandRange(5.f,12.f);
+  const FString Name=A->Recorded(TEXT("generator"),TEXT("engineIdle"));
+  const bool bRec=Name.StartsWith(TEXT("night:"));
+  GenRateNow=bRec?1.:GenRate;GenLevelNow=bRec?GenRecLevel:GenLevel;
+  FS47Sound O;O.Gain=float(GenLevelNow);O.Rate=float(GenRateNow);O.Lp=bRec?0.f:900.f;O.bLoop=true;O.When=float(GenLoopDelay);
+  O.DestNode=GenPlace(true);if(!O.DestNode.IsValid())O.At=GeneratorAt;
+  const FS47Play P=A->LoopSfx(GenLoopKey,Name,O);bGenSound=P.IsValid();GenSrc=P.Src;GenGain=P.Gain;GenCoughIn=FMath::FRandRange(5.f,12.f);
+  if(!bGenSound)GenUnplace(0);
   if(GenGain.IsValid()&&GenLoopDelay>0) // fades in under the start clip's tail, so the two engines meet without a seam
-  {FS47AudioContext::FBatch B(*A->Ctx);const double T=A->Ctx->CurrentTime()+GenLoopDelay;GenGain->Gain.SetValueAtTime(0,T);GenGain->Gain.LinearRampToValueAtTime(GenLevel,T+.5);}
+  {FS47AudioContext::FBatch B(*A->Ctx);const double T=A->Ctx->CurrentTime()+GenLoopDelay;GenGain->Gain.SetValueAtTime(0,T);GenGain->Gain.LinearRampToValueAtTime(GenLevelNow,T+.5);}
   GenLoopDelay=0;
+  if(bGenSound)UE_LOG(LogTemp,Display,TEXT("S47: generator loop on (%s), tank %.1f h"),*Name,GeneratorHours());
  }
- else if(!bWant&&bGenSound){if(A)A->Stop(GenLoopKey,.8f);bGenSound=false;GenSrc.Reset();GenGain.Reset();}
+ else if(Next==EGenLoop::Stop){if(A)A->Stop(GenLoopKey,.8f);bGenSound=false;GenSrc.Reset();GenGain.Reset();GenUnplace(1.);}
+ // the walls: through the building's walls a third as loud and dull, eased so a step through a door is not a click; gone far off
+ if(bGenSound&&GenWall.IsValid()&&GenWallFilter.IsValid())
+ {
+  const bool bIn=FS47FieldRadio::InSaroBuilding(M);
+  const double Dist=M->Player?FVector2D(M->Player->Pos.X-GeneratorAt.X,M->Player->Pos.Z-GeneratorAt.Z).Size():0;
+  FS47AudioContext::FBatch B(*A->Ctx);const double T=A->Ctx->CurrentTime();
+  GenWall->Gain.SetTargetAtTime(GenWallGain(Dist,bIn),T,.15);GenWallFilter->Frequency.SetTargetAtTime(bIn?GenWallLp:18000.,T,.15);
+ }
  // the last twenty minutes in the tank: it hunts now and then, more often as it runs out
  if(bGenSound&&GenGain.IsValid()&&GeneratorSeconds<1200&&(GenCoughIn-=Dt)<=0)
  {
   FS47AudioContext::FBatch B(*A->Ctx);const double T=A->Ctx->CurrentTime();
-  FS47AudioParam& G=GenGain->Gain;G.CancelAndHoldAtTime(T);G.LinearRampToValueAtTime(GenLevel*.1,T+.09);G.LinearRampToValueAtTime(GenLevel*1.15,T+.26);G.LinearRampToValueAtTime(GenLevel,T+.45);
-  FS47AudioParam& R=GenSrc->PlaybackRate;R.CancelAndHoldAtTime(T);R.LinearRampToValueAtTime(GenRate*.72,T+.12);R.LinearRampToValueAtTime(GenRate,T+.4);
+  FS47AudioParam& G=GenGain->Gain;G.CancelAndHoldAtTime(T);G.LinearRampToValueAtTime(GenLevelNow*.1,T+.09);G.LinearRampToValueAtTime(GenLevelNow*1.15,T+.26);G.LinearRampToValueAtTime(GenLevelNow,T+.45);
+  FS47AudioParam& R=GenSrc->PlaybackRate;R.CancelAndHoldAtTime(T);R.LinearRampToValueAtTime(GenRateNow*.72,T+.12);R.LinearRampToValueAtTime(GenRateNow,T+.4);
   GenCoughIn=FMath::FRandRange(2.5f,8.f)*(.3+GeneratorSeconds/1200.);
  }
 }
 void FS47FreeformWorld::StopGeneratorSound()
 {
  const bool bWas=bGenSound;bGenSound=false;GenLoopDelay=GenCoughIn=0;GenSrc.Reset();GenGain.Reset();
- if(!bWas||IsEngineExitRequested()||IsGarbageCollecting()||!IsValid(M)||M->HasAnyFlags(RF_BeginDestroyed|RF_FinishDestroyed)||!IsValid(M->Audio))return;
- M->Audio->Stop(GenLoopKey,.2f);
+ if(!bWas||IsEngineExitRequested()||IsGarbageCollecting()||!IsValid(M)||M->HasAnyFlags(RF_BeginDestroyed|RF_FinishDestroyed)||!IsValid(M->Audio)){GenPan.Reset();GenWall.Reset();GenWallFilter.Reset();return;}
+ M->Audio->Stop(GenLoopKey,.2f);GenUnplace(.5);
 }
