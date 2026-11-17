@@ -119,9 +119,10 @@ public:
  static bool HeardWhole(const FCallPlan& P,double T){return !P.Beats.IsValidIndex(P.Whole)||T>=P.Beats[P.Whole].At;}
  static FString HeardWords(const FCallPlan& P,ECall C,int32 Check,double T);
  // The plan's sounds from now on A's clock, into one handset line; every source and node made goes into Sources and Nodes (a hang-up stops them).
- static void PlayPlan(US47Audio* A,const FCallPlan& P,TArray<TSharedPtr<FS47ScheduledSourceNode>>& Sources,TArray<TSharedPtr<FS47AudioNode>>& Nodes);
+ static void PlayPlan(US47Audio* A,const FCallPlan& P,TArray<TSharedPtr<FS47ScheduledSourceNode>>& Sources,TArray<TSharedPtr<FS47AudioNode>>& Nodes,double From=0);
  static TArray<FString> CallPlanText();
  static bool CallPlanSelfTest(TArray<FString>& Lines);
+ static bool CallRunSelfTest(TArray<FString>& Lines); // through StartRun, StepCall, HangUp, EndCall and CommitCall
  bool OnCall() const{return CallRun.IsValid();}
  void StepCall(double Dt); // every frame, panels open or not (FS47FreeformSession::Step)
  void HangUp();
@@ -206,6 +207,10 @@ private:
  void OpenCallPanel();
  void EndCall(bool bHungUp);
  void DropCall();
+ int32 LastCommits=0; // (the self-test) how often the last call counted
+ void StartRun(ECall C,int32 Day); // the call and its sound, no panel
+ void PlayRun(double From);
+ double CallElapsed() const;
  void BeginCall(ECall C,int32 Day);
  void CommitCall(ECall C,int32 Day,int32 Check);
  bool FileBearing(double& X,double& Z,double& Az) const;

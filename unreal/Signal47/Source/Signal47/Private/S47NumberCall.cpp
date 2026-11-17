@@ -19,8 +19,11 @@ struct FS47SaroKnows::FCallRun
  FCallPlan Plan;
  ECall Answer=ECall::Tone;
  int32 Check=0,Day=1,Beat=-1;
- double Started=0,Elapsed=0;
- bool bAudio=false,bCounted=false;
+ double Started=0,Elapsed=0,GoneAt=0;
+ int32 Commits=0;
+ // bPanel: the line's panel is up; bGone: it closed by itself this frame (StepCall tells a hang-up from another panel over it);
+ // bHeld: another panel (the pause menu, a paper) is over the call: its sound stopped, to start again at the beat it was in
+ bool bAudio=false,bCounted=false,bPanel=false,bGone=false,bHeld=false;
  TArray<TSharedPtr<FS47ScheduledSourceNode>> Sources;
  TArray<TSharedPtr<FS47AudioNode>> Nodes;
  FString Caption;
@@ -37,10 +40,11 @@ namespace S47NumberCallLocal
  const TCHAR* const SaySaro=TEXT("You say it is the night desk at SARO.");
  bool EndsBed(EB K){return K==EB::Click||K==EB::Cut||K==EB::DialTone;}
  // what is still to sound on a call's line, stopped and cut off
- void Silence(US47Audio* A,TArray<TSharedPtr<FS47ScheduledSourceNode>>& Sources,TArray<TSharedPtr<FS47AudioNode>>& Nodes)
+ void Silence(TArray<TSharedPtr<FS47ScheduledSourceNode>>& Sources,TArray<TSharedPtr<FS47AudioNode>>& Nodes)
  {
-  if(!A||!A->Ctx.IsValid())return;
-  FS47AudioContext::FBatch Batch(*A->Ctx);
+  if(Sources.IsEmpty()&&Nodes.IsEmpty())return;
+  const TSharedRef<FS47AudioContext> Ctx=Sources.Num()?Sources[0]->Ctx:Nodes[0]->Ctx;
+  FS47AudioContext::FBatch Batch(*Ctx);
   for(const TSharedPtr<FS47ScheduledSourceNode>& Src:Sources){Src->OnEnded=nullptr;Src->Stop();Src->Disconnect();}
   for(const TSharedPtr<FS47AudioNode>& N:Nodes)N->Disconnect();
   Sources.Reset();Nodes.Reset();
@@ -156,7 +160,7 @@ TArray<FString> FS47SaroKnows::CallPlanText()
 }
 
 // ---------- the sounds ----------
-void FS47SaroKnows::PlayPlan(US47Audio* A,const FCallPlan& P,TArray<TSharedPtr<FS47ScheduledSourceNode>>& Sources,TArray<TSharedPtr<FS47AudioNode>>& Nodes)
+void FS47SaroKnows::PlayPlan(US47Audio* A,const FCallPlan& P,TArray<TSharedPtr<FS47ScheduledSourceNode>>& Sources,TArray<TSharedPtr<FS47AudioNode>>& Nodes,double From)
 {
  using namespace S47NumberCallLocal;
  if(!A||!A->Ctx.IsValid()||!A->NoiseBuffer().IsValid())return;
@@ -165,25 +169,29 @@ void FS47SaroKnows::PlayPlan(US47Audio* A,const FCallPlan& P,TArray<TSharedPtr<F
  const FS47PhoneLine Line=A->PhoneLine();
  Nodes.Append(Line.Nodes);
  const TSharedPtr<FS47AudioNode> In=Line.Input;
- const double Now=Ctx.CurrentTime();
- // Rel: plan seconds to seconds from now (Sfx, Dial, Ringback); Abs: to the context's clock
+ // From (a call taken up again after a panel over it): plan time From is now; what began before it is left out, a bed under it goes on
+ From=FMath::IsFinite(From)?FMath::Max(0.,From):0.;
+ const double Now=Ctx.CurrentTime()-From;
+ // Abs: plan seconds on the context's clock; Rel: from now (Sfx, Dial, Ringback)
  const auto Abs=[Now](double T){return Now+T;};
+ const auto Rel=[From](double T){return float(T-From);};
  const auto Rec=[&](const TCHAR* Name,double At,float Gain,float Rate=1.f)
- {FS47Sound O;O.Gain=Gain;O.Rate=Rate;O.When=float(At);O.DestNode=In;const FS47Play Pl=A->Sfx(Name,O);if(Pl){Sources.Add(Pl.Src);Nodes.Add(Pl.Gain);}};
- const auto Tone=[&](double Freq,double From,double To,double Gain)
+ {if(At<From-1e-9)return;FS47Sound O;O.Gain=Gain;O.Rate=Rate;O.When=Rel(At);O.DestNode=In;const FS47Play Pl=A->Sfx(Name,O);if(Pl){Sources.Add(Pl.Src);Nodes.Add(Pl.Gain);}};
+ const auto Tone=[&](double Freq,double T0,double T1,double Gain)
  {
+  if(T0<From-1e-9)return;
   auto O=Ctx.CreateOscillator();O->Frequency.SetValue(Freq);
-  auto G=Ctx.CreateGain();G->Gain.SetValueAtTime(0,Abs(From));G->Gain.LinearRampToValueAtTime(Gain,Abs(From)+.02);G->Gain.SetValueAtTime(Gain,Abs(To)-.02);G->Gain.LinearRampToValueAtTime(0,Abs(To));
-  O->Connect(G);G->Connect(In);O->Start(Abs(From));O->Stop(Abs(To)+.02);Sources.Add(O);Nodes.Add(G);
+  auto G=Ctx.CreateGain();G->Gain.SetValueAtTime(0,Abs(T0));G->Gain.LinearRampToValueAtTime(Gain,Abs(T0)+.02);G->Gain.SetValueAtTime(Gain,Abs(T1)-.02);G->Gain.LinearRampToValueAtTime(0,Abs(T1));
+  O->Connect(G);G->Connect(In);O->Start(Abs(T0));O->Stop(Abs(T1)+.02);Sources.Add(O);Nodes.Add(G);
  };
  // the end of a bed begun at beat I: the next click, break or dial tone (or the end)
  const auto BedEnd=[&P](int32 I){for(int32 J=I+1;J<P.Beats.Num();++J)if(EndsBed(P.Beats[J].Kind))return P.Beats[J].At;return P.Length;};
- const auto Noise=[&](bool bBrown,double From,double To,double Gain,const TCHAR* Type,double Freq,double Q)->TSharedPtr<FS47GainNode>
+ const auto Noise=[&](bool bBrown,double T0,double T1,double Gain,const TCHAR* Type,double Freq,double Q)
  {
+  T0=FMath::Max(T0,From);if(T1<=T0+.1)return;
   auto N=A->NoiseSrc(bBrown);auto F=Ctx.CreateBiquadFilter();F->SetType(Type);F->Frequency.SetValue(Freq);F->Q.SetValue(Q);
-  auto G=Ctx.CreateGain();G->Gain.SetValueAtTime(0,Abs(From));G->Gain.LinearRampToValueAtTime(Gain,Abs(From)+.05);G->Gain.SetValueAtTime(Gain,Abs(To)-.05);G->Gain.LinearRampToValueAtTime(0,Abs(To));
-  N->Connect(F);F->Connect(G);G->Connect(In);N->Start(Abs(From),FMath::FRand()*2.);N->Stop(Abs(To)+.05);Sources.Add(N);Nodes.Add(F);Nodes.Add(G);
-  return G;
+  auto G=Ctx.CreateGain();G->Gain.SetValueAtTime(0,Abs(T0));G->Gain.LinearRampToValueAtTime(Gain,Abs(T0)+.05);G->Gain.SetValueAtTime(Gain,Abs(T1)-.05);G->Gain.LinearRampToValueAtTime(0,Abs(T1));
+  N->Connect(F);F->Connect(G);G->Connect(In);N->Start(Abs(T0),FMath::FRand()*2.);N->Stop(Abs(T1)+.05);Sources.Add(N);Nodes.Add(F);Nodes.Add(G);
  };
  // the far end's line hiss (as US47Audio::PhoneCall's, .025), from the pickup to the dial tone or the break
  int32 HissFrom=-1;double HissTo=P.Length;
@@ -203,10 +211,10 @@ void FS47SaroKnows::PlayPlan(US47Audio* A,const FCallPlan& P,TArray<TSharedPtr<F
    case EBeat::Dial: // the handset lifted, the dial tone, the touch-tone digits (US47Audio::Dial, as N. Vega's call has them)
     Rec(TEXT("click"),B.At,.6f);
     Tone(350,B.At+.05,B.At+DialToneLead+.1,.04);Tone(440,B.At+.05,B.At+DialToneLead+.1,.04);
-    A->Dial(NumberDialled,float(B.At+DialToneLead),In,&Sources);
+    if(B.At>=From-1e-9)A->Dial(NumberDialled,Rel(B.At+DialToneLead),In,&Sources);
     break;
    case EBeat::Ring: // the ringback, one ring a beat (US47Audio::Ringback: 440 and 480 Hz, 1.6 s on in 3.2)
-    A->Ringback(1,float(B.At),In,&Sources);
+    if(B.At>=From-1e-9)A->Ringback(1,Rel(B.At),In,&Sources);
     break;
    case EBeat::Pickup:Rec(TEXT("click"),B.At+.05,.55f);break;
    case EBeat::Click:Rec(TEXT("click"),B.At+.05,.5f);break;
@@ -226,7 +234,7 @@ void FS47SaroKnows::PlayPlan(US47Audio* A,const FCallPlan& P,TArray<TSharedPtr<F
      struct FPart{double From,Len,Freq,Q,Gain;};
      for(const FPart& Pt:{FPart{0,1.3,1100,1.4,.22},FPart{1.6,1.9,560,1.,.3}})
      {
-      const double T0=T+Pt.From,T1=FMath::Min(T0+Pt.Len,To);if(T1<=T0+.1)continue;
+      const double T0=T+Pt.From,T1=FMath::Min(T0+Pt.Len,To);if(T1<=T0+.1||T0<From-1e-9)continue;
       auto N=A->NoiseSrc(false);auto F=Ctx.CreateBiquadFilter();F->SetType(TEXT("bandpass"));F->Frequency.SetValue(Pt.Freq);F->Q.SetValue(Pt.Q);
       auto G=Ctx.CreateGain();G->Gain.SetValueAtTime(0,Abs(T0));G->Gain.LinearRampToValueAtTime(Pt.Gain,Abs(T0)+(T1-T0)*.4);G->Gain.LinearRampToValueAtTime(0,Abs(T1));
       N->Connect(F);F->Connect(G);G->Connect(In);N->Start(Abs(T0),FMath::FRand()*2.);N->Stop(Abs(T1)+.02);Sources.Add(N);Nodes.Add(F);Nodes.Add(G);
@@ -236,10 +244,11 @@ void FS47SaroKnows::PlayPlan(US47Audio* A,const FCallPlan& P,TArray<TSharedPtr<F
    }
    case EBeat::Extension: // a second extension lifted: a soft click, and the line's level dips as the load comes on
     Rec(TEXT("click"),B.At+.1,.28f,.8f);
-    Line.Gain->Gain.SetValueAtTime(1,Abs(B.At+.12));Line.Gain->Gain.LinearRampToValueAtTime(.78,Abs(B.At+.2));
+    if(B.At+.12>=From)Line.Gain->Gain.SetValueAtTime(1,Abs(B.At+.12)).LinearRampToValueAtTime(.78,Abs(B.At+.2));else Line.Gain->Gain.SetValue(.78);
     break;
    case EBeat::Strange: // the tone nobody has heard on a line: two pure tones .8 Hz apart (a slow beat), then both fall a minor third and fade
    {
+    if(B.At<From-1e-9)break;
     for(const double F0:{1020.,1020.8})
     {
      auto O=Ctx.CreateOscillator();O->Frequency.SetValueAtTime(F0,Abs(B.At));O->Frequency.SetValueAtTime(F0,Abs(B.At+2.));O->Frequency.ExponentialRampToValueAtTime(F0*.84,Abs(End));
@@ -259,23 +268,40 @@ void FS47SaroKnows::PlayPlan(US47Audio* A,const FCallPlan& P,TArray<TSharedPtr<F
 }
 
 // ---------- the call ----------
-void FS47SaroKnows::BeginCall(ECall C,int32 Day)
+void FS47SaroKnows::StartRun(ECall C,int32 Day)
 {
- if(!M||!M->UI)return;
  DropCall();
  const TSharedPtr<FCallRun> R=MakeShared<FCallRun>();
  R->Plan=CallPlan(C,S.Check);R->Answer=C;R->Check=S.Check;R->Day=Day;R->Beat=0;R->Caption=R->Plan.Beats[0].Caption;
  CallRun=R;
- if(US47Audio* A=M->Audio;A&&A->Ctx.IsValid()&&A->Ctx->State()!=TEXT("closed"))
- {
-  A->StopPhoneCalls();
-  R->Started=A->Ctx->CurrentTime();
-  PlayPlan(A,R->Plan,R->Sources,R->Nodes);
-  R->bAudio=R->Sources.Num()>0;
- }
+ PlayRun(0);
  UE_LOG(LogS47NumberCall,Display,TEXT("S47: number call: answer %d, %d beats, %.1f s, %d rings, counts from %.1f s%s"),int32(C),R->Plan.Beats.Num(),R->Plan.Length,R->Plan.Rings,
   R->Plan.Beats.IsValidIndex(R->Plan.Commit)?R->Plan.Beats[R->Plan.Commit].At:0.,R->bAudio?TEXT(""):TEXT(" (no sound: captions only)"));
+}
+void FS47SaroKnows::BeginCall(ECall C,int32 Day)
+{
+ if(!M||!M->UI)return;
+ StartRun(C,Day);
  OpenCallPanel();
+}
+void FS47SaroKnows::PlayRun(double From)
+{
+ const TSharedPtr<FCallRun> R=CallRun;
+ if(!R)return;
+ R->Elapsed=From;R->bAudio=false;
+ US47Audio* A=M?M->Audio.Get():nullptr;
+ if(!A||!A->Ctx.IsValid()||A->Ctx->State()==TEXT("closed"))return;
+ A->StopPhoneCalls();
+ R->Started=A->Ctx->CurrentTime()-From;
+ PlayPlan(A,R->Plan,R->Sources,R->Nodes,From);
+ R->bAudio=R->Sources.Num()>0;
+}
+double FS47SaroKnows::CallElapsed() const
+{
+ const TSharedPtr<FCallRun> R=CallRun;
+ if(!R)return 0;
+ if(!R->bHeld&&R->bAudio&&M&&M->Audio&&M->Audio->Ctx.IsValid())return FMath::Max(R->Elapsed,M->Audio->Ctx->CurrentTime()-R->Started); // the pause menu holds the context's clock
+ return R->Elapsed;
 }
 
 void FS47SaroKnows::OpenCallPanel()
@@ -286,27 +312,53 @@ void FS47SaroKnows::OpenCallPanel()
  Rows.Add(S47Kit::Text(FString::Printf(TEXT("%s, the number on the back of the contract. The handset at your ear."),NumberDialled)));
  Rows.Add(S47Kit::Text(TAttribute<FString>::CreateLambda([Weak]{const TSharedPtr<FCallRun> R=Weak.Pin();return R?R->Caption:FString();}),TAttribute<int32>(0)));
  Rows.Add(S47Kit::Small(TEXT("Put it down whenever you like.")));
- // the panel's own close is a hang-up too; the paper waits until the panel is gone (StepCall)
- Rows.Add(S47Kit::Button(TEXT("Hang up"),[this,Weak]{if(Weak.IsValid()&&M&&M->UI)M->UI->Close();},true));
- M->UI->Open(S47Kit::Shell(M->UI,TEXT("SARO OPERATIONS LINE"),S47Kit::Col(Rows),760),[this,Weak]{if(Weak.IsValid())HangUp();});
+ Rows.Add(S47Kit::Button(TEXT("Hang up"),[this,Weak]{const TSharedPtr<FCallRun> R=Weak.Pin();if(R&&R==CallRun){HangUp();if(M&&M->UI)M->UI->Close();}},true));
+ CallRun->bPanel=true;
+ // closed by itself (its own close, Escape) or put under another panel (the pause menu): StepCall tells which on the next frame
+ M->UI->Open(S47Kit::Shell(M->UI,TEXT("SARO OPERATIONS LINE"),S47Kit::Col(Rows),760),[this,Weak]
+ {
+  const TSharedPtr<FCallRun> R=Weak.Pin();
+  if(!R||R!=CallRun||!R->bPanel)return;
+  R->bPanel=false;R->bGone=true;R->GoneAt=CallElapsed();
+ });
 }
 
 void FS47SaroKnows::StepCall(double Dt)
 {
  if(CallPaper&&M&&M->UI&&!M->UI->Modal()){const FS47Doc D=*CallPaper;CallPaper.Reset();M->UI->Document(D);}
  const TSharedPtr<FCallRun> R=CallRun;
- if(!R||!M)return;
- if(R->bAudio&&M->Audio&&M->Audio->Ctx.IsValid())R->Elapsed=M->Audio->Ctx->CurrentTime()-R->Started; // the pause menu holds the context's clock
- else if(!M->bPausedByMenu&&FMath::IsFinite(Dt))R->Elapsed+=FMath::Clamp(Dt,0.,.1);
+ if(!R)return;
+ const bool bOther=M&&M->UI&&M->UI->Modal();
+ if(R->bGone)
+ {
+  R->bGone=false;
+  if(!bOther){R->Elapsed=R->GoneAt;EndCall(true);return;} // the panel closed and nothing in its place: put down
+  // another panel over the call: its sound stops, and the call waits at the start of the beat it was in
+  R->Elapsed=R->GoneAt;R->bHeld=true;
+  S47NumberCallLocal::Silence(R->Sources,R->Nodes);
+  UE_LOG(LogS47NumberCall,Display,TEXT("S47: number call: held under another panel at %.1f s"),R->Elapsed);
+ }
+ if(R->bHeld)
+ {
+  if(bOther)return;
+  R->bHeld=false;
+  const int32 Beat=FMath::Max(0,BeatAt(R->Plan,R->Elapsed));
+  const double From=R->Plan.Beats.IsValidIndex(Beat)?R->Plan.Beats[Beat].At:0.;
+  PlayRun(From);
+  if(M&&M->UI)OpenCallPanel();
+  UE_LOG(LogS47NumberCall,Display,TEXT("S47: number call: taken up again from %.1f s"),From);
+ }
+ if(R->bAudio&&M&&M->Audio&&M->Audio->Ctx.IsValid())R->Elapsed=CallElapsed();
+ else if(!(M&&M->bPausedByMenu)&&FMath::IsFinite(Dt))R->Elapsed+=FMath::Clamp(Dt,0.,.1);
  const int32 Beat=BeatAt(R->Plan,R->Elapsed);
  if(Beat!=R->Beat&&R->Plan.Beats.IsValidIndex(Beat)){R->Beat=Beat;R->Caption=R->Plan.Beats[Beat].Caption;}
- if(!R->bCounted&&Counted(R->Plan,R->Elapsed)){R->bCounted=true;CommitCall(R->Answer,R->Day,R->Check);}
+ if(!R->bCounted&&Counted(R->Plan,R->Elapsed)){R->bCounted=true;++R->Commits;CommitCall(R->Answer,R->Day,R->Check);}
  if(R->Elapsed>=R->Plan.Length)EndCall(false);
 }
 
 void FS47SaroKnows::HangUp()
 {
- if(CallRun)EndCall(true);
+ if(const TSharedPtr<FCallRun> R=CallRun){R->Elapsed=CallElapsed();EndCall(true);} // the moment it is put down, not the last frame's
 }
 
 void FS47SaroKnows::EndCall(bool bHungUp)
@@ -314,15 +366,17 @@ void FS47SaroKnows::EndCall(bool bHungUp)
  const TSharedPtr<FCallRun> R=CallRun;
  if(!R)return;
  CallRun.Reset();
- S47NumberCallLocal::Silence(M?M->Audio.Get():nullptr,R->Sources,R->Nodes);
+ S47NumberCallLocal::Silence(R->Sources,R->Nodes);
  const double T=bHungUp?R->Elapsed:R->Plan.Length;
- if(!R->bCounted&&Counted(R->Plan,T)){R->bCounted=true;CommitCall(R->Answer,R->Day,R->Check);}
- if(M&&M->Audio){FS47Sound O;O.Gain=.5f;M->Audio->Sfx(TEXT("click"),O);} // the handset back on its hook
+ if(!R->bCounted&&Counted(R->Plan,T)){R->bCounted=true;++R->Commits;CommitCall(R->Answer,R->Day,R->Check);}
+ LastCommits=R->Commits;
+ // the handset back on its hook (not into a held context: it would sound when the pause menu goes)
+ if(M&&M->Audio&&M->Audio->Ctx.IsValid()&&M->Audio->Ctx->State()==TEXT("running")){FS47Sound O;O.Gain=.5f;M->Audio->Sfx(TEXT("click"),O);}
  const TSharedPtr<FS47Doc> D=MakeShared<FS47Doc>();
  D->Id=TEXT("saro-call");D->Title=TEXT("The number on the back of the contract");D->Kind=TEXT("hand");D->Page=HeardWords(R->Plan,R->Answer,R->Check,T);D->Transcript=D->Page;
  UE_LOG(LogS47NumberCall,Display,TEXT("S47: number call: %s at %.1f of %.1f s, %s"),bHungUp?TEXT("hung up"):TEXT("over"),T,R->Plan.Length,R->bCounted?(HeardWhole(R->Plan,T)?TEXT("counted, heard whole"):TEXT("counted, heard in part")):TEXT("not counted"));
  // at the end the paper takes the panel's place; after a hang-up the panel is closing, so it waits for it to be gone (StepCall)
- if(!bHungUp&&M&&M->UI)M->UI->Document(*D);
+ if(!bHungUp&&R->bPanel&&M&&M->UI)M->UI->Document(*D);
  else CallPaper=D;
 }
 
@@ -332,7 +386,8 @@ void FS47SaroKnows::DropCall()
  const TSharedPtr<FCallRun> R=CallRun;
  if(!R)return;
  CallRun.Reset();
- S47NumberCallLocal::Silence(M?M->Audio.Get():nullptr,R->Sources,R->Nodes);
+ S47NumberCallLocal::Silence(R->Sources,R->Nodes);
+ if(R->bPanel&&M&&M->UI){R->bPanel=false;M->UI->Close(true);} // the line's panel goes with it
  UE_LOG(LogS47NumberCall,Display,TEXT("S47: number call: dropped at %.1f s (the night ended under it)"),R->Elapsed);
 }
 
@@ -377,6 +432,45 @@ bool FS47SaroKnows::CallPlanSelfTest(TArray<FString>& Lines)
  bool bLint=true;FString Why;
  for(const FString& T:CallPlanText())if(const FString L=S47Script::LintText(T);!L.IsEmpty()){bLint=false;Why=L;}
  Check(bLint,Why.IsEmpty()?FString(TEXT("the captions and the cut-short papers keep to Freeform's limits")):TEXT("a word over the line: ")+Why);
+ bAll&=CallRunSelfTest(Lines);
+ return bAll;
+}
+
+// The call itself, without the game: a hang-up while it rings counts nothing; after the pickup it counts once; whatever was made
+// to sound is stopped (sources on a bare context, as PlayPlan's would be).
+bool FS47SaroKnows::CallRunSelfTest(TArray<FString>& Lines)
+{
+ bool bAll=true;
+ const auto Check=[&](bool bOk,const FString& What){bAll&=bOk;Lines.Add(FString(bOk?TEXT("PASS "):TEXT("FAIL "))+TEXT("saro-knows: NUMBER-CALL-20261117 ")+What);};
+ const TSharedRef<FS47AudioContext> Ctx=FS47AudioContext::Make();
+ struct FOut{int32 Calls=0,Commits=0;bool bCalled=false,bStopped=true,bGone=false,bPaper=false;FString Page;};
+ const auto Run=[&Ctx](double HangAt)
+ {
+  FOut O;
+  FS47SaroKnows K(nullptr);K.bLive=true;
+  K.StartRun(ECall::April,3);
+  TArray<TSharedPtr<FS47ScheduledSourceNode>> Made;
+  for(const double At:{0.,5.,60.})
+  {
+   auto Osc=Ctx->CreateOscillator();auto G=Ctx->CreateGain();Osc->Connect(G);G->Connect(Ctx->Destination);
+   Osc->Start(Ctx->CurrentTime()+At);Osc->Stop(Ctx->CurrentTime()+At+30);K.CallRun->Sources.Add(Osc);K.CallRun->Nodes.Add(G);Made.Add(Osc);
+  }
+  for(int32 I=0;I<2000&&K.CallRun&&K.CallRun->Elapsed+.05<HangAt;++I)K.StepCall(.05);
+  K.HangUp();K.HangUp(); // twice: the second finds nothing on the line
+  for(int32 I=0;I<3;++I)K.StepCall(.05);
+  float Buf[S47Quantum*2];Ctx->Render(Buf,S47Quantum,2);
+  for(const TSharedPtr<FS47ScheduledSourceNode>& Src:Made)O.bStopped&=!Src->Started()||Src->Ended();
+  O.Calls=K.S.Calls;O.Commits=K.LastCommits;O.bCalled=K.NumberCalled();O.bGone=!K.OnCall();O.bPaper=K.CallPaper.IsValid();O.Page=O.bPaper?K.CallPaper->Page:FString();
+  return O;
+ };
+ const FCallPlan P=CallPlan(ECall::April,0);
+ const double Pick=P.Beats[P.Commit].At;
+ const FOut Early=Run(Pick-1.),Late=Run(Pick+.5),Whole=Run(P.Length+1.);
+ Check(Early.Calls==0&&Early.Commits==0&&!Early.bCalled&&Early.bGone&&Early.bStopped&&Early.bPaper&&Early.Page.Contains(TEXT("before anyone answers")),
+  TEXT("put down while it rings: nothing counted, the number not yet called, every sound stopped, a paper of the rings"));
+ Check(Late.Calls==1&&Late.Commits==1&&Late.bCalled&&Late.bGone&&Late.bStopped&&Late.Page.Contains(TEXT("says nothing"))&&!Late.Page.Contains(TEXT("called in April")),
+  TEXT("put down after the pickup: counted once (one call, the thread met), every sound stopped, the paper of what was heard"));
+ Check(Whole.Calls==1&&Whole.Commits==1&&Whole.bGone&&Whole.bStopped,FString::Printf(TEXT("heard to the end (%.1f s): counted once, every sound stopped"),P.Length));
  return bAll;
 }
 
