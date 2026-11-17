@@ -221,8 +221,18 @@ bool FS47Places::CheckedBy(const FBearing& B,bool bFollowed,bool bFound,bool bTr
  // T16-17 (→ M1): a place already found, pointed at for the trace the next morning leaves there: checked once that trace is kept
  return !bTraceDue||bTraceKept;
 }
+// TOM-SLIP-20261117 (Tom, d98: «den røde sirkelen fjernes ikke selv om jeg fant det som var der (tok rør-mast-greia)»): a slip toward a
+// field source whose cause the player has put right (the rig's battery unclipped, the patch seated: FSource::Settled) is done with:
+// its circle and wedge leave the map, its notebook row is ticked.
+static bool S47SlipSettled(const US47Main* Main,const FS47Places::FBearing& B)
+{
+ if(B.SourceId.IsEmpty()||!Main||!Main->Freeform)return false;
+ const FS47FieldSources::FSource* Src=Main->Freeform->FieldSources.Find(B.SourceId);
+ return Src&&Src->Settled>=0;
+}
 bool FS47Places::Checked(const FBearing& B) const
 {
+ if(S47SlipSettled(M,B))return true; // TOM-SLIP-20261117
  const bool bFound=Def(B.Target)&&bHasFound(B.Target);
  const bool bTraceDue=bFound&&M&&M->Freeform&&!DayTrace(B.Target,M->Freeform->Seed(),B.Day+1).IsEmpty();
  return CheckedBy(B,Followed(B),bFound,bTraceDue,bTraceDue&&M->Freeform->HasFinding(FString::Printf(TEXT("place_trace_d%d"),B.Day+1)));
@@ -1161,7 +1171,7 @@ void FS47Places::FillMapAt(FS47MapView& View,double Now) const
 {
  // The live bearings, newest last, at most six: a cold one is off the map (LOOP-1-20261109: cold by noon).
  TArray<int32> Shown;
- for(int32 I=Fixes.Num()-1;I>=0&&Shown.Num()<6;--I)if(Live(Fixes[I],Now))Shown.Insert(I,0);
+ for(int32 I=Fixes.Num()-1;I>=0&&Shown.Num()<6;--I)if(Live(Fixes[I],Now)&&!S47SlipSettled(M,Fixes[I]))Shown.Insert(I,0); // TOM-SLIP-20261117: a settled source's slip is off the map
  double SaroX=0,SaroZ=0;SaroRoad(SaroX,SaroZ);
  for(const FBuilt& B:Built)
  {
@@ -1176,7 +1186,7 @@ void FS47Places::FillMapAt(FS47MapView& View,double Now) const
  // without its wedge; at most two, older than the live ones, so the newest unlooked circle is still the last.
  {
   TArray<int32> Kept;
-  for(int32 I=Fixes.Num()-1;I>=0&&Kept.Num()<2;--I)if(!Shown.Contains(I)&&!Live(Fixes[I],Now)&&FS47PlacesLocalCircleOnSheet(Fixes[I],Now,Checked(Fixes[I])))Kept.Insert(I,0);
+  for(int32 I=Fixes.Num()-1;I>=0&&Kept.Num()<2;--I)if(!Shown.Contains(I)&&!Live(Fixes[I],Now)&&!S47SlipSettled(M,Fixes[I])&&FS47PlacesLocalCircleOnSheet(Fixes[I],Now,Checked(Fixes[I])))Kept.Insert(I,0);
   for(const int32 I:Kept)
   {
    const FBearing& B=Fixes[I];
