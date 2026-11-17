@@ -134,7 +134,10 @@ namespace S47MissionAldTest
   else
   {
    if(FarmRing->bChecked!=bFarmTicked)Bad.Add(bFarmTicked?TEXT("the farm's circle not ticked"):TEXT("the farm's circle ticked too soon"));
-   if(!bFarmTicked&&Rings.Num()&&&Rings.Last()!=FarmRing)Bad.Add(TEXT("the farm's circle is not the newest"));
+   // TOM-BURST-20261117: the array burst's own circle («Night N array, HH:MM», FS47Happenings::FillMap) is not a slip's; newest of the rest
+   const S47FieldMap::FSlipCircle* Newest=nullptr;
+   for(const S47FieldMap::FSlipCircle& R:Rings)if(!S47FieldMap::IsBurstCircle(R))Newest=&R;
+   if(!bFarmTicked&&Newest!=FarmRing)Bad.Add(TEXT("the farm's circle is not the newest"));
   }
   for(const FS47MapSector& Sec:V.Sectors)if(!Sec.bFrom&&Sec.Label.StartsWith(TEXT("Day 1 slip, 15:")))Bad.Add(TEXT("the followed slip's wedge still drawn"));
   const FString Now=M->Freeform->DeadlineLine();
