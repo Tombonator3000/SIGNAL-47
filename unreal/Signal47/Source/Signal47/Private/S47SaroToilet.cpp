@@ -25,6 +25,7 @@
 #include "S47IndoorDread.h"
 #include "S47NightTiers.h"
 #include "S47Dossier.h"
+#include "S47SaroLocks.h"
 #include "S47TripoCreature.h"
 #include "S47CreatureClips.h"
 #include "S47RoswellMotion.h"
@@ -907,16 +908,16 @@ namespace S47SaroToiletLocal
     if (!Live() || FMath::Abs(S->DoorK - S->DoorTarget) > .02 || S->Stage == EVisit::Peek) return FString();
     const bool bIn = PlayerInside(M);
     if (S->DoorTarget > .5) return TEXT("Close the door");
-    if (bIn && !S->bBolted && VisitAtDoor(*S)) return TEXT("Bolt the door");
-    if (S->bBolted) return bIn ? TEXT("Unbolt and open") : FString();
+    // TOM-LOCKS-20261117 (S47SaroLocks): the handle never bolts or unbolts; the thumb-turn over it does, always from in here
+    if (S->bBolted) return bIn ? TEXT("Bolted. Turn the thumb-turn above the handle") : FString();
     return TEXT("Open the door");
    };
    It.Use = [M, S, Live]
    {
     if (!Live() || FMath::Abs(S->DoorK - S->DoorTarget) > .02) return;
     const bool bIn = PlayerInside(M);
-    if (S->DoorTarget < .5 && bIn && !S->bBolted && VisitAtDoor(*S)) { SetBolt(M, *S, true); return; }
-    if (S->DoorTarget < .5 && S->bBolted && !bIn) return;
+    // TOM-LOCKS-20261117: bolted, the handle only moves the latch against the bolt (inside; outside it is not offered)
+    if (S->DoorTarget < .5 && S->bBolted) { if (bIn) Sfx(M, M->Audio ? M->Audio->Or(TEXT("door_latch"), TEXT("switch")) : FString(TEXT("switch")), FVector(WallX0 + .05, 1.0, 5.70), .35f, .9f); return; }
     // the leaf swings into the room: not through the player
     if (InSweep(M)) { if (M->UI) M->UI->Toast(TEXT("Step back from the door."), 2.f); return; }
     SetDoor(M, *S, S->DoorTarget < .5);
@@ -1132,8 +1133,20 @@ namespace S47SaroToiletLocal
   UE_LOG(LogS47SaroToilet, Display, TEXT("S47: saro toilet visit over (%s)"), Why);
   St.Stage = EVisit::None; St.StageT = 0; St.bForced = false;
  }
+ // TOM-LOCKS-20261117: the entrance locked (S47SaroLocks): what would come in by it tries its handle from outside, and goes. Nothing
+ // comes down the corridor tonight by that door; the rest of the night is as it was.
+ bool EntranceHolds(US47Main* M, FState& St)
+ {
+  if (S47SaroLocks::VisitorMayOpen(S47SaroLocks::LockedNow(M, TEXT("exitDoor")))) return false;
+  const FString Latch = M->Audio ? M->Audio->Or(TEXT("door_latch"), TEXT("switch")) : FString(TEXT("switch"));
+  for (int32 I = 0; I < 3; ++I) OutsideSfx(M, St, Latch, FVector(-6.05, 1., 5.70), .4f, FMath::FRandRange(.8f, .95f), .3f + I * .36f);
+  OutsideSfx(M, St, TEXT("stepConcrete0"), FVector(-6.6, .3, 5.70), .22f, .55f, 2.4f);
+  UE_LOG(LogS47SaroToilet, Display, TEXT("S47: saro toilet visit: the entrance is locked; its handle is tried from outside, nobody comes in"));
+  return true;
+ }
  void BeginVisit(US47Main* M, FState& St, bool bStops, bool bForced)
  {
+  if (EntranceHolds(M, St)) return;
   St.bStops = bStops; St.bForced = bForced; St.bTriedTwice = false; St.bSaw = false; St.RattleN = 0; St.bMovedInWait = false;
   BeginPath(St, { Outside, InsideExit, bStops ? StopAt : TurnAt });
   St.Yaw = HALF_PI;
@@ -1621,9 +1634,13 @@ void UpdateImpl(US47Main* M, double Dt)
   else if (Why == S47SaroToilet::EVisitWhy::Meeting)
   {
    St.VisitNight = Night;
-   if (bYard) F->Director->YieldYard(TEXT("it comes down the corridor to the restroom instead"));
-   UE_LOG(LogS47SaroToilet, Display, TEXT("S47: saro toilet: visit, the %s is live and the player is bolted in (night %d)"), bDoor ? TEXT("door visit") : TEXT("yard's hunt"), Night);
-   BeginVisit(M, St, FMath::FRand() < StopChance(Lit(M, St), St.StillFor > 2.), false);
+   // TOM-LOCKS-20261117: the entrance locked, nothing comes down the corridor (its handle is tried); the yard keeps its own hunt
+   if (!EntranceHolds(M, St))
+   {
+    if (bYard) F->Director->YieldYard(TEXT("it comes down the corridor to the restroom instead"));
+    UE_LOG(LogS47SaroToilet, Display, TEXT("S47: saro toilet: visit, the %s is live and the player is bolted in (night %d)"), bDoor ? TEXT("door visit") : TEXT("yard's hunt"), Night);
+    BeginVisit(M, St, FMath::FRand() < StopChance(Lit(M, St), St.StillFor > 2.), false);
+   }
   }
  }
  StepVisit(M, St, Dt);
@@ -1720,7 +1737,7 @@ bool SelfTestImpl(TArray<FString>& Lines)
    && LivedUV(FVector(3.2, 0, 7.0), FVector(0, 0, 1), 1.6, Tmp).Equals(FVector2f(2.f, 1.f), 1e-5f) && Tmp.Equals(FVector(1, 0, 0)),
    TEXT("the addition's walls rise to the annex's roof line (3.2), their block laid by the SARO skin's projection (1.6 m, V turned as imported)"));
  }
- const FString Bad = S47Dossier::LintWords({ TEXT("Open the door"), TEXT("Close the door"), TEXT("Bolt the door"), TEXT("Unbolt the door"), TEXT("Unbolt and open"),
+ const FString Bad = S47Dossier::LintWords({ TEXT("Open the door"), TEXT("Close the door"), TEXT("Bolt the door"), TEXT("Unbolt the door"), TEXT("Bolted. Turn the thumb-turn above the handle"),
   TEXT("Switch the light off"), TEXT("Switch the light on"), TEXT("Step back from the door."), TEXT("RESTROOM"), TEXT("RESTROOM. Bolted from this side."),
   TEXT("RESTROOM. One room, a bolt on the inside. The fan runs all night."), TEXT("The thumb-turn lies across: bolted."), TEXT("A thumb-turn bolt. Upright: open."),
   TEXT("The light switch. The tube takes a moment to catch."), TEXT("The light switch. Nothing comes on without the power."),
