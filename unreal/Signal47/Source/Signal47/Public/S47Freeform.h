@@ -50,7 +50,7 @@ public:
   double ControlAt=0, OriginalCovered=0,ControlCovered=0, MarkStart=-1,MarkEnd=-1;
   // R8C-REEL-20261117: the last unbroken stretch of the original heard at the deck (from, to; -1 none). Not saved: a repeat
   // review heard across the tick window needs no full replay (TicksHeard), and a Continue mid-review only plays it again.
-  double HeardFrom=-1,HeardTo=-1;
+  double HeardFrom=-1,HeardTo=-1;bool bTicksHeard=false; // (the latch: once a stretch covered the window, it stays heard)
   double ReceiverClock=0,ReferenceClock=0,ControlReceiverClock=0,ControlReferenceClock=0,DuplicateClock=0,DuplicateInterval=0;
   int32 BeamPoint=0;double BeamSettle=0,BeamSample=0;
   TArray<double> BeamAz,BeamEl,BeamAmplitude;
@@ -888,6 +888,8 @@ public:
  // R8C-REEL-20261117 (critics: the fifth full replay is a chore): once one anomaly has been reviewed in full in this save (its
  // finding, pulse-review), a later take is heard when one unbroken stretch of play covers the tick window (MarkCoversTicks' ends).
  static bool TicksHeard(const FJob& J);
+ // one step of listening at the deck from Was to At: the heard edge (OriginalCovered / ControlCovered) and the original's stretch
+ static void AdvanceHeard(FJob& J,double Was,double At,bool bOriginal);
  bool RepeatReview() const;
  bool ReviewHeard(const FJob& J) const;
  // RX-ANOMALY-FLOW-20261113 (-> M3, Tom 13 November: from RECORD on the receiver to the sound confirmed at the reel deck, with a

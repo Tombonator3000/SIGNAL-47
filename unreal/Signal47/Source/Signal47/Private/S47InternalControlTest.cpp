@@ -544,7 +544,7 @@ void FS47FreeformTest::StepInternalControl(double Dt)
  if(Stage==805)
  {
   const auto* Take=F.CurrentJob();
-  if(!Check(FMath::IsNearlyEqual(Take->MarkStart,9.,.1)&&FMath::IsNearlyEqual(Take->MarkEnd,13.,.1)&&Shows(TEXT("COVERS THE TICKS"))&&FMath::IsNearlyEqual(F.AudioPosition(),9.,.1)&&!F.AudioPlaying(),FString::Printf(TEXT("two clicks right to left mark %.2f to %.2f s, the tape head cued to the last (R8C-REEL-20261117)"),Take->MarkStart,Take->MarkEnd)))return;
+  if(!Check(FMath::IsNearlyEqual(Take->MarkStart,9.,.1)&&FMath::IsNearlyEqual(Take->MarkEnd,13.,.1)&&Shows(TEXT("COVERS THE TICKS"))&&FMath::IsNearlyEqual(F.AudioPosition(),TapeFrom),FString::Printf(TEXT("two clicks right to left mark %.2f to %.2f s, the tape stays put"),Take->MarkStart,Take->MarkEnd)))return;
   Shot(TEXT("deck-panel-marked.png"));
   // 8: RETAIN, the operator's press
   if(!Hand(TEXT("RETAIN")))return;Go(81,.4);return;
