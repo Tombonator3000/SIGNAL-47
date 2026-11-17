@@ -98,6 +98,7 @@
 #include "S47Phones.h"
 #include "S47Picture.h"
 #include "S47Bodycam.h"
+#include "S47Look86.h"
 #include "S47SaroNight.h"
 #include "S47ArrayBack.h"
 #include "S47Away.h"
@@ -204,6 +205,7 @@ namespace
 
 	// A test flag on the command line: any -S47... but the switches Tom's launchers pass to play (TITLE-DEFAULT-20261117: a start
 	// with -S47DinerV2 and no -S47Title went straight into the old Story night at 23:41; Story is gone, a player start shows the title).
+	// LOOK86-20261117: -S47Look86 is the look for a normal game; its picture tour -S47Look86Views is a test flag.
 	bool PlayerSwitch(const FString& Tok)
 	{
 		static const TCHAR* const Player[] = { TEXT("-S47Title"), TEXT("-S47Picture"), TEXT("-S47Quality"), TEXT("-S47DinerV2"), TEXT("-S47FarmV2"),
@@ -3260,6 +3262,7 @@ bool US47Flow::SelfTest(TArray<FString>& Out)
 {
 	bool bOk = S47Picture::SelfTest(Out);
 	bOk &= FS47Bodycam::SelfTest(Out); // D45-20261110 (D45-19)
+	bOk &= FS47Look86::SelfTest(Out); // LOOK86-20261117
 	bOk &= FS47Rhythm::SelfTest(Out);
 	bOk &= S47Bumper::SelfTest(Out); // BUMPER-20261117: the start tape's pack header and its clock
 	auto Check = [&](const TCHAR* Name, bool bPass, const FString& Got = FString())

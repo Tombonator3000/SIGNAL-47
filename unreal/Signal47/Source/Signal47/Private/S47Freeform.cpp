@@ -2664,7 +2664,7 @@ static constexpr int32 PhotoStrip=6; // D48-20261110: frames on one contact stri
 bool FS47FreeformSession::FieldRecordDue(const FS47AlbumShot& P) const
 {
  if(P.bUnavailable||P.Url.IsEmpty()||!P.Enlarged.IsEmpty()||NightPhotoRegistered(P.Id))return false;
- if(!P.Text.StartsWith(TEXT("Trip camera"))&&NightPhotoFrom(P.Clock).IsEmpty())return false;
+ if(!P.Text.StartsWith(TEXT("Trip camera"))&&NightPhotoShows(P.Clock,P.Targets).IsEmpty())return false; // TOM-PHOTOCLAIM-20261117: its subject in the frame
  return !Director||!Director->PhotoClaims().ContainsByPredicate([&P](const auto& C){return C.PhotoId==P.Id;});
 }
 bool FS47FreeformSession::PhotoDeskDue() const
@@ -2804,24 +2804,18 @@ void FS47FreeformSession::OpenPhotos()
   const auto* Claim=Director?Director->PhotoClaims().FindByPredicate([&P](const auto& K){return K.PhotoId==P.Id&&!K.bPaid;}):nullptr;
   if(!Claim&&Director)Claim=Director->PhotoClaims().FindByPredicate([&P](const auto& K){return K.PhotoId==P.Id;});
   const bool bClaimDue=Claim&&!Claim->bPaid&&bRead,bRecordDue=!Claim&&bRead&&FieldRecordDue(P);
-  // the place in plain words: the album writes "DAY 2 / Service yard"; a frame of one named thing ("Alderete farm.") puts its name first
-  FString Where=P.Place;int32 Slash=INDEX_NONE;
-  if(Where.StartsWith(TEXT("DAY "))&&Where.FindChar(TEXT('/'),Slash))Where=Where.Mid(Slash+1).TrimStartAndEnd();
+  // the place in plain words (FS47Places::PhotoPlaceLine); TOM-PHOTOCLAIM-20261117: a place of the land in the frame is named itself,
+  // the same place its claim names (FramePlace), not the area the truck stands in
   FString Named=P.Text;if(Named.EndsWith(TEXT(".")))Named.LeftChopInline(1);
   const bool bOneName=bRead&&!Named.IsEmpty()&&Named.Len()<=24&&!Named.Contains(TEXT(" and "))&&!Named.Contains(TEXT(","))&&!Named.StartsWith(TEXT("Trip camera"))&&!Named.StartsWith(TEXT("Too dark"));
-  if(bOneName&&!Where.Equals(Named,ESearchCase::IgnoreCase))
-  {
-   if(Where.Len()>1&&FChar::IsLower(Where[1]))Where[0]=FChar::ToLower(Where[0]);
-   Where=Where.IsEmpty()?Named:Named+TEXT(", ")+Where;
-  }
-  if(Where.IsEmpty())Where=TEXT("Not recorded");
+  const FString Where=FS47Places::PhotoPlaceLine(P.Place,P.Text,bRead,bRead?FS47Places::FramePlace(P.Targets,Claim?Claim->Id:FString()):FString());
   // what the station has put to the frame: its claim, the night's record it is from, or what the camera saw
   FString Shows;
   if(Lost(P))Shows=TEXT("Nothing to read; the original is gone.");
   else if(!P.IsDeveloped())Shows=TEXT("Nothing read yet; the film is not developed.");
   else if(Claim)Shows=Claim->Title;
   else if(P.Text.StartsWith(TEXT("Trip camera")))Shows=P.Text;
-  else if(const FString Record=NightPhotoFrom(P.Clock);!Record.IsEmpty()){int32 Dot=INDEX_NONE;Shows=TEXT("From the night's record: ")+(Record.FindLastChar(TEXT('.'),Dot)?Record.Mid(Dot+1):Record).Replace(TEXT("-"),TEXT(" ")).Replace(TEXT("_"),TEXT(" "));}
+  else if(const FString Record=NightPhotoShows(P.Clock,P.Targets);!Record.IsEmpty()){int32 Dot=INDEX_NONE;Shows=TEXT("From the night's record: ")+(Record.FindLastChar(TEXT('.'),Dot)?Record.Mid(Dot+1):Record).Replace(TEXT("-"),TEXT(" ")).Replace(TEXT("_"),TEXT(" "));}
   else if(!bOneName&&!P.Text.IsEmpty())Shows=P.Text;
   else Shows=TEXT("Nothing registered.");
   if(bRead&&P.bOdd)Shows+=TEXT(" Operator mark: something is in this frame.");
@@ -7735,7 +7729,10 @@ bool FS47FreeformSession::SelfTest(TArray<FString>& Lines)
   FS47FreeformSession Looked(nullptr);Looked.Begin(nullptr);Looked.RecordEvidence(TEXT("lights_trace_church"),TEXT("Open ground outside the church, the night of the lights."));
   FS47FreeformSession Morning(nullptr);Morning.Begin(nullptr);Morning.RecordEvidence(TEXT("farm_trace_daylight_d3"),TEXT("Pasture at the Alderete place, by daylight."));
   const bool bOther=FS47FarmSite::CheckedIn(Looked,TEXT("church"),4,false)&&FS47FarmSite::CheckedIn(Morning,TEXT("farm"),2,false)&&FS47FarmSite::CheckedIn(Out,TEXT("motel"),2,true);
-  const bool bNote=FS47FreeformDirector::ReportDoneWith(false,true,true)&&!FS47FreeformDirector::ReportDoneWith(true,true,true)&&!FS47FreeformDirector::ReportDoneWith(false,true,false)&&!FS47FreeformDirector::ReportDoneWith(false,false,true);
+  const bool bNote=FS47FreeformDirector::ReportDoneWith(false,true,true)&&!FS47FreeformDirector::ReportDoneWith(true,true,true)&&!FS47FreeformDirector::ReportDoneWith(false,true,false)&&!FS47FreeformDirector::ReportDoneWith(false,false,true)
+   // TOM-REPORTED-20261117: the lights seen at the place (gone up as he came, photographed) tick it without the marks; not while up, not another place
+   &&FS47FreeformDirector::ReportDoneWith(false,true,false,FS47FreeformDirector::ReportWitnessedAt(TEXT("road:pullout_south"),TEXT("road:pullout_south")))&&!FS47FreeformDirector::ReportDoneWith(true,true,false,true)
+   &&!FS47FreeformDirector::ReportWitnessedAt(TEXT("road:pullout_north"),TEXT("road:pullout_south"))&&!FS47FreeformDirector::ReportWitnessedAt(FString(),FString());
   Check(bEvery&&bApart&&bBefore&&bLead&&bDone&&bOther&&bNote,TEXT("Reported place: at every hour a find of its own, kept in the notebook and as a lead out on the land, and the report ticked off once the place is found or found empty"));
   // The big night has the night: marks standing tonight keep what they are, but nothing more comes and no second call goes out.
   FS47FarmSite Yield(nullptr);Yield.TestArm(5*86400.);const bool bWould=Yield.WillStandAt(4*86400.)&&!Yield.Nudged();

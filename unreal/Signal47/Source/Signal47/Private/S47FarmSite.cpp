@@ -36,6 +36,7 @@
 #include "S47Flashlight.h"
 #include "S47Drive.h"
 #include "S47FieldRadio.h"
+#include "S47Predecessor.h"
 #include "S47IndoorDread.h"
 #include "S47Ambience.h"
 #include "S47Flow.h"
@@ -203,7 +204,8 @@ void FS47FarmSite::StepEmptyTip()
  const FS47PlacePick Pick=F.EventPlaces?F.EventPlaces->Pick(Need):FS47PlacePick();
  const FString About=Pick.IsSet()?F.EventPlaces->TitleOf(Pick.Id):FString(TEXT("the Alderete place"));
  const FString Tip=SecondCallLine(int32(FS47NightRhythm::Roll(F.Seed(),Night,0x4c494e45u)*SecondCallLines)%SecondCallLines,About);
- FS47FieldRadio::Report(M,Tip); // CB-WALKIE-20261108: the CB at hand, else Dale passes it on over the walkie
+ // DALEHINT-20261117: once Dale has passed it on, called from there he has a word for it
+ FS47FieldRadio::Report(M,Tip,FS47Predecessor::WillAsk(M,Pick.IsSet()?FS47Predecessor::AskAt(M,TEXT("empty"),Pick.Id):FS47Predecessor::FDaleAsk())); // CB-WALKIE-20261108: the CB at hand, else Dale passes it on over the walkie
  FS47EventPlaces::LogPick(TEXT("empty_tip"),F.EventPlaces&&Pick.IsSet()?F.EventPlaces->Find(Pick.Id):nullptr,TEXT("a call on a calm night: nothing there"));
  M->RequestAutosave();
 }
@@ -425,7 +427,7 @@ void FS47FarmSite::SayNudge()
  bNudged=true;
  if(!M)return;
  const FString Tip=SecondCallLine(FMath::RandRange(0,SecondCallLines-1),Title);
- FS47FieldRadio::Report(M,Tip); // CB-WALKIE-20261108: the CB at hand, else Dale passes it on over the walkie
+ FS47FieldRadio::Report(M,Tip,FS47Predecessor::WillAsk(M,FS47Predecessor::AskAt(M,TEXT("marks"),Place))); // CB-WALKIE-20261108 (DALEHINT-20261117: his word there)
  M->RequestAutosave();
 }
 

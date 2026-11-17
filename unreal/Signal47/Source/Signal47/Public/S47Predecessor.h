@@ -204,9 +204,31 @@ public:
  // land. Empty: nothing on it. The first time it puts the wagon on the map, as the CB's talk of it does.
  FString ServiceBand();
  // What Dale's answer goes by. Hour: the Freeform clock's, 0 to 24. SinceLast: world-clock seconds since he last answered.
- struct FDaleCall{double Hour=20;bool bDriving=false,bInside=false,bAtStation=false,bFarOut=false,bMissed=false,bLostTime=false,bArrayDown=false;double SinceLast=1e9;int32 Answered=0;};
- // The id of his reply in S47PredecessorText::WalkieLines(), or null: nobody at his bench, or he has had enough.
+ // bAtAsk: the player is at the place of what he last sent them to check, and he has not had his word there yet (DALEHINT).
+ struct FDaleCall{double Hour=20;bool bDriving=false,bInside=false,bAtStation=false,bFarOut=false,bMissed=false,bLostTime=false,bArrayDown=false,bAtAsk=false;double SinceLast=1e9;int32 Answered=0;};
+ // The id of his reply in S47PredecessorText::WalkieLines(), or null: nobody at his bench, or he has had enough. "ask": his word for
+ // the place he sent the player to (S47PredecessorText::AskLine), before any grumble but "enough", and never to one at the wheel.
  static const TCHAR* DaleReply(const FDaleCall& C);
+
+ // DALEHINT-20261117 (Tom, 17 November): what Dale last sent the player to check over the walkie (a report he passed on, a mission's
+ // first call): its kind (a key of S47PredecessorText::AskLines), the event place's id and region, where (road-local metres, the
+ // place or the thing found at it) and how near counts. One at a time, the latest; it lapses at noon after it was said (Until), and
+ // is had once: called from there, he says his word for it, and a second call gets his grumble. Not saved (as his answers today).
+ struct FDaleAsk{FString Kind,Place,Region;double X=0,Z=0,Radius=45,Until=0;bool bSaid=false;bool IsSet() const{return !Kind.IsEmpty();}};
+ // An ask at an event place (FS47EventPlaces), or at a thing near one when bAt (SiteX, SiteZ). Empty Kind: no such place, or a place no
+ // word is given for (the flat-top rock is the late mission's: nothing is said about it).
+ static FDaleAsk AskAt(const US47Main* InMain,const TCHAR* Kind,const FString& PlaceId,bool bAt=false,double SiteX=0,double SiteZ=0,double Radius=0);
+ // Pure: noon after a world clock (a clock before 08:00 belongs to the night before: that same day's noon).
+ static double NoonAfter(double Clock);
+ // Pure: the ask still holds at this clock and is not yet had; and the player (road-local) is inside its radius.
+ static bool AskHolds(const FDaleAsk& A,double Clock);
+ static bool AtAsk(const FDaleAsk& A,double Clock,const FVector2D& Player);
+ // Remember it now: Dale has said it (the latest replaces the one before). Nothing without a Freeform game or with an empty ask.
+ static void NoteAsk(US47Main* InMain,const FDaleAsk& A);
+ // For FS47FieldRadio::Report's OnHeard: remembers the ask once Dale has really passed the report on, then calls Then.
+ static TFunction<void()> WillAsk(US47Main* InMain,const FDaleAsk& A,TFunction<void()> Then=nullptr);
+ const FDaleAsk& Ask() const{return Asked;}
+ void TestAsk(const FDaleAsk& A,double Clock){Asked=A;if(Asked.Until<=0)Asked.Until=NoonAfter(Clock);Asked.bSaid=false;}
  void TestOutcome(EOutcome O);
  void TestLeave();
  void TestNextDay();
@@ -394,6 +416,7 @@ private:
  int32 DaleAnswered=0,DaleAnsweredDay=0,DaleMisses=0,DaleMissDay=0,DaleHoursTold=0;
  double DaleLastClock=-1e9,DaleRetryClock=0;
  bool bDaleMissed=false;
+ FDaleAsk Asked; // DALEHINT-20261117
  void SayBark(const FString& Id);
  void MissedHail();
  void Mark(const FString& Id,const FString& Summary);

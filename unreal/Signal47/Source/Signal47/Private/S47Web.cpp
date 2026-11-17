@@ -17,6 +17,7 @@
 #include "S47RenderAudit.h"
 #include "S47Picture.h"
 #include "S47Bodycam.h"
+#include "S47Look86.h"
 #include "S47Startup.h"
 #include "S47Props.h"
 #include "S47SaroArrival.h"
@@ -851,6 +852,7 @@ void AS47Web::BeginPlay()
 	BeginHighwayAudit();
 	BeginSaroArrivalViews();
 	BeginProductionViews();
+	S47BeginLook86Views(this); // LOOK86-20261117: -S47Look86Views
 	BeginMotelV2Route();
 	BeginCalicheHomesContract();
 	StartCinemaPostersContract();
