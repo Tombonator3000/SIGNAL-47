@@ -130,3 +130,11 @@ Tom 15. november: «CB-lyd ja, vi prøver.» Ekte, lav radiomumling i stedet for
 ## Tillegg 17. november 2026: gratis lydeffekter (FREE-SFX-20261117)
 
 Tom 17. november: «Lyder: bruk mp3, ta de du synes er best, så mange som mulig, ikke nightjar». **I bruk, CC0 1.0, utenfor Git:** 36 klipp fra tolv Freesound-opptak, alle merket CC0 på egen side, i stedet for lyd koden lager: lastebilens alarm (aaron.drh 513942), bank på døra (AUDACITIER 621234, Flem0527 629987), reserveaggregatet (yahsay 842647), fjernskriverens motor (craigsmith 675940), torden langt borte og en lastebil om natta (TRP 572443 og 567745), elektrisk brum uten lydbanken (kyles 453445), hovedkontaktoren (tt_runscript 807384), geigertelleren (parabolix 417424, Lionel 6B), kameralukkeren (cabled_mess 338219), metallbank (LittleLuigi 364785) og et løst vindu (Profispiesser 583058). Spillet leser dem fra `Content/Audio/Raw/night/`; uten filene lages lyden som før. Utsnitt, nivå, behandling og det som ble valgt bort: [`Assets/FREE_SFX_20261117.md`](Assets/FREE_SFX_20261117.md).
+
+## Tillegg 17. november 2026: postjeepen (MAILJEEP-20261117)
+
+Tom 17. november: postbilen av kube og sylinder byttes mot en gratis modell. **I bruk, CC BY 4.0, utenfor Git:** «FREE 1950s American Postal van (based on Jeep)» av Libau Media, <https://sketchfab.com/3d-models/free-1950s-american-postal-van-based-on-jeep-10fccc5140d84ec89575a2af5d8c3294>, lastet ned 17.11.2026 via Sketchfabs API med Toms konto (kilde og `SOURCE.txt` i `~/scratch-bm/free-mailvan-20261117/`). Høyrestyrt jeep av Dispatcher-typen, som US Mail brukte til 1987. Kreditert i rulleteksten og `CREDITS.txt` som endret.
+
+| Ressurs og opphav | Bruk i spillet | Lisens | Endring | Merknad |
+|---|---|---|---|---|
+| «FREE 1950s American Postal van (based on Jeep)», Libau Media | Postbilen (`FS47MailCarModel`), `/Game/Free/MailJeep` | CC BY 4.0 | Dekalen «AMERICA POST 1775–1955», skilt, merker og speedometertekst fjernet; malt hvit med smal rød/blå stripe; hjulene skilt ut; gult takblink lagt til; redusert fra 61k til om lag 30k trekanter; flate materialspor uten teksturer. | Klargjøres av [`Tools/mailjeep/prepare.py`](../../unreal/Signal47/Tools/mailjeep/prepare.py) og importeres av `import_mailjeep.sh`. Uten importen bygger spillet den gamle bilen. |
