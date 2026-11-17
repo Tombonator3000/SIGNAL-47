@@ -9,6 +9,8 @@
 #include "S47Walker.h"
 #include "S47World.h"
 #include "HAL/FileManager.h"
+#include "HAL/PlatformFileManager.h"
+#include "GenericPlatform/GenericPlatformFile.h"
 #include "Misc/CommandLine.h"
 #include "Misc/Parse.h"
 #include "Misc/Paths.h"
@@ -33,9 +35,27 @@ void AS47Web::BeginSaroArrivalViews()
   if(P->Done)return;
   AS47Web* W=Self.Get();US47Main* M=W?US47Main::Get(W):nullptr;
   if(!M||!M->Flow||!M->Story||!M->World||!M->Player||S47Startup::Blocking()||M->Flow->bStarting||M->World->bBusy||M->Mode!=US47Main::EMode::Play)return;
-  // BILDEPROVER-AVSLUTT-20261115: the tour ends the game itself, a second after the last picture (the file is written on the next frame), also on failure.
-  const auto QuitSoon=[W](int32 Code){FTimerHandle QuitTimer;W->GetWorldTimerManager().SetTimer(QuitTimer,[Code]{FPlatformMisc::RequestExitWithStatus(false,Code);},1.f,false);};
-  auto Fail=[P,QuitSoon](const TCHAR* Why){P->Done=true;UE_LOG(LogS47ArrivalViews,Error,TEXT("S47: SARO arrival views FAIL: %s"),Why);QuitSoon(1);};
+  // BILDEPROVER-AVSLUTT-20261115: the tour ends the game itself once the last PNG is complete (signature and IEND, as S47ProductionViews
+  // checks it), at most 10 s after the request, also on failure (no file to wait for). -S47SaroViewsNoExit keeps the game open.
+  const bool bNoExit=FParse::Param(FCommandLine::Get(),TEXT("S47SaroViewsNoExit"));
+  const auto QuitSoon=[W,bNoExit](int32 Code,const FString& Last){
+   if(bNoExit)return;
+   const TSharedRef<FTimerHandle> Handle=MakeShared<FTimerHandle>();const TSharedRef<int32> Waits=MakeShared<int32>(0);
+   W->GetWorldTimerManager().SetTimer(*Handle,[Code,Last,Waits]{
+    bool bWritten=Last.IsEmpty();
+    if(!bWritten)
+    {
+     TUniquePtr<IFileHandle> File(FPlatformFileManager::Get().GetPlatformFile().OpenRead(*Last,true));
+     static const uint8 Signature[]={137,80,78,71,13,10,26,10};
+     static const uint8 End[]={0,0,0,0,73,69,78,68,174,66,96,130};
+     uint8 Header[8],Tail[12];
+     bWritten=File&&File->Size()>=20&&File->Read(Header,sizeof(Header))&&File->Seek(File->Size()-sizeof(Tail))&&File->Read(Tail,sizeof(Tail))
+      &&FMemory::Memcmp(Header,Signature,sizeof(Header))==0&&FMemory::Memcmp(Tail,End,sizeof(Tail))==0;
+    }
+    if(bWritten||++*Waits>40)FPlatformMisc::RequestExitWithStatus(false,Code);
+   },.25f,true);
+  };
+  auto Fail=[P,QuitSoon](const TCHAR* Why){P->Done=true;UE_LOG(LogS47ArrivalViews,Error,TEXT("S47: SARO arrival views FAIL: %s"),Why);QuitSoon(1,FString());};
   FString UserDir;
   if(!M->Flow->bDevRun||M->Flow->CaseId!=0||!FParse::Value(FCommandLine::Get(),TEXT("UserDir="),UserDir)||
    !FPaths::IsUnderDirectory(FPaths::ConvertRelativePathToFull(M->Flow->Saves.Dir),FPaths::ConvertRelativePathToFull(UserDir))||P->Shots.IsEmpty())
@@ -88,7 +108,7 @@ void AS47Web::BeginSaroArrivalViews()
   if(P->Index==ViewCount*(SurfaceViews?1:UE_ARRAY_COUNT(Lights)))
   {
    P->Done=true;UE_LOG(LogS47ArrivalViews,Display,TEXT("S47: SARO arrival views PASS %d player-height fixtures; driving and input checked separately"),P->Index);
-   QuitSoon(0);
+   QuitSoon(0,File);
   }
  },.1f,true);
 }
