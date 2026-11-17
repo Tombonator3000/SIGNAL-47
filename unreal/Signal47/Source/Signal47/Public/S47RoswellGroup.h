@@ -33,6 +33,11 @@ public:
  S47J::FObj Save() const;
  bool Restore(const S47J::FObj& Saved);
  void ReleaseControlled();
+ // VISIT-SHAPE-20261117 (S47VisitShape): the controlled visit now in hand has a shape: its curious body leaves once it has run from
+ // the player or its time is up, and is taken away out of view. Cleared with the group and on release.
+ void SetShaped(bool bOn);
+ // A controlled group saved at another area, waiting for the player to come back there before its bodies are put back.
+ bool RestorePending() const;
  // SearchFor: FIELD-CHASE-20261114, how long a hunt rings the last place before it lets the player go (0: as before).
  void SetMode(FS47RoswellBrain::EMode Mode,double SearchFor=0,double SearchRadius=3.5);
  // A visit's attention, passed to every brain until changed. Unset lets go.
