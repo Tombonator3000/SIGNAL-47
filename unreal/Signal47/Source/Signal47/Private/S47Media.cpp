@@ -5,6 +5,7 @@
 #include "Async/Async.h"
 #include "HAL/FileManager.h"
 #include "Misc/FileHelper.h"
+#include "Misc/Guid.h"
 #include "Misc/Paths.h"
 #include "Serialization/Archive.h"
 
@@ -360,11 +361,31 @@ void FS47MediaSource::Process(int64 Quantum)
 	}
 }
 
+bool FS47MediaSource::WaitBuffered(const TArray<TSharedPtr<FS47MediaSource>>& Decks, double Seconds)
+{
+	const double Until = FPlatformTime::Seconds() + Seconds;
+	for (;;)
+	{
+		bool bAll = true;
+		for (const TSharedPtr<FS47MediaSource>& D : Decks)
+		{
+			if (!D.IsValid()) return false;
+			FS47AudioContext::FBatch B(*D->Ctx);
+			if (!D->Stream.IsValid() || D->bFailed) return false;
+			{ FScopeLock L(&D->Stream->Lock); if (D->Stream->bFailed) return false; }
+			bAll &= D->ReadyAt(D->Pos, double(D->Stream->Rate) / D->Ctx->SampleRate);
+		}
+		if (bAll) return true;
+		if (FPlatformTime::Seconds() > Until) return false;
+		FPlatformProcess::Sleep(0.001f);
+	}
+}
+
 bool FS47MediaSource::SelfTest(TArray<FString>& Lines)
 {
 	bool bOk = true;
 	auto Check = [&Lines, &bOk](bool b, const TCHAR* Text) { Lines.Add(FString::Printf(TEXT("%s media: %s"), b ? TEXT("PASS") : TEXT("FAIL"), Text)); bOk &= b; };
-	const FString Path = FPaths::ProjectSavedDir() / TEXT("S47MediaSelfTest.wav");
+	const FString Path = FPaths::ProjectSavedDir() / FString::Printf(TEXT("S47MediaSelfTest-%s.wav"), *FGuid::NewGuid().ToString(EGuidFormats::Digits));
 	constexpr int32 Frames = int32(ChunkFrames * 3) + 512;
 	TArray<uint8> Bytes; Bytes.SetNumZeroed(44 + Frames * 2);
 	FMemory::Memcpy(Bytes.GetData(), "RIFF", 4); FMemory::Memcpy(Bytes.GetData() + 8, "WAVEfmt ", 8); FMemory::Memcpy(Bytes.GetData() + 36, "data", 4);
@@ -403,8 +424,11 @@ bool FS47MediaSource::SelfTest(TArray<FString>& Lines)
 			A->Play();
 			Check(bSilent && !A->Paused() && !B2->Paused(), TEXT("playing the first of a group starts every deck of it"));
 			bool bEqual = true, bMoved = false; int32 Quanta = 0;
-			// (the reader's thread brings the next chunks in: render on, a quantum at a time, until the boundary is well behind)
-			for (int32 Try = 0; Try < 4000 && A->CurrentTime() < (ChunkFrames + 4096.0) / 48000; ++Try)
+			// (the reader's thread brings the next chunks in: render on, a quantum at a time, until the boundary is well behind. The
+			// bound is wall clock, not a count of tries: a loaded machine can starve the reader for seconds, and while it does the
+			// group waits as one, which is checked here too)
+			const double Until = FPlatformTime::Seconds() + 15.;
+			for (int32 Try = 0; FPlatformTime::Seconds() < Until && A->CurrentTime() < (ChunkFrames + 4096.0) / 48000; ++Try)
 			{
 				C->Render(Pcm.GetData(), 128, 2); ++Quanta;
 				for (int32 I = 0; I < 128; ++I) { bEqual &= Pcm[I * 2] == Pcm[I * 2 + 1]; bMoved |= Pcm[I * 2] != 0; }

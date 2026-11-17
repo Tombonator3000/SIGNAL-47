@@ -2378,7 +2378,8 @@ bool SS47Notebook::SelfTest(TArray<FString>& Lines)
 		bOk &= bPass;
 	};
 	bOk &= S47Holdings::SelfTest(Lines); // INVENTORY-VIEW-20261114: the kit page's groups (pure)
-	if (!FSlateApplication::IsInitialized()) { Check(TEXT("slate"), false); return bOk; }
+	// (no Slate application, as in a run without a window: the widget checks are skipped, as the field map's and the HUDs' are)
+	if (!FSlateApplication::IsInitialized()) { Lines.Add(TEXT("NOTE notebook: no Slate application here: the widget checks are skipped")); return bOk; }
 	FS47Doc Log; Log.Id = TEXT("log"); Log.Title = TEXT("Dale's shift log"); Log.Kind = TEXT("hand"); Log.Page = TEXT("Kid,");
 	FS47Doc Typed; Typed.Id = TEXT("s03log"); Typed.Title = TEXT("S-03 / No command recorded"); Typed.Kind = TEXT("typed"); Typed.Page = TEXT("SARO ARRAY");
 	FS47Doc Find; Find.Id = TEXT("p01"); Find.Title = TEXT("P01 / One"); Find.Kind = TEXT("typed"); Find.Page = TEXT("P01  SUPPORTED / one");

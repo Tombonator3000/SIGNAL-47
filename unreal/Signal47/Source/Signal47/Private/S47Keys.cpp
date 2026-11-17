@@ -468,8 +468,36 @@ bool S47Keys::SelfTest(TArray<FString>& Out)
 			TArray<FString> Rows;
 			if (!FFileHelper::LoadFileToStringArray(Rows, *FPaths::Combine(Dir, N))) continue;
 			++Files;
+			// (only the text in TEXT("...") literals counts, and not a self-test's or a log's own words: a Check( or a UE_LOG line,
+			// with the lines it runs on over until one ends with ");" (at most a few, so a call that ends otherwise cannot hide the
+			// rest of a file), comments aside)
+			int32 Skip = 0;
 			for (int32 i = 0; i < Rows.Num() && Hit.IsEmpty(); ++i)
-				if (Rows[i].Contains(Tab, ESearchCase::CaseSensitive) && !Rows[i].Contains(TEXT("UE_LOG")) && !Rows[i].TrimStart().StartsWith(TEXT("//"))) Hit = FString::Printf(TEXT("%s:%d"), *N, i + 1);
+			{
+				const FString Row = Rows[i].TrimStartAndEnd();
+				if (Skip == 0 && (Row.Contains(TEXT("Check(")) || Row.Contains(TEXT("UE_LOG")))) Skip = 12;
+				if (Skip > 0)
+				{
+					// (a trailing // comment that starts outside a string literal does not hide the call's end)
+					FString Code = Row;
+					bool bInString = false;
+					for (int32 C = 0; C + 1 < Row.Len(); ++C)
+					{
+						if (Row[C] == TCHAR('"') && (C == 0 || Row[C - 1] != TCHAR('\\'))) bInString = !bInString;
+						else if (!bInString && Row[C] == TCHAR('/') && Row[C + 1] == TCHAR('/')) { Code = Row.Left(C).TrimEnd(); break; }
+					}
+					Skip = Code.EndsWith(TEXT(");")) ? 0 : Skip - 1;
+					continue;
+				}
+				if (Row.StartsWith(TEXT("//")) || !Row.Contains(Tab, ESearchCase::CaseSensitive)) continue;
+				for (int32 At = Row.Find(TEXT("TEXT(\""), ESearchCase::CaseSensitive); At != INDEX_NONE && Hit.IsEmpty();
+					At = Row.Find(TEXT("TEXT(\""), ESearchCase::CaseSensitive, ESearchDir::FromStart, At + 1))
+				{
+					int32 End = At + 6;
+					while (End < Row.Len() && (Row[End] != TCHAR('"') || Row[End - 1] == TCHAR('\\'))) ++End;
+					if (Row.Mid(At + 6, End - At - 6).Contains(Tab, ESearchCase::CaseSensitive)) Hit = FString::Printf(TEXT("%s:%d"), *N, i + 1);
+				}
+			}
 		}
 		Out.Add(FString::Printf(TEXT("     keys: %d source files read for a fixed key in the player's texts"), Files));
 		Check(Hit.IsEmpty(), *FString::Printf(TEXT("no known player's text says %s%s%s"), *Tab, Hit.IsEmpty() ? TEXT("") : TEXT(": "), *Hit));

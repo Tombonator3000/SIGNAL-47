@@ -9,6 +9,7 @@
 #include "HAL/FileManager.h"
 #include "HAL/PlatformTime.h"
 #include "Misc/FileHelper.h"
+#include "Misc/Guid.h"
 #include "Misc/Paths.h"
 #include "Misc/ScopeExit.h"
 #include "Serialization/JsonReader.h"
@@ -297,7 +298,7 @@ namespace S47UiSound
 		// Review 14 Nov: the real loading path (LoadFrom, Read, the manifest) on a folder of made files, and the TV calls on what it
 		// loaded: kinds and their variants, a file too loud left out, the TV one-shots, the bed and each chain's lift (one not said)
 		{
-			const FString Dir = FPaths::ProjectSavedDir() / TEXT("S47UiSoundSelfTest");
+			const FString Dir = FPaths::ProjectSavedDir() / FString::Printf(TEXT("S47UiSoundSelfTest-%s"), *FGuid::NewGuid().ToString(EGuidFormats::Digits));
 			IFileManager::Get().DeleteDirectory(*Dir, false, true);
 			const auto Wav = [&Dir](const TCHAR* Name, float Level, int32 Frames)
 			{
