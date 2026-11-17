@@ -223,6 +223,9 @@ def build_dash():
     box(d, (0, .232, 1.4625), (1.57, .176, .015), 'DashBlack', .004)            # top shelf to the screen
     box(d, (0, .215, 1.126), (1.55, .19, .012), 'DashBlack', .003)             # under-dash closing lip
     for i in range(13): rivet(d, (-.72 + .12 * i, .092, 1.445))
+    for x in (-.40, .40):                                                             # demister slots
+        box(d, (x, .262, 1.4705), (.30, .04, .003), 'Plastic', .001)
+        for i in range(10): box(d, (x - .126 + i * .028, .262, 1.4725), (.018, .03, .003), 'DashBlack', .0008)
     for x in (-.745, -.5, -.25, .0, .25, .5, .745):
         for z in (PZ0 + .011, PZ1 - .011): rivet(d, (x, PANEL_Y - .005, z), r=.0036)
     # instrument plate
@@ -292,6 +295,7 @@ def build_dash():
     cyl(d, HUB - AXIS * .30, HUB - AXIS * .20, .041, 20, 'DashBlack', .004)
     for s in (.215, .285): cyl(d, HUB - AXIS * (s + .005), HUB - AXIS * (s - .005), .044, 20, 'Steel', .001)
     # firewall, floor, tunnel, heater box
+    dash = d; d = Part(PREFIX + 'CabFloor')
     box(d, (0, .315, .87), (1.55, .02, .56), 'DashBlack', .003)
     for x in (-.55, -.18, .2, .56): box(d, (x, .302, .87), (.012, .012, .5), 'DashBlack', .004)
     box(d, (0, -.65, .59), (1.55, 1.95, .02), 'DashBlack', .003)
@@ -310,6 +314,7 @@ def build_dash():
             for sy in (-1, 1): rivet(d, (bx + sx * .072 * s, by + sy * .072 * s, .70), (0, 0, 1), .0036, 'Steel')
         prof = [(.074, 0), (.077, .012), (.06, .02), (.066, .032), (.048, .04), (.054, .052), (.036, .06), (.041, .07), (.023, .08), (.023, .094), (0, .094)]
         lathe(d, [(r * s, h * s) for r, h in prof], (bx, by, .70), (0, 0, 1), 20, 'Rubber', wear=.3)
+    d = dash
     # interior rear-view mirror on the existing live-mirror anchor
     n = Vector((-.3337, -.9263, -.175)).normalized(); c = Vector((-.0004, -.176112, 1.91479))
     Y = -n; X = Y.cross(Vector((0, 0, 1))).normalized(); Z = X.cross(Y)
@@ -500,6 +505,13 @@ def build_shell():
         box(b, (side * .80, -1.36, .92), (.05, .54, .68), 'Cream', .012, 2)          # rear quarter
         box(b, (side * .79, 1.22, 1.30), (.12, 1.56, .14), 'Cream', .04, 3)          # wing top
     box(b, (0, -1.63, .92), (1.60, .04, .68), 'Cream', .01, 2)
+    Rh = Euler((math.radians(-1.6), 0, 0))
+    box(b, (0, 1.22, 1.438), (.52, 1.44, .022), 'Cream', .009, 2, rot=Rh)            # pressed centre of the bonnet
+    for x in (-.5, .5): box(b, (x, .50, 1.452), (.07, .05, .012), 'Steel', .003)       # bonnet hinges
+    box(b, (0, .40, 1.481), (.56, .075, .004), 'Plastic', .001)                       # cowl vent
+    for i in range(16): box(b, (-.255 + i * .034, .40, 1.484), (.022, .06, .004), 'Cream', .001)
+    for side in (-1, 1):
+        for i in range(6): rivet(b, (side * .774, .04 + i * .05, 1.40 - i * .0), (-side, 0, 0), .0048, 'Cream')
 
 
 # ---------------------------------------------------------------- materials
@@ -548,12 +560,12 @@ def materials():
         dust_mask = math_('MULTIPLY', math_('ADD', math_('ADD', cavity, math_('MULTIPLY', up, .5)), math_('MULTIPLY_ADD', big, 1.3, -.57)), dust, clamp=True)
         c0 = mixc(big, tuple(v * .78 for v in base), tuple(min(1, v * 1.18) for v in base))
         c2 = mixc(math_('MULTIPLY', dust_mask, .85), mixc(worn_mask, c0, edge), dustcol)
-        L.new(c2, p.inputs['Base Color'])
+        L.new(c2, p.inputs['Base Color']); c2.node.name = 'BAKE_base'
         r0 = math_('MULTIPLY_ADD', mid, .22, rough - .11)
         r1 = math_('MULTIPLY_ADD', worn_mask, (.42 if edge_metal else rough + .18) - rough, r0)
-        L.new(math_('ADD', r1, math_('MULTIPLY', dust_mask, .35), clamp=True), p.inputs['Roughness'])
+        r2 = math_('ADD', r1, math_('MULTIPLY', dust_mask, .35), clamp=True); r2.node.name = 'BAKE_rough'; L.new(r2, p.inputs['Roughness'])
         m1 = math_('MULTIPLY_ADD', worn_mask, edge_metal - metal, metal)
-        L.new(math_('MULTIPLY', m1, math_('SUBTRACT', 1., dust_mask)), p.inputs['Metallic'])
+        m2 = math_('MULTIPLY', m1, math_('SUBTRACT', 1., dust_mask)); m2.node.name = 'BAKE_metal'; L.new(m2, p.inputs['Metallic'])
         bmp = node('ShaderNodeBump'); bmp.inputs['Strength'].default_value = bump; bmp.inputs['Distance'].default_value = .0008
         L.new(math_('SUBTRACT', fine, math_('MULTIPLY', worn_mask, .6)), bmp.inputs['Height']); L.new(bmp.outputs[0], p.inputs['Normal'])
         made[name] = m; return m
@@ -618,16 +630,117 @@ def emit(mats):
     return rows
 
 
+GROUPS = {'Dash': (4096, ('Cab', 'Steering', 'IgnitionKey', 'Toggle0', 'Toggle1', 'Toggle2', 'Toggle3', 'SwitchLights', 'KnobPull',
+                          'RadioKnobVolume', 'RadioKnobTune', 'CBKnobSquelch', 'CBMic', 'CBCord', 'TurnStalk', 'WiperL', 'WiperR')),
+          'Floor': (2048, ('CabFloor', 'Seats', 'PedalClutch', 'PedalBrake', 'PedalGas', 'GearLever', 'TransferLever')),
+          'Shell': (2048, ('CabShell',))}
+WORN = ['M_Jeep2_' + n for n in ('DashBlack', 'Cream', 'Vinyl', 'Rubber', 'Steel', 'Chrome', 'Plastic')]
+
+
+def unwrap():
+    """One shared atlas per group for every painted/worn face; label, live and glass faces keep their own UVs."""
+    for group, (size, names) in GROUPS.items():
+        objs = [bpy.data.objects[PREFIX + n] for n in names]
+        bpy.ops.object.select_all(action='DESELECT')
+        for o in objs: o.select_set(True)
+        bpy.context.view_layer.objects.active = objs[0]; bpy.ops.object.mode_set(mode='EDIT')
+        bpy.context.tool_settings.mesh_select_mode = (False, False, True)
+        for o in objs:
+            bm = bmesh.from_edit_mesh(o.data)
+            for f in bm.faces: f.select_set(o.material_slots[f.material_index].material.name in WORN)
+            bm.select_flush_mode(); bmesh.update_edit_mesh(o.data)
+        bpy.ops.uv.select_all(action='SELECT')
+        bpy.ops.uv.smart_project(angle_limit=math.radians(66), island_margin=0., area_weight=0., correct_aspect=True, scale_to_bounds=False)
+        bpy.ops.uv.average_islands_scale(); bpy.ops.uv.pack_islands(rotate=True, margin=.0015)
+        bpy.ops.object.mode_set(mode='OBJECT')
+
+
+def bake(preview=0):
+    """Cycles CPU bake of the procedural worn shaders into base colour, normal and AO/roughness/metal per group."""
+    import numpy as np
+    scene = bpy.context.scene; scene.render.engine = 'CYCLES'; scene.cycles.device = 'CPU'; scene.cycles.samples = 12
+    scene.render.threads_mode = 'FIXED'; scene.render.threads = 10; scene.render.bake.margin = 8
+    scene.render.bake.use_selected_to_active = False
+    dummy = bpy.data.images.new('Jeep2 bake dummy', 8, 8); targets = {}; emits = {}
+    for m in bpy.data.materials:
+        if not m.node_tree: continue
+        node = m.node_tree.nodes.new('ShaderNodeTexImage'); node.name = 'BAKE_target'; node.image = dummy
+        m.node_tree.nodes.active = node; node.select = True; targets[m.name] = node
+        if m.name in WORN:
+            emits[m.name] = m.node_tree.nodes.new('ShaderNodeEmission')
+    result = {}
+    for group, (size, names) in GROUPS.items():
+        size = preview or size; objs = [bpy.data.objects[PREFIX + n] for n in names]
+        bpy.ops.object.select_all(action='DESELECT')
+        for o in objs: o.select_set(True)
+        bpy.context.view_layer.objects.active = objs[0]; passes = {}
+        for kind in ('base', 'rough', 'metal', 'normal', 'ao'):
+            image = bpy.data.images.new('T_Jeep2_%s_%s' % (group, kind), size, size, alpha=False)
+            image.colorspace_settings.name = 'sRGB' if kind == 'base' else 'Non-Color'
+            for name in WORN: targets[name].image = image
+            if kind in ('base', 'rough', 'metal'):
+                for name in WORN:
+                    nt = bpy.data.materials[name].node_tree; src = nt.nodes['BAKE_' + kind]
+                    nt.links.new(src.outputs[2 if kind == 'base' else 0], emits[name].inputs['Color'])
+                    nt.links.new(emits[name].outputs[0], nt.nodes['Material Output'].inputs['Surface'])
+                bpy.ops.object.bake(type='EMIT')
+                for name in WORN:
+                    nt = bpy.data.materials[name].node_tree
+                    nt.links.new(nt.nodes['Principled BSDF'].outputs[0], nt.nodes['Material Output'].inputs['Surface'])
+            else:
+                bpy.ops.object.bake(type='NORMAL' if kind == 'normal' else 'AO')
+            passes[kind] = np.array(image.pixels[:], dtype=np.float32).reshape(size, size, 4)
+            if kind in ('base', 'normal'):
+                image.filepath_raw = str(OUT / 'textures' / ('T_Jeep2_%s_%s.png' % (group, 'BaseColor' if kind == 'base' else 'Normal')))
+                image.file_format = 'PNG'; image.save()
+        orm = bpy.data.images.new('T_Jeep2_%s_ORM' % group, size, size, alpha=False); orm.colorspace_settings.name = 'Non-Color'
+        px = np.ones((size, size, 4), dtype=np.float32)
+        px[..., 0] = passes['ao'][..., 0]; px[..., 1] = passes['rough'][..., 0]; px[..., 2] = passes['metal'][..., 0]
+        orm.pixels.foreach_set(px.ravel()); orm.filepath_raw = str(OUT / 'textures' / ('T_Jeep2_%s_ORM.png' % group)); orm.file_format = 'PNG'; orm.save()
+        # the baked material replaces every worn slot of the group
+        m = bpy.data.materials.new('M_Jeep2_Baked' + group); m.use_nodes = True; nt = m.node_tree; p = nt.nodes['Principled BSDF']
+        def tex(suffix, srgb):
+            n = nt.nodes.new('ShaderNodeTexImage'); n.image = bpy.data.images.load(str(OUT / 'textures' / ('T_Jeep2_%s_%s.png' % (group, suffix))), check_existing=True)
+            n.image.colorspace_settings.name = 'sRGB' if srgb else 'Non-Color'; return n
+        base, normal, packed = tex('BaseColor', True), tex('Normal', False), tex('ORM', False)
+        sep = nt.nodes.new('ShaderNodeSeparateColor'); nt.links.new(packed.outputs['Color'], sep.inputs[0])
+        mix = nt.nodes.new('ShaderNodeMix'); mix.data_type = 'RGBA'; mix.blend_type = 'MULTIPLY'; mix.inputs[0].default_value = .6
+        nt.links.new(base.outputs['Color'], mix.inputs[6]); nt.links.new(sep.outputs[0], mix.inputs[7]); nt.links.new(mix.outputs[2], p.inputs['Base Color'])
+        nt.links.new(sep.outputs[1], p.inputs['Roughness']); nt.links.new(sep.outputs[2], p.inputs['Metallic'])
+        nm = nt.nodes.new('ShaderNodeNormalMap'); nt.links.new(normal.outputs['Color'], nm.inputs['Color']); nt.links.new(nm.outputs[0], p.inputs['Normal'])
+        for o in objs:
+            first = None
+            for i, slot in enumerate(o.material_slots):
+                if slot.material.name in WORN:
+                    slot.material = m
+                    if first is None: first = i
+            remap = {i: first for i, slot in enumerate(o.material_slots) if slot.material == m}
+            for poly in o.data.polygons:
+                if poly.material_index in remap: poly.material_index = remap[poly.material_index]
+            bpy.ops.object.select_all(action='DESELECT'); o.select_set(True); bpy.context.view_layer.objects.active = o
+            bpy.ops.object.material_slot_remove_unused()
+        result[m.name] = dict(base_color='textures/T_Jeep2_%s_BaseColor.png' % group, normal='textures/T_Jeep2_%s_Normal.png' % group,
+                              occlusion_roughness_metallic='textures/T_Jeep2_%s_ORM.png' % group, normal_format='OpenGL', size_px=size, parts=[PREFIX + n for n in names])
+    (OUT / 'materials.json').write_text(json.dumps(result, indent=1))
+    return result
+
+
 def export(rows):
     (OUT / 'exports').mkdir(parents=True, exist_ok=True)
     for name in rows:
         obj = bpy.data.objects[name]; keep = obj.location.copy(); obj.location = (0, 0, 0)
         bpy.ops.object.select_all(action='DESELECT'); obj.select_set(True); bpy.context.view_layer.objects.active = obj
+        # Live faces: the native FBX conversion and the shared live material each flip V (as interior.py does).
+        live = name.endswith('Face'); layer = obj.data.uv_layers.active
+        if live:
+            for loop in layer.data: loop.uv = (loop.uv[0], 1 - loop.uv[1])
         bpy.ops.export_scene.fbx(filepath=str(OUT / 'exports' / (name + '.fbx')), use_selection=True, object_types={'MESH'},
                                  apply_unit_scale=True, apply_scale_options='FBX_SCALE_UNITS', axis_forward='-Y', axis_up='Z',
                                  bake_anim=False, use_mesh_modifiers=True, mesh_smooth_type='FACE', use_tspace=True,
                                  path_mode='AUTO', embed_textures=False, colors_type='LINEAR')
         obj.location = keep
+        if live:
+            for loop in layer.data: loop.uv = (loop.uv[0], 1 - loop.uv[1])
 
 
 def anchors(rows):
@@ -637,7 +750,7 @@ def anchors(rows):
                 wheel=dict(part=PREFIX + 'Steering', hub_three_m=three(HUB), axis_three=[0, .561501419, .827475774], rim_radius_m=.185,
                            note='mesh origin is the hub; axis baked; unchanged from SM_TripoJeep_Steering'),
                 dials={name: dict(part=PREFIX + name + 'Face', centre_three_m=three((g['x'], FACE_Y, g['z'])), radius_m=g['r'],
-                                  needle_centre_three_m=three((g['x'], FACE_Y - .003, g['z'])), needle_length_m=round(g['r'] * .82, 4),
+                                  needle_centre_three_m=three((g['x'], FACE_Y - .003, g['z'])), needle_length_m=round(g['r'] * 70 / 74 * .88, 4),
                                   atlas_center_px=list(g['px']), atlas_radius_px=g['pr']) for name, g in DIALS.items()},
                 radio=dict(part=PREFIX + 'RadioFace', dial_centre_three_m=three((radio['x'] - radio['w'] / 2 + .5135 * radio['w'], UNIT_Y, radio['z'] + radio['h'] / 2 - .487 * radio['h'])),
                            dial_size_m=[.225, round(.225 * 64 / 260, 4)], dial_atlas_px=[70, 176, 330, 240],
@@ -684,16 +797,23 @@ def render(tag):
 def main():
     global OUT
     ap = argparse.ArgumentParser(); ap.add_argument('--out', type=Path, default=OUT); ap.add_argument('--render', default='')
-    ap.add_argument('--no-export', action='store_true')
+    ap.add_argument('--no-export', action='store_true'); ap.add_argument('--bake', action='store_true')
+    ap.add_argument('--bake-preview', type=int, default=0, help='small bake size for a pipeline test')
     opt = ap.parse_args(sys.argv[sys.argv.index('--') + 1:] if '--' in sys.argv else [])
     OUT = opt.out; LABELS.update(json.loads((OUT / 'labels.json').read_text()))
     for o in list(bpy.data.objects): bpy.data.objects.remove(o, do_unlink=True)
     bpy.context.scene.unit_settings.system = 'METRIC'
     mats = materials()
     build_dash(); build_controls(); build_steering(); build_faces(); build_seats(); build_shell()
-    rows = emit(mats); data = anchors(rows)
+    rows = emit(mats); data = anchors(rows); unwrap()
+    if opt.bake or opt.bake_preview:
+        bake(opt.bake_preview)
+        for name, row in rows.items(): row['materials'] = [s.material.name for s in bpy.data.objects[name].material_slots]
+        anchors(rows)
     if not opt.no_export: export(rows)
     bpy.ops.wm.save_as_mainfile(filepath=str(OUT / 'jeep2-cab.blend'))
+    for image in bpy.data.images:
+        if image.name.startswith('T_Jeep2_') and not image.filepath_raw: bpy.data.images.remove(image)
     cab = sum(r['triangles'] for n, r in rows.items() if not n.endswith('CabShell'))
     print('S47_JEEP2_CAB', json.dumps({n: r['triangles'] for n, r in rows.items()}), 'cab_total', cab, 'shell', rows[PREFIX + 'CabShell']['triangles'], flush=True)
     if opt.render: render(opt.render)
