@@ -2,6 +2,7 @@
 #include "S47FirstOut.h"
 #include "S47Main.h"
 #include "S47Freeform.h"
+#include "S47FreeformDirector.h"
 #include "S47FieldCamera.h"
 #include "S47FieldRadio.h"
 #include "S47Album.h"
@@ -43,10 +44,21 @@ bool FS47FirstOut::Tell(const FString& Id)
 FString FS47FirstOut::Line(const FString& Id,const FString& MapKey,const FString& SampleKey)
 {
  const auto Key=[](const FString& K){return K.IsEmpty()?FString():FString::Printf(TEXT(" [%s]"),*K);};
- if(Id==TEXT("photo"))return TEXT("That's on the roll. The film gets developed in the photo lab, and the print registered at OPS.");
+ if(Id==TEXT("photo"))return PhotoLine(true);
  if(Id==TEXT("truck"))return TEXT("Fuel gauge on the dash. The pumps are in Caliche. The map is in the notebook.")+Key(MapKey);
  if(Id==TEXT("jar"))return TEXT("Empty sample jars in the kit. Where something has left a mark, a jar of what is there.")+Key(SampleKey);
  return FString();
+}
+FString FS47FirstOut::PhotoLine(bool bClaim)
+{
+ // R9A-20261117 (paper-play critic 3): OPS pays for a frame that tagged a claim (or a night's record); a place is no photograph subject,
+ // and its print says NOTHING TO CLAIM, so the line never promises pay for it
+ return bClaim?FString(TEXT("That's on the roll. The film gets developed in the photo lab, and the print registered at OPS."))
+  :FString(TEXT("That's on the roll, for the file. The photo lab develops it; OPS pays for what the night leaves out there."));
+}
+bool FS47FirstOut::FrameClaims(const FString& ShotId,const FString& ShotText,const TArray<FString>& ClaimedPhotoIds,bool bNightRecord)
+{
+ return (!ShotId.IsEmpty()&&ClaimedPhotoIds.Contains(ShotId))||ShotText.StartsWith(TEXT("Trip camera"))||bNightRecord;
 }
 TArray<TPair<FString,bool>> FS47FirstOut::RowsFor(const FHave& H)
 {
@@ -85,7 +97,14 @@ void FS47FirstOut::Step(double Dt)
   {
    // (a frame taken while another line is up waits for it; a lost one is no photograph)
    if(Album->Shots().Last().bUnavailable)ShotsSeen=N;
-   else if(Say(TEXT("photo"),Line(TEXT("photo"),FString(),FString()))){ShotsSeen=N;return;}
+   else
+   {
+    // R9A-20261117: the frame tagged a claim (FS47FreeformDirector::Photo, at the exposure) or is a night's record (as the photo desk's FieldRecordDue)
+    const FS47AlbumShot& Last=Album->Shots().Last();
+    TArray<FString> Claimed;if(M->Freeform->Director)for(const auto& C:M->Freeform->Director->PhotoClaims())Claimed.Add(C.PhotoId);
+    const bool bClaim=FrameClaims(Last.Id,Last.Text,Claimed,!M->Freeform->NightPhotoFrom(Last.Clock).IsEmpty());
+    if(Say(TEXT("photo"),PhotoLine(bClaim))){ShotsSeen=N;return;}
+   }
   }
  }
  // the first empty jar out on the land, on foot, after the first shift
@@ -118,5 +137,15 @@ bool FS47FirstOut::SelfTest(TArray<FString>& Lines)
  const FString Bad=S47Dossier::LintWords(Words);
  Check(Photo.Contains(TEXT("photo lab"))&&Photo.Contains(TEXT("OPS"))&&Truck.Contains(TEXT("Fuel"))&&Truck.EndsWith(TEXT("[M]"))&&Jar.EndsWith(TEXT("[O]"))&&Bad.IsEmpty(),
   TEXT("LOOP-R6B 9: the lines say the photo lab and OPS, fuel and [M], the jars and [O]; they pass LintWords")+Bad);
+ {
+  const FString Paid=PhotoLine(true),Plain=PhotoLine(false);const FString Bad2=S47Dossier::LintWords({Paid,Plain});
+  Check(Paid==Photo&&Paid.Contains(TEXT("registered at OPS"))&&!Plain.Contains(TEXT("registered"))&&Plain.Contains(TEXT("photo lab"))&&Plain.Contains(TEXT("OPS pays for what the night leaves"))&&Bad2.IsEmpty(),
+   TEXT("R9A 3: the first photograph's line promises OPS pay only for a frame that tagged a claim; otherwise it is for the file")+Bad2);
+  const TArray<FString> Claimed={TEXT("album3"),TEXT("album9")};
+  Check(FrameClaims(TEXT("album9"),TEXT("The windmill."),Claimed,false)&&!FrameClaims(TEXT("album4"),TEXT("The windmill."),Claimed,false)&&FrameClaims(TEXT("album4"),TEXT("Trip camera, the tank."),Claimed,false)
+   &&FrameClaims(TEXT("album4"),TEXT("The yard."),Claimed,true)&&!FrameClaims(FString(),FString(),{FString()},false)
+   &&PhotoLine(FrameClaims(TEXT("album4"),TEXT("The windmill."),Claimed,false))==Plain&&PhotoLine(FrameClaims(TEXT("album3"),TEXT("Lights."),Claimed,false))==Paid,
+   TEXT("R9A 3: a frame claims when the Director tagged a claim on it, or it is a trip camera's or a night's record; a place alone does not, and gets the file's line"));
+ }
  return bAll;
 }
