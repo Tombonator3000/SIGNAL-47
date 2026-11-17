@@ -32,6 +32,7 @@ Tom: «Alt for mye testing, nå mer iterering, forenkle og ta tunge tester helle
 | Vanlig endring (kode, scenario, modell, lys, rom) | Bygg pluss én rask sjekk av det som er endret: én kontrakt, ett skjermbilde eller én kort kjøring. | Kvitteringer, SHA-er, frosne kildefiler, ferske lesere, private kø-serier, PASS-rapporter, full regresjon. |
 | Visuelt arbeid (rom, modeller, materialer, lys) | Før- og etterbilde. Iterer mange ganger på kort tid; vis Tom bildet når det er et tydelig steg. | Måling av hver flate, materialaudit per objekt, egne bevisdokumenter. |
 | PR og merge | Bygg og den raske sjekken over. Små, hyppige PR-er. | Full regresjon eller fullmatrise per PR. |
+| Levering om dagen (Tom 17. november 2026) | Rask vei: bygg og selvtest i flettegaten, så pakking, prøve av kandidaten og installasjon (`Tools/mergegate/chain/start-chain.sh -q`). Uavhengig gjennomgang av hver agentendring før fletting. | Mottakerprøve, bevisprøve, regresjon og normalreise per levering: de kjøres én gang om kvelden på dagens siste bygg. |
 | Lokal installasjon så Tom kan spille | Pakking, selvtest og en kort røyktest av det nye. | Fullmatrisen. |
 | Slutten av en akt | Alle scenariokontrakter én gang samlet. | |
 | Før offentlig release eller når Tom ber om det | Fullmatrisen og helnattskontrakten. | |

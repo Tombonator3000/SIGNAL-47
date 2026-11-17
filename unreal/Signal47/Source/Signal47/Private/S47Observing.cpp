@@ -233,7 +233,7 @@ void FS47Observing::Begin(const S47J::FObj& Saved, bool bNewCase)
    if (!ArrayWork->Enabled()) bWorkEnabled = false;
    if (Run >= Runs().Num()) ArrayWork->Stop(); // preserve completed service history without restoring old pointing
   }
-  if (GenStep == 1 && M && M->Audio) { FS47Sound S; S.Gain = .3f; S.At = GeneratorAt; S.bLoop = true; M->Audio->LoopSfx(TEXT("obsGenerator"), TEXT("engineIdle"), S); }
+  if (GenStep == 1 && M && M->Audio) { FS47Sound S; S.Gain = .3f; S.At = GeneratorAt; S.bLoop = true; M->Audio->LoopSfx(TEXT("obsGenerator"), M->Audio->Recorded(TEXT("generator"), TEXT("engineIdle")), S); }
   // The stillness belongs to an unfinished Virgo A run only.
   if (StepNow == EStep::Integrating && Run == 3 && (HintMask & HintStill) && M && M->Audio && M->Audio->Night) M->Audio->Night->Still();
   return;
@@ -1146,7 +1146,8 @@ void FS47Observing::UseGenerator()
  {
   S.SetClock(FMath::Max(S.Clock(), GenStart));
   FS47Sound O; O.Gain = .5f; O.At = GeneratorAt; if (M->Audio) M->Audio->Sfx(TEXT("engineStart"), O);
-  O.Gain = .3f; O.bLoop = true; O.When = 1.2f; if (M->Audio) M->Audio->LoopSfx(TEXT("obsGenerator"), TEXT("engineIdle"), O);
+  // FREE-SFX-20261117: a generator running, recorded (Raw/night/generator0, Freesound 842647, CC0, at the Jeep idle's level), in place of the idle
+  O.Gain = .3f; O.bLoop = true; O.When = 1.2f; if (M->Audio) M->Audio->LoopSfx(TEXT("obsGenerator"), M->Audio->Recorded(TEXT("generator"), TEXT("engineIdle")), O);
   GenStep = 1; GenT = 0;
   M->UI->Toast(FString::Printf(TEXT("%s. Remote start. Behind the wall the standby diesel turns over and settles."), *S.ClockText(false)), 4);
  }

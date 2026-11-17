@@ -157,6 +157,23 @@ staged by Tools/nightsounds (KILDER.md, sources.json "shed*"):
 "Animal Heavy Breathing" by bevibeldesign, CC0, https://freesound.org/people/bevibeldesign/sounds/350414/
 "Heavy Dog Breathing" by Sheyvan, CC0, https://freesound.org/people/Sheyvan/sounds/476032/
 
+FREE SOUND EFFECTS (2026-11-17, FREE-SFX-20261117)
+Freesound, CC0 1.0 (public domain, https://creativecommons.org/publicdomain/zero/1.0/); credited by choice. Cut, levelled and
+looped from the public HQ previews (Docs/Research/Assets/FREE_SFX_20261117.md); read from Content/Audio/Raw/night:
+"Car alarm" by aaron.drh, CC0, https://freesound.org/people/aaron.drh/sounds/513942/
+"Someone knock on door (4 knocks).mp3" by AUDACITIER, CC0, https://freesound.org/people/AUDACITIER/sounds/621234/
+"Knocking on Wood Door (1)" by Flem0527, CC0, https://freesound.org/people/Flem0527/sounds/629987/
+"Generator whirring" by yahsay, CC0, https://freesound.org/people/yahsay/sounds/842647/
+"S24-01 Teletype or printing machine.wav" by craigsmith, CC0, https://freesound.org/people/craigsmith/sounds/675940/
+"180806 Thunder, distant rolling boomy, rain drops TORONTO.flac" by TRP, CC0, https://freesound.org/people/TRP/sounds/572443/
+"200715 Distant truck pass, middle of night, water, PEC 3am.flac" by TRP, CC0, https://freesound.org/people/TRP/sounds/567745/
+"hum electric transformer in large room2.flac" by kyles, CC0, https://freesound.org/people/kyles/sounds/453445/
+"Contactor/motor overload relay noises" by tt_runscript, CC0, https://freesound.org/people/tt_runscript/sounds/807384/
+"civil defense geiger counter_lionel electronic labs model 6b.wav" by parabolix, CC0, https://freesound.org/people/parabolix/sounds/417424/
+"Camera shutter analogue film SLR 1/4 02" by cabled_mess, CC0, https://freesound.org/people/cabled_mess/sounds/338219/
+"#5 Metal Tap.wav" by LittleLuigi, CC0, https://freesound.org/people/LittleLuigi/sounds/364785/
+"FX SaSc Wood Window Door Rattle Small Impact Hit Wind Far 02.wav" by Profispiesser, CC0, https://freesound.org/people/Profispiesser/sounds/583058/
+
 MUSIC (2026-11-13, MUSIC-20261113)
 Creative Commons Attribution 4.0 (CC BY 4.0, https://creativecommons.org/licenses/by/4.0/); licences read on the pages below on
 13 November 2026. Trimmed at the ends and levelled (Tools/music/build_music.py); otherwise unchanged.

@@ -4,7 +4,16 @@
 
 Dette er den samlede statusinngangen. [TODO](TODO.md) fører åpne oppgaver; [DECISIONS](DECISIONS.md) fører beslutningene som styrer dem. Leveringsrapporter og testbevis dokumenterer et bestemt bygg, ikke automatisk dagens installasjon eller alle senere feil.
 
-## Installert 17. november kl. 16:08 (d96): versjon 0.9.96, `6df6d9c1` på `claude/freeform-20261112`
+## Installert 17. november kl. 16:56 (d97): versjon 0.9.97, `e7a30c06` på `claude/freeform-20261112`
+
+Pakket, røyktestet som kandidat og installert, gjennom full flettegate (bygg, selvtest, mottaker, bevis, regresjon). Ikke spilt av Tom.
+
+- **Nærkontakt (Toms svar 17. nov):** feltbesøk og stedsbesøk kommer tidligst natt 5 (følger farekurven), og før kl. 22 bare på om lag 15 % av nettene; fra kl. 22 gjelder 25–50 % per natt ute som før. Tvungne starter fra F10 og prøvene går forbi de to reglene.
+- **Rolige netter får være i fred:** søvnen brytes ikke på en rolig natt; er spilleren våken, kommer fortsatt én liten ting.
+- **Prøvene:** ni ustabile selvtester gjort robuste; ordkontrollen i hendelsene noterer bare i loggen.
+- **Normalreisen** stoppet i fase 2 mot d96 (prøvens autopilot i garasjeveggen); rettet i neste bygg. Spilleren er ikke rammet.
+
+## Tidligere: installert 17. november kl. 16:08 (d96): versjon 0.9.96, `6df6d9c1` på `claude/freeform-20261112`
 
 Pakket, røyktestet som kandidat og installert (selvtest OK, 6696 kontroller). d94–d96 kom fra dagskiftet 17. november; hver gruppe gjennom flettemanuset, og hver agentendring gjennom uavhengig gjennomgang før fletting. Ikke spilt av Tom; ingen av de nye hendelsene er sett eller hørt i spillet.
 
