@@ -2,6 +2,10 @@
 #include "CoreMinimal.h"
 #include "S47Json.h"
 class US47Main;
+class US47Audio;
+class FS47AudioNode;
+class FS47ScheduledSourceNode;
+struct FS47Doc;
 namespace S47Ledger{struct FIssue;}
 
 // SARO-KNOWS-20261114 (Tom, 14 November: «legge inn hint om at SARO vet mye mer enn de sier, er det private firma eller regjering?»).
@@ -97,6 +101,31 @@ public:
  static ECall CallOutcome(bool bNight,int32 Calls,int32 CallDay,int32 Today,int32 Check);
  static FString CallWords(ECall C,int32 Check);
  static FString NumberThread(int32 Calls,int32 Check);
+ // NUMBER-CALL-20261117 (Tom, 17 November: «Dette bør først være lyd, f.eks. med ringing etc., så teksten»): the number is heard first,
+ // on the handset, in real time, with the line's panel open (S47NumberCall.cpp): the dial tone and the touch-tone digits, the
+ // ringback (US47Audio::Dial and Ringback, into the handset's band, US47Audio::PhoneLine), then the answer's own beats, each with its
+ // caption on the panel. The paper of what happened (CallWords) comes after, or when the player hangs up past the Whole beat; hung up
+ // before it, the paper has only what was heard (HeardWords). The answer counts (CommitCall: what CallNumber did at once before, the
+ // same rules and the same save) from the Commit beat on, so a hang-up while it still rings leaves the number as it was.
+ enum class EBeat:uint8{Dial,Ring,Pickup,Silence,Room,Words,Voice,Breath,Extension,Click,Cut,Strange,Sit,Recording,DialTone};
+ struct FBeat{EBeat Kind=EBeat::Silence;double At=0,Dur=0;FString Caption,Heard;};
+ struct FCallPlan{TArray<FBeat> Beats;double Length=0;int32 Commit=0,Whole=0,Rings=0;};
+ static constexpr const TCHAR* NumberDialled=TEXT("505 835-2260");
+ static constexpr double DialToneLead=.7,Connect=.9,RingPeriod=3.2,RingOn=1.6,PickGap=.55,StrangeSecs=3.2,DialToneSecs=3;
+ static double DialSecs(const FString& Digits); // as US47Audio::Dial counts it: .25 s, .16 s a digit, .2 s for anything else
+ static FCallPlan CallPlan(ECall C,int32 Check);
+ static int32 BeatAt(const FCallPlan& P,double T); // the last beat begun by T (-1 before the first)
+ static bool Counted(const FCallPlan& P,double T){return P.Beats.IsValidIndex(P.Commit)&&T>=P.Beats[P.Commit].At;}
+ static bool HeardWhole(const FCallPlan& P,double T){return !P.Beats.IsValidIndex(P.Whole)||T>=P.Beats[P.Whole].At;}
+ static FString HeardWords(const FCallPlan& P,ECall C,int32 Check,double T);
+ // The plan's sounds from now on A's clock, into one handset line; every source and node made goes into Sources and Nodes (a hang-up stops them).
+ static void PlayPlan(US47Audio* A,const FCallPlan& P,TArray<TSharedPtr<FS47ScheduledSourceNode>>& Sources,TArray<TSharedPtr<FS47AudioNode>>& Nodes,double From=0);
+ static TArray<FString> CallPlanText();
+ static bool CallPlanSelfTest(TArray<FString>& Lines);
+ static bool CallRunSelfTest(TArray<FString>& Lines); // through StartRun, StepCall, HangUp, EndCall and CommitCall
+ bool OnCall() const{return CallRun.IsValid();}
+ void StepCall(double Dt); // every frame, panels open or not (FS47FreeformSession::Step)
+ void HangUp();
  // LOOP-R5A-20261117: the thud at the gate was something left: the morning after the car, an envelope in the box at the road.
  static bool GateDue(const FState& S,const FIn& In){return Fired(S,EClue::NoCar)&&S.GateDay<=0&&(In.Day>S.Fired.FindRef(IdOf(EClue::NoCar))||In.Hour>=GateHour);}
  static constexpr double GateHour=6;
@@ -117,7 +146,7 @@ public:
  static constexpr double CarFrom=.5,CarTo=4.;
 
  void Begin(const S47J::FObj& Saved);
- void Stop(){bLive=false;}
+ void Stop(){bLive=false;DropCall();}
  void Step(double Dt);
  S47J::FObj Save() const{return SaveState(S);}
  const FState& State() const{return S;}
@@ -171,6 +200,19 @@ private:
  FState S;
  bool bLive=false,bSynced=false;
  double PlotDial=180;
+ // NUMBER-CALL-20261117: the call on the line now (S47NumberCall.cpp), and the paper of it waiting for the panel to be gone
+ struct FCallRun;
+ TSharedPtr<FCallRun> CallRun;
+ TSharedPtr<FS47Doc> CallPaper;
+ void OpenCallPanel();
+ void EndCall(bool bHungUp);
+ void DropCall();
+ int32 LastCommits=0; // (the self-test) how often the last call counted
+ void StartRun(ECall C,int32 Day); // the call and its sound, no panel
+ void PlayRun(double From);
+ double CallElapsed() const;
+ void BeginCall(ECall C,int32 Day);
+ void CommitCall(ECall C,int32 Day,int32 Check);
  bool FileBearing(double& X,double& Z,double& Az) const;
  bool AtMine() const;
  void NoteExtra(const TCHAR* Id,const TCHAR* Title,const FString& Text) const;

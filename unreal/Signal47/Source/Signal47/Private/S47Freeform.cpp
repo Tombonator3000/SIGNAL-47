@@ -949,7 +949,7 @@ void FS47FreeformSession::Step(double Dt)
  if(Hide)Hide->Step(D); // N1110
  if(Attention&&!Held())Attention->Step(D); // N1110
  if(DoorLoop&&!Held())DoorLoop->Step(D); // N1110 (N1110-6)
- if(SaroKnows&&!Held())SaroKnows->Step(D); // SARO-KNOWS-20261114
+ if(SaroKnows){SaroKnows->StepCall(Dt);if(!Held())SaroKnows->Step(D);} // SARO-KNOWS-20261114; NUMBER-CALL-20261117: the call goes on with the line's panel open
  if(IndoorDread)IndoorDread->Step(D);
  if(FarmNight)FarmNight->Step(D);
  if(HouseDoors)HouseDoors->Step(D);
