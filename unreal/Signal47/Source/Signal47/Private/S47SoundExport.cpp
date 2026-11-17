@@ -63,6 +63,7 @@ namespace
 		}
 
 		HappeningClips(Live, Out);
+		NumberCallClips(Live, Out); // NUMBER-CALL-20261117
 
 		{ // the receiver's synthesised references, in the order a player meets them on the list: radar, hum, beacon, pulsar
 			static const int32 Index[] = { 7, 8, 9, 6 };
