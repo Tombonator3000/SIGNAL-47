@@ -148,15 +148,19 @@ def render(tag):
 
 def main():
     ap = argparse.ArgumentParser(); ap.add_argument('--out', type=Path, default=K.OUT); ap.add_argument('--render', default='')
-    ap.add_argument('--no-export', action='store_true')
+    ap.add_argument('--no-export', action='store_true'); ap.add_argument('--bake', action='store_true')
+    ap.add_argument('--bake-preview', type=int, default=0, help='small bake size for a pipeline test')
     opt = ap.parse_args(sys.argv[sys.argv.index('--') + 1:] if '--' in sys.argv else [])
     K.OUT = opt.out; K.LABELS.update(json.loads((K.OUT / 'labels.json').read_text()))
     for o in list(bpy.data.objects): bpy.data.objects.remove(o, do_unlink=True)
     mats = K.materials()
     K.build_dash(); K.build_controls(); K.build_steering(); K.build_faces(); K.build_seats(); build_body(); build_wheels()
     rows = K.emit(mats); K.anchors(rows)
-    K.GROUPS.pop('Shell'); K.GROUPS['Body'] = (4096, ('Body',)); K.GROUPS['Wheels'] = (2048, ('WheelFL', 'WheelFR', 'WheelRL', 'WheelRR', 'SpareWheel'))
-    K.unwrap()
+    K.GROUPS.pop('Shell'); K.GROUPS['Body'] = (4096, ('Body',)); K.GROUPS['Wheels'] = (2048, ('WheelFR',), ('WheelFL', 'WheelRL', 'WheelRR', 'SpareWheel'))
+    K.unwrap(); baked = {}
+    if opt.bake or opt.bake_preview:
+        baked = K.bake(opt.bake_preview)
+        for name, row in rows.items(): row['materials'] = [s.material.name for s in bpy.data.objects[name].material_slots]
     body = dict(wheels={name: dict(part=PREFIX + 'Wheel' + name, hub_three_m=K.three((side * HUB_X, HUB_Y[end], HUB_Z)), rolling_radius_m=TYRE_R,
                                    spin_axis_three=[1, 0, 0], mesh_pivot='hub') for name, (side, end) in WHEELS.items()},
                 headlamps_three_m=[K.three((s * .555, NOSE_Y + .04, 1.09)) for s in (-1, 1)],
@@ -165,8 +169,10 @@ def main():
                 lamp_slots=['M_Jeep2_HeadLens', 'M_Jeep2_Amber', 'M_Jeep2_TailRed'], decal='textures/T_Jeep2_Decal.png',
                 bounds_blender_m=dict(length=[TAIL_Y - .29, NOSE_Y + .16], half_width=.90, roll_bar_top=2.29))
     (K.OUT / 'anchors-body.json').write_text(json.dumps(body, indent=1))
-    if not opt.no_export: K.export(rows)
     bpy.ops.wm.save_as_mainfile(filepath=str(K.OUT / 'jeep2-full.blend'))
+    if not opt.no_export:
+        data = json.loads((K.OUT / 'anchors.json').read_text()); data['body'] = body; data['parts'] = rows
+        (K.OUT / 'anchors.json').write_text(json.dumps(data, indent=1)); K.deliver(rows, baked)
     ext = sum(r['triangles'] for n, r in rows.items() if 'Wheel' in n or n.endswith('Body'))
     print('S47_JEEP2_BODY', json.dumps({n: r['triangles'] for n, r in rows.items() if 'Wheel' in n or n.endswith('Body')}), 'exterior_total', ext,
           'all', sum(r['triangles'] for r in rows.values()), flush=True)

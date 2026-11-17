@@ -467,10 +467,20 @@ def build_steering():
     bmesh.ops.translate(s.bm, vec=HUB, verts=s.bm.verts)
 
 
+def slab(part, depth=.0005, uv=(4 / 512, 1 - 4 / 256)):
+    """Give a flat live face a dark back, so its bounds have depth (the importer refuses flat bounds)."""
+    bm = part.bm; lay = bm.loops.layers.uv['UVMap']
+    for face in list(bm.faces):
+        back = bm.faces.new([bm.verts.new(v.co + Vector((0, depth, 0))) for v in reversed(face.verts)])
+        back.material_index = face.material_index
+        for loop in back.loops: loop[lay].uv = uv
+
+
 def build_faces():
     for name, g in DIALS.items():
         p = Part(PREFIX + name + 'Face')
         disc(p, (g['x'], FACE_Y, g['z']), g['r'], 'LiveAtlas', (g['px'][0] / 512, 1 - g['px'][1] / 256), (g['pr'] / 512, g['pr'] / 256), 48)
+        slab(p)
         n = Part('Preview needle ' + name, export=False); a = math.radians(-118 if name == 'Speed' else -20)
         L = g['r'] * .82
         box(n, (g['x'] + math.sin(a) * L / 2, FACE_Y - .003, g['z'] + math.cos(a) * L / 2), (.0025, .001, L), 'LedRed', 0, rot=Euler((0, a, 0)))
@@ -478,6 +488,7 @@ def build_faces():
     x, z, w, h = RADIO['x'], RADIO['z'], RADIO['w'], RADIO['h']
     quad(p, (x - w / 2 + .5135 * w, UNIT_Y - .0008, z + h / 2 - .487 * h), .225, .225 * 64 / 260, 'LiveAtlas', live_uv(70, 176, 330, 240))
     quad(p, (CLOCK['x'], PANEL_Y - .0094, CLOCK['z']), CLOCK['w'], CLOCK['h'], 'LiveAtlas', live_uv(384, 178, 500, 238))
+    slab(p)
 
 
 def build_seats():
@@ -660,7 +671,8 @@ WORN = ['M_Jeep2_' + n for n in ('DashBlack', 'Cream', 'Vinyl', 'Rubber', 'Steel
 
 def unwrap():
     """One shared atlas per group for every painted/worn face; label, live and glass faces keep their own UVs."""
-    for group, (size, names) in GROUPS.items():
+    for group, spec in GROUPS.items():
+        size, names = spec[0], spec[1]
         objs = [bpy.data.objects[PREFIX + n] for n in names]
         bpy.ops.object.select_all(action='DESELECT')
         for o in objs: o.select_set(True)
@@ -677,6 +689,10 @@ def unwrap():
         bpy.ops.uv.average_islands_scale(); bpy.ops.uv.pack_islands(rotate=True, margin=.0015)
         bpy.ops.mesh.reveal(select=False)
         bpy.ops.object.mode_set(mode='OBJECT')
+        for twin in spec[2] if len(spec) > 2 else ():     # identical meshes share the first object's atlas UVs
+            src, dst = objs[0].data.uv_layers.active.data, bpy.data.objects[PREFIX + twin].data.uv_layers.active.data
+            assert len(src) == len(dst), twin
+            for a, b in zip(src, dst): b.uv = a.uv
 
 
 def bake(preview=0):
@@ -693,7 +709,8 @@ def bake(preview=0):
         if m.name in WORN:
             emits[m.name] = m.node_tree.nodes.new('ShaderNodeEmission')
     result = {}
-    for group, (size, names) in GROUPS.items():
+    for group, spec in GROUPS.items():
+        size, names = spec[0], spec[1]; twins = list(spec[2]) if len(spec) > 2 else []
         size = preview or size; objs = [bpy.data.objects[PREFIX + n] for n in names]
         bpy.ops.object.select_all(action='DESELECT')
         for o in objs: o.select_set(True)
@@ -732,7 +749,7 @@ def bake(preview=0):
         nt.links.new(base.outputs['Color'], mix.inputs[6]); nt.links.new(sep.outputs[0], mix.inputs[7]); nt.links.new(mix.outputs[2], p.inputs['Base Color'])
         nt.links.new(sep.outputs[1], p.inputs['Roughness']); nt.links.new(sep.outputs[2], p.inputs['Metallic'])
         nm = nt.nodes.new('ShaderNodeNormalMap'); nt.links.new(normal.outputs['Color'], nm.inputs['Color']); nt.links.new(nm.outputs[0], p.inputs['Normal'])
-        for o in objs:
+        for o in objs + [bpy.data.objects[PREFIX + n] for n in twins]:
             first = None
             for i, slot in enumerate(o.material_slots):
                 if slot.material.name in WORN:
@@ -744,27 +761,115 @@ def bake(preview=0):
             bpy.ops.object.select_all(action='DESELECT'); o.select_set(True); bpy.context.view_layer.objects.active = o
             bpy.ops.object.material_slot_remove_unused()
         result[m.name] = dict(base_color='textures/T_Jeep2_%s_BaseColor.png' % group, normal='textures/T_Jeep2_%s_Normal.png' % group,
-                              occlusion_roughness_metallic='textures/T_Jeep2_%s_ORM.png' % group, normal_format='OpenGL', size_px=size, parts=[PREFIX + n for n in names])
+                              occlusion_roughness_metallic='textures/T_Jeep2_%s_ORM.png' % group, normal_format='OpenGL', size_px=size, parts=[PREFIX + n for n in list(names) + twins])
     (OUT / 'materials.json').write_text(json.dumps(result, indent=1))
     return result
 
 
-def export(rows):
-    (OUT / 'exports').mkdir(parents=True, exist_ok=True)
+PROTECTED = ('M_Jeep2_Labels', 'M_Jeep2_LiveAtlas', 'M_Jeep2_LedRed', 'M_Jeep2_Decal', 'M_Jeep2_Glass', 'M_Jeep2_Lens',
+             'M_Jeep2_HeadLens', 'M_Jeep2_TailRed', 'M_Jeep2_Amber', 'MI_JeepMirrorGlass_Rear', 'MI_JeepMirrorGlass_L', 'MI_JeepMirrorGlass_R')
+FLAT = {'DashBlack': ((.03, .03, .029), .55, 0.), 'Cream': ((.62, .58, .47), .55, 0.), 'Vinyl': ((.03, .028, .026), .55, 0.),
+        'Rubber': ((.02, .02, .02), .85, 0.), 'Steel': ((.33, .33, .32), .45, 1.), 'Chrome': ((.72, .72, .71), .2, 1.), 'Plastic': ((.02, .02, .02), .4, 0.)}
+DEST = '/Game/Licensed/TripoFleet/jeep2'
+
+
+def material_rows(baked):
+    """Rows in the format import_assets.py reads (fieldintegration recipe); baked = bake() result or {}."""
+    rows = []
+    for name, row in baked.items():
+        rows.append(dict(name=name, base_color_linear=[1, 1, 1, 1], roughness=1., metallic=1., normal_format='OpenGL', normal_strength=1.,
+                         textures=dict(base_color=row['base_color'], normal=row['normal']),
+                         packed_metallic_roughness=row['occlusion_roughness_metallic'], occlusion=row['occlusion_roughness_metallic']))
+    for key, (color, rough, metal) in FLAT.items():      # only used when a part was exported without the bake
+        rows.append(dict(name='M_Jeep2_' + key, base_color_linear=[*color, 1], roughness=rough, metallic=metal, textures={}, normal_format='OpenGL'))
+    labels = 'textures/T_Jeep2_Labels.png'
+    rows += [dict(name='M_Jeep2_Labels', base_color_linear=[1, 1, 1, 1], roughness=.6, metallic=0., textures=dict(base_color=labels), alpha_mode='MASK', alpha_cutoff=.4, normal_format='OpenGL'),
+             dict(name='M_Jeep2_Decal', base_color_linear=[1, 1, 1, 1], roughness=.55, metallic=0., textures=dict(base_color='textures/T_Jeep2_Decal.png'), alpha_mode='MASK', alpha_cutoff=.4, normal_format='OpenGL'),
+             dict(name='M_Jeep2_LedRed', base_color_linear=[1, 1, 1, 1], roughness=.4, metallic=0., textures=dict(base_color=labels, emission=labels), emission=[1, .3, .25, 1], emission_strength=4., normal_format='OpenGL'),
+             dict(name='M_Jeep2_LiveAtlas', base_color_linear=[.02, .02, .02, 1], roughness=.6, metallic=0., textures={}, normal_format='OpenGL', runtime_live_atlas=True),
+             dict(name='M_Jeep2_Glass', base_color_linear=[.82, .88, .9, .07], roughness=.06, metallic=0., textures={}, alpha_mode='BLEND', two_sided=True, normal_format='OpenGL'),
+             dict(name='M_Jeep2_Lens', base_color_linear=[.9, .92, .92, .05], roughness=.04, metallic=0., textures={}, alpha_mode='BLEND', normal_format='OpenGL'),
+             dict(name='M_Jeep2_HeadLens', base_color_linear=[.86, .86, .8, 1], roughness=.12, metallic=0., textures={}, vehicle_lamps=True, normal_format='OpenGL'),
+             dict(name='M_Jeep2_TailRed', base_color_linear=[.55, .02, .015, 1], roughness=.25, metallic=0., textures={}, vehicle_lamps=True, normal_format='OpenGL'),
+             dict(name='M_Jeep2_Amber', base_color_linear=[.8, .3, .02, 1], roughness=.25, metallic=0., textures={}, normal_format='OpenGL')]
+    for key in ('Rear', 'L', 'R'):
+        rows.append(dict(name='MI_JeepMirrorGlass_' + key, base_color_linear=[.75, .77, .78, 1], roughness=.04, metallic=1., textures={}, normal_format='OpenGL', runtime_render_target_mirror=key))
+    return rows
+
+
+def deliver(rows, baked):
+    """Three LODs per part, measured, as FBX plus manifest/contract/materials for import_jeep2.py (import_assets.py format)."""
+    import shutil
+    import struct
+    sys.path.insert(0, str(Path(__file__).resolve().parent))
+    import prepare as P
+    root = OUT / 'delivery'; model = root / 'jeep2'
+    if model.exists(): shutil.rmtree(model)
+    (model / 'exports').mkdir(parents=True); (model / 'textures').mkdir()
+    for image in sorted((OUT / 'textures').glob('T_Jeep2_*.png')):
+        if 'LivePreview' not in image.name: shutil.copyfile(image, model / 'textures' / image.name)
+
+    def f32(value): return struct.unpack('<f', struct.pack('<f', value))[0]
+
+    def microfaces(obj):
+        """Unreal stores float32 centimetres and drops zero-area triangles; remove them here so the counts agree (as interior.py)."""
+        bm = bmesh.new(); bm.from_mesh(obj.data); gone = []
+        for face in bm.faces:
+            xyz = [(f32(v.co.x * 100), f32(-v.co.y * 100), f32(v.co.z * 100)) for v in face.verts]
+            a = [f32(xyz[1][i] - xyz[0][i]) for i in range(3)]; b = [f32(xyz[2][i] - xyz[0][i]) for i in range(3)]
+            cross = [f32(f32(a[j] * b[k]) - f32(a[k] * b[j])) for j, k in ((1, 2), (2, 0), (0, 1))]
+            if face.calc_area() < 1e-10 or len(set(xyz)) < 3 or all(c == 0 for c in cross): gone.append(face)
+        if gone:
+            bmesh.ops.delete(bm, geom=gone, context='FACES'); bm.to_mesh(obj.data)
+        bm.free(); return len(gone)
+
+    parts = {}; used_materials = set()
     for name in rows:
-        obj = bpy.data.objects[name]; keep = obj.location.copy(); obj.location = (0, 0, 0)
-        bpy.ops.object.select_all(action='DESELECT'); obj.select_set(True); bpy.context.view_layer.objects.active = obj
-        # Live faces: the native FBX conversion and the shared live material each flip V (as interior.py does).
-        live = name.endswith('Face'); layer = obj.data.uv_layers.active
-        if live:
-            for loop in layer.data: loop.uv = (loop.uv[0], 1 - loop.uv[1])
-        bpy.ops.export_scene.fbx(filepath=str(OUT / 'exports' / (name + '.fbx')), use_selection=True, object_types={'MESH'},
-                                 apply_unit_scale=True, apply_scale_options='FBX_SCALE_UNITS', axis_forward='-Y', axis_up='Z',
-                                 bake_anim=False, use_mesh_modifiers=True, mesh_smooth_type='FACE', use_tspace=True,
-                                 path_mode='AUTO', embed_textures=False, colors_type='LINEAR')
-        obj.location = keep
-        if live:
-            for loop in layer.data: loop.uv = (loop.uv[0], 1 - loop.uv[1])
+        original = bpy.data.objects[name]; keep = original.location.copy(); original.location = (0, 0, 0)
+        heavy = rows[name]['triangles'] > 600
+        for lod, ratio in enumerate((1., .5, .25)):
+            obj = original.copy(); obj.data = original.data.copy(); bpy.context.scene.collection.objects.link(obj)
+            obj.name = name + ('_LOD%d' % lod if lod else '__LOD0'); P.select([obj])
+            me = obj.data
+            for attr in ('Wear', 'wearf'):
+                found = me.attributes.get(attr)
+                if found: me.attributes.remove(found)
+            if lod and heavy:
+                safe = set()
+                for poly in me.polygons:
+                    if me.materials[poly.material_index].name not in PROTECTED: safe.update(poly.vertices)
+                for poly in me.polygons:
+                    if me.materials[poly.material_index].name in PROTECTED: safe.difference_update(poly.vertices)
+                group = obj.vertex_groups.new(name='lod'); group.add(sorted(safe), 1., 'REPLACE')
+                mod = obj.modifiers.new('authored distance detail', 'DECIMATE'); mod.ratio = ratio; mod.vertex_group = 'lod'
+                bpy.ops.object.modifier_apply(modifier=mod.name)
+            mod = obj.modifiers.new('export triangles', 'TRIANGULATE'); bpy.ops.object.modifier_apply(modifier=mod.name)
+            removed = microfaces(obj); me = obj.data
+            lamps = me.color_attributes.new(name='S47VehicleLamps', type='BYTE_COLOR', domain='CORNER')
+            for poly in me.polygons:
+                slot = me.materials[poly.material_index].name
+                color = (1, 0, 0, 1) if slot == 'M_Jeep2_HeadLens' else (0, 1, 0, 1) if slot == 'M_Jeep2_TailRed' else (0, 0, 0, 1)
+                for li in poly.loop_indices: lamps.data[li].color = color
+            live = name.endswith('Face'); layer = me.uv_layers.active
+            export_name = name + ('_LOD%d' % lod if lod else ''); obj.name = export_name
+            bpy.context.view_layer.update(); measured = P.measurements(obj); relative = 'exports/' + export_name + '.fbx'
+            if live:   # native FBX conversion and the shared live material each flip V (as interior.py)
+                for loop in layer.data: loop.uv = (loop.uv[0], 1 - loop.uv[1])
+            P.export_fbx(obj, model / relative)
+            parts.setdefault(name, dict(measured, asset_folder=DEST, pivot_three_m=rows[name]['pivot_three_m'], lods=[]))['lods'].append(dict(measured, lod=lod, fbx=relative, microfaces_removed=removed))
+            used_materials.update(measured['materials'])
+            bpy.data.objects.remove(obj, do_unlink=True)
+        original.location = keep
+    materials = [row for row in material_rows(baked) if row['name'] in used_materials]
+    P.require({row['name'] for row in materials} == used_materials, 'A used material has no import row')
+    anchor_data = json.loads((OUT / 'anchors.json').read_text())
+    P.write_json(model / 'anchors.json', anchor_data); P.write_json(model / 'materials.json', materials)
+    P.write_json(model / 'model_contract.json', dict(version=1, coordinates=P.COORDINATES, parts=parts, status='PREPARED_NATIVE_UNVERIFIED',
+                                                     scope='Original Jeep 2: cab, body, wheels; invented design, no source model', anchors=anchor_data))
+    P.write_json(root / 'manifest.json', dict(version=1, coordinates=P.COORDINATES, models=[dict(
+        id='jeep2', name=PREFIX + 'Body', output_dir=str(model), contract='jeep2/model_contract.json', materials='jeep2/materials.json',
+        status='PREPARED_NATIVE_UNVERIFIED')]))
+    print('S47_JEEP2_DELIVERY', root / 'manifest.json', {n: [l['triangles'] for l in p['lods']] for n, p in parts.items()}, flush=True)
 
 
 def anchors(rows):
@@ -829,12 +934,11 @@ def main():
     bpy.context.scene.unit_settings.system = 'METRIC'
     mats = materials()
     build_dash(); build_controls(); build_steering(); build_faces(); build_seats(); build_shell()
-    rows = emit(mats); data = anchors(rows); unwrap()
+    rows = emit(mats); data = anchors(rows); unwrap(); baked = {}
     if opt.bake or opt.bake_preview:
-        bake(opt.bake_preview)
+        baked = bake(opt.bake_preview)
         for name, row in rows.items(): row['materials'] = [s.material.name for s in bpy.data.objects[name].material_slots]
         anchors(rows)
-    if not opt.no_export: export(rows)
     bpy.ops.wm.save_as_mainfile(filepath=str(OUT / 'jeep2-cab.blend'))
     for image in bpy.data.images:
         if image.name.startswith('T_Jeep2_') and not image.filepath_raw: bpy.data.images.remove(image)
