@@ -2,6 +2,8 @@
 // are made and ended on the game thread; the decoder thread reads only the immutable pack bytes and its own buffers and
 // hands each frame to the render thread; the widgets (the game thread's Slate and MoviePlayer's loading thread) read
 // only atomics and the texture pointer, which is released on the render thread after the widgets stop handing it out.
+// The decoder thread also feeds the sound, piece by piece, to the rooted procedural wave (its queue is single-producer:
+// the game thread queues the first 0.3 s before the thread starts and never again).
 #include "S47Bumper.h"
 
 #include "AudioDevice.h"
@@ -81,8 +83,10 @@ namespace S47BumperLocal
 		S47Bumper::FPack Pack;
 		TArray<uint8> Bytes;              // immutable while the decoder runs
 		UAudioComponent* Audio = nullptr; // rooted while it plays
-		USoundWaveProcedural* Wave = nullptr;
-		int32 WaveBytes = 0;
+		USoundWaveProcedural* Wave = nullptr; // rooted until the decoder (which feeds it) has stopped
+		TArray<int16> Pcm;                // the WAV, interleaved; immutable while the decoder runs
+		int32 Channels = 0, Rate = 0;
+		S47Bumper::FSoundFeed Feed;       // the game thread's before the decoder starts, the decoder's after
 		bool bSoundChecked = false;
 		bool bShot = false;               // -S47BumperShot=: the one picture of the window is taken (or not asked for)
 		int32 ShotTicks = 0;
@@ -97,7 +101,13 @@ namespace S47BumperLocal
 		FRunnableThread* Thread = nullptr;
 		// any thread
 		std::atomic<bool> bShowing{ false }, bHasFrame{ false };
-		std::atomic<double> StartAt{ 0 }, Length{ 0 };
+		std::atomic<bool> bReady{ false };    // StartupReady: the decoder switches to the outro
+		std::atomic<bool> bOver{ false };     // the decoder: the outro's last frame has had its time (or End)
+		std::atomic<bool> bSoundOff{ false }; // the sound never started: the decoder stops feeding it
+		std::atomic<double> StartAt{ 0 };
+		std::atomic<double> SwitchAt{ -1 };   // wall time of the switch to the outro; -1 not decided
+		std::atomic<int32> Frame{ 0 };        // the frame on the screen now
+		std::atomic<int64> FedBytes{ 0 };
 		std::atomic<FSlateTexture2DRHIRef*> Texture{ nullptr };
 		std::atomic<int32> Shown{ 0 }, Late{ 0 }, InFlight{ 0 };
 		std::atomic<uint32> Width{ 0 }, Height{ 0 };
@@ -106,7 +116,30 @@ namespace S47BumperLocal
 
 	double Now() { return FPlatformTime::Seconds() - Run().StartAt.load(); }
 
-	// The decoder: the JPEG for the time now, once per new index; late frames are skipped, at most two uploads wait.
+	// One piece of the tape's sound to the wave: the WAV's samples [From, From + Count), silence where the WAV is shorter.
+	void QueuePiece(USoundWaveProcedural* Wave, const TArray<int16>& Pcm, int32 Channels, int64 From, int64 Count)
+	{
+		if (!Wave || Channels <= 0 || Count <= 0) return;
+		TArray<int16> Piece;
+		Piece.SetNumZeroed(int32(Count * Channels));
+		const int64 Have = FMath::Clamp(int64(Pcm.Num() / Channels) - From, int64(0), Count);
+		if (Have > 0) FMemory::Memcpy(Piece.GetData(), Pcm.GetData() + From * Channels, Have * Channels * sizeof(int16));
+		const int32 Bytes = Piece.Num() * int32(sizeof(int16));
+		Wave->QueueAudio(reinterpret_cast<const uint8*>(Piece.GetData()), Bytes);
+		Run().FedBytes += Bytes;
+	}
+
+	// The sound up to wall time Until (pieces of at most 50 ms, never across a section's edge, nothing after the end).
+	void FeedSound(double Until, double SwitchAt)
+	{
+		FRun& R = Run();
+		int64 From = 0, Count = 0;
+		while (R.Feed.FedUntil() < Until && R.Feed.Next(SwitchAt, FMath::Max(1, R.Rate / 20), From, Count))
+			QueuePiece(R.Wave, R.Pcm, R.Channels, From, Count);
+	}
+
+	// The decoder: the tape's frame for the time now, decoded once per new index (late frames skipped, at most two uploads
+	// waiting), the sound fed 0.3 s ahead, and the switch to the outro decided when READY (or the hold's end) is seen.
 	class FDecoder : public FRunnable
 	{
 	public:
@@ -115,16 +148,29 @@ namespace S47BumperLocal
 		{
 			FRun& R = S47BumperLocal::Run();
 			const TSharedPtr<IImageWrapper> Jpeg = Module.CreateImageWrapper(EImageFormat::JPEG);
-			if (!Jpeg.IsValid()) return 1;
+			if (!Jpeg.IsValid()) { R.bOver = true; return 1; }
 			int32 Last = -1;
 			bool bSaidBad = false;
 			while (!bStop.load())
 			{
-				const int32 Frame = S47Bumper::FrameAt(Now(), Pack.Fps, Pack.Frames);
-				if (Frame >= int32(Pack.Frames)) break;
+				const double T = Now();
+				const bool bFeeding = R.Wave && !R.bSoundOff.load();
+				double Ts = R.SwitchAt.load();
+				if (Pack.HasLoop() && Ts < 0 && (R.bReady.load() || T >= Pack.IntroLen() + S47Bumper::MaxHold))
+				{
+					Ts = S47Bumper::SwitchTime(Pack, bFeeding ? FMath::Max(R.Feed.FedUntil(), T) : T);
+					R.SwitchAt = Ts;
+					Say(FString::Printf(TEXT("S47: bumper switch to the outro at=%.2f (seen at %.2f, %s)"), Ts, T, R.bReady.load() ? TEXT("ready") : TEXT("held too long")));
+				}
+				if (bFeeding) FeedSound(T + 0.30, Ts);
+				const int32 Frame = S47Bumper::FrameAt(Pack, T, Ts);
+				if (Frame >= int32(Pack.Frames)) { R.bOver = true; break; }
+				R.Frame = Frame;
 				if (Frame != Last && R.InFlight.load() < 2)
 				{
-					if (Last >= 0 && Frame > Last + 1) R.Late += Frame - Last - 1;
+					// (the loop turning over and the jump to the outro are not lateness: only frames passed over in the tape's order count)
+					const int32 Expected = Pack.HasLoop() && Last >= 0 && Last < int32(Pack.OutroStart()) && Frame >= int32(Pack.OutroStart()) ? int32(Pack.OutroStart()) : Last + 1;
+					if (Last >= 0 && Frame > Expected) R.Late += Frame - Expected;
 					else if (Last < 0 && Frame > 0) R.Late += Frame;
 					Last = Frame;
 					TArray<uint8> Raw;
@@ -143,9 +189,8 @@ namespace S47BumperLocal
 					}
 					else if (!bSaidBad) { bSaidBad = true; Say(FString::Printf(TEXT("S47: bumper frame %d does not decode as a %ux%u JPEG; skipped"), Frame, Pack.Width, Pack.Height)); }
 				}
-				// to the next frame's start, never longer than 20 ms (the stop flag), never a busy loop
-				const double Next = double(Frame + 1) / Pack.Fps - Now();
-				FPlatformProcess::SleepNoStats(float(FMath::Clamp(Next, 0.002, 0.02)));
+				// short naps: a new frame within 4 ms of its time, the stop flag and the sound's 0.3 s lead well kept
+				FPlatformProcess::SleepNoStats(0.004f);
 			}
 			return 0;
 		}
@@ -311,7 +356,7 @@ namespace S47BumperLocal
 			bSaved = FFileHelper::SaveArrayToFile(Png, *Path);
 		}
 		Say(FString::Printf(TEXT("S47: bumper shot %s t=%.2f frame=%d %dx%d: %s"), bSaved ? TEXT("saved") : TEXT("FAILED"), Now(),
-			S47Bumper::FrameAt(Now(), R.Pack.Fps, R.Pack.Frames), Size.X, Size.Y, *Path));
+			R.Frame.load(), Size.X, Size.Y, *Path));
 	}
 
 	bool Tick(float)
@@ -321,17 +366,19 @@ namespace S47BumperLocal
 		{
 			DebugShot();
 			// The sound is only started by an audio device update. If the one forced at the start did not take, it would come in
-			// some twenty seconds late, out of step with the picture: then the picture plays alone.
-			if (!R.bSoundChecked && R.Wave && Now() > 1)
+			// some twenty seconds late, out of step with the picture: then the picture plays alone. (Pulled = queued - waiting.
+			// The wave stays rooted and the decoder only stops feeding it: it may be in the middle of a piece.)
+			if (!R.bSoundChecked && R.Audio && Now() > 1)
 			{
 				R.bSoundChecked = true;
-				if (R.Wave->GetAvailableAudioByteCount() >= R.WaveBytes)
+				if (R.FedBytes.load() - R.Wave->GetAvailableAudioByteCount() <= 0)
 				{
 					Say(FString::Printf(TEXT("S47: bumper sound had not started by t=%.2f; stopped so the picture plays silent"), Now()));
-					StopSound();
+					R.bSoundOff = true;
+					R.Audio->Stop();
 				}
 			}
-			if (Now() >= R.Length.load()) End(TEXT("finished"));
+			if (R.bOver.load()) End(TEXT("finished"));
 			return true;
 		}
 		if (R.bReleasePending && !MoviePlaying()) ReleaseTexture();
@@ -344,7 +391,11 @@ namespace S47BumperLocal
 	void LogEnd(const TCHAR* Reason, double T)
 	{
 		const FRun& R = Run();
-		Say(FString::Printf(TEXT("S47: bumper END reason=%s t=%.2f shown=%d late=%d ready_at=%.2f"), Reason, T, R.Shown.load(), R.Late.load(), R.ReadyAt));
+		// held: the seconds spent in the loop (to the switch, or to now when it never came)
+		const double Ts = R.SwitchAt.load();
+		const double Held = R.Pack.HasLoop() ? FMath::Max(0.0, (Ts >= 0 ? FMath::Min(T, Ts) : T) - R.Pack.IntroLen()) : 0.0;
+		Say(FString::Printf(TEXT("S47: bumper END reason=%s t=%.2f shown=%d late=%d ready_at=%.2f held=%.2f switch_at=%.2f"),
+			Reason, T, R.Shown.load(), R.Late.load(), R.ReadyAt, Held, Ts));
 	}
 
 	void End(const TCHAR* Reason)
@@ -354,8 +405,10 @@ namespace S47BumperLocal
 		const double T = Now();
 		R.bActive = false;
 		R.bShowing = false;
-		StopDecoder();
+		R.bOver = true;
+		StopDecoder(); // (first: it feeds the wave)
 		StopSound();
+		R.Pcm.Empty();
 		if (R.Layer.IsValid() && GEngine && GEngine->GameViewport) GEngine->GameViewport->RemoveViewportWidgetContent(R.Layer.ToSharedRef());
 		R.Layer.Reset();
 		LogEnd(Reason, T);
@@ -379,7 +432,7 @@ namespace S47BumperLocal
 		RemoveInput();
 	}
 
-	// The PCM16 the procedural wave gets, once and whole; empty when the file is missing or not what the tape needs.
+	// The WAV as interleaved PCM16, kept whole for the decoder to feed from; false when it is missing or not what the tape needs.
 	bool LoadSound(int32& Channels, int32& Rate, TArray<int16>& Pcm, FString& Why)
 	{
 		const FString Path = FPaths::ProjectContentDir() / TEXT("Audio/Raw/tv/bumper.wav");
@@ -398,24 +451,23 @@ namespace S47BumperLocal
 	}
 
 	// The sound on the main device, world-less, UI, ignored by the map load's flushes; started now, not at the next engine tick.
+	// The first 0.3 s are queued here; the decoder feeds the rest. Sets the tape's start time when the mixer starts pulling.
 	FString StartSound()
 	{
 		FRun& R = Run();
-		int32 Channels = 0, Rate = 0;
-		TArray<int16> Pcm;
 		FString Why;
-		if (!LoadSound(Channels, Rate, Pcm, Why)) return Why;
+		if (!LoadSound(R.Channels, R.Rate, R.Pcm, Why)) { R.Pcm.Empty(); return Why; }
 		FAudioDevice* Device = GEngine ? GEngine->GetMainAudioDeviceRaw() : nullptr;
-		if (!Device) return TEXT("nodevice");
+		if (!Device) { R.Pcm.Empty(); return TEXT("nodevice"); }
+		R.Feed.Init(R.Pack, uint32(R.Rate));
 		R.Wave = NewObject<USoundWaveProcedural>(GetTransientPackage());
 		R.Wave->AddToRoot();
-		R.Wave->SetSampleRate(uint32(Rate));
-		R.Wave->NumChannels = Channels;
-		R.Wave->Duration = INDEFINITELY_LOOPING_DURATION; // (as the engine's own streamed voice: the end is ours)
+		R.Wave->SetSampleRate(uint32(R.Rate));
+		R.Wave->NumChannels = R.Channels;
+		R.Wave->Duration = INDEFINITELY_LOOPING_DURATION; // (as the engine's own streamed voice: the end is ours; running dry is silence)
 		R.Wave->SoundGroup = SOUNDGROUP_Default;
 		R.Wave->bLooping = false;
-		R.WaveBytes = Pcm.Num() * int32(sizeof(int16));
-		R.Wave->QueueAudio(reinterpret_cast<const uint8*>(Pcm.GetData()), R.WaveBytes);
+		FeedSound(0.30, -1);
 		R.Audio = NewObject<UAudioComponent>(GetTransientPackage());
 		R.Audio->AddToRoot();
 		R.Audio->bAutoActivate = false;
@@ -435,10 +487,10 @@ namespace S47BumperLocal
 			FAudioCommandFence Fence;
 			Fence.BeginFence();
 			Fence.Wait();
-			FPlatformProcess::SleepNoStats(0.005f);
-			bStarted = R.Wave->GetAvailableAudioByteCount() < R.WaveBytes;
+			bStarted = R.Wave->GetAvailableAudioByteCount() < R.FedBytes.load();
+			if (!bStarted) FPlatformProcess::SleepNoStats(0.005f);
 		}
-		return FString::Printf(TEXT("%dch@%dHz,%s"), Channels, Rate, bStarted ? TEXT("started") : TEXT("unconfirmed"));
+		return FString::Printf(TEXT("%dch@%dHz,%s"), R.Channels, R.Rate, bStarted ? TEXT("started") : TEXT("unconfirmed"));
 	}
 
 	void Start()
@@ -452,13 +504,12 @@ namespace S47BumperLocal
 		{
 			R.Width = R.Pack.Width;
 			R.Height = R.Pack.Height;
-			R.Length = S47Bumper::Length(R.Pack.Fps, R.Pack.Frames);
 			IImageWrapperModule& Module = FModuleManager::LoadModuleChecked<IImageWrapperModule>(TEXT("ImageWrapper"));
 			FSlateTexture2DRHIRef* Tex = new FSlateTexture2DRHIRef(R.Pack.Width, R.Pack.Height, PF_B8G8R8A8, nullptr, TexCreate_Dynamic | TexCreate_ShaderResource, true);
 			BeginInitResource(Tex);
 			R.Texture = Tex;
+			// the picture's clock starts with the sound (its queue counts its own time from its first sample)
 			const FString Sound = StartSound();
-			// the picture's clock starts with the sound
 			R.StartAt = FPlatformTime::Seconds();
 			R.bActive = true;
 			R.bShowing = true;
@@ -469,6 +520,7 @@ namespace S47BumperLocal
 				delete R.Decoder; R.Decoder = nullptr;
 				R.bActive = false; R.bShowing = false;
 				StopSound();
+				R.Pcm.Empty();
 				ReleaseTexture();
 				R.Bytes.Empty();
 				Say(TEXT("S47: bumper END reason=disabled t=0.00 shown=0 late=0 ready_at=-1.00 (no thread)"));
@@ -477,8 +529,10 @@ namespace S47BumperLocal
 			AddInput();
 			R.Ticker = FTSTicker::GetCoreTicker().AddTicker(FTickerDelegate::CreateStatic(&Tick), 0.f);
 			R.PreExit = FCoreDelegates::OnEnginePreExit.AddStatic(&OnPreExit);
-			Say(FString::Printf(TEXT("S47: bumper START frames=%u fps=%u size=%ux%u length=%.2fs sound=%s"),
-				R.Pack.Frames, R.Pack.Fps, R.Pack.Width, R.Pack.Height, R.Length.load(), *Sound));
+			// length: the fixed part (001: all of it; 002: intro + outro, the loop's turns come on top)
+			Say(FString::Printf(TEXT("S47: bumper START frames=%u fps=%u size=%ux%u length=%.2fs loop=%u+%u outro=%u sound=%s"),
+				R.Pack.Frames, R.Pack.Fps, R.Pack.Width, R.Pack.Height, S47Bumper::Length(R.Pack.Fps, R.Pack.Frames - R.Pack.LoopFrames),
+				R.Pack.LoopStart, R.Pack.LoopFrames, R.Pack.HasLoop() ? R.Pack.Frames - R.Pack.OutroStart() : 0u, *Sound));
 			return;
 		}
 		R.Bytes.Empty();
@@ -494,24 +548,29 @@ bool S47Bumper::ParsePack(const uint8* Bytes, int64 Num, FPack& Out, FString& Er
 	Out = FPack();
 	if (!Bytes || Num < 32) { Error = TEXT("shorter than a header"); return false; }
 	if (Num > MaxPackBytes) { Error = TEXT("larger than 96 MB"); return false; }
-	if (FMemory::Memcmp(Bytes, "S47TV001", 8)) { Error = TEXT("not S47TV001"); return false; }
+	const bool bV2 = !FMemory::Memcmp(Bytes, "S47TV002", 8);
+	if (!bV2 && FMemory::Memcmp(Bytes, "S47TV001", 8)) { Error = TEXT("neither S47TV001 nor S47TV002"); return false; }
 	using S47BumperLocal::U32;
 	const uint32 Fps = U32(Bytes + 8), W = U32(Bytes + 12), H = U32(Bytes + 16), N = U32(Bytes + 20);
+	const uint32 LoopStart = bV2 ? U32(Bytes + 24) : 0, LoopFrames = bV2 ? U32(Bytes + 28) : 0;
+	const int64 Table = bV2 ? 32 : 24;
 	if (Fps < 1 || Fps > 30) { Error = FString::Printf(TEXT("fps %u outside 1..30"), Fps); return false; }
 	if (!W || !H || (W & 1) || (H & 1) || W > 1024 || H > 768) { Error = FString::Printf(TEXT("size %ux%u not even and at most 1024x768"), W, H); return false; }
 	if (N < 1 || N > 18000) { Error = FString::Printf(TEXT("%u frames outside 1..18000"), N); return false; }
-	const int64 First = 24 + 4 * (int64(N) + 1);
+	if (bV2 && (LoopStart < 1 || LoopFrames < 1 || int64(LoopStart) + LoopFrames >= int64(N)))
+	{ Error = FString::Printf(TEXT("loop %u+%u of %u frames: an intro, a loop and an outro of at least one frame each are needed"), LoopStart, LoopFrames, N); return false; }
+	const int64 First = Table + 4 * (int64(N) + 1);
 	if (First > Num) { Error = TEXT("offset table runs past the end"); return false; }
 	Out.Offsets.Reserve(N + 1);
 	for (uint32 I = 0; I <= N; ++I)
 	{
-		const uint32 At = U32(Bytes + 24 + 4 * I);
+		const uint32 At = U32(Bytes + Table + 4 * I);
 		if ((I == 0 && At != First) || (I > 0 && At <= Out.Offsets.Last()) || int64(At) > Num)
 		{ Error = FString::Printf(TEXT("offset %u (%u) out of order"), I, At); Out = FPack(); return false; }
 		Out.Offsets.Add(At);
 	}
 	if (int64(Out.Offsets.Last()) != Num) { Error = TEXT("the last offset is not the file's size (truncated?)"); Out = FPack(); return false; }
-	Out.Fps = Fps; Out.Width = W; Out.Height = H; Out.Frames = N;
+	Out.Fps = Fps; Out.Width = W; Out.Height = H; Out.Frames = N; Out.LoopStart = LoopStart; Out.LoopFrames = LoopFrames;
 	return true;
 }
 
@@ -522,6 +581,59 @@ int32 S47Bumper::FrameAt(double Seconds, uint32 Fps, uint32 Frames)
 	// (a hair over, so that 0.04 s at 25 fps is frame 1 and not 0.9999999)
 	const double F = FMath::FloorToDouble(Seconds * Fps + 1e-9);
 	return F >= double(Frames) ? int32(Frames) : int32(F);
+}
+
+int32 S47Bumper::FrameAt(const FPack& P, double Seconds, double SwitchAt)
+{
+	if (!P.HasLoop()) return FrameAt(Seconds, P.Fps, P.Frames);
+	if (!(Seconds > 0)) return 0;
+	const double Intro = P.IntroLen();
+	if (SwitchAt >= 0 && Seconds >= SwitchAt)
+	{
+		const double F = FMath::FloorToDouble((Seconds - SwitchAt) * P.Fps + 1e-9);
+		return F >= double(P.Frames - P.OutroStart()) ? int32(P.Frames) : int32(P.OutroStart() + uint32(F));
+	}
+	if (Seconds < Intro) return FMath::Min(int32(FMath::FloorToDouble(Seconds * P.Fps + 1e-9)), int32(P.LoopStart) - 1);
+	const int64 F = int64(FMath::FloorToDouble((Seconds - Intro) * P.Fps + 1e-9));
+	return int32(P.LoopStart + uint32(F % int64(P.LoopFrames)));
+}
+
+bool S47Bumper::FSoundFeed::Next(double SwitchAt, int64 Max, int64& From, int64& Count)
+{
+	const bool bLoop = LoopFrames > 0;
+	for (int32 Guard = 0; Guard < 8; ++Guard)
+	{
+		int64 End = 0;
+		if (Section == 0)
+		{
+			End = SampleOf(bLoop ? LoopStart : Frames);
+			if (Pos >= End)
+			{
+				if (!bLoop) { Section = 3; return false; }
+				if (SwitchAt >= 0) { Section = 2; Pos = SampleOf(LoopStart + LoopFrames); }
+				else Section = 1;
+				continue;
+			}
+		}
+		else if (Section == 1)
+		{
+			if (SwitchAt >= 0 && FedUntil() >= SwitchAt - 1e-9) { Section = 2; Pos = SampleOf(LoopStart + LoopFrames); continue; }
+			End = SampleOf(LoopStart + LoopFrames);
+			if (Pos >= End) { Pos = SampleOf(LoopStart); continue; }
+		}
+		else if (Section == 2)
+		{
+			End = SampleOf(Frames);
+			if (Pos >= End) { Section = 3; return false; }
+		}
+		else return false;
+		From = Pos;
+		Count = FMath::Min(End - Pos, FMath::Max(Max, int64(1)));
+		Pos += Count;
+		Fed += Count;
+		return true;
+	}
+	return false;
 }
 
 double S47Bumper::Length(uint32 Fps, uint32 Frames) { return Fps ? double(Frames) / Fps : 0; }
@@ -586,6 +698,64 @@ bool S47Bumper::SelfTest(TArray<FString>& Out)
 		Check(TEXT("a whole second at 30 fps is frame 30"), FrameAt(1.0, 30, 900) == 30 && FrameAt(29.99, 30, 900) == 899 && FrameAt(30.0, 30, 900) == 900);
 		Check(TEXT("no fps or no frames is over at once"), FrameAt(1, 0, 10) == 10 && FrameAt(1, 25, 0) == 0);
 	}
+	// S47TV002: a header of 32 bytes; N frames of one byte each
+	auto MakeV2 = [](uint32 N, uint32 LoopStart, uint32 LoopFrames) -> TArray<uint8>
+	{
+		TArray<uint8> B;
+		auto Put = [&B](uint32 V) { for (int32 I = 0; I < 4; ++I) B.Add(uint8(V >> (8 * I))); };
+		for (const char C : { 'S', '4', '7', 'T', 'V', '0', '0', '2' }) B.Add(uint8(C));
+		Put(10); Put(4); Put(2); Put(N); Put(LoopStart); Put(LoopFrames);
+		const uint32 First = 32 + 4 * (N + 1);
+		for (uint32 I = 0; I <= N; ++I) Put(First + I);
+		for (uint32 I = 0; I < N; ++I) B.Add(uint8(I));
+		return B;
+	};
+	{
+		const TArray<uint8> V2 = MakeV2(5, 2, 2);
+		Check(TEXT("a 002 pack parses with its loop"), ParsePack(V2.GetData(), V2.Num(), P, Err) && P.Frames == 5 && P.LoopStart == 2 && P.LoopFrames == 2 && P.OutroStart() == 4 && P.Offsets[0] == 56, Err);
+		const TArray<uint8> NoIntro = MakeV2(5, 0, 2), NoLoop = MakeV2(5, 2, 0), NoOutro = MakeV2(5, 2, 3), Past = MakeV2(5, 4, 3);
+		Check(TEXT("a 002 pack without intro, loop or outro is refused"), !ParsePack(NoIntro.GetData(), NoIntro.Num(), P, Err) && !ParsePack(NoLoop.GetData(), NoLoop.Num(), P, Err)
+			&& !ParsePack(NoOutro.GetData(), NoOutro.Num(), P, Err) && !ParsePack(Past.GetData(), Past.Num(), P, Err));
+		TArray<uint8> Cut = V2; Cut.Pop();
+		Check(TEXT("a truncated 002 pack is refused"), !ParsePack(Cut.GetData(), Cut.Num(), P, Err));
+		const TArray<uint8> V1 = Make(10, 4, 2);
+		Check(TEXT("a 001 pack has no loop"), ParsePack(V1.GetData(), V1.Num(), P, Err) && !P.HasLoop() && P.LoopStart == 0 && FMath::IsNearlyEqual(P.IntroLen(), 0.2));
+	}
+	{
+		// 10 fps, 30 frames: intro 0..9 (1 s), loop 10..19 (1 s a turn), outro 20..29 (1 s)
+		FPack T; T.Fps = 10; T.Frames = 30; T.LoopStart = 10; T.LoopFrames = 10;
+		Check(TEXT("the intro"), FrameAt(T, 0, -1) == 0 && FrameAt(T, -1, -1) == 0 && FrameAt(T, 0.55, -1) == 5 && FrameAt(T, 0.999, -1) == 9);
+		Check(TEXT("the loop's first turn"), FrameAt(T, 1.0, -1) == 10 && FrameAt(T, 1.55, -1) == 15 && FrameAt(T, 1.999, -1) == 19);
+		Check(TEXT("the loop turns over and over"), FrameAt(T, 2.0, -1) == 10 && FrameAt(T, 2.95, -1) == 19 && FrameAt(T, 5.3, -1) == 13 && FrameAt(T, 101.05, -1) == 10,
+			FString::FromInt(FrameAt(T, 5.3, -1)));
+		Check(TEXT("a switch mid-loop: the loop until then, the outro from it"), FrameAt(T, 2.34, 2.35) == 13 && FrameAt(T, 2.35, 2.35) == 20 && FrameAt(T, 3.34, 2.35) == 29);
+		Check(TEXT("the tape is over when the outro's last frame has had its time"), FrameAt(T, 3.35, 2.35) == 30 && FrameAt(T, 50, 2.35) == 30);
+		Check(TEXT("READY in the intro: straight from the intro to the outro"), SwitchTime(T, 0.4) == 1.0 && FrameAt(T, 0.99, 1.0) == 9 && FrameAt(T, 1.0, 1.0) == 20
+			&& FrameAt(T, 1.99, 1.0) == 29 && FrameAt(T, 2.0, 1.0) == 30);
+		Check(TEXT("READY in the loop: the switch where the sound is queued to"), SwitchTime(T, 1.7) == 1.7);
+		FPack V1; V1.Fps = 25; V1.Frames = 50;
+		Check(TEXT("001 is unchanged and ignores a switch"), FrameAt(V1, 1.0, 0.5) == 25 && FrameAt(V1, 2.0, 0.5) == 50 && FrameAt(V1, 1.999, -1) == 49);
+
+		// the sound in the same sections: 100 samples a second, so frame I starts at sample 10 * I; pieces of at most 7 or 10
+		auto FeedTo = [](S47Bumper::FSoundFeed& F, double Ts, int64 Until, int64& LastFrom) { int64 From = 0, Count = 0; bool bMore = true; while (F.Fed < Until && (bMore = F.Next(Ts, 10, From, Count))) LastFrom = From; return bMore; };
+		S47Bumper::FSoundFeed F; F.Init(T, 100);
+		int64 LastFrom = -1, From = 0, Count = 0;
+		bool bEdges = true;
+		while (F.Fed < 100) { F.Next(-1, 7, From, Count); bEdges &= From + Count <= 100; }
+		Check(TEXT("the sound's intro: pieces end at the loop's edge"), bEdges && F.Fed == 100 && F.Pos == 100);
+		FeedTo(F, -1, 250, LastFrom);
+		Check(TEXT("the sound's loop turns over at the outro's edge"), F.Section == 1 && F.Fed == 250 && F.Pos == 150, FString::Printf(TEXT("%lld %lld"), F.Fed, F.Pos));
+		const double Ts = F.FedUntil();
+		Check(TEXT("a switch: the next piece is the outro's first sample"), F.Next(Ts, 7, From, Count) && From == 200 && F.Section == 2);
+		const bool bLeft = FeedTo(F, Ts, 100000, LastFrom);
+		Check(TEXT("the outro plays to the end, then nothing"), !bLeft && F.Fed == 350 && F.Section == 3 && !F.Next(Ts, 7, From, Count));
+		S47Bumper::FSoundFeed G; G.Init(T, 100);
+		FeedTo(G, 1.0, 100, LastFrom);
+		Check(TEXT("the sound: READY in the intro goes straight to the outro"), G.Next(1.0, 7, From, Count) && From == 200 && G.Section == 2);
+		S47Bumper::FSoundFeed H; H.Init(V1, 100);
+		FeedTo(H, -1, 100000, LastFrom);
+		Check(TEXT("the sound of a 001 tape: straight through, then nothing"), H.Fed == 200 && H.Section == 3);
+	}
 	return bOk;
 }
 
@@ -613,6 +783,7 @@ void S47Bumper::StartupReady()
 	S47BumperLocal::FRun& R = S47BumperLocal::Run();
 	if (!R.bActive) return;
 	R.ReadyAt = S47BumperLocal::Now();
+	R.bReady = true; // (the decoder turns from the loop to the outro)
 	// the loading screen goes now: the tape stays, over the title, until it ends or is skipped
 	if (!R.Layer.IsValid() && GEngine && GEngine->GameViewport)
 	{
@@ -637,7 +808,7 @@ bool S47Bumper::Playing() { return S47BumperLocal::Run().bActive; }
 bool S47Bumper::Showing()
 {
 	const S47BumperLocal::FRun& R = S47BumperLocal::Run();
-	return R.bShowing.load() && S47BumperLocal::Now() < R.Length.load();
+	return R.bShowing.load() && !R.bOver.load();
 }
 
 void S47Bumper::WhenOver(TFunction<void()> Fn)
