@@ -18,6 +18,7 @@
 #include "S47Script.h"
 #include "S47StoryDirector.h"
 #include "S47FieldRadio.h"
+#include "S47Predecessor.h"
 #include "S47Places.h"
 #include "S47LandPlaceFixes.h"
 #include "S47Walker.h"
@@ -471,7 +472,7 @@ void FS47Happenings::StepPlaceMarks()
   {
    RumorTry=Paced+40;S.bKnown=true;
    const FString Named=Spoken(S.Title);
-   Tip({PlaceWord(Id,Named,false)},TEXT("old"),PlaceWord(Id,Named,true));
+   Tip({PlaceWord(Id,Named,false)},TEXT("old"),PlaceWord(Id,Named,true),nullptr,FS47Predecessor::WillAsk(M,FS47Predecessor::AskAt(M,*Id,S.Place,true,S.X,S.Z))); // DALEHINT-20261117
    if(F->Places)F->Places->Hear(S.Place);
    UE_LOG(LogS47NightPlaces,Display,TEXT("S47: night place %s at %s: talked of on an evening after"),*Id,*S.Title);
    M->RequestAutosave();
@@ -502,7 +503,7 @@ void FS47Happenings::StepPlaceWords()
   if(Away<=H->MaxM)continue; // near enough to hear it for himself
   if(NeedsStill(Id)&&!PlaceStill(S47Weather::Now(F->Seed(),int32(FMath::FloorToDouble(Clock/86400.))+1,FMath::Fmod(Clock,86400.)).Mph))continue;
   PlaceWordNight.Add(Id,Night);RumorTry=Paced+40;
-  Tip({PlaceWord(Id,FString(),false)},TEXT("man"),PlaceWord(Id,FString(),true));
+  Tip({PlaceWord(Id,FString(),false)},TEXT("man"),PlaceWord(Id,FString(),true),nullptr,FS47Predecessor::WillAsk(M,FS47Predecessor::AskAt(M,*Id,P->Id))); // DALEHINT-20261117
   if(F->Places)F->Places->Hear(P->Id);
   UE_LOG(LogS47NightPlaces,Display,TEXT("S47: night place %s told of on the air, the player %.0f m off"),*Id,Away);
   return;

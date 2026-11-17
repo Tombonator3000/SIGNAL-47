@@ -11,6 +11,7 @@
 #include "S47Rhythm.h"
 #include "S47Taken.h"
 #include "S47FieldRadio.h"
+#include "S47Predecessor.h"
 #include "S47FarmSite.h"
 #include "S47FarmScares.h"
 #include "S47FarmWorld.h"
@@ -1008,7 +1009,7 @@ void FS47FreeformDirector::Apply()
    const bool bMotel=Region==TEXT("motel");
    const FString Caller=bMotel?TEXT("The night clerk at the Sierra Motor Court"):Region==TEXT("caliche")||Region==TEXT("diner")?TEXT("Somebody in town"):Region==TEXT("saro")?TEXT("A trucker on the highway"):Region==TEXT("farm")?TEXT("A caller on the county road"):TEXT("A rancher on the county road");
    const FString Tip=LightsTip((M->Freeform->Day()-1)/7,Caller,bMotel?FString(TEXT("the lot")):LightPlaceTitle(LightPlace));
-   FS47FieldRadio::Report(M,Tip); // CB-WALKIE-20261108: the CB at hand, else Dale passes it on over the walkie
+   FS47FieldRadio::Report(M,Tip,FS47Predecessor::WillAsk(M,FS47Predecessor::AskAt(M,TEXT("lights"),LightPlace))); // CB-WALKIE-20261108 (DALEHINT-20261117: his word there)
   }
   // LOOP-R4C: lights over the land mean something: the barn is heard within ten minutes (StepBarn)
   if(Event==TEXT("farm_lights")){BarnFrom=M->Freeform->Clock();UE_LOG(LogS47FreeformDirector,Display,TEXT("S47: farm lights: the barn will be heard within %.0f min"),BarnLatest/60.);}
@@ -1035,7 +1036,7 @@ void FS47FreeformDirector::Apply()
   if(Event==TEXT("landing_trace")&&!PlaceId.IsEmpty()&&!Near(Anchor,60))
   {
    const FString Tip=FString::Printf(TEXT("A rancher says something came down near %s a while ago, a flash and no sound. He would rather not go and look."),*LightPlaceTitle(PlaceId));
-   FS47FieldRadio::Report(M,Tip); // CB-WALKIE-20261108: the CB at hand, else Dale passes it on over the walkie
+   FS47FieldRadio::Report(M,Tip,FS47Predecessor::WillAsk(M,FS47Predecessor::AskAt(M,TEXT("trace"),PlaceId))); // CB-WALKIE-20261108 (DALEHINT-20261117: his word there)
   }
   if(Instrument(Event)){M->Freeform->SetPhenomenon(Event);M->Freeform->SetAnomaly(true);}
   if(Event==TEXT("s03_failure")&&M->Freeform->Field)
