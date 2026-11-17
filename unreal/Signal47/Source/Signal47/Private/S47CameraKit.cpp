@@ -21,6 +21,7 @@
 #include "S47Openings.h"
 #include "S47PaleBody.h"
 #include "S47RoswellBrain.h"
+#include "S47Taken.h"
 #include "S47Three.h"
 #include "S47UI.h"
 #include "S47Walker.h"
@@ -107,7 +108,7 @@ namespace S47CameraKitLocal
 	TSharedPtr<FS47InvasionVoices>& Voices() { static TSharedPtr<FS47InvasionVoices> V; return V; }
 	bool bVoicesTried = false;
 	S47AlienAI::EKind KindOf(int32 Who) { return Who == 2 ? S47AlienAI::EKind::Tall : Who == 1 ? S47AlienAI::EKind::Pale : S47AlienAI::EKind::Small; }
-	// LOOP-R10A: the first voice held back at the flash: whose, and until when (real seconds); -1 none
+	// LOOP-R10A: the first voice held back at the flash: whose, and until when (the game's clock); -1 none
 	struct FHeld { int32 Who = -1; double Until = 0; };
 	FHeld& Held() { static FHeld H; return H; }
 	FS47InvasionVoices* VoicesFor(US47Main* M)
@@ -147,22 +148,41 @@ bool S47CameraKit::FirstVoiceMay(double Dist, double Look)
 	return S47InvasionVoice::FreeformFirstMay(Dist, Look) && Dist < S47InvasionVoice::VoiceReach;
 }
 
-void S47CameraKit::StepFirstVoice(US47Main* M)
+void S47CameraKit::ForgetFirstVoice() { S47CameraKitLocal::Held() = {}; }
+int32 S47CameraKit::FirstHeldWho() { return S47CameraKitLocal::Held().Who; }
+
+bool S47CameraKit::HoldFirst(bool bFirstHad, int32 Who, double Clock)
+{
+	if (bFirstHad) return false;
+	S47CameraKitLocal::Held() = { Who, Clock + FirstWaitSeconds };
+	return true;
+}
+
+S47CameraKit::EFirst S47CameraKit::FirstStep(double Clock, bool bMayNow, const TOptional<FVector>& Mouth, const FVector& Ear, double Yaw, double& OutDist, double& OutLook)
+{
+	S47CameraKitLocal::FHeld& H = S47CameraKitLocal::Held();
+	if (H.Who < 0) return EFirst::None;
+	if (Clock > H.Until) { H.Who = -1; return EFirst::Lapse; }
+	if (!bMayNow || !Mouth) return EFirst::Wait;
+	OutDist = FVector::Dist(*Mouth, Ear); OutLook = LookAt(Yaw, Ear, *Mouth);
+	if (!FirstVoiceMay(OutDist, OutLook)) return EFirst::Wait;
+	H.Who = -1;
+	return EFirst::Say;
+}
+
+void S47CameraKit::StepFirstVoice(US47Main* M, bool bMayNow)
 {
 	namespace L = S47CameraKitLocal;
-	L::FHeld& H = L::Held();
-	if (H.Who < 0) return;
-	if (!M || !M->IsFreeform() || !M->Freeform || !M->Player || !M->Audio || FPlatformTime::Seconds() > H.Until)
-	{
-		UE_LOG(LogS47CameraKit, Display, TEXT("S47: camera flash: the held first voice lapsed (kind %d never behind the player in time); the next encounter is the first"), H.Who);
-		H.Who = -1; return;
-	}
-	const TOptional<FVector> Mouth = L::MouthOf(M, H.Who);
-	if (!Mouth) return;
-	const FVector Ear = L::EarOf(M, *Mouth);
-	const double Dist = FVector::Dist(*Mouth, Ear), Look = LookAt(M->Player->Yaw, Ear, *Mouth);
-	if (!FirstVoiceMay(Dist, Look)) return;
-	const int32 Who = H.Who; H.Who = -1;
+	const int32 Who = L::Held().Who;
+	if (Who < 0) return;
+	if (!M || !M->IsFreeform() || !M->Freeform || !M->Player || !M->Audio) { ForgetFirstVoice(); return; }
+	const bool bMay = bMayNow && !(M->Freeform->Taken && M->Freeform->Taken->Busy());
+	const TOptional<FVector> Mouth = bMay ? L::MouthOf(M, Who) : TOptional<FVector>();
+	const FVector Ear = L::EarOf(M, Mouth.Get(FVector::ZeroVector));
+	double Dist = 0, Look = 0;
+	const EFirst Got = FirstStep(M->Freeform->Clock(), bMay, Mouth, Ear, M->Player->Yaw, Dist, Look);
+	if (Got == EFirst::Lapse) { UE_LOG(LogS47CameraKit, Display, TEXT("S47: camera flash: the held first voice lapsed (kind %d never behind the player in time); the next encounter is the first"), Who); }
+	if (Got != EFirst::Say) return;
 	FS47InvasionVoices* V = L::VoicesFor(M);
 	const bool bSaid = V && V->Say(L::KindOf(Who), S47InvasionVoice::EEvent::Notice, *Mouth, Ear, FPlatformTime::Seconds(), 4700 + Who, S47InvasionVoice::FreeformScale);
 	if (!bSaid) M->Audio->Sfx(TEXT("alienRadio"), FS47Sound{ .Gain = .45f, .Rate = Who == 2 ? .7f : Who == 0 ? 1.35f : 1.f, .At = *Mouth });
@@ -177,9 +197,8 @@ void S47CameraKit::Voice(US47Main* M, int32 Who, const FVector& At)
 	if (!M || !M->Audio) return;
 	L::VoicesFor(M);
 	// LOOP-R10A (3): the game's first voice is never this one, in front at the flash: held until it is behind (StepFirstVoice)
-	if (M->IsFreeform() && M->Freeform && !M->Freeform->Discovered(FirstVoiceKey))
+	if (M->IsFreeform() && M->Freeform && HoldFirst(M->Freeform->Discovered(FirstVoiceKey), Who, M->Freeform->Clock()))
 	{
-		L::Held() = { Who, FPlatformTime::Seconds() + FirstWaitSeconds };
 		UE_LOG(LogS47CameraKit, Display, TEXT("S47: camera flash: the first voice of the game is held back (kind %d, in front at the flash)"), Who);
 		return;
 	}
@@ -370,28 +389,44 @@ bool S47CameraKit::SelfTest(TArray<FString>& Lines)
 		}
 		Check(Held(Eye, 0, FVector(0, 0, -8)) > 0 && Held(Eye, 0, FVector(0, 0, 8)) == 0 && Held(Eye, 0, FVector(0, 0, -40)) == 0, TEXT("one in the flash's cone close by is held a moment (INVASION's cone); behind or far, not"));
 		Check(!SeenThought(0).IsEmpty() && SeenThought(1) != SeenThought(2), TEXT("each kind has its own thought when it sees the flash"));
-		// LOOP-R10A (3): a new game's first encounter. The flash is seen by the tall one 10 m in front (held back: in front); the player
-		// turns and runs, it comes on slower; the voice comes the first step it is fifteen metres off and out of sight (StepFirstVoice's test)
+		// LOOP-R10A (3): a new game's first encounter, through the rule Voice and StepFirstVoice ask (HoldFirst, FirstStep). The flash is
+		// seen by the tall one 10 m in front: held. The player turns and runs, it comes on slower, a panel open a while (held still);
+		// the voice comes the first step it is fifteen metres off and out of sight. A second hold lets its time go by: it lapses.
 		{
+			ForgetFirstVoice();
+			const double Clock0 = 2 * 86400. + 26 * 3600.;
 			FVector Me(0, 0, 0), It(0, 1.9, -10); double Yaw = 0;
 			const FVector Ear0(0, 1.6, 0);
-			const bool bFront = !FirstVoiceMay(FVector::Dist(It, Ear0), LookAt(Yaw, Ear0, It)) && LookAt(Yaw, Ear0, It) > .99;
-			double SaidDist = -1, SaidLook = -1; int32 Steps = 0;
+			const bool bHeldOnce = HoldFirst(false, 2, Clock0) && FirstHeldWho() == 2 && !HoldFirst(true, 1, Clock0) && FirstHeldWho() == 2;
+			double D0 = 0, L0 = 0;
+			bool bFront = FirstStep(Clock0, true, It, Ear0, Yaw, D0, L0) == EFirst::Wait && L0 > .99;
+			double SaidDist = -1, SaidLook = -1; int32 Steps = 0; bool bModalWaits = true;
 			Yaw = PI;
 			for (int32 I = 0; I < 300 && SaidDist < 0; ++I, ++Steps)
 			{
-				Me.Z += .3; It.Z += .2; // (the player 3 m/s, it 2 m/s, a tenth of a second a step)
+				Me.Z += .3; It.Z += .2; // (the player 3 m/s, it 2 m/s, a tenth of a second a step; the clock at the night's rate)
 				const FVector Ear(Me.X, 1.6, Me.Z);
-				const double D = FVector::Dist(It, Ear), Lk = LookAt(Yaw, Ear, It);
-				if (FirstVoiceMay(D, Lk)) { SaidDist = D; SaidLook = Lk; }
+				const bool bModal = I >= 20 && I < 60;
+				double D = 0, Lk = 0;
+				const EFirst Got = FirstStep(Clock0 + I * 1.5, !bModal, It, Ear, Yaw, D, Lk);
+				if (bModal) bModalWaits &= Got == EFirst::Wait;
+				if (Got == EFirst::Say) { SaidDist = D; SaidLook = Lk; }
 			}
+			const bool bOver = FirstHeldWho() < 0;
+			HoldFirst(false, 0, Clock0);
+			double Dx = 0, Lx = 0;
+			const bool bLapse = FirstStep(Clock0 + FirstWaitSeconds - 1, true, TOptional<FVector>(), Ear0, 0, Dx, Lx) == EFirst::Wait
+				&& FirstStep(Clock0 + FirstWaitSeconds + 1, true, FVector(0, 1.6, 30), Ear0, 0, Dx, Lx) == EFirst::Lapse && FirstHeldWho() < 0;
 			const bool bSide = !FirstVoiceMay(20, LookAt(0, Ear0, FVector(14, 1.6, -14))) && FirstVoiceMay(20, LookAt(0, Ear0, FVector(20, 1.6, 0))) && !FirstVoiceMay(60, 0);
 			FS47FreeformSession New(nullptr); New.Begin(nullptr);
 			const bool bNew = !New.Discovered(FirstVoiceKey);
-			New.DiscoveredSaid.Add(FirstVoiceKey);
+			New.DiscoveredSaid.Add(FirstVoiceKey); New.DiscoveredSaid.Add(FlashId);
 			FS47FreeformSession Loaded(nullptr); Loaded.Begin(S47J::Read(S47J::Write(New.Save())));
+			HoldFirst(false, 1, Clock0); FS47FreeformSession Fresh(nullptr); Fresh.Begin(nullptr);
+			const bool bForgot = FirstHeldWho() < 0;
+			bFront &= bHeldOnce && bModalWaits && bOver && bLapse && bForgot && Loaded.Discovered(FlashId);
 			Check(bFront && SaidDist >= 15 && SaidLook < .2 && bSide && bNew && Loaded.Discovered(FirstVoiceKey),
-				FString::Printf(TEXT("LOOP-R10A: a new game's first voice is not the flash's in front; it comes from behind, dist %.1f m, look %.2f (%.1f s after), never 45 degrees ahead or past its reach, once a game across a Continue"), SaidDist, SaidLook, Steps * .1));
+				FString::Printf(TEXT("LOOP-R10A: a new game's first voice is not the flash's in front; it comes from behind, dist %.1f m, look %.2f (%.1f s after), never while a panel is open, 45 degrees ahead or past its reach; unmet in %.0f game minutes it lapses; a new game forgets it; once a game, and the flash's first tip, across a Continue"), SaidDist, SaidLook, Steps * .1, FirstWaitSeconds / 60.));
 		}
 	}
 	// buying and delivery: the lens on the catalog with its wait, the flash over the counter; old saves load

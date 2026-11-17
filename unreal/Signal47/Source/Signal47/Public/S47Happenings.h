@@ -518,7 +518,9 @@ private:
  static const TCHAR* LeadIndoorAlt(const FString& Id,double H,double At,uint32 Sit);
  // The danger's lead, as PlanTonight draws it (Leads: what was added as a lead).
  static void DangerLead(TMap<FString,double>& InPlan,TSet<FString>& InLeads,double InDangerAt,int32 Night);
- bool StepLeadIndoors(double H,uint32 Sit,int32 Night);
+ // Day: the game's day (LastDays, saved, so that a Continue inside its window does not hear it again). OutAlt: what it became.
+ // Without a game (the self-test) only the plan and LastDays move.
+ bool StepLeadIndoors(double H,uint32 Sit,int32 Night,int32 Day,FString* OutAlt=nullptr,FString* OutLead=nullptr);
  double SwapTry=0;
  void StepSays(double Dt);
  void Say(const FString& Text,double In=0,float Secs=6);

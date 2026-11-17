@@ -548,7 +548,7 @@ void FS47Predecessor::StepDale()
   const double H=FS47Happenings::NightHour(F.Clock()),Big=F.Happenings->BigPlan().Hour;
   if(!M->ModalOpen()&&M->FieldRadio&&BigHissDue(H,Big,FS47FieldRadio::InSaroBuilding(M),DaleHissNight,Night)&&M->FieldRadio->EmptyHiss())
   {
-   DaleHissNight=Night;DaleDay=F.Day();
+   DaleHissNight=Night; // (by the night, not DaleDay: past midnight that would hold back the next day's hail)
    UE_LOG(LogTemp,Display,TEXT("S47: predecessor: Dale's channel opens at the desk and nobody is on it, %.2f h before the big night (%.2f h); his due line waits"),Big-H,H);
   }
   return;

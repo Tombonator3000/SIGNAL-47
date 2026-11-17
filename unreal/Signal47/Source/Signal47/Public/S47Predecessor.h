@@ -194,8 +194,8 @@ public:
  bool Meets(const TCHAR* Needs) const;
  static bool SelfTest(TArray<FString>& Lines);
  // LOOP-R10A (9, the critic: Dale's silence was only met by a player who called him): on the big night's night, once his bench is
- // empty (FS47Happenings::DaleHushAt, 0.75 h before), his channel opens once at the desk with nothing on it, and his due line waits
- // for another day. Pure: at hour H of the night, the big one at BigHour, the player in the SARO building, not yet tonight.
+ // empty (FS47Happenings::DaleHushAt, 0.75 h before), his channel opens once at the desk with nothing on it, and his due line is not
+ // hailed while it is (DaleHissNight keys it by the night, never DaleDay). Pure: at hour H of the night, the big one at BigHour, the player in the SARO building, not yet tonight.
  static bool BigHissDue(double H,double BigHour,bool bAtDesk,int32 HissNight,int32 Night);
  // ---- LOOP-R4A-20261117 (critic, round 4: goals on three horizons, nights 5 to 8 empty) ----
  // Her standing every day, not only on Monday: "DR. WARD / DAY 30: 4 OF 6. MISSING: A CASE FROM THE LAND." (Points, Decide).

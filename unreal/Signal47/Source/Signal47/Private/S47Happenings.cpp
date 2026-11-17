@@ -3018,7 +3018,7 @@ void FS47Happenings::StepSwap()
  // Only in the night's own hours: in the morning, when the night is drawn, nothing is stale yet (S47Hap::StaleAt).
  if(H<19||H>=29.5)return;
  const uint32 Sit=SituationNow();
- if(StepLeadIndoors(H,Sit,Night))return;
+ if(StepLeadIndoors(H,Sit,Night,F->Day()))return;
  FString Stale;double StaleFrom=H;
  for(const auto& KV:Plan)
  {
@@ -3050,16 +3050,21 @@ const TCHAR* FS47Happenings::LeadIndoorAlt(const FString& Id,double H,double At,
  if(Id==TEXT("animals_flee"))return (Sit&NeedSaro)?TEXT("fence_tap"):TEXT("roof_tick");
  return nullptr;
 }
-bool FS47Happenings::StepLeadIndoors(double H,uint32 Sit,int32 Night)
+bool FS47Happenings::StepLeadIndoors(double H,uint32 Sit,int32 Night,int32 Day,FString* OutAlt,FString* OutLead)
 {
- auto* F=M?M->Freeform.Get():nullptr;if(!F)return false;
  for(const TCHAR* Lead:{TEXT("dogs_hush"),TEXT("animals_flee")})
  {
   const double* At=Leads.Contains(Lead)?Plan.Find(Lead):nullptr;
   const TCHAR* Alt=At?LeadIndoorAlt(Lead,H,*At,Sit):nullptr;
-  if(!Alt||LastDays.FindRef(Lead)==F->Day())continue;
+  if(!Alt||LastDays.FindRef(Lead)==Day)continue;
   const double Planned=*At;
   Plan.Remove(Lead);Leads.Remove(Lead);
+  // Spent for today, as StartEvent spends what starts: the plan is drawn again on a Continue, its lead with it.
+  LastDays.Add(Lead,Day);
+  if(OutAlt)*OutAlt=Alt;
+  if(OutLead)*OutLead=Lead;
+  auto* F=M?M->Freeform.Get():nullptr;
+  if(!F)return true;
   const FVector Anchor=S47SmallHints::AnchorOf(M,Alt);
   S47SmallHints::Play(M,Alt,Anchor);
   // The night's signs answer it as they answer every forewarning (the crickets, the animals, the gear), each in its own way.
@@ -3067,6 +3072,7 @@ bool FS47Happenings::StepLeadIndoors(double H,uint32 Sit,int32 Night)
   S47HapOmen::Forewarn(M,FString(TEXT("happen:lead_"))+Alt,Eye(),bHush?nullptr:&Anchor,bHush?130:60,.45,bHush?60:30);
   Noticed(Lead,-1,TEXT("sound"),++Serial);
   UE_LOG(LogS47Happen,Display,TEXT("S47: happenings night %d: the lead %s (%s) cannot be heard indoors, so %s at its own hour, %s"),Night,Lead,*S47Hap::ClockText(FMath::Fmod(Planned,24.)*3600.),Alt,*S47Hap::ClockText(F->Clock()));
+  M->RequestAutosave();
   return true;
  }
  return false;
@@ -6599,36 +6605,48 @@ bool FS47Happenings::SelfTest(TArray<FString>& Lines)
   FS47Happenings::TellOther(nullptr,TEXT("visit"),TEXT("farm"));
   Check(H.Tally.NOther==1,TEXT("M1 measure: the same place counts again on another night; told without a game, nothing is counted"));
  }
- // LOOP-R10A (1): a desk-stayer on a seeded slot night. The lead is drawn as PlanTonight draws it (DangerLead, BigLead) and stepped a
- // minute at a time through the night indoors at SARO, as StepSwap asks LeadIndoorAlt: the crickets stop at -1.1 h, the fence taps at
- // -0.55 h, each at its own hour, never the hour late the old swap took (StaleAt) and a random one six minutes before the slot.
+ // LOOP-R10A (1): a desk-stayer on a seeded slot night. The lead is drawn as PlanTonight draws it (DangerLead, BigLead) and the night
+ // stepped a minute at a time indoors at SARO through StepLeadIndoors itself: the crickets stop at -1.1 h, the fence taps at -0.55 h,
+ // each at its own hour, never the hour late the old swap took (StaleAt). Halfway, a Continue (saved, loaded, the plan drawn again):
+ // what was heard is not heard again (LastDays), what was still to come still comes.
  {
   const uint32 Desk=S47Hap::NeedIndoors|S47Hap::NeedSaro;
-  int32 Nights=0,Right=0;double Worst=0;FString Seen;
-  const auto Walk=[&](TMap<FString,double>& P,TSet<FString>& L,double Slot)
+  int32 Nights=0,Right=0,Replayed=0;double Worst=0;FString Seen;
+  const auto Walk=[&](double Slot,int32 Night,bool bBig)
   {
-   TMap<FString,double> Swapped;TMap<FString,FString> Alt;
-   for(double H=19.;H<29.5;H+=1./60.)for(const TCHAR* Lead:{TEXT("dogs_hush"),TEXT("animals_flee")})
+   const auto Draw=[&](FS47Happenings& Into){Into.Plan.Reset();Into.Leads.Reset();if(bBig){BigLead(Into.Plan,Slot);Into.Leads.Add(TEXT("dogs_hush"));Into.Leads.Add(TEXT("animals_flee"));}else DangerLead(Into.Plan,Into.Leads,Slot,Night);};
+   TUniquePtr<FS47Happenings> Hp=MakeUnique<FS47Happenings>(nullptr);Hp->Begin(nullptr);Draw(*Hp);
+   TMap<FString,double> Swapped;TMap<FString,FString> Alt;bool bLoaded=false;
+   for(double H=19.;H<29.5;H+=1./60.)
    {
-    const double* At=L.Contains(Lead)?P.Find(Lead):nullptr;
-    if(const TCHAR* A=At?LeadIndoorAlt(Lead,H,*At,Desk):nullptr){Swapped.Add(Lead,H-Slot);Alt.Add(Lead,A);P.Remove(Lead);L.Remove(Lead);}
+    FString Got,Lead;
+    if(Hp->StepLeadIndoors(H,Desk,Night,Night,&Got,&Lead))
+    {
+     if(Swapped.Contains(Lead))++Replayed;
+     Swapped.Add(Lead,H-Slot);Alt.Add(Lead,Got);
+    }
+    if(!bLoaded&&Swapped.Contains(TEXT("dogs_hush"))&&H-Slot>-.9)
+    {
+     bLoaded=true;
+     TUniquePtr<FS47Happenings> Back=MakeUnique<FS47Happenings>(nullptr);Back->Begin(S47J::Read(S47J::Write(Hp->Save())));Draw(*Back);
+     Hp=MoveTemp(Back);
+    }
    }
    const double Dogs=Swapped.FindRef(TEXT("dogs_hush")),Animals=Swapped.FindRef(TEXT("animals_flee"));
    Worst=FMath::Max(Worst,FMath::Max(FMath::Abs(Dogs+BigDogsLead),FMath::Abs(Animals+BigAnimalsLead)));
    if(Seen.IsEmpty())Seen=FString::Printf(TEXT("%s at %+.2f h, %s at %+.2f h"),*Alt.FindRef(TEXT("dogs_hush")),Dogs,*Alt.FindRef(TEXT("animals_flee")),Animals);
-   return Swapped.Num()==2&&Alt.FindRef(TEXT("dogs_hush"))==TEXT("night_hush")&&Alt.FindRef(TEXT("animals_flee"))==TEXT("fence_tap")&&FMath::Abs(Dogs+BigDogsLead)<1.5/60.&&FMath::Abs(Animals+BigAnimalsLead)<1.5/60.;
+   return bLoaded&&Swapped.Num()==2&&Alt.FindRef(TEXT("dogs_hush"))==TEXT("night_hush")&&Alt.FindRef(TEXT("animals_flee"))==TEXT("fence_tap")&&FMath::Abs(Dogs+BigDogsLead)<1.5/60.&&FMath::Abs(Animals+BigAnimalsLead)<1.5/60.;
   };
   for(int32 Seed=1;Seed<=50;++Seed)for(int32 Night=4;Night<=7;++Night)
   {
    const double Slot=FS47Rhythm::DangerSlotHour(Seed,Night,1.f,FS47NightRhythm::StartHour(Seed,Night),false);
    if(Slot<=0)continue;
-   TMap<FString,double> P;TSet<FString> L;DangerLead(P,L,Slot,Night);
-   ++Nights;Right+=Walk(P,L,Slot)?1:0;
+   ++Nights;Right+=Walk(Slot,Night,false)?1:0;
   }
-  {TMap<FString,double> P;TSet<FString> L;BigLead(P,26.5);L.Add(TEXT("dogs_hush"));L.Add(TEXT("animals_flee"));++Nights;Right+=Walk(P,L,26.5)?1:0;}
+  ++Nights;Right+=Walk(26.5,3,true)?1:0;
   const bool bOut=LeadIndoorAlt(TEXT("dogs_hush"),24.,24.,S47Hap::NeedFoot)==nullptr&&LeadIndoorAlt(TEXT("animals_flee"),23.,24.,Desk)==nullptr&&LeadIndoorAlt(TEXT("animals_flee"),25.,24.,Desk)==nullptr
    &&FCString::Strcmp(LeadIndoorAlt(TEXT("animals_flee"),24.,24.,S47Hap::NeedIndoors),TEXT("roof_tick"))==0&&S47SmallHints::Is(TEXT("night_hush"))&&S47SmallHints::Is(TEXT("fence_tap"));
-  Check(Right==Nights&&Nights>150&&bOut,FString::Printf(TEXT("LOOP-R10A: at the desk on %d of %d seeded slot nights (and the big night) the lead is heard at its own hour: %s (worst %.1f min off); out on foot the dogs themselves, before its hour nothing, an hour on the old swap"),Right,Nights,*Seen,Worst*60.));
+  Check(Right==Nights&&Replayed==0&&Nights>150&&bOut,FString::Printf(TEXT("LOOP-R10A: at the desk on %d of %d seeded slot nights (and the big night) the lead is heard at its own hour: %s (worst %.1f min off), a Continue between the two replays nothing (%d); out on foot the dogs themselves, before its hour nothing, an hour on the old swap"),Right,Nights,*Seen,Worst*60.,Replayed));
  }
  return OK;
 }

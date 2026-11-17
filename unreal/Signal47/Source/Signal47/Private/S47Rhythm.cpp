@@ -931,7 +931,7 @@ bool FS47Rhythm::SelfTest(TArray<FString>& Lines)
    int32 Slots57=0,Slots14=0;
    for(int32 Sd=1;Sd<=400;++Sd)for(int32 Dd=1;Dd<=7;++Dd)if(DangerSlotHour(Sd*7919,Dd,D.Week(Dd).Danger,19.5,false)>0)(Dd>=5?Slots57:Slots14)++;
    Check(Slots14==0&&Slots57>=240&&Slots57<=480,FString::Printf(TEXT("the danger slot: none on nights one to four, %d of 1200 on five to seven (LOOP-R10A: week one's danger .3)"),Slots57));
-   // LOOP-R10A (5): every game meets one in nights five to seven: what the dice did not give, night seven owes (night six when seven is
+   // LOOP-R10A (5): every game draws one in nights five to seven: what the dice did not give, night seven owes (night six when seven is
    // calm), through the slot's own roll, after two. As PlanTonight and SlotHourTonight draw it (SlotOwed, AtLeast), calm nights as the game has them.
    int32 Games=0,Some=0,Raw=0,Owed=0;bool bOwedLate=true;
    for(int32 Sd=1;Sd<=1000;++Sd)
@@ -949,7 +949,7 @@ bool FS47Rhythm::SelfTest(TArray<FString>& Lines)
     }
     ++Games;Some+=bAny?1:0;Raw+=bRaw?1:0;
    }
-   Check(Some==Games&&bOwedLate&&Owed==Games-Raw,FString::Printf(TEXT("LOOP-R10A: a danger slot in nights five to seven in %d of %d games (by the dice alone %d, %.0f%%; %d owed, each after two)"),Some,Games,Raw,100.*Raw/Games,Owed));
+   Check(Some==Games&&bOwedLate&&Owed==Games-Raw,FString::Printf(TEXT("LOOP-R10A: every game draws a danger slot in nights five to seven: %d of %d games (by the dice alone %d, %.0f%%; %d owed, each after two)"),Some,Games,Raw,100.*Raw/Games,Owed));
   }
   {
    // LOOP-R10A (4, the critic: the desk from midnight to two was flat): the figure on the rise (0.45 a night in week one, 0.2 after) and
