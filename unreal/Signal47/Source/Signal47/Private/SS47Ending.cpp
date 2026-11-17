@@ -67,6 +67,7 @@ TArray<TPair<FString, FString>> SS47Ending::CreditsRows(bool bBoughtSfx)
 	// Ending.ts CREDITS (Slate draws text directly, so HTML esc() is unnecessary).
 	TArray<TPair<FString, FString>> Rows = {
 		{ TEXT(""), TEXT("A night in New Mexico, 14 April 1986") },
+		{ TEXT("A production of"), TEXT("Toms happy happy funtimes emporium") },
 		{ TEXT("Story and direction"), TEXT("Tom") },
 		{ TEXT("Code, chapters and sound"), TEXT("Claude (Anthropic)") },
 		{ TEXT("Mesa Diner, Sierra Motor Court, room 6, art and textures"), TEXT("Codex and ChatGPT (OpenAI)") },
@@ -430,7 +431,7 @@ bool SS47Ending::SelfTest(TArray<FString>& Lines)
 	E->Advance(100);
 	Check(E->Disposed() && Done == 4 && !E->Skip(), TEXT("dispose cancels pending callbacks and the overlay"));
 	const TArray<TPair<FString, FString>> Free = CreditsRows(false), Bought = CreditsRows(true);
-	Check(Free.Num() == 23 && Bought.Num() == 24 && Bought[16].Value == TEXT("Ultimate SFX for Games, Function Loops"), TEXT("bought SFX credit is conditional and follows the recording credits"));
+	Check(Free.Num() == 24 && Bought.Num() == 25 && Bought[17].Value == TEXT("Ultimate SFX for Games, Function Loops"), TEXT("bought SFX credit is conditional and follows the recording credits"));
 	{
 		// MUSIC-20261113
 		FString Music; for (const TPair<FString, FString>& Row : Free) Music += Row.Value + TEXT("\n");

@@ -33,6 +33,7 @@
 #include "Rendering/RenderingCommon.h"
 #include "RenderingThread.h"
 #include "RenderResource.h"
+#include "S47Json.h"
 #include "S47WebAudio.h"
 #include "Slate/SlateTextures.h"
 #include "Sound/SoundWaveProcedural.h"
@@ -476,6 +477,12 @@ namespace S47BumperLocal
 		R.Audio->bIgnoreForFlushing = true;
 		R.Audio->bAllowSpatialization = false;
 		R.Audio->SetSound(R.Wave);
+		// The player's saved master volume (the settings file; US47Flow has not loaded it yet at PreLoadMap): 0 is silence.
+		{
+			FString Text;
+			const float Vol = S47Bumper::MasterVolumeFrom(FFileHelper::LoadFileToString(Text, *(FPaths::ProjectSavedDir() / TEXT("SaveGames") / TEXT("settings.json"))) ? Text : FString());
+			R.Audio->SetVolumeMultiplier(Vol);
+		}
 		R.Audio->Play();
 		// The device starts a new source only in its update, which the blocked game thread will not run for twenty seconds.
 		// A few updates now, until the mixer has pulled the first PCM (at most a quarter of a second).
@@ -542,6 +549,13 @@ namespace S47BumperLocal
 }
 
 // ---------- the pure parts ----------
+
+float S47Bumper::MasterVolumeFrom(const FString& SettingsJson)
+{
+	const S47J::FObj Store = SettingsJson.IsEmpty() ? S47J::FObj() : S47J::Read(SettingsJson);
+	const double V = S47J::Num(Store, TEXT("vol"), 0.8); // (US47Flow::LoadStore's key and default)
+	return FMath::IsFinite(V) ? float(FMath::Clamp(V, 0.0, 1.0)) : 0.8f;
+}
 
 bool S47Bumper::ParsePack(const uint8* Bytes, int64 Num, FPack& Out, FString& Error)
 {
@@ -755,6 +769,11 @@ bool S47Bumper::SelfTest(TArray<FString>& Out)
 		S47Bumper::FSoundFeed H; H.Init(V1, 100);
 		FeedTo(H, -1, 100000, LastFrom);
 		Check(TEXT("the sound of a 001 tape: straight through, then nothing"), H.Fed == 200 && H.Section == 3);
+	}
+	{
+		Check(TEXT("volume: no file or no key reads the default 0.8"), FMath::IsNearlyEqual(MasterVolumeFrom(FString()), 0.8f) && FMath::IsNearlyEqual(MasterVolumeFrom(TEXT("{\"music\":0.2}")), 0.8f));
+		Check(TEXT("volume: the saved master is read, mute is 0"), FMath::IsNearlyEqual(MasterVolumeFrom(TEXT("{\"vol\":0.35}")), 0.35f) && MasterVolumeFrom(TEXT("{\"vol\":0}")) == 0.f);
+		Check(TEXT("volume: out of range is clamped"), MasterVolumeFrom(TEXT("{\"vol\":3}")) == 1.f && MasterVolumeFrom(TEXT("{\"vol\":-1}")) == 0.f);
 	}
 	return bOk;
 }
