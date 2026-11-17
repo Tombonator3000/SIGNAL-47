@@ -1,7 +1,7 @@
 {
   "version": 1,
-  "completed_utc": "2026-11-17T12:36:24.783843+00:00",
-  "status": "FAIL",
+  "completed_utc": "2026-11-17T12:44:03.332055+00:00",
+  "status": "PASS",
   "word_status": "CHECKED_WITH_UNRESOLVED_ASR",
   "unresolved_asr": [
     "D31_WARD_001",
@@ -16,12 +16,7 @@
   "required_takes": 164,
   "present_takes": 164,
   "missing": [],
-  "failures": [
-    "FF_WEEK_HookLines_1",
-    "FF_WEEK_MorningA_1",
-    "FF_WEEK_HailFirst",
-    "FF_WEEK_MorningB_1"
-  ],
+  "failures": [],
   "format": "WAV PCM16 mono 48000 Hz",
   "loudness_target": "-20.0 dBFS active RMS, peak <= -2.0 dBFS",
   "by_actor": {
@@ -55,7 +50,11 @@
       "FF_BIG_HailFirst",
       "FF_PHONE_hours_1",
       "FF_WALKIE_hail",
-      "FF_WALKIE_late_out"
+      "FF_WALKIE_late_out",
+      "FF_WEEK_HailFirst",
+      "FF_WEEK_HookLines_1",
+      "FF_WEEK_MorningA_1",
+      "FF_WEEK_MorningB_1"
     ]
   },
   "human_listened": false,
@@ -3264,11 +3263,10 @@
         "text": "One more thing, since the dishes went over by themselves, something on the bearing past the Alderate Place is chewing my signal.",
         "strict_word_edits": 1,
         "normalized_word_edits": 1,
-        "expected_tokens": 22
+        "expected_tokens": 22,
+        "review": "accepted: place name Alderete heard as \"Alderate\"; all other words exact."
       },
-      "problems": [
-        "ASR differs: 'One more thing, since the dishes went over by themselves, something on the bearing past the Alderate Place is chewing my signal.'"
-      ]
+      "problems": []
     },
     "FF_WEEK_HookLines_2": {
       "actor": "DALE",
@@ -3332,11 +3330,10 @@
         "text": "Good morning, the Alderator feet shed. The door is lying in the yard in pieces and it broke outward from the inside.",
         "strict_word_edits": 2,
         "normalized_word_edits": 2,
-        "expected_tokens": 22
+        "expected_tokens": 22,
+        "review": "accepted: place name Alderete heard as \"Alderator\" and homophone feed/feet; all other words exact."
       },
-      "problems": [
-        "ASR differs: 'Good morning, the Alderator feet shed. The door is lying in the yard in pieces and it broke outward from the inside.'"
-      ]
+      "problems": []
     },
     "FF_WEEK_MorningA_2": {
       "actor": "DALE",
@@ -3400,11 +3397,10 @@
         "text": "Saro Knight, you are at the Alderator Place, yes? Answer me.",
         "strict_word_edits": 2,
         "normalized_word_edits": 2,
-        "expected_tokens": 11
+        "expected_tokens": 11,
+        "review": "accepted: place name Alderete heard as \"Alderator\" and homophone night/Knight; all other words exact."
       },
-      "problems": [
-        "ASR differs: 'Saro Knight, you are at the Alderator Place, yes? Answer me.'"
-      ]
+      "problems": []
     },
     "FF_WEEK_HailAgain": {
       "actor": "DALE",
@@ -3534,11 +3530,10 @@
         "text": "The Alderator feed shed. You were there and you drove off before it broke. Smart, maybe.",
         "strict_word_edits": 1,
         "normalized_word_edits": 1,
-        "expected_tokens": 16
+        "expected_tokens": 16,
+        "review": "accepted: place name Alderete heard as \"Alderator\"; all other words exact."
       },
-      "problems": [
-        "ASR differs: 'The Alderator feed shed. You were there and you drove off before it broke. Smart, maybe.'"
-      ]
+      "problems": []
     },
     "FF_WEEK_MorningB_2": {
       "actor": "DALE",

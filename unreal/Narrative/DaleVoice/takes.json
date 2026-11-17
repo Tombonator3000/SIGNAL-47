@@ -1015,6 +1015,13 @@
       "speech_start_seconds": 0.09,
       "speech_end_seconds": 9.1
     },
+    "FF_WEEK_HookLines_1": {
+      "file": "DaleVoice/FF_WEEK_HookLines_1.wav",
+      "sha256": "f793236f2f2b6d67b0d0d6f0a78885e283d9e754479a49a0edf4b7c2c6126ae2",
+      "duration_seconds": 6.84,
+      "speech_start_seconds": 0.08,
+      "speech_end_seconds": 6.64
+    },
     "FF_WEEK_HookLines_2": {
       "file": "DaleVoice/FF_WEEK_HookLines_2.wav",
       "sha256": "83c7c32a0d6479f5de9de26f15cf0a5787ce926af2e4c3c05d2aad20605dc1f2",
@@ -1029,6 +1036,13 @@
       "speech_start_seconds": 0.08,
       "speech_end_seconds": 1.73
     },
+    "FF_WEEK_MorningA_1": {
+      "file": "DaleVoice/FF_WEEK_MorningA_1.wav",
+      "sha256": "d4b82bec494c7bcf3ac739a8a8f8ac20299fc639acbf82cb73e7714070a256dc",
+      "duration_seconds": 6.14,
+      "speech_start_seconds": 0.08,
+      "speech_end_seconds": 5.94
+    },
     "FF_WEEK_MorningA_2": {
       "file": "DaleVoice/FF_WEEK_MorningA_2.wav",
       "sha256": "98641cfb588a0b998fa3c773b1dce8b150a7e64e5f24a2d1e606170163903b1b",
@@ -1042,6 +1056,13 @@
       "duration_seconds": 3.93,
       "speech_start_seconds": 0.08,
       "speech_end_seconds": 3.75
+    },
+    "FF_WEEK_HailFirst": {
+      "file": "DaleVoice/FF_WEEK_HailFirst.wav",
+      "sha256": "48595421a6e8f662d295a8ed73c90e249e6e75a993b4b65895670ecf64f39a54",
+      "duration_seconds": 3.18,
+      "speech_start_seconds": 0.08,
+      "speech_end_seconds": 3.01
     },
     "FF_WEEK_HailAgain": {
       "file": "DaleVoice/FF_WEEK_HailAgain.wav",
@@ -1077,6 +1098,13 @@
       "duration_seconds": 4.17,
       "speech_start_seconds": 0.08,
       "speech_end_seconds": 4.02
+    },
+    "FF_WEEK_MorningB_1": {
+      "file": "DaleVoice/FF_WEEK_MorningB_1.wav",
+      "sha256": "ac1bd837ffc357a796660a2ca1f7501d3c928e06d8c2f0cca0bbdd54d9f58b47",
+      "duration_seconds": 4.6,
+      "speech_start_seconds": 0.08,
+      "speech_end_seconds": 4.4
     },
     "FF_WEEK_MorningB_2": {
       "file": "DaleVoice/FF_WEEK_MorningB_2.wav",

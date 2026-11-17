@@ -1349,6 +1349,23 @@
           "reuse_of": null
         },
         {
+          "id": "FF_WEEK_HookLines_1",
+          "text": "One more thing. Since the dishes went over by themselves, something on the bearing past the Alderete place is chewing my signal.",
+          "voice": "dale",
+          "channel": "walkie",
+          "file": "FF_WEEK_HookLines_1.wav",
+          "asset": "v_FF_WEEK_HookLines_1",
+          "raw": "voice/dale/FF_WEEK_HookLines_1.wav",
+          "duration": 6.84,
+          "frames": 328320,
+          "sha256": "f793236f2f2b6d67b0d0d6f0a78885e283d9e754479a49a0edf4b7c2c6126ae2",
+          "speech_start_seconds": 0.08,
+          "speech_end_seconds": 6.64,
+          "kind": "week_case",
+          "source": "unreal/Signal47/Source/Signal47/Private/S47WeekCase.cpp:56",
+          "reuse_of": null
+        },
+        {
           "id": "FF_WEEK_HookLines_2",
           "text": "The last nights, a little after two, for a few minutes. Tomorrow night, I think. Where and when I can tell you. What, I cannot. Out.",
           "voice": "dale",
@@ -1383,6 +1400,23 @@
           "reuse_of": null
         },
         {
+          "id": "FF_WEEK_MorningA_1",
+          "text": "Good morning. The Alderete feed shed. The door is lying in the yard in pieces, and it broke outward. From the inside.",
+          "voice": "dale",
+          "channel": "walkie",
+          "file": "FF_WEEK_MorningA_1.wav",
+          "asset": "v_FF_WEEK_MorningA_1",
+          "raw": "voice/dale/FF_WEEK_MorningA_1.wav",
+          "duration": 6.14,
+          "frames": 294720,
+          "sha256": "d4b82bec494c7bcf3ac739a8a8f8ac20299fc639acbf82cb73e7714070a256dc",
+          "speech_start_seconds": 0.08,
+          "speech_end_seconds": 5.94,
+          "kind": "week_case",
+          "source": "unreal/Signal47/Source/Signal47/Private/S47WeekCase.cpp:69",
+          "reuse_of": null
+        },
+        {
           "id": "FF_WEEK_MorningA_2",
           "text": "The padlock is still on its chain, still locked. And the floor in there has gone hard and shiny, like a pot out of the kiln.",
           "voice": "dale",
@@ -1414,6 +1448,23 @@
           "speech_end_seconds": 3.75,
           "kind": "week_case",
           "source": "unreal/Signal47/Source/Signal47/Private/S47WeekCase.cpp:71",
+          "reuse_of": null
+        },
+        {
+          "id": "FF_WEEK_HailFirst",
+          "text": "SARO night. You are at the Alderete place, yes? Answer me.",
+          "voice": "dale",
+          "channel": "walkie",
+          "file": "FF_WEEK_HailFirst.wav",
+          "asset": "v_FF_WEEK_HailFirst",
+          "raw": "voice/dale/FF_WEEK_HailFirst.wav",
+          "duration": 3.18,
+          "frames": 152640,
+          "sha256": "48595421a6e8f662d295a8ed73c90e249e6e75a993b4b65895670ecf64f39a54",
+          "speech_start_seconds": 0.08,
+          "speech_end_seconds": 3.01,
+          "kind": "week_case",
+          "source": "unreal/Signal47/Source/Signal47/Private/S47WeekCase.cpp:75",
           "reuse_of": null
         },
         {
@@ -1499,6 +1550,23 @@
           "speech_end_seconds": 4.02,
           "kind": "week_case",
           "source": "unreal/Signal47/Source/Signal47/Private/S47WeekCase.cpp:81",
+          "reuse_of": null
+        },
+        {
+          "id": "FF_WEEK_MorningB_1",
+          "text": "The Alderete feed shed. You were there, and you drove off before it broke. Smart, maybe.",
+          "voice": "dale",
+          "channel": "walkie",
+          "file": "FF_WEEK_MorningB_1.wav",
+          "asset": "v_FF_WEEK_MorningB_1",
+          "raw": "voice/dale/FF_WEEK_MorningB_1.wav",
+          "duration": 4.6,
+          "frames": 220800,
+          "sha256": "ac1bd837ffc357a796660a2ca1f7501d3c928e06d8c2f0cca0bbdd54d9f58b47",
+          "speech_start_seconds": 0.08,
+          "speech_end_seconds": 4.4,
+          "kind": "week_case",
+          "source": "unreal/Signal47/Source/Signal47/Private/S47WeekCase.cpp:84",
           "reuse_of": null
         },
         {
@@ -1626,13 +1694,8 @@
       "pack_id": "signal47_dale_freeform",
       "voice": "dale",
       "line_count": 99,
-      "clip_count": 95,
-      "skipped": {
-        "FF_WEEK_HookLines_1": "no take in takes.json",
-        "FF_WEEK_MorningA_1": "no take in takes.json",
-        "FF_WEEK_HailFirst": "no take in takes.json",
-        "FF_WEEK_MorningB_1": "no take in takes.json"
-      },
+      "clip_count": 99,
+      "skipped": {},
       "sample_rate_hz": 48000,
       "sample_format": "PCM16",
       "channels": 1,
