@@ -277,7 +277,7 @@ void FS47FreeformAudioDesk::Step(double Dt)
   const auto* J=M->Freeform->CurrentJob();
   if(!J||!FS47FreeformSession::PlainAnomaly(*J)||J->Stage<FS47FreeformSession::EJobStage::Chart)Line=M->Freeform->NextAction();
   else if(FS47FreeformSession::RetainWaits(*J))Line=TEXT("TAKE NOT RETAINED YET\nRECEIVER (CENTRE PC), RECORD TAB\nRETAIN TAKE, THEN PLAY IT HERE"); // RX-ANOMALY-FLOW-20261113
-  else Line=FString::Printf(TEXT("%s / %s / %s s\nHEARD %s/18  REF %s/8\n%s"),SourceName(Source,true),Playing&&ListeningPosition()?TEXT("PLAY"):TEXT("STOP"),*S47Script::TapeSeconds(Cursor,1,true,true),*S47Script::TapeSeconds(HeardO,1,true),*S47Script::TapeSeconds(HeardC,1,true),Reviewed?TEXT("ANOMALY CONFIRMED / TO OPS"):TEXT("PLAY, MARK THE TICKS, RETAIN"));
+  else Line=FString::Printf(TEXT("%s / %s / %s s\nHEARD %s/18  REF %s/8\n%s"),SourceName(Source,true),Playing&&ListeningPosition()?TEXT("PLAY"):TEXT("STOP"),*S47Script::TapeSeconds(Cursor,1,true,true),*S47Script::TapeSeconds(HeardO,1,true),*S47Script::TapeSeconds(HeardC,1,true),Reviewed?TEXT("ANOMALY CONFIRMED / TO OPS"):M->Freeform->RepeatReview()&&!FS47FreeformSession::TapeHeard(*J)?TEXT("CUE THE TICKS, PLAY, RETAIN"):TEXT("PLAY, MARK THE TICKS, RETAIN")); // R8C-REEL-20261117: a repeat review
   if(J&&FS47FreeformSession::PlainAnomaly(*J)&&J->bLegacyTrace)Line+=TEXT("\nLEGACY AUDIO RECONSTRUCTION");
   const FString CaptureStatus=M->Freeform->AudioCaptureStatus();if(!CaptureStatus.IsEmpty())Line+=TEXT("\n")+CaptureStatus;
 
