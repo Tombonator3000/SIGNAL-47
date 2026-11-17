@@ -42,7 +42,9 @@ CLOCK = dict(x=-.498, z=GAUGE_Z, w=.066, h=.034)
 MATS = ['DashBlack', 'Cream', 'Vinyl', 'Rubber', 'Steel', 'Chrome', 'Plastic', 'Glass', 'Lens',
         'Labels', 'LiveAtlas', 'LedRed', 'MirrorRear', 'HeadLens', 'Amber', 'TailRed', 'Decal', 'MirrorL', 'MirrorR']
 MI = {name: i for i, name in enumerate(MATS)}
-WS = Matrix(((1, 0, 0, 0), (0, .792, -.610, .32), (0, .610, .792, 1.48), (0, 0, 0, 1)))  # windscreen plane
+RAKE = math.radians(28.)   # windscreen rake from vertical (the Tripo cab had 37.6; the four-view is more upright)
+WS = Matrix(((1, 0, 0, 0), (0, math.cos(RAKE), -math.sin(RAKE), .32), (0, math.sin(RAKE), math.cos(RAKE), 1.48), (0, 0, 0, 1)))  # windscreen plane
+WS_H = .55 / math.cos(RAKE)   # the glass reaches the same height as before (top rail at z 2.03)
 random.seed(4707)
 
 
@@ -328,7 +330,7 @@ def build_dash():
     R = Matrix((X, Y, Z)).transposed().to_4x4()
     plate(d, rrect(.222, .074, .022), None, .024, 'Plastic', .004, M=Matrix.Translation(c + n * .003) @ R)
     quad(d, None, .200, .054, 'MirrorRear', M=Matrix.Translation(c + n * .0036) @ R)
-    tube(d, [c - n * .02, c - n * .05 + Vector((0, 0, .03)), (0, -.088, 1.995)], .006, 8, 'Plastic')
+    tube(d, [c - n * .02, c - n * .05 + Vector((0, 0, .03)), WS @ Vector((0, -.02, WS_H - .03))], .006, 8, 'Plastic')
     return d
 
 
@@ -508,7 +510,7 @@ def build_seats():
 def build_shell(provisional=True, nose=2.0, tilt=-1.6):
     """Windscreen frame, cowl and bonnet; with provisional=True also stand-in slabs for the body (milestone 2 replaces them)."""
     b = Part(PREFIX + 'CabShell')
-    W, H = 1.49, .688
+    W, H = 1.49, WS_H
     plate(b, rrect(W + .07, H + .07, .075, 5), None, .032, 'Cream', .004, inner=rrect(W - .05, H - .05, .045, 5), M=WS @ Matrix.Translation((0, -.016, H / 2)))
     plate(b, rrect(W - .05, H - .05, .045, 5), None, .014, 'Rubber', .002, inner=rrect(W - .078, H - .078, .034, 5), M=WS @ Matrix.Translation((0, -.007, H / 2)))
     quad(b, None, W - .07, H - .07, 'Glass', M=WS @ Matrix.Translation((0, 0, H / 2)))

@@ -14,7 +14,7 @@ from mathutils import Vector
 
 W, H = 1280, 720
 CULL = '--cull' in sys.argv   # paint back faces magenta (Unreal culls them)
-BASE = {'DashBlack': (.24, .24, .235), 'Cream': (.80, .75, .62), 'Vinyl': (.17, .16, .15), 'Rubber': (.11, .11, .11),
+BASE = {'DashBlack': (.24, .24, .235), 'Cream': (.88, .86, .78), 'Vinyl': (.17, .16, .15), 'Rubber': (.11, .11, .11),
         'Steel': (.50, .50, .49), 'Chrome': (.74, .74, .73), 'Plastic': (.13, .13, .14), 'MirrorGlass': (.55, .6, .65),
         'Tyre': (.07, .07, .07), 'Lamp': (.9, .88, .8), 'Amber': (.9, .5, .1), 'Red': (.7, .1, .08), 'Grey': (.35, .35, .35), 'HeadLens': (.9, .9, .85), 'TailRed': (.7, .1, .08), 'Green': (.1, .35, .2)}
 SKIP = ('Glass', 'Lens')

@@ -79,8 +79,12 @@ def build_body():
         for piece in SIDE_PIECES:
             outline = [(y * side, z) for y, z in (piece if side > 0 else reversed(piece))]
             plate(b, outline, None, .03, 'Cream', 0, M=Matrix.Translation((side * SIDE_X, 0, 0)) @ M)
-        for arch in ARCHES:                                                # rolled arch lips
-            tube(b, [(side * (SIDE_X + .012), y, z) for y, z in arch], .018, 6, 'Cream')
+        for arch in ARCHES:                                                # angular bolt-on flares
+            for (y0, z0), (y1, z1) in zip(arch, arch[1:]):
+                length = math.hypot(y1 - y0, z1 - z0); a = math.atan2(z1 - z0, y1 - y0)
+                up = Vector((0, -math.sin(a), math.cos(a))) * .016
+                box(b, Vector((side * (SIDE_X + .032), (y0 + y1) / 2, (z0 + z1) / 2)) + up, (.075, length + .03, .034), 'Cream', .008, 2, rot=Euler((a, 0, 0)))
+            for y, z in arch[1:-1]: rivet(b, (side * (SIDE_X + .072), y, z + .016), (side, 0, 0), .006, 'Steel')
         tube(b, [(side * (SIDE_X - .015), y, z + .012) for y, z in DOOR], .016, 8, 'Cream')          # door and belt rail
         quad(b, None, .58, .145, 'Decal', (0, 0, 1, 1), M=Matrix.Translation((side * (SIDE_X + .0008), -1.42, 1.215)) @ M)
         box(b, (side * (SIDE_X + .004), NOSE_Y - .22, 1.12), (.012, .11, .05), 'Amber', .003)          # front side marker
@@ -88,11 +92,14 @@ def build_body():
         box(b, (side * .62, -1.25, .98), (.36, 1.16, .12), 'Cream', .02, 2)                    # rear wheel housing
         box(b, (side * .62, FY, .98), (.36, 1.16, .12), 'DashBlack', .02, 2)                 # front inner wing
         # door-hinge mirror on the existing live-mirror anchor
-        c = Vector((side * .876, .12, 1.665)); n = Vector((.2749, -.9615, 0) if side < 0 else (-.495, -.869, 0)).normalized()
+        c = Vector((-.876064, .121253, 1.665) if side < 0 else (.864905, .125946, 1.665)); n = Vector((.2749, -.9615, 0) if side < 0 else (-.495, -.869, 0)).normalized()
         Ym = -n; Xm = Ym.cross(Vector((0, 0, 1))).normalized(); Zm = Xm.cross(Ym); R = Matrix((Xm, Ym, Zm)).transposed().to_4x4()
         plate(b, rrect(.165, .225, .02), None, .028, 'Plastic', .005, M=Matrix.Translation(c + n * .004) @ R)
         quad(b, None, .140, .198, 'MirrorL' if side < 0 else 'MirrorR', M=Matrix.Translation(c + n * .0046) @ R)
         tube(b, [c - n * .026, (side * .86, .24, 1.56), (side * .79, .30, 1.50)], .009, 8, 'Steel')
+        box(b, (side * .775, .34, 1.50), (.03, .07, .06), 'Steel', .004)                       # screen hinge
+        box(b, (side * (SIDE_X + .006), NOSE_Y - .55, 1.30), (.012, .035, .11), 'Rubber', .004) # bonnet strap
+        box(b, (side * (SIDE_X - .01), -.41, .792), (.05, 1.0, .006), 'Steel', .002)           # sill tread plate
     # nose: panel, grille bar, lamps, bumper
     box(b, (0, NOSE_Y - .02, .945), (1.66, .06, .65), 'Cream', .012, 2)
     box(b, (0, NOSE_Y + .012, 1.09), (1.36, .02, .215), 'Plastic', .004)
@@ -103,10 +110,19 @@ def build_body():
         box(b, (side * .79, NOSE_Y + .012, 1.10), (.06, .02, .09), 'Amber', .004)
         box(b, (side * .45, NOSE_Y + .05, .72), (.07, .10, .09), 'DashBlack', .004)            # bumper irons
     box(b, (0, NOSE_Y + .12, .72), (1.80, .075, .15), 'Steel', .012, 2)
+    for x in (-.62, -.45, .45, .62): rivet(b, (x, NOSE_Y + .158, .72), (0, 1, 0), .012, 'Steel')
+    plate(b, rrect(1.40, .25, .03), (0, NOSE_Y + .03, 1.09), .02, 'Cream', .004, rot=Euler((0, 0, math.pi)), inner=rrect(1.36, .215, .02), back=False)
+    box(b, (0, NOSE_Y - .01, .60), (1.20, .05, .10), 'DashBlack', .01, rot=Euler((math.radians(-30), 0, 0)))   # skid plate
+    for x in (-.30, .30): box(b, (x, NOSE_Y + .17, .70), (.03, .05, .09), 'Steel', .006)       # tow hooks
     # tail: gate, lamps, bumper, spare carrier
     box(b, (0, TAIL_Y + .02, 1.01), (1.66, .05, .74), 'Cream', .012, 2)
     plate(b, rrect(1.30, .50, .03), (-.02, TAIL_Y - .008, 1.03), .006, 'Cream', .003, rot=Euler((0, 0, 0)))
     box(b, (-.30, TAIL_Y - .016, 1.21), (.12, .014, .03), 'Steel', .003)
+    for x in (-.55, .05): box(b, (x, TAIL_Y - .012, .665), (.09, .016, .05), 'Steel', .003)   # gate hinges
+    lathe(b, [(.045, 0), (.045, .012), (.038, .02), (0, .02)], (-SIDE_X, -1.85, 1.28), (-1, 0, 0), 16, 'Steel', wear=.4)   # fuel filler
+    tube(b, [(.30, -1.2, .42), (.30, -1.9, .42), (.34, TAIL_Y - .12, .44)], .028, 8, 'Steel')   # exhaust
+    lathe(b, [(.022, 0), (.022, .03), (.012, .04), (.012, .10), (.006, .11), (0, .11)], (.76, -1.80, BELT_Z), (0, 0, 1), 10, 'Steel', wear=.3)  # CB whip base
+    tube(b, [(.76, -1.80, BELT_Z + .10), (.76, -1.81, BELT_Z + .7), (.76, -1.84, BELT_Z + 1.45)], .003, 5, 'Steel', radii=[.004, .003, .002])
     for side in (-1, 1):
         box(b, (side * .755, TAIL_Y - .012, 1.18), (.085, .02, .10), 'Amber', .004)
         box(b, (side * .755, TAIL_Y - .012, 1.07), (.085, .02, .11), 'TailRed', .004)
