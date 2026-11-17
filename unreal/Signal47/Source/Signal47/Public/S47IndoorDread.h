@@ -75,6 +75,7 @@ public:
  };
  static constexpr float ScreenTallShare=.125f;
  static constexpr double ScreenTallAfter=20.;
+ static constexpr double ScreenTallFrom=22.; // night hour it may come from (weeks 1 to 3; the fourth: from dark)
  // Whether tonight is one of its nights (pure, by the seed; never night 1).
  static bool ScreenTallTonight(int32 Seed,int32 Night);
  // Whether it may stand there now (pure): every rule above but where it can stand.

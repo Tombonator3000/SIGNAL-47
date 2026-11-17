@@ -570,9 +570,10 @@ bool FS47IndoorDread::SelfTest(TArray<FString>& Lines)
   Check(bHeld,TEXT("screen tall: never during a danger, a scripted scene or the big night's night"));
   X=In;X.bAtScreen=false;bool bScreen=!ScreenTallMay(X);X=In;X.AtScreenFor=19.;bScreen&=!ScreenTallMay(X);
   Check(bScreen,TEXT("screen tall: only at a screen, and only after 20 s there"));
-  bool bTier=true;for(double H:{12.,18.5,20.75,22.,23.5,6.5,9.})if(In.Night<S47NightTiers::LateFromNight){X=In;X.Hour=H;bTier&=!ScreenTallMay(X);}
-  X=In;X.Hour=5.5;bTier&=ScreenTallMay(X);
-  Check(bTier,TEXT("screen tall: SARO's glimpse tier only (midnight to six in the first three weeks)"));
+  bool bTier=true;for(double H:{12.,18.5,20.75,21.9,6.5,9.})if(In.Night<S47NightTiers::LateFromNight){X=In;X.Hour=H;bTier&=!ScreenTallMay(X);}
+  for(double H:{22.,23.5,5.5}){X=In;X.Hour=H;bTier&=ScreenTallMay(X);}
+  X=In;X.Night=S47NightTiers::LateFromNight;X.Hour=19.5;const bool bLate=!ScreenTallTonight(X.Seed,X.Night)||ScreenTallMay(X);
+  Check(bTier&&bLate,TEXT("screen tall: from 22:00 to six (from dark in the fourth week)"));
  }
  OK&=FS47DoorVisit::SelfTest(Lines);
  OK&=FS47VisitAttention::SelfTest(Lines);

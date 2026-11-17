@@ -34,8 +34,8 @@ bool FS47IndoorDread::ScreenTallMay(const FScreenTallIn& In)
 {
  if(In.Night<2||In.ShownNight==In.Night)return false;
  if(!In.bAtScreen||In.AtScreenFor<ScreenTallAfter||!In.bQuiet||In.bDanger||In.bBig)return false;
- // SARO's tiers (the player is under its roof): a glimpse, from midnight (23:00 in the fourth week) to six.
- if(!S47NightTiers::Dark(In.Hour)||!S47NightTiers::Allows(ES47Allowed::Glimpse,In.Hour,In.Night))return false;
+ // Tom, 17 November (only after 00/02 is too limiting): from 22:00 to six; in the fourth week from dark.
+ if(!S47NightTiers::Dark(In.Hour)||S47NightTiers::NightHour(In.Hour)<(S47NightTiers::Late(In.Night)?S47NightTiers::DarkFrom:ScreenTallFrom))return false;
  return ScreenTallTonight(In.Seed,In.Night);
 }
 
