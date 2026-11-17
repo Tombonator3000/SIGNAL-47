@@ -1263,14 +1263,18 @@ bool FS47Happenings::BigSelfTest(TArray<FString>& Lines)
  // CHAIN-4-20261109: three big nights in a month, one a week for three weeks, in three shapes and at three places.
  // M7-SPREAD-20261113 (M7): and a fourth in week four, nights 23 to 26, in a shape the third was not, at a fourth place.
  {
-  int32 Bad=0,Close=0,Same=0,Var1[3]={0,0,0},Var2[3]={0,0,0},Var4[3]={0,0,0},B13=0;bool bSameSeed=true,bReach=true;
+  int32 Bad=0,Close=0,Same=0,Var1[3]={0,0,0},Var2[3]={0,0,0},Var4[3]={0,0,0},B13=0,Hit=0,Spaced=0;bool bSameSeed=true;
   for(int32 Seed=1;Seed<=2000;++Seed)
   {
    const FBigPlan A=BigPlanFor(Seed),B=BigPlanAt(Seed,1,{A.Variant});
    FBigPlan C=BigPlanAt(Seed,2,{A.Variant,B.Variant});C.Night=BigRoundNight(C.Night,2,B.Night);
    FBigPlan Fourth=BigPlanAt(Seed,3,{A.Variant,B.Variant,C.Variant});Fourth.Night=BigRoundNight(Fourth.Night,3,C.Night);
    // LOOP-R8B-20261117: week two's round on 13 or 14, or its days after reaching them.
-   B13+=B.Night>=13?1:0;bReach&=B.Night+BigDaysAfter>=14;
+   // R8D-20261117 (review): counted, not assumed: the round's night or one of its days after on 13 or 14, and the third round only
+   // after those days are over
+   B13+=B.Night>=13?1:0;
+   bool bHits=false;for(int32 N=B.Night;N<=B.Night+BigDaysAfter;++N)bHits|=N==13||N==14;
+   Hit+=bHits?1:0;Spaced+=C.Night>B.Night+BigDaysAfter?1:0;
    for(const FBigPlan& P:{B,C,Fourth})
    {
     // Its window, after two and never in Story's minute; never a Monday (Ward's sheet, FS47FreeformSession::NextReviewDay: 8, 15,
@@ -1286,7 +1290,7 @@ bool FS47Happenings::BigSelfTest(TArray<FString>& Lines)
    const FBigPlan D=BigPlanAt(Seed,1,{A.Variant});bSameSeed&=D.Night==B.Night&&D.Hour==B.Hour&&D.Variant==B.Variant;
   }
   Check(Bad==0&&Close==0&&bSameSeed,TEXT("CHAIN-4: four big nights a month: nights 2 to 3, 11 to 14 (LOOP-R8B), 16 to 19 and 23 to 26 (M7), after two, apart by more than their days after, never on Ward's Monday, the week's case or the finale"));
-  Check(bReach&&B13>700&&B13<1300,FString::Printf(TEXT("LOOP-R8B: week two's round comes on night 13 or 14 in %d of 2000 games, and its days after reach night 14 in every one"),B13));
+  Check(Hit==2000&&Spaced==2000&&B13>700&&B13<1300,FString::Printf(TEXT("LOOP-R8B: week two's round comes on night 13 or 14 in %d of 2000 games; it or its days after are on 13 or 14 in %d, and the next round waits them out in %d"),B13,Hit,Spaced));
   // Moved out of the last one's days after, and never out of its window while there is room in it.
   Check(BigRoundNight(16,2,14)==18&&BigRoundNight(19,2,14)==19&&BigRoundNight(16,2,12)==16&&BigRoundNight(12,1,3)==12&&BigRoundNight(17,2,0)==17&&BigRoundNight(2,0,0)==2,TEXT("LOOP-R8B: a round planned inside the last one's days after waits them out, inside its own window"));
   Check(Same==0&&Var1[0]>300&&Var1[1]>300&&Var1[2]>300&&Var2[0]>300&&Var2[1]>300&&Var2[2]>300&&Var4[0]>300&&Var4[1]>300&&Var4[2]>300,FString::Printf(TEXT("CHAIN-4: three shapes, never one twice in the first three, the fourth never the third's (week two column %d fall %d rise %d, week three %d %d %d, week four %d %d %d of 2000)"),Var1[0],Var1[1],Var1[2],Var2[0],Var2[1],Var2[2],Var4[0],Var4[1],Var4[2]));

@@ -1210,10 +1210,11 @@ void US47Flow::StartGame(const FStart& O)
   M->Freeform->Begin(S47J::Obj(O.State,TEXT("freeform")),O.bLethal,bStoryNight&&!O.State.IsValid());
   if (M->Night && M->Night->Flashlight) M->Night->Flashlight->bHave=true;
   // A new operator arrives on foot at the visitor entrance, the station shut and the Jeep in its garage.
-  // Tom 5 Nov. Saves and tests written for the old start keep theirs; the normal journey drives from the pad.
+  // Tom 5 Nov. Saves and tests written for the old start keep theirs. JOURNEY-MAILBOX-20261117: the normal journey (-S47NormalJourney)
+  // now takes the real player's start (mailbox, station locked and dark, Jeep shut in its garage); its stage 5 checks exactly that.
   // Story's one night starts with the station open and the Jeep on its pad, as the normal journey does (no mailbox start); the player
   // drives it up from Caliche (FS47StoryDirector::BeginDrive, below).
-  if(!O.State.IsValid()&&!bStoryNight&&!FParse::Param(FCommandLine::Get(),TEXT("S47NormalJourney"))&&(!bDevRun||FParse::Param(FCommandLine::Get(),TEXT("S47GarageStartTest"))||FParse::Param(FCommandLine::Get(),TEXT("S47FirstStartTest"))||FParse::Param(FCommandLine::Get(),TEXT("S47RescueJourneyTest"))))
+  if(!O.State.IsValid()&&!bStoryNight&&(!bDevRun||FParse::Param(FCommandLine::Get(),TEXT("S47GarageStartTest"))||FParse::Param(FCommandLine::Get(),TEXT("S47FirstStartTest"))||FParse::Param(FCommandLine::Get(),TEXT("S47RescueJourneyTest"))))
   {
    auto Pose=S47J::New();S47J::Set(Pose,TEXT("at"),TEXT("saro"));S47J::Set(Pose,TEXT("x"),35.4);S47J::Set(Pose,TEXT("y"),0.);S47J::Set(Pose,TEXT("z"),-.4);S47J::Set(Pose,TEXT("h"),UE_DOUBLE_PI);
    if(M->World)M->World->PlaceTruck(TEXT("saro"),Pose);
