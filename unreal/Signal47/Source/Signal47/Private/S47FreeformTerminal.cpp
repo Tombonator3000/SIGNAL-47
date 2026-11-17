@@ -61,6 +61,39 @@ namespace S47FreeformTerminal
    const double T=Now();if(Kind==3&&T-KeyAt<.07)return; // a dragged knob ticks, it does not buzz
    KeyAt=T;if(SoundSink)SoundSink(Kind);
   }
+  // FEEL-TIERS-20261117 (the game-feel critic: a grey key swallowed the click without a sound). A press on a key that is off is
+  // answered with the station's no (kind 5, 220 Hz) and its reason in the status line for a few seconds; the key stays off.
+  // A primary key's chip waits for its action's answer (Answer): kind 7 the chip when it went, kind 6 the low no when it did not.
+  double RefusedAt=-10;FString RefusedWhy;int32 Verdict=-1;
+  bool bTierSounded=false; // LOOP-R7A-20261117: the action played its own phase or milestone sound (Sounded): no chip on top of it
+  TAttribute<FString> NextWhy; // the reason a key with a why-line hands its own button (ButtonLive, Big)
+  TAttribute<FString> TakeWhy(){TAttribute<FString> R=NextWhy;NextWhy=TAttribute<FString>();return R;}
+  void Act(int32 Kind,const TFunction<void()>& Action)
+  {
+   Key(Kind);
+   if(Kind!=1){if(Action)Action();return;}
+   const TFunction<void(int32)> Sink=SoundSink; // (the action may close the terminal and clear the sink)
+   Verdict=-1;bTierSounded=false;if(Action)Action();
+   if(Sink&&(Verdict==0||!bTierSounded))Sink(Verdict==0?6:7);
+   bTierSounded=false;
+   Verdict=-1;
+  }
+  void Refuse(const FString& Why)
+  {
+   RefusedAt=Now();RefusedWhy=Why.TrimStartAndEnd().ToUpper(); // (empty: RefusalLine says "NOT AVAILABLE NOW")
+   Key(5);
+  }
+  // Around a key that can be off: the off key lets the press through to here (SButton answers only when enabled)
+  TSharedRef<SWidget> Refusable(TSharedRef<SWidget> Inner,TAttribute<bool> Enabled,TAttribute<FString> Why)
+  {
+   if(!Enabled.IsBound()&&Enabled.Get())return Inner;
+   return SNew(SBorder).BorderImage(FStyleDefaults::GetNoBrush()).Padding(0)
+    .OnMouseButtonDown_Lambda([Enabled,Why](const FGeometry&,const FPointerEvent& E)
+    {
+     if(Enabled.Get()||E.GetEffectingButton()!=EKeys::LeftMouseButton)return FReply::Unhandled();
+     Refuse(Why.IsSet()?Why.Get():FString());return FReply::Handled();
+    })[Inner];
+  }
   void Hover(){const double T=Now();if(T-KeyAt<.2||T-HoverAt<.06)return;HoverAt=T;if(SoundSink)SoundSink(4);}
   float Pulse(double Speed=3.){return .55f+.45f*float(FMath::Sin(Now()*Speed));}
   const FSlateBrush* Fill(){static const FSlateColorBrush B(FLinearColor::White);return &B;}
@@ -124,9 +157,10 @@ namespace S47FreeformTerminal
  FW Why(FW Inner,TAttribute<bool> Enabled,TAttribute<FString> Reason){return S47Kit::WhyStyled(Inner,Enabled,Reason,S47Style::Mono(20),Green*.72f,Amber);}
  FW ButtonLive(TAttribute<FString> Text,TFunction<void()> Action,bool Primary,TAttribute<bool> Enabled,TAttribute<FString> WhyGrey)
  {
-  if(WhyGrey.IsSet())return Why(ButtonLive(Text,Action,Primary,Enabled),Enabled,WhyGrey);
-  return SNew(SButton).ButtonStyle(Primary?&PrimaryStyle():&OutlineStyle()).ContentPadding(FMargin(12,7)).IsEnabled(Enabled).OnHovered_Lambda([]{Hover();}).OnClicked_Lambda([Action,Primary]{Key(Primary?1:0);if(Action)Action();return FReply::Handled();})
-  [SNew(STextBlock).Text_Lambda([Text]{return FText::FromString(Text.Get());}).Font(S47Style::Mono(24)).ColorAndOpacity_Lambda([Primary,Enabled,AmberNow=Amber,GreenNow=Green,DimNow=Dim]{return FSlateColor(!Enabled.Get()?DimNow*1.6f:Primary?AmberNow:GreenNow);}).AutoWrapText(true).AddMetaData(MakeShared<FS47WrapMark>())];
+  if(WhyGrey.IsSet()){NextWhy=WhyGrey;const FW Inner=ButtonLive(Text,Action,Primary,Enabled);return Why(Inner,Enabled,WhyGrey);}
+  const TAttribute<FString> Reason=TakeWhy();
+  return Refusable(SNew(SButton).ButtonStyle(Primary?&PrimaryStyle():&OutlineStyle()).ContentPadding(FMargin(12,7)).IsEnabled(Enabled).OnHovered_Lambda([]{Hover();}).OnClicked_Lambda([Action,Primary]{Act(Primary?1:0,Action);return FReply::Handled();})
+  [SNew(STextBlock).Text_Lambda([Text]{return FText::FromString(Text.Get());}).Font(S47Style::Mono(24)).ColorAndOpacity_Lambda([Primary,Enabled,AmberNow=Amber,GreenNow=Green,DimNow=Dim]{return FSlateColor(!Enabled.Get()?DimNow*1.6f:Primary?AmberNow:GreenNow);}).AutoWrapText(true).AddMetaData(MakeShared<FS47WrapMark>())],Enabled,Reason);
  }
  FW Toggle(const FString& Text,TAttribute<bool> On,TFunction<void()> Action,TAttribute<bool> Enabled)
  {
@@ -135,13 +169,13 @@ namespace S47FreeformTerminal
   return SNew(SOverlay)
    +SOverlay::Slot()[SNew(SBox).Visibility(Off)[Button(Text,Action,false,Enabled)]]
    +SOverlay::Slot()[SNew(SBox).Visibility(Lit)
-    [SNew(SButton).ButtonStyle(bReel?&ReelFilled():&FilledStyle()).ContentPadding(FMargin(12,7)).IsEnabled(Enabled).OnHovered_Lambda([]{Hover();}).OnClicked_Lambda([Action]{Key(0);if(Action)Action();return FReply::Handled();})
-     [SNew(STextBlock).Text(FText::FromString(Text)).Font(S47Style::Mono(24)).ColorAndOpacity(Ink)]]];
+    [Refusable(SNew(SButton).ButtonStyle(bReel?&ReelFilled():&FilledStyle()).ContentPadding(FMargin(12,7)).IsEnabled(Enabled).OnHovered_Lambda([]{Hover();}).OnClicked_Lambda([Action]{Key(0);if(Action)Action();return FReply::Handled();})
+     [SNew(STextBlock).Text(FText::FromString(Text)).Font(S47Style::Mono(24)).ColorAndOpacity(Ink)],Enabled,TAttribute<FString>())]];
  }
  FW Filled(const FString& Text,TFunction<void()> Action,TAttribute<bool> Enabled)
  {
-  return SNew(SButton).ButtonStyle(&SelectedStyle()).ContentPadding(FMargin(12,7)).HAlign(HAlign_Center).IsEnabled(Enabled).OnHovered_Lambda([]{Hover();}).OnClicked_Lambda([Action]{Key(1);if(Action)Action();return FReply::Handled();})
-   [SNew(STextBlock).Text(FText::FromString(Text)).Font(S47Style::Mono(26)).ColorAndOpacity_Lambda([Enabled,DimNow=Dim]{return FSlateColor(Enabled.Get()?Ink:DimNow*1.6f);})];
+  return Refusable(SNew(SButton).ButtonStyle(&SelectedStyle()).ContentPadding(FMargin(12,7)).HAlign(HAlign_Center).IsEnabled(Enabled).OnHovered_Lambda([]{Hover();}).OnClicked_Lambda([Action]{Act(1,Action);return FReply::Handled();})
+   [SNew(STextBlock).Text(FText::FromString(Text)).Font(S47Style::Mono(26)).ColorAndOpacity_Lambda([Enabled,DimNow=Dim]{return FSlateColor(Enabled.Get()?Ink:DimNow*1.6f);})],Enabled,TAttribute<FString>());
  }
  FW Button(const FString& Text,TFunction<void()> Action,bool Primary,TAttribute<bool> Enabled,TAttribute<FString> WhyGrey){return ButtonLive(TAttribute<FString>(Text),Action,Primary,Enabled,WhyGrey);}
  FW Pair(FW Left,FW Right)
@@ -172,7 +206,29 @@ namespace S47FreeformTerminal
  void SetClock(TFunction<FString()> Clock){ClockSource=MoveTemp(Clock);}
  void SetStation(const FString& Station){StationSource=Station;}
  void SetHeader(TSharedPtr<SWidget> Header){HeaderSource=MoveTemp(Header);}
- void SetSound(TFunction<void(int32)> Sink){SoundSink=MoveTemp(Sink);}
+ void SetSound(TFunction<void(int32)> Sink){SoundSink=MoveTemp(Sink);RefusedAt=-10;} // LOOP-R7A-20261117: a terminal opening or closing drops the last refusal
+ // FEEL-TIERS-20261117: a primary key's answer (Act), and the refusal line of a key pressed while off (Refuse)
+ void Answer(bool bOk){Verdict=bOk?1:0;}
+ void Sounded(){bTierSounded=true;}
+ bool RefusalShown(){return Now()-RefusedAt<4.;}
+ FString RefusalLine(){return RefusedWhy.IsEmpty()?FString(TEXT("NOT AVAILABLE NOW")):TEXT("NOT NOW: ")+RefusedWhy;}
+ bool RefusalSelfTest(TArray<FString>& Lines)
+ {
+  const TFunction<void(int32)> Was=SoundSink;TArray<int32> Heard;SoundSink=[&Heard](int32 K){Heard.Add(K);};KeyAt=-10;
+  RefusedAt=-10;Refuse(TEXT("Accept a job at OPS first"));
+  const bool bWhy=RefusalShown()&&RefusalLine()==TEXT("NOT NOW: ACCEPT A JOB AT OPS FIRST")&&Heard==TArray<int32>({5});
+  KeyAt=-10;Refuse(FString());const bool bPlain=RefusalLine()==TEXT("NOT AVAILABLE NOW");
+  Heard.Reset();KeyAt=-10;Act(1,[]{Answer(false);});const bool bNo=Heard==TArray<int32>({1,6});
+  Heard.Reset();KeyAt=-10;Act(1,[]{Answer(true);});const bool bYes=Heard==TArray<int32>({1,7});
+  Heard.Reset();KeyAt=-10;Act(1,[]{});const bool bUnsaid=Heard==TArray<int32>({1,7});
+  Heard.Reset();KeyAt=-10;Act(1,[]{Sounded();});const bool bOwn=Heard==TArray<int32>({1}); // LOOP-R7A-20261117: the phase sound alone
+  RefusedAt=-10;Refuse(TEXT("x"));SetSound(SoundSink);const bool bDropped=!RefusalShown();
+  SoundSink=Was;RefusedAt=-10;bTierSounded=false;
+  Lines.Add(FString(bWhy&&bPlain?TEXT("PASS"):TEXT("FAIL"))+TEXT(" FEEL-TIERS: a press on a key that is off says no (220 Hz) and its reason in the status line"));
+  Lines.Add(FString(bNo&&bYes&&bUnsaid?TEXT("PASS"):TEXT("FAIL"))+TEXT(" FEEL-TIERS: a primary key's chip waits for the action: 220 Hz when it refused, the chip when it went"));
+  Lines.Add(FString(bOwn&&bDropped?TEXT("PASS"):TEXT("FAIL"))+TEXT(" FEEL-TIERS: no chip on top of the action's own phase sound; a terminal opening or closing drops the refusal line"));
+  return bWhy&&bPlain&&bNo&&bYes&&bUnsaid&&bOwn&&bDropped;
+ }
  void SetInterference(TFunction<float()> Level){JamSource=MoveTemp(Level);}
  void PowerOn(){PowerAt=Now();}
  double PowerAge(){return Now()-PowerAt;}
@@ -365,6 +421,10 @@ namespace S47FreeformTerminal
      +SHorizontalBox::Slot().AutoWidth().VAlign(VAlign_Center)[Label(TAttribute<FString>::CreateLambda([Clock]{return Clock?Clock():FString(TEXT("SIGNAL / 47"));}),24,Green)])]
    +SVerticalBox::Slot().AutoHeight().Padding(0,4,0,8)[Rule(Green)]
    +SVerticalBox::Slot().FillHeight(1)[Scroll]
+   // FEEL-TIERS-20261117: the status line: why a key that is off did not go, for a few seconds after it was pressed
+   +SVerticalBox::Slot().AutoHeight().Padding(0,6,0,0)
+    [SNew(STextBlock).Visibility_Lambda([]{return RefusalShown()?EVisibility::HitTestInvisible:EVisibility::Collapsed;})
+     .Text_Lambda([]{return FText::FromString(RefusalLine());}).Font(S47Style::Mono(22)).ColorAndOpacity(Amber).WrapTextAt(1150.f)]
    // Below the scroll area, so the way out stays in view however long the page is.
    +SVerticalBox::Slot().AutoHeight().Padding(0,8,0,0)[Footer.IsValid()?Footer.ToSharedRef():SNullWidget::NullWidget]]]
   +SOverlay::Slot()[bReel?S47Kit::FW(SNullWidget::NullWidget):S47Kit::FW(Fx)];
@@ -451,8 +511,8 @@ namespace S47FreeformTerminal
  }
  FW RxKey(const FString& Text,TFunction<void()> Action,bool Primary,TAttribute<bool> Enabled,int32 Size,bool bFocusable)
  {
-  return SNew(SButton).ButtonStyle(Primary?&RxKeyPrimary():&RxKeyOutline()).ContentPadding(FMargin(2,0)).HAlign(HAlign_Center).VAlign(VAlign_Center).IsEnabled(Enabled).IsFocusable(bFocusable).OnHovered_Lambda([]{Hover();}).OnClicked_Lambda([Action,Primary]{Key(Primary?1:0);if(Action)Action();return FReply::Handled();})
-   [SNew(STextBlock).Text(FText::FromString(Text)).Font(S47Style::Mono(Size)).ColorAndOpacity_Lambda([Primary,Enabled,AmberNow=Amber,GreenNow=Green,DimNow=Dim]{return FSlateColor(!Enabled.Get()?DimNow*1.6f:Primary?AmberNow:GreenNow);})];
+  return Refusable(SNew(SButton).ButtonStyle(Primary?&RxKeyPrimary():&RxKeyOutline()).ContentPadding(FMargin(2,0)).HAlign(HAlign_Center).VAlign(VAlign_Center).IsEnabled(Enabled).IsFocusable(bFocusable).OnHovered_Lambda([]{Hover();}).OnClicked_Lambda([Action,Primary]{Act(Primary?1:0,Action);return FReply::Handled();})
+   [SNew(STextBlock).Text(FText::FromString(Text)).Font(S47Style::Mono(Size)).ColorAndOpacity_Lambda([Primary,Enabled,AmberNow=Amber,GreenNow=Green,DimNow=Dim]{return FSlateColor(!Enabled.Get()?DimNow*1.6f:Primary?AmberNow:GreenNow);})],Enabled,TAttribute<FString>());
  }
  class SRxFrame:public SCompoundWidget
  {
@@ -500,7 +560,7 @@ namespace S47FreeformTerminal
     [SNew(STextBlock).Text_Lambda([Prompt,Area,Tall]
      {
       if(const TSharedPtr<SScrollBox> Box=Area.Pin();Box.IsValid()&&Tall.IsValid()){const float H=float(Box->GetTickSpaceGeometry().GetLocalSize().Y);if(H>50.f)*Tall=H;}
-      return FText::FromString(Prompt.Get());
+      return FText::FromString(RefusalShown()?RefusalLine():Prompt.Get()); // FEEL-TIERS-20261117: a refused key says why here
      }).Font(S47Style::Mono(RxSmall)).ColorAndOpacity(AmberNow).Justification(ETextJustify::Center).WrapTextAt(1040.f)];
    // The key row: the keys that work on this terminal, and nothing else.
    const TSharedRef<SHorizontalBox> KeyRow=SNew(SHorizontalBox);
@@ -573,11 +633,12 @@ namespace S47FreeformTerminal
  }
  FW Big(TAttribute<FString> V,TFunction<void()> Action,int32 Kind,TAttribute<bool> Enabled,TAttribute<FString> WhyGrey)
  {
-  if(WhyGrey.IsSet())return Why(Big(V,Action,Kind,Enabled),Enabled,WhyGrey);
+  if(WhyGrey.IsSet()){NextWhy=WhyGrey;const FW Inner=Big(V,Action,Kind,Enabled);return Why(Inner,Enabled,WhyGrey);}
   const FButtonStyle* S=Kind==2?&FilledStyle():Kind==1?&PrimaryStyle():&OutlineStyle();
-  return SNew(SButton).ButtonStyle(S).ContentPadding(FMargin(16,9)).HAlign(HAlign_Center).IsEnabled(Enabled).OnHovered_Lambda([]{Hover();}).OnClicked_Lambda([Action,Kind]{Key(Kind?1:0);if(Action)Action();return FReply::Handled();})
+  const TAttribute<FString> Reason=TakeWhy();
+  return Refusable(SNew(SButton).ButtonStyle(S).ContentPadding(FMargin(16,9)).HAlign(HAlign_Center).IsEnabled(Enabled).OnHovered_Lambda([]{Hover();}).OnClicked_Lambda([Action,Kind]{Act(Kind?1:0,Action);return FReply::Handled();})
    [SNew(STextBlock).Text_Lambda([V]{return FText::FromString(V.Get());}).Font(S47Style::Mono(28)).Justification(ETextJustify::Center).AutoWrapText(true).AddMetaData(MakeShared<FS47WrapMark>())
-    .ColorAndOpacity_Lambda([Kind,Enabled]{return FSlateColor(!Enabled.Get()?Dim*1.8f:Kind==2?Ink:Kind==1?Amber:Green);})];
+    .ColorAndOpacity_Lambda([Kind,Enabled]{return FSlateColor(!Enabled.Get()?Dim*1.8f:Kind==2?Ink:Kind==1?Amber:Green);})],Enabled,Reason);
  }
  FW Picture(UTexture2D* Image,float Width,const FString& Caption,bool bSelected,TFunction<void()> Action,bool bDue)
  {
@@ -613,8 +674,10 @@ namespace S47FreeformTerminal
  FW Value(const FString& Name,TAttribute<FString> Shown,bool bAmber)
  {
   return SNew(SHorizontalBox)
-   +SHorizontalBox::Slot().FillWidth(1).Padding(0,3)[SNew(STextBlock).Text(FText::FromString(Name)).Font(S47Style::Mono(26)).ColorAndOpacity(Green)]
-   +SHorizontalBox::Slot().AutoWidth().Padding(12,3,0,3)[SNew(STextBlock).Text_Lambda([Shown]{return FText::FromString(Shown.Get());}).Font(S47Style::Mono(26)).ColorAndOpacity(bAmber?Amber:Green)];
+   // FEEL-TIERS-20261117 (the critic's OPS at 16:9: "NEXT RE DAY 8"): the name keeps its width; a long value wraps under itself
+   // at the right instead of pushing the name off the column
+   +SHorizontalBox::Slot().AutoWidth().Padding(0,3)[SNew(STextBlock).Text(FText::FromString(Name)).Font(S47Style::Mono(26)).ColorAndOpacity(Green)]
+   +SHorizontalBox::Slot().FillWidth(1).Padding(12,3,0,3)[SNew(STextBlock).Text_Lambda([Shown]{return FText::FromString(Shown.Get());}).Font(S47Style::Mono(26)).ColorAndOpacity(bAmber?Amber:Green).Justification(ETextJustify::Right).AutoWrapText(true)];
  }
  class SBar:public SLeafWidget
  {
