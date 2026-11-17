@@ -801,7 +801,8 @@ bool FS47FreeformDirector::Eligible(const FString& Id,bool Forced,double At)cons
   // close pass, a hull beside the player) waits for their hours, which never begin before the full tier (S47NightTiers).
   const bool bFull=M->Rhythm?M->Rhythm->TierOf(FName(*Id))==ES47Allowed::Full:(Id==TEXT("observer")||Id==TEXT("service_presence")||Id==TEXT("feeder_presence")||Id==TEXT("array_presence")||Id==TEXT("close_pass"));
   // DARK-OUT-20261117: out in the county (the feeder line on the road) their hours come earlier; what is SARO's own keeps SARO's.
-  if(bFull&&!M->Freeform->TheirHoursNow(Clock,FS47Rhythm::OutThere(M->Rhythm?M->Rhythm->Data().Find(FName(*Id)):nullptr,M->Freeform->AwayOutdoorsNow())))return false;
+  // Asked for a later hour (At), the player's place then is not known: what is out on the land is asked as out there.
+  if(bFull&&!M->Freeform->TheirHoursNow(Clock,FS47Rhythm::OutThere(M->Rhythm?M->Rhythm->Data().Find(FName(*Id)):nullptr,At>=0||M->Freeform->AwayOutdoorsNow())))return false;
   if(Id!=TEXT("dusk_orb"))if(const int32* Last=LastDays.Find(Id))if(Today-*Last<CoolFor(Id,*Last))return false;
   // PT-FEEDER-20261109: the big night's night is its own, and a report is the night's one pointing-out.
   if(Id==TEXT("town_lights")||Id==TEXT("farm_lights"))

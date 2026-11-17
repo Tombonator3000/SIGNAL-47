@@ -20,12 +20,14 @@ Tidsnivåene fra 9. november (hint 18–24, glimt 24–02, fulle møter fra 02; 
 
 | Uke | Glimt ute | Fulle møter ute | På SARO og innendørs |
 |---|---|---|---|
-| 1 (natt 1–7) | fra mørkets frembrudd (19:00) | fra 00:00 | glimt 24, fullt 02 |
+| 1 (natt 2–7) | fra mørkets frembrudd (19:00) | fra 00:00 | glimt 24, fullt 02 |
 | 2 (natt 8–14) | fra 19:00 | fra 23:00 | glimt 24, fullt 02 |
 | 3 (natt 15–21) | fra 19:00 | fra 22:00 | glimt 24, fullt 02 |
 | 4 (natt 22–) | fra 19:00 | fra mørkets frembrudd | glimt 23, fullt 01 |
 
 - Dette overstyrer 9. november-nivåene for spilleren ute borte fra SARO. SARO forblir det relativt trygge knutepunktet; faren og gevinsten ligger ute.
+- Første natt er forfattet og følger SARO-nivåene også ute; fylkets nivåer gjelder fra natt 2.
+- Motellets gårdsplass regnes som SARO (den ligger i SARO-området i spillverdenen). Et besøk som startet ute før SARO-tiden, følger ikke spilleren inn under tak: går spilleren inn før kl. 02 (01 i uke 4), er besøket over uten bortføring.
 - «Deres timer» ute starter like mye tidligere som det fulle nivået flytter seg ute, med nattens egne terninger; rolige netter er fortsatt rolige, og alt slutter fortsatt kl. 06.
 - Mørket er solnedgang 18:27 pluss skumringen, kl. 19:00 (samme grense som rytmens «night»-timer). Stjernehimmelen er ikke endret.
 - Hendelser som `director.json` holder til SARO alene (`areas: ["saro"]`, for eksempel tjenestegården, bilen på personalplassen og antennene) beholder SARO-tidene uansett hvor spilleren er. Forfattede tidlige starter (`early`) gjelder som før.

@@ -71,12 +71,13 @@ namespace
 }
 
 // The full tier of the first weeks (S47NightTiers) until six: a session's own night (FS47FreeformSession::TheirHoursNow) creeps in the fourth.
-// DARK-OUT-20261117: out in the county the first week's full tier there (from midnight).
+// DARK-OUT-20261117: the two-argument form asks the full tier of the clock's own night where the player is (the county's out there).
 bool FS47FarmSite::TheirHours(double Clock){return TheirHours(Clock,false);}
 bool FS47FarmSite::TheirHours(double Clock,bool bAwayOutdoors)
 {
+ // (the clock's own night, so that the weeks' edges hold: out there 23:00 in the second week, at SARO 01:00 in the fourth)
  const double Hour=FMath::Fmod(FMath::Max(0.,Clock),86400.)/3600.;
- return S47NightTiers::AllowsAt(ES47Allowed::Full,Hour,1,bAwayOutdoors)&&Hour<FS47NightRhythm::EndHour;
+ return S47NightTiers::AllowsAt(ES47Allowed::Full,Hour,FS47FreeformSession::NightOf(Clock),bAwayOutdoors)&&(Hour<FS47NightRhythm::EndHour||Hour>=12.);
 }
 
 double FS47FarmSite::VisitDeadline(double StartClock)
@@ -697,6 +698,13 @@ void FS47FarmSite::StepVisit(double Dt,double Dist)
  // FIELD-CHASE-20261114 (review): a low or tall body out with its chase on brings the light only in a hunt that may take (the sign
  // stood three seconds, the player in sight): never after it looked and went, nor while it searches or goes away.
  const bool bChaseLetsLight=VisitWho==0||!bBodyOut||bTestHoldHunt||bTestNoticed||Chase.MayTake();
+ // DARK-OUT-20261117: begun out in the county before SARO's full hour, it does not follow the player inside: going in ends it, nothing
+ // taken (a developer's forced visit keeps its own way).
+ const double RoofHour=FMath::Fmod(FMath::Max(0.,M->Freeform->Clock()),86400.)/3600.;const int32 RoofNight=FS47FreeformSession::NightOf(M->Freeform->Clock());
+ if(!bTestNoticed&&!bTestHoldHunt&&!bDriving&&!Tk->Busy()&&!S47NightTiers::Allows(ES47Allowed::Full,RoofHour,RoofNight)&&S47NightTiers::RoofEndsVisit(RoofHour,RoofNight,Tk->Indoors(),bDriving))
+ {
+  UE_LOG(LogTemp,Display,TEXT("S47: site visit: the player went under a roof before the full hour there, it is over"));EndVisit(false);return;
+ }
  if(VisitRounds<2&&!bDriving&&!Tk->Busy()&&bRoofNear&&bChaseLetsLight&&!RuleBreak.Active()&&FMath::Fmod(VisitAge,1.)<=Dt&&Tk->Indoors()&&Tk->Begin(Who,Title))++VisitRounds; // (N1110-6: not while it is breaking the rule: going inside is the way out)
  if(Visit==1)
  {

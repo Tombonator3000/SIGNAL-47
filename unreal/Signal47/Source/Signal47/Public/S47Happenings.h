@@ -520,6 +520,10 @@ private:
  static const TCHAR* LeadIndoorAlt(const FString& Id,double H,double At,uint32 Sit);
  // The danger's lead, as PlanTonight draws it (Leads: what was added as a lead).
  static void DangerLead(TMap<FString,double>& InPlan,TSet<FString>& InLeads,double InDangerAt,int32 Night);
+ // DARK-OUT-20261117: the hour the night's build-up (DangerLead, PlanCues) leads to: the slot's SARO hour, or the county's (Out) when one
+ // of the outdoor shapes is planned there, whichever is sooner, so that the dogs and the cues always come before it. Pure.
+ static double LeadHour(double At,double Out,bool bOutShape){return bOutShape&&Out>0?(At>0?FMath::Min(At,Out):Out):At;}
+ double LeadAt=-1; // tonight's LeadHour (PlanTonight), what PlanCues leads to
  // Day: the game's day (LastDays, saved, so that a Continue inside its window does not hear it again). OutAlt: what it became.
  // Without a game (the self-test) only the plan and LastDays move.
  bool StepLeadIndoors(double H,uint32 Sit,int32 Night,int32 Day,FString* OutAlt=nullptr,FString* OutLead=nullptr);

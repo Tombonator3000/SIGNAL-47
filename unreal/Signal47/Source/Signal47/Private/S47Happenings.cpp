@@ -1504,6 +1504,8 @@ void FS47Happenings::DrawLead(int32 Night)
  {
   // Asked for the hour it is drawn for, with nothing on the ground and no rest: only what holds all night counts here.
   FS47RhythmNow At=M->Rhythm->ReadNow();At.Day=Night;At.Clock=(Night-1)*86400.+It.Value()*3600.;At.Busy=NAME_None;At.RestLeft=0;At.SinceStart=1e9;
+  // DARK-OUT-20261117: a lead is out on the land, and where the player will be at its hour is not known now: asked as out there (as MayPointAt).
+  At.bAwayOutdoors=true;At.bTheirHoursAway=F->TheirHoursNow(At.Clock,true);
   const FS47Verdict V=M->Rhythm->May(FName(*It.Key()),At);
   if(!V.bMay&&(V.Why==TEXT("cooldown")||V.Why==TEXT("too_early_day")||V.Why==TEXT("off")||V.Why==TEXT("outside_hours")||V.Why==TEXT("tier"))){if(!LeadKindOf(TMap<FString,double>{{It.Key(),0.}}).IsEmpty())UE_LOG(LogS47Happen,Display,TEXT("S47: happenings night %d: %s is no lead tonight (%s %s)"),Night,*It.Key(),*V.Why.ToString(),*V.Detail);It.RemoveCurrent();}
  }
@@ -2098,7 +2100,7 @@ double FS47Happenings::NightPace() const{return M&&M->Freeform&&M->Freeform->Dir
 void FS47Happenings::PlanTonight(int32 Night)
 {
  CloseTally(Night);
- Plan.Reset();Leads.Reset();PlanNight=Night;bLate=false;HumorKind.Empty();DangerAt=-1;RefusedSaid.Reset();LateDrawSaid.Reset();
+ Plan.Reset();Leads.Reset();PlanNight=Night;bLate=false;HumorKind.Empty();DangerAt=-1;LeadAt=-1;RefusedSaid.Reset();LateDrawSaid.Reset();
  FloorWarned.Empty();FloorTryClock=0; // M1-FLOOR-20261112
  SitHeld.Reset();SitHeldClock=-1; // LEAD-FIX-20261110
  auto* F=M?M->Freeform.Get():nullptr;if(!F)return;
@@ -2170,12 +2172,12 @@ void FS47Happenings::PlanTonight(int32 Night)
  DangerAt=FS47Rhythm::DangerSlotHour(Seed,Night,Week.Danger,F->BodyStartHour(Night),bCalm,M->Rhythm?M->Rhythm->SlotAtLeast(Seed,Night):0.f);
  // DARK-OUT-20261117 (Tom, 17 November): the four shapes are met out in the county (on foot outdoors, in the truck, on its CB), where their
  // hours start as much earlier as the full tier does there (S47NightTiers::AwayStartHour): the same slot, by the same dice, from that
- // start. It waits until five as before; at SARO the rhythm still holds it to SARO's tiers. The indoor systems, the leads and the cues
- // keep the slot's SARO hour (DangerAt).
+ // start. It waits until five as before; at SARO the rhythm still holds it to SARO's tiers. The indoor systems keep the slot's SARO
+ // hour (DangerAt); the leads and the cues lead to the sooner of the two when an outdoor shape is planned (LeadHour).
  const double DangerOut=FS47Rhythm::DangerSlotHour(Seed,Night,Week.Danger,S47NightTiers::AwayStartHour(F->BodyStartHour(Night),Night)-24.,bCalm,M->Rhythm?M->Rhythm->SlotAtLeast(Seed,Night):0.f);
  if(DangerAt>0)
  {
-  const bool bEcho=bEchoArmed&&Night>EchoFrom&&Night<=EchoFrom+3;
+  const bool bEcho=bEchoArmed&&Night>EchoFrom&&Night<=EchoFrom+3;bool bOutShape=false;
   for(const TCHAR* Id:{TEXT("figure_near"),TEXT("hitchhiker"),TEXT("car_light"),TEXT("cb_echo")})
   {
    if(FString(Id)==TEXT("cb_echo")&&!bEcho)continue;
@@ -2183,11 +2185,12 @@ void FS47Happenings::PlanTonight(int32 Night)
    if(M->Rhythm)if(const FS47RhythmEvent* Shp=M->Rhythm->Data().Find(FName(Id)))if(Night<Shp->FromDay)continue;
    // The shape's own number, not the curve's: the slot's chance has the week's danger in it already.
    const float Shape=M->Rhythm?M->Rhythm->PerNight(FName(Id),.6f,-1):.6f;
-   if(FS47NightRhythm::Roll(Seed,Night,S47Hap::SaltOf(Id)^0x53484150u)<Shape)Plan.Add(Id,DangerOut>0?DangerOut:DangerAt);
+   if(FS47NightRhythm::Roll(Seed,Night,S47Hap::SaltOf(Id)^0x53484150u)<Shape){Plan.Add(Id,DangerOut>0?DangerOut:DangerAt);bOutShape=true;}
   }
   // The night leads up to it, closer each time: the dogs go quiet, then the animals run past (a chain on one night, as the critics
   // asked). Where the player cannot hear them they give their place to what fits (StepSwap).
-  DangerLead(Plan,Leads,DangerAt,Night);
+  LeadAt=LeadHour(DangerAt,DangerOut,bOutShape);
+  DangerLead(Plan,Leads,LeadAt,Night);
  }
  // LOOP-R4C (the horror critic: the big night came cold): on its night the same chain leads up to it, at its own hour and before
  // anything else drawn for them (the dogs, then Dale's silence on the walkie, DaleHushedForBig, then the animals).
@@ -2227,9 +2230,9 @@ void FS47Happenings::PlanCues(int32 Night)
  bool bAny=false;
  if(DangerAt>0)
  {
-  const double Lead=(20.+20.*FS47NightRhythm::Roll(Seed,Night,0x43554531u))/60.;
-  FCue Far;Far.Hour=DangerAt-Lead;Far.Kind=0;Cues.Add(Far);
-  if(FS47NightRhythm::Roll(Seed,Night,0x43554532u)<.6f){FCue Close;Close.Hour=DangerAt-Lead*.4;Close.Kind=1;Cues.Add(Close);}
+  const double Lead=(20.+20.*FS47NightRhythm::Roll(Seed,Night,0x43554531u))/60.,To=LeadAt>0?LeadAt:DangerAt; // DARK-OUT-20261117: to the sooner hour
+  FCue Far;Far.Hour=To-Lead;Far.Kind=0;Cues.Add(Far);
+  if(FS47NightRhythm::Roll(Seed,Night,0x43554532u)<.6f){FCue Close;Close.Hour=To-Lead*.4;Close.Kind=1;Cues.Add(Close);}
   bAny=true;
  }
  for(const auto& KV:Plan)
@@ -6659,6 +6662,22 @@ bool FS47Happenings::SelfTest(TArray<FString>& Lines)
   const bool bOut=LeadIndoorAlt(TEXT("dogs_hush"),24.,24.,S47Hap::NeedFoot)==nullptr&&LeadIndoorAlt(TEXT("animals_flee"),23.,24.,Desk)==nullptr&&LeadIndoorAlt(TEXT("animals_flee"),25.,24.,Desk)==nullptr
    &&FCString::Strcmp(LeadIndoorAlt(TEXT("animals_flee"),24.,24.,S47Hap::NeedIndoors),TEXT("roof_tick"))==0&&S47SmallHints::Is(TEXT("night_hush"))&&S47SmallHints::Is(TEXT("fence_tap"));
   Check(Right==Nights&&Replayed==0&&Nights>150&&bOut,FString::Printf(TEXT("LOOP-R10A: at the desk on %d of %d seeded slot nights (and the big night) the lead is heard at its own hour: %s (worst %.1f min off), a Continue between the two replays nothing (%d); out on foot the dogs themselves, before its hour nothing, an hour on the old swap"),Right,Nights,*Seen,Worst*60.,Replayed));
+  {
+  // DARK-OUT-20261117: with an outdoor shape planned at the county's slot hour, the dogs, the animals and the cues come before it, every seed.
+  int32 DarkNights=0,DarkBefore=0;
+  for(int32 DarkSeed=1;DarkSeed<=200;++DarkSeed)for(int32 DarkNight=2;DarkNight<=28;++DarkNight)
+  {
+   const double DarkStart=FS47NightRhythm::StartHour(DarkSeed,DarkNight);
+   const double SlotSaro=FS47Rhythm::DangerSlotHour(DarkSeed,DarkNight,1.f,DarkStart,false),SlotOut=FS47Rhythm::DangerSlotHour(DarkSeed,DarkNight,1.f,S47NightTiers::AwayStartHour(DarkStart,DarkNight)-24.,false);
+   if(SlotSaro<=0)continue;
+   ++DarkNights;
+   const double LeadTo=LeadHour(SlotSaro,SlotOut,true);
+   TMap<FString,double> LeadPlan;TSet<FString> LeadSet;DangerLead(LeadPlan,LeadSet,LeadTo,DarkNight);
+   const double DogsAt=LeadPlan.FindRef(TEXT("dogs_hush")),CueAt=LeadTo-20./60.;
+   DarkBefore+=SlotOut>0&&DogsAt<SlotOut&&CueAt<SlotOut&&LeadTo<=SlotSaro&&(DarkNight<4||LeadPlan.FindRef(TEXT("animals_flee"))<SlotOut)&&LeadHour(SlotSaro,SlotOut,false)==SlotSaro?1:0;
+  }
+  Check(DarkNights>2000&&DarkBefore==DarkNights,FString::Printf(TEXT("DARK-OUT: the build-up comes before the outdoor shape at the county's hour on %d of %d seeded slot nights (the indoor slot alone keeps its own)"),DarkBefore,DarkNights));
+  }
  }
  return OK;
 }

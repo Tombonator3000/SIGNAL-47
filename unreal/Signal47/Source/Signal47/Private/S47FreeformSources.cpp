@@ -276,7 +276,8 @@ bool FS47FreeformSession::AwayOutdoorsNow() const
 {
  if(!M||!M->Web||!M->Player)return false;
  const bool bDriving=M->World&&M->World->bDriving;
- return S47NightTiers::AwayOutdoors(M->Web->Area(),FVector2D(M->Player->Pos.X,M->Player->Pos.Z).Size(),bDriving,!bDriving&&Taken&&Taken->Indoors());
+ // By the area and where in it first; the roof's trace only when that leaves it open (on foot, out of SARO's ground).
+ return S47NightTiers::AwayOutdoors(M->Web->Area(),M->Player->Pos.X,M->Player->Pos.Z,bDriving,[this]{return Taken&&Taken->Indoors();});
 }
 bool FS47FreeformSession::FieldWorkHolds() const
 {

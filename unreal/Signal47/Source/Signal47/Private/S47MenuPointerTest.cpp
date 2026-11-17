@@ -556,7 +556,7 @@ namespace
    const auto Marks=Site.Centre();
    const bool bTheirs=FS47FarmSite::TheirHours(F.Clock(),F.AwayOutdoorsNow()); // DARK-OUT-20261117: where the player is
    if(!bTheirs&&(!M->Night->Glimpses->Individuals().IsEmpty()||(Site.VisitStage()>=1&&Site.VisitStage()<=3)||F.IndoorDread->PeekActive()))
-    return Fail(TEXT("no body before two in the morning"));
+    return Fail(TEXT("no body before their hours where the player is (two at SARO, the county's hour out there)"));
    if(Stage==460)
    {
     if(Late>=30)
@@ -596,9 +596,16 @@ namespace
    }
    if(Stage==462)
    {
-    // Standing there with the clock held: before two nothing comes, however long.
+    // Standing there with the clock held: before their hours where the player stands nothing comes, however long (DARK-OUT-20261117:
+    // on SARO's ground before two; out in the county before its own hour, midnight in the first week). Past the county's hour and
+    // before SARO's, the visit must come (Stage 463): the new rule, not a skipped wait.
     if(!bTheirs&&Elapsed-DreadAt<16)return true;
-    if(!bTheirs)UE_LOG(LogTemp,Display,TEXT("S47: night: 16 s at the marks at %.2f, nothing came"),Hour);
+    if(!bTheirs){UE_LOG(LogTemp,Display,TEXT("S47: night: 16 s at the marks at %.2f, before their hours here (%s), nothing came"),Hour,F.AwayOutdoorsNow()?TEXT("the county's"):TEXT("SARO's, two"));}
+    else if(!FS47FarmSite::TheirHours(F.Clock(),false))
+    {
+     if(!F.AwayOutdoorsNow())return Fail(TEXT("their hours before two only out in the county"));
+     UE_LOG(LogTemp,Display,TEXT("S47: night: at the marks at %.2f, out in the county past its hour (before SARO's two): the visit may come now"),Hour);
+    }
     if(!bTheirs&&!DreadToClock(M,2.2))return Fail(TEXT("no clock"));
     DreadAt=Elapsed;Stage=463;return true;
    }

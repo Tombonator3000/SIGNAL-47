@@ -1,14 +1,22 @@
 #include "S47NightTiers.h"
 #include "S47Freeform.h"
 #include "S47NightRhythm.h"
+#include "S47Geo.h"
 
 namespace S47NightTiers
 {
-bool AwayOutdoors(const FString& Area,double FromStation,bool bDriving,bool bRoof)
+bool AtMotelCourt(double X,double Z)
 {
- if(Area.IsEmpty()||(bRoof&&!bDriving))return false;
- const bool bSaroGround=(Area==TEXT("saro")&&FromStation<SaroGroundM)||Area==TEXT("motel");
- return !bSaroGround;
+ const S47Geo::FRect& R=S47Geo::MOTEL_RECT();
+ return X>=R.MinX&&X<=R.MaxX+1&&Z>=R.MinZ-4&&Z<=R.MaxZ+4;
+}
+bool AwayOutdoors(const FString& Area,double X,double Z,bool bDriving,TFunctionRef<bool()> RoofAsk)
+{
+ if(Area.IsEmpty())return false;
+ // The world keeps the motel's lot in SARO's area (US47World's AreaOf): told by where, not by the name.
+ const bool bSaroGround=(Area==TEXT("saro")||Area==TEXT("motel"))&&(FVector2D(X,Z).Size()<SaroGroundM||AtMotelCourt(X,Z));
+ if(bSaroGround)return false;
+ return bDriving||!RoofAsk();
 }
 const TCHAR* Name(ES47Allowed Tier){return Tier==ES47Allowed::Full?TEXT("full"):Tier==ES47Allowed::Glimpse?TEXT("glimpse"):TEXT("hint");}
 bool FromName(const FString& Text,ES47Allowed& Out)
@@ -39,8 +47,11 @@ bool SelfTest(TArray<FString>& Lines)
  // DARK-OUT-20261117 (Tom, 17 November): out in the county the dark opens the tiers, earlier each week; SARO keeps the hours above.
  {
   const auto Out=[](double Hour,int32 Night,ES47Allowed T){return AtPlace(Hour,Night,true)==T;};
-  Check(Out(19+10/60.,1,ES47Allowed::Glimpse)&&Out(18.5,1,ES47Allowed::Hint)&&Out(23.9,3,ES47Allowed::Glimpse)&&Out(0,3,ES47Allowed::Full)&&Out(1,7,ES47Allowed::Full),
-   TEXT("away outdoors in the first week: a glimpse from dark (19:10 on night 1, not 18:30), a full meeting from midnight"));
+  Check(Out(19+10/60.,2,ES47Allowed::Glimpse)&&Out(18.5,2,ES47Allowed::Hint)&&Out(23.9,3,ES47Allowed::Glimpse)&&Out(0,3,ES47Allowed::Full)&&Out(1,7,ES47Allowed::Full),
+   TEXT("away outdoors in the first week: a glimpse from dark (19:10 on night 2, not 18:30), a full meeting from midnight"));
+  // The first night is authored: SARO's tiers out there too.
+  Check(Out(19+10/60.,1,ES47Allowed::Hint)&&Out(23.5,1,ES47Allowed::Hint)&&Out(.5,1,ES47Allowed::Glimpse)&&Out(2.2,1,ES47Allowed::Full)&&FMath::IsNearlyEqual(FromClockHourAt(ES47Allowed::Full,1,true),2.)
+   &&FMath::IsNearlyEqual(AwayStartHour(2.5,1),26.5),TEXT("night 1 keeps SARO's tiers and hours out in the county (the county opens from night 2)"));
   Check(Out(22.9,8,ES47Allowed::Glimpse)&&Out(23,8,ES47Allowed::Full)&&Out(21.9,15,ES47Allowed::Glimpse)&&Out(22,15,ES47Allowed::Full)&&Out(22,21,ES47Allowed::Full),
    TEXT("away outdoors full from 23:00 in the second week and 22:00 in the third"));
   Check(Out(19,22,ES47Allowed::Full)&&Out(19.5,28,ES47Allowed::Full)&&Out(18.9,22,ES47Allowed::Hint)&&Out(14,22,ES47Allowed::Hint),TEXT("away outdoors in the fourth week a full meeting at dark, never by day"));
@@ -51,18 +62,28 @@ bool SelfTest(TArray<FString>& Lines)
   Check(AllowsAt(ES47Allowed::Full,.5,3,true)&&!AllowsAt(ES47Allowed::Full,.5,3,false)&&!AllowsAt(ES47Allowed::Glimpse,20,3,false)&&AllowsAt(ES47Allowed::Glimpse,20,3,true)&&AllowsAt(ES47Allowed::Full,20,3,false,true),
    TEXT("00:30 in the first week: a full meeting out there, not at SARO; an authored early start as before"));
   Check(FMath::IsNearlyEqual(FromClockHourAt(ES47Allowed::Full,3,true),0.)&&FMath::IsNearlyEqual(FromClockHourAt(ES47Allowed::Full,10,true),23.)&&FMath::IsNearlyEqual(FromClockHourAt(ES47Allowed::Full,16,true),22.)
-   &&FMath::IsNearlyEqual(FromClockHourAt(ES47Allowed::Full,22,true),19.)&&FMath::IsNearlyEqual(FromClockHourAt(ES47Allowed::Glimpse,1,true),19.)&&FMath::IsNearlyEqual(FromClockHourAt(ES47Allowed::Full,3,false),2.),
+   &&FMath::IsNearlyEqual(FromClockHourAt(ES47Allowed::Full,22,true),19.)&&FMath::IsNearlyEqual(FromClockHourAt(ES47Allowed::Glimpse,2,true),19.)&&FMath::IsNearlyEqual(FromClockHourAt(ES47Allowed::Full,3,false),2.),
    TEXT("the county's edges as clock hours: 00:00, 23:00, 22:00, 19:00; glimpses from 19:00; SARO's 02:00"));
   // The place: the county on foot or in the truck; SARO's ground, the motel's court and any roof are not away.
-  Check(AwayOutdoors(TEXT("road"),900,false,false)&&AwayOutdoors(TEXT("diner"),50,true,false)&&AwayOutdoors(TEXT("saro"),SaroGroundM+5,false,false)&&AwayOutdoors(TEXT("road"),900,true,true)
-   &&!AwayOutdoors(TEXT("saro"),40,false,false)&&!AwayOutdoors(TEXT("saro"),40,true,false)&&!AwayOutdoors(TEXT("diner"),50,false,true)&&!AwayOutdoors(TEXT("motel"),300,false,false)&&!AwayOutdoors(FString(),900,false,false),
-   TEXT("away outdoors: the road, Caliche and the land past SARO's ground, on foot or driving; not SARO's ground, the motel or under a roof"));
-  // Their hours away: the night's own dice moved with the full tier, never before it, never later than SARO's.
+  // (the motel's court: SARO's area at about -39, 684, some 685 m from the station; the roof asked only when the place leaves it open)
+  {
+   int32 Asked=0;const auto Roof=[&Asked]{++Asked;return true;};const auto Open=[]{return false;};
+   const bool bAway=AwayOutdoors(TEXT("road"),900,0,false,Open)&&AwayOutdoors(TEXT("diner"),50,0,true,Roof)&&AwayOutdoors(TEXT("saro"),SaroGroundM+5,0,false,Open)&&AwayOutdoors(TEXT("road"),900,0,true,Roof)&&AwayOutdoors(TEXT("saro"),300,300,false,Open);
+   const bool bNot=!AwayOutdoors(TEXT("saro"),40,0,false,Open)&&!AwayOutdoors(TEXT("saro"),40,0,true,Open)&&!AwayOutdoors(TEXT("diner"),50,0,false,Roof)&&!AwayOutdoors(TEXT("saro"),-39,684,false,Open)&&!AwayOutdoors(TEXT("saro"),-39,684,true,Open)&&!AwayOutdoors(FString(),900,0,false,Open);
+   const int32 RoofBefore=Asked;
+   const bool bNoAsk=!AwayOutdoors(TEXT("saro"),10,0,false,Roof)&&!AwayOutdoors(TEXT("saro"),-39,684,false,Roof)&&Asked==RoofBefore;
+   Check(bAway&&bNot&&bNoAsk&&AtMotelCourt(-39,684)&&!AtMotelCourt(-39,400),
+    TEXT("away outdoors: the road, Caliche and the land past SARO's ground, on foot or driving; not SARO's ground, the motel's court (\"saro\" at -39, 684) or under a roof, and the roof is not asked on SARO's ground"));
+  }
+  // A visit begun out there at 00:15 in the first week: running inside before two ends it; after two, or in the truck, it does not.
+ Check(RoofEndsVisit(.25,3,true,false)&&RoofEndsVisit(1.9,10,true,false)&&!RoofEndsVisit(2.1,3,true,false)&&!RoofEndsVisit(.25,3,false,false)&&!RoofEndsVisit(.25,3,true,true)&&!RoofEndsVisit(1.1,22,true,false)&&RoofEndsVisit(23.5,22,true,false),
+  TEXT("a county visit does not follow the player under a roof before SARO's full tier (02:00, 01:00 in the fourth week)"));
+ // Their hours away: the night's own dice moved with the full tier, never before it, never later than SARO's.
   bool bAwayStart=true;
   for(int32 Seed:{0,1,47,123456})for(int32 Night=1;Night<=40;++Night)
   {
    const double S=FS47NightRhythm::StartHour(Seed,Night),A=AwayStartHour(S,Night);
-   bAwayStart&=A>=AwayFullHour(Night)-1e-9&&A<=S+24.+1e-9&&FMath::IsNearlyEqual(S+24.-A,FullHour(Night)-AwayFullHour(Night));
+   bAwayStart&=Night<CountyFrom?FMath::IsNearlyEqual(A,S+24.):A>=AwayFullHour(Night)-1e-9&&A<=S+24.+1e-9&&FMath::IsNearlyEqual(S+24.-A,FullHour(Night)-AwayFullHour(Night));
   }
   Check(bAwayStart,TEXT("their hours out there start as much earlier as the full tier does, from midnight (dark in the fourth week)"));
  }
