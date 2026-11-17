@@ -4051,7 +4051,8 @@ bool FS47FreeformSession::CollectResultSheet()
   if(M&&M->Audio)M->Audio->Sfx(TEXT("click"),FS47Sound{.Gain=.45f});
   if(M&&M->Story)M->Story->AddDoc(Doc);
   if(M&&M->UI)M->UI->Document(Doc);
-  Feedback=FString::Printf(TEXT("BEARING SLIP: a new circle on your map (%s). Drive out and look before noon."),*S47Keys::MapSaid());Changed(Feedback);return true; // D45-20261110
+  const FString Due=Places?Places->SlipDue(WorldClock):FString(); // R8D-20261117: "by noon tomorrow" for a slip of the afternoon
+  Feedback=FString::Printf(TEXT("BEARING SLIP: a new circle on your map (%s). Drive out and look %s."),*S47Keys::MapSaid(),Due.IsEmpty()?TEXT("before noon"):*Due);Changed(Feedback);return true; // D45-20261110
  }
  FS47Doc Doc;Doc.Id=FString::Printf(TEXT("freeform-case%d-sheet%d-d%d"),Sh.Line+1,Sh.Test+1,Sh.Day);Doc.Title=FString::Printf(TEXT("Result sheet: %s, test %d"),FS47FreeformCases::Def(Sh.Line).Title,Sh.Test+1);
  Doc.Kind=TEXT("printout");Doc.Stamp=Sh.Stamp;Doc.Page=Sh.Page;Doc.Transcript=Sh.Page;
@@ -4449,16 +4450,17 @@ FString FS47FreeformSession::ForgivenLine(int32 Forgiven)
 {
  return Forgiven>0?FString::Printf(TEXT("\nWRITTEN OFF ABOVE THE $%d CARRY LIMIT $%d"),int32(ArrearsCap),Forgiven):FString();
 }
-void FS47FreeformSession::StepBillWarning()
+bool FS47FreeformSession::StepBillWarning()
 {
- if(!RulesLive()||Tutorial>0||BillWarnedDay==DayNumber)return;
+ if(!RulesLive()||Tutorial>0||BillWarnedDay==DayNumber)return false;
  // Not on top of the morning's new cards (08:00): half an hour into the day.
- if(FMath::Fmod(FMath::Max(0.,WorldClock-8*3600.),SecondsPerDay)<1800.)return;
+ if(FMath::Fmod(FMath::Max(0.,WorldClock-8*3600.),SecondsPerDay)<1800.)return false;
  BillWarnedDay=DayNumber;
  const int32 Bill=ProjectedBill();
- if(!BillWarnDue(DayNumber,NextReviewDay(),Bill,Cash))return;
+ if(!BillWarnDue(DayNumber,NextReviewDay(),Bill,Cash))return false;
  if(M&&M->UI)M->UI->Toast(BillWarnText(Bill,Cash),6);
  UE_LOG(LogTemp,Display,TEXT("S47: weekly sheet warning on day %d: $%d so far, $%d in hand (review day %d)"),DayNumber,Bill,Cash,NextReviewDay());
+ return true;
 }
 FS47FreeformSession::FWeekCosts FS47FreeformSession::WeekCosts(int32 Week)const
 {
@@ -4952,6 +4954,8 @@ bool FS47FreeformSession::PinnedStep(FString& Full,FString& Short)const
  if(PinKey==TEXT("cards"))
  {
   const int32 Up=CardsUp();if(Up<=0)return false;
+  // R8D-20261117: day one with a live slip, the same ordered line as WorkActivities
+  if(DayNumber<=1&&Places)if(const FString Due=Places->SlipDue(WorldClock);!Due.IsEmpty()){Full=CardsThenSlip(Up,Due,Short);return true;}
   Full=FString::Printf(TEXT("OPS (corner PC), DAILY WORK: SELECT ONE OF %d UNFINISHED OBSERVATIONS; TRACK, TUNE AND REGISTER THE NEXT RESULT. COMPLETED RESULTS ARE IN EARLIER WORK."),Up);
   Short=FString::Printf(TEXT("OPS // %d JOB CARD%s UP."),Up,Up==1?TEXT(""):TEXT("S"));return true;
  }
@@ -5081,6 +5085,8 @@ FString FS47FreeformSession::WorkActivities(FString* Card)const
  const int32 Urgent=UrgentCase(true);const FCaseStep Step=Urgent>=0?CaseStep(Urgent):FCaseStep();
  // 3. A PAID CARD THAT IS UP: a planned case test's job, then the cards at OPS.
  if(Step.Step==ECaseStep::RunPlan&&PlannedFieldTest(Urgent)<0)return Say(Step.Next,Step.Card,Step.Task);
+ // R8D-20261117 (first-hour critic 4: the desk and the slip pulled opposite ways): on day one with a live slip, one ordered line
+ if(Pending>0&&DayNumber<=1&&Places)if(const FString Due=Places->SlipDue(WorldClock);!Due.IsEmpty()){FString Short;const FString Full=CardsThenSlip(Pending,Due,Short);return Say(Full,Short,TEXT("cards"));}
  if(Pending>0)return Say(FString::Printf(TEXT("OPS (corner PC), DAILY WORK: SELECT ONE OF %d UNFINISHED OBSERVATIONS; TRACK, TUNE AND REGISTER THE NEXT RESULT. COMPLETED RESULTS ARE IN EARLIER WORK."),Pending),
   FString::Printf(TEXT("OPS // %d JOB CARD%s UP."),Pending,Pending==1?TEXT(""):TEXT("S")),TEXT("cards"));
  // LOOP-R7B-20261116: night 1 from 02:00 with nothing up and no card ahead tonight: the night is over, said as the next step
@@ -5789,7 +5795,8 @@ void FS47FreeformSession::AcceptTutorialJob()
 {
  if(Tutorial!=1||!CurrentJob()||CurrentJob()->Id!=TutorialJobId)return;
  Tutorial=2;
- Changed(FString::Printf(TEXT("FIRST SHIFT / Job %s accepted. Point the array, record, collect the original at the printer, then register it here at OPS: $20."),*CurrentJob()->Id));
+ // R8D-20261117 (first-hour critic 7): the training rate is said as one, and what regular cards pay (the same numbers as JobPay)
+ Changed(TutorialAcceptLine(CurrentJob()->Id,JobPay(*CurrentJob()),PayAfterDays(0)));
 }
 void FS47FreeformSession::StepTutorial()
 {
@@ -5809,8 +5816,8 @@ void FS47FreeformSession::StepTutorial()
  static const TCHAR* Why[]={nullptr,nullptr,nullptr,
   TEXT("Pointed. The dishes now follow the source across the sky."),
   TEXT("Recording. Keep the receiver tuned; the chart prints when it finishes."),
-  TEXT("Original retained. Registering it at OPS pays the job."),
-  TEXT("Registered and paid. The printed packet goes in the binder to close the job.")};
+  TEXT("Original retained. Registering it at OPS pays the job. Routine results stay in EARLIER WORK; unusual results go in the records-room binder."), // R8D-20261117
+  TEXT("Registered and paid. The printed packet goes in the binder to close the job. Unusual results go in the binder; this one is practice.")};
  if(Step>Tutorial&&Step<UE_ARRAY_COUNT(Why)&&Why[Step])Changed(FString(TEXT("FIRST SHIFT / "))+Why[Step]);
  Tutorial=Step;
 }
@@ -5860,9 +5867,57 @@ bool FS47FreeformSession::RefuseLocked(const FString& DoorId)
 FString FS47FreeformSession::TutorialObjective()const
 {
  // LOOP-R3A-20261116: the deadline is on the step itself (StepFirstShiftDeadline closes it at 19:00), not only on NOW from 16:00
- if(Tutorial==1)return TEXT("FIRST SHIFT 1/5 (by 19:00) / OPS (corner PC): OPEN DAILY WORK AND ACCEPT YOUR FIRST JOB"); // whole on the HUD's card (critic round 5)
+ // R8D-20261117 (review): the words never follow the player (a pin holds by them); the way in is the HUD card's (HudObjective)
+ if(Tutorial==1)return FirstShiftLine(1,TEXT("OPS (corner PC): OPEN DAILY WORK AND ACCEPT YOUR FIRST JOB"),0); // whole on the HUD's card (critic round 5)
  const FJob* J=CurrentJob();if(!J)return FString();
- return FString::Printf(TEXT("FIRST SHIFT %d/%d (by 19:00) / %s"),FMath::Clamp(Tutorial,2,6),J->Stage>=EJobStage::Registered?6:5,*JobNextAction(*J));
+ // R8D-20261117 (first-hour critic 8): an older save's practice packet says what the binder is for
+ const FString Next=J->Stage==EJobStage::Packet?JobNextAction(*J)+TEXT(". UNUSUAL RESULTS GO IN THE BINDER; THIS ONE IS PRACTICE."):JobNextAction(*J);
+ return FirstShiftLine(Tutorial,Next,0);
+}
+int32 FS47FreeformSession::FirstShiftWhere()const
+{
+ if(!M||!M->World||!M->Player||!M->Web||M->World->Area!=TEXT("saro"))return 0;
+ const FVector P=M->Player->Pos;
+ const FS47Area Room=M->Web->Rect(TEXT("room.bounds"));
+ if(!Room.bValid||Room.Contains(P))return 0;
+ if(M->Web->Rect(TEXT("annex.zone.corridor")).Contains(P)||M->Web->Rect(TEXT("annex.zone.southDoor")).Contains(P))return 2;
+ return M->World->Indoors(P)?0:1;
+}
+FString FS47FreeformSession::FirstShiftLine(int32 Step,const FString& Next,int32 Where)
+{
+ // R8D-20261117 (first-hour critic 2): one count from the first step to the last; (6) the way in, in the letter's words, at the first step
+ const int32 At=FMath::Clamp(Step,1,FirstShiftSteps);
+ const TCHAR* const Way=At!=1?TEXT(""):Where==1?TEXT("VISITOR ENTRANCE, THEN CONTROL ROOM: "):Where==2?TEXT("CONTROL ROOM: "):TEXT("");
+ return FString::Printf(TEXT("FIRST SHIFT %d/%d (by 19:00) / %s%s"),At,FirstShiftSteps,Way,*Next);
+}
+FString FS47FreeformSession::FirstShiftCard(const FString& Full,int32 Step,int32 Where,bool bWalkieInHall)
+{
+ // R8D-20261117 (first-hour critic 3, 6): out of the control room at the first step the card is the way in; in the hall the walkie
+ // on the dresser comes after it, as the day's card says it once the shift is done (WorkActivities)
+ const TCHAR* const Walkie=TEXT(" WALKIE: ON THE HALL DRESSER.");
+ const FString Tail=Where==2&&bWalkieInHall?FString(Walkie):FString();
+ if(FMath::Clamp(Step,1,FirstShiftSteps)==1&&Where==1)return FString::Printf(TEXT("OPS 1/%d (by 19:00) // VISITOR ENTRANCE, THEN THE CONTROL ROOM."),FirstShiftSteps);
+ if(FMath::Clamp(Step,1,FirstShiftSteps)==1&&Where==2)return S47HudGauges::CardWith(FString::Printf(TEXT("OPS 1/%d (by 19:00) // CONTROL ROOM."),FirstShiftSteps),{Tail});
+ return S47HudGauges::CardWith(Full,{Tail});
+}
+FString FS47FreeformSession::SlewLine(bool bOnTarget,double ErrorDeg)
+{
+ // R8D-20261117 (first-hour critic 5: a dead wait after POINT ARRAY): where to go next, with the slew counting down (as SLEW PROGRESS)
+ if(bOnTarget)return TEXT("RECEIVER (centre PC): ARRAY ON TARGET, SETTLING; THEN TUNE");
+ const double Err=FMath::IsFinite(ErrorDeg)?FMath::Max(0.,ErrorDeg):0.;
+ if(Err<.5)return TEXT("RECEIVER (centre PC): ARRAY SLEWING ONTO THE SOURCE");
+ if(Err<1.5)return TEXT("RECEIVER (centre PC): ARRAY SLEWING, 1 DEGREE TO GO");
+ return FString::Printf(TEXT("RECEIVER (centre PC): ARRAY SLEWING, %s DEGREES TO GO"),*S47RxLook::Num(Err));
+}
+FString FS47FreeformSession::TutorialAcceptLine(const FString& Id,int32 Training,int32 Regular)
+{
+ return FString::Printf(TEXT("FIRST SHIFT / Job %s accepted. Point the array, record, collect the original at the printer, then register it here at OPS. $%d training rate; regular cards pay $%d, more for good work."),*Id,Training,Regular);
+}
+FString FS47FreeformSession::CardsThenSlip(int32 Up,const FString& Due,FString& Short)
+{
+ const FString When=Due.ToUpper();
+ Short=FString::Printf(TEXT("OPS // %d CARD%s, THEN THE SLIP'S CIRCLE (%s)."),Up,Up==1?TEXT(""):TEXT("S"),*When);
+ return FString::Printf(TEXT("OPS (corner PC), DAILY WORK: %d UNFINISHED OBSERVATION%s FIRST; TRACK, TUNE AND REGISTER EACH. THEN DRIVE TO THE SLIP'S CIRCLE ON YOUR MAP (%s)."),Up,Up==1?TEXT(""):TEXT("S"),*When);
 }
 
 FString FS47FreeformSession::Objective()const
@@ -5898,6 +5953,12 @@ FString FS47FreeformSession::HudObjective()const
  const FString Full=Objective();
  FString Card;
  if(!Full.IsEmpty()&&Full==AvailableActivities(&Card)&&!Card.IsEmpty())return Card;
+ // R8D-20261117: the first shift's card says the way in, and the walkie while the player passes its dresser
+ if(Tutorial>0&&!Full.IsEmpty()&&Full==TutorialObjective())
+ {
+  const bool bWalkie=M&&M->FieldRadio&&M->FieldRadio->Ready()&&!M->FieldRadio->Owned()&&!M->FieldRadio->LeftOut()&&M->FieldRadio->InHall();
+  return FirstShiftCard(Full,Tutorial,FirstShiftWhere(),bWalkie);
+ }
  // Stranded with an empty tank: what to do, in the card's words.
  if(Full.StartsWith(TEXT("SERVICE TRUCK: TANK EMPTY")))return TEXT("TRUCK // TANK EMPTY. GET OUT; USE THE TRUCK TO CALL ROADSIDE RETURN.");
  return S47HudGauges::CardLine(Full);
@@ -5931,7 +5992,7 @@ FString FS47FreeformSession::JobNextAction(const FJob& JobValue)const
  switch(J->Stage)
  {
   case EJobStage::New:return FS47Observing::Runs().IsValidIndex(J->Source)?FString(TEXT("TRACKING (right PC): POINT THE ARRAY AT "))+FString(FS47Observing::Runs()[J->Source].Source).ToUpper():FString(TEXT("TRACKING (right PC): POINT THE ARRAY AT THE SELECTED SOURCE"));
-  case EJobStage::Pointed:if(&JobValue!=CurrentJob())return TEXT("TRACKING (right PC): FOLLOW THIS JOB AND VERIFY ITS ACTUAL POINTING BEFORE RECORDING");return PointReady()&&Settle>=1?(ReceiverReady()&&AnomalyAhead()&&AnomalyShow()>=EAnomalyShow::BlinkOn?TEXT("RECEIVER (centre PC): ANOMALY DETECTED. RECORD TAB: PRESS START RECORDING"):!SkyAcquired()?TEXT("RECEIVER (centre PC): ACQUIRE THE SOURCE ON THE SKY CHART, THEN TUNE"):TEXT("RECEIVER (centre PC): TUNE THE CARD AND PRESS START RECORDING")):TEXT("TRACKING (right PC): WAIT FOR THE ARRAY TO SETTLE, THEN USE RECEIVER (centre PC)");
+  case EJobStage::Pointed:if(&JobValue!=CurrentJob())return TEXT("TRACKING (right PC): FOLLOW THIS JOB AND VERIFY ITS ACTUAL POINTING BEFORE RECORDING");return PointReady()&&Settle>=1?(ReceiverReady()&&AnomalyAhead()&&AnomalyShow()>=EAnomalyShow::BlinkOn?TEXT("RECEIVER (centre PC): ANOMALY DETECTED. RECORD TAB: PRESS START RECORDING"):!SkyAcquired()?TEXT("RECEIVER (centre PC): ACQUIRE THE SOURCE ON THE SKY CHART, THEN TUNE"):TEXT("RECEIVER (centre PC): TUNE THE CARD AND PRESS START RECORDING")):SlewLine(PointReady(),ArrayErrorDeg());
   case EJobStage::Integrating:return PlainAnomaly(*J)?(AnomalyShow()>=EAnomalyShow::BlinkOn?TEXT("RECEIVER (centre PC): ANOMALY DETECTED. RECORDING; THEN RETAIN IT ON RECORD"):TEXT("RECEIVER (centre PC): RECORDING. LET THE TAKE RUN TO THE END")):TEXT("RECEIVER (centre PC): KEEP TUNING; THEN THE ORIGINAL IS AT THE PRINTER"); // the printer stays on the card (critic round 5)
   case EJobStage::Chart:
    // GAMEPLAY-LOOP-01 (Tom, 12 November): ANOMALY DETECTED, record, reel deck, OPS, printer, binder. An extra-tick take has no chart
@@ -5954,7 +6015,7 @@ FString FS47FreeformSession::JobNextAction(const FJob& JobValue)const
    if(Specialized(J->Phenomenon))return J->bAudioReviewed?TEXT("OPS (corner PC): REGISTER THE SUPPORTED INSTRUMENTAL FINDING"):TEXT("OPS (corner PC): DAILY WORK / SELECT THIS JOB AND PRESS COMPARE AND REGISTER");
    return J->bAudioReviewed?TEXT("OPS (corner PC): REGISTER THE COMPARISON: SOURCE UNRESOLVED"):TEXT("REEL DECK (wall table): PLAY THE TAKE ONCE TO CONFIRM IT");
   // REVIEW-20261113: a packet that holds tonight's bearing says so (it is off the map until it is fetched)
-  case EJobStage::Registered:return J->PacketFeed<PrinterSeconds?PrinterHint():FString(PlainAnomaly(*J)?TEXT("PRINTER: COLLECT THE ANOMALY PACKET"):TEXT("PRINTER: COLLECT THE LABELLED REGISTERED PACKET"))+(Places&&Places->HeldFor(J->Id)?TEXT(": ITS LAST PAGE IS TONIGHT'S BEARING"):TEXT(""));
+  case EJobStage::Registered:return J->PacketFeed<PrinterSeconds?PrinterHint():FString(PlainAnomaly(*J)?TEXT("PRINTER: COLLECT THE ANOMALY PACKET"):TEXT("PRINTER: COLLECT THE LABELLED REGISTERED PACKET"))+(Places&&Places->HeldFor(J->Id)?(FMath::Fmod(FMath::Max(0.,WorldClock),SecondsPerDay)>=6*3600.&&FMath::Fmod(FMath::Max(0.,WorldClock),SecondsPerDay)<19*3600.?TEXT(": ITS LAST PAGE IS THE DAY'S BEARING"):TEXT(": ITS LAST PAGE IS TONIGHT'S BEARING")):TEXT("")); // R8D-20261117: by daylight (06 to 19) the day's
   case EJobStage::Packet:return TEXT("RECORDS ROOM: PLACE THE ORIGINAL PACKET IN THE BINDER");
   default:return TEXT("OPS (corner PC): SELECT DAILY WORK OR RECORDS");
  }
@@ -6579,6 +6640,47 @@ bool FS47FreeformSession::SelfTest(TArray<FString>& Lines)
   for(const FJob& J:N.Work){Said.Add(N.JobLine(J));Said.Add(N.JobNextAction(J));}
   for(const FString& Line:Said)for(const TCHAR* Gone:{TEXT("left-hand"),TEXT("right-hand PC"),TEXT("status PC"),TEXT("STATUS PC"),TEXT("array PC"),TEXT("ARRAY PC"),TEXT("TRACKING PC"),TEXT("RECEIVER PC"),TEXT("ARRAY STATUS ("),TEXT("centre screen"),TEXT("right-hand screen")})bOneName&=!Line.Contains(Gone);
   Check(bOneName&&N.TutorialObjective().Contains(TEXT("(by 19:00)")),TEXT("LOOP-R3A: OPS (corner PC), ARRAY (left PC), RECEIVER (centre PC), TRACKING (right PC), one name each; the first shift says by 19:00"));
+  // R8D-20261117 (first-hour critic): one count at every step, the way in, the walkie in the hall, the slew, the pay, the binder
+  {
+   const FString First=TEXT("OPS (corner PC): OPEN DAILY WORK AND ACCEPT YOUR FIRST JOB");
+   bool bCount=N.TutorialObjective()==Tut;
+   const int32 Was=N.Selected;const bool bJob=N.Work.IsValidIndex(Was);
+   FString PacketLine;
+   if(bJob)for(const EJobStage Stage:{EJobStage::New,EJobStage::Pointed,EJobStage::Integrating,EJobStage::Chart,EJobStage::Recorded,EJobStage::Registered,EJobStage::Packet})
+   {
+    FJob& J=N.Work[Was];const EJobStage Before=J.Stage;J.Stage=Stage;
+    N.Tutorial=Stage==EJobStage::New?2:Stage==EJobStage::Pointed?3:Stage<=EJobStage::Chart?4:Stage==EJobStage::Recorded?5:6;
+    const FString Line=N.TutorialObjective();bCount&=Line.StartsWith(FString::Printf(TEXT("FIRST SHIFT %d/5 (by 19:00) / "),FMath::Min(N.Tutorial,5)))&&!Line.Contains(TEXT("/6"));
+    if(Stage==EJobStage::Packet)PacketLine=Line;
+    J.Stage=Before;
+   }
+   N.Tutorial=1;
+   for(int32 Step=1;Step<=7;++Step)bCount&=FirstShiftLine(Step,TEXT("X"),0).Contains(TEXT("/5 (by 19:00) / X"));
+   Check(bJob&&bCount,TEXT("R8D 2: the first shift counts to 5 from its first step to its last, an older save's packet steps too (never 5/5 then 6/6)"));
+   const FString Out=FirstShiftLine(1,First,1),Hall=FirstShiftLine(1,First,2);
+   const FString OutCard=FirstShiftCard(Out,1,1,true),HallCard=FirstShiftCard(Hall,1,2,true),RoomCard=FirstShiftCard(Tut,1,0,true);
+   Check(Out==TEXT("FIRST SHIFT 1/5 (by 19:00) / VISITOR ENTRANCE, THEN CONTROL ROOM: ")+First&&FirstShiftLine(1,First,0)==Tut&&!FirstShiftLine(2,TEXT("TRACKING (right PC): POINT"),1).Contains(TEXT("VISITOR"))
+    &&OutCard.Contains(TEXT("VISITOR ENTRANCE, THEN THE CONTROL ROOM"))&&OutCard.StartsWith(TEXT("OPS 1/5"))&&OutCard.Len()<=S47HudGauges::CardMost&&RoomCard==S47HudGauges::CardLine(Tut),
+    TEXT("R8D 6: out at SARO the first step says the visitor entrance, then the control room (the letter's words); in the control room as before"));
+   const FString StepTwo=FirstShiftLine(2,TEXT("TRACKING (right PC): POINT THE ARRAY AT 3C 286"),2);
+   Check(HallCard.Contains(TEXT("CONTROL ROOM"))&&HallCard.EndsWith(TEXT(" WALKIE: ON THE HALL DRESSER."))&&HallCard.Len()<=S47HudGauges::CardMost
+    &&FirstShiftCard(StepTwo,2,2,true).EndsWith(TEXT(" WALKIE: ON THE HALL DRESSER."))&&!FirstShiftCard(StepTwo,2,0,true).Contains(TEXT("WALKIE"))&&!FirstShiftCard(StepTwo,2,2,false).Contains(TEXT("WALKIE"))
+    &&!FirstShiftCard(Out,1,1,true).Contains(TEXT("WALKIE")),
+    TEXT("R8D 3: in the hall during the first shift the card says WALKIE: ON THE HALL DRESSER. (only there, only while it lies there)"));
+   const FString Slew=SlewLine(false,30.2),Card30=S47HudGauges::CardLine(FirstShiftLine(3,Slew,0));
+   Check(Slew==TEXT("RECEIVER (centre PC): ARRAY SLEWING, 30 DEGREES TO GO")&&!SlewLine(false,47.).Contains(TEXT("47"))&&SlewLine(false,1.).Contains(TEXT("1 DEGREE TO GO"))
+    &&SlewLine(true,0).StartsWith(TEXT("RECEIVER (centre PC): ARRAY ON TARGET, SETTLING"))&&Card30.StartsWith(TEXT("RECEIVER 3/5"))&&Card30.Contains(TEXT("30 DEGREES TO GO"))&&!Card30.EndsWith(TEXT("...")),
+    TEXT("R8D 5: after POINT ARRAY the line names the receiver first, with the degrees the array still has to slew (never a 47)"));
+   FString Short;const FString Ordered=CardsThenSlip(2,TEXT("by noon tomorrow"),Short);
+   Check(Short==TEXT("OPS // 2 CARDS, THEN THE SLIP'S CIRCLE (BY NOON TOMORROW).")&&Short.Len()<=S47HudGauges::CardMost&&!Ordered.Contains(TEXT("EARLIER WORK"))&&Ordered.StartsWith(TEXT("OPS (corner PC), DAILY WORK: 2 "))
+    &&Ordered.Contains(TEXT("THEN DRIVE TO THE SLIP'S CIRCLE"))&&Ordered.Contains(TEXT("(BY NOON TOMORROW)")),
+    TEXT("R8D 4: day one with cards up and a live slip: one ordered line, the cards, then the slip's circle by noon tomorrow; no EARLIER WORK there"));
+   const FString Accept=N.Work.IsValidIndex(0)?TutorialAcceptLine(TEXT("FF-D0001-J1"),N.JobPay(N.Work[0]),PayAfterDays(0)):FString();
+   Check(N.Work.IsValidIndex(0)&&Accept.Contains(TEXT("$20 training rate; regular cards pay $8, more for good work."))&&Accept.Contains(TEXT("register it here at OPS")),
+    TEXT("R8D 7: the first job's acceptance says the $20 training rate and that regular cards pay $8, more for good work"));
+   Check(PacketLine.Contains(TEXT("UNUSUAL RESULTS GO IN THE BINDER; THIS ONE IS PRACTICE."))&&PacketLine.Contains(TEXT("RECORDS ROOM: PLACE THE ORIGINAL PACKET IN THE BINDER")),
+    TEXT("R8D 8: the first shift's binder step says unusual results go in the binder and this one is practice"));
+  }
   N.Stop();
  }
  Check(TerminalNextLine(TEXT("ARRAY 12/27 / MEASUREMENT RATE 43% / BLOCKED: inspect ARRAY (left PC); need 24"),0)==TEXT("NEXT / USE THIS PC")&&TerminalNextLine(TEXT("ARRAY 12/27 / MEASUREMENT RATE 43% / BLOCKED: inspect ARRAY (left PC); need 24"),1)==TEXT("NEXT / ARRAY (LEFT PC)"),TEXT("A blocked array sends every workstation to ARRAY (left PC)"));
@@ -6975,6 +7077,20 @@ bool FS47FreeformSession::SelfTest(TArray<FString>& Lines)
   }
   Sl.CaseSheets[0].Feed=PrinterSeconds;
   Check(Sl.CollectChart()&&Sl.CaseSheets.IsEmpty()&&Sl.BoardLine<0&&Sl.FeedbackText().StartsWith(TEXT("BEARING SLIP"))&&Sl.FeedbackText().Contains(TEXT("before noon")),TEXT("Bearing slip: collected at the printer like a result sheet, with no case board to open on"));
+  {
+   // R8D-20261117 (first-hour critic 4): day one with cards up and the slip live, the card says both in order (set up so that nothing
+   // else on the ladder comes first: no telex, no pin, every card a day-one card waiting)
+   Sl.TelexSheets.Empty();Sl.DayNumber=1;Sl.PinKey.Reset();Sl.PinText.Reset();Sl.bPinLive=false;
+   for(FJob& J:Sl.Work){J.Stage=EJobStage::New;J.bDuplicateRejected=false;J.CaseTest=-1;J.Day=1;}
+   FString SlipCard;const FString SlipFull=Sl.WorkActivities(&SlipCard);
+   const int32 Up=Sl.CardsUp();
+   const bool bReach=Sl.Places&&Up>0&&Sl.TelexLine().IsEmpty()&&!Sl.Places->SlipDue(Sl.WorldClock).IsEmpty();
+   const FString Want=FString::Printf(TEXT("OPS // %d CARD%s, THEN THE SLIP'S CIRCLE (BEFORE NOON)."),Up,Up==1?TEXT(""):TEXT("S"));
+   Sl.PinKey=TEXT("cards");Sl.bPinLive=true;FString PinFull,PinShort;const bool bPinned=Sl.PinnedStep(PinFull,PinShort);
+   Sl.PinKey.Reset();Sl.bPinLive=false;
+   Check(bReach&&Sl.Places->SlipDue(Sl.WorldClock)==TEXT("before noon")&&SlipCard==Want&&!SlipFull.Contains(TEXT("EARLIER WORK"))&&bPinned&&PinShort==Want&&PinFull==SlipFull,
+    TEXT("R8D 4: on day one the desk's cards and the live slip are one ordered line on the card, cards first"));
+  }
   Sl.Stop();SlR.Stop();
  }
  {
@@ -7378,9 +7494,13 @@ bool FS47FreeformSession::SelfTest(TArray<FString>& Lines)
    // Two days before a sheet, when it comes to more than the budget holds: days 6 and 13, not 5, 7 or 8, and not when it is covered.
    Check(BillWarnDue(6,8,90,60)&&BillWarnDue(13,15,90,60)&&!BillWarnDue(6,8,50,60)&&!BillWarnDue(5,8,90,60)&&!BillWarnDue(7,8,90,60)&&!BillWarnDue(8,8,90,60)&&!BillWarnDue(14,15,90,60),TEXT("LOOP-R8B: the sheet's warning on days 6 and 13, only when it comes to more than the budget"));
    FS47FreeformSession Warn(nullptr);Warn.Begin(nullptr);Warn.TestLiveRules();Warn.Cash=0;Warn.TestAdvance(5*86400+3600);
-   const int32 Was=Warn.BillWarnedDay;Warn.StepBillWarning();
-   Check(Warn.Day()==6&&Was!=6&&Warn.BillWarnedDay==6&&Warn.ProjectedBill()>0&&BillWarnText(Warn.ProjectedBill(),0).Contains(TEXT("$0 in the budget")),TEXT("LOOP-R8B: on day 6, short of money, the warning is said once and names the sheet so far and the budget"));
-   Warn.Stop();
+   const int32 Was=Warn.BillWarnedDay;const bool bFired=Warn.StepBillWarning();const bool bAgain=Warn.StepBillWarning();
+   // R8D-20261117 (review): fired or not, as StepBillWarning says it; and not with the money to cover the sheet
+   FS47FreeformSession Covered(nullptr);Covered.Begin(nullptr);Covered.TestLiveRules();Covered.TestAdvance(5*86400+3600);Covered.Cash=Covered.ProjectedBill()+100;
+   const bool bCovered=Covered.StepBillWarning();
+   Check(Warn.Day()==6&&Was!=6&&bFired&&!bAgain&&Warn.BillWarnedDay==6&&Covered.Day()==6&&!bCovered&&Warn.ProjectedBill()>0&&BillWarnText(Warn.ProjectedBill(),0).Contains(TEXT("$0 in the budget")),
+    TEXT("LOOP-R8B: the warning fires once on day 6 when short, not again the same day, not when the budget covers the sheet; it names the sheet so far and the budget"));
+   Warn.Stop();Covered.Stop();
   }
   Econ.Stop();EconAgain.Stop();OldGame.Stop();
   // The running costs: a recording nobody can read costs Ward's re-check on the sheet.

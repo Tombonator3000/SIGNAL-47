@@ -603,7 +603,7 @@ public:
  static bool BillWarnDue(int32 Day,int32 ReviewDay,int32 Bill,int32 InHand){return Day==ReviewDay-2&&Bill>InHand;}
  static FString BillWarnText(int32 Bill,int32 InHand);
  static FString ForgivenLine(int32 Forgiven);
- void StepBillWarning();
+ bool StepBillWarning(); // true when the warning was said now
  int32 BillWarnedDay=0;
  // Being taken costs (Tom, 7 November): cards docked, windows gone by, a case of its own. Secured work, money earned, film and originals stay.
  FString TakenCosts(double SafeClock);
@@ -1224,6 +1224,21 @@ private:
  int32 ServiceGuide=0,GuideServiceBaseline=0,GuideSupplyBaseline=0;
  // First shift tutorial (0 done/off, 1 accept a job at OPS, 2.. follows the job to filing).
  int32 Tutorial=0;FString TutorialJobId;void StepTutorial();FString TutorialObjective()const;
+ // R8D-20261117 (first-hour critic): where the player is, for the first shift's words: 0 the control room (or away from SARO, or no
+ // rooms loaded), 1 outdoors at SARO, 2 the hall inside the visitor entrance (the dresser with the walkie).
+ int32 FirstShiftWhere()const;
+ // The first shift's steps, one count from the first step to the last (an older save's packet steps count as the last).
+ static constexpr int32 FirstShiftSteps=5;
+ // "FIRST SHIFT 1/5 (by 19:00) / VISITOR ENTRANCE, THEN CONTROL ROOM: OPS (corner PC): ..." and its HUD card (the walkie on the hall
+ // dresser after it while the player is in the hall and the line has room). Pure.
+ static FString FirstShiftLine(int32 Step,const FString& Next,int32 Where);
+ static FString FirstShiftCard(const FString& Full,int32 Step,int32 Where,bool bWalkieInHall);
+ // Day one with job cards up and a live slip: the cards first, then the slip's circle, in one ordered line. Pure.
+ static FString CardsThenSlip(int32 Up,const FString& Due,FString& Short);
+ // After POINT ARRAY: the next place first (the receiver) and how far the array still has to slew, or that it is settling. Pure.
+ static FString SlewLine(bool bOnTarget,double ErrorDeg);
+ // The first job's acceptance: the steps, the training rate and what regular cards pay (JobPay's numbers). Pure.
+ static FString TutorialAcceptLine(const FString& Id,int32 Training,int32 Regular);
  int32 FieldFocus=-1;
  // The case board's "file anyway?" for a filing with nothing behind it yet (critic round 5): its line and cause, -1 none. Not saved.
  int32 FileAskLine=-1,FileAskCause=-1;
