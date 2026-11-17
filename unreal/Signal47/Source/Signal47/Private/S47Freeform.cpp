@@ -5876,7 +5876,7 @@ const TSet<FString>& FS47FreeformSession::ListedSaveKeys()
  TEXT("tutorial"),TEXT("tutorialJobId"),TEXT("upgrades"),TEXT("v"),TEXT("visitors"),TEXT("wardReport"),TEXT("weekCase"),TEXT("wokenNight"),
  TEXT("wornTubes"),TEXT("notePlan"),TEXT("binderFiled"),TEXT("dossier"),TEXT("habitCame"),TEXT("casts"),TEXT("fieldPay"),TEXT("fogged"),
  TEXT("greyTraces"),TEXT("kitOpen"),TEXT("nightPay"),TEXT("samples"),TEXT("minutes"),TEXT("telex"),TEXT("mugAt"),TEXT("mugPoured"),TEXT("ashtray"),
- TEXT("locationCards"),TEXT("dayCard")};
+ TEXT("locationCards"),TEXT("dayCard"),TEXT("angles"),TEXT("attention"),TEXT("answer")};
  return Listed;
 }
 TSet<FString>& FS47FreeformSession::KnownSaveKeys(){static TSet<FString> Known=ListedSaveKeys();return Known;}

@@ -523,32 +523,35 @@ void FS47SaveStore::Init()
 			if (!M.Id.IsEmpty()) { Metas.Add(M.Id, M); if (RB) BakPhotos.Add(M.Id, S47J::Strs(RB, TEXT("photos"))); }
 			continue;
 		}
+		bool bAside = true; // LOOP-R6A-20261117: a damaged save is written over (by its .tmp or .bak) only once a copy of it is in corrupt/
 		if (KM == EFile::Broken)
 		{
 			// a copy in corrupt/ with its prints (once: named by its content); the file itself stays until something whole replaces it
 			const FString Aside = Dir / TEXT("corrupt") / FString::Printf(TEXT("%s.%08x"), *N, FCrc::StrCrc32(*MainText));
 			if (!F.FileExists(*Aside))
 			{
-				if (S47Saves::CloneFile(Aside, Main))
+				bAside = S47Saves::CloneFile(Aside, Main);
+				if (bAside)
 				{
 					CopyPhotos(RawKeys(Main), Dir / TEXT("corrupt"));
 					UE_LOG(LogS47Saves, Warning, TEXT("S47: saves: %s is damaged; a copy is kept as %s"), *N, *Aside);
 				}
 				else UE_LOG(LogS47Saves, Warning, TEXT("S47: saves: %s is damaged and could not be copied aside; left where it is"), *N);
-				Notices.Add(KT == EFile::Good || KB == EFile::Good ? FString::Printf(TEXT("A damaged save (%s) was set aside. Its backup was used."), *N)
+				Notices.Add(!bAside ? FString::Printf(TEXT("A damaged save (%s) could not be read or copied aside. It was left where it is; nothing was deleted."), *N)
+					: KT == EFile::Good || KB == EFile::Good ? FString::Printf(TEXT("A damaged save (%s) was set aside. Its backup was used."), *N)
 					: FString::Printf(TEXT("A damaged save (%s) could not be read. A copy was set aside; nothing was deleted."), *N));
 			}
 			KeepRawKeys(Main);
 		}
 		bool bNewerTmp = false;
-		if ((KT == EFile::Good || KT == EFile::Newer) && (!R || S47J::Num(RT, TEXT("savedAt")) > S47J::Num(R, TEXT("savedAt"))))
+		if (bAside && (KT == EFile::Good || KT == EFile::Newer) && (!R || S47J::Num(RT, TEXT("savedAt")) > S47J::Num(R, TEXT("savedAt"))))
 		{
 			// a whole, newer save written to its .tmp and not renamed into place (the game was stopped in between)
 			if (P.MoveFile(*Main, *Tmp)) { R = RT; bNewerTmp = KT == EFile::Newer; UE_LOG(LogS47Saves, Warning, TEXT("S47: saves: %s recovered from its .tmp"), *N); }
 		}
 		if (!R && KB == EFile::Good)
 		{
-			if (KM == EFile::Broken)
+			if (KM == EFile::Broken && bAside)
 			{
 				// the save is there and damaged: the generation before takes its place (the damaged one is in corrupt/)
 				RecoverPhotos(S47J::Strs(RB, TEXT("photos")));
@@ -900,10 +903,18 @@ bool FS47SaveStore::RestoreArchived(const FString& ArcDir, int32& OutCase, FStri
 	IFileManager::Get().FindFiles(Files, *(A->Dir / TEXT("save-*")), true, false);
 	// the prints first, so no save points at one that is not there
 	for (const FString& N : Files) for (const FString& K : RawKeys(A->Dir / N)) Keys.AddUnique(K);
+	// LOOP-R6A-20261117: a print the archive holds that cannot be copied stops the restore before any save is moved
 	for (const FString& K : Keys)
 	{
 		const FString Src = A->Dir / TEXT("photos") / (K + TEXT(".txt"));
-		if (!IFileManager::Get().FileExists(*PhotoPath(K)) && IFileManager::Get().FileExists(*Src) && S47Saves::CloneFile(PhotoPath(K), Src)) Stored.Add(K);
+		if (IFileManager::Get().FileExists(*PhotoPath(K)) || !IFileManager::Get().FileExists(*Src)) continue;
+		if (!S47Saves::CloneFile(PhotoPath(K), Src))
+		{
+			OutError = TEXT("A photograph in the archived case could not be copied back. Nothing was moved; the case is still in the archive.");
+			Init();
+			return false;
+		}
+		Stored.Add(K);
 	}
 	const FString From = FString::Printf(TEXT("save-%d-"), A->CaseId), Into = FString::Printf(TEXT("save-%d-"), To);
 	TArray<TPair<FString, FString>> Done; // (where it went, where it was)
@@ -940,7 +951,10 @@ bool FS47SaveStore::RestoreArchived(const FString& ArcDir, int32& OutCase, FStri
 	// what is left in the folder (its print copies) stays until nothing in it is a save
 	TArray<FString> Left;
 	IFileManager::Get().FindFiles(Left, *(A->Dir / TEXT("save-*")), true, false);
-	if (!Left.Num()) IFileManager::Get().DeleteDirectory(*A->Dir, false, true);
+	// LOOP-R6A-20261117: and until every print it holds is in photos/ (the folder may have the only copy)
+	bool bPrintsHome = true;
+	for (const FString& K : Keys) bPrintsHome &= IFileManager::Get().FileExists(*PhotoPath(K)) || !IFileManager::Get().FileExists(*(A->Dir / TEXT("photos") / (K + TEXT(".txt"))));
+	if (!Left.Num() && bPrintsHome) IFileManager::Get().DeleteDirectory(*A->Dir, false, true);
 	SyncDir(Dir);
 	Init();
 	OutCase = To;
