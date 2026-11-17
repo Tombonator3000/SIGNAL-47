@@ -633,7 +633,9 @@ void FS47Places::Seat(FBuilt& B)
   // FIELD-SOURCES-20261114 trinn 2: the rig stands some metres off the place's middle, each part on its own ground (the player's own
   // floor where it is measured, as above, otherwise the road's surface; not a line trace, which finds the top of a bush)
   double PartY=Y;
-  if(B.RigFrom>=0&&I>=B.RigFrom&&!bMotel)
+  // PT-COWTAG-20261117: the old remains lie ten yards up the fence from the cow, each part on its own ground too (as Reyes's tag is)
+  const bool bRemains=B.Id==TEXT("cow")&&FVector2D(B.Local[I].X,B.Local[I].Z).Size()>3.;
+  if(((B.RigFrom>=0&&I>=B.RigFrom)||bRemains)&&!bMotel)
   {
    const double Px=World.X+B.Local[I].X,Pz=World.Z+B.Local[I].Z;
    const double Floor=bSameLand?M->Player->Floor(Px,Pz):0.;
