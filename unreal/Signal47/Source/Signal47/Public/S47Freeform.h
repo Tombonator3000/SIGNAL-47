@@ -591,6 +591,15 @@ public:
  int32 NextReviewDay() const{return (ReviewWeek+1)*7+1;}
  FString NextReviewText() const;
  void StepWeeklyReview();
+ // LOOP-R8B-20261117 (the week-two critic: what went over ArrearsCap was dropped without a word): the sheet names what it wrote off,
+ // and two days before a sheet (days 6, 13, ...) one toast says when what it comes to so far (as NextReviewText) is more than the
+ // budget holds. Nothing in the numbers changes; once a day, not saved (a Continue may say it again).
+ int32 ProjectedBill() const;
+ static bool BillWarnDue(int32 Day,int32 ReviewDay,int32 Bill,int32 InHand){return Day==ReviewDay-2&&Bill>InHand;}
+ static FString BillWarnText(int32 Bill,int32 InHand);
+ static FString ForgivenLine(int32 Forgiven);
+ void StepBillWarning();
+ int32 BillWarnedDay=0;
  // Being taken costs (Tom, 7 November): cards docked, windows gone by, a case of its own. Secured work, money earned, film and originals stay.
  FString TakenCosts(double SafeClock);
  void LostTimeTrace(int32 Clue);

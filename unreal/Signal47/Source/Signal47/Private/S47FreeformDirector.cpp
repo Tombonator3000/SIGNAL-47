@@ -1546,7 +1546,7 @@ void FS47FreeformDirector::Step(double Dt)
  if(M->SkyVisitors)M->SkyVisitors->Step(Dt);
  const int32 Day=M->Freeform->Day();
  const bool bNight=Night();if(ExpireNightChoices(Day,bNight))Changed();
- if(SeenDay!=Day){SeenDay=Day;{const FS47RhythmData Plain;const FS47RhythmData& R=M->Rhythm?M->Rhythm->Data():Plain;MinorLeft=MinorBudget=FMath::Min(Random.RandRange(R.MinorMin,R.MinorMax),4);InvestLeft=FMath::Min(Random.RandRange(R.InvestMin,R.InvestMax),2);}SkyLeft=(Random.GetCurrentSeed()>>3)&1;NextAt=FMath::Max(ActiveTime+60,RestUntil);Changed();}
+ if(SeenDay!=Day){SeenDay=Day;{const FS47RhythmData Plain;const FS47RhythmData& R=M->Rhythm?M->Rhythm->Data():Plain;MinorLeft=MinorBudget=FMath::Min(Random.RandRange(R.MinorMin,R.MinorMax),4);int32 InvLo=R.InvestMin,InvHi=R.InvestMax;if(M->Freeform->RulesLive())R.InvestRange(Day,InvLo,InvHi);InvestLeft=FMath::Min(Random.RandRange(InvLo,InvHi),2);}SkyLeft=(Random.GetCurrentSeed()>>3)&1;NextAt=FMath::Max(ActiveTime+60,RestUntil);Changed();}
  // The first shift's end is not a cue: what comes first after the routine job waits an ordinary interval from then, so that it does
  // not land in the same second as the payment, and does not race whatever the shift's last minute held (the normal journey's
  // S-03). A run whose fixture has just reset the scheduler (NextAt 0, TestLightsTonight) or a developer run is left as it is.
@@ -1618,7 +1618,16 @@ void FS47FreeformDirector::Step(double Dt)
   for(const auto& D:Catalog())if(D.Id!=TEXT("dusk_orb")&&D.Id!=TEXT("farm_lights")&&D.Id!=TEXT("town_lights")&&D.Id!=TEXT("observer")&&D.Id!=TEXT("feeder_presence")&&D.Id!=TEXT("array_presence")&&D.Family!=TEXT("threat")&&D.Family!=TEXT("major")&&(!D.bNight||!bNight||!M->Freeform->QuietNight(Day)||S47SmallHints::Is(D.Id))&&(bLiveNight||!S47SmallHints::Is(D.Id))&&Eligible(D.Id,false))
   {const bool Minor=D.Family==TEXT("minor")||D.Family==TEXT("maintenance");const bool bFar=D.Id==TEXT("response_lights")||D.Id==TEXT("quiet_zone");if((Minor&&MinorLeft>0&&bMinorDue)||(bFar&&SkyLeft>0)||(!Minor&&!bFar&&InvestLeft>0))Choices.Add(D.Id);}
   if(Choices.IsEmpty()){Changed();return;}
-  const FString Id=Choices[Random.RandRange(0,Choices.Num()-1)];
+  // LOOP-R8B-20261117 (the week-two critic): where the night's own rules run, each is worth its weight from the file (a small thing's
+  // "later" row thins it from its day, FS47RhythmData::PickWeight); a developer's fixtures keep the even pick.
+  int32 Pick=INDEX_NONE;
+  if(bLiveNight&&M->Rhythm)
+  {
+   TArray<float> Weights;for(const FString& C:Choices)Weights.Add(M->Rhythm->Data().PickWeight(FName(*C),Day));
+   Pick=FS47RhythmData::PickIndex(Weights,Random.FRand());
+  }
+  if(Pick==INDEX_NONE)Pick=Random.RandRange(0,Choices.Num()-1);
+  const FString Id=Choices[Pick];
   if(Start(Id,false)){const auto* D=Definition(Id);if(D->Family==TEXT("minor")||D->Family==TEXT("maintenance"))--MinorLeft;else if(Id==TEXT("response_lights")||Id==TEXT("quiet_zone"))--SkyLeft;else --InvestLeft;Changed();}return;
  }
  if(SkyPrelude>0){SkyPrelude-=Dt;if(SkyPrelude>0&&M->Freeform->SkySagging())return;SkyPrelude=0;}
