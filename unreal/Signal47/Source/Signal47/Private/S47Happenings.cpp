@@ -2148,7 +2148,7 @@ void FS47Happenings::PlanTonight(int32 Night)
   Draw(TEXT("eyes_window"),0x45594553u,2,.22f,26.,2.5);
   Draw(TEXT("beam_figure"),0x4245414du,2,.25f,24.,4.);
   Draw(TEXT("dish_lights"),SaltDishes,2,.2f,25.,3.5);
-  // GLIMPSE-ROAD-20261109: something across the road far ahead, in the glimpse tier's hours, at most once a week (director.json).
+  // GLIMPSE-ROAD-20261109: something across the road far ahead, in the glimpse tier's hours (out there from dark, round 12d), at most every third night (director.json).
   Draw(TEXT("road_glimpse"),0x52474c4du,3,.3f,24.,1.75);
   Draw(TEXT("cinema_film"),0x43494e45u,2,.15f,22.,3.);
   Draw(TEXT("room6_tv"),0x524f4f4du,3,.1f,23.,4.);
@@ -2241,7 +2241,8 @@ void FS47Happenings::PlanCues(int32 Night)
   const FS47RhythmEvent* E=M->Rhythm?M->Rhythm->Data().Find(FName(*KV.Key)):nullptr;
   if(!E||IsDanger(KV.Key)||(E->Level!=ES47RhythmLevel::Observation&&E->Level!=ES47RhythmLevel::Presence))continue;
   if(FS47NightRhythm::Roll(Seed,Night,S47Hap::SaltOf(KV.Key)^0x43554536u)>=.45f)continue;
-  FCue Far;Far.Hour=KV.Value-(10.+15.*FS47NightRhythm::Roll(Seed,Night,S47Hap::SaltOf(KV.Key)^0x43554537u))/60.;Far.Kind=0;Cues.Add(Far);
+  FCue Far;Far.Hour=KV.Value-(10.+15.*FS47NightRhythm::Roll(Seed,Night,S47Hap::SaltOf(KV.Key)^0x43554537u))/60.;Far.Kind=0;
+  Far.bCounty=!S47NightTiers::Allows(E->Tier,FMath::Fmod(KV.Value,24.),Night);Cues.Add(Far);
  }
  if(!bAny&&FS47NightRhythm::Roll(Seed,Night,0x43554533u)<.3f)
  {
@@ -2281,8 +2282,9 @@ void FS47Happenings::StepCues()
  {
   if(C.bDone||H<C.Hour)continue;
   C.bDone=true;
-  // Slept through, or something else had the night: gone, not made up for.
-  if(H>C.Hour+.5||!Now.Id.IsEmpty())continue;
+  // Slept through, or something else had the night: gone, not made up for. Round 12d: one before a glimpse of the county's dark is not
+  // heard at SARO or under a roof, where that glimpse does not come.
+  if(H>C.Hour+.5||!Now.Id.IsEmpty()||(C.bCounty&&!M->Freeform->AwayOutdoorsNow()))continue;
   if(C.Kind==0)
   {
    // Far off first: the crickets go quiet a while.
@@ -3033,11 +3035,15 @@ void FS47Happenings::StepSwap()
  const uint32 Sit=SituationNow();
  if(StepLeadIndoors(H,Sit,Night,F->Day()))return;
  FString Stale;double StaleFrom=H;
+ // DARK-OUT-20261117, round 12d: a glimpse drawn for the county's dark (before SARO's own glimpse hour, director.json draw.at) is not
+ // handed on at SARO or under a roof: there it does not come at all, so that SARO's evening is what it was.
+ const bool bAway=F->AwayOutdoorsNow();
  for(const auto& KV:Plan)
  {
   const uint32 Need=NeedMask(KV.Key);
   if(Need==0||IsDanger(KV.Key)||LastDays.FindRef(KV.Key)==F->Day()||!S47Hap::StaleAt(H,KV.Value)||(Need&Sit))continue;
   if(Night==1&&KV.Key==TEXT("array_burst"))continue; // D45-20261110: the first night's burst waits at SARO (Due), never given away
+  if(!bAway&&M->Rhythm)if(const FS47RhythmEvent* Ev=M->Rhythm->Data().Find(FName(*KV.Key)))if(!S47NightTiers::Allows(Ev->Tier,FMath::Fmod(KV.Value,24.),Night))continue;
   Stale=KV.Key;StaleFrom=KV.Value;break;
  }
  if(Stale.IsEmpty())return;
@@ -6346,7 +6352,7 @@ bool FS47Happenings::SelfTest(TArray<FString>& Lines)
   }
   // GLIMPSE-ROAD-20261109: the crossing far ahead is a glimpse, at the wheel, at most once a week, and no danger.
   const FS47RhythmEvent* Cross=D.Find(TEXT("road_glimpse"));
-  Check(Cross&&Cross->Tier==ES47Allowed::Glimpse&&!Cross->bEarly&&Cross->MinNights>=7&&Cross->Needs.Contains(FName(TEXT("driving")))&&Cross->Level!=ES47RhythmLevel::Danger,TEXT("something crossing the road far ahead is a glimpse, at the wheel, at most once a week"));
+  Check(Cross&&Cross->Tier==ES47Allowed::Glimpse&&!Cross->bEarly&&Cross->MinNights>=3&&Cross->Needs.Contains(FName(TEXT("driving")))&&Cross->Level!=ES47RhythmLevel::Danger,TEXT("something crossing the road far ahead is a glimpse, at the wheel, at most every third night (round 12d: from dark out there; it was once a week)"));
   // D45-20261110 (D45-26): the array's burst may come from the first night, as a hint that can be explained away, and not two nights running.
   const FS47RhythmEvent* FirstBurst=D.Find(TEXT("array_burst"));
   Check(FirstBurst&&FirstBurst->FromDay==1&&FirstBurst->Level==ES47RhythmLevel::Observation&&FirstBurst->Tier==ES47Allowed::Hint&&!FirstBurst->bEarly&&FirstBurst->CoolMin>=2&&!IsDanger(TEXT("array_burst")),

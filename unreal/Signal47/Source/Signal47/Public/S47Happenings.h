@@ -551,7 +551,8 @@ private:
  // What the spoken words call a place: never a sign's capitals.
  static FString Spoken(const FString& Title);
  // Before a danger that is drawn, one or two small things, closer each time; on other nights now and then the same with nothing after.
- struct FCue{double Hour=0;int32 Kind=0;bool bDone=false;};
+ // bCounty (round 12d): before a glimpse drawn for the county's dark (before SARO's glimpse hour): given only to one out there.
+ struct FCue{double Hour=0;int32 Kind=0;bool bDone=false,bCounty=false;};
  TArray<FCue> Cues;
  void PlanCues(int32 Night);
  void StepCues();

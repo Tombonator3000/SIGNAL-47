@@ -965,24 +965,93 @@ bool FS47Rhythm::SelfTest(TArray<FString>& Lines)
    Check(Some==Games&&bOwedLate&&Owed==Games-Raw,FString::Printf(TEXT("LOOP-R10A: every game draws a danger slot in nights five to seven: %d of %d games (by the dice alone %d, %.0f%%; %d owed, each after two)"),Some,Games,Raw,100.*Raw/Games,Owed));
   }
   {
-   // LOOP-R10A (4, the critic: the desk from midnight to two was flat): the figure on the rise (0.45 a night in week one, 0.2 after) and
-   // the lights over the dishes (SARO's own, from night four), drawn as PlanTonight draws them (FS47Happenings::DrawOne, director.json),
-   // fifty games, calm nights left out (they draw neither).
-   int32 Nights=0,Any=0,Dishes=0,Before=0;
+   // LOOP-R10A (4, the critic: the desk from midnight to two was flat): the figure on the rise and the lights over the dishes (SARO's
+   // own, from night four), drawn as PlanTonight draws them (FS47Happenings::DrawOne, director.json), fifty games, calm nights left out
+   // (they draw neither). Round 12d: the figure is drawn from 19:30 (the county's dark) at 1.0 a night in week one and 0.55 in week two,
+   // so that what is drawn after midnight, which SARO's window can have, is still about R10A's 0.45 and 0.2 (LateFig against R10A).
+   int32 Nights=0,Any=0,Dishes=0,Before=0,LateFig=0,R10A=0;
    for(int32 Seed=1;Seed<=50;++Seed)for(int32 Night=3;Night<=7;++Night)
    {
     if(FS47NightRhythm::Quiet(Seed,Night))continue;
-    double At=0;
-    const bool bFig=FS47Happenings::DrawOne(&C,Seed,Night,TEXT("horizon_figure"),FS47Happenings::SaltHorizon,2,.2f,24.5,4.,0.f,At);
+    double At=0,AtFig=0;
+    const bool bFig=FS47Happenings::DrawOne(&C,Seed,Night,TEXT("horizon_figure"),FS47Happenings::SaltHorizon,2,.2f,24.5,4.,0.f,AtFig);
     const bool bDish=FS47Happenings::DrawOne(&C,Seed,Night,TEXT("dish_lights"),FS47Happenings::SaltDishes,2,.2f,25.,3.5,0.f,At);
     // (before: the figure at 0.2 and no lights in week one)
     const float WasFig=FMath::Clamp(.2f*C.Rules.Worth(ES47RhythmLevel::Presence,Night),0.f,1.f);
     ++Nights;Any+=bFig||bDish?1:0;Dishes+=bDish?1:0;Before+=FS47NightRhythm::Roll(Seed,Night,FS47Happenings::SaltHorizon)<WasFig?1:0;
+    LateFig+=bFig&&AtFig>=24.?1:0;R10A+=FS47NightRhythm::Roll(Seed,Night,FS47Happenings::SaltHorizon)<FMath::Clamp(.45f*C.Rules.Worth(ES47RhythmLevel::Presence,Night),0.f,1.f)?1:0;
    }
    const float Fig1=C.PerNight(TEXT("horizon_figure"),.2f,5),Fig8=C.PerNight(TEXT("horizon_figure"),.2f,9);
-   Check(Any>Before&&Dishes>0&&C.PerNight(TEXT("dish_lights"),.2f,3)==0.f&&C.PerNight(TEXT("dish_lights"),.2f,4)>0.f&&FMath::IsNearlyEqual(Fig1,.45f*C.Rules.Worth(ES47RhythmLevel::Presence,5))&&FMath::IsNearlyEqual(Fig8,.2f*C.Rules.Worth(ES47RhythmLevel::Presence,9))&&C.TierOf(TEXT("dish_lights"))==ES47Allowed::Glimpse,
-    FString::Printf(TEXT("LOOP-R10A: a glimpse drawn at SARO (the figure on the rise or the lights over the dishes) on %d of %d non-calm nights three to seven (%.0f%%; the lights alone %d, the figure alone before %d, %.0f%%); the figure %.2f a night on night five, %.2f in week two"),
-     Any,Nights,100.*Any/FMath::Max(1,Nights),Dishes,Before,100.*Before/FMath::Max(1,Nights),Fig1,Fig8));
+   Check(Any>Before&&Dishes>0&&C.PerNight(TEXT("dish_lights"),.2f,3)==0.f&&C.PerNight(TEXT("dish_lights"),.2f,4)>0.f&&FMath::IsNearlyEqual(Fig1,FMath::Min(1.f,C.Rules.Worth(ES47RhythmLevel::Presence,5)))&&FMath::IsNearlyEqual(Fig8,.55f*C.Rules.Worth(ES47RhythmLevel::Presence,9))&&C.TierOf(TEXT("dish_lights"))==ES47Allowed::Glimpse
+    &&LateFig*5>=R10A*4,
+    FString::Printf(TEXT("LOOP-R10A: a glimpse drawn at SARO (the figure on the rise or the lights over the dishes) on %d of %d non-calm nights three to seven (%.0f%%; the lights alone %d, the figure alone before %d, %.0f%%); the figure %.2f a night on night five, %.2f in week two; drawn after midnight %d (R10A %d)"),
+     Any,Nights,100.*Any/FMath::Max(1,Nights),Dishes,Before,100.*Before/FMath::Max(1,Nights),Fig1,Fig8,LateFig,R10A));
+  }
+  {
+   // DARK-OUT-20261117, round 12d (Tom, 17 November: «skumle ting kan skje så fort det mørkner ute»): the evening out in the county
+   // builds up week by week. A player out from 19:00 to midnight on every night from the second, on foot or at the wheel, away from
+   // SARO: what PlanTonight draws for the evening (its own dice, FS47Happenings::DrawOne, director.json) and what the rhythm then lets
+   // start out there (May with the place, cooldowns from the nights met). Glimpses: the figure on the rise, in the beam, across the
+   // road. Far sights: a landing, the cattle's ring, a dust devil, a lit house, a flare on the road, the shack's lamp. 200 games; the
+   // round's Python model of the same dice: on foot 0.17, 0.31, 0.45, 0.59 glimpses and 0.49, 0.74, 0.92, 1.19 with the sights a
+   // night by week, at the wheel 0.15, 0.26, 0.30, 0.28 and 0.41, 0.58, 0.67, 0.75. The same draws asked at SARO: no glimpse before
+   // its midnight (23:00 in the fourth week), and no full meeting anywhere before its hour (S47NightTiers::AwayFullHour, FullHour).
+   struct FEve{const TCHAR* Id;uint32 Salt;int32 First;float Usual;double From,Span;bool bNotCalm,bFoot,bDrive,bGlimpse;};
+   const FEve Eve[]={
+    {TEXT("horizon_figure"),FS47Happenings::SaltHorizon,2,.2f,24.5,4.,true,true,false,true},
+    {TEXT("beam_figure"),0x4245414du,2,.25f,24.,4.,true,true,false,true},
+    {TEXT("road_glimpse"),0x52474c4du,3,.3f,24.,1.75,true,false,true,true},
+    {TEXT("landing"),0x4c414e44u,2,.24f,22.5,5.,true,true,true,false},
+    {TEXT("cattle_ring"),0x4341544cu,2,.32f,22.,5.,false,true,false,false},
+    {TEXT("dust_devil"),0x44555354u,2,.15f,20.,3.5,false,true,false,false},
+    {TEXT("house_lit"),0x484f5553u,2,.25f,21.5,5.5,true,true,true,false},
+    {TEXT("road_flare"),FS47Happenings::PlaceSalt(TEXT("road_flare")),2,.2f,21.,5.5,true,false,true,false},
+    {TEXT("shack_lamp"),FS47Happenings::PlaceSalt(TEXT("shack_lamp")),2,.18f,21.,4.5,true,true,true,false}};
+   double Glimpses[2][5]={},Sights[2][5]={};int32 Outings[2][5]={};int32 SaroEarly=0;
+   for(int32 Mode=0;Mode<2;++Mode)for(int32 Seed=1;Seed<=200;++Seed)
+   {
+    TMap<FName,int32> Met;
+    for(int32 Night=2;Night<=28;++Night)
+    {
+     const int32 Wk=S47NightTiers::WeekOf(Night);const bool bCalm=FS47NightRhythm::Quiet(Seed,Night);
+     ++Outings[Mode][Wk];
+     for(const FEve& V:Eve)
+     {
+      if(!(Mode==0?V.bFoot:V.bDrive)||(bCalm&&V.bNotCalm))continue;
+      double At=0;
+      if(!FS47Happenings::DrawOne(&C,Seed,Night,V.Id,V.Salt,V.First,V.Usual,V.From,V.Span,0.f,At)||At>=24.)continue;
+      FS47RhythmNow Out;Out.Day=Night;Out.Clock=(Night-1)*86400.+At*3600.;Out.Area=TEXT("road");Out.LastDays=Met;
+      FS47RhythmNow Saro=Out;Saro.Area=TEXT("saro");
+      Out.bAwayOutdoors=true;
+      if(V.bGlimpse&&At<S47NightTiers::GlimpseHour(Night)&&C.May(FName(V.Id),Saro,nullptr).bMay)++SaroEarly;
+      if(!C.May(FName(V.Id),Out,nullptr).bMay)continue;
+      Met.Add(FName(V.Id),Night);
+      (V.bGlimpse?Glimpses:Sights)[Mode][Wk]+=1.;
+     }
+    }
+   }
+   double G[2][5]={},All[2][5]={};
+   for(int32 Mode=0;Mode<2;++Mode)for(int32 Wk=1;Wk<=4;++Wk){const double Of=FMath::Max(1,Outings[Mode][Wk]);G[Mode][Wk]=Glimpses[Mode][Wk]/Of;All[Mode][Wk]=(Glimpses[Mode][Wk]+Sights[Mode][Wk])/Of;}
+   bool bBuilds=true;
+   for(int32 Mode=0;Mode<2;++Mode)
+   {
+    bBuilds&=G[Mode][1]>=.1&&All[Mode][1]>=(Mode==0?.4:.35);
+    for(int32 Wk=2;Wk<=4;++Wk)bBuilds&=G[Mode][Wk]>G[Mode][1]*1.5&&All[Mode][Wk]>All[Mode][Wk-1];
+   }
+   // Nothing full before its hour: every full meeting in the file, asked out there (their hours granted) from 19:00 to the county's full
+   // hour, and at SARO to SARO's, every quarter of an hour on nights two to twenty-eight.
+   int32 FullEarly=0;FString FullWho;
+   for(const FS47RhythmEvent& E:C.Rules.Events)if(E.Tier==ES47Allowed::Full&&!E.bEarly&&E.Id!=TEXT("taken"))for(int32 Night=2;Night<=28;++Night)for(double H=19.;H<S47NightTiers::FullHour(Night);H+=.25)
+   {
+    FS47RhythmNow Here;Here.Day=Night;Here.Clock=(Night-1)*86400.+H*3600.;Here.MinorLeft=Here.InvestLeft=Here.SkyLeft=9;Here.bTheirHours=true;
+    Here.Area=HeldToSaro(&E)?TEXT("saro"):TEXT("road");
+    const bool bSaroEarly=C.May(E.Id,Here,nullptr).bMay;
+    Here.bAwayOutdoors=Here.bTheirHoursAway=true;
+    const bool bOutEarly=H<S47NightTiers::AwayFullHour(Night)&&C.May(E.Id,Here,nullptr).bMay;
+    if(bSaroEarly||bOutEarly){++FullEarly;if(FullWho.Len()<80)FullWho+=FString::Printf(TEXT("%s night %d %.2f "),*E.Id.ToString(),Night,H);}
+   }
+   Check(bBuilds&&SaroEarly==0&&FullEarly==0,FString::Printf(TEXT("round 12d: an evening out in the county (19:00 to midnight, nights 2 to 28, 200 games) meets on foot %.2f, %.2f, %.2f, %.2f glimpses and %.2f, %.2f, %.2f, %.2f with far sights by week; at the wheel %.2f, %.2f, %.2f, %.2f and %.2f, %.2f, %.2f, %.2f; at SARO no glimpse before its hour (%d), nothing full before its hour here or out there (%d) %s"),
+    G[0][1],G[0][2],G[0][3],G[0][4],All[0][1],All[0][2],All[0][3],All[0][4],G[1][1],G[1][2],G[1][3],G[1][4],All[1][1],All[1][2],All[1][3],All[1][4],SaroEarly,FullEarly,*FullWho));
   }
   {
    // M7, the rhythm review: every new game starts on 28 April 1986, the new moon on day 11 and the full one on day 26, and the moon
