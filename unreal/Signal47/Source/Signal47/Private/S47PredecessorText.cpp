@@ -40,9 +40,9 @@ const TArray<FDocDef>& Docs()
   {TEXT("tag_cairn"),TEXT("Survey tag at the cairn"),TEXT("hand"),TEXT("SARO RFI / 4"),
    TEXT("SARO RFI SURVEY   POINT 4\nDATE 4-3-86   OPR REYES\nSOURCE: none. Clear line to the array.\n\n~ Good spot. The dishes and the Alderete place both. On a still night you'd see anyone on either road.\n~ Who drives out here to stack rocks? (I drove out here.)\n~ Alderete's boy says one of theirs went through a fence way down south. Going to look."),
    TEXT("Reyes at the cairn, April 3. A good view of the station and the farm. Next, an Alderete cow gone through a fence, far to the south."),TEXT("cow")},
-  {TEXT("tag_cow"),TEXT("Survey tag by the dead cow"),TEXT("hand"),TEXT("SARO RFI / 5"),
-   TEXT("SARO RFI SURVEY   POINT 5\nDATE 4-7-86   OPR REYES\nSOURCE: none. Ear tag.\n\n~ Dead a few days, by the smell. No flies.\n~ Told the deputy, it being an Alderete brand. Deputy wrote down what I saw and not one word of what I said I thought. Fair enough.\n~ Salt lick further along the same fence is next."),
-   TEXT("Reyes's tag at the cow is dated April 7, and says she had been dead a few days. Reyes told the deputy. Next, the salt lick along the fence."),TEXT("trough")},
+  {TEXT("tag_cow"),TEXT("Survey tag by the old bones at the fence"),TEXT("hand"),TEXT("SARO RFI / 5"),
+   TEXT("SARO RFI SURVEY   POINT 5\nDATE 4-7-86   OPR REYES\nSOURCE: none. Ear tag.\n\n~ Alderete cow, down against the fence. Dead a few days, by the smell. No flies.\n~ Told the deputy, it being an Alderete brand. Deputy wrote down what I saw and not one word of what I said I thought. Fair enough.\n~ Put the lath in by her head, so the next one out here knows she was seen.\n~ Salt lick further along the same fence is next."),
+   TEXT("Reyes's tag over the old bones up the fence is dated April 7: an Alderete cow, dead a few days then, against the same fence. Reyes told the deputy. Next, the salt lick along the fence."),TEXT("trough")},
   {TEXT("tag_trough"),TEXT("Survey tag at the salt lick"),TEXT("hand"),TEXT("SARO RFI / 6"),
    TEXT("SARO RFI SURVEY   POINT 6\nDATE 4-9-86   OPR REYES\nSOURCE: none. Iron.\n\n~ Prints stop ten feet short. I paced it. Went back and paced it again so I could say I had.\n~ Two clocks at the station disagreed last night. Not related. I am not saying it's related.\n~ Earl had a caller about a balloon down east of the highway. Should be a nice dull one."),
    TEXT("Reyes at the salt lick, April 9. Paced the prints twice. Next, a balloon east of the highway."),TEXT("balloon")},
@@ -119,9 +119,11 @@ const TArray<FDocDef>& Docs()
 const FDocDef* Doc(const FString& Id){return Docs().FindByPredicate([&](const FDocDef& D){return Id==D.Id;});}
 const TArray<FTagDef>& Tags()
 {
+ // PT-COWTAG-20261117: the cow's tag is not at the fresh cow in the middle of the place but ten yards up the fence, at the head of
+ // the old bones of the one Reyes found (FS47Places' cow parts draw them there).
  static const TArray<FTagDef> Table={
   {TEXT("windmill"),TEXT("tag_windmill"),6,4},{TEXT("tank"),TEXT("tag_tank"),6.5,3},{TEXT("shack"),TEXT("tag_shack"),5,5},{TEXT("cairn"),TEXT("tag_cairn"),4,3},
-  {TEXT("cow"),TEXT("tag_cow"),-4,3.5},{TEXT("trough"),TEXT("tag_trough"),-1,3.5},{TEXT("balloon"),TEXT("tag_balloon"),-4,3},{TEXT("stake"),TEXT("tag_stake"),3,3},{TEXT("mine"),TEXT("tag_mine"),-3.5,-4.5},
+  {TEXT("cow"),TEXT("tag_cow"),-9,3.5},{TEXT("trough"),TEXT("tag_trough"),-1,3.5},{TEXT("balloon"),TEXT("tag_balloon"),-4,3},{TEXT("stake"),TEXT("tag_stake"),3,3},{TEXT("mine"),TEXT("tag_mine"),-3.5,-4.5},
  };
  return Table;
 }
