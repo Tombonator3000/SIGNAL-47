@@ -446,9 +446,14 @@ def build_steering():
                 pB = [vert(*per[i], False), vert(*per[j], False), vert(*hole[j], False), vert(*hole[i], False)]
                 bm.faces.new(pT); bm.faces.new(list(reversed(pB)))
                 f = bm.faces.new((pT[3], pT[2], pB[2], pB[3])); f[lay] = 1.
-                ai, aj = math.radians(15 + 30 * i), math.radians(15 + 30 * j)
-                if abs(abs(math.sin(ai)) - abs(math.sin(aj))) < 1e-6 and abs(math.sin(ai)) > .7:  # long edges
+                sq = []
+                for k in (i, j):
+                    ak = math.radians(15 + 30 * k); mk = max(abs(math.cos(ak)), abs(math.sin(ak))); sq.append((math.cos(ak) / mk, math.sin(ak) / mk))
+                long_edge = abs(sq[0][1]) > .999 and abs(sq[1][1]) > .999 and sq[0][1] * sq[1][1] > 0
+                end_edge = abs(sq[0][0]) > .999 and abs(sq[1][0]) > .999 and sq[0][0] * sq[1][0] > 0 and ((c == 0 and sq[0][0] < 0) or (c == cells - 1 and sq[0][0] > 0))
+                if long_edge or end_edge:   # closed solid, so the normals can be made consistent below
                     f = bm.faces.new((pT[0], pB[0], pB[1], pT[1])); f[lay] = 1.
+        bmesh.ops.recalc_face_normals(bm, faces=bm.faces)
         put(s, bm, 'DashBlack', Matrix.Rotation(math.radians(phi), 4, 'Z'))
     for f in s.bm.faces: pass
     bmesh.ops.transform(s.bm, matrix=Vector((0, 0, 1)).rotation_difference(AXIS).to_matrix().to_4x4(), verts=s.bm.verts)
@@ -647,11 +652,14 @@ def unwrap():
         bpy.context.tool_settings.mesh_select_mode = (False, False, True)
         for o in objs:
             bm = bmesh.from_edit_mesh(o.data)
-            for f in bm.faces: f.select_set(o.material_slots[f.material_index].material.name in WORN)
+            for f in bm.faces:
+                keep = o.material_slots[f.material_index].material.name in WORN
+                f.hide_set(not keep); f.select_set(keep)   # hidden faces keep their label/live UVs
             bm.select_flush_mode(); bmesh.update_edit_mesh(o.data)
         bpy.ops.uv.select_all(action='SELECT')
         bpy.ops.uv.smart_project(angle_limit=math.radians(66), island_margin=0., area_weight=0., correct_aspect=True, scale_to_bounds=False)
         bpy.ops.uv.average_islands_scale(); bpy.ops.uv.pack_islands(rotate=True, margin=.0015)
+        bpy.ops.mesh.reveal(select=False)
         bpy.ops.object.mode_set(mode='OBJECT')
 
 

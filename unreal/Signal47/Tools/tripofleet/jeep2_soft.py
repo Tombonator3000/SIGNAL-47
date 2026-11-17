@@ -13,6 +13,7 @@ import numpy as np
 from mathutils import Vector
 
 W, H = 1280, 720
+CULL = '--cull' in sys.argv   # paint back faces magenta (Unreal culls them)
 BASE = {'DashBlack': (.24, .24, .235), 'Cream': (.80, .75, .62), 'Vinyl': (.17, .16, .15), 'Rubber': (.11, .11, .11),
         'Steel': (.50, .50, .49), 'Chrome': (.74, .74, .73), 'Plastic': (.13, .13, .14), 'MirrorGlass': (.55, .6, .65),
         'Tyre': (.07, .07, .07), 'Lamp': (.9, .88, .8), 'Amber': (.9, .5, .1), 'Red': (.7, .1, .08), 'Grey': (.35, .35, .35), 'Green': (.1, .35, .2)}
@@ -80,7 +81,9 @@ def draw(tris, at, target, fov, out, tex):
             n = np.cross(P[1] - P[0], P[2] - P[0]); ln = np.linalg.norm(n)
             if ln < 1e-12: continue
             n = n / ln
-            if np.dot(n, np.array(at) - P[0]) < 0: n = -n
+            if np.dot(n, np.array(at) - P[0]) < 0:
+                if CULL: sub_c[hit] = (1., 0., 1.); sub_z[hit] = z[hit]; continue   # back face: magenta
+                n = -n
             shade = .42 + .58 * max(0., float(np.dot(n, light)))
             sub_c[hit] = np.array(BASE.get(name, (.5, .1, .5)), dtype=np.float32) * shade; sub_z[hit] = z[hit]
     image = bpy.data.images.new('soft', W, H); rgba = np.ones((H, W, 4), dtype=np.float32); rgba[..., :3] = np.clip(color, 0, 1)
