@@ -113,7 +113,11 @@ public:
  // has been to the place and found something there, or found it gone over and empty (FS47FarmSite::Checked). Not while the lights
  // are still up, and not for a landing's report, which is its own.
  bool ReportDone() const;
- static bool ReportDoneWith(bool bLightsUp,bool bArmed,bool bChecked){return !bLightsUp&&bArmed&&bChecked;}
+ // TOM-REPORTED-20261117 (Tom: went to the pull-off, saw the lights go up as he came, registered their photographs; the row stayed
+ // open): seen there (come near enough that they went up, or photographed: Finish keeps the place, ReportWitnessed) ticks it as
+ // well as the place's marks looked at. bWitnessed: ReportWitnessedAt.
+ static bool ReportDoneWith(bool bLightsUp,bool bArmed,bool bChecked,bool bWitnessed=false){return !bLightsUp&&bArmed&&(bChecked||bWitnessed);}
+ static bool ReportWitnessedAt(const FString& Witnessed,const FString& Place){return !Witnessed.IsEmpty()&&Witnessed==Place;}
  // What the night's mystery still has to show, as a task row, while it can be found.
  FString MysteryTrailHint() const;
  // PT-NOTEBOOK-20261109 (Tom, d37: the feeder looked at, its line gone without a tick): the trail's rows while it can be found
@@ -302,6 +306,7 @@ private:
  // none); saved ("serviceDoorDay", "serviceDoorPrev").
  int32 ServiceDoorDay=0,ServiceDoorPrev=-1;
  FString Event,PhotoId,Scene,IncidentId,TaggedShot,LightPlace,NextLightPlace;
+ FString ReportWitnessed; // TOM-REPORTED-20261117: the place the last reported lights were seen at (saved "reportSeen")
  // The event's place from the list, saved; and the one F10 asked for next, not saved.
  FString PlaceId,NextPlace;
  // Lights seen from here (farm_lights) or heard of (town_lights): one draw from the list for either (Tom, 8 November).

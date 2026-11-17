@@ -102,7 +102,7 @@ void FS47FirstOut::Step(double Dt)
     // R9A-20261117: the frame tagged a claim (FS47FreeformDirector::Photo, at the exposure) or is a night's record (as the photo desk's FieldRecordDue)
     const FS47AlbumShot& Last=Album->Shots().Last();
     TArray<FString> Claimed;if(M->Freeform->Director)for(const auto& C:M->Freeform->Director->PhotoClaims())Claimed.Add(C.PhotoId);
-    const bool bClaim=FrameClaims(Last.Id,Last.Text,Claimed,!M->Freeform->NightPhotoFrom(Last.Clock).IsEmpty());
+    const bool bClaim=FrameClaims(Last.Id,Last.Text,Claimed,!M->Freeform->NightPhotoShows(Last.Clock,Last.Targets).IsEmpty());
     if(Say(TEXT("photo"),PhotoLine(bClaim))){ShotsSeen=N;return;}
    }
   }

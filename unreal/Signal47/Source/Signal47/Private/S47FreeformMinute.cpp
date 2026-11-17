@@ -107,6 +107,44 @@ FString FS47FreeformSession::NightPhotoFrom(double ShotClock) const
  for(const auto& KV:NightClocks){const double D=FMath::Abs(KV.Value-ShotClock);if(D<=NightPhotoNear&&D<Near){Near=D;Best=KV.Key;}}
  return Best;
 }
+bool FS47FreeformSession::NightSubjectShown(const FString& RecordId,const TArray<TPair<FString,FVector2D>>& Targets)
+{
+ // TOM-PHOTOCLAIM-20261117: what each night record's happening draws out there (FS47Happenings' props, by kind; "x*" any kind
+ // beginning "x"). A record with nothing drawn (dogs gone quiet, the clock ahead, a blackout) has no subject for a photograph.
+ static const TPair<const TCHAR*,const TCHAR*> Drawn[]={
+  {TEXT("animals_flee"),TEXT("rabbits")},{TEXT("dust_devil"),TEXT("devil")},
+  {TEXT("horizon_figure"),TEXT("shade")},{TEXT("horizon_figure"),TEXT("glimpse_*")},{TEXT("figure_near"),TEXT("shade")},{TEXT("figure_near"),TEXT("glimpse_*")},
+  {TEXT("figure_near"),TEXT("lander")},{TEXT("beam_figure"),TEXT("shade")},{TEXT("beam_figure"),TEXT("glimpse_*")},{TEXT("road_glimpse"),TEXT("glimpse_*")},
+  {TEXT("landing_seen"),TEXT("lander")},{TEXT("landing_seen"),TEXT("ring")},{TEXT("landing_seen"),TEXT("embers")},
+  {TEXT("car_light"),TEXT("lander")},{TEXT("cb_echo"),TEXT("lander")},{TEXT("dish_lights"),TEXT("lander")},
+  {TEXT("car_dies"),TEXT("passer")},{TEXT("hitcher"),TEXT("hitcher")},{TEXT("phone_empty"),TEXT("phone")},{TEXT("room6_tv"),TEXT("tvlight")},
+  {TEXT("eyes_window"),TEXT("eyes")},{TEXT("cemetery_lamp"),TEXT("lantern")},{TEXT("shack_lamp"),TEXT("shacklamp")},{TEXT("road_flare"),TEXT("flare")},
+  {TEXT("carcass"),TEXT("carcass")},{TEXT("carcass"),TEXT("deadcow*")},{TEXT("cattle_ring"),TEXT("cattle")},{TEXT("rv"),TEXT("rv")},
+  {TEXT("house_lit"),TEXT("litwin")},{TEXT("cinema_film"),TEXT("cinemalight")},{TEXT("cairn_stones"),TEXT("cairnring")},
+  {TEXT("road_tracks"),TEXT("roadtracks*")},{TEXT("truck_tracks"),TEXT("roadtracks*")},
+  {TEXT("lights_trace_bignight"),TEXT("bigglow*")},{TEXT("big_felt"),TEXT("bigglow*")},{TEXT("big_felt"),TEXT("bigmark*")}};
+ const FString Kind=FS47Happenings::NightFindingKind(RecordId);
+ if(Kind.IsEmpty())return false;
+ for(const TPair<FString,FVector2D>& T:Targets)
+ {
+  if(!T.Key.StartsWith(NightTarget))continue;
+  const FString Seen=T.Key.Mid(FCString::Strlen(NightTarget));
+  for(const auto& D:Drawn)
+  {
+   if(Kind!=D.Key)continue;
+   const FString What(D.Value);
+   if(What.EndsWith(TEXT("*"))?Seen.StartsWith(What.LeftChop(1)):Seen==What)return true;
+  }
+ }
+ return false;
+}
+FString FS47FreeformSession::NightPhotoShows(double ShotClock,const TArray<TPair<FString,FVector2D>>& Targets) const
+{
+ if(!S47FreeformMinuteLocal::NightHour(ShotClock))return FString();
+ FString Best;double Near=NightPhotoNear+1;
+ for(const auto& KV:NightClocks){const double D=FMath::Abs(KV.Value-ShotClock);if(D<=NightPhotoNear&&D<Near&&NightSubjectShown(KV.Key,Targets)){Near=D;Best=KV.Key;}}
+ return Best;
+}
 bool FS47FreeformSession::AskedSameMinute(const FString& RecordId) const
 {
  if(Asked.Contains(RecordId))return true;
@@ -218,10 +256,10 @@ int32 FS47FreeformSession::OwnNoteFor(const TArray<double>& Clocks,const TArray<
  }
  return Same>=0?Same:First;
 }
-int32 FS47FreeformSession::RegisterNightPhoto(const FString& ShotId,double ShotClock,bool bDeveloped,const FString& Title)
+int32 FS47FreeformSession::RegisterNightPhoto(const FString& ShotId,double ShotClock,bool bDeveloped,const FString& Title,const TArray<TPair<FString,FVector2D>>& Targets)
 {
  if(ShotId.IsEmpty()||!bDeveloped||NightPhotoRegistered(ShotId))return -1;
- const FString From=NightPhotoFrom(ShotClock);const bool bTrip=Title.StartsWith(TEXT("Trip camera"));
+ const FString From=NightPhotoShows(ShotClock,Targets);const bool bTrip=Title.StartsWith(TEXT("Trip camera"));
  if(From.IsEmpty()&&!bTrip)return -1;
  // Field allowance, under the week's cap (EarnSide): Dr. Ward counts the photograph in the album whether or not it is registered here.
  // CHAIN-2-20261109: brought in the same night as tonight's lead (the card off, the slip out there), the best rate, still capped.
@@ -301,11 +339,18 @@ bool FS47FreeformSession::MinuteSelfTest(TArray<FString>& Lines)
   Check(R.ArrayLog().Num()==1&&R.NightPhotoFrom(Shot)==TEXT("landing_seen_d4")&&R.AskedSameMinute(TEXT("F-0012"))&&!R.AskSameMinute(TEXT("F-0012"),Shot,TEXT("x"))&&R.CaseFile().Excluded(FS47FreeformCases::LandLine,0),
    TEXT("the array's log, the night's records and what was asked survive a Continue, and the struck explanation stays struck"));
   // Registration at OPS: once, as field allowance under the week's cap; a photograph from no night out there is refused.
+  // TOM-PHOTOCLAIM-20261117: only a frame with the record's subject in it (the lander, kept on the frame at the exposure) is from it.
+  const TArray<TPair<FString,FVector2D>> Lander={{FString(NightTarget)+TEXT("lander"),FVector2D(.5,.5)}},Rock={{TEXT("freeform:strange.place.n4.saucer_rock"),FVector2D(.5,.5)}},Rabbits={{FString(NightTarget)+TEXT("rabbits"),FVector2D(.5,.5)}};
+  Check(S.NightPhotoShows(Shot,Lander)==TEXT("landing_seen_d4")&&S.NightPhotoShows(Shot,{}).IsEmpty()&&S.NightPhotoShows(Shot,Rock).IsEmpty()&&S.NightPhotoShows(Shot,Rabbits).IsEmpty()
+   &&S.NightPhotoShows(Night4+12*3600.,Lander).IsEmpty()&&NightSubjectShown(TEXT("animals_flee_d2"),Rabbits)&&!NightSubjectShown(TEXT("animals_flee_d2"),Rock)&&!NightSubjectShown(TEXT("dogs_hush_d2"),Rabbits)
+   &&NightSubjectShown(TEXT("horizon_figure_d3"),{{FString(NightTarget)+TEXT("glimpse_tall"),FVector2D(.5,.5)}}),
+   TEXT("a frame is from a night's record only with its subject in the frame: the lander in it, yes; a rock, nothing or another happening's subject, no; a record that leaves nothing drawn, never"));
   S.TestLiveRules();S.SideWeek=1;S.SidePaid=FS47FreeformSession::SideCap-5;const int32 Cash0=S.Budget();
-  const int32 Paid=S.RegisterNightPhoto(TEXT("F-0012"),Shot,true,TEXT("Kodak"));
-  Check(Paid==5&&S.Budget()==Cash0+5&&S.SidePaid==FS47FreeformSession::SideCap&&S.NightPhotoRegistered(TEXT("F-0012"))&&S.RegisterNightPhoto(TEXT("F-0012"),Shot,true,TEXT("Kodak"))==-1
-   &&S.RegisterNightPhoto(TEXT("F-0020"),Night4+12*3600.,true,TEXT("Kodak"))==-1&&S.RegisterNightPhoto(TEXT("F-0021"),Shot,false,TEXT("Kodak"))==-1&&S.RegisterNightPhoto(TEXT("F-0022"),Shot+60,true,TEXT("Kodak"))==0,
-   TEXT("a night photograph registered at OPS pays once, under the week's $60 cap (then nothing); undeveloped or from no night out there it is refused"));
+  const bool bRockRefused=S.RegisterNightPhoto(TEXT("F-0011"),Shot,true,TEXT("Saucer Rock."),Rock)==-1&&S.Budget()==Cash0&&!S.NightPhotoRegistered(TEXT("F-0011"));
+  const int32 Paid=S.RegisterNightPhoto(TEXT("F-0012"),Shot,true,TEXT("Kodak"),Lander);
+  Check(bRockRefused&&Paid==5&&S.Budget()==Cash0+5&&S.SidePaid==FS47FreeformSession::SideCap&&S.NightPhotoRegistered(TEXT("F-0012"))&&S.RegisterNightPhoto(TEXT("F-0012"),Shot,true,TEXT("Kodak"),Lander)==-1
+   &&S.RegisterNightPhoto(TEXT("F-0020"),Night4+12*3600.,true,TEXT("Kodak"),Lander)==-1&&S.RegisterNightPhoto(TEXT("F-0021"),Shot,false,TEXT("Kodak"),Lander)==-1&&S.RegisterNightPhoto(TEXT("F-0022"),Shot+60,true,TEXT("Kodak"),Lander)==0,
+   TEXT("a night photograph registered at OPS pays once, under the week's $60 cap (then nothing); undeveloped, from no night out there or without its subject in the frame it is refused"));
   S.Stop();R.Stop();
  }
  {

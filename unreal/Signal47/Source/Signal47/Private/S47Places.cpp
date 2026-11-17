@@ -369,6 +369,32 @@ FString FS47Places::PlaceOfClaim(const FString& ClaimId)
  const FString Id=Rest.Mid(Dot+1);
  return Def(Id)&&!AtSaro(Id)?Id:FString();
 }
+FString FS47Places::FramePlace(const TArray<TPair<FString,FVector2D>>& Targets,const FString& ClaimId)
+{
+ if(const FString Claimed=PlaceOfClaim(ClaimId);!Claimed.IsEmpty())return Claimed;
+ for(const TPair<FString,FVector2D>& T:Targets)if(T.Key.StartsWith(TEXT("freeform:")))if(const FString Claimed=PlaceOfClaim(T.Key.Mid(9));!Claimed.IsEmpty())return Claimed;
+ for(const TPair<FString,FVector2D>& T:Targets)if(T.Key.StartsWith(FramePlaceTarget))
+ {
+  const FString Id=T.Key.Mid(FCString::Strlen(FramePlaceTarget));
+  if(Def(Id)&&!AtSaro(Id))return Id;
+ }
+ return FString();
+}
+FString FS47Places::PhotoPlaceLine(const FString& AlbumPlace,const FString& Text,bool bRead,const FString& PlaceId)
+{
+ if(const FDef* D=PlaceId.IsEmpty()?nullptr:Def(PlaceId)){FString Title(D->Title);if(!Title.IsEmpty())Title[0]=FChar::ToUpper(Title[0]);return Title;}
+ // the place in plain words: the album writes "DAY 2 / Service yard"; a frame of one named thing ("Alderete farm.") puts its name first
+ FString Where=AlbumPlace;int32 Slash=INDEX_NONE;
+ if(Where.StartsWith(TEXT("DAY "))&&Where.FindChar(TEXT('/'),Slash))Where=Where.Mid(Slash+1).TrimStartAndEnd();
+ FString Named=Text;if(Named.EndsWith(TEXT(".")))Named.LeftChopInline(1);
+ const bool bOneName=bRead&&!Named.IsEmpty()&&Named.Len()<=24&&!Named.Contains(TEXT(" and "))&&!Named.Contains(TEXT(","))&&!Named.StartsWith(TEXT("Trip camera"))&&!Named.StartsWith(TEXT("Too dark"));
+ if(bOneName&&!Where.Equals(Named,ESearchCase::IgnoreCase))
+ {
+  if(Where.Len()>1&&FChar::IsLower(Where[1]))Where[0]=FChar::ToLower(Where[0]);
+  Where=Where.IsEmpty()?Named:Named+TEXT(", ")+Where;
+ }
+ return Where.IsEmpty()?FString(TEXT("Not recorded")):Where;
+}
 bool FS47Places::OnSheet(const FBearing& B,double Now){return Live(B,Now)||(B.Until>=0&&Now<B.Until+86400.);}
 bool FS47Places::ResolvesAt(const FBearing& B,const FString& Id,double Now,bool bFollowed,bool bTraceOpen)
 {
@@ -1871,6 +1897,16 @@ bool FS47Places::SelfTest(TArray<FString>& Lines)
   const bool bKey=PlaceOfClaim(PlaceClaimKey(9,TEXT("saucer_rock")))==TEXT("saucer_rock")&&PlaceOfClaim(PlaceClaimKey(3,TEXT("tank")))==TEXT("tank")&&PlaceOfClaim(TEXT("strange.scorch.n3")).IsEmpty()
    &&PlaceOfClaim(PlaceClaimKey(3,TEXT("motel"))).IsEmpty()&&PlaceOfClaim(TEXT("strange.place.n3")).IsEmpty();
   Check(bRec&&bPhoto&&bOne&&bKey,TEXT("TOM-SLIPFINDS: a slip's recording and a place's photograph pay once each; the place's photograph is $1 at any quality, once a place, never close work or a figure"));
+ }
+ { // TOM-PHOTOCLAIM-20261117: PLACE names the place of the land in the frame, the same one its $1 claim names
+  using FT=TArray<TPair<FString,FVector2D>>;const FVector2D C(.5,.5);
+  const FT Rock={{FString(FramePlaceTarget)+TEXT("saucer_rock"),C}},Both={{FString(FramePlaceTarget)+TEXT("tank"),C},{TEXT("freeform:")+PlaceClaimKey(2,TEXT("saucer_rock")),C}},AtMotel={{FString(FramePlaceTarget)+TEXT("motel"),C}};
+  const bool bPick=FramePlace(Rock,FString())==TEXT("saucer_rock")&&FramePlace(Both,FString())==TEXT("saucer_rock")&&FramePlace(Rock,PlaceClaimKey(2,TEXT("tank")))==TEXT("tank")
+   &&FramePlace({},TEXT("strange.scorch.n2")).IsEmpty()&&FramePlace(AtMotel,FString()).IsEmpty()&&FramePlace({{TEXT("freeform-night:rabbits"),C}},FString()).IsEmpty();
+  const FString Rocked=PhotoPlaceLine(TEXT("DAY 2 / Mesa Diner, the lot"),TEXT("The truck."),true,FramePlace(Rock,FString()));
+  const bool bLine=Rocked==TEXT("Saucer Rock")&&PhotoPlaceLine(TEXT("DAY 2 / Mesa Diner, the lot"),TEXT("The truck."),true,FString())==TEXT("The truck, mesa Diner, the lot")
+   &&PhotoPlaceLine(TEXT("DAY 2 / Service yard"),FString(),true,FString())==TEXT("Service yard")&&PhotoPlaceLine(FString(),FString(),true,TEXT("tank"))==TEXT("The water tank on the old grade")&&PhotoPlaceLine(FString(),FString(),false,FString())==TEXT("Not recorded");
+  Check(bPick&&bLine,TEXT("TOM-PHOTOCLAIM: PLACE names the place of the land in the frame (Saucer Rock, not the truck at the diner), its claim's place first; with none, the area and the one named thing as before"));
  }
  { // LOOP-R2-NOTE-20261116: a pencilled circle: on NOW with its own words, once a Why a day, no pointing-out spent, kept over a save
   FS47Places P(nullptr);const FDef* Mine=Def(TEXT("mine"));const double Now=3*86400.+22*3600.;

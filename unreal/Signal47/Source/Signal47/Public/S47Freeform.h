@@ -833,6 +833,14 @@ public:
  static bool ClockIn(const FString& Text,int32& OutSeconds);
  // The night record a photograph taken at ShotClock belongs to (kept within half an hour of it, at night), or empty.
  FString NightPhotoFrom(double ShotClock) const;
+ // TOM-PHOTOCLAIM-20261117 (Tom: OPS paid "From the night's record: animals flee" for a frame of Saucer Rock). What OPS pays for: the
+ // night record near the frame's clock whose subject is in the frame itself (Targets: FS47FreeformDirector::TagPhoto keeps each drawn
+ // prop of the night's happenings in the frame, legible and in the clear, as NightTarget + its kind). A record that leaves nothing to
+ // see (the animals have gone, the dogs went quiet) is claimed by no photograph. Empty: none.
+ FString NightPhotoShows(double ShotClock,const TArray<TPair<FString,FVector2D>>& Targets) const;
+ static constexpr const TCHAR* NightTarget=TEXT("freeform-night:");
+ // Pure: whether one of the drawn things of the record's happening (by its kind, FS47Happenings::NightFindingKind) is in Targets.
+ static bool NightSubjectShown(const FString& RecordId,const TArray<TPair<FString,FVector2D>>& Targets);
  // Sets a field time against the array's log once (RecordId: the photograph, the tape): the telex, the record, the case. True when
  // it was asked now.
  bool AskSameMinute(const FString& RecordId,double Clock,const FString& What);
@@ -854,7 +862,8 @@ public:
  // OPS (FS47FreeformDirector::RegisterFieldRecord): a developed photograph from one of the night's happenings out there is a field
  // record the station pays for once, as field money under the week's cap (EarnSide, FieldRecordPay). -1: refused (not developed, not
  // from a night out there, already registered); otherwise what was paid (0 when the week's field money is used up).
- int32 RegisterNightPhoto(const FString& ShotId,double ShotClock,bool bDeveloped,const FString& Title);
+ // (TOM-PHOTOCLAIM-20261117: Targets, the frame's own: a night's frame pays only with its record's subject in it, NightPhotoShows)
+ int32 RegisterNightPhoto(const FString& ShotId,double ShotClock,bool bDeveloped,const FString& Title,const TArray<TPair<FString,FVector2D>>& Targets);
  // CHAIN-2-20261109: taken and registered on the night of tonight's lead (FS47Happenings::Lead: the night the card ran off and the slip
  // pointed out there), it pays the same-night rate, still under the week's cap. The receipt says so (SameNightMark).
  static constexpr int32 SameNightPay=4;

@@ -179,6 +179,15 @@ public:
  static FString PlacePhotoRef(const FString& Id){return TEXT("place:")+Id;}
  static FString PlaceClaimKey(int32 Night,const FString& Id){return FString::Printf(TEXT("strange.place.n%d.%s"),Night,*Id);}
  static FString PlaceOfClaim(const FString& ClaimId); // "saucer_rock" for "strange.place.n9.saucer_rock"; empty for any other claim
+ // TOM-PHOTOCLAIM-20261117 (Tom: a frame of Saucer Rock read PLACE "The truck, mesa Diner, the lot"). The place of the land a frame
+ // shows: its claim's place (ClaimId, or a "freeform:" claim target on it), else the largest legible in the frame at the exposure
+ // (FramePlaceTarget + id, FS47FreeformDirector::TagPhoto); empty for none. The claim's place comes first, so PLACE and a place's $1
+ // claim always name the same place. Pure.
+ static constexpr const TCHAR* FramePlaceTarget=TEXT("freeform-place:");
+ static FString FramePlace(const TArray<TPair<FString,FVector2D>>& Targets,const FString& ClaimId);
+ // PLACE on OPS PHOTOGRAPHS: the place's title when the frame shows one (PlaceId), else the album's area ("DAY 2 / Mesa Diner, the
+ // lot" read as the area) with a frame of one named thing ("The truck.") putting its name first; "Not recorded" with neither. Pure.
+ static FString PhotoPlaceLine(const FString& AlbumPlace,const FString& Text,bool bRead,const FString& PlaceId);
  TArray<FString> SlipPlaces(double Now) const;
  bool PhotoBody(const FString& Id,FBox& OutBox,TArray<const UPrimitiveComponent*>& OutParts) const;
  static const TCHAR* MillOlderTracks(){return TEXT(" Under the new tracks, older ones, the same tread as the station truck.");}
