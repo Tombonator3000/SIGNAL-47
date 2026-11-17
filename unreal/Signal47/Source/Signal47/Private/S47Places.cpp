@@ -983,8 +983,23 @@ FString FS47Places::SlipNote(const FBearing& B,int32 Branches)
  const FString Map=FS47PlacesLocalMapKey().ToUpper();
  return Arms+TEXT(" A BRANCH IS ONE ARM OF THE ANTENNA ARRAY. EVERY BRANCH YOU REPAIR MAKES THE AREA SMALLER.\n")
   // PLAYTEST-20261115 (Tom: nothing says the circle shrinks with a better bearing): the circle is drawn from the give or take (RingFor)
-  +(B.bRing?FString::Printf(TEXT("THE AREA TO SEARCH IS CIRCLED ON YOUR MAP (%s): %s. DRIVE OUT AND LOOK BEFORE NOON.\nTHE CIRCLE IS AS WIDE AS THE GIVE OR TAKE. A NARROWER BEARING DRAWS A SMALLER CIRCLE."),*Map,*SlipWhere(B).ToUpper())
-   :FString::Printf(TEXT("THE DIRECTION IS PENCILED ON YOUR MAP (%s) UNTIL NOON."),*Map));
+  // R8D-20261117: a slip logged after noon says the next day's noon
+  +(B.bRing?FString::Printf(TEXT("THE AREA TO SEARCH IS CIRCLED ON YOUR MAP (%s): %s. DRIVE OUT AND LOOK %s.\nTHE CIRCLE IS AS WIDE AS THE GIVE OR TAKE. A NARROWER BEARING DRAWS A SMALLER CIRCLE."),*Map,*SlipWhere(B).ToUpper(),*NoonWords(B.Until,B.Clock).ToUpper())
+   :FString::Printf(TEXT("THE DIRECTION IS PENCILED ON YOUR MAP (%s) UNTIL NOON%s."),*Map,NoonWords(B.Until,B.Clock).EndsWith(TEXT("tomorrow"))?TEXT(" TOMORROW"):TEXT("")));
+}
+FString FS47Places::NoonWords(double Until,double Now)
+{
+ const bool bTomorrow=Until>=0&&FMath::IsFinite(Until)&&FMath::IsFinite(Now)&&FMath::FloorToDouble(Until/86400.)>FMath::FloorToDouble(FMath::Max(0.,Now)/86400.);
+ return bTomorrow?FString(TEXT("by noon tomorrow")):FString(TEXT("before noon"));
+}
+FString FS47Places::SlipDue(double Now) const
+{
+ for(int32 I=Fixes.Num()-1;I>=0;--I)
+ {
+  const FBearing& B=Fixes[I];
+  if(!B.bCar&&B.Until>=0&&B.Why.IsEmpty()&&Live(B,Now)&&!Checked(B))return NoonWords(B.Until,Now);
+ }
+ return FString();
 }
 TArray<TPair<FString,bool>> FS47Places::SlipRows(double Now) const
 {
@@ -996,8 +1011,9 @@ TArray<TPair<FString,bool>> FS47Places::SlipRows(double Now) const
   const FBearing& B=Fixes[I];if(B.bCar||B.Until<0||!Live(B,Now))continue;
   const bool bDone=Checked(B);
   if(!B.Why.IsEmpty()){Out.Add({NoteRow(B),bDone});continue;} // LOOP-R2-NOTE-20261116
-  Out.Add({B.bRing?FString::Printf(TEXT("BEARING SLIP / New circle on your map, %s. Drive out and look before noon."),*SlipWhere(B))
-   :FString::Printf(TEXT("BEARING SLIP / New line on your map, %s. Drive out along it and look before noon."),*SlipWhere(B)),bDone});
+  // R8D-20261117: "by noon tomorrow" while the noon is a day ahead (the words change once, at midnight)
+  Out.Add({B.bRing?FString::Printf(TEXT("BEARING SLIP / New circle on your map, %s. Drive out and look %s."),*SlipWhere(B),*NoonWords(B.Until,Now))
+   :FString::Printf(TEXT("BEARING SLIP / New line on your map, %s. Drive out along it and look %s."),*SlipWhere(B),*NoonWords(B.Until,Now)),bDone});
  }
  // D48-20261110 (D46-18): the windmill found on the first day: the wire was put there on purpose, and the bearing may come back tonight
  for(const FBearing& B:Fixes)
@@ -1583,7 +1599,7 @@ bool FS47Places::SelfTest(TArray<FString>& Lines)
    bool bAscii=true;const FString Paper=Line+SlipLine(Old)+SlipNote(B,0)+SlipNote(B,1)+SlipNote(B,3)+SlipNote(Old,0);
    for(const TCHAR Ch:Paper)bAscii&=Ch>=9&&Ch<127;
    Check(bAscii&&SlipLine(Old)==TEXT("DIRECTION 090 DEGREES (EAST), GIVE OR TAKE 40")&&SlipNote(B,0).Contains(TEXT("A BRANCH IS ONE ARM OF THE ANTENNA ARRAY"))&&SlipNote(B,0).Contains(TEXT("CIRCLED ON YOUR MAP"))
-    &&SlipNote(B,0).Contains(TEXT("BEFORE NOON"))&&SlipNote(B,2).Contains(TEXT("2 BRANCHES"))&&!SlipNote(Old,0).Contains(TEXT("CIRCLED"))&&S47Script::LintText(Paper).IsEmpty()&&!Paper.Contains(TEXT("47")),
+    &&SlipNote(B,0).Contains(TEXT("BY NOON TOMORROW"))&&SlipNote(B,2).Contains(TEXT("2 BRANCHES"))&&!SlipNote(Old,0).Contains(TEXT("CIRCLED"))&&S47Script::LintText(Paper).IsEmpty()&&!Paper.Contains(TEXT("47")),
     TEXT("the slip says the direction and its compass point, give or take, when it was logged and that it is good until noon, what a branch is, and where the circle is, in plain ASCII"));
   }
   // PLAYTEST-20261115: the circled slip says the circle follows the give or take; the wide circle's one thought is clean, and the
@@ -1694,9 +1710,19 @@ bool FS47Places::SelfTest(TArray<FString>& Lines)
    const TArray<TPair<FString,bool>> Open=Rows.SlipRows(Clock+60);
    Rows.Fixes[1].bVisited=true;
    const TArray<TPair<FString,bool>> Seen=Rows.SlipRows(Clock+120);
-   Check(Open.Num()==1&&!Open[0].Value&&Open[0].Key.StartsWith(TEXT("BEARING SLIP / New circle on your map, "))&&Open[0].Key.EndsWith(TEXT("of SARO. Drive out and look before noon."))&&S47Script::LintText(Open[0].Key).IsEmpty()
+   Check(Open.Num()==1&&!Open[0].Value&&Open[0].Key.StartsWith(TEXT("BEARING SLIP / New circle on your map, "))&&Open[0].Key.EndsWith(TEXT("of SARO. Drive out and look by noon tomorrow."))&&S47Script::LintText(Open[0].Key).IsEmpty()
     &&Seen.Num()==1&&Seen[0].Value&&Seen[0].Key==Open[0].Key&&Rows.SlipRows(ColdAt(Clock)+1).IsEmpty(),
     TEXT("NOW has a row for the live slip, in plain words, ticked off once its circle is stood in, the words the same, gone at noon; none for the truck's line or an older bearing"));
+   // R8D-20261117 (first-hour critic 1): logged in the afternoon or evening, the noon is tomorrow's; after midnight it is today's
+   {
+    const double Day1=0,At1230=Day1+12.5*3600.,At0200=ColdAt(Clock)-10*3600.;
+    FS47Places Due(nullptr);Due.Begin(nullptr);FBearing Noonish=StationFix(1,At1230,0,Sx,Sz,Sx+500,Sz,.5f,TEXT("windmill"));Due.Fixes.Add(Noonish);
+    const TArray<TPair<FString,bool>> Afternoon=Due.SlipRows(At1230+60),AtTwo=Map.SlipRows(At0200);
+    Check(Noonish.Until==ColdAt(At1230)&&Afternoon.Num()==1&&Afternoon[0].Key.Contains(TEXT("TOMORROW"),ESearchCase::IgnoreCase)&&Due.SlipDue(At1230+60)==TEXT("by noon tomorrow")
+     &&AtTwo.Num()==1&&!AtTwo[0].Key.Contains(TEXT("TOMORROW"),ESearchCase::IgnoreCase)&&AtTwo[0].Key.EndsWith(TEXT("look before noon."))&&Map.SlipDue(At0200)==TEXT("before noon")
+     &&NoonWords(ColdAt(At1230),At1230)==TEXT("by noon tomorrow")&&NoonWords(ColdAt(2*3600.),2*3600.)==TEXT("before noon")&&Due.SlipDue(ColdAt(At1230)+1).IsEmpty(),
+     TEXT("R8D: a slip row at 12:30 says by noon tomorrow, at 02:00 before noon; SlipDue says the same and nothing once the slip is cold"));
+   }
    // Saved with the bearing and back; a bearing from an older save has no circle and still loads (see the next block).
    FS47Places Again(nullptr);Again.Begin(S47J::Read(S47J::Write(Rows.Save())));
    const FBearing* Kept=Again.Bearings().FindByPredicate([](const FBearing& X){return !X.bCar&&X.bRing;});
