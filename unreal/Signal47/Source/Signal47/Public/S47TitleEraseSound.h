@@ -4,7 +4,7 @@
 
 class US47Audio;
 
-// Starts only from the title's post-FirstTouch visual callback. This object
+// Starts only from the title's visual callback, once the menu is shown (after the start tape, S47Bumper). This object
 // never unlocks audio or listens to input. One successful Start per instance.
 class FS47TitleEraseSound
 {
