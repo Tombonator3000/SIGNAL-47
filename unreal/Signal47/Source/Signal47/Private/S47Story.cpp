@@ -899,7 +899,7 @@ void AS47Story::TurnDishes()
 	SetPhase(ES47Phase::Turning);
 	bCinematic = true;
 	LookAssist = 1.f;
-	if (Audio.IsValid()) Audio->StartMotors();
+	if (Audio.IsValid()) Audio->StartMotors(TEXT("story"));
 	Log(TEXT("ARRAY  S-01 TO S-27 MOTION  NO COMMAND"));
 	// Unreal only, on Tom's request (22 October 2026; S47ArrayShot.h): the dishes turn twice as quick
 	// as the web version's 2.2 degrees a second, and the camera goes to the window to watch them
@@ -915,7 +915,7 @@ void AS47Story::Arrived()
 	SetPhase(ES47Phase::End);
 	if (Audio.IsValid())
 	{
-		Audio->StopMotors();
+		Audio->StopMotors(TEXT("story"));
 		Audio->Play(TEXT("beep_1760_long"), 0.3f);
 		After(0.3, [this] { if (Audio.IsValid()) Audio->Play(TEXT("beep_1760_long"), 0.3f); });
 		After(0.6, [this] { if (Audio.IsValid()) Audio->Play(TEXT("beep_2350"), 0.3f); });
@@ -1121,7 +1121,7 @@ void AS47Story::ResetAll()
 		Saro->SetJacketVisible(true);
 		Saro->SnapDishes(ParkAz, SurveyEl);
 	}
-	if (Audio.IsValid()) { Audio->Stop(TEXT("ring")); Audio->Stop(TEXT("printer")); Audio->SetCarrier(0, 0, 0); Audio->SignalOff(); Audio->StopMotors(); }
+	if (Audio.IsValid()) { Audio->Stop(TEXT("ring")); Audio->Stop(TEXT("printer")); Audio->SetCarrier(0, 0, 0); Audio->SignalOff(); Audio->StopMotors(TEXT("story")); }
 	if (Decoder.IsValid()) Decoder->Stop();
 	if (Shot.IsValid()) Shot->Stop();
 }

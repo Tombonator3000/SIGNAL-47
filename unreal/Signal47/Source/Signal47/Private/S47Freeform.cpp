@@ -123,6 +123,7 @@
 
 namespace
 {
+ const TCHAR* const MotorKey=TEXT("freeform"); // PT-DISHMOTOR-20261117: this session's own request on the shared motor voice
  constexpr double SecondsPerDay=86400., RealDay=1800., RealNight=2700.;
  constexpr double PulsarPeriod=1.1879;
  bool UseCapturedSound(const S47CaptureSound::FTrack* Capture,bool NoSound) { return !NoSound&&Capture&&Capture->Playable(); }
@@ -1077,9 +1078,14 @@ void FS47FreeformSession::StepPrinter(double Dt)
  if(Audible&&!bPrinterFeedback){M->Audio->Loop(TEXT("ffPrinter"),TEXT("printer"),.8f,M->Web->PropLocation(TEXT("printer")));bPrinterFeedback=true;}
  else if(!Audible)StopPrinterFeedback();
 }
+double FS47FreeformSession::MotorHeard(double Dist,int32 Turning)
+{
+ const double Floor=MotorFloor*FMath::Clamp(Turning/10.,0.,1.); // no distance: the array turning, heard all over SARO
+ return FMath::Max(Floor,FMath::IsFinite(Dist)?MotorNear*FS47FreeformWorld::GenHeard(FMath::Max(0.,Dist),false):0.);
+}
 void FS47FreeformSession::StopEquipmentFeedback()
 {
- if(bMotorFeedback&&!IsEngineExitRequested()&&!IsGarbageCollecting()&&IsValid(M)&&!M->HasAnyFlags(RF_BeginDestroyed|RF_FinishDestroyed)&&IsValid(M->Audio))M->Audio->StopMotors();
+ if(bMotorFeedback&&!IsEngineExitRequested()&&!IsGarbageCollecting()&&IsValid(M)&&!M->HasAnyFlags(RF_BeginDestroyed|RF_FinishDestroyed)&&IsValid(M->Audio))M->Audio->StopMotors(MotorKey);
  bMotorFeedback=false;
 }
 void FS47FreeformSession::CommandFeedback()
@@ -1094,12 +1100,18 @@ void FS47FreeformSession::StepEquipmentFeedback()
  const bool Available=M&&M->Web&&M->Web->IsLoaded()&&M->Web->Area()==TEXT("saro")&&M->World&&M->World->Area==TEXT("saro")&&M->Mode==US47Main::EMode::Play&&!ArrayMotionHeld()&&HasPower();
  TArray<FVector2D> Current;
  if(M&&M->Web&&M->Web->IsLoaded())for(int32 I=0;I<M->Web->DishCount();++I)Current.Add({M->Web->DishAz(I),M->Web->DishEl(I)});
- bool Moved=false;
- if(Available&&Current.Num()==FeedbackEncoders.Num())for(int32 I=0;I<Current.Num();++I)Moved|=EncoderChanged(FeedbackEncoders[I],Current[I]);
+ bool Moved=false;double Nearest=TNumericLimits<double>::Max();int32 Turning=0;
+ if(Available&&Current.Num()==FeedbackEncoders.Num())for(int32 I=0;I<Current.Num();++I)if(EncoderChanged(FeedbackEncoders[I],Current[I]))
+ {
+  Moved=true;++Turning; // PT-DISHMOTOR-20261117: the motor is heard from the nearest dish that turns, not everywhere at once
+  if(M->Player)Nearest=FMath::Min(Nearest,FVector2D(M->Player->Pos.X-M->Web->DishX(I),M->Player->Pos.Z-M->Web->DishZ(I)).Size());
+ }
  // Rebaseline even while held: restoring an encoder pose or returning to SARO
  // must not sound like a movement that occurred in front of the player.
  FeedbackEncoders=MoveTemp(Current);
- if(Moved&&M->Audio&&!bMotorFeedback){M->Audio->StartMotors();bMotorFeedback=true;}
+ const double Heard=Moved?MotorHeard(M&&M->Player?Nearest:0.,Turning):0.;
+ if(Moved&&M->Audio&&!bMotorFeedback){M->Audio->StartMotors(MotorKey,Heard);bMotorFeedback=true;}
+ else if(Moved&&M->Audio)M->Audio->MotorLevel(MotorKey,Heard);
  else if(!Moved)StopEquipmentFeedback();
  if(Field)
  {
@@ -2904,7 +2916,12 @@ void FS47FreeformSession::OpenTracking()
  TArray<S47Kit::FW> Rows;
  // R8A-20261117: the right column a little wider, so POINT ARRAY's reason takes two lines and not four
  Rows.Add(T::Columns({{.26f,S47Kit::Col({Source,Cal})},{.44f,Plot},{.30f,S47Kit::Col(Right)}},12));
- Rows.Add(T::Small(TEXT("Watch the actual dishes through the window. Up to three isolated antennas permit slower acquisition (24/27: 79% rate); fewer than 24 block array measurements until repaired.")));
+ {
+  // PT-RATECURVE-20261117: the numbers from the rate itself, not written in (with the wear on, six is the least and each repair is faster)
+  const bool bWear=Field&&Field->ArrayWear().bActive;const int32 Least=bWear?FS47ArrayWear::MinDishes:24,Now=AvailableDishCount();
+  auto Rate=[bWear](int32 N){return 100*(bWear?FS47ArrayWear::RateForCount(N):MeasurementRateForCount(N));};
+  Rows.Add(T::Small(FString::Printf(TEXT("Watch the actual dishes through the window. Fewer antennas mean slower acquisition (%d/27 now: %.0f%% rate; %d/27: %.0f%%; 27/27: 100%%); fewer than %d block array measurements until repaired."),Now,Rate(Now),Least,Rate(Least),Least)));
+ }
  const FString Page=TEXT("TRACKING / ARRAY CONTROL");
  T::HideTitleTab(Page); // TOM-TRACK-20261117: no «TRACKING / ARRAY CONTROL» box under SARO TRACKING
  OpenTerminal(2,Page,S47Kit::Col(Rows),true);
@@ -6406,6 +6423,21 @@ bool FS47FreeformSession::SelfTest(TArray<FString>& Lines)
  Check(!UseCapturedSound(&SoundPolicy,false),TEXT("Interrupted capture uses compatible transport without captured drift guard"));
  Check(!EncoderChanged({10,20},{10,20})&&EncoderChanged({10,20},{10.01,20})&&EncoderChanged({10,20},{10,20.01}),TEXT("Equipment sound follows actual azimuth or elevation delta, not a pending command"));
  Check(!EncoderChanged({0,20},{360,20}),TEXT("Equivalent wrapped encoder bearings do not invent motor movement"));
+ {
+  // PT-DISHMOTOR-20261117: the drive motor placed as the generator is, and below it. RMS measured: the made motor (58 Hz saw, 240 Hz
+  // low-pass) 0.0845 at its 0.16; the recorded generator0.wav 0.0663 at its loop level .5. Before: 0.0845 everywhere, 2D (8 dB over the generator).
+  // One dish: under the generator as placed, to 40 m. The whole array: never over the generator heard close to.
+  constexpr double MotorRms=.0845,GenRms=.0663*.5;bool bUnder=true;
+  for(double D=0;D<=70;D+=.5){if(D<=40)bUnder&=MotorHeard(D,1)*MotorRms<=FS47FreeformWorld::GenHeard(D,false)*GenRms;bUnder&=MotorHeard(D,27)*MotorRms<=GenRms;}
+  Check(FMath::IsNearlyEqual(MotorHeard(0,1),MotorNear)&&FMath::IsNearlyEqual(MotorHeard(4,1),MotorNear)&&FMath::IsNearlyEqual(MotorHeard(20,0),MotorNear*.2,1e-6)&&MotorHeard(40,1)>0&&MotorHeard(55,0)==0&&MotorHeard(240,0)==0
+   &&FMath::IsNearlyEqual(MotorHeard(55,27),MotorFloor)&&FMath::IsNearlyEqual(MotorHeard(240,10),MotorFloor)&&FMath::IsNearlyEqual(MotorHeard(240,5),MotorFloor*.5)&&bUnder,
+   *FString::Printf(TEXT("PT-DISHMOTOR: the drive motor is full within 4 m of the turning dish (%.3f), %.3f at 20 m and %.3f at 40 m; past 55 m only the array's floor (%.3f with 27 turning, 0 with none); never over the generator"),MotorHeard(0,1),MotorHeard(20,0),MotorHeard(40,0),MotorHeard(55,27)));
+  // one voice, many who want it: the loudest is heard, and only a change worth hearing is scheduled
+  TMap<FString,double> Want;const double None=US47Audio::MotorWanted(Want);Want.Add(TEXT("bigNight"),US47Audio::MotorScene);Want.Add(TEXT("freeform"),.004);
+  const double Both=US47Audio::MotorWanted(Want);Want.Remove(TEXT("bigNight"));
+  Check(None==0&&FMath::IsNearlyEqual(Both,US47Audio::MotorScene)&&FMath::IsNearlyEqual(US47Audio::MotorWanted(Want),.004)&&US47Audio::MotorStepWorth(-1,0)&&!US47Audio::MotorStepWorth(.3,.305)&&US47Audio::MotorStepWorth(.3,.32)&&US47Audio::MotorScene*MotorRms<=GenRms,
+   TEXT("PT-DISHMOTOR: Freeform's motor level does not pull down the big night's; the voice holds the loudest wanted, steps under 0.01 are not scheduled, the scenes' level is under the generator"));
+ }
  auto Close=[](double A,double B){return FMath::Abs(A-B)<.00001;};
  Check(Close(AdvanceClock(6*3600.,1800),19*3600.),TEXT("Freeform daylight lasts thirty active minutes"));
  Check(Close(AdvanceClock(19*3600.,2700),30*3600.),TEXT("Freeform night lasts forty-five active minutes across midnight"));
