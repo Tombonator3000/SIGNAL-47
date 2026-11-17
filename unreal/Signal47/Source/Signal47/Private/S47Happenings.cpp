@@ -19,6 +19,7 @@
 #include "S47FarmSite.h"
 #include "S47FieldCamera.h"
 #include "S47FieldRadio.h"
+#include "S47Predecessor.h"
 #include "S47Fx.h"
 #include "S47FxPass.h"
 #include "S47Flashlight.h"
@@ -2446,13 +2447,20 @@ void FS47Happenings::Cb(const TArray<FString>& Lines,const FString& Voice,bool b
  double In=0;for(const FString& L:Lines){Say(TEXT("CB: ")+L,In,float(S47CB::SecsOf(L))+1.5f);In+=S47CB::SecsOf(L)+.6;}
  if(OnHeard)OnHeard();
 }
-void FS47Happenings::Tip(const TArray<FString>& Lines,const FString& Voice,const FString& Passed,TFunction<void()> OnHeard)
+// DALEHINT-20261117: what is called once Dale has passed a report on (Report's OnHeard): the call's own, then his ask.
+static TFunction<void()> S47HapByDale(TFunction<void()> OnHeard,TFunction<void()> OnDale)
+{
+ if(!OnDale)return OnHeard;
+ if(!OnHeard)return OnDale;
+ return [OnHeard,OnDale]{OnHeard();OnDale();};
+}
+void FS47Happenings::Tip(const TArray<FString>& Lines,const FString& Voice,const FString& Passed,TFunction<void()> OnHeard,TFunction<void()> OnDale)
 {
  // CB-WALKIE: on the CB a stranger says it himself, in his own words; away from any CB Dale passes the gist on over the walkie.
  // With neither, it waits a while here for one of them: the gist is never read out over the CB in a driver's voice (the text critic).
  if(CanHearCb()){Cb(Lines,Voice,false,MoveTemp(OnHeard));return;}
- if(M&&M->FieldRadio.IsValid()&&M->FieldRadio->Owned()&&!Passed.IsEmpty()){FS47FieldRadio::Report(M,Passed,MoveTemp(OnHeard));return;}
- FHeldTip H;H.Lines=Lines;H.Voice=Voice;H.Passed=Passed;H.Until=Paced+240;H.OnHeard=MoveTemp(OnHeard);
+ if(M&&M->FieldRadio.IsValid()&&M->FieldRadio->Owned()&&!Passed.IsEmpty()){FS47FieldRadio::Report(M,Passed,S47HapByDale(MoveTemp(OnHeard),MoveTemp(OnDale)));return;}
+ FHeldTip H;H.Lines=Lines;H.Voice=Voice;H.Passed=Passed;H.Until=Paced+240;H.OnHeard=MoveTemp(OnHeard);H.OnDale=MoveTemp(OnDale);
  if(HeldTips.Num()>=3)HeldTips.RemoveAt(0);
  HeldTips.Add(MoveTemp(H));
 }
@@ -2461,7 +2469,7 @@ void FS47Happenings::StepTips()
  if(HeldTips.IsEmpty()||!M||M->ModalOpen())return;
  if(HeldTips[0].Until<Paced){HeldTips.RemoveAt(0);return;}
  if(CanHearCb()&&!(M->CB.IsValid()&&M->CB->bBusy)&&!FS47FieldRadio::DaleOnAir(M)){FHeldTip H=MoveTemp(HeldTips[0]);HeldTips.RemoveAt(0);Cb(H.Lines,H.Voice,false,MoveTemp(H.OnHeard));}
- else if(M->FieldRadio.IsValid()&&M->FieldRadio->Owned()&&!HeldTips[0].Passed.IsEmpty()){FHeldTip H=MoveTemp(HeldTips[0]);HeldTips.RemoveAt(0);FS47FieldRadio::Report(M,H.Passed,MoveTemp(H.OnHeard));}
+ else if(M->FieldRadio.IsValid()&&M->FieldRadio->Owned()&&!HeldTips[0].Passed.IsEmpty()){FHeldTip H=MoveTemp(HeldTips[0]);HeldTips.RemoveAt(0);FS47FieldRadio::Report(M,H.Passed,S47HapByDale(MoveTemp(H.OnHeard),MoveTemp(H.OnDale)));}
 }
 FString FS47Happenings::Spoken(const FString& Title)
 {
@@ -3390,13 +3398,13 @@ void FS47Happenings::StepSites(double Dt)
    if(bUnseenRing)
    {
     Tip({FString::Printf(TEXT("Anybody else see something come down out past %s last night? I sure did. Slow, like it was being let down on a rope. I'm not going out there to look, either."),*Named)},TEXT("man"),
-     FString::Printf(TEXT("A driver says he saw lights come down out past %s last night. Nobody went to look."),*Named));
+     FString::Printf(TEXT("A driver says he saw lights come down out past %s last night. Nobody went to look."),*Named),nullptr,FS47Predecessor::WillAsk(M,FS47Predecessor::AskAt(M,TEXT("landing"),S.Place,true,S.X,S.Z)));
     S.bKnown=true;S.bHeard=true;S.Spread=FMath::Max(S.Spread,30.);
    }
    else
    {
     Tip({FString::Printf(TEXT("Lost a heifer out by %s night before last. Vet took one look at her and got back in his truck. I'd like to know what he saw."),*Named)},TEXT("old"),
-     FString::Printf(TEXT("A rancher lost a heifer out by %s. The vet looked at her and would not say."),*Named));
+     FString::Printf(TEXT("A rancher lost a heifer out by %s. The vet looked at her and would not say."),*Named),nullptr,FS47Predecessor::WillAsk(M,FS47Predecessor::AskAt(M,TEXT("carcass"),S.Place,true,S.X,S.Z)));
     S.bHeard=true;
    }
    UE_LOG(LogS47Happen,Display,TEXT("S47: happening site %s at %s: talked of the next evening"),*S.Kind,*S.Title);
@@ -3782,7 +3790,8 @@ bool FS47Happenings::BeginStranded(const FString& Variant,bool bForced,FString& 
  // Nothing of him is on the map, and he is not noticed, until Dale has really said it (CallHeard); never said, he is let go (StepCalls).
  const FString Passed=FString::Printf(TEXT("A driver's rig is sunk to the axles in sand out toward %s, and he's asking for help. Says he'll pay for the trouble."),*Spoken(S.Title));
  // On the CB too: a call that waits (or is let go) marks nothing till it is heard.
- PostCall(MoveTemp(T),[this,bByWalkie,bWrong,&Lines,&Voice,&Passed](TFunction<void()> Heard){if(bByWalkie)Tip(Lines,Voice,Passed,MoveTemp(Heard));else Cb(Lines,Voice,bWrong,MoveTemp(Heard));});
+ const FS47Predecessor::FDaleAsk RigAsk=FS47Predecessor::AskAt(M,TEXT("stranded"),S.Place,true,T.X,T.Z); // DALEHINT-20261117
+ PostCall(MoveTemp(T),[this,bByWalkie,bWrong,&Lines,&Voice,&Passed,RigAsk](TFunction<void()> Heard){if(bByWalkie)Tip(Lines,Voice,Passed,MoveTemp(Heard),FS47Predecessor::WillAsk(M,RigAsk));else Cb(Lines,Voice,bWrong,MoveTemp(Heard));});
  double Secs=0;for(const FString& L:Lines)Secs+=S47CB::SecsOf(L)+.6;
  Now.Len=Secs+3;
  UE_LOG(LogS47Happen,Display,TEXT("S47: happening cb_stranded at %s called in %s"),*S.Place,bByWalkie?TEXT("through Dale on the walkie"):TEXT("on the CB"));
@@ -3959,7 +3968,8 @@ bool FS47Happenings::CallInLanding(FSite& R)
  // the map, and it is noticed, only once it is really heard (CallHeard); let go unheard, it is talked of the next evening (StepSites).
  Tip({FString::Printf(TEXT("Breaker one-nine. Anybody else just see that? Lights came down slow out toward %s and went out on the ground."),*Named),
   TEXT("I'm not driving out there to look. Somebody ought to.")},FS47NightRhythm::Roll(F->Seed(),R.Night,0x4c43414cu)<.5f?TEXT("man"):TEXT("old"),
-  FString::Printf(TEXT("A driver on nineteen says he just saw lights come down out toward %s. Nobody has gone to look."),*Named),HeardHook(R.Serial));
+  FString::Printf(TEXT("A driver on nineteen says he just saw lights come down out toward %s. Nobody has gone to look."),*Named),HeardHook(R.Serial),
+  FS47Predecessor::WillAsk(M,FS47Predecessor::AskAt(M,TEXT("landing"),R.Place,true,R.X,R.Z)));
  UE_LOG(LogS47Happen,Display,TEXT("S47: happening landing at %s called in %s"),*R.Place,By==S47Hap::ECallBy::Cb?TEXT("on the CB"):TEXT("through Dale on the walkie"));
  return true;
 }
@@ -4718,7 +4728,7 @@ bool FS47Happenings::BeginMore(const FString& Id,const FString& Variant,bool bFo
   {
    Sites.Last().bHeard=true;
    Tip({FString::Printf(TEXT("Anybody on this channel know a vet who'll come out at night? Got a cow down out by %s and I don't like the look of her."),*Spoken(S.Title))},TEXT("old"),
-    FString::Printf(TEXT("A rancher has a cow down out by %s and wants a vet. He does not like the look of her."),*Spoken(S.Title)));
+    FString::Printf(TEXT("A rancher has a cow down out by %s and wants a vet. He does not like the look of her."),*Spoken(S.Title)),nullptr,FS47Predecessor::WillAsk(M,FS47Predecessor::AskAt(M,TEXT("carcass"),S.Place,true,C.X,C.Z)));
   }
   return true;
  }
@@ -5028,7 +5038,7 @@ bool FS47Happenings::BeginMore(const FString& Id,const FString& Variant,bool bFo
   FSite P;P.Kind=TEXT("missing");P.Place=S.Place;P.Title=S.Title;P.Night=F->Day();P.Serial=Serial+1;P.X=S.X+FMath::Cos(A)*18;P.Z=S.Z+FMath::Sin(A)*18;P.Yaw=A;P.Until=Clock+2*86400.;P.bHeard=true;
   Sites.Add(P);UsedPlace(S.Place,TEXT("missing_person"));
   Tip({TEXT("Breaker one-nine, y'all keep an eye out. My cousin's neighbor never made it home from Magdalena last night. Sixty years old, bad knee."),FString::Printf(TEXT("Blue half-ton. They figure he cut out toward %s. You see it, holler on nine for the county."),*Spoken(S.Title))},TEXT("woman"),
-   FString::Printf(TEXT("The county is looking for a man from Magdalena who did not come home: a blue half-ton pickup, last seen headed toward %s."),*Spoken(S.Title)));
+   FString::Printf(TEXT("The county is looking for a man from Magdalena who did not come home: a blue half-ton pickup, last seen headed toward %s."),*Spoken(S.Title)),nullptr,FS47Predecessor::WillAsk(M,FS47Predecessor::AskAt(M,TEXT("missing"),S.Place,true,P.X,P.Z)));
   return true;
  }
  // NIGHT31-PLACES-20261114: the nine at their places (S47NightPlaces.cpp).

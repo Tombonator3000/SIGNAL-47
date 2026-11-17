@@ -28,6 +28,8 @@
 #include "S47OpenLand.h"
 #include "S47Places.h"
 #include "S47PredecessorText.h"
+#include "S47EventPlaces.h"
+#include "S47Dossier.h"
 #include "S47RadioTips.h"
 #include "S47Relief.h"
 #include "S47RoadTerrain.h"
@@ -208,7 +210,7 @@ void FS47Predecessor::Begin(const S47J::FObj& Saved,bool bOlderGame,int32 Today)
 {
  Stop();Life=MakeShared<uint8>(0);
  Seen.Reset();HeardOf.Reset();Tray.Reset();Outcome=EOutcome::None;bLeft=bPayReturned=bLetterTold=bRinging=bClosed=bStowed=bSawTutorial=bLegacyReprieve=bLegacyRead=false;CloseDay=0;LeftDay=0;LeftClock=0;NewsIn=8;TakenAtReprieve=GoneNoticed=KeptDay=0;bOutcomeRead=false;ReadDay=0;Salute.Reset();SaluteTime=0;SaluteStage=0;RingLeft=0;NoraNext=0;RadioOffDay=-1;NoraState=0;DaleDay=0;bBound=bBoundLand=false;
- DaleAnswered=DaleAnsweredDay=DaleMisses=DaleMissDay=DaleHoursTold=0;DaleLastClock=-1e9;DaleRetryClock=0;bDaleMissed=false;
+ DaleAnswered=DaleAnsweredDay=DaleMisses=DaleMissDay=DaleHoursTold=0;DaleLastClock=-1e9;DaleRetryClock=0;bDaleMissed=false;Asked=FDaleAsk();
  Order=FOrder();OrdersDone=0;OrderLook=0; // LOOP-R4A-20261117
  if(Saved.IsValid())
  {
@@ -621,6 +623,8 @@ const TCHAR* FS47Predecessor::DaleReply(const FDaleCall& C)
  if((HourNow>=3.5&&HourNow<7.5)||(HourNow>=17.&&HourNow<18.))return nullptr;
  if(C.Answered>=4)return nullptr;
  if(C.Answered==3)return TEXT("enough");
+ // DALEHINT-20261117: called from where he sent the player, his word for it (once: the caller clears bAtAsk once it is said).
+ if(C.bAtAsk&&!C.bDriving)return TEXT("ask");
  if(C.SinceLast<20*60.)return TEXT("again");
  if(C.bMissed)return TEXT("missed");
  if(C.bDriving)return TEXT("driving");
@@ -647,6 +651,13 @@ FString FS47Predecessor::AnswerWalkie()
  C.bFarOut=!C.bInside&&!C.bDriving&&M->Web&&M->Web->Area()!=TEXT("saro");
  C.bMissed=bDaleMissed;C.bLostTime=F.TimesTaken()>DaleHoursTold;C.bArrayDown=F.AvailableDishCount()<24;
  C.SinceLast=ClockNow-DaleLastClock;C.Answered=DaleAnswered;
+ // DALEHINT-20261117: at the place of what he last sent the player to check, with a word of his written for it.
+ const FString AskWords=X::AskLine(Asked.Kind,Asked.Place,Asked.Region,int32(GetTypeHash(Asked.Kind+Asked.Place)%7u)+Today);
+ {
+  double RoadX=0,RoadZ=0;
+  C.bAtAsk=!AskWords.IsEmpty()&&AskHolds(Asked,ClockNow)&&M->Player&&M->Web&&S47OpenLand::RoadOf(M->Web->Area(),M->Player->Pos.X,M->Player->Pos.Z,RoadX,RoadZ)
+   &&AtAsk(Asked,ClockNow,FVector2D(RoadX,RoadZ));
+ }
  // LOOP-R4C: on the big night's night, from three quarters of an hour before it, nobody comes back (FS47Happenings::DaleHushedForBig).
  if(F.Happenings&&F.Happenings->DaleHushedForBig())
  {
@@ -661,6 +672,13 @@ FString FS47Predecessor::AnswerWalkie()
  }
  ++DaleAnswered;DaleLastClock=ClockNow;
  // A line of his that is due he says now, in place of the grumble: he was going to call anyway. Not to a call he has had enough of.
+ if(FCString::Strcmp(Id,TEXT("ask"))==0)
+ {
+  // Had once: a second call from the same place gets his grumble.
+  Asked.bSaid=true;bDaleMissed=false;DaleMisses=0;
+  UE_LOG(LogTemp,Display,TEXT("S47: predecessor: called from the place he sent the player to (%s at %s): Dale's word for it"),*Asked.Kind,*Asked.Place);
+  return FString(TEXT("DALE: "))+AskWords;
+ }
  const X::FBark* Due=FCString::Strcmp(Id,TEXT("again"))!=0&&FCString::Strcmp(Id,TEXT("enough"))!=0&&DaleDay!=Today&&!F.InTutorial()?NextBark():nullptr;
  if(Due)
  {
@@ -674,6 +692,42 @@ FString FS47Predecessor::AnswerWalkie()
  if(FCString::Strcmp(Id,TEXT("hours"))==0)DaleHoursTold=F.TimesTaken();
  UE_LOG(LogTemp,Display,TEXT("S47: predecessor: Dale answers the walkie: %s at %.1f h"),Id,C.Hour);
  return FString(TEXT("DALE: "))+X::WalkieLine(Id);
+}
+// DALEHINT-20261117: what he last sent the player to check (S47Predecessor.h FDaleAsk).
+FS47Predecessor::FDaleAsk FS47Predecessor::AskAt(const US47Main* InMain,const TCHAR* Kind,const FString& PlaceId,bool bAt,double SiteX,double SiteZ,double Radius)
+{
+ FDaleAsk A;
+ // The flat-top rock is the late mission's ground: not a word about it.
+ if(!Kind||!*Kind||PlaceId==TEXT("saucer_rock"))return A;
+ const FS47EventPlace* P=InMain&&InMain->Freeform&&InMain->Freeform->EventPlaces?InMain->Freeform->EventPlaces->Find(PlaceId):nullptr;
+ if(!P&&!bAt)return A;
+ A.Kind=Kind;A.Place=PlaceId;A.Region=P?P->Region:FString();
+ A.X=bAt?SiteX:P->X;A.Z=bAt?SiteZ:P->Z;
+ A.Radius=Radius>0?Radius:FMath::Max(45.,(P?P->Radius:12.)+30.);
+ return A;
+}
+double FS47Predecessor::NoonAfter(double Clock)
+{
+ return (FMath::FloorToDouble((Clock-8*3600.)/86400.)+1)*86400.+12*3600.;
+}
+bool FS47Predecessor::AskHolds(const FDaleAsk& A,double Clock){return A.IsSet()&&!A.bSaid&&FMath::IsFinite(Clock)&&Clock<A.Until;}
+bool FS47Predecessor::AtAsk(const FDaleAsk& A,double Clock,const FVector2D& Player)
+{
+ return AskHolds(A,Clock)&&FVector2D::Distance(Player,FVector2D(A.X,A.Z))<=A.Radius;
+}
+void FS47Predecessor::NoteAsk(US47Main* InMain,const FDaleAsk& A)
+{
+ if(!A.IsSet()||!InMain||!InMain->IsFreeform()||!InMain->Freeform)return;
+ FS47Predecessor* D=InMain->Freeform->Predecessor.Get();
+ if(!D||!D->Live()||D->bLeft)return;
+ D->Asked=A;D->Asked.bSaid=false;D->Asked.Until=NoonAfter(InMain->Freeform->Clock());
+ UE_LOG(LogTemp,Display,TEXT("S47: predecessor: Dale sent the player to check %s at %s (%.0f %.0f, %.0f m), until clock %.0f"),*A.Kind,*A.Place,A.X,A.Z,A.Radius,D->Asked.Until);
+}
+TFunction<void()> FS47Predecessor::WillAsk(US47Main* InMain,const FDaleAsk& A,TFunction<void()> Then)
+{
+ if(!A.IsSet())return Then;
+ const TWeakObjectPtr<US47Main> Weak(InMain);
+ return [Weak,A,Then]{if(Weak.IsValid())NoteAsk(Weak.Get(),A);if(Then)Then();};
 }
 FString FS47Predecessor::RelayLine(const FString& Tip) const
 {
@@ -1963,6 +2017,7 @@ TArray<FString> FS47Predecessor::AllText()
  }
  for(const X::FBark& B:X::Barks())Out.Add(B.Line);
  for(const X::FWalkieLine& L:X::WalkieLines())Out.Add(L.Line);
+ for(const X::FAskLine& L:X::AskLines())Out.Add(L.Line); // DALEHINT-20261117
  const FString D=TEXT("MONDAY, JUNE 2");
  Out.Add(X::Letter(false,D,D));Out.Add(X::Letter(true,D,D));Out.Add(X::RulesSheet(D,D));Out.Add(X::WeekNote(1,3,0,20,3,5,20,D,1,PointsToStay,0));Out.Add(X::WeekNote(2,9,2,21,9,0,13,D,7,PointsToStay,1));Out.Add(X::WeekNote(3,9,2,21,9,0,6,D,4,PointsToStay,2));
  Out.Add(X::Stays(D,30,2,25,0,true));Out.Add(X::KnowsEnough(D,3,0,20,5,D));Out.Add(X::WhatYouKnow());Out.Add(X::ClosedOriginals(D,3,0,20,5,6,2,D));Out.Add(X::ClosedNothing(D,0,0,20,5,D));Out.Add(X::NextOperator(D,D,6,2,3));
@@ -2099,6 +2154,58 @@ bool FS47Predecessor::SelfTest(TArray<FString>& Lines)
   for(const X::FWalkieLine& L:X::WalkieLines()){LineIds.Add(L.Id);bLines&=FCString::Strlen(L.Line)>10&&FCString::Strlen(L.Line)<190;}
   for(const TCHAR* Want:{TEXT("hail"),TEXT("hail_again"),TEXT("hail_gone"),TEXT("finally"),TEXT("again"),TEXT("enough"),TEXT("missed"),TEXT("driving"),TEXT("hours"),TEXT("late_in"),TEXT("late_out"),TEXT("midnight"),TEXT("day"),TEXT("station"),TEXT("array"),TEXT("far"),TEXT("evening"),TEXT("relay_pre"),TEXT("relay_post")})bLines&=!X::WalkieLine(Want).IsEmpty();
   Check(bLines&&LineIds.Num()==X::WalkieLines().Num(),TEXT("every walkie reply has its words, each id once, and they fit a toast"));
+  // DALEHINT-20261117: called from the place he sent the player to check, his word for it, once; anywhere else, or again, the grumble.
+  Check(Reply(20.,[](FDaleCall& Call){Call.bAtAsk=true;})==TEXT("ask")&&Reply(20.,[](FDaleCall& Call){Call.bAtAsk=true;Call.SinceLast=300;Call.bMissed=true;Call.bFarOut=true;})==TEXT("ask")
+   &&Reply(.5,[](FDaleCall& Call){Call.bAtAsk=true;})==TEXT("ask")&&Reply(20.,[](FDaleCall& Call){Call.bAtAsk=true;Call.bDriving=true;})==TEXT("driving")
+   &&Reply(20.,[](FDaleCall& Call){Call.bAtAsk=true;Call.Answered=3;})==TEXT("enough")&&Reply(4.,[](FDaleCall& Call){Call.bAtAsk=true;})==TEXT("-"),
+   TEXT("DALEHINT: at the place he sent you to, his word comes before a grumble; not at the wheel, not when he has had enough, not asleep"));
+  {
+   FDaleAsk A;A.Kind=TEXT("carcass");A.Place=TEXT("land:playa");A.X=100;A.Z=200;A.Radius=45;
+   const double Said=86400.+22*3600.;A.Until=NoonAfter(Said);
+   const FVector2D There(110,190),Elsewhere(200,200);
+   FDaleCall Call;Call.Hour=22.5;Call.bFarOut=true;
+   Call.bAtAsk=AtAsk(A,Said+1800,There);const FString First=DaleReply(Call);
+   A.bSaid=true;Call.bAtAsk=AtAsk(A,Said+3600,There);const FString Second=DaleReply(Call);
+   A.bSaid=false;Call.bAtAsk=AtAsk(A,Said+1800,Elsewhere);const FString Away=DaleReply(Call);
+   Check(First==TEXT("ask")&&Second==TEXT("far")&&Away==TEXT("far")&&AtAsk(A,Said,FVector2D(100,244))&&!AtAsk(A,Said,FVector2D(100,246)),
+    TEXT("DALEHINT: the word only inside the place's radius, and only once; a second call there, or one from elsewhere, gets the grumble"));
+   Check(NoonAfter(22*3600.)==86400.+12*3600.&&NoonAfter(86400.+2*3600.)==86400.+12*3600.&&NoonAfter(86400.+10*3600.)==2*86400.+12*3600.
+    &&AskHolds(A,2*86400.)&&AskHolds(A,2*86400.+11.9*3600)&&!AskHolds(A,2*86400.+12*3600.)&&!AskHolds(FDaleAsk(),0.),
+    TEXT("DALEHINT: an ask lapses at noon after it was said (one before 08:00 at that day's noon); none, none holds"));
+   FS47Predecessor Mem(nullptr);
+   FDaleAsk B=A;B.Kind=TEXT("missing");B.Until=0;
+   Mem.TestAsk(A,Said);const bool bFirst=Mem.Ask().Kind==TEXT("carcass")&&!Mem.Ask().bSaid;
+   Mem.TestAsk(B,Said+600);
+   const bool bLatest=Mem.Ask().Kind==TEXT("missing")&&Mem.Ask().Until==NoonAfter(Said+600);
+   FS47Predecessor::NoteAsk(nullptr,A);
+   Mem.Begin(nullptr,false,1);
+   Check(bFirst&&bLatest&&!Mem.Ask().IsSet(),TEXT("DALEHINT: the ask is remembered, the latest replaces the one before, and a game's start clears it"));
+   Check(!AskAt(nullptr,TEXT("lights"),TEXT("saucer_rock"),true,1,2).IsSet()&&!AskAt(nullptr,TEXT("lights"),TEXT("farm")).IsSet()
+    &&AskAt(nullptr,TEXT("carcass"),TEXT("farm"),true,1,2).Radius==45&&AskAt(nullptr,TEXT("mill"),TEXT("windmill"),true,1,2,40).Radius==40
+    &&!WillAsk(nullptr,FDaleAsk())&&static_cast<bool>(WillAsk(nullptr,AskAt(nullptr,TEXT("shack"),TEXT("shack"),true,1,2))),
+    TEXT("DALEHINT: nothing is asked about the flat-top rock or a place it cannot find; a thing found has its own radius"));
+  }
+  {
+   // His words for every kind he sends the player for: two or three each, fit a toast, his own (no brand, no British spelling, no
+   // name, nothing Freeform keeps out), the place's own first.
+   static const TCHAR* const NotSaid[]={TEXT("dale"),TEXT("chevy"),TEXT("chevrolet"),TEXT("ford"),TEXT("dodge"),TEXT("gmc"),TEXT("jeep"),TEXT("winnebago"),TEXT("coke"),TEXT("pepsi"),TEXT("tyre"),TEXT("tyres"),TEXT("windscreen"),TEXT("grey"),TEXT("programme"),TEXT("colour"),TEXT("metre"),TEXT("torch")};
+   TMap<FString,int32> Per;bool bFit=true;TArray<FString> All;FString Bad;
+   for(const X::FAskLine& L:X::AskLines())
+   {
+    if(!*L.Place)Per.FindOrAdd(L.Kind)++;
+    const FString T=L.Line;All.Add(T);bFit&=T.Len()>20&&T.Len()<190;
+    TArray<FString> Words;T.ToLower().ParseIntoArray(Words,TEXT(" "));
+    for(FString& W:Words){W=W.TrimChar(TEXT('.')).TrimChar(TEXT(',')).TrimChar(TEXT('?')).TrimChar(TEXT(':'));for(const TCHAR* N:NotSaid)if(W==N)Bad+=T.Left(30)+TEXT(" ");}
+   }
+   bool bEach=true;
+   for(const TCHAR* K:{TEXT("lights"),TEXT("marks"),TEXT("empty"),TEXT("trace"),TEXT("landing"),TEXT("carcass"),TEXT("stranded"),TEXT("missing"),TEXT("windmill_knock"),TEXT("mine_knock"),TEXT("school_swing"),TEXT("cairn_stones"),TEXT("trough_birds"),TEXT("mill"),TEXT("shack")})
+    bEach&=Per.FindRef(K)>=2&&Per.FindRef(K)<=3&&!X::AskLine(K,FString(),FString(),0).IsEmpty();
+   const FString Farm=X::AskLine(TEXT("lights"),TEXT("farm"),TEXT("farm"),0),Town=X::AskLine(TEXT("lights"),TEXT("church"),TEXT("caliche"),1),Land=X::AskLine(TEXT("lights"),TEXT("land:playa"),TEXT("land"),2);
+   const FString Lint=S47Dossier::LintWords(All);
+   Check(bEach&&bFit&&Bad.IsEmpty()&&Lint.IsEmpty()&&Farm.Contains(TEXT("Alderete"))&&Town.Contains(TEXT("town"))&&!Land.Contains(TEXT("Alderete"))&&!Land.Contains(TEXT("In town"))
+    &&X::AskLine(TEXT("nothing"),FString(),FString(),0).IsEmpty()&&X::AskLine(TEXT("mill"),FString(),FString(),-3)==X::AskLine(TEXT("mill"),FString(),FString(),1),
+    *(FString(TEXT("DALEHINT: two or three words of his for each kind he sends you for, the place's own first, his own words"))+(Bad.IsEmpty()&&Lint.IsEmpty()?FString():TEXT(": ")+Bad+Lint)));
+  }
   // D45-20261110 (D45-26): the first day. After his hello the line about his bench (his own words, never a remote cable), and a
   // second line that day only for something the player went and did; never the jobs filed.
   {

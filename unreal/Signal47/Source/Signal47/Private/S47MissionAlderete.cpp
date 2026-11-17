@@ -30,6 +30,7 @@
 #include "S47MissionMine.h"
 #include "S47MissionRock.h"
 #include "S47FieldRadio.h"
+#include "S47Predecessor.h"
 #include "S47FirstOut.h"
 #include "Components/StaticMeshComponent.h"
 #include "Materials/MaterialInstanceDynamic.h"
@@ -380,7 +381,10 @@ void FS47Missions::Step(double Dt)
  if(DaleOpensIn>0&&(DaleOpensIn-=Dt)<=0)
  {
   DaleOpensIn=0;
-  if(M->FieldRadio&&M->FieldRadio->HearsDale())M->FieldRadio->Message(FString(TEXT("DALE: "))+S47MAld::Say::DaleOpens);
+  // DALEHINT-20261117: said, he has a word for the windmill when called from there (how to listen, never where it goes next)
+  FVector2D Mill;
+  if(M->FieldRadio&&M->FieldRadio->HearsDale()&&M->FieldRadio->Message(FString(TEXT("DALE: "))+S47MAld::Say::DaleOpens)&&AnchorAt(TEXT("mill"),Mill))
+   FS47Predecessor::NoteAsk(M,FS47Predecessor::AskAt(M,TEXT("mill"),TEXT("windmill"),true,Mill.X,Mill.Y,45));
  }
  switch(R)
  {
