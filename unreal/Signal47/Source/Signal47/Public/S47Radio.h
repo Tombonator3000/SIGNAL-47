@@ -43,6 +43,9 @@ namespace S47Radio
 	SIGNAL47_API int32 Freq(const FString& Id);
 	SIGNAL47_API FString SayTime(double Clock);
 	SIGNAL47_API double SecsOf(const FString& Text);
+	// REAL-1986-20261108: a line as it may be said on this date (month*100+day; 0 no date: as written). A line naming a real event of
+	// 1986 outside its days (S47LedgerText::RealSayable, the paper's gate) gives its written stand-in.
+	SIGNAL47_API FString OnDate(const FString& Text, int32 MonthDay);
 	SIGNAL47_API TArray<FS47RadioSyllable> Syllables(const FString& Text, double Secs);
 	SIGNAL47_API double DialX(double Freq);
 	SIGNAL47_API TArray<FS47BoyCallTime> BoyCallTimes(FS47Radio& Radio);
@@ -103,6 +106,9 @@ private:
 	int32 LoopAt = 0, Said = -1, SegNo = 0, TrackSkip = -1;
 	// NIGHT-RADIO-20261109: which night and hour of Freeform's Night Line Cfg.Loop holds (Night x 100 + hour), and the hour last seen.
 	int32 BlockKey = -1, BlockHour = -1;
+	// RADIO-CONTENT-20261118: tonight's first call about tonight's own thing, once it was really on the air (its segment came up), so
+	// that the night's second call about it follows only a first (S47NightLine, FS47NightLineIn::TonightFirst).
+	TSharedPtr<FS47RadioSeg> TonightSeg; FString TonightSegKind, TonightAired; int32 TonightSegNight = 0, TonightAiredNight = 0;
 	// STORY-DRIVE-OWN-CAR-20261113: BlockKey while Cfg.Loop is the Story night's evening programme (never a Night Line key: night x 100 + hour).
 	static constexpr int32 StoryEveningKey = 2000000000;
 	void FreeformFixed(double Clock);

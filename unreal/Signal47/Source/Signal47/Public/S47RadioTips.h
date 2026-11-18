@@ -21,9 +21,16 @@ public:
  // that comes round again. Never the same twice running, and none again until most of the others have been heard (TalkWindow);
  // never saved. Said in a CB turn only when no hint has the turn (ChooseTurn).
  static const TArray<const TCHAR*>& CbTalk();
+ // RADIO-CONTENT-20261118: the walkie's channel 2 (the district's service band) and channel 3 (nobody's) in words, for the walkie
+ // to say when nothing else is on them. Data only: S47FieldRadio decides when (not wired yet).
+ static const TArray<const TCHAR*>& ServiceBandTalk();
+ static const TArray<const TCHAR*>& NobodysTalk();
  static int32 TalkWindow(int32 Num){return FMath::Clamp(Num*2/3,1,FMath::Max(1,Num-1));}
  // The next line of the talk, from Roll (any number), among those not in Recent: its index.
  static int32 PickTalk(const TArray<int32>& Recent,int32 Num,uint32 Roll);
+ // REAL-1986-20261108: a line and its answer may be said on this date (month*100+day; 0: no date). TodayMd: Freeform's date, or 0.
+ static bool SayableOn(const TCHAR* Text,const TCHAR* Answer,int32 MonthDay);
+ int32 TodayMd() const;
  // A line of the talk heard: kept in Recent, which keeps only the last TalkWindow.
  static void NoteTalk(TArray<int32>& Recent,int32 N,int32 Num);
  // Whose a CB turn is: a hint (Telling) as it always was, with the same odds over the once-said plain lines (and every turn

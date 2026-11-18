@@ -12,6 +12,37 @@ bool S47LedgerText::InWindow(int32 First,int32 Last,const FDateTime& Date)
  const int32 On=Date.GetMonth()*100+Date.GetDay();
  return (First<=0||On>=First)&&(Last<=0||On<=Last);
 }
+const TArray<S47LedgerText::FRealDef>& S47LedgerText::Real1986()
+{
+ // The dates are the real ones: the Soviet statement on 28 April, the comet in the sky from the new year and gone from the naked eye by June, the probe at it in March ("last month" only in April), the raid on 15 April,
+ // the shuttle on 28 January, the line across the country on 25 May (said as still to come only until then). The fuel price has no date.
+ static const TArray<FRealDef> L={
+  {TEXT("chernobyl"),TEXT("nuclear power plant"),428,0},{TEXT("chernobyl"),TEXT("Chernobyl"),428,0},
+  {TEXT("halley"),TEXT("Halley"),101,531},{TEXT("giotto"),TEXT("European probe"),401,430},{TEXT("halley"),TEXT("comet"),101,531},
+  {TEXT("libya"),TEXT("Libya"),415,0},
+  {TEXT("challenger"),TEXT("Challenger"),128,0},
+  {TEXT("hands"),TEXT("join hands"),0,525},{TEXT("hands"),TEXT("Hands Across"),0,525},
+  {TEXT("gasoline"),TEXT("cents a gallon"),0,0},
+ };
+ return L;
+}
+bool S47LedgerText::RealWindow(const FString& Text,int32& First,int32& Last)
+{
+ bool bAny=false;First=0;Last=0;
+ for(const FRealDef& D:Real1986())if(Text.Contains(D.Word,ESearchCase::IgnoreCase))
+ {
+  bAny=true;First=FMath::Max(First,D.First);
+  if(D.Last>0)Last=Last>0?FMath::Min(Last,D.Last):D.Last;
+ }
+ return bAny;
+}
+bool S47LedgerText::RealSayable(const FString& Text,int32 MonthDay)
+{
+ int32 First=0,Last=0;
+ if(MonthDay<=0||!RealWindow(Text,First,Last))return true;
+ return (First<=0||MonthDay>=First)&&(Last<=0||MonthDay<=Last);
+}
+bool S47LedgerText::RealSayable(const FString& Text,const FDateTime& Date){return RealSayable(Text,Date.GetMonth()*100+Date.GetDay());}
 
 const TArray<S47LedgerText::FItemDef>& S47LedgerText::Locals()
 {
@@ -88,11 +119,12 @@ const TArray<S47LedgerText::FItemDef>& S47LedgerText::Locals()
   {TEXT("RADIO MAIL: Earl at 1420 AM asks listeners writing about lights to include a time and a landmark. A fence line is better than a guess about distance, he said."),nullptr,0,0},
   {TEXT("CORRECTIONS: The church steps in last week's photograph were at San Isidro. The Methodist church has three steps and a rail on the other side."),nullptr,0,0},
   // REAL-1986-20261108 (14 Nov): the world outside the county, in a wire brief's words: facts only, no names, no quotes, nothing sold.
-  // Each is printed on or after its real date (the paper is Thursday, May 1 and on); the raid, the shuttle and the price are already past.
-  {TEXT("WIRE: The Soviet Union said April 28 that an accident at a nuclear power plant in the Ukraine damaged a reactor. Sweden measured higher than normal radiation in the air first."),nullptr,428,531},
-  {TEXT("Halley's comet is fading as it pulls away from the sun, astronomers say. It can still be found low in the southern sky on a dark night with binoculars."),nullptr,0,531},
-  {TEXT("WIRE: Security at airports and U.S. embassies abroad remains tight since the air raid on Libya in mid-April, officials say."),nullptr,0,531},
-  {TEXT("WIRE: The space shuttle fleet remains grounded since the Challenger accident in January. A review panel is still at work and no launch date has been set."),nullptr,0,0},
+  // Each is printed on or after its real date (the paper is Thursday, May 1 and on; a game on the old calendar starts 13 April, so the
+  // raid and the shuttle carry their dates too), and what is still to come only until it comes. RealWindow holds the radio to the same.
+  {TEXT("WIRE: The Soviet Union said April 28 that an accident at a nuclear power plant in the Ukraine damaged a reactor. Sweden had measured higher than normal radiation in the air before the statement."),nullptr,428,531},
+  {TEXT("Halley's comet is fading as it pulls away from the sun, astronomers say. It can still be found low in the southern sky on a dark night with binoculars."),nullptr,101,531},
+  {TEXT("WIRE: Security at airports and U.S. embassies abroad remains tight since the air raid on Libya in mid-April, officials say."),nullptr,415,531},
+  {TEXT("WIRE: The space shuttle fleet remains grounded since the Challenger accident in January. A review panel is still at work and no launch date has been set."),nullptr,128,0},
   {TEXT("WIRE: Organizers say people will join hands in a line across the country on Sunday, May 25, to raise money for the hungry and homeless. The line is to cross New Mexico."),nullptr,0,525},
   {TEXT("WIRE: Regular gasoline averaged about 90 cents a gallon in a national survey, down sharply from a year ago, as oil prices fall."),nullptr,0,0},
   // N1110 (Caliche history, approved by Tom 10 November; Docs/Lore/CALICHE_HISTORIE.md section 4): the paper's column "From Our Files",
@@ -136,7 +168,7 @@ const TArray<const TCHAR*>& S47LedgerText::Sheriff()
   TEXT("Shots reported west of the highway. Deputy found a man shooting cans and asked him to quit at dark."),
   TEXT("Speeding citation on the highway near the diner, 78 in a 55."),
   TEXT("A woman reported her clothesline stolen. Found in the neighbor's yard."),
-  TEXT("Juveniles on the roof of the elementary school. They said they were looking at the comet."),
+  TEXT("Juveniles on the roof of the elementary school. They said they were looking at the stars."),
   TEXT("A truck driver asleep in his cab at the diner was reported as a dead man. He was not."),
  };
  return Pot;

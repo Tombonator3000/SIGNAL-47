@@ -23,11 +23,18 @@ struct FS47NightLineIn
 {
  int32 Night=1;                 // FS47FreeformSession::Day(): eight in the evening to four in the morning are one night
  int32 Seed=0;                  // the game's (FS47FreeformSession::Seed): the weather is read from it too
+ int32 MonthDay=0;              // REAL-1986-20261108: tonight's date as month*100+day (FS47FreeformSession::Date); 0 unknown: no date gate
  int32 SheriffTrust=0,TownTrust=0;
  int32 BigNight=0;              // the night the big night came (FS47Happenings::BigHappened), 0 not yet or never
  FString BigPlace;              // where it stood, as a voice says it
  FString TipPlace;              // the last tip of the player's that Earl read before tonight, as a voice says it
  int32 TipNight=0;              // the night he read it
+ // RADIO-CONTENT-20261118: tonight's own thing once it has come and still stands out there (FS47Happenings::OutTonight, never
+ // one still to come): its event id ("landing", "carcass", "cattle_ring", "missing_person", "stranded_rv", "cb_stranded"). Empty: none.
+ FString TonightKind;
+ // The kind of tonight's first call about it that was really on the air (FS47Station::TonightAired), so that a second call
+ // follows only a first. Empty: none went out tonight.
+ FString TonightFirst;
  // Last night's records (FS47FreeformSession::FindingText): what, when (seconds after midnight, -1 unknown) and which way from
  // the dishes (degrees, -1 unknown). Kind: "landing", "burst" or "dark".
  struct FLogged { FString Kind; double Clock=-1, Az=-1; };

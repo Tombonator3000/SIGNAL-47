@@ -1200,6 +1200,31 @@ bool S47Ledger::SelfTest(TArray<FString>& Lines)
  Check(bSame,TEXT("a game's paper is the same every time it is opened"));
  Check(bUnique,TEXT("no county item, log entry, letter, ad or county front page is printed twice in five weeks"));
  Check(bDated,bDated?FString(TEXT("nothing with a date is printed after it, or before it for what came of it")):TEXT("printed outside its dates: ")+Late);
+ // REAL-1986-20261108: every item naming a real event of 1986 has a window inside that event's own (never printed before it
+ // happened, nor as still to come after it), and the six wire briefs are all found by it; the day before Chernobyl's statement and
+ // the old calendar's first days do not print it, and nothing past the comet's end of May speaks of the comet.
+ {
+  int32 Named=0;bool bInside=true;FString Outside;TSet<FString> Keys;
+  const auto Inside=[&](const FString& Text,int32 First,int32 Last)
+  {
+   int32 RF=0,RL=0;if(!X::RealWindow(Text,RF,RL))return;
+   ++Named;for(const X::FRealDef& D:X::Real1986())if(Text.Contains(D.Word,ESearchCase::IgnoreCase))Keys.Add(D.Key);
+   if(!((RF<=0||First>=RF)&&(RL<=0||(Last>0&&Last<=RL)))){bInside=false;Outside=Text.Left(50);}
+  };
+  const auto S=[](const TCHAR* T){return T?FString(T):FString();};
+  for(const X::FItemDef& D:X::Locals())Inside(S(D.Text),D.First,D.Last);
+  for(const X::FAdDef& D:X::Ads())Inside(S(D.Name)+TEXT(" ")+S(D.Body),D.First,D.Last);
+  for(const X::FLetterDef& D:X::Letters())Inside(S(D.Head)+TEXT(" ")+S(D.Body),D.First,D.Last);
+  for(const X::FFrontDef& D:X::Fronts())Inside(S(D.Head)+TEXT(" ")+S(D.Body),D.First,D.Last);
+  for(const X::FFrontDef& D:X::Quiet())Inside(S(D.Head)+TEXT(" ")+S(D.Body),D.First,D.Last);
+  for(const TCHAR* T:X::Sheriff())Inside(S(T),0,0);
+  Check(bInside&&Named>=6&&Keys.Num()==6,FString::Printf(TEXT("REAL-1986: %d items name %d real events of 1986, each printed only inside its real dates%s"),Named,Keys.Num(),bInside?TEXT(""):*(TEXT(": ")+Outside)));
+  const FString Chern=TEXT("an accident at a nuclear power plant in the Ukraine"),Raid=TEXT("the air raid on Libya"),Comet=TEXT("Halley's comet"),Hands=TEXT("join hands");
+  Check(!X::RealSayable(Chern,FDateTime(1986,4,27))&&X::RealSayable(Chern,FDateTime(1986,4,28))&&!X::RealSayable(Raid,FDateTime(1986,4,13))&&X::RealSayable(Raid,FDateTime(1986,5,1))
+   &&!X::RealSayable(Comet,FDateTime(1985,12,31))&&X::RealSayable(Comet,FDateTime(1986,5,31))&&!X::RealSayable(Comet,FDateTime(1986,6,1))&&X::RealSayable(Hands,FDateTime(1986,5,25))&&!X::RealSayable(Hands,FDateTime(1986,5,26))
+   &&X::RealSayable(TEXT("Cattle out on sixty."),FDateTime(1986,4,13))&&X::RealSayable(Chern,0),
+   TEXT("REAL-1986: the gate by date: Chernobyl from 28 April, the raid from 15 April, the comet from 1 January to 31 May, the line of hands to 25 May; other words always"));
+ }
  Check(bThreads,TEXT("one item of a story (the truck stop, the rodeo, the graduation) to a page, the front included"));
  Check(bFull,TEXT("every paper has its front page, county news, the log, ads, weather, almanac and the picture show"));
  Check(bShort&&MostWords<=700,FString::Printf(TEXT("short enough to read through in a few minutes (%d words at most), nothing left unfilled and no stand-in for a place"),MostWords));

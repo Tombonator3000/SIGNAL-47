@@ -3,6 +3,7 @@
 
 #include "S47Geo.h"
 #include "S47Audio.h"
+#include "S47Ledger.h"
 
 namespace
 {
@@ -273,6 +274,18 @@ bool FS47TripRadio::SelfTest(TArray<FString>& Out)
 	FS47TownSeen Seen;
 	FS47TripRadio P(R, Seen);
 	Check(P.Lines == 51 && P.Plan.Num() == 23, TEXT("23 marks and 51 lines"));
+	{
+		// REAL-1986-20261108: the trip radio's lines that name a real event (the comet) have their own stand-in out of its days.
+		bool bHeld = true; int32 Named = 0;
+		for (const FMark& Mark : PROGRAMME) for (const FSay& Say : Mark.Say) for (const FS47RadioLine& L : Say.Lines)
+		{
+			const FString T = L.At(0); int32 F = 0, La = 0;
+			if (!S47LedgerText::RealWindow(T, F, La)) continue;
+			++Named; bHeld &= S47LedgerText::RealSayable(S47Radio::OnDate(T, 601), 601) && S47Radio::OnDate(T, 601) != TEXT("Stay with us.") && S47Radio::OnDate(T, 0) == T;
+			for (const int32 Md : { 413, 415, 501, 515, 601 }) bHeld &= (S47Radio::OnDate(T, Md) == T) == S47LedgerText::RealSayable(T, Md) && S47LedgerText::RealSayable(S47Radio::OnDate(T, Md), Md);
+		}
+		Check(bHeld && Named >= 2, TEXT("REAL-1986: the trip radio's comet lines only in their days, each with its own stand-in outside them"));
+	}
 	Check(P.Plan[0].Ids == TArray<FString> { TEXT("out1"), TEXT("out2"), TEXT("out3") } && P.Plan.Last().Ids[0] == TEXT("m6"), TEXT("mark and alternative order"));
 	Check(P.Plan[0].First[0] == TEXT("Bank sign says thirty-six now. Warming up by Wednesday, they tell me.") && !P.Plan[0].By[0].IsSet(), TEXT("plan skips a variable time check"));
 	Check(P.Plan[1].By[0].IsSet() && *P.Plan[1].By[0] == TEXT("a caller") && P.Plan[4].First[0].IsEmpty(), TEXT("plan keeps caller attribution and an all-variable say"));

@@ -22,6 +22,7 @@ from pathlib import Path
 import argparse
 import json
 import os
+import re
 import signal
 import subprocess
 import sys
@@ -97,6 +98,8 @@ def main():
     parser = argparse.ArgumentParser()
     parser.add_argument('--attempts', type=int, default=3, help='ASR checks per mismatching line (3: at most two retakes)')
     parser.add_argument('--audition', action='store_true', help='create the candidates and render the sample lines only')
+    parser.add_argument('--more', type=int, default=0, help='with --retry: this many retakes a line beyond the usual two (on the word of the coordinator or Tom)')
+    parser.add_argument('--retry', nargs='*', default=[], help='only these lines: ASR retakes (at most two a line in all), verify, sync, catalog')
     parser.add_argument('--set', dest='which', choices=sorted(SETS), default='radio', help='radio (1420 AM) or town (Earl in Caliche)')
     args = parser.parse_args()
     if args.audition and args.which != 'radio':
@@ -140,15 +143,45 @@ def main():
                     run(env, 'generate.py', '--voice', name, '--only', *SAMPLE, check=False)
                 run(env, 'verify.py', '--voice', name, '--only', *SAMPLE, check=False)
         else:
-            for attempt in range(3):  # resumable: a passing out-of-memory only costs the take it hit
-                if not run(env, 'generate.py', check=attempt == 2).returncode:
+            # resumable: a passing out-of-memory only costs the take it hit. RADIOHOST-WEATHERED-20261118: a seed that renders a
+            # short word (a time part) as silence ("No meaningful speech energy") moves that line to the next seed, at most
+            # three times a line, and the run goes on.
+            bumps, attempt = {}, 0
+            while not args.retry:
+                result = run(env, 'generate.py', check=False)
+                if not result.returncode:
                     break
-            run(env, 'verify.py', check=False)
-            report, failing = asr_failures(meta)
-            if failing:
-                run(env, 'generate.py', '--only', *failing, '--until-asr', *failing, '--attempts', str(args.attempts), check=False)
+                silent = re.search(r'No meaningful speech energy: (\w+?)\.[0-9a-f]+\.wav', result.stdout + result.stderr)
+                if silent and bumps.get(silent.group(1), 0) < 3:
+                    line = silent.group(1)
+                    bumps[line] = bumps.get(line, 0) + 1
+                    run(env, 'generate.py', '--retake', line, '--only', line, '--reason',
+                        'No meaningful speech energy (a silent take)', check=False)
+                    continue
+                attempt += 1
+                if attempt == 3:
+                    raise RuntimeError(f'generate.py failed ({result.returncode})')
+            say(silent_retakes=bumps)
+            if args.retry:
+                failing = list(args.retry)
+            else:
                 run(env, 'verify.py', check=False)
                 report, failing = asr_failures(meta)
+            if failing:
+                # One line at a time, so that a retake that fails (a silent take) does not stop the others; never more than
+                # two retakes a line in all (retakes.json), whatever earlier sessions already did.
+                retakes = json.loads((meta / 'retakes.json').read_text()).get('cues', {}) if (meta / 'retakes.json').exists() else {}
+                problems = json.loads((meta / 'verification.json').read_text())['takes']
+                for line in failing:
+                    left = max(0, args.attempts - 1 + args.more - len(retakes.get(line, {}).get('history', [])))
+                    level = [p for p in problems.get(line, {}).get('problems', []) if not p.startswith('ASR differs')]
+                    if level and left:  # a level or edge fault: ASR alone would keep the take, so the next seed first
+                        run(env, 'generate.py', '--retake', line, '--only', line, '--reason', '; '.join(level)[:200], check=False)
+                        left -= 1
+                    run(env, 'generate.py', '--only', line, '--until-asr', line, '--attempts', str(left + 1), check=False)
+                run(env, 'verify.py', *(['--only', *failing] if args.retry else []), check=False)
+                report, failing = asr_failures(meta)
+            report = json.loads((meta / 'verification.json').read_text())
             say(status=report['status'], present=report['present_takes'], missing=report['missing'],
                 failures=report['failures'], asr=report['asr_summary'])
             run(env, 'generate.py', '--sync', str(GAME / 'Content/Audio' / spec['sync']))

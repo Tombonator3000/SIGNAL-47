@@ -1,76 +1,112 @@
 {
-  "synthetic": true,
-  "human_listened": false,
-  "voice_label": "Earl, fictional host of the Night Line on 1420 AM, Caliche (original designed synthetic voice; replaces the artbell clone)",
-  "origin": "Original designed voice, no reference recording of any real person. OmniVoice voice design from attribute tags only (male, American accent, age, pitch), with an identity sample read from an original script written for this project. The old artbell bank's audio (a clone of a real radio host) was not used as a reference, nor any other recording of a real person.",
-  "decision": "Tom 17 November 2026: «Make a similar voice for 1420». Similar in kind, not in person: a fictional late-night AM talk host. Project rule (Tom 9 November, Dale/Kinski): never use or make clones of real people's voices. The artbell profile (VoiceStudio 494881fc) is marked deprecated_for_new_lines and is not deleted.",
-  "character_brief": "Earl: a middle-aged man in a small AM station in New Mexico in 1986. Low-to-mid baritone, warm, calm, unhurried, slightly rough, an intimate late-night delivery. Not an imitation of any specific real person; no real person's name, catchphrase or quote in any prompt, profile name or script.",
+ "synthetic": true,
+ "human_listened": false,
+ "voice_label": "Earl, fictional host of the Night Line on 1420 AM, Caliche (original designed synthetic voice; replaces the artbell clone)",
+ "origin": "Original designed voice, no reference recording of any real person. OmniVoice voice design from attribute tags only (male, American accent, age, pitch), with an identity sample read from an original script written for this project. The old artbell bank's audio (a clone of a real radio host) was not used as a reference, nor any other recording of a real person.",
+ "decision": "Tom 17 November 2026: «Make a similar voice for 1420». Similar in kind, not in person: a fictional late-night AM talk host. Project rule (Tom 9 November, Dale/Kinski): never use or make clones of real people's voices. The artbell profile (VoiceStudio 494881fc) is marked deprecated_for_new_lines and is not deleted.",
+ "character_brief": "Earl: an older man (the weathered design, chosen by Tom 18 November) in a small AM station in New Mexico in 1986. Low-to-mid baritone, warm, calm, unhurried, slightly rough, an intimate late-night delivery. Not an imitation of any specific real person; no real person's name, catchphrase or quote in any prompt, profile name or script.",
+ "language": "en",
+ "voice_software": {
+  "name": "VoiceStudio",
+  "version": "0.5.6",
+  "license": "AGPL-3.0-only",
+  "url": "https://github.com/debpalash/VoiceStudio"
+ },
+ "model": {
+  "name": "k2-fsa/OmniVoice",
+  "revision": "c5fdb5ccb189668d56333f77ba2629f4cd7535f4",
+  "url": "https://huggingface.co/k2-fsa/OmniVoice",
+  "code_license": "Apache-2.0",
+  "weights_license_as_stated_by_downloaded_model_card": "CC-BY-NC",
+  "license_reason_from_model_card": "Constraints from training data, e.g. Emilia",
+  "model_card_sha256": "b5d645a1874baa96a460a0e3a7d5a262811d682d04ce235878a16d5fed287fd3",
+  "model_card_license_lines": [
+   781,
+   783
+  ],
+  "license_statement": "Downloaded model card: code Apache-2.0; pre-trained model CC-BY-NC because of training-data constraints. Every take here is subject to that licence, as every other OmniVoice take in this project (same note as DaleVoice/provenance.json)."
+ },
+ "request_settings": {
+  "engine": "omnivoice",
   "language": "en",
-  "voice_software": {
-    "name": "VoiceStudio",
-    "version": "0.5.6",
-    "license": "AGPL-3.0-only",
-    "url": "https://github.com/debpalash/VoiceStudio"
+  "num_step": 32,
+  "seed": 42,
+  "speed": 1,
+  "denoise": true,
+  "stream": true,
+  "effect_preset": "broadcast (documented VoiceStudio default, as DaleVoice: 80 Hz highpass, compressor, mild shelf EQ, limiter; a studio mastering chain, not the AM channel filter, which the game applies)",
+  "seed_policy": "42 for every take; a take whose ASR differs may be regenerated with the next seed (at most two retakes), logged in retakes.json"
+ },
+ "what_the_software_supports": {
+  "voice_design": "OmniVoice instruct tags, one per category: male/female; child, teenager, young adult, middle-aged, elderly; very low to very high pitch; whisper; ten English accents including american. No free-text description and no tag for warmth or a rough voice: those come, if at all, from age, pitch and the delivery of the identity sample. Read from omnivoice/utils/voice_design.py in the installed runtime.",
+  "design_profile": "POST /profiles kind=design renders a deterministic identity sample (seed 42) from instruct + sample script and keeps it as the reference, so every line keeps the same voice. Needs the GPU."
+ },
+ "candidates": {
+  "radiohost_low": {
+   "kind": "design",
+   "source": "No human recording. OmniVoice voice design: male, middle-aged, low pitch, american accent. Original English identity script (casting.json).",
+   "license": "Synthetic. Subject to the OmniVoice weights licence (CC-BY-NC per the downloaded model card)."
   },
-  "model": {
-    "name": "k2-fsa/OmniVoice",
-    "revision": "c5fdb5ccb189668d56333f77ba2629f4cd7535f4",
-    "url": "https://huggingface.co/k2-fsa/OmniVoice",
-    "code_license": "Apache-2.0",
-    "weights_license_as_stated_by_downloaded_model_card": "CC-BY-NC",
-    "license_reason_from_model_card": "Constraints from training data, e.g. Emilia",
-    "model_card_sha256": "b5d645a1874baa96a460a0e3a7d5a262811d682d04ce235878a16d5fed287fd3",
-    "model_card_license_lines": [
-      781,
-      783
+  "radiohost_deep": {
+   "kind": "design",
+   "source": "No human recording. OmniVoice voice design: male, middle-aged, very low pitch, american accent. Original English identity script.",
+   "license": "Synthetic. Subject to the OmniVoice weights licence (CC-BY-NC)."
+  },
+  "radiohost_weathered": {
+   "kind": "design",
+   "source": "No human recording. OmniVoice voice design: male, elderly, low pitch, american accent. Original English identity script.",
+   "license": "Synthetic. Subject to the OmniVoice weights licence (CC-BY-NC)."
+  }
+ },
+ "chosen": {
+  "candidate": "radiohost_weathered",
+  "profile_id": "bd768c8b",
+  "reference_sha256": "a0842ef2a60152d4867f98cb5123cf7d9222e7f66b4059c3790faf444c78f935",
+  "chosen_by": "Tom, 18 November 2026, after listening to the candidates",
+  "why": "Tom preferred the weathered design by ear over radiohost_low. It is still an original designed voice (OmniVoice design from attribute tags: male, elderly, low pitch, American accent), no reference recording of any real person.",
+  "applies_to": [
+   "radio (bank radiohost)",
+   "town (bank radiohost-town)"
+  ],
+  "regenerated": "Every take of both sets regenerated with this profile on 18 November; the radiohost_low takes are retired (deleted from the game banks).",
+  "audition_measurements": {
+   "radiohost_low": {
+    "f0_median_hz": 76,
+    "f0_iqr_hz": [
+     71,
+     82
     ],
-    "license_statement": "Downloaded model card: code Apache-2.0; pre-trained model CC-BY-NC because of training-data constraints. Every take here is subject to that licence, as every other OmniVoice take in this project (same note as DaleVoice/provenance.json)."
+    "words_per_second": 3.61,
+    "asr_exact": "3/4"
+   },
+   "radiohost_deep": {
+    "f0_median_hz": 73,
+    "f0_iqr_hz": [
+     68,
+     80
+    ],
+    "words_per_second": 3.89,
+    "asr_exact": "3/4"
+   },
+   "radiohost_weathered": {
+    "f0_median_hz": 84,
+    "f0_iqr_hz": [
+     78,
+     95
+    ],
+    "words_per_second": 3.95,
+    "asr_exact": "3/4"
+   }
   },
-  "request_settings": {
-    "engine": "omnivoice",
-    "language": "en",
-    "num_step": 32,
-    "seed": 42,
-    "speed": 1,
-    "denoise": true,
-    "stream": true,
-    "effect_preset": "broadcast (documented VoiceStudio default, as DaleVoice: 80 Hz highpass, compressor, mild shelf EQ, limiter; a studio mastering chain, not the AM channel filter, which the game applies)",
-    "seed_policy": "42 for every take; a take whose ASR differs may be regenerated with the next seed (at most two retakes), logged in retakes.json"
-  },
-  "what_the_software_supports": {
-    "voice_design": "OmniVoice instruct tags, one per category: male/female; child, teenager, young adult, middle-aged, elderly; very low to very high pitch; whisper; ten English accents including american. No free-text description and no tag for warmth or a rough voice: those come, if at all, from age, pitch and the delivery of the identity sample. Read from omnivoice/utils/voice_design.py in the installed runtime.",
-    "design_profile": "POST /profiles kind=design renders a deterministic identity sample (seed 42) from instruct + sample script and keeps it as the reference, so every line keeps the same voice. Needs the GPU."
-  },
-  "candidates": {
-    "radiohost_low": {
-      "kind": "design",
-      "source": "No human recording. OmniVoice voice design: male, middle-aged, low pitch, american accent. Original English identity script (casting.json).",
-      "license": "Synthetic. Subject to the OmniVoice weights licence (CC-BY-NC per the downloaded model card)."
-    },
-    "radiohost_deep": {
-      "kind": "design",
-      "source": "No human recording. OmniVoice voice design: male, middle-aged, very low pitch, american accent. Original English identity script.",
-      "license": "Synthetic. Subject to the OmniVoice weights licence (CC-BY-NC)."
-    },
-    "radiohost_weathered": {
-      "kind": "design",
-      "source": "No human recording. OmniVoice voice design: male, elderly, low pitch, american accent. Original English identity script.",
-      "license": "Synthetic. Subject to the OmniVoice weights licence (CC-BY-NC)."
-    }
-  },
-  "chosen": {
-    "candidate": "radiohost_low",
-    "profile_id": "95ebd117",
-    "reference_sha256": "c186c9f94b63194d297e27e82305fedbcf755a5ea40533b3d566f5d0a0793215",
-    "chosen_by": "the agent, 17 November 2026, not by listening (UNVERIFIED by ear)",
-    "why": "Equal ASR on the four audition lines for all three candidates (3 of 4 exact; the fourth is the place name Caliche in every candidate). radiohost_low is the one middle-aged design with the calmest pace (3.6 words per second of speech against 3.9 and 4.0) and natural pauses; radiohost_deep was quicker with almost no pauses; radiohost_weathered is tagged elderly, older than the brief.",
-    "audition_measurements": {
-      "radiohost_low": {"f0_median_hz": 76, "f0_iqr_hz": [71, 82], "words_per_second": 3.61, "asr_exact": "3/4"},
-      "radiohost_deep": {"f0_median_hz": 73, "f0_iqr_hz": [68, 80], "words_per_second": 3.89, "asr_exact": "3/4"},
-      "radiohost_weathered": {"f0_median_hz": 84, "f0_iqr_hz": [78, 95], "words_per_second": 3.95, "asr_exact": "3/4"}
-    },
-    "f0_method": "40 ms autocorrelation at 16 kHz, RMS gate .015, normalized correlation > .5 (as DaleVoice). Register estimate only."
-  },
-  "not_bundled": "Identity samples, model weights and local profile paths are production inputs only and never ship with the game or enter Git. Takes go to ~/.cache/signal47-radiohost-voice/<voice>/, with --sync to Content/Audio/RadioHostVoice and with catalog.py --import-raw to Content/Audio/Raw/voice/radiohost (all git-ignored).",
-  "artbell_takes": "The old artbell takes (Content/Audio/Raw/voice/artbell, artbell-town and web/production/artbell*) stay where they are, untouched, until Tom decides. The game no longer reads artbell for 1420 (FS47RadioVoice::BankFor), nor artbell-town for Earl in town: since EARL-TOWN-20261118 kind earl reads radiohost-town, takes of the same pinned profile radiohost (town/, generate.py --set town)."
+  "f0_method": "40 ms autocorrelation at 16 kHz, RMS gate .015, normalized correlation > .5 (as DaleVoice). Register estimate only.",
+  "previous": {
+   "candidate": "radiohost_low",
+   "profile_id": "95ebd117",
+   "reference_sha256": "c186c9f94b63194d297e27e82305fedbcf755a5ea40533b3d566f5d0a0793215",
+   "chosen_by": "the agent, 17 November 2026, not by listening (UNVERIFIED by ear)",
+   "why": "Equal ASR on the four audition lines for all three candidates (3 of 4 exact; the fourth is the place name Caliche in every candidate). radiohost_low is the one middle-aged design with the calmest pace (3.6 words per second of speech against 3.9 and 4.0) and natural pauses; radiohost_deep was quicker with almost no pauses; radiohost_weathered is tagged elderly, older than the brief."
+  }
+ },
+ "not_bundled": "Identity samples, model weights and local profile paths are production inputs only and never ship with the game or enter Git. Takes go to ~/.cache/signal47-radiohost-voice/<voice>/, with --sync to Content/Audio/RadioHostVoice and with catalog.py --import-raw to Content/Audio/Raw/voice/radiohost (all git-ignored).",
+ "artbell_takes": "The old artbell takes (Content/Audio/Raw/voice/artbell, artbell-town and web/production/artbell*) stay where they are, untouched, until Tom decides. The game no longer reads artbell for 1420 (FS47RadioVoice::BankFor), nor artbell-town for Earl in town: since EARL-TOWN-20261118 kind earl reads radiohost-town, takes of the same pinned profile radiohost (town/, generate.py --set town)."
 }

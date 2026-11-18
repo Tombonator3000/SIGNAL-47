@@ -5,6 +5,7 @@
 #include "S47Timeline.h"
 #include "S47Media.h"
 #include "S47NightLine.h"
+#include "S47Ledger.h"
 #include "HAL/FileManager.h"
 #include "Misc/Paths.h"
 #include "Internationalization/Regex.h"
@@ -132,11 +133,46 @@ TArray<TSharedPtr<FS47RadioSeg>> SIGN_ON_SEQ()
 	};
 }
 
+// RADIO-CONTENT-20261118 (Tom: «er innholdet på radio litt tynt»): what else comes and goes on 1090 with the dark, between its
+// records. A long way off and never whole: a preacher's cadence (our own words, nobody's sermon), a ballgame's scores with no team
+// named, Spanish in plain words, somebody reading numbers. No take for any of it: captions over the station's static (Who "far", no
+// bank), and only while the skywave is strong enough to make out (US47Main's OnLine, Strength 0.35).
+const TCHAR* const FAR_SAID[] = {
+	TEXT("...and I say to you tonight, brother, the road is long, and the night is longer, but the morning..."),
+	TEXT("...keep your radio on, keep your lamp lit, and keep your heart where it can hear..."),
+	TEXT("...four to two, top of the eighth, two men on and nobody out..."),
+	TEXT("...y ahora, para todos los que trabajan de noche, una canción..."),
+	TEXT("...seven, three, nine... seven, three, nine... two, eight..."),
+	TEXT("...if you can hear this, sister, you are not too far gone. Nobody is too far gone..."),
+	TEXT("...final score from the coast, six to five in eleven innings..."),
+	TEXT("...el pronóstico para mañana: despejado, con vientos del oeste..."),
+	TEXT("...frost warnings for the high plains tonight, and for the valleys before sunup..."),
+	TEXT("...send what you can, a dollar, a dime, and we will stay on the air for you, every night..."),
+	TEXT("...hog futures steady, wheat down a quarter, cattle..."),
+	TEXT("...buenas noches a los amigos en la frontera, y a los que manejan..."),
+	TEXT("...one, one, six... one, one, six... repeat... five, zero..."),
+	TEXT("...and the light, friends, the light was standing in the road, and he did not turn back..."),
+	TEXT("...pitch on the way... swung on and missed, and that's the side retired..."),
+	TEXT("...la hora en la capital, doce y media..."),
+	TEXT("...this is a test of the station. This is only a test..."),
+	TEXT("...the time is... past the hour... clear channel, fifty thousand watts..."),
+	TEXT("...and if your loved one is out on that road tonight, put a hand on your radio and..."),
+	TEXT("...hasta mañana, si Dios quiere..."),
+	TEXT("...three, three, one, four... end of group... end of group..."),
+	TEXT("...rain in the panhandle, snow above eight thousand feet, and the passes..."),
+	TEXT("...bottom of the ninth, two out, and the count runs full..."),
+	TEXT("...no tengan miedo, la noche es larga pero no es para siempre..."),
+};
 TArray<TSharedPtr<FS47RadioSeg>> FAR()
 {
-	return {
-		Music(TEXT("far"), 96)
-	};
+	TArray<TSharedPtr<FS47RadioSeg>> Out;
+	// a record and then a scrap, all the way through: the loop starts anywhere (FS47Station::Fixed), so any scrap can come first
+	for (const TCHAR* Said : FAR_SAID)
+	{
+		Out.Add(Music(TEXT("far"), 96));
+		Out.Add(Talk({ FS47RadioLine(Said, TEXT("far"), TEXT("far off on 1090")) }));
+	}
+	return Out;
 }
 	struct FTrack { FString File; double Dur; };
 	// A tune's records on a station: the first is the one in Git (radio.ts), played alone until MUSIC-20261113.
@@ -370,13 +406,30 @@ double FS47Station::CutIn(const TArray<FS47RadioLine>& Lines, double Clock)
 	Archive = FS47ArchiveProgress{++ArchiveId, bHostPending ? TEXT("loading") : TEXT("playing"),0,S47Radio::ARCHIVE_SECS};
 	return S47Radio::ARCHIVE_SECS;
 }
+FString S47Radio::OnDate(const FString& Text, int32 MonthDay)
+{
+	if (S47LedgerText::RealSayable(Text, MonthDay)) return Text;
+	// The comet's lines (Night Line, the boy's call, Roswell's morning, the trip radio), out of its days: the same place, no comet.
+	static const TMap<FString, FString> StandIn = {
+		{ TEXT("Halley's comet is low in the south this week. Get out past the last streetlight and give your eyes ten minutes."), TEXT("Get out past the last streetlight some night and give your eyes ten minutes. There's more up there than you'd think.") },
+		{ TEXT("That's Halley's comet, son. It's there all week. You're up late."), TEXT("Could be most anything up there, son. You're up late.") },
+		{ TEXT("And if you are up at this hour, Halley's comet is low in the south around midnight this week."), TEXT("And if you are up at this hour, look up once before you go back in.") },
+		{ TEXT("That European probe flew right up to the comet last month and sent back a picture of a potato. Seventy-six years we waited, for a potato."), TEXT("Long night ahead, folks. Keep the coffee hot and the radio on.") },
+		{ TEXT("The comet is past its best now. Next time around is twenty sixty-one. I'll let my grandkids have that one."), TEXT("Sunrise comes a little earlier every morning now. Take it slow out there.") },
+	};
+	if (const FString* S = StandIn.Find(Text)) return *S;
+	return TEXT("Stay with us.");
+}
 TArray<FS47Station::FSpokenLine> FS47Station::LinesFor(const FS47RadioSeg& S, double Clock)
 {
 	TArray<FSpokenLine> Out; if (S.Kind != TEXT("talk")) return Out;
+	// REAL-1986-20261108: in Freeform the night's date holds real events to their days (S47Radio::OnDate); Story keeps its own.
+	int32 MonthDay = 0;
+	if (Radio.NightLineIn) { FS47NightLineIn In; if (Radio.NightLineIn(In)) MonthDay = In.MonthDay; }
 	const double Scale = TalkScale(S, Clock);
 	for (const auto& L : S.Lines)
 	{
-		FSpokenLine X; X.Line = L; X.Text = L.At(Clock);
+		FSpokenLine X; X.Line = L; X.Text = S47Radio::OnDate(L.At(Clock), MonthDay);
 		if (Radio.bEveningTimeline)
   {
    X.Text.ReplaceInline(TEXT("a little after two"), TEXT("a little after midnight"));
@@ -484,11 +537,25 @@ void FS47Station::FreeformFixed(double Clock)
 	}
 	const double NightH = D < 12 * 3600 ? D / 3600 + 24 : D / 3600;
 	const int32 Hour = FMath::Clamp(FMath::FloorToInt(NightH), 20, 27);
+	// RADIO-CONTENT-20261118: tonight's first call is on the air once its segment comes up (a jump past it is not hearing it)
+	if (TonightSeg.IsValid() && !Queue.IsEmpty() && Queue[0] == TonightSeg) { TonightAired = TonightSegKind; TonightAiredNight = TonightSegNight; TonightSeg.Reset(); }
 	if (Hour == BlockHour && !bJump && After == TEXT("loop")) return;
 	FS47NightLineIn In;
 	if (Radio.NightLineIn) Radio.NightLineIn(In);
+	if (TonightAiredNight == In.Night) In.TonightFirst = TonightAired;
 	const int32 Key = In.Night * 100 + Hour;
-	if (Key != BlockKey || Cfg.Loop.IsEmpty()) { BlockKey = Key; Cfg.Loop = S47NightLine::Hour(In, Hour); LoopAt = 0; }
+	if (Key != BlockKey || Cfg.Loop.IsEmpty())
+	{
+		BlockKey = Key; TArray<FString> Ids; Cfg.Loop = S47NightLine::Hour(In, Hour, &Ids); LoopAt = 0;
+		// RADIO-CONTENT-20261118: which segment is tonight's first call (talk and static segments in the order of their ids)
+		int32 At = 0;
+		for (const auto& S : Cfg.Loop)
+		{
+			if (S->Kind != TEXT("talk") && S->Kind != TEXT("static")) continue;
+			if (Ids.IsValidIndex(At) && Ids[At].StartsWith(TEXT("tn_")) && Ids[At].EndsWith(TEXT("1"))) { TonightSeg = S; TonightSegKind = Ids[At].Mid(3).LeftChop(1); TonightSegNight = In.Night; }
+			++At;
+		}
+	}
 	BlockHour = Hour;
 	if (After == TEXT("loop") && !bJump) return; // the hour turned: its call comes after what is on now
 	After = TEXT("loop");
@@ -872,6 +939,22 @@ bool FS47Radio::SelfTest(TArray<FString>& Lines)
 	bool bOk = true; auto Check = [&](bool Pass, const TCHAR* What) { Lines.Add(FString::Printf(TEXT("%s radio: %s"), Pass ? TEXT("PASS") : TEXT("FAIL"), What)); bOk &= Pass; };
 	Check(S47Radio::SayTime(0) == TEXT("twelve o'clock") && S47Radio::SayTime(2 * 3600 + 5 * 60) == TEXT("two-oh-five") && S47Radio::SayTime(-60) == TEXT("eleven fifty-nine"), TEXT("time checks, hyphens and midnight wrapping"));
 	Check(S47Radio::SecsOf(TEXT("hello")) == 2.4 && S47Radio::SecsOf(FString::ChrN(80, 'a')) == 2.4, TEXT("line length follows words, not letters"));
+	{
+		// REAL-1986-20261108: every written line of 1420 and Roswell, on any date, says nothing of a real event outside its days; each
+		// comet line has its own stand-in (never the catch-all), and in its days, or with no date, it is said as written.
+		bool bHeld = true, bOwn = true, bAsIs = true; int32 Comet = 0;
+		for (const auto& List : { EVENING_LINE(), NIGHT_LINE(), BOY_CALL(), MORNING(), SIGN_ON_SEQ(), SIGN_OFF_SEQ(), FAR() })
+			for (const auto& Sg : List) for (const FS47RadioLine& L : Sg->Lines)
+			{
+				const FString T = L.At(0); int32 F = 0, La = 0;
+				if (!S47LedgerText::RealWindow(T, F, La)) continue;
+				++Comet;
+				for (const int32 Md : { 1231, 413, 515, 531, 601, 701 }) bHeld &= S47LedgerText::RealSayable(S47Radio::OnDate(T, Md), Md);
+				bOwn &= S47Radio::OnDate(T, 601) != TEXT("Stay with us.");
+				for (const int32 Md : { 0, 101, 415, 515, 531, 601 }) bAsIs &= (S47Radio::OnDate(T, Md) == T) == S47LedgerText::RealSayable(T, Md);
+			}
+		Check(bHeld && bOwn && bAsIs && Comet >= 3, TEXT("REAL-1986: the stations' comet lines only in the comet's days (1 January to 31 May), each with a stand-in of its own outside them"));
+	}
 	Check(FMath::IsNearlyEqual(S47Radio::DialX(1420), 293.35) && FMath::IsNearlyEqual(S47Radio::DialX(1230), 275.775) && FMath::IsNearlyEqual(S47Radio::DialX(1090), 252.65), TEXT("the three AM needle positions"));
 	const auto Sy = S47Radio::Syllables(TEXT("Hello, is this the radio?"), 4);
 	Check(Sy.Num() == 7 && FMath::IsNearlyEqual(Sy[0].F, 1.1151394544883166, 1e-12) && FMath::IsNearlyEqual(Sy[0].D, 0.4519566089851515, 1e-12) && Sy.Last().F == 1.25, TEXT("seeded syllables match JavaScript; a question rises"));
@@ -906,6 +989,12 @@ bool FS47Radio::SelfTest(TArray<FString>& Lines)
 	R.Reset(3 * 3600); const auto C = R.Stations[TEXT("caliche")], Ro = R.Stations[TEXT("roswell")], Far = R.Stations[TEXT("far")];
 	Check(C->OnAir() && !Ro->OnAir() && Far->OnAir(), TEXT("night stations before sign-off and sign-on"));
 	Check(Far->Strength(5 * 3600 + 1800,0) == 0 && Far->Strength(3 * 3600,0) > 0, TEXT("skywave disappears in daylight"));
+	{
+		// RADIO-CONTENT-20261118: 1090's scraps between its records, each its own, never captioned as a caller or read from a bank
+		TSet<FString> Said; int32 Talks = 0, Records = 0; bool bFar = true;
+		for (const auto& S : FAR()) { if (S->Kind == TEXT("music")) { ++Records; continue; } ++Talks; for (const auto& L : S->Lines) { Said.Add(L.At(0)); const FString Low = L.At(0).ToLower(); bFar &= L.Who == TEXT("far") && !Caller(L.Who) && !Low.Contains(TEXT("47")) && !Low.Contains(TEXT("forty-seven")) && !Low.Contains(TEXT("dale")) && L.At(0).Len() < 140; } }
+		Check(Talks >= 20 && Records == Talks && Said.Num() == Talks && bFar, *FString::Printf(TEXT("1090 has %d scraps between its records, each its own and far off"), Talks));
+	}
 	C->Start({C->Cfg.Loop[1]}, 3 * 3600); C->T = 4;
 	Check(!C->Slot({FS47RadioLine(TEXT("Test line."))}, 3 * 3600), TEXT("record minimum five seconds before a trip slot"));
 	C->T = 6; const auto X = C->Slot({FS47RadioLine(TEXT("Test line."))}, 3 * 3600);

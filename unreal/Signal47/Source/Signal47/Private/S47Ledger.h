@@ -112,4 +112,13 @@ namespace S47LedgerText
  const FLetterDef& Thanks();
  // Whether an item with this window may be printed on this date.
  bool InWindow(int32 First,int32 Last,const FDateTime& Date);
+ // REAL-1986-20261108: the real events of 1986 the paper and the radio speak of, each with the window anything naming it may be said
+ // in (as InWindow; 0 open): never before it happened, and what says it is still to come, never after. Word: how a text names it
+ // (case-insensitive). RealWindow: the window for a text that names one (the narrowest when it names more); false: names none.
+ struct FRealDef{const TCHAR* Key;const TCHAR* Word;int32 First,Last;};
+ const TArray<FRealDef>& Real1986();
+ bool RealWindow(const FString& Text,int32& First,int32& Last);
+ // A text may be said on this date: it names no real event, or the date is inside that event's window.
+ bool RealSayable(const FString& Text,const FDateTime& Date);
+ bool RealSayable(const FString& Text,int32 MonthDay);
 }
