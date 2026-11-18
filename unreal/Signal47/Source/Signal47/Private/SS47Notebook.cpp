@@ -2260,7 +2260,7 @@ void SS47Notebook::BuildRight()
 		if (Image && D.Kind == TEXT("map")) { Lines->ClearChildren(); Lines->AddSlot().AutoHeight()[SNew(SBox).HeightOverride(P(300))[SNew(SScaleBox).Stretch(EStretch::ScaleToFit)[SNew(SImage).Image(Picture(Image))]]]; }
 		// FIELDNOTEBOOK-ART-20261118 (DESIGN.md, TIL_CLAUDE.md 3): the original on a taped evidence sheet (bevisark.png), a handwritten one on a
 		// torn notepad leaf (notatark.png); the papers of DOCUMENTS held by a clip (binders.png). The sheet is as long as the document up to
-		// the page, the tape stays at its top and the text scrolls inside it. Without the pictures the paper as before.
+		// 1.3 times its drawn height, the tape stays at its top and the text scrolls inside it. Without the pictures the paper as before.
 		const bool bLeaf = bHand && Art->Note, bEvidence = !bLeaf && Art->Evidence;
 		if (bLeaf || bEvidence)
 		{
@@ -2274,7 +2274,8 @@ void SS47Notebook::BuildRight()
 					+ SVerticalBox::Slot().AutoHeight()[Lines]
 				];
 			const TSharedRef<SWidget> Original = bEvidence
-				? StaticCastSharedRef<SWidget>(SNew(SBox).MinDesiredHeight(P(250)).MaxDesiredHeight(P(596))
+				// NOTEBOOK-FIX-20261118: the sheet grows to 1.3 times its drawn height at most (up to the page's 596), the rest scrolls inside
+				? StaticCastSharedRef<SWidget>(SNew(SBox).MinDesiredHeight(P(250)).MaxDesiredHeight(FMath::Min(P(596), 1.3f * float(Art->EvidenceB.ImageSize.Y)))
 					[SNew(SBorder).BorderImage(&Art->EvidenceB).Padding(FMargin(P(32), P(62), P(28), P(30)))[Inside]])
 				: StaticCastSharedRef<SWidget>(SNew(SBox).WidthOverride(P(400)).HeightOverride(P(593))
 					[SNew(SBorder).BorderImage(&Art->NoteB).Padding(FMargin(P(46), P(58), P(22), P(22)))[Inside]]);
