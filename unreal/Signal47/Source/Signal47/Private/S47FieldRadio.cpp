@@ -22,6 +22,7 @@
 #include "S47DevEvents.h"
 #include "S47Three.h"
 #include "S47CB.h"
+#include "S47CloseEncounter.h"
 #include "S47HudGauges.h"
 #include "S47Keys.h"
 #include "S47Predecessor.h"
@@ -190,7 +191,7 @@ void FS47FieldRadio::Stop()
  Sound.Reset(); LastLevel=QuietFor=SeenFor=ThreatFor=LastRadio=CrackleIn=GearNoise=OrdHiss=OrdCrackle=RealNear=0; MusicNow=EMusicTier::Place; LastCue=-1; StrengthNow=StrengthWant=1; StrengthIn=0; SinceNoise=SinceCrackle=1e9; CrackleRun=0; bAvailable=false; LastSeen=LastHunt=false; SinceMessage=1e9;
  // Nothing half said carries over to another game or the title.
  if(Voice)Voice->Stop(); bCaption=false;
- HailLeft=HailAgainIn=TxLeft=0; ThenIn=-1; HailCount=0; Then=nullptr; HailAnswer=nullptr; HailMissed=nullptr; SinceLoud=SinceTouch=1e9; HeldTips.Reset(); bBandPending=false;
+ HailLeft=HailAgainIn=TxLeft=0; ThenIn=-1; HailCount=0; Ch3Keys=0; Ch3Idle=0; Then=nullptr; HailAnswer=nullptr; HailMissed=nullptr; SinceLoud=SinceTouch=1e9; HeldTips.Reset(); bBandPending=false;
  if(Root) Root.SetVisible(false);
  if(Hit.IsValid()) Hit->SetCollisionEnabled(ECollisionEnabled::NoCollision);
 }
@@ -421,6 +422,15 @@ bool FS47FieldRadio::PressTalk()
  if(HailLeft>0){Answer();return true;}
  // (keyed before the look at the service band: the call itself listens there)
  if(bBandPending){Then=nullptr;ThenIn=-1;bBandPending=false;}
+ // WALKIE-CE5-20261118: channel 3 at their lights: each press one key of the player's pattern, until a pause ends it (EndKeys).
+ if(Chan==3&&(Ch3Keys>0||(TxLeft<=0&&ThenIn<0&&Ce5Listens())))
+ {
+  ++Ch3Keys;Ch3Idle=0;TxLeft=FMath::Max(TxLeft,.25);SinceTouch=0;SinceLoud=0;++MessageCount;
+  if(M->Audio){S47FieldRadioSet::Click(M->Audio);S47FieldRadioSet::Squelch(M->Audio,0,.14,.1);}
+  if(Ch3Keys==1&&M->UI)M->UI->Toast(TEXT("YOU: (keying the set on nobody's channel)"),2.6f);
+  UE_LOG(LogTemp,Display,TEXT("S47: walkie keyed on channel 3 at their lights (%d)"),Ch3Keys);
+  return true;
+ }
  // Already on the air, or waiting for what comes back.
  if(TxLeft>0||ThenIn>=0)return true;
  KeyUp(Chan==1?TEXT("SARO night to Dale. Come in."):TEXT("Anybody on this channel?"));
@@ -432,6 +442,44 @@ FS47FieldRadio::EBack FS47FieldRadio::BackFor(bool bSomethingNear,float Roll)
  // Neither is sure: a far car on 49 MHz sounds like something under the hiss, and something near does not always answer.
  const float Voice=bSomethingNear?.7f:.2f;
  return FMath::Clamp(Roll,0.f,1.f)<Voice?EBack::Voice:EBack::Squelch;
+}
+bool FS47FieldRadio::Ce5Listens(FString* Place,bool* bLights) const
+{
+ if(!M||!M->IsFreeform()||!M->Freeform)return false;
+ const bool bL=M->Freeform->Happenings.IsValid()&&M->Freeform->Happenings->LightsSignal(Place);
+ if(bLights)*bLights=bL;
+ return M->Freeform->WalkieListens(bL);
+}
+void FS47FieldRadio::EndKeys()
+{
+ const int32 N=Ch3Keys;Ch3Keys=0;Ch3Idle=0;
+ using EBackNow=FS47FreeformSession::EWalkieBack;
+ FString Place;bool bLights=false;EBackNow Back=EBackNow::NotNow;
+ if(Ce5Listens(&Place,&bLights))Back=M->Freeform->AnswerWalkie(N,Place,bLights);
+ if(Back==EBackNow::Answer||Back==EBackNow::Echo){Then=[this,N]{Pattern(N);};ThenIn=FMath::FRandRange(1.4f,2.4f);}
+ else if(Back==EBackNow::Silence){Then=[this]{SinceTouch=0;if(M&&M->Audio)S47FieldRadioSet::Squelch(M->Audio,0,.5,.1,true);};ThenIn=1.6;}
+ else{Then=[this]{Reply();};ThenIn=FMath::FRandRange(1.9f,3.f);}
+ UE_LOG(LogTemp,Display,TEXT("S47: walkie channel 3: %d keys, %s"),N,Back==EBackNow::Answer?TEXT("answered (CE-5)"):Back==EBackNow::Echo?TEXT("the calibration line's answer again"):Back==EBackNow::Silence?TEXT("nothing came back (CE-5 tried)"):TEXT("an ordinary call"));
+}
+void FS47FieldRadio::Pattern(int32 Keys)
+{
+ // A carrier comes up on nobody's channel (as Carrier's: the squelch held open, a thin steady whine), the player's count of clicks
+ // in it at an even spacing, then something like a voice in the hiss (the set's own broken message), and it drops.
+ if(!M||!bOwned||bLeftOut||Chan!=3)return;
+ const int32 N=FMath::Clamp(Keys,S47CloseEncounter::SignalMin,S47CloseEncounter::SignalMax);
+ constexpr double Lead=.6,Gap=.42;
+ const double ClicksEnd=Lead+N*Gap,Len=ClicksEnd+2.2;
+ ++MessageCount;SinceLoud=0;SinceTouch=0;SinceMessage=0;
+ if(M->Audio)
+ {
+  S47FieldRadioSet::Squelch(M->Audio,0,Len,.05);
+  M->Audio->Beep(1020.f,float(Len-.1),.010f,.05f,TEXT("sine"));
+  for(int32 I=0;I<N;++I)M->Audio->Beep(1850.f,.018f,.09f,float(Lead+I*Gap),TEXT("square"));
+  S47FieldRadioSet::Squelch(M->Audio,Len,.3,.1,true);
+ }
+ Then=[this]{if(M&&M->Audio&&bOwned&&!bLeftOut&&Chan==3&&!Sound.Message(M->Audio))S47FieldRadioSet::FarOver(M->Audio,1.6);};ThenIn=ClicksEnd+.15;
+ if(M->UI)M->UI->Toast(Head(3)+FString::Printf(TEXT(": a carrier comes up, and %d clicks in it, spaced as yours. Then something like a voice under the hiss."),N),6);
+ UE_LOG(LogTemp,Display,TEXT("S47: walkie channel 3: a carrier clicks the player's %d keys back"),N);
 }
 void FS47FieldRadio::Carrier(const FString& OnBand)
 {
@@ -554,6 +602,13 @@ void FS47FieldRadio::StepHand(double Dt)
    if(HailLeft<=0)EndHail(true);
   }
  }
+ // WALKIE-CE5-20261118: the player's keys on channel 3 end at a pause (or go with the set or the knob)
+ if(Ch3Keys>0)
+ {
+  Ch3Idle+=Dt;
+  if(!bOwned||bLeftOut||Chan!=3){Ch3Keys=0;Ch3Idle=0;}
+  else if(Ch3Idle>S47CloseEncounter::SignalGap)EndKeys();
+ }
  if(ThenIn>=0)
  {
   ThenIn-=Dt;
@@ -568,8 +623,16 @@ void FS47FieldRadio::StepHand(double Dt)
 // ---------- the CB and the walkie apart (CB-WALKIE-20261108) ----------
 bool FS47FieldRadio::CbAtHand(const US47Main* M)
 {
- // CB-TRUCK-20261109: under the dash, and only with the player in the seat.
- return M&&CbHeardAt(M->World&&M->World->bDriving,false,false);
+ // CB-TRUCK-20261109: under the dash, and only with the player in the seat. TRUCK-SWITCHES-20261118: and only with the set on
+ // (US47World::bCbOn): switched off, nothing on 19 is heard and the callers try again later, as when it is busy.
+ return M&&CbHeardAt(M->World&&M->World->bDriving&&M->World->bCbOn,false,false);
+}
+void FS47FieldRadio::CbSwitchSound(US47Main* M,bool bOn)
+{
+ // The set's switch: a click; coming on, the squelch opens for a breath and closes (its recorded tail when the build has it).
+ if(!M||!M->Audio)return;
+ S47FieldRadioSet::Click(M->Audio);
+ if(bOn){S47FieldRadioSet::Squelch(M->Audio,.04,.16,.12);S47FieldRadioSet::Squelch(M->Audio,.2,.3,.1,true);}
 }
 bool FS47FieldRadio::InSaroBuilding(const US47Main* M)
 {

@@ -119,6 +119,44 @@ void FS47DevFreeform::AddHappenings(FS47DevEvents& E)
    },[this]{if(M->World)M->World->TestInput=nullptr;Tell(false,TEXT("the truck did not stop"));});
   });
  });
+ // TRUCK-SWITCHES-20261118 (Tom: «radio OG CB må kunne slås av og på i bilen, tenningslås ... med muse over trykking»): the three
+ // switches in the cab, as a click on each calls them. The CB off: nothing on 19 is delivered; the key off: full throttle does not drive.
+ E.AddFreeform(TEXT("Truck (ignition)"),TEXT("Radio, CB and key switches"),TEXT("22:00, in the truck on the highway: stop, radio and CB off and on, a CB call while off, the key off blocks driving"),[this,Road]
+ {
+  Road(22,4.5,false,[this]
+  {
+   if(M->World)M->World->TestInput=[this]{FS47DriveIn I;auto* D=M&&M->World?M->World->CabDrive():nullptr;I.Throttle=D&&D->Speed>.5?-1:0;return I;};
+   WaitFor([this]{auto* D=M->World?M->World->CabDrive():nullptr;return !D||FMath::Abs(D->Speed)<.4;},14,[this]
+   {
+    US47World* W=M->World;if(!W)return;W->TestInput=nullptr;
+    const FS47DriveController* D=W->CabDrive();
+    if(!D){Tell(false,TEXT("not in the truck"));return;}
+    const bool bRadio0=M->CabRadioOn();M->RadioPower();const bool bRadio1=M->CabRadioOn()!=bRadio0;M->RadioPower();const bool bRadio=bRadio1&&M->CabRadioOn()==bRadio0;
+    W->bCbOn=true;const bool bCbHere=FS47FieldRadio::CbAtHand(M);
+    W->CabCb();const bool bCbOff=!W->bCbOn&&!FS47FieldRadio::CbAtHand(M)&&!FS47FieldRadio::CbSay(M,{TEXT("Breaker, breaker, anybody on nineteen.")},TEXT("man"));
+    W->CabCb();const bool bCbOn=W->bCbOn&&FS47FieldRadio::CbAtHand(M);
+    if(D->bEngine)W->CabIgnition();
+    if(D->bEngine||!bRadio||!bCbHere||!bCbOff||!bCbOn)
+    {
+     UE_LOG(LogS47HappenDev,Error,TEXT("S47: truck switches check FAIL: radio %d, CB at hand %d, CB off %d, CB on %d, key off %d"),bRadio,bCbHere,bCbOff,bCbOn,!D->bEngine);
+     Tell(false,TEXT("a switch in the cab did not turn"));return;
+    }
+    W->TestInput=[]{FS47DriveIn I;I.Throttle=1;return I;};
+    WaitFor([this]{auto* Dn=M->World?M->World->CabDrive():nullptr;return !Dn||FMath::Abs(Dn->Speed)>.5;},2.5,[this]
+    {
+     if(M->World)M->World->TestInput=nullptr;
+     UE_LOG(LogS47HappenDev,Error,TEXT("S47: truck switches check FAIL: the truck drove with the key off"));
+     Tell(false,TEXT("the truck drove with the key off"));
+    },[this]
+    {
+     US47World* Wn=M->World;if(!Wn)return;Wn->TestInput=nullptr;Wn->CabIgnition();
+     const FS47DriveController* Dn=Wn->CabDrive();const bool bOk=Dn&&Dn->bEngine;
+     UE_LOG(LogS47HappenDev,Display,TEXT("S47: truck switches check %s: radio off/on, CB off (a call not delivered) and on, key off blocks the throttle"),bOk?TEXT("PASS"):TEXT("FAIL"));
+     Tell(bOk,bOk?TEXT("Radio and CB switch off and on; with the CB off a call on 19 is not heard; with the key off the throttle does nothing; the key starts it again."):TEXT("the key did not start the engine again"),8);
+    });
+   },[this]{if(M->World)M->World->TestInput=nullptr;Tell(false,TEXT("the truck did not stop"));});
+  });
+ });
  E.AddFreeform(G,TEXT("Car dies: something goes over"),TEXT("01:30, in the truck at speed on the highway; lights, dash and radio out for seconds"),[this,Road,Haps]
  {
   Road(1.5,4.5,true,[this,Haps]

@@ -24,6 +24,7 @@ public:
  bool Opening() const { return bEnabled && !bInvestigationOnly && !Pack.Flag(TEXT("handover_done")); }
  bool Commute() const { return Opening() && !Pack.Flag(TEXT("intro_arrived")); }
  bool Enabled() const { return bEnabled; }
+ bool RadioOn() const { return bRadioOn; } // TRUCK-SWITCHES-20261118: the commute's radio, for the cab's prompt
  bool MealBusy() const;
  // New nights complete the local inspection before launching the unattended survey.
  // Existing saves and developer chapter starts never gain a retroactive assignment.

@@ -101,6 +101,13 @@ public:
 	TFunction<bool()> TroubleOk;
 	/** The truck's radio (main.ts turnRadio: R, or Use while looking at it in the cab). Set by main.ts when the airwaves are made. */
 	TFunction<void()> OnRadio;
+	/** TRUCK-SWITCHES-20261118: a click on the radio's faceplate: on or off, the station kept (US47Main::RadioPower). */
+	TFunction<void()> OnRadioPower;
+	/** TRUCK-SWITCHES-20261118 (Tom: «radio OG CB må kunne slås av og på i bilen»): the CB under the dash is on (the default). Off,
+	 *  nothing on 19 is heard in the cab (FS47FieldRadio::CbAtHand is false): the callers wait and try again, as when it is busy.
+	 *  Not saved, as the truck's radio is not. CabCb: the click on the set, on or off, the squelch heard as it comes on. */
+	bool bCbOn = true;
+	bool CabCb();
 	/** The night's own claims on Use in the cab before the trouble's key and getting out (main.ts
 	 *  useCurrent: Chapter6.turnKey, truckTaken.useKey, the abduction's hold): true takes the press. */
 	TFunction<bool()> OnCabUse;

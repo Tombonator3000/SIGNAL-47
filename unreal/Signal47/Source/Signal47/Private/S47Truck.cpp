@@ -791,6 +791,12 @@ bool FS47Truck::AuditProductionArt(TArray<FString>& Lines)const
   if(bJeep2)Check(!CbSet&&CbHit(Eye,Ray(FVector(.435,1.208,-.116)),1.6)&&!CbHit(Eye,Ray(Rim),1.6),TEXT("a click on Jeep 2's modelled CB under the radio finds it, the wheel does not"));
   else if(CbSet)Check(CbHit(Eye,Ray(FVector(.10,.995,-.09)),1.6)&&!CbHit(Eye,Ray(Rim),1.6),TEXT("a click on the CB set under the dash finds it, the wheel does not"));
   else Lines.Add(TEXT("NOTE truck CB set: cb_cobra_139 not imported; no set under the dash"));
+  // TRUCK-SWITCHES-20261118: the three switches are three places: a click at the radio's faceplate is the radio's (not the CB's
+  // or the key's), one at the CB is not the radio's, one at the key is neither (CabUse asks radio, key, CB in that order)
+  const FVector RadioC=bJeep2?FVector(.435,1.331,-.116):FVector(.20,1.095,-.125),CbC=bJeep2?FVector(.435,1.208,-.116):FVector(.10,.995,-.09);
+  Check(RadioHit(Eye,Ray(RadioC),1.6)&&!CbHit(Eye,Ray(RadioC),1.6)&&!IgnitionHit(Eye,Ray(RadioC),1.6)&&!RadioHit(Eye,Ray(Key),1.6)&&!CbHit(Eye,Ray(Key),1.6)
+   &&(!HasCbSet()||(!RadioHit(Eye,Ray(CbC),1.6)&&!IgnitionHit(Eye,Ray(CbC),1.6))),
+   *FString::Printf(TEXT("%s: the radio's faceplate, the key and the CB are each their own click from the driver's seat"),bJeep2?TEXT("Jeep 2"):TEXT("the old Jeep")));
  }
  if(Bobble)Ok&=Bobble->Audit(Lines,bDriving,M&&M->IsFreeform());
  else Lines.Add(bJeepCab?TEXT("NOTE truck bobblehead: not imported (Tools/alienbubblehead/import_assets.sh); cab as it was"):TEXT("NOTE truck bobblehead: not on this cab"));
