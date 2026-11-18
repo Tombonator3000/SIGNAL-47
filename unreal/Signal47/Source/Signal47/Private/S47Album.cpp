@@ -356,6 +356,8 @@ void FS47Album::Restore(const S47J::FObj& V)
     if(Eye.Num()==3&&Forward.Num()==3){Pose.Eye=FVector(Eye[0],Eye[1],Eye[2]);Pose.Forward=FVector(Forward[0],Forward[1],Forward[2]);if(Pose.Valid())S.Pose=Pose;}
    }
 			if ((*O)->HasField(TEXT("labStage"))) S.LabStage = FMath::Clamp(S47J::Int(*O, TEXT("labStage")), 0, 3);
+			// TOWN-LAB-20261118 (optional; absent in an older save: not away). Only exposed film can be away.
+			if ((*O)->HasField(TEXT("townLab")) && S.LabStage == 0) { const double T = S47J::Num(*O, TEXT("townLab"), -1); S.TownUntil = FMath::IsFinite(T) && T >= 0 ? T : -1; }
 			if (const S47J::FObj T = S47J::Obj(*O, TEXT("targets")))
 			{
 				for (const auto& KV : T->Values)
@@ -392,6 +394,7 @@ S47J::FObj FS47Album::SaveData() const
 		if (!S.Neg.IsEmpty()) S47J::Set(J, TEXT("neg"), S.Neg);
 		if (!S.Enlarged.IsEmpty()) S47J::Set(J, TEXT("enlarged"), S.Enlarged);
 		if (S.LabStage >= 0) S47J::Set(J, TEXT("labStage"), S.LabStage);
+		if (S.IsAway()) S47J::Set(J, TEXT("townLab"), S.TownUntil); // TOWN-LAB-20261118 (optional)
 		if (S.Targets.Num())
 		{
 			const S47J::FObj T = S47J::New();
@@ -417,7 +420,41 @@ S47J::FObj FS47Album::SaveData() const
 
 const FS47AlbumShot* FS47Album::PendingLabPhoto() const
 {
-	return Data.Shots.FindByPredicate([](const FS47AlbumShot& S) { return S.LabStage >= 0 && S.LabStage < 3 && !S.bUnavailable && !S.Url.IsEmpty(); });
+	return Data.Shots.FindByPredicate([](const FS47AlbumShot& S) { return S.LabStage >= 0 && S.LabStage < 3 && !S.bUnavailable && !S.Url.IsEmpty() && !S.IsAway(); });
+}
+
+// ---------- TOWN-LAB-20261118: developing at the Caliche Drug film counter ----------
+double FS47Album::TownLabReady(double DropClock)
+{
+	if (!FMath::IsFinite(DropClock) || DropClock < 0) return -1;
+	return (FMath::FloorToDouble(DropClock / 86400.) + 1.) * 86400. + 12. * 3600.;
+}
+int32 FS47Album::TownLabReadyToSend() const
+{
+	int32 N = 0;
+	for (const FS47AlbumShot& S : Data.Shots) N += S.LabStage == 0 && !S.IsAway() && !S.bUnavailable && !S.Url.IsEmpty() ? 1 : 0;
+	return N;
+}
+int32 FS47Album::SendToTown(double ReadyAt)
+{
+	if (!FMath::IsFinite(ReadyAt) || ReadyAt < 0) return 0;
+	int32 N = 0;
+	for (FS47AlbumShot& S : Data.Shots) if (S.LabStage == 0 && !S.IsAway() && !S.bUnavailable && !S.Url.IsEmpty()) { S.TownUntil = ReadyAt; ++N; }
+	return N;
+}
+int32 FS47Album::AwayInTown() const { int32 N = 0; for (const FS47AlbumShot& S : Data.Shots) N += S.IsAway() ? 1 : 0; return N; }
+double FS47Album::TownBackAt() const
+{
+	double At = -1;
+	for (const FS47AlbumShot& S : Data.Shots) if (S.IsAway() && (At < 0 || S.TownUntil < At)) At = S.TownUntil;
+	return At;
+}
+TArray<FString> FS47Album::CollectFromTown(double Clock)
+{
+	TArray<FString> Out;
+	for (FS47AlbumShot& S : Data.Shots)
+		if (S.IsAway() && Clock >= S.TownUntil) { S.TownUntil = -1; if (S.LabStage == 0) S.LabStage = 3; Out.Add(S.Id); }
+	return Out;
 }
 
 bool FS47Album::AdvanceLabPhoto(const FString& Id, int32 ExpectedStage)
@@ -678,6 +715,24 @@ bool FS47Album::SelfTest(TArray<FString>& Lines)
 	}
 	Check(LabRestored.AdvanceLabPhoto(OriginalId, 1) && LabRestored.Shots()[0].LabStage == 2 && !LabRestored.Shots()[0].IsDeveloped(), TEXT("fixer action still requires collection of the original"));
 	Check(LabRestored.AdvanceLabPhoto(OriginalId, 2) && LabRestored.Shots()[0].IsDeveloped() && !LabRestored.AdvanceLabPhoto(OriginalId, 2) && !LabRestored.PendingLabPhoto(), TEXT("collected original qualifies once; development cannot be repeated"));
+	{
+		// TOWN-LAB-20261118: film left at the Caliche counter. $3 a roll; back at noon the next day; while away it is not waiting at
+		// the wet bench; collected there it is developed like a print collected at the bench; a Continue keeps it away; an older save has none.
+		FS47Album Town(Deps); Town.Restore(V);
+		Town.Data.Shots[0].LabStage = 0;
+		const double Drop = 2 * 86400. + 15 * 3600. + 20 * 60.; // day 3, 15:20
+		const double Back = TownLabReady(Drop);
+		const bool bRule = FMath::IsNearlyEqual(Back, 3 * 86400. + 12 * 3600.) && TownLabReady(2 * 86400. + 23.9 * 3600.) == Back && TownLabPrice(0) == 0 && TownLabPrice(1) == 3 && TownLabPrice(36) == 3 && TownLabPrice(37) == 6;
+		const bool bSent = Town.TownLabReadyToSend() == 1 && Town.SendToTown(Back) == 1 && Town.AwayInTown() == 1 && !Town.PendingLabPhoto() && Town.TownLabReadyToSend() == 0 && Town.SendToTown(Back) == 0
+			&& FMath::IsNearlyEqual(Town.TownBackAt(), Back) && !Town.Shots()[0].IsDeveloped();
+		FS47Album TownBack(Deps); TownBack.Restore(S47J::Read(S47J::Write(Town.SaveData())));
+		const bool bKept = TownBack.AwayInTown() == 1 && FMath::IsNearlyEqual(TownBack.TownBackAt(), Back) && !TownBack.PendingLabPhoto();
+		const bool bEarly = TownBack.CollectFromTown(Back - 60).IsEmpty() && TownBack.AwayInTown() == 1;
+		const TArray<FString> Got = TownBack.CollectFromTown(Back);
+		const bool bGot = Got.Num() == 1 && Got[0] == Town.Shots()[0].Id && TownBack.Shots()[0].IsDeveloped() && TownBack.Shots()[0].LabStage == 3 && TownBack.AwayInTown() == 0 && TownBack.TownBackAt() < 0
+			&& TownBack.Shots()[0].Url == Town.Shots()[0].Url && TownBack.CollectFromTown(Back + 86400).IsEmpty() && !S47J::Arr(TownBack.SaveData(), TEXT("shots"))[0]->AsObject()->HasField(TEXT("townLab"));
+		Check(bRule && bSent && bKept && bEarly && bGot, TEXT("TOWN-LAB: film left at the Caliche counter costs $3 a roll, is not at the wet bench while away, survives a Continue, and is collected developed from noon the next day"));
+	}
 	FS47Album Finished(Deps); Finished.Restore(S47J::Read(S47J::Write(LabRestored.SaveData())));
 	Check(Finished.Shots()[0].LabStage == 3 && Finished.Shots()[0].Id == OriginalId && Finished.Shots()[0].Url == OriginalUrl && Finished.Shots()[0].Clock == OriginalClock && Finished.Shots()[1].Targets.Num() == 1, TEXT("developed original identity, image, timestamp and other photo targets survive Continue"));
 	Check(Finished.Shots()[1].LabStage == -1 && !S47J::Arr(Finished.SaveData(), TEXT("shots"))[1]->AsObject()->HasField(TEXT("labStage")), TEXT("legacy and Story instant photographs retain their previous serialized shape"));

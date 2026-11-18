@@ -28,6 +28,7 @@
 #include "S47Props.h"
 #include "S47Glow.h"
 #include "S47Album.h"
+#include "S47Enlarger.h"
 #include "S47SaroNight.h"
 #include "S47SaroPower.h"
 #include "S47FieldRadio.h"
@@ -1028,12 +1029,49 @@ void FS47FreeformWorld::OpenShop()
  struct FCorner{const TCHAR* Title;const TCHAR* Note;TArray<const TCHAR*> Ids;};
  const FCorner Corners[]={
   {TEXT("AT THE REGISTER / GAS AND DRY CELLS"),TEXT("Fuel at the REGULAR pump outside; cans and cells here. Cigarettes in the rack behind the register."),{TEXT("fuel"),TEXT("cell"),TEXT("water"),TEXT("spare"),TEXT("cigarettes")}},
-  {TEXT("FILM COUNTER / CALICHE DRUG PHOTO AGENCY"),TEXT("Film here. Developing goes to Socorro on the Tuesday bus and back the next week: SARO's own darkroom is quicker."),{TEXT("film")}},
+  {TEXT("FILM COUNTER / CALICHE DRUG PHOTO AGENCY"),TEXT("Film here, and developing: exposed film goes to the lab in Socorro on the afternoon bus, the prints back here at noon the next day, $3 a roll. SARO's own darkroom is free and quicker."),{TEXT("film")}},
   {TEXT("SARO PARTS / ON THE COUNTY CONTRACT"),TEXT("The station's repair parts are kept back here for SARO. Fuses and foil are at the Feed & Hardware too."),{TEXT("fuse"),TEXT("relay"),TEXT("donor"),TEXT("drive_motor"),TEXT("recorder_donor"),TEXT("foil"),TEXT("tubes")}}};
  for(const FCorner& Corner:Corners)
  {
   Rows.Add(S47Kit::Section(Corner.Title));
   Rows.Add(S47Kit::Small(Corner.Note));
+  // TOWN-LAB-20261118 (TOWN-SHOPS: developing in town): exposed film left here goes to Socorro and comes back developed at noon the
+  // next day, $3 a roll (FS47Album::SendToTown); collected here, a print is the same as one collected at SARO's wet bench, for OPS.
+  if(FCString::Strcmp(Corner.Title,TEXT("FILM COUNTER / CALICHE DRUG PHOTO AGENCY"))==0&&M->Night&&M->Night->Album)
+  {
+   FS47Album& Album=*M->Night->Album;
+   const double Now=M->Freeform->Clock();
+   const int32 Away=Album.AwayInTown();const double BackAt=Album.TownBackAt();
+   int32 Back=0;for(const FS47AlbumShot& Sh:Album.Shots())Back+=Sh.IsAway()&&Now>=Sh.TownUntil?1:0;
+   if(Back>0)Rows.Add(S47Kit::Button(FString::Printf(TEXT("Collect your prints / %d back from Socorro"),Back),[this]
+   {
+    if(!M->Night||!M->Night->Album||!ShopOpen())return;
+    const TArray<FString> Got=M->Night->Album->CollectFromTown(M->Freeform->Clock());
+    FString Find;
+    for(const FString& Id:Got){const FString Line=M->Freeform->Enlarger?M->Freeform->Enlarger->Developed(Id):FString();if(Find.IsEmpty()&&!Line.IsEmpty())Find=Line;}
+    UE_LOG(LogTemp,Display,TEXT("S47: town lab: %d prints collected at the Caliche film counter"),Got.Num());
+    Change(FString::Printf(TEXT("FILM COUNTER: %d print%s back from Socorro, in your album. OPS takes them like any from the darkroom."),Got.Num(),Got.Num()==1?TEXT(""):TEXT("s"))+(Find.IsEmpty()?FString():TEXT(" ")+Find));
+    OpenShop();
+   },true,ShopOpen(),TEXT("Counter closed: open 08:00 to 20:00.")));
+   if(Away>Back&&BackAt>Now)
+   {
+    const bool bToday=FMath::FloorToDouble(BackAt/86400.)==FMath::FloorToDouble(Now/86400.);
+    Rows.Add(S47Kit::Small(FString::Printf(TEXT("%d frame%s at the lab in Socorro: back at this counter from noon %s."),Away-Back,Away-Back==1?TEXT(""):TEXT("s"),bToday?TEXT("today"):TEXT("tomorrow"))));
+   }
+   const int32 Ready=Album.TownLabReadyToSend();const int32 Cost=FS47Album::TownLabPrice(Ready);
+   if(Ready>0)Rows.Add(S47Kit::Button(FString::Printf(TEXT("Leave %d exposed frame%s for developing / $%d"),Ready,Ready==1?TEXT(""):TEXT("s"),Cost),[this]
+   {
+    if(!M->Night||!M->Night->Album||!ShopOpen())return;
+    FS47Album& A=*M->Night->Album;
+    const int32 N=A.TownLabReadyToSend(),Price=FS47Album::TownLabPrice(N);
+    if(N<=0||!M->Freeform->Spend(Price)){Change(M->Freeform->FeedbackText());OpenShop();return;}
+    A.SendToTown(FS47Album::TownLabReady(M->Freeform->Clock()));
+    UE_LOG(LogTemp,Display,TEXT("S47: town lab: %d frames left at the Caliche film counter for $%d, back at %s"),N,Price,*S47Script::PlayerClock(FS47Album::TownLabReady(M->Freeform->Clock())));
+    Change(FString::Printf(TEXT("FILM COUNTER: %d frame%s in the Socorro envelope, $%d. The prints are back here from noon tomorrow."),N,N==1?TEXT(""):TEXT("s"),Price));
+    OpenShop();
+   },false,ShopOpen()&&M->Freeform->Budget()>=Cost,
+    !ShopOpen()?FString(TEXT("Counter closed: open 08:00 to 20:00.")):FString::Printf(TEXT("It costs $%d; the budget has $%d."),Cost,M->Freeform->Budget())));
+  }
   // CAMERA-UPGRADES-20261116: the film counter also has a flash unit for the camera, paid over the counter and in hand at once
   if(FCString::Strcmp(Corner.Title,TEXT("FILM COUNTER / CALICHE DRUG PHOTO AGENCY"))==0)if(const FS47KitOffer* Fl=FS47Openings::Def(TEXT("flash")))
   {

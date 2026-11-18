@@ -302,6 +302,14 @@ void FS47FarmSite::Show(bool bShow)
  for(const auto& C:Marks)if(C.IsValid()){C->SetVisibility(bShow);C->SetHiddenInGame(!bShow);}
  for(const auto& C:Spots)if(C.IsValid()){C->SetVisibility(bShow);C->SetHiddenInGame(!bShow);C->SetCollisionEnabled(bShow?ECollisionEnabled::QueryOnly:ECollisionEnabled::NoCollision);}
  if(auto* F=Haze.Get()){F->SetVisibility(bShow);F->SetHiddenInGame(!bShow);}
+ ShowHooves(bShow);
+}
+void FS47FarmSite::ShowHooves(bool bShow)
+{
+ // FARM-HOOVES-20261118: the cattle's prints beside the farm's ring, laid on the measured ground, the same patch for the night
+ if(!bShow||!HoovesFor(Place,bField,Raked())||!M||!IsValid(M->Web.Get())){Hooves.Hide();return;}
+ const int32 Night=SiteNight();
+ Hooves.Show(M->Web.Get(),HoofRef(FindingId(),Night),HoofSpot(Middle),.6,Night*173+29,[this](double X,double Z){return GroundAt(X,Middle.Y,Z);},true);
 }
 
 void FS47FarmSite::Begin(const S47J::FObj& Saved)
@@ -1120,6 +1128,13 @@ void FS47FarmSite::CastGround(TArray<S47Cast::FGround>& Out) const
   if(D<Best){Best=D;G.At=FVector(At.X,At.Y-.015,At.Z);}
  }
  if(Best<1e9){G.Ref=FindingId()+FString::Printf(TEXT("_mark_d%d"),Night);G.Shape=S47Cast::EShape::Pad;Out.Add(G);}
+ // FARM-HOOVES-20261118: the cattle's clearest print, at the patch's point (S47HoofPrints::Layout lays the clearest there)
+ if(HoovesFor(Place,bField,Raked()))
+ {
+  S47Cast::FGround H;H.Night=Night;H.Until=ClearAt;H.Place=Title;H.Kind=TEXT("marks");H.Ref=HoofRef(FindingId(),Night);H.Shape=S47Cast::EShape::Hoof;
+  const FVector Spot=HoofSpot(Middle);H.At=FVector(Spot.X,GroundAt(Spot.X,Middle.Y,Spot.Z),Spot.Z);
+  Out.Add(H);
+ }
  const int32 Who=MarksBy();
  if(Who<0)return;
  G.Ref=FindingId()+FString::Printf(TEXT("_prints_d%d"),Night);G.TagKey=DaylightId()+TEXT("_prints");G.Who=S47Dossier::KindOfVisit(Who);

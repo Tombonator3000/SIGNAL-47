@@ -84,6 +84,10 @@ struct FS47AlbumShot
 	FString Neg, Enlarged;
 	/** -1: legacy/Story instant print; 0: exposed, 1: tank processed, 2: fixed, 3: collected. */
 	int32 LabStage = -1;
+	/** TOWN-LAB-20261118: exposed film left at the Caliche Drug film counter (FS47Album::SendToTown): the prints are back at the counter
+	 *  from this clock, collected there as developed. -1: not away. Saved as "townLab", only when away. */
+	double TownUntil = -1;
+	bool IsAway() const { return TownUntil >= 0; }
 	bool IsDeveloped() const { return LabStage < 0 || LabStage == 3; }
 	/** Where the things the story looks for are on the print (u, v from the top left), by target. */
 	TArray<TPair<FString, FVector2D>> Targets;
@@ -178,6 +182,20 @@ public:
 	 *  False when nothing could be rendered. */
 	bool ExposeFrom(const FVector& Eye, const FVector& Look, const FString& Text, const FString& Place, FString& OutId);
 	const FS47AlbumShot* PendingLabPhoto() const;
+	/** TOWN-LAB-20261118 (TOWN-SHOPS: developing in town). The film counter at Caliche Drug sends exposed film to the lab in Socorro on
+	 *  the bus, $3 a roll (TownLabPrice), and the prints are back at the counter at noon the next day (TownLabReady). Every exposed frame
+	 *  not yet in the darkroom's tank (stage 0) goes; away, it is no longer waiting at the wet bench. Collected at the counter, each is
+	 *  developed as if collected at the wet bench (stage 3), so OPS reads and pays it the same. */
+	static constexpr int32 TownLabRollPrice = 3;
+	static double TownLabReady(double DropClock);
+	static int32 TownLabPrice(int32 Frames) { return Frames <= 0 ? 0 : TownLabRollPrice * ((Frames + ROLL - 1) / ROLL); }
+	int32 TownLabReadyToSend() const;
+	int32 SendToTown(double ReadyAt);
+	int32 AwayInTown() const;
+	/** The earliest clock prints away come back (-1: none away). */
+	double TownBackAt() const;
+	/** The prints back by Clock, developed; their ids. */
+	TArray<FString> CollectFromTown(double Clock);
 	/** Advance exactly one physical bench action; stale UI actions cannot advance twice. */
 	bool AdvanceLabPhoto(const FString& Id, int32 ExpectedStage);
 	/** D45-20261110 (D45-17): light reached a print in the developer (stage 1). Back to exposed film from the same negative, so a new
