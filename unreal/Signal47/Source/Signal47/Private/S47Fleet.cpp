@@ -228,11 +228,12 @@ bool FS47Fleet::Audit(TArray<FString>& Lines)const
  bool Ok=true;auto Check=[&](bool B,const FString& N){Ok&=B;Lines.Add(FString(B?TEXT("PASS fleet: "):TEXT("FAIL fleet: "))+N);};
  if(bTripoJeep)
  {
-  Check(bReady&&NativeParts.Num()==(bJeepCab?(bJeepWheels?11:7):1),TEXT("original textured Tripo Jeep and optional complete authored cab/wheel rig bound atomically"));
+  // JEEP2-20261117: the new Jeep is one body, four wheels and its 29 cab/spare parts, bound together or not at all
+  Check(bReady&&NativeParts.Num()==(bJeep2?34:bJeepCab?(bJeepWheels?11:7):1),TEXT("original textured Tripo Jeep and optional complete authored cab/wheel rig bound atomically"));
   if(bJeepCab)Check(JeepSteering.IsValid(),TEXT("authored Jeep steering hub retained for live steering"));
   for(auto& Part:NativeParts){auto* C=Part.Get();Check(C&&C->GetStaticMesh()&&C->GetStaticMesh()->GetNumLODs()==3&&C->GetCollisionEnabled()==ECollisionEnabled::NoCollision,TEXT("three source LODs; transport collision remains explicit"));}
   const auto* Body=NativeParts.Num()?NativeParts[0].Get():nullptr;
-  Check(Body&&Body->GetStaticMesh()&&Body->GetStaticMesh()->GetName()==(bJeepWheels?TEXT("SM_TripoJeep_WheelBody"):(bJeepCab?TEXT("SM_TripoJeep_InteriorBody"):TEXT("SM_TripoFleet_ClassicJeep"))),TEXT("actual body matches complete wheel rig or fused fallback; no duplicate tyres"));
+  Check(Body&&Body->GetStaticMesh()&&Body->GetStaticMesh()->GetName()==(bJeep2?TEXT("SM_Jeep2_Body"):bJeepWheels?TEXT("SM_TripoJeep_WheelBody"):(bJeepCab?TEXT("SM_TripoJeep_InteriorBody"):TEXT("SM_TripoFleet_ClassicJeep"))),TEXT("actual body matches complete wheel rig or fused fallback; no duplicate tyres"));
   // D46-20261110 (D46-7, JEEP-FORM): the lamp anchors the switches drive lie on the body actually imported, whichever
   // front end it carries. Truck terms are metres (x, up, -nose); the body asset is Blender metres as UE cm (x, -forward, up).
   if(Body&&Body->GetStaticMesh())
@@ -244,7 +245,9 @@ bool FS47Fleet::Audit(TArray<FString>& Lines)const
   Check(bJeepWheels?(bJeepCab&&CompleteWheels):(WheelParts.IsEmpty()&&WheelAt.IsEmpty()&&WheelRadius.IsEmpty()&&ExpectedWheels.IsEmpty()),TEXT("all four native wheels installed together or absent with complete fused fallback"));
   if(bJeepWheels&&CompleteWheels)
   {
-   const TCHAR* Names[]={TEXT("SM_TripoJeep_WheelFL"),TEXT("SM_TripoJeep_WheelFR"),TEXT("SM_TripoJeep_WheelRL"),TEXT("SM_TripoJeep_WheelRR")};
+   const TCHAR* OldNames[]={TEXT("SM_TripoJeep_WheelFL"),TEXT("SM_TripoJeep_WheelFR"),TEXT("SM_TripoJeep_WheelRL"),TEXT("SM_TripoJeep_WheelRR")};
+   const TCHAR* NewNames[]={TEXT("SM_Jeep2_WheelFL"),TEXT("SM_Jeep2_WheelFR"),TEXT("SM_Jeep2_WheelRL"),TEXT("SM_Jeep2_WheelRR")};
+   const TCHAR* const* Names=bJeep2?NewNames:OldNames;
    for(int32 I=0;I<4;++I)
    {
     auto* C=WheelParts[I].Get();UStaticMesh* Mesh=C?C->GetStaticMesh():nullptr;
