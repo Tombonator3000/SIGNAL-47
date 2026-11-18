@@ -1,4 +1,5 @@
 #include "S47Happenings.h"
+#include "S47AlienVoice.h"
 #include "S47HeldView.h"
 #include "S47Album.h"
 #include "S47AnimalWarn.h"
@@ -4692,6 +4693,8 @@ void FS47Happenings::StepFigure(double Dt)
    return;
   }
   ++Now.Stage;Now.Yaw=Now.Age;
+  // ALIEN-VOICES-20261118 (CE-3): close behind, it says something that is almost a voice, before the player has turned
+  if(Now.Stage==4)S47AlienVoice::Moment(M->Audio,ES47Appearance::Contact,Now.At+FVector(0,1.6,0),.8);
   // N1110-5: the steps (and, close behind and after 02:00, the view turning to it) are its script's; the old steps only if it cannot play
   bool bScripted=false;
   {
@@ -4895,6 +4898,8 @@ bool FS47Happenings::BeginMore(const FString& Id,const FString& Variant,bool bFo
   Arm(TEXT("eyes_window"),2.8+S47Hap::SilenceLead);Now.At=EyesAt;
   FS47EventCtx Beats;Beats.Words.Add(TEXT("clock"),S47Hap::ClockText(Clock));Beats.Points.Add(TEXT("eyes"),EyesAt);
   S47EventScript::Play(M,TEXT("eyes_window"),Beats);
+  // ALIEN-VOICES-20261118 (CE-3): through the glass, low, the almost-voice
+  S47AlienVoice::Moment(M->Audio,ES47Appearance::Contact,EyesAt,.5);
   return true;
  }
  if(Id==TEXT("beam_figure"))

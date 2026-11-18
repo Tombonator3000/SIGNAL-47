@@ -851,6 +851,16 @@ void FS47DoorLoop::Knob(int32 Gate,double Seconds,double Wait)
  KnobGate=Gate;KnobT=Seconds;KnobWait=Wait;KnobTick=0;
 }
 
+TOptional<FVector> FS47DoorLoop::OutsideAt() const
+{
+ if(!Chasing()||StepsTotal<=0)return {};
+ // the steps walk from StepsA to StepsB; after the last one it stands at B
+ const double K=StepsTotal>1?FMath::Clamp(double(StepsTotal-StepsLeft)/double(StepsTotal-1),0.,1.):.5;
+ const FVector At=FMath::Lerp(StepsA,StepsB,K);
+ const double Floor=M&&M->Player?M->Player->FloorY:0.;
+ return FVector(At.X,Floor+StepsLift+1.1,At.Z);
+}
+
 bool FS47DoorLoop::StepChase(double Dt)
 {
  StepFlood(Dt);
