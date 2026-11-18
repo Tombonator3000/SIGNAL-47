@@ -81,6 +81,26 @@
     "FF_WEEK_MorningB_1": {
       "sha256": "ac1bd837ffc357a796660a2ca1f7501d3c928e06d8c2f0cca0bbdd54d9f58b47",
       "verdict": "accepted: place name Alderete heard as \"Alderator\"; all other words exact."
+    },
+    "FF_ASK_lights_farm_1": {
+      "sha256": "0a865032ad52afa6d3786efacd88e8464f887a2d402b51afef75ec91359141c2",
+      "verdict": "accepted (Tom approved 18 Nov 2026): place name Alderete heard as Alderator; seed 56."
+    },
+    "FF_ASK_carcass_2": {
+      "sha256": "4413ce5a5c80a53fe6d38d4b58b0c026c20048852f84359b257a2e95cf060e1e",
+      "verdict": "accepted (Tom approved 18 Nov 2026): in to / into; seed 56."
+    },
+    "FF_ASK_windmill_knock_2": {
+      "sha256": "1030ad694d7c641a7d759dd48789399681c86b27f8589957360a86837cd4c0f1",
+      "verdict": "accepted (Tom approved 18 Nov 2026): homophone vane/vein; seed 56."
+    },
+    "FF_ASK_school_swing_1": {
+      "sha256": "83a2a320d0de10bb431176b844c93a9d16dc1e5a5dfbd47e623302154026cf75",
+      "verdict": "accepted (Tom approved 18 Nov 2026): ja heard as Yeah; seed 56."
+    },
+    "FF_ASK_shack_1": {
+      "sha256": "edf72b64639529dd56c1ad0a7fa80d8c0ee592b95b9a7af9263e8543835b02fa",
+      "verdict": "accepted (Tom approved 18 Nov 2026): hears heard as here is; seed 56."
     }
   }
 }
