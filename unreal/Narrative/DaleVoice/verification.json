@@ -1,7 +1,7 @@
 {
   "version": 1,
-  "completed_utc": "2026-11-17T12:44:03.332055+00:00",
-  "status": "PASS",
+  "completed_utc": "2026-11-18T08:03:50.777354+00:00",
+  "status": "FAIL",
   "word_status": "CHECKED_WITH_UNRESOLVED_ASR",
   "unresolved_asr": [
     "D31_WARD_001",
@@ -13,27 +13,33 @@
     "FF_BIG_HailFirst",
     "FF_WALKIE_late_out"
   ],
-  "required_takes": 164,
-  "present_takes": 164,
+  "required_takes": 207,
+  "present_takes": 207,
   "missing": [],
-  "failures": [],
+  "failures": [
+    "FF_ASK_lights_farm_1",
+    "FF_ASK_carcass_2",
+    "FF_ASK_windmill_knock_2",
+    "FF_ASK_school_swing_1",
+    "FF_ASK_shack_1"
+  ],
   "format": "WAV PCM16 mono 48000 Hz",
   "loudness_target": "-20.0 dBFS active RMS, peak <= -2.0 dBFS",
   "by_actor": {
     "DALE": {
-      "takes": 164,
-      "seconds": 783.2
+      "takes": 207,
+      "seconds": 1060.54
     }
   },
-  "total_seconds": 783.2,
+  "total_seconds": 1060.54,
   "integrated_lufs_range": [
     -21.3,
     -18.8
   ],
   "asr_summary": {
-    "checked": 164,
-    "strict_exact": 136,
-    "normalized_exact": 144,
+    "checked": 207,
+    "strict_exact": 171,
+    "normalized_exact": 182,
     "reviewed_differences": [
       "D31_TAPE_002",
       "D31_WARD_001",
@@ -3134,6 +3140,940 @@
       },
       "problems": []
     },
+    "FF_ASK_lights_1": {
+      "actor": "DALE",
+      "voice_profile": "dale",
+      "file": "FF_ASK_lights_1.wav",
+      "sha256": "5187f1ab1f651daaa7faec95241edd12f6e478a22fae9faeaf6f9baef7560797",
+      "seed": 42,
+      "duration_seconds": 7.56,
+      "speech_start_seconds": 0.08,
+      "speech_end_seconds": 7.36,
+      "peak_dbfs": -4.151,
+      "nonsilent_rms_dbfs": -19.961,
+      "integrated_lufs": -20.0,
+      "longest_internal_pause_seconds": 0.28,
+      "asr": {
+        "engine": "faster-whisper via VoiceStudio /transcribe (accurate, en)",
+        "text": "You are there? Good. Lights off, engine off and look at the ground before you look up. What hangs in the sky goes away. What it leaves stays. Out.",
+        "strict_word_edits": 0,
+        "normalized_word_edits": 0,
+        "expected_tokens": 29
+      },
+      "problems": []
+    },
+    "FF_ASK_lights_2": {
+      "actor": "DALE",
+      "voice_profile": "dale",
+      "file": "FF_ASK_lights_2.wav",
+      "sha256": "c4f67aec6e2970bbd77971a09e1c6533db635b347756377a45bd2bebcaaa56be",
+      "seed": 42,
+      "duration_seconds": 7.65,
+      "speech_start_seconds": 0.08,
+      "speech_end_seconds": 7.45,
+      "peak_dbfs": -3.36,
+      "nonsilent_rms_dbfs": -19.93,
+      "integrated_lufs": -20.2,
+      "longest_internal_pause_seconds": 0.4,
+      "asr": {
+        "engine": "faster-whisper via VoiceStudio /transcribe (accurate, en)",
+        "text": "Stand still one minute and let your eyes come. Then you walk the edge, not the middle, and the time goes in the book before anything else. Out.",
+        "strict_word_edits": 0,
+        "normalized_word_edits": 0,
+        "expected_tokens": 28
+      },
+      "problems": []
+    },
+    "FF_ASK_lights_3": {
+      "actor": "DALE",
+      "voice_profile": "dale",
+      "file": "FF_ASK_lights_3.wav",
+      "sha256": "b4bd982af8c1460ba512d0b5e1152db50ecf9335d9e9317793f29c7e490cef04",
+      "seed": 42,
+      "duration_seconds": 6.67,
+      "speech_start_seconds": 0.08,
+      "speech_end_seconds": 6.46,
+      "peak_dbfs": -2.868,
+      "nonsilent_rms_dbfs": -19.955,
+      "integrated_lufs": -19.9,
+      "longest_internal_pause_seconds": 0.17,
+      "asr": {
+        "engine": "faster-whisper via VoiceStudio /transcribe (accurate, en)",
+        "text": "Do not chase it with the flashlight. Camera up. Elbows in. Hold your breath. A blurred picture is a picture of your nerves. Out.",
+        "strict_word_edits": 0,
+        "normalized_word_edits": 0,
+        "expected_tokens": 24
+      },
+      "problems": []
+    },
+    "FF_ASK_lights_farm_1": {
+      "actor": "DALE",
+      "voice_profile": "dale",
+      "file": "FF_ASK_lights_farm_1.wav",
+      "sha256": "5f3b6061ed2264b0736cd7cd4f9edf8fcad9d57e59ad79344f3ee7d000d80c62",
+      "seed": 52,
+      "duration_seconds": 8.12,
+      "speech_start_seconds": 0.08,
+      "speech_end_seconds": 7.92,
+      "peak_dbfs": -3.457,
+      "nonsilent_rms_dbfs": -19.989,
+      "integrated_lufs": -19.8,
+      "longest_internal_pause_seconds": 0.29,
+      "asr": {
+        "engine": "faster-whisper via VoiceStudio /transcribe (accurate, en)",
+        "text": "The Alderator plays. Rays always stopped at the Kettleguard and listened first. Dogs, stalk the windmill. When they all go quiet, you write the time.",
+        "strict_word_edits": 6,
+        "normalized_word_edits": 6,
+        "expected_tokens": 26
+      },
+      "problems": [
+        "ASR differs: 'The Alderator plays. Rays always stopped at the Kettleguard and listened first. Dogs, stalk the windmill. When they all go quiet, you write the time.'"
+      ]
+    },
+    "FF_ASK_lights_farm_2": {
+      "actor": "DALE",
+      "voice_profile": "dale",
+      "file": "FF_ASK_lights_farm_2.wav",
+      "sha256": "477120f3f4167c892ca13dc7f3038a182b021d210633e8eefc8d9ee61d4cecd2",
+      "seed": 42,
+      "duration_seconds": 6.35,
+      "speech_start_seconds": 0.09,
+      "speech_end_seconds": 6.15,
+      "peak_dbfs": -4.841,
+      "nonsilent_rms_dbfs": -19.922,
+      "integrated_lufs": -20.0,
+      "longest_internal_pause_seconds": 0.28,
+      "asr": {
+        "engine": "faster-whisper via VoiceStudio /transcribe (accurate, en)",
+        "text": "You do not go knocking on that house. You stand in the yard and you listen. The animals know before you do every time. Out.",
+        "strict_word_edits": 0,
+        "normalized_word_edits": 0,
+        "expected_tokens": 25
+      },
+      "problems": []
+    },
+    "FF_ASK_lights_caliche_1": {
+      "actor": "DALE",
+      "voice_profile": "dale",
+      "file": "FF_ASK_lights_caliche_1.wav",
+      "sha256": "1d7fe43d6c1fc374c4ffad58dfdbbd478623e306ecb938ff264d0d9a69364ac6",
+      "seed": 42,
+      "duration_seconds": 6.37,
+      "speech_start_seconds": 0.44,
+      "speech_end_seconds": 6.16,
+      "peak_dbfs": -4.801,
+      "nonsilent_rms_dbfs": -19.904,
+      "integrated_lufs": -19.9,
+      "longest_internal_pause_seconds": 0.24,
+      "asr": {
+        "engine": "faster-whisper via VoiceStudio /transcribe (accurate, en)",
+        "text": "In town you look at windows, not at the sky, who has a light on, who does not, who stands in the dark behind the glass, out.",
+        "strict_word_edits": 0,
+        "normalized_word_edits": 0,
+        "expected_tokens": 27
+      },
+      "problems": []
+    },
+    "FF_ASK_lights_caliche_2": {
+      "actor": "DALE",
+      "voice_profile": "dale",
+      "file": "FF_ASK_lights_caliche_2.wav",
+      "sha256": "5e1a96ac19fb3be0778381731f03f4a8bac457b01738f16632a09f92750a8950",
+      "seed": 42,
+      "duration_seconds": 7.41,
+      "speech_start_seconds": 0.08,
+      "speech_end_seconds": 7.22,
+      "peak_dbfs": -4.672,
+      "nonsilent_rms_dbfs": -19.961,
+      "integrated_lufs": -19.8,
+      "longest_internal_pause_seconds": 0.2,
+      "asr": {
+        "engine": "faster-whisper via VoiceStudio /transcribe (accurate, en)",
+        "text": "Walk it. Do not drive it. In town the walls throw every sound back at you. So you stop at each corner and listen which way it comes from. Out.",
+        "strict_word_edits": 0,
+        "normalized_word_edits": 0,
+        "expected_tokens": 30
+      },
+      "problems": []
+    },
+    "FF_ASK_marks_1": {
+      "actor": "DALE",
+      "voice_profile": "dale",
+      "file": "FF_ASK_marks_1.wav",
+      "sha256": "e54faa29d3dfe9dea9448b7089cffa5ed9b5eaf951b81b15c6be70a90e79488d",
+      "seed": 42,
+      "duration_seconds": 6.73,
+      "speech_start_seconds": 0.08,
+      "speech_end_seconds": 6.53,
+      "peak_dbfs": -3.196,
+      "nonsilent_rms_dbfs": -19.97,
+      "integrated_lufs": -20.1,
+      "longest_internal_pause_seconds": 0.37,
+      "asr": {
+        "engine": "faster-whisper via VoiceStudio /transcribe (accurate, en)",
+        "text": "Pressed ground does not shout. You get down low with the flashlight flat along the dirt and the marks stand up out of it, out.",
+        "strict_word_edits": 0,
+        "normalized_word_edits": 0,
+        "expected_tokens": 25
+      },
+      "problems": []
+    },
+    "FF_ASK_marks_2": {
+      "actor": "DALE",
+      "voice_profile": "dale",
+      "file": "FF_ASK_marks_2.wav",
+      "sha256": "d98c24f77d61b105632f0a63d07f01dae31cee909fabaab285dbe952eced5dbb",
+      "seed": 42,
+      "duration_seconds": 6.08,
+      "speech_start_seconds": 0.08,
+      "speech_end_seconds": 5.88,
+      "peak_dbfs": -2.32,
+      "nonsilent_rms_dbfs": -19.968,
+      "integrated_lufs": -19.7,
+      "longest_internal_pause_seconds": 0.3,
+      "asr": {
+        "engine": "faster-whisper via VoiceStudio /transcribe (accurate, en)",
+        "text": "Listen before you walk in. If the place hums, you write where it is loudest, not where you think it ought to be. Out!",
+        "strict_word_edits": 0,
+        "normalized_word_edits": 0,
+        "expected_tokens": 24
+      },
+      "problems": []
+    },
+    "FF_ASK_marks_3": {
+      "actor": "DALE",
+      "voice_profile": "dale",
+      "file": "FF_ASK_marks_3.wav",
+      "sha256": "9274b50ef4cb092e7a1c44eea92d79010084f8c784be9ccd5dca600f9c4e67c8",
+      "seed": 42,
+      "duration_seconds": 6.69,
+      "speech_start_seconds": 0.08,
+      "speech_end_seconds": 6.49,
+      "peak_dbfs": -5.189,
+      "nonsilent_rms_dbfs": -19.938,
+      "integrated_lufs": -20.0,
+      "longest_internal_pause_seconds": 0.37,
+      "asr": {
+        "engine": "faster-whisper via VoiceStudio /transcribe (accurate, en)",
+        "text": "You have plaster with you? Then pour it in the sharpest one and do not stand over it like a cow while it sets. Look around. Out.",
+        "strict_word_edits": 0,
+        "normalized_word_edits": 0,
+        "expected_tokens": 27
+      },
+      "problems": []
+    },
+    "FF_ASK_empty_1": {
+      "actor": "DALE",
+      "voice_profile": "dale",
+      "file": "FF_ASK_empty_1.wav",
+      "sha256": "7c0e39b3f74cdc54e63cb07f2184723a0dc3771c279796e25cc2ce983f1a8a7b",
+      "seed": 45,
+      "duration_seconds": 7.51,
+      "speech_start_seconds": 0.09,
+      "speech_end_seconds": 7.33,
+      "peak_dbfs": -3.387,
+      "nonsilent_rms_dbfs": -19.987,
+      "integrated_lufs": -20.0,
+      "longest_internal_pause_seconds": 0.3,
+      "asr": {
+        "engine": "faster-whisper via VoiceStudio /transcribe (accurate, en)",
+        "text": "Somebody rang it in, so you look. Once round, slow, all the way. You write what you saw with your own eyes, not what he said on the phone. Out.",
+        "strict_word_edits": 0,
+        "normalized_word_edits": 0,
+        "expected_tokens": 30
+      },
+      "problems": []
+    },
+    "FF_ASK_empty_2": {
+      "actor": "DALE",
+      "voice_profile": "dale",
+      "file": "FF_ASK_empty_2.wav",
+      "sha256": "6cbd43e54e0da5afc308d38fea3f1c25be7e113b29f3473ded4d90be14815e4b",
+      "seed": 42,
+      "duration_seconds": 5.94,
+      "speech_start_seconds": 0.08,
+      "speech_end_seconds": 5.75,
+      "peak_dbfs": -2.513,
+      "nonsilent_rms_dbfs": -19.933,
+      "integrated_lufs": -19.9,
+      "longest_internal_pause_seconds": 0.38,
+      "asr": {
+        "engine": "faster-whisper via VoiceStudio /transcribe (accurate, en)",
+        "text": "Look for tire tracks first. If nobody else drove out here tonight, you know how far the caller came to look. Out!",
+        "strict_word_edits": 0,
+        "normalized_word_edits": 0,
+        "expected_tokens": 22
+      },
+      "problems": []
+    },
+    "FF_ASK_empty_3": {
+      "actor": "DALE",
+      "voice_profile": "dale",
+      "file": "FF_ASK_empty_3.wav",
+      "sha256": "ec618a48b7fccfc40594a175eb6ba9506e236b2876ceb3456a8f011b42802842",
+      "seed": 42,
+      "duration_seconds": 4.93,
+      "speech_start_seconds": 0.08,
+      "speech_end_seconds": 4.73,
+      "peak_dbfs": -3.44,
+      "nonsilent_rms_dbfs": -19.98,
+      "integrated_lufs": -19.9,
+      "longest_internal_pause_seconds": 0.23,
+      "asr": {
+        "engine": "faster-whisper via VoiceStudio /transcribe (accurate, en)",
+        "text": "The sky is empty most of the night, mensch. The ground keeps things. Look at the ground. Out.",
+        "strict_word_edits": 0,
+        "normalized_word_edits": 0,
+        "expected_tokens": 18
+      },
+      "problems": []
+    },
+    "FF_ASK_trace_1": {
+      "actor": "DALE",
+      "voice_profile": "dale",
+      "file": "FF_ASK_trace_1.wav",
+      "sha256": "0a3c9c8627ac7f0639766dae7e52fae01afad87aa5ebe05cecbcb533f01bb789",
+      "seed": 42,
+      "duration_seconds": 7.53,
+      "speech_start_seconds": 0.08,
+      "speech_end_seconds": 7.32,
+      "peak_dbfs": -4.883,
+      "nonsilent_rms_dbfs": -19.975,
+      "integrated_lufs": -19.5,
+      "longest_internal_pause_seconds": 0.23,
+      "asr": {
+        "engine": "faster-whisper via VoiceStudio /transcribe (accurate, en)",
+        "text": "A flash and no sound, he says. Then look for what a flash leaves. Brush that is wrong on one side. All the same side gives you a direction. Out.",
+        "strict_word_edits": 0,
+        "normalized_word_edits": 0,
+        "expected_tokens": 30
+      },
+      "problems": []
+    },
+    "FF_ASK_trace_2": {
+      "actor": "DALE",
+      "voice_profile": "dale",
+      "file": "FF_ASK_trace_2.wav",
+      "sha256": "a814ed1f2c0098eb6ab73cebb5631950986d47a39c38cd715a11cc211e6ed14c",
+      "seed": 42,
+      "duration_seconds": 6.86,
+      "speech_start_seconds": 0.08,
+      "speech_end_seconds": 6.65,
+      "peak_dbfs": -3.395,
+      "nonsilent_rms_dbfs": -19.969,
+      "integrated_lufs": -19.8,
+      "longest_internal_pause_seconds": 0.57,
+      "asr": {
+        "engine": "faster-whisper via VoiceStudio /transcribe (accurate, en)",
+        "text": "Take the counter out of the case and walk slow. It ticks like a cheap clock everywhere, where it ticks faster. There you stop. Out.",
+        "strict_word_edits": 0,
+        "normalized_word_edits": 0,
+        "expected_tokens": 25
+      },
+      "problems": []
+    },
+    "FF_ASK_trace_3": {
+      "actor": "DALE",
+      "voice_profile": "dale",
+      "file": "FF_ASK_trace_3.wav",
+      "sha256": "97279798aca9fb7d8b580bbe6eda2fc1888fb758b426879abd1fb50b0ed522bc",
+      "seed": 42,
+      "duration_seconds": 6.23,
+      "speech_start_seconds": 0.08,
+      "speech_end_seconds": 6.09,
+      "peak_dbfs": -3.891,
+      "nonsilent_rms_dbfs": -19.966,
+      "integrated_lufs": -20.0,
+      "longest_internal_pause_seconds": 0.33,
+      "asr": {
+        "engine": "faster-whisper via VoiceStudio /transcribe (accurate, en)",
+        "text": "Do not walk into the middle with your big boots. The edge first. What is pressed down, you press down only once. Out.",
+        "strict_word_edits": 0,
+        "normalized_word_edits": 0,
+        "expected_tokens": 23
+      },
+      "problems": []
+    },
+    "FF_ASK_landing_1": {
+      "actor": "DALE",
+      "voice_profile": "dale",
+      "file": "FF_ASK_landing_1.wav",
+      "sha256": "69fddc1e00806212ad004062e6947549ce5f3ca27066c3581bf988a60b6c99b0",
+      "seed": 42,
+      "duration_seconds": 7.59,
+      "speech_start_seconds": 0.08,
+      "speech_end_seconds": 7.39,
+      "peak_dbfs": -2.882,
+      "nonsilent_rms_dbfs": -19.96,
+      "integrated_lufs": -20.3,
+      "longest_internal_pause_seconds": 0.26,
+      "asr": {
+        "engine": "faster-whisper via VoiceStudio /transcribe (accurate, en)",
+        "text": "Where they went out on the ground, the ground is different. Walk a wide circle with the counter on. Where it climbs you go in. Not before. Out.",
+        "strict_word_edits": 0,
+        "normalized_word_edits": 0,
+        "expected_tokens": 28
+      },
+      "problems": []
+    },
+    "FF_ASK_landing_2": {
+      "actor": "DALE",
+      "voice_profile": "dale",
+      "file": "FF_ASK_landing_2.wav",
+      "sha256": "a9005244811c5ed2c6432319e404ce7d1b81f4d985b75e3d6a62fe8aaeb2bd8d",
+      "seed": 42,
+      "duration_seconds": 6.71,
+      "speech_start_seconds": 0.08,
+      "speech_end_seconds": 6.51,
+      "peak_dbfs": -4.908,
+      "nonsilent_rms_dbfs": -19.955,
+      "integrated_lufs": -19.9,
+      "longest_internal_pause_seconds": 0.25,
+      "asr": {
+        "engine": "faster-whisper via VoiceStudio /transcribe (accurate, en)",
+        "text": "Take your bearing from the truck before you walk off. In the dark every bush is the same bush. Reyes put a stone on the hood, out.",
+        "strict_word_edits": 0,
+        "normalized_word_edits": 0,
+        "expected_tokens": 27
+      },
+      "problems": []
+    },
+    "FF_ASK_landing_3": {
+      "actor": "DALE",
+      "voice_profile": "dale",
+      "file": "FF_ASK_landing_3.wav",
+      "sha256": "62fecf1154b16096bd9cf95c55201ceafef9a57cf4ffab30486aed37f8fcbcf1",
+      "seed": 42,
+      "duration_seconds": 6.37,
+      "speech_start_seconds": 0.08,
+      "speech_end_seconds": 6.17,
+      "peak_dbfs": -3.24,
+      "nonsilent_rms_dbfs": -19.986,
+      "integrated_lufs": -19.7,
+      "longest_internal_pause_seconds": 0.29,
+      "asr": {
+        "engine": "faster-whisper via VoiceStudio /transcribe (accurate, en)",
+        "text": "You take a jar of dirt where the counter is loudest, not where it looks worst. The bench reads the jar, not your face. Out.",
+        "strict_word_edits": 0,
+        "normalized_word_edits": 0,
+        "expected_tokens": 25
+      },
+      "problems": []
+    },
+    "FF_ASK_carcass_1": {
+      "actor": "DALE",
+      "voice_profile": "dale",
+      "file": "FF_ASK_carcass_1.wav",
+      "sha256": "544e899daaf23a262e385d8ca855a0e57a1607f3f6177b2a0adfcf0c990f6157",
+      "seed": 42,
+      "duration_seconds": 6.68,
+      "speech_start_seconds": 0.08,
+      "speech_end_seconds": 6.48,
+      "peak_dbfs": -2.822,
+      "nonsilent_rms_dbfs": -20.001,
+      "integrated_lufs": -20.1,
+      "longest_internal_pause_seconds": 0.36,
+      "asr": {
+        "engine": "faster-whisper via VoiceStudio /transcribe (accurate, en)",
+        "text": "Do not look at the cow. Everybody looks at the cow. Look at the grass around her, the fence and which way the others stand. Out.",
+        "strict_word_edits": 0,
+        "normalized_word_edits": 0,
+        "expected_tokens": 26
+      },
+      "problems": []
+    },
+    "FF_ASK_carcass_2": {
+      "actor": "DALE",
+      "voice_profile": "dale",
+      "file": "FF_ASK_carcass_2.wav",
+      "sha256": "d21ea85e586e696a1240cb468c7d5c52183f79e35395894d19ac0be8cdc1aa91",
+      "seed": 52,
+      "duration_seconds": 7.21,
+      "speech_start_seconds": 0.08,
+      "speech_end_seconds": 7.04,
+      "peak_dbfs": -4.409,
+      "nonsilent_rms_dbfs": -19.927,
+      "integrated_lufs": -20.2,
+      "longest_internal_pause_seconds": 0.4,
+      "asr": {
+        "engine": "faster-whisper via VoiceStudio /transcribe (accurate, en)",
+        "text": "Count the tracks going into her. Then count the ones coming out. If the numbers are wrong, you write the numbers, not what you think. Out.",
+        "strict_word_edits": 2,
+        "normalized_word_edits": 2,
+        "expected_tokens": 27
+      },
+      "problems": [
+        "ASR differs: 'Count the tracks going into her. Then count the ones coming out. If the numbers are wrong, you write the numbers, not what you think. Out.'"
+      ]
+    },
+    "FF_ASK_carcass_3": {
+      "actor": "DALE",
+      "voice_profile": "dale",
+      "file": "FF_ASK_carcass_3.wav",
+      "sha256": "748c34607d71990f277677b2b0e9ac6ccbf3ab55081bfce6fd53184b59219ff1",
+      "seed": 42,
+      "duration_seconds": 6.45,
+      "speech_start_seconds": 0.09,
+      "speech_end_seconds": 6.25,
+      "peak_dbfs": -4.246,
+      "nonsilent_rms_dbfs": -19.984,
+      "integrated_lufs": -20.4,
+      "longest_internal_pause_seconds": 0.23,
+      "asr": {
+        "engine": "faster-whisper via VoiceStudio /transcribe (accurate, en)",
+        "text": "Hold the counter over her a while, then over the grass 10 steps off. Two numbers. The difference goes in the book. Out.",
+        "strict_word_edits": 1,
+        "normalized_word_edits": 0,
+        "expected_tokens": 23
+      },
+      "problems": []
+    },
+    "FF_ASK_stranded_1": {
+      "actor": "DALE",
+      "voice_profile": "dale",
+      "file": "FF_ASK_stranded_1.wav",
+      "sha256": "2150b85aa8f5aec57a018bda15a7a8bdb1546d4b61498faa8b0808b5d5ec1f77",
+      "seed": 42,
+      "duration_seconds": 6.66,
+      "speech_start_seconds": 0.08,
+      "speech_end_seconds": 6.45,
+      "peak_dbfs": -2.763,
+      "nonsilent_rms_dbfs": -19.971,
+      "integrated_lufs": -19.5,
+      "longest_internal_pause_seconds": 0.31,
+      "asr": {
+        "engine": "faster-whisper via VoiceStudio /transcribe (accurate, en)",
+        "text": "The sand is soft on the low side. You keep your wheels on the crown of the track or I am fetching two rigs in the morning. Out.",
+        "strict_word_edits": 0,
+        "normalized_word_edits": 0,
+        "expected_tokens": 28
+      },
+      "problems": []
+    },
+    "FF_ASK_stranded_2": {
+      "actor": "DALE",
+      "voice_profile": "dale",
+      "file": "FF_ASK_stranded_2.wav",
+      "sha256": "dbc5e5484868dbc87d49e8784771d150d6bf4eab7632190390a76efc52c2a58a",
+      "seed": 42,
+      "duration_seconds": 6.31,
+      "speech_start_seconds": 0.08,
+      "speech_end_seconds": 6.2,
+      "peak_dbfs": -4.357,
+      "nonsilent_rms_dbfs": -19.933,
+      "integrated_lufs": -20.0,
+      "longest_internal_pause_seconds": 0.36,
+      "asr": {
+        "engine": "faster-whisper via VoiceStudio /transcribe (accurate, en)",
+        "text": "Stop short of his rig, leave your lights on it and walk the last bit. You see more in your own lights than in his. Out.",
+        "strict_word_edits": 0,
+        "normalized_word_edits": 0,
+        "expected_tokens": 26
+      },
+      "problems": []
+    },
+    "FF_ASK_stranded_3": {
+      "actor": "DALE",
+      "voice_profile": "dale",
+      "file": "FF_ASK_stranded_3.wav",
+      "sha256": "28921db890781997597ddf48837463b66ad29278cd0a47013d4aa4c266dbea29",
+      "seed": 43,
+      "duration_seconds": 4.7,
+      "speech_start_seconds": 0.08,
+      "speech_end_seconds": 4.5,
+      "peak_dbfs": -5.739,
+      "nonsilent_rms_dbfs": -19.89,
+      "integrated_lufs": -20.2,
+      "longest_internal_pause_seconds": 0.16,
+      "asr": {
+        "engine": "faster-whisper via VoiceStudio /transcribe (accurate, en)",
+        "text": "If he is in the cab, good. If he is not, you look at the ground before you shout for him. Out.",
+        "strict_word_edits": 0,
+        "normalized_word_edits": 0,
+        "expected_tokens": 22
+      },
+      "problems": []
+    },
+    "FF_ASK_missing_1": {
+      "actor": "DALE",
+      "voice_profile": "dale",
+      "file": "FF_ASK_missing_1.wav",
+      "sha256": "77b7ba09c012e5f86275ab7837d3628b5f47f11e994f9013a1affcf724ebf2e3",
+      "seed": 42,
+      "duration_seconds": 7.32,
+      "speech_start_seconds": 0.08,
+      "speech_end_seconds": 7.11,
+      "peak_dbfs": -4.787,
+      "nonsilent_rms_dbfs": -19.973,
+      "integrated_lufs": -19.9,
+      "longest_internal_pause_seconds": 0.61,
+      "asr": {
+        "engine": "faster-whisper via VoiceStudio /transcribe (accurate, en)",
+        "text": "A man with a bad knee does not walk far. He drives where it is flat and out here the flat runs down into the washes. Look in the washes. Out.",
+        "strict_word_edits": 0,
+        "normalized_word_edits": 0,
+        "expected_tokens": 31
+      },
+      "problems": []
+    },
+    "FF_ASK_missing_2": {
+      "actor": "DALE",
+      "voice_profile": "dale",
+      "file": "FF_ASK_missing_2.wav",
+      "sha256": "b7472bd752e2ed0bf49b69518ef18f30ae97b35ff15fa4ac7abe9e83f0616f72",
+      "seed": 42,
+      "duration_seconds": 5.89,
+      "speech_start_seconds": 0.08,
+      "speech_end_seconds": 5.73,
+      "peak_dbfs": -4.189,
+      "nonsilent_rms_dbfs": -19.95,
+      "integrated_lufs": -19.9,
+      "longest_internal_pause_seconds": 0.24,
+      "asr": {
+        "engine": "faster-whisper via VoiceStudio /transcribe (accurate, en)",
+        "text": "Look for a truck, not for a man. A truck is big and it does not move. The man is somewhere downhill from it. Out.",
+        "strict_word_edits": 0,
+        "normalized_word_edits": 0,
+        "expected_tokens": 25
+      },
+      "problems": []
+    },
+    "FF_ASK_missing_3": {
+      "actor": "DALE",
+      "voice_profile": "dale",
+      "file": "FF_ASK_missing_3.wav",
+      "sha256": "6de3c8fc08b5f13ba7f5818ce1d26869741f5d502dd220b83803fe2abe5f916e",
+      "seed": 42,
+      "duration_seconds": 6.33,
+      "speech_start_seconds": 0.09,
+      "speech_end_seconds": 6.13,
+      "peak_dbfs": -4.404,
+      "nonsilent_rms_dbfs": -19.936,
+      "integrated_lufs": -20.2,
+      "longest_internal_pause_seconds": 0.33,
+      "asr": {
+        "engine": "faster-whisper via VoiceStudio /transcribe (accurate, en)",
+        "text": "The county wants a place and a time, not a hero. You find it, you write where and you call it in on 9 from the cab, out.",
+        "strict_word_edits": 1,
+        "normalized_word_edits": 0,
+        "expected_tokens": 28
+      },
+      "problems": []
+    },
+    "FF_ASK_windmill_knock_1": {
+      "actor": "DALE",
+      "voice_profile": "dale",
+      "file": "FF_ASK_windmill_knock_1.wav",
+      "sha256": "a2ec18c2c20997cfb549568a60759839513cebf4f68661cf3ee831cc729dc689",
+      "seed": 42,
+      "duration_seconds": 7.04,
+      "speech_start_seconds": 0.08,
+      "speech_end_seconds": 6.85,
+      "peak_dbfs": -5.233,
+      "nonsilent_rms_dbfs": -19.881,
+      "integrated_lufs": -20.2,
+      "longest_internal_pause_seconds": 0.29,
+      "asr": {
+        "engine": "faster-whisper via VoiceStudio /transcribe (accurate, en)",
+        "text": "A pump rod knocks with no wind, stand by the tower and count the knocks against your watch. If they keep time, it is not the wind. Out.",
+        "strict_word_edits": 0,
+        "normalized_word_edits": 0,
+        "expected_tokens": 28
+      },
+      "problems": []
+    },
+    "FF_ASK_windmill_knock_2": {
+      "actor": "DALE",
+      "voice_profile": "dale",
+      "file": "FF_ASK_windmill_knock_2.wav",
+      "sha256": "367e030e2dd76c942477ba02697992be734c751b028f05205ca243d17bfb149d",
+      "seed": 52,
+      "duration_seconds": 6.72,
+      "speech_start_seconds": 0.08,
+      "speech_end_seconds": 6.53,
+      "peak_dbfs": -4.178,
+      "nonsilent_rms_dbfs": -19.908,
+      "integrated_lufs": -20.4,
+      "longest_internal_pause_seconds": 0.25,
+      "asr": {
+        "engine": "faster-whisper via VoiceStudio /transcribe (accurate, en)",
+        "text": "Look at the vein before you look at the rod. A vein that does not turn and a rod that knocks, that goes in the book together. Out.",
+        "strict_word_edits": 2,
+        "normalized_word_edits": 2,
+        "expected_tokens": 28
+      },
+      "problems": [
+        "ASR differs: 'Look at the vein before you look at the rod. A vein that does not turn and a rod that knocks, that goes in the book together. Out.'"
+      ]
+    },
+    "FF_ASK_mine_knock_1": {
+      "actor": "DALE",
+      "voice_profile": "dale",
+      "file": "FF_ASK_mine_knock_1.wav",
+      "sha256": "47da7188e45b69de58f90fd0f62a8a5dc9ef2fd145c266c38a17e40d0928796c",
+      "seed": 42,
+      "duration_seconds": 5.9,
+      "speech_start_seconds": 0.08,
+      "speech_end_seconds": 5.74,
+      "peak_dbfs": -4.733,
+      "nonsilent_rms_dbfs": -19.889,
+      "integrated_lufs": -20.5,
+      "longest_internal_pause_seconds": 0.34,
+      "asr": {
+        "engine": "faster-whisper via VoiceStudio /transcribe (accurate, en)",
+        "text": "Three at a time, he says. Then you count them from the track, not from the hole. You do not go in that mine. Out.",
+        "strict_word_edits": 0,
+        "normalized_word_edits": 0,
+        "expected_tokens": 25
+      },
+      "problems": []
+    },
+    "FF_ASK_mine_knock_2": {
+      "actor": "DALE",
+      "voice_profile": "dale",
+      "file": "FF_ASK_mine_knock_2.wav",
+      "sha256": "abb65cb7431c43fdc737ffc6407cfd241ff2f53df05274cdcd650f58ade10c79",
+      "seed": 42,
+      "duration_seconds": 6.38,
+      "speech_start_seconds": 0.08,
+      "speech_end_seconds": 6.18,
+      "peak_dbfs": -4.967,
+      "nonsilent_rms_dbfs": -19.939,
+      "integrated_lufs": -20.0,
+      "longest_internal_pause_seconds": 0.24,
+      "asr": {
+        "engine": "faster-whisper via VoiceStudio /transcribe (accurate, en)",
+        "text": "Listen from the track. Write how long between the threes with your watch, not with your nerves, not one step nearer. Out.",
+        "strict_word_edits": 0,
+        "normalized_word_edits": 0,
+        "expected_tokens": 22
+      },
+      "problems": []
+    },
+    "FF_ASK_school_swing_1": {
+      "actor": "DALE",
+      "voice_profile": "dale",
+      "file": "FF_ASK_school_swing_1.wav",
+      "sha256": "532768d3836e3bbb57280718be09969eb53f966a31b1ea64d0a94dfd0c216e9b",
+      "seed": 52,
+      "duration_seconds": 5.61,
+      "speech_start_seconds": 0.08,
+      "speech_end_seconds": 5.4,
+      "peak_dbfs": -4.752,
+      "nonsilent_rms_dbfs": -19.968,
+      "integrated_lufs": -19.4,
+      "longest_internal_pause_seconds": 0.09,
+      "asr": {
+        "engine": "faster-whisper via VoiceStudio /transcribe (accurate, en)",
+        "text": "The swings. Yeah, look at the sand under them before you look at the swings. Small feet, leaf, prints, too. Out.",
+        "strict_word_edits": 2,
+        "normalized_word_edits": 2,
+        "expected_tokens": 21
+      },
+      "problems": [
+        "ASR differs: 'The swings. Yeah, look at the sand under them before you look at the swings. Small feet, leaf, prints, too. Out.'"
+      ]
+    },
+    "FF_ASK_school_swing_2": {
+      "actor": "DALE",
+      "voice_profile": "dale",
+      "file": "FF_ASK_school_swing_2.wav",
+      "sha256": "6b2c8083a8777f84a219fdd059a4ac0482f535edd5b69dec3911c2d214381cfe",
+      "seed": 42,
+      "duration_seconds": 6.45,
+      "speech_start_seconds": 0.08,
+      "speech_end_seconds": 6.25,
+      "peak_dbfs": -4.783,
+      "nonsilent_rms_dbfs": -19.936,
+      "integrated_lufs": -19.9,
+      "longest_internal_pause_seconds": 0.42,
+      "asr": {
+        "engine": "faster-whisper via VoiceStudio /transcribe (accurate, en)",
+        "text": "Stand at the fence and wait for it. If it goes again, you write which swing and the time and that there was no wind. Out.",
+        "strict_word_edits": 0,
+        "normalized_word_edits": 0,
+        "expected_tokens": 26
+      },
+      "problems": []
+    },
+    "FF_ASK_cairn_stones_1": {
+      "actor": "DALE",
+      "voice_profile": "dale",
+      "file": "FF_ASK_cairn_stones_1.wav",
+      "sha256": "b4498587bd4222454b76f1883f85cd884d1c8f1312d06ac9c615168fae7f3e77",
+      "seed": 42,
+      "duration_seconds": 5.8,
+      "speech_start_seconds": 0.08,
+      "speech_end_seconds": 5.59,
+      "peak_dbfs": -5.84,
+      "nonsilent_rms_dbfs": -19.878,
+      "integrated_lufs": -20.0,
+      "longest_internal_pause_seconds": 0.21,
+      "asr": {
+        "engine": "faster-whisper via VoiceStudio /transcribe (accurate, en)",
+        "text": "Somebody laid stones? Then you count the stones and see which way the ring is open. You do not move one. Out!",
+        "strict_word_edits": 0,
+        "normalized_word_edits": 0,
+        "expected_tokens": 22
+      },
+      "problems": []
+    },
+    "FF_ASK_cairn_stones_2": {
+      "actor": "DALE",
+      "voice_profile": "dale",
+      "file": "FF_ASK_cairn_stones_2.wav",
+      "sha256": "fa5bc733cd5248055a5854c5641ef4ec571c35cb07f765e0a8f7a994cb171e24",
+      "seed": 42,
+      "duration_seconds": 6.28,
+      "speech_start_seconds": 0.08,
+      "speech_end_seconds": 6.15,
+      "peak_dbfs": -5.0,
+      "nonsilent_rms_dbfs": -19.967,
+      "integrated_lufs": -20.2,
+      "longest_internal_pause_seconds": 0.4,
+      "asr": {
+        "engine": "faster-whisper via VoiceStudio /transcribe (accurate, en)",
+        "text": "Look at the ground where the stones were before, not at the ring. A moved stone leaves a dark patch where it lay. Out.",
+        "strict_word_edits": 0,
+        "normalized_word_edits": 0,
+        "expected_tokens": 24
+      },
+      "problems": []
+    },
+    "FF_ASK_trough_birds_1": {
+      "actor": "DALE",
+      "voice_profile": "dale",
+      "file": "FF_ASK_trough_birds_1.wav",
+      "sha256": "a2931799057413f561653bcfd0a73033de21f91f524f232e5d30bc98eb949ff7",
+      "seed": 42,
+      "duration_seconds": 6.29,
+      "speech_start_seconds": 0.08,
+      "speech_end_seconds": 6.16,
+      "peak_dbfs": -4.734,
+      "nonsilent_rms_dbfs": -19.87,
+      "integrated_lufs": -20.0,
+      "longest_internal_pause_seconds": 0.24,
+      "asr": {
+        "engine": "faster-whisper via VoiceStudio /transcribe (accurate, en)",
+        "text": "Dead birds at water. You do not touch them with your hands. Look at the water, the salt and the ground around it. Out.",
+        "strict_word_edits": 0,
+        "normalized_word_edits": 0,
+        "expected_tokens": 24
+      },
+      "problems": []
+    },
+    "FF_ASK_trough_birds_2": {
+      "actor": "DALE",
+      "voice_profile": "dale",
+      "file": "FF_ASK_trough_birds_2.wav",
+      "sha256": "88ac0f55b721ec99132149d21d56feee4e6d6d9c6b5ea176869d8b9b4300ea86",
+      "seed": 42,
+      "duration_seconds": 6.42,
+      "speech_start_seconds": 0.08,
+      "speech_end_seconds": 6.24,
+      "peak_dbfs": -4.402,
+      "nonsilent_rms_dbfs": -19.969,
+      "integrated_lufs": -20.1,
+      "longest_internal_pause_seconds": 0.25,
+      "asr": {
+        "engine": "faster-whisper via VoiceStudio /transcribe (accurate, en)",
+        "text": "Hold the counter low over the trough, then 10 steps off, 2 numbers, you write both and which way the birds lie, out.",
+        "strict_word_edits": 2,
+        "normalized_word_edits": 0,
+        "expected_tokens": 23
+      },
+      "problems": []
+    },
+    "FF_ASK_mill_1": {
+      "actor": "DALE",
+      "voice_profile": "dale",
+      "file": "FF_ASK_mill_1.wav",
+      "sha256": "f104337bc5c6f7c6fc941606afa05c0526a337abc57c9b9fd2bac9e028eb8afe",
+      "seed": 42,
+      "duration_seconds": 5.47,
+      "speech_start_seconds": 0.08,
+      "speech_end_seconds": 5.27,
+      "peak_dbfs": -4.651,
+      "nonsilent_rms_dbfs": -19.963,
+      "integrated_lufs": -19.8,
+      "longest_internal_pause_seconds": 0.25,
+      "asr": {
+        "engine": "faster-whisper via VoiceStudio /transcribe (accurate, en)",
+        "text": "At the windmill, you stand still and let the set listen. You do not wave it around like a flashlight. Out.",
+        "strict_word_edits": 0,
+        "normalized_word_edits": 0,
+        "expected_tokens": 21
+      },
+      "problems": []
+    },
+    "FF_ASK_mill_2": {
+      "actor": "DALE",
+      "voice_profile": "dale",
+      "file": "FF_ASK_mill_2.wav",
+      "sha256": "14cf93705875aa4c9bd12a3dbbacf83bbd5b7501471dcca6af3946a112824b39",
+      "seed": 42,
+      "duration_seconds": 5.63,
+      "speech_start_seconds": 0.08,
+      "speech_end_seconds": 5.43,
+      "peak_dbfs": -5.127,
+      "nonsilent_rms_dbfs": -19.89,
+      "integrated_lufs": -19.7,
+      "longest_internal_pause_seconds": 0.13,
+      "asr": {
+        "engine": "faster-whisper via VoiceStudio /transcribe (accurate, en)",
+        "text": "Three short ones. Count them against your watch. If the gap is the same each time, it is not the wind. Out.",
+        "strict_word_edits": 0,
+        "normalized_word_edits": 0,
+        "expected_tokens": 22
+      },
+      "problems": []
+    },
+    "FF_ASK_shack_1": {
+      "actor": "DALE",
+      "voice_profile": "dale",
+      "file": "FF_ASK_shack_1.wav",
+      "sha256": "ab4dfbb25722c842740c355b358c6e1dde3e45832d3847c8643528c7b62bdb97",
+      "seed": 52,
+      "duration_seconds": 5.04,
+      "speech_start_seconds": 0.08,
+      "speech_end_seconds": 4.83,
+      "peak_dbfs": -3.856,
+      "nonsilent_rms_dbfs": -19.932,
+      "integrated_lufs": -20.0,
+      "longest_internal_pause_seconds": 0.42,
+      "asr": {
+        "engine": "faster-whisper via VoiceStudio /transcribe (accurate, en)",
+        "text": "At the shack you keep your thumb off the button. The set here is better when you are quiet. Out.",
+        "strict_word_edits": 2,
+        "normalized_word_edits": 2,
+        "expected_tokens": 19
+      },
+      "problems": [
+        "ASR differs: 'At the shack you keep your thumb off the button. The set here is better when you are quiet. Out.'"
+      ]
+    },
+    "FF_ASK_shack_2": {
+      "actor": "DALE",
+      "voice_profile": "dale",
+      "file": "FF_ASK_shack_2.wav",
+      "sha256": "796c648713c5feb65ad12bfed8f53c2432fcbf26a128523e0fde4f90e5d48770",
+      "seed": 44,
+      "duration_seconds": 5.1,
+      "speech_start_seconds": 0.08,
+      "speech_end_seconds": 4.93,
+      "peak_dbfs": -2.484,
+      "nonsilent_rms_dbfs": -19.981,
+      "integrated_lufs": -19.9,
+      "longest_internal_pause_seconds": 0.3,
+      "asr": {
+        "engine": "faster-whisper via VoiceStudio /transcribe (accurate, en)",
+        "text": "Listen at the shack and you go no further than the fix tells you. Not one meter, I mean it, out.",
+        "strict_word_edits": 0,
+        "normalized_word_edits": 0,
+        "expected_tokens": 21
+      },
+      "problems": []
+    },
     "FF_BIG_DaleLast": {
       "actor": "DALE",
       "voice_profile": "dale",
@@ -3686,6 +4626,28 @@
         "strict_word_edits": 0,
         "normalized_word_edits": 0,
         "expected_tokens": 18
+      },
+      "problems": []
+    },
+    "dale_ce5_warn": {
+      "actor": "DALE",
+      "voice_profile": "dale",
+      "file": "dale_ce5_warn.wav",
+      "sha256": "a3c4f0f07feeca08e1b2ae4c5b9063726dcd3edcbfe0d4babba9502833e1c59d",
+      "seed": 42,
+      "duration_seconds": 6.36,
+      "speech_start_seconds": 0.08,
+      "speech_end_seconds": 6.15,
+      "peak_dbfs": -4.744,
+      "nonsilent_rms_dbfs": -19.931,
+      "integrated_lufs": -20.2,
+      "longest_internal_pause_seconds": 0.45,
+      "asr": {
+        "engine": "faster-whisper via VoiceStudio /transcribe (accurate, en)",
+        "text": "Hey, whatever you just did, don't do it again. You don't wave at a thing like that, you don't know what you're saying yes to.",
+        "strict_word_edits": 0,
+        "normalized_word_edits": 0,
+        "expected_tokens": 25
       },
       "problems": []
     }
