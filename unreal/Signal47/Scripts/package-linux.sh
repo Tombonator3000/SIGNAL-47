@@ -6,6 +6,8 @@ OUT=${1:-$HOME/scratch-bm/Signal47-build}
 P="$(cd "$(dirname "$0")/.." && pwd)/Signal47.uproject"
 python3 "$(dirname "$P")/Scripts/unreal_guard.py" require-idle
 mkdir -p "$(dirname "$P")/Saved/Logs"
+# Field notebook art lives in git-ignored Content/WebData/art; stage it so every package carries it (flat fallback if this fails).
+python3 "$(dirname "$P")/Tools/webexport/fieldnotebook_art.py" || echo "package-linux: fieldnotebook art not staged; notebook falls back to its flat drawing" >&2
 BUILD_LOG=$(mktemp "$(dirname "$P")/Saved/Logs/package-linux.XXXXXXXX.log")
 # UE 5.8's Zen oplog staging can stall after a recook. Cook loose packages for the
 # normal IoStore container writer instead; this does not change the shipped renderer.

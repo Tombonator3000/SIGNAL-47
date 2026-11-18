@@ -84,8 +84,9 @@ def stage():
     n = 0
     book = g('bokoppslag.png')
     if book.size != (1536, 1024) or book.getchannel('A').getbbox() != BOOK_CROP:
-        sys.exit('fieldnotebook art: bokoppslag.png is not the one measured (%s, %s); SS47Notebook FS47NbArt needs new numbers'
-                 % (book.size, book.getchannel('A').getbbox()))
+        print('fieldnotebook art: WARNING bokoppslag.png is not the one measured (%s, %s); SS47Notebook FS47NbArt needs new numbers; the notebook keeps its flat drawing'
+              % (book.size, book.getchannel('A').getbbox()), file=sys.stderr)
+        return 0
     book = bleed(book.crop(BOOK_CROP))
     n += save(book.crop((0, 0, BOOK_CUT, book.size[1])), 'nb_book_left')
     n += save(book.crop((BOOK_CUT, 0, book.size[0], book.size[1])), 'nb_book_right')
