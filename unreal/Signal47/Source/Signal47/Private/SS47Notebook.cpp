@@ -237,15 +237,40 @@ namespace
 		L.bCharging = !F.bOn && M->IsFreeform() && M->Freeform.IsValid() && M->Freeform->Field.IsValid() && M->Freeform->Field->LampCharging();
 		return true;
 	}
+	// NOTEBOOK-FIX-20261118: a 1986 lamp has no battery gauge: the notebook says how the battery feels, not a percentage (the game's
+	// battery itself is unchanged)
+	const TCHAR* BatteryWord(int32 Pct) { return Pct >= 70 ? TEXT("Fresh") : Pct >= 40 ? TEXT("Good") : Pct >= 15 ? TEXT("Weak") : TEXT("Dying"); }
+	// a lamp's given words with each "NN%" as its word (US47Flow::KitItems writes "Off / 80%" and "Battery 80%.")
+	FString NoPercent(const FString& S)
+	{
+		FString Out;
+		for (int32 I = 0; I < S.Len(); ++I)
+		{
+			int32 E = I;
+			while (E < S.Len() && FChar::IsDigit(S[E])) ++E;
+			if (E > I && E < S.Len() && S[E] == TEXT('%') && (I == 0 || !FChar::IsDigit(S[I - 1])))
+			{
+				FString Word = BatteryWord(FCString::Atoi(*S.Mid(I, E - I)));
+				if (I > 0 && S[I - 1] == TEXT(' ') && Out.Len() > 1 && Out[Out.Len() - 2] != TEXT('/')) Word = Word.ToLower(); // within a sentence
+				Out += Word;
+				I = E;
+				continue;
+			}
+			Out.AppendChar(S[I]);
+		}
+		return Out;
+	}
+	bool IsLamp(const FS47KitItem& K) { return K.Id == TEXT("flashlight") || (K.Id.IsEmpty() && K.Art == TEXT("flashlight")); }
 	// the lamp's line on the kit page, live (US47Flow::KitItems' words); the line the page was given while there is no lamp
 	FString LampLine(const FS47KitItem& K)
 	{
 		FLampNow L;
-		if (!LampNow(L)) return K.State;
+		if (!LampNow(L)) return NoPercent(K.State);
 		const TCHAR* Word = L.bOn ? TEXT("On") : L.bCharging ? TEXT("Charging") : TEXT("Off");
-		return L.bBattery ? FString::Printf(TEXT("%s / %d%%"), Word, L.Pct) : FString(Word);
+		return L.bBattery ? FString::Printf(TEXT("%s / %s"), Word, BatteryWord(L.Pct)) : FString(Word);
 	}
-	bool IsLamp(const FS47KitItem& K) { return K.Id == TEXT("flashlight") || (K.Id.IsEmpty() && K.Art == TEXT("flashlight")); }
+	// a kit item's note as the notebook writes it (the lamp's without a percentage)
+	FString KitNote(const FS47KitItem& K) { return IsLamp(K) ? NoPercent(K.Note) : K.Note; }
 
 	// the four arrow keys' arrows, drawn (VT323 has none)
 	class SArrows : public SLeafWidget
@@ -1781,7 +1806,7 @@ void SS47Notebook::Build()
 						.Text(IsLamp(K) ? TAttribute<FText>::CreateLambda([K] { return FText::FromString(LampLine(K)); }) : TAttribute<FText>(FText::FromString(K.State)))
 						.Font(Type(bLarge ? 16 : 14)).ColorAndOpacity(UseInk()).AutoWrapText(true)]
 				])];
-			Read.Add((K.bNow ? TEXT("Now. ") : TEXT("")) + K.Name + (K.State.IsEmpty() ? FString() : TEXT(". ") + K.State));
+			Read.Add((K.bNow ? TEXT("Now. ") : TEXT("")) + K.Name + (K.State.IsEmpty() ? FString() : TEXT(". ") + (IsLamp(K) ? NoPercent(K.State) : K.State)));
 		}
 		LeftSlot->SetContent(Lay(Head(TEXT("Equipment and supplies"), FString::Printf(TEXT("%d %s"), X.Kit->Num(), X.Kit->Num() == 1 ? TEXT("ITEM") : TEXT("ITEMS"))), L, LeftScroll));
 	}
@@ -2041,7 +2066,7 @@ void SS47Notebook::BuildRight()
 		bool bIcon = false;
 		UTexture2D* Pic = KitPicture(K, &bIcon);
 		FString Lead, Rest;
-		SplitNote(K.Note, Lead, Rest);
+		SplitNote(KitNote(K), Lead, Rest);
 		if (IsLamp(K) && Art->Flashlight)
 		{
 			// FIELDNOTEBOOK-ART-20261118 (DESIGN.md, Konsepter/kit.png): the flashlight drawn large (lommelykt.png), its name, where it is,
@@ -2063,7 +2088,7 @@ void SS47Notebook::BuildRight()
 				if (!LampNow(L)) { FString Word, Tail; return FText::FromString((Lamp.State.Split(TEXT(" / "), &Word, &Tail) ? Word : Lamp.State).ToUpper()); }
 				return FText::FromString(L.bOn ? TEXT("ON") : L.bCharging ? TEXT("CHARGING") : TEXT("OFF"));
 			}))];
-			Rt->AddSlot().AutoHeight()[Field(TEXT("BATTERY"), TAttribute<FText>::CreateLambda([] { FLampNow L; return FText::FromString(LampNow(L) ? FString::Printf(TEXT("%d%%"), L.Pct) : FString()); }),
+			Rt->AddSlot().AutoHeight()[Field(TEXT("BATTERY"), TAttribute<FText>::CreateLambda([] { FLampNow L; return FText::FromString(LampNow(L) ? FString(BatteryWord(L.Pct)).ToUpper() : FString()); }),
 				TAttribute<EVisibility>::CreateLambda([] { FLampNow L; return LampNow(L) && L.bBattery ? EVisibility::Visible : EVisibility::Collapsed; }))];
 			Rt->AddSlot().AutoHeight().Padding(0, P(10), 0, 0)[SNew(STextBlock).Text(FText::FromString(Lead)).Font(Hand(28)).ColorAndOpacity(InkBlue()).AutoWrapText(true).LineHeightPercentage(LinePercent(Hand(28), 30))];
 			RightSlot->SetContent(SNew(SCanvas)
@@ -2097,7 +2122,7 @@ void SS47Notebook::BuildRight()
 			if (Pic) Pg->AddSlot().Position(P2(50, 40)).Size(P2(260, 250))[Large];
 			RightSlot->SetContent(Pg);
 		}
-		Readings({ K.Name, IsLamp(K) ? LampLine(K) : K.State, K.Note });
+		Readings({ K.Name, IsLamp(K) ? LampLine(K) : K.State, KitNote(K) });
 		// (the kit's own keys, as they work in play: the notebook closes and the key is pressed)
 		if (K.Art == TEXT("camera")) Acts.Add({ S47Keys::Label(TEXT("camera")), TEXT("RAISE"), [this] { Press(S47Keys::Key(TEXT("camera"), 0)); } });
 		// (the switch as it is now: Freeform's line is «On / 80%», so the word, not the whole line)
@@ -3123,8 +3148,11 @@ bool SS47Notebook::SelfTest(TArray<FString>& Lines)
 		Drawn->Choose(0); Drawn->BuildRight(); Flat->Choose(0); Flat->BuildRight();
 		Check(TEXT("art: the lamp's page is built either way"), Drawn->Chosen() == 0 && Flat->Chosen() == 0 && IsLamp(Lamp) && !IsLamp(Fitted));
 		FLampNow L;
-		if (!LampNow(L)) Check(TEXT("art: the lamp's line as given while no lamp is in hand"), LampLine(Lamp) == TEXT("Off / 80%"), LampLine(Lamp));
+		if (!LampNow(L)) Check(TEXT("art: the lamp's line as given while no lamp is in hand"), LampLine(Lamp) == TEXT("Off / Fresh"), LampLine(Lamp));
 		else Check(TEXT("art: the lamp's line live"), LampLine(Lamp).StartsWith(L.bOn ? TEXT("On") : L.bCharging ? TEXT("Charging") : TEXT("Off")), LampLine(Lamp));
+		Check(TEXT("lamp: the battery in words, no percentage"), FString(BatteryWord(100)) == TEXT("Fresh") && FString(BatteryWord(55)) == TEXT("Good") && FString(BatteryWord(20)) == TEXT("Weak")
+			&& FString(BatteryWord(3)) == TEXT("Dying") && NoPercent(TEXT("Charging / 39%")) == TEXT("Charging / Weak") && NoPercent(TEXT("It runs. Battery 80%. Dry cells: 2.")) == TEXT("It runs. Battery fresh. Dry cells: 2.")
+			&& !LampLine(Lamp).Contains(TEXT("%")), NoPercent(TEXT("It runs. Battery 80%. Dry cells: 2.")));
 		Drawn->Show(TEXT("papers")); Flat->Show(TEXT("papers"));
 		Check(TEXT("art: the originals on the sheet or the paper, scrolling"), Drawn->Count() == 1 && Flat->Count() == 1 && Drawn->RightScroll.IsValid() && Flat->RightScroll.IsValid());
 		IFileManager::Get().DeleteDirectory(*Root, false, true);
