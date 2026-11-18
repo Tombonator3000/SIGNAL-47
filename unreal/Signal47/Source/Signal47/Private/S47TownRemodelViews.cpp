@@ -206,3 +206,39 @@ void S47BeginTownRemodelViews(AS47Web* W)
 		State->Phase = STV::EPhase::Shot;
 	}, .1f, true);
 }
+
+void S47BeginTownRemodelTest(AS47Web* W)
+{
+	if (!W || !FParse::Param(FCommandLine::Get(), TEXT("S47TownRemodelTest"))) return;
+	const TSharedRef<FTimerHandle> Timer = MakeShared<FTimerHandle>();
+	const TSharedRef<double> Ready = MakeShared<double>(0);
+	const TWeakObjectPtr<AS47Web> Self = W;
+	W->GetWorldTimerManager().SetTimer(*Timer, [Self, Timer, Ready]
+	{
+		AS47Web* Web = Self.Get();
+		US47Main* M = Web ? US47Main::Get(Web) : nullptr;
+		if (!M || !M->Flow || !M->Story || !M->World || !M->Player) return;
+		if (S47Startup::Blocking() || M->Flow->bStarting || M->World->bBusy || M->Mode != US47Main::EMode::Play) return;
+		const double Now = FPlatformTime::Seconds();
+		if (*Ready == 0)
+		{
+			// Caliche's walk first, and a moment for the town's own start (its day, its doors).
+			if (M->ModalOpen() && M->UI) M->UI->Close(true);
+			if (M->World->bDriving) M->World->StopDriving();
+			if (M->World->Area != TEXT("diner")) M->World->Enter(TEXT("diner"));
+			*Ready = Now;
+			return;
+		}
+		if (Now - *Ready < 4.0) return;
+		Web->GetWorldTimerManager().ClearTimer(*Timer);
+		TArray<FString> Lines;
+		const bool bOk = S47TownRemodel::WorldTest(M, Lines);
+		for (const FString& L : Lines)
+		{
+			if (L.StartsWith(TEXT("FAIL"))) { UE_LOG(LogS47TownRemodelViews, Error, TEXT("S47: %s"), *L); }
+			else { UE_LOG(LogS47TownRemodelViews, Display, TEXT("S47: %s"), *L); }
+		}
+		if (bOk) { UE_LOG(LogS47TownRemodelViews, Display, TEXT("S47: town remodel test PASS (%d lines)"), Lines.Num()); FPlatformMisc::RequestExit(false); }
+		else FPlatformMisc::RequestExitWithStatus(false, 1);
+	}, .1f, true);
+}

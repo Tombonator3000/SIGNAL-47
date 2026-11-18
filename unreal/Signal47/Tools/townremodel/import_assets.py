@@ -9,6 +9,7 @@ Miljø:
                             (standard ~/Assets/townremodel-20261118/<id>)
   S47_TOWNREMODEL_REPORT    JSON-rapport (standard ~/scratch-bm/townremodel/import-<id>-<klokke>.json); skal ende "status": "PASS"
   S47_TOWNREMODEL_TEXROOTS  ekstra røtter for teksturstier (kolonliste), i tillegg til utmappa og repoet
+  S47_TOWNREMODEL_ONLY_MATERIALS  kommaliste med materialnavn: bare disse lages på nytt i den stående mappa (ingen mesh, ingen kontrakt)
   S47_TOWNREMODEL_FORCE=1   importer selv om kontrakten feiler reglene (bare til bilder). En kontrakt som feiler reglene legges
                             ALDRI i Config/TownRemodel (da ville selvtesten i flettegaten feile og den ville blitt pakket): den
                             legges i ~/scratch-bm/townremodel/forced/<id>.json og modellen i /Game/TownRemodel/_Forced_<Id>
@@ -104,7 +105,7 @@ for key in ('materials_file', 'export_dir'):
     value = str(contract.get(key, ''))
     if value and (not FILE.match(value) or '..' in value):
         bad.append([key, value])
-if bad or not contract.get('parts'):
+if bad or not contract.get('parts'):  # (navnene kontrolleres også ved bare-materialer)
     stop('contract names are not plain file names', bad)
 # En tvunget import av en kontrakt som feiler reglene får sin egen mappe: den stående, godkjente modellen og kontrakten i
 # Config/TownRemodel blir stående urørt og hører fortsatt sammen. Spillet leser mappa bare med -S47TownRemodelForce.
@@ -112,11 +113,13 @@ if rule_fails:
     FINAL = '/Game/TownRemodel/_Forced_' + BUILDING.capitalize()
     R.report['dest'] = FINAL
 export_dir = SOURCE / contract.get('export_dir', '')
+if contract.get('parts') and not (export_dir / str(contract['parts'][0].get('fbx'))).is_file() and (SOURCE / 'Export' / str(contract['parts'][0].get('fbx'))).is_file():
+    export_dir = SOURCE / 'Export'  # (FBX-filene i Export/ ved siden av kontrakten)
 rows = json.loads((SOURCE / contract.get('materials_file', BUILDING + '-materials.json')).read_text())
 if any(not re.match(r'^M_TR_%s_[A-Za-z0-9_]+$' % BUILDING.capitalize(), str(row.get('name', ''))) for row in rows):
     stop('material names must be M_TR_%s_<Name>' % BUILDING.capitalize(), [row.get('name') for row in rows])
 # Et gammelt, avbrutt forsøk ryddes bort; den stående modellen (FINAL) røres ikke før alt har bestått.
-if R.E.does_directory_exist(DEST):
+if R.E.does_directory_exist(DEST) and not os.environ.get('S47_TOWNREMODEL_ONLY_MATERIALS'):
     R.E.delete_directory(DEST)
 # Teksturstiene i radene er relative: til utmappa, til repoet (texture_root "repo": Docs/Design/World/Textures_20261112,
 # Tools/townbuildings/textures, unreal/ArtSource/...) eller til en rot i S47_TOWNREMODEL_TEXROOTS (kolonliste, f.eks. modellørens
@@ -124,6 +127,56 @@ if R.E.does_directory_exist(DEST):
 REPO = HERE.parents[3]
 ROOTS = [SOURCE, REPO, REPO / 'unreal'] + [Path(p) for p in os.environ.get('S47_TOWNREMODEL_TEXROOTS', '').split(':') if p]
 R.report['textures_missing'] = []
+
+
+def normalise(row):
+    """Radene slik import_recipe.material leser dem, uansett hvilken av modellørenes skrivemåter raden har.
+
+    Gjennomsiktig: `alpha` er oppskriftens felt; `opacity` (radio) og `blend: translucent` (kino) betyr det samme. Glass: hver plass
+    som heter ...Glass er gjennomsiktig, tosidig og blank (prosjektets vindusglass: en translucent flate med lav Opacity som lyses per
+    piksel, så et opplyst rom leses gjennom den om natta og himmelen speiles svakt om dagen), også når raden ikke sier det.
+    Glød: `emission` + `emission_strength` er oppskriftens felt; `emissive` som farge med `glow_max` (kino) betyr det samme."""
+    name = row['name']
+    translucent = row.get('alpha_mode') == 'translucent' or row.get('blend') == 'translucent'
+    glass = name.endswith('Glass') and not row.get('opacity_from_base_color')
+    if 'alpha' not in row and not row.get('opacity_from_base_color') and (translucent or glass):
+        row['alpha'] = float(row.get('opacity', 0.16))
+    if glass:
+        row['alpha'] = min(float(row.get('alpha', 0.16)), 0.22)
+        row['two_sided'] = True
+        row['roughness'] = min(float(row.get('roughness', 0.05)), 0.08)
+        row['specular'] = max(float(row.get('specular', 0.5)), 0.5)
+    if 'emission' not in row:
+        e = row.get('emissive_color_linear') or row.get('emissive')
+        if isinstance(e, (list, tuple)) and len(e) >= 3 and max(e[:3]) > 0:
+            row['emission'] = list(e[:3]) + [1]
+            row['emission_strength'] = float(row.get('glow_max', 1) or 1)
+    return row
+
+
+ONLY = [n for n in os.environ.get('S47_TOWNREMODEL_ONLY_MATERIALS', '').split(',') if n]
+rows = [normalise(row) for row in rows]
+if ONLY:
+    # Bare disse materialene lages på nytt, på plass i den stående mappa: ingen mesh røres, kontrakten installeres ikke.
+    rows = [row for row in rows if row['name'] in ONLY]
+    for row in rows:
+        for role, filename in list(row.get('textures', {}).items()):
+            found = next((root / filename for root in ROOTS if (root / filename).is_file()), None)
+            if found is None:
+                del row['textures'][role]
+            else:
+                row['textures'][role] = str(found)
+    done = []
+    for row in rows:
+        R.material(row, FINAL + '/Materials', SOURCE)
+        done.append(row['name'])
+    R.report.update({'status': 'PASS' if len(done) == len(ONLY) else 'FAIL', 'materials_only': done})
+    R.flush()
+    if len(done) != len(ONLY):
+        raise AssertionError('S47 TOWN REMODEL MATERIALS FAIL ' + json.dumps([ONLY, done]))
+    unreal.log('S47 TOWN REMODEL MATERIALS PASS ' + json.dumps(done))
+    rows = []
+    contract['parts'] = []
 for row in rows:
     for role, filename in list(row.get('textures', {}).items()):
         found = next((root / filename for root in ROOTS if (root / filename).is_file()), None) if not Path(filename).is_absolute() else Path(filename)
@@ -194,44 +247,45 @@ for part in contract['parts']:
         R.report['meshes'].append({'asset': mesh.get_path_name(), 'triangles': mesh.get_num_triangles(0), 'lods': mesh.get_num_lods(), 'collision': kind})
     except PartFailed:
         continue  # (detaljen står i rapporten og loggen; neste del prøves)
-if len(R.report['meshes']) != len(contract['parts']):
-    check('every part imported', False, [len(R.report['meshes']), len(contract['parts'])])
-if FAILED:
-    # Ingenting byttes: det halve forsøket fjernes, forrige modell og forrige kontrakt står.
-    R.E.delete_directory(DEST)
-    R.report['swapped'] = False
-else:
-    # Byttet: den gamle mappa ut, den nye inn under det endelige navnet. Stiene i rapporten er de endelige.
-    if R.E.does_directory_exist(FINAL):
-        check('old ' + FINAL + ' removed', R.E.delete_directory(FINAL))
-    swapped = not FAILED and check('incoming renamed to ' + FINAL, R.E.rename_directory(DEST, FINAL))
-    if swapped:
-        R.E.save_directory(FINAL, only_if_is_dirty=False, recursive=True)
-        if R.E.does_directory_exist(DEST):
-            R.E.delete_directory(DEST)  # (omdirigeringene etter flyttingen)
-        for part in contract['parts']:
-            check(part['name'] + ' loads from ' + FINAL, isinstance(R.E.load_asset(FINAL + '/' + part['name']), unreal.StaticMesh))
-        for row in R.report['meshes']:
-            row['asset'] = row['asset'].replace(DEST, FINAL)
-    R.report['swapped'] = bool(swapped)
-# Kontrakten til prosjektet som nå har modellen. En kontrakt som feiler reglene (tvunget import) kommer aldri i Config/TownRemodel.
-if not FAILED:
-    if rule_fails:
-        side = Path.home() / 'scratch-bm/townremodel/forced'
-        side.mkdir(parents=True, exist_ok=True)
-        shutil.copyfile(contract_path, side / (BUILDING + '.json'))
-        R.report['contract']['installed'] = None
-        R.report['contract']['forced_side_path'] = str(side / (BUILDING + '.json'))
-        unreal.log_warning('S47 TOWN REMODEL forced import: the contract fails its rules and is NOT installed in Config/TownRemodel; '
-                           'pictures only with -S47TownRemodelForce -S47TownRemodelContractDir=' + str(side))
+if not ONLY:
+    if len(R.report['meshes']) != len(contract['parts']):
+        check('every part imported', False, [len(R.report['meshes']), len(contract['parts'])])
+    if FAILED:
+        # Ingenting byttes: det halve forsøket fjernes, forrige modell og forrige kontrakt står.
+        R.E.delete_directory(DEST)
+        R.report['swapped'] = False
     else:
-        config = Path(unreal.Paths.convert_relative_path_to_full(unreal.Paths.project_config_dir())) / 'TownRemodel'
-        config.mkdir(parents=True, exist_ok=True)
-        shutil.copyfile(contract_path, config / (BUILDING + '.json'))
-        R.report['contract']['installed'] = str(config / (BUILDING + '.json'))
-R.report['status'] = 'FAIL' if FAILED else 'PASS'
-R.report['failed'] = FAILED
-R.flush()
-if FAILED:
-    raise AssertionError('S47 TOWN REMODEL IMPORT FAIL: ' + json.dumps(FAILED, default=str))
-unreal.log('S47 TOWN REMODEL IMPORT PASS ' + BUILDING)
+        # Byttet: den gamle mappa ut, den nye inn under det endelige navnet. Stiene i rapporten er de endelige.
+        if R.E.does_directory_exist(FINAL):
+            check('old ' + FINAL + ' removed', R.E.delete_directory(FINAL))
+        swapped = not FAILED and check('incoming renamed to ' + FINAL, R.E.rename_directory(DEST, FINAL))
+        if swapped:
+            R.E.save_directory(FINAL, only_if_is_dirty=False, recursive=True)
+            if R.E.does_directory_exist(DEST):
+                R.E.delete_directory(DEST)  # (omdirigeringene etter flyttingen)
+            for part in contract['parts']:
+                check(part['name'] + ' loads from ' + FINAL, isinstance(R.E.load_asset(FINAL + '/' + part['name']), unreal.StaticMesh))
+            for row in R.report['meshes']:
+                row['asset'] = row['asset'].replace(DEST, FINAL)
+        R.report['swapped'] = bool(swapped)
+    # Kontrakten til prosjektet som nå har modellen. En kontrakt som feiler reglene (tvunget import) kommer aldri i Config/TownRemodel.
+    if not FAILED:
+        if rule_fails:
+            side = Path.home() / 'scratch-bm/townremodel/forced'
+            side.mkdir(parents=True, exist_ok=True)
+            shutil.copyfile(contract_path, side / (BUILDING + '.json'))
+            R.report['contract']['installed'] = None
+            R.report['contract']['forced_side_path'] = str(side / (BUILDING + '.json'))
+            unreal.log_warning('S47 TOWN REMODEL forced import: the contract fails its rules and is NOT installed in Config/TownRemodel; '
+                               'pictures only with -S47TownRemodelForce -S47TownRemodelContractDir=' + str(side))
+        else:
+            config = Path(unreal.Paths.convert_relative_path_to_full(unreal.Paths.project_config_dir())) / 'TownRemodel'
+            config.mkdir(parents=True, exist_ok=True)
+            shutil.copyfile(contract_path, config / (BUILDING + '.json'))
+            R.report['contract']['installed'] = str(config / (BUILDING + '.json'))
+    R.report['status'] = 'FAIL' if FAILED else 'PASS'
+    R.report['failed'] = FAILED
+    R.flush()
+    if FAILED:
+        raise AssertionError('S47 TOWN REMODEL IMPORT FAIL: ' + json.dumps(FAILED, default=str))
+    unreal.log('S47 TOWN REMODEL IMPORT PASS ' + BUILDING)
