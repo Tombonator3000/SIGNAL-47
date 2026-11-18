@@ -88,6 +88,10 @@ struct FS47AlbumShot
 	 *  from this clock, collected there as developed. -1: not away. Saved as "townLab", only when away. */
 	double TownUntil = -1;
 	bool IsAway() const { return TownUntil >= 0; }
+	/** TRAIL-CAM-20261114: exposed on the trail camera's roll (FS47TrailCamera) and still in the camera out at its post: not at the wet
+	 *  bench, not for the town lab, not in the notebook until the roll is collected (FS47Album::TakeFromTrail). Saved as "trailCam",
+	 *  only while set; only exposed film can be in it. */
+	bool bInTrail = false;
 	bool IsDeveloped() const { return LabStage < 0 || LabStage == 3; }
 	/** Where the things the story looks for are on the print (u, v from the top left), by target. */
 	TArray<TPair<FString, FVector2D>> Targets;
@@ -118,6 +122,9 @@ struct FS47AlbumDeps
 	TFunction<bool()> RequiresLab;
 	/** Exposures on the roll that were not the player's. */
 	TFunction<int32()> Extra;
+	/** TRAIL-CAM-20261114: a frame from the trail camera has been rendered, tagged and kept: the Director registers it as it would any
+	 *  frame (its claim, once an incident), without the shutter, the flash in the player's eyes or a word on screen. */
+	TFunction<void(const FS47AlbumShot&)> Remote;
 	/** Before the render (the web version culls the antennas for the photo camera). */
 	TFunction<void()> Before;
 	/** Restore transient film-only subjects immediately after the scene capture. */
@@ -181,6 +188,15 @@ public:
 	 *  same film, and kept as a print to develop like any other. It comes on its own film, so the player's roll keeps its frames.
 	 *  False when nothing could be rendered. */
 	bool ExposeFrom(const FVector& Eye, const FVector& Look, const FString& Text, const FString& Place, FString& OutId);
+	/** TRAIL-CAM-20261114: a frame from the trail camera strapped out at a place (FS47TrailCamera): rendered now from Eye toward Look on
+	 *  35 mm film, its flash firing, the data back's date in the corner, tagged by what is really in it (FS47AlbumDeps::Tag) and kept as
+	 *  exposed film still in that camera (bInTrail) until the roll is collected. Its own film: the player's roll keeps its frames.
+	 *  bOdd: a body was in front of it. False when nothing could be rendered. */
+	bool ExposeTrail(const FVector& Eye, const FVector& Look, const FString& Text, const FString& Place, bool bOdd, FString& OutId);
+	/** The trail camera's roll collected: these frames come out of it as ordinary exposed film (stage 0). Empty Ids: every frame still
+	 *  in it (a camera that is not out any more holds none). The number released. */
+	int32 TakeFromTrail(const TArray<FString>& Ids);
+	int32 InTrail() const;
 	const FS47AlbumShot* PendingLabPhoto() const;
 	/** TOWN-LAB-20261118 (TOWN-SHOPS: developing in town). The film counter at Caliche Drug sends exposed film to the lab in Socorro on
 	 *  the bus, $3 a roll (TownLabPrice), and the prints are back at the counter at noon the next day (TownLabReady). Every exposed frame

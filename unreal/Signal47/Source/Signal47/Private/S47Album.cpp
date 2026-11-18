@@ -251,6 +251,71 @@ bool FS47Album::ExposeFrom(const FVector& Eye, const FVector& Look, const FStrin
 	return true;
 }
 
+bool FS47Album::ExposeTrail(const FVector& Eye, const FVector& Look, const FString& Text, const FString& Place, bool bOdd, FString& OutId)
+{
+	US47FieldCamera* F = D.Fcam;
+	if (!F || (Look - Eye).IsNearlyZero()) return false;
+	const FVector OldLoc = F->PhotoLoc;
+	const FRotator OldRot = F->PhotoRot;
+	const double OldZoom = F->Zoom; const bool bOldFlash = F->bLastFlash;
+	F->PhotoLoc = S47Three::ToUE(Eye);
+	F->PhotoRot = (S47Three::ToUE(Look) - F->PhotoLoc).Rotation();
+	F->Zoom = 1; // its own fixed lens, whatever the player's camera has on
+	const double Clock = D.Clock ? D.Clock() : 0;
+	const int32 N = Data.Shots.Num();
+	FS47SnapOptions O;
+	O.Before = [this] { if (D.Before) D.Before(); };
+	O.After = [this] { if (D.After) D.After(); };
+	O.Seed = FMath::FloorToDouble(Clock * 1000) + N * 7919 + 29;
+	const bool bSmall = D.Small && D.Small();
+	O.W = bSmall ? 320 : 640;
+	O.Super = !bSmall && D.Negative && D.Negative() ? 2 : 1;
+	// A 1986 trail camera is a 35 mm camera with a flash and a date back: the film's own look and the date in the corner, as the
+	// player's frames have, never the trip camera's tape. Its flash lights the ground in front of the post; nobody sees it go off.
+	O.bFlash = true;
+	const FString Imprint = D.Date ? US47FieldCamera::DataBackText(D.Date(Clock)) : FString();
+	if (!Imprint.IsEmpty()) O.Post = [Imprint](TArray<FColor>& Raw, int32 W, int32 H) { US47FieldCamera::DataBack(Raw, W, H, Imprint); };
+	const FS47Snap Snap = F->Snap(O);
+	bool bKept = false;
+	if (Snap.bRendered)
+	{
+		FS47AlbumShot Shot;
+		int32 Next = N;
+		do { Shot.Id = FString::Printf(TEXT("trail%d@%d"), ++Next, int32(FMath::FloorToDouble(Clock + 0.5))); }
+		while (Data.Shots.ContainsByPredicate([&Shot](const FS47AlbumShot& S) { return S.Id == Shot.Id; }));
+		Shot.Url = S47Image::ToDataUrl(Snap.Px, Snap.W, Snap.H, true, bSmall ? 62 : 74);
+		if (Snap.Neg.Num()) Shot.Neg = S47Image::ToDataUrl(Snap.Neg, Snap.NegW, Snap.NegH, true, 64);
+		Shot.Clock = Clock; Shot.Place = Place; Shot.Text = Text; Shot.bOdd = bOdd;
+		Shot.bFlash = FlashGoesOff(true, Snap.bRendered);
+		Shot.LabStage = D.RequiresLab && D.RequiresLab() ? 0 : -1;
+		Shot.bInTrail = Shot.LabStage == 0;
+		// What is really in the frame, by the same rules as the player's own (the night's drawn subjects, the place, a claim); read while
+		// the camera still stands at the lens.
+		if (D.Tag) D.Tag(Shot);
+		// Its own film: one more frame on the books, so Left() is what it was.
+		Data.FilmCapacity += 1;
+		Data.Shots.Add(Shot);
+		{
+			int32 Kept = 0;
+			for (int32 I = Data.Shots.Num() - 1; I >= 0; --I) if (!Data.Shots[I].Neg.IsEmpty() && ++Kept > MostNegatives) Data.Shots[I].Neg.Empty();
+		}
+		if (D.Remote) D.Remote(Data.Shots.Last());
+		OutId = Shot.Id; bKept = true;
+	}
+	F->Zoom = OldZoom; F->bLastFlash = bOldFlash;
+	F->PhotoLoc = OldLoc;
+	F->PhotoRot = OldRot;
+	return bKept;
+}
+
+int32 FS47Album::TakeFromTrail(const TArray<FString>& Ids)
+{
+	int32 N = 0;
+	for (FS47AlbumShot& S : Data.Shots) if (S.bInTrail && (Ids.IsEmpty() || Ids.Contains(S.Id))) { S.bInTrail = false; ++N; }
+	return N;
+}
+int32 FS47Album::InTrail() const { int32 N = 0; for (const FS47AlbumShot& S : Data.Shots) N += S.bInTrail ? 1 : 0; return N; }
+
 FString FS47Album::AddEnlargement(const FS47AlbumShot& From, const TArray<FColor>& Px, int32 W, int32 H, const FString& Text, const TPair<FString, FVector2D>& Target)
 {
 	if (W <= 0 || H <= 0 || Px.Num() != W * H) return FString();
@@ -358,6 +423,8 @@ void FS47Album::Restore(const S47J::FObj& V)
 			if ((*O)->HasField(TEXT("labStage"))) S.LabStage = FMath::Clamp(S47J::Int(*O, TEXT("labStage")), 0, 3);
 			// TOWN-LAB-20261118 (optional; absent in an older save: not away). Only exposed film can be away.
 			if ((*O)->HasField(TEXT("townLab")) && S.LabStage == 0) { const double T = S47J::Num(*O, TEXT("townLab"), -1); S.TownUntil = FMath::IsFinite(T) && T >= 0 ? T : -1; }
+			// TRAIL-CAM-20261114 (optional; absent in an older save: not in the camera). Only exposed film, not away, can be in it.
+			S.bInTrail = S.LabStage == 0 && !S.IsAway() && S47J::Bool(*O, TEXT("trailCam"));
 			if (const S47J::FObj T = S47J::Obj(*O, TEXT("targets")))
 			{
 				for (const auto& KV : T->Values)
@@ -395,6 +462,7 @@ S47J::FObj FS47Album::SaveData() const
 		if (!S.Enlarged.IsEmpty()) S47J::Set(J, TEXT("enlarged"), S.Enlarged);
 		if (S.LabStage >= 0) S47J::Set(J, TEXT("labStage"), S.LabStage);
 		if (S.IsAway()) S47J::Set(J, TEXT("townLab"), S.TownUntil); // TOWN-LAB-20261118 (optional)
+		if (S.bInTrail && S.LabStage == 0) S47J::Set(J, TEXT("trailCam"), true); // TRAIL-CAM-20261114 (optional)
 		if (S.Targets.Num())
 		{
 			const S47J::FObj T = S47J::New();
@@ -420,7 +488,7 @@ S47J::FObj FS47Album::SaveData() const
 
 const FS47AlbumShot* FS47Album::PendingLabPhoto() const
 {
-	return Data.Shots.FindByPredicate([](const FS47AlbumShot& S) { return S.LabStage >= 0 && S.LabStage < 3 && !S.bUnavailable && !S.Url.IsEmpty() && !S.IsAway(); });
+	return Data.Shots.FindByPredicate([](const FS47AlbumShot& S) { return S.LabStage >= 0 && S.LabStage < 3 && !S.bUnavailable && !S.Url.IsEmpty() && !S.IsAway() && !S.bInTrail; });
 }
 
 // ---------- TOWN-LAB-20261118: developing at the Caliche Drug film counter ----------
@@ -432,14 +500,14 @@ double FS47Album::TownLabReady(double DropClock)
 int32 FS47Album::TownLabReadyToSend() const
 {
 	int32 N = 0;
-	for (const FS47AlbumShot& S : Data.Shots) N += S.LabStage == 0 && !S.IsAway() && !S.bUnavailable && !S.Url.IsEmpty() ? 1 : 0;
+	for (const FS47AlbumShot& S : Data.Shots) N += S.LabStage == 0 && !S.IsAway() && !S.bInTrail && !S.bUnavailable && !S.Url.IsEmpty() ? 1 : 0;
 	return N;
 }
 int32 FS47Album::SendToTown(double ReadyAt)
 {
 	if (!FMath::IsFinite(ReadyAt) || ReadyAt < 0) return 0;
 	int32 N = 0;
-	for (FS47AlbumShot& S : Data.Shots) if (S.LabStage == 0 && !S.IsAway() && !S.bUnavailable && !S.Url.IsEmpty()) { S.TownUntil = ReadyAt; ++N; }
+	for (FS47AlbumShot& S : Data.Shots) if (S.LabStage == 0 && !S.IsAway() && !S.bInTrail && !S.bUnavailable && !S.Url.IsEmpty()) { S.TownUntil = ReadyAt; ++N; }
 	return N;
 }
 int32 FS47Album::AwayInTown() const { int32 N = 0; for (const FS47AlbumShot& S : Data.Shots) N += S.IsAway() ? 1 : 0; return N; }
@@ -460,7 +528,7 @@ TArray<FString> FS47Album::CollectFromTown(double Clock)
 bool FS47Album::AdvanceLabPhoto(const FString& Id, int32 ExpectedStage)
 {
 	FS47AlbumShot* S = Data.Shots.FindByPredicate([&](const FS47AlbumShot& P) { return P.Id == Id; });
-	if (!S || S->bUnavailable || S->Url.IsEmpty() || ExpectedStage < 0 || ExpectedStage >= 3 || S->LabStage != ExpectedStage) return false;
+	if (!S || S->bUnavailable || S->bInTrail || S->Url.IsEmpty() || ExpectedStage < 0 || ExpectedStage >= 3 || S->LabStage != ExpectedStage) return false;
 	++S->LabStage;
 	return true;
 }
@@ -511,6 +579,7 @@ FS47AlbumView FS47Album::View(double Clock)
 	V.Roll = Data.FilmCapacity; V.Left = Left();
 	for (const FS47AlbumShot& S : Data.Shots)
 	{
+		if (S.bInTrail) continue; // TRAIL-CAM-20261114: still in the trail camera out at its post
 		const double Dv = Dev(S, Clock);
 		if (S.LabStage >= 0 && !S.IsDeveloped())
 		{

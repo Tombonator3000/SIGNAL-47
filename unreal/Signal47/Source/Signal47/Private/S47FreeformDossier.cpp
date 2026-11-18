@@ -108,6 +108,11 @@ void FS47FreeformSession::DossierHeardTake(int32 SigNight,const FString& JobId,i
  // FIELD-SOURCES-20261114 trinn 3: the take carries the source it was odd because of (FJob::SourceId)
  if(const FJob* Job=Work.FindByPredicate([&JobId](const FJob& One){return One.Id==JobId;});Job&&!Job->SourceId.IsEmpty())Unknowns.SetSource(Key,Job->SourceId);
 }
+bool FS47FreeformSession::TagPhotoClaimAt(const FString& ClaimId,int32 Hour,const FVector2D* Where)
+{
+ S47Dossier::EKind Kind=S47Dossier::EKind::None;int32 Night=0;
+ return S47Dossier::ClaimKind(ClaimId,Kind,Night)&&TagEvidenceAt(ClaimId,Kind,S47Dossier::EType::Shape,Night,FMath::Clamp(Hour,-1,23),Where);
+}
 bool FS47FreeformSession::TagPhotoClaim(const FString& ClaimId,bool bHere)
 {
  S47Dossier::EKind Kind=S47Dossier::EKind::None;int32 Night=0;

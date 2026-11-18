@@ -5,6 +5,8 @@
 #include "S47FreeformWorld.h"
 #include "S47Openings.h"
 #include "S47FreeformDirector.h"
+#include "S47TrailCamera.h"
+#include "SS47FieldMap.h"
 #include "S47HighwayUfo.h"
 // main.ts: the night's layer (the seen log, the curve, the night's events, the calls, the glimpses,
 // the flashlight, the album), in the order main.ts builds and steps them
@@ -223,6 +225,16 @@ void US47Night::Init(US47Main* InM)
 		return G.Ground;
 	};
 	A.Tag = [Self](FS47AlbumShot& Shot) { if (Self.IsValid()) { if(Self->M->IsFreeform() && Self->M->Freeform && Self->M->Freeform->Director) Self->M->Freeform->Director->TagPhoto(Shot); if(!Self->M->IsFreeform() && Self->M->AnomalyWorld) Self->M->AnomalyWorld->TagPhoto(Shot); if(!Self->M->IsFreeform() && Self->M->Horror)Self->M->Horror->TagPhoto(Shot); } };
+	// TRAIL-CAM-20261114: a trail camera's frame is registered as any frame is (its claim once an incident), quietly: the player is not there.
+	A.Remote = [Self](const FS47AlbumShot& Shot)
+	{
+		if (!Self.IsValid() || !Self->M->IsFreeform() || !Self->M->Freeform || !Self->M->Freeform->Director) return;
+		// its file is pencilled where the post stands, on the survey sheet's road-local metres (none off the sheet)
+		FString PostArea; FVector PostAt; double Rx = 0, Rz = 0, Hd = 0;
+		const bool bWhere = Self->M->Freeform->TrailCamera && Self->M->Freeform->TrailCamera->StandsAt(PostArea, PostAt) && S47FieldMap::OnSheet(PostArea, PostAt.X, PostAt.Z, 0, Rx, Rz, Hd);
+		const FVector2D Where(Rx, Rz);
+		Self->M->Freeform->Director->PhotoQuiet(Shot, bWhere ? &Where : nullptr);
+	};
 	A.Small = [Self] { return Self.IsValid() && Self->M->Flow && Self->M->Flow->Saves.bFallback; };
 	// CAMERA-UPGRADES-20261116: the flash on the hot shoe (Freeform, in hand), and what comes of it going off (S47CameraKit.h)
 	A.Flash = [Self] { return Self.IsValid() && S47CameraKit::HasFlash(Self->M); };

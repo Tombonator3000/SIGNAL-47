@@ -1,4 +1,5 @@
 #include "S47TownUse.h"
+#include "S47TrailCamera.h"
 #include "S47Album.h"
 #include "S47CalicheAccess.h"
 #include "S47EventPlaces.h"
@@ -72,7 +73,10 @@ namespace S47TownUseLocal
 			{ TEXT("rope"), 12, TEXT("Hook it to a fence post and crank. Gets a truck out of sand a lot quicker than a spade, and it lasts.") },
 			{ TEXT("wire"), 4, TEXT("Run it out from a trip camera and it'll catch what crosses a good thirty yards off.") },
 			{ TEXT("salt"), 3, TEXT("Set it out at a place on the land. In the morning, see what came to it.") },
-			{ TEXT("feed"), 6, TEXT("Range cubes: the same, and more comes to them.") } };
+			{ TEXT("feed"), 6, TEXT("Range cubes: the same, and more comes to them.") },
+			// TRAIL-CAM-20261114 (FS47TrailCamera): the game camera the deer hunters strap to a post, and its film. One camera to a customer.
+			{ TEXT("trail_camera"), 24, TEXT("A game camera in a steel box: 35 mm, a flash and an infrared trip. Strap it to a post out on the land, facing the way in, and it takes what walks past by night. Takes one roll of trail film a setting.") },
+			{ TEXT("trail_film"), 3, TEXT("Trail camera film: a twelve-exposure roll with a fresh pair of cells, good for three nights. Develop it like any film.") } };
 		return W;
 	}
 	const TArray<FWare>& SouvenirWares()
@@ -562,6 +566,8 @@ void FS47TownUse::BasketRows(const FString& Counter, const TArray<FWare>& Wares,
 	{
 		const FString Id = Ware.Id;
 		const int32 Count = Basket.FindRef(Id), Have = M->Freeform->InventoryCount(Id), Units = FS47FreeformWorld::SupplyUnits(Id);
+		// TRAIL-CAM-20261114: one trail camera owned at a time
+		const int32 Most = Id == TEXT("trail_camera") ? FS47TrailCamera::MostOwned : 99;
 		Total += Count * Ware.Price;
 		// TOWN-SHOPS-20261114: a carton of jars is six jars in the stock, a bag of plaster two casts
 		const FString HaveWords = Id == TEXT("jar") ? FString::Printf(TEXT("At SARO: %d empty jars."), Have) : Id == TEXT("plaster") ? FString::Printf(TEXT("At SARO: plaster for %d casts."), Have) : Id == TEXT("bags") ? FString::Printf(TEXT("At SARO: %d bags."), Have) : FString::Printf(TEXT("At SARO: %d."), Have);
@@ -569,7 +575,7 @@ void FS47TownUse::BasketRows(const FString& Counter, const TArray<FWare>& Wares,
 			S47Kit::Col({ S47Kit::Text(FString::Printf(TEXT("%s / $%d"), *FS47FreeformWorld::SupplyTitle(Id), Ware.Price)), S47Kit::Small(FString::Printf(TEXT("%s %s"), Ware.For, *HaveWords)) }, 2.f),
 			S47Kit::Row({ S47Kit::Button(TEXT("-"), [this, Id, Reopen] { if (int32* N = Basket.Find(Id)) { if (--*N <= 0) Basket.Remove(Id); } Reopen(); }, false, Count > 0),
 				S47Kit::Text(FString::Printf(TEXT("  %d  "), Count)),
-				S47Kit::Button(TEXT("+"), [this, Id, Reopen] { int32& N = Basket.FindOrAdd(Id); N = FMath::Min(N + 1, 9); Reopen(); }, false, Count < 9 && Have + (Count + 1) * Units <= 99 && Items < Room) }),
+				S47Kit::Button(TEXT("+"), [this, Id, Reopen] { int32& N = Basket.FindOrAdd(Id); N = FMath::Min(N + 1, 9); Reopen(); }, false, Count < 9 && Have + (Count + 1) * Units <= Most && Items < Room) }),
 			.72f, .28f));
 	}
 	if (Items >= Room) Rows.Add(S47Kit::Small(FString::Printf(TEXT("That is all the truck's rack takes in one parcel: %d items.%s"), Room, Room < FS47Outfit::RackLoad ? TEXT(" A bed rack (OPS stores list) takes more.") : TEXT(""))));
