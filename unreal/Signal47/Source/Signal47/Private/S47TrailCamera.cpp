@@ -212,9 +212,9 @@ bool FS47TrailCamera::Collect()
  if(!bOut||!M||!M->Freeform)return false;
  const double Now=M->Freeform->Clock();
  const bool bFlat=Now-SetClock>BatteryNights*86400.;
- const int32 Out=Album()?Album()->TakeFromTrail(Taken):0;
+ const int32 Released=Album()?Album()->TakeFromTrail(Taken):0;
  const FString Page=CollectText(Title,Taken.Num(),bKnocked,KnockClock,bFlat);
- UE_LOG(LogS47TrailCamera,Display,TEXT("S47: trail camera at %s taken down: %d frames on the roll, %d released, knocked %d"),*Title,Taken.Num(),Out,bKnocked);
+ UE_LOG(LogS47TrailCamera,Display,TEXT("S47: trail camera at %s taken down: %d frames on the roll, %d released, knocked %d"),*Title,Taken.Num(),Released,bKnocked);
  bOut=false;bKnocked=false;Taken.Reset();Fired.Reset();LastFrame=-1e9;KnockClock=-1;Layout();
  if(M->UI)M->UI->Open(S47Kit::Shell(M->UI,TEXT("TRAIL CAMERA"),S47Kit::Col({S47Kit::Text(Page),S47Kit::Small(FString::Printf(TEXT("Back in your kit. A fresh roll of trail film sets it again (CALICHE FEED & HARDWARE, $%d)."),FilmPrice))}),760));
  M->RequestAutosave();return true;
@@ -247,19 +247,18 @@ void FS47TrailCamera::Watch()
  // What passes, strongest first, the first it may still take a frame of: the night's bodies and lights (the trip camera's rule), a
  // coyote, a drawn subject of the night's happenings. Each only as it really is there now, in front of the lens and in sight.
  FString What,Text;FVector Look=FVector::ZeroVector;bool bBody=false;
+ const auto See=[this,&Lens](const FVector& P){return Sees(Lens,P);};
+ const TFunction<bool(const FVector&)> Cone=[this,&Lens](const FVector& P){return InCone(Lens,Yaw,P);};
+ // Close enough to the post, from any side, and it is knocked flat (now and then): a frame of it first if it is in front, then no more.
+ {
+  FVector Near=FVector::ZeroVector;FString Who;
+  if(!bKnocked&&FS47TripCamera::Passing(M,Lens,KnockReach,0,See,Near,Who,true)==FS47TripCamera::ECatch::Body&&KnockRoll(F.Seed(),Night,SetClock)){bKnocked=true;KnockClock=Now;}
+ }
+ // The first of what passes in reach that is in front of it (its cone), only as really presented there now.
  FVector Seen=FVector::ZeroVector;FString Passed;
- const FS47TripCamera::ECatch Got=FS47TripCamera::Passing(M,Lens,Reach,LightReach,[this,&Lens](const FVector& P){return Sees(Lens,P);},Seen,Passed);
- if(Got==FS47TripCamera::ECatch::Body)
- {
-  // Close enough to the post, and it is knocked flat (now and then): the frame of it first, then no more.
-  if(Flat(Seen)<KnockReach&&KnockRoll(F.Seed(),Night,SetClock)&&!bKnocked){bKnocked=true;KnockClock=Now;}
-  if(InCone(Lens,Yaw,Seen)&&MayFire(Fired,Passed,Night,Now,LastFrame)){What=Passed;Look=Seen;bBody=true;Text=FString::Printf(TEXT("Trail camera, %s. Flash frame: something close in front of the post."),*Title);}
- }
- else if(Got==FS47TripCamera::ECatch::Light)
- {
-  const FVector Ground(Seen.X,At.Y+.6,Seen.Z);
-  if(InCone(Lens,Yaw,Ground)&&MayFire(Fired,Passed,Night,Now,LastFrame)){What=Passed;Look=Ground;Text=FString::Printf(TEXT("Trail camera, %s. The cell fired on light: the ground lit hard from above."),*Title);}
- }
+ const FS47TripCamera::ECatch Got=FS47TripCamera::Passing(M,Lens,Reach,LightReach,See,Seen,Passed,true,Cone);
+ if(Got==FS47TripCamera::ECatch::Body&&MayFire(Fired,Passed,Night,Now,LastFrame)){What=Passed;Look=Seen;bBody=true;Text=FString::Printf(TEXT("Trail camera, %s. Flash frame: something close in front of the post."),*Title);}
+ else if(Got==FS47TripCamera::ECatch::Light&&MayFire(Fired,Passed,Night,Now,LastFrame)){What=Passed;Look=FVector(Seen.X,At.Y+.6,Seen.Z);Text=FString::Printf(TEXT("Trail camera, %s. The cell fired on light: the ground lit hard from above."),*Title);}
  if(What.IsEmpty()&&M->Animals.IsValid())
   if(FVector Coy;M->Animals->CoyoteWhere(Coy)&&Flat(Coy)<Reach&&InCone(Lens,Yaw,Coy)&&Sees(Lens,Coy+FVector(0,.5,0))&&MayFire(Fired,TEXT("coyote"),Night,Now,LastFrame))
   {What=TEXT("coyote");Look=Coy+FVector(0,.4,0);Text=FString::Printf(TEXT("Trail camera, %s. A coyote, its eyes lit by the flash."),*Title);}

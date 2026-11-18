@@ -266,9 +266,12 @@ public:
  bool PrintFind(FS47AlbumShot& Shot,const FString& ClaimId,double Size,const FVector2D& FrameAt);
  void TagPhoto(FS47AlbumShot& Shot); // rendered exposures only, before album persistence
  void Photo(const FS47AlbumShot& Shot);
- // TRAIL-CAM-20261114: a frame the trail camera took out at its post (FS47TrailCamera): the same claim rules as Photo, but nothing said on
- // screen and no field source of the player's (the player is not there).
- void PhotoQuiet(const FS47AlbumShot& Shot){const bool bWas=bQuietPhoto;bQuietPhoto=true;Photo(Shot);bQuietPhoto=bWas;}
+ // TRAIL-CAM-20261114: a frame the trail camera took out at its post (FS47TrailCamera) is photo evidence only: its claim by the same rules
+ // as Photo (once an incident), but the event is not seen by the player (no seen/photographed state, no observation, no report, the orb
+ // not photographed), nothing is said on screen, no field source of the player's; its file is pencilled at the post (PostWhere: road-local
+ // on the survey sheet, or none) at the frame's hour.
+ void PhotoQuiet(const FS47AlbumShot& Shot,const FVector2D* PostWhere=nullptr)
+ {const bool bWas=bQuietPhoto;bQuietPhoto=true;bQuietWhere=PostWhere!=nullptr;QuietWhere=PostWhere?*PostWhere:FVector2D::ZeroVector;Photo(Shot);bQuietPhoto=bWas;bQuietWhere=false;}
  double LastPhotoSubjectMean() const { return PhotoSubjectMean; } // last non-emissive exposure, -1 if no valid region
 
  const TArray<FS47FreeformObservation>& Observations() const { return FieldObservations; }
@@ -344,7 +347,8 @@ private:
  int32 IncidentSerial=0;
  FBox2D TaggedRegion = FBox2D(ForceInit); // transient projection of the photographed native component
  double TaggedQuality=0,PhotoSubjectMean=-1;
- bool bQuietPhoto=false; // TRAIL-CAM-20261114: PhotoQuiet
+ bool bQuietPhoto=false,bQuietWhere=false; // TRAIL-CAM-20261114: PhotoQuiet
+ FVector2D QuietWhere=FVector2D::ZeroVector;
  TArray<FPhotoClaim> Claims;
  FString PhotoControlFocus; // Presentation preference only; never evidence or payment.
  bool PhotoControlOriginalAvailable(const FPhotoClaim& Claim) const;

@@ -406,7 +406,7 @@ void FS47FreeformSession::FieldEvidenceStep()
  // what the week cost: the frames exposed on the roll, and the fuel the truck burned (refuelling is not counted)
  if(M->Night&&M->Night->Album)
  {
-  int32 Frames=0;for(const FS47AlbumShot& Shot:M->Night->Album->Shots())Frames+=Shot.LabStage>=0?1:0;
+  int32 Frames=0;for(const FS47AlbumShot& Shot:M->Night->Album->Shots())Frames+=Shot.LabStage>=0&&!Shot.bInTrail&&!Shot.Id.StartsWith(TEXT("trail"))?1:0; // (TRAIL-CAM-20261114: the trail camera's roll is its own film, paid at the counter)
   if(FieldFramesSeen>=0&&Frames>FieldFramesSeen)FieldPay.Film(Week,Frames-FieldFramesSeen,(Frames-FieldFramesSeen)*FS47FreeformWorld::ShopPrice(TEXT("film"))/36.);
   FieldFramesSeen=Frames;
  }

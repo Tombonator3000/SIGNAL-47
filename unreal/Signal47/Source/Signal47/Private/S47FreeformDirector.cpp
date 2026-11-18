@@ -2446,7 +2446,7 @@ void FS47FreeformDirector::TagPhoto(FS47AlbumShot& Shot)
 void FS47FreeformDirector::Photo(const FS47AlbumShot& Shot)
 {
  // A body in the frame, however the picture comes out: the stores' offer of better film waits on this and nothing else.
- if(M&&M->Freeform&&M->Freeform->FarmSite&&!Shot.bUnavailable&&M->Freeform->FarmSite->VisitBodyDistance()>=0&&M->Freeform->FarmSite->VisitBodyDistance()<60&&!M->Freeform->HasFinding(TEXT("body_photo")))
+ if(!bQuietPhoto&&M&&M->Freeform&&M->Freeform->FarmSite&&!Shot.bUnavailable&&M->Freeform->FarmSite->VisitBodyDistance()>=0&&M->Freeform->FarmSite->VisitBodyDistance()<60&&!M->Freeform->HasFinding(TEXT("body_photo")))
   M->Freeform->RecordEvidence(TEXT("body_photo"),TEXT("A frame on the roll with something standing in it. It is on the film, whatever it comes out as."));
  if(TaggedShot!=Shot.Id||TaggedQuality<.025||Shot.bUnavailable||Shot.Url.IsEmpty()||TaggedIncident.IsEmpty())return;
  // Read the exact retained image, not a later capture or a whole-frame brightness
@@ -2461,9 +2461,10 @@ void FS47FreeformDirector::Photo(const FS47AlbumShot& Shot)
   if(Mean<S47CameraKit::DarkThreshold(M->Freeform&&M->Freeform->HasKit(TEXT("film")),M->FieldCamera&&M->FieldCamera->bLastFlash)){TaggedShot.Empty();if(M&&M->UI&&!bQuietPhoto)M->UI->Toast(TEXT("Too dark or too small to make out. Try a closer, better-lit frame."),4);return;}
  }
 
- TaggedShot.Empty();LastPhotoAt=ActiveTime;
+ TaggedShot.Empty();if(!bQuietPhoto)LastPhotoAt=ActiveTime;
  double ShotDist=-1;
- if(TaggedIncident==IncidentId&&!Event.IsEmpty())
+ // TRAIL-CAM-20261114: a trail camera's frame is evidence only; the player has not seen or photographed the event (PhotoQuiet).
+ if(!bQuietPhoto&&TaggedIncident==IncidentId&&!Event.IsEmpty())
  {
   bSeen=bPhoto=true;PhotoId=Shot.Id;if(Event==TEXT("dusk_orb"))DuskOrb.Photographed(M&&M->Freeform?M->Freeform->Clock():-1.);FVector ObservedAt=Anchor;
   if(Event==TEXT("observer")&&M&&M->Night&&M->Night->Glimpses)
@@ -2493,7 +2494,11 @@ void FS47FreeformDirector::Photo(const FS47AlbumShot& Shot)
  Changed();if(M&&M->UI&&!bQuietPhoto)M->UI->Toast(Existing->bPaid?FString(TEXT("Already registered. The new photograph stays in the album; no extra credit.")):bSourcePaid?FString(TEXT("On the roll. A photograph of this place and night is already paid; this one goes in the file."))
   :FString::Printf(TEXT("Photograph taken. Develop it in the PHOTO LAB, then register it at OPS for $%d."),Existing->Reward),5);
  // EVIDENCE-DOSSIER-20261113: logged where it was taken, in the file of the one it shows (none for the shade or the sky); once a claim.
- if(M&&M->Freeform)M->Freeform->TagPhotoClaim(Existing->Id);
+ if(M&&M->Freeform)
+ {
+  if(!bQuietPhoto)M->Freeform->TagPhotoClaim(Existing->Id);
+  else M->Freeform->TagPhotoClaimAt(Existing->Id,FMath::IsFinite(Shot.Clock)&&Shot.Clock>=0?int32(FMath::FloorToDouble(FMath::Fmod(Shot.Clock,86400.)/3600.)):-1,bQuietWhere?&QuietWhere:nullptr); // at the post
+ }
 }
 bool FS47FreeformDirector::RegisterPhotoClaim(const FString& Id)
 {
@@ -2773,6 +2778,21 @@ FString FS47FreeformDirector::Status()const
 bool FS47FreeformDirector::SelfTest(TArray<FString>& Lines)
 {
  bool Ok=true;auto Check=[&](bool B,const TCHAR* S){Ok&=B;Lines.Add(FString(B?TEXT("PASS "):TEXT("FAIL "))+TEXT("freeform director: ")+S);};
+ // TRAIL-CAM-20261114: a trail camera's frame of the live event is a claim and nothing more; the player's own frame of it is seen.
+ {
+  const auto Ready=[](FS47FreeformDirector& D,const FString& ShotId)
+  {
+   D.Begin(nullptr);D.Event=TEXT("farm_lights");D.IncidentId=TEXT("farm_lights.n6");D.TaggedShot=ShotId;D.TaggedIncident=D.IncidentId;D.TaggedTitle=TEXT("farm lights");
+   D.TaggedQuality=.1;D.bTaggedLamps=true;
+  };
+  FS47AlbumShot Frame;Frame.Id=TEXT("trail3@93000");Frame.Url=TEXT("data:image/jpeg;base64,AA");Frame.Clock=93000;Frame.LabStage=0;
+  FS47FreeformDirector Post(nullptr);Ready(Post,Frame.Id);const FVector2D Where(120,-40);
+  Post.PhotoQuiet(Frame,&Where);
+  const bool bQuiet=!Post.bSeen&&!Post.bPhoto&&Post.PhotoId.IsEmpty()&&Post.FieldObservations.IsEmpty()&&Post.LastPhotoAt<=0&&!Post.bQuietPhoto
+   &&Post.Claims.Num()==1&&Post.Claims[0].PhotoId==Frame.Id&&!Post.Claims[0].bPaid&&Post.Claims[0].SourceId.IsEmpty();
+  FS47FreeformDirector Own(nullptr);Ready(Own,Frame.Id);Own.ActiveTime=5;Own.Photo(Frame);
+  Check(bQuiet&&Own.bSeen&&Own.bPhoto&&Own.PhotoId==Frame.Id,TEXT("TRAIL-CAM: a trail camera's frame registers its claim once, unpaid, and leaves the event unseen, unphotographed and unobserved by the player"));
+ }
  // LOOP-R4C: close work is reachable by the frame itself (quality .25, or the flash from 15 m), also away from a field source
  {
   bool bClose=CloseShot(.25,false,-1)&&CloseShot(.6,false,80)&&CloseShot(.05,true,14.9)&&!CloseShot(.24,false,5)&&!CloseShot(.1,true,16)&&!CloseShot(.1,true,-1)&&!CloseShot(.1,false,3);
