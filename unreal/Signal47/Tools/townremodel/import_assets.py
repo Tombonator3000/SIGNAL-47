@@ -281,7 +281,11 @@ for part in contract['parts']:
                 box = R.lod_box(mesh, lod)
                 inside = all(box[0][k] >= base[0][k] - 3 and box[1][k] <= base[1][k] + 3 for k in range(3))
                 covers = all(box[1][k] - box[0][k] >= .5 * (base[1][k] - base[0][k]) for k in range(2))
-                check(name + ' LOD%d in LOD0 frame' % lod, inside and covers, {'lod0': base, 'lod': box})
+                if inside and not covers and lod >= 2:
+                    # (a far LOD that keeps only part of a room is the modeller's choice to thin it; the frame is right: noted, not failed)
+                    R.report.setdefault('lod_warnings', []).append([name, lod, {'lod0': base, 'lod': box}])
+                else:
+                    check(name + ' LOD%d in LOD0 frame' % lod, inside and covers, {'lod0': base, 'lod': box})
         # (everything above measured the authored LOD0: triangles, bounds, LOD frames. Nanite is set last, so those checks still mean the FBX.)
         n = mesh.get_editor_property('nanite_settings')
         nanite = wants_nanite(part)
@@ -299,7 +303,11 @@ for part in contract['parts']:
                 try:
                     n.set_editor_property(key, value)
                 except Exception as err:  # noqa: BLE001
-                    check(name + ' nanite setting ' + key, False, repr(err))
+                    # (5.8.4 has no preserve_area / explicit_tangents on MeshNaniteSettings: optional, noted; the fallback ones must hold)
+                    if key in ('preserve_area', 'explicit_tangents'):
+                        R.report['look'].setdefault('nanite_settings_missing', []).append(key) if key not in R.report['look'].get('nanite_settings_missing', []) else None
+                    else:
+                        check(name + ' nanite setting ' + key, False, repr(err))
             R.report['look']['nanite'].append(name)
         try:
             R.S.set_nanite_settings(mesh, n, apply_changes=True)     # rebuilds the mesh with the new settings

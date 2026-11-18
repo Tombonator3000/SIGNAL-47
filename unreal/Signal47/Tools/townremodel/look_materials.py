@@ -386,6 +386,13 @@ def pick(f, key, building, short, default=None):
     return by if by is not None else f.get(key, LOOK['defaults'].get(key, default))
 
 
+def _uv(v):
+    """uv_scale as one number: rows write 2.0 or [u, v] (the cinema); a pair takes u (the masters scale both alike)."""
+    if isinstance(v, (list, tuple)):
+        return float(v[0]) if v else 1.0
+    return float(v or 1)
+
+
 def instance(row, building, dest, part_flags=None, uv_metres=True):
     """row: one row of <id>-materials.json. part_flags: {'vertex_dirt': bool, 'displacement': bool} OR-ed over the parts that
     use the slot (the importer knows). Returns a MaterialInstanceConstant or None (None: build the row's own material)."""
@@ -448,7 +455,7 @@ def instance(row, building, dest, part_flags=None, uv_metres=True):
         else:
             sc('NormalStrength', pick(f, 'normal_strength', building, short))
         keep_uv = f.get('keep_row_uv') or f.get('keep_row_textures') or not uv_metres or tile is None
-        sc('UVScale', float(row.get('uv_scale') or 1) if keep_uv else 1.0 / tile)
+        sc('UVScale', _uv(row.get('uv_scale')) if keep_uv else 1.0 / tile)
         ve('Tint', tint)
         sc('Desaturate', pick(f, 'desaturate', building, short, 0))
         sc('RoughScale', pick(f, 'rough_scale', building, short) if (s and 'orh' in s) else 0)
@@ -478,7 +485,7 @@ def instance(row, building, dest, part_flags=None, uv_metres=True):
         elif row_tex.get('base_color'):
             tx('FaceTex', texture(row_tex['base_color'], 'bc'))
             sc('TextureAmount', 1)
-            sc('UVScale', float(row.get('uv_scale') or 1))
+            sc('UVScale', _uv(row.get('uv_scale')))
     elif master_name == 'M_TR_Glass':
         ve('Tint', row_col if f.get('keep_row_color') else srgb(f.get('tint', '#C9D6CF')))
         for key, par in (('opacity_clear', 'OpacityClear'), ('opacity_dirty', 'OpacityDirty'), ('dirt', 'Dirt'), ('roughness', 'Roughness')):
@@ -496,7 +503,7 @@ def instance(row, building, dest, part_flags=None, uv_metres=True):
             sc('TextureAmount', 0)
             sc('TextureAlpha', 0)
         ve('Tint', row_col)
-        sc('UVScale', float(row.get('uv_scale') or 1))
+        sc('UVScale', _uv(row.get('uv_scale')))
         sc('VertexAlpha', 1 if part_flags.get('vertex_alpha') else 0)
         sc('Strength', float(f.get('strength', .8)) * float(row.get('alpha', 1) if row.get('alpha', 1) < 1 else 1))
         if f.get('edge_mask') in LOOK['masks']:
