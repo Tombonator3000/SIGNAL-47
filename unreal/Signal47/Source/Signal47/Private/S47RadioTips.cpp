@@ -1,4 +1,5 @@
 #include "S47RadioTips.h"
+#include "S47Ledger.h"
 #include "S47Freeform.h"
 #include "S47Main.h"
 #include "S47Places.h"
@@ -426,15 +427,26 @@ void FS47RadioTips::Step(double Dt)
  if(CbIn<=0){CbIn=FMath::FRandRange(70.f,150.f);StepCb();}
  if(AmIn<=0){AmIn=FMath::FRandRange(90.f,180.f);StepAm();}
 }
+// REAL-1986-20261108: a caller's line (and Earl's answer) naming a real event of 1986 only in its days (S47LedgerText::RealSayable).
+bool FS47RadioTips::SayableOn(const TCHAR* Text,const TCHAR* Answer,int32 MonthDay)
+{
+ return S47LedgerText::RealSayable(Text?FString(Text):FString(),MonthDay)&&S47LedgerText::RealSayable(Answer?FString(Answer):FString(),MonthDay);
+}
+int32 FS47RadioTips::TodayMd() const
+{
+ if(!M||!M->Freeform)return 0;
+ const FDateTime On=M->Freeform->Date();return On.GetMonth()*100+On.GetDay();
+}
 void FS47RadioTips::StepCb()
 {
  // Only where there is a CB: sitting in the truck (CB-TRUCK-20261109). Never on foot, never at SARO.
  if(!FS47FieldRadio::CbAtHand(M))return;
  // Several that mean nothing for each that does; each line once in a game, until there are none left.
  TArray<const FLine*> Plain,Telling;
+ const int32 Md=TodayMd();
  for(const FLine& L:CbLines())
  {
-  if(Used.Contains(L.Id)||!Ready(L.Needs,L.Trust))continue;
+  if(Used.Contains(L.Id)||!Ready(L.Needs,L.Trust)||!SayableOn(L.Text,nullptr,Md))continue;
   if(L.Place&&M->Freeform->Places&&(M->Freeform->Places->Found(L.Place)||M->Freeform->Places->Heard(L.Place)))continue;
   (L.Place||L.Needs?Telling:Plain).Add(&L);
  }
@@ -495,9 +507,10 @@ void FS47RadioTips::StepAm()
  // A tip of the player's comes first, in its own turn (TOWN-USE-20261108).
  if(StepTipped(**Found))return;
  TArray<const FCall*> Plain,Telling;
+ const int32 Md=TodayMd();
  for(const FCall& C:AmCalls())
  {
-  if(Used.Contains(C.Id)||!Ready(C.Needs,C.Trust))continue;
+  if(Used.Contains(C.Id)||!Ready(C.Needs,C.Trust)||!SayableOn(C.Text,C.Answer,Md))continue;
   (C.Place||C.Needs?Telling:Plain).Add(&C);
  }
  const bool bTell=!Telling.IsEmpty()&&(Plain.IsEmpty()||FMath::FRand()<.25f+.1f*M->Freeform->TownTrust());
@@ -517,6 +530,17 @@ bool FS47RadioTips::SelfTest(TArray<FString>& Lines)
 {
  bool OK=true;
  const auto Check=[&](bool B,const TCHAR* Why){OK&=B;Lines.Add(FString::Printf(TEXT("%s radio tips: %s"),B?TEXT("PASS"):TEXT("FAIL"),Why));};
+ {
+  // REAL-1986-20261108: the CB and 1420's callers name the comet only in its days; the everyday talk and the walkie's words name no
+  // dated real event at all (they have no date gate of their own).
+  int32 Named=0;bool bGated=true,bOpen=true;
+  const auto Gate=[&](const TCHAR* T,const TCHAR* A){int32 F=0,La=0;const FString Both=FString(T)+TEXT(" ")+(A?A:TEXT(""));if(!S47LedgerText::RealWindow(Both,F,La))return;++Named;
+   for(const int32 Md:{0,101,415,515,531,601,701})bGated&=SayableOn(T,A,Md)==S47LedgerText::RealSayable(Both,Md);bGated&=!SayableOn(T,A,601)||(F==0&&La==0);};
+  for(const FLine& L:CbLines())Gate(L.Text,nullptr);
+  for(const FCall& C:AmCalls())Gate(C.Text,C.Answer);
+  for(const TArray<const TCHAR*>* List:{&CbTalk(),&ServiceBandTalk(),&NobodysTalk()})for(const TCHAR* T:*List){int32 F=0,La=0;if(S47LedgerText::RealWindow(T,F,La))bOpen&=F==0&&La==0;}
+  Check(bGated&&bOpen&&Named>=2&&!SayableOn(TEXT("Seen that comet yet?"),nullptr,601)&&SayableOn(TEXT("Seen that comet yet?"),nullptr,515),TEXT("REAL-1986: the CB's and 1420's comet callers only in the comet's days; the everyday talk names no dated real event"));
+ }
  {
   // LOOP-R7B-20261116: the far channel in the truck: only after a minute at the wheel, only with words, off before something comes
   using E=ECabTurn;

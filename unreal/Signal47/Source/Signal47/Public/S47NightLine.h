@@ -23,6 +23,7 @@ struct FS47NightLineIn
 {
  int32 Night=1;                 // FS47FreeformSession::Day(): eight in the evening to four in the morning are one night
  int32 Seed=0;                  // the game's (FS47FreeformSession::Seed): the weather is read from it too
+ int32 MonthDay=0;              // REAL-1986-20261108: tonight's date as month*100+day (FS47FreeformSession::Date); 0 unknown: no date gate
  int32 SheriffTrust=0,TownTrust=0;
  int32 BigNight=0;              // the night the big night came (FS47Happenings::BigHappened), 0 not yet or never
  FString BigPlace;              // where it stood, as a voice says it

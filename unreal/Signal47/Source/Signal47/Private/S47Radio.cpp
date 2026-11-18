@@ -5,6 +5,7 @@
 #include "S47Timeline.h"
 #include "S47Media.h"
 #include "S47NightLine.h"
+#include "S47Ledger.h"
 #include "HAL/FileManager.h"
 #include "Misc/Paths.h"
 #include "Internationalization/Regex.h"
@@ -405,13 +406,30 @@ double FS47Station::CutIn(const TArray<FS47RadioLine>& Lines, double Clock)
 	Archive = FS47ArchiveProgress{++ArchiveId, bHostPending ? TEXT("loading") : TEXT("playing"),0,S47Radio::ARCHIVE_SECS};
 	return S47Radio::ARCHIVE_SECS;
 }
+FString S47Radio::OnDate(const FString& Text, int32 MonthDay)
+{
+	if (S47LedgerText::RealSayable(Text, MonthDay)) return Text;
+	// The comet's lines (Night Line, the boy's call, Roswell's morning, the trip radio), out of its days: the same place, no comet.
+	static const TMap<FString, FString> StandIn = {
+		{ TEXT("Halley's comet is low in the south this week. Get out past the last streetlight and give your eyes ten minutes."), TEXT("Get out past the last streetlight some night and give your eyes ten minutes. There's more up there than you'd think.") },
+		{ TEXT("That's Halley's comet, son. It's there all week. You're up late."), TEXT("Could be most anything up there, son. You're up late.") },
+		{ TEXT("And if you are up at this hour, Halley's comet is low in the south around midnight this week."), TEXT("And if you are up at this hour, look up once before you go back in.") },
+		{ TEXT("That European probe flew right up to the comet last month and sent back a picture of a potato. Seventy-six years we waited, for a potato."), TEXT("Long night ahead, folks. Keep the coffee hot and the radio on.") },
+		{ TEXT("The comet is past its best now. Next time around is twenty sixty-one. I'll let my grandkids have that one."), TEXT("Sunrise comes a little earlier every morning now. Take it slow out there.") },
+	};
+	if (const FString* S = StandIn.Find(Text)) return *S;
+	return TEXT("Stay with us.");
+}
 TArray<FS47Station::FSpokenLine> FS47Station::LinesFor(const FS47RadioSeg& S, double Clock)
 {
 	TArray<FSpokenLine> Out; if (S.Kind != TEXT("talk")) return Out;
+	// REAL-1986-20261108: in Freeform the night's date holds real events to their days (S47Radio::OnDate); Story keeps its own.
+	int32 MonthDay = 0;
+	if (Radio.NightLineIn) { FS47NightLineIn In; if (Radio.NightLineIn(In)) MonthDay = In.MonthDay; }
 	const double Scale = TalkScale(S, Clock);
 	for (const auto& L : S.Lines)
 	{
-		FSpokenLine X; X.Line = L; X.Text = L.At(Clock);
+		FSpokenLine X; X.Line = L; X.Text = S47Radio::OnDate(L.At(Clock), MonthDay);
 		if (Radio.bEveningTimeline)
   {
    X.Text.ReplaceInline(TEXT("a little after two"), TEXT("a little after midnight"));
@@ -921,6 +939,22 @@ bool FS47Radio::SelfTest(TArray<FString>& Lines)
 	bool bOk = true; auto Check = [&](bool Pass, const TCHAR* What) { Lines.Add(FString::Printf(TEXT("%s radio: %s"), Pass ? TEXT("PASS") : TEXT("FAIL"), What)); bOk &= Pass; };
 	Check(S47Radio::SayTime(0) == TEXT("twelve o'clock") && S47Radio::SayTime(2 * 3600 + 5 * 60) == TEXT("two-oh-five") && S47Radio::SayTime(-60) == TEXT("eleven fifty-nine"), TEXT("time checks, hyphens and midnight wrapping"));
 	Check(S47Radio::SecsOf(TEXT("hello")) == 2.4 && S47Radio::SecsOf(FString::ChrN(80, 'a')) == 2.4, TEXT("line length follows words, not letters"));
+	{
+		// REAL-1986-20261108: every written line of 1420 and Roswell, on any date, says nothing of a real event outside its days; each
+		// comet line has its own stand-in (never the catch-all), and in its days, or with no date, it is said as written.
+		bool bHeld = true, bOwn = true, bAsIs = true; int32 Comet = 0;
+		for (const auto& List : { EVENING_LINE(), NIGHT_LINE(), BOY_CALL(), MORNING(), SIGN_ON_SEQ(), SIGN_OFF_SEQ(), FAR() })
+			for (const auto& Sg : List) for (const FS47RadioLine& L : Sg->Lines)
+			{
+				const FString T = L.At(0); int32 F = 0, La = 0;
+				if (!S47LedgerText::RealWindow(T, F, La)) continue;
+				++Comet;
+				for (const int32 Md : { 1231, 413, 515, 531, 601, 701 }) bHeld &= S47LedgerText::RealSayable(S47Radio::OnDate(T, Md), Md);
+				bOwn &= S47Radio::OnDate(T, 601) != TEXT("Stay with us.");
+				for (const int32 Md : { 0, 101, 415, 515, 531, 601 }) bAsIs &= (S47Radio::OnDate(T, Md) == T) == S47LedgerText::RealSayable(T, Md);
+			}
+		Check(bHeld && bOwn && bAsIs && Comet >= 3, TEXT("REAL-1986: the stations' comet lines only in the comet's days (1 January to 31 May), each with a stand-in of its own outside them"));
+	}
 	Check(FMath::IsNearlyEqual(S47Radio::DialX(1420), 293.35) && FMath::IsNearlyEqual(S47Radio::DialX(1230), 275.775) && FMath::IsNearlyEqual(S47Radio::DialX(1090), 252.65), TEXT("the three AM needle positions"));
 	const auto Sy = S47Radio::Syllables(TEXT("Hello, is this the radio?"), 4);
 	Check(Sy.Num() == 7 && FMath::IsNearlyEqual(Sy[0].F, 1.1151394544883166, 1e-12) && FMath::IsNearlyEqual(Sy[0].D, 0.4519566089851515, 1e-12) && Sy.Last().F == 1.25, TEXT("seeded syllables match JavaScript; a question rises"));
