@@ -15,6 +15,13 @@ import gltf_prep  # noqa: E402  (read_credits only; -I leaves the script's folde
 
 PROJECT = os.path.normpath(os.path.join(HERE, '..', '..'))
 LIMINAL = 'Vintage Liminal Props Pack (Superhive), Standard License'
+# CC BY models prepared outside this pipeline (their own Blender script), credited with the others, marked as modified.
+EXTRA_BY = [
+	# Tools/mailjeep: the carrier's postal jeep (decal, plates and badges removed, repainted, wheels split, a roof light added)
+	{'title': 'FREE 1950s American Postal van (based on Jeep)', 'author': 'Libau Media', 'licence': 'CC BY 4.0',
+	 'link': 'https://sketchfab.com/3d-models/free-1950s-american-postal-van-based-on-jeep-10fccc5140d84ec89575a2af5d8c3294',
+	 'source': 'sketchfab', 'modified': True},
+]
 
 
 def cpp(s):
@@ -31,7 +38,7 @@ def cpp(s):
 
 def main():
 	c = gltf_prep.read_credits()
-	by = sorted((v for v in c.values() if v['source'] == 'sketchfab'), key=lambda v: (v['author'].lower(), v['title'].lower()))
+	by = sorted([v for v in c.values() if v['source'] == 'sketchfab'] + EXTRA_BY, key=lambda v: (v['author'].lower(), v['title'].lower()))
 	cc0 = sorted((v for v in c.values() if v['source'] == 'polyhaven'), key=lambda v: v['title'].lower())
 	with open(os.path.join(PROJECT, 'Tools', 'sky', 'puresky', 'source.json'), encoding='utf-8') as source:
 		sky = json.load(source)
@@ -46,7 +53,7 @@ def main():
 	# SFX row and original roll order. New licensed packs join the licensed row;
 	# sky photography joins the CC0 row, with its own explicit label.
 	# One model per line ("Title" by Author); links remain in CREDITS.txt.
-	by_lines = ['"%s" by %s' % (v['title'], v['author']) for v in by]
+	by_lines = ['"%s" by %s%s' % (v['title'], v['author'], ' (modified)' if v.get('modified') else '') for v in by]
 	rows = [
 		('3D models', LIMINAL + '\nAdditional licensed environment assets (Fab):\n' + '\n'.join(route_credits)),
 		('3D models, CC BY 4.0 (sketchfab.com)', '\n'.join(by_lines)),
@@ -68,7 +75,7 @@ def main():
 		'Some models were rescaled, re-centred, combined or cut apart, and brand names and logos may be removed.',
 		'']
 	for v in by:
-		txt.append('"%s" by %s, %s, %s' % (v['title'], v['author'], v['licence'], v['link']))
+		txt.append('"%s" by %s%s, %s, %s' % (v['title'], v['author'], ' (modified)' if v.get('modified') else '', v['licence'], v['link']))
 	txt += ['', 'Poly Haven, CC0 (public domain, https://creativecommons.org/publicdomain/zero/1.0/); credited by choice:', '']
 	for v in cc0:
 		txt.append('"%s" by %s, %s, %s' % (v['title'], v['author'], v['licence'], v['link']))
