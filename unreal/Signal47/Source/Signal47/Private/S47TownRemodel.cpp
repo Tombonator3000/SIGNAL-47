@@ -284,7 +284,8 @@ namespace
   }
 
   // ---- the floors, low to high (the highest is asked first)
-  for (const FRoom& R : P.Rooms) AddFloor(B, R.R, R.Floor, R.Floor, true);
+  // (a room's floor reaches a hand into its walls: no sliver without a floor between a room and its door openings)
+  for (const FRoom& R : P.Rooms) AddFloor(B, R.R.Grown(.2), R.Floor, R.Floor, true);
   for (const FDoor& Dr : P.Doors) AddFloor(B, Dr.Passage(), Dr.Floor, Dr.Floor, true);
   for (const FPlatform& Pl : P.Platforms) AddFloor(B, Pl.R.Grown(WalkR), Pl.Z, Pl.Z, true);
   for (const FFlight& Fl : P.Flights) AddFloor(B, Fl.R, Fl.Za, Fl.Zb, Fl.bAxisX);

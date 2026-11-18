@@ -106,8 +106,8 @@ class Plan:
             return lambda x, y: za + (zb - za) * min(1.0, max(0.0, (x - r[0]) / (r[1] - r[0])))
         return lambda x, y: za + (zb - za) * min(1.0, max(0.0, (y - r[2]) / (r[3] - r[2])))
 
-    def solids(self, shut=()):
-        """(rekt blåst opp med R, z0, z1) for vegger, møbler, låste dører og dørene i shut."""
+    def solids(self, shut=(), grow=R):
+        """(rekt blåst opp med grow, z0, z1) for vegger, møbler, låste dører og dørene i shut."""
         out = []
         for w in self.walls:
             z = w.get('z', [-0.5, 2.0])
@@ -121,7 +121,36 @@ class Plan:
             if d.get('start') == 'locked' or d['id'] in shut:
                 fl = d.get('floor', 0.0)
                 out.append((blocker(d), fl - .4, fl + .9))
-        return [([r[0] - R, r[1] + R, r[2] - R, r[3] + R], a, b) for r, a, b in out]
+        return [([r[0] - grow, r[1] + grow, r[2] - grow, r[3] + grow], a, b) for r, a, b in out]
+
+    def clear(self, ax, ay, bx, by, z, pad=0.2):
+        """Rett gange mellom to punkter på ett gulv, fri for vegger, møbler og låste dører (blåst opp med pad)."""
+        sol = self.solids(grow=pad)
+        n = max(1, int(((bx - ax) ** 2 + (by - ay) ** 2) ** .5 / .1 + .999))
+        for k in range(n + 1):
+            x, y = ax + (bx - ax) * k / n, ay + (by - ay) * k / n
+            if any(a - EPS <= z <= b + EPS and r[0] < x < r[1] and r[2] < y < r[3] for r, a, b in sol):
+                return False
+        return True
+
+    def walk_nodes(self):
+        """NPC-dagens noder (S47TownRemodel::DayGraph): 0,75 m på hver side av hver dør, og midten av hvert rom der den er fri."""
+        out = []
+        rooms = {r['id']: r for r in self.rooms}
+        for d in self.doors:
+            if d.get('start') == 'locked':
+                continue
+            for side in (-1.0, 1.0):
+                x = d['at'][0] + (0 if d['axis'] == 'x' else side * .75)
+                y = d['at'][1] + (side * .75 if d['axis'] == 'x' else 0)
+                room = next((rid for rid in d['rooms'] if rid in rooms and inside(rooms[rid]['rect'], x, y, .2)), None)
+                if room:
+                    out.append((room, x, y))
+        for r in self.rooms:
+            x, y = (r['rect'][0] + r['rect'][1]) / 2, (r['rect'][2] + r['rect'][3]) / 2
+            if self.clear(x, y, x, y, r.get('floor', 0.0), .3):
+                out.append((r['id'], x, y))
+        return out
 
     def flood(self, starts, shut=()):
         """Bredde først fra startpunktene [(x, y, z)]. Gir mengden nådde (i, j, flate)."""
@@ -367,6 +396,15 @@ def check(c, map_path=None):
             F('npc_spot %s: face [x,y]' % n.get('id'))
     for h in c.get('hides', []):
         spot('hide', h, 'at', sit=True)
+    # NPC-dagen går rett fra en dør i rommet (eller rommets midte) til plassen: det siste steget må være fritt.
+    nodes = plan.walk_nodes()
+    for n in c.get('npc_spots', []):
+        rid = n.get('room')
+        if rid in rooms and len(n.get('at', [])) >= 2:
+            z = rooms[rid].get('floor', 0.0)
+            pad = 0.0 if n.get('pose') == 'sit' else 0.12
+            if not any(room == rid and plan.clear(x, y, n['at'][0], n['at'][1], z, pad) for room, x, y in nodes):
+                F('npc_spot %s: no straight walk to it from a door of room %s or from the room\'s middle (furniture or a wall in the way)' % (n.get('id'), rid))
     have = dict(use={u.get('id') for u in c.get('use_spots', [])}, npc={n.get('id') for n in c.get('npc_spots', [])},
                 anchors={a.get('id') for a in c.get('anchors', [])})
     for key, label in (('use', 'use_spots'), ('npc', 'npc_spots'), ('anchors', 'anchors')):
