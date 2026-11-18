@@ -13,6 +13,26 @@
     "D11_POWER_PHONE_002": {
       "spoken": "Then, start with the feeder marked on that sheet. A receiver warning and a supply fault are two different things.",
       "reason": "Carried over from EveningShift/voice/speech-overrides.json (Kinski voice, same OmniVoice model): Seeds 42-44 were heard as 'And start'/'feet are'. A comma after the opening word kept 'Then' in a probe. Drop it if the new voice says the exact text."
+    },
+    "FF_ASK_lights_farm_1": {
+      "spoken": "The Alder-ETT place. Ray-yes always stopped at the cattle guard, and listened first. Dogs, stock, the windmill. When they all go quiet, you write the time.",
+      "reason": "ASR retake 18 Nov: three seeds failed; TTS-only respelling, same words, on-screen text unchanged."
+    },
+    "FF_ASK_carcass_2": {
+      "spoken": "Count the tracks going in, to her. Then count the ones coming out. If the numbers are wrong, you write the numbers, not what you think. Out.",
+      "reason": "ASR retake 18 Nov: three seeds failed; TTS-only respelling, same words, on-screen text unchanged."
+    },
+    "FF_ASK_windmill_knock_2": {
+      "spoken": "Look at the vayn before you look at the rod. A vayn that does not turn and a rod that knocks, that goes in the book together. Out.",
+      "reason": "ASR retake 18 Nov: three seeds failed; TTS-only respelling, same words, on-screen text unchanged."
+    },
+    "FF_ASK_school_swing_1": {
+      "spoken": "The swings, yah. Look at the sand under them before you look at the swings. Small feet leave prints too. Out.",
+      "reason": "ASR retake 18 Nov: three seeds failed; TTS-only respelling, same words, on-screen text unchanged."
+    },
+    "FF_ASK_shack_1": {
+      "spoken": "At the shack, you keep your thumb off the button. The set hears better when you are quiet. Out.",
+      "reason": "ASR retake 18 Nov: three seeds failed; TTS-only respelling, same words, on-screen text unchanged."
     }
   }
 }

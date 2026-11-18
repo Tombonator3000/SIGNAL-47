@@ -2671,7 +2671,7 @@ FS47NbExtras US47Flow::NotebookExtras() const
 	X.RevealHint = [Self](const FString& Id) { return Self->RevealJournalHint(Id); };
 	X.EntryRead = [Self](const FString& Id) { return Self->JournalEntryRead(Id); };
 	X.MarkRead = [Self](const FString& Id) { Self->MarkJournalEntryRead(Id); };
-	X.GuideEntries.Add({ TEXT("guide:records"), TEXT("Notebook and retained records"), TEXT("Now lists work already assigned. Knowledge holds retained evidence, notes and known people. Documents keeps the originals and photographs. Kit lists equipment and supplies. The map records known places.\n\nAn observation is not a conclusion. Keep its original record, compare it with a control, and use the case board when the evidence supports a connection. Opening this notebook does not complete work or reveal hints.\n\nQ/E or LB/RB: main tabs. Comma or LT: sections. Arrows or D-pad: entries. Enter or A: the printed action. F1 or RT: reveal the next optional hint on Now.") });
+	X.GuideEntries.Add({ TEXT("guide:records"), TEXT("Notebook and retained records"), TEXT("Now lists work already assigned. Knowledge holds retained evidence, notes and known people. Documents keeps the originals and photographs. Kit lists equipment and supplies. The map records known places.\n\nAn observation is not a conclusion. Keep its original record, compare it with a control, and use the case board when the evidence supports a connection. Opening this notebook does not complete work or reveal hints.\n\nQ/E or LB/RB: main tabs. Comma or LS click: sections. Arrows or D-pad: entries. Enter or A: the printed action. F1, or Y while there is no case board: reveal the next optional hint on Now.") });
 	if (Free)
 	{
 		const auto F = M->Freeform;
@@ -3070,6 +3070,7 @@ TArray<FS47KitItem> US47Flow::KitItems() const
 	auto Put = [&Kit, &Meta](const TCHAR* Id, FS47KitItem&& Item, bool bNow = false, EWhere At = EWhere::None)
 	{
 		S47Holdings::FLine L; L.Id = Id; L.bNow = bNow; L.At = At;
+		Item.Id = Id;
 		Meta.Add(L); Kit.Add(MoveTemp(Item));
 	};
 	Put(TEXT("notebook"), { TEXT("Notebook"), FString::Printf(TEXT("%s opens it. Now, Knowledge, Documents, Kit, Map and Field Guide."), *S47Keys::Said(TEXT("notebook"))), FString(), TEXT("notebook"), FString() });
@@ -3215,7 +3216,7 @@ TArray<FS47KitItem> US47Flow::KitItems() const
 		{
 			FS47KitItem It;
 			if (const FS47KitItem* Had = Drawn.Find(L.Id)) It = *Had;
-			It.Name = L.Name; It.Note = L.Note; It.State = L.Line; It.Group = S47Holdings::Heading(G.Where); It.bNow = L.bNow;
+			It.Name = L.Name; It.Note = L.Note; It.State = L.Line; It.Group = S47Holdings::Heading(G.Where); It.bNow = L.bNow; It.Id = L.Id;
 			Out.Add(MoveTemp(It));
 		}
 	return Out;

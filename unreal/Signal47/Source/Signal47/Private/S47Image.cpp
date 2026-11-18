@@ -106,3 +106,10 @@ UTexture2D* S47Image::Art(const FString& Name)
 	}
 	return nullptr;
 }
+
+UTexture2D* S47Image::FromFile(const FString& Path)
+{
+	TArray<uint8> Bytes;
+	if (!FPaths::FileExists(Path) || !FFileHelper::LoadFileToArray(Bytes, *Path)) return nullptr;
+	return Decode(Bytes);
+}

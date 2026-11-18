@@ -21,4 +21,6 @@ namespace S47Image
 	SIGNAL47_API UTexture2D* FromPixels(const TArray<FColor>& Pixels, int32 W, int32 H);
 	// a picture shipped with the build (Content/WebData/art/<Name>.png|jpg, core/art.ts names)
 	SIGNAL47_API UTexture2D* Art(const FString& Name);
+	// a PNG or JPEG file read as it is (not cached: the caller keeps it); null when it is not there or not a picture
+	SIGNAL47_API UTexture2D* FromFile(const FString& Path);
 }

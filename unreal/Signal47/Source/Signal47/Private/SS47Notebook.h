@@ -8,6 +8,9 @@
 
 class SBox;
 class SScrollBox;
+class UTexture2D;
+struct FSlateBrush;
+struct FS47NbArt; // FIELDNOTEBOOK-ART-20261118: the notebook's pictures (SS47Notebook.cpp), or none
 class SS47FieldMap;
 struct FS47ReadingAction;
 
@@ -58,6 +61,15 @@ public:
 
 private:
 	TWeakObjectPtr<US47UI> UI;
+	// FIELDNOTEBOOK-ART-20261118 (Docs/Design/World/FieldNotebook): the book, paper, tabs, sheets and Kit drawings when they are
+	// staged (Tools/webexport/fieldnotebook_art.py), loaded once a session; each one missing leaves its flat drawing. The tests set
+	// ArtOverride to pictures of their own.
+	TSharedPtr<const FS47NbArt> Art;
+	static TSharedPtr<const FS47NbArt> ArtOverride;
+	const FSlateBrush* TabBrush(const FString& Id, const FLinearColor& Paper) const; // the tab's sheet: dark blue when it is the open one
+	FLinearColor TabTint(const FString& Id) const;
+	UTexture2D* KitPicture(const FS47KitItem& K, bool* bIcon = nullptr) const;     // its drawing by stable id, else the old kit drawing
+	TSharedRef<SWidget> NbTape(float W, float H, float Deg) const;                  // a strip of tape (the picture, or the flat strip)
 	FString Tab = TEXT("tasks");
 	TArray<FString> Order;       // the tabs this notebook has, top to bottom
 	TFunction<void()> OnBoard;
