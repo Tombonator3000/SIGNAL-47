@@ -1,0 +1,7 @@
+# UFO- og bortføringsmotiver for Freeform
+
+**Status:** Referanse. **Gjelder:** SIGNAL / 47 Freeform (hendelser, bortføring, nærkontakt). **Sist kontrollert:** 18. november 2026.
+
+Flyttet fra TODO (UFO-LORE-20261106-11). Kildene er blandet, så dette er motiver og ikke fakta. Bortføring: rar følelse først, skifte i bevissthet med lys og ofte tåke, lammelse, sterkt lys og figurer, lys gjennom vindu eller inne i rommet, passiv fangst, løft i stråle eller gjennom vegg, undersøkelse eller omvisning om bord, tapt tid fra minutter til timer som oppdages på klokka ([Wikipedia](https://en.wikipedia.org/wiki/Narrative_of_the_abduction_phenomenon)). Nærkontakt: dyr i panikk, press, varme eller prikking, kort bevisstløshet ([Condon-rapporten](https://files.ncas.org/condon/text/s3chap04.htm)); biler som stopper og som regel starter igjen etterpå, som i Levelland 1957 ([Magonia](https://magoniamagazine.blogspot.com/2014/01/engine-stoppers.html), [The Black Vault](https://www.theblackvault.com/casefiles/the-vault-files-the-levelland-ufo-incident-1957/)); nærkontakt regnes innenfor rundt 150 m ([Close encounter](https://ipfs.ssi.eecc.de/ipns/en.wikipedia-on-ipfs.org/wiki/Close_encounter)). Ikke funnet i søket: Oz-faktoren og summing, som må søkes egne ganger. Brukt så langt: lys gjennom vinduet, tåke, lammelse, løft, tapt tid og dyr i panikk.
+
+Konkrete oppgaver føres i [TODO](../../Active/TODO.md).

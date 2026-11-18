@@ -2,7 +2,7 @@
 
 **Status:** Referanse. **Gjelder:** Gameplay, undersøkelsesregler, fysisk interaksjon og forslag til videre Unreal-arbeid. **Sist kontrollert:** 31. oktober 2026.
 
-Tom ba om å bevare analysen i Git og knytte den til arbeidslisten. Dette notatet samler egne beskrivelser av funn og designforslag. Aktiv prioritering og avkrysning føres bare i [TODO](../../Active/TODO.md#læring-fra-voices-of-the-void). Gjeldende historie og kanon styres av [DECISIONS](../../Active/DECISIONS.md).
+Tom ba om å bevare analysen i Git og knytte den til arbeidslisten. Dette notatet samler egne beskrivelser av funn og designforslag. Aktiv prioritering og avkrysning føres bare i [TODO](../../Active/TODO.md). Gjeldende historie og kanon styres av [DECISIONS](../../Active/DECISIONS.md).
 
 ## Hovedlærdom og spillerløkke
 
