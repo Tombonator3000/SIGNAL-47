@@ -175,6 +175,21 @@ public:
  FString MusicMood(double& Severity) const;
  // How near anything real is, as the Freeform set hears it (its 48 m and what FS47GearFlicker says), 0 to 1. 0 outside Freeform's reach.
  double Approach() const { return RealNear; }
+ // WALKIE-CHANNELS-20261118: what else is on channels 2 and 3, in FS47RadioTips' words. Channel 2, the district's service band: on a
+ // turn to it, and now and then while it is left there, an exchange of the co-op, the road crew, the sheriff's dispatch or the water
+ // district (one line, or a call and its answer), none twice in a night; the wagon's carrier (FS47Predecessor::ServiceBand) still comes
+ // first. Channel 3, nobody's: at most one almost-voice a night, rare before night 5, never while the CE-5 pattern is listened for
+ // (their lights, the window after a SEND BACK, keys being pressed), never with Dale on the air or hailing.
+ struct FAir
+ {
+  int32 Night=-1; TArray<int32> Band; bool bNobody=false;
+  void Tonight(int32 N){if(N!=Night){Night=N;Band.Reset();bNobody=false;}}
+ };
+ static int32 BandExchanges();
+ static TArray<int32> BandExchange(int32 Group);   // its lines in FS47RadioTips::ServiceBandTalk, in order
+ static int32 NextBand(const TArray<int32>& Heard,uint32 Roll); // INDEX_NONE: every exchange heard tonight
+ static double NobodysChance(int32 Night);
+ static bool NobodysMay(int32 Night,bool bHeardTonight,bool bCe5,bool bDaleOn,float Roll);
  static bool SelfTest(TArray<FString>& Lines);
 private:
  US47Main* M=nullptr;
@@ -240,6 +255,13 @@ private:
  void Pattern(int32 Keys);
  // The service band's open carrier: heard, and the band's own reading of it.
  void Carrier(const FString& OnBand);
+ // WALKIE-CHANNELS-20261118 (above): tonight's, the session's almost-voices heard (none again until all have been), and the wait on 2 or 3.
+ FAir Air; TArray<int32> NobodyHeard;
+ double OffIdle=0,OffNext=40;
+ void StepOffChannels(double Dt);
+ bool TryBand();
+ void Band(int32 Group,int32 Part);
+ bool TryNobodys(bool bTurned);
  FString ChannelLine() const;
  bool Build();
  TArray<FPresence> Nearby() const;

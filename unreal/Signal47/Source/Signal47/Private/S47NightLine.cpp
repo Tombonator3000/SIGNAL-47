@@ -7,6 +7,7 @@
 #include "S47RadioTips.h"
 #include "S47EventPlaces.h"
 #include "S47Places.h"
+#include "S47Ledger.h"
 #include "Internationalization/Regex.h"
 
 // The text filter every other voice on the air goes through (S47Happenings.cpp), and its compass words.
@@ -94,6 +95,8 @@ namespace
  // the rest); on any other night their slot gets these written ones instead, once each where the recording would have been.
  const FPiece EARL_MILD={TEXT("e_mild"),TEXT("host"),TEXT("Not a bad night out there for the time of year. Phones are open. If you are up anyway, you might as well talk to somebody.")};
  const FPiece EARL_CLOUD={TEXT("e_cloud"),TEXT("host"),TEXT("Halley's comet is up there somewhere this week, low in the south, behind all that cloud. Try again tomorrow night.")};
+ // REAL-1986-20261108: the comet's slot on a night past its real days (S47LedgerText::RealSayable, the paper's own gate).
+ const FPiece EARL_LATE={TEXT("e_late"),TEXT("host"),TEXT("The almanac says the nights get shorter from here on. It doesn't feel like it from in here.")};
 
  // Callers who cannot sleep, and what Earl says back.
  const FPiece SLEEPLESS[]={
@@ -636,7 +639,9 @@ TArray<TSharedPtr<FS47RadioSeg>> S47NightLine::Hour(const FS47NightLineIn& In,in
    if(Hour==24&&WxToday.NightStorm<=.2f&&WxNext.LowF<=38){bColdSaid=true;return Of(E,ES47Allowed::Hint);}
    return Of(EARL_MILD,ES47Allowed::Hint);
   }
-  if(FCString::Strcmp(E.Id,TEXT("rec_comet"))==0&&WxToday.CloudNight>=.5f)return Of(EARL_CLOUD,ES47Allowed::Hint);
+  // REAL-1986-20261108: a line naming a real event of 1986 only on a date it may be said (the comet to the end of May).
+  if(!S47LedgerText::RealSayable(E.T1,In.MonthDay))return Of(EARL_LATE,ES47Allowed::Hint);
+  if(FCString::Strcmp(E.Id,TEXT("rec_comet"))==0&&WxToday.CloudNight>=.5f)return Of(S47LedgerText::RealSayable(EARL_CLOUD.T1,In.MonthDay)?EARL_CLOUD:EARL_LATE,ES47Allowed::Hint);
   return Of(E,ES47Allowed::Hint);
  };
  const auto Caller=[&](int32 K){return Of(SLEEPLESS[Pick(UE_ARRAY_COUNT(SLEEPLESS),3,Night,K,Seed,0x534c4550u)],ES47Allowed::Hint);};
@@ -705,6 +710,7 @@ bool S47NightLine::Fill(const US47Main* M,FS47NightLineIn& In)
  const FS47FreeformSession& F=*M->Freeform;
  In=FS47NightLineIn();
  In.Night=FMath::Max(1,F.Day());In.Seed=F.Seed();In.SheriffTrust=F.SheriffTrust();In.TownTrust=F.TownTrust();
+ {const FDateTime On=F.Date();In.MonthDay=On.GetMonth()*100+On.GetDay();} // REAL-1986-20261108
  if(F.Happenings.IsValid()){In.BigNight=FMath::Max(0,F.Happenings->BigLatest());In.BigPlace=F.Happenings->BigPlaceTitle();} // CHAIN-4-20261109: the latest round's
  if(F.Tips.IsValid())for(const FS47RadioTips::FGiven& G:F.Tips->Given())
  {
@@ -792,7 +798,7 @@ bool S47NightLine::SelfTest(TArray<FString>& Lines)
  {
   bool bAll=true;FString Bad;
   const auto Each=[&](const FPiece* List,int32 N){for(int32 I=0;I<N;++I)for(const TCHAR* T:{List[I].T1,List[I].T2,List[I].T3})if(T&&!Plain(T)){bAll=false;Bad=FString(T).Left(80);}};
-  Each(EARL,UE_ARRAY_COUNT(EARL));Each(&EARL_MILD,1);Each(&EARL_CLOUD,1);Each(SLEEPLESS,UE_ARRAY_COUNT(SLEEPLESS));Each(STRANGE_HINT,UE_ARRAY_COUNT(STRANGE_HINT));Each(STRANGE_GLIMPSE,UE_ARRAY_COUNT(STRANGE_GLIMPSE));Each(STRANGE_FULL,UE_ARRAY_COUNT(STRANGE_FULL));Each(TONIGHT,UE_ARRAY_COUNT(TONIGHT));
+  Each(EARL,UE_ARRAY_COUNT(EARL));Each(&EARL_MILD,1);Each(&EARL_CLOUD,1);Each(&EARL_LATE,1);Each(SLEEPLESS,UE_ARRAY_COUNT(SLEEPLESS));Each(STRANGE_HINT,UE_ARRAY_COUNT(STRANGE_HINT));Each(STRANGE_GLIMPSE,UE_ARRAY_COUNT(STRANGE_GLIMPSE));Each(STRANGE_FULL,UE_ARRAY_COUNT(STRANGE_FULL));Each(TONIGHT,UE_ARRAY_COUNT(TONIGHT));
   for(const TCHAR* T:ADS)if(!Plain(T)){bAll=false;Bad=FString(T).Left(80);}
   for(const TCHAR* T:STATION_IDS)if(!Plain(T)){bAll=false;Bad=FString(T).Left(80);}
   for(const TCHAR* T:QUIET)if(!Plain(T)){bAll=false;Bad=FString(T).Left(80);}
@@ -819,6 +825,23 @@ bool S47NightLine::SelfTest(TArray<FString>& Lines)
    if(Ids.Contains(TEXT("rec_comet"))&&T.CloudNight>=.5f){bFits=false;Why=FString::Printf(TEXT("rec_comet under cloud, seed %d night %d"),Seed,Night);}
   }
   Check(bFits,FString(TEXT("Earl's recorded cold night and comet only on a night that is so"))+(bFits?TEXT(""):*(TEXT(": ")+Why)));
+ }
+ // REAL-1986-20261108: nothing on the air names a real event of 1986 on a date it may not be said (S47LedgerText::RealSayable, the
+ // paper's gate): the comet is talked of in May and never in June, its slot then gets the written stand-in; with no date, as before.
+ {
+  bool bSayable=true;FString Said;int32 CometMay=0,CometJune=0,LateJune=0,LateNone=0;
+  for(const int32 Md:{0,413,427,515,531,601,620})for(const int32 Seed:{470001,1986,7})for(int32 Night=1;Night<=30;++Night)for(int32 H=20;H<=27;++H)
+  {
+   FS47NightLineIn In;In.Night=Night;In.Seed=Seed;In.MonthDay=Md;TArray<FString> Ids;const auto Segs=Hour(In,H,&Ids);
+   for(const auto& Sg:Segs)for(const FS47RadioLine& L:Sg->Lines){const FString T=L.At(0);if(!S47LedgerText::RealSayable(T,Md)){bSayable=false;Said=FString::Printf(TEXT("%d: %s"),Md,*T.Left(60));}}
+   const bool bComet=Ids.Contains(TEXT("rec_comet"))||Ids.Contains(TEXT("e_cloud")),bLate=Ids.Contains(TEXT("e_late"));
+   if(Md==515&&bComet)++CometMay;
+   if(Md>=601&&bComet)++CometJune;
+   if(Md>=601&&bLate)++LateJune;
+   if(Md==0&&bLate)++LateNone;
+  }
+  Check(bSayable&&CometMay>0&&CometJune==0&&LateJune>0&&LateNone==0,FString::Printf(TEXT("REAL-1986: the Night Line holds real events to their dates: the comet %d times in mid-May, %d in June (its stand-in %d), the stand-in %d times with no date%s"),
+   CometMay,CometJune,LateJune,LateNone,bSayable?TEXT(""):*(TEXT(": ")+Said)));
  }
  // What the player has done comes back on the air.
  {
