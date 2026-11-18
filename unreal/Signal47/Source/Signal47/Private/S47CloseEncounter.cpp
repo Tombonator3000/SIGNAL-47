@@ -305,9 +305,9 @@ bool FS47FreeformSession::SendBackTake()
  const bool bFirst=!S47CloseEncounterPlay::AnyTry(Findings);
  const FString At=FS47Happenings::PlaceClock(WorldClock);
  if(Attention.IsValid())Attention->Add(ReplyAttention,TEXT("a take sent back out to them"),FS47Attention::EKind::Lights);
- SendBackClock=WorldClock; // WALKIE-CE5-20261118: channel 3 hears the answer, when it came, for a while (AnswerWalkie's Echo)
  if(AntennaAnswers(JobSeed,Night))
  {
+  SendBackClock=WorldClock; // WALKIE-CE5-20261118: channel 3 hears this answer again for a while (AnswerWalkie's Echo); a silence opens nothing
   RecordEvidence(ReplyKey(Night),FString::Printf(TEXT("At %s I sent the retained take back out on the calibration line, on the frequency it came in on. Four minutes later the receiver caught it again: the same ticks in the same spacing, only slower, as if copied out by hand. OPS logged it as a reply."),*At));
   const int32 Paid=EarnSide(FieldRecordPay+PayBonus(EKind::CE5),TEXT("field record"));
   Changed(FString::Printf(TEXT("Something answered on the calibration line. Logged at OPS%s."),Paid>0?*FString::Printf(TEXT(", $%d field allowance"),Paid):TEXT("; this week's field allowance is used up")));
@@ -342,7 +342,8 @@ bool FS47FreeformSession::AnswerLights(int32 Flashes,const FString& Place)
 }
 bool FS47FreeformSession::WalkieListens(bool bLights) const
 {
- return bLights||(WorldClock>=SendBackClock&&WorldClock-SendBackClock<=S47CloseEncounter::SendBackWindow);
+ // (SendBackClock is set only by a SEND BACK that was answered, and only tonight's answer counts)
+ return bLights||(WorldClock>=SendBackClock&&WorldClock-SendBackClock<=S47CloseEncounter::SendBackWindow&&HasFinding(S47CloseEncounter::ReplyKey(NightOf(WorldClock))));
 }
 FS47FreeformSession::EWalkieBack FS47FreeformSession::AnswerWalkie(int32 Keys,const FString& Place,bool bLights)
 {
@@ -422,9 +423,9 @@ bool FS47FreeformSession::CloseEncounterSelfTest(TArray<FString>& Lines)
   const bool bWindow=!S.WalkieListens(false)&&S.AnswerWalkie(3,FString(),false)==EB::NotNow;
   S.WorldClock=At(10,23.);S.DayNumber=10;
   S.RecordEvidence(ReplyNoneKey(10),TEXT("(self-test: only the hiss)"));S.SendBackClock=S.WorldClock;S.WorldClock+=60;
-  const bool bSilentSend=S.WalkieListens(false)&&S.AnswerWalkie(3,FString(),false)==EB::NotNow&&!S.HasFinding(WalkieKey(10));
+  const bool bSilentSend=!S.WalkieListens(false)&&S.AnswerWalkie(3,FString(),false)==EB::NotNow&&!S.HasFinding(WalkieKey(10));
   Check(bEarly&&bNoLights&&bOne&&bAsSeed&&bAtt&&bOnce&&bShared&&bEcho&&bWindow&&bSilentSend&&OfRecord(WalkieKey(6))==EKind::CE5&&OfRecord(WalkieNoneKey(6))==EKind::None,
-   FString::Printf(TEXT("channel 3: refused on night 4 (%d); on night 6 nothing without their lights (%d), one key a call (%d), three a pattern %s as its seed has it (%d), attention up (%d), once a night (%d); the lamp's try uses it too (%d); a SEND BACK's answer heard again on 3 for %.0f min, nothing new kept (%d), not after (%d), not after a silent one (%d)"),
+   FString::Printf(TEXT("channel 3: refused on night 4 (%d); on night 6 nothing without their lights (%d), one key a call (%d), three a pattern %s as its seed has it (%d), attention up (%d), once a night (%d); the lamp's try uses it too (%d); a SEND BACK's answer heard again on 3 for %.0f min, nothing new kept (%d), not after (%d), a silent one opens no window (%d)"),
     bEarly,bNoLights,bOne,bBack?TEXT("clicked back"):TEXT("unanswered"),bAsSeed,bAtt,bOnce,bShared,SendBackWindow/60.,bEcho,bWindow,bSilentSend));
   S.Stop();
  }

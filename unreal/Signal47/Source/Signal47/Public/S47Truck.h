@@ -135,6 +135,11 @@ struct SIGNAL47_API FS47Truck
 	 *  JEEP2-20261117: Jeep 2's cab has its CB modelled under the radio; that set is the one hit. */
 	bool CbHit(const FVector& From, const FVector& Dir, double Far = 1.6) const;
 	bool HasCbSet() const { return bJeep2 || CbSet.IsValid(); }
+	/** TRUCK-SWITCHES-20261118: the CB's S-meter and red channel readout lit (on) or dark (off): a matte black card laid over them,
+	 *  made the first time the set is switched off (Jeep 2: over the baked "19" and the meter; the old Jeep: over the Cobra's face).
+	 *  CbDark: the card is up. (The radio's dial already goes dark with it off: SetRadio.) */
+	void SetCbLit(bool bOn);
+	bool CbDark() const { return bCbDark; }
 	/** The render target its dash is drawn into (US47World keeps it). */
 	UTextureRenderTarget2D* DashTarget() const { return DashRT.Get(); }
 	/** The Jeep's live mirrors (S47Mirrors), null on any other vehicle; US47World::Frame steps them. */
@@ -186,6 +191,8 @@ private:
 	bool bFrostHand = false;
 	/** The frost's decal on the windshield, made the first time it is wanted (story/truckTaken.ts). */
 	TSharedPtr<class FS47Group> FrostDecal;
+	TSharedPtr<class FS47Group> CbCover; // TRUCK-SWITCHES-20261118 (SetCbLit)
+	bool bCbDark = false;
 	class UMaterialInstanceDynamic* FrostMat = nullptr;
 	FWarn WarnOn;
 

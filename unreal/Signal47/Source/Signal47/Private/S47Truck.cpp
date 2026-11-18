@@ -490,6 +490,25 @@ void FS47Truck::SetFrost(double K)
 	FrostDecal->SetVisible(K > 0.001);
 }
 
+void FS47Truck::SetCbLit(bool bOn)
+{
+	if (bCbDark == !bOn) return;
+	if (!bOn && !CbCover && Web && Body && HasCbSet())
+	{
+		// in the body's frame (where InstallCbSet hangs the Cobra and CbHit looks). Jeep 2: the CB panel's face at z -.116
+		// (SM_Jeep2_CBKnobSquelch's back); the meter and the "19" fill x .245 to .435, y 1.17 to 1.24 (in-game dash picture,
+		// scaled by the radio's and the CB's knobs). The old Jeep: the Cobra's face, upper half, toward the seat.
+		const FS47WebNode* BodyN = Web->Node(Body.I);
+		CbCover = MakeShared<FS47Group>(Web, TEXT("truck:cbdark"), BodyN ? BodyN->Comp.Get() : nullptr);
+		UMaterialInstanceDynamic* Black = CbCover->Basic(Hex(0x080808));
+		if (bJeep2) CbCover->Box(&CbCover->Root(), .19, .07, .003, Black, FVector(.34, 1.205, -.112));
+		else CbCover->Box(&CbCover->Root(), .16, .03, .003, Black, FVector(.10, 1.01, .035), FVector(-.15, 0, 0));
+		CbCover->AddToScene();
+	}
+	bCbDark = !bOn;
+	if (CbCover) CbCover->SetVisible(bCbDark);
+}
+
 void FS47Truck::SetFrostHand(bool bHand)
 {
 	if (bFrostHand == bHand) return;

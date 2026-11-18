@@ -2193,6 +2193,7 @@ bool US47World::CabCb()
 	// a call on the set goes with it; its caller tries again later (CbAtHand is false while it is off)
 	if (!bCbOn && M->CB.IsValid() && M->CB->bBusy) M->CB->Stop();
 	FS47FieldRadio::CbSwitchSound(M, bCbOn);
+	if (FS47Truck* T = TruckHere()) T->SetCbLit(bCbOn);
 	Toast(bCbOn ? TEXT("The CB on: channel 19, squelch up. Anyone calling the truck comes in here.") : TEXT("The CB off. Nobody on 19 gets through until it is on again."), 2.5f);
 	UE_LOG(LogS47World, Display, TEXT("S47: CB switched %s"), bCbOn ? TEXT("on") : TEXT("off"));
 	return true;
@@ -2463,6 +2464,7 @@ bool US47World::Frame(double Dt, const FVector2D& Move, const FVector2D& LookIn,
 	}
 	// a camera that has left the cab sees the whole truck in this very frame
 	N->Truck->ViewFrom(Out.Eye);
+	N->Truck->SetCbLit(bCbOn); // TRUCK-SWITCHES-20261118: its readout dark while it is off (nothing done when unchanged)
 	if (bCommuteVehicle) N->Truck->SetPersonalVehicle(true);
 	// Unreal only: the Jeep's live mirrors, from the eye as it is in this frame (S47Mirrors)
 	if (FS47Mirrors* Mirrors = N->Truck->Mirrors()) Mirrors->Step(*N->Truck, bDriving, Out.Eye, S47Three::Euler(Out.Pitch, Out.Yaw, Out.Roll, TEXT("YXZ")));

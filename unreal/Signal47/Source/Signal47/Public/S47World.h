@@ -108,6 +108,8 @@ public:
 	 *  Not saved, as the truck's radio is not. CabCb: the click on the set, on or off, the squelch heard as it comes on. */
 	bool bCbOn = true;
 	bool CabCb();
+	/** A new game or a Continue (US47Flow::StartGame): the CB back on; within a session it stays as the player left it. */
+	void ResetCabSwitches() { bCbOn = true; }
 	/** The night's own claims on Use in the cab before the trouble's key and getting out (main.ts
 	 *  useCurrent: Chapter6.turnKey, truckTaken.useKey, the abduction's hold): true takes the press. */
 	TFunction<bool()> OnCabUse;
