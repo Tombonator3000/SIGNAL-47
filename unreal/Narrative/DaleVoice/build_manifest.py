@@ -237,6 +237,20 @@ def relays():
     return out
 
 
+def close_encounter():
+    """Dale's CE-5 word: `// VOICE: <id> (...)` above the const TCHAR* function that holds the text."""
+    out = []
+    path = CPP / 'S47CloseEncounter.cpp'
+    lines = lines_of(path)
+    for i, line in enumerate(lines):
+        m = re.match(r'\s*// VOICE: (dale_[a-z0-9_]+)\b', line)
+        if m:
+            t = re.search(r'TEXT\(' + LIT + r'\)', lines[i + 1])
+            out.append({'id': m.group(1), 'text': unescape(t.group(1)), 'channel': 'walkie', 'source': f'{rel(path)}:{i + 2}',
+                        'kind': 'close_encounter'})
+    return out
+
+
 def director():
     out = []
     files = [DIRECTOR / 'director.json'] + sorted((DIRECTOR / 'scripted').glob('*.json'))
@@ -296,7 +310,7 @@ def template_domains():
 
 def build():
     entries = finish(story('EveningShift', 'evening') + story('HorrorStory', 'horror') + predecessor_text() + big_night()
-                     + week_case() + relays() + director())
+                     + week_case() + relays() + close_encounter() + director())
     stats = collections.OrderedDict()
     for e in entries:
         group = f"{e['pack']}/{e['kind']}"
