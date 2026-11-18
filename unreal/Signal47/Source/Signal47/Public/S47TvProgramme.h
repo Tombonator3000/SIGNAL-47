@@ -20,6 +20,7 @@ public:
 	double Length() const;   // the loop: every clip in turn, in seconds
 	double Fps() const;      // the pictures a second (the sources' own)
 	double Time = 0;         // the picture's clock, seconds into the loop
+	FString Pack = TEXT("unarius"); // TOWN-LOOK 18 Nov: the frame pack's name in WebData/tv (and its .wav in Audio/Raw/tv); the Plaza's film names its own
 
 	/** Each frame. Level is the speaker's gain: 0 is silence (the sound fades and stops). At is where
 	 *  the speaker is (three.js metres); bThrough: heard through a wall (duller and quieter). */

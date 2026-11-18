@@ -40,5 +40,11 @@
    "hall": 1.0
   }
  },
- "exterior_spot_share": 0.05
+ "exterior_spot_share": 0.05,
+ "film": {
+  "_doc": "The Plaza's screen (anchor kind screen, glow group show): FS47TvProgramme frame pack Content/WebData/tv/<pack>.s47tv + Audio/Raw/tv/<pack>.wav, staged by hand from ~/Assets/cinema-film (Teenagers from Outer Space, 1959, US public domain by non-renewal; one Copyright Office renewal lookup still pending: see ~/Assets/cinema-film/README.md). Empty pack or no staged files: the screen stays white. Only while the house is open.",
+  "pack": "cinema_saucer_arrival_c",
+  "level": 0.5,
+  "room": "hall"
+ }
 }

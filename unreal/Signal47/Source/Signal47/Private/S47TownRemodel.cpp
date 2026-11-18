@@ -33,6 +33,10 @@
 #include "Serialization/JsonReader.h"
 #include "Serialization/JsonSerializer.h"
 #include "Materials/Material.h"
+#include "Engine/Texture2D.h"
+#include "UObject/StrongObjectPtr.h"
+#include "S47Image.h"
+#include "S47TvProgramme.h"
 #include "NiagaraComponent.h"
 #include "S47Moths.h"
 #include "S47StationInsects.h"
@@ -74,6 +78,9 @@ namespace
  struct FLightRt { int32 Plan = -1; TWeakObjectPtr<ULocalLightComponent> Light; double Base = 0, Phase = 0, K = 0; };
  // (look lift, NIAGARA.md 5.1: the moths at a lit door lamp, the station's swarm (S47Moths); Light: index into FBuilt::Lights)
  struct FFxRt { int32 Light = -1; TWeakObjectPtr<UNiagaraComponent> C; bool bOn = false; };
+ // (look lift, the Plaza: the film on the screen. The project's own picture path (FS47TvProgramme, a JPEG frame pack and its WAV,
+ // staged as loose files, never in Git); the screen's slot is the contract's anchor screen, its emissive the glow group show.)
+ struct FFilm { FS47TvProgramme Tv; TWeakObjectPtr<UMaterialInstanceDynamic> Mid; TStrongObjectPtr<UTexture2D> Tex; FVector At = FVector::ZeroVector; FBox4 Hall; double Aspect = 2.37; int32 Painted = -1; bool bShowing = false; };
  struct FGlowRt { FString Group; TWeakObjectPtr<UMaterialInstanceDynamic> Mid; FLinearColor Base = FLinearColor::Black; FString Slot; FLinearColor Now = FLinearColor::Black; };
  struct FFloorRt { double MinX = 0, MaxX = 0, MinZ = 0, MaxZ = 0, Y0 = 0, Y1 = 0; bool bAxisZ = false; };
  struct FBuilt
@@ -88,6 +95,7 @@ namespace
   TArray<FGlowRt> Glows;
   TArray<FFxRt> Fx;
   TMap<FString, double> LastFactor;  // the light factor last logged per room
+  TSharedPtr<FFilm> Film;
   TArray<FFloorRt> Floors;           // highest first
   TArray<FS47Obstacle> Truck;        // what holds the truck: the footprint and the platforms
   TArray<TWeakObjectPtr<UPrimitiveComponent>> Hidden; // old things kept out of sight every frame
@@ -608,6 +616,23 @@ namespace
    }
   }
 
+  // ---- the film (look lift): _look.json film.pack names the frame pack; without it, or without the staged pack, the screen stays white
+  if (const FAnchor* Sc = P.Anchors.FindByPredicate([](const FAnchor& K) { return K.Kind == TEXT("screen"); }))
+  {
+   const FString Pack = S47J::Str(S47J::Obj(Look(), TEXT("film")), TEXT("pack"));
+   TSharedPtr<FFilm> F = MakeShared<FFilm>(); F->Tv.Pack = Pack;
+   const FGlowRt* G = Pack.IsEmpty() ? nullptr : B.Glows.FindByPredicate([](const FGlowRt& K) { return K.Group == TEXT("show"); });
+   if (G && G->Mid.IsValid() && F->Tv.Available())
+   {
+    F->Mid = G->Mid; F->At = P.World(Sc->At.X, Sc->At.Y, Sc->At.Z); F->Aspect = Sc->H > 0 ? Sc->W / Sc->H : 2.37;
+    const FString HallId = S47J::Str(S47J::Obj(Look(), TEXT("film")), TEXT("room"), TEXT("hall"));
+    if (const FRoom* Hall = P.Room(HallId)) F->Hall = Hall->R;
+    B.Film = F;
+    UE_LOG(LogS47TownRemodel, Display, TEXT("S47: town remodel %s: the film %s on the screen (%.1f x %.1f m) while the house is open"), *P.Id, *Pack, Sc->W, Sc->H);
+   }
+   else if (!Pack.IsEmpty()) UE_LOG(LogS47TownRemodel, Display, TEXT("S47: town remodel %s: no film (pack %s %s, show glow %d)"), *P.Id, *Pack, F->Tv.Available() ? TEXT("staged") : TEXT("not staged"), G != nullptr);
+  }
+
   // ---- the lights
   const bool bShaped = LightMode() == 1;
   const TSet<int32> Shadowed = bShaped ? ShadowPick(P) : TSet<int32>();
@@ -754,6 +779,48 @@ namespace
   return 1;
  }
  double FlickerClock = 0;
+ // The film: picture and sound only while the house is open (the show glow lit); the sound from behind the screen, through the hall
+ // doors duller when the player is not in the hall.
+ void DriveFilm(US47Main* M)
+ {
+  const double Dt = M->bPausedByMenu ? 0 : FApp::GetDeltaTime();
+  for (auto& Pair : Built)
+  {
+   FBuilt& B = Pair.Value;
+   if (!B.bOn || !B.Film) continue;
+   FFilm& F = *B.Film;
+   UMaterialInstanceDynamic* Mid = F.Mid.Get();
+   const FGlowRt* G = B.Glows.FindByPredicate([&](const FGlowRt& K) { return K.Mid == F.Mid; });
+   const bool bShow = Mid && G && G->Now.GetMax() > .001f;
+   if (bShow != F.bShowing)
+   {
+    F.bShowing = bShow;
+    if (Mid) Mid->SetScalarParameterValue(TEXT("TextureAmount"), bShow && F.Tex ? 1.f : 0.f);
+    if (!bShow) F.Tv.Silence();
+   }
+   if (!bShow) continue;
+   const FVector Me = M->Player ? FVector(M->Player->Pos.X, M->Player->FloorY, M->Player->Pos.Z) : FVector::ZeroVector;
+   const bool bIn = M->Player && F.Hall.In(M->Player->Pos.X - B.Plan.Root.X, B.Plan.Root.Z - M->Player->Pos.Z);
+   const double Level = FVector::Dist(Me, F.At) < 30 ? S47J::Num(S47J::Obj(Look(), TEXT("film")), TEXT("level"), .5) : 0;
+   F.Tv.Update(Dt, M->Audio.Get(), F.At, Level, !bIn);
+   const int32 Index = F.Tv.FrameIndex();
+   if (Index == F.Painted) continue;
+   constexpr int32 TW = 640, TH = 270;
+   TArray<FColor> Px;
+   if (!F.Tv.Frame(Px, TW, TH, F.Aspect) || Px.Num() != TW * TH) continue;
+   F.Painted = Index;
+   if (!F.Tex)
+   {
+    F.Tex.Reset(S47Image::FromPixels(Px, TW, TH));
+    if (F.Tex) { Mid->SetTextureParameterValue(TEXT("FaceTex"), F.Tex.Get()); Mid->SetScalarParameterValue(TEXT("TextureAmount"), 1.f); }
+    continue;
+   }
+   FUpdateTextureRegion2D* Region = new FUpdateTextureRegion2D(0, 0, 0, 0, TW, TH);
+   uint8* Data = static_cast<uint8*>(FMemory::Malloc(Px.Num() * sizeof(FColor)));
+   FMemory::Memcpy(Data, Px.GetData(), Px.Num() * sizeof(FColor));
+   F.Tex->UpdateTextureRegions(0, 1, Region, TW * sizeof(FColor), sizeof(FColor), Data, [](uint8* Src, const FUpdateTextureRegion2D* R) { FMemory::Free(Src); delete R; });
+  }
+ }
  // The moths of every standing building: the eight nearest lit lamps within 60 m of the player swarm (NIAGARA.md budget), by the
  // canopy's rule (none by day, in rain, in a strong wind; half on low effects).
  void DriveFx(US47Main* M)
@@ -958,6 +1025,7 @@ void Update(US47Main* M)
  const bool bAir = OnAirNow();
  Flicker(M);
  DriveFx(M);
+ DriveFilm(M);
  if (Dark == LastDark && FMath::Abs(Hour - LastHour) < 1. / 60 && Lamp == LastLamp && bAir == bLastAir) return;
  LastDark = Dark; LastHour = Hour; LastLamp = Lamp; bLastAir = bAir;
  for (auto& Pair : Built) if (Pair.Value.bOn) ApplyLights(M, Pair.Value);
