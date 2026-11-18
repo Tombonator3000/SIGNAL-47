@@ -53,3 +53,16 @@ Hver regel kommer fra en faktisk feil. Les «Før skiftet» og «Flettekøen» f
 ## Etter en feil
 
 Skriv punktet her (kort: hva skjedde, regelen) og i prosjektets lærdomsfil. Si fra til brukeren at det var din feil når det var det, og hva som er rettet.
+
+## Sjekk grenrefen før du starter køen på nytt (16. nov)
+En agent i worktree «committet på claude/invasion-shotguns», men committen lå på worktree-grenen; jeg startet gaten på den gamle refen, stoppet den midt i og måtte nullstille en uprøvd flettecommit. Før ny kjøring: `git log -1 <gren>` skal vise agentens commit-hash; ellers `git branch -f <gren> <hash>` (etter `merge-base --is-ancestor`). Stopp aldri en gate midt i uten å sjekke HEAD etterpå.
+
+## Ikke slett forrige byggs candidate før neste levering (16. nov)
+delivery.py bruker `FIRST/candidate/Linux` som tilbakerullingskopi (ROLL) og feiler i freeze hvis den mangler. Ved plassmangel: slett eldre candidates (to bygg tilbake og eldre), Saved/StagedBuilds og ferdige agent-worktrees – aldri candidate for bygget som er installert nå. Gjenoppretting: `cp -a --reflink=always ~/Games/Signal47/Linux <dNN>/candidate/Linux` (samme innhold, ingen ekstra plass på Btrfs).
+
+## Dagskift 18. nov: fire feil
+- **Uvaktede Blender-kall:** to kunstagenter kjørte `blender --version` utenom køen og stoppet pakkingen. Alle Blender-kall går gjennom `q.py`, også korte. Under levering holder en `DELIVERING`-lås (holdt av `s47-hold-blender`) Blender unna.
+- **Gate stoppet midt i:** den etterlot en uprøvd fletting i hovedkopien. Etter hver stopp: `git log -1`, og `git reset --keep <forrige HEAD>` hvis flettingen ikke er prøvd.
+- **Import og leveringslås:** importskript som sjekker `DELIVERING`, nekter import mens køen holder låsen. Kopier importøren fra hovedkopien, ikke fra en eldre gren, og sjekk delelista (jeep2: 36 deler).
+- **HF-«cache» er et verktøy:** `~/.cache/huggingface` holdt stemmemodellene og ble slettet i en «trygg» rydding. Modellene ligger nå i `~/.local/share/signal47/huggingface` (lenket). List alltid hva som bruker en cache før den kalles trygg.
+- **Worktree byttet gren under en kjørende enhet:** en agent byttet wt-look til ny gren mens en stemmeenhet brukte samme kopi. Én kopi, én jobb: ingen agent får en kopi som en kjørende enhet bruker.
