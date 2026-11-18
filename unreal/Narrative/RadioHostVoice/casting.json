@@ -19,11 +19,12 @@
         "HOST"
       ],
       "status": "pinned",
-      "profile_id": "95ebd117",
-      "profile_name": "SIGNAL 47 1420 host candidate radiohost_low (synthetic design)",
+      "profile_id": "bd768c8b",
+      "profile_name": "SIGNAL 47 1420 host candidate radiohost_weathered (synthetic design)",
       "kind": "design",
-      "reference_sha256": "c186c9f94b63194d297e27e82305fedbcf755a5ea40533b3d566f5d0a0793215",
-      "proposed_candidate": "radiohost_low",
+      "reference_sha256": "a0842ef2a60152d4867f98cb5123cf7d9222e7f66b4059c3790faf444c78f935",
+      "proposed_candidate": "radiohost_weathered",
+      "chosen_by_nb": "Tom 18. november, etter å ha lyttet: radiohost_weathered framfor radiohost_low. Fortsatt en original designet stemme (OmniVoice-design fra egenskaper), ingen virkelig person. Gjelder begge settene: radio (banken radiohost) og town (banken radiohost-town). Alle takes laget på nytt med denne profilen.",
       "source_provenance": "unreal/Narrative/RadioHostVoice/provenance.json",
       "basis_nb": "Tom 17. november: «Make a similar voice for 1420». Lik i art, ikke i person: en oppdiktet nattradiovert på AM i New Mexico i 1986, mann i middelalderen, lav til middels baryton, varm, rolig, uten hast, litt ru, nær og stille som sent på natta. Ren stemmedesign i OmniVoice: ingen referanse av noen virkelig person, og den gamle klonens lyd er ikke brukt som referanse. Identitetsprøvene er ny tekst skrevet for prosjektet.",
       "candidates": {
