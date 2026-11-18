@@ -1507,8 +1507,8 @@ void SS47Notebook::Build()
 				[
 					SNew(SVerticalBox)
 					+ SVerticalBox::Slot().AutoHeight()[SNew(STextBlock).Text(FText::FromString(N.Text)).TextStyle(&St).AutoWrapText(true).LineHeightPercentage(LinePercent(Hand(Px), 32))]
-					// TASKS-TEN-20261113 (change 9): who gives it, its window, what it is worth, in the fixed short form
-					+ SVerticalBox::Slot().AutoHeight()[SNew(STextBlock).Visibility(N.Tag.IsEmpty() ? EVisibility::Collapsed : EVisibility::Visible).Text(FText::FromString(N.Tag)).Font(Term(15, 1)).ColorAndOpacity(bDone ? Ink : StampRed())]
+					// TASKS-TEN-20261113 (change 9): who gives it, its window, what it is worth, in the fixed short form (16 px, NOTEBOOK-FIX-20261118)
+					+ SVerticalBox::Slot().AutoHeight()[SNew(STextBlock).Visibility(N.Tag.IsEmpty() ? EVisibility::Collapsed : EVisibility::Visible).Text(FText::FromString(N.Tag)).Font(Term(16, 1)).AutoWrapText(true).ColorAndOpacity(bDone ? Ink : StampRed())]
 				])];
 			Read.Add((bFresh ? TEXT("New. ") + N.Text : N.Text) + (N.Tag.IsEmpty() ? FString() : TEXT(". ") + N.Tag));
 		}
@@ -2162,7 +2162,7 @@ void SS47Notebook::BuildRight()
 					[
 						SNew(SHorizontalBox)
 						+ SHorizontalBox::Slot().AutoWidth().VAlign(VAlign_Bottom).Padding(0, 0, P(10), 0)[SNew(STextBlock).Text(FText::FromString(Wt.Name)).Font(Hand(30)).ColorAndOpacity(InkBlue())]
-						+ SHorizontalBox::Slot().FillWidth(1.f).VAlign(VAlign_Bottom).Padding(0, 0, 0, P(4))[SNew(STextBlock).Text(FText::FromString(Wt.Note.ToUpper())).Font(Term(15, 1)).ColorAndOpacity(StampRed()).AutoWrapText(true)]
+						+ SHorizontalBox::Slot().FillWidth(1.f).VAlign(VAlign_Bottom).Padding(0, 0, 0, P(4))[SNew(STextBlock).Text(FText::FromString(Wt.Note.ToUpper())).Font(Term(16, 1)).ColorAndOpacity(StampRed()).AutoWrapText(true)]
 					];
 				if (!Wt.Line.IsEmpty()) Bx->AddSlot().AutoHeight().Padding(0, P(2), 0, 0)[Inked(Wt.Line, 23.f, C(0x3a3a40))];
 				L->AddSlot().AutoHeight().Padding(0, 0, 0, P(10))[SNew(SBorder).BorderImage(Box(FLinearColor::Transparent, C(0x3a3a40, 0.45f), 1.2f, 2.f)).Padding(FMargin(P(12), P(6)))[Bx]];
@@ -2178,7 +2178,7 @@ void SS47Notebook::BuildRight()
 			[
 				SNew(SVerticalBox)
 				+ SVerticalBox::Slot().AutoHeight()[Inked(Wt.Name, 25.f, InkBlue())]
-				+ SVerticalBox::Slot().AutoHeight()[SNew(STextBlock).Text(FText::FromString(Wt.Note.ToUpper())).Font(Term(14, 1)).ColorAndOpacity(StampRed())]
+				+ SVerticalBox::Slot().AutoHeight()[SNew(STextBlock).Text(FText::FromString(Wt.Note.ToUpper())).Font(Term(16, 1)).ColorAndOpacity(StampRed()).AutoWrapText(true)]
 			];
 			Said.Add(Wt.Name + TEXT(". ") + Wt.Note);
 			++WhatShown;
