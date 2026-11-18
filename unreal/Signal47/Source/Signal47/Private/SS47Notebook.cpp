@@ -486,16 +486,18 @@ namespace
 		using namespace S47Game;
 		TSharedRef<SVerticalBox> B = SNew(SVerticalBox);
 		B->AddSlot().AutoHeight()[Head(Pg.Title, FString())];
+		// NOTEBOOK-FIX-20261118: a little tighter than the other pages (key 18, words 14, 2 px between rows, a narrower key column) so
+		// that each page's groups through the truck and the menus stand without scrolling at 1600 x 900
 		for (const FCtlGroup& G : Pg.Groups)
 		{
-			B->AddSlot().AutoHeight().Padding(0, P(14), 0, P(4))[SNew(STextBlock).Text(FText::FromString(G.Head.ToUpper())).Font(Term(20, 2)).ColorAndOpacity(Ph2Red())];
+			B->AddSlot().AutoHeight().Padding(0, P(8), 0, P(3))[SNew(STextBlock).Text(FText::FromString(G.Head.ToUpper())).Font(Term(18, 2)).ColorAndOpacity(Ph2Red())];
 			for (const TPair<FString, FString>& R : G.Rows)
 			{
-				B->AddSlot().AutoHeight().Padding(0, 0, 0, P(4))
+				B->AddSlot().AutoHeight().Padding(0, 0, 0, P(2))
 				[
 					SNew(SHorizontalBox)
-					+ SHorizontalBox::Slot().AutoWidth()[SNew(SBox).WidthOverride(P(170))[SNew(STextBlock).Text(FText::FromString(R.Key)).Font(Term(20)).ColorAndOpacity(C(0x2e2a22)).AutoWrapText(true)]]
-					+ SHorizontalBox::Slot().FillWidth(1.f).Padding(P(12), P(1), 0, 0)[SNew(STextBlock).Text(FText::FromString(R.Value)).Font(Type(15)).ColorAndOpacity(C(0x4c463a)).AutoWrapText(true)]
+					+ SHorizontalBox::Slot().AutoWidth()[SNew(SBox).WidthOverride(P(156))[SNew(STextBlock).Text(FText::FromString(R.Key)).Font(Term(18)).ColorAndOpacity(C(0x2e2a22)).AutoWrapText(true)]]
+					+ SHorizontalBox::Slot().FillWidth(1.f).Padding(P(10), P(1), 0, 0)[SNew(STextBlock).Text(FText::FromString(R.Value)).Font(Type(14)).ColorAndOpacity(C(0x4c463a)).AutoWrapText(true)]
 				];
 			}
 		}
