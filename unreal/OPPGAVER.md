@@ -670,3 +670,6 @@ Tom 15. nov ~20:40: «Kjør nattarbeid frem til 0800», og «gjør så nattarbei
 
 ## Nattskift 16.–17. november (Claude, til 08:00)
 Tom 16. nov 19:11–21:37: nattarbeid til 08:00, spilløkka mot AAA med kritikere i løkke. Økta hang 23:47; ny økt fra 03:20. Rydding: tre ferdige agentkopier (5 GB hver) fjernet 03:22; etter det bare tynne kopier (25 MB, bare Source). Disk 113–126 GB ledig gjennom natta. Kjeder som systemd-enheter `s47-night-master2`, `s47-d88-chain` … `s47-d92-chain` i `~/scratch-bm/mergegate`. Kan ryddes ved neste samlede kjøring: d85–d87-kandidatene når d89 er installert, grenene `claude/loop-r*` når d92 er levert, `claude/loop-r*-preview`.
+
+## Nattskift 18.–19. november (Claude, til 16:00)
+Tom 18. nov 17:15: bybyggene i Caliche modelleres etter spesifikasjonene fra 12. nov (TOWN-REMODEL-20261112), Fable til modellering. Diskkontroll før skiftet: 131 GB ledig, ingen rydding nødvendig (leveringsmappene d117–d127 er allerede tømt for kandidater). Arbeidskopier (fire, ingen nye): hovedkopi; `wt-look` = kino (`claude/town-cinema-20261118`); `wt-bfix` = 1420 AM (`claude/town-radio-20261118`); `wt-jeep` = felles kjøremodul `S47TownRemodel` (`claude/town-runtime-20261118`). Feed & Seed og sheriff tar en ledig kopi etterpå. Plan og brief: `~/scratch-bm/town-remodel-20261118/`. Én motorjobb om gangen; Blender via `q.py`.
