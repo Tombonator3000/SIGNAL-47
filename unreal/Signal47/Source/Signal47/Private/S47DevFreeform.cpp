@@ -491,7 +491,7 @@ void FS47DevFreeform::AddIndoors(FS47DevEvents& E)
    {
     auto* F=Session();if(!F||!F->IndoorDread||!F->Taken||!M->Web)return;
     F->IndoorDread->SurvivedFlood(FVector(M->Player->Pos.X,M->Player->FloorY,M->Player->Pos.Z),M->Web->Area(),Who,TEXT("the old house"));
-    if(!F->Taken->Begin(ES47Taker(Who),TEXT("the old house"))){Tell(false,TEXT("being taken already, or no way to begin here"));return;}
+    if(!F->Taken->Begin(ES47Taker(Who),TEXT("the old house"),false,true)){Tell(false,TEXT("being taken already, or no way to begin here"));return;}
     Tell(true,TEXT("Steps overhead, then the light at the window. Get out of it: a wall, or distance."));
    });
   });
@@ -655,7 +655,7 @@ void FS47DevFreeform::AddTaken(FS47DevEvents& E)
    {
     auto* F=Session();if(!F||!F->Taken||!M->Player)return;
     const FVector Over(M->Player->Pos.X-FMath::Sin(M->Player->Yaw)*22,M->Player->FloorY,M->Player->Pos.Z-FMath::Cos(M->Player->Yaw)*22);
-    if(!F->Taken->BeginOver(ES47Taker(Who),TEXT("the yard"),Over)){Tell(false,TEXT("already taken, or under a roof"));return;}
+    if(!F->Taken->BeginOver(ES47Taker(Who),TEXT("the yard"),Over,true)){Tell(false,TEXT("already taken, or under a roof"));return;}
     Tell(true,TEXT("A light stands ahead of you, and in 8 seconds it starts to walk. Distance, a wall or waiting it out gets you clear."));
    });
   });
@@ -665,7 +665,7 @@ void FS47DevFreeform::AddTaken(FS47DevEvents& E)
    Go(Stage,[this,Who,Name]
    {
     auto* F=Session();if(!F||!F->Taken)return;
-    if(!F->Taken->Begin(ES47Taker(Who),TEXT("the control room"))){Tell(false,TEXT("being taken already"));return;}
+    if(!F->Taken->Begin(ES47Taker(Who),TEXT("the control room"),false,true)){Tell(false,TEXT("being taken already"));return;}
     Tell(true,TEXT("Steps over the roof, then the light through the window. A wall away from it gets you clear."));
    });
   });
@@ -676,7 +676,7 @@ void FS47DevFreeform::AddTaken(FS47DevEvents& E)
    {
     auto* F=Session();if(!F||!F->Taken)return;
     const auto& Terms=FS47Taken::Terms(ES47Taker(Who));
-    if(!F->Taken->TakeNow(ES47Taker(Who),TEXT("the yard"))){Tell(false,TEXT("being taken already"));return;}
+    if(!F->Taken->TakeNow(ES47Taker(Who),TEXT("the yard"),true)){Tell(false,TEXT("being taken already"));return;}
     Tell(true,FString::Printf(TEXT("Taken now by the %s: %.0f to %.0f minutes gone."),*Name,Terms.MinMinutes,Terms.MaxMinutes));
    });
   });

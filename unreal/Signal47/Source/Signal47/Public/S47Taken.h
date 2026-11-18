@@ -40,13 +40,20 @@ public:
  const FString& PlaceNow() const{return Place;}
  bool Busy() const{return Now!=EStage::None;}
  // From the first sign. Under a roof it begins overhead; in the open the light comes straight away.
- bool Begin(ES47Taker Who,const FString& Title,bool bOnlyDread=false);
+ bool Begin(ES47Taker Who,const FString& Title,bool bOnlyDread=false,bool bForced=false);
  // In the open, for someone on foot: the light stands over that place, faint, long enough to read and to leave, and only
  // then starts walking toward them. The same way out as ever: distance, a wall, or waiting it out.
- bool BeginOver(ES47Taker Who,const FString& Title,const FVector& Over);
+ // bForced: an F10 or test start (FS47Happenings' forced event), which the gate below lets through.
+ bool BeginOver(ES47Taker Who,const FString& Title,const FVector& Over,bool bForced=false);
+ // CLOSE-ENCOUNTERS-20261118: the one gate every taking asks first (Begin, BeginOver, TakeNow from nothing): S47CloseEncounter::TakingMay
+ // on the game's night and hour, where the night's own rules run. Refused, the caller's meeting ends as a scare, nobody taken.
+ // GateSession: a test's session in place of the game's; GateAsked and GateRefused count the questions (the self-test's proof).
+ bool Gate(bool bForced=false);
+ const class FS47FreeformSession* GateSession=nullptr;
+ int32 GateAsked=0,GateRefused=0;
  static constexpr double OverWarnSeconds=8;
  // Reached by a body: past the warning.
- bool TakeNow(ES47Taker Who,const FString& Title);
+ bool TakeNow(ES47Taker Who,const FString& Title,bool bForced=false);
  void GiveUp();
  bool Indoors() const;
  double LightOn() const{return InLight;}
