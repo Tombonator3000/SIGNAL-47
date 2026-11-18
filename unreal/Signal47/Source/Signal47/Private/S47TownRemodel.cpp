@@ -87,6 +87,7 @@ namespace
   TArray<FLightRt> Lights;
   TArray<FGlowRt> Glows;
   TArray<FFxRt> Fx;
+  TMap<FString, double> LastFactor;  // the light factor last logged per room
   TArray<FFloorRt> Floors;           // highest first
   TArray<FS47Obstacle> Truck;        // what holds the truck: the footprint and the platforms
   TArray<TWeakObjectPtr<UPrimitiveComponent>> Hidden; // old things kept out of sight every frame
@@ -356,7 +357,8 @@ namespace
    C = Pt;
   }
   C->SetLightColor(L.Color);
-  if (L.Kelvin > 0) { C->SetUseTemperature(true); C->SetTemperature(float(L.Kelvin)); }
+  // (kelvin is read but not applied: the contract colours already carry it, and Unreal's temperature on top of them turned the
+  // 4100 K troffers orange in the first pictures)
   const double Reach = R ? FMath::Min(L.Reach, 3 * FMath::Sqrt(FMath::Max(1., (R->R.X1 - R->R.X0) * (R->R.Y1 - R->R.Y0)))) : L.Reach;
   C->SetAttenuationRadius(float(Reach * 100)); C->SetCastShadows(bShadow);
   C->SetVolumetricScatteringIntensity(R ? .3f : .6f);
@@ -668,7 +670,9 @@ namespace
   const bool bOpen = B.bOpenNow;
   double K = On == TEXT("always") ? 1 : On == TEXT("open") ? (bOpen ? 1 : 0) : On == TEXT("night") ? Dark : On == TEXT("sign") ? (bOpen || !P.bSignToClosing ? Dark : 0) : On == TEXT("show") ? (bOpen ? (bInside ? .25 : 1) : 0) : On == TEXT("onair") ? (OnAirNow() ? 1 : 0) : 0;
   // The room's lamp switch in S47CalicheAccess: the town's power (a blackout, a flicker) and, inside, whether anyone is in (NPC-DAY).
-  if (bInside) K *= S47CalicheAccess::LampLevel(P.D->Access);
+  // (look lift: a house's business-hours lights burn while it is open, whoever is in; the town's power still holds them. Before, the
+  // substation's whole interior went dark at noon whenever the deputy was out on the road.)
+  if (bInside) K *= On == TEXT("open") && LightMode() == 1 ? S47CalicheAccess::TownLampLevel() : S47CalicheAccess::LampLevel(P.D->Access);
   return K;
  }
  void ApplyLights(US47Main* M, FBuilt& B)
@@ -692,13 +696,21 @@ namespace
    {
     const FRoom* R = B.Plan.Room(Pair.Key);
     if (!R) { Factor.Add(Pair.Key, LookNum(TEXT("exterior_share"), .25)); continue; }
-    // (one lamp left on in a room at night lights that lamp's corner, not the whole room: the room's night level then)
+    // The room is calibrated once, with every lamp of it on: then it reaches its level, and a lamp left on alone at night gives its
+    // own share of that (its corner lit, the rest dark), as a real room does. A contract's night_lux overrides that for a room whose
+    // night lamp should light it to a level of its own.
     const bool bNight = Pair.Value < .5 * All.FindRef(Pair.Key);
-    const double Lux = bNight ? (R->NightLux >= 0 ? R->NightLux : LookNum(TEXT("night_lux"), .4)) : (R->Lux >= 0 ? R->Lux : LookLux(B.Plan.Id, *R));
+    const double Lux = bNight && R->NightLux >= 0 ? R->NightLux : R->Lux >= 0 ? R->Lux : LookLux(B.Plan.Id, *R);
     const double Area = FMath::Max(1., (R->R.X1 - R->R.X0) * (R->R.Y1 - R->R.Y0));
-    const double F = Pair.Value > 1 ? FMath::Clamp(Lux * Area / (.5 * Pair.Value), .02, 1.) : 0;
+    const double Over = bNight && R->NightLux >= 0 ? Pair.Value : All.FindRef(Pair.Key);
+    const double F = Pair.Value > 1 && Over > 1 ? FMath::Clamp(Lux * Area / (.5 * Over), .01, 1.) : 0;
     Factor.Add(Pair.Key, F);
-    UE_LOG(LogS47TownRemodel, Verbose, TEXT("S47: town remodel %s room %s: %.1f m2, %.0f lm on of %.0f, lux %.2f%s, factor %.3f"), *B.Plan.Id, *Pair.Key, Area, Pair.Value, All.FindRef(Pair.Key), Lux, bNight ? TEXT(" (night)") : TEXT(""), F);
+    // (one line per room when its factor moves, not per game minute)
+    if (double& Was = B.LastFactor.FindOrAdd(Pair.Key, -1); FMath::Abs(Was - F) > .001 + .01 * F)
+    {
+     Was = F;
+     UE_LOG(LogS47TownRemodel, Display, TEXT("S47: town remodel %s room %s: %.1f m2, %.0f lm on of %.0f, lux %.2f%s, factor %.3f"), *B.Plan.Id, *Pair.Key, Area, Pair.Value, All.FindRef(Pair.Key), Lux, bNight ? TEXT(" (night)") : TEXT(""), F);
+    }
    }
   for (int32 I = 0; I < B.Lights.Num(); ++I)
   {

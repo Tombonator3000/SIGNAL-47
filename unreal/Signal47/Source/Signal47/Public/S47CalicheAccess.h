@@ -36,6 +36,8 @@ namespace S47CalicheAccess
  // ("H08"); and what a home's lamp is at now (the level times whether anyone is home), 0 for none: its windows go by it.
  void AddLamp(const FString& Id,UPointLightComponent* Light,double Lumens);
  double LampLevel(const FString& Id);
+ // LOOK-LIFT-20261118: the town's own level only (a blackout, a flicker), without a room's presence: a rebuilt house's business-hours lights.
+ double TownLampLevel();
  // Test: the middle of a room's floor, by its id or use.
  bool RoomMiddle(const FString& Id,FVector& Out);
  // The room this point is in, by its id. False: none of them.

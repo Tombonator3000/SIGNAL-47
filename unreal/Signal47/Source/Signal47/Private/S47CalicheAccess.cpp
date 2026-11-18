@@ -116,6 +116,7 @@ void AddLamp(const FString& Id,UPointLightComponent* Light,double Lumens)
  if(!Light||Id.IsEmpty())return;
  ExtraLamps.RemoveAll([&](const FExtraLamp& E){return E.Id==Id;});ExtraLamps.Add({Id,Light,Lumens});ApplyLamps();
 }
+double TownLampLevel() { return FMath::Clamp(LampK,0.,1.5); }
 double LampLevel(const FString& Id)
 {
  const FRoom* R=Find(Id);if(!R&&!HasExtraLamp(Id))return 0;

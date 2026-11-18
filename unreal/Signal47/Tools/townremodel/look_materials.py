@@ -282,21 +282,38 @@ def build_masters():
     # value = 1 - (1 - height) * DisplacementCm / 2 * reliefMask ; reliefMask = lerp(1, VertexColor.A, VertexDirt)
     depth = g.mul(g.one_minus(t_orh, 'B'), g.mul(g.scalar('DisplacementCm', .6, 'Relief'), g.const(.5)))
     mask_a = g.lerp(g.const(1), vc, g.scalar('VertexDirt', 0.0, 'Dirt'), bout='A')   # same parameter name = same parameter
-    g.out(g.one_minus(g.sat(g.mul(depth, mask_a))), '', MP.MP_DISPLACEMENT)           # [VERIFY] MP_DISPLACEMENT in 5.8 python
+    # (5.8.4's Python has no MaterialProperty.MP_DISPLACEMENT: checked 18 Nov on the first engine run. The master is then the same as
+    # M_TR_Surface and displacement is IMPLEMENTATION step 8, left for later; the instances and their DisplacementCm stay valid.)
+    if not hasattr(MP, 'MP_DISPLACEMENT'):
+        NOTES.append(['displacement_unavailable', 'MaterialProperty.MP_DISPLACEMENT missing in this engine build'])
+        g.finish()
+        disp_done = True
+    else:
+        disp_done = False
+        g.out(g.one_minus(g.sat(g.mul(depth, mask_a))), '', MP.MP_DISPLACEMENT)
     try:
+        if disp_done:
+            raise StopIteration
         g.mat.set_editor_property('enable_tessellation', True)                       # [VERIFY] UMaterial::bEnableTessellation
         ds = g.mat.get_editor_property('displacement_scaling')                       # [VERIFY] FDisplacementScaling {magnitude, center}
         ds.set_editor_property('magnitude', 2.0)
         ds.set_editor_property('center', 1.0)
         g.mat.set_editor_property('displacement_scaling', ds)
+    except StopIteration:
+        pass
     except Exception as err:  # noqa: BLE001
         check('M_TR_SurfaceDisp tessellation properties', False, repr(err))
-    g.finish()
+    if not disp_done:
+        g.finish()
     # ---- M_TR_Fabric: cloth shading (velvet, carpet, wool, burlap): fuzz at grazing angles
     g = G('M_TR_Fabric', shading=unreal.MaterialShadingModel.MSM_CLOTH)
     surface_core(g, bc, n, orh, mask)
     g.out(g.vector('FuzzColor', srgb('#B0A99A'), 'Cloth'), '', MP.MP_SUBSURFACE_COLOR)   # Cloth: the Fuzz Color pin
-    g.out(g.scalar('Cloth', .6, 'Cloth'), '', MP.MP_CUSTOM_DATA0)                         # Cloth: the Cloth pin
+    cloth_pin = next((getattr(MP, n) for n in ('MP_CUSTOM_DATA0', 'MP_CUSTOMDATA0', 'MP_CUSTOM_DATA_0') if hasattr(MP, n)), None)
+    if cloth_pin is not None:
+        g.out(g.scalar('Cloth', .6, 'Cloth'), '', cloth_pin)                              # Cloth: the Cloth pin
+    else:
+        NOTES.append(['cloth_pin_unavailable', [n for n in dir(MP) if n.startswith('MP_')]])   # (the Cloth pin then stays 1)
     g.finish()
     # ---- M_TR_Emissive: lamp lenses, bulbs, pilots, lit sign faces. Off: a milky lens that takes the room's light.
     g = G('M_TR_Emissive')
@@ -492,6 +509,7 @@ def instance(row, building, dest, part_flags=None, uv_metres=True):
 
 
 if __name__ == '__main__' or os.environ.get('S47_TOWNREMODEL_LOOK_BUILD') == '1':
+    unreal.log('S47 TOWN LOOK MaterialProperty names: ' + ' '.join(n for n in dir(MP) if n.startswith('MP_')))
     report = Path(os.environ.get('S47_TOWNREMODEL_LOOK_REPORT', str(Path.home() / 'scratch-bm/townremodel/look-masters.json')))
     report.parent.mkdir(parents=True, exist_ok=True)
     try:

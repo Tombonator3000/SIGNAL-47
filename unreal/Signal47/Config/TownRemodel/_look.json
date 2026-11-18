@@ -1,12 +1,43 @@
 {
- "_doc": "LOOK-LIFT-20261118 (LUMEN.md 2): target light level per rebuilt room in the game's scale (the old 650 lm room lamp gave about 2). S47TownRemodel, s47.TownRemodelLightMode 1: factor = lux * area / (0.5 * lumens on), clamped 0.02..1. A contract's rooms[].lux / night_lux win over this file. night_lux: a room with less than half its lumens on. exterior_share: lights outside (room outside:*) give this share of their contract lumens.",
- "night_lux": 0.4,
- "exterior_share": 0.25,
- "lux_by_kind": {"public": 3.5, "staff": 3.5, "service": 2.0, "corridor": 2.0, "stairs": 2.0, "wc": 2.0},
+ "_doc": "LOOK-LIFT-20261118 (LUMEN.md 2, recalibrated against the first pictures 18 Nov 22:05): target light level per rebuilt room in the game's scale, reached with every lamp of the room on. S47TownRemodel, s47.TownRemodelLightMode 1: factor = lux * area / (0.5 * all the room's lumens), clamped 0.01..1; a lamp left on alone gives its share. Old flat mode for comparison: sheriff 5.0, radio white rooms 4.7, radio control 5.9, feed shop 1.8, cinema foyer 2.1, hall 1.9. A contract's rooms[].lux / night_lux win over this file. exterior_share: lights outside give this share of their contract lumens (old flat mode 0.10).",
+ "exterior_share": 0.12,
+ "lux_by_kind": {
+  "public": 2.5,
+  "staff": 2.5,
+  "service": 1.5,
+  "corridor": 2.0,
+  "stairs": 1.5,
+  "wc": 1.5
+ },
  "lux": {
-  "sheriff": {"*": 5.0, "wc": 2.0},
-  "radio": {"reception": 5.0, "staff": 5.0, "archive": 3.5, "equipment": 3.5, "control": 1.0, "studio": 1.0, "wc": 2.0},
-  "feed": {"shop": 3.5, "office": 3.5, "packing": 3.5, "staff": 3.5, "store": 2.0, "bay": 2.0, "wc": 2.0},
-  "cinema": {"foyer": 3.5, "ticket": 3.5, "kiosk": 3.5, "booth": 1.0, "hall": 0.35}
+  "sheriff": {
+   "*": 2.5,
+   "wc": 1.5
+  },
+  "radio": {
+   "reception": 2.5,
+   "staff": 2.5,
+   "archive": 2.5,
+   "equipment": 2.5,
+   "control": 1.5,
+   "studio": 1.5,
+   "wc": 1.5
+  },
+  "feed": {
+   "shop": 2.2,
+   "office": 1.7,
+   "packing": 2.5,
+   "staff": 2.0,
+   "store": 1.2,
+   "bay": 1.2,
+   "wc": 1.5
+  },
+  "cinema": {
+   "foyer": 2.5,
+   "ticket": 2.5,
+   "kiosk": 2.5,
+   "booth": 1.2,
+   "hall": 1.0
+  }
  }
 }
