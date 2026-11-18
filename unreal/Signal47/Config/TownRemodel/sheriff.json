@@ -2,7 +2,7 @@
  "version": 1,
  "id": "sheriff",
  "title": "Sheriff's substation",
- "revision": "r2",
+ "revision": "r3",
  "closed_entry": "E3",
  "uv0_units": "m",
  "fx": [
@@ -141,7 +141,7 @@
     "M_TR_Sheriff_RoofTar",
     "M_TR_Sheriff_MetalSwatch"
    ],
-   "triangles": 1414,
+   "triangles": 4280,
    "lod_triangles": [
     1414,
     790
@@ -226,7 +226,7 @@
     "M_TR_Sheriff_FloorVCT",
     "M_TR_Sheriff_FloorTile"
    ],
-   "triangles": 244,
+   "triangles": 679,
    "lod_triangles": [
     244,
     206
@@ -271,7 +271,7 @@
     "M_TR_Sheriff_FloorTile",
     "M_TR_Sheriff_DeskWood"
    ],
-   "triangles": 6224,
+   "triangles": 9831,
    "lod_triangles": [
     2832,
     1386
@@ -279,13 +279,13 @@
    "triangles_degenerate": 0,
    "bounds_local_m": [
     [
-     -15.7,
-     -8.3,
+     -15.704,
+     -8.304,
      0.0
     ],
     [
-     -0.3,
-     7.1,
+     -0.296,
+     7.104,
      2.85
     ]
    ],
@@ -342,7 +342,7 @@
     "M_TR_Sheriff_Scuff",
     "M_TR_Sheriff_Traffic"
    ],
-   "triangles": 336,
+   "triangles": 436,
    "lod_triangles": [],
    "triangles_degenerate": 0,
    "bounds_local_m": [
@@ -366,7 +366,8 @@
    "nanite": false,
    "dirt": true,
    "look_role": "dirt",
-   "shadow": false
+   "shadow": false,
+   "vertex_alpha": true
   },
   {
    "name": "SM_TR_Sheriff_Fixtures",
@@ -441,7 +442,7 @@
     "M_TR_Sheriff_EquipGrey",
     "M_TR_Sheriff_BinderSpines"
    ],
-   "triangles": 7890,
+   "triangles": 12600,
    "lod_triangles": [
     3823,
     1329
@@ -488,7 +489,7 @@
     "M_TR_Sheriff_Cork",
     "M_TR_Sheriff_Prints"
    ],
-   "triangles": 5926,
+   "triangles": 10426,
    "lod_triangles": [
     4487,
     1230
@@ -502,7 +503,7 @@
     ],
     [
      -0.21,
-     1.325,
+     1.329,
      2.628
     ]
    ],
@@ -534,7 +535,7 @@
     "M_TR_Sheriff_Prints",
     "M_TR_Sheriff_BinderSpines"
    ],
-   "triangles": 6882,
+   "triangles": 9688,
    "lod_triangles": [
     3546,
     922
@@ -581,7 +582,7 @@
     "M_TR_Sheriff_BinderSpines",
     "M_TR_Sheriff_Mirror"
    ],
-   "triangles": 7986,
+   "triangles": 13542,
    "lod_triangles": [
     4465,
     1334
@@ -591,7 +592,7 @@
     [
      -15.79,
      -8.39,
-     0.0
+     -0.0
     ],
     [
      -8.05,
@@ -626,7 +627,7 @@
     "M_TR_Sheriff_DeskWood",
     "M_TR_Sheriff_DarkWood"
    ],
-   "triangles": 6594,
+   "triangles": 15689,
    "lod_triangles": [
     3987,
     1722
@@ -668,7 +669,7 @@
     "M_TR_Sheriff_DarkWood",
     "M_TR_Sheriff_Upholstery"
    ],
-   "triangles": 2526,
+   "triangles": 3278,
    "lod_triangles": [
     1562,
     256
@@ -744,7 +745,7 @@
     "M_TR_Sheriff_MetalSwatch",
     "M_TR_Sheriff_Scuff"
    ],
-   "triangles": 1126,
+   "triangles": 1134,
    "lod_triangles": [],
    "triangles_degenerate": 0,
    "bounds_local_m": [
@@ -770,7 +771,8 @@
     3.65,
     0.0
    ],
-   "nanite": false
+   "nanite": false,
+   "vertex_alpha": true
   },
   {
    "name": "SM_TR_Sheriff_Door_E1_R",
@@ -783,7 +785,7 @@
     "M_TR_Sheriff_MetalSwatch",
     "M_TR_Sheriff_Scuff"
    ],
-   "triangles": 1310,
+   "triangles": 1318,
    "lod_triangles": [],
    "triangles_degenerate": 0,
    "bounds_local_m": [
@@ -809,7 +811,8 @@
     5.15,
     0.0
    ],
-   "nanite": false
+   "nanite": false,
+   "vertex_alpha": true
   },
   {
    "name": "SM_TR_Sheriff_Door_D1",
@@ -823,7 +826,7 @@
     "M_TR_Sheriff_MetalSwatch",
     "M_TR_Sheriff_Scuff"
    ],
-   "triangles": 434,
+   "triangles": 442,
    "lod_triangles": [],
    "triangles_degenerate": 0,
    "bounds_local_m": [
@@ -849,7 +852,8 @@
     1.43,
     0.0
    ],
-   "nanite": false
+   "nanite": false,
+   "vertex_alpha": true
   },
   {
    "name": "SM_TR_Sheriff_Door_D2",
@@ -863,7 +867,7 @@
     "M_TR_Sheriff_MetalSwatch",
     "M_TR_Sheriff_Scuff"
    ],
-   "triangles": 406,
+   "triangles": 414,
    "lod_triangles": [],
    "triangles_degenerate": 0,
    "bounds_local_m": [
@@ -889,7 +893,8 @@
     1.43,
     0.0
    ],
-   "nanite": false
+   "nanite": false,
+   "vertex_alpha": true
   },
   {
    "name": "SM_TR_Sheriff_Door_D3",
@@ -903,7 +908,7 @@
     "M_TR_Sheriff_MetalSwatch",
     "M_TR_Sheriff_Scuff"
    ],
-   "triangles": 434,
+   "triangles": 442,
    "lod_triangles": [],
    "triangles_degenerate": 0,
    "bounds_local_m": [
@@ -929,7 +934,8 @@
     -2.63,
     0.0
    ],
-   "nanite": false
+   "nanite": false,
+   "vertex_alpha": true
   },
   {
    "name": "SM_TR_Sheriff_Door_D4",
@@ -943,7 +949,7 @@
     "M_TR_Sheriff_MetalSwatch",
     "M_TR_Sheriff_Scuff"
    ],
-   "triangles": 406,
+   "triangles": 414,
    "lod_triangles": [],
    "triangles_degenerate": 0,
    "bounds_local_m": [
@@ -969,7 +975,8 @@
     -2.63,
     0.0
    ],
-   "nanite": false
+   "nanite": false,
+   "vertex_alpha": true
   },
   {
    "name": "SM_TR_Sheriff_Door_D5",
@@ -981,7 +988,7 @@
     "M_TR_Sheriff_MetalSwatch",
     "M_TR_Sheriff_Scuff"
    ],
-   "triangles": 280,
+   "triangles": 288,
    "lod_triangles": [],
    "triangles_degenerate": 0,
    "bounds_local_m": [
@@ -1007,7 +1014,8 @@
     5.0,
     0.0
    ],
-   "nanite": false
+   "nanite": false,
+   "vertex_alpha": true
   },
   {
    "name": "SM_TR_Sheriff_Door_D6",
@@ -1019,7 +1027,7 @@
     "M_TR_Sheriff_MetalSwatch",
     "M_TR_Sheriff_Scuff"
    ],
-   "triangles": 280,
+   "triangles": 288,
    "lod_triangles": [],
    "triangles_degenerate": 0,
    "bounds_local_m": [
@@ -1045,7 +1053,8 @@
     -6.2,
     0.0
    ],
-   "nanite": false
+   "nanite": false,
+   "vertex_alpha": true
   },
   {
    "name": "SM_TR_Sheriff_Door_E2",
@@ -1058,7 +1067,7 @@
     "M_TR_Sheriff_MetalSwatch",
     "M_TR_Sheriff_Scuff"
    ],
-   "triangles": 390,
+   "triangles": 398,
    "lod_triangles": [],
    "triangles_degenerate": 0,
    "bounds_local_m": [
@@ -1084,7 +1093,8 @@
     -1.2,
     0.0
    ],
-   "nanite": false
+   "nanite": false,
+   "vertex_alpha": true
   },
   {
    "name": "SM_TR_Sheriff_Door_E3",
@@ -1098,7 +1108,7 @@
     "M_TR_Sheriff_Scuff",
     "M_TR_Sheriff_Plastic"
    ],
-   "triangles": 428,
+   "triangles": 438,
    "lod_triangles": [],
    "triangles_degenerate": 0,
    "bounds_local_m": [
@@ -1124,7 +1134,8 @@
     7.355,
     0.0
    ],
-   "nanite": false
+   "nanite": false,
+   "vertex_alpha": true
   },
   {
    "name": "SM_TR_Sheriff_Door_WC",
@@ -1162,7 +1173,8 @@
     -8.05,
     0.0
    ],
-   "nanite": false
+   "nanite": false,
+   "vertex_alpha": true
   },
   {
    "name": "SM_TR_Sheriff_Ground_Drum",
@@ -3575,14 +3587,14 @@
    "pose": "stand",
    "at": [
     2.2,
-    1.0
+    -2.0
    ],
    "face": [
     3.7,
-    -0.5
+    -3.5
    ],
    "seat_z": 0,
-   "note": "Ved patruljebilens førerdør (dagens off.car, verden 7986.2 / 2105.0)"
+   "note": "Ved patruljebilens førerdør: 3 m sør for dagens off.car (funn i spillet r1: bilen sto foran resepsjonsvinduene)"
   },
   {
    "id": "patrol",
@@ -3590,14 +3602,14 @@
    "pose": "stand",
    "at": [
     3.7,
-    -0.5
+    -3.5
    ],
    "face": [
     3.7,
-    -3.0
+    -6.0
    ],
    "seat_z": 0,
-   "note": "Parkeringsplassen: bilen står her, betjenten er borte med den (dagens patrol, verden 7987.7 / 2106.5)"
+   "note": "Parkeringsplassen: 3 m sør for dagens patrol (verden 7987.7 / 2109.5), foran korridor- og dispatchveggen, så resepsjonsvinduene er fri"
   }
  ],
  "lights": [
@@ -4911,7 +4923,7 @@
    {
     "at": [
      3.7,
-     -0.5
+     -3.5
     ],
     "along": "y"
    }
@@ -5168,6 +5180,7 @@
   "NOT KNOWN TO THE CHECKER YET, written anyway: parts[].nanite, parts[].vertex_dirt, parts[].dirt / look_role (the Dirt part has role fixtures because role dirt is refused), parts[].hero, fx[], uv0_units, lights[].kelvin / shadow_rank / source / cone / flicker.",
   "Dirt vertex colour (float, linear, FBX vertex colour) on Shell, Structure, Structure_Trim, Interior parts and ground props: R ground splash outside (z 0..1.2), G floor wear inside (z 0..0.35), B sun fade (street facade and roof 1, sides 0.5). A (relief mask) is 0 everywhere: there are no bevels or inset edge loops yet, so displacement must stay off for this building until round 3.",
   "GlowCorridorBad is the third corridor troffer: the night light AND the failing tube (lights[].flicker tube).",
+  "In-game findings r1: car, patrol and exterior.parking moved 3 m south (B y -3.5) so the patrol car no longer stands across the reception windows; the car mesh itself is FS47Town's and must follow. Decal sheets (the Dirt part and the scuffs on the door leaves) now carry their strength in vertex alpha (vertex_alpha: true, colour layer Dirt = 1,1,1,strength; stains fade downward, scuffs and floor paths are fans with the strength in the middle), so they need no texture alpha.",
   "Decor only (no collider): gate, notice board, leaflet rack, key board, duty board, status board, hatch shelf, wall map, WC basin, clocks, pictures, blinds, door mats, waste bins, cones and bucket by the store shelf.",
   "height is the parapet (4.00). The radio antenna on the roof is thin decor and reaches z 9.85.",
   "Door start states: E1/E2/E3 closed (E2 and E3 have panic bars and work both ways), D1 and D3 stand open by day, the rest closed. No door is locked."
