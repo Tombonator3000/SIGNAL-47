@@ -56,6 +56,8 @@ namespace S47HoldingsLocal
   {TEXT("kit:truck_rack"),EWhere::Truck,TEXT("Bed rack and tie-downs"),nullptr},
   {TEXT("kit:truck_tank"),EWhere::Truck,TEXT("Auxiliary tank"),nullptr},
   {TEXT("kit:truck_engine"),EWhere::Truck,TEXT("Engine rebuild"),nullptr},
+  {TEXT("kit:truck_lamps"),EWhere::Truck,TEXT("Driving lamps"),nullptr},
+  {TEXT("kit:truck_lightbar"),EWhere::Truck,TEXT("Roof light bar"),nullptr},
   {TEXT("kit:spotlight"),EWhere::Truck,TEXT("Roof spotlight"),nullptr},
   {TEXT("kit:rdf"),EWhere::Truck,TEXT("Direction finder loop"),nullptr},
   {TEXT("kit:cot"),EWhere::Truck,TEXT("Field cot"),nullptr},

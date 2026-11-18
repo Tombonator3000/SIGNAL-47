@@ -40,7 +40,7 @@ TOGGLE_Z, KEY = 1.19, (-.104, 1.172)
 LAMPS = [(-.30 + .045 * i, 1.20) for i in range(4)]
 CLOCK = dict(x=-.498, z=GAUGE_Z, w=.066, h=.034)
 MATS = ['DashBlack', 'Cream', 'Vinyl', 'Rubber', 'Steel', 'Chrome', 'Plastic', 'Glass', 'Lens',
-        'Labels', 'LiveAtlas', 'LedRed', 'MirrorRear', 'HeadLens', 'Amber', 'TailRed', 'Decal', 'MirrorL', 'MirrorR', 'Tyre', 'RimWhite', 'Grille', 'BarGrey']
+        'Labels', 'LiveAtlas', 'LedRed', 'MirrorRear', 'HeadLens', 'Amber', 'TailRed', 'Decal', 'MirrorL', 'MirrorR', 'Tyre', 'RimWhite', 'Grille', 'BarGrey', 'AuxLens', 'LampGlass']
 MI = {name: i for i, name in enumerate(MATS)}
 RAKE = math.radians(28.)   # windscreen rake from vertical (the Tripo cab had 37.6; the four-view is more upright)
 WS = Matrix(((1, 0, 0, 0), (0, math.cos(RAKE), -math.sin(RAKE), .32), (0, math.sin(RAKE), math.cos(RAKE), 1.48), (0, 0, 0, 1)))  # windscreen plane
@@ -378,14 +378,16 @@ def build_controls():
     # pedals
     for name, px in (('PedalClutch', -.60), ('PedalBrake', -.46)):
         hinge = Vector((px, .27, 1.05)); p = Part(PREFIX + name, hinge); pad = Vector((px, -.01, .775))
-        tube(p, [hinge, (px, .215, .90), (px, .06, .79), pad + Vector((0, .012, .006))], .008, 8, 'Steel')
+        tube(p, [hinge, (px, .215, .90), (px, .06, .79), pad + Vector((0, .016, .006))], .011, 8, 'Steel')
         R = Euler((math.radians(-37), 0, 0))
-        box(p, pad, (.09, .014, .062), 'Rubber', .004, rot=R)
+        box(p, pad, (.094, .022, .066), 'Rubber', .004, rot=R)
+        box(p, pad + R.to_matrix() @ Vector((0, .013, 0)), (.098, .005, .070), 'Steel', .001, rot=R)
         for i in range(5):
-            box(p, pad + R.to_matrix() @ Vector((0, -.008, -.022 + i * .011)), (.08, .004, .0045), 'Rubber', .001, rot=R)
+            box(p, pad + R.to_matrix() @ Vector((0, -.012, -.022 + i * .011)), (.08, .004, .0045), 'Rubber', .001, rot=R)
     gas = Part(PREFIX + 'PedalGas', (-.30, .03, .615)); R = Euler((math.radians(-42), 0, 0)); gc = Vector((-.30, .085, .70))
-    box(gas, gc, (.052, .012, .17), 'Rubber', .004, rot=R)
-    for i in range(11): box(gas, gc + R.to_matrix() @ Vector((0, -.007, -.07 + i * .014)), (.044, .004, .005), 'Rubber', .001, rot=R)
+    box(gas, gc, (.058, .018, .17), 'Rubber', .004, rot=R)
+    box(gas, gc + R.to_matrix() @ Vector((0, .011, 0)), (.062, .005, .174), 'Steel', .001, rot=R)
+    for i in range(11): box(gas, gc + R.to_matrix() @ Vector((0, -.010, -.07 + i * .014)), (.048, .004, .005), 'Rubber', .001, rot=R)
     tube(gas, [gc + Vector((0, .01, .02)), (-.30, .22, .80), (-.30, .30, .84)], .006, 6, 'Steel')
     # gear and transfer levers
     for name, b, tip, r, lab in (('GearLever', (-.02, -.2, .77), (-.02, -.31, 1.045), .031, True), ('TransferLever', (.15, -.1, .755), (.155, -.165, .915), .023, False)):
@@ -506,23 +508,34 @@ def build_seats():
         box(s, bc + Rb.to_matrix() @ Vector((0, -.02, .235)), (.44, .12, .10), 'Vinyl', .045, 3, rot=Rb, wear=.9)   # rolled top
         for i in range(6):
             box(s, bc + Rb.to_matrix() @ Vector((-.1625 + i * .065, -.062, -.05)), (.06, .03, .36), 'Vinyl', .012, 2, rot=Rb, wear=.88)
+        # welted piping along the top edges of the cushion and round the face of the back, as sewn vinyl has
+        ring = [Vector((px, pz, 0)) for px, pz in rrect(.47, .49, .05, 3)]
+        tube(s, [cc + Rc.to_matrix() @ Vector((q.x, q.y, .066)) for q in ring + ring[:1]], .007, 6, 'Vinyl', cap=False, wear=1.)
+        ring = [Vector((px, 0, pz)) for px, pz in rrect(.47, .51, .06, 3)]
+        tube(s, [bc + Rb.to_matrix() @ Vector((q.x, -.056, q.z)) for q in ring + ring[:1]], .007, 6, 'Vinyl', cap=False, wear=1.)
+        for dx in (-.225, .225):                                                                # side bolsters
+            box(s, cc + Rc.to_matrix() @ Vector((dx, 0, .03)), (.075, .50, .14), 'Vinyl', .03, 3, rot=Rc, wear=.92)
+            box(s, bc + Rb.to_matrix() @ Vector((dx, -.03, -.02)), (.075, .12, .50), 'Vinyl', .03, 3, rot=Rb, wear=.92)
+        box(s, bc + Rb.to_matrix() @ Vector((0, -.012, .33)), (.30, .11, .16), 'Vinyl', .045, 3, rot=Rb, wear=.9)   # headrest
+        for dx in (-.17, .17): box(s, (x + dx, -.76, .607), (.035, .50, .014), 'Steel', .003)      # slide rails
+        lathe(s, [(.022, 0), (.022, .012), (.016, .018), (0, .018)], (x + (.255 if x > 0 else -.255), -.98, .84), (1 if x > 0 else -1, 0, 0), 12, 'Plastic', wear=.5)
 
 
 def build_shell(provisional=True, nose=2.0, tilt=-1.6, bonnet=True):
     """Windscreen frame, cowl and bonnet; with provisional=True also stand-in slabs for the body (milestone 2 replaces them)."""
     b = Part(PREFIX + 'CabShell')
     W, H = 1.49, WS_H
-    plate(b, rrect(W + .07, H + .07, .075, 5), None, .032, 'Cream', .004, inner=rrect(W - .05, H - .05, .045, 5), M=WS @ Matrix.Translation((0, -.016, H / 2)))
-    plate(b, rrect(W - .05, H - .05, .045, 5), None, .014, 'Rubber', .002, inner=rrect(W - .078, H - .078, .034, 5), M=WS @ Matrix.Translation((0, -.007, H / 2)))
-    quad(b, None, W - .07, H - .07, 'Glass', M=WS @ Matrix.Translation((0, 0, H / 2)))
+    plate(b, rrect(W + .052, H + .052, .07, 5), None, .024, 'Cream', .003, inner=rrect(W - .036, H - .036, .048, 5), M=WS @ Matrix.Translation((0, -.012, H / 2)))
+    plate(b, rrect(W - .036, H - .036, .048, 5), None, .012, 'Rubber', .002, inner=rrect(W - .066, H - .066, .036, 5), M=WS @ Matrix.Translation((0, -.006, H / 2)))
+    quad(b, None, W - .058, H - .058, 'Glass', M=WS @ Matrix.Translation((0, 0, H / 2)))
     nrm = WS.to_3x3() @ Vector((0, -1, 0))
-    line = rrect(W + .01, H + .01, .06, 3); count = 0
+    line = rrect(W + .008, H + .008, .06, 3); count = 0
     for i, (x, z) in enumerate(line):
         nx, nz = line[(i + 1) % len(line)]; seglen = math.hypot(nx - x, nz - z); steps = max(1, round(seglen / .125))
         for k in range(steps):
             f = k / steps
             if seglen < .05 and k: continue
-            rivet(b, WS @ Vector((x + (nx - x) * f, -.016, H / 2 + z + (nz - z) * f)), nrm, .0052, 'Cream'); count += 1
+            rivet(b, WS @ Vector((x + (nx - x) * f, -.012, H / 2 + z + (nz - z) * f)), nrm, .0046, 'Steel'); count += 1
     box(b, (0, .385, 1.425), (1.60, .15, .11), 'Cream', .02, 3)                       # cowl
     mid, length = (.44 + nose) / 2, nose - .44; Rh = Euler((math.radians(tilt), 0, 0)); drop = math.sin(math.radians(-tilt - 1.6)) * length / 2
     if bonnet: box(b, (0, mid, 1.355 - drop), (1.50, length, .17), 'Cream', .035, 3, rot=Rh)  # bonnet (jeep2_body.py lofts its own)
@@ -590,7 +603,7 @@ def materials():
         dust_mask = math_('MULTIPLY', math_('ADD', math_('ADD', math_('MULTIPLY', cavity, 1.4), math_('MULTIPLY', up, .55)), math_('MULTIPLY_ADD', big, .9, -.5)), dust, clamp=True)
         if ground:   # road dust thrown up on the lower body and the wheels (object Z is the truck's Z, or the hub's)
             oz = node('ShaderNodeSeparateXYZ'); L.new(tc.outputs['Object'], oz.inputs[0])
-            low = math_('MULTIPLY', math_('SUBTRACT', 1.12, oz.outputs[2]), 1.1, clamp=True)
+            low = math_('MULTIPLY', math_('SUBTRACT', 1.02, oz.outputs[2]), 1.6, clamp=True)
             dust_mask = math_('ADD', dust_mask, math_('MULTIPLY', math_('MULTIPLY', low, math_('ADD', big, .25)), ground), clamp=True)
         c0 = mixc(big, tuple(v * (1 - 1.1 * vary) for v in base), tuple(min(1, v * (1 + .9 * vary)) for v in base))
         c2 = mixc(math_('MULTIPLY', dust_mask, .7), mixc(worn_mask, c0, edge), dustcol)
@@ -605,9 +618,9 @@ def materials():
         made[name] = m; return m
 
     worn('DashBlack', (.011, .011, .0105), .5, edge=(.17, .16, .145), edge_metal=.7, wear=.68, chips=.85, dust=.46, bump=.35, dustcol=(.16, .125, .085), ground=.55)
-    worn('Cream', (.82, .80, .73), .5, edge=(.16, .10, .06), wear=.5, chips=.4, dust=.13, bump=.12, bscale=500, dustcol=(.46, .39, .29), ground=.28, vary=.07)   # off-white, light road dust
+    worn('Cream', (.85, .85, .815), .32, edge=(.24, .15, .10), wear=.5, chips=.2, dust=.07, bump=.03, bscale=500, dustcol=(.44, .36, .26), ground=1.0, vary=.035)   # clean white enamel, road dust low on the body only
     worn('BarGrey', (.15, .15, .155), .5, edge=(.4, .4, .4), edge_metal=.8, wear=.55, chips=.45, dust=.2, bump=.12, dustcol=(.3, .25, .19), vary=.1)
-    worn('RimWhite', (.80, .79, .73), .45, vary=.07, edge=(.2, .13, .08), wear=.5, chips=.5, dust=.22, bump=.12, bscale=500, dustcol=(.42, .35, .26), ground=.12)
+    worn('RimWhite', (.82, .82, .79), .4, vary=.05, edge=(.2, .13, .08), wear=.5, chips=.5, dust=.22, bump=.12, bscale=500, dustcol=(.42, .35, .26), ground=.12)
     worn('Grille', (.075, .075, .08), .5, edge=(.2, .2, .2), wear=.5, chips=.4, dust=.25, bump=.15, dustcol=(.2, .17, .13))
     worn('Vinyl', (.013, .012, .0115), .6, edge=(.06, .05, .042), wear=.72, chips=.75, dust=.36, bump=.6, bscale=420, dustcol=(.16, .125, .085))
     worn('Rubber', (.011, .011, .011), .8, edge=(.035, .033, .03), wear=.5, chips=.3, dust=.6, bump=.3, dustcol=(.17, .135, .09), ground=.3)
@@ -628,7 +641,9 @@ def materials():
     made['MirrorRear'], _ = plain('MI_JeepMirrorGlass_Rear', (.75, .77, .78), .04, 1.)
     made['MirrorL'], _ = plain('MI_JeepMirrorGlass_L', (.75, .77, .78), .04, 1.)
     made['MirrorR'], _ = plain('MI_JeepMirrorGlass_R', (.75, .77, .78), .04, 1.)
-    made['HeadLens'], _ = plain('M_Jeep2_HeadLens', (.86, .86, .80), .12)
+    made['HeadLens'], _ = plain('M_Jeep2_HeadLens', (.86, .87, .86), .09, 1.)   # fluted glass over the silvered reflector
+    made['AuxLens'], _ = plain('M_Jeep2_AuxLens', (.86, .87, .86), .09, 1.)
+    made['LampGlass'], glass = plain('M_Jeep2_LampGlass', (.92, .96, .96), .03, alpha=.10)   # clear lamp glass over the reflector
     made['Amber'], _ = plain('M_Jeep2_Amber', (.80, .30, .02), .25)
     made['TailRed'], _ = plain('M_Jeep2_TailRed', (.55, .02, .015), .25)
 
@@ -807,7 +822,7 @@ def bake(preview=0, only=None, reuse=False, kinds=None):
 
 
 PROTECTED = ('M_Jeep2_Labels', 'M_Jeep2_LiveAtlas', 'M_Jeep2_LedRed', 'M_Jeep2_Decal', 'M_Jeep2_Glass', 'M_Jeep2_Lens',
-             'M_Jeep2_HeadLens', 'M_Jeep2_TailRed', 'M_Jeep2_Amber', 'MI_JeepMirrorGlass_Rear', 'MI_JeepMirrorGlass_L', 'MI_JeepMirrorGlass_R')
+             'M_Jeep2_HeadLens', 'M_Jeep2_AuxLens', 'M_Jeep2_LampGlass', 'M_Jeep2_TailRed', 'M_Jeep2_Amber', 'MI_JeepMirrorGlass_Rear', 'MI_JeepMirrorGlass_L', 'MI_JeepMirrorGlass_R')
 FLAT = {'DashBlack': ((.03, .03, .029), .55, 0.), 'Cream': ((.76, .74, .68), .55, 0.), 'RimWhite': ((.74, .73, .68), .5, 0.), 'Grille': ((.08, .08, .085), .5, 0.), 'BarGrey': ((.15, .15, .155), .5, 0.), 'Vinyl': ((.03, .028, .026), .55, 0.),
         'Rubber': ((.02, .02, .02), .85, 0.), 'Steel': ((.33, .33, .32), .45, 1.), 'Chrome': ((.72, .72, .71), .2, 1.), 'Plastic': ((.02, .02, .02), .4, 0.), 'Tyre': ((.02, .02, .02), .85, 0.)}
 DEST = '/Game/Licensed/TripoFleet/jeep2'
@@ -829,7 +844,9 @@ def material_rows(baked):
              dict(name='M_Jeep2_LiveAtlas', base_color_linear=[.02, .02, .02, 1], roughness=.6, metallic=0., textures={}, normal_format='OpenGL', runtime_live_atlas=True),
              dict(name='M_Jeep2_Glass', base_color_linear=[.82, .88, .9, .07], roughness=.06, metallic=0., textures={}, alpha_mode='BLEND', two_sided=True, normal_format='OpenGL'),
              dict(name='M_Jeep2_Lens', base_color_linear=[.9, .92, .92, .05], roughness=.04, metallic=0., textures={}, alpha_mode='BLEND', normal_format='OpenGL'),
-             dict(name='M_Jeep2_HeadLens', base_color_linear=[.86, .86, .8, 1], roughness=.12, metallic=0., textures={}, vehicle_lamps=True, normal_format='OpenGL'),
+             dict(name='M_Jeep2_LampGlass', base_color_linear=[.92, .96, .96, .10], roughness=.03, metallic=0., textures={}, alpha_mode='BLEND', normal_format='OpenGL'),
+             dict(name='M_Jeep2_HeadLens', base_color_linear=[.86, .87, .86, 1], roughness=.09, metallic=1., textures={}, vehicle_lamps=True, normal_format='OpenGL'),
+             dict(name='M_Jeep2_AuxLens', base_color_linear=[.86, .87, .86, 1], roughness=.09, metallic=1., textures={}, vehicle_lamps=True, normal_format='OpenGL'),
              dict(name='M_Jeep2_TailRed', base_color_linear=[.55, .02, .015, 1], roughness=.25, metallic=0., textures={}, vehicle_lamps=True, normal_format='OpenGL'),
              dict(name='M_Jeep2_Amber', base_color_linear=[.8, .3, .02, 1], roughness=.25, metallic=0., textures={}, normal_format='OpenGL')]
     for key in ('Rear', 'L', 'R'):
@@ -888,7 +905,7 @@ def deliver(rows, baked):
             lamps = me.color_attributes.new(name='S47VehicleLamps', type='BYTE_COLOR', domain='CORNER')
             for poly in me.polygons:
                 slot = me.materials[poly.material_index].name
-                color = (1, 0, 0, 1) if slot == 'M_Jeep2_HeadLens' else (0, 1, 0, 1) if slot == 'M_Jeep2_TailRed' else (0, 0, 0, 1)
+                color = (1, 0, 0, 1) if slot in ('M_Jeep2_HeadLens', 'M_Jeep2_AuxLens') else (0, 1, 0, 1) if slot == 'M_Jeep2_TailRed' else (0, 0, 0, 1)
                 for li in poly.loop_indices: lamps.data[li].color = color
             live = name.endswith('Face'); layer = me.uv_layers.active
             export_name = name + ('_LOD%d' % lod if lod else ''); obj.name = export_name
@@ -905,7 +922,7 @@ def deliver(rows, baked):
     anchor_data = json.loads((OUT / 'anchors.json').read_text())
     P.write_json(model / 'anchors.json', anchor_data); P.write_json(model / 'materials.json', materials)
     P.write_json(model / 'model_contract.json', dict(version=1, coordinates=P.COORDINATES, parts=parts, status='PREPARED_NATIVE_UNVERIFIED',
-                                                     scope='Original Jeep 2: cab, body, wheels; invented design, no source model', anchors=anchor_data))
+                                                     scope='Original Jeep 2: cab, body, wheels and the two bought lamp sets (RoofBar, DrivingLamps: shown only when owned); invented design, no source model', anchors=anchor_data))
     P.write_json(root / 'manifest.json', dict(version=1, coordinates=P.COORDINATES, models=[dict(
         id='jeep2', name=PREFIX + 'Body', output_dir=str(model), contract='jeep2/model_contract.json', materials='jeep2/materials.json',
         status='PREPARED_NATIVE_UNVERIFIED')]))
@@ -936,15 +953,22 @@ def anchors(rows):
     return data
 
 
-def render(tag, extra=(), sun=2.6):
+def render(tag, extra=(), sun=2.6, setup=True, base=True, sky=False):
     scene = bpy.context.scene; scene.render.engine = 'BLENDER_EEVEE'
+    if not setup: return shoot(tag, extra, base)
     scene.render.resolution_x, scene.render.resolution_y, scene.render.resolution_percentage = 1280, 720, 100
-    scene.eevee.taa_render_samples = 32
+    scene.eevee.taa_render_samples = 96
     try: scene.eevee.use_raytracing = True
     except Exception: pass
     scene.view_settings.view_transform = 'Standard'
     world = bpy.data.worlds.new('Jeep2 studio'); world.use_nodes = True; scene.world = world
     bg = world.node_tree.nodes['Background']; bg.inputs['Color'].default_value = (.22, .22, .225, 1); bg.inputs['Strength'].default_value = 1.
+    if sky:   # outdoor stills: a plain desert sky and ground for the paint, glass and chrome to reflect
+        nt = world.node_tree; tc = nt.nodes.new('ShaderNodeTexCoord'); sep = nt.nodes.new('ShaderNodeSeparateXYZ'); ramp = nt.nodes.new('ShaderNodeValToRGB')
+        m = nt.nodes.new('ShaderNodeMath'); m.operation = 'MULTIPLY_ADD'; m.inputs[1].default_value = .5; m.inputs[2].default_value = .5
+        nt.links.new(tc.outputs['Generated'], sep.inputs[0]); nt.links.new(sep.outputs[2], m.inputs[0]); nt.links.new(m.outputs[0], ramp.inputs[0])
+        e = ramp.color_ramp.elements; e[0].position = .47; e[0].color = (.20, .17, .14, 1); e[1].position = .51; e[1].color = (.80, .84, .90, 1)
+        z = e.new(.95); z.color = (.16, .32, .68, 1); nt.links.new(ramp.outputs['Color'], bg.inputs['Color']); bg.inputs['Strength'].default_value = .9
     def light(kind, at, target, energy, size=1.):
         data = bpy.data.lights.new('Jeep2 ' + kind, kind); data.energy = energy
         if kind == 'AREA': data.size = size
@@ -955,7 +979,12 @@ def render(tag, extra=(), sun=2.6):
     light('AREA', (0, -.9, 1.15), (0, .1, 1.0), 25, 1.2)
     cam = bpy.data.cameras.new('Jeep2 camera'); cam.clip_start = .02; cam.clip_end = 200; cam.sensor_fit = 'HORIZONTAL'
     obj = bpy.data.objects.new(cam.name, cam); scene.collection.objects.link(obj); scene.camera = obj
-    shots = [('ref', (0, -1.3, 1.52), (0, .12, 1.12), 68), ('eye-dash', tuple(EYE), (-.12, .12, 1.27), 75), ('eye-ahead', tuple(EYE), (-.41, 3., 1.62), 75)] + list(extra)
+    shoot(tag, extra, base)
+
+
+def shoot(tag, extra=(), base=True):
+    scene = bpy.context.scene; obj = scene.camera; cam = obj.data
+    shots = [('ref', (0, -1.3, 1.52), (0, .12, 1.12), 68), ('eye-dash', tuple(EYE), (-.12, .12, 1.27), 75), ('eye-ahead', tuple(EYE), (-.41, 3., 1.62), 75)] * base + list(extra)
     (OUT / 'stills').mkdir(exist_ok=True)
     for name, at, target, fov in shots:
         cam.angle = math.radians(fov); obj.location = at
