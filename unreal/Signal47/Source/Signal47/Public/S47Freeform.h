@@ -879,6 +879,18 @@ public:
  static constexpr int32 SameNightPay=4;
  static constexpr const TCHAR* SameNightMark=TEXT("Same-night rate");
  bool NightPhotoRegistered(const FString& ShotId) const{return HasFinding(TEXT("field-registration.")+ShotId);}
+ // CLOSE-ENCOUNTERS-20261118 (S47CloseEncounter.h, S47CloseEncounter.cpp): CE-5, the player answering them, once a night from night 5
+ // and 22:00. SendBackTake: the retained unusual take on the reel deck sent back out on the calibration line (the deck's SEND BACK key).
+ // AnswerLights: the flashlight flashed Flashes times at lights hanging over Place (FS47Happenings::StepSignal); true: they flash it back.
+ // Either way their attention rises (ReplyAttention) and tonight is open to a taking (Provoked); the first try in a game brings Dale's
+ // word against it. An answer is a night record (ReplyKey, LightsKey), paid once here under the week's cap; a silence a notebook line.
+ // ReplyWhy: why SEND BACK is not lit now (empty: it may go).
+ FString ReplyWhy() const;
+ bool SendBackTake();
+ bool AnswerLights(int32 Flashes,const FString& Place);
+ bool TriedReplyTonight() const;
+ bool Provoked() const;
+ static bool CloseEncounterSelfTest(TArray<FString>& Lines);
  static bool MinuteSelfTest(TArray<FString>& Lines);
  // N1110 CASEBOARD-20261108: one line of the case board's trace book: day, time (none if Clock<0), place (may be empty), kind, text.
  static FString TraceBookLine(int32 Day,double Clock,const FString& Place,const TCHAR* Kind,const FString& Text);

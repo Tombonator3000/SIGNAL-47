@@ -1,3 +1,4 @@
+#include "S47CloseEncounter.h"
 #include "S47Freeform.h"
 #include "S47CameraKit.h"
 #include "S47DirectorCam.h"
@@ -2153,7 +2154,9 @@ void FS47FreeformSession::RecordEvidence(const FString& Id,const FString& Text)
   const bool bStation=M->Web&&M->Web->Area()==TEXT("saro")&&M->Player&&FVector2D(M->Player->Pos.X,M->Player->Pos.Z).Size()<220;
   const bool bField=Id!=TEXT("carrier_saro")&&(bTrace||Id.StartsWith(TEXT("taken-"))||Id.StartsWith(TEXT("flood-room-"))||Id.Contains(TEXT("_visit"))||Id.Contains(TEXT("_trace"))||!bStation);
   FS47Doc D;D.Id=TEXT("freeform-")+Id;D.Title=Named.IsEmpty()?FString(TEXT("Field record")):TEXT("Field record: ")+Named;D.Kind=TEXT("fieldnote");D.Stamp=FString::Printf(TEXT("%s / DAY %d"),bField?TEXT("IN THE FIELD"):TEXT("SARO"),DayNumber);
-  D.Page=D.Stamp+TEXT("\n\nOBSERVATION\n")+Text+TEXT("\n\nInterpretation remains separate from the retained observation. Compare independent sources before assigning an origin.");D.Transcript=D.Page;
+  // CLOSE-ENCOUNTERS-20261118: a close encounter in substance says its kind on Hynek's scale under the observation (S47CloseEncounter.h)
+  const FString Kind=S47CloseEncounter::RecordLine(S47CloseEncounter::OfRecord(Id));
+  D.Page=D.Stamp+TEXT("\n\nOBSERVATION\n")+Text+(Kind.IsEmpty()?FString():TEXT("\n\nCLASSIFICATION\n")+Kind)+TEXT("\n\nInterpretation remains separate from the retained observation. Compare independent sources before assigning an origin.");D.Transcript=D.Page;
   M->Story->AddDoc(D);
  }
  OpenCaseFor(Id);
@@ -3573,7 +3576,9 @@ void FS47FreeformSession::OpenTapePanel()
   {1.6f,SNew(SBox).VAlign(VAlign_Center)[T::Note(TAttribute<FString>::CreateLambda([this]{return AudioDesk?AudioDesk->ReferenceLabel():FString();}),18,TAttribute<FLinearColor>(Cream))]},
   {1.f,T::Button(TEXT("NEXT REFERENCE"),Press(TEXT("ref_next")),false,true)},
   {1.1f,T::ButtonLive(TAttribute<FString>::CreateLambda([this]{return FString(AudioDesk&&AudioDesk->ReferencePlaying()?TEXT("STOP REFERENCE"):TEXT("PLAY REFERENCE"));}),Press(TEXT("ref_play")),false,true)},
-  {.9f,T::Button(TEXT("MATCH"),[this]{if(AudioDesk&&AudioDesk->ReferenceIndex()>=0)MarkReference(AudioDesk->ReferenceIndex());},false,TAttribute<bool>::CreateLambda([this]{return AudioDesk&&AudioDesk->ReferenceIndex()>=0;}))}},12)]);
+  {.9f,T::Button(TEXT("MATCH"),[this]{if(AudioDesk&&AudioDesk->ReferenceIndex()>=0)MarkReference(AudioDesk->ReferenceIndex());},false,TAttribute<bool>::CreateLambda([this]{return AudioDesk&&AudioDesk->ReferenceIndex()>=0;}))},
+  // CLOSE-ENCOUNTERS-20261118 (CE-5): the retained take sent back out on the calibration line, on its own frequency (SendBackTake)
+  {1.f,T::Button(TEXT("SEND BACK"),[this]{T::Answer(SendBackTake());},false,TAttribute<bool>::CreateLambda([this]{return ReplyWhy().IsEmpty();}),TAttribute<FString>::CreateLambda([this]{return ReplyWhy();}))}},12)]);
  auto Leave=[this]{if(M&&M->UI)M->UI->Close();};
  // The faceplate is drawn at 1200 x 900 and scaled to the view, so it is one screen at any size; the room is dimmed around it.
  SetPanel(SNew(SS47TapePanel).OnLeave(Leave)
@@ -7801,6 +7806,7 @@ bool FS47FreeformSession::SelfTest(TArray<FString>& Lines)
  }
  auto Future=S47J::New();S47J::Set(Future,TEXT("v"),2);R.Begin(Future);Check(!R.Active(),TEXT("Unknown Freeform save revisions do not restart a fresh session"));
  OK&=MinuteSelfTest(Lines); // LOOP-3-20261109 (S47FreeformMinute.cpp)
+ OK&=CloseEncounterSelfTest(Lines); // CLOSE-ENCOUNTERS-20261118 (S47CloseEncounter.cpp)
  OK&=SkySelfTest(Lines); // RX-ACQUIRE-SKY-20261113 (S47FreeformSky.cpp, S47SkyAcquire.cpp, SS47SkyChart.cpp)
  S.Stop();R.Stop();return OK;
 }

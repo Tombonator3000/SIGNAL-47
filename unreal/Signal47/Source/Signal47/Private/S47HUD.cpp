@@ -72,6 +72,7 @@
 #include "S47LeftGear.h"
 #include "S47Balloon.h"
 #include "S47Places.h"
+#include "S47CloseEncounter.h"
 #include "S47EventPlaces.h"
 #include "S47Predecessor.h"
 #include "S47Mail.h"
@@ -355,6 +356,7 @@ void AS47HUD::Start()
 		bOk &= FS47Taken::SelfTest(Lines);
 		bOk &= FS47NightRhythm::SelfTest(Lines);
 		bOk &= S47NightTiers::SelfTest(Lines); // (TIERS-20261109: hint, glimpse, full by the clock and the week)
+		bOk &= S47CloseEncounter::SelfTest(Lines); // (CLOSE-ENCOUNTERS-20261118: Hynek's kinds over the night's records, the planner's month, CE-4 and CE-5's gates)
 		bOk &= S47GreyErrand::SelfTest(Lines); // (GREY-ERRAND-20261114: the small grey ones' round: the draw, the way, what they do about the player)
 		bOk &= S47SaroToilet::SelfTest(Lines); // (SARO-TOILET-20261116: the restroom as a hiding place: the cover, the visit that never opens a bolted door, the music)
 		bOk &= S47HoofPrints::SelfTest(Lines); // (HOOF-PRINTS-20261115: the cattle ring's hoof prints for the plaster cast: the map, the layout, only where the hook is live)

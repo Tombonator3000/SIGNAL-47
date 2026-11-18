@@ -1,3 +1,4 @@
+#include "S47CloseEncounter.h"
 #include "S47Taken.h"
 #include "S47DirectorCam.h"
 #include "S47DevWaves.h"
@@ -68,6 +69,9 @@ namespace
  }
  bool RulesAllow(US47Main* M)
  {
+  // CLOSE-ENCOUNTERS-20261118 (CE-4): nobody is taken before night 5 nor before 22:00 on the night's clock, whatever meeting it ends
+  // (S47CloseEncounter::TakingMay); only where the night's own rules run.
+  if(M&&M->Freeform&&M->Freeform->RulesLive()&&!S47CloseEncounter::TakingMay(FS47FreeformSession::NightOf(M->Freeform->Clock()),FS47Happenings::NightHour(M->Freeform->Clock())))return false;
   if(!M||!M->Rhythm||SameMeeting(M))return true;
   const auto* F=M->Freeform.Get();
   const FName Within=F&&F->Director&&!F->Director->ActiveEvent().IsEmpty()?FName(*F->Director->ActiveEvent()):FName();

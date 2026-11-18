@@ -94,6 +94,7 @@
 #include "S47StoryDirector.h"
 #include "S47PlasterCast.h"
 #include "S47Unlocks.h"
+#include "S47CloseEncounter.h"
 
 DEFINE_LOG_CATEGORY_STATIC(LogS47Happen,Log,All);
 
@@ -252,6 +253,7 @@ const TCHAR* const NightKeys[]={TEXT("cattle_ring_d"),TEXT("car_dies_d"),TEXT("c
  TEXT("figure_near_d"),TEXT("lights_trace_bignight_d"),TEXT("big_felt_d"),TEXT("road_glimpse_d"),TEXT("road_tracks_d"),
  TEXT("eyes_window_d"),TEXT("beam_figure_d"),TEXT("dish_lights_d"), // N1110 (N1110-3): the camera moments' findings
  TEXT("windmill_knock_d"),TEXT("school_swing_d"),TEXT("mine_knock_d"),TEXT("bay_door_d"),TEXT("cemetery_lamp_d"),TEXT("shack_lamp_d"),TEXT("road_flare_d"),TEXT("cairn_stones_d"),TEXT("trough_birds_d"), // NIGHT31-PLACES-20261114
+ TEXT("reply_d"),TEXT("lights_back_d"), // CLOSE-ENCOUNTERS-20261118: CE-5, an answer to the player's own signal (S47CloseEncounter.h)
  TEXT("answer_d")}; // LOOP-3-20261109: the answer on the monitor channel (S47Answer) is a night record of OUT ON THE LAND too
 // What a line may not say (the text critic, 8 November): the answer for the player, and the motifs another system owns. One line.
 const TCHAR* const Concludes[]={TEXT("nobody in it"),TEXT("nobody lives there"),TEXT("nobody with it"),TEXT("it had it right"),TEXT("seemed embarrassed"),TEXT("nothing behind the station"),TEXT("looks like your handwriting"),TEXT("the way the lights came down"),TEXT("as if a film were running"),TEXT("does not seem to have heard"),TEXT("nothing out there for anyone")};
@@ -2190,58 +2192,12 @@ void FS47Happenings::PlanTonight(int32 Night)
  // What unease left in the room or on the film is not carried into another night.
  if(bChairUp){if(FProp* P=FindProp(TEXT("chair")))ShowProp(*P,false);bChairUp=false;}
  if(GhostNight>0&&GhostNight<Night){if(M->Night&&M->Night->Album)M->Night->Album->bForceGhost=false;GhostNight=0;}
- // The night's chance from director.json (per_night, times this week's worth of its level) and its hours (draw.at), so that they can
- // be set without a build; these numbers when it has none. The hours climb through the night: small things in the evening,
- // what can be seen from eleven, what comes near after midnight, toward their hours.
- const auto Draw=[&](const TCHAR* Id,uint32 Salt,int32 FirstNight,float Usual,double From,double Span,float AtLeast=0.f)
- {
-  double At=0;if(DrawOne(M->Rhythm.Get(),Seed,Night,Id,Salt,FirstNight,Usual,From,Span,AtLeast,At))Plan.Add(Id,At);
- };
  // A first landing is all but sure by the fourth night, so that the counter has something to find.
  // Until one has been noticed: a landing nobody saw does not count.
  const bool bNoLanding=!Sites.ContainsByPredicate([](const FSite& S){return S.Kind==TEXT("landing")&&(S.bKnown||S.bFound);});
- // Numbers for feel, from TODO NIGHT31-20261108 (Tom, 8 November): something most nights, the dangerous ones rare.
- Draw(TEXT("car_dies"),0x43415244u,1,.45f,21.,5.5);
- Draw(TEXT("cattle_ring"),0x4341544cu,2,.32f,22.,5.);
- // Humour at the end of the night, from five, when nothing more is coming anyway: a relief, never a sign (krit, 8 November).
- Draw(TEXT("humor"),0x48554d52u,7,.5f,29.,.8);
- Draw(TEXT("dogs_hush"),0x444f4753u,1,.3f,20.5,5.);
- Draw(TEXT("phone_empty"),0x50484f4eu,2,.2f,21.,4.);
- Draw(TEXT("animals_flee"),0x414e494du,1,.25f,21.,5.);
- Draw(TEXT("am_caller"),0x414d4341u,2,.25f,20.,6.);
- Draw(TEXT("town_blackout"),0x424c4b4fu,2,.12f,22.,2.5);
- Draw(TEXT("dust_devil"),0x44555354u,2,.15f,20.,3.5);
- Draw(TEXT("hood_warm"),0x484f4f44u,2,.3f,22.,6.);
  // A calm night has no lights, no bodies and no calls that lead anywhere (FS47NightRhythm::Quiet).
  const bool bCalm=F->QuietNight(Night);
- if(!bCalm)
- {
-  Draw(TEXT("carcass"),0x43415243u,3,.12f,20.,6.);
-  Draw(TEXT("house_lit"),0x484f5553u,2,.25f,21.5,5.5);
-  Draw(TEXT("horizon_figure"),SaltHorizon,2,.2f,24.5,4.);
-  // N1110 (N1110-3): the camera moments, each seldom and at most once a night (director.json: eyes_window from two, the others from midnight and one).
-  // M7-SPREAD-20261113: director.json holds them, and room6_tv, town_blackout and carcass, to later weeks (PerNight is 0 before from_day).
-  Draw(TEXT("eyes_window"),0x45594553u,2,.22f,26.,2.5);
-  Draw(TEXT("beam_figure"),0x4245414du,2,.25f,24.,4.);
-  Draw(TEXT("dish_lights"),SaltDishes,2,.2f,25.,3.5);
-  // GLIMPSE-ROAD-20261109: something across the road far ahead, in the glimpse tier's hours (out there from dark, round 12d), from the
-  // second night and at most once a night (director.json; TUNE-20261117: was every third night from the third).
-  Draw(TEXT("road_glimpse"),0x52474c4du,2,.3f,24.,1.75);
-  Draw(TEXT("cinema_film"),0x43494e45u,2,.15f,22.,3.);
-  Draw(TEXT("room6_tv"),0x524f4f4du,3,.1f,23.,4.);
-  // D45-20261110 (D45-26): from the first night (director.json and S47RhythmDefaults.inl from_day 1), and on it for sure, between
-  // 22:00 and 23:15 (FirstBurstHour): the one thing an operator who stays in the building is sure to meet before midnight.
-  Draw(TEXT("array_burst"),0x42555253u,1,.25f,21.5,6.5,Night==1?1.f:0.f);
-  if(Night==1)if(double* First=Plan.Find(TEXT("array_burst")))*First=FirstBurstHour(Seed);
-  Draw(TEXT("truck_tracks"),0x5452434bu,3,.15f,23.,5.);
-  Draw(TEXT("missing_person"),0x4d495353u,4,.1f,20.,4.);
-  Draw(TEXT("cb_stranded"),0x43425354u,2,.28f,20.,4.5);
-  Draw(TEXT("landing"),0x4c414e44u,2,.24f,22.5,5.,bNoLanding&&Night>=5?.6f:0.f);
-  Draw(TEXT("stranded_rv"),0x52564e54u,3,.14f,19.5,3.);
- }
- // NIGHT31-PLACES-20261114 (S47NightPlaces.cpp): the nine at their places, each by its own chance and hours (director.json); a calm
- // night keeps to the ones that are only heard (no lights, no marks left out there).
- for(const FPlaceDef& Def:PlaceDefs())if(!bCalm||Def.bCalm)Draw(Def.Id,PlaceSalt(Def.Id),Def.FromDay,Def.Usual,Def.From,Def.Span);
+ DrawPlain(M->Rhythm.Get(),Seed,Night,bCalm,bNoLanding,Plan); // CLOSE-ENCOUNTERS-20261118: the draws by themselves (DrawPlain), as before
  // The night's one danger of these (Tom's critics, 8 November: none of M1's was ever met, and none on foot): a slot at an hour in
  // their hours, kept until five, and taken by the first of them that fits where the player is then. How likely the slot is grows
  // week by week (curve "danger"); which shapes it may take tonight is each one's own per_night. M7: the same slot is the indoor
@@ -2257,20 +2213,11 @@ void FS47Happenings::PlanTonight(int32 Night)
   S47NightTiers::CountyOpen(Night)?FMath::Min(26.,S47NightTiers::AwayFullHour(Night)):26.);
  if(DangerAt>0)
  {
-  const bool bEcho=bEchoArmed&&Night>EchoFrom&&Night<=EchoFrom+3;bool bOutShape=false;
+  const bool bEcho=bEchoArmed&&Night>EchoFrom&&Night<=EchoFrom+3;
   // LOOP-R13A (6): on the big night its own chain owns the dogs and the animals (BigLead, below): the four shapes wait for another
   // night rather than come with no lead of their own.
   const bool bBigTonight=BigNight==0&&BigWakes(Night);
-  for(const TCHAR* Id:{TEXT("figure_near"),TEXT("hitchhiker"),TEXT("car_light"),TEXT("cb_echo")})
-  {
-   if(bBigTonight)break;
-   if(FString(Id)==TEXT("cb_echo")&&!bEcho)continue;
-   // M7-SPREAD-20261113: a shape the file holds back to a later week (director.json from_day) is not drawn before it.
-   if(M->Rhythm)if(const FS47RhythmEvent* Shp=M->Rhythm->Data().Find(FName(Id)))if(Night<Shp->FromDay)continue;
-   // The shape's own number, not the curve's: the slot's chance has the week's danger in it already.
-   const float Shape=M->Rhythm?M->Rhythm->PerNight(FName(Id),.6f,-1):.6f;
-   if(FS47NightRhythm::Roll(Seed,Night,S47Hap::SaltOf(Id)^0x53484150u)<Shape){Plan.Add(Id,DangerOut>0?DangerOut:DangerAt);bOutShape=true;}
-  }
+  const bool bOutShape=!bBigTonight&&DrawShapes(M->Rhythm.Get(),Seed,Night,DangerAt,DangerOut,bEcho,Plan); // CLOSE-ENCOUNTERS-20261118
   // The night leads up to it, closer each time: the dogs go quiet, then the animals run past (a chain on one night, as the critics
   // asked). Where the player cannot hear them they give their place to what fits (StepSwap).
   LeadAt=LeadHour(DangerAt,DangerOut,bOutShape);
@@ -2292,6 +2239,83 @@ void FS47Happenings::PlanTonight(int32 Night)
  LeadSource(Night); // FIELD-SOURCES-20261114 trinn 1
  PlanUnease(Night);
  PlanCues(Night);
+}
+void FS47Happenings::DrawPlain(const FS47Rhythm* R,int32 Seed,int32 Night,bool bCalm,bool bNoLanding,TMap<FString,double>& Out)
+{
+ // The night's chance from director.json (per_night, times this week's worth of its level) and its hours (draw.at), so that they can
+ // be set without a build; these numbers when it has none. The hours climb through the night: small things in the evening,
+ // what can be seen from eleven, what comes near after midnight, toward their hours.
+ const auto Draw=[&](const TCHAR* Id,uint32 Salt,int32 FirstNight,float Usual,double From,double Span,float AtLeast=0.f)
+ {
+  double At=0;if(DrawOne(R,Seed,Night,Id,Salt,FirstNight,Usual,From,Span,AtLeast,At))Out.Add(Id,At);
+ };
+ // Numbers for feel, from TODO NIGHT31-20261108 (Tom, 8 November): something most nights, the dangerous ones rare.
+ Draw(TEXT("car_dies"),0x43415244u,1,.45f,21.,5.5);
+ Draw(TEXT("cattle_ring"),0x4341544cu,2,.32f,22.,5.);
+ // Humour at the end of the night, from five, when nothing more is coming anyway: a relief, never a sign (krit, 8 November).
+ Draw(TEXT("humor"),0x48554d52u,7,.5f,29.,.8);
+ Draw(TEXT("dogs_hush"),0x444f4753u,1,.3f,20.5,5.);
+ Draw(TEXT("phone_empty"),0x50484f4eu,2,.2f,21.,4.);
+ Draw(TEXT("animals_flee"),0x414e494du,1,.25f,21.,5.);
+ Draw(TEXT("am_caller"),0x414d4341u,2,.25f,20.,6.);
+ Draw(TEXT("town_blackout"),0x424c4b4fu,2,.12f,22.,2.5);
+ Draw(TEXT("dust_devil"),0x44555354u,2,.15f,20.,3.5);
+ Draw(TEXT("hood_warm"),0x484f4f44u,2,.3f,22.,6.);
+ if(!bCalm)
+ {
+  Draw(TEXT("carcass"),0x43415243u,3,.12f,20.,6.);
+  Draw(TEXT("house_lit"),0x484f5553u,2,.25f,21.5,5.5);
+  Draw(TEXT("horizon_figure"),SaltHorizon,2,.2f,24.5,4.);
+  // N1110 (N1110-3): the camera moments, each seldom and at most once a night (director.json: eyes_window from two, the others from midnight and one).
+  // M7-SPREAD-20261113: director.json holds them, and room6_tv, town_blackout and carcass, to later weeks (PerNight is 0 before from_day).
+  Draw(TEXT("eyes_window"),0x45594553u,2,.22f,26.,2.5);
+  Draw(TEXT("beam_figure"),0x4245414du,2,.25f,24.,4.);
+  Draw(TEXT("dish_lights"),SaltDishes,2,.2f,25.,3.5);
+  // GLIMPSE-ROAD-20261109: something across the road far ahead, in the glimpse tier's hours (out there from dark, round 12d), from the
+  // second night and at most once a night (director.json; TUNE-20261117: was every third night from the third).
+  Draw(TEXT("road_glimpse"),0x52474c4du,2,.3f,24.,1.75);
+  Draw(TEXT("cinema_film"),0x43494e45u,2,.15f,22.,3.);
+  Draw(TEXT("room6_tv"),0x524f4f4du,3,.1f,23.,4.);
+  // D45-20261110 (D45-26): from the first night (director.json and S47RhythmDefaults.inl from_day 1), and on it for sure, between
+  // 22:00 and 23:15 (FirstBurstHour): the one thing an operator who stays in the building is sure to meet before midnight.
+  Draw(TEXT("array_burst"),0x42555253u,1,.25f,21.5,6.5,Night==1?1.f:0.f);
+  if(Night==1)if(double* First=Out.Find(TEXT("array_burst")))*First=FirstBurstHour(Seed);
+  Draw(TEXT("truck_tracks"),0x5452434bu,3,.15f,23.,5.);
+  Draw(TEXT("missing_person"),0x4d495353u,4,.1f,20.,4.);
+  Draw(TEXT("cb_stranded"),0x43425354u,2,.28f,20.,4.5);
+  Draw(TEXT("landing"),0x4c414e44u,2,.24f,22.5,5.,bNoLanding&&Night>=5?.6f:0.f);
+  Draw(TEXT("stranded_rv"),0x52564e54u,3,.14f,19.5,3.);
+ }
+ // NIGHT31-PLACES-20261114 (S47NightPlaces.cpp): the nine at their places, each by its own chance and hours (director.json); a calm
+ // night keeps to the ones that are only heard (no lights, no marks left out there).
+ for(const FPlaceDef& Def:PlaceDefs())if(!bCalm||Def.bCalm)Draw(Def.Id,PlaceSalt(Def.Id),Def.FromDay,Def.Usual,Def.From,Def.Span);
+}
+bool FS47Happenings::DrawShapes(const FS47Rhythm* R,int32 Seed,int32 Night,double At,double Out,bool bEcho,TMap<FString,double>& Into)
+{
+ if(At<=0)return false;
+ bool bOutShape=false;
+ for(const TCHAR* Id:{TEXT("figure_near"),TEXT("hitchhiker"),TEXT("car_light"),TEXT("cb_echo")})
+ {
+  if(FString(Id)==TEXT("cb_echo")&&!bEcho)continue;
+  // M7-SPREAD-20261113: a shape the file holds back to a later week (director.json from_day) is not drawn before it.
+  if(R)if(const FS47RhythmEvent* Shp=R->Data().Find(FName(Id)))if(Night<Shp->FromDay)continue;
+  // The shape's own number, not the curve's: the slot's chance has the week's danger in it already.
+  const float Shape=R?R->PerNight(FName(Id),.6f,-1):.6f;
+  if(FS47NightRhythm::Roll(Seed,Night,S47Hap::SaltOf(Id)^0x53484150u)<Shape)
+  {
+   double H=Out>0?Out:At;
+   // CLOSE-ENCOUNTERS-20261118: what can show one of them (CE-3) or take the player (CE-4) is never planned before 22:00 nor before
+   // night 5 (S47CloseEncounter::KindMay); the slot itself has no danger before night 5 (director.json's curve).
+   const S47CloseEncounter::EKind K=S47CloseEncounter::OfEvent(Id);
+   if(K>=S47CloseEncounter::EKind::CE3||S47CloseEncounter::CanTake(Id))
+   {
+    if(Night<S47CloseEncounter::LateNight)continue;
+    H=FMath::Max(H,S47CloseEncounter::LateHour);
+   }
+   Into.Add(Id,H);bOutShape=true;
+  }
+ }
+ return bOutShape;
 }
 bool FS47Happenings::DrawOne(const FS47Rhythm* R,int32 Seed,int32 Night,const TCHAR* Id,uint32 Salt,int32 FirstNight,float Usual,double From,double Span,float AtLeast,double& OutHour)
 {
@@ -2672,7 +2696,10 @@ void FS47Happenings::StepWatch()
  if(Now.Id==TEXT("figure_near")&&AwayFrom(Now.At)>75)return;
  const FVector Above(M->Player->Pos.X,M->Player->FloorY,M->Player->Pos.Z);
  MeetDanger();
- if(F->Taken->BeginOver(ES47Taker::Roswell,Now.Title.IsEmpty()?FString(TEXT("the road")):Now.Title,Above))
+ // CLOSE-ENCOUNTERS-20261118 (CE-4, the rarest): the light takes only on a taking night, or when they have been provoked (their attention
+ // at its visit level, an answer tonight); otherwise it goes up and away, as when the rules would not have it.
+ const bool bTakes=Now.bForced||S47CloseEncounter::LightTakes(F->Seed(),FS47FreeformSession::NightOf(F->Clock()),NightHour(F->Clock()),F->Provoked());
+ if(bTakes&&F->Taken->BeginOver(ES47Taker::Roswell,Now.Title.IsEmpty()?FString(TEXT("the road")):Now.Title,Above))
  {
   Now.Stage=8;
   UE_LOG(LogS47Happen,Display,TEXT("S47: happening %s: out on foot under it, the light comes down"),*Now.Id);
@@ -2830,6 +2857,7 @@ void FS47Happenings::Step(double Dt)
  if(Area!=LastArea){LastArea=Area;HideAll();for(const auto& P:Props)if(P)P->bPosed=false;}
  StepSays(Dt);
  if(!Now.Id.IsEmpty())StepEvent(Dt*Pc);
+ StepSignal(); // CLOSE-ENCOUNTERS-20261118 (CE-5)
  StepSites(Dt);
  SiteSounds();
  StepTips();
@@ -7498,4 +7526,37 @@ bool FS47Happenings::SelfTest(TArray<FString>& Lines)
   }
  }
  return OK;
+}
+
+// CLOSE-ENCOUNTERS-20261118 (CE-5, S47CloseEncounter.h): the flashlight flashed at lights hanging over a place (the lights over the dishes,
+// a landing coming down, seen): two to six flashes, then a pause (SignalGap), are the player's pattern. Asked of the session once (its
+// once a night, its hours); when they answer, the lights blink the same count back, dark and bright, then burn on as before.
+void FS47Happenings::StepSignal()
+{
+ if(!M||!M->Freeform)return;
+ FProp* Lander=FindProp(TEXT("lander"));
+ if(SignalBack>0)
+ {
+  if(!Lander||!Lander->bShown){SignalBack=0;return;}
+  if(M->T>=SignalNext)
+  {
+   const bool bDark=SignalBack%2==0;
+   PropLamps(*Lander,bDark?.06f:1.45f);
+   --SignalBack;SignalNext=M->T+(bDark?.45:.35);
+   if(SignalBack==0)PropLamps(*Lander,1.f);
+  }
+  return;
+ }
+ const bool bLamp=M->Night&&M->Night->Flashlight&&M->Night->Flashlight->bOn;
+ const bool bLights=(Now.Id==TEXT("dish_lights")||Now.Id==TEXT("landing"))&&Now.bSeen&&Lander&&Lander->bShown;
+ if(!bLights){SignalFlashes=0;bSignalLamp=bLamp;return;}
+ if(bLamp&&!bSignalLamp){++SignalFlashes;SignalLast=M->T;}
+ bSignalLamp=bLamp;
+ if(SignalFlashes>0&&M->T-SignalLast>S47CloseEncounter::SignalGap)
+ {
+  const int32 N=SignalFlashes;SignalFlashes=0;
+  if(N<S47CloseEncounter::SignalMin)return; // a lamp switched on once is not a signal
+  const int32 Flashes=FMath::Min(N,S47CloseEncounter::SignalMax);
+  if(M->Freeform->AnswerLights(Flashes,Now.Title.IsEmpty()?FString(TEXT("the lights")):Now.Title)){SignalBack=Flashes*2;SignalNext=M->T+1.2;}
+ }
 }

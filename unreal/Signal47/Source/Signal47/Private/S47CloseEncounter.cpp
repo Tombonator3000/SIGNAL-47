@@ -1,0 +1,336 @@
+// CLOSE-ENCOUNTERS-20261118 (S47CloseEncounter.h; Docs/Design/Director/NAERKONTAKT-GRADER.md): Hynek's kinds over the night's own
+// records, the month's gates for the dangerous ones, and CE-5, the player answering them.
+#include "S47CloseEncounter.h"
+#include "S47Attention.h"
+#include "S47FieldRadio.h"
+#include "S47Freeform.h"
+#include "S47Happenings.h"
+#include "S47Main.h"
+#include "S47NightRhythm.h"
+#include "S47NightTiers.h"
+#include "S47Rhythm.h"
+
+namespace S47CloseEncounter
+{
+namespace
+{
+ // Every kind of night record (FS47Happenings::NightFindingKinds) has a row: a new kind fails the self-test until it is decided.
+ // Hynek: CE-1 seen close, nothing else; CE-2 it leaves physical effects (the engine, the lights, the animals, the ground, the counter);
+ // CE-3 beings seen with it; CE-4 the witness taken. A far light, a sound, a call or a figure with no craft is not a close encounter.
+ const TPair<const TCHAR*,EKind> Rows[]={
+  {TEXT("landing_seen"),EKind::CE1},{TEXT("dish_lights"),EKind::CE1},
+  {TEXT("car_dies"),EKind::CE2},{TEXT("clock_ahead"),EKind::CE2},{TEXT("cattle_ring"),EKind::CE2},{TEXT("blackout"),EKind::CE2},
+  {TEXT("car_light"),EKind::CE2},{TEXT("geiger_landing"),EKind::CE2},{TEXT("geiger_trace"),EKind::CE2},{TEXT("geiger_sample"),EKind::CE2},
+  {TEXT("lights_trace_bignight"),EKind::CE2},{TEXT("big_felt"),EKind::CE2},{TEXT("trough_birds"),EKind::CE2},
+  {TEXT("figure_near"),EKind::CE3},{TEXT("eyes_window"),EKind::CE3},
+  {TEXT("taken"),EKind::CE4},
+  {TEXT("reply"),EKind::CE5},{TEXT("lights_back"),EKind::CE5},
+  // not close encounters: far off, heard, told, or nothing seen with it
+  {TEXT("landing_logged"),EKind::None},{TEXT("cb_echo"),EKind::None},{TEXT("cb_empty"),EKind::None},{TEXT("cb_wrong"),EKind::None},
+  {TEXT("hitcher"),EKind::None},{TEXT("rv"),EKind::None},{TEXT("carcass"),EKind::None},{TEXT("house_lit"),EKind::None},
+  {TEXT("horizon_figure"),EKind::None},{TEXT("beam_figure"),EKind::None},{TEXT("road_glimpse"),EKind::None},{TEXT("road_tracks"),EKind::None},
+  {TEXT("cinema_film"),EKind::None},{TEXT("room6_tv"),EKind::None},{TEXT("array_burst"),EKind::None},{TEXT("hood_warm"),EKind::None},
+  {TEXT("truck_tracks"),EKind::None},{TEXT("animals_flee"),EKind::None},{TEXT("dust_devil"),EKind::None},{TEXT("missing"),EKind::None},
+  {TEXT("dogs_hush"),EKind::None},{TEXT("phone_empty"),EKind::None},{TEXT("answer"),EKind::None},
+  {TEXT("windmill_knock"),EKind::None},{TEXT("school_swing"),EKind::None},{TEXT("mine_knock"),EKind::None},{TEXT("bay_door"),EKind::None},
+  {TEXT("cemetery_lamp"),EKind::None},{TEXT("shack_lamp"),EKind::None},{TEXT("road_flare"),EKind::None},{TEXT("cairn_stones"),EKind::None}};
+ const TPair<const TCHAR*,EKind>* RowOf(const FString& Kind)
+ {
+  for(const auto& R:Rows)if(Kind==R.Key)return &R;
+  return nullptr;
+ }
+ const TCHAR* const Count[]={TEXT("no"),TEXT("one"),TEXT("two"),TEXT("three"),TEXT("four"),TEXT("five"),TEXT("six")};
+ const TCHAR* Times(int32 N){return Count[FMath::Clamp(N,0,6)];}
+}
+
+const TCHAR* Label(EKind K)
+{
+ switch(K){case EKind::CE1:return TEXT("CE-1");case EKind::CE2:return TEXT("CE-2");case EKind::CE3:return TEXT("CE-3");case EKind::CE4:return TEXT("CE-4");case EKind::CE5:return TEXT("CE-5");default:return TEXT("");}
+}
+const TCHAR* Definition(EKind K)
+{
+ switch(K)
+ {
+ case EKind::CE1:return TEXT("A close encounter of the first kind: something seen up close, within a few hundred feet, that left nothing behind.");
+ case EKind::CE2:return TEXT("A close encounter of the second kind: it left physical effects, on the ground, on animals, or on engines, lights and radios.");
+ case EKind::CE3:return TEXT("A close encounter of the third kind: someone, or something alive, was seen with it.");
+ case EKind::CE4:return TEXT("A close encounter of the fourth kind: the witness was taken, and there is time missing.");
+ case EKind::CE5:return TEXT("A close encounter of the fifth kind: the witness signalled first, and something answered.");
+ default:return TEXT("");
+ }
+}
+FString RecordLine(EKind K){return K==EKind::None?FString():FString::Printf(TEXT("%s. %s"),Label(K),Definition(K));}
+EKind OfKind(const FString& Kind){const auto* R=RowOf(Kind);return R?R->Value:EKind::None;}
+bool Decided(const FString& Kind){return RowOf(Kind)!=nullptr;}
+EKind OfRecord(const FString& Id)
+{
+ if(Id.StartsWith(TEXT("taken-")))return EKind::CE4;
+ if(FS47Happenings::IsNightFinding(Id))return OfKind(FS47Happenings::NightFindingKind(Id));
+ // FS47FarmSite's records: a body that came to the lights' marks (the visit, the dent in the idling truck) was seen with them; the
+ // marks themselves (pressed ground, haze) are their physical traces. A door tried at SARO in the small hours: someone at it.
+ if(Id.EndsWith(TEXT("_visit"))||Id.EndsWith(TEXT("_dent"))||Id.StartsWith(TEXT("door-visit-")))return EKind::CE3;
+ if(Id==TEXT("farm_trace")||Id.StartsWith(TEXT("lights_trace_"))||Id.StartsWith(TEXT("field_night")))return EKind::CE2;
+ return EKind::None;
+}
+EKind OfEvent(const FString& Id)
+{
+ if(Id==TEXT("landing")||Id==TEXT("dish_lights"))return EKind::CE1;
+ if(Id==TEXT("car_dies")||Id==TEXT("cattle_ring")||Id==TEXT("town_blackout")||Id==TEXT("car_light")||Id==TEXT("big_night")||Id==TEXT("trough_birds"))return EKind::CE2;
+ if(Id==TEXT("figure_near")||Id==TEXT("eyes_window"))return EKind::CE3;
+ return EKind::None;
+}
+bool CanTake(const FString& Id){return Id==TEXT("car_light")||Id==TEXT("figure_near");}
+
+bool KindMay(EKind K,int32 Night,double H)
+{
+ if(K==EKind::None)return false;
+ if(K==EKind::CE1)return true;
+ // CE-2 from the first night: the truck's electrics dying under a passing (Levelland) is the first night's own; the ground's traces,
+ // the cattle and the counter come from night CE2From by their own draws (director.json from_day).
+ if(K==EKind::CE2)return Night>=1;
+ return Night>=LateNight&&H>=LateHour&&H<LateUntil;
+}
+float TakingShare(int32 Night)
+{
+ if(Night<LateNight)return 0.f;
+ const int32 W=S47NightTiers::WeekOf(Night);
+ return W<=1?.25f:W==2?.35f:W==3?.45f:.55f;
+}
+bool TakingNight(int32 Seed,int32 Night){return FS47NightRhythm::Roll(Seed,Night,0x43453454u)<TakingShare(Night);}
+bool TakingMay(int32 Night,double H){return KindMay(EKind::CE4,Night,H);}
+bool LightTakes(int32 Seed,int32 Night,double H,bool bProvoked){return TakingMay(Night,H)&&(bProvoked||TakingNight(Seed,Night));}
+
+bool ReplyMay(int32 Night,double H,bool bTried,FString* Why)
+{
+ const auto No=[Why](const TCHAR* W){if(Why)*Why=W;return false;};
+ if(Night<LateNight)return No(TEXT("Not yet. The calibration line is for the morning checks this week."));
+ if(H<LateHour||H>=LateUntil)return No(TEXT("Only late at night, from 22:00."));
+ if(bTried)return No(TEXT("Once a night is plenty."));
+ return true;
+}
+float ReplyChance(int32 Night)
+{
+ if(Night<LateNight)return 0.f;
+ const int32 W=S47NightTiers::WeekOf(Night);
+ return W<=1?.3f:W==2?.4f:W==3?.5f:.55f;
+}
+bool AntennaAnswers(int32 Seed,int32 Night){return FS47NightRhythm::Roll(Seed,Night,0x43453541u)<ReplyChance(Night);}
+bool LightsAnswer(int32 Seed,int32 Night){return FS47NightRhythm::Roll(Seed,Night,0x4345354cu)<FMath::Min(1.f,ReplyChance(Night)+.1f);}
+FString ReplyKey(int32 Night){return FString::Printf(TEXT("reply_d%d"),Night);}
+FString ReplyNoneKey(int32 Night){return FString::Printf(TEXT("reply_none_d%d"),Night);}
+FString LightsKey(int32 Night){return FString::Printf(TEXT("lights_back_d%d"),Night);}
+FString LightsNoneKey(int32 Night){return FString::Printf(TEXT("lights_none_d%d"),Night);}
+// VOICE-LATER: dale_ce5_warn (Dale's designed voice, never a clone; text only until it is recorded)
+const TCHAR* DaleWarn(){return TEXT("Hey. Whatever you just did, don't do it again. You don't wave at a thing like that. You don't know what you're saying yes to.");}
+int32 PayBonus(EKind K)
+{
+ switch(K){case EKind::CE2:return 1;case EKind::CE3:return 3;case EKind::CE4:return 4;case EKind::CE5:return 4;default:return 0;}
+}
+
+FNight DrawNight(const FS47Rhythm& R,int32 Seed,int32 Night)
+{
+ FNight N;N.bCalm=FS47NightRhythm::Quiet(Seed,Night);
+ TMap<FString,double> Plan;
+ FS47Happenings::DrawPlain(&R,Seed,Night,N.bCalm,true,Plan);
+ // The slot as PlanTonight has it (FS47FreeformSession::BodyStartHour: nobody taken yet; FS47Rhythm::SlotAtLeast: the week owes one).
+ const FS47RhythmWeek Week=R.Data().Week(Night);
+ const double Start=FS47NightRhythm::StartHour(Seed,Night,0);
+ const float AtLeast=FS47Rhythm::SlotOwed(Seed,Night,[&R](int32 X){return R.Data().Week(X).Danger;},[Seed](int32 X){return FS47NightRhythm::Quiet(Seed,X);})?1.f:0.f;
+ const double At=FS47Rhythm::DangerSlotHour(Seed,Night,Week.Danger,Start,N.bCalm,AtLeast);
+ const double Out=FS47Rhythm::DangerSlotHour(Seed,Night,Week.Danger,S47NightTiers::AwayStartHour(Start,Night)-24.,N.bCalm,AtLeast,
+  S47NightTiers::CountyOpen(Night)?FMath::Min(26.,S47NightTiers::AwayFullHour(Night)):26.);
+ FS47Happenings::DrawShapes(&R,Seed,Night,At,Out,false,Plan);
+ const bool bTakes=TakingNight(Seed,Night);
+ for(const auto& KV:Plan)
+ {
+  const EKind K=OfEvent(KV.Key);
+  if(K!=EKind::None)N.bKinds[uint8(K)]=true;
+  const bool bLate=K>=EKind::CE3||CanTake(KV.Key);
+  if(bLate&&(N.EarliestLate<0||KV.Value<N.EarliestLate))N.EarliestLate=KV.Value;
+  if(CanTake(KV.Key)&&bTakes&&TakingMay(Night,KV.Value))N.bKinds[uint8(EKind::CE4)]=true;
+ }
+ N.bKinds[uint8(EKind::CE5)]=ReplyMay(Night,23.,false);
+ return N;
+}
+
+bool SelfTest(TArray<FString>& Lines)
+{
+ bool OK=true;const auto Check=[&](bool B,const FString& Why){OK&=B;Lines.Add(FString::Printf(TEXT("%s close encounters: %s"),B?TEXT("PASS"):TEXT("FAIL"),*Why));};
+ {
+  FString Undecided;for(const FString& K:FS47Happenings::NightFindingKinds())if(!Decided(K))Undecided+=K+TEXT(" ");
+  Check(Undecided.IsEmpty()&&FS47Happenings::NightFindingKinds().Contains(TEXT("reply"))&&FS47Happenings::NightFindingKinds().Contains(TEXT("lights_back")),
+   TEXT("every kind of night record has a decided kind on Hynek's scale")+(Undecided.IsEmpty()?FString():TEXT(" (none for: ")+Undecided.TrimEnd()+TEXT(")")));
+ }
+ Check(OfRecord(TEXT("landing_seen_d4"))==EKind::CE1&&OfRecord(TEXT("dish_lights_d6"))==EKind::CE1&&OfRecord(TEXT("car_dies_d2"))==EKind::CE2&&OfRecord(TEXT("clock_ahead_d2"))==EKind::CE2
+  &&OfRecord(TEXT("cattle_ring_d3"))==EKind::CE2&&OfRecord(TEXT("blackout_d18"))==EKind::CE2&&OfRecord(TEXT("geiger_landing_3"))==EKind::CE2&&OfRecord(TEXT("lights_trace_bignight_d2"))==EKind::CE2
+  &&OfRecord(TEXT("farm_trace"))==EKind::CE2&&OfRecord(TEXT("lights_trace_feeder"))==EKind::CE2&&OfRecord(TEXT("field_night6"))==EKind::CE2
+  &&OfRecord(TEXT("figure_near_d11"))==EKind::CE3&&OfRecord(TEXT("eyes_window_d7"))==EKind::CE3&&OfRecord(TEXT("farm_trace_visit"))==EKind::CE3&&OfRecord(TEXT("field_night6_visit"))==EKind::CE3&&OfRecord(TEXT("door-visit-9"))==EKind::CE3
+  &&OfRecord(TEXT("taken-12-90000"))==EKind::CE4&&OfRecord(TEXT("reply_d6"))==EKind::CE5&&OfRecord(TEXT("lights_back_d8"))==EKind::CE5
+  &&OfRecord(TEXT("reply_none_d6"))==EKind::None&&OfRecord(TEXT("lights_none_d6"))==EKind::None&&OfRecord(TEXT("horizon_figure_d3"))==EKind::None&&OfRecord(TEXT("road_glimpse_d2"))==EKind::None
+  &&OfRecord(TEXT("hitcher_d12"))==EKind::None&&OfRecord(TEXT("landing_logged_d4"))==EKind::None&&OfRecord(TEXT("array_burst_d1"))==EKind::None&&OfRecord(TEXT("door-marks-4"))==EKind::None,
+  TEXT("the existing records map as the design's table: the lights seen close CE-1; the truck's electrics, the clock, the cattle, the blackout, the counter, the marks CE-2; the figure near, the eyes at the window, a visit CE-3; being taken CE-4; an answer CE-5; a far light, a glimpse, a voice or a silence nothing"));
+ {
+  bool bWords=true;
+  for(const EKind K:{EKind::CE1,EKind::CE2,EKind::CE3,EKind::CE4,EKind::CE5})
+  {const FString L=RecordLine(K);bWords&=L.StartsWith(Label(K))&&L.Contains(TEXT(" kind: "))&&!L.Contains(TEXT("47"))&&L.Len()<160;}
+  bWords&=RecordLine(EKind::None).IsEmpty()&&RecordLine(EKind::CE2).Contains(TEXT("second kind"))&&RecordLine(EKind::CE4).Contains(TEXT("taken"));
+  const FString Dale=DaleWarn();
+  bWords&=!Dale.IsEmpty()&&!Dale.Contains(TEXT("Close Encounters"))&&!Dale.Contains(TEXT("47"));
+  Check(bWords,TEXT("each kind has one plain line for the field record (its label, its kind, no station number), and Dale has his word against answering them"));
+ }
+ Check(PayBonus(EKind::None)==0&&PayBonus(EKind::CE1)==0&&PayBonus(EKind::CE1)<=PayBonus(EKind::CE2)&&PayBonus(EKind::CE2)<PayBonus(EKind::CE3)&&PayBonus(EKind::CE3)<=PayBonus(EKind::CE4)&&PayBonus(EKind::CE5)>=PayBonus(EKind::CE3)
+  &&FS47FreeformSession::FieldRecordPay+PayBonus(EKind::CE4)<FS47FreeformSession::SideCap,TEXT("a higher kind is worth a little more at OPS, never a week's field allowance in one record"));
+ // The gates by themselves.
+ Check(!TakingMay(4,25.)&&!TakingMay(5,21.9)&&TakingMay(5,22.)&&TakingMay(20,27.)&&!TakingMay(20,30.5)&&!LightTakes(1,4,25.,true)&&LightTakes(1,6,23.,true)
+  &&!ReplyMay(4,23.,false)&&!ReplyMay(5,21.5,false)&&!ReplyMay(6,23.,true)&&ReplyMay(5,22.5,false)&&KindMay(EKind::CE1,1,20.)&&!KindMay(EKind::CE3,9,21.)&&!KindMay(EKind::None,9,23.),
+  TEXT("CE-3, CE-4 and CE-5 only from night 5 and from 22:00; a provoked night opens the light's taking; once a night for an answer"));
+ {
+  // The shares, over many games: no taking night and no answer before night 5; taking nights rare, rising by the week; answers sometimes.
+  int32 Early=0,TakeN=0,TakeW1=0,TakeW4=0,NW1=0,NW4=0,Ans=0,Lit=0,N=0;
+  for(int32 Seed=1;Seed<=400;++Seed)for(int32 Night=1;Night<=30;++Night)
+  {
+   if(Night<LateNight){Early+=TakingNight(Seed,Night)||AntennaAnswers(Seed,Night)||LightsAnswer(Seed,Night);continue;}
+   ++N;TakeN+=TakingNight(Seed,Night);Ans+=AntennaAnswers(Seed,Night);Lit+=LightsAnswer(Seed,Night);
+   if(S47NightTiers::WeekOf(Night)==1){++NW1;TakeW1+=TakingNight(Seed,Night);}
+   if(S47NightTiers::WeekOf(Night)==4){++NW4;TakeW4+=TakingNight(Seed,Night);}
+  }
+  const float T=float(TakeN)/N,A=float(Ans)/N,L=float(Lit)/N,T1=float(TakeW1)/FMath::Max(1,NW1),T4=float(TakeW4)/FMath::Max(1,NW4);
+  Check(Early==0&&T>.25f&&T<.6f&&T1<T4&&A>.3f&&A<.65f&&L>A,FString::Printf(TEXT("from night 5 a taking night %.2f of nights (week one %.2f, week four %.2f), the calibration line answers %.2f, the lights %.2f; nothing before night 5"),T,T1,T4,A,L));
+ }
+ {
+  // The planner's own draw (FS47Happenings::DrawPlain and DrawShapes, the embedded director rules) over 30 nights of 48 games: what each
+  // night can be met as. CE-1 and CE-2 common, CE-3 later and rarer, CE-4 the rarest; nothing of CE-3 or CE-4 before night 5 or 22:00;
+  // a calm night none of them.
+  FS47Rhythm R(nullptr);R.UseEmbedded();
+  int32 Nights=0,Late=0,Kinds[6]={0,0,0,0,0,0},LateKinds[6]={0,0,0,0,0,0},Bad=0,CalmBad=0;double Earliest=99;
+  for(int32 Seed=1;Seed<=48;++Seed)for(int32 Night=1;Night<=30;++Night)
+  {
+   const FNight D=DrawNight(R,Seed,Night);++Nights;
+   for(int32 K=1;K<=4;++K)Kinds[K]+=D.bKinds[K];
+   if(Night>=LateNight){++Late;for(int32 K=1;K<=4;++K)LateKinds[K]+=D.bKinds[K];}
+   if(D.EarliestLate>=0){Earliest=FMath::Min(Earliest,D.EarliestLate);Bad+=Night<LateNight||D.EarliestLate<LateHour;}
+   if(Night<LateNight)Bad+=D.bKinds[3]||D.bKinds[4]||D.bKinds[5];
+   if(D.bCalm)CalmBad+=D.bKinds[3]||D.bKinds[4];
+  }
+  const auto Share=[](int32 A,int32 B){return B>0?float(A)/B:0.f;};
+  const float C1=Share(Kinds[1],Nights),C2=Share(Kinds[2],Nights),C3=Share(LateKinds[3],Late),C4=Share(LateKinds[4],Late);
+  Check(Bad==0&&CalmBad==0&&C1>.15f&&C2>.3f&&C3>.03f&&C3<.8f&&C4>0.f&&C4<C3&&C4<C1&&C4<C2&&C3<C2,
+   FString::Printf(TEXT("the planner's month (48 games, 30 nights): CE-1 %.2f, CE-2 %.2f of nights; from night 5 CE-3 %.2f, CE-4 %.2f; the earliest CE-3/CE-4 shape at %s; none before night 5 or 22:00 (%d wrong), none on a calm night (%d)"),
+    C1,C2,C3,C4,Earliest<99?*FString::Printf(TEXT("%.2f h"),Earliest):TEXT("none"),Bad,CalmBad));
+ }
+ return OK;
+}
+}
+
+// ---------------------------------------------------------------- CE-5 in the session
+namespace S47CloseEncounterPlay
+{
+ // The first try in a game: Dale's word against it (on the walkie when the player has it, else as a line on the screen).
+ // False: nobody to say it on (the session shows it as a line instead).
+ bool DaleOnce(US47Main* M)
+ {
+  if(!(M&&M->FieldRadio.IsValid()&&M->FieldRadio->Owned()))return false;
+  FS47FieldRadio::Report(M,S47CloseEncounter::DaleWarn());return true;
+ }
+ FString DaleLine(){return FString(TEXT("Dale, on the walkie: \""))+S47CloseEncounter::DaleWarn()+TEXT("\"");}
+ bool AnyTry(const TMap<FString,FString>& Findings)
+ {
+  for(const auto& KV:Findings)
+   if(KV.Key.StartsWith(TEXT("reply_d"))||KV.Key.StartsWith(TEXT("reply_none_d"))||KV.Key.StartsWith(TEXT("lights_back_d"))||KV.Key.StartsWith(TEXT("lights_none_d")))return true;
+  return false;
+ }
+}
+bool FS47FreeformSession::TriedReplyTonight() const
+{
+ using namespace S47CloseEncounter;
+ const int32 N=NightOf(WorldClock);
+ return HasFinding(ReplyKey(N))||HasFinding(ReplyNoneKey(N))||HasFinding(LightsKey(N))||HasFinding(LightsNoneKey(N));
+}
+bool FS47FreeformSession::Provoked() const
+{
+ return TriedReplyTonight()||(Attention.IsValid()&&Attention->Score()>=FS47Attention::VisitAt);
+}
+FString FS47FreeformSession::ReplyWhy() const
+{
+ const FJob* J=CurrentJob();
+ if(!J||!J->bAnomaly||!(J->bAudioReviewed||J->Stage>=EJobStage::Registered))return TEXT("Retain an unusual take first: only that can go back out.");
+ FString Why;
+ if(!S47CloseEncounter::ReplyMay(NightOf(WorldClock),FS47Happenings::NightHour(WorldClock),TriedReplyTonight(),&Why))return Why;
+ return FString();
+}
+bool FS47FreeformSession::SendBackTake()
+{
+ using namespace S47CloseEncounter;
+ const FString Why=ReplyWhy();
+ if(!Why.IsEmpty()){Changed(Why);return false;}
+ const int32 Night=NightOf(WorldClock);
+ const bool bFirst=!S47CloseEncounterPlay::AnyTry(Findings);
+ const FString At=FS47Happenings::PlaceClock(WorldClock);
+ if(Attention.IsValid())Attention->Add(ReplyAttention,TEXT("a take sent back out to them"),FS47Attention::EKind::Lights);
+ if(AntennaAnswers(JobSeed,Night))
+ {
+  RecordEvidence(ReplyKey(Night),FString::Printf(TEXT("At %s I sent the retained take back out on the calibration line, on the frequency it came in on. Four minutes later the receiver caught it again: the same ticks in the same spacing, only slower, as if copied out by hand. OPS logged it as a reply."),*At));
+  const int32 Paid=EarnSide(FieldRecordPay+PayBonus(EKind::CE5),TEXT("field record"));
+  Changed(FString::Printf(TEXT("Something answered on the calibration line. Logged at OPS%s."),Paid>0?*FString::Printf(TEXT(", $%d field allowance"),Paid):TEXT("; this week's field allowance is used up")));
+ }
+ else
+ {
+  RecordEvidence(ReplyNoneKey(Night),FString::Printf(TEXT("At %s I sent the retained take back out on the calibration line, on the frequency it came in on. I listened for ten minutes. Only the hiss came back."),*At));
+  Changed(TEXT("Sent. Only the hiss came back."));
+ }
+ if(bFirst&&!S47CloseEncounterPlay::DaleOnce(M))Changed(S47CloseEncounterPlay::DaleLine());
+ return true;
+}
+bool FS47FreeformSession::AnswerLights(int32 Flashes,const FString& Place)
+{
+ using namespace S47CloseEncounter;
+ const int32 Night=NightOf(WorldClock);
+ if(Flashes<SignalMin||!ReplyMay(Night,FS47Happenings::NightHour(WorldClock),TriedReplyTonight()))return false;
+ const bool bFirst=!S47CloseEncounterPlay::AnyTry(Findings);
+ const FString At=FS47Happenings::PlaceClock(WorldClock);
+ const int32 N=FMath::Min(Flashes,SignalMax);
+ if(Attention.IsValid())Attention->Add(ReplyAttention,TEXT("the lamp flashed at their lights"),FS47Attention::EKind::Lights);
+ const bool bBack=LightsAnswer(JobSeed,Night);
+ if(bBack)
+ {
+  RecordEvidence(LightsKey(Night),FString::Printf(TEXT("At %s, at %s, I flashed my lamp at the lights %s times. They went dark and bright %s times, the same count, and then burned on as before."),*At,*Place,S47CloseEncounter::Times(N),S47CloseEncounter::Times(N)));
+  const int32 Paid=EarnSide(FieldRecordPay+PayBonus(EKind::CE5),TEXT("field record"));
+  Changed(FString::Printf(TEXT("The lights flashed it back. %s"),Paid>0?*FString::Printf(TEXT("Field record, $%d."),Paid):TEXT("Field record; this week's allowance is used up.")));
+ }
+ else RecordEvidence(LightsNoneKey(Night),FString::Printf(TEXT("At %s, at %s, I flashed my lamp at the lights %s times. Nothing changed in them."),*At,*Place,S47CloseEncounter::Times(N)));
+ if(bFirst&&!S47CloseEncounterPlay::DaleOnce(M))Changed(S47CloseEncounterPlay::DaleLine());
+ return bBack;
+}
+bool FS47FreeformSession::CloseEncounterSelfTest(TArray<FString>& Lines)
+{
+ using namespace S47CloseEncounter;
+ bool OK=true;const auto Check=[&](bool B,const FString& Why){OK&=B;Lines.Add(FString::Printf(TEXT("%s freeform close encounters: %s"),B?TEXT("PASS"):TEXT("FAIL"),*Why));};
+ const auto At=[](int32 Night,double ClockHour){return (Night-1)*86400.+8*3600.+(ClockHour<8?ClockHour+24-8:ClockHour-8)*3600.;};
+ {
+  // Night 4, 23:30: refused, nothing kept. Night 6, 23:30: once, an answer or a silence as the seed has it, their attention up,
+  // the night provoked; a second try that night refused; the record a CE-5 field record only when it answered.
+  FS47FreeformSession S(nullptr);S.Begin(nullptr);S.Tutorial=0;S.TestLiveRules();
+  S.WorldClock=At(4,23.5);S.DayNumber=4;
+  const bool bEarly=!S.AnswerLights(3,TEXT("the dishes"))&&!S.TriedReplyTonight()&&!S.HasFinding(LightsKey(4))&&!S.HasFinding(LightsNoneKey(4));
+  S.WorldClock=At(6,23.5);S.DayNumber=6;S.SideWeek=1;S.SidePaid=0;
+  const int32 Cash0=S.Budget();const double Att0=S.Attention.IsValid()?S.Attention->Score():0;
+  const bool bOne=!S.AnswerLights(1,TEXT("the dishes"))&&!S.TriedReplyTonight(); // one flash is a lamp switched on, not a signal
+  const bool bBack=S.AnswerLights(3,TEXT("the dishes"));
+  const bool bAsSeed=bBack==LightsAnswer(S.Seed(),6)&&(bBack?S.HasFinding(LightsKey(6))&&FieldRecordKey(LightsKey(6))&&S.Budget()==Cash0+FieldRecordPay+PayBonus(EKind::CE5)
+   :S.HasFinding(LightsNoneKey(6))&&!FieldRecordKey(LightsNoneKey(6))&&S.Budget()==Cash0);
+  const bool bAtt=!S.Attention.IsValid()||S.Attention->Score()>=FMath::Min(FS47Attention::Top,Att0+ReplyAttention)-.01;
+  const bool bOnce=S.TriedReplyTonight()&&S.Provoked()&&!S.AnswerLights(4,TEXT("the dishes"))&&!S.ReplyWhy().IsEmpty();
+  Check(bEarly&&bOne&&bAsSeed&&bAtt&&bOnce&&OfRecord(LightsKey(6))==EKind::CE5,
+   FString::Printf(TEXT("the light signal: refused on night 4; on night 6 at 23:30 one flash is nothing, three are a signal, %s as the seed has it, paid once only when answered, their attention up, the night provoked, once a night"),bBack?TEXT("flashed back"):TEXT("unanswered")));
+  S.Stop();
+ }
+ {
+  // SEND BACK on the reel deck: nothing without a retained unusual take; with one, the antenna's answer as the seed has it.
+  FS47FreeformSession S(nullptr);S.Begin(nullptr);S.Tutorial=0;S.TestLiveRules();
+  S.WorldClock=At(7,22.25);S.DayNumber=7;
+  const bool bNoTake=!S.ReplyWhy().IsEmpty()&&!S.SendBackTake()&&!S.TriedReplyTonight();
+  Check(bNoTake,TEXT("SEND BACK waits for a retained unusual take, and keeps nothing when refused"));
+  S.Stop();
+ }
+ return OK;
+}

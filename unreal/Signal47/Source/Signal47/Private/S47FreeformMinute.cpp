@@ -15,6 +15,7 @@
 #include "S47Night.h"
 #include "S47NightLog.h"
 #include "S47Places.h"
+#include "S47CloseEncounter.h"
 
 DEFINE_LOG_CATEGORY_STATIC(LogS47FreeformMinute, Log, All);
 
@@ -22,7 +23,7 @@ namespace S47FreeformMinuteLocal
 {
  // The array's own records, by the start of their keys: what it caught off schedule, each with its "At 02:14" (S47Happenings,
  // S47BigNight, S47Answer). A landing seen from out there was on the array too: it logs whatever comes down, whoever is at SARO.
- const TCHAR* const ArrayKinds[]={TEXT("array_burst_d"),TEXT("landing_logged_d"),TEXT("landing_seen_d"),TEXT("answer_d")};
+ const TCHAR* const ArrayKinds[]={TEXT("array_burst_d"),TEXT("landing_logged_d"),TEXT("landing_seen_d"),TEXT("answer_d"),TEXT("reply_d")}; // (CLOSE-ENCOUNTERS-20261118: the answer on the calibration line came in on the array)
  FString KindOf(const FString& Id)
  {
   for(const TCHAR* K:ArrayKinds)if(Id.StartsWith(K)){FString Kind=K;Kind.RemoveFromEnd(TEXT("_d"));return Kind;}
@@ -128,7 +129,8 @@ namespace S47FreeformMinuteLocal
   // not by photograph
   {TEXT("clock_ahead"),TEXT("")},{TEXT("cb_empty"),TEXT("")},{TEXT("cb_wrong"),TEXT("")},{TEXT("landing_logged"),TEXT("")},{TEXT("blackout"),TEXT("")},
   {TEXT("array_burst"),TEXT("")},{TEXT("hood_warm"),TEXT("")},{TEXT("dogs_hush"),TEXT("")},{TEXT("geiger_landing"),TEXT("")},{TEXT("geiger_trace"),TEXT("")},
-  {TEXT("geiger_sample"),TEXT("")},{TEXT("school_swing"),TEXT("")},{TEXT("bay_door"),TEXT("")},{TEXT("answer"),TEXT("")}};
+  {TEXT("geiger_sample"),TEXT("")},{TEXT("school_swing"),TEXT("")},{TEXT("bay_door"),TEXT("")},{TEXT("answer"),TEXT("")},
+  {TEXT("reply"),TEXT("")},{TEXT("lights_back"),TEXT("lander")}}; // CLOSE-ENCOUNTERS-20261118 (CE-5)
  const TCHAR* NightSubjectsOf(const FString& Kind)
  {
   for(const auto& R:NightSubjects)if(Kind==R.Key)return R.Value;
@@ -289,12 +291,15 @@ int32 FS47FreeformSession::RegisterNightPhoto(const FString& ShotId,double ShotC
  // CHAIN-2-20261109: brought in the same night as tonight's lead (the card off, the slip out there), the best rate, still capped.
  const int32 ShotNight=NightOf(ShotClock);
  const bool bSameNight=!bTrip&&Happenings&&Happenings->Lead().IsSet()&&Happenings->Lead().bPointed&&Happenings->Lead().Night==ShotNight&&NightOf(WorldClock)==ShotNight;
- const int32 Offered=FieldRecordPay+(bSameNight?SameNightPay:0);
+ // CLOSE-ENCOUNTERS-20261118: the record's kind on Hynek's scale (S47CloseEncounter.h): a higher kind is worth a little more, still capped
+ const S47CloseEncounter::EKind Kind=bTrip?S47CloseEncounter::EKind::None:S47CloseEncounter::OfRecord(From);
+ const int32 Offered=FieldRecordPay+S47CloseEncounter::PayBonus(Kind)+(bSameNight?SameNightPay:0);
  const int32 Paid=EarnSide(Offered,TEXT("field record"));
- const FString SameLine=bSameNight&&Paid>FieldRecordPay?FString::Printf(TEXT("\n%s: brought in the night the station's own work pointed out there, $%d more."),SameNightMark,Paid-FieldRecordPay):FString();
+ const int32 Base=FieldRecordPay+S47CloseEncounter::PayBonus(Kind);
+ const FString SameLine=bSameNight&&Paid>Base?FString::Printf(TEXT("\n%s: brought in the night the station's own work pointed out there, $%d more."),SameNightMark,Paid-Base):FString();
  RecordEvidence(TEXT("field-registration.")+ShotId,FString::Printf(TEXT("OPS FIELD RECORD RECEIPT\nPhotograph: %s, %s\nFrom: %s\nField record credit: $%d%s.%s\nPaid once per photograph."),
   *ShotId,*FS47Places::SlipClock(ShotClock),bTrip?TEXT("the trip camera, read in the morning"):TEXT("a night out on the land"),Paid,Paid<Offered?TEXT(" (this week's field allowance is used up)"):TEXT(""),
-  *SameLine));
+  *(SameLine+(Kind==S47CloseEncounter::EKind::None?FString():TEXT("\nKind: ")+S47CloseEncounter::RecordLine(Kind)))));
  UE_LOG(LogS47FreeformMinute,Display,TEXT("S47: field record %s registered at OPS (%s), $%d"),*ShotId,bTrip?TEXT("trip camera"):*From,Paid);
  return Paid;
 }
