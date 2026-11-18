@@ -141,6 +141,11 @@ public:
  // What it caught, strongest first: a body near it, a light over its ground, nothing.
  enum class ECatch:uint8{None,Light,Body};
  static constexpr double BodyReach=18,LightReach=60;
+ // TRAIL-CAM-20261114: what of the night's own passes in front of a lens at a place now (the trip and the trail camera share it): a body
+ // within Reach and in sight (a glimpse, a figure the night sent to the fences, the farm's visitor), else a light within InLightReach (the
+ // light over a taking, a landing's ring, the Director's lights in sight). Nothing is drawn for it. OutAt: the body's eye or the light's
+ // anchor (world terms); OutWhat: which, as a key ("body:<id>", "light:<event>").
+ static ECatch Passing(US47Main* M,const FVector& Lens,double Reach,double InLightReach,const TFunctionRef<bool(const FVector&)>& See,FVector& OutAt,FString& OutWhat);
  // TOWN-USE-20261108: with a roll of the Feed & Seed's fence wire in stock the trip line runs further out: it catches a body this far.
  static constexpr double WireBodyReach=30;
  // 0 nothing, 1 an animal (a coyote that really came by within its reach and sight, not a die), 2 a light from above, 3 something standing in the frame.

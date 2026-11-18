@@ -10,6 +10,7 @@
 #include "S47AlienKinds.h"
 #include "S47Openings.h"
 #include "S47FieldLife.h"
+#include "S47TrailCamera.h"
 #include "S47Aftermath.h"
 #include "S47PaleBody.h"
 #include "S47Three.h"
@@ -1259,6 +1260,11 @@ bool FS47FarmSite::Use()
  {
   const FString Where=Title;
   Rows.Add(S47Kit::Button(TEXT("Leave the trip camera by the marks until morning"),[this,Where]{M->Freeform->TripCamera->SetHere(Where,true);if(M->UI)M->UI->Close(true);}));
+ }
+ if(const TSharedPtr<FS47TrailCamera> Trail=M->Freeform->TrailCamera;Trail&&Trail->Owned()&&!Trail->Out()) // TRAIL-CAM-20261114
+ {
+  const FString Where=Title;const FString Why=Trail->CannotSet();
+  Rows.Add(S47Kit::Button(TEXT("Strap the trail camera to a post by the marks, facing the way you look"),[this,Trail,Where]{if(Trail->SetHere(Where)&&M->UI)M->UI->Close(true);},false,Why.IsEmpty(),Why));
  }
  M->UI->Open(S47Kit::Shell(M->UI,Title.ToUpper(),S47Kit::Col(Rows),760));
  if(bNew)M->RequestAutosave();

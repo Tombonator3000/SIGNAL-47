@@ -152,7 +152,7 @@ int32 FS47FreeformSession::FogTheRoll()
  bFogDone=true;LastFogCount=0;
  if(!M||!SourcesLive()||S47SaroSave::InStation(M)||!M->FieldCamera||!M->FieldCamera->bHave||!M->Night||!M->Night->Album)return 0;
  TArray<FString> OnRoll;
- for(const FS47AlbumShot& Shot:M->Night->Album->Shots())if(Shot.LabStage==0&&!Shot.bUnavailable&&!Shot.IsAway())OnRoll.Add(Shot.Id); // (film at the town lab is not in the camera: it cannot fog)
+ for(const FS47AlbumShot& Shot:M->Night->Album->Shots())if(Shot.LabStage==0&&!Shot.bUnavailable&&!Shot.IsAway()&&!Shot.bInTrail)OnRoll.Add(Shot.Id); // (film at the town lab is not in the camera: it cannot fog; nor is the trail camera's roll out at its post, TRAIL-CAM-20261114)
  FogFrames(OnRoll);
  LastFogCount=OnRoll.Num();
  return LastFogCount;

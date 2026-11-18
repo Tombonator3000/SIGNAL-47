@@ -223,6 +223,8 @@ void US47Night::Init(US47Main* InM)
 		return G.Ground;
 	};
 	A.Tag = [Self](FS47AlbumShot& Shot) { if (Self.IsValid()) { if(Self->M->IsFreeform() && Self->M->Freeform && Self->M->Freeform->Director) Self->M->Freeform->Director->TagPhoto(Shot); if(!Self->M->IsFreeform() && Self->M->AnomalyWorld) Self->M->AnomalyWorld->TagPhoto(Shot); if(!Self->M->IsFreeform() && Self->M->Horror)Self->M->Horror->TagPhoto(Shot); } };
+	// TRAIL-CAM-20261114: a trail camera's frame is registered as any frame is (its claim once an incident), quietly: the player is not there.
+	A.Remote = [Self](const FS47AlbumShot& Shot) { if (Self.IsValid() && Self->M->IsFreeform() && Self->M->Freeform && Self->M->Freeform->Director) Self->M->Freeform->Director->PhotoQuiet(Shot); };
 	A.Small = [Self] { return Self.IsValid() && Self->M->Flow && Self->M->Flow->Saves.bFallback; };
 	// CAMERA-UPGRADES-20261116: the flash on the hot shoe (Freeform, in hand), and what comes of it going off (S47CameraKit.h)
 	A.Flash = [Self] { return Self.IsValid() && S47CameraKit::HasFlash(Self->M); };

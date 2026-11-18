@@ -658,6 +658,7 @@ public:
  TSharedPtr<class FS47YardAlarm> YardAlarm;
  TSharedPtr<class FS47TruckCare> Care;
  TSharedPtr<class FS47TripCamera> TripCamera;
+ TSharedPtr<class FS47TrailCamera> TrailCamera; // TRAIL-CAM-20261114 (S47TrailCamera.h)
  TSharedPtr<class FS47DayRound> Round;
  TSharedPtr<class FS47RoadsideCar> RoadCar;
  // What can happen out in the night (TODO NIGHT31-20261108 proposals 1 to 8), and the counter (GEIGER-20261108): S47Happenings.h.

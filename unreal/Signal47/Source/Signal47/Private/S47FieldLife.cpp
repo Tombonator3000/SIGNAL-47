@@ -737,6 +737,22 @@ bool FS47TripCamera::Sees(const FVector& Lens,const FVector& P) const
  const FVector A=S47Three::ToUE(Lens),B=S47Three::ToUE(P);
  return !M->Web->GetWorld()->LineTraceSingleByChannel(Hit,A,B,ECC_Visibility,Q)||Hit.Distance>FVector::Dist(A,B)-60.;
 }
+FS47TripCamera::ECatch FS47TripCamera::Passing(US47Main* M,const FVector& Lens,double Reach,double InLightReach,const TFunctionRef<bool(const FVector&)>& See,FVector& OutAt,FString& OutWhat)
+{
+ if(!M||!M->Freeform)return ECatch::None;
+ auto& F=*M->Freeform;
+ const auto Flat=[&Lens](const FVector& P){return FVector2D::Distance(FVector2D(P.X,P.Z),FVector2D(Lens.X,Lens.Z));};
+ if(M->Night&&M->Night->Glimpses)for(const auto& I:M->Night->Glimpses->Individuals())if(Flat(I.Pos)<Reach&&See(I.Eye)){OutAt=I.Eye;OutWhat=FString::Printf(TEXT("body:glimpse%d"),int32(I.Id));return ECatch::Body;}
+ // N1110 (T16-20): a figure the night sent to the station's fences is a body near the lens as well.
+ if(F.Director)for(const TCHAR* Fig:{TEXT("observer"),TEXT("service_presence"),TEXT("feeder_presence"),TEXT("array_presence")})if(F.Director->ActiveEvent()==Fig&&Flat(F.Director->EventAnchor())<Reach&&See(F.Director->EventAnchor()+FVector(0,1.6,0))){OutAt=F.Director->EventAnchor()+FVector(0,1.6,0);OutWhat=FString(TEXT("body:"))+Fig;return ECatch::Body;}
+ if(F.FarmSite)if(const TOptional<FVector> Eye=F.FarmSite->VisitBodyEye();Eye&&Flat(*Eye)<Reach&&See(*Eye)){OutAt=*Eye;OutWhat=TEXT("body:farm_visit");return ECatch::Body;}
+ if(F.Taken&&F.Taken->Stage()==FS47Taken::EStage::Flood&&Flat(F.Taken->LightFrom())<InLightReach){OutAt=F.Taken->LightFrom();OutWhat=TEXT("light:taken");return ECatch::Light;}
+ // N1110 (T16-20): a landing that came down within reach leaves its ring on the ground in front of the lens, lit or not.
+ if(F.Director&&F.Director->ActiveEvent()==TEXT("landing_trace")&&Flat(F.Director->EventAnchor())<InLightReach){OutAt=F.Director->EventAnchor();OutWhat=TEXT("light:landing_trace");return ECatch::Light;}
+ static const TCHAR* const Lights[]={TEXT("farm_lights"),TEXT("town_lights"),TEXT("dusk_orb"),TEXT("response_lights"),TEXT("flyover"),TEXT("close_pass")};
+ if(F.Director)for(const TCHAR* L:Lights)if(F.Director->ActiveEvent()==L&&Flat(F.Director->EventAnchor())<InLightReach&&See(F.Director->EventAnchor())){OutAt=F.Director->EventAnchor();OutWhat=FString(TEXT("light:"))+L;return ECatch::Light;}
+ return ECatch::None;
+}
 void FS47TripCamera::Watch()
 {
  if(!bOut||!M||!M->Freeform||!M->Web||!M->Freeform->RulesLive()||Caught==ECatch::Body)return;
@@ -748,11 +764,10 @@ void FS47TripCamera::Watch()
  if(!(Hour>=19||Hour<FS47NightRhythm::EndHour)||F.Clock()<SetClock)return;
  const FVector Lens=At+FVector(0,.9,0);
  const auto Flat=[&Lens](const FVector& P){return FVector2D::Distance(FVector2D(P.X,P.Z),FVector2D(Lens.X,Lens.Z));};
- TOptional<FVector> Body,Light;
  const double Reach=F.InventoryCount(TEXT("wire"))>0?WireBodyReach:BodyReach;
- if(M->Night&&M->Night->Glimpses)for(const auto& I:M->Night->Glimpses->Individuals())if(Flat(I.Pos)<Reach&&Sees(Lens,I.Eye)){Body=I.Eye;break;}
- // N1110 (T16-20): a figure the night sent to the station's fences is a body near the lens as well.
- if(!Body&&F.Director)for(const TCHAR* Fig:{TEXT("observer"),TEXT("service_presence"),TEXT("feeder_presence"),TEXT("array_presence")})if(F.Director->ActiveEvent()==Fig&&Flat(F.Director->EventAnchor())<Reach&&Sees(Lens,F.Director->EventAnchor()+FVector(0,1.6,0))){Body=F.Director->EventAnchor()+FVector(0,1.6,0);break;}
+ FVector Seen=FVector::ZeroVector;FString What;
+ const ECatch Got=Passing(M,Lens,Reach,LightReach,[this,&Lens](const FVector& P){return Sees(Lens,P);},Seen,What);
+ TOptional<FVector> Body,Light;if(Got==ECatch::Body)Body=Seen;else if(Got==ECatch::Light)Light=Seen;
 
  // T16-20: it only stood watch while this world was the loaded one and the night was going on; that is its cover, in game seconds. A step
  // longer than a normal tick (a sleep, a skip) adds a little, not the whole jump.
@@ -761,16 +776,6 @@ void FS47TripCamera::Watch()
  LastWatch=NowClock;
  // A coyote that really came by, within sight: it is all an animal frame is.
  if(AnimalClock<0&&M->Animals.IsValid())if(FVector Coy;M->Animals->CoyoteWhere(Coy)&&Flat(Coy)<Reach&&Sees(Lens,Coy+FVector(0,.5,0))){AnimalClock=NowClock;UE_LOG(LogTemp,Display,TEXT("S47: trip camera at %s saw a coyote at %.0f"),*Title,AnimalClock);}
- if(!Body&&F.FarmSite)if(const TOptional<FVector> Eye=F.FarmSite->VisitBodyEye();Eye&&Flat(*Eye)<Reach&&Sees(Lens,*Eye))Body=*Eye;
- if(!Body)
- {
-  if(F.Taken&&F.Taken->Stage()==FS47Taken::EStage::Flood&&Flat(F.Taken->LightFrom())<LightReach)Light=F.Taken->LightFrom();
-  // N1110 (T16-20): a landing that came down within reach leaves its ring on the ground in front of the lens, lit or not.
-  if(!Light&&F.Director&&F.Director->ActiveEvent()==TEXT("landing_trace")&&Flat(F.Director->EventAnchor())<LightReach)Light=F.Director->EventAnchor();
-  static const TCHAR* const Lights[]={TEXT("farm_lights"),TEXT("town_lights"),TEXT("dusk_orb"),TEXT("response_lights"),TEXT("flyover"),TEXT("close_pass")};
-  if(!Light&&F.Director)for(const TCHAR* L:Lights)if(F.Director->ActiveEvent()==L&&Flat(F.Director->EventAnchor())<LightReach&&Sees(Lens,F.Director->EventAnchor())){Light=F.Director->EventAnchor();break;}
- }
- const ECatch Got=Body?ECatch::Body:Light?ECatch::Light:ECatch::None;
  if(int32(Got)<=int32(Caught))return;
  Caught=Got;CaughtClock=F.Clock();
  UE_LOG(LogTemp,Display,TEXT("S47: trip camera at %s caught %s at %.0f"),*Title,Got==ECatch::Body?TEXT("a body"):TEXT("a light"),CaughtClock);
