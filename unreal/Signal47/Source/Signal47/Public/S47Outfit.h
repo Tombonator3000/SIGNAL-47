@@ -36,6 +36,11 @@ public:
  static FS47TruckTune TuneOf(bool bEngine,bool bTires,bool bTank,bool bRack);
  // The truck the session has (stock with no session).
  static FS47TruckTune TuneFor(const FS47FreeformSession* F);
+ // JEEP2-LAMPS-20261118 (Tom, 18 November: the extra lamps are modelled and fitted only when bought): the lamp sets in hand, as
+ // bits: the driving lamps on the bumper ("truck_lamps", $40) and the roof light bar ("truck_lightbar", $75). Each on its own,
+ // kept with the session's kit (an older save has none). Step puts them on the player's trucks; they burn with the headlights.
+ enum{LampDriving=1,LampRoofBar=2};
+ static int32 LampsFor(const FS47FreeformSession* F);
  // Each frame after the session: the truck's tune onto the cab's controller, the direction finder, and gear giving out near something.
  void Step(double Dt);
  // Out of Freeform: the cab's truck as stock again.
@@ -60,4 +65,5 @@ private:
  US47Main* M=nullptr;
  double RdfIn=5;
  int32 RolledNight=0;
+ void FitLamps(int32 Sets);
 };

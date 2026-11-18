@@ -10,6 +10,7 @@
 #include "Engine/StaticMesh.h"
 #include "Materials/MaterialInstanceDynamic.h"
 #include "StaticMeshResources.h"
+#include "Misc/PackageName.h"
 #include "RenderUtils.h"
 DEFINE_LOG_CATEGORY_STATIC(LogS47Fleet,Log,All);
 namespace
@@ -183,10 +184,21 @@ void FS47Fleet::Lenses(const FLinearColor& Color,double Head,double Tail)
  ExpectedHead=Color*float(Head*1.6);ExpectedTail=FLinearColor(1,.025,.01)*float(Tail);
  if(bTripoJeep)
  {
-  for(auto& P:HeadMids)if(auto* M=P.Get()){M->SetVectorParameterValue(TEXT("S47Headlamp"),ExpectedHead);M->SetVectorParameterValue(TEXT("S47Taillamp"),ExpectedTail);}return;
+  for(auto& P:HeadMids)if(auto* M=P.Get()){M->SetVectorParameterValue(TEXT("S47Headlamp"),ExpectedHead);M->SetVectorParameterValue(TEXT("S47Taillamp"),ExpectedTail);}
+  // JEEP2-LAMPS-20261118: a bought set burns with the sealed beams; one not owned is hidden and stays dark
+  for(int32 S=0;S<AuxSets;++S)for(auto& P:AuxMids[S])if(auto* M=P.Get())M->SetVectorParameterValue(TEXT("S47Headlamp"),bAuxOwned[S]?ExpectedHead:FLinearColor::Black);
+  return;
  }
  for(auto& P:HeadMids)if(auto* M=P.Get())M->SetVectorParameterValue(TEXT("EmissiveFactor"),ExpectedHead);
  for(auto& P:TailMids)if(auto* M=P.Get())M->SetVectorParameterValue(TEXT("EmissiveFactor"),ExpectedTail);
+}
+void FS47Fleet::SetAuxLamps(int32 Set,bool bOwned)
+{
+ if(Set<0||Set>=AuxSets)return;
+ bAuxOwned[Set]=bOwned;
+ auto* C=AuxParts[Set].Get();AS47Web* W=Web.Get();if(!C||!W)return;
+ const int32 Node=W->NodeOf(C);if(Node>=0)W->ObjAt(Node).SetVisible(bOwned);
+ for(auto& P:AuxMids[Set])if(auto* M=P.Get())M->SetVectorParameterValue(TEXT("S47Headlamp"),bOwned?ExpectedHead:FLinearColor::Black);
 }
 // D37-SARO-EMPTY-20261109 (Tom, d37 about 17:10: "the cars parked at SARO are suddenly white ... does there need to be cars there at
 // all, apart from the player's old pickup? It should just be the player there"). The staff sedan and the site pickup are gone: no
@@ -258,6 +270,22 @@ bool FS47Fleet::Audit(TArray<FString>& Lines)const
   }
   if(auto* W=Web.Get())for(int32 I:RetiredNodes)Check(!W->ObjAt(I).Visible(),FString::Printf(TEXT("legacy Jeep body/cab/wheel node%d retired"),I));else Check(false,TEXT("live Web reference"));
   Check(!HeadMids.IsEmpty(),TEXT("source lens mask has switched head/tail material parameters"));
+  // JEEP2-LAMPS-20261118: a bought lamp set is seen only when owned, and its lens then follows the headlight switch
+  // An import without the parts (before r9) is skipped; parts that are imported but did not get onto the truck fail.
+  if(bJeep2)for(int32 S=0;S<AuxSets;++S)
+  {
+   const TCHAR* Name=S==AuxRoofBar?TEXT("SM_Jeep2_RoofBar"):TEXT("SM_Jeep2_DrivingLamps");
+   const bool bImported=FPackageName::DoesPackageExist(FString(TEXT("/Game/Licensed/TripoFleet/jeep2/"))+Name);
+   Check(!bImported||(AuxParts[S].IsValid()&&AuxParts[S]->GetStaticMesh()&&AuxParts[S]->GetStaticMesh()->GetName()==Name&&!AuxMids[S].IsEmpty()&&!AuxAt[S].IsNearlyZero()),
+    FString::Printf(TEXT("Jeep 2 bought lamp set%d (%s): imported, so fitted on the truck with its lens slot and beam anchor"),S,Name));
+  }
+  if(auto* W=Web.Get())for(int32 S=0;S<AuxSets;++S)if(auto* C=AuxParts[S].Get())
+  {
+   const int32 Node=W->NodeOf(C);
+   Check(Node>=0&&W->ObjAt(Node).Visible()==bAuxOwned[S]&&!NativeParts.Contains(AuxParts[S]),FString::Printf(TEXT("Jeep 2 bought lamp set%d shown only when owned"),S));
+   Check(!AuxMids[S].IsEmpty(),FString::Printf(TEXT("Jeep 2 bought lamp set%d has its own switched lens slot"),S));
+   for(auto& P:AuxMids[S])Check(P.IsValid()&&P->K2_GetVectorParameterValue(TEXT("S47Headlamp")).Equals(bAuxOwned[S]?ExpectedHead:FLinearColor::Black,.0001f),FString::Printf(TEXT("Jeep 2 bought lamp set%d lens follows the switch only when owned"),S));
+  }
   for(auto& P:HeadMids)Check(P.IsValid()&&P->K2_GetVectorParameterValue(TEXT("S47Headlamp")).Equals(ExpectedHead,.0001f)&&P->K2_GetVectorParameterValue(TEXT("S47Taillamp")).Equals(ExpectedTail,.0001f),TEXT("actual inspected source lenses follow both switches"));
   return Ok;
  }

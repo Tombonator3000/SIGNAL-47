@@ -39,6 +39,10 @@ const TArray<FS47KitOffer>& FS47Openings::Defs()
   {TEXT("truck_tires"),TEXT("Mud-and-sand tires for the truck"),45,TEXT("a week on the job (day 8), when the county signs for tires, and a field record kept out on the land"),TEXT("More grip and more speed on gravel and dirt, and the wheels dig in half as fast in sand. The blacktop is no different."),2},
   {TEXT("truck_rack"),TEXT("Bed rack and tie-downs for the truck"),40,TEXT("a week on the job (day 8) and something brought back from out on the land"),TEXT("A parcel from the counters can be more than twice as big: twenty items in the rack instead of eight."),2},
   {TEXT("truck_tank"),TEXT("Auxiliary tank behind the cab"),55,TEXT("a week on the job (day 8) and a field record kept out on the land"),TEXT("Six units of fuel instead of four: about 72 km between pumps instead of 48. A full fill costs more."),2},
+  // JEEP2-LAMPS-20261118 (Tom, 18 November): the truck's extra lamps are bought here and only then fitted (FS47Outfit::LampsFor,
+  // FS47Truck::SetAuxLamps: the modelled parts SM_Jeep2_DrivingLamps and SM_Jeep2_RoofBar). They burn with the headlights.
+  {TEXT("truck_lamps"),TEXT("Driving lamps for the truck"),40,TEXT("a week on the job (day 8) and a field record kept out on the land"),TEXT("Two lamps on the front bumper. With the headlights on they light the road and both verges just ahead of the truck, low and wide."),2},
+  {TEXT("truck_lightbar"),TEXT("Roof light bar for the truck"),75,TEXT("a week on the job (day 8) and a field record kept out on the land"),TEXT("Four lamps on the roll bar. With the headlights on you see about twice as far down the road."),2},
   {TEXT("truck_engine"),TEXT("Engine rebuild with a four-barrel carburetor"),75,TEXT("a week on the job (day 8) and two kinds of record kept out on the land at night"),TEXT("The truck pulls harder from a stand and runs faster on every road, and drinks about a tenth more fuel."),2},
   // and field gear that opens the night: what a better ear and a better eye can bring back
   {TEXT("field_recorder"),TEXT("Better field recorder and a gun microphone"),60,TEXT("a week on the job (day 8) and a cassette recorded out in the field"),TEXT("The tape hears twice as far, 140 m instead of 70, and catches what is out there from farther off. The cassettes cost the same."),2},
@@ -92,13 +96,13 @@ bool FS47Openings::SelfTest(TArray<FString>& Lines)
  {
   int32 Trucks=0,Fields=0,Stations=0;
   for(const auto& O:Defs()){const FString K=Kind(O.Id);Trucks+=K==TEXT("TRUCK")?1:0;Fields+=K==TEXT("FIELD")?1:0;Stations+=K==TEXT("STATION")?1:0;}
-  Check(Trucks+Fields+Stations==Defs().Num()&&Trucks==7&&Fields==8&&Stations==3&&FString(Kind(TEXT("nothing"))).IsEmpty(),TEXT("D45: each offer is tagged TRUCK, FIELD or STATION"));
+  Check(Trucks+Fields+Stations==Defs().Num()&&Trucks==9&&Fields==8&&Stations==3&&FString(Kind(TEXT("nothing"))).IsEmpty(),TEXT("D45: each offer is tagged TRUCK, FIELD or STATION"));
  }
  Check(Total<=300,TEXT("all the early ones together are about five days' full pay"));
  // M7 (C): the money model for days 1 to 30 leaves $150 to $300 a week unspent in weeks 3 and 4 on two or three cards an evening.
  // M7 (Tom, 9 November, E's model): prices step up by the week; two cards an evening cannot buy all of it in a month.
  Check(LateCount==3&&Cheapest>=90&&LateTotal>=300&&LateTotal<=360,TEXT("M7: three dear late ones from day 15, $90 and up"));
- Check(MidCount==6&&MidCheapest>=40&&MidDearest<=Cheapest&&MidDearest>EarlyDearest&&MidTotal>=300&&MidTotal<=400,TEXT("M7: six from week 2 (the truck and the better field gear), dearer together than the early ones and each cheaper than the late"));
+ Check(MidCount==8&&MidCheapest>=40&&MidDearest<=Cheapest&&MidDearest>EarlyDearest&&MidTotal>=400&&MidTotal<=500,TEXT("M7: eight from week 2 (the truck with its two lamp sets, and the better field gear), dearer together than the early ones and each cheaper than the late"));
  Check(FirstDay(TEXT("truck_engine"))==8&&FirstDay(TEXT("rdf"))==15&&FirstDay(TEXT("cot"))==1,TEXT("M7: week 2 opens on day 8, week 3 on day 15"));
  {
   // TOWN-SHOPS-20261114: the operator's own field gear by mail; the station's parts (the Geiger tube), the truck and the station stay at OPS
@@ -108,7 +112,9 @@ bool FS47Openings::SelfTest(TArray<FString>& Lines)
     TEXT("CAMERA-UPGRADES: the long lens ($40-70) by mail and the flash ($20-40) at the film counter, from the first week"));}
   Check(Mail==5&&bOwn&&!ByMail(TEXT("geiger_tube"))&&!ByMail(TEXT("logger2"))&&!ByMail(TEXT("truck_rack"))&&!ByMail(TEXT("alarm")),TEXT("TOWN-SHOPS: five pieces of personal field gear (with the long lens) come by mail, not from OPS; the Geiger tube, the logger, the truck and the station stay"));
  }
- bool bTruck=true;for(const TCHAR* Truck:{TEXT("truck_tires"),TEXT("truck_rack"),TEXT("truck_tank"),TEXT("truck_engine")})bTruck&=Def(Truck)!=nullptr;
+ bool bTruck=true;for(const TCHAR* Truck:{TEXT("truck_tires"),TEXT("truck_rack"),TEXT("truck_tank"),TEXT("truck_engine"),TEXT("truck_lamps"),TEXT("truck_lightbar")})bTruck&=Def(Truck)!=nullptr;
+ {const auto* L=Def(TEXT("truck_lamps"));const auto* B=Def(TEXT("truck_lightbar"));
+  Check(L&&B&&L->Price==40&&B->Price==75&&L->Week==2&&B->Week==2&&FString(Kind(TEXT("truck_lamps")))==TEXT("TRUCK")&&!ByMail(TEXT("truck_lightbar")),TEXT("JEEP2-LAMPS: the driving lamps ($40) and the roof light bar ($75) are truck upgrades from week 2, at OPS"));}
  Check(bTruck,TEXT("M7: the truck's own upgrades are on the stores list"));
  return OK;
 }

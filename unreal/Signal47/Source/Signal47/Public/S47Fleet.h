@@ -20,6 +20,16 @@ public:
  bool IsTripoJeep()const{return bTripoJeep;}
  /** JEEP2-20261117: the Jeep modelled to Tom's references (cab, body and wheels) is the one installed. */
  bool IsJeep2()const{return bJeep2;}
+ /** JEEP2-LAMPS-20261118 (Tom, 18 November: "de ekstra lysene skal være modellert og kun settes på når de blir kjøpt"): Jeep 2's
+  *  two bought lamp sets, each a part of its own (SM_Jeep2_RoofBar: four round lamps on the roll hoop; SM_Jeep2_DrivingLamps: two on
+  *  the front bumper). Hidden on the stock truck; SetAuxLamps shows a set and lets its lens slot (M_Jeep2_AuxLens) follow the
+  *  headlight switch. Fitted is false when the import has no such part: the truck is then as it was. */
+ enum{AuxRoofBar=0,AuxDriving=1,AuxSets=2};
+ void SetAuxLamps(int32 Set,bool bOwned);
+ bool AuxLampsFitted(int32 Set)const{return Set>=0&&Set<AuxSets&&AuxParts[Set].IsValid();}
+ bool AuxLampsOwned(int32 Set)const{return AuxLampsFitted(Set)&&bAuxOwned[Set];}
+ /** The middle of a set's lenses, truck metres (x, up, -nose): where its beam starts. */
+ FVector AuxLamp(int32 Set)const{return AuxAt[Set==AuxRoofBar?AuxRoofBar:AuxDriving];}
  /** The installed native parts (S47Mirrors finds the Jeep's glass slots in them). */
  const TArray<TWeakObjectPtr<UStaticMeshComponent>>& Parts()const{return NativeParts;}
 private:
@@ -37,6 +47,10 @@ private:
  TArray<TWeakObjectPtr<UStaticMeshComponent>> NativeParts;
  FLinearColor ExpectedHead=FLinearColor::Black,ExpectedTail=FLinearColor::Black;
  TArray<TWeakObjectPtr<UMaterialInstanceDynamic>> HeadMids,TailMids;
+ TWeakObjectPtr<UStaticMeshComponent> AuxParts[AuxSets];
+ TArray<TWeakObjectPtr<UMaterialInstanceDynamic>> AuxMids[AuxSets];
+ bool bAuxOwned[AuxSets]={false,false};
+ FVector AuxAt[AuxSets]={FVector::ZeroVector,FVector::ZeroVector};
 };
 /** SARO's staff corner: the export's primitive cars trimmed out and left empty (D37-SARO-EMPTY); root owns the single Web hook. */
 class SIGNAL47_API FS47FleetParked

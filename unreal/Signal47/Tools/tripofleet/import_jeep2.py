@@ -25,7 +25,10 @@ CAB = ('Cab', 'CabFloor', 'Seats', 'Steering', 'SpeedFace', 'FuelFace', 'TempFac
        'CBKnobSquelch', 'CBMic', 'CBCord', 'TurnStalk', 'PedalClutch', 'PedalBrake', 'PedalGas', 'GearLever',
        'TransferLever', 'WiperL', 'WiperR')
 BODY = ('Body', 'WheelFL', 'WheelFR', 'WheelRL', 'WheelRR', 'SpareWheel')
-PARTS = {'SM_Jeep2_' + suffix for suffix in CAB + BODY}   # the same list as JEEP2 in S47TripoFleet.cpp
+# r9 (18 November): the lamps the station can buy, each a part of its own. The game shows one only when it is owned
+# (JEEP2_AUX in S47TripoFleet.cpp, FS47Fleet::SetAuxLamps); the stock truck installs without them.
+AUX = ('RoofBar', 'DrivingLamps')
+PARTS = {'SM_Jeep2_' + suffix for suffix in CAB + BODY + AUX}   # 36: the same lists as JEEP2 and JEEP2_AUX in S47TripoFleet.cpp
 FOLDER = fleet.DEST + '/jeep2'   # the only package path this importer writes (Content/Licensed is git-ignored)
 DELIVERING = Path.home() / 'scratch-bm/mergegate/DELIVERING'
 ENGINE_TOOLS = ('UnrealEditor', 'RunUAT', 'AutomationTool')
@@ -75,10 +78,14 @@ def plan(path):
     anchors = json.loads(anchors_path.read_text())
     fleet.require(anchors['driver_eye_three_m'] == [-.41, 1.70, .65] and anchors['wheel']['hub_three_m'] == [-.41, 1.29, .08],
                   'Cab frame differs from the truck controller')
+    aux = anchors['body'].get('aux_lamps', {})
+    fleet.require({row['part'] for row in aux.values()} == {'SM_Jeep2_' + suffix for suffix in AUX} and all(row['lamps_three_m'] for row in aux.values()),
+                  'Bought lamp parts differ from the lamp anchors', sorted(aux))
     for part in model['parts']:
         fleet.require(part['pivot_three_m'] == anchors['parts'][part['name']]['pivot_three_m'], 'Pivot differs from anchors', part['name'])
     data['runtime_notes'] = {
         'parts': sorted(PARTS), 'anchors': str(anchors_path),
+        'bought_lamps': {name: row['lamps_three_m'] for name, row in aux.items()},
         'pivots_three_m': {p['name']: p['pivot_three_m'] for p in model['parts']},
         'live_faces': 'Speed/Fuel/Temp/Radio faces receive the live MGauge MID at runtime; UVs crop the same DashRT.',
         'fallback': 'S47TripoFleet.cpp keeps the previous Jeep until every Jeep 2 mesh loads.'}
