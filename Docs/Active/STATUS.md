@@ -8,7 +8,7 @@ Dette er den samlede statusinngangen. [TODO](TODO.md) fører åpne oppgaver; [DE
 
 ## Installert 18. november (dagskiftet, d116–d130): versjon 0.9.116–0.9.130 på `claude/freeform-20261112`
 
-Alle gikk gjennom flettegaten, ble pakket, røyktestet som kandidat og installert. Gate: **rask** (bygg og selvtest) unntatt d127 (**full**). Normalreisen er ikke kjørt etter d114. Ikke spilt av Tom unntatt det han har meldt om underveis (alienlyder «bra», jazz og nattpiano borte, sideband bra, jeep «begynner å se bra ut»).
+Alle gikk gjennom flettegaten, ble pakket, røyktestet som kandidat og installert. Gate: **rask** (bygg og selvtest) unntatt d127 (**full**). **Normalreisen bestod (JOURNEY PASS) på d130** mot den installerte pakka, alle sju fasene. Ikke spilt av Tom unntatt det han har meldt om underveis (alienlyder «bra», jazz og nattpiano borte, sideband bra, jeep «begynner å se bra ut»).
 
 | Bygg | Versjon | Installert | Gate | Levert |
 |---|---|---|---|---|
