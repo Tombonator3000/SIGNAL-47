@@ -390,7 +390,7 @@ int32 SS47GamePage::OnPaint(const FPaintArgs&, const FGeometry& G, const FSlateR
 	// spine side); the flat book has no inset and draws as before
 	const float In = FMath::Clamp(P(SpineInset), 0.f, S.X * 0.5f), X0 = bLeft ? 0.f : In, Wd = S.X - In;
 	if (Paper) FSlateDrawElement::MakeBox(Out, Layer, G.ToPaintGeometry(FVector2f(Wd, S.Y), FSlateLayoutTransform(FVector2f(X0, 0.f))), Paper, ESlateDrawEffect::None, FLinearColor::White);
-	else FSlateDrawElement::MakeBox(Out, Layer, G.ToPaintGeometry(), Box4(Page(), bLeft ? FVector4(6, 0, 0, 6) : FVector4(0, 6, 6, 0)), ESlateDrawEffect::None, Page());
+	else FSlateDrawElement::MakeBox(Out, Layer, G.ToPaintGeometry(FVector2f(Wd, S.Y), FSlateLayoutTransform(FVector2f(X0, 0.f))), Box4(Page(), bLeft ? FVector4(6, 0, 0, 6) : FVector4(0, 6, 6, 0)), ESlateDrawEffect::None, Page());
 	// the lines (repeating-linear-gradient: transparent 0 33px, rgba(35,58,122,.17) 33px 34px)
 	for (float Y = P(First); Y < S.Y - 1.f; Y += P(Pitch))
 		FSlateDrawElement::MakeBox(Out, Layer + 1, G.ToPaintGeometry(FVector2f(Wd, FMath::Max(1.f, P(1))), FSlateLayoutTransform(FVector2f(X0, Y))), White, ESlateDrawEffect::None, C(0x233a7a, 0.17f));

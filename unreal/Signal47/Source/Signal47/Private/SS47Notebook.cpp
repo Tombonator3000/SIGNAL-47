@@ -1991,7 +1991,7 @@ void SS47Notebook::BuildRight()
 		// NOTEBOOK-FIX-20261118: not when it is the chosen line's own step (the red-arrow line on the left and the title here say it already;
 		// the line stays on the left, where it is chosen); without the post-it picture NOTES keeps NEXT / as before
 		const FString Step = W ? W->NextAction.TrimStartAndEnd() : FString();
-		const bool bSameStep = N && !Step.IsEmpty() && ((!N->What.IsEmpty() && Step.Contains(N->What.TrimStartAndEnd())) || N->Text.TrimStartAndEnd().Contains(Step));
+		const bool bSameStep = N && !Step.IsEmpty() && ((N->What.TrimStartAndEnd().Len() >= 8 && Step.Contains(N->What.TrimStartAndEnd())) || N->Text.TrimStartAndEnd().Contains(Step));
 		const bool bPostIt = Art->PostIt && W && !W->bDone && !Step.IsEmpty() && !bSameStep;
 		const bool bNextNote = !(Art->PostIt && bSameStep); // (the post-it picture staged: the same step is not written a third time in NOTES)
 		if (W) Why = (Why.IsEmpty() || Why == Title ? FString() : Why + TEXT("\n\n")) + W->Status + (bPostIt || !bNextNote ? FString() : TEXT("\nNEXT / ") + W->NextAction);
@@ -2275,7 +2275,7 @@ void SS47Notebook::BuildRight()
 				];
 			const TSharedRef<SWidget> Original = bEvidence
 				// NOTEBOOK-FIX-20261118: the sheet grows to 1.3 times its drawn height at most (up to the page's 596), the rest scrolls inside
-				? StaticCastSharedRef<SWidget>(SNew(SBox).MinDesiredHeight(P(250)).MaxDesiredHeight(FMath::Min(P(596), 1.3f * float(Art->EvidenceB.ImageSize.Y)))
+				? StaticCastSharedRef<SWidget>(SNew(SBox).MinDesiredHeight(P(250)).MaxDesiredHeight(FMath::Max(P(250), FMath::Min(P(596), 1.3f * float(Art->EvidenceB.ImageSize.Y))))
 					[SNew(SBorder).BorderImage(&Art->EvidenceB).Padding(FMargin(P(32), P(62), P(28), P(30)))[Inside]])
 				: StaticCastSharedRef<SWidget>(SNew(SBox).WidthOverride(P(400)).HeightOverride(P(593))
 					[SNew(SBorder).BorderImage(&Art->NoteB).Padding(FMargin(P(46), P(58), P(22), P(22)))[Inside]]);
