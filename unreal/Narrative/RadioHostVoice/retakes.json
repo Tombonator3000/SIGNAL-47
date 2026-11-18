@@ -122,7 +122,7 @@
       ]
     },
     "NL_e24": {
-      "seed": 44,
+      "seed": 45,
       "history": [
         {
           "previous_seed": 42,
@@ -133,6 +133,11 @@
           "previous_seed": 43,
           "reason": "ASR mismatch: \"Lost and found, one brownwork glove left hand at the Mesa. If you've got the right one, you know where the left one is.\"",
           "utc": "2026-11-18T07:02:34.523665+00:00"
+        },
+        {
+          "previous_seed": 44,
+          "reason": "ASR mismatch: \"Lost and found, one brown workwork glove, left hand at the mesa. If you've got the right one, you know where the left one is.\"",
+          "utc": "2026-11-18T08:45:05.574647+00:00"
         }
       ]
     },
@@ -262,7 +267,7 @@
       ]
     },
     "NL_c27_host": {
-      "seed": 44,
+      "seed": 46,
       "history": [
         {
           "previous_seed": 42,
@@ -273,6 +278,16 @@
           "previous_seed": 43,
           "reason": "ASR mismatch: 'Somebody is. Tell them to drive careful.'",
           "utc": "2026-11-18T07:03:35.391142+00:00"
+        },
+        {
+          "previous_seed": 44,
+          "reason": "ASR mismatch: 'Somebody is. Tell them to drive careful.'",
+          "utc": "2026-11-18T08:45:10.589862+00:00"
+        },
+        {
+          "previous_seed": 45,
+          "reason": "ASR mismatch: 'Somebody is. Tell them to drive careful.'",
+          "utc": "2026-11-18T08:45:13.258709+00:00"
         }
       ]
     },
@@ -437,7 +452,7 @@
       ]
     },
     "NL_h28_host": {
-      "seed": 44,
+      "seed": 47,
       "history": [
         {
           "previous_seed": 42,
@@ -448,6 +463,21 @@
           "previous_seed": 43,
           "reason": "ASR mismatch: 'Winds, sir. They put their backs to it.'",
           "utc": "2026-11-18T07:04:43.718554+00:00"
+        },
+        {
+          "previous_seed": 44,
+          "reason": "ASR mismatch: 'Windsor, they put their backs to it.'",
+          "utc": "2026-11-18T08:45:16.854968+00:00"
+        },
+        {
+          "previous_seed": 45,
+          "reason": "ASR mismatch: 'Windsor, they put their backs to it.'",
+          "utc": "2026-11-18T08:45:19.413788+00:00"
+        },
+        {
+          "previous_seed": 46,
+          "reason": "ASR mismatch: 'When, sir, they put their backs to it.'",
+          "utc": "2026-11-18T08:45:22.059661+00:00"
         }
       ]
     },
@@ -512,7 +542,7 @@
       ]
     },
     "NL_f04_host": {
-      "seed": 44,
+      "seed": 47,
       "history": [
         {
           "previous_seed": 42,
@@ -523,11 +553,26 @@
           "previous_seed": 43,
           "reason": "ASR mismatch: \"Keep them in tonight, ma'am.\"",
           "utc": "2026-11-18T07:05:14.735624+00:00"
+        },
+        {
+          "previous_seed": 44,
+          "reason": "ASR mismatch: \"Keep them in tonight, ma'am.\"",
+          "utc": "2026-11-18T08:45:25.531307+00:00"
+        },
+        {
+          "previous_seed": 45,
+          "reason": "ASR mismatch: \"Keep them in tonight, ma'am.\"",
+          "utc": "2026-11-18T08:45:28.108455+00:00"
+        },
+        {
+          "previous_seed": 46,
+          "reason": "ASR mismatch: \"Keep them in tonight, ma'am.\"",
+          "utc": "2026-11-18T08:45:30.740697+00:00"
         }
       ]
     },
     "NL_f06_host": {
-      "seed": 44,
+      "seed": 47,
       "history": [
         {
           "previous_seed": 42,
@@ -538,6 +583,21 @@
           "previous_seed": 43,
           "reason": "ASR mismatch: \"Pick them up and go in the kitchen. Turn on every light you've got.\"",
           "utc": "2026-11-18T07:05:21.242293+00:00"
+        },
+        {
+          "previous_seed": 44,
+          "reason": "ASR mismatch: \"Pick them up and go in the kitchen. Turn on every light you've got.\"",
+          "utc": "2026-11-18T08:45:34.186161+00:00"
+        },
+        {
+          "previous_seed": 45,
+          "reason": "ASR mismatch: \"Pick them up and go in the kitchen. Turn on every light you've got.\"",
+          "utc": "2026-11-18T08:45:36.986837+00:00"
+        },
+        {
+          "previous_seed": 46,
+          "reason": "ASR mismatch: \"Pick them up and go in the kitchen. Turn on every light you've got.\"",
+          "utc": "2026-11-18T08:45:39.806987+00:00"
         }
       ]
     },
@@ -627,7 +687,7 @@
       ]
     },
     "NL_ad01": {
-      "seed": 44,
+      "seed": 47,
       "history": [
         {
           "previous_seed": 42,
@@ -638,6 +698,21 @@
           "previous_seed": 43,
           "reason": "ASR mismatch: \"A word from the Mesa diner. The green child's stew is back on Thursdays, and the coffee's free with any pie. They asked me to say any pie.\"",
           "utc": "2026-11-18T07:06:06.358010+00:00"
+        },
+        {
+          "previous_seed": 44,
+          "reason": "ASR mismatch: 'A word from the Mesa diner. The green child stew is back on Thursdays and the coffee is free with any pie. They ask me to say any pie.'",
+          "utc": "2026-11-18T08:45:43.648089+00:00"
+        },
+        {
+          "previous_seed": 45,
+          "reason": "ASR mismatch: \"A word from the Mesa diner, the green child stew is back on Thursdays and the coffee's free with any pie, they ask me to say any pie.\"",
+          "utc": "2026-11-18T08:45:47.441783+00:00"
+        },
+        {
+          "previous_seed": 46,
+          "reason": "ASR mismatch: \"A word from the Mesa diner. The green child stew is back on Thursdays and the coffee's free with any pie. They asked me to say any pie.\"",
+          "utc": "2026-11-18T08:45:50.792644+00:00"
         }
       ]
     },
@@ -742,7 +817,7 @@
       ]
     },
     "NL_ad13": {
-      "seed": 44,
+      "seed": 47,
       "history": [
         {
           "previous_seed": 42,
@@ -753,6 +828,21 @@
           "previous_seed": 43,
           "reason": "ASR mismatch: 'The Plazon Main has a double feature Saturday dust over Laredo and Sergeant Blake rides again. Kids under 12 half price and no kicking the seats.'",
           "utc": "2026-11-18T07:07:10.107172+00:00"
+        },
+        {
+          "previous_seed": 44,
+          "reason": "ASR mismatch: 'The plaza on Maine has a double feature Saturday. Pinto beans at sundown and the saddle clerk rides again. Kids under 12 half price and no kicking the seats.'",
+          "utc": "2026-11-18T08:45:55.156695+00:00"
+        },
+        {
+          "previous_seed": 45,
+          "reason": "ASR mismatch: 'The plaza on Maine has a double feature Saturday. Pinto beans at sundown and the saddle clerk rides again. Kids under 12 half price and no kick in the seats.'",
+          "utc": "2026-11-18T08:45:59.440065+00:00"
+        },
+        {
+          "previous_seed": 46,
+          "reason": "ASR mismatch: 'The plaza on Maine has a double feature Saturday. Pinto beans at sundown and the saddle clerk rides again. Kids under 12 half price and no kicking the seats.'",
+          "utc": "2026-11-18T08:46:03.756340+00:00"
         }
       ]
     },
@@ -772,12 +862,17 @@
       ]
     },
     "NL_ad19": {
-      "seed": 43,
+      "seed": 44,
       "history": [
         {
           "previous_seed": 42,
           "reason": "ASR mismatch: 'Rio Abajo Implement in Socorro has used swathers, used balers, and one used tractor that they swear runs, asked for Gilbert.'",
           "utc": "2026-11-18T07:07:25.062748+00:00"
+        },
+        {
+          "previous_seed": 43,
+          "reason": "ASR mismatch: 'Saltgrass implementant, Socorro, has used swathers, used balers, and one used tractor that they swear runs. Ask for the man with the clipboard.'",
+          "utc": "2026-11-18T08:36:05.772148+00:00"
         }
       ]
     },
@@ -797,7 +892,7 @@
       ]
     },
     "NL_ad22": {
-      "seed": 44,
+      "seed": 47,
       "history": [
         {
           "previous_seed": 42,
@@ -808,6 +903,21 @@
           "previous_seed": 43,
           "reason": "ASR mismatch: \"Trujillo's Bakery on Main has Bisco Cheetos every morning in wedding cakes by order. They ask that you order before the wedding.\"",
           "utc": "2026-11-18T07:07:41.093101+00:00"
+        },
+        {
+          "previous_seed": 44,
+          "reason": "ASR mismatch: 'The rolling pin bakery on Maine has sweet rolls every morning and wedding cakes by order. They ask that you order before the wedding.'",
+          "utc": "2026-11-18T08:46:08.782286+00:00"
+        },
+        {
+          "previous_seed": 45,
+          "reason": "ASR mismatch: 'The Rolling Pin Bakery on Maine has sweet rolls every morning and wedding cakes by order. They ask that you order before the wedding.'",
+          "utc": "2026-11-18T08:46:12.176850+00:00"
+        },
+        {
+          "previous_seed": 46,
+          "reason": "ASR mismatch: 'The rolling pin bakery on Maine has sweet rolls every morning in wet and kick notes by order. They ask that you order before the wedding.'",
+          "utc": "2026-11-18T08:46:15.570329+00:00"
         }
       ]
     },
@@ -827,7 +937,7 @@
       ]
     },
     "NL_ad25": {
-      "seed": 44,
+      "seed": 47,
       "history": [
         {
           "previous_seed": 42,
@@ -838,6 +948,21 @@
           "previous_seed": 43,
           "reason": "ASR mismatch: \"Sandoval's Barbershop is open Tuesday through Saturday. Flaptops, crew cuts, and whatever your mother says, walk-ins welcome.\"",
           "utc": "2026-11-18T07:07:56.964126+00:00"
+        },
+        {
+          "previous_seed": 44,
+          "reason": "ASR mismatch: 'The Plum Line Barbershop is open Tuesday through Saturday. Flat tops, crew cuts, and whatever your mother says. Walk ins welcome.'",
+          "utc": "2026-11-18T08:46:19.871238+00:00"
+        },
+        {
+          "previous_seed": 45,
+          "reason": "ASR mismatch: 'The Plum Line Barbershop is open Tuesday through Saturday. Flat tops, crew cuts, and whatever your mother says. Walk ins welcome.'",
+          "utc": "2026-11-18T08:46:23.291375+00:00"
+        },
+        {
+          "previous_seed": 46,
+          "reason": "ASR mismatch: 'The Plum Line Barber Shop is open Tuesday through Saturday. Flat tops, crew cuts, and whatever your mother says. Walk ins, welcome.'",
+          "utc": "2026-11-18T08:46:27.047390+00:00"
         }
       ]
     },
@@ -857,7 +982,7 @@
       ]
     },
     "NL_ad28": {
-      "seed": 44,
+      "seed": 47,
       "history": [
         {
           "previous_seed": 42,
@@ -868,6 +993,21 @@
           "previous_seed": 43,
           "reason": "ASR mismatch: \"Baka Brothers Welding will fix your trailer hitch, your gate, and your stock tank, and they'll tell you how you broke it. No charge for that part.\"",
           "utc": "2026-11-18T07:08:12.956377+00:00"
+        },
+        {
+          "previous_seed": 44,
+          "reason": "ASR mismatch: \"Ark and Ember welding will fix your trailer hitch, your gate, and your stock tank, and they'll tell you how you broke it. No charge for that part.\"",
+          "utc": "2026-11-18T08:46:31.292615+00:00"
+        },
+        {
+          "previous_seed": 45,
+          "reason": "ASR mismatch: \"Ark and Ember welding will fix your trailer hitch, your gate, and your stock tank, and they'll tell you how you broke it. No charge for that part.\"",
+          "utc": "2026-11-18T08:46:34.646691+00:00"
+        },
+        {
+          "previous_seed": 46,
+          "reason": "ASR mismatch: \"Ark and Ember welding will fix your trailer hitch, your gate, and your stock tank, and they'll tell you how you broke it. No charge for that part.\"",
+          "utc": "2026-11-18T08:46:38.175465+00:00"
         }
       ]
     },
@@ -1117,7 +1257,7 @@
       ]
     },
     "AM_am07": {
-      "seed": 44,
+      "seed": 47,
       "history": [
         {
           "previous_seed": 42,
@@ -1128,11 +1268,26 @@
           "previous_seed": 43,
           "reason": "ASR mismatch: \"I's a big place friend, but alright.\"",
           "utc": "2026-11-18T07:10:14.463153+00:00"
+        },
+        {
+          "previous_seed": 44,
+          "reason": "ASR mismatch: 'I was a big place friend, but alright.'",
+          "utc": "2026-11-18T08:48:42.777892+00:00"
+        },
+        {
+          "previous_seed": 45,
+          "reason": "ASR mismatch: 'I is a big place friend, but alright.'",
+          "utc": "2026-11-18T08:48:45.385240+00:00"
+        },
+        {
+          "previous_seed": 46,
+          "reason": "ASR mismatch: \"I's a big place friend, but alright.\"",
+          "utc": "2026-11-18T08:48:47.997659+00:00"
         }
       ]
     },
     "AM_am08": {
-      "seed": 44,
+      "seed": 47,
       "history": [
         {
           "previous_seed": 42,
@@ -1143,11 +1298,26 @@
           "previous_seed": 43,
           "reason": "ASR mismatch: \"I've been wondering why it was so steady.\"",
           "utc": "2026-11-18T07:10:20.871423+00:00"
+        },
+        {
+          "previous_seed": 44,
+          "reason": "ASR mismatch: \"I've been wondering why it was so steady.\"",
+          "utc": "2026-11-18T08:48:51.504378+00:00"
+        },
+        {
+          "previous_seed": 45,
+          "reason": "ASR mismatch: \"I've been wondering why it was so steady.\"",
+          "utc": "2026-11-18T08:48:54.160429+00:00"
+        },
+        {
+          "previous_seed": 46,
+          "reason": "ASR mismatch: \"I've been wondering why it was so steady.\"",
+          "utc": "2026-11-18T08:48:56.761514+00:00"
         }
       ]
     },
     "AM_am11": {
-      "seed": 44,
+      "seed": 47,
       "history": [
         {
           "previous_seed": 42,
@@ -1158,6 +1328,21 @@
           "previous_seed": 43,
           "reason": "ASR mismatch: \"It's nobody's roof. It's been there since the flood.\"",
           "utc": "2026-11-18T07:10:27.302117+00:00"
+        },
+        {
+          "previous_seed": 44,
+          "reason": "ASR mismatch: \"It's nobody's roof. It's been there since the flood.\"",
+          "utc": "2026-11-18T08:49:00.260629+00:00"
+        },
+        {
+          "previous_seed": 45,
+          "reason": "ASR mismatch: \"It's nobody's roof. It's been there since the flood.\"",
+          "utc": "2026-11-18T08:49:03.045325+00:00"
+        },
+        {
+          "previous_seed": 46,
+          "reason": "ASR mismatch: \"It's nobody's roof. It's been there since the flood.\"",
+          "utc": "2026-11-18T08:49:05.830991+00:00"
         }
       ]
     },
@@ -1177,7 +1362,7 @@
       ]
     },
     "AM_am48": {
-      "seed": 44,
+      "seed": 47,
       "history": [
         {
           "previous_seed": 42,
@@ -1188,6 +1373,21 @@
           "previous_seed": 43,
           "reason": "ASR mismatch: 'I know this Pete.'",
           "utc": "2026-11-18T07:10:39.771020+00:00"
+        },
+        {
+          "previous_seed": 44,
+          "reason": "ASR mismatch: 'I notice Pete.'",
+          "utc": "2026-11-18T08:49:09.467252+00:00"
+        },
+        {
+          "previous_seed": 45,
+          "reason": "ASR mismatch: 'I know this Pete.'",
+          "utc": "2026-11-18T08:49:11.948137+00:00"
+        },
+        {
+          "previous_seed": 46,
+          "reason": "ASR mismatch: 'I notice Pete.'",
+          "utc": "2026-11-18T08:49:14.473478+00:00"
         }
       ]
     },
@@ -1327,7 +1527,7 @@
       ]
     },
     "TB_m08": {
-      "seed": 44,
+      "seed": 47,
       "history": [
         {
           "previous_seed": 42,
@@ -1338,6 +1538,21 @@
           "previous_seed": 43,
           "reason": "ASR mismatch: 'Oh wait.'",
           "utc": "2026-11-18T07:11:42.764019+00:00"
+        },
+        {
+          "previous_seed": 44,
+          "reason": "ASR mismatch: 'Oh.'",
+          "utc": "2026-11-18T08:49:17.943943+00:00"
+        },
+        {
+          "previous_seed": 45,
+          "reason": "ASR mismatch: '08.'",
+          "utc": "2026-11-18T08:49:20.387157+00:00"
+        },
+        {
+          "previous_seed": 46,
+          "reason": "ASR mismatch: '08.'",
+          "utc": "2026-11-18T08:49:22.848283+00:00"
         }
       ]
     },
@@ -1357,7 +1572,7 @@
       ]
     },
     "TF_op_on_before": {
-      "seed": 44,
+      "seed": 47,
       "history": [
         {
           "previous_seed": 42,
@@ -1368,11 +1583,26 @@
           "previous_seed": 43,
           "reason": "ASR mismatch: \"Good evening. This is 1420 Caliche, New Mexico, and this is the Nightline. I'm Earl, and I'm with you till 4.\"",
           "utc": "2026-11-18T07:33:36.249599+00:00"
+        },
+        {
+          "previous_seed": 44,
+          "reason": "ASR mismatch: \"Good evening. This is 1420, Caliche, New Mexico, and this is the Nightline. I'm Earl, and I'm with you till 4.\"",
+          "utc": "2026-11-18T08:49:35.587369+00:00"
+        },
+        {
+          "previous_seed": 45,
+          "reason": "ASR mismatch: \"Good evening, this is 1420, Ikelechi, New Mexico, and this is the Nightline. I'm Earl, and I'm with you till 4.\"",
+          "utc": "2026-11-18T08:49:38.956763+00:00"
+        },
+        {
+          "previous_seed": 46,
+          "reason": "ASR mismatch: \"Good evening. This is 1420 Kalishi, New Mexico, and this is the Nightline. I'm Earl, and I'm with you till 4.\"",
+          "utc": "2026-11-18T08:49:42.334156+00:00"
         }
       ]
     },
     "TF_calls2_before": {
-      "seed": 44,
+      "seed": 47,
       "history": [
         {
           "previous_seed": 42,
@@ -1383,6 +1613,21 @@
           "previous_seed": 43,
           "reason": "ASR mismatch: \"You're up late with Earl on 14-20 Cali shoots.\"",
           "utc": "2026-11-18T07:33:43.360437+00:00"
+        },
+        {
+          "previous_seed": 44,
+          "reason": "ASR mismatch: \"You're up late with Earl on 1420 Cali Cheats.\"",
+          "utc": "2026-11-18T08:49:26.289630+00:00"
+        },
+        {
+          "previous_seed": 45,
+          "reason": "ASR mismatch: \"You're up late with Earl on 14-20, Calichycets.\"",
+          "utc": "2026-11-18T08:49:29.055874+00:00"
+        },
+        {
+          "previous_seed": 46,
+          "reason": "ASR mismatch: \"You're up late with Earl on 1420 Kalashits.\"",
+          "utc": "2026-11-18T08:49:31.799373+00:00"
         }
       ]
     },
@@ -1393,6 +1638,411 @@
           "previous_seed": 42,
           "reason": "active RMS -23.12 dBFS outside ±3 dB of target",
           "utc": "2026-11-18T07:33:46.090728+00:00"
+        }
+      ]
+    },
+    "NL_ad12": {
+      "seed": 43,
+      "history": [
+        {
+          "previous_seed": 42,
+          "reason": "ASR mismatch: \"Now showing at the plaza Corporal Hubbard's Last Furlough with a picture before it about a talking mule. 7 o'clock Friday since Saturday, popcorn's a quarter.\"",
+          "utc": "2026-11-18T08:35:59.631207+00:00"
+        }
+      ]
+    },
+    "NL_ad29": {
+      "seed": 43,
+      "history": [
+        {
+          "previous_seed": 42,
+          "reason": "ASR mismatch: '6-Benny Hardware in Socorro has the new kerosene heaters in for the nights when the propane runs out first.'",
+          "utc": "2026-11-18T08:36:13.349289+00:00"
+        }
+      ]
+    },
+    "NL_sid14": {
+      "seed": 47,
+      "history": [
+        {
+          "previous_seed": 42,
+          "reason": "ASR mismatch: '1420, Kalishe, New Mexico, Nightline.'",
+          "utc": "2026-11-18T08:36:17.484377+00:00"
+        },
+        {
+          "previous_seed": 43,
+          "reason": "ASR mismatch: '1420 Caliché, New Mexico Nightline.'",
+          "utc": "2026-11-18T08:36:20.109674+00:00"
+        },
+        {
+          "previous_seed": 44,
+          "reason": "ASR mismatch: '1420 Kalish, New Mexico Nightline.'",
+          "utc": "2026-11-18T08:46:42.755908+00:00"
+        },
+        {
+          "previous_seed": 45,
+          "reason": "ASR mismatch: '1420 Caliché, New Mexico Nightline.'",
+          "utc": "2026-11-18T08:46:45.432706+00:00"
+        },
+        {
+          "previous_seed": 46,
+          "reason": "ASR mismatch: '1420, Kalishi, New Mexico, Nightline.'",
+          "utc": "2026-11-18T08:46:48.094878+00:00"
+        }
+      ]
+    },
+    "NL_sid15": {
+      "seed": 43,
+      "history": [
+        {
+          "previous_seed": 42,
+          "reason": "ASR mismatch: 'You found 1420, stay a while.'",
+          "utc": "2026-11-18T08:36:23.792024+00:00"
+        }
+      ]
+    },
+    "NL_sid16": {
+      "seed": 47,
+      "history": [
+        {
+          "previous_seed": 42,
+          "reason": "ASR mismatch: 'This is the Nightline, 1420 on your dial and Earl at the board.'",
+          "utc": "2026-11-18T08:36:27.397406+00:00"
+        },
+        {
+          "previous_seed": 43,
+          "reason": "ASR mismatch: 'This is the Nightline, 1420 on your dial and Earl at the board.'",
+          "utc": "2026-11-18T08:36:30.624117+00:00"
+        },
+        {
+          "previous_seed": 44,
+          "reason": "ASR mismatch: 'This is the Nightline, 1420 on your dial and Earl at the board.'",
+          "utc": "2026-11-18T08:46:51.657364+00:00"
+        },
+        {
+          "previous_seed": 45,
+          "reason": "ASR mismatch: 'This is the Nightline 1420 on your dial and Earl at the board.'",
+          "utc": "2026-11-18T08:46:54.965347+00:00"
+        },
+        {
+          "previous_seed": 46,
+          "reason": "ASR mismatch: 'This is the Nightline, 1420 on your dial and Earl at the board.'",
+          "utc": "2026-11-18T08:46:58.104162+00:00"
+        }
+      ]
+    },
+    "NL_sid17": {
+      "seed": 47,
+      "history": [
+        {
+          "previous_seed": 42,
+          "reason": "ASR mismatch: \"1420 a.m. Kalichi's Own after dark.\"",
+          "utc": "2026-11-18T08:36:34.820772+00:00"
+        },
+        {
+          "previous_seed": 43,
+          "reason": "ASR mismatch: \"14 20 a.m. Kalichi's own after dark.\"",
+          "utc": "2026-11-18T08:36:37.495903+00:00"
+        },
+        {
+          "previous_seed": 44,
+          "reason": "ASR mismatch: \"1420 a.m. Kalichi's Own After Dark.\"",
+          "utc": "2026-11-18T08:47:02.235845+00:00"
+        },
+        {
+          "previous_seed": 45,
+          "reason": "ASR mismatch: \"1420 a.m. Kalichi's Own after dark.\"",
+          "utc": "2026-11-18T08:47:04.961595+00:00"
+        },
+        {
+          "previous_seed": 46,
+          "reason": "ASR mismatch: \"1420 a.m. Kalishi's Own After Dark.\"",
+          "utc": "2026-11-18T08:47:07.753338+00:00"
+        }
+      ]
+    },
+    "NL_sid18": {
+      "seed": 47,
+      "history": [
+        {
+          "previous_seed": 42,
+          "reason": "ASR mismatch: 'Nightline 1420. Phones open coffee on.'",
+          "utc": "2026-11-18T08:36:41.177549+00:00"
+        },
+        {
+          "previous_seed": 43,
+          "reason": "ASR mismatch: 'Nightline 1420, phones open, coffee on.'",
+          "utc": "2026-11-18T08:36:43.940289+00:00"
+        },
+        {
+          "previous_seed": 44,
+          "reason": "ASR mismatch: 'Nightline 1420, phones open, coffee on.'",
+          "utc": "2026-11-18T08:47:11.497089+00:00"
+        },
+        {
+          "previous_seed": 45,
+          "reason": "ASR mismatch: \"I plugged phone's own open coffee on.\"",
+          "utc": "2026-11-18T08:47:14.247650+00:00"
+        },
+        {
+          "previous_seed": 46,
+          "reason": "ASR mismatch: 'Nightline 1420, phones open, coffee on.'",
+          "utc": "2026-11-18T08:47:17.048078+00:00"
+        }
+      ]
+    },
+    "NL_sid19": {
+      "seed": 47,
+      "history": [
+        {
+          "previous_seed": 42,
+          "reason": "ASR mismatch: \"You're with Earl on 1420 Caliché.\"",
+          "utc": "2026-11-18T08:36:47.401285+00:00"
+        },
+        {
+          "previous_seed": 43,
+          "reason": "ASR mismatch: \"You're with Earl on 1420 Kallish.\"",
+          "utc": "2026-11-18T08:36:50.017112+00:00"
+        },
+        {
+          "previous_seed": 44,
+          "reason": "ASR mismatch: \"You're with Earl on 1420, Kallish.\"",
+          "utc": "2026-11-18T08:47:20.799794+00:00"
+        },
+        {
+          "previous_seed": 45,
+          "reason": "ASR mismatch: \"You're with Earl on 1420, Kalish.\"",
+          "utc": "2026-11-18T08:47:23.536946+00:00"
+        },
+        {
+          "previous_seed": 46,
+          "reason": "ASR mismatch: \"You're with Earl on 1420, Kalish.\"",
+          "utc": "2026-11-18T08:47:26.274083+00:00"
+        }
+      ]
+    },
+    "NL_sid20": {
+      "seed": 47,
+      "history": [
+        {
+          "previous_seed": 42,
+          "reason": "ASR mismatch: \"1420 the Nightline for whoever's still up.\"",
+          "utc": "2026-11-18T08:36:53.433668+00:00"
+        },
+        {
+          "previous_seed": 43,
+          "reason": "ASR mismatch: \"1420 the nightline for whoever's still up.\"",
+          "utc": "2026-11-18T08:36:56.063601+00:00"
+        },
+        {
+          "previous_seed": 44,
+          "reason": "ASR mismatch: \"1420 the Nightline for whoever's still up.\"",
+          "utc": "2026-11-18T08:47:29.938687+00:00"
+        },
+        {
+          "previous_seed": 45,
+          "reason": "ASR mismatch: \"1420 the nightline, for whoever's still up.\"",
+          "utc": "2026-11-18T08:47:32.706546+00:00"
+        },
+        {
+          "previous_seed": 46,
+          "reason": "ASR mismatch: \"1420, the Nightline, for whoever's still up.\"",
+          "utc": "2026-11-18T08:47:35.429506+00:00"
+        }
+      ]
+    },
+    "NL_sid21": {
+      "seed": 47,
+      "history": [
+        {
+          "previous_seed": 42,
+          "reason": "ASR mismatch: \"This is 1420, Kalish. Turn it up a little. There, that's better.\"",
+          "utc": "2026-11-18T08:36:59.621869+00:00"
+        },
+        {
+          "previous_seed": 43,
+          "reason": "ASR mismatch: \"This is 1420 Kaleishi. Turn it up a little. There, that's better.\"",
+          "utc": "2026-11-18T08:37:02.730794+00:00"
+        },
+        {
+          "previous_seed": 44,
+          "reason": "ASR mismatch: \"This is 1420 callage. Turn it up a little. There, that's better.\"",
+          "utc": "2026-11-18T08:47:39.229896+00:00"
+        },
+        {
+          "previous_seed": 45,
+          "reason": "ASR mismatch: \"This is 1420 Kali Shake. Turn it up a little. There, that's better.\"",
+          "utc": "2026-11-18T08:47:42.433156+00:00"
+        },
+        {
+          "previous_seed": 46,
+          "reason": "ASR mismatch: \"This is 1420 Caliché. Turn it up a little. There, that's better.\"",
+          "utc": "2026-11-18T08:47:45.659291+00:00"
+        }
+      ]
+    },
+    "NL_sid22": {
+      "seed": 47,
+      "history": [
+        {
+          "previous_seed": 42,
+          "reason": "ASR mismatch: \"The nightline on 1420, we play records and we answer the phone. That's the whole show.\"",
+          "utc": "2026-11-18T08:37:06.672040+00:00"
+        },
+        {
+          "previous_seed": 43,
+          "reason": "ASR mismatch: \"The Nightline on 1420. We play records and we answer the phone. That's the whole show.\"",
+          "utc": "2026-11-18T08:37:09.842900+00:00"
+        },
+        {
+          "previous_seed": 44,
+          "reason": "ASR mismatch: \"The Nightline. On 1420, we play records and we answer the phone. That's the whole show.\"",
+          "utc": "2026-11-18T08:47:49.784124+00:00"
+        },
+        {
+          "previous_seed": 45,
+          "reason": "ASR mismatch: \"The Nightline on 1420. We play records and we answer the phone. That's the whole show.\"",
+          "utc": "2026-11-18T08:47:52.952003+00:00"
+        },
+        {
+          "previous_seed": 46,
+          "reason": "ASR mismatch: \"The Nightline on 1420. We play records and we answer the phone. That's the whole show.\"",
+          "utc": "2026-11-18T08:47:56.180464+00:00"
+        }
+      ]
+    },
+    "NL_sid23": {
+      "seed": 47,
+      "history": [
+        {
+          "previous_seed": 42,
+          "reason": "ASR mismatch: \"1420 Calis if you're driving keep your eyes on the road and your ears on us.\"",
+          "utc": "2026-11-18T08:37:13.759796+00:00"
+        },
+        {
+          "previous_seed": 43,
+          "reason": "ASR mismatch: \"1420, Kalish. If you're driving, keep your eyes on the road and your ears on us.\"",
+          "utc": "2026-11-18T08:37:16.924774+00:00"
+        },
+        {
+          "previous_seed": 44,
+          "reason": "ASR mismatch: \"1420 Kallishi. If you're driving, keep your eyes on the road and your ears on us.\"",
+          "utc": "2026-11-18T08:48:00.465631+00:00"
+        },
+        {
+          "previous_seed": 45,
+          "reason": "ASR mismatch: \"1420 Caliché. If you're driving, keep your eyes on the road and your ears on us.\"",
+          "utc": "2026-11-18T08:48:03.819643+00:00"
+        },
+        {
+          "previous_seed": 46,
+          "reason": "ASR mismatch: \"1420, Kalish, if you're driving, keep your eyes on the road and your ears on us.\"",
+          "utc": "2026-11-18T08:48:07.338189+00:00"
+        }
+      ]
+    },
+    "NL_sid24": {
+      "seed": 47,
+      "history": [
+        {
+          "previous_seed": 42,
+          "reason": "ASR mismatch: 'Nightline, 1420 a.m. Same station your folks listen to.'",
+          "utc": "2026-11-18T08:37:20.936927+00:00"
+        },
+        {
+          "previous_seed": 43,
+          "reason": "ASR mismatch: 'Nightline 1420 a.m. Same station your folks listen to.'",
+          "utc": "2026-11-18T08:37:23.776848+00:00"
+        },
+        {
+          "previous_seed": 44,
+          "reason": "ASR mismatch: 'Nightline 1420 AM, same station your folks listen to.'",
+          "utc": "2026-11-18T08:48:11.833418+00:00"
+        },
+        {
+          "previous_seed": 45,
+          "reason": "ASR mismatch: 'Nightline, 1420 a.m. Same station your folks listen to.'",
+          "utc": "2026-11-18T08:48:14.731706+00:00"
+        },
+        {
+          "previous_seed": 46,
+          "reason": "ASR mismatch: 'Nightline, 1420 a.m. Same station your folks listen to.'",
+          "utc": "2026-11-18T08:48:17.648760+00:00"
+        }
+      ]
+    },
+    "NL_sid25": {
+      "seed": 44,
+      "history": [
+        {
+          "previous_seed": 42,
+          "reason": "ASR mismatch: 'This is 1420, the little station on the hill in Kalash.'",
+          "utc": "2026-11-18T08:37:27.788388+00:00"
+        },
+        {
+          "previous_seed": 43,
+          "reason": "ASR mismatch: 'This is 1420, the little station on the hill in Calichy.'",
+          "utc": "2026-11-18T08:37:30.649206+00:00"
+        }
+      ]
+    },
+    "NL_sid26": {
+      "seed": 47,
+      "history": [
+        {
+          "previous_seed": 42,
+          "reason": "ASR mismatch: \"1420 the nightline will be here when you get where you're going.\"",
+          "utc": "2026-11-18T08:37:34.596160+00:00"
+        },
+        {
+          "previous_seed": 43,
+          "reason": "ASR mismatch: \"1420 the nightline will be here when you get where you're going.\"",
+          "utc": "2026-11-18T08:37:37.791191+00:00"
+        },
+        {
+          "previous_seed": 44,
+          "reason": "ASR mismatch: \"1420, the nightline. We'll be here when you get where you're going.\"",
+          "utc": "2026-11-18T08:48:21.502121+00:00"
+        },
+        {
+          "previous_seed": 45,
+          "reason": "ASR mismatch: \"1420 the nightline. We'll be here when you get where you're going.\"",
+          "utc": "2026-11-18T08:48:24.716989+00:00"
+        },
+        {
+          "previous_seed": 46,
+          "reason": "ASR mismatch: \"1420 the nightline will be here when you get where you're going.\"",
+          "utc": "2026-11-18T08:48:27.927514+00:00"
+        }
+      ]
+    },
+    "NL_sid27": {
+      "seed": 47,
+      "history": [
+        {
+          "previous_seed": 42,
+          "reason": "ASR mismatch: \"You're tuned to 1420, Kalish. Thanks for keeping us company.\"",
+          "utc": "2026-11-18T08:37:42.047593+00:00"
+        },
+        {
+          "previous_seed": 43,
+          "reason": "ASR mismatch: \"You're tuned to 1420, Kallish. Thanks for keeping us company.\"",
+          "utc": "2026-11-18T08:37:45.218278+00:00"
+        },
+        {
+          "previous_seed": 44,
+          "reason": "ASR mismatch: \"You're tuned to 1420, Kalish. Thanks for keeping us company.\"",
+          "utc": "2026-11-18T08:48:32.301265+00:00"
+        },
+        {
+          "previous_seed": 45,
+          "reason": "ASR mismatch: \"You're tuned to 1420 Kaleesh. Thanks for keeping us company.\"",
+          "utc": "2026-11-18T08:48:35.565105+00:00"
+        },
+        {
+          "previous_seed": 46,
+          "reason": "ASR mismatch: \"You're tuned to 1420, Kalish. Thanks for keeping us company.\"",
+          "utc": "2026-11-18T08:48:38.743486+00:00"
         }
       ]
     }

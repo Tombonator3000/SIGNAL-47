@@ -519,11 +519,25 @@ void FS47Station::FreeformFixed(double Clock)
 	}
 	const double NightH = D < 12 * 3600 ? D / 3600 + 24 : D / 3600;
 	const int32 Hour = FMath::Clamp(FMath::FloorToInt(NightH), 20, 27);
+	// RADIO-CONTENT-20261118: tonight's first call is on the air once its segment comes up (a jump past it is not hearing it)
+	if (TonightSeg.IsValid() && !Queue.IsEmpty() && Queue[0] == TonightSeg) { TonightAired = TonightSegKind; TonightAiredNight = TonightSegNight; TonightSeg.Reset(); }
 	if (Hour == BlockHour && !bJump && After == TEXT("loop")) return;
 	FS47NightLineIn In;
 	if (Radio.NightLineIn) Radio.NightLineIn(In);
+	if (TonightAiredNight == In.Night) In.TonightFirst = TonightAired;
 	const int32 Key = In.Night * 100 + Hour;
-	if (Key != BlockKey || Cfg.Loop.IsEmpty()) { BlockKey = Key; Cfg.Loop = S47NightLine::Hour(In, Hour); LoopAt = 0; }
+	if (Key != BlockKey || Cfg.Loop.IsEmpty())
+	{
+		BlockKey = Key; TArray<FString> Ids; Cfg.Loop = S47NightLine::Hour(In, Hour, &Ids); LoopAt = 0;
+		// RADIO-CONTENT-20261118: which segment is tonight's first call (talk and static segments in the order of their ids)
+		int32 At = 0;
+		for (const auto& S : Cfg.Loop)
+		{
+			if (S->Kind != TEXT("talk") && S->Kind != TEXT("static")) continue;
+			if (Ids.IsValidIndex(At) && Ids[At].StartsWith(TEXT("tn_")) && Ids[At].EndsWith(TEXT("1"))) { TonightSeg = S; TonightSegKind = Ids[At].Mid(3).LeftChop(1); TonightSegNight = In.Night; }
+			++At;
+		}
+	}
 	BlockHour = Hour;
 	if (After == TEXT("loop") && !bJump) return; // the hour turned: its call comes after what is on now
 	After = TEXT("loop");

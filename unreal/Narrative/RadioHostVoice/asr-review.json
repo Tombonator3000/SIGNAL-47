@@ -1,6 +1,6 @@
 {
  "version": 1,
- "note_nb": "Godtatte ASR-avvik for 1420-verten (radiohost_weathered, 18. november), bundet til takens sha256. Bare stavemåte, homofoner, sammentrekninger, tall som sifre og stedsnavnet Caliche. Avvik med mulig feil eller manglende ord står ikke her og vises som tekst i spillet: NL_e24, NL_c27_host, NL_h28_host, NL_f04_host, NL_f06_host, NL_ad01, NL_ad22, AM_am07, AM_am08, AM_am11, AM_am48, TB_m08, TF_calls1_before, TF_calls2_before, TF_op_on_before. Ikke lyttet (UNVERIFIED).",
+ "note_nb": "Godtatte ASR-avvik for 1420-verten (radiohost_weathered, 18. november), bundet til takens sha256. Bare stavemåte, homofoner, sammentrekninger, tall som sifre og stedsnavnet Caliche. Avvik med mulig feil eller manglende ord står ikke her og vises som tekst i spillet: NL_h28_host, NL_f04_host, NL_f06_host, NL_ad01, NL_sid24, NL_sid26, AM_am07, AM_am11, AM_am48, TF_calls2_before, TF_op_on_before. Ikke lyttet (UNVERIFIED).",
  "cues": {
   "NL_e22": {
    "sha256": "f5abd326df7e6e7bdf462cb1b193cbf1cb652e904fd3cb42ffa2aa3a63fb3437",
@@ -113,8 +113,8 @@
    "verdict": "accepted: homophone: Main written \"Maine\""
   },
   "NL_ad13": {
-   "sha256": "1623bda8287b96897c5375d4706cb816a46c04d8797cba9e5c40746a3b7f2afa",
-   "asr": "The plaza on Maine has a double feature Saturday dust over Laredo and Sergeant Blake rides again kids under 12 half price and no kicking the seats.",
+   "sha256": "642b268fd33ece4de470bc07b5f23d110a8298523207e9c1b436e93db5a7401b",
+   "asr": "The plaza on Maine has a double feature Saturday. Pinto beans at sundown and the saddle clerk rides again. Kids under 12 half price and no kicking the seats.",
    "verdict": "accepted: homophone: Main written \"Maine\"; digits; case"
   },
   "NL_ad16": {
@@ -133,9 +133,9 @@
    "verdict": "accepted: homophone: Main written \"Maine\""
   },
   "NL_ad25": {
-   "sha256": "af53c5e627c14721323088083ee3e11d4f256ffb3eaa69aa797ad095a88aabf7",
-   "asr": "Sandoval's Barbershop is open Tuesday through Saturday, flat tops, crew cuts, and whatever your mother says. Walk-ins, welcome.",
-   "verdict": "accepted: compound: Barber Shop written \"Barbershop\""
+   "sha256": "861fc0e3de863d1cf889cd63deb773bdbf0971d3d6c0cc4e21550df9e9f31607",
+   "asr": "The Plum Line Barber Shop is open Tuesday through Saturday. Flat tops, crew cuts, and whatever your mother says. Walk ins welcome.",
+   "verdict": "accepted: homophone: Plumb written \"Plum\"; hyphen"
   },
   "NL_ad27": {
    "sha256": "a1de2fb3306d96ae68d38296a1b2de6bb3a4dca7ca0c837ec879f18427f607a1",
@@ -143,9 +143,9 @@
    "verdict": "accepted: homophone: Main written \"Maine\""
   },
   "NL_ad28": {
-   "sha256": "13f0d136207eb17d50dfed9e650592f6d8ba30ba355bc702cf3d51b688ec377c",
-   "asr": "Baka Brothers Welding will fix your trailer hitch, your gate and your stock tank, and they'll tell you how you broke it. No charge for that part.",
-   "verdict": "accepted: the name Baca written \"Baka\""
+   "sha256": "7c09bd74fd5ddc36411c6465ba6ddd8c8943b8c954f6edf270f1ce5c9f130406",
+   "asr": "Ark and Ember welding will fix your trailer hitch, your gate, and your stock tank and they'll tell you how you broke it. No charge for that part.",
+   "verdict": "accepted: homophone: Arc written \"Ark\""
   },
   "NL_sid00": {
    "sha256": "76ea1ccc8e830e1a9ec743a4bd424b9aa193c94fcb9d690bed7af80713d12749",
@@ -276,6 +276,61 @@
    "sha256": "1dc48791836d7401c2637f8a7b556310225aff3b4c69af42535b5437a405f463",
    "asr": "And Kali Che.",
    "verdict": "accepted: the place name Caliche (\"Kali Che\"); in/and weak form before a place name"
+  },
+  "NL_ad22": {
+   "sha256": "2b6bc81e9b68d15452a71d2e46d3241a629e0985d7cb4c1abaca419a67a3b5ea",
+   "asr": "The Rolling Pin Bakery on Maine has sweet rolls every morning and wedding cakes by order. They ask that you order before the wedding.",
+   "verdict": "accepted: homophone: Main written \"Maine\""
+  },
+  "NL_sid14": {
+   "sha256": "4b2d2d58f7a3f2103745ec4e248483933e0a6c793eac5b283dacde67ddf9a75d",
+   "asr": "1420, Caliche, New Mexico Nightline.",
+   "verdict": "accepted: digits for fourteen-twenty, AM as a.m.; the place name Caliche; Night Line written \"Nightline\""
+  },
+  "NL_sid16": {
+   "sha256": "f583c95e0bf61dfcc9e659f9691ef2d982b1594bb3cb8a6a02dc19850490b38a",
+   "asr": "This is the Nightline 1420 on your dial and Earl at the board.",
+   "verdict": "accepted: digits for fourteen-twenty, AM as a.m.; the place name Caliche; Night Line written \"Nightline\""
+  },
+  "NL_sid17": {
+   "sha256": "db227531c9b0504d2c3455310905e7a07e3d8194507201ee75a1240f215957e9",
+   "asr": "1420 a.m. Kalichi's Own after dark.",
+   "verdict": "accepted: digits for fourteen-twenty, AM as a.m.; the place name Caliche; Night Line written \"Nightline\""
+  },
+  "NL_sid18": {
+   "sha256": "dd675706bdd9f905bdf3483dae1d15aaecd842161d6de4ace0d899e38f841d0f",
+   "asr": "Nightline 1420, phones open, coffee on.",
+   "verdict": "accepted: digits for fourteen-twenty, AM as a.m.; the place name Caliche; Night Line written \"Nightline\""
+  },
+  "NL_sid19": {
+   "sha256": "f7065535087d08335ef884500eda27c8ad54836ebb7c005b5ce9d32f7667cf85",
+   "asr": "You're with Earl on 1420, Kalish.",
+   "verdict": "accepted: digits for fourteen-twenty, AM as a.m.; the place name Caliche; Night Line written \"Nightline\""
+  },
+  "NL_sid20": {
+   "sha256": "fb996ac8954c06af80f6b771275d5fcdeaab8fa87522e5113e04c5d44d45ff1e",
+   "asr": "1420, the nightline, for whoever's still up.",
+   "verdict": "accepted: digits for fourteen-twenty, AM as a.m.; the place name Caliche; Night Line written \"Nightline\""
+  },
+  "NL_sid21": {
+   "sha256": "205dd6021739479373e2ef2948a547cffe32c941d0ed96f90fe03c6d95a1bb73",
+   "asr": "This is 14-20, Kallish. Turn it up a little. There, that's better.",
+   "verdict": "accepted: digits for fourteen-twenty, AM as a.m.; the place name Caliche; Night Line written \"Nightline\""
+  },
+  "NL_sid22": {
+   "sha256": "3b86c6226cbe1cbef8c7503b2ec9e284c17e97233874c1640507efb5bc97558d",
+   "asr": "The Nightline on 1420. We play records and we answer the phone. That's the whole show.",
+   "verdict": "accepted: digits for fourteen-twenty, AM as a.m.; the place name Caliche; Night Line written \"Nightline\""
+  },
+  "NL_sid23": {
+   "sha256": "21533114d53a41845add76bd9612bb92995e28f9ed04116d2f3e5990fd14a274",
+   "asr": "1420 Calis if you're driving keep your eyes on the road and your ears on us.",
+   "verdict": "accepted: digits for fourteen-twenty, AM as a.m.; the place name Caliche; Night Line written \"Nightline\""
+  },
+  "NL_sid27": {
+   "sha256": "98516c442f8b8d21f8cfe6f1f3706c9c063a01bf3d1204ecee8dbad39afd3580",
+   "asr": "You're tuned to 1420, Kalash. Thanks for keeping us company.",
+   "verdict": "accepted: digits for fourteen-twenty, AM as a.m.; the place name Caliche; Night Line written \"Nightline\""
   }
  }
 }

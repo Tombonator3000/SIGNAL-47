@@ -103,6 +103,9 @@ private:
 	int32 LoopAt = 0, Said = -1, SegNo = 0, TrackSkip = -1;
 	// NIGHT-RADIO-20261109: which night and hour of Freeform's Night Line Cfg.Loop holds (Night x 100 + hour), and the hour last seen.
 	int32 BlockKey = -1, BlockHour = -1;
+	// RADIO-CONTENT-20261118: tonight's first call about tonight's own thing, once it was really on the air (its segment came up), so
+	// that the night's second call about it follows only a first (S47NightLine, FS47NightLineIn::TonightFirst).
+	TSharedPtr<FS47RadioSeg> TonightSeg; FString TonightSegKind, TonightAired; int32 TonightSegNight = 0, TonightAiredNight = 0;
 	// STORY-DRIVE-OWN-CAR-20261113: BlockKey while Cfg.Loop is the Story night's evening programme (never a Night Line key: night x 100 + hour).
 	static constexpr int32 StoryEveningKey = 2000000000;
 	void FreeformFixed(double Clock);

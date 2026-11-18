@@ -64,7 +64,7 @@ namespace
   {TEXT("e34"),TEXT("host"),TEXT("The bank sign has the time wrong again. If you set your watch by it, you're about six minutes into tomorrow.")},
   {TEXT("e35"),TEXT("host"),TEXT("I've been doing this show twelve years. The phone still makes me jump when it rings.")},
   {TEXT("e36"),TEXT("host"),TEXT("A lady asked me what I look like. I said like a man who talks on the radio at night. She said that's what she was afraid of.")},
-  {TEXT("e37"),TEXT("host"),TEXT("Wind's picking up a little. If your screen door is banging, it's not ghosts. It's the latch. Fix the latch.")},
+  {TEXT("e37"),TEXT("host"),TEXT("If your screen door is banging tonight, it's not ghosts. It's the latch. Fix the latch.")},
   {TEXT("e38"),TEXT("host"),TEXT("I keep a pencil behind my ear and another one in the drawer for when I lose the first one. I have not seen either one since nine.")},
   {TEXT("e39"),TEXT("host"),TEXT("Somebody's dog got into the studio this evening through the back door. Nice dog. He listened to two records and left. Better than most.")},
   {TEXT("e40"),TEXT("host"),TEXT("To the truckers rolling through on sixty: we're the little station with the big tower on the hill. Wave when you go by. I can't see you, but wave.")},
@@ -74,14 +74,14 @@ namespace
   {TEXT("e44"),TEXT("host"),TEXT("If you're out on the mesa tonight with a telescope, I'm jealous. Tell me what you see, if it's something you can say on the radio.")},
   {TEXT("e45"),TEXT("host"),TEXT("I counted the records on the shelf tonight. Thirty. Same as last week. Nobody's stealing them, which tells you something about the records.")},
   {TEXT("e46"),TEXT("host"),TEXT("Somebody up at the dishes used to call around three with a request. Always the same slow one. Haven't heard from him in a while. The line's still open.")},
-  {TEXT("e62"),TEXT("host"),TEXT("You know it's spring in Caliche when the dust comes in under the door and the light's still on the floor at seven.")},
+  {TEXT("e62"),TEXT("host"),TEXT("You know you live in Caliche when there's dust on the windowsill an hour after you wiped it.")},
   {TEXT("e48"),TEXT("host"),TEXT("I don't do the news. The news is in Albuquerque. Out here we do the weather and whose cows are out.")},
   {TEXT("e49"),TEXT("host"),TEXT("Somebody asked if I'm lonely in here. I've got the board, the phone and the moth. It's a full house.")},
   {TEXT("e50"),TEXT("host"),TEXT("For the man at the gravel pit who keeps his radio on the dash all night: you're the reason I don't play the same record three times.")},
   {TEXT("e51"),TEXT("host"),TEXT("My uncle says if you leave a radio on in an empty house, the house knows somebody cares. He also says a lot of other things.")},
   {TEXT("e52"),TEXT("host"),TEXT("The tower light on the hill is red, it blinks, and it's supposed to. If it ever stops, call me. If it turns green, call somebody else.")},
   {TEXT("e53"),TEXT("host"),TEXT("I had pie for supper. Just pie. Nobody here to tell me different.")},
-  {TEXT("e54"),TEXT("host"),TEXT("Here's a tip for the night drivers. Roll the window down a crack. The cold keeps you honest.")},
+  {TEXT("e54"),TEXT("host"),TEXT("Here's a tip for the night drivers. Roll the window down a crack. The night air keeps you honest.")},
   {TEXT("e55"),TEXT("host"),TEXT("Some of you write in and say this station comes in better after midnight. That's not the station. That's everybody else going to bed.")},
   {TEXT("e56"),TEXT("host"),TEXT("If you're up with a sick kid tonight, I'm sorry. Put the radio low. Records don't mind being quiet.")},
   {TEXT("e57"),TEXT("host"),TEXT("The light at the feed store just went off. That's the second-to-last light in Caliche. Guess whose is the last.")},
@@ -183,7 +183,7 @@ namespace
   {TEXT("h_meter"),TEXT("old"),TEXT("Three porch lights in the trailer park came on right down the row. I used to read the meters there."),TEXT("host"),TEXT("Same circuit?"),TEXT("old"),TEXT("First two, yes. The last place had its meter pulled.")},
   // RADIO-CONTENT-20261118: more that anybody could explain away.
   {TEXT("h17"),TEXT("man"),TEXT("Earl, my CB's been picking up somebody counting. Just numbers, slow, in a flat voice. No call sign."),TEXT("host"),TEXT("Kid with a new set, I'd bet. They count to see if it works.")},
-  {TEXT("h18"),TEXT("woman"),TEXT("The cattle guard by our gate rang tonight like somebody drove over it. Nobody did. I was looking right at it."),TEXT("host"),TEXT("Cold makes the iron talk. It does that in spring.")},
+  {TEXT("h18"),TEXT("woman"),TEXT("The cattle guard by our gate rang tonight like somebody drove over it. Nobody did. I was looking right at it."),TEXT("host"),TEXT("Iron talks when the air cools off. It does that at night.")},
   {TEXT("h19"),TEXT("old"),TEXT("The birds went up out of the salt cedar all at once at sundown. Hundreds. Circled twice and came back down."),TEXT("host"),TEXT("Hawk, probably. You'd circle too.")},
   {TEXT("h20"),TEXT("man"),TEXT("Every streetlight on Main blinked at the same time just now. Just once. Did the station lose power?"),TEXT("host"),TEXT("Not us. Co-op switching something, I'd guess.")},
   {TEXT("h21"),TEXT("woman"),TEXT("My son's model airplane radio is buzzing in his closet. It's not even turned on. The switch is off. I checked."),TEXT("host"),TEXT("Take the battery out, ma'am. Batteries do funny things.")},
@@ -220,7 +220,7 @@ namespace
   {TEXT("g_wash"),TEXT("old"),TEXT("A little light went down the wash against the water. I could see it through the rails of the bridge."),TEXT("host"),TEXT("Any sound apart from the water?"),TEXT("old"),TEXT("One loose rail rattled. It quit when the light went under.")},
   // RADIO-CONTENT-20261118: more of what stands a long way off and is gone when anybody looks again.
   {TEXT("g14"),TEXT("man"),TEXT("I'm on the grade above the flats. There's a light way down there, walking pace, going nowhere near any road."),TEXT("host"),TEXT("Somebody looking for a cow, sir. Keep driving.")},
-  {TEXT("g15"),TEXT("woman"),TEXT("From the kitchen window I can see somebody standing on the far rim, against what's left of the light. Very tall, or very far."),TEXT("host"),TEXT("Far, I'd say. Pull the curtain.")},
+  {TEXT("g15"),TEXT("woman"),TEXT("From the kitchen window I can see somebody standing on the far rim, against the sky. Very tall, or very far."),TEXT("host"),TEXT("Far, I'd say. Pull the curtain.")},
   {TEXT("g16"),TEXT("old"),TEXT("There's a light by the old windmill on the Baca lease, low to the ground, and it goes out every time a car comes by on the road."),TEXT("host"),TEXT("Somebody who doesn't want to be seen, then. Let them be.")},
   {TEXT("g17"),TEXT("man"),TEXT("Something stood up in the middle of the road a quarter mile ahead of me. Stood up, like it had been lying down. Then it went off into the dark."),TEXT("host"),TEXT("A calf getting up, I'd bet. Go slow through there.")},
   {TEXT("g18"),TEXT("woman"),TEXT("There are two lights out on the flat, a long way apart. When one goes off, the other comes on. They've been doing it for half an hour."),TEXT("host"),TEXT("Two ranchers with flashlights, ma'am. Signaling each other.")},
@@ -266,17 +266,17 @@ namespace
  // RADIO-CONTENT-20261118: tonight's own thing, once it has come (FS47Happenings::OutTonight, never one still to come), as a caller
  // has it and Earl explains it away. Never a place or a way: what anybody driving by could say. Two of them, for two later hours.
  const FPiece TONIGHT[]={
-  {TEXT("tn_landing1"),TEXT("man"),TEXT("Earl, did anybody else see lights coming down slow a while ago? Out past the dishes somewhere. They just set down and went out."),TEXT("host"),TEXT("Flares off the range, I'd guess. That's what they always tell me.")},
+  {TEXT("tn_landing1"),TEXT("man"),TEXT("Earl, did anybody else see lights coming down slow a while ago? They just set down and went out."),TEXT("host"),TEXT("Flares off the range, I'd guess. That's what they always tell me.")},
   {TEXT("tn_landing2"),TEXT("woman"),TEXT("Second call tonight about those lights coming down. I saw them too, Earl. They didn't fall. They came down like they meant it."),TEXT("host"),TEXT("I'm writing it down, ma'am. That's all I can do from in here.")},
   {TEXT("tn_carcass1"),TEXT("man"),TEXT("I passed a cow down by the fence tonight with the rest of the herd standing off from her in a half circle. None of them grazing."),TEXT("host"),TEXT("Sick cow, probably. They know before we do.")},
-  {TEXT("tn_carcass2"),TEXT("old"),TEXT("There's a cow down out there tonight and the coyotes won't go near her. I watched for an hour. Not a one."),TEXT("host"),TEXT("Call the brand inspector in the morning, sir.")},
-  {TEXT("tn_cattle_ring1"),TEXT("woman"),TEXT("The cattle out by the road are bunched up in a ring tonight, heads in, tails out. Not a one of them grazing."),TEXT("host"),TEXT("Something spooked them. A dog, I'd say.")},
-  {TEXT("tn_cattle_ring2"),TEXT("man"),TEXT("Still those cattle in a ring out there. I drove by twice. They haven't moved, and they're quiet. Cattle aren't quiet."),TEXT("host"),TEXT("Leave them be till daylight.")},
-  {TEXT("tn_missing_person1"),TEXT("woman"),TEXT("Earl, there's a blue pickup out on the flats with its door standing open. Dome light on. I didn't stop."),TEXT("host"),TEXT("Somebody gone to look at their fence, most likely. I'll tell the deputy.")},
-  {TEXT("tn_missing_person2"),TEXT("man"),TEXT("That blue pickup's still out there with the door open. I'd like somebody to tell me they went and looked."),TEXT("host"),TEXT("Somebody will, sir. Not you. Not tonight.")},
-  {TEXT("tn_stranded_rv1"),TEXT("old"),TEXT("There's a camper out on the flats with every light in it burning. Tourists, I guess. Nobody camps out there."),TEXT("host"),TEXT("Tourists will camp anywhere, sir. Let them have it.")},
-  {TEXT("tn_stranded_rv2"),TEXT("woman"),TEXT("That camper with all its lights on, out on the flats. I can see it from my porch. I haven't seen anybody move in it."),TEXT("host"),TEXT("They're asleep with the lights on, ma'am. Like half this county.")},
-  {TEXT("tn_cb_stranded1"),TEXT("man"),TEXT("There's a rig on the shoulder out there with its flashers going. Driver's not answering on the CB."),TEXT("host"),TEXT("Asleep in the sleeper, I'd bet. Some of them sleep hard.")},
+  {TEXT("tn_carcass2"),TEXT("old"),TEXT("There's a cow down tonight and the coyotes won't go near her. I watched for an hour. Not a one."),TEXT("host"),TEXT("Call the brand inspector in the morning, sir.")},
+  {TEXT("tn_cattle_ring1"),TEXT("woman"),TEXT("Some cattle I passed tonight are bunched up in a ring, heads in, tails out. Not a one of them grazing."),TEXT("host"),TEXT("Something spooked them. A dog, I'd say.")},
+  {TEXT("tn_cattle_ring2"),TEXT("man"),TEXT("Still those cattle in a ring. I drove by twice. They haven't moved, and they're quiet. Cattle aren't quiet."),TEXT("host"),TEXT("Leave them be till daylight.")},
+  {TEXT("tn_missing_person1"),TEXT("woman"),TEXT("Earl, I passed a blue pickup sitting with its door standing open. Dome light on. I didn't stop."),TEXT("host"),TEXT("Somebody gone to look at their fence, most likely. I'll tell the deputy.")},
+  {TEXT("tn_missing_person2"),TEXT("man"),TEXT("That blue pickup's still sitting with the door open. I'd like somebody to tell me they went and looked."),TEXT("host"),TEXT("Somebody will, sir. Not you. Not tonight.")},
+  {TEXT("tn_stranded_rv1"),TEXT("old"),TEXT("I passed a camper tonight with every light in it burning. Tourists, I guess. Nobody camps around here."),TEXT("host"),TEXT("Tourists will camp anywhere, sir. Let them have it.")},
+  {TEXT("tn_stranded_rv2"),TEXT("woman"),TEXT("That camper with all its lights on. It's still burning every one of them. I haven't seen anybody move in it."),TEXT("host"),TEXT("They're asleep with the lights on, ma'am. Like half this county.")},
+  {TEXT("tn_cb_stranded1"),TEXT("man"),TEXT("I passed a rig on the shoulder with its flashers going. Driver's not answering on the CB."),TEXT("host"),TEXT("Asleep in the sleeper, I'd bet. Some of them sleep hard.")},
   {TEXT("tn_cb_stranded2"),TEXT("old"),TEXT("That rig's still sitting with its flashers going. They're slowing down. Like the battery's going, or something's drinking it."),TEXT("host"),TEXT("Battery, sir. I'll ask the deputy to swing by.")},
  };
 
@@ -396,24 +396,24 @@ namespace
   TEXT("A word from Caliche Feed and Hardware: garden seed is in. Chile, squash, beans and corn. Don't plant before Mother's Day. They'll sell it to you anyway."),
   TEXT("Caliche Feed and Hardware has canning jars by the case and a new shipment of work gloves. Left and right, they want you to know."),
   TEXT("Feed and Hardware on Main has baby chicks in the back, under the lamp, through the end of the month. Go look. You'll come home with six."),
-  TEXT("Now showing at the Plaza: The Long Way Back, with a picture before it about a talking mule. Seven o'clock, Friday and Saturday. Popcorn's a quarter."),
-  TEXT("The Plaza on Main has a double feature Saturday: Dust Over Laredo and Sergeant Blake Rides Again. Kids under twelve half price, and no kicking the seats."),
-  TEXT("This week at the Plaza: Moonlight on the River, a picture for grown-ups. That means kissing. Seven-thirty, and the balcony is open."),
+  TEXT("Now showing at the Plaza: Corporal Hubbard's Last Furlough, with a picture before it about a talking mule. Seven o'clock, Friday and Saturday. Popcorn's a quarter."),
+  TEXT("The Plaza on Main has a double feature Saturday: Pinto Beans at Sundown and The Saddle Clerk Rides Again. Kids under twelve half price, and no kicking the seats."),
+  TEXT("This week at the Plaza: A Wedding at Coyote Wells, a picture for grown-ups. That means kissing. Seven-thirty, and the balcony is open."),
   TEXT("The Plaza says the new projector bulb is in, so you can see the faces this time. Showing Thursday through Sunday, seven o'clock."),
   TEXT("The Sierra Motor Court on the highway has clean rooms, a television in every one, and a quiet that money can't buy. Eight dollars a night. They'll leave the light on."),
   TEXT("The Sierra Motor Court says weekly rates for working men, and a coffee pot in the office that never goes cold. Ask at the desk. Ring the bell."),
   TEXT("Folks with company coming, the Sierra Motor Court has rooms. Your relatives will be close, but not too close."),
-  TEXT("Rio Abajo Implement in Socorro has used swathers, used balers and one used tractor that they swear runs. Ask for Gilbert."),
-  TEXT("Lucero Tire and Battery in Socorro: when your battery dies on a cold morning, it's because it was already tired. Get a new one before it tells you."),
+  TEXT("Saltgrass Implement in Socorro has used swathers, used balers and one used tractor that they swear runs. Ask for the man with the clipboard."),
+  TEXT("Two Ditches Tire and Battery in Socorro: when your battery dies on a cold morning, it's because it was already tired. Get a new one before it tells you."),
   TEXT("The Caliche Laundromat is open till midnight with six washers and four dryers that work. Bring your quarters and a good book."),
-  TEXT("Trujillo's Bakery on Main has bizcochitos every morning and wedding cakes by order. They ask that you order before the wedding."),
-  TEXT("Vigil's Grocery has fresh tortillas daily, cold sodas and night crawlers in the cooler. Don't mix them up. Main Street, by the post office."),
+  TEXT("The Rolling Pin Bakery on Main has sweet rolls every morning and wedding cakes by order. They ask that you order before the wedding."),
+  TEXT("The Corner Bell Grocery has fresh tortillas daily, cold sodas and night crawlers in the cooler. Don't mix them up. Main Street, by the post office."),
   TEXT("The bank on Main reminds you that it's open till noon on Saturdays now, and the time and temperature sign is free to look at all night."),
-  TEXT("Sandoval's Barber Shop is open Tuesday through Saturday. Flat tops, crew cuts, and whatever your mother says. Walk-ins welcome."),
-  TEXT("Garcia Drilling has been finding water in this county for thirty years. If your well's gone dry, call them before you call the preacher."),
+  TEXT("The Plumb Line Barber Shop is open Tuesday through Saturday. Flat tops, crew cuts, and whatever your mother says. Walk-ins welcome."),
+  TEXT("Deep Hole Drilling has been finding water in this county for thirty years. If your well's gone dry, call them before you call the preacher."),
   TEXT("The souvenir shop on Main has postcards of the dishes, rocks from the mesa and a jar of the county's own red dirt. A quarter for the dirt."),
-  TEXT("Baca Brothers Welding will fix your trailer hitch, your gate and your stock tank, and they'll tell you how you broke it. No charge for that part."),
-  TEXT("Montoya's Hardware in Socorro has the new kerosene heaters in. For the nights when the propane runs out before the cold does."),
+  TEXT("Arc and Ember Welding will fix your trailer hitch, your gate and your stock tank, and they'll tell you how you broke it. No charge for that part."),
+  TEXT("Sixpenny Hardware in Socorro has the new kerosene heaters in. For the nights when the propane runs out first."),
  };
  // RADIO-CONTENT-20261118: the station between the records, without a time in it (the hour's own call has the time).
  const TCHAR* const STATION_IDS[]={
@@ -424,6 +424,13 @@ namespace
   TEXT("You're listening to fourteen-twenty, Caliche. The phones are open."),TEXT("Fourteen-twenty. The Night Line. Same as yesterday, and the day before that."),
   TEXT("Night Line, fourteen-twenty. For the truckers, the ranchers and the ones who can't sleep."),TEXT("This is fourteen-twenty, Caliche. A thousand watts and one man with a coffee pot."),
   TEXT("Fourteen-twenty AM. If you're just tuning in, welcome. If you never left, thank you."),TEXT("The Night Line on fourteen-twenty, Caliche. We're on till four."),
+  TEXT("Fourteen-twenty, Caliche, New Mexico. Night Line."),TEXT("You've found fourteen-twenty. Stay a while."),
+  TEXT("This is the Night Line. Fourteen-twenty on your dial, and Earl at the board."),TEXT("Fourteen-twenty AM. Caliche's own, after dark."),
+  TEXT("Night Line, fourteen-twenty. Phones open, coffee on."),TEXT("You're with Earl on fourteen-twenty, Caliche."),
+  TEXT("Fourteen-twenty, the Night Line. For whoever's still up."),TEXT("This is fourteen-twenty, Caliche. Turn it up a little. There, that's better."),
+  TEXT("The Night Line, on fourteen-twenty. We play records and we answer the phone. That's the whole show."),TEXT("Fourteen-twenty, Caliche. If you're driving, keep your eyes on the road and your ears on us."),
+  TEXT("Night Line. Fourteen-twenty AM. Same station your folks listened to."),TEXT("This is fourteen-twenty, the little station on the hill in Caliche."),
+  TEXT("Fourteen-twenty, the Night Line. We'll be here when you get where you're going."),TEXT("You're tuned to fourteen-twenty, Caliche. Thanks for keeping us company."),
  };
 
  // ---------------------------------------------------------------- the seed
@@ -536,6 +543,8 @@ namespace
  {
   TArray<FItem> Out;
   if(In.TonightKind.IsEmpty())return Out;
+  // the second call only when the first about the same thing was on the air tonight (FS47Station keeps what it played)
+  if(Which==2&&In.TonightFirst!=In.TonightKind)return Out;
   const FString Id=FString::Printf(TEXT("tn_%s%d"),*In.TonightKind,Which);
   for(const FPiece& P:TONIGHT)if(Id==P.Id){Out.Add(Of(P,ES47Allowed::Hint));break;}
   return Out;
@@ -737,7 +746,7 @@ bool S47NightLine::SelfTest(TArray<FString>& Lines)
  bool OK=true;
  const auto Check=[&](bool B,const FString& Why){OK&=B;Lines.Add(FString::Printf(TEXT("%s night line: %s"),B?TEXT("PASS"):TEXT("FAIL"),*Why));};
  // The pools are long enough for two weeks without a repeat (Count a night each).
- Check(UE_ARRAY_COUNT(EARL)>=42&&UE_ARRAY_COUNT(SLEEPLESS)>=42&&UE_ARRAY_COUNT(ADS)>=28&&UE_ARRAY_COUNT(STATION_IDS)>=14&&UE_ARRAY_COUNT(STRANGE_HINT)>=14&&UE_ARRAY_COUNT(STRANGE_GLIMPSE)>=14&&UE_ARRAY_COUNT(STRANGE_FULL)>=14&&UE_ARRAY_COUNT(NOTICES)>=28,
+ Check(UE_ARRAY_COUNT(EARL)>=42&&UE_ARRAY_COUNT(SLEEPLESS)>=42&&UE_ARRAY_COUNT(ADS)>=28&&UE_ARRAY_COUNT(STATION_IDS)>=28&&UE_ARRAY_COUNT(STRANGE_HINT)>=14&&UE_ARRAY_COUNT(STRANGE_GLIMPSE)>=14&&UE_ARRAY_COUNT(STRANGE_FULL)>=14&&UE_ARRAY_COUNT(NOTICES)>=28,
   TEXT("every list holds two weeks of nights without saying anything twice"));
  // Words a voice on the air never says, beyond the night events' own filter: the radio tips' (no British spelling, no make).
  static const TCHAR* const NotSaid[]={TEXT("kerb"),TEXT("petrol"),TEXT("lorry"),TEXT("kinski"),TEXT("tyre"),TEXT("tyres"),TEXT("grey"),TEXT("colour"),TEXT("programme"),TEXT("cadillac"),TEXT("chevy"),TEXT("ford"),TEXT("jeep")};
@@ -839,11 +848,13 @@ bool S47NightLine::SelfTest(TArray<FString>& Lines)
   bool bBoth=true;FString Missing;
   for(const TCHAR* Kind:{TEXT("landing"),TEXT("carcass"),TEXT("cattle_ring"),TEXT("missing_person"),TEXT("stranded_rv"),TEXT("cb_stranded")})
   {
-   FS47NightLineIn In;In.Night=4;In.Seed=1986;In.TonightKind=Kind;TArray<FString> Ids23,Ids26;Hour(In,23,&Ids23);Hour(In,26,&Ids26);
-   if(!Ids23.Contains(FString::Printf(TEXT("tn_%s1"),Kind))||!Ids26.Contains(FString::Printf(TEXT("tn_%s2"),Kind))){bBoth=false;Missing=Kind;}
+   FS47NightLineIn In;In.Night=4;In.Seed=1986;In.TonightKind=Kind;TArray<FString> Ids23,Ids26,Alone;Hour(In,23,&Ids23);Hour(In,26,&Alone);
+   In.TonightFirst=Kind;Hour(In,26,&Ids26);
+   // the second call only after the first was on the air
+   if(!Ids23.Contains(FString::Printf(TEXT("tn_%s1"),Kind))||!Ids26.Contains(FString::Printf(TEXT("tn_%s2"),Kind))||Alone.ContainsByPredicate([](const FString& Id){return Id.StartsWith(TEXT("tn_"));})){bBoth=false;Missing=Kind;}
   }
   FS47NightLineIn None;None.Night=4;None.Seed=1986;TArray<FString> Any;for(int32 H=20;H<=27;++H){TArray<FString> Ids;Hour(None,H,&Ids);Any.Append(Ids);}
-  Check(bBoth&&!Any.ContainsByPredicate([](const FString& Id){return Id.StartsWith(TEXT("tn_"));}),FString(TEXT("tonight's own thing comes back on the air once it has come, and nothing when nothing has"))+(bBoth?TEXT(""):*(TEXT(": ")+Missing)));
+  Check(bBoth&&!Any.ContainsByPredicate([](const FString& Id){return Id.StartsWith(TEXT("tn_"));}),FString(TEXT("tonight's own thing comes back on the air once it has come (the second call only after the first was on), and nothing when nothing has"))+(bBoth?TEXT(""):*(TEXT(": ")+Missing)));
  }
  // RADIO-CONTENT-20261118: no line of any list is written twice, and every id is its own.
  {

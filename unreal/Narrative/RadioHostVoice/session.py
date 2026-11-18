@@ -98,6 +98,7 @@ def main():
     parser = argparse.ArgumentParser()
     parser.add_argument('--attempts', type=int, default=3, help='ASR checks per mismatching line (3: at most two retakes)')
     parser.add_argument('--audition', action='store_true', help='create the candidates and render the sample lines only')
+    parser.add_argument('--more', type=int, default=0, help='with --retry: this many retakes a line beyond the usual two (on the word of the coordinator or Tom)')
     parser.add_argument('--retry', nargs='*', default=[], help='only these lines: ASR retakes (at most two a line in all), verify, sync, catalog')
     parser.add_argument('--set', dest='which', choices=sorted(SETS), default='radio', help='radio (1420 AM) or town (Earl in Caliche)')
     args = parser.parse_args()
@@ -172,7 +173,7 @@ def main():
                 retakes = json.loads((meta / 'retakes.json').read_text()).get('cues', {}) if (meta / 'retakes.json').exists() else {}
                 problems = json.loads((meta / 'verification.json').read_text())['takes']
                 for line in failing:
-                    left = max(0, args.attempts - 1 - len(retakes.get(line, {}).get('history', [])))
+                    left = max(0, args.attempts - 1 + args.more - len(retakes.get(line, {}).get('history', [])))
                     level = [p for p in problems.get(line, {}).get('problems', []) if not p.startswith('ASR differs')]
                     if level and left:  # a level or edge fault: ASR alone would keep the take, so the next seed first
                         run(env, 'generate.py', '--retake', line, '--only', line, '--reason', '; '.join(level)[:200], check=False)

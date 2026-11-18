@@ -196,6 +196,13 @@
       "speech_start_seconds": 0.08,
       "speech_end_seconds": 4.16
     },
+    "NL_e24": {
+      "file": "RadioHostVoice/NL_e24.wav",
+      "sha256": "251e3cc4ebef82090a275a840b871e20cff3b975d5900aa8ed5391d999b57014",
+      "duration_seconds": 6.23,
+      "speech_start_seconds": 0.08,
+      "speech_end_seconds": 6.03
+    },
     "NL_e26": {
       "file": "RadioHostVoice/NL_e26.wav",
       "sha256": "c7faee14258d84412c9eb77f31951127e435d6165cdf7a736f048d8e73545a20",
@@ -282,10 +289,10 @@
     },
     "NL_e37": {
       "file": "RadioHostVoice/NL_e37.wav",
-      "sha256": "5c1f9893ed7bd83ab5e99ef2d7834191c886825400edd2c7884e37a56a5ec010",
-      "duration_seconds": 5.58,
+      "sha256": "dcce24845885aa46fe2b7ba4fd54103f0662db73bb9014295449b44b695b5717",
+      "duration_seconds": 4.7,
       "speech_start_seconds": 0.08,
-      "speech_end_seconds": 5.38
+      "speech_end_seconds": 4.5
     },
     "NL_e38": {
       "file": "RadioHostVoice/NL_e38.wav",
@@ -352,10 +359,10 @@
     },
     "NL_e62": {
       "file": "RadioHostVoice/NL_e62.wav",
-      "sha256": "52272b9d581de79c163870ed0795583a38d49d8569da6bfd035e92101977f7d9",
-      "duration_seconds": 5.48,
+      "sha256": "3d6d9be8bf121fd9c33fb56d36c9920c3e1a5e3e7b637626ac47e9b0261cd2f9",
+      "duration_seconds": 4.52,
       "speech_start_seconds": 0.08,
-      "speech_end_seconds": 5.27
+      "speech_end_seconds": 4.32
     },
     "NL_e48": {
       "file": "RadioHostVoice/NL_e48.wav",
@@ -401,8 +408,8 @@
     },
     "NL_e54": {
       "file": "RadioHostVoice/NL_e54.wav",
-      "sha256": "edefd8fd4b413b55acf4c64cdadd81bb30af918eb9f60545a7c0cae67f497c99",
-      "duration_seconds": 4.87,
+      "sha256": "ad5c41e40573e53fbe32dde4c8c833b6a78d0ceec6192273d2d801c4811e702c",
+      "duration_seconds": 4.88,
       "speech_start_seconds": 0.08,
       "speech_end_seconds": 4.67
     },
@@ -650,6 +657,13 @@
       "duration_seconds": 2.1,
       "speech_start_seconds": 0.08,
       "speech_end_seconds": 1.9
+    },
+    "NL_c27_host": {
+      "file": "RadioHostVoice/NL_c27_host.wav",
+      "sha256": "ba8a3fc0930491b784f724f24522982dac9b280d1747243d32f581aeb3c7be0a",
+      "duration_seconds": 2.31,
+      "speech_start_seconds": 0.08,
+      "speech_end_seconds": 2.11
     },
     "NL_c28_host": {
       "file": "RadioHostVoice/NL_c28_host.wav",
@@ -1017,10 +1031,10 @@
     },
     "NL_h18_host": {
       "file": "RadioHostVoice/NL_h18_host.wav",
-      "sha256": "9c32cb8a948ca3b8ebd4af9ff80e52613733101364680dd42d15800f515742d5",
-      "duration_seconds": 2.7,
+      "sha256": "e13e1abb46ac46b00ea81a49fd488a660583438ff91dbcaaba5c490b8ded335d",
+      "duration_seconds": 2.87,
       "speech_start_seconds": 0.08,
-      "speech_end_seconds": 2.5
+      "speech_end_seconds": 2.67
     },
     "NL_h19_host": {
       "file": "RadioHostVoice/NL_h19_host.wav",
@@ -1675,24 +1689,24 @@
     },
     "NL_ad12": {
       "file": "RadioHostVoice/NL_ad12.wav",
-      "sha256": "9af2a1579c502eba6001a3dfc7f88c81c4fa7b97c7b9996df17a6ae97674fe9b",
-      "duration_seconds": 7.8,
-      "speech_start_seconds": 0.08,
-      "speech_end_seconds": 7.6
+      "sha256": "c0f5ca844ffacf10efc03b4ded59b21947a397aee32c0547f1139fadd3bc457b",
+      "duration_seconds": 8.93,
+      "speech_start_seconds": 0.27,
+      "speech_end_seconds": 8.72
     },
     "NL_ad13": {
       "file": "RadioHostVoice/NL_ad13.wav",
-      "sha256": "1623bda8287b96897c5375d4706cb816a46c04d8797cba9e5c40746a3b7f2afa",
-      "duration_seconds": 8.5,
-      "speech_start_seconds": 0.08,
-      "speech_end_seconds": 8.3
+      "sha256": "642b268fd33ece4de470bc07b5f23d110a8298523207e9c1b436e93db5a7401b",
+      "duration_seconds": 8.82,
+      "speech_start_seconds": 0.12,
+      "speech_end_seconds": 8.62
     },
     "NL_ad14": {
       "file": "RadioHostVoice/NL_ad14.wav",
-      "sha256": "bdfa7a07d8855f7a900945fd07835d1f40e5742852eaee8ea466841a74935562",
-      "duration_seconds": 6.8,
+      "sha256": "d98676acc34730b357511a7e699add64ac493dbc44d5b8420619a2eaf8a7825e",
+      "duration_seconds": 6.45,
       "speech_start_seconds": 0.08,
-      "speech_end_seconds": 6.6
+      "speech_end_seconds": 6.25
     },
     "NL_ad15": {
       "file": "RadioHostVoice/NL_ad15.wav",
@@ -1724,17 +1738,17 @@
     },
     "NL_ad19": {
       "file": "RadioHostVoice/NL_ad19.wav",
-      "sha256": "1145575f5e42ffaceb528de6329ab0e061a5ad2c72365bb6388eda84a17d5aeb",
-      "duration_seconds": 6.54,
+      "sha256": "62c1eac7a6dd20f289f8a131f71d8ee5b23341282f9ddb483e53aa03d4d81727",
+      "duration_seconds": 7.65,
       "speech_start_seconds": 0.08,
-      "speech_end_seconds": 6.34
+      "speech_end_seconds": 7.44
     },
     "NL_ad20": {
       "file": "RadioHostVoice/NL_ad20.wav",
-      "sha256": "7bad205cc74cf333013b27208b87bb2d96ca79ff7a466db76952273e3746805d",
-      "duration_seconds": 7.51,
-      "speech_start_seconds": 0.09,
-      "speech_end_seconds": 7.3
+      "sha256": "dba2da4a9e668587e6cd8f906a430b80e19b9ffe66c482afc66b431ce1c2f1cf",
+      "duration_seconds": 7.68,
+      "speech_start_seconds": 0.08,
+      "speech_end_seconds": 7.47
     },
     "NL_ad21": {
       "file": "RadioHostVoice/NL_ad21.wav",
@@ -1743,12 +1757,19 @@
       "speech_start_seconds": 0.08,
       "speech_end_seconds": 6.28
     },
+    "NL_ad22": {
+      "file": "RadioHostVoice/NL_ad22.wav",
+      "sha256": "2b6bc81e9b68d15452a71d2e46d3241a629e0985d7cb4c1abaca419a67a3b5ea",
+      "duration_seconds": 7.2,
+      "speech_start_seconds": 0.11,
+      "speech_end_seconds": 7.0
+    },
     "NL_ad23": {
       "file": "RadioHostVoice/NL_ad23.wav",
-      "sha256": "3c0beaf81b101a2d8b2b219276a070ab5737c681e0bcf43f0e854300192d1968",
-      "duration_seconds": 7.82,
+      "sha256": "f6d6bba9727353a5cb0b6583ad090d29baad9fabbf9d2833ca1c460097d16ca5",
+      "duration_seconds": 8.14,
       "speech_start_seconds": 0.08,
-      "speech_end_seconds": 7.67
+      "speech_end_seconds": 7.94
     },
     "NL_ad24": {
       "file": "RadioHostVoice/NL_ad24.wav",
@@ -1759,17 +1780,17 @@
     },
     "NL_ad25": {
       "file": "RadioHostVoice/NL_ad25.wav",
-      "sha256": "af53c5e627c14721323088083ee3e11d4f256ffb3eaa69aa797ad095a88aabf7",
-      "duration_seconds": 7.11,
-      "speech_start_seconds": 0.24,
-      "speech_end_seconds": 6.91
+      "sha256": "861fc0e3de863d1cf889cd63deb773bdbf0971d3d6c0cc4e21550df9e9f31607",
+      "duration_seconds": 7.17,
+      "speech_start_seconds": 0.08,
+      "speech_end_seconds": 6.96
     },
     "NL_ad26": {
       "file": "RadioHostVoice/NL_ad26.wav",
-      "sha256": "37af74906edfec838c201c964c92e12eec6f21220aeff64c30150fb4e06f1253",
-      "duration_seconds": 6.98,
+      "sha256": "513fb7bf4e4efe75faced56344d1fbc4a297a780f847131003e2ea078bd398f5",
+      "duration_seconds": 7.11,
       "speech_start_seconds": 0.08,
-      "speech_end_seconds": 6.78
+      "speech_end_seconds": 6.9
     },
     "NL_ad27": {
       "file": "RadioHostVoice/NL_ad27.wav",
@@ -1780,17 +1801,17 @@
     },
     "NL_ad28": {
       "file": "RadioHostVoice/NL_ad28.wav",
-      "sha256": "13f0d136207eb17d50dfed9e650592f6d8ba30ba355bc702cf3d51b688ec377c",
-      "duration_seconds": 7.59,
-      "speech_start_seconds": 0.08,
-      "speech_end_seconds": 7.39
+      "sha256": "7c09bd74fd5ddc36411c6465ba6ddd8c8943b8c954f6edf270f1ce5c9f130406",
+      "duration_seconds": 7.7,
+      "speech_start_seconds": 0.4,
+      "speech_end_seconds": 7.5
     },
     "NL_ad29": {
       "file": "RadioHostVoice/NL_ad29.wav",
-      "sha256": "a8248b89e2a4d93b799baac8608be28a7558f6f6f5d31454da7ef7ddd4f8a318",
-      "duration_seconds": 6.91,
+      "sha256": "4e94bd288e4047b5714539dbed15cb58410d16c3ce2d7a26e05ca68fe6fd0469",
+      "duration_seconds": 6.04,
       "speech_start_seconds": 0.08,
-      "speech_end_seconds": 6.71
+      "speech_end_seconds": 5.84
     },
     "NL_sid00": {
       "file": "RadioHostVoice/NL_sid00.wav",
@@ -1889,6 +1910,90 @@
       "duration_seconds": 2.91,
       "speech_start_seconds": 0.08,
       "speech_end_seconds": 2.7
+    },
+    "NL_sid14": {
+      "file": "RadioHostVoice/NL_sid14.wav",
+      "sha256": "4b2d2d58f7a3f2103745ec4e248483933e0a6c793eac5b283dacde67ddf9a75d",
+      "duration_seconds": 2.92,
+      "speech_start_seconds": 0.08,
+      "speech_end_seconds": 2.78
+    },
+    "NL_sid15": {
+      "file": "RadioHostVoice/NL_sid15.wav",
+      "sha256": "17e28214441910a12c162c46a5fddc687c479c4d51ff4cc1e5a4f1f3cfd04b85",
+      "duration_seconds": 2.28,
+      "speech_start_seconds": 0.08,
+      "speech_end_seconds": 2.08
+    },
+    "NL_sid16": {
+      "file": "RadioHostVoice/NL_sid16.wav",
+      "sha256": "f583c95e0bf61dfcc9e659f9691ef2d982b1594bb3cb8a6a02dc19850490b38a",
+      "duration_seconds": 3.94,
+      "speech_start_seconds": 0.08,
+      "speech_end_seconds": 3.73
+    },
+    "NL_sid17": {
+      "file": "RadioHostVoice/NL_sid17.wav",
+      "sha256": "db227531c9b0504d2c3455310905e7a07e3d8194507201ee75a1240f215957e9",
+      "duration_seconds": 2.78,
+      "speech_start_seconds": 0.08,
+      "speech_end_seconds": 2.6
+    },
+    "NL_sid18": {
+      "file": "RadioHostVoice/NL_sid18.wav",
+      "sha256": "dd675706bdd9f905bdf3483dae1d15aaecd842161d6de4ace0d899e38f841d0f",
+      "duration_seconds": 3.02,
+      "speech_start_seconds": 0.08,
+      "speech_end_seconds": 2.82
+    },
+    "NL_sid19": {
+      "file": "RadioHostVoice/NL_sid19.wav",
+      "sha256": "f7065535087d08335ef884500eda27c8ad54836ebb7c005b5ce9d32f7667cf85",
+      "duration_seconds": 2.3,
+      "speech_start_seconds": 0.08,
+      "speech_end_seconds": 2.1
+    },
+    "NL_sid20": {
+      "file": "RadioHostVoice/NL_sid20.wav",
+      "sha256": "fb996ac8954c06af80f6b771275d5fcdeaab8fa87522e5113e04c5d44d45ff1e",
+      "duration_seconds": 2.92,
+      "speech_start_seconds": 0.08,
+      "speech_end_seconds": 2.72
+    },
+    "NL_sid21": {
+      "file": "RadioHostVoice/NL_sid21.wav",
+      "sha256": "205dd6021739479373e2ef2948a547cffe32c941d0ed96f90fe03c6d95a1bb73",
+      "duration_seconds": 3.7,
+      "speech_start_seconds": 0.08,
+      "speech_end_seconds": 3.5
+    },
+    "NL_sid22": {
+      "file": "RadioHostVoice/NL_sid22.wav",
+      "sha256": "3b86c6226cbe1cbef8c7503b2ec9e284c17e97233874c1640507efb5bc97558d",
+      "duration_seconds": 4.98,
+      "speech_start_seconds": 0.08,
+      "speech_end_seconds": 4.77
+    },
+    "NL_sid23": {
+      "file": "RadioHostVoice/NL_sid23.wav",
+      "sha256": "21533114d53a41845add76bd9612bb92995e28f9ed04116d2f3e5990fd14a274",
+      "duration_seconds": 4.93,
+      "speech_start_seconds": 0.08,
+      "speech_end_seconds": 4.72
+    },
+    "NL_sid25": {
+      "file": "RadioHostVoice/NL_sid25.wav",
+      "sha256": "8fbe291cc1adcb0ca5925b0cacc3fe5f75e55fb639a0bf024bc3a5dce2659398",
+      "duration_seconds": 3.41,
+      "speech_start_seconds": 0.35,
+      "speech_end_seconds": 3.21
+    },
+    "NL_sid27": {
+      "file": "RadioHostVoice/NL_sid27.wav",
+      "sha256": "98516c442f8b8d21f8cfe6f1f3706c9c063a01bf3d1204ecee8dbad39afd3580",
+      "duration_seconds": 3.85,
+      "speech_start_seconds": 0.3,
+      "speech_end_seconds": 3.64
     },
     "NL_rx_sheriff": {
       "file": "RadioHostVoice/NL_rx_sheriff.wav",
@@ -2078,6 +2183,13 @@
       "duration_seconds": 1.87,
       "speech_start_seconds": 0.08,
       "speech_end_seconds": 1.67
+    },
+    "AM_am08": {
+      "file": "RadioHostVoice/AM_am08.wav",
+      "sha256": "5b4a185a4b6ad5f1689ee908a7b795baee3bb829b7914ff561738fc0ff3c6db0",
+      "duration_seconds": 1.91,
+      "speech_start_seconds": 0.08,
+      "speech_end_seconds": 1.71
     },
     "AM_am09": {
       "file": "RadioHostVoice/AM_am09.wav",
@@ -2506,6 +2618,13 @@
       "speech_start_seconds": 0.08,
       "speech_end_seconds": 0.64
     },
+    "TB_m08": {
+      "file": "RadioHostVoice/TB_m08.wav",
+      "sha256": "c28a6ae0bd1fdd10cd0e59e88ac487b1bac823dfb7211d7205b044ec23fdfb6d",
+      "duration_seconds": 1.06,
+      "speech_start_seconds": 0.08,
+      "speech_end_seconds": 0.87
+    },
     "TB_m09": {
       "file": "RadioHostVoice/TB_m09.wav",
       "sha256": "39b55aff03d47fc93a32dcdecf66400f0e9c5002c9dfbb9cc4980c5b15705d2a",
@@ -2862,6 +2981,13 @@
       "duration_seconds": 2.41,
       "speech_start_seconds": 0.08,
       "speech_end_seconds": 2.3
+    },
+    "TF_calls1_before": {
+      "file": "RadioHostVoice/TF_calls1_before.wav",
+      "sha256": "f22b92ded55936f5006e522cdeb61ed436fcc70633b03411ac1239e6aaa37e71",
+      "duration_seconds": 0.56,
+      "speech_start_seconds": 0.08,
+      "speech_end_seconds": 0.36
     },
     "TF_calls1_after": {
       "file": "RadioHostVoice/TF_calls1_after.wav",

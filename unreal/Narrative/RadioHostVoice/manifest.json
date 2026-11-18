@@ -8,7 +8,7 @@
   "template": 91,
   "time_frame": 7,
   "time_part": 71,
-  "voice": 348
+  "voice": 362
  },
  "statistics_town": {
   "voice": 16
@@ -376,7 +376,7 @@
   },
   {
    "id": "NL_e37",
-   "text": "Wind's picking up a little. If your screen door is banging, it's not ghosts. It's the latch. Fix the latch.",
+   "text": "If your screen door is banging tonight, it's not ghosts. It's the latch. Fix the latch.",
    "source": "unreal/Signal47/Source/Signal47/Private/S47NightLine.cpp:67",
    "channel": "radio",
    "pack": "freeform",
@@ -466,7 +466,7 @@
   },
   {
    "id": "NL_e62",
-   "text": "You know it's spring in Caliche when the dust comes in under the door and the light's still on the floor at seven.",
+   "text": "You know you live in Caliche when there's dust on the windowsill an hour after you wiped it.",
    "source": "unreal/Signal47/Source/Signal47/Private/S47NightLine.cpp:77",
    "channel": "radio",
    "pack": "freeform",
@@ -529,7 +529,7 @@
   },
   {
    "id": "NL_e54",
-   "text": "Here's a tip for the night drivers. Roll the window down a crack. The cold keeps you honest.",
+   "text": "Here's a tip for the night drivers. Roll the window down a crack. The night air keeps you honest.",
    "source": "unreal/Signal47/Source/Signal47/Private/S47NightLine.cpp:84",
    "channel": "radio",
    "pack": "freeform",
@@ -1330,7 +1330,7 @@
   },
   {
    "id": "NL_h18_host",
-   "text": "Cold makes the iron talk. It does that in spring.",
+   "text": "Iron talks when the air cools off. It does that at night.",
    "source": "unreal/Signal47/Source/Signal47/Private/S47NightLine.cpp:186",
    "channel": "radio",
    "pack": "freeform",
@@ -2212,7 +2212,7 @@
   },
   {
    "id": "NL_ad12",
-   "text": "Now showing at the Plaza: The Long Way Back, with a picture before it about a talking mule. Seven o'clock, Friday and Saturday. Popcorn's a quarter.",
+   "text": "Now showing at the Plaza: Corporal Hubbard's Last Furlough, with a picture before it about a talking mule. Seven o'clock, Friday and Saturday. Popcorn's a quarter.",
    "source": "unreal/Signal47/Source/Signal47/Private/S47NightLine.cpp:399",
    "channel": "radio",
    "pack": "freeform",
@@ -2221,7 +2221,7 @@
   },
   {
    "id": "NL_ad13",
-   "text": "The Plaza on Main has a double feature Saturday: Dust Over Laredo and Sergeant Blake Rides Again. Kids under twelve half price, and no kicking the seats.",
+   "text": "The Plaza on Main has a double feature Saturday: Pinto Beans at Sundown and The Saddle Clerk Rides Again. Kids under twelve half price, and no kicking the seats.",
    "source": "unreal/Signal47/Source/Signal47/Private/S47NightLine.cpp:400",
    "channel": "radio",
    "pack": "freeform",
@@ -2230,7 +2230,7 @@
   },
   {
    "id": "NL_ad14",
-   "text": "This week at the Plaza: Moonlight on the River, a picture for grown-ups. That means kissing. Seven-thirty, and the balcony is open.",
+   "text": "This week at the Plaza: A Wedding at Coyote Wells, a picture for grown-ups. That means kissing. Seven-thirty, and the balcony is open.",
    "source": "unreal/Signal47/Source/Signal47/Private/S47NightLine.cpp:401",
    "channel": "radio",
    "pack": "freeform",
@@ -2275,7 +2275,7 @@
   },
   {
    "id": "NL_ad19",
-   "text": "Rio Abajo Implement in Socorro has used swathers, used balers and one used tractor that they swear runs. Ask for Gilbert.",
+   "text": "Saltgrass Implement in Socorro has used swathers, used balers and one used tractor that they swear runs. Ask for the man with the clipboard.",
    "source": "unreal/Signal47/Source/Signal47/Private/S47NightLine.cpp:406",
    "channel": "radio",
    "pack": "freeform",
@@ -2284,7 +2284,7 @@
   },
   {
    "id": "NL_ad20",
-   "text": "Lucero Tire and Battery in Socorro: when your battery dies on a cold morning, it's because it was already tired. Get a new one before it tells you.",
+   "text": "Two Ditches Tire and Battery in Socorro: when your battery dies on a cold morning, it's because it was already tired. Get a new one before it tells you.",
    "source": "unreal/Signal47/Source/Signal47/Private/S47NightLine.cpp:407",
    "channel": "radio",
    "pack": "freeform",
@@ -2302,7 +2302,7 @@
   },
   {
    "id": "NL_ad22",
-   "text": "Trujillo's Bakery on Main has bizcochitos every morning and wedding cakes by order. They ask that you order before the wedding.",
+   "text": "The Rolling Pin Bakery on Main has sweet rolls every morning and wedding cakes by order. They ask that you order before the wedding.",
    "source": "unreal/Signal47/Source/Signal47/Private/S47NightLine.cpp:409",
    "channel": "radio",
    "pack": "freeform",
@@ -2311,7 +2311,7 @@
   },
   {
    "id": "NL_ad23",
-   "text": "Vigil's Grocery has fresh tortillas daily, cold sodas and night crawlers in the cooler. Don't mix them up. Main Street, by the post office.",
+   "text": "The Corner Bell Grocery has fresh tortillas daily, cold sodas and night crawlers in the cooler. Don't mix them up. Main Street, by the post office.",
    "source": "unreal/Signal47/Source/Signal47/Private/S47NightLine.cpp:410",
    "channel": "radio",
    "pack": "freeform",
@@ -2329,7 +2329,7 @@
   },
   {
    "id": "NL_ad25",
-   "text": "Sandoval's Barber Shop is open Tuesday through Saturday. Flat tops, crew cuts, and whatever your mother says. Walk-ins welcome.",
+   "text": "The Plumb Line Barber Shop is open Tuesday through Saturday. Flat tops, crew cuts, and whatever your mother says. Walk-ins welcome.",
    "source": "unreal/Signal47/Source/Signal47/Private/S47NightLine.cpp:412",
    "channel": "radio",
    "pack": "freeform",
@@ -2338,7 +2338,7 @@
   },
   {
    "id": "NL_ad26",
-   "text": "Garcia Drilling has been finding water in this county for thirty years. If your well's gone dry, call them before you call the preacher.",
+   "text": "Deep Hole Drilling has been finding water in this county for thirty years. If your well's gone dry, call them before you call the preacher.",
    "source": "unreal/Signal47/Source/Signal47/Private/S47NightLine.cpp:413",
    "channel": "radio",
    "pack": "freeform",
@@ -2356,7 +2356,7 @@
   },
   {
    "id": "NL_ad28",
-   "text": "Baca Brothers Welding will fix your trailer hitch, your gate and your stock tank, and they'll tell you how you broke it. No charge for that part.",
+   "text": "Arc and Ember Welding will fix your trailer hitch, your gate and your stock tank, and they'll tell you how you broke it. No charge for that part.",
    "source": "unreal/Signal47/Source/Signal47/Private/S47NightLine.cpp:415",
    "channel": "radio",
    "pack": "freeform",
@@ -2365,7 +2365,7 @@
   },
   {
    "id": "NL_ad29",
-   "text": "Montoya's Hardware in Socorro has the new kerosene heaters in. For the nights when the propane runs out before the cold does.",
+   "text": "Sixpenny Hardware in Socorro has the new kerosene heaters in. For the nights when the propane runs out first.",
    "source": "unreal/Signal47/Source/Signal47/Private/S47NightLine.cpp:416",
    "channel": "radio",
    "pack": "freeform",
@@ -2499,9 +2499,135 @@
    "status": "voice"
   },
   {
+   "id": "NL_sid14",
+   "text": "Fourteen-twenty, Caliche, New Mexico. Night Line.",
+   "source": "unreal/Signal47/Source/Signal47/Private/S47NightLine.cpp:427",
+   "channel": "radio",
+   "pack": "freeform",
+   "kind": "station_id",
+   "status": "voice"
+  },
+  {
+   "id": "NL_sid15",
+   "text": "You've found fourteen-twenty. Stay a while.",
+   "source": "unreal/Signal47/Source/Signal47/Private/S47NightLine.cpp:427",
+   "channel": "radio",
+   "pack": "freeform",
+   "kind": "station_id",
+   "status": "voice"
+  },
+  {
+   "id": "NL_sid16",
+   "text": "This is the Night Line. Fourteen-twenty on your dial, and Earl at the board.",
+   "source": "unreal/Signal47/Source/Signal47/Private/S47NightLine.cpp:428",
+   "channel": "radio",
+   "pack": "freeform",
+   "kind": "station_id",
+   "status": "voice"
+  },
+  {
+   "id": "NL_sid17",
+   "text": "Fourteen-twenty AM. Caliche's own, after dark.",
+   "source": "unreal/Signal47/Source/Signal47/Private/S47NightLine.cpp:428",
+   "channel": "radio",
+   "pack": "freeform",
+   "kind": "station_id",
+   "status": "voice"
+  },
+  {
+   "id": "NL_sid18",
+   "text": "Night Line, fourteen-twenty. Phones open, coffee on.",
+   "source": "unreal/Signal47/Source/Signal47/Private/S47NightLine.cpp:429",
+   "channel": "radio",
+   "pack": "freeform",
+   "kind": "station_id",
+   "status": "voice"
+  },
+  {
+   "id": "NL_sid19",
+   "text": "You're with Earl on fourteen-twenty, Caliche.",
+   "source": "unreal/Signal47/Source/Signal47/Private/S47NightLine.cpp:429",
+   "channel": "radio",
+   "pack": "freeform",
+   "kind": "station_id",
+   "status": "voice"
+  },
+  {
+   "id": "NL_sid20",
+   "text": "Fourteen-twenty, the Night Line. For whoever's still up.",
+   "source": "unreal/Signal47/Source/Signal47/Private/S47NightLine.cpp:430",
+   "channel": "radio",
+   "pack": "freeform",
+   "kind": "station_id",
+   "status": "voice"
+  },
+  {
+   "id": "NL_sid21",
+   "text": "This is fourteen-twenty, Caliche. Turn it up a little. There, that's better.",
+   "source": "unreal/Signal47/Source/Signal47/Private/S47NightLine.cpp:430",
+   "channel": "radio",
+   "pack": "freeform",
+   "kind": "station_id",
+   "status": "voice"
+  },
+  {
+   "id": "NL_sid22",
+   "text": "The Night Line, on fourteen-twenty. We play records and we answer the phone. That's the whole show.",
+   "source": "unreal/Signal47/Source/Signal47/Private/S47NightLine.cpp:431",
+   "channel": "radio",
+   "pack": "freeform",
+   "kind": "station_id",
+   "status": "voice"
+  },
+  {
+   "id": "NL_sid23",
+   "text": "Fourteen-twenty, Caliche. If you're driving, keep your eyes on the road and your ears on us.",
+   "source": "unreal/Signal47/Source/Signal47/Private/S47NightLine.cpp:431",
+   "channel": "radio",
+   "pack": "freeform",
+   "kind": "station_id",
+   "status": "voice"
+  },
+  {
+   "id": "NL_sid24",
+   "text": "Night Line. Fourteen-twenty AM. Same station your folks listened to.",
+   "source": "unreal/Signal47/Source/Signal47/Private/S47NightLine.cpp:432",
+   "channel": "radio",
+   "pack": "freeform",
+   "kind": "station_id",
+   "status": "voice"
+  },
+  {
+   "id": "NL_sid25",
+   "text": "This is fourteen-twenty, the little station on the hill in Caliche.",
+   "source": "unreal/Signal47/Source/Signal47/Private/S47NightLine.cpp:432",
+   "channel": "radio",
+   "pack": "freeform",
+   "kind": "station_id",
+   "status": "voice"
+  },
+  {
+   "id": "NL_sid26",
+   "text": "Fourteen-twenty, the Night Line. We'll be here when you get where you're going.",
+   "source": "unreal/Signal47/Source/Signal47/Private/S47NightLine.cpp:433",
+   "channel": "radio",
+   "pack": "freeform",
+   "kind": "station_id",
+   "status": "voice"
+  },
+  {
+   "id": "NL_sid27",
+   "text": "You're tuned to fourteen-twenty, Caliche. Thanks for keeping us company.",
+   "source": "unreal/Signal47/Source/Signal47/Private/S47NightLine.cpp:433",
+   "channel": "radio",
+   "pack": "freeform",
+   "kind": "station_id",
+   "status": "voice"
+  },
+  {
    "id": "NL_rx_sheriff",
    "text": "The sheriff's office called to say thank you to whoever's keeping that log out at the observatory. I don't know what that means. I'm passing it on.",
-   "source": "unreal/Signal47/Source/Signal47/Private/S47NightLine.cpp:608",
+   "source": "unreal/Signal47/Source/Signal47/Private/S47NightLine.cpp:617",
    "channel": "radio",
    "pack": "freeform",
    "kind": "host",
@@ -2510,7 +2636,7 @@
   {
    "id": "NL_op_late",
    "text": "Getting on toward four. A few more records, and then the anthem.",
-   "source": "unreal/Signal47/Source/Signal47/Private/S47NightLine.cpp:685",
+   "source": "unreal/Signal47/Source/Signal47/Private/S47NightLine.cpp:694",
    "channel": "radio",
    "pack": "freeform",
    "kind": "host",
@@ -2519,7 +2645,7 @@
   {
    "id": "NL_rd_trust",
    "text": "The deputy asked me to say he'll swing by the dishes tonight, so the night crew knows it's him at the gate.",
-   "source": "unreal/Signal47/Source/Signal47/Private/S47NightLine.cpp:510",
+   "source": "unreal/Signal47/Source/Signal47/Private/S47NightLine.cpp:517",
    "channel": "radio",
    "pack": "freeform",
    "kind": "road_trust",
@@ -2528,7 +2654,7 @@
   {
    "id": "NL_op_rec",
    "text": "This is the Night Line on fourteen-twenty, Caliche. We are on till four.",
-   "source": "unreal/Signal47/Source/Signal47/Private/S47NightLine.cpp:654",
+   "source": "unreal/Signal47/Source/Signal47/Private/S47NightLine.cpp:663",
    "channel": "radio",
    "pack": "freeform",
    "kind": "station_call",
@@ -3497,7 +3623,7 @@
   {
    "id": "NL_op_on",
    "text": "Good evening. This is fourteen-twenty, Caliche, New Mexico, and this is the Night Line. I'm Earl, and I'm with you till four. It's {time}.",
-   "source": "unreal/Signal47/Source/Signal47/Private/S47NightLine.cpp:649",
+   "source": "unreal/Signal47/Source/Signal47/Private/S47NightLine.cpp:658",
    "channel": "radio",
    "pack": "freeform",
    "kind": "station_call",
@@ -3509,7 +3635,7 @@
   {
    "id": "NL_op_rec_time",
    "text": "It's {time} in Caliche.",
-   "source": "unreal/Signal47/Source/Signal47/Private/S47NightLine.cpp:655",
+   "source": "unreal/Signal47/Source/Signal47/Private/S47NightLine.cpp:664",
    "channel": "radio",
    "pack": "freeform",
    "kind": "station_call",
@@ -3521,7 +3647,7 @@
   {
    "id": "NL_rx_big0",
    "text": "Phones haven't quit since the other night. Everybody saw it {where}, and nobody saw the same thing. I'll take your calls. I won't take sides.",
-   "source": "unreal/Signal47/Source/Signal47/Private/S47NightLine.cpp:593",
+   "source": "unreal/Signal47/Source/Signal47/Private/S47NightLine.cpp:602",
    "channel": "radio",
    "pack": "freeform",
    "kind": "last_nights",
@@ -3533,7 +3659,7 @@
   {
    "id": "NL_rx_big1",
    "text": "Still getting calls about the other night, {where}. The sheriff's office says to quit calling the sheriff's office.",
-   "source": "unreal/Signal47/Source/Signal47/Private/S47NightLine.cpp:594",
+   "source": "unreal/Signal47/Source/Signal47/Private/S47NightLine.cpp:603",
    "channel": "radio",
    "pack": "freeform",
    "kind": "last_nights",
@@ -3545,7 +3671,7 @@
   {
    "id": "NL_rx_big2",
    "text": "A few of you are still asking about the other night, {where}. I don't know any more than you do. Less, probably.",
-   "source": "unreal/Signal47/Source/Signal47/Private/S47NightLine.cpp:595",
+   "source": "unreal/Signal47/Source/Signal47/Private/S47NightLine.cpp:604",
    "channel": "radio",
    "pack": "freeform",
    "kind": "last_nights",
@@ -3557,7 +3683,7 @@
   {
    "id": "NL_rx_tip0",
    "text": "Phones lit up after that note from the dishes about {place}. Most of you saw nothing. One of you saw a coyote. Thank you all the same.",
-   "source": "unreal/Signal47/Source/Signal47/Private/S47NightLine.cpp:602",
+   "source": "unreal/Signal47/Source/Signal47/Private/S47NightLine.cpp:611",
    "channel": "radio",
    "pack": "freeform",
    "kind": "last_nights",
@@ -3569,7 +3695,7 @@
   {
    "id": "NL_rx_tip1",
    "text": "About that note from out at the dishes, {place}: nobody's called to say they saw a thing. I'm reading that as good news.",
-   "source": "unreal/Signal47/Source/Signal47/Private/S47NightLine.cpp:603",
+   "source": "unreal/Signal47/Source/Signal47/Private/S47NightLine.cpp:612",
    "channel": "radio",
    "pack": "freeform",
    "kind": "last_nights",
@@ -3581,7 +3707,7 @@
   {
    "id": "NL_rx_tip2",
    "text": "Whoever's working nights at the dishes, folks are still talking about {place}. You've given this town something to do.",
-   "source": "unreal/Signal47/Source/Signal47/Private/S47NightLine.cpp:604",
+   "source": "unreal/Signal47/Source/Signal47/Private/S47NightLine.cpp:613",
    "channel": "radio",
    "pack": "freeform",
    "kind": "last_nights",
@@ -3593,7 +3719,7 @@
   {
    "id": "NL_rx_land",
    "text": "Sheriff's office says they had a couple of calls last night about lights coming down low%s,%s. Flares off the range, they figure. That's what they figure.",
-   "source": "unreal/Signal47/Source/Signal47/Private/S47NightLine.cpp:614",
+   "source": "unreal/Signal47/Source/Signal47/Private/S47NightLine.cpp:623",
    "channel": "radio",
    "pack": "freeform",
    "kind": "last_nights",
@@ -3606,7 +3732,7 @@
   {
    "id": "NL_rx_burst",
    "text": "Some of you lost the TV picture last night%s. Snow for a second, then back. If you live%s, that was you.",
-   "source": "unreal/Signal47/Source/Signal47/Private/S47NightLine.cpp:615",
+   "source": "unreal/Signal47/Source/Signal47/Private/S47NightLine.cpp:624",
    "channel": "radio",
    "pack": "freeform",
    "kind": "last_nights",
@@ -3619,7 +3745,7 @@
   {
    "id": "NL_rx_dark",
    "text": "Caliche lost the lights last night%s. The co-op says it was a transformer. The co-op always says it was a transformer.",
-   "source": "unreal/Signal47/Source/Signal47/Private/S47NightLine.cpp:616",
+   "source": "unreal/Signal47/Source/Signal47/Private/S47NightLine.cpp:625",
    "channel": "radio",
    "pack": "freeform",
    "kind": "last_nights",
@@ -3632,7 +3758,7 @@
   {
    "id": "NL_weather",
    "text": "Socorro County weather. Tonight {sky}, low around {low}. {wind}",
-   "source": "unreal/Signal47/Source/Signal47/Private/S47NightLine.cpp:479",
+   "source": "unreal/Signal47/Source/Signal47/Private/S47NightLine.cpp:486",
    "channel": "radio",
    "pack": "freeform",
    "kind": "weather",
@@ -5096,7 +5222,7 @@
   {
    "id": "TF_op_on_before",
    "text": "Good evening. This is fourteen-twenty, Caliche, New Mexico, and this is the Night Line. I'm Earl, and I'm with you till four. It's",
-   "source": "unreal/Signal47/Source/Signal47/Private/S47NightLine.cpp:649",
+   "source": "unreal/Signal47/Source/Signal47/Private/S47NightLine.cpp:658",
    "channel": "radio",
    "pack": "freeform",
    "kind": "time_frame",
@@ -5105,7 +5231,7 @@
   {
    "id": "TF_op_rec_time_after",
    "text": "in Caliche.",
-   "source": "unreal/Signal47/Source/Signal47/Private/S47NightLine.cpp:655",
+   "source": "unreal/Signal47/Source/Signal47/Private/S47NightLine.cpp:664",
    "channel": "radio",
    "pack": "freeform",
    "kind": "time_frame",
@@ -5300,7 +5426,7 @@
    "capitalize": false,
    "before": "TF_op_on_before",
    "after": null,
-   "source": "unreal/Signal47/Source/Signal47/Private/S47NightLine.cpp:649"
+   "source": "unreal/Signal47/Source/Signal47/Private/S47NightLine.cpp:658"
   },
   {
    "id": "NL_op_rec_time",
@@ -5309,7 +5435,7 @@
    "capitalize": false,
    "before": "TF_calls1_before",
    "after": "TF_op_rec_time_after",
-   "source": "unreal/Signal47/Source/Signal47/Private/S47NightLine.cpp:655"
+   "source": "unreal/Signal47/Source/Signal47/Private/S47NightLine.cpp:664"
   }
  ]
 }
