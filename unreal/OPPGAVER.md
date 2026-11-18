@@ -2,6 +2,10 @@
 
 **Status: Gjeldende** · Denne filen fører eierskap, filansvar og tunge kjørevinduer. Samlet [status](../Docs/Active/STATUS.md), [TODO](../Docs/Active/TODO.md) og [beslutninger](../Docs/Active/DECISIONS.md) oppdateres i Docs/Active.
 
+## Feltnotatbok 18. november, Codex
+
+`claude/notebook-20261118` er testet og flettet lokalt i `claude/freeform-20261112` som `06cc0fdd4`. Videre pakking kan bruke integrasjonsgrenen. Samme hovedkopi og eksisterende Unreal-mellomfiler, ingen ny arbeidskopi.
+
 ## Opprydding 15. november ca. 07:40, Claude Code
 
 Tom: «Rydd PC og filer.» Fjernet 147 testprofiler i `/tmp` (2,8 GB summert), pakkerestene `candidate` og `generated-open-order` i d70 og d71 (kvitteringer beholdt), og 403 lokale git-grener som allerede er flettet inn i `claude/freeform-20261112` (bare lokale referanser; remote og ufullførte, f.eks. `codex/xbox-controller`, står). Beholdt pakker: d74 (gjeldende), d73, d72. Ledig: 120 GB (Btrfs deler blokker, så summert størrelse er større enn frigjort plass). Hovedkopien ren, ingen ekstra arbeidskopier.
