@@ -16,6 +16,7 @@
 - [Gameplay: gjennomgang av d38](Gameplay/GJENNOMGANG_D38_2026-11-09.md): natta minutt for minutt, økonomien kjørt, sømmene mellom jobb, etterforskning og skrekk, eskaleringskurven og topp 10 mangler.
 - [Gameplay: sammenfletting av dagens systemer](Gameplay/SAMMENFLETTING_2026-11-09.md): én kjede (jobb, hvor, ut, hjem, sak, lønn) uten nye mekanikker, tre faste belønninger og de seks problemene fra d38 løst med det som finnes.
 - [Avvist] [Gameplay: helhetlig design og 1986 som mekanikk](Gameplay/HELHETLIG_DESIGN_1986_2026-11-09.md): syntesen av alle gameplay-dokumentene 9. november. Sju pilarer, 1986-ting som mekanikk (ur, blyantkryss, sendedøgn), én løkke for natt, uke og måned, ukesakene som serie, økonomirettinger, plan i tolv trinn og fem spørsmål til Tom.
+- [Gameplay: UFO- og bortføringsmotiver](Gameplay/UFO_MOTIVER_2026-11-06.md): motiver (ikke fakta) fra beretninger om bortføring og nærkontakt, flyttet fra TODO.
 - [Gameplay: agent-harness, logiske brister og konkrete forbedringsforslag](Gameplay/WORKFLOW_REVIEW.md), med kildeanalyse, avgrenset lagringslesing og oppdatert VotV-kontroll 2. november.
 
 - [MotionBricks: genererte bevegelsesoverganger, retargeting og bakte klipp](MotionBricks/README.md), festet NVIDIA-kilde; lokal integrasjon UNVERIFIED.

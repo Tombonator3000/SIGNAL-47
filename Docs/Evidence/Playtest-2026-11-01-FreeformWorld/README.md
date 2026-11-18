@@ -2,7 +2,7 @@
 
 **Status:** Referanse, åpne spillerfunn. **Gjelder:** Toms Freeform-spillprøve. **Sist kontrollert:** 1. november 2026.
 
-Originalbildene er kopiert uendret fra Toms vedlegg. Kildebygg og tekniske årsaker er ikke fastslått av bildene alene. De åpne oppgavene føres i [TODO](../../Active/TODO.md#nye-freeform-spillfunn-1-november-survey-station-rute-motell-og-gård). Dette er observasjoner og bestillinger, ikke ferdige rettelser.
+Originalbildene er kopiert uendret fra Toms vedlegg. Kildebygg og tekniske årsaker er ikke fastslått av bildene alene. De åpne oppgavene føres i [TODO](../../Active/TODO.md). Dette er observasjoner og bestillinger, ikke ferdige rettelser.
 
 - [1. Survey Station01: modelluttrykk, grov vegetasjon/terreng og lukket port.](01-survey-station-exterior.png)
 - [2. Veien fra Survey Station01: svært tomt område og svarte terrengfelter.](02-survey-road-black-terrain.png)
