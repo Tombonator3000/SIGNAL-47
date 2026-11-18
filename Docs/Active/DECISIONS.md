@@ -18,6 +18,15 @@ Kode: `close-encounters-20261118`, installert i d114 (0.9.114). Ikke sett i spil
 - **Én port for bortføring:** alle bortføringer går gjennom samme port, betaling skjer én gang, og lederne følger faren.
 - **Stemmer:** ingen del av spillet leser en stemmeklon av en virkelig person. 1420 (Night Line) og Earl i byen bruker de egne designede bankene `radiohost` og `radiohost-town`. Klonene `artbell` og `artbell-town` ble fjernet 18. nov 2026 etter Toms avgjørelse (import, casting og proveniensmapper er ute av Git; filene forsvant med nettutgaven samme dag).
 
+## Tom 18. november: Earl, bilutstyr, Dale og notatboka
+
+- **Earls stemme:** `radiohost_weathered` (Toms valg) på 1420 og i byen. Earl skal ha samme følelse og stemning som de gamle nattradioprogrammene, men aldri en klon av en ekte person.
+- **Ekstralys på jeepen:** modellert og synlig bare når de er kjøpt i bilbutikken (`truck_lamps` $40, `truck_lightbar` $75).
+- **Spotlys på veltebøylen ($35):** håndholdt lys til signalering. Blink med det teller for CE-5 bare ved ekte F-trykk.
+- **Radio, CB og tenning** slås av og på med pekeklikk i bilen. Walkie kanal 3 svarer også på CE-5.
+- **Dales opptak:** fem FF_ASK-opptak med små ASR-avvik (stedsnavn, nesten-like ord) er godtatt av Tom («godta dale»). Godkjenningen gjelder bare filene med de lagrede sha256-verdiene i `asr-review.json`; nye opptak krever ny godkjenning.
+- **Notatboka:** Codex' tegnede grafikk ([FieldNotebook](../Design/World/FieldNotebook/DESIGN.md)) er grunnlaget. Kritikere vurderer resultatet mot designet før større endringer.
+
 ## Tom 17. november: oppstartsbåndet
 
 Tom 17. november: oppstartsteksten («SARO / SYSTEM INITIALIZATION») og «PRESS ANY KEY» henger igjen fra webspillet og skal bort. I stedet starter spillet som en VHS-kassett sent på kvelden på 1980-tallet. Kode: `BUMPER-20261117`.

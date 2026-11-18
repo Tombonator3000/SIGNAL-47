@@ -6,11 +6,29 @@ Dette er den samlede statusinngangen. [TODO](TODO.md) fører åpne oppgaver; [DE
 
 **Nettutgaven fjernet 18. november (Tom):** `web/` er ute av repoet. Lyd og bilder Unreal fortsatt importerer ligger nå i `unreal/AudioSource` og `unreal/ArtSource/ScreenArt`; se [DECISIONS](DECISIONS.md).
 
-## Lokalt verifisert, venter på pakket bygg
+## Installert 18. november (dagskiftet, d116–d128): versjon 0.9.116–0.9.128 på `claude/freeform-20261112`
 
-- Feltnotatboka på `claude/freeform-20261112` (`06cc0fdd4`). Vannrette faner, lesbarere registre, rullbare originaler og Events på tastatur og kontroller. Unreal Editor-bygget, selvtesten med 6971 sjekker og skjermbildeturen med 11 oppslag bestod. [Designgrunnlag](../Design/World/FieldNotebook/DESIGN.md).
+Alle gikk gjennom flettegaten, ble pakket, røyktestet som kandidat og installert. Gate: **rask** (bygg og selvtest) unntatt d127 (**full**). Normalreisen er ikke kjørt etter d114. Ikke spilt av Tom unntatt det han har meldt om underveis (alienlyder «bra», jazz og nattpiano borte, sideband bra, jeep «begynner å se bra ut»).
 
-## Installert 18. november kl. 06:43 (d115): versjon 0.9.115, `151d3b4c` på `claude/freeform-20261112`
+| Bygg | Versjon | Installert | Gate | Levert |
+|---|---|---|---|---|
+| d116 | 0.9.116 | 18. nov morgen | rask | Bildetur `-S47VehicleViews` for bilene. |
+| d117 | 0.9.117 | 18. nov 08:33 | rask | Radio, CB og tenning slås av og på med pekeklikk i bilen; walkie kanal 3 svarer også på 5. grad. |
+| d118 | 0.9.118 | 18. nov 08:55 | rask | Alienstemmer og -lyder; TODO-revisjonen. |
+| d119 | 0.9.119 | 18. nov 09:19 | rask | Film leveres til fremkalling på Caliche Drug, hovavtrykk, rettet kamera i bildeturen. |
+| d120 | 0.9.120 | 18. nov 11:38 | rask | Dale varsler om 5. grad; mer radioinnhold og Earl med `radiohost_weathered`; walkie kanal 2/3 og datoregler for 1986. |
+| d121 | 0.9.121 | 18. nov 12:06 | rask | Viltkamera. |
+| d122 | 0.9.122 | 18. nov 12:36 | rask | Jeep 2 r11; ekstralys kjøpes i bilbutikken (`truck_lamps` $40, `truck_lightbar` $75) og vises bare når de er kjøpt. |
+| d123 | 0.9.123 | 18. nov 12:59 | rask | Notatboka: NOW og WHO & WHAT, bildetur `-S47NotebookViews`. |
+| d124 | 0.9.124 | 18. nov 13:15 | rask | Gården: mer liv inne og ute (`Content/Lived/Farmyard`). |
+| d125 | 0.9.125 | 18. nov 13:57 | rask | Jeep 2 r14 (flere detaljer); Codex' notatbokendringer. |
+| d126 | 0.9.126 | 18. nov 14:13 | rask | Håndholdt spotlys på veltebøylen ($35); blink med det teller for 5. grad bare ved ekte F-trykk. |
+| d127 | 0.9.127 | 18. nov 14:41 | **full** | Art Bell-bankene ute av spill og pakke; nettutgaven (`web/`) fjernet, data flyttet til `unreal/AudioSource` og `unreal/ArtSource/ScreenArt`. |
+| d128 | 0.9.128 | 18. nov 15:08 | rask | Notatboka med Codex' tegnede grafikk (bok, papir, faner, post-it, bevisark, kitikoner) og første kritikerretting; Dales fem siste FF_ASK-opptak (godkjent av Tom). |
+
+- **Stemmer:** ingen stemmeklon av en virkelig person ligger lenger i spillet eller pakka for Earl. `serling`, `stack` og `stanton` er fortsatt importert; Tom avgjør (TODO).
+
+## Tidligere: installert 18. november kl. 06:43 (d115): versjon 0.9.115, `151d3b4c` på `claude/freeform-20261112`
 
 Leveransene d99–d115 kom fra kvelden 17. november og natten til 18. november. Alle gikk gjennom flettegaten, pakket, røyktestet som kandidat og installert. Gate: **rask** (bygg og selvtest) for alle unntatt d114 (**full**). **Normalreisen bestod (JOURNEY PASS) på d110 og d114**; de tunge prøvene (mottaker, bevis, regresjon) bestod på d108. Ikke spilt av Tom; ingenting av dette er hørt eller sett av ham.
 
