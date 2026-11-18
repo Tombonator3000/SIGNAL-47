@@ -44,6 +44,8 @@ bool FS47IndoorDread::AtSaroScreen() const
  return M&&M->Freeform&&M->Web&&M->Player&&M->Web->Area()==TEXT("saro")&&InSaroBuilding()&&M->Freeform->TerminalOnGlass()&&SS47ScreenView::AnyWorldScreenSettled();
 }
 
+TOptional<FVector> FS47IndoorDread::ScreenTallChest() const{return bScreenTall?TOptional<FVector>(ScreenTallFeet+FVector(0,TallChestM,0)):TOptional<FVector>();}
+
 bool FS47IndoorDread::ScreenTallDanger() const
 {
  if(!M||!M->Freeform)return true;

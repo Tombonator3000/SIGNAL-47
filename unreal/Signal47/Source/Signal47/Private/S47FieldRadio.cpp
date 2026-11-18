@@ -31,6 +31,8 @@
 #include "S47Seen.h"
 #include "S47Props.h"
 #include "S47DaleVoice.h"
+#include "S47DoorLoop.h"
+#include "S47GreyErrand.h"
 #include "Components/BoxComponent.h"
 #include "Components/StaticMeshComponent.h"
 #include "Engine/StaticMesh.h"
@@ -477,7 +479,8 @@ void FS47FieldRadio::Pattern(int32 Keys)
   for(int32 I=0;I<N;++I)M->Audio->Beep(1850.f,.018f,.09f,float(Lead+I*Gap),TEXT("square"));
   S47FieldRadioSet::Squelch(M->Audio,Len,.3,.1,true);
  }
- Then=[this]{if(M&&M->Audio&&bOwned&&!bLeftOut&&Chan==3&&!Sound.Message(M->Audio))S47FieldRadioSet::FarOver(M->Audio,1.6);};ThenIn=ClicksEnd+.15;
+ // ALIEN-VOICES-20261118 (CE-5): the voice under the hiss is the almost-voice in the set's band; without audio, as before
+ Then=[this]{if(M&&M->Audio&&bOwned&&!bLeftOut&&Chan==3&&!S47AlienVoice::Moment(M->Audio,ES47Appearance::WalkieAnswer)&&!Sound.Message(M->Audio))S47FieldRadioSet::FarOver(M->Audio,1.6);};ThenIn=ClicksEnd+.15;
  if(M->UI)M->UI->Toast(Head(3)+FString::Printf(TEXT(": a carrier comes up, and %d clicks in it, spaced as yours. Then something like a voice under the hiss."),N),6);
  UE_LOG(LogTemp,Display,TEXT("S47: walkie channel 3: a carrier clicks the player's %d keys back"),N);
 }
@@ -722,30 +725,30 @@ bool FS47FieldRadio::InView(const FVector& At) const
 TArray<FS47FieldRadio::FPresence> FS47FieldRadio::Nearby() const
 {
  TArray<FPresence> Out;
- auto Add=[&](const FVector& At,bool Hunt,bool Shown=true){Out.Add({At,true,Shown && InView(At),Hunt});};
+ auto Add=[&](const FVector& At,bool Hunt,bool Shown=true,ES47Appearance Who=ES47Appearance::Num){Out.Add({At,true,Shown && InView(At),Hunt,Who});};
  if(M->Night && M->Night->Glimpses)
  {
   const auto G=M->Night->Glimpses;
   for(const auto& A:G->Individuals())
-   Add(A.Eye,A.State==FS47RoswellBrain::EState::Hunt || A.State==FS47RoswellBrain::EState::Contact,A.bRendered);
-  if(G->Visible() && G->Individuals().IsEmpty()) Add(G->Position()+FVector(0,.85,0),false);
+   Add(A.Eye,A.State==FS47RoswellBrain::EState::Hunt || A.State==FS47RoswellBrain::EState::Contact,A.bRendered,ES47Appearance::Glimpse);
+  if(G->Visible() && G->Individuals().IsEmpty()) Add(G->Position()+FVector(0,.85,0),false,true,ES47Appearance::Glimpse);
  }
  if(M->Spine)
  {
   const auto& A=M->Spine->Secure();
   if(A.BodyShown() && A.Body()!=FS47SC04::EBody::Away)
-   Add(A.BodyHead(),A.Body()==FS47SC04::EBody::Chase || A.Body()==FS47SC04::EBody::Grab);
+   Add(A.BodyHead(),A.Body()==FS47SC04::EBody::Chase || A.Body()==FS47SC04::EBody::Grab,true,ES47Appearance::Hunter);
   const auto& B=M->Spine->Searched();
   if(B.BodyShown() && B.Body()!=FS47SC11::EBody::Away)
-   Add(B.BodyHead(),B.Body()==FS47SC11::EBody::Chase || B.Body()==FS47SC11::EBody::Grab);
+   Add(B.BodyHead(),B.Body()==FS47SC11::EBody::Chase || B.Body()==FS47SC11::EBody::Grab,true,ES47Appearance::Hunter);
  }
  if(M->Horror && M->Horror->Threat)
  {
   const auto& A=*M->Horror->Threat;
   if(A.Active() && A.Appeared() && !A.Gone() && !A.Withdrawn())
-   Add(A.EyePosition(),A.State()==FS47HorrorThreat::EState::Chase || A.State()==FS47HorrorThreat::EState::Capture);
+   Add(A.EyePosition(),A.State()==FS47HorrorThreat::EState::Chase || A.State()==FS47HorrorThreat::EState::Capture,true,ES47Appearance::Hunter);
  }
- if(M->DevEvents) if(auto At=M->DevEvents->PalePresence()) Add(*At,false);
+ if(M->DevEvents) if(auto At=M->DevEvents->PalePresence()) Add(*At,false,true,ES47Appearance::Hunter);
  // D45-20261110: F10's look-only walks are heard as any body is (they never moved the music before).
  if(M->DevEvents) for(const FVector& GaitHead:M->DevEvents->GaitPresence()) Add(GaitHead,false);
  if(M->IsFreeform()&&M->Freeform)
@@ -753,12 +756,41 @@ TArray<FS47FieldRadio::FPresence> FS47FieldRadio::Nearby() const
   if(M->Freeform->FarmSite)
   {
    // D45-20261110: hunting only while it walks at the player near by; standing off it was the chase's music at 34 m.
-   if(auto At=M->Freeform->FarmSite->VisitBodyEye()) Add(*At,M->Freeform->FarmSite->VisitBodyComing());
+   // ALIEN-VOICES-20261118: the visit's kind (0 the small ones, 1 the crab, 2 the Tall One) is its voice
+   const int32 Kind=M->Freeform->FarmSite->VisitKind();
+   const ES47Appearance Who=Kind==1?ES47Appearance::FarmPale:Kind==2?ES47Appearance::FarmTall:ES47Appearance::FarmRoswell;
+   if(auto At=M->Freeform->FarmSite->VisitBodyEye()) Add(*At,M->Freeform->FarmSite->VisitBodyComing(),true,Who);
    // No body yet: it breaks up on the place itself. Heard, never seen.
-   if(auto At=M->Freeform->FarmSite->VisitWarningAt()) Add(*At,false,false);
+   if(auto At=M->Freeform->FarmSite->VisitWarningAt()) Add(*At,false,false,Who);
   }
-  if(M->Freeform->Taken) if(auto At=M->Freeform->Taken->RadioAt()) Add(*At,false,false);
-  if(M->Freeform->IndoorDread) if(auto At=M->Freeform->IndoorDread->PeekEye()) Add(*At,false);
+  if(M->Freeform->Taken) if(auto At=M->Freeform->Taken->RadioAt()) Add(*At,false,false,ES47Appearance::Taken);
+  if(M->Freeform->IndoorDread) if(auto At=M->Freeform->IndoorDread->PeekEye()) Add(*At,false,true,ES47Appearance::IndoorPeek);
+ }
+ return Out;
+}
+TArray<FS47AlienVoices::FBody> FS47FieldRadio::AlienBodies(const TArray<FPresence>& Near) const
+{
+ TArray<FS47AlienVoices::FBody> Out;
+ for(const FPresence& P:Near)if(P.bActive&&P.Who!=ES47Appearance::Num)Out.Add({P.At,P.Who,P.bHunting});
+ if(!M||!M->IsFreeform()||!M->Freeform)return Out;
+ if(FS47IndoorDread* D=M->Freeform->IndoorDread.Get())
+ {
+  // at the door: behind it while it tries the handle and waits (heard through it), then where it stands
+  const FS47DoorVisit& V=D->Door();
+  if(const TOptional<FVector> Eye=V.BodyEye())Out.Add({*Eye,ES47Appearance::DoorVisit,false});
+  else if(V.StageNow()==FS47DoorVisit::EStage::Trying||V.StageNow()==FS47DoorVisit::EStage::Waiting||V.StageNow()==FS47DoorVisit::EStage::Holding)
+   Out.Add({V.DoorMiddle()+V.DoorOutward()*.6+FVector(0,1.,0),ES47Appearance::DoorVisit,false});
+  if(const TOptional<FVector> Chest=D->ScreenTallChest())Out.Add({*Chest,ES47Appearance::ScreenTall,false});
+ }
+ if(M->Freeform->DoorLoop)if(const TOptional<FVector> At=M->Freeform->DoorLoop->OutsideAt())
+ {
+  const ES47Taker W=M->Freeform->DoorLoop->OutsideWho();
+  Out.Add({*At,W==ES47Taker::Tall?ES47Appearance::FarmTall:W==ES47Taker::Crab?ES47Appearance::FarmPale:ES47Appearance::DoorLoop,true});
+ }
+ if(S47GreyErrand::Active(M))
+ {
+  TArray<TPair<FVector,UPrimitiveComponent*>> Heads;S47GreyErrand::PhotoBodies(M,Heads);
+  for(const auto& H:Heads)Out.Add({H.Key,ES47Appearance::GreyErrand,false});
  }
  return Out;
 }
@@ -870,7 +902,8 @@ void FS47FieldRadio::Step(double Dt)
  if(Hit.IsValid()) Hit->SetCollisionEnabled(Shown?ECollisionEnabled::QueryOnly:ECollisionEnabled::NoCollision);
  const bool Held=!Play || M->bPausedByMenu || (M->ModalOpen() && !(M->Audio && M->Audio->ReceiverMonitorOn())) || !M->Story || M->Story->IsPaused() || M->Story->IsCinematic();
  Sound.Hold(Held);
- if(Held || !M->Player) return;
+ // ALIEN-VOICES-20261118: held, the bodies' voices go down at once (their own fade) and start nothing
+ if(Held || !M->Player) { if(M->Audio) AlienVoices.Step(M->Audio,FVector::ZeroVector,{},Dt,true); return; }
  // CB-ONLY-REAL-20261116 (Tom): the CB under the dash no longer keeps a channel of its own; it sounds only with a caller's words
  // (CbSay: the hints and the everyday talk of FS47RadioTips, the scripts, the happenings)
  StepHand(Dt);
@@ -879,6 +912,8 @@ void FS47FieldRadio::Step(double Dt)
  // The cues and the music keep to the short range. In Freeform the set itself hears them from further off.
  const double Reach=M->IsFreeform()?FreeformReach:18.;
  const TArray<FPresence> Near=Nearby();
+ // ALIEN-VOICES-20261118: each body breathes, hums or rasps where it stands, heard before it is seen (S47AlienVoice)
+ AlienVoices.Step(M->Audio,Eye,AlienBodies(Near),Dt,M->ModalOpen());
  for(const auto& A:Near)
  {
   const double K=Proximity(Eye,A); Level=FMath::Max(Level,K);
@@ -915,6 +950,13 @@ void FS47FieldRadio::Step(double Dt)
  { Listening=true; Speaker=M->Audio->AmRadioPosition(); }
  LastRadio=Listening?Heard:0;
  Sound.UpdateRadio(M->Audio,LastRadio,Speaker,false);
+ // ALIEN-VOICES-20261118: from near contact's night, one near enough is heard on the set itself now and then, the almost-voice
+ // breaking up in its band (Freeform; the set must be listening; seldom, so that it stays a warning)
+ if(M->IsFreeform()&&M->Freeform&&Listening&&AlienVoices.Nearest()>.3&&FS47FreeformSession::NightOf(M->Freeform->Clock())>=S47AlienVoice::BleedFromNight)
+ {
+  if((BleedIn-=Dt)<=0&&Sound.Bleed(M->Audio,AlienVoices.Nearest()))BleedIn=FMath::FRandRange(40.f,90.f);
+ }
+ else BleedIn=FMath::Max(BleedIn,12.);
  // Freeform: it crackles, seldom at the edge of its reach, near enough all the time close by; and of itself, now and then, far
  // from the mast, in low ground, in the wind or with a far car keyed up on the channel.
  const double Ordinary=Listening&&M->IsFreeform()?OrdCrackle:0.;

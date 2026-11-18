@@ -1,5 +1,6 @@
 #include "S47SoundExport.h"
 #include "S47AlienKinds.h"
+#include "S47AlienVoice.h"
 #include "S47Breather.h"
 #include "S47CB.h"
 #include "S47EncounterSound.h"
@@ -60,6 +61,37 @@ namespace
 			R.Go(S47AlienKinds::SignalSeconds + 0.3);
 			S47AlienKinds::Hush(*Key);
 			Add(Names[K], *FString::Printf(TEXT("The %s one's signature inside a SARO recording, heard on the receiver / signal-processor tape at tape time %.1f s (%.1f s long). Full tier (after 02:00); before midnight it plays at 40 %% of this level, glimpse tier at 70 %%."), S47AlienKinds::Temper(ES47AlienKind(K)).Id, S47AlienKinds::SignalFrom, S47AlienKinds::SignalSeconds), R);
+		}
+
+		// ALIEN-VOICES-20261118: the bodies' own voices, each clip dry as made (unplaced), then two walk-ups as the game plays them
+		for (int32 C = 0; C < int32(S47AlienVoice::EClip::Num); ++C)
+			for (int32 V = 0; V < S47AlienVoice::Variants(S47AlienVoice::EClip(C)); ++V)
+			{
+				FRun R(Live);
+				US47Audio* Au = R.Audio();
+				const TSharedPtr<FS47AudioBuffer> B = S47AlienVoice::Clip(S47AlienVoice::EClip(C), V);
+				if (!Au || !Au->Ctx.IsValid() || !B.IsValid()) continue;
+				{ FS47AudioContext::FBatch Bt(*Au->Ctx); auto Src = Au->Ctx->CreateBufferSource(); Src->Buffer = B; Src->Connect(Au->SfxBus); Src->Start(Au->Ctx->CurrentTime()); }
+				R.Go(B->Duration() + 0.3);
+				Add(*FString::Printf(TEXT("alienvoice_%s_%d"), S47AlienVoice::ClipName(S47AlienVoice::EClip(C)), V), *FString::Printf(TEXT("Alien voice clip %s, variant %d, dry and unplaced at full level (S47AlienVoice; in the game it is placed at the body and set by distance)."), S47AlienVoice::ClipName(S47AlienVoice::EClip(C)), V), R);
+			}
+		for (const bool bTall : { false, true })
+		{ // a walk-up: from past its reach to close, 14 s, through FS47AlienVoices as FS47FieldRadio steps it, the listener at the origin
+			FRun R(Live);
+			US47Audio* Au = R.Audio();
+			FS47AlienVoices Vo;
+			const double From = bTall ? 50. : 19., To = bTall ? 5. : 2.5;
+			for (double T = 0; T < 14.; T += 0.05)
+			{
+				const double D = FMath::Lerp(From, To, FMath::Min(1., T / 11.));
+				TArray<FS47AlienVoices::FBody> Bs; Bs.Add({ FVector(D * .6, bTall ? 1.5 : .9, D * .8), bTall ? ES47Appearance::FarmTall : ES47Appearance::Glimpse, false });
+				Vo.Step(Au, FVector::ZeroVector, Bs, 0.05, false);
+				R.Go(0.05);
+			}
+			Vo.Reset(); R.Go(1.0);
+			Add(bTall ? TEXT("alienvoice_walkup_tall") : TEXT("alienvoice_walkup_grey"), bTall
+				? TEXT("The Tall One coming from 50 m to 5 m over 11 s, ahead and to the right: the hum comes up from 45 m, the breath in that stops dead once it is inside 10 m.")
+				: TEXT("A small grey coming from 19 m to 2.5 m over 11 s, ahead and to the right: the breath from 16 m, the chitter now and then."), R);
 		}
 
 		HappeningClips(Live, Out);

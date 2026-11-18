@@ -1,5 +1,6 @@
 #include "S47EncounterSound.h"
 #include "S47Audio.h"
+#include "S47AlienVoice.h"
 #include "Misc/FileHelper.h"
 #include "Misc/Paths.h"
 
@@ -242,7 +243,17 @@ bool FS47EncounterSound::Bind(US47Audio* A)
   // The first one comes well after the first contact, not with it (and only after TransmissionAfter of it: UpdateRadio).
   NextTransmission=Context->CurrentTime()+FMath::FRandRange(12.f,25.f);
  }
- else UE_LOG(LogTemp,Display,TEXT("S47: alien interference recording absent, radio hiss only"));
+ else
+ {
+  // ALIEN-VOICES-20261118: without the file (a build without the sound workshop's bank), the made bleed stands in, at the same peak
+  const TSharedPtr<FS47AudioBuffer> Made=S47AlienVoice::Clip(S47AlienVoice::EClip::RadioBleed,1);
+  TransmissionBuffer=MakeShared<FS47AudioBuffer>(1,Made->Length(),Made->SampleRate());
+  float Peak=0;const float* In=Made->GetChannelData(0);for(int32 I=0;I<Made->Length();++I)Peak=FMath::Max(Peak,FMath::Abs(In[I]));
+  float* Out=TransmissionBuffer->GetChannelData(0);const float K=Peak>.0001f?TransmissionPeak/Peak:0.f;
+  for(int32 I=0;I<Made->Length();++I)Out[I]=In[I]*K;
+  NextTransmission=Context->CurrentTime()+FMath::FRandRange(12.f,25.f);
+  UE_LOG(LogTemp,Display,TEXT("S47: alien interference recording absent, the made radio bleed stands in"));
+ }
  return true;
 }
 
@@ -270,6 +281,25 @@ bool FS47EncounterSound::Talk(US47Audio* Audio,const FVector& At)
  auto Pan=Context->CreatePanner();Pan->RefDistance=2.;Pan->RolloffFactor=.6;Pan->MaxDistance=30.;Pan->SetPosition(At.X,At.Y,At.Z);
  Src->Connect(Level);Level->Connect(Pan);Pan->Connect(Owner->SfxBus);Src->Start(Context->CurrentTime());
  TalkSource=Src;
+ return true;
+}
+
+bool FS47EncounterSound::Bleed(US47Audio* Audio,double Strength)
+{
+ if(!Bind(Audio)||bHeld||!RadioVolume||!FMath::IsFinite(Strength)||Strength<=0)return false;
+ if(Transmission&&!Transmission->Ended())return false;
+ FS47AudioContext::FBatch Batch(*Context);
+ Voices.RemoveAll([](const FVoice& V){ return !V.Source || V.Source->Ended(); });
+ const double Now=Context->CurrentTime();
+ auto Src=Context->CreateBufferSource();Src->Buffer=S47AlienVoice::Clip(S47AlienVoice::EClip::RadioBleed,NBleeds);
+ // about the transmission's own level (peak .42 at most x.2): a voice under the hiss, not over it
+ auto Gain=Context->CreateGain();Gain->Gain.SetValue(.22*FMath::Clamp(Strength,.4,1.));
+ Src->Connect(Gain);
+ if(bRadioPlaced&&RadioPan)Gain->Connect(RadioPan);else Gain->Connect(RadioVolume);
+ Src->Start(Now);
+ Voices.Add({Src,Gain,Now+Src->Buffer->Duration()});
+ ++NBleeds;
+ UE_LOG(LogTemp,Display,TEXT("S47: alien voice on the set (bleed %d, strength %.2f)"),NBleeds,Strength);
  return true;
 }
 

@@ -37,6 +37,10 @@ public:
  bool Message(US47Audio* Audio);
  // A broken made voice, slowed and from a place: not quite speech, not through any set (the alien at the door; unchanged).
  bool Talk(US47Audio* Audio,const FVector& AtThree);
+ // ALIEN-VOICES-20261118: the almost-voice as the set picks it up when one is near (S47AlienVoice's radio bleed), under the radio
+ // slider and placed with the set. Strength 0 to 1. False if the set is not sounding, is held, or a transmission is on it now.
+ bool Bleed(US47Audio* Audio,double Strength);
+ int32 Bleeds() const { return NBleeds; }
  // One small burst of crackle on the set, over the hiss. Strength 0 to 1. False if the set is not sounding yet.
  bool Crackle(US47Audio* Audio,double Strength);
  void Hold(bool bHeld);
@@ -72,7 +76,7 @@ private:
  int32 LastKind=-1;
  FVoice Beds[2]; double BedWant[2]={0,0},NextScare[4]={0,0,0,0},BoughtUntil=0,NextBought=0; int32 ScareTurn[4]={0,0,0,0},NBought=0;
  bool Hit(US47Audio* Audio,EScare Kind,double Strength,double Now);
- FSink Sink; int32 NSunk=0;
+ FSink Sink; int32 NSunk=0,NBleeds=0;
  void BedsDown(double TimeConstant);
  bool Bind(US47Audio* Audio);
  void RadioMix();

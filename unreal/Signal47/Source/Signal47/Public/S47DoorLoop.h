@@ -105,6 +105,9 @@ public:
  bool Active() const{return Run.Live();}
  // N1110-7: the loop is the chase: FS47Attention's visit waits for it, as it waits for the light.
  bool Chasing() const{return Run.Live()&&bChase;}
+ // ALIEN-VOICES-20261118: where the one outside walks now in the chase (Three metres, at a head's height over the floor), and who it is.
+ TOptional<FVector> OutsideAt() const;
+ ES47Taker OutsideWho() const{return ChaseWho;}
  EStage StageNow() const{return Run.Stage;}
  int32 UsesNow() const{return Run.Uses;}
  FString Status() const;

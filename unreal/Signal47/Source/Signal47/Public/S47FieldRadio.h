@@ -2,6 +2,7 @@
 #include "CoreMinimal.h"
 #include "S47Json.h"
 #include "S47EncounterSound.h"
+#include "S47AlienVoice.h"
 #include "S47Obj.h"
 
 class US47Main;
@@ -107,7 +108,12 @@ public:
  bool HearsDaleNow() const { return HearsDale() && !DaleSilent(); }
  // Something said, out of the air at this place, with no radio involved.
  void Talk(const FVector& At);
- struct FPresence { FVector At=FVector::ZeroVector; bool bActive=false,bVisible=false,bHunting=false; };
+ struct FPresence { FVector At=FVector::ZeroVector; bool bActive=false,bVisible=false,bHunting=false; ES47Appearance Who=ES47Appearance::Num; };
+ // ALIEN-VOICES-20261118: the bodies' own voices (S47AlienVoice), read only for tests and F10.
+ const FS47AlienVoices& AlienVoicesNow() const { return AlienVoices; }
+ // What the voices hear this frame: every presence above with its appearance, and those the set and the music do not count
+ // (the door, the one outside in the chase, the errand, the Tall One at the screen: they keep their own music and rules).
+ TArray<FS47AlienVoices::FBody> AlienBodies(const TArray<FPresence>& Near) const;
  // Reach: nothing at or beyond this many metres. Story's set hears them at the default; the Freeform set further off.
  static double Proximity(const FVector& Eye,const FPresence& In,double Reach=18.);
  static constexpr double FreeformReach=48.;
@@ -184,6 +190,8 @@ private:
  TWeakObjectPtr<UBoxComponent> Hit;
  TArray<TWeakObjectPtr<class UStaticMeshComponent>> Copies;
  FS47EncounterSound Sound;
+ FS47AlienVoices AlienVoices;
+ double BleedIn=20.;
  // DALE-WIRE-20261109: his takes on channel 1, made when first needed, and his caption, held for his first word.
  TSharedPtr<FS47DaleVoice> Voice;
  bool bCaption=false,bCaptionAll=false;
