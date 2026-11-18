@@ -2139,16 +2139,21 @@ void SS47Notebook::BuildRight()
 		}
 		else
 		{
-			TSharedRef<SOverlay> Large = SNew(SOverlay) + SOverlay::Slot().HAlign(HAlign_Center).VAlign(VAlign_Center)[Drawing(Pic, 240, 230, 10.f, 0.38f)];
+			// NOTEBOOK-FIX3-20261118 (Konsepter/kit.png): the drawing large across the page (contain in 500 x 270, aspect kept) under the
+			// name, state and the note's first line; the rest of the note typed under the drawing. Was a 240 box with the name pushed right.
+			const float DrawW = 500.f, DrawH = 270.f;
+			float Dw = DrawH;
+			if (Pic) { const float Iw = float(Pic->GetSizeX()), Ih = float(FMath::Max(1, Pic->GetSizeY())); Dw = Iw * FMath::Min(DrawW / Iw, DrawH / Ih); }
+			TSharedRef<SOverlay> Large = SNew(SOverlay) + SOverlay::Slot()[Drawing(Pic, DrawW, DrawH, 10.f, 0.38f)];
 			if (!K.Tag.IsEmpty() && Pic && !bIcon)
 			{
-				// the keys' leather tag is blank in the drawing; the page writes SERVICE on it
-				Large->AddSlot().HAlign(HAlign_Left).VAlign(VAlign_Top).Padding(P(0.8f * 240 - 36), P(0.62f * 240 - 14), 0, 0)
+				// the keys' leather tag is blank in the drawing; the page writes SERVICE on it (placed as on the 240 drawing, scaled)
+				const float Ts = Dw / 240.f;
+				Large->AddSlot().HAlign(HAlign_Left).VAlign(VAlign_Top).Padding(P(0.8f * Dw - 36 * Ts), P(0.62f * Dw - 14 * Ts), 0, 0)
 				[
-					Turned(SNew(STextBlock).Text(FText::FromString(K.Tag)).Font(Type(240 * 0.095f)).ColorAndOpacity(FLinearColor::FromSRGBColor(FColor(52, 26, 10)) * FLinearColor(1, 1, 1, 0.78f)), 58.f)
+					Turned(SNew(STextBlock).Text(FText::FromString(K.Tag)).Font(Type(Dw * 0.095f)).ColorAndOpacity(FLinearColor::FromSRGBColor(FColor(52, 26, 10)) * FLinearColor(1, 1, 1, 0.78f)), 58.f)
 				];
 			}
-			const float Tx = Pic ? 330.f : 60.f;
 			TSharedRef<SVerticalBox> Rt = SNew(SVerticalBox)
 				+ SVerticalBox::Slot().AutoHeight()[SNew(STextBlock).Text(FText::FromString(K.Name)).Font(Type(30)).ColorAndOpacity(Ink()).AutoWrapText(true).ShadowOffset(FVector2D(P(0.8f), 0)).ShadowColorAndOpacity(Ink())];
 			if (!K.State.IsEmpty() || IsLamp(K))
@@ -2157,11 +2162,9 @@ void SS47Notebook::BuildRight()
 			// INVENTORY-VIEW-20261114: where it is kept, and whether it can be used now (Freeform)
 			if (!K.Group.IsEmpty()) Rt->AddSlot().AutoHeight().Padding(0, P(4), 0, 0)[SNew(STextBlock).Text(FText::FromString(K.bNow ? K.Group + TEXT(" · READY") : K.Group)).Font(Term(17, 2)).ColorAndOpacity(Ph2Red())];
 			Rt->AddSlot().AutoHeight().Padding(0, P(10), 0, 0)[SNew(STextBlock).Text(FText::FromString(Lead)).Font(Hand(30)).ColorAndOpacity(InkBlue()).AutoWrapText(true).LineHeightPercentage(LinePercent(Hand(30), 31))];
-			TSharedRef<SCanvas> Pg = SNew(SCanvas)
-				+ SCanvas::Slot().Position(P2(Tx, 58)).Size(P2(580 - Tx, 270))[Rt]
-				+ SCanvas::Slot().Position(P2(60, 318)).Size(P2(516, 300))[Typed(Rest)];
-			if (Pic) Pg->AddSlot().Position(P2(50, 40)).Size(P2(260, 250))[Large];
-			RightSlot->SetContent(Pg);
+			if (Pic) Rt->AddSlot().AutoHeight().HAlign(HAlign_Center).Padding(0, P(14), 0, P(8))[Large];
+			Rt->AddSlot().FillHeight(1.f).Padding(0, P(6), 0, 0)[SNew(SScrollBox).Style(QuietScroll()).ScrollBarStyle(QuietBar(C(0x273653, 0.52f))) + SScrollBox::Slot()[Typed(Rest)]];
+			RightSlot->SetContent(SNew(SCanvas) + SCanvas::Slot().Position(P2(60, 50)).Size(P2(520, 602))[Rt]);
 		}
 		Readings({ K.Name, IsLamp(K) ? LampLine(K) : K.State, KitNote(K) });
 		// (the kit's own keys, as they work in play: the notebook closes and the key is pressed)
