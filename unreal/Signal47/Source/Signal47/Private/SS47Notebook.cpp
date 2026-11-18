@@ -1527,9 +1527,10 @@ void SS47Notebook::Build()
 		{
 			const FString Title = Work ? X.WorkItems[I].Title : X.GuideEntries[I].Title;
 			const FString State = Work ? X.WorkItems[I].Status : (X.EntryRead && !X.EntryRead(X.GuideEntries[I].Id) ? TEXT("NEW / Reference") : TEXT("Reference / no case conclusions"));
+			// NOTEBOOK-FIX2-20261118: the words stand clear of the selection's blue left rule (Entry), which covered their first letter
 			L->AddSlot().AutoHeight().Padding(0, 0, 0, P(12))[Entry(I, SNew(SVerticalBox)
-				+ SVerticalBox::Slot().AutoHeight()[Inked(Title, bLarge ? 31.f : 27.f)]
-				+ SVerticalBox::Slot().AutoHeight()[Typed(State, bLarge ? 17.f : 14.f)])];
+				+ SVerticalBox::Slot().AutoHeight().Padding(P(10), 0, 0, 0)[Inked(Title, bLarge ? 31.f : 27.f)]
+				+ SVerticalBox::Slot().AutoHeight().Padding(P(10), 0, 0, 0)[Typed(State, bLarge ? 17.f : 14.f)])];
 		}
 		LeftSlot->SetContent(Lay(Head(Work ? TEXT("Now") : TEXT("Field guide"), Work ? Heading : TEXT("PROCEDURES · CONTROLS IN SECTION ABOVE")), Count() ? StaticCastSharedRef<SWidget>(L) : Empty(TEXT("No open work recorded.")), LeftScroll));
 	}
