@@ -2,6 +2,7 @@
 #include "S47LandWindmill.h"
 #include "S47GroundEdits.h"
 #include "S47Relief.h"
+#include "S47FarmDressing.h"
 #include "S47FarmBuildings.h"
 #include "S47MotelV2.h"
 #include "S47SaroSite.h"
@@ -387,6 +388,8 @@ static void AddFarmBuildingPlots(TArray<FS47FloraRect>& Blocks)
 {
 	// LAND-PLACES-WINDMILL-20261114: nor in the two windmills' feet, through their pump housings or out of the water of their tanks
 	for (const FBox2D& Plot : S47LandWindmill::Plots()) { FS47FloraRect B; B.MinX = Plot.Min.X; B.MaxX = Plot.Max.X; B.MinZ = Plot.Min.Y; B.MaxZ = Plot.Max.Y; Blocks.Add(B); }
+	// FARM-AIR-20261106-13: nor through what stands about the yard (S47FarmDressing; none while it is not imported)
+	for (const S47FarmDressing::FSolid& S : S47FarmDressing::Solids()) if (S.bCircle) { FS47FloraRect B; B.MinX = S.X - S.R; B.MaxX = S.X + S.R; B.MinZ = S.Z - S.R; B.MaxZ = S.Z + S.R; Blocks.Add(B); }
 	if (!S47FarmBuildings::Available()) return;
 	for (const FBox2D& Plot : S47FarmBuildings::Plots()) { FS47FloraRect B; B.MinX = Plot.Min.X; B.MaxX = Plot.Max.X; B.MinZ = Plot.Min.Y; B.MaxZ = Plot.Max.Y; Blocks.Add(B); }
 }
