@@ -3073,7 +3073,7 @@ TArray<FS47KitItem> US47Flow::KitItems() const
 		Item.Id = Id;
 		Meta.Add(L); Kit.Add(MoveTemp(Item));
 	};
-	Put(TEXT("notebook"), { TEXT("Notebook"), FString::Printf(TEXT("%s opens it. Now, Knowledge, Documents, Kit, Map and Field Guide."), *S47Keys::Said(TEXT("notebook"))), FString(), TEXT("notebook"), FString() });
+	Put(TEXT("notebook"), { TEXT("Notebook"), FString::Printf(TEXT("%s opens it. Tabs: Now, Knowledge, Documents, Album, Kit, Map and Guide."), *S47Keys::Said(TEXT("notebook"))), FString(), TEXT("notebook"), FString() });
 	if (bCh1 && !M->IsFreeform()) Put(TEXT("jacket"), { TEXT("SARO jacket"), TEXT("From the hook by the east door. The reflective band across the back."), TEXT("On"), TEXT("jacket"), FString() });
 	if (HaveCamera && HaveCamera())
 	{
