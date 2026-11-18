@@ -456,8 +456,20 @@ def instance(row, building, dest, part_flags=None, uv_metres=True):
             sc('NormalStrength', pick(f, 'normal_strength', building, short))
         keep_uv = f.get('keep_row_uv') or f.get('keep_row_textures') or not uv_metres or tile is None
         sc('UVScale', _uv(row.get('uv_scale')) if keep_uv else 1.0 / tile)
+        # COLOUR IDENTITY (lead review 18 Nov 22:45: the lift had replaced the modellers' colours, the red hall went beige, the radio's
+        # warm wood near black): a set adds texture, the modeller's row colour stays the slot's colour. The set is desaturated and
+        # scaled so its mean equals the row colour (sets.mean_linear, measured from the source); a set marked keep_color (Codex's
+        # carpet and damask) keeps its own colour; a flat slot is the row colour.
+        desat = pick(f, 'desaturate', building, short, 0)
+        if s and not f.get('keep_row_textures') and s.get('mean_linear') and not s.get('keep_color'):
+            m = s['mean_linear']
+            lum = max(.2126 * m[0] + .7152 * m[1] + .0722 * m[2], .03)
+            tint = unreal.LinearColor(*[min(4.0, c / lum) for c in (row_col.r, row_col.g, row_col.b)], 1)
+            desat = max(float(desat), .85)
+        elif not s or f.get('keep_row_textures'):
+            tint = row_col if not row_tex.get('base_color') or f.get('keep_row_color') else tint
         ve('Tint', tint)
-        sc('Desaturate', pick(f, 'desaturate', building, short, 0))
+        sc('Desaturate', desat)
         sc('RoughScale', pick(f, 'rough_scale', building, short) if (s and 'orh' in s) else 0)
         sc('RoughBias', pick(f, 'rough_bias', building, short) if (s and 'orh' in s) or 'rough_bias' in f or 'rough_by_slot' in f else float(row.get('roughness', .5)))
         sc('Metallic', f.get('metallic', row.get('metallic', 0)))

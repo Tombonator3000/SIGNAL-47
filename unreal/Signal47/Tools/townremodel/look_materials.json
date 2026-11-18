@@ -66,7 +66,12 @@
    "n": "pbr:stucco_ext/stucco_ext_normal.jpg",
    "orh": "pbr:stucco_ext/stucco_ext_orh.png",
    "relief_tile_m": 2.0,
-   "relief_source": "cc0:stucco_ext"
+   "relief_source": "cc0:stucco_ext",
+   "mean_linear": [
+    0.5705,
+    0.3922,
+    0.2346
+   ]
   },
   "stucco_white": {
    "bc": "tom:town/stucco_white.png",
@@ -76,7 +81,12 @@
    "n": "pbr:stucco_ext/stucco_ext_normal.jpg",
    "orh": "pbr:stucco_ext/stucco_ext_orh.png",
    "relief_tile_m": 2.0,
-   "relief_source": "cc0:stucco_ext"
+   "relief_source": "cc0:stucco_ext",
+   "mean_linear": [
+    0.6906,
+    0.6702,
+    0.6511
+   ]
   },
   "stucco_cream": {
    "bc": "tom:homes/stucco_cream.png",
@@ -86,7 +96,12 @@
    "n": "pbr:stucco_ext/stucco_ext_normal.jpg",
    "orh": "pbr:stucco_ext/stucco_ext_orh.png",
    "relief_tile_m": 2.0,
-   "relief_source": "cc0:stucco_ext"
+   "relief_source": "cc0:stucco_ext",
+   "mean_linear": [
+    0.7569,
+    0.5973,
+    0.4197
+   ]
   },
   "stucco_tan": {
    "bc": "tom:homes/stucco_tan.png",
@@ -96,7 +111,12 @@
    "n": "pbr:stucco_ext/stucco_ext_normal.jpg",
    "orh": "pbr:stucco_ext/stucco_ext_orh.png",
    "relief_tile_m": 2.0,
-   "relief_source": "cc0:stucco_ext"
+   "relief_source": "cc0:stucco_ext",
+   "mean_linear": [
+    0.5161,
+    0.3178,
+    0.1629
+   ]
   },
   "plaster_old": {
    "bc": "tom:farm/plaster_int.png",
@@ -106,7 +126,12 @@
    "n": "pbr:plaster_int/plaster_int_normal.jpg",
    "orh": "pbr:plaster_int/plaster_int_orh.png",
    "relief_tile_m": 2.0,
-   "relief_source": "cc0:plaster_int"
+   "relief_source": "cc0:plaster_int",
+   "mean_linear": [
+    0.5573,
+    0.4839,
+    0.3684
+   ]
   },
   "wall_panel_green": {
    "bc": "tom:saro/wall_panel.png",
@@ -116,7 +141,12 @@
    "n": "pbr:plaster_int/plaster_int_normal.jpg",
    "orh": "pbr:plaster_int/plaster_int_orh.png",
    "relief_tile_m": 2.0,
-   "relief_source": "cc0:plaster_int"
+   "relief_source": "cc0:plaster_int",
+   "mean_linear": [
+    0.3202,
+    0.3464,
+    0.2413
+   ]
   },
   "block_ext": {
    "bc": "tom:saro/block_ext.png",
@@ -126,7 +156,12 @@
    "n": "pbr:tom_derived/block_ext_normal.png",
    "orh": "pbr:tom_derived/block_ext_orh.png",
    "relief_tile_m": 2.4,
-   "relief_source": "derived from the base colour by look/tools/pack_and_derive.py"
+   "relief_source": "derived from the base colour by look/tools/pack_and_derive.py",
+   "mean_linear": [
+    0.5002,
+    0.4284,
+    0.3329
+   ]
   },
   "block_int": {
    "bc": "tom:saro/block_int.png",
@@ -136,7 +171,12 @@
    "n": "pbr:tom_derived/block_int_normal.png",
    "orh": "pbr:tom_derived/block_int_orh.png",
    "relief_tile_m": 2.4,
-   "relief_source": "derived from the base colour by look/tools/pack_and_derive.py"
+   "relief_source": "derived from the base colour by look/tools/pack_and_derive.py",
+   "mean_linear": [
+    0.6191,
+    0.5002,
+    0.3493
+   ]
   },
   "concrete_tom": {
    "bc": "tom:saro/concrete_floor.png",
@@ -146,7 +186,12 @@
    "n": "pbr:concrete_floor/concrete_floor_normal.jpg",
    "orh": "pbr:concrete_floor/concrete_floor_orh.png",
    "relief_tile_m": 2.0,
-   "relief_source": "cc0:concrete_floor"
+   "relief_source": "cc0:concrete_floor",
+   "mean_linear": [
+    0.267,
+    0.2346,
+    0.1994
+   ]
   },
   "concrete_pad": {
    "bc": "tom:substation/concrete_pad.png",
@@ -156,7 +201,12 @@
    "n": "pbr:concrete_stained/concrete_stained_normal.jpg",
    "orh": "pbr:concrete_stained/concrete_stained_orh.png",
    "relief_tile_m": 2.0,
-   "relief_source": "cc0:concrete_stained"
+   "relief_source": "cc0:concrete_stained",
+   "mean_linear": [
+    0.2823,
+    0.251,
+    0.2133
+   ]
   },
   "roof_tar": {
    "bc": "tom:town/roof_tar.png",
@@ -166,7 +216,12 @@
    "n": "pbr:roof_tar_gravel/roof_tar_gravel_normal.jpg",
    "orh": "pbr:roof_tar_gravel/roof_tar_gravel_orh.png",
    "relief_tile_m": 1.5,
-   "relief_source": "cc0:roof_tar_gravel"
+   "relief_source": "cc0:roof_tar_gravel",
+   "mean_linear": [
+    0.1389,
+    0.1252,
+    0.1137
+   ]
   },
   "tin_rust": {
    "bc": "tom:town/tin_rust.png",
@@ -176,7 +231,12 @@
    "n": "pbr:tom_derived/tin_rust_normal.png",
    "orh": "pbr:tom_derived/tin_rust_orh.png",
    "relief_tile_m": 1.0,
-   "relief_source": "derived from the base colour by look/tools/pack_and_derive.py"
+   "relief_source": "derived from the base colour by look/tools/pack_and_derive.py",
+   "mean_linear": [
+    0.3129,
+    0.2446,
+    0.1856
+   ]
   },
   "galvanized": {
    "bc": "tom:saro/galvanized.png",
@@ -186,7 +246,12 @@
    "n": "pbr:galvanized_mottle/galvanized_mottle_normal.jpg",
    "orh": "pbr:galvanized_mottle/galvanized_mottle_orh.png",
    "relief_tile_m": 1.0,
-   "relief_source": "cc0:galvanized_mottle"
+   "relief_source": "cc0:galvanized_mottle",
+   "mean_linear": [
+    0.2808,
+    0.2983,
+    0.3028
+   ]
   },
   "enamel_green": {
    "bc": "tom:saro/enamel_green.png",
@@ -196,7 +261,12 @@
    "n": "pbr:enamel_green_worn/enamel_green_worn_normal.jpg",
    "orh": "pbr:enamel_green_worn/enamel_green_worn_orh.png",
    "relief_tile_m": 1.0,
-   "relief_source": "cc0:enamel_green_worn"
+   "relief_source": "cc0:enamel_green_worn",
+   "mean_linear": [
+    0.1469,
+    0.1662,
+    0.0371
+   ]
   },
   "barn_wood": {
    "bc": "tom:farm/barn_wood.png",
@@ -206,7 +276,12 @@
    "n": "pbr:tom_derived/barn_wood_normal.png",
    "orh": "pbr:tom_derived/barn_wood_orh.png",
    "relief_tile_m": 2.0,
-   "relief_source": "derived from the base colour by look/tools/pack_and_derive.py"
+   "relief_source": "derived from the base colour by look/tools/pack_and_derive.py",
+   "mean_linear": [
+    0.2912,
+    0.2616,
+    0.2368
+   ]
   },
   "plank_floor_tom": {
    "bc": "tom:farm/plank_floor.png",
@@ -216,7 +291,12 @@
    "n": "pbr:tom_derived/plank_floor_normal.png",
    "orh": "pbr:tom_derived/plank_floor_orh.png",
    "relief_tile_m": 2.0,
-   "relief_source": "derived from the base colour by look/tools/pack_and_derive.py"
+   "relief_source": "derived from the base colour by look/tools/pack_and_derive.py",
+   "mean_linear": [
+    0.1972,
+    0.0779,
+    0.0343
+   ]
   },
   "clapboard": {
    "bc": "tom:town/clapboard_white.png",
@@ -226,7 +306,12 @@
    "n": "pbr:tom_derived/clapboard_white_normal.png",
    "orh": "pbr:tom_derived/clapboard_white_orh.png",
    "relief_tile_m": 1.5,
-   "relief_source": "derived from the base colour by look/tools/pack_and_derive.py"
+   "relief_source": "derived from the base colour by look/tools/pack_and_derive.py",
+   "mean_linear": [
+    0.5686,
+    0.5542,
+    0.5393
+   ]
   },
   "terrazzo_tom": {
    "bc": "tom:town/terrazzo.png",
@@ -236,7 +321,12 @@
    "n": "pbr:terrazzo_fine/terrazzo_fine_normal.jpg",
    "orh": "pbr:terrazzo_fine/terrazzo_fine_orh.png",
    "relief_tile_m": 1.0,
-   "relief_source": "cc0:terrazzo_fine"
+   "relief_source": "cc0:terrazzo_fine",
+   "mean_linear": [
+    0.4332,
+    0.2661,
+    0.1761
+   ]
   },
   "linoleum_tom": {
    "bc": "tom:farm/linoleum.png",
@@ -246,7 +336,12 @@
    "n": "pbr:linoleum/linoleum_normal.jpg",
    "orh": "pbr:linoleum/linoleum_orh.png",
    "relief_tile_m": 1.0,
-   "relief_source": "cc0:linoleum"
+   "relief_source": "cc0:linoleum",
+   "mean_linear": [
+    0.5961,
+    0.4283,
+    0.1886
+   ]
   },
   "vct": {
    "bc": "tom:saro/vct_floor.png",
@@ -256,7 +351,12 @@
    "n": "pbr:tom_derived/vct_floor_normal.png",
    "orh": "pbr:tom_derived/vct_floor_orh.png",
    "relief_tile_m": 1.2,
-   "relief_source": "derived from the base colour by look/tools/pack_and_derive.py"
+   "relief_source": "derived from the base colour by look/tools/pack_and_derive.py",
+   "mean_linear": [
+    0.386,
+    0.3339,
+    0.2694
+   ]
   },
   "vct_tan": {
    "bc": "tom:school/vct_school.png",
@@ -266,7 +366,12 @@
    "n": "pbr:tom_derived/vct_school_normal.png",
    "orh": "pbr:tom_derived/vct_school_orh.png",
    "relief_tile_m": 1.2,
-   "relief_source": "derived from the base colour by look/tools/pack_and_derive.py"
+   "relief_source": "derived from the base colour by look/tools/pack_and_derive.py",
+   "mean_linear": [
+    0.478,
+    0.3455,
+    0.2081
+   ]
   },
   "tile_green_cream": {
    "bc": "tom:town/tile_green_cream.png",
@@ -276,7 +381,12 @@
    "n": "pbr:tom_derived/tile_green_cream_normal.png",
    "orh": "pbr:tom_derived/tile_green_cream_orh.png",
    "relief_tile_m": 1.2,
-   "relief_source": "derived from the base colour by look/tools/pack_and_derive.py"
+   "relief_source": "derived from the base colour by look/tools/pack_and_derive.py",
+   "mean_linear": [
+    0.6182,
+    0.4837,
+    0.2994
+   ]
   },
   "ceiling_tile_tom": {
    "bc": "tom:saro/ceiling_tile.png",
@@ -286,7 +396,12 @@
    "n": "pbr:tom_derived/ceiling_tile_normal.png",
    "orh": "pbr:tom_derived/ceiling_tile_orh.png",
    "relief_tile_m": 1.2,
-   "relief_source": "derived from the base colour by look/tools/pack_and_derive.py"
+   "relief_source": "derived from the base colour by look/tools/pack_and_derive.py",
+   "mean_linear": [
+    0.7362,
+    0.6721,
+    0.569
+   ]
   },
   "asphalt_tom": {
    "bc": "tom:road/parking.png",
@@ -296,7 +411,12 @@
    "n": "pbr:asphalt/asphalt_normal.jpg",
    "orh": "pbr:asphalt/asphalt_orh.png",
    "relief_tile_m": 2.0,
-   "relief_source": "cc0:asphalt"
+   "relief_source": "cc0:asphalt",
+   "mean_linear": [
+    0.2364,
+    0.215,
+    0.188
+   ]
   },
   "gravel_tom": {
    "bc": "tom:substation/gravel.png",
@@ -306,7 +426,12 @@
    "n": "pbr:gravel/gravel_normal.jpg",
    "orh": "pbr:gravel/gravel_orh.png",
    "relief_tile_m": 1.0,
-   "relief_source": "cc0:gravel"
+   "relief_source": "cc0:gravel",
+   "mean_linear": [
+    0.2776,
+    0.2417,
+    0.2098
+   ]
   },
   "door_green": {
    "bc": "tom:doors/wood_door.png",
@@ -319,7 +444,12 @@
    "n": "pbr:wood_peeling_paint/wood_peeling_paint_normal.jpg",
    "orh": "pbr:wood_peeling_paint/wood_peeling_paint_orh.png",
    "relief_tile_m": 1.0,
-   "relief_source": "cc0:wood_peeling_paint"
+   "relief_source": "cc0:wood_peeling_paint",
+   "mean_linear": [
+    0.2293,
+    0.2534,
+    0.1758
+   ]
   },
   "stucco_rough": {
    "bc": "pbr:stucco_rough/stucco_rough_basecolor.jpg",
@@ -327,7 +457,12 @@
    "orh": "pbr:stucco_rough/stucco_rough_orh.png",
    "tile_m": 2.0,
    "max_size": 2048,
-   "source": "cc0:stucco_rough"
+   "source": "cc0:stucco_rough",
+   "mean_linear": [
+    0.4241,
+    0.4188,
+    0.4004
+   ]
   },
   "plaster_int": {
    "bc": "pbr:plaster_int/plaster_int_basecolor.jpg",
@@ -335,7 +470,12 @@
    "orh": "pbr:plaster_int/plaster_int_orh.png",
    "tile_m": 2.0,
    "max_size": 2048,
-   "source": "cc0:plaster_int"
+   "source": "cc0:plaster_int",
+   "mean_linear": [
+    0.4067,
+    0.3656,
+    0.3502
+   ]
   },
   "plaster_cracked": {
    "bc": "pbr:plaster_cracked/plaster_cracked_basecolor.jpg",
@@ -343,7 +483,12 @@
    "orh": "pbr:plaster_cracked/plaster_cracked_orh.png",
    "tile_m": 2.0,
    "max_size": 2048,
-   "source": "cc0:plaster_cracked"
+   "source": "cc0:plaster_cracked",
+   "mean_linear": [
+    0.5145,
+    0.5192,
+    0.4956
+   ]
   },
   "ceiling_plaster": {
    "bc": "pbr:ceiling_plaster/ceiling_plaster_basecolor.jpg",
@@ -351,7 +496,12 @@
    "orh": "pbr:ceiling_plaster/ceiling_plaster_orh.png",
    "tile_m": 2.0,
    "max_size": 2048,
-   "source": "cc0:ceiling_plaster"
+   "source": "cc0:ceiling_plaster",
+   "mean_linear": [
+    0.1997,
+    0.1577,
+    0.1302
+   ]
   },
   "concrete_painted": {
    "bc": "pbr:concrete_painted/concrete_painted_basecolor.jpg",
@@ -359,7 +509,12 @@
    "orh": "pbr:concrete_painted/concrete_painted_orh.png",
    "tile_m": 2.0,
    "max_size": 2048,
-   "source": "cc0:concrete_painted"
+   "source": "cc0:concrete_painted",
+   "mean_linear": [
+    0.0925,
+    0.0864,
+    0.0733
+   ]
   },
   "concrete_floor": {
    "bc": "pbr:concrete_floor/concrete_floor_basecolor.jpg",
@@ -367,7 +522,12 @@
    "orh": "pbr:concrete_floor/concrete_floor_orh.png",
    "tile_m": 2.0,
    "max_size": 2048,
-   "source": "cc0:concrete_floor"
+   "source": "cc0:concrete_floor",
+   "mean_linear": [
+    0.0928,
+    0.0945,
+    0.0888
+   ]
   },
   "concrete_stained": {
    "bc": "pbr:concrete_stained/concrete_stained_basecolor.jpg",
@@ -375,7 +535,12 @@
    "orh": "pbr:concrete_stained/concrete_stained_orh.png",
    "tile_m": 2.0,
    "max_size": 2048,
-   "source": "cc0:concrete_stained"
+   "source": "cc0:concrete_stained",
+   "mean_linear": [
+    0.1902,
+    0.1592,
+    0.1062
+   ]
   },
   "corrugated_tin": {
    "bc": "pbr:corrugated_tin/corrugated_tin_basecolor.jpg",
@@ -384,7 +549,12 @@
    "tile_m": 2.0,
    "max_size": 4096,
    "source": "cc0:corrugated_tin",
-   "height_png16": true
+   "height_png16": true,
+   "mean_linear": [
+    0.099,
+    0.0975,
+    0.0825
+   ]
   },
   "corrugated_rust": {
    "bc": "pbr:corrugated_rust/corrugated_rust_basecolor.jpg",
@@ -392,7 +562,12 @@
    "orh": "pbr:corrugated_rust/corrugated_rust_orh.png",
    "tile_m": 2.0,
    "max_size": 2048,
-   "source": "cc0:corrugated_rust"
+   "source": "cc0:corrugated_rust",
+   "mean_linear": [
+    0.0968,
+    0.0226,
+    0.0095
+   ]
   },
   "metal_rusted": {
    "bc": "pbr:metal_rusted/metal_rusted_basecolor.jpg",
@@ -400,7 +575,12 @@
    "orh": "pbr:metal_rusted/metal_rusted_orh.png",
    "tile_m": 1.0,
    "max_size": 2048,
-   "source": "cc0:metal_rusted"
+   "source": "cc0:metal_rusted",
+   "mean_linear": [
+    0.1017,
+    0.067,
+    0.049
+   ]
   },
   "steel_painted": {
    "bc": "pbr:steel_painted/steel_painted_basecolor.jpg",
@@ -408,7 +588,12 @@
    "orh": "pbr:steel_painted/steel_painted_orh.png",
    "tile_m": 1.0,
    "max_size": 2048,
-   "source": "cc0:steel_painted"
+   "source": "cc0:steel_painted",
+   "mean_linear": [
+    0.0231,
+    0.0492,
+    0.0735
+   ]
   },
   "enamel_chipped": {
    "bc": "pbr:enamel_chipped/enamel_chipped_basecolor.jpg",
@@ -416,7 +601,12 @@
    "orh": "pbr:enamel_chipped/enamel_chipped_orh.png",
    "tile_m": 1.0,
    "max_size": 2048,
-   "source": "cc0:enamel_chipped"
+   "source": "cc0:enamel_chipped",
+   "mean_linear": [
+    0.6896,
+    0.6911,
+    0.6541
+   ]
   },
   "enamel_red": {
    "bc": "pbr:enamel_red_scratched/enamel_red_scratched_basecolor.jpg",
@@ -424,7 +614,12 @@
    "orh": "pbr:enamel_red_scratched/enamel_red_scratched_orh.png",
    "tile_m": 1.0,
    "max_size": 2048,
-   "source": "cc0:enamel_red_scratched"
+   "source": "cc0:enamel_red_scratched",
+   "mean_linear": [
+    0.933,
+    0.0613,
+    0.0601
+   ]
   },
   "enamel_crinkle": {
    "bc": "pbr:enamel_crinkle/enamel_crinkle_basecolor.jpg",
@@ -432,7 +627,12 @@
    "orh": "pbr:enamel_crinkle/enamel_crinkle_orh.png",
    "tile_m": 0.25,
    "max_size": 2048,
-   "source": "cc0:enamel_crinkle"
+   "source": "cc0:enamel_crinkle",
+   "mean_linear": [
+    0.1493,
+    0.1264,
+    0.1221
+   ]
   },
   "bakelite": {
    "bc": "pbr:bakelite/bakelite_basecolor.jpg",
@@ -440,7 +640,12 @@
    "orh": "pbr:bakelite/bakelite_orh.png",
    "tile_m": 0.3,
    "max_size": 2048,
-   "source": "cc0:bakelite"
+   "source": "cc0:bakelite",
+   "mean_linear": [
+    0.0021,
+    0.0024,
+    0.003
+   ]
   },
   "paint_brushed": {
    "bc": "pbr:paint_brushed/paint_brushed_basecolor.jpg",
@@ -448,7 +653,12 @@
    "orh": "pbr:paint_brushed/paint_brushed_orh.png",
    "tile_m": 0.6,
    "max_size": 2048,
-   "source": "cc0:paint_brushed"
+   "source": "cc0:paint_brushed",
+   "mean_linear": [
+    0.5387,
+    0.7675,
+    0.8052
+   ]
   },
   "boards_weathered": {
    "bc": "pbr:boards_weathered/boards_weathered_basecolor.jpg",
@@ -456,7 +666,12 @@
    "orh": "pbr:boards_weathered/boards_weathered_orh.png",
    "tile_m": 2.0,
    "max_size": 2048,
-   "source": "cc0:boards_weathered"
+   "source": "cc0:boards_weathered",
+   "mean_linear": [
+    0.0804,
+    0.0572,
+    0.0434
+   ]
   },
   "boards_painted": {
    "bc": "pbr:boards_painted/boards_painted_basecolor.jpg",
@@ -464,7 +679,12 @@
    "orh": "pbr:boards_painted/boards_painted_orh.png",
    "tile_m": 2.0,
    "max_size": 2048,
-   "source": "cc0:boards_painted"
+   "source": "cc0:boards_painted",
+   "mean_linear": [
+    0.2208,
+    0.1949,
+    0.14
+   ]
   },
   "wood_peeling_paint": {
    "bc": "pbr:wood_peeling_paint/wood_peeling_paint_basecolor.jpg",
@@ -472,7 +692,12 @@
    "orh": "pbr:wood_peeling_paint/wood_peeling_paint_orh.png",
    "tile_m": 1.0,
    "max_size": 2048,
-   "source": "cc0:wood_peeling_paint"
+   "source": "cc0:wood_peeling_paint",
+   "mean_linear": [
+    0.0676,
+    0.0566,
+    0.0423
+   ]
   },
   "plank_floor": {
    "bc": "pbr:plank_floor/plank_floor_basecolor.jpg",
@@ -480,7 +705,12 @@
    "orh": "pbr:plank_floor/plank_floor_orh.png",
    "tile_m": 2.0,
    "max_size": 2048,
-   "source": "cc0:plank_floor"
+   "source": "cc0:plank_floor",
+   "mean_linear": [
+    0.2521,
+    0.099,
+    0.0285
+   ]
   },
   "panel_veneer": {
    "bc": "pbr:panel_veneer/panel_veneer_basecolor.jpg",
@@ -488,7 +718,12 @@
    "orh": "pbr:panel_veneer/panel_veneer_orh.png",
    "tile_m": 1.2,
    "max_size": 2048,
-   "source": "cc0:panel_veneer"
+   "source": "cc0:panel_veneer",
+   "mean_linear": [
+    0.1625,
+    0.1119,
+    0.0682
+   ]
   },
   "panel_grooved": {
    "bc": "pbr:panel_grooved/panel_grooved_basecolor.jpg",
@@ -496,7 +731,12 @@
    "orh": "pbr:panel_grooved/panel_grooved_orh.png",
    "tile_m": 1.2,
    "max_size": 2048,
-   "source": "cc0:panel_grooved"
+   "source": "cc0:panel_grooved",
+   "mean_linear": [
+    0.1687,
+    0.0775,
+    0.04
+   ]
   },
   "wood_walnut": {
    "bc": "pbr:wood_walnut/wood_walnut_basecolor.jpg",
@@ -504,7 +744,12 @@
    "orh": "pbr:wood_walnut/wood_walnut_orh.png",
    "tile_m": 1.0,
    "max_size": 2048,
-   "source": "cc0:wood_walnut"
+   "source": "cc0:wood_walnut",
+   "mean_linear": [
+    0.1551,
+    0.0326,
+    0.0052
+   ]
   },
   "plywood": {
    "bc": "pbr:plywood/plywood_basecolor.jpg",
@@ -512,7 +757,12 @@
    "orh": "pbr:plywood/plywood_orh.png",
    "tile_m": 1.2,
    "max_size": 2048,
-   "source": "cc0:plywood"
+   "source": "cc0:plywood",
+   "mean_linear": [
+    0.2096,
+    0.1194,
+    0.0521
+   ]
   },
   "wood_desk_worn": {
    "bc": "pbr:wood_desk_worn/wood_desk_worn_basecolor.jpg",
@@ -520,7 +770,12 @@
    "orh": "pbr:wood_desk_worn/wood_desk_worn_orh.png",
    "tile_m": 1.5,
    "max_size": 2048,
-   "source": "cc0:wood_desk_worn"
+   "source": "cc0:wood_desk_worn",
+   "mean_linear": [
+    0.0871,
+    0.0289,
+    0.0076
+   ]
   },
   "carpet_red": {
    "bc": "pbr:carpet_red/carpet_red_basecolor.jpg",
@@ -528,7 +783,12 @@
    "orh": "pbr:carpet_red/carpet_red_orh.png",
    "tile_m": 1.0,
    "max_size": 2048,
-   "source": "cc0:carpet_red"
+   "source": "cc0:carpet_red",
+   "mean_linear": [
+    0.3932,
+    0.1081,
+    0.105
+   ]
   },
   "carpet_blue_grey": {
    "bc": "pbr:carpet_blue_grey/carpet_blue_grey_basecolor.jpg",
@@ -536,7 +796,12 @@
    "orh": "pbr:carpet_blue_grey/carpet_blue_grey_orh.png",
    "tile_m": 1.0,
    "max_size": 2048,
-   "source": "cc0:carpet_blue_grey"
+   "source": "cc0:carpet_blue_grey",
+   "mean_linear": [
+    0.035,
+    0.0437,
+    0.0654
+   ]
   },
   "carpet_shag": {
    "bc": "pbr:carpet_shag/carpet_shag_basecolor.jpg",
@@ -544,7 +809,12 @@
    "orh": "pbr:carpet_shag/carpet_shag_orh.png",
    "tile_m": 1.0,
    "max_size": 2048,
-   "source": "cc0:carpet_shag"
+   "source": "cc0:carpet_shag",
+   "mean_linear": [
+    0.0357,
+    0.0285,
+    0.0185
+   ]
   },
   "velvet": {
    "bc": "pbr:velvet/velvet_basecolor.jpg",
@@ -552,7 +822,12 @@
    "orh": "pbr:velvet/velvet_orh.png",
    "tile_m": 0.5,
    "max_size": 2048,
-   "source": "cc0:velvet"
+   "source": "cc0:velvet",
+   "mean_linear": [
+    0.4212,
+    0.0263,
+    0.0633
+   ]
   },
   "fabric_wool": {
    "bc": "pbr:fabric_wool/fabric_wool_basecolor.jpg",
@@ -560,7 +835,12 @@
    "orh": "pbr:fabric_wool/fabric_wool_orh.png",
    "tile_m": 0.3,
    "max_size": 2048,
-   "source": "cc0:fabric_wool"
+   "source": "cc0:fabric_wool",
+   "mean_linear": [
+    0.1911,
+    0.1789,
+    0.1646
+   ]
   },
   "burlap": {
    "bc": "pbr:burlap/burlap_basecolor.jpg",
@@ -568,7 +848,12 @@
    "orh": "pbr:burlap/burlap_orh.png",
    "tile_m": 0.25,
    "max_size": 2048,
-   "source": "cc0:burlap"
+   "source": "cc0:burlap",
+   "mean_linear": [
+    0.2634,
+    0.188,
+    0.1003
+   ]
   },
   "vinyl_burgundy": {
    "bc": "pbr:vinyl_burgundy/vinyl_burgundy_basecolor.jpg",
@@ -576,7 +861,12 @@
    "orh": "pbr:vinyl_burgundy/vinyl_burgundy_orh.png",
    "tile_m": 0.6,
    "max_size": 2048,
-   "source": "cc0:vinyl_burgundy"
+   "source": "cc0:vinyl_burgundy",
+   "mean_linear": [
+    0.0786,
+    0.0254,
+    0.0106
+   ]
   },
   "leather_brown": {
    "bc": "pbr:leather_brown/leather_brown_basecolor.jpg",
@@ -584,7 +874,12 @@
    "orh": "pbr:leather_brown/leather_brown_orh.png",
    "tile_m": 0.6,
    "max_size": 2048,
-   "source": "cc0:leather_brown"
+   "source": "cc0:leather_brown",
+   "mean_linear": [
+    0.0822,
+    0.0267,
+    0.0051
+   ]
   },
   "terrazzo_cream": {
    "bc": "pbr:terrazzo_cream/terrazzo_cream_basecolor.jpg",
@@ -592,7 +887,12 @@
    "orh": "pbr:terrazzo_cream/terrazzo_cream_orh.png",
    "tile_m": 1.0,
    "max_size": 2048,
-   "source": "cc0:terrazzo_cream"
+   "source": "cc0:terrazzo_cream",
+   "mean_linear": [
+    0.4932,
+    0.4592,
+    0.4518
+   ]
   },
   "terrazzo_fine": {
    "bc": "pbr:terrazzo_fine/terrazzo_fine_basecolor.jpg",
@@ -600,7 +900,12 @@
    "orh": "pbr:terrazzo_fine/terrazzo_fine_orh.png",
    "tile_m": 1.0,
    "max_size": 2048,
-   "source": "cc0:terrazzo_fine"
+   "source": "cc0:terrazzo_fine",
+   "mean_linear": [
+    0.6439,
+    0.5928,
+    0.5759
+   ]
   },
   "linoleum": {
    "bc": "pbr:linoleum/linoleum_basecolor.jpg",
@@ -608,7 +913,12 @@
    "orh": "pbr:linoleum/linoleum_orh.png",
    "tile_m": 1.0,
    "max_size": 2048,
-   "source": "cc0:linoleum"
+   "source": "cc0:linoleum",
+   "mean_linear": [
+    0.3198,
+    0.1959,
+    0.0992
+   ]
   },
   "ceiling_tile": {
    "bc": "pbr:ceiling_tile/ceiling_tile_basecolor.jpg",
@@ -616,7 +926,12 @@
    "orh": "pbr:ceiling_tile/ceiling_tile_orh.png",
    "tile_m": 1.2,
    "max_size": 2048,
-   "source": "cc0:ceiling_tile"
+   "source": "cc0:ceiling_tile",
+   "mean_linear": [
+    0.9089,
+    0.9089,
+    0.9089
+   ]
   },
   "asphalt": {
    "bc": "pbr:asphalt/asphalt_basecolor.jpg",
@@ -624,7 +939,12 @@
    "orh": "pbr:asphalt/asphalt_orh.png",
    "tile_m": 2.0,
    "max_size": 2048,
-   "source": "cc0:asphalt"
+   "source": "cc0:asphalt",
+   "mean_linear": [
+    0.1039,
+    0.1023,
+    0.0903
+   ]
   },
   "gravel": {
    "bc": "pbr:gravel/gravel_basecolor.jpg",
@@ -632,7 +952,12 @@
    "orh": "pbr:gravel/gravel_orh.png",
    "tile_m": 1.0,
    "max_size": 2048,
-   "source": "cc0:gravel"
+   "source": "cc0:gravel",
+   "mean_linear": [
+    0.4044,
+    0.3834,
+    0.33
+   ]
   },
   "roof_tar_gravel": {
    "bc": "pbr:roof_tar_gravel/roof_tar_gravel_basecolor.jpg",
@@ -640,7 +965,12 @@
    "orh": "pbr:roof_tar_gravel/roof_tar_gravel_orh.png",
    "tile_m": 1.5,
    "max_size": 2048,
-   "source": "cc0:roof_tar_gravel"
+   "source": "cc0:roof_tar_gravel",
+   "mean_linear": [
+    0.051,
+    0.0448,
+    0.0371
+   ]
   },
   "paper_kraft": {
    "bc": "pbr:paper_kraft/paper_kraft_basecolor.jpg",
@@ -648,7 +978,12 @@
    "orh": "pbr:paper_kraft/paper_kraft_orh.png",
    "tile_m": 0.4,
    "max_size": 2048,
-   "source": "cc0:paper_kraft"
+   "source": "cc0:paper_kraft",
+   "mean_linear": [
+    0.5842,
+    0.3881,
+    0.1907
+   ]
   },
   "cardboard": {
    "bc": "pbr:cardboard/cardboard_basecolor.jpg",
@@ -656,7 +991,12 @@
    "orh": "pbr:cardboard/cardboard_orh.png",
    "tile_m": 0.5,
    "max_size": 2048,
-   "source": "cc0:cardboard"
+   "source": "cc0:cardboard",
+   "mean_linear": [
+    0.4867,
+    0.2748,
+    0.0746
+   ]
   },
   "cardboard_worn": {
    "bc": "pbr:cardboard_worn/cardboard_worn_basecolor.jpg",
@@ -664,7 +1004,12 @@
    "orh": "pbr:cardboard_worn/cardboard_worn_orh.png",
    "tile_m": 0.5,
    "max_size": 2048,
-   "source": "cc0:cardboard_worn"
+   "source": "cc0:cardboard_worn",
+   "mean_linear": [
+    0.4357,
+    0.2685,
+    0.0981
+   ]
   },
   "cork": {
    "bc": "pbr:cork/cork_basecolor.jpg",
@@ -672,7 +1017,12 @@
    "orh": "pbr:cork/cork_orh.png",
    "tile_m": 0.5,
    "max_size": 2048,
-   "source": "cc0:cork"
+   "source": "cc0:cork",
+   "mean_linear": [
+    0.4282,
+    0.2229,
+    0.1313
+   ]
   },
   "chalkboard": {
    "bc": "tom:school/chalkboard.png",
@@ -681,7 +1031,12 @@
     1.0
    ],
    "max_size": 2048,
-   "source": "tom:school/chalkboard.png"
+   "source": "tom:school/chalkboard.png",
+   "mean_linear": [
+    0.0388,
+    0.0855,
+    0.0382
+   ]
   },
   "carpet_1930s": {
    "bc": "codex:cinema/T_TR_Cinema_Carpet1930s_BC.png",
@@ -690,7 +1045,13 @@
    "tile_m": 1.2,
    "relief_tile_m": 1.0,
    "max_size": 2048,
-   "source": "Codex 18 Nov (codex-textures/cinema), pile relief cc0:carpet_red"
+   "source": "Codex 18 Nov (codex-textures/cinema), pile relief cc0:carpet_red",
+   "mean_linear": [
+    0.1963,
+    0.0694,
+    0.0345
+   ],
+   "keep_color": true
   },
   "burlap_codex": {
    "bc": "codex:feed/T_TR_Feed_BurlapSack_BC.png",
@@ -699,7 +1060,23 @@
    "tile_m": 0.5,
    "relief_tile_m": 0.25,
    "max_size": 1024,
-   "source": "Codex 18 Nov (codex-textures/feed), weave relief cc0:burlap"
+   "source": "Codex 18 Nov (codex-textures/feed), weave relief cc0:burlap",
+   "mean_linear": [
+    0.4503,
+    0.328,
+    0.1548
+   ],
+   "keep_color": true
+  },
+  "damask_codex": {
+   "bc": "codex:cinema/T_TR_Cinema_WallFabricDamask_BC.png",
+   "n": "pbr:velvet/velvet_normal.jpg",
+   "orh": "pbr:velvet/velvet_orh.png",
+   "tile_m": 1.0,
+   "relief_tile_m": 0.5,
+   "max_size": 2048,
+   "keep_color": true,
+   "source": "Codex 18 Nov (codex-textures/cinema), pile relief cc0:velvet"
   }
  },
  "masks": {
@@ -729,6 +1106,21 @@
   }
  },
  "families": [
+  {
+   "match": "^HallWall$",
+   "master": "M_TR_Fabric",
+   "set": "damask_codex",
+   "buildings": [
+    "cinema"
+   ],
+   "tint": "#FFFFFF",
+   "fuzz": "#8A4A44",
+   "cloth": 0.5,
+   "normal_strength": 0.6,
+   "rough_bias": 0.85,
+   "rough_scale": 0.1,
+   "note": "the hall's red fabric walls: Codex damask, own colour (lead review 18 Nov)"
+  },
   {
    "match": "^(?:(Glass|WireGlass)|DarkGlass|GlassDusty|ScreenMesh)$",
    "master": "M_TR_Glass",
