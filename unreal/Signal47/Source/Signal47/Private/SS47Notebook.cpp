@@ -1961,8 +1961,13 @@ void SS47Notebook::BuildRight()
 		Row(TEXT("WHERE"), Where, X.Map ? TFunction<void()>([this] { Show(TEXT("map")); }) : TFunction<void()>(), TEXT("MAP"));
 		FString Why = N ? N->Why : FString();
 		// FIELDNOTEBOOK-ART-20261118 (TIL_CLAUDE.md 1): the next step on a yellow note (post-it.png) when it is staged, not in the notes
-		const bool bPostIt = Art->PostIt && W && !W->bDone && !W->NextAction.TrimStartAndEnd().IsEmpty();
-		if (W) Why = (Why.IsEmpty() || Why == Title ? FString() : Why + TEXT("\n\n")) + W->Status + (bPostIt ? FString() : TEXT("\nNEXT / ") + W->NextAction);
+		// NOTEBOOK-FIX-20261118: not when it is the chosen line's own step (the red-arrow line on the left and the title here say it already;
+		// the line stays on the left, where it is chosen); without the post-it picture NOTES keeps NEXT / as before
+		const FString Step = W ? W->NextAction.TrimStartAndEnd() : FString();
+		const bool bSameStep = N && !Step.IsEmpty() && ((!N->What.IsEmpty() && Step.Contains(N->What.TrimStartAndEnd())) || N->Text.TrimStartAndEnd().Contains(Step));
+		const bool bPostIt = Art->PostIt && W && !W->bDone && !Step.IsEmpty() && !bSameStep;
+		const bool bNextNote = !(Art->PostIt && bSameStep); // (the post-it picture staged: the same step is not written a third time in NOTES)
+		if (W) Why = (Why.IsEmpty() || Why == Title ? FString() : Why + TEXT("\n\n")) + W->Status + (bPostIt || !bNextNote ? FString() : TEXT("\nNEXT / ") + W->NextAction);
 		if (N && !N->Fold.IsEmpty())
 		{
 			// CRIT9: the key as the player has it (the pad's A with a gamepad; the notebook's Enter on the keyboard), never a fixed one.
