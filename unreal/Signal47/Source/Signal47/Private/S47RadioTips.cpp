@@ -151,6 +151,46 @@ const TArray<const TCHAR*>& FS47RadioTips::CbTalk()
   TEXT("This is Lonesome Dove on nine, anybody out there between here and Datil? ... Guess not."),
   TEXT("Sheriff's got his cruiser parked at the church with a dummy in it. Fooled me twice. Not tonight."),
   TEXT("Feed store's got salt blocks on sale through Friday. That's it. That's the whole call."),
+  // RADIO-CONTENT-20261118 (Tom: «er innholdet på radio litt tynt»): more of nineteen at night. Truckers, ranch hands, a lost
+  // tourist, the weather and the bears, and the slang only now and then.
+  TEXT("…northbound… got a bear in the median… back it down…"),TEXT("…that's a copy… ten-four…"),TEXT("…say again your twenty…"),
+  TEXT("…westbound out of Socorro… hammer down…"),TEXT("…anybody… the grade… icy…"),TEXT("…clean shot to the state line… copy?…"),
+  TEXT("…wall to wall and treetop tall…"),TEXT("…breaker… you on here, Hay Bale?…"),TEXT("…keep the shiny side up…"),
+  TEXT("Breaker one-nine, can anybody tell me how to get back to the interstate? I've been on this road an hour and I haven't seen a sign."),
+  TEXT("This is the fellow with the camper from Ohio again. I found a sign. It's got bullet holes in it. Which way is Albuquerque?"),
+  TEXT("Ohio camper, stay on sixty east to the river and turn north. Can't miss it. Well, you can, but don't."),
+  TEXT("Hay Bale's back on, eastbound. Smokey's parked at the rest area with his dome light on, reading the paper."),
+  TEXT("Anybody got the weather east of the mountains? I've got a load of eggs and I'd like them to stay eggs."),
+  TEXT("Wind's laying down out by the Datil road. First time all week you can hold a lane."),
+  TEXT("Frost's coming tonight, drivers. If you're hauling water, you might be hauling ice by Magdalena."),
+  TEXT("This is Two Socks, hauling cattle to Belen. Thirty head and every one of them has an opinion."),
+  TEXT("Southbound, the county's got a flagman at the arroyo. Night work. Wave at him, he's been out there since six."),
+  TEXT("Who's got the wet coffee pot? I'm about to run off the road and I've got four hours yet."),
+  TEXT("Little Bit here, on the ranch base. Supper's cold, boys. Come on home or I'm feeding it to the dog."),
+  TEXT("Ten-four, Little Bit. Coming in from the north pasture. Leave the gate open."),
+  TEXT("Anybody want a free dog? Showed up at the pens tonight and won't leave. Brown, one ear up."),
+  TEXT("Sheriff's car went by southbound with the lights going, no siren. That's two tonight. Something's going on in Socorro."),
+  TEXT("No, it was a deer. Never mind. Big deer. Never mind."),
+  TEXT("Rattlesnake on the blacktop at the cattle guard. Long one. He's not moving and I'm not getting out."),
+  TEXT("Eastbound, there's a flatbed lost a load of pipe at the bottom of the grade. Take it slow and stay left."),
+  TEXT("Who's that whistling on the channel? ... Well, quit it. You're flat."),
+  TEXT("Pecos Pete, you got a copy on me? I'm at the turnout with a hot engine and a cold lunch."),
+  TEXT("Bear in the air over the interstate, drivers. Helicopter with a spotlight. Keep it legal."),
+  TEXT("Hail on the windshield out past Magdalena, size of peas. Ten minutes and it's done. Spring."),
+  TEXT("I'm sitting at the Caliche Service waiting on a fan belt. The man says an hour. He said that an hour ago."),
+  TEXT("Anybody on here headed to the sale barn Saturday? I need a ride for one old cow and one old man."),
+  TEXT("Moon's coming up orange over the mesa. Thought somebody else ought to see it too."),
+  TEXT("This is Lonesome Dove again, still between here and Datil. Still nobody. Good night, nobody."),
+  TEXT("Night crew on the grade, we're shutting down at two. Anybody coming through after that, it's one lane and no lights."),
+  TEXT("Hey, tourist, the one with the luggage on the roof. You've got a suitcase strap flapping. Pull over before it goes."),
+  TEXT("Coyotes chasing alongside my truck for half a mile out past the Y. Running like they had somewhere to be."),
+  TEXT("Channel's quiet tonight. Everybody must be home. Or asleep at the wheel. Talk to me, somebody."),
+  TEXT("Mesa Diner's got the light on and three rigs in the lot. That's as close to a party as this county gets."),
+  // uneasy, and nobody says what it was
+  TEXT("I keep hearing my own voice come back on this channel about a second late. Anybody else get that? ... There it is again."),
+  TEXT("Passed the same mile marker twice. I'm sure of it. Same bent post. I'm on a straight road."),
+  TEXT("Somebody keyed up just now and breathed. Just breathed. If that's you, Hay Bale, it isn't funny."),
+  TEXT("Every light on the dash just went dim and came back. Engine never missed. Anybody else out by the flats?"),
   // uneasy, and nobody says what it was
   TEXT("Anybody else see that light sitting low over the mesa? Not a plane. It isn't doing anything. It's just sitting there."),
   TEXT("My dog's been growling at the dark for an hour. Nothing out there. I looked twice."),
@@ -158,6 +198,48 @@ const TArray<const TCHAR*>& FS47RadioTips::CbTalk()
   TEXT("Passed a car on the shoulder by the cattle guard, door open, dome light on. Nobody around. I kept going."),
   TEXT("Something knocked on the side of my trailer at the pull-off. Three times, slow. I'm not going back there."),
   TEXT("Cows are bawling all night out past the wash. Something's got them stirred up and it isn't me."),
+ };
+ return L;
+}
+// RADIO-CONTENT-20261118: the walkie's other two channels in words, for S47FieldRadio to say when nothing else is on them (not
+// wired here: the channel logic is S47FieldRadio's). Channel 2, the district's service band: the co-op, the county road crew, the
+// sheriff's dispatch in plain words, the water district. Channel 3, nobody's: almost voices, rare, and nothing that says what.
+const TArray<const TCHAR*>& FS47RadioTips::ServiceBandTalk()
+{
+ static const TArray<const TCHAR*> L={
+  TEXT("Co-op two to the yard. Line's back up on the Alderete feeder. Going on to the next one."),
+  TEXT("Yard to co-op two, copy. Watch the poles past the arroyo, the crossarm's split on one of them."),
+  TEXT("County road crew, unit four. We're pulling the cones off the grade. Clear by midnight."),
+  TEXT("Dispatch to unit six. Cattle out on sixty west of the Y, a passing driver called it in. See if you can find the owner."),
+  TEXT("Unit six, copy. On my way. If it's the Baca cows again, I'm calling the brand man and going home."),
+  TEXT("Dispatch, unit two. I'm out at the motor court on a noise complaint. It's a television. Clearing."),
+  TEXT("Water district, this is the pump house. Tank's full, shutting down number two. Good night."),
+  TEXT("Co-op three. Transformer's humming at the Lucero place. I'll come back for it in daylight."),
+  TEXT("Road crew to yard, the grader's got a flat. We'll leave it on the shoulder with flares."),
+  TEXT("Dispatch to all units. Welfare check on an older man out the county road, his daughter in Belen can't reach him. Whoever's closest."),
+  TEXT("Unit four, I'll take it. Twenty minutes out."),
+  TEXT("Unit four to dispatch. He's fine. Phone was off the hook. He sends his thanks and says to quit calling."),
+  TEXT("Highway department night crew, clear of the Datil grade. Loose gravel for a mile. Signs are up."),
+  TEXT("Co-op yard, all trucks. Wind's coming up after two. Nobody climbs a pole after that."),
+  TEXT("Dispatch, unit six. Found the cows. Found the owner too. He was asleep in his truck by the gate."),
+  TEXT("Pump house to district. Pressure's dropping on the south line again. Somebody's watering at midnight."),
+  TEXT("Dispatch to unit two, a driver reports a deer struck at mile marker ninety. Not a hazard yet. Have a look when you can."),
+  TEXT("Survey crew, last call. We're leaving the stakes in. Don't let anybody pull them."),
+  TEXT("Co-op two, radio check. ... Thank you. Battery's going on this set."),
+  TEXT("Unit six, I'm on a coffee break at the Mesa. Ten minutes. Call if anything happens, and nothing will."),
+  TEXT("Dispatch, unit two. Streetlights are out on the north end of Caliche. Somebody tell the co-op in the morning."),
+  TEXT("District to the yard. The new pump's in. Old one's on the trailer if anybody wants it for parts."),
+  TEXT("Road crew to unit four. There's a car on the shoulder at the low-water crossing, doors locked, hood's warm. Just letting you know."),
+  TEXT("Unit four, copy. I'll swing by. Probably walked to the station for gas."),
+ };
+ return L;
+}
+const TArray<const TCHAR*>& FS47RadioTips::NobodysTalk()
+{
+ static const TArray<const TCHAR*> L={
+  TEXT("…is anybody… on this…"),TEXT("…hello… hello…"),TEXT("…I can see the lights from here…"),TEXT("…don't… the window…"),
+  TEXT("…come back… come back…"),TEXT("…it's cold… it's so…"),TEXT("…it's still out there…"),TEXT("…where did everybody go…"),
+  TEXT("…counting… one… two…"),TEXT("…I'm on the road… the same road…"),TEXT("…please… if you can hear…"),TEXT("…it knows the way…"),
  };
  return L;
 }
@@ -499,6 +581,15 @@ bool FS47RadioTips::SelfTest(TArray<FString>& Lines)
   bHintFirst&=ChooseTurn(false,false,.0f,.2f,.0f)==ECbTurn::Talk&&ChooseTurn(true,true,.5f,.2f,.9f)==ECbTurn::Talk&&ChooseTurn(true,true,.5f,.2f,.1f)==ECbTurn::Once;
   int32 Hints=0;FRandomStream Q(1986);for(int32 I=0;I<4000;++I){const float Tell=Q.FRand(),Talky=Q.FRand();Hints+=ChooseTurn(true,true,Tell,.25f,Talky)==ECbTurn::Hint;}
   Check(bHintFirst&&Hints>800&&Hints<1200,*FString::Printf(TEXT("CB-ONLY-REAL: a hint goes before the talk (%d of 4000 turns at the 25%% odds)"),Hints));
+ }
+ // RADIO-CONTENT-20261118: the walkie's channels 2 and 3 in words, through the same checks, every line its own
+ {
+  const int32 P=Plain,T=Telling;const TSet<FString> KeptIds=Ids;TSet<FString> Each;TArray<FString> All;
+  for(const TArray<const TCHAR*>* List:{&ServiceBandTalk(),&NobodysTalk()})for(const TCHAR* Said:*List){Look(TEXT("walkie"),Said,nullptr,nullptr,nullptr);Each.Add(Said);All.Add(Said);}
+  Ids=KeptIds;Plain=P;Telling=T;
+  const FString Bad=S47Dossier::LintWords(All);
+  Check(ServiceBandTalk().Num()>=20&&NobodysTalk().Num()>=10&&Each.Num()==All.Num()&&Bad.IsEmpty(),TEXT("RADIO-CONTENT: the service band and nobody's channel in words, every line its own and through the word check"));
+  if(!Bad.IsEmpty())Lines.Add(FString(TEXT("FAIL radio tips: "))+Bad.Left(400));
  }
  Check(bPlainWords,TEXT("no make of car or drink, and no British spelling, in anything said on the CB or on 1420"));
  if(!bPlainWords)Lines.Add(FString(TEXT("FAIL radio tips: "))+Offender);
