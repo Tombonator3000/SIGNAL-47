@@ -1,0 +1,414 @@
+[
+ {
+  "name": "M_Farm_Wood",
+  "reuse": "/Game/FarmBuildings/Materials/M_Farm_Wood"
+ },
+ {
+  "name": "M_Farm_Board",
+  "reuse": "/Game/FarmBuildings/Materials/M_Farm_Board"
+ },
+ {
+  "name": "M_Farm_Tin",
+  "reuse": "/Game/FarmBuildings/Materials/M_Farm_Tin"
+ },
+ {
+  "name": "M_Farm_Steel",
+  "reuse": "/Game/FarmBuildings/Materials/M_Farm_Steel"
+ },
+ {
+  "name": "M_Farm_Concrete",
+  "reuse": "/Game/FarmBuildings/Materials/M_Farm_Concrete"
+ },
+ {
+  "name": "M_Farm_Glass",
+  "reuse": "/Game/FarmBuildings/Materials/M_Farm_Glass"
+ },
+ {
+  "name": "M_House_Rug",
+  "reuse": "/Game/Lived/Farm/Materials/M_House_Rug"
+ },
+ {
+  "name": "M_Yard_Hay",
+  "textures": {
+   "base_color": "textures/T_Yard_Hay_BC.png",
+   "roughness": "textures/T_Yard_Hay_R.png",
+   "normal": "textures/T_Yard_Hay_N.png"
+  },
+  "texture_tint_linear": [
+   1,
+   1,
+   1
+  ],
+  "roughness": 0.9,
+  "metallic": 0.0,
+  "specular": 0.2,
+  "base_color_linear": [
+   1,
+   1,
+   1,
+   1
+  ],
+  "normal_strength": 0.7,
+  "normal_convention": "DirectX",
+  "two_sided": false
+ },
+ {
+  "name": "M_Yard_PaintRed",
+  "textures": {
+   "base_color": "textures/T_Yard_WornPaint_BC.png",
+   "roughness": "textures/T_Yard_WornPaint_R.png"
+  },
+  "texture_tint_linear": [
+   0.42,
+   0.07,
+   0.05
+  ],
+  "roughness": 0.8,
+  "metallic": 0.0,
+  "specular": 0.3,
+  "base_color_linear": [
+   1,
+   1,
+   1,
+   1
+  ],
+  "normal_strength": 0.7,
+  "normal_convention": "DirectX",
+  "two_sided": false
+ },
+ {
+  "name": "M_Yard_PaintGreen",
+  "textures": {
+   "base_color": "textures/T_Yard_WornPaint_BC.png",
+   "roughness": "textures/T_Yard_WornPaint_R.png"
+  },
+  "texture_tint_linear": [
+   0.1,
+   0.26,
+   0.13
+  ],
+  "roughness": 0.8,
+  "metallic": 0.0,
+  "specular": 0.3,
+  "base_color_linear": [
+   1,
+   1,
+   1,
+   1
+  ],
+  "normal_strength": 0.7,
+  "normal_convention": "DirectX",
+  "two_sided": false
+ },
+ {
+  "name": "M_Yard_PaintWhite",
+  "textures": {
+   "base_color": "textures/T_Yard_WornPaint_BC.png",
+   "roughness": "textures/T_Yard_WornPaint_R.png"
+  },
+  "texture_tint_linear": [
+   0.78,
+   0.77,
+   0.72
+  ],
+  "roughness": 0.8,
+  "metallic": 0.0,
+  "specular": 0.3,
+  "base_color_linear": [
+   1,
+   1,
+   1,
+   1
+  ],
+  "normal_strength": 0.7,
+  "normal_convention": "DirectX",
+  "two_sided": false
+ },
+ {
+  "name": "M_Yard_PaintYellow",
+  "textures": {
+   "base_color": "textures/T_Yard_WornPaint_BC.png",
+   "roughness": "textures/T_Yard_WornPaint_R.png"
+  },
+  "texture_tint_linear": [
+   0.62,
+   0.44,
+   0.08
+  ],
+  "roughness": 0.8,
+  "metallic": 0.0,
+  "specular": 0.3,
+  "base_color_linear": [
+   1,
+   1,
+   1,
+   1
+  ],
+  "normal_strength": 0.7,
+  "normal_convention": "DirectX",
+  "two_sided": false
+ },
+ {
+  "name": "M_Yard_PaintBlue",
+  "textures": {
+   "base_color": "textures/T_Yard_WornPaint_BC.png",
+   "roughness": "textures/T_Yard_WornPaint_R.png"
+  },
+  "texture_tint_linear": [
+   0.12,
+   0.22,
+   0.36
+  ],
+  "roughness": 0.8,
+  "metallic": 0.0,
+  "specular": 0.3,
+  "base_color_linear": [
+   1,
+   1,
+   1,
+   1
+  ],
+  "normal_strength": 0.7,
+  "normal_convention": "DirectX",
+  "two_sided": false
+ },
+ {
+  "name": "M_Yard_Rust",
+  "textures": {
+   "base_color": "textures/T_Yard_Rust_BC.png",
+   "roughness": "textures/T_Yard_Rust_R.png"
+  },
+  "texture_tint_linear": [
+   1,
+   1,
+   1
+  ],
+  "roughness": 0.8,
+  "metallic": 0.35,
+  "specular": 0.3,
+  "base_color_linear": [
+   1,
+   1,
+   1,
+   1
+  ],
+  "normal_strength": 0.7,
+  "normal_convention": "DirectX",
+  "two_sided": false
+ },
+ {
+  "name": "M_Yard_Print",
+  "textures": {
+   "base_color": "textures/T_Yard_Print_BC.png"
+  },
+  "texture_tint_linear": [
+   1,
+   1,
+   1
+  ],
+  "roughness": 0.75,
+  "metallic": 0.0,
+  "specular": 0.25,
+  "base_color_linear": [
+   1,
+   1,
+   1,
+   1
+  ],
+  "normal_strength": 0.7,
+  "normal_convention": "DirectX",
+  "two_sided": true
+ },
+ {
+  "name": "M_Yard_Burlap",
+  "textures": {
+   "base_color": "textures/T_Yard_Burlap_BC.png"
+  },
+  "texture_tint_linear": [
+   1,
+   1,
+   1
+  ],
+  "roughness": 0.95,
+  "metallic": 0.0,
+  "specular": 0.15,
+  "base_color_linear": [
+   1,
+   1,
+   1,
+   1
+  ],
+  "normal_strength": 0.7,
+  "normal_convention": "DirectX",
+  "two_sided": false
+ },
+ {
+  "name": "M_Yard_Rubber",
+  "base_color_linear": [
+   0.018,
+   0.018,
+   0.017,
+   1
+  ],
+  "roughness": 0.86,
+  "metallic": 0.0,
+  "specular": 0.35,
+  "two_sided": false
+ },
+ {
+  "name": "M_Yard_Leather",
+  "base_color_linear": [
+   0.13,
+   0.065,
+   0.032,
+   1
+  ],
+  "roughness": 0.58,
+  "metallic": 0.0,
+  "specular": 0.35,
+  "two_sided": false
+ },
+ {
+  "name": "M_Yard_Cloth",
+  "base_color_linear": [
+   0.56,
+   0.54,
+   0.48,
+   1
+  ],
+  "roughness": 0.92,
+  "metallic": 0.0,
+  "specular": 0.35,
+  "two_sided": true
+ },
+ {
+  "name": "M_Yard_Twine",
+  "base_color_linear": [
+   0.55,
+   0.3,
+   0.08,
+   1
+  ],
+  "roughness": 0.9,
+  "metallic": 0.0,
+  "specular": 0.35,
+  "two_sided": false
+ },
+ {
+  "name": "M_Yard_Wire",
+  "base_color_linear": [
+   0.11,
+   0.085,
+   0.07,
+   1
+  ],
+  "roughness": 0.62,
+  "metallic": 0.6,
+  "specular": 0.35,
+  "two_sided": false
+ },
+ {
+  "name": "M_Yard_Black",
+  "base_color_linear": [
+   0.016,
+   0.015,
+   0.014,
+   1
+  ],
+  "roughness": 0.7,
+  "metallic": 0.0,
+  "specular": 0.35,
+  "two_sided": false
+ },
+ {
+  "name": "M_Yard_Salt",
+  "base_color_linear": [
+   0.72,
+   0.7,
+   0.66,
+   1
+  ],
+  "roughness": 0.6,
+  "metallic": 0.0,
+  "specular": 0.35,
+  "two_sided": false
+ },
+ {
+  "name": "M_Yard_Mineral",
+  "base_color_linear": [
+   0.3,
+   0.1,
+   0.07,
+   1
+  ],
+  "roughness": 0.85,
+  "metallic": 0.0,
+  "specular": 0.35,
+  "two_sided": false
+ },
+ {
+  "name": "M_Yard_Galv",
+  "base_color_linear": [
+   0.42,
+   0.44,
+   0.45,
+   1
+  ],
+  "roughness": 0.45,
+  "metallic": 0.8,
+  "specular": 0.35,
+  "two_sided": false
+ },
+ {
+  "name": "M_Yard_Tarp",
+  "base_color_linear": [
+   0.3,
+   0.26,
+   0.18,
+   1
+  ],
+  "roughness": 0.85,
+  "metallic": 0.0,
+  "specular": 0.35,
+  "two_sided": true
+ },
+ {
+  "name": "M_Yard_Blanket",
+  "base_color_linear": [
+   0.3,
+   0.07,
+   0.06,
+   1
+  ],
+  "roughness": 0.95,
+  "metallic": 0.0,
+  "specular": 0.35,
+  "two_sided": true
+ },
+ {
+  "name": "M_Yard_Rope",
+  "base_color_linear": [
+   0.42,
+   0.34,
+   0.2,
+   1
+  ],
+  "roughness": 0.9,
+  "metallic": 0.0,
+  "specular": 0.35,
+  "two_sided": false
+ },
+ {
+  "name": "M_Yard_Enamel",
+  "base_color_linear": [
+   0.74,
+   0.71,
+   0.6,
+   1
+  ],
+  "roughness": 0.3,
+  "metallic": 0.0,
+  "specular": 0.35,
+  "two_sided": false
+ }
+]
