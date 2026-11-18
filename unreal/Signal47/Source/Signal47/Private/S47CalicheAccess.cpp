@@ -2,6 +2,7 @@
 #include "S47GasBayDoor.h"
 #include "S47Convent.h"
 #include "S47CalicheNewHomes.h"
+#include "S47TownRemodel.h"
 #include <limits>
 #include "S47Main.h"
 #include "S47Web.h"
@@ -30,7 +31,7 @@ namespace S47CalicheAccess
 namespace
 {
  TWeakObjectPtr<US47Main> Main;
- struct FRoom {FString Id,Use;FVector Root,Hinge;double X0,X1,Y0,Y1,Floor,Front,DoorY,Width,Height,StepGround=0;int32 Steps=1;bool bOpen=true;TWeakObjectPtr<UStaticMeshComponent> Leaf;TWeakObjectPtr<UPointLightComponent> Lamp;};
+ struct FRoom {FString Id,Use;FVector Root,Hinge;double X0,X1,Y0,Y1,Floor,Front,DoorY,Width,Height,StepGround=0;int32 Steps=1;bool bOpen=true;bool bRemodel=false; /* TOWN-REMODEL-20261118: the building is S47TownRemodel's; the room, its door key, state, lamp switch and place stay here */TWeakObjectPtr<UStaticMeshComponent> Leaf;TWeakObjectPtr<UPointLightComponent> Lamp;};
  TArray<FRoom> Rooms;
  TArray<TWeakObjectPtr<UPrimitiveComponent>> Retired;
  int32 OldChurch=0; // CHURCH-COLONIAL-20261113: parts of the white board church stood up in this world (none while the mission church stands)
@@ -72,6 +73,7 @@ namespace
  FRoom* Find(const FString& Id){return Rooms.FindByPredicate([&](const FRoom& R){return R.Id==Id||R.Use==Id||TEXT("town:")+R.Use==Id||TEXT("access:")+R.Id==Id;});}
  void Sync(FRoom& R)
  {
+  if(R.bRemodel)S47TownRemodel::PoseMainDoor(R.Id,R.bOpen?1.:0.);
   if(auto* C=R.Leaf.Get())
   {
    const double A=R.bOpen?1.67*R.Front:0.;const FVector Closed=R.Root+FVector(R.Hinge.X,0,-R.Hinge.Y);
@@ -143,6 +145,8 @@ bool DoorAt(const FString& Id,FVector& OutMiddle,FVector& OutNormal)
 TArray<FVector> OutsideWalls(const FString& Id,double Out,double Step)
 {
  TArray<FVector> Spots;const FRoom* R=Find(Id);if(!R||Step<=.05)return Spots;
+ // TOWN-REMODEL-20261118: a rebuilt building says itself where its windows can be looked in at.
+ if(R->bRemodel){Spots=S47TownRemodel::PeekSpots(R->Id);if(Spots.Num())return Spots;}
  const double Y=R->Root.Y+R->Floor;
  // Room-local x runs east, y runs north (Root.Z minus world z), as in RoomAt.
  const auto At=[&](double LX,double LY){Spots.Add(FVector(R->Root.X+LX,Y,R->Root.Z-LY));};
@@ -154,6 +158,7 @@ void PoseDoor(const FString& Id,double K)
 {
  FRoom* R=Find(Id);if(!R)return;
  if(K<0){Sync(*R);return;}
+ if(R->bRemodel){S47TownRemodel::PoseMainDoor(R->Id,K);return;}
  if(auto* C=R->Leaf.Get())
  {
   const double A=K*1.67*R->Front;
@@ -197,7 +202,34 @@ bool UseDoor(const FString& Id)
 void Init(US47Main* M)
 {
  Main=M;Rooms.Reset();Retired.Reset();OldChurch=0;Lamps.Reset();ExtraLamps.Reset();LampK=1;RoomK.Reset();ExteriorGlows.Reset();LastExteriorMask=-1.f;if(!M||!M->Web||!M->Inter)return;
+ // TOWN-REMODEL-20261118: the rebuilt buildings first (those asked for and whole): what they take the place of is left out below.
+ S47TownRemodel::Init(M);
  AS47Web* W=M->Web;FString Text;TSharedPtr<FJsonObject> J;
+ // A room's door to use: its prompt, the door visit's and the door loop's say in it. (The rebuilt buildings' main doors too.)
+ const auto AddDoorUse=[M](AS47Web* Web,const FString& Id,int32 Node)
+ {
+  FS47Interactable It;It.Id=TEXT("access:")+Id;It.Object=FS47Obj(Web,Node);It.Range=2.7;
+  It.Label=[Id]
+  {
+   const FString Visit=Main.IsValid()&&Main->Freeform&&Main->Freeform->IndoorDread?Main->Freeform->IndoorDread->DoorLabel(TEXT("access:")+Id):FString();
+   return !Visit.IsEmpty()?Visit:IsOpen(Id)?FString(TEXT("Close door")):FString(TEXT("Open door"));
+  };
+  It.Use=[Id]
+  {
+   if(Main.IsValid()&&Main->Freeform&&Main->Freeform->IndoorDread&&Main->Freeform->IndoorDread->DoorPressed(TEXT("access:")+Id))return;
+   if(Main.IsValid()&&Main->Freeform&&Main->Freeform->DoorLoop&&Main->Freeform->DoorLoop->Use(TEXT("access:")+Id))return;
+   UseDoor(Id);
+  };
+  M->Inter->Add(It);
+ };
+ // A rebuilt building's room: where it stands, its footprint and its main door, from its contract.
+ const auto TakeRemodel=[](FRoom& R)
+ {
+  S47TownRemodel::FAccessRoom Re;if(!S47TownRemodel::AccessRoom(R.Id,Re))return -2;
+  R.bRemodel=true;R.Root=Re.Root;R.X0=Re.X0;R.X1=Re.X1;R.Y0=Re.Y0;R.Y1=Re.Y1;R.Floor=0;R.Front=Re.Front;R.DoorY=Re.DoorY;R.Width=Re.Width;R.Height=Re.Height;R.bOpen=Re.bOpen;R.Hinge=FVector::ZeroVector;
+  if(R.Use.IsEmpty())R.Use=Re.Use;
+  return Re.DoorNode;
+ };
  if(!FFileHelper::LoadFileToString(Text,*(FPaths::ProjectContentDir()/TEXT("CalicheAccess/assembly.json")))||!FJsonSerializer::Deserialize(TJsonReaderFactory<>::Create(Text),J)||!J)return;
  if(J->GetStringField(TEXT("status"))!=TEXT("NATIVE_READY"))return;
  const int32 Parent=W->Handle(TEXT("world.town.group"));const auto* PN=W->Node(Parent);if(!PN||!PN->Comp.IsValid())return;const TWeakObjectPtr<USceneComponent> ParentComp=PN->Comp;
@@ -221,7 +253,8 @@ void Init(US47Main* M)
   // furniture are left out (never both), and the door leaf is made to fit the arch (hung on the same jamb).
   const bool bConvent=!OldChurchStands(S47Convent::Present())&&R.Id==TEXT("Church");
   if(bConvent){R.Width=S47Convent::Plan().DoorWidth;R.Height=S47Convent::Plan().DoorHeight;R.Hinge.Y=-R.Width*.5;}
-  if(Unbuilt.Contains(R.Id)){UE_LOG(LogTemp,Warning,TEXT("S47: Caliche access: %s left out, a part of it did not load"),*R.Id);continue;}
+  const int32 RemodelDoor=TakeRemodel(R);const bool bRemodel=R.bRemodel;
+  if(!bRemodel&&Unbuilt.Contains(R.Id)){UE_LOG(LogTemp,Warning,TEXT("S47: Caliche access: %s left out, a part of it did not load"),*R.Id);continue;}
   // CALICHE-HOMES: a house set down on another's model sits on the land where it stands (its highest corner, so no floor is under
   // the ground; the shell's foundation reaches a metre down), and every part of it with it.
   double Lift=0;bool bSeat=false;B->TryGetBoolField(TEXT("ground_seat"),bSeat);
@@ -242,6 +275,7 @@ void Init(US47Main* M)
   {
    const auto P=Pair.Value->AsObject();if(P->GetStringField(TEXT("family"))!=R.Id)continue;
    const FString Name(Pair.Key.ToView());const bool Door=P->GetStringField(TEXT("role"))==TEXT("door");
+   if(bRemodel)continue; // (its shell, glass, interior, fixtures and door are the rebuilt building's own)
    if(bConvent&&!Door)continue;
    if(R.Id==TEXT("Church")&&!Door)++OldChurch;
    auto* C=NewObject<UStaticMeshComponent>(W);C->SetupAttachment(ParentComp.Get());C->SetMobility(EComponentMobility::Movable);C->SetStaticMesh(Meshes[Name]);
@@ -258,29 +292,16 @@ void Init(US47Main* M)
    BindExterior(C,Name);
    if(Door)
    {
-    R.Leaf=C;FS47Interactable It;It.Id=TEXT("access:")+R.Id;It.Object=FS47Obj(W,Node);It.Range=2.7;const FString Id=R.Id;
-    It.Label=[Id]
-    {
-     const FString Visit=Main.IsValid()&&Main->Freeform&&Main->Freeform->IndoorDread?Main->Freeform->IndoorDread->DoorLabel(TEXT("access:")+Id):FString();
-     return !Visit.IsEmpty()?Visit:IsOpen(Id)?FString(TEXT("Close door")):FString(TEXT("Open door"));
-    };
-    It.Use=[Id]
-    {
-     // Something on the other side of this one just now: E is about that, not the door as such.
-     if(Main.IsValid()&&Main->Freeform&&Main->Freeform->IndoorDread&&Main->Freeform->IndoorDread->DoorPressed(TEXT("access:")+Id))return;
-     // N1110 (N1110-7): a room's door while something is after the player, or the door loop's chase running: it leads back inside.
-     if(Main.IsValid()&&Main->Freeform&&Main->Freeform->DoorLoop&&Main->Freeform->DoorLoop->Use(TEXT("access:")+Id))return;
-     UseDoor(Id);
-    };
-    M->Inter->Add(It);
+    R.Leaf=C;AddDoorUse(W,R.Id,Node);
    }
   }
+  if(bRemodel&&RemodelDoor>=0)AddDoorUse(W,R.Id,RemodelDoor);
   if(bConvent)S47Convent::Build(M,R.Root+FVector(0,R.Floor,0),ParentComp.Get(),Parent,Meshes.FindRef(TEXT("SM_Access_Church_Door")));
   else if(R.Id==TEXT("Church"))S47Convent::LevelGround(M,R.Root+FVector(0,R.Floor,0)); // (the ground mesh is level there whichever church stands)
   // Replace the former solid building rectangle with actual perimeter walls and an opening.
   const FS47Rect Foot=Rect(R.Root.X+R.X0,R.Root.X+R.X1,R.Root.Z-R.Y1,R.Root.Z-R.Y0,TEXT("access:room:")+R.Id);
   const double FX=R.Root.X+(R.Front>0?R.X1:R.X0),DZ=R.Root.Z-R.DoorY;
-  for(const TCHAR* Area:{TEXT("road"),TEXT("diner")})
+  if(!bRemodel)for(const TCHAR* Area:{TEXT("road"),TEXT("diner")})
   {
    auto& Cs=W->CollidersMutable(Area);
    for(auto& C:Cs)if(C.MinX>=Foot.MinX-.3&&C.MaxX<=Foot.MaxX+1.0&&C.MinZ>=Foot.MinZ-.3&&C.MaxZ<=Foot.MaxZ+.3&&C.MaxX-C.MinX>2&&C.MaxZ-C.MinZ>2){C.bEnabled=false;C.MinX=C.MinZ=1e9;C.MaxX=C.MaxZ=1e9+.01;}
@@ -297,7 +318,7 @@ void Init(US47Main* M)
   }
   // Actual continuous entry apron/plinth; root and interior stay fixed to retained story anchors.
   auto* Cube=LoadObject<UStaticMesh>(nullptr,TEXT("/Engine/BasicShapes/Cube.Cube"));auto* Mat=LoadObject<UMaterialInterface>(nullptr,TEXT("/Game/Web/Base/M_Web_Lit_Opaque.M_Web_Lit_Opaque"));
-  if(Cube&&Mat)
+  if(Cube&&Mat&&!bRemodel)
   {
    const double Platform=R.Root.Y+R.Floor;
    const FVector O=W->Obj(TEXT("world.town.group")).WorldPosition();
@@ -316,8 +337,15 @@ void Init(US47Main* M)
    }
    }
   }
-  auto* L=NewObject<UPointLightComponent>(W);L->SetupAttachment(ParentComp.Get());L->SetMobility(EComponentMobility::Movable);L->SetIntensityUnits(ELightUnits::Lumens);L->SetIntensity(650);L->SetLightColor(FLinearColor(1,.84,.63));L->SetAttenuationRadius(800);L->SetCastShadows(true);L->RegisterComponent();L->SetWorldLocation(S47Three::ToUE(R.Root+FVector((R.X0+R.X1)/2,2.6,-(R.Y0+R.Y1)/2)));Lamps.Add(L);R.Lamp=L;
+  if(!bRemodel){auto* L=NewObject<UPointLightComponent>(W);L->SetupAttachment(ParentComp.Get());L->SetMobility(EComponentMobility::Movable);L->SetIntensityUnits(ELightUnits::Lumens);L->SetIntensity(650);L->SetLightColor(FLinearColor(1,.84,.63));L->SetAttenuationRadius(800);L->SetCastShadows(true);L->RegisterComponent();L->SetWorldLocation(S47Three::ToUE(R.Root+FVector((R.X0+R.X1)/2,2.6,-(R.Y0+R.Y1)/2)));Lamps.Add(L);R.Lamp=L;}
   Rooms.Add(R);Sync(Rooms.Last());
+ }
+ // TOWN-REMODEL-20261118: the rebuilt 1420 AM has a room here too (the old station is S47Props' and has none): its door key, state
+ // and place for events, as the other rebuilt buildings'.
+ if(const FString Extra=S47TownRemodel::ExtraAccessRoom();!Extra.IsEmpty())
+ {
+  FRoom R;R.Id=Extra;R.Hinge=FVector::ZeroVector;R.Floor=0;const int32 Node=TakeRemodel(R);
+  if(R.bRemodel){if(Node>=0)AddDoorUse(W,R.Id,Node);Rooms.Add(R);Sync(Rooms.Last());}
  }
  for(int32 I=0;W->Node(I);++I)if(const auto* N=W->Node(I);N->Name==TEXT("prop:radioStationDoor"))
  {
@@ -336,6 +364,7 @@ void Update()
  S47CalicheNewHomes::Update(Main.Get());
  S47GasBayDoor::Update(Main.Get()); // GAS-BAY-DOOR-20261113: the bay's roll-up door, by hand
  S47Convent::Update(Main.Get()); // CHURCH-COLONIAL-20261113: the sacristy's back door, the night lamps
+ S47TownRemodel::Update(Main.Get()); // TOWN-REMODEL-20261118: the rebuilt buildings' lights, the truck's boxes
  const float Mask=Main->Web->ExteriorDaylightMask(Main->Web->FloodSet(TEXT("town")),1);
  if(Mask==LastExteriorMask)return;LastExteriorMask=Mask;
  for(const auto& G:ExteriorGlows)if(auto* Mid=G.Mid.Get())Mid->SetVectorParameterValue(TEXT("EmissiveFactor"),G.Base*Mask);
@@ -343,6 +372,7 @@ void Update()
 void Save(const S47J::FObj& State)
 {
  if(!State)return;auto Doors=S47J::New();for(const FRoom& R:Rooms)S47J::Set(Doors,*R.Id,R.bOpen);for(const TCHAR* Door:{TEXT("gasDoor"),TEXT("radioLobbyDoor")})S47J::Set(Doors,Door,AS47Props::IsDoorOpen(Door));S47J::Set(Doors,TEXT("gasBay"),S47GasBayDoor::IsOpen());S47J::Set(Doors,TEXT("churchBack"),S47Convent::BackOpen());S47J::Set(State,TEXT("calicheAccessDoors"),Doors);
+ S47TownRemodel::Save(State); // TOWN-REMODEL-20261118: the rebuilt buildings' other doors
 }
 void Restore(const S47J::FObj& State)
 {
@@ -350,12 +380,15 @@ void Restore(const S47J::FObj& State)
  for(const TCHAR* Door:{TEXT("gasDoor"),TEXT("radioLobbyDoor")})if(AS47Props::IsDoorOpen(Door)!=S47J::Bool(Doors,Door,true))AS47Props::UseDoor(Door);
  S47GasBayDoor::SetOpen(S47J::Bool(Doors,TEXT("gasBay"),false),true); // (a new game's, and an old save's: shut)
  S47Convent::SetBackOpen(S47J::Bool(Doors,TEXT("churchBack"),false),true); // (CHURCH-COLONIAL-20261113: the sacristy's back door, shut in a new game)
+ S47TownRemodel::Restore(State);
 }
 
 double FloorAt(double X,double Z)
 {
  for(const FRoom& R:Rooms)
  {
+  // TOWN-REMODEL-20261118: a rebuilt building's own floors (its ground storey's, its platforms and descents), nothing of the old room's.
+  if(R.bRemodel){double Y=0;if(S47TownRemodel::FloorAt(X,Z,R.Root.Y,Y))return Y;continue;}
   const double LX=X-R.Root.X,LY=R.Root.Z-Z;
   if(LX>=R.X0&&LX<=R.X1&&LY>=R.Y0&&LY<=R.Y1)return R.Root.Y+R.Floor;
   const double FX=R.Front>0?R.X1:R.X0,D=(LX-FX)*R.Front;

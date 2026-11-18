@@ -13,6 +13,7 @@
 #include "S47Timeline.h"
 #include "S47Town.h"
 #include "S47TownLayer.h"
+#include "S47TownRemodel.h"
 #include "S47TownUse.h"
 #include "S47Townsfolk.h"
 #include "S47UI.h"
@@ -42,7 +43,7 @@ namespace S47TownDayLocal
  constexpr double SitDrop = .42;  // a standing figure lowered behind a table reads as sitting (the figures are single poses)
  constexpr double Speed = 1.25;   // metres a second of real time: an unhurried walk
  struct FNode { const TCHAR* Id; double X, Z; };
- const FNode Nodes[] = {
+ const FNode BaseNodes[] = {
   // the substation: behind the desk, the middle of the room, inside and outside the door, the foot of the steps, by the car
   { TEXT("OffBack"), 7978.8, 2105.2 }, { TEXT("OffMid"), 7981.8, 2104.6 }, { TEXT("OffIn"), 7982.4, 2102.2 },
   { TEXT("OffDoor"), 7984.0, 2101.6 }, { TEXT("OffOut"), 7985.2, 2101.6 }, { TEXT("OffSteps"), 7986.9, 2101.6 },
@@ -61,7 +62,7 @@ namespace S47TownDayLocal
   { TEXT("SouvIn"), 8021.6, 2066.0 }, { TEXT("SouvDoor"), 8020.5, 2066.8 }, { TEXT("SouvOut"), 8019.4, 2066.8 },
   { TEXT("EastS"), 8016.5, 2068.0 }, { TEXT("EastN"), 8016.5, 2181.6 }, { TEXT("H03Out"), 8024.0, 2181.6 }, { TEXT("H03Door"), 8025.0, 2181.6 },
  };
- const TCHAR* const Edges[][2] = {
+ const TCHAR* const BaseEdges[][2] = {
   { TEXT("OffBack"), TEXT("OffMid") }, { TEXT("OffMid"), TEXT("OffIn") }, { TEXT("OffIn"), TEXT("OffDoor") }, { TEXT("OffDoor"), TEXT("OffOut") },
   { TEXT("OffOut"), TEXT("OffSteps") }, { TEXT("OffSteps"), TEXT("OffCar") }, { TEXT("OffSteps"), TEXT("StOff") }, { TEXT("StOff"), TEXT("StDiner") },
   { TEXT("StDiner"), TEXT("DinOut") }, { TEXT("DinOut"), TEXT("DinDoor") }, { TEXT("DinDoor"), TEXT("DinIn") }, { TEXT("DinIn"), TEXT("DinAisle") },
@@ -72,7 +73,7 @@ namespace S47TownDayLocal
   { TEXT("EastN"), TEXT("H03Out") }, { TEXT("H03Out"), TEXT("H03Door") },
  };
  constexpr double PI_ = UE_DOUBLE_PI;
- const TArray<FSpot> AllSpots = {
+ const TArray<FSpot> BaseSpots = {
   // the sheriff at the substation (desk: the west chair, facing the door; the board, coffee and files along the back)
   // (his chair is x 7979.37 to 7979.83 at the desk's west end, x 7979.725: 5 cm back from its middle, as one sits, 17 cm clear of
   // the desk's edge; sweep of 9 November: at 7979.62 he was in the desk)
@@ -137,12 +138,68 @@ namespace S47TownDayLocal
  // FS47TripoNpcs' body for the cook is its spare "waitress" figure; the day calls her "cook" (critics, round 8: under "waitress" she
  // went, and her lamp went out, whenever the waitress at the counter (FS47Townsfolk's "waitress") was gone).
  FString DayKey(const FString& Role) { return Role == TEXT("waitress") ? FString(TEXT("cook")) : Role; }
- int32 NodeIndex(const FString& Id) { for (int32 I = 0; I < UE_ARRAY_COUNT(Nodes); ++I) if (Id == Nodes[I].Id) return I; return -1; }
- FVector2D NodeAt(int32 I) { return FVector2D(Nodes[I].X, Nodes[I].Z); }
+ // TOWN-REMODEL-20261118: the tables above are the town as it was first built. What the day walks is this copy of them, made once
+ // and made again when a rebuilt building stands or goes (S47TownDay::Reseat, from S47TownRemodel::Init): inside a rebuilt building
+ // the nodes are its own (each side of each door, the middle of each room: S47TownRemodel::DayGraph) and the spots there are where
+ // its contract has them. The spots' array is never resized (S47TownDay::Spot hands out pointers into it).
+ struct FEdge { const TCHAR* A; const TCHAR* B; const TCHAR* operator[](int32 I) const { return I ? B : A; } };
+ struct FGraph { TArray<FString> Names; TArray<FNode> Nodes; TArray<FEdge> Edges; TArray<FSpot> Spots; bool bMade = false; };
+ // A day spot that moves with a rebuilt building: the building, and the NPC spot of its contract.
+ struct FMoved { const TCHAR* Spot; const TCHAR* Building; const TCHAR* Npc; bool bPlaceOnly; };
+ const FMoved Moved[] = {
+  { TEXT("off.desk"), TEXT("sheriff"), TEXT("desk_seat"), false }, { TEXT("off.board"), TEXT("sheriff"), TEXT("board_stand"), false },
+  { TEXT("off.coffee"), TEXT("sheriff"), TEXT("coffee_stand"), false }, { TEXT("off.files"), TEXT("sheriff"), TEXT("files_stand"), false },
+  { TEXT("off.window"), TEXT("sheriff"), TEXT("window_stand"), false },
+  // (Earl's body is his own scene's: only where his lamp and the events think he sits)
+  { TEXT("radio.air"), TEXT("radio"), TEXT("air_seat"), true },
+ };
+ void MakeGraph(FGraph& G)
+ {
+  G.bMade = true;
+  if (G.Spots.Num() != BaseSpots.Num()) G.Spots = BaseSpots; else for (int32 I = 0; I < BaseSpots.Num(); ++I) G.Spots[I] = BaseSpots[I];
+  G.Nodes.Reset(); G.Edges.Reset(); G.Names.Reset();
+  for (const FNode& N : BaseNodes) G.Nodes.Add(N);
+  for (const auto& E : BaseEdges) G.Edges.Add({ E[0], E[1] });
+  // The substation rebuilt: its own nodes; the old room's three fold onto the one just inside the door, which the old door node joins.
+  TArray<S47TownRemodel::FDayNode> Ns; TArray<S47TownRemodel::FDayEdge> Es; FString MainIn;
+  if (S47TownRemodel::DayGraph(TEXT("sheriff"), Ns, Es, MainIn))
+  {
+   // Every name first: the nodes and edges below point into this array's strings.
+   for (const S47TownRemodel::FDayNode& N : Ns) G.Names.Add(N.Id);
+   const auto Name = [&G](const FString& Id) -> const TCHAR* { const int32 I = G.Names.IndexOfByKey(Id); return I >= 0 ? *G.Names[I] : nullptr; };
+   for (const S47TownRemodel::FDayNode& N : Ns) G.Nodes.Add({ Name(N.Id), N.X, N.Z });
+   const auto Old = [](const TCHAR* Id) { return FCString::Strcmp(Id, TEXT("OffBack")) == 0 || FCString::Strcmp(Id, TEXT("OffMid")) == 0 || FCString::Strcmp(Id, TEXT("OffIn")) == 0; };
+   G.Edges.RemoveAll([&Old](const FEdge& E) { return Old(E.A) || Old(E.B); });
+   for (const S47TownRemodel::FDayEdge& E : Es) if (Name(E.A) && Name(E.B)) G.Edges.Add({ Name(E.A), Name(E.B) });
+   if (const TCHAR* In = Name(MainIn))
+   {
+    const S47TownRemodel::FDayNode* At = Ns.FindByPredicate([&MainIn](const S47TownRemodel::FDayNode& N) { return N.Id == MainIn; });
+    for (FNode& N : G.Nodes) if (Old(N.Id)) { N.X = At->X; N.Z = At->Z; }
+    for (const TCHAR* Id : { TEXT("OffDoor"), TEXT("OffIn"), TEXT("OffMid"), TEXT("OffBack") }) G.Edges.Add({ Id, In });
+   }
+  }
+  for (const FMoved& Mv : Moved)
+  {
+   S47TownRemodel::FDaySpot To;
+   if (!S47TownRemodel::DaySpot(Mv.Building, Mv.Npc, To)) continue;
+   for (FSpot& S : G.Spots)
+   {
+    if (FCString::Strcmp(S.Id, Mv.Spot) != 0) continue;
+    S.X = To.X; S.Z = To.Z;
+    if (Mv.bPlaceOnly) continue;
+    S.Yaw = To.Yaw; S.Kind = To.bSit ? FSpot::Sit : FSpot::Stand;
+    const int32 Via = G.Names.IndexOfByKey(To.Via);
+    if (Via >= 0) S.Via = *G.Names[Via];
+   }
+  }
+ }
+ FGraph& Graph() { static FGraph G; if (!G.bMade) MakeGraph(G); return G; }
+ int32 NodeIndex(const FString& Id) { const TArray<FNode>& Nodes = Graph().Nodes; for (int32 I = 0; I < Nodes.Num(); ++I) if (Id == Nodes[I].Id) return I; return -1; }
+ FVector2D NodeAt(int32 I) { const FNode& N = Graph().Nodes[I]; return FVector2D(N.X, N.Z); }
  // The shortest way along the known paths, as node indices from A to B (empty: none).
  TArray<int32> Route(int32 A, int32 B)
  {
-  const int32 N = UE_ARRAY_COUNT(Nodes);
+  const int32 N = Graph().Nodes.Num();
   TArray<double> D; D.Init(1e30, N); TArray<int32> From; From.Init(-1, N); TArray<bool> Done; Done.Init(false, N);
   if (A < 0 || B < 0) return {};
   D[A] = 0;
@@ -151,7 +208,7 @@ namespace S47TownDayLocal
    int32 U = -1; for (int32 I = 0; I < N; ++I) if (!Done[I] && (U < 0 || D[I] < D[U])) U = I;
    if (U < 0 || D[U] >= 1e29) break;
    Done[U] = true;
-   for (const auto& E : Edges)
+   for (const auto& E : Graph().Edges)
    {
     const int32 P = NodeIndex(E[0]), Q = NodeIndex(E[1]);
     const int32 V = P == U ? Q : Q == U ? P : -1;
@@ -167,7 +224,7 @@ namespace S47TownDayLocal
  int32 Nearest(const FVector2D& P)
  {
   int32 Best = -1; double Near = 1e30;
-  for (int32 I = 0; I < UE_ARRAY_COUNT(Nodes); ++I) { const double D = FVector2D::Distance(P, NodeAt(I)); if (D < Near) { Near = D; Best = I; } }
+  for (int32 I = 0; I < Graph().Nodes.Num(); ++I) { const double D = FVector2D::Distance(P, NodeAt(I)); if (D < Near) { Near = D; Best = I; } }
   return Best;
  }
 
@@ -464,11 +521,12 @@ FString S47TownDay::Counter()
  // The cook at the range or the hatch pours through it; out the back on her break, or not in yet, nobody does.
  return Cook && CookPours(Cook->Target, Cook->Arrived, !Cook->Path.IsEmpty(), FS47Townsfolk::AwayNow(TEXT("cook"))) ? TEXT("cook") : TEXT("");
 }
-const TArray<S47TownDay::FSpot>& S47TownDay::Spots() { return S47TownDayLocal::AllSpots; }
+void S47TownDay::Reseat() { S47TownDayLocal::MakeGraph(S47TownDayLocal::Graph()); }
+const TArray<S47TownDay::FSpot>& S47TownDay::Spots() { return S47TownDayLocal::Graph().Spots; }
 FString S47TownDay::HomeOf(const FString& Who) { return S47TownDayLocal::HouseOf(S47TownDayLocal::DayKey(Who)); }
 const S47TownDay::FSpot* S47TownDay::Spot(const FString& Id)
 {
- for (const FSpot& S : S47TownDayLocal::AllSpots) if (Id == S.Id) return &S;
+ for (const FSpot& S : S47TownDayLocal::Graph().Spots) if (Id == S.Id) return &S;
  return nullptr;
 }
 FString S47TownDay::PlaceOf(const FString& SpotId) { const FSpot* S = Spot(SpotId); return S ? FString(S->Place) : FString(); }
@@ -861,14 +919,14 @@ int32 S47TownDay::MeasureSpots(AS47Web* W, TArray<FString>& Lines)
   return false;
  };
  int32 Bad = 0; TArray<FString> Each;
- for (const FSpot& S : AllSpots)
+ for (const FSpot& S : Graph().Spots)
  {
   if (S.Kind != FSpot::Stand && S.Kind != FSpot::Sit) continue;
   FString Which;
   const bool B = In(FVector2D(S.X, S.Z), .12, S.Kind == FSpot::Sit, Which);
   Bad += B; Each.Add(FString::Printf(TEXT("%s spot %s at %.2f %.2f%s"), B ? TEXT("FAIL") : TEXT("PASS"), S.Id, S.X, S.Z, B ? *(TEXT(" in ") + Which) : TEXT("")));
  }
- for (const auto& E : Edges)
+ for (const auto& E : Graph().Edges)
  {
   const FVector2D A = NodeAt(NodeIndex(E[0])), B = NodeAt(NodeIndex(E[1]));
   const int32 N = FMath::Max(1, FMath::CeilToInt(FVector2D::Distance(A, B) / .25));
@@ -876,7 +934,7 @@ int32 S47TownDay::MeasureSpots(AS47Web* W, TArray<FString>& Lines)
   for (int32 K = 0; K <= N && !Hit; ++K) Hit = In(FMath::Lerp(A, B, double(K) / N), .05, false, Which);
   Bad += Hit; if (Hit) Each.Add(FString::Printf(TEXT("FAIL path %s to %s crosses %s"), E[0], E[1], *Which));
  }
- Lines.Add(FString::Printf(TEXT("%s town day: %d spots and %d paths against %d colliders, %d in something"), Bad ? TEXT("FAIL") : TEXT("PASS"), AllSpots.Num(), int32(UE_ARRAY_COUNT(Edges)), Cs.Num(), Bad));
+ Lines.Add(FString::Printf(TEXT("%s town day: %d spots and %d paths against %d colliders, %d in something"), Bad ? TEXT("FAIL") : TEXT("PASS"), Graph().Spots.Num(), Graph().Edges.Num(), Cs.Num(), Bad));
  Lines.Append(Each);
  return Bad;
 }
@@ -991,7 +1049,7 @@ bool S47TownDay::SelfTest(TArray<FString>& Lines)
   Check(bEvery, TEXT("Earl, the bench woman, the waitress, the cook, Eloy Baca and Dale (a voice) have a place for every quarter hour 06 to 24") + (Bad.IsEmpty() ? FString() : TEXT(" (") + Bad + TEXT(")")));
   // REVIEW (14 Nov, B5): falsifiable: every spot a body can be drawn at, of every spot there is, is no home spot; and the plans do
   // draw each of the two who have a body and do put each at home awake, so the check above has something to hold
-  for (const FSpot& Sp : AllSpots) for (const TCHAR* Who : { TEXT("bench_woman"), TEXT("mesa_waitress"), TEXT("earl") })
+  for (const FSpot& Sp : Graph().Spots) for (const TCHAR* Who : { TEXT("bench_woman"), TEXT("mesa_waitress"), TEXT("earl") })
    if (BodyAt(Who, Sp.Id) && (HomeAwake(Sp.Id) || FString(Sp.Place) == TEXT("home"))) bOne = false;
   for (const TCHAR* Who : { TEXT("bench_woman"), TEXT("mesa_waitress") })
   {
@@ -1030,7 +1088,7 @@ bool S47TownDay::SelfTest(TArray<FString>& Lines)
    }
   }
   bRoutes &= Route(NodeIndex(TEXT("OffBack")), NodeIndex(TEXT("DinBooth"))).Num() > 6 && Route(NodeIndex(TEXT("SouvIn")), NodeIndex(TEXT("H03Door"))).Num() == 7;
-  for (const FSpot& S : AllSpots) bRoutes &= NodeIndex(S.Via) >= 0;
+  for (const FSpot& S : Graph().Spots) bRoutes &= NodeIndex(S.Via) >= 0;
   Check(bRoutes, TEXT("a way along the known paths between every two spots of a place, office to booth, shop to home"));
  }
  // The planned spots and the paths against the rooms' furniture and walls (Content/CalicheAccess/assembly.json) and the diner's
@@ -1044,6 +1102,7 @@ bool S47TownDay::SelfTest(TArray<FString>& Lines)
    for (const auto& V : J->GetArrayField(TEXT("buildings")))
    {
     const auto B = V->AsObject(); const FString Id = B->GetStringField(TEXT("id"));
+    if (S47TownRemodel::On(Id)) continue; // (TOWN-REMODEL-20261118: its old room and furniture are not there; its own rules hold its spots)
     const auto& Root = B->GetArrayField(TEXT("root")); const auto& Fp = B->GetArrayField(TEXT("footprint"));
     const double RX = Root[0]->AsNumber(), RZ = Root[2]->AsNumber();
     Rooms.Add({ RX + Fp[0]->AsNumber(), RX + Fp[1]->AsNumber(), RZ - Fp[3]->AsNumber(), RZ - Fp[2]->AsNumber(), Id });
@@ -1055,7 +1114,7 @@ bool S47TownDay::SelfTest(TArray<FString>& Lines)
   Diner(-4.8, -4.2, -5.475, 5.475, TEXT("counter")); Diner(-5.9, -5.7, -8.8, 8.8, TEXT("kitchen partition and hatch")); Diner(-7.7, -6.4, 1.2, 3.6, TEXT("kitchen range"));
   if (Rooms.IsEmpty()) Lines.Add(TEXT("SKIP town day: Content/CalicheAccess/assembly.json not read (the rooms' furniture)"));
   int32 Bad = 0; FString First;
-  for (const FSpot& S : AllSpots)
+  for (const FSpot& S : Graph().Spots)
   {
    if (S.Kind != FSpot::Stand && S.Kind != FSpot::Sit) continue;
    const double Pad = S.Kind == FSpot::Sit ? 0. : .12;
@@ -1068,7 +1127,7 @@ bool S47TownDay::SelfTest(TArray<FString>& Lines)
     if (S.X > R.X0 && S.X < R.X1 && S.Z > R.Z0 && S.Z < R.Z1 && (S.X < R.X0 + .3 || S.X > R.X1 - .3 || S.Z < R.Z0 + .3 || S.Z > R.Z1 - .3))
     { ++Bad; if (First.IsEmpty()) First = FString::Printf(TEXT("%s against %s's wall"), S.Id, *R.Id); }
   }
-  for (const auto& E : Edges)
+  for (const auto& E : Graph().Edges)
   {
    const FVector2D A = NodeAt(NodeIndex(E[0])), B = NodeAt(NodeIndex(E[1]));
    for (int32 K = 0; K <= 40; ++K)
@@ -1079,7 +1138,7 @@ bool S47TownDay::SelfTest(TArray<FString>& Lines)
    }
   }
   // Each spot's last step: from its way in to the spot itself (a seated one ends in its chair).
-  for (const FSpot& S : AllSpots)
+  for (const FSpot& S : Graph().Spots)
   {
    if (S.Kind != FSpot::Stand && S.Kind != FSpot::Sit) continue;
    const FVector2D A = NodeAt(NodeIndex(S.Via)), B(S.X, S.Z);

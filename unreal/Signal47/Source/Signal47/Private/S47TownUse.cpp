@@ -1,4 +1,5 @@
 #include "S47TownUse.h"
+#include "S47TownRemodel.h"
 #include "S47TrailCamera.h"
 #include "S47Album.h"
 #include "S47CalicheAccess.h"
@@ -361,6 +362,13 @@ FVector FS47TownUse::CounterPoint(const FString& Counter) const
 	// stand on the Feed & Seed's floor by the loading door, clear of its crates (CalicheAccess Feed: counter x 7981.6 to 7982.33, z
 	// 2195.4 to 2200.1); a card standing on the souvenir shop's own cash counter (Tools/calichestreet/souvenir/build_souvenir.py:
 	// CashCounterTop at Blender 1.80, -2.72, top 1.20 m; world x = 8025 + Blender y, z = 2064 + Blender x).
+	// TOWN-REMODEL-20261118: in a rebuilt building the board hangs where its contract has it (1420 AM: what the radio_board use spot
+	// looks at, on the reception's wall; the Feed & Seed: the price_board anchor by its counter).
+	{
+		FVector At, Face;
+		if (Counter == S47TownUseLocal::Radio && S47TownRemodel::Point(TEXT("radio"), TEXT("radio_board"), At, &Face)) return Face;
+		if (Counter == S47TownUseLocal::Feed && S47TownRemodel::Anchor(TEXT("feed"), TEXT("price_board"), At, Face)) return At;
+	}
 	if (Counter == S47TownUseLocal::Radio) return FVector(8027.30, 4.497 + 1.55, 2031.6);
 	if (Counter == S47TownUseLocal::Feed)
 	{
@@ -369,6 +377,17 @@ FVector FS47TownUse::CounterPoint(const FString& Counter) const
 	}
 	const double F = S47CalicheAccess::FloorAt(8021.6, 2065.2);
 	return FVector(8022.2, (FMath::IsFinite(F) ? F : 4.9528) + 1.2, 2064.5);
+}
+
+// The way a counter's board faces (three-space x, z): the old lobby's cork board west toward the door, the Feed & Seed's east; in a
+// rebuilt building (TOWN-REMODEL-20261118) out from the wall it hangs on, square to the building.
+static FVector2D S47TownUseBoardFacing(const FString& Counter)
+{
+	FVector At, Face;
+	FVector2D N = Counter == S47TownUseLocal::Radio ? FVector2D(-1, 0) : FVector2D(1, 0);
+	if (Counter == S47TownUseLocal::Radio && S47TownRemodel::Point(TEXT("radio"), TEXT("radio_board"), At, &Face)) N = FVector2D(At.X - Face.X, At.Z - Face.Z);
+	else if (Counter == S47TownUseLocal::Feed && S47TownRemodel::Anchor(TEXT("feed"), TEXT("price_board"), At, Face)) N = FVector2D(Face.X, Face.Z);
+	return FMath::Abs(N.Y) > FMath::Abs(N.X) ? FVector2D(0, N.Y < 0 ? -1 : 1) : FVector2D(N.X < 0 ? -1 : 1, 0);
 }
 
 bool FS47TownUse::Build()
@@ -413,16 +432,19 @@ bool FS47TownUse::Build()
 	// 1420 AM: a cork board on the lobby's east end wall, facing the door (west: Unreal yaw 180).
 	{
 		const FVector At = CounterPoint(Radio);
-		Part(TEXT("S47TownRadioBoard"), At, FVector(.03, .75, .95), 0x9a7a52, Radio);
-		Words(TEXT("S47TownRadioWords"), TEXT("1420 AM\nTIPS & REQUESTS"), At + FVector(-.02, .2, 0), 180, .085, Ink);
+		const FVector2D N = S47TownUseBoardFacing(Radio);
+		Part(TEXT("S47TownRadioBoard"), At, N.X != 0 ? FVector(.03, .75, .95) : FVector(.95, .75, .03), 0x9a7a52, Radio);
+		Words(TEXT("S47TownRadioWords"), TEXT("1420 AM\nTIPS & REQUESTS"), At + FVector(N.X * .02, .2, N.Y * .02), FMath::RadiansToDegrees(FMath::Atan2(N.Y, N.X)), .085, Ink);
 	}
 	// Feed & Seed: a post and a board on the floor between the counter and the front wall, readable from the door and the counter.
 	{
 		const FVector Board = CounterPoint(Feed);
 		Part(TEXT("S47TownFeedPost"), FVector(Board.X, Board.Y - .69, Board.Z), FVector(.06, 1.38, .06), 0x4a3b2c, Feed);
-		Part(TEXT("S47TownFeedBoard"), Board, FVector(.03, .45, .62), 0x2b2a27, Feed);
-		Words(TEXT("S47TownFeedWordsE"), TEXT("FEED & HARDWARE\nASK HERE"), Board + FVector(.02, 0, 0), 0, .068, Chalk);
-		Words(TEXT("S47TownFeedWordsW"), TEXT("FEED & HARDWARE\nASK HERE"), Board + FVector(-.02, 0, 0), 180, .068, Chalk);
+		const FVector2D N = S47TownUseBoardFacing(Feed);
+		const double Yaw = FMath::RadiansToDegrees(FMath::Atan2(N.Y, N.X));
+		Part(TEXT("S47TownFeedBoard"), Board, N.X != 0 ? FVector(.03, .45, .62) : FVector(.62, .45, .03), 0x2b2a27, Feed);
+		Words(TEXT("S47TownFeedWordsE"), TEXT("FEED & HARDWARE\nASK HERE"), Board + FVector(N.X * .02, 0, N.Y * .02), Yaw, .068, Chalk);
+		Words(TEXT("S47TownFeedWordsW"), TEXT("FEED & HARDWARE\nASK HERE"), Board + FVector(-N.X * .02, 0, -N.Y * .02), Yaw + 180, .068, Chalk);
 	}
 	// Souvenirs: a card standing on the shop's own cash counter, toward the door and the window (west: Unreal yaw 180).
 	{
