@@ -1,111 +1,281 @@
 {
-  "version": 1,
-  "note_nb": "Godtatte ASR-avvik for 1420-verten, bundet til takens sha256. Bare stavemåte, homofoner, sammentrekninger og stedsnavnet Caliche. Avvik med mulig feil ord står ikke her og vises som tekst i spillet: NL_c27_host, NL_f04_host, AM_am07, AM_am11, TF_calls0_before, TF_calls2_before og TF_op_on_before. Ikke lyttet (UNVERIFIED).",
-  "cues": {
-    "NL_e23": {
-      "sha256": "676af09fb7aed474e7313821a6fc326d4230d897683c6586f34fc307f4d455a4",
-      "asr": "Spring in Socorro County, you can get sunburned and frostbite the same day I have.",
-      "verdict": "accepted: ASR spelling: \"frostbit\" heard as \"frostbite\", punctuation only otherwise"
-    },
-    "NL_e26": {
-      "sha256": "187fba7e77e146662611de62c6a4703054a0ecb33384ebe1a1d3a41568013f0f",
-      "asr": "It's Earl on the nightline. If you saw a light, tell me what it went behind. A light by itself could be anywhere.",
-      "verdict": "accepted: ASR spelling: Night Line written \"nightline\""
-    },
-    "NL_c12_host": {
-      "sha256": "5d6c2a5e4f4e0c8aff3c64942e9036736e58d031ee1de552383d28f5ffbfd787",
-      "asr": "Works better than ours, I bet.",
-      "verdict": "accepted: ASR drops the contraction: \"I'd bet\" written \"I bet\""
-    },
-    "NL_h13_host": {
-      "sha256": "20668f5868b53e6b3d47b96ac9232b48b6852d9b278ddc02a1f8afb05c0c687c",
-      "asr": "Bulbs going, or the co-ops tired.",
-      "verdict": "accepted: ASR drops apostrophes: Bulb's/co-op's written Bulbs/co-ops"
-    },
-    "NL_g_rim_host": {
-      "sha256": "2ed3dfea4fbe463b6df0e1337746ab4de22bb548104270326e227ce27522ee61",
-      "asr": "Were you looking through the same pain?",
-      "verdict": "accepted: homophone: pane/pain"
-    },
-    "NL_f12_host": {
-      "sha256": "d4c30c4d60fc87794b4e4c1ed7992eff396e538c4e5ce7971f35e0fe9957e733",
-      "asr": "Mam, are you hurt? Stay where you are, somebody will come.",
-      "verdict": "accepted: ASR spelling: Ma'am as Mam, Somebody'll as somebody will"
-    },
-    "NL_qt1": {
-      "sha256": "81049321ded0e3f9ee1156c2e61a05b3f694c520b6f848eda58c7c5454808b92",
-      "asr": "Hang on, the transmitter is thinking about something.",
-      "verdict": "accepted: ASR expands the contraction: transmitter's -> transmitter is"
-    },
-    "NL_op_rec": {
-      "sha256": "0a32e3272a2ff8241438f04a3333ecb1bf83c59bc07f7641dc3214b221e02cb3",
-      "asr": "This is the nightline on 1420 Kalish. We are on till 4.",
-      "verdict": "accepted: proper noun Caliche (ASR: Kalish) and Night Line as nightline; numbers as digits"
-    },
-    "RA_sign_off_seq_1": {
-      "sha256": "a83ff09623fcabcc165babb718d46d53f5baab7528c1872af2b15d90b67c2de1",
-      "asr": "That's the nightline. Thank you for staying up with us.",
-      "verdict": "accepted: ASR spelling: Night Line written \"nightline\""
-    },
-    "AM_am41": {
-      "sha256": "2201c5c4725726c6c412d28bd27f3aad98577a4813839d47148bdd658b3dec97",
-      "asr": "Snow melt off the high country peat most likely.",
-      "verdict": "accepted: homophone: Pete/peat; snowmelt as two words"
-    },
-    "TB_h02": {
-      "sha256": "5ed64efe697216e622118678765e66a036afa0beee4990aa3bfc33c4e6a82650",
-      "asr": "Too.",
-      "verdict": "accepted: one-word clip, homophone two/too"
-    },
-    "TB_h04": {
-      "sha256": "25d5208e9c2cb2f34642289b823adc225cf13fa4d1262cc732cc7e1e36cf87b5",
-      "asr": "For.",
-      "verdict": "accepted: one-word clip, homophone four/for"
-    },
-    "TB_m02": {
-      "sha256": "c1f0d0939cef361f7ca4dc3d22681cf7f62489d5592c9016c5da082368c33b52",
-      "asr": "O2.",
-      "verdict": "accepted: one-word clip: oh-two written O2"
-    },
-    "TB_m04": {
-      "sha256": "2eb023001c8aef16a8fb7f043cc5859bc91e4140aad5209ba5a3fa18d246c8e1",
-      "asr": "04.",
-      "verdict": "accepted: oh-four written 04"
-    },
-    "TB_m05": {
-      "sha256": "7db3440cd9970661a70e3d5ef1af75538fa49a23dda7ce05cff9064a73699aea",
-      "asr": "05.",
-      "verdict": "accepted: oh-five written 05"
-    },
-    "TB_m06": {
-      "sha256": "11a55f40e42cfa9fbd07b58a031aaba13dbb551a00033f373f4409a67ce9f978",
-      "asr": "06.",
-      "verdict": "accepted: oh-six written 06"
-    },
-    "TB_m07": {
-      "sha256": "913208c2145378526f0dbdc114a798ad487db0975a7544eb16632daae7e6532f",
-      "asr": "07.",
-      "verdict": "accepted: oh-seven written 07"
-    },
-    "TB_m08": {
-      "sha256": "e57201c406e9f0301367a80624c1bbbab3893c625dbc43517edcb5c070b60b99",
-      "asr": "08.",
-      "verdict": "accepted: oh-eight written 08"
-    },
-    "TF_calls1_after": {
-      "sha256": "ea05b7664c628db2d57d52fd2e49ce29c6a57c670d327620d6ad6e4f9c4ae65f",
-      "asr": "On the Nightline 1420.",
-      "verdict": "accepted: ASR spelling: Night Line as Nightline, 1420 as digits"
-    },
-    "TF_calls3_after": {
-      "sha256": "66c4f0482d4523658ee7e3f4c4d4f79b0102c8bae73e1acf46ac89b948eafc72",
-      "asr": "Kelly's, this is 1420 and this is the nightline.",
-      "verdict": "accepted: proper noun Caliche (ASR: Kelly's); Night Line as nightline"
-    },
-    "TF_op_rec_time_after": {
-      "sha256": "9e14695f487e249af7d68ecb8388580b29221c392f8e6768ff9acece4330404e",
-      "asr": "In Kalishe.",
-      "verdict": "accepted: proper noun Caliche (ASR: Kalishe), the same on seeds 42-44"
-    }
+ "version": 1,
+ "note_nb": "Godtatte ASR-avvik for 1420-verten (radiohost_weathered, 18. november), bundet til takens sha256. Bare stavemåte, homofoner, sammentrekninger, tall som sifre og stedsnavnet Caliche. Avvik med mulig feil eller manglende ord står ikke her og vises som tekst i spillet: NL_e24, NL_c27_host, NL_h28_host, NL_f04_host, NL_f06_host, NL_ad01, NL_ad22, AM_am07, AM_am08, AM_am11, AM_am48, TB_m08, TF_calls1_before, TF_calls2_before, TF_op_on_before. Ikke lyttet (UNVERIFIED).",
+ "cues": {
+  "NL_e22": {
+   "sha256": "f5abd326df7e6e7bdf462cb1b193cbf1cb652e904fd3cb42ffa2aa3a63fb3437",
+   "asr": "Somebody's got a cow balling down by the river and it carries all the way into town. Somebody go see what she wants.",
+   "verdict": "accepted: homophone: bawling written \"balling\""
+  },
+  "NL_e23": {
+   "sha256": "3043b005853532dea5700a7ba719aa5b93c58e493cf475fd2d7f1a6a79366cce",
+   "asr": "Spring in Socorro County, you can get sunburned and frostbite the same day I have.",
+   "verdict": "accepted: ASR spelling: \"frostbit\" heard as \"frostbite\", punctuation"
+  },
+  "NL_e26": {
+   "sha256": "c7faee14258d84412c9eb77f31951127e435d6165cdf7a736f048d8e73545a20",
+   "asr": "It's Earl on the Nightline. If you saw a light, tell me what it went behind. A light by itself could be anywhere.",
+   "verdict": "accepted: ASR spelling: Night Line written \"Nightline\""
+  },
+  "NL_e57": {
+   "sha256": "19b89ca030322ad05b934d9f61dc9f5166e61ea9b851d38a43481c7c72c931ed",
+   "asr": "The light at the feed store just went off. That's the second to last light in Callichy. Guess who's is the last?",
+   "verdict": "accepted: the place name Caliche (\"Callichy\"); hyphens; whose/who's homophone"
+  },
+  "NL_c12_host": {
+   "sha256": "8b55b66552614457950479c7cc407c65dead986c8ea565dac57b04812eb17287",
+   "asr": "Works better than ours, I bet.",
+   "verdict": "accepted: ASR drops the contraction: \"I'd bet\" written \"I bet\""
+  },
+  "NL_c29_host": {
+   "sha256": "d0f476b5ec6cb4297501811e4cc48d0f25af04797d3be4a94de72197775a0e0a",
+   "asr": "Glad to oblige, mine the wind on the flats.",
+   "verdict": "accepted: homophone: Mind written \"mine\""
+  },
+  "NL_c48_host": {
+   "sha256": "28be9ae0e4aa977451661b69be01de9f7812204e9824bf7202943aa3327c4511",
+   "asr": "If anybody's headed west with a jack, the man at the payphone could use a hand.",
+   "verdict": "accepted: compound: pay phone written \"payphone\""
+  },
+  "NL_c56_host": {
+   "sha256": "460d2d74cf509b9e3ac0e0d9a8216c32a03dd7c70ab055d4ef5410970b1e4475",
+   "asr": "Not if the windows shut, son. Leave him be. He's looking at your light.",
+   "verdict": "accepted: ASR drops the apostrophe: window's written windows"
+  },
+  "NL_h17_host": {
+   "sha256": "da097b7ea380aaf5f482da12776f8bb0d430a02dc2b72bbeb2929ed64e6b04f1",
+   "asr": "Kid with a new set, I bet. They count to see if it works.",
+   "verdict": "accepted: ASR drops the contraction: \"I'd bet\" written \"I bet\""
+  },
+  "NL_h19_host": {
+   "sha256": "b2f461d3cd262f711f80b275e776e3192b563db7b4ff60d4d35463f6e8e295e6",
+   "asr": "Hawke probably you'd circle to.",
+   "verdict": "accepted: homophones: Hawk/Hawke, too/to; punctuation"
+  },
+  "NL_g_rim_host": {
+   "sha256": "da426fc8a167db75959616e70b803745a7abd7215814f4893efb8d542d112ebc",
+   "asr": "Were you looking through the same pain?",
+   "verdict": "accepted: homophone: pane written \"pain\""
+  },
+  "NL_g17_host": {
+   "sha256": "b8a8ddba72828607a0715aa43a7c3cfb9fc5dd703cddc0b9bd160c5ee95f87bd",
+   "asr": "A calf getting up, I bet. Go slow through there.",
+   "verdict": "accepted: ASR drops the contraction: \"I'd bet\" written \"I bet\""
+  },
+  "NL_f12_host": {
+   "sha256": "8d7e8842de4699b26b0524438c3c0e552338a6f020c34fa7c517972098eb066c",
+   "asr": "Ma'am, are you hurt? Stay where you are. Somebody will come.",
+   "verdict": "accepted: contraction: Somebody'll written \"Somebody will\""
+  },
+  "NL_tn_cb_stranded1_host": {
+   "sha256": "e85b9fd2c2a3bf86d4c083ae542abb84aad6e4d7032c9a0602535d0c8d27363e",
+   "asr": "A sleep in the sleeper I'd bet, some of them sleep hard.",
+   "verdict": "accepted: spacing: Asleep written \"A sleep\""
+  },
+  "NL_qt5": {
+   "sha256": "5216d2026a20777855643dd715690dc747b91bcb176dda1e8a5a6b9569fe5530",
+   "asr": "Standby will be right back or close to it.",
+   "verdict": "accepted: spacing and contraction: \"Stand by. We'll\" written \"Standby will\""
+  },
+  "NL_ad00": {
+   "sha256": "fec0bbd47abfb34a743acd8cab58a854f6f799b875c8a2435c86394ea907a6b6",
+   "asr": "The nightline is brought to you by the Mesa Diner on the highway. Open at five for the early birds. Pie till ten for everybody else.",
+   "verdict": "accepted: ASR spelling: Night Line written \"nightline\"; punctuation"
+  },
+  "NL_ad03": {
+   "sha256": "bbf1bceeb15cf58dc0ec537ab2624f1bb7ebb57f932277ad14343ad15ee6979d",
+   "asr": "Mesa diner, eggs any way you like them, and a waitress who'll remember how. Out on the highway, just pass the Y.",
+   "verdict": "accepted: homophone: past written \"pass\"; case"
+  },
+  "NL_ad04": {
+   "sha256": "3dba0c38c5954498f1c3aa07b7a58049761e2dd59b61c842f25fdc9704fc3377",
+   "asr": "Colletier service at the turnoff gas diesel and towing if you break down at two in the morning call the number on the sign He'll answer. He won't be happy, but he'll answer.",
+   "verdict": "accepted: the place name Caliche (\"Colletier\"); punctuation"
+  },
+  "NL_ad08": {
+   "sha256": "2e89a66ed70f3302c558048c7106c1b6c6cf2b71a8514039275b157cfea72c82",
+   "asr": "Colletier feed and hardware has salt blocks, range cubes, and barbed wire by the roll. They'll put it in your truck. They'll even tie it down.",
+   "verdict": "accepted: the place name Caliche (\"Colletier\")"
+  },
+  "NL_ad09": {
+   "sha256": "22733b030d4382a596f1421e2cab2e5b81d0f862bcfb46b3160506467c43db4d",
+   "asr": "A word from Caliche Feed and Hardware. Garden Seed is in. Chili squash, beans and corn. Don't plant before Mother's Day. They'll sell it to you anyway.",
+   "verdict": "accepted: chile written \"Chili\"; case"
+  },
+  "NL_ad10": {
+   "sha256": "73384c3bb268a470d20154013852445c7680e42da11b9c18c35d0b9874b059ec",
+   "asr": "Kalishi Feed and Hardware has canning jars by the case and a new shipment of work gloves. Left and right, they want you to know.",
+   "verdict": "accepted: the place name Caliche (\"Kalishi\")"
+  },
+  "NL_ad11": {
+   "sha256": "fa851535280a1de64a6a0db4a67be75de2a8bdb607c27303c7309437f101f72a",
+   "asr": "Feed and hardware on Maine has baby chicks in the back, under the lamp through the end of the month. Go look. You'll come home with six.",
+   "verdict": "accepted: homophone: Main written \"Maine\""
+  },
+  "NL_ad13": {
+   "sha256": "1623bda8287b96897c5375d4706cb816a46c04d8797cba9e5c40746a3b7f2afa",
+   "asr": "The plaza on Maine has a double feature Saturday dust over Laredo and Sergeant Blake rides again kids under 12 half price and no kicking the seats.",
+   "verdict": "accepted: homophone: Main written \"Maine\"; digits; case"
+  },
+  "NL_ad16": {
+   "sha256": "782bf8c62d99cb60ee08eb86f892264be9f0603111f49b35e2aaa13afb221507",
+   "asr": "The Sierra Motor Court on the highway has clean rooms, a television in everyone, and a quiet that money can't buy. Eight dollars a night, they'll leave the light on.",
+   "verdict": "accepted: homophone: every one written \"everyone\""
+  },
+  "NL_ad21": {
+   "sha256": "4dc1241c76b9f3dc6f4643a37ad4dc52304a52e140b55ea6f544bbbc1f665822",
+   "asr": "The Kalish laundromat is open till midnight, with six washers and four dryers that work. Bring your quarters and a good book.",
+   "verdict": "accepted: the place name Caliche (\"Kalish\")"
+  },
+  "NL_ad24": {
+   "sha256": "83f91483d96d780cc709420f9b3c02543450a3ff7b321c11c4be04911513390f",
+   "asr": "The Bank on Maine reminds you that it's open till noon on Saturdays now, and the time and temperature sign is free to look at all night.",
+   "verdict": "accepted: homophone: Main written \"Maine\""
+  },
+  "NL_ad25": {
+   "sha256": "af53c5e627c14721323088083ee3e11d4f256ffb3eaa69aa797ad095a88aabf7",
+   "asr": "Sandoval's Barbershop is open Tuesday through Saturday, flat tops, crew cuts, and whatever your mother says. Walk-ins, welcome.",
+   "verdict": "accepted: compound: Barber Shop written \"Barbershop\""
+  },
+  "NL_ad27": {
+   "sha256": "a1de2fb3306d96ae68d38296a1b2de6bb3a4dca7ca0c837ec879f18427f607a1",
+   "asr": "The souvenir shop on Maine has postcards of the dishes, rocks from the mesa and a jar of the county's own red dirt, a quarter for the dirt.",
+   "verdict": "accepted: homophone: Main written \"Maine\""
+  },
+  "NL_ad28": {
+   "sha256": "13f0d136207eb17d50dfed9e650592f6d8ba30ba355bc702cf3d51b688ec377c",
+   "asr": "Baka Brothers Welding will fix your trailer hitch, your gate and your stock tank, and they'll tell you how you broke it. No charge for that part.",
+   "verdict": "accepted: the name Baca written \"Baka\""
+  },
+  "NL_sid00": {
+   "sha256": "76ea1ccc8e830e1a9ec743a4bd424b9aa193c94fcb9d690bed7af80713d12749",
+   "asr": "1420 Kalishi, the Nightline.",
+   "verdict": "accepted: digits for fourteen-twenty, AM as a.m.; the place name Caliche; Night Line written \"Nightline\"; contractions and homophones (We're/were, on till/until)"
+  },
+  "NL_sid01": {
+   "sha256": "e24f23276fec8b01c100ff338204b7fb2aefd2121ae2c02b1a2980be57fc8f96",
+   "asr": "You're on the Nightline, 1420 AM, Kalishi, New Mexico.",
+   "verdict": "accepted: digits for fourteen-twenty, AM as a.m.; the place name Caliche; Night Line written \"Nightline\"; contractions and homophones (We're/were, on till/until)"
+  },
+  "NL_sid04": {
+   "sha256": "7680a86d0e189492d0d29356b62e47b7b274670f87d5200ec443b436f2bb5a5c",
+   "asr": "The Nightline 1420, the only light on this end of the dial.",
+   "verdict": "accepted: digits for fourteen-twenty, AM as a.m.; the place name Caliche; Night Line written \"Nightline\"; contractions and homophones (We're/were, on till/until)"
+  },
+  "NL_sid05": {
+   "sha256": "e9d59bccd8d4a955d6e9393edc48e2c15cc0efb79ba764b1bf94c8f4fb77a97d",
+   "asr": "1420, Kalish. If you can hear me, you're not alone out there.",
+   "verdict": "accepted: digits for fourteen-twenty, AM as a.m.; the place name Caliche; Night Line written \"Nightline\"; contractions and homophones (We're/were, on till/until)"
+  },
+  "NL_sid06": {
+   "sha256": "044c967cb810ae08abae81087aa57aa1006dd7fb8b83162556455c857028c22b",
+   "asr": "This is the Nightline on 1420. Keep it here and keep it low if the baby is asleep.",
+   "verdict": "accepted: digits for fourteen-twenty, AM as a.m.; the place name Caliche; Night Line written \"Nightline\"; contractions and homophones (We're/were, on till/until)"
+  },
+  "NL_sid07": {
+   "sha256": "8cf8cf102b125ae01d4a86eab6aded0b144ba702fbf6ca0a7b803b4f810fcbd5",
+   "asr": "14 20 a.m. Kalish records weather and whatever you call in about.",
+   "verdict": "accepted: digits for fourteen-twenty, AM as a.m.; the place name Caliche; Night Line written \"Nightline\"; contractions and homophones (We're/were, on till/until)"
+  },
+  "NL_sid08": {
+   "sha256": "ab39b4a8256762523b74bed039d0662428de4ecaea897b2923a1dc09f3eddbc7",
+   "asr": "You're listening to 1420, Kalish. The phones are open.",
+   "verdict": "accepted: digits for fourteen-twenty, AM as a.m.; the place name Caliche; Night Line written \"Nightline\"; contractions and homophones (We're/were, on till/until)"
+  },
+  "NL_sid09": {
+   "sha256": "30d817555991359c4b649dca91684e41e67c1a793990d475b71291db4119b022",
+   "asr": "1420 the nightline same as yesterday and the day before that.",
+   "verdict": "accepted: digits for fourteen-twenty, AM as a.m.; the place name Caliche; Night Line written \"Nightline\"; contractions and homophones (We're/were, on till/until)"
+  },
+  "NL_sid10": {
+   "sha256": "41a5eb3ae0acf2173573e316a855151f9839f8fc4902682e9d7bd4aa7617b3db",
+   "asr": "Nightline 1420 for the truckers, the ranchers, and the ones who can't sleep.",
+   "verdict": "accepted: digits for fourteen-twenty, AM as a.m.; the place name Caliche; Night Line written \"Nightline\"; contractions and homophones (We're/were, on till/until)"
+  },
+  "NL_sid11": {
+   "sha256": "e63a2c791797a0f21ca5fdf28ab2118b0aaf02df774bab654710f12fab3841af",
+   "asr": "This is 1420 Kaleesh, a thousand watts and one man with a coffee pot.",
+   "verdict": "accepted: digits for fourteen-twenty, AM as a.m.; the place name Caliche; Night Line written \"Nightline\"; contractions and homophones (We're/were, on till/until)"
+  },
+  "NL_sid12": {
+   "sha256": "acee2ec3c87c30b096339e5d01fb54383e37e0391e621f59a4b9f6880d4be10b",
+   "asr": "1420 a.m. If you're just tuning in welcome if you never left. Thank you.",
+   "verdict": "accepted: digits for fourteen-twenty, AM as a.m.; the place name Caliche; Night Line written \"Nightline\"; contractions and homophones (We're/were, on till/until)"
+  },
+  "NL_sid13": {
+   "sha256": "34cb4ffcd7ed58f19468eaa7407f51bf2df8c57840ed1c2741eb5733d08f8576",
+   "asr": "The nightline on 1420 Kalish were until 4.",
+   "verdict": "accepted: digits for fourteen-twenty, AM as a.m.; the place name Caliche; Night Line written \"Nightline\"; contractions and homophones (We're/were, on till/until)"
+  },
+  "NL_op_rec": {
+   "sha256": "d1f8952d6254cba02cbc1beff723a1a468378224c8c482fedf8cef5557d0c9ae",
+   "asr": "This is the Nightline on 1420 Kalish. We are on till 4.",
+   "verdict": "accepted: digits for fourteen-twenty, four; the place name Caliche; Nightline"
+  },
+  "RA_sign_off_seq_1": {
+   "sha256": "412cfe4cdb4939f7417fc909f358c45a0854b54e97f4f5b8e105860c000b3300",
+   "asr": "That's the nightline. Thank you for staying up with us.",
+   "verdict": "accepted: ASR spelling: Night Line written \"nightline\""
+  },
+  "RA_sign_off_seq_2": {
+   "sha256": "61d4daa90462911ba64ad01af2f737001b139cb63737b44d92f6f9737f58a107",
+   "asr": "This is 1420 Kalichi, New Mexico, signing off until six. Good night.",
+   "verdict": "accepted: digits for fourteen-twenty; the place name Caliche"
+  },
+  "AM_am41": {
+   "sha256": "82fcc773affb1a4779e2ebe157f93c4bacae42bbdd477add7e5847f7689b56f6",
+   "asr": "Snow melt off the high country, Pete, most likely.",
+   "verdict": "accepted: compound: Snowmelt written \"Snow melt\""
+  },
+  "TB_h02": {
+   "sha256": "6c9d551ff4a2761df4397a5be54b563ea04ee4f755c57012b389e2fc4c732235",
+   "asr": "Too.",
+   "verdict": "accepted: homophone: two written \"Too\""
+  },
+  "TB_m02": {
+   "sha256": "4da4bac3acd5a4ff5cc32cd6564f978de9f463507f4c22e442573cff2c99ab5f",
+   "asr": "O2.",
+   "verdict": "accepted: digits: oh-two written \"O2\""
+  },
+  "TB_m04": {
+   "sha256": "2e267edb5bc5754e0bb2a2071eeba73b2abcef8bed80509cd47b42045ad899db",
+   "asr": "04.",
+   "verdict": "accepted: digits: oh-four written \"04\""
+  },
+  "TB_m05": {
+   "sha256": "1c3f09624b3a0b941c0dc7d24c2c948c5fbec38790cbd44dd541705ab016402a",
+   "asr": "05.",
+   "verdict": "accepted: digits"
+  },
+  "TB_m06": {
+   "sha256": "756254317ccbd7db1069140e017cac9e92b0b44359f454c06ed846a8de93a566",
+   "asr": "06.",
+   "verdict": "accepted: digits"
+  },
+  "TB_m07": {
+   "sha256": "3159e295e87a66c26c44e5b9162e7503fbdf16c5cd5f2bf7a9b2f7f4b7d84192",
+   "asr": "07.",
+   "verdict": "accepted: digits"
+  },
+  "TF_calls0_before": {
+   "sha256": "04dad1e6996558cad2acca281d068f05a0bde65c008e1a570f046b5af1b48abd",
+   "asr": "1420 Kaleesh the Nightline. It's.",
+   "verdict": "accepted: digits; the place name Caliche; Nightline"
+  },
+  "TF_calls1_after": {
+   "sha256": "d48809a5c7e384782a04a88401f73528fb3c92365a7aedfbe4fe66d96a8fe507",
+   "asr": "On the Nightline 1420.",
+   "verdict": "accepted: digits; Nightline"
+  },
+  "TF_calls3_after": {
+   "sha256": "54edcb1eefac66846e372663af3a13512cf4331a6a53dc7fcf1edaef7d66c676",
+   "asr": "Kalishi, this is 1420 and this is the Nightline.",
+   "verdict": "accepted: digits; the place name Caliche; Nightline"
+  },
+  "TF_op_rec_time_after": {
+   "sha256": "1dc48791836d7401c2637f8a7b556310225aff3b4c69af42535b5437a405f463",
+   "asr": "And Kali Che.",
+   "verdict": "accepted: the place name Caliche (\"Kali Che\"); in/and weak form before a place name"
   }
+ }
 }
