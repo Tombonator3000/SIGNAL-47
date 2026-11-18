@@ -206,9 +206,11 @@ namespace
   // Phase 6's card (day 2): untouched, of today, long enough for the mid-recording dial change and the seek (at least 12 s), not the
   // small hours' night watch. The card OPS's "Wait until <source> is up" key names (NextEveningCard, the soonest) when it qualifies,
   // so that one ordinary wait reaches it; else the qualifying card that is up soonest.
+  // JOURNEY-CAPTURE-CARD-20261118: only today's pulsar card (slot 1, 18 s) records its own receiver sound (S47Freeform.cpp StartAcquisition,
+  // the capture track is 18 s); d109 took the 12 s pointing cross, whose capture never began, and failed at the dial-change check.
   bool Capturable(const FS47FreeformSession::FJob& J)const
   {
-   return J.bGenerated&&J.Day==Main->Freeform->Day()&&J.CaseTest<0&&!J.bDuplicateRejected&&J.Stage==FS47FreeformSession::EJobStage::New&&J.Elapsed==0&&!J.CaptureOriginal.Enabled()&&J.Card.Seconds>=12&&!FS47FreeformJobs::NightWatch(J.Card);
+   return J.bGenerated&&J.Day==Main->Freeform->Day()&&J.CaseTest<0&&!J.bDuplicateRejected&&J.Stage==FS47FreeformSession::EJobStage::New&&J.Elapsed==0&&!J.CaptureOriginal.Enabled()&&J.Source==1&&J.Slot==1&&J.Card.Seconds==18&&!FS47FreeformJobs::NightWatch(J.Card);
   }
   int32 CaptureIndex()const
   {
@@ -362,7 +364,7 @@ namespace
    if(Stage>=601&&Stage<=608)
    {
     const auto* J=F.CurrentJob();if(!J||J->Id!=CaptureJob)return Finish(false,TEXT("same selected capture job lost"));
-   if(Stage==601){F.AcquireSky();if(F.StartAcquisition()){Go(602);}return true;} // RX-ACQUIRE-SKY-20261113: the sky fix first, once the array has settled
+   if(Stage==601){F.AcquireSky();if(F.StartAcquisition()){if(!Check(J->CaptureOriginal.Eligible(),TEXT("the receiver capture begins with the recording (today's pulsar card)")))return false;Go(602);}return true;} // RX-ACQUIRE-SKY-20261113: the sky fix first, once the array has settled
    if(Stage==602)
    {
     if(!J->CaptureOriginal.Failure.IsEmpty())return Finish(false,J->CaptureOriginal.Failure);
