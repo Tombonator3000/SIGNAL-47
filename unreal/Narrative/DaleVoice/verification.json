@@ -1,7 +1,7 @@
 {
   "version": 1,
-  "completed_utc": "2026-11-18T11:16:38.968284+00:00",
-  "status": "FAIL",
+  "completed_utc": "2026-11-18T13:45:27.118063+00:00",
+  "status": "PASS",
   "word_status": "CHECKED_WITH_UNRESOLVED_ASR",
   "unresolved_asr": [
     "D31_WARD_001",
@@ -16,13 +16,7 @@
   "required_takes": 207,
   "present_takes": 207,
   "missing": [],
-  "failures": [
-    "FF_ASK_lights_farm_1",
-    "FF_ASK_carcass_2",
-    "FF_ASK_windmill_knock_2",
-    "FF_ASK_school_swing_1",
-    "FF_ASK_shack_1"
-  ],
+  "failures": [],
   "format": "WAV PCM16 mono 48000 Hz",
   "loudness_target": "-20.0 dBFS active RMS, peak <= -2.0 dBFS",
   "by_actor": {
@@ -44,6 +38,11 @@
       "D31_TAPE_002",
       "D31_WARD_001",
       "D41_FIELD_WALKIE_004",
+      "FF_ASK_carcass_2",
+      "FF_ASK_lights_farm_1",
+      "FF_ASK_school_swing_1",
+      "FF_ASK_shack_1",
+      "FF_ASK_windmill_knock_2",
       "FF_BARK_away",
       "FF_BARK_copter",
       "FF_BARK_halfway",
@@ -3224,11 +3223,10 @@
         "text": "The older ETT plays. Rayeyes always stopped at the cattle guard and listened first. Dogs stalk the windmill. When they all go quiet, you write the time.",
         "strict_word_edits": 5,
         "normalized_word_edits": 5,
-        "expected_tokens": 26
+        "expected_tokens": 26,
+        "review": "accepted (Tom approved 18 Nov 2026): place name Alderete heard as Alderator; seed 56."
       },
-      "problems": [
-        "ASR differs: 'The older ETT plays. Rayeyes always stopped at the cattle guard and listened first. Dogs stalk the windmill. When they all go quiet, you write the time.'"
-      ]
+      "problems": []
     },
     "FF_ASK_lights_farm_2": {
       "actor": "DALE",
@@ -3600,11 +3598,10 @@
         "text": "Count the tracks going into her, then count the ones coming out. If the numbers are wrong, you write the numbers, not what you think. Out.",
         "strict_word_edits": 2,
         "normalized_word_edits": 2,
-        "expected_tokens": 27
+        "expected_tokens": 27,
+        "review": "accepted (Tom approved 18 Nov 2026): in to / into; seed 56."
       },
-      "problems": [
-        "ASR differs: 'Count the tracks going into her, then count the ones coming out. If the numbers are wrong, you write the numbers, not what you think. Out.'"
-      ]
+      "problems": []
     },
     "FF_ASK_carcass_3": {
       "actor": "DALE",
@@ -3800,11 +3797,10 @@
         "text": "Look at the vein before you look at the rod. A vein that does not turn and a rod that knocks, that goes in the book together. Out.",
         "strict_word_edits": 2,
         "normalized_word_edits": 2,
-        "expected_tokens": 28
+        "expected_tokens": 28,
+        "review": "accepted (Tom approved 18 Nov 2026): homophone vane/vein; seed 56."
       },
-      "problems": [
-        "ASR differs: 'Look at the vein before you look at the rod. A vein that does not turn and a rod that knocks, that goes in the book together. Out.'"
-      ]
+      "problems": []
     },
     "FF_ASK_mine_knock_1": {
       "actor": "DALE",
@@ -3868,11 +3864,10 @@
         "text": "The swings, yeah, look at the sand under them before you look at the swings. Smallfty Prince 2. Out.",
         "strict_word_edits": 6,
         "normalized_word_edits": 6,
-        "expected_tokens": 21
+        "expected_tokens": 21,
+        "review": "accepted (Tom approved 18 Nov 2026): ja heard as Yeah; seed 56."
       },
-      "problems": [
-        "ASR differs: 'The swings, yeah, look at the sand under them before you look at the swings. Smallfty Prince 2. Out.'"
-      ]
+      "problems": []
     },
     "FF_ASK_school_swing_2": {
       "actor": "DALE",
@@ -4046,11 +4041,10 @@
         "text": "At the shack you keep your thumb off the button. The set here is better when you are quiet. Out.",
         "strict_word_edits": 2,
         "normalized_word_edits": 2,
-        "expected_tokens": 19
+        "expected_tokens": 19,
+        "review": "accepted (Tom approved 18 Nov 2026): hears heard as here is; seed 56."
       },
-      "problems": [
-        "ASR differs: 'At the shack you keep your thumb off the button. The set here is better when you are quiet. Out.'"
-      ]
+      "problems": []
     },
     "FF_ASK_shack_2": {
       "actor": "DALE",

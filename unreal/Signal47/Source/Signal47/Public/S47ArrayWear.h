@@ -10,7 +10,7 @@ class FS47ArrayWear
 public:
  struct FNeed { const TCHAR* Item; int32 Count; };
  // LOOP-R4A-20261117 (critic, round 4: a repair says what it is for): Gives, what the branch brings back besides its antennas, in the
- // station goal's words (west: the truck's roof spotlight on the stores list; east: the power bill, as the fault tariff has it; center:
+ // station goal's words (west: the truck's hand spotlight on the stores list; east: the power bill, as the fault tariff has it; center:
  // a bearing one step narrower; far: the whole array, which Dr. Ward counts). The effects are the session's and the assessment's.
  struct FBranch { const TCHAR* Id; const TCHAR* Title; const TCHAR* Junction; const TCHAR* Fault; TArray<const TCHAR*> Dishes; TArray<FNeed> Needs; const TCHAR* Gives=TEXT(""); };
  static constexpr int32 MinDishes=6;

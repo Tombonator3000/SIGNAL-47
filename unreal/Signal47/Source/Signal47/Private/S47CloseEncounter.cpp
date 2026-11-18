@@ -5,7 +5,9 @@
 #include "S47FieldRadio.h"
 #include "S47Freeform.h"
 #include "S47Happenings.h"
+#include "S47Drive.h"
 #include "S47Main.h"
+#include "S47Openings.h"
 #include "S47NightRhythm.h"
 #include "S47NightTiers.h"
 #include "S47Rhythm.h"
@@ -42,6 +44,17 @@ namespace
  }
  const TCHAR* const Count[]={TEXT("no"),TEXT("one"),TEXT("two"),TEXT("three"),TEXT("four"),TEXT("five"),TEXT("six")};
  const TCHAR* Times(int32 N){return Count[FMath::Clamp(N,0,6)];}
+ // SPOTLIGHT-CE5-20261118 (the self-tests): the truck spotlight switched on and off Toggles times, .4 s apart, then left off past
+ // SignalGap, through the same lamp test and count StepSignal uses. bShines: owned and fitted to the truck being driven, engine on.
+ // Early: a pattern given before the pause (never should be).
+ int32 SpotPattern(bool bShines,bool bAims,int32 Toggles,int32* Early=nullptr)
+ {
+  FSignalCount C;C.Reset(false);double T=0;int32 Got=0;
+  for(int32 I=0;I<Toggles;++I){Got+=C.Step(SignalLamp(false,bShines,bAims),T);T+=.4;Got+=C.Step(SignalLamp(false,false,bAims),T);T+=.4;}
+  if(Early)*Early=Got;
+  T+=SignalGap+.1;
+  return Got+C.Step(SignalLamp(false,false,bAims),T);
+ }
 }
 
 const TCHAR* Label(EKind K)
@@ -124,6 +137,39 @@ float ReplyChance(int32 Night)
 bool AntennaAnswers(int32 Seed,int32 Night){return Night>=LateNight&&FS47NightRhythm::Roll(Seed,Night,0x43453541u)<ReplyChance(Night);}
 bool LightsAnswer(int32 Seed,int32 Night){return Night>=LateNight&&FS47NightRhythm::Roll(Seed,Night,0x4345354cu)<FMath::Min(1.f,ReplyChance(Night)+.1f);}
 bool WalkieAnswers(int32 Seed,int32 Night){return Night>=LateNight&&FS47NightRhythm::Roll(Seed,Night,0x43453557u)<ReplyChance(Night);}
+bool SpotAims(const FVector& From,const FVector& Ahead,const FVector& At)
+{
+ const FVector Flat(Ahead.X,0,Ahead.Z),To(At.X-From.X,0,At.Z-From.Z);
+ if(Flat.IsNearlyZero()||To.Size()<1.)return false;
+ const double Cos=FVector::DotProduct(Flat.GetSafeNormal(),To.GetSafeNormal());
+ return Cos>0&&Cos>=FMath::Cos(FMath::DegreesToRadians(SpotAimDeg));
+}
+void FSignalCount::Track(bool bFlashlight,bool bSpotLit,int32 Switches)
+{
+ const bool bSwitched=Switches!=SpotSwitches;SpotSwitches=Switches;
+ if(bSpotLit&&!bSpotWas&&!bSwitched&&!bFlashlight)bWas=true;
+ bSpotWas=bSpotLit;
+}
+int32 SignalStep(FSignalCount& C,bool bFlashlight,const FS47TruckLamp* Spot,const FVector& At,bool bLights,double T)
+{
+ const bool bShines=Spot&&Spot->Shining();
+ const bool bAims=bShines&&Spot->Aims(At);
+ C.Track(bFlashlight,bShines&&bAims,Spot?Spot->Switches():0);
+ const bool bLamp=SignalLamp(bFlashlight,bShines,bAims);
+ if(!bLights){C.Reset(bLamp);return 0;}
+ return C.Step(bLamp,T);
+}
+int32 FSignalCount::Step(bool bLamp,double T)
+{
+ if(bLamp&&!bWas){++Flashes;Last=T;}
+ bWas=bLamp;
+ if(Flashes>0&&T-Last>SignalGap)
+ {
+  const int32 N=Flashes;Flashes=0;
+  return N<SignalMin?0:FMath::Min(N,SignalMax); // a lamp switched on once is not a signal
+ }
+ return 0;
+}
 FString WalkieKey(int32 Night){return FString::Printf(TEXT("walkie_back_d%d"),Night);}
 FString WalkieNoneKey(int32 Night){return FString::Printf(TEXT("walkie_none_d%d"),Night);}
 FString ReplyKey(int32 Night){return FString::Printf(TEXT("reply_d%d"),Night);}
@@ -190,6 +236,73 @@ bool SelfTest(TArray<FString>& Lines)
  }
  Check(PayBonus(EKind::None)==0&&PayBonus(EKind::CE1)==0&&PayBonus(EKind::CE1)<=PayBonus(EKind::CE2)&&PayBonus(EKind::CE2)<PayBonus(EKind::CE3)&&PayBonus(EKind::CE3)<=PayBonus(EKind::CE4)&&PayBonus(EKind::CE5)>=PayBonus(EKind::CE3)
   &&FS47FreeformSession::FieldRecordPay+PayBonus(EKind::CE4)<FS47FreeformSession::SideCap,TEXT("a higher kind is worth a little more at OPS, never a week's field allowance in one record"));
+ {
+  // SPOTLIGHT-CE5-20261118: the truck spotlight flashed at their lights is the flashlight's signal: aimed within SpotAimDeg across the
+  // ground and ahead; counted the same (two to six, one is nothing, more is six); nothing when it is not shining (not owned, not on
+  // the truck being driven) or points away.
+  const FVector From(0,1.9,0),Ahead(0,0,-1);
+  const bool bAim=SpotAims(From,Ahead,FVector(10,26,-60))&&SpotAims(From,Ahead,FVector(0,40,-30))&&!SpotAims(From,Ahead,FVector(60,26,-60))
+   &&!SpotAims(From,Ahead,FVector(4,26,60))&&!SpotAims(From,FVector::ZeroVector,FVector(0,26,-60));
+  int32 Early=0,Early9=0;
+  const int32 Three=SpotPattern(true,true,3,&Early),One=SpotPattern(true,true,1),Nine=SpotPattern(true,true,9,&Early9);
+  const int32 NotOwned=SpotPattern(false,true,3),Away=SpotPattern(true,false,3);
+  FSignalCount Torch;Torch.Reset(false);int32 TorchN=0;double T=0;
+  for(int32 I=0;I<3;++I){TorchN+=Torch.Step(SignalLamp(true,false,false),T);T+=.4;TorchN+=Torch.Step(SignalLamp(false,false,false),T);T+=.4;}
+  TorchN+=Torch.Step(false,T+SignalGap+.1);
+  Check(bAim&&Three==3&&One==0&&Nine==SignalMax&&Early==0&&Early9==0&&NotOwned==0&&Away==0&&TorchN==Three,
+   FString::Printf(TEXT("the truck spotlight's light signal: aimed within %.0f degrees and ahead (%d); three flashes a pattern of %d, one nothing (%d), nine counted as %d, none before the pause (%d); not shining %d, aimed away %d; the flashlight's three the same (%d)"),
+    SpotAimDeg,bAim,Three,One,Nine,Early+Early9,NotOwned,Away,TorchN));
+ }
+ {
+  // SPOTLIGHT-CE5-20261118 (review): a real truck lamp on a real cab (FS47DriveController on a flat test road), through SignalStep as
+  // StepSignal runs it: F toggles count; the lamp lit again by itself (the engine stalled and restarted, the cab left and entered
+  // again with it left on) is no flash; not owned, aimed away, or no lights there, nothing.
+  struct FFlat:IS47DriveArea{virtual FS47Surface Surface(double,double) const override{return {ES47SurfaceKind::Gravel,1,30,.8};}} Area;
+  FS47DriveController D(nullptr,&Area);D.Place(FVector::ZeroVector,0);D.bEngine=true;
+  FS47TruckLamp::FTestTruck Truck;Truck.Cab=&D;Truck.bKit=true;Truck.bDriving=true;
+  const FVector Lights=D.Pos+FVector(8,26,-60);
+  struct FRun
+  {
+   FS47TruckLamp Lamp{nullptr};FSignalCount C;double T=0;int32 Got=0,Early=0;FVector At;bool bLights=true;
+   void Frames(int32 N){for(int32 I=0;I<N;++I){Early+=SignalStep(C,false,&Lamp,At,bLights,T);T+=.1;}}
+   int32 End(){T+=SignalGap+.2;Got=Early+SignalStep(C,false,&Lamp,At,bLights,T);return Got;}
+  };
+  const auto Start=[&](FRun& R){R.Lamp.TestTruck=&Truck;R.At=Lights;R.C.Reset(false);};
+  // three F flashes from the cab
+  FRun A;Start(A);
+  const bool bLit=A.Lamp.Toggle()&&A.Lamp.Shining()&&A.Lamp.Aims(Lights);A.Frames(3);A.Lamp.Toggle();A.Frames(3);
+  for(int32 I=0;I<2;++I){A.Lamp.Toggle();A.Frames(3);A.Lamp.Toggle();A.Frames(3);}
+  const int32 Early3=A.Early,Three=A.End();
+  // two F flashes, with a stall and a cab re-entry in the first one: still two
+  FRun B;Start(B);
+  B.Lamp.Toggle();B.Frames(3);
+  D.bEngine=false;B.Frames(1);const bool bDark=!B.Lamp.Shining();D.bEngine=true;B.Frames(1);
+  Truck.bDriving=false;B.Frames(1);const bool bOut=!B.Lamp.Shining();Truck.bDriving=true;B.Frames(1);
+  B.Lamp.Toggle();B.Frames(3);B.Lamp.Toggle();B.Frames(3);B.Lamp.Toggle();B.Frames(3);
+  const int32 Two=B.End();
+  // swung onto the lights with it already on: no flash either; then two F flashes are two
+  FRun S;Start(S);D.Place(FVector::ZeroVector,UE_DOUBLE_PI);S.Lamp.Toggle();S.Frames(3);
+  const bool bAway=S.Lamp.Shining()&&!S.Lamp.Aims(Lights);
+  D.Place(FVector::ZeroVector,0);S.Frames(3);
+  for(int32 I=0;I<2;++I){S.Lamp.Toggle();S.Frames(3);S.Lamp.Toggle();S.Frames(3);}
+  S.Lamp.Toggle();S.Frames(3);
+  const int32 Swung=S.End();
+  // aimed away the whole time
+  FRun W;Start(W);D.Place(FVector::ZeroVector,UE_DOUBLE_PI);
+  for(int32 I=0;I<3;++I){W.Lamp.Toggle();W.Frames(3);W.Lamp.Toggle();W.Frames(3);}
+  const int32 Away=W.End();D.Place(FVector::ZeroVector,0);
+  // no lights there
+  FRun L;Start(L);L.bLights=false;
+  for(int32 I=0;I<3;++I){L.Lamp.Toggle();L.Frames(3);L.Lamp.Toggle();L.Frames(3);}
+  const int32 NoLights=L.End();
+  // not owned: F does nothing and nothing counts
+  Truck.bKit=false;FRun K;Start(K);bool bToggled=false;
+  for(int32 I=0;I<3;++I){bToggled|=K.Lamp.Toggle();K.Frames(3);bToggled|=K.Lamp.Toggle();K.Frames(3);}
+  const int32 NotOwned=K.End();Truck.bKit=true;
+  Check(bLit&&Early3==0&&Three==3&&bDark&&bOut&&Two==2&&bAway&&Swung==2&&Away==0&&NoLights==0&&!bToggled&&NotOwned==0,
+   FString::Printf(TEXT("the truck spotlight through the light signal's step on a test cab: three F flashes %d (none early: %d); a stall and a cab re-entry with it left on are no flash (two F flashes count %d); swung onto the lights already lit no flash (%d); aimed away %d, no lights %d, not owned %d"),
+    Three,Early3==0,Two,Swung,Away,NoLights,NotOwned));
+ }
  // The gates by themselves.
  Check(!TakingMay(1,4,25.)&&TakingMay(1,5,22.)&&TakingMay(1,20,27.)&&!TakingMay(1,20,30.5)&&!LightTakes(1,4,25.,true)&&LightTakes(1,6,23.,true)
   &&!ReplyMay(4,23.,false)&&!ReplyMay(5,21.5,false)&&!ReplyMay(6,23.,true)&&ReplyMay(5,22.5,false)&&KindMay(EKind::CE1,1,20.)&&!KindMay(EKind::CE3,9,21.)&&!KindMay(EKind::None,9,23.),
@@ -428,6 +541,28 @@ bool FS47FreeformSession::CloseEncounterSelfTest(TArray<FString>& Lines)
   Check(bEarly&&bNoLights&&bOne&&bAsSeed&&bAtt&&bOnce&&bShared&&bEcho&&bWindow&&bSilentSend&&OfRecord(WalkieKey(6))==EKind::CE5&&OfRecord(WalkieNoneKey(6))==EKind::None,
    FString::Printf(TEXT("channel 3: refused on night 4 (%d); on night 6 nothing without their lights (%d), one key a call (%d), three a pattern %s as its seed has it (%d), attention up (%d), once a night (%d); the lamp's try uses it too (%d); a SEND BACK's answer heard again on 3 for %.0f min, nothing new kept (%d), not after (%d), a silent one opens no window (%d)"),
     bEarly,bNoLights,bOne,bBack?TEXT("clicked back"):TEXT("unanswered"),bAsSeed,bAtt,bOnce,bShared,SendBackWindow/60.,bEcho,bWindow,bSilentSend));
+  S.Stop();
+ }
+ {
+  // SPOTLIGHT-CE5-20261118: a pattern flashed with the truck spotlight goes through the light signal's gates (AnswerLights), tonight's
+  // one try: refused on night 4 and before 22:00; on night 6 at 23:30 once, as the lights' seed has it, attention up; then the night
+  // is used for a second spotlight pattern and for channel 3 alike. Not owned or aimed away there is no pattern to ask with.
+  FS47FreeformSession S(nullptr);S.Begin(nullptr);S.Tutorial=0;S.TestLiveRules();
+  const int32 N=S47CloseEncounter::SpotPattern(true,true,3);
+  S.WorldClock=At(4,23.5);S.DayNumber=4;
+  const bool bEarly=N==3&&!S.AnswerLights(N,TEXT("the dishes"))&&!S.TriedReplyTonight();
+  S.WorldClock=At(6,21.);S.DayNumber=6;S.SideWeek=1;S.SidePaid=0;
+  const bool bEvening=!S.AnswerLights(N,TEXT("the dishes"))&&!S.TriedReplyTonight();
+  S.WorldClock=At(6,23.5);
+  const int32 Cash0=S.Budget();const double Att0=S.Attention.IsValid()?S.Attention->Score():0;
+  const bool bBack=S.AnswerLights(N,TEXT("the dishes"));
+  const bool bAsSeed=S.TriedReplyTonight()&&bBack==LightsAnswer(S.Seed(),6)&&(bBack?S.HasFinding(LightsKey(6))&&S.Budget()==Cash0+FieldRecordPay+PayBonus(EKind::CE5):S.HasFinding(LightsNoneKey(6))&&S.Budget()==Cash0);
+  const bool bAtt=!S.Attention.IsValid()||S.Attention->Score()>=FMath::Min(FS47Attention::Top,Att0+ReplyAttention)-.01;
+  const int32 Cash1=S.Budget();
+  const bool bOnce=!S.AnswerLights(S47CloseEncounter::SpotPattern(true,true,4),TEXT("the dishes"))&&S.AnswerWalkie(3,TEXT("the dishes"),true)==EWalkieBack::NotNow&&S.Budget()==Cash1;
+  const bool bNone=S47CloseEncounter::SpotPattern(false,true,3)==0&&S47CloseEncounter::SpotPattern(true,false,3)==0;
+  Check(bEarly&&bEvening&&bAsSeed&&bAtt&&bOnce&&bNone,FString::Printf(TEXT("the truck spotlight's pattern asks the light signal's gates: refused on night 4 (%d) and at 21:00 (%d); on night 6 at 23:30 %s as the seed has it (%d), attention up (%d), once a night with channel 3 (%d); nothing to ask with unowned or aimed away (%d)"),
+   bEarly,bEvening,bBack?TEXT("flashed back"):TEXT("unanswered"),bAsSeed,bAtt,bOnce,bNone));
   S.Stop();
  }
  {

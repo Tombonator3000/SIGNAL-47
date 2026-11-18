@@ -2,18 +2,8 @@
   "version": 1,
   "synthetic": true,
   "human_listened": false,
-  "note_nb": "Stemmeprofilen for 1420-verten (Earl, Night Line). Profil-ID og referansehash festes av create_profiles.py --pin; generate.py avviser en endret referanse i stedet for å bruke en annen stemme. Profilen artbell står her bare for å si at den er utfaset: ingen kode leser den.",
+  "note_nb": "Stemmeprofilen for 1420-verten (Earl, Night Line). Profil-ID og referansehash festes av create_profiles.py --pin; generate.py avviser en endret referanse i stedet for å bruke en annen stemme.",
   "profiles": {
-    "artbell": {
-      "actors": [
-        "HOST"
-      ],
-      "profile_id": "494881fc",
-      "kind": "clone",
-      "source_provenance": "web/production/artbell/provenance.json",
-      "deprecated_for_new_lines": true,
-      "deprecated_nb": "Utfaset for nye replikker 17. november: profilen er en klone av en ekte radioverts stemme (opptak fra en minne-CD, ingen samtykke). Samme regel som kinski (Tom 9. november): ingen kloner av virkelige personers stemmer. Freeforms 1420 bruker banken radiohost (en oppdiktet, designet stemme) og faller tilbake til tekst, aldri til denne banken. De gamle takene (Content/Audio/Raw/voice/artbell og artbell-town, web/production/artbell) står urørt til Tom avgjør; profilen slettes ikke uten Tom. Earl i byen (banken artbell-town, samme klone) er ikke byttet ennå."
-    },
     "radiohost": {
       "actors": [
         "HOST"

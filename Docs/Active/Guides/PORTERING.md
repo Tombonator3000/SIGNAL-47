@@ -2,7 +2,7 @@
 
 # Porteringen av hele spillet til C++
 
-Tom valgte 22. oktober 2026 en ren C++-port: all spillogikk fra `web/src` skrives om i C++ under `unreal/Signal47/Source/Signal47`. Verdenen (geometri, materialer, lys, soner) hentes fortsatt fra nettversjonen med `Tools/webexport`; det er oppførselen som porteres.
+Tom valgte 22. oktober 2026 en ren C++-port: all spillogikk fra `web/src` skrives om i C++ under `unreal/Signal47/Source/Signal47`. Verdenen (geometri, materialer, lys, soner) hentes fortsatt fra eksporten av nettversjonen med `Tools/webexport`; det er oppførselen som porteres. Nettutgaven ble fjernet fra repoet 18. november 2026 (Tom); kildene finnes i Git-historikken (`git show 22addd5e0:web/src/...`), og lyd og bilder spillet bruker ligger i `unreal/AudioSource` og `unreal/ArtSource/ScreenArt`.
 
 Denne fila er arbeidsinstruksen for porteringen, for Claude og for hjelpere (egne underagenter og Codex). Les også `AGENTS.md` i denne mappa.
 
@@ -79,7 +79,7 @@ Et panel fra `ui/Panels.ts` bygges av disse bitene i samme rekkefølge som HTML-
 **Lyd, `M->Audio` (`US47Audio`, som `core/Audio.ts`)**
 - Lyden går gjennom en liten Web Audio i C++ (`S47WebAudio.h`): `FS47AudioContext` med noder og `AudioParam`-automasjon som i nettleseren, spilt av én `USynthComponent` (`S47Synth`). Grafene i en modul porteres linje for linje: `ctx.createGain()` er `Ctx->CreateGain()`, `g.gain.setTargetAtTime(0, t, 0.3)` er `G->Gain.SetTargetAtTime(0, T, 0.3)`, `o.type = 'square'` er `O->SetType(TEXT("square"))`. Hold `FS47AudioContext::FBatch B(*Ctx);` mens en graf bygges (som én JavaScript-oppgave). `setTimeout` er `Ctx->SetTimeout`, `onended` er `Src->OnEnded`; begge kjøres på spilltråden.
 - Funksjonene i `Audio.ts` har sine egne navn med posisjoner i three.js-mål: `Sfx(name, FS47Sound)` er `play()` og gir `{Src, Gain}`, `LoopSfx` er `loop()`, `Beep`, `Hum`, `Servo`, `Shutter`, `PhoneCall`, `Dial`, `Ringback`, `CabRadio`, `RadioIn()`, `Spatial(at, ref)`, `NoiseBuffer()`, `Pressure()`, `Night` (`core/ambience.ts`) og resten. Bussene er `Master`, `SfxBus` (`sfx`), `Music`, `Amb` og `RadioBus`.
-- Opptakene har nettversjonens navn (`phoneRing`, `thudSoft`, `stepConcrete0`, `lic:door_heavy`, `phone:<id>`) og dekodes fra WAV-filene `Scripts/import-audio.sh` skriver til `Content/Audio/Raw` og `Content/Licensed/Raw`. Stemmebankene (Kinski, Serling, Art Bell, ensemblet) importeres som lydassets under `/Game/Audio/Voice/<Bank>/v_<fil>`, med katalogene i `Content/Audio/Raw/voices.json`.
+- Opptakene har nettversjonens navn (`phoneRing`, `thudSoft`, `stepConcrete0`, `lic:door_heavy`, `phone:<id>`) og dekodes fra WAV-filene `Scripts/import-audio.sh` skriver til `Content/Audio/Raw` og `Content/Licensed/Raw`. Stemmebankene (Serling, Serling-intro, radiocast, ensemblet uten pensjonerte kloner; fra `unreal/AudioSource/voice`) importeres som lydassets under `/Game/Audio/Voice/<Bank>/v_<fil>`, med katalogene i `Content/Audio/Raw/voices.json`.
 - Prologens gamle navn (`Play(name, gain, atUE, rate)`, `Loop`, `Stop`, `StartCarrier` ...) virker fortsatt og går gjennom de samme grafene.
 
 **Lagring og flyt, `M->Flow` (`US47Flow`, main.ts sin flyt)**
@@ -106,6 +106,6 @@ Hver bølge går som egne grener og PR-er, og Tom fletter.
 ## For hjelpere
 
 - Du jobber på din egen gren eller arbeidskopi. Rør bare filene oppgaven din nevner. Delte filer (`S47Story.*`, `S47HUD.*`, `S47Main.*`, `Signal47.Build.cs`) endres bare der oppgaven sier det, og da så lite som mulig.
-- Les TypeScript-originalen helt før du skriver. Bruk testene i `web/tools/chapterN.py` som fasit for hvordan kapittelet spilles.
+- Les TypeScript-originalen helt før du skriver. Bruk testene i `web/tools/chapterN.py` (Git-historikken, `22addd5e0`) som fasit for hvordan kapittelet spilles.
 - Kompiler med `Scripts/build-editor.sh` fra `unreal/Signal47`. Ingen advarsler: modulen bygges med advarsler som feil.
 - Lever med en kort rapport: hvilke filer, hva som er portert, hva som mangler eller avviker, og hvordan det er prøvd.
