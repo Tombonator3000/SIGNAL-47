@@ -1,0 +1,4485 @@
+{
+ "version": 1,
+ "id": "radio",
+ "title": "1420 AM",
+ "revision": "r2",
+ "frame": {
+  "root_world_three_m": [
+   8020,
+   4.442167,
+   2036.4
+  ],
+  "front": -1,
+  "spec_to_local": "bx=+Ys/100; by=7-Xs/100"
+ },
+ "footprint": [
+  0,
+  12,
+  -7,
+  7
+ ],
+ "height": 3.8,
+ "skirt_bottom": -2.0,
+ "parts": [
+  {
+   "name": "SM_TR_Radio_Shell",
+   "role": "shell",
+   "fbx": "SM_TR_Radio_Shell.fbx",
+   "lods": [
+    "SM_TR_Radio_Shell_LOD1.fbx",
+    "SM_TR_Radio_Shell_LOD2.fbx"
+   ],
+   "materials": [
+    "M_TR_Radio_Stucco",
+    "M_TR_Radio_Plaster",
+    "M_TR_Radio_Coping",
+    "M_TR_Radio_StuccoJoint",
+    "M_TR_Radio_Concrete",
+    "M_TR_Radio_RoofTar",
+    "M_TR_Radio_GreenTrim",
+    "M_TR_Radio_Threshold",
+    "M_TR_Radio_ExitPaint",
+    "M_TR_Radio_SteelSash",
+    "M_TR_Radio_StainDecal",
+    "M_TR_Radio_DarkWood",
+    "M_TR_Radio_Galvanized",
+    "M_TR_Radio_DarkMetal",
+    "M_TR_Radio_CoolerPaint",
+    "M_TR_Radio_FixtureWhite",
+    "M_TR_Radio_Copper",
+    "M_TR_Radio_Glass",
+    "M_TR_Radio_Brass",
+    "M_TR_Radio_Bakelite",
+    "M_TR_Radio_Paper",
+    "M_TR_Radio_SignPaint"
+   ],
+   "triangles": 4362,
+   "lod_triangles": [
+    4136,
+    1714
+   ],
+   "triangles_degenerate": 0,
+   "bounds_local_m": [
+    [
+     -1.5,
+     -8.5,
+     -2.0
+    ],
+    [
+     13.5,
+     7.39,
+     6.65
+    ]
+   ],
+   "collision": "complex",
+   "uv_layers": [
+    "UVMap",
+    "Lightmap"
+   ],
+   "ucx": 40
+  },
+  {
+   "name": "SM_TR_Radio_Structure",
+   "role": "structure",
+   "fbx": "SM_TR_Radio_Structure.fbx",
+   "lods": [
+    "SM_TR_Radio_Structure_LOD1.fbx",
+    "SM_TR_Radio_Structure_LOD2.fbx"
+   ],
+   "materials": [
+    "M_TR_Radio_Plaster",
+    "M_TR_Radio_FloorVCT",
+    "M_TR_Radio_CeilingTile",
+    "M_TR_Radio_FixtureWhite",
+    "M_TR_Radio_Carpet",
+    "M_TR_Radio_AcousticTile",
+    "M_TR_Radio_FloorConcrete",
+    "M_TR_Radio_FloorTile",
+    "M_TR_Radio_StainDecal",
+    "M_TR_Radio_Bakelite",
+    "M_TR_Radio_DarkWood",
+    "M_TR_Radio_Threshold",
+    "M_TR_Radio_WoodPanel",
+    "M_TR_Radio_PanelGroove",
+    "M_TR_Radio_WallTile"
+   ],
+   "triangles": 4240,
+   "lod_triangles": [
+    2256,
+    1268
+   ],
+   "triangles_degenerate": 0,
+   "bounds_local_m": [
+    [
+     -0.0,
+     -7.0,
+     0.0
+    ],
+    [
+     12.0,
+     6.7,
+     3.0
+    ]
+   ],
+   "collision": "complex",
+   "uv_layers": [
+    "UVMap",
+    "Lightmap"
+   ],
+   "ucx": 26
+  },
+  {
+   "name": "SM_TR_Radio_Glass",
+   "role": "glass",
+   "fbx": "SM_TR_Radio_Glass.fbx",
+   "lods": [],
+   "materials": [
+    "M_TR_Radio_Glass"
+   ],
+   "triangles": 16,
+   "lod_triangles": [],
+   "triangles_degenerate": 0,
+   "bounds_local_m": [
+    [
+     0.135,
+     -6.865,
+     0.945
+    ],
+    [
+     11.865,
+     3.905,
+     2.055
+    ]
+   ],
+   "collision": "none",
+   "uv_layers": [
+    "UVMap",
+    "Lightmap"
+   ],
+   "ucx": 0
+  },
+  {
+   "name": "SM_TR_Radio_Fixtures",
+   "role": "fixtures",
+   "fbx": "SM_TR_Radio_Fixtures.fbx",
+   "lods": [
+    "SM_TR_Radio_Fixtures_LOD1.fbx"
+   ],
+   "materials": [
+    "M_TR_Radio_FixtureWhite",
+    "M_TR_Radio_GlowReception",
+    "M_TR_Radio_GlowArchive",
+    "M_TR_Radio_GlowEquipment",
+    "M_TR_Radio_GlowStaff",
+    "M_TR_Radio_GlowControl",
+    "M_TR_Radio_GlowStudio",
+    "M_TR_Radio_Bakelite",
+    "M_TR_Radio_OnAirGlow",
+    "M_TR_Radio_DarkMetal",
+    "M_TR_Radio_Brass",
+    "M_TR_Radio_GreenTrim",
+    "M_TR_Radio_DoorLampGlow",
+    "M_TR_Radio_SignLampGlow",
+    "M_TR_Radio_MeterGlow",
+    "M_TR_Radio_MeterHood",
+    "M_TR_Radio_PilotGlow",
+    "M_TR_Radio_OnAirLetter"
+   ],
+   "triangles": 3440,
+   "lod_triangles": [
+    1784
+   ],
+   "triangles_degenerate": 0,
+   "bounds_local_m": [
+    [
+     -0.7094,
+     -7.1814,
+     0.64
+    ],
+    [
+     12.1814,
+     6.0,
+     3.9126
+    ]
+   ],
+   "collision": "none",
+   "uv_layers": [
+    "UVMap",
+    "Lightmap"
+   ],
+   "ucx": 0
+  },
+  {
+   "name": "SM_TR_Radio_Interior_Reception",
+   "role": "interior",
+   "fbx": "SM_TR_Radio_Interior_Reception.fbx",
+   "lods": [
+    "SM_TR_Radio_Interior_Reception_LOD1.fbx",
+    "SM_TR_Radio_Interior_Reception_LOD2.fbx"
+   ],
+   "materials": [
+    "M_TR_Radio_WoodPanel",
+    "M_TR_Radio_DarkWood",
+    "M_TR_Radio_DeskWood",
+    "M_TR_Radio_Brass",
+    "M_TR_Radio_Paper",
+    "M_TR_Radio_Bakelite",
+    "M_TR_Radio_Ivory",
+    "M_TR_Radio_Metal",
+    "M_TR_Radio_VinylSeat",
+    "M_TR_Radio_Upholstery",
+    "M_TR_Radio_Cork",
+    "M_TR_Radio_ClockFace",
+    "M_TR_Radio_LabelRed",
+    "M_TR_Radio_ShelfMetal",
+    "M_TR_Radio_Terracotta",
+    "M_TR_Radio_Leaf",
+    "M_TR_Radio_DarkMetal",
+    "M_TR_Radio_Prints",
+    "M_TR_Radio_Blind",
+    "M_TR_Radio_CoatCloth",
+    "M_TR_Radio_TxEnamel",
+    "M_TR_Radio_SignPaint"
+   ],
+   "triangles": 3484,
+   "lod_triangles": [
+    1556,
+    564
+   ],
+   "triangles_degenerate": 0,
+   "bounds_local_m": [
+    [
+     0.318,
+     3.095,
+     0.0
+    ],
+    [
+     5.905,
+     6.7,
+     2.428
+    ]
+   ],
+   "collision": "complex",
+   "uv_layers": [
+    "UVMap",
+    "Lightmap"
+   ],
+   "ucx": 0
+  },
+  {
+   "name": "SM_TR_Radio_Interior_Control",
+   "role": "interior",
+   "fbx": "SM_TR_Radio_Interior_Control.fbx",
+   "lods": [
+    "SM_TR_Radio_Interior_Control_LOD1.fbx",
+    "SM_TR_Radio_Interior_Control_LOD2.fbx"
+   ],
+   "materials": [
+    "M_TR_Radio_DeskWood",
+    "M_TR_Radio_WoodPanel",
+    "M_TR_Radio_ConsoleGrey",
+    "M_TR_Radio_DarkWood",
+    "M_TR_Radio_Bakelite",
+    "M_TR_Radio_LabelRed",
+    "M_TR_Radio_Metal",
+    "M_TR_Radio_PanelBlack",
+    "M_TR_Radio_Ivory",
+    "M_TR_Radio_Paper",
+    "M_TR_Radio_GrilleCloth",
+    "M_TR_Radio_DarkMetal",
+    "M_TR_Radio_MicGrey",
+    "M_TR_Radio_Pegboard",
+    "M_TR_Radio_Brass",
+    "M_TR_Radio_PanelGrey",
+    "M_TR_Radio_Aluminium",
+    "M_TR_Radio_VinylSeat",
+    "M_TR_Radio_Vinyl",
+    "M_TR_Radio_Cardboard",
+    "M_TR_Radio_LPSpines",
+    "M_TR_Radio_TapeBrown",
+    "M_TR_Radio_TxEnamel",
+    "M_TR_Radio_Prints",
+    "M_TR_Radio_RackGrey",
+    "M_TR_Radio_ShelfMetal",
+    "M_TR_Radio_CartSpines",
+    "M_TR_Radio_ClockFace",
+    "M_TR_Radio_Blind"
+   ],
+   "triangles": 9560,
+   "lod_triangles": [
+    5192,
+    1082
+   ],
+   "triangles_degenerate": 0,
+   "bounds_local_m": [
+    [
+     0.318,
+     -2.905,
+     0.0
+    ],
+    [
+     5.905,
+     2.903,
+     2.6
+    ]
+   ],
+   "collision": "complex",
+   "uv_layers": [
+    "UVMap",
+    "Lightmap"
+   ],
+   "ucx": 0
+  },
+  {
+   "name": "SM_TR_Radio_Interior_Studio",
+   "role": "interior",
+   "fbx": "SM_TR_Radio_Interior_Studio.fbx",
+   "lods": [
+    "SM_TR_Radio_Interior_Studio_LOD1.fbx",
+    "SM_TR_Radio_Interior_Studio_LOD2.fbx"
+   ],
+   "materials": [
+    "M_TR_Radio_DeskWood",
+    "M_TR_Radio_WoodPanel",
+    "M_TR_Radio_DarkMetal",
+    "M_TR_Radio_Metal",
+    "M_TR_Radio_MicGrey",
+    "M_TR_Radio_PanelGrey",
+    "M_TR_Radio_Bakelite",
+    "M_TR_Radio_LabelRed",
+    "M_TR_Radio_Ivory",
+    "M_TR_Radio_Brass",
+    "M_TR_Radio_Cardboard",
+    "M_TR_Radio_Paper",
+    "M_TR_Radio_ConsoleGrey",
+    "M_TR_Radio_TapeSpines",
+    "M_TR_Radio_Aluminium",
+    "M_TR_Radio_TapeBrown",
+    "M_TR_Radio_LPSpines",
+    "M_TR_Radio_Pegboard",
+    "M_TR_Radio_VinylSeat",
+    "M_TR_Radio_DarkWood",
+    "M_TR_Radio_Upholstery",
+    "M_TR_Radio_AcousticTile",
+    "M_TR_Radio_ClockFace",
+    "M_TR_Radio_Curtain",
+    "M_TR_Radio_GrilleCloth",
+    "M_TR_Radio_Prints"
+   ],
+   "triangles": 3024,
+   "lod_triangles": [
+    1742,
+    626
+   ],
+   "triangles_degenerate": 0,
+   "bounds_local_m": [
+    [
+     0.32,
+     -6.68,
+     -0.0021
+    ],
+    [
+     5.9,
+     -3.1,
+     2.55
+    ]
+   ],
+   "collision": "complex",
+   "uv_layers": [
+    "UVMap",
+    "Lightmap"
+   ],
+   "ucx": 0
+  },
+  {
+   "name": "SM_TR_Radio_Interior_Archive",
+   "role": "interior",
+   "fbx": "SM_TR_Radio_Interior_Archive.fbx",
+   "lods": [
+    "SM_TR_Radio_Interior_Archive_LOD1.fbx",
+    "SM_TR_Radio_Interior_Archive_LOD2.fbx"
+   ],
+   "materials": [
+    "M_TR_Radio_ShelfMetal",
+    "M_TR_Radio_Cardboard",
+    "M_TR_Radio_TapeSpines",
+    "M_TR_Radio_Aluminium",
+    "M_TR_Radio_TapeBrown",
+    "M_TR_Radio_DarkMetal",
+    "M_TR_Radio_DeskWood",
+    "M_TR_Radio_DarkWood",
+    "M_TR_Radio_PanelGrey",
+    "M_TR_Radio_Metal",
+    "M_TR_Radio_Brass",
+    "M_TR_Radio_Prints"
+   ],
+   "triangles": 5802,
+   "lod_triangles": [
+    2132,
+    1258
+   ],
+   "triangles_degenerate": 0,
+   "bounds_local_m": [
+    [
+     6.1,
+     3.08,
+     0.0
+    ],
+    [
+     11.62,
+     6.7,
+     2.1
+    ]
+   ],
+   "collision": "complex",
+   "uv_layers": [
+    "UVMap",
+    "Lightmap"
+   ],
+   "ucx": 0
+  },
+  {
+   "name": "SM_TR_Radio_Interior_Equipment",
+   "role": "interior",
+   "fbx": "SM_TR_Radio_Interior_Equipment.fbx",
+   "lods": [
+    "SM_TR_Radio_Interior_Equipment_LOD1.fbx",
+    "SM_TR_Radio_Interior_Equipment_LOD2.fbx"
+   ],
+   "materials": [
+    "M_TR_Radio_TxEnamel",
+    "M_TR_Radio_DarkMetal",
+    "M_TR_Radio_Metal",
+    "M_TR_Radio_PanelBlack",
+    "M_TR_Radio_Brass",
+    "M_TR_Radio_Bakelite",
+    "M_TR_Radio_Ivory",
+    "M_TR_Radio_Galvanized",
+    "M_TR_Radio_RackGrey",
+    "M_TR_Radio_DeskWood",
+    "M_TR_Radio_ShelfMetal",
+    "M_TR_Radio_Cardboard",
+    "M_TR_Radio_PanelGrey",
+    "M_TR_Radio_LabelRed",
+    "M_TR_Radio_Copper",
+    "M_TR_Radio_Pegboard",
+    "M_TR_Radio_Paper"
+   ],
+   "triangles": 4276,
+   "lod_triangles": [
+    2863,
+    434
+   ],
+   "triangles_degenerate": 0,
+   "bounds_local_m": [
+    [
+     6.076,
+     -2.92,
+     0.0
+    ],
+    [
+     11.7,
+     2.9,
+     2.7505
+    ]
+   ],
+   "collision": "complex",
+   "uv_layers": [
+    "UVMap",
+    "Lightmap"
+   ],
+   "ucx": 0
+  },
+  {
+   "name": "SM_TR_Radio_Interior_Staff",
+   "role": "interior",
+   "fbx": "SM_TR_Radio_Interior_Staff.fbx",
+   "lods": [
+    "SM_TR_Radio_Interior_Staff_LOD1.fbx",
+    "SM_TR_Radio_Interior_Staff_LOD2.fbx"
+   ],
+   "materials": [
+    "M_TR_Radio_DeskWood",
+    "M_TR_Radio_Brass",
+    "M_TR_Radio_TxEnamel",
+    "M_TR_Radio_Bakelite",
+    "M_TR_Radio_DarkMetal",
+    "M_TR_Radio_Paper",
+    "M_TR_Radio_Ivory",
+    "M_TR_Radio_Metal",
+    "M_TR_Radio_VinylSeat",
+    "M_TR_Radio_ShelfMetal",
+    "M_TR_Radio_Cardboard",
+    "M_TR_Radio_BinderSpines",
+    "M_TR_Radio_Laminate",
+    "M_TR_Radio_Upholstery",
+    "M_TR_Radio_CreamEnamel",
+    "M_TR_Radio_WallTile",
+    "M_TR_Radio_PanelBlack",
+    "M_TR_Radio_Glass",
+    "M_TR_Radio_WoodPanel",
+    "M_TR_Radio_GrilleCloth",
+    "M_TR_Radio_LockerGreen",
+    "M_TR_Radio_Porcelain",
+    "M_TR_Radio_DarkWood",
+    "M_TR_Radio_Mirror",
+    "M_TR_Radio_FixtureWhite",
+    "M_TR_Radio_Cork",
+    "M_TR_Radio_CoatCloth",
+    "M_TR_Radio_Prints",
+    "M_TR_Radio_ClockFace"
+   ],
+   "triangles": 3340,
+   "lod_triangles": [
+    2114,
+    906
+   ],
+   "triangles_degenerate": 0,
+   "bounds_local_m": [
+    [
+     6.065,
+     -6.7129,
+     -0.0002
+    ],
+    [
+     11.9,
+     -3.077,
+     2.628
+    ]
+   ],
+   "collision": "complex",
+   "uv_layers": [
+    "UVMap",
+    "Lightmap"
+   ],
+   "ucx": 0
+  },
+  {
+   "name": "SM_TR_Radio_Door_E1_L",
+   "role": "door",
+   "fbx": "SM_TR_Radio_Door_E1_L.fbx",
+   "lods": [],
+   "materials": [
+    "M_TR_Radio_GreenDoor",
+    "M_TR_Radio_Glass",
+    "M_TR_Radio_Brass",
+    "M_TR_Radio_Metal"
+   ],
+   "triangles": 274,
+   "lod_triangles": [],
+   "triangles_degenerate": 0,
+   "bounds_local_m": [
+    [
+     -0.0835,
+     -0.747,
+     0.016
+    ],
+    [
+     0.0835,
+     0.009,
+     2.196
+    ]
+   ],
+   "collision": "complex",
+   "uv_layers": [
+    "UVMap",
+    "Lightmap"
+   ],
+   "ucx": 0
+  },
+  {
+   "name": "SM_TR_Radio_Door_E1_R",
+   "role": "door",
+   "fbx": "SM_TR_Radio_Door_E1_R.fbx",
+   "lods": [],
+   "materials": [
+    "M_TR_Radio_GreenDoor",
+    "M_TR_Radio_Glass",
+    "M_TR_Radio_Brass",
+    "M_TR_Radio_Metal"
+   ],
+   "triangles": 274,
+   "lod_triangles": [],
+   "triangles_degenerate": 0,
+   "bounds_local_m": [
+    [
+     -0.0835,
+     -0.009,
+     0.016
+    ],
+    [
+     0.0835,
+     0.747,
+     2.196
+    ]
+   ],
+   "collision": "complex",
+   "uv_layers": [
+    "UVMap",
+    "Lightmap"
+   ],
+   "ucx": 0
+  },
+  {
+   "name": "SM_TR_Radio_Door_D1",
+   "role": "door",
+   "fbx": "SM_TR_Radio_Door_D1.fbx",
+   "lods": [],
+   "materials": [
+    "M_TR_Radio_DoorWood",
+    "M_TR_Radio_Brass",
+    "M_TR_Radio_Metal"
+   ],
+   "triangles": 264,
+   "lod_triangles": [],
+   "triangles_degenerate": 0,
+   "bounds_local_m": [
+    [
+     -0.009,
+     -0.0925,
+     0.016
+    ],
+    [
+     1.197,
+     0.0925,
+     2.196
+    ]
+   ],
+   "collision": "complex",
+   "uv_layers": [
+    "UVMap",
+    "Lightmap"
+   ],
+   "ucx": 0
+  },
+  {
+   "name": "SM_TR_Radio_Door_D2",
+   "role": "door",
+   "fbx": "SM_TR_Radio_Door_D2.fbx",
+   "lods": [],
+   "materials": [
+    "M_TR_Radio_StudioDoor",
+    "M_TR_Radio_Glass",
+    "M_TR_Radio_DarkWood",
+    "M_TR_Radio_Metal",
+    "M_TR_Radio_Rubber"
+   ],
+   "triangles": 368,
+   "lod_triangles": [],
+   "triangles_degenerate": 0,
+   "bounds_local_m": [
+    [
+     -1.197,
+     -0.091,
+     0.004
+    ],
+    [
+     0.009,
+     0.107,
+     2.196
+    ]
+   ],
+   "collision": "complex",
+   "uv_layers": [
+    "UVMap",
+    "Lightmap"
+   ],
+   "ucx": 0
+  },
+  {
+   "name": "SM_TR_Radio_Door_D3",
+   "role": "door",
+   "fbx": "SM_TR_Radio_Door_D3.fbx",
+   "lods": [],
+   "materials": [
+    "M_TR_Radio_DoorWood",
+    "M_TR_Radio_Brass",
+    "M_TR_Radio_Metal"
+   ],
+   "triangles": 264,
+   "lod_triangles": [],
+   "triangles_degenerate": 0,
+   "bounds_local_m": [
+    [
+     -0.0925,
+     -1.197,
+     0.016
+    ],
+    [
+     0.0925,
+     0.009,
+     2.196
+    ]
+   ],
+   "collision": "complex",
+   "uv_layers": [
+    "UVMap",
+    "Lightmap"
+   ],
+   "ucx": 0
+  },
+  {
+   "name": "SM_TR_Radio_Door_D4",
+   "role": "door",
+   "fbx": "SM_TR_Radio_Door_D4.fbx",
+   "lods": [],
+   "materials": [
+    "M_TR_Radio_DoorWood",
+    "M_TR_Radio_Brass",
+    "M_TR_Radio_Metal"
+   ],
+   "triangles": 264,
+   "lod_triangles": [],
+   "triangles_degenerate": 0,
+   "bounds_local_m": [
+    [
+     -0.0925,
+     -1.197,
+     0.016
+    ],
+    [
+     0.0925,
+     0.009,
+     2.196
+    ]
+   ],
+   "collision": "complex",
+   "uv_layers": [
+    "UVMap",
+    "Lightmap"
+   ],
+   "ucx": 0
+  },
+  {
+   "name": "SM_TR_Radio_Door_D5",
+   "role": "door",
+   "fbx": "SM_TR_Radio_Door_D5.fbx",
+   "lods": [],
+   "materials": [
+    "M_TR_Radio_StudioDoor",
+    "M_TR_Radio_Glass",
+    "M_TR_Radio_DarkWood",
+    "M_TR_Radio_Metal",
+    "M_TR_Radio_Rubber"
+   ],
+   "triangles": 368,
+   "lod_triangles": [],
+   "triangles_degenerate": 0,
+   "bounds_local_m": [
+    [
+     -0.091,
+     -0.009,
+     0.004
+    ],
+    [
+     0.107,
+     1.197,
+     2.196
+    ]
+   ],
+   "collision": "complex",
+   "uv_layers": [
+    "UVMap",
+    "Lightmap"
+   ],
+   "ucx": 0
+  },
+  {
+   "name": "SM_TR_Radio_Door_D6",
+   "role": "door",
+   "fbx": "SM_TR_Radio_Door_D6.fbx",
+   "lods": [],
+   "materials": [
+    "M_TR_Radio_DoorWood",
+    "M_TR_Radio_Brass",
+    "M_TR_Radio_Metal"
+   ],
+   "triangles": 264,
+   "lod_triangles": [],
+   "triangles_degenerate": 0,
+   "bounds_local_m": [
+    [
+     -0.009,
+     -0.0925,
+     0.016
+    ],
+    [
+     1.197,
+     0.0925,
+     2.196
+    ]
+   ],
+   "collision": "complex",
+   "uv_layers": [
+    "UVMap",
+    "Lightmap"
+   ],
+   "ucx": 0
+  },
+  {
+   "name": "SM_TR_Radio_Door_D7",
+   "role": "door",
+   "fbx": "SM_TR_Radio_Door_D7.fbx",
+   "lods": [],
+   "materials": [
+    "M_TR_Radio_DoorWood",
+    "M_TR_Radio_Brass",
+    "M_TR_Radio_Metal"
+   ],
+   "triangles": 264,
+   "lod_triangles": [],
+   "triangles_degenerate": 0,
+   "bounds_local_m": [
+    [
+     -1.197,
+     -0.0925,
+     0.016
+    ],
+    [
+     0.009,
+     0.0925,
+     2.196
+    ]
+   ],
+   "collision": "complex",
+   "uv_layers": [
+    "UVMap",
+    "Lightmap"
+   ],
+   "ucx": 0
+  },
+  {
+   "name": "SM_TR_Radio_Door_E2",
+   "role": "door",
+   "fbx": "SM_TR_Radio_Door_E2.fbx",
+   "lods": [],
+   "materials": [
+    "M_TR_Radio_ExitPaint",
+    "M_TR_Radio_Metal",
+    "M_TR_Radio_Brass",
+    "M_TR_Radio_DarkMetal"
+   ],
+   "triangles": 228,
+   "lod_triangles": [],
+   "triangles_degenerate": 0,
+   "bounds_local_m": [
+    [
+     -0.009,
+     -0.0835,
+     0.016
+    ],
+    [
+     1.197,
+     0.1085,
+     2.196
+    ]
+   ],
+   "collision": "complex",
+   "uv_layers": [
+    "UVMap",
+    "Lightmap"
+   ],
+   "ucx": 0
+  },
+  {
+   "name": "SM_TR_Radio_Door_E3",
+   "role": "door",
+   "fbx": "SM_TR_Radio_Door_E3.fbx",
+   "lods": [],
+   "materials": [
+    "M_TR_Radio_ExitPaint",
+    "M_TR_Radio_Metal",
+    "M_TR_Radio_DarkMetal",
+    "M_TR_Radio_Brass"
+   ],
+   "triangles": 228,
+   "lod_triangles": [],
+   "triangles_degenerate": 0,
+   "bounds_local_m": [
+    [
+     -0.1085,
+     -1.197,
+     0.016
+    ],
+    [
+     0.0835,
+     0.009,
+     2.196
+    ]
+   ],
+   "collision": "complex",
+   "uv_layers": [
+    "UVMap",
+    "Lightmap"
+   ],
+   "ucx": 0
+  },
+  {
+   "name": "SM_TR_Radio_Door_WC",
+   "role": "door",
+   "fbx": "SM_TR_Radio_Door_WC.fbx",
+   "lods": [],
+   "materials": [
+    "M_TR_Radio_DoorWood",
+    "M_TR_Radio_Brass",
+    "M_TR_Radio_Paper",
+    "M_TR_Radio_Metal"
+   ],
+   "triangles": 288,
+   "lod_triangles": [],
+   "triangles_degenerate": 0,
+   "bounds_local_m": [
+    [
+     -0.09,
+     -0.009,
+     0.016
+    ],
+    [
+     0.09,
+     0.897,
+     2.196
+    ]
+   ],
+   "collision": "complex",
+   "uv_layers": [
+    "UVMap",
+    "Lightmap"
+   ],
+   "ucx": 0
+  }
+ ],
+ "materials_file": "radio-materials.json",
+ "glow": [
+  {
+   "part": "SM_TR_Radio_Fixtures",
+   "slot": "M_TR_Radio_GlowReception",
+   "group": "room:reception",
+   "max": 4.0
+  },
+  {
+   "part": "SM_TR_Radio_Fixtures",
+   "slot": "M_TR_Radio_GlowArchive",
+   "group": "room:archive",
+   "max": 4.0
+  },
+  {
+   "part": "SM_TR_Radio_Fixtures",
+   "slot": "M_TR_Radio_GlowEquipment",
+   "group": "room:equipment",
+   "max": 4.0
+  },
+  {
+   "part": "SM_TR_Radio_Fixtures",
+   "slot": "M_TR_Radio_GlowStaff",
+   "group": "room:staff",
+   "max": 4.0
+  },
+  {
+   "part": "SM_TR_Radio_Fixtures",
+   "slot": "M_TR_Radio_GlowControl",
+   "group": "room:control",
+   "max": 4.0
+  },
+  {
+   "part": "SM_TR_Radio_Fixtures",
+   "slot": "M_TR_Radio_GlowStudio",
+   "group": "room:studio",
+   "max": 4.0
+  },
+  {
+   "part": "SM_TR_Radio_Fixtures",
+   "slot": "M_TR_Radio_OnAirGlow",
+   "group": "onair",
+   "max": 4.0
+  },
+  {
+   "part": "SM_TR_Radio_Fixtures",
+   "slot": "M_TR_Radio_DoorLampGlow",
+   "group": "night",
+   "max": 4.0
+  },
+  {
+   "part": "SM_TR_Radio_Fixtures",
+   "slot": "M_TR_Radio_SignLampGlow",
+   "group": "sign",
+   "max": 4.0
+  },
+  {
+   "part": "SM_TR_Radio_Fixtures",
+   "slot": "M_TR_Radio_MeterGlow",
+   "group": "always",
+   "max": 1.5
+  },
+  {
+   "part": "SM_TR_Radio_Fixtures",
+   "slot": "M_TR_Radio_MeterHood",
+   "group": "room:control",
+   "max": 2.5
+  },
+  {
+   "part": "SM_TR_Radio_Fixtures",
+   "slot": "M_TR_Radio_PilotGlow",
+   "group": "always",
+   "max": 3.0
+  },
+  {
+   "part": "SM_TR_Radio_Fixtures",
+   "slot": "M_TR_Radio_OnAirLetter",
+   "group": "onair",
+   "max": 4.0
+  }
+ ],
+ "rooms": [
+  {
+   "id": "reception",
+   "name": "Reception",
+   "kind": "public",
+   "rect": [
+    0.3,
+    5.925,
+    3.075,
+    6.7
+   ],
+   "floor": 0.0,
+   "ceiling": 2.75,
+   "dead_end": false
+  },
+  {
+   "id": "control",
+   "name": "Control room",
+   "kind": "staff",
+   "rect": [
+    0.3,
+    5.925,
+    -2.925,
+    2.925
+   ],
+   "floor": 0.0,
+   "ceiling": 2.75,
+   "dead_end": false
+  },
+  {
+   "id": "studio",
+   "name": "Live studio",
+   "kind": "staff",
+   "rect": [
+    0.3,
+    5.925,
+    -6.7,
+    -3.075
+   ],
+   "floor": 0.0,
+   "ceiling": 2.75,
+   "dead_end": false
+  },
+  {
+   "id": "archive",
+   "name": "Tape archive",
+   "kind": "service",
+   "rect": [
+    6.075,
+    11.7,
+    3.075,
+    6.7
+   ],
+   "floor": 0.0,
+   "ceiling": 2.75,
+   "dead_end": false
+  },
+  {
+   "id": "equipment",
+   "name": "Equipment room",
+   "kind": "service",
+   "rect": [
+    6.075,
+    11.7,
+    -2.925,
+    2.925
+   ],
+   "floor": 0.0,
+   "ceiling": 2.75,
+   "dead_end": false
+  },
+  {
+   "id": "staff",
+   "name": "Staff room",
+   "kind": "staff",
+   "rect": [
+    6.075,
+    11.7,
+    -6.7,
+    -3.075
+   ],
+   "floor": 0.0,
+   "ceiling": 2.75,
+   "dead_end": false
+  },
+  {
+   "id": "wc",
+   "name": "WC",
+   "kind": "wc",
+   "rect": [
+    10.075,
+    11.7,
+    -6.7,
+    -5.075
+   ],
+   "floor": 0.0,
+   "ceiling": 2.75,
+   "dead_end": true
+  }
+ ],
+ "platforms": [
+  {
+   "id": "stoop_E1",
+   "kind": "stoop",
+   "rect": [
+    -1.5,
+    -0.04,
+    3.9,
+    6.1
+   ],
+   "z": 0.0
+  },
+  {
+   "id": "stoop_E2",
+   "kind": "stoop",
+   "rect": [
+    8.1,
+    9.9,
+    -8.5,
+    -7.04
+   ],
+   "z": 0.0
+  },
+  {
+   "id": "stoop_E3",
+   "kind": "stoop",
+   "rect": [
+    12.04,
+    13.5,
+    4.1,
+    5.9
+   ],
+   "z": 0.0
+  }
+ ],
+ "walls": [
+  {
+   "id": "w00",
+   "rect": [
+    0.0,
+    0.3,
+    5.75,
+    7.0
+   ],
+   "z": [
+    -0.5,
+    2.0
+   ]
+  },
+  {
+   "id": "w01",
+   "rect": [
+    0.0,
+    0.3,
+    -7.0,
+    4.25
+   ],
+   "z": [
+    -0.5,
+    2.0
+   ]
+  },
+  {
+   "id": "w02",
+   "rect": [
+    11.7,
+    12.0,
+    5.6,
+    7.0
+   ],
+   "z": [
+    -0.5,
+    2.0
+   ]
+  },
+  {
+   "id": "w03",
+   "rect": [
+    11.7,
+    12.0,
+    -7.0,
+    4.4
+   ],
+   "z": [
+    -0.5,
+    2.0
+   ]
+  },
+  {
+   "id": "w04",
+   "rect": [
+    0.3,
+    11.7,
+    6.7,
+    7.0
+   ],
+   "z": [
+    -0.5,
+    2.0
+   ]
+  },
+  {
+   "id": "w05",
+   "rect": [
+    0.3,
+    8.4,
+    -7.0,
+    -6.7
+   ],
+   "z": [
+    -0.5,
+    2.0
+   ]
+  },
+  {
+   "id": "w06",
+   "rect": [
+    9.6,
+    11.7,
+    -7.0,
+    -6.7
+   ],
+   "z": [
+    -0.5,
+    2.0
+   ]
+  },
+  {
+   "id": "w07",
+   "rect": [
+    0.3,
+    2.4,
+    2.925,
+    3.075
+   ],
+   "z": [
+    -0.5,
+    2.0
+   ]
+  },
+  {
+   "id": "w08",
+   "rect": [
+    3.6,
+    8.4,
+    2.925,
+    3.075
+   ],
+   "z": [
+    -0.5,
+    2.0
+   ]
+  },
+  {
+   "id": "w09",
+   "rect": [
+    9.6,
+    11.7,
+    2.925,
+    3.075
+   ],
+   "z": [
+    -0.5,
+    2.0
+   ]
+  },
+  {
+   "id": "w10",
+   "rect": [
+    0.3,
+    2.4,
+    -3.075,
+    -2.925
+   ],
+   "z": [
+    -0.5,
+    2.0
+   ]
+  },
+  {
+   "id": "w11",
+   "rect": [
+    3.6,
+    8.4,
+    -3.075,
+    -2.925
+   ],
+   "z": [
+    -0.5,
+    2.0
+   ]
+  },
+  {
+   "id": "w12",
+   "rect": [
+    9.6,
+    11.7,
+    -3.075,
+    -2.925
+   ],
+   "z": [
+    -0.5,
+    2.0
+   ]
+  },
+  {
+   "id": "w13",
+   "rect": [
+    5.925,
+    6.075,
+    5.6,
+    6.7
+   ],
+   "z": [
+    -0.5,
+    2.0
+   ]
+  },
+  {
+   "id": "w14",
+   "rect": [
+    5.925,
+    6.075,
+    3.075,
+    4.4
+   ],
+   "z": [
+    -0.5,
+    2.0
+   ]
+  },
+  {
+   "id": "w15",
+   "rect": [
+    5.925,
+    6.075,
+    0.6,
+    2.925
+   ],
+   "z": [
+    -0.5,
+    2.0
+   ]
+  },
+  {
+   "id": "w16",
+   "rect": [
+    5.925,
+    6.075,
+    -2.925,
+    -0.6
+   ],
+   "z": [
+    -0.5,
+    2.0
+   ]
+  },
+  {
+   "id": "w17",
+   "rect": [
+    5.925,
+    6.075,
+    -4.4,
+    -3.075
+   ],
+   "z": [
+    -0.5,
+    2.0
+   ]
+  },
+  {
+   "id": "w18",
+   "rect": [
+    5.925,
+    6.075,
+    -6.7,
+    -5.6
+   ],
+   "z": [
+    -0.5,
+    2.0
+   ]
+  },
+  {
+   "id": "w19",
+   "rect": [
+    10.075,
+    11.7,
+    -5.075,
+    -4.925
+   ],
+   "z": [
+    -0.5,
+    2.0
+   ]
+  },
+  {
+   "id": "w20",
+   "rect": [
+    9.925,
+    10.075,
+    -5.55,
+    -4.925
+   ],
+   "z": [
+    -0.5,
+    2.0
+   ]
+  },
+  {
+   "id": "w21",
+   "rect": [
+    9.925,
+    10.075,
+    -6.7,
+    -6.45
+   ],
+   "z": [
+    -0.5,
+    2.0
+   ]
+  }
+ ],
+ "doors": [
+  {
+   "id": "E1",
+   "spec": "E1",
+   "kind": "exterior",
+   "at": [
+    0.15,
+    5.0
+   ],
+   "axis": "y",
+   "width": 1.5,
+   "height": 2.2,
+   "floor": 0.0,
+   "rooms": [
+    "reception",
+    "outside:street"
+   ],
+   "leaves": [
+    {
+     "part": "SM_TR_Radio_Door_E1_L",
+     "hinge": [
+      0.255,
+      5.75
+     ],
+     "swing_deg": 95.0,
+     "opens_to": "reception",
+     "width": 0.75
+    },
+    {
+     "part": "SM_TR_Radio_Door_E1_R",
+     "hinge": [
+      0.255,
+      4.25
+     ],
+     "swing_deg": -95.0,
+     "opens_to": "reception",
+     "width": 0.75
+    }
+   ],
+   "start": "closed",
+   "door_type": "entry",
+   "threshold": 0.012,
+   "use": "radioLobbyDoor"
+  },
+  {
+   "id": "D1",
+   "spec": "D1",
+   "kind": "interior",
+   "at": [
+    3.0,
+    3.0
+   ],
+   "axis": "x",
+   "width": 1.2,
+   "height": 2.2,
+   "floor": 0.0,
+   "rooms": [
+    "reception",
+    "control"
+   ],
+   "leaves": [
+    {
+     "part": "SM_TR_Radio_Door_D1",
+     "hinge": [
+      2.4,
+      2.97
+     ],
+     "swing_deg": -95.0,
+     "opens_to": "control",
+     "width": 1.2
+    }
+   ],
+   "start": "closed",
+   "door_type": "flush",
+   "threshold": 0.012
+  },
+  {
+   "id": "D2",
+   "spec": "D2",
+   "kind": "interior",
+   "at": [
+    3.0,
+    -3.0
+   ],
+   "axis": "x",
+   "width": 1.2,
+   "height": 2.2,
+   "floor": 0.0,
+   "rooms": [
+    "control",
+    "studio"
+   ],
+   "leaves": [
+    {
+     "part": "SM_TR_Radio_Door_D2",
+     "hinge": [
+      3.6,
+      -2.97
+     ],
+     "swing_deg": -95.0,
+     "opens_to": "control",
+     "width": 1.2
+    }
+   ],
+   "start": "closed",
+   "door_type": "studio",
+   "threshold": 0.012
+  },
+  {
+   "id": "D3",
+   "spec": "D3",
+   "kind": "interior",
+   "at": [
+    6.0,
+    5.0
+   ],
+   "axis": "y",
+   "width": 1.2,
+   "height": 2.2,
+   "floor": 0.0,
+   "rooms": [
+    "reception",
+    "archive"
+   ],
+   "leaves": [
+    {
+     "part": "SM_TR_Radio_Door_D3",
+     "hinge": [
+      5.97,
+      5.6
+     ],
+     "swing_deg": -95.0,
+     "opens_to": "reception",
+     "width": 1.2
+    }
+   ],
+   "start": "closed",
+   "door_type": "flush",
+   "threshold": 0.012
+  },
+  {
+   "id": "D4",
+   "spec": "D4",
+   "kind": "interior",
+   "at": [
+    6.0,
+    0.0
+   ],
+   "axis": "y",
+   "width": 1.2,
+   "height": 2.2,
+   "floor": 0.0,
+   "rooms": [
+    "control",
+    "equipment"
+   ],
+   "leaves": [
+    {
+     "part": "SM_TR_Radio_Door_D4",
+     "hinge": [
+      6.03,
+      0.6
+     ],
+     "swing_deg": 95.0,
+     "opens_to": "equipment",
+     "width": 1.2
+    }
+   ],
+   "start": "closed",
+   "door_type": "flush",
+   "threshold": 0.012
+  },
+  {
+   "id": "D5",
+   "spec": "D5",
+   "kind": "interior",
+   "at": [
+    6.0,
+    -5.0
+   ],
+   "axis": "y",
+   "width": 1.2,
+   "height": 2.2,
+   "floor": 0.0,
+   "rooms": [
+    "studio",
+    "staff"
+   ],
+   "leaves": [
+    {
+     "part": "SM_TR_Radio_Door_D5",
+     "hinge": [
+      6.03,
+      -5.6
+     ],
+     "swing_deg": -95.0,
+     "opens_to": "staff",
+     "width": 1.2
+    }
+   ],
+   "start": "closed",
+   "door_type": "studio",
+   "threshold": 0.012
+  },
+  {
+   "id": "D6",
+   "spec": "D6",
+   "kind": "interior",
+   "at": [
+    9.0,
+    3.0
+   ],
+   "axis": "x",
+   "width": 1.2,
+   "height": 2.2,
+   "floor": 0.0,
+   "rooms": [
+    "archive",
+    "equipment"
+   ],
+   "leaves": [
+    {
+     "part": "SM_TR_Radio_Door_D6",
+     "hinge": [
+      8.4,
+      2.97
+     ],
+     "swing_deg": -95.0,
+     "opens_to": "equipment",
+     "width": 1.2
+    }
+   ],
+   "start": "closed",
+   "door_type": "flush",
+   "threshold": 0.012
+  },
+  {
+   "id": "D7",
+   "spec": "D7",
+   "kind": "interior",
+   "at": [
+    9.0,
+    -3.0
+   ],
+   "axis": "x",
+   "width": 1.2,
+   "height": 2.2,
+   "floor": 0.0,
+   "rooms": [
+    "equipment",
+    "staff"
+   ],
+   "leaves": [
+    {
+     "part": "SM_TR_Radio_Door_D7",
+     "hinge": [
+      9.6,
+      -3.03
+     ],
+     "swing_deg": 95.0,
+     "opens_to": "staff",
+     "width": 1.2
+    }
+   ],
+   "start": "closed",
+   "door_type": "flush",
+   "threshold": 0.012
+  },
+  {
+   "id": "E2",
+   "spec": "E2",
+   "kind": "exterior",
+   "at": [
+    9.0,
+    -6.85
+   ],
+   "axis": "x",
+   "width": 1.2,
+   "height": 2.2,
+   "floor": 0.0,
+   "rooms": [
+    "staff",
+    "outside:south"
+   ],
+   "leaves": [
+    {
+     "part": "SM_TR_Radio_Door_E2",
+     "hinge": [
+      8.4,
+      -6.955
+     ],
+     "swing_deg": -95.0,
+     "opens_to": "outside:south",
+     "width": 1.2
+    }
+   ],
+   "start": "closed",
+   "door_type": "exit",
+   "threshold": 0.012
+  },
+  {
+   "id": "E3",
+   "spec": "E3",
+   "kind": "exterior",
+   "at": [
+    11.85,
+    5.0
+   ],
+   "axis": "y",
+   "width": 1.2,
+   "height": 2.2,
+   "floor": 0.0,
+   "rooms": [
+    "archive",
+    "outside:back"
+   ],
+   "leaves": [
+    {
+     "part": "SM_TR_Radio_Door_E3",
+     "hinge": [
+      11.955,
+      5.6
+     ],
+     "swing_deg": 95.0,
+     "opens_to": "outside:back",
+     "width": 1.2
+    }
+   ],
+   "start": "closed",
+   "door_type": "exit",
+   "threshold": 0.012
+  },
+  {
+   "id": "WC",
+   "spec": "WC",
+   "kind": "interior",
+   "at": [
+    10.0,
+    -6.0
+   ],
+   "axis": "y",
+   "width": 0.9,
+   "height": 2.2,
+   "floor": 0.0,
+   "rooms": [
+    "staff",
+    "wc"
+   ],
+   "leaves": [
+    {
+     "part": "SM_TR_Radio_Door_WC",
+     "hinge": [
+      10.03,
+      -6.45
+     ],
+     "swing_deg": -95.0,
+     "opens_to": "wc",
+     "width": 0.9
+    }
+   ],
+   "start": "closed",
+   "door_type": "wc",
+   "threshold": 0.012
+  }
+ ],
+ "windows": [
+  {
+   "id": "V_reception",
+   "at": [
+    0.15,
+    3.65
+   ],
+   "axis": "y",
+   "width": 0.6,
+   "sill": 1.0,
+   "head": 2.1,
+   "rooms": [
+    "reception",
+    "outside:street"
+   ],
+   "barred": false,
+   "peek": true,
+   "peek_stand": [
+    -1.0,
+    3.65
+   ]
+  },
+  {
+   "id": "V_control",
+   "at": [
+    0.15,
+    0.8
+   ],
+   "axis": "y",
+   "width": 2.0,
+   "sill": 1.0,
+   "head": 2.1,
+   "rooms": [
+    "control",
+    "outside:street"
+   ],
+   "barred": false,
+   "peek": true,
+   "peek_stand": [
+    -1.0,
+    0.8
+   ]
+  },
+  {
+   "id": "V_studio",
+   "at": [
+    0.15,
+    -4.95
+   ],
+   "axis": "y",
+   "width": 2.5,
+   "sill": 0.9,
+   "head": 2.1,
+   "rooms": [
+    "studio",
+    "outside:street"
+   ],
+   "barred": false,
+   "peek": true,
+   "peek_stand": [
+    -1.0,
+    -4.95
+   ]
+  },
+  {
+   "id": "V_staff_e",
+   "at": [
+    7.3,
+    -6.85
+   ],
+   "axis": "x",
+   "width": 1.0,
+   "sill": 1.0,
+   "head": 2.1,
+   "rooms": [
+    "staff",
+    "outside:south"
+   ],
+   "barred": false,
+   "peek": true,
+   "peek_stand": [
+    7.3,
+    -8.0
+   ]
+  },
+  {
+   "id": "V_staff_n",
+   "at": [
+    11.85,
+    -3.95
+   ],
+   "axis": "y",
+   "width": 1.0,
+   "sill": 1.25,
+   "head": 2.1,
+   "rooms": [
+    "staff",
+    "outside:back"
+   ],
+   "barred": false,
+   "peek": false
+  },
+  {
+   "id": "V_wc",
+   "at": [
+    11.85,
+    -5.9
+   ],
+   "axis": "y",
+   "width": 0.6,
+   "sill": 1.7,
+   "head": 2.1,
+   "rooms": [
+    "wc",
+    "wc"
+   ],
+   "barred": false,
+   "peek": false
+  },
+  {
+   "id": "studio_glass",
+   "at": [
+    1.325,
+    -3.0
+   ],
+   "axis": "x",
+   "width": 1.55,
+   "sill": 1.0,
+   "head": 2.0,
+   "rooms": [
+    "control",
+    "studio"
+   ],
+   "barred": false,
+   "peek": false,
+   "double_glazed": true
+  }
+ ],
+ "stairs": [],
+ "furniture": [
+  {
+   "id": "counter",
+   "rect": [
+    1.32,
+    2.34,
+    3.98,
+    4.42
+   ],
+   "z": [
+    0.0,
+    1.08
+   ],
+   "floor": 0.0,
+   "tall": false
+  },
+  {
+   "id": "counter_chair",
+   "rect": [
+    1.62,
+    2.0,
+    3.34,
+    3.72
+   ],
+   "z": [
+    0.0,
+    0.85
+   ],
+   "floor": 0.0,
+   "tall": false,
+   "seat": true
+  },
+  {
+   "id": "wait_chair_1",
+   "rect": [
+    0.6,
+    1.15,
+    6.08,
+    6.68
+   ],
+   "z": [
+    0.0,
+    0.82
+   ],
+   "floor": 0.0,
+   "tall": false
+  },
+  {
+   "id": "wait_chair_2",
+   "rect": [
+    1.25,
+    1.8,
+    6.08,
+    6.68
+   ],
+   "z": [
+    0.0,
+    0.82
+   ],
+   "floor": 0.0,
+   "tall": false
+  },
+  {
+   "id": "side_table",
+   "rect": [
+    1.9,
+    2.3,
+    6.2,
+    6.68
+   ],
+   "z": [
+    0.0,
+    0.5
+   ],
+   "floor": 0.0,
+   "tall": false
+  },
+  {
+   "id": "file_cabinet",
+   "rect": [
+    5.35,
+    5.9,
+    3.1,
+    3.58
+   ],
+   "z": [
+    0.0,
+    1.35
+   ],
+   "floor": 0.0,
+   "tall": false
+  },
+  {
+   "id": "plant",
+   "rect": [
+    5.44,
+    5.86,
+    6.22,
+    6.64
+   ],
+   "z": [
+    0.0,
+    1.25
+   ],
+   "floor": 0.0,
+   "tall": false
+  },
+  {
+   "id": "console",
+   "rect": [
+    0.5,
+    2.2,
+    -2.85,
+    -1.95
+   ],
+   "z": [
+    0.0,
+    1.02
+   ],
+   "floor": 0.0,
+   "tall": false
+  },
+  {
+   "id": "console_return",
+   "rect": [
+    0.32,
+    0.92,
+    -1.95,
+    -0.6
+   ],
+   "z": [
+    0.0,
+    0.8
+   ],
+   "floor": 0.0,
+   "tall": false
+  },
+  {
+   "id": "console_wing_n",
+   "rect": [
+    1.78,
+    2.3,
+    -1.95,
+    -0.6
+   ],
+   "z": [
+    0.0,
+    0.8
+   ],
+   "floor": 0.0,
+   "tall": false
+  },
+  {
+   "id": "teletype",
+   "rect": [
+    0.32,
+    0.88,
+    0.85,
+    1.55
+   ],
+   "z": [
+    0.0,
+    0.98
+   ],
+   "floor": 0.0,
+   "tall": false
+  },
+  {
+   "id": "record_bin",
+   "rect": [
+    0.32,
+    0.82,
+    -0.42,
+    0.3
+   ],
+   "z": [
+    0.0,
+    0.92
+   ],
+   "floor": 0.0,
+   "tall": false
+  },
+  {
+   "id": "operator_chair",
+   "rect": [
+    1.08,
+    1.66,
+    -1.86,
+    -1.28
+   ],
+   "z": [
+    0.0,
+    0.95
+   ],
+   "floor": 0.0,
+   "tall": false,
+   "seat": true
+  },
+  {
+   "id": "log_desk",
+   "rect": [
+    0.55,
+    1.9,
+    2.25,
+    2.9
+   ],
+   "z": [
+    0.0,
+    0.76
+   ],
+   "floor": 0.0,
+   "tall": false
+  },
+  {
+   "id": "log_chair",
+   "rect": [
+    1.0,
+    1.48,
+    1.72,
+    2.2
+   ],
+   "z": [
+    0.0,
+    0.88
+   ],
+   "floor": 0.0,
+   "tall": false,
+   "seat": true
+  },
+  {
+   "id": "rack_patch",
+   "rect": [
+    4.2,
+    4.8,
+    2.3,
+    2.9
+   ],
+   "z": [
+    0.0,
+    2.05
+   ],
+   "floor": 0.0,
+   "tall": true
+  },
+  {
+   "id": "rack_ebs",
+   "rect": [
+    4.8,
+    5.4,
+    2.3,
+    2.9
+   ],
+   "z": [
+    0.0,
+    2.05
+   ],
+   "floor": 0.0,
+   "tall": true
+  },
+  {
+   "id": "reel_deck_1",
+   "rect": [
+    5.3,
+    5.9,
+    -1.7,
+    -1.0
+   ],
+   "z": [
+    0.0,
+    1.5
+   ],
+   "floor": 0.0,
+   "tall": false
+  },
+  {
+   "id": "reel_deck_2",
+   "rect": [
+    5.3,
+    5.9,
+    -2.55,
+    -1.85
+   ],
+   "z": [
+    0.0,
+    1.5
+   ],
+   "floor": 0.0,
+   "tall": false
+  },
+  {
+   "id": "air_shelf",
+   "rect": [
+    5.55,
+    5.9,
+    0.9,
+    2.1
+   ],
+   "z": [
+    0.0,
+    1.2
+   ],
+   "floor": 0.0,
+   "tall": false
+  },
+  {
+   "id": "air_desk",
+   "rect": [
+    0.85,
+    2.2,
+    -5.05,
+    -4.25
+   ],
+   "z": [
+    0.0,
+    0.76
+   ],
+   "floor": 0.0,
+   "tall": false
+  },
+  {
+   "id": "air_wing",
+   "rect": [
+    0.32,
+    0.85,
+    -6.3,
+    -4.25
+   ],
+   "z": [
+    0.0,
+    0.76
+   ],
+   "floor": 0.0,
+   "tall": false
+  },
+  {
+   "id": "news_chair",
+   "rect": [
+    1.22,
+    1.82,
+    -5.76,
+    -5.16
+   ],
+   "z": [
+    0.0,
+    1.0
+   ],
+   "floor": 0.0,
+   "tall": false,
+   "seat": true
+  },
+  {
+   "id": "guest_chair",
+   "rect": [
+    1.2,
+    1.68,
+    -3.86,
+    -3.38
+   ],
+   "z": [
+    0.0,
+    0.85
+   ],
+   "floor": 0.0,
+   "tall": false,
+   "seat": true
+  },
+  {
+   "id": "piano",
+   "rect": [
+    4.0,
+    5.5,
+    -3.75,
+    -3.1
+   ],
+   "z": [
+    0.0,
+    1.25
+   ],
+   "floor": 0.0,
+   "tall": false
+  },
+  {
+   "id": "piano_stool",
+   "rect": [
+    4.55,
+    4.95,
+    -4.2,
+    -3.82
+   ],
+   "z": [
+    0.0,
+    0.5
+   ],
+   "floor": 0.0,
+   "tall": false,
+   "seat": true
+  },
+  {
+   "id": "lp_shelf",
+   "rect": [
+    5.53,
+    5.9,
+    -6.68,
+    -5.72
+   ],
+   "z": [
+    0.0,
+    1.9
+   ],
+   "floor": 0.0,
+   "tall": true
+  },
+  {
+   "id": "gobo",
+   "rect": [
+    3.95,
+    5.35,
+    -5.84,
+    -5.72
+   ],
+   "z": [
+    0.0,
+    1.85
+   ],
+   "floor": 0.0,
+   "tall": true
+  },
+  {
+   "id": "wall_shelf",
+   "rect": [
+    6.2,
+    11.6,
+    6.42,
+    6.7
+   ],
+   "z": [
+    0.0,
+    2.1
+   ],
+   "floor": 0.0,
+   "tall": false
+  },
+  {
+   "id": "island_a",
+   "rect": [
+    7.5,
+    9.05,
+    4.87,
+    5.25
+   ],
+   "z": [
+    0.0,
+    2.0
+   ],
+   "floor": 0.0,
+   "tall": true
+  },
+  {
+   "id": "island_b",
+   "rect": [
+    8.95,
+    10.4,
+    4.12,
+    4.5
+   ],
+   "z": [
+    0.0,
+    2.0
+   ],
+   "floor": 0.0,
+   "tall": true
+  },
+  {
+   "id": "splice_bench",
+   "rect": [
+    6.1,
+    6.65,
+    3.1,
+    4.25
+   ],
+   "z": [
+    0.0,
+    0.9
+   ],
+   "floor": 0.0,
+   "tall": false
+  },
+  {
+   "id": "card_cabinet",
+   "rect": [
+    10.72,
+    11.62,
+    3.08,
+    3.5
+   ],
+   "z": [
+    0.0,
+    1.3
+   ],
+   "floor": 0.0,
+   "tall": false
+  },
+  {
+   "id": "transmitter",
+   "rect": [
+    6.3,
+    7.9,
+    2.1,
+    2.9
+   ],
+   "z": [
+    0.0,
+    2.0
+   ],
+   "floor": 0.0,
+   "tall": true
+  },
+  {
+   "id": "rack_row",
+   "rect": [
+    9.75,
+    10.3,
+    -1.8,
+    1.8
+   ],
+   "z": [
+    0.0,
+    2.1
+   ],
+   "floor": 0.0,
+   "tall": true
+  },
+  {
+   "id": "workbench",
+   "rect": [
+    6.2,
+    8.0,
+    -2.92,
+    -2.3
+   ],
+   "z": [
+    0.0,
+    0.9
+   ],
+   "floor": 0.0,
+   "tall": false
+  },
+  {
+   "id": "parts_shelf",
+   "rect": [
+    6.08,
+    6.48,
+    -2.2,
+    -0.85
+   ],
+   "z": [
+    0.0,
+    1.9
+   ],
+   "floor": 0.0,
+   "tall": true
+  },
+  {
+   "id": "tube_crate",
+   "rect": [
+    11.1,
+    11.66,
+    -2.9,
+    -2.3
+   ],
+   "z": [
+    0.0,
+    0.5
+   ],
+   "floor": 0.0,
+   "tall": false
+  },
+  {
+   "id": "office_desk",
+   "rect": [
+    6.45,
+    7.85,
+    -3.8,
+    -3.1
+   ],
+   "z": [
+    0.0,
+    0.76
+   ],
+   "floor": 0.0,
+   "tall": false
+  },
+  {
+   "id": "office_chair",
+   "rect": [
+    6.9,
+    7.4,
+    -4.28,
+    -3.85
+   ],
+   "z": [
+    0.0,
+    0.88
+   ],
+   "floor": 0.0,
+   "tall": false,
+   "seat": true
+  },
+  {
+   "id": "bookshelf",
+   "rect": [
+    6.08,
+    6.36,
+    -4.2,
+    -3.1
+   ],
+   "z": [
+    0.0,
+    1.8
+   ],
+   "floor": 0.0,
+   "tall": false
+  },
+  {
+   "id": "staff_table",
+   "rect": [
+    6.52,
+    7.5,
+    -6.68,
+    -5.95
+   ],
+   "z": [
+    0.0,
+    0.74
+   ],
+   "floor": 0.0,
+   "tall": false
+  },
+  {
+   "id": "staff_chair_1",
+   "rect": [
+    6.09,
+    6.47,
+    -6.5,
+    -6.06
+   ],
+   "z": [
+    0.0,
+    0.85
+   ],
+   "floor": 0.0,
+   "tall": false,
+   "seat": true
+  },
+  {
+   "id": "staff_chair_2",
+   "rect": [
+    7.55,
+    7.95,
+    -6.5,
+    -6.06
+   ],
+   "z": [
+    0.0,
+    0.85
+   ],
+   "floor": 0.0,
+   "tall": false,
+   "seat": true
+  },
+  {
+   "id": "kitchenette",
+   "rect": [
+    11.1,
+    11.7,
+    -4.92,
+    -3.7
+   ],
+   "z": [
+    0.0,
+    0.9
+   ],
+   "floor": 0.0,
+   "tall": false
+  },
+  {
+   "id": "fridge",
+   "rect": [
+    11.08,
+    11.7,
+    -3.7,
+    -3.1
+   ],
+   "z": [
+    0.0,
+    1.5
+   ],
+   "floor": 0.0,
+   "tall": false
+  },
+  {
+   "id": "lockers",
+   "rect": [
+    9.8,
+    10.22,
+    -4.3,
+    -3.1
+   ],
+   "z": [
+    0.0,
+    1.8
+   ],
+   "floor": 0.0,
+   "tall": true
+  },
+  {
+   "id": "toilet",
+   "rect": [
+    11.08,
+    11.7,
+    -5.52,
+    -5.12
+   ],
+   "z": [
+    0.0,
+    0.78
+   ],
+   "floor": 0.0,
+   "tall": false
+  },
+  {
+   "id": "bench",
+   "rect": [
+    -0.95,
+    -0.45,
+    -5.7,
+    -3.9
+   ],
+   "z": [
+    0.0,
+    0.85
+   ],
+   "floor": 0.0,
+   "tall": false
+  }
+ ],
+ "use_spots": [
+  {
+   "id": "radio_board",
+   "room": "reception",
+   "stand": [
+    3.6,
+    5.85
+   ],
+   "look": [
+    3.6,
+    6.67,
+    1.5
+   ],
+   "note": "Tips & requests-tavla i resepsjonen"
+  },
+  {
+   "id": "reception_phone",
+   "room": "reception",
+   "stand": [
+    2.0,
+    4.9
+   ],
+   "look": [
+    2.05,
+    4.2,
+    1.12
+   ],
+   "note": "Telefon på skranken"
+  },
+  {
+   "id": "studio_phone",
+   "room": "studio",
+   "stand": [
+    2.62,
+    -5.45
+   ],
+   "look": [
+    2.0,
+    -4.75,
+    0.82
+   ],
+   "note": "Telefon på gjestebordet i studioet"
+  },
+  {
+   "id": "console",
+   "room": "control",
+   "stand": [
+    2.75,
+    -1.05
+   ],
+   "look": [
+    1.6,
+    -2.4,
+    0.95
+   ],
+   "note": "Miksebordet i kontrollrommet (Earls plass)"
+  },
+  {
+   "id": "log_desk",
+   "room": "control",
+   "stand": [
+    2.22,
+    1.85
+   ],
+   "look": [
+    1.62,
+    2.6,
+    0.8
+   ],
+   "note": "Programloggen (loggføring, sporet mot båndarkivet)"
+  },
+  {
+   "id": "teletype",
+   "room": "control",
+   "stand": [
+    1.35,
+    1.2
+   ],
+   "look": [
+    0.6,
+    1.2,
+    1.0
+   ],
+   "note": "Fjernskriveren (nyhetstjenesten)"
+  },
+  {
+   "id": "tape_shelf",
+   "room": "archive",
+   "stand": [
+    9.6,
+    5.84
+   ],
+   "look": [
+    9.6,
+    6.55,
+    1.4
+   ],
+   "note": "Eldre opptak i båndarkivet"
+  },
+  {
+   "id": "splice_bench",
+   "room": "archive",
+   "stand": [
+    7.1,
+    3.7
+   ],
+   "look": [
+    6.4,
+    3.7,
+    0.95
+   ],
+   "note": "Klippebenk med avspiller"
+  },
+  {
+   "id": "transmitter",
+   "room": "equipment",
+   "stand": [
+    7.1,
+    1.55
+   ],
+   "look": [
+    7.1,
+    2.1,
+    1.6
+   ],
+   "note": "Senderskapets instrumenter"
+  },
+  {
+   "id": "ebs_receiver",
+   "room": "control",
+   "stand": [
+    5.1,
+    1.75
+   ],
+   "look": [
+    5.1,
+    2.3,
+    1.45
+   ],
+   "note": "EBS-mottaker i racket"
+  }
+ ],
+ "npc_spots": [
+  {
+   "id": "air_seat",
+   "room": "control",
+   "pose": "sit",
+   "at": [
+    1.37,
+    -1.57
+   ],
+   "face": [
+    1.37,
+    -2.6
+   ],
+   "seat_z": 0.48,
+   "note": "Earl alene på nattskift ved miksebordet (kombinert tekniker og programleder), vendt mot akustikkglasset og mikrofonen på bom"
+  },
+  {
+   "id": "reception_desk",
+   "room": "reception",
+   "pose": "sit",
+   "at": [
+    1.81,
+    3.53
+   ],
+   "face": [
+    1.81,
+    5.0
+   ],
+   "seat_z": 0.62,
+   "note": "Bak skranken"
+  },
+  {
+   "id": "staff_coffee",
+   "room": "staff",
+   "pose": "stand",
+   "at": [
+    10.72,
+    -4.45
+   ],
+   "face": [
+    11.4,
+    -4.45
+   ],
+   "seat_z": 0,
+   "note": "Ved kaffetrakteren på kjøkkenbenken"
+  },
+  {
+   "id": "news_seat",
+   "room": "studio",
+   "pose": "sit",
+   "at": [
+    1.52,
+    -5.46
+   ],
+   "face": [
+    1.52,
+    -4.0
+   ],
+   "seat_z": 0.48,
+   "note": "Nyhets-/gjesteplassen i studioet (tom om natta)"
+  }
+ ],
+ "lights": [
+  {
+   "id": "troffer_reception_1",
+   "room": "reception",
+   "at": [
+    1.8,
+    5.0,
+    2.73
+   ],
+   "type": "rect",
+   "color": [
+    0.86,
+    0.95,
+    1.0
+   ],
+   "lumens": 2600,
+   "reach": 7.0,
+   "shadow": true,
+   "glow_slot": "M_TR_Radio_GlowReception",
+   "on": "open",
+   "aim": [
+    1.8,
+    5.0,
+    0.0
+   ]
+  },
+  {
+   "id": "troffer_reception_2",
+   "room": "reception",
+   "at": [
+    4.2,
+    5.0,
+    2.73
+   ],
+   "type": "rect",
+   "color": [
+    0.86,
+    0.95,
+    1.0
+   ],
+   "lumens": 2600,
+   "reach": 7.0,
+   "shadow": true,
+   "glow_slot": "M_TR_Radio_GlowReception",
+   "on": "open",
+   "aim": [
+    4.2,
+    5.0,
+    0.0
+   ]
+  },
+  {
+   "id": "troffer_archive_1",
+   "room": "archive",
+   "at": [
+    7.5,
+    5.7,
+    2.73
+   ],
+   "type": "rect",
+   "color": [
+    0.86,
+    0.95,
+    1.0
+   ],
+   "lumens": 2600,
+   "reach": 7.0,
+   "shadow": true,
+   "glow_slot": "M_TR_Radio_GlowArchive",
+   "on": "open",
+   "aim": [
+    7.5,
+    5.7,
+    0.0
+   ]
+  },
+  {
+   "id": "troffer_archive_2",
+   "room": "archive",
+   "at": [
+    10.3,
+    5.7,
+    2.73
+   ],
+   "type": "rect",
+   "color": [
+    0.86,
+    0.95,
+    1.0
+   ],
+   "lumens": 2600,
+   "reach": 7.0,
+   "shadow": true,
+   "glow_slot": "M_TR_Radio_GlowArchive",
+   "on": "open",
+   "aim": [
+    10.3,
+    5.7,
+    0.0
+   ]
+  },
+  {
+   "id": "troffer_archive_3",
+   "room": "archive",
+   "at": [
+    8.9,
+    3.8,
+    2.73
+   ],
+   "type": "rect",
+   "color": [
+    0.86,
+    0.95,
+    1.0
+   ],
+   "lumens": 2600,
+   "reach": 7.0,
+   "shadow": true,
+   "glow_slot": "M_TR_Radio_GlowArchive",
+   "on": "open",
+   "aim": [
+    8.9,
+    3.8,
+    0.0
+   ]
+  },
+  {
+   "id": "troffer_equipment_1",
+   "room": "equipment",
+   "at": [
+    7.2,
+    1.4,
+    2.73
+   ],
+   "type": "rect",
+   "color": [
+    0.86,
+    0.95,
+    1.0
+   ],
+   "lumens": 2600,
+   "reach": 7.0,
+   "shadow": true,
+   "glow_slot": "M_TR_Radio_GlowEquipment",
+   "on": "open",
+   "aim": [
+    7.2,
+    1.4,
+    0.0
+   ]
+  },
+  {
+   "id": "troffer_equipment_2",
+   "room": "equipment",
+   "at": [
+    7.2,
+    -1.4,
+    2.73
+   ],
+   "type": "rect",
+   "color": [
+    0.86,
+    0.95,
+    1.0
+   ],
+   "lumens": 2600,
+   "reach": 7.0,
+   "shadow": true,
+   "glow_slot": "M_TR_Radio_GlowEquipment",
+   "on": "open",
+   "aim": [
+    7.2,
+    -1.4,
+    0.0
+   ]
+  },
+  {
+   "id": "troffer_equipment_3",
+   "room": "equipment",
+   "at": [
+    8.9,
+    0.0,
+    2.73
+   ],
+   "type": "rect",
+   "color": [
+    0.86,
+    0.95,
+    1.0
+   ],
+   "lumens": 2600,
+   "reach": 7.0,
+   "shadow": true,
+   "glow_slot": "M_TR_Radio_GlowEquipment",
+   "on": "always",
+   "aim": [
+    8.9,
+    0.0,
+    0.0
+   ]
+  },
+  {
+   "id": "troffer_equipment_4",
+   "room": "equipment",
+   "at": [
+    11.0,
+    0.0,
+    2.73
+   ],
+   "type": "rect",
+   "color": [
+    0.86,
+    0.95,
+    1.0
+   ],
+   "lumens": 2600,
+   "reach": 7.0,
+   "shadow": true,
+   "glow_slot": "M_TR_Radio_GlowEquipment",
+   "on": "open",
+   "aim": [
+    11.0,
+    0.0,
+    0.0
+   ]
+  },
+  {
+   "id": "troffer_staff_1",
+   "room": "staff",
+   "at": [
+    7.3,
+    -4.2,
+    2.73
+   ],
+   "type": "rect",
+   "color": [
+    0.86,
+    0.95,
+    1.0
+   ],
+   "lumens": 2600,
+   "reach": 7.0,
+   "shadow": true,
+   "glow_slot": "M_TR_Radio_GlowStaff",
+   "on": "open",
+   "aim": [
+    7.3,
+    -4.2,
+    0.0
+   ]
+  },
+  {
+   "id": "troffer_staff_2",
+   "room": "staff",
+   "at": [
+    9.5,
+    -4.2,
+    2.73
+   ],
+   "type": "rect",
+   "color": [
+    0.86,
+    0.95,
+    1.0
+   ],
+   "lumens": 2600,
+   "reach": 7.0,
+   "shadow": true,
+   "glow_slot": "M_TR_Radio_GlowStaff",
+   "on": "open",
+   "aim": [
+    9.5,
+    -4.2,
+    0.0
+   ]
+  },
+  {
+   "id": "troffer_staff_3",
+   "room": "staff",
+   "at": [
+    8.9,
+    -5.6,
+    2.73
+   ],
+   "type": "rect",
+   "color": [
+    0.86,
+    0.95,
+    1.0
+   ],
+   "lumens": 2600,
+   "reach": 7.0,
+   "shadow": true,
+   "glow_slot": "M_TR_Radio_GlowStaff",
+   "on": "always",
+   "aim": [
+    8.9,
+    -5.6,
+    0.0
+   ]
+  },
+  {
+   "id": "can_control_1",
+   "room": "control",
+   "at": [
+    1.6,
+    1.4,
+    2.73
+   ],
+   "type": "spot",
+   "color": [
+    1.0,
+    0.78,
+    0.52
+   ],
+   "lumens": 700,
+   "reach": 6.0,
+   "shadow": true,
+   "glow_slot": "M_TR_Radio_GlowControl",
+   "on": "always",
+   "aim": [
+    1.6,
+    1.4,
+    0.0
+   ]
+  },
+  {
+   "id": "can_control_2",
+   "room": "control",
+   "at": [
+    4.4,
+    1.4,
+    2.73
+   ],
+   "type": "spot",
+   "color": [
+    1.0,
+    0.78,
+    0.52
+   ],
+   "lumens": 700,
+   "reach": 6.0,
+   "shadow": true,
+   "glow_slot": "M_TR_Radio_GlowControl",
+   "on": "always",
+   "aim": [
+    4.4,
+    1.4,
+    0.0
+   ]
+  },
+  {
+   "id": "can_control_3",
+   "room": "control",
+   "at": [
+    1.3,
+    -1.3,
+    2.73
+   ],
+   "type": "spot",
+   "color": [
+    1.0,
+    0.78,
+    0.52
+   ],
+   "lumens": 700,
+   "reach": 6.0,
+   "shadow": true,
+   "glow_slot": "M_TR_Radio_GlowControl",
+   "on": "always",
+   "aim": [
+    1.3,
+    -1.3,
+    0.0
+   ]
+  },
+  {
+   "id": "can_control_4",
+   "room": "control",
+   "at": [
+    4.4,
+    -1.6,
+    2.73
+   ],
+   "type": "spot",
+   "color": [
+    1.0,
+    0.78,
+    0.52
+   ],
+   "lumens": 700,
+   "reach": 6.0,
+   "shadow": true,
+   "glow_slot": "M_TR_Radio_GlowControl",
+   "on": "always",
+   "aim": [
+    4.4,
+    -1.6,
+    0.0
+   ]
+  },
+  {
+   "id": "can_control_5",
+   "room": "control",
+   "at": [
+    3.0,
+    0.0,
+    2.73
+   ],
+   "type": "spot",
+   "color": [
+    1.0,
+    0.78,
+    0.52
+   ],
+   "lumens": 700,
+   "reach": 6.0,
+   "shadow": true,
+   "glow_slot": "M_TR_Radio_GlowControl",
+   "on": "always",
+   "aim": [
+    3.0,
+    0.0,
+    0.0
+   ]
+  },
+  {
+   "id": "can_studio_1",
+   "room": "studio",
+   "at": [
+    1.5,
+    -4.2,
+    2.73
+   ],
+   "type": "spot",
+   "color": [
+    1.0,
+    0.78,
+    0.52
+   ],
+   "lumens": 700,
+   "reach": 6.0,
+   "shadow": true,
+   "glow_slot": "M_TR_Radio_GlowStudio",
+   "on": "open",
+   "aim": [
+    1.5,
+    -4.2,
+    0.0
+   ]
+  },
+  {
+   "id": "can_studio_2",
+   "room": "studio",
+   "at": [
+    1.5,
+    -5.9,
+    2.73
+   ],
+   "type": "spot",
+   "color": [
+    1.0,
+    0.78,
+    0.52
+   ],
+   "lumens": 700,
+   "reach": 6.0,
+   "shadow": true,
+   "glow_slot": "M_TR_Radio_GlowStudio",
+   "on": "open",
+   "aim": [
+    1.5,
+    -5.9,
+    0.0
+   ]
+  },
+  {
+   "id": "can_studio_3",
+   "room": "studio",
+   "at": [
+    4.4,
+    -4.2,
+    2.73
+   ],
+   "type": "spot",
+   "color": [
+    1.0,
+    0.78,
+    0.52
+   ],
+   "lumens": 700,
+   "reach": 6.0,
+   "shadow": true,
+   "glow_slot": "M_TR_Radio_GlowStudio",
+   "on": "open",
+   "aim": [
+    4.4,
+    -4.2,
+    0.0
+   ]
+  },
+  {
+   "id": "can_studio_4",
+   "room": "studio",
+   "at": [
+    4.4,
+    -5.9,
+    2.73
+   ],
+   "type": "spot",
+   "color": [
+    1.0,
+    0.78,
+    0.52
+   ],
+   "lumens": 700,
+   "reach": 6.0,
+   "shadow": true,
+   "glow_slot": "M_TR_Radio_GlowStudio",
+   "on": "open",
+   "aim": [
+    4.4,
+    -5.9,
+    0.0
+   ]
+  },
+  {
+   "id": "wc_lamp",
+   "room": "wc",
+   "at": [
+    10.9,
+    -5.9,
+    2.75
+   ],
+   "type": "point",
+   "color": [
+    1.0,
+    0.82,
+    0.6
+   ],
+   "lumens": 500,
+   "reach": 8.0,
+   "shadow": true,
+   "glow_slot": "M_TR_Radio_GlowStaff",
+   "on": "open"
+  },
+  {
+   "id": "on_air_control",
+   "room": "control",
+   "at": [
+    3.0,
+    -2.83,
+    2.48
+   ],
+   "type": "point",
+   "color": [
+    1.0,
+    0.08,
+    0.04
+   ],
+   "lumens": 120,
+   "reach": 2.5,
+   "shadow": false,
+   "glow_slot": "M_TR_Radio_OnAirGlow",
+   "on": "show",
+   "schedule": "onair"
+  },
+  {
+   "id": "on_air_staff",
+   "room": "staff",
+   "at": [
+    6.15,
+    -5.0,
+    2.48
+   ],
+   "type": "point",
+   "color": [
+    1.0,
+    0.08,
+    0.04
+   ],
+   "lumens": 120,
+   "reach": 2.5,
+   "shadow": false,
+   "glow_slot": "M_TR_Radio_OnAirGlow",
+   "on": "show",
+   "schedule": "onair"
+  },
+  {
+   "id": "on_air_window",
+   "room": "studio",
+   "at": [
+    0.36,
+    -4.95,
+    1.93
+   ],
+   "type": "point",
+   "color": [
+    1.0,
+    0.08,
+    0.04
+   ],
+   "lumens": 120,
+   "reach": 2.5,
+   "shadow": false,
+   "glow_slot": "M_TR_Radio_OnAirGlow",
+   "on": "show",
+   "schedule": "onair"
+  },
+  {
+   "id": "desk_lamp_news",
+   "room": "studio",
+   "at": [
+    1.05,
+    -4.5,
+    1.15
+   ],
+   "type": "point",
+   "color": [
+    1.0,
+    0.72,
+    0.42
+   ],
+   "lumens": 350,
+   "reach": 3.0,
+   "shadow": false,
+   "glow_slot": "M_TR_Radio_GlowStudio",
+   "on": "open"
+  },
+  {
+   "id": "desk_lamp_log",
+   "room": "control",
+   "at": [
+    0.75,
+    2.65,
+    1.15
+   ],
+   "type": "point",
+   "color": [
+    1.0,
+    0.72,
+    0.42
+   ],
+   "lumens": 350,
+   "reach": 3.0,
+   "shadow": false,
+   "glow_slot": "M_TR_Radio_GlowControl",
+   "on": "always"
+  },
+  {
+   "id": "lamp_e1",
+   "room": "outside:street",
+   "at": [
+    -0.14,
+    5.0,
+    2.62
+   ],
+   "type": "point",
+   "color": [
+    1.0,
+    0.78,
+    0.5
+   ],
+   "lumens": 800,
+   "reach": 8.0,
+   "shadow": true,
+   "glow_slot": "M_TR_Radio_LampGlow",
+   "on": "night"
+  },
+  {
+   "id": "lamp_e2",
+   "room": "outside:south",
+   "at": [
+    9.0,
+    -7.14,
+    2.62
+   ],
+   "type": "point",
+   "color": [
+    1.0,
+    0.78,
+    0.5
+   ],
+   "lumens": 600,
+   "reach": 8.0,
+   "shadow": true,
+   "glow_slot": "M_TR_Radio_LampGlow",
+   "on": "night"
+  },
+  {
+   "id": "lamp_e3",
+   "room": "outside:back",
+   "at": [
+    12.14,
+    5.0,
+    2.62
+   ],
+   "type": "point",
+   "color": [
+    1.0,
+    0.78,
+    0.5
+   ],
+   "lumens": 600,
+   "reach": 8.0,
+   "shadow": true,
+   "glow_slot": "M_TR_Radio_LampGlow",
+   "on": "night"
+  },
+  {
+   "id": "sign_lamp_1",
+   "room": "outside:street",
+   "at": [
+    -0.55,
+    1.4,
+    3.72
+   ],
+   "type": "spot",
+   "color": [
+    1.0,
+    0.8,
+    0.55
+   ],
+   "lumens": 900,
+   "reach": 6.0,
+   "shadow": false,
+   "glow_slot": "M_TR_Radio_LampGlow",
+   "on": "sign",
+   "aim": [
+    0.0,
+    1.4,
+    3.0
+   ]
+  },
+  {
+   "id": "sign_lamp_2",
+   "room": "outside:street",
+   "at": [
+    -0.55,
+    -0.3,
+    3.72
+   ],
+   "type": "spot",
+   "color": [
+    1.0,
+    0.8,
+    0.55
+   ],
+   "lumens": 900,
+   "reach": 6.0,
+   "shadow": false,
+   "glow_slot": "M_TR_Radio_LampGlow",
+   "on": "sign",
+   "aim": [
+    0.0,
+    -0.3,
+    3.0
+   ]
+  },
+  {
+   "id": "sign_lamp_3",
+   "room": "outside:street",
+   "at": [
+    -0.55,
+    -2.0,
+    3.72
+   ],
+   "type": "spot",
+   "color": [
+    1.0,
+    0.8,
+    0.55
+   ],
+   "lumens": 900,
+   "reach": 6.0,
+   "shadow": false,
+   "glow_slot": "M_TR_Radio_LampGlow",
+   "on": "sign",
+   "aim": [
+    0.0,
+    -2.0,
+    3.0
+   ]
+  }
+ ],
+ "hides": [
+  {
+   "id": "studio_behind_baffle",
+   "room": "studio",
+   "at": [
+    4.6,
+    -6.26
+   ],
+   "kind": "behind",
+   "cover": [
+    "gobo",
+    "lp_shelf"
+   ],
+   "crouch": false,
+   "note": "Bak den flyttbare lydskjermen (1,85 m) i studioets nordøstre hjørne; skjult fra akustikkglasset, D2 og D5"
+  },
+  {
+   "id": "reception_behind_counter",
+   "room": "reception",
+   "at": [
+    1.5,
+    3.53
+   ],
+   "kind": "behind",
+   "cover": [
+    "counter"
+   ],
+   "crouch": true,
+   "note": "Lavt bak skranken (1,08 m): bare på huk, skjult fra E1 og tavla, ikke fra D1"
+  },
+  {
+   "id": "staff_behind_lockers",
+   "room": "staff",
+   "at": [
+    10.68,
+    -3.4
+   ],
+   "kind": "behind",
+   "cover": [
+    "lockers",
+    "fridge"
+   ],
+   "crouch": false,
+   "note": "Kroken bak garderobeskapene (1,80 m), skjult fra D7 og D5; skrått synlig fra E2-åpningen"
+  },
+  {
+   "id": "wc",
+   "room": "wc",
+   "at": [
+    10.8,
+    -5.95
+   ],
+   "kind": "inside",
+   "cover": [],
+   "crouch": false,
+   "note": "WC er en blindvei: skjul bak lukket dør, ingen annen utgang"
+  },
+  {
+   "id": "behind_racks",
+   "room": "equipment",
+   "at": [
+    11.0,
+    0.0
+   ],
+   "kind": "behind",
+   "cover": [
+    "rack_row"
+   ],
+   "crouch": false,
+   "note": "Bak den lukkede rackrekka (seks skap, 3,6 m, 2,10 m høy): skjult fra D4, D6 og D7; åpen mot begge endene"
+  },
+  {
+   "id": "archive_west_of_island_a",
+   "room": "archive",
+   "at": [
+    8.3,
+    5.84
+   ],
+   "kind": "behind",
+   "cover": [
+    "island_a",
+    "wall_shelf"
+   ],
+   "crouch": false,
+   "note": "Vestre reolgang (går nord-sør) bak reoløy A: skjult fra D6 og østre gang, synlig langs gangen fra sør og nord"
+  },
+  {
+   "id": "archive_behind_island_b",
+   "room": "archive",
+   "at": [
+    9.8,
+    4.8
+   ],
+   "kind": "behind",
+   "cover": [
+    "island_b",
+    "island_a"
+   ],
+   "crouch": false,
+   "note": "Bak reoløy B: skjult fra D6 og fra D3 langs midtlinja, synlig fra E3"
+  },
+  {
+   "id": "beside_transmitter",
+   "room": "equipment",
+   "at": [
+    6.6,
+    1.6
+   ],
+   "kind": "behind",
+   "cover": [
+    "transmitter"
+   ],
+   "crouch": false,
+   "note": "I le av senderskapet (2,0 m), skjult fra D6"
+  }
+ ],
+ "routes": [
+  {
+   "id": "escape_front",
+   "kind": "escape",
+   "path": [
+    "control",
+    "D1",
+    "reception",
+    "E1"
+   ]
+  },
+  {
+   "id": "escape_back",
+   "kind": "escape",
+   "path": [
+    "control",
+    "D4",
+    "equipment",
+    "D6",
+    "archive",
+    "E3"
+   ]
+  },
+  {
+   "id": "escape_side",
+   "kind": "escape",
+   "path": [
+    "studio",
+    "D5",
+    "staff",
+    "E2"
+   ]
+  },
+  {
+   "id": "loop_spec",
+   "kind": "loop",
+   "path": [
+    "reception",
+    "D1",
+    "control",
+    "D2",
+    "studio",
+    "D5",
+    "staff",
+    "D7",
+    "equipment",
+    "D6",
+    "archive",
+    "D3",
+    "reception"
+   ]
+  },
+  {
+   "id": "loop_shortcut",
+   "kind": "loop",
+   "path": [
+    "control",
+    "D4",
+    "equipment",
+    "D7",
+    "staff",
+    "D5",
+    "studio",
+    "D2",
+    "control"
+   ]
+  },
+  {
+   "id": "loop_west",
+   "kind": "loop",
+   "path": [
+    "reception",
+    "D1",
+    "control",
+    "D4",
+    "equipment",
+    "D6",
+    "archive",
+    "D3",
+    "reception"
+   ]
+  }
+ ],
+ "ground_links": [
+  {
+   "id": "g_E1",
+   "door": "E1",
+   "kind": "steps",
+   "top": [
+    -1.5,
+    -0.04,
+    3.9,
+    6.1
+   ],
+   "dir": "-x",
+   "width": 2.2
+  },
+  {
+   "id": "g_E2",
+   "door": "E2",
+   "kind": "steps",
+   "top": [
+    8.1,
+    9.9,
+    -8.5,
+    -7.04
+   ],
+   "dir": "-y",
+   "width": 1.8
+  },
+  {
+   "id": "g_E3",
+   "door": "E3",
+   "kind": "steps",
+   "top": [
+    12.04,
+    13.5,
+    4.1,
+    5.9
+   ],
+   "dir": "+x",
+   "width": 1.8
+  }
+ ],
+ "anchors": [
+  {
+   "id": "buzzer",
+   "kind": "buzzer",
+   "at": [
+    -0.03,
+    4.02,
+    1.35
+   ],
+   "normal": [
+    -1.0,
+    0.0
+   ],
+   "size": [
+    0.1,
+    0.14
+   ]
+  },
+  {
+   "id": "onair",
+   "kind": "onair",
+   "at": [
+    3.0,
+    -2.83,
+    2.48
+   ],
+   "normal": [
+    0.0,
+    1.0
+   ],
+   "size": [
+    0.43,
+    0.124
+   ],
+   "note": "over D2, kontrollromsiden"
+  },
+  {
+   "id": "onair_staff",
+   "kind": "onair",
+   "at": [
+    6.15,
+    -5.0,
+    2.48
+   ],
+   "normal": [
+    1.0,
+    0.0
+   ],
+   "size": [
+    0.43,
+    0.124
+   ],
+   "note": "over D5, personalromsiden"
+  },
+  {
+   "id": "onair_window",
+   "kind": "onair",
+   "at": [
+    0.36,
+    -4.95,
+    1.93
+   ],
+   "normal": [
+    -1.0,
+    0.0
+   ],
+   "size": [
+    0.43,
+    0.124
+   ],
+   "note": "henger innenfor studiovinduet, ses fra gata"
+  },
+  {
+   "id": "sign_1420",
+   "kind": "sign",
+   "at": [
+    -0.04,
+    -0.3,
+    3.06
+   ],
+   "normal": [
+    -1.0,
+    0.0
+   ],
+   "size": [
+    3.6,
+    0.6
+   ],
+   "note": "ekstruderte bokstaver i skallet; underskrift CALICHE RADIO på z 2,49"
+  },
+  {
+   "id": "studio_window",
+   "kind": "photo",
+   "at": [
+    0.11,
+    -4.95,
+    1.5
+   ],
+   "normal": [
+    -1.0,
+    0.0
+   ],
+   "size": [
+    2.39,
+    1.09
+   ],
+   "note": "glasset i studiovinduet; rommet bak er ekte, så fotopanelet trengs ikke"
+  },
+  {
+   "id": "radio_board",
+   "kind": "board",
+   "at": [
+    3.6,
+    6.67,
+    1.49
+   ],
+   "normal": [
+    0.0,
+    -1.0
+   ],
+   "size": [
+    1.72,
+    0.9
+   ],
+   "note": "korkflaten på Tips & requests-tavla"
+  },
+  {
+   "id": "phone_reception",
+   "kind": "phone",
+   "at": [
+    2.05,
+    4.03,
+    1.12
+   ],
+   "normal": [
+    0.0,
+    1.0
+   ],
+   "size": [
+    0.2,
+    0.2
+   ]
+  },
+  {
+   "id": "phone_studio",
+   "kind": "phone",
+   "at": [
+    2.0,
+    -4.75,
+    0.82
+   ],
+   "normal": [
+    0.0,
+    -1.0
+   ],
+   "size": [
+    0.2,
+    0.2
+   ]
+  }
+ ],
+ "exterior": {
+  "lot": [
+   -3.0,
+   26.0,
+   -12.0,
+   12.0
+  ],
+  "parking": [],
+  "street_view": [
+   -13.0,
+   0.0
+  ],
+  "yard_view": [
+   14.5,
+   -5.0
+  ]
+ },
+ "views": [
+  {
+   "name": "radio-street",
+   "at": [
+    -15.0,
+    4.0,
+    1.65
+   ],
+   "look": [
+    2.0,
+    -1.0,
+    3.2
+   ]
+  },
+  {
+   "name": "radio-control-to-studio",
+   "at": [
+    1.37,
+    -1.57,
+    1.25
+   ],
+   "look": [
+    1.52,
+    -5.46,
+    1.15
+   ]
+  },
+  {
+   "name": "radio-archive-aisle",
+   "at": [
+    6.45,
+    5.7,
+    1.65
+   ],
+   "look": [
+    11.6,
+    5.75,
+    1.2
+   ]
+  },
+  {
+   "name": "radio-equipment",
+   "at": [
+    9.0,
+    2.5,
+    1.65
+   ],
+   "look": [
+    9.6,
+    -2.0,
+    1.25
+   ]
+  },
+  {
+   "name": "radio-back-mast",
+   "at": [
+    30.0,
+    -14.0,
+    4.5
+   ],
+   "look": [
+    10.0,
+    0.5,
+    7.0
+   ]
+  }
+ ],
+ "inner_loops": [
+  {
+   "id": "loop_rack_row",
+   "room": "equipment",
+   "around": [
+    "rack_row"
+   ],
+   "min_width": 0.9,
+   "waypoints": [
+    [
+     9.0,
+     2.35
+    ],
+    [
+     11.0,
+     2.35
+    ],
+    [
+     11.0,
+     -2.35
+    ],
+    [
+     9.0,
+     -2.35
+    ]
+   ],
+   "note": "rundt den lukkede rackrekka: 1,40 m foran og bak, 1,12 m i hver ende"
+  },
+  {
+   "id": "loop_archive_islands",
+   "room": "archive",
+   "around": [
+    "island_a",
+    "island_b"
+   ],
+   "min_width": 0.9,
+   "waypoints": [
+    [
+     6.8,
+     5.84
+    ],
+    [
+     9.6,
+     5.84
+    ],
+    [
+     10.9,
+     5.0
+    ],
+    [
+     10.3,
+     3.65
+    ],
+    [
+     6.9,
+     3.8
+    ]
+   ],
+   "note": "rundt de forskjøvede reoløyene: ganger 1,04 til 1,94 m; mellom øyene (0,37 m) går ingen"
+  }
+ ],
+ "hours": {
+  "open": [
+   7,
+   18
+  ],
+  "onair": [
+   0,
+   4
+  ],
+  "note": "open = kontortid; onair = Earls sending. Om natta: resepsjon, arkiv, studio og personalrom mørke unntatt troffer_staff_3; kontrollrom og troffer_equipment_3 lyser"
+ },
+ "ceilings": {
+  "hung": 2.75,
+  "roof_underside": 3.0,
+  "note": "Spesifikasjonen sier underside tak 3,00. Den ligger der (takdekket). Rommene har nedhengt systemhimling på 2,75 under den; rooms.ceiling er 2,75."
+ },
+ "sight_lines": [
+  {
+   "id": "control_to_studio",
+   "a": [
+    1.37,
+    -1.57,
+    1.2
+   ],
+   "b": [
+    1.52,
+    -5.46,
+    1.2
+   ],
+   "through": "studio_glass",
+   "breakers": [
+    "huk under brystning 1,00 m",
+    "air_desk",
+    "piano",
+    "lp_shelf",
+    "veggen nord for y 2,10"
+   ]
+  },
+  {
+   "id": "street_to_studio",
+   "a": [
+    -4.0,
+    -5.0,
+    1.6
+   ],
+   "b": [
+    1.52,
+    -5.46,
+    1.2
+   ],
+   "through": "V_studio",
+   "breakers": [
+    "huk under brystning 0,90 m",
+    "lp_shelf"
+   ]
+  },
+  {
+   "id": "street_to_control",
+   "a": [
+    -4.0,
+    0.8,
+    1.6
+   ],
+   "b": [
+    3.0,
+    0.8,
+    1.2
+   ],
+   "through": "V_control",
+   "breakers": [
+    "console_return",
+    "rack_patch"
+   ]
+  }
+ ],
+ "mast": {
+  "decision": "stays",
+  "world_three_xz": [
+   8038,
+   2036
+  ],
+  "local": [
+   18.0,
+   0.4
+  ],
+  "height": 36.0,
+  "guy_radius": 20.0,
+  "guy_anchors_local": [
+   [
+    35.5513,
+    -9.1892
+   ],
+   [
+    0.9199,
+    -10.0053
+   ],
+   [
+    17.5288,
+    20.3944
+   ]
+  ],
+  "source": "web Town.station1420(): mast n=38, i=2036 (road x 38 = world X 8038), 36 m, guys 20 m out at 0.5 + k*2.094 rad, heights 0.45 and 0.85 of 36 m",
+  "note": "The old mast stands 6.0 m behind the new back wall (B x 12) and all three anchors lie outside the footprint; the guy toward the street passes over the roof at about 4.7 m at the south wall (parapet 3.8). Nothing has to move.",
+  "optional_parts": [
+   {
+    "name": "SM_TR_Radio_Mast",
+    "role": "mast",
+    "fbx": "SM_TR_Radio_Mast.fbx",
+    "lods": [
+     "SM_TR_Radio_Mast_LOD1.fbx"
+    ],
+    "materials": [
+     "M_TR_Radio_Concrete",
+     "M_TR_Radio_Porcelain",
+     "M_TR_Radio_Galvanized",
+     "M_TR_Radio_MastRed",
+     "M_TR_Radio_MastWhite",
+     "M_TR_Radio_Copper"
+    ],
+    "triangles": 3360,
+    "lod_triangles": [
+     1020
+    ],
+    "triangles_degenerate": 0,
+    "bounds_local_m": [
+     [
+      -17.4801,
+      -10.8053,
+      -1.0
+     ],
+     [
+      17.9513,
+      20.3944,
+      37.9
+     ]
+    ],
+    "collision": "none",
+    "uv_layers": [
+     "UVMap",
+     "Lightmap"
+    ],
+    "ucx": 0,
+    "pivot_local": [
+     18.0,
+     0.4,
+     0.0
+    ]
+   },
+   {
+    "name": "SM_TR_Radio_MastLights",
+    "role": "mast",
+    "fbx": "SM_TR_Radio_MastLights.fbx",
+    "lods": [],
+    "materials": [
+     "M_TR_Radio_DarkMetal",
+     "M_TR_Radio_BeaconRed",
+     "M_TR_Radio_Galvanized"
+    ],
+    "triangles": 406,
+    "lod_triangles": [],
+    "triangles_degenerate": 0,
+    "bounds_local_m": [
+     [
+      -0.1409,
+      -0.48,
+      1.8
+     ],
+     [
+      0.135,
+      0.48,
+      36.6
+     ]
+    ],
+    "collision": "none",
+    "uv_layers": [
+     "UVMap",
+     "Lightmap"
+    ],
+    "ucx": 0,
+    "pivot_local": [
+     18.0,
+     0.4,
+     0.0
+    ]
+   },
+   {
+    "name": "SM_TR_Radio_MastCompound",
+    "role": "mast",
+    "fbx": "SM_TR_Radio_MastCompound.fbx",
+    "lods": [],
+    "materials": [
+     "M_TR_Radio_Concrete",
+     "M_TR_Radio_Galvanized",
+     "M_TR_Radio_ChainLink",
+     "M_TR_Radio_Ivory",
+     "M_TR_Radio_LabelRed",
+     "M_TR_Radio_Brass",
+     "M_TR_Radio_CoolerPaint",
+     "M_TR_Radio_ExitPaint",
+     "M_TR_Radio_DarkMetal",
+     "M_TR_Radio_Porcelain",
+     "M_TR_Radio_Copper"
+    ],
+    "triangles": 976,
+    "lod_triangles": [],
+    "triangles_degenerate": 0,
+    "bounds_local_m": [
+     [
+      -6.0,
+      -2.53,
+      -0.3
+     ],
+     [
+      2.526,
+      2.53,
+      2.58
+     ]
+    ],
+    "collision": "none",
+    "uv_layers": [
+     "UVMap",
+     "Lightmap"
+    ],
+    "ucx": 0,
+    "pivot_local": [
+     18.0,
+     0.4,
+     0.0
+    ]
+   }
+  ],
+  "optional_note": "A rebuilt mast set with the SAME base, height and anchors is exported (own pivot at the base). Use it only if the lead wants to replace the old node; then retire the old mast, guys and light."
+ },
+ "notes": [
+  "Plan axes of plan.py are the spec axes in metres; B = (plan y, 7 - plan x). Outer walls lie inside the 14 x 12 footprint, inner walls on the room axes.",
+  "Lead decision r2: Earl works the night alone as combo operator. air_seat is the chair at the control-room console, B (1.37, -1.57), 1.5 m from the old point B (2.8, -1.15) and clear of the D1-D2 walking line; he faces the acoustic glass with a boom microphone at the console. The live studio is the news/guest booth (news_seat), dark at night by default (lights on: open).",
+  "ON AIR lamps (lights with schedule onair, glow group onair) follow the broadcast 00-04, not dusk-to-dawn. The checker only accepts on: show for them; treat show + schedule onair as the onair group.",
+  "Archive (lead decision r2): staggered shelf islands that overlap along the D6 line (no slit); aisles 1.04-1.94 m, i.e. under the 1.40 m of the spec but over 0.90.",
+  "staff is L-shaped around the WC: its rect is the bounding rect and overlaps the wc room; the WC walls are in walls.",
+  "E1 is an equal pair (0.75 + 0.75 m leaves) giving 1.50 m clear; WC door 0.90 m (private dead end, not in the spec table).",
+  "The equipment room holds a CLOSED shielded transmitter cabinet and closed racks (spec: no exposed high voltage).",
+  "Glow slots are per room so the runtime can switch them with the room lamps; MeterGlow and PilotGlow (instruments) are always on.",
+  "studio_glass (control/studio) and all windows are sight only: not passages, not hides.",
+  "Decor only (no collider): tips board, request box, fuse panel, phone block, wall clocks, speakers, cable tray at z 2.38, curtains."
+ ]
+}
