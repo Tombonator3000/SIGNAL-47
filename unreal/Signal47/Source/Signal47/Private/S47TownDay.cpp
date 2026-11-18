@@ -150,6 +150,9 @@ namespace S47TownDayLocal
   { TEXT("off.desk"), TEXT("sheriff"), TEXT("desk_seat"), false }, { TEXT("off.board"), TEXT("sheriff"), TEXT("board_stand"), false },
   { TEXT("off.coffee"), TEXT("sheriff"), TEXT("coffee_stand"), false }, { TEXT("off.files"), TEXT("sheriff"), TEXT("files_stand"), false },
   { TEXT("off.window"), TEXT("sheriff"), TEXT("window_stand"), false },
+  // (outside spots, when the contract has them: sheriff round 2's stoop_step, car and patrol; where and facing, the old way to them)
+  { TEXT("off.step"), TEXT("sheriff"), TEXT("stoop_step"), false }, { TEXT("off.car"), TEXT("sheriff"), TEXT("car"), false },
+  { TEXT("patrol"), TEXT("sheriff"), TEXT("patrol"), true },
   // (Earl's body is his own scene's: only where his lamp and the events think he sits)
   { TEXT("radio.air"), TEXT("radio"), TEXT("air_seat"), true },
  };
@@ -196,7 +199,7 @@ namespace S47TownDayLocal
     if (FCString::Strcmp(S.Id, Mv.Spot) != 0) continue;
     S.X = To.X; S.Z = To.Z;
     if (Mv.bPlaceOnly) continue;
-    S.Yaw = To.Yaw; S.Kind = To.bSit ? FSpot::Sit : FSpot::Stand;
+    S.Yaw = To.Yaw; if (To.Via.IsEmpty()) continue; /* (an outside spot: its kind and its way stay) */ S.Kind = To.bSit ? FSpot::Sit : FSpot::Stand;
     const int32 Via = G.Names.IndexOfByKey(To.Via);
     if (Via >= 0) S.Via = *G.Names[Via];
    }
@@ -781,7 +784,13 @@ void S47TownDay::Step(US47Main* M, double Dt)
    const bool bWant = BodyAt(Who, SpotIn(Plans.FindRef(Who), Hour)) && !FS47Townsfolk::AwayNow(FolkOf(Who));
    bool* Was = BodyShown.Find(Who);
    if (!Was || bJump) BodyShown.Add(Who, bWant);
-   else *Was = HeldShow(*Was, bWant, Seen(FVector2D(B.X, B.Z)));
+   else
+   {
+    // (TOWN-REMODEL-20261118: Earl's body is where his chair is now: the rebuilt station's console, S47TownDay::Reseat)
+    FVector2D At(B.X, B.Z);
+    if (const FSpot* Air = Who == TEXT("earl") ? SpotOf(TEXT("radio.air")) : nullptr) At = FVector2D(Air->X, Air->Z);
+    *Was = HeldShow(*Was, bWant, Seen(At));
+   }
   }
   if (M->TownLayer && M->TownLayer->Town)
   {

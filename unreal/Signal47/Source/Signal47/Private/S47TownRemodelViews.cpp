@@ -41,8 +41,8 @@ namespace S47TownRemodelViewsLocal
 		return File->Read(Header, sizeof(Header)) && File->Seek(File->Size() - int64(sizeof(Tail))) && File->Read(Tail, sizeof(Tail))
 			&& FMemory::Memcmp(Header, Signature, sizeof(Header)) == 0 && FMemory::Memcmp(Tail, End, sizeof(Tail)) == 0;
 	}
-	constexpr int32 SettleFrames = 30;
-	enum class EPhase : uint8 { Place, Settle, Shot };
+	constexpr int32 SettleFrames = 12;
+	enum class EPhase : uint8 { Place, Away, Settle, Shot };
 	struct FState
 	{
 		TArray<S47TownRemodel::FTourView> Views;
@@ -51,7 +51,7 @@ namespace S47TownRemodelViewsLocal
 		FString Dir, Pending;
 		double Since = 0, RequestedAt = 0, HeldClock = 0, Hold = 2.5;
 		uint64 SinceFrame = 0;
-		bool bDone = false, bExit = true, bListed = false, bHadCinematic = false, bPrevCinematic = false;
+		bool bDone = false, bExit = true, bListed = false, bHadCinematic = false, bPrevCinematic = false, bTurned = false;
 		FTimerHandle Timer;
 	};
 	void Hold(US47Main* M, bool bOn) { M->bPausedByMenu = bOn; M->Story->SetPaused(bOn); }
@@ -121,6 +121,12 @@ void S47BeginTownRemodelViews(AS47Web* W)
 		{
 			State->bListed = true;
 			State->Views = S47TownRemodel::TourViews();
+			// -S47TownRemodelViewsOnly=door,control,-0100: only the views whose name has one of these in it (a quick second look).
+			if (FString Only; FParse::Value(FCommandLine::Get(), TEXT("S47TownRemodelViewsOnly="), Only, false))
+			{
+				TArray<FString> Keys; Only.ParseIntoArray(Keys, TEXT(","));
+				State->Views.RemoveAll([&Keys](const S47TownRemodel::FTourView& V) { for (const FString& K : Keys) if (V.Name.Contains(K)) return false; return true; });
+			}
 			FString Standing;
 			for (const FString& Id : S47TownRemodel::Ids()) if (S47TownRemodel::On(Id)) Standing += (Standing.IsEmpty() ? TEXT("") : TEXT(", ")) + Id;
 			if (State->Views.IsEmpty()) { Finish(false, TEXT("no rebuilt building stands (add -S47TownRemodel=cinema,radio,feed,sheriff or all; a missing contract or mesh keeps the old building, see the log)")); return; }
@@ -128,8 +134,31 @@ void S47BeginTownRemodelViews(AS47Web* W)
 		}
 		const S47TownRemodel::FTourView& V = State->Views[State->Index];
 		if (!State->bHadCinematic) { State->bPrevCinematic = M->Story->IsCinematic(); State->bHadCinematic = true; }
+		// The hour moves with the back turned. The town's day never swaps a body in or out in the player's sight (S47TownDay: Earl at
+		// his console, the ON AIR lamps with him), so a clock moved while the eye is on the building would leave it as it was.
+		const bool bHourMoves = State->Index == 0 || State->Views[State->Index - 1].Hour != V.Hour;
+		if (State->Phase == STV::EPhase::Place && bHourMoves && !State->bTurned)
+		{
+			if (M->ModalOpen() && M->UI) M->UI->Close(true);
+			if (M->World->bDriving) M->World->StopDriving();
+			if (M->World->Area != TEXT("diner")) M->World->Enter(TEXT("diner"));
+			// From the street view's own place (well over eight metres out), looking the other way.
+			M->Player->Place(V.Feet.X, V.Feet.Z, 0);
+			const double Dx = V.Look.X - M->Player->Pos.X, Dz = V.Look.Z - M->Player->Pos.Z;
+			M->Player->Yaw = FMath::Atan2(Dx, Dz);
+			STV::Hold(M, false);
+			STV::AdvanceTo(*Ses, V.Hour);
+			State->bTurned = true; State->Since = Now; State->Phase = STV::EPhase::Away;
+			return;
+		}
+		if (State->Phase == STV::EPhase::Away)
+		{
+			if (Now - State->Since < 3.0) return; // (the day's own step, with the clock running)
+			State->Phase = STV::EPhase::Place;
+		}
 		if (State->Phase == STV::EPhase::Place)
 		{
+			State->bTurned = false;
 			// one tick: area, eye and hour; nothing is shot in it
 			if (M->ModalOpen() && M->UI) M->UI->Close(true);
 			M->Story->SetCinematic(true);
@@ -148,7 +177,8 @@ void S47BeginTownRemodelViews(AS47Web* W)
 			State->HeldClock = Ses->Clock(); State->Restarts = 0;
 			// (the first view of an area and the first after the hour has moved take longer: streaming, the sky, Lumen)
 			const bool bHourMoved = State->Index == 0 || State->Views[State->Index - 1].Hour != V.Hour;
-			State->Hold = bAreaChanged || bHourMoved ? 6.0 : 2.5; State->Since = Now; State->SinceFrame = GFrameCounter;
+			// (the very first: the area's title card and the shaders too)
+			State->Hold = State->Index == 0 ? 16.0 : bAreaChanged || bHourMoved ? 6.0 : 2.0; State->Since = Now; State->SinceFrame = GFrameCounter;
 			State->Phase = STV::EPhase::Settle;
 			UE_LOG(LogS47TownRemodelViews, Display, TEXT("S47: town remodel view %02d %s placed at %.2f %.2f (asked %.2f %.2f), floor %.3f%s, clock %s"), State->Index + 1, *V.Name,
 				M->Player->Pos.X, M->Player->Pos.Z, V.Feet.X, V.Feet.Z, M->Player->FloorY,
@@ -174,5 +204,41 @@ void S47BeginTownRemodelViews(AS47Web* W)
 			M->Player->Pos.X, M->Player->FloorY + M->Player->Eye, M->Player->Pos.Z, M->Player->Yaw, M->Player->Pitch);
 		State->Pending = File; State->RequestedAt = Now;
 		State->Phase = STV::EPhase::Shot;
+	}, .1f, true);
+}
+
+void S47BeginTownRemodelTest(AS47Web* W)
+{
+	if (!W || !FParse::Param(FCommandLine::Get(), TEXT("S47TownRemodelTest"))) return;
+	const TSharedRef<FTimerHandle> Timer = MakeShared<FTimerHandle>();
+	const TSharedRef<double> Ready = MakeShared<double>(0);
+	const TWeakObjectPtr<AS47Web> Self = W;
+	W->GetWorldTimerManager().SetTimer(*Timer, [Self, Timer, Ready]
+	{
+		AS47Web* Web = Self.Get();
+		US47Main* M = Web ? US47Main::Get(Web) : nullptr;
+		if (!M || !M->Flow || !M->Story || !M->World || !M->Player) return;
+		if (S47Startup::Blocking() || M->Flow->bStarting || M->World->bBusy || M->Mode != US47Main::EMode::Play) return;
+		const double Now = FPlatformTime::Seconds();
+		if (*Ready == 0)
+		{
+			// Caliche's walk first, and a moment for the town's own start (its day, its doors).
+			if (M->ModalOpen() && M->UI) M->UI->Close(true);
+			if (M->World->bDriving) M->World->StopDriving();
+			if (M->World->Area != TEXT("diner")) M->World->Enter(TEXT("diner"));
+			*Ready = Now;
+			return;
+		}
+		if (Now - *Ready < 4.0) return;
+		Web->GetWorldTimerManager().ClearTimer(*Timer);
+		TArray<FString> Lines;
+		const bool bOk = S47TownRemodel::WorldTest(M, Lines);
+		for (const FString& L : Lines)
+		{
+			if (L.StartsWith(TEXT("FAIL"))) { UE_LOG(LogS47TownRemodelViews, Error, TEXT("S47: %s"), *L); }
+			else { UE_LOG(LogS47TownRemodelViews, Display, TEXT("S47: %s"), *L); }
+		}
+		if (bOk) { UE_LOG(LogS47TownRemodelViews, Display, TEXT("S47: town remodel test PASS (%d lines)"), Lines.Num()); FPlatformMisc::RequestExit(false); }
+		else FPlatformMisc::RequestExitWithStatus(false, 1);
 	}, .1f, true);
 }

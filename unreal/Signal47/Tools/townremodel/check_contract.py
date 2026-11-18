@@ -36,7 +36,7 @@ REQUIRED = {
                     npc=['desk_seat', 'dispatch_seat', 'board_stand', 'coffee_stand', 'files_stand', 'window_stand', 'door_in'],
                     anchors=['sign_sheriff', 'map', 'notice_board']),
 }
-ROLES = {'shell', 'structure', 'interior', 'glass', 'fixtures', 'stairs', 'door'}
+ROLES = {'shell', 'structure', 'interior', 'glass', 'fixtures', 'stairs', 'door', 'ground'}
 
 
 def rect_ok(r):
@@ -256,7 +256,31 @@ def check(c, map_path=None):
     for role in ('shell', 'structure'):
         if not any(p.get('role') == role for p in parts.values()):
             F('no part with role %s' % role)
+    hours = c.get('hours')
+    def clock(v):
+        return isinstance(v, str) and len(v.split(':')) == 2 and all(x.isdigit() for x in v.split(':'))
+    if hours is not None and not (isinstance(hours, list) and len(hours) == 2):
+        ok = isinstance(hours, dict) and ((isinstance(hours.get('open'), list) and len(hours['open']) == 2) or (clock(hours.get('open')) and clock(hours.get('close'))))
+        if ok:
+            ok = all(str(d).lower()[:3] in ('mon', 'tue', 'wed', 'thu', 'fri', 'sat', 'sun') for d in hours.get('open_days', []))
+        if not ok:
+            F('hours: [from, to], or {"open": [from, to], "onair": [from, to]}, or {"open": "18:00", "close": "23:30", "open_days": ["fri", "sat", "sun"]}')
+    if c.get('sign_until', 'dawn') not in ('dawn', 'closing'):
+        F('sign_until: dawn (default) or closing')
+    entry = c.get('closed_entry') or (hours.get('closed_entry') if isinstance(hours, dict) else None)
+    if entry is not None:
+        d = next((d for d in c.get('doors', []) if d.get('id') == entry), None)
+        if not d or d.get('kind') != 'exterior' or not d.get('leaves'):
+            F('closed_entry %r must be an exterior door with a leaf' % entry)
+    for gp in c.get('ground_props', []):
+        part = parts.get(gp.get('part'))
+        at = gp.get('at', [])
+        if not part or part.get('role') != 'ground' or len(at) != 2 or inside(foot, at[0], at[1]) or ('rect' in gp and not rect_ok(gp['rect'])):
+            F('ground_prop %s: part with role ground, at [x,y] outside the footprint, optional rect' % gp.get('id'))
     for g in c.get('glow', []):
+        grp = str(g.get('group', ''))
+        if grp not in ('sign', 'night', 'always', 'onair', 'open', 'show', 'never') and not grp.startswith('room:'):
+            F('glow %s/%s: group sign|night|always|onair|open|room:<roomId>' % (g.get('part'), g.get('slot')))
         if g.get('part') not in parts or g.get('slot') not in parts.get(g.get('part'), {}).get('materials', []):
             F('glow %s/%s is not a slot of a listed part' % (g.get('part'), g.get('slot')))
     # ---- rekter
@@ -429,8 +453,8 @@ def check(c, map_path=None):
     for l in c.get('lights', []):
         if l.get('type') not in ('point', 'spot', 'rect', 'tube') or len(l.get('at', [])) != 3 or len(l.get('color', [])) != 3:
             F('light %s: type point|spot|rect|tube, at [x,y,z], color [r,g,b]' % l.get('id'))
-        if l.get('on') not in ('open', 'night', 'always', 'sign', 'show', 'never'):
-            F('light %s: on open|night|always|sign|show|never' % l.get('id'))
+        if l.get('on') not in ('open', 'night', 'always', 'sign', 'show', 'onair', 'never'):
+            F('light %s: on open|night|always|sign|show|onair|never' % l.get('id'))
     # ---- vinduer
     for w in c.get('windows', []):
         if w.get('peek'):

@@ -1,0 +1,3810 @@
+{
+ "version": 1,
+ "id": "feed",
+ "title": "Feed & Seed",
+ "revision": "r2",
+ "frame": {
+  "root_world_three_m": [
+   7985,
+   11.325557,
+   2202
+  ],
+  "front": 1,
+  "spec_to_local": "bx=-Ys/100; by=Xs/100-12"
+ },
+ "footprint": [
+  -20.0,
+  0.0,
+  -12.0,
+  4.0
+ ],
+ "height": 6.58,
+ "hours": [
+  7,
+  18
+ ],
+ "closed_entry": "E3",
+ "skirt_bottom": -2.0,
+ "parts": [
+  {
+   "name": "SM_TR_Feed_Shell",
+   "role": "shell",
+   "fbx": "SM_TR_Feed_Shell.fbx",
+   "lods": [
+    "SM_TR_Feed_Shell_LOD1.fbx",
+    "SM_TR_Feed_Shell_LOD2.fbx"
+   ],
+   "materials": [
+    "M_TR_Feed_Stucco",
+    "M_TR_Feed_PlankWall",
+    "M_TR_Feed_Plaster",
+    "M_TR_Feed_StuccoBase",
+    "M_TR_Feed_Timber",
+    "M_TR_Feed_Foundation",
+    "M_TR_Feed_Galvanized",
+    "M_TR_Feed_TrimPaint",
+    "M_TR_Feed_SignPaint",
+    "M_TR_Feed_RoofTin",
+    "M_TR_Feed_RoofTinUnder",
+    "M_TR_Feed_Deck",
+    "M_TR_Feed_Skirt",
+    "M_TR_Feed_PorchTin",
+    "M_TR_Feed_PorchTinUnder",
+    "M_TR_Feed_Rubber",
+    "M_TR_Feed_DarkMetal",
+    "M_TR_Feed_SteelFrame",
+    "M_TR_Feed_ToolSteel",
+    "M_TR_Feed_Sill",
+    "M_TR_Feed_TrimDark",
+    "M_TR_Feed_Soot",
+    "M_TR_Feed_Ghost",
+    "M_TR_Feed_StovePipe"
+   ],
+   "triangles": 7579,
+   "triangles_degenerate": 0,
+   "bounds_local_m": [
+    [
+     -21.5,
+     -12.575,
+     -2.0
+    ],
+    [
+     3.05,
+     6.5032,
+     6.58
+    ]
+   ],
+   "collision": "complex",
+   "lod_triangles": [
+    5723,
+    1619
+   ],
+   "ucx": 50
+  },
+  {
+   "name": "SM_TR_Feed_Structure",
+   "role": "structure",
+   "fbx": "SM_TR_Feed_Structure.fbx",
+   "lods": [
+    "SM_TR_Feed_Structure_LOD1.fbx",
+    "SM_TR_Feed_Structure_LOD2.fbx"
+   ],
+   "materials": [
+    "M_TR_Feed_FloorPlank",
+    "M_TR_Feed_FloorConcrete",
+    "M_TR_Feed_Threshold",
+    "M_TR_Feed_Plaster",
+    "M_TR_Feed_TrimDark",
+    "M_TR_Feed_PlankWall",
+    "M_TR_Feed_CeilingBoard",
+    "M_TR_Feed_Timber",
+    "M_TR_Feed_Pallet",
+    "M_TR_Feed_Wainscot"
+   ],
+   "triangles": 3022,
+   "triangles_degenerate": 0,
+   "bounds_local_m": [
+    [
+     -20.0,
+     -11.85,
+     -0.2
+    ],
+    [
+     0.0,
+     4.0,
+     5.7033
+    ]
+   ],
+   "collision": "complex",
+   "lod_triangles": [
+    2358,
+    646
+   ],
+   "ucx": 28
+  },
+  {
+   "name": "SM_TR_Feed_Glass",
+   "role": "glass",
+   "fbx": "SM_TR_Feed_Glass.fbx",
+   "lods": [],
+   "materials": [
+    "M_TR_Feed_Glass"
+   ],
+   "triangles": 24,
+   "triangles_degenerate": 0,
+   "bounds_local_m": [
+    [
+     -19.89,
+     -11.89,
+     0.81
+    ],
+    [
+     -0.11,
+     3.89,
+     3.29
+    ]
+   ],
+   "collision": "none",
+   "lod_triangles": [],
+   "ucx": 0
+  },
+  {
+   "name": "SM_TR_Feed_Fixtures",
+   "role": "fixtures",
+   "fbx": "SM_TR_Feed_Fixtures.fbx",
+   "lods": [
+    "SM_TR_Feed_Fixtures_LOD1.fbx"
+   ],
+   "materials": [
+    "M_TR_Feed_DarkMetal",
+    "M_TR_Feed_ShadeGreen",
+    "M_TR_Feed_ShadeInside",
+    "M_TR_Feed_BulbShop",
+    "M_TR_Feed_BulbOffice",
+    "M_TR_Feed_Brass",
+    "M_TR_Feed_BulbPacking",
+    "M_TR_Feed_ShadeGalv",
+    "M_TR_Feed_BulbStore",
+    "M_TR_Feed_BulbBay",
+    "M_TR_Feed_NightGlow",
+    "M_TR_Feed_PorchGlow",
+    "M_TR_Feed_ShopNightGlow",
+    "M_TR_Feed_SignLampGlow",
+    "M_TR_Feed_DockGlow",
+    "M_TR_Feed_BackGlow"
+   ],
+   "triangles": 5152,
+   "triangles_degenerate": 0,
+   "bounds_local_m": [
+    [
+     -20.12,
+     -10.4989,
+     0.8
+    ],
+    [
+     1.404,
+     4.12,
+     6.4619
+    ]
+   ],
+   "collision": "none",
+   "lod_triangles": [
+    3198
+   ],
+   "ucx": 0
+  },
+  {
+   "name": "SM_TR_Feed_Interior_Shop",
+   "role": "interior",
+   "fbx": "SM_TR_Feed_Interior_Shop.fbx",
+   "lods": [
+    "SM_TR_Feed_Interior_Shop_LOD1.fbx",
+    "SM_TR_Feed_Interior_Shop_LOD2.fbx"
+   ],
+   "materials": [
+    "M_TR_Feed_CounterWood",
+    "M_TR_Feed_TrimDark",
+    "M_TR_Feed_CounterTop",
+    "M_TR_Feed_ShelfWood",
+    "M_TR_Feed_Brass",
+    "M_TR_Feed_Curtain",
+    "M_TR_Feed_Cardboard",
+    "M_TR_Feed_TillBlack",
+    "M_TR_Feed_Labels",
+    "M_TR_Feed_ScaleCream",
+    "M_TR_Feed_Chrome",
+    "M_TR_Feed_Paper",
+    "M_TR_Feed_CanRed",
+    "M_TR_Feed_JarGlass",
+    "M_TR_Feed_JarLid",
+    "M_TR_Feed_TapePink",
+    "M_TR_Feed_SackPaper",
+    "M_TR_Feed_CastIron",
+    "M_TR_Feed_LedgerRed",
+    "M_TR_Feed_LedgerBlack",
+    "M_TR_Feed_FloorWorn",
+    "M_TR_Feed_CanGreen",
+    "M_TR_Feed_CanCream",
+    "M_TR_Feed_BoxBlue",
+    "M_TR_Feed_BagWhite",
+    "M_TR_Feed_Galvanized",
+    "M_TR_Feed_BarbWire",
+    "M_TR_Feed_GloveLeather",
+    "M_TR_Feed_TapeOrange",
+    "M_TR_Feed_BottleBrown",
+    "M_TR_Feed_BoxYellow",
+    "M_TR_Feed_DarkMetal",
+    "M_TR_Feed_ToolSteel",
+    "M_TR_Feed_Pallet",
+    "M_TR_Feed_Rope",
+    "M_TR_Feed_SaltRed",
+    "M_TR_Feed_SaltWhite",
+    "M_TR_Feed_Sacks",
+    "M_TR_Feed_Crate",
+    "M_TR_Feed_WoodPost",
+    "M_TR_Feed_StovePipe",
+    "M_TR_Feed_Chalkboard",
+    "M_TR_Feed_ChairWood",
+    "M_TR_Feed_Pegboard",
+    "M_TR_Feed_GrainCorn",
+    "M_TR_Feed_GrainMilo",
+    "M_TR_Feed_GrainOats",
+    "M_TR_Feed_SeedDark",
+    "M_TR_Feed_TPost",
+    "M_TR_Feed_CoolerRed",
+    "M_TR_Feed_CoolerWhite",
+    "M_TR_Feed_Cork",
+    "M_TR_Feed_Burlap"
+   ],
+   "triangles": 34822,
+   "triangles_degenerate": 0,
+   "bounds_local_m": [
+    [
+     -10.0035,
+     -11.71,
+     -0.0066
+    ],
+    [
+     -0.182,
+     -2.075,
+     4.0
+    ]
+   ],
+   "collision": "complex",
+   "lod_triangles": [
+    17820,
+    150
+   ],
+   "ucx": 0
+  },
+  {
+   "name": "SM_TR_Feed_Interior_Office",
+   "role": "interior",
+   "fbx": "SM_TR_Feed_Interior_Office.fbx",
+   "lods": [
+    "SM_TR_Feed_Interior_Office_LOD1.fbx",
+    "SM_TR_Feed_Interior_Office_LOD2.fbx"
+   ],
+   "materials": [
+    "M_TR_Feed_TableWood",
+    "M_TR_Feed_Brass",
+    "M_TR_Feed_Felt",
+    "M_TR_Feed_LedgerGreen",
+    "M_TR_Feed_Paper",
+    "M_TR_Feed_Labels",
+    "M_TR_Feed_TillBlack",
+    "M_TR_Feed_LedgerBlack",
+    "M_TR_Feed_ScaleCream",
+    "M_TR_Feed_ChairWood",
+    "M_TR_Feed_SafeGreen",
+    "M_TR_Feed_Chrome",
+    "M_TR_Feed_DarkMetal",
+    "M_TR_Feed_ShelfWood",
+    "M_TR_Feed_Cardboard",
+    "M_TR_Feed_CanCream",
+    "M_TR_Feed_BoxBlue",
+    "M_TR_Feed_BoxYellow",
+    "M_TR_Feed_LedgerRed",
+    "M_TR_Feed_FileGrey",
+    "M_TR_Feed_TrimDark",
+    "M_TR_Feed_Rug",
+    "M_TR_Feed_Leather"
+   ],
+   "triangles": 3690,
+   "triangles_degenerate": 0,
+   "bounds_local_m": [
+    [
+     -5.925,
+     -1.925,
+     0.0
+    ],
+    [
+     -0.1995,
+     3.8884,
+     2.75
+    ]
+   ],
+   "collision": "complex",
+   "lod_triangles": [
+    3224,
+    70
+   ],
+   "ucx": 0
+  },
+  {
+   "name": "SM_TR_Feed_Interior_Packing",
+   "role": "interior",
+   "fbx": "SM_TR_Feed_Interior_Packing.fbx",
+   "lods": [
+    "SM_TR_Feed_Interior_Packing_LOD1.fbx",
+    "SM_TR_Feed_Interior_Packing_LOD2.fbx"
+   ],
+   "materials": [
+    "M_TR_Feed_TableWood",
+    "M_TR_Feed_ShelfWood",
+    "M_TR_Feed_SackPaper",
+    "M_TR_Feed_CastIron",
+    "M_TR_Feed_Twine",
+    "M_TR_Feed_Burlap",
+    "M_TR_Feed_JarGlass",
+    "M_TR_Feed_JarLid",
+    "M_TR_Feed_BoxBlue",
+    "M_TR_Feed_BoxYellow",
+    "M_TR_Feed_Cardboard",
+    "M_TR_Feed_Labels",
+    "M_TR_Feed_ScaleCream",
+    "M_TR_Feed_Chrome",
+    "M_TR_Feed_CanCream",
+    "M_TR_Feed_LockerGreen",
+    "M_TR_Feed_DarkMetal",
+    "M_TR_Feed_Porcelain",
+    "M_TR_Feed_Brass",
+    "M_TR_Feed_TrimDark",
+    "M_TR_Feed_Paper"
+   ],
+   "triangles": 4208,
+   "triangles_degenerate": 0,
+   "bounds_local_m": [
+    [
+     -9.925,
+     -1.925,
+     0.0
+    ],
+    [
+     -6.0722,
+     3.797,
+     2.0284
+    ]
+   ],
+   "collision": "complex",
+   "lod_triangles": [
+    2250,
+    70
+   ],
+   "ucx": 0
+  },
+  {
+   "name": "SM_TR_Feed_Interior_Store",
+   "role": "interior",
+   "fbx": "SM_TR_Feed_Interior_Store.fbx",
+   "lods": [
+    "SM_TR_Feed_Interior_Store_LOD1.fbx",
+    "SM_TR_Feed_Interior_Store_LOD2.fbx"
+   ],
+   "materials": [
+    "M_TR_Feed_Timber",
+    "M_TR_Feed_Deck",
+    "M_TR_Feed_Pallet",
+    "M_TR_Feed_Sacks",
+    "M_TR_Feed_Galvanized",
+    "M_TR_Feed_DrumLid",
+    "M_TR_Feed_DrumBlue",
+    "M_TR_Feed_Crate",
+    "M_TR_Feed_Hay",
+    "M_TR_Feed_Twine",
+    "M_TR_Feed_CanGreen",
+    "M_TR_Feed_SaltRed",
+    "M_TR_Feed_SaltWhite",
+    "M_TR_Feed_CanRed",
+    "M_TR_Feed_DarkMetal",
+    "M_TR_Feed_RedPaint",
+    "M_TR_Feed_Rubber",
+    "M_TR_Feed_WoodPost",
+    "M_TR_Feed_Rope",
+    "M_TR_Feed_LedgerBlack"
+   ],
+   "triangles": 16340,
+   "triangles_degenerate": 0,
+   "bounds_local_m": [
+    [
+     -19.7262,
+     -11.7391,
+     0.0
+    ],
+    [
+     -10.0886,
+     -2.0312,
+     2.4
+    ]
+   ],
+   "collision": "complex",
+   "lod_triangles": [
+    6970,
+    90
+   ],
+   "ucx": 0
+  },
+  {
+   "name": "SM_TR_Feed_Interior_Bay",
+   "role": "interior",
+   "fbx": "SM_TR_Feed_Interior_Bay.fbx",
+   "lods": [
+    "SM_TR_Feed_Interior_Bay_LOD1.fbx",
+    "SM_TR_Feed_Interior_Bay_LOD2.fbx"
+   ],
+   "materials": [
+    "M_TR_Feed_Pallet",
+    "M_TR_Feed_Sacks",
+    "M_TR_Feed_Deck",
+    "M_TR_Feed_DarkMetal",
+    "M_TR_Feed_Rubber",
+    "M_TR_Feed_RedPaint",
+    "M_TR_Feed_TableWood",
+    "M_TR_Feed_ShelfWood",
+    "M_TR_Feed_Cardboard",
+    "M_TR_Feed_Paper",
+    "M_TR_Feed_LedgerGreen",
+    "M_TR_Feed_LedgerBlack",
+    "M_TR_Feed_LedgerRed",
+    "M_TR_Feed_CanCream",
+    "M_TR_Feed_CastIron",
+    "M_TR_Feed_Brass",
+    "M_TR_Feed_CanRed",
+    "M_TR_Feed_Cork",
+    "M_TR_Feed_Labels",
+    "M_TR_Feed_WoodPost"
+   ],
+   "triangles": 6216,
+   "triangles_degenerate": 0,
+   "bounds_local_m": [
+    [
+     -19.7131,
+     -1.9648,
+     0.0
+    ],
+    [
+     -10.07,
+     3.7151,
+     2.078
+    ]
+   ],
+   "collision": "complex",
+   "lod_triangles": [
+    2660,
+    70
+   ],
+   "ucx": 0
+  },
+  {
+   "name": "SM_TR_Feed_Interior_Porch",
+   "role": "interior",
+   "fbx": "SM_TR_Feed_Interior_Porch.fbx",
+   "lods": [
+    "SM_TR_Feed_Interior_Porch_LOD1.fbx",
+    "SM_TR_Feed_Interior_Porch_LOD2.fbx"
+   ],
+   "materials": [
+    "M_TR_Feed_Galvanized",
+    "M_TR_Feed_Crate",
+    "M_TR_Feed_Deck",
+    "M_TR_Feed_Timber",
+    "M_TR_Feed_CoolerRed",
+    "M_TR_Feed_CoolerWhite",
+    "M_TR_Feed_Chrome",
+    "M_TR_Feed_DarkMetal",
+    "M_TR_Feed_BoxBlue",
+    "M_TR_Feed_Paper",
+    "M_TR_Feed_Pallet",
+    "M_TR_Feed_Sacks",
+    "M_TR_Feed_Soot"
+   ],
+   "triangles": 1448,
+   "triangles_degenerate": 0,
+   "bounds_local_m": [
+    [
+     -16.892,
+     -11.8107,
+     0.0
+    ],
+    [
+     2.1619,
+     5.912,
+     1.8
+    ]
+   ],
+   "collision": "complex",
+   "lod_triangles": [
+    810,
+    80
+   ],
+   "ucx": 0
+  },
+  {
+   "name": "SM_TR_Feed_Door_E1_L",
+   "role": "door",
+   "fbx": "SM_TR_Feed_Door_E1_L.fbx",
+   "lods": [],
+   "materials": [
+    "M_TR_Feed_DoorPaint",
+    "M_TR_Feed_Glass",
+    "M_TR_Feed_Brass"
+   ],
+   "triangles": 134,
+   "triangles_degenerate": 0,
+   "bounds_local_m": [
+    [
+     -0.05,
+     0.003,
+     0.008
+    ],
+    [
+     0.095,
+     0.747,
+     2.196
+    ]
+   ],
+   "collision": "complex",
+   "lod_triangles": [],
+   "ucx": 0
+  },
+  {
+   "name": "SM_TR_Feed_Door_E1_R",
+   "role": "door",
+   "fbx": "SM_TR_Feed_Door_E1_R.fbx",
+   "lods": [],
+   "materials": [
+    "M_TR_Feed_DoorPaint",
+    "M_TR_Feed_Glass",
+    "M_TR_Feed_Brass"
+   ],
+   "triangles": 134,
+   "triangles_degenerate": 0,
+   "bounds_local_m": [
+    [
+     -0.05,
+     -0.747,
+     0.008
+    ],
+    [
+     0.095,
+     -0.003,
+     2.196
+    ]
+   ],
+   "collision": "complex",
+   "lod_triangles": [],
+   "ucx": 0
+  },
+  {
+   "name": "SM_TR_Feed_Door_D1",
+   "role": "door",
+   "fbx": "SM_TR_Feed_Door_D1.fbx",
+   "lods": [],
+   "materials": [
+    "M_TR_Feed_DoorWood",
+    "M_TR_Feed_Brass"
+   ],
+   "triangles": 116,
+   "triangles_degenerate": 0,
+   "bounds_local_m": [
+    [
+     0.003,
+     -0.105,
+     0.008
+    ],
+    [
+     1.197,
+     0.06,
+     2.196
+    ]
+   ],
+   "collision": "complex",
+   "lod_triangles": [],
+   "ucx": 0
+  },
+  {
+   "name": "SM_TR_Feed_Door_D2",
+   "role": "door",
+   "fbx": "SM_TR_Feed_Door_D2.fbx",
+   "lods": [],
+   "materials": [
+    "M_TR_Feed_DoorWood",
+    "M_TR_Feed_Brass"
+   ],
+   "triangles": 116,
+   "triangles_degenerate": 0,
+   "bounds_local_m": [
+    [
+     -0.105,
+     -1.197,
+     0.008
+    ],
+    [
+     0.06,
+     -0.003,
+     2.196
+    ]
+   ],
+   "collision": "complex",
+   "lod_triangles": [],
+   "ucx": 0
+  },
+  {
+   "name": "SM_TR_Feed_Door_D3",
+   "role": "door",
+   "fbx": "SM_TR_Feed_Door_D3.fbx",
+   "lods": [],
+   "materials": [
+    "M_TR_Feed_DoorPlank",
+    "M_TR_Feed_DarkMetal"
+   ],
+   "triangles": 120,
+   "triangles_degenerate": 0,
+   "bounds_local_m": [
+    [
+     -0.045,
+     0.003,
+     0.008
+    ],
+    [
+     0.09,
+     1.197,
+     2.196
+    ]
+   ],
+   "collision": "complex",
+   "lod_triangles": [],
+   "ucx": 0
+  },
+  {
+   "name": "SM_TR_Feed_Door_D4",
+   "role": "door",
+   "fbx": "SM_TR_Feed_Door_D4.fbx",
+   "lods": [],
+   "materials": [
+    "M_TR_Feed_DoorPlank",
+    "M_TR_Feed_DarkMetal"
+   ],
+   "triangles": 120,
+   "triangles_degenerate": 0,
+   "bounds_local_m": [
+    [
+     -0.045,
+     0.003,
+     0.008
+    ],
+    [
+     0.09,
+     1.197,
+     2.196
+    ]
+   ],
+   "collision": "complex",
+   "lod_triangles": [],
+   "ucx": 0
+  },
+  {
+   "name": "SM_TR_Feed_Door_D5",
+   "role": "door",
+   "fbx": "SM_TR_Feed_Door_D5.fbx",
+   "lods": [],
+   "materials": [
+    "M_TR_Feed_DoorPlank",
+    "M_TR_Feed_DarkMetal"
+   ],
+   "triangles": 120,
+   "triangles_degenerate": 0,
+   "bounds_local_m": [
+    [
+     0.003,
+     -0.09,
+     0.008
+    ],
+    [
+     1.197,
+     0.045,
+     2.196
+    ]
+   ],
+   "collision": "complex",
+   "lod_triangles": [],
+   "ucx": 0
+  },
+  {
+   "name": "SM_TR_Feed_Door_E2_L",
+   "role": "door",
+   "fbx": "SM_TR_Feed_Door_E2_L.fbx",
+   "lods": [],
+   "materials": [
+    "M_TR_Feed_DoorPlank",
+    "M_TR_Feed_DarkMetal"
+   ],
+   "triangles": 120,
+   "triangles_degenerate": 0,
+   "bounds_local_m": [
+    [
+     0.003,
+     -0.045,
+     0.008
+    ],
+    [
+     1.197,
+     0.09,
+     2.696
+    ]
+   ],
+   "collision": "complex",
+   "lod_triangles": [],
+   "ucx": 0
+  },
+  {
+   "name": "SM_TR_Feed_Door_E2_R",
+   "role": "door",
+   "fbx": "SM_TR_Feed_Door_E2_R.fbx",
+   "lods": [],
+   "materials": [
+    "M_TR_Feed_DoorPlank",
+    "M_TR_Feed_DarkMetal"
+   ],
+   "triangles": 120,
+   "triangles_degenerate": 0,
+   "bounds_local_m": [
+    [
+     -1.197,
+     -0.045,
+     0.008
+    ],
+    [
+     -0.003,
+     0.09,
+     2.696
+    ]
+   ],
+   "collision": "complex",
+   "lod_triangles": [],
+   "ucx": 0
+  },
+  {
+   "name": "SM_TR_Feed_Door_E3",
+   "role": "door",
+   "fbx": "SM_TR_Feed_Door_E3.fbx",
+   "lods": [],
+   "materials": [
+    "M_TR_Feed_DoorSteel",
+    "M_TR_Feed_DarkMetal"
+   ],
+   "triangles": 156,
+   "triangles_degenerate": 0,
+   "bounds_local_m": [
+    [
+     -0.05,
+     0.003,
+     0.008
+    ],
+    [
+     0.095,
+     1.197,
+     2.196
+    ]
+   ],
+   "collision": "complex",
+   "lod_triangles": [],
+   "ucx": 0
+  },
+  {
+   "name": "SM_TR_Feed_Door_D_WC",
+   "role": "door",
+   "fbx": "SM_TR_Feed_Door_D_WC.fbx",
+   "lods": [],
+   "materials": [
+    "M_TR_Feed_DoorWood",
+    "M_TR_Feed_Brass"
+   ],
+   "triangles": 116,
+   "triangles_degenerate": 0,
+   "bounds_local_m": [
+    [
+     -0.897,
+     -0.105,
+     0.008
+    ],
+    [
+     -0.003,
+     0.06,
+     2.046
+    ]
+   ],
+   "collision": "complex",
+   "lod_triangles": [],
+   "ucx": 0
+  }
+ ],
+ "materials_file": "feed-materials.json",
+ "glow": [
+  {
+   "part": "SM_TR_Feed_Fixtures",
+   "slot": "M_TR_Feed_BulbShop",
+   "group": "room:shop",
+   "max": 4.0
+  },
+  {
+   "part": "SM_TR_Feed_Fixtures",
+   "slot": "M_TR_Feed_BulbOffice",
+   "group": "room:office",
+   "max": 4.0
+  },
+  {
+   "part": "SM_TR_Feed_Fixtures",
+   "slot": "M_TR_Feed_BulbPacking",
+   "group": "room:packing",
+   "max": 4.0
+  },
+  {
+   "part": "SM_TR_Feed_Fixtures",
+   "slot": "M_TR_Feed_BulbStore",
+   "group": "room:store",
+   "max": 4.0
+  },
+  {
+   "part": "SM_TR_Feed_Fixtures",
+   "slot": "M_TR_Feed_BulbBay",
+   "group": "room:bay",
+   "max": 4.0
+  },
+  {
+   "part": "SM_TR_Feed_Fixtures",
+   "slot": "M_TR_Feed_NightGlow",
+   "group": "night",
+   "max": 3.0
+  },
+  {
+   "part": "SM_TR_Feed_Fixtures",
+   "slot": "M_TR_Feed_PorchGlow",
+   "group": "night",
+   "max": 4.0
+  },
+  {
+   "part": "SM_TR_Feed_Fixtures",
+   "slot": "M_TR_Feed_SignLampGlow",
+   "group": "sign",
+   "max": 4.0
+  },
+  {
+   "part": "SM_TR_Feed_Fixtures",
+   "slot": "M_TR_Feed_DockGlow",
+   "group": "night",
+   "max": 4.0
+  },
+  {
+   "part": "SM_TR_Feed_Fixtures",
+   "slot": "M_TR_Feed_ShopNightGlow",
+   "group": "night",
+   "max": 2.5
+  },
+  {
+   "part": "SM_TR_Feed_Fixtures",
+   "slot": "M_TR_Feed_BackGlow",
+   "group": "night",
+   "max": 2.0
+  }
+ ],
+ "rooms": [
+  {
+   "id": "shop",
+   "name": "Butikk",
+   "kind": "public",
+   "rect": [
+    -9.925,
+    -0.3,
+    -11.7,
+    -2.075
+   ],
+   "floor": 0.0,
+   "ceiling": 4.0,
+   "dead_end": false
+  },
+  {
+   "id": "office",
+   "name": "Kontor",
+   "kind": "staff",
+   "rect": [
+    -5.925,
+    -0.3,
+    -1.925,
+    3.7
+   ],
+   "floor": 0.0,
+   "ceiling": 4.0,
+   "dead_end": false
+  },
+  {
+   "id": "packing",
+   "name": "Pakkerom",
+   "kind": "staff",
+   "rect": [
+    -9.925,
+    -6.075,
+    0.075,
+    3.7
+   ],
+   "floor": 0.0,
+   "ceiling": 4.0,
+   "dead_end": false
+  },
+  {
+   "id": "staff",
+   "name": "Personalkrok",
+   "kind": "staff",
+   "rect": [
+    -7.925,
+    -6.075,
+    -1.925,
+    0.075
+   ],
+   "floor": 0.0,
+   "ceiling": 4.0,
+   "dead_end": true
+  },
+  {
+   "id": "wc",
+   "name": "WC",
+   "kind": "wc",
+   "rect": [
+    -9.925,
+    -8.075,
+    -1.925,
+    -0.075
+   ],
+   "floor": 0.0,
+   "ceiling": 2.6,
+   "dead_end": true
+  },
+  {
+   "id": "store",
+   "name": "Fôrlager",
+   "kind": "service",
+   "rect": [
+    -19.7,
+    -10.075,
+    -11.7,
+    -2.075
+   ],
+   "floor": 0.0,
+   "ceiling": 4.0,
+   "dead_end": false
+  },
+  {
+   "id": "bay",
+   "name": "Lastemottak",
+   "kind": "service",
+   "rect": [
+    -19.7,
+    -10.075,
+    -1.925,
+    3.7
+   ],
+   "floor": 0.0,
+   "ceiling": 4.0,
+   "dead_end": false
+  }
+ ],
+ "platforms": [
+  {
+   "id": "veranda",
+   "kind": "veranda",
+   "rect": [
+    0.0,
+    2.4,
+    -12.0,
+    4.0
+   ],
+   "z": 0.0
+  },
+  {
+   "id": "dock",
+   "kind": "dock",
+   "rect": [
+    -17.0,
+    -13.0,
+    4.0,
+    6.0
+   ],
+   "z": 0.0
+  },
+  {
+   "id": "landing_E3",
+   "kind": "landing",
+   "rect": [
+    -21.5,
+    -20.0,
+    -9.9,
+    -8.1
+   ],
+   "z": 0.0
+  }
+ ],
+ "walls": [
+  {
+   "id": "W_E_0",
+   "rect": [
+    -0.3,
+    0.0,
+    -12.0,
+    -7.75
+   ],
+   "z": [
+    -0.5,
+    2.0
+   ]
+  },
+  {
+   "id": "W_E_1",
+   "rect": [
+    -0.3,
+    0.0,
+    -6.25,
+    4.0
+   ],
+   "z": [
+    -0.5,
+    2.0
+   ]
+  },
+  {
+   "id": "W_W_0",
+   "rect": [
+    -20.0,
+    -19.7,
+    -12.0,
+    -9.6
+   ],
+   "z": [
+    -0.5,
+    2.0
+   ]
+  },
+  {
+   "id": "W_W_1",
+   "rect": [
+    -20.0,
+    -19.7,
+    -8.4,
+    4.0
+   ],
+   "z": [
+    -0.5,
+    2.0
+   ]
+  },
+  {
+   "id": "W_S_w_0",
+   "rect": [
+    -19.7,
+    -10.0,
+    -12.0,
+    -11.7
+   ],
+   "z": [
+    -0.5,
+    2.0
+   ]
+  },
+  {
+   "id": "W_S_e_0",
+   "rect": [
+    -10.0,
+    -0.3,
+    -12.0,
+    -11.7
+   ],
+   "z": [
+    -0.5,
+    2.0
+   ]
+  },
+  {
+   "id": "W_N_w_0",
+   "rect": [
+    -19.7,
+    -16.2,
+    3.7,
+    4.0
+   ],
+   "z": [
+    -0.5,
+    2.0
+   ]
+  },
+  {
+   "id": "W_N_w_1",
+   "rect": [
+    -13.8,
+    -10.0,
+    3.7,
+    4.0
+   ],
+   "z": [
+    -0.5,
+    2.0
+   ]
+  },
+  {
+   "id": "W_N_e_0",
+   "rect": [
+    -10.0,
+    -0.3,
+    3.7,
+    4.0
+   ],
+   "z": [
+    -0.5,
+    2.0
+   ]
+  },
+  {
+   "id": "P_X10_0",
+   "rect": [
+    -10.075,
+    -9.925,
+    -11.7,
+    -9.6
+   ],
+   "z": [
+    -0.5,
+    2.0
+   ]
+  },
+  {
+   "id": "P_X10_1",
+   "rect": [
+    -10.075,
+    -9.925,
+    -8.4,
+    0.4
+   ],
+   "z": [
+    -0.5,
+    2.0
+   ]
+  },
+  {
+   "id": "P_X10_2",
+   "rect": [
+    -10.075,
+    -9.925,
+    1.6,
+    3.7
+   ],
+   "z": [
+    -0.5,
+    2.0
+   ]
+  },
+  {
+   "id": "P_Y2E_0",
+   "rect": [
+    -9.925,
+    -3.6,
+    -2.075,
+    -1.925
+   ],
+   "z": [
+    -0.5,
+    2.0
+   ]
+  },
+  {
+   "id": "P_Y2E_1",
+   "rect": [
+    -2.4,
+    -0.3,
+    -2.075,
+    -1.925
+   ],
+   "z": [
+    -0.5,
+    2.0
+   ]
+  },
+  {
+   "id": "P_Y2W_0",
+   "rect": [
+    -19.7,
+    -15.6,
+    -2.075,
+    -1.925
+   ],
+   "z": [
+    -0.5,
+    2.0
+   ]
+  },
+  {
+   "id": "P_Y2W_1",
+   "rect": [
+    -14.4,
+    -10.075,
+    -2.075,
+    -1.925
+   ],
+   "z": [
+    -0.5,
+    2.0
+   ]
+  },
+  {
+   "id": "P_X6_0",
+   "rect": [
+    -6.075,
+    -5.925,
+    -1.925,
+    0.4
+   ],
+   "z": [
+    -0.5,
+    2.0
+   ]
+  },
+  {
+   "id": "P_X6_1",
+   "rect": [
+    -6.075,
+    -5.925,
+    1.6,
+    3.7
+   ],
+   "z": [
+    -0.5,
+    2.0
+   ]
+  },
+  {
+   "id": "P_WC_E_0",
+   "rect": [
+    -8.075,
+    -7.925,
+    -1.925,
+    0.075
+   ],
+   "z": [
+    -0.5,
+    2.0
+   ]
+  },
+  {
+   "id": "P_WC_N_0",
+   "rect": [
+    -9.925,
+    -9.45,
+    -0.075,
+    0.075
+   ],
+   "z": [
+    -0.5,
+    2.0
+   ]
+  },
+  {
+   "id": "P_WC_N_1",
+   "rect": [
+    -8.55,
+    -8.075,
+    -0.075,
+    0.075
+   ],
+   "z": [
+    -0.5,
+    2.0
+   ]
+  },
+  {
+   "id": "P_ST_N_1",
+   "rect": [
+    -6.625,
+    -6.075,
+    -0.075,
+    0.075
+   ],
+   "z": [
+    -0.5,
+    2.0
+   ]
+  },
+  {
+   "id": "shop_post_0",
+   "rect": [
+    -3.5,
+    -3.3,
+    -6.3,
+    -6.1000000000000005
+   ],
+   "z": [
+    -0.5,
+    2.0
+   ]
+  },
+  {
+   "id": "shop_post_1",
+   "rect": [
+    -6.8,
+    -6.6000000000000005,
+    -6.3,
+    -6.1000000000000005
+   ],
+   "z": [
+    -0.5,
+    2.0
+   ]
+  },
+  {
+   "id": "veranda_post_0",
+   "rect": [
+    2.175,
+    2.325,
+    -11.925,
+    -11.775
+   ],
+   "z": [
+    -0.5,
+    2.0
+   ]
+  },
+  {
+   "id": "veranda_post_1",
+   "rect": [
+    2.175,
+    2.325,
+    -8.725,
+    -8.575
+   ],
+   "z": [
+    -0.5,
+    2.0
+   ]
+  },
+  {
+   "id": "veranda_post_2",
+   "rect": [
+    2.175,
+    2.325,
+    -5.425,
+    -5.275
+   ],
+   "z": [
+    -0.5,
+    2.0
+   ]
+  },
+  {
+   "id": "veranda_post_3",
+   "rect": [
+    2.175,
+    2.325,
+    -2.275,
+    -2.125
+   ],
+   "z": [
+    -0.5,
+    2.0
+   ]
+  },
+  {
+   "id": "veranda_post_4",
+   "rect": [
+    2.175,
+    2.325,
+    0.825,
+    0.975
+   ],
+   "z": [
+    -0.5,
+    2.0
+   ]
+  },
+  {
+   "id": "veranda_post_5",
+   "rect": [
+    2.175,
+    2.325,
+    3.775,
+    3.925
+   ],
+   "z": [
+    -0.5,
+    2.0
+   ]
+  },
+  {
+   "id": "rail_0",
+   "rect": [
+    2.32,
+    2.4,
+    1.6,
+    4.0
+   ],
+   "z": [
+    -0.5,
+    2.0
+   ]
+  },
+  {
+   "id": "rail_1",
+   "rect": [
+    -17.0,
+    -16.92,
+    4.0,
+    6.0
+   ],
+   "z": [
+    -0.5,
+    2.0
+   ]
+  },
+  {
+   "id": "rail_2",
+   "rect": [
+    -13.08,
+    -13.0,
+    5.5,
+    6.0
+   ],
+   "z": [
+    -0.5,
+    2.0
+   ]
+  },
+  {
+   "id": "rail_3",
+   "rect": [
+    -21.5,
+    -20.0,
+    -9.9,
+    -9.82
+   ],
+   "z": [
+    -0.5,
+    2.0
+   ]
+  },
+  {
+   "id": "rail_4",
+   "rect": [
+    -21.5,
+    -20.0,
+    -8.18,
+    -8.1
+   ],
+   "z": [
+    -0.5,
+    2.0
+   ]
+  },
+  {
+   "id": "rail_5",
+   "rect": [
+    2.95,
+    3.05,
+    -12.0,
+    -10.3
+   ],
+   "z": [
+    -0.5,
+    2.0
+   ]
+  },
+  {
+   "id": "rail_6",
+   "rect": [
+    2.95,
+    3.05,
+    -3.7,
+    1.4
+   ],
+   "z": [
+    -0.5,
+    2.0
+   ]
+  }
+ ],
+ "doors": [
+  {
+   "id": "E1",
+   "spec": "E1",
+   "kind": "exterior",
+   "at": [
+    -0.15,
+    -7.0
+   ],
+   "axis": "y",
+   "width": 1.5,
+   "height": 2.2,
+   "floor": 0.0,
+   "rooms": [
+    "shop",
+    "outside:street"
+   ],
+   "leaves": [
+    {
+     "part": "SM_TR_Feed_Door_E1_L",
+     "hinge": [
+      -0.3,
+      -7.75
+     ],
+     "swing_deg": 95,
+     "opens_to": "shop"
+    },
+    {
+     "part": "SM_TR_Feed_Door_E1_R",
+     "hinge": [
+      -0.3,
+      -6.25
+     ],
+     "swing_deg": -95,
+     "opens_to": "shop"
+    }
+   ],
+   "start": "closed",
+   "use": "feed"
+  },
+  {
+   "id": "D1",
+   "spec": "D1",
+   "kind": "interior",
+   "at": [
+    -3.0,
+    -2.0
+   ],
+   "axis": "x",
+   "width": 1.2,
+   "height": 2.2,
+   "floor": 0.0,
+   "rooms": [
+    "shop",
+    "office"
+   ],
+   "leaves": [
+    {
+     "part": "SM_TR_Feed_Door_D1",
+     "hinge": [
+      -3.6,
+      -1.925
+     ],
+     "swing_deg": 95,
+     "opens_to": "office"
+    }
+   ],
+   "start": "closed"
+  },
+  {
+   "id": "D2",
+   "spec": "D2",
+   "kind": "interior",
+   "at": [
+    -6.0,
+    1.0
+   ],
+   "axis": "y",
+   "width": 1.2,
+   "height": 2.2,
+   "floor": 0.0,
+   "rooms": [
+    "office",
+    "packing"
+   ],
+   "leaves": [
+    {
+     "part": "SM_TR_Feed_Door_D2",
+     "hinge": [
+      -5.925,
+      1.6
+     ],
+     "swing_deg": 95,
+     "opens_to": "office"
+    }
+   ],
+   "start": "closed"
+  },
+  {
+   "id": "D3",
+   "spec": "D3",
+   "kind": "interior",
+   "at": [
+    -10.0,
+    -9.0
+   ],
+   "axis": "y",
+   "width": 1.2,
+   "height": 2.2,
+   "floor": 0.0,
+   "rooms": [
+    "shop",
+    "store"
+   ],
+   "leaves": [
+    {
+     "part": "SM_TR_Feed_Door_D3",
+     "hinge": [
+      -10.075,
+      -9.6
+     ],
+     "swing_deg": 95,
+     "opens_to": "store"
+    }
+   ],
+   "start": "open"
+  },
+  {
+   "id": "D4",
+   "spec": "D4",
+   "kind": "interior",
+   "at": [
+    -10.0,
+    1.0
+   ],
+   "axis": "y",
+   "width": 1.2,
+   "height": 2.2,
+   "floor": 0.0,
+   "rooms": [
+    "packing",
+    "bay"
+   ],
+   "leaves": [
+    {
+     "part": "SM_TR_Feed_Door_D4",
+     "hinge": [
+      -10.075,
+      0.4
+     ],
+     "swing_deg": 95,
+     "opens_to": "bay"
+    }
+   ],
+   "start": "closed"
+  },
+  {
+   "id": "D5",
+   "spec": "D5",
+   "kind": "interior",
+   "at": [
+    -15.0,
+    -2.0
+   ],
+   "axis": "x",
+   "width": 1.2,
+   "height": 2.2,
+   "floor": 0.0,
+   "rooms": [
+    "store",
+    "bay"
+   ],
+   "leaves": [
+    {
+     "part": "SM_TR_Feed_Door_D5",
+     "hinge": [
+      -15.6,
+      -1.925
+     ],
+     "swing_deg": 95,
+     "opens_to": "bay"
+    }
+   ],
+   "start": "open"
+  },
+  {
+   "id": "E2",
+   "spec": "E2",
+   "kind": "exterior",
+   "at": [
+    -15.0,
+    3.85
+   ],
+   "axis": "x",
+   "width": 2.4,
+   "height": 2.7,
+   "floor": 0.0,
+   "rooms": [
+    "bay",
+    "outside:north"
+   ],
+   "leaves": [
+    {
+     "part": "SM_TR_Feed_Door_E2_L",
+     "hinge": [
+      -16.2,
+      3.7
+     ],
+     "swing_deg": -95,
+     "opens_to": "bay"
+    },
+    {
+     "part": "SM_TR_Feed_Door_E2_R",
+     "hinge": [
+      -13.8,
+      3.7
+     ],
+     "swing_deg": 95,
+     "opens_to": "bay"
+    }
+   ],
+   "start": "closed"
+  },
+  {
+   "id": "E3",
+   "spec": "E3",
+   "kind": "exterior",
+   "at": [
+    -19.85,
+    -9.0
+   ],
+   "axis": "y",
+   "width": 1.2,
+   "height": 2.2,
+   "floor": 0.0,
+   "rooms": [
+    "store",
+    "outside:back"
+   ],
+   "leaves": [
+    {
+     "part": "SM_TR_Feed_Door_E3",
+     "hinge": [
+      -20.0,
+      -9.6
+     ],
+     "swing_deg": 95,
+     "opens_to": "outside:back"
+    }
+   ],
+   "start": "closed"
+  },
+  {
+   "id": "D_WC",
+   "spec": "D_WC",
+   "kind": "interior",
+   "at": [
+    -9.0,
+    0.0
+   ],
+   "axis": "x",
+   "width": 0.9,
+   "height": 2.05,
+   "floor": 0.0,
+   "rooms": [
+    "wc",
+    "packing"
+   ],
+   "leaves": [
+    {
+     "part": "SM_TR_Feed_Door_D_WC",
+     "hinge": [
+      -8.55,
+      0.075
+     ],
+     "swing_deg": -95,
+     "opens_to": "packing"
+    }
+   ],
+   "start": "closed"
+  },
+  {
+   "id": "D_staff",
+   "kind": "interior",
+   "at": [
+    -7.275,
+    0.0
+   ],
+   "axis": "x",
+   "width": 1.3,
+   "height": 2.2,
+   "floor": 0.0,
+   "rooms": [
+    "staff",
+    "packing"
+   ],
+   "leaves": [],
+   "start": "open"
+  }
+ ],
+ "windows": [
+  {
+   "id": "W_shop_s",
+   "at": [
+    -0.15,
+    -9.9
+   ],
+   "axis": "y",
+   "width": 2.0,
+   "sill": 0.75,
+   "head": 2.55,
+   "rooms": [
+    "shop",
+    "outside:street"
+   ],
+   "barred": false,
+   "peek": true,
+   "peek_stand": [
+    0.9,
+    -9.9
+   ]
+  },
+  {
+   "id": "W_shop_n",
+   "at": [
+    -0.15,
+    -4.3
+   ],
+   "axis": "y",
+   "width": 2.0,
+   "sill": 0.75,
+   "head": 2.55,
+   "rooms": [
+    "shop",
+    "outside:street"
+   ],
+   "barred": false,
+   "peek": true,
+   "peek_stand": [
+    0.9,
+    -4.3
+   ]
+  },
+  {
+   "id": "W_transom",
+   "at": [
+    -0.15,
+    -7.0
+   ],
+   "axis": "y",
+   "width": 1.5,
+   "sill": 2.36,
+   "head": 2.8,
+   "rooms": [
+    "shop",
+    "outside:street"
+   ],
+   "barred": false,
+   "peek": false
+  },
+  {
+   "id": "W_office_e",
+   "at": [
+    -0.15,
+    1.0
+   ],
+   "axis": "y",
+   "width": 1.6,
+   "sill": 0.9,
+   "head": 2.3,
+   "rooms": [
+    "office",
+    "outside:street"
+   ],
+   "barred": false,
+   "peek": true,
+   "peek_stand": [
+    0.9,
+    1.0
+   ]
+  },
+  {
+   "id": "W_office_n",
+   "at": [
+    -3.0,
+    3.85
+   ],
+   "axis": "x",
+   "width": 1.2,
+   "sill": 0.9,
+   "head": 2.3,
+   "rooms": [
+    "office",
+    "outside:north"
+   ],
+   "barred": false,
+   "peek": false
+  },
+  {
+   "id": "W_packing_n",
+   "at": [
+    -8.0,
+    3.85
+   ],
+   "axis": "x",
+   "width": 1.2,
+   "sill": 1.1,
+   "head": 2.3,
+   "rooms": [
+    "packing",
+    "outside:north"
+   ],
+   "barred": false,
+   "peek": false
+  },
+  {
+   "id": "W_office_shop",
+   "at": [
+    -1.35,
+    -2.0
+   ],
+   "axis": "x",
+   "width": 1.4,
+   "sill": 1.05,
+   "head": 2.1,
+   "rooms": [
+    "office",
+    "shop"
+   ],
+   "barred": false,
+   "peek": false
+  },
+  {
+   "id": "W_shop_hi",
+   "at": [
+    -6.0,
+    -11.85
+   ],
+   "axis": "x",
+   "width": 1.2,
+   "sill": 2.7,
+   "head": 3.35,
+   "rooms": [
+    "shop",
+    "outside:south"
+   ],
+   "barred": false,
+   "peek": false
+  },
+  {
+   "id": "W_store_s1",
+   "at": [
+    -17.0,
+    -11.85
+   ],
+   "axis": "x",
+   "width": 1.2,
+   "sill": 2.7,
+   "head": 3.35,
+   "rooms": [
+    "store",
+    "outside:south"
+   ],
+   "barred": false,
+   "peek": false
+  },
+  {
+   "id": "W_store_s2",
+   "at": [
+    -13.0,
+    -11.85
+   ],
+   "axis": "x",
+   "width": 1.2,
+   "sill": 2.7,
+   "head": 3.35,
+   "rooms": [
+    "store",
+    "outside:south"
+   ],
+   "barred": false,
+   "peek": false
+  },
+  {
+   "id": "W_store_w",
+   "at": [
+    -19.85,
+    -5.0
+   ],
+   "axis": "y",
+   "width": 1.2,
+   "sill": 2.7,
+   "head": 3.35,
+   "rooms": [
+    "store",
+    "outside:back"
+   ],
+   "barred": false,
+   "peek": false
+  },
+  {
+   "id": "W_bay_w",
+   "at": [
+    -19.85,
+    1.0
+   ],
+   "axis": "y",
+   "width": 1.2,
+   "sill": 2.7,
+   "head": 3.35,
+   "rooms": [
+    "bay",
+    "outside:back"
+   ],
+   "barred": false,
+   "peek": false
+  }
+ ],
+ "stairs": [],
+ "furniture": [
+  {
+   "id": "counter",
+   "room": "shop",
+   "rect": [
+    -7.5,
+    -1.75,
+    -4.7,
+    -4.0
+   ],
+   "z": [
+    0.0,
+    0.95
+   ],
+   "floor": 0.0,
+   "tall": false
+  },
+  {
+   "id": "back_shelf",
+   "room": "shop",
+   "rect": [
+    -9.0,
+    -4.2,
+    -2.475,
+    -2.075
+   ],
+   "z": [
+    0.0,
+    2.3
+   ],
+   "floor": 0.0,
+   "tall": true
+  },
+  {
+   "id": "rope_rack",
+   "room": "shop",
+   "rect": [
+    -9.925,
+    -9.2,
+    -3.4,
+    -2.5
+   ],
+   "z": [
+    0.0,
+    1.6
+   ],
+   "floor": 0.0,
+   "tall": false
+  },
+  {
+   "id": "salt_pallet",
+   "room": "shop",
+   "rect": [
+    -9.925,
+    -8.9,
+    -6.4,
+    -5.4
+   ],
+   "z": [
+    0.0,
+    0.8
+   ],
+   "floor": 0.0,
+   "tall": false
+  },
+  {
+   "id": "sack_pallet_1",
+   "room": "shop",
+   "rect": [
+    -6.3,
+    -5.1,
+    -7.3,
+    -6.3
+   ],
+   "z": [
+    0.0,
+    1.0
+   ],
+   "floor": 0.0,
+   "tall": false
+  },
+  {
+   "id": "stove",
+   "room": "shop",
+   "rect": [
+    -9.75,
+    -9.0,
+    -7.9,
+    -6.5
+   ],
+   "z": [
+    0.0,
+    1.0
+   ],
+   "floor": 0.0,
+   "tall": false
+  },
+  {
+   "id": "stove_barrel",
+   "room": "shop",
+   "rect": [
+    -8.6,
+    -8.05,
+    -7.15,
+    -6.6
+   ],
+   "z": [
+    0.0,
+    0.9
+   ],
+   "floor": 0.0,
+   "tall": false
+  },
+  {
+   "id": "stove_chair_a",
+   "room": "shop",
+   "rect": [
+    -8.6,
+    -8.1,
+    -6.4,
+    -5.9
+   ],
+   "z": [
+    0.0,
+    0.9
+   ],
+   "floor": 0.0,
+   "tall": false
+  },
+  {
+   "id": "stove_chair_b",
+   "room": "shop",
+   "rect": [
+    -7.9,
+    -7.4,
+    -7.1,
+    -6.6
+   ],
+   "z": [
+    0.0,
+    0.9
+   ],
+   "floor": 0.0,
+   "tall": false
+  },
+  {
+   "id": "gondola",
+   "room": "shop",
+   "rect": [
+    -7.8,
+    -3.8,
+    -9.55,
+    -8.75
+   ],
+   "z": [
+    0.0,
+    2.0
+   ],
+   "floor": 0.0,
+   "tall": true
+  },
+  {
+   "id": "sack_pallet_2",
+   "room": "shop",
+   "rect": [
+    -3.7,
+    -2.5,
+    -9.65,
+    -8.65
+   ],
+   "z": [
+    0.0,
+    1.1
+   ],
+   "floor": 0.0,
+   "tall": false
+  },
+  {
+   "id": "seed_bins",
+   "room": "shop",
+   "rect": [
+    -8.75,
+    -2.4,
+    -11.7,
+    -11.05
+   ],
+   "z": [
+    0.0,
+    1.35
+   ],
+   "floor": 0.0,
+   "tall": false
+  },
+  {
+   "id": "fence_rack",
+   "room": "shop",
+   "rect": [
+    -9.925,
+    -8.8,
+    -11.7,
+    -10.6
+   ],
+   "z": [
+    0.0,
+    1.9
+   ],
+   "floor": 0.0,
+   "tall": false
+  },
+  {
+   "id": "cooler",
+   "room": "shop",
+   "rect": [
+    -2.3,
+    -0.9,
+    -11.7,
+    -11.0
+   ],
+   "z": [
+    0.0,
+    0.95
+   ],
+   "floor": 0.0,
+   "tall": false
+  },
+  {
+   "id": "display_s",
+   "room": "shop",
+   "rect": [
+    -0.95,
+    -0.3,
+    -10.9,
+    -8.9
+   ],
+   "z": [
+    0.0,
+    0.6
+   ],
+   "floor": 0.0,
+   "tall": false
+  },
+  {
+   "id": "desk",
+   "room": "office",
+   "rect": [
+    -2.2,
+    -0.7,
+    -1.925,
+    -1.15
+   ],
+   "z": [
+    0.0,
+    0.76
+   ],
+   "floor": 0.0,
+   "tall": false
+  },
+  {
+   "id": "desk_chair",
+   "room": "office",
+   "rect": [
+    -1.75,
+    -1.15,
+    -1.05,
+    -0.45
+   ],
+   "z": [
+    0.0,
+    0.45
+   ],
+   "floor": 0.0,
+   "tall": false,
+   "seat": true
+  },
+  {
+   "id": "safe",
+   "room": "office",
+   "rect": [
+    -1.0,
+    -0.3,
+    3.0,
+    3.7
+   ],
+   "z": [
+    0.0,
+    1.2
+   ],
+   "floor": 0.0,
+   "tall": false
+  },
+  {
+   "id": "ledger_shelf_n",
+   "room": "office",
+   "rect": [
+    -5.925,
+    -5.55,
+    2.0,
+    3.7
+   ],
+   "z": [
+    0.0,
+    2.1
+   ],
+   "floor": 0.0,
+   "tall": true
+  },
+  {
+   "id": "ledger_shelf_s",
+   "room": "office",
+   "rect": [
+    -5.925,
+    -5.55,
+    -1.925,
+    0.1
+   ],
+   "z": [
+    0.0,
+    2.1
+   ],
+   "floor": 0.0,
+   "tall": true
+  },
+  {
+   "id": "file_cabs",
+   "room": "office",
+   "rect": [
+    -5.5,
+    -4.1,
+    3.2,
+    3.7
+   ],
+   "z": [
+    0.0,
+    1.32
+   ],
+   "floor": 0.0,
+   "tall": false
+  },
+  {
+   "id": "visitor_chair",
+   "room": "office",
+   "rect": [
+    -4.4,
+    -3.9,
+    -1.9,
+    -1.4
+   ],
+   "z": [
+    0.0,
+    0.9
+   ],
+   "floor": 0.0,
+   "tall": false
+  },
+  {
+   "id": "pack_table",
+   "room": "packing",
+   "rect": [
+    -9.4,
+    -6.65,
+    3.0,
+    3.7
+   ],
+   "z": [
+    0.0,
+    0.9
+   ],
+   "floor": 0.0,
+   "tall": false
+  },
+  {
+   "id": "pack_shelf",
+   "room": "packing",
+   "rect": [
+    -9.925,
+    -9.45,
+    1.9,
+    3.7
+   ],
+   "z": [
+    0.0,
+    2.0
+   ],
+   "floor": 0.0,
+   "tall": true
+  },
+  {
+   "id": "box_stack",
+   "room": "packing",
+   "rect": [
+    -6.6,
+    -6.075,
+    2.3,
+    3.7
+   ],
+   "z": [
+    0.0,
+    1.1
+   ],
+   "floor": 0.0,
+   "tall": false
+  },
+  {
+   "id": "lockers",
+   "room": "staff",
+   "rect": [
+    -7.9,
+    -6.7,
+    -1.925,
+    -1.5
+   ],
+   "z": [
+    0.0,
+    1.8
+   ],
+   "floor": 0.0,
+   "tall": true
+  },
+  {
+   "id": "bench",
+   "room": "staff",
+   "rect": [
+    -6.55,
+    -6.075,
+    -1.4,
+    -0.15
+   ],
+   "z": [
+    0.0,
+    0.45
+   ],
+   "floor": 0.0,
+   "tall": false
+  },
+  {
+   "id": "toilet",
+   "room": "wc",
+   "rect": [
+    -9.925,
+    -9.25,
+    -1.925,
+    -1.3
+   ],
+   "z": [
+    0.0,
+    0.8
+   ],
+   "floor": 0.0,
+   "tall": false
+  },
+  {
+   "id": "sink",
+   "room": "wc",
+   "rect": [
+    -8.5,
+    -8.075,
+    -1.2,
+    -0.7
+   ],
+   "z": [
+    0.0,
+    0.85
+   ],
+   "floor": 0.0,
+   "tall": false
+  },
+  {
+   "id": "island_a",
+   "room": "store",
+   "rect": [
+    -17.2,
+    -13.6,
+    -5.6,
+    -4.4
+   ],
+   "z": [
+    0.0,
+    2.2
+   ],
+   "floor": 0.0,
+   "tall": true
+  },
+  {
+   "id": "island_b",
+   "room": "store",
+   "rect": [
+    -15.8,
+    -12.2,
+    -9.2,
+    -8.0
+   ],
+   "z": [
+    0.0,
+    2.2
+   ],
+   "floor": 0.0,
+   "tall": true
+  },
+  {
+   "id": "sacks_s_w",
+   "room": "store",
+   "rect": [
+    -19.7,
+    -15.45,
+    -11.7,
+    -10.6
+   ],
+   "z": [
+    0.0,
+    1.9
+   ],
+   "floor": 0.0,
+   "tall": true
+  },
+  {
+   "id": "sacks_s_e",
+   "room": "store",
+   "rect": [
+    -14.5,
+    -11.4,
+    -11.7,
+    -10.6
+   ],
+   "z": [
+    0.0,
+    1.9
+   ],
+   "floor": 0.0,
+   "tall": true
+  },
+  {
+   "id": "rack_w",
+   "room": "store",
+   "rect": [
+    -19.7,
+    -18.6,
+    -7.6,
+    -2.95
+   ],
+   "z": [
+    0.0,
+    2.4
+   ],
+   "floor": 0.0,
+   "tall": true
+  },
+  {
+   "id": "hay",
+   "room": "store",
+   "rect": [
+    -19.7,
+    -16.4,
+    -2.9,
+    -2.075
+   ],
+   "z": [
+    0.0,
+    1.5
+   ],
+   "floor": 0.0,
+   "tall": true
+  },
+  {
+   "id": "mineral",
+   "room": "store",
+   "rect": [
+    -13.6,
+    -10.9,
+    -2.8,
+    -2.075
+   ],
+   "z": [
+    0.0,
+    1.2
+   ],
+   "floor": 0.0,
+   "tall": false
+  },
+  {
+   "id": "drums_e",
+   "room": "store",
+   "rect": [
+    -10.8,
+    -10.075,
+    -6.8,
+    -3.2
+   ],
+   "z": [
+    0.0,
+    1.0
+   ],
+   "floor": 0.0,
+   "tall": false
+  },
+  {
+   "id": "hand_truck",
+   "room": "store",
+   "rect": [
+    -19.7,
+    -19.15,
+    -8.25,
+    -7.7
+   ],
+   "z": [
+    0.0,
+    1.25
+   ],
+   "floor": 0.0,
+   "tall": false
+  },
+  {
+   "id": "stack_sw",
+   "room": "bay",
+   "rect": [
+    -19.7,
+    -17.6,
+    -1.925,
+    -0.2
+   ],
+   "z": [
+    0.0,
+    1.9
+   ],
+   "floor": 0.0,
+   "tall": true
+  },
+  {
+   "id": "stack_nw",
+   "room": "bay",
+   "rect": [
+    -19.7,
+    -18.3,
+    2.25,
+    3.7
+   ],
+   "z": [
+    0.0,
+    1.95
+   ],
+   "floor": 0.0,
+   "tall": true
+  },
+  {
+   "id": "stack_mid",
+   "room": "bay",
+   "rect": [
+    -18.3,
+    -17.2,
+    -0.2,
+    1.3
+   ],
+   "z": [
+    0.0,
+    1.95
+   ],
+   "floor": 0.0,
+   "tall": true
+  },
+  {
+   "id": "cart",
+   "room": "bay",
+   "rect": [
+    -18.25,
+    -17.25,
+    2.7,
+    3.6
+   ],
+   "z": [
+    0.0,
+    0.9
+   ],
+   "floor": 0.0,
+   "tall": false
+  },
+  {
+   "id": "recv_desk",
+   "room": "bay",
+   "rect": [
+    -12.6,
+    -11.2,
+    3.1,
+    3.7
+   ],
+   "z": [
+    0.0,
+    1.1
+   ],
+   "floor": 0.0,
+   "tall": false
+  },
+  {
+   "id": "floor_scale",
+   "room": "bay",
+   "rect": [
+    -12.45,
+    -11.45,
+    -1.9,
+    -0.9
+   ],
+   "z": [
+    0.0,
+    1.3
+   ],
+   "floor": 0.0,
+   "tall": false
+  },
+  {
+   "id": "pallets_e",
+   "room": "bay",
+   "rect": [
+    -11.4,
+    -10.075,
+    -1.925,
+    -0.7
+   ],
+   "z": [
+    0.0,
+    1.2
+   ],
+   "floor": 0.0,
+   "tall": false
+  },
+  {
+   "id": "porch_tank",
+   "room": "platform:veranda",
+   "rect": [
+    0.1,
+    1.1,
+    -11.85,
+    -10.8
+   ],
+   "z": [
+    0.0,
+    0.65
+   ],
+   "floor": 0.0,
+   "tall": false
+  },
+  {
+   "id": "porch_barrel",
+   "room": "platform:veranda",
+   "rect": [
+    0.05,
+    0.62,
+    -6.03,
+    -5.47
+   ],
+   "z": [
+    0.0,
+    0.9
+   ],
+   "floor": 0.0,
+   "tall": false
+  },
+  {
+   "id": "porch_bench",
+   "room": "platform:veranda",
+   "rect": [
+    0.05,
+    0.6,
+    -2.35,
+    -0.55
+   ],
+   "z": [
+    0.0,
+    0.9
+   ],
+   "floor": 0.0,
+   "tall": false
+  },
+  {
+   "id": "soda_machine",
+   "room": "platform:veranda",
+   "rect": [
+    0.05,
+    0.75,
+    -3.2,
+    -2.45
+   ],
+   "z": [
+    0.0,
+    1.8
+   ],
+   "floor": 0.0,
+   "tall": true
+  },
+  {
+   "id": "ice_chest",
+   "room": "platform:veranda",
+   "rect": [
+    0.05,
+    0.75,
+    -8.85,
+    -7.95
+   ],
+   "z": [
+    0.0,
+    0.95
+   ],
+   "floor": 0.0,
+   "tall": false
+  },
+  {
+   "id": "news_box",
+   "room": "platform:veranda",
+   "rect": [
+    0.05,
+    0.5,
+    -0.45,
+    0.0
+   ],
+   "z": [
+    0.0,
+    1.0
+   ],
+   "floor": 0.0,
+   "tall": false
+  },
+  {
+   "id": "porch_sacks",
+   "room": "platform:veranda",
+   "rect": [
+    1.15,
+    2.15,
+    -11.8,
+    -10.6
+   ],
+   "z": [
+    0.0,
+    1.0
+   ],
+   "floor": 0.0,
+   "tall": false
+  },
+  {
+   "id": "dock_crates",
+   "room": "platform:dock",
+   "rect": [
+    -16.9,
+    -16.25,
+    5.25,
+    5.92
+   ],
+   "z": [
+    0.0,
+    0.8
+   ],
+   "floor": 0.0,
+   "tall": false
+  }
+ ],
+ "use_spots": [
+  {
+   "id": "feed_counter",
+   "room": "shop",
+   "stand": [
+    -4.6,
+    -5.3
+   ],
+   "look": [
+    -4.6,
+    -4.35,
+    1.05
+   ]
+  },
+  {
+   "id": "price_board",
+   "room": "shop",
+   "stand": [
+    -5.6,
+    -5.6
+   ],
+   "look": [
+    -6.59,
+    -6.2,
+    1.6
+   ]
+  },
+  {
+   "id": "office_desk",
+   "room": "office",
+   "stand": [
+    -2.65,
+    -0.85
+   ],
+   "look": [
+    -1.45,
+    -1.5,
+    0.8
+   ]
+  },
+  {
+   "id": "dock_edge",
+   "room": "platform:dock",
+   "stand": [
+    -15.0,
+    5.55
+   ],
+   "look": [
+    -15.0,
+    8.0,
+    -0.6
+   ]
+  }
+ ],
+ "npc_spots": [
+  {
+   "id": "clerk",
+   "room": "shop",
+   "pose": "stand",
+   "at": [
+    -4.6,
+    -3.3
+   ],
+   "face": [
+    -4.6,
+    -6.0
+   ]
+  },
+  {
+   "id": "customer",
+   "room": "shop",
+   "pose": "stand",
+   "at": [
+    -2.7,
+    -5.4
+   ],
+   "face": [
+    -2.7,
+    -4.3
+   ]
+  },
+  {
+   "id": "eloy_door",
+   "room": "shop",
+   "pose": "stand",
+   "at": [
+    -2.0,
+    -8.15
+   ],
+   "face": [
+    -4.0,
+    -7.0
+   ]
+  },
+  {
+   "id": "office_seat",
+   "room": "office",
+   "pose": "sit",
+   "at": [
+    -1.45,
+    -0.75
+   ],
+   "face": [
+    -1.45,
+    -3.0
+   ],
+   "seat_z": 0.45
+  },
+  {
+   "id": "dock_hand",
+   "room": "platform:dock",
+   "pose": "stand",
+   "at": [
+    -15.6,
+    5.2
+   ],
+   "face": [
+    -15.0,
+    7.5
+   ]
+  }
+ ],
+ "lights": [
+  {
+   "id": "shop_counter_e",
+   "room": "shop",
+   "at": [
+    -3.0,
+    -4.35,
+    2.55
+   ],
+   "type": "point",
+   "color": [
+    1.0,
+    0.78,
+    0.52
+   ],
+   "lumens": 700,
+   "reach": 7.0,
+   "shadow": true,
+   "on": "open"
+  },
+  {
+   "id": "shop_counter_w",
+   "room": "shop",
+   "at": [
+    -6.1,
+    -4.35,
+    2.55
+   ],
+   "type": "point",
+   "color": [
+    1.0,
+    0.78,
+    0.52
+   ],
+   "lumens": 700,
+   "reach": 7.0,
+   "shadow": true,
+   "on": "open"
+  },
+  {
+   "id": "shop_door",
+   "room": "shop",
+   "at": [
+    -2.2,
+    -7.6,
+    2.9
+   ],
+   "type": "point",
+   "color": [
+    1.0,
+    0.78,
+    0.52
+   ],
+   "lumens": 650,
+   "reach": 8.0,
+   "shadow": true,
+   "on": "open"
+  },
+  {
+   "id": "shop_seed",
+   "room": "shop",
+   "at": [
+    -5.6,
+    -10.3,
+    2.9
+   ],
+   "type": "point",
+   "color": [
+    1.0,
+    0.78,
+    0.52
+   ],
+   "lumens": 550,
+   "reach": 7.0,
+   "shadow": false,
+   "on": "open"
+  },
+  {
+   "id": "shop_stove",
+   "room": "shop",
+   "at": [
+    -8.3,
+    -7.9,
+    2.9
+   ],
+   "type": "point",
+   "color": [
+    1.0,
+    0.78,
+    0.52
+   ],
+   "lumens": 550,
+   "reach": 7.0,
+   "shadow": true,
+   "on": "open"
+  },
+  {
+   "id": "office_pendant",
+   "room": "office",
+   "at": [
+    -3.2,
+    1.0,
+    2.8
+   ],
+   "type": "point",
+   "color": [
+    1.0,
+    0.78,
+    0.52
+   ],
+   "lumens": 600,
+   "reach": 7.0,
+   "shadow": true,
+   "on": "open"
+  },
+  {
+   "id": "office_desk",
+   "room": "office",
+   "at": [
+    -0.95,
+    -1.55,
+    1.16
+   ],
+   "type": "point",
+   "color": [
+    1.0,
+    0.82,
+    0.55
+   ],
+   "lumens": 220,
+   "reach": 3.0,
+   "shadow": false,
+   "on": "open"
+  },
+  {
+   "id": "packing_pendant",
+   "room": "packing",
+   "at": [
+    -8.0,
+    2.0,
+    2.8
+   ],
+   "type": "point",
+   "color": [
+    1.0,
+    0.78,
+    0.52
+   ],
+   "lumens": 550,
+   "reach": 6.5,
+   "shadow": true,
+   "on": "open"
+  },
+  {
+   "id": "staff_bulb",
+   "room": "staff",
+   "at": [
+    -7.0,
+    -1.0,
+    2.8
+   ],
+   "type": "point",
+   "color": [
+    1.0,
+    0.78,
+    0.52
+   ],
+   "lumens": 300,
+   "reach": 4.5,
+   "shadow": false,
+   "on": "open"
+  },
+  {
+   "id": "wc_bulb",
+   "room": "wc",
+   "at": [
+    -9.0,
+    -1.0,
+    2.38
+   ],
+   "type": "point",
+   "color": [
+    1.0,
+    0.78,
+    0.52
+   ],
+   "lumens": 250,
+   "reach": 3.5,
+   "shadow": false,
+   "on": "open"
+  },
+  {
+   "id": "store_e",
+   "room": "store",
+   "at": [
+    -12.5,
+    -6.6,
+    3.45
+   ],
+   "type": "point",
+   "color": [
+    1.0,
+    0.72,
+    0.42
+   ],
+   "lumens": 800,
+   "reach": 8.0,
+   "shadow": true,
+   "on": "open"
+  },
+  {
+   "id": "store_w",
+   "room": "store",
+   "at": [
+    -17.5,
+    -8.6,
+    3.45
+   ],
+   "type": "point",
+   "color": [
+    1.0,
+    0.72,
+    0.42
+   ],
+   "lumens": 800,
+   "reach": 8.0,
+   "shadow": true,
+   "on": "open"
+  },
+  {
+   "id": "store_mid",
+   "room": "store",
+   "at": [
+    -15.0,
+    -3.3,
+    3.45
+   ],
+   "type": "point",
+   "color": [
+    1.0,
+    0.72,
+    0.42
+   ],
+   "lumens": 600,
+   "reach": 7.0,
+   "shadow": true,
+   "on": "open"
+  },
+  {
+   "id": "bay_e",
+   "room": "bay",
+   "at": [
+    -12.5,
+    1.0,
+    3.45
+   ],
+   "type": "point",
+   "color": [
+    1.0,
+    0.72,
+    0.42
+   ],
+   "lumens": 800,
+   "reach": 8.0,
+   "shadow": true,
+   "on": "open"
+  },
+  {
+   "id": "bay_w",
+   "room": "bay",
+   "at": [
+    -17.5,
+    1.0,
+    3.45
+   ],
+   "type": "point",
+   "color": [
+    1.0,
+    0.72,
+    0.42
+   ],
+   "lumens": 700,
+   "reach": 8.0,
+   "shadow": true,
+   "on": "open"
+  },
+  {
+   "id": "bay_night",
+   "room": "bay",
+   "at": [
+    -12.0,
+    3.63,
+    2.9
+   ],
+   "type": "point",
+   "color": [
+    1.0,
+    0.72,
+    0.42
+   ],
+   "lumens": 180,
+   "reach": 5.0,
+   "shadow": false,
+   "on": "night"
+  },
+  {
+   "id": "porch_door",
+   "room": "outside:street",
+   "at": [
+    1.2,
+    -7.0,
+    2.75
+   ],
+   "type": "point",
+   "color": [
+    1.0,
+    0.78,
+    0.52
+   ],
+   "lumens": 300,
+   "reach": 4.0,
+   "shadow": true,
+   "on": "night"
+  },
+  {
+   "id": "shop_night",
+   "room": "shop",
+   "at": [
+    -2.6,
+    -3.3,
+    2.5
+   ],
+   "type": "point",
+   "color": [
+    1.0,
+    0.72,
+    0.42
+   ],
+   "lumens": 200,
+   "reach": 6.0,
+   "shadow": true,
+   "on": "night"
+  },
+  {
+   "id": "sign_s",
+   "room": "outside:street",
+   "at": [
+    1.0,
+    -6.6,
+    5.87
+   ],
+   "type": "spot",
+   "color": [
+    1.0,
+    0.78,
+    0.52
+   ],
+   "lumens": 500,
+   "reach": 6.0,
+   "shadow": true,
+   "on": "sign",
+   "aim": [
+    0.0,
+    -6.6,
+    5.2
+   ]
+  },
+  {
+   "id": "sign_c",
+   "room": "outside:street",
+   "at": [
+    1.0,
+    -4.0,
+    5.87
+   ],
+   "type": "spot",
+   "color": [
+    1.0,
+    0.78,
+    0.52
+   ],
+   "lumens": 500,
+   "reach": 6.0,
+   "shadow": true,
+   "on": "sign",
+   "aim": [
+    0.0,
+    -4.0,
+    5.2
+   ]
+  },
+  {
+   "id": "sign_n",
+   "room": "outside:street",
+   "at": [
+    1.0,
+    -1.4,
+    5.87
+   ],
+   "type": "spot",
+   "color": [
+    1.0,
+    0.78,
+    0.52
+   ],
+   "lumens": 500,
+   "reach": 6.0,
+   "shadow": true,
+   "on": "sign",
+   "aim": [
+    0.0,
+    -1.4,
+    5.2
+   ]
+  },
+  {
+   "id": "dock_lamp",
+   "room": "outside:north",
+   "at": [
+    -15.0,
+    4.07,
+    3.0
+   ],
+   "type": "point",
+   "color": [
+    1.0,
+    0.72,
+    0.42
+   ],
+   "lumens": 450,
+   "reach": 7.0,
+   "shadow": true,
+   "on": "night"
+  },
+  {
+   "id": "back_lamp",
+   "room": "outside:back",
+   "at": [
+    -20.07,
+    -9.0,
+    2.6
+   ],
+   "type": "point",
+   "color": [
+    1.0,
+    0.72,
+    0.42
+   ],
+   "lumens": 150,
+   "reach": 4.0,
+   "shadow": true,
+   "on": "night"
+  }
+ ],
+ "hides": [
+  {
+   "id": "h_gondola",
+   "room": "shop",
+   "at": [
+    -5.8,
+    -10.3
+   ],
+   "kind": "behind",
+   "cover": [
+    "gondola"
+   ],
+   "note": "hidden from the door and the counter; seen from the peek window W_shop_s, on purpose"
+  },
+  {
+   "id": "h_counter",
+   "room": "shop",
+   "at": [
+    -7.0,
+    -3.72
+   ],
+   "kind": "inside",
+   "cover": [
+    "counter"
+   ],
+   "note": "curtained open bay under the counter, entered from the clerk side"
+  },
+  {
+   "id": "h_niche",
+   "room": "store",
+   "at": [
+    -14.975,
+    -11.1
+   ],
+   "kind": "inside",
+   "cover": [
+    "sacks_s_w",
+    "sacks_s_e"
+   ]
+  },
+  {
+   "id": "h_rack",
+   "room": "store",
+   "at": [
+    -17.9,
+    -6.6
+   ],
+   "kind": "behind",
+   "cover": [
+    "rack_w",
+    "island_a"
+   ]
+  },
+  {
+   "id": "h_bay",
+   "room": "bay",
+   "at": [
+    -19.1,
+    0.2
+   ],
+   "kind": "behind",
+   "cover": [
+    "stack_mid",
+    "stack_sw",
+    "stack_nw"
+   ]
+  }
+ ],
+ "routes": [
+  {
+   "id": "escape_front",
+   "kind": "escape",
+   "path": [
+    "store",
+    "D3",
+    "shop",
+    "E1"
+   ]
+  },
+  {
+   "id": "escape_back",
+   "kind": "escape",
+   "path": [
+    "shop",
+    "D3",
+    "store",
+    "E3"
+   ]
+  },
+  {
+   "id": "escape_dock",
+   "kind": "escape",
+   "path": [
+    "office",
+    "D2",
+    "packing",
+    "D4",
+    "bay",
+    "E2"
+   ]
+  },
+  {
+   "id": "escape_store_dock",
+   "kind": "escape",
+   "path": [
+    "store",
+    "D5",
+    "bay",
+    "E2"
+   ]
+  },
+  {
+   "id": "loop_spec",
+   "kind": "loop",
+   "path": [
+    "shop",
+    "D1",
+    "office",
+    "D2",
+    "packing",
+    "D4",
+    "bay",
+    "D5",
+    "store",
+    "D3",
+    "shop"
+   ]
+  }
+ ],
+ "ground_links": [
+  {
+   "id": "g_E1",
+   "door": "E1",
+   "kind": "steps",
+   "top": [
+    0.0,
+    2.4,
+    -10.0,
+    -4.0
+   ],
+   "dir": "+x",
+   "width": 6.0,
+   "riser": 0.175,
+   "tread": 0.3,
+   "material": "M_TR_Feed_Deck"
+  },
+  {
+   "id": "g_veranda_ramp",
+   "door": "E1",
+   "kind": "ramp",
+   "top": [
+    0.2,
+    2.1999999999999997,
+    2.4,
+    4.0
+   ],
+   "dir": "+y",
+   "width": 2.0,
+   "run": 8.0
+  },
+  {
+   "id": "g_E2",
+   "door": "E2",
+   "kind": "ramp",
+   "top": [
+    -14.5,
+    -13.0,
+    4.0,
+    5.5
+   ],
+   "dir": "+x",
+   "width": 1.5,
+   "run": 9.0
+  },
+  {
+   "id": "g_E3",
+   "door": "E3",
+   "kind": "steps",
+   "top": [
+    -21.5,
+    -20.0,
+    -9.9,
+    -8.1
+   ],
+   "dir": "-x",
+   "width": 1.8
+  }
+ ],
+ "anchors": [
+  {
+   "id": "sign_feed",
+   "kind": "sign",
+   "at": [
+    0.012,
+    -4.0,
+    5.38
+   ],
+   "normal": [
+    1,
+    0
+   ],
+   "size": [
+    7.2,
+    0.86
+   ]
+  },
+  {
+   "id": "price_board",
+   "kind": "board",
+   "at": [
+    -6.59,
+    -6.2,
+    1.6
+   ],
+   "normal": [
+    1,
+    0
+   ],
+   "size": [
+    0.9,
+    0.6
+   ]
+  },
+  {
+   "id": "notice_board",
+   "kind": "board",
+   "at": [
+    -0.322,
+    -8.32,
+    1.55
+   ],
+   "normal": [
+    -1,
+    0
+   ],
+   "size": [
+    0.9,
+    0.7
+   ]
+  },
+  {
+   "id": "office_window",
+   "kind": "photo",
+   "at": [
+    -1.35,
+    -2.0,
+    1.575
+   ],
+   "normal": [
+    0,
+    -1
+   ],
+   "size": [
+    1.4,
+    1.05
+   ]
+  }
+ ],
+ "exterior": {
+  "lot": [
+   -24.0,
+   4.0,
+   -12.0,
+   12.0
+  ],
+  "parking": [],
+  "street_view": [
+   14.0,
+   -4.0
+  ],
+  "yard_view": [
+   -26.0,
+   -4.0
+  ]
+ },
+ "views": [
+  {
+   "name": "counter-from-door",
+   "at": [
+    -0.9,
+    -7.0,
+    1.65
+   ],
+   "look": [
+    -5.0,
+    -4.4,
+    1.1
+   ]
+  },
+  {
+   "name": "store-from-D3",
+   "at": [
+    -10.6,
+    -9.0,
+    1.65
+   ],
+   "look": [
+    -16.0,
+    -6.0,
+    1.3
+   ]
+  },
+  {
+   "name": "dock-from-yard",
+   "at": [
+    -11.0,
+    10.5,
+    0.9
+   ],
+   "look": [
+    -15.0,
+    4.0,
+    1.5
+   ]
+  },
+  {
+   "name": "office-to-shop",
+   "at": [
+    -1.45,
+    -0.3,
+    1.25
+   ],
+   "look": [
+    -3.5,
+    -5.5,
+    1.0
+   ]
+  }
+ ],
+ "notes": [
+  "Spec rooms are nominal wall axes (shop and feed store 10 x 10 m, office 6 x 6, packing/staff 6 x 4, loading bay 6 x 10); rects here are the clear insides.",
+  "Packing/staff of the spec is three rects: packing (north), staff nook (open cased arch D_staff, no leaf) and the WC alcove (spec X 1000-1200, Y 800-1000).",
+  "E2 is the loading door: 2.40 x 2.70 m with two plank barn leaves swinging into the bay, start closed.",
+  "closed_entry: \"E3\". Hours 7-18; closed at night with E1 and E2 shut. The intended night way in is the back door E3 (hook latch, openable).",
+  "The veranda front is open (no balustrade): sacks go straight into pickups. The deck edge is 0.5-1.0 m over the street; the runtime decides whether the walker may step off. g_E1 is a 6 m wide run of deck steps (riser 0.175, tread 0.30, material M_TR_Feed_Deck).",
+  "Hitch rails (4x4) stand 0.6 m off the deck edge at bx 3.0 (by -12..-10.3 and -3.7..1.4), modelled from z -2.0 to +0.35; they are in the walls list.",
+  "Terrain wishes: bring the ground to about z -0.30 at the foundation (30 cm plinth showing), a gravel apron 1.5 m wide round the building, wheel ruts in the north yard to the dock, a drip line under the eaves at by -12.45 and 4.45. Grade props not modelled (ground height unknown here): stock tank, 55-gal drums, T-post bundle, pallets by the back wall.",
+  "Night: shop_night (one dim bulb over the till, slot ShopNightGlow) lets the interior read from the street; porch_door is the only porch lamp so the peek stands are half lit; back_lamp has its own slot BackGlow.",
+  "False front: shoulders 5.20, centre panel 6.00 between by -8 and 0 (today's tall front kept); roof underside 4.00 as the spec; ridge sheet about 5.75.",
+  "Roof is a 1:6 gable hidden behind the false front; the feed store and loading bay are open to the trusses (bottom chord underside 4.00).",
+  "Posts in the shop (2) and on the veranda (6) are listed as walls; rails too (veranda north end section 2.4 m, dock, E3 landing).",
+  "The dock, veranda and E3 landing are modelled down to z -2.0; steps and ramps to the terrain are the runtime's (ground_links).",
+  "D_WC is 0.90 m clear (private dead end); every other door is at least 1.20 x 2.20 clear, E1 1.50.",
+  "price_board: blank chalk board modelled on the shop post by the counter; sign_feed is painted (masked texture) on the false front."
+ ]
+}

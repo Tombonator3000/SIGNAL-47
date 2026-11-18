@@ -399,7 +399,9 @@ void FS47TripoNpcs::Update()
   FTransform T = C->GetComponentTransform(); T.SetScale3D(FVector::OneVector);
   if (Slot.bSeated) T.AddToTranslation(FVector(0, 0, -Slot.SeatLowerCm));
   RigRoot->SetWorldTransform(T);
-  FS47ClipPose Clip; Clip.bVisible = C->IsVisible() && Slot.bBound; Clip.Clock = Clock; Clip.Move = ES47Clip::Walk;
+  // (TOWN-REMODEL-20261118: the bake's own flag, not IsVisible: the bake is hidden in the game two lines up, and IsVisible counts that,
+  // so a rig whose bake was hidden before it was first drawn never came: Earl at the rebuilt station's console)
+  FS47ClipPose Clip; Clip.bVisible = C->GetVisibleFlag() && Slot.bBound; Clip.Clock = Clock; Clip.Move = ES47Clip::Walk;
   double Sit = 0;
   const bool bSit = Slot.bSeated || (S47TownDay::SitNow(Slot.Role, Sit) && Sit > .5);
   if (bSit && Slot.Rig->Clips->Has(ES47Clip::Sit)) Clip.Stand = ES47Clip::Sit;

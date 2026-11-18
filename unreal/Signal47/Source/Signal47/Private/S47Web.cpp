@@ -859,6 +859,7 @@ void AS47Web::BeginPlay()
 	S47BeginVehicleViews(this); // VEHICLE-VIEWS-20261118: -S47VehicleViews
 	S47BeginNotebookViews(this); // NOTEBOOK-VIEWS-20261118: -S47NotebookViews
 	S47BeginTownRemodelViews(this); // TOWN-REMODEL-20261118: -S47TownRemodelViews
+	S47BeginTownRemodelTest(this); // TOWN-REMODEL-20261118: -S47TownRemodelTest
 	BeginMotelV2Route();
 	BeginCalicheHomesContract();
 	StartCinemaPostersContract();

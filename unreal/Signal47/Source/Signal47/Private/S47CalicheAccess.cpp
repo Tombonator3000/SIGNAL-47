@@ -182,6 +182,8 @@ bool IsOpen(const FString& Id){const auto* R=Find(Id);return R&&R->bOpen;}
 bool UseDoor(const FString& Id)
 {
  FRoom* R=Find(Id);if(!R)return false;
+ // TOWN-REMODEL-20261118: a rebuilt building outside its hours: locked from outside (never from inside, never its closed_entry).
+ if(R->bRemodel&&!R->bOpen&&S47TownRemodel::MainDoorLocked(R->Id)){if(Main.IsValid()&&Main->UI)Main->UI->Toast(TEXT("Locked."),3);return true;}
  // Ordinary close only: do not enable the closed blocker around its on-foot user.
  // Use the same inflated rectangle/contact tolerance as Walker; Restore/Sync stay authoritative.
  if(R->bOpen&&Main.IsValid()&&Main->Player&&Main->World&&Main->Web&&!Main->World->bDriving
@@ -213,7 +215,7 @@ void Init(US47Main* M)
   It.Label=[Id]
   {
    const FString Visit=Main.IsValid()&&Main->Freeform&&Main->Freeform->IndoorDread?Main->Freeform->IndoorDread->DoorLabel(TEXT("access:")+Id):FString();
-   return !Visit.IsEmpty()?Visit:IsOpen(Id)?FString(TEXT("Close door")):FString(TEXT("Open door"));
+   return !Visit.IsEmpty()?Visit:IsOpen(Id)?FString(TEXT("Close door")):S47TownRemodel::MainDoorLocked(Id)?FString(TEXT("Locked")):FString(TEXT("Open door"));
   };
   It.Use=[Id]
   {
@@ -380,7 +382,7 @@ void Save(const S47J::FObj& State)
 }
 void Restore(const S47J::FObj& State)
 {
- const auto Doors=S47J::Obj(State,TEXT("calicheAccessDoors"));for(FRoom& R:Rooms){R.bOpen=S47J::Bool(Doors,*R.Id,true);Sync(R);}
+ const auto Doors=S47J::Obj(State,TEXT("calicheAccessDoors"));for(FRoom& R:Rooms){R.bOpen=S47J::Bool(Doors,*R.Id,R.bRemodel?R.bOpen:true);Sync(R);} // (a rebuilt building's main door: as its contract starts it when the save has none)
  for(const TCHAR* Door:{TEXT("gasDoor"),TEXT("radioLobbyDoor")})if(AS47Props::IsDoorOpen(Door)!=S47J::Bool(Doors,Door,true))AS47Props::UseDoor(Door);
  S47GasBayDoor::SetOpen(S47J::Bool(Doors,TEXT("gasBay"),false),true); // (a new game's, and an old save's: shut)
  S47Convent::SetBackOpen(S47J::Bool(Doors,TEXT("churchBack"),false),true); // (CHURCH-COLONIAL-20261113: the sacristy's back door, shut in a new game)
