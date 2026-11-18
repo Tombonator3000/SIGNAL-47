@@ -1716,8 +1716,8 @@ void SS47Notebook::Build()
 			];
 		}
 		LeftSlot->SetContent(Lay(Head(TEXT("Album"), Roll), Photos.Num() ? StaticCastSharedRef<SWidget>(Thumbs)
-			: NShots ? SNullWidget::NullWidget : Empty(FString::Printf(TEXT("No exposures yet. Once you have the field camera, %s raises it anywhere."), *S47Keys::Said(TEXT("camera")))), LeftScroll));
-		if (!Photos.Num() && !NShots) Read.Add(FString::Printf(TEXT("No exposures yet. Once you have the field camera, %s raises it anywhere."), *S47Keys::Said(TEXT("camera"))));
+			: NShots ? SNullWidget::NullWidget : Empty(FString::Printf(TEXT("No exposures yet. The field camera lies on the archive bench in the SARO photo lab; take it, and %s raises it anywhere."), *S47Keys::Said(TEXT("camera")))), LeftScroll));
+		if (!Photos.Num() && !NShots) Read.Add(FString::Printf(TEXT("No exposures yet. The field camera lies on the archive bench in the SARO photo lab; take it, and %s raises it anywhere."), *S47Keys::Said(TEXT("camera"))));
 		TSharedRef<SWrapBox> Prints = SNew(SWrapBox).UseAllottedSize(true).InnerSlotPadding(FVector2D(P(22), P(24)));
 		for (int32 I = 0; I < NShots; ++I) Prints->AddSlot()[Entry(Photos.Num() + I, SNew(SBox).Padding(P(8))[Print(I, 214.f, false)])];
 		bRightIsEntries = NShots > 0;
