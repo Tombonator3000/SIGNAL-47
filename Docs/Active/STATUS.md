@@ -1,10 +1,40 @@
 # Gjeldende status for SIGNAL / 47
 
-**Status:** Gjeldende. **Gjelder:** Unreal-utgaven, UE 5.8.4 på Linux/Vulkan. **Sist kontrollert:** 17. november 2026.
+**Status:** Gjeldende. **Gjelder:** Unreal-utgaven, UE 5.8.4 på Linux/Vulkan. **Sist kontrollert:** 18. november 2026.
 
 Dette er den samlede statusinngangen. [TODO](TODO.md) fører åpne oppgaver; [DECISIONS](DECISIONS.md) fører beslutningene som styrer dem. Leveringsrapporter og testbevis dokumenterer et bestemt bygg, ikke automatisk dagens installasjon eller alle senere feil.
 
-## Installert 17. november kl. 17:17 (d98): versjon 0.9.98, `2ad7bced` på `claude/freeform-20261112`
+## Installert 18. november kl. 06:43 (d115): versjon 0.9.115, `151d3b4c` på `claude/freeform-20261112`
+
+Leveransene d99–d115 kom fra kvelden 17. november og natten til 18. november. Alle gikk gjennom flettegaten, pakket, røyktestet som kandidat og installert. Gate: **rask** (bygg og selvtest) for alle unntatt d114 (**full**). **Normalreisen bestod (JOURNEY PASS) på d110 og d114**; de tunge prøvene (mottaker, bevis, regresjon) bestod på d108. Ikke spilt av Tom; ingenting av dette er hørt eller sett av ham.
+
+| Bygg | Versjon | Installert | Gate | Levert |
+|---|---|---|---|---|
+| d99 | 0.9.99 | 17. nov 21:57 | rask | Oppstartsbåndet spilles bare for Tom, ikke for prøver og omstarter; flettet med tittelflyten. |
+| d100 | 0.9.100 | 17. nov 22:24 | rask | Toms spillprøve: tenningsklikk, østfløy og SARO-dører, skjult kildepeiling til den er funnet på øret, notisbok «Done tonight». |
+| d101 | 0.9.101 | 17. nov 23:09 | rask | Toms spillprøve: skjerm og ark, fremkalling viser det små, kartet rammer inn peilelapp og arraystøt. |
+| d102 | 0.9.102 | 17. nov 23:27 | rask | Kua og aggregatet: Reyes-lappen på gamle bein, aggregatet høres. |
+| d103 | 0.9.103 | 17. nov 23:56 | rask | Besøket ved SARO får form og slutt (den lille grå), dører låses ved nøkkelhullet, den høye ved skjermen fra 22:00. |
+| d104 | 0.9.104 | 18. nov 00:19 | rask | Antennemotoren høres, målehastigheten stiger per reparert antenne, nedslagsstedet med krater og glør. |
+| d105 | 0.9.105 | 18. nov 00:39 | rask | Nummersamtalen: nummeret bak på kontrakten høres først i røret. |
+| d106 | 0.9.106 | 18. nov 01:05 | rask | Fotobetaling først etter fremkalling, Dale gir ett råd per oppdrag, peilelapper fører alltid til noe, look86 (filmlook, av som standard). |
+| d107 | 0.9.107 | 18. nov 01:24 | rask | Postbilen er en gratis postjeep fra Libau Media (CC BY 4.0). |
+| d108 | 0.9.108 | 18. nov 01:35 | rask | 1420: Night Line-verten har Earls opprinnelige designede stemme (`radiohost`); `artbell` leses ikke lenger. |
+| d109 | 0.9.109 | 18. nov 02:41 | rask | Reisen: fase 6 på dag 2 rettet. Reisen feilet i fase 6 (opptakets lyd). |
+| d110 | 0.9.110 | 18. nov 03:22 | rask | Hver natts pulsarkort tar opp ekte mottakerlyd; Dales 42 FF_ASK-replikker med stemme. **JOURNEY PASS.** |
+| d111 | 0.9.111 | 18. nov 04:22 | rask | Ny SARO-jeep (Jeep 2): modell, felger, panser, verneboyle og slitasje. Kritikere 5/10 mot Toms firebildeark. |
+| d112 | 0.9.112 | 18. nov 04:34 | rask | Look86 B: synlig 1986-look i farger, nattnivåene beholdt, stjernehimmelen urørt. |
+| d113 | 0.9.113 | 18. nov 04:46 | rask | `M_StationLook` bygd på nytt med himmelmaske og GrainBlack. |
+| d114 | 0.9.114 | 18. nov 06:01 | **full** | Nærkontakt CE-1 til CE-5 etter Hynek; én port for bortføring, ledere følger faren. Full gate og **JOURNEY PASS**. |
+| d115 | 0.9.115 | 18. nov 06:43 | rask | Earl i byen med samme originale stemme (`radiohost-town`, 16 takes, ASR kontrollert); aldri klonen. |
+
+- **Nærkontakt (d114):** reglene står i [DECISIONS](DECISIONS.md#tom-18-november-nærkontakt-ce-1-til-ce-5-og-stemmer). Ikke sett i spillet av Tom.
+- **Jeep 2 (d111):** langt fra Toms firebildeark (kritikere 5/10); neste runde står i [TODO](TODO.md).
+- **Look86 (d106, d112–d113):** av som standard; styrken er ikke vurdert av Tom.
+- **Stemmer:** ingen del av spillet leser en stemmeklon av en virkelig person. 1420 og Earl i byen bruker `radiohost`-bankene. De ubrukte `artbell`-filene ligger fortsatt i pakka.
+- **Feilede forsøk underveis (ikke feil i spillet):** d100 og d102 stoppet på en travel motor, d103 og d107 på selvtest som ble rettet, d106 på en fletting som ble løst. d109-reisen feilet i fase 6 og bestod på d110.
+
+## Tidligere: installert 17. november kl. 17:17 (d98): versjon 0.9.98, `2ad7bced` på `claude/freeform-20261112`
 
 Pakket, røyktestet som kandidat og installert (selvtest OK, 6706 kontroller) på **rask vei**: flettegaten kjørte bygg og selvtest. Mottakerprøven, bevisprøven, regresjonen og normalreisen er ikke kjørt på d98; de kjøres én gang om kvelden. Ikke spilt av Tom.
 

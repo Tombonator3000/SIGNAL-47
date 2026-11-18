@@ -1,8 +1,18 @@
 # Gjeldende beslutninger
 
-**Status:** Gjeldende. **Gjelder:** Retning og arbeidsregler for SIGNAL / 47. **Sist kontrollert:** 6. november 2026.
+**Status:** Gjeldende. **Gjelder:** Retning og arbeidsregler for SIGNAL / 47. **Sist kontrollert:** 18. november 2026.
 
 Dette dokumentet samler beslutninger som ellers ligger spredt i historiske notater. Det dokumenterer føringer, ikke at funksjonene er ferdig implementert. Se [STATUS](STATUS.md) for levering og [TODO](TODO.md) for arbeidet som gjenstår.
+
+## Tom 18. november: nærkontakt CE-1 til CE-5 og stemmer
+
+Kode: `close-encounters-20261118`, installert i d114 (0.9.114). Ikke sett i spillet av Tom.
+
+- **Nærkontakt etter Hynek:** CE-1 (lys nær), CE-2 (spor og virkning på ting), CE-3 (vesen sett). **CE-4 er bortføring.** **CE-5 starter spilleren selv:** sende tilbake gjennom antenna, og lyssignal med bilens frontlykter.
+- **Farlig fra natt 5.** Natt 1–4 sier de seedede kastene nei, som for øvrig nærkontakt.
+- **Før kl. 22 er det sjeldent:** på 18 % av nettene med bortføring (taking nights). Fra kl. 22 gjelder reglene for mørket ute som før.
+- **Én port for bortføring:** alle bortføringer går gjennom samme port, betaling skjer én gang, og lederne følger faren.
+- **Stemmer:** ingen del av spillet leser en stemmeklon av en virkelig person. 1420 (Night Line) og Earl i byen bruker de egne designede bankene `radiohost` og `radiohost-town`. Klonene `artbell` og `artbell-town` leses ikke lenger; filene i pakka venter på Toms avgjørelse (TODO `VOICE-CLONES-20261109`).
 
 ## Tom 17. november: oppstartsbåndet
 
