@@ -71,9 +71,115 @@ namespace
  }
 }
 
+// JEEP2-20261117 (Tom: "Lag nye Jeep"): the truck modelled to his four-view and dashboard references
+// (Tools/tripofleet/jeep2_cab.py, jeep2_body.py; imported by import_jeep2.py into /Game/Licensed/TripoFleet/jeep2).
+// Pivots are the delivery's anchors.json, r8 of 18 Nov (truck metres: x, up, -nose). Bound only when every mesh is there; -S47OldJeep
+// or any missing part leaves the previous Jeep exactly as it was.
+namespace
+{
+ struct FJeep2Part{const TCHAR* Name;FVector At;};
+ const FJeep2Part JEEP2[]={
+  {TEXT("SM_Jeep2_Cab"),FVector(0,0,0)},
+  {TEXT("SM_Jeep2_CabFloor"),FVector(0,0,0)},
+  {TEXT("SM_Jeep2_Seats"),FVector(0,0,0)},
+  {TEXT("SM_Jeep2_Steering"),FVector(-0.41,1.29,0.08)},
+  {TEXT("SM_Jeep2_SpeedFace"),FVector(0,0,0)},
+  {TEXT("SM_Jeep2_FuelFace"),FVector(0,0,0)},
+  {TEXT("SM_Jeep2_TempFace"),FVector(0,0,0)},
+  {TEXT("SM_Jeep2_RadioFace"),FVector(0,0,0)},
+  {TEXT("SM_Jeep2_IgnitionKey"),FVector(-0.104,1.172,-0.121)},
+  {TEXT("SM_Jeep2_Toggle0"),FVector(-0.013,1.19,-0.123)},
+  {TEXT("SM_Jeep2_Toggle1"),FVector(0.054,1.19,-0.123)},
+  {TEXT("SM_Jeep2_Toggle2"),FVector(0.117,1.19,-0.123)},
+  {TEXT("SM_Jeep2_Toggle3"),FVector(0.177,1.19,-0.123)},
+  {TEXT("SM_Jeep2_SwitchLights"),FVector(-0.708,1.305,-0.121)},
+  {TEXT("SM_Jeep2_KnobPull"),FVector(-0.708,1.2,-0.127)},
+  {TEXT("SM_Jeep2_RadioKnobVolume"),FVector(0.28832,1.3202,-0.116)},
+  {TEXT("SM_Jeep2_RadioKnobTune"),FVector(0.59042,1.3202,-0.116)},
+  {TEXT("SM_Jeep2_CBKnobSquelch"),FVector(0.51252,1.19288,-0.116)},
+  {TEXT("SM_Jeep2_CBMic"),FVector(0.7,1.262,-0.1)},
+  {TEXT("SM_Jeep2_CBCord"),FVector(0,0,0)},
+  {TEXT("SM_Jeep2_TurnStalk"),FVector(-0.44,1.23104,-0.00688)},
+  {TEXT("SM_Jeep2_PedalClutch"),FVector(-0.6,1.05,-0.27)},
+  {TEXT("SM_Jeep2_PedalBrake"),FVector(-0.46,1.05,-0.27)},
+  {TEXT("SM_Jeep2_PedalGas"),FVector(-0.3,0.615,-0.03)},
+  {TEXT("SM_Jeep2_GearLever"),FVector(-0.02,0.77,0.2)},
+  {TEXT("SM_Jeep2_TransferLever"),FVector(0.15,0.755,0.1)},
+  {TEXT("SM_Jeep2_WiperL"),FVector(-0.39,1.449,-0.3682)},
+  {TEXT("SM_Jeep2_WiperR"),FVector(0.18,1.449,-0.3682)},
+  {TEXT("SM_Jeep2_SpareWheel"),FVector(0.33,1.13,2.075)}};
+ // The four-view's 2.2 m wheelbase: the front axle 0.41 m further back than the Tripo body's, the rear where it was; hubs symmetric.
+ const TCHAR* JEEP2_WHEELS[]={TEXT("SM_Jeep2_WheelFL"),TEXT("SM_Jeep2_WheelFR"),TEXT("SM_Jeep2_WheelRL"),TEXT("SM_Jeep2_WheelRR")};
+ const FVector JEEP2_HUBS[]={FVector(-.75,.445,-.95),FVector(.75,.445,-.95),FVector(-.75,.445,1.249),FVector(.75,.445,1.249)};
+ const double JEEP2_RADIUS=.445;
+ UStaticMesh* Jeep2Asset(const TCHAR* Name){return Asset(TEXT("jeep2"),Name);}
+}
+TUniquePtr<FS47Fleet> FS47TripoFleet::InstallJeep2(AS47Web* W,FS47Truck& T)
+{
+ {
+  if(FParse::Param(FCommandLine::Get(),TEXT("S47OldJeep"))||!T.Group||!T.Body||!T.Cab)return {};
+  UStaticMesh* BodyMesh=Jeep2Asset(TEXT("SM_Jeep2_Body"));if(!BodyMesh)return {};
+  TArray<UStaticMesh*> Cab,Wheels;
+  for(const FJeep2Part& P:JEEP2)Cab.Add(Jeep2Asset(P.Name));
+  for(const TCHAR* Name:JEEP2_WHEELS)Wheels.Add(Jeep2Asset(Name));
+  UMaterialInterface* LiveGauge=W->SharedMid(W->Material(T.Path+TEXT(".m.gauge")).Id);
+  if(!LiveGauge||Cab.Contains(nullptr)||Wheels.Contains(nullptr))return {};
+  // The live needles, keys and compass card stay (S47Truck places them on the new dash); every other old mesh is retired.
+  TSet<int32> Keep;
+  for(const TCHAR* Key:{TEXT("needles"),TEXT("keys"),TEXT("compass.card")})
+  {
+   const FS47Obj O=W->Obj(T.Path+TEXT(".")+Key);if(!O)return {};
+   Keep.Add(FString(Key)==TEXT("needles")||FString(Key)==TEXT("compass.card")?O.Parent().I:O.I);
+  }
+  TArray<int32> Old;
+  for(FS47Obj R:{T.Body,T.Shell,T.Cab,W->Obj(T.Path+TEXT(".wheels"))})R.Traverse([&](FS47Obj O)
+  {
+   const auto* N=W->Node(O.I);if(!N||!N->Comp.IsValid()||!N->Comp->IsA<UStaticMeshComponent>())return;
+   bool Retain=false;for(int32 K:Keep)Retain|=Within(W,O.I,K);if(!Retain)Old.AddUnique(O.I);
+  });
+  auto F=MakeUnique<FS47Fleet>();F->Web=W;F->RetiredNodes=Old;F->bTripoJeep=true;F->bJeep2=true;
+  auto Fail=[&](){for(auto& Made:F->NativeParts)if(Made.IsValid())Made->DestroyComponent();return TUniquePtr<FS47Fleet>();};
+  auto* C=Part(W,BodyMesh,T.Body.I,TEXT("jeep2:body:")+T.Path);if(!C)return {};
+  F->NativeParts.Add(C);
+  for(int32 I=0;I<4;++I)
+  {
+   auto* P=Part(W,Wheels[I],T.Body.I,FString::Printf(TEXT("jeep2:wheel:%s:%d"),*T.Path,I),JEEP2_HUBS[I]);if(!P)return Fail();
+   F->NativeParts.Add(P);F->WheelParts.Add(P);F->WheelAt.Add(JEEP2_HUBS[I]);F->WheelRadius.Add(JEEP2_RADIUS);F->ExpectedWheels.Add(P->GetRelativeTransform());
+  }
+  F->bJeepWheels=true;
+  for(int32 I=0;I<UE_ARRAY_COUNT(JEEP2);++I)
+  {
+   auto* P=Part(W,Cab[I],T.Body.I,FString::Printf(TEXT("jeep2:cab:%s:%d"),*T.Path,I),JEEP2[I].At);if(!P)return Fail();
+   const FString Name=JEEP2[I].Name;
+   // the four live faces crop the truck's own dash canvas, as the previous cab's did
+   if(Name.EndsWith(TEXT("Face")))for(int32 K=0;K<P->GetNumMaterials();++K)P->SetMaterial(K,LiveGauge);
+   if(Name==TEXT("SM_Jeep2_Steering"))F->JeepSteering=W->ObjAt(W->NodeOf(P));
+   F->NativeParts.Add(P);
+  }
+  F->bJeepCab=true;
+  // head and tail lenses are their own slots (M_Jeep2_HeadLens, M_Jeep2_TailRed), switched by the same two parameters
+  FMaterialParameterInfo Head(TEXT("S47Headlamp"));
+  for(int32 I=0;I<C->GetNumMaterials();++I)
+  {
+   UMaterialInterface* Material=C->GetMaterial(I);FLinearColor MaskDefault;
+   if(Material&&Material->GetVectorParameterValue(Head,MaskDefault))if(auto* Mid=C->CreateDynamicMaterialInstance(I))F->HeadMids.Add(Mid);
+  }
+  if(F->HeadMids.IsEmpty())return Fail();
+  for(int32 I:Old)W->ObjAt(I).SetVisible(false);
+  T.DriverEye=FVector(-.41,1.70,.65);
+  F->JeepHeadlamps[0]=FVector(-.555,.955,-1.65);F->JeepHeadlamps[1]=FVector(.555,.955,-1.65);
+  T.FitJeepCab(true);F->Steer(0);
+  F->bReady=true;
+  if(T.Path==TEXT("world.saroTruck"))PreserveSideTruck(W);
+  UE_LOG(LogS47TripoFleet,Display,TEXT("S47: Jeep 2 installed %s: modelled cab and dashboard, body, four wheels on the 2.2 m wheelbase; %d legacy meshes retired"),*T.Path,Old.Num());
+  return F;
+ }
+}
+
 TUniquePtr<FS47Fleet> FS47TripoFleet::InstallJeep(AS47Web* W,FS47Truck& T)
 {
  if(!W||T.Path==TEXT("world.oldTruck")||FParse::Param(FCommandLine::Get(),TEXT("S47LegacyFleet")))return {};
+ if(auto New=InstallJeep2(W,T))return New;
  const TCHAR* CabNames[]={TEXT("SM_TripoJeep_InteriorBody"),TEXT("SM_TripoJeep_Interior"),TEXT("SM_TripoJeep_Steering"),TEXT("SM_TripoJeep_SpeedFace"),TEXT("SM_TripoJeep_FuelFace"),TEXT("SM_TripoJeep_TempFace"),TEXT("SM_TripoJeep_RadioFace")};
  TArray<UStaticMesh*> CabMeshes;for(const TCHAR* Name:CabNames)CabMeshes.Add(Asset(TEXT("classic_jeep"),Name));
  UMaterialInterface* LiveGauge=W->SharedMid(W->Material(T.Path+TEXT(".m.gauge")).Id);

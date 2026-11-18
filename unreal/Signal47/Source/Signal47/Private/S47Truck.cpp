@@ -81,7 +81,7 @@ public:
 	virtual FVector2D ComputeDesiredSize(float) const override { return FVector2D(512, 256); }
 	FString Clock;
 	double RadioX = 214;
-	bool bRadioOn = false, bJeep = false;
+	bool bRadioOn = false, bJeep = false, bJeep2 = false;
 	double Miles = S47_ODOMETER_OUT;
 
 	virtual int32 OnPaint(const FPaintArgs&, const FGeometry& G, const FSlateRect&, FSlateWindowElementList& Out, int32 Layer, const FWidgetStyle&, bool) const override
@@ -90,7 +90,9 @@ public:
 		const FLinearColor Glow = Css(160, 255, 200, 0.45f);
 		Box(G, Out, Layer, 0, 0, 512, 256, CssHex(0x060707));
 		// the dials, with their glow
-		Dial(G, Out, Layer + 1, 256, 88, 70, -120, 120, 34, TEXT("MPH"), { { 0, TEXT("0") }, { 10 / 85.0, TEXT("10") }, { 20 / 85.0, TEXT("20") }, { 30 / 85.0, TEXT("30") }, { 40 / 85.0, TEXT("40") }, { 50 / 85.0, TEXT("50") }, { 60 / 85.0, TEXT("60") }, { 70 / 85.0, TEXT("70") }, { 80 / 85.0, TEXT("80") } }, MARK, Glow);
+		// JEEP2-20261117: the new cab's speedometer reads 0 to 100 (Tom's dashboard reference), on the same face and sweep
+		if (bJeep2) Dial(G, Out, Layer + 1, 256, 88, 70, -120, 120, 40, TEXT("MPH"), { { 0, TEXT("0") }, { 0.1, TEXT("10") }, { 0.2, TEXT("20") }, { 0.3, TEXT("30") }, { 0.4, TEXT("40") }, { 0.5, TEXT("50") }, { 0.6, TEXT("60") }, { 0.7, TEXT("70") }, { 0.8, TEXT("80") }, { 0.9, TEXT("90") }, { 1, TEXT("100") } }, MARK, Glow, 11);
+		else Dial(G, Out, Layer + 1, 256, 88, 70, -120, 120, 34, TEXT("MPH"), { { 0, TEXT("0") }, { 10 / 85.0, TEXT("10") }, { 20 / 85.0, TEXT("20") }, { 30 / 85.0, TEXT("30") }, { 40 / 85.0, TEXT("40") }, { 50 / 85.0, TEXT("50") }, { 60 / 85.0, TEXT("60") }, { 70 / 85.0, TEXT("70") }, { 80 / 85.0, TEXT("80") } }, MARK, Glow);
 		Dial(G, Out, Layer + 1, 88, 98, 40, -60, 60, 4, TEXT("FUEL"), { { 0, TEXT("E") }, { 0.5, TEXT("1/2") }, { 1, TEXT("F") } }, MARK, Glow);
 		Dial(G, Out, Layer + 1, 424, 98, 40, -60, 60, 4, TEXT("TEMP"), { { 0, TEXT("C") }, { 1, TEXT("H") } }, MARK, Glow);
 		// the gear selector and the dark warning lamps
@@ -169,7 +171,7 @@ private:
 	}
 	// truckTextures.ts dial: ticks, labels and the name
 	void Dial(const FGeometry& G, FSlateWindowElementList& Out, int32 Layer, double Dx, double Dy, double R, double From, double To, int32 Ticks, const TCHAR* Name,
-		std::initializer_list<TPair<double, const TCHAR*>> Labels, const FLinearColor& MARK, const FLinearColor& Glow) const
+		std::initializer_list<TPair<double, const TCHAR*>> Labels, const FLinearColor& MARK, const FLinearColor& Glow, int32 LabelSize = 0) const
 	{
 		auto At = [&](double F, double Rad) { const double A = (From + (To - From) * F) * UE_DOUBLE_PI / 180; return FVector2D(Dx + FMath::Sin(A) * Rad, Dy - FMath::Cos(A) * Rad); };
 		const FLinearColor Soft(Glow.R, Glow.G, Glow.B, Glow.A * 0.5f);
@@ -180,7 +182,7 @@ private:
 			Line(G, Out, Layer, P0.X, P0.Y, P1.X, P1.Y, (bMajor ? 2.4 : 1.3) + 2, Soft);
 			Line(G, Out, Layer + 1, P0.X, P0.Y, P1.X, P1.Y, bMajor ? 2.4 : 1.3, MARK);
 		}
-		const FSlateFontInfo F = S47Style::Display(R > 50 ? 15 : 13);
+		const FSlateFontInfo F = S47Style::Display(LabelSize > 0 ? LabelSize : (R > 50 ? 15 : 13));
 		for (const TPair<double, const TCHAR*>& L : Labels) { const FVector2D P = At(L.Key, R - (R > 50 ? 21 : 16)); Text(G, Out, Layer + 1, L.Value, P.X, P.Y, F, MARK, Glow); }
 		Text(G, Out, Layer + 1, Name, Dx, Dy + (R > 50 ? 26 : 16), S47Style::Display(11), MARK, Glow);
 	}
@@ -405,26 +407,27 @@ void FS47Truck::CopyCab(const FS47Truck& O)
 	Update(0, 0, O.WheelAngle);   // the needles drawn where they are now, in this frame
 }
 
-void FS47Truck::FitJeepCab()
+void FS47Truck::FitJeepCab(bool bNewJeep)
 {
  if(bJeepCab||!Needles||!Keys||!CompassCard)return;
- bJeepCab=true;
+ bJeepCab=true;bJeep2=bNewJeep;
  // The retained needle parent is a group, not the old rectangular face. Its
  // transform becomes truck-local so each new circular dial has its own pivot.
  FS47Obj Parent=Needles.Parent();Parent.SetPosition(FVector::ZeroVector);Parent.SetRotation(FVector::ZeroVector);
  Needles.SetPosition(FVector::ZeroVector);Needles.SetRotation(FVector::ZeroVector);
- for(int32 I=0;I<4;++I){Lamps[I].SetPosition(FVector(-.23+.07*I,1.115,-.122));Lamps[I].SetRotation(FVector::ZeroVector);}
- Keys.SetPosition(FVector(-.30,1.14,-.08));
+ // JEEP2-20261117: the new dash has its lamp bezels left of the ignition and the key in the middle (anchors.json)
+ for(int32 I=0;I<4;++I){Lamps[I].SetPosition(bJeep2?FVector(-.30+.045*I,1.20,-.127):FVector(-.23+.07*I,1.115,-.122));Lamps[I].SetRotation(FVector::ZeroVector);}
+ Keys.SetPosition(bJeep2?FVector(-.104,1.16,-.11):FVector(-.30,1.14,-.08));
  FS47Obj CompassBase=CompassCard.Parent();CompassBase.SetPosition(FVector(-.28,1.530,-.20));
  const FQuat CompassQ=Euler(0,-.151765,0);CompassBase.SetQuaternion(CompassQ);
  Needles.SetInstance(3,FVector(-.28,1.530,-.20)+CompassQ.RotateVector(FVector(0,-.42*.0425,.043)),CompassQ,FVector(.7,.0425,.6));
- if(Dash){Dash->bJeep=true;DrawDash();}
+ if(Dash){Dash->bJeep=true;Dash->bJeep2=bJeep2;DrawDash();}
  Update(0,0);
 }
 
 void FS47Truck::SetDash(double Mph, double Rpm, const FString& Clock, double Fuel)
 {
-	Gauge.TSpeed = FMath::Clamp(Mph / 85, 0.0, 1.0);
+	Gauge.TSpeed = FMath::Clamp(Mph / (bJeep2 ? 100.0 : 85.0), 0.0, 1.0);
 	Gauge.TFuel = FMath::Clamp(Fuel, 0.0, 1.0);
 	Gauge.TTemp = Rpm > 100 ? 0.5 + FMath::Min(0.06, Rpm / 60000) : 0.15;
 	ClockWanted = Clock;
@@ -624,9 +627,12 @@ void FS47Truck::Update(double Dt, double Speed, double InWheelAngle)
 	if(bJeepCab)
 	{
 		// Authored circular Jeep faces use the same live atlas and signal ranges.
-		const FVector Centres[]={FVector(-.04,1.26,-.122),FVector(.16,1.31,-.122),FVector(.28,1.31,-.122)};
+		// JEEP2-20261117: speedometer in the middle, fuel and temperature in the steering wheel's upper gap (anchors.json dials)
+		const FVector Old[]={FVector(-.04,1.26,-.122),FVector(.16,1.31,-.122),FVector(.28,1.31,-.122)};
+		const FVector New[]={FVector(-.04,1.318,-.122),FVector(-.402,1.325,-.122),FVector(-.310,1.325,-.122)};
+		const FVector* Centres=bJeep2?New:Old;
 		const double Angles[]={-120+240*G.Speed,-60+120*G.Fuel,-60+120*G.Temp};
-		const double Lengths[]={.095*(70./74.)*.88,.036*(40./44.)*.88,.036*(40./44.)*.88};
+		const double Lengths[]={(bJeep2?.079:.095)*(70./74.)*.88,.036*(40./44.)*.88,.036*(40./44.)*.88};
 		for(int32 I=0;I<3;++I)Needles.SetInstance(I,Centres[I],FQuat(FVector(0,0,1),-Angles[I]*UE_DOUBLE_PI/180),FVector(1,Lengths[I],1),I==2);
 	}
 	else
@@ -664,8 +670,9 @@ bool FS47Truck::RadioHit(const FVector& From, const FVector& Dir, double Far) co
 {
 	// the faceplate's hit box: 0.46 x 0.14 x 0.09 at (0.14, 1.06, -0.4) in the cab, tipped 0.2 back
 	const FQuat Box = bJeepCab?FQuat::Identity:Euler(0.2, 0, 0);
-	const FVector C=bJeepCab?FVector(.20,1.095,-.125):FVector(0.14,1.06,-0.4)+(TripoJeep()?FVector(0,.115,.242):FVector::ZeroVector);
-	const FVector Half=bJeepCab?FVector(.15,.028125,.025):FVector(.23,.07,.045);
+	// JEEP2-20261117: the new radio is on the right of the dash (anchors.json radio.hit_centre_three_m / hit_half_m)
+	const FVector C=bJeep2?FVector(.435,1.331,-.116):bJeepCab?FVector(.20,1.095,-.125):FVector(0.14,1.06,-0.4)+(TripoJeep()?FVector(0,.115,.242):FVector::ZeroVector);
+	const FVector Half=bJeep2?FVector(.19,.054,.03):bJeepCab?FVector(.15,.028125,.025):FVector(.23,.07,.045);
 	return BoxHit(From, Dir, Far, C, Half, Box);
 }
 
@@ -678,7 +685,8 @@ bool FS47Truck::IgnitionHit(const FVector& From, const FVector& Dir, double Far)
 	double TKey = 0;
 	if (!BoxHit(From, Dir, Far, IgnitionAt(), FVector(.03, .03, .03), FQuat::Identity, &TKey)) return false;
 	if (!bJeepCab) return true;
-	// the authored Jeep wheel (S47TripoFleet: hub (-.41, 1.29, .08), axis three (0, .5615, .8275), rim radius .185)
+	// the authored Jeep wheel (S47TripoFleet: hub (-.41, 1.29, .08), axis three (0, .5615, .8275), rim radius .185;
+	// JEEP2-20261117: Jeep 2's SM_Jeep2_Steering has the same hub, axis and rim, anchors.json wheel)
 	const FVector Hub(-.41, 1.29, .08), Axis = FVector(0, .561501419, .827475774).GetSafeNormal();
 	const FVector O = WorldToLocal(From), D = Quat().UnrotateVector(Dir);
 	const double Dn = FVector::DotProduct(D, Axis);
@@ -691,11 +699,15 @@ bool FS47Truck::IgnitionHit(const FVector& From, const FVector& Dir, double Far)
 
 FVector FS47Truck::IgnitionAt() const
 {
+	// JEEP2-20261117: the modelled key in Jeep 2's barrel (SM_Jeep2_IgnitionKey, bounds centre (-.106, 1.172, -.103))
+	if (bJeep2) return FVector(-.106, 1.172, -.103);
 	return Keys ? WorldToLocal(Keys.WorldPosition()) + FVector(0, -.015, 0) : FVector::ZeroVector;
 }
 
 bool FS47Truck::CbHit(const FVector& From, const FVector& Dir, double Far) const
 {
+	// JEEP2-20261117: Jeep 2's own CB set under its radio (anchors.json cb.hit_centre_three_m / hit_half_m)
+	if (bJeep2) return BoxHit(From, Dir, Far, FVector(.435, 1.208, -.116), FVector(.19, .054, .03), FQuat::Identity);
 	// CB-IN-CAB-20261117: the set as InstallCbSet hangs it (20.9 x 7.7 x 25 cm, its face toward the seat)
 	if (!CbSet) return false;
 	return BoxHit(From, Dir, Far, FVector(.10, .995, -.09), FVector(.11, .05, .13), FQuat::Identity);
@@ -706,7 +718,8 @@ void FS47Truck::InstallCbSet()
 	// CB-IN-CAB-20261117 (Tom, d98): the Cobra 139 mobile set (free model, CC BY, credited) hung under the dash lip right of the
 	// column, as a 1986 work truck's was: below the AM radio, clear of the shifters, its face tipped a little up to the driver.
 	// Truck-local metres (Y up, nose -Z); the mesh's face is its +Y (glTF +Z), which is three's +Z, toward the seat.
-	if (!Web || !Body || CbSet) return;
+	// JEEP2-20261117: Jeep 2's dash has its CB modelled in (SM_Jeep2_CBMic, SM_Jeep2_CBKnobSquelch); no second set.
+	if (!Web || !Body || CbSet || bJeep2) return;
 	const FString Name = TEXT("cb:") + Path;
 	if (FS47Obj Old = Body.Find(Name)) { CbSet = Old; return; }
 	UStaticMesh* Set = LoadObject<UStaticMesh>(nullptr, TEXT("/Game/Free/Radio/cb_cobra_139/StaticMeshes/cb_cobra_139.cb_cobra_139"));
@@ -774,7 +787,9 @@ bool FS47Truck::AuditProductionArt(TArray<FString>& Lines)const
   auto Ray=[&](const FVector& To){return Quat().RotateVector(To-DriverEye).GetSafeNormal();};
   Check(IgnitionHit(Eye,Ray(Key),1.6),TEXT("a click on the key in the ignition turns it"));
   Check(!IgnitionHit(Eye,Ray(Rim),1.6),TEXT("a click on the steering wheel's rim in front of the key is not the key"));
-  if(CbSet)Check(CbHit(Eye,Ray(FVector(.10,.995,-.09)),1.6)&&!CbHit(Eye,Ray(Rim),1.6),TEXT("a click on the CB set under the dash finds it, the wheel does not"));
+  // JEEP2-20261117: Jeep 2's modelled CB under its radio, no Cobra set beside it
+  if(bJeep2)Check(!CbSet&&CbHit(Eye,Ray(FVector(.435,1.208,-.116)),1.6)&&!CbHit(Eye,Ray(Rim),1.6),TEXT("a click on Jeep 2's modelled CB under the radio finds it, the wheel does not"));
+  else if(CbSet)Check(CbHit(Eye,Ray(FVector(.10,.995,-.09)),1.6)&&!CbHit(Eye,Ray(Rim),1.6),TEXT("a click on the CB set under the dash finds it, the wheel does not"));
   else Lines.Add(TEXT("NOTE truck CB set: cb_cobra_139 not imported; no set under the dash"));
  }
  if(Bobble)Ok&=Bobble->Audit(Lines,bDriving,M&&M->IsFreeform());
