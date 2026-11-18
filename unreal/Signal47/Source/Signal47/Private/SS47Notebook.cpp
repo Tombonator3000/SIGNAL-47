@@ -1988,6 +1988,10 @@ void SS47Notebook::BuildRight()
 		if (N && !N->Tag.IsEmpty()) Row(TEXT("DETAILS"), N->Tag); // TASKS-TEN-20261113 (change 9)
 		if (N && !N->When.IsEmpty()) Row(TEXT("WHEN"), N->When);
 		FString Where = N ? N->Where : FString();
+		// NOTEBOOK-FIX2-20261118: a SARO room's sign alone ("TRACKING") read as a kind of work; said as the place it is
+		static const TMap<FString, FString> SaroRooms = { { TEXT("TRACKING"), TEXT("SARO / TRACKING (right PC)") }, { TEXT("OPS"), TEXT("SARO / OPS") },
+			{ TEXT("CASE BOARD"), TEXT("SARO / CASE BOARD") }, { TEXT("ARRAY STATUS"), TEXT("SARO / ARRAY STATUS") } };
+		if (const FString* Room = SaroRooms.Find(Where.TrimStartAndEnd().ToUpper())) Where = *Room;
 		if (W && !W->Location.IsEmpty()) Where = Where.IsEmpty() ? W->Location : Where + TEXT(" / ") + W->Location;
 		Row(TEXT("WHERE"), Where, X.Map ? TFunction<void()>([this] { Show(TEXT("map")); }) : TFunction<void()>(), TEXT("MAP"));
 		FString Why = N ? N->Why : FString();
