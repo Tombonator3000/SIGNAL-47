@@ -837,7 +837,7 @@ void FS47FarmSite::StepVisit(double Dt,double Dist)
   {
    {const bool bSeenBefore=bVisitSeen;bVisitSeen|=I.bRendered;if(!bSeenBefore&&bVisitSeen&&!bTestNoticed)FS47Happenings::TellOther(M,TEXT("visit"),Place);} // M1-MEASURE-20261113
    // FIELD-CHASE-20261114: never without the sign first (their hunt's start was shown, a few seconds ago)
-   if(I.State==FS47RoswellBrain::EState::Contact&&!bDriving&&ChaseSignAge>=FS47FieldChase::TakeAfterSign){G->DevClear();Tk->TakeNow(Who,Title);bVisitTaken=true;return;}
+   if(I.State==FS47RoswellBrain::EState::Contact&&!bDriving&&ChaseSignAge>=FS47FieldChase::TakeAfterSign){G->DevClear();if(Tk->TakeNow(Who,Title))bVisitTaken=true;else EndVisit(false);return;} // CLOSE-ENCOUNTERS-20261118: refused by the gate, the scare ends there
   }
  }
  else
@@ -910,7 +910,7 @@ void FS47FarmSite::StepVisit(double Dt,double Dist)
   const bool bLampFirst=VisitWho==2&&!bFreezeTried&&M->Night&&M->Night->Flashlight&&M->Night->Flashlight->bOn;
   if(VisitWho==2&&BodyClock>=TallStands&&VisitRounds<2&&!bDriving&&(!bChaseOn||bTestNoticed||Chase.MayTake())&&!Tk->Busy()&&!RuleBreak.Active()&&FreezeLeft<=0&&To<(VisitRounds==0?(bLampFirst?14.:26.):10.)&&Tk->Begin(Who,Title))++VisitRounds;
   // FIELD-CHASE-20261114: only in a hunt whose start was shown a few seconds ago, with the player in its sight: never out of nowhere.
-  if(To<(VisitWho==1?1.9:1.5)&&!bDriving&&(!bChaseOn||bTestNoticed||Chase.MayTake())){HideBody();Tk->TakeNow(Who,Title);bVisitTaken=true;return;}
+  if(To<(VisitWho==1?1.9:1.5)&&!bDriving&&(!bChaseOn||bTestNoticed||Chase.MayTake())){HideBody();if(Tk->TakeNow(Who,Title))bVisitTaken=true;else EndVisit(false);return;} // CLOSE-ENCOUNTERS-20261118: refused, gone, nobody taken
  }
  // Away from the place, it lets go.
  if(bAway||Dist>80||VisitPatience<=0)EndVisit(false);

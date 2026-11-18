@@ -1,3 +1,4 @@
+#include "S47CloseEncounter.h"
 #include "S47Taken.h"
 #include "S47DirectorCam.h"
 #include "S47DevWaves.h"
@@ -88,8 +89,20 @@ bool FS47Taken::Indoors() const
  return M->Web->GetWorld()->LineTraceSingleByChannel(Hit,S47Three::ToUE(Eye),S47Three::ToUE(Eye+FVector(0,9,0)),ECC_Visibility,Q);
 }
 
-bool FS47Taken::Begin(ES47Taker Who,const FString& Title,bool bOnlyDread)
+bool FS47Taken::Gate(bool bForced)
 {
+ ++GateAsked;
+ const FS47FreeformSession* F=GateSession?GateSession:M?M->Freeform.Get():nullptr;
+ if(bForced||!F||!F->RulesLive())return true;
+ const double C=F->Clock();
+ if(S47CloseEncounter::TakingMay(F->Seed(),FS47FreeformSession::NightOf(C),FS47Happenings::NightHour(C)))return true;
+ ++GateRefused;
+ UE_LOG(LogTemp,Display,TEXT("S47: taken: not tonight, not at this hour (night %d, %.2f h); the meeting ends without it"),FS47FreeformSession::NightOf(C),FS47Happenings::NightHour(C));
+ return false;
+}
+bool FS47Taken::Begin(ES47Taker Who,const FString& Title,bool bOnlyDread,bool bForced)
+{
+ if(Now==EStage::None&&!Gate(bForced))return false; // CLOSE-ENCOUNTERS-20261118
  if((S47DirectorCam::On(M)||FS47DevWaves::On(M)))return false; // DIRECTOR-MODE-01: nobody is taken while the director's camera flies
  if(Busy()||!M||!M->Player||!M->Freeform||(M->World&&M->World->bDriving))return false;
  if(!RulesAllow(M))return false;
@@ -109,8 +122,9 @@ bool FS47Taken::Begin(ES47Taker Who,const FString& Title,bool bOnlyDread)
  return bFlood;
 }
 
-bool FS47Taken::BeginOver(ES47Taker Who,const FString& Title,const FVector& Over)
+bool FS47Taken::BeginOver(ES47Taker Who,const FString& Title,const FVector& Over,bool bForced)
 {
+ if(Now==EStage::None&&!Gate(bForced))return false; // CLOSE-ENCOUNTERS-20261118
  if((S47DirectorCam::On(M)||FS47DevWaves::On(M)))return false; // DIRECTOR-MODE-01
  if(Busy()||!M||!M->Player||!M->Freeform||(M->World&&M->World->bDriving)||Indoors())return false;
  if(!RulesAllow(M))return false;
@@ -130,8 +144,10 @@ bool FS47Taken::BeginOver(ES47Taker Who,const FString& Title,const FVector& Over
  return true;
 }
 
-bool FS47Taken::TakeNow(ES47Taker Who,const FString& Title)
+bool FS47Taken::TakeNow(ES47Taker Who,const FString& Title,bool bForced)
 {
+ // CLOSE-ENCOUNTERS-20261118: from nothing (a body reaching the player) it asks the gate; once begun, Begin or BeginOver asked it.
+ if(Now==EStage::None&&!Gate(bForced))return false;
  if(Now==EStage::None&&(S47DirectorCam::On(M)||FS47DevWaves::On(M)))return false; // DIRECTOR-MODE-01: not from nothing (director mode is never entered with one under way)
  if(!M||!M->Player||!M->Freeform)return false;
  if(Now==EStage::Lift||Now==EStage::Away)return false;

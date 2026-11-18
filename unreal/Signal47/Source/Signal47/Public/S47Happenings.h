@@ -129,6 +129,13 @@ public:
  // drawn or not, and its hour. R null: the numbers given. Pure on its inputs.
  static bool DrawOne(const class FS47Rhythm* R,int32 Seed,int32 Night,const TCHAR* Id,uint32 Salt,int32 FirstNight,float Usual,double From,double Span,float AtLeast,double& OutHour);
  static constexpr uint32 SaltHorizon=0x484f525au,SaltDishes=0x44534c54u;
+ // CLOSE-ENCOUNTERS-20261118 (S47CloseEncounter.h): PlanTonight's own draws, by themselves, so that the self-test draws the same
+ // nights. DrawPlain: every event with a draw of its own (bCalm keeps to what a calm night has; bNoLanding: no landing noticed yet).
+ // DrawShapes: the night's one danger slot's shapes, at the slot's hour (Out, the county's, when it has one; else At), and never a
+ // shape that can show one of them or take the player (CE-3, CE-4) before S47CloseEncounter::LateHour. True: a shape was planned.
+ static void DrawPlain(const class FS47Rhythm* R,int32 Seed,int32 Night,bool bCalm,bool bNoLanding,TMap<FString,double>& Out);
+ // FirstAt: the earliest hour a shape was planned at (the build-up leads to it, PlanTonight), untouched when none.
+ static bool DrawShapes(const class FS47Rhythm* R,int32 Seed,int32 Night,double At,double Out,bool bEcho,TMap<FString,double>& Into,double* FirstAt=nullptr);
  // A record one of these leaves (FS47FreeformCases, FieldRecordKept, the 30-day assessment). Humour and pay are not.
  static bool IsNightFinding(const FString& Id);
  // Its kind, for counting kinds: "cattle_ring_d4" -> "cattle_ring".
@@ -699,6 +706,10 @@ private:
  TArray<FString> FigureSeen;
  double FigureSeenFor=0;int32 FigureStageSeen=-1;
  void StepCar(double Dt);
+ // CLOSE-ENCOUNTERS-20261118 (CE-5): the flashlight's flashes at lights over a place (not saved: a pattern is seconds long), and the
+ // lights' answer, blinked back (SignalBack: dark and bright steps still to come, at SignalNext, main's seconds).
+ void StepSignal();
+ int32 SignalFlashes=0,SignalBack=0;double SignalLast=-1,SignalNext=0;bool bSignalLamp=false;
  void StepCattle(double Dt);
  void StepLanding(double Dt);
  void StepHitcher(double Dt);

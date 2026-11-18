@@ -1041,7 +1041,7 @@ namespace
    {
     if(DoorStep==0)
     {
-     if(!F.Taken->Begin(ES47Taker::Roswell,TEXT("the door test")))return Fail(TEXT("the test needs something bigger"));
+     if(!F.Taken->Begin(ES47Taker::Roswell,TEXT("the door test"),false,true))return Fail(TEXT("the test needs something bigger"));
      DoorStep=1;DreadAt=Elapsed;return true;
     }
     if(Visit.Active()){if(Elapsed-DreadAt>2)return Fail(TEXT("it gives way at once"));return true;}
@@ -1071,7 +1071,7 @@ namespace
      }
      if(bSeen&&!Visit.SawItOpen())return true;
      if(!bSeen&&Visit.SawItOpen())return Fail(TEXT("behind the player's back nobody saw it"));
-     if(!F.Taken->Begin(ES47Taker::Roswell,TEXT("the door test")))return Fail(TEXT("the test needs something bigger"));
+     if(!F.Taken->Begin(ES47Taker::Roswell,TEXT("the door test"),false,true))return Fail(TEXT("the test needs something bigger"));
      DoorStep=1;DreadAt=Elapsed;return true;
     }
     if(Visit.Active()){if(Elapsed-DreadAt>(bSeen?8:2))return Fail(TEXT("it must be over soon"));return true;}

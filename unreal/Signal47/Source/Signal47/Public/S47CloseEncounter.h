@@ -1,0 +1,74 @@
+#pragma once
+#include "CoreMinimal.h"
+
+class FS47Rhythm;
+
+// CLOSE-ENCOUNTERS-20261118 (Tom, 18 November: «Legg til forskjellige typer nærkontakter: 1,2,3,4 grad, les hvordan det kategoriseres»;
+// CE5 approved the same day). Docs/Design/Director/NAERKONTAKT-GRADER.md. Hynek's scale (The UFO Experience, 1972; the fourth kind added
+// later, the fifth for contact a witness starts) laid over what the night already has. No new happening: each night record that is a
+// close encounter in substance is classified by its kind (KindOfRecord), and the kind says what OPS makes of it:
+//   the field record   one plain line under the observation: "CE-2. A close encounter of the second kind: ..." (FS47FreeformSession::RecordEvidence)
+//   OPS                the receipt names the kind, and a higher kind is worth a little more (PayBonus), still under the week's cap
+//   the month          CE-1 from the start, CE-2 from night 2 (CE2From), CE-3, CE-4 and CE-5 only from night 5 and from 22:00 (LateNight,
+//                      LateHour): the danger shapes that can show one of them or take the player are planned no earlier
+//                      (FS47Happenings::DrawShapes), and nobody is taken outside those hours (FS47Taken). A taking is rarer still: the
+//                      light over the player on foot takes only on a taking night (TakingNight) or when the player has provoked them
+//                      (Attention at its visit level, or an answer tonight, CE-5).
+//   CE-5               the player starts it, once a night at most: a retained unusual take sent back out on the calibration line from
+//                      the reel deck (the antenna reply), or the flashlight flashed at lights hanging over a place (the light signal).
+//                      Sometimes nothing; sometimes an answer, kept as its own record (paid once at OPS, under the cap). Either way it
+//                      raises their attention (ReplyAttention) and opens tonight to a taking. Dale warns against it once (DaleWarn).
+// Calm nights stay calm: nothing here adds a happening to any night.
+namespace S47CloseEncounter
+{
+ enum class EKind : uint8 { None, CE1, CE2, CE3, CE4, CE5 };
+ SIGNAL47_API const TCHAR* Label(EKind K);      // "CE-2"; empty for None
+ SIGNAL47_API const TCHAR* Definition(EKind K); // Hynek's one line, in plain words
+ // The field record's line: "CE-2. A close encounter of the second kind: ..."; empty for None.
+ SIGNAL47_API FString RecordLine(EKind K);
+ // A night record's kind (FS47Happenings::NightFindingKind's kinds, "taken", "reply", "lights_back"). Kinds that are not close encounters
+ // (a sound, a call, a reading, a far light) are None. Decided: the kind has a row (the self-test holds every NightFindingKind decided).
+ SIGNAL47_API EKind OfKind(const FString& Kind);
+ SIGNAL47_API bool Decided(const FString& Kind);
+ // From a record's id: "car_dies_d4" -> CE2, "taken-12-90000" -> CE4, "reply_d6" -> CE5.
+ SIGNAL47_API EKind OfRecord(const FString& RecordId);
+ // A happening's id (director.json) to the kind it is when met and nobody is taken; CanTake: its light can take the player on foot (CE-4).
+ SIGNAL47_API EKind OfEvent(const FString& EventId);
+ SIGNAL47_API bool CanTake(const FString& EventId);
+ // The month.
+ inline constexpr int32 CE2From=2,LateNight=5;
+ inline constexpr double LateHour=22.,LateUntil=30.; // night hours (FS47Happenings::NightHour: 8 to 32)
+ SIGNAL47_API bool KindMay(EKind K,int32 Night,double NightHour);
+ // CE-4: the share of nights the light over the player on foot may take them (none before LateNight), and tonight's, from the seed.
+ SIGNAL47_API float TakingShare(int32 Night);
+ SIGNAL47_API bool TakingNight(int32 Seed,int32 Night);
+ // The one gate every taking asks (FS47Taken::Gate: Begin, BeginOver, TakeNow): never on nights 1 to 4; from 22:00 to 06:00 always;
+ // before 22:00 rare (Tom, NEAR-CONTACT-20261117): only on a taking night that is also an early one (EarlyShare of them, by the seed).
+ inline constexpr float EarlyShare=.18f;
+ SIGNAL47_API bool EarlyTaking(int32 Seed,int32 Night);
+ SIGNAL47_API bool TakingMay(int32 Seed,int32 Night,double NightHour);
+ // The light over the player on foot (FS47Happenings::StepWatch), beyond the gate: only on a taking night or provoked.
+ SIGNAL47_API bool LightTakes(int32 Seed,int32 Night,double NightHour,bool bProvoked);
+ // CE-5. Once a night (bTriedTonight: an answer or a silence is on the record tonight), from LateNight and LateHour. Why: the refusal.
+ SIGNAL47_API bool ReplyMay(int32 Night,double NightHour,bool bTriedTonight,FString* Why=nullptr);
+ SIGNAL47_API float ReplyChance(int32 Night);
+ SIGNAL47_API bool AntennaAnswers(int32 Seed,int32 Night);
+ SIGNAL47_API bool LightsAnswer(int32 Seed,int32 Night);
+ inline constexpr double ReplyAttention=20; // FS47Attention points: answering them is the loudest thing the player can do
+ inline constexpr int32 SignalMin=2,SignalMax=6; // the flashes the player makes, flashed back the same count
+ inline constexpr double SignalGap=1.6;          // seconds after the last flash that end the player's pattern
+ SIGNAL47_API FString ReplyKey(int32 Night);       // "reply_d<n>": the answer on the calibration line (a night record)
+ SIGNAL47_API FString ReplyNoneKey(int32 Night);   // "reply_none_d<n>": sent, nothing came back (a notebook line, no field record)
+ SIGNAL47_API FString LightsKey(int32 Night);      // "lights_back_d<n>": the lights flashed the pattern back (a night record)
+ SIGNAL47_API FString LightsNoneKey(int32 Night);  // "lights_none_d<n>"
+ // Dale's word against it, once a game, the first time the player tries. VOICE-LATER: dale_ce5_warn (text only for now).
+ SIGNAL47_API const TCHAR* DaleWarn();
+ // OPS: what a higher kind adds to the field record's pay (FS47FreeformSession::FieldRecordPay), under the week's cap.
+ SIGNAL47_API int32 PayBonus(EKind K);
+ // The planner's own draw (FS47Happenings::DrawPlain and DrawShapes, as PlanTonight makes it) for one night, as the kinds it can reach:
+ // bKinds[k] true when something drawn tonight can be met as CE-k (CE-4 only on a taking night). EarliestLate: the earliest hour any
+ // CE-3/CE-4 shape is planned (-1 none). Without a game (R with UseEmbedded). Pure on its inputs.
+ struct FNight{bool bKinds[6]={false,false,false,false,false,false};double EarliestLate=-1;bool bCalm=false;};
+ SIGNAL47_API FNight DrawNight(const FS47Rhythm& R,int32 Seed,int32 Night);
+ SIGNAL47_API bool SelfTest(TArray<FString>& Lines);
+}

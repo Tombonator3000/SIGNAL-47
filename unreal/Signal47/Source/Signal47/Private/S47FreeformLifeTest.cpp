@@ -92,7 +92,7 @@ void FS47FreeformTest::StepFreeLife(double Dt)
   }
   UE_LOG(LogTemp,Display,TEXT("S47: free life: field visit body kind %d, %.1f m off, %.0f s"),Site.VisitKind(),Site.VisitBodyDistance(),Age-At);
   if(!Check(Site.VisitBodyDistance()>=0,TEXT("a body is out on the field visit")))return;
-  if(!Check(F.Taken->TakeNow(ES47Taker::Tall,TEXT("the open ground past the SARO fence")),TEXT("reached by it")))return;
+  if(!Check(F.Taken->TakeNow(ES47Taker::Tall,TEXT("the open ground past the SARO fence"),true),TEXT("reached by it")))return;
   Stage=30;At=Age;return;
  }
  if(Stage==30)
