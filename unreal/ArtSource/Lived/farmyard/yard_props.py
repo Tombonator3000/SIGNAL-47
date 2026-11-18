@@ -628,6 +628,109 @@ def house_dressing():
     hb(WOOD,1.2,1.25,1.5,1.92,.3,.318);hb(WOOD,1.09,1.36,1.76,1.81,.3,.318)
     g.lathe(LEATHER,p(4.5,2.02,.62),[(.2,.01),(.19,0),(.085,.012),(.08,.1),(.06,.125),(0,.12)],14)
     return g
+def house_dressing_v2():
+    """The two-storey house (ALDERETE-V2, Tools/alderetev2/plan.py: x 0..12, y from the front 0 to the back 9, h over the floor of
+    plan 01, upstairs at 2.80; the mesh's own frame is (x - 6, h, 4.5 - y) in these metres, on the same pivot as the old house).
+    The shell has rooms and no furniture yet. Nothing here stands further than .3 m from a wall, which is as near as anyone on foot
+    comes to one, or lies flat on the floor: no new footprints, every route of the plan stays as it was walked. Clear of every door,
+    its swing and the free openings, the stair, the windows from the sill up, and the kitchen's bench with the time note."""
+    g=new(87);F2=2.8
+    def q(x,h,y):return (x-6.,h,4.5-y)
+    def hb(mat,x0,x1,h0,h1,y0,y1,bevel=0.):bx(g,mat,x0-6.,x1-6.,h0,h1,4.5-y1,4.5-y0,bevel)
+    def rug(x0,x1,y0,y1,h=.006):g.quad([q(x0,h,y0),q(x1,h,y0),q(x1,h,y1),q(x0,h,y1)],'M_House_Rug',[(0,0),(1,0),(1,1),(0,1)])
+    def shelf(x0,x1,h,y0,y1):
+        hb(WOOD,x0,x1,h-.03,h,y0,y1,.004)
+        along_y=(y1-y0)>(x1-x0)
+        for k in(.12,.88):
+            if along_y:hb(WOOD,x0,x1,h-.2,h-.03,y0+(y1-y0)*k-.015,y0+(y1-y0)*k+.015)
+            else:hb(WOOD,x0+(x1-x0)*k-.015,x0+(x1-x0)*k+.015,h-.2,h-.03,y0,y1)
+    # --- the hall: caps and a rope on the hook board, boots under it, a bench across from it, the family on the wall, a runner
+    hb(WOOD,5.275,5.31,1.55,1.66,3.4,4.3,.004)
+    for y in(3.6,3.85,4.1):g.cyl(BLACK,q(5.31,1.6,y),.008,.05,'x',6)
+    cap(g,q(5.32,1.6,3.6),'cap_red',RED);cap(g,q(5.32,1.6,4.1),'cap_green',GREEN)
+    ring(g,ROPE,q(5.335,1.44,3.85),.16,.012,'x',14,4);ring(g,ROPE,q(5.355,1.43,3.86),.15,.012,'x',14,4)
+    boots(g,q(5.42,0,3.7),1.57)
+    hb(WOOD,6.445,6.725,.4,.44,3.3,4.5,.008)
+    for y in(3.36,4.44):
+        for x in(6.47,6.7):hb(WOOD,x-.02,x+.02,0,.4,y-.02,y+.02)
+    hb(BLANKET,6.47,6.71,.44,.52,3.4,3.85,.02)
+    frame(g,'photo_land','x',6.725-6.,(4.5-3.9,1.55),.34,.25,True);frame(g,'photo_family','x',6.725-6.,(4.5-4.95,1.55),.34,.25,True);frame(g,'photo_wedding','x',6.725-6.,(4.5-5.45,1.58),.22,.29,True)
+    rug(5.65,6.35,1.0,8.0)
+    # --- the veranda, against the front wall and clear of the door: boots kicked off, a bucket, a bench, a broom
+    boots(g,q(4.2,0,-.3),.2,True)
+    g.lathe(GALV,q(3.8,0,-.3),[(.11,0),(.14,.26)],12);g.lathe_in(GALV,q(3.8,0,-.3),[(0,.01),(.105,.01),(.135,.26)],12)
+    hb(WOOD,7.2,8.8,.4,.44,-.42,-.08,.008)
+    for x in(7.26,8.74):
+        for y in(-.38,-.12):hb(WOOD,x-.025,x+.025,0,.4,y-.025,y+.025)
+    rod(g,WOOD,q(3.3,0,-.3),q(3.25,1.35,-.04),.014,5);g.box(HAY,q(3.3,.1,-.31),(.3,.22,.05),bevel=.02)
+    # --- living room: the gun rack and a low shelf under it on the wall to the hall, the wood box, the yarn, a rug and a toy left on it
+    for y in(.62,1.42):
+        hb(WOOD,5.095,5.125,1.3,1.86,y-.03,y+.03)
+        for h in(1.42,1.68):hb(WOOD,5.005,5.095,h-.035,h-.015,y-.02,y+.02);hb(WOOD,5.005,5.025,h-.015,h+.03,y-.02,y+.02)
+    rifle(g,(5.06-6.,1.45,4.5-1.52),.98);rifle(g,(5.06-6.,1.71,4.5-1.54),1.06,True)
+    hb(WOOD,4.865,5.125,0,.8,.5,1.6,.01);hb(BOARD,4.86,4.865,.06,.76,.54,1.56)
+    hb(ENAMEL,4.9,5.1,.8,.98,.62,.98,.02);hb(BLACK,4.895,4.9,.84,.94,.66,.82)                      # the radio
+    g.lathe(GLASS,q(4.98,.8,1.3),[(0,0),(.06,0),(.07,.025),(.06,.025),(.05,.008),(0,.008)],10)
+    hb(YELLOW,4.93,5.0,.8,.86,1.42,1.56,.004)                                                      # a box of shells
+    hb(BOARD,.3,.58,0,.42,.5,1.3,.006)
+    for i in range(5):
+        rr=.05+.01*(i%3);g.lathe(WOOD,q(.36+.05*(i%2),.42+rr*.6,.56+i*.14),[(0,0),(rr,0),(rr,.2),(0,.2)],6,'x')
+    g.lathe(ROPE,q(.5,0,1.5),[(.13,0),(.17,.2),(.16,.2),(.12,.02),(0,.02)],12)
+    for i,(dx,dz,m) in enumerate(((0,0,RED),(.07,.04,CLOTH),(-.05,.06,BLUE))):g.lathe(m,(.5-6.+dx,.12+.02*i,4.5-1.5+dz),[(0,0),(.04,.015),(.055,.055),(.04,.095),(0,.11)],8)
+    rug(2.3,4.7,.8,3.4)
+    tk=new();bx(tk,YELLOW,-.12,.02,.035,.085,-.05,.05,.008);bx(tk,YELLOW,.02,.1,.035,.12,-.05,.05,.01);bx(tk,BLACK,-.12,.1,.02,.035,-.04,.04)
+    for x in(-.08,.06):
+        for s_ in(-1,1):tk.lathe(BLACK,(x,.025,s_*.05-(0 if s_>0 else .02)),[(0,0),(.025,0),(.025,.02),(0,.02)],8,'z')
+    merge(g,tk,q(3.6,.008,2.4),.7)
+    # --- dining room: the sideboard on the far wall with the pitcher and the paper, the cross over it, the boy and his calf by the door
+    hb(WOOD,11.42,11.7,0,.86,.6,2.3,.01);hb(BOARD,11.415,11.42,.08,.8,.66,2.24)
+    g.lathe(ENAMEL,q(11.56,.86,.9),[(0,0),(.06,0),(.08,.12),(.05,.2),(.06,.25),(0,.24)],10)
+    for i,y in enumerate((1.9,2.05,2.18)):g.lathe(ENAMEL,q(11.57,.86,y),[(0,0),(.055-.006*i,0),(.055-.006*i,.16-.03*i),(0,.17-.03*i)],10)
+    g.plane_on(PRINT,'y',.866,(11.56-6.,4.5-1.4),.2,.3,0.,AUV('paper'))
+    hb(WOOD,11.682,11.7,1.5,1.92,1.425,1.475);hb(WOOD,11.682,11.7,1.76,1.81,1.31,1.59)
+    frame(g,'photo_boy','x',6.875-6.,(4.5-.95,1.5),.2,.16)
+    rug(7.8,10.9,.9,3.5)
+    # --- kitchen: the shelf on the wall to the hall with the base station, the calendar over it; the pot rail and canisters by the stove wall
+    shelf(6.875,7.135,.9,7.1,8.5)
+    hb(BLACK,6.9,7.1,.9,1.03,7.25,7.62,.008);hb(GALV,7.1,7.105,.915,1.015,7.27,7.6);hb(ENAMEL,7.105,7.108,.95,1.0,7.3,7.39)
+    for y in(7.44,7.5,7.56):g.cyl(BLACK,q(7.105,.94,y),.014,.02,'x',8)
+    g.lathe(BLACK,q(7.03,.9,7.85),[(.05,0),(.04,.015),(.012,.03),(.012,.2)],10);g.box(GALV,q(7.05,1.14,7.85),(.045,.075,.05),bevel=.012)
+    g.tube(BLACK,[q(7.0,.92,7.8),q(7.08,.905,7.72),q(7.06,.95,7.63)],.004,4);g.tube(BLACK,[q(6.9,1.0,7.24),q(6.89,1.0,7.18),q(6.89,2.5,7.18)],.006,4)
+    hb(ENAMEL,6.9,7.11,.9,1.08,8.02,8.42,.03)
+    print_quad(g,'calendar','x',6.875-6.+.004,(4.5-8.05,1.6),.3,.48)
+    shelf(9.9,11.6,1.23,4.275,4.5)
+    for i,x in enumerate((10.05,10.22,10.37)):g.lathe(ENAMEL,q(x,1.23,4.39),[(0,0),(.07-.008*i,0),(.07-.008*i,.2-.03*i),(.03,.21-.03*i),(0,.215-.03*i)],10)
+    for x in(11.2,11.35):g.lathe(ENAMEL,q(x,1.23,4.39),[(0,0),(.04,0),(.044,.09),(.038,.09),(0,.012)],10)
+    rod(g,GALV,q(10.0,1.74,4.31),q(11.5,1.74,4.31),.008,4)
+    g.lathe(BLACK,q(10.35,1.5,4.3),[(0,0),(.11,0),(.13,-.04),(.12,-.04),(0,-.01)],12,'z');rod(g,BLACK,q(10.35,1.6,4.31),q(10.35,1.74,4.31),.01,4)
+    g.lathe(GALV,q(10.8,1.5,4.3),[(0,0),(.09,0),(.1,-.1),(.09,-.1),(0,-.01)],12,'z');rod(g,GALV,q(10.8,1.58,4.31),q(10.8,1.74,4.31),.008,4)
+    rod(g,GALV,q(11.2,1.74,4.31),q(11.2,1.42,4.31),.006,4);g.lathe(GALV,q(11.2,1.38,4.31),[(0,0),(.04,.01),(.045,.04)],8)
+    # --- the wash room behind the living room: work clothes, the lantern and the tub on the back wall, feed along it
+    hb(WOOD,2.7,4.2,1.6,1.7,8.67,8.7,.004)
+    for x in(2.95,3.45,3.95):rod(g,BLACK,q(x,1.65,8.67),q(x,1.66,8.62),.008,4)
+    hb(CLOTH,2.72,3.18,.72,1.64,8.55,8.66,.03);hb(CLOTH,2.62,2.76,1.0,1.6,8.57,8.65,.03);hb(CLOTH,3.14,3.28,1.0,1.6,8.57,8.65,.03)
+    g.lathe(RUST,q(3.95,1.3,8.6),[(.05,0),(.06,.03),(.03,.05)],8);g.lathe(GLASS,q(3.95,1.35,8.6),[(.03,0),(.05,.07),(.03,.15)],8);g.lathe(RUST,q(3.95,1.5,8.6),[(.035,0),(.045,.03),(.01,.06)],8)
+    rod(g,WIRE,q(3.95,1.56,8.6),q(3.95,1.65,8.63),.004,3)
+    g.lathe(GALV,q(4.7,1.3,8.69),[(0,0),(.28,0),(.32,.2)],14,'z');g.lathe_in(GALV,q(4.7,1.3,8.69),[(0,.012),(.27,.012),(.31,.2)],14,'z')
+    sack(g,q(4.72,0,8.47),math.pi/2);sack(g,q(4.7,.165,8.48),math.pi/2+.06)
+    hb(CLOTH,.7,1.15,.9,1.36,6.975,6.99)                                                           # the bath's towel
+    # --- upstairs. The front bedroom toward the barn: the cross, a chest with a quilt, a shelf with the clock and the book, a rag rug
+    hb(WOOD,2.075,2.093,F2+1.5,F2+1.92,2.875,2.925);hb(WOOD,2.075,2.093,F2+1.76,F2+1.81,2.76,3.04)
+    hb(WOOD,2.075,2.38,F2,F2+.45,3.6,4.7,.012);hb(BLANKET,2.09,2.37,F2+.45,F2+.53,3.7,4.3,.02)
+    shelf(5.785,6.025,F2+.75,1.0,1.9)
+    hb(BLACK,5.82,5.96,F2+.75,F2+.785,1.1,1.3,.006);g.lathe(GALV,q(5.9,F2+.795,1.55),[(0,-.03),(.045,-.03),(.045,.0),(0,.0)],10,'x')
+    g.lathe(LEATHER,q(5.9,F2+.75,1.75),[(.12,.01),(.115,0),(.07,.012),(.065,.09),(.05,.11),(0,.105)],12)
+    rug(3.0,5.2,1.6,4.0,F2+.006)
+    for dx in(0,.11):g.box(BLANKET,q(3.3+dx,F2+.036,1.75),(.09,.06,.24),.1,bevel=.025)
+    # --- the other bedroom, a child's: drawings on the wall, books on a shelf, a rug
+    print_quad(g,'drawing','x',6.175-6.+.004,(4.5-2.0,F2+1.3),.26,.2,False,.05);print_quad(g,'drawing','x',6.175-6.+.004,(4.5-2.45,F2+1.18),.2,.16,False,-.08)
+    shelf(9.8,11.2,F2+1.1,5.485,5.725)
+    for i,(w,m) in enumerate(((.04,RED),(.05,BLUE),(.03,GREEN),(.045,YELLOW),(.04,BLACK),(.05,RED),(.035,BLUE))):hb(m,9.9+i*.06,9.9+i*.06+w,F2+1.1,F2+1.1+.2+.02*(i%3),5.55,5.7)
+    rug(7.6,10.4,1.6,4.0,F2+.006)
+    # --- the upstairs hall: a runner and the place seen from the road
+    rug(2.6,11.0,6.75,7.55,F2+.006)
+    frame(g,'photo_land','z',4.5-5.875,(6.6-6.,F2+1.55),.34,.25,True)
+    return g
 def barn_dressing():
     """In the barn's own frame (barn.py: x east -8..8, y north -5.5..5.5, z up from the anchor; floor at .11, loft at 2.81). The aisle
     (x -1..4.6) and the middle east stall are left as they are: the game walks and looks there."""
@@ -717,7 +820,7 @@ PROPS={
  'LoadingChute':loading_chute,'FeedBunk':feed_bunk,'SaltLick':salt_lick,'StockTrailer':stock_trailer,'Tractor':tractor,'DiscHarrow':disc_harrow,'HayRake':hay_rake,
  'FuelTank':fuel_tank,'PropaneTank':propane_tank,'Clothesline':clothesline,'DogHouse':dog_house,'ChickenCoop':chicken_coop,'ScrapPile':scrap_pile,'Wheelbarrow':wheelbarrow,
  'BurnBarrel':burn_barrel,'Woodpile':woodpile,'Hydrant':hydrant,'Headgate':headgate,'GatedPipe':gated_pipe,
- 'HouseDressing':house_dressing,'BarnDressing':barn_dressing,'ShedDressing':shed_dressing}
+ 'HouseDressing':house_dressing,'HouseDressingV2':house_dressing_v2,'BarnDressing':barn_dressing,'ShedDressing':shed_dressing}
 # What a ray and a pair of eyes stop at (complex collision): the things big enough to hide behind. The rest is seen through.
 COVER={'BaleStack','RoundBale','BaleFeeder','LoadingChute','StockTrailer','Tractor','FuelTank','PropaneTank','DogHouse','ChickenCoop','BarnDressing','ScrapPile'}
 # metres of each material's map (geo.build's uvscale); the farm buildings' own for theirs (fbkit.TILE)

@@ -24,6 +24,10 @@
   "reuse": "/Game/FarmBuildings/Materials/M_Farm_Glass"
  },
  {
+  "name": "M_House_Rug",
+  "reuse": "/Game/Lived/Farm/Materials/M_House_Rug"
+ },
+ {
   "name": "M_Yard_Hay",
   "textures": {
    "base_color": "textures/T_Yard_Hay_BC.png",

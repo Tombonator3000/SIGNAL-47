@@ -22,13 +22,14 @@ def tex(name,bc,rough=None,normal=None,tint=(1,1,1),r=.8,m=0.,spec=.3,ns=.7,two=
 def flat(name,col,r=.7,m=0.,spec=.35,two=False):return {'name':name,'base_color_linear':list(col)+[1],'roughness':r,'metallic':m,'specular':spec,'two_sided':two}
 WP=('T_Yard_WornPaint_BC.png','T_Yard_WornPaint_R.png')
 ROWS=[{'name':n,'reuse':'/Game/FarmBuildings/Materials/'+n} for n in(Y.WOOD,Y.BOARD,Y.TIN,Y.STEEL,Y.CONC,Y.GLASS)]+[
+ {'name':'M_House_Rug','reuse':'/Game/Lived/Farm/Materials/M_House_Rug'},
  tex(Y.HAY,'T_Yard_Hay_BC.png','T_Yard_Hay_R.png','T_Yard_Hay_N.png',r=.9,spec=.2),
  tex(Y.RED,*WP,tint=(.42,.07,.05)),tex(Y.GREEN,*WP,tint=(.10,.26,.13)),tex(Y.WHITE,*WP,tint=(.78,.77,.72)),tex(Y.YELLOW,*WP,tint=(.62,.44,.08)),tex(Y.BLUE,*WP,tint=(.12,.22,.36)),
  tex(Y.RUST,'T_Yard_Rust_BC.png','T_Yard_Rust_R.png',m=.35),tex(Y.PRINT,'T_Yard_Print_BC.png',r=.75,spec=.25,two=True),tex(Y.BURLAP,'T_Yard_Burlap_BC.png',r=.95,spec=.15),
  flat(Y.RUBBER,(.018,.018,.017),.86),flat(Y.LEATHER,(.13,.065,.032),.58),flat(Y.CLOTH,(.56,.54,.48),.92,two=True),flat(Y.TWINE,(.55,.3,.08),.9),
  flat(Y.WIRE,(.11,.085,.07),.62,.6),flat(Y.BLACK,(.016,.015,.014),.7),flat(Y.SALT,(.72,.7,.66),.6),flat(Y.MINERAL,(.3,.1,.07),.85),flat(Y.GALV,(.42,.44,.45),.45,.8),
  flat(Y.TARP,(.3,.26,.18),.85,two=True),flat(Y.BLANKET,(.3,.07,.06),.95,two=True),flat(Y.ROPE,(.42,.34,.2),.9),flat(Y.ENAMEL,(.74,.71,.6),.3)]
-PROXY={Y.WOOD:(.2,.13,.08),Y.BOARD:(.3,.26,.22),Y.TIN:(.4,.38,.36),Y.STEEL:(.25,.25,.26),Y.CONC:(.45,.44,.42),Y.GLASS:(.1,.14,.16)}
+PROXY={'M_House_Rug':(.3,.16,.12),Y.WOOD:(.2,.13,.08),Y.BOARD:(.3,.26,.22),Y.TIN:(.4,.38,.36),Y.STEEL:(.25,.25,.26),Y.CONC:(.45,.44,.42),Y.GLASS:(.1,.14,.16)}
 def blender_material(row):
     m=bpy.data.materials.new(row['name']);m.use_nodes=True;m.use_backface_culling=not row.get('two_sided',False)
     b=m.node_tree.nodes.get('Principled BSDF')

@@ -2,10 +2,12 @@
 #include "S47FarmBuildings.h"
 #include "S47FarmHouse.h"
 #include "S47FarmHouseV2.h"
+#include "S47FarmWindmill.h"
 #include "S47FarmWorld.h"
 #include "S47HighwayLandscape.h"
 #include "S47Three.h"
 #include "S47Web.h"
+#include "Components/HierarchicalInstancedStaticMeshComponent.h"
 #include "Components/StaticMeshComponent.h"
 #include "Engine/StaticMesh.h"
 #include "Misc/CommandLine.h"
@@ -16,14 +18,17 @@ namespace
 {
  struct FPropRow{const TCHAR* Name;const TCHAR* Mesh;double X,Z,Yaw;int32 Flags;double Cull;};
  struct FRunRow{const TCHAR* Name;const TCHAR* Mesh;double X0,Z0,X1,Z1,Span;int32 Flags;double Cull;};
- struct FSetRow{const TCHAR* Name;const TCHAR* Mesh;const TCHAR* Site;int32 Flags;double Cull;};
- struct FSolidRow{bool bCircle;double A,B,C,D;};
+ struct FSetRow{const TCHAR* Name;const TCHAR* Mesh;const TCHAR* Site;const TCHAR* When;int32 Flags;double Cull;};
+ struct FSolidRow{bool bCircle;double A,B,C,D;const TCHAR* Owner;};
  struct FClearRow{double X,Z,R;const TCHAR* What;};
 #include "S47FarmDressingRows.inl"
- constexpr int32 Cover=1,Fit=2,NoShadow=4;
+ constexpr int32 Cover=1,Fit=2,NoShadow=4,Open=8;
+ const TCHAR* const PostMesh=TEXT("/Game/Lived/Farmyard/SM_Yard_FencePost.SM_Yard_FencePost");
+ const TCHAR* const OwnPrefix=TEXT("/Game/Lived/Farmyard/");
+ enum class EKind:uint8{Prop,Run,Set,Post};
  // Road: where its origin stands. Pivot: the point of the mesh that stands there (the origin, or for another kit's mesh the middle of its foot).
- struct FPiece{TWeakObjectPtr<UStaticMeshComponent> C;FVector Road=FVector::ZeroVector,Pivot=FVector::ZeroVector,Scale=FVector::OneVector;double Pitch=0,Yaw=0;bool bCover=false;};
- TArray<FPiece> Pieces;TWeakObjectPtr<AS47Web> Built,Applied;FString AppliedArea;bool bAppliedOn=false;
+ struct FPiece{TWeakObjectPtr<UStaticMeshComponent> C;FString Name;EKind Kind=EKind::Prop;int32 Flags=0;FVector Road=FVector::ZeroVector,Pivot=FVector::ZeroVector,Scale=FVector::OneVector;double Pitch=0,Yaw=0;};
+ TArray<FPiece> Pieces;TWeakObjectPtr<AS47Web> Built,Applied;FString AppliedArea;bool bAppliedOn=false;int32 Expected=0,Failed=0;
  bool Off(){static const bool bOff=FParse::Param(FCommandLine::Get(),TEXT("S47FarmDressingOff"));return bOff;}
  bool Has(const TCHAR* Mesh){return FPackageName::DoesPackageExist(FPackageName::ObjectPathToPackageName(FString(Mesh)));}
  const S47FarmBuildings::FSite* SiteNamed(const TCHAR* Name)
@@ -31,101 +36,133 @@ namespace
   for(const S47FarmBuildings::FSite& S:S47FarmBuildings::Sites())if(FCString::Stricmp(S.Name,Name)==0)return &S;
   return nullptr;
  }
- // The house's set hangs on the walls of the one-storey house (S47FarmHouse's plan). Tom's two-storey shell (ALDERETE-V2) has other walls.
+ // Which house stands is asked when the farm is built (S47FarmHouseV2::Has is read then, and tests force the reserve): the one-storey
+ // house's set hangs on its plan's walls, the two-storey shell's on plan.py's.
  bool SetStands(const FSetRow& Row)
  {
-  if(!S47FarmBuildings::Available()||!SiteNamed(Row.Site))return false;
-  if(FCString::Stricmp(Row.Site,TEXT("house"))==0)return S47FarmHouse::HasModel()&&!S47FarmHouseV2::Has();
+  if(Off()||!Has(Row.Mesh)||!S47FarmBuildings::Available()||!SiteNamed(Row.Site))return false;
+  if(FCString::Stricmp(Row.When,TEXT("v1"))==0)return S47FarmHouse::HasModel()&&!S47FarmHouseV2::Has();
+  if(FCString::Stricmp(Row.When,TEXT("v2"))==0)return S47FarmHouseV2::Has();
   return true;
  }
- UStaticMeshComponent* Add(AS47Web* W,const TCHAR* Name,int32 Index,const TCHAR* Path,int32 Flags,double Cull,FPiece& Out)
+ // The rows whose own mesh is imported, by name: each stands or not by itself, and its solids with it. (A set of the house carries no
+ // solid, so which house stands does not come into this.)
+ const TSet<FString>& Standing()
  {
-  auto* Mesh=LoadObject<UStaticMesh>(nullptr,Path);
-  if(!Mesh){UE_LOG(LogTemp,Error,TEXT("S47: farm dressing %s did not load (%s)"),Name,Path);return nullptr;}
-  auto* C=NewObject<UStaticMeshComponent>(W);C->SetupAttachment(W->GetRootComponent());C->SetMobility(EComponentMobility::Movable);C->SetStaticMesh(Mesh);
+  static const TSet<FString> Data=[]
+  {
+   TSet<FString> Out;if(Off())return Out;
+   for(const FPropRow& R:PropRows)if(Has(R.Mesh))Out.Add(R.Name);
+   for(const FRunRow& R:RunRows)if(Has(R.Mesh))Out.Add(R.Name);
+   for(const FSetRow& R:SetRows)if(Has(R.Mesh)&&S47FarmBuildings::Available()&&SiteNamed(R.Site))Out.Add(R.Name);
+   return Out;
+  }();
+  return Data;
+ }
+ void Setup(AS47Web* W,UStaticMeshComponent* C,UStaticMesh* Mesh,const FString& Node,int32 Flags,double Cull)
+ {
+  C->SetupAttachment(W->GetRootComponent());C->SetMobility(EComponentMobility::Movable);C->SetStaticMesh(Mesh);
   C->SetCollisionEnabled(ECollisionEnabled::NoCollision);C->SetCollisionResponseToAllChannels(ECR_Ignore);
   // Big enough to hide behind: a ray and a look stop at it, as at the buildings' walls. What holds feet and wheels is Solids().
   if(Flags&Cover){C->SetCollisionResponseToChannel(ECC_Visibility,ECR_Block);C->SetCollisionResponseToChannel(ECC_GameTraceChannel1,ECR_Block);}
   C->SetReceivesDecals(false);C->SetCastShadow(!(Flags&NoShadow));
   if(Cull>0)C->SetCullDistance(float(Cull*100));
-  C->SetVisibility(false);C->RegisterComponent();
-  W->AdoptNode(C,INDEX_NONE,Index<0?FString::Printf(TEXT("farm:dressing:%s"),Name):FString::Printf(TEXT("farm:dressing:%s:%d"),Name,Index));
-  Out=FPiece();Out.C=C;Out.bCover=(Flags&Cover)!=0;
+  C->ComponentTags.Add(S47FarmDressing::Tag());
+  C->SetVisibility(false);C->RegisterComponent();W->AdoptNode(C,INDEX_NONE,Node);
+ }
+ bool Add(AS47Web* W,const TCHAR* Name,EKind Kind,const TCHAR* Path,int32 Flags,double Cull,FPiece& Out)
+ {
+  ++Expected;
+  auto* Mesh=LoadObject<UStaticMesh>(nullptr,Path);
+  if(!Mesh){++Failed;UE_LOG(LogTemp,Error,TEXT("S47: farm dressing %s is imported and did not load (%s)"),Name,Path);return false;}
+  auto* C=NewObject<UStaticMeshComponent>(W);
+  Setup(W,C,Mesh,FString::Printf(TEXT("farm:dressing:%s%s"),Name,Kind==EKind::Post?TEXT(":post"):TEXT("")),Flags,Cull);
+  Out=FPiece();Out.C=C;Out.Name=Name;Out.Kind=Kind;Out.Flags=Flags;
   if(Flags&Fit)
   {
    // Another kit's mesh: its own origin and facing are not ours. Stood on the foot of its bounds, its long side along the row's yaw.
    const FBox B=Mesh->GetBoundingBox();const FVector Mid=B.GetCenter();
    Out.Pivot=FVector(Mid.X,Mid.Y,B.Min.Z);if(B.GetSize().Y>B.GetSize().X)Out.Yaw=-90;
   }
-  return C;
+  return true;
  }
  void Build(AS47Web* W)
  {
-  if(Built==W)return;Built=W;Pieces.Reset();Applied.Reset();
+  if(Built==W)return;Built=W;Pieces.Reset();Applied.Reset();Expected=0;Failed=0;
   if(!S47FarmDressing::Available())return;
+  const TSet<FString>& Stand=Standing();
   for(const FPropRow& R:PropRows)
   {
-   FPiece P;if(!Add(W,R.Name,-1,R.Mesh,R.Flags,R.Cull,P))continue;
+   if(!Stand.Contains(R.Name))continue;
+   FPiece P;if(!Add(W,R.Name,EKind::Prop,R.Mesh,R.Flags,R.Cull,P))continue;
    P.Road=FVector(R.X,S47FarmWorld::FloorRoad(R.X,R.Z),R.Z);P.Yaw+=-R.Yaw;Pieces.Add(P);
   }
   for(const FRunRow& R:RunRows)
   {
-   // Whole spans from one end to the other, each a little longer or shorter than the mesh so they meet, each tipped to the next one's ground.
+   // Whole spans from one end to the other, each a little longer or shorter than the mesh so they meet, each tipped to the next one's
+   // ground. One component a run, the spans its instances: a fence of thirty spans is one thing to draw and to cull.
+   if(!Stand.Contains(R.Name))continue;
    const FVector2D A(R.X0,R.Z0),B(R.X1,R.Z1);const double Len=FVector2D::Distance(A,B);if(Len<.1||R.Span<=0)continue;
+   ++Expected;
+   auto* Mesh=LoadObject<UStaticMesh>(nullptr,R.Mesh);
+   if(!Mesh){++Failed;UE_LOG(LogTemp,Error,TEXT("S47: farm dressing %s is imported and did not load (%s)"),R.Name,R.Mesh);continue;}
    const int32 Count=FMath::Max(1,FMath::RoundToInt32(Len/R.Span));const double Step=Len/Count;const FVector2D Dir=(B-A)/Len;
-   const double Yaw=FMath::RadiansToDegrees(FMath::Atan2(Dir.Y,Dir.X));
+   const double Yaw=FMath::RadiansToDegrees(FMath::Atan2(Dir.Y,Dir.X)),Base=S47FarmWorld::FloorRoad(A.X,A.Y);
+   auto* H=NewObject<UHierarchicalInstancedStaticMeshComponent>(W);
+   Setup(W,H,Mesh,FString::Printf(TEXT("farm:dressing:%s"),R.Name),R.Flags,R.Cull);
+   if(R.Cull>0)H->SetCullDistances(0,int32(R.Cull*100));
    for(int32 I=0;I<Count;++I)
    {
     const FVector2D At=A+Dir*(Step*I),Next=A+Dir*(Step*(I+1));
     const double Y0=S47FarmWorld::FloorRoad(At.X,At.Y),Y1=S47FarmWorld::FloorRoad(Next.X,Next.Y);
-    FPiece P;if(!Add(W,R.Name,I,R.Mesh,R.Flags,R.Cull,P))break;
-    P.Road=FVector(At.X,Y0,At.Y);P.Yaw=Yaw;P.Pitch=FMath::RadiansToDegrees(FMath::Atan2(Y1-Y0,Step));
-    P.Scale=FVector(FMath::Sqrt(Step*Step+(Y1-Y0)*(Y1-Y0))/R.Span,1,1);Pieces.Add(P);
+    // In the run's own frame: x along it, z up.
+    H->AddInstance(FTransform(FRotator(FMath::RadiansToDegrees(FMath::Atan2(Y1-Y0,Step)),0,0),FVector(Step*I*100,0,(Y0-Base)*100),FVector(FMath::Sqrt(Step*Step+(Y1-Y0)*(Y1-Y0))/R.Span,1,1)),false);
    }
+   FPiece P;P.C=H;P.Name=R.Name;P.Kind=EKind::Run;P.Flags=R.Flags;P.Road=FVector(A.X,Base,A.Y);P.Yaw=Yaw;Pieces.Add(P);
    // A wire fence ends on a post of its own.
-   if(FCString::Strstr(R.Mesh,TEXT("BarbedSpan")))
+   if(FCString::Strstr(R.Mesh,TEXT("BarbedSpan"))&&Has(PostMesh))
    {
-    FPiece P;if(Add(W,R.Name,Count,TEXT("/Game/Lived/Farmyard/SM_Yard_FencePost.SM_Yard_FencePost"),R.Flags,R.Cull,P)){P.Road=FVector(B.X,S47FarmWorld::FloorRoad(B.X,B.Y),B.Y);P.Yaw=Yaw;Pieces.Add(P);}
+    FPiece Post;if(Add(W,R.Name,EKind::Post,PostMesh,R.Flags,R.Cull,Post)){Post.Road=FVector(B.X,S47FarmWorld::FloorRoad(B.X,B.Y),B.Y);Post.Yaw=Yaw;Pieces.Add(Post);}
    }
   }
   for(const FSetRow& R:SetRows)
   {
    if(!SetStands(R))continue;
    const S47FarmBuildings::FSite* Site=SiteNamed(R.Site);
-   FPiece P;if(!Add(W,R.Name,-1,R.Mesh,R.Flags,R.Cull,P))continue;
+   FPiece P;if(!Add(W,R.Name,EKind::Set,R.Mesh,R.Flags,R.Cull,P))continue;
    // Exactly where S47FarmWorld puts the building itself: the set is modelled in the building's own metres.
    P.Road=S47FarmBuildings::Anchor(*Site);P.Yaw=FMath::RadiansToDegrees(-Site->Yaw);Pieces.Add(P);
   }
-  UE_LOG(LogTemp,Display,TEXT("S47: farm dressing: %d pieces from %d props, %d runs and %d sets; %d solids"),Pieces.Num(),int32(UE_ARRAY_COUNT(PropRows)),int32(UE_ARRAY_COUNT(RunRows)),int32(UE_ARRAY_COUNT(SetRows)),S47FarmDressing::Solids().Num());
+  UE_LOG(LogTemp,Display,TEXT("S47: farm dressing: %d of %d pieces placed (%d props, %d runs, %d sets in the tables; %d rows imported); %d solids; house set %s"),
+   Pieces.Num(),Expected,int32(UE_ARRAY_COUNT(PropRows)),int32(UE_ARRAY_COUNT(RunRows)),int32(UE_ARRAY_COUNT(SetRows)),Stand.Num(),S47FarmDressing::Solids().Num(),S47FarmHouseV2::Has()?TEXT("V2"):TEXT("v1"));
+ }
+ bool Reaches(const FSolidRow& S,double X,double Z,double R)
+ {
+  if(S.bCircle)return FMath::Square(S.A-X)+FMath::Square(S.B-Z)<FMath::Square(S.C+R);
+  const double Dx=X-FMath::Clamp(X,S.A,S.B),Dz=Z-FMath::Clamp(Z,S.C,S.D);return Dx*Dx+Dz*Dz<R*R;
+ }
+ // A solid against a rectangle widened by Margin.
+ bool Meets(const FSolidRow& S,const FBox2D& B,double Margin)
+ {
+  if(!S.bCircle)return S.A<B.Max.X+Margin&&S.B>B.Min.X-Margin&&S.C<B.Max.Y+Margin&&S.D>B.Min.Y-Margin;
+  const double Dx=S.A-FMath::Clamp(S.A,B.Min.X,B.Max.X),Dz=S.B-FMath::Clamp(S.B,B.Min.Y,B.Max.Y);return Dx*Dx+Dz*Dz<FMath::Square(S.C+Margin);
  }
 }
 
 namespace S47FarmDressing
 {
- bool Available()
- {
-  static const bool bHave=[]
-  {
-   if(Off()){UE_LOG(LogTemp,Display,TEXT("S47: farm dressing: -S47FarmDressingOff, the farm stands as before"));return false;}
-   int32 Missing=0;const TCHAR* First=nullptr;
-   const auto Need=[&](const TCHAR* Mesh){if(!Has(Mesh)){++Missing;if(!First)First=Mesh;}};
-   for(const FPropRow& R:PropRows)Need(R.Mesh);
-   for(const FRunRow& R:RunRows)Need(R.Mesh);
-   for(const FSetRow& R:SetRows)Need(R.Mesh);
-   Need(TEXT("/Game/Lived/Farmyard/SM_Yard_FencePost.SM_Yard_FencePost"));
-   if(Missing)UE_LOG(LogTemp,Display,TEXT("S47: farm dressing: %d meshes are not imported (first %s), the farm stands as before"),Missing,First);
-   return Missing==0;
-  }();
-  return bHave;
- }
+ FName Tag(){static const FName Name(TEXT("S47FarmDressing"));return Name;}
+
+ bool Available(){return Standing().Num()>0;}
 
  const TArray<FSolid>& Solids()
  {
   static const TArray<FSolid> Data=[]
   {
-   TArray<FSolid> Out;if(!Available())return Out;
+   TArray<FSolid> Out;const TSet<FString>& Stand=Standing();
    for(const FSolidRow& R:SolidRows)
    {
+    if(!Stand.Contains(R.Owner))continue; // (its own thing is not imported: nothing unseen holds anyone)
     FSolid S;S.bCircle=R.bCircle;
     if(R.bCircle){S.X=R.A;S.Z=R.B;S.R=R.C;}else{S.MinX=R.A;S.MaxX=R.B;S.MinZ=R.C;S.MaxZ=R.D;}
     Out.Add(S);
@@ -157,7 +194,8 @@ namespace S47FarmDressing
    const FRotator Rot(P.Pitch,P.Yaw+Turn,0);
    C->SetWorldScale3D(P.Scale);C->SetWorldRotation(Rot);
    C->SetWorldLocation(S47Three::ToUE(S47FarmWorld::RoadToArea(Area,P.Road))-Rot.RotateVector(P.Pivot*P.Scale));
-   C->SetVisibility(bDraw);C->SetHiddenInGame(!bOn);C->SetCollisionEnabled(bOn&&P.bCover?ECollisionEnabled::QueryOnly:ECollisionEnabled::NoCollision);
+   // Nothing that is not drawn stops a ray: in an interior area the farm is not there at all.
+   C->SetVisibility(bDraw);C->SetHiddenInGame(!bOn);C->SetCollisionEnabled(bDraw&&(P.Flags&Cover)?ECollisionEnabled::QueryOnly:ECollisionEnabled::NoCollision);
   }
  }
 
@@ -168,31 +206,89 @@ namespace S47FarmDressing
 
  bool SelfTest(TArray<FString>& Lines)
  {
-  // The tables themselves, whether or not the meshes are imported: nothing that holds feet or wheels reaches into what the game uses.
-  const auto Reaches=[](const FSolidRow& S,double X,double Z,double R)
-  {
-   if(S.bCircle)return FMath::Square(S.A-X)+FMath::Square(S.B-Z)<FMath::Square(S.C+R);
-   const double Dx=X-FMath::Clamp(X,S.A,S.B),Dz=Z-FMath::Clamp(Z,S.C,S.D);return Dx*Dx+Dz*Dz<R*R;
-  };
   int32 Faults=0;FString First;
+  const auto Fault=[&](const FString& Why){++Faults;if(First.IsEmpty())First=Why;};
+  // 1. The tables, whether or not anything is imported: nothing that holds feet or wheels reaches into what the game uses (layout.py's list).
   for(const FSolidRow& S:SolidRows)
   {
    const double X0=S.bCircle?S.A-S.C:S.A,X1=S.bCircle?S.A+S.C:S.B,Z0=S.bCircle?S.B-S.C:S.C,Z1=S.bCircle?S.B+S.C:S.D;
-   if(X0<27||X1>161||Z0<150||Z1>268){++Faults;if(First.IsEmpty())First=FString::Printf(TEXT("a solid at %.1f, %.1f lies outside the farm's open ground"),X0,Z0);}
-   for(const FClearRow& K:ClearRows)if(Reaches(S,K.X,K.Z,K.R)){++Faults;if(First.IsEmpty())First=FString::Printf(TEXT("a solid reaches into %s at %.1f, %.1f"),K.What,K.X,K.Z);}
+   if(X0<27||X1>161||Z0<150||Z1>268)Fault(FString::Printf(TEXT("%s's solid at %.1f, %.1f lies outside the farm's open ground"),S.Owner,X0,Z0));
+   for(const FClearRow& K:ClearRows)if(Reaches(S,K.X,K.Z,K.R))Fault(FString::Printf(TEXT("%s's solid reaches into %s at %.1f, %.1f"),S.Owner,K.What,K.X,K.Z));
+   bool bOwner=false;
+   for(const FPropRow& R:PropRows)bOwner|=FCString::Strcmp(R.Name,S.Owner)==0;
+   for(const FRunRow& R:RunRows)bOwner|=FCString::Strcmp(R.Name,S.Owner)==0;
+   for(const FSetRow& R:SetRows)bOwner|=FCString::Strcmp(R.Name,S.Owner)==0;
+   if(!bOwner)Fault(FString::Printf(TEXT("a solid belongs to %s, which is no row"),S.Owner));
   }
-  // Against the buildings as they stand now (the rows were written from layout.py's copy of their places): the aisle the game walks
-  // in through the barn's doors, the ranch road past the house, and the open bay of the machine shed.
+  // 2. The farm as the code has it now, not as layout.py copied it: the barn's aisle, the ranch road, the feed shed's doorway, the
+  // windmill and its tank, both houses (the one-storey pad; V2's whole footprint with its outside stair) and every ground-floor door of
+  // both, a walker's width to each side of it.
   constexpr double Walker=.27;
-  bool bAisle=true,bRoad=true;
-  for(double Y=-8;Y<=5;Y+=.25){const FVector P=S47FarmBuildings::BarnPoint(1.3,Y);for(const FSolidRow& S:SolidRows)bAisle&=!Reaches(S,P.X,P.Z,Walker+.3);}
-  for(double X=27;X<=126;X+=.5)for(const FSolidRow& S:SolidRows)bRoad&=!Reaches(S,X,196+(X-15)*.012+FMath::Sin(X*.021)*1.2,2.2);
+  for(const FSolidRow& S:SolidRows)
+  {
+   for(double Y=-8;Y<=5;Y+=.25){const FVector P=S47FarmBuildings::BarnPoint(1.3,Y);if(Reaches(S,P.X,P.Z,Walker+.3)){Fault(FString::Printf(TEXT("%s's solid stands in the barn's aisle"),S.Owner));break;}}
+   for(double X=27;X<=126;X+=.5)if(Reaches(S,X,196+(X-15)*.012+FMath::Sin(X*.021)*1.2,2.2)){Fault(FString::Printf(TEXT("%s's solid stands in the ranch road at x %.0f"),S.Owner,X));break;}
+   const FBox2D Shed=S47FarmBuildings::ShedDoorway();
+   if(Meets(S,Shed,1.2))Fault(FString::Printf(TEXT("%s's solid stands in the feed shed's doorway"),S.Owner));
+   for(const FBox2D& Foot:S47FarmWindmill::Footprints())if(Meets(S,Foot,.3))Fault(FString::Printf(TEXT("%s's solid stands in the windmill's foot"),S.Owner));
+   const FVector3d Tank=S47FarmWindmill::TankRound();
+   if(Reaches(S,Tank.X,Tank.Y,Tank.Z+.3))Fault(FString::Printf(TEXT("%s's solid stands in the stock tank"),S.Owner));
+   const double Cx=S.bCircle?S.A:(S.A+S.B)*.5,Cz=S.bCircle?S.B:(S.C+S.D)*.5;
+   if(S47FarmHouse::OnPad(Cx,Cz,0))Fault(FString::Printf(TEXT("%s's solid stands on the house's pad"),S.Owner));
+   for(const FBox2D& Box:S47FarmHouseV2::TruckBoxes())if(Meets(S,Box,.1))Fault(FString::Printf(TEXT("%s's solid reaches into Alderete V2 (%.1f to %.1f, %.1f to %.1f)"),S.Owner,Box.Min.X,Box.Max.X,Box.Min.Y,Box.Max.Y));
+   TArray<S47FarmHouse::FDoorPlan> Doors=S47FarmHouseV2::DoorPlans();Doors.Append(S47FarmHouse::DoorPlans());
+   const double Pad=S47FarmHouse::PadY();
+   for(const S47FarmHouse::FDoorPlan& D:Doors)
+   {
+    if(FMath::Abs(D.From.Y-Pad)>1)continue; // (upstairs: D07 opens on the stair's landing, inside V2's own box)
+    const FVector2D A(D.From.X,D.From.Z),B(D.To.X,D.To.Z),Mid=(A+B)*.5,Along=(B-A).GetSafeNormal(),Out(-Along.Y,Along.X);
+    for(const double K:{-1.2,0.,1.2}){const FVector2D P=Mid+Out*K;if(Reaches(S,P.X,P.Y,.75)){Fault(FString::Printf(TEXT("%s's solid stands in the way of the door %s"),S.Owner,*D.Name));break;}}
+   }
+  }
   bool bRuns=true;for(const FRunRow& R:RunRows)bRuns&=R.Span>0&&FVector2D::Distance(FVector2D(R.X0,R.Z0),FVector2D(R.X1,R.Z1))>=R.Span*.5;
-  bool bSets=true;for(const FSetRow& R:SetRows)bSets&=!S47FarmBuildings::Available()||SiteNamed(R.Site)!=nullptr;
-  const bool bOK=Faults==0&&bAisle&&bRoad&&bRuns&&bSets;
-  Lines.Add(FString::Printf(TEXT("%s farm dressing: %d props, %d runs, %d sets, %d solids against %d places the game uses; faults %d%s%s; aisle %d, road %d; %s"),
+  if(!bRuns)Fault(TEXT("a run is shorter than half a span"));
+  if(S47FarmBuildings::Available())for(const FSetRow& R:SetRows)if(!SiteNamed(R.Site))Fault(FString::Printf(TEXT("the set %s names a building that is not there (%s)"),R.Name,R.Site));
+  // 3. What is imported. Some of our own meshes there and others not is half an import: say so. Another kit's mesh that is missing only
+  // leaves its own row out.
+  int32 Own=0,OwnHave=0,Rows=0,RowsHave=0;const TCHAR* Missing=nullptr;
+  const auto Count=[&](const TCHAR* Mesh){++Rows;const bool bHave=Has(Mesh);RowsHave+=bHave?1:0;if(FCString::Strncmp(Mesh,OwnPrefix,FCString::Strlen(OwnPrefix))==0){++Own;OwnHave+=bHave?1:0;if(!bHave&&!Missing)Missing=Mesh;}};
+  for(const FPropRow& R:PropRows)Count(R.Mesh);
+  for(const FRunRow& R:RunRows)Count(R.Mesh);
+  for(const FSetRow& R:SetRows)Count(R.Mesh);
+  Count(PostMesh);
+  if(OwnHave>0&&OwnHave<Own)Fault(FString::Printf(TEXT("%d of %d own meshes are imported; missing %s"),OwnHave,Own,Missing));
+  // 4. What stands in the world, when one has been built: every imported row placed, and each thing's solids under the thing itself
+  // (by the mesh's own bounds: a prop moved in the table without its solids, or a mesh whose origin is not where the row thinks).
+  int32 Placed=0,Measured=0;
+  if(Built.IsValid()&&!Off())
+  {
+   for(const FPiece& P:Pieces)Placed+=P.C.IsValid()?1:0;
+   if(Failed>0||Placed!=Expected)Fault(FString::Printf(TEXT("%d of %d imported pieces are placed (%d did not load)"),Placed,Expected,Failed));
+   if(OwnHave>0&&Expected==0)Fault(TEXT("meshes are imported and no row places"));
+   for(const FPiece& P:Pieces)
+   {
+    const UStaticMeshComponent* C=P.C.Get();if(!C||!C->GetStaticMesh()||P.Kind==EKind::Run||P.Kind==EKind::Post)continue;
+    const FBox B=C->GetStaticMesh()->GetBoundingBox();const FVector Off2=FRotator(0,P.Yaw,0).RotateVector((B.GetCenter()-P.Pivot)*P.Scale);
+    const double Cx=P.Road.X+Off2.X/100,Cz=P.Road.Z+Off2.Y/100,Reach=FVector2D(B.GetExtent().X,B.GetExtent().Y).Size()/100,High=B.GetSize().Z/100;
+    int32 Mine=0;
+    for(const FSolidRow& S:SolidRows)
+    {
+     if(P.Name!=S.Owner)continue;++Mine;
+     const double Sx=S.bCircle?S.A:(S.A+S.B)*.5,Sz=S.bCircle?S.B:(S.C+S.D)*.5;
+     if(FVector2D::Distance(FVector2D(Sx,Sz),FVector2D(Cx,Cz))>Reach+.5)Fault(FString::Printf(TEXT("%s's solid at %.1f, %.1f is not under its mesh (middle %.1f, %.1f, reach %.1f)"),*P.Name,Sx,Sz,Cx,Cz,Reach));
+    }
+    ++Measured;
+    // Wide and high enough to walk into, and not something one walks through or under by design: it must hold.
+    if(P.Kind==EKind::Prop&&!(P.Flags&Open)&&Mine==0&&FMath::Min(B.GetExtent().X,B.GetExtent().Y)/100>=.3&&Reach>=.6&&High>=.5)
+     Fault(FString::Printf(TEXT("%s is %.1f m across and %.1f m high and has no solid"),*P.Name,Reach*2,High));
+   }
+  }
+  const bool bOK=Faults==0;
+  Lines.Add(FString::Printf(TEXT("%s farm dressing: %d props, %d runs, %d sets, %d solids against %d places and the live barn, road, sheds, windmill, both houses and their doors; %d of %d rows imported (%d of %d own); %s; faults %d%s%s"),
    bOK?TEXT("PASS"):TEXT("FAIL"),int32(UE_ARRAY_COUNT(PropRows)),int32(UE_ARRAY_COUNT(RunRows)),int32(UE_ARRAY_COUNT(SetRows)),int32(UE_ARRAY_COUNT(SolidRows)),int32(UE_ARRAY_COUNT(ClearRows)),
-   Faults,First.IsEmpty()?TEXT(""):TEXT(": "),*First,int32(bAisle),int32(bRoad),Off()?TEXT("-S47FarmDressingOff"):Available()?TEXT("imported and drawn in Freeform"):TEXT("not imported, the farm stands as before")));
+   RowsHave,Rows,OwnHave,Own,
+   Off()?TEXT("-S47FarmDressingOff"):!Built.IsValid()?TEXT("no world built yet"):*FString::Printf(TEXT("%d of %d placed, %d measured against their solids, house set %s"),Placed,Expected,Measured,S47FarmHouseV2::Has()?TEXT("V2"):TEXT("v1")),
+   Faults,First.IsEmpty()?TEXT(""):TEXT(": "),*First));
   return bOK;
  }
 }

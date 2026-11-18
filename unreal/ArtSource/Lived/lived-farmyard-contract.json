@@ -595,6 +595,44 @@
     ]
    ]
   },
+  "SM_Yard_HouseDressingV2": {
+   "triangles": 5348,
+   "materials": [
+    "M_Farm_Wood",
+    "M_Yard_Black",
+    "M_Yard_PaintRed",
+    "M_Yard_Print",
+    "M_Yard_PaintGreen",
+    "M_Yard_Rope",
+    "M_Yard_Leather",
+    "M_Yard_Blanket",
+    "M_House_Rug",
+    "M_Yard_Galv",
+    "M_Yard_Hay",
+    "M_Farm_Steel",
+    "M_Farm_Board",
+    "M_Yard_Enamel",
+    "M_Farm_Glass",
+    "M_Yard_PaintYellow",
+    "M_Yard_Cloth",
+    "M_Yard_PaintBlue",
+    "M_Yard_Rust",
+    "M_Yard_Wire",
+    "M_Yard_Burlap"
+   ],
+   "bounds_local_m": [
+    [
+     -5.699999809265137,
+     -4.986521244049072,
+     -0.009999999776482582
+    ],
+    [
+     5.699999809265137,
+     4.207011699676514,
+     4.71999979019165
+    ]
+   ]
+  },
   "SM_Yard_BarnDressing": {
    "triangles": 19636,
    "materials": [

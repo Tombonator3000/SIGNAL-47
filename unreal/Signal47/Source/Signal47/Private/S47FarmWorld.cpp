@@ -92,7 +92,7 @@ namespace
   {
    if(!W->HighwayLandscapeReady())return;bPadScanned=true;
    TArray<UInstancedStaticMeshComponent*> Comps;W->GetComponents<UInstancedStaticMeshComponent>(Comps);
-   for(auto* C:Comps)for(int32 I=0;I<C->GetInstanceCount();++I)
+   for(auto* C:Comps)if(!C->ComponentHasTag(S47FarmDressing::Tag()))for(int32 I=0;I<C->GetInstanceCount();++I)
    {
     FTransform Local,World;if(!C->GetInstanceTransform(I,Local,false)||!C->GetInstanceTransform(I,World,true))continue;
     FVector Road=W->HighwayMapEye(S47Three::ToThree(World.GetLocation()));Road.X-=8000;
