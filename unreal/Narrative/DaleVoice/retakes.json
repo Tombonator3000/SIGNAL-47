@@ -897,7 +897,7 @@
       ]
     },
     "FF_ASK_lights_farm_1": {
-      "seed": 52,
+      "seed": 56,
       "history": [
         {
           "previous_seed": 42,
@@ -948,6 +948,26 @@
           "previous_seed": 51,
           "reason": "ASR mismatch: 'The Alderator Place. Ray has always stopped at the Kettleguard and listened first. Dogs stalk the windmill. When they all go quiet, you write the time.'",
           "utc": "2026-11-18T07:59:21.916156+00:00"
+        },
+        {
+          "previous_seed": 52,
+          "reason": "ASR mismatch: 'The Alderator plays. Rays always stopped at the Kettleguard and listened first. Dogs, stalk the windmill. When they all go quiet, you write the time.'",
+          "utc": "2026-11-18T11:00:17.109873+00:00"
+        },
+        {
+          "previous_seed": 53,
+          "reason": "ASR mismatch: 'The Alderator Place. Rey is always stopped at the cattle guard and listened first. Dogs stalk the windmill. When they all go quiet, you write the time.'",
+          "utc": "2026-11-18T11:00:21.970737+00:00"
+        },
+        {
+          "previous_seed": 54,
+          "reason": "ASR mismatch: 'The older ETT plays. Reyes always stopped at the cattle guard and listened first. Dogs stalk the windmill. When they all go quiet you write the time.'",
+          "utc": "2026-11-18T11:11:18.449597+00:00"
+        },
+        {
+          "previous_seed": 55,
+          "reason": "ASR mismatch: 'The Alder ETT plays, Rejas always stopped at the cattle guard and listened first, docks stalk the windmill. When they all go quiet you write the time.'",
+          "utc": "2026-11-18T11:11:22.931281+00:00"
         }
       ]
     },
@@ -972,7 +992,7 @@
       ]
     },
     "FF_ASK_carcass_2": {
-      "seed": 52,
+      "seed": 56,
       "history": [
         {
           "previous_seed": 42,
@@ -1023,6 +1043,26 @@
           "previous_seed": 51,
           "reason": "ASR mismatch: 'Count the tracks going into her. Then count the ones coming out. If the numbers are wrong, you write the numbers, not what you think, out.'",
           "utc": "2026-11-18T07:59:40.090721+00:00"
+        },
+        {
+          "previous_seed": 52,
+          "reason": "ASR mismatch: 'Count the tracks going into her. Then count the ones coming out. If the numbers are wrong, you write the numbers, not what you think. Out.'",
+          "utc": "2026-11-18T11:00:26.462451+00:00"
+        },
+        {
+          "previous_seed": 53,
+          "reason": "ASR mismatch: 'Count the tracks going into her, then count the ones coming out. If the numbers are wrong, you write the numbers, not what you think. Out.'",
+          "utc": "2026-11-18T11:00:29.900795+00:00"
+        },
+        {
+          "previous_seed": 54,
+          "reason": "ASR mismatch: 'Count the tracks going into her. Then count the ones coming out. If the numbers are wrong, you write the numbers, not what you think. Out.'",
+          "utc": "2026-11-18T11:11:28.831377+00:00"
+        },
+        {
+          "previous_seed": 55,
+          "reason": "ASR mismatch: 'Count the tracks going into her. Then count the ones coming out. If the numbers are wrong, you write the numbers, not what you think, out.'",
+          "utc": "2026-11-18T11:11:33.312963+00:00"
         }
       ]
     },
@@ -1037,7 +1077,7 @@
       ]
     },
     "FF_ASK_windmill_knock_2": {
-      "seed": 52,
+      "seed": 56,
       "history": [
         {
           "previous_seed": 42,
@@ -1088,11 +1128,31 @@
           "previous_seed": 51,
           "reason": "ASR mismatch: 'Look at the vein before you look at the rod. A vein that does not turn and a rod that knocks that goes in the book together. Out!'",
           "utc": "2026-11-18T07:59:57.237292+00:00"
+        },
+        {
+          "previous_seed": 52,
+          "reason": "ASR mismatch: 'Look at the vein before you look at the rod. A vein that does not turn and a rod that knocks, that goes in the book together. Out.'",
+          "utc": "2026-11-18T11:00:34.306920+00:00"
+        },
+        {
+          "previous_seed": 53,
+          "reason": "ASR mismatch: 'Look at the vein before you look at the rod. A vein that does not turn and a rod that knocks that goes in the book together. Out.'",
+          "utc": "2026-11-18T11:00:37.643301+00:00"
+        },
+        {
+          "previous_seed": 54,
+          "reason": "ASR mismatch: 'Look at the vein before you look at the rod. A vein that does not turn and a rod that knocks that goes in the book together. Out.'",
+          "utc": "2026-11-18T11:11:38.400989+00:00"
+        },
+        {
+          "previous_seed": 55,
+          "reason": "ASR mismatch: 'Look at the vein before you look at the rod, a vein that does not turn and a rod that knocks that goes in the book together. Out.'",
+          "utc": "2026-11-18T11:11:42.521641+00:00"
         }
       ]
     },
     "FF_ASK_school_swing_1": {
-      "seed": 52,
+      "seed": 56,
       "history": [
         {
           "previous_seed": 42,
@@ -1143,11 +1203,31 @@
           "previous_seed": 51,
           "reason": "ASR mismatch: 'The swings, yeah. Look at the sand under them before you look at the swings. Small feet leave prints, too. Out.'",
           "utc": "2026-11-18T08:00:13.548143+00:00"
+        },
+        {
+          "previous_seed": 52,
+          "reason": "ASR mismatch: 'The swings. Yeah, look at the sand under them before you look at the swings. Small feet, leaf, prints, too. Out.'",
+          "utc": "2026-11-18T11:00:41.805830+00:00"
+        },
+        {
+          "previous_seed": 53,
+          "reason": "ASR mismatch: 'The swings. Yeah, look at the sand under them before you look at the swings. Small feet leave prints too. Out.'",
+          "utc": "2026-11-18T11:00:44.856798+00:00"
+        },
+        {
+          "previous_seed": 54,
+          "reason": "ASR mismatch: 'The swings, yeah. Look at the sand under them before you look at the swings. Small feet leave prints too. Out!'",
+          "utc": "2026-11-18T11:11:47.664654+00:00"
+        },
+        {
+          "previous_seed": 55,
+          "reason": "ASR mismatch: 'The swings, yeah, look at the sand under them before you look at the swings. Small feet leave prints too. Out.'",
+          "utc": "2026-11-18T11:11:51.698236+00:00"
         }
       ]
     },
     "FF_ASK_shack_1": {
-      "seed": 52,
+      "seed": 56,
       "history": [
         {
           "previous_seed": 42,
@@ -1198,6 +1278,26 @@
           "previous_seed": 51,
           "reason": "ASR mismatch: 'At the shack you keep your thumb off the button. The set here is better when you are quiet, out.'",
           "utc": "2026-11-18T08:00:29.259176+00:00"
+        },
+        {
+          "previous_seed": 52,
+          "reason": "ASR mismatch: 'At the shack you keep your thumb off the button. The set here is better when you are quiet. Out.'",
+          "utc": "2026-11-18T11:00:48.998419+00:00"
+        },
+        {
+          "previous_seed": 53,
+          "reason": "ASR mismatch: 'At the shack you keep your thumb off the button. The set here is better when you are quiet. Out.'",
+          "utc": "2026-11-18T11:00:52.386446+00:00"
+        },
+        {
+          "previous_seed": 54,
+          "reason": "ASR mismatch: 'At the check, you keep your thumb off the button. The set here is better when you are quiet. Out.'",
+          "utc": "2026-11-18T11:11:56.526449+00:00"
+        },
+        {
+          "previous_seed": 55,
+          "reason": "ASR mismatch: 'At the shack you keep your thumb off the button. The set here is better when you are quiet. Out.'",
+          "utc": "2026-11-18T11:12:00.180041+00:00"
         }
       ]
     },

@@ -1001,6 +1001,13 @@
       "speech_start_seconds": 0.08,
       "speech_end_seconds": 6.46
     },
+    "FF_ASK_lights_farm_1": {
+      "file": "DaleVoice/FF_ASK_lights_farm_1.wav",
+      "sha256": "0a865032ad52afa6d3786efacd88e8464f887a2d402b51afef75ec91359141c2",
+      "duration_seconds": 8.32,
+      "speech_start_seconds": 0.09,
+      "speech_end_seconds": 8.12
+    },
     "FF_ASK_lights_farm_2": {
       "file": "DaleVoice/FF_ASK_lights_farm_2.wav",
       "sha256": "477120f3f4167c892ca13dc7f3038a182b021d210633e8eefc8d9ee61d4cecd2",
@@ -1113,6 +1120,13 @@
       "speech_start_seconds": 0.08,
       "speech_end_seconds": 6.48
     },
+    "FF_ASK_carcass_2": {
+      "file": "DaleVoice/FF_ASK_carcass_2.wav",
+      "sha256": "4413ce5a5c80a53fe6d38d4b58b0c026c20048852f84359b257a2e95cf060e1e",
+      "duration_seconds": 7.33,
+      "speech_start_seconds": 0.08,
+      "speech_end_seconds": 7.13
+    },
     "FF_ASK_carcass_3": {
       "file": "DaleVoice/FF_ASK_carcass_3.wav",
       "sha256": "748c34607d71990f277677b2b0e9ac6ccbf3ab55081bfce6fd53184b59219ff1",
@@ -1169,6 +1183,13 @@
       "speech_start_seconds": 0.08,
       "speech_end_seconds": 6.85
     },
+    "FF_ASK_windmill_knock_2": {
+      "file": "DaleVoice/FF_ASK_windmill_knock_2.wav",
+      "sha256": "1030ad694d7c641a7d759dd48789399681c86b27f8589957360a86837cd4c0f1",
+      "duration_seconds": 6.62,
+      "speech_start_seconds": 0.08,
+      "speech_end_seconds": 6.42
+    },
     "FF_ASK_mine_knock_1": {
       "file": "DaleVoice/FF_ASK_mine_knock_1.wav",
       "sha256": "47da7188e45b69de58f90fd0f62a8a5dc9ef2fd145c266c38a17e40d0928796c",
@@ -1182,6 +1203,13 @@
       "duration_seconds": 6.38,
       "speech_start_seconds": 0.08,
       "speech_end_seconds": 6.18
+    },
+    "FF_ASK_school_swing_1": {
+      "file": "DaleVoice/FF_ASK_school_swing_1.wav",
+      "sha256": "83a2a320d0de10bb431176b844c93a9d16dc1e5a5dfbd47e623302154026cf75",
+      "duration_seconds": 5.68,
+      "speech_start_seconds": 0.08,
+      "speech_end_seconds": 5.54
     },
     "FF_ASK_school_swing_2": {
       "file": "DaleVoice/FF_ASK_school_swing_2.wav",
@@ -1231,6 +1259,13 @@
       "duration_seconds": 5.63,
       "speech_start_seconds": 0.08,
       "speech_end_seconds": 5.43
+    },
+    "FF_ASK_shack_1": {
+      "file": "DaleVoice/FF_ASK_shack_1.wav",
+      "sha256": "edf72b64639529dd56c1ad0a7fa80d8c0ee592b95b9a7af9263e8543835b02fa",
+      "duration_seconds": 4.94,
+      "speech_start_seconds": 0.08,
+      "speech_end_seconds": 4.74
     },
     "FF_ASK_shack_2": {
       "file": "DaleVoice/FF_ASK_shack_2.wav",
