@@ -1,5 +1,6 @@
 #include "S47Openings.h"
 #include "S47Audio.h"
+#include "S47CloseEncounter.h"
 #include "S47Drive.h"
 #include "S47FarmSite.h"
 #include "S47Flow.h"
@@ -22,7 +23,8 @@
 const TArray<FS47KitOffer>& FS47Openings::Defs()
 {
  static const TArray<FS47KitOffer> Table={
-  {TEXT("spotlight"),TEXT("Roof spotlight for the truck"),35,TEXT("one branch of the array back in service, so the stores will talk to you"),TEXT("F in the cab. It throws light a long way, and it can be seen from a long way off.")},
+  // SPOTLIGHT-ROLE-20261118 (Tom, 18 November): the spotlight is for looking, the lamps and the bar below are for driving.
+  {TEXT("spotlight"),TEXT("Hand spotlight on the roll bar"),35,TEXT("one branch of the array back in service, so the stores will talk to you"),TEXT("Aim it with F from the cab. For searching a field, a barn door or the sky; not for the road. It throws light a long way, and it can be seen from a long way off.")},
   {TEXT("cot"),TEXT("Field cot in the truck"),20,TEXT("any field record kept"),TEXT("Sleep out at any place on your map. There is no door out there, and you will not sleep through much.")},
   {TEXT("magnetometer"),TEXT("Survey magnetometer, used"),40,TEXT("a place found out on the land, or marks at a site kept as a record"),TEXT("On foot, the needle pulls toward marks, gear and places you haven't checked yet, and it gives a reading on what you find. It can't tell you what they are.")},
   {TEXT("logger2"),TEXT("Second field logger and contact pickups"),45,TEXT("THE REPEATED INTERVAL concluded, with the first logger on loan"),TEXT("Makes the two-site test on VISITORS AROUND THE BASE possible: the roof and a field post at the same minute.")},
@@ -41,8 +43,8 @@ const TArray<FS47KitOffer>& FS47Openings::Defs()
   {TEXT("truck_tank"),TEXT("Auxiliary tank behind the cab"),55,TEXT("a week on the job (day 8) and a field record kept out on the land"),TEXT("Six units of fuel instead of four: about 72 km between pumps instead of 48. A full fill costs more."),2},
   // JEEP2-LAMPS-20261118 (Tom, 18 November): the truck's extra lamps are bought here and only then fitted (FS47Outfit::LampsFor,
   // FS47Truck::SetAuxLamps: the modelled parts SM_Jeep2_DrivingLamps and SM_Jeep2_RoofBar). They burn with the headlights.
-  {TEXT("truck_lamps"),TEXT("Driving lamps for the truck"),40,TEXT("a week on the job (day 8) and a field record kept out on the land"),TEXT("Two lamps on the front bumper. With the headlights on they light the road and both verges just ahead of the truck, low and wide."),2},
-  {TEXT("truck_lightbar"),TEXT("Roof light bar for the truck"),75,TEXT("a week on the job (day 8) and a field record kept out on the land"),TEXT("Four lamps on the roll bar. With the headlights on you see about twice as far down the road."),2},
+  {TEXT("truck_lamps"),TEXT("Driving lamps for the truck"),40,TEXT("a week on the job (day 8) and a field record kept out on the land"),TEXT("For driving. Two lamps on the front bumper. With the headlights on they light the road and both verges just ahead of the truck, low and wide."),2},
+  {TEXT("truck_lightbar"),TEXT("Roof light bar for the truck"),75,TEXT("a week on the job (day 8) and a field record kept out on the land"),TEXT("For driving. Four lamps on the roll bar. With the headlights on you see about twice as far down the road."),2},
   {TEXT("truck_engine"),TEXT("Engine rebuild with a four-barrel carburetor"),75,TEXT("a week on the job (day 8) and two kinds of record kept out on the land at night"),TEXT("The truck pulls harder from a stand and runs faster on every road, and drinks about a tenth more fuel."),2},
   // and field gear that opens the night: what a better ear and a better eye can bring back
   {TEXT("field_recorder"),TEXT("Better field recorder and a gun microphone"),60,TEXT("a week on the job (day 8) and a cassette recorded out in the field"),TEXT("The tape hears twice as far, 140 m instead of 70, and catches what is out there from farther off. The cassettes cost the same."),2},
@@ -82,6 +84,12 @@ bool FS47Openings::SelfTest(TArray<FString>& Lines)
 {
  bool OK=true;
  const auto Check=[&](bool B,const TCHAR* Why){OK&=B;Lines.Add(FString::Printf(TEXT("%s openings: %s"),B?TEXT("PASS"):TEXT("FAIL"),Why));};
+ {
+  // SPOTLIGHT-ROLE-20261118: the spotlight is for looking, the two lamp sets for the road
+  const auto* S=Def(TEXT("spotlight"));const auto* L=Def(TEXT("truck_lamps"));const auto* B=Def(TEXT("truck_lightbar"));
+  Check(S&&L&&B&&S->Price==35&&S->Week<=1&&FString(S->What).Contains(TEXT("Aim it"))&&FString(S->What).Contains(TEXT("not for the road"))
+   &&FString(L->What).StartsWith(TEXT("For driving"))&&FString(B->What).StartsWith(TEXT("For driving")),TEXT("SPOTLIGHT-ROLE: the $35 hand spotlight is aimed for looking, not for the road; the driving lamps and the light bar say they are for driving"));
+ }
  TSet<FString> Ids;bool bWords=true;int32 Total=0,LateTotal=0,LateCount=0,Cheapest=1000000,MidTotal=0,MidCount=0,MidDearest=0,MidCheapest=1000000,EarlyDearest=0;
  for(const auto& O:Defs())
  {
@@ -125,13 +133,28 @@ void FS47TruckLamp::Stop()
  bOn=false;
  if(!IsEngineExitRequested()&&!IsGarbageCollecting())if(auto* L=Lamp.Get())L->SetVisibility(false);
 }
+bool FS47TruckLamp::Kit() const{return TestTruck?TestTruck->bKit:M&&M->Freeform&&M->Freeform->HasKit(TEXT("spotlight"));}
+bool FS47TruckLamp::Driven() const{return TestTruck?TestTruck->bDriving:M&&M->World&&M->World->bDriving;}
+const FS47DriveController* FS47TruckLamp::Cab() const{return TestTruck?TestTruck->Cab:M&&M->World?M->World->CabDrive():nullptr;}
 bool FS47TruckLamp::Toggle()
 {
- if(!M||!M->Freeform||!M->Freeform->HasKit(TEXT("spotlight"))||!M->World||!M->World->bDriving)return false;
- bOn=!bOn;
- if(M->Audio)M->Audio->Sfx(TEXT("click"),FS47Sound{.Gain=.5f});
+ if(!Kit()||!Driven())return false;
+ bOn=!bOn;++Toggles;
+ if(M&&M->Audio)M->Audio->Sfx(TEXT("click"),FS47Sound{.Gain=.5f});
  UE_LOG(LogTemp,Display,TEXT("S47: truck spotlight %s"),bOn?TEXT("on"):TEXT("off"));
  return true;
+}
+bool FS47TruckLamp::Shining() const
+{
+ if(!bOn||!Kit()||!Driven())return false;
+ const auto* D=Cab();
+ return D&&D->bEngine;
+}
+bool FS47TruckLamp::Aims(const FVector& At) const
+{
+ const auto* D=Cab();
+ if(!D)return false;
+ return S47CloseEncounter::SpotAims(D->Pos+FVector(0,1.9,0),FVector(-FMath::Sin(D->Heading),0,-FMath::Cos(D->Heading)),At);
 }
 void FS47TruckLamp::Step(double Dt)
 {
