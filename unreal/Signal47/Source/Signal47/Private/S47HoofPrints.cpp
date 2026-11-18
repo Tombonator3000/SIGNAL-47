@@ -1,4 +1,5 @@
 #include "S47HoofPrints.h"
+#include "S47FarmSite.h"
 #include "S47OpenLand.h"
 #include "S47RoadTerrain.h"
 #include "S47Three.h"
@@ -123,7 +124,8 @@ UStaticMeshComponent* FS47HoofPrintCards::Card(AActor* Owner,int32 I)
  Mat->SetScalarParameterValue(TEXT("MapIsLinear"),1);Mat->SetTextureParameterValue(TEXT("MapLinear"),Tex);
  Mat->SetScalarParameterValue(TEXT("UseMap"),1);
  Mat->SetVectorParameterValue(TEXT("MapU"),FLinearColor(1,0,0,0));Mat->SetVectorParameterValue(TEXT("MapV"),FLinearColor(0,1,0,0));
- auto* C=NewObject<UStaticMeshComponent>(Owner,*FString::Printf(TEXT("S47HoofPrint%d"),I));
+ // FARM-HOOVES-20261118: a unique name, since the cattle ring's and the farm's cards share the area's web actor
+ auto* C=NewObject<UStaticMeshComponent>(Owner,MakeUniqueObjectName(Owner,UStaticMeshComponent::StaticClass(),FName(*FString::Printf(TEXT("S47HoofPrint%d"),I))));
  C->SetMobility(EComponentMobility::Movable);C->SetupAttachment(Owner->GetRootComponent());C->SetStaticMesh(Plane);C->SetMaterial(0,Mat);
  C->SetCollisionEnabled(ECollisionEnabled::NoCollision);C->SetCastShadow(false);C->RegisterComponent();
  Cards[I]=C;return C;
@@ -219,6 +221,18 @@ bool S47HoofPrints::SelfTest(TArray<FString>& Lines)
   const bool bNot=!Drawn(TEXT("cattle"),true,5000,4000,false)&&!Drawn(TEXT("cattle"),false,5000,5000,false)&&!Drawn(TEXT("cattle"),false,5000,4000,true)&&!Drawn(TEXT("landing"),false,5000,4000,false);
   const bool bHard=OnHard(0,500)&&OnHard(S47RoadTerrain::HWY.Paved*.5,1200)&&!OnHard(S47RoadTerrain::HWY.Shoulder+40,1800);
   Check(bLive&&bNot&&bHard,TEXT("laid only while the cattle ring's cast hook is live (not done, not past its clock), never on the highway or its shoulders"));
+ }
+ // FARM-HOOVES-20261118: the farm's cattle leave prints beside the ring, a cast's own ground, only at the farm while the marks stand
+ {
+  const FVector Mid(120,4,-80);
+  const double Off=FVector2D::Distance(FVector2D(FS47FarmSite::HoofSpot(Mid).X,FS47FarmSite::HoofSpot(Mid).Z),FVector2D(Mid.X,Mid.Z));
+  const bool bWhere=FS47FarmSite::HoovesFor(TEXT("farm"),false,false)&&!FS47FarmSite::HoovesFor(TEXT("school"),false,false)&&!FS47FarmSite::HoovesFor(TEXT("farm"),true,false)
+   &&!FS47FarmSite::HoovesFor(TEXT("farm"),false,true);
+  // outside the ring of marks (4.5 m, each 0.75 m from its centre) with the patch's whole 1.7 m, and near enough to see from it
+  const bool bOut=Off-1.7>4.5+.75-1e-6&&Off<9.;
+  const FString Ref=FS47FarmSite::HoofRef(TEXT("farm_trace"),4);
+  const bool bOwn=Ref==TEXT("farm_trace_hooves_d4")&&Ref!=TEXT("farm_trace_mark_d4")&&Ref!=TEXT("farm_trace_prints_d4")&&FS47FarmSite::HoofRef(TEXT("farm_trace"),5)!=Ref;
+  Check(bWhere&&bOut&&bOwn,FString::Printf(TEXT("the farm's cattle prints lie %.1f m from the ring's middle, outside the marks, only at the farm (not a field visit, not raked), a cast's own ground each night"),Off));
  }
  // Without a world nothing is drawn and nothing breaks.
  {

@@ -7,6 +7,7 @@
 #include "S47IdleLure.h"
 #include "S47FieldChase.h"
 #include "S47NightTiers.h"
+#include "S47HoofPrints.h"
 class US47Main;
 class AS47Web;
 class FS47FreeformSession;
@@ -122,6 +123,12 @@ public:
  // PLASTER-CAST-20261114 (S47PlasterCast.h): while the marks stand and are drawn (not raked, not a field visit's open ground), one of
  // the nine pressed marks, and the prints of what came to them (MarksBy) in the middle, as ground a cast can be poured in.
  void CastGround(TArray<S47Cast::FGround>& Out) const;
+ // FARM-HOOVES-20261118 (PLASTER-CAST: «kuspor mangler»): the Alderete cattle walk the pasture round the farm's marks; their hoof
+ // prints (S47HoofPrints) lie in a patch just outside the ring while the marks stand, and are ground a cast can be poured in. The cast
+ // reads a cow's hoof: it closes one explanation. Only at the farm (Place "farm"), not for a field visit, not once raked. Pure.
+ static bool HoovesFor(const FString& InPlace,bool bInField,bool bIsRaked){return InPlace==TEXT("farm")&&!bInField&&!bIsRaked;}
+ static FVector HoofSpot(const FVector& InMiddle){return InMiddle+FVector(7.2,0,1.8);}
+ static FString HoofRef(const FString& InFindingId,int32 Night){return InFindingId+FString::Printf(TEXT("_hooves_d%d"),Night);}
  static int32 DaylightRead(int32 Seed,const FString& InPlace,int32 Day);
  static FString DaylightText(int32 Read,bool bFarm);
  static bool ByDaylight(double Clock);
@@ -326,6 +333,8 @@ private:
  bool Build();
  void Show(bool bShow);
  void Layout();
+ FS47HoofPrintCards Hooves; // FARM-HOOVES-20261118
+ void ShowHooves(bool bShow);
  double GroundAt(double X,double Y,double Z) const;
  bool Here() const;
 };
