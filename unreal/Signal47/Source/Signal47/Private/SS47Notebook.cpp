@@ -2277,7 +2277,7 @@ void SS47Notebook::BuildRight()
 			const FString Shown = ShownTitle(D, X.bFreeform);
 			FString Stem = Shown.TrimStartAndEnd();
 			Stem.RemoveFromEnd(TEXT("...")); Stem.RemoveFromEnd(TEXT("\u2026")); Stem.TrimEndInline();
-			const bool bRepeat = !Stem.IsEmpty() && PageLines.Num() && PageLines[0].TrimStart().StartsWith(Stem);
+			const bool bRepeat = Stem.Len() >= 12 && PageLines.Num() && PageLines[0].TrimStart().StartsWith(Stem);
 			const TSharedRef<SWidget> Inside = SAssignNew(RightScroll, SScrollBox).Style(QuietScroll()).ScrollBarStyle(QuietBar(C(0x273653, 0.52f))).ScrollBarThickness(P2(5, 5))
 				+ SScrollBox::Slot().Padding(0, 0, P(10), P(8))
 				[
