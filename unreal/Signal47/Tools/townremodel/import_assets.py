@@ -8,6 +8,7 @@ Miljø:
   S47_TOWNREMODEL_OUT       mappa med <id>.contract.json, <id>-materials.json, FBX-filene og teksturene
                             (standard ~/Assets/townremodel-20261118/<id>)
   S47_TOWNREMODEL_REPORT    JSON-rapport (standard ~/scratch-bm/townremodel/import-<id>-<klokke>.json); skal ende "status": "PASS"
+  S47_TOWNREMODEL_TEXROOTS  ekstra røtter for teksturstier (kolonliste), i tillegg til utmappa og repoet
   S47_TOWNREMODEL_FORCE=1   importer selv om kontrakten feiler reglene (bare til bilder). En kontrakt som feiler reglene legges
                             ALDRI i Config/TownRemodel (da ville selvtesten i flettegaten feile og den ville blitt pakket): den
                             legges i ~/scratch-bm/townremodel/forced/<id>.json og modellen i /Game/TownRemodel/_Forced_<Id>
@@ -117,6 +118,20 @@ if any(not re.match(r'^M_TR_%s_[A-Za-z0-9_]+$' % BUILDING.capitalize(), str(row.
 # Et gammelt, avbrutt forsøk ryddes bort; den stående modellen (FINAL) røres ikke før alt har bestått.
 if R.E.does_directory_exist(DEST):
     R.E.delete_directory(DEST)
+# Teksturstiene i radene er relative: til utmappa, til repoet (texture_root "repo": Docs/Design/World/Textures_20261112,
+# Tools/townbuildings/textures, unreal/ArtSource/...) eller til en rot i S47_TOWNREMODEL_TEXROOTS (kolonliste, f.eks. modellørens
+# arbeidskopi før grenen er flettet). Et kart som ikke finnes tas ut av raden (plassen får ren farge) og står i rapporten.
+REPO = HERE.parents[3]
+ROOTS = [SOURCE, REPO, REPO / 'unreal'] + [Path(p) for p in os.environ.get('S47_TOWNREMODEL_TEXROOTS', '').split(':') if p]
+R.report['textures_missing'] = []
+for row in rows:
+    for role, filename in list(row.get('textures', {}).items()):
+        found = next((root / filename for root in ROOTS if (root / filename).is_file()), None) if not Path(filename).is_absolute() else Path(filename)
+        if found is None or not found.is_file() or '..' in str(filename):
+            R.report['textures_missing'].append([row['name'], role, filename])
+            del row['textures'][role]
+        else:
+            row['textures'][role] = str(found)
 materials = {}
 for row in rows:
     try:
@@ -152,7 +167,14 @@ for part in contract['parts']:
             R.import_lod_same_frame(mesh, lod, export_dir / lod_file, DEST)
         if part.get('lods'):
             check(name + ' LOD count', mesh.get_num_lods() == 1 + len(part['lods']), mesh.get_num_lods())
-            R.check_lod_frames(mesh, name)
+            # Samme ramme som LOD0, men en LOD kan mangle deler (antenne, småting): boksen skal ligge inni LOD0s (3 cm) og dekke minst
+            # halve utstrekningen i x og y. En dreid LOD (x og y byttet) faller utenfor eller blir for smal.
+            base = R.lod_box(mesh, 0)
+            for lod in range(1, mesh.get_num_lods()):
+                box = R.lod_box(mesh, lod)
+                inside = all(box[0][k] >= base[0][k] - 3 and box[1][k] <= base[1][k] + 3 for k in range(3))
+                covers = all(box[1][k] - box[0][k] >= .5 * (base[1][k] - base[0][k]) for k in range(2))
+                check(name + ' LOD%d in LOD0 frame' % lod, inside and covers, {'lod0': base, 'lod': box})
         n = mesh.get_editor_property('nanite_settings')
         n.enabled = False
         mesh.set_editor_property('nanite_settings', n)

@@ -204,7 +204,13 @@ bool FPlan::Load(const FString& InId, FString& Why, bool& bMissing, bool bForced
  // The frame is decided, not the contract's to change: a contract that says otherwise is refused (Check says which).
  { FVector R; if (Vec3(S47J::Obj(J, TEXT("frame")), TEXT("root_world_three_m"), R)) Root = R; Front = S47J::Num(S47J::Obj(J, TEXT("frame")), TEXT("front"), D->Front); }
  { FBox4 B; if (Box(J, TEXT("footprint"), B)) Foot = B; }
- { const TArray<double> H = S47J::Nums(J, TEXT("hours")); if (H.Num() == 2) { bHours = true; Open0 = H[0]; Open1 = H[1]; } }
+ // hours: [from, to] (business hours), or {"open": [from, to], "onair": [from, to]}. The on-air hours are for the record and for
+ // a world where the town's day is not running: the game's own state of Earl's show decides when it is (S47TownRemodel.cpp).
+ {
+  TArray<double> H = S47J::Nums(J, TEXT("hours"));
+  if (H.Num() != 2) H = S47J::Nums(S47J::Obj(J, TEXT("hours")), TEXT("open"));
+  if (H.Num() == 2) { bHours = true; Open0 = H[0]; Open1 = H[1]; }
+ }
  for (const FJ& O : Rows(J, TEXT("parts"))) Parts.Add({ S47J::Str(O, TEXT("name")), S47J::Str(O, TEXT("role")), S47J::Strs(O, TEXT("materials")) });
  for (const FJ& O : Rows(J, TEXT("rooms")))
  {
@@ -261,6 +267,8 @@ bool FPlan::Load(const FString& InId, FString& Why, bool& bMissing, bool bForced
   FLight L; L.Id = S47J::Str(O, TEXT("id")); L.Room = S47J::Str(O, TEXT("room")); L.Type = S47J::Str(O, TEXT("type"), TEXT("point")); L.On = S47J::Str(O, TEXT("on"), TEXT("always"));
   Vec3(O, TEXT("at"), L.At); L.bAim = Vec3(O, TEXT("aim"), L.Aim);
   const TArray<double> C = S47J::Nums(O, TEXT("color")); if (C.Num() == 3) L.Color = FLinearColor(float(C[0]), float(C[1]), float(C[2]));
+  // (radio r2 wrote on: show with schedule: onair before "onair" was a value of its own: the same thing)
+  if (S47J::Str(O, TEXT("schedule")) == TEXT("onair")) L.On = TEXT("onair");
   L.Lumens = S47J::Num(O, TEXT("lumens"), 400); L.Reach = S47J::Num(O, TEXT("reach"), 8); L.bShadow = S47J::Bool(O, TEXT("shadow"));
   Lights.Add(L);
  }

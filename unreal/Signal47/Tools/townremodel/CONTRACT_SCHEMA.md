@@ -71,7 +71,8 @@ Why:
   },
   "footprint": [-24, 0, -10, 10],         // outer faces of the outer walls
   "height": 7.0,                          // highest solid point (parapet)
-  "hours": [17, 23.5],                    // business hours (24 h clock) that lights with "on": "open" follow; omit for round the clock
+  "hours": [17, 23.5],                    // business hours (24 h clock) that lights with "on": "open" follow; omit for round the clock.
+                                          // Also allowed: {"open": [7, 18], "onair": [0, 4]} (onair is for the record: the game's own state of the show decides)
   "skirt_bottom": -2.0,
 
   "parts": [
@@ -85,7 +86,7 @@ Why:
   "materials_file": "cinema-materials.json",
   "glow": [                               // emissive slots the game drives (parameter EmissiveFactor)
     { "part": "SM_TR_Cinema_Fixtures", "slot": "M_TR_Cinema_Bulb", "group": "sign", "max": 4.0 }
-  ],                                      // group: sign (dusk to closing) | night (all night) | room:<roomId> (with that room's lamps) | always
+  ],                                      // group: sign (dusk to closing) | night (all night) | room:<roomId> (with that room's lamps) | always | onair (1420 AM only: while Earl's show is on the air)
 
   "rooms": [                              // every walkable room, also corridors, stair rooms, WC
     { "id": "foyer", "name": "Foyer", "kind": "public",   // public|staff|service|corridor|stairs|wc
@@ -146,7 +147,8 @@ Why:
   "lights": [
     { "id": "foyer_1", "room": "foyer", "at": [-5, 0, 3.3], "type": "point",   // point|spot|rect|tube ; at = [x, y, z] of the glowing surface
       "color": [1.0, 0.78, 0.52], "lumens": 650, "reach": 8.0, "shadow": true,
-      "on": "open",                       // open (business hours) | night (dusk to dawn) | always | sign (dusk to closing) | show (cinema hall, projector) | never (dead fixture)
+      "on": "open",                       // open (business hours) | night (dusk to dawn) | always | sign (dusk to closing) | show (cinema hall, projector) | onair (1420 AM: lit only while Earl's show is on the air, 00 to 04 by the game's own radio state; write "on": "onair", no "schedule" field) | never (dead fixture)
+                                          // lumens are the fixture's REAL output (troffer about 2600, can 700, desk lamp 350): the game scales all of them by one factor (s47.TownRemodelLight, 0.1)
       "aim": [-5, 0, 0] }                 // spot/rect only
   ],
 

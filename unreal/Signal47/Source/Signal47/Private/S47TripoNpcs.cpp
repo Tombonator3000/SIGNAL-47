@@ -287,6 +287,7 @@ void FS47TripoNpcs::Update()
     FVector Seat(8022.8,Floor+.585-.5741413869501052,2037.55);double Turn=-PI/2;
     // TOWN-REMODEL-20261118: in the rebuilt station his chair is where its contract has it (air_seat), turned to what it faces.
     if(FVector At,Face;S47TownRemodel::Point(TEXT("radio"),TEXT("air_seat"),At,&Face)){Seat.X=At.X;Seat.Z=At.Z;Turn=FMath::Atan2(Face.X-At.X,Face.Z-At.Z);}
+    static bool bSaid=false;if(!bSaid&&bOnAir){bSaid=true;UE_LOG(LogTemp,Display,TEXT("S47: Earl on the air at %.2f %.2f %.2f, turned %.2f, town shown %d"),Seat.X,Seat.Y,Seat.Z,Turn,TownGroup.Shown()?1:0);}
     Place(Slot,Seat,S47Three::Euler(0,Turn,0),TownGroup.Shown() && bOnAir);
    }
   }

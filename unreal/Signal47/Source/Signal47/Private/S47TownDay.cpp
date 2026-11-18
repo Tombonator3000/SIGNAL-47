@@ -781,7 +781,13 @@ void S47TownDay::Step(US47Main* M, double Dt)
    const bool bWant = BodyAt(Who, SpotIn(Plans.FindRef(Who), Hour)) && !FS47Townsfolk::AwayNow(FolkOf(Who));
    bool* Was = BodyShown.Find(Who);
    if (!Was || bJump) BodyShown.Add(Who, bWant);
-   else *Was = HeldShow(*Was, bWant, Seen(FVector2D(B.X, B.Z)));
+   else
+   {
+    // (TOWN-REMODEL-20261118: Earl's body is where his chair is now: the rebuilt station's console, S47TownDay::Reseat)
+    FVector2D At(B.X, B.Z);
+    if (const FSpot* Air = Who == TEXT("earl") ? SpotOf(TEXT("radio.air")) : nullptr) At = FVector2D(Air->X, Air->Z);
+    *Was = HeldShow(*Was, bWant, Seen(At));
+   }
   }
   if (M->TownLayer && M->TownLayer->Town)
   {

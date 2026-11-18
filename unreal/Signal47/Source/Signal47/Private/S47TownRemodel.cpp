@@ -10,6 +10,7 @@
 #include "S47RoadTerrain.h"
 #include "S47Story.h"
 #include "S47Three.h"
+#include "S47Timeline.h"
 #include "S47TownDay.h"
 #include "S47UI.h"
 #include "S47Walker.h"
@@ -30,6 +31,13 @@ DEFINE_LOG_CATEGORY_STATIC(LogS47TownRemodel, Log, All);
 
 static TAutoConsoleVariable<FString> CVarTownRemodel(TEXT("s47.TownRemodel"), TEXT(""),
  TEXT("TOWN-REMODEL-20261118: which rebuilt Caliche buildings stand: a list of cinema,radio,feed,sheriff, or all. Read when the town is built: set it on the command line (-S47TownRemodel=) or in [ConsoleVariables] of Engine.ini. Empty (default): the old buildings."));
+
+// A contract gives each fixture's real output (a 2x4 troffer 2600 lm, a can 700). The game's interiors are exposed for far less (the
+// old lobby and studio had 650 lm between them; a room in S47CalicheAccess has one 650 lm lamp): the same share of every fixture.
+static TAutoConsoleVariable<float> CVarTownRemodelLight(TEXT("s47.TownRemodelLight"), .1f,
+ TEXT("TOWN-REMODEL-20261118: the share of a contract's fixture lumens that the rebuilt buildings' lights give in the game (0.1: a 2600 lm troffer is 260 lm)."));
+static TAutoConsoleVariable<float> CVarTownRemodelGlow(TEXT("s47.TownRemodelGlow"), 1.f,
+ TEXT("TOWN-REMODEL-20261118: scales the rebuilt buildings' switched emissive slots (lamp faces, signs)."));
 
 namespace S47TownRemodel
 {
@@ -59,7 +67,7 @@ namespace
  TWeakObjectPtr<US47Main> Main;
  IS47DriveArea* TruckFor = nullptr;
  TWeakObjectPtr<AS47Web> InitFor; // the world Init last ran for
- float LastDark = -2.f; double LastHour = -1, LastLamp = -1;
+ float LastDark = -2.f; double LastHour = -1, LastLamp = -1; bool bLastAir = false;
 
  FBuilt* Find(const FString& Id)
  {
@@ -414,11 +422,20 @@ namespace
  }
 
  // How lit one switch group is now: business hours, the dark, the town's power and whether anyone is in.
+ // Whether Earl's show is on the air now: the town's day when it runs (S47TownDay::Present: his own plan, midnight to four), else
+ // the Night Line's hours, exactly as FS47TripoNpcs seats him.
+ bool OnAirNow()
+ {
+  const US47Main* M = Main.Get();
+  bool bOn = M && M->Story && S47Timeline::EarlOnDuty(M->Story->Clock());
+  if (bool bDay = false; S47TownDay::Present(TEXT("earl"), bDay)) bOn = bDay;
+  return bOn;
+ }
  double LevelOf(const FBuilt& B, const FString& On, bool bInside, double Hour, double Dark)
  {
   const FPlan& P = B.Plan;
   const bool bOpen = P.Open1 - P.Open0 >= 24 || (P.Open0 <= P.Open1 ? Hour >= P.Open0 && Hour < P.Open1 : Hour >= P.Open0 || Hour < P.Open1);
-  double K = On == TEXT("always") ? 1 : On == TEXT("open") ? (bOpen ? 1 : 0) : On == TEXT("night") ? Dark : On == TEXT("sign") ? (bOpen ? Dark : 0) : On == TEXT("show") ? (bOpen ? .25 : 0) : 0;
+  double K = On == TEXT("always") ? 1 : On == TEXT("open") ? (bOpen ? 1 : 0) : On == TEXT("night") ? Dark : On == TEXT("sign") ? (bOpen ? Dark : 0) : On == TEXT("show") ? (bOpen ? .25 : 0) : On == TEXT("onair") ? (OnAirNow() ? 1 : 0) : 0;
   // The room's lamp switch in S47CalicheAccess: the town's power (a blackout, a flicker) and, inside, whether anyone is in (NPC-DAY).
   if (bInside) K *= S47CalicheAccess::LampLevel(P.D->Access);
   return K;
@@ -433,13 +450,13 @@ namespace
    const FLight& Pl = B.Plan.Lights[L.Plan];
    const double K = LevelOf(B, Pl.On, !Pl.Room.StartsWith(TEXT("outside")), Hour, Dark);
    RoomK.FindOrAdd(Pl.Room) = FMath::Max(RoomK.FindRef(Pl.Room), K);
-   if (ULocalLightComponent* C = L.Light.Get()) { C->SetIntensity(float(Pl.Lumens * K)); C->SetVisibility(K > .001); }
+   if (ULocalLightComponent* C = L.Light.Get()) { C->SetIntensity(float(Pl.Lumens * K * CVarTownRemodelLight.GetValueOnGameThread())); C->SetVisibility(K > .001); }
   }
   for (const FGlowRt& G : B.Glows)
    if (UMaterialInstanceDynamic* Mid = G.Mid.Get())
    {
     const double K = G.Group.StartsWith(TEXT("room:")) ? RoomK.FindRef(G.Group.Mid(5), 1.) : LevelOf(B, G.Group, false, Hour, Dark);
-    Mid->SetVectorParameterValue(TEXT("EmissiveFactor"), G.Base * float(K));
+    Mid->SetVectorParameterValue(TEXT("EmissiveFactor"), G.Base * float(K) * CVarTownRemodelGlow.GetValueOnGameThread());
    }
  }
 
@@ -556,8 +573,9 @@ void Update(US47Main* M)
  const float Dark = M->Web->ExteriorDaylightMask(M->Web->FloodSet(TEXT("town")), 1);
  const double Hour = M->Story ? FMath::Fmod(M->Story->Clock() / 3600., 24.) : 12;
  double Lamp = 0; for (const auto& Pair : Built) if (Pair.Value.bOn) Lamp += S47CalicheAccess::LampLevel(Pair.Value.Plan.D->Access);
- if (Dark == LastDark && FMath::Abs(Hour - LastHour) < 1. / 60 && Lamp == LastLamp) return;
- LastDark = Dark; LastHour = Hour; LastLamp = Lamp;
+ const bool bAir = OnAirNow();
+ if (Dark == LastDark && FMath::Abs(Hour - LastHour) < 1. / 60 && Lamp == LastLamp && bAir == bLastAir) return;
+ LastDark = Dark; LastHour = Hour; LastLamp = Lamp; bLastAir = bAir;
  for (auto& Pair : Built) if (Pair.Value.bOn) ApplyLights(M, Pair.Value);
 }
 
@@ -776,12 +794,26 @@ TArray<FTourView> TourViews()
     Day.Add(V);
    }
   }
-  for (const FView& Vw : P.Views) { FTourView V; V.Name = Id + TEXT("-view-") + Vw.Name; V.Feet = P.World(Vw.At.X, Vw.At.Y, FMath::Max(0., Vw.At.Z - 1.62)); V.Look = P.World(Vw.Look.X, Vw.Look.Y, Vw.Look.Z); Day.Add(V); }
+  // Each NPC spot from two metres in front of it (the way it faces), or from behind where that is in a wall: who sits or stands there.
+  for (const FSpot& Sp : P.Spots)
+  {
+   const FRoom* R = Sp.bNpc ? P.Room(Sp.Room) : nullptr;
+   if (!R) continue;
+   FVector2D Dir(Sp.Look.X - Sp.X, Sp.Look.Y - Sp.Y); if (!Dir.Normalize()) Dir = FVector2D(1, 0);
+   FVector2D At(Sp.X, Sp.Y);
+   for (const FVector2D& Try : { Dir * 2., Dir * 1.4, FVector2D(-Dir.Y, Dir.X) * 1.6, FVector2D(Dir.Y, -Dir.X) * 1.6, Dir * -1.6 })
+    if (R->R.In(Sp.X + Try.X, Sp.Y + Try.Y, -.3) && !P.HeldAt(Sp.X + Try.X, Sp.Y + Try.Y, R->Floor, .3)) { At += Try; break; }
+   if (At.Equals(FVector2D(Sp.X, Sp.Y))) continue;
+   FTourView V; V.Name = Id + TEXT("-npc-") + Sp.Id; V.Feet = P.World(At.X, At.Y, R->Floor); V.Look = P.World(Sp.X, Sp.Y, R->Floor + 1.0); Day.Add(V);
+  }
+  for (const FView& Vw : P.Views) { FTourView V; V.Name = Id + TEXT("-view-") + Vw.Name; V.Feet = P.World(Vw.At.X, Vw.At.Y, FMath::Max(0., Vw.At.Z - 1.62)); if (!P.Foot.In(Vw.At.X, Vw.At.Y)) V.Feet.Y = std::numeric_limits<double>::quiet_NaN(); /* (outside: on the ground the game has there) */ V.Look = P.World(Vw.Look.X, Vw.Look.Y, Vw.Look.Z); Day.Add(V); }
   for (FTourView V : Day) { V.Hour = 12; V.Name += TEXT("-day"); Out.Add(V); }
  }
  // The night after every day view: the clock only goes forward.
  const int32 Days = Out.Num();
  for (int32 I = 0; I < Days; ++I) { FTourView V = Out[I]; V.Hour = 22; V.Name = V.Name.LeftChop(4) + TEXT("-night"); Out.Add(V); }
+ // And at one in the morning: what only the small hours have (1420 AM on the air: the ON AIR lamps, Earl at the console).
+ for (int32 I = 0; I < Days; ++I) { FTourView V = Out[I]; V.Hour = 1; V.Name = V.Name.LeftChop(4) + TEXT("-0100"); Out.Add(V); }
  return Out;
 }
 

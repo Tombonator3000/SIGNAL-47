@@ -256,7 +256,13 @@ def check(c, map_path=None):
     for role in ('shell', 'structure'):
         if not any(p.get('role') == role for p in parts.values()):
             F('no part with role %s' % role)
+    hours = c.get('hours')
+    if hours is not None and not (isinstance(hours, list) and len(hours) == 2) and not (isinstance(hours, dict) and len(hours.get('open', [])) == 2):
+        F('hours: [from, to] or {"open": [from, to], "onair": [from, to]}')
     for g in c.get('glow', []):
+        grp = str(g.get('group', ''))
+        if grp not in ('sign', 'night', 'always', 'onair', 'open', 'show', 'never') and not grp.startswith('room:'):
+            F('glow %s/%s: group sign|night|always|onair|open|room:<roomId>' % (g.get('part'), g.get('slot')))
         if g.get('part') not in parts or g.get('slot') not in parts.get(g.get('part'), {}).get('materials', []):
             F('glow %s/%s is not a slot of a listed part' % (g.get('part'), g.get('slot')))
     # ---- rekter
@@ -429,8 +435,8 @@ def check(c, map_path=None):
     for l in c.get('lights', []):
         if l.get('type') not in ('point', 'spot', 'rect', 'tube') or len(l.get('at', [])) != 3 or len(l.get('color', [])) != 3:
             F('light %s: type point|spot|rect|tube, at [x,y,z], color [r,g,b]' % l.get('id'))
-        if l.get('on') not in ('open', 'night', 'always', 'sign', 'show', 'never'):
-            F('light %s: on open|night|always|sign|show|never' % l.get('id'))
+        if l.get('on') not in ('open', 'night', 'always', 'sign', 'show', 'onair', 'never'):
+            F('light %s: on open|night|always|sign|show|onair|never' % l.get('id'))
     # ---- vinduer
     for w in c.get('windows', []):
         if w.get('peek'):
