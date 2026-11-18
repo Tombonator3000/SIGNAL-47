@@ -1735,11 +1735,14 @@ void SS47Notebook::Build()
 			+ SCanvas::Slot().Position(P2(1066, 6)).Size(P2(74, 26))[Tape(70, 20, 34)]
 			+ SCanvas::Slot().Position(P2(118, 632)).Size(P2(74, 26))[Tape(70, 20, 30)]
 			+ SCanvas::Slot().Position(P2(1066, 632)).Size(P2(74, 26))[Tape(70, 20, -28)];
-		Spread->AddSlot().Position(P2(170, 668)).Size(P2(920, 44))[SNew(STextBlock).Font(Hand(26)).ColorAndOpacity(InkBlue()).Text_Lambda([]
+		// NOTEBOOK-FIX2-20261118: pencilled in two halves, one on each page, so no word runs under the rings (canvas x ~600..660)
+		Spread->AddSlot().Position(P2(170, 668)).Size(P2(420, 44))[SNew(STextBlock).Font(Hand(26)).ColorAndOpacity(InkBlue()).Text_Lambda([]
 		{
-			return FText::FromString(S47Gamepad::UsingGamepad()
-				? TEXT("LT / RT zoom   left stick or D-pad move   A back to me   R3 mark it")
-				: TEXT("wheel or + / - zoom   drag or arrows move   Home back to me   X or right click: mark it"));
+			return FText::FromString(S47Gamepad::UsingGamepad() ? TEXT("LT / RT zoom   left stick or D-pad move") : TEXT("wheel or + / - zoom   drag or arrows move"));
+		})];
+		Spread->AddSlot().Position(P2(672, 668)).Size(P2(420, 44))[SNew(STextBlock).Font(Hand(26)).ColorAndOpacity(InkBlue()).Text_Lambda([]
+		{
+			return FText::FromString(S47Gamepad::UsingGamepad() ? TEXT("A back to me   R3 mark it") : TEXT("Home back to me   X or right click: mark it"));
 		})];
 		// The index card tucked under the sheet's corner: what the pencil and the ink on it mean (Tom, 8 November: "my marks").
 		{
