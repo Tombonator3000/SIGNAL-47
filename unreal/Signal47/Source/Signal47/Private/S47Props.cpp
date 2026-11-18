@@ -1346,6 +1346,42 @@ void AS47Props::AddFloor(double MinX, double MaxX, double MinZ, double MaxZ, dou
 	if (bFirst) Floors.Insert(F, 0); else Floors.Add(F);
 }
 
+int32 AS47Props::FloorCount(const FString& Tag)
+{
+	int32 N = 0;
+	for (const FFloor& F : Floors) N += F.Tag == Tag ? 1 : 0;
+	return N;
+}
+
+void AS47Props::RetireProp(const FString& Id)
+{
+	AS47Props* P = Instance.Get();
+	AS47Web* W = P ? P->Web.Get() : nullptr;
+	if (!W) return;
+	UStaticMeshComponent* Comp = nullptr;
+	for (const FPlaced& Pl : P->Placed) if (Pl.Id == Id) Comp = Pl.Comp.Get();
+	if (Comp)
+	{
+		Comp->SetHiddenInGame(true, true); Comp->SetVisibility(false, true); Comp->SetCastShadow(false);
+		Comp->SetCollisionEnabled(ECollisionEnabled::NoCollision);
+	}
+	for (int32 I = P->Lits.Num() - 1; I >= 0; --I)
+	{
+		if (P->Lits[I].Id != Id) continue;
+		for (const FLit::FLamp& L : P->Lits[I].Lamps) if (URectLightComponent* R = L.Light.Get()) R->DestroyComponent();
+		P->Lits.RemoveAt(I);
+	}
+	// Its door: gone from the doors that can be used, its shut piece out of the walk with the rest.
+	TArray<FString> DoorIds;
+	for (int32 I = P->Doors.Num() - 1; I >= 0; --I) if (Comp && P->Doors[I].Comp.Get() == Comp) { DoorIds.Add(P->Doors[I].Closed.Id); P->Doors.RemoveAt(I); }
+	const FString Own = TEXT("prop:") + Id, Prefix = Own + TEXT(":");
+	for (const TCHAR* Area : { TEXT("road"), TEXT("diner") })
+	{
+		for (FS47Rect& R : W->CollidersMutable(Area)) if (R.Id == Own || R.Id.StartsWith(Prefix) || DoorIds.Contains(R.Id)) { R.bEnabled = false; R.MinX = R.MinZ = 1e9; R.MaxX = R.MaxZ = 1e9 + .01; }
+		for (FS47Rect& R : W->ZonesMutable(Area)) if (R.Id == Own) R.bEnabled = false;
+	}
+}
+
 void AS47Props::RemoveFloors(const FString& Tag)
 {
 	if (!Tag.IsEmpty()) Floors.RemoveAll([&Tag](const FFloor& F) { return F.Tag == Tag; });

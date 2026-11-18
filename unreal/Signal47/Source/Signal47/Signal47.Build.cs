@@ -16,6 +16,8 @@ public class Signal47 : ModuleRules
 		}
 		// (Unreal only) where the free models stand, read at run time (S47Props.h)
 		RuntimeDependencies.Add("$(ProjectDir)/Config/Props/*.json", StagedFileType.UFS);
+		// TOWN-REMODEL-20261118: the rebuilt town buildings' contracts (S47TownRemodel.h)
+		RuntimeDependencies.Add("$(ProjectDir)/Config/TownRemodel/*.json", StagedFileType.UFS);
 		RuntimeDependencies.Add("$(ProjectDir)/Content/Free/*.json", StagedFileType.UFS);
 		RuntimeDependencies.Add("$(ProjectDir)/Content/Ledger/*.jpg", StagedFileType.UFS);
 		RuntimeDependencies.Add("$(ProjectDir)/Content/RadioArray/Station/*.json", StagedFileType.UFS);

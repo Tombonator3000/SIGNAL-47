@@ -1,0 +1,178 @@
+// TOWN-REMODEL-20261118: -S47TownRemodelViews, the picture tour of the rebuilt Caliche buildings that stand (S47TownRemodel), for
+// the critics and for Tom, as S47VehicleViews and S47NotebookViews are: a developer run on an isolated profile, case 0, never saved
+// (-S47Freeform -S47Relaunched). Each standing building from the street (straight on, from the north and the south, at the door), from
+// its yard, every room from two corners and the contract's own views; all of it at noon first and then at 22:00 (the clock only goes
+// forward). The eye is the player's, on the floor the game gives it there, so a picture that is wrong is wrong in the game.
+// It ends the game itself after the last complete PNG; -S47TownRemodelViewsNoExit keeps it open. No building standing is a failure.
+//   -S47Freeform -S47Relaunched -S47TownRemodel=all -S47TownRemodelViews -S47TownRemodelViewsDir=<dir> -UserDir=<isolated dir> -unattended
+#include "S47TownRemodel.h"
+#include "S47Flow.h"
+#include "S47Freeform.h"
+#include "S47Main.h"
+#include "S47Startup.h"
+#include "S47Story.h"
+#include "S47UI.h"
+#include "S47Walker.h"
+#include "S47Web.h"
+#include "S47World.h"
+#include "GenericPlatform/GenericPlatformFile.h"
+#include "HAL/FileManager.h"
+#include "HAL/PlatformFileManager.h"
+#include "HAL/PlatformMisc.h"
+#include "Misc/CommandLine.h"
+#include "Misc/DateTime.h"
+#include "Misc/Parse.h"
+#include "Misc/Paths.h"
+#include "TimerManager.h"
+#include "UnrealClient.h"
+
+DEFINE_LOG_CATEGORY_STATIC(LogS47TownRemodelViews, Log, All);
+
+namespace S47TownRemodelViewsLocal
+{
+	// A screenshot request is asynchronous: wait for the PNG's signature and its closing IEND (as S47VehicleViews does).
+	bool PngWritten(const FString& Path)
+	{
+		TUniquePtr<IFileHandle> File(FPlatformFileManager::Get().GetPlatformFile().OpenRead(*Path, true));
+		if (!File || File->Size() < 20) return false;
+		static const uint8 Signature[] = { 137, 80, 78, 71, 13, 10, 26, 10 };
+		static const uint8 End[] = { 0, 0, 0, 0, 73, 69, 78, 68, 174, 66, 96, 130 };
+		uint8 Header[8], Tail[12];
+		return File->Read(Header, sizeof(Header)) && File->Seek(File->Size() - int64(sizeof(Tail))) && File->Read(Tail, sizeof(Tail))
+			&& FMemory::Memcmp(Header, Signature, sizeof(Header)) == 0 && FMemory::Memcmp(Tail, End, sizeof(Tail)) == 0;
+	}
+	constexpr int32 SettleFrames = 30;
+	enum class EPhase : uint8 { Place, Settle, Shot };
+	struct FState
+	{
+		TArray<S47TownRemodel::FTourView> Views;
+		int32 Index = 0, Restarts = 0;
+		EPhase Phase = EPhase::Place;
+		FString Dir, Pending;
+		double Since = 0, RequestedAt = 0, HeldClock = 0, Hold = 2.5;
+		uint64 SinceFrame = 0;
+		bool bDone = false, bExit = true, bListed = false, bHadCinematic = false, bPrevCinematic = false;
+		FTimerHandle Timer;
+	};
+	void Hold(US47Main* M, bool bOn) { M->bPausedByMenu = bOn; M->Story->SetPaused(bOn); }
+	// Forward to Hour: never back, and not round the clock when only a few minutes past it.
+	void AdvanceTo(FS47FreeformSession& F, double Hour)
+	{
+		double D = Hour * 3600 - FMath::Fmod(F.Clock(), 86400.);
+		if (D < -30 * 60.) D += 86400;
+		if (D > 0) F.TestAdvance(D);
+	}
+}
+namespace STV = S47TownRemodelViewsLocal;
+
+void S47BeginTownRemodelViews(AS47Web* W)
+{
+	if (!W || !FParse::Param(FCommandLine::Get(), TEXT("S47TownRemodelViews"))) return;
+	const TSharedRef<STV::FState> State = MakeShared<STV::FState>();
+	State->bExit = !FParse::Param(FCommandLine::Get(), TEXT("S47TownRemodelViewsNoExit"));
+	if (!FParse::Value(FCommandLine::Get(), TEXT("S47TownRemodelViewsDir="), State->Dir) || State->Dir.IsEmpty())
+		State->Dir = FPaths::ProjectSavedDir() / TEXT("TownRemodelViews") / FDateTime::Now().ToString(TEXT("%Y%m%d-%H%M%S"));
+	const TWeakObjectPtr<AS47Web> Self = W;
+	W->GetWorldTimerManager().SetTimer(State->Timer, [Self, State]
+	{
+		if (State->bDone) return;
+		AS47Web* Web = Self.Get();
+		US47Main* M = Web ? US47Main::Get(Web) : nullptr;
+		if (!M || !M->Flow || !M->Story || !M->World || !M->Player) return;
+		auto Finish = [State, Web, M](bool bPass, const FString& Why)
+		{
+			State->bDone = true;
+			Web->GetWorldTimerManager().ClearTimer(State->Timer);
+			STV::Hold(M, false);
+			if (State->bHadCinematic) M->Story->SetCinematic(State->bPrevCinematic);
+			if (bPass) { UE_LOG(LogS47TownRemodelViews, Display, TEXT("S47: town remodel views PASS %d pictures in %s; camera fixtures only"), State->Views.Num(), *State->Dir); }
+			else { UE_LOG(LogS47TownRemodelViews, Error, TEXT("S47: town remodel views FAIL %s"), *Why); }
+			if (State->bExit) { if (bPass) FPlatformMisc::RequestExit(false); else FPlatformMisc::RequestExitWithStatus(false, 1); }
+		};
+		const double Now = FPlatformTime::Seconds();
+		// a requested picture: nothing changes until it is completely on disk
+		if (!State->Pending.IsEmpty())
+		{
+			if (STV::PngWritten(State->Pending))
+			{
+				UE_LOG(LogS47TownRemodelViews, Display, TEXT("S47: town remodel picture written %s"), *State->Pending);
+				State->Pending.Empty();
+				++State->Index; State->Phase = STV::EPhase::Place;
+				if (State->Index >= State->Views.Num()) Finish(true, TEXT("complete"));
+			}
+			else if (Now - State->RequestedAt > 15) Finish(false, TEXT("a requested PNG was not completely written within 15 seconds"));
+			return;
+		}
+		if (S47Startup::Blocking() || M->Flow->bStarting || M->World->bBusy || M->Mode != US47Main::EMode::Play) return;
+		FString UserDir;
+		if (!M->Flow->bDevRun || M->Flow->CaseId != 0 || !FParse::Value(FCommandLine::Get(), TEXT("UserDir="), UserDir)
+			|| !FPaths::IsUnderDirectory(FPaths::ConvertRelativePathToFull(M->Flow->Saves.Dir), FPaths::ConvertRelativePathToFull(UserDir)))
+		{
+			Finish(false, TEXT("requires an isolated unsaved developer profile (-UserDir=)"));
+			return;
+		}
+		FS47FreeformSession* Ses = M->IsFreeform() ? M->Freeform.Get() : nullptr;
+		if (!Ses || !Ses->Active())
+		{
+			Finish(false, TEXT("requires a Freeform developer session (add -S47Freeform -S47Relaunched)"));
+			return;
+		}
+		if (!State->bListed)
+		{
+			State->bListed = true;
+			State->Views = S47TownRemodel::TourViews();
+			FString Standing;
+			for (const FString& Id : S47TownRemodel::Ids()) if (S47TownRemodel::On(Id)) Standing += (Standing.IsEmpty() ? TEXT("") : TEXT(", ")) + Id;
+			if (State->Views.IsEmpty()) { Finish(false, TEXT("no rebuilt building stands (add -S47TownRemodel=cinema,radio,feed,sheriff or all; a missing contract or mesh keeps the old building, see the log)")); return; }
+			UE_LOG(LogS47TownRemodelViews, Display, TEXT("S47: town remodel views: %d pictures of %s"), State->Views.Num(), *Standing);
+		}
+		const S47TownRemodel::FTourView& V = State->Views[State->Index];
+		if (!State->bHadCinematic) { State->bPrevCinematic = M->Story->IsCinematic(); State->bHadCinematic = true; }
+		if (State->Phase == STV::EPhase::Place)
+		{
+			// one tick: area, eye and hour; nothing is shot in it
+			if (M->ModalOpen() && M->UI) M->UI->Close(true);
+			M->Story->SetCinematic(true);
+			if (M->World->bDriving) M->World->StopDriving();
+			// (Caliche is walked in the diner's area: S47GraphicsReview's town cameras)
+			const bool bAreaChanged = M->World->Area != TEXT("diner");
+			if (bAreaChanged) M->World->Enter(TEXT("diner"));
+			// The floor under the feet first (a room over another: the walker takes the one not more than a metre over where it stands).
+			if (FMath::IsFinite(V.Feet.Y)) M->Player->FloorY = V.Feet.Y;
+			M->Player->Place(V.Feet.X, V.Feet.Z, 0);
+			const double Dx = V.Look.X - M->Player->Pos.X, Dz = V.Look.Z - M->Player->Pos.Z;
+			M->Player->Yaw = FMath::Atan2(-Dx, -Dz);
+			M->Player->Pitch = FMath::Clamp(FMath::Atan2(V.Look.Y - (M->Player->FloorY + M->Player->Eye), FMath::Sqrt(Dx * Dx + Dz * Dz)), -1.2, 1.2);
+			STV::Hold(M, true);
+			STV::AdvanceTo(*Ses, V.Hour);
+			State->HeldClock = Ses->Clock(); State->Restarts = 0;
+			// (the first view of an area and the first after the hour has moved take longer: streaming, the sky, Lumen)
+			const bool bHourMoved = State->Index == 0 || State->Views[State->Index - 1].Hour != V.Hour;
+			State->Hold = bAreaChanged || bHourMoved ? 6.0 : 2.5; State->Since = Now; State->SinceFrame = GFrameCounter;
+			State->Phase = STV::EPhase::Settle;
+			UE_LOG(LogS47TownRemodelViews, Display, TEXT("S47: town remodel view %02d %s placed at %.2f %.2f (asked %.2f %.2f), floor %.3f%s, clock %s"), State->Index + 1, *V.Name,
+				M->Player->Pos.X, M->Player->Pos.Z, V.Feet.X, V.Feet.Z, M->Player->FloorY,
+				FMath::IsFinite(V.Feet.Y) && FMath::Abs(M->Player->FloorY - V.Feet.Y) > .05 ? TEXT(" (NOT the floor asked for)") : TEXT(""), *M->Story->ClockText());
+			return;
+		}
+		// the hour held: a clock that moves holds it again and starts the settling again, never in a shot's tick
+		if (FMath::Abs(Ses->Clock() - State->HeldClock) > 1)
+		{
+			if (++State->Restarts > 3) { Finish(false, TEXT("something keeps the Freeform clock running (a panel, the director camera?)")); return; }
+			STV::Hold(M, true);
+			State->HeldClock = Ses->Clock(); State->Since = Now; State->SinceFrame = GFrameCounter;
+			return;
+		}
+		if (Now - State->Since < State->Hold || GFrameCounter - State->SinceFrame < STV::SettleFrames) return;
+		const FString Name = FString::Printf(TEXT("%03d-%s.png"), State->Index + 1, *V.Name);
+		const FString File = State->Dir / Name;
+		IFileManager::Get().MakeDirectory(*State->Dir, true);
+		if (IFileManager::Get().FileExists(*File)) { Finish(false, TEXT("refusing to overwrite a picture (give a new -S47TownRemodelViewsDir=)")); return; }
+		if (M->UI) M->UI->ClearToasts();
+		FScreenshotRequest::RequestScreenshot(File, true, false); // (with the interface, as the other tours: the proven path; the cinematic hold keeps the HUD out)
+		UE_LOG(LogS47TownRemodelViews, Display, TEXT("S47: town remodel picture %s clock=%s eye=%.2f,%.2f,%.2f yaw=%.3f pitch=%.3f"), *Name, *M->Story->ClockText(),
+			M->Player->Pos.X, M->Player->FloorY + M->Player->Eye, M->Player->Pos.Z, M->Player->Yaw, M->Player->Pitch);
+		State->Pending = File; State->RequestedAt = Now;
+		State->Phase = STV::EPhase::Shot;
+	}, .1f, true);
+}

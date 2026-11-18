@@ -1,4 +1,5 @@
 #include "S47TripoNpcs.h"
+#include "S47TownRemodel.h"
 #include "S47TripoNpcsTest.h"
 
 #include "S47Main.h"
@@ -283,7 +284,10 @@ void FS47TripoNpcs::Update()
     // in the player's sight); otherwise the Night Line's hours as before.
     bool bOnAir=M->Story && S47Timeline::EarlOnDuty(M->Story->Clock());
     if (bool bDay=false; S47TownDay::Present(TEXT("earl"),bDay)) bOnAir=bDay;
-    Place(Slot,FVector(8022.8,Floor+.585-.5741413869501052,2037.55),S47Three::Euler(0,-PI/2,0),TownGroup.Shown() && bOnAir);
+    FVector Seat(8022.8,Floor+.585-.5741413869501052,2037.55);double Turn=-PI/2;
+    // TOWN-REMODEL-20261118: in the rebuilt station his chair is where its contract has it (air_seat), turned to what it faces.
+    if(FVector At,Face;S47TownRemodel::Point(TEXT("radio"),TEXT("air_seat"),At,&Face)){Seat.X=At.X;Seat.Z=At.Z;Turn=FMath::Atan2(Face.X-At.X,Face.Z-At.Z);}
+    Place(Slot,Seat,S47Three::Euler(0,Turn,0),TownGroup.Shown() && bOnAir);
    }
   }
   else if (R == TEXT("deputy"))

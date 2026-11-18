@@ -1,0 +1,91 @@
+#pragma once
+#include "CoreMinimal.h"
+#include "S47Json.h"
+class US47Main;
+class AS47Web;
+
+// TOWN-REMODEL-20261118 (Tom, 18 November: the Plaza cinema, 1420 AM, the Feed & Seed and the sheriff's substation rebuilt after the
+// build specs of 12 November as real buildings of several rooms). One module for all four, driven by each building's contract
+// (Config/TownRemodel/<id>.json, written by its modeller; the schema is ~/scratch-bm/town-remodel-20261118/CONTRACT_SCHEMA.md and
+// Tools/townremodel/check_contract.py runs the same rules without the engine). Nothing of a building is typed in here but where it
+// stands (the decided root, front and footprint) and which old things it takes the place of.
+//
+//   switch   -S47TownRemodel=cinema,radio,feed,sheriff (or all), or s47.TownRemodel "cinema,radio" in [ConsoleVariables]; read when
+//            the town is built. Default off: the old building stands. -S47TownRemodelOff wins over both. A building asked for whose
+//            contract or meshes are missing, or whose contract fails the rules, stays the old one and says so once
+//            (-S47TownRemodelForce stands it up in spite of failed rules, for pictures).
+//   stands   its parts at the root (the contract's frame B: world = root + (bx, bz, -by)), each door's leaves on their hinges.
+//   walk     the contract's walls and furniture as the walk's colliders with the heights they hold at (FS47Rect::MinY/MaxY), the
+//            rooms, platforms, door openings, flights and landings as floors over one another (AS47Props::AddFloor: the walker asks
+//            them first, the one not more than a metre over its feet), a descent to the measured ground at every ground link.
+//   old      S47CalicheAccess leaves its own shell, walls, furniture, steps and lamp out for a room this module has taken (as it does
+//            for the mission church) and keeps the room's id, door key, lamp switch and place for events; the radio station's props
+//            are retired. Old colliders and the truck's old box inside the lot are taken out.
+//   doors    the main street door is the room's door in S47CalicheAccess (its state, its save, the door visits); every other door
+//            is this module's, saved as townRemodelDoors.
+namespace S47TownRemodel
+{
+ // The four: "cinema", "radio", "feed", "sheriff".
+ const TArray<FString>& Ids();
+ // Asked for on the command line or by the console variable.
+ bool Wanted(const FString& Id);
+ // Standing in this world (asked for, contract read and passed, every part loaded). By a building's id or its room's in
+ // S47CalicheAccess ("Cinema", "Feed", "Sheriff", "Radio").
+ bool On(const FString& Id);
+ // Whether Init has run for this world (FS47TownUse waits for it: its boards hang where a standing building's contract has them).
+ bool InitDone(const AS47Web* Web);
+ // S47CalicheAccess::Init, first thing: reads the contracts, loads the parts, stands the buildings up. Safe to call for each new world.
+ void Init(US47Main* Main);
+ void Update(US47Main* Main);
+
+ // What S47CalicheAccess needs of a room this module has taken. Footprint in the contract's frame (x east, y north of the root).
+ struct FAccessRoom { FString Id, Use; FVector Root = FVector::ZeroVector; double X0 = 0, X1 = 0, Y0 = 0, Y1 = 0, Front = 1, DoorY = 0, Width = 1, Height = 2.2; bool bOpen = true; int32 DoorNode = -1; };
+ bool AccessRoom(const FString& AccessId, FAccessRoom& Out);
+ // The radio station has no room in the assembly: its room's id when the remodel stands ("Radio"), else empty.
+ FString ExtraAccessRoom();
+ // The main door's leaves: K of the full swing (1 open, 0 shut; a hand on it from the other side in between).
+ void PoseMainDoor(const FString& AccessId, double K);
+ // Where someone outside can look in (the contract's windows with a peek): three-space metres at floor height. Empty: none listed.
+ TArray<FVector> PeekSpots(const FString& AccessId);
+ // The floor under a point (three-space): the one not more than a metre over RefY, or the first there when RefY is NaN.
+ bool FloorAt(double X, double Z, double RefY, double& OutY);
+
+ // A named point of a standing building, three-space metres: a use spot's stand, an NPC spot, an anchor. OutFace: the point it
+ // looks at (use spot, NPC spot) or the point one metre out along the anchor's normal.
+ bool Point(const FString& Building, const FString& PointId, FVector& Out, FVector* OutFace = nullptr);
+
+ // An anchor of a standing building (a sign, a board, a poster case): its middle and the way it faces, three-space.
+ bool Anchor(const FString& Building, const FString& AnchorId, FVector& OutAt, FVector& OutNormal);
+
+ // Whether a point on the ground storey of a standing building (three-space x, z) is in one of its walls, its furniture or a locked
+ // door, grown by Pad; Which: what. The same rectangles the walk's colliders are made of.
+ bool Held(double X, double Z, double Pad, FString* Which = nullptr);
+ // The middle of a standing building's main street door, three-space x and z.
+ bool MainDoorAt(const FString& Building, double& X, double& Z);
+
+ // S47TownDay: the day's paths inside a standing building. Ground storey only: nobody of the day is sent up a stair. A node at each side of each door, joined through the door and across
+ // each room where a straight walk is clear; MainIn is the node just inside the main door.
+ struct FDayNode { FString Id; double X = 0, Z = 0; };
+ struct FDayEdge { FString A, B; };
+ bool DayGraph(const FString& Building, TArray<FDayNode>& Nodes, TArray<FDayEdge>& Edges, FString& MainIn);
+ // An NPC spot for the day: where, facing (the day's yaw: atan2(dx, dz)), seated, and the node it is walked to from.
+ struct FDaySpot { double X = 0, Z = 0, Yaw = 0; bool bSit = false; FString Via; };
+ bool DaySpot(const FString& Building, const FString& NpcSpot, FDaySpot& Out);
+
+ // The other doors' state, in the save beside calicheAccessDoors.
+ void Save(const S47J::FObj& State);
+ void Restore(const S47J::FObj& State);
+
+ // The picture tour's views of every standing building (S47TownRemodelViews): where the feet stand (three-space, Y the floor's
+ // height), what is looked at, the hour. By day first, then at night (the clock only goes forward).
+ struct FTourView { FString Name; FVector Feet = FVector::ZeroVector, Look = FVector::ZeroVector; double Hour = 12; };
+ TArray<FTourView> TourViews();
+
+ // Pure: each contract that is there read and run through the rules (no world needed); in a world, what stands against what was
+ // asked. A missing contract is no failure (the building is not made yet).
+ bool SelfTest(TArray<FString>& Lines);
+}
+
+// -S47TownRemodelViews -S47TownRemodelViewsDir=<dir>: the picture tour of every standing building (from the street by day and at
+// night, the yard, each room, the contract's own views). Called from AS47Web's start beside the other tours.
+void S47BeginTownRemodelViews(AS47Web* W);
