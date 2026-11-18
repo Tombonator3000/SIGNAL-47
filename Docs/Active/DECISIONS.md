@@ -12,7 +12,7 @@ Kode: `close-encounters-20261118`, installert i d114 (0.9.114). Ikke sett i spil
 - **Farlig fra natt 5.** Natt 1–4 sier de seedede kastene nei, som for øvrig nærkontakt.
 - **Før kl. 22 er det sjeldent:** på 18 % av nettene med bortføring (taking nights). Fra kl. 22 gjelder reglene for mørket ute som før.
 - **Én port for bortføring:** alle bortføringer går gjennom samme port, betaling skjer én gang, og lederne følger faren.
-- **Stemmer:** ingen del av spillet leser en stemmeklon av en virkelig person. 1420 (Night Line) og Earl i byen bruker de egne designede bankene `radiohost` og `radiohost-town`. Klonene `artbell` og `artbell-town` leses ikke lenger; filene i pakka venter på Toms avgjørelse (TODO `VOICE-CLONES-20261109`).
+- **Stemmer:** ingen del av spillet leser en stemmeklon av en virkelig person. 1420 (Night Line) og Earl i byen bruker de egne designede bankene `radiohost` og `radiohost-town`. Klonene `artbell` og `artbell-town` ble fjernet 18. nov 2026 etter Toms avgjørelse (import, casting og proveniensmapper er ute av Git; nettversjonens `web/src/assets/audio/artbell*` står igjen til Tom sier noe).
 
 ## Tom 17. november: oppstartsbåndet
 

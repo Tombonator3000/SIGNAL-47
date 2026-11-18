@@ -14,8 +14,8 @@ game's own Web Audio (S47WebAudio.h, US47Audio::DecodeAll), with the tables it l
   Content/Audio/Raw/voice/<bank>/*.wav    the voice banks read a clip at a time: Serling's (with the opening's)
                                           for the narrator (core/readAloud.ts, core/narrationBanks.ts),
                                           and the four RadioVoice banks, decoded lazily by RadioVoice
-  Content/Audio/Raw/voices.json           every voice bank's catalog (serling, serling-intro, artbell,
-                                          artbell-town, radiocast, ensemble without its retired voices) with the asset each clip is
+  Content/Audio/Raw/voices.json           every voice bank's catalog (serling, serling-intro,
+                                          radiocast, ensemble without its retired voices) with the asset each clip is
                                           imported as (/Game/Audio/Voice/<Bank>/v_<file>) and its raw file
                                           (raw: voice/<bank>/<file>.wav), for ReadAloud, RecordedDialogue and
                                           RadioVoice
@@ -91,14 +91,15 @@ if args.evening_only:
     raise SystemExit(0)
 
 # the voice banks and the folders their clips are imported to (import-audio.sh does the same)
-BANKS = [('serling', 'Serling'), ('serling-intro', 'SerlingIntro'), ('artbell', 'ArtBell'),
-         ('artbell-town', 'ArtBellTown'), ('radiocast', 'Radiocast'), ('ensemble', 'Ensemble')]
+BANKS = [('serling', 'Serling'), ('serling-intro', 'SerlingIntro'),
+         ('radiocast', 'Radiocast'), ('ensemble', 'Ensemble')]
 # the banks whose clips are also written as WAVE files, read one clip at a time: the narrator's (Serling's,
 # with the opening's) and RadioVoice's
 # KINSKI-READ-OUT and VOICE-OUT-3: never imported, as a bank or as a voice inside one (the ensemble's bacall,
 # price and lynch), and removed from an existing voices.json and index.json
-RETIRED_BANKS = ('kinski', 'bacall', 'price', 'lynch')
-RAW_BANKS = ('serling', 'serling-intro', 'artbell', 'artbell-town', 'radiocast', 'ensemble')
+# ARTBELL-OUT-20261118: the artbell and artbell-town banks (clones of a real radio host) are removed by Tom's decision
+RETIRED_BANKS = ('kinski', 'bacall', 'price', 'lynch', 'artbell', 'artbell-town')
+RAW_BANKS = ('serling', 'serling-intro', 'radiocast', 'ensemble')
 
 
 def camel(base):
@@ -241,8 +242,8 @@ except (ValueError, OSError, KeyError, TypeError) as exc:
     print('S47: raw voice dale left out: %s' % exc, file=sys.stderr)
 
 # RADIOHOST-20261117: the 1420 host's own designed voice as the "radiohost" bank (Narrative/RadioHostVoice/catalog.py, which
-# keeps every other bank as it is). FS47Radio's HostBank reads it; the old artbell bank (a clone of a real radio host) is never
-# read for 1420. Until there are takes it is an empty bank, and the host's lines stay text with the station's chatter.
+# keeps every other bank as it is). FS47Radio's HostBank reads it; no clone bank exists any more.
+# Until there are takes it is an empty bank, and the host's lines stay text with the station's chatter.
 try:
     spec = importlib.util.spec_from_file_location('s47_radiohost_catalog', os.path.join(ROOT, 'unreal', 'Narrative', 'RadioHostVoice', 'catalog.py'))
     radiohost_catalog = importlib.util.module_from_spec(spec)
@@ -251,7 +252,7 @@ try:
 except (ValueError, OSError, KeyError, TypeError) as exc:
     print('S47: raw voice radiohost left out: %s' % exc, file=sys.stderr)
 # EARL-TOWN-20261118: Earl met in town, the same designed voice, as the "radiohost-town" bank (catalog.py --set town).
-# FS47EarlDialogue (kind earl) reads it, never artbell-town (a clone of a real radio host); a reply without takes stays text.
+# FS47EarlDialogue (kind earl) reads it; a reply without takes stays text.
 try:
     print('S47: raw voice radiohost-town: %d takes' % radiohost_catalog.import_raw(radiohost_catalog.build(which='town'), Path(RAW)))
 except (ValueError, OSError, KeyError, TypeError, NameError) as exc:

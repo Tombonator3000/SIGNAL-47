@@ -10,7 +10,7 @@
 #   /Game/Audio/Sfx       the free sounds in web/src/assets/audio (CC0 and CC BY, see web/THIRD_PARTY_NOTICES.md)
 #   /Game/Audio/Music     the music in web/public/music (CC BY, credited in the game)
 #   /Game/Audio/Radio     the radio programmes in web/public/radio
-#   /Game/Audio/Voice/<Bank>  the voice banks (serling, serling-intro, artbell, artbell-town, radiocast,
+#   /Game/Audio/Voice/<Bank>  the voice banks (serling, serling-intro, radiocast,
 #                         ensemble) as v_<file>, looked up through Content/Audio/Raw/voices.json
 #                         (S47_AUDIO_VOICES=0 leaves them out). KINSKI-READ-OUT, Tom 9 November
 #                         2026: the kinski bank (a clone of a real person's voice) is not imported any more.
@@ -83,7 +83,7 @@ if [ "${S47_AUDIO_EVENING_ONLY:-0}" != 1 ]; then
   conv Radio "$ROOT/web/public/radio"
   conv Licensed "$ROOT/web/src/assets/licensed/sfx"
   if [ "${S47_AUDIO_VOICES:-1}" != 0 ]; then
-    for bank in serling:Serling serling-intro:SerlingIntro artbell:ArtBell artbell-town:ArtBellTown radiocast:Radiocast ensemble:Ensemble; do
+    for bank in serling:Serling serling-intro:SerlingIntro radiocast:Radiocast ensemble:Ensemble; do
       conv "Voice/${bank#*:}" "$ROOT/web/src/assets/audio/${bank%%:*}" '' v_
     done
     # VOICE-OUT-3: the retired voices' clips leave the stage before the import (the catalog says whose each is)

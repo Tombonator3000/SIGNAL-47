@@ -32,8 +32,8 @@
       "kind": "clone",
       "reference_sha256": "e3a941093326680aef4ec886d8bfddeca682efe55623493ac4be3a55306e38f6",
       "source_provenance": "web/production/radiocast/provenance.json (role old: Kyutai voice-donations/oldNerd.wav, CC0-1.0)",
-      "basis_nb": "Ingen eksisterende profil for vanlig lokal kveldsvert. Ikke Earl (494881fc, Art Bell) og ikke Kinski. Valgt fordi referansen er en lett, munter hverdagsprat ('very cozy, a great day to hack') og profilen bare brukes av én anonym innringer i tre klipp hos Earl. Mannlig register (målt median F0 ca. 102 Hz) er ikke verifisert kjønn/alder.",
-      "rejected_alternatives_nb": "494881fc er Earl/Art Bell. 1e28f816 er 1947-nyhetsoppleseren i hendelsen; samme stemme som 1986-vert kunne leses som et hint. 1a160d70 brukes i flere innringerklipp (8) og har et svært dypt register (ca. 85 Hz). Ensemblestemmene (Stanton, Stack, Lynch, Price, Serling) er navngitte roller. demo0001 mangler dokumentert kildegrunnlag."
+      "basis_nb": "Ingen eksisterende profil for vanlig lokal kveldsvert. Ikke Earl og ikke Kinski. Valgt fordi referansen er en lett, munter hverdagsprat ('very cozy, a great day to hack') og profilen bare brukes av én anonym innringer i tre klipp hos Earl. Mannlig register (målt median F0 ca. 102 Hz) er ikke verifisert kjønn/alder.",
+      "rejected_alternatives_nb": "Earls profil er en annen. 1e28f816 er 1947-nyhetsoppleseren i hendelsen; samme stemme som 1986-vert kunne leses som et hint. 1a160d70 brukes i flere innringerklipp (8) og har et svært dypt register (ca. 85 Hz). Ensemblestemmene (Stanton, Stack, Lynch, Price, Serling) er navngitte roller. demo0001 mangler dokumentert kildegrunnlag."
     },
     "dale": {
       "actors": ["DALE"],

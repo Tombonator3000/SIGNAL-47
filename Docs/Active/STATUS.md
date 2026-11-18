@@ -31,7 +31,7 @@ Leveransene d99–d115 kom fra kvelden 17. november og natten til 18. november. 
 - **Nærkontakt (d114):** reglene står i [DECISIONS](DECISIONS.md#tom-18-november-nærkontakt-ce-1-til-ce-5-og-stemmer). Ikke sett i spillet av Tom.
 - **Jeep 2 (d111):** langt fra Toms firebildeark (kritikere 5/10); neste runde står i [TODO](TODO.md).
 - **Look86 (d106, d112–d113):** av som standard; styrken er ikke vurdert av Tom.
-- **Stemmer:** ingen del av spillet leser en stemmeklon av en virkelig person. 1420 og Earl i byen bruker `radiohost`-bankene. De ubrukte `artbell`-filene ligger fortsatt i pakka.
+- **Stemmer:** ingen del av spillet leser en stemmeklon av en virkelig person. 1420 og Earl i byen bruker `radiohost`-bankene. `artbell` er fjernet fra import og Git 18. nov (Toms avgjørelse); genererte filer i hovedkopien ryddes i samlet kjøring.
 - **Feilede forsøk underveis (ikke feil i spillet):** d100 og d102 stoppet på en travel motor, d103 og d107 på selvtest som ble rettet, d106 på en fletting som ble løst. d109-reisen feilet i fase 6 og bestod på d110.
 
 ## Tidligere: installert 17. november kl. 17:17 (d98): versjon 0.9.98, `2ad7bced` på `claude/freeform-20261112`
