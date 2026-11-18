@@ -6,7 +6,23 @@ Dette er den samlede statusinngangen. [TODO](TODO.md) fører åpne oppgaver; [DE
 
 **Nettutgaven fjernet 18. november (Tom):** `web/` er ute av repoet. Lyd og bilder Unreal fortsatt importerer ligger nå i `unreal/AudioSource` og `unreal/ArtSource/ScreenArt`; se [DECISIONS](DECISIONS.md).
 
-## Installert 18. november (dagskiftet, d116–d130): versjon 0.9.116–0.9.130 på `claude/freeform-20261112`
+## Installert natt til 19. november (nattskiftet, d131–d134): versjon 0.9.134 på `claude/freeform-20261112`
+
+Tom 18. nov 17:15: bybyggene i Caliche bygges om etter spesifikasjonene fra 12. november (TOWN-REMODEL). Fire nye, originale bygg modellert i Blender (Fable), satt inn med den datadrevne modulen `S47TownRemodel` (én kontrakt per bygg i `Config/TownRemodel`, modeller i `Content/TownRemodel`), deretter teksturløft (Tom: «trenger virkelig et løft med teksturer og Lumen, Nanite og Niagara»).
+
+| Bygg | Versjon | Installert | Gate | Levert |
+|---|---|---|---|---|
+| d131 | 0.9.131 | 18. nov 18:49 | rask | Kjøremodulen `S47TownRemodel` (bryter av). |
+| d132 | 0.9.132 | 18. nov 20:34 | rask | 1420 AM, Feed & Seed og Plaza-kinoen bak bryteren; Earl sitter ved pulten kl. 01; verdensprøve med ekte spillerfigur. |
+| d133 | 0.9.133 | 18. nov 23:29 | rask | Alle fire (også sheriffen) i siste modellrunde med teksturløft: CC0, Toms fototeksturer og 47 teksturer fra Codex; Nanite per del; lys per rom med flimmer; møll ved dørlampene; kinofilmen «Teenagers from Outer Space» (1959, offentlig eiendom) på lerretet når kinoen er åpen. Bryter av. |
+| d134 | 0.9.134 | 18. nov 23:56 | **full** | De fire nye byggene står **som standard** (`s47.TownRemodel=all`; `-S47TownRemodelOff` gir de gamle). **JOURNEY PASS** 19. nov 00:23. |
+
+- **Prøvd:** selvtest med og uten bryteren, verdensprøven (433 kontroller: hvert rom, trapp, dør og NPC-plass med ekte spillerfigur), full gate og normalreisen på d134. Kostnad målt i bildeturen: +0,63 ms GPU i snitt, +70 MB teksturminne; ett utsyn (sheriffen fra gata midt på dagen) +1,96 ms.
+- **Ikke sett av Tom i spillet.** Gjenstår: Earl synes ikke gjennom glasset fra gata, filmen er 320 × 240, lokal tåke og etterbehandling per bygg, de fleste Niagara-effektene, skrekklys-krokene, relieff (displacement) i stucco og blikk.
+- **Codex-teksturer:** fem papirark har feil måned (november 1986); rettelsen ligger i `~/scratch-bm/town-remodel-20261118/look/CODEX_RETTELSE_DATOER.md`.
+- **Filmrettigheter:** offentlig eiendom etter Wikipedia, AFI og Internet Archive (fornyelse 1987 ikke gjort); ett oppslag i fornyelsesregisteret gjenstår.
+
+## Tidligere: installert 18. november (dagskiftet, d116–d130): versjon 0.9.116–0.9.130 på `claude/freeform-20261112`
 
 Alle gikk gjennom flettegaten, ble pakket, røyktestet som kandidat og installert. Gate: **rask** (bygg og selvtest) unntatt d127 (**full**). **Normalreisen bestod (JOURNEY PASS) på d130** mot den installerte pakka, alle sju fasene. Ikke spilt av Tom unntatt det han har meldt om underveis (alienlyder «bra», jazz og nattpiano borte, sideband bra, jeep «begynner å se bra ut»).
 
