@@ -51,3 +51,129 @@ Use case: product-mockup. Isolated videogame graphic for SIGNAL / 47: one small 
 ## Lommelykt
 
 Use case: illustration-story. An isolated two-dimensional inventory illustration for SIGNAL / 47, an analog 1986 New Mexico investigation game. Draw only the generic unbranded black ribbed metal handheld flashlight from the right-hand notebook page of the reference. Preserve its believable 1980s construction, single thumb switch, front reflector and slight diagonal three-quarter orientation with lens toward lower left. Artwork uses realistic fine graphite hatching and muted warm gray tonal washes, restrained warm highlights. Entire object visible and centered with a generous safe margin, clean readable silhouette scaled down to 200 pixels. Preserve pale glass detail but the lamp is switched off. True transparent PNG exterior, no colored mat, no paper grain outside the cutout, no text, no platform, no full scene, and no broad shadow, only the distinct flashlight. The reference is generated concept art, provided for shape and drawing style.
+
+## Nye grafiske flater
+
+### notatark
+
+One isolated straight-overhead portrait note sheet for a native 1986 investigation game UI. Warm pale ivory, very subtle texture, gently torn perforated top edge, tiny light gray-blue horizontal ruling spaced generously and a fine faded red margin line. Shape almost rectangular, perfectly flat, no creases and quiet high-contrast reading area for live dark text. No print or handwriting and not a notebook, no environment, no objects, no picture background, no long shadows. True RGBA transparency outside the sheet. Main paper extends to 85% of a 2:3 portrait canvas, even comfortable margin. Accurate analog stationery.
+
+### post it
+
+Single blank square butter-yellow 1980s repositionable memo note for an Unreal game UI. Correct top-down orthographic pixel geometry, straight paper edges, subtle lift at bottom-right corner and small self shadow only. Keep center clean pale ochre yellow for live dark type. No writing, lines, brand, pencil, markings, other objects or scene. True alpha everywhere outside memo silhouette. Square 1:1 composition with small equal margins. Quiet fine paper grain.
+
+### fane aktiv
+
+Using the given neutral paper tab as the exact shape and framing reference, change only the surface to dense matte dark navy ink (approximately #263653) over slightly fibrous warm paper. Keep the tab silhouette and original alpha outline, straight-on orthographic shape, smooth 3:1 form, square left corners and rounded right corners. Keep center very uniform, designed for light live tab text. One tab, no characters, no text, no scene or other objects. Genuine transparent PNG outside the object.
+
+### teip
+
+One short isolated strip of 1980s translucent matte paper drafting tape, warmly aged amber ivory, small irregular torn edges at left and right, laid flat horizontally in an exact overhead orthographic view. Use natural delicate semi-transparency. One practical 4:1 rectangular paper attachment for a native Unreal investigation game's notebook UI. Fully transparent everywhere outside its edges. No background, tape roll, scenery, deep shadow, UI or text. Wide centered framing with full perimeter visible.
+
+## Inventarillustrasjoner
+
+### feltutstyr
+
+Create a videogame inventory sprite atlas for SIGNAL / 47, a realistic 1986 New Mexico field investigation game. EXACTLY TWELVE sprites. Image is a landscape 4 columns × 3 rows of equally sized invisible cells in a strict regular lattice. Each cell contains exactly the assigned asset centered in its cell. Match visual style across all 12 objects: vintage observational technical graphite drawings with precise contours, fine hatching, muted desaturated color washes, realistically worn period materials, clear strong silhouettes legible at 48 px. Three-quarter orthographic object views; flat straight front when appropriate for paper. Each sprite maximum 72% of cell width AND 72% of cell height. A LOT of empty clear margin around each sprite, especially around the outer canvas boundaries and between cells. Genuine alpha transparency across ALL surrounding space. No dividers, stated cell numbers, outlines of tiles, labels, icons, text, lettering, brands, captions, gradients, white or checkerboard backgrounds, large shadows or props crossing cells. Keep each intended set of components very close into a SINGLE visual group. Place in row-major order exactly as follows:
+Row 1 column 1: two traditional brass building keys on a plain round ring, no tag.
+Row 1 column 2: one vintage film canister beside a compact short metal camera lens.
+Row 1 column 3: short bulky 1980s image intensifier attachment, dark olive black.
+Row 1 column 4: long black 135 mm manual telephoto lens with ribbed focus ring.
+Row 2 column 1: compact rectangular shoe-mounted camera flash head.
+Row 2 column 2: black 1986 portable walkie-talkie with a vertical antenna and speaking grille.
+Row 2 column 3: handheld Geiger counter with analog dial and cabled probe.
+Row 2 column 4: gray analog survey magnetometer with slender sensor stalk.
+Row 3 column 1: compact silver portable cassette voice recorder.
+Row 3 column 2: larger field tape recorder AND a short directional microphone together.
+Row 3 column 3: three rough fist-size natural desert stones clustered compactly.
+Row 3 column 4: one magnetic open-reel tape with a gray archival cardboard box.
+Deliver a single 4:3 alpha sprite atlas, not a mood board.
+
+### forbruk
+
+Create a videogame inventory sprite atlas for SIGNAL / 47, a realistic 1986 New Mexico field investigation game. EXACTLY TWELVE sprites. Image is a landscape 4 columns × 3 rows of equally sized invisible cells in a strict regular lattice. Each cell contains exactly the assigned asset centered in its cell. Match visual style across all 12 objects: vintage observational technical graphite drawings with precise contours, fine hatching, muted desaturated color washes, realistically worn period materials, clear strong silhouettes legible at 48 px. Three-quarter orthographic object views; flat straight front when appropriate for paper. Each sprite maximum 72% of cell width AND 72% of cell height. A LOT of empty clear margin around each sprite, especially around the outer canvas boundaries and between cells. Genuine alpha transparency across ALL surrounding space. No dividers, stated cell numbers, outlines of tiles, labels, icons, text, lettering, brands, captions, gradients, white or checkerboard backgrounds, large shadows or props crossing cells. Keep each intended set of components very close into a SINGLE visual group. Place in row-major order exactly as follows:
+Row 1 column 1: small unbranded two-tone cardboard cigarette pack with one cigarette.
+Row 1 column 2: single brushed metal hinged pocket lighter, closed.
+Row 1 column 3: plain kraft paper tied parcel, compact box with twine.
+Row 1 column 4: empty worn olive field satchel with a loose strap, a symbol for gear left behind.
+Row 2 column 1: two clear short glass screw-top soil sample jars, one with dry soil.
+Row 2 column 2: two thin empty clear zip sample bags with blank white label patch.
+Row 2 column 3: one ivory plaster animal-track cast with recessed tracks, no bones.
+Row 2 column 4: one small crinkled plain paper bag of casting plaster, no printed text.
+Row 3 column 1: roll of muted orange survey flagging ribbon with a short unfurled end.
+Row 3 column 2: one pair of tan leather work gloves, overlapping.
+Row 3 column 3: speckled enamel station coffee mug with handle.
+Row 3 column 4: olive insulating vacuum flask with brushed steel cup lid.
+Deliver a single 4:3 alpha sprite atlas, not a mood board.
+
+### bilutstyr
+
+Create a videogame inventory sprite atlas for SIGNAL / 47, a realistic 1986 New Mexico field investigation game. EXACTLY TWELVE sprites. Image is a landscape 4 columns × 3 rows of equally sized invisible cells in a strict regular lattice. Each cell contains exactly the assigned asset centered in its cell. Match visual style across all 12 objects: vintage observational technical graphite drawings with precise contours, fine hatching, muted desaturated color washes, realistically worn period materials, clear strong silhouettes legible at 48 px. Three-quarter orthographic object views; flat straight front when appropriate for paper. Each sprite maximum 72% of cell width AND 72% of cell height. A LOT of empty clear margin around each sprite, especially around the outer canvas boundaries and between cells. Genuine alpha transparency across ALL surrounding space. No dividers, stated cell numbers, outlines of tiles, labels, icons, text, lettering, brands, captions, gradients, white or checkerboard backgrounds, large shadows or props crossing cells. Keep each intended set of components very close into a SINGLE visual group. Place in row-major order exactly as follows:
+Row 1 column 1: simple freestanding vintage round analog vehicle fuel gauge, no text or digits; a small fuel-pump symbol is allowed.
+Row 1 column 2: small olive vehicle tool tray with jack, short spade and wheel brace, compact grouping.
+Row 1 column 3: single complete spare truck wheel with dusty tire and steel hub.
+Row 1 column 4: one olive rectangular radiator-water jerry can with plain cream cap.
+Row 2 column 1: coil of thick light tow rope with a compact metal come-along beside it.
+Row 2 column 2: coil of thin galvanized fence wire with secured ends.
+Row 2 column 3: pair of aggressive deep tread off-road truck tires, no rims.
+Row 2 column 4: scale-size tubular truck cargo bed rack with taut web tie-down strap, no truck.
+Row 3 column 1: rectangular automotive auxiliary fuel tank with filler neck and steel brackets.
+Row 3 column 2: standalone compact vintage four-barrel carburetor assembly.
+Row 3 column 3: pair of standalone round low-mounted driving lamps in metal housings.
+Row 3 column 4: short roof bar holding four round lamps clustered horizontally.
+Deliver a single 4:3 alpha sprite atlas, not a mood board.
+
+### stasjonsdeler
+
+Create a videogame inventory sprite atlas for SIGNAL / 47, a realistic 1986 New Mexico field investigation game. EXACTLY TWELVE sprites. Image is a landscape 4 columns × 3 rows of equally sized invisible cells in a strict regular lattice. Each cell contains exactly the assigned asset centered in its cell. Match visual style across all 12 objects: vintage observational technical graphite drawings with precise contours, fine hatching, muted desaturated color washes, realistically worn period materials, clear strong silhouettes legible at 48 px. Three-quarter orthographic object views; flat straight front when appropriate for paper. Each sprite maximum 72% of cell width AND 72% of cell height. A LOT of empty clear margin around each sprite, especially around the outer canvas boundaries and between cells. Genuine alpha transparency across ALL surrounding space. No dividers, stated cell numbers, outlines of tiles, labels, icons, text, lettering, brands, captions, gradients, white or checkerboard backgrounds, large shadows or props crossing cells. Keep each intended set of components very close into a SINGLE visual group. Place in row-major order exactly as follows:
+Row 1 column 1: single roof-mounted round long-distance spotlight with a small swivel bracket.
+Row 1 column 2: upright circular radio direction finder loop antenna on a short metal foot.
+Row 1 column 3: folded military surplus canvas field cot, olive canvas and metal hinges.
+Row 1 column 4: small clip ledger with ruled expense columns and several notes, no letters or numbers.
+Row 2 column 1: two glass cartridge fuses with little metal caps.
+Row 2 column 2: standard clear-cased square industrial plug-in relay with copper coil.
+Row 2 column 3: chunky station controller module with visible edge connectors.
+Row 2 column 4: compact electric motor with gearbox and output shaft.
+Row 3 column 1: two thick short coaxial cable splice fittings clustered.
+Row 3 column 2: two long white fluorescent tubes clustered diagonally.
+Row 3 column 3: single faded red gasoline can with cap and short spout.
+Row 3 column 4: plain 35mm film cartridge beside a coil of developed film, no text.
+Deliver a single 4:3 alpha sprite atlas, not a mood board.
+
+### lager
+
+Create a videogame inventory sprite atlas for SIGNAL / 47, a realistic 1986 New Mexico field investigation game. EXACTLY TWELVE sprites. Image is a landscape 4 columns × 3 rows of equally sized invisible cells in a strict regular lattice. Each cell contains exactly the assigned asset centered in its cell. Match visual style across all 12 objects: vintage observational technical graphite drawings with precise contours, fine hatching, muted desaturated color washes, realistically worn period materials, clear strong silhouettes legible at 48 px. Three-quarter orthographic object views; flat straight front when appropriate for paper. Each sprite maximum 72% of cell width AND 72% of cell height. A LOT of empty clear margin around each sprite, especially around the outer canvas boundaries and between cells. Genuine alpha transparency across ALL surrounding space. No dividers, stated cell numbers, outlines of tiles, labels, icons, text, lettering, brands, captions, gradients, white or checkerboard backgrounds, large shadows or props crossing cells. Keep each intended set of components very close into a SINGLE visual group. Place in row-major order exactly as follows:
+Row 1 column 1: 1980s analog trail camera in a rectangular olive weatherproof case with lens and strap.
+Row 1 column 2: plain small film stock box with unspooled film in front, distinctive green packaging without print.
+Row 1 column 3: scuffed cassette recorder shell with missing battery lid set aside for bench parts.
+Row 1 column 4: two ordinary cylindrical dry cells with exposed terminals and muted brown sleeve, no marks.
+Row 2 column 1: small roll of reflective metallic shielding foil with one edge turned back.
+Row 2 column 2: rectangular industrial battery with visible positive and negative terminals, no lettering.
+Row 2 column 3: one large pale rough rectangular livestock salt lick block.
+Row 2 column 4: one tied brown jute feed sack with a few small feed pellets at its base.
+Row 3 column 1: small dark mineral fragment in an unlabeled sample tray.
+Row 3 column 2: a sealed evidence container holding a dark mineral fragment, plain archival tape.
+Row 3 column 3: one loose metallic Geiger-Muller tube beside a small analog meter movement, compact group.
+Row 3 column 4: sturdy rectangular metal 1980s analog field data logger with carrying handle and two sockets.
+Deliver a single 4:3 alpha sprite atlas, not a mood board.
+
+### drift
+
+Create a videogame inventory sprite atlas for SIGNAL / 47, a realistic 1986 New Mexico field investigation game. EXACTLY TWELVE sprites. Image is a landscape 4 columns × 3 rows of equally sized invisible cells in a strict regular lattice. Each cell contains exactly the assigned asset centered in its cell. Match visual style across all 12 objects: vintage observational technical graphite drawings with precise contours, fine hatching, muted desaturated color washes, realistically worn period materials, clear strong silhouettes legible at 48 px. Three-quarter orthographic object views; flat straight front when appropriate for paper. Each sprite maximum 72% of cell width AND 72% of cell height. A LOT of empty clear margin around each sprite, especially around the outer canvas boundaries and between cells. Genuine alpha transparency across ALL surrounding space. No dividers, stated cell numbers, outlines of tiles, labels, icons, text, lettering, brands, captions, gradients, white or checkerboard backgrounds, large shadows or props crossing cells. Keep each intended set of components very close into a SINGLE visual group. Place in row-major order exactly as follows:
+Row 1 column 1: small industrial alarm horn beside a louvered yard lamp, one compact set.
+Row 1 column 2: two short ground stakes linked by a stretched thin alarm trip wire.
+Row 1 column 3: gray automatic transfer switch box with one switch and conduit fittings.
+Row 1 column 4: compact 1980s portable backup generator in a tubular steel frame.
+Row 2 column 1: three same-size empty glass sample jars in a shallow brown carton.
+Row 2 column 2: two closed glass sample jars neatly arranged in a small metal lab rack.
+Row 2 column 3: shallow soil impression with unset white plaster settling in an animal footprint.
+Row 2 column 4: two compact ivory track casts wrapped individually in acid-free folded kraft paper.
+Row 3 column 1: rectangular field data logger with two distinct small contact pickup discs beside it.
+Row 3 column 2: one blank narrow torn ivory note paper, vertically oriented and entirely unmarked.
+Row 3 column 3: one blank square butter-yellow sticky note with subtle curl at lower right; text-free.
+Row 3 column 4: one aged bronze paper clip with one neutral narrow short piece of translucent matte archival tape beside it.
+Deliver a single 4:3 alpha sprite atlas, not a mood board.
+
+### Tanklokk for Vehicle fuel
+
+Single transparent 2D inventory illustration for SIGNAL / 47, a realistic 1986 New Mexico field investigation game. Depict only a period truck fuel filler cap with a short angled steel filler neck: worn dull olive steel, a few soft graphite hatch marks, warm desaturated washes, precise contours, legible small silhouette. Echo the look of an original vintage workshop manual sketch. No vehicle, no gauge, no measurement pointer, no numbers, no lettering, no brands, no background, no external cast shadow. One centered compact object on true transparent alpha. Three-quarter orthographic view.

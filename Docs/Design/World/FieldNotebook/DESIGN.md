@@ -32,6 +32,13 @@ Eksempeltekster og tastetips i plansjene illustrerer plassering og hierarki. Spi
 | [Papirstruktur](Grafikk/papirstruktur.png) | Lys overflate til lesefelt. Bruk som rolig flate under tegnede linjer og tekst. |
 | [Faneark](Grafikk/faneark.png) | Ett nøytralt manilaark til faner. La tekst, tastetrykk og aktiv markering komme fra Slate. |
 | [Bevisark](Grafikk/bevisark.png) | Tomt ark med tape i hjørnene. Hold teipen ved toppkanten og la lange dokumenter rulle i lesefeltet. |
+| [Notatark](Grafikk/notatark.png) | Lyst linjert ark med revet spiralrand til korte feltnotater. |
+| [Post-it](Grafikk/post-it.png) | Gul lapp for én kort påminnelse eller neste steg. |
+| [Aktiv fane](Grafikk/fane-aktiv.png) | Mørkeblå variant av manilafanen, med lys tekst fra Slate. |
+| [Teip](Grafikk/teip.png) | Gjennomsiktig papirstrimmel som kan feste løse ark og hjørner. |
+| [Binders](Grafikk/binders.png) | Lite feste til løsark og dokumentutdrag. |
 | [Lommelykt](Grafikk/lommelykt.png) | Utstyrstegning til detaljsiden i Kit. Batteri og bryterstatus hentes fra spillet. |
 
-Bokoppslag, faneark, bevisark og lommelykt har alfakanal. Papirstrukturen er heldekkende. Filene er levert som PNG-er for import. [Bildeprompter](PROMPTER.md).
+Grafikken har alfakanal der den ligger over andre flater. Papirstrukturen er heldekkende. [Bildeprompter](PROMPTER.md).
+
+[Grafikk for hele inventaret](INVENTAR.md) og [beskjed til Claude om innbygging](TIL_CLAUDE.md).
