@@ -15,7 +15,9 @@ class FS47Rhythm;
 //                      light over the player on foot takes only on a taking night (TakingNight) or when the player has provoked them
 //                      (Attention at its visit level, or an answer tonight, CE-5).
 //   CE-5               the player starts it, once a night at most: a retained unusual take sent back out on the calibration line from
-//                      the reel deck (the antenna reply), or the flashlight flashed at lights hanging over a place (the light signal).
+//                      the reel deck (the antenna reply), the flashlight flashed at lights hanging over a place (the light signal), or
+//                      the walkie keyed on channel 3, nobody's, in a pattern of clicks while those lights are seen (WALKIE-CE5-20261118,
+//                      Tom: «Kanal 3: 5. grad også svarer»). Any of the three uses tonight's one try.
 //                      Sometimes nothing; sometimes an answer, kept as its own record (paid once at OPS, under the cap). Either way it
 //                      raises their attention (ReplyAttention) and opens tonight to a taking. Dale warns against it once (DaleWarn).
 // Calm nights stay calm: nothing here adds a happening to any night.
@@ -54,6 +56,11 @@ namespace S47CloseEncounter
  SIGNAL47_API float ReplyChance(int32 Night);
  SIGNAL47_API bool AntennaAnswers(int32 Seed,int32 Night);
  SIGNAL47_API bool LightsAnswer(int32 Seed,int32 Night);
+ // WALKIE-CE5-20261118: channel 3 keyed at their lights, its own seeded chance (its own salt), the calibration line's share.
+ SIGNAL47_API bool WalkieAnswers(int32 Seed,int32 Night);
+ // After a SEND BACK the calibration line's answer, when it came, is heard on channel 3 too for this long (game seconds): the
+ // player's clicks come back as a carrier, the same CE-5 (no second record, no second pay).
+ inline constexpr double SendBackWindow=15*60.;
  inline constexpr double ReplyAttention=20; // FS47Attention points: answering them is the loudest thing the player can do
  inline constexpr int32 SignalMin=2,SignalMax=6; // the flashes the player makes, flashed back the same count
  inline constexpr double SignalGap=1.6;          // seconds after the last flash that end the player's pattern
@@ -61,6 +68,8 @@ namespace S47CloseEncounter
  SIGNAL47_API FString ReplyNoneKey(int32 Night);   // "reply_none_d<n>": sent, nothing came back (a notebook line, no field record)
  SIGNAL47_API FString LightsKey(int32 Night);      // "lights_back_d<n>": the lights flashed the pattern back (a night record)
  SIGNAL47_API FString LightsNoneKey(int32 Night);  // "lights_none_d<n>"
+ SIGNAL47_API FString WalkieKey(int32 Night);      // "walkie_back_d<n>": channel 3 clicked the player's pattern back (a night record)
+ SIGNAL47_API FString WalkieNoneKey(int32 Night);  // "walkie_none_d<n>"
  // Dale's word against it, once a game, the first time the player tries. VOICE-LATER: dale_ce5_warn (text only for now).
  SIGNAL47_API const TCHAR* DaleWarn();
  // OPS: what a higher kind adds to the field record's pay (FS47FreeformSession::FieldRecordPay), under the week's cap.

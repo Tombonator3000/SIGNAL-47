@@ -1097,6 +1097,7 @@ void US47Flow::StartGame(const FStart& O)
  if (M->RoomLights) M->RoomLights->Stop();
  // MISSION-LIGHT-20261116: lines still queued from before a load (Alderete's «You leave the barn behind») do not show in the game loaded.
  if (M->UI) M->UI->ClearToasts();
+ if (M->World) M->World->ResetCabSwitches(); // TRUCK-SWITCHES-20261118: the truck's CB on again in a new game or a Continue
  Journal.Load(S47J::Obj(O.State,TEXT("journal")));
  if(M->UI)M->UI->NbTab=TEXT("tasks");
  M->SessionMode = bFreeform ? ES47SessionMode::Freeform : ES47SessionMode::Story;

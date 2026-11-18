@@ -888,6 +888,15 @@ public:
  FString ReplyWhy() const;
  bool SendBackTake();
  bool AnswerLights(int32 Flashes,const FString& Place);
+ // WALKIE-CE5-20261118 (Tom: «Kanal 3: 5. grad også svarer»): the walkie keyed Keys times on channel 3 (FS47FieldRadio's pattern).
+ // bLights: their lights are seen hanging over Place now (FS47Happenings::LightsSignal). With the lights and tonight's try unused:
+ // the same gates, attention and Dale's word as AnswerLights, its own seeded chance (WalkieAnswers): Answer or Silence. Within
+ // SendBackWindow of a SEND BACK the calibration line answered: Echo, the same CE-5 heard again (no record, no pay, no attention).
+ // NotNow: none of these (the set's ordinary reply).
+ enum class EWalkieBack : uint8 { NotNow, Silence, Answer, Echo };
+ EWalkieBack AnswerWalkie(int32 Keys,const FString& Place,bool bLights);
+ // The set listens for a pattern on channel 3: the lights are seen, or a SEND BACK went out within SendBackWindow.
+ bool WalkieListens(bool bLights) const;
  bool TriedReplyTonight() const;
  bool Provoked() const;
  static bool CloseEncounterSelfTest(TArray<FString>& Lines);
@@ -1298,6 +1307,7 @@ private:
  bool bGuideSupply=false,bGuideFocus=false;
  int32 DayNumber=1,Cash=StartCash,Loan=0,Selected=0,AudioSourceIndex=0,SelectedDish=0;
  double WorldClock=8*3600,Settle=0,AudioCursor=0,AutosaveAt=0,IntegrationPulse=0;
+ double SendBackClock=-1e18; // WALKIE-CE5-20261118: the world clock of the last SEND BACK (AnswerWalkie's window; not saved)
  int32 WokenNight=0;
  int32 RousedNight=0; // the last night a rest was really broken: never two running
  int32 FloorWokeNight=0; // FLOOR-SLEEP-20261117: the last night a rest was broken for the night's floor (FS47Happenings::FloorWakeAt)
