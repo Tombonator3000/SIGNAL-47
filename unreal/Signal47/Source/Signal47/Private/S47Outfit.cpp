@@ -14,6 +14,7 @@
 #include "S47Places.h"
 #include "S47ScriptPlayer.h"
 #include "S47Tape.h"
+#include "S47Truck.h"
 #include "S47UI.h"
 #include "S47Walker.h"
 #include "S47Web.h"
@@ -48,6 +49,24 @@ FS47TruckTune FS47Outfit::TuneFor(const FS47FreeformSession* F)
 {
  if(!F)return FS47TruckTune();
  return TuneOf(F->HasKit(TEXT("truck_engine")),F->HasKit(TEXT("truck_tires")),F->HasKit(TEXT("truck_tank")),F->HasKit(TEXT("truck_rack")));
+}
+
+int32 FS47Outfit::LampsFor(const FS47FreeformSession* F)
+{
+ return F?(F->HasKit(TEXT("truck_lamps"))?int32(LampDriving):0)|(F->HasKit(TEXT("truck_lightbar"))?int32(LampRoofBar):0):0;
+}
+
+// The lamp sets onto every copy of the player's truck this world has out (the one driven, the one standing here, SARO's pad).
+void FS47Outfit::FitLamps(int32 Sets)
+{
+ if(!M||!M->World)return;
+ TArray<FS47Truck*,TInlineAllocator<3>> Trucks;
+ for(FS47Truck* T:{M->World->CabTruck(),M->World->TruckHere(),M->World->SaroTruck()})if(T)Trucks.AddUnique(T);
+ for(FS47Truck* T:Trucks)
+ {
+  T->SetAuxLamps(FS47Fleet::AuxDriving,(Sets&LampDriving)!=0);
+  T->SetAuxLamps(FS47Fleet::AuxRoofBar,(Sets&LampRoofBar)!=0);
+ }
 }
 
 FString FS47Outfit::RdfLine(double Metres,const TCHAR* Way)
@@ -89,6 +108,7 @@ void FS47Outfit::Stop()
  // asked before M->World is read at all.
  if(!M||IsEngineExitRequested()||IsGarbageCollecting()||!IsValid(M)||M->HasAnyFlags(RF_BeginDestroyed|RF_FinishDestroyed)||!IsValid(M->World))return;
  if(FS47DriveController* D=M->World->CabDrive()){D->PullScale=D->TopScale=D->LooseGripScale=D->LooseTopScale=1;}
+ FitLamps(0); // JEEP2-LAMPS-20261118: out of Freeform no lamp set is owned
 }
 
 void FS47Outfit::Step(double Dt)
@@ -99,6 +119,7 @@ void FS47Outfit::Step(double Dt)
  const FS47TruckTune T=TuneFor(&F);
  FS47DriveController* D=M->World->CabDrive();
  if(D){D->PullScale=T.Pull;D->TopScale=T.Top;D->LooseGripScale=T.LooseGrip;D->LooseTopScale=T.LooseTop;}
+ FitLamps(LampsFor(&F)); // JEEP2-LAMPS-20261118: bought lamp sets on the truck, each on its own (a no-op while nothing changes)
  if(!M->Omen||!M->Player||!M->Web)return;
  // ---- the direction finder: in the cab at night, every so often, toward the strongest thing keying the band within its reach ----
  if(F.HasKit(TEXT("rdf"))&&M->World->bDriving&&NightHour(F.Clock()))
@@ -191,6 +212,7 @@ bool FS47Outfit::SelfTest(TArray<FString>& Lines)
  Check(FMath::IsNearlyEqual(TopAT,TopA0,1e-6)&&FMath::IsNearlyEqual(SecAT,SecA0,1e-6),TEXT("the tires change nothing on the blacktop"));
  Check(Stock.Tank==4&&All.Tank==6&&All.Tank*12/All.Burn>60&&Stock.Load==8&&All.Load==20&&All.Bog<1&&Stock.Bog==1,TEXT("the tank (four units to six), the rack (eight items to twenty) and the sand"));
  Check(TuneFor(nullptr).Pull==1&&TuneFor(nullptr).Tank==4,TEXT("no session, a stock truck"));
+ Check(LampsFor(nullptr)==0&&int32(LampDriving)!=int32(LampRoofBar)&&(LampDriving&LampRoofBar)==0,TEXT("JEEP2-LAMPS: no session, no lamp set; the two sets are separate"));
  const FS47Surface Dirt=FS47DriveController::Tuned(Track(),1,1.25,1.3),Black=FS47DriveController::Tuned(Blacktop(),1.15,1.25,1.3);
  Check(Dirt.Grip<=1&&Dirt.Grip>.55&&FMath::IsNearlyEqual(Black.Grip,1.)&&FMath::IsNearlyEqual(Black.Top,34.5,1e-6),TEXT("tuned surfaces: grip never over 1, the blacktop's top by the engine only"));
  Check(BreaksNow(.6,3,2,.1f)&&!BreaksNow(.6,3,3,.1f)&&!BreaksNow(.3,3,2,.1f)&&!BreaksNow(.6,3,2,.9f),TEXT("gear gives out only near something dangerous, at most once a night, not always"));
@@ -202,7 +224,7 @@ bool FS47Outfit::SelfTest(TArray<FString>& Lines)
   Check(bFresh&&A.LastRolledNight()==3&&B.LastRolledNight()==3&&!RollsNow(.64,3,B.LastRolledNight(),true,false),TEXT("CRIT6: the night last rolled is saved and read back, and a new game starts with none"));
  }
  Check(RdfLine(500,TEXT("north")).Contains(TEXT("north"))&&RdfLine(2500,TEXT("east")).Contains(TEXT("faint")),TEXT("the direction finder says which way and how strong, never what"));
- for(const TCHAR* Id:{TEXT("truck_tires"),TEXT("truck_rack"),TEXT("truck_tank"),TEXT("truck_engine"),TEXT("field_recorder"),TEXT("night_camera"),TEXT("rdf")})
+ for(const TCHAR* Id:{TEXT("truck_tires"),TEXT("truck_rack"),TEXT("truck_tank"),TEXT("truck_engine"),TEXT("truck_lamps"),TEXT("truck_lightbar"),TEXT("field_recorder"),TEXT("night_camera"),TEXT("rdf")})
   Check(FS47Openings::Def(Id)!=nullptr,FString::Printf(TEXT("%s is on the stores list"),Id));
  return OK;
 }

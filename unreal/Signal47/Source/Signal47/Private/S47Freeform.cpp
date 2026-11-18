@@ -4667,7 +4667,7 @@ FString FS47FreeformSession::KitWaits(const FString& Id)const
   // M7 (Tom, 9 November): the truck's upgrades and the better field gear from week 2, the direction finder from week 3
   // CHAIN-2-20261109: what the field brings in opens it, money buys it. The truck's from day 8 with a record from out there; the engine
   // with two kinds of night record; the direction finder from day 15 with three, or a field time that matched the array.
-  :Id==TEXT("truck_tires")||Id==TEXT("truck_rack")||Id==TEXT("truck_tank")?(DayNumber>=FS47Openings::FirstDay(Id)&&FieldRecordKept())
+  :Id==TEXT("truck_tires")||Id==TEXT("truck_rack")||Id==TEXT("truck_tank")||Id==TEXT("truck_lamps")||Id==TEXT("truck_lightbar")?(DayNumber>=FS47Openings::FirstDay(Id)&&FieldRecordKept()) // JEEP2-LAMPS-20261118: the two lamp sets as the tires
   :Id==TEXT("truck_engine")?(DayNumber>=FS47Openings::FirstDay(Id)&&NightRecordKinds()>=2)
   :Id==TEXT("field_recorder")?(DayNumber>=FS47Openings::FirstDay(Id)&&Tape&&Tape->Takes().ContainsByPredicate([](const FS47Tape::FTake& T){return T.bOutdoors;}))
   :Id==TEXT("night_camera")?(DayNumber>=FS47Openings::FirstDay(Id)&&HasKit(TEXT("film")))
@@ -7688,6 +7688,21 @@ bool FS47FreeformSession::SelfTest(TArray<FString>& Lines)
   Check(!Truck.KitWaits(TEXT("truck_tires")).IsEmpty()&&!Truck.KitWaits(TEXT("truck_rack")).IsEmpty()&&!Truck.KitWaits(TEXT("truck_engine")).IsEmpty(),TEXT("CHAIN-2: on day 8 the truck's upgrades still wait for something from out on the land"));
   Truck.RecordEvidence(TEXT("place_windmill"),TEXT("a place"));
   Check(Truck.KitWaits(TEXT("truck_tires")).IsEmpty()&&Truck.KitWaits(TEXT("truck_rack")).IsEmpty()&&Truck.KitWaits(TEXT("truck_tank")).IsEmpty()&&!Truck.KitWaits(TEXT("truck_engine")).IsEmpty(),TEXT("CHAIN-2: a place found opens the tires, the rack and the tank; the engine waits for two kinds of night record"));
+  {
+   // JEEP2-LAMPS-20261118: the lamp sets open and sell as the tires do, each on its own, and what is bought survives a Continue
+   const int32 Before=Truck.Budget();Truck.Cash=FMath::Max(Truck.Cash,200);const int32 Had=Truck.Budget();
+   const bool bOpen=Truck.KitWaits(TEXT("truck_lamps")).IsEmpty()&&Truck.KitWaits(TEXT("truck_lightbar")).IsEmpty();
+   const bool bNone=FS47Outfit::LampsFor(&Truck)==0&&FS47Outfit::LampsFor(nullptr)==0;
+   const bool bBought=Truck.BuyKit(TEXT("truck_lamps"))&&Truck.Budget()==Had-40&&!Truck.BuyKit(TEXT("truck_lamps"));
+   const bool bOne=FS47Outfit::LampsFor(&Truck)==FS47Outfit::LampDriving;
+   FS47FreeformSession Again(nullptr);Again.Begin(S47J::Read(S47J::Write(Truck.Save())));
+   const bool bKept=FS47Outfit::LampsFor(&Again)==FS47Outfit::LampDriving&&Again.HasKit(TEXT("truck_lamps"))&&!Again.HasKit(TEXT("truck_lightbar"));
+   auto Older=Truck.Save();Older->RemoveField(TEXT("kit"));FS47FreeformSession NoKit(nullptr);NoKit.Begin(Older);
+   const bool bOldNone=FS47Outfit::LampsFor(&NoKit)==0;
+   Again.TestGiveKit(TEXT("truck_lightbar"));const bool bBoth=FS47Outfit::LampsFor(&Again)==(FS47Outfit::LampDriving|FS47Outfit::LampRoofBar);
+   Again.Stop();NoKit.Stop();Truck.TestTakeKit(TEXT("truck_lamps"));Truck.Cash=Before;
+   Check(bOpen&&bNone&&bBought&&bOne&&bKept&&bOldNone&&bBoth,*FString::Printf(TEXT("JEEP2-LAMPS: a place found opens the two lamp sets; the driving lamps sell once for $40 and are then the only set fitted, saved and read back, an older save has none, the roof bar is its own set (open %d none %d bought %d one %d kept %d old %d both %d)"),bOpen,bNone,bBought,bOne,bKept,bOldNone,bBoth));
+  }
   Truck.RecordEvidence(TEXT("cattle_ring_d7"),TEXT("a ring"));Truck.RecordEvidence(TEXT("carcass_d7"),TEXT("a cow"));
   Check(Truck.KitWaits(TEXT("truck_engine")).IsEmpty()&&!Truck.KitWaits(TEXT("rdf")).IsEmpty(),TEXT("CHAIN-2: two kinds of night record open the engine; the direction finder waits for day 15"));
   Truck.DayNumber=15;Check(!Truck.KitWaits(TEXT("rdf")).IsEmpty(),TEXT("CHAIN-2: on day 15 the direction finder still wants a third kind, or a field time that matched the array"));

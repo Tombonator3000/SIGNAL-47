@@ -72,6 +72,19 @@ void FS47DevFreeform::AddEconomy(FS47DevEvents& E)
 		UE_LOG(LogTemp, Display, TEXT("S47: F10 economy: truck upgraded: %s"), *Said);
 		Tell(true, TEXT("Fitted. ") + Said, 14);
 	});
+	// JEEP2-LAMPS-20261118: the two lamp sets, each on its own, as if bought or sold back (FS47Outfit fits them at the next step)
+	for (const TCHAR* Id : { TEXT("truck_lamps"), TEXT("truck_lightbar") })
+	{
+		const FString Kit = Id; const FS47KitOffer* O = FS47Openings::Def(Kit);
+		E.AddFreeform(Group, FString::Printf(TEXT("Truck: %s on/off"), O ? O->Title : Id), TEXT("fits or removes this lamp set as if bought; it burns with the headlights"), [this, Kit]
+		{
+			FS47FreeformSession* F = Session();
+			if (!F) { Tell(false, TEXT("Freeform only")); return; }
+			const bool bHas = F->HasKit(Kit);
+			if (bHas) F->TestTakeKit(Kit); else F->TestGiveKit(Kit);
+			Tell(true, FString::Printf(TEXT("%s: %s. Lamp sets now %d (1 driving, 2 roof bar)."), *Kit, bHas ? TEXT("taken off") : TEXT("fitted"), FS47Outfit::LampsFor(F)), 8);
+		});
+	}
 	E.AddFreeform(Group, TEXT("Truck: back to stock"), TEXT("the four truck upgrades taken off again"), [this]
 	{
 		FS47FreeformSession* F = Session();

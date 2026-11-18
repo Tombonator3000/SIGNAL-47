@@ -298,8 +298,8 @@ void FS47Truck::Bind(US47Main* InM, const FString& InPath, int32 InCabSet, UObje
 	}
 	Fleet=FS47Fleet::Install(Web,*this);
 	// JEEP2-LAMPS-20261118: what is owned goes onto the art just installed (-S47Jeep2Lamps: fitted for a picture run)
-	if(FParse::Param(FCommandLine::Get(),TEXT("S47Jeep2Lamps")))bAuxLamps=true;
-	if(Fleet)for(int32 S=0;S<FS47Fleet::AuxSets;++S)Fleet->SetAuxLamps(S,bAuxLamps);
+	bAuxForced=FParse::Param(FCommandLine::Get(),TEXT("S47Jeep2Lamps"));
+	if(Fleet)for(int32 S=0;S<FS47Fleet::AuxSets;++S)Fleet->SetAuxLamps(S,bAuxLamps[S]||bAuxForced);
 	ServiceDriverEye=DriverEye;
 	MirrorSet.Reset();if(Fleet&&Fleet->IsTripoJeep())MirrorSet=FS47Mirrors::Install(Web,*this,Fleet->Parts());
 	// D45-20261110 (D45-29): Tom's alien bobblehead on the dash, only on the Jeep's authored cab (whose pad it stands on);
@@ -511,10 +511,11 @@ void FS47Truck::SetSteer(double V)
  if(Fleet)Fleet->Steer(V);
 }
 void FS47Truck::SetHeadlights(bool bOn) { bHeadOn = bOn; ApplyLights(); }
-void FS47Truck::SetAuxLamps(bool bOwned)
+void FS47Truck::SetAuxLamps(int32 Set, bool bOwned)
 {
-	bAuxLamps = bOwned;
-	if (Fleet) for (int32 S = 0; S < FS47Fleet::AuxSets; ++S) Fleet->SetAuxLamps(S, bOwned);
+	if (Set < 0 || Set >= FS47Fleet::AuxSets || bAuxLamps[Set] == bOwned) return; // asked every frame (FS47Outfit::Step): cheap when nothing changes
+	bAuxLamps[Set] = bOwned;
+	if (Fleet) Fleet->SetAuxLamps(Set, bOwned || bAuxForced);
 	ApplyLights();
 	PlaceHeadlights();
 }
@@ -624,9 +625,10 @@ void FS47Truck::PlaceHeadlights()
 			L->SetMobility(EComponentMobility::Movable);
 			L->SetIntensityUnits(ELightUnits::Candelas);
 			L->SetIntensity(0);
-			L->SetAttenuationRadius(S == FS47Fleet::AuxRoofBar ? 7000 : 3500);
-			L->SetOuterConeAngle(S == FS47Fleet::AuxRoofBar ? 24 : 32);
-			L->SetInnerConeAngle(S == FS47Fleet::AuxRoofBar ? 10 : 16);
+			// the headlights reach 45 m in a 21 degree cone: the roof bar twice as far and narrow, the driving lamps short and wide
+			L->SetAttenuationRadius(S == FS47Fleet::AuxRoofBar ? 9000 : 3000);
+			L->SetOuterConeAngle(S == FS47Fleet::AuxRoofBar ? 18 : 40);
+			L->SetInnerConeAngle(S == FS47Fleet::AuxRoofBar ? 8 : 22);
 			L->SetSourceRadius(8);
 			L->SetSoftSourceRadius(10);
 			L->SetCastShadows(true);
@@ -637,11 +639,11 @@ void FS47Truck::PlaceHeadlights()
 		}
 		const FVector Lamp = Fleet ? Fleet->AuxLamp(S) : FVector::ZeroVector;
 		const FVector P = Group.LocalToWorld(Lamp);
-		const FVector Target = Group.LocalToWorld(FVector(0, S == FS47Fleet::AuxRoofBar ? 0.4 : 0.1, Lamp.Z - (S == FS47Fleet::AuxRoofBar ? 45 : 18)));
+		const FVector Target = Group.LocalToWorld(FVector(0, S == FS47Fleet::AuxRoofBar ? 0.4 : 0.0, Lamp.Z - (S == FS47Fleet::AuxRoofBar ? 70 : 12)));
 		L->SetWorldLocationAndRotation(ToUE(P), (ToUE(Target) - ToUE(P)).Rotation());
 		const float ColorGain = FMath::Max(1.f, FMath::Max3(HeadColor.R, HeadColor.G, HeadColor.B));
 		L->SetLightColor(HeadColor / ColorGain);
-		L->SetIntensity(bAux ? float((S == FS47Fleet::AuxRoofBar ? 9000 : 5200) * LightLevel * ColorGain) : 0.f);
+		L->SetIntensity(bAux ? float((S == FS47Fleet::AuxRoofBar ? 16000 : 3200) * LightLevel * ColorGain) : 0.f);
 		if (L->IsVisible() != bAux) L->SetVisibility(bAux);
 	}
 }
@@ -822,6 +824,16 @@ bool FS47Truck::AuditProductionArt(TArray<FString>& Lines)const
   const auto* L=Headlights[I].Get();const FVector P=LocalToWorld(Fleet->Headlamp(I));
   Check(L&&L->GetComponentLocation().Equals(S47Three::ToUE(P),.10),TEXT("real spotlight follows the installed vehicle's sealed-beam anchor"));
   if(L)Check(L->IsVisible()==(Group.Shown()&&bHeadOn&&LightLevel>.01),TEXT("real spotlight visibility matches truck and headlight switch"));
+ }
+ // JEEP2-LAMPS-20261118: a lamp set is on the truck only when bought, and then burns with the headlights and not otherwise
+ if(Fleet)for(int32 S=0;S<FS47Fleet::AuxSets;++S)
+ {
+  if(!Fleet->AuxLampsFitted(S))continue; // an import from before r9 has no such part: nothing to show
+  const bool bOwned=bAuxLamps[S]||bAuxForced,bLit=bOwned&&Group.Shown()&&bHeadOn&&LightLevel>.01;
+  const auto* L=AuxLights[S].Get();
+  Check(Fleet->AuxLampsOwned(S)==bOwned,S==FS47Fleet::AuxRoofBar?TEXT("roof light bar on the truck only when bought"):TEXT("driving lamps on the truck only when bought"));
+  Check(bLit?(L&&L->IsVisible()&&L->Intensity>0&&L->GetComponentLocation().Equals(S47Three::ToUE(LocalToWorld(Fleet->AuxLamp(S))),.10)):(!L||!L->IsVisible()),
+   S==FS47Fleet::AuxRoofBar?TEXT("roof light bar's beam burns with the headlights only when bought"):TEXT("driving lamps' beam burns with the headlights only when bought"));
  }
  // D45-20261110 (D45-29): the dashboard bobblehead when it is imported (-S47ProductionCab: its head moved on the drive);
  // absent, a note only: the truck is as it was
