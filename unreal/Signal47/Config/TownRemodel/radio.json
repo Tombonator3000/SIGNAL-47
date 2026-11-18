@@ -2,7 +2,7 @@
  "version": 1,
  "id": "radio",
  "title": "1420 AM",
- "revision": "r2",
+ "revision": "r3",
  "frame": {
   "root_world_three_m": [
    8020,
@@ -46,6 +46,7 @@
     "M_TR_Radio_DarkMetal",
     "M_TR_Radio_CoolerPaint",
     "M_TR_Radio_FixtureWhite",
+    "M_TR_Radio_WearDecal",
     "M_TR_Radio_Copper",
     "M_TR_Radio_Glass",
     "M_TR_Radio_Brass",
@@ -53,9 +54,9 @@
     "M_TR_Radio_Paper",
     "M_TR_Radio_SignPaint"
    ],
-   "triangles": 4362,
+   "triangles": 4430,
    "lod_triangles": [
-    4136,
+    4204,
     1714
    ],
    "triangles_degenerate": 0,
@@ -178,6 +179,7 @@
     "M_TR_Radio_DarkMetal",
     "M_TR_Radio_Brass",
     "M_TR_Radio_GreenTrim",
+    "M_TR_Radio_ConsoleLampGlow",
     "M_TR_Radio_DoorLampGlow",
     "M_TR_Radio_SignLampGlow",
     "M_TR_Radio_MeterGlow",
@@ -185,9 +187,9 @@
     "M_TR_Radio_PilotGlow",
     "M_TR_Radio_OnAirLetter"
    ],
-   "triangles": 3440,
+   "triangles": 3568,
    "lod_triangles": [
-    1784
+    1860
    ],
    "triangles_degenerate": 0,
    "bounds_local_m": [
@@ -220,7 +222,6 @@
    "materials": [
     "M_TR_Radio_WoodPanel",
     "M_TR_Radio_DarkWood",
-    "M_TR_Radio_DeskWood",
     "M_TR_Radio_Brass",
     "M_TR_Radio_Paper",
     "M_TR_Radio_Bakelite",
@@ -231,19 +232,23 @@
     "M_TR_Radio_Cork",
     "M_TR_Radio_ClockFace",
     "M_TR_Radio_LabelRed",
+    "M_TR_Radio_DeskWood",
     "M_TR_Radio_ShelfMetal",
     "M_TR_Radio_Terracotta",
     "M_TR_Radio_Leaf",
     "M_TR_Radio_DarkMetal",
+    "M_TR_Radio_Aluminium",
+    "M_TR_Radio_Glass",
     "M_TR_Radio_Prints",
     "M_TR_Radio_Blind",
     "M_TR_Radio_CoatCloth",
     "M_TR_Radio_TxEnamel",
+    "M_TR_Radio_WearDecal",
     "M_TR_Radio_SignPaint"
    ],
-   "triangles": 3484,
+   "triangles": 3744,
    "lod_triangles": [
-    1556,
+    1732,
     564
    ],
    "triangles_degenerate": 0,
@@ -256,7 +261,7 @@
     [
      5.905,
      6.7,
-     2.428
+     2.43
     ]
    ],
    "collision": "complex",
@@ -279,36 +284,40 @@
     "M_TR_Radio_WoodPanel",
     "M_TR_Radio_ConsoleGrey",
     "M_TR_Radio_DarkWood",
+    "M_TR_Radio_Aluminium",
     "M_TR_Radio_Bakelite",
     "M_TR_Radio_LabelRed",
     "M_TR_Radio_Metal",
     "M_TR_Radio_PanelBlack",
     "M_TR_Radio_Ivory",
     "M_TR_Radio_Paper",
+    "M_TR_Radio_Glass",
     "M_TR_Radio_GrilleCloth",
     "M_TR_Radio_DarkMetal",
     "M_TR_Radio_MicGrey",
     "M_TR_Radio_Pegboard",
     "M_TR_Radio_Brass",
     "M_TR_Radio_PanelGrey",
-    "M_TR_Radio_Aluminium",
     "M_TR_Radio_VinylSeat",
     "M_TR_Radio_Vinyl",
-    "M_TR_Radio_Cardboard",
     "M_TR_Radio_LPSpines",
     "M_TR_Radio_TapeBrown",
     "M_TR_Radio_TxEnamel",
+    "M_TR_Radio_Cardboard",
     "M_TR_Radio_Prints",
     "M_TR_Radio_RackGrey",
     "M_TR_Radio_ShelfMetal",
-    "M_TR_Radio_CartSpines",
+    "M_TR_Radio_Galvanized",
     "M_TR_Radio_ClockFace",
-    "M_TR_Radio_Blind"
+    "M_TR_Radio_CartSpines",
+    "M_TR_Radio_Blind",
+    "M_TR_Radio_WearDecal",
+    "M_TR_Radio_GafferTape"
    ],
-   "triangles": 9560,
+   "triangles": 14284,
    "lod_triangles": [
-    5192,
-    1082
+    5911,
+    1179
    ],
    "triangles_degenerate": 0,
    "bounds_local_m": [
@@ -320,7 +329,7 @@
     [
      5.905,
      2.903,
-     2.6
+     2.748
     ]
    ],
    "collision": "complex",
@@ -344,32 +353,36 @@
     "M_TR_Radio_DarkMetal",
     "M_TR_Radio_Metal",
     "M_TR_Radio_MicGrey",
+    "M_TR_Radio_LabelRed",
     "M_TR_Radio_PanelGrey",
     "M_TR_Radio_Bakelite",
-    "M_TR_Radio_LabelRed",
+    "M_TR_Radio_Aluminium",
     "M_TR_Radio_Ivory",
     "M_TR_Radio_Brass",
-    "M_TR_Radio_Cardboard",
+    "M_TR_Radio_PanelBlack",
     "M_TR_Radio_Paper",
     "M_TR_Radio_ConsoleGrey",
+    "M_TR_Radio_Cardboard",
     "M_TR_Radio_TapeSpines",
-    "M_TR_Radio_Aluminium",
     "M_TR_Radio_TapeBrown",
     "M_TR_Radio_LPSpines",
     "M_TR_Radio_Pegboard",
     "M_TR_Radio_VinylSeat",
     "M_TR_Radio_DarkWood",
     "M_TR_Radio_Upholstery",
+    "M_TR_Radio_Galvanized",
     "M_TR_Radio_AcousticTile",
     "M_TR_Radio_ClockFace",
+    "M_TR_Radio_Glass",
     "M_TR_Radio_Curtain",
     "M_TR_Radio_GrilleCloth",
-    "M_TR_Radio_Prints"
+    "M_TR_Radio_Prints",
+    "M_TR_Radio_WearDecal"
    ],
-   "triangles": 3024,
+   "triangles": 4236,
    "lod_triangles": [
-    1742,
-    626
+    2148,
+    719
    ],
    "triangles_degenerate": 0,
    "bounds_local_m": [
@@ -379,7 +392,7 @@
      -0.0021
     ],
     [
-     5.9,
+     5.901,
      -3.1,
      2.55
     ]
@@ -401,22 +414,26 @@
    ],
    "materials": [
     "M_TR_Radio_ShelfMetal",
+    "M_TR_Radio_Galvanized",
     "M_TR_Radio_Cardboard",
     "M_TR_Radio_TapeSpines",
+    "M_TR_Radio_PanelGrey",
     "M_TR_Radio_Aluminium",
     "M_TR_Radio_TapeBrown",
     "M_TR_Radio_DarkMetal",
+    "M_TR_Radio_ClockFace",
+    "M_TR_Radio_Ivory",
     "M_TR_Radio_DeskWood",
     "M_TR_Radio_DarkWood",
-    "M_TR_Radio_PanelGrey",
     "M_TR_Radio_Metal",
     "M_TR_Radio_Brass",
-    "M_TR_Radio_Prints"
+    "M_TR_Radio_Prints",
+    "M_TR_Radio_WearDecal"
    ],
-   "triangles": 5802,
+   "triangles": 12986,
    "lod_triangles": [
-    2132,
-    1258
+    2666,
+    1640
    ],
    "triangles_degenerate": 0,
    "bounds_local_m": [
@@ -426,8 +443,8 @@
      0.0
     ],
     [
-     11.62,
-     6.7,
+     11.7,
+     6.701,
      2.1
     ]
    ],
@@ -448,11 +465,13 @@
    ],
    "materials": [
     "M_TR_Radio_TxEnamel",
+    "M_TR_Radio_Bakelite",
     "M_TR_Radio_DarkMetal",
+    "M_TR_Radio_Glass",
     "M_TR_Radio_Metal",
+    "M_TR_Radio_Copper",
     "M_TR_Radio_PanelBlack",
     "M_TR_Radio_Brass",
-    "M_TR_Radio_Bakelite",
     "M_TR_Radio_Ivory",
     "M_TR_Radio_Galvanized",
     "M_TR_Radio_RackGrey",
@@ -461,19 +480,19 @@
     "M_TR_Radio_Cardboard",
     "M_TR_Radio_PanelGrey",
     "M_TR_Radio_LabelRed",
-    "M_TR_Radio_Copper",
     "M_TR_Radio_Pegboard",
-    "M_TR_Radio_Paper"
+    "M_TR_Radio_Paper",
+    "M_TR_Radio_WearDecal"
    ],
-   "triangles": 4276,
+   "triangles": 5634,
    "lod_triangles": [
-    2863,
-    434
+    3405,
+    524
    ],
    "triangles_degenerate": 0,
    "bounds_local_m": [
     [
-     6.076,
+     6.05,
      -2.92,
      0.0
     ],
@@ -509,13 +528,14 @@
     "M_TR_Radio_Metal",
     "M_TR_Radio_VinylSeat",
     "M_TR_Radio_ShelfMetal",
+    "M_TR_Radio_Galvanized",
     "M_TR_Radio_Cardboard",
     "M_TR_Radio_BinderSpines",
     "M_TR_Radio_Laminate",
     "M_TR_Radio_Upholstery",
     "M_TR_Radio_CreamEnamel",
     "M_TR_Radio_WallTile",
-    "M_TR_Radio_PanelBlack",
+    "M_TR_Radio_Aluminium",
     "M_TR_Radio_Glass",
     "M_TR_Radio_WoodPanel",
     "M_TR_Radio_GrilleCloth",
@@ -527,12 +547,14 @@
     "M_TR_Radio_Cork",
     "M_TR_Radio_CoatCloth",
     "M_TR_Radio_Prints",
-    "M_TR_Radio_ClockFace"
+    "M_TR_Radio_ClockFace",
+    "M_TR_Radio_LabelRed",
+    "M_TR_Radio_WearDecal"
    ],
-   "triangles": 3340,
+   "triangles": 4254,
    "lod_triangles": [
-    2114,
-    906
+    2556,
+    996
    ],
    "triangles_degenerate": 0,
    "bounds_local_m": [
@@ -544,7 +566,7 @@
     [
      11.9,
      -3.077,
-     2.628
+     2.63
     ]
    ],
    "collision": "complex",
@@ -990,6 +1012,12 @@
    "part": "SM_TR_Radio_Fixtures",
    "slot": "M_TR_Radio_OnAirGlow",
    "group": "onair",
+   "max": 8.0
+  },
+  {
+   "part": "SM_TR_Radio_Fixtures",
+   "slot": "M_TR_Radio_ConsoleLampGlow",
+   "group": "onair",
    "max": 4.0
   },
   {
@@ -1001,7 +1029,7 @@
   {
    "part": "SM_TR_Radio_Fixtures",
    "slot": "M_TR_Radio_SignLampGlow",
-   "group": "sign",
+   "group": "night",
    "max": 4.0
   },
   {
@@ -1026,7 +1054,7 @@
    "part": "SM_TR_Radio_Fixtures",
    "slot": "M_TR_Radio_OnAirLetter",
    "group": "onair",
-   "max": 4.0
+   "max": 8.0
   }
  ],
  "rooms": [
@@ -2921,7 +2949,7 @@
     0.95,
     1.0
    ],
-   "lumens": 2600,
+   "lumens": 1600,
    "reach": 7.0,
    "shadow": true,
    "glow_slot": "M_TR_Radio_GlowReception",
@@ -2946,7 +2974,7 @@
     0.95,
     1.0
    ],
-   "lumens": 2600,
+   "lumens": 1600,
    "reach": 7.0,
    "shadow": true,
    "glow_slot": "M_TR_Radio_GlowReception",
@@ -2971,7 +2999,7 @@
     0.95,
     1.0
    ],
-   "lumens": 2600,
+   "lumens": 1600,
    "reach": 7.0,
    "shadow": true,
    "glow_slot": "M_TR_Radio_GlowArchive",
@@ -2996,7 +3024,7 @@
     0.95,
     1.0
    ],
-   "lumens": 2600,
+   "lumens": 1600,
    "reach": 7.0,
    "shadow": true,
    "glow_slot": "M_TR_Radio_GlowArchive",
@@ -3021,7 +3049,7 @@
     0.95,
     1.0
    ],
-   "lumens": 2600,
+   "lumens": 1600,
    "reach": 7.0,
    "shadow": true,
    "glow_slot": "M_TR_Radio_GlowArchive",
@@ -3046,7 +3074,7 @@
     0.95,
     1.0
    ],
-   "lumens": 2600,
+   "lumens": 1600,
    "reach": 7.0,
    "shadow": true,
    "glow_slot": "M_TR_Radio_GlowEquipment",
@@ -3071,7 +3099,7 @@
     0.95,
     1.0
    ],
-   "lumens": 2600,
+   "lumens": 1600,
    "reach": 7.0,
    "shadow": true,
    "glow_slot": "M_TR_Radio_GlowEquipment",
@@ -3096,7 +3124,7 @@
     0.95,
     1.0
    ],
-   "lumens": 2600,
+   "lumens": 1600,
    "reach": 7.0,
    "shadow": true,
    "glow_slot": "M_TR_Radio_GlowEquipment",
@@ -3121,7 +3149,7 @@
     0.95,
     1.0
    ],
-   "lumens": 2600,
+   "lumens": 1600,
    "reach": 7.0,
    "shadow": true,
    "glow_slot": "M_TR_Radio_GlowEquipment",
@@ -3146,7 +3174,7 @@
     0.95,
     1.0
    ],
-   "lumens": 2600,
+   "lumens": 1600,
    "reach": 7.0,
    "shadow": true,
    "glow_slot": "M_TR_Radio_GlowStaff",
@@ -3171,7 +3199,7 @@
     0.95,
     1.0
    ],
-   "lumens": 2600,
+   "lumens": 1600,
    "reach": 7.0,
    "shadow": true,
    "glow_slot": "M_TR_Radio_GlowStaff",
@@ -3196,7 +3224,7 @@
     0.95,
     1.0
    ],
-   "lumens": 2600,
+   "lumens": 1600,
    "reach": 7.0,
    "shadow": true,
    "glow_slot": "M_TR_Radio_GlowStaff",
@@ -3470,8 +3498,7 @@
    "reach": 2.5,
    "shadow": false,
    "glow_slot": "M_TR_Radio_OnAirGlow",
-   "on": "show",
-   "schedule": "onair"
+   "on": "onair"
   },
   {
    "id": "on_air_staff",
@@ -3491,8 +3518,7 @@
    "reach": 2.5,
    "shadow": false,
    "glow_slot": "M_TR_Radio_OnAirGlow",
-   "on": "show",
-   "schedule": "onair"
+   "on": "onair"
   },
   {
    "id": "on_air_window",
@@ -3512,8 +3538,7 @@
    "reach": 2.5,
    "shadow": false,
    "glow_slot": "M_TR_Radio_OnAirGlow",
-   "on": "show",
-   "schedule": "onair"
+   "on": "onair"
   },
   {
    "id": "desk_lamp_news",
@@ -3554,6 +3579,46 @@
    "shadow": false,
    "glow_slot": "M_TR_Radio_GlowControl",
    "on": "always"
+  },
+  {
+   "id": "desk_lamp_console",
+   "room": "control",
+   "at": [
+    0.62,
+    -2.62,
+    1.15
+   ],
+   "type": "point",
+   "color": [
+    1.0,
+    0.72,
+    0.42
+   ],
+   "lumens": 450,
+   "reach": 3.0,
+   "shadow": false,
+   "glow_slot": "M_TR_Radio_ConsoleLampGlow",
+   "on": "onair"
+  },
+  {
+   "id": "on_air_street_fill",
+   "room": "outside:street",
+   "at": [
+    -0.25,
+    -4.95,
+    1.93
+   ],
+   "type": "point",
+   "color": [
+    1.0,
+    0.08,
+    0.04
+   ],
+   "lumens": 60,
+   "reach": 8.0,
+   "shadow": false,
+   "glow_slot": "M_TR_Radio_OnAirGlow",
+   "on": "onair"
   },
   {
    "id": "lamp_e1",
@@ -3633,7 +3698,7 @@
    "reach": 6.0,
    "shadow": false,
    "glow_slot": "M_TR_Radio_LampGlow",
-   "on": "sign",
+   "on": "night",
    "aim": [
     0.0,
     1.4,
@@ -3658,7 +3723,7 @@
    "reach": 6.0,
    "shadow": false,
    "glow_slot": "M_TR_Radio_LampGlow",
-   "on": "sign",
+   "on": "night",
    "aim": [
     0.0,
     -0.3,
@@ -3683,7 +3748,7 @@
    "reach": 6.0,
    "shadow": false,
    "glow_slot": "M_TR_Radio_LampGlow",
-   "on": "sign",
+   "on": "night",
    "aim": [
     0.0,
     -2.0,
@@ -4105,8 +4170,8 @@
    0.0
   ],
   "yard_view": [
-   14.5,
-   -5.0
+   20.0,
+   0.0
   ]
  },
  "views": [
@@ -4440,7 +4505,7 @@
      "M_TR_Radio_Porcelain",
      "M_TR_Radio_Copper"
     ],
-    "triangles": 976,
+    "triangles": 1006,
     "lod_triangles": [],
     "triangles_degenerate": 0,
     "bounds_local_m": [
@@ -4473,7 +4538,9 @@
  "notes": [
   "Plan axes of plan.py are the spec axes in metres; B = (plan y, 7 - plan x). Outer walls lie inside the 14 x 12 footprint, inner walls on the room axes.",
   "Lead decision r2: Earl works the night alone as combo operator. air_seat is the chair at the control-room console, B (1.37, -1.57), 1.5 m from the old point B (2.8, -1.15) and clear of the D1-D2 walking line; he faces the acoustic glass with a boom microphone at the console. The live studio is the news/guest booth (news_seat), dark at night by default (lights on: open).",
-  "ON AIR lamps (lights with schedule onair, glow group onair) follow the broadcast 00-04, not dusk-to-dawn. The checker only accepts on: show for them; treat show + schedule onair as the onair group.",
+  "ON AIR lamps, the street fill light in front of the window sign and the console desk lamp have on: onair (glow group onair): they follow the broadcast 00-04. Sign lamps and SignLampGlow are night, so the 1420 AM lettering is lit while the station is on the air.",
+  "Wear: slots M_TR_Radio_StainDecal and M_TR_Radio_WearDecal are alpha decal quads 3-5 mm off the surface (translucent, no shadow, no collision). Vertex colour layer Dirt on every part: R = grime toward the ground (exterior), G = traffic wear near floor level on doors and furniture, B = sun fade on the south (street) face.",
+  "White rooms were darkened after the in-game findings: plaster 0.50, VCT and ceiling tile tinted to about 0.4-0.58, troffers 1600 lm.",
   "Archive (lead decision r2): staggered shelf islands that overlap along the D6 line (no slit); aisles 1.04-1.94 m, i.e. under the 1.40 m of the spec but over 0.90.",
   "staff is L-shaped around the WC: its rect is the bounding rect and overlaps the wc room; the WC walls are in walls.",
   "E1 is an equal pair (0.75 + 0.75 m leaves) giving 1.50 m clear; WC door 0.90 m (private dead end, not in the spec table).",
