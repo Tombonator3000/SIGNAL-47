@@ -98,18 +98,22 @@ namespace S47Game
 class SS47GamePage : public SLeafWidget
 {
 public:
-	SLATE_BEGIN_ARGS(SS47GamePage) : _bLeft(true), _Pitch(34.f), _First(33.f), _Margin(58.f) {}
+	SLATE_BEGIN_ARGS(SS47GamePage) : _bLeft(true), _Pitch(34.f), _First(33.f), _Margin(58.f), _Paper(nullptr) {}
 		SLATE_ARGUMENT(bool, bLeft)
 		SLATE_ARGUMENT(float, Pitch)   // mockup pixels between the lines
 		SLATE_ARGUMENT(float, First)   // the first line's top
 		SLATE_ARGUMENT(float, Margin)  // the red margin's x on a left page (0: none)
+		// FIELDNOTEBOOK-ART-20261118: a paper picture lying in a drawn book's page (feathered at its edges): it replaces the flat
+		// paper and the page's own shading (the book's picture has them); the lines and the margin are drawn over it as before
+		SLATE_ARGUMENT(const FSlateBrush*, Paper)
 	SLATE_END_ARGS()
-	void Construct(const FArguments& A) { bLeft = A._bLeft; Pitch = A._Pitch; First = A._First; Margin = A._Margin; }
+	void Construct(const FArguments& A) { bLeft = A._bLeft; Pitch = A._Pitch; First = A._First; Margin = A._Margin; Paper = A._Paper; }
 	virtual FVector2D ComputeDesiredSize(float) const override { return FVector2D(8, 8); }
 	virtual int32 OnPaint(const FPaintArgs& Args, const FGeometry& G, const FSlateRect& Cull, FSlateWindowElementList& Out, int32 Layer, const FWidgetStyle& Style, bool bParentEnabled) const override;
 private:
 	bool bLeft = true;
 	float Pitch = 34.f, First = 33.f, Margin = 58.f;
+	const FSlateBrush* Paper = nullptr;
 };
 
 // A loose paper (document.html .paper): the sheet, a little darker towards the foot, with the

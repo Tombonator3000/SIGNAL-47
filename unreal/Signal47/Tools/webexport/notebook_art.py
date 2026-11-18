@@ -1,7 +1,8 @@
 #!/usr/bin/env python3
 # The pictures for the Unreal version's screens (S47Image::Art reads Content/WebData/art):
 #   the kit drawings (web/src/assets/art/runtime/kit_*.webp, ui/kitArt.ts) as PNG, and
-#   the portraits of the people in the case (web/src/assets/art/people/portrait_*.jpg, core/portraits.ts).
+#   the portraits of the people in the case (web/src/assets/art/people/portrait_*.jpg, core/portraits.ts),
+#   and the field notebook's graphics (fieldnotebook_art.py, which also runs alone).
 # Content/WebData is made from the web version and ignored by Git; import.sh runs this.
 # Usage: Tools/webexport/notebook_art.py   (needs Pillow with WebP)
 import glob
@@ -41,5 +42,9 @@ with open(os.path.join(ROOT, 'web', 'src', 'core', 'art.ts')) as fh:
 # story/motelTv.ts loads this supplied blank card directly, outside core/art.ts.
 shutil.copy(os.path.join(ART, 'motel', 'tv_testcard_blank.jpg'), os.path.join(OUT, 'tv_testcard_blank.jpg'))
 n += 1
+# FIELDNOTEBOOK-ART-20261118: the field notebook's book, paper, tabs, sheets and Kit drawings (Docs/Design/World/FieldNotebook)
+sys.path.insert(0, D)
+import fieldnotebook_art  # noqa: E402
+n += fieldnotebook_art.stage()
 print('notebook art: %d pictures in %s' % (n, os.path.normpath(OUT)))
 sys.exit(0 if n else 1)

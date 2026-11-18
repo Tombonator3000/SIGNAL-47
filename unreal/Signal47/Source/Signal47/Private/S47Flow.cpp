@@ -3070,6 +3070,7 @@ TArray<FS47KitItem> US47Flow::KitItems() const
 	auto Put = [&Kit, &Meta](const TCHAR* Id, FS47KitItem&& Item, bool bNow = false, EWhere At = EWhere::None)
 	{
 		S47Holdings::FLine L; L.Id = Id; L.bNow = bNow; L.At = At;
+		Item.Id = Id;
 		Meta.Add(L); Kit.Add(MoveTemp(Item));
 	};
 	Put(TEXT("notebook"), { TEXT("Notebook"), FString::Printf(TEXT("%s opens it. Now, Knowledge, Documents, Kit, Map and Field Guide."), *S47Keys::Said(TEXT("notebook"))), FString(), TEXT("notebook"), FString() });
@@ -3215,7 +3216,7 @@ TArray<FS47KitItem> US47Flow::KitItems() const
 		{
 			FS47KitItem It;
 			if (const FS47KitItem* Had = Drawn.Find(L.Id)) It = *Had;
-			It.Name = L.Name; It.Note = L.Note; It.State = L.Line; It.Group = S47Holdings::Heading(G.Where); It.bNow = L.bNow;
+			It.Name = L.Name; It.Note = L.Note; It.State = L.Line; It.Group = S47Holdings::Heading(G.Where); It.bNow = L.bNow; It.Id = L.Id;
 			Out.Add(MoveTemp(It));
 		}
 	return Out;

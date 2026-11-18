@@ -386,13 +386,15 @@ int32 SS47GamePage::OnPaint(const FPaintArgs&, const FGeometry& G, const FSlateR
 	const FSlateBrush* White = FCoreStyle::Get().GetBrush("WhiteBrush");
 	// the paper, rounded on its outer side (6px 0 0 6px on the left page)
 	// (MakeBox takes the colour itself; a widget would multiply the brush's tint in first)
-	FSlateDrawElement::MakeBox(Out, Layer, G.ToPaintGeometry(), Box4(Page(), bLeft ? FVector4(6, 0, 0, 6) : FVector4(0, 6, 6, 0)), ESlateDrawEffect::None, Page());
+	if (Paper) FSlateDrawElement::MakeBox(Out, Layer, G.ToPaintGeometry(), Paper, ESlateDrawEffect::None, FLinearColor::White);
+	else FSlateDrawElement::MakeBox(Out, Layer, G.ToPaintGeometry(), Box4(Page(), bLeft ? FVector4(6, 0, 0, 6) : FVector4(0, 6, 6, 0)), ESlateDrawEffect::None, Page());
 	// the lines (repeating-linear-gradient: transparent 0 33px, rgba(35,58,122,.17) 33px 34px)
 	for (float Y = P(First); Y < S.Y - 1.f; Y += P(Pitch))
 		FSlateDrawElement::MakeBox(Out, Layer + 1, G.ToPaintGeometry(FVector2f(S.X, FMath::Max(1.f, P(1))), FSlateLayoutTransform(FVector2f(0.f, Y))), White, ESlateDrawEffect::None, C(0x233a7a, 0.17f));
 	// the red margin of a left-hand page
 	if (bLeft && Margin > 0.f)
 		FSlateDrawElement::MakeBox(Out, Layer + 1, G.ToPaintGeometry(FVector2f(FMath::Max(1.f, P(1)), S.Y), FSlateLayoutTransform(FVector2f(P(Margin), 0.f))), White, ESlateDrawEffect::None, FLinearColor(0.4f, 0.02f, 0.02f, 0.35f));
+	if (Paper) return Layer + 3;
 	// inset 0 0 40px rgba(120,95,50,.18): the page darker towards its edges
 	const FLinearColor Edge = C(0x785f32, 0.18f), None = C(0x785f32, 0.f);
 	const float E = P(40);
