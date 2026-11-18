@@ -44,6 +44,8 @@ bool FS47IndoorDread::AtSaroScreen() const
  return M&&M->Freeform&&M->Web&&M->Player&&M->Web->Area()==TEXT("saro")&&InSaroBuilding()&&M->Freeform->TerminalOnGlass()&&SS47ScreenView::AnyWorldScreenSettled();
 }
 
+TOptional<FVector> FS47IndoorDread::ScreenTallChest() const{return bScreenTall||ScreenLeadLeft>=0?TOptional<FVector>(ScreenTallFeet+FVector(0,TallChestM,0)):TOptional<FVector>();}
+
 bool FS47IndoorDread::ScreenTallDanger() const
 {
  if(!M||!M->Freeform)return true;
@@ -115,6 +117,14 @@ void FS47IndoorDread::StepScreenTall(double Dt)
   ScreenTallBody->Apply(true,ScreenTallFeet,ScreenTallYaw,ScreenTallYaw,0,0,Clock-ScreenTallClock,FS47PaleBody::EPose::Walk);
   return;
  }
+ // ALIEN-VOICES-20261118: the hum's lead. Its place is chosen; the hum comes from there first, and the body follows unless the
+ // player has stepped back from the glass or the night has turned (then nothing stands there, and the hum goes with it).
+ if(ScreenLeadLeft>=0)
+ {
+  if(!bAtScreen||ScreenTallMustGo()||!ScreenTallBody||!ScreenTallBody->bBuilt||ScreenTallScene.Get()!=M->Web.Get()){ScreenLeadLeft=-1;ScreenTallTries=6;UE_LOG(LogTemp,Display,TEXT("S47: screen tall: the hum came, nothing followed"));} // (not again this sitting)
+  else if((ScreenLeadLeft-=Dt)<=0){ScreenLeadLeft=-1;ShowScreenTall();}
+  return;
+ }
  if(bAtScreen!=bWasAtScreen)
  {
   bWasAtScreen=bAtScreen;ScreenSitFor=0;ScreenTallTries=0;ScreenTallRetry=0;
@@ -152,7 +162,19 @@ void FS47IndoorDread::StepScreenTall(double Dt)
   return;
  }
  // Facing the glass, as FS47FarmScares turns its tall one to the player (three-space atan2 of z over x).
- ScreenTallFeet=Feet;ScreenTallYaw=FMath::Atan2(Cam.Pos.Z-Feet.Z,Cam.Pos.X-Feet.X);ScreenTallClock=Clock;
+ ScreenTallFeet=Feet;ScreenTallYaw=FMath::Atan2(Cam.Pos.Z-Feet.Z,Cam.Pos.X-Feet.X);
+ // ALIEN-VOICES-20261118: heard first (ScreenTallChest is the hum's place through the lead), then it stands there
+ ScreenLeadLeft=ScreenTallLead;
+ UE_LOG(LogTemp,Display,TEXT("S47: screen tall: its hum first, %.1f s before it stands"),ScreenTallLead);
+}
+
+void FS47IndoorDread::ShowScreenTall()
+{
+ const double Clock=M->Freeform->Clock();
+ const int32 Night=FS47FreeformSession::NightOf(Clock);
+ const FS47Cam Cam=FS47Cam::Of(M->Player);
+ const FVector Feet=ScreenTallFeet;
+ ScreenTallYaw=FMath::Atan2(Cam.Pos.Z-Feet.Z,Cam.Pos.X-Feet.X);ScreenTallClock=Clock;
  bScreenTall=true;
  const bool bDev=bScreenTallDev;bScreenTallDev=false;
  if(!bDev)ScreenTallNight=Night; // (the developer's does not spend the night's own)

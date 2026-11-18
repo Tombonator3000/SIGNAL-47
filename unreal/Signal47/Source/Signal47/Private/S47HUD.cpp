@@ -1,4 +1,5 @@
 #include "S47HUD.h"
+#include "S47AlienVoice.h"
 #include "S47CameraKit.h"
 #include "S47PlayLog.h"
 #include "S47LandWindmill.h"
@@ -351,6 +352,7 @@ void AS47HUD::Start()
 		bOk &= FS47Omen::SelfTest(Lines) & FS47GearFlicker::SelfTest(Lines) & FS47Soundscape::SelfTest(Lines) & FS47Animals::SelfTest(Lines);
 		bOk &= FS47TitleEraseSound::SelfTest(Lines);
 		bOk &= FS47EncounterSound::SelfTest(Lines);
+		bOk &= S47AlienVoice::SelfTest(Lines); // ALIEN-VOICES-20261118 (the bodies' voices: clips, reach, every appearance has one, played offline)
 		bOk &= S47UiSound::SelfTest(Lines); // (FIX10-7: the UI clicks and the TV static from the bundle: fallback, variants, rate, pause, levels)
 		bOk &= FS47Sideband::SelfTest(Lines); // SIDEBAND-20261113 (the stems' own test with it)
 		bOk &= FS47Taken::SelfTest(Lines);
