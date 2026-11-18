@@ -1,5 +1,7 @@
 #include "S47AlienVoice.h"
 #include "S47Audio.h"
+#include "Async/Async.h"
+#include "Misc/ScopeLock.h"
 
 // ALIEN-VOICES-20261118: see the header. The clips are copied in Tools/alienvoice/alien_voice.py (keep in step: the same draws in
 // the same order, so that the ear's copy is what the game plays).
@@ -221,7 +223,10 @@ namespace S47AlienVoiceLocal
 
  uint32 ClipSeed(int32 Clip,int32 Variant){return uint32(4747+131*Clip+17*Variant);}
  constexpr int32 NumClips=int32(S47AlienVoice::EClip::Num);
+ // The made clips, by Clip*16+Variant. Filled by Prewarm's worker or, before it, by Clip on the caller's thread; read under the lock.
  TMap<int32,TSharedPtr<FS47AudioBuffer>>& Made(){static TMap<int32,TSharedPtr<FS47AudioBuffer>> M;return M;}
+ FCriticalSection& MadeLock(){static FCriticalSection L;return L;}
+ TAtomic<bool> bPrewarming(false);
  int32 MomentCount[int32(ES47Appearance::Num)]={};
  // As US47Audio::Panner (equal power, inverse distance) onto the SFX bus.
  TSharedRef<FS47PannerNode> Pan(US47Audio* A,const FVector& At,double Ref,double Rolloff,double MaxD=60.)
@@ -277,18 +282,55 @@ void S47AlienVoice::Render(EClip Clip,int32 Variant,TArray<float>& Out)
  }
 }
 
+namespace S47AlienVoiceLocal
+{
+ int32 KeyOf(S47AlienVoice::EClip Clip,int32 Variant)
+ {
+  const int32 N=S47AlienVoice::Variants(Clip);
+  return FMath::Clamp(int32(Clip),0,NumClips-1)*16+((Variant%N)+N)%N;
+ }
+ TSharedPtr<FS47AudioBuffer> Make(int32 Key)
+ {
+  TArray<float> Pcm;S47AlienVoice::Render(S47AlienVoice::EClip(Key/16),Key%16,Pcm);
+  auto B=MakeShared<FS47AudioBuffer>(1,FMath::Max(1,Pcm.Num()),Rate);
+  FMemory::Memcpy(B->GetChannelData(0),Pcm.GetData(),sizeof(float)*Pcm.Num());
+  return B;
+ }
+ TSharedPtr<FS47AudioBuffer> Keep(int32 Key,const TSharedPtr<FS47AudioBuffer>& B)
+ {
+  FScopeLock Lock(&MadeLock());
+  if(const TSharedPtr<FS47AudioBuffer>* Have=Made().Find(Key))return *Have; // the other thread was first
+  Made().Add(Key,B);return B;
+ }
+}
+
 TSharedPtr<FS47AudioBuffer> S47AlienVoice::Clip(EClip Clip,int32 Variant)
 {
  using namespace S47AlienVoiceLocal;
- const int32 C=FMath::Clamp(int32(Clip),0,NumClips-1);
- const int32 V=((Variant%Variants(Clip))+Variants(Clip))%Variants(Clip);
- const int32 Key=C*16+V;
- if(const TSharedPtr<FS47AudioBuffer>* Have=Made().Find(Key))return *Have;
- TArray<float> Pcm;Render(EClip(C),V,Pcm);
- auto B=MakeShared<FS47AudioBuffer>(1,FMath::Max(1,Pcm.Num()),Rate);
- FMemory::Memcpy(B->GetChannelData(0),Pcm.GetData(),sizeof(float)*Pcm.Num());
- Made().Add(Key,B);
- return B;
+ const int32 Key=KeyOf(Clip,Variant);
+ {FScopeLock Lock(&MadeLock());if(const TSharedPtr<FS47AudioBuffer>* Have=Made().Find(Key))return *Have;}
+ return Keep(Key,Make(Key));
+}
+
+bool S47AlienVoice::Ready(EClip Clip,int32 Variant)
+{
+ using namespace S47AlienVoiceLocal;
+ FScopeLock Lock(&MadeLock());return Made().Contains(KeyOf(Clip,Variant));
+}
+
+void S47AlienVoice::Prewarm()
+{
+ using namespace S47AlienVoiceLocal;
+ if(bPrewarming.Exchange(true))return; // once a session
+ AsyncTask(ENamedThreads::AnyBackgroundThreadNormalTask,[]
+ {
+  for(int32 C=0;C<NumClips;++C)for(int32 V=0;V<Variants(EClip(C));++V)
+  {
+   const int32 Key=KeyOf(EClip(C),V);
+   {FScopeLock Lock(&MadeLock());if(Made().Contains(Key))continue;}
+   Keep(Key,Make(Key));
+  }
+ });
 }
 
 ES47AlienVoice S47AlienVoice::VoiceOf(ES47Appearance Who)
@@ -373,7 +415,7 @@ void FS47AlienVoices::Step(US47Audio* A,const FVector& Eye,const TArray<FBody>& 
 {
  using namespace S47AlienVoiceLocal;
  if(!A||!A->bReady||!A->Ctx||!A->SfxBus||A->Ctx->State()!=TEXT("running")){NearestNow=0;return;}
- if(Context!=A->Ctx||Owner.Get()!=A){Reset();Context=A->Ctx;Owner=A;}
+ if(Context!=A->Ctx||Owner.Get()!=A){Reset();Context=A->Ctx;Owner=A;S47AlienVoice::Prewarm();}
  const double Now=Context->CurrentTime();
  NearestNow=0;
  for(int32 K=0;K<int32(ES47AlienVoice::Num);++K)
@@ -392,7 +434,7 @@ void FS47AlienVoices::Step(US47Audio* A,const FVector& Eye,const TArray<FBody>& 
   NearestNow=FMath::Max(NearestNow,Heard);
   const double Want=bHeld?0.:Heard*Kind.Gain;
   FS47AudioContext::FBatch Batch(*Context);
-  if(!B.Src&&Want>.002)
+  if(!B.Src&&Want>.002&&S47AlienVoice::Ready(Kind.Bed))
   {
    B.Src=Context->CreateBufferSource();B.Src->Buffer=S47AlienVoice::Clip(Kind.Bed,0);B.Src->bLoop=true;
    B.Gain=Context->CreateGain();B.Gain->Gain.SetValue(0);
@@ -406,16 +448,19 @@ void FS47AlienVoices::Step(US47Audio* A,const FVector& Eye,const TArray<FBody>& 
   if(Best)B.Pan->SetPosition(Best->At.X,Best->At.Y,Best->At.Z);
   // up slowly, so that it is there before it is plain (two seconds and more); down a little quicker; at once under a menu
   B.Gain->Gain.CancelAndHoldAtTime(Now);
-  B.Gain->Gain.SetTargetAtTime(Want,Now,bHeld?.06:Want>B.Level?1.:.7);
+  // (gone with the body when the body is gone: within about a second)
+  B.Gain->Gain.SetTargetAtTime(Want,Now,bHeld?.06:Want>B.Level?1.:Best?.7:.3);
   B.Src->PlaybackRate.SetValue(Best&&Best->bHunting?Kind.HuntRate:1.);
   B.Level=Want;
   if(Want<=.002)
   {
-   // gone: stop when it has faded
-   if(B.NextShot>0&&Now>B.NextShot+6.){B.Src->Stop(Now+.2);B=FBed();}
+   // quiet: freed once it has faded (every kind, whatever its one-shots' timing)
+   if(B.GoneSince<0)B.GoneSince=Now;
+   else if(Now-B.GoneSince>=FreeAfter){B.Src->Stop(Now+.2);B=FBed();}
    continue;
   }
-  if(Now<B.NextShot||InReach.IsEmpty())continue;
+  B.GoneSince=-1;
+  if(Now<B.NextShot||InReach.IsEmpty()||!S47AlienVoice::Ready(V==ES47AlienVoice::Grey?S47AlienVoice::EClip::GreyChitter:S47AlienVoice::EClip::TallInhale,int32(Turn+1)))continue;
   const bool bHunt=Best&&Best->bHunting;
   if(V==ES47AlienVoice::Grey)
   {
@@ -460,14 +505,27 @@ bool S47AlienVoice::SelfTest(TArray<FString>& Lines)
   TArray<float> X;Render(C,0,X);
   Check(X.Num()>2&&FMath::Abs(X.Last()-X[0])<.03,FString::Printf(TEXT("%s loops (seam %.3f)"),ClipName(C),X.Num()>2?FMath::Abs(X.Last()-X[0]):1.f));
  }
- // every appearance has a voice: a body voice with a reach past its sight, or a moment
- for(int32 W=0;W<int32(ES47Appearance::Num);++W)
+ // every appearance has the voice it is meant to have (Num: a moment), against this table and not against itself; a new
+ // appearance needs a row here
  {
-  const ES47Appearance Who=ES47Appearance(W);const ES47AlienVoice V=VoiceOf(Who);
-  Check(IsMoment(Who)!=(V!=ES47AlienVoice::Num),FString::Printf(TEXT("%s has %s"),Name(Who),IsMoment(Who)?TEXT("a moment"):V==ES47AlienVoice::Tall?TEXT("the Tall One's hum"):V==ES47AlienVoice::Pale?TEXT("the rasp"):V==ES47AlienVoice::Grey?TEXT("the greys' breath"):TEXT("nothing")));
+  constexpr ES47AlienVoice G=ES47AlienVoice::Grey,T=ES47AlienVoice::Tall,P=ES47AlienVoice::Pale,Mo=ES47AlienVoice::Num;
+  struct FRow{ES47Appearance Who;ES47AlienVoice Voice;};
+  static const FRow Want[]={{ES47Appearance::Glimpse,G},{ES47Appearance::DoorVisit,G},{ES47Appearance::DoorLoop,G},{ES47Appearance::GreyErrand,G},
+   {ES47Appearance::FarmRoswell,G},{ES47Appearance::FarmPale,P},{ES47Appearance::FarmTall,T},{ES47Appearance::ScreenTall,T},{ES47Appearance::Hunter,P},
+   {ES47Appearance::IndoorPeek,G},{ES47Appearance::Taken,T},{ES47Appearance::Contact,Mo},{ES47Appearance::WalkieAnswer,Mo}};
+  Check(int32(UE_ARRAY_COUNT(Want))==int32(ES47Appearance::Num),FString::Printf(TEXT("the table has a row for every appearance (%d rows, %d appearances)"),int32(UE_ARRAY_COUNT(Want)),int32(ES47Appearance::Num)));
+  bool bSeen[int32(ES47Appearance::Num)]={};
+  for(const FRow& R:Want)
+  {
+   const bool bMoment=R.Voice==Mo;bSeen[int32(R.Who)]=true;
+   Check(VoiceOf(R.Who)==R.Voice&&IsMoment(R.Who)==bMoment,FString::Printf(TEXT("%s has %s"),Name(R.Who),bMoment?TEXT("a moment (the almost-voice)"):R.Voice==T?TEXT("the Tall One's hum"):R.Voice==P?TEXT("the rasp"):TEXT("the greys' breath")));
+  }
+  for(int32 W=0;W<int32(ES47Appearance::Num);++W)Check(bSeen[W],FString::Printf(TEXT("%s is in the table"),Name(ES47Appearance(W))));
  }
  Check(Heard(ES47AlienVoice::Grey,2.)==1.&&Heard(ES47AlienVoice::Grey,16.)==0.&&Heard(ES47AlienVoice::Tall,30.)>.2&&Heard(ES47AlienVoice::Pale,12.)>.3,
   TEXT("reach: a grey is heard at 16 m (close), the Tall One from 45 m, the Pale One from 22 m"));
+ // made here and now, so that the offline run below does not wait for the worker
+ for(int32 C=0;C<NumClips;++C)for(int32 V=0;V<Variants(EClip(C));++V)Clip(EClip(C),V);
  // played: offline, a grey at 4 m comes up over two seconds, the Tall One close starts its breath, and a menu takes them down
  {
   auto* A=NewObject<US47Audio>(GetTransientPackage());A->AddToRoot();
@@ -486,6 +544,15 @@ bool S47AlienVoice::SelfTest(TArray<FString>& Lines)
    FString::Printf(TEXT("a grey at 4 m and the Tall One at 7 m are heard and come up slowly (rms %.4f in the first 0.2 s, %.4f after 3 s)"),RmsEarly,RmsLate));
   for(int32 F=0;F<60;++F){Vo.Step(A,FVector::ZeroVector,Bs,1./60,true);TArray<float> Chunk;Chunk.SetNumZeroed(800*2);A->Ctx->Render(Chunk.GetData(),800,2);A->Ctx->Tick(800./Rate);}
   Check(Vo.BedLevel(ES47AlienVoice::Grey)==0.&&Vo.BedLevel(ES47AlienVoice::Tall)==0.,TEXT("under a menu they are taken down"));
+  // every kind's bed is freed once its body is gone (the Pale One's has no one-shots to time it)
+  {
+   const auto Frame=[&](const TArray<FS47AlienVoices::FBody>& Bs2){Vo.Step(A,FVector::ZeroVector,Bs2,1./60,false);TArray<float> Chunk;Chunk.SetNumZeroed(800*2);A->Ctx->Render(Chunk.GetData(),800,2);A->Ctx->Tick(800./Rate);};
+   TArray<FS47AlienVoices::FBody> Pale;Pale.Add({FVector(3,1,0),ES47Appearance::Hunter,false});
+   for(int32 F=0;F<60;++F)Frame(Pale);
+   const bool bOn=Vo.BedPlaying(ES47AlienVoice::Pale);
+   for(int32 F=0;F<int32((FS47AlienVoices::FreeAfter+1.)*60);++F)Frame({});
+   Check(bOn&&!Vo.BedPlaying(ES47AlienVoice::Pale)&&!Vo.BedPlaying(ES47AlienVoice::Grey)&&!Vo.BedPlaying(ES47AlienVoice::Tall),TEXT("the beds are freed when their bodies are gone, the Pale One's too"));
+  }
   const int32 Before=Moments(ES47Appearance::Contact);
   Check(Moment(A,ES47Appearance::Contact,FVector(0,1.5,5))&&Moments(ES47Appearance::Contact)==Before+1&&!Moment(A,ES47Appearance::Glimpse),TEXT("a contact moment plays the almost-voice; a body is not a moment"));
   Vo.Reset();A->Ctx->Close();A->RemoveFromRoot();

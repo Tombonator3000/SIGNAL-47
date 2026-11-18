@@ -343,40 +343,88 @@ def write(path, x):
 SOURCE = os.path.join(os.path.dirname(os.path.abspath(__file__)), "..", "..", "Source", "Signal47")
 
 
+# Where each appearance must be wired: (file, function, a text in that function before the call or None). A body is handed to the
+# voices in the radio's gathering (Nearby or AlienBodies); a moment is played by what presents it, in the branch that presents it.
+WIRING = {
+    "Glimpse": [("S47FieldRadio.cpp", "FS47FieldRadio::Nearby", "Individuals()")],
+    "DoorVisit": [("S47FieldRadio.cpp", "FS47FieldRadio::AlienBodies", "BodyEye()")],
+    "DoorLoop": [("S47FieldRadio.cpp", "FS47FieldRadio::AlienBodies", "OutsideAt()")],
+    "GreyErrand": [("S47FieldRadio.cpp", "FS47FieldRadio::AlienBodies", "PhotoBodies(")],
+    "FarmRoswell": [("S47FieldRadio.cpp", "FS47FieldRadio::Nearby", "VisitKind()")],
+    "FarmPale": [("S47FieldRadio.cpp", "FS47FieldRadio::Nearby", "VisitKind()")],
+    "FarmTall": [("S47FieldRadio.cpp", "FS47FieldRadio::Nearby", "VisitKind()")],
+    "ScreenTall": [("S47FieldRadio.cpp", "FS47FieldRadio::AlienBodies", "ScreenTallChest()")],
+    "Hunter": [("S47FieldRadio.cpp", "FS47FieldRadio::Nearby", "Secure()")],
+    "IndoorPeek": [("S47FieldRadio.cpp", "FS47FieldRadio::Nearby", "PeekEye()")],
+    "Taken": [("S47FieldRadio.cpp", "FS47FieldRadio::Nearby", "RadioAt()")],
+    "Contact": [("S47Taken.cpp", "FS47Taken::StartFlood", "Now=EStage::Flood"),
+                ("S47Happenings.cpp", "FS47Happenings::StepFigure", "++Now.Stage"),
+                ("S47Happenings.cpp", "FS47Happenings::BeginMore", "eyes_window")],
+    "WalkieAnswer": [("S47FieldRadio.cpp", "FS47FieldRadio::Pattern", "Then=")],
+}
+# And the calls that make the bodies heard at all: each must sit in the function named.
+CALLS = [("S47FieldRadio.cpp", "FS47FieldRadio::Step", r"AlienVoices\.Step\(M->Audio,Eye,AlienBodies\(Near\)"),
+         ("S47FieldRadio.cpp", "FS47FieldRadio::Step", r"Sound\.Bleed\("),
+         ("S47FieldRadio.cpp", "FS47FieldRadio::Step", r"=Nearby\(\)"),
+         ("S47FieldRadio.cpp", "FS47FieldRadio::AlienBodies", r"for\(const FPresence& P:Near\)"),
+         ("S47HUD.cpp", None, r"S47AlienVoice::SelfTest\(Lines\)")]
+
+
+def function_body(text, name):
+    """The body of the function defined as Name( at the start of a line, without comments; None if not there."""
+    import re
+    m = re.search(r"^[^\n;{}]*\b" + re.escape(name) + r"\([^;{]*\{", text, re.M)
+    if not m:
+        return None
+    i, depth = m.end() - 1, 0
+    for j in range(i, len(text)):
+        if text[j] == "{":
+            depth += 1
+        elif text[j] == "}":
+            depth -= 1
+            if depth == 0:
+                return text[i:j + 1]
+    return None
+
+
 def wired():
-    """The appearances in S47AlienVoice.h, each with a real call site outside the module. Returns the failures."""
+    """Every appearance in S47AlienVoice.h at its expected call site. Returns the failures."""
     import re
     src = os.path.normpath(SOURCE)
     head = open(os.path.join(src, "Public", "S47AlienVoice.h")).read()
     body = re.search(r"enum class ES47Appearance : uint8\s*\{(.*?)\};", head, re.S).group(1)
     names = [m.group(1) for m in re.finditer(r"^\s*(\w+),", body, re.M) if m.group(1) != "Num"]
-    texts = {}
-    for d in ("Private", "Public"):
-        for f in os.listdir(os.path.join(src, d)):
-            if f.endswith((".cpp", ".h")) and not f.startswith("S47AlienVoice."):
-                # comments do not count
-                t = open(os.path.join(src, d, f), errors="replace").read()
-                texts[f] = re.sub(r"//[^\n]*", "", t)
-    moments = {"Contact", "WalkieAnswer"}
+    cache = {}
+
+    def text(f):
+        if f not in cache:
+            t = open(os.path.join(src, "Private", f), errors="replace").read()
+            cache[f] = re.sub(r"//[^\n]*", "", t)  # comments do not count
+        return cache[f]
     bad = []
-    radio = texts.get("S47FieldRadio.cpp", "")
     for n in names:
-        if n in moments:
-            sites = [f for f, t in texts.items() if re.search(r"S47AlienVoice::Moment\([^;]*ES47Appearance::" + n + r"\b", t)]
-        else:
-            sites = ["S47FieldRadio.cpp"] if re.search(r"ES47Appearance::" + n + r"\b", radio) else []
-        print(f"{'ok  ' if sites else 'FAIL'} wired {n}: {', '.join(sites) or 'no call site'}")
-        if not sites:
+        rows = WIRING.get(n)
+        if not rows:
+            print(f"FAIL wired {n}: no expected call site in WIRING (add one)")
             bad.append(n)
-    for what, pat in (("voices stepped", r"AlienVoices\.Step\("), ("bodies handed over", r"AlienBodies\(Near\)"), ("set's bleed", r"Sound\.Bleed\(")):
-        ok = re.search(pat, radio) is not None
-        print(f"{'ok  ' if ok else 'FAIL'} wired {what} (S47FieldRadio.cpp)")
+            continue
+        for f, fn, anchor in rows:
+            b = function_body(text(f), fn)
+            if n in ("Contact", "WalkieAnswer"):
+                pat = r"S47AlienVoice::Moment\([^;]*ES47Appearance::" + n + r"\b"
+            else:
+                pat = r"ES47Appearance::" + n + r"\b"
+            m = re.search(pat, b) if b else None
+            ok = m is not None and (anchor is None or anchor in b[:m.start()])
+            print(f"{'ok  ' if ok else 'FAIL'} wired {n}: {f} {fn}" + ("" if anchor is None else f" after '{anchor}'"))
+            if not ok:
+                bad.append(n)
+    for f, fn, pat in CALLS:
+        b = text(f) if fn is None else function_body(text(f), fn)
+        ok = b is not None and re.search(pat, b) is not None
+        print(f"{'ok  ' if ok else 'FAIL'} wired call {pat} in {f} {fn or ''}")
         if not ok:
-            bad.append(what)
-    ok = "S47AlienVoice::SelfTest(Lines)" in texts.get("S47HUD.cpp", "")
-    print(f"{'ok  ' if ok else 'FAIL'} wired self-test in -S47SelfTest (S47HUD.cpp)")
-    if not ok:
-        bad.append("selftest")
+            bad.append(pat)
     return bad
 
 

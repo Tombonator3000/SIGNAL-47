@@ -228,9 +228,8 @@ bool FS47Taken::StartFlood()
  if(M->Audio)
  {
   M->Audio->Sfx(TEXT("thudSoft"),FS47Sound{.Gain=1.f,.Rate=.5f});
-  M->Audio->Sfx(TEXT("alienRadio"),FS47Sound{.Gain=.75f,.Rate=.7f,.At=From});
-  // ALIEN-VOICES-20261118 (CE-4): in the light, the almost-voice, from where it comes
-  S47AlienVoice::Moment(M->Audio,ES47Appearance::Contact,From,1.);
+  // ALIEN-VOICES-20261118 (CE-4): in the light, the almost-voice, from where it comes; the old alienRadio only if it cannot play
+  if(!S47AlienVoice::Moment(M->Audio,ES47Appearance::Contact,From,1.))M->Audio->Sfx(TEXT("alienRadio"),FS47Sound{.Gain=.75f,.Rate=.7f,.At=From});
  }
  UE_LOG(LogTemp,Display,TEXT("S47: taken: the light comes on from %s"),*From.ToCompactString());
  return true;

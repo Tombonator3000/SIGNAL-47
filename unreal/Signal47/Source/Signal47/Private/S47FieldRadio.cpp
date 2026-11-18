@@ -949,6 +949,7 @@ void FS47FieldRadio::Step(double Dt)
  if(!Listening && M->Audio && M->Audio->RadioOn())
  { Listening=true; Speaker=M->Audio->AmRadioPosition(); }
  LastRadio=Listening?Heard:0;
+ Sound.SetNight(M->IsFreeform()&&M->Freeform?FS47FreeformSession::NightOf(M->Freeform->Clock()):0);
  Sound.UpdateRadio(M->Audio,LastRadio,Speaker,false);
  // ALIEN-VOICES-20261118: from near contact's night, one near enough is heard on the set itself now and then, the almost-voice
  // breaking up in its band (Freeform; the set must be listening; seldom, so that it stays a warning)

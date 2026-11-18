@@ -48,7 +48,11 @@ namespace S47AlienVoice
  enum class EClip : uint8 { GreyBreath, GreyChitter, TallHum, TallInhale, PaleRasp, ContactVoice, RadioBleed, Num };
  SIGNAL47_API int32 Variants(EClip Clip);
  SIGNAL47_API const TCHAR* ClipName(EClip Clip);
- // The clip itself, mono at 48 kHz, levelled. Variant wraps.
+ // The clip itself, mono at 48 kHz, levelled. Variant wraps. Made on the calling thread if Prewarm has not made it yet.
+ // Prewarm: every clip made once on a worker thread (about 2 s of audio maths), so that the game thread never waits for one;
+ // Ready: that one is made. The bodies' voices start a bed only once its clip is ready.
+ SIGNAL47_API void Prewarm();
+ SIGNAL47_API bool Ready(EClip Clip,int32 Variant=0);
  SIGNAL47_API TSharedPtr<FS47AudioBuffer> Clip(EClip Clip,int32 Variant=0);
  SIGNAL47_API void Render(EClip Clip,int32 Variant,TArray<float>& Out);
 
@@ -88,10 +92,13 @@ public:
  // 0 to 1: how near the nearest body is, as its voice hears it (the set's bleed asks it).
  double Nearest() const { return NearestNow; }
  // What sounds now, for the self-test and F10: the bed's level of each kind, the one-shots started.
+ bool BedPlaying(ES47AlienVoice V) const { return Beds[FMath::Clamp(int32(V),0,int32(ES47AlienVoice::Num)-1)].Src.IsValid(); }
+ // Seconds a bed is kept after it has gone quiet, then freed.
+ static constexpr double FreeAfter=4.;
  double BedLevel(ES47AlienVoice V) const { return Beds[FMath::Clamp(int32(V),0,int32(ES47AlienVoice::Num)-1)].Level; }
  int32 Shots() const { return NShots; }
 private:
- struct FBed { TSharedPtr<FS47BufferSourceNode> Src; TSharedPtr<FS47GainNode> Gain; TSharedPtr<FS47PannerNode> Pan; double Level=0,NextShot=0; };
+ struct FBed { TSharedPtr<FS47BufferSourceNode> Src; TSharedPtr<FS47GainNode> Gain; TSharedPtr<FS47PannerNode> Pan; double Level=0,NextShot=0,GoneSince=-1; };
  FBed Beds[int32(ES47AlienVoice::Num)];
  TSharedPtr<FS47AudioContext> Context;
  TWeakObjectPtr<US47Audio> Owner;

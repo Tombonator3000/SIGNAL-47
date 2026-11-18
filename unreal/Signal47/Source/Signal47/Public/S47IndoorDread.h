@@ -64,8 +64,9 @@ public:
  // SCREEN-TALL-20261117 (Tom, 17 November: «we SHOULD put in a tall one to scare players at random when they look at the PC
  // screen»). At a SARO screen (any terminal on the glass), at night, rarely: the tall one stands at the left edge of the view, in
  // the room behind the desk or out at the window, still, looking at the player. When the player steps back from the screen it is
- // gone, and nothing says it was there (no night log, no record, no sting; ALIEN-VOICES-20261118: only its low hum while it
- // stands, S47AlienVoice, which comes up slowly and is gone with it). A glimpse (the tiers' Glimpse at SARO), not near
+ // gone, and nothing says it was there (no night log, no record, no sting). ALIEN-VOICES-20261118 (review): a warning hum, the
+ // Tall One's own (S47AlienVoice): it comes up ScreenTallLead seconds before the body stands there, from where it will stand, and
+ // is gone within about a second after it. A glimpse (the tiers' Glimpse at SARO), not near
  // contact: no chase, no taking, not the night's danger slot. Never night 1, at most once a night, about one night in eight
  // (by the game's seed), only after 20 s at the screen, never during a danger, a scripted scene or the big night's night.
  struct FScreenTallIn
@@ -82,8 +83,10 @@ public:
  // Whether it may stand there now (pure): every rule above but where it can stand.
  static bool ScreenTallMay(const FScreenTallIn& In);
  bool ScreenTallShown() const{return bScreenTall;}
- // ALIEN-VOICES-20261118: its chest while it stands there (the hum, S47AlienVoice); unset when it is not.
+ // ALIEN-VOICES-20261118: its chest while it stands there, and through the lead before it does (where it will stand); unset else.
  TOptional<FVector> ScreenTallChest() const;
+ static constexpr double ScreenTallLead=1.8;
+ bool ScreenTallComing() const{return ScreenLeadLeft>=0;}
  int32 ScreenTallNightOf() const{return ScreenTallNight;}
  // Developer menu: the next sitting at a SARO screen shows it after a few seconds, whatever the night (where it stands still measured).
  void DevScreenTall(){bScreenTallDev=true;ScreenSitFor=0;ScreenSitWait=3;}
@@ -148,11 +151,13 @@ private:
  int32 ScreenTallNight=0,ScreenTallTries=0;
  double ScreenSitFor=0,ScreenSitWait=0,ScreenTallClock=0,ScreenTallYaw=0,ScreenTallRetry=0;
  FVector ScreenTallFeet=FVector::ZeroVector;
+ double ScreenLeadLeft=-1; // ALIEN-VOICES-20261118: the hum's lead before it stands (seconds left; -1: none under way)
  bool AtSaroScreen() const;
  bool ScreenTallDanger() const;
  bool ScreenTallMustGo() const;
  bool PlaceScreenTall(const FS47Cam& Cam,FVector& OutFeet) const;
  void StepScreenTall(double Dt);
+ void ShowScreenTall();
  void HideScreenTall(const TCHAR* Why);
  bool Quiet() const;
  bool BuildBody();
