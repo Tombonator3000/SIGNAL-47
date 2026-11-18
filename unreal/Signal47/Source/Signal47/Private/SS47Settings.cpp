@@ -372,7 +372,7 @@ void SS47Settings::BuildRows()
 		AddPad(TEXT("Radio"), TEXT("D-PAD DOWN"), TEXT("Change the radio station, including in the truck."));
 		AddPad(TEXT("Map"), TEXT("D-PAD LEFT"), TEXT("Open the notebook's map."));
 		AddPad(TEXT("Describe"), TEXT("D-PAD RIGHT"), TEXT("Repeat the description of what you are looking at when spoken descriptions are enabled."));
-		AddPad(TEXT("Notebook"), TEXT("LB / VIEW"), TEXT("Open or close the notebook. View is the small button with two overlapping rectangles."));
+		AddPad(TEXT("Notebook"), TEXT("LB / VIEW"), TEXT("Open or close the notebook. View is the small two-squares button."));
 		AddPad(TEXT("Case board"), TEXT("RB"), TEXT("Open the case board."));
 		AddPad(TEXT("Pause"), TEXT("MENU"), TEXT("Pause or resume the night. Menu is the small button with three horizontal lines."));
 		AddPad(TEXT("Menus and panels"), TEXT("D-PAD / A / B"), TEXT("D-pad or left stick selects; A confirms; B goes back. LB and RB turn tabs. On complex panels, move the right stick for a pointer and use A to click or hold A to drag. D-pad or left stick returns to selection navigation."));

@@ -2671,7 +2671,7 @@ FS47NbExtras US47Flow::NotebookExtras() const
 	X.RevealHint = [Self](const FString& Id) { return Self->RevealJournalHint(Id); };
 	X.EntryRead = [Self](const FString& Id) { return Self->JournalEntryRead(Id); };
 	X.MarkRead = [Self](const FString& Id) { Self->MarkJournalEntryRead(Id); };
-	X.GuideEntries.Add({ TEXT("guide:records"), TEXT("Notebook and retained records"), TEXT("Now lists work already assigned. Knowledge holds retained evidence, notes and known people. Documents keeps the originals and photographs. Kit lists equipment and supplies. The map records known places.\n\nAn observation is not a conclusion. Keep its original record, compare it with a control, and use the case board when the evidence supports a connection. Opening this notebook does not complete work or reveal hints.\n\nQ/E or LB/RB: main tabs. Comma or LS click: sections. Arrows or D-pad: entries. Enter or A: the printed action. F1, or Y while there is no case board: reveal the next optional hint on Now.") });
+	X.GuideEntries.Add({ TEXT("guide:records"), TEXT("Notebook and retained records"), TEXT("Now lists work already assigned. Knowledge holds retained evidence, notes and known people. Documents keeps the original papers and the Album the photographs. Kit lists equipment and supplies. The map records known places.\n\nAn observation is not a conclusion. Keep its original record, compare it with a control, and use the case board when the evidence supports a connection. Opening this notebook does not complete work or reveal hints.\n\nQ/E or LB/RB: main tabs. Comma or LS click: sections. Arrows or D-pad: entries. Enter or A: the printed action. F2 or RS click on Now: pin the chosen work, or unpin it. F1, or Y on Now while there is no case board: reveal the next optional hint.") });
 	if (Free)
 	{
 		const auto F = M->Freeform;
@@ -3073,7 +3073,7 @@ TArray<FS47KitItem> US47Flow::KitItems() const
 		Item.Id = Id;
 		Meta.Add(L); Kit.Add(MoveTemp(Item));
 	};
-	Put(TEXT("notebook"), { TEXT("Notebook"), FString::Printf(TEXT("%s opens it. Now, Knowledge, Documents, Kit, Map and Field Guide."), *S47Keys::Said(TEXT("notebook"))), FString(), TEXT("notebook"), FString() });
+	Put(TEXT("notebook"), { TEXT("Notebook"), FString::Printf(TEXT("%s opens it. Tabs: Now, Knowledge, Documents, Album, Kit, Map and Guide."), *S47Keys::Said(TEXT("notebook"))), FString(), TEXT("notebook"), FString() });
 	if (bCh1 && !M->IsFreeform()) Put(TEXT("jacket"), { TEXT("SARO jacket"), TEXT("From the hook by the east door. The reflective band across the back."), TEXT("On"), TEXT("jacket"), FString() });
 	if (HaveCamera && HaveCamera())
 	{
@@ -3098,7 +3098,7 @@ TArray<FS47KitItem> US47Flow::KitItems() const
 		else Put(TEXT("flashlight"), { TEXT("Flashlight"), FString::Printf(TEXT("From the passenger seat of the truck. %s switches it."), *S47Keys::Said(TEXT("light"))), M->Night->Flashlight->bOn ? TEXT("On") : TEXT("Off"), TEXT("flashlight"), FString() }, bLit);
 	}
 	if (bCh1) Put(TEXT("truck_keys"), { TEXT("Truck keys"), M->IsFreeform() ? TEXT("The service truck starts on the pad outside the SERVICE YARD exit. The keys stay in it. Its current area is recorded below.") : TEXT("The service truck. The keys stay in it."), TruckAt, TEXT("keys"), TEXT("SERVICE") });
-	if (Papers) Put(TEXT("papers"), { TEXT("Papers"), TEXT("Folded into the notebook. Documents keeps the originals; Knowledge links retained evidence."), FString::FromInt(Papers), TEXT("papers"), FString() });
+	if (Papers) Put(TEXT("papers"), { TEXT("Papers"), TEXT("Every paper and field record kept, counted together. Documents shows the originals; Knowledge the field records."), FString::FromInt(Papers), TEXT("papers"), FString() });
 	// PT-NOTEBOOK-20261109: Freeform's town calls never ring the payphone (its events wait for Story's chapters), but a key kept over from
 	// a Story run in the same session would bring the nickel along: there it shows no year, and not the drawing with the date on it.
 	if (Town.Contains(TEXT("nickel"))) Put(TEXT("nickel"), { TEXT("A nickel"), TEXT("From the coin return of the payphone in Caliche. Bright as the day it was struck."), M->IsFreeform() ? FString() : FString(TEXT("1947")), M->IsFreeform() ? FString() : FString(TEXT("nickel")), FString() });
