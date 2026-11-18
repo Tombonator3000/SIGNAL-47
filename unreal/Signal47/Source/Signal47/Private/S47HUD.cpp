@@ -96,6 +96,7 @@
 #include "S47DirectorCam.h"
 #include "S47ShotStills.h"
 #include "S47FieldLife.h"
+#include "S47TrailCamera.h"
 #include "S47Outfit.h"
 #include "S47NightLog.h"
 #include "S47Tape.h"
@@ -399,6 +400,7 @@ void AS47HUD::Start()
 		bOk &= FS47DevFreeform::SelfTest(Lines); // (F10-CLOSES-20261112: a sheet is put down unread only when nobody plays)
 		bOk &= FS47Outfit::SelfTest(Lines); // (M7: the truck's upgrades and the gear that opens the night)
 		bOk &= FS47TripCamera::SelfTest(Lines);
+		bOk &= FS47TrailCamera::SelfTest(Lines); // (TRAIL-CAM-20261114)
 		bOk &= FS47DayRound::SelfTest(Lines);
 		bOk &= FS47NightLog::SelfTest(Lines) & S47FieldMap::SelfTest(Lines) & FS47Tape::SelfTest(Lines) & FS47PinBoard::SelfTest(Lines) & FS47Enlarger::SelfTest(Lines) & FS47WardReport::SelfTest(Lines) & FS47Answer::SelfTest(Lines); // (NIGHTLOG, MAP and TAPE, 8 November)
 		bOk &= FS47RoadsideCar::SelfTest(Lines);

@@ -73,6 +73,8 @@ namespace S47HoldingsLocal
   {TEXT("tubes"),EWhere::Saro,TEXT("Fluorescent tubes"),StockNote},
   {TEXT("fuel"),EWhere::Saro,TEXT("Fuel cans"),StockNote},
   {TEXT("film"),EWhere::Saro,TEXT("Film stock"),StockNote},
+  {TEXT("trail_camera"),EWhere::Saro,TEXT("Trail camera"),StockNote}, // TRAIL-CAM-20261114
+  {TEXT("trail_film"),EWhere::Saro,TEXT("Trail camera film"),StockNote},
   {TEXT("recorder_donor"),EWhere::Saro,TEXT("Used field recorders"),StockNote},
   {TEXT("cell"),EWhere::Saro,TEXT("Dry cells"),StockNote},
   {TEXT("foil"),EWhere::Saro,TEXT("Shielding foil"),StockNote},

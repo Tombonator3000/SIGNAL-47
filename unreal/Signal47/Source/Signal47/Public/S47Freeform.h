@@ -289,6 +289,8 @@ public:
  // asks DossierExtraOpen and DossierSpendExtra), the hours on tonight's note (DossierTasks).
  bool TagEvidence(const FString& Key,S47Dossier::EKind Kind,S47Dossier::EType Type,int32 Night=0,bool bHere=true);
  bool TagPhotoClaim(const FString& ClaimId,bool bHere=true);
+ // TRAIL-CAM-20261114: a photograph claim got elsewhere than where the player stands (the trail camera's post): its hour and place given.
+ bool TagPhotoClaimAt(const FString& ClaimId,int32 Hour,const FVector2D* Where);
  // EVIDENCE-DOSSIER slice 2 (14 November): with the hour and the place given (Hour -1, Where null: not kept), as a tape played back
  // at the desk has them from where it was recorded. The file is the one the player could tie it to (FS47Dossier::Tag).
  bool TagEvidenceAt(const FString& Key,S47Dossier::EKind Kind,S47Dossier::EType Type,int32 Night,int32 Hour,const FVector2D* Where);
@@ -658,6 +660,7 @@ public:
  TSharedPtr<class FS47YardAlarm> YardAlarm;
  TSharedPtr<class FS47TruckCare> Care;
  TSharedPtr<class FS47TripCamera> TripCamera;
+ TSharedPtr<class FS47TrailCamera> TrailCamera; // TRAIL-CAM-20261114 (S47TrailCamera.h)
  TSharedPtr<class FS47DayRound> Round;
  TSharedPtr<class FS47RoadsideCar> RoadCar;
  // What can happen out in the night (TODO NIGHT31-20261108 proposals 1 to 8), and the counter (GEIGER-20261108): S47Happenings.h.

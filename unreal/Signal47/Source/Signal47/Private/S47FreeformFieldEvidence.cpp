@@ -152,7 +152,7 @@ int32 FS47FreeformSession::FogTheRoll()
  bFogDone=true;LastFogCount=0;
  if(!M||!SourcesLive()||S47SaroSave::InStation(M)||!M->FieldCamera||!M->FieldCamera->bHave||!M->Night||!M->Night->Album)return 0;
  TArray<FString> OnRoll;
- for(const FS47AlbumShot& Shot:M->Night->Album->Shots())if(Shot.LabStage==0&&!Shot.bUnavailable&&!Shot.IsAway())OnRoll.Add(Shot.Id); // (film at the town lab is not in the camera: it cannot fog)
+ for(const FS47AlbumShot& Shot:M->Night->Album->Shots())if(Shot.LabStage==0&&!Shot.bUnavailable&&!Shot.IsAway()&&!Shot.bInTrail)OnRoll.Add(Shot.Id); // (film at the town lab is not in the camera: it cannot fog; nor is the trail camera's roll out at its post, TRAIL-CAM-20261114)
  FogFrames(OnRoll);
  LastFogCount=OnRoll.Num();
  return LastFogCount;
@@ -406,7 +406,7 @@ void FS47FreeformSession::FieldEvidenceStep()
  // what the week cost: the frames exposed on the roll, and the fuel the truck burned (refuelling is not counted)
  if(M->Night&&M->Night->Album)
  {
-  int32 Frames=0;for(const FS47AlbumShot& Shot:M->Night->Album->Shots())Frames+=Shot.LabStage>=0?1:0;
+  int32 Frames=0;for(const FS47AlbumShot& Shot:M->Night->Album->Shots())Frames+=Shot.LabStage>=0&&!Shot.bInTrail&&!Shot.Id.StartsWith(TEXT("trail"))?1:0; // (TRAIL-CAM-20261114: the trail camera's roll is its own film, paid at the counter)
   if(FieldFramesSeen>=0&&Frames>FieldFramesSeen)FieldPay.Film(Week,Frames-FieldFramesSeen,(Frames-FieldFramesSeen)*FS47FreeformWorld::ShopPrice(TEXT("film"))/36.);
   FieldFramesSeen=Frames;
  }

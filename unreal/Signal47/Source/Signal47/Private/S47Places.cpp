@@ -32,6 +32,7 @@
 #include "S47MotelNight.h"
 #include "S47UI.h"
 #include "S47FieldLife.h"
+#include "S47TrailCamera.h"
 #include "S47Walker.h"
 #include "SS47FieldMap.h"
 #include "S47Web.h"
@@ -1046,6 +1047,12 @@ void FS47Places::Panel(const FDef& D,bool bFirst,const FString& Extra)
  {
   const FString Where=D.Title;
   Rows.Add(S47Kit::Button(TEXT("Leave the trip camera here until morning"),[this,F,Where]{F->TripCamera->SetHere(Where,false);if(M->UI)M->UI->Close(true);}));
+ }
+ // TRAIL-CAM-20261114: the trail camera, once bought, strapped to a post here facing the way the player looks (S47TrailCamera.h).
+ if(F->TrailCamera&&F->TrailCamera->Owned()&&!F->TrailCamera->Out()&&!AtSaro(D.Id))
+ {
+  const FString Where=D.Title;const FString Why=F->TrailCamera->CannotSet();const TSharedPtr<FS47TrailCamera> Trail=F->TrailCamera;
+  Rows.Add(S47Kit::Button(FString::Printf(TEXT("Strap the trail camera to a post here, facing the way you look / %d frames, three nights"),FS47TrailCamera::Roll),[this,Trail,Where]{if(Trail->SetHere(Where)&&M->UI)M->UI->Close(true);},false,Why.IsEmpty(),Why));
  }
  // Salt or range cubes from the Feed & Seed, set out here, and what came to them (TOWN-USE-20261108, S47TownUse).
  if(F->TownUse&&!AtSaro(D.Id))F->TownUse->LureRows(D.Id,Rows);
