@@ -129,9 +129,12 @@ struct SIGNAL47_API FS47Truck
 	/** Whether a ray (three.js world, from the eye) hits the radio's faceplate within Far metres
 	 *  (main.ts radioAimed: truck.radioHit). */
 	bool RadioHit(const FVector& From, const FVector& Dir, double Far = 1.6) const;
-	/** JEEP2-20261117: the CB set under the radio and the ignition key, the same way (false on any cab without them). */
+	/** CAB-CLICK-20261117 (Tom, d98): the same for the key in the ignition, so a click on it turns it. */
+	bool IgnitionHit(const FVector& From, const FVector& Dir, double Far = 1.6) const;
+	/** CB-IN-CAB-20261117 (Tom, d98): the same for the CB set hung under the Jeep's dash (false without it).
+	 *  JEEP2-20261117: Jeep 2's cab has its CB modelled under the radio; that set is the one hit. */
 	bool CbHit(const FVector& From, const FVector& Dir, double Far = 1.6) const;
-	bool KeyHit(const FVector& From, const FVector& Dir, double Far = 1.6) const;
+	bool HasCbSet() const { return bJeep2 || CbSet.IsValid(); }
 	/** The render target its dash is drawn into (US47World keeps it). */
 	UTextureRenderTarget2D* DashTarget() const { return DashRT.Get(); }
 	/** The Jeep's live mirrors (S47Mirrors), null on any other vehicle; US47World::Frame steps them. */
@@ -146,6 +149,12 @@ private:
 	TUniquePtr<FS47Fleet> Fleet;
 	TUniquePtr<FS47Mirrors> MirrorSet;
 	TUniquePtr<FS47Bobblehead> Bobble;
+	/** CB-IN-CAB-20261117: the Cobra 139 mobile CB (/Game/Free/Radio/cb_cobra_139) under the Jeep's dash. */
+	FS47Obj CbSet;
+	void InstallCbSet();
+	bool BoxHit(const FVector& From, const FVector& Dir, double Far, const FVector& Centre, const FVector& Half, const FQuat& Tip, double* TAt = nullptr) const;
+	/** The key's place, truck-local (the ring's pivot, the key a little below it). */
+	FVector IgnitionAt() const;
 	FS47Obj Lamps[4];
 	FS47Mat MHead, MPark, MTail, MGauge, MNeedle, MCompass;
 	TArray<TWeakObjectPtr<class UMaterialInstanceDynamic>> Glows; // the glow points' sprites, in their order
@@ -155,7 +164,6 @@ private:
 	bool bPersonalVehicle = false;
 	bool bJeepCab = false;
 	bool bJeep2 = false;
-	bool BoxHit(const FVector& C, const FVector& Half, const FQuat& Box, const FVector& From, const FVector& Dir, double Far) const;
 	FVector ServiceDriverEye;
 	FLinearColor HeadColor;
 	TOptional<double> DashLevel;

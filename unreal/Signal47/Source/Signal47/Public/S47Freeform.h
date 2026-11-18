@@ -89,6 +89,12 @@ public:
  bool Held() const;
  bool ArrayMotionHeld() const;
  bool MotorFeedbackActive() const { return bMotorFeedback; }
+ // PT-DISHMOTOR-20261117 (Tom, d98: the motor after the S-16 repair very loud): the drive motor is heard from the nearest dish that
+ // turns, placed as the generator is (FS47FreeformWorld::GenHeard: full within 4 m, gone by 55 m) and below it (MotorNear of the made
+ // motor's 0.16: about -32 dBFS RMS at the dish against the generator's -30). Pure (SelfTest): the motor's level (0..1) at Dist metres.
+ // Below it, from anywhere at SARO, a dull floor for the array turning together (MotorFloor times Turning/10, at most 1).
+ static constexpr double MotorNear=.3,MotorFloor=.04;
+ static double MotorHeard(double Dist,int32 Turning);
  int32 AvailableDishCount() const;
  // D45-20261110 (Tom: "array 12 of 27" never moved): the one station-goal count, live. The antennas on remote now, so a relay fault and
  // its repair move it as well as a mended branch; without the world (self-tests) 27 less the worn branches.
@@ -833,6 +839,18 @@ public:
  static bool ClockIn(const FString& Text,int32& OutSeconds);
  // The night record a photograph taken at ShotClock belongs to (kept within half an hour of it, at night), or empty.
  FString NightPhotoFrom(double ShotClock) const;
+ // TOM-PHOTOCLAIM-20261117 (Tom: OPS paid "From the night's record: animals flee" for a frame of Saucer Rock). What OPS pays for: the
+ // night record near the frame's clock whose subject is in the frame itself (Targets: FS47FreeformDirector::TagPhoto keeps each drawn
+ // prop of the night's happenings in the frame, legible and in the clear, as NightTarget + its kind). A record that leaves nothing to
+ // see (the animals have gone, the dogs went quiet) is claimed by no photograph. Empty: none.
+ FString NightPhotoShows(double ShotClock,const TArray<TPair<FString,FVector2D>>& Targets) const;
+ static constexpr const TCHAR* NightTarget=TEXT("freeform-night:");
+ // On every frame TagPhoto has read for it. A frame without it (an older save's) keeps the clock rule (NightPhotoFrom), so a print
+ // already on the roll still pays once. LightSeenM: how far a lit lamp is made out on the print by its glow.
+ static constexpr const TCHAR* NightReadTarget=TEXT("freeform-read");
+ static constexpr double LightSeenM=90;
+ // Pure: whether one of the drawn things of the record's happening (by its kind, FS47Happenings::NightFindingKind) is in Targets.
+ static bool NightSubjectShown(const FString& RecordId,const TArray<TPair<FString,FVector2D>>& Targets);
  // Sets a field time against the array's log once (RecordId: the photograph, the tape): the telex, the record, the case. True when
  // it was asked now.
  bool AskSameMinute(const FString& RecordId,double Clock,const FString& What);
@@ -854,7 +872,8 @@ public:
  // OPS (FS47FreeformDirector::RegisterFieldRecord): a developed photograph from one of the night's happenings out there is a field
  // record the station pays for once, as field money under the week's cap (EarnSide, FieldRecordPay). -1: refused (not developed, not
  // from a night out there, already registered); otherwise what was paid (0 when the week's field money is used up).
- int32 RegisterNightPhoto(const FString& ShotId,double ShotClock,bool bDeveloped,const FString& Title);
+ // (TOM-PHOTOCLAIM-20261117: Targets, the frame's own: a night's frame pays only with its record's subject in it, NightPhotoShows)
+ int32 RegisterNightPhoto(const FString& ShotId,double ShotClock,bool bDeveloped,const FString& Title,const TArray<TPair<FString,FVector2D>>& Targets);
  // CHAIN-2-20261109: taken and registered on the night of tonight's lead (FS47Happenings::Lead: the night the card ran off and the slip
  // pointed out there), it pays the same-night rate, still under the week's cap. The receipt says so (SameNightMark).
  static constexpr int32 SameNightPay=4;
@@ -1179,6 +1198,10 @@ public:
  double AimNearness(FVector2D AzEl) const;
  void SetAim(FVector2D AzEl);
  void AimAtSource(){SetAim(FVector2D(TargetAz(),TargetEl()));}
+ // TOM-TRACK-20261117 (Tom, d98: the source is found by ear): true once the current job's source has been found on the tracking plot
+ // (the marker on it, held for the job even if dragged off after), or the array is already pointed there. Until then no page gives
+ // the source's AZ / EL. Kept for the session, not saved (a Continue finds it again, or the job is already pointed).
+ bool SourceFound() const;
  TSharedPtr<FS47FreeformDirector> Director;
  TSharedPtr<FS47FreeformWorld> Field;
  TSharedPtr<FS47CaseFieldTests> CaseField;
@@ -1189,6 +1212,7 @@ public:
 private:
  FString WorkActivities(FString* Card) const; // AvailableActivities without the letter
  FVector2D Aim=FVector2D::ZeroVector;FString AimJob;bool bAimLocked=false;
+ TSet<FString> FoundJobs; // TOM-TRACK-20261117 (SourceFound)
  FString ArrayJob; // D48-20261110: the job whose pointing the array and receiver last held (saved "arrayJob"; an older save has none)
  void ReleaseForNewJob(); // D48-20261110: a new job on the same target as the last starts from a released array and a stood-down receiver
  TSharedPtr<FS47CapturePlayer> LiveCapture,TapeCapture;

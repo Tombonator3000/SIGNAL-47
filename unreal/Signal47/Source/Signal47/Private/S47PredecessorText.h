@@ -36,6 +36,13 @@ namespace S47PredecessorText
  const TArray<FWalkieLine>& WalkieLines();
  // The line with that id; empty if there is none.
  FString WalkieLine(const TCHAR* Id);
+ // DALEHINT-20261117 (Tom: «la Dale komme med noe lurt / et hint» when the player calls him from the place he sent them to): his word
+ // at the place, by what he asked (Kind: FS47Predecessor::FDaleAsk) and, where it matters, the place's id or region ("farm",
+ // "caliche"). Where to look, what to listen for, what the gear does there: never what it is, never a mission's way through.
+ struct FAskLine{const TCHAR* Kind;const TCHAR* Place;const TCHAR* Line;};
+ const TArray<FAskLine>& AskLines();
+ // One of the lines for this ask (those for its place or region first, else its kind's), Pick choosing among them. Empty: none.
+ FString AskLine(const FString& Kind,const FString& Place,const FString& Region,int32 Pick);
  const FPerson* Person(const FString& Id);
  FString Letter(bool bOlderGame,const FString& Dated,const FString& Assess);
  // LOOP-R3A-20261116: how she assesses the station, the sheet in Monday's post after the new game's short first letter

@@ -192,6 +192,50 @@ FVector FS47MailBoxModel::Front() const{return FVector(PostX-1.25,Ground,PostZ+.
 FVector FS47MailBoxModel::Lid() const{return FVector(PostX-.2,Ground+1.32,PostZ);}
 
 // ---------- the carrier's car ----------
+namespace S47MailJeepLocal
+{
+ // Tools/mailjeep: prepare.py writes the FBX, import_mailjeep.py imports them here and checks the hubs below against its contract.
+ const TCHAR* const Parts[]={TEXT("Body"),TEXT("Beacon"),TEXT("Wheel_FL"),TEXT("Wheel_FR"),TEXT("Wheel_RL"),TEXT("Wheel_RR")};
+ FString PathOf(const TCHAR* Part){return FString::Printf(TEXT("/Game/Free/MailJeep/SM_MailJeep_%s.SM_MailJeep_%s"),Part,Part);}
+ // The hubs in the car's own centimetres (x to its right, y toward the back, z up, the middle of the ground under it) and the
+ // wheels' radius: the contract's metres.
+ const FVector Hubs[4]={FVector(-62.65,-128.94,35.42),FVector(62.65,-128.94,35.42),FVector(-62.65,100.24,35.42),FVector(62.65,100.24,35.42)};
+ constexpr double WheelRadius=.3542;
+ // Each slot of the body and wheels and its tone: white paint, the thin red and blue stripe, dark trim and frame, the cab's inside,
+ // chrome, dark glass, lamp glass, tail lights, the amber side lamps, tires and light gray wheels.
+ struct FSlot{const TCHAR* Name;uint32 Rgb;float Rough,Metal;};
+ const FSlot Slots[]={{TEXT("MJ_Paint"),0xe4e2da,.45f,.05f},{TEXT("MJ_StripeRed"),0xb3241c,.45f,.05f},{TEXT("MJ_StripeBlue"),0x1f3a78,.45f,.05f},
+  {TEXT("MJ_Trim"),0x2e3032,.65f,.3f},{TEXT("MJ_Interior"),0x3a3128,.85f,0.f},{TEXT("MJ_Chrome"),0xa9adae,.3f,.9f},{TEXT("MJ_Glass"),0x1a1e22,.12f,.2f},
+  {TEXT("MJ_Lamp"),0xd9d6c8,.3f,.1f},{TEXT("MJ_Tail"),0x7a1410,.4f,.05f},{TEXT("MJ_Amber"),0xc0561f,.3f,.05f},{TEXT("MJ_Tire"),0x1c1c1c,.92f,0.f},
+  {TEXT("MJ_Rim"),0xc4c2ba,.45f,.5f}};
+}
+bool FS47MailCarModel::BuildJeep(AS47Web* Web,USceneComponent* Base0,UMaterialInterface* Lit,UMaterialInterface* Light)
+{
+ namespace L=S47MailBoxLocal;namespace J=S47MailJeepLocal;
+ UStaticMesh* Meshes[UE_ARRAY_COUNT(J::Parts)]={};
+ for(int32 I=0;I<int32(UE_ARRAY_COUNT(J::Parts));++I)
+ {
+  const FString Path=J::PathOf(J::Parts[I]);
+  if(!L::Exists(*Path))return false;
+  Meshes[I]=LoadObject<UStaticMesh>(nullptr,*Path);
+  if(!Meshes[I])return false;
+ }
+ TMap<FName,UMaterialInterface*> Tones;
+ for(const J::FSlot& Slot:J::Slots)Tones.Add(FName(Slot.Name),L::Tone(Web,Lit,Slot.Rgb,Slot.Rough,Slot.Metal));
+ const auto Paint=[&](UStaticMeshComponent* Comp)
+ {
+  const TArray<FName> Names=Comp->GetMaterialSlotNames();
+  for(const FName& Name:Names)if(UMaterialInterface* const* Mat=Tones.Find(Name))if(*Mat)Comp->SetMaterial(Comp->GetMaterialIndex(Name),*Mat);
+ };
+ Paint(L::Part(Web,Base0,Meshes[0],nullptr,FTransform::Identity));
+ L::Part(Web,Base0,Meshes[1],Light,FTransform::Identity);
+ for(int32 I=0;I<4;++I)
+ {
+  UStaticMeshComponent* Comp=L::Part(Web,Base0,Meshes[2+I],nullptr,FTransform(J::Hubs[I]));
+  Paint(Comp);Wheels[I]=Comp;
+ }
+ return true;
+}
 bool FS47MailCarModel::Built() const{return Root.IsValid()&&For.IsValid();}
 bool FS47MailCarModel::Build(AS47Web* Web)
 {
@@ -209,6 +253,13 @@ bool FS47MailCarModel::Build(AS47Web* Web)
  if(Light)Light->SetVectorParameterValue(TEXT("Emissive"),S47Three::Hex(0xff8a1c));
  For=Web;BeaconMat=Light;
  auto* Base0=NewObject<USceneComponent>(Web);Base0->SetMobility(EComponentMobility::Movable);Base0->SetupAttachment(Web->GetRootComponent());Base0->RegisterComponent();Root=Base0;
+ for(auto& Ptr:Wheels)Ptr.Reset();
+ if(BuildJeep(Web,Base0,Lit,Light?static_cast<UMaterialInterface*>(Light):Lamp))
+ {
+  Show(false);
+  UE_LOG(LogTemp,Display,TEXT("S47: mail: the carrier's car is built (the postal jeep)"));
+  return true;
+ }
  // Metres in its own three-space: x to its right, y up, z toward the back; the nose at z -1.85.
  const auto Box=[&](UMaterialInterface* Mat,double X,double Y,double Z,double W,double H,double D)
  {
@@ -251,12 +302,18 @@ void FS47MailCarModel::Place(const FVector& At,double Pitch)
  USceneComponent* Base0=Root.Get();if(!Base0)return;
  double Mat[16];S47Three::Compose(At,S47Three::Euler(Pitch,0,0,TEXT("YXZ")),FVector::OneVector,Mat);
  Base0->SetWorldTransform(S47Three::MatToUE(Mat));
+ // The jeep's wheels roll with the way it has come: north is -z, a jump of more than a few metres is a new drive, not a turn.
+ if(bRolled&&FMath::Abs(LastAt.Z-At.Z)<3.)Roll=FMath::Fmod(Roll+(LastAt.Z-At.Z)/S47MailJeepLocal::WheelRadius,2.*UE_DOUBLE_PI);
+ LastAt=At;bRolled=true;
+ // A negative roll brings the top of the wheel toward the nose (-y in the car's own frame).
+ const FRotator Turn(0.,0.,-FMath::RadiansToDegrees(Roll));
+ for(const auto& Ptr:Wheels)if(USceneComponent* Wheel=Ptr.Get())Wheel->SetRelativeRotation(Turn);
 }
 void FS47MailCarModel::Show(bool bOn)
 {
  bShown=bOn;
  if(USceneComponent* Base0=Root.Get())Base0->SetVisibility(bOn,true);
- if(!bOn)Beacon(false);
+ if(!bOn){Beacon(false);bRolled=false;}
 }
 void FS47MailCarModel::Beacon(bool bOn)
 {

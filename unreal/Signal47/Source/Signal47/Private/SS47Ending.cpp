@@ -455,7 +455,7 @@ bool SS47Ending::SelfTest(TArray<FString>& Lines)
 	const TPair<FString, FString>* Models = Free.FindByPredicate([](const TPair<FString, FString>& R) { return R.Key.StartsWith(TEXT("3D models, CC BY")); });
 	TArray<FString> ModelLines;
 	if (Models) Models->Value.ParseIntoArray(ModelLines, TEXT("\n"));
-	Check(ModelLines.Num() == 48 && Free.ContainsByPredicate([](const TPair<FString, FString>& R) { return R.Value.Contains(TEXT("Vintage Liminal")); }), TEXT("the 48 CC BY models and the bought Vintage Liminal pack are credited"));
+	Check(ModelLines.Num() == 49 && Free.ContainsByPredicate([](const TPair<FString, FString>& R) { return R.Value.Contains(TEXT("Vintage Liminal")); }), TEXT("the 49 CC BY models (with the mail jeep) and the bought Vintage Liminal pack are credited"));
 	Check(Free[0].Value == TEXT("A night in New Mexico, 14 April 1986") && Free.Last().Value == TEXT("Everything in this story is invented. The comet was real."), TEXT("credits retain their original opening and closing text"));
 	return bOk;
 }

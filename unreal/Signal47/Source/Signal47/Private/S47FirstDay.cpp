@@ -105,7 +105,7 @@ double FS47Happenings::FirstBearing() const
 
 void FS47Happenings::EndFirstDay()
 {
- if(FirstDay.bMotors&&IsValid(M)&&IsValid(M->Audio)&&!IsEngineExitRequested())M->Audio->StopMotors();
+ if(FirstDay.bMotors&&IsValid(M)&&IsValid(M->Audio)&&!IsEngineExitRequested())M->Audio->StopMotors(TEXT("firstDay"));
  FirstDay.bMotors=false;FirstDay.Later.Reset();
 }
 
@@ -121,7 +121,7 @@ void FS47Happenings::StepFirstDay()
   TFunction<void()> Fn=MoveTemp(FirstDay.Later[I].Value);FirstDay.Later.RemoveAt(I);
   if(Fn)Fn();
  }
- if(FirstDay.bMotors&&Paced-FirstDay.MotorsAt>3&&!M->Web->DishesMoving()){if(M->Audio)M->Audio->StopMotors();FirstDay.bMotors=false;}
+ if(FirstDay.bMotors&&Paced-FirstDay.MotorsAt>3&&!M->Web->DishesMoving()){if(M->Audio)M->Audio->StopMotors(TEXT("firstDay"));FirstDay.bMotors=false;}
  if(Hour>=FirstFoundUntil+1.)return;
  // The clock went on a long way at once (a rest, a wait, a trip): what it passed was slept through.
  const bool bJumped=FirstDay.LastHour>=0&&Hour-FirstDay.LastHour>.5;
@@ -258,7 +258,7 @@ void FS47Happenings::TurnFirstArray(bool bFound)
  const bool bBurst=SiteOf(TEXT("burst"))!=nullptr;
  if(!bFound)
  {
-  if(M->Audio&&!FirstDay.bMotors){M->Audio->StartMotors();FirstDay.bMotors=true;FirstDay.MotorsAt=Paced;}
+  if(M->Audio&&!FirstDay.bMotors){M->Audio->StartMotors(TEXT("firstDay"));FirstDay.bMotors=true;FirstDay.MotorsAt=Paced;}
   // Dale's set breaks up while they move; then the printer, one line by itself.
   FS47TvProgramme::JamFor(.6,9.);
   if(M->Audio){FS47Sound P;P.At=FVector(-4,1,2);P.Gain=.3f;P.When=6.f;const FS47Play Line=M->Audio->Sfx(TEXT("printer"),P);if(Line&&M->Audio->Ctx.IsValid())Line.Src->Stop(M->Audio->Ctx->CurrentTime()+8.5);}

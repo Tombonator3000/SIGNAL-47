@@ -327,7 +327,7 @@ FS47MissionFacts FS47FarmScares::Facts()
  const double Clock=M->Freeform->Clock();F.Clock=Clock;F.Night=Visit();F.bNight=IsNight(Clock);
  F.bDriving=M->World&&M->World->bDriving;
  F.bOpen=Ready()&&!M->Freeform->InTutorial()&&F.bNight&&Visit()>0;
- F.bBusy=(M->Freeform->Director&&M->Freeform->Director->OtherDramatic())||(M->Freeform->Taken&&M->Freeform->Taken->Busy());
+ F.bBusy=(M->Freeform->Director&&M->Freeform->Director->OtherDramaticHere())||(M->Freeform->Taken&&M->Freeform->Taken->Busy()); // MISSION-WAIT-PLACE-20261117
  F.Near=[this](const FString& A,double R){return Near(A,R);};
  F.Gate=[this](const FS47MissionScene& Sc)->bool
  {

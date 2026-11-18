@@ -33,6 +33,7 @@ namespace
 	constexpr float Fill = 0.86f;       // how much of the view's height the glass takes
 	constexpr int32 VirtualSlot = 4;    // the screens' virtual user (Unreal's widget interaction uses 0)
 	int32 ActiveWorldScreens = 0;
+	int32 SettledWorldScreens = 0; // SCREEN-TALL-20261117
 	enum ERoute { RMove, RDown, RUp, RDouble, RWheel };
 
 	// a direction in Unreal's space as the walker's yaw and pitch (three.js: the camera looks down -z,
@@ -55,6 +56,8 @@ namespace
 }
 
 bool SS47ScreenView::AnyWorldScreenActive(){return ActiveWorldScreens>0;}
+bool SS47ScreenView::AnyWorldScreenSettled(){return SettledWorldScreens>0;}
+void SS47ScreenView::CountSettled(bool bOn){if(bOn==bCountedSettled)return;bCountedSettled=bOn;SettledWorldScreens+=bOn?1:-1;}
 bool SS47ScreenView::PictureContains(const FVector2D& P)
 {
 	if(!FMath::IsFinite(P.X)||!FMath::IsFinite(P.Y))return false;
@@ -134,6 +137,7 @@ SS47ScreenView::~SS47ScreenView()
 {
 	ReleasePointer();
 	if(bCountedActive){--ActiveWorldScreens;bCountedActive=false;}
+	CountSettled(false);
 	if (!bWorld) return;
 	if (bStarted && !bLeft)
 	{
@@ -190,12 +194,36 @@ void SS47ScreenView::SetScreen(const TSharedRef<SWidget>& InContent, const TShar
 	];
 }
 
+void SS47ScreenView::SetParked(bool bOn)
+{
+	if (bParked == bOn) return;
+	bParked = bOn;
+	if (bOn)
+	{
+		// the button that opened the paper is let go on the glass as well, and the real pointer is free for the paper
+		Held.Reset();
+		if (FSlateApplication::IsInitialized())
+		{
+			if (User.IsValid()) FSlateApplication::Get().ReleaseAllPointerCapture(User->GetUserIndex());
+			if (HasMouseCapture()) FSlateApplication::Get().ReleaseAllPointerCapture();
+		}
+		LeaveGraceUntil = 0;
+	}
+	else LeaveGraceUntil = FPlatformTime::Seconds() + .6;
+}
+
+bool SS47ScreenView::LeaveKeyCounts(const FKeyEvent& E) const
+{
+	return !bParked && !E.IsRepeat() && FPlatformTime::Seconds() >= LeaveGraceUntil;
+}
+
 void SS47ScreenView::Leave()
 {
 	if (bLeft) return;
 	if (bWorld && bStarted)
 	{
 		bLeaving = true;
+		CountSettled(false); // (the moment the step back begins)
 		return;
 	}
 	Finish();
@@ -207,6 +235,7 @@ void SS47ScreenView::Finish()
 	bLeft = true;
 	ReleasePointer();
 	if(bCountedActive){--ActiveWorldScreens;bCountedActive=false;}
+	CountSettled(false);
 	if (bStarted)
 	{
 		if (AS47Walker* W = Walker.Get()) W->CameraOverride = Before;
@@ -258,6 +287,7 @@ void SS47ScreenView::Tick(const FGeometry& G, const double InCurrentTime, const 
 		UE_LOG(LogTemp, Display, TEXT("S47: screen %d in use on the glass (%.0f x %.0f cm)"), Screen, Size.X, Size.Y);
 	}
 	T = bLeaving ? FMath::Max(0.f, T - Dt / StepSecs) : FMath::Min(1.f, T + Dt / StepSecs);
+	CountSettled(!bLeaving && !bParked && T >= 1.f);
 	HoldPointer();
 	// D48-20261110 (D46-21): while the camera is still going up to the glass or back, the glass slides under a pointer that sends no
 	// move of its own, so the screen kept showing the pointer where the glass had been (the sky plot's reticle stood off from the
@@ -358,6 +388,7 @@ FWidgetPath SS47ScreenView::PathAt(const FVector2D& Px) const
 
 FReply SS47ScreenView::Route(const FGeometry& G, const FPointerEvent& E, int32 Kind)
 {
+	if (bParked) return FReply::Handled().ReleaseMouseCapture();
 	if (!bWorld || !bStarted || bLeft || !User.IsValid()) return FReply::Unhandled();
 	FVector2D Px(-PicW, -PicH);
 	const bool bRay = ToPicture(G, E.GetScreenSpacePosition(), Px);
@@ -385,6 +416,8 @@ FReply SS47ScreenView::Route(const FGeometry& G, const FPointerEvent& E, int32 K
 	default: App.RouteMouseWheelOrGestureEvent(Path, V, nullptr); break;
 	}
 	bForwarding = false;
+	// OPS-READ-20261117: the click opened a paper over the screen (SetParked): it keeps neither the pointer nor the button
+	if (bParked) return FReply::Handled().ReleaseMouseCapture();
 	// the real pointer stays with the screen while a button is held (a drag that leaves the window)
 	if (Kind == RDown || Kind == RDouble) return FReply::Handled().CaptureMouse(SharedThis(this));
 	if (Kind == RUp && Held.IsEmpty()) return FReply::Handled().ReleaseMouseCapture();
@@ -429,9 +462,10 @@ FReply SS47ScreenView::OnKeyDown(const FGeometry& G, const FKeyEvent& E)
 	if (bForwarding) return FReply::Unhandled();
 	const FKey K = E.GetKey();
 	// (use's other key, Enter, and Space press the key chosen on the screen)
+	if (bParked) return FReply::Unhandled(); // (OPS-READ-20261117: the paper over it has the keys)
 	if (K == EKeys::Escape || K == EKeys::Gamepad_FaceButton_Right || (bUseLeaves && !K.IsGamepadKey() && S47Keys::Is(TEXT("use"), K) && K != EKeys::Enter && K != EKeys::SpaceBar))
 	{
-		Leave();
+		if (LeaveKeyCounts(E)) Leave();
 		return FReply::Handled();
 	}
 	if (!bWorld) return FReply::Unhandled();
@@ -445,6 +479,8 @@ FReply SS47ScreenView::OnKeyDown(const FGeometry& G, const FKeyEvent& E)
 
 FReply SS47ScreenView::OnKeyUp(const FGeometry& G, const FKeyEvent& E)
 {
+	if (bParked) return FReply::Unhandled();
+	LeaveGraceUntil = 0; // (the key that put the paper down is up)
 	if (bForwarding || !bWorld || !User.IsValid()) return FReply::Unhandled();
 	bForwarding = true;
 	FSlateApplication::Get().ProcessKeyUpEvent(FKeyEvent(E.GetKey(), E.GetModifierKeys(), User->GetUserIndex(), E.IsRepeat(), E.GetCharacter(), E.GetKeyCode()));
@@ -454,6 +490,7 @@ FReply SS47ScreenView::OnKeyUp(const FGeometry& G, const FKeyEvent& E)
 
 FReply SS47ScreenView::OnKeyChar(const FGeometry& G, const FCharacterEvent& E)
 {
+	if (bParked) return FReply::Unhandled();
 	if (bForwarding || !bWorld || bLeaving || !User.IsValid()) return FReply::Unhandled();
 	bForwarding = true;
 	FSlateApplication::Get().ProcessKeyCharEvent(FCharacterEvent(E.GetCharacter(), E.GetModifierKeys(), User->GetUserIndex(), E.IsRepeat()));

@@ -13,6 +13,7 @@
 #include "S47UI.h"
 #include "S47Audio.h"
 #include "S47FieldRadio.h"
+#include "S47Predecessor.h"
 #include "S47Script.h"
 #include "S47Dossier.h"
 
@@ -139,7 +140,7 @@ void FS47MissionMine::Step(double Dt,int32 AldLevel,int32 AldNight)
  FS47MissionFacts F;F.Clock=Clock;F.Night=FS47FreeformSession::NightOf(Clock);F.bNight=S47MMine::IsNight(Clock);
  F.bDriving=M->World&&M->World->bDriving;
  F.bOpen=!M->Freeform->InTutorial()&&Opens(M->Freeform->Seed(),F.Night,S47MMine::NightHour(Clock),AldLevel,AldNight);
- F.bBusy=M->Freeform->Director&&M->Freeform->Director->OtherDramatic();
+ F.bBusy=M->Freeform->Director&&M->Freeform->Director->OtherDramaticHere(); // MISSION-WAIT-PLACE-20261117
  F.Near=[this](const FString& A,double R){return Near(A,R);};
  F.Gate=[this,Clock,Night=F.Night](const FS47MissionScene& Sc)->bool
  {
@@ -153,7 +154,10 @@ void FS47MissionMine::Step(double Dt,int32 AldLevel,int32 AldNight)
   St.Vars.Add(TEXT("openNight"),F.Night);
   UE_LOG(LogS47MissionMine,Display,TEXT("S47 mission esperanza: opens (night %d, %s; Alderete's report night %d)"),F.Night,*S47MMine::Clock(Clock),AldNight);
   Toast(S47MMine::Say::Opens,8);
-  if(M->FieldRadio&&M->FieldRadio->HearsDale())M->FieldRadio->Message(FString(TEXT("DALE: "))+S47MMine::Say::DaleOpens);
+  // DALEHINT-20261117: said, he has a word for the line shack when called from there (how to listen, never where it goes next)
+  FVector2D Shack;
+  if(M->FieldRadio&&M->FieldRadio->HearsDale()&&M->FieldRadio->Message(FString(TEXT("DALE: "))+S47MMine::Say::DaleOpens)&&AnchorAt(TEXT("shack"),Shack))
+   FS47Predecessor::NoteAsk(M,FS47Predecessor::AskAt(M,TEXT("shack"),TEXT("shack"),true,Shack.X,Shack.Y,40));
  }
  switch(R)
  {

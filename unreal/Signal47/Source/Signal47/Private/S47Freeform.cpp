@@ -28,6 +28,7 @@
 #include "S47Attention.h"
 #include "S47DoorLoop.h"
 #include "S47SaroKnows.h"
+#include "S47SaroLocks.h"
 #include "S47PinBoard.h"
 #include "S47Enlarger.h"
 #include "S47Darkroom.h"
@@ -122,6 +123,7 @@
 
 namespace
 {
+ const TCHAR* const MotorKey=TEXT("freeform"); // PT-DISHMOTOR-20261117: this session's own request on the shared motor voice
  constexpr double SecondsPerDay=86400., RealDay=1800., RealNight=2700.;
  constexpr double PulsarPeriod=1.1879;
  bool UseCapturedSound(const S47CaptureSound::FTrack* Capture,bool NoSound) { return !NoSound&&Capture&&Capture->Playable(); }
@@ -226,6 +228,7 @@ void FS47FreeformSession::Begin(const S47J::FObj& Saved,bool bLethal,bool bOneNi
  Work.Reset();Findings.Reset();FindingDays.Reset();MysterySteps={0,0,0};Upgrades={false,false,false};SavedAngles.Reset();bRestoreAngles=false;Feedback.Empty();PhenomenonId.Empty();
  LoadBinder(Saved); // RECORDS-BINDER: when each packet went in ("binderFiled"); a save from before has none
  FieldSources.Begin(S47J::Obj(Saved,TEXT("sources"))); // FIELD-SOURCES-20261114 trinn 1 (optional; an older save: an empty register). Before the happenings, which draw the night's lead
+ S47SaroLocks::Load(M,Saved); // TOM-LOCKS-20261117: which of SARO's doors are locked ("doorLocks"; a new game, an older save: none)
  S47LocationCards::Load(this,Saved); // critic 12 Nov: today's location cards ("locationCards"; a save from before has none)
  if(Saved)
  {
@@ -754,6 +757,7 @@ FVector2D FS47FreeformSession::AimAzEl()
   double Az=0,El=0;int32 N=0;
   for(int32 I=0;I<M->Web->DishCount();++I)if(M->Web->DishRemoteAvailable(I)){Az+=M->Web->DishAz(I);El+=M->Web->DishEl(I);++N;}
   AimJob=J->Id;Aim=N?FVector2D(FMath::Clamp(Az/N,0.,180.),FMath::Clamp(El/N,0.,90.)):FVector2D(90,45);bAimLocked=AimOnTarget();
+  if(bAimLocked)FoundJobs.Add(J->Id); // TOM-TRACK-20261117
  }
  return Aim;
 }
@@ -779,6 +783,12 @@ void FS47FreeformSession::SetAim(FVector2D AzEl)
  if(bOn)Aim=FVector2D(FMath::Clamp(TargetAz(),0.,180.),FMath::Clamp(TargetEl(),0.,90.)); // Settles on the source.
  if(bOn&&!bAimLocked&&M&&M->Audio)M->Audio->Beep(1320.f,.12f,.16f);
  bAimLocked=bOn;
+ if(bOn)FoundJobs.Add(CurrentJob()->Id); // TOM-TRACK-20261117: found stays found for this job
+}
+bool FS47FreeformSession::SourceFound()const
+{
+ const FJob* J=CurrentJob();
+ return J&&(FoundJobs.Contains(J->Id)||AimOnTarget()||J->Stage>=EJobStage::Pointed);
 }
 bool FS47FreeformSession::PointReady()const
 {
@@ -939,7 +949,7 @@ void FS47FreeformSession::Step(double Dt)
  if(Hide)Hide->Step(D); // N1110
  if(Attention&&!Held())Attention->Step(D); // N1110
  if(DoorLoop&&!Held())DoorLoop->Step(D); // N1110 (N1110-6)
- if(SaroKnows&&!Held())SaroKnows->Step(D); // SARO-KNOWS-20261114
+ if(SaroKnows){SaroKnows->StepCall(Dt);if(!Held())SaroKnows->Step(D);} // SARO-KNOWS-20261114; NUMBER-CALL-20261117: the call goes on with the line's panel open
  if(IndoorDread)IndoorDread->Step(D);
  if(FarmNight)FarmNight->Step(D);
  if(HouseDoors)HouseDoors->Step(D);
@@ -1068,9 +1078,14 @@ void FS47FreeformSession::StepPrinter(double Dt)
  if(Audible&&!bPrinterFeedback){M->Audio->Loop(TEXT("ffPrinter"),TEXT("printer"),.8f,M->Web->PropLocation(TEXT("printer")));bPrinterFeedback=true;}
  else if(!Audible)StopPrinterFeedback();
 }
+double FS47FreeformSession::MotorHeard(double Dist,int32 Turning)
+{
+ const double Floor=MotorFloor*FMath::Clamp(Turning/10.,0.,1.); // no distance: the array turning, heard all over SARO
+ return FMath::Max(Floor,FMath::IsFinite(Dist)?MotorNear*FS47FreeformWorld::GenHeard(FMath::Max(0.,Dist),false):0.);
+}
 void FS47FreeformSession::StopEquipmentFeedback()
 {
- if(bMotorFeedback&&!IsEngineExitRequested()&&!IsGarbageCollecting()&&IsValid(M)&&!M->HasAnyFlags(RF_BeginDestroyed|RF_FinishDestroyed)&&IsValid(M->Audio))M->Audio->StopMotors();
+ if(bMotorFeedback&&!IsEngineExitRequested()&&!IsGarbageCollecting()&&IsValid(M)&&!M->HasAnyFlags(RF_BeginDestroyed|RF_FinishDestroyed)&&IsValid(M->Audio))M->Audio->StopMotors(MotorKey);
  bMotorFeedback=false;
 }
 void FS47FreeformSession::CommandFeedback()
@@ -1085,12 +1100,18 @@ void FS47FreeformSession::StepEquipmentFeedback()
  const bool Available=M&&M->Web&&M->Web->IsLoaded()&&M->Web->Area()==TEXT("saro")&&M->World&&M->World->Area==TEXT("saro")&&M->Mode==US47Main::EMode::Play&&!ArrayMotionHeld()&&HasPower();
  TArray<FVector2D> Current;
  if(M&&M->Web&&M->Web->IsLoaded())for(int32 I=0;I<M->Web->DishCount();++I)Current.Add({M->Web->DishAz(I),M->Web->DishEl(I)});
- bool Moved=false;
- if(Available&&Current.Num()==FeedbackEncoders.Num())for(int32 I=0;I<Current.Num();++I)Moved|=EncoderChanged(FeedbackEncoders[I],Current[I]);
+ bool Moved=false;double Nearest=TNumericLimits<double>::Max();int32 Turning=0;
+ if(Available&&Current.Num()==FeedbackEncoders.Num())for(int32 I=0;I<Current.Num();++I)if(EncoderChanged(FeedbackEncoders[I],Current[I]))
+ {
+  Moved=true;++Turning; // PT-DISHMOTOR-20261117: the motor is heard from the nearest dish that turns, not everywhere at once
+  if(M->Player)Nearest=FMath::Min(Nearest,FVector2D(M->Player->Pos.X-M->Web->DishX(I),M->Player->Pos.Z-M->Web->DishZ(I)).Size());
+ }
  // Rebaseline even while held: restoring an encoder pose or returning to SARO
  // must not sound like a movement that occurred in front of the player.
  FeedbackEncoders=MoveTemp(Current);
- if(Moved&&M->Audio&&!bMotorFeedback){M->Audio->StartMotors();bMotorFeedback=true;}
+ const double Heard=Moved?MotorHeard(M&&M->Player?Nearest:0.,Turning):0.;
+ if(Moved&&M->Audio&&!bMotorFeedback){M->Audio->StartMotors(MotorKey,Heard);bMotorFeedback=true;}
+ else if(Moved&&M->Audio)M->Audio->MotorLevel(MotorKey,Heard);
  else if(!Moved)StopEquipmentFeedback();
  if(Field)
  {
@@ -1391,7 +1412,10 @@ bool FS47FreeformSession::StartAcquisition()
  ActualAz/=FMath::Max(1,Available);J->ReceivedLevel=BeamLevel(ActualAz,TargetAz()+(J->Phenomenon==TEXT("wrong_source")?.5:0));
  J->RecordingSoundVersion=2;J->RecordingGain=FMath::Clamp(M->Story->Rx.Gain,0.,100.);J->RecordingBandwidth=FMath::Clamp(M->Story->Rx.Bandwidth,0.,100.);
  J->RecordingQuality=FMath::Clamp(M->Story->Rx.Quality(EffectiveProfile(*J))*ReceiverReception(),0.,1.);
- if(!FParse::Param(FCommandLine::Get(),TEXT("NoSound"))&&J->Source==1&&J->Day==1&&J->Slot==1&&J->CaseTest<0&&FMath::IsNearlyEqual(SourceSeconds(),18.,1e-6))
+ // CAPTURE-ANY-NIGHT-20261118: every night's pulsar card (slot 1, 18 s, the capture track's length) keeps its own receiver sound, not
+ // only the first night's: Continue (Source==1), the control (StartControl) and the anomaly (SetAnomaly, today's slot 1) already
+ // take any day's pulsar. Day 1 alone dated from before day-1 cards lapsed at 08:00.
+ if(!FParse::Param(FCommandLine::Get(),TEXT("NoSound"))&&J->Source==1&&J->Slot==1&&J->CaseTest<0&&FMath::IsNearlyEqual(SourceSeconds(),18.,1e-6))
  {J->CaptureOriginal.Begin(J->Id+TEXT("/original"),false,J->TraceTicks);if(LiveCapture)LiveCapture->Stop();}
  bCrossRunning=J->Source==0;CrossPoint=0;IntegrationPulse=0;if(bCrossRunning)PointCross();
  if(PlainAnomaly(*J)){DetectedJob=J->Id;Changed(TEXT("ANOMALY DETECTED. RECEIVER (centre PC): Recording. Let the take run to the end, then RETAIN TAKE on the RECORD tab."),S47Feedback::TierOf(S47Feedback::EEvent::AnomalyDetected));return true;}
@@ -2527,7 +2551,9 @@ void FS47FreeformSession::OpenOperations()
   {
    const auto P=EffectiveProfile(*J);
    D.Add(T::Heading(FS47Observing::Runs()[J->Source].Source,44));
-   D.Add(T::Value(TEXT("AZ"),FString::Printf(TEXT("%.1f°"),TargetAz())));D.Add(T::Value(TEXT("EL"),FString::Printf(TEXT("%.1f°"),TargetEl())));
+   // TOM-TRACK-20261117: the card gives the source, not where it stands in the sky; that is found by ear at TRACKING
+   const bool bFound=SourceFound();
+   D.Add(T::Value(TEXT("AZ"),bFound?FString::Printf(TEXT("%.1f°"),TargetAz()):FString(TEXT("--- (BY EAR)"))));D.Add(T::Value(TEXT("EL"),bFound?FString::Printf(TEXT("%.1f°"),TargetEl()):FString(TEXT("---"))));
    D.Add(T::Value(TEXT("FREQUENCY"),FString::Printf(TEXT("%.3f MHz"),P.F)));D.Add(T::Value(TEXT("INTEGRATION"),FString::Printf(TEXT("%.0f s"),SourceSeconds())));
    if(!J->bPaid)D.Add(T::Value(TEXT("PAYS NOW"),FString::Printf(TEXT("$%d%s%s"),JobPay(*J),J->bDocked?TEXT(" / HALF RATE"):DayNumber-J->Day>1?TEXT(" / LATE"):TEXT(""),
     RulesLive()&&!TrainingCard(*J)&&!CleanBonusFor(*J)?TEXT(" / FIX BY ASSIST / NO CLEAN BONUS"):RulesLive()&&!TrainingCard(*J)&&J->Stage<EJobStage::Recorded?*FString::Printf(TEXT(" / +$%d IF THE RECORDING READS"),CleanBonus):TEXT("")))); // LOOP-CAREFUL-PAYS-20261113
@@ -2641,7 +2667,7 @@ static constexpr int32 PhotoStrip=6; // D48-20261110: frames on one contact stri
 bool FS47FreeformSession::FieldRecordDue(const FS47AlbumShot& P) const
 {
  if(P.bUnavailable||P.Url.IsEmpty()||!P.Enlarged.IsEmpty()||NightPhotoRegistered(P.Id))return false;
- if(!P.Text.StartsWith(TEXT("Trip camera"))&&NightPhotoFrom(P.Clock).IsEmpty())return false;
+ if(!P.Text.StartsWith(TEXT("Trip camera"))&&NightPhotoShows(P.Clock,P.Targets).IsEmpty())return false; // TOM-PHOTOCLAIM-20261117: its subject in the frame
  return !Director||!Director->PhotoClaims().ContainsByPredicate([&P](const auto& C){return C.PhotoId==P.Id;});
 }
 bool FS47FreeformSession::PhotoDeskDue() const
@@ -2746,6 +2772,7 @@ void FS47FreeformSession::PhotoDeskRows(TArray<TSharedRef<SWidget>>& Rows)
 void FS47FreeformSession::OpenPhotos()
 {
  if(!RequirePower()||!M||!M->UI)return;
+ if(Enlarger)Enlarger->DevelopedAll(); // DEVELOP-FINDS-20261117: frames developed before the developing brought small things out
  static const TArray<FS47AlbumShot> None;
  const TArray<FS47AlbumShot>& Shots=M->Night&&M->Night->Album?M->Night->Album->Shots():None;
  auto Lost=[](const FS47AlbumShot& P){return P.bUnavailable||P.Url.IsEmpty();};
@@ -2776,26 +2803,22 @@ void FS47FreeformSession::OpenPhotos()
  {
   const FS47AlbumShot& P=Shots[Pick];const bool bRead=!Lost(P)&&P.IsDeveloped();
   const int32 Seconds=int32(FMath::Fmod(FMath::Max(0.,P.Clock),86400.)),Day=FMath::Max(1,int32(FMath::FloorToDouble((P.Clock-28800.)/86400.))+1);
-  const auto* Claim=Director?Director->PhotoClaims().FindByPredicate([&P](const auto& K){return K.PhotoId==P.Id;}):nullptr;
+  // DEVELOP-FINDS-20261117: a frame may be the photograph of more than one claim (one the developing brought out): the unpaid one first
+  const auto* Claim=Director?Director->PhotoClaims().FindByPredicate([&P](const auto& K){return K.PhotoId==P.Id&&!K.bPaid;}):nullptr;
+  if(!Claim&&Director)Claim=Director->PhotoClaims().FindByPredicate([&P](const auto& K){return K.PhotoId==P.Id;});
   const bool bClaimDue=Claim&&!Claim->bPaid&&bRead,bRecordDue=!Claim&&bRead&&FieldRecordDue(P);
-  // the place in plain words: the album writes "DAY 2 / Service yard"; a frame of one named thing ("Alderete farm.") puts its name first
-  FString Where=P.Place;int32 Slash=INDEX_NONE;
-  if(Where.StartsWith(TEXT("DAY "))&&Where.FindChar(TEXT('/'),Slash))Where=Where.Mid(Slash+1).TrimStartAndEnd();
+  // the place in plain words (FS47Places::PhotoPlaceLine); TOM-PHOTOCLAIM-20261117: a place of the land in the frame is named itself,
+  // the same place its claim names (FramePlace), not the area the truck stands in
   FString Named=P.Text;if(Named.EndsWith(TEXT(".")))Named.LeftChopInline(1);
   const bool bOneName=bRead&&!Named.IsEmpty()&&Named.Len()<=24&&!Named.Contains(TEXT(" and "))&&!Named.Contains(TEXT(","))&&!Named.StartsWith(TEXT("Trip camera"))&&!Named.StartsWith(TEXT("Too dark"));
-  if(bOneName&&!Where.Equals(Named,ESearchCase::IgnoreCase))
-  {
-   if(Where.Len()>1&&FChar::IsLower(Where[1]))Where[0]=FChar::ToLower(Where[0]);
-   Where=Where.IsEmpty()?Named:Named+TEXT(", ")+Where;
-  }
-  if(Where.IsEmpty())Where=TEXT("Not recorded");
+  const FString Where=FS47Places::PhotoPlaceLine(P.Place,P.Text,bRead,bRead?FS47Places::FramePlace(P.Targets,Claim?Claim->Id:FString()):FString());
   // what the station has put to the frame: its claim, the night's record it is from, or what the camera saw
   FString Shows;
   if(Lost(P))Shows=TEXT("Nothing to read; the original is gone.");
   else if(!P.IsDeveloped())Shows=TEXT("Nothing read yet; the film is not developed.");
   else if(Claim)Shows=Claim->Title;
   else if(P.Text.StartsWith(TEXT("Trip camera")))Shows=P.Text;
-  else if(const FString Record=NightPhotoFrom(P.Clock);!Record.IsEmpty()){int32 Dot=INDEX_NONE;Shows=TEXT("From the night's record: ")+(Record.FindLastChar(TEXT('.'),Dot)?Record.Mid(Dot+1):Record).Replace(TEXT("-"),TEXT(" ")).Replace(TEXT("_"),TEXT(" "));}
+  else if(const FString Record=NightPhotoShows(P.Clock,P.Targets);!Record.IsEmpty()){int32 Dot=INDEX_NONE;Shows=TEXT("From the night's record: ")+(Record.FindLastChar(TEXT('.'),Dot)?Record.Mid(Dot+1):Record).Replace(TEXT("-"),TEXT(" ")).Replace(TEXT("_"),TEXT(" "));}
   else if(!bOneName&&!P.Text.IsEmpty())Shows=P.Text;
   else Shows=TEXT("Nothing registered.");
   if(bRead&&P.bOdd)Shows+=TEXT(" Operator mark: something is in this frame.");
@@ -2811,8 +2834,8 @@ void FS47FreeformSession::OpenPhotos()
    if(!P.IsDeveloped())return T::Button(TEXT("GO TO THE DARKROOM"),[StandUp]{StandUp(TEXT("PHOTO LAB / Develop, fix and collect the film at the wet bench."));},true);
    if(bClaimDue){const FString ClaimId=Claim->Id;return T::Button(FString::Printf(TEXT("REGISTER / $%d"),Claim->Reward),[this,ClaimId]{if(Director)Director->RegisterPhotoClaim(ClaimId);OpenPhotos();},true,CanRegisterPhotoEvidence(),PhotoWhy());}
    if(bRecordDue){const FString ShotId=P.Id;return T::Button(FString::Printf(TEXT("REGISTER RECORD / $%d"),int32(FieldRecordPay)),[this,ShotId]{if(Director)Director->RegisterFieldRecord(ShotId);OpenPhotos();},true,CanRegisterPhotoEvidence(),PhotoWhy());}
-   if(P.Enlarged.IsEmpty())return T::Button(TEXT("MAKE A PRINT"),[StandUp]{StandUp(TEXT("DARKROOM / Put this frame in the enlarger for a print."));},true);
-   return T::Small(TEXT("A print. Nothing further to do with it here."));
+   // DEVELOP-FINDS-20261117 (Tom): what the enlarger could find, the developing has found; no print to make for it
+   return T::Small(P.Enlarged.IsEmpty()?TEXT("Developed. Nothing on it for OPS to register."):TEXT("A print. Nothing further to do with it here."));
   }();
   auto Fact=[](const FString& Name,const FString& Shown){return S47Kit::Col({T::Small(Name),T::Text(Shown)},0);};
   TArray<S47Kit::FW> Facts;
@@ -2854,18 +2877,23 @@ void FS47FreeformSession::OpenTracking()
  if(!RequirePower()||!M||!M->UI||!M->Web)return;
  if(!CurrentJob()){if(SaroKnows&&SaroKnows->PlotOpen())OpenBearingPlot();return;} // LOOP-R5A-20261117: the plot needs no job
  const auto P=EffectiveProfile(*CurrentJob());const FString Name=FS47Observing::Runs()[CurrentJob()->Source].Source;
+ // TOM-TRACK-20261117 (Tom, d98: «den gule sirkelen gjør det for lett ... SOURCE kommer først når du har funnet riktig sted»): the
+ // source's place (ring, AZ / EL figures, TARGET box) is shown once it is found: the marker on it, or the array already pointed there.
+ // Until then the player hunts by the search tick (drag over the plot, or the AZ / EL keys, which tick too).
+ auto Found=[this]{return SourceFound();};
+ auto Hidden=[this,Found](double V){return Found()?FString::Printf(TEXT("%.1f°"),V):FString(TEXT("---"));};
  auto ArrayAzEl=[this]{double Az=0,El=0;int32 N=0;for(int32 I=0;I<M->Web->DishCount();++I)if(M->Web->DishRemoteAvailable(I)){Az+=M->Web->DishAz(I);El+=M->Web->DishEl(I);++N;}return N?FVector2D(Az/N,El/N):FVector2D(0,0);};
  auto Source=T::Panel(TEXT("SOURCE"),S47Kit::Col({T::Value(TEXT("TARGET"),Name,true),T::Value(TEXT("FREQ"),FString::Printf(TEXT("%.3f MHz"),P.F)),
-  T::Value(TEXT("AZ"),TAttribute<FString>::CreateLambda([this]{return FString::Printf(TEXT("%.1f°"),TargetAz());})),T::Value(TEXT("EL"),TAttribute<FString>::CreateLambda([this]{return FString::Printf(TEXT("%.1f°"),TargetEl());}))}),true);
+  T::Value(TEXT("AZ"),TAttribute<FString>::CreateLambda([this,Hidden]{return Hidden(TargetAz());})),T::Value(TEXT("EL"),TAttribute<FString>::CreateLambda([this,Hidden]{return Hidden(TargetEl());}))}),true);
  auto Done=[this]{const FJob* J=CurrentJob();if(!J||J->Source!=0)return 0;return J->Stage>=EJobStage::Chart?5:bCrossRunning?CrossPoint:0;};
  auto Cal=T::Panel(TEXT("CALIBRATION / 5-POINT"),S47Kit::Col({T::FivePoint(Done,[this]{return bCrossRunning;},[this]{return CurrentJob()&&CurrentJob()->Source==0;}),
   T::Value(TEXT("PROGRESS"),TAttribute<FString>::CreateLambda([Done]{return FString::Printf(TEXT("%d / 5"),Done());}))}),true);
- auto Nudge=[this](double Az,double El){return [this,Az,El]{const FVector2D A=AimAzEl();SetAim(FVector2D(A.X+Az,A.Y+El));};};
- auto Plot=T::Panel(FString::Printf(TEXT("AZ / EL PLOT (TARGET %s)"),*Name),S47Kit::Col({T::SkyPlot([this]{return AimAzEl();},ArrayAzEl,Name,[this](FVector2D At){SetAim(At);},[this]{return AimOnTarget();},[this]{return FVector2D(TargetAz(),TargetEl());}),
+ auto Nudge=[this](double Az,double El){return [this,Az,El]{const FVector2D A=AimAzEl();SetAim(FVector2D(A.X+Az,A.Y+El));T::Probe(float(AimNearness(Aim)));};};
+ auto Plot=T::Panel(FString::Printf(TEXT("AZ / EL PLOT (TARGET %s)"),*Name),S47Kit::Col({T::SkyPlot([this]{return AimAzEl();},ArrayAzEl,Name,[this](FVector2D At){SetAim(At);},[this]{return AimOnTarget();},[this,Found]{return Found()?FVector2D(TargetAz(),TargetEl()):FVector2D(-1,-1);}),
   // Without a mouse: 5° steps always land within the marker's 3° of the source.
   T::Columns({{1.f,T::Button(TEXT("AZ -5"),Nudge(-5,0))},{1.f,T::Button(TEXT("AZ +5"),Nudge(5,0))},{1.f,T::Button(TEXT("EL -5"),Nudge(0,-5))},{1.f,T::Button(TEXT("EL +5"),Nudge(0,5))}},6)}),true);
  auto Current=T::Panel(TEXT("CURRENT (ARRAY)"),S47Kit::Col({T::Value(TEXT("AZ"),TAttribute<FString>::CreateLambda([ArrayAzEl]{return FString::Printf(TEXT("%.1f°"),ArrayAzEl().X);}),true),T::Value(TEXT("EL"),TAttribute<FString>::CreateLambda([ArrayAzEl]{return FString::Printf(TEXT("%.1f°"),ArrayAzEl().Y);}),true)}),true);
- auto Target=T::Panel(TEXT("TARGET"),S47Kit::Col({T::Value(TEXT("AZ"),TAttribute<FString>::CreateLambda([this]{return FString::Printf(TEXT("%.1f°"),TargetAz());}),true),T::Value(TEXT("EL"),TAttribute<FString>::CreateLambda([this]{return FString::Printf(TEXT("%.1f°"),TargetEl());}),true)}),true);
+ auto Target=T::Panel(TEXT("TARGET"),S47Kit::Col({T::Value(TEXT("AZ"),TAttribute<FString>::CreateLambda([this,Hidden]{return Hidden(TargetAz());}),true),T::Value(TEXT("EL"),TAttribute<FString>::CreateLambda([this,Hidden]{return Hidden(TargetEl());}),true)}),true);
  TArray<S47Kit::FW> Right={Current,Target,
   // R8A-20261117 (the terminal critic: the orange box wrapped into six lines and pushed POINT ARRAY's reason off the glass): the
   // state alone in the box, the array's count and rate on one small line under it (the repair itself is ARRAY's to say)
@@ -2885,8 +2913,15 @@ void FS47FreeformSession::OpenTracking()
  TArray<S47Kit::FW> Rows;
  // R8A-20261117: the right column a little wider, so POINT ARRAY's reason takes two lines and not four
  Rows.Add(T::Columns({{.26f,S47Kit::Col({Source,Cal})},{.44f,Plot},{.30f,S47Kit::Col(Right)}},12));
- Rows.Add(T::Small(TEXT("Watch the actual dishes through the window. Up to three isolated antennas permit slower acquisition (24/27: 79% rate); fewer than 24 block array measurements until repaired.")));
- OpenTerminal(2,TEXT("TRACKING / ARRAY CONTROL"),S47Kit::Col(Rows),true);
+ {
+  // PT-RATECURVE-20261117: the numbers from the rate itself, not written in (with the wear on, six is the least and each repair is faster)
+  const bool bWear=Field&&Field->ArrayWear().bActive;const int32 Least=bWear?FS47ArrayWear::MinDishes:24,Now=AvailableDishCount();
+  auto Rate=[bWear](int32 N){return 100*(bWear?FS47ArrayWear::RateForCount(N):MeasurementRateForCount(N));};
+  Rows.Add(T::Small(FString::Printf(TEXT("Watch the actual dishes through the window. Fewer antennas mean slower acquisition (%d/27 now: %.0f%% rate; %d/27: %.0f%%; 27/27: 100%%); fewer than %d block array measurements until repaired."),Now,Rate(Now),Least,Rate(Least),Least)));
+ }
+ const FString Page=TEXT("TRACKING / ARRAY CONTROL");
+ T::HideTitleTab(Page); // TOM-TRACK-20261117: no «TRACKING / ARRAY CONTROL» box under SARO TRACKING
+ OpenTerminal(2,Page,S47Kit::Col(Rows),true);
 }
 // LOOP-R5A-20261117 (paper test: «oppdagelsen gjøres for spilleren»): April's figure is the player's to plot. The dial is its own,
 // 0 to 359 (the array's plot stops at 180), in the same 5-degree steps; within 5 of the file's figure the circle is pencilled, once.
@@ -3222,7 +3257,7 @@ void FS47FreeformSession::OpenReceiver()
   auto DishState=[this,DishOff](int32 I){if(DishOff(I))return 2;return FMath::Abs(FMath::FindDeltaAngleDegrees(M->Web->DishAz(I),TargetAz()))>.1||FMath::Abs(M->Web->DishEl(I)-TargetEl())>.1?3:0;};
   auto Short=[this](int32 I){return M->Web->DishId(I).Replace(TEXT("-"),TEXT(""));};
   auto Slew=[this]{return PointReady()?1.f:float(FMath::Clamp(1.-ArrayErrorDeg()/90.,0.,1.));};
-  Rows.Add(T::Panel(FString(),S47Kit::Col({T::TitleRow(TEXT("ARRAY / ANTENNAS ON THIS TARGET"),FString::Printf(TEXT("%s  |  AZ %s EL %s"),*Name,*S47RxLook::Num(TargetAz(),1),*S47RxLook::Num(TargetEl(),1))),T::AntennaGrid(Dishes,Short,DishState,nullptr)})));
+  Rows.Add(T::Panel(FString(),S47Kit::Col({T::TitleRow(TEXT("ARRAY / ANTENNAS ON THIS TARGET"),(SourceFound()?FString::Printf(TEXT("%s  |  AZ %s EL %s"),*Name,*S47RxLook::Num(TargetAz(),1),*S47RxLook::Num(TargetEl(),1)):FString::Printf(TEXT("%s  |  AZ --- EL ---"),*Name))),T::AntennaGrid(Dishes,Short,DishState,nullptr)})));
   Rows.Add(T::Columns({
    {1.3f,T::Meter(TEXT("SLEW PROGRESS"),TAttribute<FString>::CreateLambda([this]{return PointReady()?FString(Settle>=1?TEXT("ON TARGET / STEADY"):TEXT("ON TARGET / SETTLING")):FString::Printf(TEXT("%s\u00b0 TO GO"),*S47RxLook::Num(ArrayErrorDeg(),1));}),TAttribute<float>::CreateLambda(Slew))},
    {1.f,T::Value(TEXT("POINTING / OFF"),TAttribute<FString>::CreateLambda([this,Dishes,DishState]{int32 On=0,Off=0;for(int32 I=0;I<Dishes;++I){const int32 St=DishState(I);On+=St==0;Off+=St==2;}return FString::Printf(TEXT("%s / %s"),*S47RxLook::Num(double(On)),*S47RxLook::Num(double(Off)));}),true)}},10));
@@ -4781,7 +4816,8 @@ FString FS47FreeformSession::PointWhy()const
  if(J->Stage==EJobStage::Integrating)return TEXT("ALREADY POINTED: THIS TAKE IS RECORDING AT THE RECEIVER (centre PC).");
  if(J->Stage>EJobStage::Pointed)return FString::Printf(TEXT("%s IS ALREADY POINTED AND RECORDED. WORK NOW: %s"),*J->Id,*WorkNow());
  // R8A-20261117: where to drag it, in the source's own figures
- if(!AimOnTarget())return FString::Printf(TEXT("DRAG THE YELLOW + TO THE SOURCE: AZ %.0f EL %.0f"),FMath::Clamp<double>(TargetAz(),0,180),FMath::Clamp<double>(TargetEl(),0,90)); // the plot and AimOnTarget clamp the same way
+ // TOM-TRACK-20261117: the figures are found by ear, not read here
+ if(!AimOnTarget())return TEXT("FIND THE SOURCE BY EAR: MOVE THE YELLOW + (DRAG, OR AZ / EL KEYS) UNTIL THE TICK RUNS FAST.");
  if(!HasPower())return TEXT("NO POWER: RESTORE THE FEEDER OR START THE STANDBY GENERATOR.");
  return FString();
 }
@@ -5793,7 +5829,11 @@ bool FS47FreeformSession::Use(const FString& Id)
 {
  if(!bActive)return false;
  if(RefuseLocked(Id))return true; // FIX-20261110: the station's doors, before the keys are out of the mailbox
+ const bool bLoopLive=DoorLoop&&DoorLoop->Active(); // TOM-LOCKS-20261117: the loop has the doors while it lasts
  if(DoorLoop&&DoorLoop->Use(Id))return true; // N1110 (N1110-6): an outer door of SARO that lets the player in at the other
+ // TOM-LOCKS-20261117: a locked door: its handle rattles, from either side; only the keyhole (S47SaroLocks) turns the lock
+ if(bLoopLive||(DoorLoop&&DoorLoop->Active()))S47SaroLocks::LoopReleases(M,Id); // live before or after the call: its way out is not held
+ if(S47SaroLocks::RefuseHandle(M,Id))return true;
  if(Fatigue&&Id==TEXT("diner:waitress"))Fatigue->AtDiner(true); // the cup she pours is drunk (M5 critic 3; FS47Fatigue checks she is there), 35 cents (FATIGUE-COFFEE-20261114)
  if(Townsfolk&&Townsfolk->Use(Id))return true; // the Mesa's waitress (TOWNSFOLK-20261108)
  if(AudioDesk&&AudioDesk->Use(Id))return true;
@@ -5829,6 +5869,7 @@ bool FS47FreeformSession::Use(const FString& Id)
 FString FS47FreeformSession::Label(const FString& Id)const
 {
  if(!bActive)return FString();
+ {const FString Locked=S47SaroLocks::HandleLabel(M,Id);if(!Locked.IsEmpty())return Locked;} // TOM-LOCKS-20261117
  // TELEX-20261109
  if(Id==TEXT("telex")&&TelexReady())return TEXT("Tear off the telex");
  if(Id==TEXT("telex")&&!TelexSheets.IsEmpty()&&HasPower())return TEXT("The telex is printing");
@@ -6127,6 +6168,10 @@ TArray<FS47Task> FS47FreeformSession::Tasks()const
  {const FString Story=FS47StoryDirector::ObjectiveOf(M);if(!Story.IsEmpty())Result.Add({Story,false});} // STORY-ON-FREEFORM-01 (step 4): a Story night's objective, first
  FString TonightWhat; // LOOP-R3A-20261116: the row TONIGHT names is not said again under it
  {const FString Tonight=TonightRow(&TonightWhat);if(!Tonight.IsEmpty())Result.Add({Tonight,false});} // LOOP-R2A-20261116: tonight's one goal, the cards below
+ // TOM-SLIP-20261117 (Tom, d98: the slip twice on NOW, under WORK as «TONIGHT: BEARING SLIP…» and under FOLLOW-UP): a slip is the land's
+ // follow-up until noon, so it stands once, as its own row (where the deadline, the pin and the note's mark find it), not as TONIGHT's
+ if(Places&&!TonightWhat.IsEmpty()&&Places->SlipRows(Clock()).ContainsByPredicate([&TonightWhat](const TPair<FString,bool>& Slip){return Slip.Key==TonightWhat;}))
+  Result.RemoveAt(Result.Num()-1);
  if(FirstNightRest())Result.Add({FirstNightRestRow(),false}); // LOOP-R7B-20261116: night 1 from 02:00, after the night's last word
  {const FString Shift=FirstShiftRow();if(!Shift.IsEmpty())Result.Add({Shift,false});} // LOOP-R1-20261116: from 16:00 the first shift holds the night
  if(Director&&Director->Mission()&&Director->Mission()->FirstOut())for(const TPair<FString,bool>& Row:Director->Mission()->FirstOut()->Rows())Result.Add({Row.Key,Row.Value}); // LOOP-R6B-20261116: BEFORE YOU GO OUT, ticked as done
@@ -6182,7 +6227,7 @@ const TSet<FString>& FS47FreeformSession::ListedSaveKeys()
  static const TSet<FString> Listed={
  TEXT("aftermath"),TEXT("alarm"),TEXT("anomaly"),TEXT("arrayJob"),TEXT("audioCursor"),TEXT("audioSource"),TEXT("balloon"),TEXT("brokenTubes"),
  TEXT("calendar"),TEXT("camFlash"),TEXT("care"),TEXT("carried"),TEXT("cases"),TEXT("caseSheets"),TEXT("cash"),TEXT("clock"),TEXT("cross"),
- TEXT("crossRunning"),TEXT("crossSample"),TEXT("darkroom"),TEXT("dead"),TEXT("decor"),TEXT("deputy"),TEXT("director"),TEXT("discovered"),
+ TEXT("crossRunning"),TEXT("crossSample"),TEXT("darkroom"),TEXT("dead"),TEXT("decor"),TEXT("deputy"),TEXT("director"),TEXT("discovered"),TEXT("doorLocks"),
  TEXT("driveCheck"),TEXT("economyRevision"),TEXT("eventPlaces"),TEXT("farmSite"),TEXT("fatigue"),TEXT("field"),TEXT("fieldFocus"),TEXT("fieldTests"),
  TEXT("findingDays"),TEXT("findings"),TEXT("floorWokeNight"),TEXT("gear"),TEXT("guideFocus"),TEXT("guideServiceBaseline"),TEXT("guideSupply"),TEXT("guideSupplyBaseline"),
  TEXT("happenings"),TEXT("houseDoors"),TEXT("indoorDread"),TEXT("jobs"),TEXT("jobSeed"),TEXT("journal"),TEXT("kit"),TEXT("lethal"),TEXT("loan"),
@@ -6205,6 +6250,7 @@ S47J::FObj FS47FreeformSession::Save()const
  SaveBinder(O); // RECORDS-BINDER: "binderFiled", only when a packet has gone in
  SaveDossier(O); // EVIDENCE-DOSSIER: "dossier", only once something is tagged
  if(const S47J::FObj Src=FieldSources.Save();Src.IsValid())S47J::Set(O,TEXT("sources"),Src); // FIELD-SOURCES-20261114 trinn 1, only once there is one
+ if(M)S47SaroLocks::Save(O); // TOM-LOCKS-20261117: "doorLocks", only while one is locked
  S47LocationCards::Save(this,DayNumber,O); // critic 12 Nov: "locationCards", today's only
  S47J::Set(O,TEXT("selected"),Selected);S47J::Set(O,TEXT("audioSource"),AudioSourceIndex);S47J::Set(O,TEXT("audioCursor"),AudioCursor);S47J::Set(O,TEXT("settle"),Settle);if(!ArrayJob.IsEmpty())S47J::Set(O,TEXT("arrayJob"),ArrayJob);S47J::Set(O,TEXT("cross"),CrossPoint);S47J::Set(O,TEXT("crossSample"),CrossSample);S47J::Set(O,TEXT("crossRunning"),bCrossRunning);
  TArray<TSharedPtr<FJsonValue>> Jobs;
@@ -6329,6 +6375,7 @@ bool FS47FreeformSession::SelfTest(TArray<FString>& Lines)
  }
  OK&=SS47TapeScope::SelfTest(Lines); // D45-20261110: each take's own look on the reel deck's displays
  OK&=FS47Attention::SelfTest(Lines); // N1110: the attention curve, its thresholds, sabotage and the visit
+ OK&=S47SaroLocks::SelfTest(Lines); // TOM-LOCKS-20261117: the locks turn at the keyhole only, the key outside, the thumb-turn inside, saved per door
  OK&=FS47DoorLoop::SelfTest(Lines); // N1110 (N1110-6): the door loop's steps, cap, reset and words
  OK&=FS47SaroKnows::SelfTest(Lines); // SARO-KNOWS-20261114: the order, the gates, once, the save and the words
  OK&=S47GoalLine::SelfTest(Lines); // N1110 (N1110-9): the three goal lines on NOW
@@ -6373,6 +6420,21 @@ bool FS47FreeformSession::SelfTest(TArray<FString>& Lines)
  Check(!UseCapturedSound(&SoundPolicy,false),TEXT("Interrupted capture uses compatible transport without captured drift guard"));
  Check(!EncoderChanged({10,20},{10,20})&&EncoderChanged({10,20},{10.01,20})&&EncoderChanged({10,20},{10,20.01}),TEXT("Equipment sound follows actual azimuth or elevation delta, not a pending command"));
  Check(!EncoderChanged({0,20},{360,20}),TEXT("Equivalent wrapped encoder bearings do not invent motor movement"));
+ {
+  // PT-DISHMOTOR-20261117: the drive motor placed as the generator is, and below it. RMS measured: the made motor (58 Hz saw, 240 Hz
+  // low-pass) 0.0845 at its 0.16; the recorded generator0.wav 0.0663 at its loop level .5. Before: 0.0845 everywhere, 2D (8 dB over the generator).
+  // One dish: under the generator as placed, to 40 m. The whole array: never over the generator heard close to.
+  constexpr double MotorRms=.0845,GenRms=.0663*.5;bool bUnder=true;
+  for(double D=0;D<=70;D+=.5){if(D<=40)bUnder&=MotorHeard(D,1)*MotorRms<=FS47FreeformWorld::GenHeard(D,false)*GenRms;bUnder&=MotorHeard(D,27)*MotorRms<=GenRms;}
+  Check(FMath::IsNearlyEqual(MotorHeard(0,1),MotorNear)&&FMath::IsNearlyEqual(MotorHeard(4,1),MotorNear)&&FMath::IsNearlyEqual(MotorHeard(20,0),MotorNear*.2,1e-6)&&MotorHeard(40,1)>0&&MotorHeard(55,0)==0&&MotorHeard(240,0)==0
+   &&FMath::IsNearlyEqual(MotorHeard(55,27),MotorFloor)&&FMath::IsNearlyEqual(MotorHeard(240,10),MotorFloor)&&FMath::IsNearlyEqual(MotorHeard(240,5),MotorFloor*.5)&&bUnder,
+   *FString::Printf(TEXT("PT-DISHMOTOR: the drive motor is full within 4 m of the turning dish (%.3f), %.3f at 20 m and %.3f at 40 m; past 55 m only the array's floor (%.3f with 27 turning, 0 with none); never over the generator"),MotorHeard(0,1),MotorHeard(20,0),MotorHeard(40,0),MotorHeard(55,27)));
+  // one voice, many who want it: the loudest is heard, and only a change worth hearing is scheduled
+  TMap<FString,double> Want;const double None=US47Audio::MotorWanted(Want);Want.Add(TEXT("bigNight"),US47Audio::MotorScene);Want.Add(TEXT("freeform"),.004);
+  const double Both=US47Audio::MotorWanted(Want);Want.Remove(TEXT("bigNight"));
+  Check(None==0&&FMath::IsNearlyEqual(Both,US47Audio::MotorScene)&&FMath::IsNearlyEqual(US47Audio::MotorWanted(Want),.004)&&US47Audio::MotorStepWorth(-1,0)&&!US47Audio::MotorStepWorth(.3,.305)&&US47Audio::MotorStepWorth(.3,.32)&&US47Audio::MotorScene*MotorRms<=GenRms,
+   TEXT("PT-DISHMOTOR: Freeform's motor level does not pull down the big night's; the voice holds the loudest wanted, steps under 0.01 are not scheduled, the scenes' level is under the generator"));
+ }
  auto Close=[](double A,double B){return FMath::Abs(A-B)<.00001;};
  Check(Close(AdvanceClock(6*3600.,1800),19*3600.),TEXT("Freeform daylight lasts thirty active minutes"));
  Check(Close(AdvanceClock(19*3600.,2700),30*3600.),TEXT("Freeform night lasts forty-five active minutes across midnight"));
@@ -7670,7 +7732,10 @@ bool FS47FreeformSession::SelfTest(TArray<FString>& Lines)
   FS47FreeformSession Looked(nullptr);Looked.Begin(nullptr);Looked.RecordEvidence(TEXT("lights_trace_church"),TEXT("Open ground outside the church, the night of the lights."));
   FS47FreeformSession Morning(nullptr);Morning.Begin(nullptr);Morning.RecordEvidence(TEXT("farm_trace_daylight_d3"),TEXT("Pasture at the Alderete place, by daylight."));
   const bool bOther=FS47FarmSite::CheckedIn(Looked,TEXT("church"),4,false)&&FS47FarmSite::CheckedIn(Morning,TEXT("farm"),2,false)&&FS47FarmSite::CheckedIn(Out,TEXT("motel"),2,true);
-  const bool bNote=FS47FreeformDirector::ReportDoneWith(false,true,true)&&!FS47FreeformDirector::ReportDoneWith(true,true,true)&&!FS47FreeformDirector::ReportDoneWith(false,true,false)&&!FS47FreeformDirector::ReportDoneWith(false,false,true);
+  const bool bNote=FS47FreeformDirector::ReportDoneWith(false,true,true)&&!FS47FreeformDirector::ReportDoneWith(true,true,true)&&!FS47FreeformDirector::ReportDoneWith(false,true,false)&&!FS47FreeformDirector::ReportDoneWith(false,false,true)
+   // TOM-REPORTED-20261117: the lights seen at the place (gone up as he came, photographed) tick it without the marks; not while up, not another place
+   &&FS47FreeformDirector::ReportDoneWith(false,true,false,FS47FreeformDirector::ReportWitnessedAt(TEXT("road:pullout_south"),TEXT("road:pullout_south")))&&!FS47FreeformDirector::ReportDoneWith(true,true,false,true)
+   &&!FS47FreeformDirector::ReportWitnessedAt(TEXT("road:pullout_north"),TEXT("road:pullout_south"))&&!FS47FreeformDirector::ReportWitnessedAt(FString(),FString());
   Check(bEvery&&bApart&&bBefore&&bLead&&bDone&&bOther&&bNote,TEXT("Reported place: at every hour a find of its own, kept in the notebook and as a lead out on the land, and the report ticked off once the place is found or found empty"));
   // The big night has the night: marks standing tonight keep what they are, but nothing more comes and no second call goes out.
   FS47FarmSite Yield(nullptr);Yield.TestArm(5*86400.);const bool bWould=Yield.WillStandAt(4*86400.)&&!Yield.Nudged();

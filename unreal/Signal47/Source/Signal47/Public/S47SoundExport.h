@@ -29,4 +29,6 @@ namespace S47SoundExport
 	SIGNAL47_API bool RunIfAsked(const US47Audio& Live);
 	/** S47Happenings.cpp: the Geiger counter at three doses and the scorched ring's crackle. */
 	SIGNAL47_API void HappeningClips(const US47Audio& Live, TArray<FClip>& Out);
+	/** S47NumberCall.cpp (NUMBER-CALL-20261117): the number on the back of the contract, each of its six answers as heard on the handset. */
+	SIGNAL47_API void NumberCallClips(const US47Audio& Live, TArray<FClip>& Out);
 }

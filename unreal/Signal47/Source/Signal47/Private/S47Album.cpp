@@ -346,7 +346,7 @@ void FS47Album::Restore(const S47J::FObj& V)
 			if (!Sv.IsValid() || !Sv->TryGetObject(O) || !O) continue;
 			FS47AlbumShot S;
 			S.Id = S47J::Str(*O, TEXT("id")); S.Url = S47J::Str(*O, TEXT("url")); S.Clock = S47J::Num(*O, TEXT("clock"));
-			S.Place = S47J::Str(*O, TEXT("place")); S.Text = S47J::Str(*O, TEXT("text")); S.bOdd = S47J::Bool(*O, TEXT("odd")); S.bFlash = S47J::Bool(*O, TEXT("flash"));
+			S.Place = S47J::Str(*O, TEXT("place")); S.Text = S47J::Str(*O, TEXT("text")); S.bOdd = S47J::Bool(*O, TEXT("odd")); S.bFlash = S47J::Bool(*O, TEXT("flash")); S.bDevChecked = S47J::Bool(*O, TEXT("devChecked"));
 			S.bUnavailable = S47J::Bool(*O, TEXT("unavailable"));
 			S.Neg = S47J::Str(*O, TEXT("neg")); S.Enlarged = S47J::Str(*O, TEXT("enlarged")).Left(64);
 			if (!S.Neg.StartsWith(TEXT("data:image/"))) S.Neg.Empty();
@@ -387,6 +387,7 @@ S47J::FObj FS47Album::SaveData() const
   }
 		if (S.bOdd) S47J::Set(J, TEXT("odd"), true);
 		if (S.bFlash) S47J::Set(J, TEXT("flash"), true); // LOOP-R2A-20261116 (optional)
+		if (S.bDevChecked) S47J::Set(J, TEXT("devChecked"), true); // DEVELOP-FINDS-20261117 (optional)
 		if (S.bUnavailable) S47J::Set(J, TEXT("unavailable"), true);
 		if (!S.Neg.IsEmpty()) S47J::Set(J, TEXT("neg"), S.Neg);
 		if (!S.Enlarged.IsEmpty()) S47J::Set(J, TEXT("enlarged"), S.Enlarged);

@@ -73,7 +73,7 @@ namespace
 
 // JEEP2-20261117 (Tom: "Lag nye Jeep"): the truck modelled to his four-view and dashboard references
 // (Tools/tripofleet/jeep2_cab.py, jeep2_body.py; imported by import_jeep2.py into /Game/Licensed/TripoFleet/jeep2).
-// Pivots are the delivery's anchors.json (truck metres: x, up, -nose). Bound only when every mesh is there; -S47OldJeep
+// Pivots are the delivery's anchors.json, r8 of 18 Nov (truck metres: x, up, -nose). Bound only when every mesh is there; -S47OldJeep
 // or any missing part leaves the previous Jeep exactly as it was.
 namespace
 {
@@ -105,9 +105,9 @@ namespace
   {TEXT("SM_Jeep2_PedalGas"),FVector(-0.3,0.615,-0.03)},
   {TEXT("SM_Jeep2_GearLever"),FVector(-0.02,0.77,0.2)},
   {TEXT("SM_Jeep2_TransferLever"),FVector(0.15,0.755,0.1)},
-  {TEXT("SM_Jeep2_WiperL"),FVector(-0.39,1.45748,-0.37268)},
-  {TEXT("SM_Jeep2_WiperR"),FVector(0.18,1.45748,-0.37268)},
-  {TEXT("SM_Jeep2_SpareWheel"),FVector(0.33,1.06,2.075)}};
+  {TEXT("SM_Jeep2_WiperL"),FVector(-0.39,1.449,-0.3682)},
+  {TEXT("SM_Jeep2_WiperR"),FVector(0.18,1.449,-0.3682)},
+  {TEXT("SM_Jeep2_SpareWheel"),FVector(0.33,1.13,2.075)}};
  // The four-view's 2.2 m wheelbase: the front axle 0.41 m further back than the Tripo body's, the rear where it was; hubs symmetric.
  const TCHAR* JEEP2_WHEELS[]={TEXT("SM_Jeep2_WheelFL"),TEXT("SM_Jeep2_WheelFR"),TEXT("SM_Jeep2_WheelRL"),TEXT("SM_Jeep2_WheelRR")};
  const FVector JEEP2_HUBS[]={FVector(-.75,.445,-.95),FVector(.75,.445,-.95),FVector(-.75,.445,1.249),FVector(.75,.445,1.249)};
@@ -167,7 +167,7 @@ TUniquePtr<FS47Fleet> FS47TripoFleet::InstallJeep2(AS47Web* W,FS47Truck& T)
   if(F->HeadMids.IsEmpty())return Fail();
   for(int32 I:Old)W->ObjAt(I).SetVisible(false);
   T.DriverEye=FVector(-.41,1.70,.65);
-  F->JeepHeadlamps[0]=FVector(-.555,1.09,-1.65);F->JeepHeadlamps[1]=FVector(.555,1.09,-1.65);
+  F->JeepHeadlamps[0]=FVector(-.555,.955,-1.65);F->JeepHeadlamps[1]=FVector(.555,.955,-1.65);
   T.FitJeepCab(true);F->Steer(0);
   F->bReady=true;
   if(T.Path==TEXT("world.saroTruck"))PreserveSideTruck(W);

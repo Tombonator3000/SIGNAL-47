@@ -722,6 +722,15 @@ void S47FieldMap::AddSlipCircle(FS47MapView& V, const FSlipCircle& C)
 	V.Marks.Add(Mk);
 }
 
+bool S47FieldMap::IsBurstCircle(const FSlipCircle& C) { return C.Label.StartsWith(TEXT("Night ")) && C.Label.Contains(TEXT(" array, ")); }
+
+int32 S47FieldMap::FramedCircle(const TArray<FSlipCircle>& Circles)
+{
+	int32 Slip = INDEX_NONE, Burst = INDEX_NONE;
+	for (int32 I = 0; I < Circles.Num(); ++I) if (!Circles[I].bChecked) (IsBurstCircle(Circles[I]) ? Burst : Slip) = I;
+	return Slip != INDEX_NONE ? Slip : Burst;
+}
+
 TArray<S47FieldMap::FSlipCircle> S47FieldMap::SlipCircles(const FS47MapView& V)
 {
 	TArray<FSlipCircle> Found;
@@ -856,8 +865,8 @@ void SS47FieldMap::Construct(const FArguments& InArgs)
 		// MAP-D62-20261112 (Tom, d62: opened again on the road, the circle was nowhere on the sheet): the newest circle not yet stood in is
 		// framed again whenever the sheet would open without it on it, not only the first time.
 		const TArray<S47FieldMap::FSlipCircle> Circles = S47FieldMap::SlipCircles(View);
-		const S47FieldMap::FSlipCircle* Newest = nullptr;
-		for (const S47FieldMap::FSlipCircle& Cc : Circles) if (!Cc.bChecked) Newest = &Cc;
+		const int32 Framed = S47FieldMap::FramedCircle(Circles); // TOM-BURST-20261117: a slip's or the mission's before the burst's
+		const S47FieldMap::FSlipCircle* Newest = Framed != INDEX_NONE ? &Circles[Framed] : nullptr;
 		const bool bOnSheet = Newest && S47FieldMapLocal::InFrame(ToPage(Newest->X, Newest->Z), 30);
 		if (Newest && (Newest->Label != Kept.LastCircle || !bOnSheet))
 		{
@@ -1926,6 +1935,11 @@ bool S47FieldMap::SelfTest(TArray<FString>& Lines)
 		const TSharedRef<SS47FieldMap> Again = SNew(SS47FieldMap).View(Looked).Width(900.f);
 		const bool bLeft = FMath::IsNearlyEqual(Again->ScaleNow(), 3.0) && V.Sectors.IsEmpty() && SlipCircles(V).Num() == 1;
 		Kept = Was;
+		// TOM-BURST-20261117: a burst's circle after an open slip's does not take the framing from it; alone, or with the slip looked at, it does
+		FSlipCircle Burst = C; Burst.Label = TEXT("Night 1 array, 00:04"); Burst.X = -130; Burst.Z = 950; Burst.Fade = 1.f;
+		const bool bBurst = IsBurstCircle(Burst) && !IsBurstCircle(C) && FramedCircle({ C, Burst }) == 0 && FramedCircle({ Done, Burst }) == 1 && FramedCircle({ Burst }) == 0
+			&& FramedCircle({ Done }) == INDEX_NONE && FramedCircle({}) == INDEX_NONE;
+		Check(bBurst, TEXT("TOM-BURST: the sheet frames an open slip's or the mission's circle before the array burst's, the burst's only when no other is open"));
 		Check(bFramed && bLeft && S47Theme::GrabCursor(false) != EMouseCursor::None && S47Theme::GrabCursor(true) != EMouseCursor::None,
 			TEXT("opened again with its circle off the sheet, the map frames the circle not yet looked at (none once looked at), drawn without its wedge; its hand cursor shows"));
 	}

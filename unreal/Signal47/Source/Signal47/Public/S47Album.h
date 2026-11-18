@@ -75,6 +75,8 @@ struct FS47AlbumShot
 	bool bOdd = false;
 	// LOOP-R2A-20261116: the flash fired for this frame (saved as "flash", only when it did): a figure in it pays $5 more at OPS
 	bool bFlash = false;
+	// DEVELOP-FINDS-20261117: the developing has looked for what is too small on it (FS47Enlarger::Developed); saved as "devChecked", only when set
+	bool bDevChecked = false;
 	// En lesbar erstatnings-JPEG er ikke det opprinnelige fotografiet.
 	bool bUnavailable = false;
 	/** ENLARGE-20261108: the negative, twice the print's size, as it was rendered (no grain): a data URL, or empty. Only the newest
@@ -87,7 +89,9 @@ struct FS47AlbumShot
 	TArray<TPair<FString, FVector2D>> Targets;
 	// What the game saw legibly in the frame. A "freeform-small:" mark (FS47FreeformDirector::SmallPrefix) is a thing too small to make out
 	// on the print: it must not raise the print's worth or keep it from being thrown away, or the print gives the secret away.
-	bool HasSeenTarget() const { for (const TPair<FString, FVector2D>& SeenT : Targets) { if (!SeenT.Key.StartsWith(TEXT("freeform-small:"))) { return true; } } return false; }
+	// TOM-PHOTOCLAIM-20261117: "freeform-night:", "freeform-place:" and "freeform-read" (FS47FreeformDirector::TagPhoto) only say what OPS reads the frame
+	// as (its night record, its PLACE); they change nothing of a print's worth or whether it may be thrown away.
+	bool HasSeenTarget() const { for (const TPair<FString, FVector2D>& SeenT : Targets) { if (!SeenT.Key.StartsWith(TEXT("freeform-small:")) && !SeenT.Key.StartsWith(TEXT("freeform-night:")) && !SeenT.Key.StartsWith(TEXT("freeform-place:")) && SeenT.Key != TEXT("freeform-read")) { return true; } } return false; }
 };
 /** The print with the face: which one, whether the game has said it has come up, and whether it
  *  has been looked at closely since. */

@@ -6,7 +6,8 @@ Editor (never while Tom plays or a delivery packages): S47_JEEP2_MANIFEST, S47_J
 S47_JEEP2_REPORT=/private/native-import.json, then
   UnrealEditor-Cmd Signal47.uproject -run=pythonscript -script=Tools/tripofleet/import_jeep2.py
       -EnablePlugins=GeometryScripting -unattended -nullrhi -nosplash
-Assets land in /Game/Licensed/TripoFleet/jeep2. The game binds them only when every part is
+Refuses (both modes) while ~/scratch-bm/mergegate/DELIVERING exists or another UnrealEditor/RunUAT runs.
+Assets land only in /Game/Licensed/TripoFleet/jeep2 (Content/Licensed is git-ignored). The game binds them only when every part is
 there (S47TripoFleet.cpp InstallJeep2); until then the previous Jeep stays.
 """
 from pathlib import Path
@@ -25,11 +26,46 @@ CAB = ('Cab', 'CabFloor', 'Seats', 'Steering', 'SpeedFace', 'FuelFace', 'TempFac
        'TransferLever', 'WiperL', 'WiperR')
 BODY = ('Body', 'WheelFL', 'WheelFR', 'WheelRL', 'WheelRR', 'SpareWheel')
 PARTS = {'SM_Jeep2_' + suffix for suffix in CAB + BODY}   # the same list as JEEP2 in S47TripoFleet.cpp
+FOLDER = fleet.DEST + '/jeep2'   # the only package path this importer writes (Content/Licensed is git-ignored)
+DELIVERING = Path.home() / 'scratch-bm/mergegate/DELIVERING'
+ENGINE_TOOLS = ('UnrealEditor', 'RunUAT', 'AutomationTool')
+
+
+def engine_busy():
+    """Other Unreal editors or RunUAT jobs on the machine (this process and its parents excluded)."""
+    mine, pid = set(), os.getpid()
+    while pid > 1 and pid not in mine:
+        mine.add(pid)
+        try:
+            pid = int(Path('/proc/%d/stat' % pid).read_text().rsplit(')', 1)[1].split()[1])
+        except (OSError, ValueError, IndexError):
+            break
+    busy = []
+    for entry in Path('/proc').iterdir():
+        if not entry.name.isdigit() or int(entry.name) in mine:
+            continue
+        try:
+            argv = (entry / 'cmdline').read_bytes().split(b'\0')[:2]
+        except OSError:
+            continue
+        names = [os.path.basename(a.decode(errors='replace')) for a in argv if a]
+        if any(n.startswith(ENGINE_TOOLS) for n in names):
+            busy.append('%s %s' % (entry.name, ' '.join(names)))
+    return busy
+
+
+def guard():
+    # never while a delivery packages (mergegate) or another engine job runs: one engine job at a time
+    fleet.require(not DELIVERING.exists(), 'A delivery is packaging; Jeep 2 import refused', DELIVERING)
+    busy = engine_busy()
+    fleet.require(not busy, 'An Unreal editor or RunUAT job is running; Jeep 2 import refused', busy)
 
 
 def plan(path):
     data = fleet.make_plan(path, {'jeep2'})
     model = data['models'][0]
+    fleet.require(data['destination'] == fleet.DEST and all(p['asset_folder'] == FOLDER for p in model['parts']),
+                  'Jeep 2 assets must land only in ' + FOLDER, sorted({p['asset_folder'] for p in model['parts']}))
     fleet.require({p['name'] for p in model['parts']} == PARTS, 'Jeep 2 import must contain exactly the parts the game binds',
                   sorted({p['name'] for p in model['parts']} ^ PARTS))
     for row in model['materials']:
@@ -50,6 +86,7 @@ def plan(path):
 
 
 def main():
+    guard()
     if 'unreal' in sys.modules or os.environ.get('S47_JEEP2_APPLY') == '1':
         fleet.require(os.environ.get('S47_JEEP2_APPLY') == '1', 'Native Jeep 2 import needs the explicit apply flag')
         filename = os.environ.get('S47_JEEP2_MANIFEST'); report = os.environ.get('S47_JEEP2_REPORT')

@@ -30,6 +30,7 @@
 #include "S47MissionMine.h"
 #include "S47MissionRock.h"
 #include "S47FieldRadio.h"
+#include "S47Predecessor.h"
 #include "S47FirstOut.h"
 #include "Components/StaticMeshComponent.h"
 #include "Materials/MaterialInstanceDynamic.h"
@@ -328,7 +329,7 @@ FS47MissionFacts FS47Missions::Facts(bool bWithGate)
  F.bDriving=M->World&&M->World->bDriving;
  // LOOP-R3A-20261116: not at 19:00 with the first shift's close and the YARD note, but from 19:45: one thing said at a time
  F.bOpen=FarmReady()&&!M->Freeform->InTutorial()&&F.bNight&&S47MAld::NightHour(Clock)>=S47MAld::OpensFrom;
- F.bBusy=(M->Freeform->Director&&M->Freeform->Director->OtherDramatic())||(Scares&&Scares->Busy());
+ F.bBusy=(M->Freeform->Director&&M->Freeform->Director->OtherDramaticHere())||(Scares&&Scares->Busy()); // MISSION-WAIT-PLACE-20261117: not for an event elsewhere
  F.Near=[this](const FString& A,double R){return Near(A,R);};
  if(bWithGate)F.Gate=[this,Clock,Night=F.Night](const FS47MissionScene& Sc)->bool
  {
@@ -380,7 +381,10 @@ void FS47Missions::Step(double Dt)
  if(DaleOpensIn>0&&(DaleOpensIn-=Dt)<=0)
  {
   DaleOpensIn=0;
-  if(M->FieldRadio&&M->FieldRadio->HearsDale())M->FieldRadio->Message(FString(TEXT("DALE: "))+S47MAld::Say::DaleOpens);
+  // DALEHINT-20261117: said, he has a word for the windmill when called from there (how to listen, never where it goes next)
+  FVector2D Mill;
+  if(M->FieldRadio&&M->FieldRadio->HearsDale()&&M->FieldRadio->Message(FString(TEXT("DALE: "))+S47MAld::Say::DaleOpens)&&AnchorAt(TEXT("mill"),Mill))
+   FS47Predecessor::NoteAsk(M,FS47Predecessor::AskAt(M,TEXT("mill"),TEXT("windmill"),true,Mill.X,Mill.Y,45));
  }
  switch(R)
  {

@@ -1,0 +1,575 @@
+{
+  "version": 1,
+  "cues": {
+    "NL_e16": {
+      "seed": 43,
+      "history": [
+        {
+          "previous_seed": 42,
+          "reason": "ASR mismatch: \"Out the studio window, I can see the light on at the feed store in two stars. That's the view. I've had worse.\"",
+          "utc": "2026-11-17T21:50:03.200375+00:00"
+        }
+      ]
+    },
+    "NL_e22": {
+      "seed": 44,
+      "history": [
+        {
+          "previous_seed": 42,
+          "reason": "ASR mismatch: \"Somebody's got a cow balling down by the river and it carries all the way into town. Somebody go see what she wants.\"",
+          "utc": "2026-11-17T21:50:07.964165+00:00"
+        },
+        {
+          "previous_seed": 43,
+          "reason": "ASR mismatch: \"Somebody's got a cow balling down by the river and it carries all the way into town. Somebody go see what she wants.\"",
+          "utc": "2026-11-17T21:50:11.808667+00:00"
+        }
+      ]
+    },
+    "NL_e23": {
+      "seed": 44,
+      "history": [
+        {
+          "previous_seed": 42,
+          "reason": "ASR mismatch: 'Spring in Socorro County, you can get sunburned and frostbite the same day I have.'",
+          "utc": "2026-11-17T21:50:16.696755+00:00"
+        },
+        {
+          "previous_seed": 43,
+          "reason": "ASR mismatch: 'Spring in Socorro County, you can get sunburned and frostbite the same day I have.'",
+          "utc": "2026-11-17T21:50:19.954385+00:00"
+        }
+      ]
+    },
+    "NL_e26": {
+      "seed": 44,
+      "history": [
+        {
+          "previous_seed": 42,
+          "reason": "ASR mismatch: \"It's Earl on the nightline. If you saw a light, tell me what it went behind. A light by itself could be anywhere.\"",
+          "utc": "2026-11-17T21:50:24.271082+00:00"
+        },
+        {
+          "previous_seed": 43,
+          "reason": "ASR mismatch: \"It's Earl on the nightline. If you saw a light, tell me what it went behind. A light by itself could be anywhere.\"",
+          "utc": "2026-11-17T21:50:28.088438+00:00"
+        }
+      ]
+    },
+    "NL_e29": {
+      "seed": 43,
+      "history": [
+        {
+          "previous_seed": 42,
+          "reason": "ASR mismatch: 'If you and your neighbors saw the same thing, call separately. Tell me what you remember before you find out what she remembers.'",
+          "utc": "2026-11-17T21:50:32.923813+00:00"
+        }
+      ]
+    },
+    "NL_c03_host": {
+      "seed": 44,
+      "history": [
+        {
+          "previous_seed": 42,
+          "reason": "ASR mismatch: \"We're here to force her every night.\"",
+          "utc": "2026-11-17T21:50:37.576100+00:00"
+        },
+        {
+          "previous_seed": 43,
+          "reason": "ASR mismatch: \"We're here to force her every night.\"",
+          "utc": "2026-11-17T21:50:40.647454+00:00"
+        }
+      ]
+    },
+    "NL_c12_host": {
+      "seed": 44,
+      "history": [
+        {
+          "previous_seed": 42,
+          "reason": "ASR mismatch: 'Works better than ours, I bet.'",
+          "utc": "2026-11-17T21:50:44.636496+00:00"
+        },
+        {
+          "previous_seed": 43,
+          "reason": "ASR mismatch: 'Works better than ours, I bet.'",
+          "utc": "2026-11-17T21:50:47.669399+00:00"
+        }
+      ]
+    },
+    "NL_c27_host": {
+      "seed": 44,
+      "history": [
+        {
+          "previous_seed": 42,
+          "reason": "ASR mismatch: 'Somebody is, tell them to drive careful.'",
+          "utc": "2026-11-17T21:50:51.644877+00:00"
+        },
+        {
+          "previous_seed": 43,
+          "reason": "ASR mismatch: 'Somebody is. Tell them to drive careful.'",
+          "utc": "2026-11-17T21:50:54.707017+00:00"
+        }
+      ]
+    },
+    "NL_h13_host": {
+      "seed": 44,
+      "history": [
+        {
+          "previous_seed": 42,
+          "reason": "ASR mismatch: 'Bulbs going or the co-ops tired.'",
+          "utc": "2026-11-17T21:50:58.731003+00:00"
+        },
+        {
+          "previous_seed": 43,
+          "reason": "ASR mismatch: \"Bulbs going, or the co-op's tired.\"",
+          "utc": "2026-11-17T21:51:01.754555+00:00"
+        }
+      ]
+    },
+    "NL_g_rim_host": {
+      "seed": 44,
+      "history": [
+        {
+          "previous_seed": 42,
+          "reason": "ASR mismatch: 'Were you looking through the same pain?'",
+          "utc": "2026-11-17T21:51:05.671909+00:00"
+        },
+        {
+          "previous_seed": 43,
+          "reason": "ASR mismatch: 'Were you looking through the same pain?'",
+          "utc": "2026-11-17T21:51:08.733276+00:00"
+        }
+      ]
+    },
+    "NL_f04_host": {
+      "seed": 44,
+      "history": [
+        {
+          "previous_seed": 42,
+          "reason": "ASR mismatch: \"Keep them in tonight, ma'am.\"",
+          "utc": "2026-11-17T21:51:12.729255+00:00"
+        },
+        {
+          "previous_seed": 43,
+          "reason": "ASR mismatch: \"Keep them in tonight, ma'am.\"",
+          "utc": "2026-11-17T21:51:15.772355+00:00"
+        }
+      ]
+    },
+    "NL_f06_host": {
+      "seed": 43,
+      "history": [
+        {
+          "previous_seed": 42,
+          "reason": "ASR mismatch: \"Pick them up and go in the kitchen. Turn on every light you've got.\"",
+          "utc": "2026-11-17T21:51:19.709000+00:00"
+        }
+      ]
+    },
+    "NL_f09_host": {
+      "seed": 43,
+      "history": [
+        {
+          "previous_seed": 42,
+          "reason": "ASR mismatch: \"That's not us, ma'am, I know.\"",
+          "utc": "2026-11-17T21:51:23.685817+00:00"
+        }
+      ]
+    },
+    "NL_f11_host": {
+      "seed": 44,
+      "history": [
+        {
+          "previous_seed": 42,
+          "reason": "ASR mismatch: 'So call the sheriff, then call me back.'",
+          "utc": "2026-11-17T21:51:27.568769+00:00"
+        },
+        {
+          "previous_seed": 43,
+          "reason": "ASR mismatch: 'So call the sheriff, then call me back.'",
+          "utc": "2026-11-17T21:51:30.611272+00:00"
+        }
+      ]
+    },
+    "NL_f12_host": {
+      "seed": 44,
+      "history": [
+        {
+          "previous_seed": 42,
+          "reason": "ASR mismatch: \"Ma'am, are you hurt? Stay where you are. Somebody will come.\"",
+          "utc": "2026-11-17T21:51:34.669345+00:00"
+        },
+        {
+          "previous_seed": 43,
+          "reason": "ASR mismatch: \"Ma'am, are you hurt? Stay where you are. Somebody will come.\"",
+          "utc": "2026-11-17T21:51:37.664434+00:00"
+        }
+      ]
+    },
+    "NL_qt1": {
+      "seed": 44,
+      "history": [
+        {
+          "previous_seed": 42,
+          "reason": "ASR mismatch: 'Hang on, the transmitter is thinking about something.'",
+          "utc": "2026-11-17T21:51:41.577949+00:00"
+        },
+        {
+          "previous_seed": 43,
+          "reason": "ASR mismatch: 'Hang on, the transmitter is thinking about something.'",
+          "utc": "2026-11-17T21:51:44.570645+00:00"
+        }
+      ]
+    },
+    "NL_op_rec": {
+      "seed": 44,
+      "history": [
+        {
+          "previous_seed": 42,
+          "reason": "ASR mismatch: 'This is the nightline on 1420 Kallish, we are on till 4.'",
+          "utc": "2026-11-17T21:51:48.875765+00:00"
+        },
+        {
+          "previous_seed": 43,
+          "reason": "ASR mismatch: 'This is the Nightline on 1420 Kalish. We are on till 4.'",
+          "utc": "2026-11-17T21:51:51.999593+00:00"
+        }
+      ]
+    },
+    "RA_sign_off_seq_1": {
+      "seed": 44,
+      "history": [
+        {
+          "previous_seed": 42,
+          "reason": "ASR mismatch: \"That's the Nightline. Thank you for staying up with us.\"",
+          "utc": "2026-11-17T21:51:56.049131+00:00"
+        },
+        {
+          "previous_seed": 43,
+          "reason": "ASR mismatch: \"That's the nightline. Thank you for staying up with us.\"",
+          "utc": "2026-11-17T21:51:59.032135+00:00"
+        }
+      ]
+    },
+    "RA_sign_off_seq_2": {
+      "seed": 43,
+      "history": [
+        {
+          "previous_seed": 42,
+          "reason": "ASR mismatch: 'This is 1420 Calichino, Mexico, signing off until 6. Good night.'",
+          "utc": "2026-11-17T21:52:02.868617+00:00"
+        }
+      ]
+    },
+    "AM_am24": {
+      "seed": 43,
+      "history": [
+        {
+          "previous_seed": 42,
+          "reason": "ASR mismatch: \"For $2 they can have my truck. They'll be sorry.\"",
+          "utc": "2026-11-17T21:52:07.079085+00:00"
+        }
+      ]
+    },
+    "AM_am07": {
+      "seed": 44,
+      "history": [
+        {
+          "previous_seed": 42,
+          "reason": "ASR mismatch: 'I was a big place friend, but alright.'",
+          "utc": "2026-11-17T21:52:10.987636+00:00"
+        },
+        {
+          "previous_seed": 43,
+          "reason": "ASR mismatch: 'I was a big place friend, but alright.'",
+          "utc": "2026-11-17T21:52:13.921721+00:00"
+        }
+      ]
+    },
+    "AM_am11": {
+      "seed": 44,
+      "history": [
+        {
+          "previous_seed": 42,
+          "reason": "ASR mismatch: \"It's nobody's roof. It's been there since the flood.\"",
+          "utc": "2026-11-17T21:52:17.918096+00:00"
+        },
+        {
+          "previous_seed": 43,
+          "reason": "ASR mismatch: \"It's nobody's roof. It's been there since the flood.\"",
+          "utc": "2026-11-17T21:52:20.891495+00:00"
+        }
+      ]
+    },
+    "AM_am41": {
+      "seed": 44,
+      "history": [
+        {
+          "previous_seed": 42,
+          "reason": "ASR mismatch: 'Snow melt off the high country peat, most likely.'",
+          "utc": "2026-11-17T21:52:24.678314+00:00"
+        },
+        {
+          "previous_seed": 43,
+          "reason": "ASR mismatch: 'Snow melt off the high country peat, most likely.'",
+          "utc": "2026-11-17T21:52:27.619000+00:00"
+        }
+      ]
+    },
+    "AM_am46": {
+      "seed": 43,
+      "history": [
+        {
+          "previous_seed": 42,
+          "reason": "ASR mismatch: \"I'll call Sakura for you.\"",
+          "utc": "2026-11-17T21:52:31.514767+00:00"
+        }
+      ]
+    },
+    "AM_am47": {
+      "seed": 43,
+      "history": [
+        {
+          "previous_seed": 42,
+          "reason": "ASR mismatch: \"You'll turn up. They do.\"",
+          "utc": "2026-11-17T21:52:35.365232+00:00"
+        }
+      ]
+    },
+    "AM_am49": {
+      "seed": 44,
+      "history": [
+        {
+          "previous_seed": 42,
+          "reason": "ASR mismatch: 'Tip them then.'",
+          "utc": "2026-11-17T21:52:39.198154+00:00"
+        },
+        {
+          "previous_seed": 43,
+          "reason": "ASR mismatch: 'Tip them then.'",
+          "utc": "2026-11-17T21:52:41.796415+00:00"
+        }
+      ]
+    },
+    "TB_h02": {
+      "seed": 44,
+      "history": [
+        {
+          "previous_seed": 42,
+          "reason": "ASR mismatch: 'Too.'",
+          "utc": "2026-11-17T21:52:45.258485+00:00"
+        },
+        {
+          "previous_seed": 43,
+          "reason": "ASR mismatch: 'Too.'",
+          "utc": "2026-11-17T21:52:47.827210+00:00"
+        }
+      ]
+    },
+    "TB_h04": {
+      "seed": 44,
+      "history": [
+        {
+          "previous_seed": 42,
+          "reason": "ASR mismatch: 'For.'",
+          "utc": "2026-11-17T21:52:51.509641+00:00"
+        },
+        {
+          "previous_seed": 43,
+          "reason": "ASR mismatch: 'For.'",
+          "utc": "2026-11-17T21:52:54.128285+00:00"
+        }
+      ]
+    },
+    "TB_m01": {
+      "seed": 43,
+      "history": [
+        {
+          "previous_seed": 42,
+          "reason": "ASR mismatch: '01.'",
+          "utc": "2026-11-17T21:52:57.514884+00:00"
+        }
+      ]
+    },
+    "TB_m02": {
+      "seed": 44,
+      "history": [
+        {
+          "previous_seed": 42,
+          "reason": "ASR mismatch: 'O2.'",
+          "utc": "2026-11-17T21:53:00.968258+00:00"
+        },
+        {
+          "previous_seed": 43,
+          "reason": "ASR mismatch: 'O2.'",
+          "utc": "2026-11-17T21:53:03.549346+00:00"
+        }
+      ]
+    },
+    "TB_m04": {
+      "seed": 44,
+      "history": [
+        {
+          "previous_seed": 42,
+          "reason": "ASR mismatch: '04.'",
+          "utc": "2026-11-17T21:53:06.977881+00:00"
+        },
+        {
+          "previous_seed": 43,
+          "reason": "ASR mismatch: '04.'",
+          "utc": "2026-11-17T21:53:09.585530+00:00"
+        }
+      ]
+    },
+    "TB_m05": {
+      "seed": 44,
+      "history": [
+        {
+          "previous_seed": 42,
+          "reason": "ASR mismatch: '05.'",
+          "utc": "2026-11-17T21:53:13.142642+00:00"
+        },
+        {
+          "previous_seed": 43,
+          "reason": "ASR mismatch: '05.'",
+          "utc": "2026-11-17T21:53:15.795579+00:00"
+        }
+      ]
+    },
+    "TB_m06": {
+      "seed": 44,
+      "history": [
+        {
+          "previous_seed": 42,
+          "reason": "ASR mismatch: '06.'",
+          "utc": "2026-11-17T21:53:19.328938+00:00"
+        },
+        {
+          "previous_seed": 43,
+          "reason": "ASR mismatch: '06.'",
+          "utc": "2026-11-17T21:53:22.023715+00:00"
+        }
+      ]
+    },
+    "TB_m07": {
+      "seed": 44,
+      "history": [
+        {
+          "previous_seed": 42,
+          "reason": "ASR mismatch: '07.'",
+          "utc": "2026-11-17T21:53:25.481517+00:00"
+        },
+        {
+          "previous_seed": 43,
+          "reason": "ASR mismatch: '07.'",
+          "utc": "2026-11-17T21:53:28.081408+00:00"
+        }
+      ]
+    },
+    "TB_m08": {
+      "seed": 44,
+      "history": [
+        {
+          "previous_seed": 42,
+          "reason": "ASR mismatch: '08.'",
+          "utc": "2026-11-17T21:53:31.564224+00:00"
+        },
+        {
+          "previous_seed": 43,
+          "reason": "ASR mismatch: '08.'",
+          "utc": "2026-11-17T21:53:34.169210+00:00"
+        }
+      ]
+    },
+    "TF_calls0_before": {
+      "seed": 44,
+      "history": [
+        {
+          "previous_seed": 42,
+          "reason": "ASR mismatch: '1420 Kalash, the Nightline.'",
+          "utc": "2026-11-17T21:53:37.688064+00:00"
+        },
+        {
+          "previous_seed": 43,
+          "reason": "ASR mismatch: '1420 Kalish, the Nightline.'",
+          "utc": "2026-11-17T21:53:40.708309+00:00"
+        }
+      ]
+    },
+    "TF_calls1_after": {
+      "seed": 44,
+      "history": [
+        {
+          "previous_seed": 42,
+          "reason": "ASR mismatch: 'On the Nightline 1420.'",
+          "utc": "2026-11-17T21:53:44.519474+00:00"
+        },
+        {
+          "previous_seed": 43,
+          "reason": "ASR mismatch: 'On the Nightline 1420.'",
+          "utc": "2026-11-17T21:53:47.682774+00:00"
+        }
+      ]
+    },
+    "TF_calls2_before": {
+      "seed": 44,
+      "history": [
+        {
+          "previous_seed": 42,
+          "reason": "ASR mismatch: \"You're up late with Earl on 1420, Kalishe.\"",
+          "utc": "2026-11-17T21:53:51.560871+00:00"
+        },
+        {
+          "previous_seed": 43,
+          "reason": "ASR mismatch: \"You're up late with Earl on 1420 Calitiates.\"",
+          "utc": "2026-11-17T21:53:54.561566+00:00"
+        }
+      ]
+    },
+    "TF_calls3_after": {
+      "seed": 44,
+      "history": [
+        {
+          "previous_seed": 42,
+          "reason": "ASR mismatch: 'Kalashi, this is 1420, and this is the nightline.'",
+          "utc": "2026-11-17T21:53:58.520360+00:00"
+        },
+        {
+          "previous_seed": 43,
+          "reason": "ASR mismatch: 'This is 1420 and this is the nightline.'",
+          "utc": "2026-11-17T21:54:01.561365+00:00"
+        }
+      ]
+    },
+    "TF_op_on_before": {
+      "seed": 44,
+      "history": [
+        {
+          "previous_seed": 42,
+          "reason": "ASR mismatch: \"Good evening. This is 1420 Caliché, New Mexico, and this is the Nightline. I'm Earl and I'm with you till 4. It's.\"",
+          "utc": "2026-11-17T21:54:05.295638+00:00"
+        },
+        {
+          "previous_seed": 43,
+          "reason": "ASR mismatch: \"Good evening. This is 1420 Calichy, New Mexico. And this is the Nightline. I'm Earl, and I'm with you till 4.\"",
+          "utc": "2026-11-17T21:54:09.013355+00:00"
+        }
+      ]
+    },
+    "TF_op_rec_time_after": {
+      "seed": 44,
+      "history": [
+        {
+          "previous_seed": 42,
+          "reason": "ASR mismatch: 'In Kalishi.'",
+          "utc": "2026-11-17T21:54:13.651683+00:00"
+        },
+        {
+          "previous_seed": 43,
+          "reason": "ASR mismatch: 'In Kalishe.'",
+          "utc": "2026-11-17T21:54:16.315540+00:00"
+        }
+      ]
+    }
+  }
+}

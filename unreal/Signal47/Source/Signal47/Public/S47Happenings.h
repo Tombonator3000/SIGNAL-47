@@ -6,6 +6,7 @@
 #include "S47RoadGlimpse.h"
 #include "S47GeigerSurvey.h"
 #include "S47HoofPrints.h"
+#include "S47ImpactSite.h"
 class US47Main;
 class AS47Web;
 class FS47FreeformDirector;
@@ -132,6 +133,8 @@ public:
  static bool IsNightFinding(const FString& Id);
  // Its kind, for counting kinds: "cattle_ring_d4" -> "cattle_ring".
  static FString NightFindingKind(const FString& Id);
+ // TOM-PHOTOCLAIM-20261117: every kind NightKeys has (for the photo desk's self-test: each one a decision)
+ static TArray<FString> NightFindingKinds();
  // The counter.
  bool GeigerBuilt() const;
  // Its own key: held up, or put away. False when it is not built.
@@ -142,6 +145,9 @@ public:
  // D45-20261110 (F10): the ring's coals as they are now (shown, heat, smoke and how it is drawn, crackle), and the ring made Hours older.
  bool DevEmbers(FString& Out) const;
  bool DevAgeRing(double Hours);
+ // IMPACT-SITE-20261117: the big night's mark made this many hours old (as if it came down that long ago), and what is drawn on it now.
+ bool DevMarkAge(double Hours);
+ FString DevImpact() const{return Impact.Report();}
  // The bench's job for the counter (FS47FreeformWorld): empty when the tube is there.
  static FString GeigerBench(const US47Main* M);
  // GEIGER-USE-20261114 (S47GeigerSurvey.h): the surveys, the station's background, the sleeve, kept hot spots.
@@ -447,7 +453,8 @@ public:
  struct FSpot{FString Place,Title;double X=0,Z=0;bool bSet=false;};
  struct FProp;
  // D48-20261110: what the camera may find among the drawn props of this area: its kind, the box round its drawn parts (UE) and those parts.
- struct FPhotoSubject{FString Kind;FBox Box=FBox(ForceInit);TArray<const UPrimitiveComponent*> Parts;};
+ // TOM-PHOTOCLAIM-20261117: Lights, its lamps lit now (UE world): a lantern, a flare or a lit window reads on the print by its glow.
+ struct FPhotoSubject{FString Kind;FBox Box=FBox(ForceInit);TArray<const UPrimitiveComponent*> Parts;TArray<FVector> Lights;};
  void PhotoSubjects(TArray<FPhotoSubject>& Out) const;
  // PLASTER-CAST-20261114 (S47PlasterCast.h): what out on the land here a cast can be poured in, while the site stands: the prints
  // off the shoulder (one of the fours, or a long narrow one), the pressed feet of a landing's ring (not one the military raked),
@@ -506,6 +513,8 @@ private:
  TArray<TUniquePtr<FProp>> Props;
  // HOOF-PRINTS-20261115: the cattle ring's hoof prints where the cast hook points (S47HoofPrints.h; not saved: laid from the site)
  FS47HoofPrintCards Hooves;
+ // IMPACT-SITE-20261117: what the big night's mark is dressed in while it is hot and after (S47ImpactSite.h; not saved: from the site)
+ FS47ImpactSiteFx Impact;
  bool CattleHoofAt(const FSite& S,const FVector& At,FVector& Out,bool& bHard) const;
  // The passing over the truck, and the truck's electrics while it is over them.
  double DimLeft=0;bool bDimmed=false;
@@ -598,7 +607,9 @@ private:
  void Say(const FString& Text,double In=0,float Secs=6);
  void Cb(const TArray<FString>& Lines,const FString& Voice,bool bWrong,TFunction<void()> OnHeard=nullptr);
  // A stranger's word that need not be heard on a CB: on one if one is to hand, otherwise Dale passes Passed on over the walkie.
- void Tip(const TArray<FString>& Lines,const FString& Voice,const FString& Passed,TFunction<void()> OnHeard=nullptr);
+ // OnDale (DALEHINT-20261117): called as well once Dale has passed it on, never for the CB (FS47Predecessor::WillAsk: what he sent
+ // the player to check).
+ void Tip(const TArray<FString>& Lines,const FString& Voice,const FString& Passed,TFunction<void()> OnHeard=nullptr,TFunction<void()> OnDale=nullptr);
  // Dangers met in this game (saved): humour waits for the first. The humorous ones seen, so that the small man comes last.
  int32 MetTotal=0;TArray<FString> HumorSeen;
  // The night a figure was asked for on the next photograph: it is not carried into another night.
@@ -758,7 +769,7 @@ private:
  double DangerClock=-1e9,UneaseTry=0,OutsideSince=-1,TruckAwaySince=-1;
  bool bWasDriving=false,bWasIndoors=false,bChairUp=false;
  // Tips heard by nobody yet, kept until a CB (the stranger's own words) or Dale's walkie (his) is there to hear them.
- struct FHeldTip{TArray<FString> Lines;FString Voice,Passed;double Until=0;TFunction<void()> OnHeard;};
+ struct FHeldTip{TArray<FString> Lines;FString Voice,Passed;double Until=0;TFunction<void()> OnHeard,OnDale;};
  TArray<FHeldTip> HeldTips;
  void StepTips();
  TFunction<FString()> ClockSay;double ClockRange=-1;bool bClockHeld=false;

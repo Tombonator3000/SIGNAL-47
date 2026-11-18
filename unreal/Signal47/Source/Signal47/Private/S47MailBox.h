@@ -53,13 +53,18 @@ private:
 };
 
 // The rural carrier's car: a small white right-hand-drive mail truck of the kind the routes ran in the eighties, square-cabbed with a
-// short hood, an amber light on the roof that flashes while it stands at a box. Built from the engine's cube and cylinder, no names,
-// no badges, no grille that is anybody's. Never a station wagon: the white wagon out on the flat is wagon 23's alone. FS47Mail
-// drives it up the highway past SARO at the carrier's hour; here it is only drawn. Three-space, facing north (-z).
+// short hood, an amber light on the roof that flashes while it stands at a box. Never a station wagon: the white wagon out on the flat
+// is wagon 23's alone. FS47Mail drives it up the highway past SARO at the carrier's hour; here it is only drawn. Three-space, facing
+// north (-z).
+// MAILJEEP-20261117: when /Game/Free/MailJeep is imported (Tools/mailjeep, ignored by Git like the other free models) it is the
+// right-hand-drive postal jeep of the Dispatcher kind, from Libau Media's free 1950s postal van (CC BY 4.0, modified: no decal, no
+// plates or badges, white with a thin red and blue stripe, an amber roof light): body, four wheels that turn with the road, and the
+// light. Without it, the old car built from the engine's cube and cylinder, no names, no badges, no grille that is anybody's.
 class FS47MailCarModel
 {
 public:
- static constexpr double Length=3.7,Width=1.62;
+ // The jeep's body measured without its one mirror (Tools/mailjeep/prepare.py: 3.70 by 1.75 m).
+ static constexpr double Length=3.7,Width=1.75;
  bool Build(AS47Web* Web);
  bool Built() const;
  // Where its middle stands on the road (three-space, the ground under it), facing north, nose up by Pitch (radians).
@@ -71,5 +76,10 @@ private:
  TWeakObjectPtr<AS47Web> For;
  TWeakObjectPtr<USceneComponent> Root;
  TWeakObjectPtr<UMaterialInstanceDynamic> BeaconMat;
- bool bShown=false,bBeacon=false;
+ // The jeep's wheels (front left, front right, rear left, rear right), turned about their axles by the way driven.
+ TWeakObjectPtr<USceneComponent> Wheels[4];
+ FVector LastAt=FVector::ZeroVector;
+ double Roll=0;
+ bool bShown=false,bBeacon=false,bRolled=false;
+ bool BuildJeep(AS47Web* Web,USceneComponent* Base0,UMaterialInterface* Lit,UMaterialInterface* Light);
 };

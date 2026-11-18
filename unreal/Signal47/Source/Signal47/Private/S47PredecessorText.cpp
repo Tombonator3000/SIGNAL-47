@@ -40,9 +40,9 @@ const TArray<FDocDef>& Docs()
   {TEXT("tag_cairn"),TEXT("Survey tag at the cairn"),TEXT("hand"),TEXT("SARO RFI / 4"),
    TEXT("SARO RFI SURVEY   POINT 4\nDATE 4-3-86   OPR REYES\nSOURCE: none. Clear line to the array.\n\n~ Good spot. The dishes and the Alderete place both. On a still night you'd see anyone on either road.\n~ Who drives out here to stack rocks? (I drove out here.)\n~ Alderete's boy says one of theirs went through a fence way down south. Going to look."),
    TEXT("Reyes at the cairn, April 3. A good view of the station and the farm. Next, an Alderete cow gone through a fence, far to the south."),TEXT("cow")},
-  {TEXT("tag_cow"),TEXT("Survey tag by the dead cow"),TEXT("hand"),TEXT("SARO RFI / 5"),
-   TEXT("SARO RFI SURVEY   POINT 5\nDATE 4-7-86   OPR REYES\nSOURCE: none. Ear tag.\n\n~ Dead a few days, by the smell. No flies.\n~ Told the deputy, it being an Alderete brand. Deputy wrote down what I saw and not one word of what I said I thought. Fair enough.\n~ Salt lick further along the same fence is next."),
-   TEXT("Reyes's tag at the cow is dated April 7, and says she had been dead a few days. Reyes told the deputy. Next, the salt lick along the fence."),TEXT("trough")},
+  {TEXT("tag_cow"),TEXT("Survey tag by the old bones at the fence"),TEXT("hand"),TEXT("SARO RFI / 5"),
+   TEXT("SARO RFI SURVEY   POINT 5\nDATE 4-7-86   OPR REYES\nSOURCE: none. Ear tag.\n\n~ Alderete cow, down against the fence. Dead a few days, by the smell. No flies.\n~ Told the deputy, it being an Alderete brand. Deputy wrote down what I saw and not one word of what I said I thought. Fair enough.\n~ Put the lath in by her head, so the next one out here knows she was seen.\n~ Salt lick further along the same fence is next."),
+   TEXT("Reyes's tag over the old bones up the fence is dated April 7: an Alderete cow, dead a few days then, against the same fence. Reyes told the deputy. Next, the salt lick along the fence."),TEXT("trough")},
   {TEXT("tag_trough"),TEXT("Survey tag at the salt lick"),TEXT("hand"),TEXT("SARO RFI / 6"),
    TEXT("SARO RFI SURVEY   POINT 6\nDATE 4-9-86   OPR REYES\nSOURCE: none. Iron.\n\n~ Prints stop ten feet short. I paced it. Went back and paced it again so I could say I had.\n~ Two clocks at the station disagreed last night. Not related. I am not saying it's related.\n~ Earl had a caller about a balloon down east of the highway. Should be a nice dull one."),
    TEXT("Reyes at the salt lick, April 9. Paced the prints twice. Next, a balloon east of the highway."),TEXT("balloon")},
@@ -119,9 +119,11 @@ const TArray<FDocDef>& Docs()
 const FDocDef* Doc(const FString& Id){return Docs().FindByPredicate([&](const FDocDef& D){return Id==D.Id;});}
 const TArray<FTagDef>& Tags()
 {
+ // PT-COWTAG-20261117: the cow's tag is not at the fresh cow in the middle of the place but ten yards up the fence, at the head of
+ // the old bones of the one Reyes found (FS47Places' cow parts draw them there).
  static const TArray<FTagDef> Table={
   {TEXT("windmill"),TEXT("tag_windmill"),6,4},{TEXT("tank"),TEXT("tag_tank"),6.5,3},{TEXT("shack"),TEXT("tag_shack"),5,5},{TEXT("cairn"),TEXT("tag_cairn"),4,3},
-  {TEXT("cow"),TEXT("tag_cow"),-4,3.5},{TEXT("trough"),TEXT("tag_trough"),-1,3.5},{TEXT("balloon"),TEXT("tag_balloon"),-4,3},{TEXT("stake"),TEXT("tag_stake"),3,3},{TEXT("mine"),TEXT("tag_mine"),-3.5,-4.5},
+  {TEXT("cow"),TEXT("tag_cow"),-9,3.5},{TEXT("trough"),TEXT("tag_trough"),-1,3.5},{TEXT("balloon"),TEXT("tag_balloon"),-4,3},{TEXT("stake"),TEXT("tag_stake"),3,3},{TEXT("mine"),TEXT("tag_mine"),-3.5,-4.5},
  };
  return Table;
 }
@@ -346,6 +348,79 @@ FString WalkieLine(const TCHAR* Id)
  if(!Id)return FString();
  for(const FWalkieLine& L:WalkieLines())if(FCString::Strcmp(L.Id,Id)==0)return L.Line;
  return FString();
+}
+const TArray<FAskLine>& AskLines()
+{
+ // DALEHINT-20261117: called from where he sent the player, once an ask. A practical word, angry and short: no answers, no names.
+ static const TArray<FAskLine> Table={
+  // Lights low over a place (FS47FreeformDirector farm_lights, town_lights).
+  {TEXT("lights"),TEXT(""),TEXT("You are there? Good. Lights off, engine off, and look at the ground before you look up. What hangs in the sky goes away. What it leaves stays. Out.")},
+  {TEXT("lights"),TEXT(""),TEXT("Stand still one minute and let your eyes come. Then you walk the edge, not the middle, and the time goes in the book before anything else. Out.")},
+  {TEXT("lights"),TEXT(""),TEXT("Do not chase it with the flashlight. Camera up, elbows in, hold your breath. A blurred picture is a picture of your nerves. Out.")},
+  {TEXT("lights"),TEXT("farm"),TEXT("The Alderete place. Reyes always stopped at the cattle guard and listened first. Dogs, stock, the windmill. When they all go quiet, you write the time.")},
+  {TEXT("lights"),TEXT("farm"),TEXT("You do not go knocking on that house. You stand in the yard and you listen. The animals know before you do, every time. Out.")},
+  {TEXT("lights"),TEXT("caliche"),TEXT("In town you look at windows, not at the sky. Who has a light on, who does not, who stands in the dark behind the glass. Out.")},
+  {TEXT("lights"),TEXT("caliche"),TEXT("Walk it, do not drive it. In town the walls throw every sound back at you, so you stop at each corner and listen which way it comes from. Out.")},
+  // The second call about lights where they left their marks (FS47FarmSite::SayNudge).
+  {TEXT("marks"),TEXT(""),TEXT("Pressed ground does not shout. You get down low with the flashlight flat along the dirt, and the marks stand up out of it. Out.")},
+  {TEXT("marks"),TEXT(""),TEXT("Listen before you walk in. If the place hums, you write where it is loudest, not where you think it ought to be. Out.")},
+  {TEXT("marks"),TEXT(""),TEXT("You have plaster with you? Then pour it in the sharpest one, and do not stand over it like a cow while it sets. Look around. Out.")},
+  // A call on a calm night (FS47FarmSite::StepEmptyTip).
+  {TEXT("empty"),TEXT(""),TEXT("Somebody rang it in, so you look. Once round, slow, all the way. You write what you saw with your own eyes, not what he said on the phone. Out.")},
+  {TEXT("empty"),TEXT(""),TEXT("Look for tire tracks first. If nobody else drove out here tonight, you know how far the caller came to look. Out.")},
+  {TEXT("empty"),TEXT(""),TEXT("The sky is empty most of the night, Mensch. The ground keeps things. Look at the ground. Out.")},
+  // Something seen to come down, a flash and no sound (FS47FreeformDirector landing_trace).
+  {TEXT("trace"),TEXT(""),TEXT("A flash and no sound, he says. Then look for what a flash leaves: brush that is wrong on one side. All the same side gives you a direction. Out.")},
+  {TEXT("trace"),TEXT(""),TEXT("Take the counter out of the case and walk slow. It ticks like a cheap clock everywhere. Where it ticks faster, there you stop. Out.")},
+  {TEXT("trace"),TEXT(""),TEXT("Do not walk into the middle with your big boots. The edge first. What is pressed down, you press down only once. Out.")},
+  // Lights that came down and went out on the ground (FS47Happenings CallInLanding, and its talk the next evening).
+  {TEXT("landing"),TEXT(""),TEXT("Where they went out on the ground, the ground is different. Walk a wide circle with the counter on. Where it climbs, you go in. Not before. Out.")},
+  {TEXT("landing"),TEXT(""),TEXT("Take your bearing from the truck before you walk off. In the dark every bush is the same bush. Reyes put a stone on the hood. Out.")},
+  {TEXT("landing"),TEXT(""),TEXT("You take a jar of dirt where the counter is loudest, not where it looks worst. The bench reads the jar, not your face. Out.")},
+  // A cow down (FS47Happenings carcass).
+  {TEXT("carcass"),TEXT(""),TEXT("Do not look at the cow. Everybody looks at the cow. Look at the grass around her, the fence, and which way the others stand. Out.")},
+  {TEXT("carcass"),TEXT(""),TEXT("Count the tracks going in to her. Then count the ones coming out. If the numbers are wrong, you write the numbers, not what you think. Out.")},
+  {TEXT("carcass"),TEXT(""),TEXT("Hold the counter over her a while, then over the grass ten steps off. Two numbers. The difference goes in the book. Out.")},
+  // A driver sunk in sand (FS47Happenings cb_stranded).
+  {TEXT("stranded"),TEXT(""),TEXT("The sand is soft on the low side. You keep your wheels on the crown of the track, or I am fetching two rigs in the morning. Out.")},
+  {TEXT("stranded"),TEXT(""),TEXT("Stop short of his rig, leave your lights on it and walk the last bit. You see more in your own lights than in his. Out.")},
+  {TEXT("stranded"),TEXT(""),TEXT("If he is in the cab, good. If he is not, you look at the ground before you shout for him. Out.")},
+  // The county's missing man (FS47Happenings missing_person).
+  {TEXT("missing"),TEXT(""),TEXT("A man with a bad knee does not walk far. He drives where it is flat, and out here the flat runs down into the washes. Look in the washes. Out.")},
+  {TEXT("missing"),TEXT(""),TEXT("Look for a truck, not for a man. A truck is big and it does not move. The man is somewhere downhill from it. Out.")},
+  {TEXT("missing"),TEXT(""),TEXT("The county wants a place and a time, not a hero. You find it, you write where, and you call it in on nine from the cab. Out.")},
+  // The night places heard far off, or their marks talked of (S47NightPlaces.cpp).
+  {TEXT("windmill_knock"),TEXT(""),TEXT("A pump rod knocks with no wind? Stand by the tower and count the knocks against your watch. If they keep time, it is not the wind. Out.")},
+  {TEXT("windmill_knock"),TEXT(""),TEXT("Look at the vane before you look at the rod. A vane that does not turn and a rod that knocks, that goes in the book together. Out.")},
+  {TEXT("mine_knock"),TEXT(""),TEXT("Three at a time, he says. Then you count them from the track, not from the hole. You do not go in that mine. Out.")},
+  {TEXT("mine_knock"),TEXT(""),TEXT("Listen from the track. Write how long between the threes, with your watch, not with your nerves. Not one step nearer. Out.")},
+  {TEXT("school_swing"),TEXT(""),TEXT("The swings, ja. Look at the sand under them before you look at the swings. Small feet leave prints too. Out.")},
+  {TEXT("school_swing"),TEXT(""),TEXT("Stand at the fence and wait for it. If it goes again, you write which swing, and the time, and that there was no wind. Out.")},
+  {TEXT("cairn_stones"),TEXT(""),TEXT("Somebody laid stones? Then you count the stones and see which way the ring is open. You do not move one. Out.")},
+  {TEXT("cairn_stones"),TEXT(""),TEXT("Look at the ground where the stones were before, not at the ring. A moved stone leaves a dark patch where it lay. Out.")},
+  {TEXT("trough_birds"),TEXT(""),TEXT("Dead birds at water. You do not touch them with your hands. Look at the water, the salt, and the ground around it. Out.")},
+  {TEXT("trough_birds"),TEXT(""),TEXT("Hold the counter low over the trough, then ten steps off. Two numbers. You write both, and which way the birds lie. Out.")},
+  // The missions' first calls (S47MissionAlderete, S47MissionMine): how to listen there, never where it goes next.
+  {TEXT("mill"),TEXT(""),TEXT("At the windmill you stand still and let the set listen. You do not wave it around like a flashlight. Out.")},
+  {TEXT("mill"),TEXT(""),TEXT("Three short ones. Count them against your watch. If the gap is the same each time, it is not the wind. Out.")},
+  {TEXT("shack"),TEXT(""),TEXT("At the shack you keep your thumb off the button. The set hears better when you are quiet. Out.")},
+  {TEXT("shack"),TEXT(""),TEXT("Listen at the shack, and you go no further than the fix tells you. Not one meter. I mean it. Out.")},
+ };
+ return Table;
+}
+FString AskLine(const FString& Kind,const FString& Place,const FString& Region,int32 Pick)
+{
+ if(Kind.IsEmpty())return FString();
+ TArray<const TCHAR*> Own,Any;
+ for(const FAskLine& L:AskLines())
+ {
+  if(Kind!=L.Kind)continue;
+  if(!*L.Place)Any.Add(L.Line);
+  else if((!Place.IsEmpty()&&Place==L.Place)||(!Region.IsEmpty()&&Region==L.Place))Own.Add(L.Line);
+ }
+ const TArray<const TCHAR*>& From=Own.IsEmpty()?Any:Own;
+ if(From.IsEmpty())return FString();
+ return From[((Pick%From.Num())+From.Num())%From.Num()];
 }
 const FPerson* Person(const FString& Id){return People().FindByPredicate([&](const FPerson& P){return Id==P.Id;});}
 

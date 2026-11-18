@@ -206,9 +206,11 @@ namespace
   // Phase 6's card (day 2): untouched, of today, long enough for the mid-recording dial change and the seek (at least 12 s), not the
   // small hours' night watch. The card OPS's "Wait until <source> is up" key names (NextEveningCard, the soonest) when it qualifies,
   // so that one ordinary wait reaches it; else the qualifying card that is up soonest.
+  // JOURNEY-CAPTURE-CARD-20261118: only today's pulsar card (slot 1, 18 s) records its own receiver sound (S47Freeform.cpp StartAcquisition,
+  // the capture track is 18 s); d109 took the 12 s pointing cross, whose capture never began, and failed at the dial-change check.
   bool Capturable(const FS47FreeformSession::FJob& J)const
   {
-   return J.bGenerated&&J.Day==Main->Freeform->Day()&&J.CaseTest<0&&!J.bDuplicateRejected&&J.Stage==FS47FreeformSession::EJobStage::New&&J.Elapsed==0&&!J.CaptureOriginal.Enabled()&&J.Card.Seconds>=12&&!FS47FreeformJobs::NightWatch(J.Card);
+   return J.bGenerated&&J.Day==Main->Freeform->Day()&&J.CaseTest<0&&!J.bDuplicateRejected&&J.Stage==FS47FreeformSession::EJobStage::New&&J.Elapsed==0&&!J.CaptureOriginal.Enabled()&&J.Source==1&&J.Slot==1&&J.Card.Seconds==18&&!FS47FreeformJobs::NightWatch(J.Card);
   }
   int32 CaptureIndex()const
   {
@@ -239,9 +241,9 @@ namespace
    // JOURNEY-FAIL-FAST-20261117: which part is missing, by name (a day's service fault is the game's, and is not repaired here)
    const FString Missing=!(M->Audio&&M->Audio->Ctx&&M->Audio->Ctx->State()==TEXT("running"))?FString(TEXT("the native audio clock is not running"))
     :FParse::Param(FCommandLine::Get(),TEXT("NoSound"))?FString(TEXT("-NoSound is set"))
-    :F.AvailableDishCount()!=27?FString::Printf(TEXT("the array has %d of 27 after the declared wear fixture"),F.AvailableDishCount())
+    :F.Field->HasArrayFault()?FString::Printf(TEXT("the array has a service fault open on %s (the harness does not repair it)"),*F.Field->ServiceDishId())
     :F.PowerFault()?FString(TEXT("the station has a power fault"))
-    :F.Field->HasArrayFault()?FString(TEXT("the array has today's service fault open (the harness does not repair it)")):FString();
+    :F.AvailableDishCount()!=27?FString::Printf(TEXT("the array has %d of 27 after the declared wear fixture"),F.AvailableDishCount()):FString();
    return Check(Missing.IsEmpty(),TEXT("native audio clock available and array 27/27 after the declared wear fixture, without adding service results")+(Missing.IsEmpty()?FString():TEXT(": ")+Missing));
   }
   int SaveSlot()const{return Phase<=3?Phase-1:Phase-4;}
@@ -362,7 +364,7 @@ namespace
    if(Stage>=601&&Stage<=608)
    {
     const auto* J=F.CurrentJob();if(!J||J->Id!=CaptureJob)return Finish(false,TEXT("same selected capture job lost"));
-   if(Stage==601){F.AcquireSky();if(F.StartAcquisition()){Go(602);}return true;} // RX-ACQUIRE-SKY-20261113: the sky fix first, once the array has settled
+   if(Stage==601){F.AcquireSky();if(F.StartAcquisition()){if(!Check(J->CaptureOriginal.Eligible(),TEXT("the receiver capture begins with the recording (today's pulsar card)")))return false;Go(602);}return true;} // RX-ACQUIRE-SKY-20261113: the sky fix first, once the array has settled
    if(Stage==602)
    {
     if(!J->CaptureOriginal.Failure.IsEmpty())return Finish(false,J->CaptureOriginal.Failure);
@@ -632,7 +634,9 @@ namespace
      if(!Place(TEXT("opsTerminal"),FVector(1,0,0)))return false;Go(4603);break;
     case 4603:if(!Use(TEXT("opsTerminal")))return false;Go(4604);break;
     case 4604:if(!Click(TEXT("REST UNTIL MORNING")))return false;Go(4605);break;
-    case 4605:if(!Click(TEXT("Wait until the stated time")))return false;if(RestTries==0)S47J::Set(Base,TEXT("dayBeforeRest"),F.Day());Go(4606);break;
+    // JOURNEY-REST-DAY-20261118: the day is read before the click. WaitUntil moves the clock inside the click, so a day read after it
+    // was already the new one: the 08:00 check then failed, the journey rested again through the whole day and phase 6 ran a day late.
+    case 4605:if(RestTries==0)S47J::Set(Base,TEXT("dayBeforeRest"),F.Day());if(!Click(TEXT("Wait until the stated time")))return false;Go(4606);break;
     case 4606:
      if(!(F.Day()>S47J::Int(Base,TEXT("dayBeforeRest"))&&FMath::Fmod(F.Clock(),86400.)>=8*3600.))
      {
@@ -654,6 +658,12 @@ namespace
      // New games start worn (twelve of twenty-seven); a normal day's fault may take a few more off, never down to under eight.
      const int32 Dishes=F.AvailableDishCount();
      if(!Check(F.Field->ArrayWear().bActive&&Dishes>=8&&Dishes<=12,FString::Printf(TEXT("new game still on its worn array: 8 to 12 of twenty-seven up (a day's fault may take a few; %d up)"),Dishes)))return false;
+     // JOURNEY-FAULT-FIXTURE-20261118: the seed is a new game's own, so about one day in three has an ordinary service fault between 10 and 16,
+     // and OPS's wait to the evening card goes through it. The capture below needs the whole array, so today's fault is held off here as a
+     // declared fixture, by the game's own "relay caught in time" (SkipFaultToday, as the field round does): no repair, part or result added.
+     // A fault already open this morning is the game's and still fails the run.
+     if(!Check(!F.Field->HasArrayFault()&&!F.PowerFault(),TEXT("no service or power fault open at the start of the day")))return false;
+     F.Field->SkipFaultToday();UE_LOG(LogTemp,Display,TEXT("S47 normal journey: day %d's ordinary service fault held off (declared fixture)"),F.Day());
      const int32 Index=CaptureIndex();
      if(!Check(F.Jobs().IsValidIndex(Index),FString::Printf(TEXT("an untouched card of today (day %d) to capture: %s"),F.Day(),*CardList())))return false;
      CaptureJob=F.Jobs()[Index].Id;S47J::Set(Base,TEXT("captureJob"),CaptureJob);S47J::Set(Base,TEXT("captureSeconds"),F.Jobs()[Index].Card.Seconds);

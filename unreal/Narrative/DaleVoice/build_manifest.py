@@ -5,7 +5,7 @@ Sources, read as text (nothing is compiled or run):
   Story:    EveningShift and HorrorStory recording manifests (actor DALE), with the
             module JSON line that authors each cue.
   Freeform: C++ tables in unreal/Signal47/Source/Signal47/Private: the service line
-            (S47PredecessorText People "dale"), his walkie barks and walkie lines,
+            (S47PredecessorText People "dale"), his walkie barks, walkie lines and his word at a place he sent the player to (AskLines),
             the big night's morning lines (S47BigNight), and the strangers' reports
             he passes on over the walkie (S47FieldRadio::Report -> RelayLine).
   Director: Content/Director (director.json and scripted/*.json, who "dale").
@@ -121,6 +121,20 @@ def predecessor_text():
                 entry['note'] = 'Said before a bark when an earlier hail was missed (S47Predecessor.cpp SayBark): two clips in a row.'
             if m.group(1) in ('relay_pre', 'relay_post'):
                 entry['note'] = 'Frames a stranger\'s report (S47Predecessor.cpp RelayLine): relay_pre + report + relay_post.'
+            out.append(entry)
+    # DALEHINT-20261117: his word when called from the place he sent the player to (S47Predecessor.cpp AnswerWalkie "ask").
+    first, last = block(lines, r'FAskLine>& AskLines\(\)', r'return Table;')
+    count = collections.Counter()
+    for i in range(first, last):
+        m = re.search(r'\{TEXT\("(\w+)"\),TEXT\("([\w:]*)"\),TEXT\(' + LIT + r'\)\}', lines[i])
+        if m:
+            key = m.group(1) + (f'_{m.group(2)}' if m.group(2) else '')
+            count[key] += 1
+            entry = {'id': f'FF_ASK_{key}_{count[key]}', 'text': unescape(m.group(3)), 'channel': 'walkie',
+                     'source': f'{rel(path)}:{i + 1}', 'kind': 'ask_hint', 'ask': m.group(1),
+                     'note': 'Said once when the player calls Dale from the place he last sent them to check (FS47Predecessor::FDaleAsk).'}
+            if m.group(2):
+                entry['place'] = m.group(2)
             out.append(entry)
     return out
 

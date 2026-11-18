@@ -113,7 +113,11 @@ public:
  // has been to the place and found something there, or found it gone over and empty (FS47FarmSite::Checked). Not while the lights
  // are still up, and not for a landing's report, which is its own.
  bool ReportDone() const;
- static bool ReportDoneWith(bool bLightsUp,bool bArmed,bool bChecked){return !bLightsUp&&bArmed&&bChecked;}
+ // TOM-REPORTED-20261117 (Tom: went to the pull-off, saw the lights go up as he came, registered their photographs; the row stayed
+ // open): seen there (come near enough that they went up, or photographed: Finish keeps the place, ReportWitnessed) ticks it as
+ // well as the place's marks looked at. bWitnessed: ReportWitnessedAt.
+ static bool ReportDoneWith(bool bLightsUp,bool bArmed,bool bChecked,bool bWitnessed=false){return !bLightsUp&&bArmed&&(bChecked||bWitnessed);}
+ static bool ReportWitnessedAt(const FString& Witnessed,const FString& Place){return !Witnessed.IsEmpty()&&Witnessed==Place;}
  // What the night's mystery still has to show, as a task row, while it can be found.
  FString MysteryTrailHint() const;
  // PT-NOTEBOOK-20261109 (Tom, d37: the feeder looked at, its line gone without a tick): the trail's rows while it can be found
@@ -124,6 +128,12 @@ public:
  // a visit on the ground, the week's case or the road's craft: a planned scene waits for it. MissionRows/MissionMark: its NOW rows and map mark.
  FS47Missions* Mission() const{return Missions.Get();}
  bool OtherDramatic() const;
+ // MISSION-WAIT-PLACE-20261117: what a planned scene at the player waits for (S47Mission::EventHoldsScene): what holds the player
+ // anywhere, or the Director's own dramatic event near the player. OtherDramatic stays the whole land's answer.
+ bool OtherDramaticHere() const;
+ bool HoldsPlayerElsewhere() const; // a taking, the road's craft, a visit on the ground, the week's case
+ bool OwnDramatic() const;          // the Director's own event under way, not background
+ bool EventDistance(double& OutM) const; // its anchor from the player, in road terms (or on the same ground); false: not known
  TArray<TPair<FString,bool>> MissionRows() const;
  FString MissionGives() const; // LOOP-R3A-20261116: what the first open mission row pays (FS47Missions::Gives)
  bool MissionMark(double& OutX,double& OutZ,FString& OutText) const;
@@ -242,6 +252,18 @@ public:
  // and the target to put on the enlargement; empty when it shows nothing that pays. Pixels: the enlargement, for the light rule.
  FString EnlargedClaim(const FS47AlbumShot& Source,double U,double V,int32 Power,const TArray<FColor>& Pixels,int32 W,int32 H,FVector2D& OutAt,int32& OutReward);
  void ClaimEnlargement(const FString& ClaimId,const FString& EnlargedId,double Quality);
+ // DEVELOP-FINDS-20261117 (Tom: «DETTE bør jo komme frem i fremkalling»): the developing makes the best enlargement the enlarger
+ // could have made of each small subject (its nine parts, or the subject's own place, at 4x or 2x, kept in the frame). Pure: the
+ // window and power that make one legible at its largest; its claim, its size there, the window's middle, and where it is on the frame.
+ static FString PrintedSubject(const TArray<TPair<FString,FVector2D>>& Targets,double& OutSize,FVector2D& OutCentre,int32& OutPower,FVector2D& OutFrameAt);
+ // Every small subject so, each at its own best window, the largest first (the next is tried when one fails the light rule).
+ struct FPrintedFind { FString Claim; double Size=0; FVector2D Centre=FVector2D(.5,.5),FrameAt=FVector2D(.5,.5); int32 Power=0; };
+ static TArray<FPrintedFind> PrintedSubjects(const TArray<TPair<FString,FVector2D>>& Targets);
+ // A claim the developing brought out of this frame (its small mark is on it): paid as the enlargement print was, no flash bonus.
+ static bool FoundOnPrint(const FS47AlbumShot& Shot,const FString& ClaimId);
+ // The frame itself becomes the claim's photograph, as an enlargement would have (ClaimEnlargement: same pay, once a claim): its
+ // target goes on the frame. False when the claim is paid, already has as good a photograph, or is on this frame already.
+ bool PrintFind(FS47AlbumShot& Shot,const FString& ClaimId,double Size,const FVector2D& FrameAt);
  void TagPhoto(FS47AlbumShot& Shot); // rendered exposures only, before album persistence
  void Photo(const FS47AlbumShot& Shot);
  double LastPhotoSubjectMean() const { return PhotoSubjectMean; } // last non-emissive exposure, -1 if no valid region
@@ -302,6 +324,7 @@ private:
  // none); saved ("serviceDoorDay", "serviceDoorPrev").
  int32 ServiceDoorDay=0,ServiceDoorPrev=-1;
  FString Event,PhotoId,Scene,IncidentId,TaggedShot,LightPlace,NextLightPlace;
+ FString ReportWitnessed; // TOM-REPORTED-20261117: the place the last reported lights were seen at (saved "reportSeen")
  // The event's place from the list, saved; and the one F10 asked for next, not saved.
  FString PlaceId,NextPlace;
  // Lights seen from here (farm_lights) or heard of (town_lights): one draw from the list for either (Tom, 8 November).
