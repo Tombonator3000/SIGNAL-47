@@ -184,7 +184,7 @@ TUniquePtr<FS47Fleet> FS47TripoFleet::InstallJeep2(AS47Web* W,FS47Truck& T)
   }
   for(int32 I:Old)W->ObjAt(I).SetVisible(false);
   T.DriverEye=FVector(-.41,1.70,.65);
-  F->JeepHeadlamps[0]=FVector(-.555,.955,-1.66);F->JeepHeadlamps[1]=FVector(.555,.955,-1.66);
+  F->JeepHeadlamps[0]=FVector(-.555,.955,-1.67);F->JeepHeadlamps[1]=FVector(.555,.955,-1.67);
   T.FitJeepCab(true);F->Steer(0);
   F->bReady=true;
   if(T.Path==TEXT("world.saroTruck"))PreserveSideTruck(W);
