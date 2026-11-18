@@ -406,7 +406,7 @@ namespace
 				{ TEXT("D-pad Up / Down"), TEXT("Flashlight / the walkie: call Dale, or answer him. In the truck, Down is the radio.") },
 				{ TEXT("RS click"), TEXT("Keep low, or stand up again.") },
 				{ TEXT("D-pad Left / Right"), TEXT("Map / spoken description.") },
-				{ TEXT("LB / View"), TEXT("The notebook. View has two overlapping rectangles.") },
+				{ TEXT("LB / View"), TEXT("The notebook (View: the two-squares button).") },
 				{ TEXT("RB / Menu"), TEXT("The case board / pause, settings, save and load.") } } },
 			{ TEXT("In the truck"), {
 				{ TEXT("LS / RS"), TEXT("Steer / look around the cab.") },
@@ -427,8 +427,8 @@ namespace
 			const bool bShared = Jump.IsValid() && Shutter.Num() == 1 && Shutter[0] == Jump;
 			FCtlGroup Foot = { TEXT("On foot"), {
 				{ WalkKeys(), FString::Printf(TEXT("Walk. %s: run."), *KeySaid(TEXT("run"))) },
-				{ TEXT("Mouse"), TEXT("Look. Click the picture first to take the mouse.") },
-				{ KeysSaid(TEXT("use")) + TEXT(", click"), TEXT("Use what the crosshair is on. Put a paper back.") },
+				{ TEXT("Mouse"), TEXT("Look. Click once to take the mouse.") },
+				{ KeysSaid(TEXT("use")) + TEXT(", click"), TEXT("Use what you aim at. Put a paper back.") },
 				{ KeysSaid(TEXT("zoom")) + TEXT(", held"), TEXT("A closer look at what the crosshair is on.") },
 				{ KeysSaid(TEXT("light")), TEXT("The flashlight, once you have it.") },
 				{ KeysSaid(TEXT("camera")), TEXT("Raise or lower the field camera.") } } };
@@ -439,29 +439,29 @@ namespace
 				Foot.Rows.Add({ KeysSaid(TEXT("shutter")), TEXT("The shutter, with the camera raised.") });
 			}
 			// (the second choice and the case board have rows of their own here; the web's table has neither)
-			Foot.Rows.Add({ KeysSaid(TEXT("alt")), TEXT("The takeout bag: set it down, stow it, take it out or throw it away. At a prompt, the other choice.") });
+			Foot.Rows.Add({ KeysSaid(TEXT("alt")), TEXT("Takeout bag: set down, stow, take out, throw. At a prompt: the other choice.") });
 			// M7-HUD-20261109: loose things in the hand, and the stones (PHYSICS-20261108, STONE-POCKET-20261109)
-			Foot.Rows.Add({ KeysSaid(TEXT("throw")), TEXT("Hold to throw what you carry; tap to set it down, or to pocket a stone (three fit). Empty-handed: a stone from the pocket, or outdoors, one off bare ground.") });
+			Foot.Rows.Add({ KeysSaid(TEXT("throw")), TEXT("Hold to throw what you carry. Tap: set it down, or pocket a stone (three fit) or take one out.") });
 			Foot.Rows.Add({ KeysSaid(TEXT("notebook")), FString::Printf(TEXT("The notebook. %s: its map. %s: the kit. %s: these controls."), *KeySaid(TEXT("map")), *KeySaid(TEXT("kit")), *KeySaid(TEXT("controls"))) });
 			Foot.Rows.Add({ KeysSaid(TEXT("board")), TEXT("The case board, once there is one.") });
 			Foot.Rows.Add({ KeysSaid(TEXT("pause")), TEXT("Pause: settings, save and load.") });
-			Foot.Rows.Add({ KeysSaid(TEXT("mark")), TEXT("Freeform: mark this moment in the play log, with a screenshot.") }); // PLAYLOG-20261115 (S47PlayLog.h)
+			Foot.Rows.Add({ KeysSaid(TEXT("mark")), TEXT("Mark this moment in the play log (screenshot).") }); // PLAYLOG-20261115 (S47PlayLog.h)
 			FCtlGroup Truck = { TEXT("In the truck"), {
 				{ First(TEXT("forward")) + TEXT(", ") + First(TEXT("back")), FString::Printf(TEXT("Throttle and brake. %s at a stop: reverse."), *KeySaid(TEXT("back"))) },
 				{ First(TEXT("left")) + TEXT(", ") + First(TEXT("right")), TEXT("Steer.") },
 				{ TEXT("Mouse"), TEXT("Look around the cab.") },
 				{ KeysSaid(TEXT("radio")) + TEXT(", or click the radio"), TEXT("The radio: on, the next station, off.") },
-				{ First(TEXT("use")) + TEXT(", stopped"), TEXT("Get out. When the engine has died: turn the key.") } } };
+				{ First(TEXT("use")) + TEXT(", stopped"), TEXT("Get out. Engine dead: turn the key.") } } };
 			// SNEAK-20261108 and WALKIE-USE-20261108
 			FCtlGroup Low = { TEXT("Walkie and keeping low"), {
-				{ KeysSaid(TEXT("crouch")), TEXT("Keep low, or stand up again: slower and quieter, a little harder to see and hear.") },
-				{ KeysSaid(TEXT("walkie")), TEXT("The walkie, once you carry it: call Dale, or answer him when he calls.") },
-				{ KeysSaid(TEXT("channel")), TEXT("The walkie's channel: 1 is Dale's, 2 the service band, 3 nobody's.") },
+				{ KeysSaid(TEXT("crouch")), TEXT("Keep low or stand: slower, quieter, harder to see.") },
+				{ KeysSaid(TEXT("walkie")), TEXT("Walkie (once carried): call Dale, or answer him.") },
+				{ KeysSaid(TEXT("channel")), TEXT("Walkie channel: 1 Dale, 2 service band, 3 nobody.") },
 				// M7-HUD-20261109: the field recorder and the counter, carried as the walkie is (TAPE-20261108, GEIGER-20261108)
-				{ KeysSaid(TEXT("tape")), TEXT("The field recorder, once you carry it: start or stop recording.") },
-				{ KeysSaid(TEXT("counter")), TEXT("The Geiger counter, once you have built it: hold it up, or put it away.") },
-				// DISCOVER-20261114: the sample kit's key was on no page; its row is the kit's own help (S47Samples::KeyHelp)
-				{ KeysSaid(TEXT("sample")), S47Samples::KeyHelp() } } };
+				{ KeysSaid(TEXT("tape")), TEXT("The field recorder (once carried): record / stop.") },
+				{ KeysSaid(TEXT("counter")), TEXT("The Geiger counter (once built): up / away.") },
+				// DISCOVER-20261114: the sample kit's key was on no page; NOTEBOOK-FIX2-20261118: a short row here, the full words in Settings' key list
+				{ KeysSaid(TEXT("sample")), TEXT("The sample kit: one jar of what is there.") } } };
 			return { TEXT("Keyboard and mouse"), { Foot, Truck, Low } };
 		}
 		static const FCtlPage Phone = { TEXT("Phone and tablet"), {
@@ -486,11 +486,12 @@ namespace
 		using namespace S47Game;
 		TSharedRef<SVerticalBox> B = SNew(SVerticalBox);
 		B->AddSlot().AutoHeight()[Head(Pg.Title, FString())];
+		// NOTEBOOK-FIX2-20261118: the rows' words shortened so the keyboard page's last group (walkie and keeping low) stands too.
 		// NOTEBOOK-FIX-20261118: a little tighter than the other pages (key 18, words 14, 2 px between rows, a narrower key column) so
 		// that each page's groups through the truck and the menus stand without scrolling at 1600 x 900
 		for (const FCtlGroup& G : Pg.Groups)
 		{
-			B->AddSlot().AutoHeight().Padding(0, P(8), 0, P(3))[SNew(STextBlock).Text(FText::FromString(G.Head.ToUpper())).Font(Term(18, 2)).ColorAndOpacity(Ph2Red())];
+			B->AddSlot().AutoHeight().Padding(0, P(6), 0, P(2))[SNew(STextBlock).Text(FText::FromString(G.Head.ToUpper())).Font(Term(18, 2)).ColorAndOpacity(Ph2Red())];
 			for (const TPair<FString, FString>& R : G.Rows)
 			{
 				B->AddSlot().AutoHeight().Padding(0, 0, 0, P(2))
@@ -1936,7 +1937,7 @@ void SS47Notebook::Build()
 		// Unreal desktop: the active controls first, with the other supported input on the facing page.
 		auto Page = [](const FCtlPage& Pg, TSharedPtr<SScrollBox>& Scroll)
 		{
-			return SNew(SBox).Padding(FMargin(P(84), P(40), P(30), P(30)))[SAssignNew(Scroll, SScrollBox).Style(S47Game::QuietScroll()).ScrollBarStyle(S47Game::QuietBar(C(0x233a7a, 0.22f))).ScrollBarThickness(FVector2D(P(3), P(3))) + SScrollBox::Slot()[ControlsBlock(Pg)]];
+			return SNew(SBox).Padding(FMargin(P(84), P(24), P(30), P(16)))[SAssignNew(Scroll, SScrollBox).Style(S47Game::QuietScroll()).ScrollBarStyle(S47Game::QuietBar(C(0x233a7a, 0.22f))).ScrollBarThickness(FVector2D(P(3), P(3))) + SScrollBox::Slot()[ControlsBlock(Pg)]];
 		};
 		const bool bPad = S47Gamepad::UsingGamepad();
 		LeftSlot->SetContent(Page(Controls(X.bTouch, bPad), LeftScroll));
