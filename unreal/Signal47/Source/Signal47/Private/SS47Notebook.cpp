@@ -2273,19 +2273,24 @@ void SS47Notebook::BuildRight()
 		const bool bLeaf = bHand && Art->Note, bEvidence = !bLeaf && Art->Evidence;
 		if (bLeaf || bEvidence)
 		{
+			// NOTEBOOK-FIX2-20261118: a title that is only the first line cut short ("...") is not said twice
+			const FString Shown = ShownTitle(D, X.bFreeform);
+			FString Stem = Shown.TrimStartAndEnd();
+			Stem.RemoveFromEnd(TEXT("...")); Stem.RemoveFromEnd(TEXT("\u2026")); Stem.TrimEndInline();
+			const bool bRepeat = !Stem.IsEmpty() && PageLines.Num() && PageLines[0].TrimStart().StartsWith(Stem);
 			const TSharedRef<SWidget> Inside = SAssignNew(RightScroll, SScrollBox).Style(QuietScroll()).ScrollBarStyle(QuietBar(C(0x273653, 0.52f))).ScrollBarThickness(P2(5, 5))
 				+ SScrollBox::Slot().Padding(0, 0, P(10), P(8))
 				[
 					SNew(SVerticalBox)
 					+ SVerticalBox::Slot().AutoHeight()[SNew(STextBlock).Text(FText::FromString(Line)).Font(Term(18, 1)).ColorAndOpacity(StampRed()).AutoWrapText(true)]
-					+ SVerticalBox::Slot().AutoHeight().Padding(0, P(6), 0, P(16))[SNew(STextBlock).Text(FText::FromString(ShownTitle(D, X.bFreeform)))
+					+ SVerticalBox::Slot().AutoHeight().Padding(0, P(6), 0, P(bRepeat ? 6 : 16))[SNew(STextBlock).Visibility(bRepeat ? EVisibility::Collapsed : EVisibility::Visible).Text(FText::FromString(Shown))
 						.Font(bHand ? Hand(36) : Type(bLarge ? 26 : 22)).ColorAndOpacity(bHand ? InkBlue() : Ink()).AutoWrapText(true)]
 					+ SVerticalBox::Slot().AutoHeight()[Lines]
 				];
 			const TSharedRef<SWidget> Original = bEvidence
 				// NOTEBOOK-FIX-20261118: the sheet grows to 1.3 times its drawn height at most (up to the page's 596), the rest scrolls inside
 				? StaticCastSharedRef<SWidget>(SNew(SBox).MinDesiredHeight(P(250)).MaxDesiredHeight(FMath::Max(P(250), FMath::Min(P(596), 1.3f * float(Art->EvidenceB.ImageSize.Y))))
-					[SNew(SBorder).BorderImage(&Art->EvidenceB).Padding(FMargin(P(32), P(62), P(28), P(30)))[Inside]])
+					[SNew(SBorder).BorderImage(&Art->EvidenceB).Padding(FMargin(P(48), P(74), P(40), P(30)))[Inside]]) // NOTEBOOK-FIX2-20261118: off the sheet's edge, under its tape
 				: StaticCastSharedRef<SWidget>(SNew(SBox).WidthOverride(P(400)).HeightOverride(P(593))
 					[SNew(SBorder).BorderImage(&Art->NoteB).Padding(FMargin(P(46), P(58), P(22), P(22)))[Inside]]);
 			TSharedRef<SOverlay> Held = SNew(SOverlay) + SOverlay::Slot()[Original];
