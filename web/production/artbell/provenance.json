@@ -1,5 +1,7 @@
 {
   "synthetic": true,
+  "deprecated_for_new_lines": true,
+  "deprecated_nb": "Utfaset 17. november 2026: profilen 494881fc er en klone av en ekte radioverts stemme uten samtykke. Samme regel som kinski (Tom 9. november): ingen kloner av virkelige personers stemmer. Ingen nye replikker lages med den. Freeforms 1420 bruker banken radiohost (unreal/Narrative/RadioHostVoice, en oppdiktet designet stemme) og faller tilbake til tekst, aldri hit. Filene står urørt til Tom avgjør.",
   "voice_label": "Art Bell synthetic parody",
   "language": "en",
   "generator": "tools/artbell/generate.py, adapted from the verified local Kinski asset pipeline without changing Kinski files",
