@@ -15,6 +15,7 @@ import sys
 import bpy
 import bmesh
 from mathutils import Euler, Matrix, Vector
+from mathutils.geometry import tessellate_polygon
 
 sys.path.insert(0, str(Path(__file__).resolve().parent))
 import jeep2_cab as K
@@ -27,38 +28,118 @@ SIDE_X = .825                           # outer face of the tub sides
 NOSE_Y, TAIL_Y = HUB_Y['F'] + .66, -1.93
 BELT_Z = 1.38
 FY, RY = HUB_Y['F'], HUB_Y['R']
-SIDE_PIECES = [   # convex pieces of the side profile (y, z), counter-clockwise seen from the right
-    [(NOSE_Y, 1.03), (NOSE_Y, 1.22), (NOSE_Y - .10, 1.275), (.36, 1.44), (.30, 1.44), (.176, 1.03)],
-    [(-1.93, 1.03), (-1.001, 1.03), (-1.10, BELT_Z), (TAIL_Y, BELT_Z)],
-    [(FY + .56, .62), (NOSE_Y, .62), (NOSE_Y, 1.03), (FY + .32, 1.03), (FY + .50, .90)],
-    [(.10, .56), (FY - .55, .56), (FY - .49, .90), (FY - .31, 1.03), (.176, 1.03), (.10, .78)],
-    [(-.93, .56), (.10, .56), (.10, .78), (-.93, .78)],
-    [(RY + .55, .56), (RY + .49, .90), (RY + .31, 1.03), (-1.001, 1.03), (-.93, .78), (-.93, .56)] if RY + .55 > -.93 else
-    [(-.93, .56), (-.93, .78), (-1.001, 1.03), (RY + .31, 1.03), (RY + .49, .90), (RY + .55, .56)],
-    [(TAIL_Y, .66), (TAIL_Y + .09, .62), (RY - .55, .62), (RY - .49, .90), (RY - .31, 1.03), (TAIL_Y, 1.03)],
-]
-ARCHES = [[(c - .55, .58), (c - .49, .90), (c - .31, 1.03), (c + .31, 1.03), (c + .49, .90), (c + .55, .60)] for c in (FY, RY)]
-DOOR = [(.30, 1.44), (.10, .78), (-.93, .78), (-1.10, BELT_Z), (TAIL_Y, BELT_Z)]
+Y0, ROLL = .455, .07                    # bonnet: from the cowl to the rolled front edge
+Y1 = NOSE_Y - ROLL
+GRILLE_Z = .955
+DOOR = [(.30, 1.44), (.176, 1.03), (.10, .78), (-.92, .78), (-1.10, BELT_Z)]
 WHEELS = {'FL': (-1, 'F'), 'FR': (1, 'F'), 'RL': (-1, 'R'), 'RR': (1, 'R')}
 SPARE = Vector((.33, TAIL_Y - .145, 1.06))
 
 
+def fillet(pts, r, n=6):
+    """Round the inner corners of an open (y, z) polyline with arcs of radius r."""
+    out = [pts[0]]
+    for A, P, B in zip(pts, pts[1:], pts[2:]):
+        A, P, B = Vector(A), Vector(P), Vector(B); d1, d2 = (A - P).normalized(), (B - P).normalized()
+        half = d1.angle(d2) / 2; t = r / math.tan(half); C = P + (d1 + d2).normalized() * r / math.sin(half)
+        a1 = math.atan2(*reversed((P + d1 * t - C)[:])); a2 = math.atan2(*reversed((P + d2 * t - C)[:]))
+        da = (a2 - a1 + math.pi) % (2 * math.pi) - math.pi
+        out += [(C.x + r * math.cos(a1 + da * k / n), C.y + r * math.sin(a1 + da * k / n)) for k in range(n + 1)]
+    return out + [pts[-1]]
+
+
+def arch(c, front, rear, zf, zr):
+    """Wheel opening from the front foot over the flat top to the rear foot: flat-topped with rounded corners."""
+    return fillet([(c + front, zf), (c + .44, 1.03), (c - .44, 1.03), (c - rear, zr)], .16)
+
+
+def hood_h(y):
+    return 1.455 - .14 * (min(y, Y1) - Y0) / (Y1 - Y0)
+
+
+def hood_rows():
+    """(y, drop) stations of the bonnet from the cowl to the rolled front edge."""
+    rows = [(Y0 + (Y1 - Y0) * k / 6, 0.) for k in range(7)]
+    return rows + [(Y1 + ROLL * math.sin(math.radians(a)), ROLL * (1 - math.cos(math.radians(a)))) for a in (30, 60, 90)]
+
+
+def hood_profile(y):
+    """Half cross-section (x, dz): centre crease, raised centre panel, flat wing top and a rounded shoulder into the side."""
+    w = .50 - .13 * (min(y, Y1) - Y0) / (Y1 - Y0)
+    return [(0, .03), (.022, .019), (w, .014), (w + .04, -.006), (.63, -.013), (.72, -.03), (.785, -.05), (.812, -.072), (SIDE_X, -.115)]
+
+
+def build_bonnet(b):
+    bm = K.nbm(); rings = []
+    for y, drop in hood_rows():
+        half = hood_profile(y); h = hood_h(y) - drop
+        rings.append([bm.verts.new((x, y, h + dz)) for x, dz in [(-x, dz) for x, dz in reversed(half[1:])] + half])
+    rings.append([bm.verts.new((v.co.x, NOSE_Y, .64)) for v in rings[-1]])      # the flat nose face under the roll
+    for A, B in zip(rings, rings[1:]):
+        for j in range(len(A) - 1): bm.faces.new((A[j], A[j + 1], B[j + 1], B[j]))
+    lay = bm.faces.layers.float['wearf']
+    for f in bm.faces: f[lay] = .25
+    K.put(b, bm, 'Cream')
+
+
+def side_plate(b, outline, side, thick=.03):
+    """One flat tub side from a concave (y, z) outline, with its edge walls and an inner face."""
+    bm = K.nbm(); n = len(outline)
+    F = [bm.verts.new((side * SIDE_X, y, z)) for y, z in outline]; B = [bm.verts.new((side * (SIDE_X - thick), y, z)) for y, z in outline]
+    for i, j, k in tessellate_polygon([[Vector((0, y, z)) for y, z in outline]]):
+        bm.faces.new((F[i], F[j], F[k])); bm.faces.new((B[k], B[j], B[i]))
+    lay = bm.faces.layers.float['wearf']
+    for i in range(n): bm.faces.new((F[i], F[(i + 1) % n], B[(i + 1) % n], B[i]))[lay] = .7
+    bmesh.ops.recalc_face_normals(bm, faces=bm.faces[:])
+    K.put(b, bm, 'Cream')
+
+
+def flare(b, path, side, centre):
+    """Body-coloured flare swept along the wheel opening: a flat band with a rounded outer edge."""
+    section = [(-.03, 0), (.058, 0), (.064, .008), (.064, .066), (.05, .086), (0, .096), (-.03, .096)]
+    bm = K.nbm(); rings = []; n = len(path)
+    for i, (y, z) in enumerate(path):
+        (ya, za), (yb, zb) = path[max(i - 1, 0)], path[min(i + 1, n - 1)]; L = math.hypot(yb - ya, zb - za)
+        ny, nz = -(zb - za) / L, (yb - ya) / L
+        if ny * (y - centre[0]) + nz * (z - centre[1]) < 0: ny, nz = -ny, -nz
+        rings.append([bm.verts.new((side * (SIDE_X + dx), y + ny * dn, z + nz * dn)) for dx, dn in section])
+    m = len(section); lay = bm.faces.layers.float['wearf']
+    for A, B in zip(rings, rings[1:]):
+        for k in range(m): bm.faces.new((A[k], A[(k + 1) % m], B[(k + 1) % m], B[k]))[lay] = .5
+    bm.faces.new(rings[0]); bm.faces.new(list(reversed(rings[-1])))
+    bmesh.ops.recalc_face_normals(bm, faces=bm.faces[:])
+    K.put(b, bm, 'Cream')
+
+
+def block(part, c, s, a, mat='Tyre', taper=.8):
+    """Tread block: local Y is radial; the outer face is a little smaller than the foot."""
+    bm = K.nbm(); bmesh.ops.create_cube(bm, size=1)
+    for v in bm.verts:
+        v.co.x *= s[0] * (taper if v.co.y > 0 else 1); v.co.z *= s[2] * (taper if v.co.y > 0 else 1); v.co.y *= s[1]
+    K.put(part, bm, mat, Matrix.Translation(c) @ Euler((a, 0, 0)).to_matrix().to_4x4(), .3)
+    
+
 def wheel(part, M):
-    """Road wheel about local X, outer face +X, hub at the origin."""
-    R = TYRE_R
-    lathe(part, [(.25, -.11), (.36, -.13), (.42, -.125), (R - .012, -.10), (R, -.07), (R, .07), (R - .012, .10), (.42, .125), (.36, .13), (.25, .11)],
+    """Road wheel about local X, outer face +X, hub at the origin. White steel rim with round holes, block-tread tyre."""
+    R = TYRE_R; C = R - .02
+    lathe(part, [(.25, -.11), (.33, -.13), (.40, -.128), (C - .012, -.105), (C, -.08), (C, .08), (C - .012, .105), (.40, .128), (.33, .13), (.25, .11)],
           (0, 0, 0), (1, 0, 0), 32, 'Tyre', wear=.2)
-    for i in range(32):                                                   # staggered shoulder lugs
-        a = 2 * math.pi * i / 32; side = 1 if i % 2 else -1
-        box(part, (side * .062, (R + .004) * math.cos(a), (R + .004) * math.sin(a)), (.105, .022, .052), 'Tyre', .004, rot=Euler((a, 0, 0)))
-    lathe(part, [(.25, .11), (.243, .095), (.225, .075), (.20, .062), (.10, .05), (.085, .058), (.07, .082), (.045, .09), (0, .09)], (0, 0, 0), (1, 0, 0), 32, 'Cream', wear=.3)
+    N = 22
+    for i in range(N):
+        a = 2 * math.pi * i / N; a2 = a + math.pi / N; cs, sn, c2, s2 = math.cos(a), math.sin(a), math.cos(a2), math.sin(a2)
+        block(part, (0, (C + .008) * c2, (C + .008) * s2), (.05, .028, .082), a2)                       # centre row, staggered
+        for side in (-1, 1):
+            block(part, (side * .068, (C + .008) * cs, (C + .008) * sn), (.066, .028, .086), a)     # shoulder blocks
+            block(part, (side * .113, (C - .028) * cs, (C - .028) * sn), (.024, .07, .07), a, taper=.9)   # lugs down the sidewall
+    lathe(part, [(.25, .11), (.258, .119), (.249, .10), (.228, .07), (.205, .05), (.19, .046), (.105, .066), (.085, .076), (.07, .096)], (0, 0, 0), (1, 0, 0), 32, 'RimWhite', wear=.3)
+    lathe(part, [(.07, .096), (.062, .112), (.04, .12), (0, .122)], (0, 0, 0), (1, 0, 0), 16, 'Steel', wear=.4)
     lathe(part, [(0, -.06), (.25, -.11)], (0, 0, 0), (1, 0, 0), 16, 'DashBlack')
-    for i in range(8):                                                    # the rim's round openings, dark insets
-        a = 2 * math.pi * (i + .5) / 8
-        lathe(part, [(.023, 0), (.021, .003), (0, .003)], (.0565, .155 * math.cos(a), .155 * math.sin(a)), (1, 0, 0), 10, 'Plastic')
+    for i in range(10):                                                   # the rim's ring of round openings, dark insets
+        a = 2 * math.pi * (i + .5) / 10
+        lathe(part, [(.024, 0), (.021, .002), (0, .002)], (.0545, .152 * math.cos(a), .152 * math.sin(a)), (1, 0, 0), 10, 'DashBlack', wear=0.)
     for i in range(5):
         a = 2 * math.pi * i / 5
-        lathe(part, [(.011, 0), (.011, .012), (.007, .016), (0, .016)], (.055, .062 * math.cos(a), .062 * math.sin(a)), (1, 0, 0), 6, 'Steel', wear=.4)
+        lathe(part, [(.011, 0), (.011, .012), (.007, .016), (0, .016)], (.074, .09 * math.cos(a), .09 * math.sin(a)), (1, 0, 0), 6, 'Steel', wear=.4)
     bmesh.ops.transform(part.bm, matrix=M, verts=part.bm.verts)
 
 
@@ -70,27 +151,33 @@ def build_wheels():
     wheel(p, Matrix.Translation(SPARE) @ Matrix.Rotation(-math.pi / 2, 4, 'Z'))
 
 
+def bolt(b, p, n, r=.017):
+    lathe(b, [(r * 1.7, 0), (r * 1.7, .004), (r, .005), (r, .013), (r * .7, .017), (0, .017)], p, n, 8, 'Grille', wear=.6)
+
+
 def build_body():
-    b = K.build_shell(provisional=False, nose=NOSE_Y - .02, tilt=-5.5)
+    b = K.build_shell(provisional=False, nose=NOSE_Y - .02, tilt=-5.5, bonnet=False)
     del Part.all[b.name]; b.name = PREFIX + 'Body'; Part.all[b.name] = b
-    # tub sides from the side profile, with angular wheel arches and the door cut-outs
+    build_bonnet(b)
+    box(b, (0, (Y0 + NOSE_Y) / 2 - .05, 1.06), (1.50, NOSE_Y - Y0 - .14, .30), 'DashBlack', 0)      # engine bay filler under the bonnet skin
+    for x in (-.5, .5): box(b, (x, .50, hood_h(.50) + .016), (.07, .05, .012), 'Steel', .003)       # bonnet hinges
+    arches = {'F': arch(FY, .53, .53, .62, .56), 'R': arch(RY, .50, .53, .56, .62)}
+    shoulder = [(y, hood_h(y) - drop - .115) for y, drop in hood_rows()]
+    outline = ([(NOSE_Y, .62)] + arches['F'] + arches['R'] + [(TAIL_Y + .09, .62), (TAIL_Y, .66), (TAIL_Y, BELT_Z)] + list(reversed(DOOR)) + [(.40, 1.44)] + shoulder)
+    # tub sides: one flat panel each with the wheel openings and the door cut-out, flat-topped rounded flares
     for side in (-1, 1):
         Y = Vector((-side, 0, 0)); X = Y.cross(Vector((0, 0, 1))); M = Matrix((X, Y, Vector((0, 0, 1)))).transposed().to_4x4()
-        for piece in SIDE_PIECES:
-            outline = [(y * side, z) for y, z in (piece if side > 0 else reversed(piece))]
-            plate(b, outline, None, .03, 'Cream', 0, M=Matrix.Translation((side * SIDE_X, 0, 0)) @ M)
-        for arch in ARCHES:                                                # angular bolt-on flares
-            for (y0, z0), (y1, z1) in zip(arch, arch[1:]):
-                length = math.hypot(y1 - y0, z1 - z0); a = math.atan2(z1 - z0, y1 - y0)
-                up = Vector((0, -math.sin(a), math.cos(a))) * .016
-                box(b, Vector((side * (SIDE_X + .032), (y0 + y1) / 2, (z0 + z1) / 2)) + up, (.075, length + .03, .034), 'Cream', .008, 2, rot=Euler((a, 0, 0)))
-            for y, z in arch[1:-1]: rivet(b, (side * (SIDE_X + .072), y, z + .016), (side, 0, 0), .006, 'Steel')
-        tube(b, [(side * (SIDE_X - .015), y, z + .012) for y, z in DOOR], .016, 8, 'Cream')          # door and belt rail
-        quad(b, None, .58, .145, 'Decal', (0, 0, 1, 1), M=Matrix.Translation((side * (SIDE_X + .0008), -1.42, 1.215)) @ M)
-        box(b, (side * (SIDE_X + .004), NOSE_Y - .22, 1.12), (.012, .11, .05), 'Amber', .003)          # front side marker
-        box(b, (side * (SIDE_X + .004), -1.80, 1.16), (.012, .11, .05), 'TailRed', .003)       # rear side marker
-        box(b, (side * .62, -1.25, .98), (.36, 1.16, .12), 'Cream', .02, 2)                    # rear wheel housing
-        box(b, (side * .62, FY, .98), (.36, 1.16, .12), 'DashBlack', .02, 2)                 # front inner wing
+        side_plate(b, outline, side)
+        for end, c in (('F', FY), ('R', RY)):
+            flare(b, arches[end], side, (c, HUB_Z))
+            for y, z in arches[end][4:-4:4]: rivet(b, (side * (SIDE_X + .064), y, z + .045 if z > 1. else z), (side, 0, 0), .007, 'Steel')
+        tube(b, [(side * (SIDE_X - .015), y, z + .012) for y, z in DOOR + [(TAIL_Y, BELT_Z)]], .016, 8, 'Cream')          # door and belt rail
+        quad(b, None, .58, .145, 'Decal', (0, 0, 1, 1), M=Matrix.Translation((side * (SIDE_X + .0008), -1.42, 1.235)) @ M)
+        box(b, (side * (SIDE_X + .004), NOSE_Y - .11, 1.155), (.012, .11, .05), 'Amber', .003)          # front side marker
+        box(b, (side * (SIDE_X + .004), -1.80, 1.18), (.012, .11, .05), 'TailRed', .003)       # rear side marker
+        box(b, (side * .62, -1.44, .98), (.36, .62, .12), 'Cream', .02, 2)                     # rear wheel housing behind the seat back
+        box(b, (side * .735, -.93, .98), (.13, .44, .12), 'Cream', .02, 2)                    # and its narrow front beside the seat
+        box(b, (side * .62, FY, 1.0), (.36, 1.10, .12), 'DashBlack', .02, 2)                 # front inner wing
         # door-hinge mirror on the existing live-mirror anchor
         c = Vector((-.876064, .121253, 1.665) if side < 0 else (.864905, .125946, 1.665)); n = Vector((.2749, -.9615, 0) if side < 0 else (-.495, -.869, 0)).normalized()
         Ym = -n; Xm = Ym.cross(Vector((0, 0, 1))).normalized(); Zm = Xm.cross(Ym); R = Matrix((Xm, Ym, Zm)).transposed().to_4x4()
@@ -98,22 +185,28 @@ def build_body():
         quad(b, None, .140, .198, 'MirrorL' if side < 0 else 'MirrorR', M=Matrix.Translation(c + n * .0046) @ R)
         tube(b, [c - n * .026, (side * .86, .24, 1.56), (side * .79, .30, 1.50)], .009, 8, 'Steel')
         box(b, (side * .775, .34, 1.50), (.03, .07, .06), 'Steel', .004)                       # screen hinge
-        box(b, (side * (SIDE_X + .006), NOSE_Y - .55, 1.30), (.012, .035, .11), 'Rubber', .004) # bonnet strap
+        box(b, (side * (SIDE_X + .006), NOSE_Y - .55, hood_h(NOSE_Y - .55) - .13), (.012, .035, .11), 'Rubber', .004) # bonnet strap
         box(b, (side * (SIDE_X - .01), -.41, .792), (.05, 1.0, .006), 'Steel', .002)           # sill tread plate
-    # nose: panel, grille bar, lamps, bumper
-    box(b, (0, NOSE_Y - .02, .945), (1.66, .06, .65), 'Cream', .012, 2)
-    box(b, (0, NOSE_Y + .012, 1.09), (1.36, .02, .215), 'Plastic', .004)
-    for i in range(3): box(b, (0, NOSE_Y + .024, 1.03 + i * .06), (.82, .012, .022), 'DashBlack', .003)
+    # nose: dark bezel with square lamps and a barred grille, amber corner lamps, flat bolted bumper
+    G = GRILLE_Z; flip = Euler((0, 0, math.pi))
+    box(b, (0, NOSE_Y - .04, .90), (1.60, .06, .56), 'DashBlack', 0)                             # closes the nose from behind
+    plate(b, rrect(1.42, .27, .04), (0, NOSE_Y + .036, G), .036, 'Grille', .006, rot=flip, inner=rrect(1.34, .19, .022), back=False)
+    box(b, (0, NOSE_Y + .004, G), (1.36, .008, .21), 'DashBlack', 0)                             # the dark behind the bars
+    box(b, (0, NOSE_Y + .018, G), (.84, .02, .034), 'Grille', .004)                              # horizontal bars
+    for dz in (-.062, .062): box(b, (0, NOSE_Y + .016, G + dz), (.84, .016, .014), 'Grille', .003)
+    for x in (-.42, -.21, 0, .21, .42): box(b, (x, NOSE_Y + .017, G), (.02, .018, .19), 'Grille', .003)
     for side in (-1, 1):
-        plate(b, rrect(.215, .16, .03), (side * .555, NOSE_Y + .034, 1.09), .03, 'Steel', .004, rot=Euler((0, 0, math.pi)))
-        plate(b, rrect(.19, .135, .024), (side * .555, NOSE_Y + .038, 1.09), .004, 'HeadLens', .002, rot=Euler((0, 0, math.pi)), back=False)
-        box(b, (side * .79, NOSE_Y + .012, 1.10), (.06, .02, .09), 'Amber', .004)
+        plate(b, rrect(.25, .19, .02), (side * .555, NOSE_Y + .028, G), .026, 'Grille', .004, rot=flip)
+        plate(b, rrect(.205, .15, .018), (side * .555, NOSE_Y + .034, G), .008, 'Chrome', .003, rot=flip)
+        plate(b, rrect(.185, .13, .014), (side * .555, NOSE_Y + .0375, G), .004, 'HeadLens', .002, rot=flip, back=False)
+        box(b, (side * .775, NOSE_Y + .008, G + .055), (.06, .02, .09), 'Amber', .004)
         box(b, (side * .45, NOSE_Y + .05, .72), (.07, .10, .09), 'DashBlack', .004)            # bumper irons
-    box(b, (0, NOSE_Y + .12, .72), (1.80, .075, .15), 'Steel', .012, 2)
-    for x in (-.62, -.45, .45, .62): rivet(b, (x, NOSE_Y + .158, .72), (0, 1, 0), .012, 'Steel')
-    plate(b, rrect(1.40, .25, .03), (0, NOSE_Y + .03, 1.09), .02, 'Cream', .004, rot=Euler((0, 0, math.pi)), inner=rrect(1.36, .215, .02), back=False)
+        box(b, (side * .905, NOSE_Y + .045, .72), (.05, .21, .16), 'Steel', .012, 2)           # bumper end returns
+        box(b, (side * .905, TAIL_Y - .055, .72), (.05, .16, .15), 'Steel', .012, 2)
+    box(b, (0, NOSE_Y + .115, .72), (1.86, .085, .16), 'Steel', .014, 2)
+    for x in (-.70, -.33, .33, .70): bolt(b, (x, NOSE_Y + .1575, .72), (0, 1, 0))
     box(b, (0, NOSE_Y - .01, .60), (1.20, .05, .10), 'DashBlack', .01, rot=Euler((math.radians(-30), 0, 0)))   # skid plate
-    for x in (-.30, .30): box(b, (x, NOSE_Y + .17, .70), (.03, .05, .09), 'Steel', .006)       # tow hooks
+    for x in (-.52, .52): box(b, (x, NOSE_Y + .17, .70), (.03, .05, .09), 'Steel', .006)       # tow hooks
     # tail: gate, lamps, bumper, spare carrier
     box(b, (0, TAIL_Y + .02, 1.01), (1.66, .05, .74), 'Cream', .012, 2)
     plate(b, rrect(1.30, .50, .03), (-.02, TAIL_Y - .008, 1.03), .006, 'Cream', .003, rot=Euler((0, 0, 0)))
@@ -126,14 +219,15 @@ def build_body():
     for side in (-1, 1):
         box(b, (side * .755, TAIL_Y - .012, 1.18), (.085, .02, .10), 'Amber', .004)
         box(b, (side * .755, TAIL_Y - .012, 1.07), (.085, .02, .11), 'TailRed', .004)
-    box(b, (0, TAIL_Y - .10, .72), (1.80, .07, .14), 'Steel', .012, 2)
+    box(b, (0, TAIL_Y - .10, .72), (1.86, .07, .15), 'Steel', .014, 2)
+    for x in (-.70, -.33, .70): bolt(b, (x, TAIL_Y - .135, .72), (0, -1, 0))
     box(b, (SPARE.x, TAIL_Y - .05, SPARE.z - .2), (.20, .10, .52), 'Steel', .006)
     # load bed with pressed ribs
     box(b, (0, -1.54, .955), (1.60, .80, .03), 'Cream', .004)
     for i in range(9): box(b, (-.56 + i * .14, -1.54, .974), (.045, .74, .008), 'Cream', .003)
     box(b, (0, -1.15, .78), (1.60, .03, .38), 'Cream', .004)
     # roll bar, braces and the rear rack
-    r, y, x = .036, -1.19, .735; hoop = [(-x, y, BELT_Z - .02), (-x, y, 2.10)]
+    r, y, x = .045, -1.19, .735; hoop = [(-x, y, BELT_Z - .02), (-x, y, 2.10)]
     for i in range(1, 6):
         a = math.pi * i / 12; hoop.append((-x + .15 * (1 - math.cos(a)), y, 2.10 + .15 * math.sin(a)))
     for i in range(5, -1, -1):
@@ -141,8 +235,8 @@ def build_body():
     hoop.append((x, y, BELT_Z - .02))
     tube(b, hoop, r, 12, 'Steel')
     for side in (-1, 1):
-        tube(b, [(side * .71, y - .01, 2.06), (side * .74, -1.52, 1.72), (side * .755, -1.88, BELT_Z)], .028, 10, 'Steel')
-        box(b, (side * x, y, BELT_Z - .02), (.11, .11, .012), 'Steel', .003)
+        tube(b, [(side * .71, y - .01, 2.06), (side * .74, -1.52, 1.72), (side * .755, -1.88, BELT_Z)], .032, 10, 'Steel')
+        box(b, (side * x, y, BELT_Z - .02), (.12, .12, .012), 'Steel', .003)
         tube(b, [(side * .76, y, 1.58), (side * .76, -1.90, 1.58)], .016, 8, 'Steel')
         for py in (-1.44, -1.68, -1.90): tube(b, [(side * .76, py, BELT_Z), (side * .76, py, 1.58)], .014, 8, 'Steel')
     tube(b, [(-.76, -1.90, 1.58), (.76, -1.90, 1.58)], .016, 8, 'Steel')
@@ -157,9 +251,17 @@ def build_body():
 
 
 def render(tag):
-    """The three cab stills from jeep2_cab.py plus one three-quarter exterior (four stills, EEVEE)."""
+    """The three cab stills from jeep2_cab.py plus exterior three-quarter, side, front, rear and a look down at the seats (EEVEE)."""
     bpy.ops.mesh.primitive_plane_add(size=60, location=(0, 0, 0))
-    K.render(tag, extra=[('ext-34', (-4.2, 4.6, 2.5), (0, -.1, .95), 40)])
+    for at, energy in (((-3., 6., 3.2), 220), ((3.5, -6., 3.), 120), ((-7., -.5, 3.), 120)):   # soft fills so no face goes black
+        data = bpy.data.lights.new('Jeep2 fill', 'AREA'); data.energy = energy; data.size = 5.
+        obj = bpy.data.objects.new(data.name, data); bpy.context.scene.collection.objects.link(obj); obj.location = at
+        obj.rotation_euler = (Vector((0, 0, 1.)) - Vector(at)).to_track_quat('-Z', 'Y').to_euler()
+    for name in (PREFIX + 'Body', PREFIX + 'WheelFL', PREFIX + 'Seats'):
+        print('S47_JEEP2_BAKE_APPLIED', name, [s.material.name for s in bpy.data.objects[name].material_slots], flush=True)
+    K.render(tag, sun=1.5, extra=[('ext-34', (-4.2, 4.6, 2.5), (0, -.1, .95), 40), ('ext-side', (-11., -.16, 1.25), (0, -.16, 1.12), 24),
+                         ('ext-front', (0, 11., 1.3), (0, 0, 1.2), 17), ('ext-rear34', (3.9, -5.4, 2.4), (0, -.2, 1.0), 40),
+                         ('seats', (-.15, .15, 2.75), (0, -.8, .9), 62)])
 
 
 def main():
@@ -184,11 +286,11 @@ def main():
         for name, row in rows.items(): row['materials'] = [s.material.name for s in bpy.data.objects[name].material_slots]
     body = dict(wheels={name: dict(part=PREFIX + 'Wheel' + name, hub_three_m=K.three((side * HUB_X, HUB_Y[end], HUB_Z)), rolling_radius_m=TYRE_R,
                                    spin_axis_three=[1, 0, 0], mesh_pivot='hub') for name, (side, end) in WHEELS.items()},
-                headlamps_three_m=[K.three((s * .555, NOSE_Y + .04, 1.09)) for s in (-1, 1)],
+                headlamps_three_m=[K.three((s * .555, NOSE_Y + .04, GRILLE_Z)) for s in (-1, 1)],
                 tail_lamps_three_m=[K.three((s * .755, TAIL_Y - .02, 1.07)) for s in (-1, 1)],
                 side_mirrors=dict(slots=['MI_JeepMirrorGlass_L', 'MI_JeepMirrorGlass_R'], centres_three_m=[[-.876, 1.665, -.12], [.876, 1.665, -.12]]),
                 lamp_slots=['M_Jeep2_HeadLens', 'M_Jeep2_Amber', 'M_Jeep2_TailRed'], decal='textures/T_Jeep2_Decal.png',
-                bounds_blender_m=dict(length=[TAIL_Y - .29, NOSE_Y + .16], half_width=.90, roll_bar_top=2.29))
+                bounds_blender_m=dict(length=[TAIL_Y - .29, NOSE_Y + .16], half_width=.93, roll_bar_top=2.29))
     (K.OUT / 'anchors-body.json').write_text(json.dumps(body, indent=1))
     bpy.ops.wm.save_as_mainfile(filepath=str(K.OUT / 'jeep2-full.blend'))
     if not opt.no_export:

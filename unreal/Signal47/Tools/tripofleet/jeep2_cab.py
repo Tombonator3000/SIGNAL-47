@@ -40,7 +40,7 @@ TOGGLE_Z, KEY = 1.19, (-.104, 1.172)
 LAMPS = [(-.30 + .045 * i, 1.20) for i in range(4)]
 CLOCK = dict(x=-.498, z=GAUGE_Z, w=.066, h=.034)
 MATS = ['DashBlack', 'Cream', 'Vinyl', 'Rubber', 'Steel', 'Chrome', 'Plastic', 'Glass', 'Lens',
-        'Labels', 'LiveAtlas', 'LedRed', 'MirrorRear', 'HeadLens', 'Amber', 'TailRed', 'Decal', 'MirrorL', 'MirrorR', 'Tyre']
+        'Labels', 'LiveAtlas', 'LedRed', 'MirrorRear', 'HeadLens', 'Amber', 'TailRed', 'Decal', 'MirrorL', 'MirrorR', 'Tyre', 'RimWhite', 'Grille']
 MI = {name: i for i, name in enumerate(MATS)}
 RAKE = math.radians(28.)   # windscreen rake from vertical (the Tripo cab had 37.6; the four-view is more upright)
 WS = Matrix(((1, 0, 0, 0), (0, math.cos(RAKE), -math.sin(RAKE), .32), (0, math.sin(RAKE), math.cos(RAKE), 1.48), (0, 0, 0, 1)))  # windscreen plane
@@ -507,7 +507,7 @@ def build_seats():
             box(s, bc + Rb.to_matrix() @ Vector((-.1625 + i * .065, -.062, -.02)), (.06, .03, .44), 'Vinyl', .012, 2, rot=Rb, wear=.88)
 
 
-def build_shell(provisional=True, nose=2.0, tilt=-1.6):
+def build_shell(provisional=True, nose=2.0, tilt=-1.6, bonnet=True):
     """Windscreen frame, cowl and bonnet; with provisional=True also stand-in slabs for the body (milestone 2 replaces them)."""
     b = Part(PREFIX + 'CabShell')
     W, H = 1.49, WS_H
@@ -524,16 +524,16 @@ def build_shell(provisional=True, nose=2.0, tilt=-1.6):
             rivet(b, WS @ Vector((x + (nx - x) * f, -.016, H / 2 + z + (nz - z) * f)), nrm, .0052, 'Cream'); count += 1
     box(b, (0, .385, 1.425), (1.60, .15, .11), 'Cream', .02, 3)                       # cowl
     mid, length = (.44 + nose) / 2, nose - .44; Rh = Euler((math.radians(tilt), 0, 0)); drop = math.sin(math.radians(-tilt - 1.6)) * length / 2
-    box(b, (0, mid, 1.355 - drop), (1.50, length, .17), 'Cream', .035, 3, rot=Rh)  # bonnet
+    if bonnet: box(b, (0, mid, 1.355 - drop), (1.50, length, .17), 'Cream', .035, 3, rot=Rh)  # bonnet (jeep2_body.py lofts its own)
     for side in (-1, 1):
         if provisional:
             box(b, (side * .80, .17, 1.04), (.05, .34, .90), 'Cream', .012, 2)       # hinge pillar
             box(b, (side * .80, -.55, .665), (.05, 1.10, .17), 'Cream', .012, 2)     # sill
             box(b, (side * .80, -1.36, .92), (.05, .54, .68), 'Cream', .012, 2)      # rear quarter
-        box(b, (side * .79, mid, 1.30 - drop), (.12, length, .14), 'Cream', .04, 3, rot=Rh)   # wing top
+        if bonnet: box(b, (side * .79, mid, 1.30 - drop), (.12, length, .14), 'Cream', .04, 3, rot=Rh)   # wing top
     if provisional: box(b, (0, -1.63, .92), (1.60, .04, .68), 'Cream', .01, 2)
-    box(b, (0, mid, 1.438 - drop), (.52, length - .12, .022), 'Cream', .009, 2, rot=Rh)            # pressed centre of the bonnet
-    for x in (-.5, .5): box(b, (x, .50, 1.452), (.07, .05, .012), 'Steel', .003)       # bonnet hinges
+    if bonnet: box(b, (0, mid, 1.438 - drop), (.52, length - .12, .022), 'Cream', .009, 2, rot=Rh)            # pressed centre of the bonnet
+    for x in (-.5, .5) if bonnet else (): box(b, (x, .50, 1.452), (.07, .05, .012), 'Steel', .003)       # bonnet hinges
     box(b, (0, .40, 1.481), (.56, .075, .004), 'Plastic', .001)                       # cowl vent
     for i in range(16): box(b, (-.255 + i * .034, .40, 1.484), (.022, .06, .004), 'Cream', .001)
     for side in (-1, 1):
@@ -604,10 +604,12 @@ def materials():
         made[name] = m; return m
 
     worn('DashBlack', (.011, .011, .0105), .5, edge=(.17, .16, .145), edge_metal=.7, wear=.68, chips=.85, dust=.46, bump=.35, dustcol=(.16, .125, .085), ground=.55)
-    worn('Cream', (.70, .655, .53), .5, edge=(.11, .065, .04), wear=.62, chips=.7, dust=.36, bump=.12, bscale=500, dustcol=(.38, .30, .2), ground=1.)
+    worn('Cream', (.80, .78, .71), .5, edge=(.16, .10, .06), wear=.5, chips=.45, dust=.2, bump=.12, bscale=500, dustcol=(.46, .39, .29), ground=.4)   # off-white, light road dust
+    worn('RimWhite', (.78, .77, .71), .45, edge=(.2, .13, .08), wear=.5, chips=.5, dust=.22, bump=.12, bscale=500, dustcol=(.42, .35, .26), ground=.12)
+    worn('Grille', (.075, .075, .08), .5, edge=(.2, .2, .2), wear=.5, chips=.4, dust=.25, bump=.15, dustcol=(.2, .17, .13))
     worn('Vinyl', (.013, .012, .0115), .48, edge=(.06, .05, .042), wear=.72, chips=.75, dust=.36, bump=.6, bscale=420, dustcol=(.16, .125, .085))
     worn('Rubber', (.011, .011, .011), .8, edge=(.035, .033, .03), wear=.5, chips=.3, dust=.6, bump=.3, dustcol=(.17, .135, .09), ground=.3)
-    worn('Tyre', (.012, .012, .012), .85, edge=(.04, .038, .035), wear=.5, chips=.2, dust=.5, bump=.4, dustcol=(.2, .16, .11), ground=.6)
+    worn('Tyre', (.014, .014, .014), .85, edge=(.04, .038, .035), wear=.5, chips=.2, dust=.35, bump=.4, dustcol=(.16, .135, .1), ground=.18)
     worn('Steel', (.33, .33, .32), .42, 1., edge=(.5, .5, .49), edge_metal=1., wear=.5, chips=.3, dust=.3, bump=.15)
     worn('Chrome', (.72, .72, .71), .16, 1., edge=(.6, .58, .55), edge_metal=1., wear=.3, chips=.5, dust=.22, bump=.08)
     worn('Plastic', (.012, .012, .012), .36, edge=(.055, .055, .053), wear=.6, chips=.6, dust=.3, bump=.15, dustcol=(.16, .125, .085))
@@ -674,7 +676,7 @@ GROUPS = {'Dash': (4096, ('Cab', 'Steering', 'IgnitionKey', 'Toggle0', 'Toggle1'
                           'RadioKnobVolume', 'RadioKnobTune', 'CBKnobSquelch', 'CBMic', 'CBCord', 'TurnStalk', 'WiperL', 'WiperR')),
           'Floor': (2048, ('CabFloor', 'Seats', 'PedalClutch', 'PedalBrake', 'PedalGas', 'GearLever', 'TransferLever')),
           'Shell': (2048, ('CabShell',))}
-WORN = ['M_Jeep2_' + n for n in ('DashBlack', 'Cream', 'Vinyl', 'Rubber', 'Steel', 'Chrome', 'Plastic', 'Tyre')]
+WORN = ['M_Jeep2_' + n for n in ('DashBlack', 'Cream', 'Vinyl', 'Rubber', 'Steel', 'Chrome', 'Plastic', 'Tyre', 'RimWhite', 'Grille')]
 
 
 def unwrap():
@@ -804,7 +806,7 @@ def bake(preview=0, only=None, reuse=False, kinds=None):
 
 PROTECTED = ('M_Jeep2_Labels', 'M_Jeep2_LiveAtlas', 'M_Jeep2_LedRed', 'M_Jeep2_Decal', 'M_Jeep2_Glass', 'M_Jeep2_Lens',
              'M_Jeep2_HeadLens', 'M_Jeep2_TailRed', 'M_Jeep2_Amber', 'MI_JeepMirrorGlass_Rear', 'MI_JeepMirrorGlass_L', 'MI_JeepMirrorGlass_R')
-FLAT = {'DashBlack': ((.03, .03, .029), .55, 0.), 'Cream': ((.62, .58, .47), .55, 0.), 'Vinyl': ((.03, .028, .026), .55, 0.),
+FLAT = {'DashBlack': ((.03, .03, .029), .55, 0.), 'Cream': ((.76, .74, .68), .55, 0.), 'RimWhite': ((.74, .73, .68), .5, 0.), 'Grille': ((.08, .08, .085), .5, 0.), 'Vinyl': ((.03, .028, .026), .55, 0.),
         'Rubber': ((.02, .02, .02), .85, 0.), 'Steel': ((.33, .33, .32), .45, 1.), 'Chrome': ((.72, .72, .71), .2, 1.), 'Plastic': ((.02, .02, .02), .4, 0.), 'Tyre': ((.02, .02, .02), .85, 0.)}
 DEST = '/Game/Licensed/TripoFleet/jeep2'
 
@@ -932,7 +934,7 @@ def anchors(rows):
     return data
 
 
-def render(tag, extra=()):
+def render(tag, extra=(), sun=2.6):
     scene = bpy.context.scene; scene.render.engine = 'BLENDER_EEVEE'
     scene.render.resolution_x, scene.render.resolution_y, scene.render.resolution_percentage = 1280, 720, 100
     scene.eevee.taa_render_samples = 32
@@ -946,7 +948,7 @@ def render(tag, extra=()):
         if kind == 'AREA': data.size = size
         obj = bpy.data.objects.new(data.name, data); scene.collection.objects.link(obj); obj.location = at
         obj.rotation_euler = (Vector(target) - Vector(at)).to_track_quat('-Z', 'Y').to_euler()
-    light('SUN', (-2.5, -3, 5), (0, 0, 1.2), 2.6)
+    light('SUN', (-2.5, -3, 5), (0, 0, 1.2), sun)
     light('AREA', (0, -1.6, 2.4), (0, .1, 1.25), 160, 2.2)
     light('AREA', (0, -.9, 1.15), (0, .1, 1.0), 25, 1.2)
     cam = bpy.data.cameras.new('Jeep2 camera'); cam.clip_start = .02; cam.clip_end = 200; cam.sensor_fit = 'HORIZONTAL'
