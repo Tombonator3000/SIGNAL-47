@@ -1221,9 +1221,9 @@ bool S47Ledger::SelfTest(TArray<FString>& Lines)
   Check(bInside&&Named>=6&&Keys.Num()==6,FString::Printf(TEXT("REAL-1986: %d items name %d real events of 1986, each printed only inside its real dates%s"),Named,Keys.Num(),bInside?TEXT(""):*(TEXT(": ")+Outside)));
   const FString Chern=TEXT("an accident at a nuclear power plant in the Ukraine"),Raid=TEXT("the air raid on Libya"),Comet=TEXT("Halley's comet"),Hands=TEXT("join hands");
   Check(!X::RealSayable(Chern,FDateTime(1986,4,27))&&X::RealSayable(Chern,FDateTime(1986,4,28))&&!X::RealSayable(Raid,FDateTime(1986,4,13))&&X::RealSayable(Raid,FDateTime(1986,5,1))
-   &&X::RealSayable(Comet,FDateTime(1986,5,31))&&!X::RealSayable(Comet,FDateTime(1986,6,1))&&X::RealSayable(Hands,FDateTime(1986,5,25))&&!X::RealSayable(Hands,FDateTime(1986,5,26))
+   &&!X::RealSayable(Comet,FDateTime(1985,12,31))&&X::RealSayable(Comet,FDateTime(1986,5,31))&&!X::RealSayable(Comet,FDateTime(1986,6,1))&&X::RealSayable(Hands,FDateTime(1986,5,25))&&!X::RealSayable(Hands,FDateTime(1986,5,26))
    &&X::RealSayable(TEXT("Cattle out on sixty."),FDateTime(1986,4,13))&&X::RealSayable(Chern,0),
-   TEXT("REAL-1986: the gate by date: Chernobyl from 28 April, the raid from 15 April, the comet to 31 May, the line of hands to 25 May; other words always"));
+   TEXT("REAL-1986: the gate by date: Chernobyl from 28 April, the raid from 15 April, the comet from 1 January to 31 May, the line of hands to 25 May; other words always"));
  }
  Check(bThreads,TEXT("one item of a story (the truck stop, the rodeo, the graduation) to a page, the front included"));
  Check(bFull,TEXT("every paper has its front page, county news, the log, ads, weather, almanac and the picture show"));

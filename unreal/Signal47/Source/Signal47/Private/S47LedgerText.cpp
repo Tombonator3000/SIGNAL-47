@@ -14,11 +14,11 @@ bool S47LedgerText::InWindow(int32 First,int32 Last,const FDateTime& Date)
 }
 const TArray<S47LedgerText::FRealDef>& S47LedgerText::Real1986()
 {
- // The dates are the real ones: the Soviet statement on 28 April, the comet gone from the naked eye by June, the raid on 15 April,
+ // The dates are the real ones: the Soviet statement on 28 April, the comet in the sky from the new year and gone from the naked eye by June, the probe at it in March ("last month" only in April), the raid on 15 April,
  // the shuttle on 28 January, the line across the country on 25 May (said as still to come only until then). The fuel price has no date.
  static const TArray<FRealDef> L={
   {TEXT("chernobyl"),TEXT("nuclear power plant"),428,0},{TEXT("chernobyl"),TEXT("Chernobyl"),428,0},
-  {TEXT("halley"),TEXT("Halley"),0,531},
+  {TEXT("halley"),TEXT("Halley"),101,531},{TEXT("giotto"),TEXT("European probe"),401,430},{TEXT("halley"),TEXT("comet"),101,531},
   {TEXT("libya"),TEXT("Libya"),415,0},
   {TEXT("challenger"),TEXT("Challenger"),128,0},
   {TEXT("hands"),TEXT("join hands"),0,525},{TEXT("hands"),TEXT("Hands Across"),0,525},
@@ -122,7 +122,7 @@ const TArray<S47LedgerText::FItemDef>& S47LedgerText::Locals()
   // Each is printed on or after its real date (the paper is Thursday, May 1 and on; a game on the old calendar starts 13 April, so the
   // raid and the shuttle carry their dates too), and what is still to come only until it comes. RealWindow holds the radio to the same.
   {TEXT("WIRE: The Soviet Union said April 28 that an accident at a nuclear power plant in the Ukraine damaged a reactor. Sweden had measured higher than normal radiation in the air before the statement."),nullptr,428,531},
-  {TEXT("Halley's comet is fading as it pulls away from the sun, astronomers say. It can still be found low in the southern sky on a dark night with binoculars."),nullptr,0,531},
+  {TEXT("Halley's comet is fading as it pulls away from the sun, astronomers say. It can still be found low in the southern sky on a dark night with binoculars."),nullptr,101,531},
   {TEXT("WIRE: Security at airports and U.S. embassies abroad remains tight since the air raid on Libya in mid-April, officials say."),nullptr,415,531},
   {TEXT("WIRE: The space shuttle fleet remains grounded since the Challenger accident in January. A review panel is still at work and no launch date has been set."),nullptr,128,0},
   {TEXT("WIRE: Organizers say people will join hands in a line across the country on Sunday, May 25, to raise money for the hungry and homeless. The line is to cross New Mexico."),nullptr,0,525},
@@ -168,7 +168,7 @@ const TArray<const TCHAR*>& S47LedgerText::Sheriff()
   TEXT("Shots reported west of the highway. Deputy found a man shooting cans and asked him to quit at dark."),
   TEXT("Speeding citation on the highway near the diner, 78 in a 55."),
   TEXT("A woman reported her clothesline stolen. Found in the neighbor's yard."),
-  TEXT("Juveniles on the roof of the elementary school. They said they were looking at the comet."),
+  TEXT("Juveniles on the roof of the elementary school. They said they were looking at the stars."),
   TEXT("A truck driver asleep in his cab at the diner was reported as a dead man. He was not."),
  };
  return Pot;

@@ -187,6 +187,8 @@ void FS47FieldRadio::Begin(const S47J::FObj& Saved)
  bLeftOut=!bUnsupported && S47J::Bool(Saved,TEXT("leftOut"));
  // The channel it was left on (WALKIE-USE-20261108); 1 for a save from before there were others.
  Chan=Saved && !bUnsupported?FMath::Clamp(S47J::Int(Saved,TEXT("ch"),1),1,Channels):1;
+ // WALKIE-CHANNELS-20261118: what channels 2 and 3 have said tonight and this game.
+ NobodyHeard.Reset();Air=AirFrom(Saved && !bUnsupported?S47J::Str(Saved,TEXT("air")):FString(),NobodyHeard);
  bAvailable=true;
 }
 void FS47FieldRadio::Stop()
@@ -203,6 +205,7 @@ S47J::FObj FS47FieldRadio::Save() const
  if(bUnsupported) return S47J::Clone(Unknown);
  auto O=S47J::New(); S47J::Set(O,TEXT("v"),1); S47J::Set(O,TEXT("owned"),bOwned); if(bLeftOut) S47J::Set(O,TEXT("leftOut"),true);
  if(Chan!=1) S47J::Set(O,TEXT("ch"),Chan);
+ if(Air.Night>0||!NobodyHeard.IsEmpty()) S47J::Set(O,TEXT("air"),AirText(Air,NobodyHeard)); // WALKIE-CHANNELS-20261118
  return O;
 }
 bool FS47FieldRadio::Build()
@@ -528,6 +531,26 @@ int32 FS47FieldRadio::NextBand(const TArray<int32>& Heard,uint32 Roll)
   if(!Heard.Contains(G)&&BandRuns[G].From+BandRuns[G].Num<=Lines&&(BandRuns[G].After<0||Heard.Contains(BandRuns[G].After)))Free.Add(G);
  return Free.IsEmpty()?INDEX_NONE:Free[int32(Roll%uint32(Free.Num()))];
 }
+FString FS47FieldRadio::AirText(const FAir& In,const TArray<int32>& Nobody)
+{
+ // "night|band,band|0 or 1|nobody,nobody"
+ const auto Join=[](const TArray<int32>& L){FString S;for(int32 I=0;I<L.Num();++I){if(I)S+=TEXT(",");S+=FString::FromInt(L[I]);}return S;};
+ return FString::Printf(TEXT("%d|%s|%d|%s"),In.Night,*Join(In.Band),In.bNobody?1:0,*Join(Nobody));
+}
+FS47FieldRadio::FAir FS47FieldRadio::AirFrom(const FString& Text,TArray<int32>& Nobody)
+{
+ FAir Out;Nobody.Reset();
+ TArray<FString> Parts;Text.ParseIntoArray(Parts,TEXT("|"),false);
+ if(Parts.Num()!=4||!Parts[0].IsNumeric())return Out;
+ const auto Split=[](const FString& S,int32 Below,TArray<int32>& Into){TArray<FString> E;S.ParseIntoArray(E,TEXT(","));for(const FString& X:E){if(!X.IsNumeric())continue;const int32 N=FCString::Atoi(*X);if(N>=0&&N<Below&&!Into.Contains(N))Into.Add(N);}};
+ Out.Night=FCString::Atoi(*Parts[0]);Out.bNobody=Parts[2]==TEXT("1");
+ Split(Parts[1],BandExchanges(),Out.Band);Split(Parts[3],FS47RadioTips::NobodysTalk().Num(),Nobody);
+ return Out;
+}
+bool FS47FieldRadio::OffAirFree() const
+{
+ return !DaleSpeaking()&&HailLeft<=0&&!bCaption&&!(M&&M->CB.IsValid()&&M->CB->bBusy);
+}
 double FS47FieldRadio::NobodysChance(int32 Night){return Night>=5?.3:.06;}
 bool FS47FieldRadio::NobodysMay(int32 Night,bool bHeardTonight,bool bCe5,bool bDaleOn,float Roll)
 {
@@ -535,7 +558,7 @@ bool FS47FieldRadio::NobodysMay(int32 Night,bool bHeardTonight,bool bCe5,bool bD
 }
 bool FS47FieldRadio::TryBand()
 {
- if(!M||!bOwned||bLeftOut||Chan!=2||!M->IsFreeform()||!M->Freeform)return false;
+ if(!M||!bOwned||bLeftOut||Chan!=2||!M->IsFreeform()||!M->Freeform||!OffAirFree())return false;
  Air.Tonight(FS47FreeformSession::NightOf(M->Freeform->Clock()));
  const int32 G=NextBand(Air.Band,uint32(FMath::Rand()));
  if(G==INDEX_NONE)return false;
@@ -546,7 +569,8 @@ void FS47FieldRadio::Band(int32 Group,int32 Part)
 {
  // Somebody else's set on the band: the squelch opens on a far voice (the recorded mumble, or the set's own made chatter), the words
  // are the walkie's line, and it shuts. No roger beep: that is SARO's set's own.
- if(!M||!bOwned||bLeftOut||Chan!=2)return;
+ // (Not over Dale or a CB call: an answer still to come is let go.)
+ if(!M||!bOwned||bLeftOut||Chan!=2||!OffAirFree())return;
  const TArray<int32> Run=BandExchange(Group);
  const TArray<const TCHAR*>& Talk=FS47RadioTips::ServiceBandTalk();
  if(!Run.IsValidIndex(Part)||!Talk.IsValidIndex(Run[Part]))return;
@@ -570,7 +594,7 @@ bool FS47FieldRadio::TryNobodys(bool bTurned)
  if(!M||!bOwned||bLeftOut||Chan!=3||!M->IsFreeform()||!M->Freeform)return false;
  Air.Tonight(FS47FreeformSession::NightOf(M->Freeform->Clock()));
  const bool bCe5=Ch3Keys>0||Ce5Listens();
- const bool bDaleOn=DaleSpeaking()||HailLeft>0||bCaption;
+ const bool bDaleOn=!OffAirFree();
  if(!NobodysMay(Air.Night,Air.bNobody,bCe5,bDaleOn,FMath::FRand()))return false;
  const TArray<const TCHAR*>& Talk=FS47RadioTips::NobodysTalk();
  if(NobodyHeard.Num()>=Talk.Num())NobodyHeard.Reset();
@@ -593,14 +617,17 @@ void FS47FieldRadio::StepOffChannels(double Dt)
 {
  // Left on 2 or 3 with nothing else on the set: now and then the band's traffic, or a roll for nobody's.
  if(!bOwned||bLeftOut||(Chan!=2&&Chan!=3)||!M||!M->IsFreeform()||!M->Freeform)return;
- if(HailLeft>0||TxLeft>0||ThenIn>=0||Ch3Keys>0||DaleSpeaking()||bCaption||SinceMessage<8.||SinceTouch<4.)return;
+ if(TxLeft>0||ThenIn>=0||Ch3Keys>0||!OffAirFree()||SinceMessage<8.||SinceTouch<4.)return;
  OffIdle+=Dt;
  if(OffIdle<OffNext)return;
  OffIdle=0;
  if(Chan==2)
  {
-  const FString OnBand=M->Freeform->Predecessor?M->Freeform->Predecessor->ServiceBand():FString();
-  if(!OnBand.IsEmpty())Carrier(OnBand);else TryBand();
+  // Near the wagon its carrier and the band's traffic take turns (the carrier when the band has nothing left tonight).
+  const bool bCarrierTurn=bIdleCarrier;bIdleCarrier=!bIdleCarrier;
+  const FString OnBand=bCarrierTurn&&M->Freeform->Predecessor?M->Freeform->Predecessor->ServiceBand():FString();
+  if(!OnBand.IsEmpty())Carrier(OnBand);
+  else if(!TryBand()&&!bCarrierTurn&&M->Freeform->Predecessor){const FString Again=M->Freeform->Predecessor->ServiceBand();if(!Again.IsEmpty())Carrier(Again);}
   OffNext=FMath::FRandRange(60.f,120.f);
  }
  else{TryNobodys(false);OffNext=FMath::FRandRange(80.f,150.f);}
@@ -1288,8 +1315,22 @@ bool FS47FieldRadio::SelfTest(TArray<FString>& Lines)
   const int32 Nobody=FS47RadioTips::NobodysTalk().Num();TArray<int32> Said;bool bReach=Nobody>=10;
   for(int32 I=0;I<Nobody;++I){const int32 N=FS47RadioTips::PickTalk(Said,Nobody,uint32(I)*2654435761u);bReach&=N>=0&&N<Nobody&&!Said.Contains(N);Said.Add(N);}
   C(bReach,TEXT("WALKIE-CHANNELS: every almost-voice of channel 3 comes before any comes again"));
-  FS47FieldRadio Off(nullptr);Off.TestOwn();Off.NextChannel();Off.NextChannel();Off.StepHand(500.);
-  C(Off.Channel()==3&&Off.MessagesHeard()==0&&!Off.TryNobodys(true)&&!Off.TryBand(),TEXT("WALKIE-CHANNELS: outside a game nothing comes on 2 or 3"));
+  // Continue mid-night: what was said tonight comes back with the set, so nothing repeats and nobody's does not speak twice; an older
+  // save (no "air") and a spoilt one load as nothing heard.
+  FS47FieldRadio Was(nullptr);Was.Begin(nullptr);Was.TestOwn();
+  const bool bClean=!Was.Save()->HasField(TEXT("air"));
+  Was.Air.Night=7;Was.Air.Band={0,10,2};Was.Air.bNobody=true;Was.NobodyHeard={3,11};
+  FS47FieldRadio Back2(nullptr);Back2.Begin(Was.Save());
+  FS47FieldRadio Old(nullptr);S47J::FObj OldSave=S47J::New();S47J::Set(OldSave,TEXT("v"),1);S47J::Set(OldSave,TEXT("owned"),true);Old.Begin(OldSave);
+  TArray<int32> Junk;const FAir Bad=AirFrom(TEXT("7|0,x,99|1"),Junk),Torn=AirFrom(TEXT("seven|0|1|2"),Junk);
+  C(bClean&&Back2.Air.Night==7&&Back2.Air.Band==TArray<int32>({0,10,2})&&Back2.Air.bNobody&&Back2.NobodyHeard==TArray<int32>({3,11})&&Back2.Owned()
+   &&Old.Air.Night==-1&&Old.Air.Band.IsEmpty()&&!Old.Air.bNobody&&Old.NobodyHeard.IsEmpty()&&Bad.Night==-1&&Torn.Night==-1&&Junk.IsEmpty()
+   &&AirFrom(TEXT("7|0,x,99|1|"),Junk).Band==TArray<int32>({0}),
+   TEXT("WALKIE-CHANNELS: tonight's band and nobody's are kept with the set through a Continue; an older or spoilt save loads as nothing heard"));
+  // Never over Dale or a CB call: his voice, his hail or his caption still to show keep 2 and 3 quiet.
+  FS47FieldRadio Free(nullptr);const bool bFreeNow=Free.OffAirFree();
+  Free.HailLeft=5;const bool bHail=Free.OffAirFree();Free.HailLeft=0;Free.bCaption=true;const bool bCap=Free.OffAirFree();
+  C(bFreeNow&&!bHail&&!bCap,TEXT("WALKIE-CHANNELS: the other channels wait while Dale hails or his caption is up"));
  }
  // LOOP-R13B-20261117: Dale's chatter waits while his bench is empty before the big night (HearsDaleNow); mission lines go through
  C(!FS47FieldRadio(nullptr).DaleSilent()&&!FS47FieldRadio(nullptr).HearsDaleNow(),TEXT("LOOP-R13B: Dale's silence before the big night: with no game, nothing silent and nothing heard"));

@@ -43,6 +43,9 @@ namespace S47Radio
 	SIGNAL47_API int32 Freq(const FString& Id);
 	SIGNAL47_API FString SayTime(double Clock);
 	SIGNAL47_API double SecsOf(const FString& Text);
+	// REAL-1986-20261108: a line as it may be said on this date (month*100+day; 0 no date: as written). A line naming a real event of
+	// 1986 outside its days (S47LedgerText::RealSayable, the paper's gate) gives its written stand-in.
+	SIGNAL47_API FString OnDate(const FString& Text, int32 MonthDay);
 	SIGNAL47_API TArray<FS47RadioSyllable> Syllables(const FString& Text, double Secs);
 	SIGNAL47_API double DialX(double Freq);
 	SIGNAL47_API TArray<FS47BoyCallTime> BoyCallTimes(FS47Radio& Radio);

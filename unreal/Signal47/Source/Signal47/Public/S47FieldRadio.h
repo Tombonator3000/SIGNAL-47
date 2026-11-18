@@ -190,6 +190,10 @@ public:
  static int32 NextBand(const TArray<int32>& Heard,uint32 Roll); // INDEX_NONE: every exchange heard tonight
  static double NobodysChance(int32 Night);
  static bool NobodysMay(int32 Night,bool bHeardTonight,bool bCe5,bool bDaleOn,float Roll);
+ // Saved with the set ("air"): tonight's night, its exchanges heard and whether nobody's has spoken, and the almost-voices heard
+ // this game. Text, so an older save (none) loads as a night with nothing heard. Bad text: nothing heard.
+ static FString AirText(const FAir& Air,const TArray<int32>& Nobody);
+ static FAir AirFrom(const FString& Text,TArray<int32>& Nobody);
  static bool SelfTest(TArray<FString>& Lines);
 private:
  US47Main* M=nullptr;
@@ -258,6 +262,9 @@ private:
  // WALKIE-CHANNELS-20261118 (above): tonight's, the session's almost-voices heard (none again until all have been), and the wait on 2 or 3.
  FAir Air; TArray<int32> NobodyHeard;
  double OffIdle=0,OffNext=40;
+ bool bIdleCarrier=true; // left on 2 near the wagon: its carrier and the band's traffic in turn
+ // Nothing else on the air: Dale not speaking, hailing or captioned, no CB call going.
+ bool OffAirFree() const;
  void StepOffChannels(double Dt);
  bool TryBand();
  void Band(int32 Group,int32 Part);
