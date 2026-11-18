@@ -386,31 +386,33 @@ int32 SS47GamePage::OnPaint(const FPaintArgs&, const FGeometry& G, const FSlateR
 	const FSlateBrush* White = FCoreStyle::Get().GetBrush("WhiteBrush");
 	// the paper, rounded on its outer side (6px 0 0 6px on the left page)
 	// (MakeBox takes the colour itself; a widget would multiply the brush's tint in first)
+	const float X0 = 0.f, Wd = S.X;
 	if (Paper) FSlateDrawElement::MakeBox(Out, Layer, G.ToPaintGeometry(), Paper, ESlateDrawEffect::None, FLinearColor::White);
 	else FSlateDrawElement::MakeBox(Out, Layer, G.ToPaintGeometry(), Box4(Page(), bLeft ? FVector4(6, 0, 0, 6) : FVector4(0, 6, 6, 0)), ESlateDrawEffect::None, Page());
 	// the lines (repeating-linear-gradient: transparent 0 33px, rgba(35,58,122,.17) 33px 34px)
 	for (float Y = P(First); Y < S.Y - 1.f; Y += P(Pitch))
-		FSlateDrawElement::MakeBox(Out, Layer + 1, G.ToPaintGeometry(FVector2f(S.X, FMath::Max(1.f, P(1))), FSlateLayoutTransform(FVector2f(0.f, Y))), White, ESlateDrawEffect::None, C(0x233a7a, 0.17f));
+		FSlateDrawElement::MakeBox(Out, Layer + 1, G.ToPaintGeometry(FVector2f(Wd, FMath::Max(1.f, P(1))), FSlateLayoutTransform(FVector2f(X0, Y))), White, ESlateDrawEffect::None, C(0x233a7a, 0.17f));
 	// the red margin of a left-hand page
 	if (bLeft && Margin > 0.f)
 		FSlateDrawElement::MakeBox(Out, Layer + 1, G.ToPaintGeometry(FVector2f(FMath::Max(1.f, P(1)), S.Y), FSlateLayoutTransform(FVector2f(P(Margin), 0.f))), White, ESlateDrawEffect::None, FLinearColor(0.4f, 0.02f, 0.02f, 0.35f));
-	if (Paper) return Layer + 3;
+	// NOTEBOOK-FIX-20261118: over a paper picture the shading stays, a little lighter (the book's picture has some of its own)
+	const float Shade = Paper ? 0.6f : 1.f;
 	// inset 0 0 40px rgba(120,95,50,.18): the page darker towards its edges
-	const FLinearColor Edge = C(0x785f32, 0.18f), None = C(0x785f32, 0.f);
+	const FLinearColor Edge = C(0x785f32, 0.18f * Shade), None = C(0x785f32, 0.f);
 	const float E = P(40);
 	auto Grad = [&](FVector2f At, FVector2f Size, const FLinearColor& A, const FLinearColor& B, EOrientation O)
 	{
 		FSlateDrawElement::MakeGradient(Out, Layer + 2, G.ToPaintGeometry(Size, FSlateLayoutTransform(At)), { FSlateGradientStop(FVector2D(0, 0), A), FSlateGradientStop(FVector2D(Size.X, Size.Y), B) }, O);
 	};
-	Grad(FVector2f(0, 0), FVector2f(S.X, E), Edge, None, Orient_Horizontal);
-	Grad(FVector2f(0, S.Y - E), FVector2f(S.X, E), None, Edge, Orient_Horizontal);
-	Grad(FVector2f(0, 0), FVector2f(E, S.Y), Edge, None, Orient_Vertical);
-	Grad(FVector2f(S.X - E, 0), FVector2f(E, S.Y), None, Edge, Orient_Vertical);
+	Grad(FVector2f(X0, 0), FVector2f(Wd, E), Edge, None, Orient_Horizontal);
+	Grad(FVector2f(X0, S.Y - E), FVector2f(Wd, E), None, Edge, Orient_Horizontal);
+	Grad(FVector2f(X0, 0), FVector2f(E, S.Y), Edge, None, Orient_Vertical);
+	Grad(FVector2f(X0 + Wd - E, 0), FVector2f(E, S.Y), None, Edge, Orient_Vertical);
 	// inset 18px 0 28px -16px rgba(60,40,20,.45): the shade where the page goes into the spine
-	const FLinearColor Spine = C(0x3c2814, 0.45f), Clear = C(0x3c2814, 0.f);
+	const FLinearColor Spine = C(0x3c2814, 0.45f * Shade), Clear = C(0x3c2814, 0.f);
 	const float Sw = P(30);
-	if (bLeft) Grad(FVector2f(S.X - Sw, 0), FVector2f(Sw, S.Y), Clear, Spine, Orient_Vertical);
-	else Grad(FVector2f(0, 0), FVector2f(Sw, S.Y), Spine, Clear, Orient_Vertical);
+	if (bLeft) Grad(FVector2f(X0 + Wd - Sw, 0), FVector2f(Sw, S.Y), Clear, Spine, Orient_Vertical);
+	else Grad(FVector2f(X0, 0), FVector2f(Sw, S.Y), Spine, Clear, Orient_Vertical);
 	return Layer + 3;
 }
 

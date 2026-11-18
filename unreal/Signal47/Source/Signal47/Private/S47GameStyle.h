@@ -104,7 +104,7 @@ public:
 		SLATE_ARGUMENT(float, First)   // the first line's top
 		SLATE_ARGUMENT(float, Margin)  // the red margin's x on a left page (0: none)
 		// FIELDNOTEBOOK-ART-20261118: a paper picture lying in a drawn book's page (feathered at its edges): it replaces the flat
-		// paper and the page's own shading (the book's picture has them); the lines and the margin are drawn over it as before
+		// paper; the lines, the margin and the page's shading (lighter, NOTEBOOK-FIX-20261118) are drawn over it as before
 		SLATE_ARGUMENT(const FSlateBrush*, Paper)
 	SLATE_END_ARGS()
 	void Construct(const FArguments& A) { bLeft = A._bLeft; Pitch = A._Pitch; First = A._First; Margin = A._Margin; Paper = A._Paper; }
