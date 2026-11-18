@@ -350,7 +350,8 @@ void Init(US47Main* M)
   FRoom R;R.Id=Extra;R.Hinge=FVector::ZeroVector;R.Floor=0;const int32 Node=TakeRemodel(R);
   if(R.bRemodel){if(Node>=0)AddDoorUse(W,R.Id,Node);Rooms.Add(R);Sync(Rooms.Last());}
  }
- for(int32 I=0;W->Node(I);++I)if(const auto* N=W->Node(I);N->Name==TEXT("prop:radioStationDoor"))
+ // (TOWN-REMODEL-20261118: not while the rebuilt station stands: the old lobby's door is retired with the old station)
+ if(S47TownRemodel::ExtraAccessRoom().IsEmpty())for(int32 I=0;W->Node(I);++I)if(const auto* N=W->Node(I);N->Name==TEXT("prop:radioStationDoor"))
  {
   FS47Interactable It;It.Id=TEXT("access:radioLobbyDoor");It.Object=FS47Obj(W,I);It.Range=2.7;
   It.Label=[]{return AS47Props::IsDoorOpen(TEXT("radioLobbyDoor"))?FString(TEXT("Close studio lobby door")):FString(TEXT("Open studio lobby door"));};It.Use=[]{AS47Props::UseDoor(TEXT("radioLobbyDoor"));};M->Inter->Add(It);
@@ -386,12 +387,13 @@ void Restore(const S47J::FObj& State)
  S47TownRemodel::Restore(State);
 }
 
-double FloorAt(double X,double Z)
+double FloorAt(double X,double Z){return FloorAt(X,Z,std::numeric_limits<double>::quiet_NaN());}
+double FloorAt(double X,double Z,double RefY)
 {
  for(const FRoom& R:Rooms)
  {
   // TOWN-REMODEL-20261118: a rebuilt building's own floors (its ground storey's, its platforms and descents), nothing of the old room's.
-  if(R.bRemodel){double Y=0;if(S47TownRemodel::FloorAt(X,Z,R.Root.Y,Y))return Y;continue;}
+  if(R.bRemodel){double Y=0;if(S47TownRemodel::FloorAt(X,Z,FMath::IsNaN(RefY)?R.Root.Y:RefY,Y))return Y;continue;}
   const double LX=X-R.Root.X,LY=R.Root.Z-Z;
   if(LX>=R.X0&&LX<=R.X1&&LY>=R.Y0&&LY<=R.Y1)return R.Root.Y+R.Floor;
   const double FX=R.Front>0?R.X1:R.X0,D=(LX-FX)*R.Front;

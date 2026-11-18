@@ -25,6 +25,7 @@ namespace S47TownRemodelPlan
   const TCHAR* Id; const TCHAR* Access; const TCHAR* Use;
   FVector Root; double Front; FBox4 Foot;
   double OldX0, OldX1, OldZ0, OldZ1; // the old building's rectangle, world three-space (its solid box in the walk and for the truck)
+  double OldDoorZ, OldDoorW;         // the old street door's middle (world z) and width: its stoop's walk boxes lie across it; width 0: none
   int32 Hides;
   double Open0, Open1;               // business hours when the contract gives none
  };
@@ -75,8 +76,11 @@ namespace S47TownRemodelPlan
   FVector2D StreetView = FVector2D::ZeroVector, YardView = FVector2D::ZeroVector;
   bool bStreetView = false, bYardView = false;
 
-  // Reads Config/TownRemodel/<Id>.json. False with Why: no such file (bMissing) or it does not read.
-  bool Load(const FString& InId, FString& Why, bool& bMissing);
+  // Reads Config/TownRemodel/<Id>.json. False with Why: no such file (bMissing) or it does not read. bForced (the game started
+  // with -S47TownRemodelForce, for pictures only): a contract in -S47TownRemodelContractDir=<dir> is read before the project's own.
+  // Rule-breaking contracts live only there (Tools/townremodel/import_assets.py), never in Config: the self test and the package
+  // never see them.
+  bool Load(const FString& InId, FString& Why, bool& bMissing, bool bForced = false);
   // The rules. Each failure a line; empty: passed.
   void Check(TArray<FString>& Fails) const;
 
@@ -87,5 +91,7 @@ namespace S47TownRemodelPlan
   FVector World(double BX, double BY, double BZ) const { return FVector(Root.X + BX, Root.Y + BZ, Root.Z - BY); }
   // Whether a straight walk between two points of one floor is clear of walls, furniture and locked doors (grown by Pad).
   bool Clear(double AX, double AY, double BX, double BY, double FloorZ, double Pad = .2) const;
+  // Whether a point of one floor is in a wall, furniture or a locked door (grown by Pad); Which: its id.
+  bool HeldAt(double BX, double BY, double FloorZ, double Pad, FString* Which = nullptr) const;
  };
 }

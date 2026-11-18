@@ -32,6 +32,8 @@ namespace S47TownRemodel
  // Standing in this world (asked for, contract read and passed, every part loaded). By a building's id or its room's in
  // S47CalicheAccess ("Cinema", "Feed", "Sheriff", "Radio").
  bool On(const FString& Id);
+ // Whether Init has run for this world (FS47TownUse waits for it: its boards hang where a standing building's contract has them).
+ bool InitDone(const AS47Web* Web);
  // S47CalicheAccess::Init, first thing: reads the contracts, loads the parts, stands the buildings up. Safe to call for each new world.
  void Init(US47Main* Main);
  void Update(US47Main* Main);
@@ -55,7 +57,13 @@ namespace S47TownRemodel
  // An anchor of a standing building (a sign, a board, a poster case): its middle and the way it faces, three-space.
  bool Anchor(const FString& Building, const FString& AnchorId, FVector& OutAt, FVector& OutNormal);
 
- // S47TownDay: the day's paths inside a standing building. A node at each side of each door, joined through the door and across
+ // Whether a point on the ground storey of a standing building (three-space x, z) is in one of its walls, its furniture or a locked
+ // door, grown by Pad; Which: what. The same rectangles the walk's colliders are made of.
+ bool Held(double X, double Z, double Pad, FString* Which = nullptr);
+ // The middle of a standing building's main street door, three-space x and z.
+ bool MainDoorAt(const FString& Building, double& X, double& Z);
+
+ // S47TownDay: the day's paths inside a standing building. Ground storey only: nobody of the day is sent up a stair. A node at each side of each door, joined through the door and across
  // each room where a straight walk is clear; MainIn is the node just inside the main door.
  struct FDayNode { FString Id; double X = 0, Z = 0; };
  struct FDayEdge { FString A, B; };

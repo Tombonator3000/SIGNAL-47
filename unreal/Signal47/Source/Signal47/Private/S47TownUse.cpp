@@ -124,7 +124,7 @@ FString FS47TownUse::HoursOf(const FString& Counter)
 FString FS47TownUse::TitleOf(const FString& Counter)
 {
 	// TOWN-SHOPS-20261114: the feed store took in the hardware; the old FEED & SEED is still painted over the dock, and the town calls it that.
-	return Counter == S47TownUseLocal::Radio ? TEXT("1420 AM") : Counter == S47TownUseLocal::Feed ? TEXT("CALICHE FEED & HARDWARE") : Counter == S47TownUseLocal::Souvenir ? TEXT("SOUVENIRS") : TEXT("");
+	return Counter == S47TownUseLocal::Radio ? TEXT("1420 AM") : Counter == S47TownUseLocal::Feed ? TEXT("CALICHE FEED & SEED / HARDWARE COUNTER") : Counter == S47TownUseLocal::Souvenir ? TEXT("SOUVENIRS") : TEXT("");
 }
 
 const TArray<FS47TownUse::FTourSite>& FS47TownUse::SaucerMap()
@@ -396,6 +396,10 @@ bool FS47TownUse::Build()
 	if (bBuilt) return true;
 	if (!M || !IsValid(M->Web.Get()) || !IsValid(M->Inter)) return false;
 	AS47Web* W = M->Web.Get();
+	// TOWN-REMODEL-20261118: after S47CalicheAccess::Init of this world, whichever runs first: the boards hang where a rebuilt
+	// building's contract has them, and that is known only then. (A world whose town layer never starts: built anyway, after a while.)
+	if (!S47TownRemodel::InitDone(W) && ++RemodelWaits < 600) return false;
+	RemodelWaits = 0;
 	const int32 Root = W->Handle(TEXT("world.legs.road.area.group"));
 	UStaticMesh* Cube = LoadObject<UStaticMesh>(nullptr, TEXT("/Engine/BasicShapes/Cube.Cube"));
 	UMaterialInterface* Lit = LoadObject<UMaterialInterface>(nullptr, TEXT("/Game/Web/Base/M_Web_Lit_Opaque.M_Web_Lit_Opaque"));
@@ -443,8 +447,8 @@ bool FS47TownUse::Build()
 		const FVector2D N = S47TownUseBoardFacing(Feed);
 		const double Yaw = FMath::RadiansToDegrees(FMath::Atan2(N.Y, N.X));
 		Part(TEXT("S47TownFeedBoard"), Board, N.X != 0 ? FVector(.03, .45, .62) : FVector(.62, .45, .03), 0x2b2a27, Feed);
-		Words(TEXT("S47TownFeedWordsE"), TEXT("FEED & HARDWARE\nASK HERE"), Board + FVector(N.X * .02, 0, N.Y * .02), Yaw, .068, Chalk);
-		Words(TEXT("S47TownFeedWordsW"), TEXT("FEED & HARDWARE\nASK HERE"), Board + FVector(-N.X * .02, 0, -N.Y * .02), Yaw + 180, .068, Chalk);
+		Words(TEXT("S47TownFeedWordsE"), TEXT("FEED & SEED\nHARDWARE COUNTER"), Board + FVector(N.X * .02, 0, N.Y * .02), Yaw, .068, Chalk);
+		Words(TEXT("S47TownFeedWordsW"), TEXT("FEED & SEED\nHARDWARE COUNTER"), Board + FVector(-N.X * .02, 0, -N.Y * .02), Yaw + 180, .068, Chalk);
 	}
 	// Souvenirs: a card standing on the shop's own cash counter, toward the door and the window (west: Unreal yaw 180).
 	{
@@ -480,7 +484,7 @@ bool FS47TownUse::Build()
 	{
 		if (!Guard.IsValid() || !bLive || !M || !M->IsFreeform()) return FString();
 		const bool bOpen = OpenAt(Counter, Hour());
-		const FString Name = Counter == S47TownUseLocal::Radio ? TEXT("1420 AM / tips and requests") : Counter == S47TownUseLocal::Feed ? TEXT("Feed & Hardware / the counter") : TEXT("Souvenirs / the counter");
+		const FString Name = Counter == S47TownUseLocal::Radio ? TEXT("1420 AM / tips and requests") : Counter == S47TownUseLocal::Feed ? TEXT("Feed & Seed / the hardware counter") : TEXT("Souvenirs / the counter");
 		return bOpen ? Name : Name + TEXT(" (closed)");
 	};
 	for (const FString& Counter : { FString(Radio), FString(Feed), FString(Souvenir) })
@@ -1029,7 +1033,7 @@ bool FS47TownUse::SelfTest(TArray<FString>& Lines)
 	using namespace S47TownUseLocal;
 	bool bAll = true;
 	const auto Check = [&](bool bOk, const FString& What) { bAll &= bOk; Lines.Add(FString(bOk ? TEXT("PASS ") : TEXT("FAIL ")) + TEXT("town use: ") + What); };
-	Check(TitleOf(Feed) == TEXT("CALICHE FEED & HARDWARE") && HoursOf(Feed) == TEXT("7 AM to 6 PM") && OpenAt(Feed, 7) && !OpenAt(Feed, 18) && OpenAt(Souvenir, 10) && !OpenAt(Souvenir, 9.9) && OpenAt(Radio, 22.5) && !OpenAt(Radio, 2), TEXT("the feed store keeps ranch hours, the souvenir man tourist ones, the lobby is shut in the small hours"));
+	Check(TitleOf(Feed) == TEXT("CALICHE FEED & SEED / HARDWARE COUNTER") && HoursOf(Feed) == TEXT("7 AM to 6 PM") && OpenAt(Feed, 7) && !OpenAt(Feed, 18) && OpenAt(Souvenir, 10) && !OpenAt(Souvenir, 9.9) && OpenAt(Radio, 22.5) && !OpenAt(Radio, 2), TEXT("the feed store keeps ranch hours, the souvenir man tourist ones, the lobby is shut in the small hours"));
 	bool bSupplies = true; FString Off;
 	for (const FString& C : { FString(Radio), FString(Feed), FString(Souvenir) })
 		for (const FWare& Wr : WaresOf(C)) if (FS47FreeformWorld::ShopPrice(Wr.Id) <= 0 || Wr.Price <= 0 || Wr.Price > 40) { bSupplies = false; Off = Wr.Id; }

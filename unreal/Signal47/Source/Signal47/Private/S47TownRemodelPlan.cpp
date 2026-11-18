@@ -1,7 +1,9 @@
 // TOWN-REMODEL-20261118: the contract's reader and its rules (S47TownRemodelPlan.h). Mirror of Tools/townremodel/check_contract.py.
 #include "S47TownRemodelPlan.h"
 #include "S47Json.h"
+#include "Misc/CommandLine.h"
 #include "Misc/FileHelper.h"
+#include "Misc/Parse.h"
 #include "Misc/Paths.h"
 #include "Serialization/JsonReader.h"
 #include "Serialization/JsonSerializer.h"
@@ -12,10 +14,10 @@ namespace
 {
  // CONTRACT_SCHEMA.md part 1. The old rectangles: Tools/townbuildings/design.py and Config/Props/radio_station.json.
  const FDecided Table[] = {
-  { TEXT("cinema"), TEXT("Cinema"), TEXT("cinema"), FVector(7985, 8.987393474578857, 2162), 1, { -24, 0, -10, 10 }, 7971, 7985, 2152, 2172, 2, 17, 23.5 },
-  { TEXT("radio"), TEXT("Radio"), TEXT("radioLobbyDoor"), FVector(8020, 4.442166614532471, 2036.4), -1, { 0, 12, -7, 7 }, 8020, 8030, 2030, 2042, 1, 0, 24 },
-  { TEXT("feed"), TEXT("Feed"), TEXT("feed"), FVector(7985, 11.325556755065919, 2202), 1, { -20, 0, -12, 4 }, 7969, 7985, 2190, 2214, 1, 7, 18 },
-  { TEXT("sheriff"), TEXT("Sheriff"), TEXT("sheriffDoor"), FVector(7984, 7.192696381179047, 2106), 1, { -16, 0, -8.6, 7.4 }, 7974, 7984, 2100, 2112, 2, 0, 24 },
+  { TEXT("cinema"), TEXT("Cinema"), TEXT("cinema"), FVector(7985, 8.987393474578857, 2162), 1, { -24, 0, -10, 10 }, 7971, 7985, 2152, 2172, 2159.4, 1.3, 2, 17, 23.5 },
+  { TEXT("radio"), TEXT("Radio"), TEXT("radioLobbyDoor"), FVector(8020, 4.442166614532471, 2036.4), -1, { 0, 12, -7, 7 }, 8020, 8030, 2030, 2042, 0, 0, 1, 0, 24 },
+  { TEXT("feed"), TEXT("Feed"), TEXT("feed"), FVector(7985, 11.325556755065919, 2202), 1, { -20, 0, -12, 4 }, 7969, 7985, 2190, 2214, 2201.5, 5.2, 1, 7, 18 },
+  { TEXT("sheriff"), TEXT("Sheriff"), TEXT("sheriffDoor"), FVector(7984, 7.192696381179047, 2106), 1, { -16, 0, -8.6, 7.4 }, 7974, 7984, 2100, 2112, 2101.6, 1.0, 2, 0, 24 },
  };
  struct FRequired { const TCHAR* Id; TArray<const TCHAR*> Use, Npc, Anchors; };
  const TArray<FRequired>& Required()
@@ -184,14 +186,15 @@ const FDecided* Decided(const FString& Id)
  return nullptr;
 }
 
-bool FPlan::Load(const FString& InId, FString& Why, bool& bMissing)
+bool FPlan::Load(const FString& InId, FString& Why, bool& bMissing, bool bForced)
 {
  *this = FPlan();
  bMissing = false;
  D = Decided(InId);
  if (!D) { Why = TEXT("not one of the four buildings"); return false; }
  Id = D->Id; Root = D->Root; Front = D->Front; Foot = D->Foot; Open0 = D->Open0; Open1 = D->Open1;
- const FString Path = FPaths::ProjectConfigDir() / TEXT("TownRemodel") / (Id + TEXT(".json"));
+ FString Path = FPaths::ProjectConfigDir() / TEXT("TownRemodel") / (Id + TEXT(".json"));
+ if (FString Side; bForced && FParse::Value(FCommandLine::Get(), TEXT("S47TownRemodelContractDir="), Side) && FPaths::FileExists(Side / (Id + TEXT(".json")))) Path = Side / (Id + TEXT(".json"));
  FString Text; FJ J;
  if (!FFileHelper::LoadFileToString(Text, *Path)) { bMissing = true; Why = TEXT("no contract ") + Path; return false; }
  if (!FJsonSerializer::Deserialize(TJsonReaderFactory<>::Create(Text), J) || !J) { Why = Path + TEXT(" does not read as JSON"); return false; }
@@ -274,6 +277,14 @@ bool FPlan::Load(const FString& InId, FString& Why, bool& bMissing)
  for (const FJ& O : Rows(J, TEXT("hides"))) { FHide H; H.Id = S47J::Str(O, TEXT("id")); H.Room = S47J::Str(O, TEXT("room")); Vec2(O, TEXT("at"), H.X, H.Y); Hides.Add(H); }
  { const FJ Ex = S47J::Obj(J, TEXT("exterior")); bStreetView = Vec2(Ex, TEXT("street_view"), StreetView.X, StreetView.Y); bYardView = Vec2(Ex, TEXT("yard_view"), YardView.X, YardView.Y); }
  return true;
+}
+
+bool FPlan::HeldAt(double BX, double BY, double FloorZ, double Pad, FString* Which) const
+{
+ for (const FWall& W : Walls) if (FloorZ >= W.Z0 - 1e-6 && FloorZ <= W.Z1 + 1e-6 && W.R.Grown(Pad).In(BX, BY, -1e-9)) { if (Which) *Which = TEXT("wall ") + W.Id; return true; }
+ for (const FFurniture& F : Furniture) if (!F.bSeat && FMath::Abs(FloorZ - F.Floor) < .5 && F.R.Grown(Pad).In(BX, BY, -1e-9)) { if (Which) *Which = TEXT("furniture ") + F.Id; return true; }
+ for (const FDoor& Dr : Doors) if (Dr.Locked() && FMath::Abs(FloorZ - Dr.Floor) < .5 && Dr.Blocker().Grown(Pad).In(BX, BY, -1e-9)) { if (Which) *Which = TEXT("locked door ") + Dr.Id; return true; }
+ return false;
 }
 
 bool FPlan::Clear(double AX, double AY, double BX, double BY, double FloorZ, double Pad) const

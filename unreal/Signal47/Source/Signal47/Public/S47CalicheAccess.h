@@ -21,6 +21,11 @@ namespace S47CalicheAccess
  bool UseDoor(const FString& Id);
  bool IsOpen(const FString& Id);
  double FloorAt(double X,double Z); // NaN outside supported rooms and entry ramps.
+ // TOWN-REMODEL-20261118: the same for one whose feet are at RefY, where a rebuilt building has floors over one another (the Plaza's
+ // projection room): the floor not more than a metre over RefY. Without RefY (above, NaN) a rebuilt building answers with its ground
+ // storey: that is what the day's people and US47World::LandY get, on purpose. The player never asks here for a rebuilt building's
+ // floor: AS47Walker::FloorAt asks AS47Props' floors first, with its own feet's height, and the building's floors are laid there.
+ double FloorAt(double X,double Z,double RefY);
  // Something at a door, with nobody there: the nearest shut one within reach of this place comes open. Three-space metres.
  bool MoveNearestDoor(const FVector& At,double Range);
  // The rooms' own lamps, 1 as built and 0 out.

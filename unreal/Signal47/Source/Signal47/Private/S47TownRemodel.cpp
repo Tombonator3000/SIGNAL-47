@@ -58,6 +58,7 @@ namespace
  TMap<FString, FBuilt> Built;
  TWeakObjectPtr<US47Main> Main;
  IS47DriveArea* TruckFor = nullptr;
+ TWeakObjectPtr<AS47Web> InitFor; // the world Init last ran for
  float LastDark = -2.f; double LastHour = -1, LastLamp = -1;
 
  FBuilt* Find(const FString& Id)
@@ -178,22 +179,43 @@ namespace
   if (M->Audio) M->Audio->Sfx(M->Audio->Or(TEXT("door_latch"), TEXT("switch")), FS47Sound());
  }
 
+ // The building's floors handed to the walker (AS47Props: asked first, the one not more than a metre over the feet).
+ void LayFloors(const FBuilt& B)
+ {
+  const FString Tag = FString(TEXT("remodel:")) + B.Plan.Id;
+  AS47Props::RemoveFloors(Tag);
+  for (int32 I = B.Floors.Num() - 1; I >= 0; --I) { const FFloorRt& F = B.Floors[I]; AS47Props::AddFloor(F.MinX, F.MaxX, F.MinZ, F.MaxZ, F.Y0, F.Y1, F.bAxisZ ? TEXT("z") : TEXT("x"), true, Tag); }
+ }
+ // The old station's props out of the world (once; again only if S47Props has placed them anew).
+ void RetireOld(FBuilt& B)
+ {
+  if (B.Plan.Id != TEXT("radio")) return;
+  B.Hidden.Reset();
+  for (const TCHAR* Prop : { TEXT("radioStationShell"), TEXT("radioStationInterior"), TEXT("radioStationGlass"), TEXT("radioStationDoor") })
+  {
+   AS47Props::RetireProp(Prop);
+   if (UStaticMeshComponent* Old = AS47Props::PlacedMesh(Prop)) B.Hidden.Add(Old);
+  }
+ }
+
  // Old walk boxes of the lot: the old solid building, its stoop, whatever of the old town stood inside the new footprint.
  int32 ClearOld(AS47Web* W, const FPlan& P)
  {
   const FDecided& D = *P.D;
   const double X0 = FMath::Min(D.OldX0, P.Root.X + P.Foot.X0) - .3, X1 = FMath::Max(D.OldX1, P.Root.X + P.Foot.X1) + .3;
   const double Z0 = FMath::Min(D.OldZ0, P.Root.Z - P.Foot.Y1) - .3, Z1 = FMath::Max(D.OldZ1, P.Root.Z - P.Foot.Y0) + .3;
-  // The front is where the street is: the old stoops stood up to 3.5 m out from the old front wall.
-  const double FX0 = D.Front > 0 ? X0 : X0 - 3.5, FX1 = D.Front > 0 ? X1 + 3.5 : X1;
+  // The old street door's stoop and blockers, exactly as S47CalicheAccess takes them out for the old room: across the old door's
+  // middle, within 1.1 m behind and 3.5 m in front of the old front wall, no longer than the old door's own rule. Nothing else in
+  // front of the facade is touched (benches, lamps, parked cars, whatever does not lie across where the old door was).
+  const double OldFront = D.Front > 0 ? D.OldX1 : D.OldX0;
   int32 Gone = 0;
   for (const TCHAR* Area : { TEXT("road"), TEXT("diner") })
    for (FS47Rect& C : W->CollidersMutable(Area))
    {
-    if (!C.bEnabled || C.Id == TEXT("truck") || C.Id == TEXT("personalCar") || C.Id.StartsWith(TEXT("newhomes:")) || C.Id.StartsWith(TEXT("access:")) || C.Id.StartsWith(TEXT("remodel:"))) continue;
+    if (!C.bEnabled || C.Id == TEXT("truck") || C.Id == TEXT("personalCar") || C.Id.StartsWith(TEXT("newhomes:")) || C.Id.StartsWith(TEXT("access:")) || C.Id.StartsWith(TEXT("remodel:")) || C.Id.StartsWith(TEXT("prop:")) || C.Id.StartsWith(TEXT("door:"))) continue;
     const bool bInside = C.MinX >= X0 && C.MaxX <= X1 && C.MinZ >= Z0 && C.MaxZ <= Z1;
-    // In front: only what lies flat against the lot (a stoop, a step), never a parked car or a lamp post out by the kerb.
-    const bool bStoop = C.MinX >= FX0 && C.MaxX <= FX1 && C.MinZ >= Z0 && C.MaxZ <= Z1 && (D.Front > 0 ? C.MinX <= X1 + .2 : C.MaxX >= X0 - .2);
+    const bool bStoop = D.OldDoorW > 0 && C.MinZ < D.OldDoorZ && C.MaxZ > D.OldDoorZ && C.MaxZ - C.MinZ < FMath::Max(D.OldDoorW + 1.2, 12.)
+     && (D.Front > 0 ? C.MinX > OldFront - 1.1 && C.MaxX < OldFront + 3.5 : C.MaxX < OldFront + 1.1 && C.MinX > OldFront - 3.5);
     if (!bInside && !bStoop) continue;
     UE_LOG(LogS47TownRemodel, Display, TEXT("S47: town remodel %s: old walk box %s taken out (%s, x %.2f to %.2f, z %.2f to %.2f)"), D.Id, C.Id.IsEmpty() ? TEXT("(unnamed)") : *C.Id, Area, C.MinX, C.MaxX, C.MinZ, C.MaxZ);
     Park(C); ++Gone;
@@ -217,17 +239,15 @@ namespace
    if (!Mesh) { B.Why = FString::Printf(TEXT("part %s is not imported (%s)"), *Pt.Name, *MeshPath(P, Pt.Name)); return false; }
    Meshes.Add(Pt.Name, Mesh);
   }
+  // (a leaf that names no listed part would be a door one cannot see: the contract's rules refuse it, and so does this)
+  for (const FDoor& Dr : P.Doors) for (const FDoorLeaf& L : Dr.Leaves) if (!Meshes.Contains(L.Part)) { B.Why = FString::Printf(TEXT("door %s: its leaf %s is not one of the parts"), *Dr.Id, *L.Part); return false; }
   UStaticMesh* CubeMesh = LoadObject<UStaticMesh>(nullptr, TEXT("/Engine/BasicShapes/Cube.Cube"));
   UMaterialInterface* Lit = LoadObject<UMaterialInterface>(nullptr, TEXT("/Game/Web/Base/M_Web_Lit_Opaque.M_Web_Lit_Opaque"));
 
   // ---- what was there
+  RetireOld(B);
   if (P.Id == TEXT("radio"))
   {
-   for (const TCHAR* Prop : { TEXT("radioStationShell"), TEXT("radioStationInterior"), TEXT("radioStationGlass"), TEXT("radioStationDoor") })
-   {
-    AS47Props::RetireProp(Prop);
-    if (UStaticMeshComponent* Old = AS47Props::PlacedMesh(Prop)) B.Hidden.Add(Old);
-   }
    // The old studio's photograph stood against the old rear wall, now the middle of the equipment room.
    for (const FString& Path : W->PathsUnder(TEXT("world.town.runtime.panels.studio."))) { FS47Obj O = W->Obj(Path); if (O) { O.SetVisible(false); B.HiddenObjs.Add(O); } }
    // The buzzer's dialogue stays; it goes where the new jamb has it.
@@ -337,8 +357,7 @@ namespace
   }
   // Highest first, and before every floor a prop laid down (the old station's lobby among them).
   B.Floors.StableSort([](const FFloorRt& X, const FFloorRt& Y) { return FMath::Max(X.Y0, X.Y1) > FMath::Max(Y.Y0, Y.Y1); });
-  AS47Props::RemoveFloors(Tag);
-  for (int32 I = B.Floors.Num() - 1; I >= 0; --I) { const FFloorRt& F = B.Floors[I]; AS47Props::AddFloor(F.MinX, F.MaxX, F.MinZ, F.MaxZ, F.Y0, F.Y1, F.bAxisZ ? TEXT("z") : TEXT("x"), true, Tag); }
+  LayFloors(B);
 
   // ---- the doors
   for (int32 I = 0; I < P.Doors.Num(); ++I)
@@ -448,10 +467,32 @@ const TArray<FString>& Ids()
 }
 bool Wanted(const FString& Id) { const FDecided* D = Decided(Id); return D && Asked().Contains(D->Id); }
 bool On(const FString& Id) { return FindOn(Id) != nullptr; }
+bool InitDone(const AS47Web* Web) { return Web && InitFor.Get() == Web; }
+
+bool Held(double X, double Z, double Pad, FString* Which)
+{
+ for (const auto& Pair : Built)
+ {
+  const FPlan& P = Pair.Value.Plan;
+  if (!Pair.Value.bOn || !P.Foot.Grown(3).In(X - P.Root.X, P.Root.Z - Z)) continue;
+  if (P.HeldAt(X - P.Root.X, P.Root.Z - Z, 0, Pad, Which)) { if (Which) *Which = P.Id + TEXT("'s ") + *Which; return true; }
+ }
+ return false;
+}
+
+bool MainDoorAt(const FString& Building, double& X, double& Z)
+{
+ const FBuilt* B = FindOn(Building);
+ const FDoor* Dr = B ? B->Plan.MainDoor() : nullptr;
+ if (!Dr) return false;
+ X = B->Plan.Root.X + Dr->X; Z = B->Plan.Root.Z - Dr->Y;
+ return true;
+}
 
 void Init(US47Main* M)
 {
  Main = M; Built.Reset(); TruckFor = nullptr; LastDark = -2.f; LastHour = -1; LastLamp = -1;
+ InitFor = M ? M->Web.Get() : nullptr;
  for (const FString& Id : Ids()) AS47Props::RemoveFloors(TEXT("remodel:") + Id);
  if (!M || !M->Web || !M->Inter) return;
  const bool bForce = FParse::Param(FCommandLine::Get(), TEXT("S47TownRemodelForce"));
@@ -460,7 +501,7 @@ void Init(US47Main* M)
   FBuilt& B = Built.Add(Id);
   bool bMissing = false;
   TArray<FString> Fails;
-  if (!B.Plan.Load(Id, B.Why, bMissing)) { UE_LOG(LogS47TownRemodel, Warning, TEXT("S47: town remodel %s asked for, the old building stays: %s"), *Id, *B.Why); continue; }
+  if (!B.Plan.Load(Id, B.Why, bMissing, bForce)) { UE_LOG(LogS47TownRemodel, Warning, TEXT("S47: town remodel %s asked for, the old building stays: %s"), *Id, *B.Why); continue; }
   B.Plan.Check(Fails);
   for (const FString& F : Fails) UE_LOG(LogS47TownRemodel, Warning, TEXT("S47: town remodel %s contract %s: %s"), *Id, *B.Plan.Revision, *F);
   if (!Fails.IsEmpty() && (!bForce || !B.Plan.MainDoor()))
@@ -480,9 +521,17 @@ void Update(US47Main* M)
   FBuilt& B = Pair.Value;
   if (!B.bOn) continue;
   bAny = true;
+  // (the old studio's photograph is shown and hidden by the town's own night: kept out each frame; a handful of nodes)
   for (FS47Obj& O : B.HiddenObjs) if (O) O.SetVisible(false);
-  for (const TWeakObjectPtr<UPrimitiveComponent>& Old : B.Hidden)
-   if (UPrimitiveComponent* C = Old.Get()) { C->SetHiddenInGame(true, true); C->SetVisibility(false, true); C->SetCollisionEnabled(ECollisionEnabled::NoCollision); }
+  // S47Props placed anew after this building stood (AS47Props::Build empties its floors and places the old station again): it
+  // should not happen without S47CalicheAccess::Init coming after, and if it does it is said loudly and put right.
+  bool bLost = !B.Floors.IsEmpty() && AS47Props::FloorCount(FString(TEXT("remodel:")) + B.Plan.Id) == 0;
+  for (const TWeakObjectPtr<UPrimitiveComponent>& Old : B.Hidden) bLost |= !Old.IsValid();
+  if (bLost)
+  {
+   UE_LOG(LogS47TownRemodel, Error, TEXT("S47: town remodel %s: the props were built again after it stood (its floors or the old station's retirement were lost); laid down again"), *B.Plan.Id);
+   LayFloors(B); RetireOld(B);
+  }
  }
  if (!bAny) return;
  // The truck: the old building's box becomes the new footprint, once the road's leg is made, and again for a new one.
@@ -598,19 +647,25 @@ namespace
   TArray<FWalkNode> Out;
   for (const FDoor& Dr : P.Doors)
   {
-   if (Dr.Locked()) continue;
-   for (const double Side : { -1., 1. })
+   // The day is walked on the ground storey only: nobody is sent up a stair (their heights come from the ground storey's floor).
+   if (Dr.Locked() || FMath::Abs(Dr.Floor) > .3) continue;
+   FWalkNode Two[2]; bool bInA[2];
+   const FRoom* A = P.Room(Dr.RoomA); const FRoom* Bm = P.Room(Dr.RoomB);
+   for (int32 S = 0; S < 2; ++S)
    {
-    FWalkNode N; N.Floor = Dr.Floor;
+    FWalkNode& N = Two[S]; const double Side = S ? 1. : -1.; N.Floor = Dr.Floor;
     N.X = Dr.X + (Dr.bAxisX ? 0 : Side * .75); N.Y = Dr.Y + (Dr.bAxisX ? Side * .75 : 0);
-    const FRoom* A = P.Room(Dr.RoomA); const FRoom* Bm = P.Room(Dr.RoomB);
-    N.Room = A && A->R.In(N.X, N.Y, .2) ? Dr.RoomA : Bm && Bm->R.In(N.X, N.Y, .2) ? Dr.RoomB : Dr.bExterior ? Dr.RoomB : FString();
-    N.Id = FString::Printf(TEXT("%s:%s:%s"), *P.Id, *Dr.Id, N.Room == Dr.RoomA ? TEXT("a") : TEXT("b"));
-    Out.Add(N);
+    bInA[S] = A && A->R.In(N.X, N.Y, .2);
+    N.Room = bInA[S] ? Dr.RoomA : Bm && Bm->R.In(N.X, N.Y, .2) ? Dr.RoomB : Dr.bExterior && !P.Foot.In(N.X, N.Y) ? Dr.RoomB : FString();
    }
+   // "a" is the side in the door's first room (the inside of an exterior door); when the rooms' rects do not say, the side inside
+   // the footprint, else the first: never the same name twice.
+   const int32 SideA = bInA[0] != bInA[1] ? (bInA[0] ? 0 : 1) : Dr.bExterior && P.Foot.In(Two[1].X, Two[1].Y) && !P.Foot.In(Two[0].X, Two[0].Y) ? 1 : 0;
+   for (int32 S = 0; S < 2; ++S) { Two[S].Id = FString::Printf(TEXT("%s:%s:%s"), *P.Id, *Dr.Id, S == SideA ? TEXT("a") : TEXT("b")); Out.Add(Two[S]); }
   }
   for (const FRoom& R : P.Rooms)
   {
+   if (FMath::Abs(R.Floor) > .3) continue;
    FWalkNode N; N.Room = R.Id; N.Floor = R.Floor; N.X = (R.R.X0 + R.R.X1) / 2; N.Y = (R.R.Y0 + R.R.Y1) / 2; N.Id = FString::Printf(TEXT("%s:%s:mid"), *P.Id, *R.Id);
    if (P.Clear(N.X, N.Y, N.X, N.Y, N.Floor, .3)) Out.Add(N);
   }
@@ -640,7 +695,8 @@ bool DaySpot(const FString& Building, const FString& NpcSpot, FDaySpot& Out)
  if (!B) return false;
  const FPlan& P = B->Plan;
  const FSpot* S = P.Spots.FindByPredicate([&](const FSpot& K) { return K.bNpc && K.Id == NpcSpot; });
- if (!S) return false;
+ // (a spot on an upper floor is not the day's: the day's people keep to the ground storey, where their heights are right)
+ if (!S || !P.Room(S->Room) || FMath::Abs(P.Room(S->Room)->Floor) > .3) return false;
  Out.X = P.Root.X + S->X; Out.Z = P.Root.Z - S->Y; Out.bSit = S->bSit;
  // The day's yaw: atan2(dx, dz) in three-space (east is a quarter turn); the frame's y is the world's -z.
  Out.Yaw = FMath::Atan2(S->Look.X - S->X, -(S->Look.Y - S->Y));
@@ -737,8 +793,9 @@ bool SelfTest(TArray<FString>& Lines)
  for (const FString& Id : Ids())
  {
   const FDecided* D = Decided(Id);
+  if (!D) { Check(false, Id + TEXT(": not in the decided table")); continue; }
   const double Facade = D->Root.X, OldFront = D->Front > 0 ? D->OldX1 : D->OldX0;
-  Check(D && FMath::Abs(Facade - OldFront) < .01 && D->Foot.Ok() && (D->Front > 0 ? D->Foot.X1 == 0 : D->Foot.X0 == 0),
+  Check(FMath::Abs(Facade - OldFront) < .01 && D->Foot.Ok() && (D->Front > 0 ? D->Foot.X1 == 0 : D->Foot.X0 == 0),
    FString::Printf(TEXT("%s: the facade stays on the old front wall's line (x %.2f), the footprint behind it"), *Id, Facade));
   // Inside the town's fence (road x -42 to 48, z 2018 to 2300: S47CalicheNewHomes) with two metres to walk round the back.
   const double X0 = D->Root.X + D->Foot.X0 - 8000, X1 = D->Root.X + D->Foot.X1 - 8000, Z0 = D->Root.Z - D->Foot.Y1, Z1 = D->Root.Z - D->Foot.Y0;

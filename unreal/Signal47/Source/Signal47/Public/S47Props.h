@@ -112,6 +112,8 @@ public:
 	 *  it and what hangs on it out of sight and out of the way of the eye, its blocks, zones and door out of the walk, its lamps gone.
 	 *  Its floors stay (a native building's own, laid first, lie over them). Once for a prop. */
 	static void RetireProp(const FString& Id);
+	/** How many floors lie there with that tag (TOWN-REMODEL-20261118: whether a native building's floors survived a rebuild of the props). */
+	static int32 FloorCount(const FString& Tag);
 	/** Every floor laid down with that tag (a site seated again). */
 	static void RemoveFloors(const FString& Tag);
 

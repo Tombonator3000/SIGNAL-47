@@ -1346,6 +1346,13 @@ void AS47Props::AddFloor(double MinX, double MaxX, double MinZ, double MaxZ, dou
 	if (bFirst) Floors.Insert(F, 0); else Floors.Add(F);
 }
 
+int32 AS47Props::FloorCount(const FString& Tag)
+{
+	int32 N = 0;
+	for (const FFloor& F : Floors) N += F.Tag == Tag ? 1 : 0;
+	return N;
+}
+
 void AS47Props::RetireProp(const FString& Id)
 {
 	AS47Props* P = Instance.Get();

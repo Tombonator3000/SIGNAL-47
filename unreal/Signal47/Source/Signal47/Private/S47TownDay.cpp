@@ -175,6 +175,15 @@ namespace S47TownDayLocal
    {
     const S47TownRemodel::FDayNode* At = Ns.FindByPredicate([&MainIn](const S47TownRemodel::FDayNode& N) { return N.Id == MainIn; });
     for (FNode& N : G.Nodes) if (Old(N.Id)) { N.X = At->X; N.Z = At->Z; }
+    // The door's own node on the contract's main door, and the two outside it square in front of that door: a door that is not
+    // where the old one was takes its approach with it (the edge to the node inside never crosses the front wall).
+    double DoorX = 0, DoorZ = 0;
+    if (S47TownRemodel::MainDoorAt(TEXT("sheriff"), DoorX, DoorZ))
+     for (FNode& N : G.Nodes)
+     {
+      if (FCString::Strcmp(N.Id, TEXT("OffDoor")) == 0) { N.X = DoorX; N.Z = DoorZ; }
+      else if (FCString::Strcmp(N.Id, TEXT("OffOut")) == 0 || FCString::Strcmp(N.Id, TEXT("OffSteps")) == 0) N.Z = DoorZ;
+     }
     for (const TCHAR* Id : { TEXT("OffDoor"), TEXT("OffIn"), TEXT("OffMid"), TEXT("OffBack") }) G.Edges.Add({ Id, In });
    }
   }
@@ -1136,6 +1145,23 @@ bool S47TownDay::SelfTest(TArray<FString>& Lines)
     for (const FBox2& T : Things) if (P.X > T.X0 - .05 && P.X < T.X1 + .05 && P.Y > T.Z0 - .05 && P.Y < T.Z1 + .05)
     { ++Bad; if (First.IsEmpty()) First = FString::Printf(TEXT("path %s to %s through %s's %.2f-%.2f x %.2f-%.2f"), E[0], E[1], *T.Id, T.X0, T.X1, T.Z0, T.Z1); break; }
    }
+  }
+  // TOWN-REMODEL-20261118: in a rebuilt building the same two questions against its contract's walls and furniture (its old room
+  // and furniture were left out above): no path through a wall, no last step through one. A step of ten centimetres.
+  for (const auto& E : Graph().Edges)
+  {
+   const FVector2D A = NodeAt(NodeIndex(E[0])), B = NodeAt(NodeIndex(E[1]));
+   const int32 N = FMath::Clamp(FMath::CeilToInt32(FVector2D::Distance(A, B) / .1), 1, 400);
+   FString Which;
+   for (int32 K = 0; K <= N; ++K) { const FVector2D P = FMath::Lerp(A, B, double(K) / N); if (S47TownRemodel::Held(P.X, P.Y, .05, &Which)) { ++Bad; if (First.IsEmpty()) First = FString::Printf(TEXT("path %s to %s through %s"), E[0], E[1], *Which); break; } }
+  }
+  for (const FSpot& S : Graph().Spots)
+  {
+   if (S.Kind != FSpot::Stand && S.Kind != FSpot::Sit) continue;
+   const FVector2D A = NodeAt(NodeIndex(S.Via)), B(S.X, S.Z);
+   const int32 N = FMath::Clamp(FMath::CeilToInt32(FVector2D::Distance(A, B) / .1), 1, 400);
+   FString Which;
+   for (int32 K = 0; K <= N; ++K) { const FVector2D P = FMath::Lerp(A, B, double(K) / N); if (S47TownRemodel::Held(P.X, P.Y, 0, &Which)) { ++Bad; if (First.IsEmpty()) First = FString::Printf(TEXT("the way in to %s through %s"), S.Id, *Which); break; } }
   }
   // Each spot's last step: from its way in to the spot itself (a seated one ends in its chair).
   for (const FSpot& S : Graph().Spots)
