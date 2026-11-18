@@ -4,6 +4,8 @@
 
 Dette er den samlede statusinngangen. [TODO](TODO.md) fører åpne oppgaver; [DECISIONS](DECISIONS.md) fører beslutningene som styrer dem. Leveringsrapporter og testbevis dokumenterer et bestemt bygg, ikke automatisk dagens installasjon eller alle senere feil.
 
+**Nettutgaven fjernet 18. november (Tom):** `web/` er ute av repoet. Lyd og bilder Unreal fortsatt importerer ligger nå i `unreal/AudioSource` og `unreal/ArtSource/ScreenArt`; se [DECISIONS](DECISIONS.md).
+
 ## Installert 18. november kl. 06:43 (d115): versjon 0.9.115, `151d3b4c` på `claude/freeform-20261112`
 
 Leveransene d99–d115 kom fra kvelden 17. november og natten til 18. november. Alle gikk gjennom flettegaten, pakket, røyktestet som kandidat og installert. Gate: **rask** (bygg og selvtest) for alle unntatt d114 (**full**). **Normalreisen bestod (JOURNEY PASS) på d110 og d114**; de tunge prøvene (mottaker, bevis, regresjon) bestod på d108. Ikke spilt av Tom; ingenting av dette er hørt eller sett av ham.

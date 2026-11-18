@@ -261,7 +261,7 @@ Første menneskelige prøve kan være fem personer uten kjennskap til løsningen
 
 - [Gjeldende tidslinjekontrakt](../../Evidence/UnrealDeliveries/EVENING_TIMELINE.md), [runtimeåpningen](../../Evidence/UnrealDeliveries/EVENING_RUNTIME.md) og [kveldspakkens integrasjon](../../../unreal/Narrative/EveningShift/INTEGRATION.md).
 - [Anomaly-planen](../../Archive/Superseded/Unreal/ANOMALY_PLAN.md), særlig del 13, [første runtime-pilot](../../Archive/Superseded/Unreal/ANOMALY_RUNTIME.md) og [skumlere pilot](../../Evidence/UnrealDeliveries/ANOMALY_SCARIER.md).
-- [Historien med én slutt](../../../web/HISTORIE.md), brukt som historisk kanonreferanse med senere Unreal-oppdateringer. [Designbibel fra september](../../DesignBible13/design-bible.md) er eldre og overstyrer ikke oktoberhistoriens slutt.
+- [Historien med én slutt](https://github.com/Tombonator3000/SIGNAL-47/blob/22addd5e02ae42b17793e53fcabedb57b43fa24b/web/HISTORIE.md), brukt som historisk kanonreferanse med senere Unreal-oppdateringer. [Designbibel fra september](../../DesignBible13/design-bible.md) er eldre og overstyrer ikke oktoberhistoriens slutt.
 - `Signal47/Source/Signal47/Private/S47Chapter1.cpp` til `S47Chapter6.cpp`, `S47Curve.cpp`, `S47Night.cpp`, `S47Abduction.cpp`, `S47World.cpp`, `S47Walker.cpp`, `S47FieldCamera.cpp`, `S47Anomaly.cpp`, `S47Glimpses.cpp` og `S47SaroDark.cpp`.
 - [Feltmodellstatus](../../Evidence/UnrealDeliveries/FIELD_MODELS.md): native modeller og eksisterende interaksjoner må skilles fra nye oppdragssekvenser.
 

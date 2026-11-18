@@ -2,7 +2,7 @@
 """The recordings core/Audio.ts decodes into its AudioContext, written as WAVE files for the
 game's own Web Audio (S47WebAudio.h, US47Audio::DecodeAll), with the tables it looks them up by.
 
-  Content/Audio/Raw/sfx/<file>.wav        every sound in web/src/assets/audio (Audio.ts SOURCES: phoneRing,
+  Content/Audio/Raw/sfx/<file>.wav        every sound in unreal/AudioSource/sfx (Audio.ts SOURCES: phoneRing,
                                           thudSoft, the steps, the aliens ..., named as Audio.ts names them)
   Content/Audio/Raw/character/<id>.wav    the character voices on the telephone and the CB (Audio.ts characterKeys):
                                           none since VOICE-OUT-3 (below); kept for a speaker's own future recordings
@@ -21,7 +21,7 @@ game's own Web Audio (S47WebAudio.h, US47Audio::DecodeAll), with the tables it l
                                           RadioVoice
   Content/Audio/Raw/tv/                  left as it is: the TVs' programme sound (Scripts/prepare-tv.py)
   Content/Licensed/Raw/<name>.wav, index.json   the bought sounds (lic:<name>), when the private
-                                          folder web/src/assets/licensed/sfx is there
+                                          clone's sfx folder is there (--licensed, S47_LICENSED_SFX)
 
 KINSKI-READ-OUT (Tom 9 November 2026): the web version's kinski bank (a clone of a real person's voice) is
 not imported any more: no Raw/voice/kinski, no Raw/phone, no kinski entry in voices.json (also dropped from
@@ -35,7 +35,10 @@ lines are text. The ensemble keeps stanton and stack. Their files were moved to 
 
 Content/Audio and Content/Licensed are ignored by Git. The WAVE files keep each recording's own
 sample rate and channels (the context resamples, as decodeAudioData does). Needs ffmpeg.
-Usage: audio-raw.py [--web WEB_SRC] [--content CONTENT_DIR]"""
+WEB-OUT-20261118 (Tom 18 November 2026, "rydd bort nettutgaven"): the sources are no longer read from web/,
+which is gone; the recordings the game uses were moved with their history to unreal/AudioSource
+(sfx/, voice/<bank>/, music/, radio/; README.md there).
+Usage: audio-raw.py [--source AUDIO_SOURCE] [--licensed LICENSED_SFX] [--content CONTENT_DIR]"""
 import argparse
 import importlib.util
 import json
@@ -50,15 +53,18 @@ HERE = os.path.dirname(os.path.abspath(__file__))
 D = os.path.dirname(HERE)
 ROOT = os.path.dirname(os.path.dirname(D))
 ap = argparse.ArgumentParser()
-ap.add_argument('--web', default=os.path.join(ROOT, 'web', 'src'))
+ap.add_argument('--source', default=os.path.join(ROOT, 'unreal', 'AudioSource'), help='unreal/AudioSource: sfx/, voice/<bank>/, music/, radio/')
+# the bought sounds: the private SIGNAL-47-assets clone, outside Git (it stayed where it was cloned when web/ went)
+ap.add_argument('--licensed', default=os.environ.get('S47_LICENSED_SFX', os.path.join(ROOT, 'web', 'src', 'assets', 'licensed', 'sfx')))
 ap.add_argument('--content', default=os.path.join(D, 'Content'))
 ap.add_argument('--recordings-only', action='store_true', help='refresh long media and the voice banks (ReadAloud\'s and RadioVoice\'s) without replacing existing sfx/phone/bought raw files')
 ap.add_argument('--evening-only', action='store_true', help='validate and import only the EveningShift bank, preserving every other bank and raw file')
 ap.add_argument('--evening-wav-dir', type=Path, help='approved original EveningShift WAVs; defaults to Content/Audio/EveningShift')
 args = ap.parse_args()
-WEB = args.web
-AUDIO = os.path.join(WEB, 'assets', 'audio')
-LICENSED = os.path.join(WEB, 'assets', 'licensed', 'sfx')
+SOURCE = args.source
+AUDIO = os.path.join(SOURCE, 'sfx')
+VOICE = os.path.join(SOURCE, 'voice')
+LICENSED = args.licensed
 RAW = os.path.join(args.content, 'Audio', 'Raw')
 LICRAW = os.path.join(args.content, 'Licensed', 'Raw')
 
@@ -144,7 +150,7 @@ def write_json(path, data, **kw):
 
 if not args.recordings_only:
     # (Raw/tv is the TVs' programme sound from prepare-tv.py, and Raw/night Freeform's recorded night from
-    # Tools/nightsounds, and Raw/cb the CB's chatter from Tools/cbsounds (CB-SOUND-20261115), not from web/src: they stay. So does Raw/media, MUSIC-20261113: beside web/public's recordings,
+    # Tools/nightsounds, and Raw/cb the CB's chatter from Tools/cbsounds (CB-SOUND-20261115), not from AudioSource: they stay. So does Raw/media, MUSIC-20261113: beside AudioSource's music and radio,
     # written again below, it holds the pieces Tools/music/build_music.py stages from sources that are not in Git)
     for d in (RAW, LICRAW):
         for name in os.listdir(d) if os.path.isdir(d) else []:
@@ -201,7 +207,7 @@ os.makedirs(RAW, exist_ok=True)
 voices_path = os.path.join(RAW, 'voices.json')
 voices = drop_retired(json.load(open(voices_path, encoding='utf-8')) if args.recordings_only and os.path.isfile(voices_path) else {})
 for bank, folder in BANKS:
-    path = os.path.join(AUDIO, bank, 'catalog.json')
+    path = os.path.join(VOICE, bank, 'catalog.json')
     if not os.path.isfile(path):
         continue
     cat = json.load(open(path, encoding='utf-8'))
@@ -267,7 +273,7 @@ with ThreadPoolExecutor(max_workers=os.cpu_count() or 4) as pool:
         cat = voices.get(bank, {}).get('catalog', {})
         jobs = []
         for clip in cat.get('clips', []):
-            src = os.path.join(AUDIO, bank, clip['file'])
+            src = os.path.join(VOICE, bank, clip['file'])
             if os.path.isfile(src):
                 jobs.append(pool.submit(wav, src, os.path.join(RAW, clip['raw'])))
         n = sum(1 for j in jobs if j.result())
@@ -277,7 +283,7 @@ with ThreadPoolExecutor(max_workers=os.cpu_count() or 4) as pool:
 # sample rate/channels; S47Media reads PCM16 in bounded chunks and resamples in the graph.
 media = {}
 for group in ('music', 'radio'):
-    srcdir = os.path.join(os.path.dirname(WEB), 'public', group)
+    srcdir = os.path.join(SOURCE, group)
     count = 0
     if os.path.isdir(srcdir):
         for name in sorted(os.listdir(srcdir)):

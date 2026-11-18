@@ -11113,6 +11113,41 @@
       "reason": "Tidligere samlet status/arbeidsliste; erstattet av Docs/Active.",
       "integrated_source_revision": "38717ff502a83cdde5a7066f53339ff87179b465",
       "integrated_source_sha256": "a5bc50291bc36b5c718394252d43f52a426ad48a01a6b313d4c52340fe4b379f"
+    },
+    {
+      "old_path": "web/THIRD_PARTY_NOTICES.md",
+      "new_path": "unreal/THIRD_PARTY_NOTICES.md",
+      "status": "Referanse",
+      "original_sha256": "0e4175044d866ec4fded015aa5f9de60451b7f2ecd4e375ee8412384e9617a7b",
+      "reason": "Kreditering for lyd, musikk og bilder Unreal fortsatt bruker; flyttet da nettutgaven ble fjernet 18. nov 2026."
+    },
+    {
+      "old_path": "web/production/radiocast/README.md",
+      "new_path": "unreal/AudioSource/provenance/radiocast/README.md",
+      "status": "Referanse",
+      "original_sha256": "88aefcaf3cf6c1858572c6ea452d7e7dcf5139a542355094569489436d2c70b8",
+      "reason": "Proveniens for radiocast-banken; flyttet da nettutgaven ble fjernet 18. nov 2026."
+    },
+    {
+      "old_path": "web/production/ensemble/README.md",
+      "new_path": "unreal/AudioSource/provenance/ensemble/README.md",
+      "status": "Referanse",
+      "original_sha256": "15653a034b10aee8c18c04ba2da9a8e5ec1f866909557121f13fafc2db842703",
+      "reason": "Proveniens for ensemble-banken; flyttet da nettutgaven ble fjernet 18. nov 2026."
+    },
+    {
+      "old_path": "web/production/intro/README.md",
+      "new_path": "unreal/AudioSource/provenance/intro/README.md",
+      "status": "Referanse",
+      "original_sha256": "51fc242fee36bf73125f41b9971805187b0ba6a9cefc900d8982f3c63f6f4743",
+      "reason": "Proveniens for serling-intro; flyttet da nettutgaven ble fjernet 18. nov 2026."
+    },
+    {
+      "old_path": "web/src/assets/art/board/MANIFEST.md",
+      "new_path": "unreal/ArtSource/ScreenArt/board/MANIFEST.md",
+      "status": "Referanse",
+      "original_sha256": "365212acb95aecaf507b14b72be505c29dffacf0227104a2fc46c341bd2cd372",
+      "reason": "Tavlegrafikk for Content/WebData/art; flyttet da nettutgaven ble fjernet 18. nov 2026."
     }
   ],
   "compatibility_redirects": [

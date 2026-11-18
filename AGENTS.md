@@ -2,7 +2,7 @@
 
 ## Gjeldende retning, 22. oktober 2026
 
-Tom har bestemt at alt videre spillarbeid kun gjelder Unreal-versjonen i `unreal/`. Nettversjonen og Unity er historiske referanser. Følg `unreal/AGENTS.md` for nytt arbeid; ikke videreutvikle eller publiser web-versjonen.
+Tom har bestemt at alt videre spillarbeid kun gjelder Unreal-versjonen i `unreal/`. Unity er historisk referanse. Nettversjonen ble fjernet fra repoet 18. november 2026 (Tom) og finnes bare i Git-historikken. Følg `unreal/AGENTS.md` for nytt arbeid.
 
 Svar på norsk. Dette er kildekoden til SIGNAL / 47, et spill om kosmisk etterforskning ved SARO i New Mexico, 1986. Bevar Blender-kilder, spillkonstanter, fungerende interaksjoner, originale assets og lisenskreditering.
 
@@ -12,7 +12,7 @@ Tom har 31. oktober bestemt gjenbruk først: søk i eksisterende prosjektassets,
 
 ## Historiske spor
 
-`web/` (three.js) og `Unity/` er arkiv og referanse. Reglene i `web/AGENTS.md` og resten av denne fila gjelder bare hvis Tom ber om arbeid der.
+`Unity/` er arkiv og referanse. Resten av denne fila gjelder bare hvis Tom ber om arbeid der.
 
 ## Finn gjeldende sannhet
 

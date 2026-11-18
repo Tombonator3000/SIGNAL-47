@@ -4,6 +4,10 @@
 
 Dette dokumentet samler beslutninger som ellers ligger spredt i historiske notater. Det dokumenterer føringer, ikke at funksjonene er ferdig implementert. Se [STATUS](STATUS.md) for levering og [TODO](TODO.md) for arbeidet som gjenstår.
 
+## Tom 18. november: nettutgaven fjernet
+
+Nettutgaven (`web/`) ble fjernet fra repoet 18. nov 2026 etter Toms avgjørelse («rydd bort nettutgaven»); den finnes bare i Git-historikken. Lyd- og bildekildene Unreal fortsatt importerer ble flyttet med historikk til `unreal/AudioSource` og `unreal/ArtSource/ScreenArt`, kreditering til `unreal/THIRD_PARTY_NOTICES.md`. `S47Web*` er bare navn på spillverdenens moduler og beholdes.
+
 ## Tom 18. november: nærkontakt CE-1 til CE-5 og stemmer
 
 Kode: `close-encounters-20261118`, installert i d114 (0.9.114). Ikke sett i spillet av Tom.
@@ -12,7 +16,7 @@ Kode: `close-encounters-20261118`, installert i d114 (0.9.114). Ikke sett i spil
 - **Farlig fra natt 5.** Natt 1–4 sier de seedede kastene nei, som for øvrig nærkontakt.
 - **Før kl. 22 er det sjeldent:** på 18 % av nettene med bortføring (taking nights). Fra kl. 22 gjelder reglene for mørket ute som før.
 - **Én port for bortføring:** alle bortføringer går gjennom samme port, betaling skjer én gang, og lederne følger faren.
-- **Stemmer:** ingen del av spillet leser en stemmeklon av en virkelig person. 1420 (Night Line) og Earl i byen bruker de egne designede bankene `radiohost` og `radiohost-town`. Klonene `artbell` og `artbell-town` ble fjernet 18. nov 2026 etter Toms avgjørelse (import, casting og proveniensmapper er ute av Git; nettversjonens `web/src/assets/audio/artbell*` står igjen til Tom sier noe).
+- **Stemmer:** ingen del av spillet leser en stemmeklon av en virkelig person. 1420 (Night Line) og Earl i byen bruker de egne designede bankene `radiohost` og `radiohost-town`. Klonene `artbell` og `artbell-town` ble fjernet 18. nov 2026 etter Toms avgjørelse (import, casting og proveniensmapper er ute av Git; filene forsvant med nettutgaven samme dag).
 
 ## Tom 17. november: oppstartsbåndet
 
