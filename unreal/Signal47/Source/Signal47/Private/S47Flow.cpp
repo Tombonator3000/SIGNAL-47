@@ -3098,7 +3098,7 @@ TArray<FS47KitItem> US47Flow::KitItems() const
 		else Put(TEXT("flashlight"), { TEXT("Flashlight"), FString::Printf(TEXT("From the passenger seat of the truck. %s switches it."), *S47Keys::Said(TEXT("light"))), M->Night->Flashlight->bOn ? TEXT("On") : TEXT("Off"), TEXT("flashlight"), FString() }, bLit);
 	}
 	if (bCh1) Put(TEXT("truck_keys"), { TEXT("Truck keys"), M->IsFreeform() ? TEXT("The service truck starts on the pad outside the SERVICE YARD exit. The keys stay in it. Its current area is recorded below.") : TEXT("The service truck. The keys stay in it."), TruckAt, TEXT("keys"), TEXT("SERVICE") });
-	if (Papers) Put(TEXT("papers"), { TEXT("Papers"), TEXT("Folded into the notebook. Documents keeps the originals; Knowledge links retained evidence."), FString::FromInt(Papers), TEXT("papers"), FString() });
+	if (Papers) Put(TEXT("papers"), { TEXT("Papers"), TEXT("Every paper and field record kept, counted together. Documents shows the originals; Knowledge the field records."), FString::FromInt(Papers), TEXT("papers"), FString() });
 	// PT-NOTEBOOK-20261109: Freeform's town calls never ring the payphone (its events wait for Story's chapters), but a key kept over from
 	// a Story run in the same session would bring the nickel along: there it shows no year, and not the drawing with the date on it.
 	if (Town.Contains(TEXT("nickel"))) Put(TEXT("nickel"), { TEXT("A nickel"), TEXT("From the coin return of the payphone in Caliche. Bright as the day it was struck."), M->IsFreeform() ? FString() : FString(TEXT("1947")), M->IsFreeform() ? FString() : FString(TEXT("nickel")), FString() });
