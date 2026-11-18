@@ -1,6 +1,6 @@
 {
   "version": 1,
-  "completed_utc": "2026-11-18T08:03:50.777354+00:00",
+  "completed_utc": "2026-11-18T11:16:38.968284+00:00",
   "status": "FAIL",
   "word_status": "CHECKED_WITH_UNRESOLVED_ASR",
   "unresolved_asr": [
@@ -28,10 +28,10 @@
   "by_actor": {
     "DALE": {
       "takes": 207,
-      "seconds": 1060.54
+      "seconds": 1060.73
     }
   },
-  "total_seconds": 1060.54,
+  "total_seconds": 1060.73,
   "integrated_lufs_range": [
     -21.3,
     -18.8
@@ -3210,24 +3210,24 @@
       "actor": "DALE",
       "voice_profile": "dale",
       "file": "FF_ASK_lights_farm_1.wav",
-      "sha256": "5f3b6061ed2264b0736cd7cd4f9edf8fcad9d57e59ad79344f3ee7d000d80c62",
-      "seed": 52,
-      "duration_seconds": 8.12,
-      "speech_start_seconds": 0.08,
-      "speech_end_seconds": 7.92,
-      "peak_dbfs": -3.457,
-      "nonsilent_rms_dbfs": -19.989,
-      "integrated_lufs": -19.8,
-      "longest_internal_pause_seconds": 0.29,
+      "sha256": "0a865032ad52afa6d3786efacd88e8464f887a2d402b51afef75ec91359141c2",
+      "seed": 56,
+      "duration_seconds": 8.32,
+      "speech_start_seconds": 0.09,
+      "speech_end_seconds": 8.12,
+      "peak_dbfs": -5.041,
+      "nonsilent_rms_dbfs": -19.928,
+      "integrated_lufs": -19.9,
+      "longest_internal_pause_seconds": 0.31,
       "asr": {
         "engine": "faster-whisper via VoiceStudio /transcribe (accurate, en)",
-        "text": "The Alderator plays. Rays always stopped at the Kettleguard and listened first. Dogs, stalk the windmill. When they all go quiet, you write the time.",
-        "strict_word_edits": 6,
-        "normalized_word_edits": 6,
+        "text": "The older ETT plays. Rayeyes always stopped at the cattle guard and listened first. Dogs stalk the windmill. When they all go quiet, you write the time.",
+        "strict_word_edits": 5,
+        "normalized_word_edits": 5,
         "expected_tokens": 26
       },
       "problems": [
-        "ASR differs: 'The Alderator plays. Rays always stopped at the Kettleguard and listened first. Dogs, stalk the windmill. When they all go quiet, you write the time.'"
+        "ASR differs: 'The older ETT plays. Rayeyes always stopped at the cattle guard and listened first. Dogs stalk the windmill. When they all go quiet, you write the time.'"
       ]
     },
     "FF_ASK_lights_farm_2": {
@@ -3586,24 +3586,24 @@
       "actor": "DALE",
       "voice_profile": "dale",
       "file": "FF_ASK_carcass_2.wav",
-      "sha256": "d21ea85e586e696a1240cb468c7d5c52183f79e35395894d19ac0be8cdc1aa91",
-      "seed": 52,
-      "duration_seconds": 7.21,
+      "sha256": "4413ce5a5c80a53fe6d38d4b58b0c026c20048852f84359b257a2e95cf060e1e",
+      "seed": 56,
+      "duration_seconds": 7.33,
       "speech_start_seconds": 0.08,
-      "speech_end_seconds": 7.04,
-      "peak_dbfs": -4.409,
-      "nonsilent_rms_dbfs": -19.927,
-      "integrated_lufs": -20.2,
-      "longest_internal_pause_seconds": 0.4,
+      "speech_end_seconds": 7.13,
+      "peak_dbfs": -4.321,
+      "nonsilent_rms_dbfs": -19.899,
+      "integrated_lufs": -20.3,
+      "longest_internal_pause_seconds": 0.34,
       "asr": {
         "engine": "faster-whisper via VoiceStudio /transcribe (accurate, en)",
-        "text": "Count the tracks going into her. Then count the ones coming out. If the numbers are wrong, you write the numbers, not what you think. Out.",
+        "text": "Count the tracks going into her, then count the ones coming out. If the numbers are wrong, you write the numbers, not what you think. Out.",
         "strict_word_edits": 2,
         "normalized_word_edits": 2,
         "expected_tokens": 27
       },
       "problems": [
-        "ASR differs: 'Count the tracks going into her. Then count the ones coming out. If the numbers are wrong, you write the numbers, not what you think. Out.'"
+        "ASR differs: 'Count the tracks going into her, then count the ones coming out. If the numbers are wrong, you write the numbers, not what you think. Out.'"
       ]
     },
     "FF_ASK_carcass_3": {
@@ -3786,15 +3786,15 @@
       "actor": "DALE",
       "voice_profile": "dale",
       "file": "FF_ASK_windmill_knock_2.wav",
-      "sha256": "367e030e2dd76c942477ba02697992be734c751b028f05205ca243d17bfb149d",
-      "seed": 52,
-      "duration_seconds": 6.72,
+      "sha256": "1030ad694d7c641a7d759dd48789399681c86b27f8589957360a86837cd4c0f1",
+      "seed": 56,
+      "duration_seconds": 6.62,
       "speech_start_seconds": 0.08,
-      "speech_end_seconds": 6.53,
-      "peak_dbfs": -4.178,
-      "nonsilent_rms_dbfs": -19.908,
+      "speech_end_seconds": 6.42,
+      "peak_dbfs": -4.959,
+      "nonsilent_rms_dbfs": -19.984,
       "integrated_lufs": -20.4,
-      "longest_internal_pause_seconds": 0.25,
+      "longest_internal_pause_seconds": 0.53,
       "asr": {
         "engine": "faster-whisper via VoiceStudio /transcribe (accurate, en)",
         "text": "Look at the vein before you look at the rod. A vein that does not turn and a rod that knocks, that goes in the book together. Out.",
@@ -3854,24 +3854,24 @@
       "actor": "DALE",
       "voice_profile": "dale",
       "file": "FF_ASK_school_swing_1.wav",
-      "sha256": "532768d3836e3bbb57280718be09969eb53f966a31b1ea64d0a94dfd0c216e9b",
-      "seed": 52,
-      "duration_seconds": 5.61,
+      "sha256": "83a2a320d0de10bb431176b844c93a9d16dc1e5a5dfbd47e623302154026cf75",
+      "seed": 56,
+      "duration_seconds": 5.68,
       "speech_start_seconds": 0.08,
-      "speech_end_seconds": 5.4,
-      "peak_dbfs": -4.752,
-      "nonsilent_rms_dbfs": -19.968,
-      "integrated_lufs": -19.4,
-      "longest_internal_pause_seconds": 0.09,
+      "speech_end_seconds": 5.54,
+      "peak_dbfs": -4.495,
+      "nonsilent_rms_dbfs": -19.928,
+      "integrated_lufs": -19.6,
+      "longest_internal_pause_seconds": 0.31,
       "asr": {
         "engine": "faster-whisper via VoiceStudio /transcribe (accurate, en)",
-        "text": "The swings. Yeah, look at the sand under them before you look at the swings. Small feet, leaf, prints, too. Out.",
-        "strict_word_edits": 2,
-        "normalized_word_edits": 2,
+        "text": "The swings, yeah, look at the sand under them before you look at the swings. Smallfty Prince 2. Out.",
+        "strict_word_edits": 6,
+        "normalized_word_edits": 6,
         "expected_tokens": 21
       },
       "problems": [
-        "ASR differs: 'The swings. Yeah, look at the sand under them before you look at the swings. Small feet, leaf, prints, too. Out.'"
+        "ASR differs: 'The swings, yeah, look at the sand under them before you look at the swings. Smallfty Prince 2. Out.'"
       ]
     },
     "FF_ASK_school_swing_2": {
@@ -4032,15 +4032,15 @@
       "actor": "DALE",
       "voice_profile": "dale",
       "file": "FF_ASK_shack_1.wav",
-      "sha256": "ab4dfbb25722c842740c355b358c6e1dde3e45832d3847c8643528c7b62bdb97",
-      "seed": 52,
-      "duration_seconds": 5.04,
+      "sha256": "edf72b64639529dd56c1ad0a7fa80d8c0ee592b95b9a7af9263e8543835b02fa",
+      "seed": 56,
+      "duration_seconds": 4.94,
       "speech_start_seconds": 0.08,
-      "speech_end_seconds": 4.83,
-      "peak_dbfs": -3.856,
-      "nonsilent_rms_dbfs": -19.932,
+      "speech_end_seconds": 4.74,
+      "peak_dbfs": -2.636,
+      "nonsilent_rms_dbfs": -20.001,
       "integrated_lufs": -20.0,
-      "longest_internal_pause_seconds": 0.42,
+      "longest_internal_pause_seconds": 0.32,
       "asr": {
         "engine": "faster-whisper via VoiceStudio /transcribe (accurate, en)",
         "text": "At the shack you keep your thumb off the button. The set here is better when you are quiet. Out.",
