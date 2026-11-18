@@ -26,7 +26,11 @@ python3 ~/.claude/skills/signal47-nattskift/scripts/q.py sh -c 'python3 Scripts/
 3. Bygg spillet som vanlig. Bryteren er av som standard: `-S47TownRemodel=cinema,radio,feed,sheriff` (eller `all`), eller
    `s47.TownRemodel=cinema,radio` under `[ConsoleVariables]`. `-S47TownRemodelOff` slår alt av. Mangler kontrakt eller en del, eller
    feiler kontrakten reglene, står det gamle bygget og loggen sier hvorfor én gang (`S47: town remodel <id> asked for, the old building stays: ...`).
-   `-S47TownRemodelForce` setter bygget opp selv om reglene feiler (bare til bilder).
+   `-S47TownRemodelForce` setter bygget opp selv om reglene feiler (bare til bilder). En kontrakt som feiler reglene kommer aldri
+   i `Config/TownRemodel`: tvunget import (`S47_TOWNREMODEL_FORCE=1`) legger den i `~/scratch-bm/townremodel/forced/<id>.json` og
+   modellen i `/Game/TownRemodel/_Forced_<Id>` (ignorert av Git), og spillet leser dem bare med
+   `-S47TownRemodelForce -S47TownRemodelContractDir=$HOME/scratch-bm/townremodel/forced`. Selvtesten og den godkjente modellen berøres ikke.
+   Importen går alltid til `_Incoming_<Id>` og byttes inn først når hver del har bestått; feiler den, står forrige modell og kontrakt.
 4. Selvtest: den vanlige (`-S47SmokeTest -S47Seconds=8 -S47SelfTest -S47Face=room`) både uten bryter og med `-S47TownRemodel=all`;
    linjene heter `town remodel: ...`. De gamle prøvene (town day, TownUse, temp sites, Townsfolk, event places) skal bestå i begge.
 5. Bilder: `-S47Freeform -S47Relaunched -S47TownRemodel=all -S47TownRemodelViews -S47TownRemodelViewsDir=<ny mappe> -UserDir=<isolert mappe> -unattended`
@@ -37,6 +41,8 @@ python3 ~/.claude/skills/signal47-nattskift/scripts/q.py sh -c 'python3 Scripts/
 - S47CalicheAccess beholder rommets id («Cinema», «Feed», «Sheriff», og nytt «Radio»), dørnøkkel, dørtilstand i lagringen, lampebryter
   og hendelsessted; det gamle skallet, veggene, møblene, trappa og lampa utelates. Den gamle radiostasjonens props pensjoneres.
 - NPC-dagen (S47TownDay): lensmannens plasser og gangveier bygges fra kontrakten (`npc_spots`, en node på hver side av hver dør).
+  Dagens folk holder seg i første etasje: ingen sendes opp en trapp (kinoens maskinrom er bare spillerens), og høyden deres er alltid
+  første etasjes gulv. Spilleren får riktig etasje fra byggets egne gulv (AS47Props, spurt først med føttenes høyde).
 - Diskene (S47TownUse): 1420-tavla henger der `radio_board` ser, Feed-tavla på ankeret `price_board`.
 - Kinoplakatene (FS47CinemaPosters) flyttes ikke: nye plakatskap er bygget til dem (ankrene `poster_n`/`poster_s`).
 - Ikke rørt: bensinstasjonen (FILM COUNTER / CALICHE DRUG PHOTO AGENCY), stjernehimmelen, masta, gatelyktene, parkerte biler.

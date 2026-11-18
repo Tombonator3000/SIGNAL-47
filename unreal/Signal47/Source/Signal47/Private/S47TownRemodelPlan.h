@@ -65,6 +65,7 @@ namespace S47TownRemodelPlan
  {
   const FDecided* D = nullptr;
   FString Id, Revision;
+  bool bSide = false; // read from -S47TownRemodelContractDir (a forced, rule-breaking contract): its meshes are in /Game/TownRemodel/_Forced_<Id>
   FVector Root = FVector::ZeroVector;
   double Front = 1, Height = 4;
   FBox4 Foot;

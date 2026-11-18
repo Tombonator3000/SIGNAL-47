@@ -68,7 +68,7 @@ namespace
  }
  FBuilt* FindOn(const FString& Id) { FBuilt* B = Find(Id); return B && B->bOn ? B : nullptr; }
 
- FString MeshPath(const FPlan& P, const FString& Part) { return FString::Printf(TEXT("/Game/TownRemodel/%s/%s.%s"), P.D->Access, *Part, *Part); }
+ FString MeshPath(const FPlan& P, const FString& Part) { return FString::Printf(TEXT("/Game/TownRemodel/%s%s/%s.%s"), P.bSide ? TEXT("_Forced_") : TEXT(""), P.D->Access, *Part, *Part); }
 
  FS47Rect WalkRect(const FPlan& P, const FBox4& R, double Z0, double Z1, const FString& Id)
  {

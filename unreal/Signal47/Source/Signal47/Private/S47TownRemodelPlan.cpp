@@ -194,7 +194,7 @@ bool FPlan::Load(const FString& InId, FString& Why, bool& bMissing, bool bForced
  if (!D) { Why = TEXT("not one of the four buildings"); return false; }
  Id = D->Id; Root = D->Root; Front = D->Front; Foot = D->Foot; Open0 = D->Open0; Open1 = D->Open1;
  FString Path = FPaths::ProjectConfigDir() / TEXT("TownRemodel") / (Id + TEXT(".json"));
- if (FString Side; bForced && FParse::Value(FCommandLine::Get(), TEXT("S47TownRemodelContractDir="), Side) && FPaths::FileExists(Side / (Id + TEXT(".json")))) Path = Side / (Id + TEXT(".json"));
+ if (FString Side; bForced && FParse::Value(FCommandLine::Get(), TEXT("S47TownRemodelContractDir="), Side) && FPaths::FileExists(Side / (Id + TEXT(".json")))) { Path = Side / (Id + TEXT(".json")); bSide = true; }
  FString Text; FJ J;
  if (!FFileHelper::LoadFileToString(Text, *Path)) { bMissing = true; Why = TEXT("no contract ") + Path; return false; }
  if (!FJsonSerializer::Deserialize(TJsonReaderFactory<>::Create(Text), J) || !J) { Why = Path + TEXT(" does not read as JSON"); return false; }

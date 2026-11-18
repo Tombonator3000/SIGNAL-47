@@ -8,12 +8,20 @@ Miljø:
   S47_TOWNREMODEL_OUT       mappa med <id>.contract.json, <id>-materials.json, FBX-filene og teksturene
                             (standard ~/Assets/townremodel-20261118/<id>)
   S47_TOWNREMODEL_REPORT    JSON-rapport (standard ~/scratch-bm/townremodel/import-<id>-<klokke>.json); skal ende "status": "PASS"
-  S47_TOWNREMODEL_FORCE=1   importer selv om kontrakten feiler reglene (til bilder; spillet trenger da -S47TownRemodelForce)
-Kontrakten kontrolleres først med check_contract.py (samme regler som spillets SelfTest) og kopieres til slutt til
-Config/TownRemodel/<id>.json i prosjektet som importerer, så modell og kontrakt alltid er samme utgave.
+  S47_TOWNREMODEL_FORCE=1   importer selv om kontrakten feiler reglene (bare til bilder). En kontrakt som feiler reglene legges
+                            ALDRI i Config/TownRemodel (da ville selvtesten i flettegaten feile og den ville blitt pakket): den
+                            legges i ~/scratch-bm/townremodel/forced/<id>.json og modellen i /Game/TownRemodel/_Forced_<Id>
+                            (ignorert av Git), og spillet leser dem bare med
+                            -S47TownRemodelForce -S47TownRemodelContractDir=<den mappa>. Den godkjente modellen og kontrakten
+                            blir stående urørt.
+Kontrakten kontrolleres først med check_contract.py (samme regler som spillets SelfTest). Alt importeres til
+/Game/TownRemodel/_Incoming_<Id> og byttes inn først når hver del er importert og kontrollert: en import som feiler halvveis lar
+forrige modell og forrige kontrakt stå urørt. Til slutt kopieres kontrakten til Config/TownRemodel/<id>.json i prosjektet som
+importerer (bare når den består reglene), så modell og kontrakt alltid er samme utgave.
 """
 import json
 import os
+import re
 import shutil
 import sys
 import time
@@ -32,7 +40,8 @@ os.environ.setdefault('S47_FIELD_REPORT', os.environ.get('S47_TOWNREMODEL_REPORT
 import import_recipe as R  # noqa: E402
 import check_contract  # noqa: E402
 
-DEST = '/Game/TownRemodel/' + BUILDING.capitalize()
+FINAL = '/Game/TownRemodel/' + BUILDING.capitalize()
+DEST = '/Game/TownRemodel/_Incoming_' + BUILDING.capitalize()  # byttes inn i FINAL når alt har bestått
 FAILED = []
 
 
@@ -53,7 +62,7 @@ def check(name, condition, detail=None, fatal=False):
 
 
 R.check = lambda name, condition, detail=None: check(name, condition, detail, fatal=True)  # (R.material, R.import_mesh)
-R.report.update({'status': 'RUNNING', 'building': BUILDING, 'source': str(SOURCE), 'dest': DEST})
+R.report.update({'status': 'RUNNING', 'building': BUILDING, 'source': str(SOURCE), 'dest': FINAL, 'incoming': DEST})
 R.flush()
 contract_path = SOURCE / (BUILDING + '.contract.json')
 if not contract_path.is_file():
@@ -70,8 +79,44 @@ if not check('contract passes check_contract.py', not rule_fails or FORCE, rule_
     R.report['failed'] = FAILED
     R.flush()
     raise AssertionError('S47 TOWN REMODEL IMPORT FAIL: the contract fails its rules: ' + json.dumps(rule_fails))
+
+
+def stop(why, detail=None):
+    R.report['status'] = 'FAIL'
+    R.report['failed'] = FAILED + [[why, detail]]
+    R.flush()
+    raise AssertionError('S47 TOWN REMODEL IMPORT FAIL: %s %s' % (why, json.dumps(detail, default=str)))
+
+
+# Navn fra kontrakten blir filstier og pakkestier: bare rene navn, ingen skilletegn, ingen '..', ingenting utenfor utmappa.
+NAME = re.compile(r'^SM_TR_%s_[A-Za-z0-9_]+$' % BUILDING.capitalize())
+FILE = re.compile(r'^[A-Za-z0-9_.-]+$')
+bad = []
+for part in contract.get('parts', []):
+    name = str(part.get('name', ''))
+    if not NAME.match(name) or part.get('fbx') != name + '.fbx':
+        bad.append(['part name/fbx', name, part.get('fbx')])
+    for lod_file in part.get('lods', []):
+        if not FILE.match(str(lod_file)) or '..' in str(lod_file) or not str(lod_file).endswith('.fbx'):
+            bad.append(['lod file', name, lod_file])
+for key in ('materials_file', 'export_dir'):
+    value = str(contract.get(key, ''))
+    if value and (not FILE.match(value) or '..' in value):
+        bad.append([key, value])
+if bad or not contract.get('parts'):
+    stop('contract names are not plain file names', bad)
+# En tvunget import av en kontrakt som feiler reglene får sin egen mappe: den stående, godkjente modellen og kontrakten i
+# Config/TownRemodel blir stående urørt og hører fortsatt sammen. Spillet leser mappa bare med -S47TownRemodelForce.
+if rule_fails:
+    FINAL = '/Game/TownRemodel/_Forced_' + BUILDING.capitalize()
+    R.report['dest'] = FINAL
 export_dir = SOURCE / contract.get('export_dir', '')
 rows = json.loads((SOURCE / contract.get('materials_file', BUILDING + '-materials.json')).read_text())
+if any(not re.match(r'^M_TR_%s_[A-Za-z0-9_]+$' % BUILDING.capitalize(), str(row.get('name', ''))) for row in rows):
+    stop('material names must be M_TR_%s_<Name>' % BUILDING.capitalize(), [row.get('name') for row in rows])
+# Et gammelt, avbrutt forsøk ryddes bort; den stående modellen (FINAL) røres ikke før alt har bestått.
+if R.E.does_directory_exist(DEST):
+    R.E.delete_directory(DEST)
 materials = {}
 for row in rows:
     try:
@@ -127,12 +172,41 @@ for part in contract['parts']:
         R.report['meshes'].append({'asset': mesh.get_path_name(), 'triangles': mesh.get_num_triangles(0), 'lods': mesh.get_num_lods(), 'collision': kind})
     except PartFailed:
         continue  # (detaljen står i rapporten og loggen; neste del prøves)
-# Kontrakten inn i prosjektet som nå har modellen: spillet leser Config/TownRemodel/<id>.json.
+if len(R.report['meshes']) != len(contract['parts']):
+    check('every part imported', False, [len(R.report['meshes']), len(contract['parts'])])
+if FAILED:
+    # Ingenting byttes: det halve forsøket fjernes, forrige modell og forrige kontrakt står.
+    R.E.delete_directory(DEST)
+    R.report['swapped'] = False
+else:
+    # Byttet: den gamle mappa ut, den nye inn under det endelige navnet. Stiene i rapporten er de endelige.
+    if R.E.does_directory_exist(FINAL):
+        check('old ' + FINAL + ' removed', R.E.delete_directory(FINAL))
+    swapped = not FAILED and check('incoming renamed to ' + FINAL, R.E.rename_directory(DEST, FINAL))
+    if swapped:
+        R.E.save_directory(FINAL, only_if_is_dirty=False, recursive=True)
+        if R.E.does_directory_exist(DEST):
+            R.E.delete_directory(DEST)  # (omdirigeringene etter flyttingen)
+        for part in contract['parts']:
+            check(part['name'] + ' loads from ' + FINAL, isinstance(R.E.load_asset(FINAL + '/' + part['name']), unreal.StaticMesh))
+        for row in R.report['meshes']:
+            row['asset'] = row['asset'].replace(DEST, FINAL)
+    R.report['swapped'] = bool(swapped)
+# Kontrakten til prosjektet som nå har modellen. En kontrakt som feiler reglene (tvunget import) kommer aldri i Config/TownRemodel.
 if not FAILED:
-    config = Path(unreal.Paths.convert_relative_path_to_full(unreal.Paths.project_config_dir())) / 'TownRemodel'
-    config.mkdir(parents=True, exist_ok=True)
-    shutil.copyfile(contract_path, config / (BUILDING + '.json'))
-    R.report['contract']['installed'] = str(config / (BUILDING + '.json'))
+    if rule_fails:
+        side = Path.home() / 'scratch-bm/townremodel/forced'
+        side.mkdir(parents=True, exist_ok=True)
+        shutil.copyfile(contract_path, side / (BUILDING + '.json'))
+        R.report['contract']['installed'] = None
+        R.report['contract']['forced_side_path'] = str(side / (BUILDING + '.json'))
+        unreal.log_warning('S47 TOWN REMODEL forced import: the contract fails its rules and is NOT installed in Config/TownRemodel; '
+                           'pictures only with -S47TownRemodelForce -S47TownRemodelContractDir=' + str(side))
+    else:
+        config = Path(unreal.Paths.convert_relative_path_to_full(unreal.Paths.project_config_dir())) / 'TownRemodel'
+        config.mkdir(parents=True, exist_ok=True)
+        shutil.copyfile(contract_path, config / (BUILDING + '.json'))
+        R.report['contract']['installed'] = str(config / (BUILDING + '.json'))
 R.report['status'] = 'FAIL' if FAILED else 'PASS'
 R.report['failed'] = FAILED
 R.flush()
