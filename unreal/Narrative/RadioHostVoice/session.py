@@ -10,6 +10,7 @@ its children. Only after that is the lock released. The raw bank is imported las
 
   q.py python3 session.py --audition     # create the design candidates, 4 sample lines each, ASR them
   q.py python3 session.py                # every line with the pinned profile radiohost (--attempts 3: two retakes)
+  q.py python3 session.py --set town     # EARL-TOWN-20261118: Earl in town, the same profile, bank radiohost-town
 
 (q.py is ~/.claude/skills/signal47-nattskift/scripts/q.py.)
 
@@ -29,7 +30,7 @@ import urllib.request
 
 HERE = Path(__file__).resolve().parent
 sys.path.insert(0, str(HERE))
-from paths import game_root  # noqa: E402
+from paths import game_root, SETS, SET_ENV  # noqa: E402
 GAME = game_root()
 sys.path.insert(0, str(GAME / 'Scripts'))
 import production_lease  # noqa: E402
@@ -70,8 +71,8 @@ def run(env, *args, check=True):
     return result
 
 
-def asr_failures():
-    report = json.loads((HERE / 'verification.json').read_text())
+def asr_failures(meta=HERE):
+    report = json.loads((meta / 'verification.json').read_text())
     return report, [k for k in report['failures'] if any(p.startswith('ASR differs') for p in report['takes'][k]['problems'])]
 
 
@@ -96,8 +97,13 @@ def main():
     parser = argparse.ArgumentParser()
     parser.add_argument('--attempts', type=int, default=3, help='ASR checks per mismatching line (3: at most two retakes)')
     parser.add_argument('--audition', action='store_true', help='create the candidates and render the sample lines only')
+    parser.add_argument('--set', dest='which', choices=sorted(SETS), default='radio', help='radio (1420 AM) or town (Earl in Caliche)')
     args = parser.parse_args()
-    reservation = production_lease.HeavyReservation('1420 host voice: VoiceStudio session (RadioHostVoice/session.py)')
+    if args.audition and args.which != 'radio':
+        raise SystemExit('--audition is for the 1420 candidates only')
+    spec = SETS[args.which]
+    meta = HERE / spec['meta']
+    reservation = production_lease.HeavyReservation(f'1420 host voice ({args.which}): VoiceStudio session (RadioHostVoice/session.py)')
     try:
         reservation.acquire()
     except production_lease.ReservationBusy as error:
@@ -113,6 +119,7 @@ def main():
             raise SystemExit('A VoiceStudio is already listening on 3900; not ours to use or stop')
         env = {**os.environ, **reservation.environment()}
         env.pop('SIGNAL47_RADIOHOST_VOICE', None)
+        env[SET_ENV] = args.which
         LOG.parent.mkdir(parents=True, exist_ok=True)
         server = subprocess.Popen([str(PYTHON), 'main.py'], cwd=BACKEND, env=env, stdout=LOG.open('ab'),
                                   stderr=subprocess.STDOUT, start_new_session=True)
@@ -137,14 +144,14 @@ def main():
                 if not run(env, 'generate.py', check=attempt == 2).returncode:
                     break
             run(env, 'verify.py', check=False)
-            report, failing = asr_failures()
+            report, failing = asr_failures(meta)
             if failing:
                 run(env, 'generate.py', '--only', *failing, '--until-asr', *failing, '--attempts', str(args.attempts), check=False)
                 run(env, 'verify.py', check=False)
-                report, failing = asr_failures()
+                report, failing = asr_failures(meta)
             say(status=report['status'], present=report['present_takes'], missing=report['missing'],
                 failures=report['failures'], asr=report['asr_summary'])
-            run(env, 'generate.py', '--sync', str(GAME / 'Content/Audio/RadioHostVoice'))
+            run(env, 'generate.py', '--sync', str(GAME / 'Content/Audio' / spec['sync']))
     finally:
         if server is not None:
             stop(server)
@@ -152,8 +159,8 @@ def main():
         say(reservation='released')
     # CPU only, after the GPU is free again.
     if not args.audition:
-        run(os.environ, 'catalog.py')
-        run(os.environ, 'catalog.py', '--import-raw', str(GAME / 'Content/Audio/Raw'))
+        run(os.environ, 'catalog.py', '--set', args.which)
+        run(os.environ, 'catalog.py', '--set', args.which, '--import-raw', str(GAME / 'Content/Audio/Raw'))
     return 0
 
 

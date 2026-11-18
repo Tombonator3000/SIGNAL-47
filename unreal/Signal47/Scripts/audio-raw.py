@@ -250,6 +250,12 @@ try:
     print('S47: raw voice radiohost: %d takes' % radiohost_catalog.import_raw(radiohost_catalog.build(), Path(RAW)))
 except (ValueError, OSError, KeyError, TypeError) as exc:
     print('S47: raw voice radiohost left out: %s' % exc, file=sys.stderr)
+# EARL-TOWN-20261118: Earl met in town, the same designed voice, as the "radiohost-town" bank (catalog.py --set town).
+# FS47EarlDialogue (kind earl) reads it, never artbell-town (a clone of a real radio host); a reply without takes stays text.
+try:
+    print('S47: raw voice radiohost-town: %d takes' % radiohost_catalog.import_raw(radiohost_catalog.build(which='town'), Path(RAW)))
+except (ValueError, OSError, KeyError, TypeError, NameError) as exc:
+    print('S47: raw voice radiohost-town left out: %s' % exc, file=sys.stderr)
 
 # core/radioVoice.ts and core/readAloud.ts decode only the selected clips, so keep the banks outside
 # index.sources. This lets their LRUs (24 buffers / 24 MiB, 4 buffers / 32 MiB) work without US47Audio

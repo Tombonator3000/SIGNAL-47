@@ -1,0 +1,41 @@
+{
+  "radiohost-town": {
+    "folder": "/Game/Audio/Voice/RadioHostTown",
+    "catalog": {
+      "version": 1,
+      "voice": "Earl in town (Caliche, the 1420 door), the same original designed synthetic voice (radiohost)",
+      "clips": []
+    },
+    "validation": {
+      "pack_id": "signal47_radiohost_town",
+      "voice": "radiohost",
+      "line_count": 16,
+      "clip_count": 0,
+      "template_count": 0,
+      "skipped": {
+        "TW_first": "no take in takes.json",
+        "TW_again": "no take in takes.json",
+        "TW_calls_1": "no take in takes.json",
+        "TW_calls_2": "no take in takes.json",
+        "TW_calls_3": "no take in takes.json",
+        "TW_calls_4": "no take in takes.json",
+        "TW_visitors_1": "no take in takes.json",
+        "TW_visitors_2": "no take in takes.json",
+        "TW_tape_1": "no take in takes.json",
+        "TW_tape_2": "no take in takes.json",
+        "TW_tape_3": "no take in takes.json",
+        "TW_tape_4": "no take in takes.json",
+        "TW_boy_1": "no take in takes.json",
+        "TW_boy_2": "no take in takes.json",
+        "TW_boy_3": "no take in takes.json",
+        "TW_boy_4": "no take in takes.json"
+      },
+      "templates_left_out": {},
+      "sample_rate_hz": 48000,
+      "sample_format": "PCM16",
+      "channels": 1,
+      "human_listened": false,
+      "scope": "Earl's lines in his conversation at the station door in Caliche (S47Caliche.cpp, person host)."
+    }
+  }
+}
