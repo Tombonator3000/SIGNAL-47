@@ -1,5 +1,6 @@
 #include "S47Marginalia.h"
 #include "Misc/PackageName.h"
+#include "S47CloseEncounter.h"
 #include "S47Docs.h"
 #include "S47Freeform.h"
 #include "S47RadioTips.h"
@@ -208,6 +209,58 @@ void Fill(const FFacts& Facts, TArray<FS47NbScribble>& Out)
  }
 }
 
+int32 NightOfStamp(const FString& Stamp)
+{
+ const int32 At = Stamp.Find(TEXT("DAY "), ESearchCase::CaseSensitive, ESearchDir::FromEnd);
+ return At == INDEX_NONE ? 0 : FMath::Max(0, FCString::Atoi(*Stamp.Mid(At + 4)));
+}
+
+TArray<FS47NbWhat> KindsMet(const TArray<FRecordMet>& Records)
+{
+ using S47CloseEncounter::EKind;
+ TArray<FS47NbWhat> Out;
+ for (uint8 K = uint8(EKind::CE1); K <= uint8(EKind::CE5); ++K)
+ {
+  int32 Count = 0, Last = 0;
+  TSet<FString> Seen;
+  for (const FRecordMet& R : Records)
+   if (!R.Key.IsEmpty() && !Seen.Contains(R.Key) && S47CloseEncounter::OfRecord(R.Key) == EKind(K)) { Seen.Add(R.Key); ++Count; Last = FMath::Max(Last, R.Night); }
+  if (!Count) continue;
+  FS47NbWhat W; W.Section = TEXT("kinds"); W.Name = S47CloseEncounter::Label(EKind(K));
+  // the same plain line the record's own CLASSIFICATION already printed; left off if it fails the limits
+  const FString Def = S47CloseEncounter::Definition(EKind(K));
+  if (S47Script::LintText(Def).IsEmpty()) W.Line = Def;
+  W.Note = Count == 1 ? (Last > 0 ? FString::Printf(TEXT("1 record, night %d."), Last) : FString(TEXT("1 record."))) : Last > 0 ? FString::Printf(TEXT("%d records, the last on night %d."), Count, Last) : FString::Printf(TEXT("%d records."), Count);
+  Out.Add(W);
+ }
+ return Out;
+}
+
+TArray<FS47NbWhat> PlacesMet(const TArray<FPlaceMet>& Met, int32 Most)
+{
+ // in the order given (the night log's newest first): the first time a place comes is its newest
+ TArray<FS47NbWhat> Out;
+ TMap<FString, int32> Count, Last;
+ TArray<FString> Order;
+ for (const FPlaceMet& P : Met)
+ {
+  const FString Place = P.Place.TrimStartAndEnd();
+  if (Place.IsEmpty() || Place.Equals(TEXT("place not noted"), ESearchCase::IgnoreCase) || !S47Script::LintText(Place).IsEmpty()) continue;
+  if (!Count.Contains(Place)) Order.Add(Place);
+  Count.FindOrAdd(Place) += 1;
+  int32& L = Last.FindOrAdd(Place); L = FMath::Max(L, P.Night);
+ }
+ for (const FString& Place : Order)
+ {
+  if (Out.Num() >= Most) break;
+  const int32 N = Count[Place], L = Last[Place];
+  FS47NbWhat W; W.Section = TEXT("places"); W.Name = Place;
+  W.Note = N == 1 ? (L > 0 ? FString::Printf(TEXT("Once, night %d."), L) : FString(TEXT("Once."))) : L > 0 ? FString::Printf(TEXT("%d times, the last on night %d."), N, L) : FString::Printf(TEXT("%d times."), N);
+  Out.Add(W);
+ }
+ return Out;
+}
+
 bool SelfTest(TArray<FString>& Lines)
 {
  bool bAll = true;
@@ -281,6 +334,27 @@ bool SelfTest(TArray<FString>& Lines)
   Check(F.Keys.Contains(TEXT("glimpse:low")) && F.Keys.Contains(TEXT("tracks:low")) && F.Keys.Contains(TEXT("near:steps")) && F.Keys.Contains(TEXT("rise:shade")) && F.Keys.Contains(TEXT("baca:told"))
    && !F.Keys.Contains(TEXT("glimpse:tall")) && !F.Has(TEXT("gone:")) && Ids(F).Contains(TEXT("coyote")),
    TEXT("the finds read as they were kept: what crossed, its prints, the steps, the shade on the rise, Baca's tales"));
+ }
+ // NOTEBOOK-20261118: WHO lists only who was met, WHAT only the kinds and places on the player's own records.
+ {
+  TArray<FS47NbScribble> Dale; Fill(Only({ TEXT("dale:talk") }), Dale);
+  bool bWho = !Dale.IsEmpty();
+  for (const FS47NbScribble& S : Dale) bWho &= S.Side == TEXT("people") && S.Box == TEXT("DALE");
+  TArray<FS47NbScribble> Town; Fill(Only({ TEXT("told:waitress:chat:1") }), Town);
+  for (const FS47NbScribble& S : Town) bWho &= S.Box == TEXT("THE WAITRESS");
+  bWho &= !Town.IsEmpty() && !Town.ContainsByPredicate([](const FS47NbScribble& S) { return S.Box == TEXT("DR. WARD") || S.Box == TEXT("ELOY BACA") || S.Box.StartsWith(TEXT("EARL")) || S.Box == TEXT("DALE"); });
+  Check(bWho, TEXT("WHO: a box only for someone met (Dale's voice alone gives Dale's box, the waitress's talk only hers)"));
+  const TArray<FS47NbWhat> Kinds = KindsMet({ { TEXT("farm_trace"), 3 }, { TEXT("lights_trace_landing_d6"), 6 }, { TEXT("farm_trace"), 3 }, { TEXT("taken-12-90000"), 5 }, { TEXT("carrier_saro"), 2 } });
+  const auto Names = [](const TArray<FS47NbWhat>& L) { TArray<FString> Out; for (const FS47NbWhat& W : L) Out.Add(W.Name); return Out; };
+  Check(Names(Kinds) == TArray<FString>{ TEXT("CE-2"), TEXT("CE-4") } && Kinds[0].Note == TEXT("2 records, the last on night 6.") && Kinds[1].Note == TEXT("1 record, night 5.")
+   && KindsMet({}).IsEmpty() && KindsMet({ { TEXT("carrier_saro"), 1 } }).IsEmpty(),
+   FString::Printf(TEXT("WHAT: only the kinds on the player's own records, counted once each (%s)"), *FString::Join(Names(Kinds), TEXT(", "))));
+  bool bLintWhat = true;
+  for (const FS47NbWhat& W : Kinds) bLintWhat &= S47Script::LintText(W.Name + TEXT(" ") + W.Line + TEXT(" ") + W.Note).IsEmpty();
+  const TArray<FS47NbWhat> Places = PlacesMet({ { TEXT("Remote feeder"), 4 }, { TEXT("place not noted"), 4 }, { TEXT("Mesa Diner"), 3 }, { TEXT("Remote feeder"), 2 } }, 8);
+  Check(bLintWhat && Names(Places) == TArray<FString>{ TEXT("Remote feeder"), TEXT("Mesa Diner") } && Places[0].Note == TEXT("2 times, the last on night 4.") && PlacesMet({ { TEXT("A"), 1 }, { TEXT("B"), 1 } }, 1).Num() == 1
+   && NightOfStamp(TEXT("IN THE FIELD / DAY 12")) == 12 && NightOfStamp(TEXT("SARO")) == 0,
+   TEXT("WHAT: the places from the night log, newest first, none unnoted, within the limit; the record's night from its stamp"));
  }
  return bAll;
 }

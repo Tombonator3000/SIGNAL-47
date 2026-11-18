@@ -71,6 +71,7 @@ private:
 	int32 EvKind = INDEX_NONE, EvPhrase = INDEX_NONE; // D48-20261110 (D46-19): the entry being made on the EVENTS page
 	FString EvDone;
 	bool bShowHistory = false;
+	int32 WhatShown = 0; // NOTEBOOK-20261118: the lines of WHAT the THEM page drew last (the kinds and places met), for the tests
 	void FilterDocuments(const FString& Query);
 	void FilterWork();
 	// PT-NOTEBOOK-20261109 (Freeform): NOW's rows, each a line of the note (X.Now) or, under an open fold, one of the work items (the job
