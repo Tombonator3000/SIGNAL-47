@@ -60,6 +60,8 @@ namespace S47TownRemodelPlan
  struct FView { FString Name; FVector At = FVector::ZeroVector, Look = FVector::ZeroVector; };
  struct FRoute { FString Id; bool bEscape = false; TArray<FString> Path; };
  struct FHide { FString Id, Room; double X = 0, Y = 0; };
+ // A part the runtime seats on the measured ground (a tank, drums, a lean-to): its own pivot at its base, where, turned, what it holds.
+ struct FGroundProp { FString Id, Part; double X = 0, Y = 0, Yaw = 0; FBox4 R; bool bRect = false; };
 
  struct FPlan
  {
@@ -70,6 +72,11 @@ namespace S47TownRemodelPlan
   double Front = 1, Height = 4;
   FBox4 Foot;
   bool bHours = false; double Open0 = 0, Open1 = 24;
+  TSet<int32> OpenDays;        // 0 Monday to 6 Sunday; empty: every day
+  bool bOnAirOpens = false;    // hours has "onair": the house also counts as open while the show is on the air (1420 AM)
+  FString ClosedEntry;         // closed_entry: outside the hours every other exterior door is locked from outside; empty: nothing locks
+  bool bSignToClosing = false; // sign_until "closing": sign lights go out at closing; else at dawn
+  TArray<FGroundProp> Ground;
   TArray<FPart> Parts; TArray<FRoom> Rooms; TArray<FWall> Walls; TArray<FDoor> Doors; TArray<FFurniture> Furniture;
   TArray<FPlatform> Platforms; TArray<FFlight> Flights; TArray<FLanding> Landings; TArray<FSpot> Spots; TArray<FAnchor> Anchors;
   TArray<FLight> Lights; TArray<FGlow> Glows; TArray<FLink> Links; TArray<FWindow> Windows; TArray<FView> Views; TArray<FRoute> Routes;

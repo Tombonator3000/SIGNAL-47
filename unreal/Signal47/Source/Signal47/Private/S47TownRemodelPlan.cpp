@@ -204,7 +204,28 @@ bool FPlan::Load(const FString& InId, FString& Why, bool& bMissing, bool bForced
  // The frame is decided, not the contract's to change: a contract that says otherwise is refused (Check says which).
  { FVector R; if (Vec3(S47J::Obj(J, TEXT("frame")), TEXT("root_world_three_m"), R)) Root = R; Front = S47J::Num(S47J::Obj(J, TEXT("frame")), TEXT("front"), D->Front); }
  { FBox4 B; if (Box(J, TEXT("footprint"), B)) Foot = B; }
- { const TArray<double> H = S47J::Nums(J, TEXT("hours")); if (H.Num() == 2) { bHours = true; Open0 = H[0]; Open1 = H[1]; } }
+ // hours: [from, to] (business hours), or {"open": [from, to], "onair": [from, to]}. The on-air hours are for the record and for
+ // a world where the town's day is not running: the game's own state of Earl's show decides when it is (S47TownRemodel.cpp).
+ {
+  TArray<double> H = S47J::Nums(J, TEXT("hours"));
+  const FJ HO = S47J::Obj(J, TEXT("hours"));
+  if (H.Num() != 2) H = S47J::Nums(HO, TEXT("open"));
+  // (the cinema's way: "open": "18:00", "close": "23:30", "open_days": ["fri", "sat", "sun"])
+  const auto Clock = [](const FString& S, double& Out) { FString A, B; if (!S.Split(TEXT(":"), &A, &B) || !A.IsNumeric() || !B.IsNumeric()) return false; Out = FCString::Atod(*A) + FCString::Atod(*B) / 60.; return true; };
+  double O0 = 0, O1 = 0;
+  if (H.Num() != 2 && HO && Clock(S47J::Str(HO, TEXT("open")), O0) && Clock(S47J::Str(HO, TEXT("close")), O1)) H = { O0, O1 };
+  if (H.Num() == 2) { bHours = true; Open0 = H[0]; Open1 = H[1]; }
+  static const TCHAR* const Days[] = { TEXT("mon"), TEXT("tue"), TEXT("wed"), TEXT("thu"), TEXT("fri"), TEXT("sat"), TEXT("sun") };
+  for (const FString& Dn : S47J::Strs(HO, TEXT("open_days"))) for (int32 I = 0; I < 7; ++I) if (Dn.ToLower().StartsWith(Days[I])) OpenDays.Add(I);
+  bOnAirOpens = S47J::Nums(HO, TEXT("onair")).Num() == 2;
+  ClosedEntry = S47J::Str(J, TEXT("closed_entry"), S47J::Str(HO, TEXT("closed_entry")));
+  bSignToClosing = S47J::Str(J, TEXT("sign_until")) == TEXT("closing");
+ }
+ for (const FJ& O : Rows(J, TEXT("ground_props")))
+ {
+  FGroundProp G; G.Id = S47J::Str(O, TEXT("id")); G.Part = S47J::Str(O, TEXT("part")); Vec2(O, TEXT("at"), G.X, G.Y); G.Yaw = S47J::Num(O, TEXT("yaw_deg")); G.bRect = Box(O, TEXT("rect"), G.R);
+  Ground.Add(G);
+ }
  for (const FJ& O : Rows(J, TEXT("parts"))) Parts.Add({ S47J::Str(O, TEXT("name")), S47J::Str(O, TEXT("role")), S47J::Strs(O, TEXT("materials")) });
  for (const FJ& O : Rows(J, TEXT("rooms")))
  {
@@ -261,6 +282,8 @@ bool FPlan::Load(const FString& InId, FString& Why, bool& bMissing, bool bForced
   FLight L; L.Id = S47J::Str(O, TEXT("id")); L.Room = S47J::Str(O, TEXT("room")); L.Type = S47J::Str(O, TEXT("type"), TEXT("point")); L.On = S47J::Str(O, TEXT("on"), TEXT("always"));
   Vec3(O, TEXT("at"), L.At); L.bAim = Vec3(O, TEXT("aim"), L.Aim);
   const TArray<double> C = S47J::Nums(O, TEXT("color")); if (C.Num() == 3) L.Color = FLinearColor(float(C[0]), float(C[1]), float(C[2]));
+  // (radio r2 wrote on: show with schedule: onair before "onair" was a value of its own: the same thing)
+  if (S47J::Str(O, TEXT("schedule")) == TEXT("onair")) L.On = TEXT("onair");
   L.Lumens = S47J::Num(O, TEXT("lumens"), 400); L.Reach = S47J::Num(O, TEXT("reach"), 8); L.bShadow = S47J::Bool(O, TEXT("shadow"));
   Lights.Add(L);
  }
@@ -344,6 +367,8 @@ void FPlan::Check(TArray<FString>& Fails) const
  if (Mains != 1 || !Main || Main->Use != D->Use || !Main->bExterior || Main->Leaves.IsEmpty() || Main->Locked())
  { F(FString::Printf(TEXT("exactly one exterior door carries use %s (the main street door), with a leaf, not locked"), D->Use)); return; }
  if (Exits < 2) F(TEXT("at least two exterior doors that are not locked"));
+ if (!ClosedEntry.IsEmpty() && (!Door(ClosedEntry) || !Door(ClosedEntry)->bExterior || Door(ClosedEntry)->Leaves.IsEmpty())) F(TEXT("closed_entry must be an exterior door with a leaf"));
+ for (const FGroundProp& G : Ground) if (!Parts.ContainsByPredicate([&](const FPart& K) { return K.Name == G.Part && K.Role == TEXT("ground"); }) || Foot.In(G.X, G.Y)) F(FString::Printf(TEXT("ground_prop %s: a listed part with role ground, standing outside the footprint"), *G.Id));
  if (!Fails.IsEmpty()) return;
  // Furniture against walls, door passages and flights.
  for (const FFurniture& Fu : Furniture)

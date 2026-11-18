@@ -33,6 +33,10 @@ python3 ~/.claude/skills/signal47-nattskift/scripts/q.py sh -c 'python3 Scripts/
    Importen går alltid til `_Incoming_<Id>` og byttes inn først når hver del har bestått; feiler den, står forrige modell og kontrakt.
 4. Selvtest: den vanlige (`-S47SmokeTest -S47Seconds=8 -S47SelfTest -S47Face=room`) både uten bryter og med `-S47TownRemodel=all`;
    linjene heter `town remodel: ...`. De gamle prøvene (town day, TownUse, temp sites, Townsfolk, event places) skal bestå i begge.
+4b. Sen prøve i verden (etter at byen er bygget; rommene, trappene, dørene og bruksplassene med den ekte gangeren):
+   `-S47Freeform -S47Relaunched -S47TownRemodel=<bygg> -S47TownRemodelTest -UserDir=<isolert mappe> -unattended` skal skrive
+   `S47: town remodel test PASS`. Til flettegaten for et bygg med bryteren på:
+   `gate.py ... --extra "remodel:-S47Freeform -S47Relaunched -S47TownRemodel=radio -S47TownRemodelTest:S47: town remodel test PASS"`.
 5. Bilder: `-S47Freeform -S47Relaunched -S47TownRemodel=all -S47TownRemodelViews -S47TownRemodelViewsDir=<ny mappe> -UserDir=<isolert mappe> -unattended`
    (gata rett på, fra nord og sør, døra, bakgården, hvert rom fra to hjørner, kontraktens egne `views`; først kl. 12, så kl. 22).
 

@@ -71,7 +71,8 @@ Why:
   },
   "footprint": [-24, 0, -10, 10],         // outer faces of the outer walls
   "height": 7.0,                          // highest solid point (parapet)
-  "hours": [17, 23.5],                    // business hours (24 h clock) that lights with "on": "open" follow; omit for round the clock
+  "hours": [17, 23.5],                    // business hours (24 h clock) that lights with "on": "open" follow; omit for round the clock.
+                                          // Also allowed: {"open": [7, 18], "onair": [0, 4]} (onair is for the record: the game's own state of the show decides)
   "skirt_bottom": -2.0,
 
   "parts": [
@@ -85,7 +86,7 @@ Why:
   "materials_file": "cinema-materials.json",
   "glow": [                               // emissive slots the game drives (parameter EmissiveFactor)
     { "part": "SM_TR_Cinema_Fixtures", "slot": "M_TR_Cinema_Bulb", "group": "sign", "max": 4.0 }
-  ],                                      // group: sign (dusk to closing) | night (all night) | room:<roomId> (with that room's lamps) | always
+  ],                                      // group: sign (dusk to closing) | night (all night) | room:<roomId> (with that room's lamps) | always | onair (1420 AM only: while Earl's show is on the air)
 
   "rooms": [                              // every walkable room, also corridors, stair rooms, WC
     { "id": "foyer", "name": "Foyer", "kind": "public",   // public|staff|service|corridor|stairs|wc
@@ -146,7 +147,8 @@ Why:
   "lights": [
     { "id": "foyer_1", "room": "foyer", "at": [-5, 0, 3.3], "type": "point",   // point|spot|rect|tube ; at = [x, y, z] of the glowing surface
       "color": [1.0, 0.78, 0.52], "lumens": 650, "reach": 8.0, "shadow": true,
-      "on": "open",                       // open (business hours) | night (dusk to dawn) | always | sign (dusk to closing) | show (cinema hall, projector) | never (dead fixture)
+      "on": "open",                       // open (business hours) | night (dusk to dawn) | always | sign (dusk to closing) | show (cinema hall, projector) | onair (1420 AM: lit only while Earl's show is on the air, 00 to 04 by the game's own radio state; write "on": "onair", no "schedule" field) | never (dead fixture)
+                                          // lumens are the fixture's REAL output (troffer about 2600, can 700, desk lamp 350): the game scales all of them by one factor (s47.TownRemodelLight, 0.1)
       "aim": [-5, 0, 0] }                 // spot/rect only
   ],
 
@@ -202,6 +204,18 @@ Required ids (add more freely):
 | radio | `radio_board` (public notice/request board in the reception, on a wall: stand + look), `console` (control room), `tape_shelf` (archive) | `air_seat` (sit at the console; keep world (8022.8, 2037.55) = B (2.8, -1.15) if the plan allows), `reception_desk`, `staff_coffee` | `buzzer` (outside by E1, z 1.35), `onair` (over D2 or the studio door), `sign_1420` (facade), `studio_window` (street window: kind `photo`, size of the glazed opening) | door `use: "radioLobbyDoor"` on E1; the street window is a `windows` row with `peek: true` |
 | feed | `feed_counter` (customer side; the counter itself is furniture), `price_board` (anchor too), `office_desk`, `dock_edge` | `clerk` (behind the counter), `customer` (Eloy at the counter at noon), `office_seat` (sit), `dock_hand` | `sign_feed` (painted FEED & SEED on the false front), `price_board` (wall or post by the counter, size 0.9 x 0.6) | door `use: "feed"` on E1; platforms: `veranda` along the street front, `dock` at E2; ground_links: E1 steps + a ramp along the veranda from the north, E2 ramp on the north side, E3 steps |
 | sheriff | `front_counter` (reception), `sheriff_desk`, `dispatch_radio`, `map_board`, `files` (records), `coffee` | `desk_seat` (sit, sheriff's office), `dispatch_seat` (sit), `board_stand`, `coffee_stand`, `files_stand`, `window_stand` (at a street window, looking out), `door_in` (just inside E1) | `sign_sheriff` (facade), `map` (wall map), `notice_board` (reception) | door `use: "sheriffDoor"` on E1; barred windows `barred: true`, `peek: true` on the street side |
+
+## 4a. Added 18 Nov evening (integration round 1)
+
+- **`hours`**: `[from, to]`, or `{"open": [from, to], "onair": [0, 4]}` (1420 AM: the house also counts as open while the show is on the air), or `{"open": "18:00", "close": "23:30", "open_days": ["fri", "sat", "sun"]}`.
+- **`closed_entry`** (top level, or inside `hours`): the id of ONE exterior door with a leaf. Outside the hours the game shuts the exterior doors and locks every exterior door except this one FROM OUTSIDE (prompt "Locked"); from inside every door always opens (nobody is locked in), and at opening time the doors whose `start` is `open` are opened again. No `closed_entry`: nothing ever locks (1420 AM at night: E1 shut, not locked).
+- **`sign_until`**: `"dawn"` (default: lights and glow with `sign` burn dusk to dawn) or `"closing"` (go out at closing time, a marquee).
+- **Lights**: `"on": "onair"` and glow group `"onair"` (1420 AM). Lumens are real fixture values; the game gives `point`/`spot` 0.10 of them and `rect`/`tube` 0.06 (`s47.TownRemodelLight`, `s47.TownRemodelLightRect`). Keep white rooms' surfaces under about 0.55 linear.
+- **`ground_props`**: things that stand on the terrain, whose height you cannot know (tank, drums, propane cage, lean-to, apron slab). Model each as its own part with **role `ground`**, pivot at the middle of its base at z 0 with 15 cm of foot below the pivot, +x of the part = B +x at yaw 0. List it: `{"id": "stock_tank", "part": "SM_TR_Feed_Ground_Tank", "at": [4.2, 1.0], "yaw_deg": 0, "rect": [3.4, 5.0, 0.2, 1.8]}`. The game seats it on the lowest ground under its `rect` corners and turns it by `yaw_deg` (counter-clockwise seen from above); `rect` (optional, B frame, outside the footprint) blocks the walker and the truck. Not for anything on a platform or attached to the building.
+- **Open platform edges**: the walker cannot step off a platform (veranda, dock, stoop) except down a `ground_links` row; an edge without a rail is an invisible stop, not a drop. If people should get down somewhere, give that edge a `ground_links` row (steps or ramp).
+- **Glass**: every slot named `...Glass` becomes the project's translucent window glass (opacity at most 0.22, two-sided, glossy) whatever the row says; `opacity`, `alpha` and `blend: "translucent"` all mean the same.
+- **Material rows**: `emission` + `emission_strength` or `emissive` (colour) + `glow_max` both work. `uv_metres_per_repeat` is NOT read: author the UVs in metres per repeat yourself or give `uv_scale`.
+- **Late test**: `-S47Freeform -S47Relaunched -S47TownRemodel=<ids> -S47TownRemodelTest` must print `S47: town remodel test PASS`.
 
 ## 4b. Check it yourself before you hand over
 

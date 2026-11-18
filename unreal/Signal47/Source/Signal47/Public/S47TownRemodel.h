@@ -45,6 +45,9 @@ namespace S47TownRemodel
  FString ExtraAccessRoom();
  // The main door's leaves: K of the full swing (1 open, 0 shut; a hand on it from the other side in between).
  void PoseMainDoor(const FString& AccessId, double K);
+ // Whether the main street door is locked to the one who stands at it now (outside the house's hours, from outside, and it is not
+ // the contract's closed_entry). False for a room that is not a rebuilt building's.
+ bool MainDoorLocked(const FString& AccessId);
  // Where someone outside can look in (the contract's windows with a peek): three-space metres at floor height. Empty: none listed.
  TArray<FVector> PeekSpots(const FString& AccessId);
  // The floor under a point (three-space): the one not more than a metre over RefY, or the first there when RefY is NaN.
@@ -81,6 +84,11 @@ namespace S47TownRemodel
  struct FTourView { FString Name; FVector Feet = FVector::ZeroVector, Look = FVector::ZeroVector; double Hour = 12; };
  TArray<FTourView> TourViews();
 
+ // In the world, after the town is built (-S47TownRemodelTest, S47TownRemodelViews.cpp): every building asked for stands; the walker
+ // put down in each room, on each landing and along each flight is on the floor the contract says and in no wall; each door opens
+ // and shuts with its walk box; each use spot and standing NPC spot can be stood on. The player is moved about: a test run only.
+ bool WorldTest(US47Main* Main, TArray<FString>& Lines);
+
  // Pure: each contract that is there read and run through the rules (no world needed); in a world, what stands against what was
  // asked. A missing contract is no failure (the building is not made yet).
  bool SelfTest(TArray<FString>& Lines);
@@ -89,3 +97,6 @@ namespace S47TownRemodel
 // -S47TownRemodelViews -S47TownRemodelViewsDir=<dir>: the picture tour of every standing building (from the street by day and at
 // night, the yard, each room, the contract's own views). Called from AS47Web's start beside the other tours.
 void S47BeginTownRemodelViews(AS47Web* W);
+// -S47TownRemodelTest: S47TownRemodel::WorldTest once the game is in play; prints "S47: town remodel test PASS (N checks)" or each
+// failure, and ends the game (exit 1 on a failure). Run with -S47Freeform -S47Relaunched -S47TownRemodel=<ids> on an isolated -UserDir.
+void S47BeginTownRemodelTest(AS47Web* W);

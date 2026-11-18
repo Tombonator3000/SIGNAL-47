@@ -278,7 +278,8 @@ void FS47Caliche::BindTown()
         I.Label = [this, Label, AccessId]
         {
          if (!Here()) return FString();
-         if(AccessId==TEXT("amDoor")&&!AS47Props::IsDoorOpen(TEXT("radioLobbyDoor")))return FString(TEXT("Open studio lobby door"));
+         // (TOWN-REMODEL-20261118: while the rebuilt station stands its street door is a room's door in S47CalicheAccess, not the old prop's)
+         if(AccessId==TEXT("amDoor")&&(S47CalicheAccess::HasDoor(TEXT("radioLobbyDoor"))?!S47CalicheAccess::IsOpen(TEXT("radioLobbyDoor")):!AS47Props::IsDoorOpen(TEXT("radioLobbyDoor"))))return FString(TEXT("Open studio lobby door"));
          if(S47CalicheAccess::HasDoor(AccessId))
          {
           if(!S47CalicheAccess::IsOpen(AccessId))return FString(TEXT("Open door"));
@@ -289,7 +290,8 @@ void FS47Caliche::BindTown()
         };
         I.Use = [this,Use=MoveTemp(Use),AccessId]
         {
-         if(AccessId==TEXT("amDoor")&&!AS47Props::IsDoorOpen(TEXT("radioLobbyDoor"))&&AS47Props::UseDoor(TEXT("radioLobbyDoor")))return;
+         if(AccessId==TEXT("amDoor")&&S47CalicheAccess::HasDoor(TEXT("radioLobbyDoor"))){if(!S47CalicheAccess::IsOpen(TEXT("radioLobbyDoor"))&&S47CalicheAccess::UseDoor(TEXT("radioLobbyDoor")))return;}
+         else if(AccessId==TEXT("amDoor")&&!AS47Props::IsDoorOpen(TEXT("radioLobbyDoor"))&&AS47Props::UseDoor(TEXT("radioLobbyDoor")))return;
          if(S47CalicheAccess::HasDoor(AccessId))
          {
           if(AccessId==TEXT("sheriffDoor")&&S47CalicheAccess::IsOpen(AccessId)&&Town->bDeputyIn){if(Use)Use();return;}
