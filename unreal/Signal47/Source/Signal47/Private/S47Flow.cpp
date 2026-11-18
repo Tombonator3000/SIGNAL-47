@@ -237,7 +237,8 @@ namespace
 			{
 				if (!Tok.StartsWith(TEXT("-S47"))) continue;
 				const FString Name = Tok.Left(Tok.Find(TEXT("=")) == INDEX_NONE ? Tok.Len() : Tok.Find(TEXT("=")));
-				if (Name.EndsWith(TEXT("Test")) || Name == TEXT("-S47GraphicsReview") || Name == TEXT("-S47ShotStills")) return true;
+				// VEHICLE-VIEWS-20261118: and the picture tours (-S47...Views), whose window is on the left screen and may never have the focus
+				if (Name.EndsWith(TEXT("Test")) || Name.EndsWith(TEXT("Views")) || Name == TEXT("-S47GraphicsReview") || Name == TEXT("-S47ShotStills")) return true;
 			}
 			return false;
 		}();
