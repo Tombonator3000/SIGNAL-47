@@ -26,6 +26,18 @@
 #include "Materials/MaterialInstanceDynamic.h"
 #include "Misc/CommandLine.h"
 #include "Misc/Parse.h"
+#include "Misc/FileHelper.h"
+#include "Misc/Paths.h"
+#include "Misc/App.h"
+#include "Dom/JsonObject.h"
+#include "Serialization/JsonReader.h"
+#include "Serialization/JsonSerializer.h"
+#include "Materials/Material.h"
+#include "NiagaraComponent.h"
+#include "S47Moths.h"
+#include "S47StationInsects.h"
+#include "S47Weather.h"
+#include "S47Flow.h"
 #include <limits>
 
 DEFINE_LOG_CATEGORY_STATIC(LogS47TownRemodel, Log, All);
@@ -41,6 +53,15 @@ static TAutoConsoleVariable<float> CVarTownRemodelLightRect(TEXT("s47.TownRemode
  TEXT("TOWN-REMODEL-20261118: the same share for ceiling troffers and tubes (type rect, tube): they fill white rooms, which clip sooner than a spot's pool does."));
 static TAutoConsoleVariable<float> CVarTownRemodelGlow(TEXT("s47.TownRemodelGlow"), 1.f,
  TEXT("TOWN-REMODEL-20261118: scales the rebuilt buildings' switched emissive slots (lamp faces, signs)."));
+// LOOK-LIFT-20261118 (Tom: «trenger virkelig et løft med teksturer og Lumen, Nanite og Niagara»; recipe LUMEN.md 2, 4, 6). Mode 1: each
+// room is lit to a target level (rooms[].lux, else Config/TownRemodel/_look.json by building and room, else by kind) from the lumens
+// that are on in it; the fixtures get their shapes (source size, cone, colour temperature, one shadow per troffer room, a cap of six),
+// a draw distance, and the flicker the contract names. Mode 0: as before (the flat shares above). The shapes are made when the building
+// stands: switch the mode on the command line (-S47TownRemodelLightMode=0) for a before picture.
+static TAutoConsoleVariable<int32> CVarTownRemodelFx(TEXT("s47.TownRemodelFx"), 1,
+ TEXT("LOOK-LIFT-20261118: 1 (default) the rebuilt buildings' contract effects (moths at the door lamps); 0 none. Read when a building stands. -S47FxOff turns every effect off."));
+static TAutoConsoleVariable<int32> CVarTownRemodelLightMode(TEXT("s47.TownRemodelLightMode"), 1,
+ TEXT("LOOK-LIFT-20261118: 1 (default) lights each rebuilt room to its target level with shaped fixtures and flicker; 0 the flat shares of s47.TownRemodelLight/LightRect."));
 
 namespace S47TownRemodel
 {
@@ -49,8 +70,11 @@ namespace
  using namespace S47TownRemodelPlan;
 
  struct FDoorRt { int32 Plan = -1; bool bOpen = true; double K = 1; int32 Node = -1; TArray<TWeakObjectPtr<UStaticMeshComponent>> Leaves; };
- struct FLightRt { int32 Plan = -1; TWeakObjectPtr<ULocalLightComponent> Light; };
- struct FGlowRt { FString Group; TWeakObjectPtr<UMaterialInstanceDynamic> Mid; FLinearColor Base = FLinearColor::Black; };
+ // (Base: the intensity ApplyLights gave it, before flicker; Phase: the light's own offset into its curve)
+ struct FLightRt { int32 Plan = -1; TWeakObjectPtr<ULocalLightComponent> Light; double Base = 0, Phase = 0, K = 0; };
+ // (look lift, NIAGARA.md 5.1: the moths at a lit door lamp, the station's swarm (S47Moths); Light: index into FBuilt::Lights)
+ struct FFxRt { int32 Light = -1; TWeakObjectPtr<UNiagaraComponent> C; bool bOn = false; };
+ struct FGlowRt { FString Group; TWeakObjectPtr<UMaterialInstanceDynamic> Mid; FLinearColor Base = FLinearColor::Black; FString Slot; FLinearColor Now = FLinearColor::Black; };
  struct FFloorRt { double MinX = 0, MaxX = 0, MinZ = 0, MaxZ = 0, Y0 = 0, Y1 = 0; bool bAxisZ = false; };
  struct FBuilt
  {
@@ -62,6 +86,7 @@ namespace
   TArray<FDoorRt> Doors;
   TArray<FLightRt> Lights;
   TArray<FGlowRt> Glows;
+  TArray<FFxRt> Fx;
   TArray<FFloorRt> Floors;           // highest first
   TArray<FS47Obstacle> Truck;        // what holds the truck: the footprint and the platforms
   TArray<TWeakObjectPtr<UPrimitiveComponent>> Hidden; // old things kept out of sight every frame
@@ -114,7 +139,8 @@ namespace
   for (int32 Pass = 0; Pass < 2; ++Pass)
   {
    const double Drop = FMath::Abs(Out.Top - G);
-   Out.Steps = Drop < .05 ? 0 : FMath::Clamp(FMath::CeilToInt32(Drop / .17), 1, 40);
+   // (risers of at most 18 cm, as a builder sets them out: 1.3 m is eight of 16 cm, not a stair of 17 cm and a sliver)
+   Out.Steps = Drop < .05 ? 0 : FMath::Clamp(FMath::CeilToInt32(Drop / .18), 1, 40);
    Run = L.bRamp ? FMath::Max(L.Run, Drop / .12) : Out.Steps * .30;
    G = Ground(Run + .3);
   }
@@ -245,6 +271,114 @@ namespace
   return Gone;
  }
 
+ // ---- LOOK-LIFT-20261118: the light recipe (LUMEN.md), read from Config/TownRemodel/_look.json
+ int32 LightMode()
+ {
+  static int32 FromLine = [] { int32 V = -1; FParse::Value(FCommandLine::Get(), TEXT("S47TownRemodelLightMode="), V); return V; }();
+  return FromLine >= 0 ? FromLine : CVarTownRemodelLightMode.GetValueOnGameThread();
+ }
+ const TSharedPtr<FJsonObject>& Look()
+ {
+  static TSharedPtr<FJsonObject> J = []
+  {
+   TSharedPtr<FJsonObject> Out; FString Text;
+   if (FFileHelper::LoadFileToString(Text, *(FPaths::ProjectConfigDir() / TEXT("TownRemodel/_look.json")))) FJsonSerializer::Deserialize(TJsonReaderFactory<>::Create(Text), Out);
+   if (!Out) Out = MakeShared<FJsonObject>();
+   return Out;
+  }();
+  return J;
+ }
+ double LookNum(const TCHAR* Key, double Default) { return S47J::Num(Look(), Key, Default); }
+ // A room's target level: the contract's lux, else _look.json's lux.<building>.<room> (or its "*"), else by the room's kind.
+ double LookLux(const FString& Building, const FRoom& R)
+ {
+  const TSharedPtr<FJsonObject> ByB = S47J::Obj(S47J::Obj(Look(), TEXT("lux")), *Building);
+  double V = S47J::Num(ByB, *R.Id, -1); if (V >= 0) return V;
+  V = S47J::Num(ByB, TEXT("*"), -1); if (V >= 0) return V;
+  return S47J::Num(S47J::Obj(Look(), TEXT("lux_by_kind")), *R.Kind, R.Kind == TEXT("public") || R.Kind == TEXT("staff") ? 3.5 : 2.0);
+ }
+ // Which of the contract's shadowed lights keep their shadow (LUMEN.md 4): one troffer per room (rank 0, else the one nearest the
+ // room's middle), at most three bare bulbs per room, six in all per room, one per facade outside; lower shadow_rank first.
+ TSet<int32> ShadowPick(const FPlan& P)
+ {
+  TMap<FString, TArray<int32>> ByRoom;
+  for (int32 I = 0; I < P.Lights.Num(); ++I) if (P.Lights[I].bShadow) ByRoom.FindOrAdd(P.Lights[I].Room).Add(I);
+  TSet<int32> Out;
+  for (auto& Pair : ByRoom)
+  {
+   const FRoom* R = P.Room(Pair.Key);
+   const double CX = R ? (R->R.X0 + R->R.X1) / 2 : 0, CY = R ? (R->R.Y0 + R->R.Y1) / 2 : 0;
+   TArray<int32>& L = Pair.Value;
+   L.StableSort([&](int32 A, int32 B)
+   {
+    const FLight& X = P.Lights[A]; const FLight& Y = P.Lights[B];
+    const int32 RX = X.ShadowRank < 0 ? 1 : X.ShadowRank, RY = Y.ShadowRank < 0 ? 1 : Y.ShadowRank;
+    if (RX != RY) return RX < RY;
+    return FMath::Square(X.At.X - CX) + FMath::Square(X.At.Y - CY) < FMath::Square(Y.At.X - CX) + FMath::Square(Y.At.Y - CY);
+   });
+   int32 Rects = 0, Points = 0, All = 0;
+   const int32 Cap = R ? 6 : 1;
+   for (const int32 I : L)
+   {
+    const FLight& X = P.Lights[I];
+    const bool bRect = X.Type == TEXT("rect") || X.Type == TEXT("tube");
+    if (X.Type == TEXT("tube") || (bRect && Rects >= 1) || (!bRect && X.Type == TEXT("point") && Points >= 3) || All >= Cap) continue;
+    Out.Add(I); ++All; Rects += bRect; Points += X.Type == TEXT("point");
+   }
+  }
+  return Out;
+ }
+ // One contract light as the component its fixture is (LUMEN.md 4). Not registered; the caller places, aims and registers it.
+ ULocalLightComponent* Shaped(AS47Web* W, const FPlan& P, const FLight& L, bool bShadow)
+ {
+  const FRoom* R = P.Room(L.Room);
+  const FString Fx = L.Fixture.ToLower();
+  const bool bDesk = Fx == TEXT("desk") && L.Type == TEXT("point");
+  ULocalLightComponent* C = nullptr;
+  if (L.Type == TEXT("spot") || bDesk)
+  {
+   USpotLightComponent* S = NewObject<USpotLightComponent>(W);
+   const float Outer = float(L.ConeOut > 0 ? L.ConeOut : bDesk ? 60 : 38), Inner = float(L.ConeIn >= 0 ? L.ConeIn : bDesk ? 40 : 22);
+   S->SetOuterConeAngle(Outer); S->SetInnerConeAngle(FMath::Min(Inner, Outer - 1)); S->SetSourceRadius(float(L.Radius >= 0 ? L.Radius * 100 : bDesk ? 5 : 4));
+   C = S;
+  }
+  else if (L.Type == TEXT("rect") || L.Type == TEXT("tube"))
+  {
+   URectLightComponent* Rc = NewObject<URectLightComponent>(W);
+   const bool bTube = L.Type == TEXT("tube");
+   Rc->SetSourceWidth(float(L.SourceW > 0 ? L.SourceW * 100 : 120)); Rc->SetSourceHeight(float(L.SourceH > 0 ? L.SourceH * 100 : bTube ? 10 : 60)); Rc->SetBarnDoorAngle(88);
+   C = Rc;
+  }
+  else
+  {
+   UPointLightComponent* Pt = NewObject<UPointLightComponent>(W);
+   Pt->SetSourceRadius(float(L.Radius >= 0 ? L.Radius * 100 : Fx == TEXT("globe") ? 12 : Fx == TEXT("canopy") || Fx == TEXT("bulkhead") ? 6 : 3)); Pt->SetSoftSourceRadius(6);
+   C = Pt;
+  }
+  C->SetLightColor(L.Color);
+  if (L.Kelvin > 0) { C->SetUseTemperature(true); C->SetTemperature(float(L.Kelvin)); }
+  const double Reach = R ? FMath::Min(L.Reach, 3 * FMath::Sqrt(FMath::Max(1., (R->R.X1 - R->R.X0) * (R->R.Y1 - R->R.Y0)))) : L.Reach;
+  C->SetAttenuationRadius(float(Reach * 100)); C->SetCastShadows(bShadow);
+  C->SetVolumetricScatteringIntensity(R ? .3f : .6f);
+  // (a building across town costs nothing: interior lights end at 120 m, fading over the last 20)
+  if (R) { C->MaxDrawDistance = 12000.f; C->MaxDistanceFadeRange = 2000.f; }
+  return C;
+ }
+ // D44-20261110 (S47Props): a Nanite mesh whose base material is not marked for Nanite draws grey in the packaged game: drawn from its
+ // ordinary mesh then, and said once.
+ void NaniteGuard(UStaticMeshComponent* C, const FString& Building, const FString& Part)
+ {
+  const UStaticMesh* Mesh = C ? C->GetStaticMesh() : nullptr;
+  if (!Mesh || !Mesh->HasValidNaniteData()) return;
+  for (const FStaticMaterial& Slot : Mesh->GetStaticMaterials())
+   if (const UMaterial* Base = Slot.MaterialInterface ? Slot.MaterialInterface->GetMaterial() : nullptr; Base && !Base->bUsedWithNanite)
+   {
+    C->SetForceDisableNanite(true);
+    UE_LOG(LogS47TownRemodel, Display, TEXT("S47: town remodel %s %s: drawn without Nanite (%s is not marked for it)"), *Building, *Part, *Base->GetPathName());
+    return;
+   }
+ }
+
  bool Stand(US47Main* M, FBuilt& B)
  {
   AS47Web* W = M->Web;
@@ -288,9 +422,11 @@ namespace
    if (Pt.Role == TEXT("door") || Pt.Role == TEXT("ground")) continue;
    UStaticMeshComponent* C = NewObject<UStaticMeshComponent>(W);
    C->SetupAttachment(ParentComp); C->SetMobility(EComponentMobility::Movable); C->SetStaticMesh(Meshes[Pt.Name]);
-   const bool bGlass = Pt.Role == TEXT("glass"), bSeen = !bGlass && Pt.Role != TEXT("fixtures");
+   NaniteGuard(C, P.Id, Pt.Name);
+   // (role dirt, look lift: a decal sheet over the walls, neither seen by traces nor casting a shadow)
+   const bool bGlass = Pt.Role == TEXT("glass"), bDirt = Pt.Role == TEXT("dirt"), bSeen = !bGlass && !bDirt && Pt.Role != TEXT("fixtures");
    C->SetCollisionEnabled(bSeen ? ECollisionEnabled::QueryOnly : ECollisionEnabled::NoCollision); C->SetCollisionResponseToAllChannels(ECR_Ignore);
-   C->SetCollisionResponseToChannel(ECC_Visibility, bSeen ? ECR_Block : ECR_Ignore); C->SetCastShadow(!bGlass);
+   C->SetCollisionResponseToChannel(ECC_Visibility, bSeen ? ECR_Block : ECR_Ignore); C->SetCastShadow(!bGlass && !bDirt);
    C->RegisterComponent(); C->SetWorldLocation(S47Three::ToUE(P.Root));
    W->AdoptNode(C, Parent, TEXT("town-remodel:") + Pt.Name);
    Comps.Add(Pt.Name, C);
@@ -302,7 +438,7 @@ namespace
     UMaterialInterface* Mat = Slot != INDEX_NONE ? C->GetMaterial(Slot) : nullptr;
     FLinearColor Base = FLinearColor::Black;
     if (!Mat || !Mat->GetVectorParameterValue(FMaterialParameterInfo(TEXT("EmissiveFactor")), Base)) { UE_LOG(LogS47TownRemodel, Warning, TEXT("S47: town remodel %s: glow %s/%s has no EmissiveFactor; left as imported"), *P.Id, *G.Part, *G.Slot); continue; }
-    if (UMaterialInstanceDynamic* Mid = C->CreateDynamicMaterialInstance(Slot)) B.Glows.Add({ G.Group, Mid, Base });
+    if (UMaterialInstanceDynamic* Mid = C->CreateDynamicMaterialInstance(Slot)) B.Glows.Add({ G.Group, Mid, Base, G.Slot, Base });
    }
 
   // ---- the walk: walls, furniture, doors
@@ -374,7 +510,23 @@ namespace
      const double Edge = Ds.bAxisX ? (bPlus ? Ds.R.X0 : Ds.R.X1) : (bPlus ? Ds.R.Y0 : Ds.R.Y1);
      const FVector At = Ds.bAxisX ? P.World(Edge + Along, MidY, (Top + Bottom) / 2) : P.World(MidX, Edge + Along, (Top + Bottom) / 2);
      Cube(W, ParentComp, Parent, CubeMesh, Stone, At, Ds.bAxisX ? FVector(Tread, Top - Bottom, L.Width) : FVector(L.Width, Top - Bottom, Tread), TEXT("town-remodel:step:") + P.Id + TEXT(":") + L.Id);
-    }
+         }
+         // Cheek walls (look lift, defect 3): a flight of more than two risers gets a 20 cm concrete cheek on each open side, its top
+         // 25 cm over the nosing line, down into the ground; it holds the walk and the truck like a wall.
+         if (Ds.Steps > 2)
+         {
+     const double Len = FMath::Sqrt(Ds.Run * Ds.Run + FMath::Square(TopZ - GroundZ)), Fall = FMath::RadiansToDegrees(FMath::Atan2(GroundZ - TopZ, Ds.Run)) * (bPlus ? 1 : -1);
+     const double Deep = .25 + .55;
+     for (const double Side : { -1., 1. })
+     {
+      const double Off = Side * (L.Width / 2 + .1);
+      const FVector At = Ds.bAxisX ? P.World(MidX, MidY + Off, (TopZ + GroundZ) / 2 + .25 - Deep / 2) : P.World(MidX + Off, MidY, (TopZ + GroundZ) / 2 + .25 - Deep / 2);
+      Cube(W, ParentComp, Parent, CubeMesh, Stone, At, Ds.bAxisX ? FVector(Len, Deep, .2) : FVector(.2, Deep, Len), TEXT("town-remodel:cheek:") + P.Id + TEXT(":") + L.Id, Fall, Ds.bAxisX);
+      // the top step's end is level: a short block there so the cheek meets the slab without a gap
+      FBox4 Cheek = Ds.bAxisX ? FBox4{ Ds.R.X0, Ds.R.X1, MidY + Off - .1, MidY + Off + .1 } : FBox4{ MidX + Off - .1, MidX + Off + .1, Ds.R.Y0, Ds.R.Y1 };
+      for (const TCHAR* Area : { TEXT("road"), TEXT("diner") }) W->CollidersMutable(Area).Add(WalkRect(P, Cheek, FMath::Min(TopZ, GroundZ) - .4, FMath::Max(TopZ, GroundZ) + .9, Tag + TEXT(":cheek:") + L.Id));
+     }
+         }
    }
   }
   // Highest first, and before every floor a prop laid down (the old station's lobby among them).
@@ -386,6 +538,7 @@ namespace
   {
    UStaticMeshComponent* C = NewObject<UStaticMeshComponent>(W);
    C->SetupAttachment(ParentComp); C->SetMobility(EComponentMobility::Movable); C->SetStaticMesh(Meshes.FindRef(G.Part));
+   NaniteGuard(C, P.Id, G.Part);
    C->SetCollisionEnabled(ECollisionEnabled::QueryOnly); C->SetCollisionResponseToAllChannels(ECR_Ignore); C->SetCollisionResponseToChannel(ECC_Visibility, ECR_Block);
    C->RegisterComponent();
    // (the lowest of its corners, so nothing of it hangs in the air; its own foot is modelled a hand deep)
@@ -427,26 +580,73 @@ namespace
   }
   for (FDoorRt& Dr : B.Doors) SyncDoor(B, Dr);
 
+  // ---- the Plaza's two poster prints (defect 1 of the look lift): FS47CinemaPosters binds to the old shell, which is not built when
+  // the cinema stands; the same two prints (its plane and materials) hang in the new cases on the contract's anchors.
+  if (P.Id == TEXT("cinema"))
+  {
+   UStaticMesh* Plane = LoadObject<UStaticMesh>(nullptr, TEXT("/Game/Signal47/Art/CinemaPosters/SM_CinemaPosterPlane.SM_CinemaPosterPlane"), nullptr, LOAD_NoWarn | LOAD_Quiet);
+   const TCHAR* Prints[][2] = { { TEXT("poster_s"), TEXT("MI_Cinema_DesertSky") }, { TEXT("poster_n"), TEXT("MI_Cinema_FridayMatinee") } };
+   for (const auto& Pr : Prints)
+   {
+    const FAnchor* A = P.Anchors.FindByPredicate([&](const FAnchor& K) { return K.Id == Pr[0]; });
+    UMaterialInterface* Mat = LoadObject<UMaterialInterface>(nullptr, *FString::Printf(TEXT("/Game/Signal47/Art/CinemaPosters/%s.%s"), Pr[1], Pr[1]), nullptr, LOAD_NoWarn | LOAD_Quiet);
+    if (!A || !Plane || !Mat) { UE_LOG(LogS47TownRemodel, Warning, TEXT("S47: town remodel cinema: poster %s not hung (anchor %d, plane %d, material %d)"), Pr[0], A != nullptr, Plane != nullptr, Mat != nullptr); continue; }
+    // (the frame's normal (nx, ny) is three (nx, 0, -ny), Unreal (nx, -ny, 0); the plane's x is its width, y its height downward, z its face)
+    const FVector N = FVector(A->NX, -A->NY, 0).GetSafeNormal(), Down(0, 0, -1);
+    UStaticMeshComponent* C = NewObject<UStaticMeshComponent>(W);
+    C->SetupAttachment(ParentComp); C->SetMobility(EComponentMobility::Movable); C->SetStaticMesh(Plane); C->SetMaterial(0, Mat);
+    C->SetCollisionEnabled(ECollisionEnabled::NoCollision); C->SetCastShadow(false);
+    C->RegisterComponent();
+    C->SetWorldLocation(S47Three::ToUE(P.World(A->At.X + A->NX * .004, A->At.Y + A->NY * .004, A->At.Z)));
+    C->SetWorldRotation(FRotationMatrix::MakeFromXY(FVector::CrossProduct(Down, N), Down).Rotator());
+    // (the prints are 2:3, 1.61 m high as FS47CinemaPosters has them; never wider than the case)
+    const double H = FMath::Min(1.61, A->H), Wd = FMath::Min(H * 2. / 3., A->W);
+    C->SetWorldScale3D(FVector(Wd, H, 1));
+    W->AdoptNode(C, Parent, FString(TEXT("town-remodel:poster:")) + Pr[0]);
+   }
+  }
+
   // ---- the lights
+  const bool bShaped = LightMode() == 1;
+  const TSet<int32> Shadowed = bShaped ? ShadowPick(P) : TSet<int32>();
   for (int32 I = 0; I < P.Lights.Num(); ++I)
   {
    const FLight& L = P.Lights[I];
    ULocalLightComponent* C = nullptr;
-   if (L.Type == TEXT("spot")) { USpotLightComponent* S = NewObject<USpotLightComponent>(W); S->SetOuterConeAngle(42); S->SetInnerConeAngle(24); C = S; }
-   else if (L.Type == TEXT("rect") || L.Type == TEXT("tube")) { URectLightComponent* R = NewObject<URectLightComponent>(W); R->SetSourceWidth(L.Type == TEXT("tube") ? 120.f : 60.f); R->SetSourceHeight(L.Type == TEXT("tube") ? 10.f : 30.f); R->SetBarnDoorAngle(88); C = R; }
-   else C = NewObject<UPointLightComponent>(W);
+   if (bShaped) C = Shaped(W, P, L, Shadowed.Contains(I));
+   else
+   {
+    if (L.Type == TEXT("spot")) { USpotLightComponent* S = NewObject<USpotLightComponent>(W); S->SetOuterConeAngle(42); S->SetInnerConeAngle(24); C = S; }
+    else if (L.Type == TEXT("rect") || L.Type == TEXT("tube")) { URectLightComponent* R = NewObject<URectLightComponent>(W); R->SetSourceWidth(L.Type == TEXT("tube") ? 120.f : 60.f); R->SetSourceHeight(L.Type == TEXT("tube") ? 10.f : 30.f); R->SetBarnDoorAngle(88); C = R; }
+    else C = NewObject<UPointLightComponent>(W);
+    C->SetLightColor(L.Color); C->SetAttenuationRadius(float(L.Reach * 100)); C->SetCastShadows(L.bShadow);
+   }
    C->SetupAttachment(ParentComp); C->SetMobility(EComponentMobility::Movable); C->SetIntensityUnits(ELightUnits::Lumens);
-   C->SetIntensity(0); C->SetLightColor(L.Color); C->SetAttenuationRadius(float(L.Reach * 100)); C->SetCastShadows(L.bShadow);
+   C->SetIntensity(0);
    C->RegisterComponent();
    // (a fixture's glowing face is the point given: the light hangs a hand under it so the fixture does not shadow its own room)
    C->SetWorldLocation(S47Three::ToUE(P.World(L.At.X, L.At.Y, L.At.Z - .08)));
-   if (L.Type != TEXT("point"))
+   if (!C->IsA<UPointLightComponent>() || C->IsA<USpotLightComponent>())
    {
     const FVector Aim = L.bAim ? P.World(L.Aim.X, L.Aim.Y, L.Aim.Z) : P.World(L.At.X, L.At.Y, L.At.Z - 1);
     C->SetWorldRotation((S47Three::ToUE(Aim) - C->GetComponentLocation()).Rotation());
    }
-   B.Lights.Add({ I, C });
+   B.Lights.Add({ I, C, 0, double(GetTypeHash(L.Id) % 1000) * .0137 });
   }
+  // ---- the contract's effects (look lift): tonight the moths at the door lamps; every other kind is read and left for later
+  if (CVarTownRemodelFx.GetValueOnGameThread() != 0)
+   for (const FFx& X : P.Fx)
+   {
+    if (X.Kind != TEXT("moths")) continue;
+    const int32 Li = P.Lights.IndexOfByPredicate([&](const FLight& L) { return L.Id == X.Light; });
+    if (Li < 0 || !P.Lights[Li].Room.StartsWith(TEXT("outside"))) continue;
+    const FLight& L = P.Lights[Li];
+    const FVector Ext = S47Moths::LampExtent(false);
+    UNiagaraComponent* C = S47Moths::Attach(W, ParentComp, S47Three::ToUE(P.World(L.At.X, L.At.Y, L.At.Z)) + FVector(0, 0, Ext.Z * .45 - 25), Ext, *FString::Printf(TEXT("TownRemodelMoths_%s_%s"), *P.Id, *X.Id));
+    if (!C) break; // (S47Fx::Make has said why: -S47FxOff or no system)
+    const int32 Rt = B.Lights.IndexOfByPredicate([Li](const FLightRt& R) { return R.Plan == Li; });
+    B.Fx.Add({ Rt, C, false });
+   }
   UE_LOG(LogS47TownRemodel, Display, TEXT("S47: town remodel %s ON (contract %s): %d parts, %d rooms, %d walls, %d furniture, %d doors, %d floors, %d lights, %d glows; %d old walk boxes taken out"),
    *P.Id, *P.Revision, P.Parts.Num(), P.Rooms.Num(), P.Walls.Num(), P.Furniture.Num(), P.Doors.Num(), B.Floors.Num(), B.Lights.Num(), B.Glows.Num(), Gone);
   return true;
@@ -476,19 +676,122 @@ namespace
   const double Hour = M->Story ? FMath::Fmod(M->Story->Clock() / 3600., 24.) : 12;
   const double Dark = M->Web ? M->Web->ExteriorDaylightMask(M->Web->FloodSet(TEXT("town")), 1) : 1;
   TMap<FString, double> RoomK;
-  for (const FLightRt& L : B.Lights)
+  const bool bShaped = LightMode() == 1;
+  // Mode 1: the lumens on in each room (weighted by how lit), against all the room has, give the room's factor (LUMEN.md 2).
+  TMap<FString, double> On, All;
+  TArray<double> Ks; Ks.SetNum(B.Lights.Num());
+  for (int32 I = 0; I < B.Lights.Num(); ++I)
   {
+   const FLight& Pl = B.Plan.Lights[B.Lights[I].Plan];
+   Ks[I] = LevelOf(B, Pl.On, !Pl.Room.StartsWith(TEXT("outside")), Hour, Dark);
+   On.FindOrAdd(Pl.Room) += Pl.Lumens * Ks[I]; All.FindOrAdd(Pl.Room) += Pl.Lumens;
+  }
+  TMap<FString, double> Factor;
+  if (bShaped)
+   for (const auto& Pair : On)
+   {
+    const FRoom* R = B.Plan.Room(Pair.Key);
+    if (!R) { Factor.Add(Pair.Key, LookNum(TEXT("exterior_share"), .25)); continue; }
+    // (one lamp left on in a room at night lights that lamp's corner, not the whole room: the room's night level then)
+    const bool bNight = Pair.Value < .5 * All.FindRef(Pair.Key);
+    const double Lux = bNight ? (R->NightLux >= 0 ? R->NightLux : LookNum(TEXT("night_lux"), .4)) : (R->Lux >= 0 ? R->Lux : LookLux(B.Plan.Id, *R));
+    const double Area = FMath::Max(1., (R->R.X1 - R->R.X0) * (R->R.Y1 - R->R.Y0));
+    const double F = Pair.Value > 1 ? FMath::Clamp(Lux * Area / (.5 * Pair.Value), .02, 1.) : 0;
+    Factor.Add(Pair.Key, F);
+    UE_LOG(LogS47TownRemodel, Verbose, TEXT("S47: town remodel %s room %s: %.1f m2, %.0f lm on of %.0f, lux %.2f%s, factor %.3f"), *B.Plan.Id, *Pair.Key, Area, Pair.Value, All.FindRef(Pair.Key), Lux, bNight ? TEXT(" (night)") : TEXT(""), F);
+   }
+  for (int32 I = 0; I < B.Lights.Num(); ++I)
+  {
+   FLightRt& L = B.Lights[I];
    const FLight& Pl = B.Plan.Lights[L.Plan];
-   const double K = LevelOf(B, Pl.On, !Pl.Room.StartsWith(TEXT("outside")), Hour, Dark);
+   const double K = Ks[I];
    RoomK.FindOrAdd(Pl.Room) = FMath::Max(RoomK.FindRef(Pl.Room), K);
-   if (ULocalLightComponent* C = L.Light.Get()) { C->SetIntensity(float(Pl.Lumens * K * (Pl.Type == TEXT("rect") || Pl.Type == TEXT("tube") ? CVarTownRemodelLightRect.GetValueOnGameThread() : CVarTownRemodelLight.GetValueOnGameThread()))); C->SetVisibility(K > .001); }
+   const double Share = bShaped ? Factor.FindRef(Pl.Room) * CVarTownRemodelLight.GetValueOnGameThread() / .1 : Pl.Type == TEXT("rect") || Pl.Type == TEXT("tube") ? CVarTownRemodelLightRect.GetValueOnGameThread() : CVarTownRemodelLight.GetValueOnGameThread();
+   L.Base = Pl.Lumens * K * Share; L.K = K;
+   if (ULocalLightComponent* C = L.Light.Get()) { C->SetIntensity(float(L.Base)); C->SetVisibility(K > .001); }
   }
   for (const FGlowRt& G : B.Glows)
    if (UMaterialInstanceDynamic* Mid = G.Mid.Get())
    {
     const double K = G.Group.StartsWith(TEXT("room:")) ? RoomK.FindRef(G.Group.Mid(5), 1.) : LevelOf(B, G.Group, false, Hour, Dark);
-    Mid->SetVectorParameterValue(TEXT("EmissiveFactor"), G.Base * float(K) * CVarTownRemodelGlow.GetValueOnGameThread());
+    const_cast<FGlowRt&>(G).Now = G.Base * float(K) * CVarTownRemodelGlow.GetValueOnGameThread();
+    Mid->SetVectorParameterValue(TEXT("EmissiveFactor"), G.Now);
+       }
+     }
+
+ // The flicker curves (LUMEN.md 6): deterministic from the light's phase and the game's own running time (a paused game, a still light).
+ double FlickerAt(const FString& Name, double T)
+ {
+  const auto Hash = [](double X) { return FMath::Frac(FMath::Sin(X * 12.9898) * 43758.5453); };
+  if (Name == TEXT("tube")) return AS47Props::TubeAt(T);
+  if (Name == TEXT("dying"))
+  {
+   // holds at 0.55, surges to full for a tenth of a second, then cuts out for 0.3 to 2 s; a new cycle every seven seconds
+   const double Cycle = FMath::FloorToDouble(T / 7), Pc = T - Cycle * 7, Cut = .3 + 1.7 * Hash(Cycle);
+   return Pc < .1 ? 1. : Pc < .1 + Cut ? 0. : .55;
+  }
+  if (Name == TEXT("neon"))
+  {
+   const double Cycle = FMath::FloorToDouble(T / 45), Pc = T - Cycle * 45;
+   if (Pc > 20 + 20 * Hash(Cycle) && Pc < 20.25 + 20 * Hash(Cycle)) return .3;
+   return 1 - .06 * Hash(FMath::FloorToDouble(T * 40));
+  }
+  return 1;
+ }
+ double FlickerClock = 0;
+ // The moths of every standing building: the eight nearest lit lamps within 60 m of the player swarm (NIAGARA.md budget), by the
+ // canopy's rule (none by day, in rain, in a strong wind; half on low effects).
+ void DriveFx(US47Main* M)
+ {
+  const FVector Eye = M->Player ? FVector(M->Player->Pos.X, M->Player->FloorY, M->Player->Pos.Z) : FVector::ZeroVector;
+  TArray<TPair<double, FFxRt*>> Near;
+  for (auto& Pair : Built)
+  {
+   FBuilt& B = Pair.Value;
+   if (!B.bOn) continue;
+   for (FFxRt& X : B.Fx)
+   {
+    const FLightRt* L = B.Lights.IsValidIndex(X.Light) ? &B.Lights[X.Light] : nullptr;
+    const UNiagaraComponent* C = X.C.Get();
+    if (!L || !C) continue;
+    const double D = FVector::Dist(S47Three::ToThree(C->GetComponentLocation()), Eye);
+    if (L->K > .02 && D < 60) Near.Emplace(D, &X);
    }
+  }
+  Near.Sort([](const TPair<double, FFxRt*>& A, const TPair<double, FFxRt*>& B) { return A.Key < B.Key; });
+  TSet<FFxRt*> Want; for (int32 I = 0; I < Near.Num() && I < 8; ++I) Want.Add(Near[I].Value);
+  const S47Weather::FLive& Live = S47Weather::Live();
+  const bool bLow = M->Flow && M->Flow->Graphics.Effects == 0;
+  for (auto& Pair : Built)
+   for (FFxRt& X : Pair.Value.Fx)
+   {
+    UNiagaraComponent* C = X.C.Get();
+    if (!C) continue;
+    FS47StationInsects::FIn In;
+    In.Lit = Pair.Value.Lights.IsValidIndex(X.Light) ? Pair.Value.Lights[X.Light].K : 0; In.bLow = bLow;
+    if (Live.bOn) { In.Wind = Live.Wind; In.Rain = Live.Rain; In.Dust = Live.Dust; }
+    const bool bNow = Want.Contains(&X) && FS47StationInsects::InsectRate(In) > 0;
+    if (bNow != X.bOn) { X.bOn = bNow; if (bNow) C->Activate(true); else C->Deactivate(); }
+    if (bNow) S47Moths::Drive(C, In, S47Moths::LampShare(false));
+   }
+ }
+ void Flicker(US47Main* M)
+ {
+  if (LightMode() != 1) return;
+  if (!M->bPausedByMenu) FlickerClock += FApp::GetDeltaTime();
+  for (auto& Pair : Built)
+  {
+   FBuilt& B = Pair.Value;
+   if (!B.bOn) continue;
+   for (const FLightRt& L : B.Lights)
+   {
+    const FLight& Pl = B.Plan.Lights[L.Plan];
+    if (Pl.Flicker.IsEmpty() || Pl.Flicker == TEXT("hum") || L.Base <= 0) continue;
+    const double K = FlickerAt(Pl.Flicker, FlickerClock + L.Phase);
+    if (ULocalLightComponent* C = L.Light.Get()) C->SetIntensity(float(L.Base * K));
+    if (!Pl.GlowSlot.IsEmpty()) for (const FGlowRt& G : B.Glows) if (G.Slot == Pl.GlowSlot) if (UMaterialInstanceDynamic* Mid = G.Mid.Get()) Mid->SetVectorParameterValue(TEXT("EmissiveFactor"), G.Now * float(K));
+   }
+  }
  }
 
  TSet<FString> Asked()
@@ -638,6 +941,8 @@ void Update(US47Main* M)
  const double Hour = M->Story ? FMath::Fmod(M->Story->Clock() / 3600., 24.) : 12;
  double Lamp = 0; for (const auto& Pair : Built) if (Pair.Value.bOn) Lamp += S47CalicheAccess::LampLevel(Pair.Value.Plan.D->Access);
  const bool bAir = OnAirNow();
+ Flicker(M);
+ DriveFx(M);
  if (Dark == LastDark && FMath::Abs(Hour - LastHour) < 1. / 60 && Lamp == LastLamp && bAir == bLastAir) return;
  LastDark = Dark; LastHour = Hour; LastLamp = Lamp; bLastAir = bAir;
  for (auto& Pair : Built) if (Pair.Value.bOn) ApplyLights(M, Pair.Value);
@@ -661,6 +966,7 @@ bool MainDoorLocked(const FString& AccessId)
  return B && B->Doors.IsValidIndex(B->Main) && Locked(*B, B->Plan.Doors[B->Doors[B->Main].Plan]);
 }
 
+namespace { void DayCheck(const FPlan& P, TFunctionRef<void(bool, const FString&)> Check); }
 bool WorldTest(US47Main* M, TArray<FString>& Lines)
 {
  int32 Checks = 0, Bad = 0;
@@ -728,10 +1034,24 @@ bool WorldTest(US47Main* M, TArray<FString>& Lines)
    }
    Check(bAll, FString::Printf(TEXT("%s door %s: opening and shutting it does not switch exactly one walk box %s, or a leaf has no mesh"), *P.Id, *Pd.Id, *Box));
   }
+  // The day's walk inside (S47TownDay): each NPC spot reached from its node in a straight clear line, each edge clear of walls.
+  DayCheck(P, Check);
   Lines.Add(FString::Printf(TEXT("town remodel test: %s (contract %s): %d rooms, %d flights, %d landings, %d spots, %d doors tried"), *P.Id, *P.Revision, P.Rooms.Num(), P.Flights.Num(), P.Landings.Num(), P.Spots.Num(), B.Doors.Num()));
  }
  Lines.Add(FString::Printf(TEXT("%s town remodel test: %d checks, %d failed"), Bad ? TEXT("FAIL") : TEXT("PASS"), Checks, Bad));
  return Bad == 0;
+}
+
+TArray<FLightCount> LightCounts()
+{
+ TArray<FLightCount> Out;
+ for (const auto& Pair : Built)
+ {
+  if (!Pair.Value.bOn) continue;
+  FLightCount& N = Out.AddDefaulted_GetRef(); N.Id = Pair.Key; N.Glows = Pair.Value.Glows.Num();
+  for (const FLightRt& L : Pair.Value.Lights) if (const ULocalLightComponent* C = L.Light.Get(); C && C->IsVisible() && C->Intensity > 0) { ++N.Lit; N.Shadowed += C->CastShadows ? 1 : 0; }
+ }
+ return Out;
 }
 
 void PoseMainDoor(const FString& AccessId, double K)
@@ -831,6 +1151,24 @@ namespace
    if (P.Clear(N.X, N.Y, N.X, N.Y, N.Floor, .3)) Out.Add(N);
   }
   return Out;
+ }
+}
+
+namespace
+{
+ void DayCheck(const FPlan& P, TFunctionRef<void(bool, const FString&)> Check)
+ {
+  const TArray<FWalkNode> Ns = WalkNodes(P);
+  for (const FSpot& S : P.Spots)
+  {
+   if (!S.bNpc) continue;
+   const FRoom* R = P.Room(S.Room);
+   if (!R || FMath::Abs(R->Floor) > .3) continue;
+   FDaySpot D;
+   if (!DaySpot(P.Id, S.Id, D)) { Check(false, FString::Printf(TEXT("%s NPC spot %s: no node of the day's walk in its room %s"), *P.Id, *S.Id, *S.Room)); continue; }
+   const FWalkNode* N = Ns.FindByPredicate([&D](const FWalkNode& K) { return K.Id == D.Via; });
+   Check(N && P.Clear(N->X, N->Y, S.X, S.Y, R->Floor, 0), FString::Printf(TEXT("%s NPC spot %s: the last walk from %s is not clear (a wall or furniture across it)"), *P.Id, *S.Id, *D.Via));
+  }
  }
 }
 

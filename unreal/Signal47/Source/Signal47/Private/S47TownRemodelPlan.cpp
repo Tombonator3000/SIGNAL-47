@@ -226,11 +226,13 @@ bool FPlan::Load(const FString& InId, FString& Why, bool& bMissing, bool bForced
   FGroundProp G; G.Id = S47J::Str(O, TEXT("id")); G.Part = S47J::Str(O, TEXT("part")); Vec2(O, TEXT("at"), G.X, G.Y); G.Yaw = S47J::Num(O, TEXT("yaw_deg")); G.bRect = Box(O, TEXT("rect"), G.R);
   Ground.Add(G);
  }
- for (const FJ& O : Rows(J, TEXT("parts"))) Parts.Add({ S47J::Str(O, TEXT("name")), S47J::Str(O, TEXT("role")), S47J::Strs(O, TEXT("materials")) });
+ // (a decal sheet: role "dirt", or a fixtures part with "dirt": true as the checker had no dirt role before the look lift; the same thing)
+ for (const FJ& O : Rows(J, TEXT("parts"))) Parts.Add({ S47J::Str(O, TEXT("name")), S47J::Bool(O, TEXT("dirt")) ? FString(TEXT("dirt")) : S47J::Str(O, TEXT("role")), S47J::Strs(O, TEXT("materials")) });
  for (const FJ& O : Rows(J, TEXT("rooms")))
  {
   FRoom R; R.Id = S47J::Str(O, TEXT("id")); R.Name = S47J::Str(O, TEXT("name"), R.Id); R.Kind = S47J::Str(O, TEXT("kind"));
   Box(O, TEXT("rect"), R.R); R.Floor = S47J::Num(O, TEXT("floor")); R.Ceiling = S47J::Num(O, TEXT("ceiling"), R.Floor + 3); R.bDeadEnd = S47J::Bool(O, TEXT("dead_end"));
+  R.Lux = S47J::Num(O, TEXT("lux"), -1); R.NightLux = S47J::Num(O, TEXT("night_lux"), -1);
   Rooms.Add(R);
  }
  for (const FJ& O : Rows(J, TEXT("platforms"))) { FPlatform R; R.Id = S47J::Str(O, TEXT("id")); Box(O, TEXT("rect"), R.R); R.Z = S47J::Num(O, TEXT("z")); Platforms.Add(R); }
@@ -285,9 +287,15 @@ bool FPlan::Load(const FString& InId, FString& Why, bool& bMissing, bool bForced
   // (radio r2 wrote on: show with schedule: onair before "onair" was a value of its own: the same thing)
   if (S47J::Str(O, TEXT("schedule")) == TEXT("onair")) L.On = TEXT("onair");
   L.Lumens = S47J::Num(O, TEXT("lumens"), 400); L.Reach = S47J::Num(O, TEXT("reach"), 8); L.bShadow = S47J::Bool(O, TEXT("shadow"));
+  // (look lift: the fixture's shape; all optional, old contracts read as before)
+  { const TArray<double> Sz = S47J::Nums(O, TEXT("source")); if (Sz.Num() == 2) { L.SourceW = Sz[0]; L.SourceH = Sz[1]; } }
+  { const TArray<double> Cn = S47J::Nums(O, TEXT("cone")); if (Cn.Num() == 2) { L.ConeIn = Cn[0]; L.ConeOut = Cn[1]; } }
+  L.Radius = S47J::Num(O, TEXT("radius"), -1); L.Kelvin = S47J::Num(O, TEXT("kelvin")); L.ShadowRank = int32(S47J::Num(O, TEXT("shadow_rank"), -1));
+  L.Flicker = S47J::Str(O, TEXT("flicker")); L.Fixture = S47J::Str(O, TEXT("fixture")); L.GlowSlot = S47J::Str(O, TEXT("glow_slot"));
   Lights.Add(L);
  }
  for (const FJ& O : Rows(J, TEXT("glow"))) Glows.Add({ S47J::Str(O, TEXT("part")), S47J::Str(O, TEXT("slot")), S47J::Str(O, TEXT("group"), TEXT("always")), S47J::Num(O, TEXT("max"), 4) });
+ for (const FJ& O : Rows(J, TEXT("fx"))) { FFx X; X.Id = S47J::Str(O, TEXT("id")); X.Kind = S47J::Str(O, TEXT("kind")); X.Light = S47J::Str(O, TEXT("light")); X.Room = S47J::Str(O, TEXT("room")); X.bAt = Vec3(O, TEXT("at"), X.At); Fx.Add(X); }
  for (const FJ& O : Rows(J, TEXT("ground_links")))
  {
   FLink L; L.Id = S47J::Str(O, TEXT("id")); L.Door = S47J::Str(O, TEXT("door")); L.Dir = S47J::Str(O, TEXT("dir")); Box(O, TEXT("top"), L.Top);

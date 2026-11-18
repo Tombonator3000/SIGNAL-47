@@ -1,0 +1,1680 @@
+{
+ "_doc": "TOWN-REMODEL look lift, 18 Nov 2026. Slot family -> texture set -> master material. Read by Tools/townremodel/look_materials.py (from look/build_master_materials.py) at import. First matching family wins; match is a regex on the slot name after M_TR_<Id>_; buildings limits a family. Paths: pbr: = ~/Assets/townremodel-20261118/pbr/ (outside Git, CC0, see LICENSES.md there), tom: = Docs/Design/World/Textures_20261112/ (Tom, outside Git). UNTESTED in the engine.",
+ "version": 1,
+ "uv": {
+  "rule": "UV0 is metres (radio, feed, sheriff; contract \"uv0_units\": \"m\"): UVScale = 1 / tile_m. Cinema UV0 is already per repeat: UVScale = 1 and the modeller repeat stands until the cinema exports metres (MODELLER_NOTES).",
+  "relief": "normal and ORH may tile at their own size: ReliefRatio = tile_m / relief_tile_m",
+  "macro": "macro masks tile at 7.3 m (and 0.43 of that, rotated) so no wall repeats visibly"
+ },
+ "colour_guide": {
+  "sand": "#C4A77D",
+  "stucco": "#D8CBB0",
+  "chalk": "#E9E1CF",
+  "asphalt": "#565B57",
+  "inst_green": "#596B5B",
+  "turquoise": "#54817C",
+  "burgundy": "#843F3B",
+  "walnut": "#6E3B28",
+  "work_light": "#E1AF69",
+  "sodium": "#E07A2B"
+ },
+ "masters": {
+  "M_TR_Surface": "/Game/TownRemodel/_Look/M_TR_Surface",
+  "M_TR_SurfaceDisp": "/Game/TownRemodel/_Look/M_TR_SurfaceDisp",
+  "M_TR_Fabric": "/Game/TownRemodel/_Look/M_TR_Fabric",
+  "M_TR_Glass": "/Game/TownRemodel/_Look/M_TR_Glass",
+  "M_TR_Emissive": "/Game/TownRemodel/_Look/M_TR_Emissive",
+  "M_TR_Neon": "/Game/TownRemodel/_Look/M_TR_Neon",
+  "M_TR_MeshDecal": "/Game/TownRemodel/_Look/M_TR_MeshDecal"
+ },
+ "texture_dest": "/Game/TownRemodel/_Look/Textures",
+ "defaults": {
+  "normal_strength": 0.7,
+  "rough_scale": 0.4,
+  "rough_bias": 0.4,
+  "macro": "macro_specks",
+  "macro_color": 0.06,
+  "macro_rough": 0.08,
+  "macro_tile_m": 7.3,
+  "tint": "#FFFFFF",
+  "desaturate": 0,
+  "metallic": 0,
+  "dirt_color": "#6B5A44",
+  "dirt_strength": 0.6,
+  "wear_strength": 0.35,
+  "fade_strength": 0.25,
+  "vertex_dirt": false
+ },
+ "params": {
+  "tint": "sRGB hex multiplied on the base colour (after desaturate)",
+  "desaturate": "0..1 before the tint (1: the set only gives value, the tint the hue)",
+  "keep_row_color": "tint = the row base_color_linear from <id>-materials.json",
+  "keep_row_textures": "use the row textures (printed art, decals), not a set",
+  "keep_row_uv": "UVScale = row uv_scale",
+  "flat": "no texture set: colour + macro only",
+  "rough": "Roughness = saturate(ORH.g * rough_scale + rough_bias + (macro - .5) * macro_rough)",
+  "vertex_dirt": "only when the part exports the Dirt colour layer (contract parts[].vertex_dirt); otherwise the switch stays off",
+  "displacement_cm": "Nanite displacement magnitude, centre .5; only M_TR_SurfaceDisp and only on parts with nanite: true and displacement: true",
+  "nits": "EmissiveFactor at group level 1, in the game exposure (white paper under a room lamp is about 1)"
+ },
+ "sets": {
+  "stucco_beige": {
+   "bc": "tom:town/stucco_beige.png",
+   "tile_m": 3.0,
+   "max_size": 2048,
+   "source": "tom:town/stucco_beige.png",
+   "n": "pbr:stucco_ext/stucco_ext_normal.jpg",
+   "orh": "pbr:stucco_ext/stucco_ext_orh.png",
+   "relief_tile_m": 2.0,
+   "relief_source": "cc0:stucco_ext"
+  },
+  "stucco_white": {
+   "bc": "tom:town/stucco_white.png",
+   "tile_m": 3.0,
+   "max_size": 2048,
+   "source": "tom:town/stucco_white.png",
+   "n": "pbr:stucco_ext/stucco_ext_normal.jpg",
+   "orh": "pbr:stucco_ext/stucco_ext_orh.png",
+   "relief_tile_m": 2.0,
+   "relief_source": "cc0:stucco_ext"
+  },
+  "stucco_cream": {
+   "bc": "tom:homes/stucco_cream.png",
+   "tile_m": 3.0,
+   "max_size": 2048,
+   "source": "tom:homes/stucco_cream.png",
+   "n": "pbr:stucco_ext/stucco_ext_normal.jpg",
+   "orh": "pbr:stucco_ext/stucco_ext_orh.png",
+   "relief_tile_m": 2.0,
+   "relief_source": "cc0:stucco_ext"
+  },
+  "stucco_tan": {
+   "bc": "tom:homes/stucco_tan.png",
+   "tile_m": 3.0,
+   "max_size": 2048,
+   "source": "tom:homes/stucco_tan.png",
+   "n": "pbr:stucco_ext/stucco_ext_normal.jpg",
+   "orh": "pbr:stucco_ext/stucco_ext_orh.png",
+   "relief_tile_m": 2.0,
+   "relief_source": "cc0:stucco_ext"
+  },
+  "plaster_old": {
+   "bc": "tom:farm/plaster_int.png",
+   "tile_m": 3.0,
+   "max_size": 2048,
+   "source": "tom:farm/plaster_int.png",
+   "n": "pbr:plaster_int/plaster_int_normal.jpg",
+   "orh": "pbr:plaster_int/plaster_int_orh.png",
+   "relief_tile_m": 2.0,
+   "relief_source": "cc0:plaster_int"
+  },
+  "wall_panel_green": {
+   "bc": "tom:saro/wall_panel.png",
+   "tile_m": 2.0,
+   "max_size": 2048,
+   "source": "tom:saro/wall_panel.png",
+   "n": "pbr:plaster_int/plaster_int_normal.jpg",
+   "orh": "pbr:plaster_int/plaster_int_orh.png",
+   "relief_tile_m": 2.0,
+   "relief_source": "cc0:plaster_int"
+  },
+  "block_ext": {
+   "bc": "tom:saro/block_ext.png",
+   "tile_m": 2.4,
+   "max_size": 2048,
+   "source": "tom:saro/block_ext.png",
+   "n": "pbr:tom_derived/block_ext_normal.png",
+   "orh": "pbr:tom_derived/block_ext_orh.png",
+   "relief_tile_m": 2.4,
+   "relief_source": "derived from the base colour by look/tools/pack_and_derive.py"
+  },
+  "block_int": {
+   "bc": "tom:saro/block_int.png",
+   "tile_m": 2.4,
+   "max_size": 2048,
+   "source": "tom:saro/block_int.png",
+   "n": "pbr:tom_derived/block_int_normal.png",
+   "orh": "pbr:tom_derived/block_int_orh.png",
+   "relief_tile_m": 2.4,
+   "relief_source": "derived from the base colour by look/tools/pack_and_derive.py"
+  },
+  "concrete_tom": {
+   "bc": "tom:saro/concrete_floor.png",
+   "tile_m": 4.0,
+   "max_size": 2048,
+   "source": "tom:saro/concrete_floor.png",
+   "n": "pbr:concrete_floor/concrete_floor_normal.jpg",
+   "orh": "pbr:concrete_floor/concrete_floor_orh.png",
+   "relief_tile_m": 2.0,
+   "relief_source": "cc0:concrete_floor"
+  },
+  "concrete_pad": {
+   "bc": "tom:substation/concrete_pad.png",
+   "tile_m": 3.0,
+   "max_size": 2048,
+   "source": "tom:substation/concrete_pad.png",
+   "n": "pbr:concrete_stained/concrete_stained_normal.jpg",
+   "orh": "pbr:concrete_stained/concrete_stained_orh.png",
+   "relief_tile_m": 2.0,
+   "relief_source": "cc0:concrete_stained"
+  },
+  "roof_tar": {
+   "bc": "tom:town/roof_tar.png",
+   "tile_m": 2.0,
+   "max_size": 2048,
+   "source": "tom:town/roof_tar.png",
+   "n": "pbr:roof_tar_gravel/roof_tar_gravel_normal.jpg",
+   "orh": "pbr:roof_tar_gravel/roof_tar_gravel_orh.png",
+   "relief_tile_m": 1.5,
+   "relief_source": "cc0:roof_tar_gravel"
+  },
+  "tin_rust": {
+   "bc": "tom:town/tin_rust.png",
+   "tile_m": 1.0,
+   "max_size": 2048,
+   "source": "tom:town/tin_rust.png",
+   "n": "pbr:tom_derived/tin_rust_normal.png",
+   "orh": "pbr:tom_derived/tin_rust_orh.png",
+   "relief_tile_m": 1.0,
+   "relief_source": "derived from the base colour by look/tools/pack_and_derive.py"
+  },
+  "galvanized": {
+   "bc": "tom:saro/galvanized.png",
+   "tile_m": 1.0,
+   "max_size": 2048,
+   "source": "tom:saro/galvanized.png",
+   "n": "pbr:galvanized_mottle/galvanized_mottle_normal.jpg",
+   "orh": "pbr:galvanized_mottle/galvanized_mottle_orh.png",
+   "relief_tile_m": 1.0,
+   "relief_source": "cc0:galvanized_mottle"
+  },
+  "enamel_green": {
+   "bc": "tom:saro/enamel_green.png",
+   "tile_m": 1.0,
+   "max_size": 2048,
+   "source": "tom:saro/enamel_green.png",
+   "n": "pbr:enamel_green_worn/enamel_green_worn_normal.jpg",
+   "orh": "pbr:enamel_green_worn/enamel_green_worn_orh.png",
+   "relief_tile_m": 1.0,
+   "relief_source": "cc0:enamel_green_worn"
+  },
+  "barn_wood": {
+   "bc": "tom:farm/barn_wood.png",
+   "tile_m": 2.0,
+   "max_size": 2048,
+   "source": "tom:farm/barn_wood.png",
+   "n": "pbr:tom_derived/barn_wood_normal.png",
+   "orh": "pbr:tom_derived/barn_wood_orh.png",
+   "relief_tile_m": 2.0,
+   "relief_source": "derived from the base colour by look/tools/pack_and_derive.py"
+  },
+  "plank_floor_tom": {
+   "bc": "tom:farm/plank_floor.png",
+   "tile_m": 2.0,
+   "max_size": 2048,
+   "source": "tom:farm/plank_floor.png",
+   "n": "pbr:tom_derived/plank_floor_normal.png",
+   "orh": "pbr:tom_derived/plank_floor_orh.png",
+   "relief_tile_m": 2.0,
+   "relief_source": "derived from the base colour by look/tools/pack_and_derive.py"
+  },
+  "clapboard": {
+   "bc": "tom:town/clapboard_white.png",
+   "tile_m": 1.5,
+   "max_size": 2048,
+   "source": "tom:town/clapboard_white.png",
+   "n": "pbr:tom_derived/clapboard_white_normal.png",
+   "orh": "pbr:tom_derived/clapboard_white_orh.png",
+   "relief_tile_m": 1.5,
+   "relief_source": "derived from the base colour by look/tools/pack_and_derive.py"
+  },
+  "terrazzo_tom": {
+   "bc": "tom:town/terrazzo.png",
+   "tile_m": 1.5,
+   "max_size": 2048,
+   "source": "tom:town/terrazzo.png",
+   "n": "pbr:terrazzo_fine/terrazzo_fine_normal.jpg",
+   "orh": "pbr:terrazzo_fine/terrazzo_fine_orh.png",
+   "relief_tile_m": 1.0,
+   "relief_source": "cc0:terrazzo_fine"
+  },
+  "linoleum_tom": {
+   "bc": "tom:farm/linoleum.png",
+   "tile_m": 1.2,
+   "max_size": 2048,
+   "source": "tom:farm/linoleum.png",
+   "n": "pbr:linoleum/linoleum_normal.jpg",
+   "orh": "pbr:linoleum/linoleum_orh.png",
+   "relief_tile_m": 1.0,
+   "relief_source": "cc0:linoleum"
+  },
+  "vct": {
+   "bc": "tom:saro/vct_floor.png",
+   "tile_m": 1.2,
+   "max_size": 2048,
+   "source": "tom:saro/vct_floor.png",
+   "n": "pbr:tom_derived/vct_floor_normal.png",
+   "orh": "pbr:tom_derived/vct_floor_orh.png",
+   "relief_tile_m": 1.2,
+   "relief_source": "derived from the base colour by look/tools/pack_and_derive.py"
+  },
+  "vct_tan": {
+   "bc": "tom:school/vct_school.png",
+   "tile_m": 1.2,
+   "max_size": 2048,
+   "source": "tom:school/vct_school.png",
+   "n": "pbr:tom_derived/vct_school_normal.png",
+   "orh": "pbr:tom_derived/vct_school_orh.png",
+   "relief_tile_m": 1.2,
+   "relief_source": "derived from the base colour by look/tools/pack_and_derive.py"
+  },
+  "tile_green_cream": {
+   "bc": "tom:town/tile_green_cream.png",
+   "tile_m": 1.2,
+   "max_size": 2048,
+   "source": "tom:town/tile_green_cream.png",
+   "n": "pbr:tom_derived/tile_green_cream_normal.png",
+   "orh": "pbr:tom_derived/tile_green_cream_orh.png",
+   "relief_tile_m": 1.2,
+   "relief_source": "derived from the base colour by look/tools/pack_and_derive.py"
+  },
+  "ceiling_tile_tom": {
+   "bc": "tom:saro/ceiling_tile.png",
+   "tile_m": 1.2,
+   "max_size": 2048,
+   "source": "tom:saro/ceiling_tile.png",
+   "n": "pbr:tom_derived/ceiling_tile_normal.png",
+   "orh": "pbr:tom_derived/ceiling_tile_orh.png",
+   "relief_tile_m": 1.2,
+   "relief_source": "derived from the base colour by look/tools/pack_and_derive.py"
+  },
+  "asphalt_tom": {
+   "bc": "tom:road/parking.png",
+   "tile_m": 3.0,
+   "max_size": 2048,
+   "source": "tom:road/parking.png",
+   "n": "pbr:asphalt/asphalt_normal.jpg",
+   "orh": "pbr:asphalt/asphalt_orh.png",
+   "relief_tile_m": 2.0,
+   "relief_source": "cc0:asphalt"
+  },
+  "gravel_tom": {
+   "bc": "tom:substation/gravel.png",
+   "tile_m": 1.0,
+   "max_size": 2048,
+   "source": "tom:substation/gravel.png",
+   "n": "pbr:gravel/gravel_normal.jpg",
+   "orh": "pbr:gravel/gravel_orh.png",
+   "relief_tile_m": 1.0,
+   "relief_source": "cc0:gravel"
+  },
+  "door_green": {
+   "bc": "tom:doors/wood_door.png",
+   "tile_m": [
+    1.0,
+    2.0
+   ],
+   "max_size": 2048,
+   "source": "tom:doors/wood_door.png",
+   "n": "pbr:wood_peeling_paint/wood_peeling_paint_normal.jpg",
+   "orh": "pbr:wood_peeling_paint/wood_peeling_paint_orh.png",
+   "relief_tile_m": 1.0,
+   "relief_source": "cc0:wood_peeling_paint"
+  },
+  "stucco_rough": {
+   "bc": "pbr:stucco_rough/stucco_rough_basecolor.jpg",
+   "n": "pbr:stucco_rough/stucco_rough_normal.jpg",
+   "orh": "pbr:stucco_rough/stucco_rough_orh.png",
+   "tile_m": 2.0,
+   "max_size": 2048,
+   "source": "cc0:stucco_rough"
+  },
+  "plaster_int": {
+   "bc": "pbr:plaster_int/plaster_int_basecolor.jpg",
+   "n": "pbr:plaster_int/plaster_int_normal.jpg",
+   "orh": "pbr:plaster_int/plaster_int_orh.png",
+   "tile_m": 2.0,
+   "max_size": 2048,
+   "source": "cc0:plaster_int"
+  },
+  "plaster_cracked": {
+   "bc": "pbr:plaster_cracked/plaster_cracked_basecolor.jpg",
+   "n": "pbr:plaster_cracked/plaster_cracked_normal.jpg",
+   "orh": "pbr:plaster_cracked/plaster_cracked_orh.png",
+   "tile_m": 2.0,
+   "max_size": 2048,
+   "source": "cc0:plaster_cracked"
+  },
+  "ceiling_plaster": {
+   "bc": "pbr:ceiling_plaster/ceiling_plaster_basecolor.jpg",
+   "n": "pbr:ceiling_plaster/ceiling_plaster_normal.jpg",
+   "orh": "pbr:ceiling_plaster/ceiling_plaster_orh.png",
+   "tile_m": 2.0,
+   "max_size": 2048,
+   "source": "cc0:ceiling_plaster"
+  },
+  "concrete_painted": {
+   "bc": "pbr:concrete_painted/concrete_painted_basecolor.jpg",
+   "n": "pbr:concrete_painted/concrete_painted_normal.jpg",
+   "orh": "pbr:concrete_painted/concrete_painted_orh.png",
+   "tile_m": 2.0,
+   "max_size": 2048,
+   "source": "cc0:concrete_painted"
+  },
+  "concrete_floor": {
+   "bc": "pbr:concrete_floor/concrete_floor_basecolor.jpg",
+   "n": "pbr:concrete_floor/concrete_floor_normal.jpg",
+   "orh": "pbr:concrete_floor/concrete_floor_orh.png",
+   "tile_m": 2.0,
+   "max_size": 2048,
+   "source": "cc0:concrete_floor"
+  },
+  "concrete_stained": {
+   "bc": "pbr:concrete_stained/concrete_stained_basecolor.jpg",
+   "n": "pbr:concrete_stained/concrete_stained_normal.jpg",
+   "orh": "pbr:concrete_stained/concrete_stained_orh.png",
+   "tile_m": 2.0,
+   "max_size": 2048,
+   "source": "cc0:concrete_stained"
+  },
+  "corrugated_tin": {
+   "bc": "pbr:corrugated_tin/corrugated_tin_basecolor.jpg",
+   "n": "pbr:corrugated_tin/corrugated_tin_normal.jpg",
+   "orh": "pbr:corrugated_tin/corrugated_tin_orh.png",
+   "tile_m": 2.0,
+   "max_size": 4096,
+   "source": "cc0:corrugated_tin",
+   "height_png16": true
+  },
+  "corrugated_rust": {
+   "bc": "pbr:corrugated_rust/corrugated_rust_basecolor.jpg",
+   "n": "pbr:corrugated_rust/corrugated_rust_normal.jpg",
+   "orh": "pbr:corrugated_rust/corrugated_rust_orh.png",
+   "tile_m": 2.0,
+   "max_size": 2048,
+   "source": "cc0:corrugated_rust"
+  },
+  "metal_rusted": {
+   "bc": "pbr:metal_rusted/metal_rusted_basecolor.jpg",
+   "n": "pbr:metal_rusted/metal_rusted_normal.jpg",
+   "orh": "pbr:metal_rusted/metal_rusted_orh.png",
+   "tile_m": 1.0,
+   "max_size": 2048,
+   "source": "cc0:metal_rusted"
+  },
+  "steel_painted": {
+   "bc": "pbr:steel_painted/steel_painted_basecolor.jpg",
+   "n": "pbr:steel_painted/steel_painted_normal.jpg",
+   "orh": "pbr:steel_painted/steel_painted_orh.png",
+   "tile_m": 1.0,
+   "max_size": 2048,
+   "source": "cc0:steel_painted"
+  },
+  "enamel_chipped": {
+   "bc": "pbr:enamel_chipped/enamel_chipped_basecolor.jpg",
+   "n": "pbr:enamel_chipped/enamel_chipped_normal.jpg",
+   "orh": "pbr:enamel_chipped/enamel_chipped_orh.png",
+   "tile_m": 1.0,
+   "max_size": 2048,
+   "source": "cc0:enamel_chipped"
+  },
+  "enamel_red": {
+   "bc": "pbr:enamel_red_scratched/enamel_red_scratched_basecolor.jpg",
+   "n": "pbr:enamel_red_scratched/enamel_red_scratched_normal.jpg",
+   "orh": "pbr:enamel_red_scratched/enamel_red_scratched_orh.png",
+   "tile_m": 1.0,
+   "max_size": 2048,
+   "source": "cc0:enamel_red_scratched"
+  },
+  "enamel_crinkle": {
+   "bc": "pbr:enamel_crinkle/enamel_crinkle_basecolor.jpg",
+   "n": "pbr:enamel_crinkle/enamel_crinkle_normal.jpg",
+   "orh": "pbr:enamel_crinkle/enamel_crinkle_orh.png",
+   "tile_m": 0.25,
+   "max_size": 2048,
+   "source": "cc0:enamel_crinkle"
+  },
+  "bakelite": {
+   "bc": "pbr:bakelite/bakelite_basecolor.jpg",
+   "n": "pbr:bakelite/bakelite_normal.jpg",
+   "orh": "pbr:bakelite/bakelite_orh.png",
+   "tile_m": 0.3,
+   "max_size": 2048,
+   "source": "cc0:bakelite"
+  },
+  "paint_brushed": {
+   "bc": "pbr:paint_brushed/paint_brushed_basecolor.jpg",
+   "n": "pbr:paint_brushed/paint_brushed_normal.jpg",
+   "orh": "pbr:paint_brushed/paint_brushed_orh.png",
+   "tile_m": 0.6,
+   "max_size": 2048,
+   "source": "cc0:paint_brushed"
+  },
+  "boards_weathered": {
+   "bc": "pbr:boards_weathered/boards_weathered_basecolor.jpg",
+   "n": "pbr:boards_weathered/boards_weathered_normal.jpg",
+   "orh": "pbr:boards_weathered/boards_weathered_orh.png",
+   "tile_m": 2.0,
+   "max_size": 2048,
+   "source": "cc0:boards_weathered"
+  },
+  "boards_painted": {
+   "bc": "pbr:boards_painted/boards_painted_basecolor.jpg",
+   "n": "pbr:boards_painted/boards_painted_normal.jpg",
+   "orh": "pbr:boards_painted/boards_painted_orh.png",
+   "tile_m": 2.0,
+   "max_size": 2048,
+   "source": "cc0:boards_painted"
+  },
+  "wood_peeling_paint": {
+   "bc": "pbr:wood_peeling_paint/wood_peeling_paint_basecolor.jpg",
+   "n": "pbr:wood_peeling_paint/wood_peeling_paint_normal.jpg",
+   "orh": "pbr:wood_peeling_paint/wood_peeling_paint_orh.png",
+   "tile_m": 1.0,
+   "max_size": 2048,
+   "source": "cc0:wood_peeling_paint"
+  },
+  "plank_floor": {
+   "bc": "pbr:plank_floor/plank_floor_basecolor.jpg",
+   "n": "pbr:plank_floor/plank_floor_normal.jpg",
+   "orh": "pbr:plank_floor/plank_floor_orh.png",
+   "tile_m": 2.0,
+   "max_size": 2048,
+   "source": "cc0:plank_floor"
+  },
+  "panel_veneer": {
+   "bc": "pbr:panel_veneer/panel_veneer_basecolor.jpg",
+   "n": "pbr:panel_veneer/panel_veneer_normal.jpg",
+   "orh": "pbr:panel_veneer/panel_veneer_orh.png",
+   "tile_m": 1.2,
+   "max_size": 2048,
+   "source": "cc0:panel_veneer"
+  },
+  "panel_grooved": {
+   "bc": "pbr:panel_grooved/panel_grooved_basecolor.jpg",
+   "n": "pbr:panel_grooved/panel_grooved_normal.jpg",
+   "orh": "pbr:panel_grooved/panel_grooved_orh.png",
+   "tile_m": 1.2,
+   "max_size": 2048,
+   "source": "cc0:panel_grooved"
+  },
+  "wood_walnut": {
+   "bc": "pbr:wood_walnut/wood_walnut_basecolor.jpg",
+   "n": "pbr:wood_walnut/wood_walnut_normal.jpg",
+   "orh": "pbr:wood_walnut/wood_walnut_orh.png",
+   "tile_m": 1.0,
+   "max_size": 2048,
+   "source": "cc0:wood_walnut"
+  },
+  "plywood": {
+   "bc": "pbr:plywood/plywood_basecolor.jpg",
+   "n": "pbr:plywood/plywood_normal.jpg",
+   "orh": "pbr:plywood/plywood_orh.png",
+   "tile_m": 1.2,
+   "max_size": 2048,
+   "source": "cc0:plywood"
+  },
+  "wood_desk_worn": {
+   "bc": "pbr:wood_desk_worn/wood_desk_worn_basecolor.jpg",
+   "n": "pbr:wood_desk_worn/wood_desk_worn_normal.jpg",
+   "orh": "pbr:wood_desk_worn/wood_desk_worn_orh.png",
+   "tile_m": 1.5,
+   "max_size": 2048,
+   "source": "cc0:wood_desk_worn"
+  },
+  "carpet_red": {
+   "bc": "pbr:carpet_red/carpet_red_basecolor.jpg",
+   "n": "pbr:carpet_red/carpet_red_normal.jpg",
+   "orh": "pbr:carpet_red/carpet_red_orh.png",
+   "tile_m": 1.0,
+   "max_size": 2048,
+   "source": "cc0:carpet_red"
+  },
+  "carpet_blue_grey": {
+   "bc": "pbr:carpet_blue_grey/carpet_blue_grey_basecolor.jpg",
+   "n": "pbr:carpet_blue_grey/carpet_blue_grey_normal.jpg",
+   "orh": "pbr:carpet_blue_grey/carpet_blue_grey_orh.png",
+   "tile_m": 1.0,
+   "max_size": 2048,
+   "source": "cc0:carpet_blue_grey"
+  },
+  "carpet_shag": {
+   "bc": "pbr:carpet_shag/carpet_shag_basecolor.jpg",
+   "n": "pbr:carpet_shag/carpet_shag_normal.jpg",
+   "orh": "pbr:carpet_shag/carpet_shag_orh.png",
+   "tile_m": 1.0,
+   "max_size": 2048,
+   "source": "cc0:carpet_shag"
+  },
+  "velvet": {
+   "bc": "pbr:velvet/velvet_basecolor.jpg",
+   "n": "pbr:velvet/velvet_normal.jpg",
+   "orh": "pbr:velvet/velvet_orh.png",
+   "tile_m": 0.5,
+   "max_size": 2048,
+   "source": "cc0:velvet"
+  },
+  "fabric_wool": {
+   "bc": "pbr:fabric_wool/fabric_wool_basecolor.jpg",
+   "n": "pbr:fabric_wool/fabric_wool_normal.jpg",
+   "orh": "pbr:fabric_wool/fabric_wool_orh.png",
+   "tile_m": 0.3,
+   "max_size": 2048,
+   "source": "cc0:fabric_wool"
+  },
+  "burlap": {
+   "bc": "pbr:burlap/burlap_basecolor.jpg",
+   "n": "pbr:burlap/burlap_normal.jpg",
+   "orh": "pbr:burlap/burlap_orh.png",
+   "tile_m": 0.25,
+   "max_size": 2048,
+   "source": "cc0:burlap"
+  },
+  "vinyl_burgundy": {
+   "bc": "pbr:vinyl_burgundy/vinyl_burgundy_basecolor.jpg",
+   "n": "pbr:vinyl_burgundy/vinyl_burgundy_normal.jpg",
+   "orh": "pbr:vinyl_burgundy/vinyl_burgundy_orh.png",
+   "tile_m": 0.6,
+   "max_size": 2048,
+   "source": "cc0:vinyl_burgundy"
+  },
+  "leather_brown": {
+   "bc": "pbr:leather_brown/leather_brown_basecolor.jpg",
+   "n": "pbr:leather_brown/leather_brown_normal.jpg",
+   "orh": "pbr:leather_brown/leather_brown_orh.png",
+   "tile_m": 0.6,
+   "max_size": 2048,
+   "source": "cc0:leather_brown"
+  },
+  "terrazzo_cream": {
+   "bc": "pbr:terrazzo_cream/terrazzo_cream_basecolor.jpg",
+   "n": "pbr:terrazzo_cream/terrazzo_cream_normal.jpg",
+   "orh": "pbr:terrazzo_cream/terrazzo_cream_orh.png",
+   "tile_m": 1.0,
+   "max_size": 2048,
+   "source": "cc0:terrazzo_cream"
+  },
+  "terrazzo_fine": {
+   "bc": "pbr:terrazzo_fine/terrazzo_fine_basecolor.jpg",
+   "n": "pbr:terrazzo_fine/terrazzo_fine_normal.jpg",
+   "orh": "pbr:terrazzo_fine/terrazzo_fine_orh.png",
+   "tile_m": 1.0,
+   "max_size": 2048,
+   "source": "cc0:terrazzo_fine"
+  },
+  "linoleum": {
+   "bc": "pbr:linoleum/linoleum_basecolor.jpg",
+   "n": "pbr:linoleum/linoleum_normal.jpg",
+   "orh": "pbr:linoleum/linoleum_orh.png",
+   "tile_m": 1.0,
+   "max_size": 2048,
+   "source": "cc0:linoleum"
+  },
+  "ceiling_tile": {
+   "bc": "pbr:ceiling_tile/ceiling_tile_basecolor.jpg",
+   "n": "pbr:ceiling_tile/ceiling_tile_normal.jpg",
+   "orh": "pbr:ceiling_tile/ceiling_tile_orh.png",
+   "tile_m": 1.2,
+   "max_size": 2048,
+   "source": "cc0:ceiling_tile"
+  },
+  "asphalt": {
+   "bc": "pbr:asphalt/asphalt_basecolor.jpg",
+   "n": "pbr:asphalt/asphalt_normal.jpg",
+   "orh": "pbr:asphalt/asphalt_orh.png",
+   "tile_m": 2.0,
+   "max_size": 2048,
+   "source": "cc0:asphalt"
+  },
+  "gravel": {
+   "bc": "pbr:gravel/gravel_basecolor.jpg",
+   "n": "pbr:gravel/gravel_normal.jpg",
+   "orh": "pbr:gravel/gravel_orh.png",
+   "tile_m": 1.0,
+   "max_size": 2048,
+   "source": "cc0:gravel"
+  },
+  "roof_tar_gravel": {
+   "bc": "pbr:roof_tar_gravel/roof_tar_gravel_basecolor.jpg",
+   "n": "pbr:roof_tar_gravel/roof_tar_gravel_normal.jpg",
+   "orh": "pbr:roof_tar_gravel/roof_tar_gravel_orh.png",
+   "tile_m": 1.5,
+   "max_size": 2048,
+   "source": "cc0:roof_tar_gravel"
+  },
+  "paper_kraft": {
+   "bc": "pbr:paper_kraft/paper_kraft_basecolor.jpg",
+   "n": "pbr:paper_kraft/paper_kraft_normal.jpg",
+   "orh": "pbr:paper_kraft/paper_kraft_orh.png",
+   "tile_m": 0.4,
+   "max_size": 2048,
+   "source": "cc0:paper_kraft"
+  },
+  "cardboard": {
+   "bc": "pbr:cardboard/cardboard_basecolor.jpg",
+   "n": "pbr:cardboard/cardboard_normal.jpg",
+   "orh": "pbr:cardboard/cardboard_orh.png",
+   "tile_m": 0.5,
+   "max_size": 2048,
+   "source": "cc0:cardboard"
+  },
+  "cardboard_worn": {
+   "bc": "pbr:cardboard_worn/cardboard_worn_basecolor.jpg",
+   "n": "pbr:cardboard_worn/cardboard_worn_normal.jpg",
+   "orh": "pbr:cardboard_worn/cardboard_worn_orh.png",
+   "tile_m": 0.5,
+   "max_size": 2048,
+   "source": "cc0:cardboard_worn"
+  },
+  "cork": {
+   "bc": "pbr:cork/cork_basecolor.jpg",
+   "n": "pbr:cork/cork_normal.jpg",
+   "orh": "pbr:cork/cork_orh.png",
+   "tile_m": 0.5,
+   "max_size": 2048,
+   "source": "cc0:cork"
+  },
+  "chalkboard": {
+   "bc": "tom:school/chalkboard.png",
+   "tile_m": [
+    2.0,
+    1.0
+   ],
+   "max_size": 2048,
+   "source": "tom:school/chalkboard.png"
+  },
+  "carpet_1930s": {
+   "bc": "codex:cinema/T_TR_Cinema_Carpet1930s_BC.png",
+   "n": "pbr:carpet_red/carpet_red_normal.jpg",
+   "orh": "pbr:carpet_red/carpet_red_orh.png",
+   "tile_m": 1.2,
+   "relief_tile_m": 1.0,
+   "max_size": 2048,
+   "source": "Codex 18 Nov (codex-textures/cinema), pile relief cc0:carpet_red"
+  },
+  "burlap_codex": {
+   "bc": "codex:feed/T_TR_Feed_BurlapSack_BC.png",
+   "n": "pbr:burlap/burlap_normal.jpg",
+   "orh": "pbr:burlap/burlap_orh.png",
+   "tile_m": 0.5,
+   "relief_tile_m": 0.25,
+   "max_size": 1024,
+   "source": "Codex 18 Nov (codex-textures/feed), weave relief cc0:burlap"
+  }
+ },
+ "masks": {
+  "macro_streaks": {
+   "tex": "pbr:imperfect_streaks/imperfect_streaks_basecolor.jpg",
+   "source": "cc0:imperfect_streaks"
+  },
+  "macro_specks": {
+   "tex": "pbr:imperfect_specks/imperfect_specks_basecolor.jpg",
+   "source": "cc0:imperfect_specks"
+  },
+  "drips": {
+   "tex": "pbr:imperfect_drips/imperfect_drips_basecolor.jpg",
+   "source": "cc0:imperfect_drips"
+  },
+  "smear": {
+   "tex": "pbr:smear/smear_basecolor.jpg",
+   "source": "cc0:smear"
+  },
+  "fingerprints": {
+   "tex": "pbr:fingerprints/fingerprints_basecolor.jpg",
+   "source": "cc0:fingerprints"
+  },
+  "scratches": {
+   "tex": "pbr:scratches/scratches_basecolor.jpg",
+   "source": "cc0:scratches"
+  }
+ },
+ "families": [
+  {
+   "match": "^(?:(Glass|WireGlass)|DarkGlass|GlassDusty|ScreenMesh)$",
+   "master": "M_TR_Glass",
+   "dirt_mask": "macro_streaks",
+   "prints_mask": "fingerprints",
+   "opacity_clear": 0.1,
+   "opacity_dirty": 0.55,
+   "dirt": 0.45,
+   "roughness": 0.06,
+   "tint": "#C9D6CF",
+   "nanite": false,
+   "note": "WireGlass: the wire stays geometry or a masked overlay slot; glass itself is this material"
+  },
+  {
+   "match": "^Mirror$",
+   "master": "M_TR_Surface",
+   "flat": true,
+   "metallic": 1.0,
+   "rough_bias": 0.04,
+   "rough_scale": 0,
+   "macro": "smear",
+   "macro_rough": 0.1,
+   "tint": "#D8DAD6"
+  },
+  {
+   "match": "^(NeonRed|Neon[A-Z].*)$",
+   "master": "M_TR_Neon",
+   "nits": 18,
+   "core": 0.55,
+   "off_color": "#5A4A48",
+   "nanite": false
+  },
+  {
+   "match": "^(?:(Bulb|Bulb(Shop|Office|Packing|Store|Bay))|Bulb[ABC]|BulbFlicker)$",
+   "master": "M_TR_Emissive",
+   "nits": 40,
+   "off_color": "#D9D2C0",
+   "nanite": false,
+   "note": "bare filament bulbs and marquee bulbs (cinema Bulb = marquee chase, 25 nits via lights.json)"
+  },
+  {
+   "match": "^BulbDead$",
+   "master": "M_TR_Surface",
+   "flat": true,
+   "rough_bias": 0.12,
+   "rough_scale": 0,
+   "tint": "#8C8880"
+  },
+  {
+   "match": "^(Glow.*|GlowNight|ShopNightGlow|NightGlow|BackGlow|DockGlow|PorchGlow)$",
+   "master": "M_TR_Emissive",
+   "nits": 8,
+   "off_color": "#E4E0D4",
+   "nanite": false,
+   "note": "troffer lenses, ceiling globes: the light component carries the room, the lens only has to clip to white"
+  },
+  {
+   "match": "^(DeskLamp.*|ConsoleLampGlow|DoorLampGlow|SignLampGlow|ExitLamp)$",
+   "master": "M_TR_Emissive",
+   "nits": 14,
+   "off_color": "#D9D2C0",
+   "nanite": false
+  },
+  {
+   "match": "^(OnAirGlow|OnAirLetter)$",
+   "master": "M_TR_Emissive",
+   "nits": 10,
+   "off_color": "#3A1512",
+   "nanite": false
+  },
+  {
+   "match": "^(Pilot.*|LineLamp|BeaconRed)$",
+   "master": "M_TR_Emissive",
+   "nits": 15,
+   "off_color": "#2A2A28",
+   "nanite": false
+  },
+  {
+   "match": "^(MeterGlow|MeterHood)$",
+   "master": "M_TR_Emissive",
+   "nits": 1.5,
+   "keep_row_textures": true,
+   "off_color": "#B9B09A",
+   "nanite": false
+  },
+  {
+   "match": "^(ExitGlow|AisleGlow)$",
+   "master": "M_TR_Emissive",
+   "nits": 6,
+   "off_color": "#2B3A2E",
+   "nanite": false
+  },
+  {
+   "match": "^ReaderGlow$",
+   "master": "M_TR_Emissive",
+   "nits": 4,
+   "off_color": "#D8D2C2",
+   "nanite": false,
+   "note": "marquee reader board: 3 m2 at 4 nits is about 38 lm into the street by Lumen"
+  },
+  {
+   "match": "^ScreenWhite$",
+   "master": "M_TR_Emissive",
+   "nits": 2,
+   "off_color": "#CFCBC0",
+   "nanite": false,
+   "note": "the lit screen is the hall main light during a show (12 m2 x 2 nits)"
+  },
+  {
+   "match": "^(?:(StainDecal|WearDecal|Scuff|CeilingStain|StuccoJoint|Dirt.*|WearPath|FadedPaint|Stain)|Chaff)$",
+   "master": "M_TR_MeshDecal",
+   "keep_row_textures": true,
+   "edge_mask": "macro_specks",
+   "strength": 0.8,
+   "nanite": false
+  },
+  {
+   "match": "^(SignPaint|Sign|Ghost|Prints|Wanted|CountyMap|.*Spines|FolderTabs|TapeStrip|ClockFace|Labels|FlagCloth|PosterBoard|Sacks|DoorPaint)$",
+   "master": "M_TR_Surface",
+   "keep_row_textures": true,
+   "rough_bias": 0.75,
+   "rough_scale": 0,
+   "macro": "macro_specks",
+   "macro_color": 0.06,
+   "note": "printed art stays the modeller texture; only roughness break-up is added"
+  },
+  {
+   "match": "^(Stucco|StuccoBase)$",
+   "master": "M_TR_SurfaceDisp",
+   "set": "stucco_beige",
+   "keep_row_uv": true,
+   "buildings": [
+    "radio",
+    "sheriff"
+   ],
+   "normal_strength": 0.8,
+   "rough_scale": 0.35,
+   "rough_bias": 0.62,
+   "macro": "macro_streaks",
+   "macro_color": 0.1,
+   "vertex_dirt": true,
+   "displacement_cm": 0.6,
+   "note": "v covers the wall height in these two (dusty band at the bottom), so the row uv_scale stays"
+  },
+  {
+   "match": "^(Stucco|StuccoBase)$",
+   "master": "M_TR_SurfaceDisp",
+   "set": "stucco_cream",
+   "buildings": [
+    "feed"
+   ],
+   "normal_strength": 0.8,
+   "rough_scale": 0.35,
+   "rough_bias": 0.62,
+   "macro": "macro_streaks",
+   "macro_color": 0.1,
+   "vertex_dirt": true,
+   "displacement_cm": 0.6
+  },
+  {
+   "match": "^Stucco$",
+   "master": "M_TR_SurfaceDisp",
+   "set": "stucco_tan",
+   "buildings": [
+    "cinema"
+   ],
+   "tint": "#E6D6B8",
+   "normal_strength": 0.9,
+   "rough_scale": 0.35,
+   "rough_bias": 0.6,
+   "macro": "macro_streaks",
+   "macro_color": 0.12,
+   "vertex_dirt": true,
+   "displacement_cm": 0.8,
+   "note": "Plaza: warm cream toward #D8CBB0, slightly richer than the workday buildings"
+  },
+  {
+   "match": "^StuccoDark$",
+   "master": "M_TR_SurfaceDisp",
+   "set": "stucco_tan",
+   "tint": "#A8876A",
+   "normal_strength": 0.9,
+   "rough_scale": 0.35,
+   "rough_bias": 0.6,
+   "macro": "macro_streaks",
+   "macro_color": 0.12,
+   "vertex_dirt": true,
+   "displacement_cm": 0.8
+  },
+  {
+   "match": "^StuccoTrim$",
+   "master": "M_TR_Surface",
+   "set": "stucco_white",
+   "normal_strength": 0.7,
+   "rough_scale": 0.3,
+   "rough_bias": 0.6,
+   "macro": "macro_streaks",
+   "macro_color": 0.08,
+   "vertex_dirt": true
+  },
+  {
+   "match": "^(Foundation|Coping|Sill|Concrete)$",
+   "master": "M_TR_Surface",
+   "set": "concrete_tom",
+   "normal_strength": 0.8,
+   "rough_scale": 0.4,
+   "rough_bias": 0.55,
+   "macro": "macro_specks",
+   "macro_color": 0.1,
+   "vertex_dirt": true
+  },
+  {
+   "match": "^RoofTar$",
+   "master": "M_TR_Surface",
+   "set": "roof_tar",
+   "normal_strength": 1.0,
+   "rough_scale": 0.3,
+   "rough_bias": 0.68
+  },
+  {
+   "match": "^(RoofTin|PorchTin)$",
+   "master": "M_TR_SurfaceDisp",
+   "set": "tin_rust",
+   "metallic": 0.55,
+   "normal_strength": 1.0,
+   "rough_scale": 0.6,
+   "rough_bias": 0.25,
+   "displacement_cm": 1.2,
+   "vertex_dirt": true,
+   "note": "real corrugation: 20 ribs per metre, 12 mm deep by Nanite displacement; LOD/fallback flat"
+  },
+  {
+   "match": "^(RoofTinUnder|PorchTinUnder)$",
+   "master": "M_TR_Surface",
+   "set": "tin_rust",
+   "metallic": 0.55,
+   "tint": "#8E8A82",
+   "normal_strength": 1.0,
+   "rough_scale": 0.6,
+   "rough_bias": 0.3
+  },
+  {
+   "match": "^(Galvanized|ShadeGalv|DoorSteel)$",
+   "master": "M_TR_Surface",
+   "set": "galvanized",
+   "metallic": 0.9,
+   "normal_strength": 0.5,
+   "rough_scale": 0.45,
+   "rough_bias": 0.28,
+   "macro": "macro_specks",
+   "macro_rough": 0.12
+  },
+  {
+   "match": "^(PlankWall|Skirt|DoorPlank)$",
+   "master": "M_TR_SurfaceDisp",
+   "set": "barn_wood",
+   "normal_strength": 1.0,
+   "rough_scale": 0.3,
+   "rough_bias": 0.62,
+   "displacement_cm": 0.5,
+   "vertex_dirt": true
+  },
+  {
+   "match": "^(Deck)$",
+   "master": "M_TR_Surface",
+   "set": "barn_wood",
+   "tint": "#B9AE9C",
+   "normal_strength": 1.0,
+   "rough_scale": 0.3,
+   "rough_bias": 0.6,
+   "vertex_dirt": true
+  },
+  {
+   "match": "^(GreenDoor)$",
+   "master": "M_TR_Surface",
+   "set": "door_green",
+   "keep_row_uv": true,
+   "normal_strength": 0.7,
+   "rough_scale": 0.35,
+   "rough_bias": 0.5
+  },
+  {
+   "match": "^(Plaster|HallWall|PlasterDado)$",
+   "master": "M_TR_Surface",
+   "set": "plaster_old",
+   "normal_strength": 0.5,
+   "rough_scale": 0.25,
+   "rough_bias": 0.68,
+   "macro": "macro_streaks",
+   "macro_color": 0.07,
+   "vertex_dirt": true,
+   "tint_by_building": {
+    "cinema": "#E3D3B4",
+    "sheriff": "#D9D5C2",
+    "radio": "#DDD6C0",
+    "feed": "#E9E1CF"
+   }
+  },
+  {
+   "match": "^(PlasterCeil|HallCeil)$",
+   "master": "M_TR_Surface",
+   "set": "ceiling_plaster",
+   "tint": "#E4DDCB",
+   "normal_strength": 0.6,
+   "rough_scale": 0.2,
+   "rough_bias": 0.75
+  },
+  {
+   "match": "^BlockPaint$",
+   "master": "M_TR_SurfaceDisp",
+   "set": "block_int",
+   "normal_strength": 1.0,
+   "rough_scale": 0.35,
+   "rough_bias": 0.5,
+   "displacement_cm": 0.4,
+   "vertex_dirt": true
+  },
+  {
+   "match": "^(WoodPanel|HallPanel)$",
+   "master": "M_TR_Surface",
+   "set": "panel_veneer",
+   "tint": "#8A5236",
+   "desaturate": 0.15,
+   "normal_strength": 0.6,
+   "rough_scale": 0.35,
+   "rough_bias": 0.38,
+   "note": "1970s walnut veneer toward #6E3B28; the grooves stay geometry (PanelGroove)"
+  },
+  {
+   "match": "^PanelGroove$",
+   "master": "M_TR_Surface",
+   "flat": true,
+   "tint": "#2A1A12",
+   "rough_bias": 0.7,
+   "rough_scale": 0
+  },
+  {
+   "match": "^(CeilingBoard|Wainscot)$",
+   "master": "M_TR_Surface",
+   "set": "barn_wood",
+   "tint_by_building": {
+    "feed": "#C9BEA8"
+   },
+   "normal_strength": 0.8,
+   "rough_scale": 0.3,
+   "rough_bias": 0.6
+  },
+  {
+   "match": "^(AcousticTile|CeilingTile)$",
+   "master": "M_TR_Surface",
+   "set": "ceiling_tile_tom",
+   "normal_strength": 0.8,
+   "rough_scale": 0.15,
+   "rough_bias": 0.82,
+   "macro": "macro_streaks",
+   "macro_color": 0.05,
+   "buildings": [
+    "sheriff",
+    "radio",
+    "feed"
+   ]
+  },
+  {
+   "match": "^AcousticTile$",
+   "master": "M_TR_Surface",
+   "set": "ceiling_tile",
+   "tint": "#6B4A45",
+   "normal_strength": 1.0,
+   "rough_scale": 0.15,
+   "rough_bias": 0.85,
+   "buildings": [
+    "cinema"
+   ],
+   "note": "hall acoustic tile, dark burgundy-brown so the hall goes dark"
+  },
+  {
+   "match": "^(WallTile|FloorTile|TileWC)$",
+   "master": "M_TR_Surface",
+   "set": "tile_green_cream",
+   "normal_strength": 0.9,
+   "rough_scale": 0.5,
+   "rough_bias": 0.08,
+   "macro": "smear",
+   "macro_rough": 0.15,
+   "vertex_dirt": true
+  },
+  {
+   "match": "^BlackTile$",
+   "master": "M_TR_Surface",
+   "set": "tile_green_cream",
+   "desaturate": 1.0,
+   "tint": "#1C1C1B",
+   "normal_strength": 0.9,
+   "rough_scale": 0.4,
+   "rough_bias": 0.06,
+   "macro": "smear",
+   "macro_rough": 0.15
+  },
+  {
+   "match": "^Cork$",
+   "master": "M_TR_Surface",
+   "set": "cork",
+   "normal_strength": 0.7,
+   "rough_scale": 0.2,
+   "rough_bias": 0.78
+  },
+  {
+   "match": "^Pegboard$",
+   "master": "M_TR_Surface",
+   "set": "plywood",
+   "tint": "#B89A6E",
+   "normal_strength": 0.4,
+   "rough_scale": 0.2,
+   "rough_bias": 0.7
+  },
+  {
+   "match": "^TerrazzoCream$",
+   "master": "M_TR_Surface",
+   "set": "terrazzo_cream",
+   "tint": "#E6D9BC",
+   "normal_strength": 0.3,
+   "rough_scale": 0.25,
+   "rough_bias": 0.16,
+   "macro": "smear",
+   "macro_rough": 0.18,
+   "vertex_dirt": true,
+   "note": "polished: mean roughness about 0.28, under the 0.35 Lumen reflection limit so the marquee and foyer lamps reflect"
+  },
+  {
+   "match": "^TerrazzoRed$",
+   "master": "M_TR_Surface",
+   "set": "terrazzo_fine",
+   "tint": "#9A4B43",
+   "normal_strength": 0.3,
+   "rough_scale": 0.25,
+   "rough_bias": 0.16,
+   "macro": "smear",
+   "macro_rough": 0.18,
+   "vertex_dirt": true
+  },
+  {
+   "match": "^(FloorConcrete|HallFloor|Threshold)$",
+   "master": "M_TR_Surface",
+   "set": "concrete_tom",
+   "normal_strength": 0.7,
+   "rough_scale": 0.45,
+   "rough_bias": 0.38,
+   "macro": "macro_specks",
+   "macro_color": 0.08,
+   "vertex_dirt": true
+  },
+  {
+   "match": "^FloorPlank$",
+   "master": "M_TR_Surface",
+   "set": "plank_floor_tom",
+   "normal_strength": 0.9,
+   "rough_scale": 0.4,
+   "rough_bias": 0.36,
+   "macro": "smear",
+   "macro_rough": 0.12,
+   "vertex_dirt": true
+  },
+  {
+   "match": "^FloorVCT$",
+   "master": "M_TR_Surface",
+   "set": "vct",
+   "normal_strength": 0.5,
+   "rough_scale": 0.45,
+   "rough_bias": 0.14,
+   "macro": "smear",
+   "macro_rough": 0.2,
+   "vertex_dirt": true,
+   "note": "waxed VCT: streaky roughness 0.2..0.5, reflects the troffers"
+  },
+  {
+   "match": "^FloorVCTTan$",
+   "master": "M_TR_Surface",
+   "set": "vct_tan",
+   "normal_strength": 0.5,
+   "rough_scale": 0.45,
+   "rough_bias": 0.14,
+   "macro": "smear",
+   "macro_rough": 0.2,
+   "vertex_dirt": true
+  },
+  {
+   "match": "^Linoleum$",
+   "master": "M_TR_Surface",
+   "set": "linoleum_tom",
+   "normal_strength": 0.4,
+   "rough_scale": 0.4,
+   "rough_bias": 0.2,
+   "macro": "smear",
+   "macro_rough": 0.18,
+   "vertex_dirt": true
+  },
+  {
+   "match": "^Carpet$",
+   "master": "M_TR_Fabric",
+   "set": "carpet_1930s",
+   "buildings": [
+    "cinema"
+   ],
+   "tint": "#FFFFFF",
+   "fuzz": "#A8605A",
+   "cloth": 0.7,
+   "normal_strength": 1.0,
+   "rough_bias": 0.9,
+   "rough_scale": 0.1,
+   "vertex_dirt": true
+  },
+  {
+   "match": "^Carpet$",
+   "master": "M_TR_Fabric",
+   "set": "carpet_blue_grey",
+   "tint": "#6F7468",
+   "fuzz": "#9A9C8E",
+   "cloth": 0.6,
+   "normal_strength": 1.0,
+   "rough_bias": 0.9,
+   "rough_scale": 0.1,
+   "vertex_dirt": true,
+   "note": "radio studio: grey-green office loop pile"
+  },
+  {
+   "match": "^(DeskWood|DarkWood)$",
+   "master": "M_TR_Surface",
+   "set": "wood_walnut",
+   "tint": "#8B5A3C",
+   "normal_strength": 0.5,
+   "rough_scale": 0.35,
+   "rough_bias": 0.28,
+   "macro": "scratches",
+   "macro_rough": 0.12
+  },
+  {
+   "match": "^(Wood|WoodPale)$",
+   "master": "M_TR_Surface",
+   "set": "wood_desk_worn",
+   "normal_strength": 0.6,
+   "rough_scale": 0.35,
+   "rough_bias": 0.35,
+   "tint_by_slot": {
+    "WoodPale": "#D2B48C"
+   }
+  },
+  {
+   "match": "^(DoorWood|EntryWood|StudioDoor)$",
+   "master": "M_TR_Surface",
+   "set": "panel_veneer",
+   "tint": "#9B6A45",
+   "normal_strength": 0.5,
+   "rough_scale": 0.35,
+   "rough_bias": 0.35,
+   "macro": "fingerprints",
+   "macro_rough": 0.12
+  },
+  {
+   "match": "^(Timber|Pallet)$",
+   "master": "M_TR_Surface",
+   "set": "boards_weathered",
+   "tint": "#B39B7C",
+   "normal_strength": 1.0,
+   "rough_scale": 0.3,
+   "rough_bias": 0.62
+  },
+  {
+   "match": "^(TrimDark)$",
+   "master": "M_TR_Surface",
+   "set": "wood_walnut",
+   "tint": "#5A3524",
+   "normal_strength": 0.5,
+   "rough_scale": 0.3,
+   "rough_bias": 0.4
+  },
+  {
+   "match": "^(TrimPaint|GreenTrim)$",
+   "master": "M_TR_Surface",
+   "set": "paint_brushed",
+   "tint_by_slot": {
+    "GreenTrim": "#596B5B",
+    "TrimPaint": "#E9E1CF"
+   },
+   "normal_strength": 0.5,
+   "rough_scale": 0.3,
+   "rough_bias": 0.38,
+   "vertex_dirt": true
+  },
+  {
+   "match": "^(RackGrey|ConsoleGrey|TxEnamel|CabinetGrey|PanelGrey|PanelBlack|MicGrey)$",
+   "master": "M_TR_Surface",
+   "set": "enamel_crinkle",
+   "keep_row_color": true,
+   "desaturate": 1.0,
+   "normal_strength": 0.8,
+   "rough_scale": 0.3,
+   "rough_bias": 0.38,
+   "macro": "fingerprints",
+   "macro_rough": 0.12,
+   "note": "hammertone/crinkle equipment enamel; colour from the row base_color_linear"
+  },
+  {
+   "match": "^LockerGreen$",
+   "master": "M_TR_Surface",
+   "set": "enamel_green",
+   "normal_strength": 0.6,
+   "rough_scale": 0.4,
+   "rough_bias": 0.25,
+   "macro": "scratches",
+   "macro_rough": 0.12
+  },
+  {
+   "match": "^(ShelfMetal|CoolerPaint|ExitPaint|SteelPaint|Enamel|CreamEnamel|SteelSash|Bars|FixtureWhite)$",
+   "master": "M_TR_Surface",
+   "set": "enamel_chipped",
+   "keep_row_color": true,
+   "desaturate": 0.85,
+   "normal_strength": 0.5,
+   "rough_scale": 0.4,
+   "rough_bias": 0.26,
+   "macro": "macro_specks",
+   "macro_color": 0.06,
+   "vertex_dirt": true,
+   "note": "chipped baked enamel; the rust chips of the set stay visible because desaturate is not 1"
+  },
+  {
+   "match": "^(RedEnamel|MastRed|LabelRed)$",
+   "master": "M_TR_Surface",
+   "set": "enamel_red",
+   "tint": "#A8443B",
+   "normal_strength": 0.5,
+   "rough_scale": 0.4,
+   "rough_bias": 0.25
+  },
+  {
+   "match": "^(?:(Iron|DarkMetal|Black)|BareSteel|CrinkleBlack|Hammertone)$",
+   "master": "M_TR_Surface",
+   "set": "steel_painted",
+   "desaturate": 1.0,
+   "tint": "#2B2C2B",
+   "normal_strength": 0.6,
+   "rough_scale": 0.4,
+   "rough_bias": 0.35
+  },
+  {
+   "match": "^(Chrome|Aluminium|Metal|Brass|Bronze|Copper|StarGold)$",
+   "master": "M_TR_Surface",
+   "flat": true,
+   "keep_row_color": true,
+   "metallic": 1.0,
+   "rough_bias": 0.22,
+   "rough_scale": 0,
+   "macro": "scratches",
+   "macro_rough": 0.22,
+   "rough_by_slot": {
+    "Chrome": 0.08,
+    "Aluminium": 0.3,
+    "Brass": 0.28,
+    "Bronze": 0.35,
+    "Copper": 0.3
+   }
+  },
+  {
+   "match": "^(Velvet|Curtain)$",
+   "master": "M_TR_Fabric",
+   "set": "velvet",
+   "buildings": [
+    "cinema"
+   ],
+   "tint": "#7E2F2F",
+   "fuzz": "#B8605A",
+   "cloth": 1.0,
+   "normal_strength": 0.8,
+   "rough_bias": 0.8,
+   "rough_scale": 0.15
+  },
+  {
+   "match": "^(Curtain|Upholstery|CoatCloth|KhakiCloth|GrilleCloth|Felt|Blind)$",
+   "master": "M_TR_Fabric",
+   "set": "fabric_wool",
+   "keep_row_color": true,
+   "desaturate": 1.0,
+   "fuzz": "#B0A99A",
+   "cloth": 0.5,
+   "normal_strength": 0.8,
+   "rough_bias": 0.85,
+   "rough_scale": 0.1
+  },
+  {
+   "match": "^Burlap$",
+   "master": "M_TR_Fabric",
+   "set": "burlap_codex",
+   "fuzz": "#C8B48A",
+   "cloth": 0.4,
+   "normal_strength": 1.0,
+   "rough_bias": 0.9,
+   "rough_scale": 0.05,
+   "tint": "#FFFFFF"
+  },
+  {
+   "match": "^(Leather|VinylSeat|Vinyl)$",
+   "master": "M_TR_Surface",
+   "set": "vinyl_burgundy",
+   "tint_by_building": {
+    "radio": "#5E5A52",
+    "sheriff": "#6A6156"
+   },
+   "normal_strength": 0.7,
+   "rough_scale": 0.4,
+   "rough_bias": 0.3,
+   "note": "burgundy #843F3B in the cinema; grey-brown office vinyl elsewhere (desaturate .8 with the tint)",
+   "desaturate_by_building": {
+    "radio": 0.8,
+    "sheriff": 0.8
+   }
+  },
+  {
+   "match": "^LeatherBrown$",
+   "master": "M_TR_Surface",
+   "set": "leather_brown",
+   "normal_strength": 0.7,
+   "rough_scale": 0.4,
+   "rough_bias": 0.32
+  },
+  {
+   "match": "^(Bakelite|Rubber)$",
+   "master": "M_TR_Surface",
+   "set": "bakelite",
+   "keep_row_color": true,
+   "desaturate": 1.0,
+   "normal_strength": 0.4,
+   "rough_scale": 0.3,
+   "rough_bias": 0.3,
+   "macro": "fingerprints",
+   "macro_rough": 0.15
+  },
+  {
+   "match": "^(Laminate|Ivory|Porcelain)$",
+   "master": "M_TR_Surface",
+   "flat": true,
+   "keep_row_color": true,
+   "rough_bias": 0.18,
+   "rough_scale": 0,
+   "macro": "smear",
+   "macro_rough": 0.2
+  },
+  {
+   "match": "^(Paper|Manila|Popcorn)$",
+   "master": "M_TR_Surface",
+   "set": "paper_kraft",
+   "keep_row_color": true,
+   "desaturate": 1.0,
+   "normal_strength": 0.5,
+   "rough_bias": 0.8,
+   "rough_scale": 0.1
+  },
+  {
+   "match": "^(Cardboard|TapeBrown)$",
+   "master": "M_TR_Surface",
+   "set": "cardboard",
+   "normal_strength": 0.6,
+   "rough_bias": 0.8,
+   "rough_scale": 0.1
+  },
+  {
+   "match": "^(Terracotta|Leaf)$",
+   "master": "M_TR_Surface",
+   "flat": true,
+   "keep_row_color": true,
+   "rough_bias": 0.7,
+   "rough_scale": 0,
+   "macro": "macro_specks",
+   "macro_color": 0.12
+  },
+  {
+   "match": "^(JarGlass|BottleBrown)$",
+   "master": "M_TR_Glass",
+   "keep_row_color": true,
+   "dirt_mask": "macro_specks",
+   "prints_mask": "fingerprints",
+   "opacity_clear": 0.25,
+   "opacity_dirty": 0.6,
+   "dirt": 0.3,
+   "roughness": 0.08,
+   "nanite": false
+  },
+  {
+   "match": "^Chalkboard$",
+   "master": "M_TR_Surface",
+   "set": "chalkboard",
+   "keep_row_uv": true,
+   "rough_bias": 0.7,
+   "rough_scale": 0,
+   "macro": "smear",
+   "macro_rough": 0.15
+  },
+  {
+   "match": "^(ChairWood|CounterWood|ShelfWood|TableWood|CounterTop)$",
+   "master": "M_TR_Surface",
+   "set": "wood_desk_worn",
+   "keep_row_color": true,
+   "desaturate": 0.6,
+   "normal_strength": 0.7,
+   "rough_scale": 0.35,
+   "rough_bias": 0.4,
+   "macro": "scratches",
+   "macro_rough": 0.12
+  },
+  {
+   "match": "^(Crate|WoodPost)$",
+   "master": "M_TR_Surface",
+   "set": "boards_weathered",
+   "tint": "#B39B7C",
+   "normal_strength": 1.0,
+   "rough_scale": 0.3,
+   "rough_bias": 0.62
+  },
+  {
+   "match": "^FloorWorn$",
+   "master": "M_TR_Surface",
+   "set": "plank_floor",
+   "normal_strength": 0.9,
+   "rough_scale": 0.4,
+   "rough_bias": 0.3,
+   "macro": "smear",
+   "macro_rough": 0.15,
+   "vertex_dirt": true
+  },
+  {
+   "match": "^(SackPaper|BagWhite)$",
+   "master": "M_TR_Surface",
+   "set": "paper_kraft",
+   "keep_row_color": true,
+   "desaturate": 1.0,
+   "normal_strength": 0.9,
+   "rough_bias": 0.8,
+   "rough_scale": 0.1
+  },
+  {
+   "match": "^(Hay|Rope|Twine|Rug|GafferTape)$",
+   "master": "M_TR_Fabric",
+   "set": "burlap",
+   "keep_row_color": true,
+   "desaturate": 1.0,
+   "fuzz": "#C8B48A",
+   "cloth": 0.4,
+   "normal_strength": 1.0,
+   "rough_bias": 0.9,
+   "rough_scale": 0.05
+  },
+  {
+   "match": "^(Grain.*|SeedDark|Salt.*|Soot)$",
+   "master": "M_TR_Surface",
+   "flat": true,
+   "keep_row_color": true,
+   "rough_bias": 0.85,
+   "rough_scale": 0,
+   "macro": "macro_specks",
+   "macro_color": 0.2,
+   "note": "loose goods: strong speck break-up; heap shape is geometry"
+  },
+  {
+   "match": "^(CastIron|StovePipe|TPost|BarbWire)$",
+   "master": "M_TR_Surface",
+   "set": "metal_rusted",
+   "keep_row_color": true,
+   "desaturate": 0.7,
+   "metallic": 0.6,
+   "normal_strength": 0.8,
+   "rough_scale": 0.4,
+   "rough_bias": 0.4
+  },
+  {
+   "match": "^(ToolSteel|SteelFrame|DrumLid|JarLid)$",
+   "master": "M_TR_Surface",
+   "set": "galvanized",
+   "keep_row_color": true,
+   "desaturate": 1.0,
+   "metallic": 0.9,
+   "normal_strength": 0.4,
+   "rough_scale": 0.4,
+   "rough_bias": 0.25
+  },
+  {
+   "match": "^(Can.*|Box.*|Drum.*|Cooler.*|SafeGreen|ScaleCream|FileGrey|ShadeGreen|ShadeInside|RedPaint|Ledger.*|Tape.*|TillBlack)$",
+   "master": "M_TR_Surface",
+   "set": "enamel_chipped",
+   "keep_row_color": true,
+   "desaturate": 0.9,
+   "normal_strength": 0.4,
+   "rough_scale": 0.4,
+   "rough_bias": 0.28,
+   "macro": "macro_specks",
+   "macro_color": 0.06
+  },
+  {
+   "match": "^GloveLeather$",
+   "master": "M_TR_Surface",
+   "set": "leather_brown",
+   "normal_strength": 0.7,
+   "rough_scale": 0.4,
+   "rough_bias": 0.4
+  },
+  {
+   "match": ".*",
+   "master": "M_TR_Surface",
+   "keep_row_textures": true,
+   "keep_row_color": true,
+   "macro": "macro_specks",
+   "macro_color": 0.05,
+   "note": "fallback: unknown slot, logged by the importer as look_unmapped"
+  }
+ ],
+ "runtime_surfaces": {
+  "_doc": "for what the runtime builds itself from ground_links (not modeller slots)",
+  "steps": "concrete_tom",
+  "ramp": "concrete_pad",
+  "apron_gravel": "gravel_tom",
+  "apron_asphalt": "asphalt_tom",
+  "dock_planks": "barn_wood"
+ },
+ "alternates": {
+  "_doc": "downloaded, not mapped by default: swap in by editing a family set",
+  "stucco_rough": "heavier dash stucco for a parapet or a patched wall",
+  "corrugated_tin": "cleaner 4K corrugated sheet (full CC0 set, real height) if Tom wants less rust on the Feed roof",
+  "corrugated_rust": "rust-heavy corrugated for the back lean-to",
+  "boards_painted": "painted board wainscot",
+  "wood_peeling_paint": "peeling paint for neglected trim (also the relief of door_green)",
+  "plaster_cracked": "cracked ceiling plaster (cinema hall soffits)",
+  "carpet_shag": "shag for an office rug",
+  "terrazzo_tom": "Tom red and cream terrazzo with brass strip (foyer hero floor, 1.5 m)",
+  "panel_grooved": "grooved panelling when the grooves are not modelled",
+  "metal_rusted": "DirtRust overlay source",
+  "cardboard_worn": "old boxes",
+  "block_ext": "exterior painted block (sheriff back wall, radio transmitter room if exposed)",
+  "wall_panel_green": "institutional green wall paint",
+  "concrete_painted": "painted slab",
+  "plank_floor": "full CC0 plank floor",
+  "linoleum": "plain brown lino",
+  "asphalt": "relief for asphalt_tom",
+  "gravel": "relief for gravel_tom"
+ },
+ "row_textures": {
+  "_doc": "slot -> its own maps replaced (keep_row_textures families): prepared from Codex's delivery of 18 Nov (codex-textures/) to the slot's UV layout; codex: = $S47_TOWNREMODEL_CODEX (~/Assets/townremodel-20261118/codex-prepared)",
+  "M_TR_Feed_SignPaint": {
+   "base_color": "codex:feed/T_TRC_Feed_Sign.png"
+  }
+ }
+}
