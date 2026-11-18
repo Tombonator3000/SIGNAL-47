@@ -66,3 +66,6 @@ delivery.py bruker `FIRST/candidate/Linux` som tilbakerullingskopi (ROLL) og fei
 - **Import og leveringslås:** importskript som sjekker `DELIVERING`, nekter import mens køen holder låsen. Kopier importøren fra hovedkopien, ikke fra en eldre gren, og sjekk delelista (jeep2: 36 deler).
 - **HF-«cache» er et verktøy:** `~/.cache/huggingface` holdt stemmemodellene og ble slettet i en «trygg» rydding. Modellene ligger nå i `~/.local/share/signal47/huggingface` (lenket). List alltid hva som bruker en cache før den kalles trygg.
 - **Worktree byttet gren under en kjørende enhet:** en agent byttet wt-look til ny gren mens en stemmeenhet brukte samme kopi. Én kopi, én jobb: ingen agent får en kopi som en kjørende enhet bruker.
+
+## Vranglås mellom levering og Blender-kø (18. nov)
+Jeg lot `q.py` holde Blender-jobber tilbake mens en leveringsenhet kjørte, mens leveringens `quiet.sh` ventet på «ingen blender» med `pgrep -f`, som også traff de ventende `q.py`-linjene. Begge ventet på hverandre i tjue minutter. Regel: to ventere må aldri vente på hverandres kommandolinjer; tell prosesser på navn (`pgrep -x blender`), ikke på argumenter. Etter en ny sperre: se etter fem minutter at køen faktisk beveger seg.
