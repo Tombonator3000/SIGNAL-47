@@ -2068,5 +2068,342 @@
   "M_TR_Feed_SignPaint": {
    "base_color": "codex:feed/T_TRC_Feed_Sign.png"
   }
+ },
+ "row_texture_means": {
+  "T_TR_Cinema_Stucco_base_color.png": [
+   0.5927,
+   0.4104,
+   0.2458
+  ],
+  "T_TR_Cinema_RoofTar_base_color.png": [
+   0.1385,
+   0.125,
+   0.1134
+  ],
+  "T_TR_Cinema_Concrete_base_color.png": [
+   0.2669,
+   0.2345,
+   0.1993
+  ],
+  "T_TR_Cinema_TerrazzoCream_base_color.png": [
+   0.5266,
+   0.3918,
+   0.2655
+  ],
+  "T_TR_Cinema_TerrazzoRed_base_color.png": [
+   0.3414,
+   0.1443,
+   0.091
+  ],
+  "T_TR_Cinema_Plaster_base_color.png": [
+   0.5727,
+   0.5018,
+   0.3861
+  ],
+  "T_TR_Cinema_Carpet_base_color.png": [
+   0.3436,
+   0.1029,
+   0.0703
+  ],
+  "T_TR_Cinema_Linoleum_base_color.png": [
+   0.5946,
+   0.4263,
+   0.1861
+  ],
+  "T_TR_Cinema_TileWC_base_color.png": [
+   0.6173,
+   0.4828,
+   0.2986
+  ],
+  "T_TR_Cinema_AcousticTile_base_color.png": [
+   0.7366,
+   0.6722,
+   0.5687
+  ],
+  "T_TR_Cinema_Wood_base_color.png": [
+   0.1149,
+   0.0579,
+   0.03
+  ],
+  "T_TR_Cinema_Velvet_base_color.png": [
+   0.4055,
+   0.0796,
+   0.0679
+  ],
+  "T_TR_Cinema_HexTile_base_color.png": [
+   0.474,
+   0.4585,
+   0.4154
+  ],
+  "T_TR_Cinema_Goods_base_color.png": [
+   0.3429,
+   0.2982,
+   0.2029
+  ],
+  "T_Radio_Stain.png": [
+   0.0343,
+   0.0212,
+   0.0116
+  ],
+  "T_Radio_Decals.png": [
+   0.0824,
+   0.0487,
+   0.0187
+  ],
+  "T_Radio_TapeBoxes.png": [
+   0.3741,
+   0.3142,
+   0.2231
+  ],
+  "T_Radio_Prints.png": [
+   0.497,
+   0.4555,
+   0.3491
+  ],
+  "T_Radio_AcousticTile.png": [
+   0.4513,
+   0.3785,
+   0.2308
+  ],
+  "T_Radio_Meter.png": [
+   0.5244,
+   0.4033,
+   0.1845
+  ],
+  "T_Radio_Spines.png": [
+   0.2784,
+   0.2089,
+   0.1481
+  ],
+  "T_Radio_Cork.png": [
+   0.4111,
+   0.2057,
+   0.0723
+  ],
+  "T_Radio_ChainLink.png": [
+   0.0164,
+   0.0178,
+   0.0187
+  ],
+  "T_Feed_Stucco.png": [
+   0.7568,
+   0.5973,
+   0.4197
+  ],
+  "T_Feed_Concrete.png": [
+   0.2669,
+   0.2345,
+   0.1993
+  ],
+  "T_Feed_BarnWood.png": [
+   0.2908,
+   0.2612,
+   0.2363
+  ],
+  "T_Feed_PlankFloor.png": [
+   0.1966,
+   0.0776,
+   0.0342
+  ],
+  "T_Feed_Wood_base_color.png": [
+   0.6937,
+   0.6937,
+   0.6937
+  ],
+  "T_Feed_TinRust.png": [
+   0.31,
+   0.2414,
+   0.182
+  ],
+  "T_Feed_Galvanized.png": [
+   0.2805,
+   0.2981,
+   0.3026
+  ],
+  "T_Feed_Sign.png": [
+   0.5421,
+   0.436,
+   0.3156
+  ],
+  "T_Feed_Burlap.png": [
+   0.1818,
+   0.1301,
+   0.0706
+  ],
+  "T_Feed_Sacks.png": [
+   0.2136,
+   0.1648,
+   0.1075
+  ],
+  "T_Feed_Ghost.png": [
+   0.4122,
+   0.3174,
+   0.195
+  ],
+  "T_Feed_Hay.png": [
+   0.2768,
+   0.2027,
+   0.0694
+  ],
+  "T_Feed_Labels.png": [
+   0.4998,
+   0.3545,
+   0.2393
+  ],
+  "T_Feed_Goods.png": [
+   0.3441,
+   0.2811,
+   0.2321
+  ],
+  "tom_town_stucco_beige.png": [
+   0.5704,
+   0.3922,
+   0.2345
+  ],
+  "tom_town_stucco_white.png": [
+   0.6903,
+   0.6698,
+   0.6506
+  ],
+  "T_Sheriff_Stain.png": [
+   0.0343,
+   0.0212,
+   0.0116
+  ],
+  "tom_saro_concrete_floor.png": [
+   0.2669,
+   0.2345,
+   0.1992
+  ],
+  "tom_town_roof_tar.png": [
+   0.1385,
+   0.125,
+   0.1134
+  ],
+  "tb_MetalPaint_base_color.png": [
+   0.8468,
+   0.8468,
+   0.8468
+  ],
+  "tom_saro_galvanized.png": [
+   0.2805,
+   0.2981,
+   0.3027
+  ],
+  "T_Sheriff_Flag.png": [
+   0.2784,
+   0.1563,
+   0.1476
+  ],
+  "tom_homes_stucco_cream.png": [
+   0.7568,
+   0.5973,
+   0.4196
+  ],
+  "tom_saro_wall_panel.png": [
+   0.3201,
+   0.3464,
+   0.2413
+  ],
+  "tom_saro_block_int.png": [
+   0.6191,
+   0.5002,
+   0.3494
+  ],
+  "tom_saro_ceiling_tile.png": [
+   0.7366,
+   0.6721,
+   0.5688
+  ],
+  "tom_school_vct_school.png": [
+   0.4778,
+   0.3453,
+   0.2079
+  ],
+  "tom_saro_vct_floor.png": [
+   0.386,
+   0.3338,
+   0.2694
+  ],
+  "tom_town_tile_green_cream.png": [
+   0.6173,
+   0.4829,
+   0.2986
+  ],
+  "T_Sheriff_WaterStain.png": [
+   0.162,
+   0.0887,
+   0.0296
+  ],
+  "T_Sheriff_Scuff.png": [
+   0.0103,
+   0.0086,
+   0.007
+  ],
+  "tb_Wood_base_color.png": [
+   0.6939,
+   0.6939,
+   0.6939
+  ],
+  "T_Sheriff_Swatch.png": [
+   0.3026,
+   0.274,
+   0.2301
+  ],
+  "tb_Cloth_base_color.png": [
+   0.7673,
+   0.7673,
+   0.7673
+  ],
+  "T_Sheriff_Cork.png": [
+   0.4111,
+   0.2057,
+   0.0723
+  ],
+  "T_Sheriff_Papers.png": [
+   0.5646,
+   0.499,
+   0.3877
+  ],
+  "T_Sheriff_Wanted.png": [
+   0.5077,
+   0.4499,
+   0.3306
+  ],
+  "T_Sheriff_Notices.png": [
+   0.6573,
+   0.6191,
+   0.502
+  ],
+  "T_Sheriff_Traffic.png": [
+   0.016,
+   0.013,
+   0.0103
+  ],
+  "T_Sheriff_Map.png": [
+   0.5629,
+   0.4947,
+   0.3261
+  ],
+  "T_Sheriff_Spines.png": [
+   0.2028,
+   0.1758,
+   0.1296
+  ],
+  "T_Sheriff_Folders.png": [
+   0.3094,
+   0.2226,
+   0.0946
+  ],
+  "T_Sheriff_Lens.png": [
+   0.3468,
+   0.3635,
+   0.3806
+  ],
+  "T_Sheriff_Meter.png": [
+   0.5191,
+   0.3993,
+   0.1827
+  ]
  }
 }

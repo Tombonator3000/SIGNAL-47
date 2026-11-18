@@ -464,7 +464,10 @@ def instance(row, building, dest, part_flags=None, uv_metres=True):
         if s and not f.get('keep_row_textures') and s.get('mean_linear') and not s.get('keep_color'):
             m = s['mean_linear']
             lum = max(.2126 * m[0] + .7152 * m[1] + .0722 * m[2], .03)
-            tint = unreal.LinearColor(*[min(4.0, c / lum) for c in (row_col.r, row_col.g, row_col.b)], 1)
+            # (a row with its own base-colour map meant row colour TIMES that map: its mean, measured from the export, is part of the colour)
+            own = LOOK.get('row_texture_means', {}).get(Path(str(row.get('textures', {}).get('base_color', ''))).name)
+            want = [c * (own[i] if own else 1.0) for i, c in enumerate((row_col.r, row_col.g, row_col.b))]
+            tint = unreal.LinearColor(*[min(4.0, c / lum) for c in want], 1)
             desat = max(float(desat), .85)
         elif not s or f.get('keep_row_textures'):
             tint = row_col if not row_tex.get('base_color') or f.get('keep_row_color') else tint
