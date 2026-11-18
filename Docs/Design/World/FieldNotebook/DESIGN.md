@@ -10,3 +10,28 @@ Spilleren åpner boka for å finne neste oppgave, slå opp et funn eller føre i
 - **Events.** Venstre side viser tid, sted og type over observasjonen. Høyre side lar spilleren velge type, velge én merknad og registrere. En hake viser avkrysning og en blå strek viser navigasjonsfokus. Siden beholder rulleposisjonen under valg og viser en kvittering når observasjonen er registrert.
 
 Kontroller i Unreal med `-S47NotebookViews` og `-S47SelfTest`. Prøv Events med piltaster og D-pad, en lang original som må rulles, og store fonter i et mindre vindu. Kontroller at kartets venstre spakklikk fortsatt sentrerer på spilleren.
+
+## Visuelt konsept
+
+Varmt elfenbenspapir, mørkeblått blekk og slitasje langs ytterkantene. Håndskrift gir overskriftene personlighet. Maskinskrift bærer oppgaver, funn, kontrollvalg og dokumenttekst. Vis tastetips for aktive handlinger, og la den aktive fanen skille seg med både form og farge.
+
+| Oppslag | Valgt grep |
+| --- | --- |
+| [Now](Konsepter/now.png) | Neste oppgave får en egen linje. Frist, sted og handling kan leses i samme blikk på høyresiden. |
+| [Knowledge](Konsepter/knowledge.png) | Et kompakt funnregister til venstre. Kilden åpner visuelt som et festet bevisark til høyre. |
+| [Events](Konsepter/events.png) | Tidslinjen kan leses separat fra skjemaet. Avkrysning har hake, fokus har sidestrek, og registreringsknappen kommer etter begge valg. |
+| [Kit](Konsepter/kit.png) | Utstyr grupperes etter plassering. Én tegning, bruksstatus og tilgjengelig handling for det valgte utstyret. |
+
+Eksempeltekster og tastetips i plansjene illustrerer plassering og hierarki. Spillet leverer faktiske oppgaver, tastetips, avkrysninger og verdier. Kartoppslaget skal beholde dagens grafikk, lagdeling og betjening.
+
+## Grafikk til oppslagene
+
+| PNG | Bruk |
+| --- | --- |
+| [Bokoppslag](Grafikk/bokoppslag.png) | Blank bok med omslag og binding. Hold bokas proporsjoner og legg linjering og tekst over lesefeltene. |
+| [Papirstruktur](Grafikk/papirstruktur.png) | Lys overflate til lesefelt. Bruk som rolig flate under tegnede linjer og tekst. |
+| [Faneark](Grafikk/faneark.png) | Ett nøytralt manilaark til faner. La tekst, tastetrykk og aktiv markering komme fra Slate. |
+| [Bevisark](Grafikk/bevisark.png) | Tomt ark med tape i hjørnene. Hold teipen ved toppkanten og la lange dokumenter rulle i lesefeltet. |
+| [Lommelykt](Grafikk/lommelykt.png) | Utstyrstegning til detaljsiden i Kit. Batteri og bryterstatus hentes fra spillet. |
+
+Bokoppslag, faneark, bevisark og lommelykt har alfakanal. Papirstrukturen er heldekkende. Filene er levert som PNG-er for import. [Bildeprompter](PROMPTER.md).
