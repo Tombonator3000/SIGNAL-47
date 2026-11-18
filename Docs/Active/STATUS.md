@@ -6,7 +6,7 @@ Dette er den samlede statusinngangen. [TODO](TODO.md) fører åpne oppgaver; [DE
 
 **Nettutgaven fjernet 18. november (Tom):** `web/` er ute av repoet. Lyd og bilder Unreal fortsatt importerer ligger nå i `unreal/AudioSource` og `unreal/ArtSource/ScreenArt`; se [DECISIONS](DECISIONS.md).
 
-## Installert 18. november (dagskiftet, d116–d129): versjon 0.9.116–0.9.129 på `claude/freeform-20261112`
+## Installert 18. november (dagskiftet, d116–d130): versjon 0.9.116–0.9.130 på `claude/freeform-20261112`
 
 Alle gikk gjennom flettegaten, ble pakket, røyktestet som kandidat og installert. Gate: **rask** (bygg og selvtest) unntatt d127 (**full**). Normalreisen er ikke kjørt etter d114. Ikke spilt av Tom unntatt det han har meldt om underveis (alienlyder «bra», jazz og nattpiano borte, sideband bra, jeep «begynner å se bra ut»).
 
@@ -26,6 +26,7 @@ Alle gikk gjennom flettegaten, ble pakket, røyktestet som kandidat og installer
 | d127 | 0.9.127 | 18. nov 14:41 | **full** | Art Bell-bankene ute av spill og pakke; nettutgaven (`web/`) fjernet, data flyttet til `unreal/AudioSource` og `unreal/ArtSource/ScreenArt`. |
 | d128 | 0.9.128 | 18. nov 15:08 | rask | Notatboka med Codex' tegnede grafikk (bok, papir, faner, post-it, bevisark, kitikoner) og første kritikerretting; Dales fem siste FF_ASK-opptak (godkjent av Tom). |
 | d129 | 0.9.129 | 18. nov 16:03 | rask | Notatboka, kritikerrunde 2: tastehjelpen på kartet går ikke over ringene, kontrollsiden får plass, riktige fanenavn og taster i Kit og Guide, Album sier hvor kameraet ligger, WHERE viser «SARO / TRACKING (right PC)», luft på bevisarket. |
+| d130 | 0.9.130 | 18. nov 16:18 | rask | Notatboka: Events-skjemaet har tegnede avkrysningsbokser og blå RECORD OBSERVATION-knapp; Kit-siden har tittel øverst og tegningen under. |
 
 - **Stemmer:** ingen stemmeklon av en virkelig person ligger lenger i spillet eller pakka for Earl. `serling`, `stack` og `stanton` er fortsatt importert; Tom avgjør (TODO).
 
