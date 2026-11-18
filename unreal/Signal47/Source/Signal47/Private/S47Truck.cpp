@@ -18,6 +18,8 @@
 #include "S47Main.h"
 #include "S47Three.h"
 #include "S47Web.h"
+#include "Misc/CommandLine.h"
+#include "Misc/Parse.h"
 #include "SS47Widgets.h"
 #include "Slate/WidgetRenderer.h"
 #include "Widgets/SLeafWidget.h"
@@ -203,6 +205,7 @@ FS47Truck::~FS47Truck()
 {
 	FWorldDelegates::OnWorldPostActorTick.Remove(HeadlightTick);
 	for (const TWeakObjectPtr<USpotLightComponent>& L : Headlights) if (L.IsValid()) L->DestroyComponent();
+	for (const TWeakObjectPtr<USpotLightComponent>& L : AuxLights) if (L.IsValid()) L->DestroyComponent();
 	if (Renderer) { BeginCleanup(Renderer); Renderer = nullptr; }
 }
 
@@ -294,6 +297,9 @@ void FS47Truck::Bind(US47Main* InM, const FString& InPath, int32 InCabSet, UObje
 		DrawDash();
 	}
 	Fleet=FS47Fleet::Install(Web,*this);
+	// JEEP2-LAMPS-20261118: what is owned goes onto the art just installed (-S47Jeep2Lamps: fitted for a picture run)
+	if(FParse::Param(FCommandLine::Get(),TEXT("S47Jeep2Lamps")))bAuxLamps=true;
+	if(Fleet)for(int32 S=0;S<FS47Fleet::AuxSets;++S)Fleet->SetAuxLamps(S,bAuxLamps);
 	ServiceDriverEye=DriverEye;
 	MirrorSet.Reset();if(Fleet&&Fleet->IsTripoJeep())MirrorSet=FS47Mirrors::Install(Web,*this,Fleet->Parts());
 	// D45-20261110 (D45-29): Tom's alien bobblehead on the dash, only on the Jeep's authored cab (whose pad it stands on);
@@ -505,6 +511,13 @@ void FS47Truck::SetSteer(double V)
  if(Fleet)Fleet->Steer(V);
 }
 void FS47Truck::SetHeadlights(bool bOn) { bHeadOn = bOn; ApplyLights(); }
+void FS47Truck::SetAuxLamps(bool bOwned)
+{
+	bAuxLamps = bOwned;
+	if (Fleet) for (int32 S = 0; S < FS47Fleet::AuxSets; ++S) Fleet->SetAuxLamps(S, bOwned);
+	ApplyLights();
+	PlaceHeadlights();
+}
 void FS47Truck::SetLightLevel(double Level) { LightLevel = FMath::Clamp(Level, 0.0, 1.0); ApplyLights(); }
 void FS47Truck::SetBrake(bool bOn) { if (bOn != bBrakeOn) { bBrakeOn = bOn; ApplyLights(); } }
 void FS47Truck::SetHeadColor(TOptional<FLinearColor> C) { HeadColor = C ? *C : HEAD; ApplyLights(); }
@@ -595,6 +608,41 @@ void FS47Truck::PlaceHeadlights()
 		L->SetLightColor(HeadColor / ColorGain);
 		L->SetIntensity(bOn ? float(4200 * LightLevel * ColorGain) : 0.f);
 		if (L->IsVisible() != bOn) L->SetVisibility(bOn);
+	}
+	// JEEP2-LAMPS-20261118: a bought set throws one beam from the middle of its lenses, with the headlights and at their level. The
+	// roof bar reaches far and flat, the driving lamps fill the road just ahead. Nothing is made until a set is owned and lit.
+	for (int32 S = 0; S < FS47Fleet::AuxSets; ++S)
+	{
+		const bool bAux = bOn && Fleet && Fleet->AuxLampsOwned(S);
+		USpotLightComponent* L = AuxLights[S].Get();
+		if (!L)
+		{
+			const FS47WebNode* N = bAux && Group.IsValid() ? Web->Node(Group.I) : nullptr;
+			if (!N || !N->Comp.IsValid()) continue;
+			L = NewObject<USpotLightComponent>(Web);
+			L->SetupAttachment(N->Comp.Get());
+			L->SetMobility(EComponentMobility::Movable);
+			L->SetIntensityUnits(ELightUnits::Candelas);
+			L->SetIntensity(0);
+			L->SetAttenuationRadius(S == FS47Fleet::AuxRoofBar ? 7000 : 3500);
+			L->SetOuterConeAngle(S == FS47Fleet::AuxRoofBar ? 24 : 32);
+			L->SetInnerConeAngle(S == FS47Fleet::AuxRoofBar ? 10 : 16);
+			L->SetSourceRadius(8);
+			L->SetSoftSourceRadius(10);
+			L->SetCastShadows(true);
+			L->SetVolumetricScatteringIntensity(0.8f);
+			L->SetVisibility(false);
+			L->RegisterComponent();
+			AuxLights[S] = L;
+		}
+		const FVector Lamp = Fleet ? Fleet->AuxLamp(S) : FVector::ZeroVector;
+		const FVector P = Group.LocalToWorld(Lamp);
+		const FVector Target = Group.LocalToWorld(FVector(0, S == FS47Fleet::AuxRoofBar ? 0.4 : 0.1, Lamp.Z - (S == FS47Fleet::AuxRoofBar ? 45 : 18)));
+		L->SetWorldLocationAndRotation(ToUE(P), (ToUE(Target) - ToUE(P)).Rotation());
+		const float ColorGain = FMath::Max(1.f, FMath::Max3(HeadColor.R, HeadColor.G, HeadColor.B));
+		L->SetLightColor(HeadColor / ColorGain);
+		L->SetIntensity(bAux ? float((S == FS47Fleet::AuxRoofBar ? 9000 : 5200) * LightLevel * ColorGain) : 0.f);
+		if (L->IsVisible() != bAux) L->SetVisibility(bAux);
 	}
 }
 

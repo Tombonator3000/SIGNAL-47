@@ -106,6 +106,11 @@ struct SIGNAL47_API FS47Truck
 	/** -1 (full left) to 1 (full right). Turns the steering wheel. */
 	void SetSteer(double V);
 	void SetHeadlights(bool bOn);
+	/** JEEP2-LAMPS-20261118 (Tom, 18 November): Jeep 2's roof bar and driving lamps are modelled parts fitted only when bought. This is
+	 *  the one hook: owned shows both sets and they then burn with the headlights (lens slots and one beam per set). No shop item
+	 *  sells them yet (FS47Openings has tires, rack, tank and engine for the truck); -S47Jeep2Lamps fits them for a picture run. */
+	void SetAuxLamps(bool bOwned);
+	bool AuxLamps() const { return bAuxLamps; }
 	/** 0..1: headlights, tail lights and dash light together (0 is dark). */
 	void SetLightLevel(double Level);
 	/** How bright the headlights are now, 0..1. */
@@ -168,6 +173,8 @@ private:
 	FLinearColor HeadColor;
 	TOptional<double> DashLevel;
 	TWeakObjectPtr<USpotLightComponent> Headlights[2];
+	TWeakObjectPtr<USpotLightComponent> AuxLights[2]; // JEEP2-LAMPS-20261118: one beam per bought set, made when first lit
+	bool bAuxLamps = false;
 	FDelegateHandle HeadlightTick;
 	double Spin = 0, WheelAngle = 0;
 	double Drops[4] = { 0, 0, 0, 0 };

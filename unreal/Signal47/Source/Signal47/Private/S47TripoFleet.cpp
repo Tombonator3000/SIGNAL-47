@@ -112,6 +112,9 @@ namespace
  const TCHAR* JEEP2_WHEELS[]={TEXT("SM_Jeep2_WheelFL"),TEXT("SM_Jeep2_WheelFR"),TEXT("SM_Jeep2_WheelRL"),TEXT("SM_Jeep2_WheelRR")};
  const FVector JEEP2_HUBS[]={FVector(-.75,.445,-.95),FVector(.75,.445,-.95),FVector(-.75,.445,1.249),FVector(.75,.445,1.249)};
  const double JEEP2_RADIUS=.445;
+ // JEEP2-LAMPS-20261118: the lamps money can buy, parts of their own (FS47Fleet::AuxRoofBar, AuxDriving). At = the middle of the
+ // set's lenses (anchors.json body.aux_lamps), where its beam starts.
+ const FJeep2Part JEEP2_AUX[]={{TEXT("SM_Jeep2_RoofBar"),FVector(0,2.246,1.14)},{TEXT("SM_Jeep2_DrivingLamps"),FVector(0,.89,-1.77)}};
  UStaticMesh* Jeep2Asset(const TCHAR* Name){return Asset(TEXT("jeep2"),Name);}
 }
 TUniquePtr<FS47Fleet> FS47TripoFleet::InstallJeep2(AS47Web* W,FS47Truck& T)
@@ -165,13 +168,27 @@ TUniquePtr<FS47Fleet> FS47TripoFleet::InstallJeep2(AS47Web* W,FS47Truck& T)
    if(Material&&Material->GetVectorParameterValue(Head,MaskDefault))if(auto* Mid=C->CreateDynamicMaterialInstance(I))F->HeadMids.Add(Mid);
   }
   if(F->HeadMids.IsEmpty())return Fail();
+  // JEEP2-LAMPS-20261118: the bought lamp sets ride along hidden until they are owned (FS47Fleet::SetAuxLamps, FS47Truck::SetAuxLamps).
+  // They are not among the 34 parts the Jeep needs: an import from before r9 has none and installs as it did.
+  for(int32 I=0;I<FS47Fleet::AuxSets;++I)
+  {
+   UStaticMesh* Mesh=Jeep2Asset(JEEP2_AUX[I].Name);
+   auto* P=Mesh?Part(W,Mesh,T.Body.I,FString::Printf(TEXT("jeep2:aux:%s:%d"),*T.Path,I)):nullptr;if(!P)continue;
+   F->AuxParts[I]=P;F->AuxAt[I]=JEEP2_AUX[I].At;
+   for(int32 K=0;K<P->GetNumMaterials();++K)
+   {
+    UMaterialInterface* Material=P->GetMaterial(K);FLinearColor MaskDefault;
+    if(Material&&Material->GetVectorParameterValue(Head,MaskDefault))if(auto* Mid=P->CreateDynamicMaterialInstance(K))F->AuxMids[I].Add(Mid);
+   }
+   const int32 Node=W->NodeOf(P);if(Node>=0)W->ObjAt(Node).SetVisible(false);
+  }
   for(int32 I:Old)W->ObjAt(I).SetVisible(false);
   T.DriverEye=FVector(-.41,1.70,.65);
-  F->JeepHeadlamps[0]=FVector(-.555,.955,-1.65);F->JeepHeadlamps[1]=FVector(.555,.955,-1.65);
+  F->JeepHeadlamps[0]=FVector(-.555,.955,-1.66);F->JeepHeadlamps[1]=FVector(.555,.955,-1.66);
   T.FitJeepCab(true);F->Steer(0);
   F->bReady=true;
   if(T.Path==TEXT("world.saroTruck"))PreserveSideTruck(W);
-  UE_LOG(LogS47TripoFleet,Display,TEXT("S47: Jeep 2 installed %s: modelled cab and dashboard, body, four wheels on the 2.2 m wheelbase; %d legacy meshes retired"),*T.Path,Old.Num());
+  UE_LOG(LogS47TripoFleet,Display,TEXT("S47: Jeep 2 installed %s: modelled cab and dashboard, body, four wheels on the 2.2 m wheelbase; %d legacy meshes retired; bought lamp sets fitted roof=%d driving=%d (hidden until owned)"),*T.Path,Old.Num(),F->AuxLampsFitted(FS47Fleet::AuxRoofBar)?1:0,F->AuxLampsFitted(FS47Fleet::AuxDriving)?1:0);
   return F;
  }
 }
