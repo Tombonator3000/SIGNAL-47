@@ -20,11 +20,13 @@
 #include "S47Night.h"
 #include "S47Startup.h"
 #include "S47Story.h"
+#include "S47Three.h"
 #include "S47Truck.h"
 #include "S47UI.h"
 #include "S47Walker.h"
 #include "S47Web.h"
 #include "S47World.h"
+#include "Engine/World.h"
 #include "GenericPlatform/GenericPlatformFile.h"
 #include "HAL/FileManager.h"
 #include "HAL/PlatformFileManager.h"
@@ -98,6 +100,43 @@ namespace S47VehicleViewsLocal
 		if (D > 0) F.TestAdvance(D);
 	}
 	void Hold(US47Main* M, bool bOn) { M->bPausedByMenu = bOn; M->Story->SetPaused(bOn); }
+
+	// D116 review (shots 02 side and 03 rear three-quarter were behind a railing, a pole and something black): a truck view's eye is
+	// moved round the truck in 15-degree steps from its planned angle, both ways in turn, until a line from the eye to the truck's
+	// middle and to its roof meets nothing before the truck itself (the first hit within TruckReach of the middle, or no hit). The
+	// distance stays the plan's, held to 3 to 5 m. Truck-local: forward -z, the driver's side -x; angle 0 is toward -z.
+	constexpr double TruckReach = 2.4, StepDeg = 15.;
+	struct FEyePick { double X = 0, Z = 0, Deg = 0, Turn = 0; bool bClear = false; };
+	bool ClearTo(UWorld* World, const FVector& Eye, const FVector& Target)
+	{
+		if (!World) return true;
+		FHitResult Hit;
+		FCollisionQueryParams Q(SCENE_QUERY_STAT(S47VehicleViewsLine), true);
+		if (!World->LineTraceSingleByChannel(Hit, S47Three::ToUE(Eye), S47Three::ToUE(Target), ECC_Visibility, Q)) return true;
+		return FVector::Dist(S47Three::ToThree(Hit.ImpactPoint), Target) <= TruckReach;
+	}
+	FEyePick PickEye(US47Main* M, const FS47Truck& T, double X, double Z)
+	{
+		const double Dist = FMath::Clamp(FMath::Sqrt(X * X + Z * Z), 3.0, 5.0);
+		const double Base = FMath::RadiansToDegrees(FMath::Atan2(X, -Z));
+		UWorld* World = M->Web ? M->Web->GetWorld() : nullptr;
+		const FVector Mid = T.LocalToWorld(FVector(0, .9, 0)), Roof = T.LocalToWorld(FVector(0, 1.6, 0));
+		FEyePick First;
+		for (int32 K = 0; K < int32(360. / StepDeg); ++K)
+		{
+			// 0, +15, -15, +30, -30 ... 180
+			const double Turn = (K + 1) / 2 * StepDeg * (K % 2 ? 1. : -1.);
+			const double Deg = Base + Turn, R = FMath::DegreesToRadians(Deg);
+			FEyePick P; P.X = FMath::Sin(R) * Dist; P.Z = -FMath::Cos(R) * Dist; P.Deg = FMath::Fmod(Deg + 720., 360.); P.Turn = Turn;
+			const FVector Foot = T.LocalToWorld(FVector(P.X, 0, P.Z));
+			const double Fl = M->Player->Floor ? M->Player->Floor(Foot.X, Foot.Z) : double(NAN);
+			const FVector Eye(Foot.X, (FMath::IsFinite(Fl) ? Fl : T.Position.Y) + M->Player->Eye, Foot.Z);
+			P.bClear = ClearTo(World, Eye, Mid) && ClearTo(World, Eye, Roof);
+			if (K == 0) First = P;
+			if (P.bClear) return P;
+		}
+		return First;
+	}
 }
 namespace SVV = S47VehicleViewsLocal;
 
@@ -186,7 +225,10 @@ void S47BeginVehicleViews(AS47Web* W)
 				FS47Truck* T = M->World->SaroTruck();
 				if (!T || !T->IsValid()) { Finish(false, TEXT("SARO 07 is not in the world")); return; }
 				if (!T->Jeep2Cab()) UE_LOG(LogS47VehicleViews, Warning, TEXT("S47: vehicle views: SARO 07 is not Jeep 2 (-S47OldJeep, or its meshes missing)"));
-				const FVector Foot = T->LocalToWorld(FVector(V.X, 0, V.Z));
+				const SVV::FEyePick Pick = SVV::PickEye(M, *T, V.X, V.Z);
+				UE_LOG(LogS47VehicleViews, Display, TEXT("S47: vehicle view %02d %s eye at %.0f deg round the truck (%+.0f from the plan), %.1f m, %s"),
+					State->Index + 1, V.Place, Pick.Deg, Pick.Turn, FMath::Sqrt(Pick.X * Pick.X + Pick.Z * Pick.Z), Pick.bClear ? TEXT("clear line to the truck") : TEXT("NO clear line found, kept the plan's angle"));
+				const FVector Foot = T->LocalToWorld(FVector(Pick.X, 0, Pick.Z));
 				Aim(Foot.X, Foot.Z, T->LocalToWorld(FVector(0, .9, 0)));
 				Settle(bAreaChanged ? 5.0 : 2.5);
 			}
