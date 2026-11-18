@@ -97,7 +97,7 @@ float TakingShare(int32 Night)
  const int32 W=S47NightTiers::WeekOf(Night);
  return W<=1?.25f:W==2?.35f:W==3?.45f:.55f;
 }
-bool TakingNight(int32 Seed,int32 Night){return FS47NightRhythm::Roll(Seed,Night,0x43453454u)<TakingShare(Night);}
+bool TakingNight(int32 Seed,int32 Night){return Night>=LateNight&&FS47NightRhythm::Roll(Seed,Night,0x43453454u)<TakingShare(Night);}
 bool EarlyTaking(int32 Seed,int32 Night){return FS47NightRhythm::Roll(Seed,Night,0x43453445u)<EarlyShare;}
 bool TakingMay(int32 Seed,int32 Night,double H)
 {
@@ -121,8 +121,8 @@ float ReplyChance(int32 Night)
  const int32 W=S47NightTiers::WeekOf(Night);
  return W<=1?.3f:W==2?.4f:W==3?.5f:.55f;
 }
-bool AntennaAnswers(int32 Seed,int32 Night){return FS47NightRhythm::Roll(Seed,Night,0x43453541u)<ReplyChance(Night);}
-bool LightsAnswer(int32 Seed,int32 Night){return FS47NightRhythm::Roll(Seed,Night,0x4345354cu)<FMath::Min(1.f,ReplyChance(Night)+.1f);}
+bool AntennaAnswers(int32 Seed,int32 Night){return Night>=LateNight&&FS47NightRhythm::Roll(Seed,Night,0x43453541u)<ReplyChance(Night);}
+bool LightsAnswer(int32 Seed,int32 Night){return Night>=LateNight&&FS47NightRhythm::Roll(Seed,Night,0x4345354cu)<FMath::Min(1.f,ReplyChance(Night)+.1f);}
 FString ReplyKey(int32 Night){return FString::Printf(TEXT("reply_d%d"),Night);}
 FString ReplyNoneKey(int32 Night){return FString::Printf(TEXT("reply_none_d%d"),Night);}
 FString LightsKey(int32 Night){return FString::Printf(TEXT("lights_back_d%d"),Night);}
