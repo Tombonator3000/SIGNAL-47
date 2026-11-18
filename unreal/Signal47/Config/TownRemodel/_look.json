@@ -1,5 +1,5 @@
 {
- "_doc": "LOOK-LIFT-20261118 (LUMEN.md 2, recalibrated against the first pictures 18 Nov 22:05): target light level per rebuilt room in the game's scale, reached with every lamp of the room on. S47TownRemodel, s47.TownRemodelLightMode 1: factor = lux * area / (0.5 * all the room's lumens), clamped 0.01..1; a lamp left on alone gives its share. Old flat mode for comparison: sheriff 5.0, radio white rooms 4.7, radio control 5.9, feed shop 1.8, cinema foyer 2.1, hall 1.9. A contract's rooms[].lux / night_lux win over this file. exterior_share: lights outside give this share of their contract lumens (old flat mode 0.10).",
+ "_doc": "LOOK-LIFT-20261118 (LUMEN.md 2, recalibrated against the first pictures 18 Nov 22:05): target light level per rebuilt room in the game's scale, reached with every lamp of the room on. S47TownRemodel, s47.TownRemodelLightMode 1: factor = lux * area / (0.5 * all the room's lumens), clamped 0.01..1; a lamp left on alone gives its share. Old flat mode for comparison: sheriff 5.0, radio white rooms 4.7, radio control 5.9, feed shop 1.8, cinema foyer 2.1, hall 1.9. A contract's rooms[].lux / night_lux win over this file. exterior_share: lights outside give this share of their contract lumens (old flat mode 0.10). exterior_spot_share: outside spots (sign goosenecks, uplights) give this share instead.",
  "exterior_share": 0.12,
  "lux_by_kind": {
   "public": 2.5,
@@ -39,5 +39,6 @@
    "booth": 1.2,
    "hall": 1.0
   }
- }
+ },
+ "exterior_spot_share": 0.05
 }

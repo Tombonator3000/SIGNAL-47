@@ -695,7 +695,7 @@ namespace
    for (const auto& Pair : On)
    {
     const FRoom* R = B.Plan.Room(Pair.Key);
-    if (!R) { Factor.Add(Pair.Key, LookNum(TEXT("exterior_share"), .25)); continue; }
+    if (!R) { Factor.Add(Pair.Key, LookNum(TEXT("exterior_share"), .12)); continue; }
     // The room is calibrated once, with every lamp of it on: then it reaches its level, and a lamp left on alone at night gives its
     // own share of that (its corner lit, the rest dark), as a real room does. A contract's night_lux overrides that for a room whose
     // night lamp should light it to a level of its own.
@@ -718,7 +718,10 @@ namespace
    const FLight& Pl = B.Plan.Lights[L.Plan];
    const double K = Ks[I];
    RoomK.FindOrAdd(Pl.Room) = FMath::Max(RoomK.FindRef(Pl.Room), K);
-   const double Share = bShaped ? Factor.FindRef(Pl.Room) * CVarTownRemodelLight.GetValueOnGameThread() / .1 : Pl.Type == TEXT("rect") || Pl.Type == TEXT("tube") ? CVarTownRemodelLightRect.GetValueOnGameThread() : CVarTownRemodelLight.GetValueOnGameThread();
+   // (outside, a spot on a sign stands half a metre from it: its share is the exterior_spot_share, else the goosenecks burn white
+   // discs into the lettering)
+   const double Room = bShaped && Pl.Room.StartsWith(TEXT("outside")) && Pl.Type == TEXT("spot") ? LookNum(TEXT("exterior_spot_share"), .05) : Factor.FindRef(Pl.Room);
+   const double Share = bShaped ? Room * CVarTownRemodelLight.GetValueOnGameThread() / .1 : Pl.Type == TEXT("rect") || Pl.Type == TEXT("tube") ? CVarTownRemodelLightRect.GetValueOnGameThread() : CVarTownRemodelLight.GetValueOnGameThread();
    L.Base = Pl.Lumens * K * Share; L.K = K;
    if (ULocalLightComponent* C = L.Light.Get()) { C->SetIntensity(float(L.Base)); C->SetVisibility(K > .001); }
   }
