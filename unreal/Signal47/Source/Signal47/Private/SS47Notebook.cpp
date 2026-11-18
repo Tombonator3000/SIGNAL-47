@@ -1557,22 +1557,52 @@ void SS47Notebook::Build()
 		if (X.Events.IsEmpty()) Read.Add(NoEvents);
 		LeftSlot->SetContent(Lay(Head(TEXT("Events"), X.Events.Num() ? FString::Printf(TEXT("NEWEST FIRST · %d"), X.Events.Num()) : FString(TEXT("NEWEST FIRST"))), X.Events.Num() ? StaticCastSharedRef<SWidget>(L) : Empty(NoEvents), LeftScroll));
 		const float Px = bLarge ? 18.f : 16.f;
+		// NOTEBOOK-FIX3-20261118 (Konsepter/events.png): a drawn box, not typed "[ ]"; chosen, the box is inked and a white tick is drawn in it
+		const auto Tick = [&](bool bOn) -> TSharedRef<SWidget>
+		{
+			const float S = 22.f;
+			TSharedRef<SCanvas> Marks = SNew(SCanvas);
+			if (bOn)
+			{
+				const FSlateBrush* White = FCoreStyle::Get().GetBrush("WhiteBrush");
+				// two strokes, each laid along its line and turned about its middle
+				const auto Stroke = [&](float Cx, float Cy, float Len, float Deg)
+				{
+					Marks->AddSlot().Position(P2(Cx - Len * 0.5f, Cy - 1.4f)).Size(P2(Len, 2.8f))
+					[SNew(SImage).Image(White).ColorAndOpacity(FLinearColor(0.96f, 0.94f, 0.88f)).RenderTransformPivot(FVector2D(0.5f, 0.5f)).RenderTransform(FSlateRenderTransform(FQuat2D(FMath::DegreesToRadians(Deg))))];
+				};
+				Stroke(7.3f, 13.2f, 6.6f, 45.f);
+				Stroke(13.f, 10.6f, 12.4f, -52.f);
+			}
+			return SNew(SBox).WidthOverride(P(S)).HeightOverride(P(S))
+				[SNew(SBorder).BorderImage(Box(bOn ? InkBlue() : C(0xf1e8d2, 0.35f), bOn ? InkBlue() : C(0x4a4438, 0.85f), 1.6f, 2.f)).Padding(0)[Marks]];
+		};
 		const auto Option = [&](int32 I, const FString& Label, bool bOn) -> TSharedRef<SWidget>
 		{
 			return Entry(I, SNew(SHorizontalBox)
-				+ SHorizontalBox::Slot().AutoWidth().VAlign(VAlign_Center).Padding(P(8), 0, P(8), 0)[SNew(STextBlock).Text(FText::FromString(bOn ? TEXT("[x]") : TEXT("[ ]"))).Font(Term(18)).ColorAndOpacity(bOn ? Ph2Red() : InkBlue())]
-				+ SHorizontalBox::Slot().FillWidth(1.f).Padding(0, P(3), P(6), P(3))[Typed(Label, Px, TypedInk(), 25.f)]);
+				+ SHorizontalBox::Slot().AutoWidth().VAlign(VAlign_Center).Padding(P(8), 0, P(12), 0)[Tick(bOn)]
+				+ SHorizontalBox::Slot().FillWidth(1.f).VAlign(VAlign_Center).Padding(0, P(3), P(6), P(3))[Typed(Label, Px, TypedInk(), 25.f)]);
 		};
+		// the type words as the concept writes them: Lights, Sounds
+		const auto Capital = [](const FString& W) { return W.IsEmpty() ? W : W.Left(1).ToUpper() + W.Mid(1); };
 		TSharedRef<SUniformGridPanel> Kinds = SNew(SUniformGridPanel).SlotPadding(FMargin(0, P(1)));
-		for (int32 I = 0; I < NK; ++I) Kinds->AddSlot(I % 2, I / 2)[Option(I, X.EventKinds[I], EvKind == I)];
+		for (int32 I = 0; I < NK; ++I) Kinds->AddSlot(I % 2, I / 2)[Option(I, Capital(X.EventKinds[I]), EvKind == I)];
 		TSharedRef<SVerticalBox> R = SNew(SVerticalBox);
 		R->AddSlot().AutoHeight()[Typed(TEXT("Choose a type"), 15.f, Ph2Red())];
 		R->AddSlot().AutoHeight().Padding(0, 0, 0, P(6))[Kinds];
 		R->AddSlot().AutoHeight()[Typed(TEXT("Choose a note"), 15.f, Ph2Red())];
 		for (int32 I = 0; I < NP; ++I) R->AddSlot().AutoHeight()[Option(NK + I, X.EventPhrases[I], EvPhrase == I)];
 		const bool bReady = EvKind != INDEX_NONE && EvPhrase != INDEX_NONE;
-		R->AddSlot().AutoHeight().Padding(0, P(8), 0, 0)[Entry(NK + NP, SNew(SBorder).BorderImage(Box(bReady ? C(0xd3d8d9) : C(0xe5dcc6), C(0x7a7668, 0.55f), 1.f, 3.f)).Padding(FMargin(P(10), P(7)))
-			[Typed(bReady ? TEXT("Record observation") : TEXT("Choose a type and a note to record"), Px, bReady ? C(0x273653) : C(0x5a5144), 24.f)])];
+		// NOTEBOOK-FIX3-20261118 (Konsepter/events.png): the record line is the ink-blue button «RECORD OBSERVATION [ENTER]»; until a type and a
+		// note are chosen it stays the pale line that says so
+		const FLinearColor Paper = FLinearColor(0.96f, 0.94f, 0.88f);
+		TSharedRef<SWidget> RecordWords = bReady
+			? StaticCastSharedRef<SWidget>(SNew(SHorizontalBox)
+				+ SHorizontalBox::Slot().FillWidth(1.f).HAlign(HAlign_Center).VAlign(VAlign_Center)[SNew(STextBlock).Text(FText::FromString(TEXT("RECORD OBSERVATION"))).Font(Term(24, 2)).ColorAndOpacity(Paper)]
+				+ SHorizontalBox::Slot().AutoWidth().VAlign(VAlign_Center).Padding(P(14), 0, P(4), 0)[SNew(STextBlock).Text(FText::FromString(TEXT("[ENTER]"))).Font(Term(20, 2)).ColorAndOpacity(Paper * FLinearColor(1, 1, 1, 0.82f))])
+			: Typed(TEXT("Choose a type and a note to record"), Px, C(0x5a5144), 24.f);
+		R->AddSlot().AutoHeight().Padding(0, P(10), 0, 0)[Entry(NK + NP, SNew(SBorder).BorderImage(bReady ? Box(InkBlue(), C(0xe8e0cc, 0.9f), 1.6f, 2.f) : Box(C(0xe5dcc6), C(0x7a7668, 0.55f), 1.f, 3.f))
+			.Padding(bReady ? FMargin(P(16), P(10)) : FMargin(P(10), P(7)))[RecordWords])];
 		if (!EvDone.IsEmpty()) R->AddSlot().AutoHeight().Padding(0, P(6), 0, 0)[Typed(EvDone, 15.f)];
 		bRightIsEntries = true;
 		RightSlot->SetContent(Lay(Head(TEXT("Log an observation"), X.EventPlace.ToUpper() + TEXT(" · ") + X.EventNow), R, RightScroll, 146.f, true));
