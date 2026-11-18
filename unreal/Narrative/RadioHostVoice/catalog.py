@@ -268,22 +268,22 @@ def self_test():
         check(resolve_time(timed, "It's " + say_time(2, 6) + " on the Night Line, fourteen-twenty.", 2, 6) is None, 'a minute without a take stays text')
         check(resolve_time(timed, "Two-oh-five, Caliche. This is fourteen-twenty, and this is the Night Line.", 2, 5) is None,
               'a template whose frame has no take is left out')
-        (raw / 'voices.json').write_text(json.dumps({'artbell': {'folder': '/Game/Audio/Voice/ArtBell', 'catalog': {'clips': []}}}))
+        (raw / 'voices.json').write_text(json.dumps({'serling': {'folder': '/Game/Audio/Voice/Serling', 'catalog': {'clips': []}}}))
         (raw / 'voice' / BANK).mkdir(parents=True)
         (raw / 'voice' / BANK / 'OLD.wav').write_bytes(b'old')
         check(import_raw(timed, raw, wavs) == 7, 'imported the takes')
         after = json.loads((raw / 'voices.json').read_text())
-        check(after['artbell'] == {'folder': '/Game/Audio/Voice/ArtBell', 'catalog': {'clips': []}} and len(after[BANK]['catalog']['clips']) == 7,
+        check(after['serling'] == {'folder': '/Game/Audio/Voice/Serling', 'catalog': {'clips': []}} and len(after[BANK]['catalog']['clips']) == 7,
               'voices.json: the other banks as they were, and the radiohost bank')
         check('OLD.wav' not in [p.name for p in (raw / 'voice' / BANK).iterdir()], 'Raw/voice/radiohost: no take left over from before')
-        # EARL-TOWN-20261118: Earl in town is his own bank in the same voice, beside radiohost, never artbell-town.
+        # EARL-TOWN-20261118: Earl in town is his own bank in the same voice, beside radiohost.
         town_line = next(l for l in manifest['lines'] if l['pack'] == 'town')
         town_takes = {'takes': {town_line['id']: wav_file(wavs / f"{town_line['id']}.wav")}}
         town = catalog(manifest, town_takes, wavs, which='town')
         check(bank_of(town) == 'radiohost-town' and lookup(town, town_line['text'])['raw'] == f"voice/radiohost-town/{town_line['id']}.wav"
               and lookup(timed, town_line['text']) is None and 'timeBank' not in town['radiohost-town']['catalog'],
               'town: Earl at the door is the bank radiohost-town, not in the 1420 bank, no time bank')
-        check(import_raw(town, raw, wavs) == 1 and set(json.loads((raw / 'voices.json').read_text())) == {'artbell', BANK, 'radiohost-town'},
+        check(import_raw(town, raw, wavs) == 1 and set(json.loads((raw / 'voices.json').read_text())) == {'serling', BANK, 'radiohost-town'},
               'town: imported beside radiohost, every other bank kept')
         check(not any(v['bank'].startswith('artbell') for v in SETS.values()), 'no set writes or reads an artbell bank (the clone)')
     return ok

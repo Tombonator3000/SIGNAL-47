@@ -1,8 +1,10 @@
 #!/usr/bin/env python3
 # The pictures for the Unreal version's screens (S47Image::Art reads Content/WebData/art):
-#   the kit drawings (web/src/assets/art/runtime/kit_*.webp, ui/kitArt.ts) as PNG, and
-#   the portraits of the people in the case (web/src/assets/art/people/portrait_*.jpg, core/portraits.ts).
-# Content/WebData is made from the web version and ignored by Git; import.sh runs this.
+#   the kit drawings (runtime/kit_*.webp, the web version's ui/kitArt.ts) as PNG, and
+#   the portraits of the people in the case (people/portrait_*.jpg, core/portraits.ts).
+# WEB-OUT-20261118: the sources are unreal/ArtSource/ScreenArt (moved there from web/src/assets/art when Tom
+# removed the web version on 18 November 2026); art-ids.json there is the web version's core/art.ts import table.
+# Content/WebData is ignored by Git; import.sh runs this.
 # Usage: Tools/webexport/notebook_art.py   (needs Pillow with WebP)
 import glob
 import os
@@ -13,7 +15,7 @@ from PIL import Image
 
 D = os.path.dirname(os.path.abspath(__file__))
 ROOT = os.path.abspath(os.path.join(D, '..', '..', '..', '..'))
-ART = os.path.join(ROOT, 'web', 'src', 'assets', 'art')
+ART = os.path.join(ROOT, 'unreal', 'ArtSource', 'ScreenArt')
 OUT = os.path.join(D, '..', '..', 'Content', 'WebData', 'art')
 os.makedirs(OUT, exist_ok=True)
 n = 0
@@ -25,10 +27,10 @@ for f in sorted(glob.glob(os.path.join(ART, 'people', 'portrait_*.jpg'))):
     shutil.copy(f, os.path.join(OUT, os.path.basename(f)))
     n += 1
 # core/art.ts's pictures by their ids (artUrl('cardField'), the documents' papers and pictures):
-# every `import <id> from '../assets/art/...'` there, under the id
-import re
-with open(os.path.join(ROOT, 'web', 'src', 'core', 'art.ts')) as fh:
-    for ident, rel in re.findall(r"^import (\w+) from '\.\./assets/art/([^']+)';", fh.read(), re.M):
+# every `import <id> from '../assets/art/...'` there (art-ids.json: id -> path), under the id
+import json
+with open(os.path.join(ART, 'art-ids.json'), encoding='utf-8') as fh:
+    for ident, rel in json.load(fh).items():
         src = os.path.join(ART, rel)
         if not os.path.exists(src):
             continue

@@ -28,7 +28,7 @@ CH2_CPP = CPP_DIR + "S47Chapter2.cpp"
 CH3_CPP = CPP_DIR + "S47Chapter3.cpp"
 CH5_CPP = CPP_DIR + "S47Chapter5.cpp"
 OFFICE_CPP = CPP_DIR + "S47Office.cpp"
-DINER_TS = "web/src/world/Diner.ts"
+DINER_TS = "unreal/ArtSource/Documents/Sources/Diner.ts"  # WEB-OUT-20261118: the web version's world/Diner.ts, kept for the clipping's text
 STRING = r'((?:[^"\\]|\\.)*)'
 DALE_FOLDER_COPY = (
     "SARO\nFIELD MAINTENANCE\nWORKING PAPERS\nSERVICE ROAD / FIELD 01\nDALE\n"

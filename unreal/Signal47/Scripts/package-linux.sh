@@ -40,4 +40,4 @@ install -m 644 "$(dirname "$P")/Build/Linux/launch/README.md" "$LINUX_PACKAGE/LI
 for launcher in Play.sh Play-Low.sh Install-Shortcut.sh; do
   install -m 755 "$(dirname "$P")/Build/Linux/launch/$launcher" "$OUT/$launcher"
 done
-install -m 644 "$(dirname "$P")/../../web/src/assets/art/brand/icon_512.png" "$OUT/icon.png"
+install -m 644 "$(dirname "$P")/../ArtSource/Brand/icon_512.png" "$OUT/icon.png"

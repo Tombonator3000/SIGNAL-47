@@ -68,11 +68,11 @@
     {
       "asset": "original SIGNAL / 47 road asphalt",
       "role": "tiled base color",
-      "local_repository_path": "web/src/assets/art/road/tex_oldroad_asphalt.jpg",
+      "local_repository_path": "unreal/ArtSource/MotelV2/textures/T_Sierra_Asphalt.jpg (was web/src/assets/art/road/tex_oldroad_asphalt.jpg until 18 November 2026)",
       "sha256": "fa3de283b8232146eb55dcb5ce80696cc5d514bfc7b9ae83d9a9f5fa24f7d106",
       "authorship": "Original project image generated with built-in ChatGPT image generator, with project export/verification",
       "license": "Project original; not claimed CC0",
-      "notice": "web/THIRD_PARTY_NOTICES.md, Round 11",
+      "notice": "unreal/THIRD_PARTY_NOTICES.md, Round 11 (moved from web/ 18 November 2026)",
       "source_manifest": "web/src/assets/art/production/round11_manifest.json"
     }
   ],

@@ -44,9 +44,9 @@ def log(s):
 
 # ---------- ui/Board.ts art: loose pictures loaded by S47Image::Art ----------
 # Keep the web filenames under a board_ prefix so they cannot collide with core/art.ts names.
-# Resolve from this checkout, not the user's main web working copy.
+# Resolve from this checkout. WEB-OUT-20261118: moved from web/src/assets/art/board to unreal/ArtSource/ScreenArt/board.
 def copy_board_art():
-    source = os.path.abspath(os.path.join(unreal.Paths.project_dir(), '../../web/src/assets/art/board'))
+    source = os.path.abspath(os.path.join(unreal.Paths.project_dir(), '../ArtSource/ScreenArt/board'))
     dest = os.path.join(unreal.Paths.project_content_dir(), 'WebData', 'art')
     os.makedirs(dest, exist_ok=True)
     count = 0

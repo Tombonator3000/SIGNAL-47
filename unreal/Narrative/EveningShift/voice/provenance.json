@@ -46,7 +46,7 @@
         156.42,
         162.67
       ],
-      "basis": "Tom's explicit instruction: same profile and settings as the existing Kinski corpus (web/production/kinski/provenance.json)."
+      "basis": "Tom's explicit instruction: same profile and settings as the existing Kinski corpus (unreal/AudioSource/provenance/kinski/provenance.json)."
     },
     "WAITRESS": {
       "voice_profile": "waitress",
