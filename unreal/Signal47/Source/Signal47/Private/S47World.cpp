@@ -1,5 +1,6 @@
 #include "S47World.h"
 #include "S47FarmWindmill.h"
+#include "S47FarmDressing.h"
 #include "S47Relief.h"
 #include "S47FarmHouse.h"
 #include "S47FarmHouseV2.h"
@@ -2791,6 +2792,12 @@ void US47World::ReconcileFarm(bool bEnabled)
    }
    else Box(148,156,196,204);
    Box(30,30,215,265);Box(80,80,215,265);Box(30,80,265,265);Box(30,66,215,215);Box(75,80,215,215);
+   // FARM-AIR-20261106-13: what stands about the yard and in the barn and the shed now (S47FarmDressing), with the same lists as the fences
+   // above: on in Freeform, off in Story. None while its meshes are not imported.
+   for(const S47FarmDressing::FSolid& Solid:S47FarmDressing::Solids())
+   {
+    if(Solid.bCircle)Add(FS47Obstacle::Circle(Solid.X+O.X,Solid.Z+O.Z,Solid.R));else Box(Solid.MinX,Solid.MaxX,Solid.MinZ,Solid.MaxZ);
+   }
    // The truck has only ever been able to reach what stood by its roads, and its lists hold no more than that. Off them, all that holds a walker holds it too.
    if(!S47OpenLand::Off()&&M&&M->Web)
    {
