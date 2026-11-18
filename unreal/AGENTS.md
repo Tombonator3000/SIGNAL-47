@@ -2,10 +2,10 @@
 
 Denne fila gjelder alt under `unreal/`. For denne mappa erstatter den Unity-reglene i rotens `AGENTS.md`. Les `README.md`, `../Docs/Active/STATUS.md`, `../Docs/Active/TODO.md`, `../Docs/Active/DECISIONS.md`, `../Docs/Active/Guides/PORTERING.md` og de siste oppføringene i `log.md` før du starter, og kontroller faktisk Git-status.
 
-- Unreal-utgaven er spillet (Toms beslutning 22. oktober 2026). `web/` er historisk referanse og endres ikke.
+- Unreal-utgaven er spillet (Toms beslutning 22. oktober 2026). Nettutgaven (`web/`) ble fjernet fra repoet 18. november 2026 (Tom); den finnes bare i Git-historikken (siste tre med hele `web/`: `22addd5e0`).
 - `Unity/` er arkiv og referanse. Modellene der leses av importskriptet, men ingenting i `Unity/` redigeres.
-- Repoet er offentlig. Kjøpte eller lisensierte assets legges ikke inn. Modellene i `Unity/Assets/Signal47/Art` er egne (Blender) eller CC0 (Poly Haven); se `web/THIRD_PARTY_NOTICES.md` og manifestene ved siden av modellene.
-- Unreal: logikken er portert fra `web/src` (se `PORTERING.md`). Nye forbedringer (lys, modeller, mekanikk) er ønsket; når noe avviker fra nettversjonen, si det i en kort kommentar. Verdenen bygges fra eksporten i `Tools/webexport`, men kan byttes ut eller forbedres der Tom ber om det. Binærfiler (uasset) går gjennom Git LFS. Binaries, Intermediate, Saved, DerivedDataCache og de genererte mappene under Content (`Web`, `WebData`, `Audio`, `Licensed`) committes aldri.
+- Repoet er offentlig. Kjøpte eller lisensierte assets legges ikke inn. Modellene i `Unity/Assets/Signal47/Art` er egne (Blender) eller CC0 (Poly Haven); se `unreal/THIRD_PARTY_NOTICES.md` (flyttet fra `web/`) og manifestene ved siden av modellene.
+- Unreal: logikken er portert fra nettversjonens `web/src` (se `PORTERING.md`; kildekommentarene `// web/src/...` peker til Git-historikken). Lyd- og bildekildene spillet fortsatt importerer ligger i `unreal/AudioSource` og `unreal/ArtSource/ScreenArt`. Nye forbedringer (lys, modeller, mekanikk) er ønsket; når noe avviker fra nettversjonen, si det i en kort kommentar. Verdenen bygges fra eksporten i `Tools/webexport`, men kan byttes ut eller forbedres der Tom ber om det. Binærfiler (uasset) går gjennom Git LFS. Binaries, Intermediate, Saved, DerivedDataCache og de genererte mappene under Content (`Web`, `WebData`, `Audio`, `Licensed`) committes aldri.
 - Bygg ikke editor-målet mens editoren er åpen.
 - Test etter risiko, bestemt av Tom 28. oktober 2026, skjerpet 30. oktober: under utvikling er fart og iterasjon viktigere enn bevis. Én tung jobb om gangen og ingen tester samtidig med Toms spilløkt.
 
@@ -39,7 +39,7 @@ Tom: «Alt for mye testing, nå mer iterering, forenkle og ta tunge tester helle
 
 Logg kort: hva, gren, resultat, i én til tre linjer i `log.md` eller overleveringen. Ingen egne leveringsrapporter under `Docs/Evidence/` for vanlig arbeid; bare for installasjon og release. Når noe feiler: rett det og gå videre, uten å bevare og dokumentere hvert mislykket forsøk. Det som fortsatt gjelder: Saved og personlige lagringer røres ikke, ingen offentlig release eller endring av repoets synlighet uten Tom, kjøpte og lisensierte assets holdes utenfor Git.
 
-- Kanon fra `web/memory.md` gjelder: 1420.405 MHz, 47 sekunder, 27 antenner, az 026. Spilltekst på engelsk (New Mexico, 1986). Dokumenter og logg på norsk, uten emoji og uten tankestrek.
+- Kanon fra nettversjonens `web/memory.md` (Git-historikken) gjelder: 1420.405 MHz, 47 sekunder, 27 antenner, az 026. Spilltekst på engelsk (New Mexico, 1986). Dokumenter og logg på norsk, uten emoji og uten tankestrek.
 - Felles oppgaveliste og arbeidsdeling med Codex: `OPPGAVER.md`.
 - Logg vesentlige resultater i `log.md` med dato og klokkeslett (Europe/Oslo). Oppdater berørt hovedfil i `../Docs/Active/`; `memory.md` og `todo.md` er korte pekere og skal ikke fylles med nye kopier. `OPPGAVER.md` er bare koordinering/eierskap. Følg `../Docs/AGENTS.md` for kategorier, statusmerking og lenkekontroll.
 

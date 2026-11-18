@@ -54,7 +54,7 @@ Standardoppløsningen for teksturatlas er 2048, med RoofShell på 4096 og bassen
 
 Den rensede `.blend`-filen, FBX-filene og de relative teksturstiene kan flyttes og brukes til redigering/import. Å gjenskape uttrekket fra den ubehandlede V2-scenen er en separat lokal arbeidsflyt: denne opprinnelige `.blend`-filen er med hensikt utelatt fra pakken fordi den også inneholder tre CC-BY-bilmodeller og en HDRI for presentasjon.
 
-Den nåværende eksportøren godtar en uttrykkelig `--source`; standardverdien er den lokale nabofilen `test-v2/Sierra_Motor_Court_Test_V2_Kelvora.blend`. Asfaltkilden er for øyeblikket den lokale repositoriestien `/home/tom/SIGNAL-47/web/src/assets/art/road/tex_oldroad_asphalt.jpg`. Dette er dokumenterte avhengigheter for modellarbeidet, ikke teksturavhengigheter under kjøring av spillet. Flytting av arbeidsflyten som bygger på nytt fra kilden krever at originalkilden er tilgjengelig og at asfaltstien løses; dette kreves ikke for å åpne den rensede produksjonsmodellen.
+Den nåværende eksportøren godtar en uttrykkelig `--source`; standardverdien er den lokale nabofilen `test-v2/Sierra_Motor_Court_Test_V2_Kelvora.blend`. Asfaltkilden er den sporede kopien `textures/T_Sierra_Asphalt.jpg` (nettversjonens `tex_oldroad_asphalt.jpg`; nettversjonen ble fjernet 18. november 2026). Dette er dokumenterte avhengigheter for modellarbeidet, ikke teksturavhengigheter under kjøring av spillet. Flytting av arbeidsflyten som bygger på nytt fra kilden krever at originalkilden er tilgjengelig og at asfaltstien løses; dette kreves ikke for å åpne den rensede produksjonsmodellen.
 
 Kjør under prosjektets eksklusive DCC-lås, sekvensielt, på CPU med fire tråder:
 

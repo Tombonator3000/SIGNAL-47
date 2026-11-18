@@ -4,12 +4,14 @@ developer menu, loads every area, runs export.js in the page and writes
   OUT/manifest.json     nodes, materials, textures, lights, floods, handles, items, walks, areas
   OUT/geo/geo_NNN.glb   the geometries, a batch per file, mesh "g<id>" per geometry
   OUT/tex/tNNN.png      the textures (flipped where three flips them)
-Usage: export.py OUT   (run with the signal47 venv; S47_GPU=1 for the GPU)"""
+Usage: S47_WEB_SRC=<web/> export.py OUT   (run with the signal47 venv; S47_GPU=1 for the GPU)
+WEB-OUT-20261118: the web version is no longer in the repository; S47_WEB_SRC is a web/ checked out from
+history (import.sh says how)."""
 import asyncio, base64, json, os, sys
 from playwright.async_api import async_playwright
 
 OUT = os.path.abspath(sys.argv[1])
-WEB = os.path.expanduser('~/SIGNAL-47/web')
+WEB = os.environ.get('S47_WEB_SRC') or sys.exit('S47: set S47_WEB_SRC to a web/ checked out from history (Tools/webexport/import.sh)')
 URL = 'file://' + os.path.join(WEB, 'dist-single/index.html')
 HERE = os.path.dirname(os.path.abspath(__file__))
 BATCH = 120

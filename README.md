@@ -30,6 +30,6 @@ Den henter og kontrollerer alle tre spillarkivene automatisk, om lag 4 GB. Bereg
 
 ## Kilder, design og historikk
 
-[Design](Docs/Design/README.md), [undersøkelser](Docs/Research/README.md), [bevis og leveringer](Docs/Evidence/README.md) og [arkiv](Docs/Archive/README.md) er atskilt. Web og Unity bevares som historiske referanser; nye spillendringer gjelder Unreal. Lisensierte assets holdes utenfor offentlig Git. [Kreditering og ressurser](Docs/THIRD_PARTY_NOTICES.md).
+[Design](Docs/Design/README.md), [undersøkelser](Docs/Research/README.md), [bevis og leveringer](Docs/Evidence/README.md) og [arkiv](Docs/Archive/README.md) er atskilt. Unity bevares som historisk referanse; nettutgaven ble fjernet 18. november 2026 og finnes bare i Git-historikken. Nye spillendringer gjelder Unreal. Lisensierte assets holdes utenfor offentlig Git. [Kreditering og ressurser](Docs/THIRD_PARTY_NOTICES.md).
 
 [Tidligere blandet rotintroduksjon](Docs/Archive/Superseded/README-before-docs-organization.md) er bevart, med eldre nett-/Unity-startoppskrifter og leveringsbeskrivelser.

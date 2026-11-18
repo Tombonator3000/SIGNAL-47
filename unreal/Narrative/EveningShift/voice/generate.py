@@ -40,7 +40,7 @@ import uuid
 HERE = Path(__file__).resolve().parent
 PACK = HERE.parent
 HOME_DATA = Path.home() / '.cache/signal47-eveningshift'
-# Same request settings as the existing Kinski corpus (web/production/kinski).
+# Same request settings as the existing Kinski corpus (provenance: unreal/AudioSource/provenance/kinski/provenance.json).
 # effect_preset 'broadcast' is VoiceStudio's documented default mastering chain
 # (80 Hz highpass, gentle compression, mild shelf EQ, limiter); it is not a
 # telephone/radio band filter. The channel filter is applied by the game.

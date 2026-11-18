@@ -94,7 +94,7 @@ save('BUILD.json', build)
 extra = {'README_NO.md': (readme.encode(), 0o644), 'BUILD.json': ((WORK / 'BUILD.json').read_bytes(), 0o644),
          'Play.sh': (play.encode(), 0o755), 'Play-Low.sh': (low.encode(), 0o755),
          'Install-Shortcut.sh': ((LAUNCH / 'Install-Shortcut.sh').read_bytes(), 0o755),
-         'icon.png': ((ROOT / 'web/src/assets/art/brand/icon_512.png').read_bytes(), 0o644),
+         'icon.png': ((ROOT / 'unreal/ArtSource/Brand/icon_512.png').read_bytes(), 0o644),
          'UCAS.sha256': ((ucas_sha + '  ' + UCAS + '\n').encode(), 0o644),
          'THIRD_PARTY_TERMS.txt': (terms.encode(), 0o644)}
 expected = {name: d['sha256'] for name, d in files.items()}
