@@ -65,6 +65,11 @@ struct FS47NbArt
 	static constexpr float X = 172.f - PageL * K, Y = 88.f - PageT * K, H = PxH * K;
 	static constexpr float LeftW = 792.f + (Cut - 724.f) * K - X;
 	static constexpr float W = 1428.f + (PxW - PageR) * K - X;
+	// NOTEBOOK-FIX-20261118: the rings and their punched holes lie across x 702..769 of the book (measured in bokoppslag.png),
+	// inside the halves' unscaled spine slices; the pages' paper, lines and margin stop 2 px short of them
+	static constexpr float RingL = 702.f, RingR = 769.f;
+	static constexpr float SpineInL = 792.f - (X + LeftW - (Cut - RingL) * K) + 2.f, SpineInR = (X + LeftW + (RingR - Cut) * K) - 808.f + 2.f;
+	static_assert(RingL > Cut - 70.f && RingR < Cut + 70.f, "the rings must lie in the halves' unscaled spine slices (BookLB/BookRB margins)");
 	UTexture2D *BookL = nullptr, *BookR = nullptr, *Paper = nullptr, *Tab = nullptr, *TabOn = nullptr, *Evidence = nullptr, *Note = nullptr,
 		*PostIt = nullptr, *Tape = nullptr, *Clip = nullptr, *Flashlight = nullptr;
 	FSlateBrush BookLB, BookRB, PaperB, TabB, TabOnB, EvidenceB, NoteB, PostItB, TapeB, ClipB;
@@ -1088,13 +1093,13 @@ void SS47Notebook::Construct(const FArguments& InArgs)
 					+ SCanvas::Slot().Position(P2(LeftAt.X, LeftAt.Y)).Size(P2(620, 734))
 					[
 						SNew(SOverlay)
-						+ SOverlay::Slot()[SNew(SS47GamePage).bLeft(true).Paper(PagePaper)]
+						+ SOverlay::Slot()[SNew(SS47GamePage).bLeft(true).Paper(PagePaper).SpineInset(bBookArt ? FS47NbArt::SpineInL : 0.f)]
 						+ SOverlay::Slot()[SNew(SOverlay) + SOverlay::Slot()[SAssignNew(LeftSlot, SBox)] + SOverlay::Slot().VAlign(VAlign_Top).Padding(P(84), P(10), P(20), 0)[SAssignNew(SectionSlot, SBox)]]
 					]
 					+ SCanvas::Slot().Position(P2(RightAt.X, RightAt.Y)).Size(P2(620, 734))
 					[
 						SNew(SOverlay)
-						+ SOverlay::Slot()[SNew(SS47GamePage).bLeft(false).Margin(0).Paper(PagePaper)]
+						+ SOverlay::Slot()[SNew(SS47GamePage).bLeft(false).Margin(0).Paper(PagePaper).SpineInset(bBookArt ? FS47NbArt::SpineInR : 0.f)]
 						+ SOverlay::Slot()[SAssignNew(RightSlot, SBox)]
 					]
 					+ SCanvas::Slot().Position(P2(Book.X + 638, Book.Y + 40)).Size(P2(24, 690))[SNew(SRings).Visibility(bBookArt ? EVisibility::Collapsed : EVisibility::HitTestInvisible)]
@@ -3074,6 +3079,8 @@ bool SS47Notebook::SelfTest(TArray<FString>& Lines)
 			&& Present->Flashlight && Present->BookLB.DrawAs == ESlateBrushDrawType::Box && Present->TabB.DrawAs == ESlateBrushDrawType::Box);
 		Check(TEXT("art: the book's halves keep its height"), FMath::IsNearlyEqual(float(Present->BookLB.ImageSize.Y), S47Game::P(FS47NbArt::H), 0.5f) && FMath::IsNearlyEqual(float(Present->BookRB.ImageSize.Y), S47Game::P(FS47NbArt::H), 0.5f)
 			&& FMath::IsNearlyEqual(FS47NbArt::X + FS47NbArt::PageL * FS47NbArt::K, 172.f, 0.01f) && FMath::IsNearlyEqual(FS47NbArt::X + FS47NbArt::W - (FS47NbArt::PxW - FS47NbArt::PageR) * FS47NbArt::K, 1428.f, 0.01f));
+		Check(TEXT("art: the pages stop short of the rings"), FS47NbArt::SpineInL > 15.f && FS47NbArt::SpineInL < 25.f && FS47NbArt::SpineInR > 15.f && FS47NbArt::SpineInR < 25.f,
+			FString::Printf(TEXT("%.1f / %.1f"), FS47NbArt::SpineInL, FS47NbArt::SpineInR));
 		Check(TEXT("art: a book in other proportions is left out"), !OtherBook->Book());
 		UTexture2D* Tires = Present->Icon(TEXT("kit:truck_tires"));
 		Check(TEXT("art: Kit drawings by stable id, kept, a miss is none"), Tires && Present->Icon(TEXT("kit:truck_tires")) == Tires && Present->Icon(TEXT("flashlight")) && !Present->Icon(TEXT("no_such_thing")) && !Present->Icon(FString()));

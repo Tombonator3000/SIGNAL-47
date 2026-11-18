@@ -386,8 +386,10 @@ int32 SS47GamePage::OnPaint(const FPaintArgs&, const FGeometry& G, const FSlateR
 	const FSlateBrush* White = FCoreStyle::Get().GetBrush("WhiteBrush");
 	// the paper, rounded on its outer side (6px 0 0 6px on the left page)
 	// (MakeBox takes the colour itself; a widget would multiply the brush's tint in first)
-	const float X0 = 0.f, Wd = S.X;
-	if (Paper) FSlateDrawElement::MakeBox(Out, Layer, G.ToPaintGeometry(), Paper, ESlateDrawEffect::None, FLinearColor::White);
+	// NOTEBOOK-FIX-20261118: in a drawn book the paper, its lines and its margin stop short of the book's rings (SpineInset at the
+	// spine side); the flat book has no inset and draws as before
+	const float In = FMath::Clamp(P(SpineInset), 0.f, S.X * 0.5f), X0 = bLeft ? 0.f : In, Wd = S.X - In;
+	if (Paper) FSlateDrawElement::MakeBox(Out, Layer, G.ToPaintGeometry(FVector2f(Wd, S.Y), FSlateLayoutTransform(FVector2f(X0, 0.f))), Paper, ESlateDrawEffect::None, FLinearColor::White);
 	else FSlateDrawElement::MakeBox(Out, Layer, G.ToPaintGeometry(), Box4(Page(), bLeft ? FVector4(6, 0, 0, 6) : FVector4(0, 6, 6, 0)), ESlateDrawEffect::None, Page());
 	// the lines (repeating-linear-gradient: transparent 0 33px, rgba(35,58,122,.17) 33px 34px)
 	for (float Y = P(First); Y < S.Y - 1.f; Y += P(Pitch))
