@@ -490,6 +490,25 @@ void FS47Truck::SetFrost(double K)
 	FrostDecal->SetVisible(K > 0.001);
 }
 
+void FS47Truck::SetCbLit(bool bOn)
+{
+	if (bCbDark == !bOn) return;
+	if (!bOn && !CbCover && Web && Body && HasCbSet())
+	{
+		// in the body's frame (where InstallCbSet hangs the Cobra and CbHit looks). Jeep 2: the CB panel's face at z -.116
+		// (SM_Jeep2_CBKnobSquelch's back); the meter and the "19" fill x .245 to .435, y 1.17 to 1.24 (in-game dash picture,
+		// scaled by the radio's and the CB's knobs). The old Jeep: the Cobra's face, upper half, toward the seat.
+		const FS47WebNode* BodyN = Web->Node(Body.I);
+		CbCover = MakeShared<FS47Group>(Web, TEXT("truck:cbdark"), BodyN ? BodyN->Comp.Get() : nullptr);
+		UMaterialInstanceDynamic* Black = CbCover->Basic(Hex(0x080808));
+		if (bJeep2) CbCover->Box(&CbCover->Root(), .19, .07, .003, Black, FVector(.34, 1.205, -.112));
+		else CbCover->Box(&CbCover->Root(), .16, .03, .003, Black, FVector(.10, 1.01, .035), FVector(-.15, 0, 0));
+		CbCover->AddToScene();
+	}
+	bCbDark = !bOn;
+	if (CbCover) CbCover->SetVisible(bCbDark);
+}
+
 void FS47Truck::SetFrostHand(bool bHand)
 {
 	if (bFrostHand == bHand) return;
@@ -791,6 +810,12 @@ bool FS47Truck::AuditProductionArt(TArray<FString>& Lines)const
   if(bJeep2)Check(!CbSet&&CbHit(Eye,Ray(FVector(.435,1.208,-.116)),1.6)&&!CbHit(Eye,Ray(Rim),1.6),TEXT("a click on Jeep 2's modelled CB under the radio finds it, the wheel does not"));
   else if(CbSet)Check(CbHit(Eye,Ray(FVector(.10,.995,-.09)),1.6)&&!CbHit(Eye,Ray(Rim),1.6),TEXT("a click on the CB set under the dash finds it, the wheel does not"));
   else Lines.Add(TEXT("NOTE truck CB set: cb_cobra_139 not imported; no set under the dash"));
+  // TRUCK-SWITCHES-20261118: the three switches are three places: a click at the radio's faceplate is the radio's (not the CB's
+  // or the key's), one at the CB is not the radio's, one at the key is neither (CabUse asks radio, key, CB in that order)
+  const FVector RadioC=bJeep2?FVector(.435,1.331,-.116):FVector(.20,1.095,-.125),CbC=bJeep2?FVector(.435,1.208,-.116):FVector(.10,.995,-.09);
+  Check(RadioHit(Eye,Ray(RadioC),1.6)&&!CbHit(Eye,Ray(RadioC),1.6)&&!IgnitionHit(Eye,Ray(RadioC),1.6)&&!RadioHit(Eye,Ray(Key),1.6)&&!CbHit(Eye,Ray(Key),1.6)
+   &&(!HasCbSet()||(!RadioHit(Eye,Ray(CbC),1.6)&&!IgnitionHit(Eye,Ray(CbC),1.6))),
+   *FString::Printf(TEXT("%s: the radio's faceplate, the key and the CB are each their own click from the driver's seat"),bJeep2?TEXT("Jeep 2"):TEXT("the old Jeep")));
  }
  if(Bobble)Ok&=Bobble->Audit(Lines,bDriving,M&&M->IsFreeform());
  else Lines.Add(bJeepCab?TEXT("NOTE truck bobblehead: not imported (Tools/alienbubblehead/import_assets.sh); cab as it was"):TEXT("NOTE truck bobblehead: not on this cab"));

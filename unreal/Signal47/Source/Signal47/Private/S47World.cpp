@@ -21,6 +21,7 @@
 #include "S47CalicheAccess.h"
 #include "S47CB.h"
 #include "S47Keys.h"
+#include "S47FieldRadio.h"
 
 #include "Engine/TextureRenderTarget2D.h"
 #include "Components/BoxComponent.h"
@@ -2173,19 +2174,28 @@ bool US47World::CabUse()
 	if (!M || !bDriving || M->ModalOpen() || (M->Story && M->Story->IsCinematic())) return false;
 	if (OnCabUse && OnCabUse()) return true;
 	if (Trouble.TurnKey()) return true;
-	if (OnRadio && RadioAimed()) { OnRadio(); return true; }
+	// TRUCK-SWITCHES-20261118: a click on the faceplate turns the radio on or off (R still steps the dial)
+	if (OnRadio && RadioAimed()) { if (OnRadioPower) OnRadioPower(); else OnRadio(); return true; }
 	// CAB-CLICK-20261117: a click (or Use) on the key turns it, as the ignition key does
 	if (IgnitionAimed()) return CabIgnition();
-	// CB-IN-CAB-20261117: the CB set under the dash: it is on, on 19, and its calls come in by themselves
-	if (CbAimed())
-	{
-		const bool bOnAir = M->CB.IsValid() && M->CB->bBusy;
-		Toast(bOnAir ? TEXT("The CB. Someone on channel 19: you listen.") : TEXT("The CB under the dash: on, channel 19, squelch up. Anyone calling the truck comes in here."), 3.f);
-		return true;
-	}
+	// CB-IN-CAB-20261117 / TRUCK-SWITCHES-20261118: the CB set under the dash, on 19: a click turns it on or off
+	if (CbAimed()) return CabCb();
 	// (not out in the middle of the truck's count on B, nor by Use in its warning on B: main.ts useCurrent)
 	if (CabStay && CabStay()) return true;
 	CabGetOut();
+	return true;
+}
+
+bool US47World::CabCb()
+{
+	if (!M || !bDriving || M->ModalOpen() || (M->Story && M->Story->IsCinematic())) return false;
+	bCbOn = !bCbOn;
+	// a call on the set goes with it; its caller tries again later (CbAtHand is false while it is off)
+	if (!bCbOn && M->CB.IsValid() && M->CB->bBusy) M->CB->Stop();
+	FS47FieldRadio::CbSwitchSound(M, bCbOn);
+	if (FS47Truck* T = TruckHere()) T->SetCbLit(bCbOn);
+	Toast(bCbOn ? TEXT("The CB on: channel 19, squelch up. Anyone calling the truck comes in here.") : TEXT("The CB off. Nobody on 19 gets through until it is on again."), 2.5f);
+	UE_LOG(LogS47World, Display, TEXT("S47: CB switched %s"), bCbOn ? TEXT("on") : TEXT("off"));
 	return true;
 }
 
@@ -2454,6 +2464,7 @@ bool US47World::Frame(double Dt, const FVector2D& Move, const FVector2D& LookIn,
 	}
 	// a camera that has left the cab sees the whole truck in this very frame
 	N->Truck->ViewFrom(Out.Eye);
+	N->Truck->SetCbLit(bCbOn); // TRUCK-SWITCHES-20261118: its readout dark while it is off (nothing done when unchanged)
 	if (bCommuteVehicle) N->Truck->SetPersonalVehicle(true);
 	// Unreal only: the Jeep's live mirrors, from the eye as it is in this frame (S47Mirrors)
 	if (FS47Mirrors* Mirrors = N->Truck->Mirrors()) Mirrors->Step(*N->Truck, bDriving, Out.Eye, S47Three::Euler(Out.Pitch, Out.Yaw, Out.Roll, TEXT("YXZ")));
@@ -2467,7 +2478,7 @@ bool US47World::Frame(double Dt, const FVector2D& Move, const FVector2D& LookIn,
 		const bool bRun = CabRunOffered && CabRunOffered();
 		// FATIGUE-COFFEE-20261114: the second slot is the thermos when the night does not want it (CabSecondLabel)
 		const FString Second = bRun ? FString(TEXT("Get out")) : CabSecondLabel ? CabSecondLabel() : FString();
-		M->UI->Prompt(bKey ? TEXT("Turn the key") : bRadio ? (!M->CarRadio || !M->CarRadio->bOn ? TEXT("Turn the radio on") : M->CarRadio->Station == TEXT("far") ? TEXT("Turn the radio off") : FString::Printf(TEXT("AM %d: next station"), S47Radio::Freq(M->CarRadio->Station))) : bIgn ? (EngineOn() ? TEXT("Turn the key off") : TEXT("Start the engine")) : bCb ? TEXT("CB, channel 19") : bOut ? TEXT("Get out") : TEXT(""), Second);
+		M->UI->Prompt(bKey ? TEXT("Turn the key") : bRadio ? (!M->CabRadioOn() ? FString(TEXT("Turn the radio on")) : FString::Printf(TEXT("Turn the radio off (%s: next station)"), *S47Keys::Said(TEXT("radio")))) : bIgn ? (EngineOn() ? TEXT("Turn the key off") : TEXT("Start the engine")) : bCb ? (bCbOn ? TEXT("Turn the CB off (channel 19)") : TEXT("Turn the CB on (channel 19)")) : bOut ? TEXT("Get out") : TEXT(""), Second);
 	}
 	return bView;
 }

@@ -79,6 +79,8 @@ public:
  // truck's dash, its microphone on a hook. Only with the player sitting in the truck can it be heard or used; nowhere else, not at
  // SARO. The walkie is Dale's and goes on as it was.
  static bool CbAtHand(const US47Main* M);
+ // TRUCK-SWITCHES-20261118: the CB's switch heard in the cab (a click; on: the squelch's breath and tail).
+ static void CbSwitchSound(US47Main* M,bool bOn);
  // On foot in the SARO building (the control room and the annex): where the array's monitor and Dale's desk are. What CbAtHand
  // also meant before CB-TRUCK-20261109.
  static bool InSaroBuilding(const US47Main* M);
@@ -220,6 +222,14 @@ private:
  void Answer();
  void EndHail(bool bHeardGiveUp);
  void KeyUp(const FString& Says);
+ // WALKIE-CE5-20261118 (Tom: «Kanal 3: 5. grad også svarer»): on channel 3 while their lights are seen, or within the window after a
+ // SEND BACK (FS47FreeformSession::WalkieListens), each press of the walkie key is one key-click of a pattern; a pause of SignalGap
+ // ends it, and the session decides (AnswerWalkie): something may come up on the channel with the same count of clicks in a
+ // carrier and a voice-like hiss under it (Pattern). Fewer than SignalMin keys, or not now: the set's ordinary reply.
+ int32 Ch3Keys=0;double Ch3Idle=0;
+ bool Ce5Listens(FString* Place=nullptr,bool* bLights=nullptr) const;
+ void EndKeys();
+ void Pattern(int32 Keys);
  // The service band's open carrier: heard, and the band's own reading of it.
  void Carrier(const FString& OnBand);
  FString ChannelLine() const;

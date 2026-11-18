@@ -25,7 +25,7 @@ namespace
   {TEXT("lights_trace_bignight"),EKind::CE2},{TEXT("big_felt"),EKind::CE2},{TEXT("trough_birds"),EKind::CE2},
   {TEXT("figure_near"),EKind::CE3},{TEXT("eyes_window"),EKind::CE3},
   {TEXT("taken"),EKind::CE4},
-  {TEXT("reply"),EKind::CE5},{TEXT("lights_back"),EKind::CE5},
+  {TEXT("reply"),EKind::CE5},{TEXT("lights_back"),EKind::CE5},{TEXT("walkie_back"),EKind::CE5},
   // not close encounters: far off, heard, told, or nothing seen with it
   {TEXT("landing_logged"),EKind::None},{TEXT("cb_echo"),EKind::None},{TEXT("cb_empty"),EKind::None},{TEXT("cb_wrong"),EKind::None},
   {TEXT("hitcher"),EKind::None},{TEXT("rv"),EKind::None},{TEXT("carcass"),EKind::None},{TEXT("house_lit"),EKind::None},
@@ -123,6 +123,9 @@ float ReplyChance(int32 Night)
 }
 bool AntennaAnswers(int32 Seed,int32 Night){return Night>=LateNight&&FS47NightRhythm::Roll(Seed,Night,0x43453541u)<ReplyChance(Night);}
 bool LightsAnswer(int32 Seed,int32 Night){return Night>=LateNight&&FS47NightRhythm::Roll(Seed,Night,0x4345354cu)<FMath::Min(1.f,ReplyChance(Night)+.1f);}
+bool WalkieAnswers(int32 Seed,int32 Night){return Night>=LateNight&&FS47NightRhythm::Roll(Seed,Night,0x43453557u)<ReplyChance(Night);}
+FString WalkieKey(int32 Night){return FString::Printf(TEXT("walkie_back_d%d"),Night);}
+FString WalkieNoneKey(int32 Night){return FString::Printf(TEXT("walkie_none_d%d"),Night);}
 FString ReplyKey(int32 Night){return FString::Printf(TEXT("reply_d%d"),Night);}
 FString ReplyNoneKey(int32 Night){return FString::Printf(TEXT("reply_none_d%d"),Night);}
 FString LightsKey(int32 Night){return FString::Printf(TEXT("lights_back_d%d"),Night);}
@@ -172,7 +175,7 @@ bool SelfTest(TArray<FString>& Lines)
   &&OfRecord(TEXT("cattle_ring_d3"))==EKind::CE2&&OfRecord(TEXT("blackout_d18"))==EKind::CE2&&OfRecord(TEXT("geiger_landing_3"))==EKind::CE2&&OfRecord(TEXT("lights_trace_bignight_d2"))==EKind::CE2
   &&OfRecord(TEXT("farm_trace"))==EKind::CE2&&OfRecord(TEXT("lights_trace_feeder"))==EKind::CE2&&OfRecord(TEXT("field_night6"))==EKind::CE2
   &&OfRecord(TEXT("figure_near_d11"))==EKind::CE3&&OfRecord(TEXT("eyes_window_d7"))==EKind::CE3&&OfRecord(TEXT("farm_trace_visit"))==EKind::CE3&&OfRecord(TEXT("field_night6_visit"))==EKind::CE3&&OfRecord(TEXT("door-visit-9"))==EKind::CE3
-  &&OfRecord(TEXT("taken-12-90000"))==EKind::CE4&&OfRecord(TEXT("reply_d6"))==EKind::CE5&&OfRecord(TEXT("lights_back_d8"))==EKind::CE5
+  &&OfRecord(TEXT("taken-12-90000"))==EKind::CE4&&OfRecord(TEXT("reply_d6"))==EKind::CE5&&OfRecord(TEXT("lights_back_d8"))==EKind::CE5&&OfRecord(TEXT("walkie_back_d7"))==EKind::CE5&&OfRecord(TEXT("walkie_none_d7"))==EKind::None
   &&OfRecord(TEXT("reply_none_d6"))==EKind::None&&OfRecord(TEXT("lights_none_d6"))==EKind::None&&OfRecord(TEXT("horizon_figure_d3"))==EKind::None&&OfRecord(TEXT("road_glimpse_d2"))==EKind::None
   &&OfRecord(TEXT("hitcher_d12"))==EKind::None&&OfRecord(TEXT("landing_logged_d4"))==EKind::None&&OfRecord(TEXT("array_burst_d1"))==EKind::None&&OfRecord(TEXT("door-marks-4"))==EKind::None,
   TEXT("the existing records map as the design's table: the lights seen close CE-1; the truck's electrics, the clock, the cattle, the blackout, the counter, the marks CE-2; the figure near, the eyes at the window, a visit CE-3; being taken CE-4; an answer CE-5; a far light, a glimpse, a voice or a silence nothing"));
@@ -193,11 +196,12 @@ bool SelfTest(TArray<FString>& Lines)
   TEXT("CE-3, CE-4 and CE-5 only from night 5 and from 22:00; a provoked night opens the light's taking; once a night for an answer"));
  {
   // The shares, over many games: no taking night and no answer before night 5; taking nights rare, rising by the week; answers sometimes.
-  int32 Early=0,TakeN=0,TakeW1=0,TakeW4=0,NW1=0,NW4=0,Ans=0,Lit=0,N=0;
+  int32 Early=0,TakeN=0,TakeW1=0,TakeW4=0,NW1=0,NW4=0,Ans=0,Lit=0,N=0,Walk=0,WalkOwn=0;
   for(int32 Seed=1;Seed<=400;++Seed)for(int32 Night=1;Night<=30;++Night)
   {
-   if(Night<LateNight){Early+=TakingNight(Seed,Night)||AntennaAnswers(Seed,Night)||LightsAnswer(Seed,Night);continue;}
-   ++N;TakeN+=TakingNight(Seed,Night);Ans+=AntennaAnswers(Seed,Night);Lit+=LightsAnswer(Seed,Night);
+   if(Night<LateNight){Early+=TakingNight(Seed,Night)||AntennaAnswers(Seed,Night)||LightsAnswer(Seed,Night)||WalkieAnswers(Seed,Night);continue;}
+   ++N;TakeN+=TakingNight(Seed,Night);Ans+=AntennaAnswers(Seed,Night);Lit+=LightsAnswer(Seed,Night);Walk+=WalkieAnswers(Seed,Night);
+   WalkOwn+=WalkieAnswers(Seed,Night)!=AntennaAnswers(Seed,Night)||WalkieAnswers(Seed,Night)!=LightsAnswer(Seed,Night);
    if(S47NightTiers::WeekOf(Night)==1){++NW1;TakeW1+=TakingNight(Seed,Night);}
    if(S47NightTiers::WeekOf(Night)==4){++NW4;TakeW4+=TakingNight(Seed,Night);}
   }
@@ -214,7 +218,8 @@ bool SelfTest(TArray<FString>& Lines)
   }
   const float E=float(EarlyOk)/FMath::Max(1,TakeNights),EAll=float(EarlyNights)/FMath::Max(1,N);
   Check(EarlyBad==0&&E>.1f&&E<.28f&&EAll<.15f,FString::Printf(TEXT("a taking before 22:00 is rare: on %.2f of taking nights (%.2f of all nights from night 5), never on nights 1 to 4 at any hour, never off a taking night (%d wrong)"),E,EAll,EarlyBad));
-  Check(Early==0&&T>.25f&&T<.6f&&T1<T4&&A>.3f&&A<.65f&&L>A,FString::Printf(TEXT("from night 5 a taking night %.2f of nights (week one %.2f, week four %.2f), the calibration line answers %.2f, the lights %.2f; nothing before night 5"),T,T1,T4,A,L));
+  const float Wk=float(Walk)/N;
+  Check(Early==0&&T>.25f&&T<.6f&&T1<T4&&A>.3f&&A<.65f&&L>A&&Wk>.3f&&Wk<.65f&&WalkOwn>N/5,FString::Printf(TEXT("from night 5 a taking night %.2f of nights (week one %.2f, week four %.2f), the calibration line answers %.2f, the lights %.2f, channel 3 %.2f on its own draw; nothing before night 5"),T,T1,T4,A,L,Wk));
  }
  {
   // The planner's own draw (FS47Happenings::DrawPlain and DrawShapes, the embedded director rules) over 30 nights of 48 games: what each
@@ -268,7 +273,8 @@ namespace S47CloseEncounterPlay
  bool AnyTry(const TMap<FString,FString>& Findings)
  {
   for(const auto& KV:Findings)
-   if(KV.Key.StartsWith(TEXT("reply_d"))||KV.Key.StartsWith(TEXT("reply_none_d"))||KV.Key.StartsWith(TEXT("lights_back_d"))||KV.Key.StartsWith(TEXT("lights_none_d")))return true;
+   if(KV.Key.StartsWith(TEXT("reply_d"))||KV.Key.StartsWith(TEXT("reply_none_d"))||KV.Key.StartsWith(TEXT("lights_back_d"))||KV.Key.StartsWith(TEXT("lights_none_d"))
+    ||KV.Key.StartsWith(TEXT("walkie_back_d"))||KV.Key.StartsWith(TEXT("walkie_none_d")))return true;
   return false;
  }
 }
@@ -276,7 +282,7 @@ bool FS47FreeformSession::TriedReplyTonight() const
 {
  using namespace S47CloseEncounter;
  const int32 N=NightOf(WorldClock);
- return HasFinding(ReplyKey(N))||HasFinding(ReplyNoneKey(N))||HasFinding(LightsKey(N))||HasFinding(LightsNoneKey(N));
+ return HasFinding(ReplyKey(N))||HasFinding(ReplyNoneKey(N))||HasFinding(LightsKey(N))||HasFinding(LightsNoneKey(N))||HasFinding(WalkieKey(N))||HasFinding(WalkieNoneKey(N));
 }
 bool FS47FreeformSession::Provoked() const
 {
@@ -301,6 +307,7 @@ bool FS47FreeformSession::SendBackTake()
  if(Attention.IsValid())Attention->Add(ReplyAttention,TEXT("a take sent back out to them"),FS47Attention::EKind::Lights);
  if(AntennaAnswers(JobSeed,Night))
  {
+  SendBackClock=WorldClock; // WALKIE-CE5-20261118: channel 3 hears this answer again for a while (AnswerWalkie's Echo); a silence opens nothing
   RecordEvidence(ReplyKey(Night),FString::Printf(TEXT("At %s I sent the retained take back out on the calibration line, on the frequency it came in on. Four minutes later the receiver caught it again: the same ticks in the same spacing, only slower, as if copied out by hand. OPS logged it as a reply."),*At));
   const int32 Paid=EarnSide(FieldRecordPay+PayBonus(EKind::CE5),TEXT("field record"));
   Changed(FString::Printf(TEXT("Something answered on the calibration line. Logged at OPS%s."),Paid>0?*FString::Printf(TEXT(", $%d field allowance"),Paid):TEXT("; this week's field allowance is used up")));
@@ -333,6 +340,34 @@ bool FS47FreeformSession::AnswerLights(int32 Flashes,const FString& Place)
  if(bFirst&&!S47CloseEncounterPlay::DaleOnce(M))Changed(S47CloseEncounterPlay::DaleLine());
  return bBack;
 }
+bool FS47FreeformSession::WalkieListens(bool bLights) const
+{
+ // (SendBackClock is set only by a SEND BACK that was answered, and only tonight's answer counts)
+ return bLights||(WorldClock>=SendBackClock&&WorldClock-SendBackClock<=S47CloseEncounter::SendBackWindow&&HasFinding(S47CloseEncounter::ReplyKey(NightOf(WorldClock))));
+}
+FS47FreeformSession::EWalkieBack FS47FreeformSession::AnswerWalkie(int32 Keys,const FString& Place,bool bLights)
+{
+ using namespace S47CloseEncounter;
+ const int32 Night=NightOf(WorldClock);
+ if(Keys<SignalMin)return EWalkieBack::NotNow; // one key is a call, not a pattern
+ // After a SEND BACK the calibration line answered: the same answer on nobody's channel, nothing new kept.
+ if(WalkieListens(false)&&HasFinding(ReplyKey(Night)))return EWalkieBack::Echo;
+ if(!bLights||!ReplyMay(Night,FS47Happenings::NightHour(WorldClock),TriedReplyTonight()))return EWalkieBack::NotNow;
+ const bool bFirst=!S47CloseEncounterPlay::AnyTry(Findings);
+ const FString At=FS47Happenings::PlaceClock(WorldClock);
+ const int32 N=FMath::Min(Keys,SignalMax);
+ if(Attention.IsValid())Attention->Add(ReplyAttention,TEXT("the walkie keyed at their lights on channel 3"),FS47Attention::EKind::Lights);
+ const bool bBack=WalkieAnswers(JobSeed,Night);
+ if(bBack)
+ {
+  RecordEvidence(WalkieKey(Night),FString::Printf(TEXT("At %s, at %s, I keyed the walkie %s times on channel 3, nobody's. A carrier came up on it and clicked %s times in the same spacing, with something like a voice under the hiss, and dropped."),*At,*Place,S47CloseEncounter::Times(N),S47CloseEncounter::Times(N)));
+  const int32 Paid=EarnSide(FieldRecordPay+PayBonus(EKind::CE5),TEXT("field record"));
+  Changed(FString::Printf(TEXT("Something on channel 3 clicked it back. %s"),Paid>0?*FString::Printf(TEXT("Field record, $%d."),Paid):TEXT("Field record; this week's allowance is used up.")));
+ }
+ else RecordEvidence(WalkieNoneKey(Night),FString::Printf(TEXT("At %s, at %s, I keyed the walkie %s times on channel 3, nobody's. Only the squelch came back."),*At,*Place,S47CloseEncounter::Times(N)));
+ if(bFirst&&!S47CloseEncounterPlay::DaleOnce(M))Changed(S47CloseEncounterPlay::DaleLine());
+ return bBack?EWalkieBack::Answer:EWalkieBack::Silence;
+}
 bool FS47FreeformSession::CloseEncounterSelfTest(TArray<FString>& Lines)
 {
  using namespace S47CloseEncounter;
@@ -354,6 +389,44 @@ bool FS47FreeformSession::CloseEncounterSelfTest(TArray<FString>& Lines)
   const bool bOnce=S.TriedReplyTonight()&&S.Provoked()&&!S.AnswerLights(4,TEXT("the dishes"))&&!S.ReplyWhy().IsEmpty();
   Check(bEarly&&bOne&&bAsSeed&&bAtt&&bOnce&&OfRecord(LightsKey(6))==EKind::CE5,
    FString::Printf(TEXT("the light signal: refused on night 4; on night 6 at 23:30 one flash is nothing, three are a signal, %s as the seed has it, paid once only when answered, their attention up, the night provoked, once a night"),bBack?TEXT("flashed back"):TEXT("unanswered")));
+  S.Stop();
+ }
+ {
+  // WALKIE-CE5-20261118 (Tom: «Kanal 3: 5. grad også svarer»): the walkie keyed on channel 3 at their lights. Refused on night 4; on
+  // night 6 at 23:30 nothing without the lights, one key is a call, three keys a pattern: an answer or a silence as its own seed has
+  // it, paid once only when answered, their attention up, the night provoked and used: a fourth try and the lamp both refused.
+  using EB=EWalkieBack;
+  FS47FreeformSession S(nullptr);S.Begin(nullptr);S.Tutorial=0;S.TestLiveRules();
+  S.WorldClock=At(4,23.5);S.DayNumber=4;
+  const bool bEarly=S.AnswerWalkie(3,TEXT("the dishes"),true)==EB::NotNow&&!S.TriedReplyTonight();
+  S.WorldClock=At(6,23.5);S.DayNumber=6;S.SideWeek=1;S.SidePaid=0;
+  const int32 Cash0=S.Budget();const double Att0=S.Attention.IsValid()?S.Attention->Score():0;
+  const bool bNoLights=!S.WalkieListens(false)&&S.WalkieListens(true)&&S.AnswerWalkie(3,TEXT("the dishes"),false)==EB::NotNow&&!S.TriedReplyTonight();
+  const bool bOne=S.AnswerWalkie(1,TEXT("the dishes"),true)==EB::NotNow&&!S.TriedReplyTonight();
+  const EB Back=S.AnswerWalkie(3,TEXT("the dishes"),true);
+  const bool bBack=Back==EB::Answer;
+  const bool bAsSeed=(Back==EB::Answer||Back==EB::Silence)&&bBack==WalkieAnswers(S.Seed(),6)&&(bBack?S.HasFinding(WalkieKey(6))&&FieldRecordKey(WalkieKey(6))&&S.Budget()==Cash0+FieldRecordPay+PayBonus(EKind::CE5)
+   :S.HasFinding(WalkieNoneKey(6))&&!FieldRecordKey(WalkieNoneKey(6))&&S.Budget()==Cash0);
+  const bool bAtt=!S.Attention.IsValid()||S.Attention->Score()>=FMath::Min(FS47Attention::Top,Att0+ReplyAttention)-.01;
+  const bool bOnce=S.TriedReplyTonight()&&S.Provoked()&&S.AnswerWalkie(4,TEXT("the dishes"),true)==EB::NotNow&&!S.AnswerLights(3,TEXT("the dishes"))&&S.Budget()==(bBack?Cash0+FieldRecordPay+PayBonus(EKind::CE5):Cash0);
+  // The light signal first uses the night for the walkie too.
+  S.WorldClock=At(8,23.5);S.DayNumber=8;
+  S.AnswerLights(3,TEXT("the dishes"));
+  const bool bShared=S.TriedReplyTonight()&&S.AnswerWalkie(3,TEXT("the dishes"),true)==EB::NotNow&&!S.HasFinding(WalkieKey(8))&&!S.HasFinding(WalkieNoneKey(8));
+  // After a SEND BACK the calibration line answered: channel 3 hears it again for SendBackWindow, nothing new kept; after a silent
+  // one, or past the window, only the set's ordinary reply.
+  S.WorldClock=At(9,23.);S.DayNumber=9;
+  S.RecordEvidence(ReplyKey(9),TEXT("(self-test: the calibration line answered)"));S.SendBackClock=S.WorldClock;S.WorldClock+=120;
+  const int32 Cash9=S.Budget();
+  const bool bEcho=S.WalkieListens(false)&&S.AnswerWalkie(3,FString(),false)==EB::Echo&&S.Budget()==Cash9&&!S.HasFinding(WalkieKey(9))&&!S.HasFinding(WalkieNoneKey(9));
+  S.WorldClock=S.SendBackClock+SendBackWindow+60;
+  const bool bWindow=!S.WalkieListens(false)&&S.AnswerWalkie(3,FString(),false)==EB::NotNow;
+  S.WorldClock=At(10,23.);S.DayNumber=10;
+  S.RecordEvidence(ReplyNoneKey(10),TEXT("(self-test: only the hiss)"));S.SendBackClock=S.WorldClock;S.WorldClock+=60;
+  const bool bSilentSend=!S.WalkieListens(false)&&S.AnswerWalkie(3,FString(),false)==EB::NotNow&&!S.HasFinding(WalkieKey(10));
+  Check(bEarly&&bNoLights&&bOne&&bAsSeed&&bAtt&&bOnce&&bShared&&bEcho&&bWindow&&bSilentSend&&OfRecord(WalkieKey(6))==EKind::CE5&&OfRecord(WalkieNoneKey(6))==EKind::None,
+   FString::Printf(TEXT("channel 3: refused on night 4 (%d); on night 6 nothing without their lights (%d), one key a call (%d), three a pattern %s as its seed has it (%d), attention up (%d), once a night (%d); the lamp's try uses it too (%d); a SEND BACK's answer heard again on 3 for %.0f min, nothing new kept (%d), not after (%d), a silent one opens no window (%d)"),
+    bEarly,bNoLights,bOne,bBack?TEXT("clicked back"):TEXT("unanswered"),bAsSeed,bAtt,bOnce,bShared,SendBackWindow/60.,bEcho,bWindow,bSilentSend));
   S.Stop();
  }
  {

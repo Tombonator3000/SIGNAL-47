@@ -253,7 +253,7 @@ const TCHAR* const NightKeys[]={TEXT("cattle_ring_d"),TEXT("car_dies_d"),TEXT("c
  TEXT("figure_near_d"),TEXT("lights_trace_bignight_d"),TEXT("big_felt_d"),TEXT("road_glimpse_d"),TEXT("road_tracks_d"),
  TEXT("eyes_window_d"),TEXT("beam_figure_d"),TEXT("dish_lights_d"), // N1110 (N1110-3): the camera moments' findings
  TEXT("windmill_knock_d"),TEXT("school_swing_d"),TEXT("mine_knock_d"),TEXT("bay_door_d"),TEXT("cemetery_lamp_d"),TEXT("shack_lamp_d"),TEXT("road_flare_d"),TEXT("cairn_stones_d"),TEXT("trough_birds_d"), // NIGHT31-PLACES-20261114
- TEXT("reply_d"),TEXT("lights_back_d"), // CLOSE-ENCOUNTERS-20261118: CE-5, an answer to the player's own signal (S47CloseEncounter.h)
+ TEXT("reply_d"),TEXT("lights_back_d"),TEXT("walkie_back_d"), // (WALKIE-CE5-20261118: channel 3's answer) CLOSE-ENCOUNTERS-20261118: CE-5, an answer to the player's own signal (S47CloseEncounter.h)
  TEXT("answer_d")}; // LOOP-3-20261109: the answer on the monitor channel (S47Answer) is a night record of OUT ON THE LAND too
 // What a line may not say (the text critic, 8 November): the answer for the player, and the motifs another system owns. One line.
 const TCHAR* const Concludes[]={TEXT("nobody in it"),TEXT("nobody lives there"),TEXT("nobody with it"),TEXT("it had it right"),TEXT("seemed embarrassed"),TEXT("nothing behind the station"),TEXT("looks like your handwriting"),TEXT("the way the lights came down"),TEXT("as if a film were running"),TEXT("does not seem to have heard"),TEXT("nothing out there for anyone")};
@@ -7534,6 +7534,13 @@ bool FS47Happenings::SelfTest(TArray<FString>& Lines)
 // CLOSE-ENCOUNTERS-20261118 (CE-5, S47CloseEncounter.h): the flashlight flashed at lights hanging over a place (the lights over the dishes,
 // a landing coming down, seen): two to six flashes, then a pause (SignalGap), are the player's pattern. Asked of the session once (its
 // once a night, its hours); when they answer, the lights blink the same count back, dark and bright, then burn on as before.
+bool FS47Happenings::LightsSignal(FString* Place) const
+{
+ const FProp* Lander=FindProp(TEXT("lander"));
+ if(!((Now.Id==TEXT("dish_lights")||Now.Id==TEXT("landing"))&&Now.bSeen&&Lander&&Lander->bShown))return false;
+ if(Place)*Place=Now.Title.IsEmpty()?FString(TEXT("the lights")):Now.Title;
+ return true;
+}
 void FS47Happenings::StepSignal()
 {
  if(!M||!M->Freeform)return;
@@ -7551,7 +7558,7 @@ void FS47Happenings::StepSignal()
   return;
  }
  const bool bLamp=M->Night&&M->Night->Flashlight&&M->Night->Flashlight->bOn;
- const bool bLights=(Now.Id==TEXT("dish_lights")||Now.Id==TEXT("landing"))&&Now.bSeen&&Lander&&Lander->bShown;
+ const bool bLights=LightsSignal();
  if(!bLights){SignalFlashes=0;bSignalLamp=bLamp;return;}
  if(bLamp&&!bSignalLamp){++SignalFlashes;SignalLast=M->T;}
  bSignalLamp=bLamp;

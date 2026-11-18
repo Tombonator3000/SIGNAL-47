@@ -380,6 +380,7 @@ void US47Main::InitRadio()
 		if (Flow) Flow->ApplySideband();
 	}
 	if (World) World->OnRadio = [this] { TurnRadio(); };
+	if (World) World->OnRadioPower = [this] { RadioPower(); }; // TRUCK-SWITCHES-20261118: the faceplate's click
 	FParse::Value(FCommandLine::Get(), TEXT("S47Radio="), RadioTest);
 	if (!S47Radio::DIAL.Contains(RadioTest)) RadioTest.Empty();
 	Radio->OnLine = [this](const FString& Id, const FString& Text, const FString& By, TOptional<double> Duration)
@@ -412,6 +413,29 @@ void US47Main::TurnRadio()
 	if (!CarRadio) return;
 	const FString St = CarRadio->Next(); FS47Sound O; O.Gain = 0.5; O.Rate = 0.8; Audio->Sfx(TEXT("click"), O);
 	if (UI) UI->Toast(St.IsEmpty() ? TEXT("Radio off") : FString::Printf(TEXT("AM %d"), S47Radio::Freq(St)), 1.6f);
+}
+void US47Main::RadioPower()
+{
+	// TRUCK-SWITCHES-20261118: the same gates, click and toast as TurnRadio; on and off only, the station kept
+	if (Evening && Evening->Commute()) { Evening->Use(TEXT("evening:radio")); return; }
+	if (FS47StoryDrive* Wagon = IsFreeform() ? FS47StoryDrive::Of(this) : nullptr; Wagon && Wagon->OwnsRadio())
+	{
+		if (Mode == EMode::Play && !ModalOpen() && World && World->bDriving) Wagon->ToggleRadio();
+		return;
+	}
+	if (Mode != EMode::Play || ModalOpen() || !World || !World->bDriving || (Story && Story->IsCinematic())) return;
+	if (!World->TruckHere()) { if (UI) UI->Toast(TEXT("The radio stays on the Roswell station."), 2.5f); return; }
+	if (!CarRadio) return;
+	CarRadio->Set(!CarRadio->bOn);
+	FS47Sound O; O.Gain = 0.5; O.Rate = 0.8; if (Audio) Audio->Sfx(TEXT("click"), O);
+	if (UI) UI->Toast(CarRadio->bOn ? FString::Printf(TEXT("AM %d"), S47Radio::Freq(CarRadio->Station)) : FString(TEXT("Radio off")), 1.6f);
+	UE_LOG(LogTemp, Display, TEXT("S47: truck radio switched %s"), CarRadio->bOn ? TEXT("on") : TEXT("off"));
+}
+bool US47Main::CabRadioOn() const
+{
+	if (Evening && Evening->Commute()) return Evening->RadioOn();
+	if (const FS47StoryDrive* Wagon = IsFreeform() ? FS47StoryDrive::Of(this) : nullptr; Wagon && Wagon->OwnsRadio()) return Wagon->RadioOn();
+	return CarRadio.IsValid() && CarRadio->bOn;
 }
 void US47Main::ResetRadio(double Clock)
 {

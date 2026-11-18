@@ -143,6 +143,10 @@ public:
 	void InitRadio();
 	void RadioStep(double Dt);
 	void TurnRadio();
+	// TRUCK-SWITCHES-20261118 (Tom: «radio OG CB må kunne slås av og på i bilen»): a click on the cab's radio faceplate turns it on
+	// or off on the station it was on (TurnRadio, R, still steps the dial); CabRadioOn: whether the cab's radio plays now.
+	void RadioPower();
+	bool CabRadioOn() const;
 	void ResetRadio(double Clock);
 	TSharedPtr<class FS47Radio> Radio;
 	TSharedPtr<class FS47Receiver> CarRadio, DinerRadio;

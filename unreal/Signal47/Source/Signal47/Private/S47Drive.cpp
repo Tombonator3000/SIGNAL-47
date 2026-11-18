@@ -555,6 +555,26 @@ bool S47Drive::SelfTest(TArray<FString>& Lines)
 		Check(Near3(Moving.Pos, Calm.Pos, 1e-12) && Near(Moving.Speed, Calm.Speed) && Near(Moving.Heading, Calm.Heading), TEXT("camera comfort preserves the vehicle's motion and handling"));
 		Check(Near3(Calm.CamPos, ExpectedEye, 1e-9) && Calm.CamQuat.Equals(LevelBody * S47Three::Euler(Calm.Look().Y, Calm.Look().X, 0, TEXT("YXZ")), 1e-9), TEXT("comfort camera omits suspension sway, road vibration and engine shake"));
 	}
+	{
+		// TRUCK-SWITCHES-20261118: the key turned off (US47World::CabIgnition: bEngine false) the truck does not drive on full throttle;
+		// turned on again, it does
+		struct FFlatRoad : IS47DriveArea
+		{
+			virtual FS47Surface Surface(double, double) const override { return { ES47SurfaceKind::Gravel, 1, 30, .8 }; }
+		} A;
+		for (const bool bHandling : { false, true })
+		{
+			FS47DriveController D(nullptr, &A);
+			D.bHandling = bHandling;
+			D.Place(FVector::ZeroVector, 0);
+			D.bEngine = false;
+			for (int32 I = 0; I < 180; ++I) D.Update(1. / 60., { 0, 1 }, FVector2D::ZeroVector);
+			const double Off = FMath::Abs(D.Speed), Moved = FVector::Dist(D.Pos, FVector::ZeroVector);
+			D.bEngine = true;
+			for (int32 I = 0; I < 180; ++I) D.Update(1. / 60., { 0, 1 }, FVector2D::ZeroVector);
+			Check(Off < .05 && Moved < .05 && D.Speed > 1, FString::Printf(TEXT("%s: with the key off full throttle does not move the truck (%.3f m/s, %.3f m); on, it drives (%.1f m/s)"), bHandling ? TEXT("handling") : TEXT("web handling"), Off, Moved, D.Speed));
+		}
+	}
 	for (const bool bHandling : { false, true })
 	{
 		struct FHitchRoad : IS47DriveArea

@@ -709,6 +709,11 @@ private:
  // CLOSE-ENCOUNTERS-20261118 (CE-5): the flashlight's flashes at lights over a place (not saved: a pattern is seconds long), and the
  // lights' answer, blinked back (SignalBack: dark and bright steps still to come, at SignalNext, main's seconds).
  void StepSignal();
+public:
+ // WALKIE-CE5-20261118: the light signal's own condition (StepSignal): their lights (the dishes', a landing's) hang over a place and
+ // are seen now. Place: what to call it in the record. The walkie on channel 3 asks it (FS47FieldRadio).
+ bool LightsSignal(FString* Place=nullptr) const;
+private:
  int32 SignalFlashes=0,SignalBack=0;double SignalLast=-1,SignalNext=0;bool bSignalLamp=false;
  void StepCattle(double Dt);
  void StepLanding(double Dt);
