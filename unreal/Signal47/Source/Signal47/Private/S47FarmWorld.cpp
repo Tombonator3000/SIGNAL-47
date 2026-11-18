@@ -9,6 +9,7 @@
 #include <limits>
 #include "S47FarmBuildings.h"
 #include "S47FarmWindmill.h"
+#include "S47FarmDressing.h"
 #include "S47LandWindmill.h"
 #include "S47FarmLights.h"
 #include "S47Freeform.h"
@@ -91,11 +92,11 @@ namespace
   {
    if(!W->HighwayLandscapeReady())return;bPadScanned=true;
    TArray<UInstancedStaticMeshComponent*> Comps;W->GetComponents<UInstancedStaticMeshComponent>(Comps);
-   for(auto* C:Comps)for(int32 I=0;I<C->GetInstanceCount();++I)
+   for(auto* C:Comps)if(!C->ComponentHasTag(S47FarmDressing::Tag()))for(int32 I=0;I<C->GetInstanceCount();++I)
    {
     FTransform Local,World;if(!C->GetInstanceTransform(I,Local,false)||!C->GetInstanceTransform(I,World,true))continue;
     FVector Road=W->HighwayMapEye(S47Three::ToThree(World.GetLocation()));Road.X-=8000;
-    if(!S47FarmHouse::OnPad(Road.X,Road.Z,1.2)&&!S47FarmBuildings::OnPlot(Road.X,Road.Z,1.2)&&!S47LandWindmill::Covers(Road.X,Road.Z))continue;   // (LAND-PLACES-WINDMILL-20261114: nor under the two windmills' towers and tanks)
+    if(!S47FarmHouse::OnPad(Road.X,Road.Z,1.2)&&!S47FarmBuildings::OnPlot(Road.X,Road.Z,1.2)&&!S47LandWindmill::Covers(Road.X,Road.Z)&&!S47FarmDressing::Covers(Road.X,Road.Z,.25))continue;   // (LAND-PLACES-WINDMILL-20261114: nor under the two windmills' towers and tanks)
     PadPlants.Add({C,I,Local});
    }
    UE_LOG(LogTemp,Display,TEXT("S47 farmhouse pad: %d scattered instances inside its footprint and the four building plots"),PadPlants.Num());
@@ -265,7 +266,16 @@ namespace
   Piece(Tone(EndAsset,DecalRoadTint,1.f,DecalRoadByDay),110,Rz(110),126,Rz(126),DecalRoadHalf);
   // Two ruts on across the yard to the barn's doors.
   const FVector2D BarnDoor=Local(0,1.8,-6.5);
-  Piece(Tone(TrackAsset,DecalRoadTint,1.f,DecalRoadByDay),114,Rz(114)-.6,BarnDoor.X,BarnDoor.Y,DecalRoadHalf);
+  UMaterialInterface* Track=Tone(TrackAsset,DecalRoadTint,1.f,DecalRoadByDay);
+  Piece(Track,114,Rz(114)-.6,BarnDoor.X,BarnDoor.Y,DecalRoadHalf);
+  // FARM-AIR-20261106-13: where else wheels go on a working place: in under the machine shed's roof to the tractor, and out across the
+  // yard to the stock trailer at the chute by the windmill (S47FarmDressing; only with it).
+  if(S47FarmDressing::Available())
+  {
+   const FVector2D Bay=Local(2,-3.08,-3.6);
+   Piece(Track,117,Rz(117)-1.5,Bay.X,Bay.Y,DecalRoadHalf);
+   Piece(Track,128,187,154.5,201.5,DecalRoadHalf);
+  }
   // The soil against the walls and in their corners.
   UMaterialInterface* Band=Tone(BandAsset,DecalBandTint,DecalBandOpacity);UMaterialInterface* Corner=Tone(FieldAsset,DecalCornerTint,DecalCornerOpacity);
   for(const S47FarmBuildings::FWallFoot& Foot:S47FarmBuildings::WallFeet())
@@ -505,7 +515,7 @@ namespace S47FarmWorld
  }
  void Reconcile(US47Main* M)
  {
-  if(!M||!M->Web||!M->World)return;auto* W=M->Web.Get();S47FreeformTerrain::Reconcile(M);S47RoadEdge::Reconcile(W,Enabled(M));ReconcileRanch(M);const bool On=Enabled(M)&&GateReady(M);M->World->ReconcileFarm(On);Build(W);BuildBuildings(W,On);S47FarmWindmill::Reconcile(W,On);BuildFarmDecals(W,On);ClearRoad(W,On);ClearHousePad(W,On);SinkRanchRoad(W,On);ReconcileGround(W,On);ReconcileWindow(M,W,On);if(On)ToneFarmDecals(M);
+  if(!M||!M->Web||!M->World)return;auto* W=M->Web.Get();S47FreeformTerrain::Reconcile(M);S47RoadEdge::Reconcile(W,Enabled(M));ReconcileRanch(M);const bool On=Enabled(M)&&GateReady(M);M->World->ReconcileFarm(On);Build(W);BuildBuildings(W,On);S47FarmWindmill::Reconcile(W,On);S47FarmDressing::Reconcile(W,On);BuildFarmDecals(W,On);ClearRoad(W,On);ClearHousePad(W,On);SinkRanchRoad(W,On);ReconcileGround(W,On);ReconcileWindow(M,W,On);if(On)ToneFarmDecals(M);
   if(On)KeepPlayerOutOfWalls(M,W);
   if(On)M->World->KeepParkedOutOfFarmWalls();
   const bool Apply=AppliedWorld!=W||AppliedArea!=W->Area()||AppliedOn!=On;
@@ -599,6 +609,7 @@ namespace S47FarmWorld
   const bool Relief=S47Relief::SelfTest(Lines);
   const bool Lights=S47FarmLights::SelfTest(Lines); // FARM-LIGHTS: the bulb's swing, the hours, the flicker, where each light hangs
   const bool Gate=GateSelfTest(Lines); // FARM-GATE-20261109: the open gate stays open when the list moves under it, both ways, both frames
-  return Good&&Moved&&Relief&&Lights&&Gate;
+  const bool Dressing=S47FarmDressing::SelfTest(Lines); // FARM-AIR-20261106-13: nothing that stands about the farm reaches into what the game uses
+  return Good&&Moved&&Relief&&Lights&&Gate&&Dressing;
  }
 }

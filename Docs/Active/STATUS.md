@@ -6,6 +6,10 @@ Dette er den samlede statusinngangen. [TODO](TODO.md) fører åpne oppgaver; [DE
 
 **Nettutgaven fjernet 18. november (Tom):** `web/` er ute av repoet. Lyd og bilder Unreal fortsatt importerer ligger nå i `unreal/AudioSource` og `unreal/ArtSource/ScreenArt`; se [DECISIONS](DECISIONS.md).
 
+## Lokalt verifisert, venter på pakket bygg
+
+- Feltnotatboka på `claude/freeform-20261112` (`06cc0fdd4`). Vannrette faner, lesbarere registre, rullbare originaler og Events på tastatur og kontroller. Unreal Editor-bygget, selvtesten med 6971 sjekker og skjermbildeturen med 11 oppslag bestod. [Designgrunnlag](../Design/World/FieldNotebook/DESIGN.md).
+
 ## Installert 18. november kl. 06:43 (d115): versjon 0.9.115, `151d3b4c` på `claude/freeform-20261112`
 
 Leveransene d99–d115 kom fra kvelden 17. november og natten til 18. november. Alle gikk gjennom flettegaten, pakket, røyktestet som kandidat og installert. Gate: **rask** (bygg og selvtest) for alle unntatt d114 (**full**). **Normalreisen bestod (JOURNEY PASS) på d110 og d114**; de tunge prøvene (mottaker, bevis, regresjon) bestod på d108. Ikke spilt av Tom; ingenting av dette er hørt eller sett av ham.
