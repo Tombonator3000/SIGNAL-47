@@ -32,7 +32,8 @@ namespace S47TownRemodelPlan
  const FDecided* Decided(const FString& Id);
 
  struct FPart { FString Name, Role; TArray<FString> Materials; };
- struct FRoom { FString Id, Name, Kind; FBox4 R; double Floor = 0, Ceiling = 3; bool bDeadEnd = false; };
+ // (look lift, 18 Nov: Lux and NightLux are the room's target light level in the game's scale, rooms[].lux / night_lux; negative: not given)
+ struct FRoom { FString Id, Name, Kind; FBox4 R; double Floor = 0, Ceiling = 3, Lux = -1, NightLux = -1; bool bDeadEnd = false; };
  struct FWall { FString Id; FBox4 R; double Z0 = -.5, Z1 = 2; };
  struct FDoorLeaf { FString Part; double HX = 0, HY = 0, Swing = 90; };
  struct FDoor
@@ -53,7 +54,14 @@ namespace S47TownRemodelPlan
  struct FLanding { FString Stair; FBox4 R; double Z = 0; };
  struct FSpot { FString Id, Room; double X = 0, Y = 0; FVector Look = FVector::ZeroVector; bool bNpc = false, bSit = false; };
  struct FAnchor { FString Id, Kind; FVector At = FVector::ZeroVector; double NX = 1, NY = 0, W = 1, H = 1; };
- struct FLight { FString Id, Room, Type, On; FVector At = FVector::ZeroVector, Aim = FVector::ZeroVector; FLinearColor Color = FLinearColor::White; double Lumens = 0, Reach = 8; bool bShadow = false, bAim = false; };
+ // (look lift: the fixture's shape. SourceW/H metres (rect), Radius metres (point/spot source), ConeIn/Out degrees, Kelvin (0: the colour
+ // alone), ShadowRank (0 always shadowed, higher dropped first over the room's budget; -1 not given), Flicker "tube"|"dying"|"neon"|"hum",
+ // Fixture the kind of lamp (troffer, desk, globe, gooseneck, ...), GlowSlot the lens slot that flickers with it)
+ struct FLight
+ {
+  FString Id, Room, Type, On, Flicker, Fixture, GlowSlot; FVector At = FVector::ZeroVector, Aim = FVector::ZeroVector; FLinearColor Color = FLinearColor::White;
+  double Lumens = 0, Reach = 8, SourceW = 0, SourceH = 0, Radius = -1, ConeIn = -1, ConeOut = -1, Kelvin = 0; int32 ShadowRank = -1; bool bShadow = false, bAim = false;
+ };
  struct FGlow { FString Part, Slot, Group; double Max = 4; };
  struct FLink { FString Id, Door, Dir; FBox4 Top; double Width = 1.5, Run = 0; bool bRamp = false; };
  struct FWindow { FString Id; bool bPeek = false; double PX = 0, PY = 0; };
@@ -62,6 +70,8 @@ namespace S47TownRemodelPlan
  struct FHide { FString Id, Room; double X = 0, Y = 0; };
  // A part the runtime seats on the measured ground (a tank, drums, a lean-to): its own pivot at its base, where, turned, what it holds.
  struct FGroundProp { FString Id, Part; double X = 0, Y = 0, Yaw = 0; FBox4 R; bool bRect = false; };
+ // (look lift, NIAGARA.md 2: an effect the contract asks for. Light: a contract light it hangs at and follows; else At in B metres)
+ struct FFx { FString Id, Kind, Light, Room; FVector At = FVector::ZeroVector; bool bAt = false; };
 
  struct FPlan
  {
@@ -77,6 +87,7 @@ namespace S47TownRemodelPlan
   FString ClosedEntry;         // closed_entry: outside the hours every other exterior door is locked from outside; empty: nothing locks
   bool bSignToClosing = false; // sign_until "closing": sign lights go out at closing; else at dawn
   TArray<FGroundProp> Ground;
+  TArray<FFx> Fx;
   TArray<FPart> Parts; TArray<FRoom> Rooms; TArray<FWall> Walls; TArray<FDoor> Doors; TArray<FFurniture> Furniture;
   TArray<FPlatform> Platforms; TArray<FFlight> Flights; TArray<FLanding> Landings; TArray<FSpot> Spots; TArray<FAnchor> Anchors;
   TArray<FLight> Lights; TArray<FGlow> Glows; TArray<FLink> Links; TArray<FWindow> Windows; TArray<FView> Views; TArray<FRoute> Routes;

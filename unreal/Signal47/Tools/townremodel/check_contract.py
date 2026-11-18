@@ -36,7 +36,7 @@ REQUIRED = {
                     npc=['desk_seat', 'dispatch_seat', 'board_stand', 'coffee_stand', 'files_stand', 'window_stand', 'door_in'],
                     anchors=['sign_sheriff', 'map', 'notice_board']),
 }
-ROLES = {'shell', 'structure', 'interior', 'glass', 'fixtures', 'stairs', 'door', 'ground'}
+ROLES = {'shell', 'structure', 'interior', 'glass', 'fixtures', 'stairs', 'door', 'ground', 'dirt'}  # dirt: a decal sheet (look lift): no collision, no shadow, never Nanite
 
 
 def rect_ok(r):

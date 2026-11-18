@@ -1,0 +1,1319 @@
+{
+ "parts": {
+  "SM_TR_Sheriff_Shell": {
+   "role": "shell",
+   "fbx": "SM_TR_Sheriff_Shell.fbx",
+   "lods": [
+    "SM_TR_Sheriff_Shell_LOD1.fbx",
+    "SM_TR_Sheriff_Shell_LOD2.fbx"
+   ],
+   "collision": "complex",
+   "pivot": null,
+   "vertex_dirt": true,
+   "nanite": true,
+   "flags": {},
+   "lod_triangles": [
+    1414,
+    790
+   ],
+   "triangles": 1414,
+   "vertices": 946,
+   "triangles_degenerate": 0,
+   "materials": [
+    "M_TR_Sheriff_Stucco",
+    "M_TR_Sheriff_Plaster",
+    "M_TR_Sheriff_Concrete",
+    "M_TR_Sheriff_StuccoTrim",
+    "M_TR_Sheriff_RoofTar",
+    "M_TR_Sheriff_MetalSwatch"
+   ],
+   "uv_layers": [
+    "UVMap",
+    "Lightmap"
+   ],
+   "uv1_in_unit_square": true,
+   "vertex_colors": [
+    "Dirt"
+   ],
+   "bounds_local_m": [
+    [
+     -17.3,
+     -8.66,
+     -2.0
+    ],
+    [
+     1.6,
+     8.7,
+     4.0
+    ]
+   ],
+   "ucx": 55
+  },
+  "SM_TR_Sheriff_Exterior": {
+   "role": "fixtures",
+   "fbx": "SM_TR_Sheriff_Exterior.fbx",
+   "lods": [
+    "SM_TR_Sheriff_Exterior_LOD1.fbx"
+   ],
+   "collision": "none",
+   "pivot": null,
+   "vertex_dirt": false,
+   "nanite": false,
+   "flags": {
+    "note": "windows, welded grilles, door frames, sign, roof and service gear: thin, not Nanite"
+   },
+   "lod_triangles": [
+    11283
+   ],
+   "triangles": 12892,
+   "vertices": 8007,
+   "triangles_degenerate": 0,
+   "materials": [
+    "M_TR_Sheriff_MetalSwatch",
+    "M_TR_Sheriff_DarkWood",
+    "M_TR_Sheriff_EquipGrey",
+    "M_TR_Sheriff_Plastic",
+    "M_TR_Sheriff_Prints",
+    "M_TR_Sheriff_Concrete"
+   ],
+   "uv_layers": [
+    "UVMap",
+    "Lightmap"
+   ],
+   "uv1_in_unit_square": true,
+   "vertex_colors": [],
+   "bounds_local_m": [
+    [
+     -16.75,
+     -8.99,
+     -0.3
+    ],
+    [
+     1.4377,
+     7.614,
+     9.85
+    ]
+   ],
+   "ucx": 0
+  },
+  "SM_TR_Sheriff_Structure": {
+   "role": "structure",
+   "fbx": "SM_TR_Sheriff_Structure.fbx",
+   "lods": [
+    "SM_TR_Sheriff_Structure_LOD1.fbx",
+    "SM_TR_Sheriff_Structure_LOD2.fbx"
+   ],
+   "collision": "complex",
+   "pivot": null,
+   "vertex_dirt": true,
+   "nanite": true,
+   "flags": {},
+   "lod_triangles": [
+    244,
+    206
+   ],
+   "triangles": 244,
+   "vertices": 293,
+   "triangles_degenerate": 0,
+   "materials": [
+    "M_TR_Sheriff_Plaster",
+    "M_TR_Sheriff_FloorVCTTan",
+    "M_TR_Sheriff_CeilingTile",
+    "M_TR_Sheriff_FloorConcrete",
+    "M_TR_Sheriff_Plastic",
+    "M_TR_Sheriff_FloorVCT",
+    "M_TR_Sheriff_FloorTile"
+   ],
+   "uv_layers": [
+    "UVMap",
+    "Lightmap"
+   ],
+   "uv1_in_unit_square": true,
+   "vertex_colors": [
+    "Dirt"
+   ],
+   "bounds_local_m": [
+    [
+     -16.0,
+     -8.3,
+     0.0
+    ],
+    [
+     -0.0,
+     7.4,
+     3.2
+    ]
+   ],
+   "ucx": 23
+  },
+  "SM_TR_Sheriff_Structure_Trim": {
+   "role": "structure",
+   "fbx": "SM_TR_Sheriff_Structure_Trim.fbx",
+   "lods": [
+    "SM_TR_Sheriff_Structure_Trim_LOD1.fbx",
+    "SM_TR_Sheriff_Structure_Trim_LOD2.fbx"
+   ],
+   "collision": "complex",
+   "pivot": null,
+   "vertex_dirt": true,
+   "nanite": true,
+   "flags": {},
+   "lod_triangles": [
+    2832,
+    1386
+   ],
+   "triangles": 6224,
+   "vertices": 5227,
+   "triangles_degenerate": 0,
+   "materials": [
+    "M_TR_Sheriff_Plastic",
+    "M_TR_Sheriff_MetalSwatch",
+    "M_TR_Sheriff_DarkWood",
+    "M_TR_Sheriff_WoodPanel",
+    "M_TR_Sheriff_PlasterDado",
+    "M_TR_Sheriff_BlockPaint",
+    "M_TR_Sheriff_FloorTile",
+    "M_TR_Sheriff_DeskWood"
+   ],
+   "uv_layers": [
+    "UVMap",
+    "Lightmap"
+   ],
+   "uv1_in_unit_square": true,
+   "vertex_colors": [
+    "Dirt"
+   ],
+   "bounds_local_m": [
+    [
+     -15.7,
+     -8.3,
+     0.0
+    ],
+    [
+     -0.3,
+     7.1,
+     2.85
+    ]
+   ],
+   "ucx": 0
+  },
+  "SM_TR_Sheriff_Glass": {
+   "role": "glass",
+   "fbx": "SM_TR_Sheriff_Glass.fbx",
+   "lods": [],
+   "collision": "none",
+   "pivot": null,
+   "vertex_dirt": false,
+   "nanite": false,
+   "flags": {},
+   "lod_triangles": [],
+   "triangles": 292,
+   "vertices": 214,
+   "triangles_degenerate": 0,
+   "materials": [
+    "M_TR_Sheriff_Glass",
+    "M_TR_Sheriff_WireGlass"
+   ],
+   "uv_layers": [
+    "UVMap",
+    "Lightmap"
+   ],
+   "uv1_in_unit_square": true,
+   "vertex_colors": [],
+   "bounds_local_m": [
+    [
+     -15.865,
+     -8.83,
+     0.72
+    ],
+    [
+     -0.135,
+     7.265,
+     2.105
+    ]
+   ],
+   "ucx": 0
+  },
+  "SM_TR_Sheriff_Dirt": {
+   "role": "fixtures",
+   "fbx": "SM_TR_Sheriff_Dirt.fbx",
+   "lods": [],
+   "collision": "none",
+   "pivot": null,
+   "vertex_dirt": false,
+   "nanite": false,
+   "flags": {
+    "dirt": true,
+    "look_role": "dirt",
+    "shadow": false
+   },
+   "lod_triangles": [],
+   "triangles": 336,
+   "vertices": 528,
+   "triangles_degenerate": 0,
+   "materials": [
+    "M_TR_Sheriff_StuccoJoint",
+    "M_TR_Sheriff_StainDecal",
+    "M_TR_Sheriff_CeilingStain",
+    "M_TR_Sheriff_Scuff",
+    "M_TR_Sheriff_Traffic"
+   ],
+   "uv_layers": [
+    "UVMap",
+    "Lightmap"
+   ],
+   "uv1_in_unit_square": true,
+   "vertex_colors": [],
+   "bounds_local_m": [
+    [
+     -16.0045,
+     -8.6045,
+     0.0
+    ],
+    [
+     0.0045,
+     7.4045,
+     3.6
+    ]
+   ],
+   "ucx": 0
+  },
+  "SM_TR_Sheriff_Fixtures": {
+   "role": "fixtures",
+   "fbx": "SM_TR_Sheriff_Fixtures.fbx",
+   "lods": [
+    "SM_TR_Sheriff_Fixtures_LOD1.fbx"
+   ],
+   "collision": "none",
+   "pivot": null,
+   "vertex_dirt": false,
+   "nanite": false,
+   "flags": {},
+   "lod_triangles": [
+    2982
+   ],
+   "triangles": 3754,
+   "vertices": 2534,
+   "triangles_degenerate": 0,
+   "materials": [
+    "M_TR_Sheriff_Plastic",
+    "M_TR_Sheriff_GlowReception",
+    "M_TR_Sheriff_GlowCorridor",
+    "M_TR_Sheriff_GlowCorridorBad",
+    "M_TR_Sheriff_GlowDispatch",
+    "M_TR_Sheriff_GlowOffice",
+    "M_TR_Sheriff_GlowRecords",
+    "M_TR_Sheriff_GlowWC",
+    "M_TR_Sheriff_MetalSwatch",
+    "M_TR_Sheriff_EquipGrey",
+    "M_TR_Sheriff_DeskLampOffice",
+    "M_TR_Sheriff_DeskLampNight",
+    "M_TR_Sheriff_DeskLampRecords",
+    "M_TR_Sheriff_DoorLampGlow",
+    "M_TR_Sheriff_SignLampGlow",
+    "M_TR_Sheriff_PilotGlow",
+    "M_TR_Sheriff_PilotGreen",
+    "M_TR_Sheriff_LineLamp",
+    "M_TR_Sheriff_MeterGlow"
+   ],
+   "uv_layers": [
+    "UVMap",
+    "Lightmap"
+   ],
+   "uv1_in_unit_square": true,
+   "vertex_colors": [],
+   "bounds_local_m": [
+    [
+     -16.1814,
+     -8.1808,
+     0.3593
+    ],
+    [
+     0.73,
+     7.5814,
+     3.9725
+    ]
+   ],
+   "ucx": 0
+  },
+  "SM_TR_Sheriff_Interior_Reception": {
+   "role": "interior",
+   "fbx": "SM_TR_Sheriff_Interior_Reception.fbx",
+   "lods": [
+    "SM_TR_Sheriff_Interior_Reception_LOD1.fbx",
+    "SM_TR_Sheriff_Interior_Reception_LOD2.fbx"
+   ],
+   "collision": "complex",
+   "pivot": null,
+   "vertex_dirt": true,
+   "nanite": true,
+   "flags": {},
+   "lod_triangles": [
+    3823,
+    1329
+   ],
+   "triangles": 7890,
+   "vertices": 5217,
+   "triangles_degenerate": 0,
+   "materials": [
+    "M_TR_Sheriff_WoodPanel",
+    "M_TR_Sheriff_DarkWood",
+    "M_TR_Sheriff_DeskWood",
+    "M_TR_Sheriff_Plastic",
+    "M_TR_Sheriff_MetalSwatch",
+    "M_TR_Sheriff_Upholstery",
+    "M_TR_Sheriff_Prints",
+    "M_TR_Sheriff_Cork",
+    "M_TR_Sheriff_EquipGrey",
+    "M_TR_Sheriff_BinderSpines"
+   ],
+   "uv_layers": [
+    "UVMap",
+    "Lightmap"
+   ],
+   "uv1_in_unit_square": true,
+   "vertex_colors": [
+    "Dirt"
+   ],
+   "bounds_local_m": [
+    [
+     -7.925,
+     1.455,
+     0.0
+    ],
+    [
+     -0.21,
+     7.12,
+     2.478
+    ]
+   ],
+   "ucx": 0
+  },
+  "SM_TR_Sheriff_Interior_Corridor": {
+   "role": "interior",
+   "fbx": "SM_TR_Sheriff_Interior_Corridor.fbx",
+   "lods": [
+    "SM_TR_Sheriff_Interior_Corridor_LOD1.fbx",
+    "SM_TR_Sheriff_Interior_Corridor_LOD2.fbx"
+   ],
+   "collision": "complex",
+   "pivot": null,
+   "vertex_dirt": true,
+   "nanite": true,
+   "flags": {},
+   "lod_triangles": [
+    4487,
+    1230
+   ],
+   "triangles": 5926,
+   "vertices": 3914,
+   "triangles_degenerate": 0,
+   "materials": [
+    "M_TR_Sheriff_EquipGrey",
+    "M_TR_Sheriff_MetalSwatch",
+    "M_TR_Sheriff_Plastic",
+    "M_TR_Sheriff_FloorTile",
+    "M_TR_Sheriff_WoodPanel",
+    "M_TR_Sheriff_Upholstery",
+    "M_TR_Sheriff_DarkWood",
+    "M_TR_Sheriff_DeskWood",
+    "M_TR_Sheriff_Cork",
+    "M_TR_Sheriff_Prints"
+   ],
+   "uv_layers": [
+    "UVMap",
+    "Lightmap"
+   ],
+   "uv1_in_unit_square": true,
+   "vertex_colors": [
+    "Dirt"
+   ],
+   "bounds_local_m": [
+    [
+     -15.7,
+     -2.585,
+     -0.0002
+    ],
+    [
+     -0.21,
+     1.325,
+     2.628
+    ]
+   ],
+   "ucx": 0
+  },
+  "SM_TR_Sheriff_Interior_Dispatch": {
+   "role": "interior",
+   "fbx": "SM_TR_Sheriff_Interior_Dispatch.fbx",
+   "lods": [
+    "SM_TR_Sheriff_Interior_Dispatch_LOD1.fbx",
+    "SM_TR_Sheriff_Interior_Dispatch_LOD2.fbx"
+   ],
+   "collision": "complex",
+   "pivot": null,
+   "vertex_dirt": true,
+   "nanite": true,
+   "flags": {},
+   "lod_triangles": [
+    3546,
+    922
+   ],
+   "triangles": 6882,
+   "vertices": 4502,
+   "triangles_degenerate": 0,
+   "materials": [
+    "M_TR_Sheriff_MetalSwatch",
+    "M_TR_Sheriff_Upholstery",
+    "M_TR_Sheriff_DarkWood",
+    "M_TR_Sheriff_EquipGrey",
+    "M_TR_Sheriff_Plastic",
+    "M_TR_Sheriff_DeskWood",
+    "M_TR_Sheriff_WoodPanel",
+    "M_TR_Sheriff_Prints",
+    "M_TR_Sheriff_BinderSpines"
+   ],
+   "uv_layers": [
+    "UVMap",
+    "Lightmap"
+   ],
+   "uv1_in_unit_square": true,
+   "vertex_colors": [
+    "Dirt"
+   ],
+   "bounds_local_m": [
+    [
+     -7.925,
+     -8.3,
+     -0.0002
+    ],
+    [
+     -0.21,
+     -2.675,
+     2.85
+    ]
+   ],
+   "ucx": 0
+  },
+  "SM_TR_Sheriff_Interior_Office": {
+   "role": "interior",
+   "fbx": "SM_TR_Sheriff_Interior_Office.fbx",
+   "lods": [
+    "SM_TR_Sheriff_Interior_Office_LOD1.fbx",
+    "SM_TR_Sheriff_Interior_Office_LOD2.fbx"
+   ],
+   "collision": "complex",
+   "pivot": null,
+   "vertex_dirt": true,
+   "nanite": true,
+   "flags": {},
+   "lod_triangles": [
+    4465,
+    1334
+   ],
+   "triangles": 7986,
+   "vertices": 5277,
+   "triangles_degenerate": 0,
+   "materials": [
+    "M_TR_Sheriff_DeskWood",
+    "M_TR_Sheriff_DarkWood",
+    "M_TR_Sheriff_MetalSwatch",
+    "M_TR_Sheriff_Upholstery",
+    "M_TR_Sheriff_Plastic",
+    "M_TR_Sheriff_Prints",
+    "M_TR_Sheriff_EquipGrey",
+    "M_TR_Sheriff_WoodPanel",
+    "M_TR_Sheriff_BinderSpines",
+    "M_TR_Sheriff_Mirror"
+   ],
+   "uv_layers": [
+    "UVMap",
+    "Lightmap"
+   ],
+   "uv1_in_unit_square": true,
+   "vertex_colors": [
+    "Dirt"
+   ],
+   "bounds_local_m": [
+    [
+     -15.79,
+     -8.39,
+     0.0
+    ],
+    [
+     -8.05,
+     -2.694,
+     2.284
+    ]
+   ],
+   "ucx": 0
+  },
+  "SM_TR_Sheriff_Interior_Records": {
+   "role": "interior",
+   "fbx": "SM_TR_Sheriff_Interior_Records.fbx",
+   "lods": [
+    "SM_TR_Sheriff_Interior_Records_LOD1.fbx",
+    "SM_TR_Sheriff_Interior_Records_LOD2.fbx"
+   ],
+   "collision": "complex",
+   "pivot": null,
+   "vertex_dirt": true,
+   "nanite": true,
+   "flags": {},
+   "lod_triangles": [
+    3987,
+    1722
+   ],
+   "triangles": 6594,
+   "vertices": 5136,
+   "triangles_degenerate": 0,
+   "materials": [
+    "M_TR_Sheriff_EquipGrey",
+    "M_TR_Sheriff_MetalSwatch",
+    "M_TR_Sheriff_Plastic",
+    "M_TR_Sheriff_FolderTabs",
+    "M_TR_Sheriff_BinderSpines",
+    "M_TR_Sheriff_Prints",
+    "M_TR_Sheriff_DeskWood",
+    "M_TR_Sheriff_DarkWood"
+   ],
+   "uv_layers": [
+    "UVMap",
+    "Lightmap"
+   ],
+   "uv1_in_unit_square": true,
+   "vertex_colors": [
+    "Dirt"
+   ],
+   "bounds_local_m": [
+    [
+     -15.7,
+     1.477,
+     0.0
+    ],
+    [
+     -8.075,
+     7.1,
+     2.1
+    ]
+   ],
+   "ucx": 0
+  },
+  "SM_TR_Sheriff_Interior_Dispatch_Hero": {
+   "role": "interior",
+   "fbx": "SM_TR_Sheriff_Interior_Dispatch_Hero.fbx",
+   "lods": [
+    "SM_TR_Sheriff_Interior_Dispatch_Hero_LOD1.fbx",
+    "SM_TR_Sheriff_Interior_Dispatch_Hero_LOD2.fbx"
+   ],
+   "collision": "complex",
+   "pivot": null,
+   "vertex_dirt": true,
+   "nanite": true,
+   "flags": {
+    "hero": true
+   },
+   "lod_triangles": [
+    1562,
+    256
+   ],
+   "triangles": 2526,
+   "vertices": 1834,
+   "triangles_degenerate": 0,
+   "materials": [
+    "M_TR_Sheriff_Plastic",
+    "M_TR_Sheriff_EquipGrey",
+    "M_TR_Sheriff_MetalSwatch",
+    "M_TR_Sheriff_DarkWood",
+    "M_TR_Sheriff_Upholstery"
+   ],
+   "uv_layers": [
+    "UVMap",
+    "Lightmap"
+   ],
+   "uv1_in_unit_square": true,
+   "vertex_colors": [
+    "Dirt"
+   ],
+   "bounds_local_m": [
+    [
+     -3.904,
+     -8.3,
+     0.0
+    ],
+    [
+     -1.296,
+     -7.446,
+     1.7705
+    ]
+   ],
+   "ucx": 0
+  },
+  "SM_TR_Sheriff_Paper": {
+   "role": "fixtures",
+   "fbx": "SM_TR_Sheriff_Paper.fbx",
+   "lods": [],
+   "collision": "none",
+   "pivot": [
+    -0.62,
+    -7.66,
+    0.975
+   ],
+   "vertex_dirt": false,
+   "nanite": false,
+   "flags": {
+    "fx": "paper"
+   },
+   "lod_triangles": [],
+   "triangles": 24,
+   "vertices": 28,
+   "triangles_degenerate": 0,
+   "materials": [
+    "M_TR_Sheriff_Plastic"
+   ],
+   "uv_layers": [
+    "UVMap",
+    "Lightmap"
+   ],
+   "uv1_in_unit_square": true,
+   "vertex_colors": [],
+   "bounds_local_m": [
+    [
+     -0.21,
+     -0.61,
+     -0.955
+    ],
+    [
+     0.165,
+     0.108,
+     0.185
+    ]
+   ],
+   "ucx": 0
+  },
+  "SM_TR_Sheriff_Door_E1_L": {
+   "role": "door",
+   "fbx": "SM_TR_Sheriff_Door_E1_L.fbx",
+   "lods": [],
+   "collision": "complex",
+   "pivot": [
+    -0.255,
+    3.6500000000000004,
+    0.0
+   ],
+   "vertex_dirt": false,
+   "nanite": false,
+   "flags": {},
+   "lod_triangles": [],
+   "triangles": 1126,
+   "vertices": 662,
+   "triangles_degenerate": 0,
+   "materials": [
+    "M_TR_Sheriff_EntryWood",
+    "M_TR_Sheriff_Glass",
+    "M_TR_Sheriff_MetalSwatch",
+    "M_TR_Sheriff_Scuff"
+   ],
+   "uv_layers": [
+    "UVMap",
+    "Lightmap"
+   ],
+   "uv1_in_unit_square": true,
+   "vertex_colors": [],
+   "bounds_local_m": [
+    [
+     -0.0897,
+     -0.009,
+     0.016
+    ],
+    [
+     0.085,
+     0.747,
+     2.196
+    ]
+   ],
+   "ucx": 0
+  },
+  "SM_TR_Sheriff_Door_E1_R": {
+   "role": "door",
+   "fbx": "SM_TR_Sheriff_Door_E1_R.fbx",
+   "lods": [],
+   "collision": "complex",
+   "pivot": [
+    -0.255,
+    5.15,
+    0.0
+   ],
+   "vertex_dirt": false,
+   "nanite": false,
+   "flags": {},
+   "lod_triangles": [],
+   "triangles": 1310,
+   "vertices": 756,
+   "triangles_degenerate": 0,
+   "materials": [
+    "M_TR_Sheriff_EntryWood",
+    "M_TR_Sheriff_Glass",
+    "M_TR_Sheriff_MetalSwatch",
+    "M_TR_Sheriff_Scuff"
+   ],
+   "uv_layers": [
+    "UVMap",
+    "Lightmap"
+   ],
+   "uv1_in_unit_square": true,
+   "vertex_colors": [],
+   "bounds_local_m": [
+    [
+     -0.091,
+     -0.747,
+     0.016
+    ],
+    [
+     0.085,
+     0.009,
+     2.196
+    ]
+   ],
+   "ucx": 0
+  },
+  "SM_TR_Sheriff_Door_D1": {
+   "role": "door",
+   "fbx": "SM_TR_Sheriff_Door_D1.fbx",
+   "lods": [],
+   "collision": "complex",
+   "pivot": [
+    -4.6,
+    1.43,
+    0.0
+   ],
+   "vertex_dirt": false,
+   "nanite": false,
+   "flags": {},
+   "lod_triangles": [],
+   "triangles": 434,
+   "vertices": 250,
+   "triangles_degenerate": 0,
+   "materials": [
+    "M_TR_Sheriff_DoorWood",
+    "M_TR_Sheriff_WireGlass",
+    "M_TR_Sheriff_DarkWood",
+    "M_TR_Sheriff_MetalSwatch",
+    "M_TR_Sheriff_Scuff"
+   ],
+   "uv_layers": [
+    "UVMap",
+    "Lightmap"
+   ],
+   "uv1_in_unit_square": true,
+   "vertex_colors": [],
+   "bounds_local_m": [
+    [
+     -0.009,
+     -0.0925,
+     0.016
+    ],
+    [
+     1.197,
+     0.0925,
+     2.196
+    ]
+   ],
+   "ucx": 0
+  },
+  "SM_TR_Sheriff_Door_D2": {
+   "role": "door",
+   "fbx": "SM_TR_Sheriff_Door_D2.fbx",
+   "lods": [],
+   "collision": "complex",
+   "pivot": [
+    -12.6,
+    1.43,
+    0.0
+   ],
+   "vertex_dirt": false,
+   "nanite": false,
+   "flags": {},
+   "lod_triangles": [],
+   "triangles": 406,
+   "vertices": 232,
+   "triangles_degenerate": 0,
+   "materials": [
+    "M_TR_Sheriff_DoorWood",
+    "M_TR_Sheriff_WireGlass",
+    "M_TR_Sheriff_DarkWood",
+    "M_TR_Sheriff_MetalSwatch",
+    "M_TR_Sheriff_Scuff"
+   ],
+   "uv_layers": [
+    "UVMap",
+    "Lightmap"
+   ],
+   "uv1_in_unit_square": true,
+   "vertex_colors": [],
+   "bounds_local_m": [
+    [
+     -0.009,
+     -0.0925,
+     0.016
+    ],
+    [
+     1.197,
+     0.0925,
+     2.196
+    ]
+   ],
+   "ucx": 0
+  },
+  "SM_TR_Sheriff_Door_D3": {
+   "role": "door",
+   "fbx": "SM_TR_Sheriff_Door_D3.fbx",
+   "lods": [],
+   "collision": "complex",
+   "pivot": [
+    -4.6,
+    -2.63,
+    0.0
+   ],
+   "vertex_dirt": false,
+   "nanite": false,
+   "flags": {},
+   "lod_triangles": [],
+   "triangles": 434,
+   "vertices": 250,
+   "triangles_degenerate": 0,
+   "materials": [
+    "M_TR_Sheriff_DoorWood",
+    "M_TR_Sheriff_WireGlass",
+    "M_TR_Sheriff_DarkWood",
+    "M_TR_Sheriff_MetalSwatch",
+    "M_TR_Sheriff_Scuff"
+   ],
+   "uv_layers": [
+    "UVMap",
+    "Lightmap"
+   ],
+   "uv1_in_unit_square": true,
+   "vertex_colors": [],
+   "bounds_local_m": [
+    [
+     -0.009,
+     -0.0925,
+     0.016
+    ],
+    [
+     1.197,
+     0.0925,
+     2.196
+    ]
+   ],
+   "ucx": 0
+  },
+  "SM_TR_Sheriff_Door_D4": {
+   "role": "door",
+   "fbx": "SM_TR_Sheriff_Door_D4.fbx",
+   "lods": [],
+   "collision": "complex",
+   "pivot": [
+    -11.4,
+    -2.63,
+    0.0
+   ],
+   "vertex_dirt": false,
+   "nanite": false,
+   "flags": {},
+   "lod_triangles": [],
+   "triangles": 406,
+   "vertices": 232,
+   "triangles_degenerate": 0,
+   "materials": [
+    "M_TR_Sheriff_DoorWood",
+    "M_TR_Sheriff_WireGlass",
+    "M_TR_Sheriff_DarkWood",
+    "M_TR_Sheriff_MetalSwatch",
+    "M_TR_Sheriff_Scuff"
+   ],
+   "uv_layers": [
+    "UVMap",
+    "Lightmap"
+   ],
+   "uv1_in_unit_square": true,
+   "vertex_colors": [],
+   "bounds_local_m": [
+    [
+     -1.197,
+     -0.0925,
+     0.016
+    ],
+    [
+     0.009,
+     0.0925,
+     2.196
+    ]
+   ],
+   "ucx": 0
+  },
+  "SM_TR_Sheriff_Door_D5": {
+   "role": "door",
+   "fbx": "SM_TR_Sheriff_Door_D5.fbx",
+   "lods": [],
+   "collision": "complex",
+   "pivot": [
+    -7.97,
+    5.0,
+    0.0
+   ],
+   "vertex_dirt": false,
+   "nanite": false,
+   "flags": {},
+   "lod_triangles": [],
+   "triangles": 280,
+   "vertices": 172,
+   "triangles_degenerate": 0,
+   "materials": [
+    "M_TR_Sheriff_DoorWood",
+    "M_TR_Sheriff_MetalSwatch",
+    "M_TR_Sheriff_Scuff"
+   ],
+   "uv_layers": [
+    "UVMap",
+    "Lightmap"
+   ],
+   "uv1_in_unit_square": true,
+   "vertex_colors": [],
+   "bounds_local_m": [
+    [
+     -0.0925,
+     -1.197,
+     0.016
+    ],
+    [
+     0.0925,
+     0.009,
+     2.196
+    ]
+   ],
+   "ucx": 0
+  },
+  "SM_TR_Sheriff_Door_D6": {
+   "role": "door",
+   "fbx": "SM_TR_Sheriff_Door_D6.fbx",
+   "lods": [],
+   "collision": "complex",
+   "pivot": [
+    -8.03,
+    -6.199999999999999,
+    0.0
+   ],
+   "vertex_dirt": false,
+   "nanite": false,
+   "flags": {},
+   "lod_triangles": [],
+   "triangles": 280,
+   "vertices": 172,
+   "triangles_degenerate": 0,
+   "materials": [
+    "M_TR_Sheriff_DoorWood",
+    "M_TR_Sheriff_MetalSwatch",
+    "M_TR_Sheriff_Scuff"
+   ],
+   "uv_layers": [
+    "UVMap",
+    "Lightmap"
+   ],
+   "uv1_in_unit_square": true,
+   "vertex_colors": [],
+   "bounds_local_m": [
+    [
+     -0.0925,
+     -0.009,
+     0.016
+    ],
+    [
+     0.0925,
+     1.197,
+     2.196
+    ]
+   ],
+   "ucx": 0
+  },
+  "SM_TR_Sheriff_Door_E2": {
+   "role": "door",
+   "fbx": "SM_TR_Sheriff_Door_E2.fbx",
+   "lods": [],
+   "collision": "complex",
+   "pivot": [
+    -15.955,
+    -1.2,
+    0.0
+   ],
+   "vertex_dirt": false,
+   "nanite": false,
+   "flags": {},
+   "lod_triangles": [],
+   "triangles": 390,
+   "vertices": 242,
+   "triangles_degenerate": 0,
+   "materials": [
+    "M_TR_Sheriff_EquipGrey",
+    "M_TR_Sheriff_WireGlass",
+    "M_TR_Sheriff_MetalSwatch",
+    "M_TR_Sheriff_Scuff"
+   ],
+   "uv_layers": [
+    "UVMap",
+    "Lightmap"
+   ],
+   "uv1_in_unit_square": true,
+   "vertex_colors": [],
+   "bounds_local_m": [
+    [
+     -0.0882,
+     -0.009,
+     0.016
+    ],
+    [
+     0.1085,
+     1.197,
+     2.196
+    ]
+   ],
+   "ucx": 0
+  },
+  "SM_TR_Sheriff_Door_E3": {
+   "role": "door",
+   "fbx": "SM_TR_Sheriff_Door_E3.fbx",
+   "lods": [],
+   "collision": "complex",
+   "pivot": [
+    -12.6,
+    7.355,
+    0.0
+   ],
+   "vertex_dirt": false,
+   "nanite": false,
+   "flags": {},
+   "lod_triangles": [],
+   "triangles": 428,
+   "vertices": 270,
+   "triangles_degenerate": 0,
+   "materials": [
+    "M_TR_Sheriff_EquipGrey",
+    "M_TR_Sheriff_WireGlass",
+    "M_TR_Sheriff_MetalSwatch",
+    "M_TR_Sheriff_Scuff",
+    "M_TR_Sheriff_Plastic"
+   ],
+   "uv_layers": [
+    "UVMap",
+    "Lightmap"
+   ],
+   "uv1_in_unit_square": true,
+   "vertex_colors": [],
+   "bounds_local_m": [
+    [
+     -0.009,
+     -0.1085,
+     0.016
+    ],
+    [
+     1.197,
+     0.0895,
+     2.196
+    ]
+   ],
+   "ucx": 0
+  },
+  "SM_TR_Sheriff_Door_WC": {
+   "role": "door",
+   "fbx": "SM_TR_Sheriff_Door_WC.fbx",
+   "lods": [],
+   "collision": "complex",
+   "pivot": [
+    -13.97,
+    -8.049999999999999,
+    0.0
+   ],
+   "vertex_dirt": false,
+   "nanite": false,
+   "flags": {},
+   "lod_triangles": [],
+   "triangles": 272,
+   "vertices": 156,
+   "triangles_degenerate": 0,
+   "materials": [
+    "M_TR_Sheriff_DoorWood",
+    "M_TR_Sheriff_MetalSwatch",
+    "M_TR_Sheriff_Plastic"
+   ],
+   "uv_layers": [
+    "UVMap",
+    "Lightmap"
+   ],
+   "uv1_in_unit_square": true,
+   "vertex_colors": [],
+   "bounds_local_m": [
+    [
+     -0.09,
+     -0.009,
+     0.016
+    ],
+    [
+     0.09,
+     0.897,
+     2.196
+    ]
+   ],
+   "ucx": 0
+  },
+  "SM_TR_Sheriff_Ground_Drum": {
+   "role": "ground",
+   "fbx": "SM_TR_Sheriff_Ground_Drum.fbx",
+   "lods": [
+    "SM_TR_Sheriff_Ground_Drum_LOD1.fbx"
+   ],
+   "collision": "complex",
+   "pivot": [
+    -17.05,
+    -3.7,
+    0.0
+   ],
+   "vertex_dirt": true,
+   "nanite": true,
+   "flags": {},
+   "lod_triangles": [
+    254
+   ],
+   "triangles": 394,
+   "vertices": 242,
+   "triangles_degenerate": 0,
+   "materials": [
+    "M_TR_Sheriff_EquipGrey",
+    "M_TR_Sheriff_MetalSwatch",
+    "M_TR_Sheriff_Plastic"
+   ],
+   "uv_layers": [
+    "UVMap",
+    "Lightmap"
+   ],
+   "uv1_in_unit_square": true,
+   "vertex_colors": [
+    "Dirt"
+   ],
+   "bounds_local_m": [
+    [
+     -0.295,
+     -0.2876,
+     -0.15
+    ],
+    [
+     0.295,
+     0.2876,
+     0.9
+    ]
+   ],
+   "ucx": 0
+  },
+  "SM_TR_Sheriff_Ground_Sign": {
+   "role": "ground",
+   "fbx": "SM_TR_Sheriff_Ground_Sign.fbx",
+   "lods": [
+    "SM_TR_Sheriff_Ground_Sign_LOD1.fbx"
+   ],
+   "collision": "complex",
+   "pivot": [
+    0.4,
+    -2.2,
+    0.0
+   ],
+   "vertex_dirt": true,
+   "nanite": true,
+   "flags": {},
+   "lod_triangles": [
+    1100
+   ],
+   "triangles": 1100,
+   "vertices": 598,
+   "triangles_degenerate": 0,
+   "materials": [
+    "M_TR_Sheriff_MetalSwatch",
+    "M_TR_Sheriff_Plastic",
+    "M_TR_Sheriff_EquipGrey"
+   ],
+   "uv_layers": [
+    "UVMap",
+    "Lightmap"
+   ],
+   "uv1_in_unit_square": true,
+   "vertex_colors": [
+    "Dirt"
+   ],
+   "bounds_local_m": [
+    [
+     -0.012,
+     -0.23,
+     -0.15
+    ],
+    [
+     0.022,
+     0.23,
+     2.15
+    ]
+   ],
+   "ucx": 0
+  }
+ },
+ "materials": [
+  "M_TR_Sheriff_BinderSpines",
+  "M_TR_Sheriff_BlockPaint",
+  "M_TR_Sheriff_CeilingStain",
+  "M_TR_Sheriff_CeilingTile",
+  "M_TR_Sheriff_Concrete",
+  "M_TR_Sheriff_Cork",
+  "M_TR_Sheriff_DarkWood",
+  "M_TR_Sheriff_DeskLampNight",
+  "M_TR_Sheriff_DeskLampOffice",
+  "M_TR_Sheriff_DeskLampRecords",
+  "M_TR_Sheriff_DeskWood",
+  "M_TR_Sheriff_DoorLampGlow",
+  "M_TR_Sheriff_DoorWood",
+  "M_TR_Sheriff_EntryWood",
+  "M_TR_Sheriff_EquipGrey",
+  "M_TR_Sheriff_FloorConcrete",
+  "M_TR_Sheriff_FloorTile",
+  "M_TR_Sheriff_FloorVCT",
+  "M_TR_Sheriff_FloorVCTTan",
+  "M_TR_Sheriff_FolderTabs",
+  "M_TR_Sheriff_Glass",
+  "M_TR_Sheriff_GlowCorridor",
+  "M_TR_Sheriff_GlowCorridorBad",
+  "M_TR_Sheriff_GlowDispatch",
+  "M_TR_Sheriff_GlowOffice",
+  "M_TR_Sheriff_GlowReception",
+  "M_TR_Sheriff_GlowRecords",
+  "M_TR_Sheriff_GlowWC",
+  "M_TR_Sheriff_LineLamp",
+  "M_TR_Sheriff_MetalSwatch",
+  "M_TR_Sheriff_MeterGlow",
+  "M_TR_Sheriff_Mirror",
+  "M_TR_Sheriff_PilotGlow",
+  "M_TR_Sheriff_PilotGreen",
+  "M_TR_Sheriff_Plaster",
+  "M_TR_Sheriff_PlasterDado",
+  "M_TR_Sheriff_Plastic",
+  "M_TR_Sheriff_Prints",
+  "M_TR_Sheriff_RoofTar",
+  "M_TR_Sheriff_Scuff",
+  "M_TR_Sheriff_SignLampGlow",
+  "M_TR_Sheriff_StainDecal",
+  "M_TR_Sheriff_Stucco",
+  "M_TR_Sheriff_StuccoJoint",
+  "M_TR_Sheriff_StuccoTrim",
+  "M_TR_Sheriff_Traffic",
+  "M_TR_Sheriff_Upholstery",
+  "M_TR_Sheriff_WireGlass",
+  "M_TR_Sheriff_WoodPanel"
+ ],
+ "total_triangles_lod0": 70244,
+ "total_triangles_lod1": 48397,
+ "total_triangles_lod2": 31212
+}

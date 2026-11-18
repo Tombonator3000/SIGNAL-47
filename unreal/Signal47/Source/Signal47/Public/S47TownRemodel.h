@@ -88,6 +88,10 @@ namespace S47TownRemodel
  // put down in each room, on each landing and along each flight is on the floor the contract says and in no wall; each door opens
  // and shuts with its walk box; each use spot and standing NPC spot can be stood on. The player is moved about: a test run only.
  bool WorldTest(US47Main* Main, TArray<FString>& Lines);
+ // The picture tour's numbers (look lift, 18 Nov): of every standing building, the lights lit now, how many of them cast shadows,
+ // and the glows driven; per building as "id lit/shadowed/glows".
+ struct FLightCount { FString Id; int32 Lit = 0, Shadowed = 0, Glows = 0; };
+ TArray<FLightCount> LightCounts();
 
  // Pure: each contract that is there read and run through the rules (no world needed); in a world, what stands against what was
  // asked. A missing contract is no failure (the building is not made yet).

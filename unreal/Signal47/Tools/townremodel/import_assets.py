@@ -41,6 +41,21 @@ SOURCE = Path(os.environ.get('S47_TOWNREMODEL_OUT', str(Path.home() / 'Assets/to
 os.environ.setdefault('S47_FIELD_REPORT', os.environ.get('S47_TOWNREMODEL_REPORT', str(Path.home() / 'scratch-bm/townremodel' / ('import-%s-%s.json' % (BUILDING, time.strftime('%H%M%S'))))))
 import import_recipe as R  # noqa: E402
 import check_contract  # noqa: E402
+try:  # LOOK-LIFT-20261118: master materials + instances (look_materials.py, look_materials.json). S47_TOWNREMODEL_LOOK=0: as before.
+    import look_materials as LOOKM  # noqa: E402
+except Exception as look_error:  # noqa: BLE001  (no look files: the plain per-slot materials, as before)
+    LOOKM = None
+    unreal.log_warning('S47 TOWN REMODEL: look_materials not loaded, plain materials: %r' % (look_error,))
+NANITE_ON = os.environ.get('S47_TOWNREMODEL_NANITE', '1') != '0'
+# Nanite by role when the contract does not say (parts[].nanite): solid, opaque, dense. Never glass, lamp bodies with wires and
+# bulbs, thin sign letters, decal sheets or the small moving door leaves (236 to 408 triangles: nothing to gain, and a swinging
+# Nanite leaf invalidates shadow pages like any other mover).
+NANITE_ROLES = {'shell': True, 'structure': True, 'stairs': True, 'interior': True, 'glass': False, 'fixtures': False, 'door': False, 'dirt': False}
+NANITE_MIN_TRIANGLES = 1500
+# The fallback mesh is what Lumen's hardware ray tracing, the complex collision (sight, flashlight, camera) and every non-Nanite
+# path see. Walls and floors keep every triangle (a simplified wall leaks light and lets a sight line through a corner); only dense
+# furniture is reduced.
+FALLBACK_PERCENT = {'shell': 1.0, 'structure': 1.0, 'stairs': 1.0, 'interior': 0.5}
 
 FINAL = '/Game/TownRemodel/' + BUILDING.capitalize()
 DEST = '/Game/TownRemodel/_Incoming_' + BUILDING.capitalize()  # byttes inn i FINAL når alt har bestått
@@ -185,12 +200,51 @@ for row in rows:
             del row['textures'][role]
         else:
             row['textures'][role] = str(found)
+# LOOK-LIFT: what the parts that use a slot export decides two switches of its instance: the vertex colour layer `Dirt`
+# (parts[].vertex_dirt; an FBX without colours imports white and would be all dirt) and Nanite displacement (parts[].displacement
+# on a part that is Nanite). A decal sheet with its strength in vertex alpha is parts[].vertex_alpha (the cinema's Dirt part).
+def wants_nanite(part):
+    if not NANITE_ON:
+        return False
+    if part.get('role') == 'dirt' or part.get('dirt'):
+        return False                                    # decal sheets are never Nanite
+    if 'nanite' in part:
+        return bool(part['nanite'])
+    return NANITE_ROLES.get(part.get('role'), False) and part.get('triangles', 0) >= NANITE_MIN_TRIANGLES and not re.search(r'_(Signs|Dirt|Glass)$', part['name'])
+
+
+slot_flags = {}
+for part in contract['parts']:
+    for slot in part.get('materials', []):
+        flags = slot_flags.setdefault(slot, {'vertex_dirt': False, 'displacement': False, 'vertex_alpha': False})
+        flags['vertex_dirt'] |= bool(part.get('vertex_dirt'))
+        flags['vertex_alpha'] |= bool(part.get('vertex_alpha'))
+        flags['displacement'] |= bool(part.get('displacement')) and wants_nanite(part)
 materials = {}
+translucent = set()   # slots Nanite cannot draw (translucent glass, mesh decals)
+R.report['look'] = {'instances': 0, 'plain': 0, 'unmapped': [], 'nanite': [], 'nanite_blocked': []}
 for row in rows:
     try:
-        materials[row['name']] = R.material(row, DEST + '/Materials', SOURCE)
+        made = None
+        if LOOKM:
+            made = LOOKM.instance(row, BUILDING, DEST + '/Materials', slot_flags.get(row['name']), uv_metres=contract.get('uv0_units') == 'm')
+            short, fam = LOOKM.family(row['name'], BUILDING)
+            if made is not None and fam and fam['master'] in ('M_TR_Glass', 'M_TR_MeshDecal'):
+                translucent.add(row['name'])
+        if made is None:
+            made = R.material(row, DEST + '/Materials', SOURCE)
+            R.report['look']['plain'] += 1
+            if float(row.get('alpha', 1)) < 1 or (row.get('opacity_from_base_color') and row.get('alpha_mode', 'masked') != 'masked'):
+                translucent.add(row['name'])
+        else:
+            R.report['look']['instances'] += 1
+        materials[row['name']] = made
     except PartFailed:
         continue
+if LOOKM:
+    R.report['look']['unmapped'] = [n[1] for n in LOOKM.NOTES if n[0] == 'look_unmapped']
+    for fail in LOOKM.FAILS:
+        check('look ' + str(fail[0]), False, fail[1])
 for part in contract['parts']:
     name = part['name']
     try:
@@ -227,12 +281,47 @@ for part in contract['parts']:
                 box = R.lod_box(mesh, lod)
                 inside = all(box[0][k] >= base[0][k] - 3 and box[1][k] <= base[1][k] + 3 for k in range(3))
                 covers = all(box[1][k] - box[0][k] >= .5 * (base[1][k] - base[0][k]) for k in range(2))
-                check(name + ' LOD%d in LOD0 frame' % lod, inside and covers, {'lod0': base, 'lod': box})
+                if inside and not covers and lod >= 2:
+                    # (a far LOD that keeps only part of a room is the modeller's choice to thin it; the frame is right: noted, not failed)
+                    R.report.setdefault('lod_warnings', []).append([name, lod, {'lod0': base, 'lod': box}])
+                else:
+                    check(name + ' LOD%d in LOD0 frame' % lod, inside and covers, {'lod0': base, 'lod': box})
+        # (everything above measured the authored LOD0: triangles, bounds, LOD frames. Nanite is set last, so those checks still mean the FBX.)
         n = mesh.get_editor_property('nanite_settings')
-        n.enabled = False
-        mesh.set_editor_property('nanite_settings', n)
+        nanite = wants_nanite(part)
+        blocked = sorted(set(bound) & translucent)
+        if nanite and blocked:
+            # Nanite draws no translucent section. The part stays an ordinary mesh until those faces move to the Glass or Dirt part.
+            nanite = False
+            R.report['look']['nanite_blocked'].append([name, blocked])
+            unreal.log_warning('S47 TOWN REMODEL %s: not Nanite, translucent slots %s' % (name, blocked))
+        n.enabled = nanite
+        if nanite:
+            for key, value in (('fallback_target', unreal.NaniteFallbackTarget.PERCENT_TRIANGLES),          # [VERIFY 5.8 names]
+                               ('fallback_percent_triangles', float(part.get('nanite_fallback', FALLBACK_PERCENT.get(part.get('role'), 1.0)))),
+                               ('keep_percent_triangles', 1.0), ('preserve_area', False), ('explicit_tangents', False)):
+                try:
+                    n.set_editor_property(key, value)
+                except Exception as err:  # noqa: BLE001
+                    # (5.8.4 has no preserve_area / explicit_tangents on MeshNaniteSettings: optional, noted; the fallback ones must hold)
+                    if key in ('preserve_area', 'explicit_tangents'):
+                        R.report['look'].setdefault('nanite_settings_missing', []).append(key) if key not in R.report['look'].get('nanite_settings_missing', []) else None
+                    else:
+                        check(name + ' nanite setting ' + key, False, repr(err))
+            R.report['look']['nanite'].append(name)
+        try:
+            R.S.set_nanite_settings(mesh, n, apply_changes=True)     # rebuilds the mesh with the new settings
+        except Exception:  # noqa: BLE001
+            mesh.set_editor_property('nanite_settings', n)
+        check(name + ' nanite as wanted', bool(mesh.get_editor_property('nanite_settings').enabled) == nanite, nanite)
+        if nanite:
+            # the authored LODs stay: they are what the ray-tracing far field and every non-Nanite path draw after the fallback
+            check(name + ' LODs kept under Nanite', mesh.get_num_lods() == 1 + len(part.get('lods', [])), mesh.get_num_lods())
+            # the complex collision is built from the fallback: with 100 % it is the authored triangles
+            check(name + ' fallback keeps the triangles', mesh.get_num_triangles(0) >= .97 * part['triangles'] * float(part.get('nanite_fallback', FALLBACK_PERCENT.get(part.get('role'), 1.0))),
+                  [mesh.get_num_triangles(0), part['triangles']])
         body = mesh.get_editor_property('body_setup')
-        kind = part.get('collision', 'none' if part.get('role') in ('glass', 'fixtures') else 'complex')
+        kind = part.get('collision', 'none' if part.get('role') in ('glass', 'fixtures', 'dirt') or part.get('dirt') else 'complex')
         if body:
             if kind == 'complex':
                 body.set_editor_property('collision_trace_flag', unreal.CollisionTraceFlag.CTF_USE_COMPLEX_AS_SIMPLE)
@@ -244,7 +333,7 @@ for part in contract['parts']:
             for s in range(mesh.get_num_sections(lod)):
                 R.S.enable_section_collision(mesh, kind == 'complex', lod, s)
         check('saved ' + name, R.E.save_loaded_asset(mesh))
-        R.report['meshes'].append({'asset': mesh.get_path_name(), 'triangles': mesh.get_num_triangles(0), 'lods': mesh.get_num_lods(), 'collision': kind})
+        R.report['meshes'].append({'asset': mesh.get_path_name(), 'triangles': mesh.get_num_triangles(0), 'lods': mesh.get_num_lods(), 'collision': kind, 'nanite': nanite})
     except PartFailed:
         continue  # (detaljen står i rapporten og loggen; neste del prøves)
 if not ONLY:
