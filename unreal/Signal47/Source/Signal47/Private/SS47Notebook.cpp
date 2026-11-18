@@ -55,6 +55,23 @@ namespace
 	FLinearColor TypedInk() { return C(0x25211a); }     // .desc
 	const FButtonStyle* Flat() { return &FCoreStyle::Get().GetWidgetStyle<FButtonStyle>("NoBorder"); }
 
+	// A search field printed on the notebook paper, with a stronger rule while editing.
+	const FEditableTextBoxStyle* PaperSearch()
+	{
+		using namespace S47Game;
+		static const FEditableTextBoxStyle Style = []
+		{
+			FEditableTextBoxStyle Search = FCoreStyle::Get().GetWidgetStyle<FEditableTextBoxStyle>("NormalEditableTextBox");
+			Search.SetBackgroundImageNormal(*Box(C(0xf5edd8), C(0x85755c), 1.f, 3.f))
+				.SetBackgroundImageHovered(*Box(C(0xfcf4df), C(0x85755c), 1.f, 3.f))
+				.SetBackgroundImageFocused(*Box(C(0xfcf4df), C(0x273653), 1.5f, 3.f))
+				.SetForegroundColor(TypedInk()).SetFocusedForegroundColor(C(0x273653))
+				.SetPadding(FMargin(P(8), P(3)));
+			return Search;
+		}();
+		return &Style;
+	}
+
 	// a button that is only its content (not focusable: the notebook keeps the keys)
 	TSharedRef<SButton> Click(const TSharedRef<SWidget>& Content, TFunction<void()> Fn)
 	{
@@ -1169,7 +1186,7 @@ void SS47Notebook::Build()
 			Link(bShowHistory ? TEXT("HIDE HISTORY") : TEXT("SHOW HISTORY"), bShowHistory, [this] { Section(1); });
 		for (const auto& Item : Sections())
 			Link(Item.Value, Tab == Item.Key, [this, Id = Item.Key] { if (Tab != Id) Show(Id); });
-		if (Tab == TEXT("papers")) Links->AddSlot().FillWidth(1.f)[SNew(SEditableTextBox).Text(FText::FromString(PaperQuery)).HintText(FText::FromString(TEXT("Search job, day or type"))).Font(Type(12))
+		if (Tab == TEXT("papers")) Links->AddSlot().FillWidth(1.f)[SNew(SEditableTextBox).Style(PaperSearch()).Text(FText::FromString(PaperQuery)).HintText(FText::FromString(TEXT("Search job, day or type · Enter"))).Font(Type(13))
 			.OnTextCommitted_Lambda([this](const FText& Text, ETextCommit::Type Commit) { if (Commit == ETextCommit::OnEnter) { FilterDocuments(Text.ToString()); Build(); FSlateApplication::Get().SetKeyboardFocus(SharedThis(this)); } })];
 		SectionSlot->SetContent(Links);
 	}
@@ -1432,24 +1449,22 @@ void SS47Notebook::Build()
 	}
 	else if (Tab == TEXT("papers"))
 	{
-		// the papers as index cards, two to a row; in Freeform a heading over each night's, newest first (PT-NOTEBOOK-20261109)
+		// Freeform originals use a full-width register by day; Story keeps its card grid.
 		TSharedRef<SUniformGridPanel> Grid = SNew(SUniformGridPanel).SlotPadding(FMargin(P(5), P(6)));
 		TSharedRef<SVerticalBox> Nights = SNew(SVerticalBox);
-		TSharedPtr<SUniformGridPanel> NightGrid;
-		int32 InNight = 0;
 		auto Card = [&](int32 I) -> TSharedRef<SWidget>
 		{
 			const FS47Doc& D = Papers[I];
 			const bool bHand = D.Kind == TEXT("hand");
 			return Entry(I, Shadowed(SNew(SBorder).BorderImage(Box(D.Kind == TEXT("printout") ? C(0xeef2e6) : C(0xf6f1e3))).Padding(FMargin(P(12), P(9)))
 					[
-						SNew(SBox).MinDesiredHeight(P(58)).VAlign(VAlign_Top)
+						SNew(SBox).MinDesiredHeight(P(X.bFreeform ? 0.f : 58.f)).VAlign(VAlign_Top)
 						[
 							SNew(SVerticalBox)
-							+ SVerticalBox::Slot().AutoHeight()[SNew(STextBlock).Text(FText::FromString((X.EntryRead && !X.EntryRead(D.Id) ? TEXT("NEW / ") : TEXT("")) + ShownTitle(D, X.bFreeform))).Font(bHand ? Hand(25) : Type(15)).ColorAndOpacity(bHand ? InkBlue() : Ink()).AutoWrapText(true)]
+							+ SVerticalBox::Slot().AutoHeight()[SNew(STextBlock).Text(FText::FromString(ShownTitle(D, X.bFreeform))).Font(bHand ? Hand(bLarge ? 28 : 25) : Type(bLarge ? 19 : 16)).ColorAndOpacity(bHand ? InkBlue() : Ink()).AutoWrapText(true)]
 							+ SVerticalBox::Slot().AutoHeight().Padding(0, P(4), 0, 0)
 							[
-								SNew(STextBlock).Text(FText::FromString(KindWord(D, X.bFreeform) + (D.Stamp.IsEmpty() ? FString() : TEXT(" / ") + D.Stamp))).Font(Term(17)).ColorAndOpacity(C(0x8a8270)).AutoWrapText(true)
+								SNew(STextBlock).Text(FText::FromString((X.EntryRead && !X.EntryRead(D.Id) ? TEXT("Unread · ") : TEXT("")) + KindWord(D, X.bFreeform) + (D.Stamp.IsEmpty() ? FString() : TEXT(" · ") + D.Stamp))).Font(Type(bLarge ? 16 : 14)).ColorAndOpacity(UseInk()).AutoWrapText(true)
 							]
 						]
 					], 6.f, FVector2D(0, 2), 0.18f), true);
@@ -1458,17 +1473,9 @@ void SS47Notebook::Build()
 		{
 			if (!X.bFreeform) { Grid->AddSlot(I % 2, I / 2)[Card(I)]; continue; }
 			const int32 Night = DocNight.FindRef(Papers[I].Id);
-			if (I == 0 || DocNight.FindRef(Papers[I - 1].Id) != Night)
-			{
-				if (NightGrid.IsValid() && InNight == 1) NightGrid->AddSlot(1, 0)[SNew(SSpacer)];
-				Nights->AddSlot().AutoHeight()[NightHead(Night, I == 0)];
-				Nights->AddSlot().AutoHeight()[SAssignNew(NightGrid, SUniformGridPanel).SlotPadding(FMargin(P(5), P(6)))];
-				InNight = 0;
-			}
-			NightGrid->AddSlot(InNight % 2, InNight / 2)[Card(I)];
-			++InNight;
+			if (I == 0 || DocNight.FindRef(Papers[I - 1].Id) != Night) Nights->AddSlot().AutoHeight()[NightHead(Night, I == 0)];
+			Nights->AddSlot().AutoHeight().Padding(0, 0, 0, P(8))[Card(I)];
 		}
-		if (NightGrid.IsValid() && InNight == 1) NightGrid->AddSlot(1, 0)[SNew(SSpacer)];
 		if (Papers.Num() == 1 && !X.bFreeform) Grid->AddSlot(1, 0)[SNew(SSpacer)];
 		const FString Line = Papers.Num() ? FString::Printf(TEXT("PAPERS · %d"), Papers.Num()) : FString(TEXT("PAPERS"));
 		LeftSlot->SetContent(Lay(Head(TEXT("Documents"), Line), Papers.Num() ? (X.bFreeform ? StaticCastSharedRef<SWidget>(Nights) : StaticCastSharedRef<SWidget>(Grid)) : Empty(PaperQuery.IsEmpty() ? TEXT("None collected.") : TEXT("No owned document matches. Clear the search and press Enter.")), LeftScroll));
