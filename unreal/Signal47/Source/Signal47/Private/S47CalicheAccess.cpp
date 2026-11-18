@@ -86,9 +86,10 @@ namespace
 bool MoveNearestDoor(const FVector& At,double Range)
 {
  FRoom* Best=nullptr;double Near=Range;
- for(FRoom& R:Rooms)if(auto* C=R.Leaf.Get();C&&!R.bOpen)
+ for(FRoom& R:Rooms)if(auto* C=R.Leaf.Get();(C||R.bRemodel)&&!R.bOpen)
  {
-  const FVector P=S47Three::ToThree(C->GetComponentLocation());
+  // (TOWN-REMODEL-20261118: a rebuilt building's main door has its leaves in S47TownRemodel: the middle of its opening)
+  FVector P,Normal;if(C)P=S47Three::ToThree(C->GetComponentLocation());else if(!DoorAt(R.Id,P,Normal))continue;
   const double D=FVector2D::Distance(FVector2D(P.X,P.Z),FVector2D(At.X,At.Z));
   if(D<Near&&D>1.4){Near=D;Best=&R;}
  }
@@ -216,7 +217,9 @@ void Init(US47Main* M)
   };
   It.Use=[Id]
   {
+   // Something on the other side of this one just now: E is about that, not the door as such.
    if(Main.IsValid()&&Main->Freeform&&Main->Freeform->IndoorDread&&Main->Freeform->IndoorDread->DoorPressed(TEXT("access:")+Id))return;
+   // N1110 (N1110-7): a room's door while something is after the player, or the door loop's chase running: it leads back inside.
    if(Main.IsValid()&&Main->Freeform&&Main->Freeform->DoorLoop&&Main->Freeform->DoorLoop->Use(TEXT("access:")+Id))return;
    UseDoor(Id);
   };
@@ -371,7 +374,7 @@ void Update()
 }
 void Save(const S47J::FObj& State)
 {
- if(!State)return;auto Doors=S47J::New();for(const FRoom& R:Rooms)S47J::Set(Doors,*R.Id,R.bOpen);for(const TCHAR* Door:{TEXT("gasDoor"),TEXT("radioLobbyDoor")})S47J::Set(Doors,Door,AS47Props::IsDoorOpen(Door));S47J::Set(Doors,TEXT("gasBay"),S47GasBayDoor::IsOpen());S47J::Set(Doors,TEXT("churchBack"),S47Convent::BackOpen());S47J::Set(State,TEXT("calicheAccessDoors"),Doors);
+ if(!State)return;auto Doors=S47J::New();for(const FRoom& R:Rooms)S47J::Set(Doors,*R.Id,R.bOpen);for(const TCHAR* Door:{TEXT("gasDoor"),TEXT("radioLobbyDoor")})S47J::Set(Doors,Door,Find(Door)?IsOpen(Door):AS47Props::IsDoorOpen(Door)); /* (TOWN-REMODEL-20261118: the rebuilt station's room answers for radioLobbyDoor while it stands, so a save made with it does not shut the old lobby) */S47J::Set(Doors,TEXT("gasBay"),S47GasBayDoor::IsOpen());S47J::Set(Doors,TEXT("churchBack"),S47Convent::BackOpen());S47J::Set(State,TEXT("calicheAccessDoors"),Doors);
  S47TownRemodel::Save(State); // TOWN-REMODEL-20261118: the rebuilt buildings' other doors
 }
 void Restore(const S47J::FObj& State)
