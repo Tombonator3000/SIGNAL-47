@@ -46,6 +46,21 @@ python3 catalog.py --check
 
 ## Avspilling i spillet
 
-`FS47RadioVoice` med typen `host` (FS47Radio::HostBank) leser nå banken `radiohost` (`BankFor`, RADIOHOST-20261117), aldri `artbell`. Mangler en linje take, vises den som tekst med stasjonens prat-lyd, slik det var for alle linjer uten opptak. Bryteren «Earl, 1420 AM (radio host)» i innstillingene gjelder som før. Earl i byen (banken `artbell-town`, samme klone) er ikke byttet ennå.
+`FS47RadioVoice` med typen `host` (FS47Radio::HostBank) leser nå banken `radiohost` (`BankFor`, RADIOHOST-20261117), aldri `artbell`. Mangler en linje take, vises den som tekst med stasjonens prat-lyd, slik det var for alle linjer uten opptak. Bryteren «Earl, 1420 AM (radio host)» i innstillingene gjelder som før.
 
 Etter neste bygg og Raw-import må dette prøves i spillet: 1420 fra klokka åtte (åpningsropet og timeropet), en innringer med Earls svar, guttens anrop, nedtrappingen ved fire, og at underteksten følger talen.
+
+## Earl i byen
+
+Lagt til 18. november (EARL-TOWN-20261118). Når man møter Earl ved døra til 1420 i Caliche (personen `host` i `S47Caliche.cpp`, `FS47EarlDialogue`, typen `earl`), leste spillet før banken `artbell-town`, den samme klonen. Nå leser typen `earl` banken `radiohost-town` (`BankFor`). Den har samme designede stemme og samme profil `radiohost`. Mangler en av Earls linjer i et svar take, vises hele svaret som tekst. Spillet faller aldri tilbake til klonen. Selvprøven i `S47RadioVoice.cpp` feiler hvis en type leser en `artbell`-bank.
+
+Linjene står i `manifest.json` som pakken `town` (16 linjer, `TW_*`, kanal `room`). `build_manifest.py` leser dem fra personen `host` i `S47Caliche.cpp`. Pakken har sin egen bank fordi den er egne samtaler ansikt til ansikt, slik `artbell` og `artbell-town` var delt. Den har ingen tidsbank.
+
+Alt går gjennom de samme skriptene med `--set town` (eller `SIGNAL47_RADIOHOST_SET=town`). Metadata ligger i `town/` (`generation.json`, `retakes.json`, `verification.json`, `takes.json`, `catalog.json`, `speech-overrides.json`). Takes ligger i `~/.cache/signal47-radiohost-voice/town/radiohost/` og synkes til `Content/Audio/RadioHostTownVoice`. Raw-importen går til `Content/Audio/Raw/voice/radiohost-town`, og `audio-raw.py` importerer banken selv.
+
+```sh
+q.py python3 session.py --set town        # 16 linjer, ASR, høyst to omtak, sync, katalog, Raw-import
+python3 catalog.py --set town --check
+```
+
+`speech-overrides.json` sender «eighty-one» til stemmen for «'81». Teksten i spillet er uendret. Lytting er **UNVERIFIED**.

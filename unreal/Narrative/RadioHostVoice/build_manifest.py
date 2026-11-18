@@ -10,6 +10,8 @@ Sources, read as text (nothing is compiled or run), all under unreal/Signal47/So
   S47BigNight.cpp    Earl's answer to the big night's caller (FWords::Earl) and RadioHost while it is up.
   S47RadioTips.cpp   Earl's answers to the AM callers (AmCalls), the call-back answers, and the tip read on air.
   Content/Director   director lines with who "radio" (FS47Station::CutIn as the host).
+  S47Caliche.cpp     EARL-TOWN-20261118: Earl met in town, at the 1420 door (person "host", speaker EARL; FS47EarlDialogue,
+                     kind earl). Pack town, channel room: its own bank radiohost-town in the same voice (generate.py --set town).
 
 Each entry: id, text, source (repo path:line), channel radio, pack, kind and status:
   voice      fixed text: generate.py makes one take for it.
@@ -69,7 +71,7 @@ class Out:
         if note:
             entry['note'] = note
         if status == 'voice':
-            key = clean(text)
+            key = (pack, clean(text))  # each pack is its own bank: an alias only within one
             if key in self.seen:
                 entry['status'] = 'alias'
                 entry['alias_of'] = self.seen[key]
@@ -227,6 +229,29 @@ def director(out):
             out.add(f'DR_{re.sub(r"[^A-Za-z0-9]", "_", path.stem)}_{count[path.stem]}', said, path, number, 'director_cut_in')
 
 
+# ------------------------------------------------------------------ S47Caliche.cpp (Earl in town)
+def town(out):
+    """Every EARL line of the person "host" in FS47Caliche: the first and later greeting and each topic, in order."""
+    path = CPP / 'S47Caliche.cpp'
+    rows = numbered(path)
+    start = next(n for n, l in rows if 'P.Id = TEXT("host")' in l)
+    end = next(n for n, l in rows if n > start and 'Out.Add(MoveTemp(P));' in l)
+    earl = re.compile(r'\{ TEXT\("EARL"\), TEXT\(' + LIT + r'\) \}')
+    for number, line in rows[start - 1:end]:
+        topic = re.search(r'T\.Id = TEXT\("(\w+)"\)', line)
+        part = topic.group(1) if topic else 'first' if 'P.First' in line else 'again' if 'P.Again' in line else None
+        said = [m.group(1) for m in earl.finditer(line)]
+        if said and part is None:
+            raise SystemExit(f'S47Caliche.cpp:{number}: an EARL line outside a greeting or topic')
+        for k, text in enumerate(said, 1):
+            out.add(f'TW_{part}' + (f'_{k}' if len(said) > 1 else ''), text, path, number, 'town_' + part, pack='town')
+    for entry in out.lines:
+        if entry['pack'] == 'town':
+            entry['channel'] = 'room'
+    if not any(l['pack'] == 'town' for l in out.lines):
+        raise SystemExit('S47Caliche.cpp: no EARL line found for the person host')
+
+
 # ------------------------------------------------------------------ the time bank
 ONES = 'zero one two three four five six seven eight nine ten eleven twelve thirteen fourteen fifteen sixteen seventeen eighteen nineteen'.split()
 TENS = ['', '', 'twenty', 'thirty', 'forty', 'fifty']
@@ -281,12 +306,16 @@ def build():
     radio_tips(out)
     director(out)
     templates = time_bank(out)
-    stats = collections.Counter(l['status'] for l in out.lines)
+    town(out)
+    stats = collections.Counter(l['status'] for l in out.lines if l['pack'] != 'town')
+    town_stats = collections.Counter(l['status'] for l in out.lines if l['pack'] == 'town')
     return {'version': 1,
-            'note_nb': 'Laget av build_manifest.py fra kildene. Alle replikker 1420-verten (Earl, Night Line) sier i Freeform. '
+            'note_nb': 'Laget av build_manifest.py fra kildene. Alle replikker 1420-verten (Earl, Night Line) sier i Freeform, '
+                       'og (pakken town) Earls replikker når man møter ham i byen. '
                        'Kjør --check etter tekstendringer.',
             'character': 'Earl, the fictional late-night host of the Night Line on 1420 AM, Caliche, New Mexico (1986)',
             'statistics': dict(sorted(stats.items())),
+            'statistics_town': dict(sorted(town_stats.items())),
             'lines': out.lines,
             'time_templates': templates}
 
@@ -305,7 +334,7 @@ def main():
         print('manifest.json up to date:', manifest['statistics'])
         return 0
     target.write_text(text, encoding='utf-8')
-    print(json.dumps(manifest['statistics']))
+    print(json.dumps(manifest['statistics']), json.dumps({'town': manifest['statistics_town']}))
     return 0
 
 

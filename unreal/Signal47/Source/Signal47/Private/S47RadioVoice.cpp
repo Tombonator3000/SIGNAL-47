@@ -23,10 +23,12 @@ namespace
 	FString Key(const FString& Voice, const FString& Text) { return Voice + TEXT("\x1f") + Text; } // JS uses NUL; FString keys use a separator outside the role/text alphabet.
 	// RADIOHOST-20261117: the 1420 host (kind host, FS47Radio::HostBank) is "radiohost", his own designed voice
 	// (Narrative/RadioHostVoice/catalog.py). The old "artbell" bank is a clone of a real radio host's voice and is never
-	// read: a host line without a take in radiohost stays text with the station's chatter. Earl in town is still "artbell-town".
+	// read: a host line without a take in radiohost stays text with the station's chatter. EARL-TOWN-20261118: Earl met in
+	// town (kind earl, FS47EarlDialogue) is "radiohost-town", the same designed voice (RadioHostVoice/catalog.py --set town),
+	// never the old "artbell-town" clone: a reply without every take stays text.
 	FString BankFor(const FString& Kind)
 	{
-		return Kind == TEXT("horror") ? TEXT("horror") : Kind == TEXT("evening") ? TEXT("evening") : Kind == TEXT("ensemble") ? TEXT("ensemble") : Kind == TEXT("dale") ? TEXT("dale") : Kind == TEXT("earl") ? TEXT("artbell-town") : Kind == TEXT("caller") ? TEXT("radiocast") : TEXT("radiohost");
+		return Kind == TEXT("horror") ? TEXT("horror") : Kind == TEXT("evening") ? TEXT("evening") : Kind == TEXT("ensemble") ? TEXT("ensemble") : Kind == TEXT("dale") ? TEXT("dale") : Kind == TEXT("earl") ? TEXT("radiohost-town") : Kind == TEXT("caller") ? TEXT("radiocast") : TEXT("radiohost");
 	}
 }
 
@@ -187,6 +189,11 @@ bool FS47RadioVoice::SelfTest(TArray<FString>& Lines)
 	Check(Clean(TEXT(" \tThe\n night  line. \r")) == TEXT("The night line."), TEXT("exact whitespace normalization"));
 	Check(BankFor(TEXT("host")) == TEXT("radiohost") && BankFor(TEXT("")) == TEXT("radiohost") && BankFor(TEXT("dale")) == TEXT("dale") && BankFor(TEXT("caller")) == TEXT("radiocast"),
 		TEXT("the 1420 host reads his own designed bank radiohost, never the old artbell clone"));
+	{
+		bool bNoClone = true;
+		for (const TCHAR* K : { TEXT("host"), TEXT(""), TEXT("earl"), TEXT("dale"), TEXT("caller"), TEXT("ensemble"), TEXT("evening"), TEXT("horror") }) bNoClone &= !BankFor(K).StartsWith(TEXT("artbell"));
+		Check(BankFor(TEXT("earl")) == TEXT("radiohost-town") && bNoClone, TEXT("Earl in town reads radiohost-town in the same designed voice; no kind reads an artbell clone bank"));
+	}
 	FS47RadioVoice V; V.Clips.Reset(); V.ById.Reset(); V.ByText.Reset(); V.Templates.Reset(); V.Hours.Reset(); V.Minutes.Reset();
 	V.Root = FPaths::ProjectSavedDir(); const FString File = FString::Printf(TEXT("S47RadioVoiceSelfTest-%s.wav"), *FGuid::NewGuid().ToString(EGuidFormats::Digits)), Path = V.Root / File;
 	TArray<uint8> Wav; Wav.SetNumZeroed(46); FMemory::Memcpy(Wav.GetData(), "RIFF", 4); FMemory::Memcpy(Wav.GetData() + 8, "WAVEfmt ", 8); FMemory::Memcpy(Wav.GetData() + 36, "data", 4);

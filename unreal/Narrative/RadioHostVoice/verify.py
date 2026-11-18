@@ -14,6 +14,7 @@ the same as the ASR's 0. Nothing else in the comparison changes.
   python3 verify.py --voice radiohost_low --only NL_e01
   python3 verify.py                    # voice radiohost, every take
   python3 verify.py --no-asr           # format and level only (CPU)
+  python3 verify.py --set town         # Earl in town: metadata in town/, files under RadioHostTownVoice/
 
 Writes verification.json and takes.json in the voice's metadata folder (here for radiohost,
 ~/.cache/signal47-radiohost-voice/CANDIDATE/meta for auditions). takes.json files are relative to
@@ -73,7 +74,7 @@ def main():
     if path.exists():
         takes = json.loads(path.read_text())
         for row in takes['takes'].values():
-            row['file'] = 'RadioHostVoice/' + row['file'].split('/', 1)[-1]
+            row['file'] = host.SET['sync'] + '/' + row['file'].split('/', 1)[-1]
         takes['voice'] = host.VOICE
         base.atomic_json(path, takes)
     report_path = base.HERE / 'verification.json'
@@ -81,6 +82,8 @@ def main():
         report = json.loads(report_path.read_text())
         report.pop('alias', None)
         report['voice'] = host.VOICE
+        if host.LINE_SET != 'radio':
+            report['set'] = host.LINE_SET
         base.atomic_json(report_path, report)
     return code
 
