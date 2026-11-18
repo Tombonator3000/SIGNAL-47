@@ -23,6 +23,7 @@ RECTS = {
     'shift': (736, 880, 936, 1080), 'lights': (944, 880, 1072, 1008),
     'led19': (1080, 880, 1280, 1040), 'tag': (0, 1248, 480, 1408),
     'icons': (944, 1088, 1200, 1152), 'pull': (1288, 880, 1416, 1008),
+    'vin': (0, 1416, 560, 1768), 'tyre': (568, 1416, 1048, 1688),      # r12: data plate and tyre-pressure sticker on the glovebox door
 }
 
 
@@ -158,6 +159,33 @@ def tag():
     return im.resize((480, 160), Image.LANCZOS)
 
 
+def vin_plate():
+    """Stamped aluminium data plate (invented maker and numbers)."""
+    w, h = 1120, 704; im = Image.new('RGBA', (w, h), (150, 149, 142, 255)); d = ImageDraw.Draw(im); dark = (22, 23, 22, 255)
+    d.rectangle([16, 16, w - 16, h - 16], outline=dark, width=8)
+    text(d, (w / 2, 84), 'SARO MOTOR POOL', 68, fill=dark, spacing=5)
+    d.line([(40, 136), (w - 40, 136)], fill=dark, width=6)
+    for i, (label, value) in enumerate((('VEHICLE', 'UTILITY 1/4 T 4X4'), ('SERIAL NO.', 'S47-0007-86'), ('DATE OF DELIVERY', '03-86'), ('GROSS WEIGHT', '3750 LB'), ('MAX PAYLOAD', '800 LB'))):
+        y = 196 + i * 98
+        text(d, (48, y), label, 40, fill=dark, narrow=True, anchor='lm')
+        d.rectangle([470, y - 36, w - 48, y + 36], fill=(128, 127, 121, 255), outline=dark, width=4)
+        text(d, (490, y), value, 50, fill=(40, 41, 40, 255), anchor='lm')
+    return im.resize((560, 352), Image.LANCZOS)
+
+
+def tyre_sticker():
+    """Yellowed paper sticker: tyre pressures and the transfer-case caution."""
+    w, h = 960, 544; im = Image.new('RGBA', (w, h), (206, 192, 138, 255)); d = ImageDraw.Draw(im); dark = (28, 26, 22, 255); red = (150, 34, 24, 255)
+    d.rectangle([10, 10, w - 10, h - 10], outline=dark, width=6)
+    d.rectangle([10, 10, w - 10, 110], fill=red); text(d, (w / 2, 60), 'TIRE PRESSURE - COLD', 62, fill=(232, 222, 190, 255), spacing=3)
+    text(d, (w * .27, 190), 'FRONT', 50, fill=dark, narrow=True, spacing=3); text(d, (w * .73, 190), 'REAR', 50, fill=dark, narrow=True, spacing=3)
+    text(d, (w * .27, 290), '28 PSI', 96, fill=dark); text(d, (w * .73, 290), '28 PSI', 96, fill=dark)
+    d.line([(w / 2, 150), (w / 2, 350)], fill=dark, width=5); d.line([(30, 370), (w - 30, 370)], fill=dark, width=5)
+    text(d, (w / 2, 424), 'SAND: 16 PSI  -  SPARE: 32 PSI', 46, fill=dark, narrow=True, spacing=2)
+    text(d, (w / 2, 490), '4WD LOW: STOP BEFORE SHIFTING', 46, fill=red, narrow=True, spacing=2)
+    return im.resize((480, 272), Image.LANCZOS)
+
+
 def live_preview():
     """The runtime canvas in S47Truck.cpp (SS47Dash), with the 0-100 face proposed for the Jeep."""
     k = 4; w, h = 512 * k, 256 * k; im = Image.new('RGB', (w, h), (6, 7, 7)); d = ImageDraw.Draw(im)
@@ -197,7 +225,7 @@ def main():
     (OUT / 'textures').mkdir(parents=True, exist_ok=True)
     atlas = Image.new('RGBA', (SIZE, SIZE), (0, 0, 0, 0))
     parts = {'radio': radio_plate(), 'cb': cb_plate(), 'oil': small_gauge('oil'), 'batt': small_gauge('batt'),
-             'shift': shift(), 'lights': lights_icon(), 'led19': led19(), 'tag': tag(), 'icons': icons(), 'pull': pull_icon()}
+             'shift': shift(), 'lights': lights_icon(), 'led19': led19(), 'tag': tag(), 'icons': icons(), 'pull': pull_icon(), 'vin': vin_plate(), 'tyre': tyre_sticker()}
     for name, image in parts.items():
         x0, y0, x1, y1 = RECTS[name]
         assert image.size == (x1 - x0, y1 - y0), (name, image.size)

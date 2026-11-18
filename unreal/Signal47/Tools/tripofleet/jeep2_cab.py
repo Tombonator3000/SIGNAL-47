@@ -187,6 +187,26 @@ def rivet(dst, p, n=(0, -1, 0), r=.0042, mat='DashBlack', seg=6):
     lathe(dst, [(r, 0), (r * .86, r * .34), (r * .5, r * .55), (0, r * .6)], p, n, seg, mat, wear=.8)
 
 
+def bar(dst, pts, w, t, mat, wear=.6):
+    """Flat steel bar swept along a path in the YZ plane: w wide along X, t thick."""
+    pts = [Vector(q) for q in pts]; bm = nbm(); rings = []
+    for i, q in enumerate(pts):
+        tan = (pts[min(i + 1, len(pts) - 1)] - pts[max(i - 1, 0)]).normalized(); nrm = Vector((0, -tan.z, tan.y))
+        rings.append([bm.verts.new(q + Vector((sx * w / 2, 0, 0)) + nrm * sn * t / 2) for sx, sn in ((-1, -1), (1, -1), (1, 1), (-1, 1))])
+    for A, B in zip(rings, rings[1:]):
+        for k in range(4): bm.faces.new((A[k], A[(k + 1) % 4], B[(k + 1) % 4], B[k]))
+    bm.faces.new(rings[0]); bm.faces.new(list(reversed(rings[-1]))); bmesh.ops.recalc_face_normals(bm, faces=bm.faces[:])
+    for f in bm.faces: f.smooth = False
+    put(dst, bm, mat, None, wear)
+
+
+def weld(dst, c, axis, r, bead=.006, mat='BarGrey', seg=10):
+    """Weld bead: a lumpy ring round a tube joint."""
+    c = Vector(c); q = Vector(axis).normalized().to_track_quat('Z', 'Y')
+    pts = [c + q @ Vector(((r + random.uniform(-.0012, .0012)) * math.cos(2 * math.pi * i / seg), r * math.sin(2 * math.pi * i / seg), random.uniform(-.0015, .0015))) for i in range(seg)]
+    tube(dst, pts + pts[:2], bead, 5, mat, cap=False, wear=1.)
+
+
 LABELS = {}
 
 
@@ -221,15 +241,32 @@ def build_dash():
     plate(d, rrect(1.55, PZ1 - PZ0, .02), (0, PANEL_Y, (PZ0 + PZ1) / 2), .02, 'DashBlack', .003)
     plate(d, rrect(1.55, PZ1 - PZ0, .02), (0, PANEL_Y - .005, (PZ0 + PZ1) / 2), .006, 'DashBlack', .002,
           inner=rrect(1.55 - .03, PZ1 - PZ0 - .03, .012), back=False)
-    box(d, (0, .125, 1.445), (1.57, .066, .05), 'DashBlack', .009, 3)          # riveted brow
-    box(d, (0, .232, 1.4625), (1.57, .176, .015), 'DashBlack', .004)            # top shelf to the screen
+    # r12: a slim steel top rail under a padded vinyl roll instead of the 5 cm brow; the shelf is a thin pressed sheet (top still z 1.470)
+    box(d, (0, .128, 1.4335), (1.57, .05, .027), 'DashBlack', .004)             # top rail
+    tube(d, [(-.785, .100, 1.4525), (-.52, .100, 1.4525), (0, .100, 1.4525), (.52, .100, 1.4525), (.785, .100, 1.4525)], .0165, 10, 'Vinyl', wear=.8)   # padded edge
+    tube(d, [(-.78, .0915, 1.4665), (0, .0915, 1.4665), (.78, .0915, 1.4665)], .0022, 4, 'BarGrey', cap=False, wear=.2)                 # its sewn seam
+    for x in (-.60, -.20, .20, .60): box(d, (x, .100, 1.4525), (.012, .036, .036), 'Vinyl', .004, wear=1.)                              # stitched joins
+    box(d, (0, .212, 1.466), (1.57, .216, .008), 'DashBlack', .003)             # top shelf to the screen
     box(d, (0, .215, 1.126), (1.55, .19, .012), 'DashBlack', .003)             # under-dash closing lip
-    for i in range(13): rivet(d, (-.72 + .12 * i, .092, 1.445))
+    for i in range(15): rivet(d, (-.735 + .105 * i, .103, 1.431), r=.004, mat='Steel')
     for x in (-.40, .40):                                                             # demister slots
         box(d, (x, .262, 1.4705), (.30, .04, .003), 'Plastic', .001)
         for i in range(10): box(d, (x - .126 + i * .028, .262, 1.4725), (.018, .03, .003), 'DashBlack', .0008)
-    for x in (-.745, -.5, -.25, .0, .25, .5, .745):
-        for z in (PZ0 + .011, PZ1 - .011): rivet(d, (x, PANEL_Y - .005, z), r=.0036)
+    for i in range(15):                                                                # the panel's screws: bright heads, visible from the seat
+        for z in (PZ0 + .011, PZ1 - .011): rivet(d, (-.745 + 1.49 * i / 14, PANEL_Y - .005, z), r=.0039, mat='Steel')
+    for x in (-.763, .763):
+        for z in (1.20, 1.275, 1.35): rivet(d, (x, PANEL_Y - .005, z), r=.0039, mat='Steel')
+    for x in (-.637, .652):                                                            # panel joins: a riveted cover strip over each seam
+        plate(d, rrect(.016, PZ1 - PZ0 - .05, .003), (x, PANEL_Y - .0018, (PZ0 + PZ1) / 2), .002, 'DashBlack', .0012, wear=.9)
+        for k in range(5): rivet(d, (x, PANEL_Y - .0018, PZ0 + .045 + k * .05), r=.0036, mat='Steel')
+    # wiper motor on the shelf at the foot of the screen, its link rods running to the two pivots
+    box(d, (.05, .262, 1.492), (.085, .05, .040), 'Plastic', .006, wear=.6)
+    cyl(d, (.092, .262, 1.494), (.160, .262, 1.494), .020, 12, 'DashBlack', .003)
+    lathe(d, [(.020, 0), (.020, .004), (.008, .006), (0, .006)], (.160, .262, 1.494), (1, 0, 0), 12, 'Steel', wear=.6)
+    for x in (.02, .08): rivet(d, (x, .237, 1.492), (0, -1, 0), .0036, 'Steel')
+    tube(d, [(.008, .283, 1.480), (-.38, .302, 1.478)], .004, 5, 'Steel'); tube(d, [(.16, .283, 1.480), (.19, .302, 1.478)], .004, 5, 'Steel')
+    tube(d, [(.05, .237, 1.480), (.05, .21, 1.472), (.05, .125, 1.472)], .0035, 5, 'Rubber')
+    for x in (-.39, .18): lathe(d, [(.016, 0), (.016, .01), (.009, .014), (0, .014)], (x, .306, 1.471), (0, 0, 1), 10, 'Plastic', wear=.5)   # pivot housings
     # instrument plate
     cx = (-.458 + .232) / 2; cw = .690
     plate(d, rrect(cw, .158, .012), (cx, PLATE_Y, 1.318), PANEL_Y - PLATE_Y + .001, 'DashBlack', .0015)
@@ -309,13 +346,34 @@ def build_dash():
     for i in range(2): box(d, (-.66, .281, .985 + i * .03), (.09, .004, .012), 'Steel', .001)
     box(d, (-.41, .215, 1.105), (.11, .15, .008), 'Steel', .002, rot=Euler((math.radians(34), 0, 0)))
     box(d, (.055, -.45, .64), (.34, 1.5, .11), 'DashBlack', .03, 3)
-    box(d, (.44, .25, .96), (.46, .12, .22), 'DashBlack', .02, 3)
-    for x in (.33, .55):
-        lathe(d, [(.04, 0), (.04, .006), (.03, .008), (.03, .002)], (x, .19, .96), (0, -1, 0), 20, 'Plastic', wear=.3)
+    box(d, (.44, .25, .96), (.46, .12, .22), 'DashBlack', .012, 2)             # glovebox body under the dash
+    g = dash                                                                    # its door, latch, hinge and plates (Cab part: it has the label slot)
+    plate(g, rrect(.40, .17, .012), (.44, .184, .962), .007, 'DashBlack', .0025, wear=.9)
+    plate(g, rrect(.37, .14, .008), (.44, .1815, .962), .003, 'DashBlack', .0015, inner=rrect(.345, .115, .005), back=False, wear=.9)   # pressed frame
+    lathe(g, [(.017, 0), (.017, .003), (.013, .006), (.013, .011), (.010, .013), (0, .013)], (.44, .184, 1.028), (0, -1, 0), 16, 'Chrome', wear=.4)   # push-button latch
+    box(g, (.44, .1695, 1.028), (.012, .002, .003), 'DashBlack', 0)                                                                    # key slot
+    cyl(g, (.25, .181, .876), (.63, .181, .876), .0055, 8, 'Steel')                                                                    # piano hinge
+    for x in (.30, .44, .58): cyl(g, (x - .03, .181, .876), (x + .03, .181, .876), .0075, 8, 'Steel', .001)
+    plate(g, rrect(.118, .0745, .003), (.345, .1826, .958), .0015, 'Steel', .0004); quad(g, (.345, .1823, .958), .114, .0717, 'Labels', luv('vin'))
+    for sx in (-1, 1):
+        for sz in (-1, 1): rivet(g, (.345 + sx * .053, .1826, .958 + sz * .0315), r=.0024, mat='Steel')
+    quad(g, None, .105, .0595, 'Labels', luv('tyre'), M=Matrix.Translation((.535, .1836, .955)) @ Matrix.Rotation(math.radians(-2.5), 4, 'Y'))
+    for x in (.24, .64): box(d, (x, .25, 1.095), (.03, .10, .05), 'Steel', .003)   # hangers to the dash lip
+    # r12 harness: loom to the fuse box, speedometer cable, heater hoses, taped joins and a couple of loose wires
+    tube(d, [(-.04, .15, 1.24), (-.04, .22, 1.16), (-.10, .28, 1.06), (-.14, .303, .95)], .007, 6, 'Rubber')
+    for hx in (.30, .36): tube(d, [(hx, .303, 1.04), (hx, .27, 1.085), (hx + .05, .25, 1.10), (hx + .10, .25, 1.085)], .013, 7, 'Rubber')
+    tube(d, [(-.50, .212, 1.10), (-.56, .25, 1.07), (-.63, .285, 1.045)], .010, 6, 'Rubber')
+    for k, (x0, x1, sag, col) in enumerate(((-.60, -.30, .10, 'Plastic'), (-.20, .16, .12, 'Rubber'), (.10, .22, .04, 'Plastic'))):
+        tube(d, [(x0 + (x1 - x0) * i / 8, .175 + .01 * k, 1.118 - sag * math.sin(math.pi * i / 8) ** .8) for i in range(9)], .0035, 5, col)
+    for x, z in ((-.58, 1.079), (-.24, 1.052), (.07, 1.061), (-.43, 1.098)): cyl(d, (x - .011, .204, z), (x + .011, .204, z), .0105, 8, 'BarGrey')   # tape wraps
     for side in (-1, 1):
         fx = side * .47 if side < 0 else .50
         box(d, (fx, -.1, .603), (.5, .7, .008), 'Rubber', .003)
         for i in range(14): box(d, (fx, -.42 + i * .05, .609), (.44, .014, .006), 'Rubber', .0015)
+        plate(d, rrect(.52, .72, .03), None, .008, 'Rubber', .003, inner=rrect(.485, .685, .02), back=False, wear=.9,
+              M=Matrix.Translation((fx, -.1, .613)) @ Matrix.Rotation(math.radians(-90), 4, 'X'))                    # raised moulded rim
+    box(d, (-.46, -.06, .6115), (.30, .20, .009), 'Rubber', .004, wear=.95)                                           # driver's heel pad, worn
+    for i in range(9): box(d, (-.585 + i * .031, -.06, .617), (.011, .17, .004), 'Rubber', .001, wear=1.)
     # lever boots
     for bx, by, s in ((-.02, -.2, 1.), (.15, -.1, .78)):
         box(d, (bx, by, .697), (.17 * s, .17 * s, .006), 'Steel', .0015)
@@ -378,17 +436,19 @@ def build_controls():
     # pedals
     for name, px in (('PedalClutch', -.60), ('PedalBrake', -.46)):
         hinge = Vector((px, .27, 1.05)); p = Part(PREFIX + name, hinge); pad = Vector((px, -.01, .775))
-        tube(p, [hinge, (px, .215, .90), (px, .06, .79), pad + Vector((0, .016, .006))], .011, 8, 'Steel')
-        R = Euler((math.radians(-37), 0, 0))
-        box(p, pad, (.094, .022, .066), 'Rubber', .004, rot=R)
-        box(p, pad + R.to_matrix() @ Vector((0, .013, 0)), (.098, .005, .070), 'Steel', .001, rot=R)
-        for i in range(5):
-            box(p, pad + R.to_matrix() @ Vector((0, -.012, -.022 + i * .011)), (.08, .004, .0045), 'Rubber', .001, rot=R)
+        bar(p, [hinge, (px, .225, .93), (px, .16, .835), (px, .06, .785), pad + Vector((0, .02, .008))], .030, .012, 'DashBlack', wear=.75)
+        cyl(p, hinge - Vector((.03, 0, 0)), hinge + Vector((.03, 0, 0)), .016, 10, 'Steel', .002)
+        R = Euler((math.radians(-37), 0, 0)); Rm = R.to_matrix()
+        box(p, pad, (.108, .028, .080), 'Rubber', .005, rot=R, wear=.8)
+        box(p, pad + Rm @ Vector((0, .016, 0)), (.112, .006, .084), 'Steel', .0015, rot=R)
+        for i in range(6): box(p, pad + Rm @ Vector((0, -.0155, -.0275 + i * .011)), (.086, .005, .0052), 'Rubber', .001, rot=R, wear=1.)
+        for sx in (-1, 1): box(p, pad + Rm @ Vector((sx * .049, -.0155, 0)), (.006, .005, .072), 'Rubber', .001, rot=R, wear=1.)
     gas = Part(PREFIX + 'PedalGas', (-.30, .03, .615)); R = Euler((math.radians(-42), 0, 0)); gc = Vector((-.30, .085, .70))
-    box(gas, gc, (.058, .018, .17), 'Rubber', .004, rot=R)
-    box(gas, gc + R.to_matrix() @ Vector((0, .011, 0)), (.062, .005, .174), 'Steel', .001, rot=R)
-    for i in range(11): box(gas, gc + R.to_matrix() @ Vector((0, -.010, -.07 + i * .014)), (.048, .004, .005), 'Rubber', .001, rot=R)
-    tube(gas, [gc + Vector((0, .01, .02)), (-.30, .22, .80), (-.30, .30, .84)], .006, 6, 'Steel')
+    box(gas, gc, (.072, .024, .185), 'Rubber', .005, rot=R, wear=.8)
+    box(gas, gc + R.to_matrix() @ Vector((0, .014, 0)), (.076, .006, .189), 'Steel', .0015, rot=R)
+    for i in range(11): box(gas, gc + R.to_matrix() @ Vector((0, -.0135, -.07 + i * .014)), (.058, .005, .0055), 'Rubber', .001, rot=R, wear=1.)
+    tube(gas, [gc + Vector((0, .012, .02)), (-.30, .22, .80), (-.30, .30, .84)], .008, 6, 'Steel')
+    cyl(gas, (-.345, .03, .618), (-.255, .03, .618), .012, 8, 'Steel', .002)                               # floor hinge
     # gear and transfer levers
     for name, b, tip, r, lab in (('GearLever', (-.02, -.2, .77), (-.02, -.31, 1.045), .031, True), ('TransferLever', (.15, -.1, .755), (.155, -.165, .915), .023, False)):
         b, tip = Vector(b), Vector(tip); L = Part(PREFIX + name, b); mid = b.lerp(tip, .55) + Vector((0, .018, 0))
@@ -517,6 +577,12 @@ def build_seats():
             box(s, cc + Rc.to_matrix() @ Vector((dx, 0, .03)), (.075, .50, .14), 'Vinyl', .03, 3, rot=Rc, wear=.92)
             box(s, bc + Rb.to_matrix() @ Vector((dx, -.03, -.02)), (.075, .12, .50), 'Vinyl', .03, 3, rot=Rb, wear=.92)
         box(s, bc + Rb.to_matrix() @ Vector((0, -.012, .33)), (.30, .11, .16), 'Vinyl', .045, 3, rot=Rb, wear=.9)   # headrest
+        # r12: pale thread along the pleats and inside the piping, as sewn vinyl has
+        for i in range(7):
+            px = -.195 + i * .065
+            tube(s, [cc + Rc.to_matrix() @ Vector((px, y, .0775)) for y in (-.19, 0, .17)], .0024, 4, 'BarGrey', cap=False, wear=.15)
+            tube(s, [bc + Rb.to_matrix() @ Vector((px, -.0675, z)) for z in (-.22, -.05, .12)], .0024, 4, 'BarGrey', cap=False, wear=.15)
+        tube(s, [bc + Rb.to_matrix() @ Vector((px, -.0685, pz)) for px, pz in ((-.10, .30), (-.10, .36), (.10, .36), (.10, .30), (-.10, .30))], .0022, 4, 'BarGrey', cap=False, wear=.15)   # headrest panel
         for dx in (-.17, .17): box(s, (x + dx, -.76, .607), (.035, .50, .014), 'Steel', .003)      # slide rails
         lathe(s, [(.022, 0), (.022, .012), (.016, .018), (0, .018)], (x + (.255 if x > 0 else -.255), -.98, .84), (1 if x > 0 else -1, 0, 0), 12, 'Plastic', wear=.5)
 
@@ -557,10 +623,14 @@ def build_shell(provisional=True, nose=2.0, tilt=-1.6, bonnet=True):
 
 
 # ---------------------------------------------------------------- materials
+WEEP = [6., -2.2]   # gain and offset of the weep lookup
+
+
 def materials():
     made = {}
 
-    def worn(name, base, rough, metal=0., edge=(.3, .3, .3), edge_metal=0., wear=.5, chips=.3, dust=.4, bump=.3, bscale=900., dustcol=(.30, .235, .15), ground=0., vary=.2):
+    def worn(name, base, rough, metal=0., edge=(.3, .3, .3), edge_metal=0., wear=.5, chips=.3, dust=.4, bump=.3, bscale=900., dustcol=(.30, .235, .15), ground=0., vary=.2,
+             rust=0., fade=0., streak=0., crack=0., weep=0., rustcol=(.17, .065, .022), fadecol=(.70, .66, .55)):
         m = bpy.data.materials.new('M_Jeep2_' + name); m.use_nodes = True; nt = m.node_tree; N, L = nt.nodes, nt.links; p = N['Principled BSDF']
 
         def node(kind, **kw):
@@ -592,6 +662,10 @@ def materials():
 
         att = node('ShaderNodeAttribute', attribute_name='Wear'); sep = node('ShaderNodeSeparateColor'); L.new(att.outputs['Color'], sep.inputs[0])
         big, mid, fine, chip = noise(6, 5), noise(48, 4), noise(bscale, 2), noise(230, 3)
+
+        def runs(sx, sz):   # noise drawn out along Z: runs and weeps
+            mp = node('ShaderNodeMapping'); mp.inputs['Scale'].default_value = (sx, sx, sz); L.new(tc.outputs['Object'], mp.inputs['Vector'])
+            n = node('ShaderNodeTexNoise'); n.inputs['Scale'].default_value = 1.; n.inputs['Detail'].default_value = 3.; L.new(mp.outputs[0], n.inputs['Vector']); return n.outputs[0]
         breakup = math_('MULTIPLY', math_('ADD', mid, chip), .5)
         edge_mask = math_('MULTIPLY', math_('SUBTRACT', math_('MULTIPLY', sep.outputs[0], breakup), .62 - .2 * wear), 6., clamp=True)
         chip_mask = math_('MULTIPLY', math_('SUBTRACT', chip, .76 - .12 * chips), 16., clamp=True)
@@ -606,26 +680,58 @@ def materials():
             low = math_('MULTIPLY', math_('SUBTRACT', 1.02, oz.outputs[2]), 1.6, clamp=True)
             dust_mask = math_('ADD', dust_mask, math_('MULTIPLY', math_('MULTIPLY', low, math_('ADD', big, .25)), ground), clamp=True)
         c0 = mixc(big, tuple(v * (1 - 1.1 * vary) for v in base), tuple(min(1, v * (1 + .9 * vary)) for v in base))
-        c2 = mixc(math_('MULTIPLY', dust_mask, .7), mixc(worn_mask, c0, edge), dustcol)
+        extra_rough = 0.; crack_mask = None
+        if fade:     # sun on the upward faces: chalky, yellowed, matt patches
+            fade_mask = math_('MULTIPLY', math_('MULTIPLY', math_('POWER', up, .7), math_('MULTIPLY_ADD', noise(2.3, 4), 2.2, -.55, clamp=True)), fade, clamp=True)
+            c0 = mixc(fade_mask, c0, fadecol); extra_rough = math_('MULTIPLY', fade_mask, .30)
+        c1 = mixc(worn_mask, c0, edge)
+        if crack:    # cracked vinyl: pale foam showing in a crazed net where the wear is
+            vor = node('ShaderNodeTexVoronoi', feature='DISTANCE_TO_EDGE'); vor.inputs['Scale'].default_value = 170.; L.new(tc.outputs['Object'], vor.inputs['Vector'])
+            line = math_('MULTIPLY', math_('SUBTRACT', .09, vor.outputs['Distance']), 25., clamp=True)
+            crack_mask = math_('MULTIPLY', math_('MULTIPLY', line, math_('MULTIPLY_ADD', math_('ADD', big, mid), 3., -3.2, clamp=True)), crack, clamp=True)
+            c1 = mixc(crack_mask, c1, (.05, .042, .033))
+        run = runs(60, 2.2); rust_mask = 0.
+        if rust:     # rust creeping out of seams and from under hardware
+            crev = math_('MULTIPLY_ADD', math_('SUBTRACT', 1., ao.outputs['AO']), 2.6, -.75, clamp=True)   # the one occlusion lookup serves dust and rust (a second one doubled the bake time)
+            patch = math_('MULTIPLY_ADD', big, 5., -2.35, clamp=True)
+            rust_mask = math_('MULTIPLY', math_('MULTIPLY', math_('MULTIPLY', crev, patch), math_('MULTIPLY_ADD', run, 2.4, -.55, clamp=True)), rust)
+        if weep:     # r13: rust running down from whatever hangs just above on an upright panel: an occlusion lookup tilted upwards
+            tilt = node('ShaderNodeVectorMath', operation='ADD'); L.new(geo.outputs['Normal'], tilt.inputs[0]); tilt.inputs[1].default_value = (0, 0, .9)
+            aim = node('ShaderNodeVectorMath', operation='NORMALIZE'); L.new(tilt.outputs[0], aim.inputs[0])
+            above = node('ShaderNodeAmbientOcclusion'); above.inputs['Distance'].default_value = .10; above.samples = 8; L.new(aim.outputs[0], above.inputs['Normal'])
+            hang = math_('MULTIPLY_ADD', math_('SUBTRACT', 1., above.outputs['AO']), WEEP[0], WEEP[1], clamp=True)
+            flat = math_('POWER', math_('SUBTRACT', 1., math_('ABSOLUTE', xyz.outputs[2])), 3.)
+            rust_mask = math_('MAXIMUM', rust_mask, math_('MULTIPLY', math_('MULTIPLY', math_('MULTIPLY', hang, flat), math_('MULTIPLY_ADD', run, 3., -.9, clamp=True)), weep))
+        c1 = mixc(math_('MULTIPLY', rust_mask, .8), c1, mixc(mid, rustcol, tuple(v * 1.9 for v in rustcol)))
+        if streak:   # rain-washed dirt running down the upright panels
+            upright = math_('SUBTRACT', 1., math_('ABSOLUTE', xyz.outputs[2]))
+            smask = math_('MULTIPLY', math_('MULTIPLY', math_('POWER', upright, 3.), math_('MULTIPLY_ADD', runs(34, 1.1), 3.4, -1.75, clamp=True)), streak)
+            dust_mask = math_('ADD', dust_mask, smask, clamp=True)
+        c2 = mixc(math_('MULTIPLY', dust_mask, .7), c1, dustcol)
         L.new(c2, p.inputs['Base Color']); c2.node.name = 'BAKE_base'
         r0 = math_('ADD', math_('MULTIPLY_ADD', mid, .22, rough - .11), math_('MULTIPLY_ADD', big, .26, -.13))
+        r0 = math_('ADD', math_('ADD', r0, extra_rough), math_('MULTIPLY', rust_mask, .4)) if rust or weep else math_('ADD', r0, extra_rough)
         r1 = math_('MULTIPLY_ADD', worn_mask, (.42 if edge_metal else rough + .18) - rough, r0)
         r2 = math_('ADD', r1, math_('MULTIPLY', dust_mask, .35), clamp=True); r2.node.name = 'BAKE_rough'; L.new(r2, p.inputs['Roughness'])
         m1 = math_('MULTIPLY_ADD', worn_mask, edge_metal - metal, metal)
         m2 = math_('MULTIPLY', m1, math_('SUBTRACT', 1., dust_mask)); m2.node.name = 'BAKE_metal'; L.new(m2, p.inputs['Metallic'])
         bmp = node('ShaderNodeBump'); bmp.inputs['Strength'].default_value = bump; bmp.inputs['Distance'].default_value = .0008
-        L.new(math_('SUBTRACT', fine, math_('MULTIPLY', worn_mask, .6)), bmp.inputs['Height']); L.new(bmp.outputs[0], p.inputs['Normal'])
+        height = math_('SUBTRACT', fine, math_('MULTIPLY', worn_mask, .6))
+        if crack_mask is not None: height = math_('SUBTRACT', height, math_('MULTIPLY', crack_mask, 1.5))
+        L.new(height, bmp.inputs['Height']); L.new(bmp.outputs[0], p.inputs['Normal'])
         made[name] = m; return m
 
-    worn('DashBlack', (.011, .011, .0105), .5, edge=(.17, .16, .145), edge_metal=.7, wear=.68, chips=.85, dust=.46, bump=.35, dustcol=(.16, .125, .085), ground=.55)
-    worn('Cream', (.85, .85, .815), .32, edge=(.24, .15, .10), wear=.5, chips=.2, dust=.07, bump=.03, bscale=500, dustcol=(.44, .36, .26), ground=1.0, vary=.035)   # clean white enamel, road dust low on the body only
-    worn('BarGrey', (.15, .15, .155), .5, edge=(.4, .4, .4), edge_metal=.8, wear=.55, chips=.45, dust=.2, bump=.12, dustcol=(.3, .25, .19), vary=.1)
-    worn('RimWhite', (.82, .82, .79), .4, vary=.05, edge=(.2, .13, .08), wear=.5, chips=.5, dust=.22, bump=.12, bscale=500, dustcol=(.42, .35, .26), ground=.12)
+    worn('DashBlack', (.011, .011, .0105), .5, edge=(.085, .08, .072), edge_metal=.5, wear=.68, chips=.5, dust=.6, bump=.35, dustcol=(.19, .145, .095), ground=.8)
+    # r12: used white enamel: chipped arrises showing primer, sun-chalked upper faces, weeps under the hardware, dust thick low down
+    worn('Cream', (.80, .775, .70), .34, edge=(.20, .115, .07), wear=.9, chips=.8, dust=.2, bump=.05, bscale=500, dustcol=(.36, .27, .165), ground=2.4, vary=.055,
+         rust=.9, fade=.75, streak=.5, weep=1.)
+    worn('BarGrey', (.105, .105, .11), .55, edge=(.24, .23, .22), edge_metal=.5, wear=.55, chips=.5, dust=.36, bump=.12, dustcol=(.3, .24, .17), vary=.12, rust=.85)
+    worn('RimWhite', (.78, .775, .73), .4, vary=.05, edge=(.2, .12, .07), wear=.55, chips=.55, dust=.45, bump=.12, bscale=500, dustcol=(.40, .32, .22), ground=.5, rust=.9)
     worn('Grille', (.075, .075, .08), .5, edge=(.2, .2, .2), wear=.5, chips=.4, dust=.25, bump=.15, dustcol=(.2, .17, .13))
-    worn('Vinyl', (.013, .012, .0115), .6, edge=(.06, .05, .042), wear=.72, chips=.75, dust=.36, bump=.6, bscale=420, dustcol=(.16, .125, .085))
-    worn('Rubber', (.011, .011, .011), .8, edge=(.035, .033, .03), wear=.5, chips=.3, dust=.6, bump=.3, dustcol=(.17, .135, .09), ground=.3)
-    worn('Tyre', (.045, .045, .045), .85, edge=(.04, .038, .035), wear=.5, chips=.2, dust=.35, bump=.4, dustcol=(.16, .135, .1), ground=.18)
-    worn('Steel', (.33, .33, .32), .42, 1., edge=(.5, .5, .49), edge_metal=1., wear=.5, chips=.3, dust=.3, bump=.15)
+    worn('Vinyl', (.013, .012, .0115), .6, edge=(.085, .068, .05), wear=.78, chips=.6, dust=.42, bump=.6, bscale=420, dustcol=(.19, .15, .10), crack=.6)
+    worn('Rubber', (.011, .011, .011), .8, edge=(.06, .055, .05), wear=.7, chips=.3, dust=.75, bump=.3, dustcol=(.17, .135, .09), ground=.3)
+    worn('Tyre', (.045, .045, .045), .85, edge=(.04, .038, .035), wear=.5, chips=.2, dust=.55, bump=.4, dustcol=(.22, .18, .125), ground=.45)
+    worn('Steel', (.33, .33, .32), .42, 1., edge=(.5, .5, .49), edge_metal=1., wear=.5, chips=.3, dust=.3, bump=.15, rust=.6)
     worn('Chrome', (.72, .72, .71), .16, 1., edge=(.6, .58, .55), edge_metal=1., wear=.3, chips=.5, dust=.22, bump=.08)
     worn('Plastic', (.012, .012, .012), .36, edge=(.055, .055, .053), wear=.6, chips=.6, dust=.3, bump=.15, dustcol=(.16, .125, .085))
 
@@ -641,8 +747,8 @@ def materials():
     made['MirrorRear'], _ = plain('MI_JeepMirrorGlass_Rear', (.75, .77, .78), .04, 1.)
     made['MirrorL'], _ = plain('MI_JeepMirrorGlass_L', (.75, .77, .78), .04, 1.)
     made['MirrorR'], _ = plain('MI_JeepMirrorGlass_R', (.75, .77, .78), .04, 1.)
-    made['HeadLens'], _ = plain('M_Jeep2_HeadLens', (.86, .87, .86), .09, 1.)   # fluted glass over the silvered reflector
-    made['AuxLens'], _ = plain('M_Jeep2_AuxLens', (.86, .87, .86), .09, 1.)
+    made['HeadLens'], _ = plain('M_Jeep2_HeadLens', (.86, .87, .86), .3, .35)   # fluted glass over the silvered reflector
+    made['AuxLens'], _ = plain('M_Jeep2_AuxLens', (.86, .87, .86), .3, .35)
     made['LampGlass'], glass = plain('M_Jeep2_LampGlass', (.92, .96, .96), .03, alpha=.10)   # clear lamp glass over the reflector
     made['Amber'], _ = plain('M_Jeep2_Amber', (.80, .30, .02), .25)
     made['TailRed'], _ = plain('M_Jeep2_TailRed', (.55, .02, .015), .25)
@@ -753,11 +859,27 @@ def bake(preview=0, only=None, reuse=False, kinds=None):
         if only and group != only and not reuse: continue
         do_bake = not reuse and (not only or group == only)
         if not do_bake and not all(f.is_file() for f in files): continue      # not baked yet: the group stays procedural
+        joined = None
+        if do_bake:
+            # r12: bake one joined copy of the group instead of object by object (17 dash parts took 100 s a pass; joined it is one bake).
+            # The originals are kept out of the bake so they do not occlude their own copy. r13: the copy has no decal, label or glass
+            # faces: see-through sheets a millimetre off the paint drew a dirty box under themselves in the occlusion masks.
+            copies = []
+            for o in objs:
+                c = o.copy(); c.data = o.data.copy(); scene.collection.objects.link(c); copies.append(c); o.hide_render = True
+                bm = bmesh.new(); bm.from_mesh(c.data)
+                clear = {i for i, slot in enumerate(c.material_slots) if slot.material.name in ('M_Jeep2_Decal', 'M_Jeep2_Labels', 'M_Jeep2_LedRed', 'M_Jeep2_Glass', 'M_Jeep2_Lens', 'M_Jeep2_LampGlass')}
+                bmesh.ops.delete(bm, geom=[f for f in bm.faces if f.material_index in clear], context='FACES'); bm.to_mesh(c.data); bm.free()
+            bpy.ops.object.select_all(action='DESELECT')
+            for c in copies: c.select_set(True)
+            bpy.context.view_layer.objects.active = copies[0]; joined = copies[0]
+            if len(copies) > 1: bpy.ops.object.join()
         for kind in (kinds or ('base', 'rough', 'metal', 'normal', 'ao')) if do_bake else ():
             if kind == 'pack': continue                                     # only pack the passes already on disk
             image = bpy.data.images.new('T_Jeep2_%s_%s' % (group, kind), size, size, alpha=False)
             image.colorspace_settings.name = 'sRGB' if kind == 'base' else 'Non-Color'
             for name in WORN: targets[name].image = image
+            scene.cycles.samples = 4 if kind in ('base', 'rough', 'metal') else 8   # the masks carry their own occlusion samples; halves the long emit passes
             if kind in ('base', 'rough', 'metal'):
                 for name in WORN:
                     nt = bpy.data.materials[name].node_tree; src = nt.nodes['BAKE_' + kind]
@@ -772,6 +894,9 @@ def bake(preview=0, only=None, reuse=False, kinds=None):
             suffix = {'base': 'BaseColor', 'normal': 'Normal'}.get(kind, 'pass_' + kind)   # single passes wait on disk for the ORM
             image.filepath_raw = str(OUT / 'textures' / ('T_Jeep2_%s_%s.png' % (group, suffix))); image.file_format = 'PNG'; image.save()
             print('S47_JEEP2_BAKED_PASS', group, kind, size, flush=True)
+        if joined:
+            bpy.data.objects.remove(joined, do_unlink=True)
+            for o in objs: o.hide_render = False
         singles = {kind: OUT / 'textures' / ('T_Jeep2_%s_pass_%s.png' % (group, kind)) for kind in ('ao', 'rough', 'metal')}
         have = {kind: path for kind, path in singles.items() if path.is_file()}
         if do_bake and have and (len(have) == 3 or files[2].is_file()):
@@ -845,8 +970,8 @@ def material_rows(baked):
              dict(name='M_Jeep2_Glass', base_color_linear=[.82, .88, .9, .07], roughness=.06, metallic=0., textures={}, alpha_mode='BLEND', two_sided=True, normal_format='OpenGL'),
              dict(name='M_Jeep2_Lens', base_color_linear=[.9, .92, .92, .05], roughness=.04, metallic=0., textures={}, alpha_mode='BLEND', normal_format='OpenGL'),
              dict(name='M_Jeep2_LampGlass', base_color_linear=[.92, .96, .96, .10], roughness=.03, metallic=0., textures={}, alpha_mode='BLEND', normal_format='OpenGL'),
-             dict(name='M_Jeep2_HeadLens', base_color_linear=[.86, .87, .86, 1], roughness=.09, metallic=1., textures={}, vehicle_lamps=True, normal_format='OpenGL'),
-             dict(name='M_Jeep2_AuxLens', base_color_linear=[.86, .87, .86, 1], roughness=.09, metallic=1., textures={}, vehicle_lamps=True, normal_format='OpenGL'),
+             dict(name='M_Jeep2_HeadLens', base_color_linear=[.86, .87, .86, 1], roughness=.3, metallic=.35, textures={}, vehicle_lamps=True, normal_format='OpenGL'),
+             dict(name='M_Jeep2_AuxLens', base_color_linear=[.86, .87, .86, 1], roughness=.3, metallic=.35, textures={}, vehicle_lamps=True, normal_format='OpenGL'),
              dict(name='M_Jeep2_TailRed', base_color_linear=[.55, .02, .015, 1], roughness=.25, metallic=0., textures={}, vehicle_lamps=True, normal_format='OpenGL'),
              dict(name='M_Jeep2_Amber', base_color_linear=[.8, .3, .02, 1], roughness=.25, metallic=0., textures={}, normal_format='OpenGL')]
     for key in ('Rear', 'L', 'R'):
@@ -988,6 +1113,7 @@ def shoot(tag, extra=(), base=True):
     (OUT / 'stills').mkdir(exist_ok=True)
     for name, at, target, fov in shots:
         cam.angle = math.radians(fov); obj.location = at
+        scene.view_settings.exposure = -.75 if name.startswith(('ext', 'aux', 'xd')) else 0.
         obj.rotation_euler = (Vector(target) - Vector(at)).to_track_quat('-Z', 'Y').to_euler()
         scene.render.filepath = str(OUT / 'stills' / ('%s-%s.png' % (tag, name))); bpy.ops.render.render(write_still=True)
 
