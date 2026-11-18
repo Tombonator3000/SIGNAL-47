@@ -6,11 +6,11 @@ Tom ba 17. november om «a similar voice for 1420». Night Line på 1420 brukte 
 
 ## Status
 
-Valgt 17. november: `radiohost_low` (VoiceStudio `95ebd117`), festet som `profiles.radiohost`. Agenten valgte uten å lytte. Alle tre kandidatene fikk 3 av 4 prøvelinjer eksakt i ASR, og den fjerde var stedsnavnet Caliche hos alle. `radiohost_low` er den middelaldrende designen med roligst tempo (3,6 ord i sekundet mot 3,9 og 4,0) og naturlige pauser. Prøvene ligger i `~/scratch-bm/radiohost-20261117/`.
+Valgt 18. november av Tom etter lytting: `radiohost_weathered` (VoiceStudio `bd768c8b`, mann, eldre, lav stemme, amerikansk), festet som `profiles.radiohost` med `create_profiles.py --pin radiohost_weathered`. Den gjelder begge settene: 1420 (banken `radiohost`) og Earl i byen (banken `radiohost-town`). Det er fortsatt en original designet stemme uten referanse fra noen virkelig person. Første valg 17. november var `radiohost_low` (`95ebd117`), valgt av agenten uten lytting. De takene er laget på nytt og fjernet fra spillets banker. `retakes.json` ble tømt for de gamle omtakene.
 
-Manifestet har 195 faste replikker og 78 klipp i tidsbanken. Alle 273 er laget og består teknisk. ASR treffer 245 eksakt etter normalisering. 21 avvik er godtatt i `asr-review.json` (stavemåte, homofoner, sammentrekninger og Caliche). 7 er uløste og vises som tekst: `NL_c27_host`, `NL_f04_host`, `AM_am07`, `AM_am11` og tre tidsrammer. Dermed er 3 av 6 stasjonsrop med klokkeslett satt sammen av tidsbanken (`NL_calls1`, `NL_calls3`, `NL_op_rec_time`). De andre tre vises som tekst. Banken `radiohost` har 266 klipp i `Content/Audio/Raw/voice/radiohost`. Lytting, uttalen av Caliche og om stemmen passer rollen er **UNVERIFIED**.
+Manifestet har 348 faste replikker og 78 klipp i tidsbanken (RADIO-CONTENT-20261118 la til 153 nye). Alle 426 er laget med den nye stemmen. 356 treffer eksakt i ASR etter normalisering, og 55 avvik er godtatt i `asr-review.json` (stavemåte, homofoner, sammentrekninger, tall som sifre og Caliche). 15 er uløste etter høyst to omtak og vises som tekst: `NL_e24`, `NL_c27_host`, `NL_h28_host`, `NL_f04_host`, `NL_f06_host`, `NL_ad01`, `NL_ad22`, `AM_am07`, `AM_am08`, `AM_am11`, `AM_am48`, `TB_m08` og tre tidsrammer (`TF_calls1_before`, `TF_calls2_before`, `TF_op_on_before`). Banken `radiohost` har 411 klipp. Earl i byen har alle 16 (3 godtatte avvik i `town/asr-review.json`). Fire tidsord ga stillhet på første seed og fikk neste (`session.py` gjør det selv nå). `TB_h02` sendes som «Two.» (`speech-overrides.json`). Prøve: `~/scratch-bm/radiohost-20261118/sample-weathered.wav`. Lytting av alle linjer og uttalen av Caliche er **UNVERIFIED**.
 
-Ikke dekket (bare tekst): 59 maler med deler som byttes ut når spillet kjører. Det gjelder plateintroduksjoner (8 x 30 plater), kunngjøringer, veimeldinger, vær og omtale av forrige natt.
+Ikke dekket (bare tekst): 91 maler med deler som byttes ut når spillet kjører. Det gjelder plateintroduksjoner (8 x 30 plater), kunngjøringer, veimeldinger, vær og omtale av forrige natt.
 
 GPU-arbeid kjøres bare med `session.py`. Den tar motorreservasjonen, starter VoiceStudio, lager og kontrollerer takes, stopper serveren og slipper først da reservasjonen (som `DaleVoice/session.py`).
 
@@ -39,6 +39,7 @@ python3 build_manifest.py --check
 q.py python3 session.py --audition          # kandidatene, fire prøvelinjer hver, ASR
 python3 create_profiles.py --pin NAVN
 q.py python3 session.py                     # alle linjer, ASR, høyst to omtak, sync, katalog, Raw-import
+q.py python3 session.py --retry ID...        # bare disse: omtak (høyst to i alt), ASR, sync, katalog
 python3 catalog.py --check
 ```
 

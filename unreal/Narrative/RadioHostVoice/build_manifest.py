@@ -3,7 +3,8 @@
 
 Sources, read as text (nothing is compiled or run), all under unreal/Signal47/Source/Signal47/Private:
   S47NightLine.cpp   Freeform's hourly programme: Earl between the records (EARL, EARL_MILD, EARL_CLOUD), his
-                     answers to the callers (SLEEPLESS, STRANGE_HINT, STRANGE_GLIMPSE, STRANGE_FULL), QUIET,
+                     answers to the callers (SLEEPLESS, STRANGE_HINT, STRANGE_GLIMPSE, STRANGE_FULL, TONIGHT), QUIET,
+                     the sponsors (ADS) and the station breaks (STATION_IDS),
                      Host(...) and Line(..., "host") literals, and the hour's station calls with the time in them.
   S47Radio.cpp       BOY_CALL and SIGN_OFF_SEQ (both play in Freeform too). NIGHT_LINE and EVENING_LINE are
                      Story's own loops (no Story mode, Tom 16 November): listed as pack story, not generated.
@@ -116,6 +117,10 @@ def night_line(out):
 
     for n, (number, said) in enumerate(array('QUIET')):
         out.add(f'NL_qt{n}', said, path, number, 'quiet')
+    # RADIO-CONTENT-20261118: the sponsors' cards and the station breaks without a time (fixed text: one take each).
+    for name, prefix, kind in (('ADS', 'ad', 'sponsor'), ('STATION_IDS', 'sid', 'station_id')):
+        for n, (number, said) in enumerate(array(name)):
+            out.add(f'NL_{prefix}{n:02d}', said, path, number, kind)
     for m in re.finditer(r'\bHost\(TEXT\("(\w+)"\),TEXT\(' + LIT + r'\)\)', text):
         out.add(f'NL_{m.group(1)}', m.group(2), path, line_of(m.start()), 'host')
     for m in re.finditer(r'\bLine\(TEXT\(' + LIT + r'\),TEXT\("host"\)\)', text):
