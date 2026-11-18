@@ -39,6 +39,9 @@ namespace S47TownDay
   const TCHAR* Id; const TCHAR* Place; double X, Z, Yaw; uint8 Kind; const TCHAR* Via;
   enum : uint8 { Stand = 0, Sit = 1, Hidden = 2, Away = 3, Anchor = 4 };
  };
+ // TOWN-REMODEL-20261118: the day's nodes, paths and spots made again from the tables and from the rebuilt buildings that stand now
+ // (S47TownRemodel::Init calls it for each new world). The spots keep their places in memory.
+ SIGNAL47_API void Reseat();
  SIGNAL47_API const TArray<FSpot>& Spots();
  SIGNAL47_API const FSpot* Spot(const FString& Id);
  // "office", "diner", "home", "patrol", "gas", "souvenir": where a spot is.

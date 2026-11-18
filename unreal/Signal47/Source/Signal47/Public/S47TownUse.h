@@ -81,6 +81,7 @@ private:
 	bool bLive = false;
 	TWeakObjectPtr<AS47Web> Scene;
 	bool bBuilt = false, bMap = false;
+	int32 RemodelWaits = 0; // TOWN-REMODEL-20261118: Build's tries while S47CalicheAccess::Init has not run for this world
 	TSet<FString> Flags;
 	TSet<FString> SoldPrints;
 	int32 TourDay = 0, SoldDay = 0, SoldToday = 0, Postcards = 0;
