@@ -5,11 +5,9 @@
 
 #include "Dom/JsonObject.h"
 #include "Engine/Texture2D.h"
-#include "Fonts/FontMeasure.h"
 #include "Framework/Application/SlateApplication.h"
 #include "Internationalization/Regex.h"
 #include "Rendering/DrawElements.h"
-#include "Rendering/SlateRenderer.h"
 #include "S47GameStyle.h"
 #include "S47Freeform.h"
 #include "S47FieldSamples.h"
@@ -64,6 +62,14 @@ namespace
 			.OnClicked_Lambda([Fn] { if (Fn) Fn(); return FReply::Handled(); })[Content];
 	}
 
+	TSharedRef<SWidget> NotebookCap(const FString& Keyboard, const FString& Pad, S47Game::EKey Style, float Size)
+	{
+		using namespace S47Game;
+		return SNew(SOverlay)
+			+ SOverlay::Slot()[SNew(SBox).Visibility_Lambda([Keyboard] { return !S47Gamepad::UsingGamepad() && !Keyboard.IsEmpty() ? EVisibility::SelfHitTestInvisible : EVisibility::Collapsed; })[Keycap(Keyboard, Style, Size)]]
+			+ SOverlay::Slot()[SNew(SBox).Visibility_Lambda([Pad] { return S47Gamepad::UsingGamepad() && !Pad.IsEmpty() ? EVisibility::SelfHitTestInvisible : EVisibility::Collapsed; })[Keycap(Pad, Style, Size)]];
+	}
+
 	// the spiral down the gutter (.rings: a bar of wire every 46px)
 	class SRings : public SLeafWidget
 	{
@@ -78,8 +84,8 @@ namespace
 			const FSlateBrush* White = FCoreStyle::Get().GetBrush("WhiteBrush");
 			for (float Y = P(22); Y + P(10) <= S.Y; Y += P(46))
 			{
-				FSlateDrawElement::MakeBox(Out, Layer, G.ToPaintGeometry(FVector2f(S.X, P(8)), FSlateLayoutTransform(FVector2f(0, Y))), White, ESlateDrawEffect::None, C(0x9aa0a6));
-				FSlateDrawElement::MakeBox(Out, Layer, G.ToPaintGeometry(FVector2f(S.X, P(2)), FSlateLayoutTransform(FVector2f(0, Y + P(8)))), White, ESlateDrawEffect::None, C(0x5f656b));
+				FSlateDrawElement::MakeBox(Out, Layer, G.ToPaintGeometry(FVector2f(S.X, P(8)), FSlateLayoutTransform(FVector2f(0, Y))), White, ESlateDrawEffect::None, C(0xa69d86));
+				FSlateDrawElement::MakeBox(Out, Layer, G.ToPaintGeometry(FVector2f(S.X, P(2)), FSlateLayoutTransform(FVector2f(0, Y + P(8)))), White, ESlateDrawEffect::None, C(0x504b41));
 			}
 			return Layer + 1;
 		}
@@ -113,7 +119,7 @@ namespace
 	{
 		using namespace S47Game;
 		TSharedRef<SVerticalBox> B = SNew(SVerticalBox)
-			+ SVerticalBox::Slot().AutoHeight()[SNew(SBox).MinDesiredHeight(P(56))[SNew(STextBlock).Text(FText::FromString(Title)).Font(Hand(52)).ColorAndOpacity(InkBlue())]];
+			+ SVerticalBox::Slot().AutoHeight()[SNew(SBox).MinDesiredHeight(P(56))[SNew(STextBlock).Text(FText::FromString(Title)).Font(Hand(48)).ColorAndOpacity(InkBlue())]];
 		if (!Line.IsEmpty()) B->AddSlot().AutoHeight().Padding(P(2), 0, 0, 0)[SNew(STextBlock).Text(FText::FromString(Line)).Font(Term(16, 1)).AutoWrapText(true).ColorAndOpacity(Ph2Red())];
 		return B;
 	}
@@ -411,12 +417,6 @@ namespace
 		const FString* W = Words.Find(D.Kind);
 		return W ? *W : FString(TEXT("Print"));
 	}
-	// a field record's title without the "Field record: " every one of them starts with
-	FString ShownTitle(const FS47Doc& D, bool bFreeform)
-	{
-		static const FString Lead = TEXT("Field record: ");
-		return bFreeform && D.Title.StartsWith(Lead, ESearchCase::CaseSensitive) ? D.Title.Mid(Lead.Len()) : D.Title;
-	}
 	// a field record's own words: no stamp and OBSERVATION before them, and no standing sentences after (FS47FreeformSession::RecordEvidence)
 	const TCHAR* const FieldTail = TEXT("Interpretation remains separate from the retained observation. Compare independent sources before assigning an origin.");
 	FString ShownPage(const FS47Doc& D, bool bFreeform)
@@ -427,6 +427,29 @@ namespace
 		if (D.Kind == TEXT("fieldnote") && !D.Stamp.IsEmpty() && T.StartsWith(HeadLine, ESearchCase::CaseSensitive)) T.RightChopInline(HeadLine.Len());
 		T.ReplaceInline(FieldTail, TEXT(""), ESearchCase::CaseSensitive);
 		return T.TrimStartAndEnd();
+	}
+	// a field record's title without the "Field record: " every one of them starts with
+	FString ShownTitle(const FS47Doc& D, bool bFreeform)
+	{
+		static const FString Lead = TEXT("Field record: ");
+		if (!bFreeform || !D.Title.StartsWith(Lead, ESearchCase::CaseSensitive)) return D.Title;
+		const FString Title = D.Title.Mid(Lead.Len());
+		// Old notes cut the heading at the period in an honorific. Use the original
+		// transcript for these records so the index remains meaningful after loading.
+		if (D.Kind == TEXT("fieldnote") && (Title == TEXT("Dr") || Title == TEXT("Mr") || Title == TEXT("Mrs") || Title == TEXT("Ms")))
+		{
+			FString Full = D.Page.IsEmpty() ? D.Transcript.TrimStartAndEnd() : ShownPage(D, true);
+			if (Full.StartsWith(Title + TEXT(".")))
+			{
+				const int32 End = Full.Find(TEXT("."), ESearchCase::CaseSensitive, ESearchDir::FromStart, Title.Len() + 1);
+				if (End != INDEX_NONE) Full.LeftInline(End);
+				if (Full.Len() <= 72) return Full;
+				int32 Cut = 69;
+				while (Cut > 0 && !FChar::IsWhitespace(Full[Cut])) --Cut;
+				return Full.Left(Cut > 0 ? Cut : 69) + TEXT("...");
+			}
+		}
+		return Title;
 	}
 	// the night a paper belongs to by what is stamped on it: "DAY 2", a job's "FF-D0002", a log's "nightlog-2"; 0: it does not say
 	int32 NightSaid(const FS47Doc& D)
@@ -859,22 +882,23 @@ void SS47Notebook::Construct(const FArguments& InArgs)
 	AllPapers = Papers;
 	AllWorkItems = X.WorkItems;
 	FilterWork();
-	// the foot of the screen: the keys, the board, and the camcorder's date and time
-	auto Bar = [this](const TSharedRef<SWidget>& Cap, const TCHAR* Word, TFunction<void()> Fn) -> TSharedRef<SWidget>
+	// Keep global navigation together and show section cycling only where it works.
+	auto Bar = [](const TSharedRef<SWidget>& Cap, const TCHAR* Word)
 	{
-		const TSharedRef<SWidget> W = SNew(SHorizontalBox)
-			+ SHorizontalBox::Slot().AutoWidth().VAlign(VAlign_Center).Padding(0, 0, P(6), 0)[Cap]
-			+ SHorizontalBox::Slot().AutoWidth().VAlign(VAlign_Center)[SNew(STextBlock).Text(FText::FromString(Word)).Font(Term(22, 1)).ColorAndOpacity(Hint())];
-		return Fn ? StaticCastSharedRef<SWidget>(Click(W, Fn)) : W;
+		return SNew(SHorizontalBox)
+			+ SHorizontalBox::Slot().AutoWidth().VAlign(VAlign_Center).Padding(0, 0, P(7), 0)[Cap]
+			+ SHorizontalBox::Slot().AutoWidth().VAlign(VAlign_Center)[SNew(STextBlock).Text(FText::FromString(Word)).Font(Term(21, 1)).ColorAndOpacity(PaperDim())];
 	};
-	const TSharedRef<SWidget> Arrows = SNew(SBorder).BorderImage(Box(FLinearColor::Transparent, C(0x5d584e), 1.f, 2.f)).Padding(FMargin(P(6), P(1)))
-		[SNew(SArrows)];
-	TSharedRef<SHorizontalBox> Keys = SNew(SHorizontalBox);
-	Keys->AddSlot().AutoWidth().Padding(0, 0, P(28), 0)[Bar(Keycap(TEXT("Q E")), TEXT("TAB / , SECTIONS"), nullptr)];
-	Keys->AddSlot().AutoWidth().Padding(0, 0, P(28), 0)[Bar(Arrows, TEXT("CHOOSE"), nullptr)];
-	// D46-20261110: Freeform has no pinboard, so OnBoard is empty there and no B hint shows
-	if (OnBoard) Keys->AddSlot().AutoWidth().Padding(0, 0, P(28), 0)[Bar(Keycap(S47Keys::Label(TEXT("board")).ToUpper()), TEXT("CASE BOARD"), [this] { TFunction<void()> Fn = OnBoard; Close(); if (Fn) Fn(); })];
-	Keys->AddSlot().AutoWidth()[Bar(Keycap(S47Keys::Label(TEXT("notebook")).ToUpper()), TEXT("CLOSE"), [this] { Close(); })];
+	const TSharedRef<SWidget> Arrows = SNew(SOverlay)
+		+ SOverlay::Slot()[SNew(SBorder).Visibility_Lambda([] { return S47Gamepad::UsingGamepad() ? EVisibility::Collapsed : EVisibility::SelfHitTestInvisible; })
+			.BorderImage(Box(FLinearColor::Transparent, C(0x5d584e), 1.f, 2.f)).Padding(FMargin(P(6), P(1)))[SNew(SArrows)]]
+		+ SOverlay::Slot()[NotebookCap(FString(), TEXT("D-PAD"), EKey::Outline, 20.f)];
+	const TSharedRef<SHorizontalBox> Keys = SNew(SHorizontalBox)
+		+ SHorizontalBox::Slot().AutoWidth().Padding(0, 0, P(24), 0)[Bar(NotebookCap(TEXT("Q / E"), TEXT("LB / RB"), EKey::Outline, 20.f), TEXT("TABS"))]
+		+ SHorizontalBox::Slot().AutoWidth().Padding(0, 0, P(24), 0)[SNew(SBox).Visibility_Lambda([this]
+			{ return MainTab() == TEXT("tasks") || Sections().Num() > 1 ? EVisibility::SelfHitTestInvisible : EVisibility::Collapsed; })
+			[Bar(NotebookCap(TEXT(","), TEXT("LS CLICK"), EKey::Outline, 20.f), TEXT("SECTIONS"))]]
+		+ SHorizontalBox::Slot().AutoWidth()[SNew(SBox).Visibility_Lambda([this] { return Count() ? EVisibility::SelfHitTestInvisible : EVisibility::Collapsed; })[Bar(Arrows, TEXT("SELECT"))]];
 
 	const FVector2D Book(150, 70);
 	const FVector2D LeftAt = Book + FVector2D(22, 18), RightAt = Book + FVector2D(658, 18);
@@ -919,8 +943,8 @@ void SS47Notebook::Construct(const FArguments& InArgs)
 					+ SCanvas::Slot().Position(P2(LeftAt.X, LeftAt.Y)).Size(P2(1256, 734))[Pass(SAssignNew(SpreadSlot, SBox))]
 					// .use: the actions at the foot of the right page
 					+ SCanvas::Slot().Position(P2(RightAt.X + 60, RightAt.Y + 734 - 40 - 34)).Size(P2(540, 34))[Pass(SAssignNew(UseSlot, SBox).VAlign(VAlign_Center))]
-					// .tabs: down the right page's edge
-					+ SCanvas::Slot().Position(P2(RightAt.X + 578, RightAt.Y + 40)).Size(P2(88, 716))[TabStack()]
+					// Paper index tabs along the outer edge
+					+ SCanvas::Slot().Position(P2(1424, RightAt.Y + 48)).Size(P2(140, 640))[TabStack()]
 					// .close
 					+ SCanvas::Slot().Position(P2(1300, 26)).Size(P2(264, 34))
 					[
@@ -928,17 +952,10 @@ void SS47Notebook::Construct(const FArguments& InArgs)
 						[
 							Click(SNew(SHorizontalBox)
 								+ SHorizontalBox::Slot().AutoWidth().VAlign(VAlign_Center).Padding(0, 0, P(6), 0)[SNew(STextBlock).Text(FText::FromString(TEXT("CLOSE"))).Font(Term(22, 2)).ColorAndOpacity(PaperDim())]
-								+ SHorizontalBox::Slot().AutoWidth().VAlign(VAlign_Center)[Keycap(S47Keys::Label(TEXT("notebook")).ToUpper())], [this] { Close(); })
+								+ SHorizontalBox::Slot().AutoWidth().VAlign(VAlign_Center)[NotebookCap(S47Keys::Label(TEXT("notebook")).ToUpper(), TEXT("B"), EKey::Outline, 22.f)], [this] { Close(); })
 						]
 					]
-					+ SCanvas::Slot().Position(P2(150, 846)).Size(P2(900, 32))
-					[
-						SNew(SOverlay)
-						+ SOverlay::Slot()[SNew(SBox).Visibility_Lambda([] { return S47Gamepad::UsingGamepad() ? EVisibility::Collapsed : EVisibility::SelfHitTestInvisible; })[Keys]]
-						+ SOverlay::Slot()[SNew(STextBlock).Font(Term(20)).ColorAndOpacity(Hint())
-							.Visibility_Lambda([] { return S47Gamepad::UsingGamepad() ? EVisibility::HitTestInvisible : EVisibility::Collapsed; })
-							.Text_Lambda([this] { return FText::FromString(OnBoard ? TEXT("LB/RB TABS   D-PAD CHOOSE   A OPEN   X READ   Y BOARD   B CLOSE") : TEXT("LB/RB TABS   D-PAD CHOOSE   A OPEN   X READ   B CLOSE")); })]
-					]
+					+ SCanvas::Slot().Position(P2(150, 846)).Size(P2(900, 32))[Keys]
 					+ SCanvas::Slot().Position(P2(1100, 842)).Size(P2(444, 36))
 					[
 						SNew(SBox).HAlign(HAlign_Right)[Osd(TAttribute<FText>::CreateLambda([] { const US47Main* M = US47Main::Get(nullptr); if (M && M->IsFreeform() && M->Freeform) return FText::FromString(S47Game::OsdLine(M->Freeform->Date(), M->Freeform->Clock())); return FText::FromString(M && M->Story ? OsdLine(M->Story->Clock()) : FString()); }), 26.f)]
@@ -986,96 +1003,64 @@ SS47Notebook::~SS47Notebook()
 TSharedRef<SWidget> SS47Notebook::TabStack()
 {
 	using namespace S47Game;
-	// .tb: the coloured paper tabs, their word up the edge; the open one stands out further and darker
-	static const TMap<FString, TPair<const TCHAR*, uint32>> Look = {
-		{ TEXT("tasks"), { TEXT("NOW"), 0xd7c7a0 } }, { TEXT("notes"), { TEXT("NOTES"), 0xc9b48a } }, { TEXT("findings"), { TEXT("KNOWLEDGE"), 0xbfc7a6 } },
-		{ TEXT("papers"), { TEXT("DOCUMENTS"), 0xd3b3a0 } }, { TEXT("photos"), { TEXT("ALBUM"), 0xc3c9cf } }, { TEXT("map"), { TEXT("MAP"), 0xe0c27a } },
-		{ TEXT("kit"), { TEXT("KIT"), 0xcfbfa9 } }, { TEXT("people"), { TEXT("PEOPLE"), 0xb9c2b0 } }, { TEXT("guide"), { TEXT("GUIDE"), 0xd9d0bf } } };
-	const float Gap = 6.f;
-	TSharedRef<SVerticalBox> Col = SNew(SVerticalBox);
-	// Render rotation does not swap Slate's layout axes. Give the unrotated text its
-	// measured rectangle inside a canvas, then expose the swapped desired size to the tab.
-	const FSlateFontInfo TabFont = Term(UI.IsValid() && UI->bLargeText ? 22.f : 19.f, 1);
-	auto Measure = [TabFont](const FString& S) -> FVector2D
-	{
-		const FVector2D Size = FSlateApplication::IsInitialized()
-			? FVector2D(FSlateApplication::Get().GetRenderer()->GetFontMeasureService()->Measure(S, TabFont))
-			: FVector2D(P(float(S.Len()) * 14.f), P(28.f));
-		return Size + P2(10, 8); // the word's own padding and its ink/shadow bearing must fit inside the allocation
+	static const TPair<const TCHAR*, uint32> Tabs[] = {
+		{ TEXT("NOW"), 0xd7c7a0 }, { TEXT("KNOWLEDGE"), 0xbfc7a6 }, { TEXT("DOCUMENTS"), 0xd3b3a0 },
+		{ TEXT("ALBUM"), 0xc3c9cf }, { TEXT("KIT"), 0xcfbfa9 }, { TEXT("MAP"), 0xe0c27a },
+		{ TEXT("GUIDE"), 0xd9d0bf }
 	};
-	auto Long = [Measure](const FString& S) { return FMath::Max(58.f, float(Measure(S).X) / U + 10.f); };
-	auto Word = [TabFont, Measure](const FString& S, const FLinearColor& Ink, bool bBold) -> TSharedRef<SWidget>
+	const TSharedRef<SVerticalBox> Col = SNew(SVerticalBox);
+	const FSlateFontInfo Font = Term(UI.IsValid() && UI->bLargeText ? 22.f : 20.f, 1);
+	auto AddTab = [&](const FString& Id, const TCHAR* Label, const FLinearColor& Paper, TFunction<void()> Action)
 	{
-		const FVector2D Size = Measure(S);
-		const TSharedRef<SWidget> T = SNew(STextBlock).Text(FText::FromString(S)).Font(TabFont).ColorAndOpacity(Ink)
-			.ShadowOffset(FVector2D(bBold ? P(0.6f) : 0.f, 0)).ShadowColorAndOpacity(Ink);
-		return SNew(SBox).WidthOverride(Size.Y).HeightOverride(Size.X)
-			[SNew(SCanvas) + SCanvas::Slot().Position(FVector2D((Size.Y - Size.X) / 2, (Size.X - Size.Y) / 2)).Size(Size)
-				[Turned(SNew(SBox).Padding(P(2))[T], -90.f)]];
-	};
-	for (const FString& T : Order)
-	{
-		const TPair<const TCHAR*, uint32>* L = Look.Find(T);
-		if (!L) continue;
-		const FString Label = L->Key;
-		const uint32 Rgb = L->Value;
-		const float H = Long(Label);
-		Col->AddSlot().AutoHeight().Padding(0, 0, 0, P(Gap))
+		Col->AddSlot().AutoHeight().Padding(0, 0, 0, P(7))
 		[
-			SNew(SBox).HeightOverride(P(H)).WidthOverride(P(88)).HAlign(HAlign_Right)
+			SNew(SBox).HAlign(HAlign_Right)
 			[
-				Click(SNew(SBox).HeightOverride(P(H)).WidthOverride_Lambda([this, T] { return FOptionalSize(P(MainTab() == T ? 76.f : 64.f)); })
+				Click(SNew(SBox).HeightOverride(P(45)).WidthOverride_Lambda([this, Id] { return FOptionalSize(P(MainTab() == Id ? 140.f : 121.f)); })
+				[
+					SNew(SBorder).BorderImage_Lambda([this, Id, Paper] { return Box(MainTab() == Id ? C(0x273653) : Paper, C(0x281d15, 0.46f), 1.f, 4.f); })
+					.Padding(FMargin(P(10), 0)).VAlign(VAlign_Center)
 					[
-						Shadowed(SNew(SBorder).BorderImage(Box4(C(Rgb), FVector4(8, 0, 0, 8))).HAlign(HAlign_Center).VAlign(VAlign_Center).Padding(0)
-							[
-								SNew(SBox).Padding(FMargin(P(0), 0, P(0), 0))
-								[
-									SNew(SOverlay)
-									+ SOverlay::Slot().HAlign(HAlign_Center).VAlign(VAlign_Center)[SNew(SBox).Visibility_Lambda([this, T] { return MainTab() == T ? EVisibility::Collapsed : EVisibility::HitTestInvisible; })[Word(Label, C(0x2c2418), false)]]
-									+ SOverlay::Slot().HAlign(HAlign_Center).VAlign(VAlign_Center)[SNew(SBox).Visibility_Lambda([this, T] { return MainTab() == T ? EVisibility::HitTestInvisible : EVisibility::Collapsed; })[Word(Label, C(0x120c05), true)]]
-								]
-							], 4.f, FVector2D(-2, 2), 0.35f)
-					], [this, T] { if (MainTab() != T) S47UiSound::Play(nullptr, S47UiSound::EKind::Page); Show(T); }) // FIX10-7: a page turned
+						SNew(STextBlock).Text(FText::FromString(Label)).Font(Font)
+						.ColorAndOpacity_Lambda([this, Id] { return FSlateColor(MainTab() == Id ? C(0xfff0cf) : C(0x2c2418)); })
+					]
+				], MoveTemp(Action))
 			]
 		];
-	}
-	if (OnBoard)
+	};
+	for (int32 I = 0; I < Order.Num(); ++I)
 	{
-		// the case board: its own screen (B); a darker tab with the red pin (.nb-boardtab)
-		const float H = 72.f;
-		Col->AddSlot().AutoHeight().Padding(0, P(10), 0, 0)
-		[
-			SNew(SBox).HeightOverride(P(H)).WidthOverride(P(88)).HAlign(HAlign_Right)
-			[
-				Click(SNew(SBox).HeightOverride(P(H)).WidthOverride(P(64))
-					[
-						Shadowed(SNew(SBorder).BorderImage(Box4(C(0x8a5f3a), FVector4(8, 0, 0, 8))).Padding(0)
-							[
-								SNew(SOverlay)
-								+ SOverlay::Slot().HAlign(HAlign_Center).VAlign(VAlign_Center).Padding(0, 0, 0, P(10))[Word(TEXT("BOARD"), C(0xf3e6cf), false)]
-								+ SOverlay::Slot().HAlign(HAlign_Center).VAlign(VAlign_Bottom).Padding(0, 0, 0, P(6))
-								[
-									SNew(SBox).WidthOverride(P(10)).HeightOverride(P(10))[SNew(SBorder).BorderImage(Box(C(0xc4241c), FLinearColor::Transparent, 0.f, 5.f))]
-								]
-							], 4.f, FVector2D(-2, 2), 0.35f)
-					], [this] { TFunction<void()> Fn = OnBoard; Close(); if (Fn) Fn(); })
-			]
-		];
+		const FString Id = Order[I];
+		AddTab(Id, Tabs[I].Key, C(Tabs[I].Value), [this, Id]
+		{
+			if (Tab == Id) return;
+			S47UiSound::Play(nullptr, S47UiSound::EKind::Page);
+			Show(Id);
+		});
 	}
+	if (OnBoard) AddTab(TEXT("board"), TEXT("CASE BOARD"), C(0xc89d7b), [this] { auto Fn = OnBoard; Close(); Fn(); });
 	return Col;
 }
 
 TSharedRef<SWidget> SS47Notebook::Entry(int32 I, const TSharedRef<SWidget>& Content, bool bCard)
 {
 	using namespace S47Game;
-	// an entry to choose: a click chooses it, a second click opens it; the chosen one is outlined in red
-	// on a faint amber (.it.sel)
+	// Draw focus over opaque cards too, with a left rule that is distinct from checked boxes.
+	const auto Selected = [this, I] { return Chosen() == I ? EVisibility::HitTestInvisible : EVisibility::Hidden; };
 	const TSharedRef<SWidget> W = Click(
 		SNew(SOverlay)
-		+ SOverlay::Slot()[SNew(SBorder).BorderImage(Box(C(0xffb052, bCard ? 0.22f : 0.16f))).Visibility_Lambda([this, I] { return Chosen() == I ? EVisibility::HitTestInvisible : EVisibility::Hidden; })]
+		+ SOverlay::Slot()[SNew(SBorder).BorderImage(Box(C(0xdba24b, 0.18f), FLinearColor::Transparent, 0.f, 3.f)).Visibility_Lambda([Selected, bCard]
+			{ return bCard ? EVisibility::Collapsed : Selected(); })]
 		+ SOverlay::Slot()[Content]
-		+ SOverlay::Slot()[SNew(SS47GameDash).Color(C(0x8a3b2c, 0.55f)).Inset(bCard ? 2.f : 4.f).Visibility_Lambda([this, I] { return Chosen() == I ? EVisibility::HitTestInvisible : EVisibility::Hidden; })],
-		[this, I] { if (Chosen() == I || Tab == TEXT("events")) { Sel.FindOrAdd(Tab) = I; Activate(); } else Choose(I); }); // D48-20261110: on the EVENTS page one click picks
+		+ SOverlay::Slot()[SNew(SBorder).BorderImage(Box(FLinearColor::Transparent, C(0x815832, 0.60f), 1.f, 3.f)).Visibility_Lambda(Selected)]
+		+ SOverlay::Slot().HAlign(HAlign_Left)[SNew(SBox).WidthOverride(P(3)).Visibility_Lambda(Selected)
+			[SNew(SBorder).BorderImage(Box(C(0x273653)))]],
+		[this, I]
+		{
+			if (Tab == TEXT("events")) { Choose(I); Activate(); }
+			else if (Chosen() == I) Activate();
+			else Choose(I);
+		});
 	Entries.Add(W);
 	return W;
 }
@@ -1087,9 +1072,20 @@ TSharedRef<SWidget> SS47Notebook::UseRow(const TArray<TTuple<FString, FString, T
 	TSharedRef<SHorizontalBox> Row = SNew(SHorizontalBox);
 	for (const TTuple<FString, FString, TFunction<void()>>& A : Acts)
 	{
+		const FString& Key = A.Get<0>();
+		FString Pad;
+		if (Key == TEXT("ENTER")) Pad = TEXT("A");
+		else if (Key == TEXT("F2")) Pad = TEXT("RS CLICK");
+		else if ((Key == TEXT("F1") && !OnBoard) || (OnBoard && A.Get<1>() == TEXT("BOARD"))) Pad = TEXT("Y");
 		Row->AddSlot().AutoWidth().VAlign(VAlign_Center).Padding(0, 0, P(16), 0)
 		[
-			Click(KeyHint(A.Get<0>(), A.Get<1>(), 22.f, UseInk(), EKey::Ink), A.Get<2>())
+			Click(SNew(SHorizontalBox)
+				+ SHorizontalBox::Slot().AutoWidth().VAlign(VAlign_Center).Padding(0, 0, P(6), 0)
+				[
+					NotebookCap(Key, Pad, EKey::Ink, 20.f)
+				]
+				+ SHorizontalBox::Slot().AutoWidth().VAlign(VAlign_Center)[SNew(STextBlock).Text(FText::FromString(A.Get<1>())).Font(Term(20, 1)).ColorAndOpacity(UseInk())],
+				A.Get<2>())
 		];
 	}
 	if (Reading.IsValid())
@@ -1101,7 +1097,7 @@ TSharedRef<SWidget> SS47Notebook::UseRow(const TArray<TTuple<FString, FString, T
 			.ColorAndOpacity_Lambda([R] { return FLinearColor(1, 1, 1, R->bAvailable || R->bActive ? 1.f : 0.45f); })
 			[
 				Click(SNew(SHorizontalBox)
-					+ SHorizontalBox::Slot().AutoWidth().VAlign(VAlign_Center).Padding(0, 0, P(6), 0)[Keycap(S47Keys::Label(TEXT("describe")), EKey::Ink)]
+					+ SHorizontalBox::Slot().AutoWidth().VAlign(VAlign_Center).Padding(0, 0, P(6), 0)[NotebookCap(S47Keys::Label(TEXT("describe")), TEXT("X"), EKey::Ink, 20.f)]
 					+ SHorizontalBox::Slot().AutoWidth().VAlign(VAlign_Center)
 					[
 						SNew(STextBlock).Font(Term(22, 1)).ColorAndOpacity(UseInk()).Text_Lambda([R] { return FText::FromString(R->bActive ? TEXT("STOP READING") : TEXT("READ ALOUD")); })
@@ -1138,7 +1134,7 @@ int32 SS47Notebook::Columns() const
 {
 	if (Tab == TEXT("kit") && KitGrouped()) return 1;
 	if (Tab == TEXT("kit") || (Tab == TEXT("people") && !X.bFreeform)) return 3;
-	if (Tab == TEXT("papers") || Tab == TEXT("photos")) return 2;
+	if ((Tab == TEXT("papers") && !X.bFreeform) || Tab == TEXT("photos")) return 2;
 	return 1;
 }
 
@@ -1159,20 +1155,22 @@ void SS47Notebook::Build()
 	if (SectionSlot)
 	{
 		TSharedRef<SHorizontalBox> Links = SNew(SHorizontalBox);
-		auto InlineLabel = [&](const TCHAR* Label) { auto Text = Typed(Label, 13); Text->SetAutoWrapText(false); return Text; };
-		auto Link = [&](const TCHAR* Id, const TCHAR* Label) { Links->AddSlot().AutoWidth().Padding(0, 0, P(12), 0)[Click(InlineLabel(Label), [this, Id] { Show(Id); })]; };
-		if (MainTab() == TEXT("tasks")) Links->AddSlot().AutoWidth()[Click(InlineLabel(bShowHistory ? TEXT("Hide history [, / LT]") : TEXT("Show history [, / LT]")), [this] { Section(1); })];
-		// PT-NOTEBOOK-20261109: Freeform's Knowledge is the evidence and WHO & WHAT (Notes only while there are any); its photographs are
-		// the ALBUM's alone
-		if (MainTab() == TEXT("findings") && X.bFreeform) { Link(TEXT("findings"), TEXT("Evidence")); Link(TEXT("people"), TEXT("Who & what")); if (X.bEvents) Link(TEXT("events"), TEXT("Events")); if (Notes.Num()) Link(TEXT("notes"), TEXT("Notes")); }
-		else if (MainTab() == TEXT("findings")) { Link(TEXT("findings"), TEXT("Evidence")); Link(TEXT("notes"), TEXT("Notes")); Link(TEXT("people"), TEXT("People")); }
-		if (MainTab() == TEXT("papers"))
+		auto Link = [&](const TCHAR* Label, bool bActive, TFunction<void()> Action)
 		{
-			Link(TEXT("papers"), TEXT("Originals")); if (!X.bFreeform) Link(TEXT("photos"), TEXT("Photos"));
-			if (Tab == TEXT("papers")) Links->AddSlot().FillWidth(1.f)[SNew(SEditableTextBox).Text(FText::FromString(PaperQuery)).HintText(FText::FromString(TEXT("Job / day / type; Enter"))).Font(Type(12))
-				.OnTextCommitted_Lambda([this](const FText& Text, ETextCommit::Type Commit) { if (Commit == ETextCommit::OnEnter) { FilterDocuments(Text.ToString()); Build(); FSlateApplication::Get().SetKeyboardFocus(SharedThis(this)); } })];
-		}
-		if (MainTab() == TEXT("guide")) { Link(TEXT("guide"), TEXT("Procedures")); Link(TEXT("controls"), TEXT("Controls")); }
+			Links->AddSlot().AutoWidth().Padding(0, 0, P(6), 0)
+			[
+				Click(SNew(SBorder).BorderImage(Box(bActive ? C(0x273653) : C(0xf0e8d2), C(0x7a7668, 0.45f), 1.f, 3.f))
+					.Padding(FMargin(P(8), P(3)))
+					[SNew(STextBlock).Text(FText::FromString(Label)).Font(Term(18, 1)).ColorAndOpacity(bActive ? C(0xfff0cf) : TypedInk())],
+					MoveTemp(Action))
+			];
+		};
+		if (MainTab() == TEXT("tasks"))
+			Link(bShowHistory ? TEXT("HIDE HISTORY") : TEXT("SHOW HISTORY"), bShowHistory, [this] { Section(1); });
+		for (const auto& Item : Sections())
+			Link(Item.Value, Tab == Item.Key, [this, Id = Item.Key] { if (Tab != Id) Show(Id); });
+		if (Tab == TEXT("papers")) Links->AddSlot().FillWidth(1.f)[SNew(SEditableTextBox).Text(FText::FromString(PaperQuery)).HintText(FText::FromString(TEXT("Search job, day or type"))).Font(Type(12))
+			.OnTextCommitted_Lambda([this](const FText& Text, ETextCommit::Type Commit) { if (Commit == ETextCommit::OnEnter) { FilterDocuments(Text.ToString()); Build(); FSlateApplication::Get().SetKeyboardFocus(SharedThis(this)); } })];
 		SectionSlot->SetContent(Links);
 	}
 	Sel.FindOrAdd(Tab) = FMath::Clamp(Chosen(), 0, FMath::Max(0, Count() - 1));
@@ -1185,10 +1183,10 @@ void SS47Notebook::Build()
 	auto Lay = [](const TSharedRef<SWidget>& Top, const TSharedRef<SWidget>& Body, TSharedPtr<SScrollBox>& Scroll, float From = 146.f, bool bRight = false) -> TSharedRef<SWidget>
 	{
 		return SNew(SCanvas)
-			+ SCanvas::Slot().Position(P2(bRight ? 60 : 84, 40)).Size(P2(506, 100))[Top]
+			+ SCanvas::Slot().Position(P2(bRight ? 60 : 84, 47)).Size(P2(506, 96))[Top]
 			+ SCanvas::Slot().Position(P2(bRight ? 46 : 70, From)).Size(P2(536, 734 - From - (bRight ? 92 : 30)))
 			[
-				SAssignNew(Scroll, SScrollBox).Style(S47Game::QuietScroll()).ScrollBarStyle(S47Game::QuietBar(C(0x233a7a, 0.22f))).ScrollBarThickness(FVector2D(P(3), P(3)))
+				SAssignNew(Scroll, SScrollBox).Style(S47Game::QuietScroll()).ScrollBarStyle(S47Game::QuietBar(C(0x273653, 0.52f))).ScrollBarThickness(P2(5, 5))
 				+ SScrollBox::Slot().Padding(FMargin(P(14), 0, P(16), P(10)))[Body]
 			];
 	};
@@ -1319,11 +1317,11 @@ void SS47Notebook::Build()
 		for (int32 I = 0; I < Shown; ++I)
 		{
 			const FS47NbEvent& E = X.Events[I];
-			L->AddSlot().AutoHeight().Padding(0, 0, 0, P(10))
+			L->AddSlot().AutoHeight().Padding(0, 0, 0, P(12))
 			[
 				SNew(SVerticalBox)
-				+ SVerticalBox::Slot().AutoHeight()[Inked(E.Text, bLarge ? 30.f : 26.f)]
-				+ SVerticalBox::Slot().AutoHeight()[Typed(E.When + TEXT(" / ") + E.Place + TEXT(" / ") + E.Kind.ToUpper() + (E.bOwn ? TEXT(" / YOURS") : TEXT("")), bLarge ? 16.f : 13.f)]
+				+ SVerticalBox::Slot().AutoHeight()[Typed(E.When + TEXT(" · ") + E.Place + TEXT(" · ") + E.Kind + (E.bOwn ? TEXT(" · Yours") : TEXT("")), bLarge ? 16.f : 14.f, UseInk(), 21.f)]
+				+ SVerticalBox::Slot().AutoHeight().Padding(0, P(3), 0, 0)[Inked(E.Text, bLarge ? 30.f : 26.f)]
 			];
 			Read.Add(E.When + TEXT(". ") + E.Place + TEXT(". ") + E.Kind + TEXT(". ") + E.Text);
 		}
@@ -1331,25 +1329,26 @@ void SS47Notebook::Build()
 		const FString NoEvents = TEXT("Nothing written down yet. What you see and hear out here goes on this page, and you can add your own.");
 		if (X.Events.IsEmpty()) Read.Add(NoEvents);
 		LeftSlot->SetContent(Lay(Head(TEXT("Events"), X.Events.Num() ? FString::Printf(TEXT("NEWEST FIRST · %d"), X.Events.Num()) : FString(TEXT("NEWEST FIRST"))), X.Events.Num() ? StaticCastSharedRef<SWidget>(L) : Empty(NoEvents), LeftScroll));
-		const float Px = bLarge ? 24.f : 22.f;
+		const float Px = bLarge ? 18.f : 16.f;
 		const auto Option = [&](int32 I, const FString& Label, bool bOn) -> TSharedRef<SWidget>
 		{
 			return Entry(I, SNew(SHorizontalBox)
-				+ SHorizontalBox::Slot().AutoWidth().VAlign(VAlign_Center).Padding(P(4), 0, P(8), 0)[SNew(STextBlock).Text(FText::FromString(bOn ? TEXT("[x]") : TEXT("[ ]"))).Font(Term(17)).ColorAndOpacity(bOn ? Ph2Red() : InkBlue())]
-				+ SHorizontalBox::Slot().FillWidth(1.f)[Inked(Label, Px)]);
+				+ SHorizontalBox::Slot().AutoWidth().VAlign(VAlign_Center).Padding(P(8), 0, P(8), 0)[SNew(STextBlock).Text(FText::FromString(bOn ? TEXT("[x]") : TEXT("[ ]"))).Font(Term(18)).ColorAndOpacity(bOn ? Ph2Red() : InkBlue())]
+				+ SHorizontalBox::Slot().FillWidth(1.f).Padding(0, P(3), P(6), P(3))[Typed(Label, Px, TypedInk(), 25.f)]);
 		};
 		TSharedRef<SUniformGridPanel> Kinds = SNew(SUniformGridPanel).SlotPadding(FMargin(0, P(1)));
 		for (int32 I = 0; I < NK; ++I) Kinds->AddSlot(I % 2, I / 2)[Option(I, X.EventKinds[I], EvKind == I)];
 		TSharedRef<SVerticalBox> R = SNew(SVerticalBox);
-		R->AddSlot().AutoHeight()[Typed(TEXT("WHAT WAS IT"), 13.f, Ph2Red())];
+		R->AddSlot().AutoHeight()[Typed(TEXT("Choose a type"), 15.f, Ph2Red())];
 		R->AddSlot().AutoHeight().Padding(0, 0, 0, P(6))[Kinds];
-		R->AddSlot().AutoHeight()[Typed(TEXT("A NOTE"), 13.f, Ph2Red())];
+		R->AddSlot().AutoHeight()[Typed(TEXT("Choose a note"), 15.f, Ph2Red())];
 		for (int32 I = 0; I < NP; ++I) R->AddSlot().AutoHeight()[Option(NK + I, X.EventPhrases[I], EvPhrase == I)];
 		const bool bReady = EvKind != INDEX_NONE && EvPhrase != INDEX_NONE;
-		R->AddSlot().AutoHeight().Padding(0, P(8), 0, 0)[Entry(NK + NP, Inked(bReady ? TEXT("-> Write it down") : TEXT("-> Write it down (pick both)"), Px + 2.f, bReady ? Ph2Red() : C(0x6d7895)))];
+		R->AddSlot().AutoHeight().Padding(0, P(8), 0, 0)[Entry(NK + NP, SNew(SBorder).BorderImage(Box(bReady ? C(0xd3d8d9) : C(0xe5dcc6), C(0x7a7668, 0.55f), 1.f, 3.f)).Padding(FMargin(P(10), P(7)))
+			[Typed(bReady ? TEXT("Record observation") : TEXT("Choose a type and a note to record"), Px, bReady ? C(0x273653) : C(0x5a5144), 24.f)])];
 		if (!EvDone.IsEmpty()) R->AddSlot().AutoHeight().Padding(0, P(6), 0, 0)[Typed(EvDone, 15.f)];
 		bRightIsEntries = true;
-		RightSlot->SetContent(Lay(Head(TEXT("Log something you saw"), X.EventPlace.ToUpper() + TEXT(" · ") + X.EventNow), R, RightScroll, 146.f, true));
+		RightSlot->SetContent(Lay(Head(TEXT("Log an observation"), X.EventPlace.ToUpper() + TEXT(" · ") + X.EventNow), R, RightScroll, 146.f, true));
 		Read.Add(TEXT("Log something you saw. Pick what it was and a note. The place is where you stand and the time is now."));
 	}
 	else if (Tab == TEXT("notes"))
@@ -1389,19 +1388,14 @@ void SS47Notebook::Build()
 			FString Under = (D.Kind == TEXT("fieldnote") ? FString(TEXT("Observation / retained source\n")) : FString(TEXT("Interpretation / retained comparison\n"))) + Excerpt(D);
 			if (X.bFreeform)
 			{
-				// PT-NOTEBOOK-20261109: the card says where (the stamp's place), what in the record's own first words, and the rest of it under
-				// them; no "Field record:", no stamp and no standing sentences
+				// The index gives the location, heading and kind. The facing page carries the record.
 				const int32 Night = DocNight.FindRef(D.Id);
 				if (I == 0 || DocNight.FindRef(Findings[I - 1].Id) != Night) L->AddSlot().AutoHeight()[NightHead(Night, I == 0)];
 				Rest = ShownTitle(D, true);
 				Label = D.Stamp.StartsWith(TEXT("IN THE FIELD")) ? FString(TEXT("FIELD")) : D.Stamp.Contains(TEXT("TELEX")) ? FString(TEXT("TELEX")) : FString(TEXT("SARO"));
-				FString Body = ShownPage(D, true);
-				FString Head = Rest; Head.RemoveFromEnd(TEXT("..."));
-				if (!Head.IsEmpty() && Body.StartsWith(Head)) { Body.RightChopInline(Head.Len()); Body.TrimStartInline(); Body.RemoveFromStart(TEXT(".")); Body.TrimStartInline(); }
-				FS47Doc Short; Short.Id = D.Id; Short.Transcript = Body;
-				Under = KindWord(D) + (Body.IsEmpty() ? FString() : TEXT("\n") + Excerpt(Short));
+				Under = KindWord(D, true);
 			}
-			if (X.EntryRead && !X.EntryRead(D.Id)) Rest = TEXT("NEW / ") + Rest;
+			if (X.EntryRead && !X.EntryRead(D.Id)) Under = TEXT("Unread · ") + Under;
 			L->AddSlot().AutoHeight().Padding(0, 0, 0, P(10))
 			[
 				Entry(I, Shadowed(SNew(SBorder).BorderImage(Box(C(0xf6f1e3))).Padding(FMargin(P(12), P(8)))
@@ -1411,8 +1405,8 @@ void SS47Notebook::Build()
 						+ SHorizontalBox::Slot().FillWidth(1.f).Padding(P(10), 0, 0, 0)
 						[
 							SNew(SVerticalBox)
-							+ SVerticalBox::Slot().AutoHeight()[SNew(STextBlock).Text(FText::FromString(Rest)).Font(Type(16)).ColorAndOpacity(Ink()).AutoWrapText(true)]
-							+ SVerticalBox::Slot().AutoHeight().Padding(0, P(3), 0, 0)[SNew(STextBlock).Text(FText::FromString(Under)).Font(Type(13)).ColorAndOpacity(C(0x6d6656)).AutoWrapText(true)]
+							+ SVerticalBox::Slot().AutoHeight()[SNew(STextBlock).Text(FText::FromString(Rest)).Font(Type(bLarge ? 20 : 17)).ColorAndOpacity(Ink()).AutoWrapText(true)]
+							+ SVerticalBox::Slot().AutoHeight().Padding(0, P(4), 0, 0)[SNew(STextBlock).Text(FText::FromString(Under)).Font(Type(bLarge ? 16 : 14)).ColorAndOpacity(C(0x6d6656)).AutoWrapText(true)]
 						]
 					], 6.f, FVector2D(0, 2), 0.18f), true)
 			];
@@ -1570,11 +1564,8 @@ void SS47Notebook::Build()
 	}
 	else if (Tab == TEXT("kit") && X.Kit && KitGrouped())
 	{
-		// INVENTORY-VIEW-20261114 (Freeform, S47Holdings.h): what is had, under where it is kept (ON ME, FIELD CASE, IN THE TRUCK, AT
-		// SARO), one line each in the hand with its short state typed under it, the NOW pages' red heading over each group and their red
-		// stamp before what can be used now. The drawing stays on the right page.
+		// Grouped holdings share an aligned name column; readiness is marked at the right margin.
 		TSharedRef<SVerticalBox> L = SNew(SVerticalBox);
-		const float Px = bLarge ? 29.f : 26.f;
 		FString Group;
 		for (int32 I = 0; I < X.Kit->Num(); ++I)
 		{
@@ -1584,20 +1575,26 @@ void SS47Notebook::Build()
 				Group = K.Group;
 				L->AddSlot().AutoHeight().Padding(0, P(I ? 14 : 2), 0, P(3))[SNew(STextBlock).Text(FText::FromString(Group)).Font(Term(19, 2)).ColorAndOpacity(Ph2Red())];
 			}
-			L->AddSlot().AutoHeight().Padding(0, 0, 0, P(5))[Entry(I, SNew(SHorizontalBox)
-				+ SHorizontalBox::Slot().AutoWidth().VAlign(VAlign_Top).Padding(0, P(9), 0, 0)
-				[
-					SNew(SBox).MinDesiredWidth(P(46))[SNew(STextBlock).Visibility(K.bNow ? EVisibility::Visible : EVisibility::Hidden).Text(FText::FromString(TEXT("NOW"))).Font(Term(15, 2)).ColorAndOpacity(Ph2Red())]
-				]
-				+ SHorizontalBox::Slot().FillWidth(1.f)
+			L->AddSlot().AutoHeight().Padding(0, 0, 0, P(5))[Entry(I,
+				SNew(SBox).Padding(FMargin(P(10), P(5), P(8), P(5)))
 				[
 					SNew(SVerticalBox)
-					+ SVerticalBox::Slot().AutoHeight()[SNew(STextBlock).Text(FText::FromString(K.Name)).Font(Hand(Px)).ColorAndOpacity(InkBlue()).AutoWrapText(true).LineHeightPercentage(LinePercent(Hand(Px), 32))]
-					+ SVerticalBox::Slot().AutoHeight()[SNew(STextBlock).Visibility(K.State.IsEmpty() ? EVisibility::Collapsed : EVisibility::Visible).Text(FText::FromString(K.State)).Font(Term(15, 1)).ColorAndOpacity(StampRed()).AutoWrapText(true)]
+					+ SVerticalBox::Slot().AutoHeight()
+					[
+						SNew(SHorizontalBox)
+						+ SHorizontalBox::Slot().FillWidth(1.f)[Typed(K.Name, bLarge ? 21.f : 18.f, Ink(), 25.f)]
+						+ SHorizontalBox::Slot().AutoWidth().VAlign(VAlign_Center).Padding(P(8), 0, 0, 0)
+						[
+							SNew(STextBlock).Visibility(K.bNow ? EVisibility::Visible : EVisibility::Collapsed)
+							.Text(FText::FromString(TEXT("READY"))).Font(Term(15, 1)).ColorAndOpacity(InkBlue())
+						]
+					]
+					+ SVerticalBox::Slot().AutoHeight()[SNew(STextBlock).Visibility(K.State.IsEmpty() ? EVisibility::Collapsed : EVisibility::Visible)
+						.Text(FText::FromString(K.State)).Font(Type(bLarge ? 16 : 14)).ColorAndOpacity(UseInk()).AutoWrapText(true)]
 				])];
 			Read.Add((K.bNow ? TEXT("Now. ") : TEXT("")) + K.Name + (K.State.IsEmpty() ? FString() : TEXT(". ") + K.State));
 		}
-		LeftSlot->SetContent(Lay(Head(TEXT("Equipment and supplies"), FString::Printf(TEXT("KIT · %d %s"), X.Kit->Num(), X.Kit->Num() == 1 ? TEXT("THING") : TEXT("THINGS"))), L, LeftScroll));
+		LeftSlot->SetContent(Lay(Head(TEXT("Equipment and supplies"), FString::Printf(TEXT("%d %s"), X.Kit->Num(), X.Kit->Num() == 1 ? TEXT("ITEM") : TEXT("ITEMS"))), L, LeftScroll));
 	}
 	else if (Tab == TEXT("kit") && X.Kit)
 	{
@@ -1730,6 +1727,7 @@ void SS47Notebook::Build()
 	}
 	if (!Read.IsEmpty() && UI.IsValid()) Reading = UI->ReadingAction(Read, TEXT("notebook-description"));
 	BuildRight();
+	ScrollToChosen(false);
 }
 
 void SS47Notebook::BuildRight()
@@ -1766,8 +1764,8 @@ void SS47Notebook::BuildRight()
 			Pg->AddSlot().AutoHeight().Padding(0, P(10), 0, 0)[H];
 			Said.Add(FString(Word) + TEXT(". ") + Text);
 		};
-		Pg->AddSlot().AutoHeight()[Inked(Title, bLarge ? 34.f : 30.f)];
-		if (N && !N->Tag.IsEmpty()) Row(TEXT("WHO"), N->Tag); // TASKS-TEN-20261113 (change 9)
+		Pg->AddSlot().AutoHeight().Padding(0, 0, 0, P(12))[Typed(Title, bLarge ? 28.f : 24.f, Ink(), 30.f)];
+		if (N && !N->Tag.IsEmpty()) Row(TEXT("DETAILS"), N->Tag); // TASKS-TEN-20261113 (change 9)
 		if (N && !N->When.IsEmpty()) Row(TEXT("WHEN"), N->When);
 		FString Where = N ? N->Where : FString();
 		if (W && !W->Location.IsEmpty()) Where = Where.IsEmpty() ? W->Location : Where + TEXT(" / ") + W->Location;
@@ -1780,19 +1778,19 @@ void SS47Notebook::BuildRight()
 			const FString Opens = S47Gamepad::UsingGamepad() && !S47Gamepad::Label(TEXT("use")).IsEmpty() ? S47Gamepad::Label(TEXT("use")) : FString(TEXT("Enter"));
 			Why = (N->Why.IsEmpty() ? FString() : N->Why + TEXT("\n\n")) + (OpenFolds.Contains(N->Fold) ? FString::Printf(TEXT("Open below. %s folds them away again."), *Opens) : (Opens + (N->Fold == TEXT("cards") ? TEXT(" opens the job cards.") : TEXT(" opens the cases."))));
 		}
-		Row(TEXT("WHY"), Why);
+		Row(TEXT("NOTES"), Why);
 		if (W)
 		{
 			const int32 Level = X.HintLevel ? X.HintLevel(W->Id) : 0;
 			for (int32 Hn = 0; Hn < FMath::Min(Level, W->Hints.Num()); ++Hn) Row(TEXT("HINT"), W->Hints[Hn]);
-			if (!W->bDone && !W->Hints.IsEmpty() && X.RevealHint && Level < W->Hints.Num()) Acts.Add(MakeTuple(FString(TEXT("F1 / RT")), FString(TEXT("REVEAL HINT")), TFunction<void()>([this] { RevealHint(); })));
+			if (!W->bDone && !W->Hints.IsEmpty() && X.RevealHint && Level < W->Hints.Num()) Acts.Add(MakeTuple(FString(TEXT("F1")), FString(TEXT("REVEAL HINT")), TFunction<void()>([this] { RevealHint(); })));
 			if (!W->bDone && W->bCanFollow && X.OnFollow && !W->Id.IsEmpty()) Acts.Add(MakeTuple(FString(TEXT("ENTER")), FString(TEXT("FOLLOW")), TFunction<void()>([this] { Activate(); })));
 			if (OnBoard && (W->Id.StartsWith(TEXT("case/")) || W->Id.StartsWith(TEXT("field-plan/")))) Acts.Add(MakeTuple(S47Keys::Label(TEXT("board")), FString(TEXT("BOARD")), TFunction<void()>([this] { TFunction<void()> Fn = OnBoard; Close(); if (Fn) Fn(); })));
 		}
 		if (N && !N->Fold.IsEmpty()) Acts.Add(MakeTuple(FString(TEXT("ENTER")), FString(OpenFolds.Contains(N->Fold) ? TEXT("FOLD AWAY") : TEXT("OPEN")), TFunction<void()>([this] { Activate(); })));
 		// TASKS-TEN-20261113 (change 10): "this is what I am doing": the HUD then shows its next step
 		if (N && N->Group == TEXT("met") && X.bEvents) Acts.Add(MakeTuple(FString(TEXT("ENTER")), FString(TEXT("EVENTS")), TFunction<void()>([this] { Activate(); }))); // NOTEBOOK-20261118
-		if (N && X.OnPin && !N->bDone && !N->Key.IsEmpty() && N->Group != TEXT("done") && N->Group != TEXT("met")) Acts.Add(MakeTuple(FString(TEXT("F2 / RS")), FString(N->bPinned ? TEXT("UNPIN") : TEXT("PIN")), TFunction<void()>([this] { PinChosen(); })));
+		if (N && X.OnPin && !N->bDone && !N->Key.IsEmpty() && N->Group != TEXT("done") && N->Group != TEXT("met")) Acts.Add(MakeTuple(FString(TEXT("F2")), FString(N->bPinned ? TEXT("UNPIN") : TEXT("PIN")), TFunction<void()>([this] { PinChosen(); })));
 		if (!X.NowClock.IsEmpty())
 		{
 			Pg->AddSlot().AutoHeight().Padding(0, P(26), 0, 0)[Turned(Inked(X.NowClock, bLarge ? 30.f : 27.f, StampRed()), -1.2f)];
@@ -1813,7 +1811,7 @@ void SS47Notebook::BuildRight()
 			if (!W.Location.IsEmpty()) Body += TEXT("\n\nWHERE / ") + W.Location;
 			const int32 Level = X.HintLevel ? X.HintLevel(Id) : 0;
 			for (int32 H = 0; H < FMath::Min(Level, W.Hints.Num()); ++H) Body += TEXT("\n\nHINT / ") + W.Hints[H];
-			if (!W.bDone && !W.Hints.IsEmpty() && X.RevealHint && Level < W.Hints.Num()) Acts.Add(MakeTuple(FString(TEXT("F1 / RT")), FString(TEXT("REVEAL HINT")), TFunction<void()>([this] { RevealHint(); })));
+			if (!W.bDone && !W.Hints.IsEmpty() && X.RevealHint && Level < W.Hints.Num()) Acts.Add(MakeTuple(FString(TEXT("F1")), FString(TEXT("REVEAL HINT")), TFunction<void()>([this] { RevealHint(); })));
 			if (!W.bDone && W.bCanFollow && X.OnFollow && !Id.IsEmpty()) Acts.Add(MakeTuple(FString(TEXT("ENTER")), FString(TEXT("FOLLOW")), TFunction<void()>([this] { Activate(); })));
 		}
 		else if (X.MarkRead) Acts.Add(MakeTuple(FString(TEXT("ENTER")), FString(X.EntryRead && X.EntryRead(Id) ? TEXT("READ") : TEXT("MARK READ")), TFunction<void()>([this] { Activate(); })));
@@ -1845,7 +1843,7 @@ void SS47Notebook::BuildRight()
 			+ SVerticalBox::Slot().AutoHeight()[SNew(STextBlock).Text(FText::FromString(K.Name)).Font(Type(30)).ColorAndOpacity(Ink()).AutoWrapText(true).ShadowOffset(FVector2D(P(0.8f), 0)).ShadowColorAndOpacity(Ink())];
 		if (!K.State.IsEmpty()) Rt->AddSlot().AutoHeight().Padding(0, P(6), 0, 0)[SNew(STextBlock).Text(FText::FromString(K.State.ToUpper())).Font(Term(22, 2)).ColorAndOpacity(StampRed()).AutoWrapText(true)];
 		// INVENTORY-VIEW-20261114: where it is kept, and whether it can be used now (Freeform)
-		if (!K.Group.IsEmpty()) Rt->AddSlot().AutoHeight().Padding(0, P(4), 0, 0)[SNew(STextBlock).Text(FText::FromString(K.bNow ? K.Group + TEXT(" · NOW") : K.Group)).Font(Term(17, 2)).ColorAndOpacity(Ph2Red())];
+		if (!K.Group.IsEmpty()) Rt->AddSlot().AutoHeight().Padding(0, P(4), 0, 0)[SNew(STextBlock).Text(FText::FromString(K.bNow ? K.Group + TEXT(" · READY") : K.Group)).Font(Term(17, 2)).ColorAndOpacity(Ph2Red())];
 		Rt->AddSlot().AutoHeight().Padding(0, P(10), 0, 0)[SNew(STextBlock).Text(FText::FromString(Lead)).Font(Hand(30)).ColorAndOpacity(InkBlue()).AutoWrapText(true).LineHeightPercentage(LinePercent(Hand(30), 31))];
 		TSharedRef<SCanvas> Pg = SNew(SCanvas)
 			+ SCanvas::Slot().Position(P2(Tx, 58)).Size(P2(580 - Tx, 270))[Rt]
@@ -1971,7 +1969,7 @@ void SS47Notebook::BuildRight()
 		TSharedRef<SVerticalBox> Lines = SNew(SVerticalBox);
 		TArray<FString> PageLines;
 		ShownPage(D, X.bFreeform).ParseIntoArray(PageLines, TEXT("\n"), false);
-		const FSlateFontInfo Font = bHand ? Hand(26) : bPrint ? Term(18) : Type(14);
+		const FSlateFontInfo Font = bHand ? Hand(bLarge ? 30 : 26) : bPrint ? Term(bLarge ? 22 : 18) : Type(bLarge ? 20 : 17);
 		for (const FString& L : PageLines)
 		{
 			const bool bPencil = L.StartsWith(TEXT("~ "));
@@ -1983,23 +1981,28 @@ void SS47Notebook::BuildRight()
 		}
 		if (bFinding && !X.bFreeform) { Lines->AddSlot().AutoHeight().Padding(0, P(12), 0, 0)[Typed((D.Id.StartsWith(TEXT("freeform-")) ? FString() : TEXT("SOURCE / ") + D.Id + TEXT("\n")) + (D.Kind == TEXT("fieldnote") ? TEXT("OPEN QUESTION / What does an independent record support or contradict?") : TEXT("INTERPRETATION / This is the retained comparison, not a new notebook conclusion.")), 13)]; }
 		if (Image && D.Kind == TEXT("map")) { Lines->ClearChildren(); Lines->AddSlot().AutoHeight()[SNew(SBox).HeightOverride(P(300))[SNew(SScaleBox).Stretch(EStretch::ScaleToFit)[SNew(SImage).Image(Picture(Image))]]]; }
-		const TSharedRef<SWidget> Sheet = SNew(SOverlay)
+		const TSharedRef<SWidget> Sheet = Shadowed(SNew(SOverlay)
 			+ SOverlay::Slot()[SNew(SS47GameSheet).Color(bPrint ? C(0xeef0e4) : C(0xf3ecdb)).bTorn(bHand)]
-			+ SOverlay::Slot().Padding(FMargin(P(26), P(24), P(22), P(14)))[SNew(SBox).Clipping(EWidgetClipping::ClipToBounds)[Lines]];
-		RightSlot->SetContent(SNew(SCanvas)
-			+ SCanvas::Slot().Position(P2(60, 50)).Size(P2(520, 140))
+			+ SOverlay::Slot().Padding(FMargin(P(24), P(20), P(20), P(20)))[Lines],
+			10.f, FVector2D(0, 5), 0.22f);
+		RightSlot->SetContent(SNew(SBox).Padding(FMargin(P(60), P(46), P(36), P(96)))
+		[
+			SAssignNew(RightScroll, SScrollBox).Style(QuietScroll()).ScrollBarStyle(QuietBar(C(0x273653, 0.52f))).ScrollBarThickness(P2(5, 5))
+			+ SScrollBox::Slot().Padding(0, 0, P(12), P(12))
 			[
 				SNew(SVerticalBox)
-				+ SVerticalBox::Slot().AutoHeight()[SNew(STextBlock).Text(FText::FromString(Line)).Font(Term(20, 2)).ColorAndOpacity(StampRed())]
-				+ SVerticalBox::Slot().AutoHeight().Padding(0, P(6), 0, 0)[SNew(STextBlock).Text(FText::FromString(ShownTitle(D, X.bFreeform))).Font(bHand ? Hand(40) : Type(26)).ColorAndOpacity(bHand ? InkBlue() : Ink()).AutoWrapText(true)]
+				+ SVerticalBox::Slot().AutoHeight()[SNew(STextBlock).Text(FText::FromString(Line)).Font(Term(18, 1)).ColorAndOpacity(StampRed()).AutoWrapText(true)]
+				+ SVerticalBox::Slot().AutoHeight().Padding(0, P(8), 0, P(22))[SNew(STextBlock).Text(FText::FromString(ShownTitle(D, X.bFreeform)))
+					.Font(bHand ? Hand(38) : Type(bLarge ? 28 : 24)).ColorAndOpacity(bHand ? InkBlue() : Ink()).AutoWrapText(true)]
+				+ SVerticalBox::Slot().AutoHeight()[Sheet]
 			]
-			+ SCanvas::Slot().Position(P2(70, 196)).Size(P2(470, 440))[Turned(Shadowed(Sheet, 18.f, FVector2D(0, 10), 0.35f), bFinding ? 0.8f : -1.f)]);
+		]);
 		Acts.Add({ TEXT("ENTER"), X.EntryRead && X.EntryRead(D.Id) ? TEXT("OPEN ORIGINAL") : TEXT("READ ORIGINAL"), [this] { Activate(); } });
-		if (bFinding && OnBoard) Acts.Add({ S47Keys::Label(TEXT("board")), TEXT("LAY IT ALL OUT ON THE BOARD"), [this] { TFunction<void()> Fn = OnBoard; Close(); if (Fn) Fn(); } });
+		if (bFinding && OnBoard) Acts.Add({ S47Keys::Label(TEXT("board")), TEXT("BOARD"), [this] { TFunction<void()> Fn = OnBoard; Close(); if (Fn) Fn(); } });
 	}
-	else if (Tab == TEXT("events") && X.bEvents) Acts.Add({ TEXT("ENTER"), I >= X.EventKinds.Num() + X.EventPhrases.Num() ? TEXT("WRITE IT DOWN") : TEXT("CHOOSE"), [this] { Activate(); } });
+	else if (Tab == TEXT("events") && X.bEvents) Acts.Add({ TEXT("ENTER"), I >= X.EventKinds.Num() + X.EventPhrases.Num() ? TEXT("RECORD") : TEXT("CHOOSE"), [this] { Activate(); } });
 	else if (Tab == TEXT("photos") && Count()) Acts.Add({ TEXT("ENTER"), TEXT("LOOK CLOSER"), [this] { Activate(); } });
-	else if (Tab == TEXT("findings") && OnBoard) Acts.Add({ S47Keys::Label(TEXT("board")), TEXT("LAY IT ALL OUT ON THE BOARD"), [this] { TFunction<void()> Fn = OnBoard; Close(); if (Fn) Fn(); } });
+	else if (Tab == TEXT("findings") && OnBoard) Acts.Add({ S47Keys::Label(TEXT("board")), TEXT("BOARD"), [this] { TFunction<void()> Fn = OnBoard; Close(); if (Fn) Fn(); } });
 	UseSlot->SetContent(UseRow(Acts));
 }
 
@@ -2012,13 +2015,17 @@ void SS47Notebook::Choose(int32 I)
 	// (another entry: what was being read of the last one stops)
 	if (UI.IsValid()) UI->StopSpeech();
 	Sel.FindOrAdd(Tab) = I;
-	if (Entries.IsValidIndex(I) && Entries[I].IsValid())
-	{
-		const bool bRight = bRightIsEntries && I >= (Tab == TEXT("events") ? 0 : Photos.Num());
-		const TSharedPtr<SScrollBox> S = bRight ? RightScroll : LeftScroll;
-		if (S.IsValid()) S->ScrollDescendantIntoView(Entries[I], true, EDescendantScrollDestination::IntoView);
-	}
 	BuildRight();
+	ScrollToChosen(true);
+}
+
+void SS47Notebook::ScrollToChosen(bool bAnimate)
+{
+	const int32 I = Chosen();
+	if (!Entries.IsValidIndex(I) || !Entries[I]) return;
+	const bool bRight = bRightIsEntries && I >= (Tab == TEXT("events") ? 0 : Photos.Num());
+	const TSharedPtr<SScrollBox>& Scroll = bRight ? RightScroll : LeftScroll;
+	if (Scroll) Scroll->ScrollDescendantIntoView(Entries[I], bAnimate, EDescendantScrollDestination::IntoView, S47Game::P(8));
 }
 
 void SS47Notebook::Activate()
@@ -2048,12 +2055,23 @@ void SS47Notebook::Activate()
 	{
 		// D48-20261110 (D46-19): a kind, a note, then the line that writes it down (place: where the player stands, time: now)
 		const int32 NK = X.EventKinds.Num(), NP = X.EventPhrases.Num();
+		const float LogScroll = LeftScroll ? LeftScroll->GetScrollOffset() : 0.f;
+		const float FormScroll = RightScroll ? RightScroll->GetScrollOffset() : 0.f;
+		bool bRecorded = false;
 		if (I < NK) { EvKind = I; EvDone.Empty(); }
 		else if (I < NK + NP) { EvPhrase = I - NK; EvDone.Empty(); }
 		else if (EvKind == INDEX_NONE || EvPhrase == INDEX_NONE) EvDone = TEXT("Pick what it was and a note first.");
-		else if (X.OnLogEvent && X.OnLogEvent(EvKind, EvPhrase)) { EvDone = TEXT("Written down."); EvKind = EvPhrase = INDEX_NONE; if (X.GetEvents) X.Events = X.GetEvents(); }
+		else if (X.OnLogEvent && X.OnLogEvent(EvKind, EvPhrase))
+		{
+			bRecorded = true;
+			EvDone = TEXT("Observation recorded.");
+			EvKind = EvPhrase = INDEX_NONE;
+			if (X.GetEvents) X.Events = X.GetEvents();
+		}
 		else EvDone = TEXT("That is already on the page.");
 		Build();
+		if (LeftScroll && !bRecorded) LeftScroll->SetScrollOffset(LogScroll);
+		if (RightScroll) RightScroll->SetScrollOffset(FormScroll);
 		return;
 	}
 	if (Tab == TEXT("tasks") && X.WorkItems.IsValidIndex(I)) { if (X.OnFollow && X.WorkItems[I].bCanFollow && !X.WorkItems[I].bDone) { auto Fn = X.OnFollow; const FString Id = X.WorkItems[I].Id; Close(); Fn(Id); } return; }
@@ -2149,15 +2167,30 @@ const FS47NbWorkItem* SS47Notebook::ChosenWork() const
 	return AllWorkItems.FindByPredicate([&Id](const FS47NbWorkItem& W) { return W.Id == Id; });
 }
 
+TArray<TPair<FString, const TCHAR*>> SS47Notebook::Sections() const
+{
+	const FString Main = MainTab();
+	if (Main == TEXT("findings"))
+	{
+		if (!X.bFreeform) return { { TEXT("findings"), TEXT("EVIDENCE") }, { TEXT("notes"), TEXT("NOTES") }, { TEXT("people"), TEXT("PEOPLE") } };
+		TArray<TPair<FString, const TCHAR*>> Tabs = { { TEXT("findings"), TEXT("EVIDENCE") }, { TEXT("people"), TEXT("WHO & WHAT") } };
+		if (X.bEvents) Tabs.Emplace(TEXT("events"), TEXT("EVENTS"));
+		if (Notes.Num()) Tabs.Emplace(TEXT("notes"), TEXT("NOTES"));
+		return Tabs;
+	}
+	if (Main == TEXT("papers")) return X.bFreeform ? TArray<TPair<FString, const TCHAR*>>{} : TArray<TPair<FString, const TCHAR*>>{ { TEXT("papers"), TEXT("ORIGINALS") }, { TEXT("photos"), TEXT("PHOTOS") } };
+	if (Main == TEXT("guide")) return { { TEXT("guide"), TEXT("PROCEDURES") }, { TEXT("controls"), TEXT("CONTROLS") } };
+	return {};
+}
+
 void SS47Notebook::Section(int32 Dir)
 {
 	if (MainTab() == TEXT("tasks")) { bShowHistory = !bShowHistory; FilterWork(); Build(); return; }
-	TArray<FString> Tabs;
-	if (MainTab() == TEXT("findings")) Tabs = !X.bFreeform ? TArray<FString>{ TEXT("findings"), TEXT("notes"), TEXT("people") } : Notes.Num() ? TArray<FString>{ TEXT("findings"), TEXT("people"), TEXT("notes") } : TArray<FString>{ TEXT("findings"), TEXT("people") };
-	if (MainTab() == TEXT("papers") && !X.bFreeform) Tabs = { TEXT("papers"), TEXT("photos") };
-	if (MainTab() == TEXT("guide")) Tabs = { TEXT("guide"), TEXT("controls") };
-	if (Tabs.Num() > 1) S47UiSound::Play(nullptr, S47UiSound::EKind::Page); // FIX10-7
-	if (!Tabs.IsEmpty()) Show(Tabs[(FMath::Max(0, Tabs.IndexOfByKey(Tab)) + Dir + Tabs.Num()) % Tabs.Num()]);
+	const auto Tabs = Sections();
+	if (Tabs.Num() < 2) return;
+	const int32 At = Tabs.IndexOfByPredicate([this](const auto& Item) { return Item.Key == Tab; });
+	S47UiSound::Play(nullptr, S47UiSound::EKind::Page);
+	Show(Tabs[(FMath::Max(0, At) + Dir + Tabs.Num()) % Tabs.Num()].Key);
 }
 
 bool SS47Notebook::PinChosen()
@@ -2268,9 +2301,13 @@ FReply SS47Notebook::OnKeyDown(const FGeometry& G, const FKeyEvent& E)
 	const bool bKeyboard = !K.IsGamepadKey();
 	if (K == EKeys::Escape || K == EKeys::Gamepad_FaceButton_Right || K == EKeys::Gamepad_Special_Left || K == EKeys::Gamepad_Special_Right || (bKeyboard && (S47Keys::Is(TEXT("notebook"), K) || S47Keys::Is(TEXT("map"), K) || S47Keys::Is(TEXT("kit"), K) || S47Keys::Is(TEXT("controls"), K) || S47Keys::Is(TEXT("pause"), K)))) { Close(); return FReply::Handled(); }
 	if (((bKeyboard && S47Keys::Is(TEXT("board"), K)) || K == EKeys::Gamepad_FaceButton_Top) && OnBoard) { TFunction<void()> Fn = OnBoard; Close(); Fn(); return FReply::Handled(); }
-	if (K == EKeys::F1 || K == EKeys::Gamepad_RightTrigger) { RevealHint(); return FReply::Handled(); }
+	if (K == EKeys::F1 || (K == EKeys::Gamepad_FaceButton_Top && !OnBoard && Tab == TEXT("tasks"))) { RevealHint(); return FReply::Handled(); }
 	if ((K == EKeys::F2 || K == EKeys::Gamepad_RightThumbstick) && PinChosen()) return FReply::Handled(); // TASKS-TEN-20261113 (change 10)
-	if (K == EKeys::Comma || K == EKeys::Gamepad_LeftTrigger) { Section(1); return FReply::Handled(); }
+	if ((K == EKeys::Comma || K == EKeys::Gamepad_LeftThumbstick) && (MainTab() == TEXT("tasks") || Sections().Num() > 1))
+	{
+		if (!E.IsRepeat()) Section(1);
+		return FReply::Handled();
+	}
 	// Q and E turn the tabs; the arrows (or W A S D) choose on a page of entries, else scroll it
 	if (K == EKeys::Q || K == EKeys::Gamepad_LeftShoulder) { Turn(-1); return FReply::Handled(); }
 	if (K == EKeys::E || K == EKeys::Gamepad_RightShoulder) { Turn(1); return FReply::Handled(); }
@@ -2279,7 +2316,14 @@ FReply SS47Notebook::OnKeyDown(const FGeometry& G, const FKeyEvent& E)
 	const bool bUp = K == EKeys::Up || K == EKeys::W || K == EKeys::Gamepad_DPad_Up, bDown = K == EKeys::Down || K == EKeys::S || K == EKeys::Gamepad_DPad_Down, bLeft = K == EKeys::Left || K == EKeys::A || K == EKeys::Gamepad_DPad_Left, bRight = K == EKeys::Right || K == EKeys::D || K == EKeys::Gamepad_DPad_Right;
 	if (bUp || bDown || bLeft || bRight)
 	{
-		if (Count()) Choose(Chosen() + (bUp ? -Columns() : bDown ? Columns() : bLeft ? -1 : 1));
+		if (Tab == TEXT("events") && Count() && (bUp || bDown))
+		{
+			const int32 I = Chosen(), Kinds = X.EventKinds.Num();
+			// The first group is a two-column grid. The notes and record button are full width.
+			if (I < Kinds) Choose(bUp ? (I >= 2 ? I - 2 : I) : FMath::Min(I + 2, Kinds));
+			else Choose(I + (bUp ? -1 : 1));
+		}
+		else if (Count()) Choose(Chosen() + (bUp ? -Columns() : bDown ? Columns() : bLeft ? -1 : 1));
 		else if (bUp || bDown) Scroll(S47Game::P(bUp ? -102.f : 102.f));
 		return FReply::Handled();
 	}
@@ -2559,6 +2603,10 @@ bool SS47Notebook::SelfTest(TArray<FString>& Lines)
 		Check(TEXT("Freeform: newest night first, by the DAY stamped on it or the paper before it"), Free->Papers.Num() == 4 && Free->DocNight.FindRef(Free->Papers[0].Id) == 2 && Free->DocNight.FindRef(Free->Papers.Last().Id) == 1 && Free->Papers.Last().Id == Letter.Id && Free->DocNight.FindRef(Tag.Id) == 2);
 		Check(TEXT("Freeform: the kinds named, the field record's own words without its standing sentences"), KindWord(Tank) == TEXT("Field note") && KindWord(Telex) == TEXT("Telex") && KindWord(Telex, false) == TEXT("Print")
 			&& ShownTitle(Tank, true) == TEXT("A corrugated stock tank, a third full") && ShownTitle(Tank, false) == Tank.Title && ShownPage(Tank, true) == TEXT("A corrugated stock tank, a third full. Tracks round it.") && !ShownPage(Tank, true).Contains(TEXT("Interpretation remains")));
+		FS47Doc Doctor = Tank;
+		Doctor.Title = TEXT("Field record: Dr");
+		Doctor.Page = Doctor.Stamp + TEXT("\n\nOBSERVATION\nDr. Ward phoned about the weekly sheet. She asked for a signature.");
+		Check(TEXT("Freeform: old clipped field-note headings retain the name"), ShownTitle(Doctor, true) == TEXT("Dr. Ward phoned about the weekly sheet"), ShownTitle(Doctor, true));
 		Free->Show(TEXT("papers")); Free->Section(1);
 		Check(TEXT("Freeform: the photographs are the album's alone, not a section of the documents"), Free->Tab == TEXT("papers"), Free->Tab);
 		Free->Show(TEXT("findings")); Free->Section(1);
@@ -2641,7 +2689,9 @@ bool SS47Notebook::SelfTest(TArray<FString>& Lines)
 		// NOTEBOOK-20261118: NOW's SEEN AND HEARD TONIGHT under its own head, Enter opens EVENTS and never pins; WHAT on THEM's page
 		{
 			FS47NbExtras Mx = Fx;
-			Mx.bEvents = true; Mx.EventKinds = { TEXT("lights") }; Mx.EventPhrases = { TEXT("Low and slow.") };
+			Mx.bEvents = true; Mx.EventKinds = { TEXT("lights"), TEXT("sounds"), TEXT("figure") }; Mx.EventPhrases = { TEXT("Low and slow.") };
+			int32 RecordedKind = INDEX_NONE, RecordedPhrase = INDEX_NONE;
+			Mx.OnLogEvent = [&](int32 Kind, int32 Phrase) { RecordedKind = Kind; RecordedPhrase = Phrase; return true; };
 			Mx.Now = { Line(TEXT("next"), TEXT("OPS: 2 job cards up.")), Line(TEXT("met"), TEXT("00:30  SARO: Something heavy on the roof")) };
 			Mx.Now[1].Key = TEXT("met:1"); Mx.Now[1].bSummary = true;
 			bool bPinned = false; Mx.OnPin = [&bPinned](const FString&, const FString&) { bPinned = true; };
@@ -2651,6 +2701,19 @@ bool SS47Notebook::SelfTest(TArray<FString>& Lines)
 			const bool bPinRefused = !Met->PinChosen();
 			Met->Activate();
 			Check(TEXT("Freeform NOW: SEEN AND HEARD TONIGHT has its head; its line opens EVENTS and is never pinned"), NowHead(TEXT("met")) == TEXT("SEEN AND HEARD TONIGHT") && bPinRefused && !bPinned && Met->Tab == TEXT("events"), Met->Tab);
+			Met->Show(TEXT("findings"));
+			const auto MetKey = [&](const FKey& K) { Met->OnKeyDown(FGeometry(), FKeyEvent(K, FModifierKeysState(), 0, false, 0, 0)); };
+			MetKey(EKeys::Comma);
+			const bool bWho = Met->Tab == TEXT("people");
+			MetKey(EKeys::Gamepad_LeftThumbstick);
+			Check(TEXT("Freeform: keyboard and controller cycle through Who & what and Events"), bWho && Met->Tab == TEXT("events"), Met->Tab);
+			MetKey(EKeys::Gamepad_DPad_Down);
+			MetKey(EKeys::Gamepad_FaceButton_Bottom);
+			MetKey(EKeys::Gamepad_DPad_Down);
+			MetKey(EKeys::Gamepad_FaceButton_Bottom);
+			MetKey(EKeys::Gamepad_DPad_Down);
+			MetKey(EKeys::Gamepad_FaceButton_Bottom);
+			Check(TEXT("Freeform: controller records an observation from its type and note"), RecordedKind == 2 && RecordedPhrase == 0 && Met->EvDone == TEXT("Observation recorded."), Met->EvDone);
 			Met->Show(TEXT("people"));
 			Check(TEXT("Freeform WHO & WHAT: THEM's page holds WHAT (the kinds and places met) when no box is pencilled yet"), Met->WhatShown == 2, FString::FromInt(Met->WhatShown));
 		}

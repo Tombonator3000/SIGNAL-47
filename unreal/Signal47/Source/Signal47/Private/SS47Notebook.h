@@ -106,8 +106,10 @@ private:
 	bool KitGrouped() const;     // INVENTORY-VIEW-20261114: the kit page as Freeform's groups (a line each), not the drawings
 	int32 Chosen() const { const int32* S = Sel.Find(Tab); return S ? *S : 0; }
 	void Choose(int32 I);
+	void ScrollToChosen(bool bAnimate);
 	void Activate();             // Enter: what the chosen entry opens
 	FString MainTab() const;
+	TArray<TPair<FString, const TCHAR*>> Sections() const;
 	void Section(int32 Dir);
 	void RevealHint();
 	bool PinChosen();            // TASKS-TEN-20261113 (change 10): F2 / RS on a NOW row: pin it ("this is what I am doing"), again to take it off
