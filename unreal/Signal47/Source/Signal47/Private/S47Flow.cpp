@@ -2643,7 +2643,7 @@ FS47NbExtras US47Flow::NotebookExtras() const
 		if (M->Freeform->NightLog)
 		{
 			TArray<S47Marginalia::FPlaceMet> Places;
-			for (const FS47NightLog::FEvent& E : M->Freeform->NightLog->Events()) Places.Add({ E.Place, FS47FreeformSession::NightOf(E.Clock) });
+			for (const FS47NightLog::FEvent& E : M->Freeform->NightLog->Events()) if (!E.bHearsay) Places.Add({ E.Place, FS47FreeformSession::NightOf(E.Clock) }); // only where the player met it, not what callers said
 			X.What.Append(S47Marginalia::PlacesMet(Places));
 		}
 		// PT-NOTEBOOK-20261109: DOCUMENTS is the papers only, as the tray by the pinboard has them: the field records are Knowledge's
@@ -2899,15 +2899,13 @@ FS47NbExtras US47Flow::NotebookExtras() const
 				}
 			}
 			// NOTEBOOK-20261118 (Tom: NOW as good as TONIGHT): SEEN AND HEARD TONIGHT, what the player has already met tonight (the night
-			// log's events), before the open matters; never NEW (added after the count of what is new), never ticked or pinned
+			// log's events, not what callers said), after the open matters; never NEW (added after the count of what is new), never ticked or pinned
 			if (F->NightLog)
 			{
 				TArray<S47TonightNote::FMet> Met;
-				for (const FS47NightLog::FEvent& E : F->NightLog->Events()) Met.Add({ E.Clock, E.Place, E.Text, E.bOwn });
+				for (const FS47NightLog::FEvent& E : F->NightLog->Events()) if (!E.bHearsay) Met.Add({ E.Clock, E.Place, E.Text, E.bOwn }); // a caller's word is not met
 				const TArray<FS47NbNowLine> Seen = S47TonightNote::MetTonight(Met, F->Clock());
-				int32 At = X.Now.IndexOfByPredicate([](const FS47NbNowLine& N) { return N.Group.StartsWith(TEXT("matter:")); });
-				if (At == INDEX_NONE) At = X.Now.Num();
-				X.Now.Insert(Seen, At);
+				X.Now.Append(Seen); // last, after the open matters: the rows before keep their places (the chosen row stays chosen)
 			}
 			// TASKS-TEN-20261113 (change 5): the field guide no longer opens on a third copy of tonight's list ("Tonight's list"): NOW is the list
 		}

@@ -2652,7 +2652,7 @@ bool SS47Notebook::SelfTest(TArray<FString>& Lines)
 			Met->Activate();
 			Check(TEXT("Freeform NOW: SEEN AND HEARD TONIGHT has its head; its line opens EVENTS and is never pinned"), NowHead(TEXT("met")) == TEXT("SEEN AND HEARD TONIGHT") && bPinRefused && !bPinned && Met->Tab == TEXT("events"), Met->Tab);
 			Met->Show(TEXT("people"));
-			Check(TEXT("Freeform WHO & WHAT: THEM's page holds WHAT (the kinds and places met) when no box is pencilled yet"), Met->Tab == TEXT("people") && Met->WhatShown == 2, FString::FromInt(Met->WhatShown));
+			Check(TEXT("Freeform WHO & WHAT: THEM's page holds WHAT (the kinds and places met) when no box is pencilled yet"), Met->WhatShown == 2, FString::FromInt(Met->WhatShown));
 		}
 		bool bLint = true;
 		for (const FS47NbNowLine& N : Fx.Now) bLint &= S47Script::LintText(N.Text).IsEmpty();

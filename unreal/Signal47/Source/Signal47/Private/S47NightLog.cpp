@@ -375,7 +375,7 @@ TArray<FS47NightLog::FEvent> FS47NightLog::Events() const
 		{
 			const FS47Places::FDef* Def = FS47Places::Def(R.PlaceId);
 			FEvent E;
-			E.Clock = R.Clock; E.When = WhenOf(R.Clock); E.Place = Def ? FString(Def->Title) : FString(TEXT("place not noted")); E.Kind = TEXT("other"); E.Text = FS47Witness::NoteText(R);
+			E.Clock = R.Clock; E.When = WhenOf(R.Clock); E.Place = Def ? FString(Def->Title) : FString(TEXT("place not noted")); E.Kind = TEXT("other"); E.Text = FS47Witness::NoteText(R); E.bHearsay = true;
 			Out.Add(E);
 		}
 	Out.StableSort([](const FEvent& A, const FEvent& B) { return A.Clock > B.Clock; });

@@ -121,7 +121,7 @@ namespace S47TonightNote
  // REVIEW-20261113: one of NOW's rows from a note's line, in Group, with its work item (empty: none); done lines are struck (bDone)
  SIGNAL47_API FS47NbNowLine NowLine(const FString& Group, const FLine& Line, const FString& Item);
  // NOTEBOOK-20261118 (Tom: NOW as good as TONIGHT): what the player has already met tonight (the night log's events, FS47NightLog::
- // Events: seen and heard, gear that failed out there, the player's own entries), as NOW's last group before the open matters,
+ // Events: seen and heard, gear that failed out there, the player's own entries), as NOW's last group, after the open matters,
  // SEEN AND HEARD TONIGHT: newest first, the hour, the place and the plain words, at most Most and one row for the rest ("met:more").
  // Only the night Clock is in (08:00 to 08:00), nothing after Clock; a dash, no box, never NEW, never ticked or pinned (Group "met").
  struct FMet { double Clock = 0; FString Place, Text; bool bOwn = false; };
