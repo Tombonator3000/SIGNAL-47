@@ -1,52 +1,46 @@
-# Tredjepartsinnhold i web/
+# Tredjepartsinnhold fra nettutgaven, brukt av Unreal
+
+Nettutgaven (`web/`) ble fjernet fra repoet 18. november 2026 (Tom). Denne fila er flyttet derfra og gjelder lyd og bilder Unreal-utgaven fortsatt bruker: lyden ligger i `unreal/AudioSource/` (`sfx/`, `voice/<bank>/`, `music/`, `radio/`, proveniens i `provenance/`), skjermbildene i `unreal/ArtSource/ScreenArt/` med nettversjonens undermapper. Filer som ikke ble flyttet, og produksjonsmappene som nevnes under (`production/...`, manifestene ved bildene), finnes bare i Git-historikken (`22addd5e0`, under `web/`).
 
 ## Original intro med syntetisk Serling, 21. oktober 2026
 
-De fem filene i `src/assets/audio/serling-intro/` leser en ny original introtekst skrevet for SIGNAL / 47. De bruker samme eksisterende Serling-parodiprofil og lokale modell som nedenfor. Ingen ny referansekilde, originalkildelyd, serieintro eller musikk fra The Twilight Zone er lagt til. Eksisterende kilde- og modellmerknader gjelder fortsatt. Manus, profilbinding, generering, filkontroll og automatisk ordkontroll står i `production/intro/`.
+De fem filene i `unreal/AudioSource/voice/serling-intro/` leser en ny original introtekst skrevet for SIGNAL / 47. De bruker samme eksisterende Serling-parodiprofil og lokale modell som nedenfor. Ingen ny referansekilde, originalkildelyd, serieintro eller musikk fra The Twilight Zone er lagt til. Eksisterende kilde- og modellmerknader gjelder fortsatt. Manus, profilbinding, generering, filkontroll og automatisk ordkontroll står i `unreal/AudioSource/provenance/intro/`.
 
 ## Seks nye syntetiske stemmer, 20. oktober 2026
 
-`src/assets/audio/ensemble/` inneholder nye fremføringer av spillets eksisterende replikker: Harry Dean Stanton som bensinstasjonsbetjenten, Lauren Bacall som N. Vega, Robert Stack som visesheriffen, David Lynch som suvenirmannen og Vincent Price på den eksisterende T. Vega-opptaksfrasen. `src/assets/audio/serling/` inneholder Rod Serling-parodien for fortellerbeskrivelser og mellomkapitteltekst. Navnene beskriver syntetisk rollebesetning, ikke originale fremføringer av spillets manus eller støtte fra personene.
+`unreal/AudioSource/voice/ensemble/` inneholder nye fremføringer av spillets eksisterende replikker: Harry Dean Stanton som bensinstasjonsbetjenten og Robert Stack som visesheriffen. (Bacall, Lynch og Price er pensjonert, VOICE-OUT-3 9. november 2026, og filene deres er ikke lenger i repoet.) `unreal/AudioSource/voice/serling/` inneholder Rod Serling-parodien for fortellerbeskrivelser og mellomkapitteltekst. Navnene beskriver syntetisk rollebesetning, ikke originale fremføringer av spillets manus eller støtte fra personene.
 
-Referanser er korte utsnitt av offentlige intervjuer og bevarte originalopptak. Stanton kommer fra [WNYC The Takeaway](https://www.wnycstudios.org/story/317438-harry-dean-stanton-singer-actor-partly-fiction/), Bacall fra [WHYY Fresh Air](https://freshairarchive.org/segments/actress-lauren-bacall) og Stack fra [Bob Barrys eget intervjuarkiv](https://bobbarry.libsyn.com/robert-stack). Lynch bruker en bevart [Daily Report fra hans egen nettside](https://archive.org/details/david-lynch-daily-report-2005-2010). Serling bruker [Mike Wallace-intervjuet fra 1959](https://archive.org/details/The_Mike_Wallace_Interview___Rod_Serling), med intervjukontekst fra Rod Serling Memorial Foundation. Price bruker [BBC Archives bevarte Parkinson-klipp fra 1976](https://archive.org/details/twitter-1322516170109558784). Offentlig tilgang er ikke dokumentasjon på en lisens for stemmekloning eller gjenbruk, og arkivuploaderes lisensmerker påstås ikke som verifiserte rettigheter.
+Referanser er korte utsnitt av offentlige intervjuer og bevarte originalopptak. Stanton kommer fra [WNYC The Takeaway](https://www.wnycstudios.org/story/317438-harry-dean-stanton-singer-actor-partly-fiction/) og Stack fra [Bob Barrys eget intervjuarkiv](https://bobbarry.libsyn.com/robert-stack). Serling bruker [Mike Wallace-intervjuet fra 1959](https://archive.org/details/The_Mike_Wallace_Interview___Rod_Serling), med intervjukontekst fra Rod Serling Memorial Foundation. Offentlig tilgang er ikke dokumentasjon på en lisens for stemmekloning eller gjenbruk, og arkivuploaderes lisensmerker påstås ikke som verifiserte rettigheter.
 
-Originallyd, stemmereferanser, profilfiler og modellvekter følger ikke spillpakken eller det offentlige repoet. Samme eksisterende VoiceStudio 0.5.6 og festede OmniVoice-modell som under er brukt, med uendrede program-/modellvilkår. De nye filene merkes ikke som CC0. Profil- og kildehash, korte referansefraser, faktiske genereringer, filkontroll og ordprøver dokumenteres i `production/ensemble/`.
+Originallyd, stemmereferanser, profilfiler og modellvekter følger ikke spillpakken eller det offentlige repoet. Samme eksisterende VoiceStudio 0.5.6 og festede OmniVoice-modell som under er brukt, med uendrede program-/modellvilkår. De nye filene merkes ikke som CC0. Profil- og kildehash, korte referansefraser, faktiske genereringer, filkontroll og ordprøver dokumenteres i `unreal/AudioSource/provenance/ensemble/` (resten i Git-historikken).
 
-## Valgfri syntetisk Kinski-opplesning, 19. oktober 2026
+## Stemmegenerator og modell for de syntetiske stemmene
 
-Lydfilene i `src/assets/audio/kinski/` er genererte engelske opplesninger av spillets eksisterende tekst, laget lokalt for Toms parodiversjon. Dette er en syntetisk stemmekopi, ikke originale Kinski-replikker. Den korte tyske stemmereferansen er hentet fra Fitzcarraldo-opptaket med Walter Saxer som er gjengitt i Werner Herzogs *Mein liebster Feind* (1999), via https://www.dailymotion.com/video/x2siao8. Kildelyd og referanseopptak følger ikke spillet.
+Serling-, ensemble-, intro- og radiocast-filene over og under er laget lokalt med samme generator og modell. (Den valgfrie Kinski-opplesningen fra 19. oktober 2026 er pensjonert, KINSKI-READ-OUT 9. november 2026, og filene er ikke lenger i repoet; proveniensen står i `unreal/AudioSource/provenance/kinski/provenance.json`.)
 
 - Generator: VoiceStudio 0.5.6, AGPL-3.0-only, https://github.com/debpalash/VoiceStudio. Programmet distribueres ikke med spillet.
 - Modell: k2-fsa/OmniVoice ved revisjon `c5fdb5ccb189668d56333f77ba2629f4cd7535f4`, https://huggingface.co/k2-fsa/OmniVoice. Det nedlastede modellkortet oppgir Apache-2.0 for kode og CC-BY-NC for modellvektene. Modellvekter distribueres ikke med spillet; genererte lydfiler merkes ikke automatisk som CC0 eller Apache.
-- Kilde, referansehash, modellkortets hash, forespørsler og etterbehandling er dokumentert i `production/kinski/provenance.json` og `generation.json`. Tom godkjente innfletting i main og publisering 19. oktober 2026.
+- Modellkortets hash og innstillingene er dokumentert i `unreal/AudioSource/provenance/kinski/provenance.json`.
 
 ## Syntetiske innringere og nyhetsleser, 19. oktober 2026
 
-De 28 lydfilene i `src/assets/audio/radiocast/` er nye fremføringer av spillets 22 innringerreplikker og seks oppdiktede nyhetslinjer fra 1947. Tre voksenroller bruker referanser fra Kyutais uttrykkelig CC0-lisensierte `voice-donations`: `Selfie.wav`, `Butter.wav` og `oldNerd.wav`, ved revisjon `323332d33f997de8394f24a193e1a76df720e01a`. Se [Kyutais kilde og donasjonsvilkår](https://huggingface.co/kyutai/tts-voices/blob/323332d33f997de8394f24a193e1a76df720e01a/README.md#voice-donations). Filnavnene bekrefter ikke donorenes alder, kjønn eller aksent.
+De 28 lydfilene i `unreal/AudioSource/voice/radiocast/` er nye fremføringer av spillets 22 innringerreplikker og seks oppdiktede nyhetslinjer fra 1947. Tre voksenroller bruker referanser fra Kyutais uttrykkelig CC0-lisensierte `voice-donations`: `Selfie.wav`, `Butter.wav` og `oldNerd.wav`, ved revisjon `323332d33f997de8394f24a193e1a76df720e01a`. Se [Kyutais kilde og donasjonsvilkår](https://huggingface.co/kyutai/tts-voices/blob/323332d33f997de8394f24a193e1a76df720e01a/README.md#voice-donations). Filnavnene bekrefter ikke donorenes alder, kjønn eller aksent.
 
 Gutten og nyhetsleseren er fiktive stemmer laget med OmniVoice sitt stemmedesign. Ingen ekte barneopptak eller arkivopptak fra ABC følger spillpakken. Originalreferanser og modellvekter holdes utenfor repoet og spillpakken.
 
-Samme lokale VoiceStudio 0.5.6 og festede OmniVoice-revisjon som over er brukt. CC0-status for donerte referanser endrer ikke modellens vilkår; de genererte spillfilene påstås ikke å være CC0. Kildehash, referanseintervaller, design, profil-ID-er, generering og faktisk ordkontroll er dokumentert i `production/radiocast/`.
-
-## Syntetisk Art Bell-radiovert, 19. oktober 2026
-
-Lydfilene i `src/assets/audio/artbell/` er nye opplesninger av spillets eksisterende Night Line-manus. Stemmen er merket som en syntetisk Art Bell-parodi for den fiktive verten Earl. Dette er ingen original fremføring av spillmanuset eller påstand om støtte fra Art Bell.
-
-Referansen er en 4,40 sekunders frase fra Art Bells personlige `ArtFareWell.mp3` på *Artbell.com Commemorative Disc*, Rowland Network Communications, januar 2003, [bevart hos Internet Archive](https://archive.org/details/Artbell.com_Commemorative_Disc). Original og referanse følger ikke spillet. Arkivtilgang er ingen påstått lisens eller tillatelse fra rettighetshaverne.
-
-Samme lokale VoiceStudio 0.5.6 og festede OmniVoice-revisjon som over er brukt. Modell- og programvilkårene er de samme; lydfilene merkes ikke som CC0. Kildehash, profil, innstillinger og faktisk generering er dokumentert i `production/artbell/provenance.json` og `generation.json`.
-
-De 16 ekstra filene i `src/assets/audio/artbell-town/` bruker samme profil og referanse til Earls eksisterende replikker i Caliche. De er nye syntetiske opptak av 150 manusord, uten originalkildelyd i spillpakken. Kilde, generering, filkontroll og ASR er dokumentert i `production/artbell-town/`. De tidligere radiovertsfilene er bevart.
+Samme lokale VoiceStudio 0.5.6 og festede OmniVoice-revisjon som over er brukt. CC0-status for donerte referanser endrer ikke modellens vilkår; de genererte spillfilene påstås ikke å være CC0. Kildehash, referanseintervaller, design, profil-ID-er, generering og faktisk ordkontroll er dokumentert i `unreal/AudioSource/provenance/radiocast/` (resten i Git-historikken).
 
 ## Kjøpte lydeffekter: Ultimate SFX for Games (Function Loops), 19. oktober 2026
 
-Noen lyder kommer fra Ultimate SFX for Games av Function Loops, kjøpt av Tom (Humble Bundle). Lisensen (Function Loops' EULA) tillater bruk og redigering i spill, krever ikke kreditering, men tillater ikke at lydfilene deles videre. Derfor ligger de ikke i dette repoet: de redigerte utsnittene spillet bruker ligger i det private repoet `Tombonator3000/SIGNAL-47-assets`, som byggejobben for Pages henter til `src/assets/licensed/` (se `sfx/MANIFEST.md` der for kilde, utsnitt og bruk av hver fil). Uten mappa bygger og lyder spillet som før. De står i: suset og knitringen i AM-radioene, TV-brummen på motellkontoret, trykket under advarselen før tapt tid og under THE EVENT, én av lydene ute i mørket, den åpne linja i telefonkiosken, dørene på SARO, nøklene i tenningen, hellingen av kaffe og fremkaller, bryterne i stativet og i rom 6, og telefonrøret i prologen. Pakken nevnes i rulleteksten og tittelskjermens info når filene er med (en høflighet, ikke et krav).
+Noen lyder kommer fra Ultimate SFX for Games av Function Loops, kjøpt av Tom (Humble Bundle). Lisensen (Function Loops' EULA) tillater bruk og redigering i spill, krever ikke kreditering, men tillater ikke at lydfilene deles videre. Derfor ligger de ikke i dette repoet: de redigerte utsnittene spillet bruker ligger i det private repoet `Tombonator3000/SIGNAL-47-assets`, en lokal klone utenfor Git som `unreal/Signal47/Scripts/import-audio.sh` leser via `S47_LICENSED_SFX` (se `sfx/MANIFEST.md` der for kilde, utsnitt og bruk av hver fil). Uten klonen bygger og lyder spillet som før. De står i: suset og knitringen i AM-radioene, TV-brummen på motellkontoret, trykket under advarselen før tapt tid og under THE EVENT, én av lydene ute i mørket, den åpne linja i telefonkiosken, dørene på SARO, nøklene i tenningen, hellingen av kaffe og fremkaller, bryterne i stativet og i rom 6, og telefonrøret i prologen. Pakken nevnes i rulleteksten når filene er med (en høflighet, ikke et krav).
 
 ## Tidligere innhold
 
-Alt under er hentet fra Unity-prosjektet i samme repo, med samme lisens som der (se `Docs/THIRD_PARTY_NOTICES.md` i roten). Lyd er konvertert til MP3 for nettleseren.
+Alt under er hentet fra Unity-prosjektet i samme repo, med samme lisens som der (se `Docs/THIRD_PARTY_NOTICES.md` i roten). Lyd er konvertert til MP3 og ligger i `unreal/AudioSource/sfx/`.
 
 ## Musikk
+
+Musikken ligger i `unreal/AudioSource/music/`, radioens plater i `unreal/AudioSource/radio/`.
 
 - "Signal to Noise" av Scott Buckley, CC BY 4.0. https://www.scottbuckley.com.au/library/signal-to-noise/ (`title_music.mp3`)
 
@@ -69,7 +63,7 @@ Tom ba om stille musikk i bakgrunnen hele tiden, skummel og meditativ, i ånden 
 
 ### Musikk i Unreal-utgaven (13. november 2026, MUSIC-20261113)
 
-Gjelder bare Unreal-utgaven; nettversjonens filer i `public/music/` og `public/radio/` er urørt. Tom ba om at jazzen og pianostykket om natta tas ut: «Night on the Docks - Sax» (Kevin MacLeod) og «Cylinder One» (Chris Zabriskie) spilles ikke lenger der og er tatt ut av rulleteksten i Unreal. Nye stykker, alle utenfor Git og lagt inn av `unreal/Signal47/Tools/music/build_music.py` (klippet i endene og nivåjustert til -21,5 LUFS, platene på radioen mono, smalnet til AM og -22,7 LUFS); lisensene er lest på sidene 13. november 2026:
+Gjelder Unreal-utgaven; filene i `unreal/AudioSource/music/` og `radio/` er urørt. Tom ba om at jazzen og pianostykket om natta tas ut: «Night on the Docks - Sax» (Kevin MacLeod) og «Cylinder One» (Chris Zabriskie) spilles ikke lenger der og er tatt ut av rulleteksten i Unreal. Nye stykker, alle utenfor Git og lagt inn av `unreal/Signal47/Tools/music/build_music.py` (klippet i endene og nivåjustert til -21,5 LUFS, platene på radioen mono, smalnet til AM og -22,7 LUFS); lisensene er lest på sidene 13. november 2026:
 
 - Lobo Loco, «Look Back Steelguitar Organ (F 35)» og «Stumping Slow Deltablues - Guitar Steelguitar (F 30)» fra Completely FREE 2, CC BY 4.0. https://freemusicarchive.org/music/Lobo_Loco/completely-free-2/look-back-steelguitar-organ-f-35/ og https://freemusicarchive.org/music/Lobo_Loco/completely-free-2/stumping-slow-deltablues-guitar-steelguitar-f-30/
 - Uuriter, «Standby Mode» og «Routine Drone» fra Analog Fields, CC BY 4.0 etter sidene på Free Music Archive (filenes egne merker fra 2017 sier CC BY-NC-SA 3.0; Tom bekrefter før offentlig utgave). https://freemusicarchive.org/music/Uuriter/Analog_Fields_1913/03_-_Uuriter_-_Standby_Mode/ og https://freemusicarchive.org/music/Uuriter/Analog_Fields_1913/08_-_Uuriter_-_Routine_Drone/
@@ -96,7 +90,7 @@ Før 3. november 2026 var motoren to CC0-opptak fra Freesound: 1978 Cadillac Eld
 
 ## Lyder ute i mørket (16. oktober 2026)
 
-Seks korte lyder som spilles langt ute i mørket når spilleren går med lommelykta (`core/calls.ts`). De står i rulleteksten til They Are Here, men er hentet fra originalene på Freesound, aldri fra det spillet. Lisensen er lest på hver lyds egen side 16. oktober 2026. Fra Freesounds forhåndsvisning (128 kbps), klippet, tonet inn og ut, nivåjustert (loudnorm, -16 LUFS), mono, 22 kHz, MP3 56 kbps i `src/assets/audio/`.
+Seks korte lyder som spilles langt ute i mørket når spilleren går med lommelykta (nettversjonens `core/calls.ts`, i Unreal `S47Calls`). De står i rulleteksten til They Are Here, men er hentet fra originalene på Freesound, aldri fra det spillet. Lisensen er lest på hver lyds egen side 16. oktober 2026. Fra Freesounds forhåndsvisning (128 kbps), klippet, tonet inn og ut, nivåjustert (loudnorm, -16 LUFS), mono, 22 kHz, MP3 56 kbps i `src/assets/audio/`.
 
 - Alien Voice Crack, resourcemoon, Freesound 456249, CC BY 3.0, hele (`alien_voice.mp3`)
 - Alien?, superhalo, Freesound 145063, CC0 1.0, hele (`alien_radio.mp3`)
@@ -105,7 +99,7 @@ Seks korte lyder som spilles langt ute i mørket når spilleren går med lommely
 - Space Temple SFX Soundscape Fantasy 200731_0026_01.wav, szegvari, Freesound 529414, CC0 1.0, hele (`alien_temple.mp3`)
 - War of the worlds Horn 1.wav, JarredGibb, Freesound 244796, CC0 1.0, hele (`alien_horn.mp3`)
 
-CC BY-lydene er kreditert i rulleteksten (`ui/Ending.ts`) og i tittelskjermens info (`ui/UI.ts`).
+CC BY-lydene er kreditert i spillets rulletekst.
 
 ## Lydeffekter, CC0 1.0
 
@@ -152,7 +146,7 @@ Fontene er innebygd uendret. Lisenstekstene finnes på https://github.com/google
 - `diner/sign_diner_blank.png`, `tex_counter_laminate.jpg`, `tex_floor_checker.jpg`, `menu_board_blank.png` og `clipping_photo_1947.jpg`.
 - `road/tex_gravel_track.jpg`.
 
-Stier er relative til `src/assets/art/`. Prompts, originale kildebaner, hash, eksporter og kontrollnotater står i `diner/DINER_SURFACES.json` og `diner/DINER_ROAD_PROPS.json`. Avisfotoet er oppdiktet for fortellingen og er ikke kopiert fra en historisk avis. Se `ART_ROUND6_DELIVERY.md`. Tidligere kreditering gjelder uendret.
+Stier er relative til nettversjonens `src/assets/art/` (nå `unreal/ArtSource/ScreenArt/` for bildene Unreal bruker). Prompts, originale kildebaner, hash, eksporter og kontrollnotater står i `diner/DINER_SURFACES.json` og `diner/DINER_ROAD_PROPS.json`. Avisfotoet er oppdiktet for fortellingen og er ikke kopiert fra en historisk avis. Se `ART_ROUND6_DELIVERY.md`. Tidligere kreditering gjelder uendret.
 
 ## Grafikk
 
@@ -167,7 +161,7 @@ Geometrien og instrument-/bevisgrafikken er laget i kode for dette prosjektet.
 - `yard/`: `tex_cabinet_metal.jpg`, `sign_service_yard.png`, `label_s03_procedure.png`.
 - `sky/sky_milkyway_equirect.jpg` og `brand/logo_saro.png`.
 
-Stier er relative til `src/assets/art/`. Prompts, kildebaner, eksportmål og SHA-256 står i `room/ROOM_TEXTURES.json`, `ext/EXTERIOR_TEXTURES.json`, `brand/GRAPHICS.json` og `sky/SKY_SIGN_PROMPTS.json`. `runtime/manifest.json` knytter WebP-kopiene til originalene (sju fra PR #30, og fra 4. oktober også `lab/sign_blank.png` og `yard/floor_paint_frame.png`). Kartet er en stilisert spillrekvisitt, ikke et geografisk navigasjonskart. Tidligere lyd- og fontkreditering gjelder uendret.
+Stier er relative til nettversjonens `src/assets/art/` (nå `unreal/ArtSource/ScreenArt/` for bildene Unreal bruker). Prompts, kildebaner, eksportmål og SHA-256 står i `room/ROOM_TEXTURES.json`, `ext/EXTERIOR_TEXTURES.json`, `brand/GRAPHICS.json` og `sky/SKY_SIGN_PROMPTS.json`. `runtime/manifest.json` knytter WebP-kopiene til originalene (sju fra PR #30, og fra 4. oktober også `lab/sign_blank.png` og `yard/floor_paint_frame.png`). Kartet er en stilisert spillrekvisitt, ikke et geografisk navigasjonskart. Tidligere lyd- og fontkreditering gjelder uendret.
 
 Samme dato: seks miljøkonsepter i `concept/` og `maps/world-overview.jpg` er laget med den innebygde ChatGPT-bildegeneratoren. Eksakt modellversjon er ikke eksponert. Referanser er prosjektets egne spillbilder og tidligere konseptillustrasjoner, ikke nye nedlastede tredjepartsbilder. Fullstendige prompts og filhash ligger i `concept/room-concepts.json`, `concept/exterior-concepts.json` og `concept/additional-concepts.json`. `maps/*-plan.svg` er prosjektets egne redigerbare kartdiagrammer, med PNG-eksporter og kildegrunnlag i `maps/map-spec.json`. Ingen ny tredjepartslisens eller CC0-status er påstått. Se `CONCEPT_DELIVERY.md`.
 
@@ -175,7 +169,7 @@ Runde 3 samme dato: `yard/floor_paint_frame.png`, `lab/sign_blank.png`, `lab/tex
 
 Runde 4 og 5 samme dato: `annex/tex_floor_vinyl.jpg`, `annex/vending_front.png` og de fire `station/tex_*.jpg` er laget med innebygd ChatGPT-bildegenerator etter Claudes brief. Fullstendige prompts, bevarte kildehash, eksportmål og begrensninger følger `annex/VINYL_TEXTURE.json`, `annex/VENDING_FRONT.json`, `station/STATION_SURFACES_A.json` og `station/STATION_SURFACES_B.json`. Eksakt modellversjon er ikke eksponert. Ingen ekstern betalt assettjeneste eller nedlastede tredjepartsbilder er brukt, og ingen CC0-lisens påstås. SARO-kartets oppdatering er original kodebasert SVG med PNG-eksport; det nyere kildegrunnlaget står under `saro` i `maps/map-spec.json`.
 
-Rom 6s selvstendige geometri og enkle kodeteksturer er originale prosjektfiler. Ingen nye eksterne modeller, fotografier, varemerker eller fonter følger `src/world/Room6.ts`.
+Rom 6s selvstendige geometri og enkle kodeteksturer er originale prosjektfiler. Ingen nye eksterne modeller, fotografier, varemerker eller fonter fulgte nettversjonens `src/world/Room6.ts`.
 
 Runde 7, 4. oktober 2026: `motel/door_room_blank.jpg`, `window_night_lit.jpg`, `window_night_dark.jpg`, `tex_motel_wall.jpg`, `docs/card_field_1947.jpg` og `letter_paper_1947.jpg` er laget for prosjektet med innebygd ChatGPT-bildegenerator etter briefen på `db47e04`. Eksakt modellversjon er ikke eksponert. Det mørke vinduet er en lysvariant av den bevarte genererte kilden til det tente vinduet. Prosjektets eget motellkonsept er inspisert som stilreferanse. Ingen eksterne fotografier, betalte tjenester eller ny CC0-lisens påstås. Prompts, kildehash, eksportmål og begrensninger står i `motel/MOTEL_DOOR_WINDOWS.json` og `docs/MOTEL_PAPERS_WALL.json`. Papirene er tekstfrie spillunderlag, ikke historiske originaldokumenter.
 
@@ -199,7 +193,7 @@ Runde 16, 19. oktober 2026: `sky/horizon_night.png` og `sky/horizon_dawn.png` (8
 
 ## Lyder ved arrayet, 28. oktober 2026
 
-Fem korte lyder i `src/assets/audio/obs_*.mp3` brukes av arbeidet ved arrayet om kvelden i Unreal (`S47Observing`). De er klippet, tonet inn og ut, nivåjustert (loudnorm, -18 LUFS) og lagret som mono MP3 96 kbps. Lisensen er lest på hver kildeside 28. oktober 2026. Full kildeliste med hasher: `~/scratch-bm/Signal47-array-sounds-20261028/SOURCES.md` (lokal).
+Fem korte lyder i `unreal/AudioSource/sfx/obs_*.mp3` brukes av arbeidet ved arrayet om kvelden i Unreal (`S47Observing`). De er klippet, tonet inn og ut, nivåjustert (loudnorm, -18 LUFS) og lagret som mono MP3 96 kbps. Lisensen er lest på hver kildeside 28. oktober 2026. Full kildeliste med hasher: `~/scratch-bm/Signal47-array-sounds-20261028/SOURCES.md` (lokal).
 
 - `obs_pulsar_pulse.mp3`: én puls fra PSR B0329+54. Data: Joseph W. Kania (WVU), Greenburst / Green Bank Telescope, Zenodo doi:10.5281/zenodo.5570222, CC BY 4.0 (https://creativecommons.org/licenses/by/4.0/). Rådataene er dedispersert, summert og gjort hørbare for SIGNAL / 47. I spillet spilles pulsen i takt med en annen pulsar (B1133+16, 1,188 s).
 - `obs_array_slew.mp3` og `obs_array_drive.mp3`: Felix Blume, «Satellite dish motor», et observatorium i New Mexico 2013, https://freesound.org/s/645645/, CC0 1.0.
