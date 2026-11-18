@@ -611,7 +611,7 @@ def materials():
     worn('Grille', (.075, .075, .08), .5, edge=(.2, .2, .2), wear=.5, chips=.4, dust=.25, bump=.15, dustcol=(.2, .17, .13))
     worn('Vinyl', (.013, .012, .0115), .6, edge=(.06, .05, .042), wear=.72, chips=.75, dust=.36, bump=.6, bscale=420, dustcol=(.16, .125, .085))
     worn('Rubber', (.011, .011, .011), .8, edge=(.035, .033, .03), wear=.5, chips=.3, dust=.6, bump=.3, dustcol=(.17, .135, .09), ground=.3)
-    worn('Tyre', (.028, .028, .028), .85, edge=(.04, .038, .035), wear=.5, chips=.2, dust=.35, bump=.4, dustcol=(.16, .135, .1), ground=.18)
+    worn('Tyre', (.045, .045, .045), .85, edge=(.04, .038, .035), wear=.5, chips=.2, dust=.35, bump=.4, dustcol=(.16, .135, .1), ground=.18)
     worn('Steel', (.33, .33, .32), .42, 1., edge=(.5, .5, .49), edge_metal=1., wear=.5, chips=.3, dust=.3, bump=.15)
     worn('Chrome', (.72, .72, .71), .16, 1., edge=(.6, .58, .55), edge_metal=1., wear=.3, chips=.5, dust=.22, bump=.08)
     worn('Plastic', (.012, .012, .012), .36, edge=(.055, .055, .053), wear=.6, chips=.6, dust=.3, bump=.15, dustcol=(.16, .125, .085))
