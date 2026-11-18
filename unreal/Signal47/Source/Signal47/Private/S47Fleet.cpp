@@ -10,6 +10,7 @@
 #include "Engine/StaticMesh.h"
 #include "Materials/MaterialInstanceDynamic.h"
 #include "StaticMeshResources.h"
+#include "Misc/PackageName.h"
 #include "RenderUtils.h"
 DEFINE_LOG_CATEGORY_STATIC(LogS47Fleet,Log,All);
 namespace
@@ -270,6 +271,14 @@ bool FS47Fleet::Audit(TArray<FString>& Lines)const
   if(auto* W=Web.Get())for(int32 I:RetiredNodes)Check(!W->ObjAt(I).Visible(),FString::Printf(TEXT("legacy Jeep body/cab/wheel node%d retired"),I));else Check(false,TEXT("live Web reference"));
   Check(!HeadMids.IsEmpty(),TEXT("source lens mask has switched head/tail material parameters"));
   // JEEP2-LAMPS-20261118: a bought lamp set is seen only when owned, and its lens then follows the headlight switch
+  // An import without the parts (before r9) is skipped; parts that are imported but did not get onto the truck fail.
+  if(bJeep2)for(int32 S=0;S<AuxSets;++S)
+  {
+   const TCHAR* Name=S==AuxRoofBar?TEXT("SM_Jeep2_RoofBar"):TEXT("SM_Jeep2_DrivingLamps");
+   const bool bImported=FPackageName::DoesPackageExist(FString(TEXT("/Game/Licensed/TripoFleet/jeep2/"))+Name);
+   Check(!bImported||(AuxParts[S].IsValid()&&AuxParts[S]->GetStaticMesh()&&AuxParts[S]->GetStaticMesh()->GetName()==Name&&!AuxMids[S].IsEmpty()&&!AuxAt[S].IsNearlyZero()),
+    FString::Printf(TEXT("Jeep 2 bought lamp set%d (%s): imported, so fitted on the truck with its lens slot and beam anchor"),S,Name));
+  }
   if(auto* W=Web.Get())for(int32 S=0;S<AuxSets;++S)if(auto* C=AuxParts[S].Get())
   {
    const int32 Node=W->NodeOf(C);

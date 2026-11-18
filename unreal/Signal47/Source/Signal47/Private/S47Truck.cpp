@@ -18,6 +18,7 @@
 #include "S47Main.h"
 #include "S47Three.h"
 #include "S47Web.h"
+#include "S47World.h"
 #include "Misc/CommandLine.h"
 #include "Misc/Parse.h"
 #include "SS47Widgets.h"
@@ -631,12 +632,16 @@ void FS47Truck::PlaceHeadlights()
 			L->SetInnerConeAngle(S == FS47Fleet::AuxRoofBar ? 8 : 22);
 			L->SetSourceRadius(8);
 			L->SetSoftSourceRadius(10);
-			L->SetCastShadows(true);
-			L->SetVolumetricScatteringIntensity(0.8f);
+			// the driving lamps are fill light: no shadows and nothing in the haze. The roof bar's shadows are set below, for the driven truck only.
+			L->SetCastShadows(false);
+			L->SetVolumetricScatteringIntensity(S == FS47Fleet::AuxRoofBar ? 0.8f : 0.f);
 			L->SetVisibility(false);
 			L->RegisterComponent();
 			AuxLights[S] = L;
 		}
+		// a parked or idling copy's roof bar lights without shadows; only the truck being driven pays for them
+		const bool bShadows = S == FS47Fleet::AuxRoofBar && M && M->World && M->World->CabTruck() == this;
+		if (bool(L->CastShadows) != bShadows) L->SetCastShadows(bShadows);
 		const FVector Lamp = Fleet ? Fleet->AuxLamp(S) : FVector::ZeroVector;
 		const FVector P = Group.LocalToWorld(Lamp);
 		const FVector Target = Group.LocalToWorld(FVector(0, S == FS47Fleet::AuxRoofBar ? 0.4 : 0.0, Lamp.Z - (S == FS47Fleet::AuxRoofBar ? 70 : 12)));
@@ -828,12 +833,14 @@ bool FS47Truck::AuditProductionArt(TArray<FString>& Lines)const
  // JEEP2-LAMPS-20261118: a lamp set is on the truck only when bought, and then burns with the headlights and not otherwise
  if(Fleet)for(int32 S=0;S<FS47Fleet::AuxSets;++S)
  {
-  if(!Fleet->AuxLampsFitted(S))continue; // an import from before r9 has no such part: nothing to show
+  if(!Fleet->AuxLampsFitted(S))continue; // no such part on this truck (FS47Fleet::Audit fails when its mesh is imported but was not fitted)
   const bool bOwned=bAuxLamps[S]||bAuxForced,bLit=bOwned&&Group.Shown()&&bHeadOn&&LightLevel>.01;
   const auto* L=AuxLights[S].Get();
   Check(Fleet->AuxLampsOwned(S)==bOwned,S==FS47Fleet::AuxRoofBar?TEXT("roof light bar on the truck only when bought"):TEXT("driving lamps on the truck only when bought"));
   Check(bLit?(L&&L->IsVisible()&&L->Intensity>0&&L->GetComponentLocation().Equals(S47Three::ToUE(LocalToWorld(Fleet->AuxLamp(S))),.10)):(!L||!L->IsVisible()),
    S==FS47Fleet::AuxRoofBar?TEXT("roof light bar's beam burns with the headlights only when bought"):TEXT("driving lamps' beam burns with the headlights only when bought"));
+  if(L)Check(S==FS47Fleet::AuxRoofBar?(bool(L->CastShadows)==(M&&M->World&&M->World->CabTruck()==this)):!L->CastShadows,
+   S==FS47Fleet::AuxRoofBar?TEXT("roof light bar casts shadows only on the truck being driven"):TEXT("driving lamps cast no shadows"));
  }
  // D45-20261110 (D45-29): the dashboard bobblehead when it is imported (-S47ProductionCab: its head moved on the drive);
  // absent, a note only: the truck is as it was
