@@ -1,0 +1,394 @@
+{
+  "version": 1,
+  "completed_utc": "2026-11-18T05:30:02.915867+00:00",
+  "status": "PASS",
+  "word_status": "CHECKED",
+  "unresolved_asr": [],
+  "required_takes": 16,
+  "present_takes": 16,
+  "missing": [],
+  "failures": [],
+  "format": "WAV PCM16 mono 48000 Hz",
+  "loudness_target": "-20.0 dBFS active RMS, peak <= -2.0 dBFS",
+  "by_actor": {
+    "HOST": {
+      "takes": 16,
+      "seconds": 43.57
+    }
+  },
+  "total_seconds": 43.57,
+  "integrated_lufs_range": [
+    -21.2,
+    -20.1
+  ],
+  "asr_summary": {
+    "checked": 16,
+    "strict_exact": 13,
+    "normalized_exact": 14,
+    "reviewed_differences": [
+      "TW_tape_1",
+      "TW_tape_4"
+    ]
+  },
+  "human_listened": false,
+  "speaker_similarity": "UNVERIFIED",
+  "emotional_delivery": "UNVERIFIED",
+  "takes": {
+    "TW_first": {
+      "actor": "HOST",
+      "voice_profile": "radiohost",
+      "file": "TW_first.wav",
+      "sha256": "f678fb5aec101d68e518cc042440bd6a21cdc7b778c70a080a3ae94386164312",
+      "seed": 42,
+      "duration_seconds": 3.96,
+      "speech_start_seconds": 0.1,
+      "speech_end_seconds": 3.8,
+      "peak_dbfs": -3.853,
+      "nonsilent_rms_dbfs": -19.841,
+      "integrated_lufs": -20.1,
+      "longest_internal_pause_seconds": 0.31,
+      "asr": {
+        "engine": "faster-whisper via VoiceStudio /transcribe (accurate, en)",
+        "text": "I've got a record on. Three minutes and 40 seconds, so talk fast.",
+        "strict_word_edits": 1,
+        "normalized_word_edits": 0,
+        "expected_tokens": 13
+      },
+      "problems": []
+    },
+    "TW_again": {
+      "actor": "HOST",
+      "voice_profile": "radiohost",
+      "file": "TW_again.wav",
+      "sha256": "94f170eafb5ae63a6a1ee8db58f2dee5447f78fbb3fb3ee9410e2bba602a1b82",
+      "seed": 42,
+      "duration_seconds": 2.1,
+      "speech_start_seconds": 0.26,
+      "speech_end_seconds": 1.9,
+      "peak_dbfs": -5.206,
+      "nonsilent_rms_dbfs": -19.794,
+      "integrated_lufs": -20.2,
+      "longest_internal_pause_seconds": 0.04,
+      "asr": {
+        "engine": "faster-whisper via VoiceStudio /transcribe (accurate, en)",
+        "text": "You again, song and a half this time.",
+        "strict_word_edits": 0,
+        "normalized_word_edits": 0,
+        "expected_tokens": 8
+      },
+      "problems": []
+    },
+    "TW_calls_1": {
+      "actor": "HOST",
+      "voice_profile": "radiohost",
+      "file": "TW_calls_1.wav",
+      "sha256": "7b4d3623475114b1c5364f3cd4ee71513ab5ec9a26fe5b29eabd1434f8ca6c30",
+      "seed": 42,
+      "duration_seconds": 2.46,
+      "speech_start_seconds": 0.08,
+      "speech_end_seconds": 2.26,
+      "peak_dbfs": -5.095,
+      "nonsilent_rms_dbfs": -20.001,
+      "integrated_lufs": -20.1,
+      "longest_internal_pause_seconds": 0.06,
+      "asr": {
+        "engine": "faster-whisper via VoiceStudio /transcribe (accurate, en)",
+        "text": "Lights mostly, cattle some nights, engines.",
+        "strict_word_edits": 0,
+        "normalized_word_edits": 0,
+        "expected_tokens": 6
+      },
+      "problems": []
+    },
+    "TW_calls_2": {
+      "actor": "HOST",
+      "voice_profile": "radiohost",
+      "file": "TW_calls_2.wav",
+      "sha256": "253ca659337eba589288a46fe708e5cf2adb9963046a39b44f523871d6235e5e",
+      "seed": 42,
+      "duration_seconds": 3.92,
+      "speech_start_seconds": 0.28,
+      "speech_end_seconds": 3.71,
+      "peak_dbfs": -4.025,
+      "nonsilent_rms_dbfs": -19.939,
+      "integrated_lufs": -21.1,
+      "longest_internal_pause_seconds": 0.52,
+      "asr": {
+        "engine": "faster-whisper via VoiceStudio /transcribe (accurate, en)",
+        "text": "And missing time. You read that book, everybody's read that book now.",
+        "strict_word_edits": 0,
+        "normalized_word_edits": 0,
+        "expected_tokens": 12
+      },
+      "problems": []
+    },
+    "TW_calls_3": {
+      "actor": "HOST",
+      "voice_profile": "radiohost",
+      "file": "TW_calls_3.wav",
+      "sha256": "c9d05096a2320ff6de6490688c5960c3da18e968988c5febbffd2da9a39bbe27",
+      "seed": 42,
+      "duration_seconds": 3.77,
+      "speech_start_seconds": 0.36,
+      "speech_end_seconds": 3.56,
+      "peak_dbfs": -4.727,
+      "nonsilent_rms_dbfs": -19.836,
+      "integrated_lufs": -20.6,
+      "longest_internal_pause_seconds": 0.24,
+      "asr": {
+        "engine": "faster-whisper via VoiceStudio /transcribe (accurate, en)",
+        "text": "Half of them I think they read it first and then it happened to them.",
+        "strict_word_edits": 0,
+        "normalized_word_edits": 0,
+        "expected_tokens": 15
+      },
+      "problems": []
+    },
+    "TW_calls_4": {
+      "actor": "HOST",
+      "voice_profile": "radiohost",
+      "file": "TW_calls_4.wav",
+      "sha256": "df5824d14568bf890748bdbb5b3be62fec2b0e5ca98b240b1db477a402176782",
+      "seed": 42,
+      "duration_seconds": 2.85,
+      "speech_start_seconds": 0.41,
+      "speech_end_seconds": 2.65,
+      "peak_dbfs": -4.991,
+      "nonsilent_rms_dbfs": -19.93,
+      "integrated_lufs": -20.5,
+      "longest_internal_pause_seconds": 0.03,
+      "asr": {
+        "engine": "faster-whisper via VoiceStudio /transcribe (accurate, en)",
+        "text": "The other half never read anything in their lives.",
+        "strict_word_edits": 0,
+        "normalized_word_edits": 0,
+        "expected_tokens": 9
+      },
+      "problems": []
+    },
+    "TW_visitors_1": {
+      "actor": "HOST",
+      "voice_profile": "radiohost",
+      "file": "TW_visitors_1.wav",
+      "sha256": "ae46fa4c402b44cb5d275f04d539ad6ea9776d6ba021145666c3c60bc8e9597a",
+      "seed": 42,
+      "duration_seconds": 3.28,
+      "speech_start_seconds": 0.29,
+      "speech_end_seconds": 3.07,
+      "peak_dbfs": -4.978,
+      "nonsilent_rms_dbfs": -19.9,
+      "integrated_lufs": -20.8,
+      "longest_internal_pause_seconds": 0.25,
+      "asr": {
+        "engine": "faster-whisper via VoiceStudio /transcribe (accurate, en)",
+        "text": "On the air, I call them our visitors. It keeps it friendly.",
+        "strict_word_edits": 0,
+        "normalized_word_edits": 0,
+        "expected_tokens": 12
+      },
+      "problems": []
+    },
+    "TW_visitors_2": {
+      "actor": "HOST",
+      "voice_profile": "radiohost",
+      "file": "TW_visitors_2.wav",
+      "sha256": "bd54bd8d087eece85ddc71ee6017924357ae5ad0a1f2cd8698c6140fb4b8d2ad",
+      "seed": 42,
+      "duration_seconds": 2.05,
+      "speech_start_seconds": 0.25,
+      "speech_end_seconds": 1.85,
+      "peak_dbfs": -5.804,
+      "nonsilent_rms_dbfs": -19.898,
+      "integrated_lufs": -20.7,
+      "longest_internal_pause_seconds": 0.04,
+      "asr": {
+        "engine": "faster-whisper via VoiceStudio /transcribe (accurate, en)",
+        "text": "Off the air, I don't call them anything.",
+        "strict_word_edits": 0,
+        "normalized_word_edits": 0,
+        "expected_tokens": 8
+      },
+      "problems": []
+    },
+    "TW_tape_1": {
+      "actor": "HOST",
+      "voice_profile": "radiohost",
+      "file": "TW_tape_1.wav",
+      "sha256": "b1fcf6c63ed5f20b4ca98ad40253f770b4392958ff5b0a9e95a17ab0597588ef",
+      "seed": 44,
+      "duration_seconds": 2.3,
+      "speech_start_seconds": 0.09,
+      "speech_end_seconds": 2.09,
+      "peak_dbfs": -6.541,
+      "nonsilent_rms_dbfs": -19.859,
+      "integrated_lufs": -21.2,
+      "longest_internal_pause_seconds": 0.22,
+      "asr": {
+        "engine": "faster-whisper via VoiceStudio /transcribe (accurate, en)",
+        "text": "Everyone on Real, 12 years of them.",
+        "strict_word_edits": 4,
+        "normalized_word_edits": 3,
+        "expected_tokens": 8,
+        "review": "accepted: homophones: \"Every one, on reel\" written \"Everyone on Real\" (every one/everyone, reel/real); seed 42 was heard \"Everyone on Reel\""
+      },
+      "problems": []
+    },
+    "TW_tape_2": {
+      "actor": "HOST",
+      "voice_profile": "radiohost",
+      "file": "TW_tape_2.wav",
+      "sha256": "028c2483dc6ccace4c8a378040e41fefc7edaf7d59e397b894e391afd3374709",
+      "seed": 42,
+      "duration_seconds": 4.46,
+      "speech_start_seconds": 0.31,
+      "speech_end_seconds": 4.25,
+      "peak_dbfs": -5.205,
+      "nonsilent_rms_dbfs": -19.778,
+      "integrated_lufs": -20.8,
+      "longest_internal_pause_seconds": 0.31,
+      "asr": {
+        "engine": "faster-whisper via VoiceStudio /transcribe (accurate, en)",
+        "text": "Except one. September of 81, a boy called in. I've never played it back.",
+        "strict_word_edits": 0,
+        "normalized_word_edits": 0,
+        "expected_tokens": 15
+      },
+      "problems": []
+    },
+    "TW_tape_3": {
+      "actor": "HOST",
+      "voice_profile": "radiohost",
+      "file": "TW_tape_3.wav",
+      "sha256": "d7e838880864f78daebc64c27345a434688715cb52facee19af29747307117d2",
+      "seed": 42,
+      "duration_seconds": 2.82,
+      "speech_start_seconds": 0.27,
+      "speech_end_seconds": 2.6,
+      "peak_dbfs": -4.868,
+      "nonsilent_rms_dbfs": -19.923,
+      "integrated_lufs": -20.4,
+      "longest_internal_pause_seconds": 0.19,
+      "asr": {
+        "engine": "faster-whisper via VoiceStudio /transcribe (accurate, en)",
+        "text": "I wasn't on the air that night, the station was off.",
+        "strict_word_edits": 0,
+        "normalized_word_edits": 0,
+        "expected_tokens": 11
+      },
+      "problems": []
+    },
+    "TW_tape_4": {
+      "actor": "HOST",
+      "voice_profile": "radiohost",
+      "file": "TW_tape_4.wav",
+      "sha256": "f2b4d9983d7ff3672f2f9213dba27f1e83c910498b02af3d46bfb37e552b8a0b",
+      "seed": 44,
+      "duration_seconds": 1.05,
+      "speech_start_seconds": 0.08,
+      "speech_end_seconds": 0.85,
+      "peak_dbfs": -4.485,
+      "nonsilent_rms_dbfs": -19.888,
+      "integrated_lufs": -20.8,
+      "longest_internal_pause_seconds": 0.04,
+      "asr": {
+        "engine": "faster-whisper via VoiceStudio /transcribe (accurate, en)",
+        "text": "Records ending.",
+        "strict_word_edits": 1,
+        "normalized_word_edits": 1,
+        "expected_tokens": 2,
+        "review": "accepted: ASR drops the apostrophe: \"Record's\" written \"Records\" (as NL_h13_host)"
+      },
+      "problems": []
+    },
+    "TW_boy_1": {
+      "actor": "HOST",
+      "voice_profile": "radiohost",
+      "file": "TW_boy_1.wav",
+      "sha256": "eed91c0c99d698a507dd8dcd2e90b9e353f78d48169d7278498e1caaa431b5cb",
+      "seed": 42,
+      "duration_seconds": 1.13,
+      "speech_start_seconds": 0.08,
+      "speech_end_seconds": 0.92,
+      "peak_dbfs": -7.946,
+      "nonsilent_rms_dbfs": -19.794,
+      "integrated_lufs": -20.9,
+      "longest_internal_pause_seconds": 0.03,
+      "asr": {
+        "engine": "faster-whisper via VoiceStudio /transcribe (accurate, en)",
+        "text": "You heard him too.",
+        "strict_word_edits": 0,
+        "normalized_word_edits": 0,
+        "expected_tokens": 4
+      },
+      "problems": []
+    },
+    "TW_boy_2": {
+      "actor": "HOST",
+      "voice_profile": "radiohost",
+      "file": "TW_boy_2.wav",
+      "sha256": "51ca6f3880b4150d26bf657caf4f42e3aeff3d4c19b53e06f8162a2786277363",
+      "seed": 42,
+      "duration_seconds": 4.02,
+      "speech_start_seconds": 0.09,
+      "speech_end_seconds": 3.8,
+      "peak_dbfs": -5.098,
+      "nonsilent_rms_dbfs": -19.95,
+      "integrated_lufs": -20.5,
+      "longest_internal_pause_seconds": 0.2,
+      "asr": {
+        "engine": "faster-whisper via VoiceStudio /transcribe (accurate, en)",
+        "text": "I put the receiver down and tried the line again, dial tone, just a phone.",
+        "strict_word_edits": 0,
+        "normalized_word_edits": 0,
+        "expected_tokens": 15
+      },
+      "problems": []
+    },
+    "TW_boy_3": {
+      "actor": "HOST",
+      "voice_profile": "radiohost",
+      "file": "TW_boy_3.wav",
+      "sha256": "d28a239428b71ea5c9193b518d520e233805c7b05a0cb6fa24b9403465aa324a",
+      "seed": 42,
+      "duration_seconds": 1.88,
+      "speech_start_seconds": 0.08,
+      "speech_end_seconds": 1.68,
+      "peak_dbfs": -3.118,
+      "nonsilent_rms_dbfs": -20.0,
+      "integrated_lufs": -20.9,
+      "longest_internal_pause_seconds": 0.04,
+      "asr": {
+        "engine": "faster-whisper via VoiceStudio /transcribe (accurate, en)",
+        "text": "I haven't played that one, I told you.",
+        "strict_word_edits": 0,
+        "normalized_word_edits": 0,
+        "expected_tokens": 8
+      },
+      "problems": []
+    },
+    "TW_boy_4": {
+      "actor": "HOST",
+      "voice_profile": "radiohost",
+      "file": "TW_boy_4.wav",
+      "sha256": "6fab2a6824b8f59157efe8710ddd723f6b2cee55496679f96ed853739e12cd16",
+      "seed": 42,
+      "duration_seconds": 1.52,
+      "speech_start_seconds": 0.34,
+      "speech_end_seconds": 1.32,
+      "peak_dbfs": -4.702,
+      "nonsilent_rms_dbfs": -19.543,
+      "integrated_lufs": -20.5,
+      "longest_internal_pause_seconds": 0.05,
+      "asr": {
+        "engine": "faster-whisper via VoiceStudio /transcribe (accurate, en)",
+        "text": "I wrote this one down.",
+        "strict_word_edits": 0,
+        "normalized_word_edits": 0,
+        "expected_tokens": 5
+      },
+      "problems": []
+    }
+  },
+  "voice": "radiohost",
+  "set": "town"
+}

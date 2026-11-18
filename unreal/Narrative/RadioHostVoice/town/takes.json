@@ -1,0 +1,124 @@
+{
+  "version": 1,
+  "note_nb": "Avledet fra de ferdige WAV-filene av verify.py. Tider er sekunder i hvert klipp (tale start/slutt).",
+  "format": {
+    "sample_rate_hz": 48000,
+    "sample_format": "PCM16",
+    "channels": 1
+  },
+  "takes": {
+    "TW_first": {
+      "file": "RadioHostTownVoice/TW_first.wav",
+      "sha256": "f678fb5aec101d68e518cc042440bd6a21cdc7b778c70a080a3ae94386164312",
+      "duration_seconds": 3.96,
+      "speech_start_seconds": 0.1,
+      "speech_end_seconds": 3.8
+    },
+    "TW_again": {
+      "file": "RadioHostTownVoice/TW_again.wav",
+      "sha256": "94f170eafb5ae63a6a1ee8db58f2dee5447f78fbb3fb3ee9410e2bba602a1b82",
+      "duration_seconds": 2.1,
+      "speech_start_seconds": 0.26,
+      "speech_end_seconds": 1.9
+    },
+    "TW_calls_1": {
+      "file": "RadioHostTownVoice/TW_calls_1.wav",
+      "sha256": "7b4d3623475114b1c5364f3cd4ee71513ab5ec9a26fe5b29eabd1434f8ca6c30",
+      "duration_seconds": 2.46,
+      "speech_start_seconds": 0.08,
+      "speech_end_seconds": 2.26
+    },
+    "TW_calls_2": {
+      "file": "RadioHostTownVoice/TW_calls_2.wav",
+      "sha256": "253ca659337eba589288a46fe708e5cf2adb9963046a39b44f523871d6235e5e",
+      "duration_seconds": 3.92,
+      "speech_start_seconds": 0.28,
+      "speech_end_seconds": 3.71
+    },
+    "TW_calls_3": {
+      "file": "RadioHostTownVoice/TW_calls_3.wav",
+      "sha256": "c9d05096a2320ff6de6490688c5960c3da18e968988c5febbffd2da9a39bbe27",
+      "duration_seconds": 3.77,
+      "speech_start_seconds": 0.36,
+      "speech_end_seconds": 3.56
+    },
+    "TW_calls_4": {
+      "file": "RadioHostTownVoice/TW_calls_4.wav",
+      "sha256": "df5824d14568bf890748bdbb5b3be62fec2b0e5ca98b240b1db477a402176782",
+      "duration_seconds": 2.85,
+      "speech_start_seconds": 0.41,
+      "speech_end_seconds": 2.65
+    },
+    "TW_visitors_1": {
+      "file": "RadioHostTownVoice/TW_visitors_1.wav",
+      "sha256": "ae46fa4c402b44cb5d275f04d539ad6ea9776d6ba021145666c3c60bc8e9597a",
+      "duration_seconds": 3.28,
+      "speech_start_seconds": 0.29,
+      "speech_end_seconds": 3.07
+    },
+    "TW_visitors_2": {
+      "file": "RadioHostTownVoice/TW_visitors_2.wav",
+      "sha256": "bd54bd8d087eece85ddc71ee6017924357ae5ad0a1f2cd8698c6140fb4b8d2ad",
+      "duration_seconds": 2.05,
+      "speech_start_seconds": 0.25,
+      "speech_end_seconds": 1.85
+    },
+    "TW_tape_1": {
+      "file": "RadioHostTownVoice/TW_tape_1.wav",
+      "sha256": "b1fcf6c63ed5f20b4ca98ad40253f770b4392958ff5b0a9e95a17ab0597588ef",
+      "duration_seconds": 2.3,
+      "speech_start_seconds": 0.09,
+      "speech_end_seconds": 2.09
+    },
+    "TW_tape_2": {
+      "file": "RadioHostTownVoice/TW_tape_2.wav",
+      "sha256": "028c2483dc6ccace4c8a378040e41fefc7edaf7d59e397b894e391afd3374709",
+      "duration_seconds": 4.46,
+      "speech_start_seconds": 0.31,
+      "speech_end_seconds": 4.25
+    },
+    "TW_tape_3": {
+      "file": "RadioHostTownVoice/TW_tape_3.wav",
+      "sha256": "d7e838880864f78daebc64c27345a434688715cb52facee19af29747307117d2",
+      "duration_seconds": 2.82,
+      "speech_start_seconds": 0.27,
+      "speech_end_seconds": 2.6
+    },
+    "TW_tape_4": {
+      "file": "RadioHostTownVoice/TW_tape_4.wav",
+      "sha256": "f2b4d9983d7ff3672f2f9213dba27f1e83c910498b02af3d46bfb37e552b8a0b",
+      "duration_seconds": 1.05,
+      "speech_start_seconds": 0.08,
+      "speech_end_seconds": 0.85
+    },
+    "TW_boy_1": {
+      "file": "RadioHostTownVoice/TW_boy_1.wav",
+      "sha256": "eed91c0c99d698a507dd8dcd2e90b9e353f78d48169d7278498e1caaa431b5cb",
+      "duration_seconds": 1.13,
+      "speech_start_seconds": 0.08,
+      "speech_end_seconds": 0.92
+    },
+    "TW_boy_2": {
+      "file": "RadioHostTownVoice/TW_boy_2.wav",
+      "sha256": "51ca6f3880b4150d26bf657caf4f42e3aeff3d4c19b53e06f8162a2786277363",
+      "duration_seconds": 4.02,
+      "speech_start_seconds": 0.09,
+      "speech_end_seconds": 3.8
+    },
+    "TW_boy_3": {
+      "file": "RadioHostTownVoice/TW_boy_3.wav",
+      "sha256": "d28a239428b71ea5c9193b518d520e233805c7b05a0cb6fa24b9403465aa324a",
+      "duration_seconds": 1.88,
+      "speech_start_seconds": 0.08,
+      "speech_end_seconds": 1.68
+    },
+    "TW_boy_4": {
+      "file": "RadioHostTownVoice/TW_boy_4.wav",
+      "sha256": "6fab2a6824b8f59157efe8710ddd723f6b2cee55496679f96ed853739e12cd16",
+      "duration_seconds": 1.52,
+      "speech_start_seconds": 0.34,
+      "speech_end_seconds": 1.32
+    }
+  },
+  "voice": "radiohost"
+}
