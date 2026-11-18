@@ -217,6 +217,26 @@ Required ids (add more freely):
 - **Material rows**: `emission` + `emission_strength` or `emissive` (colour) + `glow_max` both work. `uv_metres_per_repeat` is NOT read: author the UVs in metres per repeat yourself or give `uv_scale`.
 - **Late test**: `-S47Freeform -S47Relaunched -S47TownRemodel=<ids> -S47TownRemodelTest` must print `S47: town remodel test PASS`.
 
+## 4c. Look lift (18 Nov night, integration): what the game and the importer honour
+
+All optional; contracts without them read as before. `check_contract.py` accepts every field below (it ignores keys it has no rule for).
+
+| Where | Field | Honoured by | What |
+|---|---|---|---|
+| `parts[]` | `"role": "dirt"` or `"dirt": true` (on a `fixtures` part) | checker, importer, runtime | decal sheet: no collision, no shadow, never Nanite |
+| `parts[]` | `nanite`, `nanite_fallback` | importer | Nanite on/off for the part (wins over the role rule: shell, structure, stairs, interior of 1,500+ triangles), fallback share (100 % walls, 50 % furniture). A part with a translucent slot stays non-Nanite and is listed in the import report `look.nanite_blocked` |
+| `parts[]` | `vertex_dirt`, `vertex_alpha`, `displacement` | importer (look instances) | the `Dirt` colour layer is read; decal strength in vertex alpha; displaced slots (only on a Nanite part) |
+| top | `uv0_units: "m"` | importer | UV0 in metres: the look textures tile by their size in metres; absent: the row's `uv_scale` |
+| `rooms[]` | `lux`, `night_lux` | runtime (`s47.TownRemodelLightMode 1`, default) | target light level (game scale; defaults in `Config/TownRemodel/_look.json`: bright institutional 5, work 3.5, dim 2, low 1, cinema hall 0.35; night 0.4) |
+| `lights[]` | `source` [w, h] m, `radius` m, `cone` [inner, outer] deg, `kelvin`, `shadow_rank`, `flicker` (`tube`, `dying`, `neon`, `hum`), `fixture` (`troffer`, `desk`, `globe`, `canopy`, `bulkhead`, ...), `glow_slot` | runtime | the fixture's shape; one shadowed troffer per room (rank 0, else nearest the middle), at most 3 shadowed bulbs and 6 shadows per room, 1 per outside face; a `desk` point becomes a downward spot; the light and its `glow_slot` flicker together |
+| top | `fx` | NOT yet (read by nobody tonight) | Niagara anchors (NIAGARA.md) |
+| top | `look` | NOT yet | post-process boxes |
+| `anchors[]` | `part`, `slot` (e.g. the cinema `screen`), `peek_target`, `look_role`, `shadow` | accepted, not used yet | |
+
+Exterior lights (`room` `outside:*`) give 0.25 of their lumens in mode 1 (`exterior_share`). `-S47TownRemodelLightMode=0` gives the old flat shares for a before picture.
+Generated steps (`ground_links` steps): risers of at most 18 cm; a flight of three or more risers gets a 20 cm cheek wall on each side (in the walk too).
+Cinema: the two poster prints hang on `poster_n` / `poster_s` (the runtime places them; FS47CinemaPosters binds only to the old shell).
+
 ## 4b. Check it yourself before you hand over
 
 `python3 unreal/Signal47/Tools/townremodel/check_contract.py <your>.contract.json` (pure Python, no Blender; in branch `claude/town-runtime-20261118`, worktree `/home/tom/scratch-bm/wt-jeep`, run it from there: `python3 /home/tom/scratch-bm/wt-jeep/unreal/Signal47/Tools/townremodel/check_contract.py <file>`). It runs the same rules as the game's SelfTest (walker radius 0.27 flood fill over your walls, furniture, floors and stairs) and prints `PASS` or every violation. `--map out.txt` writes an ASCII plan of what the walker can reach. A worked example of a whole contract (sheriff, generated from the spec, grey-box furniture) is `Tools/townremodel/example/sheriff_example.json`, made by `example/make_sheriff_example.py`.

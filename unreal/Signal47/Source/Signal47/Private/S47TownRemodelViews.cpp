@@ -25,6 +25,13 @@
 #include "Misc/Paths.h"
 #include "TimerManager.h"
 #include "UnrealClient.h"
+#include "Misc/FileHelper.h"
+#include "RenderTimer.h"
+#include "Misc/App.h"
+#include "DynamicRHI.h"
+#include "RHIStats.h"
+#include "NiagaraComponent.h"
+#include "UObject/UObjectIterator.h"
 
 DEFINE_LOG_CATEGORY_STATIC(LogS47TownRemodelViews, Log, All);
 
@@ -52,8 +59,30 @@ namespace S47TownRemodelViewsLocal
 		double Since = 0, RequestedAt = 0, HeldClock = 0, Hold = 2.5;
 		uint64 SinceFrame = 0;
 		bool bDone = false, bExit = true, bListed = false, bHadCinematic = false, bPrevCinematic = false, bTurned = false;
-		FTimerHandle Timer;
-	};
+			FTimerHandle Timer;
+			// Look lift (18 Nov): the numbers of each view, sampled over the last second of its settling (one row per picture in perf.json).
+			double SumFrame = 0, SumGame = 0, SumDraw = 0, SumGpu = 0, WorstFrame = 0; uint64 LastFrame = 0; int32 Samples = 0;
+			TArray<FString> Rows;
+		};
+		constexpr double PerfWindow = 1.0;
+		FString PerfRow(FState& S, const FString& Name)
+		{
+			FTextureMemoryStats Memory; if (GDynamicRHI) RHIGetTextureMemoryStats(Memory);
+			const double N = FMath::Max(S.Samples, 1);
+			int32 Lit = 0, Shadowed = 0, Glows = 0; FString Per;
+			for (const S47TownRemodel::FLightCount& C : S47TownRemodel::LightCounts())
+			{
+				Lit += C.Lit; Shadowed += C.Shadowed; Glows += C.Glows;
+				Per += FString::Printf(TEXT("%s\"%s\": [%d, %d, %d]"), Per.IsEmpty() ? TEXT("") : TEXT(", "), *C.Id, C.Lit, C.Shadowed, C.Glows);
+			}
+			int32 Fx = 0; for (TObjectIterator<UNiagaraComponent> It; It; ++It) if (It->IsActive() && It->GetWorld() && It->GetWorld()->IsGameWorld()) ++Fx;
+			const FString Row = FString::Printf(TEXT("{\"view\": \"%s\", \"samples\": %d, \"frame_ms\": %.2f, \"worst_ms\": %.2f, \"game_ms\": %.2f, \"draw_ms\": %.2f, \"gpu_ms\": %.2f, \"tex_streaming_mb\": %lld, \"tex_nonstreaming_mb\": %lld, \"pool_mb\": %lld, \"dedicated_mb\": %lld, \"lights_lit\": %d, \"lights_shadowed\": %d, \"glows\": %d, \"niagara_active\": %d, \"per_building\": {%s}}"),
+				*Name, S.Samples, S.SumFrame / N, S.WorstFrame, S.SumGame / N, S.SumDraw / N, S.SumGpu / N,
+				(long long)(Memory.StreamingMemorySize / (1024 * 1024)), (long long)(Memory.NonStreamingMemorySize / (1024 * 1024)), (long long)(Memory.TexturePoolSize / (1024 * 1024)), (long long)(Memory.DedicatedVideoMemory / (1024 * 1024)),
+				Lit, Shadowed, Glows, Fx, *Per);
+			S.SumFrame = S.SumGame = S.SumDraw = S.SumGpu = S.WorstFrame = 0; S.Samples = 0;
+			return Row;
+		}
 	void Hold(US47Main* M, bool bOn) { M->bPausedByMenu = bOn; M->Story->SetPaused(bOn); }
 	// Forward to Hour: never back, and not round the clock when only a few minutes past it.
 	void AdvanceTo(FS47FreeformSession& F, double Hour)
@@ -85,6 +114,7 @@ void S47BeginTownRemodelViews(AS47Web* W)
 			Web->GetWorldTimerManager().ClearTimer(State->Timer);
 			STV::Hold(M, false);
 			if (State->bHadCinematic) M->Story->SetCinematic(State->bPrevCinematic);
+			if (!State->Rows.IsEmpty()) FFileHelper::SaveStringToFile(TEXT("[\n") + FString::Join(State->Rows, TEXT(",\n")) + TEXT("\n]\n"), *(State->Dir / TEXT("perf.json")));
 			if (bPass) { UE_LOG(LogS47TownRemodelViews, Display, TEXT("S47: town remodel views PASS %d pictures in %s; camera fixtures only"), State->Views.Num(), *State->Dir); }
 			else { UE_LOG(LogS47TownRemodelViews, Error, TEXT("S47: town remodel views FAIL %s"), *Why); }
 			if (State->bExit) { if (bPass) FPlatformMisc::RequestExit(false); else FPlatformMisc::RequestExitWithStatus(false, 1); }
@@ -178,7 +208,8 @@ void S47BeginTownRemodelViews(AS47Web* W)
 			// (the first view of an area and the first after the hour has moved take longer: streaming, the sky, Lumen)
 			const bool bHourMoved = State->Index == 0 || State->Views[State->Index - 1].Hour != V.Hour;
 			// (the very first: the area's title card and the shaders too)
-			State->Hold = State->Index == 0 ? 16.0 : bAreaChanged || bHourMoved ? 6.0 : 2.0; State->Since = Now; State->SinceFrame = GFrameCounter;
+			State->Hold = (State->Index == 0 ? 16.0 : bAreaChanged || bHourMoved ? 6.0 : 2.0) + STV::PerfWindow; State->Since = Now; State->SinceFrame = GFrameCounter;
+			State->Samples = 0; State->SumFrame = State->SumGame = State->SumDraw = State->SumGpu = State->WorstFrame = 0;
 			State->Phase = STV::EPhase::Settle;
 			UE_LOG(LogS47TownRemodelViews, Display, TEXT("S47: town remodel view %02d %s placed at %.2f %.2f (asked %.2f %.2f), floor %.3f%s, clock %s"), State->Index + 1, *V.Name,
 				M->Player->Pos.X, M->Player->Pos.Z, V.Feet.X, V.Feet.Z, M->Player->FloorY,
@@ -193,6 +224,15 @@ void S47BeginTownRemodelViews(AS47Web* W)
 			State->HeldClock = Ses->Clock(); State->Since = Now; State->SinceFrame = GFrameCounter;
 			return;
 		}
+		// (the timer ticks at 0.1 s; each tick reads the frame just drawn: the engine's own frame, game, draw and GPU times)
+		if (Now - State->Since >= State->Hold - STV::PerfWindow && GFrameCounter != State->LastFrame)
+		{
+			State->LastFrame = GFrameCounter;
+			const double Frame = FApp::GetDeltaTime() * 1000;
+			State->SumFrame += Frame; State->WorstFrame = FMath::Max(State->WorstFrame, Frame);
+			State->SumGame += FPlatformTime::ToMilliseconds(GGameThreadTime); State->SumDraw += FPlatformTime::ToMilliseconds(GRenderThreadTime);
+			State->SumGpu += FPlatformTime::ToMilliseconds(RHIGetGPUFrameCycles()); ++State->Samples;
+		}
 		if (Now - State->Since < State->Hold || GFrameCounter - State->SinceFrame < STV::SettleFrames) return;
 		const FString Name = FString::Printf(TEXT("%03d-%s.png"), State->Index + 1, *V.Name);
 		const FString File = State->Dir / Name;
@@ -202,6 +242,8 @@ void S47BeginTownRemodelViews(AS47Web* W)
 		FScreenshotRequest::RequestScreenshot(File, true, false); // (with the interface, as the other tours: the proven path; the cinematic hold keeps the HUD out)
 		UE_LOG(LogS47TownRemodelViews, Display, TEXT("S47: town remodel picture %s clock=%s eye=%.2f,%.2f,%.2f yaw=%.3f pitch=%.3f"), *Name, *M->Story->ClockText(),
 			M->Player->Pos.X, M->Player->FloorY + M->Player->Eye, M->Player->Pos.Z, M->Player->Yaw, M->Player->Pitch);
+		State->Rows.Add(STV::PerfRow(*State, V.Name));
+		UE_LOG(LogS47TownRemodelViews, Display, TEXT("S47: town remodel perf %s"), *State->Rows.Last());
 		State->Pending = File; State->RequestedAt = Now;
 		State->Phase = STV::EPhase::Shot;
 	}, .1f, true);

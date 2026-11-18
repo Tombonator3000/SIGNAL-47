@@ -1,0 +1,50 @@
+{
+ "_doc": "LOOK-LIFT-20261118 (LUMEN.md 2, recalibrated 18 Nov 22:05 and again 22:50 after the lead's review: each room near its old flat-mode level so it keeps the modellers' look): target light level per rebuilt room in the game's scale, reached with every lamp of the room on. S47TownRemodel, s47.TownRemodelLightMode 1: factor = lux * area / (0.5 * all the room's lumens), clamped 0.01..1; a lamp left on alone gives its share. Old flat mode for comparison: sheriff 5.0, radio white rooms 4.7, radio control 5.9, feed shop 1.8, cinema foyer 2.1, hall 1.9. A contract's rooms[].lux / night_lux win over this file. exterior_share: lights outside give this share of their contract lumens (old flat mode 0.10). exterior_spot_share: outside spots (sign goosenecks, uplights) give this share instead.",
+ "exterior_share": 0.12,
+ "lux_by_kind": {
+  "public": 3.0,
+  "staff": 3.0,
+  "service": 2.0,
+  "corridor": 2.5,
+  "stairs": 2.0,
+  "wc": 2.0
+ },
+ "lux": {
+  "sheriff": {
+   "*": 3.5,
+   "wc": 2.0
+  },
+  "radio": {
+   "reception": 3.5,
+   "staff": 3.5,
+   "archive": 3.0,
+   "equipment": 3.0,
+   "control": 4.5,
+   "studio": 4.0,
+   "wc": 2.0
+  },
+  "feed": {
+   "shop": 2.6,
+   "office": 2.2,
+   "packing": 2.6,
+   "staff": 2.2,
+   "store": 1.6,
+   "bay": 1.6,
+   "wc": 2.0
+  },
+  "cinema": {
+   "foyer": 2.6,
+   "ticket": 2.6,
+   "kiosk": 2.6,
+   "booth": 1.6,
+   "hall": 1.9
+  }
+ },
+ "exterior_spot_share": 0.015,
+ "film": {
+  "_doc": "The Plaza's screen (anchor kind screen, glow group show): FS47TvProgramme frame pack Content/WebData/tv/<pack>.s47tv + Audio/Raw/tv/<pack>.wav, staged by hand from ~/Assets/cinema-film (Teenagers from Outer Space, 1959, US public domain by non-renewal; one Copyright Office renewal lookup still pending: see ~/Assets/cinema-film/README.md). Empty pack or no staged files: the screen stays white. Only while the house is open.",
+  "pack": "cinema_saucer_arrival_c",
+  "level": 0.5,
+  "room": "hall"
+ }
+}

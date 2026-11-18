@@ -30,9 +30,11 @@ namespace
 			return uint32(Bytes[At]) | (uint32(Bytes[At+1]) << 8) | (uint32(Bytes[At+2]) << 16) | (uint32(Bytes[At+3]) << 24);
 		}
 		double Length() const { return Fps ? double(Offsets.Num() - 1) / Fps : 0; }
-		FProgramme()
+		FString Name;
+		explicit FProgramme(const FString& InName) : Name(InName)
 		{
-			const FString Path = FPaths::ProjectContentDir() / TEXT("WebData/tv/unarius.s47tv");
+			// (TOWN-LOOK 18 Nov: a set may name its own pack, the Plaza's film; every set before keeps "unarius")
+			const FString Path = FPaths::ProjectContentDir() / TEXT("WebData/tv") / (Name + TEXT(".s47tv"));
 			if (!FFileHelper::LoadFileToArray(Bytes, *Path)) return;
 			if (Bytes.Num() < 28 || Bytes.Num() > 32 * 1024 * 1024 || FMemory::Memcmp(Bytes.GetData(), "S47TV001", 8)) { Bytes.Reset(); return; }
 			const uint32 N = Read(20), Rate = Read(8);
@@ -46,39 +48,45 @@ namespace
 			}
 			if (Offsets.Last() != uint32(Bytes.Num())) { Bytes.Reset(); Offsets.Reset(); return; }
 			Fps = Rate;
-			UE_LOG(LogS47Tv, Display, TEXT("S47: Unarius TV programme ready: %u frames at %u fps, %.2f s, %d bytes"), N, Fps, Length(), Bytes.Num());
+			UE_LOG(LogS47Tv, Display, TEXT("S47: TV programme %s ready: %u frames at %u fps, %.2f s, %d bytes"), *Name, N, Fps, Length(), Bytes.Num());
 		}
 	};
-	const FProgramme& Programme() { static const FProgramme P; return P; }
+	const FProgramme& Programme(const FString& Name = TEXT("unarius"))
+	{
+		static TMap<FString, TUniquePtr<FProgramme>> Packs;
+		if (const TUniquePtr<FProgramme>* Found = Packs.Find(Name)) return **Found;
+		return *Packs.Add(Name, MakeUnique<FProgramme>(Name));
+	}
 
 	// the pictures' sound (Audio/Raw/tv), read once, used only when it is as long as the pictures
-	const TSharedPtr<FS47AudioBuffer>& ProgrammeSound()
+	const TSharedPtr<FS47AudioBuffer>& ProgrammeSound(const FString& Name = TEXT("unarius"))
 	{
-		static const TSharedPtr<FS47AudioBuffer> Sound = []
+		static TMap<FString, TSharedPtr<FS47AudioBuffer>> Sounds;
+		if (const TSharedPtr<FS47AudioBuffer>* Found = Sounds.Find(Name)) return *Found;
+		return Sounds.Add(Name, [&Name]
 		{
-			const FProgramme& P = Programme();
+			const FProgramme& P = Programme(Name);
 			TArray<uint8> Bytes;
-			if (!P.Fps || !FFileHelper::LoadFileToArray(Bytes, *(FPaths::ProjectContentDir() / TEXT("Audio/Raw/tv/unarius.wav")))) return TSharedPtr<FS47AudioBuffer>();
+			if (!P.Fps || !FFileHelper::LoadFileToArray(Bytes, *(FPaths::ProjectContentDir() / TEXT("Audio/Raw/tv") / (Name + TEXT(".wav"))))) return TSharedPtr<FS47AudioBuffer>();
 			TSharedPtr<FS47AudioBuffer> B = S47Wa::DecodeWav(Bytes);
 			if (!B.IsValid() || FMath::Abs(B->Duration() - P.Length()) > 0.05)
 			{
-				UE_LOG(LogS47Tv, Warning, TEXT("S47: Unarius TV sound not used: %.2f s against %.2f s of pictures (run Scripts/prepare-tv.py)"), B.IsValid() ? B->Duration() : 0.0, P.Length());
+				UE_LOG(LogS47Tv, Warning, TEXT("S47: TV sound %s not used: %.2f s against %.2f s of pictures (run Scripts/prepare-tv.py)"), *Name, B.IsValid() ? B->Duration() : 0.0, P.Length());
 				return TSharedPtr<FS47AudioBuffer>();
 			}
-			UE_LOG(LogS47Tv, Display, TEXT("S47: Unarius TV sound ready: %.2f s at %.0f Hz"), B->Duration(), B->SampleRate());
+			UE_LOG(LogS47Tv, Display, TEXT("S47: TV sound %s ready: %.2f s at %.0f Hz"), *Name, B->Duration(), B->SampleRate());
 			return B;
-		}();
-		return Sound;
+		}());
 	}
 }
 
 FS47TvProgramme::~FS47TvProgramme() { Silence(); }
 
-bool FS47TvProgramme::Available() const { return bSign || Programme().Fps != 0; }
+bool FS47TvProgramme::Available() const { return bSign || Programme(Pack).Fps != 0; }
 bool FS47TvProgramme::HasSound() const { return SoundBuffer().IsValid(); }
-double FS47TvProgramme::Length() const { return TestLength > 0 ? TestLength : bSign ? SIGN_OFF : Programme().Length(); }
-double FS47TvProgramme::Fps() const { return bSign ? FLAG_FPS : Programme().Fps; }
-TSharedPtr<FS47AudioBuffer> FS47TvProgramme::SoundBuffer() const { return TestSound.IsValid() ? TestSound : bSign ? Anthem() : Available() ? ProgrammeSound() : nullptr; }
+double FS47TvProgramme::Length() const { return TestLength > 0 ? TestLength : bSign ? SIGN_OFF : Programme(Pack).Length(); }
+double FS47TvProgramme::Fps() const { return bSign ? FLAG_FPS : Programme(Pack).Fps; }
+TSharedPtr<FS47AudioBuffer> FS47TvProgramme::SoundBuffer() const { return TestSound.IsValid() ? TestSound : bSign ? Anthem() : Available() ? ProgrammeSound(Pack) : nullptr; }
 
 void FS47TvProgramme::Tune(bool bSignOff, double At)
 {
@@ -98,7 +106,7 @@ double FS47TvProgramme::Wrap(double Seconds) const
 int32 FS47TvProgramme::FrameIndex() const
 {
 	if (bSign) return int32(Wrap(Time) * FLAG_FPS);
-	const FProgramme& P = Programme();
+	const FProgramme& P = Programme(Pack);
 	if (!P.Fps) return -1;
 	return FMath::Clamp(int32(Wrap(Time) * P.Fps), 0, P.Offsets.Num() - 2);
 }
@@ -144,7 +152,7 @@ void FS47TvProgramme::Fit(const TArray<FColor>& Src, int32 Sw, int32 Sh, TArray<
 
 bool FS47TvProgramme::Frame(TArray<FColor>& Out, int32 Width, int32 Height, double Aspect)
 {
-	const FProgramme& P = Programme();
+	const FProgramme& P = Programme(Pack);
 	if ((!bSign && !P.Fps) || Width <= 0 || Height <= 0) return false;
 	const int32 Index = FrameIndex();
 	if (bSign && Index != LastFrame)

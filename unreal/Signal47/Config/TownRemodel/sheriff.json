@@ -1,0 +1,5188 @@
+{
+ "version": 1,
+ "id": "sheriff",
+ "title": "Sheriff's substation",
+ "revision": "r3",
+ "closed_entry": "E3",
+ "uv0_units": "m",
+ "fx": [
+  {
+   "id": "moths_e1",
+   "kind": "moths",
+   "light": "lamp_e1"
+  },
+  {
+   "id": "moths_e2",
+   "kind": "moths",
+   "light": "lamp_e2"
+  },
+  {
+   "id": "moths_e3",
+   "kind": "moths",
+   "light": "lamp_e3"
+  },
+  {
+   "id": "coffee_steam",
+   "kind": "steam",
+   "at": [
+    -1.3,
+    1.1,
+    1.18
+   ],
+   "room": "corridor",
+   "note": "over the percolator in the break corner (use spot coffee)"
+  },
+  {
+   "id": "dispatch_haze",
+   "kind": "haze",
+   "at": [
+    -1.48,
+    -7.65,
+    0.84
+   ],
+   "room": "dispatch",
+   "note": "the ashtray on the dispatch desk"
+  },
+  {
+   "id": "ac_drip",
+   "kind": "drip",
+   "at": [
+    -6.9,
+    -8.97,
+    2.24
+   ],
+   "extent": [
+    0.05,
+    0.05,
+    2.24
+   ],
+   "note": "condensate under the wall AC on the south wall (stain sheet below it)"
+  },
+  {
+   "id": "teletype_paper",
+   "kind": "paper",
+   "part": "SM_TR_Sheriff_Paper",
+   "at": [
+    -0.62,
+    -7.66,
+    0.975
+   ],
+   "room": "dispatch",
+   "note": "paper tail of the teletype, pivot at the platen"
+  }
+ ],
+ "ground_props": [
+  {
+   "id": "trash_drum",
+   "part": "SM_TR_Sheriff_Ground_Drum",
+   "at": [
+    -17.05,
+    -3.7
+   ],
+   "yaw_deg": 0.0,
+   "rect": [
+    -17.35,
+    -16.75,
+    -4.0,
+    -3.4
+   ]
+  },
+  {
+   "id": "vehicles_sign",
+   "part": "SM_TR_Sheriff_Ground_Sign",
+   "at": [
+    0.4,
+    -2.2
+   ],
+   "yaw_deg": 0.0,
+   "rect": [
+    0.36,
+    0.46,
+    -2.45,
+    -1.95
+   ]
+  }
+ ],
+ "frame": {
+  "root_world_three_m": [
+   7984,
+   7.192696,
+   2106
+  ],
+  "front": 1,
+  "spec_to_local": "bx=-Ys/100; by=7.4-Xs/100 (mirrored)"
+ },
+ "footprint": [
+  -16.0,
+  0.0,
+  -8.6,
+  7.4
+ ],
+ "height": 4.0,
+ "hours": [
+  8.0,
+  18.0
+ ],
+ "skirt_bottom": -2.0,
+ "parts": [
+  {
+   "name": "SM_TR_Sheriff_Shell",
+   "role": "shell",
+   "fbx": "SM_TR_Sheriff_Shell.fbx",
+   "lods": [
+    "SM_TR_Sheriff_Shell_LOD1.fbx",
+    "SM_TR_Sheriff_Shell_LOD2.fbx"
+   ],
+   "materials": [
+    "M_TR_Sheriff_Stucco",
+    "M_TR_Sheriff_Plaster",
+    "M_TR_Sheriff_Concrete",
+    "M_TR_Sheriff_StuccoTrim",
+    "M_TR_Sheriff_RoofTar",
+    "M_TR_Sheriff_MetalSwatch"
+   ],
+   "triangles": 4280,
+   "lod_triangles": [
+    1414,
+    790
+   ],
+   "triangles_degenerate": 0,
+   "bounds_local_m": [
+    [
+     -17.3,
+     -8.66,
+     -2.0
+    ],
+    [
+     1.6,
+     8.7,
+     4.0
+    ]
+   ],
+   "collision": "complex",
+   "uv_layers": [
+    "UVMap",
+    "Lightmap"
+   ],
+   "ucx": 55,
+   "nanite": true,
+   "vertex_dirt": true
+  },
+  {
+   "name": "SM_TR_Sheriff_Exterior",
+   "role": "fixtures",
+   "fbx": "SM_TR_Sheriff_Exterior.fbx",
+   "lods": [
+    "SM_TR_Sheriff_Exterior_LOD1.fbx"
+   ],
+   "materials": [
+    "M_TR_Sheriff_MetalSwatch",
+    "M_TR_Sheriff_DarkWood",
+    "M_TR_Sheriff_EquipGrey",
+    "M_TR_Sheriff_Plastic",
+    "M_TR_Sheriff_Prints",
+    "M_TR_Sheriff_Concrete"
+   ],
+   "triangles": 12892,
+   "lod_triangles": [
+    11283
+   ],
+   "triangles_degenerate": 0,
+   "bounds_local_m": [
+    [
+     -16.75,
+     -8.99,
+     -0.3
+    ],
+    [
+     1.4377,
+     7.614,
+     9.85
+    ]
+   ],
+   "collision": "none",
+   "uv_layers": [
+    "UVMap",
+    "Lightmap"
+   ],
+   "ucx": 0,
+   "nanite": false,
+   "note": "windows, welded grilles, door frames, sign, roof and service gear: thin, not Nanite"
+  },
+  {
+   "name": "SM_TR_Sheriff_Structure",
+   "role": "structure",
+   "fbx": "SM_TR_Sheriff_Structure.fbx",
+   "lods": [
+    "SM_TR_Sheriff_Structure_LOD1.fbx",
+    "SM_TR_Sheriff_Structure_LOD2.fbx"
+   ],
+   "materials": [
+    "M_TR_Sheriff_Plaster",
+    "M_TR_Sheriff_FloorVCTTan",
+    "M_TR_Sheriff_CeilingTile",
+    "M_TR_Sheriff_FloorConcrete",
+    "M_TR_Sheriff_Plastic",
+    "M_TR_Sheriff_FloorVCT",
+    "M_TR_Sheriff_FloorTile"
+   ],
+   "triangles": 679,
+   "lod_triangles": [
+    244,
+    206
+   ],
+   "triangles_degenerate": 0,
+   "bounds_local_m": [
+    [
+     -16.0,
+     -8.3,
+     0.0
+    ],
+    [
+     -0.0,
+     7.4,
+     3.2
+    ]
+   ],
+   "collision": "complex",
+   "uv_layers": [
+    "UVMap",
+    "Lightmap"
+   ],
+   "ucx": 23,
+   "nanite": true,
+   "vertex_dirt": true
+  },
+  {
+   "name": "SM_TR_Sheriff_Structure_Trim",
+   "role": "structure",
+   "fbx": "SM_TR_Sheriff_Structure_Trim.fbx",
+   "lods": [
+    "SM_TR_Sheriff_Structure_Trim_LOD1.fbx",
+    "SM_TR_Sheriff_Structure_Trim_LOD2.fbx"
+   ],
+   "materials": [
+    "M_TR_Sheriff_Plastic",
+    "M_TR_Sheriff_MetalSwatch",
+    "M_TR_Sheriff_DarkWood",
+    "M_TR_Sheriff_WoodPanel",
+    "M_TR_Sheriff_PlasterDado",
+    "M_TR_Sheriff_BlockPaint",
+    "M_TR_Sheriff_FloorTile",
+    "M_TR_Sheriff_DeskWood"
+   ],
+   "triangles": 9831,
+   "lod_triangles": [
+    2832,
+    1386
+   ],
+   "triangles_degenerate": 0,
+   "bounds_local_m": [
+    [
+     -15.704,
+     -8.304,
+     0.0
+    ],
+    [
+     -0.296,
+     7.104,
+     2.85
+    ]
+   ],
+   "collision": "complex",
+   "uv_layers": [
+    "UVMap",
+    "Lightmap"
+   ],
+   "ucx": 0,
+   "nanite": true,
+   "vertex_dirt": true
+  },
+  {
+   "name": "SM_TR_Sheriff_Glass",
+   "role": "glass",
+   "fbx": "SM_TR_Sheriff_Glass.fbx",
+   "lods": [],
+   "materials": [
+    "M_TR_Sheriff_Glass",
+    "M_TR_Sheriff_WireGlass"
+   ],
+   "triangles": 292,
+   "lod_triangles": [],
+   "triangles_degenerate": 0,
+   "bounds_local_m": [
+    [
+     -15.865,
+     -8.83,
+     0.72
+    ],
+    [
+     -0.135,
+     7.265,
+     2.105
+    ]
+   ],
+   "collision": "none",
+   "uv_layers": [
+    "UVMap",
+    "Lightmap"
+   ],
+   "ucx": 0,
+   "nanite": false
+  },
+  {
+   "name": "SM_TR_Sheriff_Dirt",
+   "role": "fixtures",
+   "fbx": "SM_TR_Sheriff_Dirt.fbx",
+   "lods": [],
+   "materials": [
+    "M_TR_Sheriff_StuccoJoint",
+    "M_TR_Sheriff_StainDecal",
+    "M_TR_Sheriff_CeilingStain",
+    "M_TR_Sheriff_Scuff",
+    "M_TR_Sheriff_Traffic"
+   ],
+   "triangles": 436,
+   "lod_triangles": [],
+   "triangles_degenerate": 0,
+   "bounds_local_m": [
+    [
+     -16.0045,
+     -8.6045,
+     0.0
+    ],
+    [
+     0.0045,
+     7.4045,
+     3.6
+    ]
+   ],
+   "collision": "none",
+   "uv_layers": [
+    "UVMap",
+    "Lightmap"
+   ],
+   "ucx": 0,
+   "nanite": false,
+   "dirt": true,
+   "look_role": "dirt",
+   "shadow": false,
+   "vertex_alpha": true
+  },
+  {
+   "name": "SM_TR_Sheriff_Fixtures",
+   "role": "fixtures",
+   "fbx": "SM_TR_Sheriff_Fixtures.fbx",
+   "lods": [
+    "SM_TR_Sheriff_Fixtures_LOD1.fbx"
+   ],
+   "materials": [
+    "M_TR_Sheriff_Plastic",
+    "M_TR_Sheriff_GlowReception",
+    "M_TR_Sheriff_GlowCorridor",
+    "M_TR_Sheriff_GlowCorridorBad",
+    "M_TR_Sheriff_GlowDispatch",
+    "M_TR_Sheriff_GlowOffice",
+    "M_TR_Sheriff_GlowRecords",
+    "M_TR_Sheriff_GlowWC",
+    "M_TR_Sheriff_MetalSwatch",
+    "M_TR_Sheriff_EquipGrey",
+    "M_TR_Sheriff_DeskLampOffice",
+    "M_TR_Sheriff_DeskLampNight",
+    "M_TR_Sheriff_DeskLampRecords",
+    "M_TR_Sheriff_DoorLampGlow",
+    "M_TR_Sheriff_SignLampGlow",
+    "M_TR_Sheriff_PilotGlow",
+    "M_TR_Sheriff_PilotGreen",
+    "M_TR_Sheriff_LineLamp",
+    "M_TR_Sheriff_MeterGlow"
+   ],
+   "triangles": 3754,
+   "lod_triangles": [
+    2982
+   ],
+   "triangles_degenerate": 0,
+   "bounds_local_m": [
+    [
+     -16.1814,
+     -8.1808,
+     0.3593
+    ],
+    [
+     0.73,
+     7.5814,
+     3.9725
+    ]
+   ],
+   "collision": "none",
+   "uv_layers": [
+    "UVMap",
+    "Lightmap"
+   ],
+   "ucx": 0,
+   "nanite": false
+  },
+  {
+   "name": "SM_TR_Sheriff_Interior_Reception",
+   "role": "interior",
+   "fbx": "SM_TR_Sheriff_Interior_Reception.fbx",
+   "lods": [
+    "SM_TR_Sheriff_Interior_Reception_LOD1.fbx",
+    "SM_TR_Sheriff_Interior_Reception_LOD2.fbx"
+   ],
+   "materials": [
+    "M_TR_Sheriff_WoodPanel",
+    "M_TR_Sheriff_DarkWood",
+    "M_TR_Sheriff_DeskWood",
+    "M_TR_Sheriff_Plastic",
+    "M_TR_Sheriff_MetalSwatch",
+    "M_TR_Sheriff_Upholstery",
+    "M_TR_Sheriff_Prints",
+    "M_TR_Sheriff_Cork",
+    "M_TR_Sheriff_EquipGrey",
+    "M_TR_Sheriff_BinderSpines"
+   ],
+   "triangles": 12600,
+   "lod_triangles": [
+    3823,
+    1329
+   ],
+   "triangles_degenerate": 0,
+   "bounds_local_m": [
+    [
+     -7.925,
+     1.455,
+     0.0
+    ],
+    [
+     -0.21,
+     7.12,
+     2.478
+    ]
+   ],
+   "collision": "complex",
+   "uv_layers": [
+    "UVMap",
+    "Lightmap"
+   ],
+   "ucx": 0,
+   "nanite": true,
+   "vertex_dirt": true
+  },
+  {
+   "name": "SM_TR_Sheriff_Interior_Corridor",
+   "role": "interior",
+   "fbx": "SM_TR_Sheriff_Interior_Corridor.fbx",
+   "lods": [
+    "SM_TR_Sheriff_Interior_Corridor_LOD1.fbx",
+    "SM_TR_Sheriff_Interior_Corridor_LOD2.fbx"
+   ],
+   "materials": [
+    "M_TR_Sheriff_EquipGrey",
+    "M_TR_Sheriff_MetalSwatch",
+    "M_TR_Sheriff_Plastic",
+    "M_TR_Sheriff_FloorTile",
+    "M_TR_Sheriff_WoodPanel",
+    "M_TR_Sheriff_Upholstery",
+    "M_TR_Sheriff_DarkWood",
+    "M_TR_Sheriff_DeskWood",
+    "M_TR_Sheriff_Cork",
+    "M_TR_Sheriff_Prints"
+   ],
+   "triangles": 10426,
+   "lod_triangles": [
+    4487,
+    1230
+   ],
+   "triangles_degenerate": 0,
+   "bounds_local_m": [
+    [
+     -15.7,
+     -2.585,
+     -0.0002
+    ],
+    [
+     -0.21,
+     1.329,
+     2.628
+    ]
+   ],
+   "collision": "complex",
+   "uv_layers": [
+    "UVMap",
+    "Lightmap"
+   ],
+   "ucx": 0,
+   "nanite": true,
+   "vertex_dirt": true
+  },
+  {
+   "name": "SM_TR_Sheriff_Interior_Dispatch",
+   "role": "interior",
+   "fbx": "SM_TR_Sheriff_Interior_Dispatch.fbx",
+   "lods": [
+    "SM_TR_Sheriff_Interior_Dispatch_LOD1.fbx",
+    "SM_TR_Sheriff_Interior_Dispatch_LOD2.fbx"
+   ],
+   "materials": [
+    "M_TR_Sheriff_MetalSwatch",
+    "M_TR_Sheriff_Upholstery",
+    "M_TR_Sheriff_DarkWood",
+    "M_TR_Sheriff_EquipGrey",
+    "M_TR_Sheriff_Plastic",
+    "M_TR_Sheriff_DeskWood",
+    "M_TR_Sheriff_WoodPanel",
+    "M_TR_Sheriff_Prints",
+    "M_TR_Sheriff_BinderSpines"
+   ],
+   "triangles": 9688,
+   "lod_triangles": [
+    3546,
+    922
+   ],
+   "triangles_degenerate": 0,
+   "bounds_local_m": [
+    [
+     -7.925,
+     -8.3,
+     -0.0002
+    ],
+    [
+     -0.21,
+     -2.675,
+     2.85
+    ]
+   ],
+   "collision": "complex",
+   "uv_layers": [
+    "UVMap",
+    "Lightmap"
+   ],
+   "ucx": 0,
+   "nanite": true,
+   "vertex_dirt": true
+  },
+  {
+   "name": "SM_TR_Sheriff_Interior_Office",
+   "role": "interior",
+   "fbx": "SM_TR_Sheriff_Interior_Office.fbx",
+   "lods": [
+    "SM_TR_Sheriff_Interior_Office_LOD1.fbx",
+    "SM_TR_Sheriff_Interior_Office_LOD2.fbx"
+   ],
+   "materials": [
+    "M_TR_Sheriff_DeskWood",
+    "M_TR_Sheriff_DarkWood",
+    "M_TR_Sheriff_MetalSwatch",
+    "M_TR_Sheriff_Upholstery",
+    "M_TR_Sheriff_Plastic",
+    "M_TR_Sheriff_Prints",
+    "M_TR_Sheriff_EquipGrey",
+    "M_TR_Sheriff_WoodPanel",
+    "M_TR_Sheriff_BinderSpines",
+    "M_TR_Sheriff_Mirror"
+   ],
+   "triangles": 13542,
+   "lod_triangles": [
+    4465,
+    1334
+   ],
+   "triangles_degenerate": 0,
+   "bounds_local_m": [
+    [
+     -15.79,
+     -8.39,
+     -0.0
+    ],
+    [
+     -8.05,
+     -2.694,
+     2.284
+    ]
+   ],
+   "collision": "complex",
+   "uv_layers": [
+    "UVMap",
+    "Lightmap"
+   ],
+   "ucx": 0,
+   "nanite": true,
+   "vertex_dirt": true
+  },
+  {
+   "name": "SM_TR_Sheriff_Interior_Records",
+   "role": "interior",
+   "fbx": "SM_TR_Sheriff_Interior_Records.fbx",
+   "lods": [
+    "SM_TR_Sheriff_Interior_Records_LOD1.fbx",
+    "SM_TR_Sheriff_Interior_Records_LOD2.fbx"
+   ],
+   "materials": [
+    "M_TR_Sheriff_EquipGrey",
+    "M_TR_Sheriff_MetalSwatch",
+    "M_TR_Sheriff_Plastic",
+    "M_TR_Sheriff_FolderTabs",
+    "M_TR_Sheriff_BinderSpines",
+    "M_TR_Sheriff_Prints",
+    "M_TR_Sheriff_DeskWood",
+    "M_TR_Sheriff_DarkWood"
+   ],
+   "triangles": 15689,
+   "lod_triangles": [
+    3987,
+    1722
+   ],
+   "triangles_degenerate": 0,
+   "bounds_local_m": [
+    [
+     -15.7,
+     1.477,
+     0.0
+    ],
+    [
+     -8.075,
+     7.1,
+     2.1
+    ]
+   ],
+   "collision": "complex",
+   "uv_layers": [
+    "UVMap",
+    "Lightmap"
+   ],
+   "ucx": 0,
+   "nanite": true,
+   "vertex_dirt": true
+  },
+  {
+   "name": "SM_TR_Sheriff_Interior_Dispatch_Hero",
+   "role": "interior",
+   "fbx": "SM_TR_Sheriff_Interior_Dispatch_Hero.fbx",
+   "lods": [
+    "SM_TR_Sheriff_Interior_Dispatch_Hero_LOD1.fbx",
+    "SM_TR_Sheriff_Interior_Dispatch_Hero_LOD2.fbx"
+   ],
+   "materials": [
+    "M_TR_Sheriff_Plastic",
+    "M_TR_Sheriff_EquipGrey",
+    "M_TR_Sheriff_MetalSwatch",
+    "M_TR_Sheriff_DarkWood",
+    "M_TR_Sheriff_Upholstery"
+   ],
+   "triangles": 3278,
+   "lod_triangles": [
+    1562,
+    256
+   ],
+   "triangles_degenerate": 0,
+   "bounds_local_m": [
+    [
+     -3.904,
+     -8.3,
+     0.0
+    ],
+    [
+     -1.296,
+     -7.446,
+     1.7705
+    ]
+   ],
+   "collision": "complex",
+   "uv_layers": [
+    "UVMap",
+    "Lightmap"
+   ],
+   "ucx": 0,
+   "nanite": true,
+   "vertex_dirt": true,
+   "hero": true
+  },
+  {
+   "name": "SM_TR_Sheriff_Paper",
+   "role": "fixtures",
+   "fbx": "SM_TR_Sheriff_Paper.fbx",
+   "lods": [],
+   "materials": [
+    "M_TR_Sheriff_Plastic"
+   ],
+   "triangles": 24,
+   "lod_triangles": [],
+   "triangles_degenerate": 0,
+   "bounds_local_m": [
+    [
+     -0.21,
+     -0.61,
+     -0.955
+    ],
+    [
+     0.165,
+     0.108,
+     0.185
+    ]
+   ],
+   "collision": "none",
+   "uv_layers": [
+    "UVMap",
+    "Lightmap"
+   ],
+   "ucx": 0,
+   "pivot_local": [
+    -0.62,
+    -7.66,
+    0.975
+   ],
+   "nanite": false,
+   "fx": "paper"
+  },
+  {
+   "name": "SM_TR_Sheriff_Door_E1_L",
+   "role": "door",
+   "fbx": "SM_TR_Sheriff_Door_E1_L.fbx",
+   "lods": [],
+   "materials": [
+    "M_TR_Sheriff_EntryWood",
+    "M_TR_Sheriff_Glass",
+    "M_TR_Sheriff_MetalSwatch",
+    "M_TR_Sheriff_Scuff"
+   ],
+   "triangles": 1134,
+   "lod_triangles": [],
+   "triangles_degenerate": 0,
+   "bounds_local_m": [
+    [
+     -0.0897,
+     -0.009,
+     0.016
+    ],
+    [
+     0.085,
+     0.747,
+     2.196
+    ]
+   ],
+   "collision": "complex",
+   "uv_layers": [
+    "UVMap",
+    "Lightmap"
+   ],
+   "ucx": 0,
+   "pivot_local": [
+    -0.255,
+    3.65,
+    0.0
+   ],
+   "nanite": false,
+   "vertex_alpha": true
+  },
+  {
+   "name": "SM_TR_Sheriff_Door_E1_R",
+   "role": "door",
+   "fbx": "SM_TR_Sheriff_Door_E1_R.fbx",
+   "lods": [],
+   "materials": [
+    "M_TR_Sheriff_EntryWood",
+    "M_TR_Sheriff_Glass",
+    "M_TR_Sheriff_MetalSwatch",
+    "M_TR_Sheriff_Scuff"
+   ],
+   "triangles": 1318,
+   "lod_triangles": [],
+   "triangles_degenerate": 0,
+   "bounds_local_m": [
+    [
+     -0.091,
+     -0.747,
+     0.016
+    ],
+    [
+     0.085,
+     0.009,
+     2.196
+    ]
+   ],
+   "collision": "complex",
+   "uv_layers": [
+    "UVMap",
+    "Lightmap"
+   ],
+   "ucx": 0,
+   "pivot_local": [
+    -0.255,
+    5.15,
+    0.0
+   ],
+   "nanite": false,
+   "vertex_alpha": true
+  },
+  {
+   "name": "SM_TR_Sheriff_Door_D1",
+   "role": "door",
+   "fbx": "SM_TR_Sheriff_Door_D1.fbx",
+   "lods": [],
+   "materials": [
+    "M_TR_Sheriff_DoorWood",
+    "M_TR_Sheriff_WireGlass",
+    "M_TR_Sheriff_DarkWood",
+    "M_TR_Sheriff_MetalSwatch",
+    "M_TR_Sheriff_Scuff"
+   ],
+   "triangles": 442,
+   "lod_triangles": [],
+   "triangles_degenerate": 0,
+   "bounds_local_m": [
+    [
+     -0.009,
+     -0.0925,
+     0.016
+    ],
+    [
+     1.197,
+     0.0925,
+     2.196
+    ]
+   ],
+   "collision": "complex",
+   "uv_layers": [
+    "UVMap",
+    "Lightmap"
+   ],
+   "ucx": 0,
+   "pivot_local": [
+    -4.6,
+    1.43,
+    0.0
+   ],
+   "nanite": false,
+   "vertex_alpha": true
+  },
+  {
+   "name": "SM_TR_Sheriff_Door_D2",
+   "role": "door",
+   "fbx": "SM_TR_Sheriff_Door_D2.fbx",
+   "lods": [],
+   "materials": [
+    "M_TR_Sheriff_DoorWood",
+    "M_TR_Sheriff_WireGlass",
+    "M_TR_Sheriff_DarkWood",
+    "M_TR_Sheriff_MetalSwatch",
+    "M_TR_Sheriff_Scuff"
+   ],
+   "triangles": 414,
+   "lod_triangles": [],
+   "triangles_degenerate": 0,
+   "bounds_local_m": [
+    [
+     -0.009,
+     -0.0925,
+     0.016
+    ],
+    [
+     1.197,
+     0.0925,
+     2.196
+    ]
+   ],
+   "collision": "complex",
+   "uv_layers": [
+    "UVMap",
+    "Lightmap"
+   ],
+   "ucx": 0,
+   "pivot_local": [
+    -12.6,
+    1.43,
+    0.0
+   ],
+   "nanite": false,
+   "vertex_alpha": true
+  },
+  {
+   "name": "SM_TR_Sheriff_Door_D3",
+   "role": "door",
+   "fbx": "SM_TR_Sheriff_Door_D3.fbx",
+   "lods": [],
+   "materials": [
+    "M_TR_Sheriff_DoorWood",
+    "M_TR_Sheriff_WireGlass",
+    "M_TR_Sheriff_DarkWood",
+    "M_TR_Sheriff_MetalSwatch",
+    "M_TR_Sheriff_Scuff"
+   ],
+   "triangles": 442,
+   "lod_triangles": [],
+   "triangles_degenerate": 0,
+   "bounds_local_m": [
+    [
+     -0.009,
+     -0.0925,
+     0.016
+    ],
+    [
+     1.197,
+     0.0925,
+     2.196
+    ]
+   ],
+   "collision": "complex",
+   "uv_layers": [
+    "UVMap",
+    "Lightmap"
+   ],
+   "ucx": 0,
+   "pivot_local": [
+    -4.6,
+    -2.63,
+    0.0
+   ],
+   "nanite": false,
+   "vertex_alpha": true
+  },
+  {
+   "name": "SM_TR_Sheriff_Door_D4",
+   "role": "door",
+   "fbx": "SM_TR_Sheriff_Door_D4.fbx",
+   "lods": [],
+   "materials": [
+    "M_TR_Sheriff_DoorWood",
+    "M_TR_Sheriff_WireGlass",
+    "M_TR_Sheriff_DarkWood",
+    "M_TR_Sheriff_MetalSwatch",
+    "M_TR_Sheriff_Scuff"
+   ],
+   "triangles": 414,
+   "lod_triangles": [],
+   "triangles_degenerate": 0,
+   "bounds_local_m": [
+    [
+     -1.197,
+     -0.0925,
+     0.016
+    ],
+    [
+     0.009,
+     0.0925,
+     2.196
+    ]
+   ],
+   "collision": "complex",
+   "uv_layers": [
+    "UVMap",
+    "Lightmap"
+   ],
+   "ucx": 0,
+   "pivot_local": [
+    -11.4,
+    -2.63,
+    0.0
+   ],
+   "nanite": false,
+   "vertex_alpha": true
+  },
+  {
+   "name": "SM_TR_Sheriff_Door_D5",
+   "role": "door",
+   "fbx": "SM_TR_Sheriff_Door_D5.fbx",
+   "lods": [],
+   "materials": [
+    "M_TR_Sheriff_DoorWood",
+    "M_TR_Sheriff_MetalSwatch",
+    "M_TR_Sheriff_Scuff"
+   ],
+   "triangles": 288,
+   "lod_triangles": [],
+   "triangles_degenerate": 0,
+   "bounds_local_m": [
+    [
+     -0.0925,
+     -1.197,
+     0.016
+    ],
+    [
+     0.0925,
+     0.009,
+     2.196
+    ]
+   ],
+   "collision": "complex",
+   "uv_layers": [
+    "UVMap",
+    "Lightmap"
+   ],
+   "ucx": 0,
+   "pivot_local": [
+    -7.97,
+    5.0,
+    0.0
+   ],
+   "nanite": false,
+   "vertex_alpha": true
+  },
+  {
+   "name": "SM_TR_Sheriff_Door_D6",
+   "role": "door",
+   "fbx": "SM_TR_Sheriff_Door_D6.fbx",
+   "lods": [],
+   "materials": [
+    "M_TR_Sheriff_DoorWood",
+    "M_TR_Sheriff_MetalSwatch",
+    "M_TR_Sheriff_Scuff"
+   ],
+   "triangles": 288,
+   "lod_triangles": [],
+   "triangles_degenerate": 0,
+   "bounds_local_m": [
+    [
+     -0.0925,
+     -0.009,
+     0.016
+    ],
+    [
+     0.0925,
+     1.197,
+     2.196
+    ]
+   ],
+   "collision": "complex",
+   "uv_layers": [
+    "UVMap",
+    "Lightmap"
+   ],
+   "ucx": 0,
+   "pivot_local": [
+    -8.03,
+    -6.2,
+    0.0
+   ],
+   "nanite": false,
+   "vertex_alpha": true
+  },
+  {
+   "name": "SM_TR_Sheriff_Door_E2",
+   "role": "door",
+   "fbx": "SM_TR_Sheriff_Door_E2.fbx",
+   "lods": [],
+   "materials": [
+    "M_TR_Sheriff_EquipGrey",
+    "M_TR_Sheriff_WireGlass",
+    "M_TR_Sheriff_MetalSwatch",
+    "M_TR_Sheriff_Scuff"
+   ],
+   "triangles": 398,
+   "lod_triangles": [],
+   "triangles_degenerate": 0,
+   "bounds_local_m": [
+    [
+     -0.0882,
+     -0.009,
+     0.016
+    ],
+    [
+     0.1085,
+     1.197,
+     2.196
+    ]
+   ],
+   "collision": "complex",
+   "uv_layers": [
+    "UVMap",
+    "Lightmap"
+   ],
+   "ucx": 0,
+   "pivot_local": [
+    -15.955,
+    -1.2,
+    0.0
+   ],
+   "nanite": false,
+   "vertex_alpha": true
+  },
+  {
+   "name": "SM_TR_Sheriff_Door_E3",
+   "role": "door",
+   "fbx": "SM_TR_Sheriff_Door_E3.fbx",
+   "lods": [],
+   "materials": [
+    "M_TR_Sheriff_EquipGrey",
+    "M_TR_Sheriff_WireGlass",
+    "M_TR_Sheriff_MetalSwatch",
+    "M_TR_Sheriff_Scuff",
+    "M_TR_Sheriff_Plastic"
+   ],
+   "triangles": 438,
+   "lod_triangles": [],
+   "triangles_degenerate": 0,
+   "bounds_local_m": [
+    [
+     -0.009,
+     -0.1085,
+     0.016
+    ],
+    [
+     1.197,
+     0.0895,
+     2.196
+    ]
+   ],
+   "collision": "complex",
+   "uv_layers": [
+    "UVMap",
+    "Lightmap"
+   ],
+   "ucx": 0,
+   "pivot_local": [
+    -12.6,
+    7.355,
+    0.0
+   ],
+   "nanite": false,
+   "vertex_alpha": true
+  },
+  {
+   "name": "SM_TR_Sheriff_Door_WC",
+   "role": "door",
+   "fbx": "SM_TR_Sheriff_Door_WC.fbx",
+   "lods": [],
+   "materials": [
+    "M_TR_Sheriff_DoorWood",
+    "M_TR_Sheriff_MetalSwatch",
+    "M_TR_Sheriff_Plastic"
+   ],
+   "triangles": 272,
+   "lod_triangles": [],
+   "triangles_degenerate": 0,
+   "bounds_local_m": [
+    [
+     -0.09,
+     -0.009,
+     0.016
+    ],
+    [
+     0.09,
+     0.897,
+     2.196
+    ]
+   ],
+   "collision": "complex",
+   "uv_layers": [
+    "UVMap",
+    "Lightmap"
+   ],
+   "ucx": 0,
+   "pivot_local": [
+    -13.97,
+    -8.05,
+    0.0
+   ],
+   "nanite": false,
+   "vertex_alpha": true
+  },
+  {
+   "name": "SM_TR_Sheriff_Ground_Drum",
+   "role": "ground",
+   "fbx": "SM_TR_Sheriff_Ground_Drum.fbx",
+   "lods": [
+    "SM_TR_Sheriff_Ground_Drum_LOD1.fbx"
+   ],
+   "materials": [
+    "M_TR_Sheriff_EquipGrey",
+    "M_TR_Sheriff_MetalSwatch",
+    "M_TR_Sheriff_Plastic"
+   ],
+   "triangles": 394,
+   "lod_triangles": [
+    254
+   ],
+   "triangles_degenerate": 0,
+   "bounds_local_m": [
+    [
+     -0.295,
+     -0.2876,
+     -0.15
+    ],
+    [
+     0.295,
+     0.2876,
+     0.9
+    ]
+   ],
+   "collision": "complex",
+   "uv_layers": [
+    "UVMap",
+    "Lightmap"
+   ],
+   "ucx": 0,
+   "pivot_local": [
+    -17.05,
+    -3.7,
+    0.0
+   ],
+   "nanite": true,
+   "vertex_dirt": true
+  },
+  {
+   "name": "SM_TR_Sheriff_Ground_Sign",
+   "role": "ground",
+   "fbx": "SM_TR_Sheriff_Ground_Sign.fbx",
+   "lods": [
+    "SM_TR_Sheriff_Ground_Sign_LOD1.fbx"
+   ],
+   "materials": [
+    "M_TR_Sheriff_MetalSwatch",
+    "M_TR_Sheriff_Plastic",
+    "M_TR_Sheriff_EquipGrey"
+   ],
+   "triangles": 1100,
+   "lod_triangles": [
+    1100
+   ],
+   "triangles_degenerate": 0,
+   "bounds_local_m": [
+    [
+     -0.012,
+     -0.23,
+     -0.15
+    ],
+    [
+     0.022,
+     0.23,
+     2.15
+    ]
+   ],
+   "collision": "complex",
+   "uv_layers": [
+    "UVMap",
+    "Lightmap"
+   ],
+   "ucx": 0,
+   "pivot_local": [
+    0.4,
+    -2.2,
+    0.0
+   ],
+   "nanite": true,
+   "vertex_dirt": true
+  }
+ ],
+ "materials_file": "sheriff-materials.json",
+ "glow": [
+  {
+   "part": "SM_TR_Sheriff_Fixtures",
+   "slot": "M_TR_Sheriff_GlowReception",
+   "group": "room:reception",
+   "max": 4.0
+  },
+  {
+   "part": "SM_TR_Sheriff_Fixtures",
+   "slot": "M_TR_Sheriff_GlowCorridor",
+   "group": "room:corridor",
+   "max": 4.0
+  },
+  {
+   "part": "SM_TR_Sheriff_Fixtures",
+   "slot": "M_TR_Sheriff_GlowCorridorBad",
+   "group": "always",
+   "max": 4.0
+  },
+  {
+   "part": "SM_TR_Sheriff_Fixtures",
+   "slot": "M_TR_Sheriff_GlowDispatch",
+   "group": "room:dispatch",
+   "max": 4.0
+  },
+  {
+   "part": "SM_TR_Sheriff_Fixtures",
+   "slot": "M_TR_Sheriff_GlowOffice",
+   "group": "room:office",
+   "max": 4.0
+  },
+  {
+   "part": "SM_TR_Sheriff_Fixtures",
+   "slot": "M_TR_Sheriff_GlowRecords",
+   "group": "room:records",
+   "max": 4.0
+  },
+  {
+   "part": "SM_TR_Sheriff_Fixtures",
+   "slot": "M_TR_Sheriff_GlowWC",
+   "group": "room:wc",
+   "max": 4.0
+  },
+  {
+   "part": "SM_TR_Sheriff_Fixtures",
+   "slot": "M_TR_Sheriff_DeskLampOffice",
+   "group": "room:office",
+   "max": 4.0
+  },
+  {
+   "part": "SM_TR_Sheriff_Fixtures",
+   "slot": "M_TR_Sheriff_DeskLampNight",
+   "group": "always",
+   "max": 4.0
+  },
+  {
+   "part": "SM_TR_Sheriff_Fixtures",
+   "slot": "M_TR_Sheriff_DeskLampRecords",
+   "group": "always",
+   "max": 4.0
+  },
+  {
+   "part": "SM_TR_Sheriff_Fixtures",
+   "slot": "M_TR_Sheriff_DoorLampGlow",
+   "group": "night",
+   "max": 4.0
+  },
+  {
+   "part": "SM_TR_Sheriff_Fixtures",
+   "slot": "M_TR_Sheriff_SignLampGlow",
+   "group": "sign",
+   "max": 4.0
+  },
+  {
+   "part": "SM_TR_Sheriff_Fixtures",
+   "slot": "M_TR_Sheriff_PilotGlow",
+   "group": "always",
+   "max": 3.0
+  },
+  {
+   "part": "SM_TR_Sheriff_Fixtures",
+   "slot": "M_TR_Sheriff_PilotGreen",
+   "group": "always",
+   "max": 3.0
+  },
+  {
+   "part": "SM_TR_Sheriff_Fixtures",
+   "slot": "M_TR_Sheriff_LineLamp",
+   "group": "always",
+   "max": 2.0
+  },
+  {
+   "part": "SM_TR_Sheriff_Fixtures",
+   "slot": "M_TR_Sheriff_MeterGlow",
+   "group": "always",
+   "max": 1.5
+  }
+ ],
+ "rooms": [
+  {
+   "id": "reception",
+   "name": "Reception",
+   "kind": "public",
+   "rect": [
+    -7.925,
+    -0.3,
+    1.475,
+    7.1
+   ],
+   "floor": 0.0,
+   "ceiling": 2.85,
+   "dead_end": false
+  },
+  {
+   "id": "records",
+   "name": "Records",
+   "kind": "staff",
+   "rect": [
+    -15.7,
+    -8.075,
+    1.475,
+    7.1
+   ],
+   "floor": 0.0,
+   "ceiling": 2.85,
+   "dead_end": false
+  },
+  {
+   "id": "corridor",
+   "name": "Corridor",
+   "kind": "corridor",
+   "rect": [
+    -15.7,
+    -0.3,
+    -2.525,
+    1.325
+   ],
+   "floor": 0.0,
+   "ceiling": 2.85,
+   "dead_end": false
+  },
+  {
+   "id": "dispatch",
+   "name": "Dispatch",
+   "kind": "staff",
+   "rect": [
+    -7.925,
+    -0.3,
+    -8.3,
+    -2.675
+   ],
+   "floor": 0.0,
+   "ceiling": 2.85,
+   "dead_end": false
+  },
+  {
+   "id": "office",
+   "name": "Deputy's office",
+   "kind": "staff",
+   "rect": [
+    -15.7,
+    -8.075,
+    -8.3,
+    -2.675
+   ],
+   "floor": 0.0,
+   "ceiling": 2.85,
+   "dead_end": false
+  },
+  {
+   "id": "wc",
+   "name": "WC",
+   "kind": "wc",
+   "rect": [
+    -15.7,
+    -14.075,
+    -8.3,
+    -6.675
+   ],
+   "floor": 0.0,
+   "ceiling": 2.85,
+   "dead_end": true
+  }
+ ],
+ "platforms": [
+  {
+   "id": "stoop_E1",
+   "kind": "stoop",
+   "rect": [
+    0.0,
+    1.6,
+    3.0,
+    5.8
+   ],
+   "z": 0.0
+  },
+  {
+   "id": "stoop_E2",
+   "kind": "stoop",
+   "rect": [
+    -17.3,
+    -16.0,
+    -1.6,
+    0.4
+   ],
+   "z": 0.0
+  },
+  {
+   "id": "stoop_E3",
+   "kind": "stoop",
+   "rect": [
+    -13.0,
+    -11.0,
+    7.4,
+    8.7
+   ],
+   "z": 0.0
+  }
+ ],
+ "walls": [
+  {
+   "id": "w00",
+   "rect": [
+    -16.0,
+    0.0,
+    -8.6,
+    -8.3
+   ],
+   "z": [
+    -0.5,
+    2.0
+   ]
+  },
+  {
+   "id": "w01",
+   "rect": [
+    -16.0,
+    -12.6,
+    7.1,
+    7.4
+   ],
+   "z": [
+    -0.5,
+    2.0
+   ]
+  },
+  {
+   "id": "w02",
+   "rect": [
+    -11.4,
+    0.0,
+    7.1,
+    7.4
+   ],
+   "z": [
+    -0.5,
+    2.0
+   ]
+  },
+  {
+   "id": "w03",
+   "rect": [
+    -16.0,
+    -15.7,
+    -8.3,
+    -1.2
+   ],
+   "z": [
+    -0.5,
+    2.0
+   ]
+  },
+  {
+   "id": "w04",
+   "rect": [
+    -16.0,
+    -15.7,
+    0.0,
+    7.1
+   ],
+   "z": [
+    -0.5,
+    2.0
+   ]
+  },
+  {
+   "id": "w05",
+   "rect": [
+    -0.3,
+    0.0,
+    -8.3,
+    3.65
+   ],
+   "z": [
+    -0.5,
+    2.0
+   ]
+  },
+  {
+   "id": "w06",
+   "rect": [
+    -0.3,
+    0.0,
+    5.15,
+    7.1
+   ],
+   "z": [
+    -0.5,
+    2.0
+   ]
+  },
+  {
+   "id": "w07",
+   "rect": [
+    -15.7,
+    -12.6,
+    1.325,
+    1.475
+   ],
+   "z": [
+    -0.5,
+    2.0
+   ]
+  },
+  {
+   "id": "w08",
+   "rect": [
+    -11.4,
+    -4.6,
+    1.325,
+    1.475
+   ],
+   "z": [
+    -0.5,
+    2.0
+   ]
+  },
+  {
+   "id": "w09",
+   "rect": [
+    -3.4,
+    -0.3,
+    1.325,
+    1.475
+   ],
+   "z": [
+    -0.5,
+    2.0
+   ]
+  },
+  {
+   "id": "w10",
+   "rect": [
+    -15.7,
+    -12.6,
+    -2.675,
+    -2.525
+   ],
+   "z": [
+    -0.5,
+    2.0
+   ]
+  },
+  {
+   "id": "w11",
+   "rect": [
+    -11.4,
+    -4.6,
+    -2.675,
+    -2.525
+   ],
+   "z": [
+    -0.5,
+    2.0
+   ]
+  },
+  {
+   "id": "w12",
+   "rect": [
+    -3.4,
+    -0.3,
+    -2.675,
+    -2.525
+   ],
+   "z": [
+    -0.5,
+    2.0
+   ]
+  },
+  {
+   "id": "w13",
+   "rect": [
+    -8.075,
+    -7.925,
+    1.475,
+    3.8
+   ],
+   "z": [
+    -0.5,
+    2.0
+   ]
+  },
+  {
+   "id": "w14",
+   "rect": [
+    -8.075,
+    -7.925,
+    5.0,
+    7.1
+   ],
+   "z": [
+    -0.5,
+    2.0
+   ]
+  },
+  {
+   "id": "w15",
+   "rect": [
+    -8.075,
+    -7.925,
+    -8.3,
+    -6.2
+   ],
+   "z": [
+    -0.5,
+    2.0
+   ]
+  },
+  {
+   "id": "w16",
+   "rect": [
+    -8.075,
+    -7.925,
+    -5.0,
+    -2.675
+   ],
+   "z": [
+    -0.5,
+    2.0
+   ]
+  },
+  {
+   "id": "w17",
+   "rect": [
+    -14.075,
+    -13.925,
+    -8.3,
+    -8.05
+   ],
+   "z": [
+    -0.5,
+    2.0
+   ]
+  },
+  {
+   "id": "w18",
+   "rect": [
+    -14.075,
+    -13.925,
+    -7.15,
+    -6.675
+   ],
+   "z": [
+    -0.5,
+    2.0
+   ]
+  },
+  {
+   "id": "w19",
+   "rect": [
+    -15.7,
+    -13.925,
+    -6.675,
+    -6.525
+   ],
+   "z": [
+    -0.5,
+    2.0
+   ]
+  },
+  {
+   "id": "portal_pier_0",
+   "rect": [
+    0.0,
+    0.42,
+    3.2,
+    3.58
+   ],
+   "z": [
+    -0.5,
+    2.0
+   ]
+  },
+  {
+   "id": "portal_pier_1",
+   "rect": [
+    0.0,
+    0.42,
+    5.22,
+    5.6
+   ],
+   "z": [
+    -0.5,
+    2.0
+   ]
+  }
+ ],
+ "doors": [
+  {
+   "id": "E1",
+   "spec": "E1",
+   "kind": "exterior",
+   "at": [
+    -0.15,
+    4.4
+   ],
+   "axis": "y",
+   "width": 1.5,
+   "height": 2.2,
+   "floor": 0.0,
+   "rooms": [
+    "reception",
+    "outside:street"
+   ],
+   "leaves": [
+    {
+     "part": "SM_TR_Sheriff_Door_E1_L",
+     "hinge": [
+      -0.255,
+      3.65
+     ],
+     "swing_deg": 95.0,
+     "opens_to": "reception",
+     "width": 0.75
+    },
+    {
+     "part": "SM_TR_Sheriff_Door_E1_R",
+     "hinge": [
+      -0.255,
+      5.15
+     ],
+     "swing_deg": -95.0,
+     "opens_to": "reception",
+     "width": 0.75
+    }
+   ],
+   "start": "closed",
+   "door_type": "entry",
+   "threshold": 0.012,
+   "use": "sheriffDoor"
+  },
+  {
+   "id": "D1",
+   "spec": "D1",
+   "kind": "interior",
+   "at": [
+    -4.0,
+    1.4
+   ],
+   "axis": "x",
+   "width": 1.2,
+   "height": 2.2,
+   "floor": 0.0,
+   "rooms": [
+    "corridor",
+    "reception"
+   ],
+   "leaves": [
+    {
+     "part": "SM_TR_Sheriff_Door_D1",
+     "hinge": [
+      -4.6,
+      1.43
+     ],
+     "swing_deg": 95.0,
+     "opens_to": "reception",
+     "width": 1.2
+    }
+   ],
+   "start": "open",
+   "door_type": "flush",
+   "threshold": 0.012
+  },
+  {
+   "id": "D2",
+   "spec": "D2",
+   "kind": "interior",
+   "at": [
+    -12.0,
+    1.4
+   ],
+   "axis": "x",
+   "width": 1.2,
+   "height": 2.2,
+   "floor": 0.0,
+   "rooms": [
+    "corridor",
+    "records"
+   ],
+   "leaves": [
+    {
+     "part": "SM_TR_Sheriff_Door_D2",
+     "hinge": [
+      -12.6,
+      1.43
+     ],
+     "swing_deg": 95.0,
+     "opens_to": "records",
+     "width": 1.2
+    }
+   ],
+   "start": "closed",
+   "door_type": "flush",
+   "threshold": 0.012
+  },
+  {
+   "id": "D3",
+   "spec": "D3",
+   "kind": "interior",
+   "at": [
+    -4.0,
+    -2.6
+   ],
+   "axis": "x",
+   "width": 1.2,
+   "height": 2.2,
+   "floor": 0.0,
+   "rooms": [
+    "dispatch",
+    "corridor"
+   ],
+   "leaves": [
+    {
+     "part": "SM_TR_Sheriff_Door_D3",
+     "hinge": [
+      -4.6,
+      -2.63
+     ],
+     "swing_deg": -95.0,
+     "opens_to": "dispatch",
+     "width": 1.2
+    }
+   ],
+   "start": "open",
+   "door_type": "flush",
+   "threshold": 0.012
+  },
+  {
+   "id": "D4",
+   "spec": "D4",
+   "kind": "interior",
+   "at": [
+    -12.0,
+    -2.6
+   ],
+   "axis": "x",
+   "width": 1.2,
+   "height": 2.2,
+   "floor": 0.0,
+   "rooms": [
+    "office",
+    "corridor"
+   ],
+   "leaves": [
+    {
+     "part": "SM_TR_Sheriff_Door_D4",
+     "hinge": [
+      -11.4,
+      -2.63
+     ],
+     "swing_deg": 95.0,
+     "opens_to": "office",
+     "width": 1.2
+    }
+   ],
+   "start": "closed",
+   "door_type": "flush",
+   "threshold": 0.012
+  },
+  {
+   "id": "D5",
+   "spec": "D5",
+   "kind": "interior",
+   "at": [
+    -8.0,
+    4.4
+   ],
+   "axis": "y",
+   "width": 1.2,
+   "height": 2.2,
+   "floor": 0.0,
+   "rooms": [
+    "records",
+    "reception"
+   ],
+   "leaves": [
+    {
+     "part": "SM_TR_Sheriff_Door_D5",
+     "hinge": [
+      -7.97,
+      5.0
+     ],
+     "swing_deg": 95.0,
+     "opens_to": "reception",
+     "width": 1.2
+    }
+   ],
+   "start": "closed",
+   "door_type": "flush",
+   "threshold": 0.012
+  },
+  {
+   "id": "D6",
+   "spec": "D6",
+   "kind": "interior",
+   "at": [
+    -8.0,
+    -5.6
+   ],
+   "axis": "y",
+   "width": 1.2,
+   "height": 2.2,
+   "floor": 0.0,
+   "rooms": [
+    "office",
+    "dispatch"
+   ],
+   "leaves": [
+    {
+     "part": "SM_TR_Sheriff_Door_D6",
+     "hinge": [
+      -8.03,
+      -6.2
+     ],
+     "swing_deg": 95.0,
+     "opens_to": "office",
+     "width": 1.2
+    }
+   ],
+   "start": "closed",
+   "door_type": "flush",
+   "threshold": 0.012
+  },
+  {
+   "id": "E2",
+   "spec": "E2",
+   "kind": "exterior",
+   "at": [
+    -15.85,
+    -0.6
+   ],
+   "axis": "y",
+   "width": 1.2,
+   "height": 2.2,
+   "floor": 0.0,
+   "rooms": [
+    "corridor",
+    "outside:back"
+   ],
+   "leaves": [
+    {
+     "part": "SM_TR_Sheriff_Door_E2",
+     "hinge": [
+      -15.955,
+      -1.2
+     ],
+     "swing_deg": 95.0,
+     "opens_to": "outside:back",
+     "width": 1.2
+    }
+   ],
+   "start": "closed",
+   "door_type": "exit",
+   "threshold": 0.012
+  },
+  {
+   "id": "E3",
+   "spec": "E3",
+   "kind": "exterior",
+   "at": [
+    -12.0,
+    7.25
+   ],
+   "axis": "x",
+   "width": 1.2,
+   "height": 2.2,
+   "floor": 0.0,
+   "rooms": [
+    "records",
+    "outside:north"
+   ],
+   "leaves": [
+    {
+     "part": "SM_TR_Sheriff_Door_E3",
+     "hinge": [
+      -12.6,
+      7.355
+     ],
+     "swing_deg": 95.0,
+     "opens_to": "outside:north",
+     "width": 1.2
+    }
+   ],
+   "start": "closed",
+   "door_type": "exit",
+   "threshold": 0.012
+  },
+  {
+   "id": "WC",
+   "spec": "WC",
+   "kind": "interior",
+   "at": [
+    -14.0,
+    -7.6
+   ],
+   "axis": "y",
+   "width": 0.9,
+   "height": 2.2,
+   "floor": 0.0,
+   "rooms": [
+    "wc",
+    "office"
+   ],
+   "leaves": [
+    {
+     "part": "SM_TR_Sheriff_Door_WC",
+     "hinge": [
+      -13.97,
+      -8.05
+     ],
+     "swing_deg": -95.0,
+     "opens_to": "office",
+     "width": 0.9
+    }
+   ],
+   "start": "closed",
+   "door_type": "wc",
+   "threshold": 0.012
+  }
+ ],
+ "windows": [
+  {
+   "id": "V_dispatch",
+   "at": [
+    -0.15,
+    -5.6
+   ],
+   "axis": "y",
+   "width": 2.2,
+   "sill": 0.95,
+   "head": 2.15,
+   "rooms": [
+    "dispatch",
+    "outside:street"
+   ],
+   "barred": true,
+   "peek": true,
+   "blind": 0.55,
+   "peek_stand": [
+    1.15,
+    -5.6
+   ]
+  },
+  {
+   "id": "V_corridor",
+   "at": [
+    -0.15,
+    -0.6
+   ],
+   "axis": "y",
+   "width": 1.4,
+   "sill": 1.0,
+   "head": 2.15,
+   "rooms": [
+    "corridor",
+    "outside:street"
+   ],
+   "barred": true,
+   "peek": true,
+   "blind": 0.35,
+   "peek_stand": [
+    1.15,
+    -0.6
+   ]
+  },
+  {
+   "id": "V_reception_s",
+   "at": [
+    -0.15,
+    2.5
+   ],
+   "axis": "y",
+   "width": 1.2,
+   "sill": 0.95,
+   "head": 2.15,
+   "rooms": [
+    "reception",
+    "outside:street"
+   ],
+   "barred": true,
+   "peek": true,
+   "blind": 0,
+   "peek_stand": [
+    1.15,
+    2.5
+   ]
+  },
+  {
+   "id": "V_reception_n",
+   "at": [
+    -0.15,
+    6.3
+   ],
+   "axis": "y",
+   "width": 1.2,
+   "sill": 0.95,
+   "head": 2.15,
+   "rooms": [
+    "reception",
+    "outside:street"
+   ],
+   "barred": true,
+   "peek": true,
+   "blind": 0.7,
+   "peek_stand": [
+    1.15,
+    6.3
+   ]
+  },
+  {
+   "id": "V_records_n1",
+   "at": [
+    -14.45,
+    7.25
+   ],
+   "axis": "x",
+   "width": 1.1,
+   "sill": 1.5,
+   "head": 2.15,
+   "rooms": [
+    "records",
+    "outside:north"
+   ],
+   "barred": true,
+   "peek": false,
+   "blind": 0
+  },
+  {
+   "id": "V_records_n2",
+   "at": [
+    -9.75,
+    7.25
+   ],
+   "axis": "x",
+   "width": 1.1,
+   "sill": 1.5,
+   "head": 2.15,
+   "rooms": [
+    "records",
+    "outside:north"
+   ],
+   "barred": true,
+   "peek": false,
+   "blind": 0
+  },
+  {
+   "id": "V_records_w",
+   "at": [
+    -15.85,
+    2.3
+   ],
+   "axis": "y",
+   "width": 1.0,
+   "sill": 1.5,
+   "head": 2.15,
+   "rooms": [
+    "records",
+    "outside:back"
+   ],
+   "barred": true,
+   "peek": false,
+   "blind": 0
+  },
+  {
+   "id": "V_office_w",
+   "at": [
+    -15.85,
+    -4.7
+   ],
+   "axis": "y",
+   "width": 1.2,
+   "sill": 1.4,
+   "head": 2.15,
+   "rooms": [
+    "office",
+    "outside:back"
+   ],
+   "barred": true,
+   "peek": false,
+   "blind": 0.4
+  },
+  {
+   "id": "V_office_s",
+   "at": [
+    -10.9,
+    -8.45
+   ],
+   "axis": "x",
+   "width": 1.4,
+   "sill": 1.1,
+   "head": 2.15,
+   "rooms": [
+    "office",
+    "outside:south"
+   ],
+   "barred": true,
+   "peek": false,
+   "blind": 0.5
+  },
+  {
+   "id": "V_dispatch_s",
+   "at": [
+    -5.0,
+    -8.45
+   ],
+   "axis": "x",
+   "width": 1.2,
+   "sill": 1.2,
+   "head": 2.15,
+   "rooms": [
+    "dispatch",
+    "outside:south"
+   ],
+   "barred": true,
+   "peek": false,
+   "blind": 0
+  },
+  {
+   "id": "V_wc",
+   "at": [
+    -14.9,
+    -8.45
+   ],
+   "axis": "x",
+   "width": 0.5,
+   "sill": 1.7,
+   "head": 2.15,
+   "rooms": [
+    "wc",
+    "outside:south"
+   ],
+   "barred": true,
+   "peek": false,
+   "blind": 0
+  },
+  {
+   "id": "hatch",
+   "at": [
+    -2.55,
+    -2.6
+   ],
+   "axis": "x",
+   "width": 1.2,
+   "sill": 1.05,
+   "head": 2.0,
+   "rooms": [
+    "dispatch",
+    "corridor"
+   ],
+   "barred": false,
+   "peek": false,
+   "note": "sliding glass hatch between dispatch and the break corner; sight only"
+  }
+ ],
+ "stairs": [],
+ "furniture": [
+  {
+   "id": "counter",
+   "rect": [
+    -3.3,
+    -2.7,
+    3.2,
+    7.1
+   ],
+   "z": [
+    0.0,
+    1.08
+   ],
+   "floor": 0.0,
+   "tall": false,
+   "room": "reception"
+  },
+  {
+   "id": "counter_stub",
+   "rect": [
+    -3.3,
+    -2.7,
+    1.475,
+    1.8
+   ],
+   "z": [
+    0.0,
+    1.08
+   ],
+   "floor": 0.0,
+   "tall": false,
+   "room": "reception"
+  },
+  {
+   "id": "lobby_bench",
+   "rect": [
+    -2.4,
+    -0.6,
+    6.6,
+    7.1
+   ],
+   "z": [
+    0.0,
+    0.86
+   ],
+   "floor": 0.0,
+   "tall": false,
+   "room": "reception"
+  },
+  {
+   "id": "wait_chair_1",
+   "rect": [
+    -2.3,
+    -1.75,
+    1.5,
+    2.05
+   ],
+   "z": [
+    0.0,
+    0.82
+   ],
+   "floor": 0.0,
+   "tall": false,
+   "room": "reception",
+   "seat": true
+  },
+  {
+   "id": "wait_chair_2",
+   "rect": [
+    -1.65,
+    -1.1,
+    1.5,
+    2.05
+   ],
+   "z": [
+    0.0,
+    0.82
+   ],
+   "floor": 0.0,
+   "tall": false,
+   "room": "reception",
+   "seat": true
+  },
+  {
+   "id": "ash_stand",
+   "rect": [
+    -0.62,
+    -0.36,
+    6.3,
+    6.56
+   ],
+   "z": [
+    0.0,
+    0.62
+   ],
+   "floor": 0.0,
+   "tall": false,
+   "room": "reception"
+  },
+  {
+   "id": "flag_stand",
+   "rect": [
+    -0.74,
+    -0.36,
+    1.52,
+    1.9
+   ],
+   "z": [
+    0.0,
+    2.25
+   ],
+   "floor": 0.0,
+   "tall": false,
+   "room": "reception"
+  },
+  {
+   "id": "clerk_desk",
+   "rect": [
+    -5.4,
+    -3.8,
+    5.7,
+    6.5
+   ],
+   "z": [
+    0.0,
+    0.76
+   ],
+   "floor": 0.0,
+   "tall": false,
+   "room": "reception"
+  },
+  {
+   "id": "clerk_chair",
+   "rect": [
+    -4.85,
+    -4.35,
+    5.1,
+    5.6
+   ],
+   "z": [
+    0.0,
+    0.88
+   ],
+   "floor": 0.0,
+   "tall": false,
+   "room": "reception",
+   "seat": true
+  },
+  {
+   "id": "lobby_files",
+   "rect": [
+    -7.4,
+    -5.9,
+    6.5,
+    7.1
+   ],
+   "z": [
+    0.0,
+    1.35
+   ],
+   "floor": 0.0,
+   "tall": false,
+   "room": "reception"
+  },
+  {
+   "id": "corner_files",
+   "rect": [
+    -7.925,
+    -6.7,
+    1.475,
+    2.1
+   ],
+   "z": [
+    0.0,
+    1.35
+   ],
+   "floor": 0.0,
+   "tall": false,
+   "room": "reception"
+  },
+  {
+   "id": "kitchenette",
+   "rect": [
+    -2.9,
+    -1.1,
+    0.725,
+    1.325
+   ],
+   "z": [
+    0.0,
+    0.9
+   ],
+   "floor": 0.0,
+   "tall": false,
+   "room": "corridor"
+  },
+  {
+   "id": "fridge",
+   "rect": [
+    -1.02,
+    -0.4,
+    0.7,
+    1.325
+   ],
+   "z": [
+    0.0,
+    1.5
+   ],
+   "floor": 0.0,
+   "tall": false,
+   "room": "corridor"
+  },
+  {
+   "id": "break_table",
+   "rect": [
+    -1.25,
+    -0.35,
+    -2.5,
+    -1.6
+   ],
+   "z": [
+    0.0,
+    0.74
+   ],
+   "floor": 0.0,
+   "tall": false,
+   "room": "corridor"
+  },
+  {
+   "id": "break_chair_w",
+   "rect": [
+    -1.78,
+    -1.34,
+    -2.27,
+    -1.83
+   ],
+   "z": [
+    0.0,
+    0.85
+   ],
+   "floor": 0.0,
+   "tall": false,
+   "room": "corridor",
+   "seat": true
+  },
+  {
+   "id": "break_chair_n",
+   "rect": [
+    -1.02,
+    -0.58,
+    -1.52,
+    -1.08
+   ],
+   "z": [
+    0.0,
+    0.85
+   ],
+   "floor": 0.0,
+   "tall": false,
+   "room": "corridor",
+   "seat": true
+  },
+  {
+   "id": "hold_bench",
+   "rect": [
+    -10.6,
+    -8.8,
+    0.86,
+    1.325
+   ],
+   "z": [
+    0.0,
+    0.46
+   ],
+   "floor": 0.0,
+   "tall": false,
+   "room": "corridor"
+  },
+  {
+   "id": "wait_row",
+   "rect": [
+    -8.2,
+    -6.6,
+    0.8,
+    1.325
+   ],
+   "z": [
+    0.0,
+    0.82
+   ],
+   "floor": 0.0,
+   "tall": false,
+   "room": "corridor"
+  },
+  {
+   "id": "duty_table",
+   "rect": [
+    -7.2,
+    -5.4,
+    -2.525,
+    -1.95
+   ],
+   "z": [
+    0.0,
+    0.76
+   ],
+   "floor": 0.0,
+   "tall": false,
+   "room": "corridor"
+  },
+  {
+   "id": "water_cooler",
+   "rect": [
+    -6.3,
+    -5.9,
+    0.92,
+    1.325
+   ],
+   "z": [
+    0.0,
+    1.05
+   ],
+   "floor": 0.0,
+   "tall": false,
+   "room": "corridor"
+  },
+  {
+   "id": "lockers",
+   "rect": [
+    -10.6,
+    -9.4,
+    -2.525,
+    -2.07
+   ],
+   "z": [
+    0.0,
+    1.8
+   ],
+   "floor": 0.0,
+   "tall": true,
+   "room": "corridor"
+  },
+  {
+   "id": "supply_cabinet",
+   "rect": [
+    -8.6,
+    -7.6,
+    -2.525,
+    -2.03
+   ],
+   "z": [
+    0.0,
+    1.95
+   ],
+   "floor": 0.0,
+   "tall": true,
+   "room": "corridor"
+  },
+  {
+   "id": "store_shelf",
+   "rect": [
+    -15.7,
+    -14.5,
+    0.875,
+    1.325
+   ],
+   "z": [
+    0.0,
+    2.0
+   ],
+   "floor": 0.0,
+   "tall": true,
+   "room": "corridor"
+  },
+  {
+   "id": "boot_bench",
+   "rect": [
+    -14.6,
+    -13.4,
+    -2.525,
+    -2.15
+   ],
+   "z": [
+    0.0,
+    0.45
+   ],
+   "floor": 0.0,
+   "tall": false,
+   "room": "corridor"
+  },
+  {
+   "id": "dispatch_desk",
+   "rect": [
+    -3.9,
+    -1.3,
+    -8.3,
+    -7.45
+   ],
+   "z": [
+    0.0,
+    0.78
+   ],
+   "floor": 0.0,
+   "tall": false,
+   "room": "dispatch"
+  },
+  {
+   "id": "dispatch_chair",
+   "rect": [
+    -2.85,
+    -2.35,
+    -7.25,
+    -6.75
+   ],
+   "z": [
+    0.0,
+    0.95
+   ],
+   "floor": 0.0,
+   "tall": false,
+   "room": "dispatch",
+   "seat": true
+  },
+  {
+   "id": "teletype",
+   "rect": [
+    -0.95,
+    -0.3,
+    -8.3,
+    -7.3
+   ],
+   "z": [
+    0.0,
+    0.98
+   ],
+   "floor": 0.0,
+   "tall": false,
+   "room": "dispatch"
+  },
+  {
+   "id": "credenza",
+   "rect": [
+    -0.75,
+    -0.3,
+    -6.6,
+    -4.6
+   ],
+   "z": [
+    0.0,
+    0.75
+   ],
+   "floor": 0.0,
+   "tall": false,
+   "room": "dispatch"
+  },
+  {
+   "id": "radio_rack",
+   "rect": [
+    -7.925,
+    -7.3,
+    -8.3,
+    -7.55
+   ],
+   "z": [
+    0.0,
+    1.95
+   ],
+   "floor": 0.0,
+   "tall": true,
+   "room": "dispatch"
+  },
+  {
+   "id": "logger",
+   "rect": [
+    -7.925,
+    -7.3,
+    -7.55,
+    -6.8
+   ],
+   "z": [
+    0.0,
+    1.5
+   ],
+   "floor": 0.0,
+   "tall": false,
+   "room": "dispatch"
+  },
+  {
+   "id": "log_files",
+   "rect": [
+    -7.925,
+    -7.4,
+    -4.0,
+    -2.9
+   ],
+   "z": [
+    0.0,
+    1.35
+   ],
+   "floor": 0.0,
+   "tall": false,
+   "room": "dispatch"
+  },
+  {
+   "id": "report_desk",
+   "rect": [
+    -6.6,
+    -4.6,
+    -8.3,
+    -7.55
+   ],
+   "z": [
+    0.0,
+    0.76
+   ],
+   "floor": 0.0,
+   "tall": false,
+   "room": "dispatch"
+  },
+  {
+   "id": "report_chair",
+   "rect": [
+    -6.25,
+    -5.81,
+    -6.75,
+    -6.31
+   ],
+   "z": [
+    0.0,
+    0.85
+   ],
+   "floor": 0.0,
+   "tall": false,
+   "room": "dispatch",
+   "seat": true
+  },
+  {
+   "id": "plot_table",
+   "rect": [
+    -5.9,
+    -4.4,
+    -5.75,
+    -4.85
+   ],
+   "z": [
+    0.0,
+    0.95
+   ],
+   "floor": 0.0,
+   "tall": false,
+   "room": "dispatch"
+  },
+  {
+   "id": "coat_stand",
+   "rect": [
+    -0.72,
+    -0.36,
+    -3.08,
+    -2.72
+   ],
+   "z": [
+    0.0,
+    1.8
+   ],
+   "floor": 0.0,
+   "tall": false,
+   "room": "dispatch"
+  },
+  {
+   "id": "sheriff_desk",
+   "rect": [
+    -12.9,
+    -11.1,
+    -6.3,
+    -5.4
+   ],
+   "z": [
+    0.0,
+    0.78
+   ],
+   "floor": 0.0,
+   "tall": false,
+   "room": "office"
+  },
+  {
+   "id": "sheriff_chair",
+   "rect": [
+    -12.25,
+    -11.75,
+    -7.0,
+    -6.5
+   ],
+   "z": [
+    0.0,
+    1.05
+   ],
+   "floor": 0.0,
+   "tall": false,
+   "room": "office",
+   "seat": true
+  },
+  {
+   "id": "visitor_chair_w",
+   "rect": [
+    -12.9,
+    -12.4,
+    -5.0,
+    -4.5
+   ],
+   "z": [
+    0.0,
+    0.85
+   ],
+   "floor": 0.0,
+   "tall": false,
+   "room": "office",
+   "seat": true
+  },
+  {
+   "id": "visitor_chair_e",
+   "rect": [
+    -11.6,
+    -11.1,
+    -5.0,
+    -4.5
+   ],
+   "z": [
+    0.0,
+    0.85
+   ],
+   "floor": 0.0,
+   "tall": false,
+   "room": "office",
+   "seat": true
+  },
+  {
+   "id": "credenza_office",
+   "rect": [
+    -12.9,
+    -11.1,
+    -8.3,
+    -7.85
+   ],
+   "z": [
+    0.0,
+    0.75
+   ],
+   "floor": 0.0,
+   "tall": false,
+   "room": "office"
+  },
+  {
+   "id": "office_files",
+   "rect": [
+    -10.9,
+    -9.3,
+    -8.3,
+    -7.7
+   ],
+   "z": [
+    0.0,
+    1.35
+   ],
+   "floor": 0.0,
+   "tall": false,
+   "room": "office"
+  },
+  {
+   "id": "storage_screen",
+   "rect": [
+    -14.3,
+    -13.8,
+    -5.6,
+    -3.7
+   ],
+   "z": [
+    0.0,
+    2.0
+   ],
+   "floor": 0.0,
+   "tall": true,
+   "room": "office"
+  },
+  {
+   "id": "bookcase",
+   "rect": [
+    -8.5,
+    -8.075,
+    -7.7,
+    -6.42
+   ],
+   "z": [
+    0.0,
+    1.9
+   ],
+   "floor": 0.0,
+   "tall": true,
+   "room": "office"
+  },
+  {
+   "id": "gun_cabinet",
+   "rect": [
+    -15.7,
+    -15.25,
+    -3.72,
+    -2.72
+   ],
+   "z": [
+    0.0,
+    1.9
+   ],
+   "floor": 0.0,
+   "tall": true,
+   "room": "office"
+  },
+  {
+   "id": "evidence_safe",
+   "rect": [
+    -15.7,
+    -15.15,
+    -4.5,
+    -3.85
+   ],
+   "z": [
+    0.0,
+    0.92
+   ],
+   "floor": 0.0,
+   "tall": false,
+   "room": "office"
+  },
+  {
+   "id": "hat_stand",
+   "rect": [
+    -8.52,
+    -8.14,
+    -8.26,
+    -7.88
+   ],
+   "z": [
+    0.0,
+    1.8
+   ],
+   "floor": 0.0,
+   "tall": false,
+   "room": "office"
+  },
+  {
+   "id": "toilet",
+   "rect": [
+    -15.6,
+    -15.1,
+    -8.3,
+    -7.6
+   ],
+   "z": [
+    0.0,
+    0.78
+   ],
+   "floor": 0.0,
+   "tall": false,
+   "room": "wc"
+  },
+  {
+   "id": "island_a",
+   "rect": [
+    -13.9,
+    -13.1,
+    3.0,
+    5.7
+   ],
+   "z": [
+    0.0,
+    2.0
+   ],
+   "floor": 0.0,
+   "tall": true,
+   "room": "records"
+  },
+  {
+   "id": "island_b",
+   "rect": [
+    -10.6,
+    -9.8,
+    2.9,
+    5.2
+   ],
+   "z": [
+    0.0,
+    2.0
+   ],
+   "floor": 0.0,
+   "tall": true,
+   "room": "records"
+  },
+  {
+   "id": "evidence_shelf",
+   "rect": [
+    -15.7,
+    -15.3,
+    3.0,
+    6.9
+   ],
+   "z": [
+    0.0,
+    2.1
+   ],
+   "floor": 0.0,
+   "tall": true,
+   "room": "records"
+  },
+  {
+   "id": "reading_shelf",
+   "rect": [
+    -11.1,
+    -9.5,
+    6.65,
+    7.1
+   ],
+   "z": [
+    0.0,
+    0.92
+   ],
+   "floor": 0.0,
+   "tall": false,
+   "room": "records"
+  },
+  {
+   "id": "records_files_n",
+   "rect": [
+    -8.525,
+    -8.075,
+    5.9,
+    7.0
+   ],
+   "z": [
+    0.0,
+    1.6
+   ],
+   "floor": 0.0,
+   "tall": false,
+   "room": "records"
+  },
+  {
+   "id": "records_files_s",
+   "rect": [
+    -8.525,
+    -8.075,
+    1.6,
+    2.8
+   ],
+   "z": [
+    0.0,
+    1.6
+   ],
+   "floor": 0.0,
+   "tall": false,
+   "room": "records"
+  },
+  {
+   "id": "cartons",
+   "rect": [
+    -15.65,
+    -14.95,
+    1.52,
+    2.15
+   ],
+   "z": [
+    0.0,
+    0.7
+   ],
+   "floor": 0.0,
+   "tall": false,
+   "room": "records"
+  }
+ ],
+ "use_spots": [
+  {
+   "id": "front_counter",
+   "room": "reception",
+   "stand": [
+    -2.1,
+    5.2
+   ],
+   "look": [
+    -3.0,
+    5.2,
+    1.1
+   ],
+   "note": "Publikumssiden av skranken"
+  },
+  {
+   "id": "sheriff_desk",
+   "room": "office",
+   "stand": [
+    -12.0,
+    -4.95
+   ],
+   "look": [
+    -12.0,
+    -5.85,
+    0.8
+   ],
+   "note": "Betjentens skrivebord (skrivemaskin, telefon, Reyes-saken)"
+  },
+  {
+   "id": "dispatch_radio",
+   "room": "dispatch",
+   "stand": [
+    -3.3,
+    -6.9
+   ],
+   "look": [
+    -3.0,
+    -8.0,
+    1.0
+   ],
+   "note": "Basestasjonen på sambandsbordet og loggboka"
+  },
+  {
+   "id": "map_board",
+   "room": "office",
+   "stand": [
+    -9.0,
+    -3.95
+   ],
+   "look": [
+    -8.1,
+    -3.85,
+    1.6
+   ],
+   "note": "Fylkeskartet med nåler"
+  },
+  {
+   "id": "files",
+   "room": "records",
+   "stand": [
+    -11.3,
+    4.0
+   ],
+   "look": [
+    -10.6,
+    4.0,
+    1.2
+   ],
+   "note": "Skapøy B: saksmapper og permer"
+  },
+  {
+   "id": "reyes_file",
+   "room": "records",
+   "stand": [
+    -12.15,
+    4.89
+   ],
+   "look": [
+    -12.95,
+    4.89,
+    0.78
+   ],
+   "note": "Reyes-mappa: halvt ute av en åpen skuff i arkivskapene (skapøy A), andre skap fra nord, nest nederste skuff"
+  },
+  {
+   "id": "coffee",
+   "room": "corridor",
+   "stand": [
+    -2.0,
+    0.22
+   ],
+   "look": [
+    -1.72,
+    1.05,
+    1.05
+   ],
+   "note": "Kaffetrakteren på pauseplassen"
+  },
+  {
+   "id": "dispatch_log",
+   "room": "dispatch",
+   "stand": [
+    -1.8,
+    -6.95
+   ],
+   "look": [
+    -1.8,
+    -7.75,
+    0.82
+   ],
+   "note": "Dispatch-loggen (sammenlignes med arkivmappa)"
+  },
+  {
+   "id": "notice_board",
+   "room": "reception",
+   "stand": [
+    -1.6,
+    6.1
+   ],
+   "look": [
+    -1.6,
+    7.05,
+    1.55
+   ],
+   "note": "Oppslagstavla og etterlysningene"
+  },
+  {
+   "id": "teletype",
+   "room": "dispatch",
+   "stand": [
+    -1.45,
+    -7.05
+   ],
+   "look": [
+    -0.65,
+    -7.8,
+    1.0
+   ],
+   "note": "Fjernskriveren"
+  },
+  {
+   "id": "reading_shelf",
+   "room": "records",
+   "stand": [
+    -10.3,
+    6.1
+   ],
+   "look": [
+    -10.3,
+    6.85,
+    0.95
+   ],
+   "note": "Lesehylla under vinduet"
+  },
+  {
+   "id": "evidence",
+   "room": "records",
+   "stand": [
+    -14.7,
+    6.2
+   ],
+   "look": [
+    -15.45,
+    6.2,
+    1.3
+   ],
+   "note": "Bevishyllene"
+  }
+ ],
+ "npc_spots": [
+  {
+   "id": "desk_seat",
+   "room": "office",
+   "pose": "sit",
+   "at": [
+    -12.0,
+    -6.75
+   ],
+   "face": [
+    -12.0,
+    -4.0
+   ],
+   "seat_z": 0.48,
+   "note": "Betjenten ved skrivebordet, vendt mot D4"
+  },
+  {
+   "id": "dispatch_seat",
+   "room": "dispatch",
+   "pose": "sit",
+   "at": [
+    -2.6,
+    -7.0
+   ],
+   "face": [
+    -2.6,
+    -8.2
+   ],
+   "seat_z": 0.48,
+   "note": "Ved basestasjonen"
+  },
+  {
+   "id": "board_stand",
+   "room": "office",
+   "pose": "stand",
+   "at": [
+    -8.95,
+    -3.7
+   ],
+   "face": [
+    -8.08,
+    -3.7
+   ],
+   "seat_z": 0,
+   "note": "Foran fylkeskartet"
+  },
+  {
+   "id": "coffee_stand",
+   "room": "corridor",
+   "pose": "stand",
+   "at": [
+    -2.0,
+    0.3
+   ],
+   "face": [
+    -2.0,
+    1.3
+   ],
+   "seat_z": 0,
+   "note": "Ved kaffetrakteren"
+  },
+  {
+   "id": "files_stand",
+   "room": "records",
+   "pose": "stand",
+   "at": [
+    -12.45,
+    3.6
+   ],
+   "face": [
+    -13.1,
+    3.6
+   ],
+   "seat_z": 0,
+   "note": "Ved arkivskapene i skapøy A"
+  },
+  {
+   "id": "window_stand",
+   "room": "reception",
+   "pose": "stand",
+   "at": [
+    -0.9,
+    2.5
+   ],
+   "face": [
+    1.0,
+    2.5
+   ],
+   "seat_z": 0,
+   "note": "Ved gatevinduet, ser ut"
+  },
+  {
+   "id": "door_in",
+   "room": "reception",
+   "pose": "stand",
+   "at": [
+    -1.25,
+    4.4
+   ],
+   "face": [
+    1.0,
+    4.4
+   ],
+   "seat_z": 0,
+   "note": "Rett innenfor E1"
+  },
+  {
+   "id": "counter_stand",
+   "room": "reception",
+   "pose": "stand",
+   "at": [
+    -3.75,
+    4.6
+   ],
+   "face": [
+    -2.0,
+    4.6
+   ],
+   "seat_z": 0,
+   "note": "Bak skranken"
+  },
+  {
+   "id": "notice_stand",
+   "room": "reception",
+   "pose": "stand",
+   "at": [
+    -1.6,
+    6.05
+   ],
+   "face": [
+    -1.6,
+    7.05
+   ],
+   "seat_z": 0,
+   "note": "Foran oppslagstavla"
+  },
+  {
+   "id": "hatch_stand",
+   "room": "dispatch",
+   "pose": "stand",
+   "at": [
+    -2.55,
+    -3.35
+   ],
+   "face": [
+    -2.55,
+    -2.0
+   ],
+   "seat_z": 0,
+   "note": "Dispatcheren ved luka mot korridoren"
+  },
+  {
+   "id": "teletype_stand",
+   "room": "dispatch",
+   "pose": "stand",
+   "at": [
+    -1.5,
+    -7.0
+   ],
+   "face": [
+    -0.65,
+    -7.8
+   ],
+   "seat_z": 0,
+   "note": "Dispatcheren ved fjernskriveren"
+  },
+  {
+   "id": "stoop_knock",
+   "room": "platform:stoop_E1",
+   "pose": "stand",
+   "at": [
+    0.85,
+    4.4
+   ],
+   "face": [
+    -0.2,
+    4.4
+   ],
+   "seat_z": 0,
+   "note": "På repos foran E1: banke på, eller betjenten som svarer i døra"
+  },
+  {
+   "id": "stoop_step",
+   "room": "outside:street",
+   "pose": "stand",
+   "at": [
+    2.9,
+    4.4
+   ],
+   "face": [
+    0.0,
+    4.4
+   ],
+   "seat_z": 0,
+   "note": "Foran trinnet (dagens OffSteps, verden 7986.9 / 2101.6)"
+  },
+  {
+   "id": "car",
+   "room": "outside:street",
+   "pose": "stand",
+   "at": [
+    2.2,
+    -2.0
+   ],
+   "face": [
+    3.7,
+    -3.5
+   ],
+   "seat_z": 0,
+   "note": "Ved patruljebilens førerdør: 3 m sør for dagens off.car (funn i spillet r1: bilen sto foran resepsjonsvinduene)"
+  },
+  {
+   "id": "patrol",
+   "room": "outside:street",
+   "pose": "stand",
+   "at": [
+    3.7,
+    -3.5
+   ],
+   "face": [
+    3.7,
+    -6.0
+   ],
+   "seat_z": 0,
+   "note": "Parkeringsplassen: 3 m sør for dagens patrol (verden 7987.7 / 2109.5), foran korridor- og dispatchveggen, så resepsjonsvinduene er fri"
+  }
+ ],
+ "lights": [
+  {
+   "id": "troffer_reception_1",
+   "room": "reception",
+   "at": [
+    -1.625,
+    4.475,
+    2.75
+   ],
+   "type": "rect",
+   "color": [
+    0.92,
+    0.96,
+    1.0
+   ],
+   "lumens": 2400,
+   "reach": 7.0,
+   "shadow": true,
+   "glow_slot": "M_TR_Sheriff_GlowReception",
+   "fixture": "troffer",
+   "on": "open",
+   "night": false,
+   "kelvin": 4100,
+   "shadow_rank": 0,
+   "aim": [
+    -1.625,
+    4.475,
+    0.0
+   ],
+   "size": [
+    0.5,
+    1.1
+   ],
+   "source": [
+    0.5,
+    1.1
+   ]
+  },
+  {
+   "id": "troffer_reception_2",
+   "room": "reception",
+   "at": [
+    -5.825,
+    3.275,
+    2.75
+   ],
+   "type": "rect",
+   "color": [
+    0.92,
+    0.96,
+    1.0
+   ],
+   "lumens": 2400,
+   "reach": 7.0,
+   "shadow": true,
+   "glow_slot": "M_TR_Sheriff_GlowReception",
+   "fixture": "troffer",
+   "on": "open",
+   "night": false,
+   "kelvin": 4100,
+   "shadow_rank": 1,
+   "aim": [
+    -5.825,
+    3.275,
+    0.0
+   ],
+   "size": [
+    0.5,
+    1.1
+   ],
+   "source": [
+    0.5,
+    1.1
+   ]
+  },
+  {
+   "id": "troffer_reception_3",
+   "room": "reception",
+   "at": [
+    -5.825,
+    5.675,
+    2.75
+   ],
+   "type": "rect",
+   "color": [
+    0.92,
+    0.96,
+    1.0
+   ],
+   "lumens": 2400,
+   "reach": 7.0,
+   "shadow": true,
+   "glow_slot": "M_TR_Sheriff_GlowReception",
+   "fixture": "troffer",
+   "on": "open",
+   "night": false,
+   "kelvin": 4100,
+   "shadow_rank": 1,
+   "aim": [
+    -5.825,
+    5.675,
+    0.0
+   ],
+   "size": [
+    0.5,
+    1.1
+   ],
+   "source": [
+    0.5,
+    1.1
+   ]
+  },
+  {
+   "id": "troffer_corridor_1",
+   "room": "corridor",
+   "at": [
+    -1.6,
+    -0.725,
+    2.75
+   ],
+   "type": "rect",
+   "color": [
+    0.92,
+    0.96,
+    1.0
+   ],
+   "lumens": 2400,
+   "reach": 7.0,
+   "shadow": true,
+   "glow_slot": "M_TR_Sheriff_GlowCorridor",
+   "fixture": "troffer",
+   "on": "open",
+   "night": false,
+   "kelvin": 4100,
+   "shadow_rank": 0,
+   "aim": [
+    -1.6,
+    -0.725,
+    0.0
+   ],
+   "size": [
+    0.5,
+    1.1
+   ],
+   "source": [
+    0.5,
+    1.1
+   ]
+  },
+  {
+   "id": "troffer_corridor_2",
+   "room": "corridor",
+   "at": [
+    -5.8,
+    -0.725,
+    2.75
+   ],
+   "type": "rect",
+   "color": [
+    0.92,
+    0.96,
+    1.0
+   ],
+   "lumens": 2400,
+   "reach": 7.0,
+   "shadow": true,
+   "glow_slot": "M_TR_Sheriff_GlowCorridor",
+   "fixture": "troffer",
+   "on": "open",
+   "night": false,
+   "kelvin": 4100,
+   "shadow_rank": 1,
+   "aim": [
+    -5.8,
+    -0.725,
+    0.0
+   ],
+   "size": [
+    0.5,
+    1.1
+   ],
+   "source": [
+    0.5,
+    1.1
+   ]
+  },
+  {
+   "id": "troffer_corridor_3",
+   "room": "corridor",
+   "at": [
+    -9.4,
+    -0.725,
+    2.75
+   ],
+   "type": "rect",
+   "color": [
+    0.92,
+    0.96,
+    1.0
+   ],
+   "lumens": 2400,
+   "reach": 7.0,
+   "shadow": true,
+   "glow_slot": "M_TR_Sheriff_GlowCorridorBad",
+   "fixture": "troffer",
+   "on": "always",
+   "night": true,
+   "kelvin": 4100,
+   "shadow_rank": 1,
+   "flicker": "tube",
+   "aim": [
+    -9.4,
+    -0.725,
+    0.0
+   ],
+   "size": [
+    0.5,
+    1.1
+   ],
+   "source": [
+    0.5,
+    1.1
+   ]
+  },
+  {
+   "id": "troffer_corridor_4",
+   "room": "corridor",
+   "at": [
+    -13.6,
+    -0.725,
+    2.75
+   ],
+   "type": "rect",
+   "color": [
+    0.92,
+    0.96,
+    1.0
+   ],
+   "lumens": 2400,
+   "reach": 7.0,
+   "shadow": true,
+   "glow_slot": "M_TR_Sheriff_GlowCorridor",
+   "fixture": "troffer",
+   "on": "open",
+   "night": false,
+   "kelvin": 4100,
+   "shadow_rank": 1,
+   "aim": [
+    -13.6,
+    -0.725,
+    0.0
+   ],
+   "size": [
+    0.5,
+    1.1
+   ],
+   "source": [
+    0.5,
+    1.1
+   ]
+  },
+  {
+   "id": "troffer_dispatch_1",
+   "room": "dispatch",
+   "at": [
+    -2.825,
+    -6.5,
+    2.75
+   ],
+   "type": "rect",
+   "color": [
+    0.92,
+    0.96,
+    1.0
+   ],
+   "lumens": 2400,
+   "reach": 7.0,
+   "shadow": true,
+   "glow_slot": "M_TR_Sheriff_GlowDispatch",
+   "fixture": "troffer",
+   "on": "open",
+   "night": false,
+   "kelvin": 4100,
+   "shadow_rank": 0,
+   "aim": [
+    -2.825,
+    -6.5,
+    0.0
+   ],
+   "size": [
+    0.5,
+    1.1
+   ],
+   "source": [
+    0.5,
+    1.1
+   ]
+  },
+  {
+   "id": "troffer_dispatch_2",
+   "room": "dispatch",
+   "at": [
+    -5.825,
+    -5.3,
+    2.75
+   ],
+   "type": "rect",
+   "color": [
+    0.92,
+    0.96,
+    1.0
+   ],
+   "lumens": 2400,
+   "reach": 7.0,
+   "shadow": true,
+   "glow_slot": "M_TR_Sheriff_GlowDispatch",
+   "fixture": "troffer",
+   "on": "open",
+   "night": false,
+   "kelvin": 4100,
+   "shadow_rank": 1,
+   "aim": [
+    -5.825,
+    -5.3,
+    0.0
+   ],
+   "size": [
+    0.5,
+    1.1
+   ],
+   "source": [
+    0.5,
+    1.1
+   ]
+  },
+  {
+   "id": "troffer_dispatch_3",
+   "room": "dispatch",
+   "at": [
+    -2.225,
+    -4.1,
+    2.75
+   ],
+   "type": "rect",
+   "color": [
+    0.92,
+    0.96,
+    1.0
+   ],
+   "lumens": 2400,
+   "reach": 7.0,
+   "shadow": true,
+   "glow_slot": "M_TR_Sheriff_GlowDispatch",
+   "fixture": "troffer",
+   "on": "open",
+   "night": false,
+   "kelvin": 4100,
+   "shadow_rank": 1,
+   "aim": [
+    -2.225,
+    -4.1,
+    0.0
+   ],
+   "size": [
+    0.5,
+    1.1
+   ],
+   "source": [
+    0.5,
+    1.1
+   ]
+  },
+  {
+   "id": "troffer_office_1",
+   "room": "office",
+   "at": [
+    -11.8,
+    -5.3,
+    2.75
+   ],
+   "type": "rect",
+   "color": [
+    0.92,
+    0.96,
+    1.0
+   ],
+   "lumens": 2400,
+   "reach": 7.0,
+   "shadow": true,
+   "glow_slot": "M_TR_Sheriff_GlowOffice",
+   "fixture": "troffer",
+   "on": "open",
+   "night": false,
+   "kelvin": 4100,
+   "shadow_rank": 0,
+   "aim": [
+    -11.8,
+    -5.3,
+    0.0
+   ],
+   "size": [
+    0.5,
+    1.1
+   ],
+   "source": [
+    0.5,
+    1.1
+   ]
+  },
+  {
+   "id": "troffer_office_2",
+   "room": "office",
+   "at": [
+    -10.0,
+    -4.1,
+    2.75
+   ],
+   "type": "rect",
+   "color": [
+    0.92,
+    0.96,
+    1.0
+   ],
+   "lumens": 2400,
+   "reach": 7.0,
+   "shadow": true,
+   "glow_slot": "M_TR_Sheriff_GlowOffice",
+   "fixture": "troffer",
+   "on": "open",
+   "night": false,
+   "kelvin": 4100,
+   "shadow_rank": 1,
+   "aim": [
+    -10.0,
+    -4.1,
+    0.0
+   ],
+   "size": [
+    0.5,
+    1.1
+   ],
+   "source": [
+    0.5,
+    1.1
+   ]
+  },
+  {
+   "id": "troffer_office_3",
+   "room": "office",
+   "at": [
+    -14.8,
+    -4.1,
+    2.75
+   ],
+   "type": "rect",
+   "color": [
+    0.92,
+    0.96,
+    1.0
+   ],
+   "lumens": 2400,
+   "reach": 7.0,
+   "shadow": true,
+   "glow_slot": "M_TR_Sheriff_GlowOffice",
+   "fixture": "troffer",
+   "on": "open",
+   "night": false,
+   "kelvin": 4100,
+   "shadow_rank": 1,
+   "aim": [
+    -14.8,
+    -4.1,
+    0.0
+   ],
+   "size": [
+    0.5,
+    1.1
+   ],
+   "source": [
+    0.5,
+    1.1
+   ]
+  },
+  {
+   "id": "troffer_records_1",
+   "room": "records",
+   "at": [
+    -14.8,
+    4.475,
+    2.75
+   ],
+   "type": "rect",
+   "color": [
+    0.92,
+    0.96,
+    1.0
+   ],
+   "lumens": 2400,
+   "reach": 7.0,
+   "shadow": true,
+   "glow_slot": "M_TR_Sheriff_GlowRecords",
+   "fixture": "troffer",
+   "on": "open",
+   "night": false,
+   "kelvin": 4100,
+   "shadow_rank": 0,
+   "aim": [
+    -14.8,
+    4.475,
+    0.0
+   ],
+   "size": [
+    0.5,
+    1.1
+   ],
+   "source": [
+    0.5,
+    1.1
+   ]
+  },
+  {
+   "id": "troffer_records_2",
+   "room": "records",
+   "at": [
+    -11.8,
+    2.075,
+    2.75
+   ],
+   "type": "rect",
+   "color": [
+    0.92,
+    0.96,
+    1.0
+   ],
+   "lumens": 2400,
+   "reach": 7.0,
+   "shadow": true,
+   "glow_slot": "M_TR_Sheriff_GlowRecords",
+   "fixture": "troffer",
+   "on": "open",
+   "night": false,
+   "kelvin": 4100,
+   "shadow_rank": 1,
+   "aim": [
+    -11.8,
+    2.075,
+    0.0
+   ],
+   "size": [
+    0.5,
+    1.1
+   ],
+   "source": [
+    0.5,
+    1.1
+   ]
+  },
+  {
+   "id": "troffer_records_3",
+   "room": "records",
+   "at": [
+    -11.8,
+    5.675,
+    2.75
+   ],
+   "type": "rect",
+   "color": [
+    0.92,
+    0.96,
+    1.0
+   ],
+   "lumens": 2400,
+   "reach": 7.0,
+   "shadow": true,
+   "glow_slot": "M_TR_Sheriff_GlowRecords",
+   "fixture": "troffer",
+   "on": "open",
+   "night": false,
+   "kelvin": 4100,
+   "shadow_rank": 1,
+   "aim": [
+    -11.8,
+    5.675,
+    0.0
+   ],
+   "size": [
+    0.5,
+    1.1
+   ],
+   "source": [
+    0.5,
+    1.1
+   ]
+  },
+  {
+   "id": "troffer_records_4",
+   "room": "records",
+   "at": [
+    -8.8,
+    4.475,
+    2.75
+   ],
+   "type": "rect",
+   "color": [
+    0.92,
+    0.96,
+    1.0
+   ],
+   "lumens": 2400,
+   "reach": 7.0,
+   "shadow": true,
+   "glow_slot": "M_TR_Sheriff_GlowRecords",
+   "fixture": "troffer",
+   "on": "open",
+   "night": false,
+   "kelvin": 4100,
+   "shadow_rank": 1,
+   "aim": [
+    -8.8,
+    4.475,
+    0.0
+   ],
+   "size": [
+    0.5,
+    1.1
+   ],
+   "source": [
+    0.5,
+    1.1
+   ]
+  },
+  {
+   "id": "wc_lamp",
+   "room": "wc",
+   "at": [
+    -14.9,
+    -7.45,
+    2.85
+   ],
+   "type": "point",
+   "color": [
+    1.0,
+    0.84,
+    0.62
+   ],
+   "lumens": 450,
+   "reach": 4.0,
+   "shadow": true,
+   "glow_slot": "M_TR_Sheriff_GlowWC",
+   "fixture": "globe",
+   "on": "open",
+   "night": false,
+   "kelvin": 2700
+  },
+  {
+   "id": "desk_lamp_office",
+   "room": "office",
+   "at": [
+    -12.68,
+    -5.62,
+    1.075
+   ],
+   "type": "point",
+   "color": [
+    1.0,
+    0.74,
+    0.44
+   ],
+   "lumens": 380,
+   "reach": 3.0,
+   "shadow": false,
+   "glow_slot": "M_TR_Sheriff_DeskLampOffice",
+   "fixture": "desk",
+   "on": "open",
+   "night": false,
+   "kelvin": 2700
+  },
+  {
+   "id": "desk_lamp_dispatch",
+   "room": "dispatch",
+   "at": [
+    -3.72,
+    -8.1,
+    1.075
+   ],
+   "type": "point",
+   "color": [
+    1.0,
+    0.74,
+    0.44
+   ],
+   "lumens": 380,
+   "reach": 3.0,
+   "shadow": false,
+   "glow_slot": "M_TR_Sheriff_DeskLampNight",
+   "fixture": "desk",
+   "on": "always",
+   "night": true,
+   "kelvin": 2700
+  },
+  {
+   "id": "desk_lamp_records",
+   "room": "records",
+   "at": [
+    -10.92,
+    6.9,
+    1.215
+   ],
+   "type": "point",
+   "color": [
+    1.0,
+    0.74,
+    0.44
+   ],
+   "lumens": 320,
+   "reach": 3.0,
+   "shadow": false,
+   "glow_slot": "M_TR_Sheriff_DeskLampRecords",
+   "fixture": "desk",
+   "on": "always",
+   "night": true,
+   "kelvin": 2700
+  },
+  {
+   "id": "flag_uplight",
+   "room": "outside:street",
+   "at": [
+    0.16,
+    7.02,
+    2.02
+   ],
+   "type": "spot",
+   "color": [
+    1.0,
+    0.86,
+    0.62
+   ],
+   "lumens": 500,
+   "reach": 8.0,
+   "shadow": false,
+   "glow_slot": "M_TR_Sheriff_DoorLampGlow",
+   "fixture": "uplight",
+   "on": "night",
+   "night": true,
+   "kelvin": 2700,
+   "cone": [
+    18,
+    35
+   ],
+   "aim": [
+    1.1,
+    7.02,
+    3.5
+   ]
+  },
+  {
+   "id": "lamp_e1",
+   "room": "outside:street",
+   "at": [
+    0.62,
+    4.4,
+    2.44
+   ],
+   "type": "point",
+   "color": [
+    1.0,
+    0.8,
+    0.52
+   ],
+   "lumens": 900,
+   "reach": 8.0,
+   "shadow": true,
+   "glow_slot": "M_TR_Sheriff_DoorLampGlow",
+   "fixture": "canopy",
+   "on": "night",
+   "night": true,
+   "kelvin": 2700
+  },
+  {
+   "id": "lamp_e2",
+   "room": "outside:back",
+   "at": [
+    -16.14,
+    -0.6,
+    2.62
+   ],
+   "type": "point",
+   "color": [
+    1.0,
+    0.8,
+    0.52
+   ],
+   "lumens": 600,
+   "reach": 8.0,
+   "shadow": true,
+   "glow_slot": "M_TR_Sheriff_DoorLampGlow",
+   "fixture": "bulkhead",
+   "on": "night",
+   "night": true,
+   "kelvin": 2700
+  },
+  {
+   "id": "lamp_e3",
+   "room": "outside:north",
+   "at": [
+    -12.0,
+    7.54,
+    2.62
+   ],
+   "type": "point",
+   "color": [
+    1.0,
+    0.8,
+    0.52
+   ],
+   "lumens": 600,
+   "reach": 8.0,
+   "shadow": true,
+   "glow_slot": "M_TR_Sheriff_DoorLampGlow",
+   "fixture": "bulkhead",
+   "on": "night",
+   "night": true,
+   "kelvin": 2700
+  },
+  {
+   "id": "sign_lamp_1",
+   "room": "outside:street",
+   "at": [
+    0.58,
+    -3.9,
+    3.86
+   ],
+   "type": "spot",
+   "color": [
+    1.0,
+    0.82,
+    0.56
+   ],
+   "lumens": 900,
+   "reach": 6.0,
+   "shadow": false,
+   "glow_slot": "M_TR_Sheriff_SignLampGlow",
+   "fixture": "gooseneck",
+   "on": "sign",
+   "night": true,
+   "kelvin": 2700,
+   "cone": [
+    35,
+    62
+   ],
+   "aim": [
+    0.0,
+    -3.9,
+    3.2
+   ]
+  },
+  {
+   "id": "sign_lamp_2",
+   "room": "outside:street",
+   "at": [
+    0.58,
+    -1.5,
+    3.86
+   ],
+   "type": "spot",
+   "color": [
+    1.0,
+    0.82,
+    0.56
+   ],
+   "lumens": 900,
+   "reach": 6.0,
+   "shadow": false,
+   "glow_slot": "M_TR_Sheriff_SignLampGlow",
+   "fixture": "gooseneck",
+   "on": "sign",
+   "night": true,
+   "kelvin": 2700,
+   "cone": [
+    35,
+    62
+   ],
+   "aim": [
+    0.0,
+    -1.5,
+    3.2
+   ]
+  },
+  {
+   "id": "sign_lamp_3",
+   "room": "outside:street",
+   "at": [
+    0.58,
+    0.9,
+    3.86
+   ],
+   "type": "spot",
+   "color": [
+    1.0,
+    0.82,
+    0.56
+   ],
+   "lumens": 900,
+   "reach": 6.0,
+   "shadow": false,
+   "glow_slot": "M_TR_Sheriff_SignLampGlow",
+   "fixture": "gooseneck",
+   "on": "sign",
+   "night": true,
+   "kelvin": 2700,
+   "cone": [
+    35,
+    62
+   ],
+   "aim": [
+    0.0,
+    0.9,
+    3.2
+   ]
+  }
+ ],
+ "hides": [
+  {
+   "id": "records_west_aisle",
+   "room": "records",
+   "at": [
+    -14.6,
+    4.0
+   ],
+   "kind": "behind",
+   "cover": [
+    "island_a",
+    "evidence_shelf"
+   ],
+   "crouch": false,
+   "note": "Vestre gang bak skapøy A (2,0 m): skjult fra D2, D5 og E3; synlig langs gangen fra nord og sør"
+  },
+  {
+   "id": "office_behind_screen",
+   "room": "office",
+   "at": [
+    -14.85,
+    -5.0
+   ],
+   "kind": "behind",
+   "cover": [
+    "storage_screen"
+   ],
+   "crouch": false,
+   "note": "Kroken bak oppbevaringsskjermen (2,0 m høy, 1,9 m lang): skjult fra hele D4- og D6-åpningen og fra skrivebordet; to veier rundt (1,03 og 0,93 m)"
+  },
+  {
+   "id": "dispatch_under_report_desk",
+   "room": "dispatch",
+   "at": [
+    -5.4,
+    -7.85
+   ],
+   "kind": "under",
+   "cover": [
+    "report_desk"
+   ],
+   "crouch": true,
+   "note": "Knehullet under rapportbordet: 1,5 m bredt, 0,72 m høyt, tett rygg mot veggen; stolen står trukket 0,8 m ut, så det er fritt å krype inn"
+  },
+  {
+   "id": "reception_behind_counter",
+   "room": "reception",
+   "at": [
+    -3.75,
+    4.1
+   ],
+   "kind": "behind",
+   "cover": [
+    "counter"
+   ],
+   "crouch": true,
+   "note": "Lavt bak skranken (1,08 m): bare på huk, skjult fra E1 og publikumsdelen, ikke fra D5 og D1"
+  },
+  {
+   "id": "wc",
+   "room": "wc",
+   "at": [
+    -14.7,
+    -7.4
+   ],
+   "kind": "inside",
+   "cover": [],
+   "crouch": false,
+   "note": "WC er en blindvei: skjul bak lukket dør, ingen annen utgang"
+  }
+ ],
+ "routes": [
+  {
+   "id": "escape_front",
+   "kind": "escape",
+   "path": [
+    "corridor",
+    "D1",
+    "reception",
+    "E1"
+   ]
+  },
+  {
+   "id": "escape_back",
+   "kind": "escape",
+   "path": [
+    "reception",
+    "D1",
+    "corridor",
+    "E2"
+   ]
+  },
+  {
+   "id": "escape_north",
+   "kind": "escape",
+   "path": [
+    "reception",
+    "D5",
+    "records",
+    "E3"
+   ]
+  },
+  {
+   "id": "escape_office_back",
+   "kind": "escape",
+   "path": [
+    "office",
+    "D4",
+    "corridor",
+    "E2"
+   ]
+  },
+  {
+   "id": "escape_dispatch_north",
+   "kind": "escape",
+   "path": [
+    "dispatch",
+    "D3",
+    "corridor",
+    "D2",
+    "records",
+    "E3"
+   ]
+  },
+  {
+   "id": "loop_north",
+   "kind": "loop",
+   "path": [
+    "corridor",
+    "D1",
+    "reception",
+    "D5",
+    "records",
+    "D2",
+    "corridor"
+   ],
+   "note": "the spec's west loop (mirrored to the north side)"
+  },
+  {
+   "id": "loop_south",
+   "kind": "loop",
+   "path": [
+    "corridor",
+    "D3",
+    "dispatch",
+    "D6",
+    "office",
+    "D4",
+    "corridor"
+   ],
+   "note": "the spec's east loop (mirrored to the south side)"
+  },
+  {
+   "id": "loop_eight",
+   "kind": "loop",
+   "path": [
+    "corridor",
+    "D1",
+    "reception",
+    "D5",
+    "records",
+    "D2",
+    "corridor",
+    "D4",
+    "office",
+    "D6",
+    "dispatch",
+    "D3",
+    "corridor"
+   ],
+   "note": "both loops as a figure of eight through the corridor"
+  }
+ ],
+ "ground_links": [
+  {
+   "id": "g_E1",
+   "door": "E1",
+   "kind": "steps",
+   "top": [
+    0.0,
+    1.6,
+    3.0,
+    5.8
+   ],
+   "dir": "+x",
+   "width": 2.4
+  },
+  {
+   "id": "g_E2",
+   "door": "E2",
+   "kind": "steps",
+   "top": [
+    -17.3,
+    -16.0,
+    -1.6,
+    0.4
+   ],
+   "dir": "-x",
+   "width": 1.6
+  },
+  {
+   "id": "g_E3",
+   "door": "E3",
+   "kind": "steps",
+   "top": [
+    -13.0,
+    -11.0,
+    7.4,
+    8.7
+   ],
+   "dir": "+y",
+   "width": 1.6
+  }
+ ],
+ "anchors": [
+  {
+   "id": "sign_sheriff",
+   "kind": "sign",
+   "at": [
+    0.045,
+    -0.95,
+    3.2
+   ],
+   "normal": [
+    1,
+    0
+   ],
+   "size": [
+    3.2,
+    0.45
+   ],
+   "text": "COUNTY SHERIFF",
+   "note": "extruded letters in the shell (slot SignPaint); sub line CALICHE SUBSTATION at z 2.78; lit by three goosenecks (on: sign)"
+  },
+  {
+   "id": "sign_star",
+   "kind": "sign",
+   "at": [
+    0.045,
+    -4.92,
+    3.07
+   ],
+   "normal": [
+    1,
+    0
+   ],
+   "size": [
+    1.098,
+    1.098
+   ],
+   "note": "five-point star in a ring, slot StarGold"
+  },
+  {
+   "id": "map",
+   "kind": "board",
+   "at": [
+    -8.097,
+    -3.85,
+    1.6
+   ],
+   "normal": [
+    -1,
+    0
+   ],
+   "size": [
+    1.5,
+    1.1
+   ],
+   "note": "county wall map with pins (slot CountyMap) on the east wall of the deputy's office"
+  },
+  {
+   "id": "notice_board",
+   "kind": "board",
+   "at": [
+    -1.6,
+    7.058,
+    1.6
+   ],
+   "normal": [
+    0,
+    -1
+   ],
+   "size": [
+    1.62,
+    0.92
+   ],
+   "note": "cork face of the notice/wanted board over the lobby bench (slots Cork, Wanted)"
+  },
+  {
+   "id": "reyes_file",
+   "kind": "board",
+   "at": [
+    -12.88,
+    4.89,
+    0.7
+   ],
+   "normal": [
+    1,
+    0
+   ],
+   "size": [
+    0.3,
+    0.4
+   ],
+   "note": "Reyes' case folder standing half out of the open drawer (file island A, second cabinet from the north, second drawer from the floor); use spot reyes_file"
+  },
+  {
+   "id": "buzzer",
+   "kind": "buzzer",
+   "at": [
+    0.432,
+    3.39,
+    1.35
+   ],
+   "normal": [
+    1,
+    0
+   ],
+   "size": [
+    0.1,
+    0.14
+   ],
+   "note": "night bell on the south portal pier"
+  },
+  {
+   "id": "phone_dispatch",
+   "kind": "phone",
+   "at": [
+    -3.18,
+    -8.02,
+    0.86
+   ],
+   "normal": [
+    0,
+    1
+   ],
+   "size": [
+    0.2,
+    0.2
+   ],
+   "note": "key telephone on the dispatch desk"
+  },
+  {
+   "id": "phone_desk",
+   "kind": "phone",
+   "at": [
+    -11.36,
+    -5.73,
+    0.86
+   ],
+   "normal": [
+    0,
+    1
+   ],
+   "size": [
+    0.2,
+    0.2
+   ],
+   "note": "telephone on the deputy's desk"
+  },
+  {
+   "id": "phone_counter",
+   "kind": "phone",
+   "at": [
+    -2.88,
+    5.2,
+    0.84
+   ],
+   "normal": [
+    -1,
+    0
+   ],
+   "size": [
+    0.2,
+    0.2
+   ],
+   "note": "telephone on the work top behind the counter"
+  }
+ ],
+ "exterior": {
+  "lot": [
+   -19.5,
+   4.0,
+   -10.6,
+   9.4
+  ],
+  "parking": [
+   {
+    "at": [
+     3.7,
+     -3.5
+    ],
+    "along": "y"
+   }
+  ],
+  "street_view": [
+   13.0,
+   0.0
+  ],
+  "yard_view": [
+   -19.5,
+   -0.6
+  ]
+ },
+ "views": [
+  {
+   "name": "sheriff-street",
+   "at": [
+    17.0,
+    -1.5,
+    1.65
+   ],
+   "look": [
+    0.0,
+    -0.4,
+    2.1
+   ]
+  },
+  {
+   "name": "sheriff-lobby",
+   "at": [
+    -0.75,
+    4.4,
+    1.65
+   ],
+   "look": [
+    -6.0,
+    4.3,
+    1.0
+   ]
+  },
+  {
+   "name": "sheriff-dispatch-console",
+   "at": [
+    -2.75,
+    -6.15,
+    1.45
+   ],
+   "look": [
+    -2.5,
+    -8.2,
+    0.98
+   ]
+  },
+  {
+   "name": "sheriff-office-desk",
+   "at": [
+    -12.0,
+    -3.05,
+    1.65
+   ],
+   "look": [
+    -12.0,
+    -7.6,
+    0.9
+   ]
+  },
+  {
+   "name": "sheriff-records-aisle",
+   "at": [
+    -14.6,
+    1.9,
+    1.65
+   ],
+   "look": [
+    -14.6,
+    6.8,
+    1.1
+   ]
+  },
+  {
+   "name": "sheriff-corridor",
+   "at": [
+    -0.9,
+    -0.3,
+    1.65
+   ],
+   "look": [
+    -15.0,
+    -0.6,
+    1.2
+   ]
+  }
+ ],
+ "inner_loops": [
+  {
+   "id": "loop_island_a",
+   "room": "records",
+   "around": [
+    "island_a"
+   ],
+   "min_width": 1.4,
+   "waypoints": [
+    [
+     -14.6,
+     2.3
+    ],
+    [
+     -14.6,
+     6.3
+    ],
+    [
+     -12.4,
+     6.3
+    ],
+    [
+     -12.4,
+     2.3
+    ]
+   ],
+   "note": "round file island A: 1.40 m on every side"
+  },
+  {
+   "id": "loop_island_b",
+   "room": "records",
+   "around": [
+    "island_b"
+   ],
+   "min_width": 1.4,
+   "waypoints": [
+    [
+     -11.3,
+     2.2
+    ],
+    [
+     -11.3,
+     5.9
+    ],
+    [
+     -9.1,
+     5.9
+    ],
+    [
+     -9.1,
+     2.2
+    ]
+   ],
+   "note": "round file island B: 1.40 m or more on every side"
+  },
+  {
+   "id": "loop_storage_screen",
+   "room": "office",
+   "around": [
+    "storage_screen"
+   ],
+   "min_width": 0.9,
+   "waypoints": [
+    [
+     -13.3,
+     -3.2
+    ],
+    [
+     -14.75,
+     -3.2
+    ],
+    [
+     -14.75,
+     -6.05
+    ],
+    [
+     -13.3,
+     -6.05
+    ]
+   ],
+   "note": "round the storage screen: 1.03 m north, 0.93 m south of it (a 1.9 m screen in a 3.85 m bay; 1.40 m on both sides would leave a 1.05 m screen that hides nobody)"
+  },
+  {
+   "id": "loop_counter_gate",
+   "room": "reception",
+   "around": [
+    "counter"
+   ],
+   "min_width": 1.4,
+   "waypoints": [
+    [
+     -1.6,
+     4.4
+    ],
+    [
+     -3.0,
+     2.5
+    ],
+    [
+     -4.6,
+     4.4
+    ]
+   ],
+   "note": "public side to staff side only through the swing gate (1.40 m gap, leaves stand open)"
+  }
+ ],
+ "outer_loops": [
+  {
+   "id": "loop_outside",
+   "min_width": 2.0,
+   "doors": [
+    "E1",
+    "E3",
+    "E2"
+   ],
+   "note": "2.00 m clear all round the building: street, north passage, back yard, south passage"
+  }
+ ],
+ "night": {
+  "lights_on": [
+   "troffer_corridor_3",
+   "desk_lamp_records",
+   "flag_uplight",
+   "desk_lamp_dispatch",
+   "lamp_e1",
+   "lamp_e2",
+   "lamp_e3",
+   "sign_lamp_1",
+   "sign_lamp_2",
+   "sign_lamp_3"
+  ],
+  "glow_always": [
+   "GlowCorridorBad",
+   "DeskLampNight",
+   "DeskLampRecords",
+   "MeterGlow",
+   "PilotGlow",
+   "PilotGreen",
+   "LineLamp"
+  ],
+  "note": "Closed 18-08, nobody in (the deputy sleeps at home): E1 and E2 are locked from outside, the way in is E3 (closed_entry, worn latch on the records door). Two night light groups inside: one corridor troffer, and the reading lamp in records by Reyes' files; plus the dispatch desk lamp and radio instruments. Outside: porch lamps, sign lamps and an uplight on the flag."
+ },
+ "ceilings": {
+  "hung": 2.85,
+  "roof_underside": 3.2,
+  "note": "Spec: underside of roof 3.20 (the slab is there). The rooms have a hung T-bar ceiling at 2.85 under it; rooms.ceiling is 2.85."
+ },
+ "notes": [
+  "Built directly in frame B. Spec axes mirrored along the street as CONTRACT_SCHEMA 1 decides: spec X=0 is the north end, E3 is on the north wall, E1 at by 4.4.",
+  "Rooms, doors and heights are the spec numbers: five rooms + WC on the spec axes, outer walls 0.30 inside the footprint, inner walls 0.15 on the axes, doors 1.20 x 2.20 clear (E1 1.50 as an equal pair 0.75 + 0.75, WC 0.90).",
+  "office is L-shaped round the WC: its rect is the bounding rect and overlaps the wc room; the WC walls are in walls.",
+  "NO holding cell, basement or armoury: the spec forbids them. The lead's order asked for a cell; instead the corridor has a bolted hold bench with a cuff rail, and the deputy's office has a locked gun cabinet (a cabinet, not a room). Interview/break room and storage are zones of the 4 m wide corridor (break corner at the street end, lockers, supply cabinet and store shelf), not extra rooms.",
+  "The entrance is recessed: two stucco piers (in walls as portal_pier_0/1) and a flat canopy stand on the E1 stoop outside the footprint (x 0..1.30).",
+  "The hatch is a sliding glass window between dispatch and the corridor break corner (the spec puts the corridor between dispatch and reception). Glass and the low counter are sight only, not hides.",
+  "The swing gate in the counter is modelled as two half leaves standing open toward the public side; it is decor (no collider), the 1.40 m gap is always passable.",
+  "Hides: records west aisle (behind island A), behind the office storage screen (hidden from the whole D4 and D6 openings), WC (dead end) are full hides; under the report desk in dispatch (its chair stands 0.8 m out, nothing has to be moved) and behind the counter are crouch hides. The dispatch desk knee hole is NOT a hide (the dispatcher's chair and footswitch are there).",
+  "Ceiling: the rooms have a hung T-bar ceiling at 2.85 m (rooms.ceiling); the spec's 3.20 is the underside of the roof slab above it (see ceilings).",
+  "ground_props (role ground, terrain-seated): a trash drum behind the building and a SHERIFF VEHICLES ONLY sign post by the facade. No apron slab, wheel stops or fence: the parking in front is the existing one and a fence would cut the 2.00 m walk round the building. Gas meter, service mast, hose bib are on the walls (shell).",
+  "Outside npc_spots: stoop_knock (on the E1 stoop), stoop_step, car (driver door of the patrol car), patrol (the parking bay, exterior.parking). Extra inside: notice_stand, hatch_stand and teletype_stand (dispatcher walk-to), counter_stand. reyes_file is its own use spot and anchor, apart from the generic files.",
+  "LOOK LIFT (MODELLER_NOTES 18 Nov): uv0_units m; slots merged to at most 10 per solid part (Shell 5): one-colour faces sample a swatch atlas (T_Sheriff_Swatch 8 x 8) through the NEW slots Plastic, MetalSwatch, EquipGrey and through Upholstery (UV = swatch cell, not metres); printed art is one atlas (T_Sheriff_Papers 3 x 2) on slot Prints. Glass and WireGlass faces are all in SM_TR_Sheriff_Glass, decal sheets (StainDecal, Scuff, CeilingStain, Traffic, StuccoJoint) in SM_TR_Sheriff_Dirt, windows/grilles/sign/roof gear in SM_TR_Sheriff_Exterior, linings and trim in SM_TR_Sheriff_Structure_Trim, the dispatch desk with console in Interior_Dispatch_Hero, the teletype paper tail in SM_TR_Sheriff_Paper.",
+  "NOT KNOWN TO THE CHECKER YET, written anyway: parts[].nanite, parts[].vertex_dirt, parts[].dirt / look_role (the Dirt part has role fixtures because role dirt is refused), parts[].hero, fx[], uv0_units, lights[].kelvin / shadow_rank / source / cone / flicker.",
+  "Dirt vertex colour (float, linear, FBX vertex colour) on Shell, Structure, Structure_Trim, Interior parts and ground props: R ground splash outside (z 0..1.2), G floor wear inside (z 0..0.35), B sun fade (street facade and roof 1, sides 0.5). A (relief mask) is 0 everywhere: there are no bevels or inset edge loops yet, so displacement must stay off for this building until round 3.",
+  "GlowCorridorBad is the third corridor troffer: the night light AND the failing tube (lights[].flicker tube).",
+  "In-game findings r1: car, patrol and exterior.parking moved 3 m south (B y -3.5) so the patrol car no longer stands across the reception windows; the car mesh itself is FS47Town's and must follow. Decal sheets (the Dirt part and the scuffs on the door leaves) now carry their strength in vertex alpha (vertex_alpha: true, colour layer Dirt = 1,1,1,strength; stains fade downward, scuffs and floor paths are fans with the strength in the middle), so they need no texture alpha.",
+  "Decor only (no collider): gate, notice board, leaflet rack, key board, duty board, status board, hatch shelf, wall map, WC basin, clocks, pictures, blinds, door mats, waste bins, cones and bucket by the store shelf.",
+  "height is the parapet (4.00). The radio antenna on the roof is thin decor and reaches z 9.85.",
+  "Door start states: E1/E2/E3 closed (E2 and E3 have panic bars and work both ways), D1 and D3 stand open by day, the rest closed. No door is locked."
+ ]
+}

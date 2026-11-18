@@ -2,7 +2,139 @@
  "version": 1,
  "id": "cinema",
  "title": "Plaza",
- "revision": "r2",
+ "revision": "r4",
+ "uv0_units": "m",
+ "sign_until": "closing",
+ "fx": [
+  {
+   "id": "beam",
+   "kind": "projector_beam",
+   "to": "screen",
+   "from": "booth_port"
+  },
+  {
+   "id": "moths_exit_s",
+   "kind": "moths",
+   "light": "exit_s"
+  },
+  {
+   "id": "moths_exit_n",
+   "kind": "moths",
+   "light": "exit_n"
+  },
+  {
+   "id": "moths_exit_back",
+   "kind": "moths",
+   "light": "exit_back"
+  },
+  {
+   "id": "moths_marquee",
+   "kind": "moths",
+   "big": true,
+   "at": [
+    1.6,
+    0.0,
+    2.75
+   ],
+   "extent": [
+    1.3,
+    4.5,
+    0.35
+   ]
+  },
+  {
+   "id": "sparks_plaza",
+   "kind": "sparks",
+   "at": [
+    1.2,
+    0.0,
+    6.5
+   ]
+  },
+  {
+   "id": "sparks_exit_back",
+   "kind": "sparks",
+   "light": "exit_back"
+  },
+  {
+   "id": "haze_booth",
+   "kind": "haze",
+   "room": "booth",
+   "at": [
+    -7.6,
+    -0.7,
+    4.9
+   ],
+   "extent": [
+    1.2,
+    1.5,
+    0.5
+   ]
+  },
+  {
+   "id": "motes_foyer_s",
+   "kind": "motes",
+   "room": "foyer",
+   "at": [
+    -1.3,
+    -3.0,
+    1.3
+   ],
+   "extent": [
+    1.0,
+    0.9,
+    1.1
+   ]
+  },
+  {
+   "id": "motes_foyer_n",
+   "kind": "motes",
+   "room": "foyer",
+   "at": [
+    -1.3,
+    3.0,
+    1.3
+   ],
+   "extent": [
+    1.0,
+    0.9,
+    1.1
+   ]
+  },
+  {
+   "id": "flies_bins",
+   "kind": "flies",
+   "at": [
+    -24.45,
+    1.95,
+    0.85
+   ],
+   "extent": [
+    0.4,
+    0.4,
+    0.5
+   ]
+  },
+  {
+   "id": "litter_street",
+   "kind": "litter",
+   "meshes": [
+    "SM_TR_Cinema_Litter_1",
+    "SM_TR_Cinema_Litter_2",
+    "SM_TR_Cinema_Litter_3"
+   ],
+   "at": [
+    4.5,
+    0.0,
+    0.0
+   ],
+   "extent": [
+    1.5,
+    9.0,
+    0.3
+   ]
+  }
+ ],
  "frame": {
   "root_world_three_m": [
    7985,
@@ -34,25 +166,16 @@
     "M_TR_Cinema_Plaster",
     "M_TR_Cinema_Terracotta",
     "M_TR_Cinema_BlackTile",
-    "M_TR_Cinema_Bronze",
-    "M_TR_Cinema_Brass",
-    "M_TR_Cinema_Wood",
-    "M_TR_Cinema_PosterBoard",
     "M_TR_Cinema_StuccoDark",
-    "M_TR_Cinema_Galvanized",
-    "M_TR_Cinema_Iron",
     "M_TR_Cinema_Concrete",
     "M_TR_Cinema_TerrazzoRed",
-    "M_TR_Cinema_TerrazzoCream",
-    "M_TR_Cinema_Glass",
-    "M_TR_Cinema_SteelPaint",
-    "M_TR_Cinema_CreamEnamel"
+    "M_TR_Cinema_TerrazzoCream"
    ],
-   "triangles": 5102,
+   "triangles": 3154,
    "triangles_degenerate": 0,
    "lod_triangles": [
-    2786,
-    1656
+    1846,
+    1130
    ],
    "bounds_local_m": [
     [
@@ -67,7 +190,50 @@
     ]
    ],
    "collision": "complex",
-   "ucx": 49
+   "ucx": 49,
+   "nanite": true,
+   "vertex_dirt": true
+  },
+  {
+   "name": "SM_TR_Cinema_Shell_Trim",
+   "role": "shell",
+   "fbx": "SM_TR_Cinema_Shell_Trim.fbx",
+   "lods": [
+    "SM_TR_Cinema_Shell_Trim_LOD1.fbx",
+    "SM_TR_Cinema_Shell_Trim_LOD2.fbx"
+   ],
+   "materials": [
+    "M_TR_Cinema_Bronze",
+    "M_TR_Cinema_Brass",
+    "M_TR_Cinema_Wood",
+    "M_TR_Cinema_Goods",
+    "M_TR_Cinema_Galvanized",
+    "M_TR_Cinema_Black",
+    "M_TR_Cinema_SteelPaint",
+    "M_TR_Cinema_CreamEnamel"
+   ],
+   "triangles": 2350,
+   "triangles_degenerate": 0,
+   "lod_triangles": [
+    1238,
+    590
+   ],
+   "bounds_local_m": [
+    [
+     -24.7068,
+     -10.62,
+     0.0
+    ],
+    [
+     2.72,
+     10.62,
+     6.98
+    ]
+   ],
+   "collision": "complex",
+   "ucx": 0,
+   "nanite": true,
+   "vertex_dirt": true
   },
   {
    "name": "SM_TR_Cinema_Roof",
@@ -82,14 +248,14 @@
     "M_TR_Cinema_RoofTar",
     "M_TR_Cinema_Concrete",
     "M_TR_Cinema_HallCeil",
-    "M_TR_Cinema_Iron",
+    "M_TR_Cinema_Black",
     "M_TR_Cinema_Galvanized",
     "M_TR_Cinema_SteelPaint"
    ],
-   "triangles": 998,
+   "triangles": 1142,
    "triangles_degenerate": 0,
    "lod_triangles": [
-    590,
+    806,
     30
    ],
    "bounds_local_m": [
@@ -105,7 +271,9 @@
     ]
    ],
    "collision": "complex",
-   "ucx": 2
+   "ucx": 2,
+   "nanite": false,
+   "vertex_dirt": true
   },
   {
    "name": "SM_TR_Cinema_Structure",
@@ -121,22 +289,17 @@
     "M_TR_Cinema_HallWall",
     "M_TR_Cinema_HallCeil",
     "M_TR_Cinema_Concrete",
-    "M_TR_Cinema_Linoleum",
-    "M_TR_Cinema_TerrazzoCream",
-    "M_TR_Cinema_TerrazzoRed",
-    "M_TR_Cinema_HallFloor",
-    "M_TR_Cinema_Carpet",
     "M_TR_Cinema_Bronze",
     "M_TR_Cinema_Brass",
     "M_TR_Cinema_Wood",
     "M_TR_Cinema_SteelPaint",
-    "M_TR_Cinema_Iron"
+    "M_TR_Cinema_Black"
    ],
-   "triangles": 5706,
+   "triangles": 5608,
    "triangles_degenerate": 0,
    "lod_triangles": [
-    5706,
-    3472
+    5608,
+    3374
    ],
    "bounds_local_m": [
     [
@@ -151,7 +314,48 @@
     ]
    ],
    "collision": "complex",
-   "ucx": 92
+   "ucx": 92,
+   "nanite": true,
+   "vertex_dirt": true
+  },
+  {
+   "name": "SM_TR_Cinema_Floors",
+   "role": "structure",
+   "fbx": "SM_TR_Cinema_Floors.fbx",
+   "lods": [
+    "SM_TR_Cinema_Floors_LOD1.fbx",
+    "SM_TR_Cinema_Floors_LOD2.fbx"
+   ],
+   "materials": [
+    "M_TR_Cinema_Linoleum",
+    "M_TR_Cinema_TerrazzoCream",
+    "M_TR_Cinema_HexTile",
+    "M_TR_Cinema_TerrazzoRed",
+    "M_TR_Cinema_HallFloor",
+    "M_TR_Cinema_Carpet"
+   ],
+   "triangles": 98,
+   "triangles_degenerate": 0,
+   "lod_triangles": [
+    98,
+    98
+   ],
+   "bounds_local_m": [
+    [
+     -20.975,
+     -9.78,
+     0.0
+    ],
+    [
+     -0.22,
+     9.78,
+     0.012
+    ]
+   ],
+   "collision": "complex",
+   "ucx": 0,
+   "nanite": false,
+   "vertex_dirt": true
   },
   {
    "name": "SM_TR_Cinema_Ceilings",
@@ -188,7 +392,9 @@
     ]
    ],
    "collision": "complex",
-   "ucx": 10
+   "ucx": 10,
+   "nanite": false,
+   "vertex_dirt": true
   },
   {
    "name": "SM_TR_Cinema_Stairs",
@@ -205,7 +411,7 @@
     "M_TR_Cinema_Bronze",
     "M_TR_Cinema_Brass",
     "M_TR_Cinema_Carpet",
-    "M_TR_Cinema_Iron",
+    "M_TR_Cinema_Black",
     "M_TR_Cinema_Curtain"
    ],
    "triangles": 1560,
@@ -227,7 +433,9 @@
     ]
    ],
    "collision": "complex",
-   "ucx": 18
+   "ucx": 18,
+   "nanite": true,
+   "vertex_dirt": true
   },
   {
    "name": "SM_TR_Cinema_Glass",
@@ -235,75 +443,150 @@
    "fbx": "SM_TR_Cinema_Glass.fbx",
    "lods": [],
    "materials": [
-    "M_TR_Cinema_Glass"
+    "M_TR_Cinema_Glass",
+    "M_TR_Cinema_GlassDusty",
+    "M_TR_Cinema_DarkGlass"
    ],
-   "triangles": 24,
+   "triangles": 698,
    "triangles_degenerate": 0,
    "lod_triangles": [],
    "bounds_local_m": [
     [
      -9.004,
      -5.004,
-     1.17
+     0.3
     ],
     [
-     -0.48,
-     2.17,
-     4.67
+     1.45,
+     3.36,
+     5.0842
     ]
    ],
    "collision": "none",
-   "ucx": 0
+   "ucx": 0,
+   "nanite": false
   },
   {
-   "name": "SM_TR_Cinema_Fixtures",
+   "name": "SM_TR_Cinema_Fixtures_Front",
    "role": "fixtures",
-   "fbx": "SM_TR_Cinema_Fixtures.fbx",
+   "fbx": "SM_TR_Cinema_Fixtures_Front.fbx",
    "lods": [
-    "SM_TR_Cinema_Fixtures_LOD1.fbx",
-    "SM_TR_Cinema_Fixtures_LOD2.fbx"
+    "SM_TR_Cinema_Fixtures_Front_LOD1.fbx",
+    "SM_TR_Cinema_Fixtures_Front_LOD2.fbx"
    ],
    "materials": [
     "M_TR_Cinema_Brass",
     "M_TR_Cinema_Glow_foyer",
     "M_TR_Cinema_Black",
-    "M_TR_Cinema_SteelPaint",
     "M_TR_Cinema_Glow_ticket",
-    "M_TR_Cinema_Enamel",
     "M_TR_Cinema_Glow_kiosk",
     "M_TR_Cinema_Glow_wc_s",
     "M_TR_Cinema_Glow_wc_n",
+    "M_TR_Cinema_ExitGlow",
+    "M_TR_Cinema_ExitLamp"
+   ],
+   "triangles": 2064,
+   "triangles_degenerate": 0,
+   "lod_triangles": [
+    1548,
+    880
+   ],
+   "bounds_local_m": [
+    [
+     -9.875,
+     -9.5003,
+     1.05
+    ],
+    [
+     0.6317,
+     8.02,
+     3.0454
+    ]
+   ],
+   "collision": "none",
+   "ucx": 0,
+   "nanite": false
+  },
+  {
+   "name": "SM_TR_Cinema_Fixtures_Stairs",
+   "role": "fixtures",
+   "fbx": "SM_TR_Cinema_Fixtures_Stairs.fbx",
+   "lods": [
+    "SM_TR_Cinema_Fixtures_Stairs_LOD1.fbx",
+    "SM_TR_Cinema_Fixtures_Stairs_LOD2.fbx"
+   ],
+   "materials": [
+    "M_TR_Cinema_Brass",
     "M_TR_Cinema_Glow_stair_s",
-    "M_TR_Cinema_Glow_corr_s",
-    "M_TR_Cinema_Iron",
-    "M_TR_Cinema_ExitLamp",
     "M_TR_Cinema_Glow_stair_n",
+    "M_TR_Cinema_Black",
+    "M_TR_Cinema_Glow_booth",
+    "M_TR_Cinema_ExitGlow",
+    "M_TR_Cinema_PilotGlow"
+   ],
+   "triangles": 1086,
+   "triangles_degenerate": 0,
+   "lod_triangles": [
+    814,
+    568
+   ],
+   "bounds_local_m": [
+    [
+     -9.0284,
+     -9.7,
+     2.42
+    ],
+    [
+     -4.2697,
+     9.7,
+     5.7
+    ]
+   ],
+   "collision": "none",
+   "ucx": 0,
+   "nanite": false
+  },
+  {
+   "name": "SM_TR_Cinema_Fixtures_Hall",
+   "role": "fixtures",
+   "fbx": "SM_TR_Cinema_Fixtures_Hall.fbx",
+   "lods": [
+    "SM_TR_Cinema_Fixtures_Hall_LOD1.fbx",
+    "SM_TR_Cinema_Fixtures_Hall_LOD2.fbx"
+   ],
+   "materials": [
+    "M_TR_Cinema_Brass",
+    "M_TR_Cinema_Glow_corr_s",
+    "M_TR_Cinema_Black",
+    "M_TR_Cinema_ExitLamp",
     "M_TR_Cinema_Glow_corr_n",
     "M_TR_Cinema_Glow_hall",
     "M_TR_Cinema_Glow_service",
-    "M_TR_Cinema_Glow_booth",
-    "M_TR_Cinema_ExitGlow"
+    "M_TR_Cinema_ExitGlow",
+    "M_TR_Cinema_ScreenWhite",
+    "M_TR_Cinema_AisleGlow"
    ],
-   "triangles": 4944,
+   "triangles": 2782,
    "triangles_degenerate": 0,
    "lod_triangles": [
-    3712,
-    2900
+    2234,
+    1534
    ],
    "bounds_local_m": [
     [
      -24.28,
      -10.28,
-     1.9
+     0.05
     ],
     [
-     -0.3,
+     -10.125,
      10.28,
      6.6
     ]
    ],
    "collision": "none",
-   "ucx": 0
+   "ucx": 0,
+   "nanite": false
   },
   {
    "name": "SM_TR_Cinema_Signs",
@@ -314,38 +597,120 @@
     "SM_TR_Cinema_Signs_LOD2.fbx"
    ],
    "materials": [
-    "M_TR_Cinema_Galvanized",
     "M_TR_Cinema_RedEnamel",
     "M_TR_Cinema_CreamEnamel",
     "M_TR_Cinema_Chrome",
     "M_TR_Cinema_ReaderGlow",
     "M_TR_Cinema_Black",
     "M_TR_Cinema_NeonRed",
-    "M_TR_Cinema_Bulb",
-    "M_TR_Cinema_BulbDead",
-    "M_TR_Cinema_Iron",
-    "M_TR_Cinema_Bronze"
+    "M_TR_Cinema_BulbFlicker",
+    "M_TR_Cinema_BulbB",
+    "M_TR_Cinema_BulbC",
+    "M_TR_Cinema_BulbA"
    ],
-   "triangles": 14324,
+   "triangles": 13261,
    "triangles_degenerate": 0,
    "lod_triangles": [
-    4404,
-    1528
+    3661,
+    1417
    ],
    "bounds_local_m": [
     [
      -0.1125,
-     -7.42,
-     2.603
+     -4.72,
+     3.005
     ],
     [
      3.0975,
-     7.42,
+     4.72,
+     8.5657
+    ]
+   ],
+   "collision": "none",
+   "ucx": 0,
+   "nanite": false
+  },
+  {
+   "name": "SM_TR_Cinema_Signs_Blade",
+   "role": "fixtures",
+   "fbx": "SM_TR_Cinema_Signs_Blade.fbx",
+   "lods": [
+    "SM_TR_Cinema_Signs_Blade_LOD1.fbx",
+    "SM_TR_Cinema_Signs_Blade_LOD2.fbx"
+   ],
+   "materials": [
+    "M_TR_Cinema_RedEnamel",
+    "M_TR_Cinema_CreamEnamel",
+    "M_TR_Cinema_NeonP",
+    "M_TR_Cinema_NeonL",
+    "M_TR_Cinema_NeonA1",
+    "M_TR_Cinema_NeonZ",
+    "M_TR_Cinema_NeonA2",
+    "M_TR_Cinema_NeonRed",
+    "M_TR_Cinema_Black"
+   ],
+   "triangles": 913,
+   "triangles_degenerate": 0,
+   "lod_triangles": [
+    633,
+    105
+   ],
+   "bounds_local_m": [
+    [
+     -0.1125,
+     -0.8156,
+     4.47
+    ],
+    [
+     1.63,
+     0.8156,
      9.65
     ]
    ],
    "collision": "none",
-   "ucx": 0
+   "ucx": 0,
+   "nanite": false
+  },
+  {
+   "name": "SM_TR_Cinema_Dirt",
+   "role": "fixtures",
+   "fbx": "SM_TR_Cinema_Dirt.fbx",
+   "lods": [
+    "SM_TR_Cinema_Dirt_LOD1.fbx",
+    "SM_TR_Cinema_Dirt_LOD2.fbx"
+   ],
+   "materials": [
+    "M_TR_Cinema_DirtGrime",
+    "M_TR_Cinema_DirtWater",
+    "M_TR_Cinema_DirtRust",
+    "M_TR_Cinema_FadedPaint",
+    "M_TR_Cinema_WearPath"
+   ],
+   "triangles": 180,
+   "triangles_degenerate": 0,
+   "lod_triangles": [
+    180,
+    180
+   ],
+   "bounds_local_m": [
+    [
+     -24.046,
+     -10.046,
+     0.0
+    ],
+    [
+     0.158,
+     10.046,
+     7.44
+    ]
+   ],
+   "collision": "none",
+   "ucx": 0,
+   "nanite": false,
+   "dirt": true,
+   "vertex_alpha": true,
+   "shadow": false,
+   "look_role": "dirt"
   },
   {
    "name": "SM_TR_Cinema_Interior_Foyer",
@@ -357,30 +722,21 @@
    ],
    "materials": [
     "M_TR_Cinema_Wood",
-    "M_TR_Cinema_WoodPale",
-    "M_TR_Cinema_Glass",
-    "M_TR_Cinema_Chrome",
     "M_TR_Cinema_Brass",
-    "M_TR_Cinema_CreamEnamel",
-    "M_TR_Cinema_RedEnamel",
-    "M_TR_Cinema_Cardboard",
-    "M_TR_Cinema_Iron",
-    "M_TR_Cinema_Paper",
-    "M_TR_Cinema_Popcorn",
-    "M_TR_Cinema_Enamel",
+    "M_TR_Cinema_WoodPale",
+    "M_TR_Cinema_Chrome",
+    "M_TR_Cinema_Goods",
     "M_TR_Cinema_Black",
-    "M_TR_Cinema_SteelPaint",
-    "M_TR_Cinema_PosterBoard",
     "M_TR_Cinema_Curtain",
     "M_TR_Cinema_Leather",
     "M_TR_Cinema_Mirror",
     "M_TR_Cinema_PlasterCeil"
    ],
-   "triangles": 4800,
+   "triangles": 10774,
    "triangles_degenerate": 0,
    "lod_triangles": [
-    3692,
-    2272
+    6102,
+    3294
    ],
    "bounds_local_m": [
     [
@@ -395,7 +751,9 @@
     ]
    ],
    "collision": "complex",
-   "ucx": 0
+   "ucx": 0,
+   "nanite": true,
+   "vertex_dirt": true
   },
   {
    "name": "SM_TR_Cinema_Interior_Office",
@@ -410,21 +768,15 @@
     "M_TR_Cinema_Wood",
     "M_TR_Cinema_Chrome",
     "M_TR_Cinema_Black",
-    "M_TR_Cinema_RedEnamel",
-    "M_TR_Cinema_Paper",
-    "M_TR_Cinema_CreamEnamel",
-    "M_TR_Cinema_SteelPaint",
+    "M_TR_Cinema_Goods",
     "M_TR_Cinema_Leather",
-    "M_TR_Cinema_Brass",
-    "M_TR_Cinema_Glow_ticket",
-    "M_TR_Cinema_Iron",
-    "M_TR_Cinema_Enamel"
+    "M_TR_Cinema_Brass"
    ],
-   "triangles": 1212,
+   "triangles": 2432,
    "triangles_degenerate": 0,
    "lod_triangles": [
-    1024,
-    516
+    1386,
+    854
    ],
    "bounds_local_m": [
     [
@@ -439,7 +791,9 @@
     ]
    ],
    "collision": "complex",
-   "ucx": 0
+   "ucx": 0,
+   "nanite": true,
+   "vertex_dirt": true
   },
   {
    "name": "SM_TR_Cinema_Interior_Kiosk",
@@ -451,16 +805,11 @@
    ],
    "materials": [
     "M_TR_Cinema_Galvanized",
-    "M_TR_Cinema_Cardboard",
-    "M_TR_Cinema_RedEnamel",
-    "M_TR_Cinema_Paper",
-    "M_TR_Cinema_Enamel",
+    "M_TR_Cinema_Goods",
     "M_TR_Cinema_Black",
-    "M_TR_Cinema_Chrome",
-    "M_TR_Cinema_Iron",
-    "M_TR_Cinema_SteelPaint"
+    "M_TR_Cinema_Chrome"
    ],
-   "triangles": 790,
+   "triangles": 2166,
    "triangles_degenerate": 0,
    "lod_triangles": [
     734,
@@ -479,7 +828,9 @@
     ]
    ],
    "collision": "complex",
-   "ucx": 0
+   "ucx": 0,
+   "nanite": true,
+   "vertex_dirt": true
   },
   {
    "name": "SM_TR_Cinema_Interior_WC",
@@ -490,16 +841,15 @@
     "SM_TR_Cinema_Interior_WC_LOD2.fbx"
    ],
    "materials": [
-    "M_TR_Cinema_Enamel",
+    "M_TR_Cinema_Goods",
     "M_TR_Cinema_BlackTile",
     "M_TR_Cinema_Black",
     "M_TR_Cinema_Chrome",
     "M_TR_Cinema_Wood",
-    "M_TR_Cinema_Paper",
     "M_TR_Cinema_Galvanized",
     "M_TR_Cinema_Mirror"
    ],
-   "triangles": 1492,
+   "triangles": 2448,
    "triangles_degenerate": 0,
    "lod_triangles": [
     1292,
@@ -518,7 +868,9 @@
     ]
    ],
    "collision": "complex",
-   "ucx": 0
+   "ucx": 0,
+   "nanite": true,
+   "vertex_dirt": true
   },
   {
    "name": "SM_TR_Cinema_Interior_StairRooms",
@@ -531,15 +883,11 @@
    "materials": [
     "M_TR_Cinema_WoodPale",
     "M_TR_Cinema_Galvanized",
-    "M_TR_Cinema_SteelPaint",
-    "M_TR_Cinema_Cardboard",
-    "M_TR_Cinema_Paper",
-    "M_TR_Cinema_RedEnamel",
+    "M_TR_Cinema_Goods",
     "M_TR_Cinema_Black",
-    "M_TR_Cinema_Iron",
     "M_TR_Cinema_Brass"
    ],
-   "triangles": 1612,
+   "triangles": 2924,
    "triangles_degenerate": 0,
    "lod_triangles": [
     780,
@@ -558,7 +906,9 @@
     ]
    ],
    "collision": "complex",
-   "ucx": 0
+   "ucx": 0,
+   "nanite": true,
+   "vertex_dirt": true
   },
   {
    "name": "SM_TR_Cinema_Interior_Corridors",
@@ -570,14 +920,11 @@
    ],
    "materials": [
     "M_TR_Cinema_Wood",
-    "M_TR_Cinema_PosterBoard",
+    "M_TR_Cinema_Goods",
     "M_TR_Cinema_Brass",
-    "M_TR_Cinema_Iron",
-    "M_TR_Cinema_RedEnamel",
-    "M_TR_Cinema_Black",
-    "M_TR_Cinema_Enamel"
+    "M_TR_Cinema_Black"
    ],
-   "triangles": 636,
+   "triangles": 1660,
    "triangles_degenerate": 0,
    "lod_triangles": [
     620,
@@ -596,7 +943,9 @@
     ]
    ],
    "collision": "complex",
-   "ucx": 0
+   "ucx": 0,
+   "nanite": true,
+   "vertex_dirt": true
   },
   {
    "name": "SM_TR_Cinema_Interior_Hall",
@@ -610,20 +959,18 @@
     "M_TR_Cinema_HallWall",
     "M_TR_Cinema_Wood",
     "M_TR_Cinema_HallPanel",
-    "M_TR_Cinema_Iron",
+    "M_TR_Cinema_Black",
     "M_TR_Cinema_WoodPale",
     "M_TR_Cinema_Brass",
-    "M_TR_Cinema_Black",
-    "M_TR_Cinema_ScreenWhite",
     "M_TR_Cinema_Curtain",
     "M_TR_Cinema_Leather",
     "M_TR_Cinema_HallCeil"
    ],
-   "triangles": 1036,
+   "triangles": 2802,
    "triangles_degenerate": 0,
    "lod_triangles": [
-    968,
-    546
+    966,
+    544
    ],
    "bounds_local_m": [
     [
@@ -638,7 +985,9 @@
     ]
    ],
    "collision": "complex",
-   "ucx": 0
+   "ucx": 0,
+   "nanite": true,
+   "vertex_dirt": true
   },
   {
    "name": "SM_TR_Cinema_Interior_Service",
@@ -651,16 +1000,12 @@
    "materials": [
     "M_TR_Cinema_WoodPale",
     "M_TR_Cinema_Black",
-    "M_TR_Cinema_Iron",
-    "M_TR_Cinema_Cardboard",
+    "M_TR_Cinema_Goods",
     "M_TR_Cinema_Curtain",
-    "M_TR_Cinema_RedEnamel",
     "M_TR_Cinema_Galvanized",
-    "M_TR_Cinema_CreamEnamel",
-    "M_TR_Cinema_SteelPaint",
     "M_TR_Cinema_Brass"
    ],
-   "triangles": 1476,
+   "triangles": 3556,
    "triangles_degenerate": 0,
    "lod_triangles": [
     1332,
@@ -679,7 +1024,9 @@
     ]
    ],
    "collision": "complex",
-   "ucx": 0
+   "ucx": 0,
+   "nanite": true,
+   "vertex_dirt": true
   },
   {
    "name": "SM_TR_Cinema_Interior_Booth",
@@ -690,25 +1037,22 @@
     "SM_TR_Cinema_Interior_Booth_LOD2.fbx"
    ],
    "materials": [
-    "M_TR_Cinema_Iron",
-    "M_TR_Cinema_SteelPaint",
-    "M_TR_Cinema_Galvanized",
-    "M_TR_Cinema_Chrome",
+    "M_TR_Cinema_Goods",
     "M_TR_Cinema_Black",
-    "M_TR_Cinema_RedEnamel",
-    "M_TR_Cinema_Glow_booth",
+    "M_TR_Cinema_Chrome",
     "M_TR_Cinema_WoodPale",
+    "M_TR_Cinema_Galvanized",
     "M_TR_Cinema_Wood",
+    "M_TR_Cinema_FilmStrip",
+    "M_TR_Cinema_Hammertone",
     "M_TR_Cinema_Brass",
-    "M_TR_Cinema_Cardboard",
-    "M_TR_Cinema_Paper",
     "M_TR_Cinema_Leather"
    ],
-   "triangles": 4048,
+   "triangles": 6586,
    "triangles_degenerate": 0,
    "lod_triangles": [
-    3084,
-    1364
+    2912,
+    1128
    ],
    "bounds_local_m": [
     [
@@ -723,7 +1067,51 @@
     ]
    ],
    "collision": "complex",
-   "ucx": 0
+   "ucx": 0,
+   "nanite": true,
+   "vertex_dirt": true
+  },
+  {
+   "name": "SM_TR_Cinema_Interior_Booth_Hero",
+   "role": "interior",
+   "fbx": "SM_TR_Cinema_Interior_Booth_Hero.fbx",
+   "lods": [
+    "SM_TR_Cinema_Interior_Booth_Hero_LOD1.fbx",
+    "SM_TR_Cinema_Interior_Booth_Hero_LOD2.fbx"
+   ],
+   "materials": [
+    "M_TR_Cinema_CrinkleBlack",
+    "M_TR_Cinema_BareSteel",
+    "M_TR_Cinema_Hammertone",
+    "M_TR_Cinema_Goods",
+    "M_TR_Cinema_Black",
+    "M_TR_Cinema_Galvanized",
+    "M_TR_Cinema_Chrome",
+    "M_TR_Cinema_FilmStrip"
+   ],
+   "triangles": 7896,
+   "triangles_degenerate": 0,
+   "lod_triangles": [
+    4444,
+    2680
+   ],
+   "bounds_local_m": [
+    [
+     -8.69,
+     -1.86,
+     3.0
+    ],
+    [
+     -7.306,
+     1.84,
+     5.7
+    ]
+   ],
+   "collision": "complex",
+   "ucx": 0,
+   "nanite": true,
+   "vertex_dirt": true,
+   "nanite_fallback": 0.25
   },
   {
    "name": "SM_TR_Cinema_Seats",
@@ -734,17 +1122,17 @@
     "SM_TR_Cinema_Seats_LOD2.fbx"
    ],
    "materials": [
-    "M_TR_Cinema_Iron",
+    "M_TR_Cinema_Black",
     "M_TR_Cinema_Bronze",
-    "M_TR_Cinema_AisleGlow",
     "M_TR_Cinema_Wood",
-    "M_TR_Cinema_Velvet"
+    "M_TR_Cinema_Velvet",
+    "M_TR_Cinema_Goods"
    ],
-   "triangles": 8412,
+   "triangles": 17360,
    "triangles_degenerate": 0,
    "lod_triangles": [
-    8412,
-    7788
+    8144,
+    7808
    ],
    "bounds_local_m": [
     [
@@ -759,7 +1147,98 @@
     ]
    ],
    "collision": "complex",
-   "ucx": 0
+   "ucx": 0,
+   "nanite": true,
+   "vertex_dirt": true
+  },
+  {
+   "name": "SM_TR_Cinema_Litter_1",
+   "role": "fixtures",
+   "fbx": "SM_TR_Cinema_Litter_1.fbx",
+   "lods": [],
+   "materials": [
+    "M_TR_Cinema_Paper",
+    "M_TR_Cinema_RedEnamel"
+   ],
+   "triangles": 48,
+   "triangles_degenerate": 0,
+   "lod_triangles": [],
+   "bounds_local_m": [
+    [
+     -4.24,
+     -8.055,
+     -0.1
+    ],
+    [
+     -4.16,
+     -7.945,
+     -0.02
+    ]
+   ],
+   "collision": "none",
+   "ucx": 0,
+   "nanite": false,
+   "pivot": "centre",
+   "loose": true
+  },
+  {
+   "name": "SM_TR_Cinema_Litter_2",
+   "role": "fixtures",
+   "fbx": "SM_TR_Cinema_Litter_2.fbx",
+   "lods": [],
+   "materials": [
+    "M_TR_Cinema_RedEnamel",
+    "M_TR_Cinema_Paper"
+   ],
+   "triangles": 32,
+   "triangles_degenerate": 0,
+   "lod_triangles": [],
+   "bounds_local_m": [
+    [
+     -4.245,
+     -9.565,
+     -0.145
+    ],
+    [
+     -4.1528,
+     -9.435,
+     0.025
+    ]
+   ],
+   "collision": "none",
+   "ucx": 0,
+   "nanite": false,
+   "pivot": "centre",
+   "loose": true
+  },
+  {
+   "name": "SM_TR_Cinema_Litter_3",
+   "role": "fixtures",
+   "fbx": "SM_TR_Cinema_Litter_3.fbx",
+   "lods": [],
+   "materials": [
+    "M_TR_Cinema_Paper"
+   ],
+   "triangles": 4,
+   "triangles_degenerate": 0,
+   "lod_triangles": [],
+   "bounds_local_m": [
+    [
+     -4.34,
+     -11.19,
+     -0.06
+    ],
+    [
+     -4.06,
+     -10.81,
+     0.0
+    ]
+   ],
+   "collision": "none",
+   "ucx": 0,
+   "nanite": false,
+   "pivot": "centre",
+   "loose": true
   },
   {
    "name": "SM_TR_Cinema_Door_E1a_L",
@@ -1797,88 +2276,124 @@
  "materials_file": "cinema-materials.json",
  "glow": [
   {
-   "part": "SM_TR_Cinema_Fixtures",
+   "part": "SM_TR_Cinema_Fixtures_Front",
    "slot": "M_TR_Cinema_Glow_foyer",
    "group": "room:foyer",
    "max": 4.0
   },
   {
-   "part": "SM_TR_Cinema_Fixtures",
+   "part": "SM_TR_Cinema_Fixtures_Front",
    "slot": "M_TR_Cinema_Glow_ticket",
    "group": "room:ticket",
    "max": 4.0
   },
   {
-   "part": "SM_TR_Cinema_Fixtures",
+   "part": "SM_TR_Cinema_Fixtures_Front",
    "slot": "M_TR_Cinema_Glow_kiosk",
    "group": "room:kiosk",
    "max": 4.0
   },
   {
-   "part": "SM_TR_Cinema_Fixtures",
+   "part": "SM_TR_Cinema_Fixtures_Front",
    "slot": "M_TR_Cinema_Glow_wc_s",
    "group": "room:wc_s",
    "max": 4.0
   },
   {
-   "part": "SM_TR_Cinema_Fixtures",
+   "part": "SM_TR_Cinema_Fixtures_Front",
    "slot": "M_TR_Cinema_Glow_wc_n",
    "group": "room:wc_n",
    "max": 4.0
   },
   {
-   "part": "SM_TR_Cinema_Fixtures",
-   "slot": "M_TR_Cinema_Glow_stair_s",
-   "group": "room:stair_s",
-   "max": 4.0
+   "part": "SM_TR_Cinema_Fixtures_Front",
+   "slot": "M_TR_Cinema_ExitGlow",
+   "group": "always",
+   "max": 3.0
   },
   {
-   "part": "SM_TR_Cinema_Fixtures",
-   "slot": "M_TR_Cinema_Glow_corr_s",
-   "group": "room:corr_s",
-   "max": 4.0
-  },
-  {
-   "part": "SM_TR_Cinema_Fixtures",
+   "part": "SM_TR_Cinema_Fixtures_Front",
    "slot": "M_TR_Cinema_ExitLamp",
    "group": "night",
    "max": 4.0
   },
   {
-   "part": "SM_TR_Cinema_Fixtures",
+   "part": "SM_TR_Cinema_Fixtures_Stairs",
+   "slot": "M_TR_Cinema_Glow_stair_s",
+   "group": "room:stair_s",
+   "max": 4.0
+  },
+  {
+   "part": "SM_TR_Cinema_Fixtures_Stairs",
    "slot": "M_TR_Cinema_Glow_stair_n",
    "group": "room:stair_n",
    "max": 4.0
   },
   {
-   "part": "SM_TR_Cinema_Fixtures",
-   "slot": "M_TR_Cinema_Glow_corr_n",
-   "group": "room:corr_n",
-   "max": 4.0
-  },
-  {
-   "part": "SM_TR_Cinema_Fixtures",
-   "slot": "M_TR_Cinema_Glow_hall",
-   "group": "room:hall",
-   "max": 4.0
-  },
-  {
-   "part": "SM_TR_Cinema_Fixtures",
-   "slot": "M_TR_Cinema_Glow_service",
-   "group": "room:service",
-   "max": 4.0
-  },
-  {
-   "part": "SM_TR_Cinema_Fixtures",
+   "part": "SM_TR_Cinema_Fixtures_Stairs",
    "slot": "M_TR_Cinema_Glow_booth",
    "group": "room:booth",
    "max": 4.0
   },
   {
-   "part": "SM_TR_Cinema_Fixtures",
+   "part": "SM_TR_Cinema_Fixtures_Stairs",
    "slot": "M_TR_Cinema_ExitGlow",
    "group": "always",
    "max": 3.0
+  },
+  {
+   "part": "SM_TR_Cinema_Fixtures_Stairs",
+   "slot": "M_TR_Cinema_PilotGlow",
+   "group": "room:booth",
+   "max": 3.0
+  },
+  {
+   "part": "SM_TR_Cinema_Fixtures_Hall",
+   "slot": "M_TR_Cinema_Glow_corr_s",
+   "group": "room:corr_s",
+   "max": 4.0
+  },
+  {
+   "part": "SM_TR_Cinema_Fixtures_Hall",
+   "slot": "M_TR_Cinema_ExitLamp",
+   "group": "night",
+   "max": 4.0
+  },
+  {
+   "part": "SM_TR_Cinema_Fixtures_Hall",
+   "slot": "M_TR_Cinema_Glow_corr_n",
+   "group": "room:corr_n",
+   "max": 4.0
+  },
+  {
+   "part": "SM_TR_Cinema_Fixtures_Hall",
+   "slot": "M_TR_Cinema_Glow_hall",
+   "group": "room:hall",
+   "max": 4.0
+  },
+  {
+   "part": "SM_TR_Cinema_Fixtures_Hall",
+   "slot": "M_TR_Cinema_Glow_service",
+   "group": "room:service",
+   "max": 4.0
+  },
+  {
+   "part": "SM_TR_Cinema_Fixtures_Hall",
+   "slot": "M_TR_Cinema_ExitGlow",
+   "group": "always",
+   "max": 3.0
+  },
+  {
+   "part": "SM_TR_Cinema_Fixtures_Hall",
+   "slot": "M_TR_Cinema_ScreenWhite",
+   "group": "show",
+   "max": 2.0
+  },
+  {
+   "part": "SM_TR_Cinema_Fixtures_Hall",
+   "slot": "M_TR_Cinema_AisleGlow",
+   "group": "room:hall",
+   "max": 2.0
   },
   {
    "part": "SM_TR_Cinema_Signs",
@@ -1894,33 +2409,63 @@
   },
   {
    "part": "SM_TR_Cinema_Signs",
-   "slot": "M_TR_Cinema_Bulb",
+   "slot": "M_TR_Cinema_BulbFlicker",
    "group": "sign",
    "max": 4.0
   },
   {
-   "part": "SM_TR_Cinema_Interior_Office",
-   "slot": "M_TR_Cinema_Glow_ticket",
-   "group": "room:ticket",
+   "part": "SM_TR_Cinema_Signs",
+   "slot": "M_TR_Cinema_BulbB",
+   "group": "sign",
    "max": 4.0
   },
   {
-   "part": "SM_TR_Cinema_Interior_Hall",
-   "slot": "M_TR_Cinema_ScreenWhite",
-   "group": "show",
-   "max": 2.0
-  },
-  {
-   "part": "SM_TR_Cinema_Interior_Booth",
-   "slot": "M_TR_Cinema_Glow_booth",
-   "group": "room:booth",
+   "part": "SM_TR_Cinema_Signs",
+   "slot": "M_TR_Cinema_BulbC",
+   "group": "sign",
    "max": 4.0
   },
   {
-   "part": "SM_TR_Cinema_Seats",
-   "slot": "M_TR_Cinema_AisleGlow",
-   "group": "room:hall",
-   "max": 2.0
+   "part": "SM_TR_Cinema_Signs",
+   "slot": "M_TR_Cinema_BulbA",
+   "group": "sign",
+   "max": 4.0
+  },
+  {
+   "part": "SM_TR_Cinema_Signs_Blade",
+   "slot": "M_TR_Cinema_NeonP",
+   "group": "sign",
+   "max": 4.0
+  },
+  {
+   "part": "SM_TR_Cinema_Signs_Blade",
+   "slot": "M_TR_Cinema_NeonL",
+   "group": "sign",
+   "max": 4.0
+  },
+  {
+   "part": "SM_TR_Cinema_Signs_Blade",
+   "slot": "M_TR_Cinema_NeonA1",
+   "group": "sign",
+   "max": 4.0
+  },
+  {
+   "part": "SM_TR_Cinema_Signs_Blade",
+   "slot": "M_TR_Cinema_NeonZ",
+   "group": "sign",
+   "max": 4.0
+  },
+  {
+   "part": "SM_TR_Cinema_Signs_Blade",
+   "slot": "M_TR_Cinema_NeonA2",
+   "group": "sign",
+   "max": 4.0
+  },
+  {
+   "part": "SM_TR_Cinema_Signs_Blade",
+   "slot": "M_TR_Cinema_NeonRed",
+   "group": "sign",
+   "max": 4.0
   }
  ],
  "rooms": [
@@ -3119,7 +3664,7 @@
    "id": "stair_s_cupboard",
    "rect": [
     -7.915,
-    -7.855,
+    -7.815,
     -8.1,
     -6.65
    ],
@@ -3132,7 +3677,7 @@
    "id": "stair_s_store_a",
    "rect": [
     -7.915,
-    -7.855,
+    -7.815,
     -6.5,
     -6.45
    ],
@@ -3145,7 +3690,7 @@
    "id": "stair_s_store_b",
    "rect": [
     -7.915,
-    -7.855,
+    -7.815,
     -5.45,
     -5.075
    ],
@@ -3197,7 +3742,7 @@
    "id": "stair_n_cupboard",
    "rect": [
     -7.915,
-    -7.855,
+    -7.815,
     6.65,
     8.1
    ],
@@ -3210,7 +3755,7 @@
    "id": "stair_n_store_a",
    "rect": [
     -7.915,
-    -7.855,
+    -7.815,
     6.45,
     6.5
    ],
@@ -3223,7 +3768,7 @@
    "id": "stair_n_store_b",
    "rect": [
     -7.915,
-    -7.855,
+    -7.815,
     5.075,
     5.45
    ],
@@ -3238,7 +3783,7 @@
     -22.28,
     -21.125,
     -5.7,
-    -5.64
+    -5.6
    ],
    "z": [
     -0.5,
@@ -3250,7 +3795,7 @@
    "rect": [
     -22.28,
     -21.125,
-    -4.16,
+    -4.2,
     -4.1
    ],
    "z": [
@@ -3262,8 +3807,8 @@
    "id": "closet_front_a",
    "rect": [
     -22.28,
-    -22.22,
-    -5.64,
+    -22.18,
+    -5.6,
     -5.4
    ],
    "z": [
@@ -3275,9 +3820,9 @@
    "id": "closet_front_b",
    "rect": [
     -22.28,
-    -22.22,
+    -22.18,
     -4.4,
-    -4.16
+    -4.2
    ],
    "z": [
     -0.5,
@@ -5337,13 +5882,13 @@
    "id": "projector_1",
    "rect": [
     -8.8,
-    -7.35,
-    -1.82,
-    -1.18
+    -7.2,
+    -1.86,
+    -1.14
    ],
    "z": [
     0,
-    2.2
+    2.3
    ],
    "floor": 3.0,
    "tall": false,
@@ -5353,13 +5898,13 @@
    "id": "projector_2",
    "rect": [
     -8.8,
-    -7.35,
-    1.18,
-    1.82
+    -7.2,
+    1.14,
+    1.86
    ],
    "z": [
     0,
-    2.2
+    2.3
    ],
    "floor": 3.0,
    "tall": false,
@@ -5677,7 +6222,9 @@
    "lumens": 650,
    "reach": 8.0,
    "shadow": true,
-   "on": "open"
+   "on": "open",
+   "kelvin": 2900,
+   "shadow_rank": 0
   },
   {
    "id": "foyer_2",
@@ -5696,7 +6243,9 @@
    "lumens": 650,
    "reach": 8.0,
    "shadow": true,
-   "on": "open"
+   "on": "open",
+   "kelvin": 2900,
+   "shadow_rank": 1
   },
   {
    "id": "foyer_3",
@@ -5715,7 +6264,9 @@
    "lumens": 650,
    "reach": 8.0,
    "shadow": true,
-   "on": "open"
+   "on": "open",
+   "kelvin": 2900,
+   "shadow_rank": 1
   },
   {
    "id": "foyer_4",
@@ -5734,7 +6285,9 @@
    "lumens": 650,
    "reach": 8.0,
    "shadow": true,
-   "on": "open"
+   "on": "open",
+   "kelvin": 2900,
+   "shadow_rank": 1
   },
   {
    "id": "foyer_5",
@@ -5753,7 +6306,9 @@
    "lumens": 650,
    "reach": 8.0,
    "shadow": true,
-   "on": "open"
+   "on": "open",
+   "kelvin": 2900,
+   "shadow_rank": 1
   },
   {
    "id": "foyer_6",
@@ -5772,7 +6327,9 @@
    "lumens": 650,
    "reach": 8.0,
    "shadow": true,
-   "on": "open"
+   "on": "open",
+   "kelvin": 2900,
+   "shadow_rank": 1
   },
   {
    "id": "ticket_1",
@@ -5791,7 +6348,9 @@
    "lumens": 700,
    "reach": 8.0,
    "shadow": true,
-   "on": "open"
+   "on": "open",
+   "kelvin": 2900,
+   "shadow_rank": 0
   },
   {
    "id": "kiosk_1",
@@ -5810,7 +6369,9 @@
    "lumens": 700,
    "reach": 8.0,
    "shadow": true,
-   "on": "open"
+   "on": "open",
+   "kelvin": 4200,
+   "shadow_rank": 0
   },
   {
    "id": "wc_s_1",
@@ -5829,7 +6390,9 @@
    "lumens": 450,
    "reach": 8.0,
    "shadow": true,
-   "on": "open"
+   "on": "open",
+   "kelvin": 4200,
+   "shadow_rank": 0
   },
   {
    "id": "wc_n_1",
@@ -5848,7 +6411,9 @@
    "lumens": 450,
    "reach": 8.0,
    "shadow": true,
-   "on": "open"
+   "on": "open",
+   "kelvin": 4200,
+   "shadow_rank": 0
   },
   {
    "id": "stair_s_low",
@@ -5867,7 +6432,9 @@
    "lumens": 400,
    "reach": 6,
    "shadow": true,
-   "on": "open"
+   "on": "open",
+   "kelvin": 2600,
+   "shadow_rank": 0
   },
   {
    "id": "stair_s_up",
@@ -5886,7 +6453,9 @@
    "lumens": 500,
    "reach": 7,
    "shadow": true,
-   "on": "open"
+   "on": "open",
+   "kelvin": 2600,
+   "shadow_rank": 1
   },
   {
    "id": "corr_s_1",
@@ -5905,7 +6474,9 @@
    "lumens": 380,
    "reach": 6,
    "shadow": true,
-   "on": "open"
+   "on": "open",
+   "kelvin": 2600,
+   "shadow_rank": 0
   },
   {
    "id": "corr_s_2",
@@ -5924,7 +6495,9 @@
    "lumens": 380,
    "reach": 6,
    "shadow": true,
-   "on": "open"
+   "on": "open",
+   "kelvin": 2600,
+   "shadow_rank": 1
   },
   {
    "id": "stair_s_flight",
@@ -5943,7 +6516,30 @@
    "lumens": 260,
    "reach": 5,
    "shadow": true,
-   "on": "open"
+   "on": "always",
+   "kelvin": 2600,
+   "shadow_rank": 1
+  },
+  {
+   "id": "corr_s_night",
+   "room": "corr_s",
+   "at": [
+    -17.0,
+    -9.58,
+    2.4
+   ],
+   "type": "point",
+   "color": [
+    1.0,
+    0.16,
+    0.08
+   ],
+   "lumens": 220,
+   "reach": 4,
+   "shadow": false,
+   "on": "always",
+   "kelvin": 1800,
+   "shadow_rank": 1
   },
   {
    "id": "exit_s",
@@ -5962,7 +6558,9 @@
    "lumens": 300,
    "reach": 6,
    "shadow": true,
-   "on": "night"
+   "on": "night",
+   "kelvin": 2600,
+   "shadow_rank": 0
   },
   {
    "id": "stair_n_low",
@@ -5981,7 +6579,9 @@
    "lumens": 400,
    "reach": 6,
    "shadow": true,
-   "on": "open"
+   "on": "open",
+   "kelvin": 2600,
+   "shadow_rank": 0
   },
   {
    "id": "stair_n_up",
@@ -6000,7 +6600,9 @@
    "lumens": 500,
    "reach": 7,
    "shadow": true,
-   "on": "open"
+   "on": "open",
+   "kelvin": 2600,
+   "shadow_rank": 1
   },
   {
    "id": "corr_n_1",
@@ -6019,7 +6621,9 @@
    "lumens": 380,
    "reach": 6,
    "shadow": true,
-   "on": "open"
+   "on": "open",
+   "kelvin": 2600,
+   "shadow_rank": 0
   },
   {
    "id": "corr_n_2",
@@ -6038,7 +6642,9 @@
    "lumens": 380,
    "reach": 6,
    "shadow": true,
-   "on": "open"
+   "on": "open",
+   "kelvin": 2600,
+   "shadow_rank": 1
   },
   {
    "id": "stair_n_flight",
@@ -6057,7 +6663,30 @@
    "lumens": 260,
    "reach": 5,
    "shadow": true,
-   "on": "open"
+   "on": "always",
+   "kelvin": 2600,
+   "shadow_rank": 1
+  },
+  {
+   "id": "corr_n_night",
+   "room": "corr_n",
+   "at": [
+    -17.0,
+    9.58,
+    2.4
+   ],
+   "type": "point",
+   "color": [
+    1.0,
+    0.16,
+    0.08
+   ],
+   "lumens": 220,
+   "reach": 4,
+   "shadow": false,
+   "on": "always",
+   "kelvin": 1800,
+   "shadow_rank": 1
   },
   {
    "id": "exit_n",
@@ -6076,7 +6705,9 @@
    "lumens": 300,
    "reach": 6,
    "shadow": true,
-   "on": "night"
+   "on": "night",
+   "kelvin": 2600,
+   "shadow_rank": 1
   },
   {
    "id": "hall_1",
@@ -6095,7 +6726,9 @@
    "lumens": 900,
    "reach": 11,
    "shadow": true,
-   "on": "open"
+   "on": "open",
+   "kelvin": 2900,
+   "shadow_rank": 0
   },
   {
    "id": "hall_2",
@@ -6114,7 +6747,9 @@
    "lumens": 900,
    "reach": 11,
    "shadow": true,
-   "on": "open"
+   "on": "open",
+   "kelvin": 2900,
+   "shadow_rank": 1
   },
   {
    "id": "hall_3",
@@ -6133,7 +6768,9 @@
    "lumens": 900,
    "reach": 11,
    "shadow": true,
-   "on": "open"
+   "on": "open",
+   "kelvin": 2900,
+   "shadow_rank": 1
   },
   {
    "id": "hall_4",
@@ -6152,7 +6789,9 @@
    "lumens": 900,
    "reach": 11,
    "shadow": true,
-   "on": "open"
+   "on": "open",
+   "kelvin": 2900,
+   "shadow_rank": 1
   },
   {
    "id": "hall_beam",
@@ -6172,6 +6811,12 @@
    "reach": 14,
    "shadow": true,
    "on": "show",
+   "kelvin": 4200,
+   "shadow_rank": 1,
+   "cone": [
+    14,
+    20
+   ],
    "aim": [
     -20.5,
     0.0,
@@ -6195,7 +6840,9 @@
    "lumens": 400,
    "reach": 6,
    "shadow": true,
-   "on": "open"
+   "on": "open",
+   "kelvin": 2600,
+   "shadow_rank": 0
   },
   {
    "id": "service_2",
@@ -6214,7 +6861,9 @@
    "lumens": 400,
    "reach": 6,
    "shadow": true,
-   "on": "open"
+   "on": "open",
+   "kelvin": 2600,
+   "shadow_rank": 1
   },
   {
    "id": "service_3",
@@ -6233,7 +6882,9 @@
    "lumens": 400,
    "reach": 6,
    "shadow": true,
-   "on": "open"
+   "on": "open",
+   "kelvin": 2600,
+   "shadow_rank": 1
   },
   {
    "id": "booth_1",
@@ -6252,7 +6903,9 @@
    "lumens": 600,
    "reach": 8.0,
    "shadow": true,
-   "on": "open"
+   "on": "open",
+   "kelvin": 2900,
+   "shadow_rank": 0
   },
   {
    "id": "booth_2",
@@ -6271,7 +6924,93 @@
    "lumens": 600,
    "reach": 8.0,
    "shadow": true,
-   "on": "open"
+   "on": "open",
+   "kelvin": 2900,
+   "shadow_rank": 1
+  },
+  {
+   "id": "booth_pilot",
+   "room": "booth",
+   "at": [
+    -8.2,
+    -1.28,
+    3.92
+   ],
+   "type": "point",
+   "color": [
+    1.0,
+    0.16,
+    0.08
+   ],
+   "lumens": 200,
+   "reach": 3,
+   "shadow": false,
+   "on": "always",
+   "kelvin": 1800,
+   "shadow_rank": 1
+  },
+  {
+   "id": "service_night",
+   "room": "service",
+   "at": [
+    -23.55,
+    0.0,
+    2.4
+   ],
+   "type": "point",
+   "color": [
+    1.0,
+    0.16,
+    0.08
+   ],
+   "lumens": 220,
+   "reach": 4,
+   "shadow": false,
+   "on": "always",
+   "kelvin": 1800,
+   "shadow_rank": 1
+  },
+  {
+   "id": "ticket_night",
+   "room": "ticket",
+   "at": [
+    -1.55,
+    -9.5,
+    1.02
+   ],
+   "type": "point",
+   "color": [
+    1.0,
+    0.7,
+    0.4
+   ],
+   "lumens": 220,
+   "reach": 3,
+   "shadow": false,
+   "on": "night",
+   "kelvin": 2600,
+   "shadow_rank": 1
+  },
+  {
+   "id": "kiosk_night",
+   "room": "kiosk",
+   "at": [
+    -0.65,
+    7.0,
+    1.0
+   ],
+   "type": "point",
+   "color": [
+    0.86,
+    0.93,
+    1.0
+   ],
+   "lumens": 200,
+   "reach": 3,
+   "shadow": false,
+   "on": "night",
+   "kelvin": 4200,
+   "shadow_rank": 1
   },
   {
    "id": "exit_back",
@@ -6290,7 +7029,10 @@
    "lumens": 300,
    "reach": 6,
    "shadow": true,
-   "on": "night"
+   "on": "night",
+   "kelvin": 2600,
+   "shadow_rank": 1,
+   "flicker": "dying"
   },
   {
    "id": "marquee_1",
@@ -6309,7 +7051,9 @@
    "lumens": 1400,
    "reach": 7,
    "shadow": false,
-   "on": "sign"
+   "on": "sign",
+   "kelvin": 2900,
+   "shadow_rank": 1
   },
   {
    "id": "marquee_2",
@@ -6328,7 +7072,9 @@
    "lumens": 1400,
    "reach": 7,
    "shadow": false,
-   "on": "sign"
+   "on": "sign",
+   "kelvin": 2900,
+   "shadow_rank": 1
   }
  ],
  "hides": [
@@ -6736,7 +7482,7 @@
    "id": "screen",
    "kind": "screen",
    "at": [
-    -20.53,
+    -20.546,
     0.0,
     3.4
    ],
@@ -6747,7 +7493,10 @@
    "size": [
     9.0,
     3.8
-   ]
+   ],
+   "part": "SM_TR_Cinema_Fixtures_Hall",
+   "slot": "M_TR_Cinema_ScreenWhite",
+   "uv": "0..1 across the picture, u to the viewer's right"
   },
   {
    "id": "booth_port",
@@ -7596,6 +8345,10 @@
   "closed_entry: \"E2\". hours: open Fri, Sat, Sun 18:00-23:30. When closed E1a/E1b are shut and locked; E2 (south side exit) has a broken latch (bent strike plate, loose chain modelled on its corridor side) and starts closed but openable.",
   "The hall's back wall is solid; three deep bays (B y -2.1..-0.5, -0.3..0.3, 0.5..2.1; z 3.50..4.85) let the two beams and the operator's view through. Projection ports 0.35 x 0.25, observation ports 0.30 x 0.20 with glass and steel fire shutters (modelled raised).",
   "anchors of kind \"floor\" (light_column_*) are floor points for the light-column event. Exit signs are the only slot in glow group \"always\" (M_TR_Cinema_ExitGlow), so they can be driven apart; aisle lights are M_TR_Cinema_AisleGlow.",
+  "SM_TR_Cinema_Dirt holds dirt and wear planes 2-9 mm off the surfaces (no collision). Slots M_TR_Cinema_DirtGrime, DirtRust, DirtWater, WearPath, FadedPaint: opacity = vertex colour alpha (attribute Dirt) x the row alpha in cinema-materials.json; translucent or DBuffer decal material, no shadow. M_TR_Cinema_BulbFlicker is the marquee bank on a bad circuit (glow group sign): flicker it.",
+  "Look lift r4: uv0_units m (UV0 in metres on every opaque face; printed faces and the Goods swatch are 0..1); uv_scale per row in cinema-materials.json. Solid parts carry the Dirt colour layer (R ground dirt, G kick wear, B sun fade, A relief mask) and vertex_dirt; no translucent or emissive face is in a solid part (Glass; Fixtures_Front / _Stairs / _Hall). SM_TR_Cinema_Dirt is flagged dirt + vertex_alpha with role fixtures (the checker has no role dirt). Marquee chase: BulbA/B/C; neon letters NeonP, NeonL, NeonA1, NeonZ, NeonA2; BulbFlicker is the bad bank. Goods is a 4 x 4 colour swatch slot (T_TR_Cinema_Goods). Litter_1..3 are loose meshes with the pivot at their centre.",
+  "Lights with on: always are the safety lamps of a shut house (stair wall lamps, exit-sign glow in the corridors and service room, the booth pilot); ticket_night and kiosk_night burn at night. yard_view stands at B x -26.5, just inside the fence at -27.",
+  "The screen is one flat rectangle 9.0 x 3.8 m with nothing in front of it, alone in slot M_TR_Cinema_ScreenWhite (part SM_TR_Cinema_Fixtures_Hall, UV 0..1): the film clip goes there; anchor screen gives centre, size and normal; the beam runs from anchor booth_port (light hall_beam, fx beam).",
   "street_booth is a closed freestanding ticket booth on the apron (furniture, decor); the working ticket window is in the foyer.",
   "The concession stand is the counter in the foyer by D7; room \"kiosk\" (spec Kiosk) is its stock room with the one door D2.",
   "WC doors are 0.90 m clear (private single rooms off every route); all other doors are the spec widths plus 6 cm between the linings.",
