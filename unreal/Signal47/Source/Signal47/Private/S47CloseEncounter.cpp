@@ -130,7 +130,7 @@ FString ReplyKey(int32 Night){return FString::Printf(TEXT("reply_d%d"),Night);}
 FString ReplyNoneKey(int32 Night){return FString::Printf(TEXT("reply_none_d%d"),Night);}
 FString LightsKey(int32 Night){return FString::Printf(TEXT("lights_back_d%d"),Night);}
 FString LightsNoneKey(int32 Night){return FString::Printf(TEXT("lights_none_d%d"),Night);}
-// VOICE-LATER: dale_ce5_warn (Dale's designed voice, never a clone; text only until it is recorded)
+// VOICE: dale_ce5_warn (Dale's designed voice, never a clone; take in the bank dale, found by id or exact text, walkie)
 const TCHAR* DaleWarn(){return TEXT("Hey. Whatever you just did, don't do it again. You don't wave at a thing like that. You don't know what you're saying yes to.");}
 int32 PayBonus(EKind K)
 {
@@ -267,7 +267,8 @@ namespace S47CloseEncounterPlay
  bool DaleOnce(US47Main* M)
  {
   if(!(M&&M->FieldRadio.IsValid()&&M->FieldRadio->Owned()))return false;
-  FS47FieldRadio::Report(M,S47CloseEncounter::DaleWarn());return true;
+  // His own word, not a stranger's report: straight on his channel (Report would wrap it in relay_pre/relay_post).
+  return M->FieldRadio->Message(TEXT("DALE: ")+FString(S47CloseEncounter::DaleWarn()));
  }
  FString DaleLine(){return FString(TEXT("Dale, on the walkie: \""))+S47CloseEncounter::DaleWarn()+TEXT("\"");}
  bool AnyTry(const TMap<FString,FString>& Findings)

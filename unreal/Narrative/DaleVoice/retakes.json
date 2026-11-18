@@ -895,6 +895,326 @@
           "utc": "2026-11-17T12:33:44.949149+00:00"
         }
       ]
+    },
+    "FF_ASK_lights_farm_1": {
+      "seed": 52,
+      "history": [
+        {
+          "previous_seed": 42,
+          "reason": "ASR mismatch: 'The Alderate Place. Ray has always stopped at the cattle guard and listened first. Dog stalk the windmill. When they all go quiet, you write the time.'",
+          "utc": "2026-11-18T07:38:28.534122+00:00"
+        },
+        {
+          "previous_seed": 43,
+          "reason": "ASR mismatch: 'The Alderator plays. Rays always stop at the cattle guard and listen first. Dogs stalk the windmill. When they all go quiet, you write the time.'",
+          "utc": "2026-11-18T07:38:29.765619+00:00"
+        },
+        {
+          "previous_seed": 44,
+          "reason": "ASR mismatch: 'The Alderate plays. Ray is always stopped at the Cattle Guard and listened first. Dogs stalk the windmill. When they all go quiet, you write the time.'",
+          "utc": "2026-11-18T07:38:31.015955+00:00"
+        },
+        {
+          "previous_seed": 45,
+          "reason": "ASR mismatch: 'The Alderator place. Rays always stopped at the cattle guard and listened first. Dogs stalk the windmill. When they all go quiet, you write the time.'",
+          "utc": "2026-11-18T07:38:32.272694+00:00"
+        },
+        {
+          "previous_seed": 46,
+          "reason": "ASR mismatch: 'The Alderator place. Ray is always stopped at the cattle guard and listened first. Dogs stalk the windmill. When they all go quiet, you write the time.'",
+          "utc": "2026-11-18T07:38:33.503542+00:00"
+        },
+        {
+          "previous_seed": 47,
+          "reason": "ASR mismatch: 'The Alderator plays. Ray is always stopped at the Cattle Guard and listened first. Dogs, Stalk, the Windmill. When they all go quiet you write the time.'",
+          "utc": "2026-11-18T07:59:05.981544+00:00"
+        },
+        {
+          "previous_seed": 48,
+          "reason": "ASR mismatch: 'The Alderita place. Rey is always stopped at the cattle guard and listened first. Dogs stalk the windmill. When they all go quiet, you write the time.'",
+          "utc": "2026-11-18T07:59:10.772501+00:00"
+        },
+        {
+          "previous_seed": 49,
+          "reason": "ASR mismatch: 'The Alderator Place. Ray has always stopped at the kettle guard and listened first. Dogs stalk the windmill. When they all go quiet, you write the time.'",
+          "utc": "2026-11-18T07:59:14.428319+00:00"
+        },
+        {
+          "previous_seed": 50,
+          "reason": "ASR mismatch: 'The Alderator Place. Rays always stopped at the cattle guard and listened first. Dogs stalk the windmill. When they all go quiet, you write the time.'",
+          "utc": "2026-11-18T07:59:18.413635+00:00"
+        },
+        {
+          "previous_seed": 51,
+          "reason": "ASR mismatch: 'The Alderator Place. Ray has always stopped at the Kettleguard and listened first. Dogs stalk the windmill. When they all go quiet, you write the time.'",
+          "utc": "2026-11-18T07:59:21.916156+00:00"
+        }
+      ]
+    },
+    "FF_ASK_empty_1": {
+      "seed": 45,
+      "history": [
+        {
+          "previous_seed": 42,
+          "reason": "ASR mismatch: 'Somebody wrang it in so you look once round slow all the way you write what you saw with your own eyes Not what he said on the phone out.'",
+          "utc": "2026-11-18T07:38:35.589500+00:00"
+        },
+        {
+          "previous_seed": 43,
+          "reason": "ASR mismatch: 'Somebody wrang it in so you look. Once round, slow all the way. You write what you saw with your own eyes, not what he said on the phone. Out.'",
+          "utc": "2026-11-18T07:38:36.968985+00:00"
+        },
+        {
+          "previous_seed": 44,
+          "reason": "ASR mismatch: 'Somebody wrang it in so you look. Once round, slow all the way. You write what you saw with your own eyes, not what he said on the phone. Out.'",
+          "utc": "2026-11-18T07:38:38.249042+00:00"
+        }
+      ]
+    },
+    "FF_ASK_carcass_2": {
+      "seed": 52,
+      "history": [
+        {
+          "previous_seed": 42,
+          "reason": "ASR mismatch: 'Count the tracks going into her, then count the ones coming out. If the numbers are wrong, you write the numbers, not what you think. Out.'",
+          "utc": "2026-11-18T07:38:40.326794+00:00"
+        },
+        {
+          "previous_seed": 43,
+          "reason": "ASR mismatch: 'Count the tracks going into her, then count the ones coming out. If the numbers are wrong, you write the numbers, not what you think. Out.'",
+          "utc": "2026-11-18T07:38:41.554037+00:00"
+        },
+        {
+          "previous_seed": 44,
+          "reason": "ASR mismatch: 'Count the tracks going into her then count the ones coming out if the numbers are wrong you write the numbers not what you think out.'",
+          "utc": "2026-11-18T07:38:42.783927+00:00"
+        },
+        {
+          "previous_seed": 45,
+          "reason": "ASR mismatch: 'Count the tracks going into her, then count the ones coming out. If the numbers are wrong, you write the numbers, not what you think. Out.'",
+          "utc": "2026-11-18T07:38:44.018950+00:00"
+        },
+        {
+          "previous_seed": 46,
+          "reason": "ASR mismatch: 'Count the tracks going into her then count the ones coming out if the numbers are wrong you write the numbers not what you think out.'",
+          "utc": "2026-11-18T07:38:45.201723+00:00"
+        },
+        {
+          "previous_seed": 47,
+          "reason": "ASR mismatch: 'Count the tracks going into her, then count the ones coming out. If the numbers are wrong, you write the numbers, not what you think. Out.'",
+          "utc": "2026-11-18T07:59:26.460049+00:00"
+        },
+        {
+          "previous_seed": 48,
+          "reason": "ASR mismatch: 'Count the tracks going into her. Then count the ones coming out. If the numbers are wrong, you write the numbers, not what you think. Out.'",
+          "utc": "2026-11-18T07:59:29.940153+00:00"
+        },
+        {
+          "previous_seed": 49,
+          "reason": "ASR mismatch: 'Count the tracks going into her, then count the ones coming out. If the numbers are wrong, you write the numbers. Not what you think. Out.'",
+          "utc": "2026-11-18T07:59:33.409759+00:00"
+        },
+        {
+          "previous_seed": 50,
+          "reason": "ASR mismatch: 'Count the tracks going into her then count the ones coming out if the numbers are wrong you write the numbers not what you think out.'",
+          "utc": "2026-11-18T07:59:36.732479+00:00"
+        },
+        {
+          "previous_seed": 51,
+          "reason": "ASR mismatch: 'Count the tracks going into her. Then count the ones coming out. If the numbers are wrong, you write the numbers, not what you think, out.'",
+          "utc": "2026-11-18T07:59:40.090721+00:00"
+        }
+      ]
+    },
+    "FF_ASK_stranded_3": {
+      "seed": 43,
+      "history": [
+        {
+          "previous_seed": 42,
+          "reason": "ASR mismatch: 'If he is in the cap, good. If he is not, you look at the ground before you shout for him. Out.'",
+          "utc": "2026-11-18T07:38:47.199773+00:00"
+        }
+      ]
+    },
+    "FF_ASK_windmill_knock_2": {
+      "seed": 52,
+      "history": [
+        {
+          "previous_seed": 42,
+          "reason": "ASR mismatch: 'Look at the vein before you look at the rod, a vein that does not turn and a rod that knocks that goes in the book together. Out.'",
+          "utc": "2026-11-18T07:38:49.167733+00:00"
+        },
+        {
+          "previous_seed": 43,
+          "reason": "ASR mismatch: 'Look at the vein before you look at the rod, a vein that does not turn and a rod that knocks, that goes in the book together. Out.'",
+          "utc": "2026-11-18T07:38:50.389868+00:00"
+        },
+        {
+          "previous_seed": 44,
+          "reason": "ASR mismatch: 'Look at the vein before you look at the rod. A vein that does not turn and a rod that knocks that goes in the book together. Out.'",
+          "utc": "2026-11-18T07:38:51.581640+00:00"
+        },
+        {
+          "previous_seed": 45,
+          "reason": "ASR mismatch: 'Look at the vein before you look at the rod. A vein that does not turn and a rod that knocks, that goes in the book together. Out.'",
+          "utc": "2026-11-18T07:38:52.775739+00:00"
+        },
+        {
+          "previous_seed": 46,
+          "reason": "ASR mismatch: 'Look at the vein before you look at the rod, a vein that does not turn and a rod that knocks that goes in the book together. Out.'",
+          "utc": "2026-11-18T07:38:53.979374+00:00"
+        },
+        {
+          "previous_seed": 47,
+          "reason": "ASR mismatch: 'Look at the vein before you look at the rod, a vein that does not turn, and a rod that knocks that goes in the book together. Out!'",
+          "utc": "2026-11-18T07:59:44.534484+00:00"
+        },
+        {
+          "previous_seed": 48,
+          "reason": "ASR mismatch: 'Look at the vein before you look at the rod. A vein that does not turn and a rod that knocks that goes in the book together. Out.'",
+          "utc": "2026-11-18T07:59:47.818230+00:00"
+        },
+        {
+          "previous_seed": 49,
+          "reason": "ASR mismatch: 'Look at the vein before you look at the rod. A vein that does not turn and a rod that knocks that goes in the book together. Out.'",
+          "utc": "2026-11-18T07:59:50.851010+00:00"
+        },
+        {
+          "previous_seed": 50,
+          "reason": "ASR mismatch: 'Look at the vein before you look at the rod. A vein that does not turn and a rod that knocks. That goes in the book together. Out.'",
+          "utc": "2026-11-18T07:59:54.190313+00:00"
+        },
+        {
+          "previous_seed": 51,
+          "reason": "ASR mismatch: 'Look at the vein before you look at the rod. A vein that does not turn and a rod that knocks that goes in the book together. Out!'",
+          "utc": "2026-11-18T07:59:57.237292+00:00"
+        }
+      ]
+    },
+    "FF_ASK_school_swing_1": {
+      "seed": 52,
+      "history": [
+        {
+          "previous_seed": 42,
+          "reason": "ASR mismatch: 'The swings. Yeah. Look at the sand under them before you look at the swings. Small feet leaf prints too. Out.'",
+          "utc": "2026-11-18T07:38:55.989275+00:00"
+        },
+        {
+          "previous_seed": 43,
+          "reason": "ASR mismatch: 'The swings, yeah. Look at the sand under them before you look at the swings. Small feet leave prints too. Out!'",
+          "utc": "2026-11-18T07:38:57.171617+00:00"
+        },
+        {
+          "previous_seed": 44,
+          "reason": "ASR mismatch: 'The swings, yeah, look at the sand under them before you look at the swings. Small feed leaf prints too, out.'",
+          "utc": "2026-11-18T07:38:58.317704+00:00"
+        },
+        {
+          "previous_seed": 45,
+          "reason": "ASR mismatch: 'The swings, yeah. Look at the sand under them before you look at the swings. Small feet leave prints too. Out.'",
+          "utc": "2026-11-18T07:38:59.498820+00:00"
+        },
+        {
+          "previous_seed": 46,
+          "reason": "ASR mismatch: 'The swings, yeah. Look at the sand under them before you look at the swings. Small feet leave prints too. Out.'",
+          "utc": "2026-11-18T07:39:00.675935+00:00"
+        },
+        {
+          "previous_seed": 47,
+          "reason": "ASR mismatch: 'The swings. Yeah, look at the sand under them before you look at the swings. Small feet leaf prints a 2. Out.'",
+          "utc": "2026-11-18T08:00:01.432310+00:00"
+        },
+        {
+          "previous_seed": 48,
+          "reason": "ASR mismatch: 'The swings, yeah, look at the sand under them before you look at the swings. Small feet leave prints too, out.'",
+          "utc": "2026-11-18T08:00:04.475309+00:00"
+        },
+        {
+          "previous_seed": 49,
+          "reason": "ASR mismatch: 'The swings, yeah. Look at the sand under them before you look at the swings. Small feet leave prints too, out.'",
+          "utc": "2026-11-18T08:00:07.607031+00:00"
+        },
+        {
+          "previous_seed": 50,
+          "reason": "ASR mismatch: 'The swings, yeah. Look at the sand under them before you look at the swings. Small feetleaf prints, too. Out!'",
+          "utc": "2026-11-18T08:00:10.648949+00:00"
+        },
+        {
+          "previous_seed": 51,
+          "reason": "ASR mismatch: 'The swings, yeah. Look at the sand under them before you look at the swings. Small feet leave prints, too. Out.'",
+          "utc": "2026-11-18T08:00:13.548143+00:00"
+        }
+      ]
+    },
+    "FF_ASK_shack_1": {
+      "seed": 52,
+      "history": [
+        {
+          "previous_seed": 42,
+          "reason": "ASR mismatch: 'At the shack, you keep your thumb off the button. The set here is better when you are quiet. Out.'",
+          "utc": "2026-11-18T07:39:02.669638+00:00"
+        },
+        {
+          "previous_seed": 43,
+          "reason": "ASR mismatch: 'At the shack, you keep your thumb off the button. The set here is better when you are quiet. Out.'",
+          "utc": "2026-11-18T07:39:03.847552+00:00"
+        },
+        {
+          "previous_seed": 44,
+          "reason": "ASR mismatch: 'At the check, you keep your thumb off the button. The set here is better when you are quiet, out.'",
+          "utc": "2026-11-18T07:39:05.027026+00:00"
+        },
+        {
+          "previous_seed": 45,
+          "reason": "ASR mismatch: 'At the shack you keep your thumb off the button. The set here is better when you are quiet. Out!'",
+          "utc": "2026-11-18T07:39:06.171451+00:00"
+        },
+        {
+          "previous_seed": 46,
+          "reason": "ASR mismatch: 'At the check you keep your thumb off the button. The set here is better when you are quiet. Out.'",
+          "utc": "2026-11-18T07:39:07.356949+00:00"
+        },
+        {
+          "previous_seed": 47,
+          "reason": "ASR mismatch: 'At the shack you keep your thumb off the button. The set here is better when you are quiet out.'",
+          "utc": "2026-11-18T08:00:17.307447+00:00"
+        },
+        {
+          "previous_seed": 48,
+          "reason": "ASR mismatch: 'At the shack you keep your thumb off the button. The set here is better when you are quiet, out.'",
+          "utc": "2026-11-18T08:00:20.233370+00:00"
+        },
+        {
+          "previous_seed": 49,
+          "reason": "ASR mismatch: 'At the check you keep your thumb off the button. The set here is better when you are quiet. Out.'",
+          "utc": "2026-11-18T08:00:23.347333+00:00"
+        },
+        {
+          "previous_seed": 50,
+          "reason": "ASR mismatch: 'At the check you keep your thumb off the button. The set here is better when you are quiet, out.'",
+          "utc": "2026-11-18T08:00:26.231127+00:00"
+        },
+        {
+          "previous_seed": 51,
+          "reason": "ASR mismatch: 'At the shack you keep your thumb off the button. The set here is better when you are quiet, out.'",
+          "utc": "2026-11-18T08:00:29.259176+00:00"
+        }
+      ]
+    },
+    "FF_ASK_shack_2": {
+      "seed": 44,
+      "history": [
+        {
+          "previous_seed": 42,
+          "reason": "ASR mismatch: 'Listen at the check and you go no further than the fix tells you. Not one meter. I mean it. Out.'",
+          "utc": "2026-11-18T07:39:09.313807+00:00"
+        },
+        {
+          "previous_seed": 43,
+          "reason": "ASR mismatch: 'Listen at the check and you go no further than the fix tells you. Not one meter, I mean it out.'",
+          "utc": "2026-11-18T07:39:10.466968+00:00"
+        }
+      ]
     }
   }
 }
