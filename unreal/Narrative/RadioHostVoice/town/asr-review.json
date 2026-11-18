@@ -1,0 +1,16 @@
+{
+  "version": 1,
+  "note_nb": "Godtatte ASR-avvik for Earl i byen, bundet til takens sha256. Bare homofoner og apostrof, som i ../asr-review.json. Ikke lyttet (UNVERIFIED).",
+  "cues": {
+    "TW_tape_1": {
+      "sha256": "b1fcf6c63ed5f20b4ca98ad40253f770b4392958ff5b0a9e95a17ab0597588ef",
+      "asr": "Everyone on Real, 12 years of them.",
+      "verdict": "accepted: homophones: \"Every one, on reel\" written \"Everyone on Real\" (every one/everyone, reel/real); seed 42 was heard \"Everyone on Reel\""
+    },
+    "TW_tape_4": {
+      "sha256": "f2b4d9983d7ff3672f2f9213dba27f1e83c910498b02af3d46bfb37e552b8a0b",
+      "asr": "Records ending.",
+      "verdict": "accepted: ASR drops the apostrophe: \"Record's\" written \"Records\" (as NL_h13_host)"
+    }
+  }
+}

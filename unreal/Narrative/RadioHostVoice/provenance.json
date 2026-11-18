@@ -72,5 +72,5 @@
     "f0_method": "40 ms autocorrelation at 16 kHz, RMS gate .015, normalized correlation > .5 (as DaleVoice). Register estimate only."
   },
   "not_bundled": "Identity samples, model weights and local profile paths are production inputs only and never ship with the game or enter Git. Takes go to ~/.cache/signal47-radiohost-voice/<voice>/, with --sync to Content/Audio/RadioHostVoice and with catalog.py --import-raw to Content/Audio/Raw/voice/radiohost (all git-ignored).",
-  "artbell_takes": "The old artbell takes (Content/Audio/Raw/voice/artbell, artbell-town and web/production/artbell*) stay where they are, untouched, until Tom decides. The game no longer reads artbell for 1420 (FS47RadioVoice::BankFor)."
+  "artbell_takes": "The old artbell takes (Content/Audio/Raw/voice/artbell, artbell-town and web/production/artbell*) stay where they are, untouched, until Tom decides. The game no longer reads artbell for 1420 (FS47RadioVoice::BankFor), nor artbell-town for Earl in town: since EARL-TOWN-20261118 kind earl reads radiohost-town, takes of the same pinned profile radiohost (town/, generate.py --set town)."
 }

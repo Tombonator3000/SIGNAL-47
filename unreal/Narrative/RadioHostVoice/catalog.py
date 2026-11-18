@@ -16,6 +16,9 @@ no bank. The committed catalog.json holds no audio.
   python3 catalog.py --voice radiohost_low --import-raw <Signal47>/Content/Audio/Raw
                                            # an audition candidate's takes from the cache, for a listen
   python3 catalog.py --self-test           # made-up takes in a temporary folder; nothing else touched
+  python3 catalog.py --set town ...        # EARL-TOWN-20261118: Earl in town as the bank "radiohost-town" (FS47EarlDialogue,
+                                           # kind earl): the manifest's pack town, town/takes.json, Content/Audio/RadioHostTownVoice,
+                                           # Raw/voice/radiohost-town. The same voice; no time bank. Never the artbell-town clone.
 
 Takes are read from --wavs, else <Signal47>/Content/Audio/RadioHostVoice (generate.py --sync) for the voice
 radiohost, else ~/.cache/signal47-radiohost-voice/<voice>/takes. <Signal47> is this checkout's, or the main
@@ -33,7 +36,7 @@ import wave
 
 HERE = Path(__file__).resolve().parent
 sys.path.insert(0, str(HERE))
-from paths import game_root  # noqa: E402
+from paths import game_root, SETS  # noqa: E402
 
 CACHE = Path.home() / '.cache/signal47-radiohost-voice'
 BANK = 'radiohost'
@@ -47,28 +50,36 @@ def clean(text):
     return ' '.join(text.split())
 
 
-def meta_for(voice):
-    return HERE if voice == BANK else CACHE / voice / 'meta'
+def meta_for(voice, which='radio'):
+    return HERE / SETS[which]['meta'] if voice == BANK else CACHE / SETS[which]['cache'] / voice / 'meta'
 
 
-def wavs_for(voice):
+def wavs_for(voice, which='radio'):
     if voice == BANK:
-        synced = game_root() / 'Content/Audio/RadioHostVoice'
+        synced = game_root() / 'Content/Audio' / SETS[which]['sync']
         if synced.is_dir() and any(synced.glob('*.wav')):
             return synced
-    return CACHE / voice / 'takes'
+    return CACHE / SETS[which]['cache'] / voice / 'takes'
+
+
+def bank_of(entry):
+    (name,) = entry.keys()
+    return name
 
 
 def read_json(path, default=None):
     return json.loads(path.read_text(encoding='utf-8')) if path.exists() else default
 
 
-def catalog(manifest, takes, wav_dir, voice=BANK):
-    """The "radiohost" bank entry. Takes missing, stale or of the wrong format are left out and named."""
-    lines = [l for l in manifest['lines'] if l.get('pack') == 'freeform' and l.get('status') in SPOKEN]
+def catalog(manifest, takes, wav_dir, voice=BANK, which='radio'):
+    """The "radiohost" bank entry (or, for the set town, "radiohost-town"). Takes missing, stale or of the wrong format
+    are left out and named."""
+    spec = SETS[which]
+    bank = spec['bank']
+    lines = [l for l in manifest['lines'] if l.get('pack') == spec['pack'] and l.get('status') in SPOKEN]
     ids = [l['id'] for l in lines]
     if len(set(ids)) != len(ids):
-        raise ValueError('Duplicate Freeform line ids in manifest.json')
+        raise ValueError(f'Duplicate {spec["pack"]} line ids in manifest.json')
     measured = (takes or {}).get('takes', {})
     clips, skipped, lookup = [], {}, {}
     for line in lines:
@@ -107,8 +118,8 @@ def catalog(manifest, takes, wav_dir, voice=BANK):
         if not (isinstance(start, (int, float)) and isinstance(end, (int, float)) and 0 <= start < end <= duration):
             skipped[line_id] = 'no valid speech window'
             continue
-        clips.append({'id': line_id, 'text': line['text'], 'voice': BANK, 'channel': line['channel'],
-                      'file': f'{line_id}.wav', 'asset': f'v_{line_id}', 'raw': f'voice/{BANK}/{line_id}.wav',
+        clips.append({'id': line_id, 'text': line['text'], 'voice': bank, 'channel': line['channel'],
+                      'file': f'{line_id}.wav', 'asset': f'v_{line_id}', 'raw': f'voice/{bank}/{line_id}.wav',
                       'duration': duration, 'frames': frames, 'sha256': digest,
                       'speech_start_seconds': start, 'speech_end_seconds': end,
                       'kind': line.get('kind'), 'source': line.get('source'), 'reuse_of': None})
@@ -118,7 +129,7 @@ def catalog(manifest, takes, wav_dir, voice=BANK):
     hours = [{'value': int(i[4:]), 'id': i, 'text': by_id[i]['text']} for i in sorted(have) if i.startswith('TB_h')]
     minutes = [{'value': int(i[4:]), 'id': i, 'text': by_id[i]['text']} for i in sorted(have) if i.startswith('TB_m')]
     templates, left_out = [], {}
-    for t in manifest.get('time_templates', []):
+    for t in manifest.get('time_templates', []) if spec['time_bank'] else []:
         need = [x for x in (t['before'], t['after']) if x]
         if all(x in have for x in need) and hours and minutes:
             templates.append({'id': t['id'], 'prefix': t['prefix'], 'suffix': t['suffix'], 'capitalize': t['capitalize'],
@@ -126,28 +137,27 @@ def catalog(manifest, takes, wav_dir, voice=BANK):
                               'source': t['source']})
         else:
             left_out[t['id']] = 'frame or time bank without a take'
-    cat = {'version': 1, 'voice': f'Earl, 1420 AM host, original designed synthetic voice ({voice})', 'clips': clips}
+    cat = {'version': 1, 'voice': f'{spec["voice"]} ({voice})', 'clips': clips}
     if templates:
         cat['templates'] = templates
         cat['timeBank'] = {'hours': hours, 'minutes': minutes}
-    return {BANK: {'folder': FOLDER, 'catalog': cat,
-                   'validation': {'pack_id': 'signal47_radiohost_freeform', 'voice': voice, 'line_count': len(lines),
+    return {bank: {'folder': spec['folder'], 'catalog': cat,
+                   'validation': {'pack_id': spec['pack_id'], 'voice': voice, 'line_count': len(lines),
                                   'clip_count': len(clips), 'template_count': len(templates), 'skipped': skipped,
                                   'templates_left_out': left_out,
                                   'sample_rate_hz': RATE, 'sample_format': 'PCM16', 'channels': 1, 'human_listened': False,
-                                  'scope': 'Freeform 1420 host lines with status voice and the time bank; templates with '
-                                           'other runtime parts and Story lines are not in this bank.'}}}
+                                  'scope': spec['scope']}}}
 
 
-def build(voice=BANK, wav_dir=None, takes_path=None):
+def build(voice=BANK, wav_dir=None, takes_path=None, which='radio'):
     manifest = read_json(HERE / 'manifest.json')
-    takes = read_json(Path(takes_path) if takes_path else meta_for(voice) / 'takes.json', {'takes': {}})
-    return catalog(manifest, takes, Path(wav_dir) if wav_dir else wavs_for(voice), voice)
+    takes = read_json(Path(takes_path) if takes_path else meta_for(voice, which) / 'takes.json', {'takes': {}})
+    return catalog(manifest, takes, Path(wav_dir) if wav_dir else wavs_for(voice, which), voice, which)
 
 
 def lookup(entry, text_or_id):
     """The clip the game would find: by id, else by exact text."""
-    for clip in entry[BANK]['catalog']['clips']:
+    for clip in entry[bank_of(entry)]['catalog']['clips']:
         if clip['id'] == text_or_id or clean(clip['text']) == clean(text_or_id):
             return clip
     return None
@@ -167,7 +177,7 @@ def say_time(hour, minute):
 
 def resolve_time(entry, text, hour, minute):
     """FS47RadioVoice::Resolve for a station call: the clip ids it would play, or None (the line stays text)."""
-    cat = entry[BANK]['catalog']
+    cat = entry[bank_of(entry)]['catalog']
     bank = cat.get('timeBank', {})
     h = next((p for p in bank.get('hours', []) if p['value'] == (hour % 12 or 12)), None)
     m = next((p for p in bank.get('minutes', []) if p['value'] == minute), None)
@@ -181,16 +191,18 @@ def resolve_time(entry, text, hour, minute):
     return None
 
 
-def import_raw(entry, target, wav_dir=None, voice=BANK):
-    """Copy the takes into target/voice/radiohost and publish voices.json["radiohost"]; every other bank stays as it was."""
+def import_raw(entry, target, wav_dir=None, voice=BANK, which=None):
+    """Copy the takes into target/voice/<bank> and publish voices.json[<bank>]; every other bank stays as it was."""
+    bank = bank_of(entry)
+    which = which or next(k for k, v in SETS.items() if v['bank'] == bank)
     target = Path(target)
-    source = Path(wav_dir) if wav_dir else wavs_for(voice)
+    source = Path(wav_dir) if wav_dir else wavs_for(voice, which)
     index = target / 'voices.json'
     before = read_json(index, {})
-    folder = target / 'voice' / BANK
+    folder = target / 'voice' / bank
     folder.mkdir(parents=True, exist_ok=True)
     keep = set()
-    for clip in entry[BANK]['catalog']['clips']:
+    for clip in entry[bank]['catalog']['clips']:
         destination = target / clip['raw']
         shutil.copyfile(source / clip['file'], destination)
         if hashlib.sha256(destination.read_bytes()).hexdigest() != clip['sha256']:
@@ -200,15 +212,15 @@ def import_raw(entry, target, wav_dir=None, voice=BANK):
         if old.name not in keep:
             old.unlink()
     after = {**before, **entry}
-    with tempfile.NamedTemporaryFile(mode='w', encoding='utf-8', dir=target, prefix='.voices-radiohost-', delete=False) as stream:
+    with tempfile.NamedTemporaryFile(mode='w', encoding='utf-8', dir=target, prefix=f'.voices-{bank}-', delete=False) as stream:
         json.dump(after, stream, ensure_ascii=False, indent=1, allow_nan=False)
         stream.write('\n')
         temporary = Path(stream.name)
     os.replace(temporary, index)
     actual = read_json(index)
-    if any(actual.get(k) != v for k, v in before.items() if k != BANK):
+    if any(actual.get(k) != v for k, v in before.items() if k != bank):
         raise ValueError('Unrelated voice bank changed')
-    return len(entry[BANK]['catalog']['clips'])
+    return len(entry[bank]['catalog']['clips'])
 
 
 def self_test():
@@ -264,30 +276,42 @@ def self_test():
         check(after['artbell'] == {'folder': '/Game/Audio/Voice/ArtBell', 'catalog': {'clips': []}} and len(after[BANK]['catalog']['clips']) == 7,
               'voices.json: the other banks as they were, and the radiohost bank')
         check('OLD.wav' not in [p.name for p in (raw / 'voice' / BANK).iterdir()], 'Raw/voice/radiohost: no take left over from before')
+        # EARL-TOWN-20261118: Earl in town is his own bank in the same voice, beside radiohost, never artbell-town.
+        town_line = next(l for l in manifest['lines'] if l['pack'] == 'town')
+        town_takes = {'takes': {town_line['id']: wav_file(wavs / f"{town_line['id']}.wav")}}
+        town = catalog(manifest, town_takes, wavs, which='town')
+        check(bank_of(town) == 'radiohost-town' and lookup(town, town_line['text'])['raw'] == f"voice/radiohost-town/{town_line['id']}.wav"
+              and lookup(timed, town_line['text']) is None and 'timeBank' not in town['radiohost-town']['catalog'],
+              'town: Earl at the door is the bank radiohost-town, not in the 1420 bank, no time bank')
+        check(import_raw(town, raw, wavs) == 1 and set(json.loads((raw / 'voices.json').read_text())) == {'artbell', BANK, 'radiohost-town'},
+              'town: imported beside radiohost, every other bank kept')
+        check(not any(v['bank'].startswith('artbell') for v in SETS.values()), 'no set writes or reads an artbell bank (the clone)')
     return ok
 
 
 if __name__ == '__main__':
     p = argparse.ArgumentParser(description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter)
     p.add_argument('--voice', default=BANK)
+    p.add_argument('--set', dest='which', choices=sorted(SETS), default=os.environ.get('SIGNAL47_RADIOHOST_SET', 'radio'))
     p.add_argument('--wavs', type=Path)
     p.add_argument('--takes', type=Path)
-    p.add_argument('--output', type=Path, default=HERE / 'catalog.json')
+    p.add_argument('--output', type=Path)
     p.add_argument('--check', action='store_true')
     p.add_argument('--import-raw', type=Path)
     p.add_argument('--self-test', action='store_true')
     a = p.parse_args()
     if a.self_test:
         raise SystemExit(0 if self_test() else 1)
-    entry = build(a.voice, a.wavs, a.takes)
+    output = a.output or HERE / SETS[a.which]['meta'] / 'catalog.json'
+    entry = build(a.voice, a.wavs, a.takes, a.which)
     text = json.dumps(entry, ensure_ascii=False, indent=2, allow_nan=False) + '\n'
     if a.check:
-        if not a.output.exists() or a.output.read_text(encoding='utf-8') != text:
+        if not output.exists() or output.read_text(encoding='utf-8') != text:
             raise SystemExit('Catalog differs from the takes and the manifest: run catalog.py')
     elif a.voice == BANK:
-        a.output.write_text(text, encoding='utf-8')
+        output.write_text(text, encoding='utf-8')
     if a.import_raw:
-        print('Imported recordings:', import_raw(entry, a.import_raw, a.wavs, a.voice))
-    v = entry[BANK]['validation']
-    print(f'{"PASS" if v["clip_count"] else "EMPTY"}: {v["clip_count"]} of {v["line_count"]} Freeform host clips with a take ({a.voice}); '
-          f'{v["template_count"]} time templates; {len(v["skipped"])} as text')
+        print('Imported recordings:', import_raw(entry, a.import_raw, a.wavs, a.voice, a.which))
+    v = entry[bank_of(entry)]['validation']
+    print(f'{"PASS" if v["clip_count"] else "EMPTY"}: {v["clip_count"]} of {v["line_count"]} {SETS[a.which]["pack"]} clips with a take '
+          f'({bank_of(entry)}, {a.voice}); {v["template_count"]} time templates; {len(v["skipped"])} as text')

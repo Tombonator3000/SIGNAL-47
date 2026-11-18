@@ -1,6 +1,6 @@
 {
  "version": 1,
- "note_nb": "Laget av build_manifest.py fra kildene. Alle replikker 1420-verten (Earl, Night Line) sier i Freeform. Kjør --check etter tekstendringer.",
+ "note_nb": "Laget av build_manifest.py fra kildene. Alle replikker 1420-verten (Earl, Night Line) sier i Freeform, og (pakken town) Earls replikker når man møter ham i byen. Kjør --check etter tekstendringer.",
  "character": "Earl, the fictional late-night host of the Night Line on 1420 AM, Caliche, New Mexico (1986)",
  "statistics": {
   "alias": 4,
@@ -9,6 +9,9 @@
   "time_frame": 7,
   "time_part": 71,
   "voice": 195
+ },
+ "statistics_town": {
+  "voice": 16
  },
  "lines": [
   {
@@ -3334,6 +3337,150 @@
    "pack": "freeform",
    "kind": "time_frame",
    "status": "time_frame"
+  },
+  {
+   "id": "TW_first",
+   "text": "I've got a record on. Three minutes and forty seconds, so talk fast.",
+   "source": "unreal/Signal47/Source/Signal47/Private/S47Caliche.cpp:143",
+   "channel": "room",
+   "pack": "town",
+   "kind": "town_first",
+   "status": "voice"
+  },
+  {
+   "id": "TW_again",
+   "text": "You again. Song and a half this time.",
+   "source": "unreal/Signal47/Source/Signal47/Private/S47Caliche.cpp:144",
+   "channel": "room",
+   "pack": "town",
+   "kind": "town_again",
+   "status": "voice"
+  },
+  {
+   "id": "TW_calls_1",
+   "text": "Lights, mostly. Cattle, some nights. Engines.",
+   "source": "unreal/Signal47/Source/Signal47/Private/S47Caliche.cpp:145",
+   "channel": "room",
+   "pack": "town",
+   "kind": "town_calls",
+   "status": "voice"
+  },
+  {
+   "id": "TW_calls_2",
+   "text": "And missing time. You read that book? Everybody's read that book now.",
+   "source": "unreal/Signal47/Source/Signal47/Private/S47Caliche.cpp:145",
+   "channel": "room",
+   "pack": "town",
+   "kind": "town_calls",
+   "status": "voice"
+  },
+  {
+   "id": "TW_calls_3",
+   "text": "Half of them, I think they read it first and then it happened to them.",
+   "source": "unreal/Signal47/Source/Signal47/Private/S47Caliche.cpp:145",
+   "channel": "room",
+   "pack": "town",
+   "kind": "town_calls",
+   "status": "voice"
+  },
+  {
+   "id": "TW_calls_4",
+   "text": "The other half never read anything in their lives.",
+   "source": "unreal/Signal47/Source/Signal47/Private/S47Caliche.cpp:145",
+   "channel": "room",
+   "pack": "town",
+   "kind": "town_calls",
+   "status": "voice"
+  },
+  {
+   "id": "TW_visitors_1",
+   "text": "On the air I call them our visitors. It keeps it friendly.",
+   "source": "unreal/Signal47/Source/Signal47/Private/S47Caliche.cpp:147",
+   "channel": "room",
+   "pack": "town",
+   "kind": "town_visitors",
+   "status": "voice"
+  },
+  {
+   "id": "TW_visitors_2",
+   "text": "Off the air I don't call them anything.",
+   "source": "unreal/Signal47/Source/Signal47/Private/S47Caliche.cpp:147",
+   "channel": "room",
+   "pack": "town",
+   "kind": "town_visitors",
+   "status": "voice"
+  },
+  {
+   "id": "TW_tape_1",
+   "text": "Every one, on reel. Twelve years of them.",
+   "source": "unreal/Signal47/Source/Signal47/Private/S47Caliche.cpp:149",
+   "channel": "room",
+   "pack": "town",
+   "kind": "town_tape",
+   "status": "voice"
+  },
+  {
+   "id": "TW_tape_2",
+   "text": "Except one. September of '81, a boy called in. I've never played it back.",
+   "source": "unreal/Signal47/Source/Signal47/Private/S47Caliche.cpp:149",
+   "channel": "room",
+   "pack": "town",
+   "kind": "town_tape",
+   "status": "voice"
+  },
+  {
+   "id": "TW_tape_3",
+   "text": "I wasn't on the air that night. The station was off.",
+   "source": "unreal/Signal47/Source/Signal47/Private/S47Caliche.cpp:149",
+   "channel": "room",
+   "pack": "town",
+   "kind": "town_tape",
+   "status": "voice"
+  },
+  {
+   "id": "TW_tape_4",
+   "text": "Record's ending.",
+   "source": "unreal/Signal47/Source/Signal47/Private/S47Caliche.cpp:149",
+   "channel": "room",
+   "pack": "town",
+   "kind": "town_tape",
+   "status": "voice"
+  },
+  {
+   "id": "TW_boy_1",
+   "text": "You heard him too.",
+   "source": "unreal/Signal47/Source/Signal47/Private/S47Caliche.cpp:153",
+   "channel": "room",
+   "pack": "town",
+   "kind": "town_boy",
+   "status": "voice"
+  },
+  {
+   "id": "TW_boy_2",
+   "text": "I put the receiver down and tried the line again. Dial tone. Just a phone.",
+   "source": "unreal/Signal47/Source/Signal47/Private/S47Caliche.cpp:153",
+   "channel": "room",
+   "pack": "town",
+   "kind": "town_boy",
+   "status": "voice"
+  },
+  {
+   "id": "TW_boy_3",
+   "text": "I haven't played that one. I told you.",
+   "source": "unreal/Signal47/Source/Signal47/Private/S47Caliche.cpp:153",
+   "channel": "room",
+   "pack": "town",
+   "kind": "town_boy",
+   "status": "voice"
+  },
+  {
+   "id": "TW_boy_4",
+   "text": "I wrote this one down.",
+   "source": "unreal/Signal47/Source/Signal47/Private/S47Caliche.cpp:153",
+   "channel": "room",
+   "pack": "town",
+   "kind": "town_boy",
+   "status": "voice"
   }
  ],
  "time_templates": [

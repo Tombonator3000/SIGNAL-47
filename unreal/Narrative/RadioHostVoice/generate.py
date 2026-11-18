@@ -17,6 +17,8 @@ take is ever made with that profile: role_for() only knows radiohost and the des
   python3 generate.py --limit 40                    # next 40 missing takes, voice radiohost
   python3 generate.py --until-asr ID... --attempts 3
   python3 generate.py --sync <Signal47>/Content/Audio/RadioHostVoice
+  python3 generate.py --set town ...                # Earl in town (EARL-TOWN-20261118): the manifest's pack town,
+                                                    # metadata in town/, takes in ~/.cache/signal47-radiohost-voice/town/
 
 It refuses to start (ReservationBusy, exit 75) while the game or an Unreal editor is running, so
 ~/.claude/skills/signal47-nattskift/scripts/q.py waits for its turn. Use session.py for real runs: it also
@@ -32,7 +34,7 @@ import sys
 
 HERE = Path(__file__).resolve().parent
 sys.path.insert(0, str(HERE))
-from paths import game_root  # noqa: E402,F401  (session.py and catalog.py use it from here too)
+from paths import game_root, take_set  # noqa: E402,F401  (session.py and catalog.py use it from here too)
 NARRATIVE = HERE.parent
 BASE_PATH = NARRATIVE / 'EveningShift/voice/generate.py'
 CASTING = HERE / 'casting.json'
@@ -71,13 +73,15 @@ def role_for(voice):
 
 def meta_dir(voice):
     """generation.json, retakes.json and verification.json: committed here for radiohost, in the cache for auditions."""
+    here = HERE / SET['meta']
     if voice == ROLE:
-        return HERE
-    target = CACHE / voice / 'meta'
+        here.mkdir(exist_ok=True)
+        return here
+    target = CACHE / SET['cache'] / voice / 'meta'
     target.mkdir(parents=True, exist_ok=True)
     for name in ('speech-overrides.json', 'asr-review.json'):
-        if (HERE / name).exists():
-            shutil.copy2(HERE / name, target / name)
+        if (here / name).exists():
+            shutil.copy2(here / name, target / name)
     return target
 
 
@@ -85,7 +89,7 @@ def manifest_cues():
     manifest = json.loads((HERE / 'manifest.json').read_text())
     return [{'line_id': e['id'], 'actor': ACTOR, 'channel': e['channel'], 'voice_profile': ROLE, 'text': e['text'],
              'source': e['source'], 'pack': e['pack']}
-            for e in manifest['lines'] if e['status'] in SPOKEN and e['pack'] == 'freeform']
+            for e in manifest['lines'] if e['status'] in SPOKEN and e['pack'] == SET['pack']]
 
 
 def busy_process():
@@ -111,13 +115,14 @@ def refuse_while_busy(argv):
         raise SystemExit(75)
 
 
+LINE_SET, SET, sys.argv = take_set(sys.argv)
 VOICE, sys.argv = take_voice(sys.argv)
 spec = importlib.util.spec_from_file_location('signal47_existing_voice_pipeline', BASE_PATH)
 base = importlib.util.module_from_spec(spec)
 spec.loader.exec_module(base)
 base.HERE = meta_dir(VOICE)
 base.PACK = HERE
-base.HOME_DATA = CACHE / VOICE
+base.HOME_DATA = CACHE / SET['cache'] / VOICE
 base.__file__ = str(Path(__file__).resolve())
 base.cues = manifest_cues
 base.load_casting = lambda: {'profiles': {ROLE: role_for(VOICE)}}

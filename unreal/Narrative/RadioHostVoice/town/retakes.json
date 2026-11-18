@@ -1,0 +1,35 @@
+{
+  "version": 1,
+  "cues": {
+    "TW_tape_1": {
+      "seed": 44,
+      "history": [
+        {
+          "previous_seed": 42,
+          "reason": "ASR mismatch: 'Everyone on Reel, 12 years of them.'",
+          "utc": "2026-11-18T05:29:14.317796+00:00"
+        },
+        {
+          "previous_seed": 43,
+          "reason": "ASR mismatch: 'Everyone on Real, 12 years of them.'",
+          "utc": "2026-11-18T05:29:17.365041+00:00"
+        }
+      ]
+    },
+    "TW_tape_4": {
+      "seed": 44,
+      "history": [
+        {
+          "previous_seed": 42,
+          "reason": "ASR mismatch: 'Records ending.'",
+          "utc": "2026-11-18T05:29:21.309709+00:00"
+        },
+        {
+          "previous_seed": 43,
+          "reason": "ASR mismatch: 'Records ending.'",
+          "utc": "2026-11-18T05:29:23.934706+00:00"
+        }
+      ]
+    }
+  }
+}
