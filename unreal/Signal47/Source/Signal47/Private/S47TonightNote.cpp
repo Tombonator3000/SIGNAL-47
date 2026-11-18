@@ -177,6 +177,44 @@ FS47NbNowLine S47TonightNote::NowLine(const FString& Group, const FLine& L, cons
  return N;
 }
 
+TArray<FS47NbNowLine> S47TonightNote::MetTonight(const TArray<FMet>& Met, double Clock, int32 Most)
+{
+ TArray<FS47NbNowLine> Out;
+ if (!FMath::IsFinite(Clock) || Clock < 0) return Out;
+ const int32 Night = S47TonightNoteLocal::NightOf(Clock);
+ TArray<const FMet*> Tonight;
+ for (const FMet& E : Met)
+  if (E.Clock >= 0 && E.Clock <= Clock + 1 && S47TonightNoteLocal::NightOf(E.Clock) == Night && !E.Text.TrimStartAndEnd().IsEmpty()) Tonight.Add(&E);
+ Tonight.StableSort([](const FMet& A, const FMet& B) { return A.Clock > B.Clock; });
+ int32 More = 0;
+ TSet<FString> Keys;
+ for (const FMet* E : Tonight)
+ {
+  const FString Place = E->Place.Equals(TEXT("place not noted"), ESearchCase::IgnoreCase) ? FString() : E->Place.TrimStartAndEnd();
+  FString What = E->Text.TrimStartAndEnd();
+  // one short line on the page; the whole of it on the right page (WHY)
+  if (What.Len() > MostChars) { const int32 Space = What.Left(MostChars).Find(TEXT(" "), ESearchCase::CaseSensitive, ESearchDir::FromEnd); What = What.Left(Space > 20 ? Space : MostChars) + TEXT("..."); }
+  const FString Hour = HourMinute(E->Clock);
+  const FString Text = Hour + TEXT("  ") + (Place.IsEmpty() ? FString() : Place.ToUpper() + TEXT(": ")) + What;
+  if (!S47Script::LintText(E->Text + TEXT(" ") + Place).IsEmpty()) continue; // Freeform's spoiler limits: a line that fails is left off
+  if (Out.Num() >= Most) { ++More; continue; }
+  FS47NbNowLine N; N.Group = TEXT("met"); N.Rank = 2; N.bSummary = true;
+  N.Text = Text; N.When = Hour; N.Where = Place; N.What = What; N.Why = E->Text.TrimStartAndEnd();
+  N.Key = FString::Printf(TEXT("met:%lld"), (long long)FMath::FloorToDouble(E->Clock));
+  while (Keys.Contains(N.Key)) N.Key += TEXT("+");
+  Keys.Add(N.Key);
+  if (E->bOwn) N.Tag = TEXT("YOUR OWN NOTE");
+  Out.Add(N);
+ }
+ if (More > 0)
+ {
+  FS47NbNowLine N; N.Group = TEXT("met"); N.Rank = 2; N.bSummary = true; N.Key = TEXT("met:more");
+  N.Text = N.What = FString::Printf(TEXT("And %d more tonight, on the EVENTS page."), More);
+  Out.Add(N);
+ }
+ return Out;
+}
+
 const TCHAR* S47TonightNote::KindHead(uint8 Kind)
 {
  return Kind == 0 ? TEXT("WORK") : Kind == 1 ? TEXT("FOLLOW-UP") : TEXT("YOUR OWN TIME");
@@ -765,6 +803,14 @@ bool S47TonightNote::SelfTest(TArray<FString>& Lines)
   Check(UpRow != INDEX_NONE && C.Lines[UpRow].Mark == EMark::Next && C.Lines[UpRow].Key == TEXT("cards") && TagText(C.Lines[UpRow]) == TEXT("STATION / until 23:30 / $38")
    && WatchRow != INDEX_NONE && TagText(C.Lines[WatchRow]) == TEXT("STATION / 01:30-04:00 / $19") && Find(C, TEXT("3 job cards")) == INDEX_NONE && !Plain(C).Contains(TEXT("open at OPS")),
    TEXT("the cards up on one row as the HUD counts them (2, $38 until 23:30), the night watch named with its window and pay, never counted (TASKS-TEN changes 4 and 9)"));
+  // NOTEBOOK-20261118: NOW lists the card due now as the note does: its row first, the cards fold under it, until when and what it pays
+  if (UpRow != INDEX_NONE)
+  {
+   const FS47NbNowLine Due = NowLine(TEXT("next"), C.Lines[UpRow], FString());
+   Check(Due.Key == TEXT("cards") && Due.Fold == TEXT("cards") && Due.Tag.Contains(TEXT("until 23:30")) && Due.Where == TEXT("OPS") && !Due.bDone && Due.Why.IsEmpty(),
+    *FString::Printf(TEXT("NOW: the job cards due by 23:30 are NOW's next row, OPS, the cards under it (%s / %s)"), *Due.Text, *Due.Tag));
+  }
+  else Check(false, TEXT("NOW: the job cards due by 23:30 are NOW's next row (no row)"));
   // D69-20261113 (seen at 01:42 in a developer run): past 23:30 the cards still up say until 08:00, not an hour gone by
   Cards.Clock = Day2 + 25.7 * 3600.; Cards.Next.Reset(); Cards.NextRow.Reset();
   const FNote Late = Gather(Cards, true);
@@ -791,6 +837,24 @@ bool S47TonightNote::SelfTest(TArray<FString>& Lines)
    && O.Matters[1].What.Contains(TEXT("needs 1 relay")) && TagText(O.Matters[4]) == TEXT("WARD / by day 8 / counts for the review") && TagText(O.Matters[2]) == TEXT("WARD / counts for the review") && TagText(O.Matters[3]).EndsWith(TEXT(" / unknown"))
    && !O.Matters.ContainsByPredicate([](const FLine& L) { return L.Mark == EMark::Done; }),
    TEXT("OPEN MATTERS: Cases, Station (one row for the chain), Post, Unknowns, Ward, each tagged, no ticks; the goal without parts is no row tonight (TASKS-TEN change 9)"));
+ }
+ // NOTEBOOK-20261118: SEEN AND HEARD TONIGHT on NOW: only tonight's, newest first, nothing after now, the rest on one row
+ {
+  const double At = Day2 + 25 * 3600.; // 01:00, the night of day 2
+  TArray<FMet> Met = {
+   { Day2 + 21 * 3600., TEXT("Remote feeder"), TEXT("Lights low over the ridge, then gone."), false },
+   { Day2 + 23.5 * 3600., TEXT("place not noted"), TEXT("A hum on the line."), false },
+   { Day2 + 24.5 * 3600., TEXT("SARO"), TEXT("Something heavy on the roof"), true },
+   { Day2 + 20 * 3600., TEXT("Mesa Diner"), TEXT("A dog barking at nothing."), false }, // 20:00: tonight's, the oldest: under "more"
+   { Day2 + 2 * 3600., TEXT("Mesa Diner"), TEXT("Last night's lights."), false },        // 02:00 day 2: the night before (08:00 to 08:00)
+   { Day2 + 26 * 3600., TEXT("Remote feeder"), TEXT("Not yet happened."), false } };
+  const TArray<FS47NbNowLine> L = MetTonight(Met, At, 3);
+  const bool bOrder = L.Num() == 4 && L[0].Text == TEXT("00:30  SARO: Something heavy on the roof") && L[0].Tag == TEXT("YOUR OWN NOTE") && L[1].Text == TEXT("23:30  A hum on the line.")
+   && L[2].Text.StartsWith(TEXT("21:00  REMOTE FEEDER: Lights low")) && L[3].Key == TEXT("met:more") && L[3].Text.Contains(TEXT("1 more"));
+  bool bQuiet = true;
+  for (const FS47NbNowLine& Row : L) bQuiet &= Row.Group == TEXT("met") && Row.bSummary && !Row.bNew && !Row.bDone && !Row.Text.Contains(TEXT("Last night")) && !Row.Text.Contains(TEXT("Not yet"));
+  Check(bOrder && bQuiet && MetTonight({}, At).IsEmpty() && MetTonight(Met, -1).IsEmpty(),
+   *FString::Printf(TEXT("NOW's SEEN AND HEARD TONIGHT: tonight's only, newest first, the rest on one row, never new or ticked (%d rows)"), L.Num()));
  }
  // Story (chapter 2): the list's own order, the first thing not done is next with the objective's place; Story's words are its own.
  FIn Story;

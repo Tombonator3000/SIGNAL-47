@@ -67,7 +67,7 @@ public:
  // D48-20261110 (D46-19, the notebook's EVENTS page): every happening the player has met, newest first, by date, time, place and a plain
  // kind word; the sheets' SEEN AND HEARD lines (and gear that failed out there) and what the player has logged by hand. Own entries are
  // saved under "own" in this object; an older save has none.
- struct FEvent{double Clock=0;FString When,Place,Kind,Text;bool bOwn=false;};
+ struct FEvent{double Clock=0;FString When,Place,Kind,Text;bool bOwn=false;bool bHearsay=false;}; // NOTEBOOK-20261118: bHearsay, what a caller or the CB said they saw (FS47Witness), not met by the player
  TArray<FEvent> Events() const;
  static const TArray<FString>& EventKinds();   // lights, sounds, figure, power, animals, signal, other
  static const TArray<FString>& EventPhrases(); // the short notes to choose from

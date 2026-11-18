@@ -967,7 +967,8 @@ FString SS47Notebook::NowHead(const FString& Group)
 	// TASKS-TEN-20261113 (changes 6 and 9): tonight's WORK, FOLLOW-UP, YOUR OWN TIME, and the second section, OPEN MATTERS by group
 	static const TMap<FString, FString> Heads = { { TEXT("first"), TEXT("DO FIRST") }, { TEXT("tonight"), TEXT("TONIGHT") }, { TEXT("later"), TEXT("WHEN YOU CAN") }, { TEXT("done"), TEXT("DONE TONIGHT") },
 		{ TEXT("clock"), TEXT("BY THE CLOCK") }, { TEXT("todo"), TEXT("TO DO") }, { TEXT("also"), TEXT("ALSO OPEN") },
-		{ TEXT("work"), TEXT("WORK") }, { TEXT("follow"), TEXT("FOLLOW-UP") }, { TEXT("own"), TEXT("YOUR OWN TIME") } };
+		{ TEXT("work"), TEXT("WORK") }, { TEXT("follow"), TEXT("FOLLOW-UP") }, { TEXT("own"), TEXT("YOUR OWN TIME") },
+		{ TEXT("met"), TEXT("SEEN AND HEARD TONIGHT") } }; // NOTEBOOK-20261118: what has been met tonight (S47TonightNote::MetTonight)
 	if (Group.StartsWith(TEXT("matter:"))) return TEXT("OPEN MATTERS / ") + Group.Mid(7).ToUpper();
 	const FString* Hd = Heads.Find(Group);
 	return Hd ? *Hd : FString();
@@ -1790,7 +1791,8 @@ void SS47Notebook::BuildRight()
 		}
 		if (N && !N->Fold.IsEmpty()) Acts.Add(MakeTuple(FString(TEXT("ENTER")), FString(OpenFolds.Contains(N->Fold) ? TEXT("FOLD AWAY") : TEXT("OPEN")), TFunction<void()>([this] { Activate(); })));
 		// TASKS-TEN-20261113 (change 10): "this is what I am doing": the HUD then shows its next step
-		if (N && X.OnPin && !N->bDone && !N->Key.IsEmpty() && N->Group != TEXT("done")) Acts.Add(MakeTuple(FString(TEXT("F2 / RS")), FString(N->bPinned ? TEXT("UNPIN") : TEXT("PIN")), TFunction<void()>([this] { PinChosen(); })));
+		if (N && N->Group == TEXT("met") && X.bEvents) Acts.Add(MakeTuple(FString(TEXT("ENTER")), FString(TEXT("EVENTS")), TFunction<void()>([this] { Activate(); }))); // NOTEBOOK-20261118
+		if (N && X.OnPin && !N->bDone && !N->Key.IsEmpty() && N->Group != TEXT("done") && N->Group != TEXT("met")) Acts.Add(MakeTuple(FString(TEXT("F2 / RS")), FString(N->bPinned ? TEXT("UNPIN") : TEXT("PIN")), TFunction<void()>([this] { PinChosen(); })));
 		if (!X.NowClock.IsEmpty())
 		{
 			Pg->AddSlot().AutoHeight().Padding(0, P(26), 0, 0)[Turned(Inked(X.NowClock, bLarge ? 30.f : 27.f, StampRed()), -1.2f)];
@@ -1872,7 +1874,44 @@ void SS47Notebook::BuildRight()
 		// order they were first logged (S47Dossier): six boxes and a stage each, to be read at a glance, out in the field as anywhere.
 		for (const FS47NbUnknown& UnknownOne : X.Unknowns) L->AddSlot().AutoHeight().Padding(0, 0, 0, P(12))[UnknownFileBox(UnknownOne, Said)];
 		for (const FS47NbUnknownPair& UnknownTwo : X.UnknownPairs) L->AddSlot().AutoHeight().Padding(0, 0, 0, P(12))[UnknownPairBox(UnknownTwo, Said)]; // slice 2
-		const bool bAnyOfThem = Boxes.Num() > 0 || X.Unknowns.Num() > 0;
+		// NOTEBOOK-20261118: WHAT, from the player's own records: the kinds of close encounter they are classified as (CE-1 to CE-5, only
+		// those met), then the places where something was seen or heard; the player's own boxes for them follow
+		const auto WhatHead = [&](const TCHAR* Word) { L->AddSlot().AutoHeight().Padding(0, P(2), 0, P(4))[SNew(STextBlock).Text(FText::FromString(Word)).Font(Term(19, 2)).ColorAndOpacity(Ph2Red())]; Said.Add(Word); };
+		bool bKindsHead = false, bPlacesHead = false;
+		WhatShown = 0;
+		for (const FS47NbWhat& Wt : X.What)
+		{
+			if (Wt.Section == TEXT("kinds"))
+			{
+				if (!bKindsHead) { WhatHead(TEXT("KINDS ON MY RECORDS")); bKindsHead = true; }
+				TSharedRef<SVerticalBox> Bx = SNew(SVerticalBox)
+					+ SVerticalBox::Slot().AutoHeight()
+					[
+						SNew(SHorizontalBox)
+						+ SHorizontalBox::Slot().AutoWidth().VAlign(VAlign_Bottom).Padding(0, 0, P(10), 0)[SNew(STextBlock).Text(FText::FromString(Wt.Name)).Font(Hand(30)).ColorAndOpacity(InkBlue())]
+						+ SHorizontalBox::Slot().FillWidth(1.f).VAlign(VAlign_Bottom).Padding(0, 0, 0, P(4))[SNew(STextBlock).Text(FText::FromString(Wt.Note.ToUpper())).Font(Term(15, 1)).ColorAndOpacity(StampRed()).AutoWrapText(true)]
+					];
+				if (!Wt.Line.IsEmpty()) Bx->AddSlot().AutoHeight().Padding(0, P(2), 0, 0)[Inked(Wt.Line, 23.f, C(0x3a3a40))];
+				L->AddSlot().AutoHeight().Padding(0, 0, 0, P(10))[SNew(SBorder).BorderImage(Box(FLinearColor::Transparent, C(0x3a3a40, 0.45f), 1.2f, 2.f)).Padding(FMargin(P(12), P(6)))[Bx]];
+				Said.Add(Wt.Name + TEXT(". ") + Wt.Note + (Wt.Line.IsEmpty() ? FString() : TEXT(" ") + Wt.Line));
+				++WhatShown;
+			}
+		}
+		for (const FS47NbWhat& Wt : X.What)
+		{
+			if (Wt.Section != TEXT("places")) continue;
+			if (!bPlacesHead) { WhatHead(TEXT("WHERE THINGS HAPPENED")); bPlacesHead = true; }
+			L->AddSlot().AutoHeight().Padding(P(4), 0, 0, P(4))
+			[
+				SNew(SVerticalBox)
+				+ SVerticalBox::Slot().AutoHeight()[Inked(Wt.Name, 25.f, InkBlue())]
+				+ SVerticalBox::Slot().AutoHeight()[SNew(STextBlock).Text(FText::FromString(Wt.Note.ToUpper())).Font(Term(14, 1)).ColorAndOpacity(StampRed())]
+			];
+			Said.Add(Wt.Name + TEXT(". ") + Wt.Note);
+			++WhatShown;
+		}
+		if (bPlacesHead) L->AddSlot().AutoHeight().Padding(0, 0, 0, P(10))[SNew(SSpacer)];
+		const bool bAnyOfThem = Boxes.Num() > 0 || X.Unknowns.Num() > 0 || X.What.Num() > 0;
 		for (const FString& Name : Boxes)
 		{
 			TSharedRef<SVerticalBox> Bx = SNew(SVerticalBox) + SVerticalBox::Slot().AutoHeight()[SNew(STextBlock).Text(FText::FromString(Name)).Font(Hand(30)).ColorAndOpacity(InkBlue()).AutoWrapText(true)];
@@ -1997,6 +2036,8 @@ void SS47Notebook::Activate()
 			if (OpenFolds.Contains(Fold)) OpenFolds.Remove(Fold); else OpenFolds.Add(Fold);
 			FilterNow(); Sel.FindOrAdd(TEXT("tasks")) = I; Build(); return;
 		}
+		// NOTEBOOK-20261118: a line of what was met tonight opens the EVENTS page, where it stands with the rest
+		if (X.Now.IsValidIndex(R.Line) && X.Now[R.Line].Group == TEXT("met")) { if (X.bEvents) Show(TEXT("events")); return; }
 		const FS47NbWorkItem* W = ChosenWork();
 		if (W && X.OnFollow && W->bCanFollow && !W->bDone) { auto Fn = X.OnFollow; const FString Id = W->Id; Close(); Fn(Id); return; }
 		// TASKS-TEN-20261113 (change 10): a row with nothing to follow or fold is pinned with Enter too
@@ -2125,7 +2166,7 @@ bool SS47Notebook::PinChosen()
 	const int32 I = Chosen();
 	if (!NowRows.IsValidIndex(I) || !X.Now.IsValidIndex(NowRows[I].Line)) return false;
 	FS47NbNowLine& N = X.Now[NowRows[I].Line];
-	if (N.bDone || N.Key.IsEmpty() || N.Group == TEXT("done")) return false;
+	if (N.bDone || N.Key.IsEmpty() || N.Group == TEXT("done") || N.Group == TEXT("met")) return false; // NOTEBOOK-20261118: what was met is no work
 	X.OnPin(N.Key, N.Why);
 	const bool bWas = N.bPinned;
 	for (FS47NbNowLine& Each : X.Now) Each.bPinned = false;
@@ -2596,6 +2637,22 @@ bool SS47Notebook::SelfTest(TArray<FString>& Lines)
 			const auto Ranked = SNew(SS47Notebook).Docs(All).Extras(Nx);
 			Ranked->Show(TEXT("guide")); Ranked->Choose(0); Ranked->Activate();
 			Check(TEXT("Freeform field guide: no copy of tonight's list; its entries stay entries (TASKS-TEN change 5)"), Ranked->Tab == TEXT("guide"), Ranked->Tab);
+		}
+		// NOTEBOOK-20261118: NOW's SEEN AND HEARD TONIGHT under its own head, Enter opens EVENTS and never pins; WHAT on THEM's page
+		{
+			FS47NbExtras Mx = Fx;
+			Mx.bEvents = true; Mx.EventKinds = { TEXT("lights") }; Mx.EventPhrases = { TEXT("Low and slow.") };
+			Mx.Now = { Line(TEXT("next"), TEXT("OPS: 2 job cards up.")), Line(TEXT("met"), TEXT("00:30  SARO: Something heavy on the roof")) };
+			Mx.Now[1].Key = TEXT("met:1"); Mx.Now[1].bSummary = true;
+			bool bPinned = false; Mx.OnPin = [&bPinned](const FString&, const FString&) { bPinned = true; };
+			Mx.What = { { TEXT("kinds"), TEXT("CE-2"), TEXT("A close encounter of the second kind."), TEXT("1 record, night 3.") }, { TEXT("places"), TEXT("Remote feeder"), FString(), TEXT("Once, night 3.") } };
+			const auto Met = SNew(SS47Notebook).Docs(All).Extras(Mx);
+			Met->Show(TEXT("tasks")); Met->Choose(1);
+			const bool bPinRefused = !Met->PinChosen();
+			Met->Activate();
+			Check(TEXT("Freeform NOW: SEEN AND HEARD TONIGHT has its head; its line opens EVENTS and is never pinned"), NowHead(TEXT("met")) == TEXT("SEEN AND HEARD TONIGHT") && bPinRefused && !bPinned && Met->Tab == TEXT("events"), Met->Tab);
+			Met->Show(TEXT("people"));
+			Check(TEXT("Freeform WHO & WHAT: THEM's page holds WHAT (the kinds and places met) when no box is pencilled yet"), Met->WhatShown == 2, FString::FromInt(Met->WhatShown));
 		}
 		bool bLint = true;
 		for (const FS47NbNowLine& N : Fx.Now) bLint &= S47Script::LintText(N.Text).IsEmpty();
