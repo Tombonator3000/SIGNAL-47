@@ -40,7 +40,7 @@ TOGGLE_Z, KEY = 1.19, (-.104, 1.172)
 LAMPS = [(-.30 + .045 * i, 1.20) for i in range(4)]
 CLOCK = dict(x=-.498, z=GAUGE_Z, w=.066, h=.034)
 MATS = ['DashBlack', 'Cream', 'Vinyl', 'Rubber', 'Steel', 'Chrome', 'Plastic', 'Glass', 'Lens',
-        'Labels', 'LiveAtlas', 'LedRed', 'MirrorRear', 'HeadLens', 'Amber', 'TailRed', 'Decal', 'MirrorL', 'MirrorR', 'Tyre', 'RimWhite', 'Grille']
+        'Labels', 'LiveAtlas', 'LedRed', 'MirrorRear', 'HeadLens', 'Amber', 'TailRed', 'Decal', 'MirrorL', 'MirrorR', 'Tyre', 'RimWhite', 'Grille', 'BarGrey']
 MI = {name: i for i, name in enumerate(MATS)}
 RAKE = math.radians(28.)   # windscreen rake from vertical (the Tripo cab had 37.6; the four-view is more upright)
 WS = Matrix(((1, 0, 0, 0), (0, math.cos(RAKE), -math.sin(RAKE), .32), (0, math.sin(RAKE), math.cos(RAKE), 1.48), (0, 0, 0, 1)))  # windscreen plane
@@ -501,10 +501,11 @@ def build_seats():
         box(s, cc, (.50, .52, .15), 'Vinyl', .045, 3, rot=Rc)
         for i in range(6):
             box(s, cc + Rc.to_matrix() @ Vector((-.1625 + i * .065, -.01, .072)), (.06, .38, .03), 'Vinyl', .012, 2, rot=Rc, wear=.88)
-        Rb = Euler((math.radians(13), 0, 0)); bc = Vector((x, -1.045, 1.215))
-        box(s, bc, (.50, .13, .60), 'Vinyl', .05, 3, rot=Rb)
+        Rb = Euler((math.radians(13), 0, 0)); bc = Vector((x, -1.04, 1.185))
+        box(s, bc, (.50, .13, .54), 'Vinyl', .055, 3, rot=Rb)
+        box(s, bc + Rb.to_matrix() @ Vector((0, -.02, .235)), (.44, .12, .10), 'Vinyl', .045, 3, rot=Rb, wear=.9)   # rolled top
         for i in range(6):
-            box(s, bc + Rb.to_matrix() @ Vector((-.1625 + i * .065, -.062, -.02)), (.06, .03, .44), 'Vinyl', .012, 2, rot=Rb, wear=.88)
+            box(s, bc + Rb.to_matrix() @ Vector((-.1625 + i * .065, -.062, -.05)), (.06, .03, .36), 'Vinyl', .012, 2, rot=Rb, wear=.88)
 
 
 def build_shell(provisional=True, nose=2.0, tilt=-1.6, bonnet=True):
@@ -546,7 +547,7 @@ def build_shell(provisional=True, nose=2.0, tilt=-1.6, bonnet=True):
 def materials():
     made = {}
 
-    def worn(name, base, rough, metal=0., edge=(.3, .3, .3), edge_metal=0., wear=.5, chips=.3, dust=.4, bump=.3, bscale=900., dustcol=(.30, .235, .15), ground=0.):
+    def worn(name, base, rough, metal=0., edge=(.3, .3, .3), edge_metal=0., wear=.5, chips=.3, dust=.4, bump=.3, bscale=900., dustcol=(.30, .235, .15), ground=0., vary=.2):
         m = bpy.data.materials.new('M_Jeep2_' + name); m.use_nodes = True; nt = m.node_tree; N, L = nt.nodes, nt.links; p = N['Principled BSDF']
 
         def node(kind, **kw):
@@ -591,7 +592,7 @@ def materials():
             oz = node('ShaderNodeSeparateXYZ'); L.new(tc.outputs['Object'], oz.inputs[0])
             low = math_('MULTIPLY', math_('SUBTRACT', 1.12, oz.outputs[2]), 1.1, clamp=True)
             dust_mask = math_('ADD', dust_mask, math_('MULTIPLY', math_('MULTIPLY', low, math_('ADD', big, .25)), ground), clamp=True)
-        c0 = mixc(big, tuple(v * .78 for v in base), tuple(min(1, v * 1.18) for v in base))
+        c0 = mixc(big, tuple(v * (1 - 1.1 * vary) for v in base), tuple(min(1, v * (1 + .9 * vary)) for v in base))
         c2 = mixc(math_('MULTIPLY', dust_mask, .7), mixc(worn_mask, c0, edge), dustcol)
         L.new(c2, p.inputs['Base Color']); c2.node.name = 'BAKE_base'
         r0 = math_('ADD', math_('MULTIPLY_ADD', mid, .22, rough - .11), math_('MULTIPLY_ADD', big, .26, -.13))
@@ -604,12 +605,13 @@ def materials():
         made[name] = m; return m
 
     worn('DashBlack', (.011, .011, .0105), .5, edge=(.17, .16, .145), edge_metal=.7, wear=.68, chips=.85, dust=.46, bump=.35, dustcol=(.16, .125, .085), ground=.55)
-    worn('Cream', (.80, .78, .71), .5, edge=(.16, .10, .06), wear=.5, chips=.45, dust=.2, bump=.12, bscale=500, dustcol=(.46, .39, .29), ground=.4)   # off-white, light road dust
-    worn('RimWhite', (.78, .77, .71), .45, edge=(.2, .13, .08), wear=.5, chips=.5, dust=.22, bump=.12, bscale=500, dustcol=(.42, .35, .26), ground=.12)
+    worn('Cream', (.82, .80, .73), .5, edge=(.16, .10, .06), wear=.5, chips=.4, dust=.13, bump=.12, bscale=500, dustcol=(.46, .39, .29), ground=.28, vary=.07)   # off-white, light road dust
+    worn('BarGrey', (.15, .15, .155), .5, edge=(.4, .4, .4), edge_metal=.8, wear=.55, chips=.45, dust=.2, bump=.12, dustcol=(.3, .25, .19), vary=.1)
+    worn('RimWhite', (.80, .79, .73), .45, vary=.07, edge=(.2, .13, .08), wear=.5, chips=.5, dust=.22, bump=.12, bscale=500, dustcol=(.42, .35, .26), ground=.12)
     worn('Grille', (.075, .075, .08), .5, edge=(.2, .2, .2), wear=.5, chips=.4, dust=.25, bump=.15, dustcol=(.2, .17, .13))
-    worn('Vinyl', (.013, .012, .0115), .48, edge=(.06, .05, .042), wear=.72, chips=.75, dust=.36, bump=.6, bscale=420, dustcol=(.16, .125, .085))
+    worn('Vinyl', (.013, .012, .0115), .6, edge=(.06, .05, .042), wear=.72, chips=.75, dust=.36, bump=.6, bscale=420, dustcol=(.16, .125, .085))
     worn('Rubber', (.011, .011, .011), .8, edge=(.035, .033, .03), wear=.5, chips=.3, dust=.6, bump=.3, dustcol=(.17, .135, .09), ground=.3)
-    worn('Tyre', (.014, .014, .014), .85, edge=(.04, .038, .035), wear=.5, chips=.2, dust=.35, bump=.4, dustcol=(.16, .135, .1), ground=.18)
+    worn('Tyre', (.028, .028, .028), .85, edge=(.04, .038, .035), wear=.5, chips=.2, dust=.35, bump=.4, dustcol=(.16, .135, .1), ground=.18)
     worn('Steel', (.33, .33, .32), .42, 1., edge=(.5, .5, .49), edge_metal=1., wear=.5, chips=.3, dust=.3, bump=.15)
     worn('Chrome', (.72, .72, .71), .16, 1., edge=(.6, .58, .55), edge_metal=1., wear=.3, chips=.5, dust=.22, bump=.08)
     worn('Plastic', (.012, .012, .012), .36, edge=(.055, .055, .053), wear=.6, chips=.6, dust=.3, bump=.15, dustcol=(.16, .125, .085))
@@ -676,7 +678,7 @@ GROUPS = {'Dash': (4096, ('Cab', 'Steering', 'IgnitionKey', 'Toggle0', 'Toggle1'
                           'RadioKnobVolume', 'RadioKnobTune', 'CBKnobSquelch', 'CBMic', 'CBCord', 'TurnStalk', 'WiperL', 'WiperR')),
           'Floor': (2048, ('CabFloor', 'Seats', 'PedalClutch', 'PedalBrake', 'PedalGas', 'GearLever', 'TransferLever')),
           'Shell': (2048, ('CabShell',))}
-WORN = ['M_Jeep2_' + n for n in ('DashBlack', 'Cream', 'Vinyl', 'Rubber', 'Steel', 'Chrome', 'Plastic', 'Tyre', 'RimWhite', 'Grille')]
+WORN = ['M_Jeep2_' + n for n in ('DashBlack', 'Cream', 'Vinyl', 'Rubber', 'Steel', 'Chrome', 'Plastic', 'Tyre', 'RimWhite', 'Grille', 'BarGrey')]
 
 
 def unwrap():
@@ -806,7 +808,7 @@ def bake(preview=0, only=None, reuse=False, kinds=None):
 
 PROTECTED = ('M_Jeep2_Labels', 'M_Jeep2_LiveAtlas', 'M_Jeep2_LedRed', 'M_Jeep2_Decal', 'M_Jeep2_Glass', 'M_Jeep2_Lens',
              'M_Jeep2_HeadLens', 'M_Jeep2_TailRed', 'M_Jeep2_Amber', 'MI_JeepMirrorGlass_Rear', 'MI_JeepMirrorGlass_L', 'MI_JeepMirrorGlass_R')
-FLAT = {'DashBlack': ((.03, .03, .029), .55, 0.), 'Cream': ((.76, .74, .68), .55, 0.), 'RimWhite': ((.74, .73, .68), .5, 0.), 'Grille': ((.08, .08, .085), .5, 0.), 'Vinyl': ((.03, .028, .026), .55, 0.),
+FLAT = {'DashBlack': ((.03, .03, .029), .55, 0.), 'Cream': ((.76, .74, .68), .55, 0.), 'RimWhite': ((.74, .73, .68), .5, 0.), 'Grille': ((.08, .08, .085), .5, 0.), 'BarGrey': ((.15, .15, .155), .5, 0.), 'Vinyl': ((.03, .028, .026), .55, 0.),
         'Rubber': ((.02, .02, .02), .85, 0.), 'Steel': ((.33, .33, .32), .45, 1.), 'Chrome': ((.72, .72, .71), .2, 1.), 'Plastic': ((.02, .02, .02), .4, 0.), 'Tyre': ((.02, .02, .02), .85, 0.)}
 DEST = '/Game/Licensed/TripoFleet/jeep2'
 
