@@ -64,6 +64,22 @@ namespace S47CloseEncounter
  inline constexpr double ReplyAttention=20; // FS47Attention points: answering them is the loudest thing the player can do
  inline constexpr int32 SignalMin=2,SignalMax=6; // the flashes the player makes, flashed back the same count
  inline constexpr double SignalGap=1.6;          // seconds after the last flash that end the player's pattern
+ // SPOTLIGHT-CE5-20261118 (Tom, 18 November): the truck's hand spotlight (FS47TruckLamp, F in the cab) switched on and off at their
+ // lights is the light signal too: the same count, the same gap, the same gates (FS47FreeformSession::AnswerLights), tonight's one try.
+ // It counts only while it shines (owned, on the truck being driven, its engine running) and points roughly at the lights: within
+ // SpotAimDeg of them across the ground (the flashlight's own cone, FS47Happenings::LitBy), and ahead of the lamp.
+ inline constexpr double SpotAimDeg=20;
+ SIGNAL47_API bool SpotAims(const FVector& From,const FVector& Ahead,const FVector& At);
+ // The lamp the signal counts: the flashlight on, or the spotlight shining and aimed.
+ inline bool SignalLamp(bool bFlashlight,bool bSpotShining,bool bSpotAims){return bFlashlight||(bSpotShining&&bSpotAims);}
+ // The pattern's count (FS47Happenings::StepSignal): each lamp switched on is a flash; SignalGap without one ends the pattern. Step
+ // returns the pattern when it ends (SignalMin to SignalMax flashes; fewer is a lamp switched on, 0), else 0.
+ struct SIGNAL47_API FSignalCount
+ {
+  int32 Flashes=0;double Last=-1;bool bWas=false;
+  void Reset(bool bLamp){Flashes=0;bWas=bLamp;}
+  int32 Step(bool bLamp,double T);
+ };
  SIGNAL47_API FString ReplyKey(int32 Night);       // "reply_d<n>": the answer on the calibration line (a night record)
  SIGNAL47_API FString ReplyNoneKey(int32 Night);   // "reply_none_d<n>": sent, nothing came back (a notebook line, no field record)
  SIGNAL47_API FString LightsKey(int32 Night);      // "lights_back_d<n>": the lights flashed the pattern back (a night record)

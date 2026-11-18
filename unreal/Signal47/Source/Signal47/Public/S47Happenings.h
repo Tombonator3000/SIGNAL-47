@@ -7,6 +7,7 @@
 #include "S47GeigerSurvey.h"
 #include "S47HoofPrints.h"
 #include "S47ImpactSite.h"
+#include "S47CloseEncounter.h"
 class US47Main;
 class AS47Web;
 class FS47FreeformDirector;
@@ -714,7 +715,8 @@ public:
  // are seen now. Place: what to call it in the record. The walkie on channel 3 asks it (FS47FieldRadio).
  bool LightsSignal(FString* Place=nullptr) const;
 private:
- int32 SignalFlashes=0,SignalBack=0;double SignalLast=-1,SignalNext=0;bool bSignalLamp=false;
+ int32 SignalBack=0;double SignalNext=0;
+ S47CloseEncounter::FSignalCount Signal; // the flashlight's or the truck spotlight's flashes (SPOTLIGHT-CE5-20261118)
  void StepCattle(double Dt);
  void StepLanding(double Dt);
  void StepHitcher(double Dt);

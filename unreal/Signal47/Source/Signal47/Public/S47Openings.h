@@ -43,6 +43,10 @@ public:
  void Step(double Dt);
  bool Toggle();
  bool On() const{return bOn;}
+ // SPOTLIGHT-CE5-20261118: lit now (owned, on, on the truck being driven, its engine running), and pointed roughly at At (the Three
+ // world, S47CloseEncounter::SpotAims): the light signal at their lights counts it (FS47Happenings::StepSignal).
+ bool Shining() const;
+ bool Aims(const FVector& At) const;
  bool LitTonight(int32 Night) const{return LitNight==Night;}
 private:
  US47Main* M=nullptr;
