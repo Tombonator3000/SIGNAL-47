@@ -96,6 +96,7 @@
 #include "S47PlasterCast.h"
 #include "S47Unlocks.h"
 #include "S47CloseEncounter.h"
+#include "S47Openings.h"
 
 DEFINE_LOG_CATEGORY_STATIC(LogS47Happen,Log,All);
 
@@ -7536,7 +7537,8 @@ bool FS47Happenings::SelfTest(TArray<FString>& Lines)
  return OK;
 }
 
-// CLOSE-ENCOUNTERS-20261118 (CE-5, S47CloseEncounter.h): the flashlight flashed at lights hanging over a place (the lights over the dishes,
+// CLOSE-ENCOUNTERS-20261118 (CE-5, S47CloseEncounter.h): the flashlight (or, SPOTLIGHT-CE5-20261118, the truck spotlight aimed from the cab)
+// flashed at lights hanging over a place (the lights over the dishes,
 // a landing coming down, seen): two to six flashes, then a pause (SignalGap), are the player's pattern. Asked of the session once (its
 // once a night, its hours); when they answer, the lights blink the same count back, dark and bright, then burn on as before.
 bool FS47Happenings::LightsSignal(FString* Place) const
@@ -7562,16 +7564,7 @@ void FS47Happenings::StepSignal()
   }
   return;
  }
- const bool bLamp=M->Night&&M->Night->Flashlight&&M->Night->Flashlight->bOn;
- const bool bLights=LightsSignal();
- if(!bLights){SignalFlashes=0;bSignalLamp=bLamp;return;}
- if(bLamp&&!bSignalLamp){++SignalFlashes;SignalLast=M->T;}
- bSignalLamp=bLamp;
- if(SignalFlashes>0&&M->T-SignalLast>S47CloseEncounter::SignalGap)
- {
-  const int32 N=SignalFlashes;SignalFlashes=0;
-  if(N<S47CloseEncounter::SignalMin)return; // a lamp switched on once is not a signal
-  const int32 Flashes=FMath::Min(N,S47CloseEncounter::SignalMax);
+ // SPOTLIGHT-CE5-20261118: or the truck's hand spotlight, shining from the cab and pointed roughly at the lights (S47CloseEncounter::SpotAims)
+ if(const int32 Flashes=S47CloseEncounter::SignalStep(Signal,M->Night&&M->Night->Flashlight&&M->Night->Flashlight->bOn,M->Freeform->TruckLamp.Get(),Now.At,LightsSignal(),M->T))
   if(M->Freeform->AnswerLights(Flashes,Now.Title.IsEmpty()?FString(TEXT("the lights")):Now.Title)){SignalBack=Flashes*2;SignalNext=M->T+1.2;}
- }
 }

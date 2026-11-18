@@ -11,7 +11,7 @@ Måletabellen lages på nytt med `python3 Tools/sfx-catalog/analyze.py` (trenger
 
 ## Regler før noe tas inn
 
-- **Ingen kjøpte filer i Git.** Lyd går inn gjennom den private klonen (`web/src/assets/licensed/tools/build_sfx.py`, så `Scripts/import-audio.sh`) og havner i `Content/Licensed/`, som Git ignorerer. Cosmos-innhold legges under `Content/Licensed/` på samme måte. Begge lisensene forbyr å gjøre råfilene tilgjengelige for andre.
+- **Ingen kjøpte filer i Git.** Lyd går inn gjennom den private klonen (`web/src/assets/licensed/tools/build_sfx.py`, utenfor Git; `S47_LICENSED_SFX` peker til klonens `sfx`, så `Scripts/import-audio.sh`) og havner i `Content/Licensed/`, som Git ignorerer. Cosmos-innhold legges under `Content/Licensed/` på samme måte. Begge lisensene forbyr å gjøre råfilene tilgjengelige for andre.
 - **Cosmos forbyr bruk som treningsdata eller «reference material» for AI-verktøy.** Cosmos-modeller og -bilder skal derfor ikke mates inn i bilde-til-3D, bildegenerering eller som referansebilder til en agent. Vanlig bruk som assets i Unreal er dekket.
 - **Lyden er klarert for bruk i spill (Tom, 10. november 2026).** Kjøpt på Humble Bundle («Ultimate SFX for Games», Function Loops; alle tre nivåene: $5, $15 og $25 Content). Biblioteket har selv ingen lisensfil, og pakkesiden ([humblealerts](https://humblealerts.com/software/ultimate-sfx-for-games/)) gjengir ingen vilkår; vilkårene vi følger, står i den private klonens `LICENSES.md`: redigerte klipp i spillet, aldri råfilene videre.
 - **Cosmos-lisensen etter abonnementet er uavklart.** Last ned det som trengs i løpet av måneden, ta vare på kvittering, og spør Leartes skriftlig før lansering. Environments og tools er ikke med i abonnementet.

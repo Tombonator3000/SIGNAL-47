@@ -275,7 +275,9 @@ def export_fbx(ob,path):
 
 def asphalt_material(ob):
  # Tiled true source map, metres/2.38095. The large ground is never stretched to an atlas.
- src=Path('/home/tom/SIGNAL-47/web/src/assets/art/road/tex_oldroad_asphalt.jpg');dst=OUT/'textures/T_Sierra_Asphalt.jpg';shutil.copy2(src,dst)
+ src=R/'textures/T_Sierra_Asphalt.jpg';dst=OUT/'textures/T_Sierra_Asphalt.jpg'  # WEB-OUT-20261118: the tracked copy of the web version's tex_oldroad_asphalt.jpg
+ dst.parent.mkdir(parents=True,exist_ok=True)
+ if src.resolve()!=dst.resolve():shutil.copy2(src,dst)
  uv=ob.data.uv_layers.active or ob.data.uv_layers.new(name='UVMap')
  for poly in ob.data.polygons:
   for li in poly.loop_indices:

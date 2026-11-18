@@ -4,6 +4,8 @@
 
 Dette er den samlede statusinngangen. [TODO](TODO.md) fører åpne oppgaver; [DECISIONS](DECISIONS.md) fører beslutningene som styrer dem. Leveringsrapporter og testbevis dokumenterer et bestemt bygg, ikke automatisk dagens installasjon eller alle senere feil.
 
+**Nettutgaven fjernet 18. november (Tom):** `web/` er ute av repoet. Lyd og bilder Unreal fortsatt importerer ligger nå i `unreal/AudioSource` og `unreal/ArtSource/ScreenArt`; se [DECISIONS](DECISIONS.md).
+
 ## Lokalt verifisert, venter på pakket bygg
 
 - Feltnotatboka på `claude/freeform-20261112` (`06cc0fdd4`). Vannrette faner, lesbarere registre, rullbare originaler og Events på tastatur og kontroller. Unreal Editor-bygget, selvtesten med 6971 sjekker og skjermbildeturen med 11 oppslag bestod. [Designgrunnlag](../Design/World/FieldNotebook/DESIGN.md).
@@ -35,7 +37,7 @@ Leveransene d99–d115 kom fra kvelden 17. november og natten til 18. november. 
 - **Nærkontakt (d114):** reglene står i [DECISIONS](DECISIONS.md#tom-18-november-nærkontakt-ce-1-til-ce-5-og-stemmer). Ikke sett i spillet av Tom.
 - **Jeep 2 (d111):** langt fra Toms firebildeark (kritikere 5/10); neste runde står i [TODO](TODO.md).
 - **Look86 (d106, d112–d113):** av som standard; styrken er ikke vurdert av Tom.
-- **Stemmer:** ingen del av spillet leser en stemmeklon av en virkelig person. 1420 og Earl i byen bruker `radiohost`-bankene. De ubrukte `artbell`-filene ligger fortsatt i pakka.
+- **Stemmer:** ingen del av spillet leser en stemmeklon av en virkelig person. 1420 og Earl i byen bruker `radiohost`-bankene. `artbell` er fjernet fra import og Git 18. nov (Toms avgjørelse); genererte filer i hovedkopien ryddes i samlet kjøring.
 - **Feilede forsøk underveis (ikke feil i spillet):** d100 og d102 stoppet på en travel motor, d103 og d107 på selvtest som ble rettet, d106 på en fletting som ble løst. d109-reisen feilet i fase 6 og bestod på d110.
 
 ## Tidligere: installert 17. november kl. 17:17 (d98): versjon 0.9.98, `2ad7bced` på `claude/freeform-20261112`

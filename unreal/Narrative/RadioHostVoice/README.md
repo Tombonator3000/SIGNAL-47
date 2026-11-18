@@ -2,7 +2,7 @@
 
 Tom ba 17. november om «a similar voice for 1420». Night Line på 1420 brukte banken `artbell`, en klone av en ekte radioverts stemme (VoiceStudio `494881fc`, opptak fra en minne-CD, uten samtykke). Etter regelen fra 9. november (Dale/Kinski) lager vi ingen kloner av virkelige personers stemmer. «Lik» betyr derfor lik i art: en oppdiktet nattradiovert på AM. Han er en mann i middelalderen med lav til middels baryton, varm, rolig og uten hast, litt ru og nær. Han skal ikke etterligne noen virkelig person.
 
-`artbell` er merket `deprecated_for_new_lines` i `casting.json` her og i `web/production/artbell*/provenance.json`. De gamle filene står urørt. Profilen slettes ikke uten Tom.
+Banken `artbell` og profilen er fjernet fra casting, import og Git 18. november (Toms avgjørelse).
 
 ## Status
 

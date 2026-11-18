@@ -108,5 +108,5 @@
   }
  },
  "not_bundled": "Identity samples, model weights and local profile paths are production inputs only and never ship with the game or enter Git. Takes go to ~/.cache/signal47-radiohost-voice/<voice>/, with --sync to Content/Audio/RadioHostVoice and with catalog.py --import-raw to Content/Audio/Raw/voice/radiohost (all git-ignored).",
- "artbell_takes": "The old artbell takes (Content/Audio/Raw/voice/artbell, artbell-town and web/production/artbell*) stay where they are, untouched, until Tom decides. The game no longer reads artbell for 1420 (FS47RadioVoice::BankFor), nor artbell-town for Earl in town: since EARL-TOWN-20261118 kind earl reads radiohost-town, takes of the same pinned profile radiohost (town/, generate.py --set town)."
+ "artbell_takes": "Fjernet 18. november 2026 etter Toms avgjørelse: de gamle bankene artbell og artbell-town var kloner av en ekte radioverts stemme. Ingen kode, import eller casting leser dem lenger; Earl bruker radiohost (1420) og radiohost-town (i byen), samme festede profil."
 }
