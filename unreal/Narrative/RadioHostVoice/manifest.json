@@ -1,0 +1,3395 @@
+{
+ "version": 1,
+ "note_nb": "Laget av build_manifest.py fra kildene. Alle replikker 1420-verten (Earl, Night Line) sier i Freeform. Kjør --check etter tekstendringer.",
+ "character": "Earl, the fictional late-night host of the Night Line on 1420 AM, Caliche, New Mexico (1986)",
+ "statistics": {
+  "alias": 4,
+  "story": 11,
+  "template": 59,
+  "time_frame": 7,
+  "time_part": 71,
+  "voice": 195
+ },
+ "lines": [
+  {
+   "id": "NL_rec_cold_host1",
+   "text": "Cold one out there. Thirty-eight on the bank sign, and the wind has laid down.",
+   "source": "unreal/Signal47/Source/Signal47/Private/S47NightLine.cpp:27",
+   "channel": "radio",
+   "pack": "freeform",
+   "kind": "between_records",
+   "status": "voice"
+  },
+  {
+   "id": "NL_rec_cold_host2",
+   "text": "Phones are open. If you are up anyway, you might as well talk to somebody.",
+   "source": "unreal/Signal47/Source/Signal47/Private/S47NightLine.cpp:27",
+   "channel": "radio",
+   "pack": "freeform",
+   "kind": "between_records",
+   "status": "voice"
+  },
+  {
+   "id": "NL_rec_crew",
+   "text": "This one goes out to the night crew up at the observatory. Somebody has to listen to the sky.",
+   "source": "unreal/Signal47/Source/Signal47/Private/S47NightLine.cpp:28",
+   "channel": "radio",
+   "pack": "freeform",
+   "kind": "between_records",
+   "status": "voice"
+  },
+  {
+   "id": "NL_rec_comet",
+   "text": "Halley's comet is low in the south this week. Get out past the last streetlight and give your eyes ten minutes.",
+   "source": "unreal/Signal47/Source/Signal47/Private/S47NightLine.cpp:29",
+   "channel": "radio",
+   "pack": "freeform",
+   "kind": "between_records",
+   "status": "voice"
+  },
+  {
+   "id": "NL_e01",
+   "text": "My mother used to say nothing good happens after midnight. She never ran a radio station.",
+   "source": "unreal/Signal47/Source/Signal47/Private/S47NightLine.cpp:30",
+   "channel": "radio",
+   "pack": "freeform",
+   "kind": "between_records",
+   "status": "voice"
+  },
+  {
+   "id": "NL_e02",
+   "text": "Somebody left a sack of green chile on the station steps tonight. No note. Whoever you are, thank you. They're hot ones.",
+   "source": "unreal/Signal47/Source/Signal47/Private/S47NightLine.cpp:31",
+   "channel": "radio",
+   "pack": "freeform",
+   "kind": "between_records",
+   "status": "voice"
+  },
+  {
+   "id": "NL_e03",
+   "text": "Fella asked me why we play the same records every night. It's because we own the same records.",
+   "source": "unreal/Signal47/Source/Signal47/Private/S47NightLine.cpp:32",
+   "channel": "radio",
+   "pack": "freeform",
+   "kind": "between_records",
+   "status": "voice"
+  },
+  {
+   "id": "NL_e04",
+   "text": "If you're on the county road tonight, dim your brights for the other fella. There's maybe three of you out there. Be nice to each other.",
+   "source": "unreal/Signal47/Source/Signal47/Private/S47NightLine.cpp:33",
+   "channel": "radio",
+   "pack": "freeform",
+   "kind": "between_records",
+   "status": "voice"
+  },
+  {
+   "id": "NL_e05",
+   "text": "The coffee in here has been on the burner since six. It isn't coffee anymore. It's a decision.",
+   "source": "unreal/Signal47/Source/Signal47/Private/S47NightLine.cpp:34",
+   "channel": "radio",
+   "pack": "freeform",
+   "kind": "between_records",
+   "status": "voice"
+  },
+  {
+   "id": "NL_e06",
+   "text": "Got a letter from a lady in Belen who says she can hear us on her stove. Ma'am, I don't know how, but welcome.",
+   "source": "unreal/Signal47/Source/Signal47/Private/S47NightLine.cpp:35",
+   "channel": "radio",
+   "pack": "freeform",
+   "kind": "between_records",
+   "status": "voice"
+  },
+  {
+   "id": "NL_e07",
+   "text": "Quiet night. The phone's just sitting there like it's thinking something over.",
+   "source": "unreal/Signal47/Source/Signal47/Private/S47NightLine.cpp:36",
+   "channel": "radio",
+   "pack": "freeform",
+   "kind": "between_records",
+   "status": "voice"
+  },
+  {
+   "id": "NL_e08",
+   "text": "The air conditioner in this studio quit in nineteen seventy-nine. Nobody misses it until about June.",
+   "source": "unreal/Signal47/Source/Signal47/Private/S47NightLine.cpp:37",
+   "channel": "radio",
+   "pack": "freeform",
+   "kind": "between_records",
+   "status": "voice"
+  },
+  {
+   "id": "NL_e09",
+   "text": "For everybody working nights, at the gas station, the hospital in Socorro, out at the dishes: we see you. Well. We hear you.",
+   "source": "unreal/Signal47/Source/Signal47/Private/S47NightLine.cpp:38",
+   "channel": "radio",
+   "pack": "freeform",
+   "kind": "between_records",
+   "status": "voice"
+  },
+  {
+   "id": "NL_e10",
+   "text": "My nephew wants me to play some of that new music. I told him we'll play it when it's old.",
+   "source": "unreal/Signal47/Source/Signal47/Private/S47NightLine.cpp:39",
+   "channel": "radio",
+   "pack": "freeform",
+   "kind": "between_records",
+   "status": "voice"
+  },
+  {
+   "id": "NL_e11",
+   "text": "There's a moth in the studio the size of a silver dollar. He's been sitting on the microphone an hour. He's my producer now.",
+   "source": "unreal/Signal47/Source/Signal47/Private/S47NightLine.cpp:40",
+   "channel": "radio",
+   "pack": "freeform",
+   "kind": "between_records",
+   "status": "voice"
+  },
+  {
+   "id": "NL_e12",
+   "text": "Somebody asked what I do between records. Mostly I listen to the transmitter hum and think about pie.",
+   "source": "unreal/Signal47/Source/Signal47/Private/S47NightLine.cpp:41",
+   "channel": "radio",
+   "pack": "freeform",
+   "kind": "between_records",
+   "status": "voice"
+  },
+  {
+   "id": "NL_e13",
+   "text": "A word from the county: no burn barrels when the wind's up. The wind is always up. Use your judgment.",
+   "source": "unreal/Signal47/Source/Signal47/Private/S47NightLine.cpp:42",
+   "channel": "radio",
+   "pack": "freeform",
+   "kind": "between_records",
+   "status": "voice"
+  },
+  {
+   "id": "NL_e14",
+   "text": "I want to thank the lady who calls every night just to say good night and hang up. Good night to you too.",
+   "source": "unreal/Signal47/Source/Signal47/Private/S47NightLine.cpp:43",
+   "channel": "radio",
+   "pack": "freeform",
+   "kind": "between_records",
+   "status": "voice"
+  },
+  {
+   "id": "NL_e15",
+   "text": "We're the only thing on this end of the dial for a hundred miles. Some nights that feels like a lot to carry.",
+   "source": "unreal/Signal47/Source/Signal47/Private/S47NightLine.cpp:44",
+   "channel": "radio",
+   "pack": "freeform",
+   "kind": "between_records",
+   "status": "voice"
+  },
+  {
+   "id": "NL_e16",
+   "text": "Out the studio window I can see the light on at the feed store and two stars. That's the view. I've had worse.",
+   "source": "unreal/Signal47/Source/Signal47/Private/S47NightLine.cpp:45",
+   "channel": "radio",
+   "pack": "freeform",
+   "kind": "between_records",
+   "status": "voice"
+  },
+  {
+   "id": "NL_e17",
+   "text": "If your dog's barking at nothing, it's a skunk. If he isn't barking at all, let him in anyway.",
+   "source": "unreal/Signal47/Source/Signal47/Private/S47NightLine.cpp:46",
+   "channel": "radio",
+   "pack": "freeform",
+   "kind": "between_records",
+   "status": "voice"
+  },
+  {
+   "id": "NL_e18",
+   "text": "A man came in today to ask if we take requests. We do. We just don't play them.",
+   "source": "unreal/Signal47/Source/Signal47/Private/S47NightLine.cpp:47",
+   "channel": "radio",
+   "pack": "freeform",
+   "kind": "between_records",
+   "status": "voice"
+  },
+  {
+   "id": "NL_e19",
+   "text": "That's the end of my sandwich, and the end of my news. Back to the records.",
+   "source": "unreal/Signal47/Source/Signal47/Private/S47NightLine.cpp:48",
+   "channel": "radio",
+   "pack": "freeform",
+   "kind": "between_records",
+   "status": "voice"
+  },
+  {
+   "id": "NL_e20",
+   "text": "My uncle says a radio station is a lighthouse for people in cars. He sells insurance, but he's right about that one.",
+   "source": "unreal/Signal47/Source/Signal47/Private/S47NightLine.cpp:49",
+   "channel": "radio",
+   "pack": "freeform",
+   "kind": "between_records",
+   "status": "voice"
+  },
+  {
+   "id": "NL_e21",
+   "text": "If you hear static for a minute, that's not your set. That's the transmitter catching its breath. It's older than I am.",
+   "source": "unreal/Signal47/Source/Signal47/Private/S47NightLine.cpp:50",
+   "channel": "radio",
+   "pack": "freeform",
+   "kind": "between_records",
+   "status": "voice"
+  },
+  {
+   "id": "NL_e22",
+   "text": "Somebody's got a cow bawling down by the river and it carries all the way into town. Somebody go see what she wants.",
+   "source": "unreal/Signal47/Source/Signal47/Private/S47NightLine.cpp:51",
+   "channel": "radio",
+   "pack": "freeform",
+   "kind": "between_records",
+   "status": "voice"
+  },
+  {
+   "id": "NL_e23",
+   "text": "Spring in Socorro County: you can get sunburned and frostbit the same day. I have.",
+   "source": "unreal/Signal47/Source/Signal47/Private/S47NightLine.cpp:52",
+   "channel": "radio",
+   "pack": "freeform",
+   "kind": "between_records",
+   "status": "voice"
+  },
+  {
+   "id": "NL_e24",
+   "text": "Lost and found: one brown work glove, left hand, at the Mesa. If you've got the right one, you know where the left one is.",
+   "source": "unreal/Signal47/Source/Signal47/Private/S47NightLine.cpp:53",
+   "channel": "radio",
+   "pack": "freeform",
+   "kind": "between_records",
+   "status": "voice"
+  },
+  {
+   "id": "NL_e26",
+   "text": "It's Earl on the Night Line. If you saw a light, tell me what it went behind. A light by itself could be anywhere.",
+   "source": "unreal/Signal47/Source/Signal47/Private/S47NightLine.cpp:54",
+   "channel": "radio",
+   "pack": "freeform",
+   "kind": "between_records",
+   "status": "voice"
+  },
+  {
+   "id": "NL_e27",
+   "text": "Open phones tonight. Please turn down the radio before you start. If I hear myself ask you twice, I start to think the first time was my fault.",
+   "source": "unreal/Signal47/Source/Signal47/Private/S47NightLine.cpp:55",
+   "channel": "radio",
+   "pack": "freeform",
+   "kind": "between_records",
+   "status": "voice"
+  },
+  {
+   "id": "NL_e28",
+   "text": "A fellow sent me three pages about a noise and forgot to say where he was standing. I've got a map here, sir. Call me and we'll start with that.",
+   "source": "unreal/Signal47/Source/Signal47/Private/S47NightLine.cpp:56",
+   "channel": "radio",
+   "pack": "freeform",
+   "kind": "between_records",
+   "status": "voice"
+  },
+  {
+   "id": "NL_e29",
+   "text": "If you and your neighbor saw the same thing, call separately. Tell me what you remember before you find out what she remembers.",
+   "source": "unreal/Signal47/Source/Signal47/Private/S47NightLine.cpp:57",
+   "channel": "radio",
+   "pack": "freeform",
+   "kind": "between_records",
+   "status": "voice"
+  },
+  {
+   "id": "NL_e30",
+   "text": "A woman wrote to ask if she has to use her name. No, ma'am. But tell us if you saw it yourself or if somebody told you.",
+   "source": "unreal/Signal47/Source/Signal47/Private/S47NightLine.cpp:58",
+   "channel": "radio",
+   "pack": "freeform",
+   "kind": "between_records",
+   "status": "voice"
+  },
+  {
+   "id": "NL_e31",
+   "text": "You can call this station and change your mind. I don't mind if you come back with a shorter story.",
+   "source": "unreal/Signal47/Source/Signal47/Private/S47NightLine.cpp:59",
+   "channel": "radio",
+   "pack": "freeform",
+   "kind": "between_records",
+   "status": "voice"
+  },
+  {
+   "id": "NL_e25",
+   "text": "Long night yet, folks. Put the kettle on.",
+   "source": "unreal/Signal47/Source/Signal47/Private/S47NightLine.cpp:60",
+   "channel": "radio",
+   "pack": "freeform",
+   "kind": "between_records",
+   "status": "voice"
+  },
+  {
+   "id": "NL_e_mild",
+   "text": "Not a bad night out there for the time of year. Phones are open. If you are up anyway, you might as well talk to somebody.",
+   "source": "unreal/Signal47/Source/Signal47/Private/S47NightLine.cpp:64",
+   "channel": "radio",
+   "pack": "freeform",
+   "kind": "between_records",
+   "status": "voice"
+  },
+  {
+   "id": "NL_e_cloud",
+   "text": "Halley's comet is up there somewhere this week, low in the south, behind all that cloud. Try again tomorrow night.",
+   "source": "unreal/Signal47/Source/Signal47/Private/S47NightLine.cpp:65",
+   "channel": "radio",
+   "pack": "freeform",
+   "kind": "between_records",
+   "status": "voice"
+  },
+  {
+   "id": "NL_c01_host",
+   "text": "Iron mine next. I'll leave them on your step.",
+   "source": "unreal/Signal47/Source/Signal47/Private/S47NightLine.cpp:69",
+   "channel": "radio",
+   "pack": "freeform",
+   "kind": "answer_sleepless",
+   "status": "voice"
+  },
+  {
+   "id": "NL_c02_host",
+   "text": "Drive careful, and say hello to the cows.",
+   "source": "unreal/Signal47/Source/Signal47/Private/S47NightLine.cpp:70",
+   "channel": "radio",
+   "pack": "freeform",
+   "kind": "answer_sleepless",
+   "status": "voice"
+  },
+  {
+   "id": "NL_c03_host",
+   "text": "We're here till four, sir. Every night.",
+   "source": "unreal/Signal47/Source/Signal47/Private/S47NightLine.cpp:71",
+   "channel": "radio",
+   "pack": "freeform",
+   "kind": "answer_sleepless",
+   "status": "voice"
+  },
+  {
+   "id": "NL_c04_host",
+   "text": "Next one's slow. Next three, if you need them.",
+   "source": "unreal/Signal47/Source/Signal47/Private/S47NightLine.cpp:72",
+   "channel": "radio",
+   "pack": "freeform",
+   "kind": "answer_sleepless",
+   "status": "voice"
+  },
+  {
+   "id": "NL_c05_host",
+   "text": "It's whatever it is that week. Go to bed, both of you.",
+   "source": "unreal/Signal47/Source/Signal47/Private/S47NightLine.cpp:73",
+   "channel": "radio",
+   "pack": "freeform",
+   "kind": "answer_sleepless",
+   "status": "voice"
+  },
+  {
+   "id": "NL_c06_host",
+   "text": "Do it in pen the third time. Keeps it interesting.",
+   "source": "unreal/Signal47/Source/Signal47/Private/S47NightLine.cpp:74",
+   "channel": "radio",
+   "pack": "freeform",
+   "kind": "answer_sleepless",
+   "status": "voice"
+  },
+  {
+   "id": "NL_c07_host",
+   "text": "That's the spirit.",
+   "source": "unreal/Signal47/Source/Signal47/Private/S47NightLine.cpp:75",
+   "channel": "radio",
+   "pack": "freeform",
+   "kind": "answer_sleepless",
+   "status": "voice"
+  },
+  {
+   "id": "NL_c08_host",
+   "text": "Glad you did. Go eat something.",
+   "source": "unreal/Signal47/Source/Signal47/Private/S47NightLine.cpp:76",
+   "channel": "radio",
+   "pack": "freeform",
+   "kind": "answer_sleepless",
+   "status": "voice"
+  },
+  {
+   "id": "NL_c09_host",
+   "text": "Kitchen's the best room in any house anyhow.",
+   "source": "unreal/Signal47/Source/Signal47/Private/S47NightLine.cpp:77",
+   "channel": "radio",
+   "pack": "freeform",
+   "kind": "answer_sleepless",
+   "status": "voice"
+  },
+  {
+   "id": "NL_c10_host",
+   "text": "Good luck to you, and good prices.",
+   "source": "unreal/Signal47/Source/Signal47/Private/S47NightLine.cpp:78",
+   "channel": "radio",
+   "pack": "freeform",
+   "kind": "answer_sleepless",
+   "status": "voice"
+  },
+  {
+   "id": "NL_c11_host",
+   "text": "She'll call Sunday wanting money, ma'am. That's normal.",
+   "source": "unreal/Signal47/Source/Signal47/Private/S47NightLine.cpp:79",
+   "channel": "radio",
+   "pack": "freeform",
+   "kind": "answer_sleepless",
+   "status": "voice"
+  },
+  {
+   "id": "NL_c12_host",
+   "text": "Works better than ours, I'd bet.",
+   "source": "unreal/Signal47/Source/Signal47/Private/S47NightLine.cpp:80",
+   "channel": "radio",
+   "pack": "freeform",
+   "kind": "answer_sleepless",
+   "status": "voice"
+  },
+  {
+   "id": "NL_c13_host",
+   "text": "Then keep me company, and I'll keep you company.",
+   "source": "unreal/Signal47/Source/Signal47/Private/S47NightLine.cpp:81",
+   "channel": "radio",
+   "pack": "freeform",
+   "kind": "answer_sleepless",
+   "status": "voice"
+  },
+  {
+   "id": "NL_c14_host",
+   "text": "I'm sorry for your loss, ma'am. Fourteen pies is a lot of love.",
+   "source": "unreal/Signal47/Source/Signal47/Private/S47NightLine.cpp:82",
+   "channel": "radio",
+   "pack": "freeform",
+   "kind": "answer_sleepless",
+   "status": "voice"
+  },
+  {
+   "id": "NL_c15_host",
+   "text": "Go back in there. Right now. Call us with a name.",
+   "source": "unreal/Signal47/Source/Signal47/Private/S47NightLine.cpp:83",
+   "channel": "radio",
+   "pack": "freeform",
+   "kind": "answer_sleepless",
+   "status": "voice"
+  },
+  {
+   "id": "NL_c16_host",
+   "text": "Then you've got some sleeping to catch up on, sir.",
+   "source": "unreal/Signal47/Source/Signal47/Private/S47NightLine.cpp:84",
+   "channel": "radio",
+   "pack": "freeform",
+   "kind": "answer_sleepless",
+   "status": "voice"
+  },
+  {
+   "id": "NL_c17_host",
+   "text": "Yes, ma'am. Radio.",
+   "source": "unreal/Signal47/Source/Signal47/Private/S47NightLine.cpp:85",
+   "channel": "radio",
+   "pack": "freeform",
+   "kind": "answer_sleepless",
+   "status": "voice"
+  },
+  {
+   "id": "NL_c18_host",
+   "text": "If it comes back, call us. That'd be news.",
+   "source": "unreal/Signal47/Source/Signal47/Private/S47NightLine.cpp:86",
+   "channel": "radio",
+   "pack": "freeform",
+   "kind": "answer_sleepless",
+   "status": "voice"
+  },
+  {
+   "id": "NL_c19_host",
+   "text": "Ten minutes well spent. Back to work.",
+   "source": "unreal/Signal47/Source/Signal47/Private/S47NightLine.cpp:87",
+   "channel": "radio",
+   "pack": "freeform",
+   "kind": "answer_sleepless",
+   "status": "voice"
+  },
+  {
+   "id": "NL_c20_host",
+   "text": "That's loyal of you.",
+   "source": "unreal/Signal47/Source/Signal47/Private/S47NightLine.cpp:88",
+   "channel": "radio",
+   "pack": "freeform",
+   "kind": "answer_sleepless",
+   "status": "voice"
+  },
+  {
+   "id": "NL_c21_host",
+   "text": "Supper at midnight sounds about right in here too.",
+   "source": "unreal/Signal47/Source/Signal47/Private/S47NightLine.cpp:89",
+   "channel": "radio",
+   "pack": "freeform",
+   "kind": "answer_sleepless",
+   "status": "voice"
+  },
+  {
+   "id": "NL_c22_host",
+   "text": "Then don't. We'll be quiet with you.",
+   "source": "unreal/Signal47/Source/Signal47/Private/S47NightLine.cpp:90",
+   "channel": "radio",
+   "pack": "freeform",
+   "kind": "answer_sleepless",
+   "status": "voice"
+  },
+  {
+   "id": "NL_c23_host",
+   "text": "Corn's up a nickel at the feed store. That normal enough?",
+   "source": "unreal/Signal47/Source/Signal47/Private/S47NightLine.cpp:91",
+   "channel": "radio",
+   "pack": "freeform",
+   "kind": "answer_sleepless",
+   "status": "voice"
+  },
+  {
+   "id": "NL_c24_host",
+   "text": "Sleep well, sir.",
+   "source": "unreal/Signal47/Source/Signal47/Private/S47NightLine.cpp:92",
+   "channel": "radio",
+   "pack": "freeform",
+   "kind": "answer_sleepless",
+   "status": "voice"
+  },
+  {
+   "id": "NL_c25_host",
+   "text": "Well. That's the nicest thing anybody's done for me in a while.",
+   "source": "unreal/Signal47/Source/Signal47/Private/S47NightLine.cpp:93",
+   "channel": "radio",
+   "pack": "freeform",
+   "kind": "answer_sleepless",
+   "status": "voice"
+  },
+  {
+   "id": "NL_c26_host",
+   "text": "Grade them easy. It was a long time ago.",
+   "source": "unreal/Signal47/Source/Signal47/Private/S47NightLine.cpp:94",
+   "channel": "radio",
+   "pack": "freeform",
+   "kind": "answer_sleepless",
+   "status": "voice"
+  },
+  {
+   "id": "NL_c27_host",
+   "text": "Somebody is. Tell him to drive careful.",
+   "source": "unreal/Signal47/Source/Signal47/Private/S47NightLine.cpp:95",
+   "channel": "radio",
+   "pack": "freeform",
+   "kind": "answer_sleepless",
+   "status": "voice"
+  },
+  {
+   "id": "NL_c28_host",
+   "text": "Call him tomorrow. In the daytime. That's when it works.",
+   "source": "unreal/Signal47/Source/Signal47/Private/S47NightLine.cpp:96",
+   "channel": "radio",
+   "pack": "freeform",
+   "kind": "answer_sleepless",
+   "status": "voice"
+  },
+  {
+   "id": "NL_rec_dolores_host",
+   "text": "Dolores, I believe you. Now turn the porch light off and go to bed.",
+   "source": "unreal/Signal47/Source/Signal47/Private/S47NightLine.cpp:101",
+   "channel": "radio",
+   "pack": "freeform",
+   "kind": "answer_strange_hint",
+   "status": "voice"
+  },
+  {
+   "id": "NL_h01_host",
+   "text": "It's a radio tower. Probably.",
+   "source": "unreal/Signal47/Source/Signal47/Private/S47NightLine.cpp:102",
+   "channel": "radio",
+   "pack": "freeform",
+   "kind": "answer_strange_hint",
+   "status": "voice"
+  },
+  {
+   "id": "NL_h02_host",
+   "text": "Wind on the antenna, I'd guess.",
+   "source": "unreal/Signal47/Source/Signal47/Private/S47NightLine.cpp:103",
+   "channel": "radio",
+   "pack": "freeform",
+   "kind": "answer_strange_hint",
+   "status": "voice"
+  },
+  {
+   "id": "NL_h03_host",
+   "text": "Pressure switch. They get tired, same as us.",
+   "source": "unreal/Signal47/Source/Signal47/Private/S47NightLine.cpp:104",
+   "channel": "radio",
+   "pack": "freeform",
+   "kind": "answer_strange_hint",
+   "status": "voice"
+  },
+  {
+   "id": "NL_h04_host",
+   "text": "Satellites do that. Or so I'm told.",
+   "source": "unreal/Signal47/Source/Signal47/Private/S47NightLine.cpp:105",
+   "channel": "radio",
+   "pack": "freeform",
+   "kind": "answer_strange_hint",
+   "status": "voice"
+  },
+  {
+   "id": "NL_h05_host",
+   "text": "Some nights they just don't want to. Usually it's a bath coming.",
+   "source": "unreal/Signal47/Source/Signal47/Private/S47NightLine.cpp:106",
+   "channel": "radio",
+   "pack": "freeform",
+   "kind": "answer_strange_hint",
+   "status": "voice"
+  },
+  {
+   "id": "NL_h06_host",
+   "text": "Sunspots, they tell me. They tell me a lot of things.",
+   "source": "unreal/Signal47/Source/Signal47/Private/S47NightLine.cpp:107",
+   "channel": "radio",
+   "pack": "freeform",
+   "kind": "answer_strange_hint",
+   "status": "voice"
+  },
+  {
+   "id": "NL_h07_host",
+   "text": "Could be the power line. Could be the windmill.",
+   "source": "unreal/Signal47/Source/Signal47/Private/S47NightLine.cpp:108",
+   "channel": "radio",
+   "pack": "freeform",
+   "kind": "answer_strange_hint",
+   "status": "voice"
+  },
+  {
+   "id": "NL_h08_host",
+   "text": "Pick the one you like better.",
+   "source": "unreal/Signal47/Source/Signal47/Private/S47NightLine.cpp:109",
+   "channel": "radio",
+   "pack": "freeform",
+   "kind": "answer_strange_hint",
+   "status": "voice"
+  },
+  {
+   "id": "NL_h09_host",
+   "text": "Bad ground. It's always a bad ground.",
+   "source": "unreal/Signal47/Source/Signal47/Private/S47NightLine.cpp:110",
+   "channel": "radio",
+   "pack": "freeform",
+   "kind": "answer_strange_hint",
+   "status": "voice"
+  },
+  {
+   "id": "NL_h10_host",
+   "text": "They do that. Mostly.",
+   "source": "unreal/Signal47/Source/Signal47/Private/S47NightLine.cpp:111",
+   "channel": "radio",
+   "pack": "freeform",
+   "kind": "answer_strange_hint",
+   "status": "voice"
+  },
+  {
+   "id": "NL_h11_host",
+   "text": "Kids are quiet when they're up to something.",
+   "source": "unreal/Signal47/Source/Signal47/Private/S47NightLine.cpp:112",
+   "channel": "radio",
+   "pack": "freeform",
+   "kind": "answer_strange_hint",
+   "status": "voice"
+  },
+  {
+   "id": "NL_h12_host",
+   "text": "Somebody burning trash where they shouldn't. Call the fire department if you see smoke.",
+   "source": "unreal/Signal47/Source/Signal47/Private/S47NightLine.cpp:113",
+   "channel": "radio",
+   "pack": "freeform",
+   "kind": "answer_strange_hint",
+   "status": "voice"
+  },
+  {
+   "id": "NL_h13_host",
+   "text": "Bulb's going. Or the co-op's tired.",
+   "source": "unreal/Signal47/Source/Signal47/Private/S47NightLine.cpp:114",
+   "channel": "radio",
+   "pack": "freeform",
+   "kind": "answer_strange_hint",
+   "status": "voice"
+  },
+  {
+   "id": "NL_h14_host",
+   "text": "Your grandmother was a wise woman. You're fine. Just don't make a habit of it.",
+   "source": "unreal/Signal47/Source/Signal47/Private/S47NightLine.cpp:116",
+   "channel": "radio",
+   "pack": "freeform",
+   "kind": "answer_strange_hint",
+   "status": "voice"
+  },
+  {
+   "id": "NL_h15_host",
+   "text": "Caves do that when the weather changes. Porch light was a good idea anyway.",
+   "source": "unreal/Signal47/Source/Signal47/Private/S47NightLine.cpp:117",
+   "channel": "radio",
+   "pack": "freeform",
+   "kind": "answer_strange_hint",
+   "status": "voice"
+  },
+  {
+   "id": "NL_h16_host",
+   "text": "Check it. Everybody does. Then get some sleep.",
+   "source": "unreal/Signal47/Source/Signal47/Private/S47NightLine.cpp:118",
+   "channel": "radio",
+   "pack": "freeform",
+   "kind": "answer_strange_hint",
+   "status": "voice"
+  },
+  {
+   "id": "NL_h_tower_host",
+   "text": "Where were you standing?",
+   "source": "unreal/Signal47/Source/Signal47/Private/S47NightLine.cpp:119",
+   "channel": "radio",
+   "pack": "freeform",
+   "kind": "answer_strange_hint",
+   "status": "voice"
+  },
+  {
+   "id": "NL_h_plaza_host",
+   "text": "Was the door open?",
+   "source": "unreal/Signal47/Source/Signal47/Private/S47NightLine.cpp:120",
+   "channel": "radio",
+   "pack": "freeform",
+   "kind": "answer_strange_hint",
+   "status": "voice"
+  },
+  {
+   "id": "NL_h_meter_host",
+   "text": "Same circuit?",
+   "source": "unreal/Signal47/Source/Signal47/Private/S47NightLine.cpp:121",
+   "channel": "radio",
+   "pack": "freeform",
+   "kind": "answer_strange_hint",
+   "status": "voice"
+  },
+  {
+   "id": "NL_rec_dog_host",
+   "text": "Smart dog.",
+   "source": "unreal/Signal47/Source/Signal47/Private/S47NightLine.cpp:127",
+   "channel": "radio",
+   "pack": "freeform",
+   "kind": "answer_strange_glimpse",
+   "status": "voice"
+  },
+  {
+   "id": "NL_g01_host",
+   "text": "Rancher checking water, probably. Probably.",
+   "source": "unreal/Signal47/Source/Signal47/Private/S47NightLine.cpp:128",
+   "channel": "radio",
+   "pack": "freeform",
+   "kind": "answer_strange_glimpse",
+   "status": "voice"
+  },
+  {
+   "id": "NL_g02_host",
+   "text": "Elk get big out here, ma'am.",
+   "source": "unreal/Signal47/Source/Signal47/Private/S47NightLine.cpp:129",
+   "channel": "radio",
+   "pack": "freeform",
+   "kind": "answer_strange_glimpse",
+   "status": "voice"
+  },
+  {
+   "id": "NL_g03_host",
+   "text": "The sheriff's number is in the front of your phone book, sir.",
+   "source": "unreal/Signal47/Source/Signal47/Private/S47NightLine.cpp:130",
+   "channel": "radio",
+   "pack": "freeform",
+   "kind": "answer_strange_glimpse",
+   "status": "voice"
+  },
+  {
+   "id": "NL_g04_host",
+   "text": "Then you both did the right thing.",
+   "source": "unreal/Signal47/Source/Signal47/Private/S47NightLine.cpp:131",
+   "channel": "radio",
+   "pack": "freeform",
+   "kind": "answer_strange_glimpse",
+   "status": "voice"
+  },
+  {
+   "id": "NL_g05_host",
+   "text": "Kids see things at night. Lock the door anyway.",
+   "source": "unreal/Signal47/Source/Signal47/Private/S47NightLine.cpp:132",
+   "channel": "radio",
+   "pack": "freeform",
+   "kind": "answer_strange_glimpse",
+   "status": "voice"
+  },
+  {
+   "id": "NL_g06_host",
+   "text": "Badger, could be. They're bigger than you'd think.",
+   "source": "unreal/Signal47/Source/Signal47/Private/S47NightLine.cpp:133",
+   "channel": "radio",
+   "pack": "freeform",
+   "kind": "answer_strange_glimpse",
+   "status": "voice"
+  },
+  {
+   "id": "NL_g07_host",
+   "text": "Somebody's lantern, sir.",
+   "source": "unreal/Signal47/Source/Signal47/Private/S47NightLine.cpp:134",
+   "channel": "radio",
+   "pack": "freeform",
+   "kind": "answer_strange_glimpse",
+   "status": "voice"
+  },
+  {
+   "id": "NL_g08_host",
+   "text": "Most things are fence posts.",
+   "source": "unreal/Signal47/Source/Signal47/Private/S47NightLine.cpp:135",
+   "channel": "radio",
+   "pack": "freeform",
+   "kind": "answer_strange_glimpse",
+   "status": "voice"
+  },
+  {
+   "id": "NL_g09_host",
+   "text": "Stay on the porch.",
+   "source": "unreal/Signal47/Source/Signal47/Private/S47NightLine.cpp:136",
+   "channel": "radio",
+   "pack": "freeform",
+   "kind": "answer_strange_glimpse",
+   "status": "voice"
+  },
+  {
+   "id": "NL_g10_host",
+   "text": "Maybe they want breakfast.",
+   "source": "unreal/Signal47/Source/Signal47/Private/S47NightLine.cpp:137",
+   "channel": "radio",
+   "pack": "freeform",
+   "kind": "answer_strange_glimpse",
+   "status": "voice"
+  },
+  {
+   "id": "NL_g11_host",
+   "text": "Leave the light on tonight.",
+   "source": "unreal/Signal47/Source/Signal47/Private/S47NightLine.cpp:138",
+   "channel": "radio",
+   "pack": "freeform",
+   "kind": "answer_strange_glimpse",
+   "status": "voice"
+  },
+  {
+   "id": "NL_g12_host",
+   "text": "Highway crew working nights, could be.",
+   "source": "unreal/Signal47/Source/Signal47/Private/S47NightLine.cpp:139",
+   "channel": "radio",
+   "pack": "freeform",
+   "kind": "answer_strange_glimpse",
+   "status": "voice"
+  },
+  {
+   "id": "NL_g13_host",
+   "text": "Horses know things. Close your curtains.",
+   "source": "unreal/Signal47/Source/Signal47/Private/S47NightLine.cpp:140",
+   "channel": "radio",
+   "pack": "freeform",
+   "kind": "answer_strange_glimpse",
+   "status": "voice"
+  },
+  {
+   "id": "NL_g_mine_host",
+   "text": "How long did you wait?",
+   "source": "unreal/Signal47/Source/Signal47/Private/S47NightLine.cpp:141",
+   "channel": "radio",
+   "pack": "freeform",
+   "kind": "answer_strange_glimpse",
+   "status": "voice"
+  },
+  {
+   "id": "NL_g_rim_host",
+   "text": "Were you looking through the same pane?",
+   "source": "unreal/Signal47/Source/Signal47/Private/S47NightLine.cpp:142",
+   "channel": "radio",
+   "pack": "freeform",
+   "kind": "answer_strange_glimpse",
+   "status": "voice"
+  },
+  {
+   "id": "NL_g_wash_host",
+   "text": "Any sound apart from the water?",
+   "source": "unreal/Signal47/Source/Signal47/Private/S47NightLine.cpp:143",
+   "channel": "radio",
+   "pack": "freeform",
+   "kind": "answer_strange_glimpse",
+   "status": "voice"
+  },
+  {
+   "id": "NL_rec_tv_host",
+   "text": "We lost the transmitter about then. Needle went to nothing for most of a minute. Ray, if you are listening, that one is yours.",
+   "source": "unreal/Signal47/Source/Signal47/Private/S47NightLine.cpp:148",
+   "channel": "radio",
+   "pack": "freeform",
+   "kind": "answer_strange_full",
+   "status": "voice"
+  },
+  {
+   "id": "NL_f01_host",
+   "text": "Ma'am, stay inside. Stay on the line with me.",
+   "source": "unreal/Signal47/Source/Signal47/Private/S47NightLine.cpp:149",
+   "channel": "radio",
+   "pack": "freeform",
+   "kind": "answer_strange_full",
+   "status": "voice"
+  },
+  {
+   "id": "NL_f02_host",
+   "text": "Is he all right?",
+   "source": "unreal/Signal47/Source/Signal47/Private/S47NightLine.cpp:150",
+   "channel": "radio",
+   "pack": "freeform",
+   "kind": "answer_strange_full",
+   "status": "voice"
+  },
+  {
+   "id": "NL_f03_host",
+   "text": "Don't open it. I mean that.",
+   "source": "unreal/Signal47/Source/Signal47/Private/S47NightLine.cpp:151",
+   "channel": "radio",
+   "pack": "freeform",
+   "kind": "answer_strange_full",
+   "status": "voice"
+  },
+  {
+   "id": "NL_f04_host",
+   "text": "Keep him in tonight, ma'am.",
+   "source": "unreal/Signal47/Source/Signal47/Private/S47NightLine.cpp:152",
+   "channel": "radio",
+   "pack": "freeform",
+   "kind": "answer_strange_full",
+   "status": "voice"
+  },
+  {
+   "id": "NL_f05_host",
+   "text": "Stay in the light, son. I'm calling the sheriff right now.",
+   "source": "unreal/Signal47/Source/Signal47/Private/S47NightLine.cpp:153",
+   "channel": "radio",
+   "pack": "freeform",
+   "kind": "answer_strange_full",
+   "status": "voice"
+  },
+  {
+   "id": "NL_f06_host",
+   "text": "Pick him up and go in the kitchen. Turn on every light you've got.",
+   "source": "unreal/Signal47/Source/Signal47/Private/S47NightLine.cpp:154",
+   "channel": "radio",
+   "pack": "freeform",
+   "kind": "answer_strange_full",
+   "status": "voice"
+  },
+  {
+   "id": "NL_f07_host",
+   "text": "Write down what you remember, sir. Write it down now.",
+   "source": "unreal/Signal47/Source/Signal47/Private/S47NightLine.cpp:155",
+   "channel": "radio",
+   "pack": "freeform",
+   "kind": "answer_strange_full",
+   "status": "voice"
+  },
+  {
+   "id": "NL_f08_host",
+   "text": "Lock your door. Now.",
+   "source": "unreal/Signal47/Source/Signal47/Private/S47NightLine.cpp:156",
+   "channel": "radio",
+   "pack": "freeform",
+   "kind": "answer_strange_full",
+   "status": "voice"
+  },
+  {
+   "id": "NL_f09_host",
+   "text": "That's not us, ma'am. I'd know.",
+   "source": "unreal/Signal47/Source/Signal47/Private/S47NightLine.cpp:157",
+   "channel": "radio",
+   "pack": "freeform",
+   "kind": "answer_strange_full",
+   "status": "voice"
+  },
+  {
+   "id": "NL_f10_host",
+   "text": "Keep her in tonight. Keep yourself in.",
+   "source": "unreal/Signal47/Source/Signal47/Private/S47NightLine.cpp:158",
+   "channel": "radio",
+   "pack": "freeform",
+   "kind": "answer_strange_full",
+   "status": "voice"
+  },
+  {
+   "id": "NL_f11_host",
+   "text": "Sir, call the sheriff. Then call me back.",
+   "source": "unreal/Signal47/Source/Signal47/Private/S47NightLine.cpp:159",
+   "channel": "radio",
+   "pack": "freeform",
+   "kind": "answer_strange_full",
+   "status": "voice"
+  },
+  {
+   "id": "NL_f12_host",
+   "text": "Ma'am, are you hurt? Stay where you are. Somebody'll come.",
+   "source": "unreal/Signal47/Source/Signal47/Private/S47NightLine.cpp:160",
+   "channel": "radio",
+   "pack": "freeform",
+   "kind": "answer_strange_full",
+   "status": "voice"
+  },
+  {
+   "id": "NL_f13_host",
+   "text": "Stay off that roof till daylight.",
+   "source": "unreal/Signal47/Source/Signal47/Private/S47NightLine.cpp:161",
+   "channel": "radio",
+   "pack": "freeform",
+   "kind": "answer_strange_full",
+   "status": "voice"
+  },
+  {
+   "id": "NL_f_tape_host",
+   "text": "Have you let your sister hear it?",
+   "source": "unreal/Signal47/Source/Signal47/Private/S47NightLine.cpp:162",
+   "channel": "radio",
+   "pack": "freeform",
+   "kind": "answer_strange_full",
+   "status": "voice"
+  },
+  {
+   "id": "NL_f_home_host",
+   "text": "Did you see who it was?",
+   "source": "unreal/Signal47/Source/Signal47/Private/S47NightLine.cpp:163",
+   "channel": "radio",
+   "pack": "freeform",
+   "kind": "answer_strange_full",
+   "status": "voice"
+  },
+  {
+   "id": "NL_f_lamp_host",
+   "text": "Where did that light come from?",
+   "source": "unreal/Signal47/Source/Signal47/Private/S47NightLine.cpp:164",
+   "channel": "radio",
+   "pack": "freeform",
+   "kind": "answer_strange_full",
+   "status": "voice"
+  },
+  {
+   "id": "NL_f_watch_host",
+   "text": "We do play the same record twice, ma'am. Did you write down both times?",
+   "source": "unreal/Signal47/Source/Signal47/Private/S47NightLine.cpp:165",
+   "channel": "radio",
+   "pack": "freeform",
+   "kind": "answer_strange_full",
+   "status": "voice"
+  },
+  {
+   "id": "NL_qt0",
+   "text": "Bear with us, folks. Got to change a reel.",
+   "source": "unreal/Signal47/Source/Signal47/Private/S47NightLine.cpp:239",
+   "channel": "radio",
+   "pack": "freeform",
+   "kind": "quiet",
+   "status": "voice"
+  },
+  {
+   "id": "NL_qt1",
+   "text": "Hang on. The transmitter's thinking about something.",
+   "source": "unreal/Signal47/Source/Signal47/Private/S47NightLine.cpp:239",
+   "channel": "radio",
+   "pack": "freeform",
+   "kind": "quiet",
+   "status": "voice"
+  },
+  {
+   "id": "NL_qt2",
+   "text": "Give me a minute here. The board's acting up.",
+   "source": "unreal/Signal47/Source/Signal47/Private/S47NightLine.cpp:239",
+   "channel": "radio",
+   "pack": "freeform",
+   "kind": "quiet",
+   "status": "voice"
+  },
+  {
+   "id": "NL_rx_sheriff",
+   "text": "The sheriff's office called to say thank you to whoever's keeping that log out at the observatory. I don't know what that means. I'm passing it on.",
+   "source": "unreal/Signal47/Source/Signal47/Private/S47NightLine.cpp:399",
+   "channel": "radio",
+   "pack": "freeform",
+   "kind": "host",
+   "status": "voice"
+  },
+  {
+   "id": "NL_op_late",
+   "text": "Getting on toward four. A few more records, and then the anthem.",
+   "source": "unreal/Signal47/Source/Signal47/Private/S47NightLine.cpp:474",
+   "channel": "radio",
+   "pack": "freeform",
+   "kind": "host",
+   "status": "voice"
+  },
+  {
+   "id": "NL_rd_trust",
+   "text": "The deputy asked me to say he'll swing by the dishes tonight, so the night crew knows it's him at the gate.",
+   "source": "unreal/Signal47/Source/Signal47/Private/S47NightLine.cpp:322",
+   "channel": "radio",
+   "pack": "freeform",
+   "kind": "road_trust",
+   "status": "voice"
+  },
+  {
+   "id": "NL_op_rec",
+   "text": "This is the Night Line on fourteen-twenty, Caliche. We are on till four.",
+   "source": "unreal/Signal47/Source/Signal47/Private/S47NightLine.cpp:445",
+   "channel": "radio",
+   "pack": "freeform",
+   "kind": "station_call",
+   "status": "voice"
+  },
+  {
+   "id": "NL_calls0",
+   "text": "Fourteen-twenty, Caliche. The Night Line. It's {time}.",
+   "source": "unreal/Signal47/Source/Signal47/Private/S47NightLine.cpp:237",
+   "channel": "radio",
+   "pack": "freeform",
+   "kind": "station_call",
+   "status": "template",
+   "variables": [
+    "time"
+   ]
+  },
+  {
+   "id": "NL_calls1",
+   "text": "It's {time} on the Night Line, fourteen-twenty.",
+   "source": "unreal/Signal47/Source/Signal47/Private/S47NightLine.cpp:237",
+   "channel": "radio",
+   "pack": "freeform",
+   "kind": "station_call",
+   "status": "template",
+   "variables": [
+    "time"
+   ]
+  },
+  {
+   "id": "NL_calls2",
+   "text": "You're up late with Earl on fourteen-twenty, Caliche. It's {time}.",
+   "source": "unreal/Signal47/Source/Signal47/Private/S47NightLine.cpp:238",
+   "channel": "radio",
+   "pack": "freeform",
+   "kind": "station_call",
+   "status": "template",
+   "variables": [
+    "time"
+   ]
+  },
+  {
+   "id": "NL_calls3",
+   "text": "{Time}, Caliche. This is fourteen-twenty, and this is the Night Line.",
+   "source": "unreal/Signal47/Source/Signal47/Private/S47NightLine.cpp:238",
+   "channel": "radio",
+   "pack": "freeform",
+   "kind": "station_call",
+   "status": "template",
+   "variables": [
+    "time"
+   ]
+  },
+  {
+   "id": "NL_intros0",
+   "text": "Here's {artist} with \"{title}.\"",
+   "source": "unreal/Signal47/Source/Signal47/Private/S47NightLine.cpp:229",
+   "channel": "radio",
+   "pack": "freeform",
+   "kind": "record_intro",
+   "status": "template",
+   "variables": [
+    "artist",
+    "title"
+   ]
+  },
+  {
+   "id": "NL_intros1",
+   "text": "\"{title},\" from {artist}. I've about worn this one thin.",
+   "source": "unreal/Signal47/Source/Signal47/Private/S47NightLine.cpp:229",
+   "channel": "radio",
+   "pack": "freeform",
+   "kind": "record_intro",
+   "status": "template",
+   "variables": [
+    "artist",
+    "title"
+   ]
+  },
+  {
+   "id": "NL_intros2",
+   "text": "Now {artist}, and \"{title}.\" My mother's favorite.",
+   "source": "unreal/Signal47/Source/Signal47/Private/S47NightLine.cpp:229",
+   "channel": "radio",
+   "pack": "freeform",
+   "kind": "record_intro",
+   "status": "template",
+   "variables": [
+    "artist",
+    "title"
+   ]
+  },
+  {
+   "id": "NL_intros3",
+   "text": "Here's one for the folks on the road. {artist}, \"{title}.\"",
+   "source": "unreal/Signal47/Source/Signal47/Private/S47NightLine.cpp:230",
+   "channel": "radio",
+   "pack": "freeform",
+   "kind": "record_intro",
+   "status": "template",
+   "variables": [
+    "artist",
+    "title"
+   ]
+  },
+  {
+   "id": "NL_intros4",
+   "text": "Off the shelf: {artist}, \"{title}.\"",
+   "source": "unreal/Signal47/Source/Signal47/Private/S47NightLine.cpp:230",
+   "channel": "radio",
+   "pack": "freeform",
+   "kind": "record_intro",
+   "status": "template",
+   "variables": [
+    "artist",
+    "title"
+   ]
+  },
+  {
+   "id": "NL_intros5",
+   "text": "Back to the records. {artist}, \"{title}.\"",
+   "source": "unreal/Signal47/Source/Signal47/Private/S47NightLine.cpp:230",
+   "channel": "radio",
+   "pack": "freeform",
+   "kind": "record_intro",
+   "status": "template",
+   "variables": [
+    "artist",
+    "title"
+   ]
+  },
+  {
+   "id": "NL_intros6",
+   "text": "Somebody asked for this one last week, so here it is. {artist}, \"{title}.\"",
+   "source": "unreal/Signal47/Source/Signal47/Private/S47NightLine.cpp:231",
+   "channel": "radio",
+   "pack": "freeform",
+   "kind": "record_intro",
+   "status": "template",
+   "variables": [
+    "artist",
+    "title"
+   ]
+  },
+  {
+   "id": "NL_intros7",
+   "text": "{artist}. \"{title}.\" Turn it up if you're alone.",
+   "source": "unreal/Signal47/Source/Signal47/Private/S47NightLine.cpp:231",
+   "channel": "radio",
+   "pack": "freeform",
+   "kind": "record_intro",
+   "status": "template",
+   "variables": [
+    "artist",
+    "title"
+   ]
+  },
+  {
+   "id": "NL_notices0",
+   "text": "The Altar Society at the Catholic church is holding its enchilada supper {day} evening. Three dollars, and kids under six eat free.",
+   "source": "unreal/Signal47/Source/Signal47/Private/S47NightLine.cpp:170",
+   "channel": "radio",
+   "pack": "freeform",
+   "kind": "notice",
+   "status": "template",
+   "variables": [
+    "day"
+   ]
+  },
+  {
+   "id": "NL_notices1",
+   "text": "The Caliche volunteer fire department meets {day} at seven at the firehouse. They need two more volunteers and somebody who can fix the siren.",
+   "source": "unreal/Signal47/Source/Signal47/Private/S47NightLine.cpp:171",
+   "channel": "radio",
+   "pack": "freeform",
+   "kind": "notice",
+   "status": "template",
+   "variables": [
+    "day"
+   ]
+  },
+  {
+   "id": "NL_notices2",
+   "text": "The high school band is selling peanut brittle door to door, and they'll be on your street {day}. Buy some. It's for new uniforms.",
+   "source": "unreal/Signal47/Source/Signal47/Private/S47NightLine.cpp:172",
+   "channel": "radio",
+   "pack": "freeform",
+   "kind": "notice",
+   "status": "template",
+   "variables": [
+    "day"
+   ]
+  },
+  {
+   "id": "NL_notices3",
+   "text": "The county extension office says the youth rabbit show is {day} at the fairgrounds in Socorro.",
+   "source": "unreal/Signal47/Source/Signal47/Private/S47NightLine.cpp:173",
+   "channel": "radio",
+   "pack": "freeform",
+   "kind": "notice",
+   "status": "template",
+   "variables": [
+    "day"
+   ]
+  },
+  {
+   "id": "NL_notices4",
+   "text": "The library will be open late {day} evening for story hour. Bring the little ones in their pajamas.",
+   "source": "unreal/Signal47/Source/Signal47/Private/S47NightLine.cpp:174",
+   "channel": "radio",
+   "pack": "freeform",
+   "kind": "notice",
+   "status": "template",
+   "variables": [
+    "day"
+   ]
+  },
+  {
+   "id": "NL_notices5",
+   "text": "Choir practice at the Methodist church is moved to {day} evening. The organist has a dentist appointment.",
+   "source": "unreal/Signal47/Source/Signal47/Private/S47NightLine.cpp:175",
+   "channel": "radio",
+   "pack": "freeform",
+   "kind": "notice",
+   "status": "template",
+   "variables": [
+    "day"
+   ]
+  },
+  {
+   "id": "NL_notices6",
+   "text": "Blood drive at the school gym {day}. They give you a cookie and orange juice, and you save a life. That's a good deal.",
+   "source": "unreal/Signal47/Source/Signal47/Private/S47NightLine.cpp:176",
+   "channel": "radio",
+   "pack": "freeform",
+   "kind": "notice",
+   "status": "template",
+   "variables": [
+    "day"
+   ]
+  },
+  {
+   "id": "NL_notices7",
+   "text": "The rosary for Manuel Griego is {day} evening at the Catholic church, and the family thanks everybody for all the food.",
+   "source": "unreal/Signal47/Source/Signal47/Private/S47NightLine.cpp:177",
+   "channel": "radio",
+   "pack": "freeform",
+   "kind": "notice",
+   "status": "template",
+   "variables": [
+    "day"
+   ]
+  },
+  {
+   "id": "NL_notices8",
+   "text": "Caliche plays Magdalena in baseball {day}. First pitch at four, if the wind lets them.",
+   "source": "unreal/Signal47/Source/Signal47/Private/S47NightLine.cpp:178",
+   "channel": "radio",
+   "pack": "freeform",
+   "kind": "notice",
+   "status": "template",
+   "variables": [
+    "day"
+   ]
+  },
+  {
+   "id": "NL_notices9",
+   "text": "The school mothers' bake sale is {day} morning out in front of the post office. Mrs. Trujillo's bizcochitos are gone by ten, so plan accordingly.",
+   "source": "unreal/Signal47/Source/Signal47/Private/S47NightLine.cpp:179",
+   "channel": "radio",
+   "pack": "freeform",
+   "kind": "notice",
+   "status": "template",
+   "variables": [
+    "day"
+   ]
+  },
+  {
+   "id": "NL_notices10",
+   "text": "Rummage sale at the veterans' hall {day}. Bring your own bags.",
+   "source": "unreal/Signal47/Source/Signal47/Private/S47NightLine.cpp:180",
+   "channel": "radio",
+   "pack": "freeform",
+   "kind": "notice",
+   "status": "template",
+   "variables": [
+    "day"
+   ]
+  },
+  {
+   "id": "NL_notices11",
+   "text": "The school board meets {day} at seven about the new roof on the gym. The public is invited, and so is the rain.",
+   "source": "unreal/Signal47/Source/Signal47/Private/S47NightLine.cpp:181",
+   "channel": "radio",
+   "pack": "freeform",
+   "kind": "notice",
+   "status": "template",
+   "variables": [
+    "day"
+   ]
+  },
+  {
+   "id": "NL_notices12",
+   "text": "Bingo at the senior center {day} night. Bring quarters.",
+   "source": "unreal/Signal47/Source/Signal47/Private/S47NightLine.cpp:182",
+   "channel": "radio",
+   "pack": "freeform",
+   "kind": "notice",
+   "status": "template",
+   "variables": [
+    "day"
+   ]
+  },
+  {
+   "id": "NL_notices13",
+   "text": "Free tuberculosis screening at the county clinic {day}. It doesn't hurt, they promise.",
+   "source": "unreal/Signal47/Source/Signal47/Private/S47NightLine.cpp:183",
+   "channel": "radio",
+   "pack": "freeform",
+   "kind": "notice",
+   "status": "template",
+   "variables": [
+    "day"
+   ]
+  },
+  {
+   "id": "NL_notices14",
+   "text": "First Communion classes start {day} at the parish hall. See Sister Agnes.",
+   "source": "unreal/Signal47/Source/Signal47/Private/S47NightLine.cpp:184",
+   "channel": "radio",
+   "pack": "freeform",
+   "kind": "notice",
+   "status": "template",
+   "variables": [
+    "day"
+   ]
+  },
+  {
+   "id": "NL_notices15",
+   "text": "Kindergarten roundup at the elementary school {day}. Bring the birth certificate and the shot record.",
+   "source": "unreal/Signal47/Source/Signal47/Private/S47NightLine.cpp:185",
+   "channel": "radio",
+   "pack": "freeform",
+   "kind": "notice",
+   "status": "template",
+   "variables": [
+    "day"
+   ]
+  },
+  {
+   "id": "NL_notices16",
+   "text": "Square dance at the community hall {day} night. Beginners welcome, and so are folks with two left feet.",
+   "source": "unreal/Signal47/Source/Signal47/Private/S47NightLine.cpp:186",
+   "channel": "radio",
+   "pack": "freeform",
+   "kind": "notice",
+   "status": "template",
+   "variables": [
+    "day"
+   ]
+  },
+  {
+   "id": "NL_notices17",
+   "text": "The garden club's plant swap is {day} behind the library. Bring a cutting, take a cutting.",
+   "source": "unreal/Signal47/Source/Signal47/Private/S47NightLine.cpp:187",
+   "channel": "radio",
+   "pack": "freeform",
+   "kind": "notice",
+   "status": "template",
+   "variables": [
+    "day"
+   ]
+  },
+  {
+   "id": "NL_notices18",
+   "text": "They're branding at the Lucero place {day} and need hands. They feed you.",
+   "source": "unreal/Signal47/Source/Signal47/Private/S47NightLine.cpp:188",
+   "channel": "radio",
+   "pack": "freeform",
+   "kind": "notice",
+   "status": "template",
+   "variables": [
+    "day"
+   ]
+  },
+  {
+   "id": "NL_notices19",
+   "text": "The high school track team is washing cars at the gas station {day} to get to the state meet.",
+   "source": "unreal/Signal47/Source/Signal47/Private/S47NightLine.cpp:189",
+   "channel": "radio",
+   "pack": "freeform",
+   "kind": "notice",
+   "status": "template",
+   "variables": [
+    "day"
+   ]
+  },
+  {
+   "id": "NL_notices20",
+   "text": "Revival meeting {day} night under the tent behind the Assembly church. Everybody's welcome. Bring a lawn chair.",
+   "source": "unreal/Signal47/Source/Signal47/Private/S47NightLine.cpp:190",
+   "channel": "radio",
+   "pack": "freeform",
+   "kind": "notice",
+   "status": "template",
+   "variables": [
+    "day"
+   ]
+  },
+  {
+   "id": "NL_notices21",
+   "text": "The county commission meets {day} morning in Socorro to hear about the gravel on the Alderete road. If you've got an opinion, and you do, go say it.",
+   "source": "unreal/Signal47/Source/Signal47/Private/S47NightLine.cpp:191",
+   "channel": "radio",
+   "pack": "freeform",
+   "kind": "notice",
+   "status": "template",
+   "variables": [
+    "day"
+   ]
+  },
+  {
+   "id": "NL_notices22",
+   "text": "Spelling bee at the elementary school {day}. Last year's champion is back, and she is not nervous.",
+   "source": "unreal/Signal47/Source/Signal47/Private/S47NightLine.cpp:192",
+   "channel": "radio",
+   "pack": "freeform",
+   "kind": "notice",
+   "status": "template",
+   "variables": [
+    "day"
+   ]
+  },
+  {
+   "id": "NL_notices23",
+   "text": "The Ladies Auxiliary is collecting canned goods for the food pantry. Leave them at the church {day}.",
+   "source": "unreal/Signal47/Source/Signal47/Private/S47NightLine.cpp:193",
+   "channel": "radio",
+   "pack": "freeform",
+   "kind": "notice",
+   "status": "template",
+   "variables": [
+    "day"
+   ]
+  },
+  {
+   "id": "NL_notices24",
+   "text": "The youth group from the Baptist church is selling light bulbs door to door {day}. Buy a few. Nobody ever had too many light bulbs.",
+   "source": "unreal/Signal47/Source/Signal47/Private/S47NightLine.cpp:194",
+   "channel": "radio",
+   "pack": "freeform",
+   "kind": "notice",
+   "status": "template",
+   "variables": [
+    "day"
+   ]
+  },
+  {
+   "id": "NL_notices25",
+   "text": "Graduation pictures get taken at the high school {day}. Seniors, wear a clean shirt.",
+   "source": "unreal/Signal47/Source/Signal47/Private/S47NightLine.cpp:195",
+   "channel": "radio",
+   "pack": "freeform",
+   "kind": "notice",
+   "status": "template",
+   "variables": [
+    "day"
+   ]
+  },
+  {
+   "id": "NL_notices26",
+   "text": "The Mesa Diner will be closed {day} for the cook's daughter's wedding. Congratulations to the family.",
+   "source": "unreal/Signal47/Source/Signal47/Private/S47NightLine.cpp:196",
+   "channel": "radio",
+   "pack": "freeform",
+   "kind": "notice",
+   "status": "template",
+   "variables": [
+    "day"
+   ]
+  },
+  {
+   "id": "NL_notices27",
+   "text": "The swimming pool committee meets {day}. There isn't any pool yet. That's what the committee is for.",
+   "source": "unreal/Signal47/Source/Signal47/Private/S47NightLine.cpp:197",
+   "channel": "radio",
+   "pack": "freeform",
+   "kind": "notice",
+   "status": "template",
+   "variables": [
+    "day"
+   ]
+  },
+  {
+   "id": "NL_notices28",
+   "text": "Free cheese and butter from the county {day} at the community center. Bring a sack.",
+   "source": "unreal/Signal47/Source/Signal47/Private/S47NightLine.cpp:198",
+   "channel": "radio",
+   "pack": "freeform",
+   "kind": "notice",
+   "status": "template",
+   "variables": [
+    "day"
+   ]
+  },
+  {
+   "id": "NL_notices29",
+   "text": "The Catholic church needs drivers {day} to take the shut-ins to the clinic in Socorro. Call the rectory.",
+   "source": "unreal/Signal47/Source/Signal47/Private/S47NightLine.cpp:199",
+   "channel": "radio",
+   "pack": "freeform",
+   "kind": "notice",
+   "status": "template",
+   "variables": [
+    "day"
+   ]
+  },
+  {
+   "id": "NL_road_head0",
+   "text": "On the roads tonight: ",
+   "source": "unreal/Signal47/Source/Signal47/Private/S47NightLine.cpp:207",
+   "channel": "radio",
+   "pack": "freeform",
+   "kind": "road",
+   "status": "template",
+   "variables": [
+    "road",
+    "condition"
+   ]
+  },
+  {
+   "id": "NL_road_head1",
+   "text": "Road report from the deputy: ",
+   "source": "unreal/Signal47/Source/Signal47/Private/S47NightLine.cpp:207",
+   "channel": "radio",
+   "pack": "freeform",
+   "kind": "road",
+   "status": "template",
+   "variables": [
+    "road",
+    "condition"
+   ]
+  },
+  {
+   "id": "NL_road_head2",
+   "text": "If you're driving tonight, ",
+   "source": "unreal/Signal47/Source/Signal47/Private/S47NightLine.cpp:207",
+   "channel": "radio",
+   "pack": "freeform",
+   "kind": "road",
+   "status": "template",
+   "variables": [
+    "road",
+    "condition"
+   ]
+  },
+  {
+   "id": "NL_road_head3",
+   "text": "Word from a driver on the CB: ",
+   "source": "unreal/Signal47/Source/Signal47/Private/S47NightLine.cpp:207",
+   "channel": "radio",
+   "pack": "freeform",
+   "kind": "road",
+   "status": "template",
+   "variables": [
+    "road",
+    "condition"
+   ]
+  },
+  {
+   "id": "NL_op_on",
+   "text": "Good evening. This is fourteen-twenty, Caliche, New Mexico, and this is the Night Line. I'm Earl, and I'm with you till four. It's {time}.",
+   "source": "unreal/Signal47/Source/Signal47/Private/S47NightLine.cpp:440",
+   "channel": "radio",
+   "pack": "freeform",
+   "kind": "station_call",
+   "status": "template",
+   "variables": [
+    "time"
+   ]
+  },
+  {
+   "id": "NL_op_rec_time",
+   "text": "It's {time} in Caliche.",
+   "source": "unreal/Signal47/Source/Signal47/Private/S47NightLine.cpp:446",
+   "channel": "radio",
+   "pack": "freeform",
+   "kind": "station_call",
+   "status": "template",
+   "variables": [
+    "time"
+   ]
+  },
+  {
+   "id": "NL_rx_big0",
+   "text": "Phones haven't quit since the other night. Everybody saw it {where}, and nobody saw the same thing. I'll take your calls. I won't take sides.",
+   "source": "unreal/Signal47/Source/Signal47/Private/S47NightLine.cpp:384",
+   "channel": "radio",
+   "pack": "freeform",
+   "kind": "last_nights",
+   "status": "template",
+   "variables": [
+    "where"
+   ]
+  },
+  {
+   "id": "NL_rx_big1",
+   "text": "Still getting calls about the other night, {where}. The sheriff's office says to quit calling the sheriff's office.",
+   "source": "unreal/Signal47/Source/Signal47/Private/S47NightLine.cpp:385",
+   "channel": "radio",
+   "pack": "freeform",
+   "kind": "last_nights",
+   "status": "template",
+   "variables": [
+    "where"
+   ]
+  },
+  {
+   "id": "NL_rx_big2",
+   "text": "A few of you are still asking about the other night, {where}. I don't know any more than you do. Less, probably.",
+   "source": "unreal/Signal47/Source/Signal47/Private/S47NightLine.cpp:386",
+   "channel": "radio",
+   "pack": "freeform",
+   "kind": "last_nights",
+   "status": "template",
+   "variables": [
+    "where"
+   ]
+  },
+  {
+   "id": "NL_rx_tip0",
+   "text": "Phones lit up after that note from the dishes about {place}. Most of you saw nothing. One of you saw a coyote. Thank you all the same.",
+   "source": "unreal/Signal47/Source/Signal47/Private/S47NightLine.cpp:393",
+   "channel": "radio",
+   "pack": "freeform",
+   "kind": "last_nights",
+   "status": "template",
+   "variables": [
+    "place"
+   ]
+  },
+  {
+   "id": "NL_rx_tip1",
+   "text": "About that note from out at the dishes, {place}: nobody's called to say they saw a thing. I'm reading that as good news.",
+   "source": "unreal/Signal47/Source/Signal47/Private/S47NightLine.cpp:394",
+   "channel": "radio",
+   "pack": "freeform",
+   "kind": "last_nights",
+   "status": "template",
+   "variables": [
+    "place"
+   ]
+  },
+  {
+   "id": "NL_rx_tip2",
+   "text": "Whoever's working nights at the dishes, folks are still talking about {place}. You've given this town something to do.",
+   "source": "unreal/Signal47/Source/Signal47/Private/S47NightLine.cpp:395",
+   "channel": "radio",
+   "pack": "freeform",
+   "kind": "last_nights",
+   "status": "template",
+   "variables": [
+    "place"
+   ]
+  },
+  {
+   "id": "NL_rx_land",
+   "text": "Sheriff's office says they had a couple of calls last night about lights coming down low%s,%s. Flares off the range, they figure. That's what they figure.",
+   "source": "unreal/Signal47/Source/Signal47/Private/S47NightLine.cpp:405",
+   "channel": "radio",
+   "pack": "freeform",
+   "kind": "last_nights",
+   "status": "template",
+   "variables": [
+    "way",
+    "when"
+   ]
+  },
+  {
+   "id": "NL_rx_burst",
+   "text": "Some of you lost the TV picture last night%s. Snow for a second, then back. If you live%s, that was you.",
+   "source": "unreal/Signal47/Source/Signal47/Private/S47NightLine.cpp:406",
+   "channel": "radio",
+   "pack": "freeform",
+   "kind": "last_nights",
+   "status": "template",
+   "variables": [
+    "way",
+    "when"
+   ]
+  },
+  {
+   "id": "NL_rx_dark",
+   "text": "Caliche lost the lights last night%s. The co-op says it was a transformer. The co-op always says it was a transformer.",
+   "source": "unreal/Signal47/Source/Signal47/Private/S47NightLine.cpp:407",
+   "channel": "radio",
+   "pack": "freeform",
+   "kind": "last_nights",
+   "status": "template",
+   "variables": [
+    "way",
+    "when"
+   ]
+  },
+  {
+   "id": "NL_weather",
+   "text": "Socorro County weather. Tonight {sky}, low around {low}. {wind}",
+   "source": "unreal/Signal47/Source/Signal47/Private/S47NightLine.cpp:291",
+   "channel": "radio",
+   "pack": "freeform",
+   "kind": "weather",
+   "status": "template",
+   "variables": [
+    "sky",
+    "low",
+    "wind",
+    "now",
+    "tomorrow"
+   ],
+   "note": "built from the day's weather (Weather in S47NightLine.cpp)"
+  },
+  {
+   "id": "RA_night_line_1",
+   "text": "This is the Night Line on fourteen-twenty, Caliche. We are on till four.",
+   "source": "unreal/Signal47/Source/Signal47/Private/S47Radio.cpp:58",
+   "channel": "radio",
+   "pack": "story",
+   "kind": "night_line",
+   "status": "story"
+  },
+  {
+   "id": "RA_night_line_2",
+   "text": "{time} (spoken)",
+   "source": "unreal/Signal47/Source/Signal47/Private/S47Radio.cpp:59",
+   "channel": "radio",
+   "pack": "story",
+   "kind": "night_line",
+   "status": "story"
+  },
+  {
+   "id": "RA_night_line_3",
+   "text": "Cold one out there. Thirty-eight on the bank sign, and the wind has laid down.",
+   "source": "unreal/Signal47/Source/Signal47/Private/S47Radio.cpp:61",
+   "channel": "radio",
+   "pack": "story",
+   "kind": "night_line",
+   "status": "story"
+  },
+  {
+   "id": "RA_night_line_4",
+   "text": "Phones are open. If you are up anyway, you might as well talk to somebody.",
+   "source": "unreal/Signal47/Source/Signal47/Private/S47Radio.cpp:62",
+   "channel": "radio",
+   "pack": "story",
+   "kind": "night_line",
+   "status": "story"
+  },
+  {
+   "id": "RA_night_line_5",
+   "text": "Dolores, I believe you. Now turn the porch light off and go to bed.",
+   "source": "unreal/Signal47/Source/Signal47/Private/S47Radio.cpp:65",
+   "channel": "radio",
+   "pack": "story",
+   "kind": "night_line",
+   "status": "story"
+  },
+  {
+   "id": "RA_night_line_6",
+   "text": "This one goes out to the night crew up at the observatory. Somebody has to listen to the sky.",
+   "source": "unreal/Signal47/Source/Signal47/Private/S47Radio.cpp:67",
+   "channel": "radio",
+   "pack": "story",
+   "kind": "night_line",
+   "status": "story"
+  },
+  {
+   "id": "RA_night_line_7",
+   "text": "We lost the transmitter about then. Needle went to nothing for most of a minute. Ray, if you are listening, that one is yours.",
+   "source": "unreal/Signal47/Source/Signal47/Private/S47Radio.cpp:70",
+   "channel": "radio",
+   "pack": "story",
+   "kind": "night_line",
+   "status": "story"
+  },
+  {
+   "id": "RA_night_line_8",
+   "text": "Jack Nicklaus, forty-six years old, took the Masters this afternoon. Thirty on the back nine. My uncle says he called it. My uncle calls everything.",
+   "source": "unreal/Signal47/Source/Signal47/Private/S47Radio.cpp:72",
+   "channel": "radio",
+   "pack": "story",
+   "kind": "night_line",
+   "status": "story"
+  },
+  {
+   "id": "RA_night_line_9",
+   "text": "{time} (spoken)",
+   "source": "unreal/Signal47/Source/Signal47/Private/S47Radio.cpp:73",
+   "channel": "radio",
+   "pack": "story",
+   "kind": "night_line",
+   "status": "story"
+  },
+  {
+   "id": "RA_night_line_10",
+   "text": "Halley's comet is low in the south this week. Get out past the last streetlight and give your eyes ten minutes.",
+   "source": "unreal/Signal47/Source/Signal47/Private/S47Radio.cpp:75",
+   "channel": "radio",
+   "pack": "story",
+   "kind": "night_line",
+   "status": "story"
+  },
+  {
+   "id": "RA_night_line_11",
+   "text": "Smart dog.",
+   "source": "unreal/Signal47/Source/Signal47/Private/S47Radio.cpp:78",
+   "channel": "radio",
+   "pack": "story",
+   "kind": "night_line",
+   "status": "story"
+  },
+  {
+   "id": "RA_boy_call_1",
+   "text": "That's Halley's comet, son. It's there all week. You're up late.",
+   "source": "unreal/Signal47/Source/Signal47/Private/S47Radio.cpp:87",
+   "channel": "radio",
+   "pack": "freeform",
+   "kind": "boy_call",
+   "status": "voice"
+  },
+  {
+   "id": "RA_boy_call_2",
+   "text": "Is your dad up?",
+   "source": "unreal/Signal47/Source/Signal47/Private/S47Radio.cpp:89",
+   "channel": "radio",
+   "pack": "freeform",
+   "kind": "boy_call",
+   "status": "voice"
+  },
+  {
+   "id": "RA_boy_call_3",
+   "text": "Folks, I want to say something. That line was dead when I picked it up. No dial tone, nothing at all.",
+   "source": "unreal/Signal47/Source/Signal47/Private/S47Radio.cpp:92",
+   "channel": "radio",
+   "pack": "freeform",
+   "kind": "boy_call",
+   "status": "voice"
+  },
+  {
+   "id": "RA_boy_call_4",
+   "text": "I don't know who I was talking to.",
+   "source": "unreal/Signal47/Source/Signal47/Private/S47Radio.cpp:93",
+   "channel": "radio",
+   "pack": "freeform",
+   "kind": "boy_call",
+   "status": "voice"
+  },
+  {
+   "id": "RA_sign_off_seq_1",
+   "text": "That's the Night Line. Thank you for staying up with us.",
+   "source": "unreal/Signal47/Source/Signal47/Private/S47Radio.cpp:100",
+   "channel": "radio",
+   "pack": "freeform",
+   "kind": "sign_off_seq",
+   "status": "voice"
+  },
+  {
+   "id": "RA_sign_off_seq_2",
+   "text": "This is fourteen-twenty, Caliche, New Mexico, signing off until six. Good night.",
+   "source": "unreal/Signal47/Source/Signal47/Private/S47Radio.cpp:101",
+   "channel": "radio",
+   "pack": "freeform",
+   "kind": "sign_off_seq",
+   "status": "voice"
+  },
+  {
+   "id": "BN_earl0",
+   "text": "You're not the first call about that, ma'am, and nobody's told me what it was. If it was the base, they're not saying.",
+   "source": "unreal/Signal47/Source/Signal47/Private/S47BigNight.cpp:126",
+   "channel": "radio",
+   "pack": "freeform",
+   "kind": "big_night_answer",
+   "status": "voice"
+  },
+  {
+   "id": "BN_earl1",
+   "text": "The county says there's no plane missing. That's all I've got, folks. If you find a piece of anything out there, leave it be and call the sheriff.",
+   "source": "unreal/Signal47/Source/Signal47/Private/S47BigNight.cpp:136",
+   "channel": "radio",
+   "pack": "freeform",
+   "kind": "big_night_answer",
+   "status": "voice"
+  },
+  {
+   "id": "BN_earl2",
+   "text": "That's the third one about lights going up. I'm just the radio, folks. I don't know either.",
+   "source": "unreal/Signal47/Source/Signal47/Private/S47BigNight.cpp:146",
+   "channel": "radio",
+   "pack": "freeform",
+   "kind": "big_night_answer",
+   "status": "voice"
+  },
+  {
+   "id": "BN_radio_host",
+   "text": "I see it from the studio window too, ma'am. Everybody stay inside and keep your lights on. I'm not going anywhere.",
+   "source": "unreal/Signal47/Source/Signal47/Private/S47BigNight.cpp:242",
+   "channel": "radio",
+   "pack": "freeform",
+   "kind": "big_night_live",
+   "status": "voice"
+  },
+  {
+   "id": "AM_am23",
+   "text": "I came in asking on a Wednesday.",
+   "source": "unreal/Signal47/Source/Signal47/Private/S47RadioTips.cpp:189",
+   "channel": "radio",
+   "pack": "freeform",
+   "kind": "am_call_answer",
+   "status": "voice"
+  },
+  {
+   "id": "AM_am24",
+   "text": "For two dollars they can have my truck. They'll be sorry.",
+   "source": "unreal/Signal47/Source/Signal47/Private/S47RadioTips.cpp:190",
+   "channel": "radio",
+   "pack": "freeform",
+   "kind": "am_call_answer",
+   "status": "voice"
+  },
+  {
+   "id": "AM_am25",
+   "text": "After Mother's Day, my mother always said. Not a day before.",
+   "source": "unreal/Signal47/Source/Signal47/Private/S47RadioTips.cpp:191",
+   "channel": "radio",
+   "pack": "freeform",
+   "kind": "am_call_answer",
+   "status": "voice"
+  },
+  {
+   "id": "AM_am26",
+   "text": "Then I'm cooking.",
+   "source": "unreal/Signal47/Source/Signal47/Private/S47RadioTips.cpp:192",
+   "channel": "radio",
+   "pack": "freeform",
+   "kind": "am_call_answer",
+   "status": "voice"
+  },
+  {
+   "id": "AM_am27",
+   "text": "Send it to the dishes.",
+   "source": "unreal/Signal47/Source/Signal47/Private/S47RadioTips.cpp:193",
+   "channel": "radio",
+   "pack": "freeform",
+   "kind": "am_call_answer",
+   "status": "voice"
+  },
+  {
+   "id": "AM_am28",
+   "text": "Then somebody fell asleep in the booth.",
+   "source": "unreal/Signal47/Source/Signal47/Private/S47RadioTips.cpp:194",
+   "channel": "radio",
+   "pack": "freeform",
+   "kind": "am_call_answer",
+   "status": "voice"
+  },
+  {
+   "id": "AM_am29",
+   "text": "Kids, I'd guess. It's usually kids.",
+   "source": "unreal/Signal47/Source/Signal47/Private/S47RadioTips.cpp:195",
+   "channel": "radio",
+   "pack": "freeform",
+   "kind": "am_call_answer",
+   "status": "voice"
+  },
+  {
+   "id": "AM_am01",
+   "text": "He heard you. Everybody heard you.",
+   "source": "unreal/Signal47/Source/Signal47/Private/S47RadioTips.cpp:196",
+   "channel": "radio",
+   "pack": "freeform",
+   "kind": "am_call_answer",
+   "status": "voice"
+  },
+  {
+   "id": "AM_am02",
+   "text": "Saturday. Bring your own bags.",
+   "source": "unreal/Signal47/Source/Signal47/Private/S47RadioTips.cpp:197",
+   "channel": "radio",
+   "pack": "freeform",
+   "kind": "am_call_answer",
+   "status": "voice"
+  },
+  {
+   "id": "AM_am03",
+   "text": "Seventy-six years, they tell me. I wouldn't wait up.",
+   "source": "unreal/Signal47/Source/Signal47/Private/S47RadioTips.cpp:198",
+   "channel": "radio",
+   "pack": "freeform",
+   "kind": "am_call_answer",
+   "status": "voice"
+  },
+  {
+   "id": "AM_am04",
+   "text": "Not for roosters.",
+   "source": "unreal/Signal47/Source/Signal47/Private/S47RadioTips.cpp:199",
+   "channel": "radio",
+   "pack": "freeform",
+   "kind": "am_call_answer",
+   "status": "voice"
+  },
+  {
+   "id": "AM_am05",
+   "text": "Well. It's been the same record for a while.",
+   "source": "unreal/Signal47/Source/Signal47/Private/S47RadioTips.cpp:200",
+   "channel": "radio",
+   "pack": "freeform",
+   "kind": "am_call_answer",
+   "status": "voice"
+  },
+  {
+   "id": "AM_am06",
+   "text": "Used to be there were lights in Magdalena.",
+   "source": "unreal/Signal47/Source/Signal47/Private/S47RadioTips.cpp:201",
+   "channel": "radio",
+   "pack": "freeform",
+   "kind": "am_call_answer",
+   "status": "voice"
+  },
+  {
+   "id": "AM_am07",
+   "text": "Y's a big place, friend, but all right.",
+   "source": "unreal/Signal47/Source/Signal47/Private/S47RadioTips.cpp:202",
+   "channel": "radio",
+   "pack": "freeform",
+   "kind": "am_call_answer",
+   "status": "voice"
+  },
+  {
+   "id": "AM_am08",
+   "text": "I'd been wondering why it was so steady.",
+   "source": "unreal/Signal47/Source/Signal47/Private/S47RadioTips.cpp:203",
+   "channel": "radio",
+   "pack": "freeform",
+   "kind": "am_call_answer",
+   "status": "voice"
+  },
+  {
+   "id": "AM_am09",
+   "text": "Could be a coyote. Could be they just like the fence.",
+   "source": "unreal/Signal47/Source/Signal47/Private/S47RadioTips.cpp:204",
+   "channel": "radio",
+   "pack": "freeform",
+   "kind": "am_call_answer",
+   "status": "voice"
+  },
+  {
+   "id": "AM_am10",
+   "text": "I believe you, Pete.",
+   "source": "unreal/Signal47/Source/Signal47/Private/S47RadioTips.cpp:205",
+   "channel": "radio",
+   "pack": "freeform",
+   "kind": "am_call_answer",
+   "status": "voice"
+  },
+  {
+   "id": "AM_am11",
+   "text": "It's nobody's, Ruth. It's been there since the flood.",
+   "source": "unreal/Signal47/Source/Signal47/Private/S47RadioTips.cpp:206",
+   "channel": "radio",
+   "pack": "freeform",
+   "kind": "am_call_answer",
+   "status": "voice"
+  },
+  {
+   "id": "AM_am12",
+   "text": "Well, they've heard now.",
+   "source": "unreal/Signal47/Source/Signal47/Private/S47RadioTips.cpp:207",
+   "channel": "radio",
+   "pack": "freeform",
+   "kind": "am_call_answer",
+   "status": "voice"
+  },
+  {
+   "id": "AM_am13",
+   "text": "Maybe they don't need the water.",
+   "source": "unreal/Signal47/Source/Signal47/Private/S47RadioTips.cpp:208",
+   "channel": "radio",
+   "pack": "freeform",
+   "kind": "am_call_answer",
+   "status": "voice"
+  },
+  {
+   "id": "AM_am14",
+   "text": "Your brother said a lot of things.",
+   "source": "unreal/Signal47/Source/Signal47/Private/S47RadioTips.cpp:209",
+   "channel": "radio",
+   "pack": "freeform",
+   "kind": "am_call_answer",
+   "status": "voice"
+  },
+  {
+   "id": "AM_am15",
+   "text": "It's a rock pile.",
+   "source": "unreal/Signal47/Source/Signal47/Private/S47RadioTips.cpp:210",
+   "channel": "radio",
+   "pack": "freeform",
+   "kind": "am_call_answer",
+   "status": "voice"
+  },
+  {
+   "id": "AM_am16",
+   "text": "Vets are busy.",
+   "source": "unreal/Signal47/Source/Signal47/Private/S47RadioTips.cpp:211",
+   "channel": "radio",
+   "pack": "freeform",
+   "kind": "am_call_answer",
+   "status": "voice"
+  },
+  {
+   "id": "AM_am17",
+   "text": "How long ago was that?",
+   "source": "unreal/Signal47/Source/Signal47/Private/S47RadioTips.cpp:212",
+   "channel": "radio",
+   "pack": "freeform",
+   "kind": "am_call_answer",
+   "status": "voice"
+  },
+  {
+   "id": "AM_am18",
+   "text": "I expect they got turned around.",
+   "source": "unreal/Signal47/Source/Signal47/Private/S47RadioTips.cpp:213",
+   "channel": "radio",
+   "pack": "freeform",
+   "kind": "am_call_answer",
+   "status": "voice"
+  },
+  {
+   "id": "AM_am19",
+   "text": "Well, now they know.",
+   "source": "unreal/Signal47/Source/Signal47/Private/S47RadioTips.cpp:214",
+   "channel": "radio",
+   "pack": "freeform",
+   "kind": "am_call_answer",
+   "status": "voice"
+  },
+  {
+   "id": "AM_am20",
+   "text": "I'm sure they know about it.",
+   "source": "unreal/Signal47/Source/Signal47/Private/S47RadioTips.cpp:215",
+   "channel": "radio",
+   "pack": "freeform",
+   "kind": "am_call_answer",
+   "status": "voice"
+  },
+  {
+   "id": "AM_am21",
+   "text": "You could ask him.",
+   "source": "unreal/Signal47/Source/Signal47/Private/S47RadioTips.cpp:216",
+   "channel": "radio",
+   "pack": "freeform",
+   "kind": "am_call_answer",
+   "status": "voice"
+  },
+  {
+   "id": "AM_am22",
+   "text": "Thank you, Pete. Go to bed.",
+   "source": "unreal/Signal47/Source/Signal47/Private/S47RadioTips.cpp:217",
+   "channel": "radio",
+   "pack": "freeform",
+   "kind": "am_call_answer",
+   "status": "voice"
+  },
+  {
+   "id": "AM_am30",
+   "text": "Not that I've heard, and I hear most.",
+   "source": "unreal/Signal47/Source/Signal47/Private/S47RadioTips.cpp:218",
+   "channel": "radio",
+   "pack": "freeform",
+   "kind": "am_call_answer",
+   "status": "voice"
+  },
+  {
+   "id": "AM_am31",
+   "text": "No, ma'am. Next caller.",
+   "source": "unreal/Signal47/Source/Signal47/Private/S47RadioTips.cpp:219",
+   "channel": "radio",
+   "pack": "freeform",
+   "kind": "am_call_answer",
+   "status": "voice"
+  },
+  {
+   "id": "AM_am32",
+   "text": "That's the nicest thing I've heard all week.",
+   "source": "unreal/Signal47/Source/Signal47/Private/S47RadioTips.cpp:220",
+   "channel": "radio",
+   "pack": "freeform",
+   "kind": "am_call_answer",
+   "status": "voice"
+  },
+  {
+   "id": "AM_am33",
+   "text": "Go on back in the house, Pete.",
+   "source": "unreal/Signal47/Source/Signal47/Private/S47RadioTips.cpp:221",
+   "channel": "radio",
+   "pack": "freeform",
+   "kind": "am_call_answer",
+   "status": "voice"
+  },
+  {
+   "id": "AM_am34",
+   "text": "Anybody? Phones are open.",
+   "source": "unreal/Signal47/Source/Signal47/Private/S47RadioTips.cpp:222",
+   "channel": "radio",
+   "pack": "freeform",
+   "kind": "am_call_answer",
+   "status": "voice"
+  },
+  {
+   "id": "AM_am40",
+   "text": "Not me. I'd like to know too.",
+   "source": "unreal/Signal47/Source/Signal47/Private/S47RadioTips.cpp:224",
+   "channel": "radio",
+   "pack": "freeform",
+   "kind": "am_call_answer",
+   "status": "voice"
+  },
+  {
+   "id": "AM_am41",
+   "text": "Snowmelt off the high country, Pete. Most likely.",
+   "source": "unreal/Signal47/Source/Signal47/Private/S47RadioTips.cpp:225",
+   "channel": "radio",
+   "pack": "freeform",
+   "kind": "am_call_answer",
+   "status": "voice"
+  },
+  {
+   "id": "AM_am42",
+   "text": "Father's a patient man.",
+   "source": "unreal/Signal47/Source/Signal47/Private/S47RadioTips.cpp:226",
+   "channel": "radio",
+   "pack": "freeform",
+   "kind": "am_call_answer",
+   "status": "voice"
+  },
+  {
+   "id": "AM_am36",
+   "text": "If he did, he hasn't called me.",
+   "source": "unreal/Signal47/Source/Signal47/Private/S47RadioTips.cpp:228",
+   "channel": "radio",
+   "pack": "freeform",
+   "kind": "am_call_answer",
+   "status": "voice"
+  },
+  {
+   "id": "AM_am37",
+   "text": "Thank you. I think.",
+   "source": "unreal/Signal47/Source/Signal47/Private/S47RadioTips.cpp:229",
+   "channel": "radio",
+   "pack": "freeform",
+   "kind": "am_call_answer",
+   "status": "voice"
+  },
+  {
+   "id": "AM_am38",
+   "text": "Maybe they don't.",
+   "source": "unreal/Signal47/Source/Signal47/Private/S47RadioTips.cpp:230",
+   "channel": "radio",
+   "pack": "freeform",
+   "kind": "am_call_answer",
+   "status": "voice"
+  },
+  {
+   "id": "AM_am50",
+   "text": "They'll be on next week, I expect.",
+   "source": "unreal/Signal47/Source/Signal47/Private/S47RadioTips.cpp:231",
+   "channel": "radio",
+   "pack": "freeform",
+   "kind": "am_call_answer",
+   "status": "voice"
+  },
+  {
+   "id": "AM_am43",
+   "text": "I'll go look. I won't believe it, but I'll look.",
+   "source": "unreal/Signal47/Source/Signal47/Private/S47RadioTips.cpp:232",
+   "channel": "radio",
+   "pack": "freeform",
+   "kind": "am_call_answer",
+   "status": "voice"
+  },
+  {
+   "id": "AM_am44",
+   "text": "It's a nice rock, Pete.",
+   "source": "unreal/Signal47/Source/Signal47/Private/S47RadioTips.cpp:233",
+   "channel": "radio",
+   "pack": "freeform",
+   "kind": "am_call_answer",
+   "status": "voice"
+  },
+  {
+   "id": "AM_am45",
+   "text": "Tell her it's a postcard.",
+   "source": "unreal/Signal47/Source/Signal47/Private/S47RadioTips.cpp:234",
+   "channel": "radio",
+   "pack": "freeform",
+   "kind": "am_call_answer",
+   "status": "voice"
+  },
+  {
+   "id": "AM_am46",
+   "text": "I'll call Socorro for you.",
+   "source": "unreal/Signal47/Source/Signal47/Private/S47RadioTips.cpp:236",
+   "channel": "radio",
+   "pack": "freeform",
+   "kind": "am_call_answer",
+   "status": "voice"
+  },
+  {
+   "id": "AM_am47",
+   "text": "He'll turn up. They do.",
+   "source": "unreal/Signal47/Source/Signal47/Private/S47RadioTips.cpp:237",
+   "channel": "radio",
+   "pack": "freeform",
+   "kind": "am_call_answer",
+   "status": "voice"
+  },
+  {
+   "id": "AM_am48",
+   "text": "I noticed, Pete.",
+   "source": "unreal/Signal47/Source/Signal47/Private/S47RadioTips.cpp:238",
+   "channel": "radio",
+   "pack": "freeform",
+   "kind": "am_call_answer",
+   "status": "voice"
+  },
+  {
+   "id": "AM_am49",
+   "text": "Tip him, then.",
+   "source": "unreal/Signal47/Source/Signal47/Private/S47RadioTips.cpp:239",
+   "channel": "radio",
+   "pack": "freeform",
+   "kind": "am_call_answer",
+   "status": "voice"
+  },
+  {
+   "id": "AM_am51",
+   "text": "Give him a day.",
+   "source": "unreal/Signal47/Source/Signal47/Private/S47RadioTips.cpp:241",
+   "channel": "radio",
+   "pack": "freeform",
+   "kind": "am_call_answer",
+   "status": "voice"
+  },
+  {
+   "id": "AM_am52",
+   "text": "Good man.",
+   "source": "unreal/Signal47/Source/Signal47/Private/S47RadioTips.cpp:242",
+   "channel": "radio",
+   "pack": "freeform",
+   "kind": "am_call_answer",
+   "status": "voice"
+  },
+  {
+   "id": "AM_am53",
+   "text": "I saw that too, Pete.",
+   "source": "unreal/Signal47/Source/Signal47/Private/S47RadioTips.cpp:243",
+   "channel": "radio",
+   "pack": "freeform",
+   "kind": "am_call_answer",
+   "status": "voice"
+  },
+  {
+   "id": "AM_am54",
+   "text": "Be kind to her.",
+   "source": "unreal/Signal47/Source/Signal47/Private/S47RadioTips.cpp:244",
+   "channel": "radio",
+   "pack": "freeform",
+   "kind": "am_call_answer",
+   "status": "voice"
+  },
+  {
+   "id": "AM_callback0",
+   "text": "Well. There you go.",
+   "source": "unreal/Signal47/Source/Signal47/Private/S47RadioTips.cpp:595",
+   "channel": "radio",
+   "pack": "freeform",
+   "kind": "tip_callback_answer",
+   "status": "voice"
+  },
+  {
+   "id": "AM_callback1",
+   "text": "Thank you, ma'am. Phones are open.",
+   "source": "unreal/Signal47/Source/Signal47/Private/S47RadioTips.cpp:595",
+   "channel": "radio",
+   "pack": "freeform",
+   "kind": "tip_callback_answer",
+   "status": "voice"
+  },
+  {
+   "id": "AM_callback2",
+   "text": "I'll pass it along.",
+   "source": "unreal/Signal47/Source/Signal47/Private/S47RadioTips.cpp:595",
+   "channel": "radio",
+   "pack": "freeform",
+   "kind": "tip_callback_answer",
+   "status": "voice"
+  },
+  {
+   "id": "AM_callback_nothing",
+   "text": "Well, now we know.",
+   "source": "unreal/Signal47/Source/Signal47/Private/S47RadioTips.cpp:607",
+   "channel": "radio",
+   "pack": "freeform",
+   "kind": "tip_callback_answer",
+   "status": "voice"
+  },
+  {
+   "id": "AM_tip_on_air",
+   "text": "Got a note here from somebody who works nights out at the dishes. Something going on out by %s, they say, late. Anybody else out that way, phones are open.",
+   "source": "unreal/Signal47/Source/Signal47/Private/S47RadioTips.cpp:576",
+   "channel": "radio",
+   "pack": "freeform",
+   "kind": "tip_on_air",
+   "status": "template",
+   "variables": [
+    "place"
+   ]
+  },
+  {
+   "id": "DR_calm_after_1",
+   "text": "...clear and cool out there tonight, folks, light wind out of the southwest. Here's a quiet one for the late shift.",
+   "source": "unreal/Signal47/Content/Director/Events/calm_after.json:14",
+   "channel": "radio",
+   "pack": "freeform",
+   "kind": "director_cut_in",
+   "status": "voice"
+  },
+  {
+   "id": "DR_calm_after_2",
+   "text": "...clear and cool out there tonight, folks, light wind out of the southwest. Here's one for the long drive home.",
+   "source": "unreal/Signal47/Content/Director/Events/calm_after.json:15",
+   "channel": "radio",
+   "pack": "freeform",
+   "kind": "director_cut_in",
+   "status": "voice"
+  },
+  {
+   "id": "DR_calm_after_b_1",
+   "text": "...clear and cool out there tonight, folks, light wind out of the southwest. Here's a quiet one for the late shift.",
+   "source": "unreal/Signal47/Content/Director/Events/calm_after_b.json:14",
+   "channel": "radio",
+   "pack": "freeform",
+   "kind": "director_cut_in",
+   "status": "alias",
+   "alias_of": "DR_calm_after_1"
+  },
+  {
+   "id": "DR_calm_after_b_2",
+   "text": "...clear and cool out there tonight, folks, light wind out of the southwest. Here's one for the long drive home.",
+   "source": "unreal/Signal47/Content/Director/Events/calm_after_b.json:15",
+   "channel": "radio",
+   "pack": "freeform",
+   "kind": "director_cut_in",
+   "status": "alias",
+   "alias_of": "DR_calm_after_2"
+  },
+  {
+   "id": "DR_calm_after_c_1",
+   "text": "...clear and cool out there tonight, folks, light wind out of the southwest. Here's a quiet one for the late shift.",
+   "source": "unreal/Signal47/Content/Director/Events/calm_after_c.json:14",
+   "channel": "radio",
+   "pack": "freeform",
+   "kind": "director_cut_in",
+   "status": "alias",
+   "alias_of": "DR_calm_after_1"
+  },
+  {
+   "id": "DR_calm_after_c_2",
+   "text": "...clear and cool out there tonight, folks, light wind out of the southwest. Here's one for the long drive home.",
+   "source": "unreal/Signal47/Content/Director/Events/calm_after_c.json:15",
+   "channel": "radio",
+   "pack": "freeform",
+   "kind": "director_cut_in",
+   "status": "alias",
+   "alias_of": "DR_calm_after_2"
+  },
+  {
+   "id": "TB_h01",
+   "text": "one",
+   "source": "unreal/Signal47/Source/Signal47/Private/S47Radio.cpp:252",
+   "channel": "radio",
+   "pack": "freeform",
+   "kind": "time_hour",
+   "status": "time_part"
+  },
+  {
+   "id": "TB_h02",
+   "text": "two",
+   "source": "unreal/Signal47/Source/Signal47/Private/S47Radio.cpp:252",
+   "channel": "radio",
+   "pack": "freeform",
+   "kind": "time_hour",
+   "status": "time_part"
+  },
+  {
+   "id": "TB_h03",
+   "text": "three",
+   "source": "unreal/Signal47/Source/Signal47/Private/S47Radio.cpp:252",
+   "channel": "radio",
+   "pack": "freeform",
+   "kind": "time_hour",
+   "status": "time_part"
+  },
+  {
+   "id": "TB_h04",
+   "text": "four",
+   "source": "unreal/Signal47/Source/Signal47/Private/S47Radio.cpp:252",
+   "channel": "radio",
+   "pack": "freeform",
+   "kind": "time_hour",
+   "status": "time_part"
+  },
+  {
+   "id": "TB_h05",
+   "text": "five",
+   "source": "unreal/Signal47/Source/Signal47/Private/S47Radio.cpp:252",
+   "channel": "radio",
+   "pack": "freeform",
+   "kind": "time_hour",
+   "status": "time_part"
+  },
+  {
+   "id": "TB_h06",
+   "text": "six",
+   "source": "unreal/Signal47/Source/Signal47/Private/S47Radio.cpp:252",
+   "channel": "radio",
+   "pack": "freeform",
+   "kind": "time_hour",
+   "status": "time_part"
+  },
+  {
+   "id": "TB_h07",
+   "text": "seven",
+   "source": "unreal/Signal47/Source/Signal47/Private/S47Radio.cpp:252",
+   "channel": "radio",
+   "pack": "freeform",
+   "kind": "time_hour",
+   "status": "time_part"
+  },
+  {
+   "id": "TB_h08",
+   "text": "eight",
+   "source": "unreal/Signal47/Source/Signal47/Private/S47Radio.cpp:252",
+   "channel": "radio",
+   "pack": "freeform",
+   "kind": "time_hour",
+   "status": "time_part"
+  },
+  {
+   "id": "TB_h09",
+   "text": "nine",
+   "source": "unreal/Signal47/Source/Signal47/Private/S47Radio.cpp:252",
+   "channel": "radio",
+   "pack": "freeform",
+   "kind": "time_hour",
+   "status": "time_part"
+  },
+  {
+   "id": "TB_h10",
+   "text": "ten",
+   "source": "unreal/Signal47/Source/Signal47/Private/S47Radio.cpp:252",
+   "channel": "radio",
+   "pack": "freeform",
+   "kind": "time_hour",
+   "status": "time_part"
+  },
+  {
+   "id": "TB_h11",
+   "text": "eleven",
+   "source": "unreal/Signal47/Source/Signal47/Private/S47Radio.cpp:252",
+   "channel": "radio",
+   "pack": "freeform",
+   "kind": "time_hour",
+   "status": "time_part"
+  },
+  {
+   "id": "TB_h12",
+   "text": "twelve",
+   "source": "unreal/Signal47/Source/Signal47/Private/S47Radio.cpp:252",
+   "channel": "radio",
+   "pack": "freeform",
+   "kind": "time_hour",
+   "status": "time_part"
+  },
+  {
+   "id": "TB_m00",
+   "text": "o'clock",
+   "source": "unreal/Signal47/Source/Signal47/Private/S47Radio.cpp:252",
+   "channel": "radio",
+   "pack": "freeform",
+   "kind": "time_minute",
+   "status": "time_part"
+  },
+  {
+   "id": "TB_m01",
+   "text": "oh-one",
+   "source": "unreal/Signal47/Source/Signal47/Private/S47Radio.cpp:252",
+   "channel": "radio",
+   "pack": "freeform",
+   "kind": "time_minute",
+   "status": "time_part"
+  },
+  {
+   "id": "TB_m02",
+   "text": "oh-two",
+   "source": "unreal/Signal47/Source/Signal47/Private/S47Radio.cpp:252",
+   "channel": "radio",
+   "pack": "freeform",
+   "kind": "time_minute",
+   "status": "time_part"
+  },
+  {
+   "id": "TB_m03",
+   "text": "oh-three",
+   "source": "unreal/Signal47/Source/Signal47/Private/S47Radio.cpp:252",
+   "channel": "radio",
+   "pack": "freeform",
+   "kind": "time_minute",
+   "status": "time_part"
+  },
+  {
+   "id": "TB_m04",
+   "text": "oh-four",
+   "source": "unreal/Signal47/Source/Signal47/Private/S47Radio.cpp:252",
+   "channel": "radio",
+   "pack": "freeform",
+   "kind": "time_minute",
+   "status": "time_part"
+  },
+  {
+   "id": "TB_m05",
+   "text": "oh-five",
+   "source": "unreal/Signal47/Source/Signal47/Private/S47Radio.cpp:252",
+   "channel": "radio",
+   "pack": "freeform",
+   "kind": "time_minute",
+   "status": "time_part"
+  },
+  {
+   "id": "TB_m06",
+   "text": "oh-six",
+   "source": "unreal/Signal47/Source/Signal47/Private/S47Radio.cpp:252",
+   "channel": "radio",
+   "pack": "freeform",
+   "kind": "time_minute",
+   "status": "time_part"
+  },
+  {
+   "id": "TB_m07",
+   "text": "oh-seven",
+   "source": "unreal/Signal47/Source/Signal47/Private/S47Radio.cpp:252",
+   "channel": "radio",
+   "pack": "freeform",
+   "kind": "time_minute",
+   "status": "time_part"
+  },
+  {
+   "id": "TB_m08",
+   "text": "oh-eight",
+   "source": "unreal/Signal47/Source/Signal47/Private/S47Radio.cpp:252",
+   "channel": "radio",
+   "pack": "freeform",
+   "kind": "time_minute",
+   "status": "time_part"
+  },
+  {
+   "id": "TB_m09",
+   "text": "oh-nine",
+   "source": "unreal/Signal47/Source/Signal47/Private/S47Radio.cpp:252",
+   "channel": "radio",
+   "pack": "freeform",
+   "kind": "time_minute",
+   "status": "time_part"
+  },
+  {
+   "id": "TB_m10",
+   "text": "ten",
+   "source": "unreal/Signal47/Source/Signal47/Private/S47Radio.cpp:252",
+   "channel": "radio",
+   "pack": "freeform",
+   "kind": "time_minute",
+   "status": "time_part"
+  },
+  {
+   "id": "TB_m11",
+   "text": "eleven",
+   "source": "unreal/Signal47/Source/Signal47/Private/S47Radio.cpp:252",
+   "channel": "radio",
+   "pack": "freeform",
+   "kind": "time_minute",
+   "status": "time_part"
+  },
+  {
+   "id": "TB_m12",
+   "text": "twelve",
+   "source": "unreal/Signal47/Source/Signal47/Private/S47Radio.cpp:252",
+   "channel": "radio",
+   "pack": "freeform",
+   "kind": "time_minute",
+   "status": "time_part"
+  },
+  {
+   "id": "TB_m13",
+   "text": "thirteen",
+   "source": "unreal/Signal47/Source/Signal47/Private/S47Radio.cpp:252",
+   "channel": "radio",
+   "pack": "freeform",
+   "kind": "time_minute",
+   "status": "time_part"
+  },
+  {
+   "id": "TB_m14",
+   "text": "fourteen",
+   "source": "unreal/Signal47/Source/Signal47/Private/S47Radio.cpp:252",
+   "channel": "radio",
+   "pack": "freeform",
+   "kind": "time_minute",
+   "status": "time_part"
+  },
+  {
+   "id": "TB_m15",
+   "text": "fifteen",
+   "source": "unreal/Signal47/Source/Signal47/Private/S47Radio.cpp:252",
+   "channel": "radio",
+   "pack": "freeform",
+   "kind": "time_minute",
+   "status": "time_part"
+  },
+  {
+   "id": "TB_m16",
+   "text": "sixteen",
+   "source": "unreal/Signal47/Source/Signal47/Private/S47Radio.cpp:252",
+   "channel": "radio",
+   "pack": "freeform",
+   "kind": "time_minute",
+   "status": "time_part"
+  },
+  {
+   "id": "TB_m17",
+   "text": "seventeen",
+   "source": "unreal/Signal47/Source/Signal47/Private/S47Radio.cpp:252",
+   "channel": "radio",
+   "pack": "freeform",
+   "kind": "time_minute",
+   "status": "time_part"
+  },
+  {
+   "id": "TB_m18",
+   "text": "eighteen",
+   "source": "unreal/Signal47/Source/Signal47/Private/S47Radio.cpp:252",
+   "channel": "radio",
+   "pack": "freeform",
+   "kind": "time_minute",
+   "status": "time_part"
+  },
+  {
+   "id": "TB_m19",
+   "text": "nineteen",
+   "source": "unreal/Signal47/Source/Signal47/Private/S47Radio.cpp:252",
+   "channel": "radio",
+   "pack": "freeform",
+   "kind": "time_minute",
+   "status": "time_part"
+  },
+  {
+   "id": "TB_m20",
+   "text": "twenty",
+   "source": "unreal/Signal47/Source/Signal47/Private/S47Radio.cpp:252",
+   "channel": "radio",
+   "pack": "freeform",
+   "kind": "time_minute",
+   "status": "time_part"
+  },
+  {
+   "id": "TB_m21",
+   "text": "twenty-one",
+   "source": "unreal/Signal47/Source/Signal47/Private/S47Radio.cpp:252",
+   "channel": "radio",
+   "pack": "freeform",
+   "kind": "time_minute",
+   "status": "time_part"
+  },
+  {
+   "id": "TB_m22",
+   "text": "twenty-two",
+   "source": "unreal/Signal47/Source/Signal47/Private/S47Radio.cpp:252",
+   "channel": "radio",
+   "pack": "freeform",
+   "kind": "time_minute",
+   "status": "time_part"
+  },
+  {
+   "id": "TB_m23",
+   "text": "twenty-three",
+   "source": "unreal/Signal47/Source/Signal47/Private/S47Radio.cpp:252",
+   "channel": "radio",
+   "pack": "freeform",
+   "kind": "time_minute",
+   "status": "time_part"
+  },
+  {
+   "id": "TB_m24",
+   "text": "twenty-four",
+   "source": "unreal/Signal47/Source/Signal47/Private/S47Radio.cpp:252",
+   "channel": "radio",
+   "pack": "freeform",
+   "kind": "time_minute",
+   "status": "time_part"
+  },
+  {
+   "id": "TB_m25",
+   "text": "twenty-five",
+   "source": "unreal/Signal47/Source/Signal47/Private/S47Radio.cpp:252",
+   "channel": "radio",
+   "pack": "freeform",
+   "kind": "time_minute",
+   "status": "time_part"
+  },
+  {
+   "id": "TB_m26",
+   "text": "twenty-six",
+   "source": "unreal/Signal47/Source/Signal47/Private/S47Radio.cpp:252",
+   "channel": "radio",
+   "pack": "freeform",
+   "kind": "time_minute",
+   "status": "time_part"
+  },
+  {
+   "id": "TB_m27",
+   "text": "twenty-seven",
+   "source": "unreal/Signal47/Source/Signal47/Private/S47Radio.cpp:252",
+   "channel": "radio",
+   "pack": "freeform",
+   "kind": "time_minute",
+   "status": "time_part"
+  },
+  {
+   "id": "TB_m28",
+   "text": "twenty-eight",
+   "source": "unreal/Signal47/Source/Signal47/Private/S47Radio.cpp:252",
+   "channel": "radio",
+   "pack": "freeform",
+   "kind": "time_minute",
+   "status": "time_part"
+  },
+  {
+   "id": "TB_m29",
+   "text": "twenty-nine",
+   "source": "unreal/Signal47/Source/Signal47/Private/S47Radio.cpp:252",
+   "channel": "radio",
+   "pack": "freeform",
+   "kind": "time_minute",
+   "status": "time_part"
+  },
+  {
+   "id": "TB_m30",
+   "text": "thirty",
+   "source": "unreal/Signal47/Source/Signal47/Private/S47Radio.cpp:252",
+   "channel": "radio",
+   "pack": "freeform",
+   "kind": "time_minute",
+   "status": "time_part"
+  },
+  {
+   "id": "TB_m31",
+   "text": "thirty-one",
+   "source": "unreal/Signal47/Source/Signal47/Private/S47Radio.cpp:252",
+   "channel": "radio",
+   "pack": "freeform",
+   "kind": "time_minute",
+   "status": "time_part"
+  },
+  {
+   "id": "TB_m32",
+   "text": "thirty-two",
+   "source": "unreal/Signal47/Source/Signal47/Private/S47Radio.cpp:252",
+   "channel": "radio",
+   "pack": "freeform",
+   "kind": "time_minute",
+   "status": "time_part"
+  },
+  {
+   "id": "TB_m33",
+   "text": "thirty-three",
+   "source": "unreal/Signal47/Source/Signal47/Private/S47Radio.cpp:252",
+   "channel": "radio",
+   "pack": "freeform",
+   "kind": "time_minute",
+   "status": "time_part"
+  },
+  {
+   "id": "TB_m34",
+   "text": "thirty-four",
+   "source": "unreal/Signal47/Source/Signal47/Private/S47Radio.cpp:252",
+   "channel": "radio",
+   "pack": "freeform",
+   "kind": "time_minute",
+   "status": "time_part"
+  },
+  {
+   "id": "TB_m35",
+   "text": "thirty-five",
+   "source": "unreal/Signal47/Source/Signal47/Private/S47Radio.cpp:252",
+   "channel": "radio",
+   "pack": "freeform",
+   "kind": "time_minute",
+   "status": "time_part"
+  },
+  {
+   "id": "TB_m36",
+   "text": "thirty-six",
+   "source": "unreal/Signal47/Source/Signal47/Private/S47Radio.cpp:252",
+   "channel": "radio",
+   "pack": "freeform",
+   "kind": "time_minute",
+   "status": "time_part"
+  },
+  {
+   "id": "TB_m37",
+   "text": "thirty-seven",
+   "source": "unreal/Signal47/Source/Signal47/Private/S47Radio.cpp:252",
+   "channel": "radio",
+   "pack": "freeform",
+   "kind": "time_minute",
+   "status": "time_part"
+  },
+  {
+   "id": "TB_m38",
+   "text": "thirty-eight",
+   "source": "unreal/Signal47/Source/Signal47/Private/S47Radio.cpp:252",
+   "channel": "radio",
+   "pack": "freeform",
+   "kind": "time_minute",
+   "status": "time_part"
+  },
+  {
+   "id": "TB_m39",
+   "text": "thirty-nine",
+   "source": "unreal/Signal47/Source/Signal47/Private/S47Radio.cpp:252",
+   "channel": "radio",
+   "pack": "freeform",
+   "kind": "time_minute",
+   "status": "time_part"
+  },
+  {
+   "id": "TB_m40",
+   "text": "forty",
+   "source": "unreal/Signal47/Source/Signal47/Private/S47Radio.cpp:252",
+   "channel": "radio",
+   "pack": "freeform",
+   "kind": "time_minute",
+   "status": "time_part"
+  },
+  {
+   "id": "TB_m41",
+   "text": "forty-one",
+   "source": "unreal/Signal47/Source/Signal47/Private/S47Radio.cpp:252",
+   "channel": "radio",
+   "pack": "freeform",
+   "kind": "time_minute",
+   "status": "time_part"
+  },
+  {
+   "id": "TB_m42",
+   "text": "forty-two",
+   "source": "unreal/Signal47/Source/Signal47/Private/S47Radio.cpp:252",
+   "channel": "radio",
+   "pack": "freeform",
+   "kind": "time_minute",
+   "status": "time_part"
+  },
+  {
+   "id": "TB_m43",
+   "text": "forty-three",
+   "source": "unreal/Signal47/Source/Signal47/Private/S47Radio.cpp:252",
+   "channel": "radio",
+   "pack": "freeform",
+   "kind": "time_minute",
+   "status": "time_part"
+  },
+  {
+   "id": "TB_m44",
+   "text": "forty-four",
+   "source": "unreal/Signal47/Source/Signal47/Private/S47Radio.cpp:252",
+   "channel": "radio",
+   "pack": "freeform",
+   "kind": "time_minute",
+   "status": "time_part"
+  },
+  {
+   "id": "TB_m45",
+   "text": "forty-five",
+   "source": "unreal/Signal47/Source/Signal47/Private/S47Radio.cpp:252",
+   "channel": "radio",
+   "pack": "freeform",
+   "kind": "time_minute",
+   "status": "time_part"
+  },
+  {
+   "id": "TB_m46",
+   "text": "forty-six",
+   "source": "unreal/Signal47/Source/Signal47/Private/S47Radio.cpp:252",
+   "channel": "radio",
+   "pack": "freeform",
+   "kind": "time_minute",
+   "status": "time_part"
+  },
+  {
+   "id": "TB_m48",
+   "text": "forty-eight",
+   "source": "unreal/Signal47/Source/Signal47/Private/S47Radio.cpp:252",
+   "channel": "radio",
+   "pack": "freeform",
+   "kind": "time_minute",
+   "status": "time_part"
+  },
+  {
+   "id": "TB_m49",
+   "text": "forty-nine",
+   "source": "unreal/Signal47/Source/Signal47/Private/S47Radio.cpp:252",
+   "channel": "radio",
+   "pack": "freeform",
+   "kind": "time_minute",
+   "status": "time_part"
+  },
+  {
+   "id": "TB_m50",
+   "text": "fifty",
+   "source": "unreal/Signal47/Source/Signal47/Private/S47Radio.cpp:252",
+   "channel": "radio",
+   "pack": "freeform",
+   "kind": "time_minute",
+   "status": "time_part"
+  },
+  {
+   "id": "TB_m51",
+   "text": "fifty-one",
+   "source": "unreal/Signal47/Source/Signal47/Private/S47Radio.cpp:252",
+   "channel": "radio",
+   "pack": "freeform",
+   "kind": "time_minute",
+   "status": "time_part"
+  },
+  {
+   "id": "TB_m52",
+   "text": "fifty-two",
+   "source": "unreal/Signal47/Source/Signal47/Private/S47Radio.cpp:252",
+   "channel": "radio",
+   "pack": "freeform",
+   "kind": "time_minute",
+   "status": "time_part"
+  },
+  {
+   "id": "TB_m53",
+   "text": "fifty-three",
+   "source": "unreal/Signal47/Source/Signal47/Private/S47Radio.cpp:252",
+   "channel": "radio",
+   "pack": "freeform",
+   "kind": "time_minute",
+   "status": "time_part"
+  },
+  {
+   "id": "TB_m54",
+   "text": "fifty-four",
+   "source": "unreal/Signal47/Source/Signal47/Private/S47Radio.cpp:252",
+   "channel": "radio",
+   "pack": "freeform",
+   "kind": "time_minute",
+   "status": "time_part"
+  },
+  {
+   "id": "TB_m55",
+   "text": "fifty-five",
+   "source": "unreal/Signal47/Source/Signal47/Private/S47Radio.cpp:252",
+   "channel": "radio",
+   "pack": "freeform",
+   "kind": "time_minute",
+   "status": "time_part"
+  },
+  {
+   "id": "TB_m56",
+   "text": "fifty-six",
+   "source": "unreal/Signal47/Source/Signal47/Private/S47Radio.cpp:252",
+   "channel": "radio",
+   "pack": "freeform",
+   "kind": "time_minute",
+   "status": "time_part"
+  },
+  {
+   "id": "TB_m57",
+   "text": "fifty-seven",
+   "source": "unreal/Signal47/Source/Signal47/Private/S47Radio.cpp:252",
+   "channel": "radio",
+   "pack": "freeform",
+   "kind": "time_minute",
+   "status": "time_part"
+  },
+  {
+   "id": "TB_m58",
+   "text": "fifty-eight",
+   "source": "unreal/Signal47/Source/Signal47/Private/S47Radio.cpp:252",
+   "channel": "radio",
+   "pack": "freeform",
+   "kind": "time_minute",
+   "status": "time_part"
+  },
+  {
+   "id": "TB_m59",
+   "text": "fifty-nine",
+   "source": "unreal/Signal47/Source/Signal47/Private/S47Radio.cpp:252",
+   "channel": "radio",
+   "pack": "freeform",
+   "kind": "time_minute",
+   "status": "time_part"
+  },
+  {
+   "id": "TF_calls0_before",
+   "text": "Fourteen-twenty, Caliche. The Night Line. It's",
+   "source": "unreal/Signal47/Source/Signal47/Private/S47NightLine.cpp:237",
+   "channel": "radio",
+   "pack": "freeform",
+   "kind": "time_frame",
+   "status": "time_frame"
+  },
+  {
+   "id": "TF_calls1_before",
+   "text": "It's",
+   "source": "unreal/Signal47/Source/Signal47/Private/S47NightLine.cpp:237",
+   "channel": "radio",
+   "pack": "freeform",
+   "kind": "time_frame",
+   "status": "time_frame"
+  },
+  {
+   "id": "TF_calls1_after",
+   "text": "on the Night Line, fourteen-twenty.",
+   "source": "unreal/Signal47/Source/Signal47/Private/S47NightLine.cpp:237",
+   "channel": "radio",
+   "pack": "freeform",
+   "kind": "time_frame",
+   "status": "time_frame"
+  },
+  {
+   "id": "TF_calls2_before",
+   "text": "You're up late with Earl on fourteen-twenty, Caliche. It's",
+   "source": "unreal/Signal47/Source/Signal47/Private/S47NightLine.cpp:238",
+   "channel": "radio",
+   "pack": "freeform",
+   "kind": "time_frame",
+   "status": "time_frame"
+  },
+  {
+   "id": "TF_calls3_after",
+   "text": "Caliche. This is fourteen-twenty, and this is the Night Line.",
+   "source": "unreal/Signal47/Source/Signal47/Private/S47NightLine.cpp:238",
+   "channel": "radio",
+   "pack": "freeform",
+   "kind": "time_frame",
+   "status": "time_frame"
+  },
+  {
+   "id": "TF_op_on_before",
+   "text": "Good evening. This is fourteen-twenty, Caliche, New Mexico, and this is the Night Line. I'm Earl, and I'm with you till four. It's",
+   "source": "unreal/Signal47/Source/Signal47/Private/S47NightLine.cpp:440",
+   "channel": "radio",
+   "pack": "freeform",
+   "kind": "time_frame",
+   "status": "time_frame"
+  },
+  {
+   "id": "TF_op_rec_time_after",
+   "text": "in Caliche.",
+   "source": "unreal/Signal47/Source/Signal47/Private/S47NightLine.cpp:446",
+   "channel": "radio",
+   "pack": "freeform",
+   "kind": "time_frame",
+   "status": "time_frame"
+  }
+ ],
+ "time_templates": [
+  {
+   "id": "NL_calls0",
+   "prefix": "Fourteen-twenty, Caliche. The Night Line. It's ",
+   "suffix": ".",
+   "capitalize": false,
+   "before": "TF_calls0_before",
+   "after": null,
+   "source": "unreal/Signal47/Source/Signal47/Private/S47NightLine.cpp:237"
+  },
+  {
+   "id": "NL_calls1",
+   "prefix": "It's ",
+   "suffix": " on the Night Line, fourteen-twenty.",
+   "capitalize": false,
+   "before": "TF_calls1_before",
+   "after": "TF_calls1_after",
+   "source": "unreal/Signal47/Source/Signal47/Private/S47NightLine.cpp:237"
+  },
+  {
+   "id": "NL_calls2",
+   "prefix": "You're up late with Earl on fourteen-twenty, Caliche. It's ",
+   "suffix": ".",
+   "capitalize": false,
+   "before": "TF_calls2_before",
+   "after": null,
+   "source": "unreal/Signal47/Source/Signal47/Private/S47NightLine.cpp:238"
+  },
+  {
+   "id": "NL_calls3",
+   "prefix": "",
+   "suffix": ", Caliche. This is fourteen-twenty, and this is the Night Line.",
+   "capitalize": true,
+   "before": null,
+   "after": "TF_calls3_after",
+   "source": "unreal/Signal47/Source/Signal47/Private/S47NightLine.cpp:238"
+  },
+  {
+   "id": "NL_op_on",
+   "prefix": "Good evening. This is fourteen-twenty, Caliche, New Mexico, and this is the Night Line. I'm Earl, and I'm with you till four. It's ",
+   "suffix": ".",
+   "capitalize": false,
+   "before": "TF_op_on_before",
+   "after": null,
+   "source": "unreal/Signal47/Source/Signal47/Private/S47NightLine.cpp:440"
+  },
+  {
+   "id": "NL_op_rec_time",
+   "prefix": "It's ",
+   "suffix": " in Caliche.",
+   "capitalize": false,
+   "before": "TF_calls1_before",
+   "after": "TF_op_rec_time_after",
+   "source": "unreal/Signal47/Source/Signal47/Private/S47NightLine.cpp:446"
+  }
+ ]
+}

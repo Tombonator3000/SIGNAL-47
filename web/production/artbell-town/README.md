@@ -1,5 +1,7 @@
 # Art Bell som Earl i byen
 
+> **Utfaset 17. november 2026.** Profilen er en klone av en ekte radioverts stemme (`deprecated_for_new_lines` i `provenance.json`). Ingen nye replikker lages med den. Freeforms 1420 bruker banken `radiohost` fra `unreal/Narrative/RadioHostVoice/`, en oppdiktet, designet stemme, og viser tekst der den mangler en take. Filene her slettes ikke uten Tom.
+
 Denne separate banken gir Earls eksisterende bysamtaler den samme syntetiske Art Bell-parodistemmen som radioverten. Manus er uendret. De 115 radiovertsklippene, 28 innringer-/nyhetsklippene, 1555 Kinski-klippene og de tre tidligere katalogene skal være byteidentiske mot 210b52f.
 
 AST-uttrekket leser bare statiske `EA(...)`-kall under `PEOPLE.host` i `src/story/caliche.ts`. Det kontrollerer at hjelperen fortsatt bruker `who: 'EARL'`. Begge hilsengrenene og alle samtaleemnene inngår:

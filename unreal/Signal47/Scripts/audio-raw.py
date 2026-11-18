@@ -240,6 +240,17 @@ try:
 except (ValueError, OSError, KeyError, TypeError) as exc:
     print('S47: raw voice dale left out: %s' % exc, file=sys.stderr)
 
+# RADIOHOST-20261117: the 1420 host's own designed voice as the "radiohost" bank (Narrative/RadioHostVoice/catalog.py, which
+# keeps every other bank as it is). FS47Radio's HostBank reads it; the old artbell bank (a clone of a real radio host) is never
+# read for 1420. Until there are takes it is an empty bank, and the host's lines stay text with the station's chatter.
+try:
+    spec = importlib.util.spec_from_file_location('s47_radiohost_catalog', os.path.join(ROOT, 'unreal', 'Narrative', 'RadioHostVoice', 'catalog.py'))
+    radiohost_catalog = importlib.util.module_from_spec(spec)
+    spec.loader.exec_module(radiohost_catalog)
+    print('S47: raw voice radiohost: %d takes' % radiohost_catalog.import_raw(radiohost_catalog.build(), Path(RAW)))
+except (ValueError, OSError, KeyError, TypeError) as exc:
+    print('S47: raw voice radiohost left out: %s' % exc, file=sys.stderr)
+
 # core/radioVoice.ts and core/readAloud.ts decode only the selected clips, so keep the banks outside
 # index.sources. This lets their LRUs (24 buffers / 24 MiB, 4 buffers / 32 MiB) work without US47Audio
 # preloading a whole bank (Serling's is some 1500 clips and an hour and a half).

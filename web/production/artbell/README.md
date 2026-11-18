@@ -1,5 +1,7 @@
 # Art Bell: syntetisk radiovert
 
+> **Utfaset 17. november 2026.** Profilen er en klone av en ekte radioverts stemme (`deprecated_for_new_lines` i `provenance.json`). Ingen nye replikker lages med den. Freeforms 1420 bruker banken `radiohost` fra `unreal/Narrative/RadioHostVoice/`, en oppdiktet, designet stemme, og viser tekst der den mangler en take. Filene her slettes ikke uten Tom.
+
 Opptakene følger bare spillets eksisterende vert på 1420 Caliche / Night Line, inkludert guttens anrop, avslutningen og kjøreprogrammene. Callere, 1230 Roswell, nyheter, CB og Earl som fysisk samtaleperson er utelatt. Stemmen merkes som syntetisk parodi.
 
 Korpuset har 115 unike tekster og 668 ord: 38 faste replikker, åtte ordrette fragmenter fra seks klokkemaler og 69 hele tidsfraser. Tidsbanken dekker den opprinnelige klokkeformatteringen. Katalogen inneholder `templates` og `timeBank` sammen med de normaliserte tekstene, SHA-256-ID, varighet og filnavn. Ingen nye replikker er skrevet.

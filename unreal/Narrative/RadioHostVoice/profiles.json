@@ -1,0 +1,42 @@
+{
+  "version": 1,
+  "note_nb": "Laget av create_profiles.py. Kandidatprofiler for 1420-vertens egen designede stemme; se casting.json profiles.radiohost.candidates.",
+  "profiles": {
+    "radiohost_low": {
+      "profile_id": "95ebd117",
+      "profile_name": "SIGNAL 47 1420 host candidate radiohost_low (synthetic design)",
+      "kind": "design",
+      "reference_sha256": "c186c9f94b63194d297e27e82305fedbcf755a5ea40533b3d566f5d0a0793215",
+      "reference_bytes": 760364,
+      "reference_text": "Well, it's getting on toward one in the morning, and the coffee in here has gone cold again. That's all right. Stay with me a while. The phones are open, the road out front is empty both ways, and as far as I can tell, it's just you and me and the hum of the transmitter.",
+      "instruct": "male, middle-aged, low pitch, american accent",
+      "language": "English",
+      "created_utc": "2026-11-17T21:25:20.573261+00:00",
+      "human_listened": false
+    },
+    "radiohost_deep": {
+      "profile_id": "8ae20cc7",
+      "profile_name": "SIGNAL 47 1420 host candidate radiohost_deep (synthetic design)",
+      "kind": "design",
+      "reference_sha256": "6e512bac54a23da9e085f5c702b0d36645d72b2fa068e6f27fe7fdb374afd76e",
+      "reference_bytes": 608684,
+      "reference_text": "Evening, folks. If you're just now finding us, you've found the only light on this end of the dial. Pull over if you need to. Pour yourself something warm. Nobody out here is in any hurry tonight, least of all me.",
+      "instruct": "male, middle-aged, very low pitch, american accent",
+      "language": "English",
+      "created_utc": "2026-11-17T21:25:22.775460+00:00",
+      "human_listened": false
+    },
+    "radiohost_weathered": {
+      "profile_id": "bd768c8b",
+      "profile_name": "SIGNAL 47 1420 host candidate radiohost_weathered (synthetic design)",
+      "kind": "design",
+      "reference_sha256": "a0842ef2a60152d4867f98cb5123cf7d9222e7f66b4059c3790faf444c78f935",
+      "reference_bytes": 662444,
+      "reference_text": "I've been sitting at this microphone a lot of years now, and I'll tell you what I've learned. Most nights nothing happens. A truck goes by. The wind picks up. Somebody calls to say good night. And that's plenty. That's a good night.",
+      "instruct": "male, elderly, low pitch, american accent",
+      "language": "English",
+      "created_utc": "2026-11-17T21:25:24.600283+00:00",
+      "human_listened": false
+    }
+  }
+}
