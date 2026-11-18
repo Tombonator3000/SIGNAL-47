@@ -9,6 +9,7 @@
 #include "S47NightRhythm.h"
 #include "S47NightTiers.h"
 #include "S47Rhythm.h"
+#include "S47Taken.h"
 
 namespace S47CloseEncounter
 {
@@ -97,8 +98,14 @@ float TakingShare(int32 Night)
  return W<=1?.25f:W==2?.35f:W==3?.45f:.55f;
 }
 bool TakingNight(int32 Seed,int32 Night){return FS47NightRhythm::Roll(Seed,Night,0x43453454u)<TakingShare(Night);}
-bool TakingMay(int32 Night,double H){return KindMay(EKind::CE4,Night,H);}
-bool LightTakes(int32 Seed,int32 Night,double H,bool bProvoked){return TakingMay(Night,H)&&(bProvoked||TakingNight(Seed,Night));}
+bool EarlyTaking(int32 Seed,int32 Night){return FS47NightRhythm::Roll(Seed,Night,0x43453445u)<EarlyShare;}
+bool TakingMay(int32 Seed,int32 Night,double H)
+{
+ if(Night<LateNight||H>=LateUntil)return false;
+ if(H>=LateHour)return true;
+ return TakingNight(Seed,Night)&&EarlyTaking(Seed,Night);
+}
+bool LightTakes(int32 Seed,int32 Night,double H,bool bProvoked){return TakingMay(Seed,Night,H)&&(bProvoked||TakingNight(Seed,Night));}
 
 bool ReplyMay(int32 Night,double H,bool bTried,FString* Why)
 {
@@ -147,7 +154,7 @@ FNight DrawNight(const FS47Rhythm& R,int32 Seed,int32 Night)
   if(K!=EKind::None)N.bKinds[uint8(K)]=true;
   const bool bLate=K>=EKind::CE3||CanTake(KV.Key);
   if(bLate&&(N.EarliestLate<0||KV.Value<N.EarliestLate))N.EarliestLate=KV.Value;
-  if(CanTake(KV.Key)&&bTakes&&TakingMay(Night,KV.Value))N.bKinds[uint8(EKind::CE4)]=true;
+  if(CanTake(KV.Key)&&bTakes&&TakingMay(Seed,Night,KV.Value))N.bKinds[uint8(EKind::CE4)]=true;
  }
  N.bKinds[uint8(EKind::CE5)]=ReplyMay(Night,23.,false);
  return N;
@@ -181,7 +188,7 @@ bool SelfTest(TArray<FString>& Lines)
  Check(PayBonus(EKind::None)==0&&PayBonus(EKind::CE1)==0&&PayBonus(EKind::CE1)<=PayBonus(EKind::CE2)&&PayBonus(EKind::CE2)<PayBonus(EKind::CE3)&&PayBonus(EKind::CE3)<=PayBonus(EKind::CE4)&&PayBonus(EKind::CE5)>=PayBonus(EKind::CE3)
   &&FS47FreeformSession::FieldRecordPay+PayBonus(EKind::CE4)<FS47FreeformSession::SideCap,TEXT("a higher kind is worth a little more at OPS, never a week's field allowance in one record"));
  // The gates by themselves.
- Check(!TakingMay(4,25.)&&!TakingMay(5,21.9)&&TakingMay(5,22.)&&TakingMay(20,27.)&&!TakingMay(20,30.5)&&!LightTakes(1,4,25.,true)&&LightTakes(1,6,23.,true)
+ Check(!TakingMay(1,4,25.)&&TakingMay(1,5,22.)&&TakingMay(1,20,27.)&&!TakingMay(1,20,30.5)&&!LightTakes(1,4,25.,true)&&LightTakes(1,6,23.,true)
   &&!ReplyMay(4,23.,false)&&!ReplyMay(5,21.5,false)&&!ReplyMay(6,23.,true)&&ReplyMay(5,22.5,false)&&KindMay(EKind::CE1,1,20.)&&!KindMay(EKind::CE3,9,21.)&&!KindMay(EKind::None,9,23.),
   TEXT("CE-3, CE-4 and CE-5 only from night 5 and from 22:00; a provoked night opens the light's taking; once a night for an answer"));
  {
@@ -195,6 +202,18 @@ bool SelfTest(TArray<FString>& Lines)
    if(S47NightTiers::WeekOf(Night)==4){++NW4;TakeW4+=TakingNight(Seed,Night);}
   }
   const float T=float(TakeN)/N,A=float(Ans)/N,L=float(Lit)/N,T1=float(TakeW1)/FMath::Max(1,NW1),T4=float(TakeW4)/FMath::Max(1,NW4);
+  // Before 22:00: never on nights 1 to 4; on the share EarlyShare of taking nights (about one in five), and on no other night.
+  int32 EarlyNights=0,EarlyOk=0,TakeNights=0,EarlyBad=0;
+  for(int32 Seed=1;Seed<=400;++Seed)for(int32 Night=1;Night<=30;++Night)
+  {
+   bool bAny=false;for(double H=19.;H<22.;H+=.25)bAny|=TakingMay(Seed,Night,H);
+   if(Night<LateNight){EarlyBad+=bAny;for(double H=22.;H<30.;H+=.5)EarlyBad+=TakingMay(Seed,Night,H);continue;}
+   if(bAny&&!TakingNight(Seed,Night))++EarlyBad;
+   if(TakingNight(Seed,Night)){++TakeNights;EarlyOk+=bAny;}
+   EarlyNights+=bAny;
+  }
+  const float E=float(EarlyOk)/FMath::Max(1,TakeNights),EAll=float(EarlyNights)/FMath::Max(1,N);
+  Check(EarlyBad==0&&E>.1f&&E<.28f&&EAll<.15f,FString::Printf(TEXT("a taking before 22:00 is rare: on %.2f of taking nights (%.2f of all nights from night 5), never on nights 1 to 4 at any hour, never off a taking night (%d wrong)"),E,EAll,EarlyBad));
   Check(Early==0&&T>.25f&&T<.6f&&T1<T4&&A>.3f&&A<.65f&&L>A,FString::Printf(TEXT("from night 5 a taking night %.2f of nights (week one %.2f, week four %.2f), the calibration line answers %.2f, the lights %.2f; nothing before night 5"),T,T1,T4,A,L));
  }
  {
@@ -217,6 +236,19 @@ bool SelfTest(TArray<FString>& Lines)
   Check(Bad==0&&CalmBad==0&&C1>.15f&&C2>.3f&&C3>.03f&&C3<.8f&&C4>0.f&&C4<C3&&C4<C1&&C4<C2&&C3<C2,
    FString::Printf(TEXT("the planner's month (48 games, 30 nights): CE-1 %.2f, CE-2 %.2f of nights; from night 5 CE-3 %.2f, CE-4 %.2f; the earliest CE-3/CE-4 shape at %s; none before night 5 or 22:00 (%d wrong), none on a calm night (%d)"),
     C1,C2,C3,C4,Earliest<99?*FString::Printf(TEXT("%.2f h"),Earliest):TEXT("none"),Bad,CalmBad));
+  // Week four's county slot at dark (19:30): a CE-3/CE-4 shape held to 22:00, and the build-up's hour (FirstAt, PlanTonight's LeadHour)
+  // the earliest hour really planned, so that the dogs and the animals lead to something.
+  int32 Planned=0,LeadBad=0;
+  for(int32 Seed=1;Seed<=300;++Seed)
+  {
+   TMap<FString,double> P;double First=19.5;
+   if(!FS47Happenings::DrawShapes(&R,Seed,24,26.,19.5,true,P,&First))continue;
+   ++Planned;double Min=99;bool bEarlyShape=false;
+   for(const auto& KV:P){Min=FMath::Min(Min,KV.Value);if((OfEvent(KV.Key)>=EKind::CE3||CanTake(KV.Key))&&KV.Value<LateHour)bEarlyShape=true;}
+   const bool bOnlyLate=!P.Contains(TEXT("hitchhiker"))&&!P.Contains(TEXT("cb_echo"));
+   LeadBad+=bEarlyShape||First!=Min||FMath::Min(26.,First)!=Min||(bOnlyLate&&First<LateHour);
+  }
+  Check(Planned>0&&LeadBad==0,FString::Printf(TEXT("a shape held to 22:00 moves the night's build-up with it: the leads point at the earliest shape really planned (%d nights, %d wrong)"),Planned,LeadBad));
  }
  return OK;
 }
@@ -331,6 +363,32 @@ bool FS47FreeformSession::CloseEncounterSelfTest(TArray<FString>& Lines)
   const bool bNoTake=!S.ReplyWhy().IsEmpty()&&!S.SendBackTake()&&!S.TriedReplyTonight();
   Check(bNoTake,TEXT("SEND BACK waits for a retained unusual take, and keeps nothing when refused"));
   S.Stop();
+ }
+ {
+  // Every way into a taking asks the one gate (FS47Taken::Gate): on night 4 at 23:30 Begin, BeginOver and TakeNow are each refused by
+  // it; a forced (F10) start is not. On night 6 at 23:30 the gate lets each through (they stop later, on the missing world).
+  FS47FreeformSession S(nullptr);S.Begin(nullptr);S.Tutorial=0;S.TestLiveRules();
+  FS47Taken Tk(nullptr);Tk.GateSession=&S;
+  S.WorldClock=At(4,23.5);S.DayNumber=4;
+  Tk.Begin(ES47Taker::Roswell,TEXT("a test"));Tk.BeginOver(ES47Taker::Roswell,TEXT("a test"),FVector::ZeroVector);Tk.TakeNow(ES47Taker::Tall,TEXT("a test"));
+  const bool bEarly=Tk.GateAsked==3&&Tk.GateRefused==3;
+  Tk.BeginOver(ES47Taker::Roswell,TEXT("a test"),FVector::ZeroVector,true);Tk.TakeNow(ES47Taker::Tall,TEXT("a test"),true);
+  const bool bForced=Tk.GateAsked==5&&Tk.GateRefused==3;
+  S.WorldClock=At(6,23.5);S.DayNumber=6;
+  Tk.Begin(ES47Taker::Roswell,TEXT("a test"));Tk.BeginOver(ES47Taker::Roswell,TEXT("a test"),FVector::ZeroVector);Tk.TakeNow(ES47Taker::Tall,TEXT("a test"));
+  const bool bLate=Tk.GateAsked==8&&Tk.GateRefused==3;
+  // At 20:00 on night 6 only an early taking night's gate opens.
+  S.WorldClock=At(6,20.);
+  Tk.Begin(ES47Taker::Roswell,TEXT("a test"));
+  const bool bEvening=(Tk.GateRefused==3)==TakingMay(S.Seed(),6,20.);
+  Check(bEarly&&bForced&&bLate&&bEvening,FString::Printf(TEXT("every taking path (Begin, BeginOver, TakeNow) asks the one gate: refused on night 4, open on night 6 at 23:30, at 20:00 only on an early taking night; F10's forced start passes (asked %d, refused %d)"),Tk.GateAsked,Tk.GateRefused));
+  Tk.GateSession=nullptr;S.Stop();
+ }
+ {
+  // CE-5 pays once: the answer is the paid record, and a photograph of it is not a second claim (no subject to show for it at OPS).
+  const FVector2D Mid(.5,.5);const TArray<TPair<FString,FVector2D>> Lander={{NightReadTarget,Mid},{FString(NightTarget)+TEXT("lander"),Mid}};
+  Check(!NightSubjectShown(LightsKey(6),Lander)&&!NightSubjectShown(ReplyKey(6),Lander)&&NightSubjectShown(TEXT("dish_lights_d6"),Lander),
+   TEXT("an answer to the player's signal is paid once, as its record: a photograph of the lights pays for the lights' own record, never the answer again"));
  }
  return OK;
 }

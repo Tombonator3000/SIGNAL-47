@@ -2217,12 +2217,14 @@ void FS47Happenings::PlanTonight(int32 Night)
   // LOOP-R13A (6): on the big night its own chain owns the dogs and the animals (BigLead, below): the four shapes wait for another
   // night rather than come with no lead of their own.
   const bool bBigTonight=BigNight==0&&BigWakes(Night);
-  const bool bOutShape=!bBigTonight&&DrawShapes(M->Rhythm.Get(),Seed,Night,DangerAt,DangerOut,bEcho,Plan); // CLOSE-ENCOUNTERS-20261118
+  double ShapeAt=DangerOut;
+  const bool bOutShape=!bBigTonight&&DrawShapes(M->Rhythm.Get(),Seed,Night,DangerAt,DangerOut,bEcho,Plan,&ShapeAt); // CLOSE-ENCOUNTERS-20261118
   // The night leads up to it, closer each time: the dogs go quiet, then the animals run past (a chain on one night, as the critics
   // asked). Where the player cannot hear them they give their place to what fits (StepSwap).
-  LeadAt=LeadHour(DangerAt,DangerOut,bOutShape);
+  // CLOSE-ENCOUNTERS-20261118: to the hour the shapes were really planned at (a CE-3/CE-4 shape is held to 22:00), not the county's raw one.
+  LeadAt=LeadHour(DangerAt,ShapeAt,bOutShape);
   // LOOP-R13A (3): drawn at the slot's SARO hour; StepLeadsWhere moves them to the county's sooner one while the player is out there.
-  DangerOutAt=DangerOut;LeadOutAt=bOutShape?DangerOut:-1;bLeadAway=false;
+  DangerOutAt=DangerOut;LeadOutAt=bOutShape?ShapeAt:-1;bLeadAway=false;
   DangerLead(Plan,Leads,DangerAt,Night);
   bLeadsMove=Leads.Num()>0&&!bBigTonight;
  }
@@ -2290,7 +2292,7 @@ void FS47Happenings::DrawPlain(const FS47Rhythm* R,int32 Seed,int32 Night,bool b
  // night keeps to the ones that are only heard (no lights, no marks left out there).
  for(const FPlaceDef& Def:PlaceDefs())if(!bCalm||Def.bCalm)Draw(Def.Id,PlaceSalt(Def.Id),Def.FromDay,Def.Usual,Def.From,Def.Span);
 }
-bool FS47Happenings::DrawShapes(const FS47Rhythm* R,int32 Seed,int32 Night,double At,double Out,bool bEcho,TMap<FString,double>& Into)
+bool FS47Happenings::DrawShapes(const FS47Rhythm* R,int32 Seed,int32 Night,double At,double Out,bool bEcho,TMap<FString,double>& Into,double* FirstAt)
 {
  if(At<=0)return false;
  bool bOutShape=false;
@@ -2312,6 +2314,7 @@ bool FS47Happenings::DrawShapes(const FS47Rhythm* R,int32 Seed,int32 Night,doubl
     if(Night<S47CloseEncounter::LateNight)continue;
     H=FMath::Max(H,S47CloseEncounter::LateHour);
    }
+   if(FirstAt&&(!bOutShape||H<*FirstAt))*FirstAt=H;
    Into.Add(Id,H);bOutShape=true;
   }
  }
@@ -2699,7 +2702,7 @@ void FS47Happenings::StepWatch()
  // CLOSE-ENCOUNTERS-20261118 (CE-4, the rarest): the light takes only on a taking night, or when they have been provoked (their attention
  // at its visit level, an answer tonight); otherwise it goes up and away, as when the rules would not have it.
  const bool bTakes=Now.bForced||S47CloseEncounter::LightTakes(F->Seed(),FS47FreeformSession::NightOf(F->Clock()),NightHour(F->Clock()),F->Provoked());
- if(bTakes&&F->Taken->BeginOver(ES47Taker::Roswell,Now.Title.IsEmpty()?FString(TEXT("the road")):Now.Title,Above))
+ if(bTakes&&F->Taken->BeginOver(ES47Taker::Roswell,Now.Title.IsEmpty()?FString(TEXT("the road")):Now.Title,Above,Now.bForced))
  {
   Now.Stage=8;
   UE_LOG(LogS47Happen,Display,TEXT("S47: happening %s: out on foot under it, the light comes down"),*Now.Id);

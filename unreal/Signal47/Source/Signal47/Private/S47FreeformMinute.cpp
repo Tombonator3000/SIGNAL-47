@@ -130,7 +130,7 @@ namespace S47FreeformMinuteLocal
   {TEXT("clock_ahead"),TEXT("")},{TEXT("cb_empty"),TEXT("")},{TEXT("cb_wrong"),TEXT("")},{TEXT("landing_logged"),TEXT("")},{TEXT("blackout"),TEXT("")},
   {TEXT("array_burst"),TEXT("")},{TEXT("hood_warm"),TEXT("")},{TEXT("dogs_hush"),TEXT("")},{TEXT("geiger_landing"),TEXT("")},{TEXT("geiger_trace"),TEXT("")},
   {TEXT("geiger_sample"),TEXT("")},{TEXT("school_swing"),TEXT("")},{TEXT("bay_door"),TEXT("")},{TEXT("answer"),TEXT("")},
-  {TEXT("reply"),TEXT("")},{TEXT("lights_back"),TEXT("lander")}}; // CLOSE-ENCOUNTERS-20261118 (CE-5)
+  {TEXT("reply"),TEXT("")},{TEXT("lights_back"),TEXT("")}}; // CLOSE-ENCOUNTERS-20261118 (CE-5): the answer is itself the paid record (FS47FreeformSession::AnswerLights), never paid again by photograph
  const TCHAR* NightSubjectsOf(const FString& Kind)
  {
   for(const auto& R:NightSubjects)if(Kind==R.Key)return R.Value;

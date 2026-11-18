@@ -42,8 +42,12 @@ namespace S47CloseEncounter
  // CE-4: the share of nights the light over the player on foot may take them (none before LateNight), and tonight's, from the seed.
  SIGNAL47_API float TakingShare(int32 Night);
  SIGNAL47_API bool TakingNight(int32 Seed,int32 Night);
- // Whether a taking may begin now: from LateNight and LateHour always; the light over the player on foot only on a taking night or provoked.
- SIGNAL47_API bool TakingMay(int32 Night,double NightHour);
+ // The one gate every taking asks (FS47Taken::Gate: Begin, BeginOver, TakeNow): never on nights 1 to 4; from 22:00 to 06:00 always;
+ // before 22:00 rare (Tom, NEAR-CONTACT-20261117): only on a taking night that is also an early one (EarlyShare of them, by the seed).
+ inline constexpr float EarlyShare=.18f;
+ SIGNAL47_API bool EarlyTaking(int32 Seed,int32 Night);
+ SIGNAL47_API bool TakingMay(int32 Seed,int32 Night,double NightHour);
+ // The light over the player on foot (FS47Happenings::StepWatch), beyond the gate: only on a taking night or provoked.
  SIGNAL47_API bool LightTakes(int32 Seed,int32 Night,double NightHour,bool bProvoked);
  // CE-5. Once a night (bTriedTonight: an answer or a silence is on the record tonight), from LateNight and LateHour. Why: the refusal.
  SIGNAL47_API bool ReplyMay(int32 Night,double NightHour,bool bTriedTonight,FString* Why=nullptr);

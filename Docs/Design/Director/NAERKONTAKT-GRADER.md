@@ -36,14 +36,15 @@ Ingen ny hendelse. Klassifiseringen legges over nattens egne rapporter (`S47Clos
 - **Feltrapporten** får en linje under observasjonen: `CLASSIFICATION` og Hyneks ene setning.
 - **OPS:** kvitteringen for et nattbilde sier graden. Høyere grad gir litt mer, alltid innenfor ukas felttak ($60): CE-1 +0, CE-2 +1, CE-3 +3, CE-4 +4, CE-5 +4 på toppen av $8.
 - **CE-4 er sjeldnest:** lyset over spilleren til fots (bilen i lyset, skikkelsen nær) tar bare på en «tatt-natt» (fra frøet: 25 % natt 5–7, 35 % uke 2, 45 % uke 3, 55 % uke 4), eller når spilleren har provosert dem (oppmerksomhet på besøksnivå, eller CE-5 i natt). Ellers løfter lyset seg og drar, som før når reglene sa nei.
-- **Ingen blir tatt før natt 5 eller før 22:00** (FS47Taken::RulesAllow). Faresjablongene som kan gi CE-3/CE-4 (`figure_near`, `car_light`) planlegges aldri før natt 5 eller 22:00, heller ikke i fylkets tidligere timer.
+- **Én port for all bortføring** (FS47Taken::Gate, spurt av Begin, BeginOver og TakeNow): aldri natt 1–4; fra 22:00 til 06:00 alltid; før 22:00 sjelden, bare på en tatt-natt som også er tidlig (18 % av tatt-nettene). Avvist ender møtet som en skrekk uten bortføring (gårdsbesøket går, døra holder, besøket ved SARO holder og går, bilen i lyset er bare en parkert bil). F10 og tester med tvang går forbi porten.
+- Faresjablongene som kan gi CE-3/CE-4 (`figure_near`, `car_light`) planlegges aldri før natt 5 eller 22:00, heller ikke i fylkets tidligere timer; hundene og dyrene leder fram til timen de faktisk er planlagt.
 - **Rolige netter er rolige:** ingenting her legger til en hendelse.
 
 ## CE-5: spilleren svarer
 
 Én regel for spilleren: «You can answer them. They may answer back, and they will know where you are.»
 
-- **Kalibreringslinja:** på spoleopptakeren (REEL DECK) sender SEND BACK et beholdt uvanlig opptak ut igjen på samme frekvens. Av og til kommer bare sus. Av og til kommer det et svar: samme tikk, samme mellomrom, langsommere. Svaret er egen rapport (`reply_d*`), logges på antennens logg (samme minutt), og betales én gang ved OPS.
+- **Kalibreringslinja:** på spoleopptakeren (REEL DECK) sender SEND BACK et beholdt uvanlig opptak ut igjen på samme frekvens. Av og til kommer bare sus. Av og til kommer det et svar: samme tikk, samme mellomrom, langsommere. Svaret er egen rapport (`reply_d*`), logges på antennens logg (samme minutt), og betales én gang ved OPS. Et svar betales som rapport, aldri igjen som foto.
 - **Lyssignal:** når lys henger over et sted (antennene, en landing) og spilleren blinker med lykta 2–6 ganger og venter, kan lyset blinke samme antall tilbake. Eget mønster: antallet spilleren selv valgte. Aldri femtonemotivet eller noe fra filmen.
 - **Regler:** bare fra natt 5 og etter 22:00, høyst én gang per natt (svar eller stillhet teller). Hvert forsøk gir +20 oppmerksomhet og åpner natta for å bli tatt, så CE-3/CE-4 blir mer sannsynlig samme natt.
 - **Dale** advarer første gang: «Whatever you just did, don't do it again. You don't wave at a thing like that.» (Bare tekst. Skal få Dales egen stemme senere: `dale_ce5_warn`.)
@@ -52,4 +53,4 @@ Ingen ny hendelse. Klassifiseringen legges over nattens egne rapporter (`S47Clos
 
 - Lyssignal med billysene er ikke koblet (bilen har ingen blinkebryter å lese). Bare lykta teller nå.
 - Dale reagerer ikke på hver grad, bare på CE-5.
-- Gårdsbesøket kan fortsatt komme før 22:00 på sine sjeldne tidlige netter (NEAR-CONTACT-20261117); det tar ingen før 22:00.
+- Gårdsbesøket kan fortsatt komme før 22:00 på sine sjeldne tidlige netter (NEAR-CONTACT-20261117); det tar bare noen da på en tidlig tatt-natt.

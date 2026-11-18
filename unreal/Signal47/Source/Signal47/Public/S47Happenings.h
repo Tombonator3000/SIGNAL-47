@@ -134,7 +134,8 @@ public:
  // DrawShapes: the night's one danger slot's shapes, at the slot's hour (Out, the county's, when it has one; else At), and never a
  // shape that can show one of them or take the player (CE-3, CE-4) before S47CloseEncounter::LateHour. True: a shape was planned.
  static void DrawPlain(const class FS47Rhythm* R,int32 Seed,int32 Night,bool bCalm,bool bNoLanding,TMap<FString,double>& Out);
- static bool DrawShapes(const class FS47Rhythm* R,int32 Seed,int32 Night,double At,double Out,bool bEcho,TMap<FString,double>& Into);
+ // FirstAt: the earliest hour a shape was planned at (the build-up leads to it, PlanTonight), untouched when none.
+ static bool DrawShapes(const class FS47Rhythm* R,int32 Seed,int32 Night,double At,double Out,bool bEcho,TMap<FString,double>& Into,double* FirstAt=nullptr);
  // A record one of these leaves (FS47FreeformCases, FieldRecordKept, the 30-day assessment). Humour and pay are not.
  static bool IsNightFinding(const FString& Id);
  // Its kind, for counting kinds: "cattle_ring_d4" -> "cattle_ring".
