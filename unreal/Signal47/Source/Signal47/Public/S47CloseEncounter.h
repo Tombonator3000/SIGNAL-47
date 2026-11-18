@@ -2,6 +2,7 @@
 #include "CoreMinimal.h"
 
 class FS47Rhythm;
+class FS47TruckLamp;
 
 // CLOSE-ENCOUNTERS-20261118 (Tom, 18 November: «Legg til forskjellige typer nærkontakter: 1,2,3,4 grad, les hvordan det kategoriseres»;
 // CE5 approved the same day). Docs/Design/Director/NAERKONTAKT-GRADER.md. Hynek's scale (The UFO Experience, 1972; the fourth kind added
@@ -77,9 +78,16 @@ namespace S47CloseEncounter
  struct SIGNAL47_API FSignalCount
  {
   int32 Flashes=0;double Last=-1;bool bWas=false;
+  // The spotlight's own edge: only an F (Switches changed) lights a flash; lit again by itself (a stall over, the cab entered again
+  // with it left on, the truck swung onto the lights) it is held as already lit, not a flash.
+  int32 SpotSwitches=0;bool bSpotWas=false;
   void Reset(bool bLamp){Flashes=0;bWas=bLamp;}
+  void Track(bool bFlashlight,bool bSpotLit,int32 Switches);
   int32 Step(bool bLamp,double T);
  };
+ // One step of the light signal's lamp (FS47Happenings::StepSignal): the flashlight, the truck spotlight (shining and aimed at At),
+ // their lights there (bLights); the pattern when one ends, else 0.
+ SIGNAL47_API int32 SignalStep(FSignalCount& C,bool bFlashlight,const FS47TruckLamp* Spot,const FVector& At,bool bLights,double T);
  SIGNAL47_API FString ReplyKey(int32 Night);       // "reply_d<n>": the answer on the calibration line (a night record)
  SIGNAL47_API FString ReplyNoneKey(int32 Night);   // "reply_none_d<n>": sent, nothing came back (a notebook line, no field record)
  SIGNAL47_API FString LightsKey(int32 Night);      // "lights_back_d<n>": the lights flashed the pattern back (a night record)

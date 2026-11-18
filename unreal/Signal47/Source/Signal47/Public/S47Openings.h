@@ -6,6 +6,7 @@ class US47Main;
 class AS47Web;
 class USpotLightComponent;
 class UPointLightComponent;
+class FS47DriveController;
 
 // Freeform only: what the station can get hold of as it goes on (Tom, 7 November). Each stands at OPS with its price and what it
 // waits for, is saved by name, and an older save simply has none. Prices are low against $60 a day, on purpose.
@@ -47,8 +48,18 @@ public:
  // world, S47CloseEncounter::SpotAims): the light signal at their lights counts it (FS47Happenings::StepSignal).
  bool Shining() const;
  bool Aims(const FVector& At) const;
+ // Each F that switched it (on or off): the light signal counts a flash only on one (S47CloseEncounter::FSignalCount::Track), never
+ // when it comes back lit by itself (the engine started again after a stall, the cab entered again with it left on).
+ int32 Switches() const{return Toggles;}
  bool LitTonight(int32 Night) const{return LitNight==Night;}
+ // The self-test's truck (S47CloseEncounter::SelfTest): the cab, the kit and the driving without a game.
+ struct FTestTruck{const FS47DriveController* Cab=nullptr;bool bKit=false,bDriving=false;};
+ const FTestTruck* TestTruck=nullptr;
 private:
+ bool Kit() const;
+ bool Driven() const;
+ const FS47DriveController* Cab() const;
+ int32 Toggles=0;
  US47Main* M=nullptr;
  TWeakObjectPtr<USpotLightComponent> Lamp;
  TWeakObjectPtr<AS47Web> Scene;

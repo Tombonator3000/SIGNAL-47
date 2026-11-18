@@ -133,23 +133,26 @@ void FS47TruckLamp::Stop()
  bOn=false;
  if(!IsEngineExitRequested()&&!IsGarbageCollecting())if(auto* L=Lamp.Get())L->SetVisibility(false);
 }
+bool FS47TruckLamp::Kit() const{return TestTruck?TestTruck->bKit:M&&M->Freeform&&M->Freeform->HasKit(TEXT("spotlight"));}
+bool FS47TruckLamp::Driven() const{return TestTruck?TestTruck->bDriving:M&&M->World&&M->World->bDriving;}
+const FS47DriveController* FS47TruckLamp::Cab() const{return TestTruck?TestTruck->Cab:M&&M->World?M->World->CabDrive():nullptr;}
 bool FS47TruckLamp::Toggle()
 {
- if(!M||!M->Freeform||!M->Freeform->HasKit(TEXT("spotlight"))||!M->World||!M->World->bDriving)return false;
- bOn=!bOn;
- if(M->Audio)M->Audio->Sfx(TEXT("click"),FS47Sound{.Gain=.5f});
+ if(!Kit()||!Driven())return false;
+ bOn=!bOn;++Toggles;
+ if(M&&M->Audio)M->Audio->Sfx(TEXT("click"),FS47Sound{.Gain=.5f});
  UE_LOG(LogTemp,Display,TEXT("S47: truck spotlight %s"),bOn?TEXT("on"):TEXT("off"));
  return true;
 }
 bool FS47TruckLamp::Shining() const
 {
- if(!bOn||!M||!M->Freeform||!M->Freeform->HasKit(TEXT("spotlight"))||!M->World||!M->World->bDriving)return false;
- const auto* D=M->World->CabDrive();
+ if(!bOn||!Kit()||!Driven())return false;
+ const auto* D=Cab();
  return D&&D->bEngine;
 }
 bool FS47TruckLamp::Aims(const FVector& At) const
 {
- const auto* D=M&&M->World?M->World->CabDrive():nullptr;
+ const auto* D=Cab();
  if(!D)return false;
  return S47CloseEncounter::SpotAims(D->Pos+FVector(0,1.9,0),FVector(-FMath::Sin(D->Heading),0,-FMath::Cos(D->Heading)),At);
 }

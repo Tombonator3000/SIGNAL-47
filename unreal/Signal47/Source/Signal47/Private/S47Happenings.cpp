@@ -7565,11 +7565,6 @@ void FS47Happenings::StepSignal()
   return;
  }
  // SPOTLIGHT-CE5-20261118: or the truck's hand spotlight, shining from the cab and pointed roughly at the lights (S47CloseEncounter::SpotAims)
- const FS47TruckLamp* Spot=M->Freeform->TruckLamp.Get();
- const bool bSpot=Spot&&Spot->Shining();
- const bool bLamp=S47CloseEncounter::SignalLamp(M->Night&&M->Night->Flashlight&&M->Night->Flashlight->bOn,bSpot,bSpot&&Spot->Aims(Now.At));
- const bool bLights=LightsSignal();
- if(!bLights){Signal.Reset(bLamp);return;}
- if(const int32 Flashes=Signal.Step(bLamp,M->T))
+ if(const int32 Flashes=S47CloseEncounter::SignalStep(Signal,M->Night&&M->Night->Flashlight&&M->Night->Flashlight->bOn,M->Freeform->TruckLamp.Get(),Now.At,LightsSignal(),M->T))
   if(M->Freeform->AnswerLights(Flashes,Now.Title.IsEmpty()?FString(TEXT("the lights")):Now.Title)){SignalBack=Flashes*2;SignalNext=M->T+1.2;}
 }
