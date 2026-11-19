@@ -59,7 +59,27 @@ Hver milepæl er ferdig når Tom har spilt den, en ny kritiker ikke finner alvor
 
 ## Spillsystemer, saker og hendelser
 
-- [ ] **ALIEN-AI:** fiende-AI-en lages som felles modul som både INVASION og Freeform bruker (bevegelse, jakt, mål, skade), i stedet for to varianter. Ikke startet.
+- [ ] **ALIEN-AI:** fiende-AI-en lages som felles modul som både INVASION og Freeform bruker (bevegelse, jakt, mål, skade), i stedet for to varianter. Codex' gjennomgang 19. nov står i `Docs/Design/World/AlienAI` (LAERDOM, ANALYSE, FELLES_AI_ARKITEKTUR, ALIENPROFILER).
+  - **Første steg:** risikoprøvene derfra:
+    - samme seed med bare skjult spillerposisjon endret;
+    - to lyder samtidig, ulikt skjermet;
+    - to skjulte ruter med samme observasjoner.
+  - **Deretter:**
+    - én beslutningseier per figur;
+    - profiler som skiller seg på mål, ikke bare på aggresjon.
+  - **Senere:** erfaringslæring og lokal mini-LLM, hver for seg.
+- [ ] **REFACTOR-20261119: rydding og refaktorering** etter [DECISIONS](DECISIONS.md) 19. nov. Plan i skiver: `~/scratch-bm/refactor-20261119/PLAN.md`.
+  - Rekkefølge:
+    1. komprimere rå WAV;
+    2. pakke bare de Licensed-mappene som brukes;
+    3. ubrukte funksjoner og uregistrerte selvtester;
+    4. prøver som aldri kjøres;
+    5. gamle brytere;
+    6. de gamle bybyggene og V1-dineren og -Alderete etter at V2 står som standard;
+    7. Story-prøvene;
+    8. Story-koden (strømmen til SARO-annekset flyttes først);
+    9. dele `S47Freeform.cpp` og `S47Happenings.cpp`, og flytte prøvene til en utviklermodul.
+  - Hver skive: rask gate og normalreise på siste bygg.
 - [ ] **PLASTER-CAST-20261114 (→ M3): gipsavstøpning av spor.** Gips fra byen støpes i ferske fotspor, herder og blir bevis i mappa (`S47PlasterCast`, d74). **Mangler:** kuspor å støpe i.
 - [ ] **WORLD-LIFE-20261114 (→ M4, M6): mer liv i verden.** Ikke startet. Tom 14. november: dyreliv (kaniner, hare, prærieulv om natta, fugler i skumringen, kveg på gårdene, flaggermus ved lysene) og biler i Caliche som står på nye steder fra dag til dag (dineren, bensinstasjonen, hjemmene; noen borte når folk er borte). Gjenbruk de frie modellene (`~/Assets/signal47-free`) og Rocketbox-fuglene om de vurderes; ingen rippede modeller.
 - [ ] **FIX10-2 Nødaggregat og SARO-historie:** generatoren får funksjon ved strømbrudd. Tom vurderer også om stasjonsfilene 01 og 03 sier Hessdalen-sammenligningen for rett ut.
@@ -101,7 +121,14 @@ Hver milepæl er ferdig når Tom har spilt den, en ny kritiker ikke finner alvor
 - [ ] **MOTHS-SAME-20261115 (→ M6):** møllene er ikke bekreftet på bilde. Alle utelys bruker `NS_S47_Insects`, og loggen viser svermer på, men synligheten må Tom se (for små på avstand i bildeprøven).
 - [ ] **WAVES-MENU-20261115:** «WAVES (DEV)» på startmenyen er ferdig i d74 og venter på Toms test (60 s uten inndata ga ingen bølgelinje i loggen i pakken).
 - [ ] **FLERNATT-LENGRE-20261115:** flernattsprøven nådde bare 23 av 60 netter på to timer; kjør lengre.
-- [ ] **TOWN-REMODEL-20261112 (→ M4, M6): bybyggene etter byggespesifikasjonene fra 12. november.** Tom 18. nov: «feed er knapt bygd bygning og de andre bygningene skulle også bli remodellert». I dag finnes bare fasade og butikk/foajé (gamle TB2-blokker, `Tools/townbuildings/tb2`). Bygg etter spesifikasjonene og byggeregelen (undersøkelse, sniking, flukt via alternative ruter): [Feed & Seed](../Design/World/FeedStore/BYGGESPESIFIKASJON.md) (16 × 20 m, butikk, kontor, pakkerom, fôrlager, lastemottak), [sheriff/dispatch](../Design/World/SheriffDispatch/BYGGESPESIFIKASJON.md), [1420 AM med studio og kontrollrom](../Design/World/Radio1420AM/BYGGESPESIFIKASJON.md) og [Plaza-kinoens sal](../Design/World/PlazaCinema/02-claude-unreal-build-spec.md). Rekkefølge etter [STEDER_MODELLER](../Design/World/STEDER_MODELLER_20261113.md) punkt 7: kino og radiostudio først, så Feed & Seed og sheriff. Bensinstasjonens «FILM COUNTER / CALICHE DRUG PHOTO AGENCY» beholdes (Tom 18. nov). Navnet på disken i Feed & Seed-bygget er «Feed & Hardware» i koden; samkjør navnet.
+- [ ] **TOWN-REMODEL-20261112 (→ M4, M6): bybyggene etter byggespesifikasjonene fra 12. november.** Tom 18. nov: «feed er knapt bygd bygning og de andre bygningene skulle også bli remodellert». I dag finnes bare fasade og butikk/foajé (gamle TB2-blokker, `Tools/townbuildings/tb2`). Bygg etter spesifikasjonene og byggeregelen (undersøkelse, sniking, flukt via alternative ruter): [Feed & Seed](../Design/World/FeedStore/BYGGESPESIFIKASJON.md) (16 × 20 m, butikk, kontor, pakkerom, fôrlager, lastemottak), [sheriff/dispatch](../Design/World/SheriffDispatch/BYGGESPESIFIKASJON.md), [1420 AM med studio og kontrollrom](../Design/World/Radio1420AM/BYGGESPESIFIKASJON.md) og [Plaza-kinoens sal](../Design/World/PlazaCinema/02-claude-unreal-build-spec.md). Rekkefølge etter [STEDER_MODELLER](../Design/World/STEDER_MODELLER_20261113.md) punkt 7: kino og radiostudio først, så Feed & Seed og sheriff. Bensinstasjonens «FILM COUNTER / CALICHE DRUG PHOTO AGENCY» beholdes (Tom 18. nov). **Status 19. nov:** alle fire står som standard siden d134; utseenderunder 2–6 og neon, FAB-asfalt og rosa skumring er levert i d135–d143 (se [STATUS](STATUS.md)). Spillerteksten sier Feed & Seed (d139).
+  - **Gjenstår:**
+    - radioreklamen for «Feed and Hardware» (fire replikker) spilles inn på nytt;
+    - skjøtene i bakkeflisene foran radioen;
+    - neonrørene i kinoens LOD2;
+    - motellskiltet har bare én plass;
+    - de gamle bybyggene og `-S47TownRemodelOff` fjernes (DECISIONS 19. nov);
+    - Tom har ikke sett byggene i spillet, bare bildene.
 - [ ] **SCHOOL-V2-20261112 (→ M4, M6): Caliche-skolen etter Toms V2-plan** ([byggespesifikasjon](../Design/World/CalicheSchool_V2/BYGGESPESIFIKASJON_V2.md), byggeregelen i [AGENTS.md](../../AGENTS.md#fast-regel-undersøkelse-sniking-jakt-og-flukt-i-bygg)). Skolen står som `/Game/Free/Town/caliche_school` med materialer, gangsoner, golv i to høyder, taklys, planert tomt og uteområde. Gjenstår: ekte gåtur gjennom alle dører og trappa (også med hovedinngang og hovedtrapp sperret), rekkverk ved trappeåpningen, glass og dørblader, sklie, fototeksturer og hendelser i rommene. Sett i bildene: busk gjennom kjelleren og skrå vegger ved trappa.
 - [ ] **CALICHE-GROUND-20261112 (→ M6): byggene tilpasses bakken, med uteområder.** Mekanismen `S47GroundEdits` er brukt på skolen. Gjenstår: huske (finnes ikke i pakkene) og øvrige bygg i Caliche.
 - [ ] **CHURCH-COLONIAL-20261113 (→ M4, M6): Misjonskirken: Tom ikke fornøyd (18. nov), tas senere.** Restpunkter: vinduene er ugjennomsiktige; ingen skriftestol eller skap; dørbladene er den gamle kirkens blad tilpasset buen; taket er en enkel flat plate; kartarket tegner fortsatt den gamle grunnflaten; den gamle LIGHT01-kontrakten for utelys venter den gamle kirkens lampe og må kjøres med `-S47NoConvent`. [Verktøy og plan](../../unreal/Signal47/Tools/cosmosconvent/README.md).
