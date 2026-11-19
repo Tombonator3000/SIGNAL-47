@@ -28,6 +28,8 @@
 #include "S47MesaRock.h"
 #include "S47Audio.h"
 #include "S47UI.h"
+#include "S47OutsideLight.h"
+#include "S47Taken.h"
 #include "Materials/MaterialInstanceDynamic.h"
 #include "Engine/StaticMesh.h"
 #include "HAL/FileManager.h"
@@ -52,6 +54,13 @@ namespace
  TAutoConsoleVariable<int32> CvBeam(TEXT("s47.eastwing.Beam"),0,TEXT("East Wing: 1 adds the lab's shaped beam (a spot at the first tube, 16 degree cone, 8 m, candela) while the tube is lit. 0: none, as before."));
  TAutoConsoleVariable<float> CvBeamCd(TEXT("s47.eastwing.BeamCd"),120.f,TEXT("East Wing: the lab beam's candela on its axis."));
  TAutoConsoleVariable<float> CvBeamScatter(TEXT("s47.eastwing.BeamScatter"),.8f,TEXT("East Wing: the lab beam's volumetric scattering (0, .4, .8)."));
+ // FOG4-20261119 (FILMLOOK_OPPSKRIFT.md test 1): the engine keeps every local fog volume 10 m off the eye
+ // (r.LocalFogVolume.GlobalStartDistance 1000 cm), and in the East Wing the player is always nearer than that to the room's air. While the
+ // player is inside the wing (under its roof) the start is held at this many cm, given back on the way out. 0: not touched (as before).
+ // It holds with SetByGameOverride as the yard's (S47FarmNight, 150 outside at night) and the massive light's do, and never over the latter.
+ TAutoConsoleVariable<float> CvLabStart(TEXT("s47.eastwing.LabStart"),0.f,TEXT("East Wing: r.LocalFogVolume.GlobalStartDistance in cm while the player is inside the wing (at least 100). 0: not touched, the engine's 1000."));
+ struct FStartHold{bool bHeld=false;float Was=1000.f,Set=0.f;};
+ FStartHold LabStartHold;
  TAutoConsoleVariable<int32> CvLabHaze(TEXT("s47.eastwing.LabHaze"),0,TEXT("East Wing: the lab's haze pocket. 0: as built (.35/.15, scaled ellipsoid). 1: .18/.08, a uniform sphere toward the door."));
  // Exterior wall planes of the exported shell, wall thickness and openings (three.js metres).
  constexpr double X0=20.6,X1=38.6,Z0=-5.5,Z1=5.5,T=.25,H=3.6,Ceil=3.32;
@@ -505,8 +514,13 @@ void FS47EastWing::Build()
     F->SetupAttachment(M->Web->GetRootComponent());F->RegisterComponent();
     F->SetWorldLocation(S47Three::ToUE(FVector((Hz.X0+Hz.X1)*.5,1.6,(Hz.Z0+Hz.Z1)*.5)));
     // Unit volume radius is 500 cm; oversize a little so corners keep some haze.
-    F->SetWorldScale3D(FVector((Hz.X1-Hz.X0)*.12,(Hz.Z1-Hz.Z0)*.12,.42));
-    F->SetRadialFogExtinction(.35f);F->SetHeightFogExtinction(.15f);F->SetHeightFogFalloff(400.f);
+    // FOG4-20261119: a local fog volume must be scaled alike on every axis (Epic; the shader keeps one scale). The lab's is a sphere of
+    // the room's half width (oversized a little, as before), its falloff scaled with it so the air at the ceiling is as thin as it was.
+    // (The store's, calibration's and garage's are left as they were: not looked at in this round.)
+    const bool bLab=FCString::Strcmp(Hz.Name,TEXT("Lab"))==0;
+    const double Wide=(Hz.X1-Hz.X0)*.12;
+    F->SetWorldScale3D(bLab?FVector(Wide):FVector((Hz.X1-Hz.X0)*.12,(Hz.Z1-Hz.Z0)*.12,.42));
+    F->SetRadialFogExtinction(.35f);F->SetHeightFogExtinction(.15f);F->SetHeightFogFalloff(bLab?float(400.*Wide/.42):400.f);
     F->SetFogAlbedo(FLinearColor(.85f,.8f,.7f));F->SetFogPhaseG(.55f);
     Parts.Add(F);
    }
@@ -651,8 +665,32 @@ bool FS47EastWing::Step(float Dt)
      LabHazeShown=Haze;
      const bool bThin=Haze==1;
      F->SetWorldLocation(S47Three::ToUE(bThin?FVector(22.6,1.6,2.2):FVector((20.85+25.925)*.5,1.6,0.)));
-     F->SetWorldScale3D(bThin?FVector(.55):FVector((25.925-20.85)*.12,10.5*.12,.42));
+     // (FOG4: both spheres alike on every axis; as built, the room's half width with the falloff scaled to keep the ceiling as thin)
+     F->SetWorldScale3D(bThin?FVector(.55):FVector((25.925-20.85)*.12));F->SetHeightFogFalloff(bThin?400.f:float(400.*(25.925-20.85)*.12/.42));
      F->SetRadialFogExtinction(bThin?.18f:.35f);F->SetHeightFogExtinction(bThin?.08f:.15f);
+    }
+   }
+   // FOG4: the local fog's start distance while inside the wing (s47.eastwing.LabStart)
+   if(IConsoleVariable* Sd=IConsoleManager::Get().FindConsoleVariable(TEXT("r.LocalFogVolume.GlobalStartDistance")))
+   {
+    const float Want=CvLabStart.GetValueOnGameThread();
+    const FS47Taken* Tk=M->Freeform?M->Freeform->Taken.Get():nullptr;
+    const bool bIn=Want>0.f&&Shown&&M->Player&&!FS47OutsideLight::AnyShown()&&M->Player->Pos.X>X0&&M->Player->Pos.X<X1&&M->Player->Pos.Z>Z0&&M->Player->Pos.Z<Z1&&(!Tk||Tk->Indoors());
+    FStartHold& Hd=LabStartHold;
+    if(bIn)
+    {
+     if(!Hd.bHeld){Hd.bHeld=true;Hd.Was=Sd->GetFloat();}
+     Hd.Set=FMath::Max(100.f,Want);
+     if(!FMath::IsNearlyEqual(Sd->GetFloat(),Hd.Set))Sd->Set(Hd.Set,ECVF_SetByGameOverride);
+    }
+    else if(Hd.bHeld)
+    {
+     // Given back only if it is still ours; out in the yard the yard's own hold (S47FarmNight) takes it at its next look, so a value equal
+     // to the yard's is left to it there.
+     Hd.bHeld=false;
+     static const IConsoleVariable* Yard=IConsoleManager::Get().FindConsoleVariable(TEXT("s47.haze.Start"));
+     const bool bYards=Tk&&!Tk->Indoors()&&Yard&&FMath::IsNearlyEqual(Sd->GetFloat(),Yard->GetFloat());
+     if(FMath::IsNearlyEqual(Sd->GetFloat(),Hd.Set)&&!bYards)Sd->Set(Hd.Was,ECVF_SetByGameOverride);
     }
    }
    if(USceneComponent* Lv=TubeLever.Get()){const FVector Rest=S47Three::ToUE(FVector(22.9,bTubesOn?1.325:1.275,Z1-T-.031));if(!Lv->GetComponentLocation().Equals(Rest,.01))Lv->SetWorldLocation(Rest);} // lever up = on

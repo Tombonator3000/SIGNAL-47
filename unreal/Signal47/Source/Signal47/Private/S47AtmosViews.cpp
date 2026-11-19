@@ -144,22 +144,117 @@ namespace S47AtmosViewsLocal
 		{ TEXT("pk-yard"), TEXT("saro"), 23.5, 21.85, 10.5, 0, 0, true, 9.0, -0.2, 4.0, EKind::Walk, false, false, nullptr },
 		{ TEXT("pk-yard-walk"), TEXT("saro"), 23.5, 9.5, 20, 0, 0, true, 9.5, -0.3, 0, EKind::Walk, false, false, nullptr },
 		{ TEXT("pk-sky-saro"), TEXT("saro"), 23.5, 9.5, 20, 0, 0, true, 9.5, 30.0, -10, EKind::Walk, false, false, nullptr },
+		// FOG4-20261119 (-S47AtmosViewsOnly=f4-1 / f4-2 / f4-3 / f4-4): Docs/Active/Guides/FILMLOOK_OPPSKRIFT.md's tests 1 to 4, all at 02:15.
+		// The game as it is in both halves (as the pk- views), and the OnCmd split at "||": what is before it is set in both halves (the
+		// test's base), what is after it in the on half only. A -ctl view changes nothing (the noise between two pictures of one frame).
+		// 1: the East Wing lab, r.LocalFogVolume.GlobalStartDistance 1000 against 150, the thin pocket and the beam at .4 and .8, tubes at 0
+		{ TEXT("f4-1-ew-yard-s4"), TEXT("saro"), 2.25, 21.85, 10.5, 0, 0, true, 21.85, -0.1, 3.0, EKind::Walk, false, false, TEXT("s47.eastwing.LabHaze 1; s47.eastwing.Beam 1; s47.eastwing.BeamCd 120; s47.eastwing.BeamScatter 0.4; s47.eastwing.TubeScatter 0 || r.LocalFogVolume.GlobalStartDistance 150") },
+		{ TEXT("f4-1-ew-threshold-s4"), TEXT("saro"), 2.25, 21.85, 4.9, 0, 0, true, 24.2, -0.35, -2.5, EKind::Walk, false, false, TEXT("s47.eastwing.LabHaze 1; s47.eastwing.Beam 1; s47.eastwing.BeamCd 120; s47.eastwing.BeamScatter 0.4; s47.eastwing.TubeScatter 0 || r.LocalFogVolume.GlobalStartDistance 150") },
+		{ TEXT("f4-1-ew-bench-s4"), TEXT("saro"), 2.25, 24.2, -2.5, 0, 0, true, 21.85, 0.2, 5.5, EKind::Walk, false, false, TEXT("s47.eastwing.LabHaze 1; s47.eastwing.Beam 1; s47.eastwing.BeamCd 120; s47.eastwing.BeamScatter 0.4; s47.eastwing.TubeScatter 0 || r.LocalFogVolume.GlobalStartDistance 150") },
+		{ TEXT("f4-1-ew-yard-s8"), TEXT("saro"), 2.25, 21.85, 10.5, 0, 0, true, 21.85, -0.1, 3.0, EKind::Walk, false, false, TEXT("s47.eastwing.LabHaze 1; s47.eastwing.Beam 1; s47.eastwing.BeamCd 120; s47.eastwing.BeamScatter 0.8; s47.eastwing.TubeScatter 0 || r.LocalFogVolume.GlobalStartDistance 150") },
+		{ TEXT("f4-1-ew-threshold-s8"), TEXT("saro"), 2.25, 21.85, 4.9, 0, 0, true, 24.2, -0.35, -2.5, EKind::Walk, false, false, TEXT("s47.eastwing.LabHaze 1; s47.eastwing.Beam 1; s47.eastwing.BeamCd 120; s47.eastwing.BeamScatter 0.8; s47.eastwing.TubeScatter 0 || r.LocalFogVolume.GlobalStartDistance 150") },
+		{ TEXT("f4-1-ew-bench-s8"), TEXT("saro"), 2.25, 24.2, -2.5, 0, 0, true, 21.85, 0.2, 5.5, EKind::Walk, false, false, TEXT("s47.eastwing.LabHaze 1; s47.eastwing.Beam 1; s47.eastwing.BeamCd 120; s47.eastwing.BeamScatter 0.8; s47.eastwing.TubeScatter 0 || r.LocalFogVolume.GlobalStartDistance 150") },
+		{ TEXT("f4-1-ew-threshold-built"), TEXT("saro"), 2.25, 21.85, 4.9, 0, 0, true, 24.2, -0.35, -2.5, EKind::Walk, false, false, TEXT("s47.eastwing.Beam 1; s47.eastwing.BeamCd 120; s47.eastwing.BeamScatter 0.4; s47.eastwing.TubeScatter 0 || r.LocalFogVolume.GlobalStartDistance 150") },
+		{ TEXT("f4-1-ew-threshold-ctl"), TEXT("saro"), 2.25, 21.85, 4.9, 0, 0, true, 24.2, -0.35, -2.5, EKind::Walk, false, false, TEXT("s47.eastwing.LabHaze 1; s47.eastwing.Beam 1; s47.eastwing.BeamCd 120; s47.eastwing.BeamScatter 0.4; s47.eastwing.TubeScatter 0 ||") },
+		{ TEXT("f4-1-sky-ew-roof"), TEXT("saro"), 2.25, 21.85, 16.0, 0, 0, true, 21.85, 10.9, 3.0, EKind::Walk, false, false, TEXT("s47.eastwing.LabHaze 1; s47.eastwing.Beam 1; s47.eastwing.BeamCd 120; s47.eastwing.BeamScatter 0.8; s47.eastwing.TubeScatter 0 || r.LocalFogVolume.GlobalStartDistance 150") },
+		{ TEXT("f4-1-sky-yard"), TEXT("saro"), 2.25, 9.5, 20, 0, 0, true, 9.5, 25.2, -10, EKind::Walk, false, false, TEXT("s47.eastwing.LabHaze 1; s47.eastwing.Beam 1; s47.eastwing.BeamCd 120; s47.eastwing.BeamScatter 0.8; s47.eastwing.TubeScatter 0 || r.LocalFogVolume.GlobalStartDistance 150") },
+		{ TEXT("f4-1-sky-yard-ctl"), TEXT("saro"), 2.25, 9.5, 20, 0, 0, true, 9.5, 25.2, -10, EKind::Walk, false, false, TEXT("s47.eastwing.LabHaze 1; s47.eastwing.Beam 1 ||") },
+		// 1h: test 1 again on High (8 px / 96 slices), the isolated profile being Low
+		{ TEXT("f4-1h-ew-yard-s4"), TEXT("saro"), 2.25, 21.85, 10.5, 0, 0, true, 21.85, -0.1, 3.0, EKind::Walk, false, false, TEXT("s47.eastwing.LabHaze 1; s47.eastwing.Beam 1; s47.eastwing.BeamCd 120; s47.eastwing.TubeScatter 0; r.VolumetricFog.GridPixelSize 8; r.VolumetricFog.GridSizeZ 96; s47.eastwing.BeamScatter 0.4 || r.LocalFogVolume.GlobalStartDistance 150") },
+		{ TEXT("f4-1h-ew-threshold-s4"), TEXT("saro"), 2.25, 21.85, 4.9, 0, 0, true, 24.2, -0.35, -2.5, EKind::Walk, false, false, TEXT("s47.eastwing.LabHaze 1; s47.eastwing.Beam 1; s47.eastwing.BeamCd 120; s47.eastwing.TubeScatter 0; r.VolumetricFog.GridPixelSize 8; r.VolumetricFog.GridSizeZ 96; s47.eastwing.BeamScatter 0.4 || r.LocalFogVolume.GlobalStartDistance 150") },
+		{ TEXT("f4-1h-ew-bench-s4"), TEXT("saro"), 2.25, 24.2, -2.5, 0, 0, true, 21.85, 0.2, 5.5, EKind::Walk, false, false, TEXT("s47.eastwing.LabHaze 1; s47.eastwing.Beam 1; s47.eastwing.BeamCd 120; s47.eastwing.TubeScatter 0; r.VolumetricFog.GridPixelSize 8; r.VolumetricFog.GridSizeZ 96; s47.eastwing.BeamScatter 0.4 || r.LocalFogVolume.GlobalStartDistance 150") },
+		{ TEXT("f4-1h-ew-yard-s8"), TEXT("saro"), 2.25, 21.85, 10.5, 0, 0, true, 21.85, -0.1, 3.0, EKind::Walk, false, false, TEXT("s47.eastwing.LabHaze 1; s47.eastwing.Beam 1; s47.eastwing.BeamCd 120; s47.eastwing.TubeScatter 0; r.VolumetricFog.GridPixelSize 8; r.VolumetricFog.GridSizeZ 96; s47.eastwing.BeamScatter 0.8 || r.LocalFogVolume.GlobalStartDistance 150") },
+		{ TEXT("f4-1h-ew-threshold-s8"), TEXT("saro"), 2.25, 21.85, 4.9, 0, 0, true, 24.2, -0.35, -2.5, EKind::Walk, false, false, TEXT("s47.eastwing.LabHaze 1; s47.eastwing.Beam 1; s47.eastwing.BeamCd 120; s47.eastwing.TubeScatter 0; r.VolumetricFog.GridPixelSize 8; r.VolumetricFog.GridSizeZ 96; s47.eastwing.BeamScatter 0.8 || r.LocalFogVolume.GlobalStartDistance 150") },
+		{ TEXT("f4-1h-ew-bench-s8"), TEXT("saro"), 2.25, 24.2, -2.5, 0, 0, true, 21.85, 0.2, 5.5, EKind::Walk, false, false, TEXT("s47.eastwing.LabHaze 1; s47.eastwing.Beam 1; s47.eastwing.BeamCd 120; s47.eastwing.TubeScatter 0; r.VolumetricFog.GridPixelSize 8; r.VolumetricFog.GridSizeZ 96; s47.eastwing.BeamScatter 0.8 || r.LocalFogVolume.GlobalStartDistance 150") },
+		{ TEXT("f4-1h-ew-threshold-ctl"), TEXT("saro"), 2.25, 21.85, 4.9, 0, 0, true, 24.2, -0.35, -2.5, EKind::Walk, false, false, TEXT("s47.eastwing.LabHaze 1; s47.eastwing.Beam 1; s47.eastwing.BeamCd 120; s47.eastwing.TubeScatter 0; r.VolumetricFog.GridPixelSize 8; r.VolumetricFog.GridSizeZ 96; s47.eastwing.BeamScatter 0.4 ||") },
+		// 1g: the same through the game's own hold (s47.eastwing.LabStart): the start distance is never set from here in these views (a
+		// console setting would outrank the game's); the yard before and after the lab shows what the yard has (S47FarmNight: 150 at night)
+		{ TEXT("f4-1g-ew-yard"), TEXT("saro"), 2.25, 21.85, 10.5, 0, 0, true, 21.85, -0.1, 3.0, EKind::Walk, false, false, TEXT("s47.eastwing.LabHaze 1; s47.eastwing.Beam 1; s47.eastwing.BeamCd 120; s47.eastwing.BeamScatter 0.4; s47.eastwing.TubeScatter 0 || s47.eastwing.LabStart 150") },
+		{ TEXT("f4-1g-ew-threshold"), TEXT("saro"), 2.25, 21.85, 4.9, 0, 0, true, 24.2, -0.35, -2.5, EKind::Walk, false, false, TEXT("s47.eastwing.LabHaze 1; s47.eastwing.Beam 1; s47.eastwing.BeamCd 120; s47.eastwing.BeamScatter 0.4; s47.eastwing.TubeScatter 0 || s47.eastwing.LabStart 150") },
+		{ TEXT("f4-1g-ew-bench"), TEXT("saro"), 2.25, 24.2, -2.5, 0, 0, true, 21.85, 0.2, 5.5, EKind::Walk, false, false, TEXT("s47.eastwing.LabHaze 1; s47.eastwing.Beam 1; s47.eastwing.BeamCd 120; s47.eastwing.BeamScatter 0.4; s47.eastwing.TubeScatter 0 || s47.eastwing.LabStart 150") },
+		{ TEXT("f4-1g-ew-yard-after"), TEXT("saro"), 2.25, 21.85, 10.5, 0, 0, true, 21.85, -0.1, 3.0, EKind::Walk, false, false, TEXT("s47.eastwing.LabHaze 1; s47.eastwing.Beam 1; s47.eastwing.BeamCd 120; s47.eastwing.BeamScatter 0.4; s47.eastwing.TubeScatter 0 || s47.eastwing.LabStart 150") },
+		// 2: Caliche, r.VolumetricFog.DepthDistributionScale 32 against 16, on High (8 px / 96) and Low (16 px / 64); each street view twice
+		// (the second pair against the first: the far flicker); the star sky up, at the horizon and 40 degrees up in the town
+		{ TEXT("f4-2-hi-street-a"), TEXT("diner"), 2.25, 8000, 2052, 0, 0, true, 8000.5, 6.0, 2120, EKind::Walk, false, false, TEXT("r.VolumetricFog.GridPixelSize 8; r.VolumetricFog.GridSizeZ 96 || r.VolumetricFog.DepthDistributionScale 16") },
+		{ TEXT("f4-2-hi-street-b"), TEXT("diner"), 2.25, 8000, 2052, 0, 0, true, 8000.5, 6.0, 2120, EKind::Walk, false, false, TEXT("r.VolumetricFog.GridPixelSize 8; r.VolumetricFog.GridSizeZ 96 || r.VolumetricFog.DepthDistributionScale 16") },
+		{ TEXT("f4-2-hi-plaza"), TEXT("diner"), 2.25, 8001, 2135, 0, 0, true, 7988, 3.0, 2160, EKind::Walk, false, false, TEXT("r.VolumetricFog.GridPixelSize 8; r.VolumetricFog.GridSizeZ 96 || r.VolumetricFog.DepthDistributionScale 16") },
+		{ TEXT("f4-2-hi-heads"), TEXT("diner"), 2.25, 8000.5, 2120, 0, 0, true, 8000, 4.0, 2052, EKind::Walk, false, false, TEXT("r.VolumetricFog.GridPixelSize 8; r.VolumetricFog.GridSizeZ 96 || r.VolumetricFog.DepthDistributionScale 16") },
+		{ TEXT("f4-2-hi-sky-town"), TEXT("diner"), 2.25, 8000, 2052, 0, 0, true, 8000.5, 40.0, 2100, EKind::Walk, false, false, TEXT("r.VolumetricFog.GridPixelSize 8; r.VolumetricFog.GridSizeZ 96 || r.VolumetricFog.DepthDistributionScale 16") },
+		{ TEXT("f4-2-lo-street-a"), TEXT("diner"), 2.25, 8000, 2052, 0, 0, true, 8000.5, 6.0, 2120, EKind::Walk, false, false, TEXT("r.VolumetricFog.GridPixelSize 16; r.VolumetricFog.GridSizeZ 64 || r.VolumetricFog.DepthDistributionScale 16") },
+		{ TEXT("f4-2-lo-street-b"), TEXT("diner"), 2.25, 8000, 2052, 0, 0, true, 8000.5, 6.0, 2120, EKind::Walk, false, false, TEXT("r.VolumetricFog.GridPixelSize 16; r.VolumetricFog.GridSizeZ 64 || r.VolumetricFog.DepthDistributionScale 16") },
+		{ TEXT("f4-2-lo-plaza"), TEXT("diner"), 2.25, 8001, 2135, 0, 0, true, 7988, 3.0, 2160, EKind::Walk, false, false, TEXT("r.VolumetricFog.GridPixelSize 16; r.VolumetricFog.GridSizeZ 64 || r.VolumetricFog.DepthDistributionScale 16") },
+		{ TEXT("f4-2-lo-heads"), TEXT("diner"), 2.25, 8000.5, 2120, 0, 0, true, 8000, 4.0, 2052, EKind::Walk, false, false, TEXT("r.VolumetricFog.GridPixelSize 16; r.VolumetricFog.GridSizeZ 64 || r.VolumetricFog.DepthDistributionScale 16") },
+		{ TEXT("f4-2-lo-sky-town"), TEXT("diner"), 2.25, 8000, 2052, 0, 0, true, 8000.5, 40.0, 2100, EKind::Walk, false, false, TEXT("r.VolumetricFog.GridPixelSize 16; r.VolumetricFog.GridSizeZ 64 || r.VolumetricFog.DepthDistributionScale 16") },
+		{ TEXT("f4-2-sky-town-ctl"), TEXT("diner"), 2.25, 8000, 2052, 0, 0, true, 8000.5, 40.0, 2100, EKind::Walk, false, false, TEXT("r.VolumetricFog.GridPixelSize 8; r.VolumetricFog.GridSizeZ 96 ||") },
+		{ TEXT("f4-2-hi-sky-up"), TEXT("road"), 2.25, 8001.8, 2335, UE_DOUBLE_PI, 1.25, false, 0, 0, 0, EKind::Walk, false, false, TEXT("r.VolumetricFog.GridPixelSize 8; r.VolumetricFog.GridSizeZ 96 || r.VolumetricFog.DepthDistributionScale 16") },
+		{ TEXT("f4-2-hi-sky-horizon"), TEXT("road"), 2.25, 8001.8, 2335, UE_DOUBLE_PI, 0.06, false, 0, 0, 0, EKind::Walk, false, false, TEXT("r.VolumetricFog.GridPixelSize 8; r.VolumetricFog.GridSizeZ 96 || r.VolumetricFog.DepthDistributionScale 16") },
+		{ TEXT("f4-2-lo-sky-up"), TEXT("road"), 2.25, 8001.8, 2335, UE_DOUBLE_PI, 1.25, false, 0, 0, 0, EKind::Walk, false, false, TEXT("r.VolumetricFog.GridPixelSize 16; r.VolumetricFog.GridSizeZ 64 || r.VolumetricFog.DepthDistributionScale 16") },
+		{ TEXT("f4-2-lo-sky-horizon"), TEXT("road"), 2.25, 8001.8, 2335, UE_DOUBLE_PI, 0.06, false, 0, 0, 0, EKind::Walk, false, false, TEXT("r.VolumetricFog.GridPixelSize 16; r.VolumetricFog.GridSizeZ 64 || r.VolumetricFog.DepthDistributionScale 16") },
+		{ TEXT("f4-2-sky-up-ctl"), TEXT("road"), 2.25, 8001.8, 2335, UE_DOUBLE_PI, 1.25, false, 0, 0, 0, EKind::Walk, false, false, TEXT("||") },
+		{ TEXT("f4-2-sky-horizon-ctl"), TEXT("road"), 2.25, 8001.8, 2335, UE_DOUBLE_PI, 0.06, false, 0, 0, 0, EKind::Walk, false, false, TEXT("||") },
+		// 3: Caliche's volumetric reach, 1200 m against 400 and 260 (s47.fog.CalicheVolReach); the street, the Plaza, the highway toward the
+		// town from 300 m out (the boundary on the land), and the sky
+		{ TEXT("f4-3-r400-street"), TEXT("diner"), 2.25, 8000, 2052, 0, 0, true, 8000.5, 6.0, 2120, EKind::Walk, false, false, TEXT("|| s47.fog.CalicheVolReach 400") },
+		{ TEXT("f4-3-r400-plaza"), TEXT("diner"), 2.25, 8001, 2135, 0, 0, true, 7988, 3.0, 2160, EKind::Walk, false, false, TEXT("|| s47.fog.CalicheVolReach 400") },
+		{ TEXT("f4-3-r400-heads"), TEXT("diner"), 2.25, 8000.5, 2120, 0, 0, true, 8000, 4.0, 2052, EKind::Walk, false, false, TEXT("|| s47.fog.CalicheVolReach 400") },
+		{ TEXT("f4-3-r400-sky-town"), TEXT("diner"), 2.25, 8000, 2052, 0, 0, true, 8000.5, 40.0, 2100, EKind::Walk, false, false, TEXT("|| s47.fog.CalicheVolReach 400") },
+		{ TEXT("f4-3-r260-street"), TEXT("diner"), 2.25, 8000, 2052, 0, 0, true, 8000.5, 6.0, 2120, EKind::Walk, false, false, TEXT("|| s47.fog.CalicheVolReach 260") },
+		{ TEXT("f4-3-r260-plaza"), TEXT("diner"), 2.25, 8001, 2135, 0, 0, true, 7988, 3.0, 2160, EKind::Walk, false, false, TEXT("|| s47.fog.CalicheVolReach 260") },
+		{ TEXT("f4-3-r260-heads"), TEXT("diner"), 2.25, 8000.5, 2120, 0, 0, true, 8000, 4.0, 2052, EKind::Walk, false, false, TEXT("|| s47.fog.CalicheVolReach 260") },
+		{ TEXT("f4-3-r260-sky-town"), TEXT("diner"), 2.25, 8000, 2052, 0, 0, true, 8000.5, 40.0, 2100, EKind::Walk, false, false, TEXT("|| s47.fog.CalicheVolReach 260") },
+		{ TEXT("f4-3-r400-highway"), TEXT("road"), 2.25, 8001.8, 2335, 0, 0.0, false, 0, 0, 0, EKind::Walk, false, false, TEXT("|| s47.fog.CalicheVolReach 400") },
+		{ TEXT("f4-3-r260-highway"), TEXT("road"), 2.25, 8001.8, 2335, 0, 0.0, false, 0, 0, 0, EKind::Walk, false, false, TEXT("|| s47.fog.CalicheVolReach 260") },
+		{ TEXT("f4-3-r400-sky-up"), TEXT("road"), 2.25, 8001.8, 2335, UE_DOUBLE_PI, 1.25, false, 0, 0, 0, EKind::Walk, false, false, TEXT("|| s47.fog.CalicheVolReach 400") },
+		{ TEXT("f4-3-r400-sky-horizon"), TEXT("road"), 2.25, 8001.8, 2335, UE_DOUBLE_PI, 0.06, false, 0, 0, 0, EKind::Walk, false, false, TEXT("|| s47.fog.CalicheVolReach 400") },
+		{ TEXT("f4-3-r260-sky-up"), TEXT("road"), 2.25, 8001.8, 2335, UE_DOUBLE_PI, 1.25, false, 0, 0, 0, EKind::Walk, false, false, TEXT("|| s47.fog.CalicheVolReach 260") },
+		{ TEXT("f4-3-r260-sky-horizon"), TEXT("road"), 2.25, 8001.8, 2335, UE_DOUBLE_PI, 0.06, false, 0, 0, 0, EKind::Walk, false, false, TEXT("|| s47.fog.CalicheVolReach 260") },
+		{ TEXT("f4-3-sky-horizon-ctl"), TEXT("road"), 2.25, 8001.8, 2335, UE_DOUBLE_PI, 0.06, false, 0, 0, 0, EKind::Walk, false, false, TEXT("||") },
+		// 4: one pocket under the gas station's canopy (round 3's pockets, scaled alike on every axis), with the local start at 150 in both
+		{ TEXT("f4-4-gas"), TEXT("diner"), 2.25, 8000, 2052, 0, 0, true, 7989.75, 1.4, 2054.99, EKind::Walk, false, false, TEXT("s47.nighthaze.PocketOnly gas; r.LocalFogVolume.GlobalStartDistance 150 || s47.nighthaze.Pockets 1") },
+		{ TEXT("f4-4-gas-near"), TEXT("diner"), 2.25, 7995, 2049, 0, 0, true, 7989.75, 0.6, 2054.99, EKind::Walk, false, false, TEXT("s47.nighthaze.PocketOnly gas; r.LocalFogVolume.GlobalStartDistance 150 || s47.nighthaze.Pockets 1") },
+		{ TEXT("f4-4-gas-street"), TEXT("diner"), 2.25, 8001, 2070, 0, 0, true, 7989.75, 1.0, 2054.99, EKind::Walk, false, false, TEXT("s47.nighthaze.PocketOnly gas; r.LocalFogVolume.GlobalStartDistance 150 || s47.nighthaze.Pockets 1") },
+		{ TEXT("f4-4-sky-gas"), TEXT("diner"), 2.25, 8000, 2052, 0, 0, true, 7989.75, 8.6, 2054.99, EKind::Walk, false, false, TEXT("s47.nighthaze.PocketOnly gas; r.LocalFogVolume.GlobalStartDistance 150 || s47.nighthaze.Pockets 1") },
+		{ TEXT("f4-4-sky-gas-ctl"), TEXT("diner"), 2.25, 8000, 2052, 0, 0, true, 7989.75, 8.6, 2054.99, EKind::Walk, false, false, TEXT("s47.nighthaze.PocketOnly gas; r.LocalFogVolume.GlobalStartDistance 150 ||") },
 	};
 	constexpr int32 ViewCount = int32(UE_ARRAY_COUNT(Views));
 	// the East Wing's night views have the tubes lit (s47.eastwing.TubesTest), power or not
-	bool Tubes(const FView& V) { return FString(V.Place).StartsWith(TEXT("ew-")) && (V.Hour >= 19 || V.Hour < 6); }
+	bool Tubes(const FView& V) { const FString P(V.Place); return (P.StartsWith(TEXT("ew-")) || P.StartsWith(TEXT("f4-1"))) && (V.Hour >= 19 || V.Hour < 6); }
 	constexpr int32 SettleFrames = 30;
 	constexpr double SettleSecs = 3.0;
 	double Mean(const TArray<double>& A) { double S = 0; for (const double V : A) S += V; return A.Num() ? S / A.Num() : -1; }
 	double P95(TArray<double> A) { if (A.IsEmpty()) return -1; A.Sort(); return A[FMath::Min(A.Num() - 1, int32(A.Num() * .95))]; }
 	// the switch: off is the game as before, on as the game has it (a heat view holds the heat at 1)
 	void SetCv(const TCHAR* Name, float V) { if (IConsoleVariable* C = IConsoleManager::Get().FindConsoleVariable(Name)) C->Set(V, ECVF_SetByConsole); }
-	struct FWas { float Haze = 1, Heat = 1, Force = -1, Stretch = 15, Density = .05f, Falloff = 2, VFog = 1, Pockets = 0; };
+	struct FWas { float Haze = 1, Heat = 1, Force = -1, Stretch = 15, Density = .05f, Falloff = 2, VFog = 1, Pockets = 0, Grid = 8, GridZ = 96, Depth = 32, Start = 1000; };
 	float GetCv(const TCHAR* Name, float Or) { IConsoleVariable* C = IConsoleManager::Get().FindConsoleVariable(Name); return C ? C->GetFloat() : Or; }
 	bool bPocketMode = false; // NIGHTHAZE3: the view now is a pk- view
+	bool bF4Game = false; // FOG4: an f4-1g view (the start distance left to the game)
+	bool bF4Mode = false; // FOG4: the view now is an f4- view (the game as it is, the test's own CVars from OnCmd)
+	// "Name value; Name value; command": a CVar set straight (as the console), anything else to the engine's console
+	void Apply(const FString& Line)
+	{
+		TArray<FString> Cmds; Line.ParseIntoArray(Cmds, TEXT(";"));
+		for (FString& C : Cmds)
+		{
+			C.TrimStartAndEndInline();
+			FString Name, Value;
+			if (C.Split(TEXT(" "), &Name, &Value)) if (IConsoleVariable* Cv = IConsoleManager::Get().FindConsoleVariable(*Name)) { Cv->Set(*Value.TrimStartAndEnd(), ECVF_SetByConsole); continue; }
+			if (!C.IsEmpty() && GEngine) GEngine->Exec(nullptr, *C);
+		}
+	}
 	void Switch(bool bOn, const FWas& W, bool bHeat, const TCHAR* OnCmd = nullptr, bool bTubes = false)
 	{
-		SetCv(TEXT("s47.nighthaze.Pockets"), bPocketMode && bOn ? FMath::Max(W.Pockets, 1.f) : bPocketMode ? 0.f : W.Pockets);
+		const bool bPocketFlip = bPocketMode && !bF4Mode;
+		SetCv(TEXT("s47.nighthaze.Pockets"), bPocketFlip && bOn ? FMath::Max(W.Pockets, 1.f) : bPocketFlip ? 0.f : W.Pockets);
+		// FOG4: every test's CVar back as the game had it at the start, before a view's own
+		if (bF4Mode)
+		{
+			SetCv(TEXT("r.VolumetricFog.GridPixelSize"), W.Grid); SetCv(TEXT("r.VolumetricFog.GridSizeZ"), W.GridZ);
+			SetCv(TEXT("r.VolumetricFog.DepthDistributionScale"), W.Depth); SetCv(TEXT("s47.fog.CalicheVolReach"), 1200.f);
+			if (!bF4Game) SetCv(TEXT("r.LocalFogVolume.GlobalStartDistance"), W.Start);
+			SetCv(TEXT("s47.eastwing.LabStart"), 0.f);
+			if (IConsoleVariable* C = IConsoleManager::Get().FindConsoleVariable(TEXT("s47.nighthaze.PocketOnly"))) C->Set(TEXT(""), ECVF_SetByConsole);
+		}
 		// (a variant's settings go back to the tuned ones before the next view)
 		SetCv(TEXT("s47.nighthaze.PocketDensity"), .22f); SetCv(TEXT("s47.nighthaze.PocketRadial"), .05f); SetCv(TEXT("s47.nighthaze.PocketFalloff"), 250.f); SetCv(TEXT("s47.nighthaze.PocketScatter"), 1.5f);
 		if (IConsoleVariable* C = IConsoleManager::Get().FindConsoleVariable(TEXT("r.LocalFogVolume.RenderIntoVolumetricFog"))) if (C->GetInt() != 1) C->Set(1, ECVF_SetByConsole);
@@ -175,18 +270,12 @@ namespace S47AtmosViewsLocal
 		SetCv(TEXT("s47.heathaze.Force"), bAtmos && bHeat ? 1.f : W.Force);
 		SetCv(TEXT("s47.dusk.Stretch"), bPocketMode ? W.Stretch : bAtmos ? W.Stretch : 0.f);
 		SetCv(TEXT("s47.dusk.Rose"), bPocketMode || bAtmos ? 1.f : 0.f); SetCv(TEXT("s47.dusk.RoseSat"), .3f); SetCv(TEXT("s47.dusk.RoseGain"), 2.2f); // (the pictures show it at 10 when the game has it off)
-		if (bOn && OnCmd && GEngine)
-		{
-			TArray<FString> Cmds; FString(OnCmd).ParseIntoArray(Cmds, TEXT(";"));
-			for (FString& C : Cmds)
-			{
-				C.TrimStartAndEndInline();
-				FString Name, Value;
-				// a CVar and its value are set straight on the CVar; anything else goes to the engine's console
-				if (C.Split(TEXT(" "), &Name, &Value)) if (IConsoleVariable* Cv = IConsoleManager::Get().FindConsoleVariable(*Name)) { Cv->Set(*Value.TrimStartAndEnd(), ECVF_SetByConsole); continue; }
-				if (!C.IsEmpty()) GEngine->Exec(nullptr, *C);
-			}
-		}
+		// (FOG4: "base || on": the base in both halves; without "||" all of it is the on half's, as before)
+		const FString All(OnCmd ? OnCmd : TEXT(""));
+		FString Base, OnPart;
+		if (!All.Split(TEXT("||"), &Base, &OnPart)) { Base.Empty(); OnPart = All; }
+		Apply(Base);
+		if (bOn) Apply(OnPart);
 	}
 
 	enum class EPhase : uint8 { Place, Settle, Off, OffShot, On, OnShot };
@@ -204,6 +293,7 @@ namespace S47AtmosViewsLocal
 		FWas Was;
 		FString Only;
 		uint64 SinceFrame = 0;
+		bool bGridRead = false;
 		bool bDone = false, bExit = true, bCabAsked = false, bCabReady = false, bHadCinematic = false, bPrevCinematic = false;
 		FTimerHandle Timer;
 	};
@@ -228,7 +318,8 @@ void S47Atmos::BeginViews(AS47Web* W)
 	if (!FParse::Value(FCommandLine::Get(), TEXT("S47AtmosDir="), State->Dir) || State->Dir.IsEmpty())
 		State->Dir = FPaths::ProjectSavedDir() / TEXT("Atmos") / FDateTime::Now().ToString(TEXT("%Y%m%d-%H%M%S"));
 	FParse::Value(FCommandLine::Get(), TEXT("S47AtmosViewsOnly="), State->Only, false); // (commas inside: not a separator)
-	State->Was = { SAV::GetCv(TEXT("s47.nighthaze"), 1), SAV::GetCv(TEXT("s47.heathaze"), 1), SAV::GetCv(TEXT("s47.heathaze.Force"), -1), SAV::GetCv(TEXT("s47.dusk.Stretch"), 0), SAV::GetCv(TEXT("s47.nighthaze.Density"), .10f), SAV::GetCv(TEXT("s47.nighthaze.Falloff"), 4), SAV::GetCv(TEXT("r.VolumetricFog"), 1), SAV::GetCv(TEXT("s47.nighthaze.Pockets"), 0) };
+	State->Was = { SAV::GetCv(TEXT("s47.nighthaze"), 1), SAV::GetCv(TEXT("s47.heathaze"), 1), SAV::GetCv(TEXT("s47.heathaze.Force"), -1), SAV::GetCv(TEXT("s47.dusk.Stretch"), 0), SAV::GetCv(TEXT("s47.nighthaze.Density"), .10f), SAV::GetCv(TEXT("s47.nighthaze.Falloff"), 4), SAV::GetCv(TEXT("r.VolumetricFog"), 1), SAV::GetCv(TEXT("s47.nighthaze.Pockets"), 0),
+		8, 96, 32, 1000 }; // (FOG4: the grid as the graphics tier has it is read at the first view, once the game is in play)
 	State->EndFrame = FCoreDelegates::OnEndFrame.AddLambda([State]
 	{
 		if (!State->bSample || State->bDone) return;
@@ -247,7 +338,7 @@ void S47Atmos::BeginViews(AS47Web* W)
 			State->bDone = true;
 			FCoreDelegates::OnEndFrame.Remove(State->EndFrame);
 			Web->GetWorldTimerManager().ClearTimer(State->Timer);
-			SAV::bPocketMode = false;
+			SAV::bPocketMode = false; SAV::bF4Mode = false;
 			SAV::Switch(true, State->Was, false);
 			M->Story->SetPaused(false);
 			if (State->bHadCinematic) M->Story->SetCinematic(State->bPrevCinematic);
@@ -301,8 +392,10 @@ void S47Atmos::BeginViews(AS47Web* W)
 			// one tick: area, clock and camera; nothing is shot in it
 			State->bSample = false;
 			const bool bAreaChanged = State->LastArea != V.Area || M->World->Area != V.Area, bClockChanged = State->LastHour != V.Hour;
-			SAV::bPocketMode = FString(V.Place).StartsWith(TEXT("pk-"));
-			SAV::Switch(false, State->Was, false, nullptr, SAV::Tubes(V));
+			SAV::bF4Mode = FString(V.Place).StartsWith(TEXT("f4-")); SAV::bF4Game = FString(V.Place).StartsWith(TEXT("f4-1g"));
+			if (!State->bGridRead) { State->bGridRead = true; State->Was.Grid = SAV::GetCv(TEXT("r.VolumetricFog.GridPixelSize"), 8); State->Was.GridZ = SAV::GetCv(TEXT("r.VolumetricFog.GridSizeZ"), 96); State->Was.Depth = SAV::GetCv(TEXT("r.VolumetricFog.DepthDistributionScale"), 32); UE_LOG(LogS47AtmosViews, Display, TEXT("S47: atmos fog4 tier grid %.0f/%.0f depth %.0f"), State->Was.Grid, State->Was.GridZ, State->Was.Depth); }
+			SAV::bPocketMode = FString(V.Place).StartsWith(TEXT("pk-")) || SAV::bF4Mode;
+			SAV::Switch(false, State->Was, false, V.OnCmd, SAV::Tubes(V));
 			M->Story->SetCinematic(!V.bLamp); // (a cinematic puts the flashlight out: S47Night::FlashlightStep)
 			if (M->World->bDriving && !bCab) M->World->StopDriving();
 			if (bAreaChanged && !M->World->bDriving) M->World->Enter(V.Area);
@@ -373,7 +466,7 @@ void S47Atmos::BeginViews(AS47Web* W)
 		if (State->Phase == SAV::EPhase::Settle)
 		{
 			if (Now - State->Since < State->Hold || GFrameCounter - State->SinceFrame < SAV::SettleFrames) return;
-			State->Phase = SAV::EPhase::Off; State->Since = Now; State->SinceFrame = GFrameCounter; State->Gpu.Reset(); State->Frame.Reset(); State->bSample = false; SAV::Switch(false, State->Was, false, nullptr, SAV::Tubes(V));
+			State->Phase = SAV::EPhase::Off; State->Since = Now; State->SinceFrame = GFrameCounter; State->Gpu.Reset(); State->Frame.Reset(); State->bSample = false; SAV::Switch(false, State->Was, false, V.OnCmd, SAV::Tubes(V));
 			return;
 		}
 		// Off / On: the switch drawn for 30 frames and two seconds (temporal AA, exposure and the fog's history settled), then the
@@ -392,6 +485,10 @@ void S47Atmos::BeginViews(AS47Web* W)
 			*Name, V.Place, V.Area, *(Held ? FString::Printf(TEXT("%02d:%02d (Freeform)"), int32(FMath::Fmod(Held->Clock(), 86400.) / 3600), int32(FMath::Fmod(Held->Clock(), 3600.) / 60)) : M->Story->ClockText()), bOn ? TEXT("ON") : TEXT("OFF"), SAV::Mean(State->Gpu), SAV::P95(State->Gpu), SAV::P95(State->Frame), State->Gpu.Num(),
 			S47Atmos::NightHazeNow(), S47Atmos::HeatHazeNow(), S47Atmos::DuskStretchMinutes(),
 			M->Player->Pos.X, M->Player->FloorY + M->Player->Eye, M->Player->Pos.Z, M->Player->Yaw, M->Player->Pitch, bCab ? TEXT(" (cab camera)") : TEXT(""), S47Atmos::PocketsShown(&Strongest), Strongest);
+		UE_LOG(LogS47AtmosViews, Display, TEXT("S47: atmos fog4 %s start=%.0f depth=%.0f grid=%.0f/%.0f reach=%.0f labhaze=%.0f beam=%.0f beamscatter=%.2f tubescatter=%.2f pockets=%.0f only=%s"), *Name,
+			SAV::GetCv(TEXT("r.LocalFogVolume.GlobalStartDistance"), -1), SAV::GetCv(TEXT("r.VolumetricFog.DepthDistributionScale"), -1), SAV::GetCv(TEXT("r.VolumetricFog.GridPixelSize"), -1), SAV::GetCv(TEXT("r.VolumetricFog.GridSizeZ"), -1),
+			SAV::GetCv(TEXT("s47.fog.CalicheVolReach"), -1), SAV::GetCv(TEXT("s47.eastwing.LabHaze"), -1), SAV::GetCv(TEXT("s47.eastwing.Beam"), -1), SAV::GetCv(TEXT("s47.eastwing.BeamScatter"), -1), SAV::GetCv(TEXT("s47.eastwing.TubeScatter"), -1),
+			SAV::GetCv(TEXT("s47.nighthaze.Pockets"), -1), IConsoleManager::Get().FindConsoleVariable(TEXT("s47.nighthaze.PocketOnly")) ? *IConsoleManager::Get().FindConsoleVariable(TEXT("s47.nighthaze.PocketOnly"))->GetString() : TEXT("?"));
 		State->Pending = File; State->RequestedAt = Now; State->bSample = false;
 		// ATMOS2: what lights the haze here: every lit light within 120 m, with its scattering now (and what the beam pass took from it)
 		if (V.Hour >= 19 || V.Hour < 6) S47Atmos::LogLights(Web->GetWorld(), S47Three::ToUE(FVector(M->Player->Pos.X, M->Player->FloorY + M->Player->Eye, M->Player->Pos.Z)), 120.f, Name);
