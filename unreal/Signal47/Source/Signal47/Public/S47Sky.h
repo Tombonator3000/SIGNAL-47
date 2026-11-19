@@ -47,8 +47,13 @@ public:
 	/** ATMOS-20261119, rendering only: minutes the light runs ahead of the game's clock at 17:45 (0: none). FS47WorldLife sets it from
 	 *  s47.dusk.Stretch; a sky made anywhere else (the tests) keeps the light as before. */
 	double DuskStretchMin = 0;
-	/** The light's clock for a game clock (seconds after midnight): the same outside 16:30-18:48, inside a little ahead in the
-	 *  afternoon and slower over sunset (LightClock(18:48) is 18:48). Monotonic; StretchMin 0 gives the clock itself. */
+	/** The evening curve the stars' fade reads (the light's, as Tom wants the fade-in to follow the stretched dusk). */
+	double EveningStars = 0;
+	/** Daylight() on the game's clock (the light's may lag at dusk): for the rules that ask whether it is dark (under .1), so the dusk
+	 *  stretch never moves a game rule. The same as Daylight() whenever the stretch is off. */
+	double DaylightGame = 0;
+	/** The light's clock for a game clock (seconds after midnight): the same outside 18:20-19:20; inside it lags, slowing through
+	 *  sunset and the rose and catching up through the deep blue (LightClock(19:20) is 19:20). Monotonic; StretchMin 0 is the clock. */
 	static double LightClock(double Clock, double StretchMin);
 	/** Rendering only: how much the land is still lit from the open sky with the sun down, 0 to 1. Never a story gate, never the dome's Daylight(). */
 	double Twilight = 0;
@@ -70,7 +75,7 @@ public:
 	/** Stars follow the sun's height (gone by -3 degrees, none in daylight, faint ones gone near -12); the clock's old morning/evening fade only adds to it. */
 	double StarDimming() const
 	{
-		const double Base = Evening > 0 ? FMath::Min(1.0, Evening / 0.05) : Dawn;
+		const double Base = EveningStars > 0 ? FMath::Min(1.0, EveningStars / 0.05) : Dawn;
 		double Elev = StarDimAtSunElev(SunElevNow);
 		// Tom 15 November: the evening sky is full of stars by 20:00 (the sun's own fade still rules the morning).
 		if (ClockOfDay >= 12 * 3600.0) Elev = FMath::Min(Elev, FMath::Clamp((20 * 3600.0 - ClockOfDay) / (60 * 60.0), 0.0, 1.0));

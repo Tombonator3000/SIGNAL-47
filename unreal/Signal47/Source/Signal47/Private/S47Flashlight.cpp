@@ -1,5 +1,6 @@
 // core/Flashlight.ts
 #include "S47Flashlight.h"
+#include "S47Atmos.h"
 
 #include "CollisionQueryParams.h"
 #include "Components/SpotLightComponent.h"
@@ -153,6 +154,7 @@ FS47Flashlight::FS47Flashlight(AActor* Owner)
 	L->ContactShadowLengthInWS = true; L->ContactShadowLength = 8.f;
 	L->ContactShadowCastingIntensity = 0.75f;
 	L->SetVolumetricScatteringIntensity(0.8f);
+	L->ComponentTags.Add(S47Atmos::BeamTag); // ATMOS2: a beam in the night haze
 	L->RegisterComponent();
 	Spot = L;
 	ApplyBeam();

@@ -640,7 +640,8 @@ void AS47Web::SetSkyLighting(float Daylight, const FVector& SunDirection, float 
 		// only with the existing dawn curve, preserving the cold low-level night fill.
 		const FLinearColor NightTint = FMath::Lerp(FLinearColor(0.42f, 0.57f, 1.f), FLinearColor(0.64f, 0.75f, 1.f), Caliche);
 		const FLinearColor SkyTint = FMath::Lerp(NightTint, FLinearColor(0.93f, 0.95f, 1.f), FMath::Clamp(Daylight, 0.f, 1.f));
-		NightSky->SetLightColor(FMath::Lerp(FMath::Lerp(SkyTint, FLinearColor(.72f, .82f, .94f), Golden * .55f), FLinearColor(.86f, .68f, .48f), SandK * D * .6f));
+		NightSky->SetLightColor(FMath::Lerp(FMath::Lerp(FMath::Lerp(SkyTint, FLinearColor(.72f, .82f, .94f), Golden * .55f), FLinearColor(.86f, .68f, .48f), SandK * D * .6f),
+			S47Atmos::RoseColor(), S47Atmos::RoseNow() * S47Atmos::RoseSkyShare())); // ATMOS2: the rose afterglow lights the land from the sky
 	}
 }
 
@@ -701,6 +702,7 @@ void AS47Web::UpdateNativeFog()
 	// ATMOS-20261119: the night's ground haze on the second layer (S47Atmos.h): none in the finale's sky, under a developer's fog or
 	// the massive light's, nor with Fog Off; with it on, the volumetric fog reaches a little further so the moonlit haze is lit
 	S47Atmos::ApplyNightHaze(LightingFog, SkyDawn, Eye, Graphics.Fog, CurrentArea != TEXT("roswell") && GS47DevFogDensity < 0.f && GS47FloodFogDistance <= 0.f);
+	S47Atmos::StepBeams(GetWorld(), Eye); // ATMOS2: only the beams scatter in it
 	LightingFog->SetVolumetricFogDistance(GS47FloodFogDistance > 0.f ? GS47FloodFogDistance : S47Atmos::NightHazeVolumetricDistance(FMath::Lerp(14000.f, 120000.f, Caliche)));
 }
 
@@ -786,7 +788,7 @@ void AS47Web::UpdateNativeLighting()
 		LightingPost->Settings.AutoExposureBias = ExposureOffset + Look.ExposureEV;
 	}
 	for (FExteriorLight& P : ExteriorLights) if (ULightComponent* L = P.Light.Get())
-		L->SetVolumetricScatteringIntensity(S47Atmos::LampScatter(Look.ExteriorScattering)); // ATMOS-20261119: less with the night haze on
+		L->SetVolumetricScatteringIntensity(S47Atmos::LampScatterFor(L, Look.ExteriorScattering)); // ATMOS: 0 with the night haze on, or a chosen beam
 	// Lumen's direct-light surface-cache pass applies each light's IndirectLightingScale.
 	// PostProcess.IndirectLightingIntensity only scales precomputed GI in this UE version.
 	// Lower bounce at night without dimming the actual lamp, screen or flashlight pools;

@@ -655,6 +655,17 @@ void FS47Sky::SetClock(double Clock, TOptional<double> SunElevDeg)
 	// otherwise reads 18:00 as dark twilight despite the sun still being 4.53 degrees up.
 	const double EveningK = S > 12 * 3600 ? Clamp01(((19 * 3600 + 7 * 60) - S) / (67 * 60)) : 0;
 	Evening = FMath::Pow(EveningK * EveningK * (3 - 2 * EveningK), 1.4);
+	// (Tom 19 Nov: «antydning til stjerne som kommer frem gradvis er bra»: the stars' fade-in follows the light's clock, so the first
+	// faint ones show through the late rose and the blue of the stretched dusk; from 18:58 the light is the clock, the night as before)
+	EveningStars = Evening;
+	// (the game's own dark: the evening and the day plateau on the game's clock, for the rules that ask whether it is dark)
+	{
+		const double KG = Real > 12 * 3600 ? Clamp01(((19 * 3600 + 7 * 60) - Real) / (67 * 60)) : 0;
+		const double EveningGame = FMath::Pow(KG * KG * (3 - 2 * KG), 1.4);
+		const double MiddayGame = Smooth01((Real - (5 * 3600 + 40 * 60)) / (20 * 60)) * (1 - Smooth01((Real - 17 * 3600) / 3600));
+		const double Base = FMath::Max(D, EveningGame);
+		DaylightGame = Base + (1.0 - Base) * MiddayGame;
+	}
 	// from 02:15, where the dishes point (it fades with the stars at dawn, by itself)
 	HoleK = S47StarHoleAt(Clock, HoleFrom);
 	// (FX-01: the passage's time is Life's, SetPassageTime; the clock never starts or spends it)
@@ -669,8 +680,8 @@ void FS47Sky::SetClock(double Clock, TOptional<double> SunElevDeg)
 	SunDir = FVector(FMath::Sin(Az) * FMath::Cos(El), FMath::Sin(El), -FMath::Cos(Az) * FMath::Cos(El));
 	Sun = S > 12 * 3600 ? 0 : SunElevDeg.IsSet() ? 1 : Clamp01((S - (5 * 3600 + 26 * 60)) / 240) * DawnLift;
 	// the sun's height for the stars: a set chapter height, else the morning's line, and after noon the evening's (sunset 18:27)
-	// (the game's clock, not the light's: the stars come out exactly as before)
-	SunElevNow = SunElevDeg.IsSet() ? *SunElevDeg : Real > 12 * 3600 ? FMath::Min(60.0, -0.33 + ((18 * 3600 + 27 * 60) - Real) / 60 * 0.18) : El * 180 / UE_DOUBLE_PI;
+	// (on the light's clock: the stars' fade-in follows the stretched dusk; it is the game's clock again from 18:58)
+	SunElevNow = SunElevDeg.IsSet() ? *SunElevDeg : S > 12 * 3600 ? FMath::Min(60.0, -0.33 + ((18 * 3600 + 27 * 60) - S) / 60 * 0.18) : El * 180 / UE_DOUBLE_PI;
 	if (!SunElevDeg.IsSet() && Midday > 0) SunElevNow = FMath::Max(SunElevNow, 5.0 * Midday);
 	if (Evening > 0)
 	{
@@ -711,13 +722,15 @@ double FS47Sky::LightClock(double Clock, double StretchMin)
 {
 	const double S = FMath::Fmod(FMath::Fmod(Clock, 86400.0) + 86400.0, 86400.0);
 	if (!(StretchMin > 0)) return S;
-	// Ahead by up to StretchMin minutes at 17:45, smoothly in from 16:30 and smoothly back to nothing at 18:48 (zero slope at each
-	// end). Coming back the light runs at 1 - 1.5 A / 63 min of the clock at its slowest (about half at 20 minutes): the low sun and
-	// the rose after sunset last longer, the afternoon a little shorter. 30 minutes at most, so it never runs back.
-	const double A = FMath::Min(StretchMin, 30.0) * 60;
-	constexpr double From = 16 * 3600 + 30 * 60, Peak = 17 * 3600 + 45 * 60, To = 18 * 3600 + 48 * 60;
+	// ATMOS2-20261119 (Tom: «spesielt litt rosatoner som dette jeg vil skal vare litt lengre»): the light lags behind the clock. From
+	// 18:20, as the sun goes under the mesas, it slows through sunset and the rose afterglow until it is A minutes behind at 18:56;
+	// then it catches up through the deep blue (at most about 1.75 times as fast) and is the clock again at 19:20, before the full
+	// night sky (the stars' fade-in follows the light; the full sky is the same from 19:20 and Tom's 20:00 rule is the game's clock).
+	// With A 12: the rose (the light's sun +.6 to -5 degrees) lasts 42 game minutes, not 32; the deep blue to 19:20 is shorter.
+	const double A = FMath::Min(StretchMin, 15.0) * 60;
+	constexpr double From = 18 * 3600 + 20 * 60, Peak = 18 * 3600 + 56 * 60, To = 19 * 3600 + 20 * 60;
 	if (S <= From || S >= To) return S;
-	return S + (S < Peak ? A * Smooth01((S - From) / (Peak - From)) : A * (1 - Smooth01((S - Peak) / (To - Peak))));
+	return S - (S < Peak ? A * Smooth01((S - From) / (Peak - From)) : A * (1 - Smooth01((S - Peak) / (To - Peak))));
 }
 
 double FS47Sky::PureSkyWeightAt(double Clock)

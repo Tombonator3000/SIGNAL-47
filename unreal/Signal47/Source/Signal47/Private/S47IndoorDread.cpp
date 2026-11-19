@@ -181,7 +181,7 @@ bool FS47IndoorDread::Quiet() const
  if(M->Freeform->Taken&&M->Freeform->Taken->Busy())return false;
  if(M->Freeform->FarmSite&&M->Freeform->FarmSite->VisitHushed())return false;
  if(!M->Night->Glimpses->Individuals().IsEmpty())return false;
- return M->Life&&M->Life->Sky.IsValid()&&M->Life->Sky->Daylight()<.1;
+ return M->Life&&M->Life->Sky.IsValid()&&M->Life->Sky->DaylightGame<.1;
 }
 
 bool FS47IndoorDread::BuildBody()

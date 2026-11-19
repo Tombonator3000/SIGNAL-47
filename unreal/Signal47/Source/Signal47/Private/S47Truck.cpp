@@ -256,6 +256,7 @@ void FS47Truck::Bind(US47Main* InM, const FString& InPath, int32 InCabSet, UObje
 			L->ContactShadowLengthInWS = true; L->ContactShadowLength = 18.f;
 			L->ContactShadowCastingIntensity = 0.7f;
 			L->SetVolumetricScatteringIntensity(0.8f);
+			L->ComponentTags.Add(S47Atmos::BeamTag); // ATMOS2: a beam in the night haze
 			L->SetVisibility(false);
 			L->RegisterComponent();
 			Headlights[I] = L;

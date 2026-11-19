@@ -21,6 +21,7 @@
 #include "Components/StaticMeshComponent.h"
 #include "Components/PointLightComponent.h"
 #include "Components/RectLightComponent.h"
+#include "Components/SpotLightComponent.h"
 #include "Components/DecalComponent.h"
 #include "Components/LocalFogVolumeComponent.h"
 #include "S47Inter.h"
@@ -46,6 +47,11 @@ namespace
  // sphere moved toward the personnel door (Local Fog Volumes are spheres with uniform scale).
  // (pictures only: -S47AtmosViews lights the tubes for its East Wing night views, power or not)
  TAutoConsoleVariable<int32> CvTubesTest(TEXT("s47.eastwing.TubesTest"),0,TEXT("East Wing, pictures only: 1 lights every tube whatever the power and the switches."));
+ // ATMOS2-20261119 (OPPSKRIFT.md step 2-3): one Movable Spot Light at the lab's first tube, straight down onto the bench, 16 degree
+ // outer cone, 8 m reach, candela, shadows and volumetric shadow: the beam the haze pocket shows. Lit with the tube; 0: none (as before).
+ TAutoConsoleVariable<int32> CvBeam(TEXT("s47.eastwing.Beam"),0,TEXT("East Wing: 1 adds the lab's shaped beam (a spot at the first tube, 16 degree cone, 8 m, candela) while the tube is lit. 0: none, as before."));
+ TAutoConsoleVariable<float> CvBeamCd(TEXT("s47.eastwing.BeamCd"),120.f,TEXT("East Wing: the lab beam's candela on its axis."));
+ TAutoConsoleVariable<float> CvBeamScatter(TEXT("s47.eastwing.BeamScatter"),.8f,TEXT("East Wing: the lab beam's volumetric scattering (0, .4, .8)."));
  TAutoConsoleVariable<int32> CvLabHaze(TEXT("s47.eastwing.LabHaze"),0,TEXT("East Wing: the lab's haze pocket. 0: as built (.35/.15, scaled ellipsoid). 1: .18/.08, a uniform sphere toward the door."));
  // Exterior wall planes of the exported shell, wall thickness and openings (three.js metres).
  constexpr double X0=20.6,X1=38.6,Z0=-5.5,Z1=5.5,T=.25,H=3.6,Ceil=3.32;
@@ -477,6 +483,16 @@ void FS47EastWing::Build()
   static const FFix Fixtures[]={{TEXT("Lab"),23.4,-.7,0,68},{TEXT("Lab2"),23.4,2.6,0,68},{TEXT("Store"),28.75,-2.1,90,56},
    {TEXT("Cal"),28.85,3.1,90,56},{TEXT("Garage"),35.4,.1,0,75},{TEXT("Garage2"),35.4,-3.2,0,75},{TEXT("Garage3"),35.4,3.4,0,75}};
   for(const FFix& F:Fixtures)Light(F.Name,FVector(F.X,3.16,F.Z),F.Lumens,Tube,F.Yaw);
+  {
+   // ATMOS2: the lab's shaped beam, a hand under the first tube, straight down (off until s47.eastwing.Beam)
+   USpotLightComponent* B=NewObject<USpotLightComponent>(M->Web,TEXT("EastWingBeam_Lab"));
+   B->SetMobility(EComponentMobility::Movable);B->SetIntensityUnits(ELightUnits::Candelas);B->SetIntensity(0);B->SetLightColor(Tube);
+   B->SetOuterConeAngle(16);B->SetInnerConeAngle(9);B->SetAttenuationRadius(800);B->SetSourceRadius(4);
+   B->SetCastShadows(true);B->SetCastVolumetricShadow(true);B->SetVolumetricScatteringIntensity(.8f);B->SetVisibility(false);
+   B->SetupAttachment(M->Web->GetRootComponent());B->RegisterComponent();
+   B->SetWorldLocationAndRotation(S47Three::ToUE(FVector(23.4,3.0,-.7)),FRotator(-90,0,0));
+   Parts.Add(B);LabBeam=B;
+  }
   Grime();
   // Reference pass: faint interior haze so sun through blinds/doors and the tubes read as shafts
   // (the global height fog already renders volumetric fog). One volume per room, scaled ellipsoid.
@@ -616,8 +632,18 @@ bool FS47EastWing::Step(float Dt)
    for(int32 I=0;I<Tubes.Num();++I)if(URectLightComponent* L=Tubes[I].Get())
    {const float K=TubeFlicker[I].Apply(Now,CvTubesTest.GetValueOnGameThread()!=0&&Shown?1.f:TubeTarget(Shown,Free,Powered,TubeGarage.IsValidIndex(I)&&TubeGarage[I]),uint32(I+11)); /* PLAYTEST-20261115: the garage's own switch */L->SetIntensity(TubeLumens[I]*K);L->SetVisibility(Shown&&K>1e-4f);Sum+=K;++N;
     // ATMOS-20261119: the scattering step (the lab's two tubes are the first two fixtures)
-    const float Step=CvTubeScatter.GetValueOnGameThread();const float Want=Step<0.f?1.f:I<2?FMath::Clamp(Step,0.f,4.f):0.f;
-    if(!FMath::IsNearlyEqual(L->VolumetricScatteringIntensity,Want))L->SetVolumetricScatteringIntensity(Want);}
+    // (-1: not touched here at all, so the night haze's beam pass can hold the tubes at 0)
+    const float Step=CvTubeScatter.GetValueOnGameThread();const float Want=I<2?FMath::Clamp(Step,0.f,4.f):0.f;
+    if(Step>=0.f&&!FMath::IsNearlyEqual(L->VolumetricScatteringIntensity,Want))L->SetVolumetricScatteringIntensity(Want);}
+   if(USpotLightComponent* B=LabBeam.Get())
+   {
+    // ATMOS2: the lab beam follows the first tube (the lab's own switch and power), when asked for
+    const URectLightComponent* T0=Tubes.Num()?Tubes[0].Get():nullptr;
+    const float K=T0&&T0->IsVisible()&&TubeLumens.Num()?T0->Intensity/FMath::Max(TubeLumens[0],1.f):0.f;
+    const bool bOn=CvBeam.GetValueOnGameThread()!=0&&Shown&&K>1e-3f;
+    if(B->IsVisible()!=bOn)B->SetVisibility(bOn);
+    if(bOn){B->SetIntensity(FMath::Max(0.f,CvBeamCd.GetValueOnGameThread())*K);const float Sc=CvBeamScatter.GetValueOnGameThread();if(!FMath::IsNearlyEqual(B->VolumetricScatteringIntensity,Sc))B->SetVolumetricScatteringIntensity(Sc);}
+   }
    {
     // ATMOS-20261119: the lab's haze pocket, as built or the recipe's thinner sphere (s47.eastwing.LabHaze)
     const int32 Haze=CvLabHaze.GetValueOnGameThread();
