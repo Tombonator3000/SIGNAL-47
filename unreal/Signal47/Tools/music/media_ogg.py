@@ -74,11 +74,14 @@ class Vorbis:
     def read(self, frames):
         want = frames * self.channels * 2
         buf = ctypes.create_string_buffer(want)
-        got, section = 0, ctypes.c_int(0)
+        got, section, holes = 0, ctypes.c_int(0), 0
         while got < want:
             n = Vorbis.lib.ov_read(self.vf, ctypes.addressof(buf) + got, min(want - got, 1 << 16), 0, 2, 1, ctypes.byref(section))
-            if n == -3:  # OV_HOLE
-                continue
+            if n == -3:  # OV_HOLE: go on after it, a few times at most (as S47Media.cpp)
+                holes += 1
+                if holes < 8:
+                    continue
+                break
             if n <= 0:
                 break
             got += n
@@ -93,16 +96,30 @@ def wav_shape(path):
         return w.getnchannels(), w.getframerate(), w.getnframes(), w.getsampwidth()
 
 
+SKIP_DIRS = ('stems_adpcm',)  # the IMA ADPCM stems (stems_adpcm.py): already 4-bit, read as they are
+
+
+def pcm16(path):
+    """Whether a WAVE is 16-bit PCM (the wave module reads only PCM: an ADPCM or float file is not one)."""
+    try:
+        with wave.open(path, 'rb') as w:
+            return w.getsampwidth() == 2
+    except (OSError, EOFError, wave.Error):
+        return False
+
+
 def medias(content):
-    """(media-relative path without extension) for every WAVE or Ogg under Raw/media/{music,radio}, and under the stash."""
+    """(media-relative path without extension) for every 16-bit PCM WAVE or Ogg under Raw/media/{music,radio}, and under the
+    stash; not stems_adpcm/ or any other WAVE that is not 16-bit PCM (those stay as they are)."""
     out = set()
     for root in (os.path.join(content, 'Audio', 'Raw', 'media'), os.path.join(content, 'Audio', 'RawPcm', 'media')):
         for g in GROUPS:
             top = os.path.join(root, g)
-            for d, _, files in os.walk(top):
+            for d, dirs, files in os.walk(top):
+                dirs[:] = [x for x in dirs if x not in SKIP_DIRS]
                 for f in files:
                     base, ext = os.path.splitext(f)
-                    if ext.lower() in ('.wav', '.ogg'):
+                    if ext.lower() == '.ogg' or (ext.lower() == '.wav' and pcm16(os.path.join(d, f))):
                         out.add(os.path.relpath(os.path.join(d, base), root))
     return sorted(out)
 
@@ -157,29 +174,52 @@ def _verify(wav_path, ogg_path):
     return ''
 
 
+def shape_matches(wav_path, ogg_path):
+    """'' when the Ogg opens as one stream with the WAVE's channels, rate and frames (the cheap check of a stashed pair)."""
+    try:
+        ch, rate, frames, _ = wav_shape(wav_path)
+        v = Vorbis(ogg_path)
+        try:
+            if v.streams != 1 or (v.channels, v.rate, v.frames) != (ch, rate, frames):
+                return 'shape %s against the stashed WAVE %s' % ((v.channels, v.rate, v.frames), (ch, rate, frames))
+        finally:
+            v.close()
+    except (OSError, ValueError, EOFError, wave.Error) as e:
+        return 'unreadable: %s' % e
+    return ''
+
+
 def encode_one(content, rel, quality, stash):
     wav, ogg, kept = paths(content, rel)
-    if not os.path.exists(wav):
-        return rel, 'stashed' if os.path.exists(ogg) and os.path.exists(kept) else 'no WAVE', 0, 0
-    if os.path.exists(ogg) and os.path.getmtime(ogg) >= os.path.getmtime(wav):
-        why = verify(wav, ogg)
+    if not os.path.exists(wav) and not os.path.exists(kept):
+        return rel, 'Ogg only (no WAVE to check it against)', 0, 0
+    # the source: the staged WAVE, or (a second run, after --stash) the stashed one
+    src = wav if os.path.exists(wav) else kept
+    if src == kept and os.path.exists(ogg) and os.path.getmtime(ogg) >= os.path.getmtime(kept):
+        why = shape_matches(kept, ogg)
+        return (rel, 'stashed' if not why else 'FAIL ' + why, os.path.getsize(kept), os.path.getsize(ogg))
+    if os.path.exists(ogg) and os.path.getmtime(ogg) >= os.path.getmtime(src):
+        why = verify(src, ogg)
         state = 'kept' if not why else 'FAIL ' + why
     else:
         tmp = ogg + '.part'
-        r = subprocess.run(['ffmpeg', '-v', 'error', '-nostdin', '-y', '-i', wav, '-map_metadata', '-1', '-c:a', 'libvorbis',
+        r = subprocess.run(['ffmpeg', '-v', 'error', '-nostdin', '-y', '-i', src, '-map_metadata', '-1', '-c:a', 'libvorbis',
                             '-q:a', str(quality), '-f', 'ogg', tmp], capture_output=True, text=True)
         if r.returncode != 0:
             if os.path.exists(tmp):
                 os.remove(tmp)
             return rel, 'FAIL ffmpeg: ' + r.stderr.strip()[-200:], 0, 0
-        why = verify(wav, tmp)
+        why = verify(src, tmp)
         if why:
             os.remove(tmp)
             return rel, 'FAIL ' + why, 0, 0
         os.replace(tmp, ogg)
-        state = 'encoded'
-    sizes = (os.path.getsize(wav), os.path.getsize(ogg) if os.path.exists(ogg) else 0)
-    if stash and not state.startswith('FAIL'):
+        state = 'encoded' if src == wav else 'encoded again from the stash'
+    sizes = (os.path.getsize(src), os.path.getsize(ogg) if os.path.exists(ogg) else 0)
+    if src == kept:
+        if not state.startswith('FAIL'):
+            os.utime(ogg)  # (newer than the stash, so the next run checks it cheaply)
+    elif stash and not state.startswith('FAIL'):
         os.makedirs(os.path.dirname(kept), exist_ok=True)
         os.replace(wav, kept)
         os.utime(ogg)  # (the Ogg stays the newer: Resolve plays the newer of the two when both are back)
@@ -210,9 +250,12 @@ def cmd_restore(a):
     for rel in medias(a.content):
         wav, ogg, kept = paths(a.content, rel)
         if os.path.exists(kept):
-            os.makedirs(os.path.dirname(wav), exist_ok=True)
-            os.replace(kept, wav)
-            n += 1
+            if os.path.exists(wav) and os.path.getmtime(wav) >= os.path.getmtime(kept):
+                os.remove(kept)  # (a WAVE staged again since: it is the newer recording, the stash is stale)
+            else:
+                os.makedirs(os.path.dirname(wav), exist_ok=True)
+                os.replace(kept, wav)
+                n += 1
         if os.path.exists(wav) and os.path.exists(ogg):
             os.remove(ogg)
     print('S47 media_ogg: %d WAVEs back in Audio/Raw/media, their Ogg files removed' % n)

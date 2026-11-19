@@ -13,7 +13,9 @@ python3 "$(dirname "$P")/Tools/webexport/fieldnotebook_art.py" || echo "package-
 if [[ "${S47_MEDIA_PCM:-0}" == 1 ]]; then
   python3 "$(dirname "$P")/Tools/music/media_ogg.py" restore
 else
-  python3 "$(dirname "$P")/Tools/music/media_ogg.py" encode --stash || { echo "package-linux: media_ogg.py failed; package rejected" >&2; exit 1; }
+  python3 "$(dirname "$P")/Tools/music/media_ogg.py" encode --stash || {
+    echo "package-linux: media_ogg.py failed; the PCM put back, package rejected" >&2
+    python3 "$(dirname "$P")/Tools/music/media_ogg.py" restore; exit 1; }
 fi
 BUILD_LOG=$(mktemp "$(dirname "$P")/Saved/Logs/package-linux.XXXXXXXX.log")
 # UE 5.8's Zen oplog staging can stall after a recook. Cook loose packages for the
