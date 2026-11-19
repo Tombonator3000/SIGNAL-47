@@ -350,8 +350,7 @@ bool FS47Animals::BuildRig(FRig& Rig, const TCHAR* Animal, double HeightCm, USce
 	// sweeps through the ground as it plays and stands nowhere near its feet. Then it is not shown: the dog is heard, the coyote
 	// is the boxes, until it is imported again (Tools/animals/check_rig.py says which).
 	FString Frames;
-	if (!RigFramesAgree(FVector::DotProduct(PawsAt, Up), FVector::DotProduct(HeadAt, Up), Sole, Tall, Frames)
-		&& !FParse::Param(FCommandLine::Get(), TEXT("S47RigsAsImported")))
+	if (!RigFramesAgree(FVector::DotProduct(PawsAt, Up), FVector::DotProduct(HeadAt, Up), Sole, Tall, Frames))
 	{
 		Rig.Note = TEXT("mesh and skeleton in different frames: ") + Frames;
 		UE_LOG(LogS47Animals, Warning, TEXT("S47: animals %s rig not shown: the mesh and its skeleton are in different frames (%s; %.0f units along up); %s"),

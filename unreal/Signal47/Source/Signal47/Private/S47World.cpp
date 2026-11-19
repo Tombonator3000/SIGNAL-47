@@ -2122,16 +2122,6 @@ void US47World::FreeDrive(const FString& Which)
 	StartTrip(bRoad ? FString(TEXT("road")) : FString(TEXT("roswell")), FString(), O);
 }
 
-void US47World::EndFreeDrive()
-{
-	const TOptional<FFreeBack> Back = FreeBack;
-	if (Free.IsEmpty() || !Back) return;
-	StopDriving();
-	Enter(Back->Area);
-	Place(Back->X, Back->Z, Back->Yaw);
-	if (M && M->Player) M->Player->Pitch = Back->Pitch;
-}
-
 // ---------- in the cab ----------
 
 bool US47World::RadioAimed() const

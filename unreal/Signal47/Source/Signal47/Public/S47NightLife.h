@@ -48,7 +48,6 @@ public:
 	/** tumbleNow(anywhere): a tumbleweed now, crossing in front of the camera or the highway ahead of the truck. */
 	bool TumbleNow(bool bAnywhere = false);
 	/** What is drawn now (tests): moths, bats, far lights' car, a tumbleweed rolling, the dust. */
-	FString Stats() const;
 	/** The lamps' strengths as the moths' material reads them (uK): a row of floats, made with them. */
 	static UTexture2D* LampRow(const TArray<float>& K);
 	/** GAS-STATION-LIFT-01: the hour's activity as last stepped (Moth: how many moths are about, by the night's cooling and the dawn). */
@@ -83,7 +82,6 @@ private:
 	bool bNoSwarm = true, bSwarmSeen = false;
 	double SwarmQuiet = 0, SwarmPickT = 0;
 	FString SwarmArea;
-	int32 SwarmsOn() const;
 	void SwarmsBuild(AS47Web* W);
 	void SwarmsUpdate(double Dt, const FVector& Cam, bool bLow);
 public:

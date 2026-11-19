@@ -220,14 +220,6 @@ void US47Annex::Sift(double X, double Z, int32 N, double Spread, double Delay)
 	DrawDust();
 }
 
-int32 US47Annex::DustLive() const
-{
-	if (!Dust || !Dust->bVisible) return 0;
-	int32 N = 0;
-	for (uint8 L : Dust->Live) N += L;
-	return N;
-}
-
 void US47Annex::DustStep(double Dt)
 {
 	if (!Dust || !Dust->bVisible) return;

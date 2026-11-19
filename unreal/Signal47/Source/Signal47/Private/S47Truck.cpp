@@ -342,12 +342,6 @@ FQuat FS47Truck::Quat() const { return Euler(Rotation.X, Rotation.Y, Rotation.Z,
 FVector FS47Truck::LocalToWorld(const FVector& L) const { return Quat().RotateVector(L) + Position; }
 FVector FS47Truck::WorldToLocal(const FVector& W) const { return Quat().UnrotateVector(W - Position); }
 
-int32 FS47Truck::CompassReads() const
-{
-	const int32 A = int32(FMath::RoundToDouble(Compass.A)) % 360;
-	return (A + 360) % 360;
-}
-
 FVector FS47Truck::CompassAt() const { return LocalToWorld(bJeepCab?FVector(-.28,1.530,-.20):COMPASS+(TripoJeep()?FVector(0,.115,.242):FVector::ZeroVector)); }
 
 double FS47Truck::Bearing() const

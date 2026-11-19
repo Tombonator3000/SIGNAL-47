@@ -79,7 +79,6 @@ public:
 	/** F10: this many hours awake now, felt in a developer run too (negative: as the game has it again). */
 	void DevSet(double Hours);
 	/** D46-20261110: the notebook's one short line ("Tired", "Wide awake, coffee 2 cups"), empty when there is nothing to say. */
-	FString KitLine() const;
 	/** Cups drunk since six this morning (a half-full mug counts half). */
 	double CupsToday() const { return Cups; }
 	FString Describe() const;

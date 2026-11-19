@@ -50,7 +50,6 @@ namespace S47AlienAI
  inline constexpr int32 BoldFrom=S47Stare::BoldFrom;
  inline constexpr double BoldKeepM=S47Stare::KeepM, BoldNearM=S47Stare::NearM, FreezeSeconds=S47Stare::FreezeSeconds, LookAwayBelow=S47Stare::LookAwayBelow;
  SIGNAL47_API const FProfile& Profile(EKind K);
- SIGNAL47_API EKind FromAlienKind(ES47AlienKind K);
  SIGNAL47_API const TCHAR* KindName(EKind K);
  SIGNAL47_API const TCHAR* StateName(EState S);
 

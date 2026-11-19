@@ -529,20 +529,6 @@ void FS47WeekCase::HoldStall()
  if(!M||!M->World)return;
  bStall=true;
 }
-void FS47WeekCase::HookCamera(TFunction<bool(double,FS47View&)> Frame)
-{
- AS47Walker* W=M?M->Player.Get():nullptr;
- if(!W||!Frame)return;
- if(Hooked.IsValid())W->CameraOverride=Before;
- Before=W->CameraOverride;
- TFunction<bool(double,const FVector2D&,const FVector2D&,FS47View&)> Prev=Before;
- W->CameraOverride=[Frame,Prev](double Dt,const FVector2D& Move,const FVector2D& LookIn,FS47View& Out)
- {
-  if(Frame(Dt,Out))return true;
-  return Prev?Prev(Dt,Move,LookIn,Out):false;
- };
- Hooked=W;
-}
 
 // ---------------------------------------------------------------- Dale, the slip, the morning
 // CRIT9-20261109: only a set that hears him now (in hand, not left out, on his channel) takes the lines; otherwise the slip by the

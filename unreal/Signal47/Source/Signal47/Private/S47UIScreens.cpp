@@ -164,25 +164,6 @@ void US47UI::ChapterCard(const FS47ChapterCardOpts* O, TFunction<void()> OnSpoke
 	});
 }
 
-void US47UI::ChapterCut()
-{
-	// the card cut away at once, and the black with it (instead of the slow fade)
-	if (CardEl.IsValid()) CardEl->Out(true);
-	const TSharedPtr<SS47ChapterCard> Cut = CardEl;
-	CardEl.Reset();
-	ChapterCard(nullptr);
-	if (Cut.IsValid())
-	{
-		FTSTicker::GetCoreTicker().AddTicker(FTickerDelegate::CreateLambda([Cut](float)
-		{
-			if (GEngine && GEngine->GameViewport) GEngine->GameViewport->RemoveViewportWidgetContent(Cut.ToSharedRef());
-			return false;
-		}), 0.9f);
-	}
-	// (.fade.quick: the HUD's fade has one speed)
-	Fade(false);
-}
-
 void US47UI::Notebook(const TArray<FS47Task>& Tasks, const TArray<FString>& Notes, const TArray<FS47Doc>& Docs, TFunction<void(const FS47Doc&)> OnDoc,
 	const FString& Heading, TFunction<void()> OnBoard, const FS47NbExtras& Extras)
 {

@@ -26,8 +26,6 @@ namespace
  #include "S47SubstationFieldData.inl"
 }
 
-bool FS47Substation::FieldInstalled() const { return FieldParts == UE_ARRAY_COUNT(FieldPartsData); }
-
 void FS47Substation::InstallField()
 {
  FieldParts = 0;

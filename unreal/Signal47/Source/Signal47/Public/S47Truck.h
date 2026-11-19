@@ -60,7 +60,6 @@ struct SIGNAL47_API FS47Truck
 	struct FPull { double Deg = 0, K = 0; };
 	TOptional<FPull> CompassPull;
 	/** The heading the compass on the dash shows now, under its lubber line (0 to 360). */
-	int32 CompassReads() const;
 	/** Where the compass ball is, in the world. */
 	FVector CompassAt() const;
 	/** The truck's heading on the map, degrees from north, clockwise. */

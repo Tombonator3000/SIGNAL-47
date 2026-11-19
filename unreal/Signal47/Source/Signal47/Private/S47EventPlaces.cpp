@@ -333,27 +333,6 @@ TArray<FString> FS47EventPlaces::MissionHeld(int32 Night) const
  return M&&M->Freeform&&M->Freeform->Director?M->Freeform->Director->MissionPlaces(Night):TArray<FString>();
 }
 
-TArray<const FS47EventPlace*> FS47EventPlaces::Matching(const FS47PlaceNeed& Asked) const
-{
- FS47PlaceNeed Need=Asked;Need.Skip.Append(MissionHeld(M&&M->Freeform?FS47FreeformSession::NightOf(M->Freeform->Clock()):1));
- TArray<const FS47EventPlace*> Out;
- FVector2D At;const bool bPlayer=PlayerRoad(At);
- const FString Here=M&&M->Web?M->Web->Area():FString();
- for(const FS47EventPlace& P:All())
- {
-  if(!Fits(P,Need))continue;
-  if(Need.bSameArea&&!S47EventPlacesLocal::SameLand(Here,AreaOf(P)))continue;
-  if(Need.bOtherArea&&!Here.IsEmpty()&&S47EventPlacesLocal::SameLand(Here,AreaOf(P)))continue;
-  if(bPlayer)
-  {
-   const double D=FVector2D::Distance(At,FVector2D(P.X,P.Z));
-   if((Need.MinM>0&&D<Need.MinM)||(Need.MaxM>0&&D>Need.MaxM))continue;
-  }
-  Out.Add(&P);
- }
- return Out;
-}
-
 float FS47EventPlaces::Weight(const FS47EventPlace& P,const FS47PlaceNeed& Need,int32 Night,const FVector2D& Player,const FVector2D& Heading,bool bFar) const
 {
  float W=1.f;

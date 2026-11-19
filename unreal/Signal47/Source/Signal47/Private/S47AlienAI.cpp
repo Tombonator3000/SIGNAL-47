@@ -30,18 +30,6 @@ const S47AlienAI::FProfile& S47AlienAI::Profile(EKind K)
  return All[FMath::Clamp(int32(K), 0, int32(EKind::Num) - 1)];
 }
 
-S47AlienAI::EKind S47AlienAI::FromAlienKind(ES47AlienKind K)
-{
- switch (K)
- {
- case ES47AlienKind::Roswell: return EKind::Small;
- case ES47AlienKind::Tall: return EKind::Tall;
- case ES47AlienKind::Nordic: return EKind::Nordic;
- case ES47AlienKind::Cosmic: return EKind::Cosmic;
- default: return EKind::Pale;
- }
-}
-
 const TCHAR* S47AlienAI::KindName(EKind K) { return Profile(K).Name; }
 
 const TCHAR* S47AlienAI::StateName(EState S)

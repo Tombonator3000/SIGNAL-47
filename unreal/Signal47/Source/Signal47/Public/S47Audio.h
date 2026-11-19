@@ -267,7 +267,6 @@ public:
 	void EngineTyres(const FString& Surface, float Speed);       // each frame: rolling noise, gravel crunch, dirt rumble, wind (tyres)
 	void EngineCough(float K);                                   // a misfire's dull pop in the exhaust (cough)
 	void EngineCrank(float Secs);                                // the starter turning the dead engine over (crank)
-	void EngineSolenoid(const TArray<float>& Secs, float K);     // the key on a dead truck: solenoid clicks (solenoid)
 	void EngineRattle(float Speed);                              // a cattle guard under both axles (rattle)
 	void EngineThump(float Speed);                               // a knock against a post or a fence (thump)
 	void EngineStop(float After);                                // the truck's own layers fade and stop (stop)

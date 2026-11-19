@@ -76,7 +76,6 @@ public:
 	// motes, drawn with the rooms; each mote is gone when it reaches the floor, the pool hidden
 	// when all are.
 	void Sift(double X, double Z, int32 N = 56, double Spread = 0.12, double Delay = 2.2);
-	int32 DustLive() const; // motes in the air now (tests)
 
 	// The frost on the roof unit and on the lip at one corner (story/roofSteps.ts), or none ('').
 	void SetRoofFrost(const FString& Corner);

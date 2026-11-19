@@ -149,7 +149,6 @@ public:
  void OpenCarryMenu();
  FVector ParcelPosition() const;
  bool ParcelSimulating() const;
- bool CarryBlocked() const;
  int32 ParcelImpactCount() const;
  int32 DeliveredParcels() const { return Delivered; }
  int32 CargoDeliveries() const { return DeliveredByTruck; }

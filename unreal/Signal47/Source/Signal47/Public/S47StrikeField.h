@@ -108,7 +108,6 @@ public:
 	void Exposure(bool bOn);
 	/** Read back (tests): strike systems made, busy, and the rain's. */
 	int32 FxMade() const { return FxPool.Num(); }
-	bool RainLive() const;
 	int32 StrikesSeen() const { return Seen; }
 
 	struct FFulgurite { FString Id; double X = 0, Z = 0, At = 0; bool bTaken = false; };

@@ -581,8 +581,6 @@ void FS47StrikeField::Exposure(bool bOn)
 	for (const FBolt& B : Bolts) if (B.Fx.IsValid()) for (const auto& W : B.Comps) if (UStaticMeshComponent* C = W.Get()) C->SetRenderInMainPass(bOn);
 }
 
-bool FS47StrikeField::RainLive() const { const UNiagaraComponent* C = RainFx.Get(); return C && C->IsActive(); }
-
 void FS47StrikeField::StepRain(double Dt)
 {
 	UNiagaraComponent* C = RainFx.Get();

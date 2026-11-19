@@ -517,5 +517,3 @@ void S47Startup::LogPointerState(const TCHAR* Where)
 		Where, *Win, App.GetApplicationScale(), int32(App.IsActive()), int32(App.GetHandleDeviceInputWhenApplicationNotActive()), *Capture,
 		Captor.IsValid() ? *Captor->GetTypeAsString() : TEXT("none"), Cursor.X, Cursor.Y, App.GetPressedMouseButtons().Num());
 }
-
-double S47Startup::SecondsSinceReady() { return GStartup.bReady ? FPlatformTime::Seconds() - GStartup.ReadyAt : 0; }

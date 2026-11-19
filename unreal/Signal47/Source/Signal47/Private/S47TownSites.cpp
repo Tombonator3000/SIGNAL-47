@@ -551,8 +551,6 @@ FBox2D S47TownSites::ModelRect(const FSite& S, const FSite::FWall& R)
 
 bool S47TownSites::WalkOver(double MinX, double MaxX, double MinZ, double MaxZ)
 {
-	static const bool bOld = FParse::Param(FCommandLine::Get(), TEXT("S47SchoolWalkOld")); // (the walk test's proof: d60 as it was)
-	if (bOld) return false;
 	const FVector Road = S47Legs::ORIGINS(TEXT("road"));
 	const auto Same = [&](const FBox2D& B) { return FMath::Abs(Road.X + B.Min.X - MinX) < .01 && FMath::Abs(Road.X + B.Max.X - MaxX) < .01 && FMath::Abs(Road.Z + B.Min.Y - MinZ) < .01 && FMath::Abs(Road.Z + B.Max.Y - MaxZ) < .01; };
 	for (const FSite& S : Sites())
@@ -1433,7 +1431,7 @@ void FS47TownSites::StepSchoolWalk(double Dt)
 		}
 		UE_LOG(LogS47TownSites, Display, TEXT("S47: school walk test: the land against the yard, metres, at plan points:%s"), *Land);
 		UE_LOG(LogS47TownSites, Display, TEXT("S47: school walk test: begins on the footpath at %.1f %.1f in %s, floor %+.2f over the school's, %s; %d steps%s"), P->Pos.X, P->Pos.Z, *M->Web->Area(), P->FloorY - *FY,
-			P->Walkable(P->Pos.X, P->Pos.Z) ? TEXT("walkable") : TEXT("NOT WALKABLE"), K.Steps.Num(), FParse::Param(FCommandLine::Get(), TEXT("S47SchoolWalkOld")) ? TEXT(" (as d60 was: the pad in the walker's way)") : TEXT(""));
+			P->Walkable(P->Pos.X, P->Pos.Z) ? TEXT("walkable") : TEXT("NOT WALKABLE"), K.Steps.Num(), TEXT(""));
 		return;
 	}
 	if (!FY) return;

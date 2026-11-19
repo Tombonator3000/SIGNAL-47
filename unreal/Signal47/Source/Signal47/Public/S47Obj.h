@@ -98,7 +98,6 @@ struct SIGNAL47_API FS47Light
 	FVector Position() const;          // world, three.js terms
 	void SetPosition(const FVector& P) const;
 	float Distance() const;            // three's distance (0: no limit)
-	void SetDistance(float D) const;
 };
 
 // A material shared by many meshes (kit.ts materials, a CRT screen): a change shows on every
@@ -113,7 +112,6 @@ struct SIGNAL47_API FS47Mat
 	void SetColor(const FLinearColor& C) const;
 	void SetEmissive(const FLinearColor& C, float Intensity = 1.f) const;
 	void SetOpacity(float A) const;
-	void SetScalar(const FName& Param, float V) const;
 	void SetMap(UTexture* T, bool bFlipY = true) const;
 };
 

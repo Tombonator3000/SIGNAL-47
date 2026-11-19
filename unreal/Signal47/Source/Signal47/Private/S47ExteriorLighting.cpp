@@ -22,11 +22,10 @@ namespace
 		return (Out * .35 + FVector(0, -1, 0)).GetSafeNormal();
 	}
 	// M6 (Caliche's lamps by day and night): a street head's glint in metres, how much of its colour it shows, and its light's
-	// volumetric scattering. -S47StreetGlowOld keeps the glows as M6 part 1 left them, for before and after.
+	// volumetric scattering.
 	// Critic round 4: at night a ragged orange cloud hung beside each head (the head's own volumetric shadow cut into the coarse fog
 	// froxels, and the glint half behind the bowl). The scattering is off for the heads, the glint smaller and up inside the bowl.
 	constexpr float StreetGlint = .16f, StreetGlintGain = .5f, StreetScatter = 0.f;
-	bool OldStreetGlow() { return FParse::Param(FCommandLine::Get(), TEXT("S47StreetGlowOld")); }
 	// Critic round 4: two soft orange discs stood over Caliche at noon. Every one of the town's runtime glows is a visible node of its
 	// own (world.town.runtime.glows[N]), lit day and night in Freeform (the town's timetable does not run there); only the street
 	// lamps' were masked. The rest (the radio mast's two red beacons with six-metre halos, signs, windows, the crossing signal) get
@@ -111,8 +110,8 @@ void AS47Web::BuildExteriorLighting()
 			const bool bPost = (Set == Site && ((Slot >= 5 && Slot <= 7) || (Slot >= 12 && Slot <= 15))) || (Set == Court && Slot >= 10);
 			// M6: a cobra head's bowl keeps a small soft glint of its own (a third of a metre, just under the lens), so the
 			// lamp reads lit from afar without a ball in the air; the day mask and the feed take it out in daylight.
-			G->SetSize(GlowIndex, P.bStreetHead && !OldStreetGlow() ? StreetGlint : P.bAuthoredLens ? 0.f : bPost ? 0.4f : 0.22f);
-			G->SetPosition(GlowIndex, NodeWorldThree(G->Node).InverseTransformPosition(P.bStreetHead && !OldStreetGlow() ? P.At + FVector(0, .06, 0) /* 3 cm up inside the bowl */ : P.At));
+			G->SetSize(GlowIndex, P.bStreetHead ? StreetGlint : P.bAuthoredLens ? 0.f : bPost ? 0.4f : 0.22f);
+			G->SetPosition(GlowIndex, NodeWorldThree(G->Node).InverseTransformPosition(P.bStreetHead ? P.At + FVector(0, .06, 0) /* 3 cm up inside the bowl */ : P.At));
 		}
 		USpotLightComponent* L = NewObject<USpotLightComponent>(this, FName(*FString::Printf(TEXT("S47Exterior_%s"), Name)));
 		L->SetupAttachment(GetRootComponent()); L->SetMobility(EComponentMobility::Movable);
@@ -122,11 +121,11 @@ void AS47Web::BuildExteriorLighting()
 		L->SetInnerConeAngle(Cone * (P.bSodium ? 0.4f : 0.65f)); L->SetOuterConeAngle(Cone);
 		L->SetAttenuationRadius(Reach * 100.f);
 		L->SetSourceRadius(Source); L->SetSoftSourceRadius(SoftSource);
-		L->SetCastShadows(true); L->SetCastVolumetricShadow(!(P.bStreetHead && !OldStreetGlow()));
+		L->SetCastShadows(true); L->SetCastVolumetricShadow(!P.bStreetHead);
 		L->ContactShadowLengthInWS = true; L->ContactShadowLength = 20.f;
 		L->ContactShadowCastingIntensity = 0.75f;
 		// M6: a street head's scattering is a faint veil under it, not a halo the size of a house (it was .6 for all sodium)
-		L->SetVolumetricScatteringIntensity(P.bStreetHead && !OldStreetGlow() ? StreetScatter : P.bSodium ? 0.6f : 0.35f); L->SetIndirectLightingIntensity(1.f);
+		L->SetVolumetricScatteringIntensity(P.bStreetHead ? StreetScatter : P.bSodium ? 0.6f : 0.35f); L->SetIndirectLightingIntensity(1.f);
 		L->SetVisibility(false); L->RegisterComponent();
 		P.Light = L;
 		ExteriorLights.Add(P);
@@ -255,7 +254,7 @@ void AS47Web::BuildExteriorLighting()
 		// the town's timetable (S47Town::GlowColor). The glint becomes this lamp's own: on its bowl, small, under the day mask
 		// and the feed; the halo goes (the light's own scattering and the bowl's bloom are the glow in the air).
 		const FString GlintPath = FString::Printf(TEXT("world.town.runtime.glows[%d]"), I * 2);
-		const bool bNewGlow = !OldStreetGlow() && Glow(GlintPath);
+		const bool bNewGlow = Glow(GlintPath) != nullptr;
 		Add(*Name, TEXT("world.town.group"), Town, I, bNewGlow ? *GlintPath : TEXT(""), bNewGlow ? 0 : -1,
 			At, At + FVector(2.3, -7.5, 0), HeadOr(Name, 1600.f, 200.f), HeadOr(Name, 30.f, 20.f), 64.f, 18.f, 8.f); // STREETLAMPS: was 120 cd, 16 m, 61 degrees (D45-20261110: a head 1600 cd, 30 m)
 		if (bNewGlow)
@@ -361,7 +360,6 @@ void AS47Web::UpdateExteriorLighting()
    G->SetOutputScale(I * 2, Mask); G->SetOutputScale(I * 2 + 1, Mask);
   }
 	TMap<UMaterialInstanceDynamic*, float> Emission;
-	static const bool bOldGlow = OldStreetGlow();
 	for (FExteriorLight& P : ExteriorLights)
 	{
 		USpotLightComponent* L = P.Light.Get();
@@ -404,7 +402,7 @@ void AS47Web::UpdateExteriorLighting()
 		// its halo are as before at any distance.
 		const bool bShadow = bOn && (L->CastShadows ? Dist < 130.f : Dist < 110.f);
 		if (L->CastShadows != bShadow) L->SetCastShadows(bShadow);
-		const bool bVolumetric = bShadow && !(P.bStreetHead && !bOldGlow); // (as built: all but a new cobra head)
+		const bool bVolumetric = bShadow && !P.bStreetHead; // (as built: all but a new cobra head)
 		if (L->bCastVolumetricShadow != bVolumetric) L->SetCastVolumetricShadow(bVolumetric);
 		FLinearColor C = FloodCol(P.Set, P.Slot);
 		if (P.bSodium)

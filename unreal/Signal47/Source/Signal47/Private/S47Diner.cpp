@@ -20,13 +20,6 @@ FS47Diner::FS47Diner(US47Main* InM) : M(InM)
 FS47Obj FS47Diner::Obj(const FString& Id) const { return M && M->Web ? M->Web->Obj(TEXT("world.diner.objs.") + Id) : FS47Obj(); }
 FS47Obj FS47Diner::Proxy(const FString& Id) const { return M && M->Web ? M->Web->Obj(TEXT("world.diner.proxies.") + Id) : FS47Obj(); }
 
-void FS47Diner::SetSurfaceArt(UTexture* Booth, UTexture* Wall)
-{
-	if (!M || !M->Web) return;
-	M->Web->Material(TEXT("world.diner.m.vinyl")).SetMap(Booth);
-	M->Web->Material(TEXT("world.diner.m.panel")).SetMap(Wall);
-}
-
 // Diner.ts setSignLit: the same two neon slots and the shared sign paint.
 void FS47Diner::SetSignLit(bool bOn)
 {

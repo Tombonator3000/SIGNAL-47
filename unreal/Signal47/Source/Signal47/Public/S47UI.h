@@ -196,7 +196,6 @@ public:
 	// FEEL-TIERS-20261117: plain toasts (not alerts or thoughts) given in the next Secs wait until then (a milestone's card stands alone)
 	// LOOP-R7A-20261117: Secs of the card's own clock (while playing, no modal open); ClearToasts drops what waits
 	void HoldToasts(double Secs);
-	double ToastHeldFor() const;
 	double ToastHoldLeft = 0; // (HoldToasts), seconds of play
 	FString LastDescription() const;                 // the last toast that was not a caption (V)
 	void Objective(const FString& Text);             // empty hides it
@@ -238,7 +237,6 @@ public:
 	// title and the clock: ChapterStage 'a', then 'b'); OnSpoken comes when that reading has settled (at
 	// once without the narrator), as the promise chapterCard returns does.
 	void ChapterCard(const FS47ChapterCardOpts* O, TFunction<void()> OnSpoken = nullptr);
-	void ChapterCut();
 	FString ChapterStage = TEXT("idle");        // 'idle' | 'a' | 'b' | 'text-b' | 'error-b' | 'cancelled'
 	// UI.notebook / notebookAt: the journal in its tabs; the last tab used is kept
 	void Notebook(const TArray<FS47Task>& Tasks, const TArray<FString>& Notes, const TArray<FS47Doc>& Docs, TFunction<void(const FS47Doc&)> OnDoc,
