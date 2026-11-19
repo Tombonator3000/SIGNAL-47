@@ -2,7 +2,7 @@
 
 **Status:** Referanse/forslag · **Gjelder:** UE 5.8.4 (Linux/Vulkan, RTX 3080 10 GB) · **Sist kontrollert:** 19. november 2026 mot `main` ved `d842927a8`, grenen `origin/claude/nighthaze3-20261119` (`5cf3c9979`) og lokal motorkilde i `~/.local/opt/UnrealEngine-5.8.4`.
 
-Oppskriften bygger på [Codex' oppskrift for East Wing](../../Design/World/CinematicFog/OPPSKRIFT.md). Den er testplanen for laben, og denne filen gjentar den ikke. Her står det vi har lært av rundene 19. november, hva motorkilden faktisk gjør, og hva vi bør prøve videre ute.
+Oppskriften bygger på [Codex' oppskrift for East Wing](../../Design/World/CinematicFog/OPPSKRIFT.md). Den er testplanen for laben, og denne filen gjentar den ikke. Alle forsøkene så langt står i [forsøksloggen](FILMLOOK_FORSOKSLOGG.md). Her står det vi har lært av rundene 19. november, hva motorkilden faktisk gjør, og hva vi bør prøve videre ute.
 
 Lenker til koden går fra `Docs/Active/Guides/`. Motorkilde er oppgitt som `Engine/...:linje` i lokal UE 5.8.4.
 

@@ -8,6 +8,7 @@
 - [Grafikkinnstillinger](GRAPHICS_SETTINGS.md).
 - [Filmprofiler](FILM_LOOKS.md).
 - [Oppskrift: volumtåke og filmlook](FILMLOOK_OPPSKRIFT.md): hva motoren faktisk gjør, hvorfor tåkerundene 19. nov feilet, og neste prøver rangert.
+- [Forsøkslogg: volumtåke, dis og filmlook](FILMLOOK_FORSOKSLOGG.md): alle tåkeforsøk fra 4. til 19. nov, hva de ga og hva som var feil.
 - [Xbox-/kontrollerbindinger](GAMEPAD.md).
 - [Porterings- og koordinatkonvensjoner](PORTERING.md).
 - [Fast arbeidsmal for bygninger i Blender og Unreal](BLENDER_BUILDING_WORKFLOW.md).
