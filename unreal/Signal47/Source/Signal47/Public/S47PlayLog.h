@@ -30,7 +30,7 @@ namespace S47PlayLog
  // ---------- pure, for the self-test ----------
  FString Line(const FString& Real,int32 Day,double Clock,const FString& Area,double X,double Z,const TCHAR* Kind,const FString& What);
  FString FileName(const FDateTime& At);   // "S47Play-2026-11-15_2314.log"
- bool Allowed(bool bFreeform,bool bActive,bool bStoryNight,bool bTitle,bool bOff);
+ bool Allowed(bool bFreeform,bool bActive,bool bTitle,bool bOff);
  // D76-RECEIVER (Tom, d76: the receiver PC stopped now and then while searching): a frame longer than this is a line of its own,
  // HITCH, at most one a second and not while the menu pauses: its length, the panel, garbage collections in it, play-log lines
  // written in it and the last ordinary log lines of it (a save, a sound or a texture loaded ...).

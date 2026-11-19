@@ -66,11 +66,6 @@ public:
 	TFunction<void()> RecWalkReset;
 	/** The town: Town.womanIn and Town.smokerIn (world/Town.ts, the town's port): among people. */
 	TFunction<bool()> TownWomanIn, TownSmokerIn;
-	/** Chapter six: Chapter6.turnKey (Use in the cab), tryDoor (Q), doorOffered, cbDue, and the old road's
-	 *  miles before the line (truckBIn's oldMi). */
-	TFunction<bool()> Ch6TurnKey, Ch6TryDoor, Ch6DoorOffered, Ch6CbDue;
-	TFunction<TOptional<double>()> Ch6OldMi;
-	TFunction<TOptional<FVector>()> Ch6ThirdAt; // main.ts seenStep: the third one in the headlights
 	/** The other voices stop before the reel (stopNarration, cb.stop: their ports). */
 	TFunction<void()> HushVoices;
 
@@ -149,7 +144,7 @@ private:
 	double FlashT = 0;
 	int32 FlashI = -1;
 	// seenStep's was, and the entries it ends
-	struct FWas { FString Stage = TEXT("calm"); FString Over; FString Truck = TEXT("idle"); TSet<FString> Records; bool bLastMile = false, bEvent = false, bThird = false; } Was;
+	struct FWas { FString Stage = TEXT("calm"); FString Over; FString Truck = TEXT("idle"); TSet<FString> Records; bool bLastMile = false, bEvent = false; } Was;
 	FS47SeenRef WarnEntry, OverEntry, TruckEntry;
 	FString LoggedStage, LoggedTaken, LoggedB;
 	TArray<class FS47RuleBook*> Mine;

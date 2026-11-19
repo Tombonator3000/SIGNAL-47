@@ -296,9 +296,9 @@ S47GreyErrand::EAct S47GreyErrand::NextAct(EAct Now,const FSense& In,double Watc
  }
 }
 
-S47GreyErrand::EKeep S47GreyErrand::ShouldRun(bool bStory,bool bSession,bool bSeedChanged,int32 NightNow,int32 PlanNight,bool bDaylight)
+S47GreyErrand::EKeep S47GreyErrand::ShouldRun(bool bSession,bool bSeedChanged,int32 NightNow,int32 PlanNight,bool bDaylight)
 {
- if(bStory||!bSession||bSeedChanged)return EKeep::Drop;
+ if(!bSession||bSeedChanged)return EKeep::Drop;
  if(NightNow!=PlanNight||bDaylight)return EKeep::End;
  return EKeep::Run;
 }
@@ -827,7 +827,7 @@ void S47GreyErrand::Update(US47Main* M,double Dt)
  const double NightHour=NightHourAt(Clock);
  const bool bHere=AtSaro(M);
  // Its night is over (a rest past the morning, or daylight): it ends.
- if(St.bRunning&&!St.Walk.bHold&&ShouldRun(false,true,false,Night,St.Plan.Night,DayLight(Clock))!=EKeep::Run){Finish(M,St,TEXT("its night is over"));}
+ if(St.bRunning&&!St.Walk.bHold&&ShouldRun(true,false,Night,St.Plan.Night,DayLight(Clock))!=EKeep::Run){Finish(M,St,TEXT("its night is over"));}
  // Being taken: they are not there any more, at once.
  if(St.bRunning&&F->Taken&&F->Taken->Busy()){Finish(M,St,TEXT("being taken"));}
  // GREY-TRACES-20261115: what the save keeps (S47GreyErrand.h)
@@ -1115,11 +1115,11 @@ bool S47GreyErrand::SelfTest(TArray<FString>& Lines)
   {const EAct Nx=NextAct(A,S,T);bOnly&=Nx==EAct::Round||Nx==EAct::Watch||Nx==EAct::Withdraw||Nx==EAct::Flee||Nx==EAct::Gone;bOnly&=!(A!=EAct::Round&&Nx==EAct::Round);}
   Check(bOnly,TEXT("once they have drawn back or run they never come back on, and nothing they do is a meeting"));
  }
- // Critic 14 Nov: no round on a Story night, without a session or into another game (put away, nothing kept); its night over by
+ // Critic 14 Nov: no round without a session or into another game (put away, nothing kept); its night over by
  // the clock or by daylight (a rest from the small hours to noon), it ends; tonight, in the dark, it runs.
- Check(ShouldRun(true,true,false,5,5,false)==EKeep::Drop&&ShouldRun(false,false,false,5,5,false)==EKeep::Drop&&ShouldRun(false,true,true,5,5,false)==EKeep::Drop
-  &&ShouldRun(false,true,false,6,5,false)==EKeep::End&&ShouldRun(false,true,false,5,5,true)==EKeep::End&&ShouldRun(false,true,false,5,5,false)==EKeep::Run,
-  TEXT("a Story night, no session or a new game puts it away; another night or daylight ends it; only its own dark night runs it"));
+ Check(ShouldRun(false,false,5,5,false)==EKeep::Drop&&ShouldRun(true,true,5,5,false)==EKeep::Drop
+  &&ShouldRun(true,false,6,5,false)==EKeep::End&&ShouldRun(true,false,5,5,true)==EKeep::End&&ShouldRun(true,false,5,5,false)==EKeep::Run,
+  TEXT("no session or a new game puts it away; another night or daylight ends it; only its own dark night runs it"));
  {
   FSense Inside;Inside.bPlayerHere=true;Inside.Dist=3;Inside.bClear=false;
   Check(NextAct(EAct::Round,Inside,0)==EAct::Round,TEXT("3 m off behind the control room's wall and glass, they do not run"));
