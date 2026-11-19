@@ -22,7 +22,6 @@
 #include "S47StationLook.h"
 #include "S47FreeformTest.h"
 #include "S47FreeformJourneyTest.h"
-#include "S47SaroResumeTest.h"
 #include "S47Freeform.h"
 #include "S47Thoughts.h"
 #include "S47LocationCards.h"
@@ -32,10 +31,8 @@
 #include "S47UfoVisualTest.h"
 #include "S47Horror.h"
 #include "S47Observing.h"
-#include "S47Spine.h"
 #include "S47DevEvents.h"
 #include "S47Rhythm.h"
-#include "S47HorrorTest.h"
 #include "S47Evening.h"
 #include "S47Substation.h"
 #include "S47Office.h"
@@ -48,19 +45,14 @@
 #include "S47PlasterCast.h"
 #include "S47GreyErrand.h"
 #include "S47LandPlaceFixes.h"
-#include "S47DaleDocumentsTest.h"
 #include "S47Anomaly.h"
 #include "S47AnomalyWorld.h"
-#include "S47AnomalyTest.h"
-#include "S47Chapter5.h"
-#include "S47Chapter6.h"
 #include "SS47Widgets.h"
 #include "S47TownLayer.h"
 #include "S47Diner.h"
 #include "S47MotelTv.h"
 #include "S47Seen.h"
 #include "S47Web.h"
-#include "S47StoryDrive.h"
 #include "Misc/Parse.h"
 #include "S47TripoNpcs.h"
 #include "S47Lived.h"
@@ -72,11 +64,8 @@
 #include "S47PeriodFixtures.h"
 #include "S47SaroFixes.h"
 #include "S47Lookdev.h"
-#include "S47FinalePreview.h"
-#include "S47FinaleMovie.h"
 
 #include "S47Flow.h"
-#include "S47StoryDirector.h"
 #include "S47Radio.h"
 #include "S47NightLine.h"
 #include "S47TripRadio.h"
@@ -116,7 +105,7 @@ US47Main* US47Main::Get(const UObject* WorldContext)
 
 bool US47Main::ModalOpen() const { return UI && UI->Modal(); }
 
-bool US47Main::OneAtATime() const { if (HighwayUfo && HighwayUfo->Busy()) return true; if (IsFreeform()) return (Freeform && Freeform->Director && Freeform->Director->Busy()) || FS47StoryDirector::Holds(this) || S47DirectorCam::On(this) || FS47DevWaves::On(this); /* STORY-ON-FREEFORM-01 (step 4): a Story night's script; false in any other night. DIRECTOR-MODE-01: the director's camera */ return (Spine && Spine->Protected()) || (Horror && Horror->Busy()) || (Evening && Evening->MealBusy()) || (Night && Night->OneAtATime()) || (AnomalyWorld && AnomalyWorld->Busy()); }
+bool US47Main::OneAtATime() const { if (HighwayUfo && HighwayUfo->Busy()) return true; if (IsFreeform()) return (Freeform && Freeform->Director && Freeform->Director->Busy()) || S47DirectorCam::On(this) || FS47DevWaves::On(this); /* DIRECTOR-MODE-01: the director's camera */ return (Horror && Horror->Busy()) || (Evening && Evening->MealBusy()) || (Night && Night->OneAtATime()) || (AnomalyWorld && AnomalyWorld->Busy()); }
 
 void US47Main::RequestAutosave(bool bMilestone)
 {
@@ -140,12 +129,10 @@ void US47Main::Step(double Dt)
 	S47PlasterCast::Update(this); // PLASTER-CAST-20261114: plaster casts of prints (S47PlasterCast.h); outside Freeform's rules it hides what it drew
 	S47PlayLog::Step(this, Dt); // PLAYLOG-20261115: the play log (S47PlayLog.h)
 	S47Thoughts::Step(this, Dt); S47LocationCards::Step(this, Dt); // UI-20261112 (Tom): the thoughts that wait and 02:00; the location card of a place just come to
-	if (bFree && StoryDirector && Flow && Flow->StoryNight() && StoryDirector->Active()) StoryDirector->Tick(Dt); // STORY-ON-FREEFORM-01: nothing outside a Story night
 	if (!bFree && Evening) Evening->Step(Dt);
 	if (Office) Office->Step(Dt); // Doors, drawers and room visibility also update in Freeform.
 	if (!bFree && Observing) Observing->Step(Dt);
 	if (!bFree && Horror) Horror->Step(Dt);
-	if (!bFree && Spine) Spine->Step(Dt);
 	if (World) World->Update(Dt, T); // Parked native vehicle choices also exist before any road leg is built.
 	if (HighwayUfo) HighwayUfo->Step(Dt);
 	if (HighwayUfoTest) HighwayUfoTest->Step(Dt);
@@ -153,12 +140,9 @@ void US47Main::Step(double Dt)
 	if (DevEvents) { DevEvents->Step(Dt); DevEvents->ControlTest(Dt); }
 	S47DirectorCam::Tick(this, Dt); // DIRECTOR-MODE-01: the director's free camera (its keys, its text, leaving by itself)
 	if (Rhythm) Rhythm->Observe(Dt);
-	if (Spine) Spine->ControlTest(Dt);
-	if (HorrorTest) HorrorTest->Step(Dt);
 	if (FreeformInWorldTest) FreeformInWorldTest->Step(Dt);
 	if (FreeformTest) FreeformTest->Step(Dt);
 	if (FreeformJourneyTest) FreeformJourneyTest->Step(Dt);
-	if (SaroResumeTest) SaroResumeTest->Step(Dt);
 	if (Substation)
 	{
 		if (bFree) Substation->StepVisuals(Dt); // Shared site feedback, without advancing authored T01/T02.
@@ -175,8 +159,7 @@ void US47Main::Step(double Dt)
 	if (bFree && Mode == EMode::Play && World) World->SetStoryPlaces(true, true);
 	if (!bFree && Mode == EMode::Play && World && Story)
 	{
-		const US47Chapter5* C5 = Cast<US47Chapter5>(Story->Chapter(TEXT("ch5")));
-		const bool bRoad = C5 && C5->bActive && (C5->S.Stage == TEXT("road") || C5->S.Stage == TEXT("complete"));
+		const bool bRoad = false; // (chapter five's road; the chapters are gone, G2-20261119)
 		// (game.at: the chapter the story is in, by its key)
 		auto At = [this](const TCHAR* Ch) { const FString K = Story->ChapterKey; return K.StartsWith(TEXT("ch")) && FCString::Atoi(*K.Mid(2)) >= FCString::Atoi(Ch + 2); };
 		World->SetStoryPlaces(At(TEXT("ch3")), At(TEXT("ch6")) || bRoad);
@@ -284,12 +267,6 @@ void US47Main::Step(double Dt)
 	if (Player) S47EyeGlint::Step(Player->EyeUE(), Life && Life->Sky.IsValid() ? Life->Sky->Daylight() : 0.);
 	// main.ts: every frame, the dishes' lamps, the sky light, the reel's own timer (S47SaroNight.cpp)
 	if (!bFree && SaroNight && !bOpening) SaroNight->Frame(Dt);
-	// main.ts: html.at-line during THE EVENT (game.ch6.stage === 'event'): the prompt sits lower
-	{
-		const US47Chapter6* C6 = Story ? Cast<US47Chapter6>(Story->Chapter(TEXT("ch6"))) : nullptr;
-		const bool bLine = Mode == EMode::Play && C6 && C6->Stage == TEXT("event");
-		if (SS47Hud* H = Hud ? Hud->HudWidget() : nullptr; H && H->bAtLine != bLine) H->bAtLine = bLine;
-	}
 	// main.ts: the acoustic space, from where the player stands
 	FString Sp;
 	if (World && World->bDriving) Sp = TEXT("lab");
@@ -358,12 +335,8 @@ void US47Main::Step(double Dt)
 		S47Lookdev::Update(this, Dt);
 	}
 	if (!bFree && SkyVisitors) SkyVisitors->Step(Dt);
-	if (DaleDocumentsTest) DaleDocumentsTest->Step(Dt);
-	if (AnomalyTest) AnomalyTest->Step(Dt);
 	if (GraphicsTest) GraphicsTest->Step(Dt);
 	if(FieldRadio) FieldRadio->Step(Dt);
-	FS47FinalePreview::Step(this,Dt);
-	FS47FinaleMovie::Step(this,Dt);
 }
 
 void US47Main::InitRadio()
@@ -403,12 +376,6 @@ void US47Main::InitRadio()
 void US47Main::TurnRadio()
 {
 	if (Evening && Evening->Commute()) { Evening->Use(TEXT("evening:radio")); return; }
-	// STORY-DRIVE-OWN-CAR-20261113: on a Story night's drive the wagon's radio is the local evening host's, on or off (Story nights only).
-	if (FS47StoryDrive* Wagon = IsFreeform() ? FS47StoryDrive::Of(this) : nullptr; Wagon && Wagon->OwnsRadio())
-	{
-		if (Mode == EMode::Play && !ModalOpen() && World && World->bDriving) Wagon->ToggleRadio();
-		return;
-	}
 	if (Mode != EMode::Play || ModalOpen() || !World || !World->bDriving || (Story && Story->IsCinematic())) return;
 	if (!World->TruckHere()) { if (UI) UI->Toast(TEXT("The radio stays on the Roswell station."), 2.5f); return; }
 	if (!CarRadio) return;
@@ -419,11 +386,6 @@ void US47Main::RadioPower()
 {
 	// TRUCK-SWITCHES-20261118: the same gates, click and toast as TurnRadio; on and off only, the station kept
 	if (Evening && Evening->Commute()) { Evening->Use(TEXT("evening:radio")); return; }
-	if (FS47StoryDrive* Wagon = IsFreeform() ? FS47StoryDrive::Of(this) : nullptr; Wagon && Wagon->OwnsRadio())
-	{
-		if (Mode == EMode::Play && !ModalOpen() && World && World->bDriving) Wagon->ToggleRadio();
-		return;
-	}
 	if (Mode != EMode::Play || ModalOpen() || !World || !World->bDriving || (Story && Story->IsCinematic())) return;
 	if (!World->TruckHere()) { if (UI) UI->Toast(TEXT("The radio stays on the Roswell station."), 2.5f); return; }
 	if (!CarRadio) return;
@@ -435,7 +397,6 @@ void US47Main::RadioPower()
 bool US47Main::CabRadioOn() const
 {
 	if (Evening && Evening->Commute()) return Evening->RadioOn();
-	if (const FS47StoryDrive* Wagon = IsFreeform() ? FS47StoryDrive::Of(this) : nullptr; Wagon && Wagon->OwnsRadio()) return Wagon->RadioOn();
 	return CarRadio.IsValid() && CarRadio->bOn;
 }
 void US47Main::ResetRadio(double Clock)
@@ -451,14 +412,10 @@ void US47Main::RadioStep(double Dt)
 	if (!Radio || !World || !Player) return;
 	FS47Truck* Tr = World->TruckHere();
 	if (Tr) { RadioAt = Tr->Group.WorldPosition(); RadioAt.Y += 1.05; }
-	// STORY-DRIVE-OWN-CAR-20261113: while a Story night's wagon owns the dial (its evening host and bed, FS47StoryDrive) the car's receiver
-	// is not in the cab: silent, no captions, its station kept for the truck after the drive. Never so outside a Story night.
-	const FS47StoryDrive* Wagon = IsFreeform() ? FS47StoryDrive::Of(this) : nullptr;
-	const bool bWagonRadio = Wagon && Wagon->OwnsRadio();
-	CarRadio->Pos = Tr && !bWagonRadio ? TOptional<FVector>(RadioAt) : TOptional<FVector>();
+	CarRadio->Pos = Tr ? TOptional<FVector>(RadioAt) : TOptional<FVector>();
 	CarRadio->Power = (World->bDriving ? World->Trouble.RadioLevel() : 1) * (!World->bDriving && Space == TEXT("room") ? 0.3 : 1);
 	CarRadio->Muffle = World->bDriving ? 0 : 1;
-	if (Tr) Tr->SetRadio(S47Radio::DialX(bWagonRadio ? double(FS47StoryDrive::Dial) : S47Radio::Freq(CarRadio->Station)), bWagonRadio ? Wagon->RadioOn() : (CarRadio->bOn || CarRadio->Carrying()));
+	if (Tr) Tr->SetRadio(S47Radio::DialX(S47Radio::Freq(CarRadio->Station)), CarRadio->bOn || CarRadio->Carrying());
 	bCarNear = Tr && (World->bDriving || FVector::Distance(Player->Pos, RadioAt) < 7);
 	const FS47Obj Counter = Web ? Web->Obj(TEXT("world.diner.proxies.counter")) : FS47Obj(); bool bDinerOn = false;
 	if (Counter && (World->Area == TEXT("diner") || World->Area == TEXT("road")))
@@ -473,8 +430,6 @@ void US47Main::RadioStep(double Dt)
 	// A test receiver uses the same graph, positioned by the camera, without starting a trip.
 	if (!RadioTest.IsEmpty()) { CarRadio->Set(true, RadioTest); CarRadio->Pos = S47Three::ToThree(Player->EyeUE()); CarRadio->Power = 1; CarRadio->Muffle = 0; bCarNear = true; }
 	// NIGHT-RADIO-20261109: in Freeform 1420 is Earl's Night Line from eight to four, made for the night (S47NightLine).
-	// STORY-DRIVE-OWN-CAR-20261113: on a Story night 1420 is the old local evening host's programme before the Night Line's eight o'clock.
-	Radio->bStoryEvening = IsFreeform() && Flow && Flow->StoryNight();
 	if (IsFreeform() != bool(Radio->NightLineIn)) Radio->NightLineIn = IsFreeform() ? TFunction<bool(FS47NightLineIn&)>([this](FS47NightLineIn& In) { return S47NightLine::Fill(this, In); }) : TFunction<bool(FS47NightLineIn&)>();
 	Radio->Update(Dt, Story ? Story->Clock() : 0);
 	if (TripRadio) TripRadio->Update({World->TripNow(), Story ? Story->ChapterKey : FString(), Story ? Story->Clock() : 0, World->bDriving && CarRadio->Live() && !(Story && Story->IsCinematic()) ? CarRadio->Station : FString()});

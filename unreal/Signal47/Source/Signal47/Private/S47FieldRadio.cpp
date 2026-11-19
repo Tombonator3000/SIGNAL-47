@@ -16,7 +16,6 @@
 #include "S47UI.h"
 #include "S47Night.h"
 #include "S47Glimpses.h"
-#include "S47Spine.h"
 #include "S47Horror.h"
 #include "S47HorrorThreat.h"
 #include "S47DevEvents.h"
@@ -874,15 +873,6 @@ TArray<FS47FieldRadio::FPresence> FS47FieldRadio::Nearby() const
   for(const auto& A:G->Individuals())
    Add(A.Eye,A.State==FS47RoswellBrain::EState::Hunt || A.State==FS47RoswellBrain::EState::Contact,A.bRendered,ES47Appearance::Glimpse);
   if(G->Visible() && G->Individuals().IsEmpty()) Add(G->Position()+FVector(0,.85,0),false,true,ES47Appearance::Glimpse);
- }
- if(M->Spine)
- {
-  const auto& A=M->Spine->Secure();
-  if(A.BodyShown() && A.Body()!=FS47SC04::EBody::Away)
-   Add(A.BodyHead(),A.Body()==FS47SC04::EBody::Chase || A.Body()==FS47SC04::EBody::Grab,true,ES47Appearance::Hunter);
-  const auto& B=M->Spine->Searched();
-  if(B.BodyShown() && B.Body()!=FS47SC11::EBody::Away)
-   Add(B.BodyHead(),B.Body()==FS47SC11::EBody::Chase || B.Body()==FS47SC11::EBody::Grab,true,ES47Appearance::Hunter);
  }
  if(M->Horror && M->Horror->Threat)
  {

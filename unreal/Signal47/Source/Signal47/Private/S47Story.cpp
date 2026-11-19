@@ -2,7 +2,6 @@
 #include "S47Freeform.h"
 #include "S47FreeformDirector.h"
 #include "S47Observing.h"
-#include "S47Spine.h"
 #include "S47Horror.h"
 #include "S47HorrorSC03.h"
 #include "S47Evening.h"
@@ -17,9 +16,6 @@
 #include "S47Audio.h"
 #include "S47HUD.h"
 #include "S47Chapter.h"
-#include "S47Chapter2.h"
-#include "S47Chapter3.h"
-#include "S47Chapter5.h"
 #include "S47DecoderDesk.h"
 #include "S47Ambience.h"
 #include "S47ArrayBack.h"
@@ -35,6 +31,11 @@
 #include "S47Startup.h"
 #include "S47Radio.h"
 #include "S47Web.h"
+#include "S47Away.h"
+#include "S47DinerProps.h"
+#include "S47Motel.h"
+#include "S47Room6.h"
+#include "S47Station.h"
 #include "Misc/CommandLine.h"
 #include "TimerManager.h"
 
@@ -328,7 +329,6 @@ TArray<FS47Task> AS47Story::Tasks() const
  }
 
  if (const auto* M=US47Main::Get(this); M && M->Horror && M->Horror->HasTasks()) return M->Horror->Tasks(); // SC01, then SC02's meeting
- if (const auto* M=US47Main::Get(this); M && M->Spine && M->Spine->Pending()!=FS47Spine::GateCount) return M->Spine->Tasks(); // a placeholder holds the night
  if (const auto* M=US47Main::Get(this); M && M->Evening && M->Evening->ServicePending()) return M->Evening->ServiceTasks();
 	if (const US47Chapter* C = Chapter(ChapterKey); C && C->bActive) return C->Tasks();
 	TArray<FS47Task> T;
@@ -355,8 +355,6 @@ FString AS47Story::Label(const FString& Id) const
 {
 	if (const auto* Main = US47Main::Get(this); Main && Main->IsFreeform() && Main->Freeform)
 		if (const FString L = Main->Freeform->Label(Id); !L.IsEmpty()) return L;
-	// SC04 (S47SC04.h) borrows the control room's ordinary things while the spine holds it.
-	if (const auto* M = US47Main::Get(this); M && M->Spine) if (const FString L = M->Spine->Label(Id); !L.IsEmpty()) return L;
 	// SARO evening work borrows the rack and terminals before the ordinary labels return.
 	if (const auto* M = US47Main::Get(this); M && M->Observing)
 		if (const FString L = M->Observing->Label(Id); !L.IsEmpty()) return L;
@@ -381,11 +379,6 @@ FString AS47Story::Label(const FString& Id) const
 	}
 	if (Id == TEXT("phone"))
 	{
-		// SC09: Nora calls only after both field copies are developed and secured.
-		if (const auto* C3 = ChapterKey == TEXT("ch3") ? Cast<US47Chapter3>(Chapter(TEXT("ch3"))) : nullptr)
-			if (const FString L = C3->PhoneLabel(); !L.IsEmpty()) return L;
-		// phase 'ch2': this.ch2.phoneLabel()
-		if (const US47Chapter2* C2 = ChapterKey == TEXT("ch2") ? Cast<US47Chapter2>(Chapter(TEXT("ch2"))) : nullptr) return C2->PhoneLabel();
 		return bRinging ? TEXT("Answer the phone") : CurrentPhase == ES47Phase::Call ? FString() : TEXT("Telephone");
 	}
 	if (Id == TEXT("clock")) return TEXT("Wall clock");
@@ -481,11 +474,6 @@ void AS47Story::Use(const FString& Id)
 	}
 	if (Id == TEXT("phone"))
 	{
-		// SC09 owns this line only for its versioned post-development call.
-		if (auto* C3 = ChapterKey == TEXT("ch3") ? Cast<US47Chapter3>(Chapter(TEXT("ch3"))) : nullptr)
-			if (C3->AnswerSaroPhone()) return;
-		// phase 'ch2': this.ch2.usePhone()
-		if (US47Chapter2* C2 = ChapterKey == TEXT("ch2") ? Cast<US47Chapter2>(Chapter(TEXT("ch2"))) : nullptr) { C2->UsePhone(); return; }
 		// phases 'ch3' to 'ch5': the supervisor line is quiet, and where to go instead
 		if (ChapterKey == TEXT("ch3") || ChapterKey == TEXT("ch4") || ChapterKey == TEXT("ch5"))
 		{
@@ -521,7 +509,6 @@ void AS47Story::OpsRan(const FString& Cmd, const FString& Result)
 	if (OpsLines.Num() > 9) OpsLines.RemoveAt(0, OpsLines.Num() - 9);
 	if (Audio.IsValid()) Audio->Play(TEXT("beep_1400_short"), 0.2f);
 	// openOps onCommand: if (this.phase === 'ch5') this.ch5.terminalCommand(c) (the terminal hands it on upper case)
-	if (ChapterKey == TEXT("ch5")) if (US47Chapter5* C5 = Cast<US47Chapter5>(Chapter(TEXT("ch5")))) C5->TerminalCommand(Cmd.ToUpper());
 }
 
 void AS47Story::ToggleRadio()
@@ -634,7 +621,6 @@ void AS47Story::ConsoleAction()
 {
 	if (const auto* Main = US47Main::Get(this); Main && Main->IsFreeform() && Main->Freeform) { Main->Freeform->StartAcquisition(); return; }
  if (FeederOutage()) { Rx.Status = TEXT("FEEDER OUT / K3 OPEN / ARRAY DRIVE DEAD"); return; }
- if (const auto* M = US47Main::Get(this); M && M->Spine && M->Spine->HoldsResidual()) { Rx.Status = TEXT("RECEIVER ON PASSIVE. NO SURVEY WORK TONIGHT"); Toast(TEXT("The county has the night now. Nothing to tune until the originals are safe."), 4); return; }
 
 	if (const auto* M = US47Main::Get(this); M && M->Observing && M->Observing->ConsoleAction()) return;
 	if (!Rx.Pass()) { Rx.Status = TEXT("NO LOCK  /  ADJUST PARAMETERS"); return; }
@@ -1081,6 +1067,43 @@ void AS47Story::ChapterBreak(const FBreak& B)
 
 // ---------- lifecycle ----------
 
+// G2-20261119: what the chapters' resets (Chapter1..6::Reset) did to the shared world, kept for Freeform when the chapters were removed:
+// the hums and the chapters' phones and radios quiet, no objective line, STATION 01's lamp, receiver and field phone, the motel's brick,
+// room 6's light, door and papers, the diner's cups and sign, the time away's frame, the old road's control, and the last drive's sky.
+static void ResetSharedWorld(US47Main* Main)
+{
+	if (!Main) return;
+	if (US47Audio* A = Main->Audio)
+	{
+		A->StopHums(); A->Stop(TEXT("ring2"));
+		if (A->Ctx.IsValid()) { A->Stop(TEXT("ring3")); A->Radio({}); }
+		A->AmRadioThree({}); A->CabRadio(TEXT("")); A->Silence(false);
+	}
+	if (Main->UI) Main->UI->Objective(FString());
+	if (US47Station* Site = Main->Station)
+	{
+		Site->SetLampCovered(false); Site->SetReceiver(false);
+		FS47Obj Hs = Site->Obj(TEXT("fieldPhoneHandset"));
+		if (Hs) { Hs.SetVisible(true); Hs.SetRotZ(0); }
+	}
+	if (US47Motel* Court = Main->Motel)
+	{
+		Court->Brick().SetVisible(false);
+		Court->SetRoom6Light(true);
+		FS47Obj Leaf = Court->Obj(TEXT("room6DoorLeaf"));
+		if (Leaf) Leaf.SetRotY(0);
+	}
+	if (US47Room6* Room = Main->Room6)
+	{
+		for (const TCHAR* K : { TEXT("fieldCard"), TEXT("letter"), TEXT("correction") }) Room->Obj(K).SetVisible(false);
+		Room->SetLamp(true);
+	}
+	S47DinerProps::ApplyWorld(Main);
+	if (Main->Away) Main->Away->HideFrame();
+	if (Main->World) Main->World->OldControl.Reset();
+	if (Main->Web) { Main->Web->SetChapter6Fog({}); Main->Web->SetDawnLift({}); Main->Web->SetSunElevation({}); }
+}
+
 void AS47Story::ResetAll()
 {
  ApplyFeederPower(false);
@@ -1104,6 +1127,7 @@ void AS47Story::ResetAll()
 	// Prologue.reset: the chapters too (ch1.reset() ... ch6.reset()); the night is the prologue's again
 	if (US47Main* Main = US47Main::Get(this); Main && Main->PhotoLab) Main->PhotoLab->Reset(); // the camera and the yard (chapter one did it)
 	for (US47Chapter* C : Chapters) if (C) { C->Reset(); C->bActive = false; }
+	ResetSharedWorld(US47Main::Get(this));
 	ChapterKey = TEXT("prologue");
 	Begun.Empty();
 	if (Saro.IsValid())
@@ -1319,9 +1343,7 @@ void AS47Story::Tick(float DeltaSeconds)
 	// printer paper feeding out
 	if (CurrentPhase == ES47Phase::Printing) Saro->SetPrinterPaper(FMath::Clamp(float((GameTime - PrintT) / 5.2), 0.001f, 1.f));
 	// The same physical handset follows the prologue and both chapter calls.
-	const US47Chapter2* C2 = Cast<US47Chapter2>(Chapter(TEXT("ch2")));
-	const US47Chapter3* C3 = ChapterKey == TEXT("ch3") ? Cast<US47Chapter3>(Chapter(TEXT("ch3"))) : nullptr;
-	Saro->SetHandsetRattle(bRinging || (C2 && C2->bRinging) || (C3 && !C3->PhoneLabel().IsEmpty()));
+	Saro->SetHandsetRattle(bRinging);
 
 	// receiver tone
 	if (bPowered && !NS.bK3Open && Audio.IsValid())
@@ -1397,8 +1419,6 @@ double AS47Story::VoicesDuck() const
 	// a ringing phone, a call on the line, or a voice reading: the tones step back to a quarter
 	const US47Main* M = US47Main::Get(this);
 	bool bVoice = bRinging || (Audio.IsValid() && Audio->PhonePlaying());
-	if (const auto* C3 = ChapterKey == TEXT("ch3") ? Cast<US47Chapter3>(Chapter(TEXT("ch3"))) : nullptr)
-		bVoice |= !C3->PhoneLabel().IsEmpty();
 	if (M && M->UI)
 	{
 		bVoice |= M->UI->NpcDialogue.IsValid() && M->UI->NpcDialogue->Playing();

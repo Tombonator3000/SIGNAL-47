@@ -92,7 +92,6 @@
 #include "Misc/FileHelper.h"
 #include "Misc/Paths.h"
 #include "NiagaraComponent.h"
-#include "S47StoryDirector.h"
 #include "S47PlasterCast.h"
 #include "S47Unlocks.h"
 #include "S47CloseEncounter.h"
@@ -2730,11 +2729,6 @@ void FS47Happenings::PutAway(const FString& Id)
  if(Id==TEXT("room6_tv")&&M&&IsValid(M->Audio))M->Audio->TvHiss({});
 }
 
-bool FS47Happenings::StartForStory(const FString& Id,FString& Why)
-{
- if(!FS47StoryDirector::Of(M)){Why=TEXT("not a Story night");return false;}
- return StartEvent(Id,FString(),true,Why);
-}
 bool FS47Happenings::StartEvent(const FString& Id,const FString& Variant,bool bForced,FString& Why)
 {
  auto* F=M?M->Freeform.Get():nullptr;
@@ -3073,7 +3067,7 @@ double FS47Happenings::FloorWakeFrom(int32 Night) const
  if(!M||!M->Freeform)return -1;
  const FBigPlan Big=BigPlan();
  const bool bNoticed=NoticedNight==Night||(Tally.Night==Night&&Tally.NNoticed>0);
- return FloorWakeRule(M->Freeform->RulesLive(),M->Freeform->InTutorial(),FS47StoryDirector::Of(M)!=nullptr,bNoticed,Night,FloorNight,BigOwns(Night),BigLive(),Big.Night==Night?Big.Hour:0.,M->Freeform->QuietNight(Night));
+ return FloorWakeRule(M->Freeform->RulesLive(),M->Freeform->InTutorial(),false,bNoticed,Night,FloorNight,BigOwns(Night),BigLive(),Big.Night==Night?Big.Hour:0.,M->Freeform->QuietNight(Night));
 }
 double FS47Happenings::FloorBigCut(double BigHour){return BigHour>0?FMath::Min(BigHour+1.,28.5):27.5;}
 bool FS47Happenings::FloorBigHolds(bool bBigOwns,bool bBigLive,double Hour,double BigHour){return bBigLive||(bBigOwns&&Hour<FloorBigCut(BigHour));}
@@ -3108,7 +3102,7 @@ void FS47Happenings::StepFloor()
  // A Story night, the big night's own night and the first night are authored: left as they are.
  // FLOOR-BIG-20261117: the big night's own night only until it has had its chance (FloorBigCut); not come by then, the floor may open.
  const FBigPlan BigTonight=BigPlan();
- const bool bAuthored=FS47StoryDirector::Of(M)!=nullptr||FloorBigHolds(BigOwns(Night),BigLive(),H,BigTonight.Night==Night?BigTonight.Hour:0.);
+ const bool bAuthored=FloorBigHolds(BigOwns(Night),BigLive(),H,BigTonight.Night==Night?BigTonight.Hour:0.);
  const bool bNoticed=NoticedNight==Night||(Tally.Night==Night&&Tally.NNoticed>0);
  if(!FloorOpen(H,Night,bNoticed,FloorNight,bAuthored)||Clock<FloorTryClock)return;
  // Asked again every minute and a half of the clock: what holds the ground now, or a rest, may let go.

@@ -704,7 +704,7 @@ void S47PlasterCast::Update(US47Main* M)
  if(Ptr&&Ptr->Main.Get()!=M)Ptr.Reset();
  FS47FreeformSession* F=Session(M);
  // -S47PlasterCastTest is a command-line (developer) run: it asks for the real rules itself, never on a Story night
- if(F&&!F->SourcesLive()&&FParse::Param(FCommandLine::Get(),TEXT("S47PlasterCastTest"))&&!(M->Flow&&M->Flow->StoryNight()))F->TestLiveRules();
+ if(F&&!F->SourcesLive()&&FParse::Param(FCommandLine::Get(),TEXT("S47PlasterCastTest")))F->TestLiveRules();
  const bool bLive=F&&F->SourcesLive()&&M->Web&&M->Web->IsLoaded()&&M->Player&&M->Inter;
  if(!bLive){if(Ptr)HideAll(*Ptr);return;}
  if(!Ptr){Ptr=MakeUnique<FState>();Ptr->Main=M;}

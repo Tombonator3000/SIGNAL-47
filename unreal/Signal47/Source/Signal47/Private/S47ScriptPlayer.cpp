@@ -22,7 +22,6 @@
 #include "S47ScriptVolumeDev.h"
 #include "S47Sky.h"
 #include "S47SkyVisitors.h"
-#include "S47StoryDirector.h"
 #include "S47Taken.h"
 #include "S47Three.h"
 #include "S47TripoCreature.h"
@@ -263,12 +262,7 @@ FS47ScriptNow FS47ScriptPlayer::Now() const
   At=FVector2D(P->X,P->Z);R=P->Radius;return true;
  };
  N.bBigEvent=BigEvent(M,N.BigWhy);
- // DIRECTOR-MODE-01: story_flag and no_story_flag read the Story night's director when there is one (asked again at each test).
- if(FS47StoryDirector::Of(M))
- {
-  const US47Main* Main=M;
-  N.HasStoryFlag=[Main](const FString& Flag){const FS47StoryDirector* D=FS47StoryDirector::Of(Main);return D&&D->HasFlag(Flag);};
- }
+ // DIRECTOR-MODE-01: story_flag and no_story_flag read the Story night's director; with Story gone (G2-20261119) no story flag is set.
  return N;
 }
 

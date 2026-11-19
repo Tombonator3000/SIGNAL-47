@@ -56,9 +56,6 @@
 #include "Misc/Base64.h"
 #include "Misc/Paths.h"
 #include "HAL/FileManager.h"
-#if __has_include("S47Chapter3.h")
-#include "S47Chapter3.h"
-#endif
 
 DEFINE_LOG_CATEGORY_STATIC(LogS47Town, Log, All);
 namespace
@@ -141,9 +138,6 @@ void US47TownLayer::Init(US47Main* InM)
 	if (M->Score) { auto& Held = M->Score->Held; Held.RoadsideSilent = H.RoadsideSilent; Held.MotelTvHeard = [this] { return MotelTv->Heard(); }; Held.NinthQuiet = [this] { return Ninth->Quiet; }; Held.MorningBusy = H.MorningBusy; }
 	if (M->Phones) { auto Before = M->Phones->Foretell; M->Phones->Foretell = [this, Before] { if (Pasture->Stage == TEXT("graze")) Pasture->Now(); if (Before) Before(); }; }
 	// Chapters three and five are integrated independently. Bind the available chapter-three hook.
-#if __has_include("S47Chapter3.h")
-	if (US47Chapter3* C = Cast<US47Chapter3>(M->Story->Chapter(TEXT("ch3")))) C->FreeShot = [this] { return FreeShot(); };
-#endif
 	// World.enter's Player.floor (Town.floorAt includes the diner); this also makes a direct
 	// placement land on its area's ground, rather than raycasting from the previous area's height.
 	{

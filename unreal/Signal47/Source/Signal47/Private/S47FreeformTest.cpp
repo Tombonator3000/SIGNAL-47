@@ -15,7 +15,6 @@
 #include "S47Flow.h"
 #include "S47Horror.h"
 #include "S47Observing.h"
-#include "S47Spine.h"
 #include "S47Story.h"
 #include "S47UI.h"
 #include "S47HUD.h"
@@ -1582,7 +1581,7 @@ void FS47FreeformTest::Step(double Dt)
    const auto State=S47J::Read(Text);if(!Check(State&&S47J::Str(State,TEXT("sessionMode"))==TEXT("freeform"),TEXT("field fixture retains Freeform identity")))return;
    bFieldResume=true;US47Flow::FStart Start;Start.bDev=true;Start.State=State;M->Flow->StartGame(Start);Go(20,.4);return;
   }
-  if(!Check(M->IsFreeform()&&!M->Horror->Enabled()&&!M->Observing->Enabled()&&!M->Spine->Enabled()&&M->Story->ChapterKey==TEXT("freeform"),TEXT("Freeform starts without authored Story controllers")))return;
+  if(!Check(M->IsFreeform()&&!M->Horror->Enabled()&&!M->Observing->Enabled()&&M->Story->ChapterKey==TEXT("freeform"),TEXT("Freeform starts without authored Story controllers")))return;
   if(!Check(F.Day()==1&&F.Budget()==FS47FreeformSession::StartCash&&F.Jobs().Num()==3&&F.Field&&F.Director,TEXT("day one has three jobs, starting budget and physical/director adapters")))return;
   F.Director->Stop();F.OpenOperations();Shot(TEXT("operations"));Go(1,.4);return;
  }

@@ -9,7 +9,6 @@
 #include "S47Legs.h"
 #include "S47RoadTerrain.h"
 #include "S47Three.h"
-#include "S47Chapter3.h"
 #include "S47Station.h"
 #include "S47Night.h"
 #include "S47SaroNight.h"
@@ -404,9 +403,8 @@ void Tick(AS47Web* W, float Dt)
    for (int32 I = 0; I < 4; ++I) W->SetCrtPowered(I, Online);
   }
   if (V.State == EState::ReceiverOnline || V.State == EState::ReceiverDark) {
-   US47Chapter3* Chapter = Cast<US47Chapter3>(M->Story->Chapter(TEXT("ch3")));
-   if (!Chapter || !Chapter->Station) { UE_LOG(LogTemp, Error, TEXT("S47: graphics receiver hook unavailable")); S.Done = true; S.Failed = true; S.ExitAt = Now + 1.5; return; }
-   Chapter->Station->SetReceiver(V.State == EState::ReceiverOnline);
+   if (!M->Station) { UE_LOG(LogTemp, Error, TEXT("S47: graphics receiver hook unavailable")); S.Done = true; S.Failed = true; S.ExitAt = Now + 1.5; return; }
+   M->Station->SetReceiver(V.State == EState::ReceiverOnline);
   }
   if (V.State == EState::FlashlightOn && M->Night && M->Night->Flashlight) {
    M->Night->Flashlight->bHave = true; M->Night->Flashlight->bOn = true;

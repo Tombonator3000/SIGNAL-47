@@ -385,7 +385,6 @@ private:
 	TSharedPtr<FS47RouteNature> RouteNature;
 	TSharedPtr<FS47RadioWoman> RadioWoman;
 	void BeginProductionViews();
-	void BeginMotelV2Route();
 	void BeginCalicheHomesContract();
 	void StartFarmAccessContract();
 	void UpdateHighwayLandscape();
