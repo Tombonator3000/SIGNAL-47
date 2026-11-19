@@ -610,10 +610,17 @@ namespace
   if (Out < 1 || Out > 40) return true;
   const double XM = FX + P.Front * Out * .5, ZM = P.Root.Z - (P.Foot.Y0 + P.Foot.Y1) / 2, Half = (P.Foot.Y1 - P.Foot.Y0) / 2;
   const FVector Was = D->GetComponentLocation();
+  // TOWN-LOOK5-20261119 (critic, look4 tour 001/028: «hard-edged flat grey asphalt rectangles» in front of the cinema and the sheriff):
+  // they were the two square patches of newer blacktop drawn into S47Lived's old asphalt (ArtSource/Lived/town/town_tex.py). Under a
+  // rebuilt front the same asphalt with those patches cut as real repairs (feathered, seamed, sanded over); the laundry's lot keeps its own.
+  static const TCHAR* const OldAsphalt = TEXT("/Game/Lived/Town/Materials/M_Lived_LotAsphalt.M_Lived_LotAsphalt");
+  static const TCHAR* const Repairs = TEXT("/Game/Lived/Town/Materials/M_Lived_LotAsphaltWorn.M_Lived_LotAsphaltWorn");
+  if (const UMaterialInterface* Had = D->GetDecalMaterial(); Had && Had->GetPathName() == OldAsphalt && FPackageName::DoesPackageExist(TEXT("/Game/Lived/Town/Materials/M_Lived_LotAsphaltWorn")))
+   if (UMaterialInterface* Repaired = LoadObject<UMaterialInterface>(nullptr, Repairs, nullptr, LOAD_NoWarn | LOAD_Quiet)) D->SetDecalMaterial(Repaired);
   D->DecalSize = FVector(250.f, float(Half * 100 + 60), float(Out * 50 + 40));
   D->SetWorldLocation(FVector(XM * 100, ZM * 100, Was.Z));
   D->MarkRenderStateDirty();
-  UE_LOG(LogS47TownRemodel, Display, TEXT("S47: town remodel %s: the street lot moved under the new front (%.1f m out, %.1f m across; was at %.1f %.1f)"), *P.Id, Out, Half * 2, Was.X / 100, Was.Y / 100);
+  UE_LOG(LogS47TownRemodel, Display, TEXT("S47: town remodel %s: the street lot moved under the new front (%.1f m out, %.1f m across; was at %.1f %.1f; %s)"), *P.Id, Out, Half * 2, Was.X / 100, Was.Y / 100, D->GetDecalMaterial() ? *D->GetDecalMaterial()->GetName() : TEXT("no material"));
   return true;
  }
 
