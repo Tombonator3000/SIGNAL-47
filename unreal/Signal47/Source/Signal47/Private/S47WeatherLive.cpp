@@ -171,7 +171,7 @@ void FS47WeatherLive::StepNightThought(double Dt)
 	// kind of night it is for being seen. Nothing on an ordinary night, nothing in a developer run.
 	FS47FreeformSession* F = M ? M->Freeform.Get() : nullptr;
 	const bool bOnFoot = F && F->RulesLive() && M->Web && M->Space == TEXT("yard") && !(M->World && M->World->bDriving);
-	const double Daylight = M && M->Life && M->Life->Sky.IsValid() ? M->Life->Sky->Daylight() : 1.0;
+	const double Daylight = M && M->Life && M->Life->Sky.IsValid() ? M->Life->Sky->DaylightGame : 1.0; // (the game's dark: ATMOS2)
 	if (!bOnFoot || Daylight > .05) { OutFor = 0; return; }
 	OutFor += FMath::Max(0.0, Dt);
 	if (OutFor < 25) return;
