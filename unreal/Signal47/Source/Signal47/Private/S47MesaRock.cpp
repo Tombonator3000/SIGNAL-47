@@ -198,17 +198,25 @@ void S47MesaRock::Step(AS47Web* Web,double Dt)
   if(!Legacy&&!Backdrop)continue;
   UStaticMeshComponent* C=Cast<UStaticMeshComponent>(N->Comp.Get());
   if(!C||Done.Contains(C))continue;
-  // (not while Freeform's range stands on it: S47FreeformTerrain gives it back to this as it was, and this picks it up then)
-  if(S47FreeformTerrain::HoldsMaterial(Web,C))continue;
+  // FAB-WORLD-20261119 (Tom 19 Nov: «ikke behold gamle story fjell»; there is no Story): the old horizon.ts mesas are gone from the
+  // game, whatever S47Sky's legacy swap asks of their visibility. Freeform's range (S47FreeformTerrain) stands on the backdrop's node.
+  if(Legacy)
+  {
+   C->SetHiddenInGame(true);C->SetCollisionEnabled(ECollisionEnabled::NoCollision);Done.Add(C);
+   UE_LOG(LogS47MesaRock,Display,TEXT("S47: old mesas removed: %s (node %d)"),*N->Name,I);
+   continue;
+  }
+  // (not while Freeform's range stands on it: it keeps its own material, also once the land has gone flat again)
+  if(S47FreeformTerrain::HoldsMaterial(Web,C)||!C->GetStaticMesh()||C->GetStaticMesh()->GetName()!=TEXT("SM_Caliche_Mesas"))continue;
   // Caliche CN5 backdrop slots (Tools/calichestreet/backdrop): talus, sandstone beds, pale cap,
   // recessive beds, eroded talus, distant ridges. New Mexico palette over the photo sandstone.
   static const FLinearColor Palette[6]={{1.05f,.98f,.90f},{1.18f,.88f,.72f},{1.22f,1.14f,1.f},{1.f,.76f,.62f},{1.1f,.94f,.84f},{.86f,.88f,.96f}};
   for(int32 S=0;S<C->GetNumMaterials();++S)
   {
    UMaterialInstanceDynamic* D=UMaterialInstanceDynamic::Create(Rock.Get(),C);
-   D->SetScalarParameterValue(TEXT("UseVertexColor"),Legacy?1.f:0.f);
-   D->SetVectorParameterValue(TEXT("Tint"),Backdrop?Palette[S%6]:FLinearColor::White);
-   if(Backdrop){MesaSlots.Add({D,Palette[S%6]});bMesaFresh=true;}
+   D->SetScalarParameterValue(TEXT("UseVertexColor"),0.f);
+   D->SetVectorParameterValue(TEXT("Tint"),Palette[S%6]);
+   MesaSlots.Add({D,Palette[S%6]});bMesaFresh=true;
    C->SetMaterial(S,D);
   }
   Done.Add(C);

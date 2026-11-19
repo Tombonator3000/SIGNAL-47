@@ -374,6 +374,7 @@ namespace S47RoadEdge
 		bOn = bOn && S47FreeformTerrain::IsOn(W) && W->HighwayLandscapeReady();
 		if (bOn && !EdgeRun.bTried) EdgeBuild(W);
 		S47Fab1116::ShowRoadDecals(bOn); // (FAB-1116: none without the Megascans decals)
+		S47Fab1116::DressSurfaces(W); // FAB-WORLD-20261119: the old asphalt on meshes takes the scan, everywhere
 		if (EdgeRun.Nodes.IsEmpty()) return;
 		if (bOn != EdgeRun.bShown)
 		{

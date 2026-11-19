@@ -2,6 +2,7 @@
 
 #include "S47FarmHouse.h"
 #include "S47RoadTerrain.h"
+#include "S47Fab1116.h"
 #include "S47Main.h"
 #include "S47SaroNight.h"
 #include "S47SaroPower.h"
@@ -268,6 +269,8 @@ namespace
    D->DecalSize=FVector(250.f,float(Half*100+60),float(Out*50+40));
    D->SetWorldLocation(S47Three::ToUE(FVector(XM,Ground(XM,ZM),ZM)));D->SetWorldRotation(FRotator(-90.f,0.f,Front>0?0.f:180.f)); // seen 8 Nov: a quarter turn put the long side across the highway
    W->AddInstanceComponent(D);D->RegisterComponent();++Lots;
+   // FAB-WORLD-20261119 (Tom: «bruk fab asfalt så det blir likt over alt med fab»): the asphalt lots take the Megascans scan.
+   if(Mat==Asphalt)S47Fab1116::DressLot(W,D);
    // A concrete curb down each side, from the steps out to the shoulder, sitting on the land a segment at a time.
    // N1110: gravel lots run out into the dirt with no kerb; only the old asphalt lots keep one, and a low, worn one (12 cm).
    const bool bKerb=KerbWanted(Mat==Asphalt,bHouse);

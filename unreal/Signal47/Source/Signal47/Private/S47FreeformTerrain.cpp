@@ -30,8 +30,9 @@ struct FS47FreeformTerrainState
 	struct FInstanceRow { TWeakObjectPtr<UInstancedStaticMeshComponent> C; TArray<int32> Index; TArray<FTransform> Flat, Lifted; };
 	struct FPropLift { TWeakObjectPtr<UStaticMeshComponent> C; FTransform Flat; double Dy = 0; };
 	struct FWireSwap { TWeakObjectPtr<UStaticMeshComponent> C; TStrongObjectPtr<UStaticMesh> Flat, Lifted; };
-	// The mesas' own component takes the range: S47Sky, S47HighwayLandscape and its transform stay as they are.
-	struct FRangeSwap { bool bMesaShadow=true; TWeakObjectPtr<UStaticMeshComponent> C; TStrongObjectPtr<UStaticMesh> Mesas, Range; TArray<TStrongObjectPtr<UMaterialInterface>> MesaMaterials; };
+	// The mesas' own component takes the range: S47Sky, S47HighwayLandscape and its transform stay as they are. FAB-WORLD-20261119
+	// (Tom 19 Nov: «ikke behold gamle story fjell»): for good; the old mesas never come back on it.
+	struct FRangeSwap { TWeakObjectPtr<UStaticMeshComponent> C; TStrongObjectPtr<UStaticMesh> Range; };
 	TArray<FGroundSwap> Grounds;
 	TArray<FInstanceRow> Rows;
 	TArray<FPropLift> Props;
@@ -298,50 +299,41 @@ namespace
 			}
 		}
 	}
-	// The real hills in place of the mesas, if they are installed. Without them the mesas stay, with one line in the log.
+	// The real hills in place of the mesas. FAB-WORLD-20261119 (Tom 19 Nov: «ikke behold gamle story fjell»; there is no Story):
+	// without the range (not installed, or -S47RangeOff) the old Caliche mesas are hidden all the same, with one line in the log.
 	void PrepareRange(AS47Web* W, FS47FreeformTerrainState& S)
 	{
-		if (FParse::Param(FCommandLine::Get(), TEXT("S47RangeOff"))) { S.Notes.Add(TEXT("-S47RangeOff: the mesas stay")); return; }
+		UStaticMeshComponent* Mesas = nullptr;
+		for (int32 I = 0; I < W->PartCount() && !Mesas; ++I)
+			if (const FS47WebNode* N = W->Node(I); N && N->Name == TEXT("prop:streetGroundMesas"))
+				if (auto* C = Cast<UStaticMeshComponent>(N->Comp.Get()); C && C->GetStaticMesh()) Mesas = C;
+		if (!Mesas) { S.Notes.Add(TEXT("no prop:streetGroundMesas in this world: no range")); return; }
+		const auto NoRange = [&](const TCHAR* Why)
+		{
+			Mesas->SetHiddenInGame(true);
+			S.Notes.Add(FString::Printf(TEXT("%s: the old mesas are hidden, no range in their place"), Why));
+		};
+		if (FParse::Param(FCommandLine::Get(), TEXT("S47RangeOff"))) return NoRange(TEXT("-S47RangeOff"));
 		UStaticMesh* Mesh = LoadObject<UStaticMesh>(nullptr, RangeMeshPath, nullptr, LOAD_NoWarn | LOAD_Quiet);
 		UMaterialInterface* Material = LoadObject<UMaterialInterface>(nullptr, RangeMaterialPath, nullptr, LOAD_NoWarn | LOAD_Quiet);
-		if (!Mesh || !Material) { S.Notes.Add(TEXT("the range is not installed: the mesas stay")); return; }
-		for (int32 I = 0; I < W->PartCount(); ++I)
-		{
-			const FS47WebNode* N = W->Node(I);
-			if (!N || N->Name != TEXT("prop:streetGroundMesas")) continue;
-			auto* C = Cast<UStaticMeshComponent>(N->Comp.Get());
-			if (!C || !C->GetStaticMesh()) continue;
-			UMaterialInstanceDynamic* Mid = UMaterialInstanceDynamic::Create(Material, GetTransientPackage());
-			if (!Mid) { S.Notes.Add(TEXT("the range's material would not instance: the mesas stay")); return; }
-			Mid->SetForceMipLevelsToBeResident(true, true, -1.f);
-			S.RangeMid.Reset(Mid);
-			S.Range.C = C; S.Range.Mesas.Reset(C->GetStaticMesh()); S.Range.Range.Reset(Mesh);
-			return;
-		}
-		S.Notes.Add(TEXT("no prop:streetGroundMesas in this world: no range"));
+		if (!Mesh || !Material) return NoRange(TEXT("the range is not installed"));
+		UMaterialInstanceDynamic* Mid = UMaterialInstanceDynamic::Create(Material, GetTransientPackage());
+		if (!Mid) return NoRange(TEXT("the range's material would not instance"));
+		Mid->SetForceMipLevelsToBeResident(true, true, -1.f);
+		S.RangeMid.Reset(Mid);
+		S.Range.C = Mesas; S.Range.Range.Reset(Mesh);
 	}
+	// Once on, the range stays when the land goes flat again: the old mesas do not come back.
 	void ApplyRange(FS47FreeformTerrainState& S, bool bOn)
 	{
 		FS47FreeformTerrainState::FRangeSwap& R = S.Range;
 		UStaticMeshComponent* C = R.C.Get();
-		if (!C) return;
-		if (bOn)
-		{
-			// What S47MesaRock has given the mesas so far comes back in Story.
-			R.MesaMaterials.Reset();
-			for (int32 Slot = 0; Slot < C->GetNumMaterials(); ++Slot) R.MesaMaterials.Emplace(C->GetMaterial(Slot));
-			C->SetStaticMesh(R.Range.Get());
-			C->SetMaterial(0, S.RangeMid.Get());
-			// A 24 km range would throw its shadow across the whole plain; hills keep their shading, and the land its sun.
-			R.bMesaShadow = C->CastShadow;
-			C->SetCastShadow(false);
-		}
-		else
-		{
-			C->SetStaticMesh(R.Mesas.Get());
-			C->SetCastShadow(R.bMesaShadow);
-			for (int32 Slot = 0; Slot < R.MesaMaterials.Num(); ++Slot) C->SetMaterial(Slot, R.MesaMaterials[Slot].Get());
-		}
+		if (!C || !bOn || C->GetStaticMesh() == R.Range.Get()) return;
+		C->SetStaticMesh(R.Range.Get());
+		C->SetMaterial(0, S.RangeMid.Get());
+		for (int32 Slot = 1; Slot < C->GetNumMaterials(); ++Slot) C->SetMaterial(Slot, S.RangeMid.Get());
+		// A 24 km range would throw its shadow across the whole plain; hills keep their shading, and the land its sun.
+		C->SetCastShadow(false);
 	}
 	bool PrepareRelief(AS47Web* W, FS47FreeformTerrainState& S)
 	{
@@ -443,7 +435,7 @@ namespace
 			if (!C) continue;
 			if (bOn)
 			{
-				// What S47MesaRock has given it so far comes back in Story. Collision settings stay with the component.
+				// What S47MesaRock has given it so far comes back when the land goes flat again. Collision settings stay with the component.
 				G.FlatMaterials.Reset();
 				for (int32 Slot = 0; Slot < C->GetNumMaterials(); ++Slot) G.FlatMaterials.Emplace(C->GetMaterial(Slot));
 				C->SetStaticMesh(G.Relief.Get());
