@@ -340,7 +340,7 @@ int32 S47Fab1116::DressSurfaces(AS47Web* W)
    }
    if(!Shade)continue;
    // The scan's material as saved (a usage asked here would be set in the editor only, never in the packaged game).
-   const bool bInstanced=C->IsA<UInstancedStaticMeshComponent>(),bNanite=C->GetStaticMesh()->IsNaniteEnabled();
+   const bool bInstanced=C->IsA<UInstancedStaticMeshComponent>(),bNanite=C->GetStaticMesh()->HasValidNaniteData();
    if(!FabBase||(bInstanced&&!FabBase->GetUsageByFlag(MATUSAGE_InstancedStaticMeshes))||(bNanite&&!FabBase->GetUsageByFlag(MATUSAGE_Nanite))){++Refused;continue;}
    UE_LOG(LogS47Fab1116,Display,TEXT("S47: Fab 16 Nov: the asphalt scan on %s slot %d (was %s)"),*C->GetPathName(),Slot,*GetNameSafe(C->GetMaterial(Slot)));
    C->SetMaterial(Slot,MidFor(*Shade));
