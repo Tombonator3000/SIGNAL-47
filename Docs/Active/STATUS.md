@@ -6,7 +6,7 @@ Dette er den samlede statusinngangen. [TODO](TODO.md) fører åpne oppgaver; [DE
 
 **Nettutgaven fjernet 18. november (Tom):** `web/` er ute av repoet. Lyd og bilder Unreal fortsatt importerer ligger nå i `unreal/AudioSource` og `unreal/ArtSource/ScreenArt`; se [DECISIONS](DECISIONS.md).
 
-## Installert natt til 19. november (nattskiftet, d131–d134): versjon 0.9.134 på `claude/freeform-20261112`
+## Installert natt til 19. november (nattskiftet, d131–d138): versjon 0.9.138 på `claude/freeform-20261112`
 
 Tom 18. nov 17:15: bybyggene i Caliche bygges om etter spesifikasjonene fra 12. november (TOWN-REMODEL). Fire nye, originale bygg modellert i Blender (Fable), satt inn med den datadrevne modulen `S47TownRemodel` (én kontrakt per bygg i `Config/TownRemodel`, modeller i `Content/TownRemodel`), deretter teksturløft (Tom: «trenger virkelig et løft med teksturer og Lumen, Nanite og Niagara»).
 
@@ -16,9 +16,14 @@ Tom 18. nov 17:15: bybyggene i Caliche bygges om etter spesifikasjonene fra 12. 
 | d132 | 0.9.132 | 18. nov 20:34 | rask | 1420 AM, Feed & Seed og Plaza-kinoen bak bryteren; Earl sitter ved pulten kl. 01; verdensprøve med ekte spillerfigur. |
 | d133 | 0.9.133 | 18. nov 23:29 | rask | Alle fire (også sheriffen) i siste modellrunde med teksturløft: CC0, Toms fototeksturer og 47 teksturer fra Codex; Nanite per del; lys per rom med flimmer; møll ved dørlampene; kinofilmen «Teenagers from Outer Space» (1959, offentlig eiendom) på lerretet når kinoen er åpen. Bryter av. |
 | d134 | 0.9.134 | 18. nov 23:56 | **full** | De fire nye byggene står **som standard** (`s47.TownRemodel=all`; `-S47TownRemodelOff` gir de gamle). **JOURNEY PASS** 19. nov 00:23. |
+| d135 | 0.9.135 | 19. nov 02:24 | rask | Integrasjonsrunde 2: Earl synlig ved pulten inne, fotbånd mot bakken, Feed & Seed-trapp 3 m og nattlys, riktig teksturskala, natthaze, prosjektørstråle/damp/støv, skrekkroker (`SetGroupLevel`, `SetGroupFlicker`, `Blackout`), filmen 640 × 480 i 24 bilder/s, patruljebilen på plass. |
+| d136 | 0.9.136 | 19. nov 03:24 | rask | Earl ses fra gata gjennom bredere kontrollromsvindu (radio r5); mattene hos sheriffen tilbake; svak prosjektørstråle (`s47.TownRemodelBeam`). |
+| d137 | 0.9.137 | 19. nov 05:31 | rask | «DOUBLE FEATURE» på markisen (kino r5); betonggang med kantstein og repos foran byggene, oljeflekker hos sheriffen; svake nattlys i stengte rom; ny bil foran kinoen, ny sidedør. **JOURNEY PASS** 05:59. |
+| d138 | 0.9.138 | 19. nov 06:44 | rask | De harde grå asfaltlappene foran kino og sheriff (malt inn i `town_tex.py`) erstattet med lappede reparasjoner (`M_Lived_LotAsphaltWorn`). |
 
 - **Prøvd:** selvtest med og uten bryteren, verdensprøven (433 kontroller: hvert rom, trapp, dør og NPC-plass med ekte spillerfigur), full gate og normalreisen på d134. Kostnad målt i bildeturen: +0,63 ms GPU i snitt, +70 MB teksturminne; ett utsyn (sheriffen fra gata midt på dagen) +1,96 ms.
-- **Ikke sett av Tom i spillet.** Gjenstår: Earl synes ikke gjennom glasset fra gata, filmen er 320 × 240, lokal tåke og etterbehandling per bygg, de fleste Niagara-effektene, skrekklys-krokene, relieff (displacement) i stucco og blikk.
+- **Kritikere i spillet** (dag/natt av 10): runde 1 kino 6/6, radio 5/7, Feed & Seed 6/5, sheriff 7/6; runde 2 (d136) 7/6, 6/7, 7/6, 7,5/6,5. Kostnad etter d138: omtrent +0,6 ms GPU i snitt mot de gamle byggene; sheriffen fra gata +0,8 ms.
+- **Ikke sett av Tom i spillet.** Gjenstår: lakk på El Alamo og patruljebil, gnister/drypp/fluer, egne glødespor for neonbokstavfall, relieff (displacement) i stucco og blikk.
 - **Codex-teksturer:** fem papirark har feil måned (november 1986); rettelsen ligger i `~/scratch-bm/town-remodel-20261118/look/CODEX_RETTELSE_DATOER.md`.
 - **Filmrettigheter:** offentlig eiendom etter Wikipedia, AFI og Internet Archive (fornyelse 1987 ikke gjort); ett oppslag i fornyelsesregisteret gjenstår.
 
