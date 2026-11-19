@@ -1767,6 +1767,23 @@
    "macro_rough": 0.12
   },
   {
+   "match": "^SteelPaint$",
+   "buildings": [
+    "cinema"
+   ],
+   "master": "M_TR_Surface",
+   "set": "paint_brushed",
+   "keep_row_color": true,
+   "desaturate": 0.9,
+   "normal_strength": 0.35,
+   "rough_scale": 0.3,
+   "rough_bias": 0.42,
+   "macro": "macro_specks",
+   "macro_color": 0.05,
+   "vertex_dirt": true,
+   "note": "look4 (critic, look3 002: the cinema's side and back doors read as blotchy rust on blue): the Plaza's painted steel doors and frames in brushed satin paint in the modeller's dark green-grey, no rust chips"
+  },
+  {
    "match": "^(ShelfMetal|CoolerPaint|ExitPaint|SteelPaint|Enamel|CreamEnamel|SteelSash|Bars|FixtureWhite|MastWhite)$",
    "master": "M_TR_Surface",
    "set": "enamel_chipped",
