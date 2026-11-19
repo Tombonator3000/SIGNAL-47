@@ -38,7 +38,7 @@ namespace S47HoldingsLocal
   {TEXT("bags"),EWhere::FieldCase,TEXT("Sample bags"),TEXT("For plants, hair and fluid, so a jar stays empty for soil.")},
   {TEXT("casts_setting"),EWhere::FieldCase,TEXT("Setting casts"),TEXT("White plaster in the print. Twenty minutes to set; rain on it before then spoils it. Lift it into the case once it has set.")},
   {TEXT("casts"),EWhere::FieldCase,TEXT("Plaster casts"),TEXT("Lifted and wrapped in the case. They go on the shelving in parts storage, in the east wing.")},
-  {TEXT("plaster"),EWhere::FieldCase,TEXT("Casting plaster"),TEXT("Plaster of Paris and a can of water. The use key on a fresh print pours a cast. Caliche Feed & Hardware sells a bag for two casts.")},
+  {TEXT("plaster"),EWhere::FieldCase,TEXT("Casting plaster"),TEXT("Plaster of Paris and a can of water. The use key on a fresh print pours a cast. Caliche Feed & Seed sells a bag for two casts.")},
   {TEXT("flagging"),EWhere::FieldCase,TEXT("Flagging tape"),TEXT("A strip is tied where a sample is taken at a place, once a place, and the place goes on the survey sheet as flagged.")},
   {TEXT("gloves"),EWhere::FieldCase,TEXT("Work gloves"),TEXT("Leather. For the wet samples; without them it is bare hands.")},
   {TEXT("jar"),EWhere::FieldCase,TEXT("Empty jars"),nullptr}, // (the stock of empty jars: said in the jars' line and AT SARO)
@@ -66,7 +66,7 @@ namespace S47HoldingsLocal
   {TEXT("jars_bench"),EWhere::Saro,TEXT("Jars for the bench"),TEXT("Brought in and not read yet. Put them in the sample holder at the GENERAL TEST LAB bench in the east wing; the courier takes them on to Dr. Ward.")},
   {TEXT("casts_in"),EWhere::Saro,TEXT("Casts to shelve"),TEXT("Brought in with the case. They go on the galvanised shelving in parts storage, in the east wing.")},
   {TEXT("casts_shelf"),EWhere::Saro,TEXT("Casts on the shelf"),TEXT("On the galvanised shelving in parts storage, in the east wing.")},
-  {TEXT("jars_spare"),EWhere::Saro,TEXT("Empty jars in stores"),TEXT("They refill the sample case. Caliche Feed & Hardware sells them by the carton of six.")},
+  {TEXT("jars_spare"),EWhere::Saro,TEXT("Empty jars in stores"),TEXT("They refill the sample case. Caliche Feed & Seed sells them by the carton of six.")},
   {TEXT("fuse"),EWhere::Saro,TEXT("Control fuses"),StockNote},
   {TEXT("relay"),EWhere::Saro,TEXT("Compatible relays"),StockNote},
   {TEXT("donor"),EWhere::Saro,TEXT("Donor controllers"),StockNote},
@@ -189,7 +189,7 @@ FString JarsLine(const TArray<FJar>& Carried,int32 Empty)
  if(Empty>0)Out+=FString::Printf(TEXT(", %d empty"),Empty);
  return Out;
 }
-FString NoPlasterLine(){return TEXT("No plaster (Caliche Feed & Hardware, 7 AM to 6 PM)");}
+FString NoPlasterLine(){return TEXT("No plaster (Caliche Feed & Seed, 7 AM to 6 PM)");}
 FString LoggerIssueLine(){return TEXT("Field logger: take it at CALIBRATION / REPAIR, east wing");}
 FString LoggerIssueWhy(){return TEXT("Four steps. Take the field logger at CALIBRATION / REPAIR in the east wing. Walk to a SARO field post marked on your map. Set the logger there; it tunes itself and records for two hours. Fetch it and lay it on the bench; the tape is read there.");}
 FString LoggerState(bool bIssued,bool bCheckedOut,bool bAtPost)
@@ -336,7 +336,7 @@ bool SelfTest(TArray<FString>& Lines)
   In.Wanted.Add(TEXT("plaster"));
   const TArray<FGroup> NoneGs=Gather(In);
   const FLine* None=LineOf(Group(NoneGs,EWhere::FieldCase),TEXT("plaster"));
-  Check(None&&None->Line==NoPlasterLine()&&!None->bNow&&!LineOf(Group(NoneGs,EWhere::Saro),TEXT("plaster")),TEXT("DISCOVER: «No plaster (Caliche Feed & Hardware, 7 AM to 6 PM)» under FIELD CASE"),None?None->Line:FString());
+  Check(None&&None->Line==NoPlasterLine()&&!None->bNow&&!LineOf(Group(NoneGs,EWhere::Saro),TEXT("plaster")),TEXT("DISCOVER: «No plaster (Caliche Feed & Seed, 7 AM to 6 PM)» under FIELD CASE"),None?None->Line:FString());
   In.Stock.Add(TEXT("plaster"),1);
   const TArray<FGroup> SomeGs=Gather(In);
   const FLine* Some=LineOf(Group(SomeGs,EWhere::FieldCase),TEXT("plaster"));

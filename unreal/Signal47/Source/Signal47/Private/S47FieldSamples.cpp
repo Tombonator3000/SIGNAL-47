@@ -159,7 +159,7 @@ FString NothingToast(){return S47SamplesLocal::Nothing;}
 bool Baggable(EKind Kind){return Kind==EKind::Plant||Kind==EKind::Hair||Kind==EKind::Fluid;}
 FString BagNote(){return TEXT(" It goes in a sample bag; the jar stays empty for soil.");}
 FString BareHandsNote(){return TEXT(" Bare hands. I wash them twice.");}
-FString NoJarToast(){return TEXT("No empty jar left in the case: the ones I filled went on to Dr. Ward. Caliche Feed & Hardware sells them by the carton of six, 7 AM to 6 PM.");}
+FString NoJarToast(){return TEXT("No empty jar left in the case: the ones I filled went on to Dr. Ward. Caliche Feed & Seed sells them by the carton of six, 7 AM to 6 PM.");}
 FString AllTakenToast(){return S47SamplesLocal::AllTaken;}
 FString NoneToReadToast(){return S47SamplesLocal::NoneToRead;}
 FString BenchToast(int32 Jar){return FString::Printf(TEXT("TEST LAB / Jar %d read. It goes on to Dr. Ward with the morning courier."),Jar);}

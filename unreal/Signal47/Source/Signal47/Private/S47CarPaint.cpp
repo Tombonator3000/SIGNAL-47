@@ -116,6 +116,16 @@ namespace S47CarPaintLocal
   (void)bSheriff;
   return L;
  }
+ // TOWN-LOOK6-20261119: the paint of two town cars by name (linear). The El Alamo's own coat is a near black clear coat that mirrored
+ // the pale sky and sand; it is a sun-faded maroon now, satin with the dust. The county car keeps its livery map (tan body, white
+ // doors, star: Tools/freemodels/repaint.py), a little dulled and dusted (bTint: the colour multiplies the map). Whole body: since
+ // the cars take no ground decals (Dress), what draws ElAlamo78_Bodymat / Fairheaven_LT80_Bodymat is every panel.
+ bool TownPaint(const FString& MeshName, FLinearColor& Out, float& Rough, bool& bTint)
+ {
+  if (MeshName == TEXT("el_alamo_78")) { Out = FLinearColor(.135f, .046f, .036f); Rough = .5f; bTint = false; return true; }
+  if (MeshName.StartsWith(TEXT("fairheaven_lt80_cop"))) { Out = FLinearColor(.94f, .9f, .83f); Rough = .44f; bTint = true; return true; }
+  return false;
+ }
  // Without a map: the colour a slot of this kind has when nothing else says (a tyre is black rubber, chrome is bright).
  FLinearColor Plain(const FString& Role)
  {
@@ -172,6 +182,11 @@ int32 S47CarPaint::Dress(AS47Web* W)
   for (int32 I = 0; I < C->GetNumMaterials(); ++I) Owned += C->GetMaterial(I) && C->GetMaterial(I)->IsA<UMaterialInstanceDynamic>();
   if (Owned > 0 && Owned == C->GetNumMaterials()) { C->ComponentTags.Add(Skip); continue; }
   C->ComponentTags.Add(Tag);
+  // TOWN-LOOK6-20261119 (Tom 19 Nov: «the El Alamo and the county car read as pale clay with painted-on streaks»): the town's ground
+  // decals (the lots under the cinema and the substation, the sand in the yards) are projected straight down and painted every car
+  // standing in their boxes, stretched into vertical streaks down the doors, tailgate and tyres; only the parts outside a box (the El
+  // Alamo's front clip at the gas station) showed their paint. A car takes no decals, as the rebuilt houses' walls (S47TownRemodel).
+  if (C->bReceivesDecals) C->SetReceivesDecals(false);
   UStaticMesh* Mesh = C->GetStaticMesh();
   // Every LOD's slot draws what LOD0's slot of the same name draws (the street lamps' WorldGrid lesson, 3f946c47).
   const int32 Matched = S47StreetLamps::MatchLodSlots(C);
@@ -194,6 +209,9 @@ int32 S47CarPaint::Dress(AS47Web* W)
    UMaterialInterface* Base = L.bGlass && Glass ? Glass : Lit;
    UMaterialInstanceDynamic* D = UMaterialInstanceDynamic::Create(Base, C);
    UTexture* Map = L.bKeepMap ? ColourMap(Old) : nullptr;
+   FLinearColor Town; float TownRough = L.Rough; bool bTint = false;
+   const bool bTown = Role == TEXT("paint") && TownPaint(Mesh->GetName(), Town, TownRough, bTint);
+   if (bTown && !bTint) Map = nullptr;
    FLinearColor Colour = L.Colour, F;
    if (Map)
    {
@@ -208,7 +226,8 @@ int32 S47CarPaint::Dress(AS47Web* W)
    }
    else Colour = Factor(Old, F) && !L.bGlass && Role != TEXT("tyre") ? FLinearColor(F.R, F.G, F.B) : L.bGlass ? L.Colour : Plain(Role);
    // The El Alamo's paint is a near black clear coat: a glossy dark paint, not a matt hole.
-   const float Rough = Role == TEXT("paint") && Colour.GetLuminance() < .06f ? .22f : L.Rough;
+   if (bTown) Colour = bTint ? FLinearColor(Colour.R * Town.R, Colour.G * Town.G, Colour.B * Town.B) : Town;
+   const float Rough = bTown ? TownRough : Role == TEXT("paint") && Colour.GetLuminance() < .06f ? .22f : L.Rough;
    D->SetVectorParameterValue(TEXT("Color"), FLinearColor(Colour.R, Colour.G, Colour.B, 1));
    D->SetScalarParameterValue(TEXT("Roughness"), Rough);
    D->SetScalarParameterValue(TEXT("Metallic"), L.Metal);
@@ -305,5 +324,12 @@ bool S47CarPaint::SelfTest(TArray<FString>& Lines)
  Check(RoleOf(TEXT("M_TripoFleet_police_car_00"), TEXT("")) == TEXT("atlas") && RoleOf(TEXT("M_TripoFleet_police_car_Lens"), TEXT("")) == TEXT("lens")
   && RoleOf(TEXT("UCB_BOTTOM_GT"), TEXT("UCB_BOTTOM_GT")) == TEXT("trim") && RoleOf(TEXT("Numberplates_Misk_U"), TEXT("")) == TEXT("plate"),
   TEXT("the Tripo atlas, lenses, underbody and plates"));
+ {
+  // TOWN-LOOK6: the El Alamo a whole-body faded maroon (no map), the county car its livery map dusted (a tint, not a flat colour)
+  FLinearColor A, Cop; float Ra = 0, Rc = 0; bool bTa = true, bTc = false;
+  const bool bA = S47CarPaintLocal::TownPaint(TEXT("el_alamo_78"), A, Ra, bTa), bC = S47CarPaintLocal::TownPaint(TEXT("fairheaven_lt80_cop"), Cop, Rc, bTc);
+  Check(bA && !bTa && A.R > A.G * 2 && A.GetLuminance() > .03f && bC && bTc && Cop.GetMin() > .8f && !S47CarPaintLocal::TownPaint(TEXT("negotiator_80"), A, Ra, bTa),
+   TEXT("look6: the El Alamo's maroon and the county car's dusted livery; the other cars keep their own"));
+ }
  return bOk;
 }

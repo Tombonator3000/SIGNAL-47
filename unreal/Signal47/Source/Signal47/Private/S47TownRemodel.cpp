@@ -229,7 +229,10 @@ namespace
  UMaterialInterface* Worn(AS47Web* W, const FPlan& P, const FString& Name, double Metres, UMaterialInterface* Fallback)
  {
   if (Name.IsEmpty() || P.bSide) return Fallback;
-  UMaterialInterface* Base = LoadObject<UMaterialInterface>(nullptr, *FString::Printf(TEXT("/Game/TownRemodel/%s/Materials/%s.%s"), P.D->Access, *Name, *Name), nullptr, LOAD_NoWarn | LOAD_Quiet);
+  // (look6: "<Folder>/<Material>" takes another rebuilt building's material, as the feed's front walk takes the sheriff's concrete)
+  FString Folder = P.D->Access, Leaf = Name;
+  if (FString F2, L2; Name.Split(TEXT("/"), &F2, &L2) && !F2.IsEmpty() && !L2.IsEmpty()) { Folder = F2; Leaf = L2; }
+  UMaterialInterface* Base = LoadObject<UMaterialInterface>(nullptr, *FString::Printf(TEXT("/Game/TownRemodel/%s/Materials/%s.%s"), *Folder, *Leaf, *Leaf), nullptr, LOAD_NoWarn | LOAD_Quiet);
   if (!Base) { UE_LOG(LogS47TownRemodel, Warning, TEXT("S47: town remodel %s: step material %s is not imported; plain stone"), *P.Id, *Name); return Fallback; }
   float Uv = 1, Macro = 1.f / 7.3f, Macro2 = 1.f / 3.1f;
   Base->GetScalarParameterValue(FMaterialParameterInfo(TEXT("UVScale")), Uv);
@@ -721,6 +724,13 @@ namespace
   const FString SlabName = S47J::Str(K, TEXT("slab"));
   UMaterialInterface* SlabMat = Worn(W, P, SlabName, FMath::Sqrt(Seg * (X1 - X0)), Fallback);
   UMaterialInterface* KerbMat = Worn(W, P, S47J::Str(K, TEXT("kerb"), SlabName), FMath::Sqrt(Seg * Kerb), Fallback);
+  // TOWN-LOOK6-20261119 (Tom 19 Nov: «the Feed & Seed front walk reads a bit dark and hard»): the walk is the engine cube, which has
+  // no Dirt colour layer, so a look instance with VertexDirt on (the feed's Foundation, whose parts export the layer) read the cube's
+  // plain white vertex colour as full ground dirt, wear and sun fade (measured: the feed walk's top 118 -> 138 levels without it; the
+  // rest of its dark read was its plinth-stone material and its shaded front faces, see proud_m). The kit's slabs take no vertex dirt
+  // (front_kit.<building>.vertex_dirt, default 0), only the instance's own texture and macro.
+  for (UMaterialInterface* Mi : { SlabMat, KerbMat })
+   if (UMaterialInstanceDynamic* Mid = Cast<UMaterialInstanceDynamic>(Mi)) Mid->SetScalarParameterValue(TEXT("VertexDirt"), float(S47J::Num(K, TEXT("vertex_dirt"), 0)));
   const auto Land = [&](double Xa, double Xb, double Ya, double Yb, double& Hi, double& Lo)
   {
    Hi = -1e9; Lo = 1e9;
@@ -731,11 +741,13 @@ namespace
   {
    const double A = Y0 + I * Seg, Bv = A + Seg;
    double Hi, Lo; Land(X0, X1, A, Bv, Hi, Lo);
-   const double Top = Hi + .05, Bottom = Lo - .2;
+   // (look6: proud_m, how far the walk stands over the highest ground under it, and kerb_up_m, the kerb over the walk: the feed's walk
+   // stood 10-15 cm proud of its gravel lot with a kerb on top, and its shaded front faces read as a dark hard ledge)
+   const double Top = Hi + S47J::Num(K, TEXT("proud_m"), .05), Bottom = Lo - .2, KerbUp = S47J::Num(K, TEXT("kerb_up_m"), .03);
    // (a 12 mm joint between slabs, as a poured walk has)
    Cube(W, ParentComp, Parent, CubeMesh, SlabMat, P.World((X0 + X1) / 2, (A + Bv) / 2, (Top + Bottom) / 2), FVector(X1 - X0, Top - Bottom, Seg - .012), TEXT("town-remodel:front:slab:") + P.Id); ++N;
    const double KX = Edge - S * Kerb / 2;
-   Cube(W, ParentComp, Parent, CubeMesh, KerbMat, P.World(KX, (A + Bv) / 2, (Top + .03 + Bottom) / 2), FVector(Kerb, Top + .03 - Bottom, Seg - .012), TEXT("town-remodel:front:kerb:") + P.Id); ++N;
+   Cube(W, ParentComp, Parent, CubeMesh, KerbMat, P.World(KX, (A + Bv) / 2, (Top + KerbUp + Bottom) / 2), FVector(Kerb, Top + KerbUp - Bottom, Seg - .012), TEXT("town-remodel:front:kerb:") + P.Id); ++N;
   }
   // Each flight's foot: on past the walk a landing slab; from the foot (or the walk's edge) a worn path out.
   UMaterialInterface* BandAsset = FarmGround(TEXT("M_Farm_GroundBand"));
@@ -964,6 +976,22 @@ namespace
    int32 Decals = 0; LotLift = 0;
    const int32 Pieces = FrontKit(W, P, ParentComp, Parent, CubeMesh, Stone, Decals);
    if (Pieces + Decals) UE_LOG(LogS47TownRemodel, Display, TEXT("S47: town remodel %s: front kit: %d slabs, kerbs and stain sheets, %d ground decals; lot surface up to %.2f m over the land"), *P.Id, Pieces, Decals, LotLift);
+  }
+  // (look6: -S47TownRemodelGroundLog: what the eye sees on the ground before the front, every 2 m out to 24 m: the component and its
+  // first material, to find a tone step's owner)
+  if (FParse::Param(FCommandLine::Get(), TEXT("S47TownRemodelGroundLog")) && W->GetWorld() && !P.bSide)
+  {
+   const double FX = P.Front > 0 ? P.Foot.X1 : P.Foot.X0;
+   for (double Out = 2; Out <= 24; Out += 2) for (double Y = -12; Y <= 12; Y += 3)
+   {
+    const double G = GroundAt(W, P, FX + P.Front * Out, Y);
+    const FVector T = P.World(FX + P.Front * Out, Y, 0);
+    FHitResult Hit; FCollisionQueryParams Q(TEXT("S47TownRemodelGroundLog"), true);
+    const bool bHit = W->GetWorld()->LineTraceSingleByChannel(Hit, S47Three::ToUE(FVector(T.X, G + 3, T.Z)), S47Three::ToUE(FVector(T.X, G - 1, T.Z)), ECC_Visibility, Q);
+    const UPrimitiveComponent* Hc = bHit ? Hit.GetComponent() : nullptr;
+    const UMaterialInterface* Hm = Hc ? Hc->GetMaterial(0) : nullptr;
+    UE_LOG(LogS47TownRemodel, Display, TEXT("S47: town remodel %s ground out %.0f across %.0f: land %.2f hit %s %.2f %s %s"), *P.Id, Out, Y, G, bHit ? TEXT("yes") : TEXT("no"), bHit ? Hit.ImpactPoint.Z / 100. : 0., Hc ? *Hc->GetName() : TEXT("-"), Hm ? *Hm->GetPathName() : TEXT("-"));
+   }
   }
 
   // ---- the doors
@@ -1293,6 +1321,9 @@ namespace
    const double Share = bShaped ? Room * CVarTownRemodelLight.GetValueOnGameThread() / .1 : Pl.Type == TEXT("rect") || Pl.Type == TEXT("tube") ? CVarTownRemodelLightRect.GetValueOnGameThread() : CVarTownRemodelLight.GetValueOnGameThread();
    L.Base = Pl.Lumens * K * Share; L.K = K;
    if (ULocalLightComponent* C = L.Light.Get()) { C->SetIntensity(float(L.Base)); C->SetVisibility(K > .001); }
+   // (look6: -S47TownRemodelLightLog writes every lit light at each change, to find what burns when)
+   if (K > .001 && FParse::Param(FCommandLine::Get(), TEXT("S47TownRemodelLightLog")))
+    UE_LOG(LogS47TownRemodel, Display, TEXT("S47: town remodel %s light %s (%s, %s%s) K %.3f base %.1f hour %.2f dark %.3f"), *B.Plan.Id, *Pl.Id, *Pl.Room, *Pl.On, Pl.bPractical ? TEXT(", practical") : TEXT(""), K, L.Base, Hour, Dark);
   }
   for (const FGlowRt& G : B.Glows)
    if (UMaterialInstanceDynamic* Mid = G.Mid.Get())

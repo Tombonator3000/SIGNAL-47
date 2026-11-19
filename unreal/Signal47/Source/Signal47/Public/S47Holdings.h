@@ -51,7 +51,7 @@ namespace S47Holdings
  SIGNAL47_API FString LoggerIssueLine();
  SIGNAL47_API FString LoggerIssueWhy();
  // The kit page's short state: where it is, by its issue, checkout and field post.
- SIGNAL47_API FString LoggerState(bool bIssued,bool bCheckedOut,bool bAtPost); // «No plaster (Caliche Feed & Hardware, 7 AM to 6 PM)»
+ SIGNAL47_API FString LoggerState(bool bIssued,bool bCheckedOut,bool bAtPost); // «No plaster (Caliche Feed & Seed, 7 AM to 6 PM)»
  SIGNAL47_API TArray<FGroup> Gather(const FInput& In);
  // The jar line, «6 jars: 2 full (ring soil, the windmill, night 4; hair, the dry wash, night 5), 4 empty»; empty when no jar.
  SIGNAL47_API FString JarsLine(const TArray<FJar>& Carried,int32 Empty);
