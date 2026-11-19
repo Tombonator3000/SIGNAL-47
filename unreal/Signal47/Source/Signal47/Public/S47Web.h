@@ -111,9 +111,11 @@ public:
 	FVector Vec(const FString& Path, const FVector& Default = FVector::ZeroVector) const; // a Vector3 the code holds
 	FS47Area Rect(const FString& Path) const;         // a {minX, maxX, minZ, maxZ} the code holds
 	FS47Pose Pose(const FString& Path) const;         // an {x, z, yaw} the code holds (an anchor)
+	// MESA-DINER-V2-20261119: moves an anchor the export has (false when it has none); for a rebuilt place whose old spot is furniture now
+	bool SetPose(const FString& Path, const FS47Pose& P) { FS47Pose* Q = HandlePoses.Find(Path); if (!Q || !P.bValid) return false; *Q = P; return true; }
 	bool HasPath(const FString& Path) const;
 	bool MesaDinerReady() const { return bMesaDinerReady; }
-	// MESA-DINER-V2-20261115: V2 is in this world (only with -S47DinerV2 or s47.DinerV2 1, and every part imported).
+	// MESA-DINER-V2: V2 is in this world (by default since 19 Nov, when every part is imported; not with -S47MesaDinerV2Off).
 	bool MesaDinerV2() const { return bMesaDinerV2; }
 	bool HighwayLandscapeReady() const { return HighwayLandscapeRoot.IsValid(); }
 	bool IsHighwayShared(int32 InNode) const { return HighwaySharedNodes.Contains(InNode); }

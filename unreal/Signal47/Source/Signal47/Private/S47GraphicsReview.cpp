@@ -18,6 +18,7 @@
 #include "S47Flashlight.h"
 #include "S47Truck.h"
 #include "S47Flow.h"
+#include "S47Freeform.h"
 #include "S47UI.h"
 #include "S47Keys.h"
 #include "Engine/World.h"
@@ -239,7 +240,8 @@ void Tick(AS47Web* W, float Dt)
   bool Failed = false; double ExitAt = 0;
   bool Shot = false, Done = false, CabReady = false, StaticWorld = false;
   FString Clock, Timeline;
-  double ReviewClock = 0;
+  double ReviewClock = 0, DayClock = 0;
+  bool bFreeformClock = false;
   TArray<int32> Selection;
   TArray<FCustomCamera> Custom;
   TArray<float> MotelFeeds;
@@ -260,6 +262,7 @@ void Tick(AS47Web* W, float Dt)
    UE_LOG(LogTemp, Error, TEXT("S47: graphics clock must be HH:MM")); S.Done = true; S.Failed = true; S.ExitAt = Now + 1.5; return;
   }
   const double DayClock = FCString::Atoi(*ClockParts[0]) * 3600 + FCString::Atoi(*ClockParts[1]) * 60;
+  S.DayClock = DayClock;
   S.Timeline = M->Story->bEveningTimeline ? TEXT("evening") : TEXT("legacy");
   FString RequestedTimeline = S.Timeline;
   FParse::Value(FCommandLine::Get(), TEXT("S47GraphicsTimeline="), RequestedTimeline);
@@ -319,6 +322,21 @@ void Tick(AS47Web* W, float Dt)
  // Story pause freezes its timers; the cinematic guard additionally holds autonomous town/
  // cutout/anomaly events. Normal clock-driven windows, lamps and scheduled presence still draw.
  if (S.StaticWorld) M->Story->SetCinematic(true);
+ // MESA-DINER-V2-20261119: a Freeform session keeps its own day (the Story clock above does not move it; d143's diner pictures all came
+ // out at the session's 08:00): moved forward to the asked hour once (as S47NeonViews does), then held with the menu pause
+ if (M->IsFreeform() && M->Freeform && M->Freeform->Active())
+ {
+  if (!S.bFreeformClock)
+  {
+   S.bFreeformClock = true;
+   double Ahead = S.DayClock - FMath::Fmod(M->Freeform->Clock(), 86400.);
+   if (Ahead < -30 * 60.) Ahead += 86400;
+   if (Ahead > 0) M->Freeform->TestAdvance(Ahead);
+   UE_LOG(LogTemp, Display, TEXT("S47: graphics clock: Freeform day moved %.0f s to %s, held"), FMath::Max(0.0, Ahead), *S.Clock);
+   S.BeginAt = Now; // (the warm-up again from here: the lamps, the sky and the streaming of the new hour)
+  }
+  M->bPausedByMenu = true;
+ }
  if (Now - S.BeginAt < Warmup) return;
  if (S.Slot >= S.Selection.Num()) {
   M->Player->Eye = S.InitialEye;
