@@ -6,7 +6,7 @@ Dette er den samlede statusinngangen. [TODO](TODO.md) fører åpne oppgaver; [DE
 
 **Nettutgaven fjernet 18. november (Tom):** `web/` er ute av repoet. Lyd og bilder Unreal fortsatt importerer ligger nå i `unreal/AudioSource` og `unreal/ArtSource/ScreenArt`; se [DECISIONS](DECISIONS.md).
 
-## Installert 19. november (dagskiftet, d139–d145): versjon 0.9.145 på `claude/freeform-20261112`
+## Installert 19. november (dag- og kveldsskiftet, d139–d150): versjon 0.9.150 på `claude/freeform-20261112`
 
 Tom 19. nov kl. 07:50: «Start todo og fikse dette», deretter spørsmålene om bildekaler, neon, FAB-asfalt, varmedis, skumring og de gamle fjellene. Alle bygg gikk gjennom flettegaten (**rask**: bygg og selvtest), ble pakket, røyktestet og installert.
 
@@ -19,6 +19,11 @@ Tom 19. nov kl. 07:50: «Start todo og fikse dette», deretter spørsmålene om 
 | d143 | 0.9.143 | 19. nov 13:06 | rask | Neon som ser ut som 1980-tallsneon om natta (`s47.neon` 1): kjerne, glorie og lysspill på bakken, flimmer, PLAZA-skiltet der A-en faller ut, diner og motell, summing innen 12 m. |
 | d144 | 0.9.144 | 19. nov 14:46 | rask | Mesa Diner V2 er standard (`-S47MesaDinerV2Off` gir den gamle). Gangprøve med spillets egen gåer: 13 ruter begge veier, også med D01 eller D02 sperret; D02, D03 og D05 kunne ikke gås gjennom før, nå rettet. Sjåføren vender mot bordet, kjøkkenlys, spilleplassene flyttet fra møblene. Kostnad 0,2–0,4 ms. |
 | d145 | 0.9.145 | 19. nov 15:16 | rask | Musikk, stammer og radioplater som Ogg Vorbis (2539 → 250 MB), ubrukte lydkopier kokes ikke; installert spill 8,2 GB. Tittelmusikken spilte fra pakka i røyktesten. |
+| d146 | 0.9.146 | 19. nov 17:16 | rask | Rydding skive 3–5: 33 døde funksjoner, 9 gamle prober (ca. 1500 linjer) og 12 Old/Legacy-brytere ute; selvtestene for StationLook og TownDay kjører nå. |
+| d147 | 0.9.147 | 19. nov 17:49 | rask | De gamle bybyggene og diner V1 er ute av koden (`-S47TownRemodelOff` finnes ikke lenger). Dinerens fasade har rent materiale uten avtrykk av gamle vinduer og dør. |
+| d148 | 0.9.148 | 19. nov 19:16 | rask | Story-prøvene ute (−2136 linjer). Fotolaben er egen `FS47PhotoLab`; Annex, STATION 01, rom 6 og motellet eies av `US47Main`. |
+| d149 | 0.9.149 | 19. nov 23:22 | rask | Alderete V2 er standardhuset (`-S47FarmV2Off` gir det gamle): 28 møbler, lys i vinduene 18:15–06:15, mer lys i gangen, jevnere planker. Gangprøve 28/28, oppdragsprøve 52/52. Rommene er mørkere på dagtid enn i det gamle huset, og det er en tynn lysstripe ved kjøkkentaket i skumringen. |
+| d150 | 0.9.150 | 19. nov 23:46 | rask | Story-kapitlene 1–6, NEW STORY, StoryDirector og kapittel seks' finale er ute av koden (ca. 23 600 linjer, 50 kildefiler). Gamle lagringer med Story-felt åpner (ny prøve `-S47SaveCompatTest`). Regresjon 289 PASS, normalreise 7 av 7 faser mot editoren. Evening, Horror SC01–03 og Observing står igjen. |
 
 - **Prøvd:** selvtest og røyktest av pakken for hvert bygg; bilder før og etter fra spillet for hver runde (sendt Tom). Ingen normalreise på d139–d143; den kjøres på siste bygg natt til 20. november.
 - **Ikke sett av Tom i spillet** utover bildene.

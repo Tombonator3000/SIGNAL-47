@@ -69,6 +69,7 @@ Hver milepæl er ferdig når Tom har spilt den, en ny kritiker ikke finner alvor
     - profiler som skiller seg på mål, ikke bare på aggresjon.
   - **Senere:** erfaringslæring og lokal mini-LLM, hver for seg.
 - [ ] **REFACTOR-20261119: rydding og refaktorering** etter [DECISIONS](DECISIONS.md) 19. nov. Plan i skiver: `~/scratch-bm/refactor-20261119/PLAN.md`.
+  - Etter d150 (Story-kapitlene ute): **MOTEL-ROUTE-FREEFORM** – motell V2-ruteprøven gikk via kapittel fire og er borte; lag en Freeform-prøve. Verktøy som fortsatt starter Story med kapittelflagg og må rettes eller slettes: `caliche-nature-review.py`, `graphics-review.py`, `screenshots.sh`, `anomaly-pilot.py`, `install-story.py`, `test-tv.sh`, `cows/review_runtime.py`. Alderete v1 slettes først når Tom har sett V2 (liste i `Tools/alderetev2/README.md`).
   - Rekkefølge:
     1. komprimere rå WAV;
     2. pakke bare de Licensed-mappene som brukes;
