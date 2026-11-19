@@ -7,6 +7,7 @@
 - [Linux-oppstart, avhengigheter og Arch/niri-feilsøking](LINUX_RUNTIME.md).
 - [Grafikkinnstillinger](GRAPHICS_SETTINGS.md).
 - [Filmprofiler](FILM_LOOKS.md).
+- [Oppskrift: volumtåke og filmlook](FILMLOOK_OPPSKRIFT.md): hva motoren faktisk gjør, hvorfor tåkerundene 19. nov feilet, og neste prøver rangert.
 - [Xbox-/kontrollerbindinger](GAMEPAD.md).
 - [Porterings- og koordinatkonvensjoner](PORTERING.md).
 - [Fast arbeidsmal for bygninger i Blender og Unreal](BLENDER_BUILDING_WORKFLOW.md).
