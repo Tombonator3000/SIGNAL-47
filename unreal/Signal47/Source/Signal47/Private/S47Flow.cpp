@@ -87,6 +87,7 @@
 #include "S47Album.h"
 #include "S47Flashlight.h"
 #include "S47Main.h"
+#include "S47PhotoLab.h"
 #include "S47Night.h"
 #include "S47Radio.h"
 #include "S47ReadAloud.h"
@@ -572,7 +573,7 @@ void US47Flow::Boot()
 		if (M->Life) M->Life->PassageReset(false);
 		if (M->Anomaly) M->Anomaly->Begin(nullptr);
 		if (M->AnomalyWorld) M->AnomalyWorld->Begin();
-		if (auto* C1=Cast<US47Chapter1>(M->Story->Chapter(TEXT("ch1")))) C1->RestoreEarlyCamera();
+		if (M->PhotoLab) M->PhotoLab->Restore(); // the camera on its bench (Story: chapter one's early camera)
 
 		M->ResetRadio(M->Story ? M->Story->Clock() : 0);
 		return;
@@ -1222,7 +1223,7 @@ void US47Flow::StartGame(const FStart& O)
   M->FieldCamera->Raise(false);
   M->FieldCamera->bHave=O.State.IsValid()?S47J::Bool(O.State,TEXT("freeformCameraOwned"),true):false;
  }
- if (auto* C1=Cast<US47Chapter1>(M->Story->Chapter(TEXT("ch1")))) C1->RestoreEarlyCamera();
+ if (M->PhotoLab) M->PhotoLab->Restore(); // the camera on its bench (Story: chapter one's early camera)
  // Before SC01: its normal round counts the evening schedule as part of the work.
  if (!bFreeform && M->Observing) M->Observing->Begin(S47J::Obj(O.State,TEXT("observing")),!O.State.IsValid() && O.Jump.IsEmpty());
  if (!bFreeform && M->Spine) M->Spine->Begin(S47J::Obj(O.State,TEXT("spine")),!O.State.IsValid() && (O.Jump.IsEmpty()),O.State.IsValid() && O.State->HasField(TEXT("spine")));
@@ -1510,8 +1511,8 @@ void US47Flow::StoryNightEnd()
    if (!Self.IsValid() || !Self->M || Self->M->Mode != EMode::End || !CreditsEnd.IsValid() || CreditsEnd->Disposed()) return;
    Self->StopMusic(2.5f);
    UE_LOG(LogS47Flow, Display, TEXT("S47: story night ending photograph"));
-   // The old Story's last image (US47Chapter6::Photo draws it from the art alone; its default object is enough).
-   CreditsEnd->Photo(GetDefault<US47Chapter6>()->Photo(), [Self]
+   // The old Story's last image, drawn from the art alone (SS47Ending::Photo1947).
+   CreditsEnd->Photo(SS47Ending::Photo1947(), [Self]
    {
     if (Self.IsValid() && Self->M && Self->M->Audio)
     {

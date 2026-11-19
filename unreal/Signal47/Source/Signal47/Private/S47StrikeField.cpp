@@ -10,7 +10,7 @@
 #include "UnrealClient.h"
 #include "S47Album.h"
 #include "S47Audio.h"
-#include "S47Chapter1.h"
+#include "S47PhotoLab.h"
 #include "S47FieldCamera.h"
 #include "S47Flashlight.h"
 #include "S47Flow.h"
@@ -870,12 +870,12 @@ void FS47StrikeField::TestStep(double Dt)
 	};
 	auto Photo = [&](const TCHAR* Name, const TCHAR* Group) -> bool
 	{
-		auto* C1 = M->Story ? Cast<US47Chapter1>(M->Story->Chapter(TEXT("ch1"))) : nullptr;
+		FS47PhotoLab* C1 = M->PhotoLab.Get(); // the camera in hand (was chapter one)
 		if (!C1 || !M->FieldCamera || !M->Night || !M->Night->Album.IsValid()) return TestCheck(false, TEXT("the camera is there"));
 		M->FieldCamera->bHave = true;
 		if (M->Night->Album->Left() <= 0) M->Night->Album->AddFilm();
 		const int32 Before = M->Night->Album->Shots().Num();
-		if (!M->FieldCamera->bRaised) C1->ToggleCamera();
+		if (!M->FieldCamera->bRaised) C1->Toggle();
 		C1->Shutter();
 		const bool bShot = M->Night->Album->Shots().Num() == Before + 1;
 		FString Tag;

@@ -224,8 +224,9 @@ US47Chapter3* US47Chapter3::Register(US47Chapter3* C)
 	TWeakObjectPtr<US47Chapter3> W = C;
 	US47Main* M = C->M;
 	// main.ts: the world's station (world.site, built from the export) and its hooks
-	C->Station = NewObject<US47Station>(C);
-	C->Station->Init(M);
+	// (US47Main owns the station now, HUD setup; Freeform's open walk gap is set there)
+	C->Station = M ? M->Station.Get() : nullptr;
+	if (!C->Station) { C->Station = NewObject<US47Station>(C); C->Station->Init(M); }
 	// main.ts every frame: world.setStoryPlaces({ stationOpen: game.at('ch3') }): the walk gap
 	C->Station->StationOpen = [W] { return W.IsValid() && ((W->M && W->M->IsFreeform()) || AtChapter(W->Host, 3)); };
 	// at STATION 01 after N. Vega's call, everyone goes (story/stationTaken.ts): the hut door shut by

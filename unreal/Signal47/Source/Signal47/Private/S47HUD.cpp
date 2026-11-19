@@ -164,6 +164,8 @@
 #include "S47FieldCamera.h"
 #include "S47Drive.h"
 #include "S47Chapter1.h"
+#include "S47Annex.h"
+#include "S47PhotoLab.h"
 #include "S47Main.h"
 #include "S47Night.h"
 #include "S47NightEvents.h"
@@ -174,6 +176,8 @@
 #include "S47Media.h"
 #include "S47Phones.h"
 #include "S47Station.h"
+#include "S47Room6.h"
+#include "S47Motel.h"
 #include "S47SaroNight.h"
 #include "S47Reel047.h"
 #include "S47LineLights.h"
@@ -462,6 +466,49 @@ void AS47HUD::Start()
 	if (!M->DevEvents) M->DevEvents = MakeShared<FS47DevEvents>(M);
 	if (!M->Rhythm) { M->Rhythm = MakeShared<FS47Rhythm>(M); M->Rhythm->Load(); }
 	if (!M->FieldRadio) M->FieldRadio = MakeShared<FS47FieldRadio>(M);
+	// The records wing is shared world (SARO power, the archive phone and its tubes): made here, before the chapters.
+	if (!M->Annex) { M->Annex = NewObject<US47Annex>(M); M->Annex->Init(M); }
+	// The records room's things answer the ray in any mode (Freeform's labels and uses win in Inter::LabelOf and
+	// HUD::Use); chapter two replaces these entries with its own while Story code exists.
+	if (M->Inter && M->Annex)
+		for (const TCHAR* Id : { TEXT("fieldBox"), TEXT("binder"), TEXT("lineage"), TEXT("workTable"), TEXT("recPhone"), TEXT("vending"), TEXT("restroomDoor") })
+		{
+			FS47Interactable It; It.Id = Id; It.Object = M->Annex->Obj(Id);
+			M->Inter->Add(It);
+		}
+	// So are STATION 01 (its walk gap stands open in Freeform; chapter three adds its own hour) and the motel's room 6 and front.
+	if (!M->Station)
+	{
+		M->Station = NewObject<US47Station>(M); M->Station->Init(M);
+		M->Station->StationOpen = [M] { return M && M->IsFreeform(); };
+	}
+	// The truck on the diner's lot (world.onDinerTruck; chapter five binds the same box and replaces this
+	// entry while Story code exists). An older export without the box uses the road truck, only on the lot.
+	if (M->Inter && M->Web && M->World)
+	{
+		const FS47Obj Px = M->Web->Obj(TEXT("world.dinerTruckProxy"));
+		const FS47Obj Truck = Px ? Px : M->Web->Obj(TEXT("world.legs.road.drive.truck.group"));
+		if (Truck)
+		{
+			auto OnLot = [M] { return M->World && M->World->TruckAt == TEXT("diner") && !M->World->bDriving; };
+			const bool bProxy = !!Px;
+			FS47Interactable It;
+			It.Id = TEXT("dinerTruck"); It.Object = Truck; It.Range = 3.2;
+			It.Label = [M, bProxy, OnLot]
+			{
+				if (!bProxy && !OnLot()) return FString();
+				if (!M->World || M->World->Area != TEXT("diner") || !M->World->TruckChoice) return FString();
+				return M->World->TruckChoice(TEXT("diner")).Label;
+			};
+			It.Use = [M] { if (!M->World || !M->World->TruckChoice) return; const US47World::FChoice C = M->World->TruckChoice(TEXT("diner")); if (C.Use) C.Use(); };
+			It.Examine = [M, bProxy, OnLot] { return (bProxy || OnLot()) && M->World && M->World->Area == TEXT("diner") ? M->World->ServiceDescription(TEXT("diner")) : FString(); };
+			M->Inter->Add(It);
+		}
+	}
+	if (!M->Room6) { M->Room6 = NewObject<US47Room6>(M); M->Room6->Init(M); }
+	if (!M->Motel) { M->Motel = NewObject<US47Motel>(M); M->Motel->Init(M); }
+	// The field camera, the yard and the camera's keys (main.ts; chapter one made them before): first, as they were.
+	if (!M->PhotoLab) { M->PhotoLab = MakeShared<FS47PhotoLab>(M); M->PhotoLab->Init(); }
 	if (Story.IsValid()) S47RegisterChapters(Story.Get(), M);
 	if (Walker.IsValid() && Saro.IsValid())
 	{

@@ -48,6 +48,7 @@
 #include "S47Legs.h"
 #include "S47Lines.h"
 #include "S47Main.h"
+#include "S47PhotoLab.h"
 #include "S47OldRoad.h"
 #include "S47Phones.h"
 #include "S47Away.h"
@@ -290,15 +291,15 @@ void US47Night::Init(US47Main* InM)
 		Self->RequestAutosave();
 	};
 	Album = MakeShared<FS47Album>(MoveTemp(A));
+	{
+		FS47FreeShots F;
+		F.Left = [Self] { return Self.IsValid() ? Self->Album->Left() : 0; };
+		F.Expose = [Self] { if (Self.IsValid()) Self->Album->Expose(); };
+		if (M->PhotoLab) M->PhotoLab->Free = F; // the camera in hand (FS47PhotoLab)
+		if (US47Chapter1* Ch1 = M->Story ? Cast<US47Chapter1>(M->Story->Chapter(TEXT("ch1"))) : nullptr) Ch1->Free = F; // (Story's chapter one, while it exists)
+	}
 	if (AS47Story* Host = M->Story)
 	{
-		if (US47Chapter1* Ch1 = Cast<US47Chapter1>(Host->Chapter(TEXT("ch1"))))
-		{
-			FS47FreeShots F;
-			F.Left = [Self] { return Self.IsValid() ? Self->Album->Left() : 0; };
-			F.Expose = [Self] { if (Self.IsValid()) Self->Album->Expose(); };
-			Ch1->Free = F;
-		}
 		// chapter two: Ward's second call waits while one of the night's things is going
 		if (US47Chapter2* Ch2 = Cast<US47Chapter2>(Host->Chapter(TEXT("ch2")))) Ch2->Quiet = [Self] { return !Self.IsValid() || (!Self->OneAtATime() && !(Self->M->Audio && Self->M->Audio->PhonePlaying())); };
 	}

@@ -10,7 +10,7 @@
 #include "Framework/Application/SlateApplication.h"
 #include "Framework/Application/SlateUser.h"
 #include "S47Props.h"
-#include "S47Chapter1.h"
+#include "S47PhotoLab.h"
 #include "S47Audio.h"
 #include "S47Flow.h"
 #include "S47Horror.h"
@@ -340,9 +340,9 @@ void FS47FreeformTest::Step(double Dt)
    if(!Check(Camera&&bool(Camera->Use)&&M->FieldCamera,TEXT("photolab camera production interaction exists")))return;
    if(!M->FieldCamera->bHave)Camera->Use();
    if(!Check(M->FieldCamera->bHave,TEXT("existing photolab camera is collected through its production callback")))return;
-   auto* C1=Cast<US47Chapter1>(M->Story->Chapter(TEXT("ch1")));
+   FS47PhotoLab* C1=M->PhotoLab.Get(); // the camera in hand (was chapter one)
    if(!Check(C1!=nullptr,TEXT("production field-camera controller exists")))return;
-   CameraShots=M->Night->Album->Shots().Num();CameraFilm=M->Night->Album->Left();C1->ToggleCamera();
+   CameraShots=M->Night->Album->Shots().Num();CameraFilm=M->Night->Album->Left();C1->Toggle();
    if(!Check(M->FieldCamera->bRaised,TEXT("owned camera raises through the normal camera controller")))return;
    C1->Shutter();
    if(!Check(M->Night->Album->Shots().Num()==CameraShots+1&&M->Night->Album->Left()==CameraFilm-1,TEXT("native exposure consumes exactly one loaded frame before reserve-film loading")))return;
@@ -1147,14 +1147,14 @@ void FS47FreeformTest::Step(double Dt)
  if(FParse::Param(FCommandLine::Get(),TEXT("S47CameraPickupTest")))
  {
   if(Age>90){Finish(false,TEXT("bounded physical camera test timeout"));return;}
-  auto* C1=Cast<US47Chapter1>(M->Story->Chapter(TEXT("ch1")));
+  FS47PhotoLab* C1=M->PhotoLab.Get(); // the camera in hand (was chapter one)
   if(!C1||!M->FieldCamera||!M->Night||!M->Night->Album){Check(false,TEXT("production camera and album controllers available"));return;}
   if(Stage==0)
   {
    if(Age<3)return;
    M->UI->Close(true);F.Director->Stop();const auto Camera=M->Web->Obj(TEXT("room.fieldCamera"));
    if(!Check(!M->FieldCamera->bHave&&Camera&&Camera.WorldPosition().Equals(FVector(18.55,.89,-1.9),.001)&&!M->Inter->LabelOf(TEXT("fieldCamera")).IsEmpty(),TEXT("fresh Freeform has an unowned, labelled camera on the physical photolab archive bench")))return;
-   C1->ToggleCamera();if(!Check(!M->FieldCamera->bRaised,TEXT("camera toggle cannot bypass physical collection")))return;
+   C1->Toggle();if(!Check(!M->FieldCamera->bRaised,TEXT("camera toggle cannot bypass physical collection")))return;
    Snapshot=S47J::Read(S47J::Write(M->Flow->GameState()));
    if(!Restore(TEXT("camera-unowned")))return;Go(8601,.3);return;
   }
@@ -1187,7 +1187,7 @@ void FS47FreeformTest::Step(double Dt)
   }
   if(Stage==8604)
   {
-   M->UI->Close(true);C1->ToggleCamera();
+   M->UI->Close(true);C1->Toggle();
    if(!Check(M->FieldCamera->bRaised,TEXT("owned camera raises through production toggle route")))return;
    CameraShots=M->Night->Album->Shots().Num();CameraFilm=M->Night->Album->Left();C1->Shutter();
    if(!Check(M->Night->Album->Shots().Num()==CameraShots+1&&M->Night->Album->Left()==CameraFilm-1,TEXT("production shutter captures one native exposure and consumes one film frame")))return;

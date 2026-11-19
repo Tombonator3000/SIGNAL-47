@@ -31,6 +31,7 @@
 #include "S47Json.h"
 #include "S47UI.h"
 #include "S47Main.h"
+#include "S47PhotoLab.h"
 #include "S47Startup.h"
 #include "S47Radio.h"
 #include "S47Web.h"
@@ -1101,6 +1102,7 @@ void AS47Story::ResetAll()
 	Rx.Reset();
 	bResidualVisible = false;
 	// Prologue.reset: the chapters too (ch1.reset() ... ch6.reset()); the night is the prologue's again
+	if (US47Main* Main = US47Main::Get(this); Main && Main->PhotoLab) Main->PhotoLab->Reset(); // the camera and the yard (chapter one did it)
 	for (US47Chapter* C : Chapters) if (C) { C->Reset(); C->bActive = false; }
 	ChapterKey = TEXT("prologue");
 	Begun.Empty();
@@ -1298,7 +1300,7 @@ void AS47Story::Tick(float DeltaSeconds)
 	if (bFreeform)
 	{
 		if (Decoder.IsValid()) { Decoder->Duck(VoicesDuck()); Decoder->Update(bPaused ? 0 : Dt); }
-		if (auto* C1 = Cast<US47Chapter1>(Chapter(TEXT("ch1")))) C1->Update(bPaused ? 0 : Dt,GameTime);
+		if (Session->PhotoLab) Session->PhotoLab->Update(bPaused ? 0 : Dt); // the viewfinder (was chapter one's Update)
 		if (Saro.IsValid()) Saro->SetClock(ClockSec);
 		return;
 	}

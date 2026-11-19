@@ -642,14 +642,7 @@ void US47Chapter6::Pullout(double Dt)
 	});
 }
 
-UTexture2D* US47Chapter6::Photo() const
-{
-	// Chapter6.photo: the whole image drawn on the 1200 x 800 canvas.
-	FS47Pix Im;
-	if (!S47Raster::Art(TEXT("photo1947"), Im)) return nullptr;
-	FS47Pix C(1200, 800); C.DrawImage(Im, 0, 0, 1200, 800);
-	return S47Image::FromPixels(C.Colors(), C.W, C.H);
-}
+UTexture2D* US47Chapter6::Photo() const { return SS47Ending::Photo1947(); }
 
 void US47Chapter6::Update(double Dt, double InT)
 {
