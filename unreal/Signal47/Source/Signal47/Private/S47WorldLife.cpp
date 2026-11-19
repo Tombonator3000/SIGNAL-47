@@ -1,4 +1,5 @@
 #include "S47WorldLife.h"
+#include "S47Atmos.h"
 #include "S47Freeform.h"
 #include "S47Weather.h"
 #include "S47FreeformTerrain.h"
@@ -348,11 +349,14 @@ void US47WorldLife::Step(double Dt)
 	const TOptional<double> SunElev = !bTitle && Hooks.SunElev ? Hooks.SunElev() : TOptional<double>();
 	// FX-01: the meteor passage follows the graphics menu's Effects (Low: fewer streaks), as the arc does
 	Sky->bPassageLow = M->Flow && M->Flow->Graphics.Effects == 0;
+	// ATMOS-20261119: the longer rose dusk (s47.dusk.Stretch), the light's clock only; a chapter's own sun height has none
+	Sky->DuskStretchMin = SunElev.IsSet() ? 0.0 : S47Atmos::DuskStretchMinutes();
 	Sky->SetClock(bTitle ? 0 : Clock, SunElev);
 	PassageStep(Dt); // presentation time is independent of story-clock jumps
 	{
 		// The sun under the horizon for the twilight's colour: sunset 18:27, sunrise 05:30, 0.18 degrees a minute (FS47Sky::SetClock).
-		const double Sec = FMath::Fmod(FMath::Fmod(bTitle ? 0 : Clock, 86400.0) + 86400.0, 86400.0);
+		// (on the light's clock, as the sky's sun: FS47Sky::LightClock)
+		const double Sec = FS47Sky::LightClock(bTitle ? 0 : Clock, Sky->DuskStretchMin);
 		const bool bWest = Sec > 12 * 3600;
 		W->SetTwilightSun(bWest, float(bWest ? .33 + (Sec - (18 * 3600 + 27 * 60)) / 60 * .18 : .33 + ((5 * 3600 + 30 * 60) - Sec) / 60 * .18));
 	}

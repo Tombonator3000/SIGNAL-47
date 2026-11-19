@@ -4,6 +4,7 @@
 
 #include "Components/DirectionalLightComponent.h"
 #include "Components/ExponentialHeightFogComponent.h"
+#include "S47Atmos.h"
 #include "Components/PointLightComponent.h"
 #include "Components/RectLightComponent.h"
 #include "Components/SkyLightComponent.h"
@@ -564,6 +565,8 @@ void AS47Web::SetSkyLighting(float Daylight, const FVector& SunDirection, float 
 	SkyDawn = Daylight; SkySun = Sun; SkyFlash = Flash; SkyEvening = Evening; SkyTwilight = Twilight;
 	// LOOK86-20261117: the test look (off by default) follows the same sun factor; it never writes this world's own post-process volume
 	FS47Look86::Step(this, Daylight, SunDirection.Y);
+	// ATMOS-20261119: the heat shimmer of a hot afternoon (S47Atmos.h; the sky is left as it came in)
+	S47Atmos::StepHeatHaze(this, Daylight);
 	const auto Look = LookdevEnvironmentNow();
 	// Only the active Roswell view loses native ground fill; the living sky keeps its own curves.
 	const float FinaleLight = CurrentArea == TEXT("roswell") ? 1.f - FinaleGroundShade : 1.f;
@@ -665,7 +668,7 @@ void AS47Web::UpdateNativeFog()
 		LightingFog->MarkRenderStateDirty();
 	}
 	// The massive light (S47OutsideLight.h) holds these while it lasts.
-	LightingFog->SetVolumetricFogScatteringDistribution(GS47FloodFogPhase >= 0.f ? GS47FloodFogPhase : Look.Scattering);
+	LightingFog->SetVolumetricFogScatteringDistribution(GS47FloodFogPhase >= 0.f ? GS47FloodFogPhase : S47Atmos::NightHazePhase(Look.Scattering));
 	LightingFog->SetVolumetricFogAlbedo(Look.FogAlbedo.ToFColor(false));
 	// FogExp2 is not a physical extinction coefficient. Match its thin night air near eye level,
 	// with a long view distance; local lamps and beams now scatter through the actual volume.
@@ -695,7 +698,10 @@ void AS47Web::UpdateNativeFog()
 	LightingFog->SetDirectionalInscatteringColor(FMath::Lerp(FMath::Lerp(FLinearColor(.55f, .26f, .10f), FLinearColor(1.f, .43f, .12f), Amber) * (Dusk * FMath::Max(SkyGlow, FMath::Clamp(SkySun, 0.f, 1.f)) * (FMath::Lerp(.15f, .45f, Caliche) + .35f * Amber)),
 		Weather.Tint * .8f, SandGlow * .8f));
 	LightingFog->SetStartDistance(7000.f * Caliche);
-	LightingFog->SetVolumetricFogDistance(GS47FloodFogDistance > 0.f ? GS47FloodFogDistance : FMath::Lerp(14000.f, 120000.f, Caliche));
+	// ATMOS-20261119: the night's ground haze on the second layer (S47Atmos.h): none in the finale's sky, under a developer's fog or
+	// the massive light's, nor with Fog Off; with it on, the volumetric fog reaches a little further so the moonlit haze is lit
+	S47Atmos::ApplyNightHaze(LightingFog, SkyDawn, Eye, Graphics.Fog, CurrentArea != TEXT("roswell") && GS47DevFogDensity < 0.f && GS47FloodFogDistance <= 0.f);
+	LightingFog->SetVolumetricFogDistance(GS47FloodFogDistance > 0.f ? GS47FloodFogDistance : S47Atmos::NightHazeVolumetricDistance(FMath::Lerp(14000.f, 120000.f, Caliche)));
 }
 
 void AS47Web::SyncFloodLights()
@@ -780,7 +786,7 @@ void AS47Web::UpdateNativeLighting()
 		LightingPost->Settings.AutoExposureBias = ExposureOffset + Look.ExposureEV;
 	}
 	for (FExteriorLight& P : ExteriorLights) if (ULightComponent* L = P.Light.Get())
-		L->SetVolumetricScatteringIntensity(Look.ExteriorScattering);
+		L->SetVolumetricScatteringIntensity(S47Atmos::LampScatter(Look.ExteriorScattering)); // ATMOS-20261119: less with the night haze on
 	// Lumen's direct-light surface-cache pass applies each light's IndirectLightingScale.
 	// PostProcess.IndirectLightingIntensity only scales precomputed GI in this UE version.
 	// Lower bounce at night without dimming the actual lamp, screen or flashlight pools;
@@ -821,7 +827,7 @@ void AS47Web::UpdateNativeLighting()
 		const float MoonOwn = LocalMoon * (1.f - SkyDawn) * Look.MoonGain + SkyFlash * 0.8f;
 		Moon->SetIntensity(R.Base > 0 ? (MoonOwn + TwilightEach) * FinaleLight : 0.f);
 		// The air and the volumetric fog see what they saw: the fill is for the land, and the sky stays as it was.
-		Moon->SetVolumetricScatteringIntensity(TwilightEach > 0.f ? MoonOwn / (MoonOwn + TwilightEach) : 1.f);
+		Moon->SetVolumetricScatteringIntensity(S47Atmos::MoonScatter(TwilightEach > 0.f ? MoonOwn / (MoonOwn + TwilightEach) : 1.f)); // (ATMOS: times s47.nighthaze.MoonScatter with the haze on)
 		// The glow's share of the light: its colour by that share, and its direction once it is most of it. The turn back to the moon's own is
 		// made while the glow fades out, and it is the moon's own again, exactly, from 19:30. Turned only when it moves, which keeps the shadow cache.
 		const float Share = TwilightEach > 0.f ? TwilightEach / FMath::Max(MoonOwn + TwilightEach, 1e-6f) : 0.f;

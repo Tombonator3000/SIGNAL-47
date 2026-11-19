@@ -1,5 +1,6 @@
 #include "S47Truck.h"
 #include "S47EveningVisual.h"
+#include "S47Atmos.h"
 
 #include "Brushes/SlateColorBrush.h"
 #include "Brushes/SlateRoundedBoxBrush.h"
@@ -629,6 +630,8 @@ void FS47Truck::PlaceHeadlights()
 		L->SetLightColor(HeadColor / ColorGain);
 		L->SetIntensity(bOn ? float(4200 * LightLevel * ColorGain) : 0.f);
 		if (L->IsVisible() != bOn) L->SetVisibility(bOn);
+		// ATMOS-20261119: the beam's share in the night haze (S47Atmos::HeadlightScatter; .8 without it, as before)
+		if (const float Scatter = S47Atmos::HeadlightScatter(); !FMath::IsNearlyEqual(L->VolumetricScatteringIntensity, Scatter)) L->SetVolumetricScatteringIntensity(Scatter);
 	}
 	// JEEP2-LAMPS-20261118: a bought set throws one beam from the middle of its lenses, with the headlights and at their level. The
 	// roof bar reaches far and flat, the driving lamps fill the road just ahead. Nothing is made until a set is owned and lit.

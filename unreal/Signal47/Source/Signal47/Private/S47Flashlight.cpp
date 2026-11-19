@@ -34,6 +34,9 @@ namespace
 	// that falls off gradually, a faint ring from the reflector, a dim wide spill and a little unevenness round it, with a reach long enough
 	// for the ground far out to fade by distance alone. The peak is the axis's; 420 cd lit the whole old cone, so the core is set higher.
 	TAutoConsoleVariable<int32> CvFlashProfile(TEXT("s47.flash.Profile"), 1, TEXT("Flashlight: 1 the reflector's profile (core, ring, spill), 0 the even cone with a soft edge."));
+	// ATMOS-20261119 (CinematicFog/OPPSKRIFT.md): the beam in the haze, 0, .4 or .8 (as before); the surface light is not touched. If it
+	// streaks as the player turns (the volumetric fog's temporal reprojection), compare .4 and 0.
+	TAutoConsoleVariable<float> CvFlashScatter(TEXT("s47.flash.Scatter"), .8f, TEXT("Flashlight: volumetric scattering of the beam (0, .4, .8). .8: as before."));
 	TAutoConsoleVariable<float> CvFlashCd(TEXT("s47.flash.Cd"), 700.f, TEXT("Flashlight: candelas on the axis."));
 	TAutoConsoleVariable<float> CvFlashRange(TEXT("s47.flash.Range"), 80.f, TEXT("Flashlight: reach in metres (where the light is cut off)."));
 	TAutoConsoleVariable<float> CvFlashCone(TEXT("s47.flash.Cone"), 30.f, TEXT("Flashlight: outer half angle in degrees, the spill's edge."));
@@ -159,6 +162,7 @@ void FS47Flashlight::ApplyBeam()
 {
 	USpotLightComponent* L = Spot.Get();
 	if (!L) return;
+	if (const float Scatter = FMath::Clamp(CvFlashScatter.GetValueOnGameThread(), 0.f, 4.f); !FMath::IsNearlyEqual(L->VolumetricScatteringIntensity, Scatter)) L->SetVolumetricScatteringIntensity(Scatter);
 	const bool bProfile = CvFlashProfile.GetValueOnGameThread() != 0;
 	const float Cone = FMath::Clamp(CvFlashCone.GetValueOnGameThread(), 10.f, 60.f), Range = FMath::Clamp(CvFlashRange.GetValueOnGameThread(), 10.f, 200.f);
 	if (bProfile == bBeamProfile && Cone == BeamCone && Range == BeamRange) return;
