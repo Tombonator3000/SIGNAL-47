@@ -1,0 +1,394 @@
+// REFACTOR-G1-20261119: the field camera and the photo lab's wet bench (S47PhotoLab.h). The Freeform
+// paths are US47Chapter1's, moved here unchanged; the Story session's go back to chapter one.
+#include "S47PhotoLab.h"
+
+#include "S47Album.h"
+#include "S47Anomaly.h"
+#include "S47Audio.h"
+#include "S47CameraKit.h"
+#include "S47Darkroom.h"
+#include "S47Enlarger.h"
+#include "S47FieldCamera.h"
+#include "S47Freeform.h"
+#include "S47FreeformDirector.h"
+#include "S47Horror.h"
+#include "S47Image.h"
+#include "S47Inter.h"
+#include "S47Keys.h"
+#include "S47Kit.h"
+#include "S47Main.h"
+#include "S47Night.h"
+#include "S47Panels.h"
+#include "S47Story.h"
+#include "S47T02Photo.h"
+#include "S47UI.h"
+#include "S47Walker.h"
+#include "S47Web.h"
+#include "S47World.h"
+#include "S47Yard.h"
+#include "Components/PrimitiveComponent.h"
+#include "InputCoreTypes.h"
+#include "Widgets/Layout/SBox.h"
+
+namespace
+{
+	FS47Sound LabSnd(float Gain, float Rate = 1.f)
+	{
+		FS47Sound O;
+		O.Gain = Gain; O.Rate = Rate;
+		return O;
+	}
+}
+
+US47FieldCamera* FS47PhotoLab::Fcam() const { return M ? M->FieldCamera.Get() : nullptr; }
+US47UI* FS47PhotoLab::Ui() const { return M ? M->UI.Get() : nullptr; }
+US47Audio* FS47PhotoLab::Au() const { return M ? M->Audio.Get() : nullptr; }
+void FS47PhotoLab::Toast(const FString& T, float Secs) const { if (US47UI* U = Ui()) U->Toast(T, Secs); }
+bool FS47PhotoLab::InDark(const FString& Text) const
+{
+	if (!(Dark && Dark())) return false;
+	Toast(Text, 2.8f);
+	return true;
+}
+bool FS47PhotoLab::EarlyCamera() const
+{
+	return M && ((M->IsFreeform() && M->FieldCamera && M->FieldCamera->bHave) || (M->Anomaly && M->Anomaly->Data.bEarlyCamera));
+}
+
+// ---------- construction (main.ts: the field camera, the yard, the keys) ----------
+
+void FS47PhotoLab::Init()
+{
+	if (!M) return;
+	M->FieldCamera = NewObject<US47FieldCamera>(M);
+	M->FieldCamera->Init(M);
+	M->Yard = NewObject<US47Yard>(M);
+	M->Yard->Init(M);
+	Interactables();
+
+	const TWeakPtr<FS47PhotoLab> W = AsShared();
+	// main.ts input.onKey: C raises and lowers the camera; Space, and Use while it is up, is the
+	// shutter (E, a click); Esc or P while it is up lowers it
+	M->OnAction(TEXT("camera"), [W]
+	{
+		const auto L = W.Pin();
+		if (!L || !L->M->Story || L->M->Story->IsCinematic()) return false;
+		L->Toggle();
+		return true;
+	});
+	M->OnAction(TEXT("shutter"), [W]
+	{
+		const auto L = W.Pin();
+		if (!L || !L->Fcam() || !L->Fcam()->bRaised) return false;
+		L->Shutter();
+		return true;
+	});
+	// (Use's keys as bound, S47Keys, and a click; the pause's keys)
+	auto UseShutter = [W]
+	{
+		const auto L = W.Pin();
+		if (!L || !L->M->Story || L->M->Story->IsCinematic() || !L->Fcam() || !L->Fcam()->bRaised) return false;
+		L->Shutter(); // the camera is up: Use is the shutter
+		return true;
+	};
+	M->OnAction(TEXT("use"), UseShutter);
+	M->OnKey(EKeys::LeftMouseButton, UseShutter);
+	M->OnAction(TEXT("pause"), [W]
+	{
+		const auto L = W.Pin();
+		if (!L || !L->Fcam() || !L->Fcam()->bRaised) return false;
+		L->Toggle();
+		return true;
+	});
+	// main.ts step: nothing is picked or offered while the camera is up
+	if (M->Inter) M->Inter->Holds.Add([W] { const auto L = W.Pin(); return L && L->Fcam() && L->Fcam()->bRaised; });
+}
+
+void FS47PhotoLab::Interactables()
+{
+	if (!M || !M->Inter || !M->Web || !M->Yard) return;
+	US47Inter* Inter = M->Inter;
+	{
+		FS47Interactable It;
+		It.Id = TEXT("fieldCamera"); It.Object = M->Web->Obj(TEXT("room.objs.fieldCamera")); It.Range = 2.6;
+		It.Label = [this]
+		{
+			if (M && M->IsFreeform()) return Fcam() && !Fcam()->bHave && !(M->Freeform && M->Freeform->CameraLeftOut()) ? FString(TEXT("Collect field camera / PHOTO LAB")) : FString();
+			return Story.CameraLabel ? Story.CameraLabel() : FString();
+		};
+		It.Use = [this]
+		{
+			if (!M || !M->IsFreeform()) { if (Story.CameraUse) Story.CameraUse(); return; }
+			if (!Fcam() || Fcam()->bHave || (M->Freeform && M->Freeform->CameraLeftOut())) return;
+			const FS47Obj Cam = M->Web->Obj(TEXT("room.fieldCamera"));
+			if (!Cam || !M->World || M->World->Area != TEXT("saro") || !M->Player || FVector::Distance(M->Player->Pos, Cam.WorldPosition()) > 2.6)
+			{ Toast(TEXT("PHOTO LAB: Approach the field camera on the archive bench to collect it.")); return; }
+			Fcam()->bHave = true; Restore();
+			if (US47Audio* A = Au()) A->Sfx(TEXT("click"), LabSnd(.6f));
+			if (M->Story) M->Story->Note(TEXT("Collected the SARO field camera from the photo lab. Exposed photographs must be developed at the wet bench before OPS registration."));
+			Toast(FString::Printf(TEXT("Field camera collected. %s to raise, %s to expose. Develop photographs at the photo lab wet bench."), *S47Keys::Said(TEXT("camera")), *S47Keys::Said(TEXT("shutter"))), 5);
+			M->RequestAutosave();
+		};
+		Inter->Add(It);
+	}
+	{
+		FS47Interactable It;
+		It.Id = TEXT("wetBench"); It.Object = M->Yard->Obj(TEXT("wetBench")); It.Range = 2.6;
+		It.Label = [this] { return M && M->IsFreeform() ? BenchLabel() : Story.BenchLabel ? Story.BenchLabel() : FString(); };
+		It.Use = [this]
+		{
+			if (!M || !M->IsFreeform()) { if (Story.BenchUse) Story.BenchUse(); return; }
+			if (!InDark(TEXT("Too dark to work at the bench. Wait for the light."))) UseWetBench();
+		};
+		Inter->Add(It);
+	}
+	{
+		// D45-20261110 (D45-17): Freeform's darkroom says it on the lab door too, while a print is in the developer and the door is shut.
+		const TFunction<FString(const FString&)> Prev = Inter->FallbackLabel;
+		const TWeakPtr<FS47PhotoLab> Self = AsShared();
+		Inter->FallbackLabel = [Prev, Self](const FString& Id)
+		{
+			FString L = Prev ? Prev(Id) : FString();
+			const auto Lab = Self.Pin();
+			US47Main* Mn = Lab ? Lab->M : nullptr;
+			if (Id == TEXT("labDoor") && !L.IsEmpty() && Mn && Mn->IsFreeform() && Mn->Freeform && Mn->Freeform->Darkroom
+				&& Mn->Web && !Mn->Web->IsDoorOpen(TEXT("labDoor")) && Mn->Freeform->Darkroom->SafelightOn() && Mn->Freeform->Darkroom->PrintAtRisk())
+				return L + TEXT(" (a print is in the developer: opening the door ruins it)");
+			return L;
+		};
+	}
+}
+
+// ---------- the camera on its bench ----------
+
+void FS47PhotoLab::PlaceCamera()
+{
+	if (!M || !M->Web) return;
+	FS47Obj Cam = M->Web->Obj(TEXT("room.fieldCamera")); if (!Cam) return;
+	if (!StoryCameraPosition.IsSet()) StoryCameraPosition = Cam.Position();
+	// The existing photographic lab's dry archive bench, not the EastWing test lab.
+	// Both room.fieldCamera and room.objs.fieldCamera resolve to this same node.
+	Cam.SetPosition(M->IsFreeform() ? FVector(18.55, .89, -1.9) : StoryCameraPosition.GetValue());
+	// This invisible Story interaction box encloses the archive bench and the small
+	// camera and reserve film. Its Story-only label must not consume Freeform
+	// rays, including after camera pickup. The physical bench is untouched.
+	const FS47Obj Archive = M->Web->Obj(TEXT("yard.objs.archive"));
+	const FS47WebNode* Node = Archive ? M->Web->Node(Archive.I) : nullptr;
+	if (UPrimitiveComponent* Proxy = Node ? Cast<UPrimitiveComponent>(Node->Comp.Get()) : nullptr)
+	{
+		if (ArchivePickupProxy.Get() != Proxy)
+		{
+			ArchivePickupProxy = Proxy;
+			ArchivePickupCollision = uint8(Proxy->GetCollisionEnabled());
+		}
+		Proxy->SetCollisionEnabled(M->IsFreeform() ? ECollisionEnabled::NoCollision : ECollisionEnabled::Type(ArchivePickupCollision));
+	}
+}
+
+void FS47PhotoLab::ShowCamera(bool bOn)
+{
+	PlaceCamera();
+	// Hidden objects still catch raycasts in three.js, so the collected camera leaves layer 0; here
+	// its meshes stop answering the line of sight.
+	if (!M || !M->Web) return;
+	const FS47Obj Cam = M->Web->Obj(TEXT("room.fieldCamera"));
+	Cam.Traverse([bOn](FS47Obj O)
+	{
+		const FS47WebNode* N = O.W->Node(O.I);
+		if (UPrimitiveComponent* P = N ? Cast<UPrimitiveComponent>(N->Comp.Get()) : nullptr) P->SetCollisionEnabled(bOn ? ECollisionEnabled::QueryOnly : ECollisionEnabled::NoCollision);
+	});
+	FS47Obj(Cam).SetVisible(bOn);
+}
+
+void FS47PhotoLab::Restore()
+{
+	if (!M || !M->IsFreeform()) { if (Story.Restore) Story.Restore(); return; }
+	PlaceCamera();
+	const bool Owned = Fcam() && Fcam()->bHave;
+	ShowCamera(!Owned);
+	if (US47UI* U = Ui()) U->CameraButton(false); // (Owned && Touch(): no touch input in this version)
+	// Freeform ownership must never alter Story's case state.
+}
+
+void FS47PhotoLab::Reset()
+{
+	if (US47FieldCamera* F = Fcam()) { F->Raise(false); F->bHave = false; }
+	if (US47UI* U = Ui()) { U->Viewfinder(false); U->CameraButton(false); }
+	ShowCamera(true);
+	if (US47Yard* Y = M ? M->Yard.Get() : nullptr)
+	{
+		Y->SetVane(0); Y->SetWorkLamp(1);
+		Y->WetPrint.SetVisible(false);
+		for (FS47Obj& P : Y->DryPrints) P.SetVisible(false);
+	}
+}
+
+// ---------- the camera ----------
+
+void FS47PhotoLab::Toggle()
+{
+	if (!M || !M->IsFreeform()) { if (Story.Toggle) Story.Toggle(); return; }
+	US47FieldCamera* F = Fcam();
+	US47UI* U = Ui();
+	if (F && !F->bHave) { Toast(M->Freeform && M->Freeform->CameraLeftOut() ? TEXT("Your camera is where you were taken.") : TEXT("PHOTO LAB: Collect the field camera from the archive bench.")); return; }
+	if (!EarlyCamera() || !F || !F->bHave) return;
+	if (U && U->Modal()) return;
+	F->Raise(!F->bRaised);
+	if (US47Audio* A = Au()) A->Sfx(TEXT("click"), LabSnd(0.35f, F->bRaised ? 1.2f : 0.9f));
+	if (U)
+	{
+		U->CameraButton(false, F->bRaised); // (Touch(): no touch input in this version)
+		if (!F->bRaised) U->Viewfinder(false);
+	}
+}
+
+FS47ShotCheck FS47PhotoLab::Check() const
+{
+	if (FS47T02Photo::InContext(M))
+	{
+		FString Reason; const bool Ready = FS47T02Photo::Ready(M, Reason);
+		return { Reason, Ready, true };
+	}
+	return { TEXT("ROUTINE REFERENCE // INSTANT BACK"), false, false };
+}
+
+void FS47PhotoLab::FreeLine(FS47Viewfinder& V) const
+{
+	if (FS47T02Photo::InContext(M)) return;
+	// The free frames' line in the viewfinder: ready (here the shutter takes one), or how many are left.
+	if (!Free.Left && !Free.Expose) return;
+	const int32 Left = Free.Left ? Free.Left() : 0;
+	const bool bHere = !Status.bOk && !Status.bNear;
+	V.bHasFree = true;
+	// Unreal SC01 requires one real reference exposure. Preserve its last frame
+	// while leaving all other free photographs and the 36-frame budget intact.
+	if (bHere && Left == 1 && M && M->Horror && M->Horror->ReferenceFrameReserved())
+	{
+		V.bFreeOk = M->Horror->ReferenceInPhotoView();
+		V.FreeText = V.bFreeOk ? TEXT("RESERVED LAMP REFERENCE // READY") : TEXT("LAST FRAME RESERVED // MARKED LAMP");
+		return;
+	}
+	V.FreeText = bHere ? (Left ? FString::Printf(TEXT("FREE FRAME // %d LEFT"), Left) : FString(TEXT("NO FREE FRAMES LEFT"))) : FString::Printf(TEXT("%d FREE FRAMES LEFT"), Left);
+	V.bFreeOk = bHere && Left > 0;
+	// CAMERA-UPGRADES-20261116: the lens's length and whether the flash is armed (S47CameraKit.h)
+	const FString Kit = S47CameraKit::ViewfinderLine(M);
+	if (!Kit.IsEmpty()) V.FreeText += TEXT("  //  ") + Kit;
+}
+
+void FS47PhotoLab::Shutter()
+{
+	if (!M || !M->IsFreeform()) { if (Story.Shutter) Story.Shutter(); return; }
+	US47FieldCamera* F = Fcam();
+	US47Audio* A = Au();
+	if (!F || !F->bRaised) return;
+	F->Sync();
+	if (FS47T02Photo::TryShutter(M)) return;
+	const FS47ShotCheck C = Check();
+	if (C.bOk) { if (Story.Shutter) Story.Shutter(); return; } // (a case frame: only Story's chapter one has them)
+	// away from the case's subjects the shutter takes a free frame (the album) while the roll lasts
+	const FS47FreeShots* FreeShots = !C.bNear && (Free.Left || Free.Expose) ? &Free : nullptr;
+	if (FreeShots && FreeShots->Left && FreeShots->Left() == 1 && M->Horror &&
+		M->Horror->ReferenceFrameReserved() && !M->Horror->ReferenceInPhotoView())
+	{
+		if (A) A->Sfx(TEXT("click"), LabSnd(0.3f, 0.7f));
+		Toast(TEXT("The last instant-back frame is reserved for the marked-lamp reference. Switch the lamp on and frame it clearly."), 5);
+		return;
+	}
+	if (FreeShots && FreeShots->Left && FreeShots->Left() > 0) { if (FreeShots->Expose) FreeShots->Expose(); return; }
+	if (A) A->Sfx(TEXT("click"), LabSnd(0.3f, 0.7f));
+	Toast(FreeShots ? FString(TEXT("No free frames left on the roll.")) : C.Text + TEXT(". No film used."), 2.6f);
+}
+
+void FS47PhotoLab::Update(double Dt)
+{
+	if (!EarlyCamera()) return;
+	US47FieldCamera* F = Fcam(); US47UI* U = Ui();
+	if (F && F->bRaised && U && U->Modal()) { F->Raise(false); U->Viewfinder(false); }
+	if (F && F->bRaised && U && !U->Modal())
+	{
+		F->Sync(); Status = Check();
+		const auto R = F->FrameRect();
+		FS47Viewfinder V; V.X = R.X; V.Y = R.Y; V.W = R.W; V.H = R.H; V.Frame = TEXT("REFERENCE"); V.Status = Status.Text;
+		FreeLine(V);
+		if (M && M->IsFreeform() && M->Freeform && M->Freeform->Director)
+		{
+			bool Ready = false; const FString Hint = M->Freeform->Director->PhotoControlFieldHint(Ready);
+			if (!Hint.IsEmpty()) { V.Frame = TEXT("CONTROL"); V.Status = Hint; V.bOk = Ready; }
+		}
+		U->Viewfinder(true, V);
+	}
+}
+
+// ---------- the wet bench (Freeform) ----------
+
+FString FS47PhotoLab::BenchLabel() const
+{
+	if (!M || !M->Night || !M->Night->Album) return FString();
+	const FS47AlbumShot* Shot = M->Night->Album->PendingLabPhoto();
+	// D45-20261110 (D45-17): the bench says what the darkroom still needs before developing or fixing.
+	if (Shot && Shot->LabStage < 2 && M->Freeform && M->Freeform->Darkroom && M->Web && M->Freeform->HasPowerForReactiveLight())
+	{
+		const bool bDoor = M->Web->IsDoorOpen(TEXT("labDoor")), bSafeOn = M->Freeform->Darkroom->SafelightOn();
+		if (bDoor || !bSafeOn) return FString(bDoor && !bSafeOn ? TEXT("Wet bench / close the door and switch on the safelight") : bDoor ? TEXT("Wet bench / close the door first") : TEXT("Wet bench / switch on the safelight first"));
+	}
+	return !Shot ? FString(TEXT("Photo lab wet bench")) : Shot->LabStage == 0 ? FString(TEXT("Develop exposed photograph")) : Shot->LabStage == 1 ? FString(TEXT("Transfer photograph to fixer")) : FString(TEXT("Collect developed photograph"));
+}
+
+void FS47PhotoLab::UseWetBench()
+{
+	US47Yard* Yard = M ? M->Yard.Get() : nullptr;
+	if (!M || !M->IsFreeform() || !M->Night || !M->Night->Album || !M->Freeform || !Yard || !M->Player) return;
+	if (!M->Freeform->HasPowerForReactiveLight()) { Toast(TEXT("PHOTO LAB: Restore power before processing the photograph.")); return; }
+	const FS47AlbumShot* Shot = M->Night->Album->PendingLabPhoto();
+	if (!Shot && M->Freeform->Enlarger) { M->Freeform->Enlarger->Open(); return; } // nothing to develop: the enlarger beside the bench (ENLARGE-20261108)
+	if (!Shot) { S47Panels::WetBench(Ui(), FString(), 0, TEXT("No exposed photographs are waiting. Completed originals remain in the notebook album; submit field evidence at OPS."), [] {}); return; }
+	const FString Id = Shot->Id;
+	const int32 Stage = Shot->LabStage;
+	// D45-20261110 (D45-17): one rule with the enlarger (FS47Darkroom): the door shut and the safelight on before the paper sees
+	// the developer or the fixer. A fixed print is safe in any light.
+	FS47Darkroom* const DarkLab = M->Freeform->Darkroom.Get();
+	const FString Why = Stage >= 2 ? FString() : DarkLab ? DarkLab->Block() : M->Web->IsDoorOpen(TEXT("labDoor")) ? FString(TEXT("PHOTO LAB: Close the door first.")) : FString();
+	if (!Why.IsEmpty()) { Toast(Why, 4.f); return; }
+	const bool bReprint = Stage == 0 && DarkLab && DarkLab->WasFogged(Id);
+	// Refresh this same bench session after each action.
+	TArray<S47Kit::FW> Rows;
+	const TArray<TPair<FString, FString>> LabSteps = {
+		{ TEXT("1 / DEVELOP EXPOSED FILM"), TEXT("Door shut, safelight on. The original negative is kept.") },
+		{ TEXT("2 / TRANSFER PRINT TO FIXER"), TEXT("Until it is fixed, white light ruins the print.") },
+		{ TEXT("3 / COLLECT THE ORIGINAL"), TEXT("The print is safe in any light now. Take it to OPS.") }
+	};
+	Rows.Add(S47Kit::Section(TEXT("SARO / PHOTO LAB"), TEXT("FILM: ") + Id + TEXT("  /  ") + Shot->Place));
+	Rows.Add(S47Kit::Steps(LabSteps, Stage));
+	if (bReprint) Rows.Add(S47Kit::Small(TEXT("Light ruined the last print. The negative is fine, and a new print costs nothing.")));
+	if (Stage == 2) Rows.Add(SNew(SBox).HAlign(HAlign_Center)[S47Kit::Image(S47Image::FromDataUrl(Shot->Url), 480.f)]);
+	const FString Label = bReprint ? TEXT("MAKE A NEW PRINT FROM THE NEGATIVE") : Stage == 0 ? TEXT("LOAD SEALED FILM INTO TANK") : Stage == 1 ? TEXT("TRANSFER CONTACT PRINT TO FIXER") : TEXT("COLLECT AND EXAMINE PRINT");
+	Rows.Add(S47Kit::Action(Label, [this, Id, Stage, LabSteps]
+	{
+		US47Yard* Y = M ? M->Yard.Get() : nullptr;
+		if (!M || !M->IsFreeform() || !M->Night || !M->Night->Album || !M->Freeform || !M->Player || !Y) return;
+		if (FVector::Distance(M->Player->Pos, Y->Obj(TEXT("wetBench")).WorldPosition()) > 2.6) { Toast(TEXT("PHOTO LAB: Return to the wet bench to continue processing.")); return; }
+		if (!M->Freeform->HasPowerForReactiveLight()) { Toast(TEXT("PHOTO LAB: Restore power; your original is retained.")); return; }
+		// D45-20261110: the same darkroom rule again, the door or the switch may have changed while the panel was up.
+		FS47Darkroom* const Room = M->Freeform->Darkroom.Get();
+		const FString Held = Stage >= 2 ? FString() : Room ? Room->Block() : M->Web->IsDoorOpen(TEXT("labDoor")) ? FString(TEXT("PHOTO LAB: Close the door first.")) : FString();
+		if (!Held.IsEmpty()) { Toast(Held, 4.f); return; }
+		if (!M->Night->Album->AdvanceLabPhoto(Id, Stage)) return;
+		if (Room && Stage == 0) Room->Reprinted(Id);
+		if (US47Audio* A = Au()) A->PourThree(Y->WetPrint.WorldPosition());
+		Toast(Stage == 0 ? TEXT("PHOTO LAB: Contact print ready. Transfer it to the fixer.") : Stage == 1 ? TEXT("PHOTO LAB: Print fixed. Collect the original.") : TEXT("OPS: Submit the developed field photograph. The original is retained in your album."), 4.5f);
+		M->RequestAutosave();
+		if (Stage < 2) { UseWetBench(); return; }
+		// DEVELOP-FINDS-20261117 (Tom: «DETTE bør jo komme frem i fremkalling»): what is too small on the negative comes out on the print.
+		const FString OnPrint = M->Freeform->Enlarger ? M->Freeform->Enlarger->Developed(Id) : FString();
+		const FS47AlbumShot* Finished = M->Night->Album->Shots().FindByPredicate([&Id](const FS47AlbumShot& S) { return S.Id == Id; });
+		TArray<S47Kit::FW> Done;
+		Done.Add(S47Kit::Section(TEXT("SARO / PHOTO LAB"), TEXT("FILM: ") + Id + TEXT("  /  DEVELOPED")));
+		Done.Add(S47Kit::Steps(LabSteps, LabSteps.Num())); // every step marked DONE
+		if (Finished) Done.Add(SNew(SBox).HAlign(HAlign_Center)[S47Kit::Image(S47Image::FromDataUrl(Finished->Url), 480.f)]);
+		if (!OnPrint.IsEmpty()) Done.Add(S47Kit::Text(OnPrint));
+		Done.Add(S47Kit::Text(TEXT("Original collected. Register eligible evidence at OPS; the original stays in your album.")));
+		if (M->Night->Album->PendingLabPhoto()) Done.Add(S47Kit::Button(TEXT("DEVELOP NEXT EXPOSED PHOTOGRAPH"), [this] { UseWetBench(); }, true));
+		if (Ui()) Ui()->Open(S47Kit::Shell(Ui(), TEXT("WET BENCH"), S47Kit::Col(Done)));
+	}));
+	if (Ui()) Ui()->Open(S47Kit::Shell(Ui(), TEXT("WET BENCH"), S47Kit::Col(Rows)));
+}

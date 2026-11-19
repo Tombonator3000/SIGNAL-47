@@ -10,7 +10,6 @@
 #include "S47Json.h"
 #include "S47Chapter3.generated.h"
 
-struct FS47SC09Test;
 class US47Station;
 class US47StationTaken;
 class US47Chapter1;
@@ -145,11 +144,8 @@ public:
 	// SC09 owns the ordinary SARO telephone only after both developed field copies are secured.
 	FString PhoneLabel() const;
 	bool AnswerSaroPhone();
-	void ControlSC09Test(double Dt);
 
 private:
-	friend struct FS47SC09Test;
-	TSharedPtr<FS47SC09Test> SC09Test;
 	bool FieldCopiesSecured() const;
 	bool bBound = false, bEndQueued = false;
 	int32 DevGeneration = 0;

@@ -9,6 +9,7 @@
 #include "Framework/Application/SlateApplication.h"
 #include "Rendering/DrawElements.h"
 #include "S47Image.h"
+#include "S47Raster.h"
 #include "SS47Screens.h"
 #include "Widgets/Input/SButton.h"
 #include "Widgets/SOverlay.h"
@@ -458,4 +459,13 @@ bool SS47Ending::SelfTest(TArray<FString>& Lines)
 	Check(ModelLines.Num() == 49 && Free.ContainsByPredicate([](const TPair<FString, FString>& R) { return R.Value.Contains(TEXT("Vintage Liminal")); }), TEXT("the 49 CC BY models (with the mail jeep) and the bought Vintage Liminal pack are credited"));
 	Check(Free[0].Value == TEXT("A night in New Mexico, 14 April 1986") && Free.Last().Value == TEXT("Everything in this story is invented. The comet was real."), TEXT("credits retain their original opening and closing text"));
 	return bOk;
+}
+
+UTexture2D* SS47Ending::Photo1947()
+{
+	// Chapter6.photo: the whole image drawn on the 1200 x 800 canvas.
+	FS47Pix Im;
+	if (!S47Raster::Art(TEXT("photo1947"), Im)) return nullptr;
+	FS47Pix C(1200, 800); C.DrawImage(Im, 0, 0, 1200, 800);
+	return S47Image::FromPixels(C.Colors(), C.W, C.H);
 }

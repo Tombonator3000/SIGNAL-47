@@ -28,6 +28,7 @@
 #include "S47LineLights.h"
 #include "S47Lines.h"
 #include "S47Main.h"
+#include "S47PhotoLab.h"
 #include "S47Night.h"
 #include "S47Reel047.h"
 #include "S47RoadTerrain.h"
@@ -78,7 +79,7 @@ void US47SaroNight::Init(US47Main* InM)
 	// ---------- 02:29: SARO goes dark, and Hondo writes (story/saroDark.ts; chapter one, once) ----------
 	FS47PowerParts Pp;
 	Pp.Web = W; Pp.Dishes = Dishes.Get();
-	Pp.Annex = [Self]() -> US47Annex* { if (!Self.IsValid() || !Self->M->Story) return nullptr; const US47Chapter2* C2 = Cast<US47Chapter2>(Self->M->Story->Chapter(TEXT("ch2"))); return C2 ? C2->Annex.Get() : nullptr; };
+	Pp.Annex = [Self]() -> US47Annex* { return Self.IsValid() && Self->M ? Self->M->Annex.Get() : nullptr; };
 	Power = MakeShared<FS47SaroPower>(Pp);
 	FS47DarkDeps Dd;
 	Dd.Audio = M->Audio; Dd.Power = Power.Get(); Dd.Web = W;
@@ -223,6 +224,8 @@ void US47SaroNight::Init(US47Main* InM)
 		Host->ArrayText = [Self] { return Self.IsValid() ? Self->ArrayBack->StatusText() : FString(); };
 		Host->DishSpinning = [Self](int32 I) { return Self.IsValid() && Self->Dishes->Dishes.IsValidIndex(I) && Self->Dishes->Dishes[I].Spin > 0.05; };
 		Host->DishRogue = [Self](int32 I) { return Self.IsValid() && Self->Dishes->Dishes.IsValidIndex(I) && (Self->Dishes->Dishes[I].bRogue || Self->Dishes->Dishes[I].bBack); };
+		// the photo lab's bench in the dark (FS47PhotoLab; Story's chapter one below)
+		if (M->PhotoLab) M->PhotoLab->Dark = [Self] { return Self.IsValid() && Self->Dark->Dark(); };
 		if (US47Chapter1* C1 = Cast<US47Chapter1>(Host->Chapter(TEXT("ch1"))))
 		{
 			C1->Dark = [Self] { return Self.IsValid() && Self->Dark->Dark(); };

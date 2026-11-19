@@ -4,6 +4,7 @@
 #include "S47BoardRules.h"
 #include "S47Chapter.h"
 #include "S47FieldCamera.h"
+#include "S47PhotoLab.h" // FS47ShotCheck, FS47FreeShots
 #include "S47Chapter1.generated.h"
 
 class US47Yard;
@@ -49,7 +50,6 @@ struct SIGNAL47_API FS47CaseState
 // Later chapters take over the camera and the wet bench while they run (chapter three's field
 // frames): the viewfinder, the shutter rules and the bench go to them. bNear: the player is at a
 // case frame's subject, so a miss there is a refused case frame and never a free one.
-struct FS47ShotCheck { FString Text; bool bOk = false; bool bNear = false; };
 struct FS47FieldShots
 {
 	TFunction<FString()> FrameNo;
@@ -57,8 +57,6 @@ struct FS47FieldShots
 	TFunction<void()> Expose;
 	TFunction<void()> Rejected;
 };
-// The free frames (core/album.ts): anything, anywhere, once the camera is had.
-struct FS47FreeShots { TFunction<int32()> Left; TFunction<void()> Expose; };
 // S-03's local controller log since 02:15 (story/arrayBack.ts)
 struct FS47S03Since { int32 Cmds = 0; FString Text; };
 
@@ -164,11 +162,9 @@ private:
 	void BuildBook();
 	void Interactables();
 	void ApplyWorld();
-	void ShowCamera(bool bOn);
-	void PlaceFieldCamera();
-	TOptional<FVector> StoryCameraPosition;
-	TWeakObjectPtr<UPrimitiveComponent> ArchivePickupProxy;
-	uint8 ArchivePickupCollision=0;
+	void ShowCamera(bool bOn);     // FS47PhotoLab::ShowCamera (the lab owns the camera's bench)
+	FString CameraLabel() const;  // the field camera's pickup (Story); FS47PhotoLab registers it
+	void UseCamera();
 	void Save();
 	bool File(const FS47Doc& Doc);
 	void StageTo(const FString& St);
