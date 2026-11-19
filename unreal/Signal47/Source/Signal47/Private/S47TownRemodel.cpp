@@ -5,6 +5,7 @@
 #include "S47CalicheAccess.h"
 #include "S47Freeform.h"
 #include "S47Drive.h"
+#include "S47Fab1116.h"
 #include "S47Inter.h"
 #include "S47Main.h"
 #include "S47Props.h"
@@ -623,6 +624,8 @@ namespace
   D->DecalSize = FVector(250.f, float(Half * 100 + 60), float(Out * 50 + 40));
   D->SetWorldLocation(FVector(XM * 100, ZM * 100, Was.Z));
   D->MarkRenderStateDirty();
+  // FAB-WORLD-20261119: an asphalt lot on the scan (S47Lived) has its patches and oil laid again for its new size and place.
+  S47Fab1116::DressLot(W, D);
   UE_LOG(LogS47TownRemodel, Display, TEXT("S47: town remodel %s: the street lot moved under the new front (%.1f m out, %.1f m across; was at %.1f %.1f; %s)"), *P.Id, Out, Half * 2, Was.X / 100, Was.Y / 100, D->GetDecalMaterial() ? *D->GetDecalMaterial()->GetName() : TEXT("no material"));
   return true;
  }

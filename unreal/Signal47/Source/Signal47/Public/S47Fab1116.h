@@ -5,6 +5,7 @@ class UMaterialInterface;
 class UStaticMesh;
 class USceneComponent;
 class UTexture;
+class UDecalComponent;
 
 // FAB-1116: Tom's Fab/Megascans download of 16 November 2026 (Tools/fab20261116, README there). Licensed: under
 // /Game/Licensed/Fab20261116, never in Git (Content/Licensed is ignored; /Game/Licensed is cooked whole). Tom: «spesielt asfalt og
@@ -28,6 +29,17 @@ namespace S47Fab1116
  SIGNAL47_API UMaterialInterface* RoadEdgeMaterial();
  SIGNAL47_API UMaterialInterface* LotAsphalt();
  SIGNAL47_API UTexture* AsphaltDetail();
+ // FAB-WORLD-20261119 (Tom 19 Nov: «bruk fab asfalt så det blir likt over alt med fab»): the decal copy of the lot asphalt
+ // (M_Fab1116_AsphaltLot, import_assets.py part 'lot'), for the Caliche street lots, which are decals with a ragged edge.
+ SIGNAL47_API UMaterialInterface* LotDecal();
+ // A Caliche asphalt street lot (S47Lived's LivedLot_<Id>, old M_Lived_LotAsphalt or its worn copy) takes the scan, its outline from
+ // the old lot picture, and FAB patches and oil on it, laid again for its present size and place (S47TownRemodel MoveLot moves
+ // it). False, and nothing changed: not an asphalt lot, or the decal copy is not imported (the old lot asphalt stays).
+ SIGNAL47_API bool DressLot(AS47Web* W, UDecalComponent* Lot);
+ // The old asphalt surfaces on meshes (Caliche's street surface and its tar repairs, the diner's and the motel's lots, the old
+ // parking asphalt, the web's lot and station road asphalt) take M_Fab1116_Asphalt, which is world-projected and fits any mesh.
+ // Called often (S47RoadEdge::Reconcile); it looks every few seconds and only where an old material still stands. Slots changed.
+ SIGNAL47_API int32 DressSurfaces(AS47Web* W);
  // The highway strips (S47RoadEdge's nodes) take the asphalt scan as SurfaceDetailTex. The number of material slots changed.
  SIGNAL47_API int32 DressHighway(AS47Web* W, const int32* Strips, int32 StripCount);
  // Oil, a patch, debris on the highway between Z0 and Z1 (road-local metres), under the road's own node. The number laid.
@@ -37,5 +49,7 @@ namespace S47Fab1116
  // Where a road decal goes (pure, for the self test): road-local x, z, the decal kind, its yaw. False: none at this slot.
  struct FRoadDecal { double X = 0, Z = 0, Yaw = 0, Length = 1, Width = 1; int32 Kind = 0; };
  SIGNAL47_API TArray<FRoadDecal> RoadDecalPlan(double Z0, double Z1);
+ // Patches and oil on a lot (pure): X along the frontage, Z out to the road, metres from its centre, within the half sizes.
+ SIGNAL47_API TArray<FRoadDecal> LotRepairPlan(double HalfAlong, double HalfOut, uint32 Seed);
  SIGNAL47_API bool SelfTest(TArray<FString>& Lines);
 }
