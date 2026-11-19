@@ -13,8 +13,9 @@ class UStaticMesh;
 // sign, parking and truck stay), swaps the walk boxes inside the footprint for the plan's, adds the kitchen, D02, apron,
 // east-walk and rear-landing walk zones, and moves the counter's proxies and objects onto the new measured surfaces under their
 // same ids. When anything is missing: today's diner, untouched. -S47MesaDinerV2Off: as if none.
-// MESA-DINER-V2-20261115: OFF by default (not walked yet). Only with -S47DinerV2 on the command line or the console variable
-// s47.DinerV2 1 (console before a world loads, or [ConsoleVariables] s47.DinerV2=1 in Engine.ini), read each time the diner is built.
+// MESA-DINER-V2-20261119: ON by default (walked by -S47MesaDinerAudit; Tom 19 Nov: the old diner goes once V2 is the default).
+// -S47MesaDinerV2Off on the command line or the console variable s47.DinerV2 0 (console before a world loads, or [ConsoleVariables]
+// s47.DinerV2=0 in Engine.ini) gives the old kit until the cleanup; read each time the diner is built.
 // With V2 in, today's light stays on today's anchors under V2's lower ceiling: the three fluorescent sources and their (new, plain)
 // diffusers at TubeH, the pass's amber strip in V2's hatch (S47FixtureLighting), the pendants, sign and porch lamps untouched.
 //
@@ -22,7 +23,7 @@ class UStaticMesh;
 // back, h up from today's floor. Root-local Three: (2 - y, h, 9 - x).
 namespace S47MesaDinerV2
 {
- // -S47DinerV2 or s47.DinerV2 >= 1, and not -S47MesaDinerV2Off.
+ // s47.DinerV2 >= 1 (the default) or -S47DinerV2, and not -S47MesaDinerV2Off.
  SIGNAL47_API bool Wanted();
  // Today's kit hangs its tubes at 2.99-3.09 under a 3.105 ceiling; V2's ceiling is 2.85-2.90 and would hide them and their light.
  constexpr double Ceiling = 2.85, TubeH = 2.80;
@@ -42,6 +43,9 @@ namespace S47MesaDinerV2
  SIGNAL47_API TArray<FPlanRect> Leaves();      // the baked-open leaves of D02-D06 (D01's stays the old kit's)
  SIGNAL47_API TArray<FPlanRect> Zones();       // walkable: hall, kitchen, toilet, D02 and the apron, east walk, rear landing, D03
  SIGNAL47_API const TArray<FMove>& Moves();
+ // MESA-DINER-V2-20261119: the player's anchors (world.diner.anchors.<Id>) V2 moves off its furniture: plan x, y and Three yaw
+ struct FAnchor { const TCHAR* Id; double X, Y, Yaw; };
+ SIGNAL47_API const TArray<FAnchor>& Anchors();
 
  // MESA-DINER-V2-DRESSING (15 Nov, Tom's target pictures Docs/Design/World/MesaDinerV2/Mal/1-5): the dressing on V2's measured faces,
  // from engine basic shapes (/Engine/BasicShapes) in today's M_Mesa_ materials and text in TextRender (no new assets; every piece a
@@ -90,5 +94,9 @@ namespace S47MesaDinerV2
  // -S47MesaDinerAudit's data checks on the live walk sets (no engine walk): both routes both ways, D01 blocked, D02 blocked, the
  // staff route, the apron's land against the floor. Lines: one per check, PASS/FAIL.
  SIGNAL47_API bool AuditData(AS47Web* W, const FVector& Origin, TArray<FString>& Lines);
+ // MESA-DINER-V2-20261119: -S47MesaDinerAudit's walks with the game's walker (after Ready() says the old walk is done): both public
+ // routes both ways, D01 and D02 blocked in turn both ways, the staff route by D04/D03, D05 and D06, and a blocked D01 that must
+ // stall. One PASS/FAIL line per route, a total, and the process exits (1 on any FAIL).
+ SIGNAL47_API void WalkAudit(AS47Web* W, const FVector& Origin, TFunction<bool()> Ready);
  SIGNAL47_API bool SelfTest(TArray<FString>& Lines);
 }
