@@ -30,6 +30,7 @@
 #include "Components/StaticMeshComponent.h"
 #include "Components/InstancedStaticMeshComponent.h"
 #include "Engine/StaticMesh.h"
+#include "Engine/Texture.h"
 #include "Materials/MaterialInstanceDynamic.h"
 #include "Materials/MaterialInterface.h"
 #include "Components/DecalComponent.h"
@@ -367,6 +368,32 @@ namespace
    // The soil's decals reach past the walls; on the walls themselves they would smear. Those have their own dirt.
    C->SetReceivesDecals(false);
    C->SetCastShadow(true);C->RegisterComponent();W->AdoptNode(C,INDEX_NONE,FString(TEXT("farm:building:"))+Site.Name);
+   // ALDERETE-V2-20261119: the Tripo albedo has door surrounds and bands painted where no opening is (Tom on the diner, 19 Nov). The
+   // clean material (Tools/alderetev2/shell_material.py) puts plain stucco on the four outer walls' planes and keeps the albedo, its
+   // TripoBC from /Game/Licensed, on the roof, eaves and veranda. Without it (or the texture) the shell is as imported.
+   if(FCString::Strcmp(Site.Mesh,S47FarmHouseV2::ShellMesh())==0)
+   {
+    int32 TripoSlot=INDEX_NONE;
+    for(int32 Slot=0;Slot<C->GetNumMaterials();++Slot)if(const UMaterialInterface* Mat=C->GetMaterial(Slot))if(Mat->GetName()==TEXT("M_Alderete_Tripo"))TripoSlot=Slot;
+    auto* Clean=LoadObject<UMaterialInterface>(nullptr,TEXT("/Game/AldereteV2/Materials/M_Alderete_ShellClean.M_Alderete_ShellClean"),nullptr,LOAD_NoWarn|LOAD_Quiet);
+    auto* Albedo=LoadObject<UTexture>(nullptr,TEXT("/Game/Licensed/Tripo20261115/Alderete/Materials/Textures/T_M_Alderete_Tripo_base_color.T_M_Alderete_Tripo_base_color"),nullptr,LOAD_NoWarn|LOAD_Quiet);
+    UMaterialInstanceDynamic* Mid=TripoSlot!=INDEX_NONE&&Clean&&Albedo?UMaterialInstanceDynamic::Create(Clean,C):nullptr;
+    if(Mid){Mid->SetTextureParameterValue(TEXT("TripoBC"),Albedo);C->SetMaterial(TripoSlot,Mid);}
+    UE_LOG(LogTemp,Display,TEXT("S47: Alderete V2 shell: %s"),Mid?TEXT("M_Alderete_ShellClean on the walls, the Tripo albedo on roof and veranda"):TEXT("the Tripo albedo (M_Alderete_ShellClean or its texture not in this build)"));
+   }
+   // ...and the structure's outer walls, seen where the shell has no wall of its own (under the front eaves): the same stucco outside.
+   if(S47FarmHouseV2::PartMeshes().Num()&&FCString::Strcmp(Site.Mesh,S47FarmHouseV2::PartMeshes()[0])==0)
+    if(auto* Clean=LoadObject<UMaterialInterface>(nullptr,TEXT("/Game/AldereteV2/Materials/M_Alderete_StructureClean.M_Alderete_StructureClean"),nullptr,LOAD_NoWarn|LOAD_Quiet))
+    {
+     // The floors and the slab's underside (the ceiling downstairs): the one-storey house's own planks (Lived/Farm), world-scale UVs
+     // as the structure's.
+     auto* Plank=LoadObject<UMaterialInterface>(nullptr,TEXT("/Game/Lived/Farm/Materials/M_House_Plank.M_House_Plank"),nullptr,LOAD_NoWarn|LOAD_Quiet);
+     for(int32 Slot=0;Slot<C->GetNumMaterials();++Slot)if(const UMaterialInterface* Mat=C->GetMaterial(Slot))
+     {
+      if(Mat->GetName()==TEXT("M_Alderete_Plaster"))C->SetMaterial(Slot,Clean);
+      else if(Plank&&Mat->GetName()==TEXT("M_Alderete_Plank"))C->SetMaterial(Slot,Plank);
+     }
+    }
    Buildings.Add({C,S47FarmBuildings::Anchor(Site),FMath::RadiansToDegrees(-Site.Yaw)});
    // The daylight that gets in through the big doors and the gaps in the boards. Off after dark.
    if(FCString::Stristr(Site.Mesh,TEXT("Barn")))
