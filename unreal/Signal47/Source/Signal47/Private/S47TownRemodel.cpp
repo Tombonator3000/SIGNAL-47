@@ -25,6 +25,7 @@
 #include "Components/LocalFogVolumeComponent.h"
 #include "Components/PostProcessComponent.h"
 #include "Components/BoxComponent.h"
+#include "Components/InstancedStaticMeshComponent.h"
 #include "S47FxPass.h"
 #include "S47Town.h"
 #include "S47TownLayer.h"
@@ -76,6 +77,8 @@ static TAutoConsoleVariable<int32> CVarTownRemodelLightMode(TEXT("s47.TownRemode
 
 static TAutoConsoleVariable<float> CVarTownRemodelHaze(TEXT("s47.TownRemodelHaze"), 1.f,
  TEXT("TOWN-LOOK2-20261119: the night's thin ground haze round each rebuilt building, times this (0: none; read when it stands for 0)."));
+static TAutoConsoleVariable<float> CVarTownRemodelBeam(TEXT("s47.TownRemodelBeam"), 1.f,
+ TEXT("TOWN-LOOK3-20261119: the cinema projector's visible beam (soft crossed planes, port to screen, only while the film runs), times this (0: none; read when it stands for 0)."));
 static TAutoConsoleVariable<int32> CVarTownRemodelExposure(TEXT("s47.TownRemodelExposure"), 1,
  TEXT("TOWN-LOOK2-20261119: 1 (default) each rebuilt building's rooms get their own exposure (Config/TownRemodel/_look.json exposure; exposure only, no grade); 0 none. Read when it stands."));
 static TAutoConsoleVariable<float> CVarTownRemodelShadowNear(TEXT("s47.TownRemodelShadowNear"), 4.f,
@@ -95,7 +98,9 @@ namespace
  // (look lift, NIAGARA.md 5.1: the moths at a lit door lamp, the station's swarm (S47Moths); Light: index into FBuilt::Lights)
  struct FFxRt { int32 Light = -1; TWeakObjectPtr<UNiagaraComponent> C; bool bOn = false; };
  // (look2, NIAGARA.md 3: the projector's beam, haze, steam and motes from the contract's fx; At/To world UE cm, Ext half box cm)
- struct FFx2Rt { FString Id, Kind, Room; int32 Light = -1; TWeakObjectPtr<UNiagaraComponent> C; FVector At = FVector::ZeroVector, To = FVector::ZeroVector, Ext = FVector(60); bool bOn = false; };
+ struct FFx2Rt { FString Id, Kind, Room; int32 Light = -1; TWeakObjectPtr<UNiagaraComponent> C; FVector At = FVector::ZeroVector, To = FVector::ZeroVector, Ext = FVector(60); bool bOn = false;
+  // (look3: the beam's visible shaft, soft crossed planes in one draw; ShaftK: the level it was last given)
+  TWeakObjectPtr<UInstancedStaticMeshComponent> Shaft; TWeakObjectPtr<UMaterialInstanceDynamic> ShaftMid; TStrongObjectPtr<UTexture2D> ShaftTex; double ShaftK = -1; };
  // (look2, LUMEN.md 7: the horror hooks. A group's level (fading to a target), a spell of a flicker curve; per building)
  struct FGroupOv { double Level = 1, Target = 1, Rate = 0; FString Curve; double CurveUntil = -1; };
  // (look lift, the Plaza: the film on the screen. The project's own picture path (FS47TvProgramme, a JPEG frame pack and its WAV,
@@ -884,6 +889,55 @@ namespace
     if (X.Kind != TEXT("motes")) C->SetWorldLocation(R.At);
     if (X.Kind == TEXT("projector_beam")) C->SetWorldRotation((R.To - R.At).Rotation());
     C->Deactivate();
+    // look3: the motes alone never showed in a picture. A faint shaft you can see: soft planes (a raised cosine both ways, so the plane's
+    // UV direction does not matter) crossed flat and upright, overlapping by half along the beam so they sum to an even light; each as wide
+    // as the beam is there (port to the screen's picture), brighter where it is narrow; the last plane stops short of the screen, so no
+    // lit box hangs round the picture (look3 M1). Unlit, additive,
+    // two-sided (the web's M_Web_Unlit_Add_2S); level in Color from DriveFx2, the shape's brightness in the instances' colour.
+    if (X.Kind == TEXT("projector_beam") && CVarTownRemodelBeam.GetValueOnGameThread() > 0)
+    {
+     const FAnchor* A0 = P.Anchors.FindByPredicate([&](const FAnchor& K) { return K.Id == X.From; });
+     const FAnchor* A1 = P.Anchors.FindByPredicate([&](const FAnchor& K) { return K.Id == X.To; });
+     UStaticMesh* PlaneMesh = LoadObject<UStaticMesh>(nullptr, TEXT("/Engine/BasicShapes/Plane.Plane"));
+     UMaterialInterface* AddBase = LoadObject<UMaterialInterface>(nullptr, TEXT("/Game/Web/Base/M_Web_Unlit_Add_2S.M_Web_Unlit_Add_2S"));
+     if (A0 && A1 && PlaneMesh && AddBase)
+     {
+      constexpr int32 TexN = 64;
+      TArray<FColor> Px; Px.SetNumUninitialized(TexN * TexN);
+      for (int32 Y = 0; Y < TexN; ++Y) for (int32 X2 = 0; X2 < TexN; ++X2)
+      {
+       const double U = (X2 + .5) / TexN, V = (Y + .5) / TexN;
+       const double Val = (.5 - .5 * FMath::Cos(2 * PI * U)) * (.5 - .5 * FMath::Cos(2 * PI * V));
+       const uint8 G = uint8(FMath::RoundToInt(255 * FMath::Pow(Val, 1 / 2.2)));      // sRGB: decodes to the raised cosine
+       Px[Y * TexN + X2] = FColor(G, G, G, 255);
+      }
+      R.ShaftTex.Reset(S47Image::FromPixels(Px, TexN, TexN));
+      UMaterialInstanceDynamic* D = UMaterialInstanceDynamic::Create(AddBase, W);
+      D->SetVectorParameterValue(TEXT("Color"), FLinearColor::Black);
+      D->SetVectorParameterValue(TEXT("MapU"), FLinearColor(1, 0, 0, 0)); D->SetVectorParameterValue(TEXT("MapV"), FLinearColor(0, 1, 0, 0));
+      D->SetScalarParameterValue(TEXT("UseMap"), 1.f); D->SetTextureParameterValue(TEXT("Map"), R.ShaftTex.Get());
+      D->SetScalarParameterValue(TEXT("UseInstanceColor"), 1.f);
+      UInstancedStaticMeshComponent* I = NewObject<UInstancedStaticMeshComponent>(W, *FString::Printf(TEXT("TownRemodelBeamShaft_%s_%s"), *P.Id, *X.Id));
+      I->SetStaticMesh(PlaneMesh); I->SetMobility(EComponentMobility::Movable); I->SetCollisionEnabled(ECollisionEnabled::NoCollision);
+      I->SetCastShadow(false); I->SetMaterial(0, D); I->NumCustomDataFloats = 3;
+      I->SetupAttachment(ParentComp); I->RegisterComponent();
+      const FVector Dir = (R.To - R.At).GetSafeNormal(); const double Len = FVector::Dist(R.At, R.To);
+      const FQuat Q(Dir.Rotation());
+      constexpr int32 N = 8;
+      const double W0 = FMath::Max(A0->W, A0->H) * 100, Wide = A1->W * 100, High = A1->H * 100;
+      for (int32 Flat = 0; Flat < 2; ++Flat)
+       for (int32 K = 1; K < N; ++K)       // (none centred on the port, half of it would hang back in the booth; none on the screen)
+       {
+        const double T = double(K) / N, Wd = FMath::Lerp(W0, Flat ? Wide : High, T), Mid = FMath::Lerp(W0, Flat ? Wide : High, .5);
+        const FQuat Qi = Q * FQuat(FVector::XAxisVector, Flat ? 0. : PI / 2);
+        const int32 Ix = I->AddInstance(FTransform(Qi, R.At + Dir * Len * T, FVector(2 * Len / N / 100, Wd / 100, 1)), true);
+        const float Br = float(FMath::Min(2.5, FMath::Pow(Mid / Wd, .8)));
+        I->SetCustomDataValue(Ix, 0, Br * .9f); I->SetCustomDataValue(Ix, 1, Br * .95f); I->SetCustomDataValue(Ix, 2, Br);
+       }
+      I->SetVisibility(false);
+      R.Shaft = I; R.ShaftMid = D;
+     }
+    }
     R.C = C; B.Fx2.Add(R);
    }
   // ---- look2: the night's ground haze (LUMEN.md 11, outside): one local fog volume round the footing, low and thin; the star sky is
@@ -1246,6 +1300,16 @@ namespace
      }
     }
     if (bNow != X.bOn) { X.bOn = bNow; if (bNow) C->Activate(true); else C->Deactivate(); }
+    // look3: the beam's shaft with the motes (s47.TownRemodelBeam times the show's level; faint: the screen itself is 2 nits)
+    if (UInstancedStaticMeshComponent* Sh = X.Shaft.Get())
+    {
+     const double SK = bNow ? K * CVarTownRemodelBeam.GetValueOnGameThread() : 0;
+     if (FMath::Abs(SK - X.ShaftK) > .005)
+     {
+      X.ShaftK = SK; Sh->SetVisibility(SK > .01);
+      if (UMaterialInstanceDynamic* Dm = X.ShaftMid.Get()) Dm->SetVectorParameterValue(TEXT("Color"), FLinearColor(1, 1, 1) * float(.03 * SK));
+     }
+    }
    }
  }
 
