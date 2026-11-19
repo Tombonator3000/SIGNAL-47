@@ -1,4 +1,6 @@
-// Original Blender diner, applied as one complete replacement after Props placement.
+// Mesa Diner: the kept parts of the original Blender kit (door, sign, parking, truck) and Mesa Diner V2 (S47MesaDinerV2.h) on the
+// same root, applied as one complete replacement after Props placement. (REFACTOR-C-20261119: the V1 shell, glass, interior,
+// booths, counter, kitchen and fixtures are gone; V2 is the only diner.)
 #include "S47Web.h"
 #include "S47Inter.h"
 #include "S47MesaDinerV2.h"
@@ -22,7 +24,8 @@ DEFINE_LOG_CATEGORY_STATIC(LogS47MesaDiner, Log, All);
 namespace
 {
  const FVector Origin(7979.95, 4.309006389843889, 1999.95);
- const TCHAR* Parts[] = {TEXT("Shell"),TEXT("Glass"),TEXT("Door"),TEXT("Interior"),TEXT("Booths"),TEXT("Counter"),TEXT("Kitchen"),TEXT("Fixtures"),TEXT("Truck"),TEXT("Sign"),TEXT("Parking")};
+ // the old kit's parts V2 keeps (Tools/mesadinerv2/README «Før V1 slettes»): the D01 leaf, the neon sign, the lot, the truck
+ const TCHAR* Parts[] = {TEXT("Door"),TEXT("Truck"),TEXT("Sign"),TEXT("Parking")};
  const TCHAR* Proxies[] = {TEXT("menu"),TEXT("door"),TEXT("window"),TEXT("counter"),TEXT("coffee"),TEXT("booth"),TEXT("jukebox"),TEXT("clipping"),TEXT("payphone"),TEXT("waitress"),TEXT("driver"),TEXT("sign"),TEXT("rig")};
  // Removed dressing and four old sign feet. The new sign has one actual central footing.
  // The replacement bench, walls, furniture, rig and movable player truck retain their boxes.
@@ -49,7 +52,7 @@ void AS47Web::BuildMesaDiner()
   if (FParse::Param(FCommandLine::Get(),TEXT("S47MesaDinerAudit"))) UE_LOG(LogS47MesaDiner,Error,TEXT("S47: Mesa Diner audit FAIL: %s"),Reason);
  };
  if (FParse::Param(FCommandLine::Get(),TEXT("S47LegacyMesaDiner"))) { Reject(TEXT("explicit legacy mode")); return; }
- if (!Root || New.Num()!=UE_ARRAY_COUNT(Parts)) { Reject(TEXT("complete 11-part kit absent")); return; }
+ if (!Root || New.Num()!=UE_ARRAY_COUNT(Parts)) { Reject(TEXT("the kept 4-part kit (door, truck, sign, parking) absent")); return; }
  for (const TCHAR* Part:Parts)
  {
   const FS47Obj O=Root.Find(FString(TEXT("prop:mesa"))+Part);
@@ -64,6 +67,9 @@ void AS47Web::BuildMesaDiner()
  for (const TCHAR* Id:{TEXT("coffeePot"),TEXT("cup"),TEXT("regularCup"),TEXT("clipping"),TEXT("payphoneHandset"),TEXT("waitress"),TEXT("waitressHead"),TEXT("driver"),TEXT("driverHead")})
   if (!Obj(FString(TEXT("world.diner.objs."))+Id)) { Reject(TEXT("original dynamic object missing")); return; }
  if (!Obj(TEXT("world.diner.shell")) || !Obj(TEXT("world.diner.objs.door"))) { Reject(TEXT("original geometry hierarchy missing")); return; }
+ // V2's parts are private (/Game/Licensed/Tripo20261115/Diner, never in Git): without all of them, the web export's diner stays
+ const TArray<UStaticMesh*> V2=S47MesaDinerV2::LoadAll();
+ if (V2.IsEmpty()) { Reject(TEXT("Mesa Diner V2 parts missing or incomplete")); return; }
  const FBox Box=Root.Find(TEXT("prop:mesaDoor")).WorldBox();
  if (!Box.IsValid || Box.Min.Z-Origin.Z<.5 || Box.Max.Z-Origin.Z>1.0 || Box.Min.X-Origin.X<1.8 || Box.Max.X-Origin.X>3.2) { Reject(TEXT("door is not baked open clear of the original doorway")); return; }
  const FBox SignBox=Root.Find(TEXT("prop:mesaSign")).WorldBox();
@@ -90,12 +96,11 @@ void AS47Web::BuildMesaDiner()
   Keep.Add(MakeShared<FJsonValueArray>(Foot));
   (*L)->SetArrayField(TEXT("obstacles"),Keep);
  }
- // Glass does not become a floor or an invisible use-trace blocker. Other new pieces answer
+ // The kept pieces answer
  // only the existing floor/visibility channel; every original interaction keeps its own proxy.
  for (int32 I:New) if (UPrimitiveComponent* C=Cast<UPrimitiveComponent>(Nodes[I].Comp.Get()))
  {
   C->SetCollisionResponseToChannel(ECC_GameTraceChannel1,ECR_Ignore);
-  if (Nodes[I].Name==TEXT("prop:mesaGlass")) C->SetCollisionEnabled(ECollisionEnabled::NoCollision);
  }
  // The baked-open leaf is off the doorway centreline. Its actual footprint remains physical.
  FS47Rect Leaf; Leaf.Id=TEXT("mesaDiner:openDoor"); Leaf.MinX=Box.Min.X; Leaf.MaxX=Box.Max.X; Leaf.MinZ=Box.Min.Z; Leaf.MaxZ=Box.Max.Z;
@@ -105,16 +110,13 @@ void AS47Web::BuildMesaDiner()
  FS47Obj SignProxy=Obj(TEXT("world.diner.proxies.sign"));
  SignProxy.SetPosition(FVector(SignBox.Max.X-Origin.X+.025,SignBox.GetCenter().Y-Origin.Y,SignBox.GetCenter().Z-Origin.Z));
  SignProxy.SetScale(FVector(.08/.17,SignBox.GetSize().Y/1.3,SignBox.GetSize().Z/5.9));
- // MESA-DINER-V2 (S47MesaDinerV2.h): Tom's Tripo shell on the measured plan, the diner by default (MESA-DINER-V2-20261119) when every
- // part of it is in this build; else, or with -S47MesaDinerV2Off / s47.DinerV2 0, the old kit as above (to go in the cleanup).
- const TArray<UStaticMesh*> V2=S47MesaDinerV2::LoadAll();
- const bool bV2=!V2.IsEmpty()&&S47MesaDinerV2::Apply(this,Origin,V2);
+ // MESA-DINER-V2 (S47MesaDinerV2.h): Tom's Tripo shell on the measured plan, on the diner's root (Origin, yaw 0)
+ const bool bV2=S47MesaDinerV2::Apply(this,Origin,V2);
  bMesaDinerV2=bV2;
- if (!bV2) S47MesaDinerV2::LeaveGround();
- if (!bV2) UE_LOG(LogS47MesaDiner,Display,TEXT("S47: Mesa Diner V2 %s: today's diner"),S47MesaDinerV2::Wanted()?TEXT("asked for but not in this build (or incomplete)"):TEXT("off (-S47MesaDinerV2Off or s47.DinerV2 0)"));
+ if (!bV2) UE_LOG(LogS47MesaDiner,Error,TEXT("S47: Mesa Diner V2 could not be put in (no diner root or a moved anchor missing)"));
  bMesaDinerReady=true;
  S47Waitress::Attach(this); // MetaHuman waitress when the local assets exist
- UE_LOG(LogS47MesaDiner,Display,TEXT("S47: Mesa Diner ready: 11 native parts, 13 original proxies and 9 dynamic objects retained; %d obsolete walk boxes disabled; open door footprint %.3f %.3f %.3f %.3f"),Removed,Leaf.MinX,Leaf.MaxX,Leaf.MinZ,Leaf.MaxZ);
+ UE_LOG(LogS47MesaDiner,Display,TEXT("S47: Mesa Diner ready: 4 kept native parts and V2, 13 original proxies and 9 dynamic objects retained; %d obsolete walk boxes disabled; open door footprint %.3f %.3f %.3f %.3f"),Removed,Leaf.MinX,Leaf.MaxX,Leaf.MinZ,Leaf.MaxZ);
  if (!FParse::Param(FCommandLine::Get(),TEXT("S47MesaDinerAudit"))) return;
  if (bV2)
  {
@@ -123,13 +125,13 @@ void AS47Web::BuildMesaDiner()
   for (const FString& L:Lines) { if (L.StartsWith(TEXT("FAIL"))) { UE_LOG(LogS47MesaDiner,Error,TEXT("S47: %s"),*L); } else { UE_LOG(LogS47MesaDiner,Display,TEXT("S47: %s"),*L); } }
   UE_LOG(LogS47MesaDiner,Display,TEXT("S47: Mesa Diner V2 audit data %s (%d checks)"),bData?TEXT("PASS"):TEXT("FAIL"),Lines.Num());
  }
- // The walk in: today's kit to the old customer aisle (5.7 m), V2 to the front aisle before the mid booths (3.7 m, plan y 2.6).
- const double WalkIn=bV2?3.7:5.7, AisleMin=bV2?-.85:-2.85, AisleMax=bV2?-.35:-2.0;
+ // The walk in: to V2's front aisle before the mid booths (3.7 m, plan y 2.6).
+ const double WalkIn=3.7, AisleMin=-.85, AisleMax=-.35;
  // The walker takes at most 0.1 s of a frame (S47Walker MoveDt), the looping timer catches up on every hitch: so the walks are judged by
  // the distance walked or by the walker standing still over frames, not by timer seconds alone (startup hitches of 0.3 s fell 0.3 m short)
  struct FProbe { int32 Stage=0; double T=0,At=0,X0=0,LastX=0,LastZ=0; uint64 Frame=0; int32 Still=0; bool Done=false; };
  const TSharedRef<FProbe> P=MakeShared<FProbe>(); FTimerHandle Timer; TWeakObjectPtr<AS47Web> Self=this;
- GetWorldTimerManager().SetTimer(Timer,[Self,P,Leaf,WalkIn,AisleMin,AisleMax,bV2] {
+ GetWorldTimerManager().SetTimer(Timer,[Self,P,Leaf,WalkIn,AisleMin,AisleMax] {
   if (P->Done) return;
   AS47Web* W=Self.Get(); US47Main* M=W?US47Main::Get(W):nullptr;
   if (!W || !M || !M->Player || !M->World || !M->Inter || S47Startup::Blocking()) return;
@@ -186,22 +188,15 @@ void AS47Web::BuildMesaDiner()
     if (P->T-P->At<.8 || (!bStill && V.Z<=Leaf.MinZ-M->Player->Radius+.04)) return;
     if (FMath::Abs(V.Z-(Leaf.MinZ-M->Player->Radius))>.04) { Finish(false,TEXT("normal walking passed through the physical open door leaf")); return; }
     M->Player->Place(Origin.X+3.1,Origin.Z,UE_DOUBLE_PI/2);
-    Finish(true,TEXT("11 native meshes, preserved proxies/dynamics, actual door+counter+coffee picks, visible floor, normal walk in/out and actual open-leaf stop")); return;
+    Finish(true,TEXT("4 kept native meshes and V2, preserved proxies/dynamics, actual door+counter+coffee picks, visible floor, normal walk in/out and actual open-leaf stop")); return;
    }
    if (M->Player->Speed<=0) { Finish(false,TEXT("walker has no normal walking speed")); return; }
    if (FMath::Abs(V.X-P->X0)<WalkIn && !(bStill && P->T-P->At>=WalkIn/M->Player->Speed)) return;
    if (FMath::Abs(V.Z-Origin.Z)>.04) { Finish(false,TEXT("door crossing deflected from the clear opening")); return; }
    if (P->Stage==2) {
     if (V.X<Origin.X+AisleMin || V.X>Origin.X+AisleMax) { Finish(false,TEXT("normal walking could not enter the customer aisle")); return; }
-    if (bV2) {
-     const FVector2D Spot=S47MesaDinerV2::CounterSpot(); const FVector L=S47MesaDinerV2::ThreeLocal(Spot.X,Spot.Y,0);
-     M->Player->TestMove.Reset(); M->Player->Place(Origin.X+L.X,Origin.Z+L.Z,UE_DOUBLE_PI/2); P->At=P->T; P->Stage=5; return;
-    }
-    for (const TCHAR* Id:{TEXT("counter"),TEXT("coffee")}) {
-     const FVector Target=W->Obj(FString(TEXT("world.diner.proxies."))+Id).WorldPosition(); const FVector Eye=M->Player->EyeUE();
-     if (M->Inter->Pick(Eye,S47Three::ToUE(Target)-Eye)!=FString(TEXT("diner:"))+Id) { Finish(false,TEXT("normal inside eye cannot pick retained counter/coffee")); return; }
-    }
-    M->Player->TestMove=FVector2D(0,1); Walk(3); return;
+    const FVector2D Spot=S47MesaDinerV2::CounterSpot(); const FVector L=S47MesaDinerV2::ThreeLocal(Spot.X,Spot.Y,0);
+    M->Player->TestMove.Reset(); M->Player->Place(Origin.X+L.X,Origin.Z+L.Z,UE_DOUBLE_PI/2); P->At=P->T; P->Stage=5; return;
    }
    if (V.X<Origin.X+2.8 || V.X>Origin.X+3.5) { Finish(false,TEXT("normal walking could not leave through the same doorway")); return; }
    M->Player->Place(Origin.X+2.7,Origin.Z,0); M->Player->TestMove=FVector2D(0,1); Walk(4); return;

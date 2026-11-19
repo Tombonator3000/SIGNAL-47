@@ -196,22 +196,21 @@ void AS47Web::BuildFixtureLighting()
 	const FS47Obj DinerGroup = Obj(TEXT("world.diner.group"));
 	if (DinerGroup)
 	{
-		// MESA-DINER-V2-20261115: V2's ceiling (2.85) is under today's tubes (3.015) and its kitchen wall in front of today's pass
-		// strip; with V2 in, the same sources hang under its ceiling and in its hatch (S47MesaDinerV2.h), else exactly as before.
-		const bool bV2 = MesaDinerV2();
+		// MESA-DINER-V2-20261115: the same sources as the old kit's hang under V2's ceiling (2.85) and in its hatch (S47MesaDinerV2.h).
+		// (REFACTOR-C-20261119: the old kit's heights, tubes at 3.015 and the pass strip at (-5.395, 2.205, -2.4), went with it.)
 		for (int32 I = 0; I < 3; ++I)
 		{
 			const FString Name = FString::Printf(TEXT("DinerTube%02d"), I + 1);
-			Fixed(*Name, TEXT("world.diner.group"), Diner, 2 + I, DinerGroup.LocalToWorld(FVector(-2, bV2 ? S47MesaDinerV2::TubeH - .015 : 3.015, -5 + I * 5)),
+			Fixed(*Name, TEXT("world.diner.group"), Diner, 2 + I, DinerGroup.LocalToWorld(FVector(-2, S47MesaDinerV2::TubeH - .015, -5 + I * 5)),
 				FVector(0, -1, 0), FVector(0, 0, 1), 250.f, 38.f, 40.f, 5.5f);
 		}
 		// The pass's narrow amber strip faces the counter. It gives the chrome a long
 		// reflection and throws the cups' shadows onto the worktop instead of filling the kitchen.
-		Fixed(TEXT("DinerHatch"), TEXT("world.diner.group"), Diner, 5, DinerGroup.LocalToWorld(bV2 ? S47MesaDinerV2::HatchLight() : FVector(-5.395, 2.205, -2.4)),
+		Fixed(TEXT("DinerHatch"), TEXT("world.diner.group"), Diner, 5, DinerGroup.LocalToWorld(S47MesaDinerV2::HatchLight()),
 			FVector(0.65, -0.76, 0), FVector(0, 0, 1), 180.f, 4.5f, 22.f, 3.5f);
 		// MESA-DINER-V2-20261119: V2's kitchen behind the hatch had no source of its own (dark behind the waitress at 08:00 and 23:00):
 		// one strip under its plafond at plan (10.00, 8.40), on the middle tube's slot so it goes on and off with the hall's tubes
-		if (bV2) Fixed(TEXT("DinerKitchen"), TEXT("world.diner.group"), Diner, 3, DinerGroup.LocalToWorld(S47MesaDinerV2::ThreeLocal(10.0, 8.4, S47MesaDinerV2::TubeH - .02)),
+		Fixed(TEXT("DinerKitchen"), TEXT("world.diner.group"), Diner, 3, DinerGroup.LocalToWorld(S47MesaDinerV2::ThreeLocal(10.0, 8.4, S47MesaDinerV2::TubeH - .02)),
 			FVector(0, -1, 0), FVector(0, 0, 1), 120.f, 30.f, 26.f, 4.5f);
 		// Slot 8 was an imaginary point lamp representing dawn. The real sky/sun own dawn.
 		SuppressFloodLight(Diner, 8);

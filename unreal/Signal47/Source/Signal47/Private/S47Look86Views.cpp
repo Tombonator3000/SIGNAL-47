@@ -8,7 +8,6 @@
 #include "S47Flow.h"
 #include "S47Legs.h"
 #include "S47Main.h"
-#include "S47MesaDinerV2.h"
 #include "S47RoadTerrain.h"
 #include "S47Startup.h"
 #include "S47Story.h"
@@ -58,8 +57,8 @@ namespace S47Look86ViewsLocal
 		{ TEXT("saro-control-crt"), TEXT("saro"), 23.0, 1.8, -0.8, 0, -0.10, false, 0, 0, 0, EKind::Walk },
 		// S47GraphicsReview "diner-outside": Mesa Diner from the lot, dusk
 		{ TEXT("diner-exterior"), TEXT("diner"), 19.5, 7990, 2013, 0.85, -0.03, false, 0, 0, 0, EKind::Walk },
-		// S47GraphicsReview "diner" (S47MesaDinerV2::ReviewCamera when the V2 room is built): the front aisle toward the counter
-		{ TEXT("diner-interior"), TEXT("diner"), 21.0, 7977.15, 1999.95, 1.5708, -0.12, false, 0, 0, 0, EKind::Walk },
+		// S47GraphicsReview "diner" (S47MesaDinerV2::ReviewCamera): V2's front aisle toward the counter
+		{ TEXT("diner-interior"), TEXT("diner"), 21.0, 7979.35, 1998.45, 1.5708, -0.10, false, 0, 0, 0, EKind::Walk },
 		// F10 "Go: Alderete yard" (S47DevFreeform.cpp, saro 84, 510), turned toward the old house's veranda (S47FarmHouse.cpp: road
 		// x 92..104, front z 214; road = saro + (24, -300)), night
 		{ TEXT("alderete-yard"), TEXT("saro"), 23.5, 84, 510, 0, 0, true, 74, -0.25, 514, EKind::Walk },
@@ -162,7 +161,6 @@ void S47BeginLook86Views(AS47Web* W)
 			if (!bCab)
 			{
 				double X = V.X, Z = V.Z, Yaw = V.Yaw, Pitch = V.Pitch;
-				if (FString(V.Place) == TEXT("diner-interior") && Web->MesaDinerV2()) S47MesaDinerV2::ReviewCamera(X, Z, Yaw, Pitch);
 				if (FString(V.Area) == TEXT("road"))
 				{
 					const FVector Origin = S47Legs::ORIGINS(TEXT("road"));
