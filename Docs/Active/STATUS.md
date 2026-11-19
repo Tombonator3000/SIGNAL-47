@@ -6,7 +6,7 @@ Dette er den samlede statusinngangen. [TODO](TODO.md) fører åpne oppgaver; [DE
 
 **Nettutgaven fjernet 18. november (Tom):** `web/` er ute av repoet. Lyd og bilder Unreal fortsatt importerer ligger nå i `unreal/AudioSource` og `unreal/ArtSource/ScreenArt`; se [DECISIONS](DECISIONS.md).
 
-## Installert 19. november (dagskiftet, d139–d143): versjon 0.9.143 på `claude/freeform-20261112`
+## Installert 19. november (dagskiftet, d139–d145): versjon 0.9.145 på `claude/freeform-20261112`
 
 Tom 19. nov kl. 07:50: «Start todo og fikse dette», deretter spørsmålene om bildekaler, neon, FAB-asfalt, varmedis, skumring og de gamle fjellene. Alle bygg gikk gjennom flettegaten (**rask**: bygg og selvtest), ble pakket, røyktestet og installert.
 
@@ -17,6 +17,8 @@ Tom 19. nov kl. 07:50: «Start todo og fikse dette», deretter spørsmålene om 
 | d141 | 0.9.141 | 19. nov 11:10 | rask | Varmedis over asfalten midt på dagen (`s47.heathaze` 1). Natthaze ligger bak `s47.nighthaze` (av). |
 | d142 | 0.9.142 | 19. nov 12:35 | rask | Rosa ettergløding i skumringen (`s47.dusk.Rose` 1): rosa ca. 18:15–18:47, lamper fra 18:40, glir til natt innen 19:00, stjerner tones inn fra ca. 18:55 (stjernehimmelen selv urørt). `s47.dusk.Stretch` er av; første forsøk flyttet rosa tidligere i stedet for å forlenge det. |
 | d143 | 0.9.143 | 19. nov 13:06 | rask | Neon som ser ut som 1980-tallsneon om natta (`s47.neon` 1): kjerne, glorie og lysspill på bakken, flimmer, PLAZA-skiltet der A-en faller ut, diner og motell, summing innen 12 m. |
+| d144 | 0.9.144 | 19. nov 14:46 | rask | Mesa Diner V2 er standard (`-S47MesaDinerV2Off` gir den gamle). Gangprøve med spillets egen gåer: 13 ruter begge veier, også med D01 eller D02 sperret; D02, D03 og D05 kunne ikke gås gjennom før, nå rettet. Sjåføren vender mot bordet, kjøkkenlys, spilleplassene flyttet fra møblene. Kostnad 0,2–0,4 ms. |
+| d145 | 0.9.145 | 19. nov 15:16 | rask | Musikk, stammer og radioplater som Ogg Vorbis (2539 → 250 MB), ubrukte lydkopier kokes ikke; installert spill 8,2 GB. Tittelmusikken spilte fra pakka i røyktesten. |
 
 - **Prøvd:** selvtest og røyktest av pakken for hvert bygg; bilder før og etter fra spillet for hver runde (sendt Tom). Ingen normalreise på d139–d143; den kjøres på siste bygg natt til 20. november.
 - **Ikke sett av Tom i spillet** utover bildene.
