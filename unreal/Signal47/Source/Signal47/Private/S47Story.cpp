@@ -35,6 +35,11 @@
 #include "S47Startup.h"
 #include "S47Radio.h"
 #include "S47Web.h"
+#include "S47Away.h"
+#include "S47DinerProps.h"
+#include "S47Motel.h"
+#include "S47Room6.h"
+#include "S47Station.h"
 #include "Misc/CommandLine.h"
 #include "TimerManager.h"
 
@@ -1081,6 +1086,43 @@ void AS47Story::ChapterBreak(const FBreak& B)
 
 // ---------- lifecycle ----------
 
+// G2-20261119: what the chapters' resets (Chapter1..6::Reset) did to the shared world, kept for Freeform when the chapters were removed:
+// the hums and the chapters' phones and radios quiet, no objective line, STATION 01's lamp, receiver and field phone, the motel's brick,
+// room 6's light, door and papers, the diner's cups and sign, the time away's frame, the old road's control, and the last drive's sky.
+static void ResetSharedWorld(US47Main* Main)
+{
+	if (!Main) return;
+	if (US47Audio* A = Main->Audio)
+	{
+		A->StopHums(); A->Stop(TEXT("ring2"));
+		if (A->Ctx.IsValid()) { A->Stop(TEXT("ring3")); A->Radio({}); }
+		A->AmRadioThree({}); A->CabRadio(TEXT("")); A->Silence(false);
+	}
+	if (Main->UI) Main->UI->Objective(FString());
+	if (US47Station* Site = Main->Station)
+	{
+		Site->SetLampCovered(false); Site->SetReceiver(false);
+		FS47Obj Hs = Site->Obj(TEXT("fieldPhoneHandset"));
+		if (Hs) { Hs.SetVisible(true); Hs.SetRotZ(0); }
+	}
+	if (US47Motel* Court = Main->Motel)
+	{
+		Court->Brick().SetVisible(false);
+		Court->SetRoom6Light(true);
+		FS47Obj Leaf = Court->Obj(TEXT("room6DoorLeaf"));
+		if (Leaf) Leaf.SetRotY(0);
+	}
+	if (US47Room6* Room = Main->Room6)
+	{
+		for (const TCHAR* K : { TEXT("fieldCard"), TEXT("letter"), TEXT("correction") }) Room->Obj(K).SetVisible(false);
+		Room->SetLamp(true);
+	}
+	S47DinerProps::ApplyWorld(Main);
+	if (Main->Away) Main->Away->HideFrame();
+	if (Main->World) Main->World->OldControl.Reset();
+	if (Main->Web) { Main->Web->SetChapter6Fog({}); Main->Web->SetDawnLift({}); Main->Web->SetSunElevation({}); }
+}
+
 void AS47Story::ResetAll()
 {
  ApplyFeederPower(false);
@@ -1104,6 +1146,7 @@ void AS47Story::ResetAll()
 	// Prologue.reset: the chapters too (ch1.reset() ... ch6.reset()); the night is the prologue's again
 	if (US47Main* Main = US47Main::Get(this); Main && Main->PhotoLab) Main->PhotoLab->Reset(); // the camera and the yard (chapter one did it)
 	for (US47Chapter* C : Chapters) if (C) { C->Reset(); C->bActive = false; }
+	ResetSharedWorld(US47Main::Get(this));
 	ChapterKey = TEXT("prologue");
 	Begun.Empty();
 	if (Saro.IsValid())

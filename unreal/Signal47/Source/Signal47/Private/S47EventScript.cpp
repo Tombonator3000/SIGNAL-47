@@ -18,8 +18,7 @@
 #include "S47Radio.h"
 #include "S47ScriptPlayer.h"
 #include "S47Shot.h"
-#include "S47StoryDirector.h"
-#include "S47StoryScene.h"
+#include "S47EveningPack.h"
 #include "S47Three.h"
 #include "S47Town.h"
 #include "S47TownLayer.h"
@@ -49,7 +48,7 @@ namespace S47EventScriptLocal
  bool OwnHolds(US47Main* M,const FString& Area,const FS47ScriptCond& C)
  {
   return C.If==TEXT("in_saro")?FS47FieldRadio::InSaroBuilding(M):C.If==TEXT("cow_in_view")?S47EventScript::CowInViewNow(M)
-   :S47EventScript::StoryOnlyCond(C.If)?FS47StoryDirector::CondHolds(M,C):C.If==TEXT("area")&&Area==C.Arg;
+   :S47EventScript::StoryOnlyCond(C.If)?C.If==TEXT("no_story_flag"):C.If==TEXT("area")&&Area==C.Arg;
  }
  bool CondKnown(const FString& If){return OwnCond(If)||S47Script::CondKinds().Contains(If);}
  // The printer at the rack, where the night's events have always run it (scene metres at SARO).
@@ -134,7 +133,7 @@ namespace S47EventScriptLocal
   // STORY-ON-FREEFORM-01 (step 4): the story-only beats' own words.
   if(B.Do==ES47Beat::Flag){B.Flag=S47J::Str(J,TEXT("flag"));B.bSet=S47J::Bool(J,TEXT("set"),true);}
   if(B.Do==ES47Beat::Start){B.Script=S47J::Str(J,TEXT("script"));B.Happening=S47J::Str(J,TEXT("happening"));B.Event=S47J::Str(J,TEXT("event"));B.bForce=S47J::Bool(J,TEXT("force"),false);}
-  if(B.Do==ES47Beat::Clock&&!FS47StoryDirector::ParseFrom(S47J::Str(J,TEXT("at_least")),B.AtLeast))B.AtLeast=-1;
+  if(B.Do==ES47Beat::Clock&&!S47EventScript::ParseNightHour(S47J::Str(J,TEXT("at_least")),B.AtLeast))B.AtLeast=-1;
   if(B.Do==ES47Beat::Telex){B.Name=S47J::Str(J,TEXT("title"));B.Kind=S47J::Str(J,TEXT("stamp"));} // STORY steg 6 (the morning act): the sheet's title and stamp
   return CondsFrom(J,TEXT("if"),B.If,Why)&&CondsFrom(J,TEXT("wait"),B.Wait,Why);
  }
@@ -243,7 +242,7 @@ static TArray<FString> LintAs(const FS47EventScript& S,TArray<FString>* Warnings
   {
    if(!StoryOnlyCond(C.If))continue;
    if(!bStory)E.Add(FString::Printf(TEXT("%s: condition %s is story-only (Content/Director/Story/beats)"),*Where,*C.If));
-   else if(!FS47StoryDirector::ValidId(C.Arg))E.Add(FString::Printf(TEXT("%s: %s needs flag, a story flag's id"),*Where,*C.If));
+   else if(!S47EventScript::ValidFlagId(C.Arg))E.Add(FString::Printf(TEXT("%s: %s needs flag, a story flag's id"),*Where,*C.If));
   }
  };
  CondsLint(S.Gates.If,TEXT("gates"));
@@ -298,14 +297,14 @@ static TArray<FString> LintAs(const FS47EventScript& S,TArray<FString>* Warnings
    Need(!B.Pos.IsSet()||!B.Look.IsSet()||FVector::Dist(B.Pos.GetValue(),B.Look.GetValue())>=S47Shot::LeastReach,TEXT("the eye is on the point it looks at"));
    break;
   case ES47Beat::Silence:Need(B.Secs>=.5&&B.Secs<=30,TEXT("needs secs, 0.5 to 30: how long the night holds still"));break; // N1110 (level is checked as strength)
-  case ES47Beat::Flag:Need(FS47StoryDirector::ValidId(B.Flag),TEXT("needs flag, a story flag's id (a to z, 0 to 9 and _)"));break; // STORY-ON-FREEFORM-01 (step 4)
+  case ES47Beat::Flag:Need(S47EventScript::ValidFlagId(B.Flag),TEXT("needs flag, a story flag's id (a to z, 0 to 9 and _)"));break; // STORY-ON-FREEFORM-01 (step 4)
   case ES47Beat::Start:
    Need(int32(!B.Script.IsEmpty())+int32(!B.Happening.IsEmpty())+int32(!B.Event.IsEmpty())==1,TEXT("needs one of script (a story script), happening (a night happening) or event (a Freeform Director event)"));
    Need(B.Script.IsEmpty()||(S47Script::CleanId(B.Script)==B.Script&&B.Script!=S.Id),TEXT("script is another story script's id"));
    Need(!B.bForce||!B.Happening.IsEmpty(),TEXT("force is for a happening only (a script is the story's own, an event is always started for the story)")); // STORY steg 6
    break;
   case ES47Beat::Clock:Need(B.AtLeast>=8,TEXT("needs at_least, \"HH:MM\""));break;
-  case ES47Beat::Scene:Need(FS47StoryScene::Known(B.Name),TEXT("needs scene, a scene id of the EveningShift pack (Narrative/EveningShift)"));break; // STORY-ON-FREEFORM-01 (step 5)
+  case ES47Beat::Scene:Need(S47EventScript::SceneKnown(B.Name),TEXT("needs scene, a scene id of the EveningShift pack (Narrative/EveningShift)"));break; // STORY-ON-FREEFORM-01 (step 5)
   case ES47Beat::Telex: // STORY steg 6 (the morning act): the limits of FS47FreeformSession::QueueTelex
   {
    const FString Paper=B.Key.Replace(TEXT("-"),TEXT("_"));
@@ -319,14 +318,14 @@ static TArray<FString> LintAs(const FS47EventScript& S,TArray<FString>* Warnings
   default:break;
   }
   // The story's text by its own check (it may carry the story's words, which Freeform's refuses); an objective may be empty (it clears).
-  if(bStory){const TArray<FString> StoryWhy=B.Text.IsEmpty()?TArray<FString>():FS47StoryDirector::LintStory(B.Text);if(StoryWhy.Num())E.Add(At+TEXT(": text ")+StoryWhy[0]);}
+  if(bStory){const TArray<FString> StoryWhy=B.Text.IsEmpty()?TArray<FString>():S47EventScript::LintStoryText(B.Text);if(StoryWhy.Num())E.Add(At+TEXT(": text ")+StoryWhy[0]);}
   else{const FString Why=PlayerWords(B.Text);if(!Why.IsEmpty())E.Add(At+TEXT(": ")+Why);}
   if(bStory&&B.Do==ES47Beat::Telex) // STORY steg 6: the telex's title and stamp are read by the player too
   {
    for(const FString* Part:{&B.Name,&B.Kind})
    {
     if(Part->IsEmpty())continue;
-    const TArray<FString> PartWhy=FS47StoryDirector::LintStory(*Part);
+    const TArray<FString> PartWhy=S47EventScript::LintStoryText(*Part);
     if(PartWhy.Num())E.Add(At+TEXT(": title or stamp ")+PartWhy[0]);
    }
   }
@@ -845,9 +844,8 @@ void FS47EventBeats::Fire(const FS47Beat& B,const FRun& R)
  case ES47Beat::Telex:
  case ES47Beat::End:
  {
-  // STORY-ON-FREEFORM-01 (step 4): the story's own beats are the story director's; without a Story night they do nothing.
-  FS47StoryDirector* Story=FS47StoryDirector::Of(M);
-  Log(Story?Story->Apply(B,Text):FString(TEXT("left out: no story director")));
+  // STORY-ON-FREEFORM-01 (step 4): the story's own beats were the story director's (removed with Story, G2-20261119): they do nothing.
+  Log(TEXT("left out: no story director"));
   break;
  }
  default:break;
@@ -923,4 +921,47 @@ void FS47EventBeats::AddDevLines()
    if(Main->UI)Main->UI->Toast(FString(TEXT("Developer event: "))+(bOk?TEXT("event script "):TEXT("not now: "))+Why,4);
   });
  }
+}
+
+// G2-20261119: the story text's helpers, moved here from FS47StoryDirector and FS47StoryScene when Story mode was removed.
+bool S47EventScript::ParseNightHour(const FString& Text,double& OutHour)
+{
+ if(Text.Len()!=5||Text[2]!=TEXT(':'))return false;
+ for(const int32 I:{0,1,3,4})if(!FChar::IsDigit(Text[I]))return false;
+ const int32 Hours=(Text[0]-TEXT('0'))*10+(Text[1]-TEXT('0'));
+ const int32 Minutes=(Text[3]-TEXT('0'))*10+(Text[4]-TEXT('0'));
+ if(Hours>23||Minutes>59)return false;
+ const double At=Hours+Minutes/60.;
+ OutHour=At<8.?At+24.:At;
+ return true;
+}
+
+bool S47EventScript::ValidFlagId(const FString& Id)
+{
+ if(Id.IsEmpty()||Id.Len()>MaxFlagIdLen)return false;
+ for(const TCHAR C:Id)if(!((C>='a'&&C<='z')||(C>='0'&&C<='9')||C=='_'))return false;
+ return true;
+}
+
+TArray<FString> S47EventScript::LintStoryText(const FString& Text)
+{
+ TArray<FString> Out;
+ if(Text.TrimStartAndEnd().IsEmpty()){Out.Add(TEXT("is empty"));return Out;}
+ if(Text.Len()>MaxStoryText)Out.Add(FString::Printf(TEXT("is longer than %d characters"),MaxStoryText));
+ for(const TCHAR C:Text)
+  if((C<0x20&&C!=TEXT('\n'))||(C>=0x7F&&C<=0x9F)||C==0xFFFD||(C>=0xD800&&C<=0xDFFF))
+  {Out.Add(TEXT("has a character that does not print"));break;}
+ // A short list: real people and other works the game must never name (Dale's temper is his own; no extracted game is used).
+ static const TCHAR* const Banned[]={TEXT("kinski"),TEXT("greyhill"),TEXT("x-files"),TEXT("mulder"),TEXT("scully"),TEXT("spielberg"),TEXT("coca-cola"),TEXT("pepsi")};
+ const FString Low=Text.ToLower();
+ for(const TCHAR* Word:Banned)if(Low.Contains(Word)){Out.Add(FString::Printf(TEXT("names \"%s\", which the game must not use"),Word));break;}
+ return Out;
+}
+
+bool S47EventScript::SceneKnown(const FString& Id)
+{
+ static FS47EveningPack Lookup;
+ static bool bRead=false,bOk=false;
+ if(!bRead){FString Error;bOk=Lookup.Initialize(Error);bRead=true;}
+ return bOk&&Lookup.FindScene(Id)!=nullptr;
 }

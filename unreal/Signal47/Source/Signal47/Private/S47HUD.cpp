@@ -159,6 +159,7 @@
 #include "S47Chapter2.h"
 #include "S47Chapter3.h"
 #include "S47Chapters.h"
+#include "S47DinerProps.h"
 #include "S47Flow.h"
 #include "S47DevFreeform.h"
 #include "S47FieldCamera.h"
@@ -509,6 +510,19 @@ void AS47HUD::Start()
 	if (!M->Motel) { M->Motel = NewObject<US47Motel>(M); M->Motel->Init(M); }
 	// The field camera, the yard and the camera's keys (main.ts; chapter one made them before): first, as they were.
 	if (!M->PhotoLab) { M->PhotoLab = MakeShared<FS47PhotoLab>(M); M->PhotoLab->Init(); }
+	// G2-20261119 (from chapter four's Register, kept when the chapters went): the CB under the truck's dash, the night's character voices
+	// (ui.npcDialogue: a character's line stops the phone calls and the CB) and a phone call's stop of both.
+	if (!M->CB.IsValid()) M->CB = MakeShared<FS47CB>(M->Audio);
+	if (M->UI && !M->UI->NpcDialogue.IsValid())
+	{
+		M->UI->NpcDialogue = MakeShared<FS47NpcDialogue>(M->Audio);
+		M->UI->NpcDialogue->SetEnabled(M->Audio ? M->Audio->bCharacterVoices : true);
+		M->UI->NpcDialogue->OnCharacterStart = [M] { if (M->Audio) M->Audio->StopPhoneCalls(); if (M->CB) M->CB->Stop(); };
+	}
+	if (M->Audio && !M->Audio->OnPhoneCall)
+		M->Audio->OnPhoneCall = [M] { if (M->UI && M->UI->NpcDialogue) M->UI->NpcDialogue->Stop(); if (M->CB) M->CB->Stop(); };
+	// G2-20261119: the diner's things (chapter five bound them), once the town layer's diner is there.
+	S47DinerProps::Bind(M);
 	if (Story.IsValid()) S47RegisterChapters(Story.Get(), M);
 	if (Walker.IsValid() && Saro.IsValid())
 	{
