@@ -84,17 +84,12 @@ public:
 	static FString DevDir();
 	void RequestNewNight(int32 InCaseId, bool bReplace = false);
 	void RequestNewFreeform(bool bStory = false);
-	/** STORY-ON-FREEFORM-01: NEW STORY is a Freeform session marked as Story (saved as storyDirector{v:1}); the story director builds on it. */
-	bool StoryNight() const { return bStoryNight; }
 	void OpenSave(const FS47SaveMeta& Meta);
-	struct FStart { int32 CaseId = 0; double Playtime = 0; S47J::FObj State; FString Jump; bool bDev = false; bool bReplaceCase = false; bool bFreeform = false; bool bLethal = false; bool bStoryNight = false; };
+	struct FStart { int32 CaseId = 0; double Playtime = 0; S47J::FObj State; FString Jump; bool bDev = false; bool bReplaceCase = false; bool bFreeform = false; bool bLethal = false; };
 	void StartGame(const FStart& O);
 	void LeavePlay();
 	void ToTitle();
 	void Finale();                             // main.ts finale: the title, credits and 1947 photograph
-	/** STORY steg 6 (SC13): the end of a Story night (FS47StoryDirector's end beat). Black, then the old Story's end cards (SS47Ending: the
-	 *  title, the credits, the 1947 photograph), the Story marked completed for the title, and back to it. A Story night in play only. */
-	void StoryNightEnd();
 	void OpenPause();
 	FS47PauseOpts Settings();
 	/** main.ts stopNarration(except): readAloud, the narrator, Earl and the character voices stop, all but Except. */
@@ -110,7 +105,6 @@ public:
 	FS47SaveStore Saves;
 	int32 CaseId = 0;               // the case being played, 0 before a night starts
 	bool bDevRun = false;           // a run that is never saved
-	bool bStoryNight = false;      // this Freeform session is NEW STORY's (STORY-ON-FREEFORM-01)
 	bool bStarting = false;         // between Start or Continue and the first playable frame
 	bool bRestoringNow = false;
 	bool bPendingAuto = false;
@@ -170,8 +164,6 @@ private:
  float TitleEraseResume=0;
  void RememberTitleErasure();
  bool CompleteStoryTitle();
- bool CompleteStoryNight(); // STORY steg 6: the new Story's completion (a Story night's end, not a developer's run)
- TSharedPtr<class SS47Ending> StoryEnding; // STORY steg 6: the end cards of a Story night (StoryNightEnd)
  void StoryTitleTest(double Dt);
  int32 StoryTitleTestStage=0;
  double StoryTitleTestT=0;

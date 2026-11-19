@@ -10,7 +10,6 @@
 #include "S47FreeformDirector.h"
 #include "S47Main.h"
 #include "S47Story.h"
-#include "S47StoryDirector.h"
 #include "S47UI.h"
 #include "S47Audio.h"
 #include "S47Web.h"
@@ -195,7 +194,7 @@ void FS47DevEvents::Open()
  for (const FEvent& Ev : List)
  {
   if (Ev.bFreeform && !bFree) continue;
-  if (Ev.bStory && !FS47StoryDirector::Of(M)) continue; // STORY-ON-FREEFORM-01 (step 4): a Story night's lines only
+  if (Ev.bStory) continue; // STORY-ON-FREEFORM-01 (step 4): a Story night's lines only (Story is gone, G2-20261119)
   const TFunction<void()> Fn = Ev.Fn;
   const FString Group = Ev.Group;
   // A line that opens this menu again (a setting being cycled) comes back to its own group, not the front page.

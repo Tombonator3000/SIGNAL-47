@@ -17,7 +17,6 @@
 #include "S47RoadTerrain.h"
 #include "S47Three.h"
 #include "S47TownSites.h"
-#include "S47StoryDirector.h"
 #include "S47TownDay.h"
 #include "S47Townsfolk.h"
 #include "S47UI.h"
@@ -912,7 +911,7 @@ void FS47Visitors::OpenBaca(bool bInTown)
 	FS47FreeformSession& F = *M->Freeform;
 	TArray<TSharedRef<SWidget>> Rows;
 	// NPC-DAY-FOLLOW-20261109: at noon he is in town. Not on a Story night (its night is the story's own).
-	const bool bNoon = !BacaGone() && !FS47StoryDirector::Of(M) && S47TownDay::EloyAt(Hour()) == TEXT("feed");
+	const bool bNoon = !BacaGone() && S47TownDay::EloyAt(Hour()) == TEXT("feed");
 	if (bInTown && !bNoon) return;
 	if (!bInTown && bNoon)
 	{

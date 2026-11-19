@@ -205,8 +205,6 @@ bool FS47Happenings::FirstBeat(const FString& Id)
  if(Id==TEXT("night_over"))
  {
   // LOOP-R7B-20261116: the night's last word. Dale on the walkie when it is in hand on his channel; else the OPS line in the building.
-  // Not on a Story night: Reyes' night is not over at two (LOOP-R7B fix 17 Nov).
-  if(M->Flow&&M->Flow->StoryNight())return false;
   if(M->FieldRadio&&M->FieldRadio->HearsDale()&&!M->FieldRadio->DaleSpeaking()&&!M->FieldRadio->Hailing()&&M->FieldRadio->Message(FdNightOver))return true;
   if(!bInside)return false;
   Say(FdNightOverOps,0,9);
@@ -215,7 +213,6 @@ bool FS47Happenings::FirstBeat(const FString& Id)
  if(Id==TEXT("late_stir"))
  {
   // LOOP-R7B-20261116: for the one who stays up: inside, slow steps across the roof, three and then nothing; outside, the fence.
-  if(M->Flow&&M->Flow->StoryNight())return false; // (not on a Story night)
   if(!bAtSaro||M->World->bDriving)return false;
   const TCHAR* Hint=bInside?TEXT("roof_tick"):TEXT("fence_tap");
   const FVector At=S47SmallHints::AnchorOf(M,Hint);

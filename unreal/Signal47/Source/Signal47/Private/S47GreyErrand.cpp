@@ -791,9 +791,8 @@ void S47GreyErrand::Update(US47Main* M,double Dt)
  FS47FreeformSession* F=Session(M);
  TUniquePtr<FState>& Ptr=State();
  if(Ptr&&Ptr->Main.Get()!=M)Ptr.Reset();
- const bool bStory=M&&M->Flow&&M->Flow->StoryNight();
- // No session, or a Story night: nothing of a round is kept (critic 14 Nov: the next game must not inherit one).
- if(!F||bStory){if(Ptr)Drop(*Ptr,bStory?TEXT("a Story night"):TEXT("no Freeform session"));if(Ptr&&!F)Ptr->Seed=0;return;}
+ // No session: nothing of a round is kept (critic 14 Nov: the next game must not inherit one).
+ if(!F){if(Ptr){Drop(*Ptr,TEXT("no Freeform session"));Ptr->Seed=0;}return;}
  if(!M->Web||!M->Web->IsLoaded()){if(Ptr&&Ptr->bRunning)HideBodies(*Ptr);return;}
  if(!Ptr){Ptr=MakeUnique<FState>();Ptr->Main=M;}
  FState& St=*Ptr;

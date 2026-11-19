@@ -16,7 +16,6 @@
 #include "S47NightTiers.h"
 #include "S47Rhythm.h"
 #include "S47Script.h"
-#include "S47StoryDirector.h"
 #include "S47FieldRadio.h"
 #include "S47Predecessor.h"
 #include "S47Places.h"
@@ -189,7 +188,7 @@ bool FS47Happenings::BeginPlace(const FString& Id,bool bForced,FString& Why)
  const FString Area=M->Web->Area();
  const double Hd=FMath::Fmod(FMath::Max(0.,Clock),86400.)/3600.;
  if(!bForced&&!(Hd>=19.5||Hd<5.5))return No(TEXT("not in the dark"));
- if(!PlaceMayRun(bForced,FS47StoryDirector::Of(M)!=nullptr))return No(TEXT("not on a Story night"));
+ if(!PlaceMayRun(bForced,false))return No(TEXT("not on a Story night"));
  double Px=0,Pz=0;const bool bWhere=PlayerRoad(Px,Pz);
  const FS47EventPlace* P=nullptr;
  if(MissionHeld(Def->Place,F->Director?F->Director->MissionPlaces(FS47FreeformSession::NightOf(Clock)):TArray<FString>(),bForced))return No(TEXT("the planned mission holds its place tonight"));
@@ -468,7 +467,7 @@ void FS47Happenings::StepPlaceMarks()
   }
   // Not found: whoever it belongs to says so on an evening after (19:30 to 01:00, any evening until it is said or the mark is gone), and
   // the place goes on the map as heard of, which points out there by day.
-  if(!S.bFound&&!S.bKnown&&bEars&&PlaceTalkNow(Hn,S.Night,F->Day())&&Now.Id.IsEmpty()&&Paced>=RumorTry&&!FS47StoryDirector::Of(M))
+  if(!S.bFound&&!S.bKnown&&bEars&&PlaceTalkNow(Hn,S.Night,F->Day())&&Now.Id.IsEmpty()&&Paced>=RumorTry)
   {
    RumorTry=Paced+40;S.bKnown=true;
    const FString Named=Spoken(S.Title);
@@ -486,7 +485,7 @@ void FS47Happenings::StepPlaceWords()
 {
  using namespace S47NightPlacesLocal;
  auto* F=M?M->Freeform.Get():nullptr;
- if(!F||!F->RulesLive()||F->InTutorial()||!Now.Id.IsEmpty()||Paced<RumorTry||FS47StoryDirector::Of(M))return;
+ if(!F||!F->RulesLive()||F->InTutorial()||!Now.Id.IsEmpty()||Paced<RumorTry)return;
  if(!(CanHearCb()||(M->FieldRadio.IsValid()&&M->FieldRadio->Owned())))return;
  const double Clock=F->Clock(),Hn=HourOfNight(Clock);
  const int32 Night=FS47FreeformSession::NightOf(Clock);

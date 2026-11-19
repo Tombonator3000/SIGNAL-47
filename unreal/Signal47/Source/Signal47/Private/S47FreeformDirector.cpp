@@ -32,7 +32,6 @@
 #include "S47EventScript.h"
 #include "S47WeekCase.h"
 #include "S47WeekCasePost.h"
-#include "S47StoryDirector.h"
 #include "S47CaseFieldTests.h"
 #include "S47RoomLights.h"
 #include "Misc/CommandLine.h"
@@ -788,9 +787,6 @@ bool FS47FreeformDirector::Eligible(const FString& Id,bool Forced,double At)cons
  if(FS47WeekCase::Holds(M))return false;
  // MISSION-ALDERETE-20261115: nor while a planned scene holds the event place (a small background hint may still come; F10 and tests may).
  if(!Forced&&Missions&&Missions->HoldsSlot()&&!S47SmallHints::Is(Id))return false;
- // STORY-ON-FREEFORM-01 (step 4): nor while a Story night's script runs (false in any other night).
- // STORY steg 6: the start a story beat asks for (StartForStory) is the one that may: the beat itself is the story's script running.
- if(FS47StoryDirector::Holds(M)&&!bForStory)return false;
  // DIRECTOR-MODE-01: nor while the developer flies the director's camera.
  if(S47DirectorCam::On(M)||FS47DevWaves::On(M))return false; // (and the F10 wave shooter, a dev toy)
  const auto* D=Definition(Id);if(!bEnabled||!D||!M||!M->Freeform||!M->Freeform->Active()||!M->Web||!M->Web->IsLoaded()||!Event.IsEmpty()||M->Freeform->Held())return false;
@@ -955,18 +951,6 @@ bool FS47FreeformDirector::Force(const FString& Id)
   UE_LOG(LogS47FreeformDirector,Display,TEXT("S47 reactive Force rejected: enabled=%d definition=%d valid=%d serial=%d inputSerial=%d room=%s age=%.6f left=%d applied=%d near25=%d distance=%.6f inView120=%d inRoom=%d power=%d held=%d active=%d event=%s area=%s loaded=%d ready=%d eligible=%d player=%s camera=%s forward=%s"),bEnabled,Definition(Id)!=nullptr,ReactiveValid(),ReactiveSerial,M&&M->RoomLights?M->RoomLights->InputSerial():-1,*ReactiveRoom,ReactiveAge,bReactiveLeft,bReactiveApplied,Near(At,25),FVector2D::Distance({Pos.X,Pos.Z},{At.X,At.Z}),InView(At,120),M&&M->RoomLights?M->RoomLights->PlayerInRoom(ReactiveRoom):false,M&&M->Freeform?M->Freeform->HasPowerForReactiveLight():false,M&&M->Freeform?M->Freeform->Held():true,M&&M->Freeform?M->Freeform->Active():false,*Event,M&&M->Web?*M->Web->Area():TEXT("missing"),M&&M->Web?M->Web->IsLoaded():false,ReactiveReady(),Eligible(Id,true),*Pos.ToString(),*Cam.ToString(),*Forward.ToString());
  }
  return Good;
-}
-bool FS47FreeformDirector::StartForStory(const FString& Id,FString& Why)
-{
- if(!FS47StoryDirector::Of(M)){Why=TEXT("not a Story night");return false;}
- if(!Definition(Id)){Why=TEXT("no event ")+Id;return false;}
- if(!Event.IsEmpty()){Why=TEXT("event ")+Event+TEXT(" is under way");return false;}
- bForStory=true;
- const bool bStarted=Start(Id,true);
- bForStory=false;
- if(!bStarted){Why=TEXT("the world cannot start it now (area, power, or a panel)");return false;}
- UE_LOG(LogS47FreeformDirector,Display,TEXT("S47: Freeform event %s started for the story"),*Id);
- return true;
 }
 bool FS47FreeformDirector::TestBegin(const FString& Id)
 {
@@ -1307,7 +1291,7 @@ void FS47FreeformDirector::NoteDanger()
 }
 int32 FS47FreeformDirector::DangerTonight() const{return M&&M->Freeform&&DangerNight==FS47FreeformSession::NightOf(M->Freeform->Clock())?DangerCount:0;}
 // FIELD-SOURCES-20261114 trinn 2: the night's cap from director.json; a Story night keeps the one it had (Story is not touched)
-int32 FS47FreeformDirector::PointOutLimit() const{return M&&M->Flow&&M->Flow->StoryNight()?1:M&&M->Rhythm?M->Rhythm->Data().PointOutPerNight:1;}
+int32 FS47FreeformDirector::PointOutLimit() const{return M&&M->Rhythm?M->Rhythm->Data().PointOutPerNight:1;}
 void FS47FreeformDirector::NotePointOut(int32 Night)
 {
  if(Night<=0)return;

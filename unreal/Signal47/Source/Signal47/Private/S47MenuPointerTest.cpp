@@ -1853,7 +1853,6 @@ namespace
    {
     if(M->Mode!=US47Main::EMode::Play) return true;
     if(!M->IsFreeform() || !M->Freeform || !M->Freeform->Active()) return Fail(TEXT("menu started a non-Freeform session"));
-    if(M->Flow->StoryNight()) return Fail(TEXT("NEW GAME must start Freeform without the Story mark"));
     if(FMath::Fmod(M->Freeform->Clock(),86400.)>12*3600) return Fail(TEXT("NEW FREEFORM must still start in the morning"));
     if(M->Freeform->Lethal()!=bLethal || M->Freeform->Day()!=1 || M->Freeform->Jobs().Num()==0 || M->ModalOpen())
      return Fail(TEXT("Freeform consequences, daily work or closed-menu state is incorrect"));

@@ -8,7 +8,6 @@
 #include "S47Main.h"
 #include "S47Props.h"
 #include "S47RoadTerrain.h"
-#include "S47StoryDirector.h"
 #include "S47Three.h"
 #include "S47Timeline.h"
 #include "S47Town.h"
@@ -769,14 +768,7 @@ void S47TownDay::Step(US47Main* M, double Dt)
   const bool bStoop = Sm && !FS47Townsfolk::AwayNow(TEXT("souvenir_man")) && Sm->Target == TEXT("souv.stoop") && Sm->Arrived == Sm->Target && Sm->Path.IsEmpty() && !Sm->bHidden;
   if (Town.bSmokerIn != bStoop) Town.SetPeople(Town.bWomanIn, bStoop);
  }
- // NPC-DAY-FOLLOW-20261109: the bodies drawn by others, by their own plan, never swapped in the player's sight. Not on a Story
- // night (its town is the story's own): there the woman is put back on her bench, as Freeform had her, and nothing is held.
- if (FS47StoryDirector::Of(M))
- {
-  if (BodyShown.Num() && M->TownLayer && M->TownLayer->Town && !M->TownLayer->Town->bWomanIn) M->TownLayer->Town->SetPeople(true, M->TownLayer->Town->bSmokerIn);
-  BodyShown.Reset();
- }
- else
+ // NPC-DAY-FOLLOW-20261109: the bodies drawn by others, by their own plan, never swapped in the player's sight.
  {
   for (const FBody& B : Bodies)
   {
@@ -1088,7 +1080,7 @@ bool S47TownDay::SelfTest(TArray<FString>& Lines)
   Check(bWeather && bDry && bWet, TEXT("the bench woman is on her bench on a dry evening and at home in a shower or blowing sand (both seen in these seeds)"));
   Check(HeldShow(true, false, true) && !HeldShow(false, true, true) && !HeldShow(true, false, false) && HeldShow(false, true, false),
    TEXT("a body is never swapped in the player's sight: seen, it stays as it was; unseen, it goes by the plan"));
-  // Story nights: nothing of this runs there (Step, with FS47StoryDirector::Of, resets it), and out of the day nobody is held.
+  // Out of the day nobody is held.
   bool bIgnored = false;
   Check(FString(Bodies[0].Who) == TEXT("mesa_waitress") && (bActive || (!Present(TEXT("earl"), bIgnored) && Counter() == TEXT("waitress"))),
    TEXT("out of a running Freeform day (Story, -S47TownDayOff) the bodies and the Mesa's counter keep their own rule"));

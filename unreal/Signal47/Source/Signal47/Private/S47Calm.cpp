@@ -10,7 +10,6 @@
 #include "S47Rhythm.h"
 #include "S47Script.h"
 #include "S47ScriptPlayer.h"
-#include "S47StoryDirector.h"
 #include "S47Taken.h"
 #include "S47Three.h"
 #include "S47TubeFlicker.h"
@@ -123,8 +122,7 @@ void FS47Calm::Step(double Dt)
 	// PLAY-31-34 (14 Nov): Dale's dry word, the evening after the day shift put in a new tube for one that burned out (once; on the
 	// walkie when it can be heard; not on a Story night, not over a panel or anything the Director holds). LOOP-R13B-20261117: not while
 	// his bench is empty before the big night (FS47FieldRadio::DaleSilent): the remark waits.
-	const bool bStory = FS47StoryDirector::Of(M) != nullptr;
-	if (!bStory && F->TubeRemarkDue(F->Day()) && !bDriving && TubeRemarkHour(NightHourOf(Clock)) && M->T >= NextTry
+	if (F->TubeRemarkDue(F->Day()) && !bDriving && TubeRemarkHour(NightHourOf(Clock)) && M->T >= NextTry
 		&& M->FieldRadio && DaleMayRemark(M->FieldRadio->HearsDaleNow(), M->FieldRadio->Hailing(), M->FieldRadio->DaleSpeaking(), M->FieldRadio->PresenceLevel(), F->Taken && F->Taken->Busy())
 		&& !F->Held() && !M->ModalOpen() && !M->OneAtATime())
 	{
@@ -154,7 +152,7 @@ void FS47Calm::Step(double Dt)
 		const TArray<int32> Next = F->NextTubes(1);
 		const bool bLeft = Next.Num() > 0 && M->Web && Next[0] < M->Web->TubeCount(); // (the scene has tubes 0 to 3: 2 and 3 can go)
 		const bool bHere = M->Player && US47Audio::InControlRoom(S47Three::ToThree(M->Player->EyeUE()));
-		if (LastTubeNight != Night && TubeWearMay(F->Day(), F->WornTubeCount(), bLeft, bHere, bStory))
+		if (LastTubeNight != Night && TubeWearMay(F->Day(), F->WornTubeCount(), bLeft, bHere, false))
 		{
 			LastTubeNight = Night; // asked once a night: its odds are the night's
 			FString Why;

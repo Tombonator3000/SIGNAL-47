@@ -5,7 +5,6 @@
 #include "S47DirectorCam.h"
 #include "S47DevWaves.h"
 #include "S47InvasionArenas.h"
-#include "S47StoryDirector.h"
 #include "S47NightLog.h"
 #include "S47RoomDecor.h"
 #include "S47EastWing.h"
@@ -962,7 +961,7 @@ void US47Flow::RequestNewFreeform(bool bStory)
   UE_LOG(LogS47Flow,Display,TEXT("S47: Freeform consequences selected: %s"),bLethal?TEXT("reload"):TEXT("local recovery"));
   M->UI->Close();
   auto Start = [this,bLethal,bStory](int32 Id,bool bReplace)
-  { FStart S; S.CaseId=Id; S.bReplaceCase=bReplace; S.bFreeform=true; S.bLethal=bLethal; S.bStoryNight=bStory; StartGame(S); };
+  { FStart S; S.CaseId=Id; S.bReplaceCase=bReplace; S.bFreeform=true; S.bLethal=bLethal; StartGame(S); };
   // SAVE-SAFETY-20261116: a case of only Story saves is free for Freeform (its saves are archived at the first save, never deleted)
   const int32 Free = Saves.FreeFreeformCase();
   if (Free && !Saves.List(Free).Num()) { Start(Free,false); return; }
@@ -1041,7 +1040,7 @@ void US47Flow::StartGame(const FStart& O)
  Journal.Load(S47J::Obj(O.State,TEXT("journal")));
  if(M->UI)M->UI->NbTab=TEXT("tasks");
  M->SessionMode = bFreeform ? ES47SessionMode::Freeform : ES47SessionMode::Story;
- bStoryNight = bFreeform && (O.State ? S47J::Obj(O.State,TEXT("storyDirector")).IsValid() : O.bStoryNight);
+ // G2-20261119: NEW STORY (a Freeform session marked as Story) is gone; a save's storyDirector field is read as nothing.
  // The shared world is built before mode selection. Apply its farm layout before
  // any restored truck/player pose is tested against the area's ground.
  S47FarmWorld::Reconcile(M);
@@ -1160,14 +1159,12 @@ void US47Flow::StartGame(const FStart& O)
    FString At=S47J::Str(O.State,TEXT("truck"),TEXT("saro"));if(At!=TEXT("saro")&&At!=TEXT("motel")&&At!=TEXT("station01")&&At!=TEXT("diner"))At=TEXT("saro");
    M->World->PlaceTruck(At,S47J::Obj(O.State,TEXT("truckPose")));
   }
-  M->Freeform->Begin(S47J::Obj(O.State,TEXT("freeform")),O.bLethal,bStoryNight&&!O.State.IsValid());
+  M->Freeform->Begin(S47J::Obj(O.State,TEXT("freeform")),O.bLethal);
   if (M->Night && M->Night->Flashlight) M->Night->Flashlight->bHave=true;
   // A new operator arrives on foot at the visitor entrance, the station shut and the Jeep in its garage.
   // Tom 5 Nov. Saves and tests written for the old start keep theirs. JOURNEY-MAILBOX-20261117: the normal journey (-S47NormalJourney)
   // now takes the real player's start (mailbox, station locked and dark, Jeep shut in its garage); its stage 5 checks exactly that.
-  // Story's one night starts with the station open and the Jeep on its pad, as the normal journey does (no mailbox start); the player
-  // drives it up from Caliche (FS47StoryDirector::BeginDrive, below).
-  if(!O.State.IsValid()&&!bStoryNight&&(!bDevRun||FParse::Param(FCommandLine::Get(),TEXT("S47GarageStartTest"))||FParse::Param(FCommandLine::Get(),TEXT("S47FirstStartTest"))||FParse::Param(FCommandLine::Get(),TEXT("S47RescueJourneyTest"))))
+  if(!O.State.IsValid()&&(!bDevRun||FParse::Param(FCommandLine::Get(),TEXT("S47GarageStartTest"))||FParse::Param(FCommandLine::Get(),TEXT("S47FirstStartTest"))||FParse::Param(FCommandLine::Get(),TEXT("S47RescueJourneyTest"))))
   {
    auto Pose=S47J::New();S47J::Set(Pose,TEXT("at"),TEXT("saro"));S47J::Set(Pose,TEXT("x"),35.4);S47J::Set(Pose,TEXT("y"),0.);S47J::Set(Pose,TEXT("z"),-.4);S47J::Set(Pose,TEXT("h"),UE_DOUBLE_PI);
    if(M->World)M->World->PlaceTruck(TEXT("saro"),Pose);
@@ -1206,16 +1203,6 @@ void US47Flow::StartGame(const FStart& O)
    else if(M->Player)M->Player->Place(-9.5,5.7,-UE_DOUBLE_PI/2);
   }
  }
- // STORY-ON-FREEFORM-01 (step 3): the story director runs only on a Story night; any other start stops it.
- if (bFreeform && bStoryNight && M->Freeform)
- {
-  if(!M->StoryDirector)M->StoryDirector=MakeShared<FS47StoryDirector>(M);
-  M->StoryDirector->Begin(S47J::Obj(O.State,TEXT("storyDirector")));
-  // STORY-DRIVE-20261112 (Tom 12 Nov): a new Story night begins in the truck on the highway, driving north to SARO (the old Story's
-  // opening), on Freeform's own trip; the evening act's evening_drive follows it to the handover. A Continue resumes where it was saved.
-  if(!O.State.IsValid())FS47StoryDirector::BeginDrive(M);
- }
- else if (M->StoryDirector) M->StoryDirector->Stop();
  // New Freeform operators collect the camera physically. Every legacy Freeform
  // save had the automatic grant, so absence of this new field preserves that right.
  if (bFreeform && M->FieldCamera)
@@ -1329,7 +1316,6 @@ void US47Flow::LeavePlay()
 
 void US47Flow::ToTitle()
 {
- if (StoryEnding.IsValid()) { StoryEnding->Dispose(); StoryEnding.Reset(); } // STORY steg 6: a Story night's end cards
  FS47DevWaves::PlayNow(false); // D76-MENU: a WAVES (DEV) wish not yet met ends with the night
 	if (M->HighwayUfo) M->HighwayUfo->Stop();
 	if (M->Freeform) M->Freeform->Stop();
@@ -1438,95 +1424,6 @@ void US47Flow::Finale()
 			});
 		});
 	});
-}
-
-bool US47Flow::CompleteStoryNight()
-{
- // STORY steg 6: as CompleteStoryTitle, for the new Story (a Freeform session marked as Story) at its end; never a developer's run.
- if(!M || !M->IsFreeform() || !bStoryNight || bDevRun || CaseId<1 || M->Mode!=EMode::End) return false;
- const bool Saved=Saves.MarkStoryCompleted();
- UE_LOG(LogS47Flow,Display,TEXT("S47: story night completion reward %s"),Saved?TEXT("retained"):TEXT("write failed; will not overwrite unknown profile data"));
- return Saved;
-}
-
-void US47Flow::StoryNightEnd()
-{
- // STORY steg 6 (SC13, the old Story's end: Reyes' night is over and Reyes with it; Freeform takes place after). The night stops as
- // Finale stops it, the screen goes black, and the old Story's end cards play: the title, the credits and the 1947 photograph.
- if(!M || !M->IsFreeform() || !bStoryNight || M->Mode!=EMode::Play)
- {
-  UE_LOG(LogS47Flow,Display,TEXT("S47: story night end left out: not a Story night in play"));
-  return;
- }
- M->Mode = EMode::End;
- if (M->FieldCamera) M->FieldCamera->Raise(false);
- M->UI->Viewfinder(false);
- if (M->Player) M->Player->SetActive(false);
- APlayerController* PC = M->Hud ? M->Hud->GetOwningPlayerController() : nullptr;
- if (PC) PC->FlushPressedKeys();
- M->UI->Close(true);
- M->UI->ClearToasts();
- M->UI->Objective(FString());
- M->UI->Examine(FString());
- M->UI->ClockSeconds(FString());
- if (M->World) M->World->StopDriving();
- if (M->Audio) M->Audio->CabRadio(FString());
- if (M->CB) M->CB->Stop();
- if (M->Audio) M->Audio->StopPhoneCalls();
- if (M->Radio) M->Radio->Reset(0);
- if (M->Audio) M->Audio->Silence(false);
- if (M->Score) M->Score->Stop();
- // Nothing of the night goes on under the cards: Freeform's session and the story's director stop here (ToTitle stops them again).
- if (M->Freeform) M->Freeform->Stop();
- if (M->StoryDirector) M->StoryDirector->Stop();
- if (StoryEnding.IsValid()) StoryEnding->Dispose();
- StoryEnding = SNew(SS47Ending).BoughtSfx(M->Audio && M->Audio->BoughtSfx()).LargeText(M->UI && M->UI->bLargeText);
- if (GEngine && GEngine->GameViewport) GEngine->GameViewport->AddViewportWidgetContent(StoryEnding.ToSharedRef(), 90);
- if (PC)
- {
-  FInputModeUIOnly Mode;
-  Mode.SetLockMouseToViewportBehavior(EMouseLockMode::DoNotLock);
-  Mode.SetWidgetToFocus(StoryEnding);
-  PC->SetInputMode(Mode);
-  PC->bShowMouseCursor = true;
- }
- StoryEnding->Black(true, 1400);
- if (M->Audio)
- {
-  FS47Sound O; O.DestNode = M->Audio->Music; O.Gain = 0.9f;
-  M->Audio->LoopSfx(TEXT("music"), TEXT("titleMusic"), O);
- }
- UE_LOG(LogS47Flow, Display, TEXT("S47: story night ending title"));
- TWeakObjectPtr<US47Flow> Self = this;
- TWeakPtr<SS47Ending> WeakEnd = StoryEnding;
- // The cards' own timers (SS47Ending), in the order Finale has them.
- StoryEnding->Title([Self, WeakEnd]
- {
-  const TSharedPtr<SS47Ending> Ending = WeakEnd.Pin();
-  if (!Self.IsValid() || !Self->M || Self->M->Mode != EMode::End || !Ending.IsValid() || Ending->Disposed()) return;
-  UE_LOG(LogS47Flow, Display, TEXT("S47: story night ending credits"));
-  Ending->Credits([Self, WeakEnd]
-  {
-   const TSharedPtr<SS47Ending> CreditsEnd = WeakEnd.Pin();
-   if (!Self.IsValid() || !Self->M || Self->M->Mode != EMode::End || !CreditsEnd.IsValid() || CreditsEnd->Disposed()) return;
-   Self->StopMusic(2.5f);
-   UE_LOG(LogS47Flow, Display, TEXT("S47: story night ending photograph"));
-   // The old Story's last image, drawn from the art alone (SS47Ending::Photo1947).
-   CreditsEnd->Photo(SS47Ending::Photo1947(), [Self]
-   {
-    if (Self.IsValid() && Self->M && Self->M->Audio)
-    {
-     FS47Sound O; O.Gain = 0.9f; Self->M->Audio->Sfx(TEXT("paper0"), O);
-    }
-   }, [Self, WeakEnd]
-   {
-    const TSharedPtr<SS47Ending> PhotoEnd = WeakEnd.Pin();
-    if (!Self.IsValid() || !Self->M || Self->M->Mode != EMode::End || !PhotoEnd.IsValid() || PhotoEnd->Disposed()) return;
-    Self->CompleteStoryNight();
-    Self->ToTitle();
-   });
-  });
- });
 }
 
 // ---------- pause and the settings ----------
@@ -1766,7 +1663,7 @@ FS47PauseOpts US47Flow::PauseStatus(FS47PauseOpts O) const
 {
 	// the strip's lines: the chapter, the clock and the place, the case and when it was last saved
 	AS47Story* S = M->Story;
-	O.Chapter = M->IsFreeform() && M->Freeform ? FString::Printf(TEXT("%s / DAY %d"), bStoryNight ? TEXT("STORY") : TEXT("FREEFORM"), M->Freeform->Day()) : S ? S->ChapterTitle() : FString();
+	O.Chapter = M->IsFreeform() && M->Freeform ? FString::Printf(TEXT("%s / DAY %d"), TEXT("FREEFORM"), M->Freeform->Day()) : S ? S->ChapterTitle() : FString();
 	O.Clock = S ? FMath::Fmod(S->Clock()+86400.,86400.) : -1;
 	if (M->Evening && M->Evening->Commute()) O.Clock=-1;
 	O.Place = PlaceName();
@@ -2214,7 +2111,7 @@ S47J::FObj US47Flow::GameState()
 	else State->RemoveField(TEXT("freeformCameraOwned"));
 	if (M->HighwayUfo) S47J::Set(State,TEXT("highwayUfo"),M->HighwayUfo->Save());
 	if (M->IsFreeform() && M->Freeform) S47J::Set(State,TEXT("freeform"),M->Freeform->Save()); else State->RemoveField(TEXT("freeform"));
-	if (M->IsFreeform() && bStoryNight) { S47J::FObj D=M->StoryDirector?M->StoryDirector->Save():S47J::FObj(); if(!D.IsValid()) D=S47J::New(); S47J::Set(D,TEXT("v"),1); S47J::Set(State,TEXT("storyDirector"),D); } else State->RemoveField(TEXT("storyDirector"));
+	State->RemoveField(TEXT("storyDirector")); // G2-20261119: NEW STORY's director is gone; an old save's field is not carried on
 	S47J::Set(State,TEXT("journal"),Journal.Save());
 	S47J::Set(State,TEXT("timelineVersion"),M->Story && M->Story->bEveningTimeline ? 2 : 1);
 	if (M->Evening && M->Evening->Enabled()) S47J::Set(State,TEXT("evening"),M->Evening->Save());
@@ -2275,7 +2172,7 @@ TOptional<FS47SaveMeta> US47Flow::WriteSave(const FString& Kind, int32 Slot, FSt
 	const S47J::FObj State = GameState();
 	const bool bPrologue = S47J::Str(State, TEXT("checkpoint")) == TEXT("residual");
 	FS47SaveCard Card;
-	Card.Chapter = M->IsFreeform() && M->Freeform ? FString::Printf(TEXT("%s / DAY %d"), bStoryNight ? TEXT("STORY") : TEXT("FREEFORM"), M->Freeform->Day()) : M->Story ? M->Story->ChapterTitle() : FString();
+	Card.Chapter = M->IsFreeform() && M->Freeform ? FString::Printf(TEXT("%s / DAY %d"), TEXT("FREEFORM"), M->Freeform->Day()) : M->Story ? M->Story->ChapterTitle() : FString();
 	Card.Place = PlaceName();
 	Card.Clock = M->Evening && M->Evening->Commute() ? FString(TEXT("Late afternoon")) : bPrologue ? FString(M->Story && M->Story->bEveningTimeline ? TEXT("00:13") : TEXT("02:13")) : S47Text::ClockText(M->Story ? M->Story->Clock() : 0, false);
 	Card.Playtime = M->Playtime;

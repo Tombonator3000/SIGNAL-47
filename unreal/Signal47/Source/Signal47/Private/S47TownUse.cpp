@@ -20,7 +20,6 @@
 #include "S47Outfit.h"
 #include "S47RoomDecor.h"
 #include "S47Three.h"
-#include "S47StoryDirector.h"
 #include "S47TownDay.h"
 #include "S47Townsfolk.h"
 #include "S47Visitors.h"
@@ -723,7 +722,7 @@ void FS47TownUse::OpenFeed()
 	}
 	Rows.Add(S47Kit::Paper(TEXT("CALICHE FEED & SEED, painted over the dock as it always was; the hardware counter came in from the closed store on the Plaza. Range cubes on a pallet, salt blocks stacked like bricks, rolls of wire, canning jars by the case, a pegboard of gloves and flagging, sacks of plaster by the door. The man behind the counter writes every sale in a receipt book with a carpenter's pencil and asks after the weather out your way.")));
 	// NPC-DAY-FOLLOW-20261109: Eloy Baca's noon in town (S47TownDay::EloyAt), unless he is gone or it is a Story night.
-	if (M->Freeform->Visitors && !M->Freeform->Visitors->BacaGone() && !FS47StoryDirector::Of(M) && S47TownDay::EloyAt(Hour()) == TEXT("feed"))
+	if (M->Freeform->Visitors && !M->Freeform->Visitors->BacaGone() && S47TownDay::EloyAt(Hour()) == TEXT("feed"))
 	{
 		Rows.Add(S47Kit::Text(TEXT("An old man in a pressed shirt at the end of the counter, a sack of range cubes on his shoulder, arguing the price. Eloy Baca, from under the east rim.")));
 		const TSharedPtr<FS47Visitors> Visitors = M->Freeform->Visitors;
