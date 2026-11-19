@@ -1,5 +1,6 @@
 #pragma once
 #include "CoreMinimal.h"
+#include "S47Neon.h"
 class AS47Web;
 class UStaticMeshComponent;
 class UStaticMesh;
@@ -43,6 +44,8 @@ private:
  TArray<FGlow> Glows;
  TWeakObjectPtr<UStaticMeshComponent> NeonSign;
  TArray<TWeakObjectPtr<URectLightComponent>> NeonSpill;
+ // NEON-20261119: the sign's halo (its rect lights are the spill); the letters are one slot, so the whole sign is a worn tube
+ S47Neon::FSign NeonHalo;
  struct FFloor { double MinX,MaxX,MinZ,MaxZ,Y; };
  static TArray<FFloor> Floors;
  static TWeakObjectPtr<UStaticMeshComponent> PhotoSignComponent;

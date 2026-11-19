@@ -22,6 +22,7 @@
 #include "S47VehicleViews.h"
 #include "S47NotebookViews.h"
 #include "S47TownRemodel.h"
+#include "S47Neon.h"
 #include "S47Startup.h"
 #include "S47Props.h"
 #include "S47SaroArrival.h"
@@ -862,6 +863,7 @@ void AS47Web::BeginPlay()
 	S47BeginNotebookViews(this); // NOTEBOOK-VIEWS-20261118: -S47NotebookViews
 	S47BeginTownRemodelViews(this); // TOWN-REMODEL-20261118: -S47TownRemodelViews
 	S47BeginTownRemodelTest(this); // TOWN-REMODEL-20261118: -S47TownRemodelTest
+	S47Neon::BeginViews(this); // NEON-20261119: -S47NeonViews
 	BeginMotelV2Route();
 	BeginCalicheHomesContract();
 	StartCinemaPostersContract();

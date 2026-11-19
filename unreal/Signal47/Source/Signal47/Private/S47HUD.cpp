@@ -82,6 +82,7 @@
 #include "S47TownSites.h"
 #include "S47CalicheNewHomes.h"
 #include "S47TownRemodel.h"
+#include "S47Neon.h"
 #include "S47TownUse.h"
 #include "S47Townsfolk.h"
 #include "S47Visitors.h"
@@ -379,6 +380,7 @@ void AS47HUD::Start()
 		bOk &= FS47RadioTips::SelfTest(Lines);
 		bOk &= S47GroundEdits::SelfTest(Lines);
 		bOk &= S47TownSites::SelfTest(Lines) & FS47TownUse::SelfTest(Lines) & FS47Townsfolk::SelfTest(Lines) & FS47Visitors::SelfTest(Lines) & FS47MotelNight::SelfTest(Lines); // (M4: the temporary boxes, Caliche's counters and its regulars)
+		bOk &= S47Neon::SelfTest(Lines); // (NEON-20261119: the tubes' shimmer, stutter and dropout stay rare and in range; off is as before)
 		bOk &= S47TownRemodel::SelfTest(Lines); // (TOWN-REMODEL-20261118: the four rebuilt buildings' frames, each contract that is there through the walk rules, what stands)
 		bOk &= S47CalicheNewHomes::SelfTest(Lines); // (CALICHE-HOMES: no house in the road or in another, a home for each of the town's people)
 		bOk &= FS47Openings::SelfTest(Lines);

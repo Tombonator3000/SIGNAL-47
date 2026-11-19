@@ -57,6 +57,7 @@
 #include "S47Chapter6.h"
 #include "SS47Widgets.h"
 #include "S47TownLayer.h"
+#include "S47Diner.h"
 #include "S47MotelTv.h"
 #include "S47Seen.h"
 #include "S47Web.h"
@@ -204,6 +205,8 @@ void US47Main::Step(double Dt)
 			: !(FS47TvProgramme::ForcedOnAir() || FS47TvProgramme::OnAir(TvClock));
 	}
 	if (!bFree && Mode == EMode::Play && TownLayer) TownLayer->WorldStep(Dt);
+	// NEON-20261119: Freeform does not run the town layer's step (the diner's Update is Story's): the diner's neon goes on here
+	if (bFree && Mode == EMode::Play && TownLayer && TownLayer->Diner && Web) TownLayer->Diner->NeonStep(this->T, Web->Area() == TEXT("diner") || Web->Area() == TEXT("road"));
 	// MOTEL-REAL-20261108: in Freeform the town layer's world step does not run, so the motel office's set never got past the
 	// first frame it was painted with. Its picture (the late programme, or the test card and its snow) and its sound go on here;
 	// none of the story's television event (bOk false). -S47MotelTvFrozen: as before, for a picture before and after.
