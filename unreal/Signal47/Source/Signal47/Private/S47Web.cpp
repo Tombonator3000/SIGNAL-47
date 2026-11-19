@@ -37,7 +37,6 @@
 #include "S47Fleet.h"
 #include "S47TownBuildings.h"
 #include "S47CalicheHomes.h"
-#include "S47CinemaPosters.h"
 #include "S47MotelV2.h"
 #include "S47ExteriorLightTest.h"
 #include "S47SubstationLiveTest.h"
@@ -865,7 +864,6 @@ void AS47Web::BeginPlay()
 	S47Neon::BeginViews(this); // NEON-20261119: -S47NeonViews
 	BeginMotelV2Route();
 	BeginCalicheHomesContract();
-	StartCinemaPostersContract();
 	StartFarmAccessContract();
 	S47BeginRadioWomanContract(this);
 	UE_LOG(LogS47Web, Display, TEXT("S47: web world ready, %s"), *Summary());
@@ -932,16 +930,6 @@ FVector AS47Web::WorldUE(int32 I) const
 
 // ---------- areas ----------
 
-bool AS47Web::AuditCinemaPosters(TArray<FString>& Lines) const
-{
- return CinemaPosters && CinemaPosters->Audit(Lines);
-}
-
-TSharedPtr<FJsonObject> AS47Web::CinemaPostersReadback() const
-{
- return CinemaPosters ? CinemaPosters->Readback() : nullptr;
-}
-
 void AS47Web::Enter(const FString& Area)
 {
 	if (CurrentArea != Area) bSkyCaptured = false;
@@ -967,7 +955,6 @@ void AS47Web::Enter(const FString& Area)
 	if (SaroSite) SaroSite->Update();
 	if (TownBuildings) TownBuildings->Update();
 	if (CalicheHomes) CalicheHomes->Update();
-	if (CinemaPosters) CinemaPosters->Update();
 	if (MotelV2) MotelV2->Update();
 	// Enter may be synchronous during Continue; a sampled bRestoring edge is insufficient.
 	if (RadioWoman) RadioWoman->InvalidateAreaEpoch();
@@ -1826,7 +1813,6 @@ void AS47Web::Tick(float Dt)
 	if (SaroSite) SaroSite->Update();
 	if (TownBuildings) TownBuildings->Update();
 	if (CalicheHomes) CalicheHomes->Update();
-	if (CinemaPosters) CinemaPosters->Update();
 	if (MotelV2) MotelV2->Update();
 	// Story already updates this adapter in TownLayer::WorldStep.
 	if (const auto* Main = US47Main::Get(this); Main && Main->IsFreeform()) S47CalicheAccess::Update();

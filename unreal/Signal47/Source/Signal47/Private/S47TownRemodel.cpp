@@ -59,9 +59,6 @@
 
 DEFINE_LOG_CATEGORY_STATIC(LogS47TownRemodel, Log, All);
 
-static TAutoConsoleVariable<FString> CVarTownRemodel(TEXT("s47.TownRemodel"), TEXT(""),
- TEXT("TOWN-REMODEL-20261118: which rebuilt Caliche buildings stand: a list of cinema,radio,feed,sheriff, or all. Read when the town is built: set it on the command line (-S47TownRemodel=) or in [ConsoleVariables] of Engine.ini. Empty (default): the old buildings."));
-
 // A contract gives each fixture's real output (a 2x4 troffer 2600 lm, a can 700). The game's interiors are exposed for far less (the
 // old lobby and studio had 650 lm between them; a room in S47CalicheAccess has one 650 lm lamp): the same share of every fixture.
 static TAutoConsoleVariable<float> CVarTownRemodelLight(TEXT("s47.TownRemodelLight"), .1f,
@@ -812,7 +809,7 @@ namespace
   const FS47WebNode* PN = W->Node(Parent);
   USceneComponent* ParentComp = PN ? PN->Comp.Get() : nullptr;
   if (!ParentComp) { B.Why = TEXT("no town group in this world"); return false; }
-  // Every part first: one that does not load leaves the old building standing, whole.
+  // Every part first: one that does not load leaves the room to S47CalicheAccess, whole.
   TMap<FString, UStaticMesh*> Meshes;
   for (const FPart& Pt : P.Parts)
   {
@@ -1081,8 +1078,8 @@ namespace
   }
   for (FDoorRt& Dr : B.Doors) SyncDoor(B, Dr);
 
-  // ---- the Plaza's two poster prints (defect 1 of the look lift): FS47CinemaPosters binds to the old shell, which is not built when
-  // the cinema stands; the same two prints (its plane and materials) hang in the new cases on the contract's anchors.
+  // ---- the Plaza's two poster prints (defect 1 of the look lift): the old FS47CinemaPosters' plane and materials
+  // (/Game/Signal47/Art/CinemaPosters) hang in the new cases on the contract's anchors.
   if (P.Id == TEXT("cinema"))
   {
    UStaticMesh* Plane = LoadObject<UStaticMesh>(nullptr, TEXT("/Game/Signal47/Art/CinemaPosters/SM_CinemaPosterPlane.SM_CinemaPosterPlane"), nullptr, LOAD_NoWarn | LOAD_Quiet);
@@ -1100,7 +1097,7 @@ namespace
     C->RegisterComponent();
     C->SetWorldLocation(S47Three::ToUE(P.World(A->At.X + A->NX * .004, A->At.Y + A->NY * .004, A->At.Z)));
     C->SetWorldRotation(FRotationMatrix::MakeFromXY(FVector::CrossProduct(Down, N), Down).Rotator());
-    // (the prints are 2:3, 1.61 m high as FS47CinemaPosters has them; never wider than the case)
+    // (the prints are 2:3, 1.61 m high as the old posters had them; never wider than the case)
     const double H = FMath::Min(1.61, A->H), Wd = FMath::Min(H * 2. / 3., A->W);
     C->SetWorldScale3D(FVector(Wd, H, 1));
     W->AdoptNode(C, Parent, FString(TEXT("town-remodel:poster:")) + Pr[0]);
@@ -1672,19 +1669,13 @@ namespace
    }
  }
 
+ // REFACTOR-C-20261119 (Tom 19 Nov: «Fjern de gamle byggene»): all four stand, always. The switch back to the old buildings
+ // (-S47TownRemodelOff, s47.TownRemodel, -S47TownRemodel=<list>) and their TB2 parts are gone; a building whose contract or
+ // meshes fail still leaves its room to S47CalicheAccess and says so.
  TSet<FString> Asked()
  {
   TSet<FString> Out;
-  if (FParse::Param(FCommandLine::Get(), TEXT("S47TownRemodelOff"))) return Out;
-  FString List;
-  if (!FParse::Value(FCommandLine::Get(), TEXT("S47TownRemodel="), List, false)) List = CVarTownRemodel.GetValueOnAnyThread();
-  TArray<FString> Names; List.ParseIntoArray(Names, TEXT(","));
-  for (FString N : Names)
-  {
-   N = N.TrimStartAndEnd().ToLower();
-   if (N == TEXT("all") || N == TEXT("1")) for (const FString& Id : Ids()) Out.Add(Id);
-   else if (Ids().Contains(N)) Out.Add(N);
-  }
+  for (const FString& Id : Ids()) Out.Add(Id);
   return Out;
  }
 }
@@ -1757,13 +1748,13 @@ void Init(US47Main* M)
   FBuilt& B = Built.Add(Id);
   bool bMissing = false;
   TArray<FString> Fails;
-  if (!B.Plan.Load(Id, B.Why, bMissing, bForce)) { UE_LOG(LogS47TownRemodel, Warning, TEXT("S47: town remodel %s asked for, the old building stays: %s"), *Id, *B.Why); continue; }
+  if (!B.Plan.Load(Id, B.Why, bMissing, bForce)) { UE_LOG(LogS47TownRemodel, Warning, TEXT("S47: town remodel %s does not stand, its room is S47CalicheAccess's plain one: %s"), *Id, *B.Why); continue; }
   B.Plan.Check(Fails);
   for (const FString& F : Fails) UE_LOG(LogS47TownRemodel, Warning, TEXT("S47: town remodel %s contract %s: %s"), *Id, *B.Plan.Revision, *F);
   if (!Fails.IsEmpty() && (!bForce || !B.Plan.MainDoor()))
-  { B.Why = FString::Printf(TEXT("its contract fails %d rules (the first: %s)"), Fails.Num(), *Fails[0]); UE_LOG(LogS47TownRemodel, Warning, TEXT("S47: town remodel %s asked for, the old building stays: %s"), *Id, *B.Why); continue; }
+  { B.Why = FString::Printf(TEXT("its contract fails %d rules (the first: %s)"), Fails.Num(), *Fails[0]); UE_LOG(LogS47TownRemodel, Warning, TEXT("S47: town remodel %s does not stand, its room is S47CalicheAccess's plain one: %s"), *Id, *B.Why); continue; }
   B.bOn = Stand(M, B);
-  if (!B.bOn) UE_LOG(LogS47TownRemodel, Warning, TEXT("S47: town remodel %s asked for, the old building stays: %s"), *Id, *B.Why);
+  if (!B.bOn) UE_LOG(LogS47TownRemodel, Warning, TEXT("S47: town remodel %s does not stand, its room is S47CalicheAccess's plain one: %s"), *Id, *B.Why);
  }
  S47TownDay::Reseat();
  if (FS47Town* Town = M->TownLayer ? M->TownLayer->Town.Get() : nullptr) Town->RePlaceCar();
@@ -1901,7 +1892,7 @@ bool WorldTest(US47Main* M, TArray<FString>& Lines)
  const auto Check = [&](bool bOk, const FString& What) { ++Checks; if (!bOk) { ++Bad; Lines.Add(TEXT("FAIL town remodel test: ") + What); } };
  if (!M || !M->Player || !M->Web || !M->World) { Lines.Add(TEXT("FAIL town remodel test: no world")); return false; }
  AS47Walker* Pl = M->Player.Get();
- Check(!Asked().IsEmpty(), TEXT("no building asked for (-S47TownRemodel=)"));
+ Check(Asked().Num() == Ids().Num(), TEXT("all four buildings asked for"));
  for (const FString& Id : Asked()) { const FBuilt* B = Find(Id); Check(B && B->bOn, FString::Printf(TEXT("%s asked for and does not stand: %s"), *Id, B ? *B->Why : TEXT("not read"))); }
  // The walker put down at a point of a floor: there, and on that floor.
  const auto Stands = [&](const FPlan& P, double BX, double BY, double BZ, const FString& What)
@@ -2316,7 +2307,7 @@ bool SelfTest(TArray<FString>& Lines)
    const bool bFloor = Dr && FloorAt(B.Plan.Root.X + Dr->X - B.Plan.Front * .8, B.Plan.Root.Z - Dr->Y, B.Plan.Root.Y, Y) && FMath::Abs(Y - (B.Plan.Root.Y + Dr->Floor)) < .01;
    Check(bRoom && bFloor, FString::Printf(TEXT("%s stands: its room and main door answer in S47CalicheAccess as %s, its floor is under the feet inside the door"), *Pair.Key, B.Plan.D->Access));
   }
-  else Lines.Add(FString::Printf(TEXT("SKIP town remodel: %s asked for, the old building stands (%s)"), *Pair.Key, *B.Why));
+  else Lines.Add(FString::Printf(TEXT("SKIP town remodel: %s does not stand (%s)"), *Pair.Key, *B.Why));
  }
  return bAll;
 }

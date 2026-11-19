@@ -47,17 +47,18 @@ void FS47Diner::BindAuthoredLighting()
 			if (Kind <= 2) SignComp = C;
 		}
 	};
+	// The old kit's parts that stay (prop:mesa*): the neon sign's red and cyan glow. (REFACTOR-C-20261119: the old kit's tubes and
+	// pendants went with its interior and fixtures; V2's below are the diner's only ones.)
 	Group.Traverse([this, &Bind](FS47Obj O) {
 		const FS47WebNode* N = M->Web->Node(O.I);
 		Bind(N && N->Name.StartsWith(TEXT("prop:mesa")) ? Cast<UStaticMeshComponent>(N->Comp.Get()) : nullptr);
 	});
-	// MESA-DINER-V2-20261115: V2's tube diffusers under its ceiling (S47MesaDinerV2::Apply) glow with today's tubes.
-	if (M->Web->MesaDinerV2())
+	// MESA-DINER-V2-20261115: V2's tube diffusers under its ceiling (S47MesaDinerV2::Apply) glow with the tubes' slots.
 	{
 		TArray<UStaticMeshComponent*> Comps; M->Web->GetComponents(Comps);
 		for (UStaticMeshComponent* C : Comps) if (C->GetName().StartsWith(TEXT("MesaDinerV2_TubeDiffuser"))) Bind(C);
-		// MESA-DINER-V2-DRESSING: its milk-glass pendants, plafonds, jukebox uprights and D02 lamp (M_Mesa_PendantGlow) glow as today's
-		// pendants do, on today's warm pendant slot; no new light sources (the tubes and the hatch strip light the rooms)
+		// MESA-DINER-V2-DRESSING: its milk-glass pendants, plafonds, jukebox uprights and D02 lamp (M_Mesa_PendantGlow) glow on the
+		// warm pendant slot; no new light sources (the tubes and the hatch strip light the rooms)
 		for (UStaticMeshComponent* C : Comps) if (C->GetName().StartsWith(TEXT("MesaDinerV2_Dress"))) Bind(C);
 	}
 	// The original two state-controlled pools now meet the actual taller neon. Their existing

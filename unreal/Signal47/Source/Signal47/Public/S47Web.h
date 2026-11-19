@@ -28,7 +28,6 @@ class FS47SaroSite;
 class FS47FleetParked;
 class FS47TownBuildings;
 class FS47CalicheHomes;
-class FS47CinemaPosters;
 class FJsonObject;
 class FS47MotelV2;
 class FS47RouteNature;
@@ -115,7 +114,7 @@ public:
 	bool SetPose(const FString& Path, const FS47Pose& P) { FS47Pose* Q = HandlePoses.Find(Path); if (!Q || !P.bValid) return false; *Q = P; return true; }
 	bool HasPath(const FString& Path) const;
 	bool MesaDinerReady() const { return bMesaDinerReady; }
-	// MESA-DINER-V2: V2 is in this world (by default since 19 Nov, when every part is imported; not with -S47MesaDinerV2Off).
+	// MESA-DINER-V2: V2 is in this world (the only diner since REFACTOR-C-20261119; not when a part is missing or with -S47LegacyMesaDiner).
 	bool MesaDinerV2() const { return bMesaDinerV2; }
 	bool HighwayLandscapeReady() const { return HighwayLandscapeRoot.IsValid(); }
 	bool IsHighwayShared(int32 InNode) const { return HighwaySharedNodes.Contains(InNode); }
@@ -131,8 +130,6 @@ public:
 	void RadioWomanAfterTownStep();
 	bool AuditRadioWoman(TArray<FString>& Lines) const;
 	TSharedPtr<FJsonObject> RadioWomanReadback() const;
-	bool AuditCinemaPosters(TArray<FString>& Lines) const;
-	TSharedPtr<FJsonObject> CinemaPostersReadback() const;
 	TArray<FString> PathsUnder(const FString& Prefix) const;
 	// what FS47Obj and FS47Mat use
 	TArray<class UMaterialInstanceDynamic*> NodeMids(int32 Node);
@@ -360,7 +357,6 @@ private:
 	friend struct FS47Obj;
 	friend struct FS47Light;
 	friend struct FS47Mat;
-	friend class FS47CinemaPosters;
 	static FQuat S47ThreeEuler(double X, double Y, double Z);
 	bool bLoaded = false;
 	void BuildRetroProps();
@@ -385,8 +381,6 @@ private:
 	TSharedPtr<FS47FleetParked> FleetParked;
 	TSharedPtr<FS47TownBuildings> TownBuildings;
 	TSharedPtr<FS47CalicheHomes> CalicheHomes;
-	TSharedPtr<FS47CinemaPosters> CinemaPosters;
-	void StartCinemaPostersContract();
 	TSharedPtr<FS47MotelV2> MotelV2;
 	TSharedPtr<FS47RouteNature> RouteNature;
 	TSharedPtr<FS47RadioWoman> RadioWoman;

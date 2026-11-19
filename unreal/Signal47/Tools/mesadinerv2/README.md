@@ -145,7 +145,9 @@ Krakkene, kjøleskapet og potta får gangbokser (`DressColliders`). Pendlene, pl
 
 ### Før V1 slettes
 
-V2 er ikke selvstendig ennå. Dette må gjøres i oppryddingen, i denne rekkefølgen:
+*Gjort 19. nov (REFACTOR-C-20261119, grenen `claude/refactor-c-20261119`): punkt 1 og 3, og radene i punkt 2. Rammen fra roten ga samme transform som skallet (loggført før og etter). `SM_Mesa_Shell`, `Glass`, `Interior`, `Booths`, `Counter`, `Kitchen` og `Fixtures` ligger fortsatt i `Content/MesaDiner` og tas i en senere innholdsrydding. Punkt 4 står. Selvtestens `OldZones()` ble `LotZones()`: webeksportens lot, fortau og D01-oppgang, som fortsatt er levende soner; det gamle «inside» er borte.*
+
+V2 var ikke selvstendig. Dette måtte gjøres i oppryddingen, i denne rekkefølgen:
 
 1. `BuildMesaDiner` (S47MesaDiner.cpp) avviser hele dineren, også V2, hvis ikke alle 11 `SM_Mesa_`-deler står på plass med `M_Mesa_`-materialer, og `S47MesaDinerV2::Apply` tar transformen fra `prop:mesaShell`. Kontrollen må krympes til delene V2 beholder (`Door`, `Sign`, `Parking`, `Truck`) og Apply må ta transformen fra roten (`Origin`, yaw 0) før skallet kan fjernes.
 2. Deretter kan `SM_Mesa_Shell`, `Glass`, `Interior`, `Booths`, `Counter`, `Kitchen` og `Fixtures` (1,5 MB) og radene deres i `Config/Props/mesadiner.json` gå. Behold `SM_Mesa_Door` (D01-bladet og `mesaDiner:openDoor`), `Sign` (neonskiltet, NEON-20261119), `Parking`, `Truck` (originalen S47TripoFleet bytter ut) og alle `M_Mesa_`-materialer (V2 og innredningen bruker dem). `Tools/mesadiner` lager både de som går og de som blir.
