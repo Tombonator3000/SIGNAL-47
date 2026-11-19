@@ -128,7 +128,7 @@ namespace S47Score
 	};
 	bool MediaPresent(const FString& WebName)
 	{
-		return IFileManager::Get().FileExists(*(FPaths::ProjectContentDir() / TEXT("Audio/Raw/media") / FPaths::ChangeExtension(WebName, TEXT("wav"))));
+		return !FS47MediaSource::Resolve(WebName).IsEmpty(); // AUDIO-SIZE-20261119: the Ogg or the WAVE
 	}
 	FString MediaOr(const FString& WebName, const FString& Fallback) { return MediaPresent(WebName) ? WebName : Fallback; }
 }
@@ -1195,15 +1195,15 @@ bool FS47Score::SelfTest(TArray<FString>& Lines)
 	}
 	// Optional content-backed checks use the real imported recording through the context, with
 	// half a second rendered in total. Import-free self tests keep the checks above unchanged.
-	const FString MediaPath = FPaths::ProjectContentDir() / TEXT("Audio/Raw/media/music/neon.wav");
+	const FString MediaPath = FS47MediaSource::Resolve(TEXT("music/neon.mp3")); // AUDIO-SIZE-20261119: the Ogg or the WAVE
 	{
 		// (which of the optional sets runs on this machine, said once: a run without the private recordings passes on fewer checks)
-		const bool bNeon = IFileManager::Get().FileExists(*MediaPath);
-		const bool bOld = bNeon && IFileManager::Get().FileExists(*(FPaths::ProjectContentDir() / TEXT("Audio/Raw/media/music/the_old_ones.wav")));
+		const bool bNeon = !MediaPath.IsEmpty();
+		const bool bOld = bNeon && !FS47MediaSource::Resolve(TEXT("music/the_old_ones.mp3")).IsEmpty();
 		Lines.Add(FString::Printf(TEXT("INFO score: recording checks run here: %s"),
 			bOld ? TEXT("neon.wav and the two-deck set with the_old_ones.wav") : bNeon ? TEXT("neon.wav only (no the_old_ones.wav)") : TEXT("none (no neon.wav)")));
 	}
-	if (IFileManager::Get().FileExists(*MediaPath))
+	if (!MediaPath.IsEmpty())
 	{
 		const TSharedRef<FS47AudioContext> MediaCtx = FS47AudioContext::Make();
 		FS47Score Recorded(nullptr, MediaCtx, MediaCtx->Destination);
@@ -1237,8 +1237,8 @@ bool FS47Score::SelfTest(TArray<FString>& Lines)
 			Check(Replacement.IsValid() && Replacement != Old && Recorded.El == Replacement && Recorded.Playing == TEXT("drive") && !Recorded.bFading && Recorded.Rest == 6, TEXT("a stale fade cannot stop the replacement piece or replace its quiet"));
 		}
 		// Actual two-deck streaming, not just a gain estimate. Optional when music is imported.
-		const FString ActionPath = FPaths::ProjectContentDir() / TEXT("Audio/Raw/media/music/the_old_ones.wav");
-		if (IFileManager::Get().FileExists(*ActionPath) && Recorded.El && Recorded.Gain)
+		const FString ActionPath = FS47MediaSource::Resolve(TEXT("music/the_old_ones.mp3"));
+		if (!ActionPath.IsEmpty() && Recorded.El && Recorded.Gain)
 		{
 			Recorded.Gain->Gain.CancelScheduledValues(MediaCtx->CurrentTime()); Recorded.Gain->Gain.SetValue(0.36);
 			Recorded.Start(TEXT("action"), TEXT("oldOnes"));

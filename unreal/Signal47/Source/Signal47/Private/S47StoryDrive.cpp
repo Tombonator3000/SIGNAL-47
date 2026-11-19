@@ -71,9 +71,8 @@ FString FS47StoryDrive::IntroFile()
 			&& (*Sources)->TryGetStringField(FString(TEXT("lic:")) + IntroBed, File) && !File.IsEmpty() && IFileManager::Get().FileExists(*(Dir / File)))
 			return Dir / File;
 	}
-	for (const FString& Path : {Dir / FString(IntroBed) + TEXT(".wav"), FPaths::ProjectContentDir() / TEXT("Audio/Raw/media") / FString(IntroBed) + TEXT(".wav")})
-		if (IFileManager::Get().FileExists(*Path)) return Path;
-	return FString();
+	if (IFileManager::Get().FileExists(*(Dir / FString(IntroBed) + TEXT(".wav")))) return Dir / FString(IntroBed) + TEXT(".wav");
+	return FS47MediaSource::Resolve(FString(IntroBed) + TEXT(".mp3")); // AUDIO-SIZE-20261119: media/<IntroBed>, the Ogg or the WAVE
 }
 
 bool FS47StoryDrive::BeginNew()

@@ -299,8 +299,9 @@ for group in ('music', 'radio'):
     staged = os.path.join(RAW, 'media', group)
     for name in sorted(os.listdir(staged)) if os.path.isdir(staged) else []:
         base, ext = os.path.splitext(name)
-        if ext.lower() == '.wav' and not any(k.startswith(group + '/' + base + '.') for k in media):
-            media['%s/%s.mp3' % (group, base)] = 'media/%s/%s.wav' % (group, base)
+        # (AUDIO-SIZE-20261119: or its Ogg, Tools/music/media_ogg.py, with the WAVE put aside)
+        if ext.lower() in ('.wav', '.ogg') and not any(k.startswith(group + '/' + base + '.') for k in media):
+            media['%s/%s.mp3' % (group, base)] = 'media/%s/%s%s' % (group, base, ext.lower())
 with open(os.path.join(RAW, 'media.json'), 'w', encoding='utf-8') as f:
     json.dump(media, f, ensure_ascii=False, indent=1, sort_keys=True)
 
