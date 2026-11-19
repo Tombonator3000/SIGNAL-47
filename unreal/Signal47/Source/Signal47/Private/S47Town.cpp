@@ -1,4 +1,5 @@
 #include "S47Town.h"
+#include "S47TownRemodel.h"
 #include "S47Timeline.h"
 
 #include "Components/MaterialBillboardComponent.h"
@@ -136,7 +137,11 @@ void FS47Town::SetCarHeld(bool bOn) { if (bCarHeld == bOn) return; bCarHeld = bO
 void FS47Town::PlaceCar()
 {
 	const bool bOut = bCarOut, bHere = bDeputyIn || bOut || bCarHeld;
-	const double X = bOut ? CarShoulder.X : -12.3, Z = bOut ? CarShoulder.Z : 2106.5, Y = S47RoadTerrain::SurfaceY(X, Z);
+	double X = bOut ? CarShoulder.X : -12.3, Z = bOut ? CarShoulder.Z : 2106.5;
+	// TOWN-LOOK2-20261119: with the rebuilt substation standing, parked on its contract's `patrol` spot (3 m south, clear of the
+	// reception's street windows: sheriff findings r1, 3).
+	if (FVector Spot; !bOut && S47TownRemodel::On(TEXT("sheriff")) && S47TownRemodel::Point(TEXT("sheriff"), TEXT("patrol"), Spot)) { X = Spot.X - Origin.X; Z = Spot.Z - Origin.Z; }
+	const double Y = S47RoadTerrain::SurfaceY(X, Z);
 	Car.SetVisible(bHere); CarDoor.SetVisible(bOut); Car.SetPosition(FVector(X, Y, Z)); Car.SetRotY(bOut ? 0.04 : 0);
 	FS47Obj P = Proxy(TEXT("patrolCar")); P.SetPosition(FVector(X, Y + 0.8, Z));
 	double HalfW=1,HalfL=2.7;

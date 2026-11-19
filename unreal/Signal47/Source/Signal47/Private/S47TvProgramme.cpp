@@ -13,7 +13,8 @@ DEFINE_LOG_CATEGORY_STATIC(LogS47Tv, Log, All);
 
 namespace
 {
-	const int32 PW = 320, PH = 240;
+	const int32 PW = 320, PH = 240;   // the sign-off's flag, and every pack before TV-SHARP (a pack's own header gives its size)
+	const int32 MAX_PACK = 96 * 1024 * 1024;   // the pack is held whole, compressed (TV-SHARP 19 Nov: 32 MiB before; the bumper's own cap)
 	const double FLAG_FPS = 12;
 	// the set's little speaker: about 250 Hz to 4 kHz, a box resonance, a little saturation
 	const double LOW = 250, HIGH = 4000, BOX = 1400, BOX_DB = 4, DRIVE = 1.25, SHAPE = 1.6;
@@ -24,31 +25,40 @@ namespace
 	{
 		TArray<uint8> Bytes;
 		TArray<uint32> Offsets;
-		uint32 Fps = 0;
-		uint32 Read(int32 At) const
-		{
-			return uint32(Bytes[At]) | (uint32(Bytes[At+1]) << 8) | (uint32(Bytes[At+2]) << 16) | (uint32(Bytes[At+3]) << 24);
-		}
+		uint32 Fps = 0, Width = PW, Height = PH;
 		double Length() const { return Fps ? double(Offsets.Num() - 1) / Fps : 0; }
 		FString Name;
+		FProgramme() = default;
 		explicit FProgramme(const FString& InName) : Name(InName)
 		{
 			// (TOWN-LOOK 18 Nov: a set may name its own pack, the Plaza's film; every set before keeps "unarius")
 			const FString Path = FPaths::ProjectContentDir() / TEXT("WebData/tv") / (Name + TEXT(".s47tv"));
 			if (!FFileHelper::LoadFileToArray(Bytes, *Path)) return;
-			if (Bytes.Num() < 28 || Bytes.Num() > 32 * 1024 * 1024 || FMemory::Memcmp(Bytes.GetData(), "S47TV001", 8)) { Bytes.Reset(); return; }
-			const uint32 N = Read(20), Rate = Read(8);
-			if (Rate < 1 || Rate > 30 || Read(12) != PW || Read(16) != PH || N == 0 || N > 24000 || 24 + 4 * (N + 1) > uint32(Bytes.Num())) { Bytes.Reset(); return; }
+			if (!Parse()) return;
+			UE_LOG(LogS47Tv, Display, TEXT("S47: TV programme %s ready: %u frames of %ux%u at %u fps, %.2f s, %d bytes"), *Name, uint32(Offsets.Num() - 1), Width, Height, Fps, Length(), Bytes.Num());
+		}
+		/** The header and the offsets of Bytes; false (and everything cleared) when they do not hold. TV-SHARP 19 Nov: the frame size
+		 *  is the pack's own (the header always carried it; it was held to 320 x 240): even, 4:3 (Fit keeps the picture 4:3), from
+		 *  320 x 240 up to 1280 x 960. Every pack before is 320 x 240 and reads as it did. */
+		bool Parse()
+		{
+			auto Read = [this](int32 At) { return uint32(Bytes[At]) | (uint32(Bytes[At+1]) << 8) | (uint32(Bytes[At+2]) << 16) | (uint32(Bytes[At+3]) << 24); };
+			auto Fail = [this] { Bytes.Reset(); Offsets.Reset(); Fps = 0; Width = PW; Height = PH; return false; };
+			Offsets.Reset(); Fps = 0;
+			if (Bytes.Num() < 28 || Bytes.Num() > MAX_PACK || FMemory::Memcmp(Bytes.GetData(), "S47TV001", 8)) return Fail();
+			const uint32 N = Read(20), Rate = Read(8), W = Read(12), H = Read(16);
+			const bool bSize = W >= uint32(PW) && W <= 1280 && H >= uint32(PH) && H <= 960 && W % 2 == 0 && H % 2 == 0 && W * 3 == H * 4;
+			if (Rate < 1 || Rate > 30 || !bSize || N == 0 || N > 24000 || 24 + 4 * (N + 1) > uint32(Bytes.Num())) return Fail();
 			for (uint32 I = 0; I <= N; ++I)
 			{
 				const uint32 Offset = Read(24 + 4 * I);
 				if (Offset > uint32(Bytes.Num()) || (I == 0 && Offset != 24 + 4 * (N + 1)) || (I > 0 && (Offset <= Offsets.Last() || Offset - Offsets.Last() > 1024 * 1024)))
-				{ Bytes.Reset(); Offsets.Reset(); return; }
+					return Fail();
 				Offsets.Add(Offset);
 			}
-			if (Offsets.Last() != uint32(Bytes.Num())) { Bytes.Reset(); Offsets.Reset(); return; }
-			Fps = Rate;
-			UE_LOG(LogS47Tv, Display, TEXT("S47: TV programme %s ready: %u frames at %u fps, %.2f s, %d bytes"), *Name, N, Fps, Length(), Bytes.Num());
+			if (Offsets.Last() != uint32(Bytes.Num())) return Fail();
+			Fps = Rate; Width = W; Height = H;
+			return true;
 		}
 	};
 	const FProgramme& Programme(const FString& Name = TEXT("unarius"))
@@ -85,6 +95,7 @@ FS47TvProgramme::~FS47TvProgramme() { Silence(); }
 bool FS47TvProgramme::Available() const { return bSign || Programme(Pack).Fps != 0; }
 bool FS47TvProgramme::HasSound() const { return SoundBuffer().IsValid(); }
 double FS47TvProgramme::Length() const { return TestLength > 0 ? TestLength : bSign ? SIGN_OFF : Programme(Pack).Length(); }
+FIntPoint FS47TvProgramme::PackSize() const { const FProgramme& P = Programme(Pack); return bSign || !P.Fps ? FIntPoint(PW, PH) : FIntPoint(int32(P.Width), int32(P.Height)); }
 double FS47TvProgramme::Fps() const { return bSign ? FLAG_FPS : Programme(Pack).Fps; }
 TSharedPtr<FS47AudioBuffer> FS47TvProgramme::SoundBuffer() const { return TestSound.IsValid() ? TestSound : bSign ? Anthem() : Available() ? ProgrammeSound(Pack) : nullptr; }
 
@@ -158,6 +169,7 @@ bool FS47TvProgramme::Frame(TArray<FColor>& Out, int32 Width, int32 Height, doub
 	if (bSign && Index != LastFrame)
 	{
 		Flag(Pixels, Wrap(Time));
+		PixW = PW; PixH = PH;
 		double Sum = 0;
 		for (int32 Y = 0; Y < PH; Y += 2) for (int32 X = 0; X < PW; X += 2) { const FColor& C = Pixels[Y * PW + X]; Sum += 0.299 * C.R + 0.587 * C.G + 0.114 * C.B; }
 		Lum = Sum / (255.0 * (PW / 2) * (PH / 2));
@@ -168,18 +180,20 @@ bool FS47TvProgramme::Frame(TArray<FColor>& Out, int32 Width, int32 Height, doub
 		auto& Module = FModuleManager::LoadModuleChecked<IImageWrapperModule>(TEXT("ImageWrapper"));
 		const auto Decoder = Module.CreateImageWrapper(EImageFormat::JPEG);
 		TArray<uint8> Raw;
+		const int32 Sw = int32(P.Width), Sh = int32(P.Height);   // (the pack's own size: 320 x 240 for every set's pack before TV-SHARP)
 		if (!Decoder || !Decoder->SetCompressed(P.Bytes.GetData() + P.Offsets[Index], P.Offsets[Index+1] - P.Offsets[Index])
-			|| Decoder->GetWidth() != PW || Decoder->GetHeight() != PH || !Decoder->GetRaw(ERGBFormat::BGRA, 8, Raw) || Raw.Num() < PW * PH * 4) return false;
-		Pixels.SetNumUninitialized(PW * PH);
+			|| Decoder->GetWidth() != Sw || Decoder->GetHeight() != Sh || !Decoder->GetRaw(ERGBFormat::BGRA, 8, Raw) || Raw.Num() < Sw * Sh * 4) return false;
+		Pixels.SetNumUninitialized(Sw * Sh);
+		PixW = Sw; PixH = Sh;
 		FMemory::Memcpy(Pixels.GetData(), Raw.GetData(), Pixels.Num() * sizeof(FColor));
 		double Sum = 0;
-		for (int32 Y = 0; Y < PH; Y += 2) for (int32 X = 0; X < PW; X += 2) { const FColor& C = Pixels[Y * PW + X]; Sum += 0.299 * C.R + 0.587 * C.G + 0.114 * C.B; }
-		Lum = Sum / (255.0 * (PW / 2) * (PH / 2));
+		for (int32 Y = 0; Y < Sh; Y += 2) for (int32 X = 0; X < Sw; X += 2) { const FColor& C = Pixels[Y * Sw + X]; Sum += 0.299 * C.R + 0.587 * C.G + 0.114 * C.B; }
+		Lum = Sum / (255.0 * (Sw / 2) * (Sh / 2));
 		if (LastFrame < 0) UE_LOG(LogS47Tv, Display, TEXT("S47: Unarius TV decoded frame %d"), Index);
 		LastFrame = Index;
 	}
-	if (Width == PW && Height == PH && FMath::IsNearlyEqual(Aspect, 4.0 / 3)) Out = Pixels;
-	else Fit(Pixels, PW, PH, Out, Width, Height, Aspect);
+	if (Width == PixW && Height == PixH && FMath::IsNearlyEqual(Aspect, 4.0 / 3)) Out = Pixels;
+	else Fit(Pixels, PixW, PixH, Out, Width, Height, Aspect);
 	return true;
 }
 
@@ -462,6 +476,28 @@ bool FS47TvProgramme::SelfTest(TArray<FString>& Lines)
 	Check(Out == Ramp, TEXT("a 4:3 canvas the size of the frame gets it pixel for pixel"));
 	Fit(Ramp, PW, PH, Out, 256, 192, 4.0 / 3);
 	Check(Out[0].R <= 2 && Out[255].R >= 252 && Out[191 * 256].G >= 236, TEXT("scaled to the office set's tube, edge to edge"));
+	// TV-SHARP 19 Nov: a pack's own header gives its frame size; the 320 x 240 packs read as before, the rest are held to 4:3
+	{
+		auto MakePack = [](uint32 W, uint32 H, uint32 Rate)
+		{
+			FProgramme P;
+			const uint32 N = 2, First = 24 + 4 * (N + 1);
+			const uint32 Head[] = { Rate, W, H, N, First, First + 3, First + 8 };
+			P.Bytes.Append(reinterpret_cast<const uint8*>("S47TV001"), 8);
+			for (const uint32 V : Head) for (int32 B = 0; B < 4; ++B) P.Bytes.Add(uint8(V >> (8 * B)));
+			P.Bytes.AddZeroed(8);
+			return P;
+		};
+		FProgramme Old = MakePack(320, 240, 12), Sharp = MakePack(640, 480, 24), Wide = MakePack(640, 270, 24), Huge = MakePack(2560, 1920, 24), Tiny = MakePack(160, 120, 12);
+		Check(Old.Parse() && Old.Width == 320 && Old.Height == 240 && Old.Fps == 12 && Old.Offsets.Num() == 3 && FMath::IsNearlyEqual(Old.Length(), 2.0 / 12),
+			TEXT("pack: a 320 x 240 header reads as it always did"));
+		Check(Sharp.Parse() && Sharp.Width == 640 && Sharp.Height == 480 && Sharp.Fps == 24 && Sharp.Offsets.Num() == 3, TEXT("pack: a 640 x 480 header at 24 fps gives the frame its own size"));
+		Check(!Wide.Parse() && !Huge.Parse() && !Tiny.Parse() && Wide.Bytes.Num() == 0 && Wide.Width == 320, TEXT("pack: not 4:3, over 1280 x 960 or under 320 x 240 is refused"));
+		TArray<FColor> Big; Big.Init(FColor::White, 640 * 480);
+		Fit(Big, 640, 480, Out, 1136, 480, 1136.0 / 480);
+		Check(Out[240 * 1136 + 200] == FColor(0, 0, 0, 255) && Out[240 * 1136 + 568] == FColor::White && Out[568] == FColor::White && Out[479 * 1136 + 568] == FColor::White,
+			TEXT("pack: 640 x 480 on the cinema's wide canvas, full height, the sides black"));
+	}
 	// the sound: a 2 kHz blip 1.9 s into a 2 s loop, started at 1.5 s, comes 0.4 s later; the
 	// picture's clock is the sound's while it plays, goes on alone when silent, and the sound starts
 	// again where it is. (The context's clock counts whole render quanta: 128 frames of slack.)

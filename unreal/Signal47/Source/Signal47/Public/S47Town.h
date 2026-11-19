@@ -25,6 +25,7 @@ public:
 	void ReleasePilotCutout();
 	FVector PilotCutoutAt(bool bMoved) const;
 	void LampWave(double T) { WaveT0 = T; }
+	double WaveStart() const { return WaveT0; } // (TOWN-LOOK2: the rebuilt buildings go dark as the wave passes them)
 	TArray<FVector> WaveOrder() const;
 	static constexpr double WAVE_STEP = 1.3, WAVE_HOLD = 24;
 	void SetPeople(bool bWoman, bool bSmoker);
@@ -32,6 +33,8 @@ public:
 	void SetCarOut(bool bOn);
 	// NPC-DAY (S47TownDay, Freeform): the car stays parked outside while he is not in (gone to lunch on foot). Off: as before.
 	void SetCarHeld(bool bOn);
+	// TOWN-LOOK2: once a rebuilt substation stands, the parked car goes to its contract's spot.
+	void RePlaceCar() { PlaceCar(); }
 	bool bCarHeld = false;
 	void SetPaper(bool bOn);
 	void Update(double T, double Clock, bool bHold = false);

@@ -46,5 +46,48 @@
   "pack": "cinema_saucer_arrival_c",
   "level": 0.5,
   "room": "hall"
+ },
+ "_doc_look2": "TOWN-LOOK2-20261119: steps.<building> = [tread slot, cheek slot] the generated steps wear (a link's own material wins); ground: the gravel strips at the footing (strip_m, front = buildings whose front gets one too); exposure.<building>.<room or *> EV over the game's bias inside (exposure only, s47.TownRemodelExposure 0 off); night_lux.<building>.<room>: the level a lone night lamp lights its room to.",
+ "steps": {
+  "feed": [
+   "M_TR_Feed_Deck",
+   "M_TR_Feed_Foundation"
+  ],
+  "cinema": [
+   "M_TR_Cinema_Concrete",
+   "M_TR_Cinema_Concrete"
+  ],
+  "radio": [
+   "M_TR_Radio_Concrete",
+   "M_TR_Radio_Concrete"
+  ],
+  "sheriff": [
+   "M_TR_Sheriff_Concrete",
+   "M_TR_Sheriff_Concrete"
+  ]
+ },
+ "ground": {
+  "strip_m": 1.6,
+  "front": [
+   "feed"
+  ]
+ },
+ "exposure": {
+  "sheriff": {
+   "*": -0.2
+  },
+  "feed": {
+   "*": 0.3
+  },
+  "cinema": {
+   "hall": 0.3
+  }
+ },
+ "night_lux": {
+  "feed": {
+   "store": 1.4,
+   "bay": 1.2,
+   "shop": 1.2
+  }
  }
 }
