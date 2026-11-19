@@ -61,7 +61,10 @@ namespace
  TAutoConsoleVariable<float> CvLabStart(TEXT("s47.eastwing.LabStart"),0.f,TEXT("East Wing: r.LocalFogVolume.GlobalStartDistance in cm while the player is inside the wing (at least 100). 0: not touched, the engine's 1000."));
  struct FStartHold{bool bHeld=false;float Was=1000.f,Set=0.f;};
  FStartHold LabStartHold;
- TAutoConsoleVariable<int32> CvLabHaze(TEXT("s47.eastwing.LabHaze"),0,TEXT("East Wing: the lab's haze pocket. 0: as built (.35/.15, scaled ellipsoid). 1: .18/.08, a uniform sphere toward the door."));
+ TAutoConsoleVariable<int32> CvLabHaze(TEXT("s47.eastwing.LabHaze"),0,TEXT("East Wing: the lab's haze pocket. 0: as built (.35/.15, a sphere at the room's middle). 1: .18/.08, a smaller sphere toward the door. -1: none (pictures: the beam without the pocket)."));
+ // FOG5-20261119: the pocket's density for the measured steps (pictures only). 0: as s47.eastwing.LabHaze has it.
+ TAutoConsoleVariable<float> CvLabRadial(TEXT("s47.eastwing.LabRadial"),0.f,TEXT("East Wing: the lab pocket's radial extinction. 0: as s47.eastwing.LabHaze has it (.35 or .18)."));
+ TAutoConsoleVariable<float> CvLabHeight(TEXT("s47.eastwing.LabHeight"),0.f,TEXT("East Wing: the lab pocket's height extinction. 0: as s47.eastwing.LabHaze has it (.15 or .08)."));
  // Exterior wall planes of the exported shell, wall thickness and openings (three.js metres).
  constexpr double X0=20.6,X1=38.6,Z0=-5.5,Z1=5.5,T=.25,H=3.6,Ceil=3.32;
  constexpr double LabX=26.0,GarageX=31.6,StoreZ=.5;
@@ -522,7 +525,7 @@ void FS47EastWing::Build()
     F->SetWorldScale3D(bLab?FVector(Wide):FVector((Hz.X1-Hz.X0)*.12,(Hz.Z1-Hz.Z0)*.12,.42));
     F->SetRadialFogExtinction(.35f);F->SetHeightFogExtinction(.15f);F->SetHeightFogFalloff(bLab?float(400.*Wide/.42):400.f);
     F->SetFogAlbedo(FLinearColor(.85f,.8f,.7f));F->SetFogPhaseG(.55f);
-    Parts.Add(F);
+    Parts.Add(F);if(bLab)LabFog=F;
    }
   }
   Walls();return;
@@ -625,6 +628,42 @@ void FS47EastWing::Walls()
  for(auto& Rect:C)if(Rect.Id.StartsWith(TEXT("eastwing:lock-")))Rect.bEnabled=!M->IsFreeform();
 }
 
+// FOG5-20261119: the lab beam and the lab's pocket as they are now, one line for a picture's log (S47AtmosViews). The overlap is the length
+// of the beam's axis (from the spot down to the floor or its reach) that lies inside the pocket's sphere.
+bool FS47EastWing::OwnsLabFogDensity(){return CvLabHaze.GetValueOnAnyThread()==1||CvLabRadial.GetValueOnAnyThread()>0.f;}
+
+FString FS47EastWing::LabFogState(const FVector& EyeUE) const
+{
+ const USpotLightComponent* B=LabBeam.Get();const ULocalFogVolumeComponent* F=LabFog.Get();
+ const URectLightComponent* T0=Tubes.Num()?Tubes[0].Get():nullptr;
+ const float K=T0&&T0->IsVisible()&&TubeLumens.Num()?T0->Intensity/FMath::Max(TubeLumens[0],1.f):0.f;
+ FString Out=FString::Printf(TEXT("shown=%d K=%.3f tube0 vis=%d lm=%.1f scatter=%.2f"),bShown?1:0,K,T0&&T0->IsVisible()?1:0,T0?T0->Intensity:-1.f,T0?T0->VolumetricScatteringIntensity:-1.f);
+ if(B)
+ {
+  const FVector P=B->GetComponentLocation(),D=B->GetForwardVector();
+  Out+=FString::Printf(TEXT(" | beam vis=%d cd=%.1f scatter=%.2f cone=%.0f/%.0f reach=%.0f cm pos=%.0f,%.0f,%.0f dir=%.2f,%.2f,%.2f volshadow=%d eye-dist=%.2f m"),B->IsVisible()?1:0,B->Intensity,B->VolumetricScatteringIntensity,
+   B->InnerConeAngle,B->OuterConeAngle,B->AttenuationRadius,P.X,P.Y,P.Z,D.X,D.Y,D.Z,B->bCastVolumetricShadow?1:0,FVector::Dist(P,EyeUE)/100.);
+ }
+ else Out+=TEXT(" | beam none");
+ if(F)
+ {
+  const FVector C=F->GetComponentLocation(),Sc=F->GetComponentScale();const double R=500.*Sc.X;const double De=FVector::Dist(C,EyeUE);
+  Out+=FString::Printf(TEXT(" | fog vis=%d pos=%.0f,%.0f,%.0f scale=%.3f,%.3f,%.3f radius=%.0f cm radial=%.3f height=%.3f falloff=%.0f offset=%.0f g=%.2f glow=%.3f,%.3f,%.3f eye-centre=%.2f m eye-inside=%d eye-to-edge=%.2f m"),F->IsVisible()?1:0,C.X,C.Y,C.Z,Sc.X,Sc.Y,Sc.Z,R,
+   F->RadialFogExtinction,F->HeightFogExtinction,F->HeightFogFalloff,F->HeightFogOffset,F->FogPhaseG,F->FogEmissive.R,F->FogEmissive.G,F->FogEmissive.B,De/100.,De<R?1:0,FMath::Max(0.,De-R)/100.);
+  if(B)
+  {
+   const FVector P=B->GetComponentLocation(),D=B->GetForwardVector().GetSafeNormal();
+   const double Len=D.Z<-1e-3?FMath::Min(double(B->AttenuationRadius),P.Z/-D.Z):double(B->AttenuationRadius); // (down to the floor, UE z 0)
+   const FVector Rel=P-C;const double Bq=FVector::DotProduct(Rel,D),Cq=Rel.SizeSquared()-R*R,Disc=Bq*Bq-Cq;
+   double In=0.;
+   if(Disc>0.){const double Rt=FMath::Sqrt(Disc);In=FMath::Max(0.,FMath::Min(Len,-Bq+Rt)-FMath::Max(0.,-Bq-Rt));}
+   Out+=FString::Printf(TEXT(" | axis %.2f m, in fog %.2f m, axis-to-centre %.2f m"),Len/100.,In/100.,FMath::Sqrt(FMath::Max(0.,Rel.SizeSquared()-Bq*Bq))/100.);
+  }
+ }
+ else Out+=TEXT(" | fog none");
+ return Out;
+}
+
 bool FS47EastWing::Step(float Dt)
 {
  if(!bBuilt&&M&&M->Web&&M->Web->IsLoaded()&&M->World)Init();
@@ -660,14 +699,29 @@ bool FS47EastWing::Step(float Dt)
    {
     // ATMOS-20261119: the lab's haze pocket, as built or the recipe's thinner sphere (s47.eastwing.LabHaze)
     const int32 Haze=CvLabHaze.GetValueOnGameThread();
-    if(Haze!=LabHazeShown)for(const auto& P:Parts)if(ULocalFogVolumeComponent* F=Cast<ULocalFogVolumeComponent>(P.Get()))if(F->GetName()==TEXT("EastWingHaze_Lab"))
+    if(ULocalFogVolumeComponent* F=LabFog.Get())
     {
-     LabHazeShown=Haze;
-     const bool bThin=Haze==1;
-     F->SetWorldLocation(S47Three::ToUE(bThin?FVector(22.6,1.6,2.2):FVector((20.85+25.925)*.5,1.6,0.)));
-     // (FOG4: both spheres alike on every axis; as built, the room's half width with the falloff scaled to keep the ceiling as thin)
-     F->SetWorldScale3D(bThin?FVector(.55):FVector((25.925-20.85)*.12));F->SetHeightFogFalloff(bThin?400.f:float(400.*(25.925-20.85)*.12/.42));
-     F->SetRadialFogExtinction(bThin?.18f:.35f);F->SetHeightFogExtinction(bThin?.08f:.15f);
+     if(Haze!=LabHazeShown)
+     {
+      LabHazeShown=Haze;
+      const bool bThin=Haze==1;
+      // FOG5: the thin sphere stood at 22.6/2.2, 3.0 m from the beam's axis with a radius of 2.75 m: the beam never crossed it. Now
+      // halfway between there and the beam (1.55 m from the axis, all 3 m of the beam inside).
+      F->SetWorldLocation(S47Three::ToUE(bThin?FVector(23.0,1.6,.8):FVector((20.85+25.925)*.5,1.6,0.)));
+      // (FOG4: both spheres alike on every axis; as built, the room's half width with the falloff scaled to keep the ceiling as thin)
+      F->SetWorldScale3D(bThin?FVector(.55):FVector((25.925-20.85)*.12));F->SetHeightFogFalloff(bThin?400.f:float(400.*(25.925-20.85)*.12/.42));
+     }
+     // FOG5: the density (the steps' own, else the pocket's) and -1's none, looked at every frame: the area's show/hide above sets every part
+     // The radial extinction is the yard haze's by default (S47FarmNight writes .35 and its glow's extra on every EastWingHaze_ each
+     // frame, which also wrote over the thin pocket's .18 in FOG4); it is this file's only while OwnsLabFogDensity, and given back after.
+     const bool bThin=Haze==1;const float Rad=CvLabRadial.GetValueOnGameThread(),Hgt=CvLabHeight.GetValueOnGameThread();
+     const float WantRad=Rad>0.f?Rad:bThin?.18f:.35f,WantHgt=Hgt>0.f?Hgt:bThin?.08f:.15f;
+     const bool bOwn=OwnsLabFogDensity();
+     if((bOwn||bLabFogOwned)&&!FMath::IsNearlyEqual(F->RadialFogExtinction,WantRad))F->SetRadialFogExtinction(WantRad);
+     bLabFogOwned=bOwn;
+     if(!FMath::IsNearlyEqual(F->HeightFogExtinction,WantHgt))F->SetHeightFogExtinction(WantHgt);
+     const bool bFog=Shown&&Haze>=0;
+     if(F->IsVisible()!=bFog)F->SetVisibility(bFog);
     }
    }
    // FOG4: the local fog's start distance while inside the wing (s47.eastwing.LabStart)

@@ -1,4 +1,5 @@
 #include "S47FarmNight.h"
+#include "S47EastWing.h"
 #include "Misc/FileHelper.h"
 #include "Misc/Paths.h"
 #include "CoreGlobals.h"
@@ -413,7 +414,8 @@ void FS47FarmNight::StepHaze(double Dt,bool bNight)
   const TCHAR* Switch=Name.EndsWith(TEXT("_Control"))?TEXT("control"):Name.EndsWith(TEXT("_Corridor"))?TEXT("corridor"):Name.EndsWith(TEXT("_Records"))?TEXT("records"):nullptr;
   const bool bLit=!Switch||!M->RoomLights||M->RoomLights->RoomEnabled(Switch);
   F->SetFogEmissive(bLit?Colour:FLinearColor::Black);
-  F->SetRadialFogExtinction(.35f+(bLit?Thicker:0.f));
+  // (FOG5: the lab's pocket keeps the density the East Wing's own switches ask for, while they do: S47EastWing.cpp)
+  if(!(Name==TEXT("EastWingHaze_Lab")&&FS47EastWing::OwnsLabFogDensity()))F->SetRadialFogExtinction(.35f+(bLit?Thicker:0.f));
  }
 }
 
