@@ -26,7 +26,7 @@ struct FS47AlbumShot;
 //  report  at SARO: full with a usable original (the barn's frame and the light in it), provisional with the note, the print in the
 //          dust by the barn or only the light seen. A provisional report waits for the next night's measurement (retry), which brings
 //          a new series without the house again.
-// Farm: Alderete Farm V2 when -S47FarmV2 is on (its kitchen bench and D03); without the flag the v1 house on its ground floor only (the
+// Farm: Alderete Farm V2 (the default; its kitchen bench and D03); with -S47FarmV2Off the v1 house on its ground floor only (the
 // build plan allows ground-floor routes before V2), the same barn, fence and yard. Without the farm's buildings the mission lies dormant.
 // Stand-ins: the note (a paper card), the print (a dark flat patch), the lights (S47StrangeLight's low rig, or plain glowing spheres
 // without it), the voice (the CB's recorded mumble, placed and low-passed), the steps (thudSoft and stepConcrete0 low-passed).

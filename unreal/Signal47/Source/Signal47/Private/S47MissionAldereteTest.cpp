@@ -438,7 +438,9 @@ namespace S47MissionAldTest
   Wait(TEXT("E pale gone"),[](US47Main* M){return !FarOn(M,TEXT("barn_door"));},8);
   Do(TEXT("E pale gone checks"),[](US47Main* M){Check(M,FarSeen(M,TEXT("barn_door"))&&Far(M)->PalesShown()==0&&Safe(M),TEXT("låvedøra: sett i ~1 s skynder de seg bort rundt hjørnet og inn i mørket"));Photo(TEXT("E-bleke-borte"));});
   // Still in the house: the steps on the other floor (or the far end), then the radio.
-  Wait(TEXT("E steps"),[](US47Main* M){return FarSeen(M,TEXT("house_steps"));},14);
+  // (ALDERETE-V2-20261119: the five steps while the scene still runs; waiting for it to be seen let the radio's start reset the count
+  // before the check, FAIL 51/52 on 16 and 19 Nov)
+  Wait(TEXT("E steps"),[](US47Main* M){return FarOn(M,TEXT("house_steps"))&&Far(M)->StepsHeard()==5;},14);
   Do(TEXT("E steps checks"),[](US47Main* M){Check(M,Far(M)->StepsHeard()==5&&!FarOn(M,TEXT("barn_door")),TEXT("huset: skritt i etasjen over/under (v1: andre enden av huset), og pale ones kommer ikke igjen"));Photo(TEXT("E-skritt"));});
   Wait(TEXT("E radio"),[](US47Main* M){return Far(M)->RadioOn();},10);
   Do(TEXT("E radio checks"),[](US47Main* M){Check(M,FarOn(M,TEXT("radio")),TEXT("huset: en radio slår seg på i kjøkkenet"));Photo(TEXT("E-radio"));PutAt(M,FS47Missions::KitchenPoint());Aim(M,FS47Missions::NotePoint());});

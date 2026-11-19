@@ -3,6 +3,7 @@
 #include "S47FarmHouse.h"
 #include "S47FarmHouseV2.h"
 #include "S47FarmWorld.h"
+#include "S47Places.h"
 #include "S47RoadTerrain.h"
 #include "S47Main.h"
 #include "S47Flow.h"
@@ -110,9 +111,9 @@ namespace
    Add(TEXT("6 stopp midt i T1 og T2"),{W(6,-3),Door(6,-.9,TEXT("D01")),W(6,.9),W(6,2.4),W(3,2),W(1.06,2),W(1.06,2.75),Stop(1.06,4.8,OnT1,TEXT("midt i T1 opp")),W(1.06,7.6),
     Stop(1.06,4.8,OnT1,TEXT("midt i T1 ned")),W(1.06,2),W(3,2),W(6,2.4),W(6,.9),W(6,-.9),W(6,-3),W(14.3,-3),W(14.3,1.4),W(12.84,1.4),Stop(12.84,4.2,OnT2,TEXT("midt i T2 opp")),
     W(12.84,7),Stop(12.84,4.2,OnT2,TEXT("midt i T2 ned")),W(12.84,1.4),W(14.3,1.4),W(14.3,-3),Stop(6,-5,NoH,TEXT("tun"))},NoH);
-   // (7) up to plan 02 and saved there; (8) back to the car from it
+   // (7) up to plan 02 and saved there; (8) back to the car from it, east of the dog house (S47FarmDressing, plan 13, -6.2, d124)
    Add(TEXT("7 tun-T2-D07-plan 02, lagre og last"),{W(14.3,-3),W(14.3,1.4),W(12.84,1.4),W(12.84,7.2),W(11.1,7.2),Stop(8.8,7.2,Floor2,TEXT("plan 02 lagres"))},Floor2).Special=ESpecial::Save;
-   Add(TEXT("8 plan 02-D07-T2-tun-retur til bilen"),{W(11.1,7.2),W(12.84,7.2),W(12.84,1.4),W(14.3,1.4),W(14.3,-3),W(10.4,-12),Stop(10.4,-17.5,NoH,TEXT("ved bilen"))},NoH).Special=ESpecial::Car;
+   Add(TEXT("8 plan 02-D07-T2-tun-retur til bilen"),{W(11.1,7.2),W(12.84,7.2),W(12.84,1.4),W(14.3,1.4),W(14.3,-3),W(14.3,-7.5),W(10.4,-12),Stop(10.4,-17.5,NoH,TEXT("ved bilen"))},NoH).Special=ESpecial::Car;
    return Out;
   }();
   return Data;
@@ -196,6 +197,56 @@ namespace
  {
   auto O=S47J::New();S47J::Set(O,TEXT("route"),Route);S47J::Set(O,TEXT("what"),What);S47J::Set(O,TEXT("pass"),bGood);S47J::Set(O,TEXT("line"),Line);
   S.Evidence.Add(MakeShared<FJsonValueObject>(O));
+ }
+
+ // ALDERETE-V2-20261119 (the walk audit's data part, as Mesa Diner V2's AuditData): the step between the walked floor and the land
+ // round the house, by the game's own lookup (S47FarmWorld::FloorRoad with the feet on the pad) on each edge one walks over: the
+ // veranda's front and west side, the walk strip's outer side and both ends, the back door D02 and the foot of T2. Each edge's largest
+ // step down (+) or up (-) and where; FAIL over 0.30 m (the walker's own floor-jump guard in Watch). Thresholds over 35 mm are named.
+ void GroundAudit()
+ {
+  struct FEdge { const TCHAR* Name; double X0,Y0,X1,Y1,Dx,Dy; };
+  const FEdge Edges[]={{TEXT("verandaens front"),.1,-1.95,11.9,-1.95,0,-.3},{TEXT("verandaens vestside"),.05,-1.9,.05,-.1,-.3,0},
+   {TEXT("gangstripas ytterside"),14.95,-1.9,14.95,9.5,.3,0},{TEXT("gangstripas sørende"),12.1,-1.95,14.9,-1.95,0,-.3},
+   {TEXT("gangstripas nordende"),12.1,9.55,14.9,9.55,0,.3},{TEXT("D02 bakdør"),5.55,8.95,6.45,8.95,0,.3},{TEXT("T2-foten (nedre repos)"),12.1,.75,13.6,.75,0,-.3}};
+  const double P=Pad();
+  for(const FEdge& E:Edges)
+  {
+   double Worst=0,WX=E.X0,WY=E.Y0;int32 N=0;
+   for(int32 I=0;I<=20;++I)
+   {
+    const double X=FMath::Lerp(E.X0,E.X1,I/20.),Y=FMath::Lerp(E.Y0,E.Y1,I/20.);
+    const double In=S47FarmWorld::FloorRoad(104-X,216+Y,P),Out=S47FarmWorld::FloorRoad(104-X-E.Dx,216+Y+E.Dy,P);
+    if(!FMath::IsFinite(In)||!FMath::IsFinite(Out))continue;
+    ++N;const double Step=In-Out;if(FMath::Abs(Step)>FMath::Abs(Worst)){Worst=Step;WX=X;WY=Y;}
+   }
+   const bool bGood=N>0&&FMath::Abs(Worst)<=.30;
+   const FString Line=FString::Printf(TEXT("S47 FarmV2 ground %s: %s, største trinn %+.3f m ved plan (%.2f, %.2f)%s"),bGood?TEXT("PASS"):TEXT("FAIL"),E.Name,Worst,WX,WY,
+    FMath::Abs(Worst)>.035?TEXT(" (over 35 mm: terskel/trinn trengs)"):TEXT(""));
+   UE_LOG(LogTemp,Display,TEXT("%s"),*Line);S.Results.Add(Line);Note(TEXT("ground"),E.Name,bGood,Line);++S.Total;if(bGood)++S.Passed;
+  }
+  // The game's anchors in the house (S47Places, the land's own X and Z, unchanged from v1): the tally book and the back room's chair
+  // stand on plan 01's floor, inside a room, and a walker can stand within the use ray's 2.6 m of each, clear of V2's walls.
+  for(const TCHAR* Id:{TEXT("kitchen"),TEXT("backroom")})
+  {
+   const FS47Places::FDef* D=FS47Places::Def(Id);if(!D)continue;
+   // (in V2 the tally book lies on the kitchen table, S47Places)
+   const FVector At=FString(Id)==TEXT("kitchen")&&S47FarmHouseV2::FurnitureHere()?S47FarmHouseV2::KitchenTable():FVector(D->X,0,D->Z);
+   const double X=104-At.X,Y=At.Z-216;double Floor=0;
+   const bool bFloor=S47FarmHouseV2::FloorAt(At.X,At.Z,P,Floor)&&FMath::Abs(Floor-P)<.01&&X>.3&&X<11.7&&Y>.3&&Y<8.7;
+   double Best=1e9;FVector2D BestAt(0,0);
+   for(double A=0;A<UE_TWO_PI;A+=UE_TWO_PI/24)for(const double R:{.8,1.2,1.6,2.0})
+   {
+    const FVector2D Q(X+R*FMath::Cos(A),Y+R*FMath::Sin(A));bool bFree=Q.X>.6&&Q.X<11.4&&Q.Y>.6&&Q.Y<8.4;
+    for(const S47FarmHouseV2::FWalk& B:S47FarmHouseV2::WalkBoxes())if(B.MinH<.1&&B.MaxH>.1)
+    {const double Rx=104-Q.X,Rz=216+Q.Y;if(Rx>B.Road.Min.X-.27&&Rx<B.Road.Max.X+.27&&Rz>B.Road.Min.Y-.27&&Rz<B.Road.Max.Y+.27)bFree=false;}
+    if(bFree&&R<Best){Best=R;BestAt=Q;}
+   }
+   const bool bGood=bFloor&&Best<2.0;
+   const FString Line=FString::Printf(TEXT("S47 FarmV2 anchor %s: %s (%s) ved plan (%.2f, %.2f) på plan 01 %s, nærmeste frie ståsted %.1f m unna ved (%.2f, %.2f)"),bGood?TEXT("PASS"):TEXT("FAIL"),Id,D->Kind,X,Y,
+    bFloor?TEXT("ja"):TEXT("nei"),Best,BestAt.X,BestAt.Y);
+   UE_LOG(LogTemp,Display,TEXT("%s"),*Line);S.Results.Add(Line);Note(TEXT("anchor"),Id,bGood,Line);++S.Total;if(bGood)++S.Passed;
+  }
  }
 
  void Finish(US47Main* M,const FString& Why)
@@ -444,6 +495,7 @@ namespace S47FarmV2RouteTest
   if(S.Stage==0)
   {
    if(!S47FarmWorld::Ready(M)){if(Now-S.At>30)Finish(M,TEXT("gården ble ikke klar"));return;}
+   GroundAudit();
    if(M->UI)M->UI->Close(true);if(M->Freeform->Director)M->Freeform->Director->Stop();
    // The fixture: the service truck parked in the yard, the player in the yard in front of the veranda.
    auto Save=M->Flow->GameState();

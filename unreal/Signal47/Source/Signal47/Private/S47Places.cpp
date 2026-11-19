@@ -7,6 +7,7 @@
 #include "S47Calm.h"
 #include "S47Balloon.h"
 #include "S47FarmHouse.h"
+#include "S47FarmHouseV2.h"
 #include "S47FarmSite.h"
 #include "S47Freeform.h"
 #include "S47FreeformCases.h"
@@ -727,6 +728,11 @@ bool FS47Places::Build()
   {
    const FVector2D At=MotelDesk(); // PT-D74-MOTEL-20261115: the office's night bell, not a post on the lot
    B.X=At.X;B.Z=At.Y;
+  }
+  else if(D.Id==FString(TEXT("kitchen"))&&S47FarmHouseV2::Has()&&S47FarmHouseV2::FurnitureHere())
+  {
+   // ALDERETE-V2-20261119: in V2 the plan's point is in the living room, by the stair's foot; the tally book lies on the kitchen table.
+   const FVector T=S47FarmHouseV2::KitchenTable();B.X=T.X;B.Z=T.Z;
   }
   else if(!InOldHouse(D.Id))
   {
