@@ -89,5 +89,314 @@
    "bay": 1.2,
    "shop": 1.2
   }
+ },
+ "_doc_look4": "TOWN-LOOK4-20261119: light_overrides.<building>.<light id> replaces fields of a contract light (type, cone, radius, lumens, reach, color, aim, on, fixture). practicals.<building>: own = contract lights made practicals, add = practicals of its own (rows as the contract's lights, frame B metres; on: night | closed (shut house, dark) | onair | always). A practical burns at lumens x practical_share x the town's power, not calibrated with its room, never shadowed, and does not light its room's fixture glow. front_kit.<building>: the walk along the front (slab/kerb = the building's look instance, apron_m out from the facade or the platform against it, side_m past the corners, slab_m long), a landing slab at each front flight's foot that ends past the walk (a worn path oval at the foot only with path_opacity > 0, path_m long; off: it read as a pale plate), soil bands over the street lot's side edges, oil stains [x, y, length, half width, yaw deg] as thin dark translucent ovals on the lot's own surface (deferred decals do not show on the lots).",
+ "practical_share": 0.08,
+ "light_overrides": {
+  "cinema": {
+   "exit_s": {
+    "type": "spot",
+    "cone": [
+     30,
+     65
+    ],
+    "radius": 0.06
+   },
+   "exit_n": {
+    "type": "spot",
+    "cone": [
+     30,
+     65
+    ],
+    "radius": 0.06
+   },
+   "exit_back": {
+    "type": "spot",
+    "cone": [
+     30,
+     65
+    ],
+    "radius": 0.06
+   }
+  },
+  "radio": {
+   "desk_lamp_console": {
+    "lumens": 2000,
+    "fixture": "desk"
+   },
+   "on_air_control": {
+    "lumens": 220,
+    "reach": 3.5
+   },
+   "desk_lamp_log": {
+    "lumens": 450,
+    "fixture": "desk"
+   }
+  },
+  "sheriff": {
+   "desk_lamp_dispatch": {
+    "lumens": 800,
+    "on": "night"
+   }
+  }
+ },
+ "practicals": {
+  "radio": {
+   "own": [
+    "desk_lamp_console",
+    "on_air_control",
+    "desk_lamp_log"
+   ]
+  },
+  "sheriff": {
+   "own": [
+    "desk_lamp_dispatch"
+   ],
+   "add": [
+    {
+     "id": "px_dispatch_rack",
+     "room": "dispatch",
+     "at": [
+      -7.15,
+      -7.9,
+      1.25
+     ],
+     "type": "point",
+     "on": "night",
+     "lumens": 300,
+     "reach": 2.5,
+     "color": [
+      1.0,
+      0.62,
+      0.25
+     ]
+    },
+    {
+     "id": "px_dispatch_teletype",
+     "room": "dispatch",
+     "at": [
+      -1.05,
+      -7.8,
+      1.05
+     ],
+     "type": "point",
+     "on": "night",
+     "lumens": 60,
+     "reach": 1.8,
+     "color": [
+      0.55,
+      1.0,
+      0.6
+     ]
+    }
+   ]
+  },
+  "cinema": {
+   "add": [
+    {
+     "id": "px_foyer_night",
+     "room": "foyer",
+     "at": [
+      -6.0,
+      0.0,
+      2.2
+     ],
+     "type": "point",
+     "on": "closed",
+     "lumens": 700,
+     "reach": 9,
+     "color": [
+      1.0,
+      0.8,
+      0.58
+     ]
+    },
+    {
+     "id": "px_foyer_exit",
+     "room": "foyer",
+     "at": [
+      -9.55,
+      0.0,
+      2.3
+     ],
+     "type": "point",
+     "on": "night",
+     "lumens": 200,
+     "reach": 3,
+     "color": [
+      1.0,
+      0.12,
+      0.08
+     ]
+    },
+    {
+     "id": "px_hall_ghost",
+     "room": "hall",
+     "at": [
+      -19.7,
+      0.8,
+      2.1
+     ],
+     "type": "point",
+     "on": "closed",
+     "lumens": 1500,
+     "reach": 14,
+     "color": [
+      1.0,
+      0.78,
+      0.5
+     ]
+    },
+    {
+     "id": "px_hall_exit_1",
+     "room": "hall",
+     "at": [
+      -12.0,
+      -7.1,
+      2.35
+     ],
+     "type": "point",
+     "on": "night",
+     "lumens": 150,
+     "reach": 3,
+     "color": [
+      1.0,
+      0.12,
+      0.08
+     ]
+    },
+    {
+     "id": "px_hall_exit_2",
+     "room": "hall",
+     "at": [
+      -19.0,
+      -7.1,
+      2.35
+     ],
+     "type": "point",
+     "on": "night",
+     "lumens": 150,
+     "reach": 3,
+     "color": [
+      1.0,
+      0.12,
+      0.08
+     ]
+    },
+    {
+     "id": "px_hall_exit_3",
+     "room": "hall",
+     "at": [
+      -12.0,
+      7.1,
+      2.35
+     ],
+     "type": "point",
+     "on": "night",
+     "lumens": 150,
+     "reach": 3,
+     "color": [
+      1.0,
+      0.12,
+      0.08
+     ]
+    },
+    {
+     "id": "px_hall_exit_4",
+     "room": "hall",
+     "at": [
+      -19.0,
+      7.1,
+      2.35
+     ],
+     "type": "point",
+     "on": "night",
+     "lumens": 150,
+     "reach": 3,
+     "color": [
+      1.0,
+      0.12,
+      0.08
+     ]
+    }
+   ]
+  },
+  "feed": {
+   "add": [
+    {
+     "id": "px_store_security",
+     "room": "store",
+     "at": [
+      -17.0,
+      -7.0,
+      3.3
+     ],
+     "type": "point",
+     "on": "night",
+     "lumens": 1200,
+     "reach": 9,
+     "color": [
+      1.0,
+      0.75,
+      0.45
+     ]
+    }
+   ]
+  }
+ },
+ "front_kit": {
+  "cinema": {
+   "slab": "M_TR_Cinema_Concrete",
+   "apron_m": 1.2
+  },
+  "radio": {
+   "slab": "M_TR_Radio_Concrete",
+   "apron_m": 1.2
+  },
+  "feed": {
+   "slab": "M_TR_Feed_Foundation",
+   "apron_m": 1.2
+  },
+  "sheriff": {
+   "slab": "M_TR_Sheriff_Concrete",
+   "apron_m": 1.0,
+   "oil": [
+    [
+     3.7,
+     -5.2,
+     1.1,
+     0.45,
+     90
+    ],
+    [
+     3.6,
+     -3.4,
+     0.8,
+     0.35,
+     80
+    ],
+    [
+     6.5,
+     -2.0,
+     1.0,
+     0.4,
+     95
+    ],
+    [
+     5.4,
+     2.4,
+     0.9,
+     0.35,
+     85
+    ],
+    [
+     8.6,
+     -4.6,
+     0.7,
+     0.3,
+     100
+    ]
+   ]
+  }
  }
 }
