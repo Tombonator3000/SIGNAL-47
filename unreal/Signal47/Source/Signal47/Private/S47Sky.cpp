@@ -634,9 +634,13 @@ double FS47Sky::StarDimAtSunElev(double ElDeg)
 
 void FS47Sky::SetClock(double Clock, TOptional<double> SunElevDeg)
 {
-	const double S = FMath::Fmod(FMath::Fmod(Clock, 86400.0) + 86400.0, 86400.0);
-	ClockOfDay = S;
-	PureSkyWeight = PureSkyWeightAt(Clock);
+	const double Real = FMath::Fmod(FMath::Fmod(Clock, 86400.0) + 86400.0, 86400.0);
+	ClockOfDay = Real;
+	// ATMOS-20261119 (Tom: «la solnedgang gå litt saktere»): the light's own clock (LightClock): the same as the game's except
+	// 16:30-18:48, where the afternoon runs a little ahead and the low sun, sunset and its rose go slower. The stars (SunElevNow,
+	// StarDimming), the star hole, the comet and the clouds keep the game's clock; from 18:48 the two are one again.
+	const double S = LightClock(Real, DuskStretchMin);
+	PureSkyWeight = PureSkyWeightAt(S);
 	const double K = S > 12 * 3600 ? 0 : Clamp01((S - (4 * 3600 + 40 * 60)) / (50 * 60));
 	const double D = FMath::Pow(K, 1.6) * DawnLift;
 	Dawn = D;
@@ -656,7 +660,7 @@ void FS47Sky::SetClock(double Clock, TOptional<double> SunElevDeg)
 	// (FX-01: the passage's time is Life's, SetPassageTime; the clock never starts or spends it)
 	CloudCover = CloudCoverAt(Clock); Cirrus = CirrusAt(Clock);
 	// (a chapter that sets the sun's height has its own light on the ground, approved as it is)
-	Twilight = SunElevDeg.IsSet() ? 0 : TwilightAt(Clock);
+	Twilight = SunElevDeg.IsSet() ? 0 : TwilightAt(S);
 	const FLinearColor A(0.043f, 0.059f, 0.098f), B(0.19f, 0.2f, 0.25f);
 	FogColor = A + (B - A) * float(D * 0.8);
 	// the sun: azimuth 79 degrees, rising about 0.18 degrees a minute; its upper limb reaches
@@ -665,7 +669,8 @@ void FS47Sky::SetClock(double Clock, TOptional<double> SunElevDeg)
 	SunDir = FVector(FMath::Sin(Az) * FMath::Cos(El), FMath::Sin(El), -FMath::Cos(Az) * FMath::Cos(El));
 	Sun = S > 12 * 3600 ? 0 : SunElevDeg.IsSet() ? 1 : Clamp01((S - (5 * 3600 + 26 * 60)) / 240) * DawnLift;
 	// the sun's height for the stars: a set chapter height, else the morning's line, and after noon the evening's (sunset 18:27)
-	SunElevNow = SunElevDeg.IsSet() ? *SunElevDeg : S > 12 * 3600 ? FMath::Min(60.0, -0.33 + ((18 * 3600 + 27 * 60) - S) / 60 * 0.18) : El * 180 / UE_DOUBLE_PI;
+	// (the game's clock, not the light's: the stars come out exactly as before)
+	SunElevNow = SunElevDeg.IsSet() ? *SunElevDeg : Real > 12 * 3600 ? FMath::Min(60.0, -0.33 + ((18 * 3600 + 27 * 60) - Real) / 60 * 0.18) : El * 180 / UE_DOUBLE_PI;
 	if (!SunElevDeg.IsSet() && Midday > 0) SunElevNow = FMath::Max(SunElevNow, 5.0 * Midday);
 	if (Evening > 0)
 	{
@@ -700,6 +705,19 @@ void FS47Sky::SetClock(double Clock, TOptional<double> SunElevDeg)
 		// haze too; this blend is zero throughout the documented dawn and evening fades.
 		FogColor = FogColor + (FLinearColor(0.30f, 0.40f, 0.55f) - FogColor) * float(Midday);
 	}
+}
+
+double FS47Sky::LightClock(double Clock, double StretchMin)
+{
+	const double S = FMath::Fmod(FMath::Fmod(Clock, 86400.0) + 86400.0, 86400.0);
+	if (!(StretchMin > 0)) return S;
+	// Ahead by up to StretchMin minutes at 17:45, smoothly in from 16:30 and smoothly back to nothing at 18:48 (zero slope at each
+	// end). Coming back the light runs at 1 - 1.5 A / 63 min of the clock at its slowest (about half at 20 minutes): the low sun and
+	// the rose after sunset last longer, the afternoon a little shorter. 30 minutes at most, so it never runs back.
+	const double A = FMath::Min(StretchMin, 30.0) * 60;
+	constexpr double From = 16 * 3600 + 30 * 60, Peak = 17 * 3600 + 45 * 60, To = 18 * 3600 + 48 * 60;
+	if (S <= From || S >= To) return S;
+	return S + (S < Peak ? A * Smooth01((S - From) / (Peak - From)) : A * (1 - Smooth01((S - Peak) / (To - Peak))));
 }
 
 double FS47Sky::PureSkyWeightAt(double Clock)

@@ -1,4 +1,5 @@
 #include "S47Flow.h"
+#include "S47Atmos.h"
 #include "S47Startup.h"
 #include "S47FieldLife.h"
 #include "S47DirectorCam.h"
@@ -3293,6 +3294,7 @@ bool US47Flow::SelfTest(TArray<FString>& Out)
 	bool bOk = S47Picture::SelfTest(Out);
 	bOk &= FS47Bodycam::SelfTest(Out); // D45-20261110 (D45-19)
 	bOk &= FS47Look86::SelfTest(Out); // LOOK86-20261117
+	bOk &= S47Atmos::SelfTest(Out); // ATMOS-20261119: the night haze, the heat haze and the longer dusk
 	bOk &= FS47Rhythm::SelfTest(Out);
 	bOk &= S47Bumper::SelfTest(Out); // BUMPER-20261117: the start tape's pack header and its clock
 	auto Check = [&](const TCHAR* Name, bool bPass, const FString& Got = FString())

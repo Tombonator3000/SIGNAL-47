@@ -36,7 +36,7 @@ private:
  int32 Parent=-1;
  FTSTicker::FDelegateHandle Tick;
  int32 ShotStage=0;double ShotAt=0;
- TArray<TWeakObjectPtr<class USceneComponent>> Parts;bool bShown=true;
+ TArray<TWeakObjectPtr<class USceneComponent>> Parts;bool bShown=true;int32 LabHazeShown=0; // ATMOS-20261119: s47.eastwing.LabHaze as last applied
  void Dump() const;
  bool Retire();
  void Build();

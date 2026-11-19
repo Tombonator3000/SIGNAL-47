@@ -44,6 +44,12 @@ public:
 	/** Pure Sky is visual only: 06:00-07:00 in, 18:00-18:53 out; original night and dawn stay exact. */
 	double PureSkyWeight = 0;
 	static double PureSkyWeightAt(double Clock);
+	/** ATMOS-20261119, rendering only: minutes the light runs ahead of the game's clock at 17:45 (0: none). FS47WorldLife sets it from
+	 *  s47.dusk.Stretch; a sky made anywhere else (the tests) keeps the light as before. */
+	double DuskStretchMin = 0;
+	/** The light's clock for a game clock (seconds after midnight): the same outside 16:30-18:48, inside a little ahead in the
+	 *  afternoon and slower over sunset (LightClock(18:48) is 18:48). Monotonic; StretchMin 0 gives the clock itself. */
+	static double LightClock(double Clock, double StretchMin);
 	/** Rendering only: how much the land is still lit from the open sky with the sun down, 0 to 1. Never a story gate, never the dome's Daylight(). */
 	double Twilight = 0;
 	static double TwilightAt(double Clock);
