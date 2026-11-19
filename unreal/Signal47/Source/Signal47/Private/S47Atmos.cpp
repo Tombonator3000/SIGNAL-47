@@ -49,7 +49,7 @@ namespace S47AtmosLocal
 		TEXT("Heat haze: the shimmer's largest displacement in pixels at 1080 lines (scaled with the view)."));
 
 	// ---- the longer dusk ----
-	TAutoConsoleVariable<float> CvStretch(TEXT("s47.dusk.Stretch"), 15.f,
+	TAutoConsoleVariable<float> CvStretch(TEXT("s47.dusk.Stretch"), 0.f,
 		TEXT("ATMOS-20261119: minutes the light runs ahead at 17:45 so the low sun and the rose after sunset last longer (FS47Sky::LightClock). 0: as before. Stars and game clock untouched."));
 
 	constexpr const TCHAR* HeatMaterialPath = TEXT("/Game/Signal47/Look/M_S47HeatHaze.M_S47HeatHaze");
