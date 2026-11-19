@@ -116,16 +116,6 @@ namespace S47CarPaintLocal
   (void)bSheriff;
   return L;
  }
- // look4: the town cars that get a dusty paint of their own (linear): the El Alamo a sun-faded brick red without its body map (it
- // read as painted streaks on clay); the county car keeps its livery map (tan body, white doors, star: Tools/freemodels/repaint.py),
- // dulled and tinted by the dust (bTint: Out multiplies its colour).
- bool DustyPaint(const FString& MeshName, FLinearColor& Out, bool& bTint)
- {
-  bTint = false;
-  if (MeshName == TEXT("el_alamo_78")) { Out = FLinearColor(.19f, .052f, .034f); return true; }
-  if (MeshName.StartsWith(TEXT("fairheaven_lt80_cop"))) { Out = FLinearColor(.9f, .84f, .74f); bTint = true; return true; }
-  return false;
- }
  // Without a map: the colour a slot of this kind has when nothing else says (a tyre is black rubber, chrome is bright).
  FLinearColor Plain(const FString& Role)
  {
@@ -204,13 +194,6 @@ int32 S47CarPaint::Dress(AS47Web* W)
    UMaterialInterface* Base = L.bGlass && Glass ? Glass : Lit;
    UMaterialInstanceDynamic* D = UMaterialInstanceDynamic::Create(Base, C);
    UTexture* Map = L.bKeepMap ? ColourMap(Old) : nullptr;
-   // TOWN-LOOK4-20261119 (critic, look3 tour 001/028: «the pale car before the cinema and the sheriff's car read as clean clay with
-   // painted streaks»): the El Alamo (the pickups at the cinema and the gas station) and the county car get a paint of their own,
-   // a little dull from the dust (DustyPaint): the El Alamo's near black glossy coat mirrored the pale sky and sand.
-   FLinearColor Dusty; bool bTint = false;
-   const bool bDusty = Role == TEXT("paint") && DustyPaint(Mesh->GetName(), Dusty, bTint);
-   if (bDusty && !bTint) Map = nullptr;
-   if (Map) Was.Last() += TEXT(" map ") + Map->GetName();
    FLinearColor Colour = L.Colour, F;
    if (Map)
    {
@@ -225,8 +208,7 @@ int32 S47CarPaint::Dress(AS47Web* W)
    }
    else Colour = Factor(Old, F) && !L.bGlass && Role != TEXT("tyre") ? FLinearColor(F.R, F.G, F.B) : L.bGlass ? L.Colour : Plain(Role);
    // The El Alamo's paint is a near black clear coat: a glossy dark paint, not a matt hole.
-   if (bDusty) Colour = bTint ? FLinearColor(Colour.R * Dusty.R, Colour.G * Dusty.G, Colour.B * Dusty.B) : Dusty;
-   const float Rough = bDusty ? .52f : Role == TEXT("paint") && Colour.GetLuminance() < .06f ? .22f : L.Rough;
+   const float Rough = Role == TEXT("paint") && Colour.GetLuminance() < .06f ? .22f : L.Rough;
    D->SetVectorParameterValue(TEXT("Color"), FLinearColor(Colour.R, Colour.G, Colour.B, 1));
    D->SetScalarParameterValue(TEXT("Roughness"), Rough);
    D->SetScalarParameterValue(TEXT("Metallic"), L.Metal);
