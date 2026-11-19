@@ -30,6 +30,8 @@
 | 19. nov | FOG4, prøve 2: tettere dybdelag (`DepthDistributionScale` 16) | Gloriene så like ut, flimmeret det samme. Himmelen +1,15 % på High og +1,34 % på Low. Forkastet. | Tettere lag nær kamera endrer lite ute og koster himmel. |
 | 19. nov | FOG4, prøve 3: kortere volumrekkevidde i Caliche (400 og 260 m) | Ingen synlig søm til fots (ikke prøvd fra bilen). Himmelen +1,08 % og +1,34 %. Forkastet. | Finere lag gir mer tåke foran himmelen. |
 | 19. nov | FOG4, prøve 4: én lomme under kalesjen | Myk, lys luft under kalesjen. Fra gaten +0,36 %, men +4,8 % på himmelen forbi kalesjekanten sett nedenfra. Av. | Også under tak ser spilleren himmelen fra noen vinkler. |
+| 19. nov 23:59 | FOG5: fire bilder i laben med riktig måling (`7bc421c98`, `Tools/atmos/fog_measure.py`) | Lyset var på hele tiden. Strålen syntes først med 480 cd og dobbel tetthet, og da brant gulvet ut. | (a) Den tynne tåkekula fra FOG4 lå 26 cm ved siden av strålen: 0 m overlapp. (b) `S47FarmNight` skrev sin egen tetthet (ca. 0,39) og en varm glød inn i labtåken hvert bilde, så verdiene våre ble overskrevet og gløden la et slør som var sterkere enn strålen. (c) Rommet er jevnt opplyst av lysrørene (veggene 135–165 av 255), så strålen har ikke noe mørke å stå mot. Av 53 gamle FAIL var 39 målefeil. |
+| 20. nov 00:44 | FOG6: nattstemning i laben, `s47.eastwing.LabMood` (`2d3fc3ed0`, av som standard) | Dempet rom med lyspøl under første rør og myk kjegle i lufta. Gulvet brenner ikke ut. Himmelen ute uendret (snitt −0,09 %). Venter på Toms vurdering. | Rørene tegnes på 20 %, strålen 45 cd, kjegle 22°, spredning 2,0, gløden av. Over ca. 100 cd brenner vinylgulvet ut med fast eksponering, så lufta må lyses med spredning i stedet for candela. Bildene ligger i `~/scratch-bm/fog5-pairs/fog6-pairs/`. |
 
 ## Feil i målingen (funnet av Codex 19. november, bekreftet)
 
@@ -47,6 +49,6 @@ Følger av dette: resultatene for himmelens snitt og 95-persentil ute (prøve 2,
 
 ## Neste forsøk
 
-1. **Laben i East Wing (pågår natt til 20. nov, grenen `claude/fog5-20261119`):** fire bilder med riktig måling for å skille mellom avslått lyskilde, manglende overlapp mellom lys og tåke, og for svak kontrast. Nytt måleskript legges i repoet.
+1. **Laben i East Wing:** Tom vurderer `s47.eastwing.LabMood 1` i spillet (for mørkt å spille i, er kjeglen nok, lyspølen 45 eller 30 cd). Ikke prøvd: High-nivået, dagtid, overgangen 18:45 og 06:15, og at armaturene fortsatt gløder fullt.
 2. **Andre innerom:** fôrskjulet, låven og verkstedet, med ett lys som tegner stråler gjennom en åpning.
 3. **Ute:** lite å hente uten å endre himmelen. Glorie og lysstriper ute bør heller lages i `film_tone.hlsl` eller som tegnede kort ved lampene, ikke i volumtåken.
