@@ -121,6 +121,7 @@ namespace
 FS47MotelV2::~FS47MotelV2()
 {
  for(const auto& Weak:NeonSpill)if(auto* L=Weak.Get())L->DestroyComponent();
+ NeonHalo.Destroy();
 }
 
 TSharedPtr<FS47MotelV2> FS47MotelV2::Build(AS47Web* W)
@@ -347,6 +348,13 @@ TSharedPtr<FS47MotelV2> FS47MotelV2::Build(AS47Web* W)
     L->SetRelativeLocation(FVector(B.Max.X+25.,Centre.Y,B.Min.Z+Size.Z*(Row==0?.18:.73)));
     L->SetRelativeRotation(FRotator(0,180,0));F->NeonSpill.Add(L);
    }
+   // NEON-20261119: the halo over the lettered +X face, as wide and tall as the sign and a little more
+   {
+    const FTransform& X=C->GetComponentTransform();const FVector S3=Size*X.GetScale3D().GetAbs();
+    S47Neon::FSign& H=F->NeonHalo;H.Name=TEXT("motel");H.Normal=X.TransformVectorNoScale(FVector(1,0,0)).GetSafeNormal();
+    H.Centre=X.TransformPosition(FVector(B.Max.X,Centre.Y,Centre.Z))+H.Normal*5.;H.Size=FVector2D(S3.Y+150.,S3.Z+120.);
+    H.Colour=Tint;H.HaloShare=1.5;H.SpillLumens=0;H.bTwoSided=false;H.bBillboard=false;H.Make(W);
+   }
   }
  }
  // Playtest: natural oiled timber over the seven static painted leaves. Hardware and frames stay.
@@ -525,11 +533,14 @@ void FS47MotelV2::Update()
  for(const auto& P:RetiredSignGlows)if(auto* G=W->Glow(P.X)){G->SetSize(P.Y,0);G->SetColor(P.Y,FLinearColor::Black);}
  // Keep the historical flicker width as the new sign's emission feed, but remove the old coloured light.
  for(const auto& P:RetiredSignPools)if(!W->FloodCol(P.X,P.Y).Equals(FLinearColor::Black))W->SetFloodColor(P.X,P.Y,FLinearColor::Black);
+ const double Tube=S47Neon::TubeAt(S47Neon::ETube::Worn,W->GetWorld()?W->GetWorld()->GetTimeSeconds():0.,0x3071);
  for(const auto& G:Glows)if(auto* Mid=G.Mid.Get())
  {
   const float Driver=G.Slot==INDEX_NONE?1.f:FMath::Clamp(W->FloodPos(Set,G.Slot).A/G.Reference,0.f,1.f);
   const float Day=W->ExteriorDaylightMask(Set,G.DaySlot);
-  Mid->SetVectorParameterValue(TEXT("EmissiveFactor"),G.Base*(Driver*(G.Slot==8?2.6f:1.f)*(G.Slot==0?1.f:Day)));
+  // NEON-20261119: the sign's letters (court8) as neon: the worn tube's shimmer and stutter, the colour through S47Neon::Tone
+  const FLinearColor Glow=G.Base*(Driver*(G.Slot==8?2.6f:1.f)*(G.Slot==0?1.f:Day));
+  Mid->SetVectorParameterValue(TEXT("EmissiveFactor"),G.Slot==8?S47Neon::Tone(Glow*float(Tube),false):Glow);
   if(G.SpatialDaylight)Mid->SetScalarParameterValue(TEXT("ExteriorDaylightMask"),Day);
  }
  // Exact same court8 power/flicker and daylight feed as the retained letters.
@@ -538,7 +549,8 @@ void FS47MotelV2::Update()
  const bool Visible=Sign&&Sign->IsVisible()&&!Sign->bHiddenInGame&&!W->IsHidden();
  const float NeonFeed=Visible?FMath::Clamp(W->FloodPos(Set,8).A/9.f,0.f,1.f)*W->ExteriorDaylightMask(Set,8):0.f;
  for(const auto& Weak:NeonSpill)if(auto* L=Weak.Get())
- {L->SetIntensity(22.f*NeonFeed);L->SetVisibility(NeonFeed>.001f);}
+ {L->SetIntensity(22.f*NeonFeed*float(Tube));L->SetVisibility(NeonFeed>.001f);}
+ NeonHalo.Drive(NeonFeed*Tube);
 }
 bool FS47MotelV2::Audit(TArray<FString>& Lines) const
 {

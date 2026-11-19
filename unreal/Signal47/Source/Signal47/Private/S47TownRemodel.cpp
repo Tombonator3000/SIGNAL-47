@@ -33,6 +33,7 @@
 #include "S47Town.h"
 #include "S47TownLayer.h"
 #include "Engine/StaticMesh.h"
+#include "StaticMeshResources.h"
 #include "HAL/IConsoleManager.h"
 #include "Materials/MaterialInstanceDynamic.h"
 #include "Misc/CommandLine.h"
@@ -50,6 +51,7 @@
 #include "S47TvProgramme.h"
 #include "NiagaraComponent.h"
 #include "S47Moths.h"
+#include "S47Neon.h"
 #include "S47StationInsects.h"
 #include "S47Weather.h"
 #include "S47Flow.h"
@@ -109,7 +111,11 @@ namespace
  // (look lift, the Plaza: the film on the screen. The project's own picture path (FS47TvProgramme, a JPEG frame pack and its WAV,
  // staged as loose files, never in Git); the screen's slot is the contract's anchor screen, its emissive the glow group show.)
  struct FFilm { FS47TvProgramme Tv; TWeakObjectPtr<UMaterialInstanceDynamic> Mid; TStrongObjectPtr<UTexture2D> Tex; FVector At = FVector::ZeroVector; FBox4 Hall; double Aspect = 2.37; int32 Painted = -1; bool bShowing = false; };
- struct FGlowRt { FString Group; TWeakObjectPtr<UMaterialInstanceDynamic> Mid; FLinearColor Base = FLinearColor::Black; FString Slot; FLinearColor Now = FLinearColor::Black; };
+ struct FGlowRt { FString Group; TWeakObjectPtr<UMaterialInstanceDynamic> Mid; FLinearColor Base = FLinearColor::Black; FString Slot; FLinearColor Now = FLinearColor::Black;
+  // (NEON-20261119: a neon tube or a lit sign box, driven each frame by DriveNeon; Core: M_TR_Neon's imported white core, -1 none)
+  bool bNeon = false; S47Neon::ETube Tube = S47Neon::ETube::Steady; uint32 Seed = 0; float Core = -1, CoreSet = -1; FString Part; };
+ // (NEON-20261119: a sign's halo and spill, fed by the neon glows of its part)
+ struct FNeonRt { S47Neon::FSign Sign; TArray<int32> Glows; TWeakObjectPtr<UStaticMeshComponent> Part; };
  struct FFloorRt { double MinX = 0, MaxX = 0, MinZ = 0, MaxZ = 0, Y0 = 0, Y1 = 0; bool bAxisZ = false; };
  struct FBuilt
  {
@@ -137,6 +143,7 @@ namespace
   int32 WaveLamp = -1;               // look2: which of the street's lamps (S47Town's wave order) stands nearest its front
   TMap<FString, double> RoomLevel;   // look2: how lit each room is now (the strongest of its lights' levels)
   TWeakObjectPtr<ULocalFogVolumeComponent> Haze; // look2: the night's ground haze round it
+  TArray<FNeonRt> Neon;              // NEON-20261119: the halos and spills of its neon signs
   bool bLookLights = false;          // look4: _look.json's light overrides and practicals applied to Plan
  };
  TMap<FString, FBuilt> Built;
@@ -857,8 +864,55 @@ namespace
     UMaterialInterface* Mat = Slot != INDEX_NONE ? C->GetMaterial(Slot) : nullptr;
     FLinearColor Base = FLinearColor::Black;
     if (!Mat || !Mat->GetVectorParameterValue(FMaterialParameterInfo(TEXT("EmissiveFactor")), Base)) { UE_LOG(LogS47TownRemodel, Warning, TEXT("S47: town remodel %s: glow %s/%s has no EmissiveFactor; left as imported"), *P.Id, *G.Part, *G.Slot); continue; }
-    if (UMaterialInstanceDynamic* Mid = C->CreateDynamicMaterialInstance(Slot)) B.Glows.Add({ G.Group, Mid, Base, G.Slot, Base });
+    if (UMaterialInstanceDynamic* Mid = C->CreateDynamicMaterialInstance(Slot))
+    {
+     FGlowRt& R = B.Glows.Add_GetRef({ G.Group, Mid, Base, G.Slot, Base });
+     R.Part = G.Part;
+     // (NEON-20261119: which slots are neon, by name; each its own seed so no two tubes stutter together)
+     R.bNeon = S47Neon::SlotKind(G.Slot, R.Tube);
+     R.Seed = GetTypeHash(G.Part + G.Slot);
+     float CoreWas = 0;
+     if (R.bNeon && Mat->GetScalarParameterValue(FMaterialParameterInfo(TEXT("Core")), CoreWas)) R.Core = CoreWas;
+    }
    }
+  // NEON-20261119: each neon sign's halo and spill, at its anchor (the Plaza's blade and marquee, 1420 AM's ON AIR in the studio
+  // window). Size: the halo card past the anchor's own (metres each side); share: the halo's brightness; lm: the spill.
+  {
+   struct FNeonSpec { const TCHAR* Building; const TCHAR* Anchor; const TCHAR* Part; const TCHAR* SlotHas; double PadW, PadH, Share, Lumens, Out, Reach; bool bTwoSided; };
+   static const FNeonSpec Specs[] = {
+    { TEXT("cinema"), TEXT("sign_plaza"), TEXT("SM_TR_Cinema_Signs_Blade"), TEXT("Neon"), .7, .8, 1.0, 70, 2.2, 900, true },
+    { TEXT("cinema"), TEXT("marquee"), TEXT("SM_TR_Cinema_Signs"), TEXT("Neon"), .6, .5, .35, 90, 1.2, 650, false },
+    { TEXT("radio"), TEXT("onair_window"), TEXT("SM_TR_Radio_Fixtures"), TEXT("OnAir"), .8, .6, 1.0, 0, .3, 300, false },
+   };
+   for (const FNeonSpec& S : Specs)
+   {
+    if (P.Id != S.Building) continue;
+    const FAnchor* A = P.Anchors.FindByPredicate([&S](const FAnchor& K) { return K.Id == S.Anchor; });
+    if (!A) continue;
+    FNeonRt R;
+    for (int32 I = 0; I < B.Glows.Num(); ++I) if (B.Glows[I].bNeon && B.Glows[I].Part == S.Part && B.Glows[I].Slot.Contains(S.SlotHas)) R.Glows.Add(I);
+    if (R.Glows.IsEmpty()) continue;
+    R.Part = Comps.FindRef(S.Part);
+    if (const UStaticMeshComponent* Pc = Comps.FindRef(S.Part); Pc && Pc->GetStaticMesh() && Pc->GetStaticMesh()->GetRenderData())
+     for (int32 L = 0; L < Pc->GetStaticMesh()->GetRenderData()->LODResources.Num(); ++L)
+     {
+      FString Secs;
+      for (const FStaticMeshSection& Sec : Pc->GetStaticMesh()->GetRenderData()->LODResources[L].Sections)
+       Secs += FString::Printf(TEXT(" %s(%d)"), (Pc->GetStaticMesh()->GetStaticMaterials().IsValidIndex(Sec.MaterialIndex) ? *Pc->GetStaticMesh()->GetStaticMaterials()[Sec.MaterialIndex].MaterialSlotName.ToString() : TEXT("?")), Sec.NumTriangles);
+      UE_LOG(LogS47TownRemodel, Display, TEXT("S47: neon %s LOD%d sections:%s"), S.Part, L, *Secs);
+     }
+    // (the hue: the strongest of its tubes, as their peak is 1)
+    FLinearColor Hue = FLinearColor::Black;
+    for (const int32 I : R.Glows) { const FLinearColor& Bc = B.Glows[I].Base; const float Pk = FMath::Max3(Bc.R, Bc.G, Bc.B); if (Pk > 1e-4f) Hue += Bc / Pk; }
+    { const float Pk = FMath::Max3(Hue.R, Hue.G, Hue.B); Hue = Pk > 1e-4f ? Hue / Pk : FLinearColor::Red; Hue.A = 1; }
+    const FVector N3(A->NX, 0, -A->NY);
+    R.Sign.Name = FString(S.Building) + TEXT("_") + S.Anchor;
+    R.Sign.Centre = S47Three::ToUE(P.World(A->At.X, A->At.Y, A->At.Z)); R.Sign.Normal = S47Three::DirToUE(N3).GetSafeNormal();
+    R.Sign.Size = FVector2D((A->W + S.PadW) * 100, (A->H + S.PadH) * 100);
+    R.Sign.Colour = Hue; R.Sign.HaloShare = S.Share; R.Sign.SpillLumens = S.Lumens; R.Sign.SpillOut = S.Out * 100; R.Sign.Reach = S.Reach; R.Sign.bTwoSided = S.bTwoSided; R.Sign.bBillboard = S.bTwoSided;
+    if (R.Sign.Make(W)) B.Neon.Add(MoveTemp(R));
+   }
+  }
 
   // ---- the walk: walls, furniture, doors
   const FString Tag = FString(TEXT("remodel:")) + P.Id;
@@ -1333,7 +1387,7 @@ namespace
    {
     const double K = G.Group.StartsWith(TEXT("room:")) ? RoomK.FindRef(G.Group.Mid(5), 1.) : LevelOf(B, G.Group, false, Hour, Dark);
     const_cast<FGlowRt&>(G).Now = G.Base * float(K) * CVarTownRemodelGlow.GetValueOnGameThread();
-    Mid->SetVectorParameterValue(TEXT("EmissiveFactor"), G.Now);
+    if (!G.bNeon) Mid->SetVectorParameterValue(TEXT("EmissiveFactor"), G.Now); // (NEON-20261119: a neon glow is set by DriveNeon, each frame)
        }
      }
 
@@ -1491,15 +1545,52 @@ namespace
     if (!bCurve && !bAll) continue;
     const double K = (bCurve ? FlickerAt(Pl.Flicker, FlickerClock + L.Phase) : 1.) * GroupMul(B, Pl.On, Pl.Room, FlickerClock, L.Phase);
     if (ULocalLightComponent* C = L.Light.Get()) C->SetIntensity(float(L.Base * K));
-    if (bCurve && !Pl.GlowSlot.IsEmpty()) for (const FGlowRt& G : B.Glows) if (G.Slot == Pl.GlowSlot) if (UMaterialInstanceDynamic* Mid = G.Mid.Get()) Mid->SetVectorParameterValue(TEXT("EmissiveFactor"), G.Now * float(K));
+    if (bCurve && !Pl.GlowSlot.IsEmpty()) for (const FGlowRt& G : B.Glows) if (G.Slot == Pl.GlowSlot && !G.bNeon) if (UMaterialInstanceDynamic* Mid = G.Mid.Get()) Mid->SetVectorParameterValue(TEXT("EmissiveFactor"), G.Now * float(K));
    }
    if (bAll)
     for (const FGlowRt& G : B.Glows)
-     if (UMaterialInstanceDynamic* Mid = G.Mid.Get())
+     if (UMaterialInstanceDynamic* Mid = G.Mid.Get(); Mid && !G.bNeon)
      {
       const bool bRoom = G.Group.StartsWith(TEXT("room:"));
       Mid->SetVectorParameterValue(TEXT("EmissiveFactor"), G.Now * float(GroupMul(B, bRoom ? FString() : G.Group, bRoom ? G.Group.Mid(5) : FString(), FlickerClock, 0)));
      }
+  }
+ }
+ // NEON-20261119: every neon glow each frame: the owner's level (the hours, the town's power, ApplyLights' G.Now) times the hooks
+ // (GroupMul: a group's level, a flicker spell, a blackout, the lamp wave) times the tube's own shimmer and stutter; the colour
+ // through S47Neon::Tone. Off (s47.neon 0): G.Now times the hooks, as Flicker gave it, and the imported core.
+ void DriveNeon(US47Main* M)
+ {
+  const bool bOn = S47Neon::On();
+  const double Dark = M->Web ? M->Web->ExteriorDaylightMask(M->Web->FloodSet(TEXT("town")), 1) : 1;
+  for (auto& Pair : Built)
+  {
+   FBuilt& B = Pair.Value;
+   if (!B.bOn) continue;
+   for (FGlowRt& G : B.Glows)
+   {
+    if (!G.bNeon) continue;
+    UMaterialInstanceDynamic* Mid = G.Mid.Get();
+    if (!Mid) continue;
+    const double Hook = GroupMul(B, G.Group, FString(), FlickerClock, 0);
+    const double Tube = S47Neon::TubeAt(G.Tube, FlickerClock, G.Seed);
+    Mid->SetVectorParameterValue(TEXT("EmissiveFactor"), (bOn ? S47Neon::Tone(G.Now) : G.Now) * float(Hook * Tube));
+    if (G.Core >= 0) { const float C = S47Neon::Core(G.Core); if (C != G.CoreSet) { G.CoreSet = C; Mid->SetScalarParameterValue(TEXT("Core"), C); } }
+   }
+   for (FNeonRt& N : B.Neon)
+   {
+    double Sum = 0;
+    for (const int32 I : N.Glows)
+    {
+     const FGlowRt& G = B.Glows[I];
+     const float Pb = FMath::Max3(G.Base.R, G.Base.G, G.Base.B), Pn = FMath::Max3(G.Now.R, G.Now.G, G.Now.B);
+     Sum += (Pb > 1e-4f ? Pn / Pb : 0) * GroupMul(B, G.Group, FString(), FlickerClock, 0) * S47Neon::TubeAt(G.Tube, FlickerClock, G.Seed);
+    }
+    N.Sign.Drive(N.Glows.IsEmpty() ? 0 : Sum / N.Glows.Num(), Dark);
+    // (the sign's part at its full detail while the neon is on: its LOD2 has no tube sections at all, so from across the street the
+    // letters were bare cream enamel; the blade is 913 triangles, the marquee 13k; s47.neon 0 gives the imported LODs back)
+    if (UStaticMeshComponent* Pc = N.Part.Get(); Pc && Pc->ForcedLodModel != (bOn ? 1 : 0)) Pc->SetForcedLodModel(bOn ? 1 : 0);
+   }
   }
  }
  // look2: the beam, haze, steam and motes (NIAGARA.md budget: the six nearest wanted within 45 m), and the ground haze by night.
@@ -1654,6 +1745,7 @@ bool MainDoorAt(const FString& Building, double& X, double& Z)
 
 void Init(US47Main* M)
 {
+ for (auto& Pair : Built) for (FNeonRt& N : Pair.Value.Neon) N.Sign.Destroy(); // (NEON-20261119: a new world's buildings make their own)
  Main = M; Built.Reset(); TruckFor = nullptr; GroundTones.Reset(); GroundDay = -1.f; LastDark = -2.f; LastHour = -1; LastLamp = -1;
  InitFor = M ? M->Web.Get() : nullptr;
  for (const FString& Id : Ids()) AS47Props::RemoveFloors(TEXT("remodel:") + Id);
@@ -1775,9 +1867,12 @@ void Update(US47Main* M)
  DriveFx2(M);
  ToneGround(M);
  DriveFilm(M);
- if (Dark == LastDark && FMath::Abs(Hour - LastHour) < 1. / 60 && Lamp == LastLamp && bAir == bLastAir) return;
- LastDark = Dark; LastHour = Hour; LastLamp = Lamp; bLastAir = bAir;
- for (auto& Pair : Built) if (Pair.Value.bOn) ApplyLights(M, Pair.Value);
+ if (!(Dark == LastDark && FMath::Abs(Hour - LastHour) < 1. / 60 && Lamp == LastLamp && bAir == bLastAir))
+ {
+  LastDark = Dark; LastHour = Hour; LastLamp = Lamp; bLastAir = bAir;
+  for (auto& Pair : Built) if (Pair.Value.bOn) ApplyLights(M, Pair.Value);
+ }
+ DriveNeon(M); // (NEON-20261119: after ApplyLights, so a new G.Now is never shown a frame without its tube)
 }
 
 bool AccessRoom(const FString& AccessId, FAccessRoom& Out)
