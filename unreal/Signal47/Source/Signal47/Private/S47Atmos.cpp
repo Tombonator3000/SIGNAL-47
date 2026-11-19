@@ -1,6 +1,11 @@
 #include "S47Atmos.h"
 
 #include "Components/ExponentialHeightFogComponent.h"
+#include "Components/LocalFogVolumeComponent.h"
+#include "CollisionQueryParams.h"
+#include "Engine/HitResult.h"
+#include "S47Props.h"
+#include "S47Three.h"
 #include "Components/LocalLightComponent.h"
 #include "Components/StaticMeshComponent.h"
 #include "Engine/StaticMesh.h"
@@ -55,6 +60,63 @@ namespace S47AtmosLocal
 		TEXT("Night haze: 1 puts every light but the beams at 0 scattering while the haze is on (and back after); 0 leaves them as they are."));
 	TAutoConsoleVariable<float> CvHazeReach(TEXT("s47.nighthaze.Reach"), 260.f,
 		TEXT("Night haze: metres of the volumetric fog (its lit froxels) with the haze on, at least the fog's own. 0: the fog's own."));
+
+	// ---- NIGHTHAZE3: local fog pockets round chosen lights (S47Atmos::StepPockets) ----
+	// Round 2 (ATMOS2) found the whole height fog's second layer barely shows at the lamps and lifts the sky over SARO; so the air is
+	// made thicker only where a lamp is, in a low local fog volume voxelised into the volumetric fog (r.LocalFogVolume.RenderIntoVolumetricFog),
+	// lit by the lamp's own scattering with its volumetric shadow (the canopy, the pole, the bowl are the blockers: OPPSKRIFT.md, Toonen).
+	// Off by default (NIGHTHAZE3 pictures 19 Nov, ~/scratch-bm/nighthaze3-pairs/pairs4): the star sky is unchanged (sky crops within
+	// 0.3 %, 1.3 % at SARO 23:30 where another change moved the horizon) and it costs 0.1 to 0.6 ms GPU, but only the canopy's soft lit air
+	// and the yard heads' glow read as better; the street heads and the Plaza give a grainy orange cloud in Caliche's long, coarse
+	// volumetric fog, and the diner's neon shows nothing. s47.nighthaze.PocketOnly gas,yard is the candidate to try.
+	TAutoConsoleVariable<float> CvPockets(TEXT("s47.nighthaze.Pockets"), 0.f,
+		TEXT("NIGHTHAZE3-20261119: strength of the night's local fog pockets at the gas station's canopy, Caliche's street heads, the Plaza's and the diner's neon and SARO's yard heads (0: none, as before; 1 the tuned look)."));
+	TAutoConsoleVariable<float> CvPocketDensity(TEXT("s47.nighthaze.PocketDensity"), .22f,
+		TEXT("Fog pockets: the height-mode extinction per metre at the ground in a pocket (falls off upward; the town's own ground haze is .1)."));
+	TAutoConsoleVariable<float> CvPocketRadial(TEXT("s47.nighthaze.PocketRadial"), .05f,
+		TEXT("Fog pockets: the radial-mode extinction per metre at a pocket's centre (softens its edge)."));
+	TAutoConsoleVariable<float> CvPocketFalloff(TEXT("s47.nighthaze.PocketFalloff"), 250.f,
+		TEXT("Fog pockets: Unreal's local height falloff (250: the pocket's top, its lamp plus PocketTop, has 8 % of the ground's)."));
+	TAutoConsoleVariable<float> CvPocketTop(TEXT("s47.nighthaze.PocketTop"), .5f,
+		TEXT("Fog pockets: metres the pocket reaches over its highest lamp (the sky above that is never in it)."));
+	TAutoConsoleVariable<float> CvPocketScatter(TEXT("s47.nighthaze.PocketScatter"), 1.5f,
+		TEXT("Fog pockets: a pocket's lamps' volumetric scattering at full strength (at least what they had)."));
+	TAutoConsoleVariable<int32> CvPocketShadow(TEXT("s47.nighthaze.PocketShadow"), 1,
+		TEXT("Fog pockets: 1 gives a pocket's shadowing lamps a volumetric shadow (the shafts); 0 leaves it as it is."));
+	TAutoConsoleVariable<float> CvPocketPhase(TEXT("s47.nighthaze.PocketPhase"), .6f,
+		TEXT("Fog pockets: the pockets' phase g (forward scattering: the beam brightest looking toward the lamp)."));
+	TAutoConsoleVariable<float> CvPocketReach(TEXT("s47.nighthaze.PocketReach"), 110.f,
+		TEXT("Fog pockets: metres from the eye within which a pocket is drawn (faded over its last 25 m)."));
+	TAutoConsoleVariable<FString> CvPocketOnly(TEXT("s47.nighthaze.PocketOnly"), TEXT(""),
+		TEXT("Fog pockets: only these (comma list of gas, caliche, plaza, diner, yard); empty: all."));
+	// Each pocket's anchor: a placed prop's lamps (S47Props, attached to it), or components whose name holds a word (one pocket each or
+	// one for all); with Capture the lamps within that many metres of the anchors are its lamps too (the diner's neon has no light of
+	// its own: its two flood pools in front of the sign are).
+	// Thick is the pocket's share of PocketDensity (NIGHTHAZE3 pictures: the canopy's broad tubes glare at more than 1; a 700 cd head
+	// 4 to 8 m up needs about three times as much air under it before its cone reads).
+	struct FPocketSpec { const TCHAR* Name; const TCHAR* Prop; const TCHAR* Word; bool bEach; float Radius, Capture, Thick; };
+	const FPocketSpec PocketSpecs[] = {
+		{ TEXT("gas"), TEXT("gasCanopyTubes"), nullptr, false, 11.f, 0.f, 1.f },
+		{ TEXT("caliche"), nullptr, TEXT("S47Exterior_Caliche"), true, 6.5f, 0.f, 3.f },
+		{ TEXT("plaza"), nullptr, TEXT("S47NeonSpill_cinema"), false, 8.f, 3.f, 2.5f },
+		{ TEXT("diner"), nullptr, TEXT("S47NeonSpill_diner"), false, 6.5f, 2.5f, 2.5f },
+		{ TEXT("yard"), nullptr, TEXT("S47Exterior_Yard"), true, 5.5f, 0.f, 3.f },
+	};
+	struct FPocket
+	{
+		FString Key, Spec;
+		FVector Centre = FVector::ZeroVector; // (the ground under the anchors, Unreal cm)
+		float R = 5.f, H = 5.f, K = 0.f, Thick = 1.f; // radius and height in metres, the strength now, its share of the density
+		TArray<TWeakObjectPtr<ULocalLightComponent>> Lights;
+		TWeakObjectPtr<ULocalFogVolumeComponent> Fog;
+	};
+	struct FTaken { float Orig = 0.f, Set = 0.f, K = 0.f; bool bShadow = false; };
+	TArray<FPocket> Pockets;
+	TMap<TWeakObjectPtr<ULightComponent>, FTaken> Taken; // the lamps the pockets raise, with what they had
+	TWeakObjectPtr<UWorld> PocketWorld;
+	double PocketsAt = -100;
+	bool bPocketsSaid = false;
+	float PocketScatterOf(const FTaken& T) { return FMath::Lerp(T.Orig, FMath::Max(T.Orig, FMath::Max(0.f, CvPocketScatter.GetValueOnGameThread())), FMath::Clamp(T.K, 0.f, 1.f)); }
 
 	// ---- heat haze ----
 	TAutoConsoleVariable<float> CvHeat(TEXT("s47.heathaze"), 1.f,
@@ -233,6 +295,12 @@ const FName S47Atmos::BeamTag(TEXT("S47Beam"));
 float S47Atmos::LampScatterFor(const ULightComponent* L, float Unscaled)
 {
 	using namespace S47AtmosLocal;
+	// NIGHTHAZE3: a pocket's lamp (StepPockets ran first this frame): its own value raised by the pocket's strength
+	if (FTaken* T = Taken.Find(TWeakObjectPtr<ULightComponent>(const_cast<ULightComponent*>(L))))
+	{
+		T->Orig = HazeNow <= .01f ? Unscaled : LampScatter(Unscaled);
+		return T->Set = PocketScatterOf(*T);
+	}
 	if (HazeNow <= .01f) return Unscaled;
 	TArray<FString> Words; CvBeams.GetValueOnGameThread().ParseIntoArray(Words, TEXT(","));
 	return IsBeam(L, Words) ? FMath::Max(0.f, CvLampBeam.GetValueOnGameThread()) : LampScatter(Unscaled);
@@ -266,6 +334,7 @@ void S47Atmos::StepBeams(UWorld* World, const FVector& EyeUE)
 	{
 		ULocalLightComponent* L = W.Get();
 		if (!L || L->ComponentHasTag(BeamTag)) continue; // (the flashlight and the headlights set their own each frame)
+		if (Taken.Contains(TWeakObjectPtr<ULightComponent>(L))) continue; // (NIGHTHAZE3: a fog pocket's lamp is the pocket's)
 		// (a light made to scatter more than Unreal's default 1 is an effect of its own: the shed's shafts, the massive light, the
 		// UFOs' beams, the invasion's floods. They keep theirs; so does one this pass has already taken down)
 		if (L->VolumetricScatteringIntensity > 1.01f && !Saved.Contains(L)) continue;
@@ -282,6 +351,176 @@ void S47Atmos::StepBeams(UWorld* World, const FVector& EyeUE)
 		L->SetVolumetricScatteringIntensity(Want);
 		// (a beam is shaped by what stands in its way: its volumetric shadow on, OPPSKRIFT.md after Faucher)
 		if (bBeam && !L->bCastVolumetricShadow) L->SetCastVolumetricShadow(true);
+	}
+}
+
+namespace S47AtmosLocal
+{
+	// The ground under an anchor: the lowest of five rays down (a sign over an awning, a head over its own arm), at most 30 m.
+	double GroundUnder(UWorld* World, const FVector& At)
+	{
+		FCollisionQueryParams Q(SCENE_QUERY_STAT(S47FogPocket), false);
+		double Low = At.Z - 400.0; bool bHit = false;
+		const FVector Offsets[] = { FVector::ZeroVector, FVector(200, 0, 0), FVector(-200, 0, 0), FVector(0, 200, 0), FVector(0, -200, 0) };
+		for (const FVector& O : Offsets)
+		{
+			FHitResult Hit;
+			if (World->LineTraceSingleByChannel(Hit, At + O, At + O - FVector(0, 0, 3000), ECC_Visibility, Q)) { Low = bHit ? FMath::Min(Low, Hit.ImpactPoint.Z) : Hit.ImpactPoint.Z; bHit = true; }
+		}
+		return Low;
+	}
+	// Finds (again) each pocket's anchors and lamps; a pocket found before keeps its fog volume.
+	void FindPockets(UWorld* World)
+	{
+		AS47Web* Web = nullptr;
+		if (TActorIterator<AS47Web> It(World); It) Web = *It;
+		if (!Web) return;
+		TInlineComponentArray<USceneComponent*> Comps(Web);
+		TArray<ULocalLightComponent*> AllLights;
+		for (USceneComponent* C : Comps) if (ULocalLightComponent* L = Cast<ULocalLightComponent>(C)) AllLights.Add(L);
+		TArray<FPocket> Found;
+		for (const FPocketSpec& S : PocketSpecs)
+		{
+			// the anchors' places (Unreal cm) and the lamps that come with them
+			TArray<TPair<FString, TArray<USceneComponent*>>> Groups;
+			if (S.Prop)
+			{
+				UStaticMeshComponent* Mesh = AS47Props::PlacedMesh(S.Prop);
+				if (!Mesh || Mesh->GetWorld() != World) continue;
+				TArray<USceneComponent*> Kids;
+				for (USceneComponent* K : Mesh->GetAttachChildren()) if (Cast<ULocalLightComponent>(K)) Kids.Add(K);
+				if (Kids.Num()) Groups.Emplace(FString(S.Prop), Kids);
+			}
+			else
+			{
+				TArray<USceneComponent*> Hits;
+				// (a neon's halo or spill not yet placed stands at the origin)
+				for (USceneComponent* C : Comps) if (C->GetName().StartsWith(S.Word) && C->GetComponentLocation().SizeSquared() > 1e4) Hits.Add(C);
+				if (S.bEach) for (USceneComponent* C : Hits) Groups.Emplace(C->GetName(), TArray<USceneComponent*>{ C });
+				else if (Hits.Num()) Groups.Emplace(FString(S.Word), Hits);
+			}
+			for (const TPair<FString, TArray<USceneComponent*>>& G : Groups)
+			{
+				FPocket P; P.Spec = S.Name; P.Key = FString(S.Name) + TEXT(":") + G.Key; P.Thick = S.Thick;
+				FVector Sum = FVector::ZeroVector; double Top = -1e9; FBox Spread(ForceInit);
+				// (a prop's pocket stands round its first lamp, the canopy's main tube: the shop front's tubes are its lamps too)
+				const TArray<USceneComponent*> Anchors = S.Prop ? TArray<USceneComponent*>{ G.Value[0] } : G.Value;
+				for (USceneComponent* A : Anchors) { const FVector At = A->GetComponentLocation(); Sum += At; Spread += At; Top = FMath::Max(Top, At.Z); }
+				FVector Centre = Sum / double(Anchors.Num());
+				for (USceneComponent* A : G.Value) if (ULocalLightComponent* L = Cast<ULocalLightComponent>(A)) P.Lights.AddUnique(L);
+				if (S.Capture > 0) for (ULocalLightComponent* L : AllLights)
+				{
+					if (P.Lights.Contains(L)) continue;
+					for (USceneComponent* A : G.Value) if (FVector::Dist(A->GetComponentLocation(), L->GetComponentLocation()) < S.Capture * 100.f) { P.Lights.Add(L); Top = FMath::Max(Top, L->GetComponentLocation().Z); break; }
+				}
+				if (P.Lights.IsEmpty()) continue;
+				// (a prop stands on the ground: its root; the canopy's own collision is in the way of a ray from under it)
+				UStaticMeshComponent* PropMesh = S.Prop ? AS47Props::PlacedMesh(S.Prop) : nullptr;
+				Centre.Z = PropMesh ? PropMesh->GetComponentLocation().Z : GroundUnder(World, Centre);
+				P.Centre = Centre;
+				P.R = S.Radius + float(FVector2D(Spread.GetExtent().X, Spread.GetExtent().Y).Size() / 100.0);
+				P.H = FMath::Max(3.f, float((Top - Centre.Z) / 100.0) + FMath::Max(0.f, CvPocketTop.GetValueOnGameThread()));
+				if (const FPocket* Was = Pockets.FindByPredicate([&P](const FPocket& O) { return O.Key == P.Key; })) { P.Fog = Was->Fog; P.K = Was->K; }
+				Found.Add(MoveTemp(P));
+			}
+		}
+		// a pocket no longer found: its fog volume goes
+		for (FPocket& O : Pockets) if (!Found.ContainsByPredicate([&O](const FPocket& P) { return P.Key == O.Key; })) if (ULocalFogVolumeComponent* F = O.Fog.Get()) F->DestroyComponent();
+		const bool bNew = Found.Num() != Pockets.Num();
+		Pockets = MoveTemp(Found);
+		if (bNew)
+		{
+			for (const FPocket& P : Pockets)
+			{
+				FString Names; for (const TWeakObjectPtr<ULocalLightComponent>& L : P.Lights) if (L.IsValid()) Names += (Names.IsEmpty() ? TEXT("") : TEXT(", ")) + L->GetName();
+				const FVector T = S47Three::ToThree(P.Centre);
+				UE_LOG(LogS47Atmos, Display, TEXT("S47: fog pocket %s at (%.1f, %.1f, %.1f) three, %.1f m round, %.1f m high: %s"), *P.Key, T.X, T.Y, T.Z, P.R, P.H, *Names);
+			}
+		}
+	}
+}
+
+int32 S47Atmos::PocketsShown(float* OutStrongest)
+{
+	int32 N = 0; float Most = 0.f;
+	for (const S47AtmosLocal::FPocket& P : S47AtmosLocal::Pockets) if (P.K > .005f) { ++N; Most = FMath::Max(Most, P.K); }
+	if (OutStrongest) *OutStrongest = Most;
+	return N;
+}
+
+void S47Atmos::StepPockets(UWorld* World, float Daylight, const FVector& EyeUE, int32 FogTier, bool bAllowed)
+{
+	using namespace S47AtmosLocal;
+	if (!World) return;
+	if (PocketWorld.Get() != World) { Pockets.Reset(); Taken.Reset(); PocketWorld = World; PocketsAt = -100; }
+	// the same night as the haze (in as the dusk deepens, whole by full dark, out before the dawn), outside only
+	const float Night = 1.f - float(Smooth(.05, .45, FMath::Clamp(double(Daylight), 0.0, 1.0)));
+	const float Base = bAllowed && FogTier > 0 ? FMath::Max(0.f, CvPockets.GetValueOnGameThread()) * Night * float(FMath::Clamp(GState.Outdoors, 0.0, 1.0)) : 0.f;
+	if (Base <= .001f && Taken.IsEmpty() && !Pockets.ContainsByPredicate([](const FPocket& P) { return P.K > 0.f; })) return;
+	const double Now = World->GetTimeSeconds();
+	if (Base > .001f && (Now - PocketsAt > 3.0 || Now < PocketsAt)) { PocketsAt = Now; FindPockets(World); }
+	TArray<FString> Only; CvPocketOnly.GetValueOnGameThread().ParseIntoArray(Only, TEXT(","));
+	for (FString& O : Only) O.TrimStartAndEndInline();
+	const float Reach = FMath::Max(1.f, CvPocketReach.GetValueOnGameThread());
+	AActor* Owner = nullptr;
+	TMap<ULocalLightComponent*, float> Want; // each lamp's strongest pocket
+	for (FPocket& P : Pockets)
+	{
+		const double D = FVector::Dist2D(P.Centre, EyeUE) / 100.0 - P.R;
+		bool bLit = false;
+		for (const TWeakObjectPtr<ULocalLightComponent>& W : P.Lights) if (const ULocalLightComponent* L = W.Get()) bLit |= L->IsVisible() && L->Intensity > 0.f;
+		P.K = Base * float(FMath::Clamp((Reach - D) / 25.0, 0.0, 1.0)) * (bLit ? 1.f : 0.f) * (Only.IsEmpty() || Only.Contains(P.Spec) ? 1.f : 0.f);
+		ULocalFogVolumeComponent* F = P.Fog.Get();
+		if (P.K <= .005f) { if (F && F->IsVisible()) F->SetVisibility(false); continue; }
+		if (!F)
+		{
+			if (!Owner) if (TActorIterator<AS47Web> It(World); It) Owner = *It;
+			if (!Owner) continue;
+			F = NewObject<ULocalFogVolumeComponent>(Owner, MakeUniqueObjectName(Owner, ULocalFogVolumeComponent::StaticClass(), FName(*(TEXT("S47FogPocket_") + P.Spec))));
+			F->SetupAttachment(Owner->GetRootComponent());
+			F->RegisterComponent();
+			// (no glow of its own: what lights it is its lamps through the volumetric fog, and a little moon; the pocket is centred on the
+			// ground, so its upper half is the pocket and the height mode thins it upward to its top over the lamp)
+			F->SetFogEmissive(FLinearColor::Black);
+			F->SetFogAlbedo(FLinearColor(.70f, .70f, .74f));
+			F->SetHeightFogOffset(0.f);
+			P.Fog = F;
+		}
+		F->SetWorldLocation(P.Centre);
+		F->SetWorldScale3D(FVector(P.R / 5.f, P.R / 5.f, P.H / 5.f));
+		F->SetHeightFogFalloff(FMath::Max(1.f, CvPocketFalloff.GetValueOnGameThread()));
+		F->SetFogPhaseG(FMath::Clamp(CvPocketPhase.GetValueOnGameThread(), 0.f, .95f));
+		const float Ht = P.K * P.Thick * FMath::Max(0.f, CvPocketDensity.GetValueOnGameThread()), Rd = P.K * P.Thick * FMath::Max(0.f, CvPocketRadial.GetValueOnGameThread());
+		if (!FMath::IsNearlyEqual(F->HeightFogExtinction, Ht, .0005f)) F->SetHeightFogExtinction(Ht);
+		if (!FMath::IsNearlyEqual(F->RadialFogExtinction, Rd, .0005f)) F->SetRadialFogExtinction(Rd);
+		if (!F->IsVisible()) F->SetVisibility(true);
+		for (const TWeakObjectPtr<ULocalLightComponent>& W : P.Lights) if (ULocalLightComponent* L = W.Get()) { float& K = Want.FindOrAdd(L); K = FMath::Max(K, P.K); }
+	}
+	// the lamps: raised by their pocket's strength from what they had (their owner may set it again: that is what they have then),
+	// with a volumetric shadow while in it; given back all they had once no pocket wants them
+	const bool bShadow = CvPocketShadow.GetValueOnGameThread() != 0;
+	for (const TPair<ULocalLightComponent*, float>& P : Want)
+	{
+		ULocalLightComponent* L = P.Key;
+		FTaken* T = Taken.Find(TWeakObjectPtr<ULightComponent>(L));
+		if (!T) { T = &Taken.Add(TWeakObjectPtr<ULightComponent>(L)); T->Orig = L->VolumetricScatteringIntensity; T->Set = T->Orig; T->bShadow = L->bCastVolumetricShadow; }
+		else if (!FMath::IsNearlyEqual(L->VolumetricScatteringIntensity, T->Set, .002f)) T->Orig = L->VolumetricScatteringIntensity;
+		T->K = P.Value;
+		T->Set = PocketScatterOf(*T);
+		if (!FMath::IsNearlyEqual(L->VolumetricScatteringIntensity, T->Set, .002f)) L->SetVolumetricScatteringIntensity(T->Set);
+		if (bShadow && L->CastShadows && !L->bCastVolumetricShadow) L->SetCastVolumetricShadow(true);
+	}
+	for (auto It = Taken.CreateIterator(); It; ++It)
+	{
+		ULightComponent* L = It->Key.Get();
+		if (L && Want.Contains(Cast<ULocalLightComponent>(L))) continue;
+		if (L) { L->SetVolumetricScatteringIntensity(It->Value.Orig); if (L->bCastVolumetricShadow != It->Value.bShadow) L->SetCastVolumetricShadow(It->Value.bShadow); }
+		It.RemoveCurrent();
+	}
+	if (!bPocketsSaid && Want.Num())
+	{
+		bPocketsSaid = true;
+		UE_LOG(LogS47Atmos, Display, TEXT("S47: fog pockets on: %d of %d drawn, %d lamps raised"), PocketsShown(), Pockets.Num(), Want.Num());
 	}
 }
 
