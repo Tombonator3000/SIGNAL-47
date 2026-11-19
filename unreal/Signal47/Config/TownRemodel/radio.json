@@ -2,7 +2,7 @@
  "version": 1,
  "id": "radio",
  "title": "1420 AM",
- "revision": "r4",
+ "revision": "r5",
  "uv0_units": "m",
  "frame": {
   "root_world_three_m": [
@@ -40,9 +40,9 @@
     "M_TR_Radio_Galvanized",
     "M_TR_Radio_SignPaint"
    ],
-   "triangles": 5718,
+   "triangles": 5742,
    "lod_triangles": [
-    4172,
+    4196,
     1730
    ],
    "triangles_degenerate": 0,
@@ -89,7 +89,7 @@
     "M_TR_Radio_WoodPanel",
     "M_TR_Radio_PanelGroove"
    ],
-   "triangles": 4604,
+   "triangles": 4644,
    "lod_triangles": [
     2240,
     1268
@@ -237,9 +237,9 @@
     "M_TR_Radio_Bakelite",
     "M_TR_Radio_RackGrey"
    ],
-   "triangles": 7314,
+   "triangles": 7654,
    "lod_triangles": [
-    1608,
+    1692,
     538
    ],
    "triangles_degenerate": 0,
@@ -1960,10 +1960,10 @@
    "id": "V_control",
    "at": [
     0.15,
-    0.5
+    -0.25
    ],
    "axis": "y",
-   "width": 2.0,
+   "width": 3.5,
    "sill": 1.0,
    "head": 2.1,
    "rooms": [
@@ -1973,8 +1973,8 @@
    "barred": false,
    "peek": true,
    "peek_stand": [
-    -1.5,
-    1.7
+    -1.6,
+    -0.8
    ],
    "peek_target": "air_seat"
   },

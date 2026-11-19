@@ -1247,6 +1247,23 @@
    "note": "the lit screen is the hall main light during a show (12 m2 x 2 nits)"
   },
   {
+   "match": "^Traffic$",
+   "master": "M_TR_Surface",
+   "tint": "#22262C",
+   "buildings": [
+    "sheriff"
+   ],
+   "rough_bias": 0.82,
+   "rough_scale": 0,
+   "metallic": 0.0,
+   "normal_strength": 0,
+   "macro": "macro_specks",
+   "macro_color": 0.12,
+   "macro_rough": 0.06,
+   "nanite": false,
+   "note": "sheriff runner and entry mats (look3, 19 Nov): the Traffic sheets in SM_TR_Sheriff_Dirt (reception before the counter and the door, corridor, dispatch) read in d134 as dark rubber runners because the fallback drew them opaque; look2 made them a 24 % mesh decal and the mats vanished (regression). Opaque flat dark blue-grey rubber (#22262C; the row colour 0.10 read mid-grey under the room light, look3 M1), matte; the quads' UV is 0..1 per sheet, so no tiling set"
+  },
+  {
    "match": "^(?:(StainDecal|WearDecal|Scuff|CeilingStain|StuccoJoint|Dirt.*|WearPath|FadedPaint|Stain)|Chaff|Traffic)$",
    "master": "M_TR_MeshDecal",
    "keep_row_textures": true,
