@@ -105,13 +105,13 @@ void AS47Web::BuildMesaDiner()
  FS47Obj SignProxy=Obj(TEXT("world.diner.proxies.sign"));
  SignProxy.SetPosition(FVector(SignBox.Max.X-Origin.X+.025,SignBox.GetCenter().Y-Origin.Y,SignBox.GetCenter().Z-Origin.Z));
  SignProxy.SetScale(FVector(.08/.17,SignBox.GetSize().Y/1.3,SignBox.GetSize().Z/5.9));
- // MESA-DINER-V2 (S47MesaDinerV2.h): Tom's Tripo shell on the measured plan, only when asked for (-S47DinerV2 or s47.DinerV2 1) and
- // every part of it is in this build; else today's kit as above (MESA-DINER-V2-20261115: off by default until it has been walked).
+ // MESA-DINER-V2 (S47MesaDinerV2.h): Tom's Tripo shell on the measured plan, the diner by default (MESA-DINER-V2-20261119) when every
+ // part of it is in this build; else, or with -S47MesaDinerV2Off / s47.DinerV2 0, the old kit as above (to go in the cleanup).
  const TArray<UStaticMesh*> V2=S47MesaDinerV2::LoadAll();
  const bool bV2=!V2.IsEmpty()&&S47MesaDinerV2::Apply(this,Origin,V2);
  bMesaDinerV2=bV2;
  if (!bV2) S47MesaDinerV2::LeaveGround();
- if (!bV2) UE_LOG(LogS47MesaDiner,Display,TEXT("S47: Mesa Diner V2 %s: today's diner"),S47MesaDinerV2::Wanted()?TEXT("asked for but not in this build (or incomplete)"):TEXT("off (-S47DinerV2 or s47.DinerV2 1 to try it)"));
+ if (!bV2) UE_LOG(LogS47MesaDiner,Display,TEXT("S47: Mesa Diner V2 %s: today's diner"),S47MesaDinerV2::Wanted()?TEXT("asked for but not in this build (or incomplete)"):TEXT("off (-S47MesaDinerV2Off or s47.DinerV2 0)"));
  bMesaDinerReady=true;
  S47Waitress::Attach(this); // MetaHuman waitress when the local assets exist
  UE_LOG(LogS47MesaDiner,Display,TEXT("S47: Mesa Diner ready: 11 native parts, 13 original proxies and 9 dynamic objects retained; %d obsolete walk boxes disabled; open door footprint %.3f %.3f %.3f %.3f"),Removed,Leaf.MinX,Leaf.MaxX,Leaf.MinZ,Leaf.MaxZ);
@@ -207,4 +207,6 @@ void AS47Web::BuildMesaDiner()
    M->Player->Place(Origin.X+2.7,Origin.Z,0); M->Player->TestMove=FVector2D(0,1); Walk(4); return;
   }
  },.1f,true);
+ // MESA-DINER-V2-20261119: then the routes through D02 and the other doors, both ways and with D01 or D02 blocked, by the walker itself
+ if (bV2) S47MesaDinerV2::WalkAudit(this,Origin,[P] { return P->Done; });
 }
