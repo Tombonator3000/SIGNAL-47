@@ -10,10 +10,9 @@ class AS47Web;
 // Tools/townremodel/check_contract.py runs the same rules without the engine). Nothing of a building is typed in here but where it
 // stands (the decided root, front and footprint) and which old things it takes the place of.
 //
-//   switch   -S47TownRemodel=cinema,radio,feed,sheriff (or all), or s47.TownRemodel "cinema,radio" in [ConsoleVariables]; read when
-//            the town is built. Default off: the old building stands. -S47TownRemodelOff wins over both. A building asked for whose
-//            contract or meshes are missing, or whose contract fails the rules, stays the old one and says so once
-//            (-S47TownRemodelForce stands it up in spite of failed rules, for pictures).
+//   always   all four stand (REFACTOR-C-20261119, Tom 19 Nov: the old buildings, their TB2 parts and -S47TownRemodelOff are gone).
+//            A building whose contract or meshes are missing, or whose contract fails the rules, does not stand and says so once;
+//            its room is then S47CalicheAccess's plain one (-S47TownRemodelForce stands it up in spite of failed rules, for pictures).
 //   stands   its parts at the root (the contract's frame B: world = root + (bx, bz, -by)), each door's leaves on their hinges.
 //   walk     the contract's walls and furniture as the walk's colliders with the heights they hold at (FS47Rect::MinY/MaxY), the
 //            rooms, platforms, door openings, flights and landings as floors over one another (AS47Props::AddFloor: the walker asks
@@ -27,7 +26,7 @@ namespace S47TownRemodel
 {
  // The four: "cinema", "radio", "feed", "sheriff".
  const TArray<FString>& Ids();
- // Asked for on the command line or by the console variable.
+ // One of the four (all are asked for).
  bool Wanted(const FString& Id);
  // Standing in this world (asked for, contract read and passed, every part loaded). By a building's id or its room's in
  // S47CalicheAccess ("Cinema", "Feed", "Sheriff", "Radio").

@@ -353,7 +353,7 @@ void AS47Web::BeginProductionViews()
    Ok&=Baseline;
    Lines.Add(FString::Printf(TEXT("photolab fixture light baseline %s: normal=%.3f safe=%.3f enlarger=%.3f; five original typed sources, no driver/power writes"),Baseline?TEXT("PASS"):TEXT("FAIL"),Normal.Intensity(),Safe.Intensity(),Enlarger.Intensity()));
   }
-  else if(State->Suite==TEXT("cinema-posters")){Ok=W->TownBuildings&&W->TownBuildings->Audit(Lines)&&W->AuditCinemaPosters(Lines);}
+  else if(State->Suite==TEXT("cinema-posters")){Ok=W->TownBuildings&&W->TownBuildings->Audit(Lines);} // (REFACTOR-C-20261119: the old poster module is gone; S47TownRemodel hangs the prints)
   else if(FString(V.Name).StartsWith(TEXT("saro-overlay-"))){Ok=W->Area()==TEXT("saro");}
   else if(FString(V.Name).StartsWith(TEXT("saro-wall-base-")))
   {

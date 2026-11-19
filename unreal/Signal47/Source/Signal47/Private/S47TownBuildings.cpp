@@ -33,13 +33,14 @@ namespace
   struct FEntry{const TCHAR* Part;int32 Slot;const TCHAR* Material;};
   const FEntry Entries[]={
    {TEXT("SM_Town_Laundry_Fixtures"),8,TEXT("M_Town_WarmGlow")},
-   {TEXT("SM_Town_Feed_Fixtures"),7,TEXT("M_Town_WarmGlow")},
-   {TEXT("SM_Town_Church_Fixtures"),12,TEXT("M_Town_ChurchPorchGlow")},
-   {TEXT("SM_Town_Cinema_Fixtures"),6,TEXT("M_Town_CinemaBulb")},
-   {TEXT("SM_Town_Cinema_Fixtures"),7,TEXT("M_Town_CinemaReaderGlow")},
-   {TEXT("SM_Town_Cinema_Fixtures"),8,TEXT("M_Town_CinemaNeonRed")}};
+   {TEXT("SM_Town_Church_Fixtures"),12,TEXT("M_Town_ChurchPorchGlow")}};
   for(const auto& E:Entries)if(Part==E.Part&&Slot==E.Slot&&Material==E.Material)return true;return false;
  }
+ // REFACTOR-C-20261119 (Tom 19 Nov: «Fjern de gamle byggene»): the cinema, Feed & Seed and sheriff families are S47TownRemodel's
+ // rebuilt buildings now (S47CalicheAccess retired these parts again at once); their parts, glows and lamp are no longer stood up.
+ // The contract keeps all 28 rows; the patches and retirements of the web export's old geometry stay (the new buildings need them).
+ bool Gone(const FString& Family){return Family==TEXT("Cinema")||Family==TEXT("Feed")||Family==TEXT("Sheriff");}
+ constexpr int32 KeptParts=16;
 }
 TSharedPtr<FS47TownBuildings> FS47TownBuildings::Build(AS47Web* W)
 {
@@ -56,6 +57,7 @@ TSharedPtr<FS47TownBuildings> FS47TownBuildings::Build(AS47Web* W)
  for(const auto& Pair:Parts)
  {
   const auto R=Pair.Value->AsObject();const FString Name(Pair.Key.ToView());const FString Path=TEXT("/Game/TownBuildings/")+Name+TEXT(".")+Name;
+  if(Gone(R->GetStringField(TEXT("building"))))continue;
   auto* M=LoadObject<UStaticMesh>(nullptr,*Path);const int32 Parent=W->Handle(R->GetStringField(TEXT("parent_handle")));
   if(!M||!W->Node(Parent)||!W->Node(Parent)->Comp.IsValid()||!M->GetRenderData()||M->GetRenderData()->LODResources.Num()!=3){Reject(Name+TEXT(" asset/parent/LODs"));return {};}
   const auto& Lods=R->GetArrayField(TEXT("lod_triangles"));
@@ -127,7 +129,7 @@ TSharedPtr<FS47TownBuildings> FS47TownBuildings::Build(AS47Web* W)
   for(const FString& Path:W->PathsUnder(FString(TEXT("world.town.runtime.panels."))+Key+TEXT(".")))
    if(const auto* N=W->Node(W->Handle(Path)))if(auto* Comp=Cast<UStaticMeshComponent>(N->Comp.Get())){F->Retired.AddUnique(W->Handle(Path));Retire(Comp);}
  if(Signal){Signal->Commit(F->Retired);F->Signal=Signal;}
- for(const auto& R:Ready)if(R.Name.EndsWith(TEXT("Interior"))&&(R.Family==TEXT("Sheriff")||R.Family==TEXT("Laundry")))
+ for(const auto& R:Ready)if(R.Name.EndsWith(TEXT("Interior"))&&R.Family==TEXT("Laundry"))
  {
   auto* L=NewObject<UPointLightComponent>(W);L->SetupAttachment(W->Node(R.Parent)->Comp.Get());L->SetMobility(EComponentMobility::Movable);L->SetIntensityUnits(ELightUnits::Lumens);L->SetIntensity(0);L->SetLightColor(FLinearColor(1,.86,.66));L->SetAttenuationRadius(650);L->SetSourceRadius(60);L->SetCastShadows(true);L->RegisterComponent();L->SetWorldLocation(S47Three::ToUE(R.At+FVector(-3.1,2.65,0)));F->Lamps.Add({L,R.Parent,R.Family});
  }
@@ -137,12 +139,12 @@ TSharedPtr<FS47TownBuildings> FS47TownBuildings::Build(AS47Web* W)
  {
   auto* L=NewObject<UPointLightComponent>(W);L->SetupAttachment(W->Node(R.Parent)->Comp.Get());L->SetMobility(EComponentMobility::Movable);L->SetIntensityUnits(ELightUnits::Lumens);L->SetIntensity(0);L->SetLightColor(FLinearColor(1,.86,.66));L->SetAttenuationRadius(350);L->SetSourceRadius(18);L->SetCastShadows(true);L->RegisterComponent();L->SetWorldLocation(S47Three::ToUE(R.At+FVector(-.67,2.45,-4.25)));F->Lamps.Add({L,R.Parent,R.Family,140.f});
  }
- F->Update();UE_LOG(LogS47TownBuildings,Display,TEXT("S47: town architecture ready: 6 families, 28 native parts, %d composed patches, %d replaced draw meshes; gameplay anchors retained"),F->PatchCount,F->Retired.Num());return F;
+ F->Update();UE_LOG(LogS47TownBuildings,Display,TEXT("S47: town architecture ready: 3 families (laundry, church, motel), %d native parts, %d composed patches, %d replaced draw meshes; gameplay anchors retained"),F->Parts.Num(),F->PatchCount,F->Retired.Num());return F;
 }
 void FS47TownBuildings::Update()
 {
  AS47Web* W=Web.Get();if(!W)return;
- auto Level=[W](const FString& Family){if(Family==TEXT("Sheriff"))return FMath::Clamp(double(W->FloodPos(W->FloodSet(TEXT("town")),10).A)/4.5,0.,1.);if(Family==TEXT("Laundry"))return FMath::Clamp(double(W->FloodPos(W->FloodSet(TEXT("town")),11).A)/6.,0.,1.);return Family==TEXT("Feed")||Family==TEXT("Cinema")||Family==TEXT("Church")?0.:1.;};
+ auto Level=[W](const FString& Family){if(Family==TEXT("Laundry"))return FMath::Clamp(double(W->FloodPos(W->FloodSet(TEXT("town")),11).A)/6.,0.,1.);return Family==TEXT("Church")?0.:1.;};
  for(int32 I:Retired)if(const auto* N=W->Node(I))if(auto* C=Cast<UStaticMeshComponent>(N->Comp.Get())){C->SetHiddenInGame(true,false);C->SetVisibility(false,false);}
  if(Signal)Signal->Update();
  for(auto& G:Glows)if(auto* Mid=G.Mid.Get())Mid->SetVectorParameterValue(TEXT("EmissiveFactor"),G.Base*float(Level(G.Family))*(G.Exterior?W->ExteriorDaylightMask(W->FloodSet(TEXT("town")),1):1.f));
@@ -150,9 +152,9 @@ void FS47TownBuildings::Update()
 }
 bool FS47TownBuildings::Audit(TArray<FString>& Lines) const
 {
- AS47Web* W=Web.Get();bool Ok=W&&Parts.Num()==28&&PatchCount>0;
+ AS47Web* W=Web.Get();bool Ok=W&&Parts.Num()==KeptParts&&PatchCount>0;
  for(const auto& P:Parts)Ok&=P.IsValid()&&P->GetStaticMesh()&&P->GetStaticMesh()->GetNumLODs()==3;
  for(int32 I:Retired){const auto* N=W?W->Node(I):nullptr;auto* C=N?Cast<UStaticMeshComponent>(N->Comp.Get()):nullptr;Ok&=C&&!C->IsVisible()&&C->bHiddenInGame&&C->GetCollisionEnabled()==ECollisionEnabled::NoCollision;}
  if(Signal)Ok&=Signal->Audit(Lines);
- Lines.Add(FString::Printf(TEXT("town models %s parts=%d/28 patches=%d retired=%d"),Ok?TEXT("PASS"):TEXT("FAIL"),Parts.Num(),PatchCount,Retired.Num()));return Ok;
+ Lines.Add(FString::Printf(TEXT("town models %s parts=%d/%d patches=%d retired=%d"),Ok?TEXT("PASS"):TEXT("FAIL"),Parts.Num(),KeptParts,PatchCount,Retired.Num()));return Ok;
 }
