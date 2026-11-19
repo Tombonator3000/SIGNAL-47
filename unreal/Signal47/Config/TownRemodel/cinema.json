@@ -2,7 +2,7 @@
  "version": 1,
  "id": "cinema",
  "title": "Plaza",
- "revision": "r4",
+ "revision": "r5",
  "uv0_units": "m",
  "sign_until": "closing",
  "fx": [
@@ -608,11 +608,11 @@
     "M_TR_Cinema_BulbC",
     "M_TR_Cinema_BulbA"
    ],
-   "triangles": 13261,
+   "triangles": 13291,
    "triangles_degenerate": 0,
    "lod_triangles": [
-    3661,
-    1417
+    3667,
+    1423
    ],
    "bounds_local_m": [
     [

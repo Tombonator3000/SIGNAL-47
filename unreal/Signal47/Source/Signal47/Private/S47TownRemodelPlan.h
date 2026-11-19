@@ -61,6 +61,9 @@ namespace S47TownRemodelPlan
  {
   FString Id, Room, Type, On, Flicker, Fixture, GlowSlot; FVector At = FVector::ZeroVector, Aim = FVector::ZeroVector; FLinearColor Color = FLinearColor::White;
   double Lumens = 0, Reach = 8, SourceW = 0, SourceH = 0, Radius = -1, ConeIn = -1, ConeOut = -1, Kelvin = 0; int32 ShadowRank = -1; bool bShadow = false, bAim = false;
+  // (look4: a practical, _look.json practicals: a lamp left burning (desk lamp, night light, exit spill) at its own level, not
+  // calibrated with its room's lamps and not counted in the room's level)
+  bool bPractical = false;
  };
  struct FGlow { FString Part, Slot, Group; double Max = 4; };
  struct FLink { FString Id, Door, Dir, Material; FBox4 Top; double Width = 1.5, Run = 0; bool bRamp = false; }; // Material: the slot the generated steps wear (look2)
