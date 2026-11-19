@@ -1,12 +1,37 @@
 # Gjeldende status for SIGNAL / 47
 
-**Status:** Gjeldende. **Gjelder:** Unreal-utgaven, UE 5.8.4 på Linux/Vulkan. **Sist kontrollert:** 18. november 2026.
+**Status:** Gjeldende. **Gjelder:** Unreal-utgaven, UE 5.8.4 på Linux/Vulkan. **Sist kontrollert:** 19. november 2026.
 
 Dette er den samlede statusinngangen. [TODO](TODO.md) fører åpne oppgaver; [DECISIONS](DECISIONS.md) fører beslutningene som styrer dem. Leveringsrapporter og testbevis dokumenterer et bestemt bygg, ikke automatisk dagens installasjon eller alle senere feil.
 
 **Nettutgaven fjernet 18. november (Tom):** `web/` er ute av repoet. Lyd og bilder Unreal fortsatt importerer ligger nå i `unreal/AudioSource` og `unreal/ArtSource/ScreenArt`; se [DECISIONS](DECISIONS.md).
 
-## Installert natt til 19. november (nattskiftet, d131–d138): versjon 0.9.138 på `claude/freeform-20261112`
+## Installert 19. november (dagskiftet, d139–d143): versjon 0.9.143 på `claude/freeform-20261112`
+
+Tom 19. nov kl. 07:50: «Start todo og fikse dette», deretter spørsmålene om bildekaler, neon, FAB-asfalt, varmedis, skumring og de gamle fjellene. Alle bygg gikk gjennom flettegaten (**rask**: bygg og selvtest), ble pakket, røyktestet og installert.
+
+| Bygg | Versjon | Installert | Gate | Levert |
+|---|---|---|---|---|
+| d139 | 0.9.139 | 19. nov 08:30 | rask | Bilene tar ikke lenger bakkedekaler (El Alamo hel falmet rødbrun, fylkesbilen ren lakk med stjerne); kinoens nattlamper lyser innover; Feed & Seed-fortauet flatt med tomta; notatboka runde 2. |
+| d140 | 0.9.140 | 19. nov 10:02 | rask | FAB-asfalt (`M_Fab1116_AsphaltLot`) på Caliche-tomtene og annen gammel asfalt, også ved bensinstasjonen; de gamle Story-mesaene skjult, USGS-fjellet (`SM_FF_Range`) står. `-S47FabWorldOff` gir det gamle. |
+| d141 | 0.9.141 | 19. nov 11:10 | rask | Varmedis over asfalten midt på dagen (`s47.heathaze` 1). Natthaze ligger bak `s47.nighthaze` (av). |
+| d142 | 0.9.142 | 19. nov 12:35 | rask | Rosa ettergløding i skumringen (`s47.dusk.Rose` 1): rosa ca. 18:15–18:47, lamper fra 18:40, glir til natt innen 19:00, stjerner tones inn fra ca. 18:55 (stjernehimmelen selv urørt). `s47.dusk.Stretch` er av; første forsøk flyttet rosa tidligere i stedet for å forlenge det. |
+| d143 | 0.9.143 | 19. nov 13:06 | rask | Neon som ser ut som 1980-tallsneon om natta (`s47.neon` 1): kjerne, glorie og lysspill på bakken, flimmer, PLAZA-skiltet der A-en faller ut, diner og motell, summing innen 12 m. |
+
+- **Prøvd:** selvtest og røyktest av pakken for hvert bygg; bilder før og etter fra spillet for hver runde (sendt Tom). Ingen normalreise på d139–d143; den kjøres på siste bygg natt til 20. november.
+- **Ikke sett av Tom i spillet** utover bildene.
+- **Gjenstår:**
+  - natthazen trenger lokale tåkelommer;
+  - skjøtene på bakkeflisene foran radioen;
+  - radioreklamen for «Feed and Hardware» spilles inn på nytt;
+  - Plaza-reklamens dager rettes;
+  - motorveiens FAB-detaljer (webmaterialene importeres på nytt);
+  - malte linjer i Caliche-gata;
+  - neonrørene mangler i kinoens LOD2 (løst foreløpig med låst LOD);
+  - motellskiltet har bare én plass.
+- **Rydding og refaktorering:** kartlagt 19. nov. Planen ligger i `~/scratch-bm/refactor-20261119/PLAN.md` og føringene i [DECISIONS](DECISIONS.md); den utføres i skiver natt til 20. november.
+
+## Tidligere: installert natt til 19. november (nattskiftet, d131–d138): versjon 0.9.138 på `claude/freeform-20261112`
 
 Tom 18. nov 17:15: bybyggene i Caliche bygges om etter spesifikasjonene fra 12. november (TOWN-REMODEL). Fire nye, originale bygg modellert i Blender (Fable), satt inn med den datadrevne modulen `S47TownRemodel` (én kontrakt per bygg i `Config/TownRemodel`, modeller i `Content/TownRemodel`), deretter teksturløft (Tom: «trenger virkelig et løft med teksturer og Lumen, Nanite og Niagara»).
 
