@@ -169,6 +169,21 @@ namespace
   for(const FPlanBox& B:PlanBoxes())if(H>=B.MinH&&H<=B.MaxH&&X>B.X0-R&&X<B.X1+R&&Y>B.Y0-R&&Y<B.Y1+R)return true;
   return false;
  }
+ // ALDERETE-V2-20261119: the furniture (Tools/alderetev2/furniture.py, SM_Alderete_Furnishings): what holds one on foot, by storey.
+ struct FFurnRow { const TCHAR* Name; int32 Storey; double X0,X1,Y0,Y1,Tall; };
+#include "S47AldereteFurnitureRows.inl"
+ const TCHAR* const FurnitureObject=TEXT("/Game/AldereteV2/Furniture/SM_Alderete_Furnishings.SM_Alderete_Furnishings");
+ // The walls and the furniture together, for the feet (not for sight: SightPlan looks over the furniture).
+ bool WalkBlocked(double X,double Y,double H,double R)
+ {
+  if(PlanBlocked(X,Y,H,R))return true;
+  for(const FFurnRow& F:FurnRows)
+  {
+   const bool bStorey=F.Storey==1?H<1.4:H>=1.4;
+   if(bStorey&&X>F.X0-R&&X<F.X1+R&&Y>F.Y0-R&&Y<F.Y1+R)return true;
+  }
+  return false;
+ }
 }
 
 // FARM-V2-WINDOWS-20261116: the windows in the plan, for the spots and the self-test (check_plan.py does the same).
@@ -236,6 +251,10 @@ namespace S47FarmHouseV2
   return Data;
  }
  const TCHAR* LeafMesh(){return TEXT("/Game/Licensed/Tripo20261115/Alderete/SM_Alderete_DoorLeaf.SM_Alderete_DoorLeaf");}
+ const TCHAR* FurnitureMesh(){return FurnitureObject;}
+ const TCHAR* LitPanesMesh(){return TEXT("/Game/AldereteV2/Furniture/SM_Alderete_LitPanes.SM_Alderete_LitPanes");}
+ bool FurnitureHere(){static const bool bHere=FPackageName::DoesPackageExist(FPackageName::ObjectPathToPackageName(FString(FurnitureObject)));return bHere;}
+ FVector KitchenTable(){return Point(10.7,5.0,0);}
 
  bool Has()
  {
@@ -274,6 +293,8 @@ namespace S47FarmHouseV2
   {
    TArray<FWalk> Out;
    for(const FPlanBox& B:PlanBoxes())Out.Add({B.Name,RoadRect(B.X0,B.X1,B.Y0,B.Y1),B.MinH,B.MaxH});
+   // ALDERETE-V2-20261119: the furniture holds the feet only where it is drawn (its mesh is in the build).
+   if(FurnitureHere())for(const FFurnRow& F:FurnRows)Out.Add({FString(TEXT("furn:"))+F.Name,RoadRect(F.X0,F.X1,F.Y0,F.Y1),F.Storey==1?-1.:1.4,F.Storey==1?1.4:9.});
    return Out;
   }();
   return Data;
@@ -384,7 +405,7 @@ namespace S47FarmHouseV2
      if(FMath::IsNaN(F)){Why=FString::Printf(TEXT("no floor at %.2f %.2f"),X,Y);return false;}
      if(FMath::Abs(F-H)>Riser+.01){Why=FString::Printf(TEXT("a step of %.2f at %.2f %.2f"),F-H,X,Y);return false;}
      H=F;
-     if(PlanBlocked(X,Y,H,.27)){Why=FString::Printf(TEXT("held at %.2f %.2f, h %.2f"),X,Y,H);return false;}
+     if(WalkBlocked(X,Y,H,.27)){Why=FString::Printf(TEXT("held at %.2f %.2f, h %.2f"),X,Y,H);return false;}
     }
    }
    Out=H;return true;
@@ -442,6 +463,28 @@ namespace S47FarmHouseV2
    }
    const FVector Over=RoadToPlan(KitchenSweepOver());
    Line(Seen>=6&&bOver&&Over.Z>6.55+1,*FString::Printf(TEXT("Alderete V2: the window light sweeps past WindowKitchen outside, seen through it from the time note %d of 41 steps, then over the roof"),Seen));
+  }
+  // ALDERETE-V2-20261119: the furniture (as Mesa Diner V2's DressProblems): every piece inside the house on its storey's floor, out
+  // of the walls and rails, out of every door's swing (1.15 m either side of the door line), and the routes above walked with it in.
+  {
+   FString Bad;int32 Count=0;
+   for(const FFurnRow& F:FurnRows)
+   {
+    ++Count;const double H=F.Storey==1?0:Floor2;bool bOk=F.X0>=Outer-1e-6&&F.X1<=W-Outer+1e-6&&F.Y0>=Outer-1e-6&&F.Y1<=D-Outer+1e-6;
+    for(const double X:{F.X0+.01,(F.X0+F.X1)/2,F.X1-.01})for(const double Y:{F.Y0+.01,(F.Y0+F.Y1)/2,F.Y1-.01})
+    {const double Fl=PlanFloor(X,Y,H);bOk&=!FMath::IsNaN(Fl)&&FMath::IsNearlyEqual(Fl,H,1e-6)&&!PlanBlocked(X,Y,H,0);}
+    for(const FDoorP& P:Doors)if(P.Storey==F.Storey)
+    {
+     const bool bIn=P.bAlongX?(F.X0<P.B+.05&&F.X1>P.A-.05&&F.Y0<P.At+1.15&&F.Y1>P.At-1.15):(F.Y0<P.B+.05&&F.Y1>P.A-.05&&F.X0<P.At+1.15&&F.X1>P.At-1.15);
+     bOk&=!bIn;
+    }
+    if(!bOk)Bad+=FString(TEXT(" "))+F.Name;
+   }
+   Line(Bad.IsEmpty()&&Count>=25,*FString::Printf(TEXT("Alderete V2: the %d pieces of furniture stand in the house on their floors, out of the walls and the door swings%s"),Count,*Bad));
+   // The tally book's table (S47Places' kitchen in V2) and the bench with the time note are there.
+   bool bTable=false,bBench=false;
+   for(const FFurnRow& F:FurnRows){bTable|=FString(F.Name)==TEXT("kitchen_table")&&F.X0<10.7&&F.X1>10.9&&F.Y0<5.0&&F.Y1>5.25;bBench|=FString(F.Name)==TEXT("kitchen_counter")&&F.X0<9.6&&F.X1>9.6&&F.Y0<8.45&&F.Y1>8.45;}
+   Line(bTable&&bBench,TEXT("Alderete V2: the kitchen table under the tally book and the counter under the time note (h .90 under .92)"));
   }
   return bAll;
  }

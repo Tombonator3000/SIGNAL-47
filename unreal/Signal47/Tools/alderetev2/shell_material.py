@@ -187,4 +187,23 @@ clean('M_Alderete_ShellClean', tripo, 0.88, 0.3, BAND_X, BAND_Y, TOP_X, TOP_Y)
 HOUSE = '/Game/Lived/Farm/Materials/Textures/'
 clean('M_Alderete_StructureClean', lambda: g.mul(tri(HOUSE + 'T_M_House_Plaster_base_color', 2.5, S.SAMPLERTYPE_COLOR), g.vector('Plaster', (1.0, 1.0, 1.0))),
       0.9, 0.35, 0.06, 0.06, 5.60, 5.60)
+# ALDERETE-V2-20261119 runde 2: the structure's floors and the deck's underside. M_House_Plank on the structure's UVs (a tile a metre)
+# came out small and blotched; the same boards projected from the mesh's frame at the old house's 2 m, rougher, without the normal.
+g = G('M_Alderete_PlankClean')
+p = g.div(g.node(unreal.MaterialExpressionLocalPosition), g.const(100.0))
+px, py, pz = g.mask(p, r=True), g.mask(p, g=True), g.mask(p, b=True)
+n = g.node(unreal.MaterialExpressionTransform, transform_source_type=unreal.MaterialVectorCoordTransformSource.TRANSFORMSOURCE_WORLD,
+           transform_type=unreal.MaterialVectorCoordTransform.TRANSFORM_LOCAL)
+g.link(g.node(unreal.MaterialExpressionVertexNormalWS), '', n, '')
+an = g.abs(n)
+w = g.mul(an, an)
+w = g.mul(w, w)
+w = g.div(w, g.add(g.add(g.mask(w, r=True), g.mask(w, g=True)), g.mask(w, b=True)))
+wx, wy, wz = g.mask(w, r=True), g.mask(w, g=True), g.mask(w, b=True)
+board = g.mul(tri(HOUSE + 'T_M_House_Plank_base_color', 2.0, S.SAMPLERTYPE_COLOR), g.vector('Tint', (1.0, 1.0, 1.0)))
+rough = tri(HOUSE + 'T_M_House_Plank_roughness', 2.0, S.SAMPLERTYPE_LINEAR_COLOR)
+g.out(board, MP.MP_BASE_COLOR)
+g.out(g.add(g.mul(g.mask(rough, r=True), g.scalar('RoughScale', 0.3)), g.scalar('RoughFloor', 0.62)), MP.MP_ROUGHNESS)
+g.out(g.const(0.25), MP.MP_SPECULAR)
+g.finish()
 unreal.log_warning('S47 ALDERETE SHELL MATERIAL %s (%d checks failed)' % ('PASS' if not FAILS else 'FAIL', len(FAILS)))

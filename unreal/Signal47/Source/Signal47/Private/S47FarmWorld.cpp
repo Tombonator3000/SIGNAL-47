@@ -355,9 +355,11 @@ namespace
  TArray<FBuilding> Buildings;TWeakObjectPtr<AS47Web> BuildingWorld;bool bBuildingsTried=false;
  TWeakObjectPtr<UMaterialInstanceDynamic> WindowMid;FLinearColor WindowLit=FLinearColor::Black;
  TWeakObjectPtr<UPointLightComponent> BarnDay;
+ // ALDERETE-V2-20261119: V2's furniture and its lit glass, on the shell's pivot; not sites (BuildingsShown counts those).
+ TArray<FBuilding> HouseExtras;TWeakObjectPtr<UStaticMeshComponent> LitPanes;bool bPanesLit=false;
  void BuildBuildings(AS47Web* W,bool On)
  {
-  if(BuildingWorld.Get()!=W){BuildingWorld=W;Buildings.Reset();WindowMid.Reset();bBuildingsTried=false;}
+  if(BuildingWorld.Get()!=W){BuildingWorld=W;Buildings.Reset();HouseExtras.Reset();LitPanes.Reset();WindowMid.Reset();bBuildingsTried=false;}
   if(!On||bBuildingsTried||!S47FarmBuildings::Available())return;bBuildingsTried=true;
   for(const S47FarmBuildings::FSite& Site:S47FarmBuildings::Sites())
   {
@@ -387,7 +389,9 @@ namespace
     {
      // The floors and the slab's underside (the ceiling downstairs): the one-storey house's own planks (Lived/Farm), world-scale UVs
      // as the structure's.
-     auto* Plank=LoadObject<UMaterialInterface>(nullptr,TEXT("/Game/Lived/Farm/Materials/M_House_Plank.M_House_Plank"),nullptr,LOAD_NoWarn|LOAD_Quiet);
+     // (M_Alderete_PlankClean: the same boards projected at the old house's 2 m, rougher; the structure's own UVs tiled them a metre)
+     auto* Plank=LoadObject<UMaterialInterface>(nullptr,TEXT("/Game/AldereteV2/Materials/M_Alderete_PlankClean.M_Alderete_PlankClean"),nullptr,LOAD_NoWarn|LOAD_Quiet);
+     if(!Plank)Plank=LoadObject<UMaterialInterface>(nullptr,TEXT("/Game/Lived/Farm/Materials/M_House_Plank.M_House_Plank"),nullptr,LOAD_NoWarn|LOAD_Quiet);
      for(int32 Slot=0;Slot<C->GetNumMaterials();++Slot)if(const UMaterialInterface* Mat=C->GetMaterial(Slot))
      {
       if(Mat->GetName()==TEXT("M_Alderete_Plaster"))C->SetMaterial(Slot,Clean);
@@ -404,6 +408,25 @@ namespace
    }
    const int32 Slot=C->GetMaterialIndex(TEXT("M_Farm_WindowLit"));
    if(Slot!=INDEX_NONE)if(auto* Mid=C->CreateDynamicMaterialInstance(Slot)){WindowMid=Mid;WindowLit=Mid->K2_GetVectorParameterValue(TEXT("EmissiveFactor"));}
+  }
+  if(S47FarmHouseV2::Has()&&S47FarmHouseV2::FurnitureHere()&&S47FarmBuildings::Sites().Num()>1)
+  {
+   // The furniture (furniture.py) collides as drawn for the eye ray, the torch and cover; the feet are held by S47FarmHouseV2's boxes.
+   // The lit glass of five windows downstairs (M_Farm_WindowLit, facing out) casts nothing and shows after dusk only (ReconcileWindow).
+   const S47FarmBuildings::FSite& House=S47FarmBuildings::Sites()[1];
+   for(const TCHAR* Path:{S47FarmHouseV2::FurnitureMesh(),S47FarmHouseV2::LitPanesMesh()})
+   {
+    auto* Mesh=LoadObject<UStaticMesh>(nullptr,Path,nullptr,LOAD_NoWarn|LOAD_Quiet);if(!Mesh)continue;
+    const bool bPanes=Path==S47FarmHouseV2::LitPanesMesh();
+    auto* C=NewObject<UStaticMeshComponent>(W);C->SetupAttachment(W->GetRootComponent());C->SetMobility(EComponentMobility::Movable);C->SetStaticMesh(Mesh);
+    C->SetCollisionEnabled(bPanes?ECollisionEnabled::NoCollision:ECollisionEnabled::QueryOnly);C->SetCollisionResponseToAllChannels(ECR_Ignore);
+    if(!bPanes){C->SetCollisionResponseToChannel(ECC_Visibility,ECR_Block);C->SetCollisionResponseToChannel(ECC_GameTraceChannel1,ECR_Block);}
+    C->SetReceivesDecals(false);C->SetCastShadow(!bPanes);C->RegisterComponent();
+    W->AdoptNode(C,INDEX_NONE,bPanes?TEXT("farm:building:houseLitPanes"):TEXT("farm:building:houseFurniture"));
+    HouseExtras.Add({C,S47FarmBuildings::Anchor(House),FMath::RadiansToDegrees(-House.Yaw)});
+    if(bPanes)LitPanes=C;
+   }
+   UE_LOG(LogTemp,Display,TEXT("S47: Alderete V2 furniture: %d of 2 parts (furnishings, lit glass)"),HouseExtras.Num());
   }
   UE_LOG(LogTemp,Display,TEXT("S47: farm buildings: %d of %d shown in Freeform, old boxes retired"),Buildings.Num(),S47FarmBuildings::Sites().Num());
  }
@@ -428,6 +451,9 @@ namespace
    if(WindowGlows.Num()!=3)UE_LOG(LogTemp,Warning,TEXT("S47: farm window glow: found %d of 3 exported points"),WindowGlows.Num());
   }
   const double Hour=On&&M->Freeform?FMath::Fmod(M->Freeform->Clock(),86400.)/3600.:0;
+  // ALDERETE-V2-20261119: V2's lit glass from dusk (18:15) to dawn, as the one-storey house's lit windows read at 18:30.
+  bPanesLit=On&&(Hour>=18.25||Hour<6.25);
+  if(auto* C=LitPanes.Get()){const bool bShow=bPanesLit&&S47HighwayLandscape::Exterior(W->Area());if(C->IsVisible()!=bShow)C->SetVisibility(bShow);}
   const int32 State=!On?0:(Hour>=18.75||Hour<6.25)?2:1; // Same night as S47FarmNight.
   if(State==WindowState)return;WindowState=State;
   for(const FWindowGlow& Row:WindowGlows)if(FS47GlowPoints* G=W->Glow(Row.Node))
@@ -555,6 +581,13 @@ namespace S47FarmWorld
   {
    C->SetWorldLocation(S47Three::ToUE(RoadToArea(W->Area(),B.Road)));C->SetWorldRotation(FRotator(0,B.Degrees+(W->Area()==TEXT("station01")?90:0),0));
    C->SetVisibility(On&&S47HighwayLandscape::Exterior(W->Area()));C->SetHiddenInGame(!On);C->SetCollisionEnabled(On?ECollisionEnabled::QueryOnly:ECollisionEnabled::NoCollision);
+  }
+  if(Apply)for(const auto& B:HouseExtras)if(auto* C=B.C.Get())
+  {
+   const bool bPanes=C==LitPanes.Get();
+   C->SetWorldLocation(S47Three::ToUE(RoadToArea(W->Area(),B.Road)));C->SetWorldRotation(FRotator(0,B.Degrees+(W->Area()==TEXT("station01")?90:0),0));
+   C->SetVisibility(On&&S47HighwayLandscape::Exterior(W->Area())&&(!bPanes||bPanesLit));C->SetHiddenInGame(!On);
+   if(!bPanes)C->SetCollisionEnabled(On?ECollisionEnabled::QueryOnly:ECollisionEnabled::NoCollision);
   }
   if(Apply)for(const auto& D:FarmDecals)if(auto* C=D.C.Get())
   {

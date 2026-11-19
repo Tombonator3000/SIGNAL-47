@@ -68,6 +68,7 @@ namespace
   TArray<TWeakObjectPtr<ULocalLightComponent>> Lights;
   TArray<TWeakObjectPtr<URectLightComponent>> HouseDay;
   TArray<TWeakObjectPtr<UPointLightComponent>> HouseFill;
+  TArray<float> HouseFillScale; // ALDERETE-V2-20261119 runde 2: V2's ground floor (dark planks overhead) gets more than the rest
   bool bColliders=false,bMissingSaid=false,bTownTried=false;
   double T=0,Retry=0,RedNext=0;float RedLevel=1;
  };
@@ -181,7 +182,8 @@ namespace
  constexpr float HouseFillLumens=5.f;
  // ALDERETE-V2-20261119: Alderete V2's rooms, both storeys (plan metres and the fill's height over plan 01's floor, under each ceiling:
  // 2.55 downstairs, 5.25 upstairs). Its windows are S47FarmHouseV2's own (the real ones); v1's above stood in V2's walls.
- const FVector HouseRoomsV2[]={{2.75,2.25,2.25},{3.7,6.4,2.25},{6.,4.5,2.25},{9.2,2.25,2.25},{9.2,6.5,2.25},{1.25,7.8,2.25},
+ // (the ground floor's hall has no window: three along it, ALDERETE-V2-20261119 runde 2)
+ const FVector HouseRoomsV2[]={{2.75,2.25,2.25},{3.7,6.4,2.25},{6.,4.5,2.25},{6.,1.6,2.25},{6.,7.4,2.25},{9.2,2.25,2.25},{9.2,6.5,2.25},{1.25,7.8,2.25},
   {4.05,3.05,5.},{8.9,3.05,5.},{1.15,1.5,5.},{3.5,7.3,5.},{9.,7.3,5.}};
  void BuildHouseDay(FState& S,AS47Web* W)
  {
@@ -210,8 +212,8 @@ namespace
    S.HouseDay.Add(L);
   }
   TArray<FVector> Fills;
-  if(bV2)for(const FVector& R:HouseRoomsV2)Fills.Add(S47FarmHouseV2::Point(R.X,R.Y,R.Z));
-  else for(const FVector2D& R:HouseRooms)Fills.Add(S47FarmHouse::Point(R.X,R.Y)+FVector(0,2.25,0));
+  if(bV2)for(const FVector& R:HouseRoomsV2){Fills.Add(S47FarmHouseV2::Point(R.X,R.Y,R.Z));S.HouseFillScale.Add(R.Z>=2.8?1.f:FMath::IsNearlyEqual(R.X,6.)?4.f:3.f);}
+  else for(const FVector2D& R:HouseRooms){Fills.Add(S47FarmHouse::Point(R.X,R.Y)+FVector(0,2.25,0));S.HouseFillScale.Add(1.f);}
   for(int32 I=0;I<Fills.Num();++I)
   {
    auto* F=NewObject<UPointLightComponent>(W,*FString::Printf(TEXT("LivedHouseFill%d"),I));
@@ -236,12 +238,12 @@ namespace
   for(auto& P:S.HouseDay)if(auto* L=P.Get())
   {
    const bool bOn=bNear&&Day>.002f;
-   L->SetIntensity(bOn?HouseWindowLumens*Day:0.f);L->SetLightColor(Tint);L->SetVisibility(bOn);
+   L->SetIntensity(bOn?HouseWindowLumens*Day*(S47FarmHouseV2::Has()?1.5f:1.f):0.f);L->SetLightColor(Tint);L->SetVisibility(bOn); // (V2: deep reveals, glass and curtains, ALDERETE-V2-20261119)
   }
-  for(auto& P:S.HouseFill)if(auto* F=P.Get())
+  for(int32 I=0;I<S.HouseFill.Num();++I)if(auto* F=S.HouseFill[I].Get())
   {
    const bool bOn=bNear&&Day>.002f;
-   F->SetIntensity(bOn?HouseFillLumens*Day:0.f);F->SetLightColor(Tint*FLinearColor(1.f,.93f,.82f));F->SetVisibility(bOn);
+   F->SetIntensity(bOn?HouseFillLumens*Day*(S.HouseFillScale.IsValidIndex(I)?S.HouseFillScale[I]:1.f):0.f);F->SetLightColor(Tint*FLinearColor(1.f,.93f,.82f));F->SetVisibility(bOn);
   }
  }
  // N1110: a kerb only where pavement meets gravel's neighbour, i.e. beside old asphalt lots, never a house; segments stay between the steps and the shoulder.

@@ -22,6 +22,13 @@ namespace S47FarmHouseV2
  const TCHAR* ShellMesh();
  const TArray<const TCHAR*>& PartMeshes();
  const TCHAR* LeafMesh();
+ // ALDERETE-V2-20261119: the furniture (Tools/alderetev2/furniture.py, /Game/AldereteV2/Furniture, in Git) and the lit glass of five
+ // windows downstairs, both on the shell's pivot; the furniture holds the feet (WalkBoxes) only when its mesh is in the build.
+ const TCHAR* FurnitureMesh();
+ const TCHAR* LitPanesMesh();
+ bool FurnitureHere();
+ // Where S47Places stands the tally book in V2: on the kitchen table (road-local, floor of plan 01).
+ FVector KitchenTable();
  // A plan point (x, y) at height h over the floor of plan 01, road-local.
  FVector Point(double X,double Y,double H=0);
  // The floor under road (X, Z): the highest surface no more than a metre over RefY (road Y of the feet), or the lowest with RefY NaN.

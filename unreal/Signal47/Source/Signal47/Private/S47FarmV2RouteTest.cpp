@@ -230,8 +230,10 @@ namespace
   for(const TCHAR* Id:{TEXT("kitchen"),TEXT("backroom")})
   {
    const FS47Places::FDef* D=FS47Places::Def(Id);if(!D)continue;
-   const double X=104-D->X,Y=D->Z-216;double Floor=0;
-   const bool bFloor=S47FarmHouseV2::FloorAt(D->X,D->Z,P,Floor)&&FMath::Abs(Floor-P)<.01&&X>.3&&X<11.7&&Y>.3&&Y<8.7;
+   // (in V2 the tally book lies on the kitchen table, S47Places)
+   const FVector At=FString(Id)==TEXT("kitchen")&&S47FarmHouseV2::FurnitureHere()?S47FarmHouseV2::KitchenTable():FVector(D->X,0,D->Z);
+   const double X=104-At.X,Y=At.Z-216;double Floor=0;
+   const bool bFloor=S47FarmHouseV2::FloorAt(At.X,At.Z,P,Floor)&&FMath::Abs(Floor-P)<.01&&X>.3&&X<11.7&&Y>.3&&Y<8.7;
    double Best=1e9;FVector2D BestAt(0,0);
    for(double A=0;A<UE_TWO_PI;A+=UE_TWO_PI/24)for(const double R:{.8,1.2,1.6,2.0})
    {
