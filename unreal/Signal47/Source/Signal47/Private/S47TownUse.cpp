@@ -55,7 +55,7 @@ namespace S47TownUseLocal
 			{ TEXT("cell"), 3, TEXT("For the flashlight, and the bench.") } };
 		return W;
 	}
-	// TOWN-SHOPS-20261114 (Tom: the feed store and the hardware merged, "kjøpe mest mulig i byen"): CALICHE FEED & HARDWARE. The field
+	// TOWN-SHOPS-20261114 (Tom: the feed store and the hardware merged, "kjøpe mest mulig i byen"): CALICHE FEED & SEED. The field
 	// supplies first (each about a week's use), then the truck's and the ranch's. Fuses and foil as at the gas station counter.
 	const TArray<FWare>& FeedWares()
 	{
@@ -627,7 +627,7 @@ bool FS47TownUse::Pay(const FString& Counter, const TArray<FWare>& Wares)
 	if (Items > Field.ParcelRoom()) { if (M->UI) M->UI->Toast(FString::Printf(TEXT("The truck's rack takes %d items in one parcel."), Field.ParcelRoom()), 4); return false; }
 	if (Field.ParcelStage() != 0 || (M->World && M->World->bDriving)) { if (M->UI) M->UI->Toast(TEXT("One parcel at a time: load or unpack the one you have first."), 4); return false; }
 	if (!M->Freeform->Spend(Total)) { if (M->UI) M->UI->Toast(M->Freeform->FeedbackText(), 4); return false; }
-	const FString Where = Counter == S47TownUseLocal::Radio ? TEXT("1420 AM") : Counter == S47TownUseLocal::Feed ? TEXT("the Feed & Hardware") : TEXT("the souvenir shop");
+	const FString Where = Counter == S47TownUseLocal::Radio ? TEXT("1420 AM") : Counter == S47TownUseLocal::Feed ? TEXT("the Feed & Seed") : TEXT("the souvenir shop");
 	if (!Field.TakePostedParcel(Basket, CounterPoint(Counter), FString::Printf(TEXT("Parcel from %s carried. Load it in the truck, then unpack it at SARO's GARAGE RECEIVING table into stock."), *Where)))
 	{
 		// Handed back in cash: a refund is not earnings, and never goes to the requisition (FS47FreeformSession::Refund).
@@ -717,11 +717,11 @@ void FS47TownUse::OpenFeed()
 	TArray<TSharedRef<SWidget>> Rows;
 	if (!OpenAt(Feed, Hour()))
 	{
-		Rows.Add(S47Kit::Paper(FString::Printf(TEXT("CALICHE FEED & HARDWARE. Nobody behind the counter. The hours are painted on the door: %s. Under them, in chalk: RING THE BELL IN CALVING."), *HoursOf(Feed).ToUpper())));
+		Rows.Add(S47Kit::Paper(FString::Printf(TEXT("CALICHE FEED & SEED. Nobody behind the counter. The hours are painted on the door: %s. Under them, in chalk: RING THE BELL IN CALVING."), *HoursOf(Feed).ToUpper())));
 		M->UI->Open(S47Kit::Shell(M->UI, TitleOf(Feed), S47Kit::Col(Rows), 760));
 		return;
 	}
-	Rows.Add(S47Kit::Paper(TEXT("CALICHE FEED & HARDWARE. FEED & SEED is still painted over the dock; the hardware came in from the closed store on the Plaza. Range cubes on a pallet, salt blocks stacked like bricks, rolls of wire, canning jars by the case, a pegboard of gloves and flagging, sacks of plaster by the door. The man behind the counter writes every sale in a receipt book with a carpenter's pencil and asks after the weather out your way.")));
+	Rows.Add(S47Kit::Paper(TEXT("CALICHE FEED & SEED, painted over the dock as it always was; the hardware counter came in from the closed store on the Plaza. Range cubes on a pallet, salt blocks stacked like bricks, rolls of wire, canning jars by the case, a pegboard of gloves and flagging, sacks of plaster by the door. The man behind the counter writes every sale in a receipt book with a carpenter's pencil and asks after the weather out your way.")));
 	// NPC-DAY-FOLLOW-20261109: Eloy Baca's noon in town (S47TownDay::EloyAt), unless he is gone or it is a Story night.
 	if (M->Freeform->Visitors && !M->Freeform->Visitors->BacaGone() && !FS47StoryDirector::Of(M) && S47TownDay::EloyAt(Hour()) == TEXT("feed"))
 	{
@@ -1047,7 +1047,7 @@ bool FS47TownUse::SelfTest(TArray<FString>& Lines)
 		for (const TCHAR* Need : { TEXT("jar"), TEXT("plaster"), TEXT("flagging"), TEXT("bags"), TEXT("gloves"), TEXT("fuse"), TEXT("foil"), TEXT("rope") }) bField &= FeedIds.Contains(Need);
 		int32 FieldWeek = 0; for (const FWare& Wr : FeedWares()) if (FString(Wr.Id) == TEXT("jar") || FString(Wr.Id) == TEXT("plaster") || FString(Wr.Id) == TEXT("gloves")) FieldWeek += Wr.Price;
 		Check(bField && FieldWeek <= 12 && FS47FreeformWorld::SupplyUnits(TEXT("jar")) == 6 && FS47FreeformWorld::SupplyUnits(TEXT("plaster")) == 2,
-			FString::Printf(TEXT("TOWN-SHOPS: Feed & Hardware sells jars (six), plaster (two casts), flagging, bags, gloves, fuses, foil and rope; a week's jars, plaster and gloves $%d"), FieldWeek));
+			FString::Printf(TEXT("TOWN-SHOPS: Feed & Seed sells jars (six), plaster (two casts), flagging, bags, gloves, fuses, foil and rope; a week's jars, plaster and gloves $%d"), FieldWeek));
 	}
 	// The saucer map: real places are FS47Places', the nonsense ones are on the land and nowhere near anything.
 	int32 Real = 0, Bunk = 0; bool bMapOk = true;

@@ -99,7 +99,7 @@ namespace
  // rope: the come-along digs the truck out quicker (FS47TruckCare); wire: a longer trip line (FS47TripCamera); salt and feed: set out
  // at a place on the land, they say in the morning what came to them (FS47TownUse).
  // TOWN-SHOPS-20261114 (Tom: "kjøpe mest mulig i byen"; the feed store and the hardware merged): the field supplies of CALICHE FEED &
- // HARDWARE. jar: a carton of six screw-top jars that refills the sample case (FS47FieldSamples; a jar taken is one used, it goes on to
+ // SEED. jar: a carton of six screw-top jars that refills the sample case (FS47FieldSamples; a jar taken is one used, it goes on to
  // Dr. Ward); plaster: a bag of plaster of Paris, two casts (FS47PlasterCast); flagging: a roll of surveyor's flagging, a strip a place
  // (TieFlagging); bags: sample bags, a box of 25, for plants, hair and fluid instead of a jar; gloves: a pair of leather work gloves, kept,
  // not used up (without them a wet sample is a thought). Unpacked, jar, plaster and bags count what they hold.
@@ -1032,7 +1032,7 @@ void FS47FreeformWorld::OpenShop()
  const FCorner Corners[]={
   {TEXT("AT THE REGISTER / GAS AND DRY CELLS"),TEXT("Fuel at the REGULAR pump outside; cans and cells here. Cigarettes in the rack behind the register."),{TEXT("fuel"),TEXT("cell"),TEXT("water"),TEXT("spare"),TEXT("cigarettes")}},
   {TEXT("FILM COUNTER / CALICHE DRUG PHOTO AGENCY"),TEXT("Film here, and developing: exposed film goes to the lab in Socorro on the afternoon bus, the prints back here at noon the next day, $3 a roll. SARO's own darkroom is free and quicker."),{TEXT("film")}},
-  {TEXT("SARO PARTS / ON THE COUNTY CONTRACT"),TEXT("The station's repair parts are kept back here for SARO. Fuses and foil are at the Feed & Hardware too."),{TEXT("fuse"),TEXT("relay"),TEXT("donor"),TEXT("drive_motor"),TEXT("recorder_donor"),TEXT("foil"),TEXT("tubes")}}};
+  {TEXT("SARO PARTS / ON THE COUNTY CONTRACT"),TEXT("The station's repair parts are kept back here for SARO. Fuses and foil are at the Feed & Seed too."),{TEXT("fuse"),TEXT("relay"),TEXT("donor"),TEXT("drive_motor"),TEXT("recorder_donor"),TEXT("foil"),TEXT("tubes")}}};
  for(const FCorner& Corner:Corners)
  {
   Rows.Add(S47Kit::Section(Corner.Title));
@@ -1589,7 +1589,7 @@ void FS47FreeformWorld::OpenDepot()
  if(M->Freeform->BrokenTubeCount()>0||InventoryCount(TEXT("tubes"))>0)
  {
   const int32 Out=M->Freeform->BrokenTubeCount(),Pairs=InventoryCount(TEXT("tubes"));
-  R.Add(S47Kit::Small(FString::Printf(TEXT("CONTROL ROOM CEILING / %d tubes dark, %d pairs of tubes in stock. A pair is $4 at the Caliche gas station counter or the Feed & Hardware."),Out,Pairs)));
+  R.Add(S47Kit::Small(FString::Printf(TEXT("CONTROL ROOM CEILING / %d tubes dark, %d pairs of tubes in stock. A pair is $4 at the Caliche gas station counter or the Feed & Seed."),Out,Pairs)));
   R.Add(S47Kit::Button(TEXT("Fit a pair of fluorescent tubes in the control room ceiling"),[this]
   {
    if(!Ready()||M->Freeform->BrokenTubeCount()<=0||!Consume(TEXT("tubes")))return;
@@ -1598,8 +1598,8 @@ void FS47FreeformWorld::OpenDepot()
    OpenDepot();
   },false,Out>0&&Pairs>0));
  }
- // TOWN-SHOPS-20261114: the field supplies from the Feed & Hardware, as they stand
- R.Add(S47Kit::Small(FString::Printf(TEXT("FIELD SUPPLIES / EMPTY SAMPLE JARS %d / PLASTER, CASTS %d / FLAGGING ROLLS %d / SAMPLE BAGS %d / GLOVES %d. Caliche Feed & Hardware sells them, 7 AM to 6 PM."),
+ // TOWN-SHOPS-20261114: the field supplies from the Feed & Seed, as they stand
+ R.Add(S47Kit::Small(FString::Printf(TEXT("FIELD SUPPLIES / EMPTY SAMPLE JARS %d / PLASTER, CASTS %d / FLAGGING ROLLS %d / SAMPLE BAGS %d / GLOVES %d. Caliche Feed & Seed sells them, 7 AM to 6 PM."),
   InventoryCount(TEXT("jar")),InventoryCount(TEXT("plaster")),InventoryCount(TEXT("flagging")),InventoryCount(TEXT("bags")),InventoryCount(TEXT("gloves")))));
  R.Add(S47Kit::Small(TEXT("Small spares travel in your service pouch. GARAGE RECEIVING: Unpack purchased parcels. PHOTO LAB: Load the stocked 36-exposure photographic film at the dry bench.")));
  M->UI->Open(S47Kit::Shell(M->UI,TEXT("SARO / PARTS STORAGE"),S47Kit::Col(R),880));
