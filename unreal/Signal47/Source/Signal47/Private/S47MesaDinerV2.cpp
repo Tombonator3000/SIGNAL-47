@@ -42,7 +42,7 @@ namespace S47MesaDinerV2Local
  const TCHAR* const Dest = TEXT("/Game/Licensed/Tripo20261115/Diner/");
  const TCHAR* const Names[] = {TEXT("SM_MesaV2_Shell"), TEXT("SM_MesaV2_Walls"), TEXT("SM_MesaV2_Floor"), TEXT("SM_MesaV2_Counter"), TEXT("SM_MesaV2_Booths"),
   TEXT("SM_MesaV2_Kitchen"), TEXT("SM_MesaV2_DoorsStaff"), TEXT("SM_MesaV2_Glass"), TEXT("SM_MesaV2_DoorD02"), TEXT("SM_MesaV2_DoorD03")};
- constexpr int32 GlassPart = 7, StaffDoorsPart = 6;
+ constexpr int32 WallsPart = 1, GlassPart = 7, StaffDoorsPart = 6;
  // The hinged leaves' pivots (plan): D02 and D03, parts 8 and 9; every other part is pivoted at the site origin.
  const FVector2D Hinges[] = {FVector2D(18.0, 6.00), FVector2D(12.20, 10.0)};
  // Today's three fluorescent fittings (Tools/mesadiner/diner_geometry.py: steel box 0.59 x 2.75 at bx -2, by -5/0/5) again under V2's
@@ -712,6 +712,14 @@ bool S47MesaDinerV2::Apply(AS47Web* W, const FVector& O, const TArray<UStaticMes
  if (!W || Meshes.Num() != UE_ARRAY_COUNT(Names)) return false;
  if (!W->Obj(TEXT("world.diner.group"))) return false;
  for (const FMove& Mv : Moves()) if (!W->Obj(FString(TEXT("world.diner.")) + Mv.Path)) return false;
+ // DINER-EXTERIOR-20261119 (Tom: "imprints of windows and a door on the building itself that don't line up with the real windows and
+ // doors"): the Tripo albedo (M_MesaV2_Tripo) has its own painted openings, and where the Tripo had a recess prepare.py cut the skin
+ // away, so the walls' cream inner leaf showed through as a door or window. M_MesaV2_ShellClean (Tools/mesadinerv2/shell_material.py)
+ // projects plain stucco, the red fascia and the roof from the shell's own frame; M_MesaV2_LeafClean keeps the leaf cream inside and
+ // gives its outward faces at the outer walls the same stucco. Without them, as before.
+ UMaterialInterface* Clean = LoadObject<UMaterialInterface>(nullptr, TEXT("/Game/MesaDiner/Materials/M_MesaV2_ShellClean.M_MesaV2_ShellClean"), nullptr, LOAD_NoWarn | LOAD_Quiet);
+ UMaterialInterface* LeafClean = LoadObject<UMaterialInterface>(nullptr, TEXT("/Game/MesaDiner/Materials/M_MesaV2_LeafClean.M_MesaV2_LeafClean"), nullptr, LOAD_NoWarn | LOAD_Quiet);
+ int32 CleanSlots = 0, LeafSlots = 0;
  // Everything above is read-only.
  // REFACTOR-C-20261119: the frame is the diner's root (Origin, yaw 0, scale 1), where the old kit's shell stood (BuildMesaDiner held
  // it there to 0.1 mm and 1e-5 in rotation and scale); the shell itself is gone.
@@ -734,6 +742,8 @@ bool S47MesaDinerV2::Apply(AS47Web* W, const FVector& O, const TArray<UStaticMes
   // Mal/1-2: grey-green steel staff and toilet doors; the leaves' wood becomes today's TealPaint, as D02's and D03's leaves already are
   if (I == StaffDoorsPart) if (UMaterialInterface* Paint = LoadObject<UMaterialInterface>(nullptr, TEXT("/Game/MesaDiner/Materials/M_Mesa_TealPaint.M_Mesa_TealPaint"), nullptr, LOAD_NoWarn | LOAD_Quiet))
    for (int32 Slot = 0; Slot < C->GetNumMaterials(); ++Slot) if (UMaterialInterface* M = C->GetMaterial(Slot)) if (M->GetName() == TEXT("M_Mesa_Wood")) C->SetMaterial(Slot, Paint);
+  if (Clean) for (int32 Slot = 0; Slot < C->GetNumMaterials(); ++Slot) if (UMaterialInterface* M = C->GetMaterial(Slot)) if (M->GetName() == TEXT("M_MesaV2_Tripo")) { C->SetMaterial(Slot, Clean); ++CleanSlots; }
+  if (LeafClean && I == WallsPart) for (int32 Slot = 0; Slot < C->GetNumMaterials(); ++Slot) if (UMaterialInterface* M = C->GetMaterial(Slot)) if (M->GetName() == TEXT("M_Mesa_WallCream")) { C->SetMaterial(Slot, LeafClean); ++LeafSlots; }
   if (I == GlassPart) C->SetCollisionEnabled(ECollisionEnabled::NoCollision);
   else
   {
@@ -866,6 +876,7 @@ bool S47MesaDinerV2::Apply(AS47Web* W, const FVector& O, const TArray<UStaticMes
  // MESA-DINER-V2-20261119 (seen at 08:00): on the mid booth's west bench the driver faced the counter (+y), as on his old stool, sideways
  // into the bench back: a quarter turn faces him across his table (+x). BuildMesaDiner runs once per load, on the export's rotation.
  if (FS47Obj Driver = W->Obj(TEXT("world.diner.objs.driver"))) Driver.SetRotY(Driver.Rotation().Y - UE_DOUBLE_HALF_PI);
+ UE_LOG(LogS47MesaDinerV2, Display, TEXT("S47: Mesa Diner V2 exterior: %s"), CleanSlots > 0 ? *FString::Printf(TEXT("M_MesaV2_ShellClean on %d Tripo slot(s), M_MesaV2_LeafClean on %d wall slot(s)"), CleanSlots, LeafSlots) : TEXT("the Tripo albedo (M_MesaV2_ShellClean not in this build)"));
  UE_LOG(LogS47MesaDinerV2, Display, TEXT("S47: Mesa Diner V2 in: %d parts on the diner's root, %d old walk boxes off, %d new, %d zones, %d anchors moved, %d tube fittings under the ceiling, %d dressing pieces, %d walk slabs outside D02/D03"),
   Meshes.Num(), Off, On, Zones().Num() * 2, Moves().Num(), Tubes, Dressed, Slabs);
  return true;
