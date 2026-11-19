@@ -37,7 +37,6 @@ public:
  bool WindowArmed() const { return bWindowArmed; }
  int32 WindowPhase() const { return HandPhase; }
  double WindowTime() const { return HandT; }
- FVector HandPosition() const;
  FS47Obj Object(const FString& Id) const;
  static FVector WindowPoint() { return FVector(4.45, 1.70, -4.58); }
  static FVector LampPoint() { return FVector(4.45, 1.31, -5.48); }

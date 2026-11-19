@@ -94,12 +94,9 @@ public:
 	// phone. (The web version returns the loop's handle; here whether it rang.)
 	bool bHoldRing = false;
 	bool RingOut();
-	bool RingAgain();   // the ring again from its start (the card cuts away on it)
-	void RingShown();   // the card has cut away on the ring: what the player is told of it, a moment after
 	FString PhoneLabel() const;
 	void UsePhone();
 	// The case board, laid out on the archive table once a record is on it.
-	void OpenBoard();
 
 	// ---------- the host (Prologue.ts, main.ts) ----------
 	void BeginChapter2(const S47J::FObj& SavedCase);   // Prologue.beginChapter2

@@ -7,7 +7,6 @@
 #include "S47FarmV2RouteTest.h"
 #include "S47MissionAldereteTest.h"
 #include "S47FreeformEvidenceTest.h"
-#include "S47TerrainStripTest.h"
 
 #include "Components/InstancedStaticMeshComponent.h"
 #include "Components/RectLightComponent.h"
@@ -1142,7 +1141,6 @@ void AS47Props::Tick(float DeltaSeconds)
 	S47FarmV2RouteTest::Update(W);
 	S47MissionAldereteTest::Update(W);
 	S47FreeformEvidenceTest::Update(W);
-	S47TerrainStripTest::Update(W);
 	for (FSwing& S : Swings)
 	{
 		UStaticMeshComponent* C = S.Comp.Get();

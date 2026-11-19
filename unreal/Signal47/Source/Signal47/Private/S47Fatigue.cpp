@@ -84,8 +84,6 @@ FString FS47Fatigue::KitLineOf(double Tired, double CupsToday, double Caffeine)
 	return FString();
 }
 
-FString FS47Fatigue::KitLine() const { return Live() ? KitLineOf(Level(), Cups, Caf) : FString(); }
-
 void FS47Fatigue::RollDay()
 {
 	if (!M || !M->Freeform) return;

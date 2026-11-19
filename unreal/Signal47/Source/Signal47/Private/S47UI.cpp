@@ -312,7 +312,6 @@ void US47UI::HoldToasts(double Secs)
 		return Self.IsValid() && !IsEngineExitRequested() && Self->StepToastHold(Dt);
 	}));
 }
-double US47UI::ToastHeldFor() const { return FMath::Max(0., ToastHoldLeft); }
 bool US47UI::StepToastHold(float Dt)
 {
 	// LOOP-R7A-20261117: the hold runs on the card's clock (SS47Hud ticks the card only while playing with no modal open)

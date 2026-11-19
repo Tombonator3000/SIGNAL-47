@@ -73,7 +73,7 @@ namespace
   const FUse Uses[] = { { TEXT("binder"), -2.32, 10.2, 2.4 }, { TEXT("recPhone"), -1.12, 9.25, 2.4 }, { TEXT("lineage"), -1.3, 7.95, 2.4 },
    { TEXT("workTable"), -3.65, 8.6, 2.4 }, { TEXT("fieldBox"), -5.55, 8.6, 2.4 }, { TEXT("arc:drawer"), -6.14, 8.6, 2.6 }, { TEXT("arc:recorder"), -1.14, 10.22, 2.4 },
    { TEXT("roomlight:records"), -4.75, 6.853, 2.2 }, { TEXT("recordsDoor"), -3.9, 6.8, 2.4 }, { TEXT("ff:hide:annex"), -3.70, 8.30, 2.4 } };
-  // Where the tests and the hunt stand and walk (S47Spine, S47FreeformEvidenceTest, S47HorrorTest, S47NightSequenceTest, S47RoomLightsTest, S47SC04).
+  // Where the tests and the hunt stand and walk (S47Spine, S47FreeformEvidenceTest, S47HorrorTest, S47NightSequenceTest, S47SC04).
   const FVector2D Stands[] = { { -2.3, 9.45 }, { -1.75, 9.3 }, { -2.4, 9.4 }, { -2.32, 9.4 }, { -4.75, 7.703 }, { -3.9, 7.5 }, { -2.3, 7.6 }, { -2.2, 9.6 }, { -5.0, 7.7 }, { -5.0, 9.2 } };
   const FVector2D Walks[][2] = { { { -3.9, 7.5 }, { -2.3, 7.6 } }, { { -2.3, 7.6 }, { -2.3, 9.6 } }, { { -2.3, 9.6 }, { -2.2, 9.6 } }, { { -3.9, 7.4 }, { -2.5, 7.7 } }, { { -2.5, 7.7 }, { -2.4, 9.4 } },
    { { -3.9, 7.5 }, { -5.0, 7.7 } }, { { -5.0, 7.7 }, { -5.0, 9.2 } }, { { -2.3, 7.7 }, { -3.9, 7.5 } } };

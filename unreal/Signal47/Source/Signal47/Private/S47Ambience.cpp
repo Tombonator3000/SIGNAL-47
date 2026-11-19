@@ -231,13 +231,6 @@ TOptional<FS47Ambience::FBreathing> FS47Ambience::Breathing() const
 	return B;
 }
 
-int32 FS47Ambience::CricketsNow() const
-{
-	int32 N = 0;
-	for (const TSharedPtr<FCricket>& C : Crickets) if (!C->bDying) ++N;
-	return N;
-}
-
 bool FS47Ambience::SelfTest(TArray<FString>& Lines)
 {
 	bool bAll = true;
@@ -805,18 +798,6 @@ TSharedPtr<FS47AudioBuffer> FS47Ambience::NightClipAt(const FString& Prefix, int
 	}
 	if (Kept->IsEmpty()) return nullptr;
 	return (*Kept)[Index < 0 ? FMath::RandRange(0, Kept->Num() - 1) : Index % Kept->Num()];
-}
-
-int32 FS47Ambience::NightClips(const FString& Prefix)
-{
-	NightClip(Prefix);
-	int32 Count = 0;
-	for (int32 I = 0; I < 16; ++I)
-	{
-		if (!FPaths::FileExists(FPaths::ProjectContentDir() / FString::Printf(TEXT("Audio/Raw/night/%s%d.wav"), *Prefix, I))) break;
-		++Count;
-	}
-	return Count;
 }
 
 void FS47Ambience::CoyotesFrom(const FVector& Listener, const FVector& Where)

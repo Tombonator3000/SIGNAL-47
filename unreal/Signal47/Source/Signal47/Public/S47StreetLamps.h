@@ -84,7 +84,7 @@ namespace S47StreetLamps
  // becomes a cobra head on a davit arm, on a steel pole cut to the old post's height, the arm turned to the antenna its light serves,
  // its foot on SARO's ground (US47Night::SaroFloorAt). The lights keep their feeds (the floods' pools, ArrayBack's red and dark, SARO's
  // power, dusk) and move into the bowl, aimed down and out over the antenna's apron and pedestal, as a cobra head throws (its housing
- // cuts it off above the horizontal); the glow over the old top goes. -S47ArrayLampsOld: the old posts.
+ // cuts it off above the horizontal); the glow over the old top goes.
  // The cone of a field head's spot (outer, degrees; the inner is 0.4 of it, a refractor's soft edge).
  inline constexpr float FieldCone = 62.f;
  // The field's lamp whose pole stands within 3 m of (X, Z), site metres: where its spot goes (in the bowl) and a point it aims at.

@@ -195,7 +195,7 @@ TUniquePtr<FS47Fleet> FS47TripoFleet::InstallJeep2(AS47Web* W,FS47Truck& T)
 
 TUniquePtr<FS47Fleet> FS47TripoFleet::InstallJeep(AS47Web* W,FS47Truck& T)
 {
- if(!W||T.Path==TEXT("world.oldTruck")||FParse::Param(FCommandLine::Get(),TEXT("S47LegacyFleet")))return {};
+ if(!W||T.Path==TEXT("world.oldTruck"))return {};
  if(auto New=InstallJeep2(W,T))return New;
  const TCHAR* CabNames[]={TEXT("SM_TripoJeep_InteriorBody"),TEXT("SM_TripoJeep_Interior"),TEXT("SM_TripoJeep_Steering"),TEXT("SM_TripoJeep_SpeedFace"),TEXT("SM_TripoJeep_FuelFace"),TEXT("SM_TripoJeep_TempFace"),TEXT("SM_TripoJeep_RadioFace")};
  TArray<UStaticMesh*> CabMeshes;for(const TCHAR* Name:CabNames)CabMeshes.Add(Asset(TEXT("classic_jeep"),Name));
@@ -292,7 +292,7 @@ TUniquePtr<FS47Fleet> FS47TripoFleet::InstallJeep(AS47Web* W,FS47Truck& T)
 
 void FS47TripoFleet::InstallWorld(AS47Web* W)
 {
- if(!W||FParse::Param(FCommandLine::Get(),TEXT("S47LegacyFleet")))return;
+ if(!W)return;
  auto* Police=Asset(TEXT("police_car"),TEXT("SM_TripoFleet_PoliceCar"));
  auto* Door=Asset(TEXT("police_car"),TEXT("SM_TripoFleet_PoliceCarDoor"));
  // SHERIFF-CAR (Tom 9 November): the county's car is the Fairheaven LT '80 in the sheriff's tan and white (star and SHERIFF on the

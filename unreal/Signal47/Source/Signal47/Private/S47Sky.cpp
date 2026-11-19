@@ -65,7 +65,7 @@ FVector S47SkyDir(double Az, double El)
 
 double S47CalicheVisualWeight(const FVector& EyeThree)
 {
-	static const bool bLegacy = FParse::Param(FCommandLine::Get(), TEXT("S47LegacyCalicheConcept")) || FParse::Param(FCommandLine::Get(), TEXT("S47LegacyCalicheStreet")) || FParse::Param(FCommandLine::Get(), TEXT("S47PropsOff"));
+	static const bool bLegacy = FParse::Param(FCommandLine::Get(), TEXT("S47LegacyCalicheStreet")) || FParse::Param(FCommandLine::Get(), TEXT("S47PropsOff"));
 	if (bLegacy) return 0;
 	const double D = FVector2D(EyeThree.X - 8000, EyeThree.Z - 2050).Size();
 	// Nature extends through the town outskirts. Keep its authored escarpments
@@ -446,18 +446,6 @@ int32 FS47Sky::PassageSlotsVisible() const
 	int32 N = 0;
 	for (const TWeakObjectPtr<UStaticMeshComponent>& C : PassComps) N += C.IsValid() && C->IsVisible();
 	return N;
-}
-
-double FS47Sky::PassageLongest() const
-{
-	double Top = -1;
-	if (!PassageActive()) return Top;
-	for (const FPassMet& P : PassageSchedule())
-	{
-		const double T = PassageT - P.At;
-		if ((!bPassageLow || P.bLow) && T >= 0 && T <= P.Dur) Top = FMath::Max(Top, T / P.Dur);
-	}
-	return Top;
 }
 
 FString FS47Sky::PassageDebug() const

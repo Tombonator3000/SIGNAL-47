@@ -231,7 +231,6 @@ public:
  void TestAsk(const FDaleAsk& A,double Clock){Asked=A;if(Asked.Until<=0)Asked.Until=NoonAfter(Clock);Asked.bSaid=false;}
  void TestOutcome(EOutcome O);
  void TestLeave();
- void TestNextDay();
  void TestAssessNow();
  void TestFound(const FString& Id);
  void TestHear(const FString& Id){Hear(Id);}

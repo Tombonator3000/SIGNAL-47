@@ -1111,7 +1111,6 @@ void FS47FreeformWorld::OpenShop()
 
 FVector FS47FreeformWorld::ParcelPosition() const { return Carry?Carry->Position():Dropped; }
 bool FS47FreeformWorld::ParcelSimulating() const { return Carry&&Carry->Simulating(); }
-bool FS47FreeformWorld::CarryBlocked() const { return Carry&&Carry->Blocked(); }
 int32 FS47FreeformWorld::ParcelImpactCount() const { return Carry?Carry->Impacts():0; }
 bool FS47FreeformWorld::DropParcel(bool bDrop)
 {

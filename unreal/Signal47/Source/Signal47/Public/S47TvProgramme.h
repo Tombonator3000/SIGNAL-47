@@ -32,7 +32,6 @@ public:
 	 *  black bars at the sides or above and below when the screen is not 4:3. */
 	bool Frame(TArray<FColor>& Out, int32 Width, int32 Height, double Aspect = 4.0 / 3.0);
 	/** TV-SHARP 19 Nov: the pack's own frame size (its header; 320 x 240 for every pack before, and for the sign-off's flag). */
-	FIntPoint PackSize() const;
 	/** The last decoded frame's mean brightness, 0..1 (what the set throws on the room). */
 	double Brightness() const { return Lum; }
 	FString Describe() const;

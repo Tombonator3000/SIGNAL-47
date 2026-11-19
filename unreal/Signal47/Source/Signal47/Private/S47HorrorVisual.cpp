@@ -275,7 +275,6 @@ FS47Obj FS47HorrorVisual::Object(const FString& Id) const
  if (Id == TEXT("marks")) return Visual->Marks;
  return Visual->Objects.FindRef(Id);
 }
-FVector FS47HorrorVisual::HandPosition() const { return PassPosition(HandT); }
 
 bool FS47HorrorVisual::ClearLine(const FVector& Eye, const FVector& At, const FS47Obj& Target, bool* bScreenHit) const
 {

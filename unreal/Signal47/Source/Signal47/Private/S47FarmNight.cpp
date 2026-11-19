@@ -89,8 +89,8 @@ bool FS47FarmNight::Build()
  }
  UE_LOG(LogTemp,Display,TEXT("S47: farm lamps use pole mesh %s, head at %.1f m"),*GetNameSafe(PoleMesh),PoleTop);
  // M6 part 2: on a wooden pole the lamp is the street lamps' own wood-pole arm (bolted to the pole's side) and cobra head, as the
- // highway's and Caliche's are (S47StreetLamps, unreal/ArtSource/StreetLamps). Without the models, or -S47FarmLampsOld, the old boxes.
- UStaticMesh* WoodArm=FParse::Param(FCommandLine::Get(),TEXT("S47FarmLampsOld"))?nullptr:LoadObject<UStaticMesh>(nullptr,TEXT("/Game/Signal47/Art/StreetLamps/SM_StreetLamp_WoodArm.SM_StreetLamp_WoodArm"));
+ // highway's and Caliche's are (S47StreetLamps, unreal/ArtSource/StreetLamps). Without the models, the old boxes.
+ UStaticMesh* WoodArm=LoadObject<UStaticMesh>(nullptr,TEXT("/Game/Signal47/Art/StreetLamps/SM_StreetLamp_WoodArm.SM_StreetLamp_WoodArm"));
  UStaticMesh* CobraHead=WoodArm?LoadObject<UStaticMesh>(nullptr,TEXT("/Game/Signal47/Art/StreetLamps/SM_StreetLamp_Head.SM_StreetLamp_Head")):nullptr;
  auto MeshPart=[&](FLamp& L,const FString& Name,UStaticMesh* Mesh,const FVector& At,const FQuat& Q)
  {

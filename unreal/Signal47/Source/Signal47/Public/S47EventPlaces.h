@@ -83,7 +83,6 @@ public:
  // The whole list. Built once from what the world has (Caliche's rooms, the farm, FS47Places, the stations); fixed after that.
  const TArray<FS47EventPlace>& All() const;
  const FS47EventPlace* Find(const FString& Id) const;
- TArray<const FS47EventPlace*> Matching(const FS47PlaceNeed& Need) const;
 
  // The draw. Same seed, night, need, salt and history: same answer. Weighted down where something was lately, up where the
  // player is or is heading (their truck's heading, the job they are on), and now and then somewhere far off.
@@ -122,7 +121,7 @@ public:
  static TArray<FString> Ids();
 
  // MISSION-PLACES-20261116 (Tom, d76): the places a planned mission holds on this night (FS47FreeformDirector::MissionPlaces). Every
- // draw (Pick, PickFor with a world, Matching) skips them: a random event waits rather than go where the mission sends the player.
+ // draw (Pick, PickFor with a world) skips them: a random event waits rather than go where the mission sends the player.
  TArray<FString> MissionHeld(int32 Night) const;
  static bool SelfTest(TArray<FString>& Lines);
 private:

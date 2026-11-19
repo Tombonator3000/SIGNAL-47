@@ -69,7 +69,6 @@ public:
 	struct FBreathing { double T = 0, Len = 0; int32 Back = 0, Of = 0; };
 	TOptional<FBreathing> Breathing() const;
 	/** Single crickets chirping now, near the listener (tests). */
-	int32 CricketsNow() const;
 	/** Circadian regression checks for the extended evening and restored daily clocks. */
 	static bool SelfTest(TArray<FString>& Lines);
 
@@ -120,7 +119,6 @@ public:
 	static TSharedPtr<FS47AudioBuffer> NightClip(const FString& Prefix);
 	/** The same, that one of them (Index modulo how many there are): FREE-SFX-20261117, the Geiger counter's four counts. */
 	static TSharedPtr<FS47AudioBuffer> NightClipAt(const FString& Prefix, int32 Index);
-	static int32 NightClips(const FString& Prefix);
 	/** How many of the far-off ones have been heard, by kind, since the night began (tests, F10). */
 	int32 FarHeard(const FString& Kind) const { return FarCounts.FindRef(Kind); }
 
