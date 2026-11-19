@@ -37,6 +37,7 @@ private:
  FTSTicker::FDelegateHandle Tick;
  int32 ShotStage=0;double ShotAt=0;
  TArray<TWeakObjectPtr<class USceneComponent>> Parts;bool bShown=true;int32 LabHazeShown=0; // ATMOS-20261119: s47.eastwing.LabHaze as last applied
+ TWeakObjectPtr<class USpotLightComponent> LabBeam; // ATMOS2-20261119: the lab's one shaped beam (s47.eastwing.Beam)
  void Dump() const;
  bool Retire();
  void Build();

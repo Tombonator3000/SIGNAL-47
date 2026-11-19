@@ -4,6 +4,8 @@
 
 class AS47Web;
 class UExponentialHeightFogComponent;
+class ULightComponent;
+class UWorld;
 
 // ATMOS-20261119 (Tom 19 Nov: «definer natthaze», «heat haze om dagen ute når det er varmt», «la solnedgang gå litt saktere»).
 // Rendering only: nothing here is a game rule, and the star sky is never touched (Tom: «Ikke endre stjernehimmelen punktum»).
@@ -39,6 +41,14 @@ namespace S47Atmos
 	SIGNAL47_API float NightHazePhase(float Otherwise);
 	/** The moon's volumetric scattering: Unscaled as before while the night haze is off, times s47.nighthaze.MoonScatter with it. */
 	SIGNAL47_API float MoonScatter(float Unscaled);
+	/** ATMOS2: the tag that makes a light a beam in the night haze (the flashlight, the truck's headlights). */
+	SIGNAL47_API extern const FName BeamTag;
+	/** An exterior lamp's scattering: as LampScatter, but a chosen beam lamp (s47.nighthaze.Beams) gets s47.nighthaze.LampBeam. */
+	SIGNAL47_API float LampScatterFor(const ULightComponent* L, float Unscaled);
+	/** Each frame: with the haze on, every light but the beams scatters 0 (and gets its own back when the haze goes); chosen lamps a beam. */
+	SIGNAL47_API void StepBeams(UWorld* World, const FVector& EyeUE);
+	/** Logs every lit light within RadiusM of the eye: its name, owner, distance, intensity and scattering (and what it had). */
+	SIGNAL47_API void LogLights(UWorld* World, const FVector& EyeUE, float RadiusM, const FString& Label);
 	/** The fog's volumetric reach (cm) to use with the haze on, from the reach it would otherwise have. */
 	SIGNAL47_API float NightHazeVolumetricDistance(float Otherwise);
 	/** The heat haze's post-process volume, each frame from the sky lighting (Daylight 0 to 1). */
@@ -49,6 +59,15 @@ namespace S47Atmos
 	SIGNAL47_API double DuskStretchMinutes();
 	/** -S47AtmosViews: the before/after picture tour (S47AtmosViews.cpp), started with the world. */
 	SIGNAL47_API void BeginViews(AS47Web* W);
+	/** ATMOS2 (Tom's target 19 Nov: the rose afterglow, the sun just under the mesa, the whole sky salmon and rose, the land in its
+	 *  rose light): how much of it there is now, 0 to 1, from the light's sun (just over the horizon to 6 degrees under) and gone on the
+	 *  game's clock by 18:52, before the stars (which are never touched). StepRose sets it each frame after the sky's clock. */
+	SIGNAL47_API void StepRose(UWorld* World, double LightSunElevDeg, double GameClockOfDay, double Daylight);
+	SIGNAL47_API float RoseNow();
+	SIGNAL47_API FLinearColor RoseColor();
+	SIGNAL47_API float RoseSkyShare();
+	/** The rose by the light's sun height and the game's clock (tests). */
+	SIGNAL47_API double RoseAt(double LightSunElevDeg, double GameClockOfDay);
 	/** Self-test lines (S47SelfTest): the pure parts. */
 	SIGNAL47_API bool SelfTest(TArray<FString>& Lines);
 }

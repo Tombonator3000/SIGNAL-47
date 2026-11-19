@@ -678,7 +678,7 @@ void FS47FarmSite::StepVisit(double Dt,double Dist)
  if(Visit==0)
  {
   // Only after dark, on foot and when it has stood about here a while; nothing else may be going on.
-  const bool bDark=M->Life&&M->Life->Sky.IsValid()&&M->Life->Sky->Daylight()<.1;
+  const bool bDark=M->Life&&M->Life->Sky.IsValid()&&M->Life->Sky->DaylightGame<.1;
   // Something at a door indoors counts too: it goes first, and this waits its turn.
   // WEEKLY-CASE-20261109: nor the week's case, from its call at ten to two to its end (an ordinary visit would start on top of it).
   // LOOP-R13B-20261117: either case, from its slip hour on its night (FS47WeekCase::WeekCaseNightHolds).

@@ -1086,6 +1086,7 @@ namespace
     else C = NewObject<UPointLightComponent>(W);
     C->SetLightColor(L.Color); C->SetAttenuationRadius(float(L.Reach * 100)); C->SetCastShadows(L.bShadow);
    }
+   C->ComponentTags.Add(FName(*FString::Printf(TEXT("S47TownLight_%s_%s"), *P.Id, *L.Id))); // ATMOS2: named for the night haze's beam list
    C->SetupAttachment(ParentComp); C->SetMobility(EComponentMobility::Movable); C->SetIntensityUnits(ELightUnits::Lumens);
    C->SetIntensity(0);
    C->RegisterComponent();

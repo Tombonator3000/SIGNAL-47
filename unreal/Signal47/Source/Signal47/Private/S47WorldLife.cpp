@@ -352,6 +352,8 @@ void US47WorldLife::Step(double Dt)
 	// ATMOS-20261119: the longer rose dusk (s47.dusk.Stretch), the light's clock only; a chapter's own sun height has none
 	Sky->DuskStretchMin = SunElev.IsSet() ? 0.0 : S47Atmos::DuskStretchMinutes();
 	Sky->SetClock(bTitle ? 0 : Clock, SunElev);
+	// ATMOS2: the rose afterglow, by the light's sun and gone on the game's clock before the stars (a chapter's own sun: none)
+	S47Atmos::StepRose(W ? W->GetWorld() : nullptr, SunElev.IsSet() || bTitle ? 90.0 : FMath::RadiansToDegrees(FMath::Asin(FMath::Clamp(Sky->SunDir.Y, -1.0, 1.0))), Sky->ClockOfDay, Sky->Daylight());
 	PassageStep(Dt); // presentation time is independent of story-clock jumps
 	{
 		// The sun under the horizon for the twilight's colour: sunset 18:27, sunrise 05:30, 0.18 degrees a minute (FS47Sky::SetClock).
