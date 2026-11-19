@@ -448,18 +448,6 @@ int32 FS47Sky::PassageSlotsVisible() const
 	return N;
 }
 
-double FS47Sky::PassageLongest() const
-{
-	double Top = -1;
-	if (!PassageActive()) return Top;
-	for (const FPassMet& P : PassageSchedule())
-	{
-		const double T = PassageT - P.At;
-		if ((!bPassageLow || P.bLow) && T >= 0 && T <= P.Dur) Top = FMath::Max(Top, T / P.Dur);
-	}
-	return Top;
-}
-
 FString FS47Sky::PassageDebug() const
 {
 	for (const TWeakObjectPtr<UStaticMeshComponent>& C : PassComps)

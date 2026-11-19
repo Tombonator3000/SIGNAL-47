@@ -166,11 +166,6 @@ bool FS47RoomDecor::HoldsPhoto(const FString& PhotoId) const
  return !PhotoId.IsEmpty()&&(Pending.Contains(PhotoId)||Frames.ContainsByPredicate([&](const FFrame& F){return F.PhotoId==PhotoId;}));
 }
 
-FVector FS47RoomDecor::SlotPosition(int32 Slot) const
-{
- return Frames.IsValidIndex(Slot)?Frames[Slot].Object.WorldPosition():FVector::ZeroVector;
-}
-
 FString FS47RoomDecor::Label(const FString& Id) const
 {
  const FFrame* F=Frames.FindByPredicate([&](const FFrame& X){return X.Id==Id;});

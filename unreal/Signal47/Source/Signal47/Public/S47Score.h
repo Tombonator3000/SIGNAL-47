@@ -143,7 +143,6 @@ public:
 	// SIDEBAND-20261113, channels: whether an own mix may play as its stems (S47ScoreStems.h), and the tension that lets them in
 	// and out (0 to 1). Off: the mix file, as before. A piece that is playing keeps the form it started in.
 	void SetStems(bool bOn, double InTension);
-	int32 StemsPlaying() const;
 	// SIDEBAND-20261113 (d69: a render of the scene had no music for its first 8 s and lost it at 58 s): a developer render owns the
 	// score. Own(piece): that piece (a TRACKS key, "coldDish", or its file's name, "s47_cold_dish") starts now, in a twentieth of a
 	// second, through the stems when they may play, and keeps playing: what the night wants, a listening hold, a fade, a pause or a

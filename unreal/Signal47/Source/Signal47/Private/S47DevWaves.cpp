@@ -931,7 +931,6 @@ bool FS47DevWaves::On(const US47Main* InM)
  return InM&&W&&W->M==InM&&W->Running();
 }
 
-bool FS47DevWaves::AutoWanted(){return S47DevWavesLocal::AutoFlag();}
 void FS47DevWaves::PlayNow(bool bWant)
 {
  if(S47DevWavesLocal::Asked()==bWant)return;

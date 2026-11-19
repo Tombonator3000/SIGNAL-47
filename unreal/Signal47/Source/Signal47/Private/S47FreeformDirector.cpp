@@ -2765,14 +2765,6 @@ bool FS47FreeformDirector::RegisterPhotoControl(const FString& Id,const FString&
  Changed();return true;
 }
 
-FString FS47FreeformDirector::ObservationNote()const
-{
- if(Event==TEXT("wrong_source"))return TEXT("CONTROL NOTE: extra component persists off the expected source center. Compare independent antenna groups.");
- if(Event==TEXT("time_disagreement"))return TEXT("CONTROL NOTE: receiver and independent timing path disagree by 3.2 s. Retain both timestamps.");
- if(Event==TEXT("duplicate_print"))return TEXT("PROVENANCE NOTE: a second spool impression has a different run label. The retained original and source recording are unchanged.");
- if(Event==TEXT("extra_pulse"))return TEXT("CONTROL NOTE: faint extra pulses occur outside the expected period. Test a separate internal reference.");
- return {};
-}
 FString FS47FreeformDirector::Status()const
  {return Event.IsEmpty()?FString(TEXT("No active field incident")):FString::Printf(TEXT("%s / phase %d / %.0f s"),*Event,Stage,Age);}
 bool FS47FreeformDirector::SelfTest(TArray<FString>& Lines)

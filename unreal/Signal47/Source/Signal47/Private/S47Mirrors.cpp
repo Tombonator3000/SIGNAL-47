@@ -327,7 +327,6 @@ bool FS47Mirrors::CaptureActive() const
 }
 
 UTextureRenderTarget2D* FS47Mirrors::Target(int32 I) const { return I >= 0 && I < Count ? Glass[I].Target.Get() : nullptr; }
-bool FS47Mirrors::UsesModelGlass(int32 I) const { return I >= 0 && I < Count && Glass[I].bModel; }
 
 // ---------- once a frame ----------
 

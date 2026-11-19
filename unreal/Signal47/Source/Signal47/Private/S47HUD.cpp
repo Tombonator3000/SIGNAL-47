@@ -147,6 +147,8 @@
 #include "S47StationInsects.h"
 #include "S47Moths.h"
 #include "S47StationDressing.h"
+#include "S47StationLook.h"
+#include "S47TownDay.h"
 #include "S47PropCatalogue.h"
 #include "S47CookCoverage.h"
 #include "S47SaroFixes.h"
@@ -303,6 +305,7 @@ void AS47HUD::Start()
 		bOk &= FS47ArrayShot::SelfTest(Lines) & FS47NightLife::SelfTest(Lines); // (Unreal only: the camera at the window while the array turns, the quicker turn; the moths' lamps)
 		bOk &= FS47StationInsects::SelfTest(Lines) & S47Moths::SelfTest(Lines); // (MOTHS-SAME-20261115: the lamps' swarms by the canopy's rule) (GAS-STATION-LIFT-01: the canopy swarm's population by light, hour, weather and hush)
 		bOk &= FS47StationDressing::SelfTest(Lines); // (GAS-STATION-LIFT-01: the shop's Cosmos props: the file, their places; with or without the assets)
+		bOk &= FS47StationLook::SelfTest(Lines); // (GAS-STATION-PHOTO: the shop's and forecourt's grade from gas_look.json, the box inside the shop)
 		bOk &= S47RecordsRoom::SelfTest(Lines); // (RECORDS-ROOM-LIFT-20261113: the room's measures and what it stands on; with or without the assets)
 		bOk &= S47LandCairn::SelfTest(Lines); // (LAND-PLACES-CAIRN-20261114: its turn toward the array, walk box and truck circle, the clear zone, the can's recess, the hooks; with or without the assets)
 		bOk &= S47LandMine::SelfTest(Lines); // (LAND-PLACES-MINE-20261114: its frame, walk and truck boxes, the hooks, the apron; with or without the assets)
@@ -379,6 +382,7 @@ void AS47HUD::Start()
 		bOk &= FS47Mail::SelfTest(Lines); // (the post, the Ledger and the weather and almanac it prints: S47Weather)
 		bOk &= FS47RadioTips::SelfTest(Lines);
 		bOk &= S47GroundEdits::SelfTest(Lines);
+		bOk &= S47TownDay::SelfTest(Lines); // (NPC-DAY: Caliche's people's days, hours and habits)
 		bOk &= S47TownSites::SelfTest(Lines) & FS47TownUse::SelfTest(Lines) & FS47Townsfolk::SelfTest(Lines) & FS47Visitors::SelfTest(Lines) & FS47MotelNight::SelfTest(Lines); // (M4: the temporary boxes, Caliche's counters and its regulars)
 		bOk &= S47Neon::SelfTest(Lines); // (NEON-20261119: the tubes' shimmer, stutter and dropout stay rare and in range; off is as before)
 		bOk &= S47TownRemodel::SelfTest(Lines); // (TOWN-REMODEL-20261118: the four rebuilt buildings' frames, each contract that is there through the walk rules, what stands)

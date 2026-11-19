@@ -1993,7 +1993,6 @@ void FS47Predecessor::TestOutcome(EOutcome O)
  OpenAssessment();
 }
 void FS47Predecessor::TestLeave(){TestOn();Leave();}
-void FS47Predecessor::TestNextDay(){if(M&&M->Freeform)M->Freeform->TestAdvance(86400);}
 void FS47Predecessor::TestAssessNow()
 {
  TestOn();if(!M||!M->Freeform)return;

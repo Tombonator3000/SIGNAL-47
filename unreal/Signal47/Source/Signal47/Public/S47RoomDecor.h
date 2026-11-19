@@ -22,7 +22,6 @@ public:
  void TakeDown(int32 Slot);
  bool HoldsPhoto(const FString& PhotoId) const;
  FString SlotPhoto(int32 Slot) const{return Frames.IsValidIndex(Slot)?Frames[Slot].PhotoId:FString();}
- FVector SlotPosition(int32 Slot) const;
  static constexpr int32 SlotCount=4;
 private:
  struct FFrame

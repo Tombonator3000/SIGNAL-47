@@ -297,7 +297,6 @@ public:
  // used): no marks, no fragment and nothing for the counter. The event ends at the next step, the raked circle where it lay.
  bool TraceRaked() const;
  bool PhysicalObjectPresented() const; // actual component visibility: physical props/sky, including scene and adopted ancestors
- FString ObservationNote() const;
  FString Status() const;
  static TArray<FString> EventIds();
  static TArray<FString> CatalogIds() { return EventIds(); }

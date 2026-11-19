@@ -1273,7 +1273,6 @@ void US47Audio::EngineBus(float, float, float) {}
 void US47Audio::EngineTyres(const FString&, float) { NotYet(TEXT("engine tyres")); }
 void US47Audio::EngineCough(float) { NotYet(TEXT("engine cough")); }
 void US47Audio::EngineCrank(float) { NotYet(TEXT("engine crank")); }
-void US47Audio::EngineSolenoid(const TArray<float>&, float) { NotYet(TEXT("engine solenoid")); }
 void US47Audio::EngineRattle(float) { NotYet(TEXT("engine rattle")); }
 void US47Audio::EngineThump(float) { NotYet(TEXT("engine thump")); }
 void US47Audio::EngineStop(float) {}

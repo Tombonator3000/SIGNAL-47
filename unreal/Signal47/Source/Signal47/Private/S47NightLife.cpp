@@ -462,13 +462,6 @@ void FS47NightLife::MothsUpdate(FMoths& Mo, double InT, bool bOn, bool bLow, con
 	Kt->UpdateResource();
 }
 
-int32 FS47NightLife::SwarmsOn() const
-{
-	int32 N = 0;
-	for (const FSwarm& S : Swarms) N += S.Lamp >= 0 && S.bOn && S.C.IsValid();
-	return N;
-}
-
 TArray<int32> FS47NightLife::SwarmPick(const TArray<FVector>& At, const TArray<float>& K, const FVector& Cam, int32 N, double Radius)
 {
 	// the lamps lit (a ceded lamp's K is 0) within Radius of the camera, the nearest N, nearest first
@@ -1084,19 +1077,4 @@ void FS47NightLife::Weather(double Dt, const FS47Cam& Cam, bool bOn, bool bLow, 
 		Drops.Drift(Dt, Dv);
 		D->SetVectorParameterValue(TEXT("Col"), FLinearColor(.75f, .8f, .86f, 0));
 	}
-}
-
-FString FS47NightLife::Stats() const
-{
-	FString S;
-	for (const FArea& A : Areas)
-	{
-		S += FString::Printf(TEXT("%s: moths %d bats %d"), *A.Id, A.Moths ? A.Moths->DrawnMoths : 0, A.Moths ? A.Moths->DrawnBats : 0);
-		if (A.Weed) S += FString::Printf(TEXT(" weed %s"), A.Weed->bOn ? TEXT("rolling") : TEXT("-"));
-		S += TEXT("; ");
-	}
-	S += FString::Printf(TEXT("lamp swarms %d; "), SwarmsOn());
-	S += FString::Printf(TEXT("car %s; dust flash %s head %s"), Car ? TEXT("on the county road") : TEXT("-"),
-		Flash.Mesh.IsValid() && Flash.Mesh->IsVisible() ? TEXT("on") : TEXT("off"), Head.Mesh.IsValid() && Head.Mesh->IsVisible() ? TEXT("on") : TEXT("off"));
-	return S;
 }

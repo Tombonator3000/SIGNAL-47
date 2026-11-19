@@ -48,7 +48,6 @@ public:
 	/** Mirror I's render target (made the first time the mirrors go live). */
 	UTextureRenderTarget2D* Target(int32 I) const;
 	/** Whether mirror I uses the model's own MI_JeepMirrorGlass_* slot (else the fallback plane). */
-	bool UsesModelGlass(int32 I) const;
 
 	static bool SelfTest(TArray<FString>& Lines);
 

@@ -187,8 +187,6 @@ void FS47Score::SetStems(bool bOn, double InTension)
 	if (Stems && !bPaused) Stems->Step(bStemsOn ? Tension : 0.);
 }
 
-int32 FS47Score::StemsPlaying() const { return Stems.IsValid() ? Stems->Num() : 0; }
-
 FString FS47Score::PlayingFile() const
 {
 	const FS47ScoreTrack* C = El.IsValid() ? S47Score::TRACKS.Find(Track) : nullptr;

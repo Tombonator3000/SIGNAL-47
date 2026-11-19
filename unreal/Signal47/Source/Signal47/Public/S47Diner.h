@@ -18,7 +18,6 @@ public:
 	FS47Obj Proxy(const FString& Id) const;
 	bool bSignLit = true;
 	double Dawn = 0;
-	void SetSurfaceArt(UTexture* Booth, UTexture* Wall);
 	void SetSignLit(bool bOn);
 	void SetDawn(double K);
 	void SetNear(double W);

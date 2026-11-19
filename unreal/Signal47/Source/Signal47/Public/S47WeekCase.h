@@ -233,7 +233,6 @@ public:
  // The truck held dead (Trouble's Release on every way out).
  void HoldStall();
  // The view held (the walker's CameraOverride, given back on every way out, as FS47ArrayShot does).
- void HookCamera(TFunction<bool(double,FS47View&)> Frame);
  // Whatever else is drawn for it (the figures): put away on every way out.
  void OnClean(TFunction<void()> Fn){Cleanups.Add(MoveTemp(Fn));}
  void Clean(const TCHAR* Why);

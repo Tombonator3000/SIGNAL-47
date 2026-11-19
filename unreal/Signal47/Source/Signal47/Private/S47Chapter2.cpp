@@ -407,16 +407,6 @@ bool US47Chapter2::RingOut()
 	return RingOn();
 }
 
-bool US47Chapter2::RingAgain()
-{
-	return bActive && bRinging && !bRingBack && !bHoldRing ? RingOn() : false;
-}
-
-void US47Chapter2::RingShown()
-{
-	if (Host) Host->After(1.0, [this] { RingSaid(); });
-}
-
 FString US47Chapter2::PhoneLabel() const
 {
 	if (bRinging) return TEXT("Answer the phone");
@@ -599,11 +589,6 @@ void US47Chapter2::TakeLineage()
 		if (bFirst) Note(FString::Printf(TEXT("%s. Maintenance card for B-12: the vane keeps an older survey, STATION 01."), *Time()));
 		Save();
 	});
-}
-
-void US47Chapter2::OpenBoard()
-{
-	if (M && M->Board.Open) M->Board.Open(FString(), FString());
 }
 
 void US47Chapter2::OpenTable()

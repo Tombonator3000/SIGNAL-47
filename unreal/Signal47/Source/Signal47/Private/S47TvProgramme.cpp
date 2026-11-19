@@ -95,7 +95,6 @@ FS47TvProgramme::~FS47TvProgramme() { Silence(); }
 bool FS47TvProgramme::Available() const { return bSign || Programme(Pack).Fps != 0; }
 bool FS47TvProgramme::HasSound() const { return SoundBuffer().IsValid(); }
 double FS47TvProgramme::Length() const { return TestLength > 0 ? TestLength : bSign ? SIGN_OFF : Programme(Pack).Length(); }
-FIntPoint FS47TvProgramme::PackSize() const { const FProgramme& P = Programme(Pack); return bSign || !P.Fps ? FIntPoint(PW, PH) : FIntPoint(int32(P.Width), int32(P.Height)); }
 double FS47TvProgramme::Fps() const { return bSign ? FLAG_FPS : Programme(Pack).Fps; }
 TSharedPtr<FS47AudioBuffer> FS47TvProgramme::SoundBuffer() const { return TestSound.IsValid() ? TestSound : bSign ? Anthem() : Available() ? ProgrammeSound(Pack) : nullptr; }
 

@@ -239,7 +239,6 @@ public:
 	/** Which road the truck is out on in a free drive ('road', 'oldroad'), or empty. */
 	FString Free;
 	void FreeDrive(const FString& Which);
-	void EndFreeDrive();
 
 	/** The frame while the truck is driven (World.update's drivingStep, with the road's cattle
 	 *  guard and the engine's sound): the walker asks it for the view each tick. True: the cab's
