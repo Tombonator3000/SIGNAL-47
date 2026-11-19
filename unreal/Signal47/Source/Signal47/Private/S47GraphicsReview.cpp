@@ -1,7 +1,6 @@
 #include "S47GraphicsReview.h"
 #include "S47StrangeLight.h"
 #include "S47Web.h"
-#include "S47MesaDinerV2.h"
 #include "S47Main.h"
 #include "S47Story.h"
 #include "S47Timeline.h"
@@ -113,7 +112,9 @@ static const FCamera Cameras[] = {
  { TEXT("hut"), TEXT("station01"), -10.6, 8004.2, 0.35, -0.12 },
  { TEXT("highway"), TEXT("road"), 8002, 1978, -0.05, -0.03 },
  { TEXT("diner-outside"), TEXT("diner"), 7990, 2013, 0.85, -0.03 },
- { TEXT("diner"), TEXT("diner"), 7977.15, 1999.95, 1.5708, -0.12 },
+ // (REFACTOR-C-20261119: V2's front aisle at plan (10.50, 2.60) facing the counter, S47MesaDinerV2::ReviewCamera; the old kit's view
+ // at 7977.15, 1999.95 would stand in a mid booth)
+ { TEXT("diner"), TEXT("diner"), 7979.35, 1998.45, 1.5708, -0.10 },
  { TEXT("caliche"), TEXT("diner"), 7998.5, 2040, 3.14159, -0.02 },
  { TEXT("old-road"), TEXT("roswell"), 19080.25, -4575.53, 0.1, -0.02 },
  { TEXT("cab"), TEXT("saro"), 0, 0, 0, 0 },
@@ -356,10 +357,7 @@ void Tick(AS47Web* W, float Dt)
   const FCustomCamera& C = S.Custom[Next - BuiltInCount];
   CustomV = FCamera{ *C.Name, *C.Area, C.X, C.Z, C.Yaw, C.Pitch }; CustomV.Eye = C.Eye;
  }
- // MESA-DINER-V2-20261115: today's 'diner' view would stand in V2's mid booths; with V2 in, the front aisle facing the counter.
- const bool bDinerV2 = Next < BuiltInCount && FString(Cameras[Next].Name) == TEXT("diner") && M->Web && M->Web->MesaDinerV2();
- if (bDinerV2) { CustomV = Cameras[Next]; S47MesaDinerV2::ReviewCamera(CustomV.X, CustomV.Z, CustomV.Yaw, CustomV.Pitch); }
- const FCamera& V = Next >= BuiltInCount || bDinerV2 ? CustomV : Cameras[Next];
+ const FCamera& V = Next >= BuiltInCount ? CustomV : Cameras[Next];
  const bool bMoth = V.Drop > 0;
  if (bMoth) Hold = FMath::Max(Hold, 10.f); // Niagara needs seconds to spawn the swarm after the area and camera are set
  auto StateOf = [](int32 Index) { return Index >= 0 && Index < BuiltInCount ? Cameras[Index].State : EState::World; };

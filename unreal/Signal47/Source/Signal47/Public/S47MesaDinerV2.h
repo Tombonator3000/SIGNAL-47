@@ -8,23 +8,19 @@ class UStaticMesh;
 // MESA-DINER-V2 (Docs/Design/World/MesaDinerV2/UNREAL_BYGGEPLAN.md, byggeplanens trinn 1-2): Tom's Tripo diner shell of 15 November
 // fitted to the measured plan (Tools/mesadinerv2: plan.py, prepare.py, README), with real openings D01-D06, the counter, the booths
 // (the mid row's high opaque backs), the kitchen wall and the side apron. Private, under /Game/Licensed/Tripo20261115/Diner, never in
-// Git. When every part is in this build, BuildMesaDiner puts it on the old kit's own root and transform (the parts are in its site
-// frame, the two hinged leaves on their hinges), hides the old kit's shell, glass, interior, booths, counter, kitchen and fixtures (rebuilt as Dressing()) (the door,
-// sign, parking and truck stay), swaps the walk boxes inside the footprint for the plan's, adds the kitchen, D02, apron,
-// east-walk and rear-landing walk zones, and moves the counter's proxies and objects onto the new measured surfaces under their
-// same ids. When anything is missing: today's diner, untouched. -S47MesaDinerV2Off: as if none.
-// MESA-DINER-V2-20261119: ON by default (walked by -S47MesaDinerAudit; Tom 19 Nov: the old diner goes once V2 is the default).
-// -S47MesaDinerV2Off on the command line or the console variable s47.DinerV2 0 (console before a world loads, or [ConsoleVariables]
-// s47.DinerV2=0 in Engine.ini) gives the old kit until the cleanup; read each time the diner is built.
-// With V2 in, today's light stays on today's anchors under V2's lower ceiling: the three fluorescent sources and their (new, plain)
-// diffusers at TubeH, the pass's amber strip in V2's hatch (S47FixtureLighting), the pendants, sign and porch lamps untouched.
+// Git. BuildMesaDiner puts it on the diner's root (Origin, yaw 0: the parts are in the old kit's site frame, the two hinged leaves
+// on their hinges) next to the old kit's door, sign, parking and truck, swaps the walk boxes inside the footprint for the plan's,
+// adds the kitchen, D02, apron, east-walk and rear-landing walk zones, and moves the counter's proxies and objects onto the new
+// measured surfaces under their same ids (the old kit's interior is rebuilt as Dressing()). When any part is missing: the web
+// export's diner, untouched (as -S47LegacyMesaDiner). REFACTOR-C-20261119 (Tom 19 Nov): V2 is the only diner; the old kit's shell,
+// glass, interior, booths, counter, kitchen and fixtures, and the switch back to them (s47.DinerV2, -S47MesaDinerV2Off), are gone.
+// Today's light under V2's lower ceiling: the three fluorescent sources and their (new, plain) diffusers at TubeH, the pass's amber
+// strip in V2's hatch (S47FixtureLighting), the pendants, sign and porch lamps untouched.
 //
 // Plan frame (metres): x 0..18 along the facade (left to right from the parking), y 0..10 from the front wall's outer face to the
 // back, h up from today's floor. Root-local Three: (2 - y, h, 9 - x).
 namespace S47MesaDinerV2
 {
- // s47.DinerV2 >= 1 (the default) or -S47DinerV2, and not -S47MesaDinerV2Off.
- SIGNAL47_API bool Wanted();
  // Today's kit hangs its tubes at 2.99-3.09 under a 3.105 ceiling; V2's ceiling is 2.85-2.90 and would hide them and their light.
  constexpr double Ceiling = 2.85, TubeH = 2.80;
  // Root-local Three of the pass's amber strip with V2 in: in the hatch (plan x 8.90, y 7.07), just under its 2.10 head.
@@ -68,8 +64,6 @@ namespace S47MesaDinerV2
  SIGNAL47_API FVector ThreeLocal(double X, double Y, double H);
  // Where -S47MesaDinerAudit stands to pick the counter and the coffee with V2 in: in the counter aisle between two stools (plan x, y).
  SIGNAL47_API FVector2D CounterSpot();
- // Takes back the land's pad Apply gave outside D02 and D03 (S47GroundEdits), when V2 is not put in.
- SIGNAL47_API void LeaveGround();
  SIGNAL47_API FS47Rect ToWorld(const FPlanRect& R, const FVector& Origin);
 
  // The mesh paths, in BuildMesaDiner's order (the shell first), and the two hinges in the plan.
@@ -89,7 +83,7 @@ namespace S47MesaDinerV2
  SIGNAL47_API const TArray<FVector2D>& RouteRust();
  SIGNAL47_API const TArray<FVector2D>& RouteStaff();
 
- // Puts V2 in. False, and nothing touched, unless Meshes is LoadAll()'s full set and W has the old kit's root.
+ // Puts V2 in. False, and nothing touched, unless Meshes is LoadAll()'s full set and W has the diner's root.
  SIGNAL47_API bool Apply(AS47Web* W, const FVector& Origin, const TArray<UStaticMesh*>& Meshes);
  // -S47MesaDinerAudit's data checks on the live walk sets (no engine walk): both routes both ways, D01 blocked, D02 blocked, the
  // staff route, the apron's land against the floor. Lines: one per check, PASS/FAIL.
