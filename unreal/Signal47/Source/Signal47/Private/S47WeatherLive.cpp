@@ -1,4 +1,5 @@
 #include "S47WeatherLive.h"
+#include "S47Atmos.h"
 
 #include "Materials/MaterialInstanceDynamic.h"
 #include "Misc/CommandLine.h"
@@ -96,6 +97,7 @@ void FS47WeatherLive::Dev(EDev Kind, double Seconds, double ShowerHours)
 void FS47WeatherLive::Stop()
 {
 	S47Weather::Live() = S47Weather::FLive();
+	S47Atmos::State() = S47Atmos::FState();
 	bHave = false; LastClock = -1; DevLeft = 0; DevWhat = EDev::None; DevShowerFrom = -1;
 	ApplyGroundWet(0);
 	if (Spray.IsValid() && M && M->Audio && M->Audio->Ctx) { FS47AudioContext::FBatch Batch(*M->Audio->Ctx); Spray->Gain.SetTargetAtTime(0, M->Audio->Ctx->CurrentTime(), 0.3); }
@@ -137,6 +139,14 @@ void FS47WeatherLive::Step(double Dt)
 	const double Daylight = M->Life && M->Life->Sky.IsValid() ? M->Life->Sky->Daylight() : 1.0;
 	S47Weather::FLive& L = S47Weather::Live();
 	Shown(Cur, Daylight, Outdoors, L);
+	{
+		// ATMOS-20261119: what the night haze and the heat haze read (S47Atmos.h): out in the open or not, and the afternoon's heat
+		static int32 HeatDay = -1, HeatSeed = 0; static S47Weather::FDay HeatOf;
+		if (HeatDay != CalDay || HeatSeed != F->Seed()) { HeatDay = CalDay; HeatSeed = F->Seed(); HeatOf = S47Weather::Day(F->Seed(), CalDay); }
+		S47Atmos::FState& A = S47Atmos::State();
+		A.Outdoors = Outdoors;
+		A.Heat = S47Atmos::HeatAt(HeatOf.HighF, FMath::Fmod(Clock, 86400.0), FMath::Clamp(double(HeatOf.CloudPm) + Cur.CloudBias, 0.0, 1.0), Cur.Rain, Cur.Dust);
+	}
 	if (M->Life && M->Life->Sky.IsValid()) M->Life->Sky->DayThunder = Cur.bThunder ? 1.0 : 0.0;
 	// the native fog is set when its colour changes; the weather tells it when the air does
 	if (M->Web && (FMath::Abs(L.FogAdd - FogApplied) > .0004 || FMath::Abs(L.TintK - TintApplied) > .01))

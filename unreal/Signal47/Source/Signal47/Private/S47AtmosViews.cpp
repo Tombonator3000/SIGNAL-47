@@ -1,0 +1,369 @@
+// ATMOS-20261119: -S47AtmosViews, the before/after picture tour of the night haze, the heat haze and the longer dusk (S47Atmos.h).
+// A copy of S47Look86Views' camera fixtures (a developer run on an isolated profile, each view placed, its clock set and the story
+// paused), with the switch the atmosphere's CVars instead of the 1986 look: the same frame twice, first all three off (s47.nighthaze 0,
+// s47.heathaze 0, s47.dusk.Stretch 0: the game as before), then as the game has them (a heat view holds s47.heathaze.Force 1). Each
+// after the switch has been drawn for 30 frames and two seconds; the GPU time over those two seconds goes in the log for each picture.
+//   -S47AtmosViews -S47AtmosDir=<dir> -UserDir=<isolated dir> -unattended   (-S47AtmosViewsOnly=town,sky picks views by name)
+#include "S47Atmos.h"
+#include "S47Flashlight.h"
+#include "S47Night.h"
+#include "S47Flow.h"
+#include "S47Legs.h"
+#include "S47Main.h"
+#include "S47RoadTerrain.h"
+#include "S47Startup.h"
+#include "S47Story.h"
+#include "S47Truck.h"
+#include "S47UI.h"
+#include "S47Walker.h"
+#include "S47Web.h"
+#include "S47World.h"
+#include "GenericPlatform/GenericPlatformFile.h"
+#include "HAL/FileManager.h"
+#include "HAL/IConsoleManager.h"
+#include "HAL/PlatformFileManager.h"
+#include "HAL/PlatformMisc.h"
+#include "Misc/CommandLine.h"
+#include "Misc/DateTime.h"
+#include "Misc/Parse.h"
+#include "Misc/Paths.h"
+#include "RHI.h"
+#include "TimerManager.h"
+#include "UnrealClient.h"
+#include "Engine/Engine.h"
+#include "Misc/CoreDelegates.h"
+#include "Misc/App.h"
+
+DEFINE_LOG_CATEGORY_STATIC(LogS47AtmosViews, Log, All);
+
+namespace S47AtmosViewsLocal
+{
+	// A screenshot request is asynchronous: wait for the PNG's signature and its closing IEND (as S47ProductionViews does).
+	bool PngWritten(const FString& Path)
+	{
+		TUniquePtr<IFileHandle> File(FPlatformFileManager::Get().GetPlatformFile().OpenRead(*Path, true));
+		if (!File || File->Size() < 20) return false;
+		static const uint8 Signature[] = { 137, 80, 78, 71, 13, 10, 26, 10 };
+		static const uint8 End[] = { 0, 0, 0, 0, 73, 69, 78, 68, 174, 66, 96, 130 };
+		uint8 Header[8], Tail[12];
+		return File->Read(Header, sizeof(Header)) && File->Seek(File->Size() - int64(sizeof(Tail))) && File->Read(Tail, sizeof(Tail))
+			&& FMemory::Memcmp(Header, Signature, sizeof(Header)) == 0 && FMemory::Memcmp(Tail, End, sizeof(Tail)) == 0;
+	}
+	// Hour of the day (0..24) as the story's clock: seconds after midnight, the evening before it negative (S47Timeline::Night).
+	double ClockOf(double Hour) { return (Hour >= 12 ? Hour - 24 : Hour) * 3600; }
+
+	// The views. Yaw/pitch in radians as the walker has them (yaw 0 looks along -z); with bAim they are worked out from the target
+	// (TX, TZ, and TY metres over the eye). Where a view comes from another tour, its name there is in the comment.
+	enum class EKind : uint8 { Walk, Cab };
+	struct FView { const TCHAR* Place; const TCHAR* Area; double Hour; double X, Z, Yaw, Pitch; bool bAim; double TX, TY, TZ; EKind Kind; bool bLamp, bHeat; const TCHAR* OnCmd; };
+	const FView Views[] = {
+		// CinematicFog/OPPSKRIFT.md, East Wing first: the lab at night, tubes on. Off is the game as before; on is the night haze with the
+		// lab tubes' scattering stepped 0, .4, .8 (s47.eastwing.TubeScatter), then the thinner haze pocket (s47.eastwing.LabHaze 1) at .4.
+		// From the yard to the personnel door (south wall, x 21.3-22.4), from its threshold to the bench, and from the bench back out.
+		{ TEXT("ew-yard-door"), TEXT("saro"), 23.0, 21.85, 10.5, 0, 0, true, 21.85, -0.1, 3.0, EKind::Walk, false, false, TEXT("s47.eastwing.TubeScatter 0.4") },
+		{ TEXT("ew-threshold-s0"), TEXT("saro"), 23.0, 21.85, 4.9, 0, 0, true, 24.2, -0.35, -2.5, EKind::Walk, false, false, TEXT("s47.eastwing.TubeScatter 0") },
+		{ TEXT("ew-threshold-s4"), TEXT("saro"), 23.0, 21.85, 4.9, 0, 0, true, 24.2, -0.35, -2.5, EKind::Walk, false, false, TEXT("s47.eastwing.TubeScatter 0.4") },
+		{ TEXT("ew-threshold-s8"), TEXT("saro"), 23.0, 21.85, 4.9, 0, 0, true, 24.2, -0.35, -2.5, EKind::Walk, false, false, TEXT("s47.eastwing.TubeScatter 0.8") },
+		{ TEXT("ew-threshold-thin"), TEXT("saro"), 23.0, 21.85, 4.9, 0, 0, true, 24.2, -0.35, -2.5, EKind::Walk, false, false, TEXT("s47.eastwing.TubeScatter 0.4; s47.eastwing.LabHaze 1") },
+		{ TEXT("ew-bench-exit"), TEXT("saro"), 23.0, 24.2, -2.5, 0, 0, true, 21.85, 0.2, 5.5, EKind::Walk, false, false, TEXT("s47.eastwing.TubeScatter 0.4") },
+		// the same threshold by day, the sun through the blinds (the haze pocket as built; the night haze is off by day)
+		{ TEXT("ew-threshold-day"), TEXT("saro"), 15.5, 21.85, 4.9, 0, 0, true, 24.2, -0.35, -2.5, EKind::Walk, false, false, TEXT("s47.eastwing.TubeScatter 0.4") },
+		// the SARO yard: the array's mast lights as back light behind a dish, from the service road (S47ReliefProbe "array"), night
+		{ TEXT("saro-array-night"), TEXT("saro"), 23.0, -344, -200, 0, 0, true, -24, 6, -220, EKind::Walk, false, false, nullptr },
+		// the visitor entrance from the path at night (S47Look86Views "saro-entrance" at 23:00)
+		{ TEXT("saro-entrance-night"), TEXT("saro"), 23.0, -14, 8.2, 0, 0, true, -6.7, 1.25 - 1.62, 5.7, EKind::Walk, true, false, nullptr },
+		// the town at night: S47Look86Views' "caliche-gas" spot on the street, turned west to the gas station's canopy (sky in the top)
+		{ TEXT("town-gas-night"), TEXT("diner"), 22.5, 8000, 2052, 0, 0, true, 7989.75, 3.0, 2054.99, EKind::Walk, false, false, nullptr },
+		// the same street turned along it, south, a little up: lamps, haze and the stars over the roofs
+		{ TEXT("town-street-night"), TEXT("diner"), 22.5, 8000, 2052, 0, 0, true, 8000.5, 6.0, 2120, EKind::Walk, false, false, nullptr },
+		// the Alderete yard at night with the flashlight on (S47Look86Views "alderete-yard")
+		{ TEXT("farm-yard-flashlight"), TEXT("saro"), 23.5, 84, 510, 0, 0, true, 74, -0.25, 514, EKind::Walk, true, false, nullptr },
+		// the same with the flashlight's beam at .4 in the haze (s47.flash.Scatter; off is .8 without the haze, as before)
+		{ TEXT("farm-yard-flash-s4"), TEXT("saro"), 23.5, 84, 510, 0, 0, true, 74, -0.25, 514, EKind::Walk, true, false, TEXT("s47.flash.Scatter 0.4") },
+		// SARO 07's cab on its pad, headlights on, over the yard and the access road (S47Look86Views "cab-headlights")
+		{ TEXT("field-headlights"), TEXT("saro"), 23.25, 0, 0, 0, 0, false, 0, 0, 0, EKind::Cab, false, false, nullptr },
+		// the star sky: south of town away from Caliche's lamps, up (the zenith in the frame) and to the horizon, 01:30
+		{ TEXT("sky-up"), TEXT("road"), 1.5, 8001.8, 2335, UE_DOUBLE_PI, 1.25, false, 0, 0, 0, EKind::Walk, false, false, nullptr },
+		{ TEXT("sky-horizon"), TEXT("road"), 1.5, 8001.8, 2335, UE_DOUBLE_PI, 0.06, false, 0, 0, 0, EKind::Walk, false, false, nullptr },
+		// the same with the flashlight on, its beam into the haze
+		{ TEXT("desert-flashlight"), TEXT("road"), 1.5, 8001.8, 2335, UE_DOUBLE_PI, -0.05, false, 0, 0, 0, EKind::Walk, true, false, nullptr },
+		// tuning the night haze's density (s47.nighthaze.Density .03 and .06 against the game before), and a control pair (on = off) for
+		// the picture's own noise (twinkling stars, shooting stars, the moths)
+		{ TEXT("town-street-night-d03"), TEXT("diner"), 22.5, 8000, 2052, 0, 0, true, 8000.5, 6.0, 2120, EKind::Walk, false, false, TEXT("s47.nighthaze.Density 0.03; s47.nighthaze.Falloff 0.9") },
+		{ TEXT("town-street-night-d06"), TEXT("diner"), 22.5, 8000, 2052, 0, 0, true, 8000.5, 6.0, 2120, EKind::Walk, false, false, TEXT("s47.nighthaze.Density 0.06; s47.nighthaze.Falloff 0.9") },
+		{ TEXT("ew-yard-door-d03"), TEXT("saro"), 23.0, 21.85, 10.5, 0, 0, true, 21.85, -0.1, 3.0, EKind::Walk, false, false, TEXT("s47.nighthaze.Density 0.03; s47.nighthaze.Falloff 0.9") },
+		{ TEXT("farm-yard-flashlight-d03"), TEXT("saro"), 23.5, 84, 510, 0, 0, true, 74, -0.25, 514, EKind::Walk, true, false, TEXT("s47.nighthaze.Density 0.03; s47.nighthaze.Falloff 0.9") },
+		{ TEXT("farm-yard-flashlight-d06"), TEXT("saro"), 23.5, 84, 510, 0, 0, true, 74, -0.25, 514, EKind::Walk, true, false, TEXT("s47.nighthaze.Density 0.06; s47.nighthaze.Falloff 0.9") },
+		{ TEXT("field-headlights-d03"), TEXT("saro"), 23.25, 0, 0, 0, 0, false, 0, 0, 0, EKind::Cab, false, false, TEXT("s47.nighthaze.Density 0.03; s47.nighthaze.Falloff 0.9") },
+		{ TEXT("field-headlights-d06"), TEXT("saro"), 23.25, 0, 0, 0, 0, false, 0, 0, 0, EKind::Cab, false, false, TEXT("s47.nighthaze.Density 0.06; s47.nighthaze.Falloff 0.9") },
+		{ TEXT("town-street-night-d12"), TEXT("diner"), 22.5, 8000, 2052, 0, 0, true, 8000.5, 6.0, 2120, EKind::Walk, false, false, TEXT("s47.nighthaze.Density 0.12; s47.nighthaze.Falloff 0.9") },
+		{ TEXT("field-headlights-d12"), TEXT("saro"), 23.25, 0, 0, 0, 0, false, 0, 0, 0, EKind::Cab, false, false, TEXT("s47.nighthaze.Density 0.12; s47.nighthaze.Falloff 0.9") },
+		{ TEXT("desert-flashlight-up-d06"), TEXT("road"), 1.5, 8001.8, 2335, UE_DOUBLE_PI, 0.10, false, 0, 0, 0, EKind::Walk, true, false, TEXT("s47.nighthaze.Density 0.06; s47.nighthaze.Falloff 0.9") },
+		{ TEXT("sky-up-d12"), TEXT("road"), 1.5, 8001.8, 2335, UE_DOUBLE_PI, 1.25, false, 0, 0, 0, EKind::Walk, false, false, TEXT("s47.nighthaze.Density 0.12; s47.nighthaze.Falloff 0.9") },
+		{ TEXT("sky-horizon-d12"), TEXT("road"), 1.5, 8001.8, 2335, UE_DOUBLE_PI, 0.06, false, 0, 0, 0, EKind::Walk, false, false, TEXT("s47.nighthaze.Density 0.12; s47.nighthaze.Falloff 0.9") },
+		// falloff 2 (the default): the sky above the eye gets half of what .9 gave; .03 and .08 against the default .05
+		{ TEXT("sky-up-f2d03"), TEXT("road"), 1.5, 8001.8, 2335, UE_DOUBLE_PI, 1.25, false, 0, 0, 0, EKind::Walk, false, false, TEXT("s47.nighthaze.Density 0.03") },
+		{ TEXT("sky-up-f2d08"), TEXT("road"), 1.5, 8001.8, 2335, UE_DOUBLE_PI, 1.25, false, 0, 0, 0, EKind::Walk, false, false, TEXT("s47.nighthaze.Density 0.08") },
+		{ TEXT("field-headlights-f2d08"), TEXT("saro"), 23.25, 0, 0, 0, 0, false, 0, 0, 0, EKind::Cab, false, false, TEXT("s47.nighthaze.Density 0.08") },
+		{ TEXT("town-street-night-f2d08"), TEXT("diner"), 22.5, 8000, 2052, 0, 0, true, 8000.5, 6.0, 2120, EKind::Walk, false, false, TEXT("s47.nighthaze.Density 0.08") },
+		{ TEXT("field-headlights-h2"), TEXT("saro"), 23.25, 0, 0, 0, 0, false, 0, 0, 0, EKind::Cab, false, false, TEXT("s47.nighthaze.HeadScatter 0.2") },
+		{ TEXT("field-headlights-h8"), TEXT("saro"), 23.25, 0, 0, 0, 0, false, 0, 0, 0, EKind::Cab, false, false, TEXT("s47.nighthaze.HeadScatter 0.8") },
+		{ TEXT("field-headlights-l0"), TEXT("saro"), 23.25, 0, 0, 0, 0, false, 0, 0, 0, EKind::Cab, false, false, TEXT("s47.nighthaze.LampScatter 0") },
+		{ TEXT("field-headlights-l1"), TEXT("saro"), 23.25, 0, 0, 0, 0, false, 0, 0, 0, EKind::Cab, false, false, TEXT("s47.nighthaze.LampScatter 1") },
+		// OPPSKRIFT.md "Natt ute etter William Faucher": the phase today (.35, the default views), one step lower (.2) and one higher (.55),
+		// density and per-light scattering held; along the yard's lamps at SARO and down Caliche's street. And the volumetric grid off.
+		{ TEXT("saro-entrance-p20"), TEXT("saro"), 23.0, -14, 8.2, 0, 0, true, -6.7, 1.25 - 1.62, 5.7, EKind::Walk, false, false, TEXT("s47.nighthaze.Phase 0.2") },
+		{ TEXT("saro-entrance-p55"), TEXT("saro"), 23.0, -14, 8.2, 0, 0, true, -6.7, 1.25 - 1.62, 5.7, EKind::Walk, false, false, TEXT("s47.nighthaze.Phase 0.55") },
+		{ TEXT("saro-entrance-dark"), TEXT("saro"), 23.0, -14, 8.2, 0, 0, true, -6.7, 1.25 - 1.62, 5.7, EKind::Walk, false, false, nullptr },
+		{ TEXT("saro-entrance-grid0"), TEXT("saro"), 23.0, -14, 8.2, 0, 0, true, -6.7, 1.25 - 1.62, 5.7, EKind::Walk, true, false, TEXT("r.VolumetricFog 0") },
+		{ TEXT("town-street-night-p20"), TEXT("diner"), 22.5, 8000, 2052, 0, 0, true, 8000.5, 6.0, 2120, EKind::Walk, false, false, TEXT("s47.nighthaze.Phase 0.2") },
+		{ TEXT("town-street-night-p55"), TEXT("diner"), 22.5, 8000, 2052, 0, 0, true, 8000.5, 6.0, 2120, EKind::Walk, false, false, TEXT("s47.nighthaze.Phase 0.55") },
+		{ TEXT("field-headlights-p55"), TEXT("saro"), 23.25, 0, 0, 0, 0, false, 0, 0, 0, EKind::Cab, false, false, TEXT("s47.nighthaze.Phase 0.55") },
+		{ TEXT("saro-entrance-dark-m0"), TEXT("saro"), 23.0, -14, 8.2, 0, 0, true, -6.7, 1.25 - 1.62, 5.7, EKind::Walk, false, false, TEXT("s47.nighthaze.MoonScatter 0") },
+		{ TEXT("saro-entrance-dark-m3"), TEXT("saro"), 23.0, -14, 8.2, 0, 0, true, -6.7, 1.25 - 1.62, 5.7, EKind::Walk, false, false, TEXT("s47.nighthaze.MoonScatter 0.3") },
+		{ TEXT("town-gas-night-m0"), TEXT("diner"), 22.5, 8000, 2052, 0, 0, true, 7989.75, 3.0, 2054.99, EKind::Walk, false, false, TEXT("s47.nighthaze.MoonScatter 0") },
+		{ TEXT("sky-up-control"), TEXT("road"), 1.5, 8001.8, 2335, UE_DOUBLE_PI, 1.25, false, 0, 0, 0, EKind::Walk, false, false, TEXT("s47.nighthaze 0; s47.heathaze 0; s47.dusk.Stretch 0") },
+		{ TEXT("sky-up-d06"), TEXT("road"), 1.5, 8001.8, 2335, UE_DOUBLE_PI, 1.25, false, 0, 0, 0, EKind::Walk, false, false, TEXT("s47.nighthaze.Density 0.06; s47.nighthaze.Falloff 0.9") },
+		{ TEXT("sky-horizon-control"), TEXT("road"), 1.5, 8001.8, 2335, UE_DOUBLE_PI, 0.06, false, 0, 0, 0, EKind::Walk, false, false, TEXT("s47.nighthaze 0; s47.heathaze 0; s47.dusk.Stretch 0") },
+		{ TEXT("sky-horizon-d06"), TEXT("road"), 1.5, 8001.8, 2335, UE_DOUBLE_PI, 0.06, false, 0, 0, 0, EKind::Walk, false, false, TEXT("s47.nighthaze.Density 0.06; s47.nighthaze.Falloff 0.9") },
+		{ TEXT("desert-flashlight-d03"), TEXT("road"), 1.5, 8001.8, 2335, UE_DOUBLE_PI, -0.05, false, 0, 0, 0, EKind::Walk, true, false, TEXT("s47.nighthaze.Density 0.03; s47.nighthaze.Falloff 0.9") },
+		{ TEXT("desert-flashlight-d06"), TEXT("road"), 1.5, 8001.8, 2335, UE_DOUBLE_PI, -0.05, false, 0, 0, 0, EKind::Walk, true, false, TEXT("s47.nighthaze.Density 0.06; s47.nighthaze.Falloff 0.9") },
+		// the gas station at sunset: 17:50, 18:15, 18:35 and 18:50 (the dusk stretch: the light a little on, then the same at 18:48)
+		{ TEXT("gas-dusk"), TEXT("diner"), 17.8333, 8000, 2052, 0, 0, true, 7989.75, 3.0, 2054.99, EKind::Walk, false, false, nullptr },
+		{ TEXT("gas-dusk"), TEXT("diner"), 18.25, 8000, 2052, 0, 0, true, 7989.75, 3.0, 2054.99, EKind::Walk, false, false, nullptr },
+		{ TEXT("gas-dusk"), TEXT("diner"), 18.5833, 8000, 2052, 0, 0, true, 7989.75, 3.0, 2054.99, EKind::Walk, false, false, nullptr },
+		{ TEXT("gas-dusk"), TEXT("diner"), 18.8333, 8000, 2052, 0, 0, true, 7989.75, 3.0, 2054.99, EKind::Walk, false, false, nullptr },
+		// the low sun west over the desert road (S47Look86Views "desert-low-sun" turned west) at 18:15
+		{ TEXT("desert-dusk-west"), TEXT("road"), 18.25, 8001.8, 2335, UE_DOUBLE_PI * .5, 0.02, false, 0, 0, 0, EKind::Walk, false, false, nullptr },
+		// a hot afternoon: down the town's street and down the highway south of town, 15:00, the heat held at 1
+		{ TEXT("town-street-heat"), TEXT("diner"), 15.0, 8000, 2052, 0, 0, true, 8000.5, 0.5, 2160, EKind::Walk, false, true, nullptr },
+		{ TEXT("highway-heat"), TEXT("road"), 15.0, 8001.8, 2335, UE_DOUBLE_PI, -0.01, false, 0, 0, 0, EKind::Walk, false, true, nullptr },
+	};
+	constexpr int32 ViewCount = int32(UE_ARRAY_COUNT(Views));
+	// the East Wing's night views have the tubes lit (s47.eastwing.TubesTest), power or not
+	bool Tubes(const FView& V) { return FString(V.Place).StartsWith(TEXT("ew-")) && (V.Hour >= 19 || V.Hour < 6); }
+	constexpr int32 SettleFrames = 30;
+	constexpr double SettleSecs = 3.0;
+	double Mean(const TArray<double>& A) { double S = 0; for (const double V : A) S += V; return A.Num() ? S / A.Num() : -1; }
+	double P95(TArray<double> A) { if (A.IsEmpty()) return -1; A.Sort(); return A[FMath::Min(A.Num() - 1, int32(A.Num() * .95))]; }
+	// the switch: off is the game as before, on as the game has it (a heat view holds the heat at 1)
+	void SetCv(const TCHAR* Name, float V) { if (IConsoleVariable* C = IConsoleManager::Get().FindConsoleVariable(Name)) C->Set(V, ECVF_SetByConsole); }
+	struct FWas { float Haze = 1, Heat = 1, Force = -1, Stretch = 15, Density = .05f, Falloff = 2, VFog = 1; };
+	float GetCv(const TCHAR* Name, float Or) { IConsoleVariable* C = IConsoleManager::Get().FindConsoleVariable(Name); return C ? C->GetFloat() : Or; }
+	void Switch(bool bOn, const FWas& W, bool bHeat, const TCHAR* OnCmd = nullptr, bool bTubes = false)
+	{
+		SetCv(TEXT("s47.nighthaze.Density"), W.Density); SetCv(TEXT("s47.nighthaze.Falloff"), W.Falloff);
+		if (IConsoleVariable* C = IConsoleManager::Get().FindConsoleVariable(TEXT("s47.eastwing.TubesTest"))) C->Set(bTubes ? 1 : 0, ECVF_SetByConsole);
+		SetCv(TEXT("s47.eastwing.TubeScatter"), -1.f);
+		SetCv(TEXT("s47.flash.Scatter"), .8f); SetCv(TEXT("s47.nighthaze.HeadScatter"), .4f); SetCv(TEXT("s47.nighthaze.LampScatter"), 0.f); SetCv(TEXT("s47.nighthaze.Phase"), -1.f); SetCv(TEXT("s47.nighthaze.MoonScatter"), 1.f);
+		if (IConsoleVariable* C = IConsoleManager::Get().FindConsoleVariable(TEXT("r.VolumetricFog"))) if (C->GetInt() != int32(W.VFog)) C->Set(int32(W.VFog), ECVF_SetByConsole);
+		if (IConsoleVariable* C = IConsoleManager::Get().FindConsoleVariable(TEXT("s47.eastwing.LabHaze"))) C->Set(0, ECVF_SetByConsole);
+		SetCv(TEXT("s47.nighthaze"), bOn ? FMath::Max(W.Haze, 1.f) : 0.f); // (off by default in the game: the pictures show it on)
+		SetCv(TEXT("s47.heathaze"), bOn ? W.Heat : 0.f);
+		SetCv(TEXT("s47.heathaze.Force"), bOn && bHeat ? 1.f : W.Force);
+		SetCv(TEXT("s47.dusk.Stretch"), bOn ? W.Stretch : 0.f);
+		if (bOn && OnCmd && GEngine)
+		{
+			TArray<FString> Cmds; FString(OnCmd).ParseIntoArray(Cmds, TEXT(";"));
+			for (FString& C : Cmds)
+			{
+				C.TrimStartAndEndInline();
+				FString Name, Value;
+				// a CVar and its value are set straight on the CVar; anything else goes to the engine's console
+				if (C.Split(TEXT(" "), &Name, &Value)) if (IConsoleVariable* Cv = IConsoleManager::Get().FindConsoleVariable(*Name)) { Cv->Set(*Value.TrimStartAndEnd(), ECVF_SetByConsole); continue; }
+				if (!C.IsEmpty()) GEngine->Exec(nullptr, *C);
+			}
+		}
+	}
+
+	enum class EPhase : uint8 { Place, Settle, Off, OffShot, On, OnShot };
+	struct FState
+	{
+		int32 Index = 0, Restarts = 0;
+		EPhase Phase = EPhase::Place;
+		FString Dir, Pending, LastArea;
+		double Since = 0, Hold = 0, RequestedAt = 0, LastHour = -1;
+		// every frame's GPU time and frame time while sampling (the second half of the settling), for the mean and the 95th percentile
+		TArray<double> Gpu, Frame;
+		bool bSample = false;
+		FDelegateHandle EndFrame;
+		FWas Was;
+		FString Only;
+		uint64 SinceFrame = 0;
+		bool bDone = false, bExit = true, bCabAsked = false, bCabReady = false, bHadCinematic = false, bPrevCinematic = false;
+		FTimerHandle Timer;
+	};
+	FString HourText(double H) { const int32 M = int32(FMath::RoundToDouble(H * 60)); return FString::Printf(TEXT("%02d%02d"), (M / 60) % 24, M % 60); }
+}
+namespace SAV = S47AtmosViewsLocal;
+
+void S47Atmos::BeginViews(AS47Web* W)
+{
+	if (!W || !FParse::Param(FCommandLine::Get(), TEXT("S47AtmosViews"))) return;
+	const TSharedRef<SAV::FState> State = MakeShared<SAV::FState>();
+	State->bExit = !FParse::Param(FCommandLine::Get(), TEXT("S47AtmosViewsNoExit"));
+	if (!FParse::Value(FCommandLine::Get(), TEXT("S47AtmosDir="), State->Dir) || State->Dir.IsEmpty())
+		State->Dir = FPaths::ProjectSavedDir() / TEXT("Atmos") / FDateTime::Now().ToString(TEXT("%Y%m%d-%H%M%S"));
+	FParse::Value(FCommandLine::Get(), TEXT("S47AtmosViewsOnly="), State->Only, false); // (commas inside: not a separator)
+	State->Was = { SAV::GetCv(TEXT("s47.nighthaze"), 1), SAV::GetCv(TEXT("s47.heathaze"), 1), SAV::GetCv(TEXT("s47.heathaze.Force"), -1), SAV::GetCv(TEXT("s47.dusk.Stretch"), 15), SAV::GetCv(TEXT("s47.nighthaze.Density"), .05f), SAV::GetCv(TEXT("s47.nighthaze.Falloff"), 2), SAV::GetCv(TEXT("r.VolumetricFog"), 1) };
+	State->EndFrame = FCoreDelegates::OnEndFrame.AddLambda([State]
+	{
+		if (!State->bSample || State->bDone) return;
+		State->Gpu.Add(FPlatformTime::ToMilliseconds(RHIGetGPUFrameCycles()));
+		State->Frame.Add(FApp::GetDeltaTime() * 1000.0);
+	});
+	const TWeakObjectPtr<AS47Web> Self = W;
+	W->GetWorldTimerManager().SetTimer(State->Timer, [Self, State]
+	{
+		if (State->bDone) return;
+		AS47Web* Web = Self.Get();
+		US47Main* M = Web ? US47Main::Get(Web) : nullptr;
+		if (!M || !M->Flow || !M->Story || !M->World || !M->Player) return;
+		auto Finish = [State, Web, M](bool bPass, const FString& Why)
+		{
+			State->bDone = true;
+			FCoreDelegates::OnEndFrame.Remove(State->EndFrame);
+			Web->GetWorldTimerManager().ClearTimer(State->Timer);
+			SAV::Switch(true, State->Was, false);
+			M->Story->SetPaused(false);
+			if (State->bHadCinematic) M->Story->SetCinematic(State->bPrevCinematic);
+			if (bPass) { UE_LOG(LogS47AtmosViews, Display, TEXT("S47: atmos views PASS in %s; camera fixtures only"), *State->Dir); }
+			else { UE_LOG(LogS47AtmosViews, Error, TEXT("S47: atmos views FAIL %s"), *Why); }
+			if (State->bExit) { if (bPass) FPlatformMisc::RequestExit(false); else FPlatformMisc::RequestExitWithStatus(false, 1); }
+		};
+		const double Now = FPlatformTime::Seconds();
+		// a requested picture: nothing changes until it is completely on disk
+		if (!State->Pending.IsEmpty())
+		{
+			if (SAV::PngWritten(State->Pending))
+			{
+				UE_LOG(LogS47AtmosViews, Display, TEXT("S47: atmos picture written %s"), *State->Pending);
+				State->Pending.Empty();
+				if (State->Phase == SAV::EPhase::OffShot) { State->Phase = SAV::EPhase::On; SAV::Switch(true, State->Was, SAV::Views[State->Index].bHeat, SAV::Views[State->Index].OnCmd, SAV::Tubes(SAV::Views[State->Index])); State->Since = Now; State->SinceFrame = GFrameCounter; State->Gpu.Reset(); State->Frame.Reset(); State->bSample = false; }
+				else { ++State->Index; State->Phase = SAV::EPhase::Place; }
+				// (-S47AtmosViewsOnly=: the views whose names hold one of its words)
+				while (!State->Only.IsEmpty() && State->Index < SAV::ViewCount)
+				{
+					TArray<FString> Keys; State->Only.ParseIntoArray(Keys, TEXT(","));
+					if (Keys.ContainsByPredicate([&](const FString& K) { return FString(SAV::Views[State->Index].Place).Contains(K); })) break;
+					++State->Index;
+				}
+				if (State->Index >= SAV::ViewCount) Finish(true, TEXT("complete"));
+			}
+			else if (Now - State->RequestedAt > 15) Finish(false, TEXT("a requested PNG was not completely written within 15 seconds"));
+			return;
+		}
+		if (S47Startup::Blocking() || M->Flow->bStarting || M->World->bBusy || M->Mode != US47Main::EMode::Play) return;
+		FString UserDir;
+		if (!M->Flow->bDevRun || M->Flow->CaseId != 0 || !FParse::Value(FCommandLine::Get(), TEXT("UserDir="), UserDir)
+			|| !FPaths::IsUnderDirectory(FPaths::ConvertRelativePathToFull(M->Flow->Saves.Dir), FPaths::ConvertRelativePathToFull(UserDir)))
+		{
+			Finish(false, TEXT("requires an isolated unsaved developer profile (-UserDir=)"));
+			return;
+		}
+		if (State->Index == 0 && State->Phase == SAV::EPhase::Place && !State->Only.IsEmpty())
+		{
+			TArray<FString> Keys; State->Only.ParseIntoArray(Keys, TEXT(","));
+			while (State->Index < SAV::ViewCount && !Keys.ContainsByPredicate([&](const FString& K) { return FString(SAV::Views[State->Index].Place).Contains(K); })) ++State->Index;
+			if (State->Index >= SAV::ViewCount) { Finish(false, TEXT("no view matches -S47AtmosViewsOnly=")); return; }
+		}
+		const SAV::FView& V = SAV::Views[State->Index];
+		const bool bCab = V.Kind == SAV::EKind::Cab;
+		const double Want = SAV::ClockOf(V.Hour);
+		if (!State->bHadCinematic) { State->bPrevCinematic = M->Story->IsCinematic(); State->bHadCinematic = true; }
+
+		if (State->Phase == SAV::EPhase::Place)
+		{
+			// one tick: area, clock and camera; nothing is shot in it
+			State->bSample = false;
+			const bool bAreaChanged = State->LastArea != V.Area || M->World->Area != V.Area, bClockChanged = State->LastHour != V.Hour;
+			SAV::Switch(false, State->Was, false, nullptr, SAV::Tubes(V));
+			M->Story->SetCinematic(!V.bLamp); // (a cinematic puts the flashlight out: S47Night::FlashlightStep)
+			if (M->World->bDriving && !bCab) M->World->StopDriving();
+			if (bAreaChanged && !M->World->bDriving) M->World->Enter(V.Area);
+			if (!bCab)
+			{
+				double X = V.X, Z = V.Z, Yaw = V.Yaw, Pitch = V.Pitch;
+				if (FString(V.Area) == TEXT("road"))
+				{
+					const FVector Origin = S47Legs::ORIGINS(TEXT("road"));
+					M->Player->FloorY = Origin.Y + S47RoadTerrain::SurfaceY(X - Origin.X, Z - Origin.Z);
+				}
+				M->Player->Place(X, Z, 0);
+				if (V.bAim)
+				{
+					const double Dx = V.TX - X, Dz = V.TZ - Z;
+					Yaw = FMath::Atan2(-Dx, -Dz);
+					Pitch = FMath::Atan2(V.TY, FMath::Sqrt(Dx * Dx + Dz * Dz));
+				}
+				M->Player->Yaw = Yaw; M->Player->Pitch = Pitch;
+				if (M->Night && M->Night->Flashlight)
+				{
+					M->Night->Flashlight->bHave = true;
+					if (M->Night->Flashlight->bOn != V.bLamp) M->Night->Flashlight->Toggle();
+				}
+			}
+			else { State->bCabAsked = false; State->bCabReady = false; }
+			M->Story->SetClock(Want);
+			M->Story->SetPaused(true);
+			State->LastArea = V.Area; State->LastHour = V.Hour;
+			State->Hold = bAreaChanged || bClockChanged ? 5.0 : 2.5;
+			State->Since = Now; State->SinceFrame = GFrameCounter; State->Restarts = 0;
+			State->Phase = SAV::EPhase::Settle;
+			UE_LOG(LogS47AtmosViews, Display, TEXT("S47: atmos view %02d %s area=%s placed, clock %s"), State->Index + 1, V.Place, V.Area, *M->Story->ClockText());
+			return;
+		}
+		if (bCab)
+		{
+			// S47GraphicsReview's cab: Roam schedules the real cab entry on Story::After(0.4), so the story runs until the cab is
+			// entered; then the clock is set again and held, and the settling starts from there
+			if (!M->World->bDriving)
+			{
+				if (!State->bCabAsked) { M->World->PlaceTruck(TEXT("saro")); M->World->Roam(TEXT("saro")); State->bCabAsked = true; State->Since = Now; }
+				M->Story->SetPaused(false);
+				if (Now - State->Since > 20) Finish(false, TEXT("the cab was not entered within 20 seconds"));
+				return;
+			}
+			M->World->HoldTruck(1);
+			if (FS47Truck* Truck = M->World->CabTruck()) { Truck->SetLightLevel(1); Truck->SetHeadlights(true); }
+			if (!State->bCabReady)
+			{
+				State->bCabReady = true;
+				M->Story->SetClock(Want); M->Story->SetPaused(true);
+				State->Since = Now; State->SinceFrame = GFrameCounter;
+				return;
+			}
+		}
+		// the clock held: a drift (something else setting it) puts it back and starts the settling again, never in a shot's tick
+		if (FMath::Abs(M->Story->Clock() - Want) > 0.5)
+		{
+			if (++State->Restarts > 3) { Finish(false, TEXT("something keeps moving the clock (a Freeform session? run without -S47Freeform)")); return; }
+			M->Story->SetClock(Want); M->Story->SetPaused(true);
+			State->Phase = SAV::EPhase::Settle; State->Since = Now; State->SinceFrame = GFrameCounter;
+			return;
+		}
+		if (State->Phase == SAV::EPhase::Settle)
+		{
+			if (Now - State->Since < State->Hold || GFrameCounter - State->SinceFrame < SAV::SettleFrames) return;
+			State->Phase = SAV::EPhase::Off; State->Since = Now; State->SinceFrame = GFrameCounter; State->Gpu.Reset(); State->Frame.Reset(); State->bSample = false; SAV::Switch(false, State->Was, false, nullptr, SAV::Tubes(V));
+			return;
+		}
+		// Off / On: the switch drawn for 30 frames and two seconds (temporal AA, exposure and the fog's history settled), then the
+		// picture; the GPU's frame time is averaged over the second half
+		State->bSample = Now - State->Since > SAV::SettleSecs * .5;
+		if (Now - State->Since < SAV::SettleSecs || GFrameCounter - State->SinceFrame < uint64(SAV::SettleFrames)) return;
+		const bool bOn = State->Phase == SAV::EPhase::On;
+		const FString Name = FString::Printf(TEXT("%02d-%s-%s-%s.png"), State->Index + 1, V.Place, *SAV::HourText(V.Hour), bOn ? TEXT("on") : TEXT("off"));
+		const FString File = State->Dir / Name;
+		IFileManager::Get().MakeDirectory(*State->Dir, true);
+		if (IFileManager::Get().FileExists(*File)) { Finish(false, TEXT("refusing to overwrite a picture (give a new -S47AtmosDir=)")); return; }
+		if (M->UI) M->UI->ClearToasts();
+		FScreenshotRequest::RequestScreenshot(File, true, false);
+		UE_LOG(LogS47AtmosViews, Display, TEXT("S47: atmos picture %s place=%s area=%s clock=%s %s gpu=%.2f ms p95 %.2f frame p95 %.2f ms (%d frames) haze=%.2f heat=%.2f stretch=%.0f eye=%.2f,%.2f,%.2f yaw=%.3f pitch=%.3f%s"),
+			*Name, V.Place, V.Area, *M->Story->ClockText(), bOn ? TEXT("ON") : TEXT("OFF"), SAV::Mean(State->Gpu), SAV::P95(State->Gpu), SAV::P95(State->Frame), State->Gpu.Num(),
+			S47Atmos::NightHazeNow(), S47Atmos::HeatHazeNow(), S47Atmos::DuskStretchMinutes(),
+			M->Player->Pos.X, M->Player->FloorY + M->Player->Eye, M->Player->Pos.Z, M->Player->Yaw, M->Player->Pitch, bCab ? TEXT(" (cab camera)") : TEXT(""));
+		State->Pending = File; State->RequestedAt = Now; State->bSample = false;
+		State->Phase = bOn ? SAV::EPhase::OnShot : SAV::EPhase::OffShot;
+	}, .1f, true);
+}

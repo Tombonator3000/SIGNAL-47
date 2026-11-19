@@ -31,6 +31,7 @@
 #include "Engine/StaticMesh.h"
 #include "HAL/FileManager.h"
 #include "Misc/CommandLine.h"
+#include "HAL/IConsoleManager.h"
 #include "Misc/Paths.h"
 #include "UnrealClient.h"
 
@@ -38,6 +39,14 @@ DEFINE_LOG_CATEGORY_STATIC(LogS47EastWing,Log,All);
 
 namespace
 {
+ // ATMOS-20261119, CinematicFog/OPPSKRIFT.md step 3-4 (light before haze, one beam and one fog pocket): the lab's tubes shape the beam,
+ // compared at volumetric scattering 0, .4 and .8 with the surface light unchanged; every other tube then 0. -1: as before (Unreal's 1 on all).
+ TAutoConsoleVariable<float> CvTubeScatter(TEXT("s47.eastwing.TubeScatter"),-1.f,TEXT("East Wing: the lab tubes' volumetric scattering (0, .4, .8), the other tubes 0. -1: as before (1 on every tube)."));
+ // The lab's haze pocket: 0 as built (radial .35, height .15, the room-shaped ellipsoid), 1 the recipe's thinner .18 / .08 in a uniform
+ // sphere moved toward the personnel door (Local Fog Volumes are spheres with uniform scale).
+ // (pictures only: -S47AtmosViews lights the tubes for its East Wing night views, power or not)
+ TAutoConsoleVariable<int32> CvTubesTest(TEXT("s47.eastwing.TubesTest"),0,TEXT("East Wing, pictures only: 1 lights every tube whatever the power and the switches."));
+ TAutoConsoleVariable<int32> CvLabHaze(TEXT("s47.eastwing.LabHaze"),0,TEXT("East Wing: the lab's haze pocket. 0: as built (.35/.15, scaled ellipsoid). 1: .18/.08, a uniform sphere toward the door."));
  // Exterior wall planes of the exported shell, wall thickness and openings (three.js metres).
  constexpr double X0=20.6,X1=38.6,Z0=-5.5,Z1=5.5,T=.25,H=3.6,Ceil=3.32;
  constexpr double LabX=26.0,GarageX=31.6,StoreZ=.5;
@@ -605,7 +614,22 @@ bool FS47EastWing::Step(float Dt)
    const double Now=M->Web->GetWorld()?M->Web->GetWorld()->GetTimeSeconds():0.;
    const float Target=TubeTarget(Shown,Free,Powered);float Sum=0;int32 N=0;
    for(int32 I=0;I<Tubes.Num();++I)if(URectLightComponent* L=Tubes[I].Get())
-   {const float K=TubeFlicker[I].Apply(Now,TubeTarget(Shown,Free,Powered,TubeGarage.IsValidIndex(I)&&TubeGarage[I]),uint32(I+11)); /* PLAYTEST-20261115: the garage's own switch */L->SetIntensity(TubeLumens[I]*K);L->SetVisibility(Shown&&K>1e-4f);Sum+=K;++N;}
+   {const float K=TubeFlicker[I].Apply(Now,CvTubesTest.GetValueOnGameThread()!=0&&Shown?1.f:TubeTarget(Shown,Free,Powered,TubeGarage.IsValidIndex(I)&&TubeGarage[I]),uint32(I+11)); /* PLAYTEST-20261115: the garage's own switch */L->SetIntensity(TubeLumens[I]*K);L->SetVisibility(Shown&&K>1e-4f);Sum+=K;++N;
+    // ATMOS-20261119: the scattering step (the lab's two tubes are the first two fixtures)
+    const float Step=CvTubeScatter.GetValueOnGameThread();const float Want=Step<0.f?1.f:I<2?FMath::Clamp(Step,0.f,4.f):0.f;
+    if(!FMath::IsNearlyEqual(L->VolumetricScatteringIntensity,Want))L->SetVolumetricScatteringIntensity(Want);}
+   {
+    // ATMOS-20261119: the lab's haze pocket, as built or the recipe's thinner sphere (s47.eastwing.LabHaze)
+    const int32 Haze=CvLabHaze.GetValueOnGameThread();
+    if(Haze!=LabHazeShown)for(const auto& P:Parts)if(ULocalFogVolumeComponent* F=Cast<ULocalFogVolumeComponent>(P.Get()))if(F->GetName()==TEXT("EastWingHaze_Lab"))
+    {
+     LabHazeShown=Haze;
+     const bool bThin=Haze==1;
+     F->SetWorldLocation(S47Three::ToUE(bThin?FVector(22.6,1.6,2.2):FVector((20.85+25.925)*.5,1.6,0.)));
+     F->SetWorldScale3D(bThin?FVector(.55):FVector((25.925-20.85)*.12,10.5*.12,.42));
+     F->SetRadialFogExtinction(bThin?.18f:.35f);F->SetHeightFogExtinction(bThin?.08f:.15f);
+    }
+   }
    if(USceneComponent* Lv=TubeLever.Get()){const FVector Rest=S47Three::ToUE(FVector(22.9,bTubesOn?1.325:1.275,Z1-T-.031));if(!Lv->GetComponentLocation().Equals(Rest,.01))Lv->SetWorldLocation(Rest);} // lever up = on
    // the levers' locators: FS47RoomLights' rule at SARO (lit while their tubes are switched off, unless the story's dark)
    const bool StoryDark=M->Story&&M->Story->bDark;
