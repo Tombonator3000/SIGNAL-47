@@ -41,7 +41,6 @@
 #include "S47MotelV2.h"
 #include "S47ExteriorLightTest.h"
 #include "S47SubstationLiveTest.h"
-#include "S47SubstationApronTest.h"
 #include "S47CalicheAccess.h"
 #include "S47PhotoLabDetail.h"
 #include "S47SubstationDetail.h"
@@ -1833,7 +1832,6 @@ void AS47Web::Tick(float Dt)
 	if (const auto* Main = US47Main::Get(this); Main && Main->IsFreeform()) S47CalicheAccess::Update();
 	S47ExteriorLightTest::Update(this);
 	S47SubstationLiveTest::Update(this);
-	S47SubstationApronTest::Update(this);
 	if (S47Startup::Blocking())
 	{
 		// The complete world must exist before warmup. Keep its rendering and sky capture alive,

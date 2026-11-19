@@ -395,7 +395,6 @@ void US47SaroNight::StepDark(double Dt, bool bModal)
 void US47SaroNight::StepLights(double Dt, bool bModal)
 {
 	if (M->Mode != US47Main::EMode::Play) return;
-	ControlLightsTest(Dt);
 	FS47LineLightsIn S;
 	S.bPaused = bModal || (M->UI && M->UI->Modal()) || Cinematic(); S.Camera = Camera();
 	S.bOk = !bModal && !Cinematic() && AtCh(1) && Phase() != TEXT("ch6") && Dawn() < 0.3 && !(M->Night && M->Night->Hooks.AbductionBusy && M->Night->Hooks.AbductionBusy()) && !ArrayBack->Busy();

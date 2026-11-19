@@ -17,8 +17,6 @@
 #include "S47MenuPointerTest.h"
 #include "S47CaptureSoundTest.h"
 #include "S47BoardClusterTest.h"
-#include "S47SaroWallTest.h"
-#include "S47OfficeFreeformTest.h"
 #include "S47TitleEraseSound.h"
 #include "S47FreeformInWorldTest.h"
 #include "S47FieldRadio.h"
@@ -59,9 +57,7 @@
 #include "S47RecoveryCheck.h"
 #include "S47NormalJourney.h"
 #include "S47TripoCreature.h"
-#include "S47RoswellPreview.h"
 #include "S47RoswellAIProbe.h"
-#include "S47RoswellPoseProbe.h"
 #include "S47Horror.h"
 #include "S47Observing.h"
 #include "S47Spine.h"
@@ -114,7 +110,6 @@
 #include "S47Office.h"
 #include "S47RoomLights.h"
 #include "S47Darkroom.h"
-#include "S47RoomLightsTest.h"
 #include "S47ReactiveLightTest.h"
 #include "S47FarmWorld.h"
 #include "S47OpenLand.h"
@@ -867,14 +862,9 @@ void AS47HUD::StartTests()
 	S47CaptureSoundTest::Start(US47Main::Get(this));
 	S47MenuPointerTest::Start(US47Main::Get(this));
 	S47BoardClusterTest::Start(US47Main::Get(this));
-	S47SaroWallTest::Start(US47Main::Get(this));
-	S47OfficeFreeformTest::Start(US47Main::Get(this));
-	S47RoomLightsTest::Start(US47Main::Get(this));
 	S47ReactiveLightTest::Start(US47Main::Get(this));
 	S47CreaturePreview::Start(US47Main::Get(this));
-	S47RoswellPreview::Start(US47Main::Get(this));
 	S47RoswellAIProbe::Start(US47Main::Get(this));
-	S47RoswellPoseProbe::Start(US47Main::Get(this));
 	S47NormalJourney::Start(US47Main::Get(this));
 	if (FParse::Param(FCommandLine::Get(), TEXT("S47SmokeTest")))
 	{

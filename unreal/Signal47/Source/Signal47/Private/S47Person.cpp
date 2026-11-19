@@ -9,7 +9,6 @@
 #include "GameFramework/Actor.h"
 
 DEFINE_LOG_CATEGORY_STATIC(LogS47Person, Log, All);
-namespace S47PersonReview { void Tick(US47PersonComponent* Person, float Dt); }
 
 namespace
 {
@@ -228,5 +227,4 @@ void US47PersonComponent::TickComponent(float Dt, ELevelTick TickType, FActorCom
  }
  // A slow breath under the idle; shallower while speaking.
  P.Breath = float(FMath::Sin(Clock * UE_DOUBLE_TWO_PI / 4.3)) * (bTalking ? .35f : 1.f);
- S47PersonReview::Tick(this, Dt);
 }
