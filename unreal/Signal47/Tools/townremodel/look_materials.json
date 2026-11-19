@@ -2,9 +2,9 @@
  "_doc": "TOWN-REMODEL look lift, 18 Nov 2026. Slot family -> texture set -> master material. Read by Tools/townremodel/look_materials.py (from look/build_master_materials.py) at import. First matching family wins; match is a regex on the slot name after M_TR_<Id>_; buildings limits a family. Paths: pbr: = ~/Assets/townremodel-20261118/pbr/ (outside Git, CC0, see LICENSES.md there), tom: = Docs/Design/World/Textures_20261112/ (Tom, outside Git). UNTESTED in the engine.",
  "version": 1,
  "uv": {
-  "rule": "UV0 is metres (radio, feed, sheriff; contract \"uv0_units\": \"m\"): UVScale = 1 / tile_m. Cinema UV0 is already per repeat: UVScale = 1 and the modeller repeat stands until the cinema exports metres (MODELLER_NOTES).",
+  "rule": "UV0 is metres in all four rebuilt buildings (contract \"uv0_units\": \"m\"; cinema since r4, measured 19 Nov: UV area / world area = 1.0 on every set slot): UVScale = 1 / tile_m, so tile_m is the set's real-world size. keep_row_uv / keep_row_textures use the row uv_scale instead. Swatch-atlas slots (sheriff Plastic, MetalSwatch, EquipGrey, Upholstery; feed and cinema Goods) have UV0 collapsed into one atlas cell per face (density 0): no set can tile there, their families keep the row texture.",
   "relief": "normal and ORH may tile at their own size: ReliefRatio = tile_m / relief_tile_m",
-  "macro": "macro masks tile at 7.3 m (and 0.43 of that, rotated) so no wall repeats visibly"
+  "macro": "macro masks tile at masks[].tile_m (else defaults.macro_tile_m 7.3 m) and 0.425 of that; a family may set macro_tile_m. Wall/floor masks (streaks, specks, smear, drips) stay 7.3 m; fingerprints 0.6 m and scratches 1.0 m are object scale"
  },
  "colour_guide": {
   "sand": "#C4A77D",
@@ -90,7 +90,7 @@
   },
   "stucco_cream": {
    "bc": "tom:homes/stucco_cream.png",
-   "tile_m": 3.0,
+   "tile_m": 1.25,
    "max_size": 2048,
    "source": "tom:homes/stucco_cream.png",
    "n": "pbr:stucco_ext/stucco_ext_normal.jpg",
@@ -101,7 +101,8 @@
     0.7569,
     0.5973,
     0.4197
-   ]
+   ],
+   "tile_note": "feed facade (only user): 1.25 m per repeat (was 3.0, blotches too large, critic 19 Nov); relief stays at relief_tile_m 2.0"
   },
   "stucco_tan": {
    "bc": "tom:homes/stucco_tan.png",
@@ -716,14 +717,15 @@
    "bc": "pbr:panel_veneer/panel_veneer_basecolor.jpg",
    "n": "pbr:panel_veneer/panel_veneer_normal.jpg",
    "orh": "pbr:panel_veneer/panel_veneer_orh.png",
-   "tile_m": 1.2,
+   "tile_m": 0.6,
    "max_size": 2048,
    "source": "cc0:panel_veneer",
    "mean_linear": [
     0.1625,
     0.1119,
     0.0682
-   ]
+   ],
+   "tile_note": "Poly Haven kitchen_wood is 0.6 m (19 Nov texel fix; was larger, grain read 2-3x too big)"
   },
   "panel_grooved": {
    "bc": "pbr:panel_grooved/panel_grooved_basecolor.jpg",
@@ -755,27 +757,29 @@
    "bc": "pbr:plywood/plywood_basecolor.jpg",
    "n": "pbr:plywood/plywood_normal.jpg",
    "orh": "pbr:plywood/plywood_orh.png",
-   "tile_m": 1.2,
+   "tile_m": 0.5,
    "max_size": 2048,
    "source": "cc0:plywood",
    "mean_linear": [
     0.2096,
     0.1194,
     0.0521
-   ]
+   ],
+   "tile_note": "Poly Haven plywood is 0.5 m (19 Nov texel fix; was larger, grain read 2-3x too big)"
   },
   "wood_desk_worn": {
    "bc": "pbr:wood_desk_worn/wood_desk_worn_basecolor.jpg",
    "n": "pbr:wood_desk_worn/wood_desk_worn_normal.jpg",
    "orh": "pbr:wood_desk_worn/wood_desk_worn_orh.png",
-   "tile_m": 1.5,
+   "tile_m": 0.55,
    "max_size": 2048,
    "source": "cc0:wood_desk_worn",
    "mean_linear": [
     0.0871,
     0.0289,
     0.0076
-   ]
+   ],
+   "tile_note": "Poly Haven wood_table_worn is 0.55 m (19 Nov texel fix; was larger, grain read 2-3x too big)"
   },
   "carpet_red": {
    "bc": "pbr:carpet_red/carpet_red_basecolor.jpg",
@@ -1098,11 +1102,13 @@
   },
   "fingerprints": {
    "tex": "pbr:fingerprints/fingerprints_basecolor.jpg",
-   "source": "cc0:fingerprints"
+   "source": "cc0:fingerprints",
+   "tile_m": 0.6
   },
   "scratches": {
    "tex": "pbr:scratches/scratches_basecolor.jpg",
-   "source": "cc0:scratches"
+   "source": "cc0:scratches",
+   "tile_m": 1.0
   }
  },
  "families": [
@@ -1170,6 +1176,17 @@
    "tint": "#8C8880"
   },
   {
+   "match": "^(GlowControl|GlowStudio)$",
+   "master": "M_TR_Emissive",
+   "nits": 3,
+   "buildings": [
+    "radio"
+   ],
+   "off_color": "#E4E0D4",
+   "nanite": false,
+   "note": "radio control/studio ceiling cans (contract lights can_control/can_studio, spot, small lens): 8 nits clipped to hard white ovals (critic 19 Nov); 3 reads as a bright disc, the spot lights the room. Also the desk-lamp glow that shares GlowControl/GlowStudio"
+  },
+  {
    "match": "^(Glow.*|GlowNight|ShopNightGlow|NightGlow|BackGlow|DockGlow|PorchGlow)$",
    "master": "M_TR_Emissive",
    "nits": 8,
@@ -1230,7 +1247,7 @@
    "note": "the lit screen is the hall main light during a show (12 m2 x 2 nits)"
   },
   {
-   "match": "^(?:(StainDecal|WearDecal|Scuff|CeilingStain|StuccoJoint|Dirt.*|WearPath|FadedPaint|Stain)|Chaff)$",
+   "match": "^(?:(StainDecal|WearDecal|Scuff|CeilingStain|StuccoJoint|Dirt.*|WearPath|FadedPaint|Stain)|Chaff|Traffic)$",
    "master": "M_TR_MeshDecal",
    "keep_row_textures": true,
    "edge_mask": "macro_specks",
@@ -1238,7 +1255,7 @@
    "nanite": false
   },
   {
-   "match": "^(SignPaint|Sign|Ghost|Prints|Wanted|CountyMap|.*Spines|FolderTabs|TapeStrip|ClockFace|Labels|FlagCloth|PosterBoard|Sacks|DoorPaint)$",
+   "match": "^(SignPaint|Sign|Ghost|Prints|Wanted|Notices|CountyMap|.*Spines|FolderTabs|TapeStrip|ClockFace|Labels|FlagCloth|PosterBoard|Sacks|DoorPaint)$",
    "master": "M_TR_Surface",
    "keep_row_textures": true,
    "rough_bias": 0.75,
@@ -1469,7 +1486,7 @@
    "rough_bias": 0.6
   },
   {
-   "match": "^(AcousticTile|CeilingTile)$",
+   "match": "^(AcousticTile|CeilingTile|TileYellowed)$",
    "master": "M_TR_Surface",
    "set": "ceiling_tile_tom",
    "normal_strength": 0.8,
@@ -1733,7 +1750,7 @@
    "macro_rough": 0.12
   },
   {
-   "match": "^(ShelfMetal|CoolerPaint|ExitPaint|SteelPaint|Enamel|CreamEnamel|SteelSash|Bars|FixtureWhite)$",
+   "match": "^(ShelfMetal|CoolerPaint|ExitPaint|SteelPaint|Enamel|CreamEnamel|SteelSash|Bars|FixtureWhite|MastWhite)$",
    "master": "M_TR_Surface",
    "set": "enamel_chipped",
    "keep_row_color": true,
@@ -1796,6 +1813,119 @@
    "normal_strength": 0.8,
    "rough_bias": 0.8,
    "rough_scale": 0.15
+  },
+  {
+   "match": "^Plastic$",
+   "master": "M_TR_Surface",
+   "keep_row_textures": true,
+   "buildings": [
+    "sheriff"
+   ],
+   "rough_bias": 0.45,
+   "rough_scale": 0,
+   "metallic": 0.0,
+   "normal_strength": 0,
+   "macro": "fingerprints",
+   "macro_color": 0,
+   "macro_rough": 0,
+   "note": "sheriff swatch: plastic, paper, card, porcelain, laminate faces (T_Sheriff_Swatch). UV0 is the atlas cell (density 0): a set or macro cannot tile here; colour = the atlas exactly as the plain material (texture x texture_tint 1)"
+  },
+  {
+   "match": "^MetalSwatch$",
+   "master": "M_TR_Surface",
+   "keep_row_textures": true,
+   "buildings": [
+    "sheriff"
+   ],
+   "rough_bias": 0.32,
+   "rough_scale": 0,
+   "metallic": 0.85,
+   "normal_strength": 0,
+   "macro": "scratches",
+   "macro_color": 0,
+   "macro_rough": 0,
+   "note": "sheriff swatch: brass, aluminium, steel, galvanized, dark metal. UV0 is the atlas cell (density 0): a set or macro cannot tile here; colour = the atlas exactly as the plain material (texture x texture_tint 1)"
+  },
+  {
+   "match": "^EquipGrey$",
+   "master": "M_TR_Surface",
+   "keep_row_textures": true,
+   "buildings": [
+    "sheriff"
+   ],
+   "rough_bias": 0.4,
+   "rough_scale": 0,
+   "metallic": 0.15,
+   "normal_strength": 0,
+   "macro": "fingerprints",
+   "macro_color": 0,
+   "macro_rough": 0,
+   "note": "sheriff swatch: painted steel cabinets, racks, consoles, lockers (the hammertone family enamel_crinkle needs metre UVs: modeller change). UV0 is the atlas cell (density 0): a set or macro cannot tile here; colour = the atlas exactly as the plain material (texture x texture_tint 1)"
+  },
+  {
+   "match": "^Upholstery$",
+   "master": "M_TR_Fabric",
+   "keep_row_textures": true,
+   "buildings": [
+    "sheriff"
+   ],
+   "rough_bias": 0.85,
+   "rough_scale": 0,
+   "normal_strength": 0,
+   "fuzz": "#B0A99A",
+   "cloth": 0.5,
+   "macro": "macro_specks",
+   "macro_color": 0,
+   "macro_rough": 0,
+   "note": "sheriff swatch: upholstery, coat/khaki/grille cloth, vinyl, leather, leaves. Was fabric_wool + row colour 0.5: every swatch colour went the same grey. UV0 is the atlas cell (density 0): a set or macro cannot tile here; colour = the atlas exactly as the plain material (texture x texture_tint 1)"
+  },
+  {
+   "match": "^Goods$",
+   "master": "M_TR_Surface",
+   "keep_row_textures": true,
+   "buildings": [
+    "feed",
+    "cinema"
+   ],
+   "rough_bias": 0.65,
+   "rough_scale": 0,
+   "metallic": 0.0,
+   "macro": "macro_specks",
+   "macro_color": 0,
+   "macro_rough": 0,
+   "normal_strength": 0,
+   "note": "feed T_Feed_Goods / cinema T_TR_Cinema_Goods colour swatch (cartons, cans, packets): a cardboard set cannot tile through cell UVs. UV0 is the atlas cell (density 0): a set or macro cannot tile here; colour = the atlas exactly as the plain material (texture x texture_tint 1)"
+  },
+  {
+   "match": "^HexTile$",
+   "master": "M_TR_Surface",
+   "keep_row_textures": true,
+   "buildings": [
+    "cinema"
+   ],
+   "normal_strength": 0.9,
+   "rough_bias": 0.12,
+   "rough_scale": 0,
+   "macro": "smear",
+   "macro_rough": 0.15,
+   "vertex_dirt": true,
+   "note": "cinema WC hex floor: the modeller's own hex texture (0.4 m per repeat by the row uv_scale 2.5 on metre UVs; no hex set in the library, a square ceramic set would lose the hex); glazed roughness"
+  },
+  {
+   "match": "^FilmStrip$",
+   "master": "M_TR_Surface",
+   "set": "bakelite",
+   "buildings": [
+    "cinema"
+   ],
+   "keep_row_color": true,
+   "desaturate": 1.0,
+   "normal_strength": 0.2,
+   "rough_scale": 0.2,
+   "rough_bias": 0.15,
+   "macro": "fingerprints",
+   "macro_rough": 0.1,
+   "note": "projection booth film: dark glossy acetate (row colour), bakelite set for slight surface variation at 0.3 m"
   },
   {
    "match": "^(Curtain|Upholstery|CoatCloth|KhakiCloth|GrilleCloth|Felt|Blind)$",

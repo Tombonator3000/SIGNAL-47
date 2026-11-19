@@ -237,6 +237,13 @@ Exterior lights (`room` `outside:*`) give 0.25 of their lumens in mode 1 (`exter
 Generated steps (`ground_links` steps): risers of at most 18 cm; a flight of three or more risers gets a 20 cm cheek wall on each side (in the walk too).
 Cinema: the two poster prints hang on `poster_n` / `poster_s` (the runtime places them; FS47CinemaPosters binds only to the old shell).
 
+## 4d. Look lift round 2 (19 Nov, integration): also honoured
+
+- `ground_links[].material`: the slot (one of your `M_TR_<B>_*` rows) the generated steps or ramp wear; without it `Config/TownRemodel/_look.json` `steps.<building>` gives tread and cheek. The cube faces take the material's metre tiling scaled by the piece's size.
+- `fx[]`: `projector_beam` with `from`/`to` anchors (only while the `show` glow is lit), `haze` and `steam` with `at` (and `room`), `motes` with `at` + `extent` (half box, metres) or `light`. Moths as before. `sparks`, `chaff`, `drip`, `flies`, `paper`, `litter` are read and not drawn yet.
+- `windows[].peek_target`: the picture tour's `-fromstreet` view of that NPC spot stands at the window's `peek_stand`.
+- The runtime puts a gravel strip at your footing and moves the street lot under your front: do not model a gravel apron.
+
 ## 4b. Check it yourself before you hand over
 
 `python3 unreal/Signal47/Tools/townremodel/check_contract.py <your>.contract.json` (pure Python, no Blender; in branch `claude/town-runtime-20261118`, worktree `/home/tom/scratch-bm/wt-jeep`, run it from there: `python3 /home/tom/scratch-bm/wt-jeep/unreal/Signal47/Tools/townremodel/check_contract.py <file>`). It runs the same rules as the game's SelfTest (walker radius 0.27 flood fill over your walls, furniture, floors and stairs) and prints `PASS` or every violation. `--map out.txt` writes an ASCII plan of what the walker can reach. A worked example of a whole contract (sheriff, generated from the spec, grey-box furniture) is `Tools/townremodel/example/sheriff_example.json`, made by `example/make_sheriff_example.py`.

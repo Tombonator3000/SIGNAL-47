@@ -483,6 +483,11 @@ def instance(row, building, dest, part_flags=None, uv_metres=True):
             t = texture(m['tex'], 'mask')
             tx('MacroTex', t)
             tx('MacroTex2', t)
+            # macro size (19 Nov): family macro_tile_m, else the mask's tile_m (fingerprints, scratches are object scale), else 7.3 m;
+            # the second layer at 3.1 / 7.3 of it, as the master defaults. Before this every mask tiled at 7.3 m (fingerprints ~0.3 m wide).
+            mt = float(f.get('macro_tile_m', m.get('tile_m', LOOK['defaults'].get('macro_tile_m', 7.3))))
+            sc('MacroScale', 1.0 / mt)
+            sc('MacroScale2', 1.0 / (mt * 3.1 / 7.3))
         sc('VertexDirt', 1 if (f.get('vertex_dirt') and part_flags.get('vertex_dirt')) else 0)
         if master_name == 'M_TR_SurfaceDisp':
             sc('DisplacementCm', f.get('displacement_cm', .6))

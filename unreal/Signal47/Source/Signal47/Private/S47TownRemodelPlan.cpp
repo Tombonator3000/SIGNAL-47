@@ -295,14 +295,14 @@ bool FPlan::Load(const FString& InId, FString& Why, bool& bMissing, bool bForced
   Lights.Add(L);
  }
  for (const FJ& O : Rows(J, TEXT("glow"))) Glows.Add({ S47J::Str(O, TEXT("part")), S47J::Str(O, TEXT("slot")), S47J::Str(O, TEXT("group"), TEXT("always")), S47J::Num(O, TEXT("max"), 4) });
- for (const FJ& O : Rows(J, TEXT("fx"))) { FFx X; X.Id = S47J::Str(O, TEXT("id")); X.Kind = S47J::Str(O, TEXT("kind")); X.Light = S47J::Str(O, TEXT("light")); X.Room = S47J::Str(O, TEXT("room")); X.bAt = Vec3(O, TEXT("at"), X.At); Fx.Add(X); }
+ for (const FJ& O : Rows(J, TEXT("fx"))) { FFx X; X.Id = S47J::Str(O, TEXT("id")); X.Kind = S47J::Str(O, TEXT("kind")); X.Light = S47J::Str(O, TEXT("light")); X.Room = S47J::Str(O, TEXT("room")); X.bAt = Vec3(O, TEXT("at"), X.At); X.From = S47J::Str(O, TEXT("from")); X.To = S47J::Str(O, TEXT("to")); Vec3(O, TEXT("extent"), X.Extent); Fx.Add(X); }
  for (const FJ& O : Rows(J, TEXT("ground_links")))
  {
   FLink L; L.Id = S47J::Str(O, TEXT("id")); L.Door = S47J::Str(O, TEXT("door")); L.Dir = S47J::Str(O, TEXT("dir")); Box(O, TEXT("top"), L.Top);
-  L.Width = S47J::Num(O, TEXT("width"), 1.5); L.Run = S47J::Num(O, TEXT("run")); L.bRamp = S47J::Str(O, TEXT("kind")) == TEXT("ramp");
+  L.Width = S47J::Num(O, TEXT("width"), 1.5); L.Run = S47J::Num(O, TEXT("run")); L.bRamp = S47J::Str(O, TEXT("kind")) == TEXT("ramp"); L.Material = S47J::Str(O, TEXT("material"));
   Links.Add(L);
  }
- for (const FJ& O : Rows(J, TEXT("windows"))) { FWindow W; W.Id = S47J::Str(O, TEXT("id")); W.bPeek = S47J::Bool(O, TEXT("peek")) && Vec2(O, TEXT("peek_stand"), W.PX, W.PY); Windows.Add(W); }
+ for (const FJ& O : Rows(J, TEXT("windows"))) { FWindow W; W.Id = S47J::Str(O, TEXT("id")); W.bPeek = S47J::Bool(O, TEXT("peek")) && Vec2(O, TEXT("peek_stand"), W.PX, W.PY); W.PeekTarget = S47J::Str(O, TEXT("peek_target")); Windows.Add(W); }
  for (const FJ& O : Rows(J, TEXT("views"))) { FView V; V.Name = S47J::Str(O, TEXT("name")); if (Vec3(O, TEXT("at"), V.At) && Vec3(O, TEXT("look"), V.Look) && !V.Name.IsEmpty()) Views.Add(V); }
  for (const FJ& O : Rows(J, TEXT("routes"))) Routes.Add({ S47J::Str(O, TEXT("id")), S47J::Str(O, TEXT("kind")) == TEXT("escape"), S47J::Strs(O, TEXT("path")) });
  for (const FJ& O : Rows(J, TEXT("hides"))) { FHide H; H.Id = S47J::Str(O, TEXT("id")); H.Room = S47J::Str(O, TEXT("room")); Vec2(O, TEXT("at"), H.X, H.Y); Hides.Add(H); }

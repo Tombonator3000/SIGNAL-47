@@ -21,6 +21,13 @@
 #include "Components/RectLightComponent.h"
 #include "Components/SpotLightComponent.h"
 #include "Components/StaticMeshComponent.h"
+#include "Components/DecalComponent.h"
+#include "Components/LocalFogVolumeComponent.h"
+#include "Components/PostProcessComponent.h"
+#include "Components/BoxComponent.h"
+#include "S47FxPass.h"
+#include "S47Town.h"
+#include "S47TownLayer.h"
 #include "Engine/StaticMesh.h"
 #include "HAL/IConsoleManager.h"
 #include "Materials/MaterialInstanceDynamic.h"
@@ -67,6 +74,15 @@ static TAutoConsoleVariable<int32> CVarTownRemodelFx(TEXT("s47.TownRemodelFx"), 
 static TAutoConsoleVariable<int32> CVarTownRemodelLightMode(TEXT("s47.TownRemodelLightMode"), 1,
  TEXT("LOOK-LIFT-20261118: 1 (default) lights each rebuilt room to its target level with shaped fixtures and flicker; 0 the flat shares of s47.TownRemodelLight/LightRect."));
 
+static TAutoConsoleVariable<float> CVarTownRemodelHaze(TEXT("s47.TownRemodelHaze"), 1.f,
+ TEXT("TOWN-LOOK2-20261119: the night's thin ground haze round each rebuilt building, times this (0: none; read when it stands for 0)."));
+static TAutoConsoleVariable<int32> CVarTownRemodelExposure(TEXT("s47.TownRemodelExposure"), 1,
+ TEXT("TOWN-LOOK2-20261119: 1 (default) each rebuilt building's rooms get their own exposure (Config/TownRemodel/_look.json exposure; exposure only, no grade); 0 none. Read when it stands."));
+static TAutoConsoleVariable<float> CVarTownRemodelShadowNear(TEXT("s47.TownRemodelShadowNear"), 4.f,
+ TEXT("TOWN-LOOK2-20261119: a rebuilt building's room lights cast shadows only with the player within this many metres of it (inside, at a door or a window; 0: always). Measured 19 Nov: the sheriff's six from the street at noon cost 1.2 ms."));
+static TAutoConsoleVariable<int32> CVarTownRemodelGround(TEXT("s47.TownRemodelGround"), 1,
+ TEXT("TOWN-LOOK2-20261119: 1 (default) the rebuilt buildings stand in a strip of the town's gravel and the street lot is moved under the new front; 0 as before. Read when a building stands."));
+
 namespace S47TownRemodel
 {
 namespace
@@ -75,9 +91,13 @@ namespace
 
  struct FDoorRt { int32 Plan = -1; bool bOpen = true; double K = 1; int32 Node = -1; TArray<TWeakObjectPtr<UStaticMeshComponent>> Leaves; };
  // (Base: the intensity ApplyLights gave it, before flicker; Phase: the light's own offset into its curve)
- struct FLightRt { int32 Plan = -1; TWeakObjectPtr<ULocalLightComponent> Light; double Base = 0, Phase = 0, K = 0; };
+ struct FLightRt { int32 Plan = -1; TWeakObjectPtr<ULocalLightComponent> Light; double Base = 0, Phase = 0, K = 0; bool bShadow = false; };
  // (look lift, NIAGARA.md 5.1: the moths at a lit door lamp, the station's swarm (S47Moths); Light: index into FBuilt::Lights)
  struct FFxRt { int32 Light = -1; TWeakObjectPtr<UNiagaraComponent> C; bool bOn = false; };
+ // (look2, NIAGARA.md 3: the projector's beam, haze, steam and motes from the contract's fx; At/To world UE cm, Ext half box cm)
+ struct FFx2Rt { FString Id, Kind, Room; int32 Light = -1; TWeakObjectPtr<UNiagaraComponent> C; FVector At = FVector::ZeroVector, To = FVector::ZeroVector, Ext = FVector(60); bool bOn = false; };
+ // (look2, LUMEN.md 7: the horror hooks. A group's level (fading to a target), a spell of a flicker curve; per building)
+ struct FGroupOv { double Level = 1, Target = 1, Rate = 0; FString Curve; double CurveUntil = -1; };
  // (look lift, the Plaza: the film on the screen. The project's own picture path (FS47TvProgramme, a JPEG frame pack and its WAV,
  // staged as loose files, never in Git); the screen's slot is the contract's anchor screen, its emissive the glow group show.)
  struct FFilm { FS47TvProgramme Tv; TWeakObjectPtr<UMaterialInstanceDynamic> Mid; TStrongObjectPtr<UTexture2D> Tex; FVector At = FVector::ZeroVector; FBox4 Hall; double Aspect = 2.37; int32 Painted = -1; bool bShowing = false; };
@@ -100,6 +120,15 @@ namespace
   TArray<FS47Obstacle> Truck;        // what holds the truck: the footprint and the platforms
   TArray<TWeakObjectPtr<UPrimitiveComponent>> Hidden; // old things kept out of sight every frame
   TArray<FS47Obj> HiddenObjs;
+  bool bLotMoved = false;            // look2: S47Lived's street lot put under the new front
+  int32 ShadowsNear = -1;            // look2: whether its rooms' lights cast shadows now (only with the player near: perf)
+  TArray<FFx2Rt> Fx2;
+  TMap<FString, FGroupOv> Ov;        // look2: by group ("open", "night", "sign", "show", "onair", "always", "room:<id>", "*")
+  double BlackoutUntil = -1;         // look2: every group but "always" out until then (the hooks' clock)
+  bool bWaveDark = false, bOvWas = false;
+  int32 WaveLamp = -1;               // look2: which of the street's lamps (S47Town's wave order) stands nearest its front
+  TMap<FString, double> RoomLevel;   // look2: how lit each room is now (the strongest of its lights' levels)
+  TWeakObjectPtr<ULocalFogVolumeComponent> Haze; // look2: the night's ground haze round it
  };
  TMap<FString, FBuilt> Built;
  TWeakObjectPtr<US47Main> Main;
@@ -175,6 +204,7 @@ namespace
   UStaticMeshComponent* C = NewObject<UStaticMeshComponent>(W);
   C->SetupAttachment(Parent); C->SetMobility(EComponentMobility::Movable); C->SetStaticMesh(Mesh); C->SetMaterial(0, Mat);
   C->SetCollisionEnabled(ECollisionEnabled::QueryOnly); C->SetCollisionResponseToAllChannels(ECR_Ignore); C->SetCollisionResponseToChannel(ECC_Visibility, ECR_Block);
+  C->SetReceivesDecals(false); // (look2: the ground's strips and lots are projected down; they paint the land, not the steps)
   C->RegisterComponent();
   C->SetWorldLocation(S47Three::ToUE(AtThree));
   // (three x, y up, z) is Unreal (x, z, y): a slope along x pitches, along z rolls.
@@ -182,6 +212,34 @@ namespace
   C->SetWorldScale3D(FVector(SizeThree.X, SizeThree.Z, SizeThree.Y));
   W->AdoptNode(C, ParentNode, Name);
   return C;
+ }
+
+ // TOWN-LOOK2-20261119 (feed findings 1-2, critic: «not flat grey»): the generated steps, cheeks and ramps wear one of the building's
+ // own look instances (the link's material, else _look.json steps.<building>), its UV scale times the piece's size, since the cube's
+ // faces are one repeat each (the geometric mean of the face: a 3 x 0.3 m tread is neither stretched nor squeezed more than 3x).
+ const TSharedPtr<FJsonObject>& Look();
+ UMaterialInterface* Worn(AS47Web* W, const FPlan& P, const FString& Name, double Metres, UMaterialInterface* Fallback)
+ {
+  if (Name.IsEmpty() || P.bSide) return Fallback;
+  UMaterialInterface* Base = LoadObject<UMaterialInterface>(nullptr, *FString::Printf(TEXT("/Game/TownRemodel/%s/Materials/%s.%s"), P.D->Access, *Name, *Name), nullptr, LOAD_NoWarn | LOAD_Quiet);
+  if (!Base) { UE_LOG(LogS47TownRemodel, Warning, TEXT("S47: town remodel %s: step material %s is not imported; plain stone"), *P.Id, *Name); return Fallback; }
+  float Uv = 1, Macro = 1.f / 7.3f, Macro2 = 1.f / 3.1f;
+  Base->GetScalarParameterValue(FMaterialParameterInfo(TEXT("UVScale")), Uv);
+  Base->GetScalarParameterValue(FMaterialParameterInfo(TEXT("MacroScale")), Macro);
+  Base->GetScalarParameterValue(FMaterialParameterInfo(TEXT("MacroScale2")), Macro2);
+  UMaterialInstanceDynamic* Mid = UMaterialInstanceDynamic::Create(Base, W);
+  const float K = float(FMath::Max(.05, Metres));
+  Mid->SetScalarParameterValue(TEXT("UVScale"), Uv * K); Mid->SetScalarParameterValue(TEXT("MacroScale"), Macro * K); Mid->SetScalarParameterValue(TEXT("MacroScale2"), Macro2 * K);
+  return Mid;
+ }
+ FString StepMaterial(const FPlan& P, const FLink& L, bool bCheek)
+ {
+  const TArray<TSharedPtr<FJsonValue>>* Row = nullptr;
+  const TSharedPtr<FJsonObject> Steps = S47J::Obj(Look(), TEXT("steps"));
+  FString Tread, Cheek;
+  if (Steps && Steps->TryGetArrayField(P.Id, Row) && Row && Row->Num() >= 2) { Tread = (*Row)[0]->AsString(); Cheek = (*Row)[1]->AsString(); }
+  if (!L.Material.IsEmpty()) Tread = L.Material;
+  return bCheek ? (Cheek.IsEmpty() ? Tread : Cheek) : Tread;
  }
 
  void PoseDoor(const FPlan& P, FDoorRt& Dr)
@@ -389,6 +447,123 @@ namespace
    }
  }
 
+ // TOWN-LOOK2-20261119 (critic: «the ground ... the weak point»; item 3): the footing, with the farm's own ground decals (S47FarmWorld,
+ // Tools/farmbuildings/ground_decals.py): the soil band against the walls (M_Farm_GroundBand, 1.8 m across the wall line, in pieces of
+ // at most 4 m so it follows the land), worn patches in the corners and before each exterior door (M_Farm_WornField). Tinted as the
+ // farm's are and toned with the day (ToneGround). In front only where the lot is not asphalt (_look.json ground.front).
+ // s47.TownRemodelGround 0: none.
+ struct FGroundTone { TWeakObjectPtr<UMaterialInstanceDynamic> Mid; FLinearColor Tint; };
+ TArray<FGroundTone> GroundTones; float GroundDay = -1.f;
+ int32 GroundStrips(AS47Web* W, const FPlan& P, USceneComponent* Parent)
+ {
+  const auto Load = [](const TCHAR* Name) -> UMaterialInterface*
+  {
+   const FString Package = FString::Printf(TEXT("/Game/FarmBuildings/Materials/%s"), Name);
+   return FPackageName::DoesPackageExist(Package) ? LoadObject<UMaterialInterface>(nullptr, *FString::Printf(TEXT("%s.%s"), *Package, Name)) : nullptr;
+  };
+  UMaterialInterface* BandAsset = Load(TEXT("M_Farm_GroundBand")), * FieldAsset = Load(TEXT("M_Farm_WornField"));
+  if (!BandAsset || !FieldAsset || !Parent) return 0;
+  const TSharedPtr<FJsonObject> G = S47J::Obj(Look(), TEXT("ground"));
+  const auto Tone = [&](UMaterialInterface* Asset, const FLinearColor& Tint, double Opacity)
+  {
+   UMaterialInstanceDynamic* Mid = UMaterialInstanceDynamic::Create(Asset, W);
+   Mid->SetVectorParameterValue(TEXT("Tint"), Tint); Mid->SetScalarParameterValue(TEXT("Opacity"), float(Opacity));
+   Mid->SetForceMipLevelsToBeResident(true, true, -1.f, 0, true);
+   GroundTones.Add({ Mid, Tint }); GroundDay = -1.f;
+   return Mid;
+  };
+  UMaterialInterface* Band = Tone(BandAsset, FLinearColor(.6f, .62f, .66f), S47J::Num(G, TEXT("band_opacity"), .7));
+  UMaterialInterface* Corner = Tone(FieldAsset, FLinearColor(.5f, .46f, .44f), S47J::Num(G, TEXT("corner_opacity"), .9));
+  UMaterialInterface* DoorMat = Tone(FieldAsset, FLinearColor(.8f, .74f, .68f), S47J::Num(G, TEXT("door_opacity"), .6));
+  bool bFront = false;
+  if (const TArray<TSharedPtr<FJsonValue>>* Fr = nullptr; G && G->TryGetArrayField(TEXT("front"), Fr)) for (const TSharedPtr<FJsonValue>& V : *Fr) bFront |= V->AsString() == P.Id;
+  int32 N = 0;
+  // From A to B (B frame, metres) along the decal's U, HalfAcross across: as S47FarmWorld's Piece, on the land under it.
+  const auto Piece = [&](UMaterialInterface* Mat, const FVector2D& A, const FVector2D& Bp, double HalfAcross)
+  {
+   const FVector TA = P.World(A.X, A.Y, 0), TB = P.World(Bp.X, Bp.Y, 0);
+   const double Cx = (TA.X + TB.X) / 2, Cz = (TA.Z + TB.Z) / 2, Dx = TB.X - TA.X, Dz = TB.Z - TA.Z, Len = FMath::Max(.01, FMath::Sqrt(Dx * Dx + Dz * Dz));
+   const double Cy = GroundAt(W, P, (A.X + Bp.X) / 2, (A.Y + Bp.Y) / 2);
+   double Reach = 0;
+   for (int32 I = -2; I <= 2; ++I) for (int32 J = -1; J <= 1; ++J) Reach = FMath::Max(Reach, FMath::Abs(GroundAt(W, P, FMath::Lerp(A.X, Bp.X, .5 + I / 4.) + J * HalfAcross * (Bp.Y - A.Y) / Len, FMath::Lerp(A.Y, Bp.Y, .5 + I / 4.) - J * HalfAcross * (Bp.X - A.X) / Len) - Cy));
+   UDecalComponent* D = NewObject<UDecalComponent>(W, *FString::Printf(TEXT("TownRemodelFooting_%s_%03d"), *P.Id, N++));
+   D->SetupAttachment(Parent); D->SetDecalMaterial(Mat); D->SetFadeScreenSize(0.f); D->SortOrder = 1 + (Mat == Band ? 1 : 0);
+   D->DecalSize = FVector((Reach + .5) * 100, HalfAcross * 100, Len * 50);
+   D->RegisterComponent();
+   D->SetWorldLocationAndRotation(S47Three::ToUE(FVector(Cx, Cy, Cz)), FRotator(-90, FMath::RadiansToDegrees(FMath::Atan2(Dz, Dx)) - 90, 90));
+  };
+  const FBox4& F = P.Foot;
+  const FVector2D C[4] = { { F.X0, F.Y0 }, { F.X1, F.Y0 }, { F.X1, F.Y1 }, { F.X0, F.Y1 } };
+  for (int32 K = 0; K < 4; ++K)
+  {
+   const FVector2D A = C[K], Bp = C[(K + 1) % 4];
+   const bool bFrontSide = (A.X == Bp.X) && FMath::IsNearlyEqual(A.X, P.Front > 0 ? F.X1 : F.X0);
+   // (the band's middle 0.3 m out from the wall: the part under the building is not seen)
+   const FVector2D Mid = (A + Bp) / 2, Out = FVector2D(Mid.X - (F.X0 + F.X1) / 2, Mid.Y - (F.Y0 + F.Y1) / 2).GetSafeNormal() * .3;
+   const FVector2D Axis = (Bp - A).GetSafeNormal();
+   const FVector2D Off = FMath::Abs(Axis.X) > .5 ? FVector2D(0, FMath::Sign(Out.Y) * .3) : FVector2D(FMath::Sign(Out.X) * .3, 0);
+   if (!bFrontSide || bFront)
+   {
+    const int32 Count = FMath::Max(1, FMath::RoundToInt(FVector2D::Distance(A, Bp) / 4));
+    for (int32 I = 0; I < Count; ++I) Piece(Band, FMath::Lerp(A, Bp, double(I) / Count) + Off, FMath::Lerp(A, Bp, double(I + 1) / Count) + Off, .9);
+   }
+   Piece(Corner, A - Axis * 1.1, A + Axis * 1.1, 1.1);
+  }
+  // Along the open edges of the platforms (the feed's veranda and dock): their skirts meet the land there, not the walls.
+  for (const FPlatform& Pl : P.Platforms)
+  {
+   const FBox4& R = Pl.R;
+   const FVector2D Pc[4] = { { R.X0, R.Y0 }, { R.X1, R.Y0 }, { R.X1, R.Y1 }, { R.X0, R.Y1 } };
+   for (int32 K = 0; K < 4; ++K)
+   {
+    const FVector2D A = Pc[K], Bp = Pc[(K + 1) % 4], Mid = (A + Bp) / 2;
+    const FVector2D Axis = (Bp - A).GetSafeNormal();
+    FVector2D Out = FMath::Abs(Axis.X) > .5 ? FVector2D(0, Mid.Y > (R.Y0 + R.Y1) / 2 ? 1 : -1) : FVector2D(Mid.X > (R.X0 + R.X1) / 2 ? 1 : -1, 0);
+    if (F.In(Mid.X + Out.X * .2, Mid.Y + Out.Y * .2)) continue; // (against the building)
+    const int32 Count = FMath::Max(1, FMath::RoundToInt(FVector2D::Distance(A, Bp) / 4));
+    for (int32 I = 0; I < Count; ++I) Piece(Band, FMath::Lerp(A, Bp, double(I) / Count) + Out * .3, FMath::Lerp(A, Bp, double(I + 1) / Count) + Out * .3, .9);
+   }
+  }
+  // Before each exterior door, a worn patch out from it (not on the asphalt fronts' main doors: the steps and the lot are there).
+  for (const FDoor& Dr : P.Doors)
+  {
+   if (!Dr.bExterior) continue;
+   const bool bOnFront = !Dr.bAxisX && FMath::Abs(Dr.X - (P.Front > 0 ? F.X1 : F.X0)) < .6;
+   if (bOnFront && !bFront) continue;
+   FVector2D N2 = Dr.bAxisX ? FVector2D(0, Dr.Y > (F.Y0 + F.Y1) / 2 ? 1 : -1) : FVector2D(Dr.X > (F.X0 + F.X1) / 2 ? 1 : -1, 0);
+   const FVector2D At(Dr.X, Dr.Y);
+   Piece(DoorMat, At + N2 * .2, At + N2 * 3.2, FMath::Max(1., Dr.Width));
+  }
+  return N;
+ }
+ // The ground decals' tone follows the day as the farm's do (S47FarmWorld ToneFarmDecals: the soil by day .781 .785 .765, by night 4.17 3.28 2.96).
+ void ToneGround(US47Main* M)
+ {
+  if (GroundTones.IsEmpty()) return;
+  const double Hour = M->Freeform ? FMath::Fmod(M->Freeform->Clock(), 86400.) / 3600. : 12.;
+  const float Day = float(FMath::Clamp(FMath::Min((Hour - 4.72) / 1.25, (19.25 - Hour) / 1.25), 0., 1.));
+  if (FMath::Abs(Day - GroundDay) < .01f) return;
+  GroundDay = Day;
+  const FLinearColor ByDay(.781f, .785f, .765f, 1.f), Night(4.17f, 3.28f, 2.96f, 1.f);
+  for (const FGroundTone& Row : GroundTones) if (UMaterialInstanceDynamic* Mid = Row.Mid.Get()) Mid->SetVectorParameterValue(TEXT("Tint"), Row.Tint * ByDay * FMath::Lerp(Night, FLinearColor::White, Day));
+ }
+ // The street lot in front (S47Lived's LivedLot_<room>, laid from the old building's assembly footprint) put under the new front:
+ // across the new footprint and out from the new facade to the shoulder. Once per world, when S47Lived has made it.
+ bool MoveLot(AS47Web* W, const FPlan& P)
+ {
+  UDecalComponent* D = FindObject<UDecalComponent>(W, *FString::Printf(TEXT("LivedLot_%s"), P.D->Access));
+  if (!D) return false;
+  const double FX = P.Root.X + (P.Front > 0 ? P.Foot.X1 : P.Foot.X0), Edge = 8000 - P.Front * 6., Out = (Edge - FX) * P.Front;
+  if (Out < 1 || Out > 40) return true;
+  const double XM = FX + P.Front * Out * .5, ZM = P.Root.Z - (P.Foot.Y0 + P.Foot.Y1) / 2, Half = (P.Foot.Y1 - P.Foot.Y0) / 2;
+  const FVector Was = D->GetComponentLocation();
+  D->DecalSize = FVector(250.f, float(Half * 100 + 60), float(Out * 50 + 40));
+  D->SetWorldLocation(FVector(XM * 100, ZM * 100, Was.Z));
+  D->MarkRenderStateDirty();
+  UE_LOG(LogS47TownRemodel, Display, TEXT("S47: town remodel %s: the street lot moved under the new front (%.1f m out, %.1f m across; was at %.1f %.1f)"), *P.Id, Out, Half * 2, Was.X / 100, Was.Y / 100);
+  return true;
+ }
+
  bool Stand(US47Main* M, FBuilt& B)
  {
   AS47Web* W = M->Web;
@@ -437,6 +612,7 @@ namespace
    const bool bGlass = Pt.Role == TEXT("glass"), bDirt = Pt.Role == TEXT("dirt"), bSeen = !bGlass && !bDirt && Pt.Role != TEXT("fixtures");
    C->SetCollisionEnabled(bSeen ? ECollisionEnabled::QueryOnly : ECollisionEnabled::NoCollision); C->SetCollisionResponseToAllChannels(ECR_Ignore);
    C->SetCollisionResponseToChannel(ECC_Visibility, bSeen ? ECR_Block : ECR_Ignore); C->SetCastShadow(!bGlass && !bDirt);
+   C->SetReceivesDecals(false); // (look2: the ground's strips and the old lot are projected down; a wall they reach is not painted)
    C->RegisterComponent(); C->SetWorldLocation(S47Three::ToUE(P.Root));
    W->AdoptNode(C, Parent, TEXT("town-remodel:") + Pt.Name);
    Comps.Add(Pt.Name, C);
@@ -508,18 +684,19 @@ namespace
     // (the slab's own yaw-free slope: its pitch is the fall along the frame's axis as Unreal sees it)
     // Unreal: a positive pitch lifts the +x end, a positive roll lowers the +y end, and the frame's +y is Unreal's -y.
     const double Fall = FMath::RadiansToDegrees(FMath::Atan2(GroundZ - TopZ, Ds.Run)) * (bPlus ? 1 : -1);
-    Cube(W, ParentComp, Parent, CubeMesh, Stone, P.World(MidX, MidY, (TopZ + GroundZ) / 2 - .06), Ds.bAxisX ? FVector(Len, .12, L.Width) : FVector(L.Width, .12, Len), TEXT("town-remodel:ramp:") + P.Id + TEXT(":") + L.Id, Fall, Ds.bAxisX);
+    Cube(W, ParentComp, Parent, CubeMesh, Worn(W, P, StepMaterial(P, L, false), FMath::Sqrt(Len * L.Width), Stone), P.World(MidX, MidY, (TopZ + GroundZ) / 2 - .06), Ds.bAxisX ? FVector(Len, .12, L.Width) : FVector(L.Width, .12, Len), TEXT("town-remodel:ramp:") + P.Id + TEXT(":") + L.Id, Fall, Ds.bAxisX);
    }
    else
    {
     const double Tread = Ds.Run / Ds.Steps;
+    UMaterialInterface* TreadMat = Worn(W, P, StepMaterial(P, L, false), FMath::Sqrt(L.Width * Tread), Stone);
     for (int32 K = 1; K <= Ds.Steps; ++K)
     {
      const double Top = FMath::Lerp(TopZ, GroundZ, double(K) / Ds.Steps), Bottom = FMath::Min(FMath::Min(TopZ, GroundZ) - .25, Top - .2);
      const double Along = (K - .5) * Tread * (bPlus ? 1 : -1);
      const double Edge = Ds.bAxisX ? (bPlus ? Ds.R.X0 : Ds.R.X1) : (bPlus ? Ds.R.Y0 : Ds.R.Y1);
      const FVector At = Ds.bAxisX ? P.World(Edge + Along, MidY, (Top + Bottom) / 2) : P.World(MidX, Edge + Along, (Top + Bottom) / 2);
-     Cube(W, ParentComp, Parent, CubeMesh, Stone, At, Ds.bAxisX ? FVector(Tread, Top - Bottom, L.Width) : FVector(L.Width, Top - Bottom, Tread), TEXT("town-remodel:step:") + P.Id + TEXT(":") + L.Id);
+     Cube(W, ParentComp, Parent, CubeMesh, TreadMat, At, Ds.bAxisX ? FVector(Tread, Top - Bottom, L.Width) : FVector(L.Width, Top - Bottom, Tread), TEXT("town-remodel:step:") + P.Id + TEXT(":") + L.Id);
          }
          // Cheek walls (look lift, defect 3): a flight of more than two risers gets a 20 cm concrete cheek on each open side, its top
          // 25 cm over the nosing line, down into the ground; it holds the walk and the truck like a wall.
@@ -527,11 +704,12 @@ namespace
          {
      const double Len = FMath::Sqrt(Ds.Run * Ds.Run + FMath::Square(TopZ - GroundZ)), Fall = FMath::RadiansToDegrees(FMath::Atan2(GroundZ - TopZ, Ds.Run)) * (bPlus ? 1 : -1);
      const double Deep = .25 + .55;
+     UMaterialInterface* CheekMat = Worn(W, P, StepMaterial(P, L, true), FMath::Sqrt(Len * Deep), Stone);
      for (const double Side : { -1., 1. })
      {
       const double Off = Side * (L.Width / 2 + .1);
       const FVector At = Ds.bAxisX ? P.World(MidX, MidY + Off, (TopZ + GroundZ) / 2 + .25 - Deep / 2) : P.World(MidX + Off, MidY, (TopZ + GroundZ) / 2 + .25 - Deep / 2);
-      Cube(W, ParentComp, Parent, CubeMesh, Stone, At, Ds.bAxisX ? FVector(Len, Deep, .2) : FVector(.2, Deep, Len), TEXT("town-remodel:cheek:") + P.Id + TEXT(":") + L.Id, Fall, Ds.bAxisX);
+      Cube(W, ParentComp, Parent, CubeMesh, CheekMat, At, Ds.bAxisX ? FVector(Len, Deep, .2) : FVector(.2, Deep, Len), TEXT("town-remodel:cheek:") + P.Id + TEXT(":") + L.Id, Fall, Ds.bAxisX);
       // the top step's end is level: a short block there so the cheek meets the slab without a gap
       FBox4 Cheek = Ds.bAxisX ? FBox4{ Ds.R.X0, Ds.R.X1, MidY + Off - .1, MidY + Off + .1 } : FBox4{ MidX + Off - .1, MidX + Off + .1, Ds.R.Y0, Ds.R.Y1 };
       for (const TCHAR* Area : { TEXT("road"), TEXT("diner") }) W->CollidersMutable(Area).Add(WalkRect(P, Cheek, FMath::Min(TopZ, GroundZ) - .4, FMath::Max(TopZ, GroundZ) + .9, Tag + TEXT(":cheek:") + L.Id));
@@ -550,6 +728,7 @@ namespace
    C->SetupAttachment(ParentComp); C->SetMobility(EComponentMobility::Movable); C->SetStaticMesh(Meshes.FindRef(G.Part));
    NaniteGuard(C, P.Id, G.Part);
    C->SetCollisionEnabled(ECollisionEnabled::QueryOnly); C->SetCollisionResponseToAllChannels(ECR_Ignore); C->SetCollisionResponseToChannel(ECC_Visibility, ECR_Block);
+   C->SetReceivesDecals(false);
    C->RegisterComponent();
    // (the lowest of its corners, so nothing of it hangs in the air; its own foot is modelled a hand deep)
    double Y = GroundAt(W, P, G.X, G.Y);
@@ -572,6 +751,7 @@ namespace
     C->SetupAttachment(ParentComp); C->SetMobility(EComponentMobility::Movable); C->SetStaticMesh(Meshes.FindRef(L.Part));
     C->SetCollisionEnabled(ECollisionEnabled::QueryOnly); C->SetCollisionResponseToAllChannels(ECR_Ignore);
     C->SetCollisionResponseToChannel(ECC_Visibility, ECR_Block); C->SetCollisionResponseToChannel(ECC_GameTraceChannel1, ECR_Block);
+    C->SetReceivesDecals(false);
     C->RegisterComponent();
     const int32 Node = W->AdoptNode(C, Parent, TEXT("town-remodel:") + L.Part);
     if (Dr.Node < 0) Dr.Node = Node;
@@ -658,7 +838,7 @@ namespace
     const FVector Aim = L.bAim ? P.World(L.Aim.X, L.Aim.Y, L.Aim.Z) : P.World(L.At.X, L.At.Y, L.At.Z - 1);
     C->SetWorldRotation((S47Three::ToUE(Aim) - C->GetComponentLocation()).Rotation());
    }
-   B.Lights.Add({ I, C, 0, double(GetTypeHash(L.Id) % 1000) * .0137 });
+   B.Lights.Add({ I, C, 0, double(GetTypeHash(L.Id) % 1000) * .0137, 0, C->CastShadows != 0 });
   }
   // ---- the contract's effects (look lift): tonight the moths at the door lamps; every other kind is read and left for later
   if (CVarTownRemodelFx.GetValueOnGameThread() != 0)
@@ -674,6 +854,79 @@ namespace
     const int32 Rt = B.Lights.IndexOfByPredicate([Li](const FLightRt& R) { return R.Plan == Li; });
     B.Fx.Add({ Rt, C, false });
    }
+  // ---- look2: the rest of the contract's effects (NIAGARA.md 3, the project's own systems): the projector's beam, haze, steam, motes.
+  // Made deactivated; DriveFx2 lights the nearest few that are wanted.
+  if (CVarTownRemodelFx.GetValueOnGameThread() != 0)
+   for (const FFx& X : P.Fx)
+   {
+    FFx2Rt R; R.Id = X.Id; R.Kind = X.Kind; R.Room = X.Room;
+    const auto AnchorAt = [&](const FString& Id, FVector& Out) { const FAnchor* A = P.Anchors.FindByPredicate([&](const FAnchor& K) { return K.Id == Id; }); if (A) Out = S47Three::ToUE(P.World(A->At.X, A->At.Y, A->At.Z)); return A != nullptr; };
+    if (X.bAt) R.At = S47Three::ToUE(P.World(X.At.X, X.At.Y, X.At.Z));
+    if (X.Extent.X > 0) R.Ext = FVector(X.Extent.X, X.Extent.Y, X.Extent.Z) * 100;
+    const TCHAR* Sys = nullptr;
+    if (X.Kind == TEXT("projector_beam")) { if (!AnchorAt(X.From, R.At) || !AnchorAt(X.To, R.To)) continue; Sys = S47FxPass::BeamDust; }
+    else if (X.Kind == TEXT("haze") || X.Kind == TEXT("steam")) { if (!X.bAt) continue; Sys = S47FxPass::Smoke; }
+    else if (X.Kind == TEXT("motes"))
+    {
+     if (!X.bAt && !X.Light.IsEmpty())
+     {
+      const int32 Li = P.Lights.IndexOfByPredicate([&](const FLight& L) { return L.Id == X.Light; });
+      if (Li < 0) continue;
+      R.Light = B.Lights.IndexOfByPredicate([Li](const FLightRt& K) { return K.Plan == Li; });
+      R.At = S47Three::ToUE(P.World(P.Lights[Li].At.X, P.Lights[Li].At.Y, P.Lights[Li].At.Z - .9)); R.Ext = FVector(90, 90, 80);
+     }
+     else if (!X.bAt) continue;
+    }
+    else continue;
+    UNiagaraComponent* C = X.Kind == TEXT("motes") ? S47Moths::Attach(W, ParentComp, R.At, R.Ext, *FString::Printf(TEXT("TownRemodelMotes_%s_%s"), *P.Id, *X.Id))
+     : S47FxPass::Make(W, ParentComp, Sys, *FString::Printf(TEXT("TownRemodelFx_%s_%s"), *P.Id, *X.Id));
+    if (!C) continue;
+    if (X.Kind != TEXT("motes")) C->SetWorldLocation(R.At);
+    if (X.Kind == TEXT("projector_beam")) C->SetWorldRotation((R.To - R.At).Rotation());
+    C->Deactivate();
+    R.C = C; B.Fx2.Add(R);
+   }
+  // ---- look2: the night's ground haze (LUMEN.md 11, outside): one local fog volume round the footing, low and thin; the star sky is
+  // above it. Driven by the dark and the player's distance (DriveFx2); s47.TownRemodelHaze 0: none.
+  if (CVarTownRemodelHaze.GetValueOnGameThread() > 0)
+  {
+   ULocalFogVolumeComponent* F = NewObject<ULocalFogVolumeComponent>(W, *FString::Printf(TEXT("TownRemodelHaze_%s"), *P.Id));
+   F->SetupAttachment(ParentComp); F->RegisterComponent();
+   const double CX = (P.Foot.X0 + P.Foot.X1) / 2, CY = (P.Foot.Y0 + P.Foot.Y1) / 2, R = .5 * FMath::Sqrt(FMath::Square(P.Foot.X1 - P.Foot.X0) + FMath::Square(P.Foot.Y1 - P.Foot.Y0)) + 9;
+   F->SetWorldLocation(S47Three::ToUE(FVector(P.Root.X + CX, GroundAt(W, P, CX, CY) + .3, P.Root.Z - CY)));
+   F->SetWorldScale3D(FVector(R / 5, R / 5, .7));
+   F->SetFogPhaseG(.6f); F->SetHeightFogFalloff(400.f); F->SetFogAlbedo(FLinearColor(.62f, .64f, .72f));
+   F->SetRadialFogExtinction(0.f); F->SetHeightFogExtinction(0.f); F->SetVisibility(false);
+   B.Haze = F;
+  }
+  // ---- look2: interior exposure (LUMEN.md 3, exposure only: no grade, grain or vignette): _look.json exposure.<building>.<room or *>
+  // in EV over the game's own bias, a box per room (or the footprint inset 0.3 m) with a 0.7 m blend. s47.TownRemodelExposure 0: none.
+  if (CVarTownRemodelExposure.GetValueOnGameThread() != 0)
+   if (const TSharedPtr<FJsonObject> Ex = S47J::Obj(S47J::Obj(Look(), TEXT("exposure")), *P.Id))
+   {
+    const FPostProcessSettings* G = W->GetGraphicsPostProcess();
+    const float Global = G && G->bOverride_AutoExposureBias ? G->AutoExposureBias : 0.f;
+    for (const auto& Pair : Ex->Values)
+    {
+     const double Ev = Pair.Value->AsNumber();
+     const FString Key(Pair.Key);
+     const FRoom* Rm = Key == TEXT("*") ? nullptr : P.Room(Key);
+     if (Key != TEXT("*") && !Rm) continue;
+     const FBox4 Bx = Rm ? Rm->R : P.Foot.Grown(-.3);
+     const double Z0 = Rm ? Rm->Floor - .2 : -1, Z1 = Rm ? Rm->Ceiling + .2 : P.Height;
+     UBoxComponent* Box = NewObject<UBoxComponent>(W, *FString::Printf(TEXT("TownRemodelExposureBox_%s_%s"), *P.Id, *Key));
+     Box->SetupAttachment(ParentComp); Box->SetMobility(EComponentMobility::Movable); Box->SetCollisionEnabled(ECollisionEnabled::NoCollision); Box->SetGenerateOverlapEvents(false);
+     Box->SetBoxExtent(FVector((Bx.X1 - Bx.X0) * 50, (Bx.Y1 - Bx.Y0) * 50, (Z1 - Z0) * 50)); Box->RegisterComponent();
+     Box->SetWorldLocation(S47Three::ToUE(P.World((Bx.X0 + Bx.X1) / 2, (Bx.Y0 + Bx.Y1) / 2, (Z0 + Z1) / 2)));
+     UPostProcessComponent* Pp = NewObject<UPostProcessComponent>(W, *FString::Printf(TEXT("TownRemodelExposure_%s_%s"), *P.Id, *Key));
+     Pp->SetupAttachment(Box); Pp->bUnbound = false; Pp->bEnabled = true; Pp->Priority = Rm ? 11.f : 10.f; Pp->BlendRadius = 70.f; Pp->BlendWeight = 1.f;
+     Pp->Settings.bOverride_AutoExposureBias = true; Pp->Settings.AutoExposureBias = Global + float(Ev);
+     Pp->RegisterComponent();
+     UE_LOG(LogS47TownRemodel, Display, TEXT("S47: town remodel %s: exposure %+.2f EV in %s (over the game's %.2f)"), *P.Id, Ev, *Key, Global);
+    }
+   }
+  const int32 Strips = CVarTownRemodelGround.GetValueOnGameThread() ? GroundStrips(W, P, ParentComp) : 0;
+  if (Strips) UE_LOG(LogS47TownRemodel, Display, TEXT("S47: town remodel %s: %d ground decals at the footing (soil band, corners, doors)"), *P.Id, Strips);
   UE_LOG(LogS47TownRemodel, Display, TEXT("S47: town remodel %s ON (contract %s): %d parts, %d rooms, %d walls, %d furniture, %d doors, %d floors, %d lights, %d glows; %d old walk boxes taken out"),
    *P.Id, *P.Revision, P.Parts.Num(), P.Rooms.Num(), P.Walls.Num(), P.Furniture.Num(), P.Doors.Num(), B.Floors.Num(), B.Lights.Num(), B.Glows.Num(), Gone);
   return true;
@@ -725,9 +978,12 @@ namespace
     // own share of that (its corner lit, the rest dark), as a real room does. A contract's night_lux overrides that for a room whose
     // night lamp should light it to a level of its own.
     const bool bNight = Pair.Value < .5 * All.FindRef(Pair.Key);
-    const double Lux = bNight && R->NightLux >= 0 ? R->NightLux : R->Lux >= 0 ? R->Lux : LookLux(B.Plan.Id, *R);
+    // (look2: a night lux may also come from _look.json night_lux.<building>.<room>: the feed's store and bay bulbs that should light)
+    const double LookNight = S47J::Num(S47J::Obj(S47J::Obj(Look(), TEXT("night_lux")), *B.Plan.Id), *R->Id, -1);
+    const double NightLux = R->NightLux >= 0 ? R->NightLux : LookNight;
+    const double Lux = bNight && NightLux >= 0 ? NightLux : R->Lux >= 0 ? R->Lux : LookLux(B.Plan.Id, *R);
     const double Area = FMath::Max(1., (R->R.X1 - R->R.X0) * (R->R.Y1 - R->R.Y0));
-    const double Over = bNight && R->NightLux >= 0 ? Pair.Value : All.FindRef(Pair.Key);
+    const double Over = bNight && NightLux >= 0 ? Pair.Value : All.FindRef(Pair.Key);
     const double F = Pair.Value > 1 && Over > 1 ? FMath::Clamp(Lux * Area / (.5 * Over), .01, 1.) : 0;
     Factor.Add(Pair.Key, F);
     // (one line per room when its factor moves, not per game minute)
@@ -743,6 +999,7 @@ namespace
    const FLight& Pl = B.Plan.Lights[L.Plan];
    const double K = Ks[I];
    RoomK.FindOrAdd(Pl.Room) = FMath::Max(RoomK.FindRef(Pl.Room), K);
+   B.RoomLevel.FindOrAdd(Pl.Room) = RoomK[Pl.Room];
    // (outside, a spot on a sign stands half a metre from it: its share is the exterior_spot_share, else the goosenecks burn white
    // discs into the lettering)
    const double Room = bShaped && Pl.Room.StartsWith(TEXT("outside")) && Pl.Type == TEXT("spot") ? LookNum(TEXT("exterior_spot_share"), .05) : Factor.FindRef(Pl.Room);
@@ -805,7 +1062,7 @@ namespace
    F.Tv.Update(Dt, M->Audio.Get(), F.At, Level, !bIn);
    const int32 Index = F.Tv.FrameIndex();
    if (Index == F.Painted) continue;
-   constexpr int32 TW = 640, TH = 270;
+   constexpr int32 TW = 1136, TH = 480; // (look2: the 640x480 pack at about one to one, pillarboxed in the 2.37 screen)
    TArray<FColor> Px;
    if (!F.Tv.Frame(Px, TW, TH, F.Aspect) || Px.Num() != TW * TH) continue;
    F.Painted = Index;
@@ -857,23 +1114,139 @@ namespace
     if (bNow) S47Moths::Drive(C, In, S47Moths::LampShare(false));
    }
  }
+ // look2 (LUMEN.md 7): how far the hooks hold a group down now: its own level and the room's, a spell of a curve, a blackout (all but
+ // "always"), the street's lamp wave passing the building (S47Town::LampWave, the event script's light beat "town").
+ double GroupMul(const FBuilt& B, const FString& On, const FString& Room, double Now, double Phase)
+ {
+  if ((Now < B.BlackoutUntil || B.bWaveDark) && On != TEXT("always")) return 0;
+  double K = 1;
+  for (const FString& Key : { On, Room.IsEmpty() ? FString() : TEXT("room:") + Room, FString(TEXT("*")) })
+   if (const FGroupOv* O = Key.IsEmpty() ? nullptr : B.Ov.Find(Key))
+   {
+    K *= O->Level;
+    if (!O->Curve.IsEmpty() && Now < O->CurveUntil) K *= FlickerAt(O->Curve, Now + Phase);
+   }
+  return K;
+ }
  void Flicker(US47Main* M)
  {
-  if (LightMode() != 1) return;
-  if (!M->bPausedByMenu) FlickerClock += FApp::GetDeltaTime();
+  const double Dt = M->bPausedByMenu ? 0 : FApp::GetDeltaTime();
+  FlickerClock += Dt;
+  const bool bCurves = LightMode() == 1;
+  // (the street's lamp wave: the lamp nearest each front goes at WaveStart + k * WAVE_STEP and is out WAVE_HOLD seconds)
+  const FS47Town* Town = M->TownLayer ? M->TownLayer->Town.Get() : nullptr;
   for (auto& Pair : Built)
   {
    FBuilt& B = Pair.Value;
    if (!B.bOn) continue;
+   bool bWave = false;
+   if (Town)
+   {
+    if (B.WaveLamp < 0)
+    {
+     const TArray<FVector> Order = Town->WaveOrder();
+     double Best = 1e9;
+     for (int32 I = 0; I < Order.Num(); ++I) { const double D = FMath::Abs(Order[I].Z - (B.Plan.Root.Z - (B.Plan.Foot.Y0 + B.Plan.Foot.Y1) / 2)); if (D < Best) { Best = D; B.WaveLamp = I; } }
+    }
+    const double W = M->T - Town->WaveStart() - B.WaveLamp * FS47Town::WAVE_STEP - .4;
+    bWave = B.WaveLamp >= 0 && W >= 0 && W < FS47Town::WAVE_HOLD - .8;
+   }
+   if (bWave != B.bWaveDark) UE_LOG(LogS47TownRemodel, Display, TEXT("S47: town remodel %s: the lamp wave %s"), *B.Plan.Id, bWave ? TEXT("puts it out") : TEXT("passes; lit again"));
+   B.bWaveDark = bWave;
+   // the fades
+   for (auto It = B.Ov.CreateIterator(); It; ++It)
+   {
+    FGroupOv& O = It.Value();
+    O.Level = O.Rate > 0 ? FMath::FInterpConstantTo(O.Level, O.Target, Dt, O.Rate) : O.Target;
+    if (O.Level == 1 && O.Target == 1 && (O.Curve.IsEmpty() || FlickerClock >= O.CurveUntil)) It.RemoveCurrent();
+   }
+   const bool bHooks = !B.Ov.IsEmpty() || FlickerClock < B.BlackoutUntil || B.bWaveDark;
+   const bool bAll = bHooks || B.bOvWas; // (one pass more when they end: every light back to its own)
+   B.bOvWas = bHooks;
    for (const FLightRt& L : B.Lights)
    {
     const FLight& Pl = B.Plan.Lights[L.Plan];
-    if (Pl.Flicker.IsEmpty() || Pl.Flicker == TEXT("hum") || L.Base <= 0) continue;
-    const double K = FlickerAt(Pl.Flicker, FlickerClock + L.Phase);
+    const bool bCurve = bCurves && !Pl.Flicker.IsEmpty() && Pl.Flicker != TEXT("hum") && L.Base > 0;
+    if (!bCurve && !bAll) continue;
+    const double K = (bCurve ? FlickerAt(Pl.Flicker, FlickerClock + L.Phase) : 1.) * GroupMul(B, Pl.On, Pl.Room, FlickerClock, L.Phase);
     if (ULocalLightComponent* C = L.Light.Get()) C->SetIntensity(float(L.Base * K));
-    if (!Pl.GlowSlot.IsEmpty()) for (const FGlowRt& G : B.Glows) if (G.Slot == Pl.GlowSlot) if (UMaterialInstanceDynamic* Mid = G.Mid.Get()) Mid->SetVectorParameterValue(TEXT("EmissiveFactor"), G.Now * float(K));
+    if (bCurve && !Pl.GlowSlot.IsEmpty()) for (const FGlowRt& G : B.Glows) if (G.Slot == Pl.GlowSlot) if (UMaterialInstanceDynamic* Mid = G.Mid.Get()) Mid->SetVectorParameterValue(TEXT("EmissiveFactor"), G.Now * float(K));
+   }
+   if (bAll)
+    for (const FGlowRt& G : B.Glows)
+     if (UMaterialInstanceDynamic* Mid = G.Mid.Get())
+     {
+      const bool bRoom = G.Group.StartsWith(TEXT("room:"));
+      Mid->SetVectorParameterValue(TEXT("EmissiveFactor"), G.Now * float(GroupMul(B, bRoom ? FString() : G.Group, bRoom ? G.Group.Mid(5) : FString(), FlickerClock, 0)));
+     }
+  }
+ }
+ // look2: the beam, haze, steam and motes (NIAGARA.md budget: the six nearest wanted within 45 m), and the ground haze by night.
+ void DriveFx2(US47Main* M)
+ {
+  const FVector Eye = M->Player ? S47Three::ToUE(FVector(M->Player->Pos.X, M->Player->FloorY + 1.6, M->Player->Pos.Z)) : FVector::ZeroVector;
+  const double Dark = M->Web ? M->Web->ExteriorDaylightMask(M->Web->FloodSet(TEXT("town")), 1) : 1;
+  const S47FxPass::ETier Tier = S47FxPass::Tier(M);
+  const double Share = S47FxPass::Share(Tier);
+  TArray<TPair<double, FFx2Rt*>> Near; TMap<FFx2Rt*, double> Want;
+  for (auto& Pair : Built)
+  {
+   FBuilt& B = Pair.Value;
+   if (!B.bOn) continue;
+   if (ULocalFogVolumeComponent* F = B.Haze.Get())
+   {
+    const double D = FVector::Dist(F->GetComponentLocation(), Eye) / 100;
+    // (outside only: the haze is the street's, and a volume round the eye inside a room fills the room and costs the whole screen)
+    const bool bIn = M->Player && B.Plan.Foot.Grown(1).In(M->Player->Pos.X - B.Plan.Root.X, B.Plan.Root.Z - M->Player->Pos.Z);
+    const double K = bIn ? 0 : Dark * FMath::Clamp((160 - D) / 60, 0., 1.) * CVarTownRemodelHaze.GetValueOnGameThread();
+    F->SetVisibility(K > .01);
+    if (K > .01) { F->SetRadialFogExtinction(float(.03 * K)); F->SetHeightFogExtinction(float(.1 * K)); }
+   }
+   for (FFx2Rt& X : B.Fx2)
+   {
+    UNiagaraComponent* C = X.C.Get();
+    if (!C) continue;
+    double K = 0;
+    const double Room = X.Room.IsEmpty() ? 0 : B.RoomLevel.FindRef(X.Room);
+    if (X.Kind == TEXT("projector_beam")) { const FGlowRt* G = B.Glows.FindByPredicate([](const FGlowRt& K2) { return K2.Group == TEXT("show"); }); K = G && G->Now.GetMax() > .001f ? GroupMul(B, TEXT("show"), FString(), FlickerClock, 0) : 0; }
+    else if (X.Kind == TEXT("haze")) K = Room * GroupMul(B, TEXT("open"), X.Room, FlickerClock, 0);
+    else if (X.Kind == TEXT("steam")) K = B.bOpenNow ? Room : 0;
+    else if (X.Kind == TEXT("motes")) K = X.Light >= 0 ? (B.Lights.IsValidIndex(X.Light) ? B.Lights[X.Light].K * Dark : 0) : 1 - Dark;
+    const double D = FVector::Dist(X.At, Eye) / 100;
+    if (K > .02 && D < 45) { Near.Emplace(D, &X); Want.Add(&X, K); }
    }
   }
+  Near.Sort([](const TPair<double, FFx2Rt*>& A, const TPair<double, FFx2Rt*>& B2) { return A.Key < B2.Key; });
+  TSet<FFx2Rt*> On; for (int32 I = 0; I < Near.Num() && I < 6; ++I) On.Add(Near[I].Value);
+  for (auto& Pair : Built)
+   for (FFx2Rt& X : Pair.Value.Fx2)
+   {
+    UNiagaraComponent* C = X.C.Get();
+    if (!C) continue;
+    const bool bNow = On.Contains(&X);
+    const double K = Want.FindRef(&X);
+    if (bNow)
+    {
+     if (X.Kind == TEXT("projector_beam"))
+     {
+      const double Len = FVector::Dist(X.At, X.To);
+      S47FxPass::Apply(C, S47FxPass::BeamFrame(Len, 110, K, 0, FVector(3, 0, 1), Tier, FLinearColor(.9f, .95f, 1.f)));
+     }
+     else if (X.Kind == TEXT("haze") || X.Kind == TEXT("steam"))
+     {
+      S47FxPass::FSmoke Sm;
+      if (X.Kind == TEXT("haze")) { Sm.Rate = float(1.2 * Share); Sm.Velocity = FVector(0, 0, 6); Sm.Rise = 4; Sm.Spread = 25; Sm.Size = 35; Sm.Grow = 110; Sm.Life = 9; Sm.Color = FLinearColor(.75f, .75f, .78f, float(.06 * K)); }
+      else { Sm.Rate = float(3 * Share); Sm.Velocity = FVector(0, 0, 18); Sm.Rise = 10; Sm.Spread = 3; Sm.Size = 2; Sm.Grow = 12; Sm.Life = 1.4f; Sm.Color = FLinearColor(1, 1, 1, float(.1 * K)); }
+      S47FxPass::Apply(C, S47FxPass::SmokeFrame(Sm));
+     }
+     else
+     {
+      C->SetVariableFloat(TEXT("User.Count"), 0.f); C->SetVariableFloat(TEXT("User.Motes"), float(3 * Share * K));
+      C->SetVariableVec3(TEXT("User.Wind"), FVector(2, 1, 0)); C->SetVariableLinearColor(TEXT("User.Tint"), FLinearColor(1.f, .9f, .74f, 1.f) * float(.6 * K));
+     }
+    }
+    if (bNow != X.bOn) { X.bOn = bNow; if (bNow) C->Activate(true); else C->Deactivate(); }
+   }
  }
 
  TSet<FString> Asked()
@@ -897,6 +1270,32 @@ const TArray<FString>& Ids()
 {
  static const TArray<FString> Data = { TEXT("cinema"), TEXT("radio"), TEXT("feed"), TEXT("sheriff") };
  return Data;
+}
+bool SetGroupLevel(const FString& Building, const FString& Group, double Level, double FadeSeconds)
+{
+ FBuilt* B = FindOn(Building);
+ if (!B || Group.IsEmpty()) return false;
+ FGroupOv& O = B->Ov.FindOrAdd(Group);
+ O.Target = FMath::Clamp(Level, 0., 1.); O.Rate = FadeSeconds > 0 ? FMath::Abs(O.Target - O.Level) / FadeSeconds : 0;
+ UE_LOG(LogS47TownRemodel, Display, TEXT("S47: town remodel %s: group %s to %.2f over %.1f s"), *B->Plan.Id, *Group, O.Target, FadeSeconds);
+ return true;
+}
+bool SetGroupFlicker(const FString& Building, const FString& Group, const FString& Curve, double Seconds)
+{
+ FBuilt* B = FindOn(Building);
+ if (!B || Group.IsEmpty()) return false;
+ FGroupOv& O = B->Ov.FindOrAdd(Group);
+ O.Curve = Curve; O.CurveUntil = FlickerClock + FMath::Max(0., Seconds);
+ UE_LOG(LogS47TownRemodel, Display, TEXT("S47: town remodel %s: group %s flickers (%s) for %.1f s"), *B->Plan.Id, *Group, *Curve, Seconds);
+ return true;
+}
+bool Blackout(const FString& Building, double Seconds)
+{
+ FBuilt* B = FindOn(Building);
+ if (!B) return false;
+ B->BlackoutUntil = FlickerClock + FMath::Max(0., Seconds);
+ UE_LOG(LogS47TownRemodel, Display, TEXT("S47: town remodel %s: blackout for %.1f s (the battery lamps stay)"), *B->Plan.Id, Seconds);
+ return true;
 }
 bool Wanted(const FString& Id) { const FDecided* D = Decided(Id); return D && Asked().Contains(D->Id); }
 bool On(const FString& Id) { return FindOn(Id) != nullptr; }
@@ -924,7 +1323,7 @@ bool MainDoorAt(const FString& Building, double& X, double& Z)
 
 void Init(US47Main* M)
 {
- Main = M; Built.Reset(); TruckFor = nullptr; LastDark = -2.f; LastHour = -1; LastLamp = -1;
+ Main = M; Built.Reset(); TruckFor = nullptr; GroundTones.Reset(); GroundDay = -1.f; LastDark = -2.f; LastHour = -1; LastLamp = -1;
  InitFor = M ? M->Web.Get() : nullptr;
  for (const FString& Id : Ids()) AS47Props::RemoveFloors(TEXT("remodel:") + Id);
  if (!M || !M->Web || !M->Inter) return;
@@ -943,6 +1342,7 @@ void Init(US47Main* M)
   if (!B.bOn) UE_LOG(LogS47TownRemodel, Warning, TEXT("S47: town remodel %s asked for, the old building stays: %s"), *Id, *B.Why);
  }
  S47TownDay::Reseat();
+ if (FS47Town* Town = M->TownLayer ? M->TownLayer->Town.Get() : nullptr) Town->RePlaceCar();
 }
 
 void Update(US47Main* M)
@@ -956,6 +1356,22 @@ void Update(US47Main* M)
   bAny = true;
   // (the old studio's photograph is shown and hidden by the town's own night: kept out each frame; a handful of nodes)
   for (FS47Obj& O : B.HiddenObjs) if (O) O.SetVisible(false);
+  if (!B.bLotMoved && CVarTownRemodelGround.GetValueOnGameThread()) B.bLotMoved = MoveLot(M->Web, B.Plan);
+  // look2 (perf: the sheriff seen from the street at noon cost +2 ms): a room's shadowed lights cast their shadows only while the player
+  // is within s47.TownRemodelShadowNear metres of the footprint (inside, at the door, at a window); from across the street a lit room
+  // through the glass needs no shadow of its own. Switched on the change only (a shadow switch remakes the light's render state).
+  if (M->Player)
+  {
+   const double Near = CVarTownRemodelShadowNear.GetValueOnGameThread();
+   const FBox4& F = B.Plan.Foot; const double Bx = M->Player->Pos.X - B.Plan.Root.X, By = B.Plan.Root.Z - M->Player->Pos.Z;
+   const double D = FMath::Sqrt(FMath::Square(FMath::Max3(F.X0 - Bx, 0., Bx - F.X1)) + FMath::Square(FMath::Max3(F.Y0 - By, 0., By - F.Y1)));
+   const int32 Want = Near <= 0 || D < Near ? 1 : 0;
+   if (Want != B.ShadowsNear)
+   {
+    B.ShadowsNear = Want;
+    for (const FLightRt& L : B.Lights) if (L.bShadow && !B.Plan.Lights[L.Plan].Room.StartsWith(TEXT("outside"))) if (ULocalLightComponent* C = L.Light.Get()) C->SetCastShadows(Want != 0);
+   }
+  }
   // S47Props placed anew after this building stood (AS47Props::Build empties its floors and places the old station again): it
   // should not happen without S47CalicheAccess::Init coming after, and if it does it is said loudly and put right.
   bool bLost = !B.Floors.IsEmpty() && AS47Props::FloorCount(FString(TEXT("remodel:")) + B.Plan.Id) == 0;
@@ -1025,6 +1441,8 @@ void Update(US47Main* M)
  const bool bAir = OnAirNow();
  Flicker(M);
  DriveFx(M);
+ DriveFx2(M);
+ ToneGround(M);
  DriveFilm(M);
  if (Dark == LastDark && FMath::Abs(Hour - LastHour) < 1. / 60 && Lamp == LastLamp && bAir == bLastAir) return;
  LastDark = Dark; LastHour = Hour; LastLamp = Lamp; bLastAir = bAir;
@@ -1363,7 +1781,12 @@ TArray<FTourView> TourViews()
    {
     FTourView V; V.Name = FString::Printf(TEXT("%s-room-%s-%s"), *Id, *R.Id, Side ? TEXT("b") : TEXT("a"));
     const double KX = Side ? .8 : .2, KY = Side ? .8 : .2;
-    V.Feet = P.World(R.R.X0 + W * KX, R.R.Y0 + H * KY, R.Floor);
+    // (look2: a corner on an NPC's spot would stand inside whoever sits there (Earl at the console): a little further in)
+    double FX = R.R.X0 + W * KX, FY = R.R.Y0 + H * KY;
+    for (const double K2 : { .3, .38 })
+     if (P.Spots.ContainsByPredicate([&](const FSpot& Sp) { return Sp.bNpc && FVector2D::Distance(FVector2D(Sp.X, Sp.Y), FVector2D(FX, FY)) < .6; }))
+     { FX = R.R.X0 + W * (Side ? 1 - K2 : K2); FY = R.R.Y0 + H * (Side ? 1 - K2 : K2); }
+    V.Feet = P.World(FX, FY, R.Floor);
     V.Look = P.World(R.R.X0 + W * (1 - KX), R.R.Y0 + H * (1 - KY), R.Floor + 1.3);
     Day.Add(V);
    }
@@ -1380,7 +1803,12 @@ TArray<FTourView> TourViews()
    if (At.Equals(FVector2D(Sp.X, Sp.Y))) continue;
    FTourView V; V.Name = Id + TEXT("-npc-") + Sp.Id; V.Feet = P.World(At.X, At.Y, R->Floor); V.Look = P.World(Sp.X, Sp.Y, R->Floor + 1.0); Day.Add(V);
    // And from the street through the front windows, where the spot is in a front room: what a passer-by sees of who is there.
-   if (FMath::Abs(Sp.X) < 6 && R->Floor < .3) { FTourView S2; S2.Name = Id + TEXT("-npc-") + Sp.Id + TEXT("-fromstreet"); S2.Feet = P.World(P.Front * 5.5, Sp.Y + 1.2, 0); S2.Feet.Y = std::numeric_limits<double>::quiet_NaN(); S2.Look = P.World(Sp.X, Sp.Y, R->Floor + 1.1); Day.Add(S2); }
+   // (look2: where the contract has a window that peeks at this spot, its peek_stand: the line to the chair goes through the glass)
+   const FWindow* Peek = P.Windows.FindByPredicate([&](const FWindow& Wi) { return Wi.bPeek && Wi.PeekTarget == Sp.Id; });
+   if (FMath::Abs(Sp.X) < 6 && R->Floor < .3) { FTourView S2; S2.Name = Id + TEXT("-npc-") + Sp.Id + TEXT("-fromstreet"); S2.Feet = P.World(P.Front * 5.5, Sp.Y + 1.2, 0);
+    // (the contract's peek_stand: from the line through the window's middle the wall filled the picture, 19 Nov L3)
+    if (Peek) S2.Feet = P.World(Peek->PX, Peek->PY, 0);
+    S2.Feet.Y = std::numeric_limits<double>::quiet_NaN(); S2.Look = P.World(Sp.X, Sp.Y, R->Floor + 1.1); Day.Add(S2); }
   }
   for (const FView& Vw : P.Views) { FTourView V; V.Name = Id + TEXT("-view-") + Vw.Name; V.Feet = P.World(Vw.At.X, Vw.At.Y, FMath::Max(0., Vw.At.Z - 1.62)); if (!P.Foot.In(Vw.At.X, Vw.At.Y)) V.Feet.Y = std::numeric_limits<double>::quiet_NaN(); /* (outside: on the ground the game has there) */ V.Look = P.World(Vw.Look.X, Vw.Look.Y, Vw.Look.Z); Day.Add(V); }
   for (FTourView V : Day) { V.Hour = 12; V.Name += TEXT("-day"); Out.Add(V); }
@@ -1397,6 +1825,16 @@ bool SelfTest(TArray<FString>& Lines)
 {
  bool bAll = true;
  const auto Check = [&](bool bOk, const FString& What) { bAll &= bOk; Lines.Add(FString(bOk ? TEXT("PASS ") : TEXT("FAIL ")) + TEXT("town remodel: ") + What); };
+ // look2: the flicker curves stay within 0..1 and are the same for the same time; the hooks hold a group down and spare "always".
+ {
+  bool bCurves = true;
+  for (const TCHAR* C : { TEXT("tube"), TEXT("dying"), TEXT("neon") })
+   for (double T = 0; T < 120; T += .37) { const double K = FlickerAt(C, T); bCurves &= K >= 0 && K <= 1.0001 && K == FlickerAt(C, T); }
+  FBuilt Fake; Fake.Ov.Add(TEXT("room:hall")).Level = .25; Fake.BlackoutUntil = 10;
+  const bool bHooks = FMath::IsNearlyEqual(GroupMul(Fake, TEXT("open"), TEXT("hall"), 20, 0), .25) && GroupMul(Fake, TEXT("open"), TEXT("foyer"), 20, 0) == 1
+   && GroupMul(Fake, TEXT("open"), TEXT("foyer"), 5, 0) == 0 && GroupMul(Fake, TEXT("always"), TEXT("foyer"), 5, 0) == 1;
+  Check(bCurves && bHooks, TEXT("look2: flicker curves in 0..1 and deterministic; a group's level, a blackout sparing the battery lamps"));
+ }
  // The decided frames agree with what the old town has there: each new facade on the old front wall's line.
  for (const FString& Id : Ids())
  {
