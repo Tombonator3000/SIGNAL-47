@@ -510,6 +510,42 @@ void US47Flow::BeginDestroy()
 void US47Flow::Boot()
 {
 	const bool bTitle = FParse::Param(FCommandLine::Get(), TEXT("S47Title"));
+	// G2-20261119: -S47SaveCompatTest=<file.json> (a save's file, -UserDir under /tmp): opens that save's state as Continue opens it, in a
+	// developer case that is never saved, and after 8 s (240 frames) of play says PASS (the mode, area and clock it came up in) and quits. A save
+	// written while Story code existed (Story's session, or Freeform with storyDirector, spine or chapter fields) must open and play.
+	if (FString File; FParse::Value(FCommandLine::Get(), TEXT("S47SaveCompatTest="), File))
+	{
+		FString User, Text; FParse::Value(FCommandLine::Get(), TEXT("UserDir="), User);
+		const S47J::FObj Meta = User.StartsWith(TEXT("/tmp/")) && FFileHelper::LoadFileToString(Text, *File) ? S47J::Read(Text) : S47J::FObj();
+		const S47J::FObj State = Meta.IsValid() ? S47J::Obj(Meta, TEXT("state")) : S47J::FObj();
+		if (!State.IsValid()) { UE_LOG(LogS47Flow, Error, TEXT("S47: save compat FAIL: no save state in %s (or UserDir not under /tmp)"), *File); FPlatformMisc::RequestExitWithStatus(false, 1); return; }
+		FStart S; S.bDev = true; S.State = State; S.bFreeform = S47J::Str(State, TEXT("sessionMode"), TEXT("story")) == TEXT("freeform");
+		StartGame(S);
+		const TWeakObjectPtr<US47Flow> Self = this;
+		const double Until = FPlatformTime::Seconds() + 180;
+		TSharedRef<double> PlayFor = MakeShared<double>(0);
+		TSharedRef<int32> Frames = MakeShared<int32>(0);
+		FTSTicker::GetCoreTicker().AddTicker(FTickerDelegate::CreateLambda([Self, Until, PlayFor, Frames](float Dt)
+		{
+			if (!Self.IsValid() || !Self->M) return false;
+			if (Self->M->Mode == EMode::Play && !Self->bStarting) { *PlayFor += FMath::Min(Dt, .1f); ++*Frames; }
+			if (*PlayFor >= 8 && *Frames >= 240)
+			{
+				UE_LOG(LogS47Flow, Display, TEXT("S47: save compat PASS: %s session, area %s, clock %s, %d frames"), Self->M->IsFreeform() ? TEXT("Freeform") : TEXT("Story"),
+					Self->M->World ? *Self->M->World->Area : TEXT("?"), Self->M->Story ? *Self->M->Story->ClockText(false) : TEXT("?"), *Frames);
+				FPlatformMisc::RequestExit(false, TEXT("S47SaveCompatTest"));
+				return false;
+			}
+			if (FPlatformTime::Seconds() > Until)
+			{
+				UE_LOG(LogS47Flow, Error, TEXT("S47: save compat FAIL: not in play for 8 s within 180 s after opening the save (mode %d)"), int32(Self->M->Mode));
+				FPlatformMisc::RequestExitWithStatus(false, 1);
+				return false;
+			}
+			return true;
+		}));
+		return;
+	}
  if (FParse::Param(FCommandLine::Get(),TEXT("S47FreeformInWorldTest")) || FParse::Param(FCommandLine::Get(),TEXT("S47FreeformJourneyTest")) || FParse::Param(FCommandLine::Get(),TEXT("S47FreeformTest")) || FParse::Param(FCommandLine::Get(),TEXT("S47Freeform")))
  {
   FString User; FParse::Value(FCommandLine::Get(),TEXT("UserDir="),User);
