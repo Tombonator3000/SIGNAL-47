@@ -138,6 +138,16 @@ Tom 16. november: «Fjern Story-modus fra menyen. Vi fokuserer heretter kun på 
 - Reyes' historie finnes bare som hint i Freeform, som i dag. Story-punktene i [TODO](TODO.md) er merket lagt bort.
 - INVASION blir en bonus som låses opp senere (TODO: INVASION-UNLOCK).
 - Fiende-AI-en lages som felles modul for INVASION og Freeform (TODO: ALIEN-AI).
+
+## Rydding og refaktorering, 19. november 2026
+
+Tom 19. november: «er det påtide med en refactor snart? fjerne gammel død kode og optimalisere?» → «kartlegging så rydding i nattskift». Kartleggingen ligger i `~/scratch-bm/refactor-20261119/` (`dead-code.md`, `cost.md`).
+
+- **Story-koden fjernes** (Tom 19. nov; erstatter «Story-koden beholdes» fra 16. nov). Først flyttes det Freeform bruker ut av kapitlene (for eksempel annekset til SARO-strømmen), deretter fjernes kapittel 1–6, scenene SC04/SC08/SC11 og NEW STORY. Det felles (klokke, mottaker, dokumenter) og Reyes-hintene i Freeform blir. Gamle Story-lagringer kan ikke lenger åpnes.
+- **De gamle bybyggene fjernes** (kino, 1420 AM, Feed & Seed, sheriff under `S47TownRemodel`), og `-S47TownRemodelOff` forsvinner.
+- **Rå WAV komprimeres** i pakken: «Rå wav tar for mye plass». Dette avgjør SIDEBAND-STEMS-ADPCM; formatet velges etter det spillet kan lese, med lytteprøve A/B.
+- **FAB-asfalt overalt** og **ingen gamle Story-fjell** (`SM_Caliche_Mesas`); horisonten er `SM_FF_Range`.
+- Ryddingen går i uavhengige skiver på nattskift, med flettegate per skive og normalreisen etterpå.
 - Dette overstyrer «Story fortsetter når Freeform er ferdig» (6. november) og Story-på-Freeform-retningen (11. november).
 
 ## Samlet game bible og UFO-feltundersøkelser, 6. november
