@@ -93,6 +93,15 @@ namespace S47TownRemodel
  struct FLightCount { FString Id; int32 Lit = 0, Shadowed = 0, Glows = 0; };
  TArray<FLightCount> LightCounts();
 
+ // TOWN-LOOK2-20261119, the horror hooks (LUMEN.md 7) for the game's own events: a light group of a standing building ("open",
+ // "night", "sign", "show", "onair", "always", "room:<id>", or "*" for all) to a level 0..1 over FadeSeconds (1 restores it); a spell
+ // of a flicker curve ("tube", "dying", "neon") on a group for Seconds; every group but "always" (exit signs, pilot lamps) out for
+ // Seconds. Lights and their glows go together. The street's lamp wave (S47Town::LampWave, the event script's light beat "town")
+ // already puts each standing building out as it passes its front. False: no such building standing.
+ bool SetGroupLevel(const FString& Building, const FString& Group, double Level, double FadeSeconds = 0);
+ bool SetGroupFlicker(const FString& Building, const FString& Group, const FString& Curve, double Seconds);
+ bool Blackout(const FString& Building, double Seconds);
+
  // Pure: each contract that is there read and run through the rules (no world needed); in a world, what stands against what was
  // asked. A missing contract is no failure (the building is not made yet).
  bool SelfTest(TArray<FString>& Lines);

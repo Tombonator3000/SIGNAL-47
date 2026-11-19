@@ -32,6 +32,7 @@
 #include "RHIStats.h"
 #include "NiagaraComponent.h"
 #include "UObject/UObjectIterator.h"
+#include "ShaderCompiler.h"
 
 DEFINE_LOG_CATEGORY_STATIC(LogS47TownRemodelViews, Log, All);
 
@@ -56,7 +57,7 @@ namespace S47TownRemodelViewsLocal
 		int32 Index = 0, Restarts = 0;
 		EPhase Phase = EPhase::Place;
 		FString Dir, Pending;
-		double Since = 0, RequestedAt = 0, HeldClock = 0, Hold = 2.5;
+		double Since = 0, RequestedAt = 0, HeldClock = 0, Hold = 2.5, ShaderWait = 0;
 		uint64 SinceFrame = 0;
 		bool bDone = false, bExit = true, bListed = false, bHadCinematic = false, bPrevCinematic = false, bTurned = false;
 			FTimerHandle Timer;
@@ -204,6 +205,9 @@ void S47BeginTownRemodelViews(AS47Web* W)
 			M->Player->Pitch = FMath::Clamp(FMath::Atan2(V.Look.Y - (M->Player->FloorY + M->Player->Eye), FMath::Sqrt(Dx * Dx + Dz * Dz)), -1.2, 1.2);
 			STV::Hold(M, true);
 			STV::AdvanceTo(*Ses, V.Hour);
+			// (look2: the town runtime once with the eye where it now stands, though the game is held: what depends on the player's
+			// place (the room lights' shadows near a building, the effects' nearest few, the haze) is as the player would have it)
+			S47TownRemodel::Update(M);
 			State->HeldClock = Ses->Clock(); State->Restarts = 0;
 			// (the first view of an area and the first after the hour has moved take longer: streaming, the sky, Lumen)
 			const bool bHourMoved = State->Index == 0 || State->Views[State->Index - 1].Hour != V.Hour;
@@ -234,12 +238,28 @@ void S47BeginTownRemodelViews(AS47Web* W)
 			State->SumGpu += FPlatformTime::ToMilliseconds(RHIGetGPUFrameCycles()); ++State->Samples;
 		}
 		if (Now - State->Since < State->Hold || GFrameCounter - State->SinceFrame < STV::SettleFrames) return;
+		// look2 (19 Nov): no picture while shaders still compile (grey or default-material surfaces are not judged); at most 180 s.
+		if (GShaderCompilingManager)
+		{
+			GShaderCompilingManager->ProcessAsyncResults(true, false);
+			const int32 Jobs = GShaderCompilingManager->GetNumRemainingJobs();
+			if (Jobs > 0 && State->ShaderWait == 0) State->ShaderWait = Now;
+			if (Jobs > 0 && Now - State->ShaderWait < 180)
+			{
+				if (FMath::Fmod(Now - State->ShaderWait, 10.0) < .1) UE_LOG(LogS47TownRemodelViews, Display, TEXT("S47: town remodel view waits for %d shader jobs"), Jobs);
+				State->Samples = 0; State->SumFrame = State->SumGame = State->SumDraw = State->SumGpu = State->WorstFrame = 0;
+				State->Since = Now - (State->Hold - STV::PerfWindow) - .001; // the perf window starts again once they are done
+				return;
+			}
+			State->ShaderWait = 0;
+		}
 		const FString Name = FString::Printf(TEXT("%03d-%s.png"), State->Index + 1, *V.Name);
 		const FString File = State->Dir / Name;
 		IFileManager::Get().MakeDirectory(*State->Dir, true);
 		if (IFileManager::Get().FileExists(*File)) { Finish(false, TEXT("refusing to overwrite a picture (give a new -S47TownRemodelViewsDir=)")); return; }
 		if (M->UI) M->UI->ClearToasts();
-		FScreenshotRequest::RequestScreenshot(File, true, false); // (with the interface, as the other tours: the proven path; the cinematic hold keeps the HUD out)
+		// look2 (19 Nov): without the interface (clock, key prompts) so the picture can be judged; -S47TownRemodelViewsUI keeps it.
+		FScreenshotRequest::RequestScreenshot(File, FParse::Param(FCommandLine::Get(), TEXT("S47TownRemodelViewsUI")), false);
 		UE_LOG(LogS47TownRemodelViews, Display, TEXT("S47: town remodel picture %s clock=%s eye=%.2f,%.2f,%.2f yaw=%.3f pitch=%.3f"), *Name, *M->Story->ClockText(),
 			M->Player->Pos.X, M->Player->FloorY + M->Player->Eye, M->Player->Pos.Z, M->Player->Yaw, M->Player->Pitch);
 		State->Rows.Add(STV::PerfRow(*State, V.Name));

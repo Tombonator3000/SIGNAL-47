@@ -63,15 +63,15 @@ namespace S47TownRemodelPlan
   double Lumens = 0, Reach = 8, SourceW = 0, SourceH = 0, Radius = -1, ConeIn = -1, ConeOut = -1, Kelvin = 0; int32 ShadowRank = -1; bool bShadow = false, bAim = false;
  };
  struct FGlow { FString Part, Slot, Group; double Max = 4; };
- struct FLink { FString Id, Door, Dir; FBox4 Top; double Width = 1.5, Run = 0; bool bRamp = false; };
- struct FWindow { FString Id; bool bPeek = false; double PX = 0, PY = 0; };
+ struct FLink { FString Id, Door, Dir, Material; FBox4 Top; double Width = 1.5, Run = 0; bool bRamp = false; }; // Material: the slot the generated steps wear (look2)
+ struct FWindow { FString Id, PeekTarget; bool bPeek = false; double PX = 0, PY = 0; };
  struct FView { FString Name; FVector At = FVector::ZeroVector, Look = FVector::ZeroVector; };
  struct FRoute { FString Id; bool bEscape = false; TArray<FString> Path; };
  struct FHide { FString Id, Room; double X = 0, Y = 0; };
  // A part the runtime seats on the measured ground (a tank, drums, a lean-to): its own pivot at its base, where, turned, what it holds.
  struct FGroundProp { FString Id, Part; double X = 0, Y = 0, Yaw = 0; FBox4 R; bool bRect = false; };
  // (look lift, NIAGARA.md 2: an effect the contract asks for. Light: a contract light it hangs at and follows; else At in B metres)
- struct FFx { FString Id, Kind, Light, Room; FVector At = FVector::ZeroVector; bool bAt = false; };
+ struct FFx { FString Id, Kind, Light, Room, From, To; FVector At = FVector::ZeroVector, Extent = FVector(-1); bool bAt = false; };
 
  struct FPlan
  {

@@ -90,6 +90,7 @@ struct FS47TripoNpcs::FState
   TWeakObjectPtr<USceneComponent> RigRoot;
   bool bSeated = false; // the figure is a seated one (roles.json): it sits wherever it is put
   double SeatLowerCm = 0; // a seated one: how far the rig goes down to have its hips where the bake had them
+  bool bSaidSeated = false; // Earl: where his body ended up was logged for this spell in the chair
  };
  TArray<FSlot> Slots;
  TWeakObjectPtr<UStaticMeshComponent> Radio;
@@ -286,7 +287,8 @@ void FS47TripoNpcs::Update()
     if (bool bDay=false; S47TownDay::Present(TEXT("earl"),bDay)) bOnAir=bDay;
     FVector Seat(8022.8,Floor+.585-.5741413869501052,2037.55);double Turn=-PI/2;
     // TOWN-REMODEL-20261118: in the rebuilt station his chair is where its contract has it (air_seat), turned to what it faces.
-    if(FVector At,Face;S47TownRemodel::Point(TEXT("radio"),TEXT("air_seat"),At,&Face)){Seat.X=At.X;Seat.Z=At.Z;Turn=FMath::Atan2(Face.X-At.X,Face.Z-At.Z);}
+    // (its floor too, the control room's own, not the old studio door proxy's: the same height today, but the old studio's no longer)
+    if(FVector At,Face;S47TownRemodel::Point(TEXT("radio"),TEXT("air_seat"),At,&Face)){Seat=FVector(At.X,At.Y+.585-.5741413869501052,At.Z);Turn=FMath::Atan2(Face.X-At.X,Face.Z-At.Z);}
     Place(Slot,Seat,S47Three::Euler(0,Turn,0),TownGroup.Shown() && bOnAir);
    }
   }
@@ -406,6 +408,26 @@ void FS47TripoNpcs::Update()
   const bool bSit = Slot.bSeated || (S47TownDay::SitNow(Slot.Role, Sit) && Sit > .5);
   if (bSit && Slot.Rig->Clips->Has(ES47Clip::Sit)) Clip.Stand = ES47Clip::Sit;
   Slot.Rig->PlayClips(Clip);
+ }
+ // TOWN-REMODEL-20261119: once each time Earl is put in his chair on the air, where his drawn body really is (the rig, else the bake)
+ // and what would keep it from the picture, so a tour's log says whether an empty chair is the body or the camera.
+ for (auto& Slot : State->Slots)
+ {
+  if (Slot.Role != TEXT("earl")) continue;
+  UStaticMeshComponent* C = Slot.Mesh.Get(); if (!C) break;
+  const bool bOn = bPlay && Slot.bBound && C->GetVisibleFlag();
+  if (bOn && !Slot.bSaidSeated)
+  {
+   USceneComponent* Body = Slot.Rig && Slot.Rig->Mesh.IsValid() ? static_cast<USceneComponent*>(Slot.Rig->Mesh.Get()) : C;
+   const USceneComponent* Parent = Body->GetAttachParent();
+   const FVector At = S47Three::ToThree(Body->GetComponentLocation());
+   FVector Chair = FVector::ZeroVector; const bool bRemodel = S47TownRemodel::Point(TEXT("radio"), TEXT("air_seat"), Chair);
+   UE_LOG(LogS47TripoNpcs, Display, TEXT("S47: Earl's body in the chair: %s at %.2f %.2f %.2f (%s, %.2f m from air_seat), visible %d, hidden in game %d, parent %s visible %d hidden %d"),
+    *Body->GetName(), At.X, At.Y, At.Z, bRemodel ? TEXT("rebuilt station") : TEXT("old studio"), bRemodel ? FVector::Dist2D(FVector(At.X, At.Z, 0), FVector(Chair.X, Chair.Z, 0)) : -1.,
+    Body->IsVisible() ? 1 : 0, Body->bHiddenInGame ? 1 : 0, Parent ? *Parent->GetName() : TEXT("none"), Parent && Parent->IsVisible() ? 1 : 0, Parent && Parent->bHiddenInGame ? 1 : 0);
+  }
+  Slot.bSaidSeated = bOn;
+  break;
  }
  if (UStaticMeshComponent* Radio = State->Radio.Get())
  {
