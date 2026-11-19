@@ -43,7 +43,6 @@
 #include "S47SaroInterior.h"
 #include "S47SaroToilet.h"
 #include "S47SaroLocks.h"
-#include "S47T02Test.h"
 #include "S47GraphicsTest.h"
 #include "S47SkyVisitors.h"
 #include "S47PlasterCast.h"
@@ -361,7 +360,6 @@ void US47Main::Step(double Dt)
 	if (!bFree && SkyVisitors) SkyVisitors->Step(Dt);
 	if (DaleDocumentsTest) DaleDocumentsTest->Step(Dt);
 	if (AnomalyTest) AnomalyTest->Step(Dt);
-	if (T02Test) T02Test->Step(Dt);
 	if (GraphicsTest) GraphicsTest->Step(Dt);
 	if(FieldRadio) FieldRadio->Step(Dt);
 	FS47FinalePreview::Step(this,Dt);

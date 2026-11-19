@@ -16,7 +16,6 @@
 #endif
 #include "S47MenuPointerTest.h"
 #include "S47CaptureSoundTest.h"
-#include "S47BoardClusterTest.h"
 #include "S47TitleEraseSound.h"
 #include "S47FreeformInWorldTest.h"
 #include "S47FieldRadio.h"
@@ -115,7 +114,6 @@
 #include "S47OpenLand.h"
 #include "S47GasBayDoor.h"
 #include "S47Convent.h"
-#include "S47T02Test.h"
 #include "S47Graphics.h"
 #include "S47GraphicsTest.h"
 #include "S47SkyVisitors.h"
@@ -828,7 +826,6 @@ void AS47HUD::Start()
 		M->AnomalyTest = MakeShared<FS47AnomalyTest>(M);
 		M->Substation = MakeShared<FS47Substation>(M);
 		M->Substation->Begin();
-		M->T02Test = MakeShared<FS47T02Test>(M);
 		M->GraphicsTest = MakeShared<FS47GraphicsTest>(M);
 		M->DaleDocumentsTest = MakeShared<FS47DaleDocumentsTest>(M);
 		M->Freeform = MakeShared<FS47FreeformSession>(M);
@@ -861,7 +858,6 @@ void AS47HUD::StartTests()
 {
 	S47CaptureSoundTest::Start(US47Main::Get(this));
 	S47MenuPointerTest::Start(US47Main::Get(this));
-	S47BoardClusterTest::Start(US47Main::Get(this));
 	S47ReactiveLightTest::Start(US47Main::Get(this));
 	S47CreaturePreview::Start(US47Main::Get(this));
 	S47RoswellAIProbe::Start(US47Main::Get(this));

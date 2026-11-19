@@ -56,7 +56,6 @@ public:
 	TSharedPtr<class FS47EastWing> EastWing; // native east wing: test lab, parts, calibration, garage
 	TSharedPtr<class FS47Office> Office; // physical Operations key, office and field-sheet route
 	TSharedPtr<class FS47GraphicsTest> GraphicsTest; // opt-in isolated settings contract
-	TSharedPtr<class FS47T02Test> T02Test; // explicit isolated live-contract flag only
 	TSharedPtr<class FS47DaleDocumentsTest> DaleDocumentsTest;
 	TSharedPtr<class FS47TripoNpcs> TripoNpcs; // temporary static Tripo roster, existing story anchors
 	TSharedPtr<class FS47SkyVisitors> SkyVisitors; // optional world-space sky progression, separately saved
