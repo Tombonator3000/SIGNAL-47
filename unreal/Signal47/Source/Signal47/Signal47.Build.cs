@@ -7,6 +7,8 @@ public class Signal47 : ModuleRules
 		PCHUsage = PCHUsageMode.UseExplicitOrSharedPCHs;
 		PublicDependencyModuleNames.AddRange(new string[] { "Core", "CoreUObject", "Engine", "InputCore", "Json", "Slate", "SlateCore" });
 		PrivateDependencyModuleNames.AddRange(new string[] { "Slate", "SlateCore", "RHI", "ApplicationCore", "JsonUtilities", "UMG", "RenderCore", "ImageWrapper", "AudioMixer", "MoviePlayer", "HairStrandsCore", "AnimGraphRuntime", "Niagara", "PhysicsCore" }); // D46: the trip camera reads its body setup
+		// AUDIO-SIZE-20261119: the long media are Ogg Vorbis, decoded by S47Media with the engine's own libvorbisfile
+		AddEngineThirdPartyPrivateStaticDependencies(Target, "UEOgg", "Vorbis", "VorbisFile");
 		// Opt-in developer finale capture; ordinary screenshots retain their existing path.
 		PrivateDependencyModuleNames.Add("ImageWriteQueue");
 		if (Target.bBuildEditor)

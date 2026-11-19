@@ -8,6 +8,13 @@ python3 "$(dirname "$P")/Scripts/unreal_guard.py" require-idle
 mkdir -p "$(dirname "$P")/Saved/Logs"
 # Field notebook art lives in git-ignored Content/WebData/art; stage it so every package carries it (flat fallback if this fails).
 python3 "$(dirname "$P")/Tools/webexport/fieldnotebook_art.py" || echo "package-linux: fieldnotebook art not staged; notebook falls back to its flat drawing" >&2
+# AUDIO-SIZE-20261119: the long media (score, stems, records) as Ogg Vorbis, their PCM put aside where it is not staged
+# (Tools/music/media_ogg.py). S47_MEDIA_PCM=1 packages the PCM instead (the stashed WAVEs back, the Ogg files removed).
+if [[ "${S47_MEDIA_PCM:-0}" == 1 ]]; then
+  python3 "$(dirname "$P")/Tools/music/media_ogg.py" restore
+else
+  python3 "$(dirname "$P")/Tools/music/media_ogg.py" encode --stash || { echo "package-linux: media_ogg.py failed; package rejected" >&2; exit 1; }
+fi
 BUILD_LOG=$(mktemp "$(dirname "$P")/Saved/Logs/package-linux.XXXXXXXX.log")
 # UE 5.8's Zen oplog staging can stall after a recook. Cook loose packages for the
 # normal IoStore container writer instead; this does not change the shipped renderer.
