@@ -1,55 +1,38 @@
 ---
 name: agentskift-laerdom
-description: Lærdom fra lange agentskift med flettemanus, Unreal-bygg og spillprøver (SIGNAL / 47, november 2026). Bruk før og under et skift med mange agenter og grener, når en flettegruppe feiler, når en prøve henger eller er ustabil, før import/levering, og når noe forsvinner. Triggers: flettekø, mergegate, batch, revert, prøve henger, flaky test, import, levering, lydfiler borte, nattskift.
+description: Lær av feil og planlegg neste trygge forsøk i SIGNAL / 47. Bruk før risikofylte agentskift, fletting, Unreal-prøver, import, levering eller opprydding, og når en feil gjentar seg eller en jobb henger.
 ---
 
 # Lærdom fra agentskift
 
-Hver regel kommer fra en faktisk feil. Les «Før skiftet» og «Flettekøen» først; resten når situasjonen oppstår. Legg til nye punkter nederst med dato når noe går galt igjen.
+Gjør et feilfunn om til en bedre neste beslutning. Les gjeldende prosjektregler, oppgavelogg og kilde før du bruker en historisk løsning. Bruk [prosjekterfaringene](references/signal47.md) for den aktuelle typen jobb.
 
-## Før skiftet
+## Før en risikofylt jobb
 
-- Start alle agenter med arbeidsmappen inne i repoet. Worktree-opprettelse feiler ellers («not in a git repository»). Har du `cd`-et ut, gå tilbake først.
-- Høyst fire arbeidskopier totalt (hovedkopi + tre). Fire parallelle agenter med worktree er fem kopier og spiser 20 GB; vent heller.
-- Sperre mot hvile med sluttid; forleng den hvis skiftet varer lenger enn planlagt.
-- Når brukeren spiller: ingen motorjobber. Agenter skriver kode og syntakssjekker. Prøver som bruker musepeker, fokus eller vindu feiler når brukeren bruker PC-en samtidig (fokustap åpner pause, OS-pekeren tar hover fra en knapp).
+1. Finn riktig arbeidskopi, eier, forventet commit eller bygg, nødvendig inngangstilstand og relevant prøve. Følg prosjektets grenser for arbeidskopier, disk og motorjobber. La en pågående spilleøkt eller leveranse beholde ressursene sine.
+2. Velg inntil tre relevante risikoer fra tidligere arbeid. Før hver som **risiko → tidlig signal → billig kontroll → handling ved utslag**. Knytt kontrollen til det steget den kan beskytte. Bruk den allerede planlagte raske prøven når den dekker samme risiko.
+3. Flett i avhengighetsrekkefølge. Sammenlign forventet commit med faktisk grenref ved oppstart og omstart. Ved gruppefletting skal forhåndsprøven bygge videre på resultatet etter hver gren. Prosjektnotatet viser hva dagens skript sjekker.
+4. Hold hovedkopiens HEAD og eier stabile mens flettemanuset kjører. Før import eller pakking, bekreft at kilder og importør hører til samme revisjon, at nødvendige filer er beskyttet, og at planlagt tilbakebygg er tilgjengelig.
 
-## Flettekøen
+## Når noe feiler
 
-- **Commit aldri i hovedkopien mens flettemanuset tester.** Manuset tilbakestiller bare hvis HEAD fortsatt er flettecommiten. En commit oppå en feilende gruppe gjør at gruppen blir liggende, og alle senere grupper arver feilen (16. nov: fire grupper feilet på samme test).
-- Grupper på 4–5 grener; stopp ved første feil; les FAIL-linjene før du kjører igjen. Én feilende selvtest i arbeidsgrenen gjør hver gruppe rød.
-- **Reverter du en flettecommit, må du «reverte revertet» før grenene kan flettes igjen** (ellers ser git dem som flettet). Lag en egen gren med `git revert <revert-sha>` og flett den først. Rekkefølgen betyr noe: gjeninnfør det grenene bygger på før grenene selv, ellers får du falske konflikter.
-- Grener som bygger på hverandre (meny → INVASION) kan ikke flettes før grunnlaget er inne. Planlegg rekkefølgen etter avhengigheter, ikke etter når agentene ble ferdige.
-- **Rediger aldri et køskript som kjører** (bash leser fila mens den går). Skriv et nytt som venter på det gamle med `while kill -0 PID`.
-- Vent på PID eller fil, aldri med `pgrep -f "<tekst>"` (treffer seg selv). For spillet: `pidof <binær>`.
-- Et køskript som avsluttes, stopper ikke barneprosessen (gate/editor). Sjekk og vent på den.
-- Integrasjonsgren uten full arbeidskopi: `git merge-tree --write-tree A B` + `git commit-tree` + `git branch -f`. Raskere og sparer disk.
-- En ny tilleggsprøve i manuset må ha egen tidsgrense og skrive PASS/FAIL. En prøve som aldri starter (manglende flagg) henger til tidsavbrudd og tilbakestiller en ellers grønn gruppe.
+1. **Observer.** Noter hva som skulle skje, hva som skjedde og hvor. Behold relevant commit, bygg, inngangstilstand og loggutdrag. Ved stans eller heng, sjekk prosess, barneprosess, lås, gren, HEAD og status før omstart eller gjenoppretting. Bevar arbeid som kan tilhøre andre.
+2. **Formuler og avgrens hypotesen.** Merk årsaken *mistenkt* eller *bekreftet*. Skill produktfeil, prøvefeil, verktøy-/miljøfeil og feil inngangstilstand. Sammenlign en relevant bestått og feilet kjøring hvis det finnes. Velg det minste forsøket som kan skille hypotesene.
+3. **Rett den bekreftede årsaken.** Innenfor oppdraget, endre ett relevant ledd og prøv berørt inngang på nytt. Samme feilsignal etter et nytt forsøk taler for å revurdere hypotesen. Gjenta bare når det er en konkret grunn, som endret fase, input eller gyldig prøvebetingelse. Avslutt med hva som faktisk er rettet og hva som gjenstår å avklare.
+4. **Verifiser utfallet.** Bruk samme forhold som utløste feilen og en vanlig rute der det er relevant. Før PASS, FAIL eller UNVERIFIED for den faktiske prøven, med revisjon og kort bevis. Git- og pakkekontroll kan verifisere verktøyleddet. Spilleropplevelse krever relevant spillprøve. Uavhengig arbeid kan fortsette mens en bestemt prøve venter.
+5. **Gjør erfaringen tilgjengelig.** Legg hendelsen én gang i prosjektets eksisterende historikk. Bruk mønsteret nedenfor. Oppdater gjeldende oppgave hvis den har en åpen kontroll. Innarbeid et varig, gjenbrukbart grep i skillens prosjektreferanse eller i verktøyet som eier kontrollen. Bruk det samme hendelsesbeviset som lenke.
 
-## Import og levering
+```text
+Dato, jobb, revisjon eller bygg:
+Observasjon og forventet resultat:
+Mistenkt eller bekreftet årsak og bevis:
+Rettet eller neste minste prøve:
+Ny kontroll, faktisk utfall og det som gjenstår:
+Ved neste lignende jobb: risiko → signal → kontroll → handling
+```
 
-- **Importer etter flettingen, ikke før.** Et importskript i hovedkopien som ikke matcher den nye eksporten feiler (KeyError på ny del).
-- En import eller et byggesteg som tømmer en mappe skal ha en eksplisitt beholdliste. Sjekk hva den sletter før du kjører den (15. nov: full lydimport slettet 22 genererte lydfiler, blant dem kulydene; leveringene etter manglet dem).
-- Når noe mangler i en levering: sammenlign pakkenes innhold (`UnrealPak <pak> -List | grep`) mot forrige levering. Hent filer tilbake med `-Extract`; på Linux bygger UnrealPak en sti med `\` — lag en symlenke med det bokstavelige navnet `<mappe>\<pak>` ved siden av.
-- Leveringsskript med faste navn (testprofiler i /tmp, d74-…) kolliderer med forrige levering. Bruk leveringens eget navn.
-- En leveringstjeneste som venter på køen bør sjekke at hovedkopien er ren og at ingen gate kjører før den fryser HEAD.
+## Når en regel bør bli en kontroll
 
-## Prøver som er ustabile
+Automatiser billige, stabile kontroller som forventet commit, kumulativ flettekonflikt, entydig prøveprofil og obligatorisk pakkeinnhold når de gir verdi i gjentatte jobber. Legg kontrollen hos verktøyet som eier steget. Bevis at den fanger et kjent feiltilfelle og slipper gjennom en gyldig kjøring. Følg prosjektets arbeidsdeling for tunge prøver. Håndtering av installasjon, gjenoppretting og sletting følger gjeldende prosjektregler og kjent eierskap.
 
-- Les loggen fra en feilende og en bestått kjøring side om side før du endrer noe. Se etter lange bilder («frame over 100 ms»), lydklokkedrift og fokus/pekerhendelser.
-- Spillmekanikk som pauser ved tidsavvik (båndopptaker) må prøven håndtere som en spiller (trykke PLAY), ikke tolke som slutt.
-- Pekerklikk i Slate krever hover og capture når knappen slippes; hold pekeren på plass til klikket er levert.
-- Når du endrer en regel (kulyd 420 → 200 m), søk etter alle selvtester som måler den gamle verdien før fletting.
-- Gangsteg og annen bevegelse regnet som fart × Dt hopper ved hakk; begrens Dt. Prøver som venter på tid i stedet for tilstand blir ustabile når Dt begrenses.
-
-## Spillprøver med brukeren
-
-- Skriv funnene i en notatfil mens brukeren spiller; ett nummer per funn. Les spillets egen logg før du svarer på «hvorfor skjedde X».
-- Alt som sender spilleren ut skal ha melding, NOW-linje og kartmerke. Når et oppdrag går videre, må gamle merker hakes av.
-- Planlagte oppdrag eier sine steder; tilfeldige hendelser skal ikke velge dem mens oppdraget er aktivt.
-- Utløsere som er for smale (bare to utsiktspunkter) oppleves som «ingenting skjer». Gi en tanke som peker videre etter en stund.
-- Ekte vindusåpninger trengs for scener som skjer «i vinduet»; malte vinduer på en modell er ikke nok.
-
-## Etter en feil
-
-Skriv punktet her (kort: hva skjedde, regelen) og i prosjektets lærdomsfil. Si fra til brukeren at det var din feil når det var det, og hva som er rettet.
+For en generell arbeidsflyt på andre prosjekter, bruk [bibliotekets agentskift-laerdom](https://github.com/Tombonator3000/prosjektbibliotek/tree/main/skills/agentskift-laerdom). Prosjektets konkrete hendelser, verktøy og forutsetninger ligger i [prosjekterfaringene](references/signal47.md).
