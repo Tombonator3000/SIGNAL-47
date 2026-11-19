@@ -78,8 +78,8 @@ static TAutoConsoleVariable<float> CVarTownRemodelHaze(TEXT("s47.TownRemodelHaze
  TEXT("TOWN-LOOK2-20261119: the night's thin ground haze round each rebuilt building, times this (0: none; read when it stands for 0)."));
 static TAutoConsoleVariable<int32> CVarTownRemodelExposure(TEXT("s47.TownRemodelExposure"), 1,
  TEXT("TOWN-LOOK2-20261119: 1 (default) each rebuilt building's rooms get their own exposure (Config/TownRemodel/_look.json exposure; exposure only, no grade); 0 none. Read when it stands."));
-static TAutoConsoleVariable<float> CVarTownRemodelShadowNear(TEXT("s47.TownRemodelShadowNear"), 14.f,
- TEXT("TOWN-LOOK2-20261119: a rebuilt building's room lights cast shadows only with the player within this many metres of it (0: always)."));
+static TAutoConsoleVariable<float> CVarTownRemodelShadowNear(TEXT("s47.TownRemodelShadowNear"), 4.f,
+ TEXT("TOWN-LOOK2-20261119: a rebuilt building's room lights cast shadows only with the player within this many metres of it (inside, at a door or a window; 0: always). Measured 19 Nov: the sheriff's six from the street at noon cost 1.2 ms."));
 static TAutoConsoleVariable<int32> CVarTownRemodelGround(TEXT("s47.TownRemodelGround"), 1,
  TEXT("TOWN-LOOK2-20261119: 1 (default) the rebuilt buildings stand in a strip of the town's gravel and the street lot is moved under the new front; 0 as before. Read when a building stands."));
 
