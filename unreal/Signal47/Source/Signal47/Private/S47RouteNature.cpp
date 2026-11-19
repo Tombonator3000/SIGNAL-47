@@ -42,7 +42,6 @@ namespace
  };
  const FCut* CutOf(const TCHAR* Name)
  {
-  if(FParse::Param(FCommandLine::Get(),TEXT("S47RocksAsAuthored")))return nullptr;
   for(const FCut& C:Cuts)if(*C.Name&&FCString::Strcmp(C.Name,Name)==0)return &C;
   return nullptr;
  }

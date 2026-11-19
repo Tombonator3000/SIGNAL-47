@@ -65,7 +65,7 @@ FVector S47SkyDir(double Az, double El)
 
 double S47CalicheVisualWeight(const FVector& EyeThree)
 {
-	static const bool bLegacy = FParse::Param(FCommandLine::Get(), TEXT("S47LegacyCalicheConcept")) || FParse::Param(FCommandLine::Get(), TEXT("S47LegacyCalicheStreet")) || FParse::Param(FCommandLine::Get(), TEXT("S47PropsOff"));
+	static const bool bLegacy = FParse::Param(FCommandLine::Get(), TEXT("S47LegacyCalicheStreet")) || FParse::Param(FCommandLine::Get(), TEXT("S47PropsOff"));
 	if (bLegacy) return 0;
 	const double D = FVector2D(EyeThree.X - 8000, EyeThree.Z - 2050).Size();
 	// Nature extends through the town outskirts. Keep its authored escarpments

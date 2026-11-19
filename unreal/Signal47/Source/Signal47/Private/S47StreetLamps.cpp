@@ -338,7 +338,6 @@ namespace
  // prepare_cpu.py); without it the old posts stay.
  bool Yard(AS47Web* W, UStaticMesh* PoleMesh, UStaticMesh* ArmMesh, UStaticMesh* HeadMesh, TArray<FLamp>& Out)
  {
-  if (FParse::Param(FCommandLine::Get(), TEXT("S47YardLampsOld"))) return false;
   struct FPost { double X, Z, Turn; };
   static const FPost Posts[] = { { 11.25, 1.6, PI }, { 11.25, -6.0, PI }, { 7.75, -9.2, 0 }, { 6.85, 11.6, 0 } };
   constexpr double OldHeight = 4.4;
@@ -390,7 +389,6 @@ namespace
  // Git; prepare_cpu.py for g470); without it the old lamps stay.
  bool MotelLot(AS47Web* W, UStaticMesh* PoleMesh, UStaticMesh* ArmMesh, UStaticMesh* HeadMesh, TArray<FLamp>& Out)
  {
-  if (FParse::Param(FCommandLine::Get(), TEXT("S47MotelLampsOld"))) return false;
   static const double Zs[] = { 18., 47. };
   constexpr double PoleX = -28.4, OldHeight = 6.6;
   const int32 Parent = W->Handle(TEXT("world.motel.group"));
@@ -520,7 +518,6 @@ namespace
  }
  bool Field(AS47Web* W, UStaticMesh* PoleMesh, UStaticMesh* ArmMesh, UStaticMesh* HeadMesh, TArray<FLamp>& Out)
  {
-  if (FParse::Param(FCommandLine::Get(), TEXT("S47ArrayLampsOld"))) return false;
   // after Highway, which cut its own poles from the same batch: what is drawn now is that copy, with CPU data
   UStaticMeshComponent* Batch = NodeMesh(W, 35, 26);
   const int32 Parent = W->Handle(TEXT("ext.group"));

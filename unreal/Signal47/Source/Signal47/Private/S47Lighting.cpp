@@ -85,12 +85,10 @@ namespace
 		}
 		else UE_LOG(LogTemp, Warning, TEXT("S47: graphics CVar missing: %s"), Name);
 	}
-	// Diagnostic A/B uses the previous night fill with identical geometry and materials.
-	bool PreviousNight() { return FParse::Param(FCommandLine::Get(), TEXT("S47PreviousNight")); }
 	float NightBase() { return FMath::Max(0.f, CvNightBase.GetValueOnGameThread()) * float(FMath::Clamp(FS47Sky::InvasionLift, 1.0, 12.0)); } // INVASION-20261116
 	// INVASION-HUD-20261116: Freeform's milder night minimum on the moon's lights only (FS47Sky::FreeformLift); INVASION's lift rules while it runs
 	float MoonFloor() { return FS47Sky::InvasionLift > 1.0 ? 1.f : float(FMath::Clamp(FS47Sky::FreeformLift, 1.0, FS47Sky::FreeMostLift)); }
-	float NightSkyIntensity(float Dawn) { return FMath::Lerp(PreviousNight() ? 0.18f : 0.055f * NightBase(), 1.98f, FMath::Clamp(Dawn, 0.f, 1.f)); }
+	float NightSkyIntensity(float Dawn) { return FMath::Lerp(0.055f * NightBase(), 1.98f, FMath::Clamp(Dawn, 0.f, 1.f)); }
 }
 
 void AS47Web::LoadLookdevEnvironment()
@@ -143,7 +141,7 @@ void AS47Web::LoadLookdevEnvironment()
 
 float AS47Web::LookdevEnvironmentWeight() const
 {
-	if (!bLookdevEnvironment || PreviousNight() || CurrentArea != TEXT("saro")) return 0;
+	if (!bLookdevEnvironment || CurrentArea != TEXT("saro")) return 0;
 	// Motel exterior shares SARO's scene; do not spread this small lens/air adjustment
 	// along the whole highway, into Caliche, or into the finale's atmosphere.
 	const FVector At = S47Three::ToThree(Eye);
@@ -377,7 +375,7 @@ void AS47Web::BuildNativeLighting()
 	SetLightingQuality(TEXT("high"));
 	UpdateNativeFog();
 	UE_LOG(LogTemp, Display, TEXT("S47: native lighting, %d lamp slots, Lumen (hardware when available), fixed exposure, no material floods or hemisphere"), PoolLights.Num());
-	UE_LOG(LogTemp, Display, TEXT("S47: night contrast previous=%d sky=%.3f moon=%.3f indirect=%.2f; direct lamp pools unchanged"), PreviousNight(), NightSkyIntensity(0.f), PreviousNight() ? 0.16f : 0.055f, PreviousNight() ? 1.f : 0.52f);
+	UE_LOG(LogTemp, Display, TEXT("S47: night contrast sky=%.3f moon=%.3f indirect=%.2f; direct lamp pools unchanged"), NightSkyIntensity(0.f), 0.055f, 0.52f);
 }
 
 void AS47Web::SetLightingQuality(const FString& Quality)
@@ -793,7 +791,7 @@ void AS47Web::UpdateNativeLighting()
 	// PostProcess.IndirectLightingIntensity only scales precomputed GI in this UE version.
 	// Lower bounce at night without dimming the actual lamp, screen or flashlight pools;
 	// return to the existing daylight response along the world's dawn curve.
-	const float Indirect = (PreviousNight() ? 1.f : FMath::Lerp(0.52f, 1.f, FMath::Clamp(SkyDawn, 0.f, 1.f))) * Look.IndirectGain;
+	const float Indirect = FMath::Lerp(0.52f, 1.f, FMath::Clamp(SkyDawn, 0.f, 1.f)) * Look.IndirectGain;
 	auto Bounce = [Indirect](ULightComponent* Light) { if (Light) Light->SetIndirectLightingIntensity(Indirect); };
 	for (FPoolLight& P : PoolLights) Bounce(P.Light.Get());
 	for (FFixtureLight& P : FixtureLights) Bounce(P.Light.Get());
@@ -824,7 +822,7 @@ void AS47Web::UpdateNativeLighting()
 	{
 		// Keep each area's original moon direction; the sun is driven by the living sky above.
 		// MOON-20261108: the moon's phase and height (SkyMoon, 1 at a half moon: the night as approved).
-		const float LocalMoon = SkyMoon * FMath::Lerp(PreviousNight() ? 0.16f : 0.055f * NightBase() * MoonFloor(), 0.24f, float(S47CalicheVisualWeight(HighwayMapEye(S47Three::ToThree(Eye)))));
+		const float LocalMoon = SkyMoon * FMath::Lerp(0.055f * NightBase() * MoonFloor(), 0.24f, float(S47CalicheVisualWeight(HighwayMapEye(S47Three::ToThree(Eye)))));
 		// Lightning keeps its authored brightness; only the moon baseline receives the gain.
 		const float MoonOwn = LocalMoon * (1.f - SkyDawn) * Look.MoonGain + SkyFlash * 0.8f;
 		Moon->SetIntensity(R.Base > 0 ? (MoonOwn + TwilightEach) * FinaleLight : 0.f);
@@ -833,7 +831,7 @@ void AS47Web::UpdateNativeLighting()
 		// The glow's share of the light: its colour by that share, and its direction once it is most of it. The turn back to the moon's own is
 		// made while the glow fades out, and it is the moon's own again, exactly, from 19:30. Turned only when it moves, which keeps the shadow cache.
 		const float Share = TwilightEach > 0.f ? TwilightEach / FMath::Max(MoonOwn + TwilightEach, 1e-6f) : 0.f;
-		const FLinearColor Own = PreviousNight() ? R.Color : MoonBlue;
+		const FLinearColor Own = MoonBlue;
 		Moon->SetLightColor(Share > 0.f ? Own * (1.f - Share) + DuskGlow * Share : Own);
 		const FQuat Want = Share > 0.f ? FQuat::Slerp(R.Rest, GlowRot, FMath::SmoothStep(.3f, .85f, Share)) : R.Rest;
 		if (Moon->GetComponentQuat().AngularDistance(Want) > FMath::DegreesToRadians(.05f) || (Share <= 0.f && !Moon->GetComponentQuat().Equals(R.Rest, 1e-6f)))

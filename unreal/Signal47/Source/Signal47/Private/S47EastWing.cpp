@@ -82,7 +82,6 @@ void FS47EastWing::Init()
 {
  if(bBuilt||!M||!M->Web||!M->Web->IsLoaded()||!M->World)return;
  if(FParse::Param(FCommandLine::Get(),TEXT("S47EastWingDump")))Dump();
- if(FParse::Param(FCommandLine::Get(),TEXT("S47EastWingOld")))return; // developer comparison: keep the exported wing
  if(!Retire()){UE_LOG(LogS47EastWing,Error,TEXT("S47: east wing: exported shell not found exactly; original retained"));bBuilt=true;return;}
  if(FS47SaroSite* Site=M->Web->Site())Site->ReplaceWing(); // the earlier native facade yields to this building
  RelocateAccessDressing();Build();PropsHelper=MakeUnique<FS47EastWingProps>();PropsHelper->Build(M,Parts);bBuilt=true;
