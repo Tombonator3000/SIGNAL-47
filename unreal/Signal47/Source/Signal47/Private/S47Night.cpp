@@ -10,13 +10,10 @@
 #include "S47HighwayUfo.h"
 // main.ts: the night's layer (the seen log, the curve, the night's events, the calls, the glimpses,
 // the flashlight, the album), in the order main.ts builds and steps them
-#include "S47Spine.h"
 #include "S47Horror.h"
 #include "S47MotelV2.h"
 #include "S47Evening.h"
 #include "S47Keys.h"
-#include "S47StationTaken.h"
-#include "S47Chapter3.h"
 #include "S47TownLayer.h"
 #include "S47NinthModel.h"
 #include "S47Town.h"
@@ -32,11 +29,8 @@
 #include "S47Ambience.h"
 #include "S47Audio.h"
 #include "S47Calls.h"
-#include "S47Chapter1.h"
 #include "S47Anomaly.h"
 #include "S47AnomalyWorld.h"
-#include "S47Chapter2.h"
-#include "S47Chapter5.h"
 #include "S47Curve.h"
 #include "S47FieldCamera.h"
 #include "S47FilmFace.h"
@@ -296,12 +290,10 @@ void US47Night::Init(US47Main* InM)
 		F.Left = [Self] { return Self.IsValid() ? Self->Album->Left() : 0; };
 		F.Expose = [Self] { if (Self.IsValid()) Self->Album->Expose(); };
 		if (M->PhotoLab) M->PhotoLab->Free = F; // the camera in hand (FS47PhotoLab)
-		if (US47Chapter1* Ch1 = M->Story ? Cast<US47Chapter1>(M->Story->Chapter(TEXT("ch1"))) : nullptr) Ch1->Free = F; // (Story's chapter one, while it exists)
 	}
 	if (AS47Story* Host = M->Story)
 	{
 		// chapter two: Ward's second call waits while one of the night's things is going
-		if (US47Chapter2* Ch2 = Cast<US47Chapter2>(Host->Chapter(TEXT("ch2")))) Ch2->Quiet = [Self] { return !Self.IsValid() || (!Self->OneAtATime() && !(Self->M->Audio && Self->M->Audio->PhonePlaying())); };
 	}
 	// the kit's line for the camera (core/album.ts rollText)
 	if (M->Flow) M->Flow->RollText = [Self] { return Self.IsValid() ? (Self->M->IsFreeform() ? FString::Printf(TEXT("%d free frames available"),Self->Album->Left()) : FS47Album::RollText(Self->Album->Left())) : FString(); };
@@ -453,7 +445,6 @@ FString US47Night::SurfaceAt() const
 
 bool US47Night::OneAtATime() const
 {
-	if (M && M->Spine && M->Spine->Protected()) return true;
 	if (M && M->Horror && M->Horror->Busy()) return true;
 	if (M && M->Evening && M->Evening->MealBusy()) return true;
 	if (M && M->AnomalyWorld && M->AnomalyWorld->Busy()) return true;
@@ -490,7 +481,7 @@ void US47Night::CurveStep(double Dt, bool bModal)
 	FS47CurveIn In;
 	In.Chapter = Ph; In.Clock = Clock(); In.bEveningTimeline = M->Story && M->Story->bEveningTimeline;
 	// nothing during a cinematic, a panel, a call, Nora's room, or the diner and its map in chapter five
-	In.bHeld = (M->Spine && M->Spine->Protected()) || bModal || Cinematic() || (M->Audio && M->Audio->PhonePlaying()) || Area() == TEXT("room6") || (Ph == TEXT("ch5") && bInDiner);
+	In.bHeld = bModal || Cinematic() || (M->Audio && M->Audio->PhonePlaying()) || Area() == TEXT("room6") || (Ph == TEXT("ch5") && bInDiner);
 	In.bExposed = Driving() || M->Space == TEXT("yard");
 	In.bBusy = OneAtATime();
 	In.bPeaking = Is(Hooks.AbductionBusy) || Is(Hooks.RoofStepsBusy) || Is(Hooks.RoadsideSilent) || FaceQuiet > 0 || Is(Hooks.ReelTapeBusy) || Is(Hooks.SaroDarkBusy)
@@ -707,8 +698,7 @@ TOptional<FVector> US47Night::EventAt(const FString& What) const
 bool US47Night::Regular() const
 {
 	// !!ch5.s.regular
-	const US47Chapter5* C5 = M->Story ? Cast<US47Chapter5>(M->Story->Chapter(TEXT("ch5"))) : nullptr;
-	return C5 && C5->S.bRegular;
+	return false; // (chapter five is gone, G2-20261119)
 }
 
 double US47Night::EventRange(const FString& What, double Else)
@@ -928,7 +918,6 @@ void US47Night::Restore(const S47J::FObj& State)
 	// recWalk.reset(); stationTaken.reset() (chapter three's), as main.ts has them before abduction.restore:
 	// the walk gives back the one standing it has before the time away makes its figures again
 	if (M->SaroNight && M->SaroNight->RecWalk.IsValid()) M->SaroNight->RecWalk->Reset();
-	if (US47Chapter3* C3 = M->Story ? Cast<US47Chapter3>(M->Story->Chapter(TEXT("ch3"))) : nullptr) if (C3->StationTaken) C3->StationTaken->Reset();
 	// truckTaken.reset, the odometer, abduction.restore, truckB.reset, starHole.reset (S47Away: before the
 	// thread's reset, which counts the times away)
 	if (M->Away) M->Away->Restore(State);

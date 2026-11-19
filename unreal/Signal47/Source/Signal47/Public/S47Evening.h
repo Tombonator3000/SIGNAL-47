@@ -53,7 +53,6 @@ public:
  void BootstrapTest(const FString& Mode);
  void ControlTest(double Dt);
  void ControlEntranceTest(double Dt);
- void ControlTakeawayTest(double Dt);
  void ControlServiceTest(double Dt);
  void ControlServiceDriveTest(double Dt);
  void ControlNightSequenceTest(double Dt);
@@ -66,12 +65,10 @@ private:
  US47Main* M = nullptr;
  struct FEntranceTest;
  TSharedPtr<FEntranceTest> EntranceTest;
- struct FTakeawayTest;
  struct FServiceTest;
  struct FServiceDriveTest;
  struct FNightSequenceTest;
  TSharedPtr<FNightSequenceTest> NightSequenceTest;
- TSharedPtr<FTakeawayTest> TakeawayTest;
  TSharedPtr<FServiceTest> ServiceTest;
  TSharedPtr<FServiceDriveTest> ServiceDriveTest;
  FS47EveningPack RadioPack;

@@ -14,7 +14,6 @@
 #include "S47Predecessor.h"
 #include "S47FreeformWorld.h"
 #include "S47MessageQueue.h"
-#include "S47Spine.h"
 #include "S47Gamepad.h"
 #include "S47Evening.h"
 #include "S47EveningVisual.h"
@@ -64,7 +63,6 @@
 #include "S47UI.h"
 #include "S47Walker.h"
 #include "S47Web.h"
-#include "S47StoryDrive.h"
 #include "TimerManager.h"
 #include "UnrealClient.h"
 
@@ -248,12 +246,6 @@ void US47World::Init(US47Main* InM)
 	{
 		TruckChoice = [this](const FString& Place) -> FChoice
 		{
-			// STORY-DRIVE-OWN-CAR-20261113: on a Story night's drive the car left on the way is the player's own wagon (Story nights only).
-			if (bCommuteVehicle && M && M->IsFreeform())
-			{
-				FChoice Own;
-				if (FS47StoryDrive::Choice(M, Own.Label, Own.Use)) return Own;
-			}
 			// The two authored transports survive T01's removal of the feeder-trip exception.
 			// Horror still decides the escape; these choices grant no general pre-chapter drive.
 			if (M && M->IsFreeform())
@@ -278,7 +270,7 @@ void US47World::Init(US47Main* InM)
 			const bool NightTransport = M && M->Mode == US47Main::EMode::Play && M->Story && M->Story->NightSequence()
 				&& M->Story->Phase() == ES47Phase::Residual && M->Horror && M->Substation && M->Substation->HasNormalResult()
 				&& !M->Story->FeederOutage() && !bCommuteVehicle && !bDriving && !bBusy && Parked && !Parked->IsPersonalVehicle();
-			if (NightTransport && Place == TEXT("diner") && Area == TEXT("diner") && TruckAt == TEXT("diner") && (M->Horror->SC02Meeting() || M->Horror->SC03Complete() || (M->Spine && M->Spine->Gate(FS47Spine::SC04) == 1)))
+			if (NightTransport && Place == TEXT("diner") && Area == TEXT("diner") && TruckAt == TEXT("diner") && (M->Horror->SC02Meeting() || M->Horror->SC03Complete()))
 			{
 				return { TEXT("Return to SARO"), [this] { DriveBack(); } };
 			}
@@ -290,7 +282,7 @@ void US47World::Init(US47Main* InM)
 			const bool EarlyReferenceTrip = M && M->Story && M->Story->bEveningTimeline && M->Story->Phase() == ES47Phase::Shift && M->Evening && M->Evening->Pack.Flag(TEXT("handover_done"));
 			// the 00:13 feeder trip is ordered whatever phase the signal has moved the night to
 			const bool ServiceTrip = M && M->Evening && M->Evening->ServicePending();
-			const bool PostSC03 = M && ((M->Horror && M->Horror->SC03Complete()) || (M->Spine && M->Spine->Gate(FS47Spine::SC04) == 1));
+			const bool PostSC03 = M && ((M->Horror && M->Horror->SC03Complete()));
 			if (M && M->Story && !M->Story->At(ES47Phase::Ch1) && !EarlyReferenceTrip && !ServiceTrip && !PostSC03)
 			{
 				return { TEXT("Service truck"), [this] { Toast(TEXT("The service truck. Not now: someone has to sit the console tonight."), 3.4f); } };
@@ -313,7 +305,7 @@ void US47World::Init(US47Main* InM)
 		T.Id = TEXT("truck");
 		T.Object = M->Web->Obj(TEXT("yard.objs.truck"));
 		T.Range = 3.2;
-		T.Label = [this] { if (M->Spine) { const FString L = M->Spine->Label(TEXT("truck")); if (!L.IsEmpty()) return L; } return TruckChoice ? TruckChoice(TEXT("saro")).Label : FString(); };
+		T.Label = [this] { return TruckChoice ? TruckChoice(TEXT("saro")).Label : FString(); };
 		T.Use = [this] { if (TruckChoice) TruckChoice(TEXT("saro")).Use(); };
 		T.Examine = [this] { return ServiceDescription(TEXT("saro")); };
 		M->Inter->Add(T);
@@ -2620,7 +2612,7 @@ double US47World::ServiceHeading() const { return S47J::Num(S47J::Obj(ParkedVehi
 bool US47World::PersonalUnlocked() const
 {
  return M && M->Story && M->Story->NightSequence() && !(M->Evening && M->Evening->Opening())
-  && ((M->Horror && M->Horror->SC03Complete()) || (M->Spine && M->Spine->Enabled() && M->Spine->Current()>=3));
+  && ((M->Horror && M->Horror->SC03Complete()));
 }
 S47J::FObj US47World::TransportSave() const
 {
@@ -2691,7 +2683,7 @@ void US47World::VehicleChoices()
     if (!PersonalUnlocked() || M->Mode!=US47Main::EMode::Play || M->bPausedByMenu || bDriving || bBusy || M->ModalOpen() || M->Story->IsCinematic()) return FString();
     if (bPersonal==bPersonalTransport)
     {
-     if(M->Spine){const FString Label=M->Spine->Label(TEXT("truck"));if(!Label.IsEmpty())return Label;}
+     
      const FChoice Choice=TruckChoice?TruckChoice(TruckAt):FChoice();
      if(!Choice.Label.IsEmpty())return Choice.Label;
     }
@@ -2700,7 +2692,7 @@ void US47World::VehicleChoices()
    I.Use=[this,bPersonal]
    {
     if (!SelectTransport(bPersonal)) return;
-    if(M->Spine&&M->Spine->Use(TEXT("truck")))return;
+    
     FChoice Choice=TruckChoice?TruckChoice(TruckAt):FChoice();
     if (Choice.Use) Choice.Use();
    };

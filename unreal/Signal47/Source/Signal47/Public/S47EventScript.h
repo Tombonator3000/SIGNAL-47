@@ -86,7 +86,7 @@ struct FS47Beat
  int32 Tube=-1;                 // N1110: the tube beat's index into the control room's ceiling tubes (2 to 7)
  int32 Next=0;                  // N1110: or, instead of a tube, how many of the next still-working ones go out (1 to 6): {"beat":"tube","next":2}
  // STORY-ON-FREEFORM-01 (step 4), the story-only beats: flag's id and set; start's script or happening; clock's at_least as the
- // night's hour (8 to 32, FS47StoryDirector::ParseFrom; below zero: not given or not HH:MM).
+ // night's hour (8 to 32, S47EventScript::ParseNightHour; below zero: not given or not HH:MM).
  FString Flag,Script,Happening;
  FString Event; // step 6: start's Freeform Director event (director.json), started for the story (FS47FreeformDirector::StartForStory)
  bool bSet=true;
@@ -142,9 +142,17 @@ namespace S47EventScript
  // Freeform's: a story-only beat or condition is refused by name (it plays only from the story store).
  SIGNAL47_API TArray<FString> Lint(const FS47EventScript& S,TArray<FString>* Warnings=nullptr);
  // STORY-ON-FREEFORM-01 (step 4): the story store's (FS47StoryDirector): the same checks, the story-only beats and conditions allowed,
- // and the player's text by FS47StoryDirector::LintStory in place of S47Script::LintText.
+ // and the player's text by S47EventScript::LintStoryText in place of S47Script::LintText.
  SIGNAL47_API TArray<FString> LintStory(const FS47EventScript& S,TArray<FString>* Warnings=nullptr);
  SIGNAL47_API bool StoryOnlyBeat(ES47Beat B);
+ // G2-20261119 (from FS47StoryDirector and FS47StoryScene, removed with Story mode): "HH:MM" to the night's hour (8 to 32; before 08:00
+ // counts as after midnight), a story flag's id (1 to MaxFlagIdLen of a-z, 0-9 and _), the story text's own check (empty when fine),
+ // and whether a scene id is one of the EveningShift pack's.
+ constexpr int32 MaxStoryText=600,MaxFlagIdLen=48;
+ SIGNAL47_API bool ParseNightHour(const FString& Text,double& OutHour);
+ SIGNAL47_API bool ValidFlagId(const FString& Id);
+ SIGNAL47_API TArray<FString> LintStoryText(const FString& Text);
+ SIGNAL47_API bool SceneKnown(const FString& Id);
  SIGNAL47_API bool StoryOnlyCond(const FString& If);
  // {word} by the words; unknown ones are left as written.
  SIGNAL47_API FString Fill(const FString& Text,const TMap<FString,FString>& Words);

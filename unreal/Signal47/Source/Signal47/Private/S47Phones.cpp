@@ -1,7 +1,8 @@
 // main.ts: the phones, the archive and the records (archivePhone, archiveDishes, officePhone, roofSteps,
 // fieldBook, sameThread, looks, the closer look), in the order main.ts builds and steps them
-#include "S47PlayLog.h"
 #include "S47Phones.h"
+#include "S47PlayLog.h"
+#include "S47Chapter.h"
 #include "S47CameraKit.h"
 #include "S47FieldCamera.h"
 #include "S47SaroInterior.h"
@@ -17,7 +18,6 @@
 #include "S47Audio.h"
 #include "S47Canvas.h"
 #include "S47CaseBoard.h"
-#include "S47Chapter2.h"
 #include "S47Curve.h"
 #include "S47DecoderDesk.h"
 #include "S47FieldBook.h"
@@ -52,8 +52,6 @@ namespace
 	/** world/Crossing.ts atMotel */
 	bool AtMotel(const FVector& P) { const S47Geo::FRect& R = S47Geo::MOTEL_RECT(); return P.X >= R.MinX && P.X <= R.MaxX + 1 && P.Z >= R.MinZ - 4 && P.Z <= R.MaxZ + 4; }
 	bool Is(const TFunction<bool()>& F) { return F && F(); }
-	US47Chapter2* Ch2(const US47Main* M) { return M && M->Story ? Cast<US47Chapter2>(M->Story->Chapter(TEXT("ch2"))) : nullptr; }
-	bool AnyRead(const US47Chapter2* C) { return C && (C->S.Read.bOriginal || C->S.Read.bAmended || C->S.Read.bLineage || C->S.Read.bIndex); }
 }
 
 // ---------- boot ----------
@@ -233,15 +231,6 @@ void US47Phones::Init(US47Main* InM)
 	};
 	Ad.RoofNow = [Self] { return Self.IsValid() && Self->RoofSteps->Now(Self->RoofIn(true)); };
 	Archive = MakeShared<FS47ArchivePhone>(Ad);
-	if (US47Chapter2* C2 = Ch2(M))
-	{
-		// ch2.phoneHook: while it rings, the phones answer it; while it is still to come, the wall phone's line is open
-		C2->PhoneHook.Label = [Self] { return Self.IsValid() ? Self->Archive->PhoneLabel() : FString(); };
-		C2->PhoneHook.Use = [Self](const FString& Where) { return Self.IsValid() && Self->Archive->PhoneUse(Where, Self->ArcIn()); };
-		// main.ts ch2.onEnd: the chapter waits for the steps on the roof
-		Ch2End = C2->OnEnd;
-		C2->OnEnd = [Self] { if (Self.IsValid()) Self->Ch2EndWhenQuiet(); };
-	}
 	// game.printerHook: the printer by the rack has a sheet of the archive's phone's in it
 	M->Story->PrinterHook.Label = [Self] { return Self.IsValid() ? Self->Archive->PrinterLabel() : FString(); };
 	M->Story->PrinterHook.Use = [Self] { return Self.IsValid() && Self->Archive->PrinterUse(); };
@@ -275,7 +264,7 @@ void US47Phones::Init(US47Main* InM)
 	H.ArchiveBusy = [Self] { return Self.IsValid() && Self->Archive->Busy(); };
 	H.ArchivePeaking = [Self] { return Self.IsValid() && Self->Archive->Peaking(); };
 	// and chapter two's 47 is the archive's phone until it has come
-	H.ArchiveKeep = [Self] { const US47Chapter2* C2 = Self.IsValid() ? Ch2(Self->M) : nullptr; return C2 && C2->bActive && C2->S.Stage != TEXT("complete") && Self->Archive->Pending(); };
+	H.ArchiveKeep = [] { return false; }; // (chapter two's archive call; the chapters are gone, G2-20261119)
 
 	// ---------- a closer look at what had nothing to say (story/looks.ts) ----------
 	FS47LooksDeps Ld;
@@ -325,16 +314,14 @@ FString US47Phones::ArcWhere() const
 
 FS47ArcIn US47Phones::ArcIn() const
 {
-	const US47Chapter2* C2 = Ch2(M);
-	const bool bOn = Phase() == TEXT("ch2") && C2 && C2->bActive;
+	// (chapter two's records and Ward's call-back are gone, G2-20261119: the archive's call is never on)
 	FS47ArcIn S;
-	S.Stage = bOn ? C2->S.Stage : FString();
-	S.bOk = bOn && (S.Stage == TEXT("records") || S.Stage == TEXT("call-nora")) && !Archive->bOff;
-	S.bRead = AnyRead(C2);
+	S.bOk = false;
+	S.bRead = false;
 	S.bQuiet = !Modal() && !Cinematic() && !(M->Audio && M->Audio->PhonePlaying());
 	// (and the dishes nobody else's: story/dishesFollow.ts has them while a warning's are out)
 	// (nor while Ward's call-back rings at the desk, story/Chapter2.ts)
-	const bool bRinging = C2 && C2->bRinging;
+	const bool bRinging = false;
 	S.bFree = !M->OneAtATime() && !Is(DecoderPlaying) && !Is(CbBusy) && !ArrayTip->Taken() && !bRinging;
 	S.bOthers = M->OneAtATime() || ArrayTip->Taken() || bRinging;
 	S.bRoofBusy = RoofSteps->Busy(); S.bRoofDone = RoofSteps->Phase == TEXT("done");
@@ -345,22 +332,15 @@ FS47ArcIn US47Phones::ArcIn() const
 	S.bSaro = M->World && M->World->Area == TEXT("saro");
 	S.bView = S.Where == TEXT("out") || S.Where == TEXT("room");
 	S.bBankIn = M->Story && M->Story->BankIn();
-	S.bCalled = bOn && C2->S.bCalled;
+	S.bCalled = false;
 	return S;
 }
 
 FS47RoofIn US47Phones::RoofIn(bool bOk) const
 {
-	const US47Chapter2* C2 = Ch2(M);
-	const FString Stage = C2 ? C2->S.Stage : FString();
-	const FS47NightHooks& H = M->Night->Hooks;
-	const bool bTown = H.TownEventsNow && H.TownEventsNow() != TEXT("none");
+	(void)bOk;
 	FS47RoofIn R;
-	R.bOk = bOk && Phase() == TEXT("ch2") && C2 && C2->bActive && (Stage == TEXT("records") || Stage == TEXT("call-nora")) && !Is(DecoderPlaying)
-		&& !Is(H.AbductionBusy) && !(M->Night->NightEvents && M->Night->NightEvents->Busy()) && !Is(H.RoadsideSilent) && !bTown && !Is(H.ArrayBackBusy) && !(C2 && C2->bRinging)
-		&& !Archive->Busy() && !Archive->Resting()
-		// (they are the archive's phone's build: never after it, story/archivePhone.ts)
-		&& !M->TownSeen.Contains(TEXT("arc:call"));
+	R.bOk = false; // (chapter two's records, where the steps came; the chapters are gone, G2-20261119)
 	R.bQuiet = !Modal() && !Cinematic() && !(M->Audio && M->Audio->PhonePlaying());
 	R.bHold = Cinematic() || (M->Audio && M->Audio->PhonePlaying());
 	const bool bSaro = M->World && M->World->Area == TEXT("saro");
@@ -368,8 +348,8 @@ FS47RoofIn US47Phones::RoofIn(bool bOk) const
 	R.bMuffled = bSaro && M->Space != TEXT("yard");
 	R.Pos = M->Player ? M->Player->Pos : FVector::ZeroVector;
 	R.Clock = Clock();
-	R.bRead = AnyRead(C2);
-	R.bLastQuiet = Stage == TEXT("call-nora");
+	R.bRead = false;
+	R.bLastQuiet = false;
 	R.bChapter = Phase() == TEXT("ch2");
 	return R;
 }

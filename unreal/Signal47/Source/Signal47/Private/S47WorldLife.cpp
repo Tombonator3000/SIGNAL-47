@@ -12,7 +12,6 @@
 #include "S47Audio.h"
 #include "S47Bodycam.h"
 #include "S47DevWaves.h"
-#include "S47Chapter1.h"
 #include "S47Flora.h"
 #include "S47FarmWorld.h"
 #include "S47Flow.h"
@@ -30,7 +29,6 @@
 #include "S47SkyEventSpec.h"
 #include "S47Startup.h"
 #include "S47Story.h"
-#include "S47StoryDirector.h"
 #include "S47Three.h"
 #include "S47Picture.h"
 #include "S47Ultra.h"
@@ -344,8 +342,7 @@ void US47WorldLife::Step(double Dt)
 	const TOptional<double> Lift = Hooks.SkyLift ? Hooks.SkyLift() : TOptional<double>();
 	Sky->SetDawnLift(Lift.IsSet() ? *Lift : Area == TEXT("roswell") ? 1 : 0.7);
 	// A default EventClock alone cannot arm the hole: actual signal/Turning history is required.
-	// STORY steg 6 (Tom 12 Nov): on a Story night (a Freeform session) the story director opens the same hole (SC05); never in Freeform.
-	Sky->HoleFrom = SignalHoleFrom().Get(FS47StoryDirector::StarHoleFrom(M).Get(TNumericLimits<double>::Max()));
+	Sky->HoleFrom = SignalHoleFrom().Get(TNumericLimits<double>::Max());
 	const TOptional<double> SunElev = !bTitle && Hooks.SunElev ? Hooks.SunElev() : TOptional<double>();
 	// FX-01: the meteor passage follows the graphics menu's Effects (Low: fewer streaks), as the arc does
 	Sky->bPassageLow = M->Flow && M->Flow->Graphics.Effects == 0;
@@ -719,8 +716,6 @@ TOptional<double> US47WorldLife::SignalHoleFrom() const
 {
 	if (!M || !M->Story || M->IsFreeform() || !M->Story->At(ES47Phase::Turning)) return {};
 	double Event = M->Story->EventClockSec();
-	if (M->Story->At(ES47Phase::Ch1))
-		if (const auto* C = Cast<US47Chapter1>(M->Story->Chapter(TEXT("ch1"))); C && C->S.EventClock > 0) Event = C->S.EventClock;
 	return FMath::IsFinite(Event) && Event >= 0 && Event < 86400 ? TOptional<double>(Event + STAR_HOLE.After) : TOptional<double>();
 }
 

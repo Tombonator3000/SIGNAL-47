@@ -28,7 +28,7 @@ bool FS47FreeformSession::FirstNightRestAt(double AtClock,bool bTutorial,bool bL
 }
 bool FS47FreeformSession::FirstNightRest() const
 {
- if(!FirstNightRestAt(Clock(),InTutorial(),RulesLive(),M&&M->Flow&&M->Flow->StoryNight()))return false;
+ if(!FirstNightRestAt(Clock(),InTutorial(),RulesLive()))return false;
  // LOOP-R7B fix 17 Nov: never beside a card that is up or one coming up before the morning (NOW does not say both)
  if(CardsUp()>0)return false;
  {double Up=0;if(NextEveningCard(Up)&&FMath::IsFinite(Up)&&Up<NextShiftMorning(WorldClock))return false;}

@@ -1,8 +1,8 @@
 // main.ts: the time away and the trucks (abduction, truckTaken, truckOnB, lostNights, theThird, starHole,
 // flashFrames), in the order main.ts builds and steps them
 #include "S47Away.h"
+#include "S47Chapter.h"
 #include "S47Timeline.h"
-#include "S47Spine.h"
 #include "S47Keys.h"
 
 #include "Components/SceneCaptureComponent2D.h"
@@ -17,8 +17,6 @@
 #include "S47Album.h"
 #include "S47Ambience.h"
 #include "S47Audio.h"
-#include "S47Chapter1.h"
-#include "S47Chapter6.h"
 #include "S47Curve.h"
 #include "S47FieldCamera.h"
 #include "S47Flashlight.h"
@@ -519,7 +517,7 @@ FS47AbductIn US47Away::AbductIn(bool bOk) const
 		}
 	}
 	const bool bEvening = M->Story && M->Story->bEveningTimeline;
-	const bool bProtected = bEvening && ((M->Spine && M->Spine->Protected()) || Area() == TEXT("room6") || At(TEXT("ch5")));
+	const bool bProtected = bEvening && (Area() == TEXT("room6") || At(TEXT("ch5")));
 	S.bOk = bOk && !bProtected; S.bEnabled = AbductOn(); S.Clock = Clock();
 	S.bNoTimeLoss = bEvening;
 	S.NextFixed = Fixed(Phase(), M->Story ? M->Story->EventClockSec() : 0, bEvening).Get(-1e9);
@@ -612,7 +610,6 @@ TOptional<double> US47Away::HoleFrom() const
 	// sky.holeFrom: no stars where the dishes point from the moment they have come round to 026 / 32
 	if (!M->Story || !M->Story->At(ES47Phase::Turning)) return {};
 	double Ev = 0;
-	if (At(TEXT("ch1"))) if (const US47Chapter1* C1 = Cast<US47Chapter1>(M->Story->Chapter(TEXT("ch1")))) Ev = C1->S.EventClock;
 	if (!Ev) Ev = M->Story->EventClockSec();
 	return Ev + FS47StarHole::STAR_HOLE.After;
 }
@@ -982,11 +979,10 @@ void US47Away::SeenStep()
 	if (Op.IsEmpty() && !Was.Over.IsEmpty() && OverEntry) { OverEntry->Looking = Ab.bOverLooked; OverEntry.Reset(); }
 	Was.Over = Op;
 	// main.ts seenStep: the last mile, THE EVENT, and the third one once while it stands there.
-	const US47Chapter6* C6 = M->Story ? Cast<US47Chapter6>(M->Story->Chapter(TEXT("ch6"))) : nullptr;
-	const bool bLastMile = C6 && C6->bActive && C6->LastMile.OpenAt.IsSet();
+	const bool bLastMile = false; // (chapter six's last mile and THE EVENT are gone, G2-20261119)
 	if (bLastMile && !Was.bLastMile) { FS47SawOpts O; O.Line = TEXT("C"); O.bLookingSet = true; N->Saw(TEXT("event"), TEXT("the last mile"), O); }
 	Was.bLastMile = bLastMile;
-	const bool bEvent = C6 && C6->Stage == TEXT("event");
+	const bool bEvent = false;
 	if (bEvent && !Was.bEvent) { FS47SawOpts O; O.Line = TEXT("C"); O.bLookingSet = true; N->Saw(TEXT("event"), TEXT("THE EVENT"), O); }
 	Was.bEvent = bEvent;
 	const TOptional<FVector> Third = Ch6ThirdAt ? Ch6ThirdAt() : TOptional<FVector>();
@@ -1006,8 +1002,7 @@ void US47Away::SeenSync()
 	for (const FS47SeenRef& E : M->Night->SeenLog->Entries) if (E && E->Kind == TEXT("scare") && E->What.StartsWith(TEXT("record "))) Was.Records.Add(E->What);
 	WarnEntry.Reset(); OverEntry.Reset(); TruckEntry.Reset();
 	// (seenSync: event: game.ch6.stage === 'event', as it stands now)
-	const US47Chapter6* C6 = M->Story ? Cast<US47Chapter6>(M->Story->Chapter(TEXT("ch6"))) : nullptr;
-	Was.bLastMile = false; Was.bEvent = C6 && C6->Stage == TEXT("event"); Was.bThird = false;
+	Was.bLastMile = false; Was.bEvent = false; Was.bThird = false;
 }
 
 // ---------- the saves ----------

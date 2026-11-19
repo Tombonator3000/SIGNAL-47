@@ -116,7 +116,7 @@ namespace S47PlayLogLocal
  }
  bool On(US47Main* M)
  {
-  return M&&S47PlayLog::Allowed(M->IsFreeform(),M->Freeform.IsValid()&&M->Freeform->Active(),M->Flow&&M->Flow->StoryNight(),M->Mode==US47Main::EMode::Title,St().bOff);
+  return M&&S47PlayLog::Allowed(M->IsFreeform(),M->Freeform.IsValid()&&M->Freeform->Active(),false,M->Mode==US47Main::EMode::Title,St().bOff);
  }
  void Close()
  {

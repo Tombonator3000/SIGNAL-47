@@ -13,8 +13,6 @@
 #include "S47Annex.h"
 #include "S47ArrayBack.h"
 #include "S47Audio.h"
-#include "S47Chapter1.h"
-#include "S47Chapter2.h"
 #include "S47ConsoleKit.h"
 #include "S47Curve.h"
 #include "S47DecoderDesk.h"
@@ -199,7 +197,6 @@ void US47SaroNight::Init(US47Main* InM)
 	Ad.S03 = [Self]
 	{
 		if (!Self.IsValid() || !Self->M->Story) return;
-		if (US47Chapter1* C1 = Cast<US47Chapter1>(Self->M->Story->Chapter(TEXT("ch1")))) C1->RefileS03();
 		if (Self->M->Board.Refresh) Self->M->Board.Refresh();
 	};
 	Ad.Field = [Self](TOptional<double> K, bool bRed) { if (Self.IsValid()) Self->Dishes->FieldLights(K, bRed); };
@@ -212,8 +209,7 @@ void US47SaroNight::Init(US47Main* InM)
 		auto Offered = [Self]
 		{
 			if (!Self.IsValid() || Self->M->Mode != US47Main::EMode::Play || !Self->AtCh(2) || Self->Phase() == TEXT("ch6")) return false;
-			const US47Chapter2* C2 = Cast<US47Chapter2>(Self->M->Story->Chapter(TEXT("ch2")));
-			return (C2 && C2->S.ArrayAsk.Get(false)) || Self->AtCh(3) || Self->ArrayBack->Count() > 0;
+			return Self->AtCh(3) || Self->ArrayBack->Count() > 0;
 		};
 		FS47OpsMore More;
 		More.Run = [Self](const FString& C) { return Self.IsValid() ? Self->ArrayBack->Command(C, Self->ArrayGate()) : TOptional<FString>(); };
@@ -226,32 +222,6 @@ void US47SaroNight::Init(US47Main* InM)
 		Host->DishRogue = [Self](int32 I) { return Self.IsValid() && Self->Dishes->Dishes.IsValidIndex(I) && (Self->Dishes->Dishes[I].bRogue || Self->Dishes->Dishes[I].bBack); };
 		// the photo lab's bench in the dark (FS47PhotoLab; Story's chapter one below)
 		if (M->PhotoLab) M->PhotoLab->Dark = [Self] { return Self.IsValid() && Self->Dark->Dark(); };
-		if (US47Chapter1* C1 = Cast<US47Chapter1>(Host->Chapter(TEXT("ch1"))))
-		{
-			C1->Dark = [Self] { return Self.IsValid() && Self->Dark->Dark(); };
-			C1->S03Since = [Self]() -> TOptional<FS47S03Since>
-			{
-				if (!Self.IsValid()) return {};
-				const TOptional<FS47ArrayBack::FHistory> H = Self->ArrayBack->History();
-				return H ? TOptional<FS47S03Since>(FS47S03Since{ H->Cmds, H->Text }) : TOptional<FS47S03Since>();
-			};
-			// main.ts ch1.onEnd: if SARO is going dark just then, the chapter waits for the light and the telex
-			TFunction<void(const FString&)> Before = C1->OnEnd;
-			TWeakObjectPtr<AS47Story> Hw = Host;
-			TSharedRef<TFunction<void(const FString&)>> End = MakeShared<TFunction<void(const FString&)>>();
-			*End = [Self, Before, Hw, End](const FString& Method)
-			{
-				TWeakPtr<TFunction<void(const FString&)>> Again = End;
-				if (Self.IsValid() && Hw.IsValid() && Self->Dark->Busy() && Hw->ChapterKey == TEXT("ch1"))
-				{
-					Hw->After(0.25, [Again, Method] { if (const TSharedPtr<TFunction<void(const FString&)>> E = Again.Pin()) (*E)(Method); });
-					return;
-				}
-				if (Before) Before(Method);
-			};
-			C1->OnEnd = [End](const FString& Method) { (*End)(Method); };
-		}
-		if (US47Chapter2* C2 = Cast<US47Chapter2>(Host->Chapter(TEXT("ch2")))) C2->ArrayTried = [Self] { return Self.IsValid() && (Self->ArrayBack->Count() > 0 || Self->ArrayBack->Busy()); };
 	}
 	if (US47Night* N = M->Night)
 	{
@@ -344,10 +314,8 @@ FString US47SaroNight::DarkWhere() const
 
 FS47DarkIn US47SaroNight::DarkIn(bool bOk, bool bModal) const
 {
-	const US47Chapter1* C1 = M->Story ? Cast<US47Chapter1>(M->Story->Chapter(TEXT("ch1"))) : nullptr;
 	FS47DarkIn S;
-	S.bOk = bOk && Phase() == TEXT("ch1") && C1 && C1->Active && C1->S.Stage != TEXT("complete") && M->Story && !M->Story->Night().Hondo && !M->OneAtATime()
-		&& !(M->Night && M->Night->Curve->Long.Contains(TEXT("ch1")));
+	(void)bOk; S.bOk = false; // (chapter one's SARO dark; the chapters are gone, G2-20261119)
 	S.bHold = bModal || Cinematic() || (M->Audio && M->Audio->PhonePlaying());
 	S.Where = DarkWhere(); S.Clock = Clock(); S.Cam = Camera(); S.Zoom = Zoom ? Zoom() : 0;
 	S.bTorch = M->Night && M->Night->Flashlight->bHave && M->Night->Flashlight->bOn;
@@ -364,8 +332,7 @@ FString US47SaroNight::ArrayGate() const
 	// to resume; until Ward has asked it is held for her; not while the dishes move by themselves,
 	// nor while one of the night's things is going (one at a time)
 	if (!M->Story || !M->Story->At(ES47Phase::Event)) return TEXT("early");
-	const US47Chapter2* C2 = Cast<US47Chapter2>(M->Story->Chapter(TEXT("ch2")));
-	if (!AtCh(2) || Phase() == TEXT("ch6") || (Phase() == TEXT("ch2") && !(C2 && C2->S.ArrayAsk.Get(false)))) return TEXT("release");
+	if (!AtCh(2) || Phase() == TEXT("ch6") || Phase() == TEXT("ch2")) return TEXT("release");
 	if ((M->Night && M->Night->Hooks.AbductionBusy && M->Night->Hooks.AbductionBusy()) || Follow->Mode != TEXT("idle") || Is(TipMoving)) return TEXT("moving");
 	// (tipped to the horizon by the archive's phone: they are its until they are back at 32, story/archiveDishes.ts)
 	if (Is(TipHolds)) return TEXT("tipped");
