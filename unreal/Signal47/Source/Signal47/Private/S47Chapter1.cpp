@@ -174,46 +174,26 @@ bool US47Chapter1::InDark(const FString& Text) const
 US47Chapter1* US47Chapter1::Register()
 {
 	if (!M || !Host) return this;
-	// main.ts: the field camera, the yard
-	M->FieldCamera = NewObject<US47FieldCamera>(M);
-	M->FieldCamera->Init(M);
-	Yard = NewObject<US47Yard>(this);
-	Yard->Init(M);
+	// main.ts: the field camera, the yard and the camera's keys are FS47PhotoLab's now (made by the HUD
+	// before the chapters); chapter one takes the Story session's camera and bench through its hooks.
+	if (!M->FieldCamera) { M->FieldCamera = NewObject<US47FieldCamera>(M); M->FieldCamera->Init(M); }
+	Yard = M->Yard.Get();
+	if (!Yard) { Yard = NewObject<US47Yard>(this); Yard->Init(M); }
 	Interactables();
 	BuildBook();
 
 	TWeakObjectPtr<US47Chapter1> W = this;
-	// main.ts input.onKey: C raises and lowers the camera; Space, and Use while it is up, is the
-	// shutter (E, a click); Esc or P while it is up lowers it
-	M->OnAction(TEXT("camera"), [W]
+	if (M->PhotoLab)
 	{
-		if (!W.IsValid() || W->Host->IsCinematic()) return false;
-		W->ToggleCamera();
-		return true;
-	});
-	M->OnAction(TEXT("shutter"), [W]
-	{
-		if (!W.IsValid() || !W->Fcam() || !W->Fcam()->bRaised) return false;
-		W->Shutter();
-		return true;
-	});
-	// (Use's keys as bound, S47Keys, and a click; the pause's keys)
-	auto UseShutter = [W]
-	{
-		if (!W.IsValid() || W->Host->IsCinematic() || !W->Fcam() || !W->Fcam()->bRaised) return false;
-		W->Shutter(); // the camera is up: Use is the shutter
-		return true;
-	};
-	M->OnAction(TEXT("use"), UseShutter);
-	M->OnKey(EKeys::LeftMouseButton, UseShutter);
-	M->OnAction(TEXT("pause"), [W]
-	{
-		if (!W.IsValid() || !W->Fcam() || !W->Fcam()->bRaised) return false;
-		W->ToggleCamera();
-		return true;
-	});
-	// main.ts step: nothing is picked or offered while the camera is up
-	if (M->Inter) M->Inter->Holds.Add([W] { return W.IsValid() && W->Fcam() && W->Fcam()->bRaised; });
+		FS47PhotoLab::FStory& St = M->PhotoLab->Story;
+		St.Toggle = [W] { if (W.IsValid()) W->ToggleCamera(); };
+		St.Shutter = [W] { if (W.IsValid()) W->Shutter(); };
+		St.Restore = [W] { if (W.IsValid()) W->RestoreEarlyCamera(); };
+		St.CameraLabel = [W] { return W.IsValid() ? W->CameraLabel() : FString(); };
+		St.CameraUse = [W] { if (W.IsValid()) W->UseCamera(); };
+		St.BenchLabel = [W] { return W.IsValid() ? W->BenchLabel() : FString(); };
+		St.BenchUse = [W] { if (W.IsValid() && !W->InDark(TEXT("Too dark to work at the bench. Wait for the light."))) W->UseWetBench(); };
+	}
 
 	// Prologue.jumpChapter1: everything the prologue leaves behind, then chapter one (fresh or
 	// from the saved case)
@@ -414,15 +394,10 @@ void US47Chapter1::Reset()
 	S = FS47CaseState::Fresh(0);
 	Busy.Reset(); bSettled = false; AnimVane.Reset(); AnimFix.Reset();
 	++DevGen; Darkroom(false);
-	if (US47FieldCamera* F = Fcam()) { F->Raise(false); F->bHave = false; }
-	if (US47UI* U = Ui()) { U->Viewfinder(false); U->CameraButton(false); U->Objective(FString()); }
-	ShowCamera(true);
-	if (Yard)
-	{
-		Yard->SetVane(0); Yard->SetWorkLamp(1);
-		Yard->WetPrint.SetVisible(false);
-		for (FS47Obj& P : Yard->DryPrints) P.SetVisible(false);
-	}
+	// the camera down and on its bench, the yard's vane, lamp and prints (FS47PhotoLab::Reset; AS47Story::Reset calls it too)
+	if (M && M->PhotoLab) M->PhotoLab->Reset();
+	else if (US47FieldCamera* F = Fcam()) { F->Raise(false); F->bHave = false; }
+	if (US47UI* U = Ui()) U->Objective(FString());
 	if (M && BookPtr) M->Books.Remove(BookPtr.Get());
 }
 
@@ -460,45 +435,35 @@ void US47Chapter1::ApplyWorld()
 	if (S.bConcluded) File(DocFinding());
 }
 
-void US47Chapter1::PlaceFieldCamera()
-{
- if(!M||!M->Web)return;
- FS47Obj Cam=M->Web->Obj(TEXT("room.fieldCamera"));if(!Cam)return;
- if(!StoryCameraPosition.IsSet())StoryCameraPosition=Cam.Position();
- // The existing photographic lab's dry archive bench, not the EastWing test lab.
- // Both room.fieldCamera and room.objs.fieldCamera resolve to this same node.
- Cam.SetPosition(M->IsFreeform()?FVector(18.55,.89,-1.9):StoryCameraPosition.GetValue());
- // This invisible Story interaction box encloses the archive bench and the small
- // camera and reserve film. Its Story-only label must not consume Freeform
- // rays, including after camera pickup. The physical bench is untouched.
- const FS47Obj Archive=M->Web->Obj(TEXT("yard.objs.archive"));
- const FS47WebNode* Node=Archive?M->Web->Node(Archive.I):nullptr;
- if(UPrimitiveComponent* Proxy=Node?Cast<UPrimitiveComponent>(Node->Comp.Get()):nullptr)
- {
-  if(ArchivePickupProxy.Get()!=Proxy)
-  {
-   ArchivePickupProxy=Proxy;
-   ArchivePickupCollision=uint8(Proxy->GetCollisionEnabled());
-  }
-  const bool Freeform=M->IsFreeform();
-  Proxy->SetCollisionEnabled(Freeform?ECollisionEnabled::NoCollision:ECollisionEnabled::Type(ArchivePickupCollision));
- }
-}
 void US47Chapter1::ShowCamera(bool bOn)
 {
- PlaceFieldCamera();
-	// Hidden objects still catch raycasts in three.js, so the collected camera leaves layer 0; here
-	// its meshes stop answering the line of sight.
-	if (!M || !M->Web) return;
-	const FS47Obj Cam = M->Web->Obj(TEXT("room.fieldCamera"));
-	Cam.Traverse([bOn](FS47Obj O)
-	{
-		const FS47WebNode* N = O.W->Node(O.I);
-		if (UPrimitiveComponent* P = N ? Cast<UPrimitiveComponent>(N->Comp.Get()) : nullptr) P->SetCollisionEnabled(bOn ? ECollisionEnabled::QueryOnly : ECollisionEnabled::NoCollision);
-	});
-	FS47Obj(Cam).SetVisible(bOn);
+	if (M && M->PhotoLab) M->PhotoLab->ShowCamera(bOn);
 }
-
+FString US47Chapter1::CameraLabel() const
+{
+	const bool Early = Host && Host->bEveningTimeline && M && M->Evening && M->Evening->Pack.Flag(TEXT("handover_done"));
+	return ((!Active && !Early) || S.bCamera || EarlyCamera()) ? FString() : FString(TEXT("Collect field camera"));
+}
+void US47Chapter1::UseCamera()
+{
+	if (!M) return;
+	if (!Active)
+	{
+		if (!M->Anomaly || !M->Evening || !M->Evening->Pack.Flag(TEXT("handover_done"))) return;
+		M->Anomaly->Data.bEarlyCamera = true; RestoreEarlyCamera();
+		NoteIt(FString::Printf(TEXT("Field camera collected for routine references. %s raises it; the instant back keeps the place and exposure time. B-12 sheet film remains sealed."),*S47Keys::Said(TEXT("camera"))));
+		Toast(FString::Printf(TEXT("Field camera. %s to raise, %s to expose. Reference prints go in the notebook."),*S47Keys::Said(TEXT("camera")),*S47Keys::Said(TEXT("shutter"))),4.5f);
+		M->RequestAutosave(); return;
+	}
+	S.bCamera = true;
+	ShowCamera(false);
+	if (US47FieldCamera* F = Fcam()) F->bHave = true;
+	if (US47UI* U = Ui()) U->CameraButton(Touch());
+	if (US47Audio* A = Au()) A->Sfx(TEXT("click"), Snd(0.6f));
+	NoteIt(TEXT("Collected the field camera. Expose the antenna profile from S-03, then process the film in the photo lab."));
+	Toast(!FirstTime(TEXT("camera")) ? TEXT("Field camera.") : Touch() ? TEXT("Field camera. The Camera button raises it.") : FString::Printf(TEXT("Field camera. %s to raise, %s to expose."), *S47Keys::Said(TEXT("camera")), *S47Keys::Said(TEXT("shutter"))), 3.6f);
+	if (S.Stage == TEXT("collect-camera")) StageTo(S.bLog ? TEXT("first-exposure") : TEXT("motor-log")); else Save();
+}
 void US47Chapter1::Save()
 {
 	if (SaveHook) SaveHook();
@@ -583,46 +548,9 @@ void US47Chapter1::Interactables()
 {
 	if (!M || !M->Inter || !M->Web) return;
 	US47Inter* Inter = M->Inter;
-	AS47Web* Web = M->Web;
 	auto Pos = [](const FS47Obj& O) { return O.WorldPosition(); };
 
-	{
-		FS47Interactable It;
-		It.Id = TEXT("fieldCamera"); It.Object = Web->Obj(TEXT("room.objs.fieldCamera")); It.Range = 2.6;
-		It.Label = [this] { if(M&&M->IsFreeform())return Fcam()&&!Fcam()->bHave&&!(M->Freeform&&M->Freeform->CameraLeftOut())?FString(TEXT("Collect field camera / PHOTO LAB")):FString(); const bool Early = Host && Host->bEveningTimeline && M->Evening && M->Evening->Pack.Flag(TEXT("handover_done")); return ((!Active && !Early) || S.bCamera || EarlyCamera()) ? FString() : FString(TEXT("Collect field camera")); };
-		It.Use = [this]
-		{
-   if(M&&M->IsFreeform())
-   {
-    if(!Fcam()||Fcam()->bHave||(M->Freeform&&M->Freeform->CameraLeftOut()))return;
-    const FS47Obj Cam=M->Web->Obj(TEXT("room.fieldCamera"));
-    if(!Cam||!M->World||M->World->Area!=TEXT("saro")||!M->Player||FVector::Distance(M->Player->Pos,Cam.WorldPosition())>2.6)
-    {Toast(TEXT("PHOTO LAB: Approach the field camera on the archive bench to collect it."));return;}
-    Fcam()->bHave=true;RestoreEarlyCamera();
-    if(US47Audio* A=Au())A->Sfx(TEXT("click"),Snd(.6f));
-    NoteIt(TEXT("Collected the SARO field camera from the photo lab. Exposed photographs must be developed at the wet bench before OPS registration."));
-    Toast(FString::Printf(TEXT("Field camera collected. %s to raise, %s to expose. Develop photographs at the photo lab wet bench."),*S47Keys::Said(TEXT("camera")),*S47Keys::Said(TEXT("shutter"))),5);
-    M->RequestAutosave();return;
-   }
-			if (!Active)
-			{
-				if (!M->Anomaly || !M->Evening || !M->Evening->Pack.Flag(TEXT("handover_done"))) return;
-				M->Anomaly->Data.bEarlyCamera = true; RestoreEarlyCamera();
-				NoteIt(FString::Printf(TEXT("Field camera collected for routine references. %s raises it; the instant back keeps the place and exposure time. B-12 sheet film remains sealed."),*S47Keys::Said(TEXT("camera"))));
-				Toast(FString::Printf(TEXT("Field camera. %s to raise, %s to expose. Reference prints go in the notebook."),*S47Keys::Said(TEXT("camera")),*S47Keys::Said(TEXT("shutter"))),4.5f);
-				M->RequestAutosave(); return;
-			}
-			S.bCamera = true;
-			ShowCamera(false);
-			if (US47FieldCamera* F = Fcam()) F->bHave = true;
-			if (US47UI* U = Ui()) U->CameraButton(Touch());
-			if (US47Audio* A = Au()) A->Sfx(TEXT("click"), Snd(0.6f));
-			NoteIt(TEXT("Collected the field camera. Expose the antenna profile from S-03, then process the film in the photo lab."));
-			Toast(!FirstTime(TEXT("camera")) ? TEXT("Field camera.") : Touch() ? TEXT("Field camera. The Camera button raises it.") : FString::Printf(TEXT("Field camera. %s to raise, %s to expose."), *S47Keys::Said(TEXT("camera")), *S47Keys::Said(TEXT("shutter"))), 3.6f);
-			if (S.Stage == TEXT("collect-camera")) StageTo(S.bLog ? TEXT("first-exposure") : TEXT("motor-log")); else Save();
-		};
-		Inter->Add(It);
-	}
+	// (the field camera's pickup: FS47PhotoLab registers it, CameraLabel and UseCamera below are its Story half)
 	{
 		FS47Interactable It;
 		It.Id = TEXT("motorBus"); It.Object = Yard->Obj(TEXT("motorBus")); It.Range = 2.4;
@@ -646,13 +574,7 @@ void US47Chapter1::Interactables()
 		};
 		Inter->Add(It);
 	}
-	{
-		FS47Interactable It;
-		It.Id = TEXT("wetBench"); It.Object = Yard->Obj(TEXT("wetBench")); It.Range = 2.6;
-		It.Label = [this] { return BenchLabel(); };
-		It.Use = [this] { if (!InDark(TEXT("Too dark to work at the bench. Wait for the light."))) UseWetBench(); };
-		Inter->Add(It);
-	}
+	// (the wet bench: FS47PhotoLab registers it; BenchLabel and UseWetBench are its Story half)
 	{
 		// (Unreal only, on Tom's request) the darkroom's card on the lab door: the doors are labelled by
 		// the story (AS47Story::Label, through the fallback); while chapter one runs, the lab door says
@@ -662,10 +584,7 @@ void US47Chapter1::Interactables()
 		Inter->FallbackLabel = [Prev, Self](const FString& Id)
 		{
 			FString L = Prev ? Prev(Id) : FString();
-			// D45-20261110 (D45-17): Freeform's darkroom says it too, while a print is in the developer and the door is shut.
-			if (Id == TEXT("labDoor") && !L.IsEmpty() && Self.IsValid() && Self->M && Self->M->IsFreeform() && Self->M->Freeform && Self->M->Freeform->Darkroom
-				&& Self->M->Web && !Self->M->Web->IsDoorOpen(TEXT("labDoor")) && Self->M->Freeform->Darkroom->SafelightOn() && Self->M->Freeform->Darkroom->PrintAtRisk())
-				return L + TEXT(" (a print is in the developer: opening the door ruins it)");
+			// (Freeform's darkroom line on this door is FS47PhotoLab's, the wrapper inside this one)
 			if (Id == TEXT("labDoor") && !L.IsEmpty() && Self.IsValid() && Self->Active && !Self->bLabOpen)
 				L += Self->Developing() ? TEXT(" (darkroom in use: light will fog the print)") : TEXT(" (darkroom: keep the door shut while developing)");
 			return L;
@@ -1976,14 +1895,8 @@ bool US47Chapter1::EarlyCamera() const
 }
 void US47Chapter1::RestoreEarlyCamera()
 {
- PlaceFieldCamera();
- if(M&&M->IsFreeform())
- {
-  const bool Owned=Fcam()&&Fcam()->bHave;
-  ShowCamera(!Owned);
-  if(US47UI* U=Ui())U->CameraButton(Owned&&Touch());
-  return; // Freeform ownership must never alter Story's case state.
- }
+ if(M&&M->IsFreeform()){ if(M->PhotoLab) M->PhotoLab->Restore(); return; } // Freeform ownership must never alter Story's case state.
+ if(M&&M->PhotoLab) M->PhotoLab->PlaceCamera();
  if (!EarlyCamera()) return;
  if (auto* F=Fcam()) F->bHave=true;
  ShowCamera(false);

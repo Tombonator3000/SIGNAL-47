@@ -178,9 +178,9 @@ FS47Ch2State FS47Ch2State::Load(const S47J::FObj& Saved)
 US47Chapter2* US47Chapter2::Register(US47Chapter2* C)
 {
 	if (!C) return C;
-	// the archive wing (main.ts builds it with the world; the deps hand it to the chapter)
-	C->Annex = NewObject<US47Annex>(C);
-	C->Annex->Init(C->M);
+	// the archive wing (main.ts builds it with the world; the deps hand it to the chapter): US47Main owns it (HUD setup)
+	C->Annex = C->M ? C->M->Annex.Get() : nullptr;
+	if (!C->Annex) { C->Annex = NewObject<US47Annex>(C); C->Annex->Init(C->M); }
 	C->Interactables();
 	C->BuildBook();
 	if (C->M)

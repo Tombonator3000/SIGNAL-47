@@ -48,6 +48,12 @@ public:
 	void RequestAutosave(bool bMilestone = false);
 	UPROPERTY() TObjectPtr<US47FieldCamera> FieldCamera; // core/FieldCamera.ts (made with chapter one)
 	UPROPERTY() TObjectPtr<class US47CaseBoard> CaseBoard;
+	UPROPERTY() TObjectPtr<class US47Annex> Annex; // world/Annex.ts: the records wing (SARO power, archive phone, tubes); shared, not chapter two's
+	UPROPERTY() TObjectPtr<class US47Yard> Yard;       // world/ServiceYard.ts: the service yard and photo lab (FS47PhotoLab makes it)
+	TSharedPtr<class FS47PhotoLab> PhotoLab;          // the field camera in hand and the wet bench (S47PhotoLab.h); not chapter one's
+	UPROPERTY() TObjectPtr<class US47Station> Station; // world.site: STATION 01 (built from the export); shared, not chapter three's
+	UPROPERTY() TObjectPtr<class US47Room6> Room6;    // World.ts: room 6 at the motel; shared, not chapter four's
+	UPROPERTY() TObjectPtr<class US47Motel> Motel;    // World.ts: the motel's front (MotelFront); shared, not chapter four's
 	TSharedPtr<class FS47AnomalyTest> AnomalyTest;
 	TSharedPtr<class FS47Anomaly> Anomaly;
 	TSharedPtr<class FS47AnomalyWorld> AnomalyWorld;
@@ -56,7 +62,6 @@ public:
 	TSharedPtr<class FS47EastWing> EastWing; // native east wing: test lab, parts, calibration, garage
 	TSharedPtr<class FS47Office> Office; // physical Operations key, office and field-sheet route
 	TSharedPtr<class FS47GraphicsTest> GraphicsTest; // opt-in isolated settings contract
-	TSharedPtr<class FS47T02Test> T02Test; // explicit isolated live-contract flag only
 	TSharedPtr<class FS47DaleDocumentsTest> DaleDocumentsTest;
 	TSharedPtr<class FS47TripoNpcs> TripoNpcs; // temporary static Tripo roster, existing story anchors
 	TSharedPtr<class FS47SkyVisitors> SkyVisitors; // optional world-space sky progression, separately saved

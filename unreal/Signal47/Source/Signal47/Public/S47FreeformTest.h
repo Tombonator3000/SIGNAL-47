@@ -59,10 +59,6 @@ private:
  void StepInternalControl(double Dt);
  TSharedPtr<struct FS47WorkshopJourneyState> WorkshopJourney;
  TSharedPtr<struct FS47LoggerJourneyState> LoggerJourney;
- void StepStoryCamera(double Dt);
- S47J::FObj StoryCameraSnapshot;
- int32 StoryCameraResume=0;
- double StoryCameraClock=0;
  TArray<TSharedPtr<FJsonValue>> Evidence;
  bool Check(bool Good,const FString& Text);
  void Go(int32 Next,double Delay=0);

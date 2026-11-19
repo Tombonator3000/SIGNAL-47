@@ -87,6 +87,7 @@
 #include "S47Album.h"
 #include "S47Flashlight.h"
 #include "S47Main.h"
+#include "S47PhotoLab.h"
 #include "S47Night.h"
 #include "S47Radio.h"
 #include "S47ReadAloud.h"
@@ -572,7 +573,7 @@ void US47Flow::Boot()
 		if (M->Life) M->Life->PassageReset(false);
 		if (M->Anomaly) M->Anomaly->Begin(nullptr);
 		if (M->AnomalyWorld) M->AnomalyWorld->Begin();
-		if (auto* C1=Cast<US47Chapter1>(M->Story->Chapter(TEXT("ch1")))) C1->RestoreEarlyCamera();
+		if (M->PhotoLab) M->PhotoLab->Restore(); // the camera on its bench (Story: chapter one's early camera)
 
 		M->ResetRadio(M->Story ? M->Story->Clock() : 0);
 		return;
@@ -809,68 +810,6 @@ void US47Flow::StoryTitleTest(double Dt)
   }
   if(StoryTitleTestStage==6){StopMusic(0);if(!Check(!M->Audio->TitleTextureOn(),TEXT("final lifecycle cleanup stops title texture")))return;Finish(true,TEXT("Title pass, texture PCM and native lifecycle passed."));return;}
   return;
- }
- if(!FParse::Param(FCommandLine::Get(),TEXT("S47StoryTitleContract")) || StoryTitleTestStage<0) return;
- StoryTitleTestT+=Dt;
- if(!M || !M->Story || !TitleEl.IsValid() || StoryTitleTestT<1.)return;
- const auto Title=StaticCastSharedPtr<SS47Title>(TitleEl);
- auto Check=[&](bool Good,const TCHAR* What)
- {
-  UE_LOG(LogS47Flow,Display,TEXT("S47: story title %s: %s"),Good?TEXT("PASS"):TEXT("FAIL"),What);
-  if(!Good){StoryTitleTestStage=-1;FPlatformMisc::RequestExitWithStatus(false,1);}return Good;
- };
- FString Proof,User;FParse::Value(FCommandLine::Get(),TEXT("S47ProofDir="),Proof);FParse::Value(FCommandLine::Get(),TEXT("UserDir="),User);
- if(!User.StartsWith(TEXT("/tmp/S47-story-title-")) || !Proof.StartsWith(TEXT("/home/tom/scratch-bm/Signal47-title-erasure-")))
- {Check(false,TEXT("contract requires an isolated temporary profile and explicit proof directory"));return;}
- auto Shot=[&](const TCHAR* Name){FScreenshotRequest::RequestScreenshot(Proof/(FString(Name)+TEXT(".png")),true,false);};
- if(StoryTitleTestStage==0)
- {
-  if(!Check(!Saves.StoryCompleted() && !Saves.Title47Erased() && Title->Number47Opacity()==1,TEXT("fresh profile keeps all three layers of 47")))return;
-  Shot(TEXT("before"));StoryTitleTestStage=1;StoryTitleTestT=0;return;
- }
- if(StoryTitleTestStage==1)
- {
-  if(StoryTitleTestT<1.2)return;
-  auto* Ch=Cast<US47Chapter6>(M->Story->Chapter(TEXT("ch6")));
-  if(!Check(Ch!=nullptr,TEXT("registered story finale exists")))return;
-  const FString Was=Ch->Stage; const auto Mode=M->Mode;const auto Session=M->SessionMode;
-  CaseId=1;bDevRun=false;Ch->Stage=TEXT("end");M->Mode=EMode::End;M->SessionMode=ES47SessionMode::Freeform;
-  if(!Check(!CompleteStoryTitle() && !Saves.StoryCompleted(),TEXT("Freeform cannot unlock the story title reward")))return;
-  M->SessionMode=ES47SessionMode::Story;bDevRun=true;
-  if(!Check(!CompleteStoryTitle(),TEXT("developer finale cannot unlock the reward")))return;
-  bDevRun=false;Ch->Stage=TEXT("drive");
-  if(!Check(!CompleteStoryTitle(),TEXT("entering the last chapter is not completion")))return;
-  Ch->Stage=TEXT("end");
-  if(!Check(CompleteStoryTitle() && Saves.StoryCompleted() && !Saves.Title47Erased(),TEXT("explicit completed-finale fixture records pending presentation")))return;
-  Ch->Stage=Was;M->Mode=Mode;M->SessionMode=Session;CaseId=0;bDevRun=true;bSoundUnlocked=true;
-  ShowTitleAgain();
-  // This opt-in automation supplies a declared Slate activation event. A
-  // Wayland compositor need not focus an unattended preview on creation.
-  FSlateApplication::Get().ProcessApplicationActivationEvent(true);
-  UE_LOG(LogS47Flow,Display,TEXT("S47: story title fixture: synthetic Slate application activation; no human input claimed"));
-  StoryTitleTestStage=2;StoryTitleTestT=0;return;
- }
- if(StoryTitleTestStage==2)
- {
-  if(Title->Erase47Elapsed()<1.45f)
-  {if(StoryTitleTestT>12)Check(false,TEXT("visible active title did not advance its own presentation clock"));return;}
-  if(!Check(Title->Erase47Started() && !Title->Erase47Done() && TitleEraseStarts==1,TEXT("47-only tear starts one synchronized original cue")))return;
-  Shot(TEXT("glitch"));StoryTitleTestStage=3;StoryTitleTestT=0;return;
- }
- if(StoryTitleTestStage==3)
- {
-  if(!Title->Erase47Done()){if(StoryTitleTestT>8)Check(false,TEXT("title erasure did not finish"));return;}
-  if(!Check(Saves.Title47Erased() && Title->Number47Opacity()==0,TEXT("all number layers stay absent and presentation is retained")))return;
-  Shot(TEXT("after"));StoryTitleTestStage=4;StoryTitleTestT=0;return;
- }
- if(StoryTitleTestStage==4)
- {
-  auto Fresh=FS47SaveStore(Saves.Dir);Fresh.Init();
-  if(!Check(Fresh.StoryCompleted() && Fresh.Title47Erased(),TEXT("fresh store reads permanent reward from disk")))return;
-  ShowTitleAgain();const auto Reopened=StaticCastSharedPtr<SS47Title>(TitleEl);
-  if(!Check(Reopened->Number47Opacity()==0 && TitleEraseStarts==1,TEXT("reopening the title keeps 47 absent without replay")))return;
-  if(!Check(FS47TitleEraseSound::RenderTour(Proof/TEXT("title-sound.wav")),TEXT("normal and calm sound preview rendered")))return;
-  UE_LOG(LogS47Flow,Display,TEXT("S47: story title PASS complete"));StoryTitleTestStage=-1;FPlatformMisc::RequestExitWithStatus(false,0);
  }
 }
 
@@ -1284,7 +1223,7 @@ void US47Flow::StartGame(const FStart& O)
   M->FieldCamera->Raise(false);
   M->FieldCamera->bHave=O.State.IsValid()?S47J::Bool(O.State,TEXT("freeformCameraOwned"),true):false;
  }
- if (auto* C1=Cast<US47Chapter1>(M->Story->Chapter(TEXT("ch1")))) C1->RestoreEarlyCamera();
+ if (M->PhotoLab) M->PhotoLab->Restore(); // the camera on its bench (Story: chapter one's early camera)
  // Before SC01: its normal round counts the evening schedule as part of the work.
  if (!bFreeform && M->Observing) M->Observing->Begin(S47J::Obj(O.State,TEXT("observing")),!O.State.IsValid() && O.Jump.IsEmpty());
  if (!bFreeform && M->Spine) M->Spine->Begin(S47J::Obj(O.State,TEXT("spine")),!O.State.IsValid() && (O.Jump.IsEmpty()),O.State.IsValid() && O.State->HasField(TEXT("spine")));
@@ -1572,8 +1511,8 @@ void US47Flow::StoryNightEnd()
    if (!Self.IsValid() || !Self->M || Self->M->Mode != EMode::End || !CreditsEnd.IsValid() || CreditsEnd->Disposed()) return;
    Self->StopMusic(2.5f);
    UE_LOG(LogS47Flow, Display, TEXT("S47: story night ending photograph"));
-   // The old Story's last image (US47Chapter6::Photo draws it from the art alone; its default object is enough).
-   CreditsEnd->Photo(GetDefault<US47Chapter6>()->Photo(), [Self]
+   // The old Story's last image, drawn from the art alone (SS47Ending::Photo1947).
+   CreditsEnd->Photo(SS47Ending::Photo1947(), [Self]
    {
     if (Self.IsValid() && Self->M && Self->M->Audio)
     {

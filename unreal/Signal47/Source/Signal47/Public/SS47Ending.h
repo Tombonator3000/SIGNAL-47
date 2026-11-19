@@ -35,6 +35,8 @@ public:
 	void Title(TFunction<void()> Done = {});
 	void Credits(TFunction<void()> Done = {});
 	void Photo(UTexture2D* Src, TFunction<void()> Paper, TFunction<void()> Done = {});
+	/** The old Story's last image (Chapter6.photo): photo1947 drawn whole on the 1200 x 800 canvas. The credits reuse it. */
+	static UTexture2D* Photo1947();
 	bool Disposed() const { return bGone; }
 	void Dispose();
 

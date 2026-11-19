@@ -197,10 +197,11 @@ US47Chapter4* US47Chapter4::Register()
 	M->Books.RemoveAll([](const FS47RuleBook* B) { return B && B->Key() == TEXT("ch4"); });
 	M->Books.Add(Book.Get());
 	// World.ts: room 6 and the motel's front (MotelFront through Crossing's CourtSite), and the brick
-	Room = NewObject<US47Room6>(this);
-	Room->Init(M);
-	Court = NewObject<US47Motel>(this);
-	Court->Init(M);
+	// (US47Main owns both now, HUD setup)
+	Room = M->Room6.Get();
+	if (!Room) { Room = NewObject<US47Room6>(this); Room->Init(M); }
+	Court = M->Motel.Get();
+	if (!Court) { Court = NewObject<US47Motel>(this); Court->Init(M); }
 	// main.ts: the CB under the truck's dash, and the night's character voices (ui.npcDialogue)
 	if (!M->CB.IsValid()) M->CB = MakeShared<FS47CB>(M->Audio);
 	if (M->UI && !M->UI->NpcDialogue.IsValid())
