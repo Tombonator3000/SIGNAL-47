@@ -117,6 +117,22 @@
      65
     ],
     "radius": 0.06
+   },
+   "_doc_look6": "look6 (Tom 19 Nov: the orange glow under the yard door's canopy by day): the red night lamps over the exits inside (service room behind the screen, both side corridors) are unshadowed points 0.1-0.7 m inside an outer wall, and with no shadow they lit the canopy and wall outside through it all day (on: always). Spots aimed into their rooms and down: the wall behind them gets nothing.",
+   "service_night": {
+    "type": "spot",
+    "aim": [-22.0, 0.0, 0.6],
+    "cone": [45, 78]
+   },
+   "corr_s_night": {
+    "type": "spot",
+    "aim": [-17.0, -8.0, 0.6],
+    "cone": [45, 78]
+   },
+   "corr_n_night": {
+    "type": "spot",
+    "aim": [-17.0, 8.0, 0.6],
+    "cone": [45, 78]
    }
   },
   "radio": {
@@ -354,7 +370,10 @@
    "apron_m": 1.2
   },
   "feed": {
-   "slab": "M_TR_Feed_Foundation",
+   "_doc_look6": "look6 (Tom 19 Nov: the feed's walk read dark and hard): its own Foundation instance is the dark plinth stone; the walk takes the sheriff's poured concrete (Tom's SARO concrete, as the radio and the sheriff fronts), the kerb with it; and it sits flush with the gravel lot (proud_m, kerb_up_m): it stood 10-15 cm proud and its shaded front faces read as a dark hard ledge.",
+   "slab": "Sheriff/M_TR_Sheriff_Concrete",
+   "proud_m": -0.03,
+   "kerb_up_m": 0.0,
    "apron_m": 1.2
   },
   "sheriff": {

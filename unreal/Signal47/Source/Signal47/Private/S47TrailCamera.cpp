@@ -155,9 +155,9 @@ FString FS47TrailCamera::CannotSet() const
 {
  using namespace S47TrailCameraLocal;
  if(!M||!M->Freeform||!M->Player||!M->Web)return TEXT("Not here.");
- if(!Owned())return FString::Printf(TEXT("No trail camera. CALICHE FEED & HARDWARE sells one, $%d."),CameraPrice);
+ if(!Owned())return FString::Printf(TEXT("No trail camera. CALICHE FEED & SEED sells one, $%d."),CameraPrice);
  if(bOut)return FString::Printf(TEXT("The trail camera is already out at %s."),*Title);
- if(M->Freeform->InventoryCount(FilmItem)<=0)return FString::Printf(TEXT("No trail film at SARO. CALICHE FEED & HARDWARE has it, $%d a roll with fresh cells."),FilmPrice);
+ if(M->Freeform->InventoryCount(FilmItem)<=0)return FString::Printf(TEXT("No trail film at SARO. CALICHE FEED & SEED has it, $%d a roll with fresh cells."),FilmPrice);
  if(M->World&&M->World->bDriving)return TEXT("Out of the truck first.");
  if(const FString Here=M->Web->Area();Here!=TEXT("saro")&&Here!=TEXT("road")&&Here!=TEXT("diner"))return TEXT("Not in here: out on the land, at a post.");
  return FString();
@@ -216,7 +216,7 @@ bool FS47TrailCamera::Collect()
  const FString Page=CollectText(Title,Taken.Num(),bKnocked,KnockClock,bFlat);
  UE_LOG(LogS47TrailCamera,Display,TEXT("S47: trail camera at %s taken down: %d frames on the roll, %d released, knocked %d"),*Title,Taken.Num(),Released,bKnocked);
  bOut=false;bKnocked=false;Taken.Reset();Fired.Reset();LastFrame=-1e9;KnockClock=-1;Layout();
- if(M->UI)M->UI->Open(S47Kit::Shell(M->UI,TEXT("TRAIL CAMERA"),S47Kit::Col({S47Kit::Text(Page),S47Kit::Small(FString::Printf(TEXT("Back in your kit. A fresh roll of trail film sets it again (CALICHE FEED & HARDWARE, $%d)."),FilmPrice))}),760));
+ if(M->UI)M->UI->Open(S47Kit::Shell(M->UI,TEXT("TRAIL CAMERA"),S47Kit::Col({S47Kit::Text(Page),S47Kit::Small(FString::Printf(TEXT("Back in your kit. A fresh roll of trail film sets it again (CALICHE FEED & SEED, $%d)."),FilmPrice))}),760));
  M->RequestAutosave();return true;
 }
 

@@ -8,7 +8,7 @@ class UStaticMeshComponent;
 class FS47Album;
 
 // TRAIL-CAM-20261114 (→ M3): the trail camera. Freeform only. A 35 mm game camera in a steel box with a flash and an infrared trip,
-// bought at CALICHE FEED & HARDWARE (it comes to SARO in the parcel like any supply) and strapped to a post at a place on the land,
+// bought at CALICHE FEED & SEED (it comes to SARO in the parcel like any supply) and strapped to a post at a place on the land,
 // facing the way the player looks. Through the night it takes a flash frame of what really passes in front of it, by the trip
 // camera's own rules (FS47TripCamera::Passing: the night's bodies and lights), a coyote that comes by, or a drawn subject of the
 // night's happenings within its reach (FS47Happenings::PhotoSubjects, the same the photo desk reads). Nothing is drawn for it.
@@ -29,7 +29,7 @@ public:
  S47J::FObj Save() const;
 
  static constexpr int32 Roll=12,BatteryNights=3,MostOwned=1;
- static constexpr int32 CameraPrice=24,FilmPrice=3; // CALICHE FEED & HARDWARE, 1986 dollars
+ static constexpr int32 CameraPrice=24,FilmPrice=3; // CALICHE FEED & SEED, 1986 dollars
  static constexpr double Reach=15,LightReach=60,KnockReach=5,Gap=90; // metres; Gap: game seconds between two frames
  static constexpr int32 BodyFrames=3; // frames of one body a night (the trip fires again while it stands there); one of anything else
 

@@ -23,7 +23,7 @@ class FS47FreeformWorld;
 // S47Weather::Now, and any shower on the world now), not after the print is gone (its own clock); rain on the plaster before it has
 // set spoils the cast, and so does the print going (raked, cleared) before it has set.
 //
-// Plaster: the stock id "plaster" (TOWN-SHOPS-20261114: Caliche Feed & Hardware sells a bag for two casts), one unit a cast:
+// Plaster: the stock id "plaster" (TOWN-SHOPS-20261114: Caliche Feed & Seed sells a bag for two casts), one unit a cast:
 // FS47FreeformWorld::InventoryCount counts the casts in stock and UseFieldSupply takes one (and logs its cost in the week's line).
 //
 // Saved as "casts": { "rain"?, "list": [ { "n", "shape", "ref", "src"?, "kind", "place", "tag"?, "who"?, "area", "x", "y", "z",

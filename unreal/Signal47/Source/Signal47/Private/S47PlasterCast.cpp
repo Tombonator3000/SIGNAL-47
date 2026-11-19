@@ -52,7 +52,7 @@ namespace S47PlasterCastLocal
    TEXT("Dead level across the floor, the edge square. Three short grooves run across it, evenly spaced. The crust it lifted is lighter than the sand round it.")},
   {TEXT("A cloven hoof, a cow's, the ordinary size and weight. That is a result as well: it closes one explanation."),
    TEXT("A cow's hoof, pressed deep at the toe where she turned. Ordinary. It closes one explanation.")}};
- const TCHAR* const NoPlaster=TEXT("No plaster left. Caliche Feed & Hardware sells plaster, 7 AM to 6 PM.");
+ const TCHAR* const NoPlaster=TEXT("No plaster left. Caliche Feed & Seed sells plaster, 7 AM to 6 PM.");
  const TCHAR* const Concrete=TEXT("Dust on concrete. Plaster would only lift the dust.");
  const TCHAR* const Washed=TEXT("The rain has been at it since. Nothing left sharp enough to cast.");
  const TCHAR* const Gone=TEXT("Gone over. Nothing left sharp enough to cast.");
