@@ -1,6 +1,7 @@
 #include "S47Lived.h"
 
 #include "S47FarmHouse.h"
+#include "S47FarmHouseV2.h"
 #include "S47RoadTerrain.h"
 #include "S47Fab1116.h"
 #include "S47Main.h"
@@ -67,6 +68,7 @@ namespace
   TArray<TWeakObjectPtr<ULocalLightComponent>> Lights;
   TArray<TWeakObjectPtr<URectLightComponent>> HouseDay;
   TArray<TWeakObjectPtr<UPointLightComponent>> HouseFill;
+  TArray<float> HouseFillScale; // ALDERETE-V2-20261119 runde 2: V2's ground floor (dark planks overhead) gets more than the rest
   bool bColliders=false,bMissingSaid=false,bTownTried=false;
   double T=0,Retry=0,RedNext=0;float RedLevel=1;
  };
@@ -178,27 +180,45 @@ namespace
  // the hall's too (it has no window of its own). Plan metres. Keeps the room readable to sunset without lighting it like a shop.
  const FVector2D HouseRooms[]={{2.7,2.35},{2.7,6.6},{6.,2.6},{6.,6.6},{8.35,2.35},{10.8,2.35},{9.3,6.6}};
  constexpr float HouseFillLumens=5.f;
+ // ALDERETE-V2-20261119: Alderete V2's rooms, both storeys (plan metres and the fill's height over plan 01's floor, under each ceiling:
+ // 2.55 downstairs, 5.25 upstairs). Its windows are S47FarmHouseV2's own (the real ones); v1's above stood in V2's walls.
+ // (the ground floor's hall has no window: three along it, ALDERETE-V2-20261119 runde 2)
+ const FVector HouseRoomsV2[]={{2.75,2.25,2.25},{3.7,6.4,2.25},{6.,4.5,2.25},{6.,1.6,2.25},{6.,7.4,2.25},{9.2,2.25,2.25},{9.2,6.5,2.25},{1.25,7.8,2.25},
+  {4.05,3.05,5.},{8.9,3.05,5.},{1.15,1.5,5.},{3.5,7.3,5.},{9.,7.3,5.}};
  void BuildHouseDay(FState& S,AS47Web* W)
  {
   if(S.HouseDay.Num()||!S47FarmHouse::HasModel())return;
-  for(int32 I=0;I<UE_ARRAY_COUNT(HouseWindows);++I)
+  const bool bV2=S47FarmHouseV2::Has();
+  struct FWin{FVector At,In;double Width,Height;};
+  TArray<FWin> Wins;
+  if(bV2)
   {
-   const FHouseWindow& H=HouseWindows[I];
+   // In the room, 6 cm off the wall's inner face (.30 thick; the glass .108 in from its outer face), facing in.
+   S47FarmHouseV2::FWindowSpot Sp;
+   for(const FString& N:S47FarmHouseV2::WindowNames())if(S47FarmHouseV2::WindowSpot(N,Sp)&&Sp.bReal)Wins.Add({Sp.Glass-Sp.Outward*.252,-Sp.Outward,Sp.Width,Sp.Height});
+  }
+  else for(const FHouseWindow& H:HouseWindows)Wins.Add({S47FarmHouse::Point(H.PlanX,H.PlanY)+FVector(0,1.5,0)+H.In*.06,H.In,H.Width,1.15});
+  for(int32 I=0;I<Wins.Num();++I)
+  {
+   const FWin& H=Wins[I];
    // Road-local to the SARO area, as S47FarmHouseDoors puts its leaves.
-   const FVector At=S47FarmHouse::Point(H.PlanX,H.PlanY)+FVector(-24,1.5,300)+H.In*.06;
+   const FVector At=H.At+FVector(-24,0,300);
    auto* L=NewObject<URectLightComponent>(W,*FString::Printf(TEXT("LivedHouseDay%d"),I));
    L->SetupAttachment(W->GetRootComponent());L->SetMobility(EComponentMobility::Movable);
    L->SetWorldLocation(S47Three::ToUE(At));L->SetWorldRotation(S47Three::DirToUE(H.In).Rotation());
-   L->SetSourceWidth(float(H.Width*100));L->SetSourceHeight(115.f);L->SetBarnDoorAngle(70.f);L->SetBarnDoorLength(25.f);
+   L->SetSourceWidth(float(H.Width*100));L->SetSourceHeight(float(H.Height*100));L->SetBarnDoorAngle(70.f);L->SetBarnDoorLength(25.f);
    L->SetIntensityUnits(ELightUnits::Lumens);L->SetIntensity(0);L->SetAttenuationRadius(900.f);L->SetCastShadows(true);L->SetVolumetricScatteringIntensity(0);
    L->SetVisibility(false);W->AddInstanceComponent(L);L->RegisterComponent();
    S.HouseDay.Add(L);
   }
-  for(int32 I=0;I<UE_ARRAY_COUNT(HouseRooms);++I)
+  TArray<FVector> Fills;
+  if(bV2)for(const FVector& R:HouseRoomsV2){Fills.Add(S47FarmHouseV2::Point(R.X,R.Y,R.Z));S.HouseFillScale.Add(R.Z>=2.8?1.f:FMath::IsNearlyEqual(R.X,6.)?4.f:3.f);}
+  else for(const FVector2D& R:HouseRooms){Fills.Add(S47FarmHouse::Point(R.X,R.Y)+FVector(0,2.25,0));S.HouseFillScale.Add(1.f);}
+  for(int32 I=0;I<Fills.Num();++I)
   {
    auto* F=NewObject<UPointLightComponent>(W,*FString::Printf(TEXT("LivedHouseFill%d"),I));
    F->SetupAttachment(W->GetRootComponent());F->SetMobility(EComponentMobility::Movable);
-   F->SetWorldLocation(S47Three::ToUE(S47FarmHouse::Point(HouseRooms[I].X,HouseRooms[I].Y)+FVector(-24,2.25,300)));
+   F->SetWorldLocation(S47Three::ToUE(Fills[I]+FVector(-24,0,300)));
    F->SetIntensityUnits(ELightUnits::Lumens);F->SetIntensity(0);F->SetAttenuationRadius(430.f);F->SetSourceRadius(60.f);F->SetSoftSourceRadius(120.f);
    F->SetCastShadows(false);F->SetVolumetricScatteringIntensity(0);F->SetVisibility(false);W->AddInstanceComponent(F);F->RegisterComponent();
    S.HouseFill.Add(F);
@@ -218,12 +238,12 @@ namespace
   for(auto& P:S.HouseDay)if(auto* L=P.Get())
   {
    const bool bOn=bNear&&Day>.002f;
-   L->SetIntensity(bOn?HouseWindowLumens*Day:0.f);L->SetLightColor(Tint);L->SetVisibility(bOn);
+   L->SetIntensity(bOn?HouseWindowLumens*Day*(S47FarmHouseV2::Has()?1.5f:1.f):0.f);L->SetLightColor(Tint);L->SetVisibility(bOn); // (V2: deep reveals, glass and curtains, ALDERETE-V2-20261119)
   }
-  for(auto& P:S.HouseFill)if(auto* F=P.Get())
+  for(int32 I=0;I<S.HouseFill.Num();++I)if(auto* F=S.HouseFill[I].Get())
   {
    const bool bOn=bNear&&Day>.002f;
-   F->SetIntensity(bOn?HouseFillLumens*Day:0.f);F->SetLightColor(Tint*FLinearColor(1.f,.93f,.82f));F->SetVisibility(bOn);
+   F->SetIntensity(bOn?HouseFillLumens*Day*(S.HouseFillScale.IsValidIndex(I)?S.HouseFillScale[I]:1.f):0.f);F->SetLightColor(Tint*FLinearColor(1.f,.93f,.82f));F->SetVisibility(bOn);
   }
  }
  // N1110: a kerb only where pavement meets gravel's neighbour, i.e. beside old asphalt lots, never a house; segments stay between the steps and the shoulder.

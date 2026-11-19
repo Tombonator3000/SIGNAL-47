@@ -430,7 +430,7 @@ Toms valg under og etter spillprøven av d74. Funnene står i spillprøvenotaten
 - **Stjernehimmelen:** følger solhøyden om morgenen (ingen stjerner på blå himmel) og er full kl. 20 om kvelden.
 - **Bodycam-looken:** lysblød fra sterke lys (glød og objektivgjenskinn), etter et bilde Tom viste fra et annet spill. Bare stilen, ikke utseendet ellers.
 - **Planlagte stedsscenarier:** i tillegg til de tilfeldige hendelsene skal planlagte oppdrag kunne legges inn, spesielt første natt. Først «Signalet ved Alderete», når Alderete Farm V2 er ferdig og rutene er gått (TODO MISSION-ALDERETE-20261115).
-- **Tripo-modellene 15. november** (Alderete, Mesa Diner, single-wide, tre kyr) er grunnmodeller: plantegningene gir mål, interiør, dører og trapper. Kyrne og trailerhusene er i spillet; dineren og gården ligger bak flaggene `-S47DinerV2` og `-S47FarmV2` til de er gått og innredet. Kildene holdes utenfor Git.
+- **Tripo-modellene 15. november** (Alderete, Mesa Diner, single-wide, tre kyr) er grunnmodeller: plantegningene gir mål, interiør, dører og trapper. Kyrne og trailerhusene er i spillet. Dineren og gården er gått i motor og står som standard fra 19. november (gården: `-S47FarmV2Off` gir det gamle huset til oppryddingen). Kildene holdes utenfor Git.
 - **Jobbregel, effektivitet:** «vi må prøve å være effektive som mulig». Flett 4–5 grener per kjøring, stopp ved første feil, samle rettelser, la agenter jobbe mens motoren er opptatt.
 
 ## Tom 15. november kveld: musikken
