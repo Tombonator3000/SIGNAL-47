@@ -149,6 +149,19 @@ Mål: RTX 3080, 1440p, 60 fps (16,7 ms). Caliche ligger i dag på ca. 10,5 ms i 
 
 Lokale volum sorteres i ruter på 128 px, og kostnaden følger hvor mye av skjermen de dekker ([Epic: Local Fog Volumes](https://dev.epicgames.com/documentation/en-us/unreal-engine/local-fog-volumes-in-unreal-engine)). Carpenter koster +0,4–0,5 ms i dag. Ny glød (prøve 7) får høyst +0,3 ms.
 
+## Resultat av prøvene 19. november (runde 4)
+
+Prøve 1–4 er kjørt. Grenen er `claude/fog4-20261119`. Bildene ligger i `~/scratch-bm/fog4-pairs/`. Ingen standardverdi er endret.
+
+| Prøve | Resultat | Himmel | Avgjørelse |
+| --- | --- | --- | --- |
+| 1. Startavstand 150 i laben | En svak slør (−0,7 %) og ingen stråle. Samme resultat ved spredning 0,4 og 0,8. | Innenfor støyen | Av. Årsaken er rettet (`s47.eastwing.LabStart`), men tettheten i laben er for lav til at noe synes. Neste prøve er høyere tetthet i laben sammen med startavstand 150. |
+| 2. DepthDistributionScale 16 | Gloriene ser like ut, og flimmeret er det samme. | +1,15 % (High) og +1,34 % (Low) i horisontutsnittet | Forkastet |
+| 3. Rekkevidde 400 og 260 m i Caliche | Ingen synlig søm til fots. Ikke prøvd fra bilen. | +1,08 % (400 m) og +1,34 % (260 m) | Forkastet |
+| 4. Én lomme under kalesjen | Myk, lys luft under kalesjen | Fra gaten: +0,36 %. Himmelen forbi kalesjekanten sett fra undersiden: +4,8 % | Av |
+
+Lærdom: alt som endrer volumtåken der blikket når himmelen, løfter himmelen mer enn 1 %. Lokal tåke må derfor holdes inne i rom eller under tak, der himmelen ikke er i bildet bak den. Støyen i himmelmålingen er ±0,1 % i Caliche og opptil ±1 % på SARO-tunet. Antall stjerner varierer ±1–2 % bare fordi stjernene blinker.
+
 ## Kilder
 
 - Epic: [Volumetric Fog](https://dev.epicgames.com/documentation/en-us/unreal-engine/volumetric-fog-in-unreal-engine) · [Local Fog Volumes](https://dev.epicgames.com/documentation/en-us/unreal-engine/local-fog-volumes-in-unreal-engine) · [Auto Exposure / Local Exposure](https://dev.epicgames.com/documentation/en-us/unreal-engine/auto-exposure-in-unreal-engine) · [Physical Lighting Units](https://dev.epicgames.com/documentation/en-us/unreal-engine/using-physical-lighting-units-in-unreal-engine) · [Bloom](https://dev.epicgames.com/documentation/en-us/unreal-engine/bloom-in-unreal-engine) · [Lighting Channels](https://dev.epicgames.com/documentation/en-us/unreal-engine/using-lighting-channels-in-unreal-engine) · [Cinematic DOF](https://dev.epicgames.com/documentation/en-us/unreal-engine/cinematic-depth-of-field-in-unreal-engine)
