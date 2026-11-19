@@ -160,6 +160,8 @@ Prøve 1–4 er kjørt. Grenen er `claude/fog4-20261119`. Bildene ligger i `~/sc
 | 3. Rekkevidde 400 og 260 m i Caliche | Ingen synlig søm til fots. Ikke prøvd fra bilen. | +1,08 % (400 m) og +1,34 % (260 m) | Forkastet |
 | 4. Én lomme under kalesjen | Myk, lys luft under kalesjen | Fra gaten: +0,36 %. Himmelen forbi kalesjekanten sett fra undersiden: +4,8 % | Av |
 
+**Rettelse 19. november kveld:** målingen i prøve 1 var feil (himmeltest brukt inne i laben), og stjernetellingen feiler av seg selv. Labresultatet står derfor ikke. Se [forsøksloggen](FILMLOOK_FORSOKSLOGG.md).
+
 Lærdom: alt som endrer volumtåken der blikket når himmelen, løfter himmelen mer enn 1 %. Lokal tåke må derfor holdes inne i rom eller under tak, der himmelen ikke er i bildet bak den. Støyen i himmelmålingen er ±0,1 % i Caliche og opptil ±1 % på SARO-tunet. Antall stjerner varierer ±1–2 % bare fordi stjernene blinker.
 
 ## Kilder
