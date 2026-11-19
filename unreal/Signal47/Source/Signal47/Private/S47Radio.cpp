@@ -195,7 +195,7 @@ TArray<TSharedPtr<FS47RadioSeg>> FAR()
 	}
 	bool RecordStaged(const FTrack& Tr)
 	{
-		return IFileManager::Get().FileExists(*(FPaths::ProjectContentDir() / TEXT("Audio/Raw/media/radio") / (Tr.File + TEXT(".wav"))));
+		return !FS47MediaSource::Resolve(TEXT("radio/") + Tr.File + TEXT(".mp3")).IsEmpty(); // AUDIO-SIZE-20261119: the Ogg or the WAVE
 	}
 	// The record for a station's Turn-th segment (FS47Station::SegNo), Length seconds of it wanted. An extra record plays only when
 	// its file is there and it is long enough for the segment; on 1420 the first record keeps half the waltz turns, on the far
@@ -1056,7 +1056,7 @@ bool FS47Radio::SelfTest(TArray<FString>& Lines)
 	C->Listen(false); A->Ctx->Close(); A->Ctx.Reset();
 	// Content-backed checks are additional to the portable fixture tests. A fresh source-only
 	// checkout has no recordings; the integrator's imported content exercises these too.
-	if (IFileManager::Get().FileExists(*(FPaths::ProjectContentDir() / TEXT("Audio/Raw/media/radio/anthem.wav"))))
+	if (!FS47MediaSource::Resolve(TEXT("radio/anthem.mp3")).IsEmpty())
 	{
 		US47Audio* Recorded = NewObject<US47Audio>(); Recorded->Ctx = FS47AudioContext::Make();
 		{
