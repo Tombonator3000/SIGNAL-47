@@ -413,7 +413,8 @@ void FS47FarmNight::StepHaze(double Dt,bool bNight)
   // A room with its switch off has nothing to glow with.
   const TCHAR* Switch=Name.EndsWith(TEXT("_Control"))?TEXT("control"):Name.EndsWith(TEXT("_Corridor"))?TEXT("corridor"):Name.EndsWith(TEXT("_Records"))?TEXT("records"):nullptr;
   const bool bLit=!Switch||!M->RoomLights||M->RoomLights->RoomEnabled(Switch);
-  F->SetFogEmissive(bLit?Colour:FLinearColor::Black);
+  // (FOG6: no glow in the lab's pocket while the lab is lit for its beam: the glow veils the dark that the beam stands against)
+  F->SetFogEmissive(bLit?(Name==TEXT("EastWingHaze_Lab")?Colour*(1.f-FS47EastWing::LabMood()):Colour):FLinearColor::Black);
   // (FOG5: the lab's pocket keeps the density the East Wing's own switches ask for, while they do: S47EastWing.cpp)
   if(!(Name==TEXT("EastWingHaze_Lab")&&FS47EastWing::OwnsLabFogDensity()))F->SetRadialFogExtinction(.35f+(bLit?Thicker:0.f));
  }

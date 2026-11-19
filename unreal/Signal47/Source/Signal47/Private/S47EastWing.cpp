@@ -65,6 +65,19 @@ namespace
  // FOG5-20261119: the pocket's density for the measured steps (pictures only). 0: as s47.eastwing.LabHaze has it.
  TAutoConsoleVariable<float> CvLabRadial(TEXT("s47.eastwing.LabRadial"),0.f,TEXT("East Wing: the lab pocket's radial extinction. 0: as s47.eastwing.LabHaze has it (.35 or .18)."));
  TAutoConsoleVariable<float> CvLabHeight(TEXT("s47.eastwing.LabHeight"),0.f,TEXT("East Wing: the lab pocket's height extinction. 0: as s47.eastwing.LabHaze has it (.15 or .08)."));
+ // FOG6-20261120 (FILMLOOK_OPPSKRIFT.md layer 1, light first: a pool of light with dark round it): at night the lab's two tubes go low and
+ // the beam under the first tube is the room's source, in the pocket as built, with the local fog's start at 150 while inside, the tubes'
+ // own scattering 0 and the yard haze's glow off the lab's pocket (S47FarmNight). Only what is drawn changes: the tubes' level K (switch,
+ // power, flicker), s47.eastwing.TubesTest, the diffusers' glow and everything that reads them are as before. 0: exactly as before.
+ // The values are the measured pick (variant e of ~/scratch-bm/fog5-pairs): the fixed exposure burns the vinyl floor white near 100 cd,
+ // so the beam is 45 cd and lights the air through its scattering (2.0) instead.
+ TAutoConsoleVariable<int32> CvLabMood(TEXT("s47.eastwing.LabMood"),0,TEXT("East Wing: 1 lights the lab for its beam at night (tubes low, the beam the room's source, no glow in the pocket). 0: as before."));
+ TAutoConsoleVariable<float> CvLabMoodTubeA(TEXT("s47.eastwing.LabMoodTubeA"),.2f,TEXT("East Wing, LabMood: the first lab tube's share of its lumens (the one over the beam)."));
+ TAutoConsoleVariable<float> CvLabMoodTubeB(TEXT("s47.eastwing.LabMoodTubeB"),.2f,TEXT("East Wing, LabMood: the second lab tube's share of its lumens (the one toward the personnel door)."));
+ TAutoConsoleVariable<float> CvLabMoodCd(TEXT("s47.eastwing.LabMoodCd"),45.f,TEXT("East Wing, LabMood: the beam's candela (0: no beam)."));
+ TAutoConsoleVariable<float> CvLabMoodCone(TEXT("s47.eastwing.LabMoodCone"),22.f,TEXT("East Wing, LabMood: the beam's outer cone in degrees (the inner is 9/16 of it)."));
+ TAutoConsoleVariable<float> CvLabMoodScatter(TEXT("s47.eastwing.LabMoodScatter"),2.f,TEXT("East Wing, LabMood: the beam's volumetric scattering (over 1 lights the air more than the floor)."));
+ float LabMoodAmount=0.f;
  // Exterior wall planes of the exported shell, wall thickness and openings (three.js metres).
  constexpr double X0=20.6,X1=38.6,Z0=-5.5,Z1=5.5,T=.25,H=3.6,Ceil=3.32;
  constexpr double LabX=26.0,GarageX=31.6,StoreZ=.5;
@@ -630,14 +643,15 @@ void FS47EastWing::Walls()
 
 // FOG5-20261119: the lab beam and the lab's pocket as they are now, one line for a picture's log (S47AtmosViews). The overlap is the length
 // of the beam's axis (from the spot down to the floor or its reach) that lies inside the pocket's sphere.
+float FS47EastWing::LabMood(){return LabMoodAmount;}
 bool FS47EastWing::OwnsLabFogDensity(){return CvLabHaze.GetValueOnAnyThread()==1||CvLabRadial.GetValueOnAnyThread()>0.f;}
 
 FString FS47EastWing::LabFogState(const FVector& EyeUE) const
 {
  const USpotLightComponent* B=LabBeam.Get();const ULocalFogVolumeComponent* F=LabFog.Get();
- const URectLightComponent* T0=Tubes.Num()?Tubes[0].Get():nullptr;
- const float K=T0&&T0->IsVisible()&&TubeLumens.Num()?T0->Intensity/FMath::Max(TubeLumens[0],1.f):0.f;
- FString Out=FString::Printf(TEXT("shown=%d K=%.3f tube0 vis=%d lm=%.1f scatter=%.2f"),bShown?1:0,K,T0&&T0->IsVisible()?1:0,T0?T0->Intensity:-1.f,T0?T0->VolumetricScatteringIntensity:-1.f);
+ const URectLightComponent* T0=Tubes.Num()?Tubes[0].Get():nullptr;const URectLightComponent* T1=Tubes.Num()>1?Tubes[1].Get():nullptr;
+ const float K=LabTubeK;
+ FString Out=FString::Printf(TEXT("shown=%d K=%.3f mood=%.2f tube0 vis=%d lm=%.1f scatter=%.2f tube1 vis=%d lm=%.1f"),bShown?1:0,K,LabMoodAmount,T0&&T0->IsVisible()?1:0,T0?T0->Intensity:-1.f,T0?T0->VolumetricScatteringIntensity:-1.f,T1&&T1->IsVisible()?1:0,T1?T1->Intensity:-1.f);
  if(B)
  {
   const FVector P=B->GetComponentLocation(),D=B->GetForwardVector();
@@ -681,20 +695,35 @@ bool FS47EastWing::Step(float Dt)
   {
    const double Now=M->Web->GetWorld()?M->Web->GetWorld()->GetTimeSeconds():0.;
    const float Target=TubeTarget(Shown,Free,Powered);float Sum=0;int32 N=0;
+   // FOG6: the mood's amount, 0..1 over two seconds: asked for, Freeform, and night by Freeform's clock (as S47FarmNight has night)
+   {
+    const double Hour=Free&&M->Freeform?FMath::Fmod(M->Freeform->Clock(),86400.)/3600.:12.;
+    const bool bWant=CvLabMood.GetValueOnGameThread()!=0&&Free&&(Hour>=18.75||Hour<6.25);
+    LabMoodAmount=FMath::FInterpConstantTo(LabMoodAmount,bWant?1.f:0.f,Dt,.5f);
+   }
+   const float Mood=LabMoodAmount;
    for(int32 I=0;I<Tubes.Num();++I)if(URectLightComponent* L=Tubes[I].Get())
-   {const float K=TubeFlicker[I].Apply(Now,CvTubesTest.GetValueOnGameThread()!=0&&Shown?1.f:TubeTarget(Shown,Free,Powered,TubeGarage.IsValidIndex(I)&&TubeGarage[I]),uint32(I+11)); /* PLAYTEST-20261115: the garage's own switch */L->SetIntensity(TubeLumens[I]*K);L->SetVisibility(Shown&&K>1e-4f);Sum+=K;++N;
+   {const float K=TubeFlicker[I].Apply(Now,CvTubesTest.GetValueOnGameThread()!=0&&Shown?1.f:TubeTarget(Shown,Free,Powered,TubeGarage.IsValidIndex(I)&&TubeGarage[I]),uint32(I+11)); /* PLAYTEST-20261115: the garage's own switch */if(I==0)LabTubeK=Shown?K:0.f;
+    // FOG6: the lab's two tubes drawn lower in the mood; K itself, and with it the beam, the diffusers and the sums, as before
+    const float Drawn=I<2&&Mood>0.f?FMath::Lerp(1.f,FMath::Clamp((I==0?CvLabMoodTubeA:CvLabMoodTubeB).GetValueOnGameThread(),0.f,1.f),Mood):1.f;
+    L->SetIntensity(TubeLumens[I]*K*Drawn);L->SetVisibility(Shown&&K*Drawn>1e-4f);Sum+=K;++N;
     // ATMOS-20261119: the scattering step (the lab's two tubes are the first two fixtures)
     // (-1: not touched here at all, so the night haze's beam pass can hold the tubes at 0)
     const float Step=CvTubeScatter.GetValueOnGameThread();const float Want=I<2?FMath::Clamp(Step,0.f,4.f):0.f;
-    if(Step>=0.f&&!FMath::IsNearlyEqual(L->VolumetricScatteringIntensity,Want))L->SetVolumetricScatteringIntensity(Want);}
+    if(Step>=0.f&&!FMath::IsNearlyEqual(L->VolumetricScatteringIntensity,Want))L->SetVolumetricScatteringIntensity(Want);
+    // (FOG6: in the mood the lab tubes do not light the air, only the beam does; given back as Unreal's 1 after)
+    else if(Step<0.f&&I<2){const bool bHold=Mood>0.f;if(bHold&&L->VolumetricScatteringIntensity!=0.f){L->SetVolumetricScatteringIntensity(0.f);bMoodScatter=true;}else if(!bHold&&bMoodScatter&&I==1){for(int32 J=0;J<2;++J)if(URectLightComponent* Tb=Tubes.IsValidIndex(J)?Tubes[J].Get():nullptr)Tb->SetVolumetricScatteringIntensity(1.f);bMoodScatter=false;}}}
    if(USpotLightComponent* B=LabBeam.Get())
    {
     // ATMOS2: the lab beam follows the first tube (the lab's own switch and power), when asked for
-    const URectLightComponent* T0=Tubes.Num()?Tubes[0].Get():nullptr;
-    const float K=T0&&T0->IsVisible()&&TubeLumens.Num()?T0->Intensity/FMath::Max(TubeLumens[0],1.f):0.f;
-    const bool bOn=CvBeam.GetValueOnGameThread()!=0&&Shown&&K>1e-3f;
+    // (FOG6: from the tube's level K, not from its drawn lumens, which the mood lowers; the mood brings its own candela and cone)
+    const float K=LabTubeK>1e-4f?LabTubeK:0.f;
+    const float Cd=FMath::Lerp(CvBeam.GetValueOnGameThread()!=0?FMath::Max(0.f,CvBeamCd.GetValueOnGameThread()):0.f,FMath::Max(0.f,CvLabMoodCd.GetValueOnGameThread()),Mood);
+    const bool bOn=Cd>0.f&&Shown&&K>1e-3f;
     if(B->IsVisible()!=bOn)B->SetVisibility(bOn);
-    if(bOn){B->SetIntensity(FMath::Max(0.f,CvBeamCd.GetValueOnGameThread())*K);const float Sc=CvBeamScatter.GetValueOnGameThread();if(!FMath::IsNearlyEqual(B->VolumetricScatteringIntensity,Sc))B->SetVolumetricScatteringIntensity(Sc);}
+    const float Cone=FMath::Lerp(16.f,FMath::Clamp(CvLabMoodCone.GetValueOnGameThread(),8.f,40.f),Mood);
+    if(!FMath::IsNearlyEqual(B->OuterConeAngle,Cone,.01f)){B->SetOuterConeAngle(Cone);B->SetInnerConeAngle(Cone*9.f/16.f);}
+    if(bOn){B->SetIntensity(Cd*K);const float Sc=FMath::Lerp(CvBeamScatter.GetValueOnGameThread(),CvLabMoodScatter.GetValueOnGameThread(),Mood);if(!FMath::IsNearlyEqual(B->VolumetricScatteringIntensity,Sc))B->SetVolumetricScatteringIntensity(Sc);}
    }
    {
     // ATMOS-20261119: the lab's haze pocket, as built or the recipe's thinner sphere (s47.eastwing.LabHaze)
@@ -727,7 +756,7 @@ bool FS47EastWing::Step(float Dt)
    // FOG4: the local fog's start distance while inside the wing (s47.eastwing.LabStart)
    if(IConsoleVariable* Sd=IConsoleManager::Get().FindConsoleVariable(TEXT("r.LocalFogVolume.GlobalStartDistance")))
    {
-    const float Want=CvLabStart.GetValueOnGameThread();
+    const float Asked=CvLabStart.GetValueOnGameThread();const float Want=Asked>0.f?Asked:Mood>0.f?150.f:0.f; // (FOG6: the mood has 150)
     const FS47Taken* Tk=M->Freeform?M->Freeform->Taken.Get():nullptr;
     const bool bIn=Want>0.f&&Shown&&M->Player&&!FS47OutsideLight::AnyShown()&&M->Player->Pos.X>X0&&M->Player->Pos.X<X1&&M->Player->Pos.Z>Z0&&M->Player->Pos.Z<Z1&&(!Tk||Tk->Indoors());
     FStartHold& Hd=LabStartHold;
@@ -744,7 +773,8 @@ bool FS47EastWing::Step(float Dt)
      Hd.bHeld=false;
      static const IConsoleVariable* Yard=IConsoleManager::Get().FindConsoleVariable(TEXT("s47.haze.Start"));
      const bool bYards=Tk&&!Tk->Indoors()&&Yard&&FMath::IsNearlyEqual(Sd->GetFloat(),Yard->GetFloat());
-     if(FMath::IsNearlyEqual(Sd->GetFloat(),Hd.Set)&&!bYards)Sd->Set(Hd.Was,ECVF_SetByGameOverride);
+     // (FOG6: let go while still indoors, the value goes back to the engine's own, not to a yard's 150 that was held on the way in)
+     if(FMath::IsNearlyEqual(Sd->GetFloat(),Hd.Set)&&!bYards)Sd->Set(Tk&&Tk->Indoors()?FMath::Max(Hd.Was,1000.f):Hd.Was,ECVF_SetByGameOverride);
     }
    }
    if(USceneComponent* Lv=TubeLever.Get()){const FVector Rest=S47Three::ToUE(FVector(22.9,bTubesOn?1.325:1.275,Z1-T-.031));if(!Lv->GetComponentLocation().Equals(Rest,.01))Lv->SetWorldLocation(Rest);} // lever up = on

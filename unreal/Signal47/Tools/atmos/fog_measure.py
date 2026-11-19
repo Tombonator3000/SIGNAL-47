@@ -24,9 +24,11 @@ beam strip's lift is reported there (on a dark, unlit background the lift is the
   - pairs: the contrast in off and on, and its change.
   - quad (FOG5's 2 x 2, one camera): A beam off + no pocket, B beam on + no pocket, C beam off + pocket, D beam on + pocket. Picture
     names "<nn>-f5-lab-<camera>-<set>-<hhmm>-off|on.png"; the set "nofog" gives A (off) and B (on), every other set gives C and D
-    (a set ending "480" pairs with "nofog480"). Reported: the strips' means for A-D, the contrast in each, the beam's gain without the
+    (a set pairs with the "nofog<suffix>" whose suffix its name ends with: "haze0cd480" with "nofog480", "mooda" with "nofogmooda"). Reported: the strips' means for A-D, the contrast in each, the beam's gain without the
     pocket (B-A) and with it (D-C), and the pocket's share (D-C)-(B-A): what the haze adds to the beam, the surfaces' own light taken out.
     The noise floor is the largest difference between pictures with the same settings (the A halves of "nofog" and "nofog480").
+Indoor views may also name the floor pool under the beam: its mean and the share of burnt-out pixels (every channel at 250 or over) are
+reported, with the whole frame's mean and 10th percentile (how much of the room can still be read).
 """
 import glob, os, re, sys
 from PIL import Image, ImageChops, ImageDraw, ImageFilter, ImageStat
@@ -34,15 +36,15 @@ from PIL import Image, ImageChops, ImageDraw, ImageFilter, ImageStat
 STAR = 30
 FLOOR_REL, FLOOR_ABS = .01, 3
 SKY, INDOOR = 'sky', 'indoor'
-# (pattern, kind, sky crop | (beam strip, near strip)); the first pattern that the view's name holds
+# (pattern, kind, sky crop | (beam strip, near strip, floor pool)); the first pattern that the view's name holds
 VIEWS = [
     # wall: the camera aims at the beam, so it is the frame's middle; the bare west wall over the shelf behind both strips
-    ('f5-lab-wall', INDOOR, ((.47, .26, .53, .44), (.62, .26, .68, .44))),
+    ('lab-wall', INDOOR, ((.47, .26, .53, .44), (.62, .26, .68, .44), (.42, .90, .58, 1.0))),
     # door: the open personnel door's dark yard under the HUD ring, all of it behind the beam (the cone is wider than the door from
     # anywhere in the room), so there is no strip beside it on the same background: the lift of the one strip is the measure
-    ('f5-lab-door', INDOOR, ((.482, .52, .522, .56), None)),
-    ('ew-threshold', INDOOR, ((.45, .36, .49, .58), (.40, .36, .44, .58))),
-    ('ew-bench', INDOOR, ((.41, .37, .46, .46), (.295, .37, .345, .46))),
+    ('lab-door', INDOOR, ((.482, .52, .522, .56), None, (.40, .80, .55, .92))),
+    ('ew-threshold', INDOOR, ((.45, .36, .49, .58), (.40, .36, .44, .58), (.42, .62, .49, .70))),
+    ('ew-bench', INDOOR, ((.41, .37, .46, .46), (.295, .37, .345, .46), None)),
     ('sky-up', SKY, (0, 0, .88, 1)), ('sky-horizon', SKY, (0, .05, .88, .38)), ('sky-town', SKY, (0, 0, 1, .30)),
     ('sky-yard', SKY, (0, 0, 1, .45)), ('sky-ew-roof', SKY, (0, 0, 1, .25)), ('sky-gas', SKY, (0, 0, 1, .2)),
     ('ew-yard', SKY, (0, 0, .35, .10)), ('gas-street', SKY, (0, 0, 1, .12)), ('street', SKY, (.15, 0, .65, .25)),
@@ -80,6 +82,23 @@ def strip_mean(img, frac):
     if frac is None: return float('nan')  # (a view with no near strip: its contrast is not a number, its lift is)
     w, h = img.size
     return ImageStat.Stat(img.convert('L').crop(box_px(frac, w, h))).mean[0]
+
+
+def clip_of(img, frac):
+    """the floor pool under the beam: mean luminance and the share of pixels with every channel at 250 or over (burnt out to white)"""
+    if frac is None: return float('nan'), float('nan')
+    c = img.convert('RGB').crop(box_px(frac, *img.size))
+    burnt = Image.eval(ImageChops.darker(ImageChops.darker(c.getchannel('R'), c.getchannel('G')), c.getchannel('B')), lambda v: 255 if v >= 250 else 0).histogram()[255]
+    return ImageStat.Stat(c.convert('L')).mean[0], 100. * burnt / (c.size[0] * c.size[1])
+
+
+def frame_of(img):
+    """how readable the whole frame is: mean luminance and its 10th percentile (the dark end)"""
+    L = img.convert('L'); h = L.histogram(); n = sum(h); acc = 0; p10 = 0
+    for v, c in enumerate(h):
+        acc += c
+        if acc >= .10 * n: p10 = v; break
+    return ImageStat.Stat(L).mean[0], p10
 
 
 def read_log(path):
@@ -167,13 +186,15 @@ def pairs(out, sources):
                 it['pat'], ma, mb, dm, pa, pb, dp, sa, sb, allow, '%d control(s), largest %.1f %%' % (nctl, 100 * rel) if nctl else 'no control, floor', 'PASS' if okm and okp and oks else 'FAIL (' + why + (': a control, so this limit is inside the view\'s own noise' if it['ctl'] else '') + ')')
             rect(it['geo'], (60, 60, 255)); legend = '(blue box: sky crop)'
         else:
-            beam, near = it['geo']
+            beam, near, pool = it['geo']
             ca = strip_mean(a, beam) - strip_mean(a, near); cb = strip_mean(b, beam) - strip_mean(b, near)
-            text = 'INDOOR %s beam strip %.2f->%.2f near strip %.2f->%.2f contrast (beam-near) %+.2f->%+.2f (change %+.2f of 255); no sky test' % (
-                it['pat'], strip_mean(a, beam), strip_mean(b, beam), strip_mean(a, near), strip_mean(b, near), ca, cb, cb - ca)
+            (fa, da), (fb, db) = frame_of(a), frame_of(b); (pa_, ka), (pb_, kb) = clip_of(a, pool), clip_of(b, pool)
+            text = 'INDOOR %s beam strip %.2f->%.2f near strip %.2f->%.2f contrast (beam-near) %+.2f->%+.2f (change %+.2f of 255) | frame mean %.1f->%.1f p10 %d->%d | pool mean %.0f->%.0f burnt %.1f%%->%.1f%%; no sky test' % (
+                it['pat'], strip_mean(a, beam), strip_mean(b, beam), strip_mean(a, near), strip_mean(b, near), ca, cb, cb - ca, fa, fb, da, db, pa_, pb_, ka, kb)
             rect(beam, (255, 220, 0))
             if near: rect(near, (0, 220, 255))
-            legend = '(yellow: beam strip, cyan: near strip)'
+            if pool: rect(pool, (255, 90, 90))
+            legend = '(yellow: beam strip, cyan: near strip, red: floor pool)'
         dr.text((8, 4), '%s   OFF: %s' % (it['n'], it['cv'].get(it['n'] + '-off', '?')), fill=(255, 255, 255))
         dr.text((8, 20), 'ON: %s' % it['cv'].get(it['n'] + '-on', '?'), fill=(255, 255, 255))
         dr.text((8, 36), '%s   frame diff %.2f   %s   %s' % (text, allm, perf, legend), fill=(255, 255, 160))
@@ -199,18 +220,24 @@ def quad(out, src):
         shots.setdefault(m.group(1), {}).setdefault(m.group(2), {})[m.group(3)] = (f, n)
     rows = []
     for cam, sets in sorted(shots.items()):
-        _, kind, (beam, near) = spec_of('f5-lab-' + cam)
+        _, kind, (beam, near, pool) = spec_of('f5-lab-' + cam)
         if kind != INDOOR: sys.exit('fog_measure: the quad is for indoor views')
         def m2(file): img = Image.open(file).convert('RGB'); return strip_mean(img, beam), strip_mean(img, near)
         # the noise floor: the same settings shot twice (the beam-off halves of the pocket-less sets)
-        offs = [m2(s['off'][0]) for k, s in sorted(sets.items()) if k.startswith('nofog') and 'off' in s]
+        # (same settings = the same logged state of beam and pocket; without a log, every pocket-less beam-off half)
+        groups = {}
+        for k, s in sorted(sets.items()):
+            if k.startswith('nofog') and 'off' in s: groups.setdefault(re.sub(r'(beam vis=0) cd=[\d.]+', r'\1', lab.get(s['off'][1], '')), []).append(m2(s['off'][0]))  # (an unlit beam's candela is not a setting)
+        offs = max(groups.values(), key=len, default=[])
         noise = max([abs(offs[i][0] - offs[0][0]) for i in range(1, len(offs))] + ([abs(offs[i][1] - offs[0][1]) for i in range(1, len(offs))] if near else []), default=float('nan'))
-        rows.append('camera %s: beam strip %s, near strip %s; noise floor (same settings twice) %.2f of 255' % (cam, beam, near, noise))
+        rows.append('camera %s: beam strip %s, near strip %s; noise floor (same settings twice) %s' % (cam, beam, near, '%.2f of 255' % noise if noise == noise else 'n/a (no two pictures alike in this run)'))
         for name, s in sorted(sets.items()):
             if name.startswith('nofog'): continue
-            base = sets.get('nofog480' if name.endswith('480') else 'nofog')
+            # its pocket-less pair: the "nofog<suffix>" with the longest suffix that this set's name ends with ("nofog" itself otherwise)
+            bname = max((k for k in sets if k.startswith('nofog') and name.endswith(k[5:])), key=len, default='nofog')
+            base = sets.get(bname)
             if not base or 'off' not in base or 'on' not in base or 'off' not in s or 'on' not in s:
-                rows.append('  %s: incomplete (needs %s off/on and its own off/on)' % (name, 'nofog480' if name.endswith('480') else 'nofog')); continue
+                rows.append('  %s: incomplete (needs %s off/on and its own off/on)' % (name, bname)); continue
             files = {'A': base['off'], 'B': base['on'], 'C': s['off'], 'D': s['on']}
             v = {k: m2(f[0]) for k, f in files.items()}
             c = {k: v[k][0] - v[k][1] for k in v}
@@ -225,6 +252,9 @@ def quad(out, src):
                 rows.append('  %-12s beam strip A %.2f  B %.2f  C %.2f  D %.2f | lift: no pocket (B-A) %+.2f, pocket (D-C) %+.2f, pocket share %+.2f | pocket veil (C-A) %+.2f | D over C %.2fx' % (
                     name, v['A'][0], v['B'][0], v['C'][0], v['D'][0], lift0, lift1, lift1 - lift0, v['C'][0] - v['A'][0], v['D'][0] / max(v['C'][0], .01)))
                 verdict = 'beam strip lift without pocket (B-A) %+.2f, with pocket (D-C) %+.2f, pocket share %+.2f of 255 (no near strip here)' % (lift0, lift1, lift1 - lift0)
+            if pool:
+                pc = {k: clip_of(Image.open(f[0]), pool) for k, f in files.items()}
+                rows.append('  %-12s floor pool mean/burnt  ' % name + '  '.join('%s %.0f/%.1f%%' % (k, pc[k][0], pc[k][1]) for k in 'ABCD') + '   frame mean/p10  ' + '  '.join('%s %.0f/%d' % ((k,) + frame_of(Image.open(files[k][0]))) for k in 'ABCD'))
             for k in 'ABCD':
                 rows.append('     %s %s: %s' % (k, files[k][1], lab.get(files[k][1], 'state not logged')))
                 if files[k][1] in labcv: rows.append('        %s' % labcv[files[k][1]])
@@ -240,7 +270,7 @@ def quad(out, src):
                     dr.rectangle([x + int(frac[0] * W), y + T + int(frac[1] * H), x + int(frac[2] * W) - 1, y + T + int(frac[3] * H) - 1], outline=colour)
                 dr.text((x + 8, y + 4), ('%s   beam %.2f near %.2f contrast %+.2f' % (cap[k], v[k][0], v[k][1], c[k])) if near else '%s   beam strip %.2f' % (cap[k], v[k][0]), fill=(255, 255, 255))
                 dr.text((x + 8, y + 20), (lab.get(files[k][1], '?'))[:205], fill=(190, 190, 190))
-            dr.text((8, (H + T) * 2 + 4), 'f5-lab-%s %s: %s; noise floor %.2f' % (cam, name, verdict, noise), fill=(255, 255, 160))
+            dr.text((8, (H + T) * 2 + 4), 'f5-lab-%s %s: %s; noise floor %s' % (cam, name, verdict, '%.2f' % noise if noise == noise else 'n/a'), fill=(255, 255, 160))
             dr.text((8, (H + T) * 2 + 20), 'yellow: beam strip, cyan: near strip (same background, where there is one); luminance as displayed, 0-255', fill=(255, 255, 160))
             sheet.save(os.path.join(out, 'quad-%s-%s.jpg' % (cam, name)), quality=88)
             # the difference D-C and B-A, eight times, to see where the beam's light is at all
