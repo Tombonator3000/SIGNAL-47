@@ -2892,6 +2892,8 @@ FS47NbExtras US47Flow::NotebookExtras() const
 				const uint64 GameId = (uint64(uint32(CaseId)) << 32) | uint32(F->Seed());
 				const bool bFresh = !Shown.bBegun || Shown.Game != GameId;
 				if (bFresh) { Shown.Keys.Reset(); Shown.Game = GameId; Shown.bBegun = true; }
+				// NOTEBOOK-R2-20261119: and its EVENTS lines (their NEW stamp and the tabs' red count: session only, nothing saved)
+				if (bFresh) for (const FS47NbEvent& E : X.Events) Shown.Keys.Add(SS47Notebook::EventKey(E));
 				for (FS47NbNowLine& N : X.Now)
 				{
 					if (N.Key.IsEmpty() || N.bDone) continue;
