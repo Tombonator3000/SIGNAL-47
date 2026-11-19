@@ -44,7 +44,6 @@
 #include "S47FreeformCases.h"
 #include "S47EastWing.h"
 #include "S47FreeformJourneyTest.h"
-#include "S47SaroResumeTest.h"
 #include "S47Freeform.h"
 #include "S47LandPlaceFixes.h"
 #include "S47FreeformDirector.h"
@@ -53,13 +52,11 @@
 #include "S47HighwayUfoTest.h"
 #include "S47UfoVisualTest.h"
 #include "S47FreeformWorld.h"
-#include "S47RecoveryCheck.h"
 #include "S47NormalJourney.h"
 #include "S47TripoCreature.h"
 #include "S47RoswellAIProbe.h"
 #include "S47Horror.h"
 #include "S47Observing.h"
-#include "S47Spine.h"
 #include "S47DevEvents.h"
 #include "S47Rhythm.h"
 #include "S47Taken.h"
@@ -102,7 +99,6 @@
 #include "S47WardReport.h"
 #include "S47Answer.h"
 #include "SS47FieldMap.h"
-#include "S47HorrorTest.h"
 #include "S47Gamepad.h"
 #include "S47Evening.h"
 #include "S47Substation.h"
@@ -117,10 +113,8 @@
 #include "S47Graphics.h"
 #include "S47GraphicsTest.h"
 #include "S47SkyVisitors.h"
-#include "S47DaleDocumentsTest.h"
 #include "S47Anomaly.h"
 #include "S47AnomalyWorld.h"
-#include "S47AnomalyTest.h"
 #include "S47Props.h"
 
 #include "Engine/Engine.h"
@@ -152,19 +146,12 @@
 #include "S47Story.h"
 #include "S47BoardRules.h"
 #include "S47CaseBoard.h"
-#include "S47Chapter4.h"
-#include "S47Chapter5.h"
-#include "S47Chapter6.h"
 #include "S47Inter.h"
-#include "S47Chapter2.h"
-#include "S47Chapter3.h"
-#include "S47Chapters.h"
 #include "S47DinerProps.h"
 #include "S47Flow.h"
 #include "S47DevFreeform.h"
 #include "S47FieldCamera.h"
 #include "S47Drive.h"
-#include "S47Chapter1.h"
 #include "S47Annex.h"
 #include "S47PhotoLab.h"
 #include "S47Main.h"
@@ -187,9 +174,15 @@
 #include "S47Away.h"
 #include "S47ArchivePhone.h"
 #include "S47CB.h"
+#include "S47Drawings.h"
+#include "S47Drawings2.h"
+#include "S47EngineSound.h"
+#include "S47PhoneScripts.h"
+#include "S47Walkie.h"
+#include "SS47Ending.h"
+#include "SS47MapOverlay.h"
 #include "S47OfficePhone.h"
 #include "S47Seen.h"
-#include "S47StationTaken.h"
 #include "S47DishesFollow.h"
 #include "S47Abduction.h"
 #include "S47TownLayer.h"
@@ -277,25 +270,24 @@ void AS47HUD::Start()
 		bOk &= FS47OpsTerminal::SelfTest(Lines);
 		bOk &= S47RxSelfTest(Lines);
 		bOk &= FS47RuleBook::SelfTest(Lines);
-		bOk &= US47Chapter2::SelfTest(Lines);
+		bOk &= S47Drawings2::SelfTest(Lines) & S47PhoneScripts::SelfTest(Lines); // (G2-20261119: what chapter two's self-test held of the shared parts)
 		bOk &= US47Audio::SelfTest(Lines);
 		bOk &= S47Saves::SelfTest(Lines) & US47Flow::SelfTest(Lines);
 		bOk &= S47Drive::SelfTest(Lines);
 		bOk &= FS47Mirrors::SelfTest(Lines); // (the Jeep's live mirrors: switch, captures in the cab only, their render targets)
 		bOk &= FS47BobbleSpring::SelfTest(Lines); // (D45-20261110, D45-29: the dashboard bobblehead's head on its spring, and its place on the Jeep's dash)
-		bOk &= US47Chapter1::SelfTest(Lines); // (with the field camera's and the drawings')
+		bOk &= US47FieldCamera::SelfTest(Lines) & S47Drawings::SelfTest(Lines); // (G2-20261119: from chapter one's self-test)
 		bOk &= US47CaseBoard::SelfTest(Lines);
 		bOk &= US47Night::SelfTest(Lines); // (the seen log, the lines, the curve, the night's events, the calls, the glimpses, the flashlight, the film's face, the album)
 		bOk &= FS47Radio::SelfTest(Lines) & FS47TripRadio::SelfTest(Lines) & FS47Score::SelfTest(Lines) & FS47MediaSource::SelfTest(Lines) & FS47RadioVoice::SelfTest(Lines);
 		bOk &= US47TownLayer::SelfTest(Lines);
 		bOk &= US47Phones::SelfTest(Lines); // (the archive's phone and its dishes, the roof, the office's telephone, the field book, the looks, the thread)
 		bOk &= US47SaroNight::SelfTest(Lines); // (SARO dark, the array put back, the dishes that follow, the lights on B, the reels, the recording)
-		bOk &= US47Chapter3::SelfTest(Lines); // (with stationTaken's)
 		bOk &= US47Away::SelfTest(Lines); // (the time away, the trucks, the lost nights, the third one, the star hole, FLASH's frames)
-		bOk &= US47Chapter4::SelfTest(Lines); // (with the walkie's and the CB's)
-		bOk &= US47Chapter5::SelfTest(Lines); // (with the map overlay's)
+		bOk &= FS47CB::SelfTest(Lines) & S47Walkie::SelfTest(Lines); // (G2-20261119: from chapter four's self-test)
+		bOk &= S47MapOverlay::SelfTest(Lines); // (G2-20261119: from chapter five's self-test)
 		bOk &= US47WorldLife::SelfTest(Lines); // (the glows' blink, the wind, the sky's clock, the flora's cells as the web version draws them)
-		bOk &= US47Chapter6::SelfTest(Lines); // (with Ending's real-time sequence)
+		bOk &= SS47Ending::SelfTest(Lines) & FS47EngineSound::SelfTest(Lines); // (G2-20261119: from chapter six's self-test; the ending's cards are Freeform's too)
 		bOk &= FS47DecoderDesk::SelfTest(Lines) & FS47ReadAloud::SelfTest(Lines); // (the signal processor's desk and panel; read-aloud's text matching)
 		bOk &= FS47GraphicsSettings::SelfTest(Lines);
 		bOk &= S47Keys::SelfTest(Lines) & S47Theme::SelfTest(Lines) & S47Gamepad::SelfTest(Lines); // (the keys' binding map; the menus' words: the chapter line, the tape's date)
@@ -337,10 +329,6 @@ void AS47HUD::Start()
 		bOk &= FS47FreeformWorld::SelfTest(Lines);
 		bOk &= FS47Workshop::SelfTest(Lines);
 		bOk &= FS47ArrayWear::SelfTest(Lines);
-		bOk &= FS47Spine::SelfTest(Lines);
-		bOk &= FS47SC04::SelfTest(Lines);
-		bOk &= FS47SC08::SelfTest(Lines);
-		bOk &= FS47SC11::SelfTest(Lines);
 		bOk &= FS47SkyVisitors::SelfTest(Lines);
 		bOk &= FS47FieldRadio::SelfTest(Lines);
 		bOk &= FS47MessageQueue::SelfTest(Lines); // MSG-ONE-20261109, TRUCK-HINT-20261109
@@ -462,8 +450,6 @@ void AS47HUD::Start()
 	M->World = NewObject<US47World>(M);
 	M->World->Init(M);
 	M->CaseBoard = NewObject<US47CaseBoard>(M); M->CaseBoard->Init(M);
-	// Before the chapters: chapter two's and four's ends route through the spine's placeholders.
-	if (!M->Spine) M->Spine = MakeShared<FS47Spine>(M);
 	if (!M->DevEvents) M->DevEvents = MakeShared<FS47DevEvents>(M);
 	if (!M->Rhythm) { M->Rhythm = MakeShared<FS47Rhythm>(M); M->Rhythm->Load(); }
 	if (!M->FieldRadio) M->FieldRadio = MakeShared<FS47FieldRadio>(M);
@@ -523,7 +509,6 @@ void AS47HUD::Start()
 		M->Audio->OnPhoneCall = [M] { if (M->UI && M->UI->NpcDialogue) M->UI->NpcDialogue->Stop(); if (M->CB) M->CB->Stop(); };
 	// G2-20261119: the diner's things (chapter five bound them), once the town layer's diner is there.
 	S47DinerProps::Bind(M);
-	if (Story.IsValid()) S47RegisterChapters(Story.Get(), M);
 	if (Walker.IsValid() && Saro.IsValid())
 	{
 		Walker->Web = Saro;
@@ -542,9 +527,6 @@ void AS47HUD::Start()
 		.ShowPrompt_Lambda([this, Playing, M] { return !Modal.IsValid() && Playing() && (bPromptOwn || !(M->World && M->World->bDriving)); })
 		.Clock_Lambda([this, Playing, M]
 		{
-			if (Story.IsValid())
-				if (const auto* C = Cast<US47Chapter6>(Story->Chapter(TEXT("ch6"))); C && C->bActive
-					&& (C->Stage == TEXT("pullout") || C->Stage == TEXT("end"))) return FText::GetEmpty();
 			// The watch leaves the picture with the driver; captions and pause controls retain their own widgets.
 			const FString Watch = Story.IsValid() && Playing() && !Modal.IsValid() && !(M->Evening && M->Evening->Commute()) ? Story->ClockText(false) : FString();
 			// GEAR-FLICKER-20261108: close to something, the watch jumps for a moment
@@ -624,20 +606,6 @@ void AS47HUD::Start()
 		}
 		// main.ts: the phones, the archive and the records (the archive's phone, the office's telephone, the roof, the field book, the looks)
 		M->Phones = NewObject<US47Phones>(M); M->Phones->Init(M);
-		if (US47Chapter3* C3 = Story.IsValid() ? Cast<US47Chapter3>(Story->Chapter(TEXT("ch3"))) : nullptr)
-		{
-			// main.ts: the field book keeps its state in chapter three's save (ch3.s.fb), knows frames 3
-			// and 4, and the station's drawer is where it is found
-			TWeakObjectPtr<US47Chapter3> W3 = C3;
-			M->Phones->FbGet = [W3] { return W3.IsValid() ? W3->S.Fb : TSharedPtr<FJsonValue>(); };
-			M->Phones->FbSet = [W3](const TSharedPtr<FJsonValue>& V) { if (W3.IsValid()) W3->S.Fb = V; };
-			M->Phones->Frames = [W3]() -> TPair<TOptional<double>, TOptional<double>>
-			{
-				if (!W3.IsValid()) return {};
-				return { W3->S.F3 ? TOptional<double>(W3->S.F3->Clock) : TOptional<double>(), W3->S.F4 ? TOptional<double>(W3->S.F4->Clock) : TOptional<double>() };
-			};
-			M->Phones->StationDrawer = [W3](bool bOpen, bool bNow) { if (W3.IsValid() && W3->Site()) W3->Site()->SetDrawer(bOpen, bNow); };
-		}
 		// main.ts: SARO's own happenings (SARO dark, the array, the dishes that follow, the lights on B, the reels, the recording)
 		M->SaroNight = NewObject<US47SaroNight>(M); M->SaroNight->Init(M);
 		if (US47Phones* Ph = M->Phones; Ph && M->SaroNight)
@@ -672,20 +640,6 @@ void AS47HUD::Start()
 			// chapter three, the third one on film, the archive's count)
 			US47Away* Aw = M->Away;
 			TWeakObjectPtr<US47Away> Wa = Aw;
-			TWeakObjectPtr<US47Chapter6> W6 = Cast<US47Chapter6>(Story->Chapter(TEXT("ch6")));
-			Aw->Ch6TurnKey = [W6] { return W6.IsValid() && W6->TurnKey(); };
-			Aw->Ch6TryDoor = [W6] { return W6.IsValid() && W6->TryDoor(); };
-			Aw->Ch6DoorOffered = [W6] { return W6.IsValid() && W6->DoorOffered(); };
-			Aw->Ch6CbDue = [W6] { return W6.IsValid() && W6->CbDue(); };
-			Aw->Ch6ThirdAt = [W6] { return W6.IsValid() ? W6->ThirdAt() : TOptional<FVector>(); };
-			Aw->Ch6OldMi = [W6, M]() -> TOptional<double>
-			{
-				// game.ch6.active && game.ch6.stage !== 'end' && tr && world.oldRoad (truckBIn; the area is US47Away's)
-				if (!W6.IsValid() || !W6->bActive || W6->Stage == TEXT("end") || !M->World || !M->World->bDriving || !M->World->OldRoad() || !M->World->OldDrive()) return {};
-				const FVector P = M->World->OldDrive()->Pos;
-				return M->World->OldRoad()->Where(P.X, P.Z).Mi;
-			};
-			if (M->World) M->World->CabWantsKey = [W6] { return W6.IsValid() && W6->WantsKey(); };
 			if (US47SaroNight* Sn = M->SaroNight)
 			{
 				FS47AbductView& V = Sn->Abduct;
@@ -712,10 +666,10 @@ void AS47HUD::Start()
 					return Wc ? Wc->Hm + TEXT(":") + Wc->Ss : FString();
 				};
 				TWeakObjectPtr<US47Phones> Wp = M->Phones;
-				Sn->ClockAfter = [Wp, W6]
+				Sn->ClockAfter = [Wp]
 				{
 					if (Wp.IsValid() && Wp->Archive.IsValid() && Wp->Archive->ClockShow) return Wp->Archive->ClockShow->Hm + TEXT(":") + Wp->Archive->ClockShow->Ss;
-					return W6.IsValid() ? W6->ClockShow() : FString();
+					return FString();
 				};
 				// the recording's walk (story/recording.ts): recs: () => abduction.recordings(),
 				// hold: (n, h) => abduction.holdRecord(n, h); the figures are the time away's own
@@ -741,53 +695,6 @@ void AS47HUD::Start()
 				Aw->ReelTape.Stop = [Ws] { if (Ws.IsValid() && Ws->ReelTape.IsValid()) Ws->ReelTape->Stop(); };
 			}
 			if (M->Phones) M->Phones->AbductionCount = [Wa] { return Wa.IsValid() && Wa->Abduction.IsValid() ? Wa->Abduction->Data.Count : 0; };
-			if (US47Chapter3* C3 = Story.IsValid() ? Cast<US47Chapter3>(Story->Chapter(TEXT("ch3"))) : nullptr)
-			{
-				TWeakObjectPtr<US47Chapter3> W3 = C3;
-				Aw->StationIdle = [W3] { return !W3.IsValid() || !W3->StationTaken || W3->StationTaken->State == TEXT("idle"); };
-				Aw->StationBegin = [W3](double Clock) { if (W3.IsValid() && W3->StationTaken) W3->StationTaken->Begin(Clock); };
-				// main.ts, after ab.update: stationTaken.update, and the station passed after all (the recording's
-				// walk and the dishes that follow are stepped by S47SaroNight, later in the frame)
-				Aw->AfterAbduction = [W3, Wa, M](double Dt, bool)
-				{
-					if (!W3.IsValid() || !W3->StationTaken || !Wa.IsValid() || !Wa->Abduction.IsValid()) return;
-					FS47Abduction& Ab = *Wa->Abduction;
-					US47StationTaken::FIn In;
-					In.Stage = Ab.Stage;
-					if (const auto Wn = Ab.Warn()) In.WarnT = Wn->T;
-					In.Clock = M->Story ? M->Story->Clock() : 0;
-					W3->StationTaken->Update(Dt, In);
-					if (W3->StationTaken->Last == TEXT("passed") && Ab.Data.Station == TEXT("taken")) Ab.Data.Station = TEXT("passed");
-				};
-				C3->Third = [Wa](US47FieldCamera* Cam) -> TOptional<FS47FilmShot>
-				{
-					if (!Wa.IsValid() || !Cam) return {};
-					// fcam.photoCam in three's terms
-					FS47Cam C;
-					C.Pos = S47Three::ToThree(Cam->PhotoLoc);
-					auto Dir = [](const FVector& U) { return FVector(U.X, U.Z, U.Y); };
-					const FRotationMatrix R(Cam->PhotoRot);
-					C.Forward = Dir(R.GetUnitAxis(EAxis::X)); C.Right = Dir(R.GetUnitAxis(EAxis::Y)); C.Up = Dir(R.GetUnitAxis(EAxis::Z));
-					C.Fov = US47FieldCamera::PHOTO_FOV; C.Aspect = 960.0 / 600.0;
-					return Wa->ThirdShot(C);
-				};
-				C3->OnBand = [Wa] { if (Wa.IsValid()) Wa->ThirdNoticed(); };
-			}
-			if (US47Chapter4* C4 = Story.IsValid() ? Cast<US47Chapter4>(Story->Chapter(TEXT("ch4"))) : nullptr)
-			{
-				// main.ts: ch4.taken (N. Vega sees the mark), the office's telephone in room 6, and the CB
-				// held back while the time away runs (motel.cb)
-				C4->Taken = [Wa] { return Wa.IsValid() && Wa->Taken(); };
-				if (US47Phones* Ph = M->Phones; Ph && Ph->OfficePhone.IsValid())
-				{
-					TWeakObjectPtr<US47Phones> Wp = Ph;
-					C4->OfficePhone = US47Chapter4::FOfficePhone{
-						[Wp] { return Wp.IsValid() && Wp->OfficePhone.IsValid() ? Wp->OfficePhone->Label() : FString(); },
-						[Wp] { return Wp.IsValid() && Wp->OfficePhone.IsValid() && Wp->OfficePhone->Use(); } };
-				}
-				TFunction<bool(const TArray<FS47CBLine>&, TFunction<void()>)> Cb = C4->Cb;
-				C4->Cb = [Wa, Cb](const TArray<FS47CBLine>& L, TFunction<void()> OnEnd) { return !(Wa.IsValid() && Wa->CbBlocked()) && Cb && Cb(L, OnEnd); };
-			}
 		}
 		M->TownLayer = NewObject<US47TownLayer>(M); M->TownLayer->Init(M);
 		if (US47TownLayer* Tl = M->TownLayer)
@@ -818,8 +725,6 @@ void AS47HUD::Start()
 					R.Stop = [Wa] { if (Wa.IsValid() && Wa->LostNights.IsValid()) Wa->LostNights->StopReel(); };
 				}
 			}
-			if (US47Chapter3* C3 = Story.IsValid() ? Cast<US47Chapter3>(Story->Chapter(TEXT("ch3"))) : nullptr)
-				C3->FreeShot = [Wt] { return Wt.IsValid() && Wt->FreeShot(); };   // ninth.freeShot
 		}
 		// main.ts: the world's own life (the sky, the glows, the ground cover, the air, the night's life, the windows, Ultra's lamps)
 		M->Life = NewObject<US47WorldLife>(M); M->Life->Init(M);
@@ -860,46 +765,20 @@ void AS47HUD::Start()
 		M->Office->Init();
 		M->EastWing = MakeShared<FS47EastWing>(M);
 		M->EastWing->Init();
-		if (auto* C2 = Cast<US47Chapter2>(M->Story->Chapter(TEXT("ch2"))))
-		{
-			const auto PreviousEnd = C2->OnEnd; // includes the existing roof-step/phone quiet wrapper
-			TWeakObjectPtr<US47Chapter2> Weak = C2;
-			M->Office->CanDepart = [M, Weak]
-			{
-				return Weak.IsValid() && M->Story->ChapterKey == TEXT("ch2") && Weak->S.Stage == TEXT("complete") &&
-				 Weak->S.bCalled && Weak->S.bP04 && Weak->S.bP05 && M->Office->HasFieldSheet() &&
-				 !M->Story->IsCinematic() && !M->ModalOpen() && !M->World->bBusy;
-			};
-			M->Office->OnDepart = [PreviousEnd] { if (PreviousEnd) PreviousEnd(); };
-			C2->OnEnd = [M, PreviousEnd]
-			{
-				if (M->Office && M->Office->RouteRequired() && !M->Office->DepartureReleased())
-				{
-					M->UI->Toast(M->Office->HasFieldSheet() ? TEXT("Field sheet retained. Use the Operations departure card when you are ready for STATION 01.")
-					 : TEXT("Before leaving, collect the Field checks copy from Operations. The service drawer holds the spare key."), 5);
-					M->RequestAutosave(); return;
-				}
-				if (PreviousEnd) PreviousEnd();
-			};
-		}
 		M->Anomaly = MakeShared<FS47Anomaly>(M);
 		M->AnomalyWorld = MakeShared<FS47AnomalyWorld>(M);
-		M->AnomalyTest = MakeShared<FS47AnomalyTest>(M);
 		M->Substation = MakeShared<FS47Substation>(M);
 		M->Substation->Begin();
 		M->GraphicsTest = MakeShared<FS47GraphicsTest>(M);
-		M->DaleDocumentsTest = MakeShared<FS47DaleDocumentsTest>(M);
 		M->Freeform = MakeShared<FS47FreeformSession>(M);
 		M->HighwayUfo = MakeShared<FS47HighwayUfo>(M);
 		M->HighwayUfoTest = MakeShared<FS47HighwayUfoTest>(M);
 		M->UfoVisualTest = MakeShared<FS47UfoVisualTest>(M);
 		M->Observing = MakeShared<FS47Observing>(M);
 		M->Horror = MakeShared<FS47Horror>(M);
-		M->HorrorTest = MakeShared<FS47HorrorTest>(M);
 		M->FreeformInWorldTest = MakeShared<FS47FreeformInWorldTest>(M);
 		M->FreeformTest = MakeShared<FS47FreeformTest>(M);
 		M->FreeformJourneyTest = MakeShared<FS47FreeformJourneyTest>(M);
-		M->SaroResumeTest = MakeShared<FS47SaroResumeTest>(M);
 		M->Flow->Boot();
 		FString FaceAt;
 		if (FParse::Value(FCommandLine::Get(), TEXT("S47Face="), FaceAt)) Face(FaceAt);
@@ -989,7 +868,7 @@ void AS47HUD::Use(const FString& Id)
 	if (Modal.IsValid()) return;
 	UE_LOG(LogS47HUD, Display, TEXT("S47: used %s"), *Id);
 	S47PlayLog::Use(US47Main::Get(this), Id); // PLAYLOG-20261115
-	if (US47Main* M = US47Main::Get(this); M && M->Inter) { if (!(M->IsFreeform() && M->Freeform && M->Freeform->Use(Id)) && !(M->Spine && M->Spine->Use(Id)) && !(M->Observing && M->Observing->Use(Id)) && !(M->Horror && M->Horror->Use(Id)) && !(M->Evening && M->Evening->Use(Id))) M->Inter->UseId(Id); }
+	if (US47Main* M = US47Main::Get(this); M && M->Inter) { if (!(M->IsFreeform() && M->Freeform && M->Freeform->Use(Id)) && !(M->Observing && M->Observing->Use(Id)) && !(M->Horror && M->Horror->Use(Id)) && !(M->Evening && M->Evening->Use(Id))) M->Inter->UseId(Id); }
 	else if (Story.IsValid()) Story->Use(Id);
 }
 
@@ -1405,7 +1284,6 @@ void AS47HUD::FinishSmokeTest()
 	UE_LOG(LogS47HUD, Display, TEXT("S47: smoke test OK, RHI %s, frame %llu, viewport %dx%d, parts %d, phase %d, modal %s"),
 		GDynamicRHI ? GDynamicRHI->GetName() : TEXT("none"), (unsigned long long)GFrameCounter, int32(Size.X), int32(Size.Y),
 		Saro.IsValid() ? Saro->PartCount() : 0, Story.IsValid() ? (int32)Story->Phase() : -1, Modal.IsValid() ? TEXT("open") : TEXT("none"));
-	if (!S47RecoveryCheck::Run(US47Main::Get(this))) { FPlatformMisc::RequestExitWithStatus(false,1);return; }
 	FPlatformMisc::RequestExit(false, TEXT("S47SmokeTest"));
 }
 

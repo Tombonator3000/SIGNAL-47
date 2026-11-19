@@ -7,7 +7,6 @@
 #include "S47Main.h"
 #include "S47Night.h"
 #include "S47Glimpses.h"
-#include "S47Spine.h"
 #include "S47UI.h"
 #include "S47Audio.h"
 #include "S47Observing.h"
@@ -862,7 +861,6 @@ void AS47Web::BeginPlay()
 	S47BeginTownRemodelViews(this); // TOWN-REMODEL-20261118: -S47TownRemodelViews
 	S47BeginTownRemodelTest(this); // TOWN-REMODEL-20261118: -S47TownRemodelTest
 	S47Neon::BeginViews(this); // NEON-20261119: -S47NeonViews
-	BeginMotelV2Route();
 	BeginCalicheHomesContract();
 	StartFarmAccessContract();
 	S47BeginRadioWomanContract(this);
@@ -1721,8 +1719,6 @@ bool AS47Web::ToggleDoor(const FString& ItemId)
 	};
 	if (D->bOpen && D->Area == Area())
 	{
-		if (const auto* M=US47Main::Get(this); M && M->Spine && M->Spine->Secure().DoorOccupied(D->Inter))
-			return Refuse(TEXT("The doorway is occupied. Get clear of it before closing the door."));
 		if (const auto* M=US47Main::Get(this); M && M->IsFreeform() && M->Night && M->Night->Glimpses)
 		{
 			// The exported box is the closed leaf/threshold in world coordinates,
@@ -1760,10 +1756,6 @@ bool AS47Web::ToggleDoor(const FString& ItemId)
 	}
 	SetDoor(*D, !D->bOpen, false);
 	if (OnDoor) OnDoor(D->Id, D->bOpen, D->Proxy >= 0 ? WorldUE(D->Proxy) : PropLocation(ItemId), D->Sound != TEXT("light"));
-	if (const auto* M=US47Main::Get(this); M && M->Spine && M->Spine->Secure().HuntLive() && M->UI &&
-		(D->Inter==TEXT("doorSouth") || D->Inter==TEXT("doorEast")))
-		M->UI->Toast(D->bOpen ? TEXT("Door open. The control room is not secure.") :
-			D->Inter==TEXT("doorSouth") ? TEXT("Corridor door shut.") : TEXT("Service door shut."), 2.5);
 	return true;
 }
 

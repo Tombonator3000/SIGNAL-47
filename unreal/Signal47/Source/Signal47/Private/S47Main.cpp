@@ -22,7 +22,6 @@
 #include "S47StationLook.h"
 #include "S47FreeformTest.h"
 #include "S47FreeformJourneyTest.h"
-#include "S47SaroResumeTest.h"
 #include "S47Freeform.h"
 #include "S47Thoughts.h"
 #include "S47LocationCards.h"
@@ -32,10 +31,8 @@
 #include "S47UfoVisualTest.h"
 #include "S47Horror.h"
 #include "S47Observing.h"
-#include "S47Spine.h"
 #include "S47DevEvents.h"
 #include "S47Rhythm.h"
-#include "S47HorrorTest.h"
 #include "S47Evening.h"
 #include "S47Substation.h"
 #include "S47Office.h"
@@ -48,12 +45,8 @@
 #include "S47PlasterCast.h"
 #include "S47GreyErrand.h"
 #include "S47LandPlaceFixes.h"
-#include "S47DaleDocumentsTest.h"
 #include "S47Anomaly.h"
 #include "S47AnomalyWorld.h"
-#include "S47AnomalyTest.h"
-#include "S47Chapter5.h"
-#include "S47Chapter6.h"
 #include "SS47Widgets.h"
 #include "S47TownLayer.h"
 #include "S47Diner.h"
@@ -71,8 +64,6 @@
 #include "S47PeriodFixtures.h"
 #include "S47SaroFixes.h"
 #include "S47Lookdev.h"
-#include "S47FinalePreview.h"
-#include "S47FinaleMovie.h"
 
 #include "S47Flow.h"
 #include "S47Radio.h"
@@ -114,7 +105,7 @@ US47Main* US47Main::Get(const UObject* WorldContext)
 
 bool US47Main::ModalOpen() const { return UI && UI->Modal(); }
 
-bool US47Main::OneAtATime() const { if (HighwayUfo && HighwayUfo->Busy()) return true; if (IsFreeform()) return (Freeform && Freeform->Director && Freeform->Director->Busy()) || S47DirectorCam::On(this) || FS47DevWaves::On(this); /* DIRECTOR-MODE-01: the director's camera */ return (Spine && Spine->Protected()) || (Horror && Horror->Busy()) || (Evening && Evening->MealBusy()) || (Night && Night->OneAtATime()) || (AnomalyWorld && AnomalyWorld->Busy()); }
+bool US47Main::OneAtATime() const { if (HighwayUfo && HighwayUfo->Busy()) return true; if (IsFreeform()) return (Freeform && Freeform->Director && Freeform->Director->Busy()) || S47DirectorCam::On(this) || FS47DevWaves::On(this); /* DIRECTOR-MODE-01: the director's camera */ return (Horror && Horror->Busy()) || (Evening && Evening->MealBusy()) || (Night && Night->OneAtATime()) || (AnomalyWorld && AnomalyWorld->Busy()); }
 
 void US47Main::RequestAutosave(bool bMilestone)
 {
@@ -142,7 +133,6 @@ void US47Main::Step(double Dt)
 	if (Office) Office->Step(Dt); // Doors, drawers and room visibility also update in Freeform.
 	if (!bFree && Observing) Observing->Step(Dt);
 	if (!bFree && Horror) Horror->Step(Dt);
-	if (!bFree && Spine) Spine->Step(Dt);
 	if (World) World->Update(Dt, T); // Parked native vehicle choices also exist before any road leg is built.
 	if (HighwayUfo) HighwayUfo->Step(Dt);
 	if (HighwayUfoTest) HighwayUfoTest->Step(Dt);
@@ -150,12 +140,9 @@ void US47Main::Step(double Dt)
 	if (DevEvents) { DevEvents->Step(Dt); DevEvents->ControlTest(Dt); }
 	S47DirectorCam::Tick(this, Dt); // DIRECTOR-MODE-01: the director's free camera (its keys, its text, leaving by itself)
 	if (Rhythm) Rhythm->Observe(Dt);
-	if (Spine) Spine->ControlTest(Dt);
-	if (HorrorTest) HorrorTest->Step(Dt);
 	if (FreeformInWorldTest) FreeformInWorldTest->Step(Dt);
 	if (FreeformTest) FreeformTest->Step(Dt);
 	if (FreeformJourneyTest) FreeformJourneyTest->Step(Dt);
-	if (SaroResumeTest) SaroResumeTest->Step(Dt);
 	if (Substation)
 	{
 		if (bFree) Substation->StepVisuals(Dt); // Shared site feedback, without advancing authored T01/T02.
@@ -172,8 +159,7 @@ void US47Main::Step(double Dt)
 	if (bFree && Mode == EMode::Play && World) World->SetStoryPlaces(true, true);
 	if (!bFree && Mode == EMode::Play && World && Story)
 	{
-		const US47Chapter5* C5 = Cast<US47Chapter5>(Story->Chapter(TEXT("ch5")));
-		const bool bRoad = C5 && C5->bActive && (C5->S.Stage == TEXT("road") || C5->S.Stage == TEXT("complete"));
+		const bool bRoad = false; // (chapter five's road; the chapters are gone, G2-20261119)
 		// (game.at: the chapter the story is in, by its key)
 		auto At = [this](const TCHAR* Ch) { const FString K = Story->ChapterKey; return K.StartsWith(TEXT("ch")) && FCString::Atoi(*K.Mid(2)) >= FCString::Atoi(Ch + 2); };
 		World->SetStoryPlaces(At(TEXT("ch3")), At(TEXT("ch6")) || bRoad);
@@ -281,12 +267,6 @@ void US47Main::Step(double Dt)
 	if (Player) S47EyeGlint::Step(Player->EyeUE(), Life && Life->Sky.IsValid() ? Life->Sky->Daylight() : 0.);
 	// main.ts: every frame, the dishes' lamps, the sky light, the reel's own timer (S47SaroNight.cpp)
 	if (!bFree && SaroNight && !bOpening) SaroNight->Frame(Dt);
-	// main.ts: html.at-line during THE EVENT (game.ch6.stage === 'event'): the prompt sits lower
-	{
-		const US47Chapter6* C6 = Story ? Cast<US47Chapter6>(Story->Chapter(TEXT("ch6"))) : nullptr;
-		const bool bLine = Mode == EMode::Play && C6 && C6->Stage == TEXT("event");
-		if (SS47Hud* H = Hud ? Hud->HudWidget() : nullptr; H && H->bAtLine != bLine) H->bAtLine = bLine;
-	}
 	// main.ts: the acoustic space, from where the player stands
 	FString Sp;
 	if (World && World->bDriving) Sp = TEXT("lab");
@@ -355,12 +335,8 @@ void US47Main::Step(double Dt)
 		S47Lookdev::Update(this, Dt);
 	}
 	if (!bFree && SkyVisitors) SkyVisitors->Step(Dt);
-	if (DaleDocumentsTest) DaleDocumentsTest->Step(Dt);
-	if (AnomalyTest) AnomalyTest->Step(Dt);
 	if (GraphicsTest) GraphicsTest->Step(Dt);
 	if(FieldRadio) FieldRadio->Step(Dt);
-	FS47FinalePreview::Step(this,Dt);
-	FS47FinaleMovie::Step(this,Dt);
 }
 
 void US47Main::InitRadio()

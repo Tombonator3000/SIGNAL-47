@@ -54,7 +54,6 @@ public:
 	UPROPERTY() TObjectPtr<class US47Station> Station; // world.site: STATION 01 (built from the export); shared, not chapter three's
 	UPROPERTY() TObjectPtr<class US47Room6> Room6;    // World.ts: room 6 at the motel; shared, not chapter four's
 	UPROPERTY() TObjectPtr<class US47Motel> Motel;    // World.ts: the motel's front (MotelFront); shared, not chapter four's
-	TSharedPtr<class FS47AnomalyTest> AnomalyTest;
 	TSharedPtr<class FS47Anomaly> Anomaly;
 	TSharedPtr<class FS47AnomalyWorld> AnomalyWorld;
 	TSharedPtr<class FS47Substation> Substation; // local, persistent Caliche Junction inspection circuit
@@ -62,7 +61,6 @@ public:
 	TSharedPtr<class FS47EastWing> EastWing; // native east wing: test lab, parts, calibration, garage
 	TSharedPtr<class FS47Office> Office; // physical Operations key, office and field-sheet route
 	TSharedPtr<class FS47GraphicsTest> GraphicsTest; // opt-in isolated settings contract
-	TSharedPtr<class FS47DaleDocumentsTest> DaleDocumentsTest;
 	TSharedPtr<class FS47TripoNpcs> TripoNpcs; // temporary static Tripo roster, existing story anchors
 	TSharedPtr<class FS47SkyVisitors> SkyVisitors; // optional world-space sky progression, separately saved
 	TSharedPtr<class FS47Horror> Horror;
@@ -73,7 +71,6 @@ public:
 	ES47SessionMode SessionMode = ES47SessionMode::Story;
 	bool IsFreeform() const { return SessionMode == ES47SessionMode::Freeform; }
 	TSharedPtr<class FS47Observing> Observing; // evening array work before SC01's window round
-	TSharedPtr<class FS47Spine> Spine; // SC01 to SC13 order and the marked placeholders (S47Spine.h)
 	TSharedPtr<class FS47FieldRadio> FieldRadio; // carried SARO radio and shared encounter sound
 	TSharedPtr<class FS47Stress> Stress; // the player's strain, 0 to 1, shown as a darker edge, a narrower view and heavier breathing (S47Stress.h)
 	// M2, Freeform only: what is out there near the player (S47Omen.h), and the three things that read it: the gear that fails
@@ -87,11 +84,9 @@ public:
 	TSharedPtr<class FS47StationLook> StationLook; // GAS-STATION-LIFT-01: the shop's own picture, a bounded post-process volume (S47StationLook.h)
 	TSharedPtr<class FS47DevEvents> DevEvents; // F10: developer events in a night (S47DevEvents.h)
 	TSharedPtr<class FS47Rhythm> Rhythm; // the rhythm of a Freeform night, as data (S47Rhythm.h)
-	TSharedPtr<class FS47HorrorTest> HorrorTest;
 	TSharedPtr<class FS47FreeformInWorldTest> FreeformInWorldTest;
 	TSharedPtr<class FS47FreeformTest> FreeformTest;
 	TSharedPtr<class FS47FreeformJourneyTest> FreeformJourneyTest;
-	TSharedPtr<class FS47SaroResumeTest> SaroResumeTest;
 	TSharedPtr<class FS47Evening> Evening; // authored evening opening and persistent pack gates
 	TSharedPtr<class FS47CB> CB; // core/cb.ts: the CB under the truck's dash (main.ts const cb; made with chapter four)
 

@@ -27,7 +27,6 @@
 #include "S47FarmWorld.h"
 #include "S47Horror.h"
 #include "S47Observing.h"
-#include "S47Spine.h"
 #include "SS47Dev.h"
 #include "S47DevEvents.h"
 #include "S47Taken.h"
@@ -68,9 +67,6 @@
 #include "S47Audio.h"
 #include "S47CB.h"
 #include "S47Chapter.h"
-#include "S47Chapter1.h"
-#include "S47Chapter2.h"
-#include "S47Chapter6.h"
 #include "S47FieldCamera.h"
 #include "S47HUD.h"
 #include "S47HudGauges.h"
@@ -550,7 +546,7 @@ void US47Flow::Boot()
 		if (M->Anomaly) M->Anomaly->Data = FS47AnomalyData();
 		if (M->Night) M->Night->Restore(S47J::FObj());
 		FString Jump;
-		if (FParse::Value(FCommandLine::Get(), TEXT("S47Jump="), Jump)) { M->Story->bEveningTimeline=FParse::Param(FCommandLine::Get(),TEXT("S47EveningTimeline")); M->Story->bOpeningHeld=false; M->Story->Jump(Jump); FString Spine; if (M->Spine && (FParse::Value(FCommandLine::Get(),TEXT("S47SpineContract="),Spine) || FParse::Value(FCommandLine::Get(),TEXT("S47SpineStart="),Spine))) { M->Spine->Begin(nullptr,true); if (Spine==TEXT("SC04")) M->Spine->TestOpenSC04(); if (Spine==TEXT("SC08")) M->Spine->TestOpenSC08(); if (Spine==TEXT("SC11")) M->Spine->TestOpenSC11(); if (Spine==TEXT("SC05")) { M->Spine->TestDoneSC04(); M->Story->SetClock(FMath::Max(M->Story->Clock(), FS47Spine::GateDone(FS47Spine::SC04))); } } }
+		if (FParse::Value(FCommandLine::Get(), TEXT("S47Jump="), Jump)) { M->Story->bEveningTimeline=FParse::Param(FCommandLine::Get(),TEXT("S47EveningTimeline")); M->Story->bOpeningHeld=false; M->Story->Jump(Jump); }
 		else if (FParse::Param(FCommandLine::Get(), TEXT("S47Evening")) || FParse::Value(FCommandLine::Get(), TEXT("S47Evening="), Jump) || FParse::Value(FCommandLine::Get(), TEXT("S47EveningRoute="), Jump))
 		{
 		 M->Story->bEveningTimeline=true; M->Story->Reset(); M->Evening->Begin();
@@ -582,7 +578,6 @@ void US47Flow::Boot()
 	if (M->Audio) M->Audio->Stop(TEXT("room"), 0.f);
 	if (M->RoomLights) M->RoomLights->Stop();
 	if (M->Observing) M->Observing->Stop();
-	if (M->Spine) M->Spine->Stop();
 	if (M->DevEvents) M->DevEvents->Stop();
 	if (M->FieldRadio) M->FieldRadio->Stop();
 	if (M->Horror) M->Horror->Stop();
@@ -817,14 +812,6 @@ void US47Flow::RememberTitleErasure()
  if(TitleEl.IsValid()) TitleEraseResume=StaticCastSharedPtr<SS47Title>(TitleEl)->Erase47Elapsed();
  if(TitleEraseSound) TitleEraseSound->Stop();
 }
-bool US47Flow::CompleteStoryTitle()
-{
- const auto* Chapter=M && M->Story?Cast<US47Chapter6>(M->Story->Chapter(TEXT("ch6"))):nullptr;
- if(!M || M->IsFreeform() || bDevRun || CaseId<1 || M->Mode!=EMode::End || !Chapter || Chapter->Stage!=TEXT("end")) return false;
- const bool Saved=Saves.MarkStoryCompleted();
- UE_LOG(LogS47Flow,Display,TEXT("S47: story completion reward %s"),Saved?TEXT("retained"):TEXT("write failed; will not overwrite unknown profile data"));
- return Saved;
-}
 
 void US47Flow::ShowTitle()
 {
@@ -1048,7 +1035,6 @@ void US47Flow::StartGame(const FStart& O)
 	bStarting = true;
 	if (M->HighwayUfo) M->HighwayUfo->Stop();
 	if (M->Observing) M->Observing->Stop();
-	if (M->Spine) M->Spine->Stop();
 	if (M->DevEvents) M->DevEvents->Stop();
 	if (M->FieldRadio) M->FieldRadio->Stop();
 	if (M->Horror) M->Horror->Stop();
@@ -1213,11 +1199,7 @@ void US47Flow::StartGame(const FStart& O)
  if (M->PhotoLab) M->PhotoLab->Restore(); // the camera on its bench (Story: chapter one's early camera)
  // Before SC01: its normal round counts the evening schedule as part of the work.
  if (!bFreeform && M->Observing) M->Observing->Begin(S47J::Obj(O.State,TEXT("observing")),!O.State.IsValid() && O.Jump.IsEmpty());
- if (!bFreeform && M->Spine) M->Spine->Begin(S47J::Obj(O.State,TEXT("spine")),!O.State.IsValid() && (O.Jump.IsEmpty()),O.State.IsValid() && O.State->HasField(TEXT("spine")));
- // D45-20261110: a Story night earlier in the same run left the spine on: its posts came back and Freeform saves carried "spine".
- else if (bFreeform && M->Spine) M->Spine->Begin(nullptr,false,false);
  if (!bFreeform && M->Horror) M->Horror->Begin(S47J::Obj(O.State,TEXT("horror")),!O.State.IsValid() && O.Jump.IsEmpty());
- if (!bFreeform && M->Spine && !(O.State.IsValid() && O.State->HasField(TEXT("spine")))) M->Spine->ResumeAfterSC03();
 
  S47FarmWorld::Reconcile(M);
 	// put the player back where they stood, if the restored world lets them stand there
@@ -1242,14 +1224,6 @@ void US47Flow::StartGame(const FStart& O)
 	}
 	bStarting = false;
 	// A chosen departure survives a save before the roof-step wrapper/transition finishes.
-	if (O.State.IsValid() && M->Office && (!M->Office->RouteRequired() || M->Office->DepartureReleased()) && M->Story->ChapterKey == TEXT("ch2"))
-	{
-		if (auto* C2 = Cast<US47Chapter2>(M->Story->Chapter(TEXT("ch2"))); C2 && C2->S.Stage == TEXT("complete") && C2->S.bCalled && C2->S.bP04 && C2->S.bP05)
-		{
-			TWeakObjectPtr<US47Chapter2> Weak = C2;
-			M->Story->After(.3, [Weak] { if (Weak.IsValid() && Weak->bActive && Weak->OnEnd) Weak->OnEnd(); });
-		}
-	}
 	// seenSync(); seenQuiet = false: the night's log listens again
 	if (M->Night) M->Night->Restored();
 	if (M->HighwayUfo) M->HighwayUfo->Begin(S47J::Obj(O.State,TEXT("highwayUfo")));
@@ -1303,7 +1277,6 @@ void US47Flow::LeavePlay()
 	// motelTv, roadside, townEvents (S47TownLayer)
 	if (M->TownLayer) M->TownLayer->Leave(false);
 	if (M->Observing) M->Observing->Stop();
-	if (M->Spine) M->Spine->Stop();
 	if (M->DevEvents) M->DevEvents->Stop();
 	if (M->FieldRadio) M->FieldRadio->Stop();
 	if (M->Horror) M->Horror->Stop();
@@ -1340,7 +1313,6 @@ void US47Flow::ToTitle()
 	// motelTv, roadside (S47TownLayer)
 	if (M->TownLayer) M->TownLayer->Leave(true);
 	if (M->Observing) M->Observing->Stop();
-	if (M->Spine) M->Spine->Stop();
 	if (M->DevEvents) M->DevEvents->Stop();
 	if (M->FieldRadio) M->FieldRadio->Stop();
 	if (M->Horror) M->Horror->Stop();
@@ -1351,79 +1323,6 @@ void US47Flow::ToTitle()
 	bPendingAuto = false;
 	M->UI->Fade(false);
 	ShowTitle();
-}
-
-void US47Flow::Finale()
-{
-	// main.ts finale(): the 3D game stops on the black. Continue keeps the diner's save.
-	US47Chapter6* Ch6 = M->Story ? Cast<US47Chapter6>(M->Story->Chapter(TEXT("ch6"))) : nullptr;
-	const TSharedPtr<SS47Ending> End = Ch6 ? Ch6->Ending : nullptr;
-	M->Mode = EMode::End;
-	if (M->FieldCamera) M->FieldCamera->Raise(false);
-	M->UI->Viewfinder(false);
-	if (M->Player) M->Player->SetActive(false);
-	APlayerController* PC = M->Hud ? M->Hud->GetOwningPlayerController() : nullptr;
-	if (PC) PC->FlushPressedKeys();
-	M->UI->Close(true);
-	M->UI->ClearToasts();
-	// Slate's gameplay HUD has separate text fields; the clock and aim already follow Mode.
-	M->UI->Objective(FString());
-	M->UI->Examine(FString());
-	M->UI->ClockSeconds(FString());
-	if (PC)
-	{
-		FInputModeUIOnly Mode;
-		Mode.SetLockMouseToViewportBehavior(EMouseLockMode::DoNotLock);
-		if (End.IsValid()) Mode.SetWidgetToFocus(End);
-		PC->SetInputMode(Mode);
-		PC->bShowMouseCursor = true;
-	}
-	if (M->World) M->World->StopDriving();
-	if (M->Audio) M->Audio->CabRadio(FString());
-	if (M->TownLayer && M->TownLayer->Roadside) M->TownLayer->Roadside->Reset();
-	if (M->CB) M->CB->Stop();
-	if (M->Audio) M->Audio->StopPhoneCalls();
-	if (M->Radio) M->Radio->Reset(0);
-	if (M->Audio) M->Audio->Silence(false);
-	if (M->Score) M->Score->Stop();
-	if (!End.IsValid()) { ToTitle(); return; }
-	End->Black(true, 0);
-	if (M->Audio)
-	{
-		FS47Sound O; O.DestNode = M->Audio->Music; O.Gain = 0.9f;
-		M->Audio->LoopSfx(TEXT("music"), TEXT("titleMusic"), O);
-	}
-	// Ending.ts owns real-time timers: callbacks replace the three awaited promises.
-	TWeakObjectPtr<US47Flow> Self = this;
-	TWeakObjectPtr<US47Chapter6> Chapter = Ch6;
-	TWeakPtr<SS47Ending> WeakEnd = End;
-	UE_LOG(LogS47Flow, Display, TEXT("S47: ch6 ending title"));
-	End->Title([Self, Chapter, WeakEnd]
-	{
-		const TSharedPtr<SS47Ending> Ending = WeakEnd.Pin();
-		if (!Self.IsValid() || !Self->M || Self->M->Mode != EMode::End || !Ending.IsValid() || Ending->Disposed()) return;
-		UE_LOG(LogS47Flow, Display, TEXT("S47: ch6 ending credits"));
-		Ending->Credits([Self, Chapter, WeakEnd]
-		{
-			const TSharedPtr<SS47Ending> CreditsEnd = WeakEnd.Pin();
-			if (!Self.IsValid() || !Self->M || Self->M->Mode != EMode::End || !CreditsEnd.IsValid() || CreditsEnd->Disposed()) return;
-			Self->StopMusic(2.5f);
-			UE_LOG(LogS47Flow, Display, TEXT("S47: ch6 ending photograph"));
-			CreditsEnd->Photo(Chapter.IsValid() ? Chapter->Photo() : nullptr, [Self]
-			{
-				if (Self.IsValid() && Self->M && Self->M->Audio)
-				{
-					FS47Sound O; O.Gain = 0.9f; Self->M->Audio->Sfx(TEXT("paper0"), O);
-				}
-			}, [Self, WeakEnd]
-			{
-				const TSharedPtr<SS47Ending> PhotoEnd = WeakEnd.Pin();
-				if (!Self.IsValid() || !Self->M || Self->M->Mode != EMode::End || !PhotoEnd.IsValid() || PhotoEnd->Disposed()) return;
-				Self->CompleteStoryTitle();
-				Self->ToTitle();
-			});
-		});
-	});
 }
 
 // ---------- pause and the settings ----------
@@ -2127,8 +2026,7 @@ S47J::FObj US47Flow::GameState()
 		State->SetField(TEXT("meteorPassage"), M->Life->PassageSave());
 	}
 	if (M->Observing && M->Observing->Enabled()) S47J::Set(State,TEXT("observing"),M->Observing->Save()); else State->RemoveField(TEXT("observing"));
-	if (M->Spine && M->Spine->Enabled()) S47J::Set(State,TEXT("spine"),M->Spine->Save());
- else if (!M->Spine || !M->Spine->PreserveUnknownSave()) State->RemoveField(TEXT("spine"));
+	// G2-20261119: the spine (SC04, SC08, SC11) is gone; an old save's "spine" is kept as it was (read by nothing).
  // Otherwise retain Carry's exact unknown JSON value; disabling an unsupported version must not erase it.
 	if (M->Horror && M->Horror->Enabled()) S47J::Set(State,TEXT("horror"),M->Horror->Save());
 	if (Checkpoint == TEXT("freeform") || Checkpoint == TEXT("routine") || Checkpoint == TEXT("nightService")) S47J::Set(State,TEXT("routine"),M->Story->SaveRoutine()); else State->RemoveField(TEXT("routine"));
@@ -3346,26 +3244,12 @@ void US47Flow::OpenDev()
 	TArray<FS47DevEntry> E;
 	const auto Add = [this, &E](const TCHAR* Group, const TCHAR* Label, const TCHAR* Note, const FString& Args)
 	{ E.Add({ Group, Label, Note, [this, Args] { DevRelaunch(Args); } }); };
-	const FString Night = TEXT("-S47EveningTimeline -S47SpineStart=on -S47Jump=");
 	Add(TEXT("Freeform"), TEXT("Test run"), TEXT("a new Freeform game where nothing is saved; F10 starts any event"), TEXT("-S47Freeform"));
 	Add(TEXT("Freeform"), TEXT("Test run, the night by its own rules at x15"), TEXT("what a developer run otherwise switches off is on; F10 changes the speed"), TEXT("-S47Freeform -S47NaturalNight=15"));
 	Add(TEXT("Evening, 18:00 to 24:00"), TEXT("The drive to SARO"), TEXT("18:00 on the road"), TEXT("-S47Evening=commute"));
 	Add(TEXT("Evening, 18:00 to 24:00"), TEXT("Mesa Diner supper"), TEXT("on the way"), TEXT("-S47Evening=diner"));
 	Add(TEXT("Evening, 18:00 to 24:00"), TEXT("SARO parking lot"), TEXT("arrived"), TEXT("-S47Evening=parking"));
 	Add(TEXT("Evening, 18:00 to 24:00"), TEXT("Dale's handover call"), TEXT("18:00, control room"), TEXT("-S47Evening=phone"));
-	Add(TEXT("Night, act one"), TEXT("SC04 Secure the originals"), TEXT("02:55, SARO"), TEXT("-S47EveningTimeline -S47SpineStart=SC04 -S47Jump=residual"));
-	Add(TEXT("Night, act one"), TEXT("SC05 The residual on the console"), TEXT("console"), TEXT("-S47EveningTimeline -S47SpineStart=SC05 -S47Jump=residual"));
-	Add(TEXT("Night, act one"), TEXT("SC05 The direction solved"), TEXT("printout"), TEXT("-S47EveningTimeline -S47SpineStart=SC05 -S47Jump=printed"));
-	Add(TEXT("Night, act one"), TEXT("SC05 The 47 seconds"), TEXT("after the call"), TEXT("-S47EveningTimeline -S47SpineStart=SC05 -S47Jump=countdown"));
-	Add(TEXT("Night, acts two to four"), TEXT("SC06 Chapter one"), TEXT("B-12, the second exposure"), Night + TEXT("chapter1"));
-	Add(TEXT("Night, acts two to four"), TEXT("SC07 Chapter two, then SC08"), TEXT("records, then the placeholder"), Night + TEXT("chapter2"));
-	Add(TEXT("Night, acts two to four"), TEXT("SC08 They point at you"), TEXT("04:00, Earl's reel, the array"), TEXT("-S47EveningTimeline -S47SpineStart=SC08 -S47Jump=chapter2"));
-	Add(TEXT("Night, acts two to four"), TEXT("SC09 Chapter three"), TEXT("STATION 01"), Night + TEXT("chapter3"));
-	Add(TEXT("Night, acts two to four"), TEXT("SC10 Chapter four, then SC11"), TEXT("Room 6, then the placeholder"), Night + TEXT("chapter4"));
-	Add(TEXT("Night, acts two to four"), TEXT("SC11 SARO is searched"), TEXT("05:00, the telex, the siege"), TEXT("-S47EveningTimeline -S47SpineStart=SC11 -S47Jump=chapter4"));
-	Add(TEXT("Night, acts two to four"), TEXT("SC12 Chapter five"), TEXT("Mesa Diner"), Night + TEXT("chapter5"));
-	Add(TEXT("Night, acts two to four"), TEXT("SC13 Chapter six"), TEXT("the road north"), Night + TEXT("chapter6"));
-	Add(TEXT("Night, acts two to four"), TEXT("SC13 The last mile"), TEXT("near C 8.15"), Night + TEXT("chapter6:lastmile"));
 	Add(TEXT("Night, acts two to four"), TEXT("The event"), TEXT("05:29"), TEXT("-S47EveningTimeline -S47Jump=event"));
 	// F9's own start points, newest first: loaded in this process into the developer case.
 	TArray<FString> Files;

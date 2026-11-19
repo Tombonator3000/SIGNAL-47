@@ -12,7 +12,6 @@
 #include "S47Audio.h"
 #include "S47Bodycam.h"
 #include "S47DevWaves.h"
-#include "S47Chapter1.h"
 #include "S47Flora.h"
 #include "S47FarmWorld.h"
 #include "S47Flow.h"
@@ -717,8 +716,6 @@ TOptional<double> US47WorldLife::SignalHoleFrom() const
 {
 	if (!M || !M->Story || M->IsFreeform() || !M->Story->At(ES47Phase::Turning)) return {};
 	double Event = M->Story->EventClockSec();
-	if (M->Story->At(ES47Phase::Ch1))
-		if (const auto* C = Cast<US47Chapter1>(M->Story->Chapter(TEXT("ch1"))); C && C->S.EventClock > 0) Event = C->S.EventClock;
 	return FMath::IsFinite(Event) && Event >= 0 && Event < 86400 ? TOptional<double>(Event + STAR_HOLE.After) : TOptional<double>();
 }
 

@@ -89,7 +89,6 @@ public:
 	void StartGame(const FStart& O);
 	void LeavePlay();
 	void ToTitle();
-	void Finale();                             // main.ts finale: the title, credits and 1947 photograph
 	void OpenPause();
 	FS47PauseOpts Settings();
 	/** main.ts stopNarration(except): readAloud, the narrator, Earl and the character voices stop, all but Except. */
@@ -163,7 +162,6 @@ private:
  TSharedPtr<class FS47TitleEraseSound> TitleEraseSound;
  float TitleEraseResume=0;
  void RememberTitleErasure();
- bool CompleteStoryTitle();
  void StoryTitleTest(double Dt);
  int32 StoryTitleTestStage=0;
  double StoryTitleTestT=0;

@@ -697,7 +697,6 @@ void FS47Evening::Step(double Dt)
  ControlTest(Dt);
  Takeaway->Step(Dt);
  ControlEntranceTest(Dt);
- ControlTakeawayTest(Dt);
  ControlNightSequenceTest(Dt);
 }
 S47J::FObj FS47Evening::Save() const
