@@ -58,6 +58,9 @@ public:
 	// DO FIRST, TONIGHT, WHEN YOU CAN, DONE TONIGHT (empty for the next step, which has the red arrow).
 	static FString OpenOn(const FS47NbExtras& Ex, const FString& Last);
 	static FString NowHead(const FString& Group);
+	// NOTEBOOK-R2-20261119 (critic round 2, «new since last look»): an EVENTS line's key among S47TonightNote::Seen()'s keys (session
+	// only, like NOW's NEW: the night log saves no read state). A game begun or loaded counts its events seen at first (US47Flow).
+	static FString EventKey(const FS47NbEvent& E);
 
 private:
 	TWeakObjectPtr<US47UI> UI;
@@ -90,11 +93,21 @@ private:
 	// cards, the cases waiting); the night each paper belongs to (its "DAY n" stamp, or the one before it), newest night first.
 	// TOM-DONE-20261117 (Tom, d98: DONE TONIGHT shrunk): Done > 0 is the one struck line «Done tonight: N» standing for the night's done
 	// lines while the history is hidden (Show history lists them in full)
-	struct FNowRow { int32 Line = INDEX_NONE, Item = INDEX_NONE, Done = 0; };
+	// NOTEBOOK-R2-20261119 (critic round 2: NOW one instruction): More > 0 is the one line «+N more» standing for YOUR OWN TIME and the
+	// OPEN MATTERS while they are folded (OpenFolds "more"); Enter opens them under it
+	struct FNowRow { int32 Line = INDEX_NONE, Item = INDEX_NONE, Done = 0, More = 0; };
 	TArray<FNowRow> NowRows;
 	TSet<FString> OpenFolds;
 	TMap<FString, int32> DocNight;
 	void FilterNow();
+	static bool Foldable(const FS47NbNowLine& N); // NOTEBOOK-R2-20261119: a NOW line folded under «+N more» (not pinned, not new)
+	// NOTEBOOK-R2-20261119: what a tab has that has not been looked at: papers and findings unread (the saved read marks, X.EntryRead),
+	// EVENTS lines not seen this session; the side tab KNOWLEDGE counts its findings and events
+	int32 Unread(const FString& TabId) const;
+	bool EventSeen(const FS47NbEvent& E) const;
+	void MarkEventsSeen();
+	bool bEvForm = false;        // NOTEBOOK-R2-20261119: EVENTS' record form open on the right page (+ LOG / Enter); otherwise the log
+	TArray<bool> KitNeeds;       // NOTEBOOK-R2-20261119: the grouped kit's lines that need the player now, sorted first
 	bool IsNow() const { return X.bNow && Tab == TEXT("tasks"); }
 	const FS47NbWorkItem* ChosenWork() const; // NOW: the work item of the chosen row, if it has one
 	FS47NbExtras X;
