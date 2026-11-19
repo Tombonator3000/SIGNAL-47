@@ -701,6 +701,8 @@ void AS47Web::UpdateNativeFog()
 	// the massive light's, nor with Fog Off; with it on, the volumetric fog reaches a little further so the moonlit haze is lit
 	S47Atmos::ApplyNightHaze(LightingFog, SkyDawn, Eye, Graphics.Fog, CurrentArea != TEXT("roswell") && GS47DevFogDensity < 0.f && GS47FloodFogDistance <= 0.f);
 	S47Atmos::StepBeams(GetWorld(), Eye); // ATMOS2: only the beams scatter in it
+	// NIGHTHAZE3: the local fog pockets at the lamps (the same gate as the haze; the global fog is not touched)
+	S47Atmos::StepPockets(GetWorld(), SkyDawn, Eye, Graphics.Fog, CurrentArea != TEXT("roswell") && GS47DevFogDensity < 0.f && GS47FloodFogDistance <= 0.f);
 	LightingFog->SetVolumetricFogDistance(GS47FloodFogDistance > 0.f ? GS47FloodFogDistance : S47Atmos::NightHazeVolumetricDistance(FMath::Lerp(14000.f, 120000.f, Caliche)));
 }
 

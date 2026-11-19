@@ -122,6 +122,28 @@ namespace S47AtmosViewsLocal
 		{ TEXT("sky-horizon-control"), TEXT("road"), 1.5, 8001.8, 2335, UE_DOUBLE_PI, 0.06, false, 0, 0, 0, EKind::Walk, false, false, TEXT("s47.nighthaze 0; s47.heathaze 0; s47.dusk.Stretch 0; s47.dusk.Rose 0") },
 		{ TEXT("desert-flashlight"), TEXT("road"), 1.5, 8001.8, 2335, UE_DOUBLE_PI, 0.08, false, 0, 0, 0, EKind::Walk, true, false, nullptr },
 		{ TEXT("desert-flashlight-dense"), TEXT("road"), 1.5, 8001.8, 2335, UE_DOUBLE_PI, 0.08, false, 0, 0, 0, EKind::Walk, true, false, TEXT("s47.nighthaze.Density 0.18; s47.nighthaze.Falloff 5") },
+		// NIGHTHAZE3: the local fog pockets (-S47AtmosViewsOnly=pk-): off is the game as it is, on is s47.nighthaze.Pockets 1 and nothing
+		// else (the haze stays off in both); the gas station, the street with the Plaza's neon, the diner's front, SARO's yard, and a sky view
+		// in each place for the stars
+		{ TEXT("pk-gas"), TEXT("diner"), 21.5, 8000, 2052, 0, 0, true, 7989.75, 1.4, 2054.99, EKind::Walk, false, false, nullptr },
+		{ TEXT("pk-street-plaza"), TEXT("diner"), 21.5, 8001, 2135, 0, 0, true, 7988, 3.0, 2160, EKind::Walk, false, false, nullptr },
+		{ TEXT("pk-street-north"), TEXT("diner"), 21.5, 8000, 2052, 0, 0, true, 8000.5, 6.0, 2120, EKind::Walk, false, false, nullptr },
+		{ TEXT("pk-diner"), TEXT("diner"), 21.5, 7994, 2013, 0, 0, true, 7982.6, 2.6, 2006.75, EKind::Walk, false, false, nullptr },
+		{ TEXT("pk-sky-town"), TEXT("diner"), 21.5, 8000, 2052, 0, 0, true, 8000.5, 40.0, 2100, EKind::Walk, false, false, nullptr },
+		{ TEXT("pk-street-plaza-x15"), TEXT("diner"), 21.5, 8001, 2135, 0, 0, true, 7988, 3.0, 2160, EKind::Walk, false, false, TEXT("s47.nighthaze.PocketDensity 0.33; s47.nighthaze.PocketRadial 0.075") },
+		{ TEXT("pk-street-north-x15"), TEXT("diner"), 21.5, 8000, 2052, 0, 0, true, 8000.5, 6.0, 2120, EKind::Walk, false, false, TEXT("s47.nighthaze.PocketDensity 0.33; s47.nighthaze.PocketRadial 0.075") },
+		{ TEXT("pk-yard"), TEXT("saro"), 21.5, 21.85, 10.5, 0, 0, true, 9.0, -0.2, 4.0, EKind::Walk, false, false, nullptr },
+		{ TEXT("pk-yard-walk"), TEXT("saro"), 21.5, 9.5, 20, 0, 0, true, 9.5, -0.3, 0, EKind::Walk, false, false, nullptr },
+		{ TEXT("pk-sky-saro"), TEXT("saro"), 21.5, 9.5, 20, 0, 0, true, 9.5, 30.0, -10, EKind::Walk, false, false, nullptr },
+		{ TEXT("pk-yard-walk-x15"), TEXT("saro"), 21.5, 9.5, 20, 0, 0, true, 9.5, -0.3, 0, EKind::Walk, false, false, TEXT("s47.nighthaze.PocketDensity 0.33; s47.nighthaze.PocketRadial 0.075") },
+		{ TEXT("pk-gas"), TEXT("diner"), 23.5, 8000, 2052, 0, 0, true, 7989.75, 1.4, 2054.99, EKind::Walk, false, false, nullptr },
+		{ TEXT("pk-street-plaza"), TEXT("diner"), 23.5, 8001, 2135, 0, 0, true, 7988, 3.0, 2160, EKind::Walk, false, false, nullptr },
+		{ TEXT("pk-street-north"), TEXT("diner"), 23.5, 8000, 2052, 0, 0, true, 8000.5, 6.0, 2120, EKind::Walk, false, false, nullptr },
+		{ TEXT("pk-diner"), TEXT("diner"), 23.5, 7994, 2013, 0, 0, true, 7982.6, 2.6, 2006.75, EKind::Walk, false, false, nullptr },
+		{ TEXT("pk-sky-town"), TEXT("diner"), 23.5, 8000, 2052, 0, 0, true, 8000.5, 40.0, 2100, EKind::Walk, false, false, nullptr },
+		{ TEXT("pk-yard"), TEXT("saro"), 23.5, 21.85, 10.5, 0, 0, true, 9.0, -0.2, 4.0, EKind::Walk, false, false, nullptr },
+		{ TEXT("pk-yard-walk"), TEXT("saro"), 23.5, 9.5, 20, 0, 0, true, 9.5, -0.3, 0, EKind::Walk, false, false, nullptr },
+		{ TEXT("pk-sky-saro"), TEXT("saro"), 23.5, 9.5, 20, 0, 0, true, 9.5, 30.0, -10, EKind::Walk, false, false, nullptr },
 	};
 	constexpr int32 ViewCount = int32(UE_ARRAY_COUNT(Views));
 	// the East Wing's night views have the tubes lit (s47.eastwing.TubesTest), power or not
@@ -132,21 +154,27 @@ namespace S47AtmosViewsLocal
 	double P95(TArray<double> A) { if (A.IsEmpty()) return -1; A.Sort(); return A[FMath::Min(A.Num() - 1, int32(A.Num() * .95))]; }
 	// the switch: off is the game as before, on as the game has it (a heat view holds the heat at 1)
 	void SetCv(const TCHAR* Name, float V) { if (IConsoleVariable* C = IConsoleManager::Get().FindConsoleVariable(Name)) C->Set(V, ECVF_SetByConsole); }
-	struct FWas { float Haze = 1, Heat = 1, Force = -1, Stretch = 15, Density = .05f, Falloff = 2, VFog = 1; };
+	struct FWas { float Haze = 1, Heat = 1, Force = -1, Stretch = 15, Density = .05f, Falloff = 2, VFog = 1, Pockets = 0; };
 	float GetCv(const TCHAR* Name, float Or) { IConsoleVariable* C = IConsoleManager::Get().FindConsoleVariable(Name); return C ? C->GetFloat() : Or; }
+	bool bPocketMode = false; // NIGHTHAZE3: the view now is a pk- view
 	void Switch(bool bOn, const FWas& W, bool bHeat, const TCHAR* OnCmd = nullptr, bool bTubes = false)
 	{
+		SetCv(TEXT("s47.nighthaze.Pockets"), bPocketMode && bOn ? FMath::Max(W.Pockets, 1.f) : bPocketMode ? 0.f : W.Pockets);
+		// (a variant's settings go back to the tuned ones before the next view)
+		SetCv(TEXT("s47.nighthaze.PocketDensity"), .22f); SetCv(TEXT("s47.nighthaze.PocketRadial"), .05f); SetCv(TEXT("s47.nighthaze.PocketFalloff"), 250.f); SetCv(TEXT("s47.nighthaze.PocketScatter"), 1.5f);
+		if (IConsoleVariable* C = IConsoleManager::Get().FindConsoleVariable(TEXT("r.LocalFogVolume.RenderIntoVolumetricFog"))) if (C->GetInt() != 1) C->Set(1, ECVF_SetByConsole);
 		SetCv(TEXT("s47.nighthaze.Density"), W.Density); SetCv(TEXT("s47.nighthaze.Falloff"), W.Falloff);
 		if (IConsoleVariable* C = IConsoleManager::Get().FindConsoleVariable(TEXT("s47.eastwing.TubesTest"))) C->Set(bTubes ? 1 : 0, ECVF_SetByConsole);
 		SetCv(TEXT("s47.eastwing.TubeScatter"), -1.f); SetCv(TEXT("s47.eastwing.Beam"), 0.f); SetCv(TEXT("s47.eastwing.BeamScatter"), .8f);
 		SetCv(TEXT("s47.flash.Scatter"), .8f); SetCv(TEXT("s47.nighthaze.HeadScatter"), .5f); SetCv(TEXT("s47.nighthaze.LampScatter"), .4f); SetCv(TEXT("s47.nighthaze.Phase"), -1.f); SetCv(TEXT("s47.nighthaze.MoonScatter"), 1.f);
 		if (IConsoleVariable* C = IConsoleManager::Get().FindConsoleVariable(TEXT("r.VolumetricFog"))) if (C->GetInt() != int32(W.VFog)) C->Set(int32(W.VFog), ECVF_SetByConsole);
 		if (IConsoleVariable* C = IConsoleManager::Get().FindConsoleVariable(TEXT("s47.eastwing.LabHaze"))) C->Set(0, ECVF_SetByConsole);
-		SetCv(TEXT("s47.nighthaze"), bOn ? FMath::Max(W.Haze, 1.f) : 0.f); // (off by default in the game: the pictures show it on)
-		SetCv(TEXT("s47.heathaze"), bOn ? W.Heat : 0.f);
-		SetCv(TEXT("s47.heathaze.Force"), bOn && bHeat ? 1.f : W.Force);
-		SetCv(TEXT("s47.dusk.Stretch"), bOn ? W.Stretch : 0.f);
-		SetCv(TEXT("s47.dusk.Rose"), bOn ? 1.f : 0.f); SetCv(TEXT("s47.dusk.RoseSat"), .3f); SetCv(TEXT("s47.dusk.RoseGain"), 2.2f); // (the pictures show it at 10 when the game has it off)
+		const bool bAtmos = bOn && !bPocketMode; // (a pocket view: the rest as the game has it, on and off)
+		SetCv(TEXT("s47.nighthaze"), bPocketMode ? W.Haze : bOn ? FMath::Max(W.Haze, 1.f) : 0.f); // (off by default in the game: the pictures show it on)
+		SetCv(TEXT("s47.heathaze"), bPocketMode ? W.Heat : bAtmos ? W.Heat : 0.f);
+		SetCv(TEXT("s47.heathaze.Force"), bAtmos && bHeat ? 1.f : W.Force);
+		SetCv(TEXT("s47.dusk.Stretch"), bPocketMode ? W.Stretch : bAtmos ? W.Stretch : 0.f);
+		SetCv(TEXT("s47.dusk.Rose"), bPocketMode || bAtmos ? 1.f : 0.f); SetCv(TEXT("s47.dusk.RoseSat"), .3f); SetCv(TEXT("s47.dusk.RoseGain"), 2.2f); // (the pictures show it at 10 when the game has it off)
 		if (bOn && OnCmd && GEngine)
 		{
 			TArray<FString> Cmds; FString(OnCmd).ParseIntoArray(Cmds, TEXT(";"));
@@ -200,7 +228,7 @@ void S47Atmos::BeginViews(AS47Web* W)
 	if (!FParse::Value(FCommandLine::Get(), TEXT("S47AtmosDir="), State->Dir) || State->Dir.IsEmpty())
 		State->Dir = FPaths::ProjectSavedDir() / TEXT("Atmos") / FDateTime::Now().ToString(TEXT("%Y%m%d-%H%M%S"));
 	FParse::Value(FCommandLine::Get(), TEXT("S47AtmosViewsOnly="), State->Only, false); // (commas inside: not a separator)
-	State->Was = { SAV::GetCv(TEXT("s47.nighthaze"), 1), SAV::GetCv(TEXT("s47.heathaze"), 1), SAV::GetCv(TEXT("s47.heathaze.Force"), -1), SAV::GetCv(TEXT("s47.dusk.Stretch"), 0), SAV::GetCv(TEXT("s47.nighthaze.Density"), .10f), SAV::GetCv(TEXT("s47.nighthaze.Falloff"), 4), SAV::GetCv(TEXT("r.VolumetricFog"), 1) };
+	State->Was = { SAV::GetCv(TEXT("s47.nighthaze"), 1), SAV::GetCv(TEXT("s47.heathaze"), 1), SAV::GetCv(TEXT("s47.heathaze.Force"), -1), SAV::GetCv(TEXT("s47.dusk.Stretch"), 0), SAV::GetCv(TEXT("s47.nighthaze.Density"), .10f), SAV::GetCv(TEXT("s47.nighthaze.Falloff"), 4), SAV::GetCv(TEXT("r.VolumetricFog"), 1), SAV::GetCv(TEXT("s47.nighthaze.Pockets"), 0) };
 	State->EndFrame = FCoreDelegates::OnEndFrame.AddLambda([State]
 	{
 		if (!State->bSample || State->bDone) return;
@@ -219,6 +247,7 @@ void S47Atmos::BeginViews(AS47Web* W)
 			State->bDone = true;
 			FCoreDelegates::OnEndFrame.Remove(State->EndFrame);
 			Web->GetWorldTimerManager().ClearTimer(State->Timer);
+			SAV::bPocketMode = false;
 			SAV::Switch(true, State->Was, false);
 			M->Story->SetPaused(false);
 			if (State->bHadCinematic) M->Story->SetCinematic(State->bPrevCinematic);
@@ -272,6 +301,7 @@ void S47Atmos::BeginViews(AS47Web* W)
 			// one tick: area, clock and camera; nothing is shot in it
 			State->bSample = false;
 			const bool bAreaChanged = State->LastArea != V.Area || M->World->Area != V.Area, bClockChanged = State->LastHour != V.Hour;
+			SAV::bPocketMode = FString(V.Place).StartsWith(TEXT("pk-"));
 			SAV::Switch(false, State->Was, false, nullptr, SAV::Tubes(V));
 			M->Story->SetCinematic(!V.bLamp); // (a cinematic puts the flashlight out: S47Night::FlashlightStep)
 			if (M->World->bDriving && !bCab) M->World->StopDriving();
@@ -357,10 +387,11 @@ void S47Atmos::BeginViews(AS47Web* W)
 		if (IFileManager::Get().FileExists(*File)) { Finish(false, TEXT("refusing to overwrite a picture (give a new -S47AtmosDir=)")); return; }
 		if (M->UI) M->UI->ClearToasts();
 		FScreenshotRequest::RequestScreenshot(File, true, false);
-		UE_LOG(LogS47AtmosViews, Display, TEXT("S47: atmos picture %s place=%s area=%s clock=%s %s gpu=%.2f ms p95 %.2f frame p95 %.2f ms (%d frames) haze=%.2f heat=%.2f stretch=%.0f eye=%.2f,%.2f,%.2f yaw=%.3f pitch=%.3f%s"),
+		float Strongest = 0.f;
+		UE_LOG(LogS47AtmosViews, Display, TEXT("S47: atmos picture %s place=%s area=%s clock=%s %s gpu=%.2f ms p95 %.2f frame p95 %.2f ms (%d frames) haze=%.2f heat=%.2f stretch=%.0f eye=%.2f,%.2f,%.2f yaw=%.3f pitch=%.3f%s pockets=%d (%.2f)"),
 			*Name, V.Place, V.Area, *(Held ? FString::Printf(TEXT("%02d:%02d (Freeform)"), int32(FMath::Fmod(Held->Clock(), 86400.) / 3600), int32(FMath::Fmod(Held->Clock(), 3600.) / 60)) : M->Story->ClockText()), bOn ? TEXT("ON") : TEXT("OFF"), SAV::Mean(State->Gpu), SAV::P95(State->Gpu), SAV::P95(State->Frame), State->Gpu.Num(),
 			S47Atmos::NightHazeNow(), S47Atmos::HeatHazeNow(), S47Atmos::DuskStretchMinutes(),
-			M->Player->Pos.X, M->Player->FloorY + M->Player->Eye, M->Player->Pos.Z, M->Player->Yaw, M->Player->Pitch, bCab ? TEXT(" (cab camera)") : TEXT(""));
+			M->Player->Pos.X, M->Player->FloorY + M->Player->Eye, M->Player->Pos.Z, M->Player->Yaw, M->Player->Pitch, bCab ? TEXT(" (cab camera)") : TEXT(""), S47Atmos::PocketsShown(&Strongest), Strongest);
 		State->Pending = File; State->RequestedAt = Now; State->bSample = false;
 		// ATMOS2: what lights the haze here: every lit light within 120 m, with its scattering now (and what the beam pass took from it)
 		if (V.Hour >= 19 || V.Hour < 6) S47Atmos::LogLights(Web->GetWorld(), S47Three::ToUE(FVector(M->Player->Pos.X, M->Player->FloorY + M->Player->Eye, M->Player->Pos.Z)), 120.f, Name);
