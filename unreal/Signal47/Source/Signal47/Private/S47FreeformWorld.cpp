@@ -234,6 +234,7 @@ bLoggerCalibrating=false;LoggerJob.Empty();LoggerJobElapsed=0; bActive=true;Serv
   const auto P=S47J::Nums(O,TEXT("dropped"));if(P.Num()==3 && FMath::IsFinite(P[0])&&FMath::IsFinite(P[1])&&FMath::IsFinite(P[2]))Dropped=FVector(P[0],P[1],P[2]);else if(Payload==4){Payload=1;}
   const auto S=S47J::Obj(O,TEXT("stock"));if(S)for(const TCHAR* Id:{TEXT("fuse"),TEXT("relay"),TEXT("donor"),TEXT("fuel"),TEXT("battery"),TEXT("film"),TEXT("fragment"),TEXT("archived_fragment"),TEXT("recorder_donor"),TEXT("cell"),TEXT("foil"),TEXT("drive_motor"),TEXT("water"),TEXT("spare"),TEXT("splice_kit"),TEXT("rope"),TEXT("wire"),TEXT("salt"),TEXT("feed"),TEXT("tubes"),TEXT("jar"),TEXT("plaster"),TEXT("flagging"),TEXT("bags"),TEXT("gloves"),TEXT("cigarettes"),TEXT("trail_camera"),TEXT("trail_film")})if(FCString::Strcmp(Id,TEXT("jar"))!=0||S->HasField(Id))Stock.FindOrAdd(Id)=FMath::Clamp(S47J::Int(S,Id),0,99);
  }
+ LoadArrayWork(O&&S47J::Int(O,TEXT("v"))==1?O:nullptr); // ARRAY-WORK-20261120 (after the service order: it belongs to it)
  Flags.Reset();
  if(O)for(const TSharedPtr<FJsonValue>& V:S47J::Arr(O,TEXT("flagged")))
  {
@@ -257,7 +258,9 @@ bLoggerCalibrating=false;LoggerJob.Empty();LoggerJobElapsed=0; bActive=true;Serv
   M->Web->SetDishRemoteAvailable(ServiceDishIndex(),!HasArrayFault());
   if(Service==7)M->Web->PointDish(ServiceDishIndex(),ServiceAz+5,ServiceEl,2.2,true);
   if(Service==8)M->Web->PointDish(ServiceDishIndex(),ServiceAz,ServiceEl,2.2,true);
+  if(HasArrayFault()&&ServiceKind==S47ArrayWork::EFault::Skewed&&Service<7)ApplySkew(ServiceDishIndex(),true); // ARRAY-WORK-20261120: it hangs as it did
  }
+ TraceShown=-1;
  Apply();
 }
 
@@ -279,6 +282,7 @@ void FS47FreeformWorld::Stop()
  if(bFuelHeld&&Live(M->World.Get()))M->World->HoldTruck(0);bFuelHeld=false;
  AS47Web* Web=M->Web.Get();
  if(!Live(Web)||Web->IsActorBeingDestroyed())return;
+ HideArrayWork(); // ARRAY-WORK-20261120: sparks, flash and the trace go with the session
  RestorePumpModel();
  RestoreServiceCabinet();
  RestorePilots();
@@ -308,6 +312,7 @@ S47J::FObj FS47FreeformWorld::Save() const
  S47J::Set(O,TEXT("pumping"),bPumping);S47J::Set(O,TEXT("pumpRemaining"),PumpRemaining);S47J::Set(O,TEXT("pumpElapsed"),PumpElapsed);S47J::Set(O,TEXT("pumpVolume"),PumpVolume);S47J::Set(O,TEXT("pumpPaid"),PumpPaid);
  S47J::Set(O,TEXT("serviceDish"),ServiceTarget);S47J::Set(O,TEXT("ordinaryServiceSerial"),OrdinaryServiceSerial);
  S47J::Set(O,TEXT("serviceAz"),ServiceAz);S47J::Set(O,TEXT("serviceEl"),ServiceEl);S47J::Set(O,TEXT("settle"),Settle);
+ SaveArrayWork(O); // ARRAY-WORK-20261120
  S47J::Set(O,TEXT("benchJob"),BenchJob);S47J::Set(O,TEXT("benchSeconds"),BenchSeconds);S47J::Set(O,TEXT("feederSeconds"),FeederSeconds);
  S47J::Set(O,TEXT("dropped"),TArray<double>{Dropped.X,Dropped.Y,Dropped.Z});auto S=S47J::New();for(const TCHAR* Id:{TEXT("fuse"),TEXT("relay"),TEXT("donor"),TEXT("fuel"),TEXT("battery"),TEXT("film"),TEXT("fragment"),TEXT("archived_fragment"),TEXT("recorder_donor"),TEXT("cell"),TEXT("foil"),TEXT("drive_motor"),TEXT("water"),TEXT("spare"),TEXT("splice_kit"),TEXT("rope"),TEXT("wire"),TEXT("salt"),TEXT("feed"),TEXT("tubes"),TEXT("jar"),TEXT("plaster"),TEXT("flagging"),TEXT("bags"),TEXT("gloves"),TEXT("cigarettes"),TEXT("trail_camera"),TEXT("trail_film")})S47J::Set(S,Id,Stock.FindRef(Id));S47J::Set(O,TEXT("stock"),S);return O;
 }
@@ -601,7 +606,7 @@ void FS47FreeformWorld::ApplyServiceDoor()
 }
 void FS47FreeformWorld::StepServiceDoor(double Dt)
 {
- const bool bOpen=bActive&&Service>=4&&Service<=5;
+ const bool bOpen=bActive&&((Service>=4&&Service<=5)||(ServiceSabotaged()&&SabTrace>0&&S47ArrayWork::Sabotage())); // ARRAY-WORK-20261120: forced
  if(bOpen!=bDoorOpen)
  {
   bDoorOpen=bOpen;
@@ -736,6 +741,19 @@ bool FS47FreeformWorld::Build()
   const FVector At=InteractionPoint(FString(TEXT("field:"))+FS47ArrayWear::Branches()[I].Junction);
   // D45-20261110: red, as the cabinet pilots of the dead antennas are; this one marks where the branch is mended
   if(!At.IsNearlyZero())WearLamps[I]=Box(FString::Printf(TEXT("FreeformBranchFaultLamp%d"),I),At+FVector(0,.80,0),FVector(.11,.09,.11),0xd8321e,Saro);
+ }
+ // ARRAY-WORK-20261120: a sabotage's trace (S47ArrayWorkWorld.cpp, PlaceTrace), made here with the station's parts so that they draw from the
+ // start, hidden, and moved to the dish it is left at: the latch plate, the hatch cover, a cut cable and its two ends, five prints
+ TraceParts.Reset();
+ {
+  static const uint32 TraceColours[10]={0xe6e1d2,0x5d6658,0x2a2826,0xd88a3a,0xd88a3a,0x2a221b,0x2a221b,0x2a221b,0x2a221b,0x2a221b};
+  for(int32 K=0;K<10;++K)
+  {
+   FS47Obj O=Box(FString::Printf(TEXT("FreeformArrayTrace%d"),K),ServiceAt()+FVector(0,-3,0),FVector(.1,.1,.1),TraceColours[K],Saro);
+   Parts.RemoveAll([&O](const FS47Obj& P){return P==O;}); // shown and hidden by PlaceTrace, not with the station's parts
+   if(O){O.SetVisible(false);if(const auto* N=O.W->Node(O.I))if(auto* C=Cast<UPrimitiveComponent>(N->Comp.Get())){C->SetCollisionEnabled(ECollisionEnabled::NoCollision);C->SetCollisionResponseToChannel(ECC_GameTraceChannel1,ECR_Ignore);C->SetCastShadow(false);}}
+   TraceParts.Add(O);
+  }
  }
  // EASTWING workshop tray: one small part per slot on the free right of the worktop.
  for(int32 I=0;I<FS47Workshop::TraySize;++I)
@@ -910,11 +928,13 @@ void FS47FreeformWorld::ApplyPilots()
   int32 Want=Wear.BranchOfDish(Id)||!M->Web->DishRemoteAvailable(I)?1:0;
   if(bRelayNext?Id==ServiceTarget:Next&&Id==Next->Junction)Want=3;
   if((Id==ServiceTarget&&Service>=3&&Service<=8)||(Working&&Id==Working->Junction))Want=2;
+  // ARRAY-WORK-20261120: a dish with no power has a dead pilot; a sabotaged cabinet's pilot flickers as it shorts
+  if(S47ArrayWork::Faults()&&Want!=2){bool bSab=false;const S47ArrayWork::EFault K=DishFault(Id,&bSab);if(K==S47ArrayWork::EFault::NoPower&&!(Id==ServiceTarget&&ServiceKind==S47ArrayWork::EFault::None))Want=4;if(bSab&&S47ArrayWork::Sabotage())Want=5;}
   if(Want==PilotShown[I])continue;
   PilotShown[I]=int8(Want);
-  G->SetColor(Pk,Want==0?(Id==TEXT("S-03")?PilotGreen:PilotBase[I]):Want==2?PilotAmber:PilotRed);
-  G->SetBlink(Pk,Want==3?FVector2D(4.2,0):PilotBlink[I]);
-  G->SetSize(Pk,Want==0?PilotSize[I]:FMath::Max(PilotSize[I],.20f)); // a lit fault reads from the apron, not only up close
+  G->SetColor(Pk,Want==0?(Id==TEXT("S-03")?PilotGreen:PilotBase[I]):Want==2?PilotAmber:Want==4?FLinearColor::Black:PilotRed);
+  G->SetBlink(Pk,Want==3?FVector2D(4.2,0):Want==5?FVector2D(11.5,.3):Want==4?FVector2D::ZeroVector:PilotBlink[I]);
+  G->SetSize(Pk,Want==0||Want==4?PilotSize[I]:FMath::Max(PilotSize[I],.20f)); // a lit fault reads from the apron, not only up close
  }
 }
 void FS47FreeformWorld::RestorePilots()
@@ -1456,7 +1476,10 @@ void FS47FreeformWorld::ApplyWear()
  {
   // Out of service, parked low and left: the state of the array reads from the ground.
   if(!WearPose.Contains(I))WearPose.Add(I,FVector2D(M->Web->DishAz(I),M->Web->DishEl(I)));
-  M->Web->SetDishRemoteAvailable(I,false);M->Web->SnapDish(I,WearPose[I].X,12);
+  // ARRAY-WORK-20261120 (s47.array.Faults): the east branch's burnt relays leave its dishes hanging skewed, not parked
+  const FS47ArrayWear::FBranch* Br=Wear.BranchOfDish(M->Web->DishId(I));
+  const bool bSkew=S47ArrayWork::Faults()&&Br&&S47ArrayWork::BranchFault(Br->Id)==S47ArrayWork::EFault::Skewed;
+  M->Web->SetDishRemoteAvailable(I,false);M->Web->SnapDish(I,bSkew?S47ArrayWork::SkewAz(WearPose[I].X):WearPose[I].X,bSkew?S47ArrayWork::SkewEl:12);
  }
 }
 FString FS47FreeformWorld::BranchNeeds(const FS47ArrayWear::FBranch& B) const
@@ -1468,6 +1491,7 @@ FString FS47FreeformWorld::BranchNeeds(const FS47ArrayWear::FBranch& B) const
 void FS47FreeformWorld::OpenBranch(const FString& BranchId)
 {
  const auto* B=FS47ArrayWear::Branch(BranchId);if(!Ready()||!B||!M->UI||Wear.IsRestored(BranchId))return;
+ if(S47ArrayWork::Steps()){OpenBranchSteps(*B);return;} // ARRAY-WORK-20261120: the job in steps at the cabinet
  TArray<S47Kit::FW> R;R.Add(S47Kit::Banner(TEXT("BRANCH STATUS"),FString::Printf(TEXT("%d antenna%s out of service"),B->Dishes.Num(),B->Dishes.Num()==1?TEXT(""):TEXT("s")),B->Fault,TEXT("FAULT"),-1));
  for(const auto& N:B->Needs)
  {
@@ -1492,6 +1516,7 @@ bool FS47FreeformWorld::RepairBranch(const FString& BranchId)
 {
  const auto* B=FS47ArrayWear::Branch(BranchId);
  if(!Ready()||!B||Wear.IsRestored(BranchId)||!Wear.bActive||!Wear.Job.IsEmpty())return false;
+ if(S47ArrayWork::Steps())return BranchStep(BranchId,0); // ARRAY-WORK-20261120: the first step, opening the box
  if(!Near(InteractionPoint(FString(TEXT("field:"))+B->Junction),4.0)){Change(FString::Printf(TEXT("%s: work at its junction beside %s."),B->Title,B->Junction));return false;}
  if(!BranchNeeds(*B).IsEmpty()){Change(FString(B->Title)+TEXT(" needs ")+BranchNeeds(*B)+TEXT("."));return false;}
  if(BranchStrandsFeeder(*B,M->Freeform->PowerFault())){Change(FString(B->Title)+TEXT(": SERVICE BAY FEEDER needs your control fuse first. Restore mains, then repair this branch; the parts stay in your pouch."));return false;}
@@ -1501,9 +1526,14 @@ bool FS47FreeformWorld::RepairBranch(const FString& BranchId)
 void FS47FreeformWorld::FinishBranch(const FString& BranchId)
 {
  const auto* B=FS47ArrayWear::Branch(BranchId);if(!Ready()||!B)return;
- if(!BranchNeeds(*B).IsEmpty()){Change(FString(B->Title)+TEXT(": Test abandoned; the parts are no longer in your pouch."));return;}
- for(const auto& N:B->Needs)for(int32 I=0;I<N.Count;++I)Consume(N.Item);
+ // ARRAY-WORK-20261120: in steps each part was spent as it was fitted
+ if(!S47ArrayWork::Steps()||Wear.Swapped<Wear.NeedUnits(BranchId))
+ {
+  if(!BranchNeeds(*B).IsEmpty()){Change(FString(B->Title)+TEXT(": Test abandoned; the parts are no longer in your pouch."));return;}
+  for(const auto& N:B->Needs)for(int32 I=0;I<N.Count;++I)Consume(N.Item);
+ }
  Wear.Restore(BranchId);
+ for(const TCHAR* D:B->Dishes)Repaired.AddUnique(D);
  FVector2D Aim(180,45);for(int32 I=0;I<M->Web->DishCount();++I)if(M->Web->DishRemoteAvailable(I)){Aim=FVector2D(M->Web->DishAz(I),M->Web->DishEl(I));break;}
  double Turn=0;
  for(const TCHAR* D:B->Dishes)for(int32 I=0;I<M->Web->DishCount();++I)if(M->Web->DishId(I)==D)
@@ -1654,7 +1684,7 @@ FString FS47FreeformWorld::NextServiceDish() const
  for(int32 Skip=0;Skip<27&&Wear.BranchOfDish(OrdinaryServiceDish(Serial));++Skip)Serial=(Serial+1)%27;
  return OrdinaryServiceDish(Serial);
 }
-bool FS47FreeformWorld::TriggerServiceFault(bool bTraining,const FString& RequestedDish)
+bool FS47FreeformWorld::TriggerServiceFault(bool bTraining,const FString& RequestedDish,S47ArrayWork::EFault Kind,bool bSabotage)
 {
  if(!Ready()||HasArrayFault()||M->Freeform->PowerFault()||(Service==9&&M->Freeform->ActiveServiceGuide()==1))return false;
  if(!RequestedDish.IsEmpty()&&!ValidServiceDish(RequestedDish))return false;
@@ -1666,9 +1696,21 @@ bool FS47FreeformWorld::TriggerServiceFault(bool bTraining,const FString& Reques
  if(Index<0||!M->Web->Item(TEXT("field:")+Target))return false;
  ServiceTarget=Target;if(!bTraining&&RequestedDish.IsEmpty())OrdinaryServiceSerial=(OrdinaryServiceSerial+1)%27;
  Service=1;Settle=0;LastFaultDay=M->Freeform->Day();M->Web->SetDishRemoteAvailable(Index,false);
+ // ARRAY-WORK-20261120: what kind of fault (an explicit one, else drawn for one the station picks; the training S-03 and a requested dish
+ // keep the old relay order), whether a hand did it, and how it reads at the dish
+ using EK=S47ArrayWork::EFault;
+ const bool bKinds=S47ArrayWork::Faults()&&!bTraining;
+ ServiceKind=!bKinds?EK::None:Kind!=EK::None?Kind:RequestedDish.IsEmpty()?S47ArrayWork::DrawFault(uint32(M->Freeform->Seed()),M->Freeform->Day(),OrdinaryServiceSerial):EK::None;
+ bSabotaged=bSabotage&&!bTraining;SabTrace=bSabotaged&&S47ArrayWork::Sabotage()?S47ArrayWork::DrawTrace(uint32(M->Freeform->Seed()),M->Freeform->Day(),OrdinaryServiceSerial):0;SabDay=M->Freeform->Day();
+ PreAz=M->Web->DishAz(Index);PreEl=M->Web->DishEl(Index);
+ if(ServiceKind==EK::Skewed)ApplySkew(Index,true);
+ if(bSabotaged&&S47ArrayWork::Sabotage()){ShortAt(CabinetPoint(Target),true);SabNext=FMath::FRandRange(2.5f,5.f);PlaceTrace();}
+ UE_LOG(LogTemp,Display,TEXT("S47: array fault at %s: %s%s, trace %d"),*Target,ServiceKind==EK::None?TEXT("relay (old order)"):S47ArrayWork::FaultId(ServiceKind),bSabotaged?TEXT(", sabotage"):TEXT(""),SabTrace);
+ if(ServiceKind!=EK::None){Change(S47ArrayWork::Alarm()?FString():FString::Printf(TEXT("%s has stopped working. ARRAY (left PC) lists it; the dish itself shows what failed."),*Target));return true;}
  Change(TEXT("ARRAY (left PC): Select S-03 to diagnose its failed remote link, or inspect the S-03 CABLE JUNCTION cabinet beside the antenna. Other antennas remain available."));return true;
 }
-void FS47FreeformWorld::DiagnoseService(){if(Ready()&&Service==1){Service=2;Change(TEXT("S-03 command relay failed. At the S-03 CABLE JUNCTION cabinet: open the hatch, fit one drive relay, close it and run the movement test. Any relays from stock are in your service pouch."));}}
+void FS47FreeformWorld::DiagnoseService(){if(Ready()&&Service==1&&ServiceKind!=S47ArrayWork::EFault::None){Service=2;Change(FString::Printf(TEXT("%s does not answer remote: %s on the PC. Go out to it; the dish and its drive cabinet show what failed. Parts go in your pouch at GARAGE RECEIVING."),*ServiceTarget,*DishStatus(ServiceTarget)));return;} // ARRAY-WORK-20261120: the PC does not know the part
+ if(Ready()&&Service==1){Service=2;Change(TEXT("S-03 command relay failed. At the S-03 CABLE JUNCTION cabinet: open the hatch, fit one drive relay, close it and run the movement test. Any relays from stock are in your service pouch."));}}
 FString FS47FreeformWorld::ServiceStatus() const
 {
  const int32 I=ServiceDishIndex();
@@ -1677,6 +1719,14 @@ FString FS47FreeformWorld::ServiceStatus() const
  const FString State=!Powered?TEXT("NO POWER / movement held"):I<0?TEXT("ENCODER UNAVAILABLE"):Service==1||Service==2?TEXT("FAULT / command relay failed"):Service>=3&&Service<=6?TEXT("LOCAL / remote isolated"):Service==7||Service==8?TEXT("LOCAL TEST / moving and settling"):Moving?TEXT("REMOTE / moving"):TEXT("REMOTE / ready");
  const FString Next=Service==0||Service==9?TEXT("Select a source and command tracking on TRACKING (right PC)."):Service==7||Service==8?Powered?TEXT("Watch the antenna turn out and return; REMOTE follows a passed test."):TEXT("Restore feeder power or start the fueled backup generator; the test resumes."):Label(TEXT("ff:service"));
  const FString Encoder=I>=0?FString::Printf(TEXT("ENCODER %.1f / %.1f | TARGET %.1f / %.1f | %s"),M->Web->DishAz(I),M->Web->DishEl(I),M->Web->DishTargetAz(I),M->Web->DishTargetEl(I),M->Web->DishRemoteAvailable(I)?TEXT("REMOTE ENABLED"):TEXT("REMOTE DISABLED")):TEXT("ENCODER UNAVAILABLE");
+ // ARRAY-WORK-20261120: a fault of the new kinds says how it reads and what is in the pouch, never which part it takes
+ if(ServiceKind!=S47ArrayWork::EFault::None&&HasArrayFault())
+ {
+  const FString Kinded=!Powered?FString(TEXT("NO POWER / movement held")):Service<=2?FString::Printf(TEXT("FAULT / %s"),*DishStatus(ServiceTarget)):State;
+  const FString Pouch=FString::Printf(TEXT("IN YOUR POUCH: relays %d / fuses %d / drive motors %d"),InventoryCount(TEXT("relay")),InventoryCount(TEXT("fuse")),InventoryCount(TEXT("drive_motor")));
+  return ServiceWords(FString::Printf(TEXT("S-03: %s\n%s\nLOCAL SERVICE: the S-03 CABLE JUNCTION cabinet at ground level.\n%s\nNEXT: %s\n%s"),*Kinded,*Encoder,*Pouch,*Next,
+   Service>=5?TEXT("Replacement already fitted. Nothing more is used for closing, testing or Continue."):TEXT("What it needs shows at the dish: open its hatch.")));
+ }
  return ServiceWords(FString::Printf(TEXT("S-03: %s\n%s\nLOCAL SERVICE: existing S-03 CABLE JUNCTION cabinet at ground level.\nDRIVE RELAYS IN POUCH: %d / required: %d\nNEXT: %s\n%s"),*State,*Encoder,InventoryCount(TEXT("relay")),HasArrayFault()&&Service<5?1:0,*Next,Service>=5?TEXT("Replacement already fitted. No further relay is consumed for closing, testing or Continue."):InventoryCount(TEXT("relay"))>0?TEXT("Stock relays can be fitted directly; no upgrade or service case is required."):TEXT("CALICHE GAS STATION: Buy a drive relay. GARAGE RECEIVING: Unload and unpack its parcel. CALIBRATION / REPAIR: Test donor controllers before use.")));
 }
 bool FS47FreeformWorld::ServiceUse()
@@ -1685,9 +1735,19 @@ bool FS47FreeformWorld::ServiceUse()
  switch(Service)
  {
   case 0:case 9:Change(ServiceStatus());return true;
-  case 1:case 2:Service=4;Change(TEXT("S-03 CABLE JUNCTION: Failed command relay identified. LOCAL selected, remote movement isolated and hatch opened. Seat one replacement relay."));break;
-  case 3:Service=4;Change(TEXT("S-03 CABLE JUNCTION: Hatch open. Seat a compatible replacement relay from your stock."));break;
-  case 4:if(!Consume(TEXT("relay"))){Change(TEXT("CALICHE GAS STATION: Buy a relay; your pouch is empty. GARAGE RECEIVING: Unpack its parcel. CALIBRATION / REPAIR: Test a donor before using its relay."));return true;}Service=5;Change(TEXT("S-03 CABLE JUNCTION: Replacement relay seated. Close the cover and run the movement test."));break;
+  case 1:case 2:case 3:
+   // ARRAY-WORK-20261120: the new kinds read inside the hatch; the part is named here, where it is in the hand
+   if(ServiceKind!=S47ArrayWork::EFault::None){const bool bSab=bSabotaged&&S47ArrayWork::Sabotage();Service=4;Change(FString(TEXT("S-03 CABLE JUNCTION: LOCAL selected and the hatch open. "))+(bSab?S47ArrayWork::TraceWords(SabTrace)+TEXT(" "):FString())+S47ArrayWork::Inside(ServiceKind,bSab));break;}
+   if(Service==3){Service=4;Change(TEXT("S-03 CABLE JUNCTION: Hatch open. Seat a compatible replacement relay from your stock."));break;}
+   Service=4;Change(TEXT("S-03 CABLE JUNCTION: Failed command relay identified. LOCAL selected, remote movement isolated and hatch opened. Seat one replacement relay."));break;
+  case 4:
+   if(ServiceKind!=S47ArrayWork::EFault::None)
+   {
+    const FString Part=ServicePart(),Title=SupplyTitle(Part);
+    if(!Consume(Part)){Change(FString::Printf(TEXT("S-03 CABLE JUNCTION: It needs a %s and there is none in your pouch. Caliche sells them; unpack the parcel at GARAGE RECEIVING and come back."),*Title));return true;}
+    Service=5;Change(FString::Printf(TEXT("S-03 CABLE JUNCTION: The %s is fitted. Close the cover and run the movement test."),*Title));break;
+   }
+   if(!Consume(TEXT("relay"))){Change(TEXT("CALICHE GAS STATION: Buy a relay; your pouch is empty. GARAGE RECEIVING: Unpack its parcel. CALIBRATION / REPAIR: Test a donor before using its relay."));return true;}Service=5;Change(TEXT("S-03 CABLE JUNCTION: Replacement relay seated. Close the cover and run the movement test."));break;
   case 5:Service=6; // Closing the hatch and requesting the test are one physical action.
    // Retain legacy stage 6 if power or the encoder prevents movement.
    [[fallthrough]];
@@ -1824,12 +1884,28 @@ FString FS47FreeformWorld::Label(const FString& Id) const
  if(Id==TEXT("ff:feeder")||Id==TEXT("substation:service")||Id==TEXT("substation:lamp")||Id==TEXT("substation:journal"))return M->Freeform->PowerFault()?Feeder==4&&FeederSeconds>0?TEXT("Feeder test running"):Feeder==4?TEXT("Run feeder replacement-fuse test"):Feeder==3?TEXT("Replace isolated feeder control fuse"):Feeder==2?TEXT("Open enclosed feeder isolation switch"):TEXT("Measure SARO feeder supply"):TEXT("Check normal feeder supply");
  if(Id.StartsWith(TEXT("field:")))
   if(const auto* Down=Wear.BranchOfDish(Id.Mid(6)))
+  {
+   // ARRAY-WORK-20261120: how it reads from where you stand, and the junction's job in steps
+   if(S47ArrayWork::Faults())
+   {
+    const FString Reads=S47ArrayWork::Reading(S47ArrayWork::BranchFault(Down->Id));
+    if(!Wear.DownJunction(Id.Mid(6)))return FString::Printf(TEXT("%s / %s / %s junction at %s"),*Id.Mid(6),*Reads,Down->Title,Down->Junction);
+    const bool bMine=Wear.Job==Down->Id;
+    return FString::Printf(TEXT("%s JUNCTION / %s / %s"),Down->Title,*Id.Mid(6),!bMine?TEXT("open the junction box"):Wear.Step==2?TEXT("box open: swap the parts"):Wear.Step==5?TEXT("test running"):TEXT("work in hand"));
+   }
    return Wear.DownJunction(Id.Mid(6))?FString::Printf(TEXT("%s JUNCTION / %s / OUT OF SERVICE"),Down->Title,*Id.Mid(6)):FString::Printf(TEXT("%s / OUT OF SERVICE / %s junction at %s"),*Id.Mid(6),Down->Title,Down->Junction);
+  }
  if(Id.StartsWith(TEXT("field:"))&&Id!=TEXT("field:")+ServiceTarget)
   return FString::Printf(TEXT("%s / REMOTE ready / no local fault; active work order: %s"),*Id.Mid(6),*ServiceTarget);
  if(Id==TEXT("ff:service")||Id==TEXT("obs:service")||Id==TEXT("field:")+ServiceTarget)
  {
   if(Service>=6&&Service<=8&&M->Freeform->PowerFault()&&!HasBackupPower())return ServiceWords(TEXT("S-03 NO POWER / restore feeder or generator"));
+  // ARRAY-WORK-20261120: the new kinds by how they read, then by the part once the hatch is open
+  if(ServiceKind!=S47ArrayWork::EFault::None&&HasArrayFault())
+  {
+   if(Service<=3)return ServiceWords(FString::Printf(TEXT("S-03 / %s / open the hatch and look"),*S47ArrayWork::Reading(ServiceKind)));
+   if(Service==4)return ServiceWords(InventoryCount(ServicePart())>0?FString::Printf(TEXT("Fit the %s"),*SupplyTitle(ServicePart())):FString::Printf(TEXT("S-03 needs a %s / none in your pouch"),*SupplyTitle(ServicePart())));
+  }
   if(Service==4&&InventoryCount(TEXT("relay"))<=0)return ServiceWords(TEXT("GARAGE RECEIVING: Unpack a drive relay for S-03"));
   static const TCHAR* Labels[]={TEXT("Inspect healthy S-03 control"),TEXT("Inspect, isolate and open S-03 relay hatch"),TEXT("Isolate and open S-03 relay hatch"),TEXT("Open S-03 relay hatch"),TEXT("Seat compatible replacement relay"),TEXT("Close S-03 hatch and run movement test"),TEXT("Run S-03 local movement test"),TEXT("Local test: outward movement"),TEXT("Local test: return movement"),TEXT("S-03 verified / REMOTE restored")};return ServiceWords(Labels[FMath::Clamp(Service,0,9)]);
  }
@@ -1901,14 +1977,15 @@ void FS47FreeformWorld::Step(double Dt)
   const int32 I=ServiceDishIndex();if(I>=0){const double Target=ServiceAz+(Service==7?5.:0.);
    const bool On=FMath::Abs(FMath::FindDeltaAngleDegrees(M->Web->DishAz(I),Target))<=.1&&FMath::Abs(M->Web->DishEl(I)-ServiceEl)<=.1;
    Settle=On?Settle+FMath::Min(Dt,.1):0;
-   if(Settle>=1){Settle=0;if(Service==7){Service=8;M->Web->PointDish(I,ServiceAz,ServiceEl,2.2,true);}else{Service=9;ServiceTests=FMath::Min(1000000,ServiceTests+1);M->Web->SetDishRemoteAvailable(I,true);M->Freeform->RecordEvidence(TEXT("service-")+ServiceTarget.ToLower().Replace(TEXT("-"),TEXT("")),ServiceWords(TEXT("S-03 replacement relay passed local five-degree out-and-back test. Remote pointing restored.")));Change(FString(M->Freeform->ActiveServiceGuide()==1?TEXT("ARRAY (left PC) / MAINTENANCE: Local test passed and REMOTE is back. Sign off the work order there."):TEXT("TRACKING (right PC): S-03 local test passed and REMOTE is restored. Resume the selected observation."))+FString::Printf(TEXT(" ARRAY %d/27."),M->Freeform->ArrayUpCount()));}} // D45-20261110: a relay fix moves the count too
+   if(Settle>=1){Settle=0;if(Service==7){Service=8;M->Web->PointDish(I,ServiceAz,ServiceEl,2.2,true);}else{Service=9;ServiceTests=FMath::Min(1000000,ServiceTests+1);M->Web->SetDishRemoteAvailable(I,true);ServiceMended();M->Freeform->RecordEvidence(TEXT("service-")+ServiceTarget.ToLower().Replace(TEXT("-"),TEXT("")),ServiceWords(TEXT("S-03 replacement relay passed local five-degree out-and-back test. Remote pointing restored.")));Change(FString(M->Freeform->ActiveServiceGuide()==1?TEXT("ARRAY (left PC) / MAINTENANCE: Local test passed and REMOTE is back. Sign off the work order there."):TEXT("TRACKING (right PC): S-03 local test passed and REMOTE is restored. Resume the selected observation."))+FString::Printf(TEXT(" ARRAY %d/27."),M->Freeform->ArrayUpCount()));}} // D45-20261110: a relay fix moves the count too
   }
  }
- if(!Wear.Job.IsEmpty())
+ if(!Wear.Job.IsEmpty()&&!S47ArrayWork::Steps())
  {
   Wear.JobSeconds+=FMath::Min(Dt,.1);
   if(Wear.JobSeconds>=3){const FString Finished=Wear.Job;Wear.Job.Empty();Wear.JobSeconds=0;FinishBranch(Finished);}
  }
+ StepArrayWork(Dt); // ARRAY-WORK-20261120: the branch job in steps, the alarm, the sabotage's sparks, the stalled drives
  if(!BenchJob.IsEmpty())
  {
   BenchSeconds+=FMath::Min(Dt,.1);
@@ -2211,6 +2288,28 @@ bool FS47FreeformWorld::SelfTest(TArray<FString>& Lines)
  {bool bSaid=HandsBusy(0,TEXT("")).IsEmpty();for(int32 P=1;P<=4;++P)for(const TCHAR* It:{TEXT("service_case"),TEXT("fieldlogger"),TEXT("fuse")}){const FString L=HandsBusy(P,It);bSaid&=!L.IsEmpty()&&S47Script::LintText(L).IsEmpty();}
   C(bSaid&&HandsBusy(2,TEXT("service_case")).StartsWith(TEXT("Hands full"))&&HandsBusy(3,TEXT("fuse")).Contains(TEXT("in the truck")),TEXT("PLAYTEST-D74: a greyed carry button says why (hands full, or where the parcel is); lint clean"));}
  OK &= FS47FieldLogger::SelfTest(Lines);
+ {
+  // ARRAY-WORK-20261120: the fault's kind, the sabotage and its trace, the mended dishes and a ringing alarm survive Save/Continue; an older
+  // save (none of these fields) keeps its old relay order, no sabotage, no alarm; a stray sabotage flag without an open order is dropped
+  using EK=S47ArrayWork::EFault;
+  FS47FreeformWorld AwA(nullptr);AwA.Begin();AwA.Wear=FS47ArrayWear();AwA.Service=4;AwA.ServiceTarget=TEXT("S-07");AwA.ServiceKind=EK::NoPower;AwA.bSabotaged=true;AwA.SabTrace=2;AwA.SabDay=5;AwA.PreAz=212.5;AwA.PreEl=44;
+  AwA.Repaired={TEXT("S-13"),TEXT("S-15")};AwA.Alarm.Ringing={TEXT("S-07")};
+  FS47FreeformWorld AwB(nullptr);AwB.Begin(S47J::Read(S47J::Write(AwA.Save())));
+  C(AwB.ServiceKind==EK::NoPower&&AwB.bSabotaged&&AwB.SabTrace==2&&AwB.SabDay==5&&FMath::IsNearlyEqual(AwB.PreAz,212.5)&&AwB.Repaired.Num()==2&&AwB.Alarm.Ringing==TArray<FString>{TEXT("S-07")}&&AwB.ServiceSabotaged()&&AwB.ServicePart()==TEXT("fuse"),
+   TEXT("ARRAY-WORK: an open fault's kind, its sabotage and trace, the mended dishes and a ringing alarm survive Save/Continue"));
+  C(AwB.DishFault(TEXT("S-07"))==EK::NoPower&&AwB.DishStatus(TEXT("S-07"))==(S47ArrayWork::Sabotage()?TEXT("SABOTAGE?"):TEXT("NO POWER"))&&AwB.DishWorking(TEXT("S-08"))&&AwB.DownDishes()==TArray<FString>{TEXT("S-07")},
+   TEXT("ARRAY-WORK: the PC's list has the open fault's dish and its word, and only that dish on a whole array"));
+  auto AwOld=AwA.Save();for(const TCHAR* AwK:{TEXT("serviceKind"),TEXT("sabotaged"),TEXT("sabTrace"),TEXT("sabDay"),TEXT("preAz"),TEXT("preEl"),TEXT("repairedDishes"),TEXT("arrayAlarm")})AwOld->RemoveField(AwK);
+  FS47FreeformWorld AwO(nullptr);AwO.Begin(AwOld);
+  C(AwO.ServiceKind==EK::None&&!AwO.bSabotaged&&AwO.SabTrace==0&&AwO.Repaired.IsEmpty()&&!AwO.Alarm.Live()&&AwO.HasArrayFault()&&AwO.ServicePart()==TEXT("relay")&&AwO.DishStatus(TEXT("S-07"))==TEXT("OFF REMOTE"),
+   TEXT("ARRAY-WORK: an older save keeps its relay order (a relay, OFF REMOTE on the PC), with no sabotage and no alarm"));
+  auto AwStray=AwA.Save();S47J::Set(AwStray,TEXT("service"),0);FS47FreeformWorld AwP(nullptr);AwP.Begin(AwStray);
+  C(!AwP.bSabotaged&&AwP.ServiceKind==EK::None&&AwP.DownDishes().IsEmpty()&&AwP.LightsDish(3)!=FString()&&AwP.Repaired.Contains(TEXT("S-13")),TEXT("ARRAY-WORK: with no open order nothing is sabotaged or down; the lights pick a mended dish"));
+  FS47FreeformWorld AwQ(nullptr);AwQ.Begin();AwQ.Wear.Start();
+  C(AwQ.DishFault(TEXT("S-13"))==EK::NoPower&&AwQ.DishFault(TEXT("S-16"))==EK::Skewed&&AwQ.DishFault(TEXT("S-14"))==EK::NoPower&&AwQ.DishFault(TEXT("S-17"))==EK::NoDrive&&AwQ.DishWorking(TEXT("S-03"))&&AwQ.DownDishes().Num()==15
+   &&(!S47ArrayWork::Sectors()||(!AwQ.SkyHeard(270)&&AwQ.SkyHeard(26)&&S47ArrayWork::CoreDishes().Contains(AwQ.HeardBy(26,4))))&&S47ArrayWork::CoreDishes().Contains(AwQ.LightsDish(9)),
+   TEXT("ARRAY-WORK: a worn station's dishes read by their branch's fault; only the core's cone is heard; the lights go to a working core dish"));
+ }
  OK &= FS47FreeformCarry::SelfTest(Lines);return OK;
 }
 

@@ -5,6 +5,7 @@
 #include "S47FieldLogger.h"
 #include "S47Workshop.h"
 #include "S47ArrayWear.h"
+#include "S47ArrayWork.h"
 #include "UObject/StrongObjectPtr.h"
 class US47Main;
 class UStaticMeshComponent;
@@ -17,6 +18,9 @@ class FS47GainNode;
 class FS47PannerNode;
 class FS47BiquadFilterNode;
 class FS47AudioNode;
+class UNiagaraComponent;
+class UPointLightComponent;
+class UPrimitiveComponent;
 
 // Freeform-only physical supply, service and transport layer. No Story facts.
 class FS47FreeformWorld
@@ -61,7 +65,8 @@ public:
  bool RepairBranch(const FString& BranchId);
  // D45-20261110: the array PC's MAINTENANCE order (FS47ArrayWear::Move), saved like any other world change
  bool PlanBranch(const FString& BranchId,int32 To);
- // D45-20261110: what an antenna's cabinet pilot shows: -1 not set by Freeform, 0 green, 1 red, 2 amber (local work or test), 3 red blinking (next)
+ // D45-20261110: what an antenna's cabinet pilot shows: -1 not set by Freeform, 0 green, 1 red, 2 amber (local work or test), 3 red blinking (next);
+ // ARRAY-WORK-20261120: 4 dark (NO POWER: the lamp is dead), 5 flickering (a sabotaged cabinet shorting)
  int32 PilotState(int32 Dish) const { return Dish>=0&&Dish<27?PilotShown[Dish]:-1; }
  FString BranchNeeds(const FS47ArrayWear::FBranch& B) const; // empty when stock covers the repair
  bool BranchStrandsFeeder(const FS47ArrayWear::FBranch& B,bool bFault) const; // would spend the outage's credit fuse
@@ -81,7 +86,39 @@ public:
  bool CounterTo(int32 Jar);
  void AddCounterRows(TArray<TSharedRef<class SWidget>>& Rows);
  bool StartDonorTest();
- bool TriggerServiceFault(bool bTraining=false,const FString& RequestedDish=FString());
+ // ARRAY-WORK-20261120: Kind None draws an ordinary fault's kind (s47.array.Faults) for one the station picks; a requested dish, the
+ // training S-03 and the cvar off keep the old relay fault (None kept, read as a relay). bSabotage: a hand did it (SabotageDish).
+ bool TriggerServiceFault(bool bTraining=false,const FString& RequestedDish=FString(),S47ArrayWork::EFault Kind=S47ArrayWork::EFault::None,bool bSabotage=false);
+ // ---- ARRAY-WORK-20261120 (S47ArrayWork.h, S47ArrayWorkWorld.cpp) ----
+ // What is wrong with a dish now (None: it works); bSabotage set when a hand did it. A worn branch's dishes have their branch's fault.
+ S47ArrayWork::EFault DishFault(const FString& Dish,bool* bSabotage=nullptr) const;
+ bool DishWorking(const FString& Dish) const;
+ TArray<FString> DownDishes() const; // S-xx of every dish not working, in number order
+ FString DishStatus(const FString& Dish) const; // the PC's word: OK, NO DRIVE, NO POWER, SKEWED, SABOTAGE?, OFF REMOTE (an old relay order)
+ // The sector rule (s47.array.Sectors, worn stations only): whether something from Az (degrees from SARO) is heard, and the dish that heard
+ // it, the same for the same Salt; both say yes (and HeardBy empty) when the rule does not apply.
+ bool SkyHeard(double Az) const;
+ FString HeardBy(double Az,uint32 Salt) const;
+ bool SectorRule() const;
+ // dish_lights: a working dish the player has mended (a branch or a work order), else a working core one; empty: none
+ FString LightsDish(uint32 Salt) const;
+ const TArray<FString>& RepairedDishes() const { return Repaired; }
+ // The alarm on the array PC (s47.array.Alarm)
+ bool AlarmLive() const { return S47ArrayWork::Alarm()&&Alarm.Live(); }
+ const TArray<FString>& AlarmDishes() const { return Alarm.Ringing; }
+ void AckAlarm();
+ // A hand at a cabinet: the attention's relay sabotage, array_presence, F10. Dish empty: the next ordinary one. False: none could be done.
+ bool SabotageDish(const FString& Dish=FString());
+ bool ServiceSabotaged() const { return HasArrayFault()&&bSabotaged; }
+ S47ArrayWork::EFault ServiceFaultKind() const { return ServiceKind; }
+ FString ServicePart() const { return S47ArrayWork::PartFor(ServiceKind); } // the stock item the open work order takes
+ int32 SabotageTraceKind() const { return ServiceSabotaged()?SabTrace:0; }
+ // The sabotage's trace at the cabinet, for the camera (FS47FreeformDirector::TagPhoto): its box in UE cm and its parts; false when none shows.
+ bool SabotagePhotoBody(FBox& Box,TArray<const UPrimitiveComponent*>& OutParts,FString& OutDish) const;
+ // The branch job at its junction (s47.array.Steps): what the panel's buttons do. 0 open the box, 1 swap the next part, 2 close and test.
+ bool BranchStep(const FString& BranchId,int32 What);
+ bool TestPower() const; // mains, or the generator running
+ FVector CabinetPoint(const FString& Dish) const; // the drive cabinet beside a dish (S-03: its cable junction)
  const FString& ServiceDishId() const { return ServiceTarget; }
  int32 ServiceDishIndex() const;
  FVector ServicePosition() const;
@@ -199,6 +236,29 @@ private:
  int32 PilotOf[27];int8 PilotShown[27];FLinearColor PilotBase[27];float PilotSize[27];FVector2D PilotBlink[27];const void* PilotGlow=nullptr; // the points they were taken from (a new scene maps again)
  void ApplyPilots();
  void RestorePilots();
+ // ---- ARRAY-WORK-20261120 ----
+ S47ArrayWork::EFault ServiceKind=S47ArrayWork::EFault::None;
+ bool bSabotaged=false;int32 SabTrace=0,SabDay=0;double PreAz=0,PreEl=0;
+ TArray<FString> Repaired;
+ S47ArrayWork::FAlarm Alarm;bool bAlarmBase=false;double AlarmBeepIn=0;int32 AlarmTold=0;FString StepSaid;
+ TWeakObjectPtr<UNiagaraComponent> SabSparks;TWeakObjectPtr<UPointLightComponent> SabFlash;
+ double SabNext=0,SabFlashLeft=0,HumNext=3,JudderLeft=0;int32 JudderDish=-1;FVector2D JudderBase=FVector2D::ZeroVector;int64 SabSlot=0;
+ TArray<FS47Obj> TraceParts;FString TraceDish;int32 TraceShown=-1;
+ void StepArrayWork(double Dt);
+ void StepBranchJob(double Dt);
+ void StepAlarm(double Dt);
+ void StepSabotage(double Dt);
+ void StepJudder(double Dt);
+ void ShortAt(const FVector& At,bool bBig);
+ void PlaceTrace();
+ void ApplySkew(int32 Dish,bool bSkew);
+ FVector2D ArrayAim() const;
+ void OpenBranchSteps(const FS47ArrayWear::FBranch& B);
+ FString BranchPartTitle(const FString& Part) const;
+ void SaveArrayWork(const S47J::FObj& O) const;
+ void LoadArrayWork(const S47J::FObj& O);
+ void ServiceMended(); // a work order's test passed: the skew undone, the trace gone, the dish counted as the player's
+ void HideArrayWork();
  void FinishBranch(const FString& BranchId);
  FS47Obj TrayParts[FS47Workshop::TraySize];
  void FinishWorkshopJob(const FString& Job);
