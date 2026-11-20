@@ -17,6 +17,8 @@
 #include "S47TripoNew.h"
 #include "S47Truck.h"
 #include "S47Walker.h"
+#include "S47Flashlight.h"
+#include "S47Night.h"
 #include "S47Web.h"
 #include "S47World.h"
 #include "S47FieldRadio.h"
@@ -555,6 +557,37 @@ void FS47DevFreeform::AddHappenings(FS47DevEvents& E)
      Tell(true,TEXT("Out under the light: it came down over you. Taken."),6);
     },[this]{Tell(false,TEXT("out under the light, and it did not come down"));});
    },[this]{if(M->World)M->World->TestInput=nullptr;Tell(false,TEXT("the truck never stopped under the light"));});
+  });
+ });
+ // ---- PHOTO-OWN-20261120 (S47PhotoOwn.h): the figure in the beam, to be found by the player ----
+ // -S47DevSweep=/tmp/dir "-S47DevSweepGroup=Photo moments (PHOTO-OWN)" runs it; its pictures are photoown-beam-<when>.png beside the sweep's.
+ // Passes when no camera moment has the view at the sting and the figure still stands five seconds after it was drawn (with
+ // s47.photo.OwnFind 0 it fails on both: the view snaps and the figure is gone after 1.7 s).
+ static const TCHAR* const PO=TEXT("Photo moments (PHOTO-OWN)");
+ E.AddFreeform(PO,TEXT("beam_figure: it stands, and the view is yours"),TEXT("00:30, on foot near the windmill with the lamp on; the figure at the end of the beam, pictures at 1.5 s, 5 s and once it is gone"),[this,Haps]
+ {
+  ToLandPlace(TEXT("windmill"),40,.5,4.5,[this,Haps](double,double)
+  {
+   const auto Picture=[](const TCHAR* Name)
+   {
+    FString Dir;if(!FParse::Value(FCommandLine::Get(),TEXT("S47DevSweep="),Dir)||Dir.IsEmpty())return;
+    FScreenshotRequest::RequestScreenshot(Dir/(FString(TEXT("photoown-beam-"))+Name+TEXT(".png")),false,false);
+   };
+   if(M->Night&&M->Night->Flashlight&&M->Night->Flashlight->bHave)M->Night->Flashlight->bOn=true;
+   FS47Happenings* H=Haps();FString Why;
+   if(!H||!H->DevStart(TEXT("beam_figure"),FString(),Why)||!H->Live(TEXT("beam_figure"))){Tell(false,Why.IsEmpty()?FString(TEXT("Freeform only")):Why);return;}
+   // (the quiet leads three seconds; the sting is at 3.3 s and, with the view taken, the snap holds until 5.4 s)
+   const TSharedRef<bool> Taken=MakeShared<bool>(false);
+   After(3.8,[this,Taken]{*Taken=M->Player&&bool(M->Player->ViewLayer);});
+   After(4.5,[Picture]{Picture(TEXT("1p5s"));});
+   After(8.,[Picture]{Picture(TEXT("5s"));});
+   After(8.3,[this,Haps,Taken]
+   {
+    FS47Happenings* Hn=Haps();const bool bStands=Hn&&Hn->Live(TEXT("beam_figure"));
+    UE_LOG(LogS47HappenDev,Display,TEXT("S47: F10 photo-own beam_figure: view taken at the sting %d, still on at 5.3 s after it was drawn %d"),*Taken?1:0,bStands?1:0);
+    Tell(!*Taken&&bStands,FString::Printf(TEXT("beam_figure: the view %s, the figure %s."),*Taken?TEXT("was taken"):TEXT("stayed yours"),bStands?TEXT("still stands after five seconds"):TEXT("is gone already")),5);
+   });
+   After(12.5,[Picture]{Picture(TEXT("gone"));});
   });
  });
  // ---- unease (URO.md): each of the 25 where it can be noticed; nothing is kept and nothing is explained ----
