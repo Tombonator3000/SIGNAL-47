@@ -96,6 +96,7 @@ struct FS47DevWaveBody
  // ALIEN-AI-20261116: its brain (S47AlienAI.h) and what it wants this step; what it sees and where it can stand behind something
  S47AlienAI::FBrain Brain;
  S47AlienAI::FIntent Intent;
+ S47AlienAI::FKnown Known; // ALIEN-AI-RISK-20261120: where it last perceived the player
  bool bStruckNow=false,bSee=true,bCoverOk=false;
  bool bVoiced=false; // INVASION-VOICES-20261116: it has said that it saw the player
  bool bFledVoiced=false; // AMBIENT2-20261116: Freeform: it has made a sound as it slipped away
@@ -1414,7 +1415,7 @@ bool FS47DevWaves::Spawn(TOptional<S47DevWaves::EKind> Kind,double Near)
  B->ClipFall=0;B->Side=FMath::RandBool()?1.:-1.;B->bStruckNow=false;B->bVoiced=false;B->bFledVoiced=false;B->SeeWait=0;B->CoverWait=0;B->bCoverOk=false;
  B->Way.Reset();B->WayFrom=B->WayTo=-2;B->WayStep=0;B->bRoute=false;B->Stuck=S47AlienAI::FStuck();B->Stuck.Mark=FVector2D(B->At.X,B->At.Z);B->SideLeft=0;
  S47AlienAI::Begin(B->Brain,B->Kind,SpawnSerial,bWatching?S47AlienAI::EUse::Freeform:S47AlienAI::EUse::Invasion);
- B->Intent=S47AlienAI::FIntent();
+ B->Intent=S47AlienAI::FIntent();B->Known=S47AlienAI::FKnown();
  B->Motion.Reset();
  ++SpawnSerial;
  if(UBoxComponent* Root=B->Body.RootComp.Get()){Root->SetRelativeScale3D(B->Scale0);Root->SetVisibility(false,true);}
@@ -1625,7 +1626,8 @@ void FS47DevWaves::StepBody(FS47DevWaveBody& B,double Dt)
   const FVector2D Off=B.CoverAt-FVector2D(B.At.X,B.At.Z);
   S.bCover=true;S.CoverDist=Off.Size();S.CoverHeading=FMath::Atan2(Off.Y,Off.X);
  }
- const S47AlienAI::FIntent I=S47AlienAI::Think(B.Brain,B.Kind,S,Use,Dt);
+ // ALIEN-AI-RISK-20261120: what it may go on (S47AlienAI::Observed); S itself stays the owner's true reading, for the body's own rules
+ const S47AlienAI::FIntent I=S47AlienAI::Think(B.Brain,B.Kind,S47AlienAI::Observed(B.Known,B.Kind,S,FVector2D(B.At.X,B.At.Z),FVector2D(Feet.X,Feet.Z),B.Yaw,Use),Use,Dt);
  B.Intent=I;
  // INVASION-VOICES-20261116: it has seen the player (fully aware): its voice, once, from where it stands
  if(Voices&&!bWatching&&!B.bVoiced&&B.Brain.Aware>=.9&&Round.Phase==EPhase::Fight)

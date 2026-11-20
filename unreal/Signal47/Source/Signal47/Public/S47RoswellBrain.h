@@ -17,7 +17,16 @@ public:
   FVector Pos = FVector::ZeroVector; // planted feet, on the real ground or roof
   bool bCover = false, bRoof = false, bWindow = false;
  };
- struct FNoise { FVector At = FVector::ZeroVector; double Loudness = 1.; };
+ struct FNoise
+ {
+  FVector At = FVector::ZeroVector; double Loudness = 1.;
+  // ALIEN-AI-RISK-20261120: made by the player's own body or hands (the walkie, breath, a camera's flash, a thing set down): it
+  // tells where the player is. Not so, it is a thing somewhere (a stone, a can landing): a lure, which a curious one goes to look
+  // at. What the sound is, as its maker says; never how near the unseen player happens to stand to it.
+  bool bOwn = false;
+  FNoise() = default;
+  FNoise(const FVector& InAt, double InLoudness, bool bInOwn = false) : At(InAt), Loudness(InLoudness), bOwn(bInOwn) {}
+ };
  struct FInput
  {
   bool bHeld = false, bPlayerValid = true, bFlashlight = false;
@@ -29,6 +38,9 @@ public:
   // SNEAK-20261108: how low the player keeps, 0 standing to 1 crouched (AS47Walker::Sneak). Seen and heard from less far (S47Sneak.h).
   double PlayerQuiet = 0.;
   TOptional<FNoise> Noise;
+  // ALIEN-AI-RISK-20261120: every sound of this tick beside Noise (Offer). The ears take each through their own rules (reach, the
+  // wind, what stands between) and go by the one heard best; none is picked for them beforehand.
+  TArray<FNoise,TInlineAllocator<6>> Sounds;
   // WEATHER-20261108: how far sounds carry now, 1 on a still night; a strong wind covers steps and breath (down to about half).
   double HearScale = 1.;
   // M5 (13 November): how far it sees the player now, 1 at a half moon; a full moon further, no moon or blowing sand less far, a lit
@@ -68,6 +80,10 @@ public:
  S47J::FObj Save() const;
  bool Restore(const S47J::FObj& Saved);
  void Tick(double Dt, const FInput& In, const FWorld& World);
+ // ALIEN-AI-RISK-20261120: the owner hands this tick's sounds (the walkie, breath, a thing that fell) over through here: all of
+ // them, for the ears to choose among (FInput::Sounds). Before, the loudest at its source less the distance was picked here first,
+ // and a loud thing behind a wall could hide a weak one that was heard (S47AlienAIRisk's test of two sounds at once).
+ void Offer(FInput& In, TConstArrayView<FNoise> Sounds) const;
 
  EMode Mode = EMode::Curious;
  EState State = EState::Idle;
@@ -140,5 +156,6 @@ private:
  void Move(double Dt, const FWorld& World);
  bool Seen(const FInput& In, const FWorld& World) const;
  bool Watched(const FInput& In, const FWorld& World) const;
- TOptional<FVector> Heard(const FInput& In, const FWorld& World) const;
+ // OutLure: what it heard best is a thing somewhere, not the player's own sound or feet.
+ TOptional<FVector> Heard(const FInput& In, const FWorld& World, bool* OutLure = nullptr) const;
 };

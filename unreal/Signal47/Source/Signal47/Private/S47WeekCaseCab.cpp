@@ -179,7 +179,7 @@ void FS47WeekCase::StepCab(double Dt)
  {
   // The starter is heard: a noise at the truck for whatever listens (S47Noise: the small ones, a visit's attention), and the place
   // the searcher goes to first.
-  S47Noise::Make(Truck,1.6,TEXT("a starter cranking"));
+  S47Noise::Make(Truck,1.6,TEXT("a starter cranking"),bInCab);
   SoundAt=Truck;SoundTime=FPlatformTime::Seconds();SinceTurn=0;
  }
  if(O.bShake)W->CabShake=FMath::Max(W->CabShake,double(CvShake.GetValueOnGameThread()));

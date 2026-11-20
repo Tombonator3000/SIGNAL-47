@@ -53,6 +53,29 @@ void S47AlienAI::Begin(FBrain& B, EKind K, int32 Serial, EUse Use)
  (void)K;
 }
 
+bool S47AlienAI::Perceives(EKind K, const FSense& S)
+{
+ // As Think has it: the player seen (the lamp makes him plain, the dark hides him), a shot heard, a round taken.
+ const FProfile& P = Profile(K);
+ const double Sight = S.bCanSee ? P.SightM * FMath::Lerp(DarkSight, 1., FMath::Clamp(S.PlayerLit, 0., 1.)) : 0.;
+ return S.Dist < Sight || (S.Noise > 0 && S.Dist < P.HearM * FMath::Clamp(S.Noise, 0., 1.)) || S.bStruck;
+}
+
+S47AlienAI::FSense S47AlienAI::Observed(FKnown& Mem, EKind K, const FSense& Real, const FVector2D& Body, const FVector2D& Player, double BodyYaw, EUse Use)
+{
+ // INVASION: they came for the player and know where he is (Begin), seen or not. The true reading, on purpose.
+ if (Use == EUse::Invasion) return Real;
+ if (Perceives(K, Real)) { Mem.At = Player; Mem.bHas = true; return Real; }
+ // Freeform, and it neither sees nor hears the player now: it goes by where it last did, and cannot tell whether it is looked at.
+ // With nothing to go on yet, the player is nowhere (far off, the way it happens to face). The lamp on it (Light) it still feels.
+ FSense S = Real;
+ S.bCanSee = false; S.Noise = 0; S.PlayerLook = 0; S.bCover = false;
+ const FVector2D To = Mem.At - Body;
+ S.Dist = Mem.bHas ? To.Size() : 100.;
+ S.Face = Mem.bHas && S.Dist > .01 ? FMath::Atan2(To.Y, To.X) : BodyYaw;
+ return S;
+}
+
 S47AlienAI::FIntent S47AlienAI::Think(FBrain& B, EKind K, const FSense& S, EUse Use, double Dt)
 {
  using namespace S47AlienAILocal;
