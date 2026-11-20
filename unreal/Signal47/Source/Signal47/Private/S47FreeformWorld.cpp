@@ -1,5 +1,6 @@
 #include "S47FreeformWorld.h"
 #include "S47Openings.h"
+#include "S47PhotoOwn.h"
 #include "S47Script.h"
 #include "S47Townsfolk.h"
 #include "S47Mail.h"
@@ -1053,6 +1054,9 @@ void FS47FreeformWorld::OpenShop()
     for(const FString& Id:Got){const FString Line=M->Freeform->Enlarger?M->Freeform->Enlarger->Developed(Id):FString();if(Find.IsEmpty()&&!Line.IsEmpty())Find=Line;}
     // PHOTO-OWN-20261120: the first print that shows something says what, here at the counter (not at the shutter)
     if(Find.IsEmpty()&&M->Freeform->Director)for(const FString& Id:Got){Find=M->Freeform->Director->PrintLine(Id);if(!Find.IsEmpty())break;}
+    // SHUTTER-QUIET-20261120: and how many came back with nothing on them, plainly
+    int32 Empty=0;if(M->Freeform->Director)for(const FString& Id:Got)Empty+=M->Freeform->Director->PrintEmpty(Id)?1:0;
+    if(Empty>0)Find=S47PhotoOwn::EmptyLine(Empty,Got.Num())+(Find.IsEmpty()?FString():TEXT(" ")+Find);
     UE_LOG(LogTemp,Display,TEXT("S47: town lab: %d prints collected at the Caliche film counter"),Got.Num());
     Change(FString::Printf(TEXT("FILM COUNTER: %d print%s back from Socorro, in your album. OPS takes them like any from the darkroom."),Got.Num(),Got.Num()==1?TEXT(""):TEXT("s"))+(Find.IsEmpty()?FString():TEXT(" ")+Find));
     OpenShop();

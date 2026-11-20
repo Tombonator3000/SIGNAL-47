@@ -470,7 +470,7 @@ void FS47FreeformDirector::Begin(const S47J::FObj& O)
  DuskOrb.Begin(S47J::Obj(O,TEXT("duskOrb")));bCarLight=bCarTaken=false;CarStage=0;CarLightClock=-1;bForcedEvent=bOwedArray=bOwedFeeder=false;SkyLeft=0;ReactiveRoom.Empty();ReactiveSerial=0;ReactiveAge=ReactiveOffClock=ReactiveOnClock=0;bReactiveLeft=bReactiveApplied=bReactiveInspected=false;bEnabled=true;bEffectsApplied=false;bEveningTold=false;EveningSeenAt=-1;Event.Empty();PhotoId.Empty();PlaceId.Empty();NextPlace.Empty();bTracePlaced=false;Scene=TEXT("saro");DangerNight=DangerCount=SlotNight=PeekNight=0;PointNight=PointCount=0;Stage=Variant=SeenDay=MinorLeft=MinorBudget=InvestLeft=ThreatRollDay=MajorRollDay=LastThreatDay=0;LastMajorDay=-3;
  MysteryRollDay=PendingMysteryNight=MysterySeen=0;MysteryClue=-1;MysteryAfter=MysteryClearAt=MysteryAge=0;
  BarnHeardAt=-1;BarnDoorAt=FVector::ZeroVector;bBarnMet=false;ServiceDoorDay=0;ServiceDoorPrev=-1; // LOOP-R10B
- PendingThreatNight=PendingMajorNight=LightRollDay=PendingLightNight=0;LightAfter=0;bLightOwed=false;ObserverRollDay=PendingObserverNight=SiteRollDay=PendingSiteNight=0;SiteCheckAt=0;IncidentSerial=0;IncidentId.Empty();TaggedShot.Empty();TaggedQuality=0;Claims.Reset();PhotoControlFocus.Empty();FieldObservations.Reset();
+ PendingThreatNight=PendingMajorNight=LightRollDay=PendingLightNight=0;LightAfter=0;bLightOwed=false;ObserverRollDay=PendingObserverNight=SiteRollDay=PendingSiteNight=0;SiteCheckAt=0;IncidentSerial=0;IncidentId.Empty();TaggedShot.Empty();TaggedQuality=0;Claims.Reset();DarkShots.Reset();PhotoControlFocus.Empty();FieldObservations.Reset();
  Age=ActiveTime=0;NextAt=90;RestUntil=SoundAt=0;ReportWitnessed.Empty();bWasFirstShift=false;LastPhotoAt=-10;LastDays.Reset();bSeen=bPhoto=bControlled=bCompared=false;Anchor=FVector::ZeroVector;Random.Initialize(M && M->Flow && !M->Flow->bDevRun ? int32(FDateTime::UtcNow().GetTicks() ^ FPlatformTime::Cycles64()) : 4701986);
  if(O)
  {
@@ -481,6 +481,7 @@ void FS47FreeformDirector::Begin(const S47J::FObj& O)
   IncidentSerial=FMath::Clamp(S47J::Int(O,TEXT("incidentSerial")),0,1000000000);
   IncidentId=S47J::Str(O,TEXT("incidentId"));
   PhotoControlFocus=S47J::Str(O,TEXT("photoControlFocus")).Left(200);
+  for(const auto& V:S47J::Arr(O,TEXT("photoDark"))){FString Id;if(V.IsValid()&&V->TryGetString(Id)&&!Id.IsEmpty()&&DarkShots.Num()<MostDark)DarkShots.AddUnique(Id.Left(80));}
   for(const auto& V:S47J::Arr(O,TEXT("photoClaims")))
   {
    const S47J::FObj* C=nullptr;if(!V.IsValid()||!V->TryGetObject(C)||!C)continue;
@@ -600,6 +601,7 @@ S47J::FObj FS47FreeformDirector::Save()const
  TArray<TSharedPtr<FJsonValue>> PaidPhotos;
  for(const auto& P:Claims){auto C=S47J::New();S47J::Set(C,TEXT("id"),P.Id);S47J::Set(C,TEXT("photo"),P.PhotoId);S47J::Set(C,TEXT("title"),P.Title);S47J::Set(C,TEXT("quality"),P.Quality);S47J::Set(C,TEXT("paid"),P.bPaid);if(!P.SourceId.IsEmpty())S47J::Set(C,TEXT("src"),P.SourceId);if(P.bClose)S47J::Set(C,TEXT("close"),true);if(P.LocalNoisePlannedAt>=0&&!P.LocalNoiseOriginalId.IsEmpty()){S47J::Set(C,TEXT("localNoiseOriginal"),P.LocalNoiseOriginalId);S47J::Set(C,TEXT("localNoisePlannedAt"),P.LocalNoisePlannedAt);}if(P.ControlPlannedAt>=0&&!P.ControlOriginalId.IsEmpty()){S47J::Set(C,TEXT("controlOriginal"),P.ControlOriginalId);S47J::Set(C,TEXT("controlPlannedAt"),P.ControlPlannedAt);if(!P.ControlPhotoId.IsEmpty())S47J::Set(C,TEXT("controlPhoto"),P.ControlPhotoId);}PaidPhotos.Add(MakeShared<FJsonValueObject>(C));}
  O->SetArrayField(TEXT("photoClaims"),PaidPhotos);
+ if(DarkShots.Num()){TArray<TSharedPtr<FJsonValue>> Dark;for(const FString& Id:DarkShots)Dark.Add(MakeShared<FJsonValueString>(Id));O->SetArrayField(TEXT("photoDark"),Dark);}
  if(!PhotoControlFocus.IsEmpty())S47J::Set(O,TEXT("photoControlFocus"),PhotoControlFocus);
  TArray<TSharedPtr<FJsonValue>> Observed;
  for(const auto& P:FieldObservations)Observed.Add(MakeShared<FJsonValueObject>(P.Save()));
@@ -2443,7 +2445,15 @@ void FS47FreeformDirector::Photo(const FS47AlbumShot& Shot)
   const double Mean=S47Image::DecodePixels(Shot.Url,Pixels,W,H)?SubjectMean(Pixels,W,H,TaggedRegion):-1;
   PhotoSubjectMean=Mean;
   // CAMERA-UPGRADES-20261116: a frame the flash lit reads in the dark at a lower mean (S47CameraKit::DarkThreshold)
-  if(Mean<S47CameraKit::DarkThreshold(M->Freeform&&M->Freeform->HasKit(TEXT("film")),M->FieldCamera&&M->FieldCamera->bLastFlash)){TaggedShot.Empty();if(M&&M->UI&&!bQuietPhoto)M->UI->Toast(TEXT("Too dark or too small to make out. Try a closer, better-lit frame."),4);return;}
+  if(Mean<S47CameraKit::DarkThreshold(M&&M->Freeform&&M->Freeform->HasKit(TEXT("film")),M&&M->FieldCamera&&M->FieldCamera->bLastFlash))
+  {
+   // SHUTTER-QUIET-20261120: no claim and no pay, as before; the film frame is spent (the album's). At the shutter it is a photograph
+   // like any other; that nothing came out is found on the print (PrintEmpty, at the wet bench and the film counter).
+   TaggedShot.Empty();
+   if(S47PhotoOwn::LateTitle()){DarkShots.AddUnique(Shot.Id);while(DarkShots.Num()>MostDark)DarkShots.RemoveAt(0);Changed();}
+   if(M&&M->UI&&!bQuietPhoto)M->UI->Toast(S47PhotoOwn::DarkShutterLine(S47PhotoOwn::LateTitle()),4);
+   return;
+  }
  }
 
  TaggedShot.Empty();if(!bQuietPhoto)LastPhotoAt=ActiveTime;
@@ -2495,6 +2505,10 @@ FString FS47FreeformDirector::PrintLine(const FString& ShotId) const
  if(!S47PhotoOwn::LateTitle()||ShotId.IsEmpty())return FString();
  const FPhotoClaim* C=Claims.FindByPredicate([&ShotId](const FPhotoClaim& P){return P.PhotoId==ShotId&&!P.bPaid;});
  return C?S47PhotoOwn::CollectLine(C->Title,C->Reward):FString();
+}
+bool FS47FreeformDirector::PrintEmpty(const FString& ShotId) const
+{
+ return S47PhotoOwn::LateTitle()&&!ShotId.IsEmpty()&&DarkShots.Contains(ShotId)&&!Claims.ContainsByPredicate([&ShotId](const FPhotoClaim& P){return P.PhotoId==ShotId;});
 }
 bool FS47FreeformDirector::RegisterPhotoClaim(const FString& Id)
 {
@@ -2780,6 +2794,18 @@ bool FS47FreeformDirector::SelfTest(TArray<FString>& Lines)
    &&Post.Claims.Num()==1&&Post.Claims[0].PhotoId==Frame.Id&&!Post.Claims[0].bPaid&&Post.Claims[0].SourceId.IsEmpty();
   FS47FreeformDirector Own(nullptr);Ready(Own,Frame.Id);Own.ActiveTime=5;Own.Photo(Frame);
   Check(bQuiet&&Own.bSeen&&Own.bPhoto&&Own.PhotoId==Frame.Id,TEXT("TRAIL-CAM: a trail camera's frame registers its claim once, unpaid, and leaves the event unseen, unphotographed and unobserved by the player"));
+  // SHUTTER-QUIET-20261120: a frame too dark to make out (not lamps; this one does not even decode) is no claim and no sighting;
+  // it is kept as an empty print, through a Continue, and a lit one of the same thing is a claim as before.
+  if(S47PhotoOwn::LateTitle())
+  {
+   FS47FreeformDirector Dark(nullptr);Ready(Dark,Frame.Id);Dark.bTaggedLamps=false;Dark.ActiveTime=5;Dark.Photo(Frame);
+   const bool bNoPay=Dark.Claims.IsEmpty()&&!Dark.bPhoto&&Dark.PhotoId.IsEmpty()&&Dark.TaggedShot.IsEmpty()&&Dark.LastPhotoAt<=0;
+   FS47FreeformDirector Back(nullptr);Back.Begin(Dark.Save());
+   Check(bNoPay&&Dark.PrintEmpty(Frame.Id)&&Dark.PrintLine(Frame.Id).IsEmpty()&&Back.PrintEmpty(Frame.Id)&&Back.Claims.IsEmpty()&&!Dark.PrintEmpty(TEXT("album1"))&&!Own.PrintEmpty(Frame.Id)&&Own.Claims.Num()==1,
+    TEXT("PHOTO-OWN shutter: a frame too dark to make out is no claim and pays nothing; its print is the empty one at the bench and the counter, also after Continue; a lit frame is a claim and not empty"));
+   for(int32 I=0;I<MostDark+3;++I){FS47AlbumShot More=Frame;More.Id=FString::Printf(TEXT("dark%d"),I);Dark.TaggedShot=More.Id;Dark.Photo(More);}
+   Check(Dark.DarkShots.Num()==MostDark&&!Dark.PrintEmpty(Frame.Id)&&Dark.PrintEmpty(FString::Printf(TEXT("dark%d"),MostDark+2)),TEXT("PHOTO-OWN shutter: only the newest empty frames are remembered (a saved list that does not grow)"));
+  }
  }
  // LOOP-R4C: close work is reachable by the frame itself (quality .25, or the flash from 15 m), also away from a field source
  {
