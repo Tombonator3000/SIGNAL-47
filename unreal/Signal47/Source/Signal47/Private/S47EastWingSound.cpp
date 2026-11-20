@@ -22,9 +22,9 @@ FS47EastWingSound::FVerb FS47EastWingSound::Verb(int32 Room,double Door)
 {
  switch(Room)
  {
-  case 0:return{.09f,0.f};                 // the lab: sheet vinyl, cabinets, shelves of things: nearly dry
-  case 1:case 2:return{.26f,0.f};          // storage and calibration: bare block and slab a few metres across: short and hard
-  case 3:return{.06f,float(.26*(1.-.4*FMath::Clamp(Door,0.,1.)))}; // the garage: the long one, less of it with the big door up
+  case 0:return{.14f,0.f};                 // the lab: sheet vinyl, cabinets, shelves of things: nearly dry
+  case 1:case 2:return{.42f,0.f};          // storage and calibration: bare block and slab a few metres across: short and hard
+  case 3:return{.12f,float(.45*(1.-.4*FMath::Clamp(Door,0.,1.)))}; // the garage: the long one, less of it with the big door up
   default:return{0.f,0.f};
  }
 }
@@ -94,7 +94,7 @@ void FS47EastWingSound::Step(US47Audio* A,const FIn& In)
   {
    NextCreak=In.Now+FMath::FRandRange(9.,34.);++Creaks;
    const FVector At(FMath::FRandRange(21.,38.),3.5,FMath::FRandRange(-5.,5.));
-   Small(FMath::FRand()<.5f?TEXT("click"):TEXT("thudSoft"),At,FMath::FRandRange(.03f,.06f),FMath::FRandRange(.55f,.95f),2400.f);
+   Small(FMath::FRand()<.5f?TEXT("click"):TEXT("thudSoft"),At,FMath::FRandRange(.1f,.2f),FMath::FRandRange(.55f,.95f),2400.f);
   }
  }
  // The leaf doors. Opening: the latch lets go and the hinges take the leaf. Shutting: the leaf swings on its closer, and meets the
@@ -104,9 +104,9 @@ void FS47EastWingSound::Step(US47Audio* A,const FIn& In)
   const double Was=LeafWas[I],Is=In.Leaf[I];LeafWas[I]=Is;
   if(!bBegun||!In.bShown||FMath::Abs(Is-Was)>.5||Is==Was)continue;
   const FVector At=S47Three::ToUE(LeafAt(I));
-  if(Is>Was&&Was<=0.){++DoorSounds;FS47Sound S;S.At=LeafAt(I);S.Gain=.3f;S.Rate=1.25f;A->Sfx(A->Or(TEXT("small_switch"),TEXT("switch")),S);A->Play(TEXT("door_metal"),.3f,At,1.15f);}
+  if(Is>Was&&Was<=0.){++DoorSounds;FS47Sound S;S.At=LeafAt(I);S.Gain=.1f;S.Rate=1.25f;A->Sfx(A->Or(TEXT("small_switch"),TEXT("switch")),S);A->Play(TEXT("door_metal"),.28f,At,1.15f);}
   else if(Is<Was&&Was>=1.){++DoorSounds;A->Play(TEXT("door_metal"),.14f,At,.8f);}
-  else if(Is<Was&&Is<=0.){++DoorSounds;A->Play(TEXT("door_heavy"),.42f,At,1.2f);FS47Sound S;S.At=LeafAt(I);S.Gain=.34f;S.Rate=.92f;S.When=.06f;A->Sfx(A->Or(TEXT("small_switch"),TEXT("switch")),S);}
+  else if(Is<Was&&Is<=0.){++DoorSounds;A->Play(TEXT("door_heavy"),.3f,At,1.2f);FS47Sound S;S.At=LeafAt(I);S.Gain=.12f;S.Rate=.92f;S.When=.06f;A->Sfx(A->Or(TEXT("small_switch"),TEXT("switch")),S);}
  }
  bBegun=true;
 }
@@ -127,7 +127,7 @@ bool FS47EastWingSound::SelfTest(TArray<FString>& Lines)
   Check(Out.Short==0.f&&Out.Long==0.f&&Lab.Long==0.f&&Store.Long==0.f&&Lab.Short>0.f&&Store.Short>Lab.Short*2.f&&Garage.Long>.2f&&GarageUp.Long<Garage.Long&&GarageUp.Long>0.f,
    TEXT("each room its own echo: the lab nearly dry, storage and calibration short and hard, the garage the long one (less with the big door up), the yard none"));
   Check(FString(Surface(0))==TEXT("vinyl")&&FString(Surface(1))==TEXT("concrete")&&FString(Surface(2))==TEXT("concrete")&&FString(Surface(3))==TEXT("concrete"),TEXT("steps: the lab's vinyl, the slab in the other rooms"));
-  Check(TubeHum(0.f,true)==0.f&&TubeHum(1.f,true)==TubeHumFull&&FMath::IsNearlyEqual(TubeHum(.5f,true),TubeHumFull*.5f)&&TubeHum(1.f,false)<TubeHum(1.f,true)&&TubeHumFull<=.03f&&FridgeHum<=.04f&&ClockTick<=.03f,
+  Check(TubeHum(0.f,true)==0.f&&TubeHum(1.f,true)==TubeHumFull&&FMath::IsNearlyEqual(TubeHum(.5f,true),TubeHumFull*.5f)&&TubeHum(1.f,false)<TubeHum(1.f,true)&&TubeHumFull<=.03f&&FridgeHum<=.04f&&ClockTick<=.04f,
    TEXT("a tube hums by its level K, a dark one not at all, and every source is quiet (under a step's 0.12)"));
   Check(FridgeRuns(10.,true)&&!FridgeRuns(100.,true)&&!FridgeRuns(10.,false)&&FridgeRuns(FridgePeriod+10.,true),TEXT("the fridge's compressor cycles (55 s in 150) and stops with the power"));
  }
@@ -189,9 +189,9 @@ void S47SoundExport::EastWingClips(const US47Audio& Live,TArray<FClip>& Out)
   for(int32 I=0;I<8;++I){S.Step(R.Audio(),In);R.Audio()->Step(FSnd::Surface(Room));R.Go(.55);}
   R.Go(1.5);
   Add(Room==0?TEXT("eastwing_steps_lab_vinyl"):Room==1?TEXT("eastwing_steps_storage_concrete"):TEXT("eastwing_steps_garage_concrete"),
-   Room==0?TEXT("East wing, test lab: eight walking steps on the sheet vinyl (surface 'vinyl': the concrete takes at 0.12, low-pass 2.6 kHz) with the lab's nearly dry echo (short tank, send 0.09). Doors shut, tubes off.")
-   :Room==1?TEXT("East wing, parts storage (calibration is the same): eight steps on the slab (surface 'concrete', 0.18) with the short hard echo of a bare block room (short tank, send 0.26). Doors shut, tubes off.")
-   :TEXT("East wing, garage: eight steps on the slab (0.18) with the long echo (long tank, send 0.26, about a second) and a little of the short one. Roll-up door down, tubes off."),R);
+   Room==0?TEXT("East wing, test lab: eight walking steps on the sheet vinyl (surface 'vinyl': the concrete takes at 0.12, low-pass 2.6 kHz) with the lab's nearly dry echo (short tank, send 0.14). Doors shut, tubes off.")
+   :Room==1?TEXT("East wing, parts storage (calibration is the same): eight steps on the slab (surface 'concrete', 0.18) with the short hard echo of a bare block room (short tank, send 0.42). Doors shut, tubes off.")
+   :TEXT("East wing, garage: eight steps on the slab (0.18) with the long echo (long tank, send 0.45, about a second) and a little of the short one. Roll-up door down, tubes off."),R);
  }
  { // a tube switched on, struck, held, switched off: the listener standing under it in the lab
   FRun R(Live);FSnd S;FSnd::FIn In=Base(0,FVector(23.4,1.6,-.2));Hear(R.Audio(),In.Eye,FVector(0,0,-1));
@@ -212,7 +212,7 @@ void S47SoundExport::EastWingClips(const US47Audio& Live,TArray<FClip>& Out)
  { // the wall clock from close by
   FRun R(Live);FSnd S;FSnd::FIn In=Base(0,FVector(24.6,1.7,-1.));Hear(R.Audio(),In.Eye,FVector(1,0,0));
   for(double T=0;T<8.;T+=.05){In.Now=260.+T;S.Step(R.Audio(),In);R.Go(.05);}
-  Add(TEXT("eastwing_wall_clock"),TEXT("East wing, the wall clock on the lab's east wall from 1.3 m: a tick each second ('click' at 0.02, two pitches, at the clock). Heard within 7 m, indoors only. Fridge off, tubes off."),R);
+  Add(TEXT("eastwing_wall_clock"),TEXT("East wing, the wall clock on the lab's east wall from 1.3 m: a tick each second ('click' at 0.035, two pitches, at the clock). Heard within 7 m, indoors only. Fridge off, tubes off."),R);
  }
  { // the personnel door from inside, the desert outside coming in and going out with the leaf
   FRun R(Live);FSnd S;FSnd::FIn In=Base(0,FVector(22.,1.6,3.6));Hear(R.Audio(),In.Eye,FVector(0,0,1));In.Now=200.;
@@ -228,7 +228,7 @@ void S47SoundExport::EastWingClips(const US47Audio& Live,TArray<FClip>& Out)
  { // the roof cooling at night, in the garage, everything shut and dark: four minutes' worth in 40 s is not the game's pace, so this is the real pace
   FRun R(Live);FSnd S;FSnd::FIn In=Base(3,FVector(35.,1.6,0.));Hear(R.Audio(),In.Eye,FVector(0,0,1));In.bNight=true;In.bPowered=false;
   for(double T=0;T<45.;T+=.05){In.Now=300.+T;S.Step(R.Audio(),In);R.Go(.05);}
-  Add(TEXT("eastwing_garage_night_roof"),TEXT("East wing, the garage at night, doors shut, tubes off, power off: 45 s at the game's own pace. Silence, and the roof and the big door's metal giving as they cool (a quiet 'click' or 'thudSoft' at 0.03 to 0.06, pitched down, somewhere overhead, every 9 to 34 s) in the garage's long echo."),R);
+  Add(TEXT("eastwing_garage_night_roof"),TEXT("East wing, the garage at night, doors shut, tubes off, power off: 45 s at the game's own pace. Silence, and the roof and the big door's metal giving as they cool (a quiet 'click' or 'thudSoft' at 0.1 to 0.2, pitched down, somewhere overhead, every 9 to 34 s) in the garage's long echo."),R);
  }
  { // one walk of the route, 80 s: the yard, in by the personnel door, lab (tubes on), storage, calibration, garage, the roll-up door up, out, and it comes down behind
   FRun R(Live);FSnd S;US47Audio* Au=R.Audio();Au->StartNight();Au->SetSpace(TEXT("yard"));

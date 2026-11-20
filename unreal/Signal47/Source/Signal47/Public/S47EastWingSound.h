@@ -27,7 +27,7 @@ public:
  static const TCHAR* Surface(int32 Room);                                // the step's surface in a room
  static float TubeHum(float K,bool bInside);                             // a tube's hum for its level
  static bool FridgeRuns(double Now,bool bPowered);                       // the compressor's cycle
- static constexpr float TubeHumFull=.022f,FridgeHum=.03f,ClockTick=.02f,OutsideK=.3f;
+ static constexpr float TubeHumFull=.022f,FridgeHum=.03f,ClockTick=.035f,OutsideK=.3f;
  static constexpr double FridgePeriod=150.,FridgeOn=55.,ClockReach=7.;
  static FVector FridgeAt(){return FVector(21.35,.5,-4.68);}
  static FVector ClockAt(){return FVector(25.889,2.02,-1.);}

@@ -783,7 +783,7 @@ void US47Audio::SetEnclosure(float Shut, float Tau) { if (Night.IsValid()) Night
 void US47Audio::SetRoomVerb(float Short, float Long, float Tau)
 {
 	if (!Ctx.IsValid() || !SfxBus.IsValid() || !Master.IsValid()) return;
-	const float Want[2] = { FMath::IsFinite(Short) ? FMath::Clamp(Short, 0.f, 0.6f) : 0.f, FMath::IsFinite(Long) ? FMath::Clamp(Long, 0.f, 0.6f) : 0.f };
+	const float Want[2] = { FMath::IsFinite(Short) ? FMath::Clamp(Short, 0.f, 0.8f) : 0.f, FMath::IsFinite(Long) ? FMath::Clamp(Long, 0.f, 0.8f) : 0.f };
 	if (!VerbSend[0].IsValid() && Want[0] <= 0.f && Want[1] <= 0.f) return; // never built in the open air
 	FBatch Batch(*Ctx);
 	if (!VerbSend[0].IsValid())
