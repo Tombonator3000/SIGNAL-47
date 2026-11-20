@@ -303,7 +303,7 @@ namespace
   // Low: a calm cow well under the yard's other noises; the fade rides here, the panner does the rest of MooGain.
   auto Gain=A->Ctx->CreateGain();Gain->Gain.SetValue((bAfraid?.6:.38)*Fade);
   auto Pan=A->Ctx->CreatePanner();Pan->RefDistance=FS47FarmNight::MooRef;Pan->RolloffFactor=1.;Pan->MaxDistance=1e4;Pan->SetPosition(At.X,At.Y,At.Z);
-  Src->Connect(Gain);Gain->Connect(Pan);Pan->Connect(A->SfxBus);Src->Start(A->Ctx->CurrentTime());
+  Src->Connect(Gain);Gain->Connect(Pan);Pan->Connect(A->OutdoorBus.IsValid()?A->OutdoorBus:A->SfxBus);Src->Start(A->Ctx->CurrentTime()); // (INDOOR-QUIET-20261120: the outdoor bus)
   return true;
  }
 }
@@ -430,7 +430,7 @@ void FS47FarmNight::StepSound(double Dt,bool bNight,const FString& Area)
  if(bAt!=bWind)
  {
   bWind=bAt;
-  if(bAt){FS47Sound S;S.Gain=.34f;S.bLoop=true;M->Audio->LoopSfx(LoopKey,TEXT("wind"),S);UE_LOG(LogTemp,Display,TEXT("S47: farm sounds on, %.0f m out"),Dist);}
+  if(bAt){FS47Sound S;S.Gain=.34f;S.bLoop=true;S.Dest=TEXT("outdoor");M->Audio->LoopSfx(LoopKey,TEXT("wind"),S);UE_LOG(LogTemp,Display,TEXT("S47: farm sounds on, %.0f m out"),Dist);}
   else M->Audio->Stop(LoopKey,1.5f);
  }
  if(!bAt)return;
@@ -452,7 +452,7 @@ void FS47FarmNight::StepSound(double Dt,bool bNight,const FString& Area)
  const float Rate=FMath::FRandRange(N.RateLow,N.RateHigh);
  // Near noises are placed where they are; beyond the 60 m the panner carries, the far voice is what reaches the ear.
  const FVector Eye(M->Player->Pos.X,M->Player->FloorY+1.6,M->Player->Pos.Z);
- if(FVector::Dist(Eye,At)<45){FS47Sound S;S.Gain=N.Gain;S.Rate=Rate;S.At=At;M->Audio->Sfx(N.Name,S);}
+ if(FVector::Dist(Eye,At)<45){FS47Sound S;S.Gain=N.Gain;S.Rate=Rate;S.At=At;S.Dest=TEXT("outdoor");M->Audio->Sfx(N.Name,S);} // (INDOOR-QUIET-20261120)
  else M->Audio->Far(N.Name,At,N.Gain,Rate);
  ++Sounds;
 }
