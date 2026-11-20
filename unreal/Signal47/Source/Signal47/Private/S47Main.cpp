@@ -7,6 +7,7 @@
 #include "S47LandCairn.h"
 #include "S47DirectorCam.h"
 #include "S47DevWaves.h"
+#include "S47AlienInPlay.h"
 #include "S47CarPaint.h"
 #include "S47TripoCreature.h"
 #include "S47EyeGlint.h"
@@ -106,7 +107,7 @@ US47Main* US47Main::Get(const UObject* WorldContext)
 
 bool US47Main::ModalOpen() const { return UI && UI->Modal(); }
 
-bool US47Main::OneAtATime() const { if (HighwayUfo && HighwayUfo->Busy()) return true; if (IsFreeform()) return (Freeform && Freeform->Director && Freeform->Director->Busy()) || S47DirectorCam::On(this) || FS47DevWaves::On(this); /* DIRECTOR-MODE-01: the director's camera */ return (Horror && Horror->Busy()) || (Evening && Evening->MealBusy()) || (Night && Night->OneAtATime()) || (AnomalyWorld && AnomalyWorld->Busy()); }
+bool US47Main::OneAtATime() const { if (HighwayUfo && HighwayUfo->Busy()) return true; if (IsFreeform()) return (Freeform && Freeform->Director && Freeform->Director->Busy()) || S47DirectorCam::On(this) || FS47DevWaves::On(this) || S47AlienInPlay::Live(this); /* ALIEN-INPLAY-20261120: an encounter of the figures' brain in a normal night */ /* DIRECTOR-MODE-01: the director's camera */ return (Horror && Horror->Busy()) || (Evening && Evening->MealBusy()) || (Night && Night->OneAtATime()) || (AnomalyWorld && AnomalyWorld->Busy()); }
 
 void US47Main::RequestAutosave(bool bMilestone)
 {

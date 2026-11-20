@@ -200,7 +200,23 @@ public:
  static TArray<int32> UneaseWarnRow(const FString& Event);
  static float UneaseWarnChance(int32 Night){return Night<=1?0.f:Night<8?.2f:.4f;}
  static FUneaseWarn DrawUneaseWarn(int32 Seed,int32 Night,const TMap<FString,double>& InPlan,const TMap<FString,int32>& FromDays,const TSet<FString>& DoneToday,
-  const TMap<int32,int32>& LastNights,const TArray<FString>& Once,const TArray<int32>& DoneTonight);
+  const TMap<int32,int32>& LastNights,const TArray<FString>& Once,const TArray<int32>& DoneTonight,float WeekDanger=1.f);
+ // LOOP-DIRECTION-20261120: a forewarning promises something. Drawn only for what can come this week (no danger while the week's
+ // danger is 0: DrawUneaseWarn's WeekDanger), and once given, something seen or heard follows that night: the event itself, or,
+ // when it has not come WarnFollowGraceH after its hour, the first of WarnFollowFallbacks that starts where the player is (each
+ // calm, each seen or heard there). WarnFollowStep: None (no promise), Wait, Force (start one now), Done (kept, or the night over).
+ enum class EWarnFollow:uint8{None,Wait,Force,Done};
+ static constexpr double WarnFollowGraceH=15./60.;
+ static EWarnFollow WarnFollowStep(bool bPending,bool bCame,double H,double EvAt);
+ static const TArray<FString>& WarnFollowFallbacks();
+ // LOOP-DIRECTION-20261120: the floor's trace in words, for the record (Line, "At 02:14, at the Alderete farm, ...: ..."), the wake
+ // ("The dogs at the Alderete farm barked all at once, then stopped.") and the map's pencil (Label, "dogs 02:14"). Every event the
+ // floor offers and every piece of unease has its words; an unknown id the plain ones. Pure.
+ static void FloorTraceWords(const FString& Id,const FString& Title,const FString& Where,const FString& Clock,FString& Line,FString& Wake,FString& Label);
+ // The ids the floor may offer (its calm ones, its dangers) and the unease it may give, for the self-test.
+ static TArray<FString> FloorIds();
+ // A rest broken for the floor: the floor asks at once, so that what woke the player is what came (FS47FreeformSession::WaitUntil).
+ void FloorTryNow(){FloorTryClock=0;}
  // Room for it now: inside tonight's want as well as UneaseMayCome's cap, gap and no-repeat.
  static bool UneaseWarnRoom(int32 Night,int32 Want,int32 DoneTonight,bool bCalm,int32 LastNightOfIt,double LastClock,double Clock);
  // What tonight's forewarning does now: None (not yet held, or none), Wait (holds the night's and the floor's unease, before its hour),
@@ -395,6 +411,19 @@ public:
  double BigElevation() const{return BigEl;}
  const FString& BigPlaceTitle() const{return BigTitle;}
  static bool BigSelfTest(TArray<FString>& Lines);
+ // LOOP-WEEK1-20261120 (s47.loop.Week1, S47LoopWeek1.h; S47BigNight.cpp): what the player did while it stood. BigTakeOpen: at SARO, from
+ // the array's turn until the lights come back, no take kept yet. BigTakeNow: START RECORDING at the receiver then keeps one ("rx"
+ // in what followed; Said: the receiver's line); its take and its bearing slip come when the printer runs (Record). BigPhotoSubject:
+ // the drawn shape while it stands, for the camera (FS47FreeformDirector, "bigglow"); false before or after it, or with the switch off.
+ // BigSheet: the morning sheet's lines for Night when it was the big night's (empty otherwise). BigPhotoClaim: a claim on its frame.
+ bool BigTakeOpen() const;
+ bool BigTakeNow(FString& Said);
+ bool BigPhotoSubject(FBox& OutBox,TArray<const UPrimitiveComponent*>& OutParts) const;
+ FString BigSheet(int32 Night) const;
+ static bool BigTakeWindow(double Age,bool bTaken,bool bAtSaro);
+ static bool BigPhotoClaim(const FString& ClaimId,int32 Night);
+ static bool BigPhotoRole(uint8 Role);
+ static bool BigOutcomeSelfTest(TArray<FString>& Lines);
 
  // D46-20261110 (D46-3, Tom 10 November: "must have more action/events the first 24 hours"; S47FirstDay.cpp). The first day's
  // script: small authored beats across day 1 and night 1 from what the game already has (the CB in the truck, Dale's set in OPS, a
@@ -403,8 +432,17 @@ public:
  // through or away, it is found turned at SARO before the evening after. Its once-flag is the field record FirstTurnKey (no new save
  // key); Dale's first line on day 2 answers it (FS47Predecessor, bark "turned"). The beats themselves are not saved: a Continue drops
  // those whose window has opened. Hours are hours from midnight before day 1 (night 1 is 8 to 32).
- struct FFirstBeat{const TCHAR* Id;double From,Until;bool bHint;};
+ struct FFirstBeat{const TCHAR* Id;double From,Until;bool bHint;bool bSure=false;};
  static const TArray<FFirstBeat>& FirstBeats();
+ // NIGHT1-PACE-20261120 (s47.loop.Night1, 1 by default; 0 is the script as before). The first day and night paced so that nothing
+ // leaves the player more than about four real minutes without something (FirstBeatsFor(true): the first day's lessons, "n1_",
+ // each heard once on the walkie, the OPS line or Dale's list, teaching one thing and handing over to the next), and every beat of
+ // the script leaves a note in the notebook ("night1-"); the lessons with a chore pay a little once it is done. Nothing dangerous.
+ static bool Night1On();
+ static const TArray<FFirstBeat>& FirstBeatsFor(bool bNight1);
+ // The longest stretch in real minutes between the sure moments of a schedule (its bSure beats and the fixed anchors from Start to
+ // the night's last word), for the self-test and the timeline.
+ static double Night1LongestGap(const TArray<FFirstBeat>& Beats,double Start,double End);
  static constexpr double FirstTurnHour=24.+41./60.,FirstTurnLive=25.5,FirstFoundUntil=24.+18.;
  static constexpr const TCHAR* FirstTurnKey=TEXT("array_turn_d1");
  // What the cliffhanger does now: wait, turn in front of the player, be found turned, or never (past the evening after).
@@ -779,6 +817,11 @@ private:
  int32 UneaseNight=0,UneaseWant=0,DangerSeen=0;
  FUneaseWarn UneaseWarn;double UneaseWarnTry=0;bool bWarnTry=false;int32 UneaseWarnedNight=0; // UNEASE-WARN-20261117: tonight's forewarning; the night one came (saved)
  EUneaseWarnStep UneaseWarnNow(double Clock) const;
+ // LOOP-DIRECTION-20261120: the forewarning given tonight and the hour of its event, until something follows it (not saved: a
+ // Continue after the forewarning keeps no promise)
+ FString WarnFollowEvent;double WarnFollowAt=-1,WarnFollowTry=0;int32 WarnFollowNight=0;
+ void StepWarnFollow(double Clock);
+ void LeaveFloorTrace(const FString& Id);
  double DangerClock=-1e9,UneaseTry=0,OutsideSince=-1,TruckAwaySince=-1;
  bool bWasDriving=false,bWasIndoors=false,bChairUp=false;
  // Tips heard by nobody yet, kept until a CB (the stranger's own words) or Dale's walkie (his) is there to hear them.
@@ -818,6 +861,8 @@ private:
  void BigRecordArray(bool bWasThere);
  void BigUnseen(int32 Night,bool bSlept);
  void BigFelt();
+ void BigOutcomes(); // LOOP-WEEK1-20261120: the take kept and the frame noted, when the printer runs
+ bool BigPhotoKept() const;
  bool BigSite(int32 Night,double Clock);
  FString BigSpoken() const;
  S47J::FObj SaveBig() const;
@@ -850,6 +895,8 @@ private:
   TArray<TPair<double,TFunction<void()>>> Later; // what a beat does a few seconds on (Paced)
   double LastHour=-1,MotorsAt=0;
   bool bPrimed=false,bLoaded=false,bMissed=false,bMotors=false;
+  double LastBeatAt=-1e9; // NIGHT1-PACE-20261120: Paced at the last beat, so that lessons queued behind a long first shift come apart
+  int32 ShotsAt=-1;        // NIGHT1-PACE-20261120: the album's frames when the camera lesson was said (-1: not counted yet)
  };
  FFirstDayNow FirstDay;
  TSharedPtr<FS47AnimalWarn> AnimalWarn; // N1110 (ANIMALS-20261108): the animals a few seconds before some events (S47AnimalWarn.cpp)
@@ -857,6 +904,12 @@ private:
  void StepFirstDay();
  void EndFirstDay();
  bool FirstBeat(const FString& Id);
+ bool Night1Beat(const FString& Id); // NIGHT1-PACE-20261120 (S47FirstDay.cpp)
+ bool Night1Tell(const FString& Dale,const FString& Ops,const FString& List);
+ void Night1Note(const FString& Beat,const FString& Text);
+ void StepNight1Chores();
+ bool Night1Ahead(const FString& Beat);     // the lesson's chore (or its subject) is in hand already: said shorter, or the other way
+ bool Night1ChoreDone(const FString& Beat); // the lesson's chore is done now
  double FirstBearing() const;
  void TurnFirstArray(bool bFound);
 };

@@ -18,6 +18,8 @@ public:
  void FillRhythm(struct FS47RhythmNow& Out) const;
  void NoteDanger();
  int32 DangerTonight() const;
+ // ALIEN-INPLAY-20261120: for a test that has Stop()ped the director, whose active time then no longer runs (a rest would never end)
+ void TestEndRest(){RestUntil=FMath::Min(RestUntil,ActiveTime);}
  // LOOP-1-20261109 (HELHETLIG_LOKKE step 1): what at SARO points the player out at the land (the bearing slip a registration gives,
  // FS47Places::AfterRegistered) comes at most PointOutLimit times a night. Nights as FS47FreeformSession::NightOf; saved with the
  // night, so a Continue does not give a second one. FIELD-SOURCES-20261114 trinn 2 (Tom 14 November, point 8: «én peiling per kilde,
@@ -170,7 +172,7 @@ public:
  FVector LightPlacePoint(const FString& Place) const;
  FString LightPlaceTitle(const FString& Place) const;
  // FIELD-SOURCES-20261114 trinn 1: SourceId, the field source of the place and night the claim was first made at (FS47FreeformSession::SourceHere); saved as "src", optional.
- struct FPhotoClaim { FString Id,PhotoId,Title,ControlOriginalId,ControlPhotoId,LocalNoiseOriginalId; double ControlPlannedAt=-1,LocalNoisePlannedAt=-1; int32 Reward=20; double Quality=0; bool bPaid=false; FString SourceId; bool bClose=false; /* LOOP-R4C: close work (CloseShot), saved as "close" */ };
+ struct FPhotoClaim { FString Id,PhotoId,Title,ControlOriginalId,ControlPhotoId,LocalNoiseOriginalId; double ControlPlannedAt=-1,LocalNoisePlannedAt=-1; int32 Reward=20; double Quality=0; bool bPaid=false; FString SourceId; bool bClose=false; /* LOOP-R4C: close work (CloseShot), saved as "close" */ bool bHot=false; /* LOOP-LEDGER-20261120: a hot frame (S47LoopLedger), saved as "hot" */ };
  // D48-20261110 (Tom: every photo of aliens, events and strange things pays, if it is good enough). A strange subject outside the
  // Director's own incidents (a visitor's body, a figure on the road, the lights in the high sky, a landing's ring, a dead cow, ...)
  // makes a claim named "strange.<group>.n<night>": one a group a night, the best frame stands, paid once at OPS through the same

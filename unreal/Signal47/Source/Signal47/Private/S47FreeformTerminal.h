@@ -160,7 +160,8 @@ namespace S47FreeformTerminal
  // R8A-20261117: SourceAt, when given, is the selected source's AZ / EL, drawn as a labelled ring with a dashed line from the marker
  // (TOM-TRACK-20261117: an X below 0 draws no ring and no legend line: the source is not found yet)
  FW SkyPlot(TFunction<FVector2D()> Target,TFunction<FVector2D()> Current,const FString& Source,TFunction<void(FVector2D)> OnAim=nullptr,TFunction<bool()> OnTarget=nullptr,TFunction<FVector2D()> SourceAt=nullptr);
- FW FivePoint(TFunction<int32()> Done,TFunction<bool()> Running,TFunction<bool()> Required);
+ // LOOP-DESK-20261120: Pick, when given, is told the point clicked (0 north, 1 south, 2 east, 3 west, 4 centre: the session's order)
+ FW FivePoint(TFunction<int32()> Done,TFunction<bool()> Running,TFunction<bool()> Required,TFunction<void(int32)> Pick=nullptr);
  // D48-20261110 (D46-14): the TUNE page's fine-tuning window (the spectrum zoomed on the target, the tuned marker moving as the dial turns,
  // the peak growing with the carrier lock) and the DATA page's spectrogram (Sample: time 0..1, frequency 0..1 to brightness 0..1; Has false: nothing yet).
  FW TuneZoom(TFunction<FS47Rx()> Receiver,TFunction<FS47Profile()> Card,TFunction<double()> Quality,float Height=190);

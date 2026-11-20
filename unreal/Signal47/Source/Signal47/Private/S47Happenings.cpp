@@ -1127,7 +1127,7 @@ void FS47Happenings::Begin(const S47J::FObj& Saved)
  LeadNow=FLead();WordNight=0;WordTry=0; // CHAIN-5B-20261109
  PlaceWordNight.Reset(); // NIGHT31-PLACES review
  FloorNight=NoticedNight=FloorNoneNight=0;FloorTryClock=0;bFloorTry=false;FloorWarned.Empty(); // M1-FLOOR-20261112
- HoodNight=0;Uneasy=FUneasy();UneaseOnce.Reset();UneaseDone.Reset();UneasePool.Reset();UneaseAt.Reset();UneaseNight=UneaseWant=DangerSeen=0;DangerClock=-1e9;UneaseTry=0;UneaseClock=-1e9;UneaseWarn=FUneaseWarn();UneaseWarnTry=0;bWarnTry=false;UneaseWarnedNight=0;OutsideSince=TruckAwaySince=-1;bWasDriving=bWasIndoors=bChairUp=false;
+ HoodNight=0;Uneasy=FUneasy();UneaseOnce.Reset();UneaseDone.Reset();UneasePool.Reset();UneaseAt.Reset();UneaseNight=UneaseWant=DangerSeen=0;DangerClock=-1e9;UneaseTry=0;UneaseClock=-1e9;UneaseWarn=FUneaseWarn();UneaseWarnTry=0;bWarnTry=false;UneaseWarnedNight=0;WarnFollowEvent.Reset();WarnFollowAt=-1;WarnFollowTry=0;WarnFollowNight=0;OutsideSince=TruckAwaySince=-1;bWasDriving=bWasIndoors=bChairUp=false;
  Serial=0;HumorNight=-100;EchoFrom=0;LateNight=0;PlanNight=0;AheadNight=0;AheadSeconds=0;bLate=false;bEchoArmed=false;HumorKind.Empty();LastArea.Empty();
  MetTotal=0;HumorSeen.Reset();GhostNight=0;UneaseLast.Reset();Cues.Reset();LateAt=24.5;bLateHush=false;ReturnedAt=-1e9;ReturnedAway=0;
  Glimpse=S47RoadGlimpse::FPlan();Paced=0;NearK=1;DangerAt=-1;Tally=FTally();NoticedSerials.Reset();RefusedSaid.Reset();LateDrawSaid.Reset();LoopsOn.Reset();SoundNext=0;HeldTips.Reset();CallsDue.Reset();CallGen=S47Hap::NextCallGen();FigureSeen.Reset();FigureSeenFor=0;SwapTry=0;RumorTry=0;
@@ -2912,7 +2912,7 @@ void FS47Happenings::Step(double Dt)
  StepFirstDay(); // D46-20261110 (D46-3): the first day's script (S47FirstDay.cpp)
  // N1110 (ANIMALS-20261108): an event the animals went ahead of, its few seconds up
  // M1-FLOOR-20261112: the one the floor offered is let through as loosened as it was asked.
- if(AnimalWarn){FString WId,WVar;while(AnimalWarn->Due(WId,WVar)){FString WWhy;bFloorTry=!FloorWarned.IsEmpty()&&WId==FloorWarned;if(bFloorTry)FloorWarned.Empty();const bool bFloorIt=bFloorTry;const bool bWent=StartEvent(WId,WVar,false,WWhy);bFloorTry=false;if(!bWent)Refused(WId,WWhy);else if(bFloorIt)FloorStarted(FS47FreeformSession::NightOf(M->Freeform->Clock()));}}
+ if(AnimalWarn){FString WId,WVar;while(AnimalWarn->Due(WId,WVar)){FString WWhy;bFloorTry=!FloorWarned.IsEmpty()&&WId==FloorWarned;if(bFloorTry)FloorWarned.Empty();const bool bFloorIt=bFloorTry;const bool bWent=StartEvent(WId,WVar,false,WWhy);bFloorTry=false;if(!bWent)Refused(WId,WWhy);else if(bFloorIt){FloorStarted(FS47FreeformSession::NightOf(M->Freeform->Clock()));LeaveFloorTrace(WId);}}}
  // N1110 (rhythm): a false alarm in the evening, the ease eight to ten minutes after a danger
  if(!Calm)Calm=MakeShared<FS47Calm>(M);
  Calm->Step(Dt);
@@ -3144,7 +3144,7 @@ void FS47Happenings::StepFloor()
   if(M->Rhythm)if(const FS47RhythmEvent* Ev=M->Rhythm->Data().Find(FName(*Id)))if(F->Day()<Ev->FromDay){Tried.Add(FString::Printf(TEXT("%s: from day %d"),*Id,Ev->FromDay));return false;}
   FString Why;
   bFloorTry=true;const bool bWent=StartEvent(Id,FString(),false,Why);bFloorTry=false;
-  if(bWent){Offer(Id,FloorHeard(Id)?TEXT("heard at the player"):TEXT("to be seen"),true,FloorKind(Id));return true;}
+  if(bWent){Offer(Id,FloorHeard(Id)?TEXT("heard at the player"):TEXT("to be seen"),true,FloorKind(Id));LeaveFloorTrace(Id);return true;}
   // The animals go first (S47AnimalWarn): that is the thing noticed, and the event follows, let through as loosened (Step).
   if(Why==TEXT("the animals first")){FloorWarned=Id;Offer(Id,TEXT("the animals first"),false,FloorKind(Id));return true;}
   Tried.Add(Id+TEXT(": ")+Why);return false;
@@ -3163,7 +3163,7 @@ void FS47Happenings::StepFloor()
   if(UneaseDone.Contains(I)||!FloorUneaseFits(I))continue;
   FString Why;
   bFloorTry=true;const bool bWent=FireUnease(I,false,Why);bFloorTry=false;
-  if(bWent){Noticed(UneaseId(I),-1,TEXT("unease"),++Serial);Offer(FString::Printf(TEXT("unease %d %s"),I+1,UneaseId(I)),TEXT("at the player"),true,TEXT("unsettling"));return;}
+  if(bWent){Noticed(UneaseId(I),-1,TEXT("unease"),++Serial);Offer(FString::Printf(TEXT("unease %d %s"),I+1,UneaseId(I)),TEXT("at the player"),true,TEXT("unsettling"));LeaveFloorTrace(UneaseId(I));return;}
   Tried.Add(FString::Printf(TEXT("unease %d: %s"),I+1,*Why));
  }
  for(;K<Order.Num();++K)if(TryEvent(Order[K]))return;
@@ -5537,7 +5537,8 @@ void FS47Happenings::PlanUnease(int32 Night)
    if(const int32* Last=LastDays.Find(KV.Key);Last&&*Last==F->Day())DoneToday.Add(KV.Key);
   }
   // Not drawn again on a Continue after tonight's has come (saved "uneaseWarned").
-  UneaseWarn=UneaseWarnedNight==Night?FUneaseWarn():DrawUneaseWarn(Seed,Night,Plan,FromDays,DoneToday,UneaseLast,UneaseOnce,UneaseDone);UneaseWarnTry=0;bWarnTry=false;
+  const float WeekDanger=FS47FreeformSession::DirectionOn()&&M->Rhythm?M->Rhythm->Data().Week(Night).Danger:1.f; // LOOP-DIRECTION-20261120
+  UneaseWarn=UneaseWarnedNight==Night?FUneaseWarn():DrawUneaseWarn(Seed,Night,Plan,FromDays,DoneToday,UneaseLast,UneaseOnce,UneaseDone,WeekDanger);UneaseWarnTry=0;bWarnTry=false;
   if(UneaseWarn.IsSet())UE_LOG(LogS47Happen,Display,TEXT("S47: unease night %d: a forewarning of %s (%s) from %s"),Night,*UneaseWarn.Event,
    *S47Hap::ClockText(FMath::Fmod(UneaseWarn.EventAt,24.)*3600.),*S47Hap::ClockText(FMath::Fmod(UneaseWarn.At,24.)*3600.));
  }
@@ -5590,6 +5591,7 @@ void FS47Happenings::StepUnease(double Dt)
   }()&&FireUnease(12,false,Why)){}
  }
  if(bSaroIn)OutsideSince=-1;
+ StepWarnFollow(Clock); // LOOP-DIRECTION-20261120: a forewarning given is followed by something tonight
  // UNEASE-WARN-20261117: tonight's forewarning (UneaseWarnStep): from its hour until five minutes before the event; let go at once
  // when the event has come or gone from the plan, tonight's want is spent, or the gap after the last piece outlasts its window. The
  // night's own (and the floor's unease) wait in the three quarters of an hour before it, so as not to spend it or its gap first.
@@ -5612,6 +5614,7 @@ void FS47Happenings::StepUnease(double Dt)
     for(const int32 I:UneaseWarn.Pieces)if(!UneaseDone.Contains(I)&&FireUnease(I,false,Why))
     {
      UneaseWarn.bDone=true;UneaseWarnedNight=Nt;
+     if(FS47FreeformSession::DirectionOn()){WarnFollowEvent=UneaseWarn.Event;WarnFollowAt=EvHour;WarnFollowNight=Nt;WarnFollowTry=0;} // LOOP-DIRECTION-20261120
      UE_LOG(LogS47Happen,Display,TEXT("S47: unease %d forewarns %s at %s"),I+1,*UneaseWarn.Event,*S47Hap::ClockText(FMath::Fmod(EvHour,24.)*3600.));
      break;
     }
@@ -6100,7 +6103,7 @@ TArray<int32> FS47Happenings::UneaseWarnRow(const FString& Event)
  return Out;
 }
 FS47Happenings::FUneaseWarn FS47Happenings::DrawUneaseWarn(int32 Seed,int32 Night,const TMap<FString,double>& InPlan,const TMap<FString,int32>& FromDays,
- const TSet<FString>& DoneToday,const TMap<int32,int32>& LastNights,const TArray<FString>& Once,const TArray<int32>& DoneTonight)
+ const TSet<FString>& DoneToday,const TMap<int32,int32>& LastNights,const TArray<FString>& Once,const TArray<int32>& DoneTonight,float WeekDanger)
 {
  FUneaseWarn Out;
  if(Night<=1||!(FS47NightRhythm::Roll(Seed,Night,0x55574e31u)<UneaseWarnChance(Night)))return Out;
@@ -6112,6 +6115,7 @@ FS47Happenings::FUneaseWarn FS47Happenings::DrawUneaseWarn(int32 Seed,int32 Nigh
  {
   const double* At=InPlan.Find(R.Event);
   if(!At||*At-Lead<20.||*At>FloorUntil-.25||DoneToday.Contains(R.Event)||FromDays.FindRef(R.Event)>Night)continue;
+  if(!(WeekDanger>0.f)&&IsDanger(R.Event))continue; // LOOP-DIRECTION-20261120: no promise of a danger the week cannot have
   FUneaseWarn W;W.Event=R.Event;W.EventAt=*At;W.At=*At-Lead;
   for(const int32 P:UneaseWarnRow(R.Event))
   {
@@ -7632,4 +7636,127 @@ void FS47Happenings::StepSignal()
  // SPOTLIGHT-CE5-20261118: or the truck's hand spotlight, shining from the cab and pointed roughly at the lights (S47CloseEncounter::SpotAims)
  if(const int32 Flashes=S47CloseEncounter::SignalStep(Signal,M->Night&&M->Night->Flashlight&&M->Night->Flashlight->bOn,M->Freeform->TruckLamp.Get(),Now.At,LightsSignal(),M->T))
   if(M->Freeform->AnswerLights(Flashes,Now.Title.IsEmpty()?FString(TEXT("the lights")):Now.Title)){SignalBack=Flashes*2;SignalNext=M->T+1.2;}
+}
+
+// ---------------------------------------------------------------- LOOP-DIRECTION-20261120
+FS47Happenings::EWarnFollow FS47Happenings::WarnFollowStep(bool bPending,bool bCame,double H,double EvAt)
+{
+ if(!bPending)return EWarnFollow::None;
+ if(bCame||H>=FloorUntil||!FMath::IsFinite(H))return EWarnFollow::Done;
+ return H>=EvAt+WarnFollowGraceH?EWarnFollow::Force:EWarnFollow::Wait;
+}
+const TArray<FString>& FS47Happenings::WarnFollowFallbacks()
+{
+ // calm, and each seen or heard where the player is (S47HapFloor::Fits): the figure on the rise (on foot, or from SARO's windows),
+ // the lights over the dishes (at SARO), the dogs, the rabbits, the cattle in a ring (on foot), the array's burst (in the building)
+ static const TArray<FString> Ids={TEXT("horizon_figure"),TEXT("dish_lights"),TEXT("dogs_hush"),TEXT("animals_flee"),TEXT("cattle_ring"),TEXT("array_burst")};
+ return Ids;
+}
+void FS47Happenings::StepWarnFollow(double Clock)
+{
+ if(WarnFollowEvent.IsEmpty()||!M||!M->Freeform)return;
+ auto* F=M->Freeform.Get();
+ const int32 Night=FS47FreeformSession::NightOf(Clock);
+ if(Night!=WarnFollowNight){WarnFollowEvent.Reset();return;}
+ const int32* Last=LastDays.Find(WarnFollowEvent);
+ const bool bCame=(Last&&*Last==F->Day())||Now.Id==WarnFollowEvent;
+ const EWarnFollow Step=WarnFollowStep(true,bCame,HourOfNight(Clock),WarnFollowAt);
+ if(Step==EWarnFollow::Done)
+ {
+  UE_LOG(LogS47Happen,Display,TEXT("S47: forewarning of %s %s"),*WarnFollowEvent,bCame?TEXT("kept: it came"):TEXT("not kept: the night is over"));
+  WarnFollowEvent.Reset();return;
+ }
+ if(Step!=EWarnFollow::Force||Paced<WarnFollowTry||!Now.Id.IsEmpty())return;
+ WarnFollowTry=Paced+20;
+ // the event itself, loosened as the floor's are; else the first calm thing that will start where the player is
+ TArray<FString> Try={WarnFollowEvent};
+ for(const FString& Id:WarnFollowFallbacks())if(Id!=WarnFollowEvent)Try.Add(Id);
+ TArray<FString> Why;
+ for(const FString& Id:Try)
+ {
+  if(Id!=WarnFollowEvent&&LastDays.FindRef(Id)==F->Day())continue;
+  FString No;
+  bFloorTry=true;const bool bWent=StartEvent(Id,FString(),false,No);bFloorTry=false;
+  if(bWent)
+  {
+   UE_LOG(LogS47Happen,Display,TEXT("S47: forewarning of %s kept by %s at %s"),*WarnFollowEvent,*Id,*S47Hap::ClockText(Clock));
+   WarnFollowEvent.Reset();return;
+  }
+  Why.Add(Id+TEXT(": ")+No);
+ }
+ UE_LOG(LogS47Happen,Verbose,TEXT("S47: forewarning of %s waits for something to follow (%s)"),*WarnFollowEvent,*FString::Join(Why,TEXT("; ")));
+}
+TArray<FString> FS47Happenings::FloorIds()
+{
+ TArray<FString> Out;
+ for(const S47HapFloor::FFit& Fit:S47HapFloor::Fits)Out.AddUnique(Fit.Id);
+ for(const S47HapFloor::FFit& Fit:S47HapFloor::DangerFits)Out.AddUnique(Fit.Id);
+ for(int32 I=0;I<UneaseCount();++I)Out.AddUnique(UneaseId(I));
+ return Out;
+}
+void FS47Happenings::FloorTraceWords(const FString& Id,const FString& Title,const FString& Where,const FString& Clock,FString& Line,FString& Wake,FString& Label)
+{
+ // What it was, as the player met it: the wake's sentence, the record's clause and the map's word. Where: "at the Alderete farm,
+ // 1.2 miles north-east of SARO" or "at SARO".
+ struct FWords{const TCHAR* Id;const TCHAR* Wake;const TCHAR* Seen;const TCHAR* Label;};
+ static const FWords Table[]={
+  {TEXT("dogs_hush"),TEXT("The dogs at %s barked all at once, then stopped."),TEXT("every dog barked at once, then all of them stopped together"),TEXT("dogs")},
+  {TEXT("animals_flee"),TEXT("Jackrabbits went past, all one way, flat out."),TEXT("jackrabbits went past all one way, flat out"),TEXT("rabbits")},
+  {TEXT("phone_empty"),TEXT("A phone rang at %s, with nobody there to answer it."),TEXT("a phone rang with nobody there"),TEXT("phone")},
+  {TEXT("car_dies"),TEXT("The truck's lights and radio went dead for a moment."),TEXT("the truck's lights and radio went dead for a few seconds"),TEXT("truck dead")},
+  {TEXT("cb_stranded"),TEXT("A driver was calling for help on the radio, out by %s."),TEXT("a driver called for help on the radio"),TEXT("CB call")},
+  {TEXT("missing_person"),TEXT("The county was on the radio, asking about a missing man."),TEXT("the county asked on the radio about a missing man"),TEXT("missing")},
+  {TEXT("array_burst"),TEXT("The array's speaker burst into noise."),TEXT("the array's speaker burst into noise"),TEXT("array")},
+  {TEXT("town_blackout"),TEXT("Every light in Caliche went out."),TEXT("every light in town went out"),TEXT("lights out")},
+  {TEXT("horizon_figure"),TEXT("Somebody stood on the rise, a long way off."),TEXT("somebody stood on the rise, a long way off, dead still"),TEXT("figure")},
+  {TEXT("cattle_ring"),TEXT("Cattle out by %s stood close in a ring."),TEXT("cattle stood close in a ring, heads all one way"),TEXT("cattle")},
+  {TEXT("dish_lights"),TEXT("Lights hung over the dishes."),TEXT("lights hung low over the dishes"),TEXT("lights")},
+  {TEXT("cinema_film"),TEXT("The Plaza's doors were flickering, after the last show."),TEXT("the Plaza's doors flickered after the last show"),TEXT("cinema")},
+  {TEXT("room6_tv"),TEXT("The TV in room 6 at the motel was on, all snow."),TEXT("the TV in room 6 was on, all snow"),TEXT("room 6")},
+  {TEXT("bay_door"),TEXT("The gas station's bay door went up, with nobody at it."),TEXT("the gas station's bay door went up"),TEXT("bay door")},
+  {TEXT("mine_knock"),TEXT("Knocking came up out of the old mine."),TEXT("knocking came up out of the old mine"),TEXT("knocking")},
+  {TEXT("car_light"),TEXT("A white light stood over the truck."),TEXT("a white light stood over the truck"),TEXT("light")},
+  {TEXT("hitchhiker"),TEXT("A woman stood on the shoulder of the road."),TEXT("a woman stood on the shoulder"),TEXT("shoulder")},
+  {TEXT("cb_echo"),TEXT("The CB opened by itself."),TEXT("the CB opened by itself"),TEXT("CB")},
+  {TEXT("figure_near"),TEXT("Something was out on the open ground with you."),TEXT("something was out on the open ground"),TEXT("on foot")},
+ };
+ const FString Who=Title.IsEmpty()?FString(TEXT("the place")):Title;
+ for(const FWords& W:Table)if(Id==W.Id)
+ {
+  const FString WakeFmt=W.Wake;
+  Wake=WakeFmt.Contains(TEXT("%s"))?WakeFmt.Replace(TEXT("%s"),*Who):WakeFmt;
+  Line=FString::Printf(TEXT("At %s, %s: %s. Pencilled on the field map."),*Clock,*Where,W.Seen);
+  Label=FString::Printf(TEXT("%s %s"),W.Label,*Clock);
+  return;
+ }
+ // a piece of unease: its own title ("Three knocks on the door")
+ for(int32 I=0;I<UneaseCount();++I)if(Id==UneaseId(I))
+ {
+  FString T=UneaseTitle(I);
+  Wake=T+TEXT(".");
+  Line=FString::Printf(TEXT("At %s, %s: %s. Nothing else. Pencilled on the field map."),*Clock,*Where,*(T.Left(1).ToLower()+T.Mid(1)));
+  FString Short=T.Left(1).ToLower()+T.Mid(1);if(Short.Len()>18){const int32 Sp=Short.Left(18).Find(TEXT(" "),ESearchCase::CaseSensitive,ESearchDir::FromEnd);Short=Short.Left(Sp>4?Sp:18);}
+  Label=Short+TEXT(" ")+Clock;
+  return;
+ }
+ Wake=TEXT("Something outside.");
+ Line=FString::Printf(TEXT("At %s, %s: something I could not make out. Pencilled on the field map."),*Clock,*Where);
+ Label=TEXT("? ")+Clock;
+}
+void FS47Happenings::LeaveFloorTrace(const FString& Id)
+{
+ if(!M||!M->Freeform||!FS47FreeformSession::DirectionOn())return;
+ auto* F=M->Freeform.Get();
+ FString Title;double X=0,Z=0;bool bPlace=false;
+ // where it is: its event place, else where it was set, else where the player is (the unease is at the player)
+ if(Now.Id==Id&&!Now.Place.IsEmpty()&&F->EventPlaces)if(const FS47EventPlace* P=F->EventPlaces->Find(Now.Place)){Title=P->Title;X=P->X;Z=P->Z;bPlace=true;}
+ if(!bPlace&&Now.Id==Id&&!Now.At.IsNearlyZero()&&RoadOfWorld(Now.At,X,Z)){bPlace=true;Title=Now.Title;}
+ if(!bPlace&&PlayerRoad(X,Z))
+ {
+  bPlace=true;
+  if(M->Web&&M->Web->Area()==TEXT("saro")&&S47OpenLand::InSaroCore(X,Z))Title=TEXT("SARO");
+  else if(F->EventPlaces)if(const FS47EventPlace* P=F->EventPlaces->NearestTo(FVector2D(X,Z),350))Title=P->Title;
+ }
+ if(Title.IsEmpty())Title=M->Web&&M->Web->Area()==TEXT("saro")?FString(TEXT("SARO")):FString(TEXT("out on the land"));
+ F->FloorTrace(Id,Title,bPlace,X,Z);
 }

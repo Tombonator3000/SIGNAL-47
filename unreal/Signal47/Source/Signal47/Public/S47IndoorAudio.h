@@ -47,7 +47,9 @@ namespace S47IndoorAudio
  bool Enabled();                                           // s47.audio.IndoorQuiet
 
  // ---- the world ----
- struct FProbe { double Interior=0; FString Why; bool bRoof=false; int32 Walled=0; };
+ // Room (ROOMTONE-20261120): which room it is, for its own tone (S47RoomTone::ForRoom): a Caliche room's id, "diner", "gas_shop",
+ // "motel_office", "alderete", the farm's "barn", "shedA", "shedB"; "saro", "eastwing" or Story's area; "" in the open or unknown.
+ struct FProbe { double Interior=0; FString Why; bool bRoof=false; int32 Walled=0; FString Room; };
  // Where the listener's feet are (three-space metres, the area the player is in). Unsmoothed.
  FProbe Interior01(US47Main* M,const FVector& Feet);
  // The rays alone (the last of the list above), for a world and three-space feet.
@@ -58,6 +60,8 @@ namespace S47IndoorAudio
  double OutdoorGain();    // GainOf(Current())
  const FProbe& LastProbe(); // the last look
  void Apply(US47Audio* A,double Interior,double Tau);
+ void ForgetApplied();     // Apply sends the next level whatever it is (an offline render on another audio, ROOMTONE's walk)
+ US47Audio* NewTestAudio(); // an audio with no speaker, unlocked, for a self test (ROOMTONE-20261120)
 
  bool SelfTest(TArray<FString>& Lines);
  // -S47Freeform -S47IndoorQuietTest: stands the player at known points (every Caliche room with its door shut and open, SARO's

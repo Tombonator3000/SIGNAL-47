@@ -1,4 +1,5 @@
 #include "S47Attention.h"
+#include "S47Audio.h"
 #include "S47AlienKinds.h"
 #include "S47DevEvents.h"
 #include "S47DoorLoop.h"
@@ -10,6 +11,7 @@
 #include "S47FieldRadio.h"
 #include "S47Flashlight.h"
 #include "S47Freeform.h"
+#include "S47LoopLedger.h"
 #include "S47FreeformDirector.h"
 #include "S47FreeformWorld.h"
 #include "S47Main.h"
@@ -416,6 +418,32 @@ bool FS47Attention::Play(const FString& Id) const
  return bPlayed;
 }
 
+// LOOP-LEDGER-20261120 (s47.loop.Ledger): the warning louder and plainer, on top of its own script: a burst of static, the lamp and the
+// gear flickering as near a sign (FS47Omen, as the first long look's answer is), and the notebook pencils "they looked back" with what a
+// hot frame pays from now on (S47LoopLedger::HotFrame: the same number as this warning), once a night.
+static void S47AttentionLoudWarn(US47Main* M,int32 Night)
+{
+ FS47FreeformSession* F=M?M->Freeform.Get():nullptr;
+ if(!F)return;
+ if(IsValid(M->Audio))
+ {
+  const FString Burst=M->Audio->Or(TEXT("radio_crackle_short"),TEXT("click"));
+  FS47Sound First;First.Gain=.55f;M->Audio->Sfx(Burst,First);
+  FS47Sound Again;Again.Gain=.4f;Again.Rate=.85f;Again.When=.35f;M->Audio->Sfx(Burst,Again);
+ }
+ if(M->Omen&&M->Player)
+ {
+  FS47OmenSource Src;Src.Id=TEXT("script:attention_warn_loud"); // "script:" is skipped by the gains: not a source to stare at
+  Src.At=FVector(M->Player->Pos.X,M->Player->FloorY,M->Player->Pos.Z);Src.Severity=.3;Src.Reach=FS47Omen::ReachFor(Src.Severity);
+  M->Omen->Post(Src,2.5);
+ }
+ if(FS47Flashlight* L=S47AttentionLocal::Lamp(M);L&&L->bHave&&L->bOn)L->FlickerOut(.5);
+ const FString Key=FString::Printf(TEXT("attention-looked-back-%d"),Night);
+ if(F->HasFinding(Key))return;
+ F->RecordEvidence(Key,S47LoopLedger::LookedBackLine());
+ if(M->UI)M->UI->Toast(S47LoopLedger::LookedBackToast(),6);
+}
+
 void FS47Attention::StepWarn(double Dt,double Hour,int32 Night)
 {
  if(Value<WarnAt||WarnNight==Night||!WarnHours(Hour)){WarnWait=0;return;}
@@ -430,6 +458,7 @@ void FS47Attention::StepWarn(double Dt,double Hour,int32 Night)
   if(Id==TEXT("attention_warn_lights")&&M->SkyVisitors&&AtSaro())M->SkyVisitors->DevFormation(ES47SkyForm::Circle,0,900.,450.);
   if(!Play(Id)&&M->UI)M->UI->Thought(TEXT("I can't shake the feeling something is looking back."),4.5f);
   if(WarnCount==0&&!bHintSaid){bHintSaid=true;Play(S47AttentionLocal::HintRule);}
+  if(S47LoopLedger::On())S47AttentionLoudWarn(M,Night); // LOOP-LEDGER-20261120
   WarnNight=Night;++WarnCount;
   return;
  }

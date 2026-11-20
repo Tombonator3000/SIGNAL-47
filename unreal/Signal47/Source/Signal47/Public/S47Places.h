@@ -81,6 +81,10 @@ public:
  // slip from SARO toward Target (road-local ToX, ToZ), its sector over it, the spread by the mended branches as a registration's.
  // The same rules: once a night (the Director's MayPointOut), on the map and the OPS printer. True if it gave one.
  bool PointAt(const FString& Target,double ToX,double ToZ);
+ // LOOP-WEEK1-20261120 (S47LoopWeek1.cpp): the big night's bearing from the receiver's take (FS47Happenings::BigOutcomes): from SARO
+ // toward To (road-local) at the narrowest give or take, on the map and its slip on the OPS printer. Not the night's pointing-out
+ // (the big night owns its night). True when the bearing is on the map.
+ bool BigTakeFix(double ToX,double ToZ,const FString& Target);
  // A bearing on the map. From SARO, or (bCar) from where the truck stood when the direction finder nulled (From, road-local x and z),
  // so that two from different places can cross. Clock: when it was taken; Until: when it goes cold (the next noon). Older saves have
  // neither (-1): no time, never cold, from SARO.
@@ -103,6 +107,11 @@ public:
  // Spread: the give or take (the circle is RingFor of it). Once a Why a day (HasNote). True when it was pencilled.
  static constexpr const TCHAR* NoteFile=TEXT("file");
  static constexpr const TCHAR* NoteSide=TEXT("side");
+ // LOOP-LEDGER-20261120 (S47LoopLedger): a careful take (a sky fix by hand, marks tight) that got no bearing: a ring round the nearest place
+ // the player has found to where the take leaned (RefX, RefZ road-local; bRef false: from SARO), on the bearings' own ladder (SpreadFor of
+ // Branches+Steps), live until noon. Once a day; takes none of the night's pointing-out. The place's title, empty when none was ringed.
+ static constexpr const TCHAR* NoteCare=TEXT("care");
+ FString CareRing(int32 Day,double Clock,int32 Branches,int32 Steps,double RefX,double RefZ,bool bRef);
  bool NoteCircle(const FString& Why,const FString& Target,double ToX,double ToZ,double Clock,int32 Day,double Spread,double LiveFor);
  bool HasNote(const FString& Why,int32 Day=-1) const;
  // Its NOW row, in plain words (pure).

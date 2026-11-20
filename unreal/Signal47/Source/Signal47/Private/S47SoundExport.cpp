@@ -99,6 +99,7 @@ namespace
 		ArrayWorkClips(Live, Out); // ARRAY-WORK-20261120
 		ArrayMiniClips(Live, Out); // ARRAY-MINI-20261120
 		EastWingClips(Live, Out); // EASTWING-SOUND-20261120
+		RoomToneClips(Live, Out); // ROOMTONE-20261120
 
 		{ // the receiver's synthesised references, in the order a player meets them on the list: radar, hum, beacon, pulsar
 			static const int32 Index[] = { 7, 8, 9, 6 };
@@ -207,6 +208,8 @@ namespace
 		}
 	}
 }
+
+bool S47SoundExport::WriteWave(const FString& Path, const TArray<float>& Stereo) { return WriteWav(Path, Stereo); }
 
 S47SoundExport::FRun::FRun(const US47Audio& Live) : A(US47Audio::MakeOffline(Live)) {}
 

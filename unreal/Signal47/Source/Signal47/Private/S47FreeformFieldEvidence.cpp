@@ -1,4 +1,5 @@
 #include "S47Freeform.h"
+#include "S47LoopLedger.h"
 #include "S47FreeformTerminal.h"
 #include "S47Album.h"
 #include "S47Dossier.h"
@@ -63,7 +64,7 @@ int32 FS47FreeformSession::EarnFieldFor(int32 Amount,const TCHAR* Kind,const FSt
   if(bNearBeing&&SourcesLive())
   {
    EarnOutside(CloseWorkPay,TEXT("close work"));
-   if(M&&M->UI)M->UI->Toast(FString::Printf(TEXT("+$%d close work, outside the field allowance."),int32(CloseWorkPay)),4);
+   if(!SlipNote(FString::Printf(TEXT("+$%d close work"),int32(CloseWorkPay)))&&M&&M->UI)M->UI->Toast(FString::Printf(TEXT("+$%d close work, outside the field allowance."),int32(CloseWorkPay)),4); // LOOP-LEDGER-20261120
   }
   return Said(Paid);
  }
@@ -84,7 +85,7 @@ int32 FS47FreeformSession::EarnFieldFor(int32 Amount,const TCHAR* Kind,const FSt
  if(bClose)
  {
   EarnOutside(CloseWorkPay,TEXT("close work"));
-  if(Paid<=0&&M&&M->UI)M->UI->Toast(FString::Printf(TEXT("+$%d close work, outside the field allowance."),int32(CloseWorkPay)),4);
+  if(!SlipNote(FString::Printf(TEXT("+$%d close work"),int32(CloseWorkPay)))&&Paid<=0&&M&&M->UI)M->UI->Toast(FString::Printf(TEXT("+$%d close work, outside the field allowance."),int32(CloseWorkPay)),4); // LOOP-LEDGER-20261120
  }
  // LOOP-R2A-20261116: the first of each kind of source, outside the allowance (also when it is used up); ECON-R3: else the week's new kind
  if(PayFirstKind(Ref,Type)<=0)PayWeekKind(Ref,Type);
@@ -459,7 +460,7 @@ void FS47FreeformSession::LoadFieldEvidence(const S47J::FObj& Saved)
 bool FS47FreeformSession::FieldEvidenceSelfTest(TArray<FString>& Lines)
 {
  using namespace S47Samples;
- bool bOk=FS47FieldPay::SelfTest(Lines)&FS47FieldSamples::SelfTest(Lines)&PlasterCastSelfTest(Lines)&DiscoverSelfTest(Lines)&RewardsSelfTest(Lines)&S47Feedback::SelfTest(Lines)&S47FreeformTerminal::RefusalSelfTest(Lines); // FEEL-TIERS-20261117: S47Feedback, the refused key // LOOP-R2A-20261116: RewardsSelfTest // PLASTER-CAST-20261114, DISCOVER-20261114
+ bool bOk=FS47FieldPay::SelfTest(Lines)&FS47FieldSamples::SelfTest(Lines)&PlasterCastSelfTest(Lines)&DiscoverSelfTest(Lines)&RewardsSelfTest(Lines)&S47LoopLedger::SelfTest(Lines)&S47Feedback::SelfTest(Lines)&S47FreeformTerminal::RefusalSelfTest(Lines); // FEEL-TIERS-20261117: S47Feedback, the refused key // LOOP-R2A-20261116: RewardsSelfTest // PLASTER-CAST-20261114, DISCOVER-20261114
  const auto Check=[&bOk,&Lines](bool bGood,const TCHAR* Name){bOk&=bGood;Lines.Add(FString(bGood?TEXT("PASS "):TEXT("FAIL "))+TEXT("FIELD-SOURCES trinn 3: ")+Name);};
  const double Night3=2*86400.;
  { // field money once a source and a kind, under the week's cap; outside the rules as before; over a Continue

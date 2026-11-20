@@ -2757,6 +2757,7 @@ FS47MapView US47Flow::MapView() const
 	if (M->IsFreeform() && M->Freeform && M->Freeform->Townsfolk) M->Freeform->Townsfolk->FillMap(V); // where one of the town was last seen
 	if (M->IsFreeform() && M->Freeform && M->Freeform->Visitors) M->Freeform->Visitors->FillMap(V); // where Baca says to look
 	if (M->IsFreeform() && M->Freeform) M->Freeform->DossierMap(V); // LOOP-DOSSIER-GIVES-20261113: where each file of the unknown was first logged
+	if (M->IsFreeform() && M->Freeform) M->Freeform->DirectionMap(V); // LOOP-DIRECTION-20261120: the floor's traces in pencil
 	if (M->IsFreeform())
 	{
 		// Freeform has no Story chapter clues. It has the survey sheet (MAP-20261108): where the player and the truck are, exactly,

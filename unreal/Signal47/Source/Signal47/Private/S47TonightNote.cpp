@@ -273,6 +273,9 @@ namespace S47TonightNoteLocal
   if (Up.StartsWith(TEXT("BEARING SLIP /")) || Up.StartsWith(TEXT("ARRAY BURST /")) || Up.StartsWith(TEXT("REPORTED:")) || Up.StartsWith(TEXT("WORTH A LOOK /"))) { Land(1, TEXT("until noon")); return C; }
   if (Up.StartsWith(TEXT("DALE ASKED /")) || Up.StartsWith(TEXT("ARRAY / THE STATION KNOWS WHAT TO LISTEN FOR"))) { Land(1, TEXT("until 08:00")); return C; }
   if (Up.StartsWith(TEXT("YARD / LIGHTS"))) { Land(1, TEXT("around 21:00")); return C; }
+  // LOOP-DIRECTION-20261120: the night's errand and Dale's read of the night are his, the land's follow-up (S47LoopDirection.cpp)
+  if (Up.StartsWith(TEXT("ERRAND /"))) { Land(1, TEXT("before the watch")); C.Giver = TEXT("DALE"); return C; }
+  if (Up.StartsWith(TEXT("NIGHT READ /"))) { Land(1, TEXT("tonight")); C.Giver = TEXT("DALE"); C.Worth = TEXT("no pay"); return C; }
   // YOUR OWN TIME
   if (Up.StartsWith(TEXT("ROUND /"))) { C.Kind = 2; C.Span = TEXT("until 19:00"); const FString D = Dollars(Up); C.Worth = D.IsEmpty() ? FString(TEXT("on the sheet")) : D; return C; }
   if (Up.StartsWith(TEXT("PHOTO LAB"))) { C.Kind = 2; C.Span = TEXT("until 08:00"); C.Worth = TEXT("allowance"); return C; }

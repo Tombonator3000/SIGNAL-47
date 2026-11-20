@@ -15,6 +15,7 @@
 #include "S47Inter.h"
 #include "S47Kit.h"
 #include "S47Legs.h"
+#include "S47LoopLedger.h"
 #include "S47Main.h"
 #include "S47NightRhythm.h"
 #include "S47OpenLand.h"
@@ -304,7 +305,16 @@ void FS47TruckCare::Step(double Dt)
 {
  if(!M||!M->Freeform||!M->World||!M->Freeform->RulesLive())return;
  ShowSand();
- if(!M->World->bDriving){if(M->World->TruckAt==TEXT("saro"))LegMetres=0;Bog=0;return;} // parked at SARO: the next tow is priced from there
+ if(!M->World->bDriving)
+ {
+  if(M->World->TruckAt==TEXT("saro"))
+  {
+   // LOOP-LEDGER-20261120: out of the truck at SARO, the trip's kilometres and what they put on the weekly sheet, said once
+   if(LegMetres>=1000&&S47LoopLedger::On()&&M->UI)M->UI->Toast(S47LoopLedger::TripLine(LegMetres/1000.,WeekMetres/1000.),6);
+   LegMetres=0;
+  }
+  Bog=0;return;
+ } // parked at SARO: the next tow is priced from there
  if(M->World->bCommuteVehicle){Bog=0;return;} // STORY-DRIVE-OWN-CAR-20261113: the player's own wagon on a Story night's drive: none of the truck's wear, sand or strand
  auto* D=M->World->CabDrive();if(!D)return;
  // (WEATHER-20261108: after a shower the dirt is slick for a few hours, the gravel a little, the asphalt hardly)
