@@ -673,3 +673,6 @@ Tom 16. nov 19:11–21:37: nattarbeid til 08:00, spilløkka mot AAA med kritiker
 
 ## Nattskift 18.–19. november (Claude, til 16:00)
 Tom 18. nov 17:15: bybyggene i Caliche modelleres etter spesifikasjonene fra 12. nov (TOWN-REMODEL-20261112), Fable til modellering. Diskkontroll før skiftet: 131 GB ledig, ingen rydding nødvendig (leveringsmappene d117–d127 er allerede tømt for kandidater). Arbeidskopier (fire, ingen nye): hovedkopi; `wt-look` = kino (`claude/town-cinema-20261118`); `wt-bfix` = 1420 AM (`claude/town-radio-20261118`); `wt-jeep` = felles kjøremodul `S47TownRemodel` (`claude/town-runtime-20261118`). Feed & Seed og sheriff tar en ledig kopi etterpå. Plan og brief: `~/scratch-bm/town-remodel-20261118/`. Én motorjobb om gangen; Blender via `q.py`.
+
+## Skift 20.–21. november (Claude, til 12:00)
+Tom 20. nov 16:08: ingen utelyder (vind, dyr) inne i bygninger, i Caliche og ellers; deretter TODO etter prioritet. Diskkontroll: 105 GB ledig; `/tmp/s47-verify-*` og gammel `Saved/StagedBuilds` fjernet (delte Btrfs-blokker, liten gevinst). d156-kandidaten ryddes når neste levering er installert. Arbeidskopier (fire, ingen nye): hovedkopi; `wt-bfix` = `claude/indoor-quiet-20261120` (utelyder inne, eier motoren først); `wt-jeep` = `claude/beam-figure-20261120`; `wt-look` = `claude/pkg-gate-20261120` (pakkekontroll og symboler, ingen motor).
