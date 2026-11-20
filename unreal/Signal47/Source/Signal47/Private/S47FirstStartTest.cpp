@@ -1,6 +1,7 @@
 #include "S47FreeformTest.h"
 #include "S47Main.h"
 #include "S47Freeform.h"
+#include "S47Happenings.h"
 #include "S47EastWing.h"
 #include "S47FieldRadio.h"
 #include "S47Flow.h"
@@ -100,6 +101,12 @@ void FS47FreeformTest::StepFirstStart(double Dt)
  {
   M->FieldRadio->Take();
   if(!Check(M->FieldRadio->Owned(),TEXT("the walkie is taken off the dresser")))return;
+  // NIGHT1-PACE-20261120: the first day's lessons wait for the first shift (none said while it runs) and follow s47.loop.Night1
+  {
+   bool bQuiet=true;for(const auto& B:FS47Happenings::FirstBeats())bQuiet&=!F.InTutorial()||!F.HasFinding(TEXT("night1-")+FString(B.Id).Replace(TEXT("n1_"),TEXT("")).Replace(TEXT("_"),TEXT("-")));
+   const bool bPaced=FS47Happenings::FirstBeats().ContainsByPredicate([](const FS47Happenings::FFirstBeat& B){return FString(B.Id).StartsWith(TEXT("n1_"));});
+   if(!Check(bQuiet&&bPaced==FS47Happenings::Night1On(),FString::Printf(TEXT("the paced first night is %s, and none of its lessons came during the first shift"),bPaced?TEXT("on"):TEXT("off"))))return;
+  }
   Finish(true,TEXT("First start: locked and dark station, keys in the mailbox with the letter, walkie and recorder on the hall dresser, lights put on by hand."));return;
  }
 }
