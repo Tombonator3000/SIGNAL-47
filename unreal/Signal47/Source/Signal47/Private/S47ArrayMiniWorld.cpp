@@ -351,6 +351,15 @@ namespace S47ArrayMiniWorldLocal
   // a part with its middle at a point of the photo, at the photo's own size times Scale, turned about Pivot (the photo's pixels)
   void Part(const FArmPart& A,const FVector2D& Mid,double Scale=1,double Turn=0,const FLinearColor& Tint=FLinearColor::White,const FVector2D* Pivot=nullptr) const
   {
+   if(Turn==0&&!Pivot)
+   {
+    // (not turned: only what the view holds of it, so nothing hangs out of the picture)
+    const FBox2D Full(Mid-FVector2D(A.W,A.H)*.5*Scale,Mid+FVector2D(A.W,A.H)*.5*Scale);
+    const FBox2D In(FVector2D::Max(Full.Min,V.Min),FVector2D::Min(Full.Max,V.Max));if(In.Max.X<=In.Min.X||In.Max.Y<=In.Min.Y)return;
+    const FVector2D F0=(In.Min-Full.Min)/Full.GetSize(),F1=(In.Max-Full.Min)/Full.GetSize();const FBox2f U=Uv(A);const FVector2f Us=U.Max-U.Min;
+    D.Quad(Lk.Parts,FBox2f(U.Min+FVector2f(float(F0.X),float(F0.Y))*Us,U.Min+FVector2f(float(F1.X),float(F1.Y))*Us),C(In.GetCenter()),In.GetSize()*.5*K,Tint);
+    return;
+   }
    const FVector2D M=C(Mid),Pv=Pivot?C(*Pivot):M;
    D.Quad(Lk.Parts,Uv(A),M,FVector2D(A.W,A.H)*.5*K*Scale,Tint,Turn,&Pv);
   }
@@ -363,7 +372,7 @@ namespace S47ArrayMiniWorldLocal
   {
    TArray<FVector2D> Q;for(int32 I=0;I<=N;++I){const double T=double(I)/N,U=1-T;Q.Add(A*(U*U*U)+B*(3*U*U*T)+C2*(3*U*T*T)+E*(T*T*T));}return Q;
   }
-  static FLinearColor Worn(int32 Wire,bool& bStripe){const FLinearColor B=FGame::ColourOf(Wire,bStripe);return FLinearColor(B.R*.70f+.035f,B.G*.70f+.03f,B.B*.66f+.02f);}
+  static FLinearColor Worn(int32 Wire,bool& bStripe){const FLinearColor B=FGame::ColourOf(Wire,bStripe);const float Grey=(B.R+B.G+B.B)/3.f;return FLinearColor(FMath::Lerp(B.R,Grey,.42f)*.6f+.06f,FMath::Lerp(B.G,Grey,.42f)*.6f+.05f,FMath::Lerp(B.B,Grey,.42f)*.55f+.03f);} // faded and dusty, as the photograph's own wires
   // an insulated wire along a path (the photo's pixels), Th thick: its shadow on the wall, its dark edge, its colour, the lamp's line along it, the stripe
   void Wire(const TArray<FVector2D>& Px,int32 Colour,double Th=17) const
   {
@@ -439,10 +448,11 @@ namespace S47ArrayMiniWorldLocal
    }
    // the retaining clip: a spring wire over the glass, or sprung off and hanging
    const bool bShut=St==0||St>=3;
-   const TArray<FVector2D> Bail=bShut?TArray<FVector2D>{FVector2D(Cx-63,300),FVector2D(Cx-61,160),FVector2D(Cx-44,122),FVector2D(Cx,110),FVector2D(Cx+44,122),FVector2D(Cx+61,160),FVector2D(Cx+63,300)}
-    :TArray<FVector2D>{FVector2D(Cx-63,300),FVector2D(Cx-52,362),FVector2D(Cx-24,388),FVector2D(Cx+24,388),FVector2D(Cx+52,362),FVector2D(Cx+63,300)};
+   TArray<FVector2D> Bail;
+   if(bShut){Bail.Add(FVector2D(Cx-63,300));Bail.Add(FVector2D(Cx-63,170));Bail.Append(FArmPhoto::Bez(FVector2D(Cx-63,170),FVector2D(Cx-63,96),FVector2D(Cx+63,96),FVector2D(Cx+63,170),18));Bail.Add(FVector2D(Cx+63,300));}
+   else Bail=FArmPhoto::Bez(FVector2D(Cx-63,300),FVector2D(Cx-58,410),FVector2D(Cx+58,410),FVector2D(Cx+63,300),18);
    const TArray<FVector2D> Q=Ph.Pts(Bail);
-   D.Path(Q,FLinearColor(0,0,0,.4f),2.6,FVector2D(1.5,2.5));D.Path(Q,FLinearColor(.34f,.33f,.3f),2.4);D.Path(Q,FLinearColor(.95f,.9f,.75f,.5f),.9,FVector2D(-.6,-.6));
+   D.Path(Q,FLinearColor(0,0,0,.4f),2.2,FVector2D(1.5,2.5));D.Path(Q,FLinearColor(.13f,.125f,.115f),1.9);D.Path(Q,FLinearColor(.95f,.9f,.75f,.3f),.7,FVector2D(-.5,-.5));
   }
   // live: the pilot lamp under the breaker
   const FVector2D Pilot=Ph.C(1250,411);
@@ -455,7 +465,7 @@ namespace S47ArrayMiniWorldLocal
   if(Gm.bHand)
   {
    const FVector2D At(Tr.Max.X+62,Tr.GetCenter().Y-6);
-   Ph.Glow(At+FVector2D(4,6),74,FLinearColor(0,0,0,.75f));
+   Ph.Glow(At+FVector2D(4,6),70,FLinearColor(0,0,0,.5f));
    Ph.OnCanvas(ArmPart_base,At,FVector2D(52,52),Ph.Lk.Hand);
    D.Brackets(FBox2D(At-FVector2D(58,58),At+FVector2D(58,58)),ArmAmber,2.5,14);
    D.Dymo(TEXT("IN YOUR HAND: TURN IT"),At.X,At.Y+64,11,FLinearColor(.5f,.05f,.03f,.97f),FLinearColor(1.f,.95f,.85f));
@@ -517,13 +527,14 @@ namespace S47ArrayMiniWorldLocal
   {
    // the old motor is out: the bare shaft in the dark, its key turned by the crank, and the slot the new motor's coupling has (chalked, straight up)
    Ph.Placed(ArmPart_motor_gone);
+   {const FVector2D A=Ph.C(350,580),B=Ph.C(526,766);D.Grad(A.X,A.Y,B.X,B.Y,FLinearColor(.004f,.004f,.004f,.9f),FLinearColor(.02f,.016f,.01f,.75f));} // deep in there, the lamp only reaches the floor of it
    const bool bAt=FMath::Min(Gm.Shaft,360.-Gm.Shaft)<=S47ArrayMini::KeyWindow;const FLinearColor Mark=bAt?ArmChalkGreen:ArmChalk;
    Ph.Part(ArmPart_shaft,Mid,1.15,FMath::DegreesToRadians(Gm.Shaft));
    Ph.Chalk({FVector2D(Mid.X-13,Mid.Y-98),FVector2D(Mid.X-13,Mid.Y-72)},Mark,3);Ph.Chalk({FVector2D(Mid.X+13,Mid.Y-98),FVector2D(Mid.X+13,Mid.Y-72)},Mark,3);
    const FVector2D Lb=Ph.C(Mid.X,Mid.Y-140);D.Text(TEXT("SLOT"),Lb.X,Lb.Y,13,Mark,1);
    if(bAt)Ph.Glow(Ph.C(Mid.X,Mid.Y-60),30,FLinearColor(.4f,1.f,.5f,.35f));
   }
-  else if(Gm.Phase==3)Ph.Placed(ArmPart_motor_new);
+  else if(Gm.Phase==3)Ph.Placed(ArmPart_motor_new,FLinearColor(1.f,.92f,.74f)); // the reconditioned one: fresh grey-green paint in the lamp's warm light
   else if(Tilt!=0)Ph.Part(ArmPart_motor_old,FVector2D(ArmPart_motor_old.Px+ArmPart_motor_old.W*.5,ArmPart_motor_old.Py+ArmPart_motor_old.H*.5),1.01,Tilt*.045);
   for(int32 I=0;I<4;++I)
   {
@@ -582,7 +593,7 @@ namespace S47ArrayMiniWorldLocal
   }
   // the flashlight's pool, a little unsteady in the hand, and the dust in its beam
   const double Breath=1.+.012*FMath::Sin(Lk.Time*13.)+.008*FMath::Sin(Lk.Time*31.+1.);
-  D.Vignette(Lk.Light,(Gm.Game==EGame::Peak?250.:200.)*Breath,(Gm.Game==EGame::Peak?760.:640.)*Breath,.93f);
+  D.Vignette(Lk.Light,(Gm.Game==EGame::Peak?250.:225.)*Breath,(Gm.Game==EGame::Peak?760.:640.)*Breath,.93f);
   for(int32 N=0;N<30;++N)
   {
    const double U=FMath::Frac(FMath::Sin(N*12.9898)*43758.5453),W=FMath::Frac(FMath::Sin(N*78.233)*12543.123);
@@ -635,7 +646,7 @@ public:
  static FVector2D Focus(S47ArrayMini::EGame G)
  {
   using S47ArrayMini::EGame;
-  return G==EGame::Fuse?FVector2D(430,170):G==EGame::Relay?FVector2D(470,210):G==EGame::Splice?FVector2D(470,330):G==EGame::Motor?FVector2D(360,250):FVector2D(450,225);
+  return G==EGame::Fuse?FVector2D(430,170):G==EGame::Relay?FVector2D(400,235):G==EGame::Splice?FVector2D(470,330):G==EGame::Motor?FVector2D(360,250):FVector2D(450,225);
  }
  void Flush(const TSharedPtr<S47ArrayMini::FGame>& G)
  {
