@@ -285,12 +285,39 @@ void FS47Ambience::SetSpace(const FString& InSpace)
 	// indoors the desert is barely there (Tom, 16 October): about -26 dB and only what comes
 	// through a wall, the low part of the wind; the crickets are gone. The cab and the photo
 	// lab are closed too.
-	const double Level = Space == TEXT("yard") ? 1 : Space == TEXT("room") ? 0.05 : 0.04;
-	const double Cut = Space == TEXT("yard") ? 9000 : Space == TEXT("room") ? 420 : 380;
+	double Level = 1, Cut = 9000;
+	Through(Space, Shut, Level, Cut);
 	Out->Gain.SetTargetAtTime(Level, Now, 0.8);
 	Lp->Frequency.SetTargetAtTime(Cut, Now, 0.5);
 	// the weather's own sounds in here (M5 critic 3): the shelter bus opens indoors and in the cab
-	if (Shelter.IsValid()) Shelter->Gain.SetTargetAtTime(Space == TEXT("yard") ? 0.0 : 1.0, Now, 0.8);
+	// (EASTWING-SOUND-20261120: and in the east wing by how far its doors are shut)
+	if (Shelter.IsValid()) Shelter->Gain.SetTargetAtTime(Space == TEXT("yard") ? Shut : 1.0, Now, 0.8);
+}
+
+void FS47Ambience::Through(const FString& InSpace, double InShut, double& Level, double& Cut)
+{
+	Level = InSpace == TEXT("yard") ? 1 : InSpace == TEXT("room") ? 0.05 : 0.04;
+	Cut = InSpace == TEXT("yard") ? 9000 : InSpace == TEXT("room") ? 420 : 380;
+	if (InSpace != TEXT("yard")) return;
+	// EASTWING-SOUND-20261120: in a building out in the yard, from the open air (0) to SARO's room behind its walls (1); the level
+	// and the cut-off both fall by ratio, so half shut is heard as half way (-13 dB, 1.9 kHz)
+	const double K = FMath::Clamp(FMath::IsFinite(InShut) ? InShut : 0.0, 0.0, 1.0);
+	Level = FMath::Pow(0.05, K); Cut = 9000 * FMath::Pow(420.0 / 9000.0, K);
+}
+
+void FS47Ambience::SetEnclosure(double InShut, double Tau)
+{
+	InShut = FMath::Clamp(FMath::IsFinite(InShut) ? InShut : 0.0, 0.0, 1.0);
+	if (FMath::Abs(InShut - Shut) < 0.01 && !(InShut != Shut && (InShut == 0 || InShut == 1))) return; // only a change worth hearing
+	Shut = InShut;
+	if (Space != TEXT("yard")) return; // indoors and in the cab the space's own values hold; back in the yard SetSpace reads Shut
+	FS47AudioContext::FBatch Batch(*Ctx);
+	const double Now = Ctx->CurrentTime();
+	double Level = 1, Cut = 9000;
+	Through(Space, Shut, Level, Cut);
+	Out->Gain.SetTargetAtTime(Level, Now, Tau);
+	Lp->Frequency.SetTargetAtTime(Cut, Now, Tau);
+	if (Shelter.IsValid()) Shelter->Gain.SetTargetAtTime(Shut, Now, Tau);
 }
 
 double FS47Ambience::ShelterStorm(double Storm, bool bCab)

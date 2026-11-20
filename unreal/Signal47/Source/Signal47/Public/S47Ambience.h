@@ -74,6 +74,12 @@ public:
 
 	/** Where the listener is: outside, indoors (muffled) or in the cab (under the engine). */
 	void SetSpace(const FString& InSpace);
+	/** EASTWING-SOUND-20261120: a building the listener stands in while the space is still the yard's (the east wing: its doors stand
+	 *  open or shut by degrees). Shut 0: the open air; 1: every door shut, the desert as through SARO's walls. Tau: the crossfade. */
+	void SetEnclosure(double Shut, double Tau = 0.35);
+	double Enclosure() const { return Shut; }
+	/** The desert's level and its low-pass for a space and an enclosure (pure; SetSpace and SetEnclosure go by it). */
+	static void Through(const FString& InSpace, double InShut, double& Level, double& Cut);
 	/** Every frame while a night runs. clock: the night's clock in seconds (it may run past 24 h). */
 	void Update(double Dt, const FVector& At, double Clock);
 	/** A recording far off in a random direction: panned, quiet and dull with distance. */
@@ -177,6 +183,7 @@ private:
 	struct FTimes { double Gust, Life, Poorwill, Coyote, Train, Truck, Birds, Mood, Bugs; } T;
 	double Mood = 0.7;
 	FString Space = TEXT("room");
+	double Shut = 0;
 
 	TSharedRef<FS47GainNode> Distant(const FVector& At, double D, double Gain, double Cut, TOptional<double> Bearing = {}, TSharedPtr<FS47AudioNode> Dest = nullptr);
 	TSharedRef<FS47GainNode> Echo(const TSharedPtr<FS47AudioNode>& Into, double Delay = 0.22, double FbGain = 0.35);

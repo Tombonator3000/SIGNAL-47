@@ -1,5 +1,6 @@
 #include "S47EastWing.h"
 #include "S47EastWingProps.h"
+#include "S47EastWingSound.h"
 #include "S47Main.h"
 #include "S47Freeform.h"
 #include "S47FreeformTest.h"
@@ -90,6 +91,15 @@ FS47EastWing::FS47EastWing(US47Main* InM):M(InM)
  Tick=FTSTicker::GetCoreTicker().AddTicker(FTickerDelegate::CreateLambda([this](float Dt){return Step(Dt);}));
 }
 FS47EastWing::~FS47EastWing(){FTSTicker::GetCoreTicker().RemoveTicker(Tick);}
+
+int32 FS47EastWing::RoomAt(double X,double Z)
+{
+ // each room with half the wall round it, so a threshold belongs to a room; the outer walls whole (the doorway's own depth is indoors)
+ if(X<X0||X>X1||Z<Z0||Z>Z1)return -1;
+ for(int32 I=0;I<4;++I){const FBox2D R=Room(I).ExpandBy(T+.01);if(R.IsInside(FVector2D(X,Z)))return I;}
+ return -1;
+}
+int32 FS47EastWing::RoomOfPlayer() const{return bBuilt&&bShown&&M&&M->Player?RoomAt(M->Player->Pos.X,M->Player->Pos.Z):-1;}
 
 FBox2D FS47EastWing::Room(int32 I)
 {
@@ -248,7 +258,7 @@ void FS47EastWing::UseLeaf(int32 Index)
  // FIX-20261110: locked with the rest of the station until the keys are out of the mailbox (closing is never refused).
  if(!LeafOpen[Index]&&M->Freeform&&M->Freeform->RefuseLocked(Index==0?TEXT("eastwing:personnel-door"):TEXT("eastwing:service-door")))return;
  LeafOpen[Index]=!LeafOpen[Index];
- if(M->Audio)M->Audio->Play(TEXT("door_metal"),.45f,S47Three::ToUE(Index==0?FVector(21.3,1,5.5):FVector(38.6,1,1.2)));
+ // (EASTWING-SOUND-20261120: its sound is FS47EastWingSound's, by the leaf as it moves: opening and shutting told apart)
 }
 bool FS47EastWing::LeafControls()
 {
@@ -701,8 +711,9 @@ bool FS47EastWing::Step(float Dt)
     LabMoodAmount=FMath::FInterpConstantTo(LabMoodAmount,bWant?1.f:0.f,Dt,.5f);
    }
    const float Mood=LabMoodAmount;
+   TubeKNow.SetNumZeroed(Tubes.Num());
    for(int32 I=0;I<Tubes.Num();++I)if(URectLightComponent* L=Tubes[I].Get())
-   {const float K=TubeFlicker[I].Apply(Now,CvTubesTest.GetValueOnGameThread()!=0&&Shown?1.f:TubeTarget(Shown,Free,Powered,TubeGarage.IsValidIndex(I)&&TubeGarage[I]),uint32(I+11)); /* PLAYTEST-20261115: the garage's own switch */if(I==0)LabTubeK=Shown?K:0.f;
+   {const float K=TubeFlicker[I].Apply(Now,CvTubesTest.GetValueOnGameThread()!=0&&Shown?1.f:TubeTarget(Shown,Free,Powered,TubeGarage.IsValidIndex(I)&&TubeGarage[I]),uint32(I+11)); /* PLAYTEST-20261115: the garage's own switch */if(I==0)LabTubeK=Shown?K:0.f;if(TubeKNow.IsValidIndex(I))TubeKNow[I]=K;
     // FOG6: the lab's two tubes drawn lower in the mood; K itself, and with it the beam, the diffusers and the sums, as before
     const float Drawn=I<2&&Mood>0.f?FMath::Lerp(1.f,FMath::Clamp((I==0?CvLabMoodTubeA:CvLabMoodTubeB).GetValueOnGameThread(),0.f,1.f),Mood):1.f;
     L->SetIntensity(TubeLumens[I]*K*Drawn);L->SetVisibility(Shown&&K*Drawn>1e-4f);Sum+=K;++N;
@@ -712,6 +723,16 @@ bool FS47EastWing::Step(float Dt)
     if(Step>=0.f&&!FMath::IsNearlyEqual(L->VolumetricScatteringIntensity,Want))L->SetVolumetricScatteringIntensity(Want);
     // (FOG6: in the mood the lab tubes do not light the air, only the beam does; given back as Unreal's 1 after)
     else if(Step<0.f&&I<2){const bool bHold=Mood>0.f;if(bHold&&L->VolumetricScatteringIntensity!=0.f){L->SetVolumetricScatteringIntensity(0.f);bMoodScatter=true;}else if(!bHold&&bMoodScatter&&I==1){for(int32 J=0;J<2;++J)if(URectLightComponent* Tb=Tubes.IsValidIndex(J)?Tubes[J].Get():nullptr)Tb->SetVolumetricScatteringIntensity(1.f);bMoodScatter=false;}}}
+   // EASTWING-SOUND-20261120: the wing as it sounds from where the player stands (each tube's hum at its K)
+   if(M->Audio)
+   {
+    if(!Sound)Sound=MakeUnique<FS47EastWingSound>();
+    FS47EastWingSound::FIn In;In.bShown=Shown&&M->Mode==US47Main::EMode::Play;In.bPowered=Powered;In.Now=Now;In.Leaf[0]=LeafAmount[0];In.Leaf[1]=LeafAmount[1];In.Door=DoorOpen;
+    In.Room=RoomOfPlayer();if(M->Player)In.Eye=M->Player->Pos+FVector(0,1.6,0);
+    {const double Hour=Free&&M->Freeform?FMath::Fmod(M->Freeform->Clock(),86400.)/3600.:12.;In.bNight=Free&&(Hour>=20.||Hour<6.);}
+    In.TubeK=TubeKNow;for(const auto& Tb:Tubes)In.TubeAt.Add(Tb.IsValid()?S47Three::ToThree(Tb->GetComponentLocation()):FVector::ZeroVector);
+    Sound->Step(M->Audio,In);
+   }
    if(USpotLightComponent* B=LabBeam.Get())
    {
     // ATMOS2: the lab beam follows the first tube (the lab's own switch and power), when asked for
@@ -984,6 +1005,12 @@ bool FS47EastWing::SelfTest(TArray<FString>& Lines)
   Good&=Ok;
  }
  Good&=FS47EastWingProps::SelfTest(Lines);
+ // EASTWING-SOUND-20261120: rooms by where one stands, and the wing's sound (its own checks)
+ {
+  const bool Ok=RoomAt(23.,0.)==0&&RoomAt(28.5,-2.)==1&&RoomAt(28.5,3.)==2&&RoomAt(35.,0.)==3&&RoomAt(21.8,5.4)==0&&RoomAt(35.4,5.45)==3&&RoomAt(21.8,5.9)==-1&&RoomAt(10.,0.)==-1&&RoomAt(39.,0.)==-1;
+  Good&=Ok;Lines.Add(FString::Printf(TEXT("%s / East wing: a point is in its room, the thresholds with it; the yard is no room"),Ok?TEXT("PASS"):TEXT("FAIL")));
+ }
+ Good&=FS47EastWingSound::SelfTest(Lines);
  return Good;
 }
 
