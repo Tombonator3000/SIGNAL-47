@@ -1834,7 +1834,7 @@ void FS47FreeformDirector::Step(double Dt)
    {
     // A fault is only applied after a real native actor reaches the physical cabinet.
     // Presence plus a fault is a lead, not proof of intent or origin.
-    bControlled=true;M->Freeform->Field->TriggerServiceFault(false,M->Freeform->Field->ServiceDishId());Changed();
+    bControlled=true;M->Freeform->Field->SabotageDish(M->Freeform->Field->ServiceDishId());Changed(); // ARRAY-WORK-20261120: it leaves its marks
    }
    if(Event==TEXT("service_presence")&&Stage==1&&I.State==FS47RoswellBrain::EState::Contact&&!(M->World&&M->World->bDriving))
    {const FString Why=TEXT("Something in the service yard got to me. I do not remember coming inside.");Finish(false);if(M->Night&&M->Night->Glimpses)M->Night->Glimpses->DevClear();M->Freeform->Recover(Why);return;}
@@ -2092,7 +2092,7 @@ int32 FS47FreeformDirector::StrangeBase(const FString& G)
  static const TPair<const TCHAR*,int32> Table[]={
   {TEXT("sky"),14},{TEXT("marks"),12},{TEXT("prints"),12},{TEXT("scorch"),14},{TEXT("cattle"),16},{TEXT("bigmark"),28},{TEXT("bigglow"),35},
   {TEXT("shade"),20},{TEXT("shadow"),22},{TEXT("tallfigure"),26},{TEXT("crawler"),24},{TEXT("nordic"),28},{TEXT("cosmic"),30},
-  {TEXT("roswell"),24},{TEXT("pale"),30},{TEXT("tall"),32},{TEXT("aftermath"),24},{TEXT("cowlift"),34},{TEXT("strike"),18},{TEXT("fulgurite"),12},{TEXT("place"),FS47Places::PlacePhotoPay}}; // (STRIKE-FIELD-20261116: Tafoya Flat)
+  {TEXT("roswell"),24},{TEXT("pale"),30},{TEXT("tall"),32},{TEXT("aftermath"),24},{TEXT("cowlift"),34},{TEXT("strike"),18},{TEXT("fulgurite"),12},{TEXT("place"),FS47Places::PlacePhotoPay},{TEXT("sabotage"),14}}; // (STRIKE-FIELD-20261116: Tafoya Flat; ARRAY-WORK-20261120: a forced cabinet, as a scorched ring pays)
  for(const auto& T:Table)if(G==T.Key)return T.Value;
  return 0;
 }
@@ -2107,7 +2107,7 @@ namespace
    {TEXT("nordic"),TEXT("still figure")},{TEXT("cosmic"),TEXT("lit figure")},{TEXT("tallfigure"),TEXT("tall figure")},{TEXT("shadow"),TEXT("shadow figure")},
    {TEXT("crawler"),TEXT("low shape on four legs")},{TEXT("shade"),TEXT("figure on the height")},{TEXT("cattle"),TEXT("dead cow")},{TEXT("scorch"),TEXT("scorched ring")},
    {TEXT("prints"),TEXT("prints on the shoulder")},{TEXT("cowlift"),TEXT("cow in the light")},{TEXT("bigglow"),TEXT("big light")},{TEXT("bigmark"),TEXT("big night marks")},
-   {TEXT("strike"),TEXT("lightning on the flat")},{TEXT("fulgurite"),TEXT("fused sand on the flat")},{TEXT("place"),TEXT("the place the slip pointed at")}};
+   {TEXT("strike"),TEXT("lightning on the flat")},{TEXT("fulgurite"),TEXT("fused sand on the flat")},{TEXT("place"),TEXT("the place the slip pointed at")},{TEXT("sabotage"),TEXT("forced service cabinet")}};
   for(const auto& N:Names)if(G==N.Key)return N.Value;
   return G;
  }
@@ -2391,6 +2391,12 @@ void FS47FreeformDirector::TagPhoto(FS47AlbumShot& Shot)
    if(M->Freeform->FieldPaidFor(FS47Places::PlacePhotoRef(Id),TEXT("photo"))||Claims.ContainsByPredicate([&Id,NightNo](const FPhotoClaim& C){return C.Id!=FS47Places::PlaceClaimKey(NightNo,Id)&&FS47Places::PlaceOfClaim(C.Id)==Id;}))continue;
    FBox Box(ForceInit);TArray<const UPrimitiveComponent*> Parts;const FS47Places::FDef* D=FS47Places::Def(Id);
    if(D&&M->Freeform->Places->PhotoBody(Id,Box,Parts))Boxed(TEXT("place"),D->Title,Box,Parts,false,TEXT(".")+Id);
+  }
+  // ARRAY-WORK-20261120: a sabotaged dish's trace at its cabinet (the forced hatch, a cut cable, prints at its foot): one claim a dish a night
+  if(M->Freeform->Field)
+  {
+   FBox Box(ForceInit);TArray<const UPrimitiveComponent*> Parts;FString Dish;
+   if(M->Freeform->Field->SabotagePhotoBody(Box,Parts,Dish))Boxed(TEXT("sabotage"),FString::Printf(TEXT("forced service cabinet at %s"),*Dish),Box,Parts,false,TEXT(".")+Dish.Replace(TEXT("-"),TEXT("")));
   }
   // The marks a landing left at a place (the pressed ground, the scorch): one group a night and place.
   if(M->Freeform->FarmSite)
