@@ -1,4 +1,6 @@
 #include "S47Audio.h"
+#include "S47ArrayWork.h"
+#include "S47FreeformWorld.h"
 #include "S47Freeform.h"
 #include "S47GearFlicker.h"
 #include "S47FreeformDirector.h"
@@ -197,7 +199,7 @@ TArray<FString> FS47FreeformSession::TerminalLines(int32 Screen)const
  if(Screen==0)
  {
   int32 Remote=0;for(int32 I=0;I<M->Web->DishCount();++I)if(M->Web->DishRemoteAvailable(I))++Remote;
-  L={TEXT("SARO ARRAY / STATUS"),FString::Printf(TEXT("REMOTE %02d / %02d"),Remote,M->Web->DishCount()),!bPowerFault?TEXT("FEEDER / SUPPLY NORMAL"):HasPower()?TEXT("FEEDER FAULT / ON GENERATOR"):TEXT("SUPPLY LOST / NO POWER"),Field&&Field->HasArrayFault()?Field->ServiceDishId()+TEXT(" / NEEDS REPAIR"):TEXT("ARRAY / NO FAULT"),MaintenanceLine(),TEXT("REPAIRS: MOVEMENT TEST FIRST")};if(!PageLine.IsEmpty())L.Add(PageLine); // D45-20261110: the open faults and the next one, from across the room
+  L={TEXT("SARO ARRAY / STATUS"),FString::Printf(TEXT("REMOTE %02d / %02d"),Remote,M->Web->DishCount()),!bPowerFault?TEXT("FEEDER / SUPPLY NORMAL"):HasPower()?TEXT("FEEDER FAULT / ON GENERATOR"):TEXT("SUPPLY LOST / NO POWER"),Field&&Field->AlarmLive()?(int64(FPlatformTime::Seconds()*2.)%2==0?TEXT("ALARM / ")+Field->AlarmDishes().Last()+TEXT(" STOPPED"):FString(TEXT(" "))):Field&&Field->HasArrayFault()?Field->ServiceDishId()+TEXT(" / NEEDS REPAIR"):TEXT("ARRAY / NO FAULT"),MaintenanceLine(),TEXT("REPAIRS: MOVEMENT TEST FIRST")};if(!PageLine.IsEmpty())L.Add(PageLine); // D45-20261110: the open faults and the next one, from across the room
  }
  else if(Screen==1)
  {

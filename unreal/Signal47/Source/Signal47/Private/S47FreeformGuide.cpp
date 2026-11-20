@@ -1,4 +1,6 @@
 #include "S47Freeform.h"
+#include "S47ArrayWork.h"
+#include "S47FreeformWorld.h"
 #include "S47FreeformTerminal.h"
 #include "S47FreeformWorld.h"
 #include "S47Main.h"
@@ -38,7 +40,9 @@ FString FS47FreeformSession::ServiceObjective()const
 {
  if(ServiceGuide!=1||!Field)return FString();
  const int32 S=Field->ServiceStage();
- const auto At=[this](const TCHAR* Text){FString Result=FString(Text).Replace(TEXT("S-03"),*Field->ServiceDishId());return Field->ServiceDishId()==TEXT("S-03")?Result:Result.Replace(TEXT("CABLE JUNCTION"),TEXT("AZ / EL DRIVE"));};
+ // ARRAY-WORK-20261120: a fault of the new kinds takes the part it shows at the dish, not always a relay
+ const bool bKind=Field->HasArrayFault()&&Field->ServiceFaultKind()!=S47ArrayWork::EFault::None;
+ const auto At=[this,bKind](const TCHAR* Text){FString Result=FString(Text).Replace(TEXT("S-03"),*Field->ServiceDishId());if(bKind)Result=Result.Replace(TEXT("SEAT THE COMPATIBLE REPLACEMENT RELAY"),TEXT("FIT THE PART THE FAULT SHOWS")).Replace(TEXT("RELAY HATCH"),TEXT("HATCH"));return Field->ServiceDishId()==TEXT("S-03")?Result:Result.Replace(TEXT("CABLE JUNCTION"),TEXT("AZ / EL DRIVE"));};
  if(S==1)return At(TEXT("S-03 CABLE JUNCTION / LOCAL BOX: SWITCH TO LOCAL AND OPEN THE RELAY HATCH"));
  if(bGuideSupply&&Field->ServiceSupplyDeliveries()<=GuideSupplyBaseline)
  {
@@ -56,7 +60,8 @@ FString FS47FreeformSession::ServiceObjective()const
   }
  }
  if(Field->BenchBusy())return TEXT("EAST WING CALIBRATION BENCH: WAIT FOR THE AUTOMATIC CONTROLLER TEST; THE RESULT AND HARVESTED RELAY ARE RETAINED");
- if(S>=2&&S<=4&&Field->InventoryCount(TEXT("relay"))<=0)
+ if(bKind&&S==4&&Field->InventoryCount(Field->ServicePart())<=0)return FString::Printf(TEXT("PARTS: %s NEEDS A %s AND YOUR POUCH HAS NONE / CALICHE SELLS THEM, UNPACK AT GARAGE RECEIVING"),*Field->ServiceDishId(),*FS47FreeformWorld::SupplyTitle(Field->ServicePart()).ToUpper());
+ if(!bKind&&S>=2&&S<=4&&Field->InventoryCount(TEXT("relay"))<=0)
   return Field->InventoryCount(TEXT("donor"))>0?TEXT("EAST WING CALIBRATION BENCH: TEST THE DONOR AND HARVEST ITS COMPATIBLE RELAY"):TEXT("PARTS STORAGE: CHECK RELAY STOCK; ENTER CALICHE'S STORE AND BUY A REPLACEMENT AT THE COUNTER IF EMPTY");
  switch(S)
  {
