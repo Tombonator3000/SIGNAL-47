@@ -123,6 +123,57 @@ namespace
 		return Out;
 	}
 
+	// What the baked ground meshes cover (SM_FF_Ground_Road is the g873 grid, S47RoadTerrain GX/GZ: road x -3000..2300,
+	// z -2700..4400; SARO's ring lies inside it) and the widest band the edge is faded over. The open land's fence stands 50 m
+	// further in (S47OpenLand::Rim*).
+	const FBox2D ReliefKeep(FVector2D(-3000, -2700), FVector2D(2300, 4400));
+	constexpr double ReliefFeatherMaxM = 300;
+	constexpr double ReliefEdgeSlopeMax = 1.6;   // rise over run anywhere in the table once its edge is faded (the old edge: 53 m in one cell)
+
+	/** Off is 0 past the table, so a table live to its edge is a cliff in the floor there (53 m on the east side of the first one).
+	 *  Each side is brought down to 0 by a smoothstep over the band between the table's edge and Keep, at most MaxBand wide. Keep is
+	 *  what the baked meshes stand on and stays the same to the bit; a side whose edge lies inside Keep is left as it is.
+	 *  Returns the cells changed; the four widths go to Widths (west, east, south, north). */
+	int32 FeatherReliefEdge(FReliefTable& T, const FBox2D& Keep, double MaxBand, double Widths[4])
+	{
+		const double Cell = 1 / T.InvCell;
+		const double X0 = T.OriginX, X1 = T.OriginX + (T.Width - 1) * Cell, Z0 = T.OriginZ, Z1 = T.OriginZ + (T.Height - 1) * Cell;
+		const auto Band = [MaxBand](double Outer, double Inner) { return FMath::Clamp(Inner - Outer, 0., MaxBand); };
+		Widths[0] = Band(X0, Keep.Min.X); Widths[1] = Band(Keep.Max.X, X1); Widths[2] = Band(Z0, Keep.Min.Y); Widths[3] = Band(Keep.Max.Y, Z1);
+		const auto Ramp = [](double In, double Width) { return Width > 0 ? FMath::SmoothStep(0., 1., In / Width) : 1.; };
+		TArray<double> Wx, Wz;
+		Wx.SetNumUninitialized(T.Width); Wz.SetNumUninitialized(T.Height);
+		for (int32 I = 0; I < T.Width; ++I) { const double X = X0 + I * Cell; Wx[I] = Ramp(X - X0, Widths[0]) * Ramp(X1 - X, Widths[1]); }
+		for (int32 J = 0; J < T.Height; ++J) { const double Z = Z0 + J * Cell; Wz[J] = Ramp(Z - Z0, Widths[2]) * Ramp(Z1 - Z, Widths[3]); }
+		int32 Changed = 0;
+		for (int32 J = 0; J < T.Height; ++J) for (int32 I = 0; I < T.Width; ++I)
+		{
+			const double K = Wz[J] * Wx[I];
+			if (K >= 1) continue;
+			int16& V = T.Cells[J * T.Width + I];
+			const int16 Faded = int16(FMath::RoundToInt(V * K));
+			Changed += Faded != V;
+			V = Faded;
+		}
+		return Changed;
+	}
+
+	/** The largest of the four sides' values and the steepest rise over run between neighbouring cells, in metres. */
+	void MeasureReliefEdge(const FReliefTable& T, double& OutEdge, double& OutSlope)
+	{
+		int32 Edge = 0, Step = 0;
+		for (int32 I = 0; I < T.Width; ++I) Edge = FMath::Max3(Edge, FMath::Abs(int32(T.Cells[I])), FMath::Abs(int32(T.Cells[(T.Height - 1) * T.Width + I])));
+		for (int32 J = 0; J < T.Height; ++J) Edge = FMath::Max3(Edge, FMath::Abs(int32(T.Cells[J * T.Width])), FMath::Abs(int32(T.Cells[J * T.Width + T.Width - 1])));
+		for (int32 J = 0; J < T.Height; ++J) for (int32 I = 0; I < T.Width; ++I)
+		{
+			const int32 V = T.Cells[J * T.Width + I];
+			if (I + 1 < T.Width) Step = FMath::Max(Step, FMath::Abs(int32(T.Cells[J * T.Width + I + 1]) - V));
+			if (J + 1 < T.Height) Step = FMath::Max(Step, FMath::Abs(int32(T.Cells[(J + 1) * T.Width + I]) - V));
+		}
+		OutEdge = Edge * T.ScaleM;
+		OutSlope = Step * T.ScaleM * T.InvCell;
+	}
+
 	/** Every check the two files must pass. Out is left invalid unless all of them hold. */
 	bool ParseReliefTable(const FString& Json, const TArray<uint8>& Bytes, FReliefTable& Out, FString& Why)
 	{
@@ -158,11 +209,14 @@ namespace
 		// The land's whole roll is tens of metres; anything like this is a wrong scale or the wrong file.
 		if (Largest * ScaleM > 120) { Why = FString::Printf(TEXT("relief.bin reaches %.1f m"), Largest * ScaleM); return false; }
 		T.OriginX = OriginX; T.OriginZ = OriginZ; T.InvCell = 1 / CellM; T.ScaleM = ScaleM; T.Width = int32(W); T.Height = int32(H); T.bValid = true;
-		// Off is 0 outside, so a live edge would be a cliff in the floor. Worth a line; not a reason to go flat.
-		int32 Edge = 0;
-		for (int32 I = 0; I < T.Width; ++I) Edge = FMath::Max3(Edge, FMath::Abs(int32(T.Cells[I])), FMath::Abs(int32(T.Cells[(T.Height - 1) * T.Width + I])));
-		for (int32 J = 0; J < T.Height; ++J) Edge = FMath::Max3(Edge, FMath::Abs(int32(T.Cells[J * T.Width])), FMath::Abs(int32(T.Cells[J * T.Width + T.Width - 1])));
-		if (Edge > 0) UE_LOG(LogS47Relief, Warning, TEXT("S47: relief table is not 0 at its edge (%.3f m): the floor steps there"), Edge * ScaleM);
+		// Off is 0 outside, so a live edge would be a cliff in the floor: faded out past the meshes, after the checksums (they are
+		// of the file as written). What is left is worth a line; not a reason to go flat.
+		double Widths[4] = { 0, 0, 0, 0 };
+		if (const int32 Faded = FeatherReliefEdge(T, ReliefKeep, ReliefFeatherMaxM, Widths))
+			UE_LOG(LogS47Relief, Display, TEXT("S47: relief table faded to 0 at its edge over %.0f/%.0f/%.0f/%.0f m (west/east/south/north), outside the ground meshes: %d cells"), Widths[0], Widths[1], Widths[2], Widths[3], Faded);
+		double Edge = 0, Slope = 0;
+		MeasureReliefEdge(T, Edge, Slope);
+		if (Edge > 0) UE_LOG(LogS47Relief, Warning, TEXT("S47: relief table is not 0 at its edge (%.3f m): the floor steps there"), Edge);
 		Out = MoveTemp(T);
 		return true;
 	}
@@ -437,6 +491,40 @@ namespace S47Relief
 			}
 		}
 
+		{
+			// The edge: a table 40 m high everywhere, 390 m square in 10 m cells, round a kept box 50 m in from the west and east
+			// and 60 m from the south and north. It comes down to 0 at its edge, smoothly, and not a step changes inside the box.
+			FReliefTable Tall;
+			Tall.Width = 40; Tall.Height = 40; Tall.OriginX = 0; Tall.OriginZ = 0; Tall.InvCell = .1; Tall.ScaleM = .002; Tall.bValid = true;
+			Tall.Cells.Init(int16(20000), Tall.Width * Tall.Height);
+			const FBox2D Kept(FVector2D(50, 60), FVector2D(340, 330));
+			double Widths[4] = { 0, 0, 0, 0 };
+			const int32 Faded = FeatherReliefEdge(Tall, Kept, ReliefFeatherMaxM, Widths);
+			double Edge = 0, Slope = 0;
+			MeasureReliefEdge(Tall, Edge, Slope);
+			int32 Moved = 0;
+			for (int32 J = 0; J < Tall.Height; ++J) for (int32 I = 0; I < Tall.Width; ++I)
+				if (Kept.IsInside(FVector2D(I * 10., J * 10.))) Moved += Tall.Cells[J * Tall.Width + I] != 20000;
+			Check(Faded > 0 && Edge < .05 && Widths[0] == 50 && Widths[1] == 50 && Widths[2] == 60 && Widths[3] == 60,
+				FString::Printf(TEXT("edge: a table 40 m high at its edge is faded to %.3f m there over 50/50/60/60 m (%.0f/%.0f/%.0f/%.0f, %d cells)"), Edge, Widths[0], Widths[1], Widths[2], Widths[3], Faded));
+			Check(Moved == 0, FString::Printf(TEXT("edge: nothing inside the kept box changes (%d cells do)"), Moved));
+			// smoothstep over 50 m: at most 1.5 x 40 / 50 = 1.2, cell to cell a little less
+			Check(Slope < 1.25, FString::Printf(TEXT("edge: the fade is a slope, not a step (steepest %.3f rise over run)"), Slope));
+			double Worst = 0, Before = SampleTable(Tall, -5, 200);
+			for (double X = -4.75; X <= 400; X += .25) { const double Now = SampleTable(Tall, X, 200); Worst = FMath::Max(Worst, FMath::Abs(Now - Before)); Before = Now; }
+			Check(Worst < .35, FString::Printf(TEXT("edge: across both edges and off the table, a quarter of a metre at a time, nothing steps (largest %.3f m)"), Worst));
+			// A table that ends inside what is kept is left alone (its edge stays a step, and the load says so).
+			FReliefTable Inside = Tall;
+			Inside.Cells.Init(int16(20000), Inside.Width * Inside.Height);
+			const int32 None = FeatherReliefEdge(Inside, FBox2D(FVector2D(-100, -100), FVector2D(500, 500)), ReliefFeatherMaxM, Widths);
+			Check(None == 0 && Widths[0] + Widths[1] + Widths[2] + Widths[3] == 0, TEXT("edge: a table inside the kept box is not touched"));
+			// The band is at most ReliefFeatherMaxM wide, so a side far past the box keeps its land up to there.
+			FReliefTable Wide = Tall;
+			Wide.Cells.Init(int16(20000), Wide.Width * Wide.Height);
+			FeatherReliefEdge(Wide, Kept, 30, Widths);
+			Check(Widths[0] == 30 && Wide.Cells[20 * 40 + 3] == 20000 && Wide.Cells[20 * 40 + 2] < 20000 && Wide.Cells[20 * 40] == 0, TEXT("edge: the band is no wider than asked for"));
+		}
+
 		ReliefTable = MoveTemp(Saved); bReliefActive = bSavedActive; bReliefLoaded = bSavedLoaded;
 
 		// The foot, on a made-up table too: 2 x 2 cells of 10 m, under the ground at one side and 8 m over it at the other.
@@ -480,6 +568,13 @@ namespace S47Relief
 			const bool bZones = Ready() ? CheckZones(Zones) : false;
 			Lines.Append(Zones);
 			Check(bZones, TEXT("the installed table passes its checks and is 0 where nothing follows it"));
+			if (ReliefTable.bValid)
+			{
+				double Edge = 0, Slope = 0;
+				MeasureReliefEdge(ReliefTable, Edge, Slope);
+				Check(Edge < .05, FString::Printf(TEXT("the installed table is 0 at its edge (%.3f m), so the floor does not step where it ends"), Edge));
+				Check(Slope < ReliefEdgeSlopeMax, FString::Printf(TEXT("the installed table has no cliff: steepest %.3f rise over run between cells (limit %.1f)"), Slope, ReliefEdgeSlopeMax));
+			}
 		}
 		else Lines.Add(TEXT("skip relief: no table installed, zones not read"));
 		return bOk;
