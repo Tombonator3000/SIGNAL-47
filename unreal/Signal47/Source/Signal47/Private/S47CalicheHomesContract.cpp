@@ -636,7 +636,7 @@ void AS47Web::BeginCalicheHomesContract()
  const bool Safe=(UserDir.StartsWith(TEXT("/tmp/"))||UserDir.StartsWith(TEXT("/var/tmp/")))&&FPaths::IsUnderDirectory(FPaths::ConvertRelativePathToFull(FPaths::ProjectSavedDir()),UserDir);
  bool Conflicting=FParse::Param(FCommandLine::Get(),TEXT("S47Title"));FString Value;
  for(const TCHAR* Key:{TEXT("S47Case="),TEXT("S47EveningRoute="),TEXT("S47Drive="),TEXT("S47Walk="),TEXT("S47WalkFrom="),TEXT("S47Face=")})Conflicting|=FParse::Value(FCommandLine::Get(),Key,Value);
- for(const TCHAR* Flag:{TEXT("S47MotelV2Route"),TEXT("S47GetOut"),TEXT("S47EveningEntrance"),TEXT("S47SaroParking"),TEXT("S47NightSequenceContract"),TEXT("S47T01DriveContract"),TEXT("S47SmokeTest")})Conflicting|=FParse::Param(FCommandLine::Get(),Flag);
+ for(const TCHAR* Flag:{TEXT("S47MotelV2RouteTest"),TEXT("S47GetOut"),TEXT("S47EveningEntrance"),TEXT("S47SaroParking"),TEXT("S47NightSequenceContract"),TEXT("S47T01DriveContract"),TEXT("S47SmokeTest")})Conflicting|=FParse::Param(FCommandLine::Get(),Flag);
  if(!Safe||Conflicting||!FParse::Value(FCommandLine::Get(),TEXT("S47Evening="),Evening)||Evening!=TEXT("commute"))
  {UE_LOG(LogS47HomesContract,Error,TEXT("S47: Caliche homes contract FAIL requires isolated /tmp UserDir, -S47Evening=commute, case0 and no competing route driver"));FPlatformMisc::RequestExitWithStatus(false,1);return;}
  const auto S=MakeShared<FControl>();S->Web=this;S->Fallback=Fallback;S->Root=FPaths::ProjectSavedDir()/(Fallback?TEXT("CalicheHomesContractFallback"):TEXT("CalicheHomesContract"))/FGuid::NewGuid().ToString(EGuidFormats::Digits);

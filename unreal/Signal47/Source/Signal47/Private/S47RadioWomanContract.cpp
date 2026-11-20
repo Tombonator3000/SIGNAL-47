@@ -489,7 +489,7 @@ void S47BeginRadioWomanContract(AS47Web* Web)
  if(FParse::Param(FCommandLine::Get(),TEXT("S47RadioWomanConversation"))){S47BeginRadioWomanConversationContract(Web);return;}
  if(!FParse::Param(FCommandLine::Get(),TEXT("S47RadioWomanContract")))return;
  FString UserDir,Evening;FParse::Value(FCommandLine::Get(),TEXT("UserDir="),UserDir);
- bool Conflict=false;for(const TCHAR* P:{TEXT("S47ProductionViews"),TEXT("S47FarmAccessContract"),TEXT("S47CalicheHomesContract"),TEXT("S47MotelV2Route"),TEXT("S47Title"),TEXT("S47SmokeTest"),TEXT("S47HorrorArrival"),TEXT("S47HorrorContract")})Conflict|=FParse::Param(FCommandLine::Get(),P);
+ bool Conflict=false;for(const TCHAR* P:{TEXT("S47ProductionViews"),TEXT("S47FarmAccessContract"),TEXT("S47CalicheHomesContract"),TEXT("S47MotelV2RouteTest"),TEXT("S47Title"),TEXT("S47SmokeTest"),TEXT("S47HorrorArrival"),TEXT("S47HorrorContract")})Conflict|=FParse::Param(FCommandLine::Get(),P);
  const bool Fallback=FParse::Param(FCommandLine::Get(),TEXT("S47RadioWomanContractFallback"));
  if(Conflict||UserDir.Contains(TEXT(".."))||!(UserDir.StartsWith(TEXT("/tmp/"))||UserDir.StartsWith(TEXT("/var/tmp/")))||!FParse::Value(FCommandLine::Get(),TEXT("S47Evening="),Evening)||Evening!=TEXT("commute")||(Fallback&&!FParse::Param(FCommandLine::Get(),TEXT("S47RadioWomanOff"))))
  {UE_LOG(LogS47RadioWomanContract,Error,TEXT("S47: RadioWoman contract FAIL requires isolated /tmp profile, commute, no competing driver; fallback requires explicit Off"));FPlatformMisc::RequestExitWithStatus(false,1);return;}
