@@ -7765,7 +7765,7 @@ bool FS47FreeformSession::SelfTest(TArray<FString>& Lines)
   FS47FreeformSession Gone(nullptr);Gone.Begin(nullptr);Gone.TestLiveRules();Gone.TestAdvance(86400+17*3600.);
   const double Safe=Gone.Clock();Gone.Work.Last().Stage=EJobStage::Pointed;Gone.TakenAway(5*3600.);const FString Cost=Gone.TakenCosts(Safe);
   const auto* LostCase=Gone.CaseFile().Get(FS47FreeformCases::LostLine);
-  Check(LostCase&&LostCase->bOpen&&Cost.Contains(TEXT("half rate"))&&Gone.Work.Last().Stage==EJobStage::New&&Gone.Work.Last().bDocked&&Gone.JobPay(Gone.Work.Last())==5,TEXT("Taken: the case opens, today's cards go in at half rate, and a pointed array has to be pointed again"));
+  Check(LostCase&&LostCase->bOpen&&Cost.Contains(TEXT("half rate"))&&Gone.Work.Last().Stage==EJobStage::New&&Gone.Work.Last().bDocked&&Gone.JobPay(Gone.Work.Last())==(PayAfterDays(1)+OnTimeBonus+S47LoopLedger::VirgoPayFor(Gone.Work.Last().Slot,Gone.Work.Last().Source,Gone.Work.Last().CaseTest))/2,TEXT("Taken: the case opens, today's cards go in at half rate, and a pointed array has to be pointed again"));
   Gone.LostTimeTrace(1);Check(Gone.HasFinding(TEXT("lost_ground"))&&FS47FreeformCases::LineForFinding(TEXT("lost_clock"))==FS47FreeformCases::LostLine,TEXT("Taken: going back gives the case a trace"));
   // Critic round 5: one trace of the lost hours is not a case carried through; the clock at OPS as well is.
   {const bool bOne=Gone.CaseSupported(FS47FreeformCases::LostLine);FS47FreeformSession Both(nullptr);Both.Begin(S47J::Read(S47J::Write(Gone.Save())));Both.TestLiveRules();Both.LostTimeTrace(0);

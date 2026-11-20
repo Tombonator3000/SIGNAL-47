@@ -43,8 +43,9 @@ double S47LoopDesk::FinalQuality(double Start,double Held)
 {
  if(!FMath::IsFinite(Start))return 0;
  Start=FMath::Clamp(Start,0.,1.);Held=FMath::IsFinite(Held)?FMath::Clamp(Held,0.,1.):0.;
+ if(Held>=HoldClean)return Start; // held long enough: the take keeps its quality (S47LoopDesk.h)
  double Q=Start*FMath::Lerp(FloorFactor,1.,Held);
- if(Held<HoldClean)Q=FMath::Min(Q,CleanCap);
+ Q=FMath::Min(Q,CleanCap);
  return FMath::Max(Q,FMath::Min(Start,UsableFloor));
 }
 double S47LoopDesk::Tone(double Needle,double Tol,double R)

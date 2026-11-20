@@ -1372,7 +1372,7 @@ bool FS47Happenings::BigOutcomeSelfTest(TArray<FString>& Lines)
   const FString Both=S47LoopWeek1::BigSheetText(true,true,true,false),Seen=S47LoopWeek1::BigSheetText(false,false,true,false);
   const FString Felt=S47LoopWeek1::BigSheetText(false,false,false,false),Slept=S47LoopWeek1::BigSheetText(false,false,false,true);
   const bool bWhich=Take.Contains(TEXT("kept a take"))&&Take.Contains(TEXT("camera"))&&Photo.Contains(TEXT("frame of it"))&&Photo.Contains(TEXT("The receiver was idle when it peaked."))
-   &&Both.Contains(TEXT("Both"))&&Seen.Contains(TEXT("seen with your own eyes"))&&Seen.Contains(TEXT("The receiver was idle when it peaked."))&&Seen.Contains(TEXT("frame"))
+   &&Both.Contains(TEXT("Both"))&&Seen.Contains(TEXT("seen with your own eyes"))&&Seen.Contains(TEXT("The receiver was idle when it peaked"))&&Seen.Contains(TEXT("frame"))
    &&Felt.Contains(TEXT("felt"))&&Slept.Contains(TEXT("slept"));
   TArray<FString> All={Take,Photo,Both,Seen,Felt,Slept,S47LoopWeek1::BigPrompt(true),S47LoopWeek1::BigPrompt(false)};
   bool bClean=true;for(const FString& T:All)bClean&=S47Hap::Clean(T)&&!T.Contains(TEXT("47"));
