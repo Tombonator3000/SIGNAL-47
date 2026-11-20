@@ -13,6 +13,12 @@
 #include "DrawDebugHelpers.h"
 #include "NiagaraComponent.h"
 #include "S47Abduction.h"
+#include "S47AlienInPlay.h"
+#include "S47Dossier.h"
+#include "S47FreeformDirector.h"
+#include "S47Happenings.h"
+#include "S47Omen.h"
+#include "S47Rhythm.h"
 #include "S47Attention.h"
 #include "S47Audio.h"
 #include "S47Away.h"
@@ -59,6 +65,7 @@
 #include "Framework/Application/SlateApplication.h"
 #include "GameFramework/PlayerController.h"
 #include "HAL/FileManager.h"
+#include "HAL/PlatformMisc.h"
 #include "InputCoreTypes.h"
 #include "Materials/MaterialInstanceDynamic.h"
 #include "Misc/App.h"
@@ -194,6 +201,8 @@ namespace S47DevWavesLocal
  const FVector MuzzleAt(66.,0.,-5.5),PortAt(9.5,2.4,-4.1),LampAt(48.4,0.,-9.9),MagPivot(12.2,0.,-9.2);
 
  FS47DevWaves*& Live(){static FS47DevWaves* P=nullptr;return P;}
+ // ALIEN-INPLAY-20261120: the owner of an encounter in a normal night under way (S47AlienInPlay::Live)
+ FS47DevWaves*& PlayLive(){static FS47DevWaves* P=nullptr;return P;}
  inline double Rnd(){return double(FMath::FRand());}
  inline double Rnd(double A,double B){return A+(B-A)*double(FMath::FRand());}
 
@@ -916,6 +925,7 @@ const S47DevWaves::FWeapon& S47DevWaves::Weapon(int32 I)
 FS47DevWaves::~FS47DevWaves()
 {
  // The game itself is going: nothing is given back, only let go.
+ if(S47DevWavesLocal::PlayLive()==this)S47DevWavesLocal::PlayLive()=nullptr;
  if(S47DevWavesLocal::Live()==this)
  {
   S47DevWavesLocal::Live()=nullptr;
@@ -1130,6 +1140,7 @@ void FS47DevWaves::Restart()
 
 void FS47DevWaves::Stop(const TCHAR* Why)
 {
+ if(bInPlay)EndInPlay(Why,false); // ALIEN-INPLAY-20261120: the session ended (or INVASION's own stop): nothing left out, no record
  if(!Running())return;
  const int32 Reached=Round.Wave,Points=Round.Score,Down=Round.Kills;
  if(Taken){Taken->End();Taken.Reset();}
@@ -1343,10 +1354,12 @@ bool FS47DevWaves::Spawn(TOptional<S47DevWaves::EKind> Kind,double Near)
  // view or in plain sight of them, never in a room or under a roof (so never in the room the player is in); out at the arena's
  // edges, and in through its doors (StepBody's way). The ground the walker can stand on first, any ground after; else none now.
  TOptional<FVector> Best;
+ S47AlienAI::FSpawnSpot BestSpot;
  double BestScore=-1;
  int32 Tried=0,Near0=0,InView=0,Inside=0,Seen=0;
  const double Turn=FMath::FRand()*2*PI;
- const double MinM=bWatching?FMath::Max(8.,(Near>0?Near:20.)*.75):S47AlienAI::SpawnMinM;
+ // ALIEN-INPLAY-20261120: in a normal night never nearer than S47AlienInPlay::SpawnMinM
+ const double MinM=bInPlay?S47AlienInPlay::SpawnMin(Near):bWatching?FMath::Max(8.,(Near>0?Near:20.)*.75):S47AlienAI::SpawnMinM;
  const double Ring=Near>0?FMath::Max(Near,MinM+2.):34.;
  const int32 PlayerRoom=Nav?S47AlienAI::RoomAt(Nav->Rooms,FVector2D(Feet.X,Feet.Z)):-1;
  // a spot as the rules see it (the ring below and INVASION-EXTRAS' arena ways in alike)
@@ -1387,13 +1400,14 @@ bool FS47DevWaves::Spawn(TOptional<S47DevWaves::EKind> Kind,double Near)
   }
   // hidden, behind, far: the farther out the more it is the arena's edge
   const double Score=(bHidden?3.:0.)+(Spot.LookCos<-.3?1.5:0.)+Spot.Dist/Ring+FMath::FRand()*.9;
-  if(Score>BestScore){BestScore=Score;Best=At;}
+  if(Score>BestScore){BestScore=Score;Best=At;BestSpot=Spot;}
  }
  // INVASION-EXTRAS: the arena's ways in and the craft's beam, when the same rules allow them (never in view, nearer than 25 m or inside)
  if(FVector Gate;Extras&&!bWatching&&Extras->SpawnPoint(SpawnSerial,Feet,Gate))
  {
   bool bGateHidden=false;
-  if(S47AlienAI::SpawnOk(Judge(Gate,bGateHidden),MinM,1))Best=Gate;
+  const S47AlienAI::FSpawnSpot GateSpot=Judge(Gate,bGateHidden);
+  if(S47AlienAI::SpawnOk(GateSpot,MinM,1)){Best=Gate;BestSpot=GateSpot;}
  }
  if(!Best)
  {
@@ -1405,6 +1419,7 @@ bool FS47DevWaves::Spawn(TOptional<S47DevWaves::EKind> Kind,double Near)
  const EKind Want=Kind?*Kind:KindOf(Round.Wave,SpawnSerial);
  FS47DevWaveBody* B=Take(Want);
  if(!B)return false;
+ LastSpot=BestSpot;LastBody=B; // (ALIEN-INPLAY-20261120: where it came out, as judged, and which body)
  B->bOut=true;B->At=*Best;B->Yaw=FMath::Atan2(Feet.Z-B->At.Z,Feet.X-B->At.X);
  B->Clock=FMath::FRand()*3;B->Travelled=0;B->Speed=0;B->TouchWait=0;B->Stagger=0;B->StaggerRest=0;B->Fall=-1;B->Blocked=0;B->Steer=0;B->SteerLeft=0;B->MoteWait=0;B->bFizzed=false;
  B->Lean=FSpring();B->Twist=FSpring();
@@ -1576,6 +1591,7 @@ void FS47DevWaves::StepBody(FS47DevWaveBody& B,double Dt)
  S47AlienAI::FSense S;
  S.Dist=Dist;S.Face=Face;
  S.Night=bWatching&&M&&M->Freeform?FS47FreeformSession::NightOf(M->Freeform->Clock()):0; // LOOP-R4C: bold from night five (S47AlienAI::BoldFrom)
+ if(bInPlay)S.Night=S47AlienInPlay::BrainNight(PlayOut.Mode,S.Night); // ALIEN-INPLAY-20261120: one that only watches keeps the first nights' rule
  {
   const FVector2D Ahead(-FMath::Sin(W->Yaw),-FMath::Cos(W->Yaw));
   const double Dot=Dist>.01?FVector2D::DotProduct(Ahead,(-To)/Dist):0.;
@@ -2615,6 +2631,7 @@ void FS47DevWaves::StartWatch()
 void FS47DevWaves::StopWatch()
 {
  if(!bWatching)return;
+ if(bInPlay){EndInPlay(TEXT("stopped"),false);return;} // ALIEN-INPLAY-20261120: its own end puts them away
  bWatching=false;
  for(const TSharedPtr<FS47DevWaveBody>& B:Bodies)if(B&&B->bOut&&B->Body.RootComp.IsValid())PutAway(*B);
  if(!Running()&&Voices){Voices->Drop();Voices.Reset();}
@@ -2627,6 +2644,7 @@ void FS47DevWaves::StepWatch(double Dt)
  if(!M||M->Mode!=US47Main::EMode::Play||!M->IsFreeform()||Shooter.Get()!=M->Player.Get()){StopWatch();return;}
  if(M->bPausedByMenu||M->ModalOpen()||Dt<=0)return;
  const double D=FMath::Min(Dt,.1);
+ if(bInPlay){StepPlay(D);return;} // ALIEN-INPLAY-20261120: one encounter of a normal night, not F10's watchers that come again
  Age+=D; // (AMBIENT2-20261116: the watchers' voices keep their gaps on this clock)
  int32 Out=0;
  for(const TSharedPtr<FS47DevWaveBody>& B:Bodies)if(B->bOut){StepBody(*B,D);++Out;}
@@ -2634,6 +2652,450 @@ void FS47DevWaves::StepWatch(double Dt)
  SpawnWait-=D;
  if(Out==0&&SpawnWait<=0){SpawnWait=20.;Spawn(FMath::RandBool()?S47DevWaves::EKind::Tall:S47DevWaves::EKind::Pale,24.);}
  else if(Out>0)SpawnWait=FMath::Max(SpawnWait,20.);
+}
+
+// ---------- ALIEN-INPLAY-20261120: the figures' brain in a normal Freeform night (S47AlienInPlay.h) ----------
+
+bool FS47DevWaves::InPlayOn(const US47Main* InM)
+{
+ const FS47DevWaves* W=S47DevWavesLocal::PlayLive();
+ return InM&&W&&W->M==InM&&W->bInPlay;
+}
+
+void FS47DevWaves::InPlayPhotoBodies(const US47Main* InM,TArray<S47AlienInPlay::FPhotoBody>& Out)
+{
+ const FS47DevWaves* W=S47DevWavesLocal::PlayLive();
+ if(!InM||!W||W->M!=InM||!W->bInPlay)return;
+ for(const TSharedPtr<FS47DevWaveBody>& B:W->Bodies)
+ {
+  if(!B||!B->bOut||B->Fall>=0||B->Intent.Shown<.5)continue;
+  const UPrimitiveComponent* C=nullptr;
+  if(const UPoseableMeshComponent* Skin=B->Body.Creature.Mesh.Get())C=Skin;
+  else if(const UStaticMeshComponent* Fig=B->Statue.Get())C=Fig;
+  else C=B->Body.Torso.Get();
+  if(!C||!C->IsVisible())continue;
+  S47AlienInPlay::FPhotoBody P;
+  P.Group=S47AlienInPlay::PhotoGroupOf(B->Kind);P.Height=S47DevWaves::HeightOf(B->Kind);P.At=B->At+FVector(0,P.Height*.5,0);P.Comp=C;
+  Out.Add(P);
+ }
+}
+
+bool S47AlienInPlay::Live(const US47Main* M){return FS47DevWaves::InPlayOn(M);}
+void S47AlienInPlay::PhotoBodies(const US47Main* M,TArray<FPhotoBody>& Out){FS47DevWaves::InPlayPhotoBodies(M,Out);}
+
+// What else holds the night or the ground (empty: nothing). One at a time: while an encounter of its own is out, the night's
+// one-at-a-time question counts it, so that is asked here by its parts.
+FString FS47DevWaves::PlayBusy() const
+{
+ const FS47FreeformSession* F=M?M->Freeform.Get():nullptr;
+ if(!F)return TEXT("no session");
+ if(Running())return TEXT("INVASION");
+ if(F->Held())return TEXT("the night is held");
+ if(!bInPlay&&M->OneAtATime())return TEXT("something else holds the night");
+ if(bInPlay&&F->Director&&F->Director->Busy())return TEXT("the Director's event");
+ if((F->Taken&&F->Taken->Busy())||(M->Away&&M->Away->Abduction&&M->Away->Abduction->Busy()))return TEXT("being taken");
+ if(F->Attention&&F->Attention->Visiting())return TEXT("a visit at SARO");
+ if(F->DoorLoop&&F->DoorLoop->Active())return TEXT("the door loop");
+ if(F->FarmSite&&F->FarmSite->VisitWantsGround())return TEXT("a visit is out");
+ if(F->IndoorDread&&F->IndoorDread->DoorActive())return TEXT("a door visit");
+ if(FS47WeekCase::Holds(M))return TEXT("the week's case");
+ // (a script under way holds a start; once out, a line or a sound of the night's own does not send them away)
+ if(const FS47ScriptPlayer* P=FS47ScriptPlayer::Of(M);!bInPlay&&P&&P->Running())return TEXT("a script is playing");
+ FString Big;
+ if(FS47ScriptPlayer::BigEvent(M,Big))return TEXT("a big event: ")+Big;
+ if(F->Happenings&&!F->Happenings->Ground().IsEmpty())return TEXT("a happening on the ground: ")+F->Happenings->Ground();
+ return FString();
+}
+
+S47AlienInPlay::FGate FS47DevWaves::ReadPlayGate() const
+{
+ using namespace S47AlienInPlay;
+ FGate G;
+ G.bCvarOn=S47AlienInPlay::On();
+ const FS47FreeformSession* F=M?M->Freeform.Get():nullptr;
+ const AS47Walker* W=M?M->Player.Get():nullptr;
+ G.bLive=F&&M->IsFreeform()&&F->Active()&&M->Mode==US47Main::EMode::Play&&W&&W->IsActive()&&M->Web&&M->Web->IsLoaded()&&F->RulesLive()&&!F->InTutorial()
+  &&(!S47DevWavesLocal::NobodyPlays()||TestFlag());
+ if(!F||!G.bLive)return G;
+ G.Night=FS47FreeformSession::NightOf(F->Clock());
+ G.HourOfDay=FMath::Fmod(FMath::Max(0.,F->Clock()),86400.)/3600.;
+ G.Seed=F->Seed();
+ G.WeekDanger=M->Rhythm?M->Rhythm->Data().Week(G.Night).Danger:0.f;
+ G.bDriving=M->World&&M->World->bDriving;
+ G.bUnderRoof=!G.bDriving&&F->Taken&&F->Taken->Indoors();
+ G.bAwayOutdoors=F->AwayOutdoorsNow();
+ G.bAtSaro=M->Web->Area()==TEXT("saro");
+ G.Attention=F->Attention?F->Attention->Score():0.;
+ G.DangerTonight=F->Director?F->Director->DangerTonight():0;
+ G.bBigThingToday=F->BigThingToday();
+ G.CapNight=PlaySeed==G.Seed?PlayCapNight:0;
+ if(F->HasFinding(RecordKey(G.Night,true))||F->HasFinding(RecordKey(G.Night,false)))G.CapNight=G.Night; // (a Continue: tonight's record stands)
+ G.bBusy=!PlayBusy().IsEmpty();
+ if(M->Rhythm)
+ {
+  const FS47RhythmNow Now=M->Rhythm->ReadNow();
+  G.RestLeft=Now.RestLeft;G.SinceStart=Now.SinceStart;G.StartGap=Now.StartGap;G.bBusy|=!Now.Busy.IsNone();
+ }
+ G.bForceDraw=TestFlag();
+ G.OpenFor=PlayOpenNight==G.Night&&PlaySeed==G.Seed?PlayOpenFor:0.;
+ return G;
+}
+
+void FS47DevWaves::PostPlaySign(const FVector& At,bool bComing,double Seconds) const
+{
+ // Through the night's one owner of signs (FS47Omen): the lamp and the walkie, the crickets, the animals, the player's pulse, all at once
+ if(!M||!M->Omen)return;
+ FS47OmenSource Src;
+ Src.Id=TEXT("alienai");Src.At=At;Src.Reach=90;Src.bComing=bComing;
+ Src.Severity=PlayOut.Mode==S47AlienInPlay::EMode::Observe?.55:PlayOut.Mode==S47AlienInPlay::EMode::Pair?.9:.8;
+ M->Omen->Post(Src,Seconds);
+}
+
+void FS47DevWaves::StepPlayGate(double Dt)
+{
+ using namespace S47AlienInPlay;
+ if(bInPlay||bWatching||Running()||!M||!M->Freeform||M->bPausedByMenu||M->ModalOpen()||!FMath::IsFinite(Dt)||Dt<=0)return;
+ PlayGateWait-=FMath::Min(Dt,.25);
+ if(PlayGateWait>0)return;
+ PlayGateWait=GateEvery;
+ const FGate G=ReadPlayGate();
+ if(!G.bLive)return;
+ if(PlaySeed!=G.Seed){PlaySeed=G.Seed;PlayCapNight=0;PlayOpenNight=0;PlayOpenFor=0;}
+ if(PlayOpenNight!=G.Night){PlayOpenNight=G.Night;PlayOpenFor=0;}
+ const FVerdict V=May(G);
+ const FString Verdict=V.Why;
+ if(Verdict!=PlayWhy&&G.Night>=FromNight)
+  UE_LOG(LogS47DevWaves,Log,TEXT("S47: alien in play: night %d %.2f h, attention %.0f (%s): %s"),G.Night,G.HourOfDay,G.Attention,ModeName(V.Mode),V.bMay?TEXT("comes"):*Verdict);
+ PlayWhy=Verdict;
+ if(Verdict==TEXT("wait"))PlayOpenFor+=GateEvery;
+ if(V.bMay)BeginInPlay(V,G);
+}
+
+void FS47DevWaves::BeginInPlay(const S47AlienInPlay::FVerdict& V,const S47AlienInPlay::FGate& G)
+{
+ using namespace S47AlienInPlay;
+ FS47FreeformSession* F=M?M->Freeform.Get():nullptr;
+ AS47Walker* W=M?M->Player.Get():nullptr;
+ if(!F||!W||!M->Web)return;
+ const int32 Lead=F->Attention?int32(F->Attention->Lead()):int32(FS47Attention::EKind::Num);
+ PlayOut=FOutcome();PlayOut.Mode=V.Mode;PlayOut.Kind=KindFor(V.Mode,Lead,G.Seed,G.Night);
+ PlayNight=G.Night;PlayCapNight=G.Night; // (the night's one: spent now, whatever comes of it)
+ PlayT=0;PlaySignWait=.25;bPlayHalfSaid=false;PlayPhase=EPhase::Warn;PlayArea=M->Web->Area();PlayAttention0=G.Attention;PlaySpots.Reset();
+ PlayFrom=FVector(W->Pos.X,W->FloorY,W->Pos.Z);
+ // the warning comes from behind the player and out past the lamp, where they are not looking (it will come out of sight there)
+ const FVector2D Ahead(-FMath::Sin(W->Yaw),-FMath::Cos(W->Yaw));
+ const FVector2D Way=(-Ahead).GetRotated(S47DevWavesLocal::Rnd(-35.,35.));
+ PlayWarnAt=PlayFrom+FVector(Way.X*SpawnNearM*1.1,1.2,Way.Y*SpawnNearM*1.1);
+ bInPlay=true;bWatching=true;Shooter=W;
+ S47DevWavesLocal::PlayLive()=this;
+ if(!Voices){Voices=MakeShared<FS47InvasionVoices>();if(!Voices->Load(M->Audio.Get()))Voices.Reset();}
+ // THEATRICAL-20261120 (Tom: effects players notice): the night goes still at once, the walkie and the lamp answer, and a far sound
+ // from that way; once in the game the player's own thought says what the signs mean
+ PostPlaySign(PlayWarnAt,true,WarnSeconds+2.);
+ if(M->Audio)M->Audio->Sfx(TEXT("alienRadio"),FS47Sound{.Gain=.32f,.Rate=.5f,.At=PlayWarnAt,.Dur=1.4f});
+ bool bBefore=false;
+ for(int32 N=FromNight;N<G.Night&&!bBefore;++N)bBefore=F->HasFinding(RecordKey(N,true))||F->HasFinding(RecordKey(N,false));
+ if(++PlayEver==1&&!bBefore&&M->UI)M->UI->Thought(TEXT("The crickets have stopped. All of them, at once. Something out there is listening."),5.f);
+ const int32 Mins=int32(G.HourOfDay*60.);
+ UE_LOG(LogS47DevWaves,Display,TEXT("S47: alien in play: night %d %02d:%02d at %s%s, attention %.0f (%s): a %s comes; the warning from %.0f m behind the player"),
+  G.Night,Mins/60,Mins%60,*PlayArea,G.bAwayOutdoors?TEXT(" (out on the land)"):TEXT(""),G.Attention,ModeName(V.Mode),S47AlienAI::KindName(PlayOut.Kind),SpawnNearM*1.1);
+}
+
+void FS47DevWaves::StepPlay(double Dt)
+{
+ using namespace S47AlienInPlay;
+ FS47FreeformSession* F=M?M->Freeform.Get():nullptr;
+ AS47Walker* W=Shooter.Get();
+ if(!F||!W||!M->Web||!M->Web->IsLoaded()){EndInPlay(TEXT("the session went"),false);return;}
+ PlayT+=Dt;Age+=Dt;
+ PlaySignWait-=Dt;
+ const bool bSignNow=PlaySignWait<=0; // (the sign is posted four times a second, as FS47Omen gathers)
+ if(bSignNow)PlaySignWait=.25;
+ const FVector Feet(W->Pos.X,W->FloorY,W->Pos.Z);
+ const bool bDrive=M->World&&M->World->bDriving;
+ const bool bRoof=!bDrive&&F->Taken&&F->Taken->Indoors();
+ // something else came for the player, or the place went: they are gone at once
+ const FString Busy=PlayBusy();
+ if(!Busy.IsEmpty()||M->Web->Area()!=PlayArea)
+ {
+  PlayOut.bCut=true;
+  EndInPlay(*(TEXT("cut: ")+(Busy.IsEmpty()?FString(TEXT("the place changed")):Busy)),PlayPhase==EPhase::Out&&PlayOut.bSeen);
+  return;
+ }
+ if(PlayPhase==EPhase::Warn)
+ {
+  // inside or away at the wheel before it came: nothing comes (the signs were all there was)
+  if(bDrive||bRoof){EndInPlay(bDrive?TEXT("the player drove off before it came"):TEXT("the player went inside before it came"),false);return;}
+  if(bSignNow)PostPlaySign(PlayWarnAt,true,2.);
+  if(!bPlayHalfSaid&&PlayT>=WarnSeconds*.55)
+  {
+   bPlayHalfSaid=true;
+   if(M->Audio)M->Audio->Sfx(TEXT("alienRadio"),FS47Sound{.Gain=.22f,.Rate=.42f,.At=PlayWarnAt,.Dur=1.f});
+  }
+  if(PlayT<WarnSeconds)return;
+  // out, and only out of the player's sight (Spawn: S47AlienAI::SpawnOk, never nearer than SpawnMinM)
+  LastBody=nullptr;
+  if(Spawn(PlayOut.Kind,SpawnNearM)&&LastBody)
+  {
+   const auto Ready=[this](FS47DevWaveBody& B)
+   {
+    // what it was told: where the player stood when the night went still (S47AlienAI::FKnown); never where they are now
+    B.Known.At=FVector2D(PlayFrom.X,PlayFrom.Z);B.Known.bHas=true;
+    B.Brain.Aware=FMath::Max(B.Brain.Aware,.5);
+    PlaySpots.Add(LastSpot);
+    UE_LOG(LogS47DevWaves,Display,TEXT("S47: alien in play: a %s out %.1f m off (in view %.2f, seen %d, indoors %d), told where the player stood %.1f m from it"),
+     S47AlienAI::KindName(B.Kind),LastSpot.Dist,LastSpot.LookCos,int32(LastSpot.bSeen),int32(LastSpot.bIndoors),FVector2D::Distance(B.Known.At,FVector2D(B.At.X,B.At.Z)));
+   };
+   Ready(*LastBody);
+   const S47AlienAI::EKind Second=CompanionFor(PlayOut.Mode);
+   if(Second!=S47AlienAI::EKind::Num)
+   {
+    LastBody=nullptr;
+    if(Spawn(Second,SpawnNearM+8.)&&LastBody)Ready(*LastBody);
+    else PlayOut.Mode=EMode::Approach;
+   }
+   PlayPhase=EPhase::Out;PlayT=0;
+  }
+  else if(PlayT>WarnSeconds+10.)EndInPlay(TEXT("nowhere out of the player's sight to come out"),false);
+  return;
+ }
+ // ---- out: the brain has them; what the player does about it is counted ----
+ const FVector2D Ahead(-FMath::Sin(W->Yaw),-FMath::Cos(W->Yaw));
+ const FS47Flashlight* L=M->Night?M->Night->Flashlight.Get():nullptr;
+ const bool bLamp=L&&L->bHave&&L->bOn&&!L->Dead();
+ const bool bGo=bDrive||bRoof||PlayT>MostSeconds;
+ PlayOut.bDrove|=bDrive;PlayOut.bInside|=bRoof;PlayOut.bTimedOut|=PlayT>MostSeconds;
+ int32 Out=0;
+ bool bSigned=false;
+ for(const TSharedPtr<FS47DevWaveBody>& B:Bodies)
+ {
+  if(!B||!B->bOut)continue;
+  // in the truck, under a roof, or out long enough: it goes (it never follows the player in)
+  if(bGo&&B->Brain.State!=S47AlienAI::EState::Flee&&B->Brain.State!=S47AlienAI::EState::Vanish){B->Brain.State=S47AlienAI::EState::Flee;B->Brain.StateT=0;}
+  StepBody(*B,Dt);
+  if(!B->bOut)continue;
+  ++Out;
+  const FVector2D To(B->At.X-Feet.X,B->At.Z-Feet.Z);
+  const double Dist=To.Size(),Look=Dist>.01?FVector2D::DotProduct(Ahead,To/Dist):0.;
+  const bool bInSight=B->bSee&&Look>.85&&Dist<45.&&B->Intent.Shown>.5;
+  PlayOut.Nearest=FMath::Min(PlayOut.Nearest,Dist);
+  if(bInSight)PlayOut.LookedFor+=Dt;
+  if(bInSight&&!PlayOut.bSeen&&PlayOut.LookedFor>=SeenAfter)
+  {
+   // THEATRICAL-20261120: seen. A breath caught, the walkie squeals once from where it stands, the view gives a start
+   PlayOut.bSeen=true;
+   if(M->Audio){M->Audio->Gasp();M->Audio->Sfx(TEXT("alienRadio"),FS47Sound{.Gain=.6f,.Rate=.8f,.At=B->At+FVector(0,S47DevWaves::HeightOf(B->Kind)*.6,0),.Dur=.9f});}
+   if(W->bHeadMotion)W->Shake=FMath::Max(W->Shake,.4);
+   UE_LOG(LogS47DevWaves,Display,TEXT("S47: alien in play: the player sees the %s, %.1f m off (%s)"),S47AlienAI::KindName(B->Kind),Dist,S47AlienAI::StateName(B->Brain.State));
+  }
+  if(bInSight&&bLamp&&Look>.93&&Dist<25.)PlayOut.bLit=true;
+  if(B->Brain.State==S47AlienAI::EState::Ambush)PlayOut.bFroze=true;
+  if(B->Brain.State==S47AlienAI::EState::Stalk&&Dist<12.&&!bInSight)PlayOut.bCrept=true;
+  if(B->Brain.State==S47AlienAI::EState::Flee&&B->Brain.StateT<.25&&Dist<S47AlienAI::FreeformNearM+1.5&&!bGo)PlayOut.bFledNear=true;
+  if(!bSigned&&bSignNow){bSigned=true;PostPlaySign(B->At+FVector(0,S47DevWaves::HeightOf(B->Kind)*.8,0),false,1.);}
+ }
+ if(Out==0)EndInPlay(TEXT("they slipped away"),true);
+ else if(PlayT>MostSeconds+20.)EndInPlay(TEXT("out too long: put away"),true);
+}
+
+void FS47DevWaves::EndInPlay(const TCHAR* Why,bool bConsequence)
+{
+ using namespace S47AlienInPlay;
+ if(!bInPlay)return;
+ FS47FreeformSession* F=M?M->Freeform.Get():nullptr;
+ if(M&&M->Omen){FS47OmenSource Gone;Gone.Id=TEXT("alienai");M->Omen->Post(Gone,0);}
+ PlayLastKey.Empty();PlayLastPoints=0;
+ if(bConsequence&&F&&PlayPhase==EPhase::Out)
+ {
+  if(F->Director){const FString Claim=PhotoClaimKey(PlayOut.Kind,PlayNight);PlayOut.bPhoto|=F->Director->PhotoClaims().ContainsByPredicate([&Claim](const FS47FreeformDirector::FPhotoClaim& C){return C.Id==Claim;});}
+  const int32 Mins=int32(FMath::Fmod(FMath::Max(0.,F->Clock()),86400.)/60.);
+  const bool bStation=PlayArea==TEXT("saro")&&FVector2D(PlayFrom.X,PlayFrom.Z).Size()<S47NightTiers::SaroGroundM;
+  const FConsequence C=ConsequenceOf(PlayOut,FString::Printf(TEXT("%02d:%02d"),Mins/60,Mins%60),bStation);
+  const FString Key=RecordKey(PlayNight,C.bSeenRecord);
+  F->RecordEvidence(Key,C.Record);
+  if(C.bSeenRecord)F->TagEvidence(Key,S47Dossier::EKind(DossierKindOf(PlayOut.Kind)),S47Dossier::EType::Shape,PlayNight);
+  if(F->Attention)F->Attention->Add(C.Points,*C.Why,FS47Attention::EKind(AttentionKindOf(PlayOut.Kind)));
+  // the rhythm's rest after a danger met: nothing else on top of it (FS47Rhythm::Ended's own)
+  if(F->Director)F->Director->RestFor(M->Rhythm?M->Rhythm->Data().RestDanger:170.);
+  PlayLastKey=Key;PlayLastPoints=C.Points;
+ }
+ UE_LOG(LogS47DevWaves,Display,TEXT("S47: alien in play: over (%s), night %d, %s %s: nearest %.1f m, looked %.1f s, seen %d, froze %d, crept %d, lit %d, walked at %d, photo %d, inside %d, drove %d, cut %d; record %s, attention +%.0f"),
+  Why,PlayNight,ModeName(PlayOut.Mode),S47AlienAI::KindName(PlayOut.Kind),PlayOut.Nearest>1e8?-1.:PlayOut.Nearest,PlayOut.LookedFor,int32(PlayOut.bSeen),int32(PlayOut.bFroze),int32(PlayOut.bCrept),
+  int32(PlayOut.bLit),int32(PlayOut.bFledNear),int32(PlayOut.bPhoto),int32(PlayOut.bInside),int32(PlayOut.bDrove),int32(PlayOut.bCut),PlayLastKey.IsEmpty()?TEXT("none"):*PlayLastKey,PlayLastPoints);
+ PlayLast=PlayOut;PlayPhase=EPhase::Done;
+ bInPlay=false;bWatching=false;
+ for(const TSharedPtr<FS47DevWaveBody>& B:Bodies)if(B&&B->bOut&&B->Body.RootComp.IsValid())PutAway(*B);
+ if(!Running()&&Voices){Voices->Drop();Voices.Reset();}
+ if(!Running())Shooter.Reset();
+ if(S47DevWavesLocal::PlayLive()==this)S47DevWavesLocal::PlayLive()=nullptr;
+}
+
+// -S47AlienInPlayTest: a Freeform run from SARO (F10's or the title's, with -S47AlienInPlayTest). Developer-driven, not a player's
+// acceptance: the clock is put forward night by night. Nights 1 to 4 at 02:30 in the yard with their attention at 60: nothing may
+// come, and the gate must say why. Night 5 at 02:30, the same: the night's draw is taken as drawn (the only rule passed) and the
+// gate's wait is two seconds; it must come by itself, out of sight, and the player then looks at it, looks away, and walks at it.
+// Logged as it goes ("S47: alien in-play test"); the run ends PASS (0) or FAIL (1).
+struct FS47AlienInPlayTest
+{
+ int32 Stage=0,Night=0,Tries=0;
+ double Age=0,StageAge=0,Tick=0,Att0=0,OutAt=-1,CameAt=-1;
+ bool bDone=false,bIn=false,bSpotsChecked=false;
+ FString Came;
+};
+
+void FS47DevWaves::StepPlayTest(double Dt)
+{
+ using namespace S47AlienInPlay;
+ if(!TestFlag()||!M||!FMath::IsFinite(Dt)||Dt<=0)return;
+ if(!PlayTest)PlayTest=MakeShared<FS47AlienInPlayTest>();
+ FS47AlienInPlayTest& T=*PlayTest;
+ if(T.bDone)return;
+ T.Age+=Dt;T.StageAge+=Dt;T.Tick-=Dt;
+ const auto Finish=[&T](bool bGood,const FString& Result)
+ {
+  T.bDone=true;
+  UE_LOG(LogS47DevWaves,Display,TEXT("S47: alien in-play test %s: %s"),bGood?TEXT("PASS"):TEXT("FAIL"),*Result);
+  FPlatformMisc::RequestExitWithStatus(false,bGood?0:1);
+ };
+ const auto Go=[&T](int32 Next){T.Stage=Next;T.StageAge=0;T.Tick=0;T.bIn=false;};
+ if(T.Age>900){Finish(false,FString::Printf(TEXT("bounded 900 s timeout at stage %d (the gate: %s)"),T.Stage,*PlayWhy));return;}
+ FS47FreeformSession* F=M->Freeform.Get();
+ AS47Walker* W=M->Player.Get();
+ if(!F||!F->Active()||!W||!W->IsActive()||!M->Web||!M->Web->IsLoaded()||M->Mode!=US47Main::EMode::Play)return;
+ if(M->bPausedByMenu&&M->UI)M->UI->Close(true);
+ // 02:30 of night N is the next day's (a night runs from 08:00 to 08:00)
+ const auto ClockOf=[](int32 OfNight,double Hour){return double(OfNight-1)*86400.+Hour*3600.+(Hour<8.?86400.:0.);};
+ const auto Stand=[this,W]
+ {
+  W->Place(7.,19.,0.);W->Pitch=0;
+  if(M->Night&&M->Night->Flashlight&&M->Night->Flashlight->bOn)M->Night->Flashlight->Toggle();
+ };
+ const auto Hm=[F]{const int32 Mins=int32(FMath::Fmod(FMath::Max(0.,F->Clock()),86400.)/60.);return FString::Printf(TEXT("%02d:%02d"),Mins/60,Mins%60);};
+ const int32 NightNow=FS47FreeformSession::NightOf(F->Clock());
+ if(T.Stage==0)
+ {
+  if(T.StageAge<4)return;
+  if(M->Web->Area()!=TEXT("saro")){Finish(false,TEXT("needs a Freeform start on the SARO grounds"));return;}
+  F->TestLiveRules();F->TestEndFirstShift();
+  if(F->Director)F->Director->Stop();
+  if(M->UI)M->UI->Close(true);
+  UE_LOG(LogS47DevWaves,Display,TEXT("S47: alien in-play test: Freeform at SARO, night %d %s; s47.alien.InPlay %d"),NightNow,*Hm(),int32(S47AlienInPlay::On()));
+  if(!S47AlienInPlay::On()){Finish(false,TEXT("s47.alien.InPlay is 0"));return;}
+  Go(1);return;
+ }
+ if(T.Stage==1)
+ {
+  // nights 1 to 4: the yard at 02:30, their attention at 60; nothing comes, and the gate says why
+  if(!T.bIn)
+  {
+   T.bIn=true;
+   double Want=ClockOf(NightNow,2.5);T.Night=NightNow;
+   if(F->Clock()>Want){T.Night=NightNow+1;Want=ClockOf(T.Night,2.5);}
+   if(T.Night>=FromNight){Go(2);return;}
+   F->TestAdvance(Want-F->Clock());
+   if(F->Attention)F->Attention->TestSet(60);
+   Stand();
+   UE_LOG(LogS47DevWaves,Display,TEXT("S47: alien in-play test: night %d %s, attention 60, in the yard"),FS47FreeformSession::NightOf(F->Clock()),*Hm());
+   return;
+  }
+  if(bInPlay){Finish(false,FString::Printf(TEXT("it came on night %d"),T.Night));return;}
+  if(T.StageAge<6)return;
+  const FVerdict V=May(ReadPlayGate());
+  UE_LOG(LogS47DevWaves,Display,TEXT("S47: alien in-play test: night %d %s: nothing came in 6 s; the gate: %s"),T.Night,*Hm(),V.bMay?TEXT("MAY"):V.Why);
+  if(V.bMay||FCString::Strcmp(V.Why,TEXT("night"))!=0){Finish(false,FString::Printf(TEXT("night %d: the gate says %s, not night"),T.Night,V.bMay?TEXT("may"):V.Why));return;}
+  Go(1);return;
+ }
+ if(T.Stage==2)
+ {
+  // night 5 on: the yard at 02:30, attention 60; it must come by itself
+  if(!T.bIn)
+  {
+   T.bIn=true;
+   T.Night=FMath::Max(FromNight,NightNow);
+   double Want=ClockOf(T.Night,2.5);
+   if(F->Clock()>Want){++T.Night;Want=ClockOf(T.Night,2.5);}
+   F->TestAdvance(Want-F->Clock());
+   if(F->Attention)F->Attention->TestSet(60);
+   if(F->Director)F->Director->Stop();
+   Stand();
+   UE_LOG(LogS47DevWaves,Display,TEXT("S47: alien in-play test: night %d %s, the week's danger %.2f, attention 60, in the yard: waiting for it"),
+    FS47FreeformSession::NightOf(F->Clock()),*Hm(),M->Rhythm?M->Rhythm->Data().Week(T.Night).Danger:-1.f);
+   return;
+  }
+  if(bInPlay)
+  {
+   T.CameAt=T.StageAge;T.Came=Hm();T.Att0=F->Attention?F->Attention->Score():0.;
+   UE_LOG(LogS47DevWaves,Display,TEXT("S47: alien in-play test: it began at %s, %.0f s after the yard was ready: %s, a %s"),*T.Came,T.CameAt,ModeName(PlayOut.Mode),S47AlienAI::KindName(PlayOut.Kind));
+   Go(3);return;
+  }
+  if(T.Tick<=0){T.Tick=10;UE_LOG(LogS47DevWaves,Display,TEXT("S47: alien in-play test: night %d %s, %.0f s: the gate says %s"),T.Night,*Hm(),T.StageAge,*PlayWhy);}
+  // a night that cannot have it (a danger already met, its draw, its rest): the next night
+  if(T.StageAge>150||PlayWhy==TEXT("danger_night"))
+  {
+   if(++T.Tries>=3){Finish(false,FString::Printf(TEXT("it never came in three nights from night 5 (the gate: %s)"),*PlayWhy));return;}
+   UE_LOG(LogS47DevWaves,Display,TEXT("S47: alien in-play test: not on night %d (%s); the next night"),T.Night,*PlayWhy);
+   const int32 Was=T.Night;Go(2);T.bIn=true;T.Night=Was+1;
+   F->TestAdvance(FMath::Max(0.,ClockOf(T.Night,2.5)-F->Clock()));
+   if(F->Attention)F->Attention->TestSet(60);
+   Stand();
+  }
+  return;
+ }
+ if(T.Stage==3)
+ {
+  if(T.StageAge>150){Finish(false,TEXT("the encounter did not end in 150 s"));return;}
+  // the nearest body out
+  const FS47DevWaveBody* Near=nullptr;double NearM=1e9;
+  for(const TSharedPtr<FS47DevWaveBody>& B:Bodies)if(B&&B->bOut)
+  {const double D=FVector2D::Distance(FVector2D(B->At.X,B->At.Z),FVector2D(W->Pos.X,W->Pos.Z));if(D<NearM){NearM=D;Near=B.Get();}}
+  if(PlayPhase==EPhase::Out&&!T.bSpotsChecked)
+  {
+   T.bSpotsChecked=true;T.OutAt=T.StageAge;
+   bool bSafe=PlaySpots.Num()>0;
+   for(const S47AlienAI::FSpawnSpot& S:PlaySpots)bSafe&=S47AlienAI::SpawnOk(S,SpawnMinM,1);
+   UE_LOG(LogS47DevWaves,Display,TEXT("S47: alien in-play test: %d out after a %.0f s warning, every one out of sight and %.0f m off or more: %d"),PlaySpots.Num(),T.StageAge,SpawnMinM,int32(bSafe));
+   if(!bSafe){Finish(false,TEXT("one came out where the player could see it, or too near"));return;}
+  }
+  if(bInPlay&&PlayPhase==EPhase::Out&&Near)
+  {
+   // the player: still three seconds, then looks at it for six, away for six, then walks at it with the lamp on
+   const double Since=T.StageAge-T.OutAt;
+   const FVector2D To(Near->At.X-W->Pos.X,Near->At.Z-W->Pos.Z);
+   const double Face=FMath::Atan2(-To.X,-To.Y); // (yaw 0 looks down -Z: AS47Walker)
+   if(Since>=3&&Since<9)W->Yaw=Face;
+   else if(Since>=9&&Since<15)W->Yaw=Face+PI;
+   else if(Since>=15)
+   {
+    if(M->Night&&M->Night->Flashlight&&M->Night->Flashlight->bHave&&!M->Night->Flashlight->bOn)M->Night->Flashlight->Toggle();
+    const FVector2D Dir=To.GetSafeNormal();const double Move=FMath::Min(2.2*Dt,FMath::Max(0.,NearM-1.));
+    W->Place(W->Pos.X+Dir.X*Move,W->Pos.Z+Dir.Y*Move,Face);
+   }
+   if(T.Tick<=0)
+   {
+    T.Tick=1;
+    FString States;
+    for(const TSharedPtr<FS47DevWaveBody>& B:Bodies)if(B&&B->bOut)
+     States+=FString::Printf(TEXT(" %s %s %.1fs at %.1f m;"),S47AlienAI::KindName(B->Kind),S47AlienAI::StateName(B->Brain.State),B->Brain.StateT,FVector2D::Distance(FVector2D(B->At.X,B->At.Z),FVector2D(W->Pos.X,W->Pos.Z)));
+    UE_LOG(LogS47DevWaves,Display,TEXT("S47: alien in-play test: +%.0f s, the player %s:%s"),Since,Since<3?TEXT("still"):Since<9?TEXT("looks at it"):Since<15?TEXT("looks away"):TEXT("walks at it"),*States);
+   }
+  }
+  if(!bInPlay)Go(4);
+  return;
+ }
+ if(T.Stage==4)
+ {
+  if(T.StageAge<3)return;
+  const FVerdict V=May(ReadPlayGate());
+  const double Att=F->Attention?F->Attention->Score():0.;
+  const bool bRecord=!PlayLastKey.IsEmpty()&&F->HasFinding(PlayLastKey);
+  const FString Sum=FString::Printf(TEXT("night %d, began %s (%.0f s after the yard was ready), %s %s; nearest %.1f m, seen %d, froze %d, crept %d, lit %d, walked at %d; record %s (%d), attention %.1f to %.1f (+%.0f owed); afterwards the gate says %s"),
+   PlayNight,*T.Came,T.CameAt,ModeName(PlayLast.Mode),S47AlienAI::KindName(PlayLast.Kind),PlayLast.Nearest>1e8?-1.:PlayLast.Nearest,int32(PlayLast.bSeen),int32(PlayLast.bFroze),int32(PlayLast.bCrept),
+   int32(PlayLast.bLit),int32(PlayLast.bFledNear),PlayLastKey.IsEmpty()?TEXT("none"):*PlayLastKey,int32(bRecord),T.Att0,Att,PlayLastPoints,V.bMay?TEXT("may"):V.Why);
+  if(!bRecord){Finish(false,TEXT("no record kept: ")+Sum);return;}
+  if(!(Att>T.Att0)){Finish(false,TEXT("their attention did not rise: ")+Sum);return;}
+  if(V.bMay||FCString::Strcmp(V.Why,TEXT("cap"))!=0){Finish(false,TEXT("a second one may come the same night: ")+Sum);return;}
+  Finish(true,Sum);
+ }
 }
 
 void FS47DevWaves::DrawDebug(const FS47DevWaveBody& B) const
@@ -3082,6 +3544,8 @@ void FS47DevWaves::Step(double Dt)
 {
  using namespace S47DevWaves;
  StepAuto(Dt);
+ StepPlayTest(Dt); // ALIEN-INPLAY-20261120: -S47AlienInPlayTest
+ if(!Running()&&!bWatching)StepPlayGate(Dt); // ALIEN-INPLAY-20261120: the gate of a normal night (an encounter, once out, steps below)
  if(bWatching&&!Running()){StepWatch(Dt);return;}
  if(!Running())return;
  const FString Off=WhyOff();
@@ -3173,6 +3637,7 @@ bool FS47DevWaves::SelfTest(TArray<FString>& Lines)
  bool bOk=true;
  const auto Check=[&](bool bGood,const FString& What){Lines.Add(FString::Printf(TEXT("%s devWaves: %s"),bGood?TEXT("ok"):TEXT("FAIL"),*What));bOk&=bGood;};
  bOk&=S47AlienAI::SelfTest(Lines);
+ bOk&=S47AlienInPlay::SelfTest(Lines); // ALIEN-INPLAY-20261120: the gate, one a night, never seen at spawn, nights 1 to 4 unchanged
  bOk&=FS47InvasionStage::SelfTest(Lines);
  bOk&=S47InvasionHud::SelfTest(Lines); // INVASION-HUD-20261116: the screen's zones, its font, the field camera's words hidden
  bOk&=FS47InvasionTaken::SelfTest(Lines);
