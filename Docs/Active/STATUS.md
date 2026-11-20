@@ -6,7 +6,7 @@ Dette er den samlede statusinngangen. [TODO](TODO.md) fører åpne oppgaver; [DE
 
 **Nettutgaven fjernet 18. november (Tom):** `web/` er ute av repoet. Lyd og bilder Unreal fortsatt importerer ligger nå i `unreal/AudioSource` og `unreal/ArtSource/ScreenArt`; se [DECISIONS](DECISIONS.md).
 
-## Installert 19. november og natt til 20. november (d139–d154): versjon 0.9.154 på `claude/freeform-20261112`
+## Installert 19. november og natt til 20. november (d139–d156): versjon 0.9.156 på `claude/freeform-20261112`
 
 Tom 19. nov kl. 07:50: «Start todo og fikse dette», deretter spørsmålene om bildekaler, neon, FAB-asfalt, varmedis, skumring og de gamle fjellene. Alle bygg gikk gjennom flettegaten (**rask**: bygg og selvtest), ble pakket, røyktestet og installert.
 
@@ -28,6 +28,8 @@ Tom 19. nov kl. 07:50: «Start todo og fikse dette», deretter spørsmålene om 
 | d152 | 0.9.152 | 20. nov 04:08 | **full** + normalreise | Gårdsjakten hører den lyden den faktisk hører best (fire nye kontroller). Et for mørkt bilde sier bare «Photograph taken.» ved lukkeren; «Nothing came out.» står først på det fremkalte bildet. Full gate: bygg, selvtest, mottaker, bevis og regresjon PASS. Normalreisen på det installerte bygget: PASS. |
 | d153 | 0.9.153 | 20. nov 06:08 | **full** + normalreise | **Rettelse:** `/Game/AldereteV2` kokes nå. I pakkene d149–d152 manglet møblene, vinduslysene og de rene materialene, så Alderete V2 sto umøblert med flate flater i det installerte spillet (prøvene og bildene var tatt fra arbeidskopien). Bekreftet med bilder fra det installerte d153: møbler, teksturer og pusstak er med. Full gate og normalreise PASS. |
 | d154 | 0.9.154 | 20. nov 09:39 | rask | East Wing-lyd (godkjent av Tom etter WAV): utelyd som følger dørene, romklang per rom, summing fra lysrør, kjøleskap, veggklokke, dørlyder, vinylskritt i laben. Ikke hørt i spill av agentene. |
+| d155 | 0.9.155 | 20. nov 12:49 | rask | Array-arbeid: hver gren hører sin sektor (utbrudd, parabollys og peiling bare fra virkende sektorer, funnet navngir parabolen), feilene vises ved parabolen (drev summer/rister, død lampe, skjev 15–20°), reparasjon i steg 32–47 s, teatralsk sabotasje (gnister, blåhvitt glimt, røyk, spor som kan fotograferes for $14), array-PC med defektliste per nummer og alarm med rødt varsellys. Raskere måling og smalere peiling som før. `s47.array.*`, F10 «Array work». Selvtest 6 785 / 0 FAIL, array-prøven 82/82. Ikke spilt for hånd, Freeform-regresjonen ikke kjørt. |
+| d156 | 0.9.156 | 20. nov 13:52 | rask | FAB-pakken OvergrownFactoryENV (utenfor Git): dieselaggregat på SARO, kabeltromler ved S-01/02/04/05, tønner og palletralle i garasjen, trillebår, kasse og tønner på gården; mose av. `s47.fab.Factory 0` gir det gamle, F10 «FAB props». Bekreftet med bilde fra installert d156; ingen nye `SkipPackage`. Kollisjon ikke gått. |
 
 - **Prøvd:** selvtest og røyktest av pakken for hvert bygg; bilder før og etter fra spillet for hver runde (sendt Tom). Ingen normalreise på d139–d143; den kjøres på siste bygg natt til 20. november.
 - **Ikke sett av Tom i spillet** utover bildene.
