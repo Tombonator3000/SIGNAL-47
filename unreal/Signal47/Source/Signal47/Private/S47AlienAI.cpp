@@ -63,8 +63,17 @@ bool S47AlienAI::Perceives(EKind K, const FSense& S)
 
 S47AlienAI::FSense S47AlienAI::Observed(FKnown& Mem, EKind K, const FSense& Real, const FVector2D& Body, const FVector2D& Player, double BodyYaw, EUse Use)
 {
- (void)Mem; (void)K; (void)Body; (void)Player; (void)BodyYaw; (void)Use;
- return Real;
+ // INVASION: they came for the player and know where he is (Begin), seen or not. The true reading, on purpose.
+ if (Use == EUse::Invasion) return Real;
+ if (Perceives(K, Real)) { Mem.At = Player; Mem.bHas = true; return Real; }
+ // Freeform, and it neither sees nor hears the player now: it goes by where it last did, and cannot tell whether it is looked at.
+ // With nothing to go on yet, the player is nowhere (far off, the way it happens to face). The lamp on it (Light) it still feels.
+ FSense S = Real;
+ S.bCanSee = false; S.Noise = 0; S.PlayerLook = 0; S.bCover = false;
+ const FVector2D To = Mem.At - Body;
+ S.Dist = Mem.bHas ? To.Size() : 100.;
+ S.Face = Mem.bHas && S.Dist > .01 ? FMath::Atan2(To.Y, To.X) : BodyYaw;
+ return S;
 }
 
 S47AlienAI::FIntent S47AlienAI::Think(FBrain& B, EKind K, const FSense& S, EUse Use, double Dt)

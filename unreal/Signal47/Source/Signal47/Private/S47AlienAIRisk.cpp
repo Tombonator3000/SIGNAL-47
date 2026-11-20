@@ -511,6 +511,28 @@ bool S47AlienAIRisk::SelfTest(TArray<FString>& Lines)
 		Check(Still.bMemory && Still.Known.Equals(Thump.At) && Windy.bMemory && Windy.Known.Equals(Tick.At),
 			FString::Printf(TEXT("2 two sounds: a thump through the wall and a tick beside it: still, it goes by the thump; in a strong wind, by the tick (still %d at %.1f, windy %d at %.1f)"),
 				Still.bMemory ? 1 : 0, Still.Known.X, Windy.bMemory ? 1 : 0, Windy.Known.X));
+		// As the group now reads the world's noises (S47Noise::Fresh): both posted, each brain's ears choose. The loudest alone
+		// (S47Noise::Latest, as it was read) is the crate.
+		{
+			S47Noise::Clear();
+			S47Noise::Make(Can.At, Can.Loudness, TEXT("a can (risk test)"));
+			S47Noise::Make(Crate.At, Crate.Loudness, TEXT("a crate behind the wall (risk test)"));
+			TArray<FRiskSound, TInlineAllocator<4>> Posted;
+			for (const S47Noise::FNoise& N : S47Noise::Fresh(.35)) Posted.Add(FRiskSound{ N.At, N.Loudness, N.bOwn });
+			const TOptional<S47Noise::FNoise> Loudest = S47Noise::Latest(.35);
+			S47Noise::Clear();
+			const FHeard World = Run(ERiskMode::Curious, true, Posted, 1., 0, Can.At);
+			Check(Posted.Num() == 2 && Loudest && Loudest->At.Equals(Crate.At) && World.bMemory && World.Known.Equals(Can.At) && World.bWent,
+				TEXT("2 two sounds: posted as world noises, both reach the ears (S47Noise::Fresh) and it goes to the can; the loudest alone would have been the crate"));
+		}
+		// What a sound is decides whether it is a lure, not where the player stands: the player's own walkie, heard through the wall
+		// with the player (as the test has it) far from it, is where it takes the player to be, and nothing to go and look at.
+		{
+			const FRiskSound Walkie[] = { FRiskSound{ FVector(3.8, 1., 0), 1.2, true } };
+			const FHeard Own = Run(ERiskMode::Curious, true, Walkie, 1., 0, Walkie[0].At);
+			Check(Own.bMemory && Own.Known.Equals(Walkie[0].At) && !Own.bWent,
+				TEXT("2 two sounds: the player's own sound (FNoise::bOwn) is where the player is taken to be and not a thing to go and look at, however far off the player is"));
+		}
 		// The feet are a sound of their own and are not lost under the crate: the player walking behind it, on its side of the wall.
 		{
 			FRiskMap Map; Map.Walls.Add({ FVector2D(3, -40), FVector2D(3, 40), -1, false });

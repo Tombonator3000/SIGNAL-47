@@ -94,7 +94,8 @@ namespace S47AlienAI
  SIGNAL47_API void Begin(FBrain& B, EKind K, int32 Serial, EUse Use);
  // ALIEN-AI-RISK-20261120: where the owner's true reading of the player (Real: distance, heading, the look) becomes what the body
  // may go on. Mem is the body's own (where it last perceived the player), Body and Player their places on the ground (three-space
- // x and z), BodyYaw the way it faces. Held by S47AlienAIRisk's test of a hidden player.
+ // x and z), BodyYaw the way it faces. In Freeform, a player neither seen nor heard is where it last perceived him, and it cannot
+ // tell whether he looks at it; in INVASION it gets the true reading (they came for him). Held by S47AlienAIRisk's test.
  struct FKnown { FVector2D At=FVector2D::ZeroVector; bool bHas=false; };
  SIGNAL47_API bool Perceives(EKind K, const FSense& S);
  SIGNAL47_API FSense Observed(FKnown& Mem, EKind K, const FSense& Real, const FVector2D& Body, const FVector2D& Player, double BodyYaw, EUse Use);

@@ -233,7 +233,7 @@ bool FS47FarmSite::FlashSeen(const FVector& Eye, double Yaw)
 		if (!bSeen) return false;
 		// LOOP-R3C-20261116: already hunting: they only learn where the player is now (a loud thing at the feet their brains hear,
 		// FS47RoswellGroup reads S47Noise); no new hunt, no new words or voice
-		if (bSmallHunting) { S47Noise::Make(Feet, 2.0, TEXT("flash")); return true; }
+		if (bSmallHunting) { S47Noise::Make(Feet, 2.0, TEXT("flash"), true); return true; }
 		const auto& T = FS47FieldChase::Temper(0);
 		G->DevMode(FS47RoswellBrain::EMode::Hunt, T.SearchSeconds, T.SearchRadius);
 		Visit = 3; VisitPatience = FMath::Max(VisitPatience, 60.); bSmallHunting = true; bSmallSearchSaid = bSmallGaveUp = false;
