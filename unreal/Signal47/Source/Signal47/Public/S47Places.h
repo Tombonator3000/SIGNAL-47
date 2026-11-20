@@ -81,6 +81,10 @@ public:
  // slip from SARO toward Target (road-local ToX, ToZ), its sector over it, the spread by the mended branches as a registration's.
  // The same rules: once a night (the Director's MayPointOut), on the map and the OPS printer. True if it gave one.
  bool PointAt(const FString& Target,double ToX,double ToZ);
+ // LOOP-WEEK1-20261120 (S47LoopWeek1.cpp): the big night's bearing from the receiver's take (FS47Happenings::BigOutcomes): from SARO
+ // toward To (road-local) at the narrowest give or take, on the map and its slip on the OPS printer. Not the night's pointing-out
+ // (the big night owns its night). True when the bearing is on the map.
+ bool BigTakeFix(double ToX,double ToZ,const FString& Target);
  // A bearing on the map. From SARO, or (bCar) from where the truck stood when the direction finder nulled (From, road-local x and z),
  // so that two from different places can cross. Clock: when it was taken; Until: when it goes cold (the next noon). Older saves have
  // neither (-1): no time, never cold, from SARO.

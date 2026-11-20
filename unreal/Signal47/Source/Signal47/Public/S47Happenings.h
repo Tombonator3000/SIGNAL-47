@@ -395,6 +395,19 @@ public:
  double BigElevation() const{return BigEl;}
  const FString& BigPlaceTitle() const{return BigTitle;}
  static bool BigSelfTest(TArray<FString>& Lines);
+ // LOOP-WEEK1-20261120 (s47.loop.Week1, S47LoopWeek1.h; S47BigNight.cpp): what the player did while it stood. BigTakeOpen: at SARO, from
+ // the array's turn until the lights come back, no take kept yet. BigTakeNow: START RECORDING at the receiver then keeps one ("rx"
+ // in what followed; Said: the receiver's line); its take and its bearing slip come when the printer runs (Record). BigPhotoSubject:
+ // the drawn shape while it stands, for the camera (FS47FreeformDirector, "bigglow"); false before or after it, or with the switch off.
+ // BigSheet: the morning sheet's lines for Night when it was the big night's (empty otherwise). BigPhotoClaim: a claim on its frame.
+ bool BigTakeOpen() const;
+ bool BigTakeNow(FString& Said);
+ bool BigPhotoSubject(FBox& OutBox,TArray<const UPrimitiveComponent*>& OutParts) const;
+ FString BigSheet(int32 Night) const;
+ static bool BigTakeWindow(double Age,bool bTaken,bool bAtSaro);
+ static bool BigPhotoClaim(const FString& ClaimId,int32 Night);
+ static bool BigPhotoRole(uint8 Role);
+ static bool BigOutcomeSelfTest(TArray<FString>& Lines);
 
  // D46-20261110 (D46-3, Tom 10 November: "must have more action/events the first 24 hours"; S47FirstDay.cpp). The first day's
  // script: small authored beats across day 1 and night 1 from what the game already has (the CB in the truck, Dale's set in OPS, a
@@ -818,6 +831,8 @@ private:
  void BigRecordArray(bool bWasThere);
  void BigUnseen(int32 Night,bool bSlept);
  void BigFelt();
+ void BigOutcomes(); // LOOP-WEEK1-20261120: the take kept and the frame noted, when the printer runs
+ bool BigPhotoKept() const;
  bool BigSite(int32 Night,double Clock);
  FString BigSpoken() const;
  S47J::FObj SaveBig() const;
