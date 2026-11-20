@@ -40,6 +40,7 @@ private:
  void StepMail(double Dt);
  void StepWorkshopJourney(double Dt);
  void StepArrayWear(double Dt);
+ void StepArrayMini(double Dt); // -S47ArrayMiniTest (S47ArrayMiniTest.cpp): ARRAY-MINI-20261120, every repair job by hand, a picture of each box
  void StepRescueJourney(double Dt);
  TFunction<void(const S47J::FObj&)> RestorePatch; // declared fixture, applied once to the next Restore's saved state
  double RescueClock=0;

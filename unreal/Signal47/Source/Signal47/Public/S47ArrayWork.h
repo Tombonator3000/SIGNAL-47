@@ -55,7 +55,8 @@ namespace S47ArrayWork
  SIGNAL47_API bool Covered(double Az,TFunctionRef<bool(const FString&)> Working);
 
  // ---- the branch repair at its junction cabinet ----
- enum class EStep : uint8 { Closed, Opening, Open, Swapping, Closing, Testing };
+ // ARRAY-MINI-20261120: Peaking, after the movement test with s47.array.MiniGames: the dishes are up and want peaking at the cabinet
+ enum class EStep : uint8 { Closed, Opening, Open, Swapping, Closing, Testing, Peaking };
  constexpr double OpenSeconds=2.5,CloseSeconds=2.0,TestMaxSeconds=25,StepReach=4.0;
  SIGNAL47_API double SwapSeconds(const FString& Item); // fuse 5, relay 7, splice_kit 14, drive_motor 20 (each unit)
  // The whole job in seconds of real time for a branch's needs: open, every unit swapped, close, the slew back (RepairTurnSeconds).

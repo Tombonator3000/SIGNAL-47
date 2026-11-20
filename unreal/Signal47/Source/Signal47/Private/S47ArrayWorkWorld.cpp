@@ -94,7 +94,7 @@ void FS47FreeformWorld::ServiceMended()
  if(ServiceKind==EArrayFault::Skewed)ApplySkew(ServiceDishIndex(),false);
  Repaired.AddUnique(ServiceTarget);
  if(bSabotaged)UE_LOG(LogTemp,Display,TEXT("S47: array work: sabotaged %s mended"),*ServiceTarget);
- ServiceKind=EArrayFault::None;bSabotaged=false;SabTrace=0;
+ ServiceKind=EArrayFault::None;bSabotaged=false;SabTrace=0;bMiniSpliced=false;
  PlaceTrace();
 }
 void FS47FreeformWorld::AckAlarm()
@@ -240,7 +240,13 @@ void FS47FreeformWorld::OpenBranchSteps(const FS47ArrayWear::FBranch& B)
  TArray<S47Kit::FW> R;
  R.Add(S47Kit::Banner(TEXT("BRANCH STATUS"),FString::Printf(TEXT("%d antennas out of service: %s"),B.Dishes.Num(),*S47ArrayWorkWorldLocal::ArwNumbers(B.Dishes)),
   FString::Printf(TEXT("From here you can see it on each of them: %s."),*S47ArrayWork::Reading(K)),S47ArrayWork::StatusWord(K,false),-1));
- if(Step==EStep::Closed)
+ if(Step==EStep::Peaking)
+ {
+  // ARRAY-MINI-20261120: the dishes are back up; the branch is not in service until it is peaked
+  R.Add(S47Kit::Text(TEXT("The movement test passed: the dishes are back up with the array. They still want peaking: trim the azimuth here until the signal meter and the tone peak.")));
+  R.Add(S47Kit::Button(TEXT("Peak the branch on the signal meter"),[this,Id]{BranchStep(Id,3);},true,true));
+ }
+ else if(Step==EStep::Closed)
  {
   const bool bFree=Wear.Job.IsEmpty();
   R.Add(S47Kit::Text(TEXT("The junction box is shut. Open it to see what has failed.")));
@@ -262,7 +268,11 @@ void FS47FreeformWorld::OpenBranchSteps(const FS47ArrayWear::FBranch& B)
   if(Wear.Swapped<Units)
   {
    const FString Part=S47ArrayWorkWorldLocal::ArwUnitItem(B,Wear.Swapped);const bool bHave=InventoryCount(Part)>0;
-   R.Add(S47Kit::Button(FString::Printf(TEXT("Swap in a %s (about %.0f s)"),*SupplyTitle(Part),S47ArrayWork::SwapSeconds(Part)),[this,Id]{BranchStep(Id,1);},true,bHave,
+   // ARRAY-MINI-20261120: by hand, in the box (the old line is the timed button)
+   const S47ArrayMini::EGame Hand=S47ArrayMini::On()?S47ArrayMini::GameFor(Part):S47ArrayMini::EGame::None;
+   const FString WorkLabel=Hand==S47ArrayMini::EGame::Fuse?FString(TEXT("Work on the control fuses")):Hand==S47ArrayMini::EGame::Relay?FString(TEXT("Work on the command relays")):Hand==S47ArrayMini::EGame::Splice?FString(TEXT("Splice the feed cable")):Hand==S47ArrayMini::EGame::Motor?FString(TEXT("Change the drive motor"))
+    :FString::Printf(TEXT("Swap in a %s (about %.0f s)"),*SupplyTitle(Part),S47ArrayWork::SwapSeconds(Part));
+   R.Add(S47Kit::Button(WorkLabel,[this,Id]{BranchStep(Id,1);},true,bHave,
     FString(Part==TEXT("splice_kit")?TEXT("No splice in your pouch: make one up at CALIBRATION / REPAIR from two good antenna leads and foil."):TEXT("None in your pouch: Caliche sells them; unpack the parcel at GARAGE RECEIVING."))));
   }
   else
@@ -290,6 +300,13 @@ bool FS47FreeformWorld::BranchStep(const FString& BranchId,int32 What)
   if(M->UI)M->UI->Close(true);
   Change(FString(B->Title)+TEXT(": opening the junction box."));return true;
  }
+ if(What==3)
+ {
+  // ARRAY-MINI-20261120: the peaking after the movement test
+  if(Wear.Job!=BranchId||Wear.Step!=int32(EStep::Peaking))return false;
+  if(!S47ArrayMini::On()){FinishBranch(BranchId);return true;}
+  return OpenMini(2,S47ArrayMini::EGame::Peak,0,FString(B->Title)+TEXT(" / PEAK THE DISHES"),FString(),BranchId,false);
+ }
  if(Wear.Job!=BranchId||Wear.Step!=int32(EStep::Open))return false;
  if(What==1)
  {
@@ -297,6 +314,13 @@ bool FS47FreeformWorld::BranchStep(const FString& BranchId,int32 What)
   const FString Part=S47ArrayWorkWorldLocal::ArwUnitItem(*B,Wear.Swapped);
   if(InventoryCount(Part)<=0){Change(FString::Printf(TEXT("%s: no %s in your pouch."),B->Title,*SupplyTitle(Part)));return false;}
   if(Part==TEXT("fuse")&&BranchStrandsFeeder(*B,M->Freeform->PowerFault())){Change(FString(B->Title)+TEXT(": SERVICE BAY FEEDER needs your control fuse first. Restore mains, then repair this branch; the parts stay in your pouch."));return false;}
+  if(S47ArrayMini::On()&&S47ArrayMini::GameFor(Part)!=S47ArrayMini::EGame::None)
+  {
+   // ARRAY-MINI-20261120: the parts of this kind still to fit are one job by hand; each is spent and counted as it goes in (MiniTakePart)
+   int32 Left=0,Index=Wear.Swapped;for(const auto& N:B->Needs){if(Index<N.Count){Left=N.Count-Index;break;}Index-=N.Count;}
+   if(M->Audio)M->Audio->Sfx(TEXT("metalTap"),Here);
+   return OpenMini(1,S47ArrayMini::GameFor(Part),Left,FString(B->Title)+TEXT(" JUNCTION / ")+S47ArrayMini::Title(S47ArrayMini::GameFor(Part)),Part,BranchId);
+  }
   Wear.Step=int32(EStep::Swapping);Wear.JobSeconds=0;
   if(M->Audio)M->Audio->Sfx(TEXT("metalTap"),Here);
   if(M->UI)M->UI->Close(true);
@@ -360,9 +384,21 @@ void FS47FreeformWorld::StepBranchJob(double Dt)
   if(!TestPower()){Say(FString(B->Title)+TEXT(": the test stopped: NO POWER. Restore mains or start the generator; it goes on."));break;}
   Wear.JobSeconds+=D;bool bMoving=false;
   for(const TCHAR* Dish:B->Dishes){const int32 I=S47ArrayWorkWorldLocal::ArwDishIndex(M->Web.Get(),Dish);if(I>=0)bMoving|=M->Web->DishMoving(I);}
-  if((Wear.JobSeconds>1.5&&!bMoving)||Wear.JobSeconds>=S47ArrayWork::TestMaxSeconds){const FString Done=Wear.Job;FinishBranch(Done);}
+  if((Wear.JobSeconds>1.5&&!bMoving)||Wear.JobSeconds>=S47ArrayWork::TestMaxSeconds)
+  {
+   // ARRAY-MINI-20261120: the dishes are up; the branch comes into service when it has been peaked at the cabinet
+   if(S47ArrayMini::On())
+   {
+    Wear.Step=int32(EStep::Peaking);Wear.JobSeconds=0;StepSaid.Empty();
+    Change(FString(B->Title)+TEXT(": movement test passed. Now peak the dishes at the junction: trim for the strongest signal."));Reopen();
+   }
+   else{const FString Done=Wear.Job;FinishBranch(Done);}
+  }
   break;
  }
+ case EStep::Peaking:
+  if(!S47ArrayMini::On()){const FString Done=Wear.Job;FinishBranch(Done);} // switched off with a job standing there: as before
+  break;
  default:break;
  }
 }
@@ -479,6 +515,7 @@ void FS47FreeformWorld::MakeAlarmBeacon(int32 Parent)
 void FS47FreeformWorld::StepArrayWork(double Dt)
 {
  StepBranchJob(Dt);
+ StepMini(); // ARRAY-MINI-20261120
  StepAlarm(Dt);
  StepSabotage(Dt);
  StepJudder(Dt);
@@ -505,6 +542,7 @@ void FS47FreeformWorld::SaveArrayWork(const S47J::FObj& O) const
 }
 void FS47FreeformWorld::LoadArrayWork(const S47J::FObj& O)
 {
+ Mini.Reset();MiniFor=0;bMiniSpliced=false; // ARRAY-MINI-20261120: a job in hand is not saved
  ServiceKind=EArrayFault::None;bSabotaged=false;SabTrace=SabDay=0;PreAz=PreEl=0;Repaired.Reset();Alarm=S47ArrayWork::FAlarm();bAlarmBase=false;AlarmBeepIn=0;AlarmTold=0;StepSaid.Empty();
  if(!O)return;
  ServiceKind=S47ArrayWork::FaultFrom(S47J::Str(O,TEXT("serviceKind")));
