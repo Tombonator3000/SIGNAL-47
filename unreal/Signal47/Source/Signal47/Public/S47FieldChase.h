@@ -52,7 +52,10 @@ public:
 		double PlayerSpeed = 0, Lowness = 0; // measured m/s; AS47Walker::Sneak (0 standing, 1 crouched, 2 hidden)
 		bool bLampOn = false, bLampRaised = false, bDriving = false, bDriveStarted = false;
 		double SightScale = 1, HearScale = 1;
-		TOptional<FVector> Noise; double NoiseLoud = 0;
+		// Things that fell just now (S47Noise::Fresh), every one: Hears takes each through its own rules (reach, the wind, what
+		// stands between) and goes by the one heard best, as the small ones do (FS47RoswellBrain::Offer). None is picked beforehand.
+		struct FFell { FVector At = FVector::ZeroVector; double Loud = 0; };
+		TArray<FFell, TInlineAllocator<4>> Noises;
 	};
 	/** True: nothing in the way from the first point to the second. */
 	using FClear = TFunctionRef<bool(const FVector&, const FVector&)>;

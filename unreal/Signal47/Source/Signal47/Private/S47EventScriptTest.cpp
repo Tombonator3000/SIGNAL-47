@@ -298,6 +298,15 @@ bool S47EventScript::SelfTest(TArray<FString>& Lines)
   Check(ShutterLine(26,true)==TEXT("Photograph taken.")&&ShutterLine(26,false)==TEXT("Photograph taken. Develop it in the PHOTO LAB, then register it at OPS for $26."),
    TEXT("PHOTO-OWN cut 3: at the shutter only that a photograph was taken (with s47.photo.LateTitle 0 the old line)"));
   Check(CollectLine(TEXT("tall figure"),26)==TEXT("On the print: tall figure. Register it at OPS for $26.")&&CollectLine(FString(),26).IsEmpty(),TEXT("PHOTO-OWN cut 3: what the print shows is said when it is collected"));
+  // the shutter does not coach: a frame too dark to make out is a photograph taken; the print says so, with no advice
+  {
+   bool bPlain=DarkShutterLine(true)==ShutterLine(26,true)&&DarkShutterLine(false)==TEXT("Too dark or too small to make out. Try a closer, better-lit frame.");
+   for(const FString& L:{DarkShutterLine(true),EmptyLine(1,1),EmptyLine(1,3),EmptyLine(2,3),EmptyLine(3,3),FString(EmptyCaption(true))})
+    bPlain&=!L.IsEmpty()&&!L.Contains(TEXT("Try"))&&!L.Contains(TEXT("closer"))&&!L.Contains(TEXT("lit"))&&!L.Contains(TEXT("dark"),ESearchCase::IgnoreCase)&&!L.Contains(TEXT("$"));
+   Check(bPlain&&EmptyLine(1,1)==TEXT("Nothing came out.")&&EmptyLine(0,3).IsEmpty()&&EmptyLine(2,3)==TEXT("Nothing came out on 2 of them.")&&EmptyLine(3,3)==TEXT("Nothing came out on any of them.")
+    &&FString(EmptyCaption(true))==TEXT("Nothing came out.")&&FString(EmptyCaption(false))==TEXT("Too dark. Nothing came out."),
+    TEXT("PHOTO-OWN cut 3: a frame too dark is \"Photograph taken.\" at the shutter and \"Nothing came out.\" on the print, with no advice in either (with s47.photo.LateTitle 0 the old toast and caption)"));
+  }
   const FS47KitOffer* Flash=FS47Openings::Def(TEXT("flash"));
   Check(!FString(FirstArmLine(true)).Contains(TEXT("$"))&&!FString(FlashBlurb(true)).Contains(TEXT("$"))&&FString(FirstArmLine(true)).Contains(TEXT("knows exactly where you are"))&&FString(FlashBlurb(true)).Contains(TEXT("knows exactly where you are"))
    &&Flash&&!FString(Flash->What).Contains(TEXT("$"))&&FString(FS47Openings::WhatOf(*Flash))==FlashBlurb(true),

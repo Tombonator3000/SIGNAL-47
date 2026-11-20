@@ -3,6 +3,7 @@
 #include "S47PhotoLab.h"
 
 #include "S47Album.h"
+#include "S47PhotoOwn.h"
 #include "S47Anomaly.h"
 #include "S47Audio.h"
 #include "S47CameraKit.h"
@@ -386,7 +387,8 @@ void FS47PhotoLab::UseWetBench()
 		Done.Add(S47Kit::Steps(LabSteps, LabSteps.Num())); // every step marked DONE
 		if (Finished) Done.Add(SNew(SBox).HAlign(HAlign_Center)[S47Kit::Image(S47Image::FromDataUrl(Finished->Url), 480.f)]);
 		// PHOTO-OWN-20261120: what the print shows is said here, once it is in the hand (not at the shutter)
-		if (const FString Shows = M->Freeform->Director ? M->Freeform->Director->PrintLine(Id) : FString(); !Shows.IsEmpty()) Done.Add(S47Kit::Text(Shows));
+		// SHUTTER-QUIET-20261120: or that nothing came out, plainly
+		if (const FString Shows = !M->Freeform->Director ? FString() : M->Freeform->Director->PrintEmpty(Id) ? S47PhotoOwn::EmptyLine(1, 1) : M->Freeform->Director->PrintLine(Id); !Shows.IsEmpty()) Done.Add(S47Kit::Text(Shows));
 		if (!OnPrint.IsEmpty()) Done.Add(S47Kit::Text(OnPrint));
 		Done.Add(S47Kit::Text(TEXT("Original collected. Register eligible evidence at OPS; the original stays in your album.")));
 		if (M->Night->Album->PendingLabPhoto()) Done.Add(S47Kit::Button(TEXT("DEVELOP NEXT EXPOSED PHOTOGRAPH"), [this] { UseWetBench(); }, true));
