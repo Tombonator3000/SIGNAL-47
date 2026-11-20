@@ -58,8 +58,10 @@ namespace S47TripoNewLocal
  constexpr int32 FieldSize=128,FieldStars=110,BodyStars=12;
  // The star field's repeats across the body's map, and how fast it drifts (repeats a second): about one star's width in two.
  constexpr double Tile=2.6,DriftU=.0021,DriftV=-.0013;
- // How bright the overlay is on average (it breathes about this), and a star point's.
- constexpr double Glow=.95,StarGlow=2.4;
+ // How bright the overlay is on average (it breathes about this), and a star point's. BEAM-FIGURE-TURQUOISE-20261120: the overlay is
+ // additive over the body, and at .95 its even blue-green field buried the body's own shape and the beam's light on it at 24 m (a flat
+ // turquoise cut-out in d152); at .4 the body shows through, lit, with the field a shimmer on it. The stars are unchanged.
+ constexpr double Glow=.4,StarGlow=2.4;
  // A star point's size, metres across.
  constexpr double StarM=.035;
  // The field: a faint blue-green light everywhere, small white stars in it, each with a softer blue edge. sRGB, as the map is read.
