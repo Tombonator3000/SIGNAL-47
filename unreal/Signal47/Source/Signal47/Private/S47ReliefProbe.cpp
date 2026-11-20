@@ -306,7 +306,8 @@ namespace
 		ProbeLine(FString::Printf(TEXT("under %s: %d:%s"), *Shot, Count, *Found));
 	}
 	// The relief mesh itself against the floor, one component, at random points where the table is live.
-	void ProbeMesh(const TCHAR* Name, UStaticMeshComponent* Comp, const FVector2D& ToRoad, TFunctionRef<bool(FRandomStream&, FVector&, double&)> NextPoint)
+	// Limit, when given, holds everywhere in place of ProbeLimitAt's two.
+	void ProbeMesh(const TCHAR* Name, UStaticMeshComponent* Comp, const FVector2D& ToRoad, TFunctionRef<bool(FRandomStream&, FVector&, double&)> NextPoint, double Limit = 0)
 	{
 		if (!Comp) { ProbeCheck(false, FString::Printf(TEXT("%s ground has no component"), Name)); return; }
 		FRandomStream Random(47203);
@@ -320,11 +321,11 @@ namespace
 			++Tested;
 			FHitResult Hit;
 			if (!Comp->LineTraceComponent(Hit, S47Three::ToUE(FVector(At.X, Floor + 3, At.Z)), S47Three::ToUE(FVector(At.X, Floor - 6, At.Z)), Query)) { ++Missed; continue; }
-			const double Rx = At.X + ToRoad.X, Rz = At.Z + ToRoad.Y, Signed = Hit.ImpactPoint.Z / 100.0 - Floor, Off = FMath::Abs(Signed), Limit = ProbeLimitAt(Rx, Rz);
-			if (Off >= Limit) { if (Limit < ReliefProbeFarLimit) ++OverNear; else ++OverFar; }
+			const double Rx = At.X + ToRoad.X, Rz = At.Z + ToRoad.Y, Signed = Hit.ImpactPoint.Z / 100.0 - Floor, Off = FMath::Abs(Signed), Here = Limit > 0 ? Limit : ProbeLimitAt(Rx, Rz);
+			if (Off >= Here) { if (Here < ReliefProbeFarLimit) ++OverNear; else ++OverFar; }
 			if (Off >= Largest) { Largest = Off; LargestX = Rx; LargestZ = Rz; LargestY = Signed; }
 		}
-		ProbeCheck(Tested > 100 && Missed == 0 && OverNear + OverFar == 0, FString::Printf(TEXT("%s mesh against the floor: %d points on live ground, %d with no mesh, largest %.3f m (mesh minus floor %.3f) at road %.1f %.1f, %d past %.2f m near the roads and the site, %d past %.2f m further out"), Name, Tested, Missed, Largest, LargestY, LargestX, LargestZ, OverNear, ReliefProbeLimit, OverFar, ReliefProbeFarLimit));
+		ProbeCheck(Tested > 100 && Missed == 0 && OverNear + OverFar == 0, FString::Printf(TEXT("%s mesh against the floor: %d points on live ground, %d with no mesh, largest %.3f m (mesh minus floor %.3f) at road %.1f %.1f, %d past %.2f m near the roads and the site, %d past %.2f m further out"), Name, Tested, Missed, Largest, LargestY, LargestX, LargestZ, OverNear, Limit > 0 ? Limit : ReliefProbeLimit, OverFar, ReliefProbeFarLimit));
 	}
 	void ProbeMeshes(US47Main* M)
 	{
@@ -350,6 +351,16 @@ namespace
 			At = FVector(X, 0, Z); Floor = S47GroundCover::SaroLand(X, Z);
 			return true;
 		});
+		// TERRAIN-20261107-01: north of the antenna field (past ARRAY_FLAT's north side, z -521 in SARO's terms, and 40 m to either
+		// side of it), where the ring once lay up to 0.83 m under the floor and 17 of 3000 points stood over the limit. The walked
+		// land there is eased onto SaroLand (build_mesh.py saro_open); it has to hold to 0.1 m.
+		ProbeMesh(TEXT("SARO north of the array"), SaroComp, FVector2D(S47Geo::SARO_IN_ROAD.X, S47Geo::SARO_IN_ROAD.Z), [](FRandomStream& Random, FVector& At, double& Floor)
+		{
+			const double X = Random.FRandRange(-336.f, 316.f), Z = Random.FRandRange(-700.f, -521.f);
+			if (FMath::Abs(S47Relief::Sample(X + S47Geo::SARO_IN_ROAD.X, Z + S47Geo::SARO_IN_ROAD.Z)) < ReliefProbeLive) return false;
+			At = FVector(X, 0, Z); Floor = S47GroundCover::SaroLand(X, Z);
+			return true;
+		}, .1);
 	}
 	int32 ProbeHourCount()
 	{
