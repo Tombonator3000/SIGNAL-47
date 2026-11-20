@@ -1,5 +1,6 @@
 #include "S47HUD.h"
 #include "S47IndoorAudio.h"
+#include "S47ArrayMini.h"
 #include "S47ArrayWork.h"
 #include "S47AlienVoice.h"
 #include "S47CameraKit.h"
@@ -333,6 +334,7 @@ void AS47HUD::Start()
 		bOk &= FS47Workshop::SelfTest(Lines);
 		bOk &= FS47ArrayWear::SelfTest(Lines);
 		bOk &= S47ArrayWork::SelfTest(Lines); // ARRAY-WORK-20261120: sectors, faults, steps, the alarm, the sounds
+		bOk &= S47ArrayMini::SelfTest(Lines); // ARRAY-MINI-20261120: the repair jobs done by hand
 		bOk &= FS47SkyVisitors::SelfTest(Lines);
 		bOk &= FS47FieldRadio::SelfTest(Lines);
 		bOk &= FS47MessageQueue::SelfTest(Lines); // MSG-ONE-20261109, TRUCK-HINT-20261109

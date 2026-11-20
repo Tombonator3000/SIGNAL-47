@@ -185,7 +185,7 @@ void FS47FreeformWorld::Begin(const S47J::FObj& O)
 {
  Stop(); Logger.Load(S47J::Obj(O,TEXT("fieldlogger")));Crafting.Load(S47J::Obj(O,TEXT("workshop")));bWorkshopResume=false;Wear.Load(S47J::Obj(O,TEXT("arrayWear")));
  // Tests written for the full array keep it; only their own explicit fixture wears it down.
- if(!O&&(!(FParse::Param(FCommandLine::Get(),TEXT("S47FreeformTest"))||FParse::Param(FCommandLine::Get(),TEXT("S47FreeformEvidenceTest")))||FParse::Param(FCommandLine::Get(),TEXT("S47ArrayWearTest"))||FParse::Param(FCommandLine::Get(),TEXT("S47RescueJourneyTest"))))Wear.Start();
+ if(!O&&(!(FParse::Param(FCommandLine::Get(),TEXT("S47FreeformTest"))||FParse::Param(FCommandLine::Get(),TEXT("S47FreeformEvidenceTest")))||FParse::Param(FCommandLine::Get(),TEXT("S47ArrayWearTest"))||FParse::Param(FCommandLine::Get(),TEXT("S47ArrayMiniTest"))||FParse::Param(FCommandLine::Get(),TEXT("S47RescueJourneyTest"))))Wear.Start();
 bLoggerCalibrating=false;LoggerJob.Empty();LoggerJobElapsed=0; bActive=true;Service=Feeder=LastFaultDay=EmergencyDay=Payload=0;Item.Empty();Contents.Reset();BenchJob.Empty();
  ServiceTarget=TEXT("S-03");OrdinaryServiceSerial=0;
  PowerFaultSerial=EmergencyFuseFault=0;bTrackedPowerFault=false;
@@ -1750,6 +1750,7 @@ bool FS47FreeformWorld::ServiceUse()
    if(ServiceKind!=S47ArrayWork::EFault::None)
    {
     const FString Part=ServicePart(),Title=SupplyTitle(Part);
+    if(S47ArrayMini::On()&&ServiceMini())return true; // ARRAY-MINI-20261120: fitted by hand in the open hatch (none in the pouch: the line below)
     if(!Consume(Part)){Change(FString::Printf(TEXT("S-03 CABLE JUNCTION: It needs a %s and there is none in your pouch. Caliche sells them; unpack the parcel at GARAGE RECEIVING and come back."),*Title));return true;}
     Service=5;Change(FString::Printf(TEXT("S-03 CABLE JUNCTION: The %s is fitted. Close the cover and run the movement test."),*Title));break;
    }
@@ -1900,7 +1901,7 @@ FString FS47FreeformWorld::Label(const FString& Id) const
     const FString Reads=S47ArrayWork::Reading(S47ArrayWork::BranchFault(Down->Id));
     if(!Wear.DownJunction(Id.Mid(6)))return FString::Printf(TEXT("%s / %s / %s junction at %s"),*Id.Mid(6),*Reads,Down->Title,Down->Junction);
     const bool bMine=Wear.Job==Down->Id;
-    return FString::Printf(TEXT("%s JUNCTION / %s / %s"),Down->Title,*Id.Mid(6),!bMine?TEXT("open the junction box"):Wear.Step==2?TEXT("box open: swap the parts"):Wear.Step==5?TEXT("test running"):TEXT("work in hand"));
+    return FString::Printf(TEXT("%s JUNCTION / %s / %s"),Down->Title,*Id.Mid(6),!bMine?TEXT("open the junction box"):Wear.Step==2?TEXT("box open: swap the parts"):Wear.Step==5?TEXT("test running"):Wear.Step==6?TEXT("peak the dishes"):TEXT("work in hand"));
    }
    return Wear.DownJunction(Id.Mid(6))?FString::Printf(TEXT("%s JUNCTION / %s / OUT OF SERVICE"),Down->Title,*Id.Mid(6)):FString::Printf(TEXT("%s / OUT OF SERVICE / %s junction at %s"),*Id.Mid(6),Down->Title,Down->Junction);
   }

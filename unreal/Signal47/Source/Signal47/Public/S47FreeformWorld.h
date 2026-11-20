@@ -6,6 +6,7 @@
 #include "S47Workshop.h"
 #include "S47ArrayWear.h"
 #include "S47ArrayWork.h"
+#include "S47ArrayMini.h"
 #include "UObject/StrongObjectPtr.h"
 class US47Main;
 class UStaticMeshComponent;
@@ -116,7 +117,17 @@ public:
  // The sabotage's trace at the cabinet, for the camera (FS47FreeformDirector::TagPhoto): its box in UE cm and its parts; false when none shows.
  bool SabotagePhotoBody(FBox& Box,TArray<const UPrimitiveComponent*>& OutParts,FString& OutDish) const;
  // The branch job at its junction (s47.array.Steps): what the panel's buttons do. 0 open the box, 1 swap the next part, 2 close and test.
+ // ARRAY-MINI-20261120: 3 peak the dishes after the test; with s47.array.MiniGames 1 and 3 open the job done by hand (S47ArrayMini).
  bool BranchStep(const FString& BranchId,int32 What);
+ // ---- ARRAY-MINI-20261120 (S47ArrayMini.h, S47ArrayMiniWorld.cpp) ----
+ // The job in hand at an open box, while its panel is up (else null). Kind: 1 a branch's parts, 2 a branch's peaking, 3 a work order's
+ // part, 4 a sabotaged feed twisted back (its fuse follows).
+ S47ArrayMini::FGame* MiniGame() const { return Mini.Get(); }
+ int32 MiniKind() const { return Mini.IsValid()?MiniFor:0; }
+ // (the tests) a press and release at a canvas point through the drawn box's own pointer handlers; false when no box is drawn
+ bool MiniClick(const FVector2D& CanvasPoint);
+ // (F10) a job opened anywhere to try it: nothing is spent, nothing is mended
+ bool DevMini(S47ArrayMini::EGame Game);
  bool TestPower() const; // mains, or the generator running
  FVector CabinetPoint(const FString& Dish) const; // the drive cabinet beside a dish (S-03: its cable junction)
  const FString& ServiceDishId() const { return ServiceTarget; }
@@ -267,6 +278,15 @@ private:
  int32 SabBurst=0;double SabNext=0,SabFlashLeft=0,HumNext=3,JudderLeft=0;int32 JudderDish=-1;FVector2D JudderBase=FVector2D::ZeroVector;int64 SabSlot=0;
  TArray<FS47Obj> TraceParts;FString TraceDish;int32 TraceShown=-1;
  void StepArrayWork(double Dt);
+ // ARRAY-MINI-20261120
+ TSharedPtr<S47ArrayMini::FGame> Mini;TWeakPtr<class SWidget> MiniPanel,MiniCanvas;int32 MiniFor=0;uint32 MiniSerial=0;FString MiniBranch,MiniPart;bool bMiniSpliced=false;
+ bool OpenMini(int32 For,S47ArrayMini::EGame Game,int32 Units,const FString& Title,const FString& Part,const FString& BranchId,bool bPart=true,bool bLoose=false);
+ bool ServiceMini();
+ bool MiniTakePart();
+ void MiniEvent(const S47ArrayMini::FEvent& E);
+ void StepMini();
+ void MiniTick(double Dt);bool bMiniEnding=false;
+ FVector MiniAt() const;
  void StepBranchJob(double Dt);
  void StepAlarm(double Dt);
  void StepSabotage(double Dt);

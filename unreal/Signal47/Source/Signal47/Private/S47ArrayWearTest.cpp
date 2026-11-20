@@ -4,6 +4,7 @@
 #include "S47FreeformWorld.h"
 #include "S47ArrayWear.h"
 #include "S47ArrayWork.h"
+#include "S47ArrayMini.h"
 #include "ImageUtils.h"
 #include "S47Image.h"
 #include "Slate/WidgetRenderer.h"
@@ -34,7 +35,7 @@
 void FS47FreeformTest::StepArrayWear(double Dt)
 {
  Age+=FMath::Min(Dt,.2);if(Hold>0){Hold-=Dt;return;}
- if(Age>600){Finish(false,TEXT("array wear journey exceeded its time bound"));return;} // ARRAY-WORK-20261120: the repairs in steps take 30 to 60 s each
+ if(Age>780){Finish(false,TEXT("array wear journey exceeded its time bound"));return;} // ARRAY-WORK-20261120: the repairs in steps take 30 to 60 s each
  if(!M||!M->Flow||M->Flow->bStarting||S47Startup::Blocking()||!M->Freeform||!M->Freeform->Active()||!M->Web||!M->Web->IsLoaded()||!M->Player||!M->UI||!M->Inter)return;
  auto& F=*M->Freeform;if(!F.Field)return;auto& W=*F.Field;const auto& A=W.ArrayWear();
  // ARRAY-WORK-20261120: DECLARED fixture: the repairs in steps take game minutes; the Director's own faults (s03_failure) stay out of the count
@@ -157,9 +158,18 @@ void FS47FreeformTest::StepArrayWear(double Dt)
   {
    // the panel comes back as each step ends; after a restore it is opened with E at the junction
    if(A.Job!=Br.Id){Go(Stage-1,.1);return;}
+   // ARRAY-MINI-20261120: a job in hand in the box is done by the game's own solver, through the same presses a pointer makes
+   if(S47ArrayMini::FGame* Mg=W.MiniGame()){if(Mg->Lock<=0&&!Mg->Done())Mg->Auto();Hold=Mg->Held>=0?.03:.1;return;}
    if(A.Step!=2)return;
    if(!(M->Hud&&M->Hud->ModalWidget().IsValid())){if(!Use(Junctions[B]))return;return;}
-   if(A.Swapped<A.NeedUnits(Br.Id)){const int32 Was=A.Swapped;if(!Check(Click(TEXT("Swap in a")),FString::Printf(TEXT("ARRAY-WORK: swap the part %d of %d at %s"),Was+1,A.NeedUnits(Br.Id),Br.Junction)))return;Hold=.3;return;}
+   if(A.Swapped<A.NeedUnits(Br.Id))
+   {
+    const int32 Was=A.Swapped;bool bWork=false;
+    if(S47ArrayMini::On()){for(const TCHAR* Work:{TEXT("Work on the control fuses"),TEXT("Work on the command relays"),TEXT("Splice the feed cable"),TEXT("Change the drive motor")})if(!bWork)bWork=Click(Work);}
+    else bWork=Click(TEXT("Swap in a"));
+    if(!Check(bWork&&(!S47ArrayMini::On()||W.MiniGame()),FString::Printf(TEXT("ARRAY-WORK: swap the part %d of %d at %s%s"),Was+1,A.NeedUnits(Br.Id),Br.Junction,S47ArrayMini::On()?TEXT(" (by hand in the box)"):TEXT(""))))return;
+    Hold=.3;return;
+   }
    static bool bOpenShot=false;if(B==0&&!bOpenShot){bOpenShot=true;Shot(TEXT("array-branch-open-box.png"));Hold=.5;return;} // the frame before the click
    if(!Check(Click(TEXT("Close the box and run")),TEXT("ARRAY-WORK: close the box and run the movement test")))return;
    Go(Stage-1,.2);return;
@@ -173,6 +183,14 @@ void FS47FreeformTest::StepArrayWear(double Dt)
   }
   if(Sub==4)
   {
+   // ARRAY-MINI-20261120: after the movement test the branch is peaked on the meter at the cabinet
+   if(S47ArrayMini::On()&&A.Job==Br.Id&&A.Step==6)
+   {
+    if(S47ArrayMini::FGame* Mg=W.MiniGame()){if(!Mg->Done())Mg->Auto();Hold=.1;return;}
+    if(!(M->Hud&&M->Hud->ModalWidget().IsValid())){if(!Use(Junctions[B]))return;Hold=.5;return;}
+    if(!Check(Click(TEXT("Peak the branch")),TEXT("ARRAY-MINI: the branch is peaked on the meter after the movement test")))return;
+    Hold=.3;return;
+   }
    if(!A.Job.IsEmpty()){if(S47ArrayWork::Steps()&&A.Step==2)Go(Stage+1,.1);return;}
    static const int32 Expect[]={15,19,23,27};
    if(!Check(A.IsRestored(Br.Id)&&F.AvailableDishCount()==Expect[B],FString::Printf(TEXT("%s back in service: %d antennas"),Br.Id,Expect[B])))return;

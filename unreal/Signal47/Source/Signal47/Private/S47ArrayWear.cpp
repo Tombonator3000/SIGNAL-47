@@ -101,7 +101,7 @@ void FS47ArrayWear::Load(const S47J::FObj& O)
  // fitted (its parts were still in the pouch then), so nothing is spent twice and nothing is given
  if(!Job.IsEmpty())
  {
-  if(O->HasField(TEXT("step"))){Step=FMath::Clamp(S47J::Int(O,TEXT("step")),0,5);Swapped=FMath::Clamp(S47J::Int(O,TEXT("swapped")),0,NeedUnits(Job));}
+  if(O->HasField(TEXT("step"))){Step=FMath::Clamp(S47J::Int(O,TEXT("step")),0,6);Swapped=FMath::Clamp(S47J::Int(O,TEXT("swapped")),0,NeedUnits(Job));}
   else{Step=2;Swapped=0;JobSeconds=0;}
  }
 }
