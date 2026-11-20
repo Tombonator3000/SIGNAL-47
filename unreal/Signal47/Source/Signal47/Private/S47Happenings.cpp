@@ -7,6 +7,9 @@
 #include "S47Ambience.h"
 #include "S47ArrayShot.h"
 #include "S47Audio.h"
+#include "S47ArrayWork.h"
+#include "S47ArrayWear.h"
+#include "S47FreeformWorld.h"
 #include "S47Calm.h"
 #include "S47CB.h"
 #include "S47Docs.h"
@@ -4925,7 +4928,14 @@ bool FS47Happenings::BeginMore(const FString& Id,const FString& Variant,bool bFo
  if(Id==TEXT("dish_lights"))
  {
   // At SARO, out of doors or at a control room window toward the array: a cluster of lights over the dishes (FS47ArrayShot::TARGET).
-  const FVector Over=FS47ArrayShot::TARGET+FVector(0,26,0);
+  FVector Over=FS47ArrayShot::TARGET+FVector(0,26,0);
+  // ARRAY-WORK-20261120: over a working dish, one the player mended when there is one (else a core dish); a deaf array draws nothing
+  if(F->Field&&S47ArrayWork::Sectors())
+  {
+   const FString ArwDish=F->Field->LightsDish(uint32(F->Seed())^uint32(F->Day())*131u);
+   if(ArwDish.IsEmpty()&&!bForced)return No(TEXT("no working antenna for them to hang over"));
+   for(int32 I=0;!ArwDish.IsEmpty()&&I<M->Web->DishCount();++I)if(M->Web->DishId(I)==ArwDish)Over=FVector(M->Web->DishX(I),9*M->Web->DishScale(I)+18,M->Web->DishZ(I));
+  }
   FVector Through=Fwd;
   const bool bToward=bIn&&S47HapTiers::WindowLine(M,Feet,Fwd,Through)&&FVector::DotProduct(Through,FVector(Over.X-Feet.X,0,Over.Z-Feet.Z).GetSafeNormal())>.8;
   if(!bForced&&!(Area==TEXT("saro")&&(bOut||bToward)))return No(TEXT("not at SARO with a view of the dishes"));
@@ -5023,6 +5033,18 @@ bool FS47Happenings::BeginMore(const FString& Id,const FString& Variant,bool bFo
   const int32 B=Branches();const double Spread=B>0?FS47Places::SpreadFor(B):18.;
   const double Az=bLine?FS47Places::ArcBearing(F->Seed(),SaroX,SaroZ,ToX,ToZ,Spread)
    :S47Hap::Bearing(FS47Places::AzimuthOf(SaroX,SaroZ,ToX,ToZ)+(FS47NightRhythm::Roll(F->Seed(),F->Day(),0x42525354u)-.5)*Spread);
+  // ARRAY-WORK-20261120 (s47.array.Sectors): only heard where a working antenna listens; the core's cone always (the first night's line
+  // is the noon slip's own and is always heard). Missed, it is a beep on the console and a line, and nothing is kept or pointed out.
+  if(F->Field&&!bLine&&!F->Field->SkyHeard(Az))
+  {
+   const int32 ArwSector=S47ArrayWork::SectorBranch(Az);const TCHAR* ArwOut=FS47ArrayWear::Branches().IsValidIndex(ArwSector)?FS47ArrayWear::Branches()[ArwSector].Title:TEXT("BRANCH");
+   if(M->Audio){M->Audio->Beep(1400.f,.05f,.04f);M->Audio->Beep(1400.f,.05f,.03f,.12f);}
+   if(M->UI)M->UI->Toast(FString::Printf(TEXT("ARRAY / Something came in from %s and was gone. Nothing there is working to fix it: the %s is out."),*S47ArrayWork::SkyWord(Az),ArwOut),6);
+   UE_LOG(LogS47Happen,Display,TEXT("S47: array burst toward %s at %.0f missed: the %s sector has no working antenna"),*Target,Az,ArwOut);
+   Arm(TEXT("array_burst"),5);
+   return true;
+  }
+  const FString ArwHeard=F->Field?F->Field->HeardBy(Az,uint32(F->Seed())^uint32(F->Day())*977u^uint32(Serial)):FString();
   FSite S;S.Kind=TEXT("burst");S.Place=Target;S.Title=Target;S.Night=F->Day();S.Serial=Serial+1;S.X=ToX;S.Z=ToZ;S.Az=Az;S.Spread=Spread;S.Until=Clock+4*86400.;
   Sites.RemoveAll([](const FSite& Old){return Old.Kind==TEXT("burst");});Sites.Add(S);
   if(!bForced)TakePointOut(F->Director.Get(),PointNight);
@@ -5037,6 +5059,8 @@ bool FS47Happenings::BeginMore(const FString& Id,const FString& Variant,bool bFo
   Beats.Words.Add(TEXT("burst_night"),FString::FromInt(PointNight==1?1:F->Day()));
   S47EventScript::Play(M,TEXT("array_burst"),Beats);
   if(!S47PhotoOwn::QuietBurst())S47EventScript::Play(M,TEXT("array_burst_told"),Beats); // PHOTO-OWN-20261120: the old line and thought
+  // ARRAY-WORK-20261120: the printout names the dish that heard it
+  if(!ArwHeard.IsEmpty())F->AppendFinding(FString::Printf(TEXT("array_burst_d%d"),PointNight==1?1:F->Day()),FString::Printf(TEXT(" Heard on %s."),*ArwHeard));
   // D46-20261110 (D46-3): on the first night Dale's set in OPS goes to snow with it for a moment (1420's caller says so the next evening).
   if(PointNight==1)FS47TvProgramme::JamFor(.95,2.);
   Arm(TEXT("array_burst"),5);

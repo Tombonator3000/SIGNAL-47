@@ -1,4 +1,6 @@
 #include "S47Places.h"
+#include "S47ArrayWork.h"
+#include "S47FreeformWorld.h"
 #include "S47LandWindmill.h"
 #include "S47LandLineShack.h"
 #include "S47LandMine.h"
@@ -1680,6 +1682,16 @@ bool FS47Places::AfterRegistered(bool bAnomaly,const FTake* Packet)
  if(bArc){B.Az=ArcBearing(F.Seed(),SaroX,SaroZ,ToX,ToZ,Spread);RingOf(B,FS47NightRhythm::Roll(F.Seed(),F.Day(),0x52494e47u));ArcRing(B);} // the line's own number; D48-20261110: a small circle on the place
  // FIELD-SOURCES-20261114 trinn 2: a slip at the pulse's own place (the rig, or the first night's line for the unknown) names its source
  if(Pulse&&(bPulseAim||(bArc&&Pulse->Place==ArcPlace(F.Seed())))){B.SourceId=Pulse->Id;F.SourceLink(B.SourceId,TEXT("bearing"),Target);}
+ // ARRAY-WORK-20261120 (s47.array.Sectors): a bearing is only fixed from a sector with a working antenna (the core's cone always; the
+ // first day's free slips and the first night's line always). Missed, nothing is spent: the night's pointing-out stays for another.
+ if(!bFree&&!bArc&&F.Field&&!F.Field->SkyHeard(B.Az))
+ {
+  const int32 Sector=S47ArrayWork::SectorBranch(B.Az);const TCHAR* Deaf=FS47ArrayWear::Branches().IsValidIndex(Sector)?FS47ArrayWear::Branches()[Sector].Title:TEXT("BRANCH");
+  if(M->UI)M->UI->Toast(FString::Printf(TEXT("OPS / The take pointed off toward %s, but no antenna there is working to fix a bearing: the %s is out."),*S47ArrayWork::SkyWord(B.Az),Deaf),6);
+  UE_LOG(LogTemp,Display,TEXT("S47: bearing: %.0f toward %s not fixed: the %s sector has no working antenna"),B.Az,*Target,Deaf);
+  return false;
+ }
+ const FString HeardOn=F.Field?F.Field->HeardBy(B.Az,uint32(F.Seed())^uint32(F.Day())*7919u):FString();
  // The night's pointing-out is spent here, at the registration, as ever (LOOP-SLIP-IN-PACKET-20261113: a slip held for its packet too).
  LastFixDay=F.Day();
  if(F.Director&&!bFree&&!bExtra)F.Director->NotePointOut(Night);
@@ -1703,7 +1715,9 @@ bool FS47Places::AfterRegistered(bool bAnomaly,const FTake* Packet)
  const FString ExtraWhy=bExtra?S47Dossier::ExtraToast()+TEXT(" "):FString();
  F.RecordEvidence(FString::Printf(TEXT("bearing_d%d%s"),F.Day(),bExtra?TEXT("_more"):TEXT("")),ExtraWhy+FS47PlacesLocalSlipRecord(FS47PlacesLocalMended(Branches),B,Now));
  // The slip on the OPS printer, collected there like the result sheets (behind any job's paper).
- const bool bSlip=F.QueueBearingSlip(B.Day,SlipLine(B),bExtra?S47Dossier::ExtraSlipWords()+TEXT("\n")+SlipNote(B,Branches):SlipNote(B,Branches),bExtra);
+ const FString Heard=HeardOn.IsEmpty()?FString():FString::Printf(TEXT("\nHEARD ON %s"),*HeardOn); // ARRAY-WORK-20261120: the dish that heard it
+ if(!HeardOn.IsEmpty())F.AppendFinding(FString::Printf(TEXT("bearing_d%d%s"),F.Day(),bExtra?TEXT("_more"):TEXT("")),FString::Printf(TEXT(" Heard on %s."),*HeardOn));
+ const bool bSlip=F.QueueBearingSlip(B.Day,SlipLine(B),(bExtra?S47Dossier::ExtraSlipWords()+TEXT("\n")+SlipNote(B,Branches):SlipNote(B,Branches))+Heard,bExtra);
  if(M->UI)M->UI->Toast(ExtraWhy+FS47PlacesLocalSlipToast(B,bSlip),6);
  UE_LOG(LogTemp,Display,TEXT("S47: bearing: %.0f within %.0f toward %s (%s), %d branches, %s, night %d; circle %.0f %.0f r%.0f, on the land %d%s"),B.Az,Spread,*Target,SlipPoints(bMarks,bTonight,true)==1?TEXT("marks"):SlipPoints(bMarks,bTonight,true)==2?(bAhead?TEXT("tonight's, still to come"):TEXT("tonight's, out there now")):bArc?TEXT("the first night's line"):SlipPoints(false,false,false,bTrace)==4?TEXT("where the morning's trace will be"):TEXT("a place not looked at"),Branches,bAnomaly?TEXT("a discrepancy"):TEXT("routine"),Night,B.RingX,B.RingZ,B.RingR,B.bRing&&S47OpenLand::InRim(B.RingX,B.RingZ,B.RingR)?1:0,bFree?TEXT("; the night's pointing-out left for the burst"):TEXT(""));
  M->RequestAutosave();
