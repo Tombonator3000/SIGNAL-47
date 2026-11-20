@@ -117,7 +117,9 @@ FS47Play US47Audio::Sfx(const FString& Name, const FS47Sound& O)
 	if (O.Lp > 0.f) { Filter = Ctx->CreateBiquadFilter(); Filter->SetType(TEXT("lowpass")); Filter->Frequency.SetValue(O.Lp); Src->Connect(Filter); Filter->Connect(G); }
 	else Src->Connect(G);
 	const TSharedPtr<FS47AudioNode> Dest = Node(O.DestNode, BusNamed(O.Dest));
-	G->Connect(Dest.IsValid() ? Dest : O.At ? TSharedPtr<FS47AudioNode>(Panner(*O.At)) : TSharedPtr<FS47AudioNode>(SfxBus));
+	// INDOOR-QUIET-20261120: an outdoor sound with a place keeps its place, through the outdoor bus
+	if (O.At && Dest.IsValid() && !O.DestNode.IsValid() && O.Dest == TEXT("outdoor")) G->Connect(Panner(*O.At, 1.2, Dest));
+	else G->Connect(Dest.IsValid() ? Dest : O.At ? TSharedPtr<FS47AudioNode>(Panner(*O.At)) : TSharedPtr<FS47AudioNode>(SfxBus));
 	Src->Start(Ctx->CurrentTime() + O.When, O.From, O.Dur ? *O.Dur : -1.0);
 	return { Src, G, Filter };
 }
@@ -399,7 +401,7 @@ void US47Audio::Thunder(float Strength)
 	if (!Ctx.IsValid()) return;
 	FBatch Batch(*Ctx);
 	const double T = Ctx->CurrentTime();
-	if (!ThunderBus.IsValid()) { ThunderBus = Ctx->CreateGain(); ThunderBus->Connect(Amb); }
+	if (!ThunderBus.IsValid()) { ThunderBus = Ctx->CreateGain(); ThunderBus->Connect(ThunderIndoor.IsValid() ? ThunderIndoor : Amb); } // INDOOR-QUIET-20261120: faint indoors
 	const TSharedPtr<FS47GainNode> Bus = ThunderBus;
 	// FREE-SFX-20261117: distant rolling thunder, recorded (Freesound 572443, CC0: Raw/night/thunder<n>), no louder than the made rolls
 	ThunderEnds.RemoveAll([T](double End) { return End <= T; });

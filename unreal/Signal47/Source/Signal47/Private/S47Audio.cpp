@@ -84,6 +84,9 @@ void US47Audio::Unlock(bool bWithSynth, bool bDecode)
 		Music = Ctx->CreateGain(); Music->Gain.SetValue(MusicLevel); Music->Connect(Master);
 		Amb = Ctx->CreateGain(); Amb->Gain.SetValue(1); Amb->Connect(Master);
 		RadioBus = Ctx->CreateGain(); RadioBus->Gain.SetValue(RadioLevel); RadioBus->Connect(Master);
+		OutdoorBus = Ctx->CreateGain(); OutdoorLp = Ctx->CreateBiquadFilter(); OutdoorLp->SetType(TEXT("lowpass")); OutdoorLp->Frequency.SetValue(20000);
+		OutdoorBus->Connect(OutdoorLp); OutdoorLp->Connect(SfxBus); // INDOOR-QUIET-20261120
+		ThunderIndoor = Ctx->CreateGain(); ThunderIndoor->Connect(Amb);
 		Noise = MakeNoise(false); Brown = MakeNoise(true);
 	}
 	if (bDecode) DecodeAll();
@@ -327,6 +330,7 @@ TSharedPtr<FS47AudioNode> US47Audio::BusNamed(const FString& Name) const
 	if (Name == TEXT("radioBus")) return RadioBus;
 	if (Name == TEXT("master")) return Master;
 	if (Name == TEXT("sfx")) return SfxBus;
+	if (Name == TEXT("outdoor")) return OutdoorBus.IsValid() ? OutdoorBus : SfxBus; // INDOOR-QUIET-20261120
 	return nullptr;
 }
 
