@@ -48,6 +48,10 @@ namespace
 	TAutoConsoleVariable<float> CvDuskBlueEl(TEXT("s47.dusk.BlueEl"), 40.f, TEXT("Twilight: height in degrees of the blue light."));
 	// 8 November: with the approved 0.055 the land past the lamp is black, sRGB 1 (a-farm-23). 1.8 leaves it about 2-4: the hills and the
 	// ground can just be made out against the stars. 1, the default, is the night Tom approved on 7 November; 1.8 waits for his word.
+	// FOG4-20261119: the volumetric fog's reach in Caliche, metres (blended from SARO's 140 m by the town's weight). Its depth slices
+	// spread exponentially over the reach, so 1200 m gives slices 4 to 9 m thick right by the eye (FILMLOOK_OPPSKRIFT.md); past the
+	// reach the analytic height fog draws the air.
+	TAutoConsoleVariable<float> CvCalicheVolReach(TEXT("s47.fog.CalicheVolReach"), 1200.f, TEXT("FOG4: the volumetric fog's reach in Caliche in metres (1200: as approved; at least 140, SARO's)."));
 	TAutoConsoleVariable<float> CvNightBase(TEXT("s47.night.Base"), 1.f, TEXT("Night: the moon and sky fill out in the land, times the approved 0.055. 1: as approved 7 November."));
 	// The glow's colour with the sun's depth under the horizon: peach and rose at sunset, mauve at 4-6 degrees, violet-blue at the end of civil twilight.
 	FLinearColor DuskGlowColor(float Depth)
@@ -701,7 +705,9 @@ void AS47Web::UpdateNativeFog()
 	// the massive light's, nor with Fog Off; with it on, the volumetric fog reaches a little further so the moonlit haze is lit
 	S47Atmos::ApplyNightHaze(LightingFog, SkyDawn, Eye, Graphics.Fog, CurrentArea != TEXT("roswell") && GS47DevFogDensity < 0.f && GS47FloodFogDistance <= 0.f);
 	S47Atmos::StepBeams(GetWorld(), Eye); // ATMOS2: only the beams scatter in it
-	LightingFog->SetVolumetricFogDistance(GS47FloodFogDistance > 0.f ? GS47FloodFogDistance : S47Atmos::NightHazeVolumetricDistance(FMath::Lerp(14000.f, 120000.f, Caliche)));
+	// NIGHTHAZE3: the local fog pockets at the lamps (the same gate as the haze; the global fog is not touched)
+	S47Atmos::StepPockets(GetWorld(), SkyDawn, Eye, Graphics.Fog, CurrentArea != TEXT("roswell") && GS47DevFogDensity < 0.f && GS47FloodFogDistance <= 0.f);
+	LightingFog->SetVolumetricFogDistance(GS47FloodFogDistance > 0.f ? GS47FloodFogDistance : S47Atmos::NightHazeVolumetricDistance(FMath::Lerp(14000.f, FMath::Max(140.f, CvCalicheVolReach.GetValueOnGameThread()) * 100.f, Caliche)));
 }
 
 void AS47Web::SyncFloodLights()

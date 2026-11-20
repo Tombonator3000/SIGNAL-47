@@ -47,6 +47,15 @@ namespace S47Atmos
 	SIGNAL47_API float LampScatterFor(const ULightComponent* L, float Unscaled);
 	/** Each frame: with the haze on, every light but the beams scatters 0 (and gets its own back when the haze goes); chosen lamps a beam. */
 	SIGNAL47_API void StepBeams(UWorld* World, const FVector& EyeUE);
+	/** NIGHTHAZE3 (19 Nov): the night's local fog pockets round chosen light sources (the gas station's canopy, Caliche's street heads,
+	 *  the Plaza's and the diner's neon, SARO's yard heads): a low local fog volume at each, lit only through the volumetric fog by its
+	 *  own lamps, which scatter more and cast a volumetric shadow in it, so their beams read as shafts. No global fog is touched, nothing
+	 *  is emissive and each pocket's top stays under its lamp's height plus a little: the sky and the stars are left as they are.
+	 *  In after dusk (Daylight .45 to .05) and out before dawn, outside only, Fog Low/High only, within s47.nighthaze.PocketReach.
+	 *  s47.nighthaze.Pockets 0: none (and every light given back what it had). Each frame from UpdateNativeFog, after StepBeams. */
+	SIGNAL47_API void StepPockets(UWorld* World, float Daylight, const FVector& EyeUE, int32 FogTier, bool bAllowed);
+	/** How many pockets are drawn now, and the strongest of them (0 to 1) (logs and tests). */
+	SIGNAL47_API int32 PocketsShown(float* OutStrongest = nullptr);
 	/** Logs every lit light within RadiusM of the eye: its name, owner, distance, intensity and scattering (and what it had). */
 	SIGNAL47_API void LogLights(UWorld* World, const FVector& EyeUE, float RadiusM, const FString& Label);
 	/** The fog's volumetric reach (cm) to use with the haze on, from the reach it would otherwise have. */
