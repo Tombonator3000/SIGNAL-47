@@ -201,11 +201,11 @@ namespace
 	FString StorePath() { return FPaths::ProjectSavedDir() / TEXT("SaveGames") / TEXT("settings.json"); }
 
 	// A test flag on the command line: any -S47... but the switches Tom's launchers pass to play (TITLE-DEFAULT-20261117: a start
-	// with -S47DinerV2 and no -S47Title went straight into the old Story night at 23:41; Story is gone, a player start shows the title).
+	// with a building switch and no -S47Title went straight into the old Story night at 23:41; Story is gone, a player start shows the title).
 	// LOOK86-20261117: -S47Look86 is the look for a normal game; its picture tour -S47Look86Views is a test flag.
 	bool PlayerSwitch(const FString& Tok)
 	{
-		static const TCHAR* const Player[] = { TEXT("-S47Title"), TEXT("-S47Picture"), TEXT("-S47Quality"), TEXT("-S47DinerV2"), TEXT("-S47FarmV2"),
+		static const TCHAR* const Player[] = { TEXT("-S47Title"), TEXT("-S47Picture"), TEXT("-S47Quality"), TEXT("-S47FarmV2"),
 			TEXT("-S47PulseCause"), TEXT("-S47DevWaves=play"), TEXT("-S47Look86"), TEXT("-S47Bumper"), TEXT("-S47NoBumper") };
 		for (const TCHAR* P : Player) if (Tok.StartsWith(P, ESearchCase::CaseSensitive)) return !Tok.StartsWith(TEXT("-S47Look86Views"), ESearchCase::CaseSensitive);
 		return false;

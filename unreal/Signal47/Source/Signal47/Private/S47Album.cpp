@@ -1,5 +1,6 @@
 // core/album.ts
 #include "S47Album.h"
+#include "S47PhotoOwn.h"
 
 #include "CollisionQueryParams.h"
 #include "Components/PrimitiveComponent.h"
@@ -573,7 +574,7 @@ void FS47Album::Looked(const FString& Id)
 FS47AlbumView FS47Album::View(double Clock)
 {
 	// for the notebook: each print, how far it has come up by now; the caption on the print with the
-	// face is written once it has come up
+	// face is written once it has come up (PHOTO-OWN-20261120: and so is every print's, while s47.photo.LateTitle is 1)
 	FS47AlbumView V;
 	const FString Face = Data.Face ? Data.Face->Id : FString();
 	V.Roll = Data.FilmCapacity; V.Left = Left();
@@ -586,7 +587,7 @@ FS47AlbumView FS47Album::View(double Clock)
 			V.Shots.Add({ S.Id, FString(), TEXT("PHOTO LAB: Develop this exposed photograph at the wet bench."), FString::Printf(TEXT("%s, %s"), *S.Place, *S47Text::ClockText(S.Clock, false)), 0.0, false });
 			continue;
 		}
-		V.Shots.Add({ S.Id, S.Url, Dv < 1 && (S.Id == Face || S.Targets.ContainsByPredicate([](const auto& T){return T.Key==TEXT("anomaly:n02trace")||T.Key==TEXT("anomaly:printshadow");})) ? FString() : S.Text, FString::Printf(TEXT("%s, %s"), *S.Place, *S47Text::ClockText(S.Clock, false)), Dv, S.bOdd });
+		V.Shots.Add({ S.Id, S.Url, Dv < 1 && (S47PhotoOwn::LateTitle() || S.Id == Face || S.Targets.ContainsByPredicate([](const auto& T){return T.Key==TEXT("anomaly:n02trace")||T.Key==TEXT("anomaly:printshadow");})) ? FString() : S.Text, FString::Printf(TEXT("%s, %s"), *S.Place, *S47Text::ClockText(S.Clock, false)), Dv, S.bOdd });
 	}
 	V.Look = [this](const FString& Id) { Looked(Id); };
 	return V;

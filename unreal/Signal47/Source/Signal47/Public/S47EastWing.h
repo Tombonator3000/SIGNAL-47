@@ -26,6 +26,9 @@ public:
  void Begin(const S47J::FObj& Saved);
  S47J::FObj Save() const;
  bool Built() const { return bBuilt; }
+ static float LabMood(); // FOG6: s47.eastwing.LabMood's amount now, 0..1 (S47FarmNight takes its glow off the lab's pocket by it)
+ static bool OwnsLabFogDensity(); // FOG5: s47.eastwing.LabHaze 1 or .LabRadial: the lab pocket's radial extinction is the wing's, not the yard haze's
+ FString LabFogState(const FVector& EyeUE) const; // FOG5-20261119: the lab beam and pocket as they are now (a picture's log line)
  static FBox Footprint() { return FBox(FVector(20.2,-.7,-5.9),FVector(39.0,4.6,5.9)); }
  // Rooms (three.js x,z): test lab, parts storage, calibration/repair, garage.
  static FBox2D Room(int32 Index);
@@ -37,6 +40,8 @@ private:
  FTSTicker::FDelegateHandle Tick;
  int32 ShotStage=0;double ShotAt=0;
  TArray<TWeakObjectPtr<class USceneComponent>> Parts;bool bShown=true;int32 LabHazeShown=0; // ATMOS-20261119: s47.eastwing.LabHaze as last applied
+ bool bLabFogOwned=false,bMoodScatter=false;float LabTubeK=0.f; // FOG6: the first lab tube's level (switch, power, flicker), whatever is drawn
+ TWeakObjectPtr<class ULocalFogVolumeComponent> LabFog; // FOG5-20261119: the lab's pocket (s47.eastwing.LabHaze, .LabRadial, .LabHeight)
  TWeakObjectPtr<class USpotLightComponent> LabBeam; // ATMOS2-20261119: the lab's one shaped beam (s47.eastwing.Beam)
  void Dump() const;
  bool Retire();

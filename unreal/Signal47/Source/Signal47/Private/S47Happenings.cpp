@@ -1,4 +1,5 @@
 #include "S47Happenings.h"
+#include "S47PhotoOwn.h"
 #include "S47AlienVoice.h"
 #include "S47HeldView.h"
 #include "S47Album.h"
@@ -1354,7 +1355,8 @@ FString FS47Happenings::BurstRow(double At0,bool& bOutDone) const
  if(!BurstLead(At0,Place,Title,At,Night))return FString();
  bOutDone=M&&M->Freeform&&M->Freeform->HasFinding(BurstMarkKey(Night));
  const FSite* S=SiteOf(TEXT("burst"));
- return FString::Printf(TEXT("ARRAY BURST / Off the main beam at %s, about %.0f degrees: %s, marked on your map. Drive out and look before noon."),*S47Hap::ClockText(At),S?S->Az:0.,*Title);
+ // PHOTO-OWN-20261120: no row while the burst keeps its answer to itself (s47.photo.QuietBurst 1); the bearing is in the finding and on the map
+ return S47PhotoOwn::BurstRow(S47Hap::ClockText(At),S?S->Az:0.,Title,S47PhotoOwn::QuietBurst());
 }
 FString FS47Happenings::BurstMark(double Az)
 {
@@ -3055,10 +3057,10 @@ double FS47Happenings::FloorWakeAt(double SleptFrom,double Target,double Midnigh
  const double Latest=Midnight+(FloorUntil-24.)*3600.-15.*60.;
  return At>Latest||At>=Target?-1.:At;
 }
-double FS47Happenings::FloorWakeRule(bool bRulesLive,bool bTutorial,bool bStory,bool bNoticed,int32 Night,int32 FloorDone,bool bBigOwns,bool bBigLive,double BigHour,bool bQuiet)
+double FS47Happenings::FloorWakeRule(bool bRulesLive,bool bTutorial,bool bNoticed,int32 Night,int32 FloorDone,bool bBigOwns,bool bBigLive,double BigHour,bool bQuiet)
 {
  // CALM-SLEEP-20261117: a calm night is left in peace; nobody is woken for its floor.
- if(!bRulesLive||bTutorial||bStory||bQuiet||bBigLive||!FloorOpen(FloorFrom,Night,bNoticed,FloorDone,false))return -1;
+ if(!bRulesLive||bTutorial||bQuiet||bBigLive||!FloorOpen(FloorFrom,Night,bNoticed,FloorDone,false))return -1;
  // FLOOR-BIG-20261117 (review): the big night's own night opens to the floor at its cut, as StepFloor has it; asleep, from then.
  return bBigOwns?FMath::Max(FloorFrom,FloorBigCut(BigHour)):FloorFrom;
 }
@@ -3067,7 +3069,7 @@ double FS47Happenings::FloorWakeFrom(int32 Night) const
  if(!M||!M->Freeform)return -1;
  const FBigPlan Big=BigPlan();
  const bool bNoticed=NoticedNight==Night||(Tally.Night==Night&&Tally.NNoticed>0);
- return FloorWakeRule(M->Freeform->RulesLive(),M->Freeform->InTutorial(),false,bNoticed,Night,FloorNight,BigOwns(Night),BigLive(),Big.Night==Night?Big.Hour:0.,M->Freeform->QuietNight(Night));
+ return FloorWakeRule(M->Freeform->RulesLive(),M->Freeform->InTutorial(),bNoticed,Night,FloorNight,BigOwns(Night),BigLive(),Big.Night==Night?Big.Hour:0.,M->Freeform->QuietNight(Night));
 }
 double FS47Happenings::FloorBigCut(double BigHour){return BigHour>0?FMath::Min(BigHour+1.,28.5):27.5;}
 bool FS47Happenings::FloorBigHolds(bool bBigOwns,bool bBigLive,double Hour,double BigHour){return bBigLive||(bBigOwns&&Hour<FloorBigCut(BigHour));}
@@ -4909,7 +4911,11 @@ bool FS47Happenings::BeginMore(const FString& Id,const FString& Variant,bool bFo
   FVector Stand=Feet+Fwd*(bForced?22.:24.); // N1110 (critic): 24 m, near enough to read as a person in the beam
   double X=0,Z=0;
   if(!RoadOfWorld(Stand,X,Z)||!WorldOf(X,Z,Stand))return No(TEXT("no ground there"));
-  Arm(TEXT("beam_figure"),3.+S47Hap::SilenceLead);Now.Variant=Body;Now.At=Stand;Now.X=X;Now.Z=Z;
+  // PHOTO-OWN-20261120: it stands until the player has had the time to find it (S47PhotoOwn::FigureGone), and the event a little past
+  // that for the thought. Dir is this event's own: x the album's frames as it starts, y the age a flash went off at, z seen (1).
+  const bool bOwnFind=S47PhotoOwn::OwnFind();
+  Arm(TEXT("beam_figure"),(bOwnFind?S47PhotoOwn::SightSecs(TEXT("beam_figure"),true)+2.2:3.)+S47Hap::SilenceLead);Now.Variant=Body;Now.At=Stand;Now.X=X;Now.Z=Z;
+  Now.Dir=FVector(M->Night&&M->Night->Album?M->Night->Album->Shots().Num():0,-1,0);
   FS47EventCtx Beats;Beats.Words.Add(TEXT("clock"),S47Hap::ClockText(Clock));Beats.Points.Add(TEXT("figure"),Stand+FVector(0,1.4,0));
   // N1110 (critic): before 02:00 the quiet and the figure alone, the view is not taken (DARK-OUT-20261117: before the full tier where the player is)
   Beats.bNoSnap=!bForced&&!S47NightTiers::AllowsAt(ES47Allowed::Full,S47Hap::HourOf(Clock),FS47FreeformSession::NightOf(Clock),F->AwayOutdoorsNow());
@@ -5030,6 +5036,7 @@ bool FS47Happenings::BeginMore(const FString& Id,const FString& Variant,bool bFo
   // D45-20261110: the first night's under its night even after midnight, so that 1420's caller tells it back the next evening (S47NightLine)
   Beats.Words.Add(TEXT("burst_night"),FString::FromInt(PointNight==1?1:F->Day()));
   S47EventScript::Play(M,TEXT("array_burst"),Beats);
+  if(!S47PhotoOwn::QuietBurst())S47EventScript::Play(M,TEXT("array_burst_told"),Beats); // PHOTO-OWN-20261120: the old line and thought
   // D46-20261110 (D46-3): on the first night Dale's set in OPS goes to snow with it for a moment (1420's caller says so the next evening).
   if(PointNight==1)FS47TvProgramme::JamFor(.95,2.);
   Arm(TEXT("array_burst"),5);
@@ -5228,15 +5235,55 @@ bool FS47Happenings::StepMore(double Dt)
  if(Id==TEXT("eyes_window")||Id==TEXT("beam_figure")||Id==TEXT("dish_lights"))
  {
   const bool bEyes=Id==TEXT("eyes_window"),bFigure=Id==TEXT("beam_figure");
-  // Gone: the eyes while the view is still closed in on them, the figure as the lamp steadies, the lights the moment the view lands.
+  // Gone (with the view taken): the eyes while the view is still closed in on them, the figure as the lamp steadies, the lights the moment the view lands.
   const double Lead=bEyes||bFigure?S47Hap::SilenceLead:0.; // N1110: their scripts open with the night going quiet, and the sight comes after
-  const double GoneAt=Lead+(bEyes?1.9:bFigure?1.7:5.45);
+  // PHOTO-OWN-20261120 (S47PhotoOwn.h): with the view left to the player each stands a little longer, the figure the longest.
+  const bool bOwnFind=S47PhotoOwn::OwnFind();
+  double GoneAt=Lead+S47PhotoOwn::SightSecs(Id,bOwnFind);
   FProp* P=Prop(bEyes?FString(TEXT("eyes")):bFigure?S47Hap::ShadeKind(Now.Variant):FString(TEXT("lander")));
   if(bFigure){FVector Ground;if(WorldOf(Now.X,Now.Z,Ground))Now.At=Ground;}
   const FVector To=Feet-Now.At;
-  if(P){PoseProp(*P,Now.At,bEyes||bFigure?FMath::Atan2(To.X,To.Z):0.);ShowProp(*P,Now.Age>=Lead&&Now.Age<GoneAt);}
-  // Seen: the script's snap turns the view onto it, so what is drawn is what is seen; noticed once, as the snap lands.
-  if(Now.Stage==0&&Now.Age>=Lead+(bEyes?.4:bFigure?.5:4.5)){Now.Stage=1;Noticed(Id,FVector2D(To.X,To.Z).Size(),TEXT("sight"));}
+  const double Off=FVector2D(To.X,To.Z).Size();
+  const FS47Cam Cam=FS47Cam::Of(M->Player);
+  const bool bInView=S47PhotoOwn::InView(Cam.Pos,Cam.Forward,Now.At+FVector(0,bFigure?1.4:0.,0));
+  if(bFigure)
+  {
+   // Stage: 0 before it is drawn, 1 standing, 2 gone, 3 its thought and finding said (beam_figure_gone).
+   if(Now.Stage==0&&Now.Age>=Lead)
+   {
+    Now.Stage=1;
+    // The player's own: one step in the gravel where it stands, so that the ear has the way to it (no line, no pointer).
+    if(bOwnFind&&A){FS47Sound O;O.At=Now.At+FVector(0,.1,0);O.Gain=.5f;O.Lp=2400;A->Sfx(TEXT("stepGravel2"),O);}
+   }
+   if(Now.Stage==1)
+   {
+    // A flash since it began: the album has a new frame, and that frame was lit.
+    const FS47Album* Album=M->Night?M->Night->Album.Get():nullptr;
+    if(Album&&Now.Dir.Y<0&&Album->Shots().Num()>int32(Now.Dir.X)&&Album->Shots().Last().bFlash)Now.Dir.Y=Now.Age;
+    if(bOwnFind&&bInView&&Now.Dir.Z<1){Now.Dir.Z=1;Noticed(Id,Off,TEXT("sight"));}
+    if(!bOwnFind&&Now.Dir.Z<1&&Now.Age>=Lead+.5){Now.Dir.Z=1;Noticed(Id,Off,TEXT("sight"));} // (the snap turned the view onto it)
+    if(S47PhotoOwn::FigureGone(Now.Age-Lead,Off,Now.Dir.Y>=0?Now.Age-Now.Dir.Y:-1.,bOwnFind))
+    {
+     Now.Stage=2;Now.Yaw=Now.Age;
+     UE_LOG(LogS47Happen,Display,TEXT("S47: happening beam_figure: gone after %.1f s standing, the player %.0f m off, %s%s"),Now.Age-Lead,Off,Now.Dir.Z>=1?TEXT("seen"):TEXT("never in view"),Now.Dir.Y>=0?TEXT(", a flash fired"):TEXT(""));
+    }
+   }
+   // Its thought and finding (beam_figure_gone): the player's own a moment after it went and only if it was in view; with the view
+   // taken at 5.4 s as the script had them.
+   if(Now.Stage==2&&(bOwnFind?Now.Age>=Now.Yaw+.7:Now.Age>=5.4))
+   {
+    Now.Stage=3;
+    if(!bOwnFind||Now.Dir.Z>=1){FS47EventCtx Gone;Gone.Words.Add(TEXT("clock"),S47Hap::ClockText(Now.Clock>0?Now.Clock:F->Clock()));S47EventScript::Play(M,TEXT("beam_figure_gone"),Gone);}
+    if(bOwnFind)Now.Len=FMath::Min(Now.Len,Now.Age+1.5);
+   }
+   if(P){PoseProp(*P,Now.At,FMath::Atan2(To.X,To.Z));ShowProp(*P,Now.Stage==1);}
+   if(Now.Age>=Now.Len)EndEvent(true);
+   return true;
+  }
+  if(P){PoseProp(*P,Now.At,bEyes?FMath::Atan2(To.X,To.Z):0.);ShowProp(*P,Now.Age>=Lead&&Now.Age<GoneAt);}
+  // Seen: the eyes are at the pane the player looks out of; the lights with the view taken as the snap lands, and the player's own
+  // once they are in view (PHOTO-OWN-20261120). Noticed once.
+  if(Now.Stage==0&&Now.Age>=Lead+(bEyes?.4:4.5)&&(bEyes||!bOwnFind||(bInView&&Now.Age<GoneAt))){Now.Stage=1;Noticed(Id,Off,TEXT("sight"));}
   if(Now.Age>=Now.Len)EndEvent(true);
   return true;
  }
@@ -6842,23 +6889,23 @@ bool FS47Happenings::FloorSelfTest(TArray<FString>& Lines)
    &&FloorWakeAt(Mid-2*Hr,Mid+1.5*Hr,Mid,5,true,47)<0&&FloorWakeAt(Mid+5.1*Hr,Mid+8*Hr,Mid,5,true,47)<0,
    TEXT("no wake for it when the floor does not want one, on the first night, asleep after half past five, up before two, or too late to offer"));
   // FLOOR-SLEEP-20261117 (review): what the sleep asks, by itself (FloorWakeRule, which FloorWakeFrom feeds from the game).
-  const auto Rule=[](bool bLive,bool bTut,bool bStory,bool bNoticed,int32 Night,int32 Done,bool bOwns,bool bLiveBig,double BigH){return FloorWakeRule(bLive,bTut,bStory,bNoticed,Night,Done,bOwns,bLiveBig,BigH,false);};
-  Check(Rule(true,false,false,false,5,0,false,false,0.)==FloorFrom&&Rule(true,false,false,false,5,4,false,false,0.)==FloorFrom
-   &&Rule(false,false,false,false,5,0,false,false,0.)<0&&Rule(true,true,false,false,5,0,false,false,0.)<0&&Rule(true,false,true,false,5,0,false,false,0.)<0
-   &&Rule(true,false,false,true,5,0,false,false,0.)<0&&Rule(true,false,false,false,1,0,false,false,0.)<0&&Rule(true,false,false,false,5,5,false,false,0.)<0,
-   TEXT("what the sleep asks (FloorWakeRule): the night's rules off, the first shift, Story, something noticed, the first night or a floor already had wakes nobody"));
+  const auto Rule=[](bool bLive,bool bTut,bool bNoticed,int32 Night,int32 Done,bool bOwns,bool bLiveBig,double BigH){return FloorWakeRule(bLive,bTut,bNoticed,Night,Done,bOwns,bLiveBig,BigH,false);};
+  Check(Rule(true,false,false,5,0,false,false,0.)==FloorFrom&&Rule(true,false,false,5,4,false,false,0.)==FloorFrom
+   &&Rule(false,false,false,5,0,false,false,0.)<0&&Rule(true,true,false,5,0,false,false,0.)<0
+   &&Rule(true,false,true,5,0,false,false,0.)<0&&Rule(true,false,false,1,0,false,false,0.)<0&&Rule(true,false,false,5,5,false,false,0.)<0,
+   TEXT("what the sleep asks (FloorWakeRule): the night's rules off, the first shift, something noticed, the first night or a floor already had wakes nobody"));
   // CALM-SLEEP-20261117 (Tom, 17 November: «Rolige netter skal få være i fred»): a calm night wakes nobody for the floor, whatever else
   // holds, on any night and on the big night's own; a night that is not calm as before.
   {
    bool bCalmPeace=true;
-   for(int32 Night=2;Night<=30;++Night)bCalmPeace&=FloorWakeRule(true,false,false,false,Night,0,false,false,0.,true)<0&&FloorWakeRule(true,false,false,false,Night,0,true,false,26.1,true)<0
-    &&FloorWakeRule(true,false,false,false,Night,0,false,false,0.,false)==FloorFrom;
+   for(int32 Night=2;Night<=30;++Night)bCalmPeace&=FloorWakeRule(true,false,false,Night,0,false,false,0.,true)<0&&FloorWakeRule(true,false,false,Night,0,true,false,26.1,true)<0
+    &&FloorWakeRule(true,false,false,Night,0,false,false,0.,false)==FloorFrom;
    Check(bCalmPeace,TEXT("a calm night is left in peace: no sleep broken for its floor (station, cot or motel); other nights woken from 02:00 as before"));
   }
   // FLOOR-BIG-20261117 (review): on the big night's own night, asleep, from its cut as StepFloor has it; never while it is under way.
-  Check(FMath::IsNearlyEqual(Rule(true,false,false,false,2,0,true,false,26.1),27.1)&&FMath::IsNearlyEqual(Rule(true,false,false,false,3,0,true,false,27.6),28.5)
-   &&FMath::IsNearlyEqual(Rule(true,false,false,false,3,0,true,false,0.),27.5)&&Rule(true,false,false,false,3,0,true,true,26.1)<0&&Rule(true,false,false,false,3,0,false,true,26.1)<0
-   &&Rule(true,false,false,true,3,0,true,false,26.1)<0,
+  Check(FMath::IsNearlyEqual(Rule(true,false,false,2,0,true,false,26.1),27.1)&&FMath::IsNearlyEqual(Rule(true,false,false,3,0,true,false,27.6),28.5)
+   &&FMath::IsNearlyEqual(Rule(true,false,false,3,0,true,false,0.),27.5)&&Rule(true,false,false,3,0,true,true,26.1)<0&&Rule(true,false,false,3,0,false,true,26.1)<0
+   &&Rule(true,false,true,3,0,true,false,26.1)<0,
    TEXT("the big night's night wakes a sleeper for the floor from an hour past its hour (03:30 unknown, 04:30 at most), never while it is on or once it came"));
   bool bCut=true;
   for(const int32 Seed:{1,47,123456})for(int32 Night=2;Night<=30;++Night)

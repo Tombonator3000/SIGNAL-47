@@ -1102,7 +1102,7 @@ bool FS47Handling::Put()
 			M->Audio->Sfx(It.Kind == EKind::Can ? TEXT("doorMetal") : It.Kind == EKind::Crate ? TEXT("stepWood1") : Surf == ESurface::Dirt ? TEXT("stepGravel1") : TEXT("thudSoft"), Snd);
 		}
 		// set down, not dropped: only a crate's weight is heard, and only close by
-		S47Noise::Make(S47Three::ToThree(L), It.Kind == EKind::Crate ? .3 : .08, FString::Printf(TEXT("%s set down"), D.Name));
+		S47Noise::Make(S47Three::ToThree(L), It.Kind == EKind::Crate ? .3 : .08, FString::Printf(TEXT("%s set down"), D.Name), true);
 		UE_LOG(LogS47Handling, Display, TEXT("S47: handling: set the %s down at %s"), D.Name, *S47Three::ToThree(L).ToCompactString());
 		return true;
 	}

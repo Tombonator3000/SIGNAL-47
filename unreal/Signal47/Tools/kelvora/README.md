@@ -18,4 +18,4 @@ Ved ny verdenseksport må kontorpatchene regenereres fra den nye eksporten. Ikke
 
 ## Målrettede prøver
 
-Bygg editor-målet og den pakkede Linux-utgaven. Kjør eksisterende `screenshots.sh`-funksjon `shot` med selvtest, radio, kontorets `programme-near`, `frame` og rom 6 `-S47Ch4Drive=tv`. Se bevis og rapport i `~/scratch-bm/Signal47-kelvora`. Ikke start en tung Unreal-jobb mens en annen agent bygger, koker eller kjører spillet.
+Bygg editor-målet og den pakkede Linux-utgaven. Kjør eksisterende `screenshots.sh`-funksjon `shot` med selvtest, radio, kontorets `programme-near` og `frame` (`Scripts/test-tv.sh`; rom 6-raden gikk gjennom kapittel fire og er tatt ut 19. november 2026). Se bevis og rapport i `~/scratch-bm/Signal47-kelvora`. Ikke start en tung Unreal-jobb mens en annen agent bygger, koker eller kjører spillet.

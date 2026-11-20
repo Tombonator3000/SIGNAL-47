@@ -106,12 +106,6 @@ public:
 	/** The case board's books from these (game.extraBooks): fieldBook, officePhone, the archive, sameThread. */
 	void SyncBooks();
 
-	/** main.ts ch2.onEnd: the steps on the roof still going (the call to the key holder having come in
-	 *  the middle of them), the chapter waits for them to finish, then Ch2End (chapter two's own end,
-	 *  the card and chapter three) */
-	TFunction<void()> Ch2End;
-	void Ch2EndWhenQuiet();
-
 	static bool SelfTest(TArray<FString>& Lines);
 
 private:

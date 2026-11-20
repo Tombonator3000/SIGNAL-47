@@ -41,8 +41,8 @@ public:
 	// the day shift, a real tube left to go, the player in the control room to see it, never on a Story night.
 	static constexpr const TCHAR* TubeWearScript = TEXT("tube_wear");
 	static constexpr const TCHAR* TubeDaleScript = TEXT("tube_wear_dale");
-	static bool TubeWearMay(int32 Day, int32 WornNow, bool bTubeLeft, bool bInControlRoom, bool bStoryNight)
-	{ return Day >= 8 && WornNow == 0 && bTubeLeft && bInControlRoom && !bStoryNight; }
+	static bool TubeWearMay(int32 Day, int32 WornNow, bool bTubeLeft, bool bInControlRoom)
+	{ return Day >= 8 && WornNow == 0 && bTubeLeft && bInControlRoom; }
 	// REVIEW (14 Nov): when it may come (night hours): from the night's first false-alarm slot to 01:30, whenever the player is in the
 	// control room then, not only at the moment of a slot.
 	static bool TubeWearWindow(double NightHour, double FirstSlot) { return NightHour >= FirstSlot && NightHour <= 25.5; }

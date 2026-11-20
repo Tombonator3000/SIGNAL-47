@@ -105,15 +105,16 @@ bool FS47RoswellBrain::Watched(const FInput& In,const FWorld& World) const
   FVector::DotProduct(In.PlayerForward.GetSafeNormal(),D.GetSafeNormal())>.819 && World.Sight(In.PlayerEye,Eye());
 }
 
-TOptional<FVector> FS47RoswellBrain::Heard(const FInput& In,const FWorld& World) const
+TOptional<FVector> FS47RoswellBrain::Heard(const FInput& In,const FWorld& World,bool* OutLure) const
 {
+ if (OutLure) *OutLure=false;
  if (In.Noise && (!Finite(In.Noise->At) || !FMath::IsFinite(In.Noise->Loudness) || In.Noise->Loudness<=0)) return {};
  // the wind covers what it can (WEATHER-20261108)
  const double Scale=FMath::IsFinite(In.HearScale)?FMath::Clamp(In.HearScale,.3,1.):1.;
- TOptional<FVector> Best; double BestMargin=0;
+ TOptional<FVector> Best; double BestMargin=0; bool bBestLure=false;
  // PHYSICS-20261108: of the noise and the feet, the one it hears best where it stands, not the one that carries furthest: a stone
  // landing beside it is not lost to footsteps that carry nine metres from twelve metres off.
- const auto Try=[&](const FVector& At,double Reach)
+ const auto Try=[&](const FVector& At,double Reach,bool bLureSound)
  {
   Reach*=Scale;
   const double D=FVector::Dist(Eye(),At);
@@ -121,13 +122,28 @@ TOptional<FVector> FS47RoswellBrain::Heard(const FInput& In,const FWorld& World)
   // A roof/wall muffles sound instead of granting a perfect through-wall view. Sound needs no clear line to a point on the ground:
   // measured to 0.3 m over where it was made, and round a kerb or a rise in the ground to a metre over it; a wall stops both.
   if (D>Reach*.42 && (!World.Sight || (!World.Sight(Eye(),At+FVector(0,.3,0)) && !World.Sight(Eye(),At+FVector(0,1.,0))))) return;
-  if (!Best || Reach-D>BestMargin) { Best=At; BestMargin=Reach-D; }
+  if (!Best || Reach-D>BestMargin) { Best=At; BestMargin=Reach-D; bBestLure=bLureSound; }
  };
- if (In.Noise) Try(In.Noise->At,FMath::Clamp(In.Noise->Loudness,0.,2.)*10.);
+ const auto TrySound=[&](const FNoise& N)
+ {
+  if (!Finite(N.At) || !FMath::IsFinite(N.Loudness) || N.Loudness<=0) return;
+  Try(N.At,FMath::Clamp(N.Loudness,0.,2.)*10.,!N.bOwn);
+ };
+ if (In.Noise) TrySound(*In.Noise);
+ for (const FNoise& N:In.Sounds) TrySound(N);
  // The feet as well: 9 m walking, 18 running; a crouching walk carries much less far (S47Sneak.h).
  // Stationary input cannot generate footsteps; the adapter supplies measured speed.
- if (In.bPlayerValid && Finite(In.PlayerFeet)) Try(In.PlayerFeet,S47Sneak::StepReach(In.PlayerSpeed,In.PlayerQuiet));
+ if (In.bPlayerValid && Finite(In.PlayerFeet)) Try(In.PlayerFeet,S47Sneak::StepReach(In.PlayerSpeed,In.PlayerQuiet),false);
+ if (OutLure) *OutLure=Best.IsSet() && bBestLure;
  return Best;
+}
+
+void FS47RoswellBrain::Offer(FInput& In,TConstArrayView<FNoise> Sounds) const
+{
+ // All of them: Heard takes each through the ears' rules and goes by the one it hears best where it stands, so a stone landing
+ // beside it is not lost under the walkie or the player's breath twelve metres off (PHYSICS-20261108, the F10 lure), nor under a
+ // louder thing behind a wall that it cannot hear at all (ALIEN-AI-RISK-20261120).
+ In.Sounds.Append(Sounds.GetData(),Sounds.Num());
 }
 
 bool FS47RoswellBrain::GoLook(const FVector& At,const FWorld& World)
@@ -296,9 +312,11 @@ void FS47RoswellBrain::Step(double Dt,const FInput& In,const FWorld& World)
 {
  Age+=Dt; StateAge+=Dt; MemoryAge+=Dt; HeardAge+=Dt; NoiseAge+=Dt; ContactCool=FMath::Max(0.,ContactCool-Dt);
  bSeesPlayer=Seen(In,World); bPlayerSeesMe=Watched(In,World);
- const auto Sound=Heard(In,World);
- // PHYSICS-20261108: a sound from somewhere the player is not (a stone, a can), as against their feet, their breath or the walkie.
- const bool bLure=Sound && In.Noise && Sound->Equals(In.Noise->At) && (!In.bPlayerValid || !Finite(In.PlayerFeet) || Distance(*Sound,In.PlayerFeet)>2.);
+ // PHYSICS-20261108: a sound from a thing somewhere (a stone, a can), as against their feet, their breath or the walkie.
+ // ALIEN-AI-RISK-20261120: told by what the sound is (FNoise::bOwn). It was told by whether the player stood within two metres of
+ // it, which let where an unseen, silent player stood decide whether a curious one went to look at a can.
+ bool bLure=false;
+ const auto Sound=Heard(In,World,&bLure);
  if (bLure)
  {
   // The same sound heard again the next tick (S47Noise keeps one a third of a second) goes on from the place GoLook got to.

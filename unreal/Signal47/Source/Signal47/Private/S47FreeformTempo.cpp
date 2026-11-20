@@ -19,12 +19,11 @@ namespace
  // LOOP-R7B fix 17 Nov: the end of the shift day the clock is in (the next 08:00)
  double NextShiftMorning(double Clock){return FMath::FloorToDouble((Clock-8*3600.)/86400.)*86400.+86400.+8*3600.;}
 }
-bool FS47FreeformSession::FirstNightRestAt(double AtClock,bool bTutorial,bool bLive,bool bStoryNight)
+bool FS47FreeformSession::FirstNightRestAt(double AtClock,bool bTutorial,bool bLive)
 {
- // night 1 is 08:00 on day 1 to 08:00 on day 2 (hours 8 to 32 of the clock); its small hours from 02:00. Not on a Story night (Reyes'
- // night is not over at two).
+ // night 1 is 08:00 on day 1 to 08:00 on day 2 (hours 8 to 32 of the clock); its small hours from 02:00.
  const double H=AtClock/3600.;
- return bLive&&!bTutorial&&!bStoryNight&&FMath::IsFinite(H)&&H>=FirstNightRestHour&&H<32.;
+ return bLive&&!bTutorial&&FMath::IsFinite(H)&&H>=FirstNightRestHour&&H<32.;
 }
 bool FS47FreeformSession::FirstNightRest() const
 {
@@ -97,8 +96,8 @@ bool FS47FreeformSession::TempoSelfTest(TArray<FString>& Lines)
  const auto Check=[&](bool B,const TCHAR* Why){OK&=B;Lines.Add(FString::Printf(TEXT("%s tempo: %s"),B?TEXT("PASS"):TEXT("FAIL"),Why));};
  // 1: from 02:00 of night 1 to the morning, and never on another night, in the first shift or outside the rules
  Check(!FirstNightRestAt(25.99*3600.,false,true)&&FirstNightRestAt(26.*3600.,false,true)&&FirstNightRestAt(31.9*3600.,false,true)&&!FirstNightRestAt(32.*3600.,false,true)
-  &&!FirstNightRestAt(50.*3600.,false,true)&&!FirstNightRestAt(27.*3600.,true,true)&&!FirstNightRestAt(27.*3600.,false,false)&&!FirstNightRestAt(27.*3600.,false,true,true),
-  TEXT("LOOP-R7B REST UNTIL MORNING on NOW from 02:00 of night 1 only (not 01:59, not night 2, not in the first shift, not on a Story night)"));
+  &&!FirstNightRestAt(50.*3600.,false,true)&&!FirstNightRestAt(27.*3600.,true,true)&&!FirstNightRestAt(27.*3600.,false,false),
+  TEXT("LOOP-R7B REST UNTIL MORNING on NOW from 02:00 of night 1 only (not 01:59, not night 2, not in the first shift)"));
  Check(FString(FirstNightRestRow()).StartsWith(TEXT("REST UNTIL MORNING"))&&FString(FirstNightRestRow()).Len()<100,TEXT("LOOP-R7B the night-1 rest row leads with REST UNTIL MORNING"));
  // 3: the notebook's and the truck's wait: refused as OPS's is, and only with something to wait for
  Check(FieldWaitWhy(true,false,false,false,FString(),false,true).IsEmpty()

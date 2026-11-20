@@ -310,21 +310,20 @@ void US47Away::Init(US47Main* InM)
 	// ---------- the truck: Use in the cab, Q out of it, the prompt ----------
 	US47World* Wd = M->World;
 	{
-		// main.ts useCurrent, in the truck: held at the wheel on waking, nothing; (chapter six's key); after
+		// main.ts useCurrent, in the truck: held at the wheel on waking, nothing; after
 		// :40 in the truck's warning there is nothing left to turn it over with
 		TFunction<bool()> Before = Wd->OnCabUse;
 		Wd->OnCabUse = [Self, Before]
 		{
 			if (!Self.IsValid()) return Before && Before();
 			if (Self->Holds()) return true;
-			if (Is(Self->Ch6TurnKey)) return true;
 			if (Before && Before()) return true;
 			return Self->TruckTaken->UseKey(Self->WarnT());
 		};
 		// (not out in the middle of the truck's count on B; nor by Use in its warning on B: E is the key
 		// there, and Q the way out, so a hand on E as the engine dies does not put the player in the road)
 		Wd->CabStay = [Self] { return Self.IsValid() && (Self->TruckB->Racing() || Self->TruckTaken->Warning()); };
-		Wd->CabRunOffered = [Self] { return Self.IsValid() && !Self->Holds() && ((Self->TruckTaken->Warning() && Self->M->World->CanGetOut(true)) || Is(Self->Ch6DoorOffered)); };
+		Wd->CabRunOffered = [Self] { return Self.IsValid() && !Self->Holds() && Self->TruckTaken->Warning() && Self->M->World->CanGetOut(true); };
 		Wd->CabHeld = [Self] { return Self.IsValid() && Self->Holds(); };
 	}
 	// Out of the truck in its warning on B, with the engine dead: Q, while Use turns the key
@@ -333,8 +332,6 @@ void US47Away::Init(US47Main* InM)
 		if (!Self.IsValid()) return false;
 		US47Away* Aw = Self.Get();
 		if (Aw->M->Mode != EMode::Play || Aw->Modal() || Aw->Cinematic() || !Aw->Driving() || Aw->Holds()) return false;
-		// (on the line at 05:29: the handle moves, the door does not; story/Chapter6.ts)
-		if (Is(Aw->Ch6TryDoor)) return true;
 		// FATIGUE-COFFEE-20261114: outside the truck's warning, the cab's second choice (Freeform's thermos) has the key
 		if (!Aw->TruckTaken->Warning() && Aw->M->World->CabSecondUse && Aw->M->World->CabSecondUse()) return true;
 		if (Aw->TruckTaken->Warning() && Aw->M->World->CanGetOut(true)) Aw->M->World->GetOutHere(true);
@@ -563,14 +560,13 @@ FS47TruckOnBIn US47Away::TruckBIn(bool bModal) const
 	const S47J::FObj S4 = C4 ? C4->SaveState() : nullptr;
 	const FString Stage4 = S47J::Str(S4, TEXT("stage"));
 	FS47TruckOnBIn S;
-	S.bOk = !bModal && !Cinematic() && !M->OneAtATime() && !(M->Audio && M->Audio->PhonePlaying()) && !(M->Phones && Is(M->Phones->CbBusy)) && !Is(Ch6CbDue);
+	S.bOk = !bModal && !Cinematic() && !M->OneAtATime() && !(M->Audio && M->Audio->PhonePlaying()) && !(M->Phones && Is(M->Phones->CbBusy));
 	S.bTrip = M->World->TripSecs().IsSet();
 	if (Tr && Area() != TEXT("roswell")) S.At = MapOf(Tr->Position);
 	S.Speed = Driving() ? M->World->DrivingSpeed() : 0;
 	S.bOpen = At(TEXT("ch2")) && Phase() != TEXT("ch6");
 	S.bAfter6 = At(TEXT("ch5")) || (Phase() == TEXT("ch4") && C4 && C4->bActive && S47J::Bool(S4, TEXT("p12")) && (Stage4 == TEXT("leave") || Stage4 == TEXT("complete")));
 	S.Clock = Clock();
-	if (Area() == TEXT("roswell") && Ch6OldMi) S.OldMi = Ch6OldMi();
 	const TOptional<FS47TripNow> Trip = M->World->TripNow();
 	S.From = Trip ? Trip->From : FString();
 	S.Metres = Trip ? Trip->Metres : 0;
@@ -985,14 +981,6 @@ void US47Away::SeenStep()
 	const bool bEvent = false;
 	if (bEvent && !Was.bEvent) { FS47SawOpts O; O.Line = TEXT("C"); O.bLookingSet = true; N->Saw(TEXT("event"), TEXT("THE EVENT"), O); }
 	Was.bEvent = bEvent;
-	const TOptional<FVector> Third = Ch6ThirdAt ? Ch6ThirdAt() : TOptional<FVector>();
-	if (Third && !Was.bThird)
-	{
-		FS47SawOpts O; O.At = Third; O.Line = TEXT("C");
-		FS47SeenWatch W; W.Pos = Ch6ThirdAt; W.Secs = 34; W.Range = 140; W.Deg = 26; O.Watch = W;
-		N->Saw(TEXT("scare"), TEXT("the third"), O); Was.bThird = true;
-	}
-	if (!bEvent) Was.bThird = false;
 }
 
 void US47Away::SeenSync()
@@ -1002,7 +990,7 @@ void US47Away::SeenSync()
 	for (const FS47SeenRef& E : M->Night->SeenLog->Entries) if (E && E->Kind == TEXT("scare") && E->What.StartsWith(TEXT("record "))) Was.Records.Add(E->What);
 	WarnEntry.Reset(); OverEntry.Reset(); TruckEntry.Reset();
 	// (seenSync: event: game.ch6.stage === 'event', as it stands now)
-	Was.bLastMile = false; Was.bEvent = false; Was.bThird = false;
+	Was.bLastMile = false; Was.bEvent = false;
 }
 
 // ---------- the saves ----------

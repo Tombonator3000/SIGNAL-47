@@ -188,7 +188,6 @@ bool FS47Happenings::BeginPlace(const FString& Id,bool bForced,FString& Why)
  const FString Area=M->Web->Area();
  const double Hd=FMath::Fmod(FMath::Max(0.,Clock),86400.)/3600.;
  if(!bForced&&!(Hd>=19.5||Hd<5.5))return No(TEXT("not in the dark"));
- if(!PlaceMayRun(bForced,false))return No(TEXT("not on a Story night"));
  double Px=0,Pz=0;const bool bWhere=PlayerRoad(Px,Pz);
  const FS47EventPlace* P=nullptr;
  if(MissionHeld(Def->Place,F->Director?F->Director->MissionPlaces(FS47FreeformSession::NightOf(Clock)):TArray<FString>(),bForced))return No(TEXT("the planned mission holds its place tonight"));
@@ -613,8 +612,6 @@ bool FS47Happenings::PlaceSelfTest(TArray<FString>& Lines)
   const FHear* Bay=HearOf(TEXT("bay_door"));const FHear* Mill=HearOf(TEXT("windmill_knock"));
   Check(Bay&&Mill&&PlaceHeardAt(140,Bay->MaxM)&&!PlaceHeardAt(141,Bay->MaxM)&&!PlaceHeardAt(308,Bay->MaxM)&&PlaceHeardAt(160,Mill->MaxM)&&!PlaceHeardAt(200,Mill->MaxM)&&!PlaceHeardAt(-1,Mill->MaxM)&&CairnHeardM<=400,
    TEXT("review 2: a sound counts as heard within half its reach, the cairn's stones within 400 m"));
-  // 3. No Story night but F10's.
-  Check(!PlaceMayRun(false,true)&&PlaceMayRun(true,true)&&PlaceMayRun(false,false),TEXT("review 3: none of them on a Story night, except from F10"));
   // 4. Every record that says there was no wind is gated on a still night, below 5 mph.
   bool bStill=PlaceStill(4.9)&&!PlaceStill(5.)&&!PlaceStill(11.9);
   for(const FPlaceDef& D:PlaceDefs())for(int32 Out=0;Out<=1;++Out)if(PlaceRecord(D.Id,TEXT("22:10"),Out,TEXT("the place")).Contains(TEXT(" wind.")))bStill&=NeedsStill(D.Id);

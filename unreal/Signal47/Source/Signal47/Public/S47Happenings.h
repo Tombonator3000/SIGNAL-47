@@ -268,7 +268,7 @@ public:
  // it), never while it is under way. The rule by itself (FloorWakeRule) and as this game has it (FloorWakeFrom).
  // CALM-SLEEP-20261117 (Tom, 17 November: «Rolige netter skal få være i fred»): never on a calm night (bQuiet: FS47NightRhythm::Quiet,
  // FS47FreeformSession::QuietNight), at the station, out on the cot or at the motel; awake, the floor still offers its small thing.
- static double FloorWakeRule(bool bRulesLive,bool bTutorial,bool bStory,bool bNoticed,int32 Night,int32 FloorDone,bool bBigOwns,bool bBigLive,double BigHour,bool bQuiet);
+ static double FloorWakeRule(bool bRulesLive,bool bTutorial,bool bNoticed,int32 Night,int32 FloorDone,bool bBigOwns,bool bBigLive,double BigHour,bool bQuiet);
  double FloorWakeFrom(int32 Night) const;
  // FLOOR-MOTEL-20261117: something of another system's met the player at the player tonight (the motel's own night: the door handle,
  // the car idling, the phone) counts for the floor as noticed (NoticedNight); the tally's counting is left as it is.
@@ -446,7 +446,6 @@ public:
  static bool PlaceInView(double OffDeg,double DistM,double MaxM){return OffDeg>=0&&OffDeg<=PlaceStartDeg&&DistM>=0&&DistM<=MaxM;}
  static bool PlaceHeardAt(double DistM,double MaxM){return DistM>=0&&DistM<=MaxM*.5;}
  static bool PlaceStill(double Mph){return Mph<PlaceStillMph;}
- static bool PlaceMayRun(bool bForced,bool bStoryNight){return bForced||!bStoryNight;}
  static bool PlaceOver(double StartClock,double Clock);
  static bool PlaceTalkNow(double HourOfNight,int32 SiteNight,int32 Today){return SiteNight<Today&&HourOfNight>=PlaceTalkFrom&&HourOfNight<PlaceTalkUntil;}
  // What a driver on the CB says of one heard far off (Id a heard one) or of a mark the next evening; bPassed: as Dale passes it on.

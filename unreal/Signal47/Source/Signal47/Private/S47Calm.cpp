@@ -152,7 +152,7 @@ void FS47Calm::Step(double Dt)
 		const TArray<int32> Next = F->NextTubes(1);
 		const bool bLeft = Next.Num() > 0 && M->Web && Next[0] < M->Web->TubeCount(); // (the scene has tubes 0 to 3: 2 and 3 can go)
 		const bool bHere = M->Player && US47Audio::InControlRoom(S47Three::ToThree(M->Player->EyeUE()));
-		if (LastTubeNight != Night && TubeWearMay(F->Day(), F->WornTubeCount(), bLeft, bHere, false))
+		if (LastTubeNight != Night && TubeWearMay(F->Day(), F->WornTubeCount(), bLeft, bHere))
 		{
 			LastTubeNight = Night; // asked once a night: its odds are the night's
 			FString Why;
@@ -277,9 +277,9 @@ bool FS47Calm::SelfTest(TArray<FString>& Lines)
 		if (D) for (const FS47Beat& B : D->Beats) bDale &= B.Do == ES47Beat::Line && B.Who == TEXT("dale") && B.Text.EndsWith(TEXT("Over.")) && !B.Text.Contains(TEXT("'")) && S47Script::LintText(B.Text).IsEmpty();
 		Check(bScript && Tubes == 1 && Silence == 1, TEXT("tube_wear: one tube, burned out of age (kind worn), from day 8 on about one night in four; no finding, light, map or camera"));
 		Check(bDale, TEXT("tube_wear_dale: one dry Dale line on the walkie, no contractions"));
-		Check(!TubeWearMay(7, 0, true, true, false) && TubeWearMay(8, 0, true, true, false) && !TubeWearMay(1, 0, true, true, false) && !TubeWearMay(9, 1, true, true, false)
-			&& !TubeWearMay(9, 0, false, true, false) && !TubeWearMay(9, 0, true, false, false) && !TubeWearMay(9, 0, true, true, true),
-			TEXT("a tube burns out only from week 2 (never night 1), one at a time, with one left to go, in the player's sight, never on a Story night"));
+		Check(!TubeWearMay(7, 0, true, true) && TubeWearMay(8, 0, true, true) && !TubeWearMay(1, 0, true, true) && !TubeWearMay(9, 1, true, true)
+			&& !TubeWearMay(9, 0, false, true) && !TubeWearMay(9, 0, true, false),
+			TEXT("a tube burns out only from week 2 (never night 1), one at a time, with one left to go, in the player's sight"));
 		// REVIEW (14 Nov): the level curve against the lit tube it was (1 before T 0): a flash is a rise from under half to full, so a
 		// tube that only holds full and goes out shows none; the dip before it, the flash's length, and never more than three a second
 		int32 Flashes = 0; float Prev = 1.f; bool bCalm = true; float CalmPrev = 2; double FlashFrom = -1, FlashFor = 0, LastFlash = -9, MinGap = 9; float Dip = 1.f;

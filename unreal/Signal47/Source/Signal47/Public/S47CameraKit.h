@@ -1,6 +1,7 @@
 #pragma once
 
 #include "CoreMinimal.h"
+#include "S47PhotoOwn.h"
 
 class US47Main;
 class FS47FieldChase;
@@ -45,7 +46,8 @@ namespace S47CameraKit
  // The light rule of a print (FS47FreeformDirector::Photo): a body or mark must read above this mean; fast film and a flash lower it.
  SIGNAL47_API double DarkThreshold(bool bFastFilm, bool bFlashLit);
  // LOOP-R2A-20261116: the first arming's words, and what a flash-lit figure adds at OPS (as the fast film does)
- inline const TCHAR* FirstArmLine() { return TEXT("Flash armed. Out here that light is seen for miles, and anything with a line to you knows exactly where you are. A figure lit by it pays $5 more at OPS."); }
+ // PHOTO-OWN-20261120: the pay is no longer in the line (s47.photo.LateTitle 1); it is still paid, and on the receipt at OPS
+ inline const TCHAR* FirstArmLine() { return S47PhotoOwn::FirstArmLine(S47PhotoOwn::LateTitle()); }
  inline constexpr int32 FlashFigurePay = 5;
  // A flash fired from Eye (three metres) facing Yaw (the walker's) is seen by a body at At: a clear line and within SeenM.
  SIGNAL47_API bool GivesAway(const FVector& Eye, const FVector& At, bool bClear);

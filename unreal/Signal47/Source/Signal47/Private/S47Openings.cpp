@@ -1,4 +1,5 @@
 #include "S47Openings.h"
+#include "S47PhotoOwn.h"
 #include "S47Audio.h"
 #include "S47CloseEncounter.h"
 #include "S47Drive.h"
@@ -52,7 +53,7 @@ const TArray<FS47KitOffer>& FS47Openings::Defs()
   // CAMERA-UPGRADES-20261116 (Tom 16 November; S47CameraKit.h): the field camera's two upgrades, small personal pieces outside the
   // month's money model. The long lens by mail (Western Surplus, a used 135 mm), the flash over the film counter in Caliche.
   {TEXT("zoom_lens"),TEXT("135 mm telephoto lens for the field camera"),55,TEXT("nothing: it is on the Western Surplus catalog"),TEXT("Raised, hold the zoom key (right mouse) for the full 135 mm, or step it with the wheel. Far things stand nearly three times as big in the frame and count from much farther off. The aim is slower and the hand shakes.")},
-  {TEXT("flash"),TEXT("Electronic flash unit for the field camera"),32,TEXT("nothing: it is at the film counter in Caliche"),TEXT("F with the camera raised arms it. It lights the dark near you for the picture, and a figure lit by it pays $5 more at OPS. The light carries a long way: anything out there with a line to you sees it go off, and knows exactly where you are.")},
+  {TEXT("flash"),TEXT("Electronic flash unit for the field camera"),32,TEXT("nothing: it is at the film counter in Caliche"),TEXT("F with the camera raised arms it. It lights the dark near you for the picture. The light carries a long way: anything out there with a line to you sees it go off, and knows exactly where you are.")} /* PHOTO-OWN-20261120: WhatOf has the old words */,
   {TEXT("rdf"),TEXT("Radio direction finder loop for the truck"),120,TEXT("the county's surplus sale, from day 15, and three kinds of night record from out on the land, or a field time that matched the array to the minute"),TEXT("A loop antenna on the cab roof. At night, sitting in the cab, you can turn it toward anything transmitting within about two miles and hear which direction it's coming from. It can't tell you what is sending."),3},
  };
  return Table;
@@ -71,6 +72,8 @@ bool FS47Openings::ByMail(const FString& Id)
  return Id==TEXT("magnetometer")||Id==TEXT("film")||Id==TEXT("field_recorder")||Id==TEXT("night_camera")||Id==TEXT("zoom_lens");
 }
 bool FS47Openings::InTown(const FString& Id){return Id==TEXT("flash");}
+// PHOTO-OWN-20261120: what an offer says of itself; the flash's without its pay unless s47.photo.LateTitle is 0
+const TCHAR* FS47Openings::WhatOf(const FS47KitOffer& O){return O.Id&&FCString::Strcmp(O.Id,TEXT("flash"))==0?S47PhotoOwn::FlashBlurb(S47PhotoOwn::LateTitle()):O.What;}
 bool FS47Openings::CameraKit(const FString& Id){return Id==TEXT("zoom_lens")||Id==TEXT("flash");}
 namespace S47OpeningsLocal
 {

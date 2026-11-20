@@ -116,7 +116,7 @@ namespace S47PlayLogLocal
  }
  bool On(US47Main* M)
  {
-  return M&&S47PlayLog::Allowed(M->IsFreeform(),M->Freeform.IsValid()&&M->Freeform->Active(),false,M->Mode==US47Main::EMode::Title,St().bOff);
+  return M&&S47PlayLog::Allowed(M->IsFreeform(),M->Freeform.IsValid()&&M->Freeform->Active(),M->Mode==US47Main::EMode::Title,St().bOff);
  }
  void Close()
  {
@@ -170,9 +170,9 @@ FString S47PlayLog::FileName(const FDateTime& At)
  return FString::Printf(TEXT("S47Play-%04d-%02d-%02d_%02d%02d.log"),At.GetYear(),At.GetMonth(),At.GetDay(),At.GetHour(),At.GetMinute());
 }
 
-bool S47PlayLog::Allowed(bool bFreeform,bool bActive,bool bStoryNight,bool bTitle,bool bOff)
+bool S47PlayLog::Allowed(bool bFreeform,bool bActive,bool bTitle,bool bOff)
 {
- return !bOff&&bFreeform&&bActive&&!bStoryNight&&!bTitle;
+ return !bOff&&bFreeform&&bActive&&!bTitle;
 }
 
 FString S47PlayLog::HitchText(double Ms,const FString& Panel,int32 Collections,int32 PlayLines,const TArray<FString>& Logged)
@@ -343,9 +343,9 @@ bool S47PlayLog::SelfTest(TArray<FString>& Lines)
  Check(G.Pass(TEXT("TOAST"),TEXT("t"),0)&&!G.Pass(TEXT("TOAST"),TEXT("t"),5)&&G.Pass(TEXT("TOAST"),TEXT("u"),5)&&G.Pass(TEXT("TOAST"),TEXT("t"),10.5)&&G.Pass(TEXT("THOUGHT"),TEXT("t"),10.6)&&!G.Pass(TEXT("THOUGHT"),TEXT("t"),19),TEXT("a toast or a thought once per text in 10 s"));
  Check(HitchText(83.4,TEXT("SS47ScreenView"),1,3,{TEXT("LogS47Saves: S47: saved 2:auto:0")})==TEXT("83 ms | panel SS47ScreenView | gc 1 | play lines 3 | log: LogS47Saves: S47: saved 2:auto:0")
   &&HitchText(51,FString(),0,0,{})==TEXT("51 ms | panel none | gc 0 | play lines 0 | log: -")&&HitchSeconds==.05,TEXT("a frame over 50 ms is a HITCH line with what it had in it"));
- Check(Allowed(true,true,false,false,false),TEXT("a Freeform night logs"));
- Check(!Allowed(false,false,false,false,false)&&!Allowed(true,true,true,false,false)&&!Allowed(false,true,false,false,false),TEXT("Story (and a Story night on Freeform) logs nothing"));
- Check(!Allowed(true,true,false,false,true)&&!Allowed(true,true,false,true,false)&&!Allowed(true,false,false,false,false),TEXT("-S47NoPlayLog, the title and a stopped session log nothing"));
+ Check(Allowed(true,true,false,false),TEXT("a Freeform night logs"));
+ Check(!Allowed(false,false,false,false)&&!Allowed(false,true,false,false),TEXT("outside Freeform nothing is logged"));
+ Check(!Allowed(true,true,false,true)&&!Allowed(true,true,true,false)&&!Allowed(true,false,false,false),TEXT("-S47NoPlayLog, the title and a stopped session log nothing"));
  {
   // a Story game's main: Note and Mark leave the log as it was
   US47Main* Story=NewObject<US47Main>(GetTransientPackage());

@@ -57,11 +57,6 @@ void FS47DevEvents::AddFreeform(const FString& Group, const FString& Label, cons
  List.Add({ Group, Label, Note, MoveTemp(Fn), true });
 }
 
-void FS47DevEvents::AddStory(const FString& Group, const FString& Label, const FString& Note, TFunction<void()> Fn)
-{
- List.Add({ Group, Label, Note, MoveTemp(Fn), true, true });
-}
-
 void FS47DevEvents::Relabel(const FString& OldLabel, const FString& NewLabel)
 {
  for (FEvent& E : List) if (E.Label == OldLabel) E.Label = NewLabel;
@@ -194,7 +189,6 @@ void FS47DevEvents::Open()
  for (const FEvent& Ev : List)
  {
   if (Ev.bFreeform && !bFree) continue;
-  if (Ev.bStory) continue; // STORY-ON-FREEFORM-01 (step 4): a Story night's lines only (Story is gone, G2-20261119)
   const TFunction<void()> Fn = Ev.Fn;
   const FString Group = Ev.Group;
   // A line that opens this menu again (a setting being cycled) comes back to its own group, not the front page.

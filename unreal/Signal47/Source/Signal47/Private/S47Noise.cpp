@@ -10,10 +10,10 @@ namespace
 	int32& NoiseMade() { static int32 N = 0; return N; }
 }
 
-void S47Noise::Make(const FVector& At, double Loudness, const FString& What)
+void S47Noise::Make(const FVector& At, double Loudness, const FString& What, bool bOwn)
 {
 	if (!FMath::IsFinite(Loudness) || Loudness < 0.05 || At.ContainsNaN()) return;
-	FNoise N; N.At = At; N.Loudness = FMath::Min(Loudness, 2.0); N.Time = FPlatformTime::Seconds(); N.Serial = ++NoiseSerial(); N.What = What;
+	FNoise N; N.At = At; N.Loudness = FMath::Min(Loudness, 2.0); N.Time = FPlatformTime::Seconds(); N.Serial = ++NoiseSerial(); N.What = What; N.bOwn = bOwn;
 	TArray<FNoise>& R = NoiseRecent();
 	// A few seconds of them at most: nothing reads an older one.
 	R.RemoveAll([&N](const FNoise& Old) { return N.Time - Old.Time > 3.0; });
@@ -30,6 +30,14 @@ TOptional<S47Noise::FNoise> S47Noise::Latest(double Within)
 	for (const FNoise& N : NoiseRecent())
 		if (Now - N.Time <= Within && (!Best || N.Loudness > Best->Loudness)) Best = N;
 	return Best;
+}
+
+TArray<S47Noise::FNoise> S47Noise::Fresh(double Within)
+{
+	const double Now = FPlatformTime::Seconds();
+	TArray<FNoise> Out;
+	for (const FNoise& N : NoiseRecent()) if (Now - N.Time <= Within) Out.Add(N);
+	return Out;
 }
 
 TOptional<S47Noise::FNoise> S47Noise::Last()
