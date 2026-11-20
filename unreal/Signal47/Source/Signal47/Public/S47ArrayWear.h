@@ -28,7 +28,7 @@ public:
  TArray<FString> Restored;
  FString Job;double JobSeconds=0;
  // ARRAY-WORK-20261120 (s47.array.Steps): the job at the junction cabinet in steps (S47ArrayWork::EStep as a number: 0 closed, 1 opening,
- // 2 open, 3 swapping a part, 4 closing, 5 the test slew), JobSeconds the time in the current step, Swapped the units fitted so far
+ // 2 open, 3 swapping a part, 4 closing, 5 the test slew, 6 ARRAY-MINI-20261120 peaking after it), JobSeconds the time in the current step, Swapped the units fitted so far
  // (each spent when it is fitted). Saved as optional "step" and "swapped"; an older save's job resumes with the hatch open, nothing fitted.
  int32 Step=0,Swapped=0;
  // D45-20261110 (Tom: the player picks which branch is repaired next): the operator's order from the array PC. Empty is the

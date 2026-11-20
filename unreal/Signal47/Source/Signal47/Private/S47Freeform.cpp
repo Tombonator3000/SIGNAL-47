@@ -866,6 +866,7 @@ void FS47FreeformSession::Step(double Dt)
  if(TapeCapture&&(!Powered||Held()||!bAudioOpen||!AudioDesk||!AudioDesk->ListeningPosition()||(!bAudioPlaying&&AudioCursor<(AudioSourceIndex==0?18.:8.)-.001)))TapeCapture->Stop();
  if(!bPowerApplied||Powered!=bLastPower)
  {
+  if(Field&&bPowerApplied&&!Powered)Field->GenFlickerEnd(); // GENERATOR-20261120: the lights whole again before SARO's power keeps them as they are
   // Keep physical circuits and telemetry in agreement; retained targets resume
   // only once the feeder or fuelled backup supplies the actual hardware again.
   TArray<FVector2D> Targets;for(int32 I=0;I<M->Web->DishCount();++I)Targets.Add({M->Web->DishTargetAz(I),M->Web->DishTargetEl(I)});
@@ -876,6 +877,7 @@ void FS47FreeformSession::Step(double Dt)
    M->Web->PointDish(I,Targets[I].X,Targets[I].Y,Local||bCrossRunning?2.2:9.,true);
   }
   if(bPowerApplied&&!bLastPower&&Powered)S47FreeformTerminal::PowerOn(); // D45-20261110: the sets come on with the supply (not on load, not on sitting down)
+  if(Field&&bPowerApplied&&!bLastPower&&Powered)Field->GenFlickerBegin(); // GENERATOR-20261120: on the generator, the lights flicker back as it catches
   bLightsBackOwed=bPowerApplied&&!bLastPower&&Powered; // POWER-RESTORE-20261115: said at the station, now or when the player is next inside
   M->Story->Rx.bPowered=Powered;bPowerApplied=true;bLastPower=Powered;
   if(!Powered&&TerminalOnGlass()&&M->UI)M->UI->Close();

@@ -33,6 +33,8 @@ namespace S47SoundExport
 	SIGNAL47_API void NumberCallClips(const US47Audio& Live, TArray<FClip>& Out);
 	/** S47ArrayWork.cpp (ARRAY-WORK-20261120): a sabotaged cabinet's short, a stalled drive's hum, the array PC's alarm. */
 	SIGNAL47_API void ArrayWorkClips(const US47Audio& Live, TArray<FClip>& Out);
+	/** S47ArrayMini.cpp (ARRAY-MINI-20261120): the hand sounds of the five repair jobs, each job in the order a hand makes them. */
+	SIGNAL47_API void ArrayMiniClips(const US47Audio& Live, TArray<FClip>& Out);
 	/** S47EastWingSound.cpp (EASTWING-SOUND-20261120): the east wing's rooms, tubes, fridge, clock, doors, and one walk of its route. */
 	SIGNAL47_API void EastWingClips(const US47Audio& Live, TArray<FClip>& Out);
 }

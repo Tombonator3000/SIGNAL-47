@@ -6,6 +6,7 @@
 #include "S47Workshop.h"
 #include "S47ArrayWear.h"
 #include "S47ArrayWork.h"
+#include "S47ArrayMini.h"
 #include "UObject/StrongObjectPtr.h"
 class US47Main;
 class UStaticMeshComponent;
@@ -116,7 +117,17 @@ public:
  // The sabotage's trace at the cabinet, for the camera (FS47FreeformDirector::TagPhoto): its box in UE cm and its parts; false when none shows.
  bool SabotagePhotoBody(FBox& Box,TArray<const UPrimitiveComponent*>& OutParts,FString& OutDish) const;
  // The branch job at its junction (s47.array.Steps): what the panel's buttons do. 0 open the box, 1 swap the next part, 2 close and test.
+ // ARRAY-MINI-20261120: 3 peak the dishes after the test; with s47.array.MiniGames 1 and 3 open the job done by hand (S47ArrayMini).
  bool BranchStep(const FString& BranchId,int32 What);
+ // ---- ARRAY-MINI-20261120 (S47ArrayMini.h, S47ArrayMiniWorld.cpp) ----
+ // The job in hand at an open box, while its panel is up (else null). Kind: 1 a branch's parts, 2 a branch's peaking, 3 a work order's
+ // part, 4 a sabotaged feed twisted back (its fuse follows).
+ S47ArrayMini::FGame* MiniGame() const { return Mini.Get(); }
+ int32 MiniKind() const { return Mini.IsValid()?MiniFor:0; }
+ // (the tests) a press and release at a canvas point through the drawn box's own pointer handlers; false when no box is drawn
+ bool MiniClick(const FVector2D& CanvasPoint);
+ // (F10) a job opened anywhere to try it: nothing is spent, nothing is mended
+ bool DevMini(S47ArrayMini::EGame Game);
  bool TestPower() const; // mains, or the generator running
  FVector CabinetPoint(const FString& Dish) const; // the drive cabinet beside a dish (S-03: its cable junction)
  const FString& ServiceDishId() const { return ServiceTarget; }
@@ -147,6 +158,25 @@ public:
  bool InvasionStart();
  FVector GeneratorPoint() const;
  double GeneratorHours() const { return GeneratorSeconds / 3600.; }
+ // GENERATOR-20261120 (FIX10-2, Tom: a bit theatrical, so a player notices; S47GeneratorShow.cpp). s47.gen.Show 1 (the default): the
+ // start is a crank that fires once and dies, then a crank that catches with a black puff off the stack; the set hazes thin while it
+ // runs and puffs at each cough of an emptying tank and at the stall; the station's lights stay dark through the cranking and flicker
+ // back as it takes the load, the disconnect clunks as it does; a pilot on the control box (and on the FAB disconnect panel) says
+ // what it is doing. s47.gen.Show 0: the old start exactly (one clip, the lights straight back, no smoke, no pilots).
+ static bool GenShowOn();
+ // When the second crank starts, where in its clip, and when the set catches (seconds after the Use).
+ static constexpr double GenCoughDur=.9,GenCoughRate=.74,GenCatchClipAt=1.25,GenCatchFrom=.5,GenCatchRate=.82,GenCatchAt=GenCatchClipAt+(1.4-GenCatchFrom)/GenCatchRate;
+ static constexpr double GenFlickerFor=1.6;
+ // pure (SelfTest): the ceiling's level T seconds after the catch (before it: the dark of the cranking), 1 from GenFlickerFor on.
+ static float GenFlickerLevel(double T);
+ // pure (SelfTest): the pilot: 0 dark (stopped, the mains on), 1 red (stopped, the station without power), 2 amber (cranking, or running
+ // with the mains on: no load), 3 green (running and carrying the station).
+ static int32 GenPilotFor(bool bRunning,bool bCranking,bool bMainsOut);
+ // FS47FreeformSession::Step: the station's power has come back with the generator running (after SARO's own Restore), and is about to
+ // go (before SARO's power keeps the lights as they are: the flicker's last level must not become the lamps' own).
+ void GenFlickerBegin();
+ void GenFlickerEnd();
+ bool GenFlickering() const { return GenFlicker > -100; }
  double VehicleFuel() const { return Fuel; }
  // M7 (Tom, 9 November): the truck's tank (FS47Outfit: four units, six with the auxiliary tank), what a pump dollar buys this week,
  // and the parcel: how many items are in it and how many the truck's rack takes.
@@ -248,6 +278,15 @@ private:
  int32 SabBurst=0;double SabNext=0,SabFlashLeft=0,HumNext=3,JudderLeft=0;int32 JudderDish=-1;FVector2D JudderBase=FVector2D::ZeroVector;int64 SabSlot=0;
  TArray<FS47Obj> TraceParts;FString TraceDish;int32 TraceShown=-1;
  void StepArrayWork(double Dt);
+ // ARRAY-MINI-20261120
+ TSharedPtr<S47ArrayMini::FGame> Mini;TWeakPtr<class SWidget> MiniPanel,MiniCanvas;int32 MiniFor=0;uint32 MiniSerial=0;FString MiniBranch,MiniPart;bool bMiniSpliced=false;
+ bool OpenMini(int32 For,S47ArrayMini::EGame Game,int32 Units,const FString& Title,const FString& Part,const FString& BranchId,bool bPart=true,bool bLoose=false);
+ bool ServiceMini();
+ bool MiniTakePart();
+ void MiniEvent(const S47ArrayMini::FEvent& E);
+ void StepMini();
+ void MiniTick(double Dt);bool bMiniEnding=false;
+ FVector MiniAt() const;
  void StepBranchJob(double Dt);
  void StepAlarm(double Dt);
  void StepSabotage(double Dt);
@@ -383,6 +422,20 @@ private:
  TSharedPtr<FS47GainNode> GenWall;
  TSharedPtr<FS47BiquadFilterNode> GenWallFilter;
  double GenRateNow = 1, GenLevelNow = 0; // the playing loop's own rate and level (the recording's, or the old made sound's)
+ // GENERATOR-20261120 (S47GeneratorShow.cpp): the stack's smoke and its puffs (when, how thick), the lights' flicker (seconds since
+ // the catch; -1000 none; the tubes it took and gives back), the pilots and the disconnect's clunk. Nothing of it is saved: a load
+ // brings back a running set's haze and pilots, not a start.
+ TWeakObjectPtr<UNiagaraComponent> GenSmoke;
+ TArray<FVector2D> GenPuffs; // (seconds from now, thickness)
+ double GenPuffK = 0, GenCrankLeft = 0, GenClunkIn = -1, GenFlicker = -1000, GenBlink = 0;
+ TArray<int32> GenFlickerTubes;
+ FS47Obj GenPilot, GenDisconnectPilot;
+ int32 GenPilotShown = -1, GenDisconnectShown = -1;
+ void GenShowStart();
+ void GenPuff(double K, double After = 0);
+ void StepGeneratorShow(double Dt);
+ void HideGeneratorShow();
+ void MakeGenPilots(int32 Parent,const FVector& At);
  TSharedPtr<FS47AudioNode> GenPlace(bool bLoop);
  void GenUnplace(double After);
  bool ParcelUse();

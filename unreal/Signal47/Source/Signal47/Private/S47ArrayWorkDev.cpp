@@ -6,6 +6,8 @@
 #include "S47FreeformWorld.h"
 #include "S47Happenings.h"
 #include "S47ArrayWork.h"
+#include "S47ArrayMini.h"
+#include "HAL/IConsoleManager.h"
 #include "S47Main.h"
 #include "S47Web.h"
 
@@ -87,6 +89,34 @@ void FS47DevFreeform::AddArrayWork(FS47DevEvents& E)
   F->Field->AddItem(TEXT("fuse"),2);F->Field->AddItem(TEXT("relay"),3);F->Field->AddItem(TEXT("drive_motor"),1);F->Field->AddItem(TEXT("splice_kit"),1);
   Tell(true,TEXT("In the pouch: two fuses, three relays, a drive motor and a splice."),5);
  });
+ // ARRAY-MINI-20261120: the repair by hand: the switch, and each job to try anywhere (nothing spent, nothing mended)
+ E.AddFreeform(G,TEXT("Repair by hand: switch on / off (s47.array.MiniGames)"),TEXT("anywhere; 1 the jobs in the open box, 0 the timed buttons as before"),[this]
+ {
+  IConsoleVariable* Cv=IConsoleManager::Get().FindConsoleVariable(TEXT("s47.array.MiniGames"));if(!Cv){Tell(false,TEXT("no such switch"));return;}
+  const int32 To=Cv->GetInt()!=0?0:1;Cv->Set(To);
+  Tell(true,To?TEXT("s47.array.MiniGames 1: fuses, relays, splice, drive motor and the peaking are done by hand in the open box."):TEXT("s47.array.MiniGames 0: the timed buttons, as before."),5);
+ });
+ struct FTry{S47ArrayMini::EGame Game;const TCHAR* Label;};
+ static const FTry Tries[]={
+  {S47ArrayMini::EGame::Fuse,TEXT("Try a job: FUSES (the tester, pull, push)")},
+  {S47ArrayMini::EGame::Relay,TEXT("Try a job: RELAYS (breaker off, the key notch)")},
+  {S47ArrayMini::EGame::Splice,TEXT("Try a job: SPLICE (colours and stripes, crimp, power)")},
+  {S47ArrayMini::EGame::Motor,TEXT("Try a job: DRIVE MOTOR (cross order, the crank)")},
+  {S47ArrayMini::EGame::Peak,TEXT("Try a job: PEAK THE DISH (the trim and the meter)")}};
+ for(const FTry& T:Tries)
+ {
+  const S47ArrayMini::EGame Game=T.Game;
+  E.AddFreeform(G,T.Label,TEXT("anywhere; practice: nothing is spent, nothing is mended"),[this,Game]
+  {
+   // (a moment later: the menu closes behind the choice, and would take the box with it)
+   After(.4,[this,Game]
+   {
+    auto* F=Session();
+    if(!F||!F->Field||!F->Field->DevMini(Game)){Tell(false,TEXT("Freeform only"));return;}
+    Tell(true,FString(TEXT("Practice: "))+S47ArrayMini::Title(Game)+TEXT(". Nothing is spent or mended."),4);
+   });
+  });
+ }
  E.AddFreeform(G,TEXT("Power out: the test needs the generator"),TEXT("anywhere; the feeder fault, the generator behind the control room"),[this]
  {
   auto* F=Session();if(!F||!F->Field){Tell(false,TEXT("Freeform only"));return;}

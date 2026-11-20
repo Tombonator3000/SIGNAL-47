@@ -5436,7 +5436,7 @@ bool FS47Happenings::StepMore(double Dt)
    Now.Stage=1;
    FString Why;
    if(M->Animals&&M->Animals->Warn(true,Now.At,0,Why))Now.Variant=TEXT("quail");
-   if(A){FS47Sound O;O.At=Now.At+Now.Dir*8;O.Gain=.2f;O.Rate=1.4f;A->Sfx(TEXT("gust"),O);}
+   if(A){FS47Sound O;O.At=Now.At+Now.Dir*8;O.Gain=.2f;O.Rate=1.4f;O.Dest=TEXT("outdoor");A->Sfx(TEXT("gust"),O);} // (INDOOR-QUIET-20261120)
   }
   if(Now.Stage==1&&Now.Age>3.6)
   {
@@ -5479,7 +5479,7 @@ bool FS47Happenings::StepMore(double Dt)
    Now.Stage=1;Noticed(TEXT("dust_devil"),Away,TEXT("sight"));
    F->RecordEvidence(FString::Printf(TEXT("dust_devil_d%d"),F->Day()),FString::Printf(TEXT("At %s a dust devil stood out on the flat to the %s, turning, and did not move. There was no wind at all."),*S47Hap::ClockText(Now.Clock),*DirectionFrom(Feet,Now.At)));
   }
-  if(Now.Stage<2&&Away<22){Now.Stage=2;Now.Len=Now.Age+.5;if(A){FS47Sound O;O.At=Now.At;O.Gain=.4f;A->Sfx(TEXT("gust"),O);}Noticed(TEXT("dust_devil"),Away,TEXT("sound"));}
+  if(Now.Stage<2&&Away<22){Now.Stage=2;Now.Len=Now.Age+.5;if(A){FS47Sound O;O.At=Now.At;O.Gain=.4f;O.Dest=TEXT("outdoor");A->Sfx(TEXT("gust"),O);}Noticed(TEXT("dust_devil"),Away,TEXT("sound"));}
   if(Now.Age>=Now.Len)EndEvent(Now.Stage>0);
   return true;
  }

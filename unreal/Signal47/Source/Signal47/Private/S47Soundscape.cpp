@@ -273,7 +273,7 @@ void FS47Soundscape::StepHush(double Dt)
 		Night.Hush(4, 0.0, 0.07, 4);
 		Night.Wires(FVector::ZeroVector, 0);
 		// a strong gust is heard coming through; a weak one is not, and then it is a silence like any other
-		if (!bReal && Gust > 0.65 && M->Audio) M->Audio->Sfx(TEXT("gust"), FS47Sound{ .Gain = float(0.25 + 0.3 * Gust), .Lp = 1400.f });
+		if (!bReal && Gust > 0.65 && M->Audio) M->Audio->Sfx(TEXT("gust"), FS47Sound{ .Gain = float(0.25 + 0.3 * Gust), .Dest = TEXT("outdoor"), .Lp = 1400.f }); // (INDOOR-QUIET-20261120: the outdoor bus)
 		if (M->Omen && M->Space == TEXT("yard")) M->Omen->Felt(ES47OmenChannel::Hush, TEXT("the crickets stopped all at once"), bReal, From, true);
 		if (bLog)
 		{

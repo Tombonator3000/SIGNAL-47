@@ -66,6 +66,8 @@ namespace S47FabFactoryLocal
   bool bGenerator = false;
   int32 Drums = 0, GaragePieces = 0;
   int32 CableRuns = 0, Panels = 0; // FAB-FACTORY2-20261120
+  // GENERATOR-20261120: the set and its disconnect as placed, for the generator's smoke and pilot lamps (S47GeneratorShow.cpp)
+  TWeakObjectPtr<UStaticMeshComponent> GenSet, GenDisconnect;
  };
  TMap<TWeakObjectPtr<US47Main>, FState> States;
  bool bSaidMissing = false;
@@ -170,7 +172,7 @@ namespace S47FabFactoryLocal
   const double PadTop = Ground + .13;
   // 1.27 x 4.65 x 1.85 m as modelled (a big open-skid set); at .73 it is a 0.93 x 3.4 x 1.35 m standby set, as high as the housing
   // was and on the same axis, with the Freeform control box (S47FreeformWorld GeneratorAt, x 4.9) on its east side.
-  Place(W, S, Saro, TEXT("FabDieselGenerator"), TEXT("SM_DieselGenerator_01"), FVector(GenX, PadTop, GenZ), 0, GenScale);
+  S.GenSet = Place(W, S, Saro, TEXT("FabDieselGenerator"), TEXT("SM_DieselGenerator_01"), FVector(GenX, PadTop, GenZ), 0, GenScale);
   // The control box was on the housing's face; the set is narrower, so it stands on a post of its own.
   Block(W, S, Saro, TEXT("FabGeneratorControlPost"), FVector(4.95, (PadTop + .35) * .5, 7.6), FVector(.06, .35 - PadTop, .06), 0x2a2c2e, .6);
   // The dumpster's lid and feet were in the dark batch: drawn again where they were (Grounds.ts: lid 1.95 x .06 x 1.3 at x .4, y
@@ -404,8 +406,9 @@ namespace S47FabFactoryLocal
   else if (S.bGenerator)
   {
    const double Pz = 6.3, PanelFoot = Ground + 1.0;
-   if (Place(W, S, Saro, TEXT("FabGeneratorDisconnect"), TEXT("SM_ElectricalPanel_01"), FVector(WallX + .1, PanelFoot, Pz), Facing(1, 0, PanelFrontToX), 1))
+   if (UStaticMeshComponent* Dc = Place(W, S, Saro, TEXT("FabGeneratorDisconnect"), TEXT("SM_ElectricalPanel_01"), FVector(WallX + .1, PanelFoot, Pz), Facing(1, 0, PanelFrontToX), 1))
    {
+    S.GenDisconnect = Dc;
     // out of the set's side low down, over its pad (top .13, its west edge at x GenX - .77) and down off it, across the lane
     const double Pad = Ground + .13, PadEdge = GenX - .77;
     TArray<FVector> Pts = { FVector(GenX - .42, Pad + .25, 7.05), FVector(GenX - .55, Pad + .02, 6.95), FVector(PadEdge + .03, Pad + .02, 6.85),
@@ -799,6 +802,26 @@ namespace S47FabFactory
   int32 N = 0;
   for (const auto& KV : States) for (const FPiece& P : KV.Value.Pieces) if (const auto* C = P.C.Get()) N += C->IsVisible() ? 1 : 0;
   return N;
+ }
+
+ bool GeneratorPoints(US47Main* M, FVector& Exhaust, FVector& DisconnectLamp, bool& bDisconnect)
+ {
+  bDisconnect = false;
+  const FState* S = States.Find(M);
+  if (!S || S->Applied != 1) return false;
+  const UStaticMeshComponent* Set = S->GenSet.Get();
+  if (!Set || !Set->IsVisible()) return false;
+  // Unreal's axes are three.js x, z, y (S47Three::ToUE): the set's top over its north end, where the old housing had its stack
+  const FBoxSphereBounds B = Set->Bounds;
+  Exhaust = FVector(B.Origin.X / 100., (B.Origin.Z + B.BoxExtent.Z) / 100. + .05, (B.Origin.Y - B.BoxExtent.Y * .55) / 100.);
+  if (const UStaticMeshComponent* D = S->GenDisconnect.Get(); D && D->IsVisible())
+  {
+   // the panel faces east (+x) across the lane: the lamp a centimetre proud of its door, in its upper part
+   const FBoxSphereBounds P = D->Bounds;
+   DisconnectLamp = FVector((P.Origin.X + P.BoxExtent.X) / 100. + .012, (P.Origin.Z + P.BoxExtent.Z * .55) / 100., P.Origin.Y / 100.);
+   bDisconnect = true;
+  }
+  return true;
  }
 
  bool SelfTest(TArray<FString>& Lines)

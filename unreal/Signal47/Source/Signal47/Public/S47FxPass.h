@@ -83,6 +83,9 @@ namespace S47FxPass
 	SIGNAL47_API FSmoke Exhaust(double SpeedMs, ETier T);
 	SIGNAL47_API FSmoke Gravel(double SpeedMs, bool bLoose, const FVector& BackUE, ETier T);
 	SIGNAL47_API FSmoke Transformer(bool bFault, ETier T);
+	/** GENERATOR-20261120 (Tom: a little theatrical): SARO's standby diesel at its stack. Puff 0..1, a thick black puff (the catch, a
+	 *  cough, the stall) fading as it falls; Running, the thin grey haze of a set at work; neither, none. */
+	SIGNAL47_API FSmoke Diesel(double Puff, bool bRunning, ETier T);
 	SIGNAL47_API FParams SmokeFrame(const FSmoke& S);
 
 	// INVASION-20261116: the Cosmic one (Size its height in cm, Pulse 0..1 its breath, Strength 0 gone .. 1) and the craft (Radius

@@ -51,5 +51,8 @@ namespace S47FabFactory
  int32 TownShown();
  // How many FAB pieces are drawn at SARO now, and whether the old generator housing is hidden (tests, the F10 line).
  int32 SaroShown();
+ // GENERATOR-20261120: while the FAB set stands (built and shown), the top of its stack (Exhaust) and, when its disconnect is on the
+ // annex wall, the place for that panel's pilot lamp on its door, in three.js metres. False while the old housing stands.
+ bool GeneratorPoints(US47Main* M, FVector& Exhaust, FVector& DisconnectLamp, bool& bDisconnect);
  bool SelfTest(TArray<FString>& Lines);
 }

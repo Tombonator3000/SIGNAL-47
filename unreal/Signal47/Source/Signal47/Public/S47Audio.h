@@ -124,6 +124,10 @@ public:
 	// ---------- core/Audio.ts by its own names, positions in three.js terms ----------
 	TSharedPtr<FS47AudioContext> Ctx;
 	TSharedPtr<FS47GainNode> Master, SfxBus, Music, Amb, RadioBus; // master, sfx, music, amb, radioBus
+	// INDOOR-QUIET-20261120: the outdoor bus (Dest "outdoor", into sfx through its own low-pass) and thunder's level, both turned down
+	// by the building the listener is in (S47IndoorAudio::Apply)
+	TSharedPtr<FS47GainNode> OutdoorBus, ThunderIndoor;
+	TSharedPtr<FS47BiquadFilterNode> OutdoorLp;
 	TMap<FString, TSharedPtr<FS47AudioBuffer>> Buf;
 	float Volume = 0.8f;
 	bool bReady = false;
@@ -348,6 +352,7 @@ private:
 	TMap<FString, float> HumGain;
 	TSharedPtr<FS47GainNode> VerbSend[2]; float VerbWant[2] = { 0.f, 0.f }; // EASTWING-SOUND-20261120
 	friend class FS47EastWingSound;
+	friend struct FS47IndoorAudioTestAccess; // INDOOR-QUIET-20261120: its self test sounds an offline audio (S47IndoorAudio.cpp)
 	TMap<FString, TArray<TSharedPtr<FS47OscillatorNode>>> HumSources;
 	TArray<double> ThunderEnds; // FREE-SFX-20261117: when the recorded rolls sounding now end (at most two at once)
 	TMap<FString, TSharedPtr<FS47BufferSourceNode>> HumRecorded; // FREE-SFX-20261117: Hum's recorded fallback (Raw/night/hum0)
