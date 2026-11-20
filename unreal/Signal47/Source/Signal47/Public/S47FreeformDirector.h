@@ -18,6 +18,8 @@ public:
  void FillRhythm(struct FS47RhythmNow& Out) const;
  void NoteDanger();
  int32 DangerTonight() const;
+ // ALIEN-INPLAY-20261120: for a test that has Stop()ped the director, whose active time then no longer runs (a rest would never end)
+ void TestEndRest(){RestUntil=FMath::Min(RestUntil,ActiveTime);}
  // LOOP-1-20261109 (HELHETLIG_LOKKE step 1): what at SARO points the player out at the land (the bearing slip a registration gives,
  // FS47Places::AfterRegistered) comes at most PointOutLimit times a night. Nights as FS47FreeformSession::NightOf; saved with the
  // night, so a Continue does not give a second one. FIELD-SOURCES-20261114 trinn 2 (Tom 14 November, point 8: «én peiling per kilde,

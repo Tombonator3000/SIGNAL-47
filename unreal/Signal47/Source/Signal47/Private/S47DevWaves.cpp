@@ -3029,6 +3029,7 @@ void FS47DevWaves::StepPlayTest(double Dt)
    UE_LOG(LogS47DevWaves,Display,TEXT("S47: alien in-play test: it began at %s, %.0f s after the yard was ready: %s, a %s"),*T.Came,T.CameAt,ModeName(PlayOut.Mode),S47AlienAI::KindName(PlayOut.Kind));
    Go(3);return;
   }
+  if(F->Director)F->Director->TestEndRest(); // the director is stopped here: its rests (the rhythm's 45 s) would never run out
   if(T.Tick<=0){T.Tick=10;UE_LOG(LogS47DevWaves,Display,TEXT("S47: alien in-play test: night %d %s, %.0f s: the gate says %s"),T.Night,*Hm(),T.StageAge,*PlayWhy);}
   // a night that cannot have it (a danger already met, its draw, its rest): the next night
   if(T.StageAge>150||PlayWhy==TEXT("danger_night"))
