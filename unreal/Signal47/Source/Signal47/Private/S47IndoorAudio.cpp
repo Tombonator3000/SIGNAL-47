@@ -23,6 +23,7 @@
 #include "S47DevFreeform.h"
 #include "S47DevEvents.h"
 #include "S47SoundExport.h"
+#include "S47RoomTone.h"
 #include "HAL/FileManager.h"
 #include "Misc/FileHelper.h"
 #include "Misc/Paths.h"
@@ -118,17 +119,25 @@ FProbe Interior01(US47Main* M,const FVector& Feet)
  FProbe P;
  if(!M||!M->Player){P.Why=TEXT("no player");return P;}
  if(M->World&&M->World->bDriving){P.Why=TEXT("driving (the cab keeps its own treatment)");return P;}
- if(M->Space==TEXT("room")||M->Space==TEXT("lab")){P.Interior=1;P.Why=FString::Printf(TEXT("SARO/Story room (space %s)"),*M->Space);return P;}
+ if(M->Space==TEXT("room")||M->Space==TEXT("lab"))
+ {
+  P.Interior=1;P.Why=FString::Printf(TEXT("SARO/Story room (space %s)"),*M->Space);
+  // (US47Main's spaces: the motel's office is one; Story's areas, the diner among them, say "room" indoors too)
+  P.Room=M->World&&M->World->Area!=TEXT("saro")&&!M->World->Area.IsEmpty()?M->World->Area
+   :M->Web&&M->Web->Rect(TEXT("world.motel.zones[2]")).Contains(Feet)?FString(TEXT("motel_office")):FString(TEXT("saro"));
+  return P;
+ }
  if(M->Audio&&M->Audio->Night.IsValid())
   if(const double Shut=M->Audio->Night->Enclosure();Shut>0.)
-  {P.Interior=EastWing(Shut);P.Why=FString::Printf(TEXT("east wing, shut %.2f"),Shut);return P;}
- if(M->World&&M->World->Indoors(Feet)){P.Interior=1;P.Why=TEXT("US47World::Indoors");return P;}
+  {P.Interior=EastWing(Shut);P.Why=FString::Printf(TEXT("east wing, shut %.2f"),Shut);P.Room=TEXT("eastwing");return P;}
+ if(M->World&&M->World->Indoors(Feet)){P.Interior=1;P.Why=TEXT("US47World::Indoors");P.Room=M->World->Area;return P;}
  const FString Area=M->Web?M->Web->Area():FString();
  if(Area==TEXT("road"))
  {
   FString Id;
   if(S47CalicheAccess::RoomAt(Feet,Id))
   {
+   P.Room=Id;
    if(!S47CalicheAccess::IsOpen(Id)){P.Interior=1;P.Why=FString::Printf(TEXT("Caliche room %s, door shut"),*Id);return P;}
    FVector Mid,Normal;double D=0;
    if(S47CalicheAccess::DoorAt(Id,Mid,Normal))D=FVector2D::Distance(FVector2D(Mid.X,Mid.Z),FVector2D(Feet.X,Feet.Z));
@@ -146,7 +155,7 @@ FProbe Interior01(US47Main* M,const FVector& Feet)
    if(const FS47FarmHouseDoors* D=M->Freeform?M->Freeform->HouseDoors.Get():nullptr)
     for(int32 K=0;K<D->Num();++K)if(D->IsOpen(K)&&S47FarmHouseV2::IsOuter(D->NameOf(K)))
     {const FVector Mid=D->Middle(K);const double Dist=FVector2D::Distance(FVector2D(Mid.X,Mid.Z),FVector2D(Feet.X,Feet.Z));if(Near<0||Dist<Near)Near=Dist;}
-   P.Interior=Near<0?1.:1.-DoorLeak(Near);
+   P.Interior=Near<0?1.:1.-DoorLeak(Near);P.Room=TEXT("alderete");
    P.Why=Near<0?FString(TEXT("Alderete house, outer doors shut")):FString::Printf(TEXT("Alderete house, an outer door open %.1f m off"),Near);
    return P;
   }
@@ -165,6 +174,7 @@ FProbe Interior01(US47Main* M,const FVector& Feet)
    if(Name.StartsWith(TEXT("house")))continue; // (the Alderete house above)
    const bool bShed=Name==TEXT("shedB");
    if(bShed?!S47FarmBuildings::InShed(Road.X,Road.Z,0.):!Plots[K].ExpandBy(-.8).IsInside(At2))continue;
+   P.Room=Name;
    if(bShed)
    {
     if(S47FarmBuildings::ShedDoorShut()){P.Interior=1;P.Why=TEXT("feed shed, door shut");return P;}
@@ -175,6 +185,7 @@ FProbe Interior01(US47Main* M,const FVector& Feet)
   }
  }
  P=Traced(M->Web?M->Web->GetWorld():nullptr,Feet,M->Player);
+ if(P.Interior>0.)P.Room=S47RoomTone::LandmarkAt(Area,Feet); // (the gas station's shop, the Mesa Diner: no rooms of their own here)
  return P;
 }
 
@@ -192,6 +203,9 @@ void Apply(US47Audio* A,double Interior,double Tau)
  if(A->ThunderIndoor.IsValid())A->ThunderIndoor->Gain.SetTargetAtTime(ThunderOf(I),At,Tau);
 }
 
+void ForgetApplied(){Applied=-1;}
+US47Audio* NewTestAudio(){US47Audio* A=NewObject<US47Audio>(GetTransientPackage());FS47IndoorAudioTestAccess::Unlock(A);return A->Ctx.IsValid()?A:nullptr;}
+
 double Current(){return Smooth;}
 double OutdoorGain(){return GainOf(Smooth);}
 const FProbe& LastProbe(){return Seen;}
@@ -202,11 +216,13 @@ void Step(US47Main* M,double Dt)
 {
  LiveTest(M,Dt);
  RenderWavs(M);
- if(!M||!M->Audio||!M->Player||M->Mode!=US47Main::EMode::Play)return;
+ if(!M||!M->Audio||!M->Player||M->Mode!=US47Main::EMode::Play){S47RoomTone::Step(M,Dt);return;}
  if(!Enabled())
  {
   Aim=Smooth=0;Seen=FProbe();Seen.Why=TEXT("s47.audio.IndoorQuiet 0");
-  Apply(M->Audio,0.,.2);LoggedBand=-1;return;
+  Apply(M->Audio,0.,.2);LoggedBand=-1;
+  S47RoomTone::Step(M,Dt); // (no interior, so no room tone: as before)
+  return;
  }
  LookIn-=Dt;
  if(LookIn<=0.)
@@ -217,6 +233,7 @@ void Step(US47Main* M,double Dt)
  if(Dt>0.)Smooth+=(Aim-Smooth)*(1.-FMath::Exp(-Dt/.13));
  if(FMath::Abs(Aim-Smooth)<.001)Smooth=Aim;
  Apply(M->Audio,Smooth,.03);
+ S47RoomTone::Step(M,Dt); // ROOMTONE-20261120: the building's own quiet tone, by the interior just followed
  if(const int32 B=Band(Aim);B!=LoggedBand)
  {
   LoggedBand=B;
@@ -261,6 +278,7 @@ bool SelfTest(TArray<FString>& Lines)
   Check(OutG>.999&&OutBus>.999,TEXT("out again everything is back at full"));
  }
  A->Ctx->Close();Applied=-1;
+ bAll&=S47RoomTone::SelfTest(Lines); // ROOMTONE-20261120
  return bAll;
 }
 
@@ -432,11 +450,14 @@ void LiveTest(US47Main* M,double /*Dt*/)
   const double Through=A&&A->Night.IsValid()?A->Night->ThroughLevel():-1.,Ig=A&&A->Night.IsValid()?A->Night->IndoorGain():-1.;
   const double Bus=A&&A->OutdoorBus.IsValid()?A->OutdoorBus->Gain.Value():-1.,Cut=A&&A->OutdoorLp.IsValid()?A->OutdoorLp->Frequency.Value():-1.;
   const double Th=A&&A->ThunderIndoor.IsValid()?A->ThunderIndoor->Gain.Value():-1.;
-  const bool bGood=Judge(P.Want,I);
+  // ROOMTONE-20261120: out in the open no room tone plays, whatever building was last
+  const double Tone=S47RoomTone::HeardLevel();
+  const bool bGood=Judge(P.Want,I)&&((P.Want!=EWant::Out&&P.Want!=EWant::Off)||Tone<=.001);
   const TCHAR* Verdict=P.Want==EWant::Any?TEXT("INFO"):bGood?TEXT("PASS"):TEXT("FAIL");
   if(P.Want==EWant::Any)++TS.Info;else if(bGood)++TS.Pass;else ++TS.Fail;
-  UE_LOG(LogS47IndoorAudio,Display,TEXT("S47 IndoorQuiet %s %s (ventet %s): interior %.3f (%s, roof %d, walled %d/%d), ambience gate %.3f, ambience through %.4f, outdoor bus %.3f, low-pass %.0f Hz, thunder %.2f, at (x %.2f, z %.2f, floor %.2f) space %s"),
-   *P.Label,Verdict,WantName(P.Want),I,*LastProbe().Why,LastProbe().bRoof?1:0,LastProbe().Walled,Rays,Ig,Through,Bus,Cut,Th,W->Pos.X,W->Pos.Z,W->FloorY,*M->Space);
+  UE_LOG(LogS47IndoorAudio,Display,TEXT("S47 IndoorQuiet %s %s (ventet %s): interior %.3f (%s, roof %d, walled %d/%d), ambience gate %.3f, ambience through %.4f, outdoor bus %.3f, low-pass %.0f Hz, thunder %.2f, room %s tone %s %.2f, at (x %.2f, z %.2f, floor %.2f) space %s"),
+   *P.Label,Verdict,WantName(P.Want),I,*LastProbe().Why,LastProbe().bRoof?1:0,LastProbe().Walled,Rays,Ig,Through,Bus,Cut,Th,LastProbe().Room.IsEmpty()?TEXT("-"):*LastProbe().Room,
+   S47RoomTone::Hearing()==S47RoomTone::EBuilding::None?TEXT("none"):S47RoomTone::IdOf(S47RoomTone::Hearing()),Tone,W->Pos.X,W->Pos.Z,W->FloorY,*M->Space);
   if(P.After)P.After();
   ++TS.Ix;TS.Stage=0;TS.At=Clock;
  }
@@ -532,12 +553,19 @@ void FS47DevFreeform::AddIndoorQuiet(FS47DevEvents& E)
  const auto Say=[this]
  {
   const S47IndoorAudio::FProbe& P=S47IndoorAudio::LastProbe();
-  Tell(true,FString::Printf(TEXT("Indoor quiet %s: interior %.2f (%s), the outdoor sounds at %.0f %%."),S47IndoorAudio::Enabled()?TEXT("on"):TEXT("off"),
-   S47IndoorAudio::Current(),*P.Why,100.*S47IndoorAudio::OutdoorGain()),9);
+  Tell(true,FString::Printf(TEXT("Indoor quiet %s: interior %.2f (%s), the outdoor sounds at %.0f %%. Room tone %s: %s at %.0f %%."),S47IndoorAudio::Enabled()?TEXT("on"):TEXT("off"),
+   S47IndoorAudio::Current(),*P.Why,100.*S47IndoorAudio::OutdoorGain(),S47RoomTone::Enabled()?TEXT("on"):TEXT("off"),
+   S47RoomTone::Hearing()==S47RoomTone::EBuilding::None?TEXT("none"):S47RoomTone::IdOf(S47RoomTone::Hearing()),100.*S47RoomTone::HeardLevel()),9);
  };
  E.AddFreeform(Group,TEXT("Indoor quiet: on/off"),TEXT("s47.audio.IndoorQuiet: 1 no outdoor sound inside buildings (default), 0 as before"),[Say]
  {
   IConsoleVariable* V=IConsoleManager::Get().FindConsoleVariable(TEXT("s47.audio.IndoorQuiet"));
+  if(V)V->Set(V->GetInt()!=0?0:1,ECVF_SetByConsole);
+  Say();
+ });
+ E.AddFreeform(Group,TEXT("Room tone: on/off"),TEXT("s47.audio.RoomTone: 1 each building's own quiet room tone (default), 0 none"),[Say]
+ {
+  IConsoleVariable* V=IConsoleManager::Get().FindConsoleVariable(TEXT("s47.audio.RoomTone"));
   if(V)V->Set(V->GetInt()!=0?0:1,ECVF_SetByConsole);
   Say();
  });

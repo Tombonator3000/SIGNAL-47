@@ -1,6 +1,7 @@
 #pragma once
 #include "CoreMinimal.h"
 #include "S47AlienAI.h"
+#include "S47AlienInPlay.h"
 
 class US47Main;
 class AS47Walker;
@@ -306,6 +307,10 @@ public:
  // would (a person at the keys, no bot), once it is in the player's hands at SARO. False takes the wish back (the title).
  static void PlayNow(bool bWant);
  static bool SelfTest(TArray<FString>& Lines);
+ // ALIEN-INPLAY-20261120 (S47AlienInPlay.h): an encounter of the figures' brain in a normal Freeform night is under way for this game,
+ // and its bodies in plain view (S47AlienInPlay::Live, PhotoBodies).
+ static bool InPlayOn(const US47Main* InM);
+ static void InPlayPhotoBodies(const US47Main* InM,TArray<S47AlienInPlay::FPhotoBody>& Out);
 private:
  US47Main* M=nullptr;
  S47DevWaves::FRound Round;
@@ -330,6 +335,27 @@ private:
  void StartWatch();
  void StopWatch();
  void StepWatch(double Dt);
+ // ---- ALIEN-INPLAY-20261120: the same watchers in a normal Freeform night (S47AlienInPlay.h): the gate once a second, one encounter
+ // a night (the forewarning, the bodies out of sight, the brain), and what it leaves (the record, their attention, the rest) ----
+ bool bInPlay=false,bPlayHalfSaid=false;
+ S47AlienInPlay::EPhase PlayPhase=S47AlienInPlay::EPhase::Idle;
+ S47AlienInPlay::FOutcome PlayOut,PlayLast;
+ int32 PlayNight=0,PlayCapNight=0,PlaySeed=0,PlayOpenNight=0,PlayEver=0;
+ double PlayT=0,PlayGateWait=0,PlayOpenFor=0,PlayAttention0=0,PlayLastPoints=0,PlaySignWait=0;
+ FVector PlayWarnAt=FVector::ZeroVector,PlayFrom=FVector::ZeroVector;
+ FString PlayWhy,PlayArea,PlayLastKey;
+ TArray<S47AlienAI::FSpawnSpot> PlaySpots; // where each came out, as the rules judged it
+ S47AlienAI::FSpawnSpot LastSpot;          // Spawn's last: the spot as judged
+ FS47DevWaveBody* LastBody=nullptr;        // Spawn's last: the body put out
+ TSharedPtr<struct FS47AlienInPlayTest> PlayTest; // -S47AlienInPlayTest
+ S47AlienInPlay::FGate ReadPlayGate() const;
+ FString PlayBusy() const;
+ void PostPlaySign(const FVector& At,bool bComing,double Seconds) const;
+ void StepPlayGate(double Dt);
+ void BeginInPlay(const S47AlienInPlay::FVerdict& V,const S47AlienInPlay::FGate& G);
+ void StepPlay(double Dt);
+ void EndInPlay(const TCHAR* Why,bool bConsequence);
+ void StepPlayTest(double Dt);
  void DrawDebug(const FS47DevWaveBody& B) const;
  S47DevWaves::FSpread Spread;
  // ---- what is given back ----

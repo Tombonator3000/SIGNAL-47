@@ -77,6 +77,9 @@ public:
   bool bOwnMarks=false;
   // FIELD-SOURCES-20261114 trinn 2 (LATE-CARD): the night watch held for field work (FS47FreeformSession::ShutFor). Saved ("heldLate").
   bool bHeldLate=false;
+  // LOOP-DESK-20261120 (S47LoopDesk.cpp): the take seconds measured while the level drift was live, and those with the TAKE LEVEL needle
+  // centred. Saved as "deskHold" [held, counted] while counted (an older save has none: the take is judged on what is left of it).
+  double DeskHeld=0,DeskCounted=0;
  };
  explicit FS47FreeformSession(US47Main* Main);
  ~FS47FreeformSession();
@@ -1073,6 +1076,18 @@ public:
  enum class EPayAs:uint8{Desk,Field,Ward,Outside};
  struct FNightPay{int32 Night=0,Desk=0,Field=0,Ward=0,Outside=0,Held=0;int32 Total() const{return Desk+Field+Ward+Outside;}};
  FNightPay NightPay;EPayAs PayAs=EPayAs::Desk;double PaySoundAt=-1e9;
+ // LOOP-LEDGER-20261120 (S47LoopLedger, s47.loop.Ledger): one registration, one stamped pay slip. Between OpenSlip and CloseSlip the
+ // pays say themselves as lines on the slip (SlipNote: true when it took the line, and no toast of its own follows), Earn counts what
+ // was paid and held, and CloseSlip shows it as one toast with the desk stamp (the milestone's sound when a first of its kind is on
+ // it). Not saved: a slip is one moment. CloseSlip returns the slip's text, empty when none was open (the rules off, or the setting).
+ TArray<FString> SlipLines;int32 SlipDepth=0,SlipPaid=0,SlipHeld=0;bool bSlipMilestone=false; // SlipDepth: 0 closed, 1 open
+ bool OpenSlip(); // true when this call opened it (and so is the one to close it)
+ bool SlipOpen() const{return SlipDepth>0;}
+ bool SlipNote(const FString& Line);
+ FString CloseSlip(const FString& Title,const FString& Tail=FString());
+ // LOOP-LEDGER-20261120: a careful take's packet section when it got no bearing (S47LoopLedger::CareSection), set by CollectChart for the
+ // PrintJob of its packet only (not saved: the packet's page keeps it)
+ FString CarePage;
  // SAVE-SAFETY-20261116: the fields of the loaded "freeform" this build does not know (a newer build's), put back by every Save
  mutable TMap<FString,TSharedPtr<FJsonValue>> UnknownSaved;
  // SAVE-SAFETY-20261117: the names this build knows: the list of what Save (and its helpers) can write, and everything a Save in this
@@ -1103,6 +1118,24 @@ public:
  FString FieldOpensNext() const;
  void StepRewards(double Dt);
  static bool RewardsSelfTest(TArray<FString>& Lines);
+ // LOOP-WEEK1-20261120 (s47.loop.Week1; S47LoopWeek1.cpp). BigTakeOpen: the receiver's key keeps a take of the big night now
+ // (FS47Happenings::BigTakeOpen; StartAcquisition asks it first). BigNightSheet: the morning sheet's lines for the big night's night.
+ // The mid-week sheet: from 08:00 on day 5 of week one, once (its finding "midweek-sheet-1" is what is saved), after that night's
+ // morning sheet: the running costs so far (WeekCosts), the fuel and stores account, the tariff as the array stands, the earnings of
+ // the nights so far (read from their morning sheets, SheetPaid), today's budget, and the day-8 sheet at this rate (MidWeekBill:
+ // the running costs carried to seven days, each at its cap) and what it leaves (MidWeekProjection: today's budget and the nights left
+ // at the week's own rate, less the bill). Below nothing: ACCOUNT LOW, stamped red across the paper. Nothing is charged by it.
+ bool BigTakeOpen() const;
+ FString BigNightSheet(int32 Night) const;
+ struct FMidWeek{int32 Day=0;double Km=0;int32 Wear=0,Prints=0,Film=0,Tapes=0,Tape=0,Repairs=0,Fee=0,Power=0,Fuel=0,Carried=0,Earned=0,Nights=0,Cash=0;};
+ static int32 SheetPaid(const FString& Sheet);
+ static int32 MidWeekBill(const FMidWeek& W);
+ static int32 MidWeekProjection(const FMidWeek& W);
+ static FString MidWeekSheetText(const FMidWeek& W);
+ static bool MidWeekDue(bool bOn,int32 Day,int32 WeekReviewed,bool bDone,bool bMorningOwed);
+ FMidWeek MidWeekNow() const;
+ bool StepMidWeekSheet();
+ static bool LoopWeek1SelfTest(TArray<FString>& Lines);
  // LOOP-R4A-20261117 (S47FreeformHorizons.cpp): goals on three horizons. StationKitLine: once the worn array is whole, the first station or
  // truck gear not in hand, with its price and why it waits (KitGoalText). KitDay: the first day an offer can be had; the catalog's third
  // step follows Dr. Ward's letter at the middle of the month (FS47Predecessor::LateCatalogDay). CatalogNextLine: NOW's NEXT row, the next
@@ -1129,6 +1162,62 @@ public:
  bool WaitFromField(double At,bool bTruck);
  void OpenFieldWait(bool bTruck);
  static bool TempoSelfTest(TArray<FString>& Lines);
+ // LOOP-DIRECTION-20261120 (Tom 20 November, carte blanche on the loops; S47LoopDirection.cpp): the night has a direction. Three
+ // linked pieces, all from what the game already keeps, all off with s47.loop.Direction 0 (the old lines then):
+ //  1. the errand: from night 2, the hours before the night watch name ONE concrete thing to do (an open bearing slip, the place a
+ //     file of the unknown at OUTLINE was first logged, last night's floor trace, film to develop or prints back at the counter, a
+ //     bearing's source not looked at, else the receiver), on OPS's NEXT, the HUD card and the notebook; Dale says it once at 20:45.
+ //  2. the floor's trace: what the floor gives a quiet night (FS47Happenings::StepFloor) keeps a record with its place and a pencil
+ //     pin on the field map, and a rest it broke says what woke the player. Saved "floorTraces" (absent: none).
+ //  3. the night read: Dale's one plain word at 19:00 from the director's own numbers (the week's danger, the calm night, the
+ //     floor's lean, the big night), also a NIGHT READ row; never real danger while the week's danger is 0 (nights 1 to 4).
+ static bool DirectionOn();
+ struct FErrand{FString Kind,Full,Short,Dale,Place;double X=0,Z=0;bool bPlace=false;bool IsSet() const{return !Kind.IsEmpty();}};
+ FErrand ErrandNow() const;
+ // The errand's own hours: from night 2, 20:30 until the night watch is up (01:15 without one), nothing up at OPS.
+ bool ErrandHours(double AtClock) const;
+ static constexpr double ErrandFromHour=20.5,ErrandDaleHour=20.75,ReadDaleHour=19.;
+ // The night's card line with the errand ("NIGHT WATCH // 01:15. YOUR OWN TIME: THE SLIP'S CIRCLE."); empty when it would not fit.
+ static FString ErrandCard(const FString& UpClock,const FString& Short);
+ enum class ENightRead:uint8{Quiet,Restless,StayIn};
+ static ENightRead NightReadFor(float WeekDanger,bool bQuiet,bool bLeans,bool bBig);
+ static FString NightReadWords(ENightRead Read,float WeekDanger,double StayInClockHour);
+ ENightRead NightReadTonight(float* OutDanger=nullptr,double* OutHour=nullptr) const;
+ FString NightReadRow() const;
+ struct FFloorTrace{int32 Night=0;FString Id,Title,Line,Wake,Label;double X=0,Z=0,Clock=0;bool bPlace=false;};
+ // FS47Happenings: the floor's event (or piece of unease) Id has started; Title the place, X, Z road-local when bPlace.
+ void FloorTrace(const FString& Id,const FString& Title,bool bPlace,double X,double Z);
+ const TArray<FFloorTrace>& FloorTraceList() const{return FloorTraces;}
+ // "the Alderete farm, 1.2 miles north-east of SARO" (only the title within a quarter mile of SARO). Pure.
+ static FString PlaceWords(const FString& Title,bool bPlace,double X,double Z);
+ void DirectionMap(FS47MapView& View) const;
+ static bool DirectionSelfTest(TArray<FString>& Lines);
+ // LOOP-DESK-20261120 (S47LoopDesk.cpp, s47.loop.Desk; 0 = as before): the desk is played, not waited. DeskLive: the live rules, not the
+ // first shift's card, not a case test. While such a take is written (not the calibration cross) the take level drifts (S47LoopDesk::Drift)
+ // and the receiver's own GAIN dial holds it centred (DeskNeedle); the share of the take held decides the recording's quality at its end
+ // (FinishDesk), so the $3 clean bonus. Doing nothing still gives a usable take. The calibration cross is the player's, a point at a time on
+ // TRACKING (PickCross: the dishes slew, the encoders count, a level reads at the point); AUTO SCAN is the slower fallback (bCrossAuto, not
+ // saved: after a Continue the next point waits for a click). RegisterAtBench: a field photograph's claim registered and paid as its print
+ // is collected from the fixer tray (the same RegisterPhotoClaim as OPS, with the bench standing in for the OPS desk, bLabRegister).
+ bool DeskLive(const FJob& J) const;
+ bool DriftLive(const FJob& J) const;
+ bool CrossByHand() const;
+ bool CrossWaiting() const;
+ bool PickCross(int32 Point);
+ void AutoCross();
+ void CrossRead(int32 Point);
+ FVector2D CrossOffsetNow() const;
+ double DeskNeedle(const FJob& J) const;
+ double DeskTone() const;
+ bool DeskShown() const;
+ FString DeskLevelText() const;
+ float DeskHoldFill() const;
+ FString DeskStatus(const FJob& J) const;
+ void StepDesk(FJob& J,double Measured);
+ void FinishDesk(FJob& J);
+ int32 RegisterAtBench(const FString& PhotoId);
+ bool bCrossAuto=false,bLabRegister=false;int32 DeskWas=-1;double DeskSaidAt=-1e9;
+ static bool DeskSelfTest(TArray<FString>& Lines);
  // LOOP-R1-20261116: the first shift may not hold the first night: NOW says so from 18:00, and at 19:00 Ward's office closes it as
  // it stands (its job stays on the list as ordinary work). True when it was closed now.
  // LOOP-R3A-20261116: the warning from 16:00 (was 18:00), with the hour it closes
@@ -1318,6 +1407,14 @@ private:
  int32 RousedNight=0; // the last night a rest was really broken: never two running
  int32 FloorWokeNight=0; // FLOOR-SLEEP-20261117: the last night a rest was broken for the night's floor (FS47Happenings::FloorWakeAt)
  bool bWokeForFloor=false; // FLOOR-MOTEL-20261117: the last rest broken was broken for the floor (WokeForFloor)
+ // LOOP-DIRECTION-20261120: the floor's traces (saved "floorTraces"), the clock a rest was broken for the floor (until the floor's
+ // thing has named itself), and the nights Dale has given the read and the errand (not saved: a Continue may hear them again)
+ TArray<FFloorTrace> FloorTraces;
+ double FloorWakeNamedFrom=-1;
+ int32 ReadSaidNight=0,ErrandSaidNight=0;
+ void StepDirection();
+ void SaveDirection(const S47J::FObj& Out) const;
+ void LoadDirection(const S47J::FObj& Saved);
  bool bTestEvening=false,bTestFirstPulse=false,bTestRules=false;
  // FIELD-SOURCES-20261114 trinn 2: TestFieldPlace's (-1: the world's), and the next walkie tick and the next click under the printer
  int32 TestPlace=-1;double PulseRadioIn=0,PulsePatchIn=0;int32 PulseRadioBand=-1;double PulseRadioSaid=1e9; // TEXT-CALM-20261115: the band the walkie last said the ticks in (-1 none), seconds since
