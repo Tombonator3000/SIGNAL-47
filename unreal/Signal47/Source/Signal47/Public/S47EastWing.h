@@ -32,6 +32,9 @@ public:
  static FBox Footprint() { return FBox(FVector(20.2,-.7,-5.9),FVector(39.0,4.6,5.9)); }
  // Rooms (three.js x,z): test lab, parts storage, calibration/repair, garage.
  static FBox2D Room(int32 Index);
+ // EASTWING-SOUND-20261120: the room a point stands in (its walls and thresholds with it), -1 outside the wing
+ static int32 RoomAt(double X,double Z);
+ int32 RoomOfPlayer() const;
  static bool SelfTest(TArray<FString>& Lines);
 private:
  US47Main* M=nullptr;
@@ -50,6 +53,7 @@ private:
  bool RelocateAccessDressing();
  TArray<TWeakObjectPtr<class UStaticMeshComponent>> NativeDoors;
  TUniquePtr<class FS47EastWingProps> PropsHelper;
+ TUniquePtr<class FS47EastWingSound> Sound; TArray<float> TubeKNow; // EASTWING-SOUND-20261120
  void Block(const FString& Name,const FVector& Min,const FVector& Max,UMaterialInterface* Mat,bool bShadow=true);
  void Light(const FString& Name,const FVector& At,float Lumens,const FLinearColor& Colour,double YawDegrees=0);
  void Walls();
