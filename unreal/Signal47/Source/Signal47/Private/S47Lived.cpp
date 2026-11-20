@@ -68,7 +68,7 @@ namespace
   TArray<TWeakObjectPtr<ULocalLightComponent>> Lights;
   TArray<TWeakObjectPtr<URectLightComponent>> HouseDay;
   TArray<TWeakObjectPtr<UPointLightComponent>> HouseFill;
-  TArray<float> HouseFillScale; // ALDERETE-V2-20261119 runde 2: V2's ground floor (dark planks overhead) gets more than the rest
+  TArray<float> HouseFillScale,HouseDayScale; // per fill and per window light (ALDERETE-V2-POLISH-20261120: V2's storeys differ, see HouseRoomsV2)
   bool bColliders=false,bMissingSaid=false,bTownTried=false;
   double T=0,Retry=0,RedNext=0;float RedLevel=1;
  };
@@ -183,21 +183,27 @@ namespace
  // ALDERETE-V2-20261119: Alderete V2's rooms, both storeys (plan metres and the fill's height over plan 01's floor, under each ceiling:
  // 2.55 downstairs, 5.25 upstairs). Its windows are S47FarmHouseV2's own (the real ones); v1's above stood in V2's walls.
  // (the ground floor's hall has no window: three along it, ALDERETE-V2-20261119 runde 2)
+ // ALDERETE-V2-POLISH-20261120: round 2 made up for the dark boards overhead downstairs with fills at 3 (the hall 4) and windows at 1.5.
+ // The ceiling there is plaster now (M_Alderete_PlankClean), and with those the rooms came out 17 to 150 % over the one-storey house's
+ // in the same views. Downstairs is back at that house's own: fills 1, the hall's three sharing its two's light, and the windows at 1
+ // (at 1.2 the rooms were 9 to 40 % over that house's by day and 13 to 46 % at dusk). The utility room behind the living room (3.7, 6.4) has no window and only doorways to the
+ // light: it keeps round 2's 3, or it is a black hole seen from the living room. Upstairs is as it was (1 and 1.5).
+ constexpr float FillLowV2=1.f,FillHallV2=.67f,FillInnerV2=3.f,WindowLowV2=1.f,WindowUpV2=1.5f;
  const FVector HouseRoomsV2[]={{2.75,2.25,2.25},{3.7,6.4,2.25},{6.,4.5,2.25},{6.,1.6,2.25},{6.,7.4,2.25},{9.2,2.25,2.25},{9.2,6.5,2.25},{1.25,7.8,2.25},
   {4.05,3.05,5.},{8.9,3.05,5.},{1.15,1.5,5.},{3.5,7.3,5.},{9.,7.3,5.}};
  void BuildHouseDay(FState& S,AS47Web* W)
  {
   if(S.HouseDay.Num()||!S47FarmHouse::HasModel())return;
   const bool bV2=S47FarmHouseV2::Has();
-  struct FWin{FVector At,In;double Width,Height;};
+  struct FWin{FVector At,In;double Width,Height;float Scale;};
   TArray<FWin> Wins;
   if(bV2)
   {
    // In the room, 6 cm off the wall's inner face (.30 thick; the glass .108 in from its outer face), facing in.
    S47FarmHouseV2::FWindowSpot Sp;
-   for(const FString& N:S47FarmHouseV2::WindowNames())if(S47FarmHouseV2::WindowSpot(N,Sp)&&Sp.bReal)Wins.Add({Sp.Glass-Sp.Outward*.252,-Sp.Outward,Sp.Width,Sp.Height});
+   for(const FString& N:S47FarmHouseV2::WindowNames())if(S47FarmHouseV2::WindowSpot(N,Sp)&&Sp.bReal)Wins.Add({Sp.Glass-Sp.Outward*.252,-Sp.Outward,Sp.Width,Sp.Height,Sp.Storey==1?WindowLowV2:WindowUpV2});
   }
-  else for(const FHouseWindow& H:HouseWindows)Wins.Add({S47FarmHouse::Point(H.PlanX,H.PlanY)+FVector(0,1.5,0)+H.In*.06,H.In,H.Width,1.15});
+  else for(const FHouseWindow& H:HouseWindows)Wins.Add({S47FarmHouse::Point(H.PlanX,H.PlanY)+FVector(0,1.5,0)+H.In*.06,H.In,H.Width,1.15,1.f});
   for(int32 I=0;I<Wins.Num();++I)
   {
    const FWin& H=Wins[I];
@@ -209,10 +215,10 @@ namespace
    L->SetSourceWidth(float(H.Width*100));L->SetSourceHeight(float(H.Height*100));L->SetBarnDoorAngle(70.f);L->SetBarnDoorLength(25.f);
    L->SetIntensityUnits(ELightUnits::Lumens);L->SetIntensity(0);L->SetAttenuationRadius(900.f);L->SetCastShadows(true);L->SetVolumetricScatteringIntensity(0);
    L->SetVisibility(false);W->AddInstanceComponent(L);L->RegisterComponent();
-   S.HouseDay.Add(L);
+   S.HouseDay.Add(L);S.HouseDayScale.Add(H.Scale);
   }
   TArray<FVector> Fills;
-  if(bV2)for(const FVector& R:HouseRoomsV2){Fills.Add(S47FarmHouseV2::Point(R.X,R.Y,R.Z));S.HouseFillScale.Add(R.Z>=2.8?1.f:FMath::IsNearlyEqual(R.X,6.)?4.f:3.f);}
+  if(bV2)for(const FVector& R:HouseRoomsV2){Fills.Add(S47FarmHouseV2::Point(R.X,R.Y,R.Z));S.HouseFillScale.Add(R.Z>=2.8?1.f:FMath::IsNearlyEqual(R.X,6.)?FillHallV2:FMath::IsNearlyEqual(R.X,3.7)?FillInnerV2:FillLowV2);}
   else for(const FVector2D& R:HouseRooms){Fills.Add(S47FarmHouse::Point(R.X,R.Y)+FVector(0,2.25,0));S.HouseFillScale.Add(1.f);}
   for(int32 I=0;I<Fills.Num();++I)
   {
@@ -235,10 +241,10 @@ namespace
   // Full from morning to the late afternoon, then down with the light outside: Daylight() leans on the low sun, so lift it until it really fades.
   const float Day=Sky?float(FMath::Clamp(FMath::Sqrt(FMath::Clamp(Sky->Daylight(),0.,1.))*1.15,0.,1.)):0.f;
   const FLinearColor Tint=FMath::Lerp(FLinearColor(.92f,.96f,1.f),FLinearColor(1.f,.84f,.66f),Sky?float(Sky->Evening):0.f);
-  for(auto& P:S.HouseDay)if(auto* L=P.Get())
+  for(int32 I=0;I<S.HouseDay.Num();++I)if(auto* L=S.HouseDay[I].Get())
   {
    const bool bOn=bNear&&Day>.002f;
-   L->SetIntensity(bOn?HouseWindowLumens*Day*(S47FarmHouseV2::Has()?1.5f:1.f):0.f);L->SetLightColor(Tint);L->SetVisibility(bOn); // (V2: deep reveals, glass and curtains, ALDERETE-V2-20261119)
+   L->SetIntensity(bOn?HouseWindowLumens*Day*(S.HouseDayScale.IsValidIndex(I)?S.HouseDayScale[I]:1.f):0.f);L->SetLightColor(Tint);L->SetVisibility(bOn); // (V2: deep reveals, glass and curtains, ALDERETE-V2-20261119)
   }
   for(int32 I=0;I<S.HouseFill.Num();++I)if(auto* F=S.HouseFill[I].Get())
   {

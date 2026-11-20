@@ -245,7 +245,9 @@ namespace S47FarmHouse
 namespace
 {
  const FVector SaroFrame(-24,0,300); // The house stands in the farm's part of the SARO area.
- constexpr double SwingDegrees=100,SwingSeconds=.55,LeafHeightV2=2.08,LeafThick=.05;
+ // ALDERETE-V2-POLISH-20261120: the leaf was 2.08 in a 2.10 opening, and the low sun came through the 2 cm over a shut D03 as an orange
+ // line along the kitchen's north wall at dusk. It now ends 1 cm up in the lintel, as a leaf in its rebate.
+ constexpr double SwingDegrees=100,SwingSeconds=.55,LeafHeightV2=2.11,LeafThick=.05;
  const TCHAR* const Walk=TEXT("saro");
  FString RectId(const FString& Name){return TEXT("door:oldhouse:")+Name;}
  // ALDERETE-V2-20261115: V2's walls, each storey's holding only the feet on it (FS47Rect MinY/MaxY, as SCHOOL-V2's floors).

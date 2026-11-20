@@ -40,6 +40,9 @@ FAILS = []
 # (front and back: 0.5 m either side of the plane up to the eaves, where the Tripo upper storey stands proud; the sides 0.25 m, up into
 # the gables)
 WALL_X, WALL_Y, BAND_X, BAND_Y, TOP_X, TOP_Y = 6.005, 4.505, 0.25, 0.50, 6.70, 5.45
+import os
+FLOOR_TINT = tuple(float(v) for v in os.environ.get('S47_ALDERETE_FLOOR_TINT', '2.0,2.0,2.0').split(','))
+ONLY = os.environ.get('S47_ALDERETE_ONLY', '')   # one material's name: leave the others as they are saved
 
 
 def check(what, ok):
@@ -145,6 +148,8 @@ def below(top):
 def clean(name, base, base_rough, base_spec, band_x, band_y, top_x, top_y):
     """Stucco on the outward faces of the four outer walls' planes (the mesh's own frame), `base` (a node) everywhere else."""
     global g, px, py, pz, wx, wy, wz
+    if ONLY and ONLY != name:
+        return
     g = G(name)
     p = g.div(g.node(unreal.MaterialExpressionLocalPosition), g.const(100.0))
     px, py, pz = g.mask(p, r=True), g.mask(p, g=True), g.mask(p, b=True)
@@ -200,10 +205,16 @@ w = g.mul(an, an)
 w = g.mul(w, w)
 w = g.div(w, g.add(g.add(g.mask(w, r=True), g.mask(w, g=True)), g.mask(w, b=True)))
 wx, wy, wz = g.mask(w, r=True), g.mask(w, g=True), g.mask(w, b=True)
-board = g.mul(tri(HOUSE + 'T_M_House_Plank_base_color', 2.0, S.SAMPLERTYPE_COLOR), g.vector('Tint', (1.0, 1.0, 1.0)))
+# ALDERETE-V2-POLISH-20261120: the slot is the floors and the deck's underside, which is the ceiling downstairs. The boards are 3.5 %
+# albedo (T_House_Plank_BC .205 sRGB), so overhead they took all the daylight and showed each fill lamp 30 cm under them as a streaked
+# hot spot. Faces turned down get the one-storey house's ceiling instead: its plaster (64 %), dull. The floors keep the boards, lifted
+# to worn wood (FloorTint).
+board = g.mul(tri(HOUSE + 'T_M_House_Plank_base_color', 2.0, S.SAMPLERTYPE_COLOR), g.vector('FloorTint', FLOOR_TINT))
 rough = tri(HOUSE + 'T_M_House_Plank_roughness', 2.0, S.SAMPLERTYPE_LINEAR_COLOR)
-g.out(board, MP.MP_BASE_COLOR)
-g.out(g.add(g.mul(g.mask(rough, r=True), g.scalar('RoughScale', 0.3)), g.scalar('RoughFloor', 0.62)), MP.MP_ROUGHNESS)
-g.out(g.const(0.25), MP.MP_SPECULAR)
+ceiling = g.mul(tri(HOUSE + 'T_M_House_Plaster_base_color', 2.5, S.SAMPLERTYPE_COLOR), g.vector('CeilingTint', (1.0, 1.0, 1.0)))
+down = g.sat(g.mul(g.sub(g.mul(g.mask(n, b=True), g.const(-1.0)), g.const(0.5)), g.const(5.0)))   # the normal in the mesh's frame, z down
+g.out(g.lerp(board, ceiling, down), MP.MP_BASE_COLOR)
+g.out(g.lerp(g.add(g.mul(g.mask(rough, r=True), g.scalar('RoughScale', 0.3)), g.scalar('RoughFloor', 0.62)), g.const(0.92), down), MP.MP_ROUGHNESS)
+g.out(g.lerp(g.const(0.25), g.const(0.3), down), MP.MP_SPECULAR)
 g.finish()
 unreal.log_warning('S47 ALDERETE SHELL MATERIAL %s (%d checks failed)' % ('PASS' if not FAILS else 'FAIL', len(FAILS)))
