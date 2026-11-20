@@ -39,5 +39,5 @@ public:
  static bool SelfTest(TArray<FString>& Lines);
 private:
  bool bBegun=false,bFridge=false; double LeafWas[2]={1.,1.};
- double NextTick=0,NextCreak=0; TArray<float> KWas; TArray<double> StruckAt;
+ int32 RoomWas=-1; double NextTick=0,NextCreak=0; TArray<float> KWas; TArray<double> StruckAt;
 };

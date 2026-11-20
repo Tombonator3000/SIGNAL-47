@@ -7,6 +7,7 @@
 #include "S47EastWing.h"
 
 // EASTWING-SOUND-20261120: see the header.
+DEFINE_LOG_CATEGORY_STATIC(LogS47EastWingSound,Log,All);
 
 double FS47EastWingSound::Shut(int32 Room,double Leaf0,double Leaf1,double Door)
 {
@@ -53,6 +54,13 @@ void FS47EastWingSound::Step(US47Audio* A,const FIn& In)
  A->SetEnclosure(bIn?float(Shut(In.Room,In.Leaf[0],In.Leaf[1],In.Door)):0.f,.35f);
  const FVerb V=bIn?Verb(In.Room,In.Door):FVerb{0.f,0.f};
  A->SetRoomVerb(V.Short,V.Long,.25f);
+ if((bIn?In.Room:-1)!=RoomWas)
+ {
+  RoomWas=bIn?In.Room:-1;
+  static const TCHAR* const Names[]={TEXT("the yard"),TEXT("lab"),TEXT("parts storage"),TEXT("calibration"),TEXT("garage")};
+  UE_LOG(LogS47EastWingSound,Display,TEXT("S47: east wing sound: listener in %s: shut in %.2f (leaves %.2f %.2f, roll-up %.2f), echo short %.2f long %.2f, steps on %s"),
+   Names[RoomWas+1],bIn?Shut(In.Room,In.Leaf[0],In.Leaf[1],In.Door):0.,In.Leaf[0],In.Leaf[1],In.Door,V.Short,V.Long,bIn?Surface(In.Room):TEXT("the yard's own"));
+ }
  // The room's own small sounds are not the tape's business nor anyone's ears but the player's (no S47Noise, no Tap)
  const auto Small=[A](const TCHAR* Name,const FVector& At,float Gain,float Rate,float Lp)
  {
@@ -104,6 +112,7 @@ void FS47EastWingSound::Step(US47Audio* A,const FIn& In)
   const double Was=LeafWas[I],Is=In.Leaf[I];LeafWas[I]=Is;
   if(!bBegun||!In.bShown||FMath::Abs(Is-Was)>.5||Is==Was)continue;
   const FVector At=S47Three::ToUE(LeafAt(I));
+  if((Is>Was&&Was<=0.)||(Is<Was&&(Was>=1.||Is<=0.)))UE_LOG(LogS47EastWingSound,Display,TEXT("S47: east wing sound: %s door %s"),I==0?TEXT("personnel"):TEXT("service"),Is>Was?TEXT("opens (latch, hinges)"):Was>=1.?TEXT("starts to shut"):TEXT("shut (frame, latch)"));
   if(Is>Was&&Was<=0.){++DoorSounds;FS47Sound S;S.At=LeafAt(I);S.Gain=.1f;S.Rate=1.25f;A->Sfx(A->Or(TEXT("small_switch"),TEXT("switch")),S);A->Play(TEXT("door_metal"),.28f,At,1.15f);}
   else if(Is<Was&&Was>=1.){++DoorSounds;A->Play(TEXT("door_metal"),.14f,At,.8f);}
   else if(Is<Was&&Is<=0.){++DoorSounds;A->Play(TEXT("door_heavy"),.3f,At,1.2f);FS47Sound S;S.At=LeafAt(I);S.Gain=.12f;S.Rate=.92f;S.When=.06f;A->Sfx(A->Or(TEXT("small_switch"),TEXT("switch")),S);}
