@@ -143,6 +143,10 @@ private:
  void ShowPanel(bool bShow);
  bool bNatural=false,bUnattended=false,bHold=true,bPanelWanted=false,bPanelFull=false,bFlagRead=false;
  double Speed=1,SpeedUsed=1;
+ // FLERNATT-LENGRE-20261120: one line per night of a natural run (what came, money, attention, takings, death), and
+ // -S47NaturalUntil=N: an unattended run ends by itself, cleanly, once night N is summed up (a long run was cut by the wall clock).
+ void StepNightSummary();
+ int32 SummaryNight=0,SummaryCash=0,SummaryTaken=0,UntilNight=0;bool bSummaryDead=false;double ExitAt=0;
  // -S47NaturalStand=house|field: where the player stands each night from 21:00, as a player might choose to; nothing is started.
  void StepStand();
  FString StandPlace;
