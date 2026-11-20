@@ -1,4 +1,6 @@
 #include "S47EventScript.h"
+#include "S47PhotoOwn.h"
+#include "S47Openings.h"
 #include "S47Freeform.h"
 #include "S47NightRhythm.h"
 #include "S47TubeFlicker.h"
@@ -50,16 +52,20 @@ bool S47EventScript::SelfTest(TArray<FString>& Lines)
   Check(Tone&&Tone->Repeat==6&&FMath::IsNearlyEqual(Tone->Hz,1400.)&&FMath::IsNearlyEqual(Tone->Every,.12)&&FMath::IsNearlyEqual(Tone->Gain,.06)&&Tone->Kind==TEXT("square"),TEXT("array_burst: six square beeps at 1400 Hz, .12 s apart"));
   Check(Pr&&FMath::IsNearlyEqual(Pr->Gain,.3)&&FMath::IsNearlyEqual(Pr->Delay,1.)&&FMath::IsNearlyEqual(Pr->Stop,3.),TEXT("array_burst: the printer from one second, stopped at three"));
   Check(Ev&&Ev->At==0&&Ev->Key==TEXT("array_burst_d{burst_night}")&&Ev->Text.Contains(TEXT("{az} degrees from SARO, give or take {spread}")),TEXT("array_burst: the finding at once, under the burst's night, with the bearing and the spread"));
-  Check(To&&FMath::IsNearlyEqual(To->At,.8)&&FMath::IsNearlyEqual(To->Secs,5.)&&To->Text.Contains(TEXT("{map_key}")),TEXT("array_burst: the line on the screen after .8 s, for 5 s"));
+  // PHOTO-OWN-20261120 (cut 2): the burst itself says nothing on the screen and thinks nothing; the old line and thought are array_burst_told's
+  Check(!To&&CountOf(*S,ES47Beat::Toast)==0&&CountOf(*S,ES47Beat::Thought)==0&&CountOf(*S,ES47Beat::Line)==0,TEXT("array_burst: no line on the screen and no thought (the bearing is in the finding and on the map)"));
+  const FS47EventScript* Told=Built.Find(TEXT("array_burst_told"));
+  To=Told?First(*Told,ES47Beat::Toast):nullptr;
+  Check(Told&&To&&Told->Beats.Num()==2&&FMath::IsNearlyEqual(To->At,.8)&&FMath::IsNearlyEqual(To->Secs,5.)&&To->Text.Contains(TEXT("{map_key}")),TEXT("array_burst_told (s47.photo.QuietBurst 0): the line on the screen after .8 s, for 5 s"));
   Check(Mp&&Mp->At==0&&Mp->Name==TEXT("{target}")&&S->Beats[0].Do==ES47Beat::Map,TEXT("array_burst: the place is heard of on the map first"));
   // BURST-FOLLOW-20261115 (Tom's log: the toast at .8 s logged with no words): filled with the words S47Happenings gives, the toast and
   // the thought after it have text and no word left in braces; the thought names the place.
   {
    TMap<FString,FString> Words;Words.Add(TEXT("az"),TEXT("173"));Words.Add(TEXT("spread"),TEXT("18"));Words.Add(TEXT("target"),TEXT("windmill"));Words.Add(TEXT("target_title"),TEXT("The windmill on the Baca lease"));
    Words.Add(TEXT("burst_night"),TEXT("1"));Words.Add(TEXT("clock"),TEXT("22:58"));Words.Add(TEXT("map_key"),S47Keys::MapSaid());
-   const FS47Beat* Th=First(*S,ES47Beat::Thought);
+   const FS47Beat* Th=Told?First(*Told,ES47Beat::Thought):nullptr;
    const FString Toast=To?S47EventScript::Fill(To->Text,Words):FString(),Thought=Th?S47EventScript::Fill(Th->Text,Words):FString();
-   Check(!S47Keys::MapSaid().IsEmpty()&&To&&Toast.Contains(TEXT("about 173 degrees"))&&!Toast.Contains(TEXT("{"))&&Th&&Th->At>To->At&&Th->At<5&&Thought==TEXT("It's on my map. The windmill on the Baca lease."),TEXT("array_burst: the toast has its words, and a thought after it names the place on the map"));
+   Check(!S47Keys::MapSaid().IsEmpty()&&To&&Toast.Contains(TEXT("about 173 degrees"))&&!Toast.Contains(TEXT("{"))&&Th&&Th->At>To->At&&Th->At<5&&Thought==TEXT("It's on my map. The windmill on the Baca lease."),TEXT("array_burst_told: the toast has its words, and a thought after it names the place on the map"));
   }
  }
  if(const FS47EventScript* S=Built.Find(TEXT("town_blackout")))
@@ -81,8 +87,8 @@ bool S47EventScript::SelfTest(TArray<FString>& Lines)
   const FS47EventScript* S=Built.Find(Id);
   const FS47Beat* C=S?First(*S,ES47Beat::CameraSnap):nullptr;
   const double Whole=C?C->In+C->Hold+C->Out:0;
-  Check(S&&C&&CountOf(*S,ES47Beat::CameraSnap)==1&&!C->Point.IsEmpty()&&PointsOf(Id).Contains(C->Point)&&Whole>=.6&&Whole<=2.5&&C->Fov>=30&&C->Fov<=45&&!C->Kind.IsEmpty()&&CountOf(*S,ES47Beat::Evidence)==1&&S->Gates.Any(),
-   FString::Printf(TEXT("%s: one snap of the view at its point, 0.6 to 2.5 s, to 30 to 45 degrees, with a sting, a finding and gates"),Id));
+  Check(S&&C&&CountOf(*S,ES47Beat::CameraSnap)==1&&!C->Point.IsEmpty()&&PointsOf(Id).Contains(C->Point)&&Whole>=.6&&Whole<=2.5&&C->Fov>=30&&C->Fov<=45&&!C->Kind.IsEmpty()&&CountOf(*S,ES47Beat::Evidence)==(FCString::Strcmp(Id,TEXT("beam_figure"))==0?0:1)&&S->Gates.Any(),
+   FString::Printf(TEXT("%s: one snap of the view at its point, 0.6 to 2.5 s, to 30 to 45 degrees, with a sting, a finding (beam_figure's in beam_figure_gone) and gates"),Id));
  }
  if(const FS47EventScript* S=Built.Find(TEXT("eyes_window")))
  {
@@ -235,6 +241,68 @@ bool S47EventScript::SelfTest(TArray<FString>& Lines)
   for(const TCHAR* Id:{TEXT("horizon_figure"),TEXT("horizon_figure_gone"),TEXT("figure_near"),TEXT("figure_near_steps"),TEXT("figure_near_close"),TEXT("figure_near_light"),TEXT("figure_near_end"),TEXT("landing_warning"),TEXT("landing_seen_log"),TEXT("landing_logged"),TEXT("car_light"),TEXT("car_light_end")})
    if(const FS47EventScript* S=Built.Find(Id))bNoGates&=!S->Gates.Any()&&S->bEnabled;
   Check(bNoGates,TEXT("N1110-5: the twelve scripts add no gates of their own (the rhythm, the tiers and the code's rules are as they were)"));
+ }
+
+ // ---- PHOTO-OWN-20261120 (S47PhotoOwn.h): the finding in a photo moment is the player's. Each check holds the new behaviour with
+ // its setting at 1, and the old one with it at 0 ----
+ {
+  using namespace S47PhotoOwn;
+  // the settings as shipped
+  Check(OwnFind()&&QuietBurst()&&LateTitle(),TEXT("PHOTO-OWN: s47.photo.OwnFind, QuietBurst and LateTitle are 1 as shipped"));
+  // cut 1: the four photo moments keep the view; no other event with a snap does
+  bool bFour=true,bOld=true,bOthers=true;int32 Moments=0;
+  for(const TCHAR* Id:{TEXT("beam_figure"),TEXT("eyes_window"),TEXT("dish_lights"),TEXT("figure_near_close")})
+  {
+   const FS47EventScript* S=Built.Find(Id);const FS47Beat* C=S?First(*S,ES47Beat::CameraSnap):nullptr;
+   bFour&=KeepsView(Id,true)&&C&&!C->Kind.IsEmpty(); // (the beat stays for its sting)
+   bOld&=!KeepsView(Id,false);
+  }
+  for(const TPair<FString,FS47EventScript>& P:Built)
+  {
+   if(Moment(P.Key)){++Moments;continue;}
+   bOthers&=!KeepsView(P.Key,true);
+   // nothing outside the four is a photo moment with a snap of its own that this would have to cover
+   if(P.Key.StartsWith(TEXT("beam_figure"))||P.Key.StartsWith(TEXT("eyes_window"))||P.Key.StartsWith(TEXT("dish_lights")))bOthers&=CountOf(P.Value,ES47Beat::CameraSnap)==0;
+  }
+  Check(bFour&&Moments==4,TEXT("PHOTO-OWN cut 1: beam_figure, eyes_window, dish_lights and figure_near_close leave the view to the player, and keep the beat for its sting"));
+  Check(bOld,TEXT("PHOTO-OWN cut 1: with s47.photo.OwnFind 0 the view snaps in all four, as before"));
+  Check(bOthers&&!KeepsView(TEXT("attention_visit"),true)&&!KeepsView(TEXT("roof_steps"),true),TEXT("PHOTO-OWN cut 1: no other event's camera is touched"));
+  // what is to be seen stands long enough to be found
+  const double Fig=SightSecs(TEXT("beam_figure"),true);
+  Check(Fig>=5.&&Fig<=8.&&SightSecs(TEXT("beam_figure"),false)==1.7,TEXT("PHOTO-OWN cut 1: the figure in the beam stands 5 to 8 s for the player to find (1.7 s with the view taken)"));
+  Check(SightSecs(TEXT("eyes_window"),true)>1.9&&SightSecs(TEXT("eyes_window"),true)<=2.8&&SightSecs(TEXT("eyes_window"),false)==1.9
+   &&SightSecs(TEXT("dish_lights"),true)>5.45&&SightSecs(TEXT("dish_lights"),true)<7.&&SightSecs(TEXT("dish_lights"),false)==5.45&&SightSecs(TEXT("figure_near_close"),true)==0,
+   TEXT("PHOTO-OWN cut 1: the eyes and the lights stand a little longer, each gone by its thought (2.8 s and 7 s after they come)"));
+  Check(!FigureGone(0,24,-1,true)&&!FigureGone(4.9,24,-1,true)&&FigureGone(Fig,24,-1,true)&&!FigureGone(2,FigureNearM+1,-1,true)&&FigureGone(2,FigureNearM-1,-1,true)
+   &&!FigureGone(2,24,FlashGoneS*.5,true)&&FigureGone(2,24,FlashGoneS,true),
+   TEXT("PHOTO-OWN cut 1: it waits out its stand, and is gone sooner when the player closes in or a moment after a flash"));
+  Check(!FigureGone(1.6,5,1,false)&&FigureGone(1.7,24,-1,false),TEXT("PHOTO-OWN cut 1: with the setting 0 it is gone at 1.7 s whatever the player does"));
+  Check(InView(FVector(0,1.6,0),FVector(0,0,-1),FVector(0,1.4,-24))&&InView(FVector(0,1.6,0),FVector(0,0,-1),FVector(12,1.4,-24))&&!InView(FVector(0,1.6,0),FVector(0,0,-1),FVector(24,1.4,-12))
+   &&!InView(FVector(0,1.6,0),FVector(0,0,-1),FVector(0,1.4,24)),TEXT("PHOTO-OWN cut 1: seen is in the view (within some 35 degrees of its middle), never behind"));
+  {
+   const FS47EventScript* Beam=Built.Find(TEXT("beam_figure"));const FS47EventScript* Gone=Built.Find(TEXT("beam_figure_gone"));
+   const FS47Beat* E=Gone?First(*Gone,ES47Beat::Evidence):nullptr;
+   Check(Beam&&Gone&&CountOf(*Beam,ES47Beat::Thought)==0&&CountOf(*Beam,ES47Beat::Evidence)==0&&CountOf(*Gone,ES47Beat::Thought)==1&&E&&E->Key==TEXT("beam_figure_d{day}")&&CountOf(*Gone,ES47Beat::CameraSnap)==0&&!Gone->Gates.Any(),
+    TEXT("PHOTO-OWN cut 1: beam_figure's thought and finding wait in beam_figure_gone (the code plays it once the figure is gone and was seen)"));
+  }
+  // cut 2: the burst keeps its answer
+  Check(BurstRow(TEXT("22:58"),173,TEXT("the windmill on the Baca lease"),true).IsEmpty()
+   &&BurstRow(TEXT("22:58"),173,TEXT("the windmill on the Baca lease"),false)==TEXT("ARRAY BURST / Off the main beam at 22:58, about 173 degrees: the windmill on the Baca lease, marked on your map. Drive out and look before noon."),
+   TEXT("PHOTO-OWN cut 2: no ARRAY BURST row in NOW (with s47.photo.QuietBurst 0 the old row)"));
+  {
+   const FString Same=BurstSame(TEXT("22:58"),TEXT("the windmill on the Baca lease"),true);
+   Check(Same==TEXT("ARRAY / The same bearing as the burst at 22:58.")&&!Same.Contains(TEXT("windmill"))&&!Same.Contains(TEXT("Drive out"))&&BurstSame(TEXT("22:58"),TEXT("the windmill"),false).EndsWith(TEXT("It points at the windmill, marked on your map. Drive out and look before noon.")),
+    TEXT("PHOTO-OWN cut 2: the first day's turning dishes say the bearing is the burst's, not where it points nor what to do"));
+  }
+  // cut 3: no name at the shutter, no pay in the flash's guidance
+  Check(ShutterLine(26,true)==TEXT("Photograph taken.")&&ShutterLine(26,false)==TEXT("Photograph taken. Develop it in the PHOTO LAB, then register it at OPS for $26."),
+   TEXT("PHOTO-OWN cut 3: at the shutter only that a photograph was taken (with s47.photo.LateTitle 0 the old line)"));
+  Check(CollectLine(TEXT("tall figure"),26)==TEXT("On the print: tall figure. Register it at OPS for $26.")&&CollectLine(FString(),26).IsEmpty(),TEXT("PHOTO-OWN cut 3: what the print shows is said when it is collected"));
+  const FS47KitOffer* Flash=FS47Openings::Def(TEXT("flash"));
+  Check(!FString(FirstArmLine(true)).Contains(TEXT("$"))&&!FString(FlashBlurb(true)).Contains(TEXT("$"))&&FString(FirstArmLine(true)).Contains(TEXT("knows exactly where you are"))&&FString(FlashBlurb(true)).Contains(TEXT("knows exactly where you are"))
+   &&Flash&&!FString(Flash->What).Contains(TEXT("$"))&&FString(FS47Openings::WhatOf(*Flash))==FlashBlurb(true),
+   TEXT("PHOTO-OWN cut 3: the first arming's line and the catalog say what the flash costs you in being seen, not what it pays"));
+  Check(FString(FirstArmLine(false)).EndsWith(TEXT("A figure lit by it pays $5 more at OPS."))&&FString(FlashBlurb(false)).Contains(TEXT("pays $5 more at OPS")),TEXT("PHOTO-OWN cut 3: with s47.photo.LateTitle 0 the pay is in both again"));
  }
 
  // ---- N1110: roof_steps and s03_failure, the Director's two, in stages ----

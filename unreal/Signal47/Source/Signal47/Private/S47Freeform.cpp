@@ -2618,7 +2618,7 @@ void FS47FreeformSession::OpenOperations()
   {
    const FString Id=O.Def->Id;
    Offers->AddSlot()[T::Button(FString::Printf(TEXT("%s / $%d"),*Tagged(O),O.Price),[this,Id]{BuyKit(Id);OpenOperations();},false,Cash>=O.Price)];
-   Offers->AddSlot()[Under(O.Def->What)];
+   Offers->AddSlot()[Under(FS47Openings::WhatOf(*O.Def))];
   }
   if(!Coming.IsEmpty())Offers->AddSlot()[T::Text(TEXT("COMING"),1)];
   for(int32 I=0;I<Coming.Num();++I)
@@ -4721,7 +4721,7 @@ bool FS47FreeformSession::BuyKit(const FString& Id)
  if(Cash<Price){Feedback=FString::Printf(TEXT("%s costs $%d. The budget has $%d."),O->Title,Price,Cash);Changed(Feedback);return false;}
  Cash-=Price;Kit.Add(Id);
  if(Id==TEXT("film")&&M&&M->Night&&M->Night->Album)M->Night->Album->AddFilm();
- Feedback=FString::Printf(TEXT("%s: delivered and signed for, $%d. %s"),O->Title,Price,O->What);
+ Feedback=FString::Printf(TEXT("%s: delivered and signed for, $%d. %s"),O->Title,Price,FS47Openings::WhatOf(*O));
  UE_LOG(LogTemp,Display,TEXT("S47: opening bought: %s for $%d, cash %d"),*Id,Price,Cash);
  Changed(Feedback);return true;
 }
@@ -4731,7 +4731,7 @@ bool FS47FreeformSession::BuyKitAtCounter(const FString& Id)
  const int32 Price=KitPrice(Id);
  if(Cash<Price){Feedback=FString::Printf(TEXT("%s costs $%d. The budget has $%d."),O->Title,Price,Cash);Changed(Feedback);return false;}
  Cash-=Price;Kit.Add(Id);
- Feedback=FString::Printf(TEXT("%s: paid over the counter, $%d. %s"),O->Title,Price,O->What);
+ Feedback=FString::Printf(TEXT("%s: paid over the counter, $%d. %s"),O->Title,Price,FS47Openings::WhatOf(*O));
  UE_LOG(LogTemp,Display,TEXT("S47: counter kit bought: %s for $%d, cash %d"),*Id,Price,Cash);
  Changed(Feedback);return true;
 }

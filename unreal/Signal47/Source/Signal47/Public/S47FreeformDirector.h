@@ -179,6 +179,7 @@ public:
  // 20 for the Director's own incidents as before, base times 0.6 (just legible) to 1.25 (large in frame) for the rest.
  static FString StrangeGroupOf(const FString& PropKind);
  static int32 StrangeBase(const FString& Group);
+ FString PrintLine(const FString& ShotId) const; // PHOTO-OWN-20261120: what a collected print shows (S47PhotoOwn::CollectLine)
  static bool FigureClaim(const FString& ClaimId); // LOOP-R2A-20261116: a flash-lit figure pays S47CameraKit::FlashFigurePay more
  static int32 PhotoReward(const FString& ClaimId,double Quality);
  // LOOP-R4C (round 3's +$10 close work could only come at a field source or with a figure in the frame): a frame of quality .25 or

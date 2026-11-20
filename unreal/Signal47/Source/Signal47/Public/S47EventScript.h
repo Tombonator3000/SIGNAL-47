@@ -123,6 +123,9 @@ struct FS47EventCtx
  TMap<FString,FString> Words;
  TMap<FString,FVector> Points;
  bool bNoSnap=false;          // N1110: a camera_snap beat is left out (the sting too): not the hour for it yet
+ // PHOTO-OWN-20261120 (S47PhotoOwn.h): a camera_snap beat keeps its sting and leaves the view to the player. Set by the runner for the
+ // four photo moments while s47.photo.OwnFind is 1.
+ bool bOwnFind=false;
  bool bKeep=true;             // what it records is kept (an F10 run in a real game keeps nothing)
  // CALMGATE-20261117 (Tom, d98: "inside SARO: SOMETHING AT THE FENCE. JUST A COW"): the script's place (its areas and its indoors /
  // outdoors conditions, not its hours nor cow_in_view: PlaceHolds) is asked again before each sound, tone, thought, line and toast;

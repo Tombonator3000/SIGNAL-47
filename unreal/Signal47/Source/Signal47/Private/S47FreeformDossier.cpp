@@ -78,7 +78,7 @@ bool FS47FreeformSession::TagEvidenceAt(const FString& Key,S47Dossier::EKind Kin
  // Slice 3: by the player's name beside the number, once the file has one
  const FString Said=S47Dossier::StampOf(Unknowns.TitleOf(Number),Type,S47Dossier::PhotoKey(Key),bNewFile,After!=Before?After:S47Dossier::EStage::NoFile);
  UE_LOG(LogTemp,Display,TEXT("S47: dossier: %s is %s in file %d (%s, opened by %s): %s"),*Key,S47Dossier::TypeId(Type),Number,S47Dossier::KindId(Kind),S47Dossier::KindId(Opener),*Said);
- if(M&&M->UI)M->UI->Toast(Said,5.f);
+ if(M&&M->UI&&!bHoldStamp)M->UI->Toast(Said,5.f); // PHOTO-OWN-20261120: held at the shutter
  DossierPayFiled(); // slice 3: a named file brought to HABITS out there is FILED now
  return true;
 }

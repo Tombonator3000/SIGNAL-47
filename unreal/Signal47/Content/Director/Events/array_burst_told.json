@@ -1,0 +1,12 @@
+{
+  "version": 1,
+  "id": "array_burst_told",
+  "name": "The array's burst, said out loud (the old way)",
+  "notes": "PHOTO-OWN-20261120. Played by S47Happenings together with array_burst only when s47.photo.QuietBurst is 0: the line on the screen with the bearing and the thought that names the place, as they were before the burst stopped giving the answer. Words: {az} {spread} {target} {target_title} {burst_night} {map_key} {clock} {day} {night}.",
+  "enabled": true,
+  "gates": {},
+  "beats": [
+    { "at": 0.8, "do": "toast", "text": "ARRAY / Off the main beam: about {az} degrees. On your map ({map_key}).", "secs": 5 },
+    { "at": 4.5, "do": "thought", "text": "It's on my map. {target_title}.", "secs": 5 }
+  ]
+}

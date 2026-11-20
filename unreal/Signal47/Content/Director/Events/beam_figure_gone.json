@@ -1,0 +1,12 @@
+{
+  "version": 1,
+  "id": "beam_figure_gone",
+  "name": "The figure in the beam is gone",
+  "notes": "PHOTO-OWN-20261120. Played by S47Happenings when the figure at the end of the flashlight beam is gone: with s47.photo.OwnFind 1 only if the player had it in view, a little after it went; with 0 at 5.4 s as before. The thought and the finding that were beam_figure's own. Words: {clock} {day} {night}.",
+  "enabled": true,
+  "gates": {},
+  "beats": [
+    { "at": 0, "do": "thought", "text": "There was somebody standing out there.", "secs": 4 },
+    { "at": 0, "do": "evidence", "key": "beam_figure_d{day}", "text": "At {clock}, out on foot, the flashlight picked out somebody standing dead still at the far end of the beam, twenty-some yards off. When I got the light back on the spot there was nobody." }
+  ]
+}

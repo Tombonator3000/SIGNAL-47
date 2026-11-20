@@ -1,4 +1,5 @@
 #include "S47Happenings.h"
+#include "S47PhotoOwn.h"
 #include "S47Audio.h"
 #include "S47CB.h"
 #include "S47FieldRadio.h"
@@ -269,7 +270,7 @@ void FS47Happenings::TurnFirstArray(bool bFound)
  {
   FString Place,Title;double BurstAt=0;int32 BurstNight=0;
   if(BurstLead(F->Clock(),Place,Title,BurstAt,BurstNight))
-   Say(FString::Printf(TEXT("ARRAY / The same bearing as the burst at %s. It points at %s, marked on your map. Drive out and look before noon."),*S47Hap::ClockText(BurstAt),*Title),bFound?1.:15.,9);
+   Say(S47PhotoOwn::BurstSame(S47Hap::ClockText(BurstAt),Title,S47PhotoOwn::QuietBurst()),bFound?1.:15.,9); // PHOTO-OWN-20261120: the same bearing, not where it points
  }
  UE_LOG(LogS47FirstDay,Display,TEXT("S47: first day: %d dishes on remote %s %.0f, %.0f up"),Turned,bFound?TEXT("found at"):TEXT("turn to"),Az,El);
  M->RequestAutosave();
