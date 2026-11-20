@@ -77,6 +77,9 @@ public:
   bool bOwnMarks=false;
   // FIELD-SOURCES-20261114 trinn 2 (LATE-CARD): the night watch held for field work (FS47FreeformSession::ShutFor). Saved ("heldLate").
   bool bHeldLate=false;
+  // LOOP-DESK-20261120 (S47LoopDesk.cpp): the take seconds measured while the level drift was live, and those with the TAKE LEVEL needle
+  // centred. Saved as "deskHold" [held, counted] while counted (an older save has none: the take is judged on what is left of it).
+  double DeskHeld=0,DeskCounted=0;
  };
  explicit FS47FreeformSession(US47Main* Main);
  ~FS47FreeformSession();
@@ -1129,6 +1132,32 @@ public:
  bool WaitFromField(double At,bool bTruck);
  void OpenFieldWait(bool bTruck);
  static bool TempoSelfTest(TArray<FString>& Lines);
+ // LOOP-DESK-20261120 (S47LoopDesk.cpp, s47.loop.Desk; 0 = as before): the desk is played, not waited. DeskLive: the live rules, not the
+ // first shift's card, not a case test. While such a take is written (not the calibration cross) the take level drifts (S47LoopDesk::Drift)
+ // and the receiver's own GAIN dial holds it centred (DeskNeedle); the share of the take held decides the recording's quality at its end
+ // (FinishDesk), so the $3 clean bonus. Doing nothing still gives a usable take. The calibration cross is the player's, a point at a time on
+ // TRACKING (PickCross: the dishes slew, the encoders count, a level reads at the point); AUTO SCAN is the slower fallback (bCrossAuto, not
+ // saved: after a Continue the next point waits for a click). RegisterAtBench: a field photograph's claim registered and paid as its print
+ // is collected from the fixer tray (the same RegisterPhotoClaim as OPS, with the bench standing in for the OPS desk, bLabRegister).
+ bool DeskLive(const FJob& J) const;
+ bool DriftLive(const FJob& J) const;
+ bool CrossByHand() const;
+ bool CrossWaiting() const;
+ bool PickCross(int32 Point);
+ void AutoCross();
+ void CrossRead(int32 Point);
+ FVector2D CrossOffsetNow() const;
+ double DeskNeedle(const FJob& J) const;
+ double DeskTone() const;
+ bool DeskShown() const;
+ FString DeskLevelText() const;
+ float DeskHoldFill() const;
+ FString DeskStatus(const FJob& J) const;
+ void StepDesk(FJob& J,double Measured);
+ void FinishDesk(FJob& J);
+ int32 RegisterAtBench(const FString& PhotoId);
+ bool bCrossAuto=false,bLabRegister=false;int32 DeskWas=-1;double DeskSaidAt=-1e9;
+ static bool DeskSelfTest(TArray<FString>& Lines);
  // LOOP-R1-20261116: the first shift may not hold the first night: NOW says so from 18:00, and at 19:00 Ward's office closes it as
  // it stands (its job stays on the list as ordinary work). True when it was closed now.
  // LOOP-R3A-20261116: the warning from 16:00 (was 18:00), with the hour it closes
