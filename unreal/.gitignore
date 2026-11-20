@@ -29,3 +29,5 @@ Signal47/Content/WebData/
 Signal47/Content/Lived/Truck/
 # Tom 16 Nov 2026: Cosmos "FPS 4K Custom Modern Shotguns VOL.3" (bought, licensed) at its own package path for INVASION; never in Git.
 Signal47/Content/FPSShotguns_VOL3/
+# Tom 20 Nov 2026: FAB "Post-Apocalyptic Factory Overgrown Factory Facility & Vehicles" (Indus North, free FAB pack, Personal licence) at its own package path; never in Git.
+Signal47/Content/OvergrownFactoryENV/
