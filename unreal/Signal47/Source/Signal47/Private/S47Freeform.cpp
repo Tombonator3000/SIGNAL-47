@@ -846,7 +846,9 @@ void FS47FreeformSession::Step(double Dt)
   bRestoreAngles=false;for(int32 I=0;I<27;++I){M->Web->SnapDish(I,SavedAngles[I*4],SavedAngles[I*4+1]);M->Web->PointDish(I,SavedAngles[I*4+2],SavedAngles[I*4+3],9,true);}
  }
  const double D=FMath::Min(Dt,.1);
- if(!Held())StepSky(D);
+ // FLERNATT-LENGRE-20261120: the cut's seconds are the night's seconds, as the Director's events are (TestEventPace; 1 outside F10's
+ // natural run). At x60 its 45 + 140 real seconds held the station dark for two days and every card of three nights gave up.
+ if(!Held())StepSky(D*(Director?FMath::Max(1.,Director->TestPaceNow()):1.));
  StepPulse(D); // FIELD-SOURCES-20261114 trinn 2
  StepDiscover(D); // DISCOVER-20261114: the kit's empty jars near a source, said once
  StepFirstShiftDeadline(); // LOOP-R1-20261116
