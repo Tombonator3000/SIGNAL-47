@@ -1021,6 +1021,8 @@ public:
  void RegisterFinding(const FString& Id,const FString& Text) { RecordEvidence(Id,Text); }
  bool HasFinding(const FString& Id) const { return Findings.Contains(Id); }
  FString FindingText(const FString& Id) const { return Findings.FindRef(Id); }
+ // ARRAY-WORK-20261120: a line added to a record already kept (the dish that heard a burst), once
+ void AppendFinding(const FString& Id,const FString& More){if(FString* T=Findings.Find(Id);T&&!More.IsEmpty()&&!T->Contains(More))*T+=More;}
  // The day a finding was kept on (0: never), and every finding kept on or after a day: what the Ledger reads for its front page.
  int32 FindingDay(const FString& Id) const { return FindingDays.FindRef(Id); }
  const TMap<FString,int32>& FindingDayMap() const { return FindingDays; } // SARO-KNOWS-20261114
