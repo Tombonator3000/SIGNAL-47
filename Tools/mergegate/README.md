@@ -27,3 +27,7 @@ Skriptene i `chain/` kjører én hel levering og sier fra når noe stopper. De b
 
 Rask vei om dagen (Tom 17. november): `start-chain.sh -q …`. Mottakerprøven, bevisprøven, regresjonen og normalreisen kjøres én gang om kvelden på dagens siste bygg, med full gate (`start-chain.sh -j …` uten `-q`). Leveringer på rask vei føres i `heavy-owed.log` til de tunge prøvene er kjørt.
 
+
+## Pakkeinnhold og symboler (20. november 2026)
+
+`package_check.py log <smoke.log>` teller unike `SkipPackage: /Game/` fra den pakkede røykkjøringen og feiler over `skippackage_baseline.txt` (121 navn, d157; listen skal bare krympe; `--write-baseline` lager den på nytt). `package_check.py static` advarer for `/Game/...`-stier i C++ som ikke dekkes av `DirectoriesToAlwaysCook`. Testene: `python3 -m unittest test_package_check`. `delivery.py` (utenfor Git) kobles til med `chain/delivery-package-check.patch`, som også kopierer `Signal47.debug`/`.sym` til installasjonen (og fjerner gamle hvis bygget ikke har dem).
