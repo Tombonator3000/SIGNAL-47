@@ -200,7 +200,23 @@ public:
  static TArray<int32> UneaseWarnRow(const FString& Event);
  static float UneaseWarnChance(int32 Night){return Night<=1?0.f:Night<8?.2f:.4f;}
  static FUneaseWarn DrawUneaseWarn(int32 Seed,int32 Night,const TMap<FString,double>& InPlan,const TMap<FString,int32>& FromDays,const TSet<FString>& DoneToday,
-  const TMap<int32,int32>& LastNights,const TArray<FString>& Once,const TArray<int32>& DoneTonight);
+  const TMap<int32,int32>& LastNights,const TArray<FString>& Once,const TArray<int32>& DoneTonight,float WeekDanger=1.f);
+ // LOOP-DIRECTION-20261120: a forewarning promises something. Drawn only for what can come this week (no danger while the week's
+ // danger is 0: DrawUneaseWarn's WeekDanger), and once given, something seen or heard follows that night: the event itself, or,
+ // when it has not come WarnFollowGraceH after its hour, the first of WarnFollowFallbacks that starts where the player is (each
+ // calm, each seen or heard there). WarnFollowStep: None (no promise), Wait, Force (start one now), Done (kept, or the night over).
+ enum class EWarnFollow:uint8{None,Wait,Force,Done};
+ static constexpr double WarnFollowGraceH=15./60.;
+ static EWarnFollow WarnFollowStep(bool bPending,bool bCame,double H,double EvAt);
+ static const TArray<FString>& WarnFollowFallbacks();
+ // LOOP-DIRECTION-20261120: the floor's trace in words, for the record (Line, "At 02:14, at the Alderete farm, ...: ..."), the wake
+ // ("The dogs at the Alderete farm barked all at once, then stopped.") and the map's pencil (Label, "dogs 02:14"). Every event the
+ // floor offers and every piece of unease has its words; an unknown id the plain ones. Pure.
+ static void FloorTraceWords(const FString& Id,const FString& Title,const FString& Where,const FString& Clock,FString& Line,FString& Wake,FString& Label);
+ // The ids the floor may offer (its calm ones, its dangers) and the unease it may give, for the self-test.
+ static TArray<FString> FloorIds();
+ // A rest broken for the floor: the floor asks at once, so that what woke the player is what came (FS47FreeformSession::WaitUntil).
+ void FloorTryNow(){FloorTryClock=0;}
  // Room for it now: inside tonight's want as well as UneaseMayCome's cap, gap and no-repeat.
  static bool UneaseWarnRoom(int32 Night,int32 Want,int32 DoneTonight,bool bCalm,int32 LastNightOfIt,double LastClock,double Clock);
  // What tonight's forewarning does now: None (not yet held, or none), Wait (holds the night's and the floor's unease, before its hour),
@@ -792,6 +808,11 @@ private:
  int32 UneaseNight=0,UneaseWant=0,DangerSeen=0;
  FUneaseWarn UneaseWarn;double UneaseWarnTry=0;bool bWarnTry=false;int32 UneaseWarnedNight=0; // UNEASE-WARN-20261117: tonight's forewarning; the night one came (saved)
  EUneaseWarnStep UneaseWarnNow(double Clock) const;
+ // LOOP-DIRECTION-20261120: the forewarning given tonight and the hour of its event, until something follows it (not saved: a
+ // Continue after the forewarning keeps no promise)
+ FString WarnFollowEvent;double WarnFollowAt=-1,WarnFollowTry=0;int32 WarnFollowNight=0;
+ void StepWarnFollow(double Clock);
+ void LeaveFloorTrace(const FString& Id);
  double DangerClock=-1e9,UneaseTry=0,OutsideSince=-1,TruckAwaySince=-1;
  bool bWasDriving=false,bWasIndoors=false,bChairUp=false;
  // Tips heard by nobody yet, kept until a CB (the stranger's own words) or Dale's walkie (his) is there to hear them.

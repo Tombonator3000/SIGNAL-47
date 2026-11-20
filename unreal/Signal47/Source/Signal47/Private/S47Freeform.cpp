@@ -468,6 +468,7 @@ void FS47FreeformSession::Begin(const S47J::FObj& Saved,bool bLethal,bool bOneNi
  if(!IndoorDread)IndoorDread=MakeShared<FS47IndoorDread>(M);IndoorDread->Begin(S47J::Obj(Saved,TEXT("indoorDread")));
  Director->Begin(S47J::Obj(Saved,TEXT("director")));
  LoadDossier(Saved); // EVIDENCE-DOSSIER: "dossier"; a save from before is rebuilt from its findings and the Director's photograph claims
+ LoadDirection(Saved); // LOOP-DIRECTION-20261120: "floorTraces" (absent: none)
  IngestedObservations=0;IngestObservations();
  if(M&&M->Story){M->Story->SetClock(FMath::Fmod(WorldClock,86400.));M->Story->Rx.bPowered=true;}
  StepTutorial();ClearCompletedSelection();
@@ -983,6 +984,7 @@ void FS47FreeformSession::Step(double Dt)
  StepTutorial();
  StepDaleAsks(); // TASKS-TEN-20261113 (change 7)
  StepPin(); // TASKS-TEN-20261113 (change 10)
+ StepDirection(); // LOOP-DIRECTION-20261120: Dale's read at 19:00 and the errand at 20:45
  // Unlike the original Story console, the physical Freeform receiver owns its monitor here.
  if(M->Audio)
  {
@@ -4363,6 +4365,8 @@ bool FS47FreeformSession::WaitUntil(double Target)
   if(!bCalled&&M&&M->Audio&&M->Player)M->Audio->Sfx(TEXT("alienRadio"),FS47Sound{.Gain=.45f,.Rate=.8f,.At=FVector(M->Player->Pos.X-6,M->Player->FloorY+2,M->Player->Pos.Z-9)});
   const int32 Secs=int32(FMath::Fmod(WorldClock,SecondsPerDay));
   Feedback=RestPlace==ERest::Field?FString::Printf(TEXT("%02d:%02d. Wide awake. Nothing by the truck that you can see."),Secs/3600,(Secs/60)%60):FString::Printf(TEXT("%02d:%02d. Something woke you. Wait again when you are ready to go on."),Secs/3600,(Secs/60)%60);
+  // LOOP-DIRECTION-20261120: broken for the floor, the floor asks at once, and what comes names itself as what woke the player (FloorTrace)
+  if(bWokeForFloor&&DirectionOn()&&RestPlace!=ERest::Field){FloorWakeNamedFrom=WorldClock;if(Happenings)Happenings->FloorTryNow();}
   UE_LOG(LogTemp,Display,TEXT("S47: rest broken at clock %.0f, day %d, call %d"),WorldClock,DayNumber,bCalled);
   Changed(Feedback);return true;
  }
@@ -4920,9 +4924,13 @@ FString FS47FreeformSession::EveningLine(const FJob& J)const
  {
   int32 EarlyIn=0;for(const FJob& X:Work)EarlyIn+=X.Day==J.Day&&X.Slot<2&&X.CaseTest<0&&X.bGenerated&&X.Stage>=EJobStage::Registered?1:0;
   const bool bTwoIn=EarlyIn>=2;
-  return FString::Printf(TEXT("NIGHT WATCH / %s IN VIEW FROM %s. %sTHE WATCH IS WORKED AT SARO INTO THE SMALL HOURS. TILL THEN THE TIME IS YOURS: %sOUT WITH THE CAMERA, OR INTO TOWN. BE BACK IN THE CONTROL ROOM BY %s."),
+  // LOOP-DIRECTION-20261120: the time is his own, and one errand is named in it (ErrandNow); the camera and the town after it
+  const FErrand Errand=ErrandNow();
+  const FString Own=Errand.IsSet()?FString::Printf(TEXT(". YOUR ERRAND: %s OTHERWISE OUT WITH THE CAMERA, OR INTO TOWN."),*Errand.Full)
+   :FString::Printf(TEXT(": %sOUT WITH THE CAMERA, OR INTO TOWN."),SlipToFollow()?TEXT("THE BEARING SLIP'S CIRCLE ON THE MAP, "):TEXT(""));
+  return FString::Printf(TEXT("NIGHT WATCH / %s IN VIEW FROM %s. %sTHE WATCH IS WORKED AT SARO INTO THE SMALL HOURS. TILL THEN THE TIME IS YOURS%s BE BACK IN THE CONTROL ROOM BY %s."),
    *FString(FS47Observing::Runs()[J.Source].Source).ToUpper(),*FS47FreeformCases::Clock(EveningUp(J)),bTwoIn?TEXT("TONIGHT'S TWO CARDS ARE IN. "):TEXT(""),
-   SlipToFollow()?TEXT("THE BEARING SLIP'S CIRCLE ON THE MAP, "):TEXT(""),*FS47FreeformCases::Clock(EveningUp(J)));
+   *Own,*FS47FreeformCases::Clock(EveningUp(J)));
  }
  return FString::Printf(TEXT("EVENING OBSERVATION / %s IN VIEW FROM %s. TILL THEN: DAY WORK, REPAIRS, SUPPLIES, OR OUT WITH THE CAMERA. AFTER 02:00 IT IS BETTER INSIDE: ADVICE, NOT A RULE."),*FString(FS47Observing::Runs()[J.Source].Source).ToUpper(),*FS47FreeformCases::Clock(EveningUp(J)));
 }
@@ -5256,6 +5264,9 @@ FString FS47FreeformSession::WorkActivities(FString* Card)const
  const FString CardRow=Evening?TEXT("card:")+Evening->Id:FString();
  auto SayEvening=[&]()
  {
+  // LOOP-DIRECTION-20261120: the card names the errand where it fits (ErrandCard); else as before
+  const FString ErrandShort=NightWatch(*Evening)?ErrandCard(FS47FreeformCases::Clock(EveningUp(*Evening)),ErrandNow().Short):FString();
+  if(NightWatch(*Evening)&&!ErrandShort.IsEmpty())return Say(Goal.IsEmpty()?EveningLine(*Evening):EveningLine(*Evening)+TEXT(" ")+Goal,ErrandShort,CardRow);
   if(NightWatch(*Evening))return Say(Goal.IsEmpty()?EveningLine(*Evening):EveningLine(*Evening)+TEXT(" ")+Goal,
    FString::Printf(TEXT("NIGHT WATCH // %s AT %s. TILL THEN%s"),*FString(FS47Observing::Runs()[Evening->Source].Source).ToUpper(),*FS47FreeformCases::Clock(EveningUp(*Evening)),
     SlipToFollow()?TEXT(": THE SLIP ON THE MAP."):TEXT(", YOUR OWN TIME.")),CardRow);
@@ -6232,6 +6243,8 @@ TArray<FS47Task> FS47FreeformSession::Tasks()const
  // follow-up until noon, so it stands once, as its own row (where the deadline, the pin and the note's mark find it), not as TONIGHT's
  if(Places&&!TonightWhat.IsEmpty()&&Places->SlipRows(Clock()).ContainsByPredicate([&TonightWhat](const TPair<FString,bool>& Slip){return Slip.Key==TonightWhat;}))
   Result.RemoveAt(Result.Num()-1);
+ // LOOP-DIRECTION-20261120: in the errand's hours, the one errand (a slip has its own row below)
+ if(TonightWhat.IsEmpty()&&ErrandHours(Clock())){const FErrand Errand=ErrandNow();if(Errand.IsSet()&&Errand.Kind!=TEXT("slip"))Result.Add({TEXT("ERRAND / ")+Errand.Full,false});}
  if(FirstNightRest())Result.Add({FirstNightRestRow(),false}); // LOOP-R7B-20261116: night 1 from 02:00, after the night's last word
  {const FString Shift=FirstShiftRow();if(!Shift.IsEmpty())Result.Add({Shift,false});} // LOOP-R1-20261116: from 16:00 the first shift holds the night
  if(Director&&Director->Mission()&&Director->Mission()->FirstOut())for(const TPair<FString,bool>& Row:Director->Mission()->FirstOut()->Rows())Result.Add({Row.Key,Row.Value}); // LOOP-R6B-20261116: BEFORE YOU GO OUT, ticked as done
@@ -6276,6 +6289,7 @@ TArray<FS47Task> FS47FreeformSession::Tasks()const
  if(ServiceGuide>0)Result.Add({ServiceGuide==2?FString(TEXT("Service work order / verified and archived")):ServiceObjective(),ServiceGuide==2});
  for(const FJob& J:Work)if(J.Day==DayNumber||J.Stage!=EJobStage::Filed)Result.Add({JobLine(J),J.Stage==EJobStage::Filed});
  if(!Goal.IsEmpty()&&bNightFirst)Result.Add({Goal,false});
+ {const FString Read=NightReadRow();if(!Read.IsEmpty())Result.Add({Read,false});} // LOOP-DIRECTION-20261120: Dale's read of the night, last
  // TASKS-TEN-20261113 (change 3): "YOU / Tired" is no task: the tired state has its own signs (the eyelids, the kit's line, the yawns)
  return Result;
 }
@@ -6299,7 +6313,7 @@ const TSet<FString>& FS47FreeformSession::ListedSaveKeys()
  TEXT("tutorial"),TEXT("tutorialJobId"),TEXT("upgrades"),TEXT("v"),TEXT("visitors"),TEXT("wardReport"),TEXT("weekCase"),TEXT("weekPost"),TEXT("wokenNight"),
  TEXT("wornTubes"),TEXT("notePlan"),TEXT("binderFiled"),TEXT("dossier"),TEXT("habitCame"),TEXT("casts"),TEXT("fieldPay"),TEXT("fogged"),
  TEXT("greyTraces"),TEXT("kitOpen"),TEXT("nightPay"),TEXT("samples"),TEXT("minutes"),TEXT("telex"),TEXT("mugAt"),TEXT("mugPoured"),TEXT("ashtray"),
- TEXT("locationCards"),TEXT("dayCard"),TEXT("angles"),TEXT("attention"),TEXT("answer")};
+ TEXT("locationCards"),TEXT("dayCard"),TEXT("angles"),TEXT("attention"),TEXT("answer"),TEXT("floorTraces")};
  return Listed;
 }
 TSet<FString>& FS47FreeformSession::KnownSaveKeys(){static TSet<FString> Known=ListedSaveKeys();return Known;}
@@ -6309,6 +6323,7 @@ S47J::FObj FS47FreeformSession::Save()const
  S47J::Set(O,TEXT("journal"),Journal.Save());SaveNotePlan(O);S47J::Set(O,TEXT("economyRevision"),2);
  SaveBinder(O); // RECORDS-BINDER: "binderFiled", only when a packet has gone in
  SaveDossier(O); // EVIDENCE-DOSSIER: "dossier", only once something is tagged
+ SaveDirection(O); // LOOP-DIRECTION-20261120: "floorTraces", only once the floor has left one
  if(const S47J::FObj Src=FieldSources.Save();Src.IsValid())S47J::Set(O,TEXT("sources"),Src); // FIELD-SOURCES-20261114 trinn 1, only once there is one
  if(M)S47SaroLocks::Save(O); // TOM-LOCKS-20261117: "doorLocks", only while one is locked
  S47LocationCards::Save(this,DayNumber,O); // critic 12 Nov: "locationCards", today's only
@@ -6441,6 +6456,7 @@ bool FS47FreeformSession::SelfTest(TArray<FString>& Lines)
  OK&=S47GoalLine::SelfTest(Lines); // N1110 (N1110-9): the three goal lines on NOW
  OK&=HorizonsSelfTest(Lines); // LOOP-R4A-20261117
  OK&=TempoSelfTest(Lines); // LOOP-R7B-20261116
+ OK&=DirectionSelfTest(Lines); // LOOP-DIRECTION-20261120
  OK&=FS47RuleBreak::SelfTest(Lines); // N1110 (N1110-6): the rule taught, and broken once
  OK&=FS47IdleLure::SelfTest(Lines); // IDLE-LURE-20261112 (Tom): a visit drawn to the truck left idling: its touch, its strike, and what ends it
  { // N1110 (PLAY-31-34): broken ceiling tubes keep through a save; nonsense is dropped; 0 and 1 (the working light) never break

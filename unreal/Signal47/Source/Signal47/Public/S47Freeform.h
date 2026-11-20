@@ -1159,6 +1159,36 @@ public:
  bool WaitFromField(double At,bool bTruck);
  void OpenFieldWait(bool bTruck);
  static bool TempoSelfTest(TArray<FString>& Lines);
+ // LOOP-DIRECTION-20261120 (Tom 20 November, carte blanche on the loops; S47LoopDirection.cpp): the night has a direction. Three
+ // linked pieces, all from what the game already keeps, all off with s47.loop.Direction 0 (the old lines then):
+ //  1. the errand: from night 2, the hours before the night watch name ONE concrete thing to do (an open bearing slip, the place a
+ //     file of the unknown at OUTLINE was first logged, last night's floor trace, film to develop or prints back at the counter, a
+ //     bearing's source not looked at, else the receiver), on OPS's NEXT, the HUD card and the notebook; Dale says it once at 20:45.
+ //  2. the floor's trace: what the floor gives a quiet night (FS47Happenings::StepFloor) keeps a record with its place and a pencil
+ //     pin on the field map, and a rest it broke says what woke the player. Saved "floorTraces" (absent: none).
+ //  3. the night read: Dale's one plain word at 19:00 from the director's own numbers (the week's danger, the calm night, the
+ //     floor's lean, the big night), also a NIGHT READ row; never real danger while the week's danger is 0 (nights 1 to 4).
+ static bool DirectionOn();
+ struct FErrand{FString Kind,Full,Short,Dale,Place;double X=0,Z=0;bool bPlace=false;bool IsSet() const{return !Kind.IsEmpty();}};
+ FErrand ErrandNow() const;
+ // The errand's own hours: from night 2, 20:30 until the night watch is up (01:15 without one), nothing up at OPS.
+ bool ErrandHours(double AtClock) const;
+ static constexpr double ErrandFromHour=20.5,ErrandDaleHour=20.75,ReadDaleHour=19.;
+ // The night's card line with the errand ("NIGHT WATCH // 01:15. YOUR OWN TIME: THE SLIP'S CIRCLE."); empty when it would not fit.
+ static FString ErrandCard(const FString& UpClock,const FString& Short);
+ enum class ENightRead:uint8{Quiet,Restless,StayIn};
+ static ENightRead NightReadFor(float WeekDanger,bool bQuiet,bool bLeans,bool bBig);
+ static FString NightReadWords(ENightRead Read,float WeekDanger,double StayInClockHour);
+ ENightRead NightReadTonight(float* OutDanger=nullptr,double* OutHour=nullptr) const;
+ FString NightReadRow() const;
+ struct FFloorTrace{int32 Night=0;FString Id,Title,Line,Wake,Label;double X=0,Z=0,Clock=0;bool bPlace=false;};
+ // FS47Happenings: the floor's event (or piece of unease) Id has started; Title the place, X, Z road-local when bPlace.
+ void FloorTrace(const FString& Id,const FString& Title,bool bPlace,double X,double Z);
+ const TArray<FFloorTrace>& FloorTraceList() const{return FloorTraces;}
+ // "the Alderete farm, 1.2 miles north-east of SARO" (only the title within a quarter mile of SARO). Pure.
+ static FString PlaceWords(const FString& Title,bool bPlace,double X,double Z);
+ void DirectionMap(FS47MapView& View) const;
+ static bool DirectionSelfTest(TArray<FString>& Lines);
  // LOOP-R1-20261116: the first shift may not hold the first night: NOW says so from 18:00, and at 19:00 Ward's office closes it as
  // it stands (its job stays on the list as ordinary work). True when it was closed now.
  // LOOP-R3A-20261116: the warning from 16:00 (was 18:00), with the hour it closes
@@ -1348,6 +1378,14 @@ private:
  int32 RousedNight=0; // the last night a rest was really broken: never two running
  int32 FloorWokeNight=0; // FLOOR-SLEEP-20261117: the last night a rest was broken for the night's floor (FS47Happenings::FloorWakeAt)
  bool bWokeForFloor=false; // FLOOR-MOTEL-20261117: the last rest broken was broken for the floor (WokeForFloor)
+ // LOOP-DIRECTION-20261120: the floor's traces (saved "floorTraces"), the clock a rest was broken for the floor (until the floor's
+ // thing has named itself), and the nights Dale has given the read and the errand (not saved: a Continue may hear them again)
+ TArray<FFloorTrace> FloorTraces;
+ double FloorWakeNamedFrom=-1;
+ int32 ReadSaidNight=0,ErrandSaidNight=0;
+ void StepDirection();
+ void SaveDirection(const S47J::FObj& Out) const;
+ void LoadDirection(const S47J::FObj& Saved);
  bool bTestEvening=false,bTestFirstPulse=false,bTestRules=false;
  // FIELD-SOURCES-20261114 trinn 2: TestFieldPlace's (-1: the world's), and the next walkie tick and the next click under the printer
  int32 TestPlace=-1;double PulseRadioIn=0,PulsePatchIn=0;int32 PulseRadioBand=-1;double PulseRadioSaid=1e9; // TEXT-CALM-20261115: the band the walkie last said the ticks in (-1 none), seconds since
