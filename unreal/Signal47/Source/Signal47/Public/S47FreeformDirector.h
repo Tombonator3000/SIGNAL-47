@@ -180,6 +180,7 @@ public:
  static FString StrangeGroupOf(const FString& PropKind);
  static int32 StrangeBase(const FString& Group);
  FString PrintLine(const FString& ShotId) const; // PHOTO-OWN-20261120: what a collected print shows (S47PhotoOwn::CollectLine)
+ bool PrintEmpty(const FString& ShotId) const; // SHUTTER-QUIET-20261120: the frame was too dark to make out (S47PhotoOwn::EmptyLine)
  static bool FigureClaim(const FString& ClaimId); // LOOP-R2A-20261116: a flash-lit figure pays S47CameraKit::FlashFigurePay more
  static int32 PhotoReward(const FString& ClaimId,double Quality);
  // LOOP-R4C (round 3's +$10 close work could only come at a field source or with a figure in the frame): a frame of quality .25 or
@@ -346,6 +347,9 @@ private:
  bool bQuietPhoto=false,bQuietWhere=false; // TRAIL-CAM-20261114: PhotoQuiet
  FVector2D QuietWhere=FVector2D::ZeroVector;
  TArray<FPhotoClaim> Claims;
+ // SHUTTER-QUIET-20261120: frames too dark to make out, newest last (saved as "photoDark", only when there are any; none in an older save)
+ static constexpr int32 MostDark=24;
+ TArray<FString> DarkShots;
  FString PhotoControlFocus; // Presentation preference only; never evidence or payment.
  bool PhotoControlOriginalAvailable(const FPhotoClaim& Claim) const;
  TArray<FS47FreeformObservation> FieldObservations;

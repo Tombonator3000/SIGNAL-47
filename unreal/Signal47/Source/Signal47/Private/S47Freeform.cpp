@@ -2804,7 +2804,7 @@ void FS47FreeformSession::OpenPhotos()
   // the place in plain words (FS47Places::PhotoPlaceLine); TOM-PHOTOCLAIM-20261117: a place of the land in the frame is named itself,
   // the same place its claim names (FramePlace), not the area the truck stands in
   FString Named=P.Text;if(Named.EndsWith(TEXT(".")))Named.LeftChopInline(1);
-  const bool bOneName=bRead&&!Named.IsEmpty()&&Named.Len()<=24&&!Named.Contains(TEXT(" and "))&&!Named.Contains(TEXT(","))&&!Named.StartsWith(TEXT("Trip camera"))&&!Named.StartsWith(TEXT("Too dark"));
+  const bool bOneName=bRead&&!Named.IsEmpty()&&Named.Len()<=24&&!Named.Contains(TEXT(" and "))&&!Named.Contains(TEXT(","))&&!Named.StartsWith(TEXT("Trip camera"))&&!Named.StartsWith(TEXT("Too dark"))&&!Named.StartsWith(TEXT("Nothing came out"));
   const FString Where=FS47Places::PhotoPlaceLine(P.Place,P.Text,bRead,bRead?FS47Places::FramePlace(P.Targets,Claim?Claim->Id:FString()):FString());
   // what the station has put to the frame: its claim, the night's record it is from, or what the camera saw
   FString Shows;

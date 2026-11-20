@@ -410,7 +410,7 @@ FString FS47Places::PhotoPlaceLine(const FString& AlbumPlace,const FString& Text
  FString Where=AlbumPlace;int32 Slash=INDEX_NONE;
  if(Where.StartsWith(TEXT("DAY "))&&Where.FindChar(TEXT('/'),Slash))Where=Where.Mid(Slash+1).TrimStartAndEnd();
  FString Named=Text;if(Named.EndsWith(TEXT(".")))Named.LeftChopInline(1);
- const bool bOneName=bRead&&!Named.IsEmpty()&&Named.Len()<=24&&!Named.Contains(TEXT(" and "))&&!Named.Contains(TEXT(","))&&!Named.StartsWith(TEXT("Trip camera"))&&!Named.StartsWith(TEXT("Too dark"));
+ const bool bOneName=bRead&&!Named.IsEmpty()&&Named.Len()<=24&&!Named.Contains(TEXT(" and "))&&!Named.Contains(TEXT(","))&&!Named.StartsWith(TEXT("Trip camera"))&&!Named.StartsWith(TEXT("Too dark"))&&!Named.StartsWith(TEXT("Nothing came out"));
  if(bOneName&&!Where.Equals(Named,ESearchCase::IgnoreCase))
  {
   if(Where.Len()>1&&FChar::IsLower(Where[1]))Where[0]=FChar::ToLower(Where[0]);

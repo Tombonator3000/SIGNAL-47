@@ -53,6 +53,18 @@ FString CollectLine(const FString& Title,int32 Reward)
  if(Title.IsEmpty())return FString();
  return FString::Printf(TEXT("On the print: %s. Register it at OPS for $%d."),*Title,Reward);
 }
+FString DarkShutterLine(bool bLate)
+{
+ return bLate?ShutterLine(0,true):FString(TEXT("Too dark or too small to make out. Try a closer, better-lit frame."));
+}
+FString EmptyLine(int32 Empty,int32 Of)
+{
+ if(Empty<=0)return FString();
+ if(Of<=1)return FString(TEXT("Nothing came out."));
+ if(Empty>=Of)return FString(TEXT("Nothing came out on any of them."));
+ return Empty==1?FString(TEXT("Nothing came out on one of them.")):FString::Printf(TEXT("Nothing came out on %d of them."),Empty);
+}
+const TCHAR* EmptyCaption(bool bLate){return bLate?TEXT("Nothing came out."):TEXT("Too dark. Nothing came out.");}
 const TCHAR* FirstArmLine(bool bLate)
 {
  return bLate?TEXT("Flash armed. Out here that light is seen for miles, and anything with a line to you knows exactly where you are.")

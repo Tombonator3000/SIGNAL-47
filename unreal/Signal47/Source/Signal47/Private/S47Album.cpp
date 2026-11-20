@@ -172,7 +172,7 @@ FS47AlbumShot FS47Album::Expose()
 	for (const FSeen& X : Seen) if (X.S->Odd.IsEmpty()) Names.Add(X.S->Name);
 	if (GhostAt && Odd.Contains(NOBODY)) Data.Ghosts++;
 	// "S-03 and B-12.", "Halley's comet, low in the south, and the truck."
-	const FString Main = Names.Num() ? FString::Join(Names, Names[0].Contains(TEXT(",")) ? TEXT(", and ") : TEXT(" and ")) + TEXT(".") : Snap.Mean < 15 && !Odd.Num() ? FString(TEXT("Too dark. Nothing came out.")) : FString();
+	const FString Main = Names.Num() ? FString::Join(Names, Names[0].Contains(TEXT(",")) ? TEXT(", and ") : TEXT(" and ")) + TEXT(".") : Snap.Mean < 15 && !Odd.Num() ? FString(S47PhotoOwn::EmptyCaption(S47PhotoOwn::LateTitle())) : FString();
 	// the print with the face is written about for that alone
 	TArray<FString> Parts;
 	if (!Main.IsEmpty()) Parts.Add(Main.Left(1).ToUpper() + Main.Mid(1));

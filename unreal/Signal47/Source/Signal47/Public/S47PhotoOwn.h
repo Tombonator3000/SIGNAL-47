@@ -35,6 +35,12 @@ namespace S47PhotoOwn
  // The words (pure; the old ones with the setting off).
  SIGNAL47_API FString ShutterLine(int32 Reward,bool bLate);
  SIGNAL47_API FString CollectLine(const FString& Title,int32 Reward);
+ // SHUTTER-QUIET-20261120: a frame too dark to make out. At the shutter it is a photograph like any other (bLate); that nothing came
+ // out is found on the print: one at the wet bench, Empty of Of at the film counter. No advice in either. Empty 0: nothing said.
+ SIGNAL47_API FString DarkShutterLine(bool bLate);
+ SIGNAL47_API FString EmptyLine(int32 Empty,int32 Of);
+ // The album's own caption for a frame with nothing in it.
+ SIGNAL47_API const TCHAR* EmptyCaption(bool bLate);
  SIGNAL47_API const TCHAR* FirstArmLine(bool bLate);
  SIGNAL47_API const TCHAR* FlashBlurb(bool bLate);
  SIGNAL47_API FString BurstRow(const FString& ClockText,double Az,const FString& Title,bool bQuiet);
