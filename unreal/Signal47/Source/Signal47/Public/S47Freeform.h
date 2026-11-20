@@ -1115,6 +1115,24 @@ public:
  FString FieldOpensNext() const;
  void StepRewards(double Dt);
  static bool RewardsSelfTest(TArray<FString>& Lines);
+ // LOOP-WEEK1-20261120 (s47.loop.Week1; S47LoopWeek1.cpp). BigTakeOpen: the receiver's key keeps a take of the big night now
+ // (FS47Happenings::BigTakeOpen; StartAcquisition asks it first). BigNightSheet: the morning sheet's lines for the big night's night.
+ // The mid-week sheet: from 08:00 on day 5 of week one, once (its finding "midweek-sheet-1" is what is saved), after that night's
+ // morning sheet: the running costs so far (WeekCosts), the fuel and stores account, the tariff as the array stands, the earnings of
+ // the nights so far (read from their morning sheets, SheetPaid), today's budget, and the day-8 sheet at this rate (MidWeekBill:
+ // the running costs carried to seven days, each at its cap) and what it leaves (MidWeekProjection: today's budget and the nights left
+ // at the week's own rate, less the bill). Below nothing: ACCOUNT LOW, stamped red across the paper. Nothing is charged by it.
+ bool BigTakeOpen() const;
+ FString BigNightSheet(int32 Night) const;
+ struct FMidWeek{int32 Day=0;double Km=0;int32 Wear=0,Prints=0,Film=0,Tapes=0,Tape=0,Repairs=0,Fee=0,Power=0,Fuel=0,Carried=0,Earned=0,Nights=0,Cash=0;};
+ static int32 SheetPaid(const FString& Sheet);
+ static int32 MidWeekBill(const FMidWeek& W);
+ static int32 MidWeekProjection(const FMidWeek& W);
+ static FString MidWeekSheetText(const FMidWeek& W);
+ static bool MidWeekDue(bool bOn,int32 Day,int32 WeekReviewed,bool bDone,bool bMorningOwed);
+ FMidWeek MidWeekNow() const;
+ bool StepMidWeekSheet();
+ static bool LoopWeek1SelfTest(TArray<FString>& Lines);
  // LOOP-R4A-20261117 (S47FreeformHorizons.cpp): goals on three horizons. StationKitLine: once the worn array is whole, the first station or
  // truck gear not in hand, with its price and why it waits (KitGoalText). KitDay: the first day an offer can be had; the catalog's third
  // step follows Dr. Ward's letter at the middle of the month (FS47Predecessor::LateCatalogDay). CatalogNextLine: NOW's NEXT row, the next

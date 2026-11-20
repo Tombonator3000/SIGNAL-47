@@ -1372,6 +1372,8 @@ bool FS47FreeformSession::FirstPulseDue(const FJob& Candidate) const
 }
 bool FS47FreeformSession::StartAcquisition()
 {
+ // LOOP-WEEK1-20261120 (s47.loop.Week1): while the big night has the array on it by itself, RECORD keeps a take of that
+ {FString BigSaid;if(Happenings&&Happenings->BigTakeNow(BigSaid)){Feedback=BigSaid;Changed(BigSaid,S47Feedback::TierOf(S47Feedback::EEvent::AnomalyDetected));return true;}}
  if(Tutorial==1){Feedback=TEXT("Accept your FIRST SHIFT job in OPS / DAILY WORK before recording.");return false;}
  FJob* J=Job();if(!ReceiverReady()){Feedback=ReceiverNextAction();return false;}
  if(J->CaseTest>=0)
@@ -3251,6 +3253,7 @@ void FS47FreeformSession::OpenReceiver()
   // D45-20261110 (Tom: record the control at the receiver right after the take): the same key records an unusual take's control.
   auto Start=T::Big(TAttribute<FString>::CreateLambda([this]
   {
+   if(BigTakeOpen())return FString(TEXT("RECORD WHAT THE ARRAY HEARS")); // LOOP-WEEK1-20261120
    const auto* J=CurrentJob();if(!J)return FString(TEXT("START RECORDING"));
    if(J->Stage==EJobStage::Integrating)return FString(TEXT("RECORDING..."));
    if(J->bControl&&J->ControlAt<8&&J->Phenomenon!=TEXT("wrong_source"))return PlainAnomaly(*J)?FString::Printf(TEXT("REFERENCE %s / 8 s"),*S47Script::TapeSeconds(J->ControlAt,1,true)):FString::Printf(TEXT("CONTROL %s / 8 s"),*S47Script::TapeSeconds(J->ControlAt,1,true));
@@ -3258,9 +3261,9 @@ void FS47FreeformSession::OpenReceiver()
    if(RetainWaits(*J))return FString(TEXT("RETAIN: RECORD TAB")); // RX-ANOMALY-FLOW-20261113: the take is retained on RECORD
    if(PlainAnomaly(*J)&&J->Stage>=EJobStage::Chart&&J->Stage<=EJobStage::Recorded&&!J->bAudioReviewed)return FString(TEXT("ON TAPE / REEL DECK")); // GAMEPLAY-LOOP-01
    return J->Stage>=EJobStage::Chart?FString(TEXT("RECORDING RETAINED")):FString(TEXT("START RECORDING"));
-  }),[this]{if(CanRecordControl())StartControl();else StartAcquisition();},1,TAttribute<bool>::CreateLambda([this]{return ReceiverReady()||CanRecordControl();}),
+  }),[this]{if(!BigTakeOpen()&&CanRecordControl())StartControl();else StartAcquisition();},1,TAttribute<bool>::CreateLambda([this]{return ReceiverReady()||CanRecordControl()||BigTakeOpen();}),
    TAttribute<FString>::CreateLambda([this]{return RecordWhy();})); // WHY-GREY-20261115
-  Start=T::DueRing(Start,[this]{return (ReceiverReady()&&!AnomalyAhead())||CanRecordControl();}); // RX-TABS-DUE-20261113: the key the TUNE page is due for (RX-ANOMALY-FLOW-20261113: an anomaly is RECORD's)
+  Start=T::DueRing(Start,[this]{return (ReceiverReady()&&!AnomalyAhead())||CanRecordControl()||BigTakeOpen();}); // RX-TABS-DUE-20261113: the key the TUNE page is due for (RX-ANOMALY-FLOW-20261113: an anomaly is RECORD's)
   Rows.Add(T::Split({
    {1.15f,T::Readout(TEXT("CARRIER LOCK"),TAttribute<FString>::CreateLambda([Quality]{const int32 Percent=S47Signal::CarrierPercent(Quality());return FString::Printf(TEXT("%s %% %s"),*S47RxLook::Num(double(Percent)),Percent>=100?TEXT("LOCKED"):Percent>=70?TEXT("CLOSE"):TEXT("SEARCHING"));}))},
    {.9f,T::Readout(TEXT("OFF TARGET"),TAttribute<FString>::CreateLambda([this]{const auto* J=CurrentJob();return J?S47RxLook::Num(M->Story->Rx.Frequency-EffectiveProfile(*J).F,3,0,true)+TEXT(" MHz"):FString();}))},
@@ -3345,17 +3348,18 @@ void FS47FreeformSession::OpenReceiver()
    auto RefTenths=[](const FJob& X){return FMath::FloorToDouble(FMath::Clamp(X.ControlAt,0.,8.)*10.)/10.;};
    auto Key=T::Big(TAttribute<FString>::CreateLambda([this,RefTenths]
    {
+    if(BigTakeOpen())return FString(TEXT("RECORD WHAT THE ARRAY HEARS")); // LOOP-WEEK1-20261120
     const auto* X=CurrentJob();if(!X)return FString();
     if(X->Stage==EJobStage::Pointed)return FString(TEXT("START RECORDING"));
     if(X->Stage==EJobStage::Integrating)return TEXT("RECORDING ")+S47RxLook::TakeCount(X->Elapsed,SourceSeconds());
     if(RetainWaits(*X))return FString(TEXT("RETAIN TAKE / RECORD REFERENCE 8 s"));
     if(X->bControl&&X->ControlAt<8)return FString::Printf(TEXT("REFERENCE %s / 8 s"),*S47Script::TapeSeconds(RefTenths(*X),1,true));
     return FString(TEXT("RETAINED / REEL DECK NEXT"));
-   }),[this]{const auto* X=CurrentJob();if(X&&X->Stage==EJobStage::Pointed){if(!StartAcquisition())Changed(Feedback);}else if(!RetainTake())Changed(Feedback);},1,
-   TAttribute<bool>::CreateLambda([this]{const auto* X=CurrentJob();return X&&((X->Stage==EJobStage::Pointed&&ReceiverReady())||RetainWaits(*X));}),
+   }),[this]{const auto* X=CurrentJob();if(BigTakeOpen()||(X&&X->Stage==EJobStage::Pointed)){if(!StartAcquisition())Changed(Feedback);}else if(!RetainTake())Changed(Feedback);},1,
+   TAttribute<bool>::CreateLambda([this]{const auto* X=CurrentJob();return BigTakeOpen()||(X&&((X->Stage==EJobStage::Pointed&&ReceiverReady())||RetainWaits(*X)));}),
    // WHY-GREY-20261115: only before the take (the label itself says RECORDING, REFERENCE and RETAINED after it; the page has no room to spare)
    TAttribute<FString>::CreateLambda([this]{const auto* X=CurrentJob();return X&&X->Stage<=EJobStage::Pointed?RecordWhy():FString();}));
-   Key=T::DueRing(Key,[this]{const auto* X=CurrentJob();return X&&((X->Stage==EJobStage::Pointed&&ReceiverReady()&&AnomalyAhead())||RetainWaits(*X));});
+   Key=T::DueRing(Key,[this]{const auto* X=CurrentJob();return BigTakeOpen()||(X&&((X->Stage==EJobStage::Pointed&&ReceiverReady()&&AnomalyAhead())||RetainWaits(*X)));});
    auto TakeState=[this]{const auto* X=CurrentJob();if(!X)return FString();
     if(X->Stage<=EJobStage::Pointed)return FString(TEXT("NOT RECORDED"));
     if(X->Stage==EJobStage::Integrating)return TEXT("RECORDING ")+S47RxLook::TakeCount(X->Elapsed,SourceSeconds());
@@ -4729,7 +4733,7 @@ FString FS47FreeformSession::KitWaits(const FString& Id)const
   :FS47Openings::CameraKit(Id)?true
   :Id==TEXT("rdf")?(DayNumber>=KitDay(Id)&&(NightRecordKinds()>=3||[this]{for(const auto& Kept:Findings)if(Kept.Key.StartsWith(TEXT("minute_yes_")))return true;return false;}())):false;
  if(!bOpen&&O->Week>=3&&KitDay(Id)>FS47Openings::FirstDay(Id)&&DayNumber<KitDay(Id))return FString::Printf(TEXT("the county's surplus sale, from day %d on Dr. Ward's word"),KitDay(Id)); // LOOP-R4A-20261117
- return bOpen?FString():FString(O->Waits);
+ return bOpen?FString():FString(FS47Openings::WaitsOf(*O)); // LOOP-WEEK1-20261120: the lamps and the recorder say day 4
 }
 bool FS47FreeformSession::FieldRecordKept()const
 {

@@ -4,8 +4,9 @@
 
 // FIELD-SOURCES-20261114 (→ M3, M7), trinn 3: field money once for each source and kind of evidence, and what a field week costs.
 // See Docs/Design/World/FreeformFieldResearch/KRITIKK_20261114.md («Trinn 3 – slik det er kodet») and Tom's decisions of 14 November
-// (Docs/Active/DECISIONS.md, point 4): the week's field cap of $35 stands; a source and a kind of evidence pay once; distance gives no
-// bonus. Pure: no world, no session. Owned by FS47FreeformSession (FieldPay; EarnFieldFor pays through EarnSide, the week's cap).
+// (Docs/Active/DECISIONS.md, point 4): the week's field cap (then $35; $60 since ECON-R3-20261117, FS47FreeformSession::SideCap) stands;
+// a source and a kind of evidence pay once; distance gives no bonus. Pure: no world, no session. Owned by FS47FreeformSession
+// (FieldPay; EarnFieldFor pays through EarnSide, the week's cap).
 //
 // Ref: the field source's id (FS47FieldSources, "src.n3.1"), or, where a thing has no source, its own once-only key (a taking's
 // record for the blood under the nose). Type: the kind of evidence ("photo", "witness", "sample-ground", "sample-residue",

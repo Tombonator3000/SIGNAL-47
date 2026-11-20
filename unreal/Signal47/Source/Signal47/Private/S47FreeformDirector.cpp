@@ -2379,6 +2379,13 @@ void FS47FreeformDirector::TagPhoto(FS47AlbumShot& Shot)
     Boxed(Group,StrangeTitleOf(Group),P.Box,P.Parts,bLamps);
    }
   }
+  // LOOP-WEEK1-20261120 (s47.loop.Week1): the big night's shape while it stands is drawn soft light, not a prop: its planes are the body
+  // (FS47Happenings::BigPhotoSubject), the same claim and pay as the old prop's ("bigglow": strange.bigglow.n<night>)
+  if(M->Freeform->Happenings)
+  {
+   FBox BigBox(ForceInit);TArray<const UPrimitiveComponent*> BigParts;
+   if(M->Freeform->Happenings->BigPhotoSubject(BigBox,BigParts))Boxed(TEXT("bigglow"),StrangeTitleOf(TEXT("bigglow")),BigBox,BigParts,true);
+  }
   // STRIKE-FIELD-20261116: a strike on Tafoya Flat while it is lit (the whole bolt from far off, its foot from near), a fulgurite near.
   if(M->Freeform->StrikeField)
   {
