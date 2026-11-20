@@ -23,6 +23,11 @@ struct SIGNAL47_API FS47Openings
  static const TCHAR* WhatOf(const FS47KitOffer& O); // PHOTO-OWN-20261120
  // The first day it can be had at all (Week's first day).
  static int32 FirstDay(const FString& Id);
+ // LOOP-WEEK1-20261120: FirstDay with s47.loop.Week1 as given (the lamps and the field recorder from day 4 when on), and what an offer
+ // waits for in words (WaitsOf: the switch as it stands; FS47FreeformSession::KitWaits says it).
+ static int32 FirstDayFor(const FString& Id,bool bWeek1);
+ static const TCHAR* WaitsFor(const FS47KitOffer& O,bool bWeek1);
+ static const TCHAR* WaitsOf(const FS47KitOffer& O);
  // D45-20261110 (Tom: the stores list sorted better): what it is for, as OPS SUPPLIES tags it: TRUCK, FIELD or STATION.
  static const TCHAR* Kind(const FString& Id);
  // TOWN-SHOPS-20261114 (Tom: OPS issues only the station's own spare parts; personal field gear no longer comes from OPS): the

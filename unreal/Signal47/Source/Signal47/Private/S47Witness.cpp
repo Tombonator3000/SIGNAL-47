@@ -104,7 +104,9 @@ int32 FS47Witness::PayPhoto(US47Main* Main, const FS47AlbumShot& Shot)
 	Main->Freeform->RecordEvidence(TEXT("witness-corroboration.") + R.Id,
 		FString::Printf(TEXT("OPS CORROBORATION NOTE\nStatement: %s, %s\nPlace: %s\nPhotograph: %s\nThe statement and your own photograph are of the same place. Field allowance: $%d%s.\nPaid once per statement."),
 			*R.Who, *FS47Places::SlipClock(R.Clock), Def ? Def->Title : TEXT("the place named"), *Shot.Id, Paid, bBefore ? *(FString(TEXT(". ")) + FS47FreeformSession::PaidBeforeLine(TEXT("statement")).LeftChop(1)) : Paid < Bonus ? TEXT(" (this week's field allowance is used up)") : TEXT("")));
-	if (Main->UI) Main->UI->Toast(Paid > 0 ? FString::Printf(TEXT("Your photograph backs up what %s told you: $%d field allowance."), *R.Who, Paid)
+	// LOOP-LEDGER-20261120: on the registration's one pay slip when there is one (its pay is a line there already, by EarnSide)
+	const bool bOnSlip = Main->Freeform->SlipNote(Paid > 0 ? FString() : FString::Printf(TEXT("%s's statement backed up, no further pay"), *R.Who));
+	if (Main->UI && !bOnSlip) Main->UI->Toast(Paid > 0 ? FString::Printf(TEXT("Your photograph backs up what %s told you: $%d field allowance."), *R.Who, Paid)
 		: bBefore ? FString(TEXT("Your photograph backs up a statement. ")) + FS47FreeformSession::PaidBeforeLine(TEXT("statement"))
 		: FString(TEXT("Your photograph backs up a statement. This week's field allowance is used up: no payment.")), 5);
 	UE_LOG(LogTemp, Display, TEXT("S47: witness %s corroborated by %s, $%d (N1110)"), *R.Id, *Shot.Id, Paid);

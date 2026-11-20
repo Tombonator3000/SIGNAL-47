@@ -426,6 +426,7 @@ void FS47Album::Restore(const S47J::FObj& V)
 			if ((*O)->HasField(TEXT("townLab")) && S.LabStage == 0) { const double T = S47J::Num(*O, TEXT("townLab"), -1); S.TownUntil = FMath::IsFinite(T) && T >= 0 ? T : -1; }
 			// TRAIL-CAM-20261114 (optional; absent in an older save: not in the camera). Only exposed film, not away, can be in it.
 			S.bInTrail = S.LabStage == 0 && !S.IsAway() && S47J::Bool(*O, TEXT("trailCam"));
+			S.bTownDev = S.LabStage == 3 && S47J::Bool(*O, TEXT("townDev")); // LOOP-LEDGER-20261120 (optional)
 			if (const S47J::FObj T = S47J::Obj(*O, TEXT("targets")))
 			{
 				for (const auto& KV : T->Values)
@@ -464,6 +465,7 @@ S47J::FObj FS47Album::SaveData() const
 		if (S.LabStage >= 0) S47J::Set(J, TEXT("labStage"), S.LabStage);
 		if (S.IsAway()) S47J::Set(J, TEXT("townLab"), S.TownUntil); // TOWN-LAB-20261118 (optional)
 		if (S.bInTrail && S.LabStage == 0) S47J::Set(J, TEXT("trailCam"), true); // TRAIL-CAM-20261114 (optional)
+		if (S.bTownDev && S.LabStage == 3) S47J::Set(J, TEXT("townDev"), true); // LOOP-LEDGER-20261120 (optional)
 		if (S.Targets.Num())
 		{
 			const S47J::FObj T = S47J::New();
@@ -522,7 +524,7 @@ TArray<FString> FS47Album::CollectFromTown(double Clock)
 {
 	TArray<FString> Out;
 	for (FS47AlbumShot& S : Data.Shots)
-		if (S.IsAway() && Clock >= S.TownUntil) { S.TownUntil = -1; if (S.LabStage == 0) S.LabStage = 3; Out.Add(S.Id); }
+		if (S.IsAway() && Clock >= S.TownUntil) { S.TownUntil = -1; if (S.LabStage == 0) { S.LabStage = 3; S.bTownDev = true; } Out.Add(S.Id); }
 	return Out;
 }
 

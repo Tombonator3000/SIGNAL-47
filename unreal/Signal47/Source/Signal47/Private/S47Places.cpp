@@ -1,4 +1,5 @@
 #include "S47Places.h"
+#include "S47LoopLedger.h"
 #include "S47ArrayWork.h"
 #include "S47FreeformWorld.h"
 #include "S47LandWindmill.h"
@@ -535,7 +536,7 @@ bool FS47Places::ReadFix(const S47J::FObj& O,FBearing& B)
  if(!FMath::IsFinite(B.Until)||B.Until<0||(B.Clock>=0&&B.Until<=B.Clock))B.Until=-1;
  B.bCar=S47J::Bool(O,TEXT("car"));SaroRoad(B.FromX,B.FromZ);
  B.SourceId=S47J::Str(O,TEXT("src")).Left(FS47FieldSources::MaxIdLen); // FIELD-SOURCES-20261114 trinn 1 (absent: none)
- {const FString Why=S47J::Str(O,TEXT("why"));if(Why==NoteFile||Why==NoteSide)B.Why=Why;} // LOOP-R2-NOTE-20261116 (absent: a slip)
+ {const FString Why=S47J::Str(O,TEXT("why"));if(Why==NoteFile||Why==NoteSide||Why==NoteCare)B.Why=Why;} // LOOP-R2-NOTE-20261116 (absent: a slip)
  B.bResolved=!B.bCar&&S47J::Bool(O,TEXT("resolved")); // TOM-SLIPFINDS-20261117 (absent: not yet)
  if(B.bCar)
  {
@@ -1748,7 +1749,7 @@ bool FS47Places::PointAt(const FString& Target,double ToX,double ToZ)
 // ---- LOOP-R2-NOTE-20261116: a circle pencilled from a paper, not printed by the array ----
 bool FS47Places::NoteCircle(const FString& Why,const FString& Target,double ToX,double ToZ,double Clock,int32 Day,double Spread,double LiveFor)
 {
- if((Why!=NoteFile&&Why!=NoteSide)||Target.IsEmpty()||!FMath::IsFinite(ToX)||!FMath::IsFinite(ToZ)||!FMath::IsFinite(Clock)||!S47OpenLand::InRim(ToX,ToZ)||HasNote(Why,Day))return false;
+ if((Why!=NoteFile&&Why!=NoteSide&&Why!=NoteCare)||Target.IsEmpty()||!FMath::IsFinite(ToX)||!FMath::IsFinite(ToZ)||!FMath::IsFinite(Clock)||!S47OpenLand::InRim(ToX,ToZ)||HasNote(Why,Day))return false;
  double SaroX=0,SaroZ=0;SaroRoad(SaroX,SaroZ);
  FBearing B;B.Day=FMath::Max(1,Day);B.Spread=FMath::Clamp(Spread,4.,40.);B.Az=Whole(AzimuthOf(SaroX,SaroZ,ToX,ToZ));B.Target=Target;B.Why=Why;
  B.Clock=FMath::Max(0.,Clock);B.Until=B.Clock+FMath::Clamp(LiveFor,3600.,7*86400.);B.FromX=SaroX;B.FromZ=SaroZ;
@@ -1768,7 +1769,27 @@ bool FS47Places::HasNote(const FString& Why,int32 Day) const
 FString FS47Places::NoteRow(const FBearing& B)
 {
  if(B.Why==NoteFile)return FString::Printf(TEXT("APRIL'S FILE / The last line gives a bearing, %03.0f. Circled on your map, %s."),Whole(B.Az),*SlipWhere(B));
+ if(B.Why==NoteCare)return S47LoopLedger::CareRow(SlipWhere(B)); // LOOP-LEDGER-20261120
  return FString::Printf(TEXT("SIDE LOG / Apart from the ticks, a faint return off the main beam. Circled on your map, %s. Drive out and look."),*SlipWhere(B));
+}
+FString FS47Places::CareRing(int32 Day,double Clock,int32 Branches,int32 Steps,double RefX,double RefZ,bool bRef)
+{
+ // LOOP-LEDGER-20261120: the nearest place found, never at SARO or the motel, never one inside the old house; on the land
+ if(HasNote(NoteCare,Day))return FString();
+ if(!bRef)SaroRoad(RefX,RefZ);
+ const FDef* Best=nullptr;double BestX=0,BestZ=0,BestD=1e18;
+ for(const FDef& D:Defs())
+ {
+  if(AtSaro(D.Id)||!bHasFound(D.Id))continue;
+  double X=0,Z=0;if(!Spot(D.Id,X,Z)||!S47OpenLand::InRim(X,Z))continue;
+  const double Dist=FMath::Square(X-RefX)+FMath::Square(Z-RefZ);
+  if(Dist<BestD){BestD=Dist;Best=&D;BestX=X;BestZ=Z;}
+ }
+ if(!Best)return FString();
+ const double Spread=SpreadFor(FMath::Clamp(Branches,0,4)+StepsTaken(Branches,Steps));
+ if(!NoteCircle(NoteCare,Best->Id,BestX,BestZ,Clock,Day,Spread,ColdAt(Clock)-Clock))return FString();
+ UE_LOG(LogTemp,Display,TEXT("S47: careful take: no bearing, ring round %s (give or take %.0f)"),Best->Id,Spread);
+ return Best->Title;
 }
 FString FS47Places::SidePlace(const FS47Places* In,int32 Seed,int32 Night,const FString& LeadPlace)
 {
