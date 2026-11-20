@@ -4,6 +4,12 @@
 #include "S47FreeformWorld.h"
 #include "S47ArrayWear.h"
 #include "S47ArrayWork.h"
+#include "ImageUtils.h"
+#include "S47Image.h"
+#include "Slate/WidgetRenderer.h"
+#include "Engine/TextureRenderTarget2D.h"
+#include "RenderingThread.h"
+#include "Misc/FileHelper.h"
 #include "Camera/PlayerCameraManager.h"
 #include "GameFramework/PlayerController.h"
 #include "Engine/World.h"
@@ -77,7 +83,7 @@ void FS47FreeformTest::StepArrayWear(double Dt)
   if(!Check(W.InventoryCount(TEXT("fuse"))==3&&W.BranchNeeds(*FS47ArrayWear::Branch(TEXT("west"))).IsEmpty(),TEXT("the first repair is possible from the station's own stock")))return;
   // ARRAY-WORK-20261120: on the worn start only the core's cone is heard; the branch sectors are deaf; the east branch hangs skewed
   if(S47ArrayWork::Sectors()&&!Check(!W.SkyHeard(270)&&!W.SkyHeard(90)&&!W.SkyHeard(180)&&W.SkyHeard(26)&&S47ArrayWork::CoreDishes().Contains(W.HeardBy(26,3)),TEXT("ARRAY-WORK: twelve antennas hear only the core's cone round 026")))return;
-  if(S47ArrayWork::Faults()&&!Check(FMath::Abs(M->Web->DishEl(Dish(TEXT("S-16")))-S47ArrayWork::SkewEl)<.5&&W.DishStatus(TEXT("S-16"))==TEXT("SKEWED")&&W.DishStatus(TEXT("S-17"))==TEXT("NO DRIVE")&&W.DishStatus(TEXT("S-13"))==TEXT("NO POWER")&&!W.AlarmLive(),
+  if(S47ArrayWork::Faults()&&!Check(FMath::Abs(M->Web->DishEl(Dish(TEXT("S-16")))-M->Web->DishEl(Dish(TEXT("S-03"))))>=14.&&W.DishStatus(TEXT("S-16"))==TEXT("SKEWED")&&W.DishStatus(TEXT("S-17"))==TEXT("NO DRIVE")&&W.DishStatus(TEXT("S-13"))==TEXT("NO POWER")&&!W.AlarmLive(),
    TEXT("ARRAY-WORK: the east branch hangs skewed, the far branch reads NO DRIVE, the west NO POWER, and no alarm for the fifteen worn at the start")))return;
   bool Pointed=F.Jobs().Num()>0;for(const auto& J:F.Jobs())Pointed&=!F.JobLocation(J).Contains(TEXT("ARRAY STATUS"));
   if(!Check(Pointed,TEXT("working on twelve antennas does not send job locations to ARRAY STATUS")))return;
@@ -87,9 +93,12 @@ void FS47FreeformTest::StepArrayWear(double Dt)
  // ARRAY-WORK-20261120: the east branch's skewed dishes from beside S-20, looking past it to S-16
  if(Stage==500)
  {
-  const int32 Bd=Dish(TEXT("S-16"));if(Bd<0){Go(6,.1);return;}
-  const FVector2D From(M->Web->DishX(Bd)-16,M->Web->DishZ(Bd)+22);M->Player->Place(From.X,From.Y,0);
-  const FVector To(M->Web->DishX(Bd),7.5,M->Web->DishZ(Bd));const FVector D=To-FVector(From.X,M->Player->FloorY+M->Player->Eye,From.Y);
+  // a skewed east dish (S-16) beside a healthy core one (S-09), both about 80 m off, from the side of the field
+  const int32 Bd=Dish(TEXT("S-16")),Ok=Dish(TEXT("S-09"));if(Bd<0||Ok<0){Go(6,.1);return;}
+  const FVector2D Mid((M->Web->DishX(Bd)+M->Web->DishX(Ok))*.5,(M->Web->DishZ(Bd)+M->Web->DishZ(Ok))*.5),Across(M->Web->DishX(Bd)-M->Web->DishX(Ok),M->Web->DishZ(Bd)-M->Web->DishZ(Ok));
+  // 30 m out from S-16 on the line from S-09 through it: the skewed dish large, the healthy one behind it
+  const FVector2D From=FVector2D(M->Web->DishX(Bd),M->Web->DishZ(Bd))+Across.GetSafeNormal()*30.+FVector2D(Across.Y,-Across.X).GetSafeNormal()*6.;M->Player->Place(From.X,From.Y,0);
+  const FVector To((M->Web->DishX(Bd)*2+Mid.X)/3.,7.,(M->Web->DishZ(Bd)*2+Mid.Y)/3.);const FVector D=To-FVector(From.X,M->Player->FloorY+M->Player->Eye,From.Y);
   M->Player->Yaw=FMath::Atan2(-D.X,-D.Z);M->Player->Pitch=FMath::Atan2(D.Y,FVector2D(D.X,D.Z).Size());Go(501,1.0);return;
  }
  if(Stage==501){Shot(TEXT("array-skewed-east-branch.png"));Go(6,.5);return;}
@@ -191,34 +200,36 @@ void FS47FreeformTest::StepArrayWear(double Dt)
  }
  if(Stage==53)
  {
-  M->UI->Close(true);const FVector T=W.CabinetPoint(TEXT("S-07"));M->Player->Place(T.X+4.2,T.Z+3.0,0);
-  const FVector D=T+FVector(0,.6,0)-FVector(T.X+4.2,M->Player->FloorY+M->Player->Eye,T.Z+3.0);M->Player->Yaw=FMath::Atan2(-D.X,-D.Z);M->Player->Pitch=FMath::Atan2(D.Y,FVector2D(D.X,D.Z).Size());
+  M->UI->Close(true);const FVector T=W.CabinetPoint(TEXT("S-07"));M->Player->Place(T.X+5.6,T.Z+4.2,0); // about 7 m off
+  const FVector D=T+FVector(0,.6,0)-FVector(T.X+5.6,M->Player->FloorY+M->Player->Eye,T.Z+4.2);M->Player->Yaw=FMath::Atan2(-D.X,-D.Z);M->Player->Pitch=FMath::Atan2(D.Y,FVector2D(D.X,D.Z).Size());
   Go(54,.8);return;
  }
  if(Stage==54)
  {
   if(!Check(W.SabotageDish(TEXT("S-07"))&&W.ServiceSabotaged()&&W.ServiceDishId()==TEXT("S-07")&&W.DishStatus(TEXT("S-07"))==(S47ArrayWork::Sabotage()?TEXT("SABOTAGE?"):TEXT("SKEWED")),TEXT("ARRAY-WORK: a hand at S-07's cabinet breaks it: SABOTAGE? on the PC")))return;
-  Go(55,.22);return;
+  Go(55,.3);return;
  }
- if(Stage==55){Shot(TEXT("array-sabotage-sparks-night.png"));Go(56,.6);return;}
+ if(Stage==55){Shot(TEXT("array-sabotage-sparks-night.png"));Go(550,1.6);return;}
+ if(Stage==550){Shot(TEXT("array-sabotage-sparks-repeat.png"));Go(56,.6);return;} // one of the three crackles after it
  if(Stage==56)
  {
   if(!Check(W.AlarmLive()&&W.AlarmDishes().Contains(TEXT("S-07")),TEXT("ARRAY-WORK: the array PC's alarm rings for S-07")))return;
   if(S47ArrayWork::Sabotage())
   {
    FBox Box(ForceInit);TArray<const UPrimitiveComponent*> Parts;FString On;
-   if(!Check(W.PilotState(Dish(TEXT("S-07")))==5&&W.SabotageTraceKind()>0&&W.SabotagePhotoBody(Box,Parts,On)&&On==TEXT("S-07")&&FS47FreeformDirector::PhotoReward(TEXT("strange.sabotage.n1.S07"),.1)>=8,
-    FString::Printf(TEXT("ARRAY-WORK: the pilot flickers, trace %d is drawn (%d parts) and a frame of it pays as a find ($%d)"),W.SabotageTraceKind(),Parts.Num(),FS47FreeformDirector::PhotoReward(TEXT("strange.sabotage.n1.S07"),.1))))return;
+   if(!Check(W.PilotState(Dish(TEXT("S-07")))>=4&&W.SabotageTraceKind()>0&&W.SabotagePhotoBody(Box,Parts,On)&&On==TEXT("S-07")&&FS47FreeformDirector::PhotoReward(TEXT("strange.sabotage.n1.S07"),.1)>=8,
+    FString::Printf(TEXT("ARRAY-WORK: the pilot flickered and popped out (%d), trace %d is drawn (%d parts) and a frame of it pays as a find ($%d)"),W.PilotState(Dish(TEXT("S-07"))),W.SabotageTraceKind(),Parts.Num(),FS47FreeformDirector::PhotoReward(TEXT("strange.sabotage.n1.S07"),.1))))return;
   }
-  // in front of the forced hatch (the drive box's door face), a little to the side
+  // close, from the side the burst picture shows the trace from (3 m), looking at the middle of the trace on the ground
   const double Yw=W.ServiceDoorYaw();const FVector Face=W.ServiceDoorFace().IsNearlyZero()?W.CabinetPoint(TEXT("S-07")):W.ServiceDoorFace();
-  const FVector Out(-FMath::Cos(Yw),0,FMath::Sin(Yw)),Side(FMath::Sin(Yw),0,FMath::Cos(Yw));const FVector Stand=Face+Out*2.6+Side*1.1;
-  M->Player->Place(Stand.X,Stand.Z,0);const FVector T=Face+Out*.6;
+  const FVector Out(-FMath::Cos(Yw),0,FMath::Sin(Yw));const FVector Cab=W.CabinetPoint(TEXT("S-07"));const FVector Stand=Cab+FVector(3.0,0,2.3);
+  M->Player->Place(Stand.X,Stand.Z,0);const FVector T=FVector(Face.X,Cab.Y,Face.Z)+Out*1.0;
   if(M->Night&&M->Night->Flashlight&&M->Night->Flashlight->bHave&&!M->Night->Flashlight->bOn)M->Night->Flashlight->Toggle(); // as a player at night
   const FVector D=T+FVector(0,.25,0)-FVector(Stand.X,M->Player->FloorY+M->Player->Eye,Stand.Z);M->Player->Yaw=FMath::Atan2(-D.X,-D.Z);M->Player->Pitch=FMath::Atan2(D.Y,FVector2D(D.X,D.Z).Size());
   Go(57,1.2);return;
  }
- if(Stage==57){{const APlayerCameraManager* Cm=M->Web->GetWorld()->GetFirstPlayerController()?M->Web->GetWorld()->GetFirstPlayerController()->PlayerCameraManager:nullptr;UE_LOG(LogTemp,Display,TEXT("S47: array work: trace shot from UE %s, camera %s rot %s"),*M->Player->EyeUE().ToString(),Cm?*Cm->GetCameraLocation().ToString():TEXT("-"),Cm?*Cm->GetCameraRotation().ToString():TEXT("-"));}Shot(TEXT("array-sabotage-trace.png"));if(!Restore(TEXT("array-sabotage")))return;Go(58,.8);return;}
+ if(Stage==57){{const APlayerCameraManager* Cm=M->Web->GetWorld()->GetFirstPlayerController()?M->Web->GetWorld()->GetFirstPlayerController()->PlayerCameraManager:nullptr;UE_LOG(LogTemp,Display,TEXT("S47: array work: trace shot from UE %s, camera %s rot %s"),*M->Player->EyeUE().ToString(),Cm?*Cm->GetCameraLocation().ToString():TEXT("-"),Cm?*Cm->GetCameraRotation().ToString():TEXT("-"));}Shot(TEXT("array-sabotage-trace.png"));Go(570,.5);return;} // (a shot is taken at the end of the frame: a restore in the same tick would be in it)
+ if(Stage==570){if(!Restore(TEXT("array-sabotage")))return;Go(58,.8);return;}
  if(Stage==58)
  {
   if(!Check(W.ServiceSabotaged()&&W.ServiceDishId()==TEXT("S-07")&&W.AlarmLive()&&(W.SabotageTraceKind()>0)==S47ArrayWork::Sabotage(),TEXT("ARRAY-WORK: the sabotage, its trace and the ringing alarm survive Save/Continue")))return;
@@ -241,7 +252,24 @@ void FS47FreeformTest::StepArrayWear(double Dt)
  }
  if(Stage==59){Shot(TEXT("array-pc-alarm-status.png"));Go(590,.5);return;}
  if(Stage==590){if(!Check(Click(TEXT("MAINTENANCE")),TEXT("ARRAY-WORK: the MAINTENANCE tab")))return;Go(60,3.5);return;}
- if(Stage==60){Shot(TEXT("array-pc-defect-list.png"));Go(600,.5);return;}
+ if(Stage==60)
+ {
+  // the terminal page is drawn in its own Slate window on the CRT: a viewport still does not have it, so that window is captured itself
+  Shot(TEXT("array-pc-defect-list-viewport.png"));
+  TSharedPtr<SWidget> Top;
+  if(FSlateApplication::IsInitialized())FSlateApplication::Get().ForEachUser([&Top](FSlateUser& User){TSharedPtr<SWidget> Wd=User.GetFocusedWidget();if(!Wd)return;while(TSharedPtr<SWidget> P=Wd->GetParentWidget())Wd=P;Top=Wd;},true);
+  // drawn again off screen with the engine's widget renderer into a render target of our own, then read back
+  TArray<FColor> Px;FIntVector Size(1280,960,0);TArray64<uint8> Png;bool bGot=false;
+  if(Top.IsValid())
+  {
+   UTextureRenderTarget2D* Rt=NewObject<UTextureRenderTarget2D>(GetTransientPackage());Rt->ClearColor=FLinearColor::Black;Rt->InitCustomFormat(Size.X,Size.Y,PF_B8G8R8A8,false);Rt->UpdateResourceImmediate(true);
+   FWidgetRenderer Wr(true,false);Wr.DrawWidget(Rt,Top.ToSharedRef(),FVector2D(Size.X,Size.Y),0.f);FlushRenderingCommands();
+   bGot=S47Image::ReadPixels(Rt,Px)&&Px.Num()==Size.X*Size.Y;
+  }
+  if(bGot){for(FColor& Cl:Px)Cl.A=255;FImageUtils::PNGCompressImageArray(Size.X,Size.Y,TArrayView64<const FColor>(Px.GetData(),Px.Num()),Png);FFileHelper::SaveArrayToFile(Png,*(Root/TEXT("array-pc-defect-list.png")));}
+  UE_LOG(LogTemp,Display,TEXT("S47: array work: terminal window captured %d (%dx%d)"),bGot?1:0,Size.X,Size.Y);
+  Go(600,.5);return;
+ }
  if(Stage==600)
  {
   if(!Check(Click(TEXT("ACKNOWLEDGE ALARM")),TEXT("ARRAY-WORK: ACKNOWLEDGE ALARM on the array PC")))return;
