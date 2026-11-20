@@ -163,7 +163,7 @@ void FS47Predecessor::StepLateMinute(int32 Today)
    FVector Spot=FVector::ZeroVector;const bool bHere=F.EventPlaces->AtNow(P->Id,Spot);
    const double D=bHere?F.EventPlaces->DistanceFromPlayer(*P):-1;
    if(!bHere||D<0||D>CairnHear)return;
-   if(!bCairnHeard&&M->Audio){bCairnHeard=true;FS47Sound O;O.Gain=.5f;O.At=Spot+FVector(0,1.5,0);M->Audio->Sfx(TEXT("gust"),O);}
+   if(!bCairnHeard&&M->Audio){bCairnHeard=true;FS47Sound O;O.Gain=.5f;O.At=Spot+FVector(0,1.5,0);O.Dest=TEXT("outdoor");M->Audio->Sfx(TEXT("gust"),O); /* (INDOOR-QUIET-20261120) */}
    if(D<CairnReach&&!(M->World&&M->World->bDriving))LateKeep(Line,1,TEXT("Wind on the rise, whistling in the stacked stones of the cairn."));
   }
 }

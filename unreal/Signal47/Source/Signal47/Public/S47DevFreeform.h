@@ -55,6 +55,7 @@ private:
  // ARRAY-WORK-20261120: sabotage, the three faults, the worn branches, the alarm, a burst against the sectors; S47ArrayWorkDev.cpp
  void AddArrayWork(FS47DevEvents& E);
  void AddIndoors(FS47DevEvents& E);
+ void AddIndoorQuiet(FS47DevEvents& E); // INDOOR-QUIET-20261120: "Indoor quiet (T)" (S47IndoorAudio.cpp)
  void AddSites(FS47DevEvents& E);
  void AddHighway(FS47DevEvents& E);
  void AddTaken(FS47DevEvents& E);

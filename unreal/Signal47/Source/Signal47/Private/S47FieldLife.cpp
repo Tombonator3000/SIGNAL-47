@@ -15,6 +15,7 @@
 #include "S47Inter.h"
 #include "S47Kit.h"
 #include "S47Legs.h"
+#include "S47LoopLedger.h"
 #include "S47Main.h"
 #include "S47NightRhythm.h"
 #include "S47OpenLand.h"
@@ -265,7 +266,7 @@ void FS47TruckCare::StepGround(double Dt,FS47DriveController& D,double RoadX,dou
    if((SpinIn-=Dt)<=0)
    {
     SpinIn=FMath::Lerp(.7,.3,Bog);
-    if(M->Audio)M->Audio->Sfx(TEXT("gust"),FS47Sound{.Gain=float(.12+.3*Bog),.Rate=1.7f,.Lp=900.f,.Dur=.35f});
+    if(M->Audio)M->Audio->Sfx(TEXT("gust"),FS47Sound{.Gain=float(.12+.3*Bog),.Rate=1.7f,.Dest=TEXT("outdoor"),.Lp=900.f,.Dur=.35f}); // (INDOOR-QUIET-20261120: the outdoor bus)
     if(Engine&&Bog>.45&&FMath::FRand()<.45f)Engine->Cough(.25+.3*Bog);
    }
    if(!bSandHinted&&!bAfterRescue&&Bog>.4&&M->UI){bSandHinted=true;M->UI->Toast(TEXT("Soft sand. Ease off, or back out."),4);}
@@ -297,14 +298,23 @@ void FS47TruckCare::StepGround(double Dt,FS47DriveController& D,double RoadX,dou
  if(!Hot()&&WaterLeft<.12&&Engine)
  {
   if((PingIn-=Dt)<=0){PingIn=FMath::FRandRange(18.f,40.f);Engine->Cough(.2);}
-  if(WaterLeft<.05&&!bHissed){bHissed=true;if(M->Audio)M->Audio->Sfx(TEXT("gust"),FS47Sound{.Gain=.2f,.Rate=2.2f,.Lp=4000.f,.Dur=1.4f});}
+  if(WaterLeft<.05&&!bHissed){bHissed=true;if(M->Audio)M->Audio->Sfx(TEXT("gust"),FS47Sound{.Gain=.2f,.Rate=2.2f,.Dest=TEXT("outdoor"),.Lp=4000.f,.Dur=1.4f});}
  }
 }
 void FS47TruckCare::Step(double Dt)
 {
  if(!M||!M->Freeform||!M->World||!M->Freeform->RulesLive())return;
  ShowSand();
- if(!M->World->bDriving){if(M->World->TruckAt==TEXT("saro"))LegMetres=0;Bog=0;return;} // parked at SARO: the next tow is priced from there
+ if(!M->World->bDriving)
+ {
+  if(M->World->TruckAt==TEXT("saro"))
+  {
+   // LOOP-LEDGER-20261120: out of the truck at SARO, the trip's kilometres and what they put on the weekly sheet, said once
+   if(LegMetres>=1000&&S47LoopLedger::On()&&M->UI)M->UI->Toast(S47LoopLedger::TripLine(LegMetres/1000.,WeekMetres/1000.),6);
+   LegMetres=0;
+  }
+  Bog=0;return;
+ } // parked at SARO: the next tow is priced from there
  if(M->World->bCommuteVehicle){Bog=0;return;} // STORY-DRIVE-OWN-CAR-20261113: the player's own wagon on a Story night's drive: none of the truck's wear, sand or strand
  auto* D=M->World->CabDrive();if(!D)return;
  // (WEATHER-20261108: after a shower the dirt is slick for a few hours, the gravel a little, the asphalt hardly)

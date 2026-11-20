@@ -1700,6 +1700,7 @@ void FS47DevFreeform::AddEntries(FS47DevEvents& E)
  AddDirector(E);
  AddArrayWork(E); // ARRAY-WORK-20261120
  AddIndoors(E);
+ AddIndoorQuiet(E); // INDOOR-QUIET-20261120
  AddSites(E);
  AddHighway(E);
  AddTaken(E);

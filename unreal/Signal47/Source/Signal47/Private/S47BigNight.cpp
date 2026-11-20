@@ -10,6 +10,8 @@
 #include "S47Freeform.h"
 #include "S47FreeformDirector.h"
 #include "S47Keys.h"
+#include "S47LoopWeek1.h"
+#include "S47Dossier.h"
 #include "S47Kit.h"
 #include "S47Main.h"
 #include "S47Night.h"
@@ -419,6 +421,7 @@ struct FS47Happenings::FBigNow
  TArray<TWeakObjectPtr<UStaticMeshComponent>> Planes;TArray<TWeakObjectPtr<UMaterialInstanceDynamic>> Mids;
  TWeakObjectPtr<UPointLightComponent> FootLight,UpLight;
  bool bShown=false;
+ TArray<uint8> Roles; // LOOP-WEEK1-20261120: each plane's part as last drawn (S47BigLook::ERole), 0 when hidden; for the camera
 };
 
 // ---------------------------------------------------------------- the plan
@@ -532,7 +535,8 @@ void FS47Happenings::LoadBig(const S47J::FObj& O)
  if(!FMath::IsFinite(BigX)||!FMath::IsFinite(BigZ)||FMath::Abs(BigX)>1e5||FMath::Abs(BigZ)>1e5){BigX=BigZ=0;}
  BigPlace=S47J::Str(O,TEXT("place")).Left(64);BigTitle=S47J::Str(O,TEXT("title")).Left(120);
  bBigSawNight=S47J::Bool(O,TEXT("saw"));
- static const TCHAR* const Known[]={TEXT("array"),TEXT("dale"),TEXT("slip"),TEXT("hail"),TEXT("missed"),TEXT("radio"),TEXT("cb"),TEXT("seen"),TEXT("felt"),TEXT("trace"),TEXT("unseen"),TEXT("forced"),TEXT("turned")};
+ static const TCHAR* const Known[]={TEXT("array"),TEXT("dale"),TEXT("slip"),TEXT("hail"),TEXT("missed"),TEXT("radio"),TEXT("cb"),TEXT("seen"),TEXT("felt"),TEXT("trace"),TEXT("unseen"),TEXT("forced"),TEXT("turned"),
+  TEXT("rx"),TEXT("rxslip"),TEXT("photo")}; // LOOP-WEEK1-20261120: the receiver's take, its slip printed, a frame of it on the roll
  for(const FString& W:S47J::Strs(O,TEXT("follow")))for(const TCHAR* K:Known)if(W==K)BigFollow.Add(W);
  // A hail out when it was saved is not out any more.
  BigFollow.Remove(TEXT("hail"));
@@ -775,6 +779,8 @@ void FS47Happenings::StepBig(double Dt)
  if(bDrive&&Age>=Turn&&Age<Climax&&M->T>=BigFlick){BigFlick=M->T+FMath::FRandRange(3.f,6.f);FS47TroubleOpts O;O.Count=2.;O.Per=.3;M->World->Trouble.Start(ES47Trouble::Blink,O);}
  if(Crossed(Flick+1.5)&&bHere&&M->UI)M->UI->Alert(Fill(AlertGlow,Place,BigAz,DirectionFrom(Eye(),Ground)),6);
  if(Crossed(Turn))BigTurnArray(false);
+ // LOOP-WEEK1-20261120 (s47.loop.Week1): the choice, said as the array turns: the receiver's take at SARO, the camera's frame outside
+ if(Crossed(Turn+4)&&S47LoopWeek1::On()&&M->UI)M->UI->Toast(S47LoopWeek1::BigPrompt(bSaro),8);
  if(bBigMotors&&Age>Turn+3&&M->Web&&!M->Web->DishesMoving()){if(A)A->StopMotors(TEXT("bigNight"));bBigMotors=false;}
  // Dale, as the array turns: where to look. Then, while it waits for the eyes and nobody looks, once more.
  if(Crossed(Turn+2.5)&&!B.bSee){B.bSee=true;QueueBig(0,{Dale(Fill(DaleFor(BigRound,DSee),Place,BigAz))},FString(),0,25);}
@@ -823,7 +829,7 @@ void FS47Happenings::StepBig(double Dt)
   const double Late=ClimaxEnd+FMath::Clamp(Dist/340.,1.5,8.)-(BigVar==1?6.:0.);
   if(Crossed(Late)&&A)
   {
-   if(BigVar==2){FS47Sound G;G.Gain=.4f;G.Rate=.7f;A->Sfx(TEXT("gust"),G);}
+   if(BigVar==2){FS47Sound G;G.Gain=.4f;G.Rate=.7f;G.Dest=TEXT("outdoor");A->Sfx(TEXT("gust"),G);} // (INDOOR-QUIET-20261120)
    else
    {
     A->Boom(BigVar==1?.85f:.5f);
@@ -864,6 +870,7 @@ void FS47Happenings::StepBig(double Dt)
    QueueBig(0,{Dale(Fill(DaleFor(BigRound,DWard),Place,BigAz))},FString(),8,100);
    if(FSite* S=SiteOf(TEXT("bigmark")))S->bKnown=true;
   }
+  BigOutcomes(); // LOOP-WEEK1-20261120: the take kept at the receiver and its slip, the frame on the roll noted
   M->RequestAutosave();
  }
  if(Age>=S47Big::Len)
@@ -894,7 +901,7 @@ void FS47Happenings::DrawBig(double Age,const FVector& Ground,bool bHere)
  FBigNow& B=BigState();
  AS47Web* W=M&&M->Web?M->Web.Get():nullptr;
  if(!bHere||!IsValid(W)||!W->IsLoaded()||IsEngineExitRequested()||IsGarbageCollecting()||Age<Flick||Age>=ClimaxEnd+8){HideBigLook();return;}
- if(B.Web.Get()!=W){B.Planes.Reset();B.Mids.Reset();B.FootLight.Reset();B.UpLight.Reset();B.Web=W;B.bShown=false;}
+ if(B.Web.Get()!=W){B.Planes.Reset();B.Mids.Reset();B.Roles.Reset();B.FootLight.Reset();B.UpLight.Reset();B.Web=W;B.bShown=false;}
  const double T=(Age-Climax)/(ClimaxEnd-Climax);
  const double Pre=Smooth(Flick,HoldAt,Age)*(1-Smooth(Climax,ClimaxEnd,Age));
  const FVector EyeAt=Eye();
@@ -929,8 +936,10 @@ void FS47Happenings::DrawBig(double Age,const FVector& Ground,bool bHere)
  B.bShown=true;
  const float K=FMath::Max(0.f,S47BigLook::CvGlow.GetValueOnGameThread());
  const FVector EyeUE=S47Three::ToUE(EyeAt);
+ if(B.Roles.Num()!=B.Planes.Num())B.Roles.SetNumZeroed(B.Planes.Num());
  for(int32 I=0;I<B.Planes.Num();++I)
  {
+  B.Roles[I]=0;
   UStaticMeshComponent* C=B.Planes[I].Get();UMaterialInstanceDynamic* Mid=B.Mids.IsValidIndex(I)?B.Mids[I].Get():nullptr;
   if(!C||!Mid)continue;
   if(I>=Want||K<=0||Spr[I].Bright<=1e-4){C->SetVisibility(false);continue;}
@@ -948,6 +957,7 @@ void FS47Happenings::DrawBig(double Age,const FVector& Ground,bool bHere)
   Mid->SetVectorParameterValue(TEXT("Color"),FLinearColor(float(S.Colour.R*G.X),float(S.Colour.G*G.Y),float(S.Colour.B*G.Z),1.f));
   Mid->SetScalarParameterValue(TEXT("Brightness"),float(S.Bright*K));
   C->SetVisibility(true);
+  B.Roles[I]=S.Role;
  }
  // The ground under it and the land round it lit: the light's own colour, unsteady.
  const float LK=FMath::Max(0.f,S47BigLook::CvLamp.GetValueOnGameThread());
@@ -1104,6 +1114,8 @@ void FS47Happenings::StepBigAfter()
  }
  if(Paced<BigFollowTry)return;
  BigFollowTry=Paced+2;
+ // LOOP-WEEK1-20261120: a take begun and cut short by a Continue before the printer ran still prints; a frame of it is noted
+ BigOutcomes();
  // The array where it went: found there on the first visit to SARO before the evening after, if nobody saw it turn.
  if(!BigFollow.Contains(TEXT("array")))
  {
@@ -1233,6 +1245,140 @@ void FS47Happenings::UseBig()
  UE_LOG(LogS47BigNight,Display,TEXT("S47: big night: the mark (%s) looked at%s"),*S->Variant,bFirst?TEXT(", first time"):TEXT(""));
  M->UI->Open(S47Kit::Shell(M->UI,W.Title,S47Kit::Col(Rows),760));
  M->RequestAutosave();
+}
+
+// ---------------------------------------------------------------- LOOP-WEEK1-20261120: what the player did while it stood
+bool FS47Happenings::BigTakeWindow(double Age,bool bTaken,bool bAtSaro)
+{
+ // From the array's turn (it is on the thing by itself) until the lights come back; once a night; only at the station.
+ return bAtSaro&&!bTaken&&FMath::IsFinite(Age)&&Age>=S47Big::Turn&&Age<S47Big::Back;
+}
+bool FS47Happenings::BigPhotoRole(uint8 Role)
+{
+ // The shape itself, never the wide glows over the horizon and up the sky (any frame that way would have them).
+ namespace L=S47BigLook;
+ return Role==L::Shaft||Role==L::Foot||Role==L::Point||Role==L::Trail||Role==L::Head||Role==L::Flash;
+}
+bool FS47Happenings::BigPhotoClaim(const FString& ClaimId,int32 Night)
+{
+ if(Night<=0)return false;
+ const FString Key=FString::Printf(TEXT("strange.bigglow.n%d"),Night);
+ return ClaimId==Key||ClaimId.StartsWith(Key+TEXT("."));
+}
+bool FS47Happenings::BigTakeOpen() const
+{
+ if(!S47LoopWeek1::On()||!BigLive()||!BigNow||!M||!IsValid(M->Web.Get()))return false;
+ return BigTakeWindow(BigNow->LastAge,BigFollow.Contains(TEXT("rx")),M->Web->Area()==TEXT("saro"));
+}
+bool FS47Happenings::BigTakeNow(FString& Said)
+{
+ if(!BigTakeOpen())return false;
+ BigFollow.Add(TEXT("rx"));
+ if(US47Audio* A=M->Audio.Get())
+ {
+  // the receiver's relays and its record tone, under the night's own noise
+  for(int32 K=0;K<4;++K)A->Beep(K%2?980.f:1320.f,.06f,.08f,.09f*K,TEXT("square"));
+  A->Sfx(TEXT("rack_switch"),FS47Sound{.Gain=.6f});
+ }
+ Said=FString::Printf(TEXT("RECEIVER / RECORDING WHAT THE ARRAY HEARS. Every dish on remote is on %03.0f by itself. The take runs until the lights come back, and its bearing prints with it."),BigAz);
+ UE_LOG(LogS47BigNight,Display,TEXT("S47: big night: the receiver keeps a take of it (age %.1f)"),BigNow?BigNow->LastAge:0.);
+ if(M)M->RequestAutosave();
+ return true;
+}
+bool FS47Happenings::BigPhotoSubject(FBox& OutBox,TArray<const UPrimitiveComponent*>& OutParts) const
+{
+ OutBox=FBox(ForceInit);OutParts.Reset();
+ if(!S47LoopWeek1::On()||!BigLive()||!BigNow||!BigNow->bShown||!BigNow->bUp)return false;
+ if(BigNow->LastAge<S47Big::Climax||BigNow->LastAge>=S47Big::ClimaxEnd)return false;
+ for(int32 I=0;I<BigNow->Planes.Num();++I)
+ {
+  const UStaticMeshComponent* C=BigNow->Planes[I].Get();
+  if(!IsValid(C)||!C->IsRegistered()||!C->IsVisible()||!BigNow->Roles.IsValidIndex(I)||!BigPhotoRole(BigNow->Roles[I]))continue;
+  OutBox+=C->Bounds.GetBox();OutParts.Add(C);
+ }
+ return OutBox.IsValid&&OutParts.Num()>0;
+}
+bool FS47Happenings::BigPhotoKept() const
+{
+ if(BigFollow.Contains(TEXT("photo")))return true;
+ const FS47FreeformDirector* D=M&&M->Freeform?M->Freeform->Director.Get():nullptr;
+ if(!D||BigNight<=0)return false;
+ for(const FS47FreeformDirector::FPhotoClaim& C:D->PhotoClaims())if(BigPhotoClaim(C.Id,BigNight))return true;
+ return false;
+}
+void FS47Happenings::BigOutcomes()
+{
+ if(!S47LoopWeek1::On()||!M||!M->Freeform||BigNight<=0)return;
+ auto* F=M->Freeform.Get();
+ if(!BigFollow.Contains(TEXT("photo"))&&BigPhotoKept())
+ {
+  BigFollow.Add(TEXT("photo"));
+  UE_LOG(LogS47BigNight,Display,TEXT("S47: big night: a frame of it is on the roll (night %d)"),BigNight);
+ }
+ if(!BigFollow.Contains(TEXT("rx"))||BigFollow.Contains(TEXT("rxslip")))return;
+ BigFollow.Add(TEXT("rxslip"));
+ const FString Key=FString::Printf(TEXT("big_take_d%d"),BigNight);
+ if(!F->HasFinding(Key))
+  F->RecordEvidence(Key,FString::Printf(TEXT("At %s the receiver kept a take with every dish on remote turned by itself to about %03.0f degrees, %.0f up: every channel over range for nine seconds, and under it a line that matches no source on the list. On the reel."),*S47Big::Clock(BigClock),BigAz,BigEl));
+ // field money for the take, once a night of it, under the week's allowance (EarnSide's own toast says the sum)
+ const int32 Paid=F->EarnFieldFor(S47LoopWeek1::BigTakePay,TEXT("array take"),FString::Printf(TEXT("big.n%d"),BigNight),TEXT("take"));
+ const bool bSlip=F->Places.IsValid()&&F->Places->BigTakeFix(BigX,BigZ,BigTitle);
+ if(M->UI)M->UI->Toast(bSlip?FString(TEXT("RECEIVER / The take is on the reel. Its bearing slip is on the OPS printer, as narrow as the array makes it: the circle on your map is small."))
+  :FString(TEXT("RECEIVER / The take is on the reel.")),8);
+ UE_LOG(LogS47BigNight,Display,TEXT("S47: big night: the take kept, $%d paid, slip %d"),Paid,bSlip?1:0);
+ M->RequestAutosave();
+}
+FString FS47Happenings::BigSheet(int32 Night) const
+{
+ if(!S47LoopWeek1::On()||BigNight<=0||Night!=BigNight)return FString();
+ return S47LoopWeek1::BigSheetText(BigFollow.Contains(TEXT("rx")),BigPhotoKept(),BigFollow.Contains(TEXT("seen")),BigFollow.Contains(TEXT("unseen")));
+}
+bool FS47Happenings::BigOutcomeSelfTest(TArray<FString>& Lines)
+{
+ bool OK=true;
+ const auto Check=[&](bool B,const FString& Why){OK&=B;Lines.Add(FString::Printf(TEXT("%s LOOP-WEEK1 big night: %s"),B?TEXT("PASS"):TEXT("FAIL"),*Why));};
+ {
+  // the receiver's window: from the turn to the lights coming back, at SARO, once
+  namespace Bg=S47Big;
+  const bool bIn=BigTakeWindow(Bg::Turn,false,true)&&BigTakeWindow(Bg::Climax,false,true)&&BigTakeWindow(Bg::Back-.01,false,true);
+  const bool bOut=!BigTakeWindow(Bg::Turn-.01,false,true)&&!BigTakeWindow(Bg::Back,false,true)&&!BigTakeWindow(Bg::Climax,true,true)&&!BigTakeWindow(Bg::Climax,false,false)&&!BigTakeWindow(FMath::Sqrt(-1.),false,true);
+  Check(bIn&&bOut,TEXT("RECORD keeps a take from the array's turn until the lights come back, at SARO only, once"));
+ }
+ {
+  // the camera: the shape, never the glows; its claim by the night
+  namespace L=S47BigLook;
+  const bool bRoles=BigPhotoRole(L::Shaft)&&BigPhotoRole(L::Point)&&BigPhotoRole(L::Head)&&BigPhotoRole(L::Flash)&&BigPhotoRole(L::Foot)&&BigPhotoRole(L::Trail)&&!BigPhotoRole(L::Horizon)&&!BigPhotoRole(L::Sky)&&!BigPhotoRole(0);
+  const bool bClaim=BigPhotoClaim(TEXT("strange.bigglow.n3"),3)&&!BigPhotoClaim(TEXT("strange.bigglow.n3"),2)&&!BigPhotoClaim(TEXT("strange.bigglow.n31"),3)&&!BigPhotoClaim(TEXT("strange.bigmark.n3"),3)&&!BigPhotoClaim(TEXT("strange.bigglow.n0"),0);
+  const bool bPays=FS47FreeformDirector::StrangeGroupOf(TEXT("bigglow_column"))==TEXT("bigglow")&&FS47FreeformDirector::PhotoReward(TEXT("strange.bigglow.n3"),.3)>0;
+  Check(bRoles&&bClaim&&bPays,TEXT("a frame of the shape while it stands (not the glow over the horizon) is the night's big light claim, paid at OPS"));
+ }
+ {
+  // what followed survives a Continue: the take, its slip, the frame
+  FS47Happenings H(nullptr);H.ResetBig();
+  H.BigNight=3;H.BigVar=0;H.BigAz=112;H.BigEl=4;H.BigTitle=TEXT("the dry lake");H.bBigSawNight=true;
+  for(const TCHAR* K:{TEXT("rx"),TEXT("rxslip"),TEXT("photo"),TEXT("seen")})H.BigFollow.Add(K);
+  FS47Happenings L(nullptr);L.ResetBig();L.LoadBig(H.SaveBig());
+  FS47Happenings Old(nullptr);Old.ResetBig();
+  {auto O=H.SaveBig();O->RemoveField(TEXT("follow"));Old.LoadBig(O);}
+  Check(L.BigHas(TEXT("rx"))&&L.BigHas(TEXT("rxslip"))&&L.BigHas(TEXT("photo"))&&L.BigHas(TEXT("seen"))&&!Old.BigHas(TEXT("rx"))&&!Old.BigHas(TEXT("photo")),
+   TEXT("the take, its slip and the frame are saved with what followed; an older save has none of them"));
+  // the morning sheet, with the switch as it stands (on by default)
+  const FString Sheet=L.BigSheet(3);
+  Check(L.BigSheet(2).IsEmpty()&&(S47LoopWeek1::On()?Sheet.Contains(TEXT("take"))&&Sheet.Contains(TEXT("frame")):Sheet.IsEmpty()),TEXT("the morning sheet names the big night's outcome on its own night only"));
+ }
+ {
+  // the four outcomes in words: which it was, and what the other would have given
+  const FString Take=S47LoopWeek1::BigSheetText(true,false,true,false),Photo=S47LoopWeek1::BigSheetText(false,true,true,false);
+  const FString Both=S47LoopWeek1::BigSheetText(true,true,true,false),Seen=S47LoopWeek1::BigSheetText(false,false,true,false);
+  const FString Felt=S47LoopWeek1::BigSheetText(false,false,false,false),Slept=S47LoopWeek1::BigSheetText(false,false,false,true);
+  const bool bWhich=Take.Contains(TEXT("kept a take"))&&Take.Contains(TEXT("camera"))&&Photo.Contains(TEXT("frame of it"))&&Photo.Contains(TEXT("The receiver was idle when it peaked."))
+   &&Both.Contains(TEXT("Both"))&&Seen.Contains(TEXT("seen with your own eyes"))&&Seen.Contains(TEXT("The receiver was idle when it peaked"))&&Seen.Contains(TEXT("frame"))
+   &&Felt.Contains(TEXT("felt"))&&Slept.Contains(TEXT("slept"));
+  TArray<FString> All={Take,Photo,Both,Seen,Felt,Slept,S47LoopWeek1::BigPrompt(true),S47LoopWeek1::BigPrompt(false)};
+  bool bClean=true;for(const FString& T:All)bClean&=S47Hap::Clean(T)&&!T.Contains(TEXT("47"));
+  Check(bWhich&&bClean&&S47Dossier::LintWords(All).IsEmpty(),TEXT("the sheet says which (take, frame, both, seen, felt, slept) and what the other would have given, in plain words"));
+ }
+ return OK;
 }
 
 // ---------------------------------------------------------------- self-test

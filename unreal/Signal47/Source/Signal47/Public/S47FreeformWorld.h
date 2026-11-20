@@ -158,6 +158,25 @@ public:
  bool InvasionStart();
  FVector GeneratorPoint() const;
  double GeneratorHours() const { return GeneratorSeconds / 3600.; }
+ // GENERATOR-20261120 (FIX10-2, Tom: a bit theatrical, so a player notices; S47GeneratorShow.cpp). s47.gen.Show 1 (the default): the
+ // start is a crank that fires once and dies, then a crank that catches with a black puff off the stack; the set hazes thin while it
+ // runs and puffs at each cough of an emptying tank and at the stall; the station's lights stay dark through the cranking and flicker
+ // back as it takes the load, the disconnect clunks as it does; a pilot on the control box (and on the FAB disconnect panel) says
+ // what it is doing. s47.gen.Show 0: the old start exactly (one clip, the lights straight back, no smoke, no pilots).
+ static bool GenShowOn();
+ // When the second crank starts, where in its clip, and when the set catches (seconds after the Use).
+ static constexpr double GenCoughDur=.9,GenCoughRate=.74,GenCatchClipAt=1.25,GenCatchFrom=.5,GenCatchRate=.82,GenCatchAt=GenCatchClipAt+(1.4-GenCatchFrom)/GenCatchRate;
+ static constexpr double GenFlickerFor=1.6;
+ // pure (SelfTest): the ceiling's level T seconds after the catch (before it: the dark of the cranking), 1 from GenFlickerFor on.
+ static float GenFlickerLevel(double T);
+ // pure (SelfTest): the pilot: 0 dark (stopped, the mains on), 1 red (stopped, the station without power), 2 amber (cranking, or running
+ // with the mains on: no load), 3 green (running and carrying the station).
+ static int32 GenPilotFor(bool bRunning,bool bCranking,bool bMainsOut);
+ // FS47FreeformSession::Step: the station's power has come back with the generator running (after SARO's own Restore), and is about to
+ // go (before SARO's power keeps the lights as they are: the flicker's last level must not become the lamps' own).
+ void GenFlickerBegin();
+ void GenFlickerEnd();
+ bool GenFlickering() const { return GenFlicker > -100; }
  double VehicleFuel() const { return Fuel; }
  // M7 (Tom, 9 November): the truck's tank (FS47Outfit: four units, six with the auxiliary tank), what a pump dollar buys this week,
  // and the parcel: how many items are in it and how many the truck's rack takes.
@@ -403,6 +422,20 @@ private:
  TSharedPtr<FS47GainNode> GenWall;
  TSharedPtr<FS47BiquadFilterNode> GenWallFilter;
  double GenRateNow = 1, GenLevelNow = 0; // the playing loop's own rate and level (the recording's, or the old made sound's)
+ // GENERATOR-20261120 (S47GeneratorShow.cpp): the stack's smoke and its puffs (when, how thick), the lights' flicker (seconds since
+ // the catch; -1000 none; the tubes it took and gives back), the pilots and the disconnect's clunk. Nothing of it is saved: a load
+ // brings back a running set's haze and pilots, not a start.
+ TWeakObjectPtr<UNiagaraComponent> GenSmoke;
+ TArray<FVector2D> GenPuffs; // (seconds from now, thickness)
+ double GenPuffK = 0, GenCrankLeft = 0, GenClunkIn = -1, GenFlicker = -1000, GenBlink = 0;
+ TArray<int32> GenFlickerTubes;
+ FS47Obj GenPilot, GenDisconnectPilot;
+ int32 GenPilotShown = -1, GenDisconnectShown = -1;
+ void GenShowStart();
+ void GenPuff(double K, double After = 0);
+ void StepGeneratorShow(double Dt);
+ void HideGeneratorShow();
+ void MakeGenPilots(int32 Parent,const FVector& At);
  TSharedPtr<FS47AudioNode> GenPlace(bool bLoop);
  void GenUnplace(double After);
  bool ParcelUse();

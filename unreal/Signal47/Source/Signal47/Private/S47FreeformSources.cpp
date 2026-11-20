@@ -1,4 +1,5 @@
 #include "S47Freeform.h"
+#include "S47LoopLedger.h"
 #include "HAL/PlatformTime.h"
 #include "S47EventPlaces.h"
 #include "S47FieldSources.h"
@@ -582,7 +583,7 @@ bool FS47FreeformSession::PulseCauseSelfTest(TArray<FString>& Lines)
    bOutShutAfter=Card&&S.EveningGated(*Card);
    S.WorldClock=86400.+29*3600.;
    OutPay=Card?S.JobPay(*Card):-1;
-   OutOnTime=PayAfterDays(0)+OnTimeBonus; // a card filed the shift it was due, and on time
+   OutOnTime=PayAfterDays(0)+OnTimeBonus+(Card?S47LoopLedger::VirgoPayFor(Card->Slot,Card->Source,Card->CaseTest):0); // a card filed the shift it was due, and on time (LOOP-LEDGER-20261120: a Virgo A watch's $2 too)
    const S47J::FObj Saved=S47J::Read(S47J::Write(S.Save()));
    FS47FreeformSession B(nullptr);B.Begin(Saved);
    const FJob* Back=B.Work.FindByPredicate([&WId](const FJob& J){return J.Id==WId;});

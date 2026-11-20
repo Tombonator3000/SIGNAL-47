@@ -225,6 +225,24 @@ S47FxPass::FSmoke S47FxPass::Transformer(bool bFault, ETier T)
 	return S;
 }
 
+S47FxPass::FSmoke S47FxPass::Diesel(double Puff, bool bRunning, ETier T)
+{
+	FSmoke S;
+	const double K = FMath::Clamp(Puff, 0.0, 1.0);
+	if (K <= 0 && !bRunning) { S.Rate = 0; return S; }
+	if (K <= 0)
+	{
+		// the haze: a set working steadily, a thin grey breath off the stack
+		S.Rate = float(SFP::Pick(T, 2, 3, 5)); S.Velocity = FVector(0, 0, 70); S.Rise = 40; S.Spread = 10; S.Size = 10; S.Grow = 150; S.Life = 2.2f;
+		S.Color = FLinearColor(.14f, .14f, .14f, .12f);
+		return S;
+	}
+	// the puff: unburnt fuel on a cold start, black and thick, thrown up hard and spreading as it climbs
+	S.Rate = float(SFP::Pick(T, 14, 24, 40) * K); S.Velocity = FVector(0, 0, 90 + 160 * K); S.Rise = 70; S.Spread = 30; S.Size = float(24 + 14 * K); S.Grow = 380; S.Life = 3.4f;
+	S.Color = FLinearColor(.035f, .035f, .035f, float(.30 + .32 * K));
+	return S;
+}
+
 S47FxPass::FParams S47FxPass::SmokeFrame(const FSmoke& S)
 {
 	using namespace SFP;
@@ -289,6 +307,13 @@ bool S47FxPass::SelfTest(TArray<FString>& Lines)
 	const FSmoke Ex = Exhaust(20, H), Gs = Gravel(15, true, FVector(1, 0, 0), H), Ga = Gravel(15, false, FVector(1, 0, 0), H), Tf = Transformer(false, H);
 	Check(Fits(Smoke, SmokeFrame(Ex)) && Fits(Smoke, SmokeFrame(Gs)) && Ex.Rate > 0 && Gs.Rate > 0 && Ga.Rate == 0 && Tf.Rate == 0 && Transformer(true, L).Rate < Transformer(true, H).Rate,
 		TEXT("smoke: exhaust while driving, dust only on dirt, the transformer only in a fault, fewer on Low"));
+	{
+		// GENERATOR-20261120: the standby diesel's stack: a black puff thicker and darker than its haze, nothing when it stands
+		const FSmoke Puff = Diesel(1, true, H), Haze = Diesel(0, true, H), Still = Diesel(0, false, H), PuffLow = Diesel(1, true, L);
+		Check(Fits(Smoke, SmokeFrame(Puff)) && Fits(Smoke, SmokeFrame(Haze)) && Puff.Rate > Haze.Rate * 4 && Puff.Color.A > Haze.Color.A * 2 && Puff.Color.R < Haze.Color.R
+			&& Still.Rate == 0 && Haze.Rate > 0 && PuffLow.Rate < Puff.Rate && Diesel(.5, true, H).Rate < Puff.Rate,
+			TEXT("smoke: the generator's start throws a black puff, it hazes thin while it runs and stands without any, fewer on Low"));
+	}
 	// INVASION-20261116
 	const FParams C1 = CosmicFrame(230, .5, 1, H, false), C0 = CosmicFrame(230, .5, 0, H, false);
 	Check(Fits(Cosmic, C1) && Get(C1, TEXT("User.Motes")).X > 0 && Get(C0, TEXT("User.Motes")).X == 0 && Get(CosmicFrame(230, 1, 1, L, true), TEXT("User.Motes")).X < Get(C1, TEXT("User.Motes")).X,

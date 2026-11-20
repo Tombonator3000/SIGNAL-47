@@ -4,6 +4,7 @@
 
 #include "S47Album.h"
 #include "S47PhotoOwn.h"
+#include "S47LoopDesk.h"
 #include "S47Anomaly.h"
 #include "S47Audio.h"
 #include "S47CameraKit.h"
@@ -17,6 +18,7 @@
 #include "S47Inter.h"
 #include "S47Keys.h"
 #include "S47Kit.h"
+#include "S47LoopLedger.h"
 #include "S47Main.h"
 #include "S47Night.h"
 #include "S47Panels.h"
@@ -381,16 +383,32 @@ void FS47PhotoLab::UseWetBench()
 		if (Stage < 2) { UseWetBench(); return; }
 		// DEVELOP-FINDS-20261117 (Tom: «DETTE bør jo komme frem i fremkalling»): what is too small on the negative comes out on the print.
 		const FString OnPrint = M->Freeform->Enlarger ? M->Freeform->Enlarger->Developed(Id) : FString();
+		// LOOP-DESK-20261120 (s47.loop.Desk): the print lifted from the fixer is registered and paid here, through the same registration as
+		// OPS (its receipt, records, photographs and case board as before), its finds on the print included (Developed, above)
+		const int32 AtBench = M->Freeform->RegisterAtBench(Id);
 		const FS47AlbumShot* Finished = M->Night->Album->Shots().FindByPredicate([&Id](const FS47AlbumShot& S) { return S.Id == Id; });
 		TArray<S47Kit::FW> Done;
 		Done.Add(S47Kit::Section(TEXT("SARO / PHOTO LAB"), TEXT("FILM: ") + Id + TEXT("  /  DEVELOPED")));
 		Done.Add(S47Kit::Steps(LabSteps, LabSteps.Num())); // every step marked DONE
 		if (Finished) Done.Add(SNew(SBox).HAlign(HAlign_Center)[S47Kit::Image(S47Image::FromDataUrl(Finished->Url), 480.f)]);
+		if (AtBench > 0) Done.Add(S47Kit::Text(S47LoopDesk::BenchLine(AtBench)));
 		// PHOTO-OWN-20261120: what the print shows is said here, once it is in the hand (not at the shutter)
 		// SHUTTER-QUIET-20261120: or that nothing came out, plainly
 		if (const FString Shows = !M->Freeform->Director ? FString() : M->Freeform->Director->PrintEmpty(Id) ? S47PhotoOwn::EmptyLine(1, 1) : M->Freeform->Director->PrintLine(Id); !Shows.IsEmpty()) Done.Add(S47Kit::Text(Shows));
 		if (!OnPrint.IsEmpty()) Done.Add(S47Kit::Text(OnPrint));
-		Done.Add(S47Kit::Text(TEXT("Original collected. Register eligible evidence at OPS; the original stays in your album.")));
+		// LOOP-DESK-20261120: with the bench registering, OPS is not where this print's claim goes
+		Done.Add(S47Kit::Text(!S47LoopDesk::On() ? TEXT("Original collected. Register eligible evidence at OPS; the original stays in your album.")
+			: AtBench > 0 ? TEXT("Original collected; the original stays in your album.") : TEXT("Original collected; the original stays in your album. A print's claim is registered here at the bench, not at OPS.")));
+		// LOOP-LEDGER-20261120: the chemicals were used: what the weekly sheet charges for it (WeekCosts counts it by the frame's day)
+		if (S47LoopLedger::On() && Finished && !Finished->bTownDev && M->Freeform->RulesLive())
+		{
+			const int32 ShotDay = FMath::Max(1, int32(FMath::FloorToDouble((Finished->Clock - 8 * 3600.) / 86400.)) + 1), ShotWeek = (ShotDay - 1) / 7 + 1;
+			if (ShotWeek * 7 + 1 >= M->Freeform->NextReviewDay())
+			{
+				Done.Add(S47Kit::Text(S47LoopLedger::ChemicalsLine(M->Freeform->WeekCosts(ShotWeek).Prints)));
+				if (US47Audio* A = Au()) { A->Sfx(TEXT("click"), FS47Sound{ .Gain = .4f, .Rate = .7f, .When = .35f }); A->Sfx(TEXT("paper1"), FS47Sound{ .Gain = .3f, .When = .45f }); } // the sheet's tick
+			}
+		}
 		if (M->Night->Album->PendingLabPhoto()) Done.Add(S47Kit::Button(TEXT("DEVELOP NEXT EXPOSED PHOTOGRAPH"), [this] { UseWetBench(); }, true));
 		if (Ui()) Ui()->Open(S47Kit::Shell(Ui(), TEXT("WET BENCH"), S47Kit::Col(Done)));
 	}));

@@ -14,6 +14,8 @@
 // cover, the Pale One round the side in a weave, the Tall One standing in the dark until the gun goes down, the crab low and fast, the
 // Nordics in a group that closes round, the Cosmic one that is not where you looked. FREEFORM (behind -S47AlienAI until it is tried)
 // never lets it touch: it watches, keeps low, slips away and is gone (Tom's rule: frighten, never catch or kill without warning).
+// ALIEN-INPLAY-20261120: in normal play too, from night 5, by their attention and the near-contact rules (S47AlienInPlay.h,
+// s47.alien.InPlay); -S47AlienAI still adds F10's watchers.
 //
 // The death is here too: a real clip where the model has one (FS47ClipBank: Fall), else a collapse in code (the knees go, it goes over,
 // lies, and only then thins away); never simply gone. -S47AlienAIDebug draws each one's state and goal over its head.

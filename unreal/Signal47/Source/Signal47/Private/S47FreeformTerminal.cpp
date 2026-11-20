@@ -1001,9 +1001,20 @@ namespace S47FreeformTerminal
  {
  public:
   SLATE_BEGIN_ARGS(SFivePoint){} SLATE_END_ARGS()
-  TFunction<int32()> Done;TFunction<bool()> Running,Required;
+  TFunction<int32()> Done;TFunction<bool()> Running,Required;TFunction<void(int32)> Pick;
   void Construct(const FArguments&){ForceVolatile(true);}
   virtual FVector2D ComputeDesiredSize(float)const override{return FVector2D(300,230);}
+  // LOOP-DESK-20261120: a click on (or near) a point of the cross is that point's
+  virtual FReply OnMouseButtonDown(const FGeometry& G,const FPointerEvent& E)override
+  {
+   if(!Pick||E.GetEffectingButton()!=EKeys::LeftMouseButton)return FReply::Unhandled();
+   const FVector2f S(G.GetLocalSize());const FVector2f C(S.X*.5f,S.Y*.5f+4);const float Dx=S.X*.36f,Dy=S.Y*.33f;
+   const FVector2f P[5]={C+FVector2f(0,-Dy),C+FVector2f(0,Dy),C+FVector2f(Dx,0),C+FVector2f(-Dx,0),C};
+   const FVector2f At(G.AbsoluteToLocal(E.GetScreenSpacePosition()));
+   int32 Best=-1;float Closest=40.f;for(int32 I=0;I<5;++I){const float D=FVector2f::Distance(At,P[I]);if(D<Closest){Closest=D;Best=I;}}
+   if(Best<0)return FReply::Unhandled();
+   Key(0);Pick(Best);return FReply::Handled();
+  }
   virtual int32 OnPaint(const FPaintArgs&,const FGeometry& G,const FSlateRect&,FSlateWindowElementList& Out,int32 L,const FWidgetStyle&,bool)const override
   {
    const FVector2f S(G.GetLocalSize());const FVector2f C(S.X*.5f,S.Y*.5f+4);const float Dx=S.X*.36f,Dy=S.Y*.33f;
@@ -1024,8 +1035,8 @@ namespace S47FreeformTerminal
    return L+3;
   }
  };
- FW FivePoint(TFunction<int32()> Done,TFunction<bool()> Running,TFunction<bool()> Required)
- {const auto W=SNew(SFivePoint);W->Done=Done;W->Running=Running;W->Required=Required;return SNew(SBox).HeightOverride(230)[W];}
+ FW FivePoint(TFunction<int32()> Done,TFunction<bool()> Running,TFunction<bool()> Required,TFunction<void(int32)> Pick)
+ {const auto W=SNew(SFivePoint);W->Done=Done;W->Running=Running;W->Required=Required;W->Pick=Pick;return SNew(SBox).HeightOverride(230)[W];}
 
  class SAntennaCell:public SLeafWidget
  {

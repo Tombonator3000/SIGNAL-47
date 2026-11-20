@@ -1,4 +1,5 @@
 #include "S47Openings.h"
+#include "S47LoopWeek1.h"
 #include "S47PhotoOwn.h"
 #include "S47Audio.h"
 #include "S47CloseEncounter.h"
@@ -59,7 +60,22 @@ const TArray<FS47KitOffer>& FS47Openings::Defs()
  return Table;
 }
 const FS47KitOffer* FS47Openings::Def(const FString& Id){return Defs().FindByPredicate([&](const FS47KitOffer& O){return Id==O.Id;});}
-int32 FS47Openings::FirstDay(const FString& Id){const auto* O=Def(Id);return O?(FMath::Max(1,O->Week)-1)*7+1:1;}
+// LOOP-WEEK1-20261120 (s47.loop.Week1): the driving lamps and the better field recorder from day 4, their field gates as before; their
+// Week stays 2, so the catalog's own model (the self-test below) counts them where it did.
+int32 FS47Openings::FirstDay(const FString& Id){return FirstDayFor(Id,S47LoopWeek1::On());}
+int32 FS47Openings::FirstDayFor(const FString& Id,bool bWeek1)
+{
+ const auto* O=Def(Id);if(!O)return 1;
+ if(bWeek1&&S47LoopWeek1::EarlyKit(Id))return S47LoopWeek1::EarlyKitDay;
+ return (FMath::Max(1,O->Week)-1)*7+1;
+}
+const TCHAR* FS47Openings::WaitsFor(const FS47KitOffer& O,bool bWeek1)
+{
+ if(bWeek1&&O.Id&&FCString::Strcmp(O.Id,TEXT("truck_lamps"))==0)return TEXT("four days on the job (day 4) and a field record kept out on the land");
+ if(bWeek1&&O.Id&&FCString::Strcmp(O.Id,TEXT("field_recorder"))==0)return TEXT("four days on the job (day 4) and a cassette recorded out in the field");
+ return O.Waits;
+}
+const TCHAR* FS47Openings::WaitsOf(const FS47KitOffer& O){return WaitsFor(O,S47LoopWeek1::On());}
 const TCHAR* FS47Openings::Kind(const FString& Id)
 {
  // D45-20261110: the truck and what rides on it, the gear carried on foot, and what is fitted at the station
