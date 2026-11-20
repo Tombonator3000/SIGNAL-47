@@ -33,7 +33,7 @@ namespace S47LoopLedger
  FString TripLine(double TripKm,double WeekKm);
  FString WearSoFarLine(double WeekKm);
  FString KmWords(double Km); // whole kilometres, never printing 47
- FString SlipText(const FString& Title,const TArray<FString>& Parts,int32 Paid,int32 Held,const FString& Tail);
+ FString SlipText(const FString& Title,const TArray<FString>& Parts,int32 Paid,int32 Held,const FString& Tail,const TCHAR* Where=TEXT("OPS")); // Where: the desk that stamped it (OPS, or DARKROOM for s47.loop.Desk's bench)
  FString PulsarControl();
  FString ReferenceControl();
  FString NightCardLine(int32 Source,int32 Day); // the night card's choice, on the card (2 hydrogen drift, 3 Virgo A)

@@ -18,6 +18,7 @@
 #include "S47Image.h"
 #include "S47FreeformAudioDesk.h"
 #include "S47RoomDecor.h"
+#include "S47LoopDesk.h"
 #include "S47FarmSite.h"
 #include "S47Taken.h"
 #include "S47DeputyRound.h"
@@ -280,6 +281,7 @@ void FS47FreeformSession::Begin(const S47J::FObj& Saved,bool bLethal,bool bOneNi
    J.bAnomaly=S47J::Bool(O,TEXT("anomaly"));J.bControl=S47J::Bool(O,TEXT("control"));J.bAudioReviewed=S47J::Bool(O,TEXT("reviewed"));J.bPrinted=S47J::Bool(O,TEXT("printed"));J.bPaid=S47J::Bool(O,TEXT("paid"));
    J.ControlAt=FMath::Clamp(SafeNum(O,TEXT("controlAt")),0.,8.);J.OriginalCovered=FMath::Clamp(SafeNum(O,TEXT("originalCovered")),0.,18.);J.ControlCovered=FMath::Clamp(SafeNum(O,TEXT("controlCovered")),0.,8.);
    J.CaptureOriginal.Load(S47J::Obj(O,TEXT("captureOriginal")));J.CaptureControl.Load(S47J::Obj(O,TEXT("captureControl")));
+   {const TArray<double> Hold=S47J::Nums(O,TEXT("deskHold"));if(Hold.Num()==2&&FMath::IsFinite(Hold[0])&&FMath::IsFinite(Hold[1])){J.DeskCounted=FMath::Clamp(Hold[1],0.,60.);J.DeskHeld=FMath::Clamp(Hold[0],0.,J.DeskCounted);}} // LOOP-DESK-20261120 (optional)
    J.TraceTicks=S47J::Nums(O,TEXT("traceTicks"));J.bLegacyTrace=S47J::Bool(O,TEXT("legacyTrace"),!O->HasField(TEXT("traceTicks")));
    if(!O->HasField(TEXT("traceTicks"))&&J.bAnomaly&&!Specialized(J.Phenomenon))for(double At:Ticks)J.TraceTicks.Add(At);
    if(J.CaptureOriginal.Enabled()&&(J.Source!=1||J.CaptureOriginal.Control||J.CaptureOriginal.Ticks!=J.TraceTicks)){J.CaptureOriginal.Complete=false;J.CaptureOriginal.Interrupt(TEXT("Retained capture does not match this original; compatible reference sound retained."));}
@@ -993,7 +995,7 @@ void FS47FreeformSession::Step(double Dt)
   if(LiveCapture)LiveCapture->Audible(Listen);
   if(LiveCapture&&LiveCapture->Pending())M->Audio->ReceiverMonitorOff();
   // D45-20261110: what is heard fades in over the slew instead of stepping in at lock (the capture keeps ReceiverReception)
-  else if(Listen)M->Audio->MonitorReceiver(M->Story->Rx,EffectiveProfile(*Job),FString::Printf(TEXT("freeform-source-%d"),Job->Source),FMath::Max(ReceiverReception(),ReceiverApproach()*.6));
+  else if(Listen)M->Audio->MonitorReceiver(M->Story->Rx,EffectiveProfile(*Job),FString::Printf(TEXT("freeform-source-%d"),Job->Source),FMath::Max(ReceiverReception(),ReceiverApproach()*.6)*DeskTone()); // LOOP-DESK-20261120: thinner as the take level wanders
   else M->Audio->ReceiverMonitorOff();
  }
  StepRxSearch(D); // RX-SEARCH-SOUND-20261113: Tom's search layer, heard where the monitor is (S47FreeformSky.cpp)
@@ -1148,10 +1150,19 @@ void FS47FreeformSession::StepWork(double Dt)
   {
    const double Was=J->Elapsed;
    J->Elapsed=FMath::Min(SourceSeconds(),J->Elapsed+Dt*ArrayMeasurementRate());
+   // LOOP-DESK-20261120: the take level drifts and GAIN holds it (StepDesk); what is captured thins with it as the monitor does
+   if(DriftLive(*J)){StepDesk(*J,J->Elapsed-Was);CaptureInput.Quality*=DeskTone();}
    const bool Captured=QueueCapture(J->CaptureOriginal,Was,J->Elapsed,Dt,ArrayMeasurementRate(),CaptureInput);
    if(bCrossRunning)
    {
-    CrossSample+=Dt*ArrayMeasurementRate();if(CrossSample>=2){if(CrossPoint<4){++CrossPoint;PointCross();}else bCrossRunning=false;}
+    // LOOP-DESK-20261120: by hand, each point read waits for the next click on TRACKING (PickCross); the auto scan dwells longer
+    const bool bDesk=DeskLive(*J),bHand=CrossByHand();
+    CrossSample+=Dt*ArrayMeasurementRate();
+    if(CrossSample>=(bDesk&&!bHand?2+S47LoopDesk::AutoDwell:2.))
+    {
+     if(bDesk)CrossRead(CrossPoint);
+     if(CrossPoint<4){++CrossPoint;if(bHand)Settle=CrossSample=0;else PointCross();}else bCrossRunning=false;
+    }
    }
    // LOOP-ANOMALY-ANY-CARD-20261113: the extra ticks are heard live on whichever card carries them; the pulsar's own beat on the pulsar's
    if((J->Source==1||PlainAnomaly(*J))&&M->Audio&&!Captured)
@@ -1163,6 +1174,7 @@ void FS47FreeformSession::StepWork(double Dt)
    if(PlainAnomaly(*J)&&!J->TraceTicks.IsEmpty()&&Was<J->TraceTicks[0]&&J->Elapsed>=J->TraceTicks[0]&&M->UI)M->UI->Toast(TEXT("ANOMALY DETECTED / extra ticks off the work card. Let the take run."),4);
    if(J->Elapsed>=SourceSeconds()&&!bCrossRunning)
    {
+    FinishDesk(*J); // LOOP-DESK-20261120: the share held decides the quality the take ends with
     // GAMEPLAY-LOOP-01 (Tom, 12 November): the unusual take has no chart to fetch. RX-ANOMALY-FLOW-20261113 (Tom 13 November): it is
     // retained on the receiver's RECORD tab, with its 8-second reference (RetainTake), before the reel deck. The instrument
     // discrepancies and routine work keep their chart.
@@ -1211,6 +1223,7 @@ void FS47FreeformSession::StepWork(double Dt)
   }
  }
 }
+FVector2D FS47FreeformSession::CrossOffsetNow()const{return Cross[FMath::Clamp(CrossPoint,0,4)];} // LOOP-DESK-20261120
 void FS47FreeformSession::PointCross()
 {
  Settle=CrossSample=0;if(M&&M->Web)M->Web->PointDishes(TargetAz()+Cross[CrossPoint].X,TargetEl()+Cross[CrossPoint].Y,2.2);
@@ -1288,12 +1301,15 @@ FString FS47FreeformSession::ReceiverNextAction() const
  {
   if(!M||!M->Story||!M->Story->Rx.Pass(EffectiveProfile(*J)))return TEXT("RECEIVER (centre PC): Restore the work card tuning to resume recording; valid seconds are retained.");
   // Critic 12 Nov: the extra-tick take keeps its original as it ends (RetainOriginal): its next place is the reel deck, not the printer.
+  if(bCrossRunning&&CrossWaiting())return FString::Printf(TEXT("TRACKING (right PC), CALIBRATION / 5-POINT: click %s on the cross (AUTO SCAN does it slower)."),S47LoopDesk::PointName(CrossPoint)); // LOOP-DESK-20261120
+  if((!PointReady()||Settle<1)&&bCrossRunning&&CrossByHand())return FString::Printf(TEXT("TRACKING (right PC): The array is slewing to %s on the cross; its level reads once the dishes settle."),S47LoopDesk::PointName(CrossPoint));
   if((!PointReady()||Settle<1)&&bCrossRunning&&PlainAnomaly(*J))return TEXT("TRACKING (right PC): Automatic reference scan in progress. Wait for the samples; the take goes on, then RETAIN TAKE on the RECORD tab.");
   if(!PointReady()||Settle<1)return bCrossRunning?TEXT("TRACKING (right PC): Automatic reference scan in progress. Wait for the samples; collect the original at the PRINTER when recording finishes."):TEXT("TRACKING (right PC): Restore array pointing to resume recording; valid seconds are retained.");
  }
  // GAMEPLAY-LOOP-01: the unusual take says so for as long as it is written
  if(J->Stage==EJobStage::Integrating&&PlainAnomaly(*J))return AnomalyShow()>=EAnomalyShow::BlinkOn?TEXT("RECEIVER (centre PC): ANOMALY DETECTED. Let the take run to the end; then RETAIN TAKE on the RECORD tab."):TEXT("RECEIVER (centre PC): Recording. Let the take run to the end."); // Tom 15 Nov: nothing of the anomaly before the reveal
  // D45-20261110 (Tom: the task card flickered with the count): the line names the step, the receiver's own readout counts.
+ if(J->Stage==EJobStage::Integrating&&DriftLive(*J)&&M&&M->Story)return DeskStatus(*J); // LOOP-DESK-20261120
  if(J->Stage==EJobStage::Integrating)return FString::Printf(TEXT("RECEIVER (centre PC): Recording at the receiver (%s/27 antennas). Keep the tuning, pointing and power valid until the take ends."),*S47RxLook::Num(double(AvailableDishCount())));
  if(J->Stage!=EJobStage::Pointed)return JobNextAction(*J);
  if(!PointReady())return TEXT("TRACKING (right PC): Wait for the commanded direction. If movement stops, inspect isolated elements at ARRAY (left PC).");
@@ -1415,8 +1431,12 @@ bool FS47FreeformSession::StartAcquisition()
  // take any day's pulsar. Day 1 alone dated from before day-1 cards lapsed at 08:00.
  if(!FParse::Param(FCommandLine::Get(),TEXT("NoSound"))&&J->Source==1&&J->Slot==1&&J->CaseTest<0&&FMath::IsNearlyEqual(SourceSeconds(),18.,1e-6))
  {J->CaptureOriginal.Begin(J->Id+TEXT("/original"),false,J->TraceTicks);if(LiveCapture)LiveCapture->Stop();}
- bCrossRunning=J->Source==0;CrossPoint=0;IntegrationPulse=0;if(bCrossRunning)PointCross();
+ bCrossRunning=J->Source==0;CrossPoint=0;IntegrationPulse=0;
+ J->DeskHeld=J->DeskCounted=0;DeskWas=-1;bCrossAuto=false; // LOOP-DESK-20261120: a take begins unmeasured; the cross by hand again
+ if(bCrossRunning&&!CrossByHand())PointCross();
+ else if(bCrossRunning)Settle=CrossSample=0;
  if(PlainAnomaly(*J)){DetectedJob=J->Id;Changed(TEXT("ANOMALY DETECTED. RECEIVER (centre PC): Recording. Let the take run to the end, then RETAIN TAKE on the RECORD tab."),S47Feedback::TierOf(S47Feedback::EEvent::AnomalyDetected));return true;}
+ if(bCrossRunning&&CrossByHand()){Changed(TEXT("RECEIVER (centre PC): Recording started. TRACKING (right PC), CALIBRATION / 5-POINT: click NORTH to slew the array onto the first point of the cross."),S47Feedback::TierOf(S47Feedback::EEvent::RecordingStarted));return true;} // LOOP-DESK-20261120
  Changed(TEXT("RECEIVER (centre PC): Recording started. Keep tuning, pointing and power valid until the take ends."),S47Feedback::TierOf(S47Feedback::EEvent::RecordingStarted));return true; // D45-20261110: the end of the take says what comes next
 }
 bool FS47FreeformSession::TakeAnomalous(const FJob& J,FString& Phen,bool& bOutThere)const
@@ -2077,6 +2097,7 @@ bool FS47FreeformSession::Spend(int32 Amount,bool bEmergency)
 }
 bool FS47FreeformSession::CanRegisterPhotoEvidence() const
 {
+ if(bLabRegister)return HasPower()&&M&&M->Player&&M->World&&!M->World->bDriving; // LOOP-DESK-20261120: the wet bench's RegisterAtBench stands in for the OPS desk
  if(!HasPower()||!M||!M->Player||!M->World||!M->Web||!M->Web->IsLoaded()||M->World->Area!=TEXT("saro")||M->Web->Area()!=TEXT("saro")||M->World->bDriving||M->World->bBusy)return false;
  const auto* Item=M->Web->Item(TEXT("opsTerminal"));if(!Item||(!Item->bBox&&!M->Web->ObjAt(Item->Node)))return false;
  const FVector At=S47Three::ToThree(M->Web->PropLocation(TEXT("opsTerminal"))),P=M->Player->Pos;
@@ -2911,8 +2932,17 @@ void FS47FreeformSession::OpenTracking()
  auto Source=T::Panel(TEXT("SOURCE"),S47Kit::Col({T::Value(TEXT("TARGET"),Name,true),T::Value(TEXT("FREQ"),FString::Printf(TEXT("%.3f MHz"),P.F)),
   T::Value(TEXT("AZ"),TAttribute<FString>::CreateLambda([this,Hidden]{return Hidden(TargetAz());})),T::Value(TEXT("EL"),TAttribute<FString>::CreateLambda([this,Hidden]{return Hidden(TargetEl());}))}),true);
  auto Done=[this]{const FJob* J=CurrentJob();if(!J||J->Source!=0)return 0;return J->Stage>=EJobStage::Chart?5:bCrossRunning?CrossPoint:0;};
- auto Cal=T::Panel(TEXT("CALIBRATION / 5-POINT"),S47Kit::Col({T::FivePoint(Done,[this]{return bCrossRunning;},[this]{return CurrentJob()&&CurrentJob()->Source==0;}),
-  T::Value(TEXT("PROGRESS"),TAttribute<FString>::CreateLambda([Done]{return FString::Printf(TEXT("%d / 5"),Done());}))}),true);
+ // LOOP-DESK-20261120: on a live card the cross is the player's: a click on the next point (or its key) slews the array there; AUTO SCAN is
+ // the slower fallback. The keys are only on a calibration card's page (the page keeps its height for the rest).
+ TArray<S47Kit::FW> CalRows={T::FivePoint(Done,[this]{return bCrossRunning;},[this]{return CurrentJob()&&CurrentJob()->Source==0;},[this](int32 Point){PickCross(Point);}),
+  T::Value(TEXT("PROGRESS"),TAttribute<FString>::CreateLambda([Done]{return FString::Printf(TEXT("%d / 5"),Done());}))};
+ if(CurrentJob()->Source==0&&DeskLive(*CurrentJob()))
+ {
+  CalRows.Add(T::ButtonLive(TAttribute<FString>::CreateLambda([this]{return FString::Printf(TEXT("MEASURE %s"),S47LoopDesk::PointName(CrossPoint));}),[this]{PickCross(CrossPoint);},true,
+   TAttribute<bool>::CreateLambda([this]{return CrossWaiting();}),TAttribute<FString>(FString(TEXT("THE CROSS RUNS ONCE THE RECORDING HAS STARTED; ONE POINT AT A TIME, AS EACH IS READ.")))));
+  CalRows.Add(T::Button(TEXT("AUTO SCAN / SLOWER"),[this]{AutoCross();},false,TAttribute<bool>::CreateLambda([this]{return bCrossRunning&&CrossByHand();}),FString(TEXT("NO CROSS RUNNING BY HAND."))));
+ }
+ auto Cal=T::Panel(TEXT("CALIBRATION / 5-POINT"),S47Kit::Col(CalRows),true);
  auto Nudge=[this](double Az,double El){return [this,Az,El]{const FVector2D A=AimAzEl();SetAim(FVector2D(A.X+Az,A.Y+El));T::Probe(float(AimNearness(Aim)));};};
  auto Plot=T::Panel(FString::Printf(TEXT("AZ / EL PLOT (TARGET %s)"),*Name),S47Kit::Col({T::SkyPlot([this]{return AimAzEl();},ArrayAzEl,Name,[this](FVector2D At){SetAim(At);},[this]{return AimOnTarget();},[this,Found]{return Found()?FVector2D(TargetAz(),TargetEl()):FVector2D(-1,-1);}),
   // Without a mouse: 5° steps always land within the marker's 3° of the source.
@@ -3268,7 +3298,12 @@ void FS47FreeformSession::OpenReceiver()
   Start=T::DueRing(Start,[this]{return (ReceiverReady()&&!AnomalyAhead())||CanRecordControl()||BigTakeOpen();}); // RX-TABS-DUE-20261113: the key the TUNE page is due for (RX-ANOMALY-FLOW-20261113: an anomaly is RECORD's)
   Rows.Add(T::Split({
    {1.15f,T::Readout(TEXT("CARRIER LOCK"),TAttribute<FString>::CreateLambda([Quality]{const int32 Percent=S47Signal::CarrierPercent(Quality());return FString::Printf(TEXT("%s %% %s"),*S47RxLook::Num(double(Percent)),Percent>=100?TEXT("LOCKED"):Percent>=70?TEXT("CLOSE"):TEXT("SEARCHING"));}))},
-   {.9f,T::Readout(TEXT("OFF TARGET"),TAttribute<FString>::CreateLambda([this]{const auto* J=CurrentJob();return J?S47RxLook::Num(M->Story->Rx.Frequency-EffectiveProfile(*J).F,3,0,true)+TEXT(" MHz"):FString();}))},
+   // LOOP-DESK-20261120: while a drifting take is written, the same place reads TAKE LEVEL (CENTRED, HIGH +n, LOW -n) over the share held
+   {.9f,SNew(SOverlay)
+    +SOverlay::Slot()[SNew(SBox).Visibility(TAttribute<EVisibility>::CreateLambda([this]{return DeskShown()?EVisibility::Collapsed:EVisibility::Visible;}))
+     [T::Readout(TEXT("OFF TARGET"),TAttribute<FString>::CreateLambda([this]{const auto* J=CurrentJob();return J?S47RxLook::Num(M->Story->Rx.Frequency-EffectiveProfile(*J).F,3,0,true)+TEXT(" MHz"):FString();}))]]
+    +SOverlay::Slot()[SNew(SBox).Visibility(TAttribute<EVisibility>::CreateLambda([this]{return DeskShown()?EVisibility::Visible:EVisibility::Collapsed;}))
+     [T::Readout(TEXT("TAKE LEVEL"),TAttribute<FString>::CreateLambda([this]{return DeskLevelText();}),TAttribute<float>::CreateLambda([this]{return DeskHoldFill();}))]]},
    {.85f,T::Readout(TEXT("RECORDING"),TAttribute<FString>::CreateLambda([this]{const auto* J=CurrentJob();return S47RxLook::TakeCount(J?J->Elapsed:0.,SourceSeconds());}))},
    {1.1f,Start}}));
   // D45-20261110 (Tom: cooler animations when you record): the receiver's own tape, seen while the take or its control is written and
@@ -6342,6 +6377,7 @@ S47J::FObj FS47FreeformSession::Save()const
   if(J.Stage>EJobStage::Pointed&&J.bTakeOut)S47J::Set(A,TEXT("takeOut"),true);
   if(J.Stage!=EJobStage::New&&!J.SourceId.IsEmpty())S47J::Set(A,TEXT("src"),J.SourceId); // FIELD-SOURCES-20261114 trinn 1 and 2 (optional)
   if(J.Stage==EJobStage::New&&J.bHeldLate)S47J::Set(A,TEXT("heldLate"),true); // trinn 2, LATE-CARD (optional)
+  if(J.DeskCounted>0)S47J::Set(A,TEXT("deskHold"),TArray<double>{J.DeskHeld,J.DeskCounted}); // LOOP-DESK-20261120 (optional)
   if(J.CaptureOriginal.Enabled())S47J::Set(A,TEXT("captureOriginal"),J.CaptureOriginal.Save());
   if(J.CaptureControl.Enabled())S47J::Set(A,TEXT("captureControl"),J.CaptureControl.Save());
   if(J.RecordingSoundVersion==1||J.RecordingSoundVersion==2)
@@ -6457,6 +6493,7 @@ bool FS47FreeformSession::SelfTest(TArray<FString>& Lines)
  OK&=HorizonsSelfTest(Lines); // LOOP-R4A-20261117
  OK&=TempoSelfTest(Lines); // LOOP-R7B-20261116
  OK&=DirectionSelfTest(Lines); // LOOP-DIRECTION-20261120
+ OK&=DeskSelfTest(Lines); // LOOP-DESK-20261120
  OK&=FS47RuleBreak::SelfTest(Lines); // N1110 (N1110-6): the rule taught, and broken once
  OK&=FS47IdleLure::SelfTest(Lines); // IDLE-LURE-20261112 (Tom): a visit drawn to the truck left idling: its touch, its strike, and what ends it
  { // N1110 (PLAY-31-34): broken ceiling tubes keep through a save; nonsense is dropped; 0 and 1 (the working light) never break

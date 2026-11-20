@@ -52,9 +52,9 @@ FString S47LoopLedger::WearSoFarLine(double WeekKm)
 {
  return FString::Printf(TEXT("Truck wear so far this week: %s km, $%d on the weekly sheet (at most $%d)."),*KmWords(WeekKm),FS47FreeformSession::WearFor(WeekKm),int32(FS47FreeformSession::WearCap));
 }
-FString S47LoopLedger::SlipText(const FString& Title,const TArray<FString>& Parts,int32 Paid,int32 Held,const FString& Tail)
+FString S47LoopLedger::SlipText(const FString& Title,const TArray<FString>& Parts,int32 Paid,int32 Held,const FString& Tail,const TCHAR* Where)
 {
- FString T=FString::Printf(TEXT("OPS PAY SLIP / %s / PAID $%d"),*Title,FMath::Max(0,Paid));
+ FString T=FString::Printf(TEXT("%s PAY SLIP / %s / PAID $%d"),Where,*Title,FMath::Max(0,Paid));
  for(const FString& L:Parts)if(!L.IsEmpty())T+=TEXT(" / ")+L;
  if(Held>0)T+=FString::Printf(TEXT(" / $%d of it held against credit first"),Held);
  if(!Tail.IsEmpty())T+=TEXT(" / ")+Tail;
@@ -150,7 +150,8 @@ bool S47LoopLedger::SelfTest(TArray<FString>& Lines)
  { // 3: one slip, a line for each part
   const FString T=SlipText(TEXT("FIELD PHOTOGRAPH"),{TEXT("$20 photo credit"),FString(),TEXT("+$10 close work"),TEXT("+$15 first landing site on file")},45,0,TEXT("Allowance $26 of $60 left this week."));
   Check(T==TEXT("OPS PAY SLIP / FIELD PHOTOGRAPH / PAID $45 / $20 photo credit / +$10 close work / +$15 first landing site on file / Allowance $26 of $60 left this week.")
-   &&SlipText(TEXT("X"),{},8,3,FString())==TEXT("OPS PAY SLIP / X / PAID $8 / $3 of it held against credit first"),
+   &&SlipText(TEXT("X"),{},8,3,FString())==TEXT("OPS PAY SLIP / X / PAID $8 / $3 of it held against credit first")
+   &&SlipText(TEXT("X"),{},8,0,FString(),TEXT("DARKROOM"))==TEXT("DARKROOM PAY SLIP / X / PAID $8"),
    TEXT("one stamped pay slip: the total first, then each part of the pay, what was held against credit, the allowance left"));
  }
  { // 4: the cards' words never ask a routine take for RETAIN TAKE

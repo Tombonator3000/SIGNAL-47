@@ -138,7 +138,7 @@ FString FS47FreeformSession::CloseSlip(const FString& Title,const FString& Tail)
  if(SlipDepth<=0)return FString();
  SlipDepth=0;
  const FString Allowance=AllowanceLine();
- const FString Text=S47LoopLedger::SlipText(Title,SlipLines,SlipPaid,SlipHeld,Tail.IsEmpty()?Allowance:Tail+TEXT(" ")+Allowance);
+ const FString Text=S47LoopLedger::SlipText(Title,SlipLines,SlipPaid,SlipHeld,Tail.IsEmpty()?Allowance:Tail+TEXT(" ")+Allowance,bLabRegister?TEXT("DARKROOM"):TEXT("OPS")); // LOOP-DESK-20261120: stamped where it was registered
  SlipLines.Reset();
  // the desk stamp, heavier than a pay's click; a first of its kind on it rings as a milestone does (S47Feedback)
  if(M&&IsValid(M->Audio))M->Audio->Sfx(TEXT("thudSoft"),FS47Sound{.Gain=.55f,.Rate=1.3f});
