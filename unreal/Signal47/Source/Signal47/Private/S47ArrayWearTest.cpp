@@ -3,6 +3,13 @@
 #include "S47Freeform.h"
 #include "S47FreeformWorld.h"
 #include "S47ArrayWear.h"
+#include "S47ArrayWork.h"
+#include "Camera/PlayerCameraManager.h"
+#include "GameFramework/PlayerController.h"
+#include "Engine/World.h"
+#include "S47Flashlight.h"
+#include "S47Night.h"
+#include "S47FreeformDirector.h"
 #include "S47Flow.h"
 #include "S47UI.h"
 #include "S47HUD.h"
@@ -21,9 +28,11 @@
 void FS47FreeformTest::StepArrayWear(double Dt)
 {
  Age+=FMath::Min(Dt,.2);if(Hold>0){Hold-=Dt;return;}
- if(Age>280){Finish(false,TEXT("array wear journey exceeded its time bound"));return;}
+ if(Age>600){Finish(false,TEXT("array wear journey exceeded its time bound"));return;} // ARRAY-WORK-20261120: the repairs in steps take 30 to 60 s each
  if(!M||!M->Flow||M->Flow->bStarting||S47Startup::Blocking()||!M->Freeform||!M->Freeform->Active()||!M->Web||!M->Web->IsLoaded()||!M->Player||!M->UI||!M->Inter)return;
  auto& F=*M->Freeform;if(!F.Field)return;auto& W=*F.Field;const auto& A=W.ArrayWear();
+ // ARRAY-WORK-20261120: DECLARED fixture: the repairs in steps take game minutes; the Director's own faults (s03_failure) stay out of the count
+ static double DirectorQuiet=0;if(F.Director&&Age-DirectorQuiet>1.){DirectorQuiet=Age;F.Director->Stop();}
  auto Dish=[&](const TCHAR* Id){for(int32 I=0;I<M->Web->DishCount();++I)if(M->Web->DishId(I)==Id)return I;return -1;};
  auto Approach=[&](const TCHAR* Id)
  {
@@ -60,16 +69,30 @@ void FS47FreeformTest::StepArrayWear(double Dt)
  if(Stage==0)
  {
   if(Age<3)return;M->UI->Close(true);
+  W.SkipFaultToday(); // ARRAY-WORK-20261120: DECLARED fixture: the repairs in steps take game time; no scheduled ordinary fault today
   if(!Check(A.bActive&&F.AvailableDishCount()==12,TEXT("a new game starts on twelve of twenty-seven antennas")))return;
   if(!Check(FMath::IsNearlyEqual(F.ArrayMeasurementRate(),FS47ArrayWear::RateForCount(12))&&F.ArrayMeasurementRate()>.45&&F.ArrayMeasurementRate()<.55,TEXT("twelve antennas measure slowly but not unbearably")))return;
   if(!Check(!M->Web->DishRemoteAvailable(Dish(TEXT("S-27")))&&M->Web->DishRemoteAvailable(Dish(TEXT("S-03")))&&M->Web->DishEl(Dish(TEXT("S-27")))<15,TEXT("outer antennas are out of service and parked low; S-03 still works")))return;
   if(!Check(!W.TriggerServiceFault(false,TEXT("S-27")),TEXT("an antenna already out of service cannot take a second fault")))return;
   if(!Check(W.InventoryCount(TEXT("fuse"))==3&&W.BranchNeeds(*FS47ArrayWear::Branch(TEXT("west"))).IsEmpty(),TEXT("the first repair is possible from the station's own stock")))return;
+  // ARRAY-WORK-20261120: on the worn start only the core's cone is heard; the branch sectors are deaf; the east branch hangs skewed
+  if(S47ArrayWork::Sectors()&&!Check(!W.SkyHeard(270)&&!W.SkyHeard(90)&&!W.SkyHeard(180)&&W.SkyHeard(26)&&S47ArrayWork::CoreDishes().Contains(W.HeardBy(26,3)),TEXT("ARRAY-WORK: twelve antennas hear only the core's cone round 026")))return;
+  if(S47ArrayWork::Faults()&&!Check(FMath::Abs(M->Web->DishEl(Dish(TEXT("S-16")))-S47ArrayWork::SkewEl)<.5&&W.DishStatus(TEXT("S-16"))==TEXT("SKEWED")&&W.DishStatus(TEXT("S-17"))==TEXT("NO DRIVE")&&W.DishStatus(TEXT("S-13"))==TEXT("NO POWER")&&!W.AlarmLive(),
+   TEXT("ARRAY-WORK: the east branch hangs skewed, the far branch reads NO DRIVE, the west NO POWER, and no alarm for the fifteen worn at the start")))return;
   bool Pointed=F.Jobs().Num()>0;for(const auto& J:F.Jobs())Pointed&=!F.JobLocation(J).Contains(TEXT("ARRAY STATUS"));
   if(!Check(Pointed,TEXT("working on twelve antennas does not send job locations to ARRAY STATUS")))return;
   Approach(Junctions[0]);Go(5,.8);return;
  }
- if(Stage==5){Shot(TEXT("wear-parked-antenna.png"));Go(6,.5);return;}
+ if(Stage==5){Shot(TEXT("wear-parked-antenna.png"));Go(500,.5);return;}
+ // ARRAY-WORK-20261120: the east branch's skewed dishes from beside S-20, looking past it to S-16
+ if(Stage==500)
+ {
+  const int32 Bd=Dish(TEXT("S-16"));if(Bd<0){Go(6,.1);return;}
+  const FVector2D From(M->Web->DishX(Bd)-16,M->Web->DishZ(Bd)+22);M->Player->Place(From.X,From.Y,0);
+  const FVector To(M->Web->DishX(Bd),7.5,M->Web->DishZ(Bd));const FVector D=To-FVector(From.X,M->Player->FloorY+M->Player->Eye,From.Y);
+  M->Player->Yaw=FMath::Atan2(-D.X,-D.Z);M->Player->Pitch=FMath::Atan2(D.Y,FVector2D(D.X,D.Z).Size());Go(501,1.0);return;
+ }
+ if(Stage==501){Shot(TEXT("array-skewed-east-branch.png"));Go(6,.5);return;}
  if(Stage==6){M->UI->Close(true);const FVector P=S47Three::ToThree(M->Web->PropLocation(TEXT("opsTerminal")));M->Player->Place(P.X+1.,P.Z,PI/2);Go(7,.6);return;}
  if(Stage==7){if(M->Player->OnUse)M->Player->OnUse(TEXT("opsTerminal"));Go(70,2.2);return;}
  if(Stage==70){F.OpenServiceGuide();Go(71,1.0);return;}
@@ -87,7 +110,8 @@ void FS47FreeformTest::StepArrayWear(double Dt)
   if(!Check(Click(TEXT("MAKE THIS NEXT")),TEXT("MAKE THIS NEXT on the picked branch")))return;
   if(!Check(A.NextBranch()==FS47ArrayWear::Branch(TEXT("far"))&&F.StationGoalLine().Contains(TEXT("FAR BRANCH")),TEXT("the player's pick is the station goal")))return;
   const int32 Far=Dish(TEXT("S-17")),West=Dish(TEXT("S-13")),Whole=Dish(TEXT("S-03"));
-  if(!Check(W.PilotState(Far)==3&&W.PilotState(West)==1&&W.PilotState(Whole)==0,FString::Printf(TEXT("cabinet pilots: the next one blinks red, other dead ones are red, a working one green (S-17 %d, S-13 %d, S-03 %d)"),W.PilotState(Far),W.PilotState(West),W.PilotState(Whole))))return;
+  const int32 DeadWest=S47ArrayWork::Faults()?4:1; // ARRAY-WORK-20261120: NO POWER, a dead pilot
+  if(!Check(W.PilotState(Far)==3&&W.PilotState(West)==DeadWest&&W.PilotState(Whole)==0,FString::Printf(TEXT("cabinet pilots: the next one blinks red, other dead ones are red, a working one green (S-17 %d, S-13 %d, S-03 %d)"),W.PilotState(Far),W.PilotState(West),W.PilotState(Whole))))return;
   if(!Check(F.TerminalLines(0).ContainsByPredicate([](const FString& Line){return Line.StartsWith(TEXT("MAINTENANCE /"))&&Line.EndsWith(TEXT("NEXT S-17"));}),TEXT("the array PC's glass names the player's pick")))return;
   Go(76,.6);return;
  }
@@ -112,6 +136,25 @@ void FS47FreeformTest::StepArrayWear(double Dt)
   {
    if(B==0)Shot(TEXT("wear-branch-panel.png"));Go(Stage+1,.4);return;
   }
+  if(Sub==3&&S47ArrayWork::Steps())
+  {
+   // ARRAY-WORK-20261120: the job in steps at the cabinet: open the box, swap each part (spent as it is fitted), close, the test slew
+   if(!Check(Click(TEXT("Open the junction box")),TEXT("ARRAY-WORK: actual button opens the junction box of ")+FString(Br.Id)))return;
+   if(!Check(A.Job==Br.Id&&A.Step==1&&!A.IsRestored(Br.Id),TEXT("ARRAY-WORK: nothing is restored or spent when the box is opened")))return;
+   if(B==0){if(!Restore(TEXT("wear-mid-repair")))return;Approach(Junctions[0]);}
+   Go(Stage+2,.2);return;
+  }
+  if(Sub==5)
+  {
+   // the panel comes back as each step ends; after a restore it is opened with E at the junction
+   if(A.Job!=Br.Id){Go(Stage-1,.1);return;}
+   if(A.Step!=2)return;
+   if(!(M->Hud&&M->Hud->ModalWidget().IsValid())){if(!Use(Junctions[B]))return;return;}
+   if(A.Swapped<A.NeedUnits(Br.Id)){const int32 Was=A.Swapped;if(!Check(Click(TEXT("Swap in a")),FString::Printf(TEXT("ARRAY-WORK: swap the part %d of %d at %s"),Was+1,A.NeedUnits(Br.Id),Br.Junction)))return;Hold=.3;return;}
+   static bool bOpenShot=false;if(B==0&&!bOpenShot){bOpenShot=true;Shot(TEXT("array-branch-open-box.png"));Hold=.5;return;} // the frame before the click
+   if(!Check(Click(TEXT("Close the box and run")),TEXT("ARRAY-WORK: close the box and run the movement test")))return;
+   Go(Stage-1,.2);return;
+  }
   if(Sub==3)
   {
    if(!Check(Click(TEXT("Repair and test")),TEXT("actual repair button starts ")+FString(Br.Id)))return;
@@ -121,7 +164,7 @@ void FS47FreeformTest::StepArrayWear(double Dt)
   }
   if(Sub==4)
   {
-   if(!A.Job.IsEmpty())return;
+   if(!A.Job.IsEmpty()){if(S47ArrayWork::Steps()&&A.Step==2)Go(Stage+1,.1);return;}
    static const int32 Expect[]={15,19,23,27};
    if(!Check(A.IsRestored(Br.Id)&&F.AvailableDishCount()==Expect[B],FString::Printf(TEXT("%s back in service: %d antennas"),Br.Id,Expect[B])))return;
    if(B==0&&!Check(W.InventoryCount(TEXT("fuse"))==1,TEXT("the repair spent exactly its two fuses, after surviving a disk restore")))return;
@@ -132,6 +175,7 @@ void FS47FreeformTest::StepArrayWear(double Dt)
  if(Stage==50)
  {
   if(!Check(A.DownCount()==0&&!A.NextBranch()&&FMath::IsNearlyEqual(F.ArrayMeasurementRate(),1.)&&F.HasFinding(TEXT("service-branch-far")),TEXT("whole array measures at full rate and the repairs are on record")))return;
+  if(!Check(W.SkyHeard(270)&&W.SkyHeard(90)&&W.SkyHeard(180)&&W.SkyHeard(0)&&W.RepairedDishes().Num()==15&&!W.AlarmLive(),TEXT("ARRAY-WORK: the whole array hears every sector; the fifteen are the player's; no alarm for repairs")))return;
   if(!Restore(TEXT("wear-whole")))return;Go(51,.4);return;
  }
  if(Stage==51)
@@ -139,5 +183,73 @@ void FS47FreeformTest::StepArrayWear(double Dt)
   if(!Check(A.bActive&&A.DownCount()==0&&F.AvailableDishCount()==27,TEXT("restored array survives a second disk restore")))return;
   Go(52,.1);return;
  }
- if(Stage==52){Finish(true,TEXT("Worn start, four branch repairs through physical junctions and the actual button, two disk restores, whole array at full rate. Declared stock and placement; no drive to the antennas or human pacing."));return;}
+ // ARRAY-WORK-20261120: a dish sabotaged at night: sparks and the trace, the alarm, Save/Continue, the array PC's list and its acknowledge
+ if(Stage==52)
+ {
+  F.TestAdvance(FMath::Fmod(23*3600.-FMath::Fmod(F.Clock(),86400.)+86400.,86400.));W.SkipFaultToday();if(F.Director)F.Director->Stop(); // the night's own events stay out of this fixture
+  Go(53,1.0);return;
+ }
+ if(Stage==53)
+ {
+  M->UI->Close(true);const FVector T=W.CabinetPoint(TEXT("S-07"));M->Player->Place(T.X+4.2,T.Z+3.0,0);
+  const FVector D=T+FVector(0,.6,0)-FVector(T.X+4.2,M->Player->FloorY+M->Player->Eye,T.Z+3.0);M->Player->Yaw=FMath::Atan2(-D.X,-D.Z);M->Player->Pitch=FMath::Atan2(D.Y,FVector2D(D.X,D.Z).Size());
+  Go(54,.8);return;
+ }
+ if(Stage==54)
+ {
+  if(!Check(W.SabotageDish(TEXT("S-07"))&&W.ServiceSabotaged()&&W.ServiceDishId()==TEXT("S-07")&&W.DishStatus(TEXT("S-07"))==(S47ArrayWork::Sabotage()?TEXT("SABOTAGE?"):TEXT("SKEWED")),TEXT("ARRAY-WORK: a hand at S-07's cabinet breaks it: SABOTAGE? on the PC")))return;
+  Go(55,.22);return;
+ }
+ if(Stage==55){Shot(TEXT("array-sabotage-sparks-night.png"));Go(56,.6);return;}
+ if(Stage==56)
+ {
+  if(!Check(W.AlarmLive()&&W.AlarmDishes().Contains(TEXT("S-07")),TEXT("ARRAY-WORK: the array PC's alarm rings for S-07")))return;
+  if(S47ArrayWork::Sabotage())
+  {
+   FBox Box(ForceInit);TArray<const UPrimitiveComponent*> Parts;FString On;
+   if(!Check(W.PilotState(Dish(TEXT("S-07")))==5&&W.SabotageTraceKind()>0&&W.SabotagePhotoBody(Box,Parts,On)&&On==TEXT("S-07")&&FS47FreeformDirector::PhotoReward(TEXT("strange.sabotage.n1.S07"),.1)>=8,
+    FString::Printf(TEXT("ARRAY-WORK: the pilot flickers, trace %d is drawn (%d parts) and a frame of it pays as a find ($%d)"),W.SabotageTraceKind(),Parts.Num(),FS47FreeformDirector::PhotoReward(TEXT("strange.sabotage.n1.S07"),.1))))return;
+  }
+  // in front of the forced hatch (the drive box's door face), a little to the side
+  const double Yw=W.ServiceDoorYaw();const FVector Face=W.ServiceDoorFace().IsNearlyZero()?W.CabinetPoint(TEXT("S-07")):W.ServiceDoorFace();
+  const FVector Out(-FMath::Cos(Yw),0,FMath::Sin(Yw)),Side(FMath::Sin(Yw),0,FMath::Cos(Yw));const FVector Stand=Face+Out*2.6+Side*1.1;
+  M->Player->Place(Stand.X,Stand.Z,0);const FVector T=Face+Out*.6;
+  if(M->Night&&M->Night->Flashlight&&M->Night->Flashlight->bHave&&!M->Night->Flashlight->bOn)M->Night->Flashlight->Toggle(); // as a player at night
+  const FVector D=T+FVector(0,.25,0)-FVector(Stand.X,M->Player->FloorY+M->Player->Eye,Stand.Z);M->Player->Yaw=FMath::Atan2(-D.X,-D.Z);M->Player->Pitch=FMath::Atan2(D.Y,FVector2D(D.X,D.Z).Size());
+  Go(57,1.2);return;
+ }
+ if(Stage==57){{const APlayerCameraManager* Cm=M->Web->GetWorld()->GetFirstPlayerController()?M->Web->GetWorld()->GetFirstPlayerController()->PlayerCameraManager:nullptr;UE_LOG(LogTemp,Display,TEXT("S47: array work: trace shot from UE %s, camera %s rot %s"),*M->Player->EyeUE().ToString(),Cm?*Cm->GetCameraLocation().ToString():TEXT("-"),Cm?*Cm->GetCameraRotation().ToString():TEXT("-"));}Shot(TEXT("array-sabotage-trace.png"));if(!Restore(TEXT("array-sabotage")))return;Go(58,.8);return;}
+ if(Stage==58)
+ {
+  if(!Check(W.ServiceSabotaged()&&W.ServiceDishId()==TEXT("S-07")&&W.AlarmLive()&&(W.SabotageTraceKind()>0)==S47ArrayWork::Sabotage(),TEXT("ARRAY-WORK: the sabotage, its trace and the ringing alarm survive Save/Continue")))return;
+  // the next morning, the fault and the alarm still open: the array PC in daylight (its glass is unreadable from the dark room at night in a still)
+  F.TestAdvance(FMath::Fmod(9*3600.-FMath::Fmod(F.Clock(),86400.)+86400.,86400.));W.SkipFaultToday();
+  if(!Check(W.AlarmLive()&&W.ServiceSabotaged(),TEXT("ARRAY-WORK: the alarm keeps ringing through the night until someone acknowledges it")))return;
+  Go(581,1.0);return;
+ }
+ if(Stage==581)
+ {
+  // first the idle glass from the desk: the alarm line blinking with the faults
+  M->UI->Close(true);const FVector G=S47Three::ToThree(M->Web->PropLocation(TEXT("crtLeft")));M->Player->Place(G.X,G.Z+1.3,0);
+  const FVector D=G-FVector(G.X,M->Player->FloorY+M->Player->Eye,G.Z+1.3);M->Player->Yaw=FMath::Atan2(-D.X,-D.Z);M->Player->Pitch=FMath::Atan2(D.Y,FVector2D(D.X,D.Z).Size());
+  Go(582,2.2);return;
+ }
+ if(Stage==582){Shot(TEXT("array-pc-glass-alarm.png"));Go(583,.6);return;}
+ if(Stage==583)
+ {
+  M->UI->Close(true);const FVector P=S47Three::ToThree(M->Web->PropLocation(TEXT("crtLeft")));M->Player->Place(P.X,P.Z+1.1,0);F.Use(TEXT("crtLeft"));Go(59,2.5);return;
+ }
+ if(Stage==59){Shot(TEXT("array-pc-alarm-status.png"));Go(590,.5);return;}
+ if(Stage==590){if(!Check(Click(TEXT("MAINTENANCE")),TEXT("ARRAY-WORK: the MAINTENANCE tab")))return;Go(60,3.5);return;}
+ if(Stage==60){Shot(TEXT("array-pc-defect-list.png"));Go(600,.5);return;}
+ if(Stage==600)
+ {
+  if(!Check(Click(TEXT("ACKNOWLEDGE ALARM")),TEXT("ARRAY-WORK: ACKNOWLEDGE ALARM on the array PC")))return;
+  Go(61,.4);return;
+ }
+ if(Stage==61)
+ {
+  if(!Check(!W.AlarmLive()&&W.HasArrayFault(),TEXT("ARRAY-WORK: acknowledged, the alarm is silent and the fault stays on the list")))return;
+  Finish(true,TEXT("Worn start, four branch repairs in steps through physical junctions and the actual buttons, three disk restores, whole array at full rate; a night sabotage with its sparks, trace, alarm, Continue and acknowledge on the array PC. Declared stock and placement; no drive to the antennas or human pacing."));return;
+ }
 }
